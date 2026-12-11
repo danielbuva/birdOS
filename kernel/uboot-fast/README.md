@@ -32,8 +32,16 @@ On 2026-12-11, five matched warm boots per image on Tier 1 brought back USB
 SSH on every candidate boot. The median pre-Linux counter offset fell from
 2,293 ms to 2,162 ms, and the median kernel-to-usable time was 266 ms before
 and 262 ms after. The installed candidate (`e739931c…`) kept Linux at
-`0x40200000` with the same kernel bytes. These measurements cover warm
-reboots. Cold power-on and formal release acceptance are pending.
+`0x40200000` with the same kernel bytes.
+
+One matched cold boot per image on the same Tier 1 release confirmed USB
+SSH returned on both. Each run used an orderly power-off, at least 10 seconds
+without a USB gadget, and a physical Power press with USB connected. The
+pre-Linux counter offset was 2,321.5 ms on fixed-XOR and 2,221.9 ms with the
+one-copy build. Linux-to-usable was 268 and 261 ms, respectively, and
+Linux-to-storage-ready was 1,973 and 2,024 ms. The counter-based comparison
+excludes the physical Power-button hold. The one-copy build remains
+installed. Formal release acceptance and DRAM-cache testing are pending.
 
 ## Original combined candidate
 

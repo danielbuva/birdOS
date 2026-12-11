@@ -2609,8 +2609,16 @@ release. The matched control and candidate medians for the pre-Linux counter
 offset were 2,293 and 2,162 ms. Kernel-to-usable medians were 266 and 262 ms,
 and storage-ready medians were 1,965 and 1,949 ms from kernel start. The
 candidate remains installed for testing. The cause of the earlier combined
-build's failure, cold boot and release acceptance remain open. See the
+build's failure and formal release acceptance remain open. See the
 [one-copy candidate](kernel/uboot-fast/README.md#one-copy-candidate).
+
+One full power-off and physical power-on per image on the same Tier 1 release
+returned USB SSH with a distinct boot ID each time. The pre-Linux counter
+offset was 2,321.5 ms on fixed-XOR and 2,221.9 ms on the one-copy build, a
+99.6 ms difference. Linux-to-usable was 268 and 261 ms, respectively, and
+Linux-to-storage-ready was 1,973 and 2,024 ms. The Power-button hold was
+outside the measured interval. The one-copy bootloader remains installed.
+The DRAM-cache build stayed on the host during this comparison.
 
 ## Candidate report gate
 
