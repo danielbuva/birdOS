@@ -853,7 +853,7 @@ grep -Fq '"$BIRD_LOADER_BUSYBOX" stat -Lt "$@"' \
 	fail 'release loader does not use the pinned ROCKNIX BusyBox stat contract'
 grep -Fq 'stat -Lt ' "$OFFICIAL_INIT" || \
 	fail 'pinned ROCKNIX init no longer proves the selected BusyBox stat contract'
-grep -Fq 'bird_loader_bytes "$1"' "$OUTPUT/card/post-flash.sh" || \
+grep -Fq 'bird_loader_bytes "$@"' "$OUTPUT/card/post-flash.sh" || \
 	fail 'post-flash runtime verifier does not reuse the release-loader byte contract'
 if grep -Fq "stat -c" "$OUTPUT/card/post-flash.sh"; then
 	fail 'host-only GNU stat syntax leaked into the initramfs post-flash hook'
@@ -1106,7 +1106,7 @@ grep -q 'SESSION_PID=/run/bird/content-session.pid' \
 grep -Fq '/usr/bin/systemd-run --quiet --scope --collect' \
 	"$OUTPUT/card/bird/run-content.sh" || fail 'systemd content scope boundary missing'
 [ "$(grep -c -- '--expand-environment=no' \
-	"$OUTPUT/card/bird/run-content.sh")" -eq 2 ] || \
+	"$OUTPUT/card/bird/run-content.sh")" -eq 3 ] || \
 	fail 'systemd command argument preservation missing'
 grep -q 'boundary=systemd-scope' \
 	"$OUTPUT/card/bird/run-content.sh" || fail 'content scope metadata contract missing'
@@ -1199,7 +1199,7 @@ grep -Fq '15) run_input_tester ;;' \
 	"$OUTPUT/card/bird/supervisor.sh" || fail 'input tester final dispatch missing'
 grep -Fq 'static const char *play_item[2] = {"SYSTEMS", "FAVORITES"};' \
 	"$ROOT/launcher/bird-launcher.c" || fail 'Play hierarchy changed'
-grep -Fq 'static const char *tools_item[2] = {"INPUT TESTER", "PORTMASTER"};' \
+grep -Fq 'static const char *tools_item[3] = {"INPUT TESTER", "PORTMASTER", "BATTERY"};' \
 	"$ROOT/launcher/bird-launcher.c" || fail 'Tools hierarchy changed'
 grep -Fq 'static const char *quit_item[3] = {"RELOAD", "REBOOT", "SHUTDOWN"};' \
 	"$ROOT/launcher/bird-launcher.c" || fail 'Quit hierarchy changed'
@@ -1251,7 +1251,7 @@ if function.count('>"$BACKLIGHT/brightness"') != 1:
 if "STRIKE" in function or "usleep" in function:
     raise SystemExit("cold path retained a timed wake strike")
 PY
-grep -Fq 'systemctl stop --no-block sway.service' \
+grep -Fq 'systemctl stop --no-block "$COMPOSITOR_UNIT"' \
 	"$OUTPUT/card/bird/run-content.sh" || fail 'nonblocking Sway stop missing'
 grep -Fq '"$TIMEOUT_PROGRAM" --signal=TERM --kill-after=1s 3s' \
 	"$OUTPUT/card/bird/run-content.sh" || fail 'bounded systemd client wrapper missing'
