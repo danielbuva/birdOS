@@ -72,6 +72,7 @@ OPTIONAL_SOURCE_KERNEL_INPUTS = {
     "source-kernel-irq-buttons-lz4.tsv",
     "source-kernel-irq-buttons-no-raid6-benchmark-lz4.tsv",
     "source-kernel-irq-buttons-no-raid6-deferred-wifi-lz4.tsv",
+    "source-kernel-fixed-xor-lz4.tsv",
 }
 STOCK_JOYPAD_SHA256 = "a8ac6cacfa89672fa08dec7fa02179bb108a4a2303fd5c1eb5834f916089b79b"
 SOURCE_PARITY_JOYPAD_SHA256 = "fd2ceb95f0b3bdc1d68e7182a8ac5239b5286cc277a04980e53f65e0f73d3a05"
@@ -85,6 +86,7 @@ SOURCE_IRQ_BUTTONS_AUTHORITY_SHA256 = "0020d161b5a2be0d8393267c3eb96794a0c2d9f82
 SOURCE_IRQ_BUTTONS_LZ4_AUTHORITY_SHA256 = "250be0f922339e423cc7e100d785747b16686873a5bea357b69825dc29434b3c"
 SOURCE_NO_RAID6_BENCHMARK_AUTHORITY_SHA256 = "837f9237ed33393b3fd70af12ed8e989b1c20c56653721b9b849509698658a0a"
 SOURCE_DEFERRED_WIFI_AUTHORITY_SHA256 = "9469c0832d135340ff7839244dbe9ef42add6edb7f66b034a4a11e434fd14041"
+SOURCE_FIXED_XOR_AUTHORITY_SHA256 = "d8179c297c472f6ad802685c9c40f65deaeac0f19dec43180660b9a991240acb"
 STATIC_BASE_BYTES = 852_848
 STATIC_BASE_SHA256 = "e6f9ca8ef4100cdf384bc2f8f3f7b902bc83cee6c4bc36e82fbc666328b382de"
 EARLY_INPUT_DIGESTS = {
@@ -166,6 +168,13 @@ GENERATED_DEVICE_PATHS = {
 }
 
 KNOWN_STANDALONE_HOST_TESTS = {
+    "test-arm64-fixed-xor-transform.py",
+    "test-uboot-fixed-xor-kernel-transform.py",
+    "test-fixed-xor-pair-build.py",
+    "test-fixed-xor-provider.py",
+    "test-fixed-xor-card-target.py",
+    "test-fixed-xor-decoder.py",
+    "test-fixed-xor-deploy-order.py",
     "test-application-contract.sh",
     "test-bird-boot-volume-inventory.py",
     "test-build-and-deploy.sh",
@@ -1197,6 +1206,14 @@ def early_kernel_authority(manifest: Manifest) -> str:
         == SOURCE_DEFERRED_WIFI_AUTHORITY_SHA256
     ):
         return "source-deferred-wifi"
+    if (
+        joypad_digest == SOURCE_PARITY_JOYPAD_SHA256
+        and source_authorities.get(
+            "source-kernel-fixed-xor-lz4.tsv"
+        )
+        == SOURCE_FIXED_XOR_AUTHORITY_SHA256
+    ):
+        return "source-fixed-xor"
     fail("base release kernel authority and early joypad input do not agree")
 
 

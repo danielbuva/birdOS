@@ -3048,4 +3048,117 @@ if BIRD_TEST_PARSE_LAUNCH_REQUEST=1 \
 	exit 1
 fi
 
+# Combined observations preserve invocation identity, including a replacement
+# between activity observation and the immediate pre-signal identity check.
+SNAPSHOT_FUNCTIONS=$TMP/scope-snapshot-functions.sh
+python3 - "$RUNNER" "$SNAPSHOT_FUNCTIONS" <<'PY'
+from pathlib import Path
+import sys
+source = Path(sys.argv[1]).read_text()
+start = source.index('scope_query_property() {')
+end = source.index('\nwrite_scope_metadata() {', start)
+signal_start = source.index('signal_scope() {')
+signal_end = source.index('\nwait_scope_inactive_bounded() {', signal_start)
+Path(sys.argv[2]).write_text(source[start:end] + '\n' + source[signal_start:signal_end])
+PY
+cat >"$TMP/scope-snapshot-test.sh" <<'EOF_TEST'
+#!/bin/sh
+set -eu
+. "$1"
+EVENTS=$2
+INVOCATION=123456789abcdef0123456789abcdef0
+REPLACEMENT=abcdef0123456789abcdef0123456789
+SCOPE_UNIT=bird-test.scope
+SCOPE_INVOCATION=$INVOCATION
+SNAPSHOT_MODE=normal
+LIVE_ID=$INVOCATION
+LIVE_ACTIVE=active
+LIVE_LOAD=loaded
+SINGLE_MODE=normal
+LIST_MODE=fail
+write_scope_metadata() { printf '%s\n' metadata >>"$EVENTS"; }
+systemctl() {
+    printf '%s\n' "$*" >>"$EVENTS"
+    case "$*" in
+        'show --property=InvocationID --property=ActiveState --property=LoadState --all '* )
+            case "$SNAPSHOT_MODE" in
+                error) return 1 ;;
+                duplicate) printf 'InvocationID=%s\n' "$LIVE_ID" ;;
+                missing) printf 'InvocationID=%s\nActiveState=%s\n' "$LIVE_ID" "$LIVE_ACTIVE"; return ;;
+                extra) printf '%s\n' 'Unexpected=field' ;;
+            esac
+            # Different order from the command must be accepted.
+            printf 'LoadState=%s\nActiveState=%s\nInvocationID=%s\n' \
+                "$LIVE_LOAD" "$LIVE_ACTIVE" "$LIVE_ID"
+            ;;
+        'show --property=InvocationID --value '*)
+            [ "$SINGLE_MODE" != error ] || return 1
+            printf '%s\n' "$LIVE_ID" ;;
+        'show --property=ActiveState --value '*)
+            [ "$SINGLE_MODE" != error ] || return 1
+            printf '%s\n' "$LIVE_ACTIVE" ;;
+        'show --property=LoadState --value '*)
+            [ "$SINGLE_MODE" != error ] || return 1
+            printf '%s\n' "$LIVE_LOAD" ;;
+        'list-units '*) [ "$LIST_MODE" = absent ] ;;
+        'kill '*) printf '%s\n' SIGNAL_SENT >>"$EVENTS" ;;
+        *) return 1 ;;
+    esac
+}
+observe() {
+    EXPECTED_STATUS=$1
+    EXPECTED_QUERIES=$2
+    : >"$EVENTS"
+    if scope_activity_status; then STATUS=0; else STATUS=$?; fi
+    [ "$STATUS" -eq "$EXPECTED_STATUS" ] || {
+        printf 'snapshot mode=%s returned %s, expected %s\n' "$SNAPSHOT_MODE" "$STATUS" "$EXPECTED_STATUS" >&2
+        exit 1
+    }
+    [ "$(grep -c '^show ' "$EVENTS")" -eq "$EXPECTED_QUERIES" ]
+}
+for LIVE_ACTIVE in active activating deactivating reloading; do observe 0 1; done
+LIVE_ACTIVE=inactive; observe 1 1
+LIVE_ACTIVE=failed; observe 2 1
+LIVE_ACTIVE=unknown; observe 2 1
+LIVE_ACTIVE=active
+LIVE_ID=$REPLACEMENT; observe 1 1
+LIVE_ID=; LIVE_LOAD=not-found; observe 1 1
+LIVE_ID=$INVOCATION; LIVE_LOAD=loaded
+for SNAPSHOT_MODE in duplicate missing extra; do observe 2 1; done
+SNAPSHOT_MODE=error; observe 2 2
+LIVE_LOAD=not-found; observe 1 2
+LIVE_LOAD=loaded
+SNAPSHOT_MODE=normal
+LIVE_ID=00000000000000000000000000000000; observe 2 1
+LIVE_ID=invalid; observe 2 1
+LIVE_ID=1234; observe 2 1
+LIVE_ID=; observe 2 1
+LIVE_ID=$INVOCATION
+SNAPSHOT_MODE=error; SINGLE_MODE=error; observe 2 2
+[ "$(wc -l <"$EVENTS")" -eq 3 ]
+# Execute the unchanged legacy observation body for the same failed manager.
+# Both paths may use only three bounded requests, including exact list fallback.
+scope_activity_snapshot() { return 3; }
+observe 2 2
+[ "$(wc -l <"$EVENTS")" -eq 3 ]
+LIST_MODE=absent; observe 1 2
+. "$1"
+observe 1 2
+[ "$(wc -l <"$EVENTS")" -eq 3 ]
+LIST_MODE=fail
+SNAPSHOT_MODE=normal; SINGLE_MODE=normal
+# Initial registration must still adopt identity and publish its metadata.
+SCOPE_INVOCATION=; observe 0 2
+grep -q '^metadata$' "$EVENTS"
+[ "$SCOPE_INVOCATION" = "$INVOCATION" ]
+# Fast-path observation must not authorize a later signal to a replaced unit.
+observe 0 1
+LIVE_ID=$REPLACEMENT
+if signal_scope TERM; then STATUS=0; else STATUS=$?; fi
+[ "$STATUS" -eq 1 ]
+! grep -q '^SIGNAL_SENT$' "$EVENTS"
+printf '%s\n' 'scope activity snapshot: healthy observations 2 -> 1 manager command; identity/error cases PASS'
+EOF_TEST
+sh "$TMP/scope-snapshot-test.sh" "$SNAPSHOT_FUNCTIONS" "$TMP/scope-snapshot-events"
+
 printf '%s\n' 'stock-root content-scope tests: PASS'

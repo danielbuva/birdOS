@@ -30,6 +30,17 @@ case "$PAIR_PROFILE" in
 		VERIFIER_SHA=09e786c6994ea31bae139307fe3608131e0ae4a0a3e9a466fa04db96e0ebdce9
 		PAIR_LABEL=deferred-Wi-Fi
 		;;
+	fixed-xor)
+		DEFAULT_OUTPUT=$ROOT/kernel/work/bird-fixed-xor-pair
+		DEFAULT_KERNEL_A=$ROOT/kernel/work/rocknix-source-fixed-xor-a/build/Image
+		DEFAULT_KERNEL_B=$ROOT/kernel/work/rocknix-source-fixed-xor-b/build/Image
+		KERNEL_SHA=933a075505320a599006511005435061f494f95a369dfbdec793205393525b7a
+		BOUND_TRANSFORM=$ROOT/kernel/rocknix/transform-uboot-fixed-xor-kernel.py
+		BOUND_TRANSFORM_SHA=aa7d019a310aa535c467a04a675ff644c546b011af833a0921e547e158d55e6d
+		VERIFIER=$ROOT/kernel/rocknix/verify-fixed-xor-pair-build.py
+		VERIFIER_SHA=a36f6df1d74343396e9785ce973e9541d6a009c50ab738e1e3958b8dceae307e
+		PAIR_LABEL=fixed-XOR
+		;;
 	*) printf 'error: unknown BIRD_BOOT_PAIR_PROFILE: %s\n' "$PAIR_PROFILE" >&2; exit 1 ;;
 esac
 OUTPUT=${OUTPUT:-$DEFAULT_OUTPUT}

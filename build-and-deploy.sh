@@ -31,7 +31,7 @@ ROTATION_SELECTOR_TEMP=
 usage() {
 	cat <<'EOF'
 Usage:
-  ./build-and-deploy.sh --release [--source-kernel-parity|--builtin-input-kernel|--single-gpio-read-kernel|--single-input-sync-kernel|--changed-input-sync-kernel|--fixed-gpio-fastpath-kernel|--irq-buttons-kernel|--irq-buttons-lz4-kernel|--no-raid6-benchmark-kernel|--deferred-wifi-kernel] [--release-id ID] [--dry-run]
+  ./build-and-deploy.sh --release [--source-kernel-parity|--builtin-input-kernel|--single-gpio-read-kernel|--single-input-sync-kernel|--changed-input-sync-kernel|--fixed-gpio-fastpath-kernel|--irq-buttons-kernel|--irq-buttons-lz4-kernel|--no-raid6-benchmark-kernel|--deferred-wifi-kernel|--fixed-xor-kernel] [--release-id ID] [--dry-run]
   ./build-and-deploy.sh --profile [--release-id ID] [--dry-run]
   ./build-and-deploy.sh --help
 
@@ -72,6 +72,9 @@ Options:
   --no-raid6-benchmark-kernel
                   Build the Stage 11 fixed-priority RAID6 PQ kernel and its
                   exact paired LZ4 frame. Valid only with --release.
+  --fixed-xor-kernel
+                  Use the fixed-32regs XOR kernel and paired exact LZ4 bound.
+                  Valid only with --release; physical acceptance remains separate.
   --deferred-wifi-kernel
                   Build the fixed RG34XX-SP kernel that moves the retained
                   Wi-Fi SDIO power sequence off the /init critical path. Valid
@@ -178,6 +181,11 @@ while [ "$#" -gt 0 ]; do
 			[ "$KERNEL_AUTHORITY" = stock ] || \
 				fail 'choose only one source-kernel authority'
 			KERNEL_AUTHORITY=source-deferred-wifi
+			;;
+		--fixed-xor-kernel)
+			[ "$KERNEL_AUTHORITY" = stock ] || \
+				fail 'choose only one source-kernel authority'
+			KERNEL_AUTHORITY=source-fixed-xor
 			;;
 		--release-id)
 			[ "$#" -ge 2 ] || fail '--release-id requires a value'
@@ -350,6 +358,11 @@ if [ "$KERNEL_AUTHORITY" = source-deferred-wifi ]; then
 	SOURCE_KERNEL_SYSTEM=$ROOT/kernel/work/rocknix-source-builtin-joypad-system/SYSTEM
 	SOURCE_KERNEL_AUTHORITY_RECORD=$ROOT/kernel/rocknix/source-kernel-irq-buttons-no-raid6-deferred-wifi-lz4.tsv
 fi
+if [ "$KERNEL_AUTHORITY" = source-fixed-xor ]; then
+	SOURCE_KERNEL_BUILD=$ROOT/kernel/work/rocknix-source-fixed-xor-a/build
+	SOURCE_KERNEL_SYSTEM=$ROOT/kernel/work/rocknix-source-builtin-joypad-system/SYSTEM
+	SOURCE_KERNEL_AUTHORITY_RECORD=$ROOT/kernel/rocknix/source-kernel-fixed-xor-lz4.tsv
+fi
 SOURCE_KERNEL_PAYLOAD=$SOURCE_KERNEL_BUILD/Image
 if [ "$KERNEL_AUTHORITY" = source-irq-buttons-lz4 ]; then
 	SOURCE_KERNEL_PAYLOAD=$ROOT/kernel/work/bird-kernel-lz4-irq-candidate-20260813/KERNEL.lz4
@@ -359,6 +372,9 @@ if [ "$KERNEL_AUTHORITY" = source-no-raid6-benchmark ]; then
 fi
 if [ "$KERNEL_AUTHORITY" = source-deferred-wifi ]; then
 	SOURCE_KERNEL_PAYLOAD=$ROOT/kernel/work/bird-deferred-wifi-pair-20260830-v3/KERNEL.lz4
+fi
+if [ "$KERNEL_AUTHORITY" = source-fixed-xor ]; then
+	SOURCE_KERNEL_PAYLOAD=$ROOT/kernel/work/bird-fixed-xor-pair/KERNEL.lz4
 fi
 INIT_BUSYBOX=${INIT_BUSYBOX:-$ROOT/kernel/work/rocknix-official-initramfs-20260701/ramdisk/usr/bin/busybox}
 PORTMASTER_ARCHIVE=${PORTMASTER_ARCHIVE:-$SYSTEM_TREE/usr/config/PortMaster/release/PortMaster.zip}
@@ -829,6 +845,13 @@ if [ "$KERNEL_AUTHORITY" != stock ]; then
 		EXPECTED_SOURCE_SYSTEM_SHA=57210b5cb6072bf1e2b81dea31df76f9b5d4aab5534d7d3b668fdfdc51a1c527
 		EXPECTED_SOURCE_AUTHORITY_SHA=9469c0832d135340ff7839244dbe9ef42add6edb7f66b034a4a11e434fd14041
 		;;
+	source-fixed-xor)
+		EXPECTED_SOURCE_KERNEL_SHA=933a075505320a599006511005435061f494f95a369dfbdec793205393525b7a
+		EXPECTED_SOURCE_MODULES_SHA=56bd291210ef47a020c3c6dfcac6f6987135ef4bf20f22435138acafb6107211
+		EXPECTED_SOURCE_PARITY_SHA=a75c236ec7a2a65479a8a298a015ac5cb2dcefd5dc1779306c40460be886863d
+		EXPECTED_SOURCE_SYSTEM_SHA=57210b5cb6072bf1e2b81dea31df76f9b5d4aab5534d7d3b668fdfdc51a1c527
+		EXPECTED_SOURCE_AUTHORITY_SHA=d8179c297c472f6ad802685c9c40f65deaeac0f19dec43180660b9a991240acb
+		;;
 	esac
 	EXPECTED_SOURCE_PAYLOAD_SHA=$EXPECTED_SOURCE_KERNEL_SHA
 	if [ "$KERNEL_AUTHORITY" = source-irq-buttons-lz4 ]; then
@@ -839,6 +862,9 @@ if [ "$KERNEL_AUTHORITY" != stock ]; then
 	fi
 	if [ "$KERNEL_AUTHORITY" = source-deferred-wifi ]; then
 		EXPECTED_SOURCE_PAYLOAD_SHA=05f3b40c4d1c2b4255745b9814052b9e1d091f22f9bd1499a5841b41b24771bc
+	fi
+	if [ "$KERNEL_AUTHORITY" = source-fixed-xor ]; then
+		EXPECTED_SOURCE_PAYLOAD_SHA=389491bcafc3e50e3e6ce24e3739c3c7c5c9d2a85a86bb4f5d13641a15f475b6
 	fi
 	[ "$(sha256 "$SOURCE_KERNEL_BUILD/Image")" = "$EXPECTED_SOURCE_KERNEL_SHA" ] && \
 	[ "$(sha256 "$SOURCE_KERNEL_PAYLOAD")" = "$EXPECTED_SOURCE_PAYLOAD_SHA" ] && \
@@ -851,6 +877,11 @@ if [ "$KERNEL_AUTHORITY" != stock ]; then
 	[ "$(sha256 "$SOURCE_KERNEL_SYSTEM")" = "$EXPECTED_SOURCE_SYSTEM_SHA" ] && \
 	[ "$(sha256 "$SOURCE_KERNEL_AUTHORITY_RECORD")" = "$EXPECTED_SOURCE_AUTHORITY_SHA" ] || \
 		fail 'source-kernel input digest changed'
+	if [ "$KERNEL_AUTHORITY" = source-fixed-xor ]; then
+		python3 "$ROOT/kernel/rocknix/verify-fixed-xor-pair-build.py" \
+			--verify-output "$ROOT/kernel/work/bird-fixed-xor-pair" || \
+			fail 'fixed-XOR kernel and U-Boot pair authority failed verification'
+	fi
 	SOURCE=$RUN_TEMP/source-kernel-input
 	mkdir "$SOURCE"
 	COPYFILE_DISABLE=1 cp -p "$SOURCE_KERNEL_PAYLOAD" "$SOURCE/KERNEL"
@@ -2063,6 +2094,17 @@ is_regular_file "$INSTALLED_RELEASE/deploy-manifest.tsv" || fail 'deployed canon
 [ "$(sha256 "$INSTALLED_RELEASE/deploy-manifest.tsv")" = "$MANIFEST_SHA" ] || fail 'deployed canonical manifest hash changed'
 grep -Fq "bird_release=$RELEASE_ID" "$BIRD/extlinux/extlinux.conf" || \
 	fail 'active selector does not name the deployed release'
+
+# The accepted decoder consumes the smaller complete LZ4 frame with the old
+# larger bound; activate and verify that immutable kernel before shrinking its
+# consumer bound. The raw installer independently checks that exact pairing
+# under its card lock and retains its existing single-sector recovery.
+if [ "$KERNEL_AUTHORITY" = source-fixed-xor ]; then
+	BIRD_BOOT_PAIR_PROFILE=fixed-xor BIRD="$BIRD" DATA="$DATA" \
+		sh "$ROOT/firmware/mac-install-no-raid6-benchmark-pair.sh" \
+		"/dev/$WHOLE" --install "$ROOT/kernel/work/bird-fixed-xor-pair" || \
+		fail 'fixed-XOR paired U-Boot installation did not finish; keep the card attached and inspect the retained transaction evidence'
+fi
 
 # A successful canonical activation rotates the superseded immutable release
 # off-card.  The GitHub copy is published and fully re-read before the exact

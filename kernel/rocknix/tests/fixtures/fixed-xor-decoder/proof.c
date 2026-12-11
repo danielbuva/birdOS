@@ -1,0 +1,64 @@
+/* Actual U-Boot decoder proof; header shims only provide host primitives. */
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "u-boot/lz4.h"
+
+static unsigned char *load(const char *path, size_t *size)
+{
+    FILE *file = fopen(path, "rb");
+    assert(file);
+    assert(fseek(file, 0, SEEK_END) == 0);
+    long length = ftell(file);
+    assert(length > 0);
+    *size = (size_t)length;
+    rewind(file);
+    unsigned char *bytes = malloc(*size);
+    assert(bytes && fread(bytes, 1, *size, file) == *size);
+    fclose(file);
+    return bytes;
+}
+
+int main(int argc, char **argv)
+{
+    assert(argc == 3);
+    size_t frame_size, kernel_size;
+    unsigned char *frame = load(argv[1], &frame_size);
+    unsigned char *kernel = load(argv[2], &kernel_size);
+    assert(frame_size == 17563981 && kernel_size == 30926856);
+    const size_t bounds[] = {frame_size, 17565074};
+    const unsigned char patterns[] = {0, 255, 0xa5};
+
+    for (size_t i = 0; i < 2; i++) {
+        for (size_t pattern = 0; pattern < 3; pattern++) {
+            size_t bound = bounds[i];
+            unsigned char *input = malloc(bound);
+            assert(input);
+            memcpy(input, frame, frame_size);
+            memset(input + frame_size, patterns[pattern], bound - frame_size);
+            size_t size = bound * 10; /* booti's actual output-capacity rule */
+            unsigned char *output = malloc(size);
+            assert(output);
+            int result = ulz4fn(input, bound, output, &size);
+            assert(result == 0 && size == kernel_size);
+            assert(memcmp(output, kernel, kernel_size) == 0);
+            printf("bound=%zu suffix=%02x return=%d output=%zu exact=yes\n",
+                   bound, patterns[pattern], result, size);
+            free(input);
+            free(output);
+        }
+    }
+
+    /* Nominal srcn exceeds the allocation: ASan detects any trailing read. */
+    size_t size = 175650740;
+    unsigned char *output = malloc(size);
+    assert(output);
+    assert(ulz4fn(frame, 17565074, output, &size) == 0);
+    assert(size == kernel_size && memcmp(output, kernel, kernel_size) == 0);
+    puts("old bound with exact-frame allocation: PASS (ASan no trailing read)");
+    free(output);
+    free(frame);
+    free(kernel);
+    return 0;
+}
