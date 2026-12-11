@@ -30,6 +30,7 @@ storage_anchor_ready boot_ms=2721
 storage_ready boot_ms=2721 path=/storage/roms ui_redraw=deferred
 """
 EXPECTED = dict(launcher_start=520, input_ready=521, usable=535, storage_ready=2721)
+CONTRACT = "contract_revision=bird-application-v1\npublished_uptime=9.60\n"
 READ_BOOT_ID = ["ssh", f"cat {BENCH['BOOT_ID']}"]
 COLLECT = ["ssh", "LC_ALL=C /usr/bin/python3 -B -"]
 CLOCK_RECORD = struct.pack("<QQqqQ", 3, 7, 2, 200, 8)
@@ -58,6 +59,14 @@ sys.exit(status)
 
 
 class BootParsingTests(unittest.TestCase):
+    def test_application_readiness_is_independent_of_launcher_and_storage(self):
+        parse = BENCH["parse_boot"]
+        self.assertEqual(parse(SAMPLE_LOG, CONTRACT)["metrics"],
+                         dict(EXPECTED, application_ready=9600))
+        for marker in (None, CONTRACT[:-1], CONTRACT * 2, CONTRACT.replace("v1", "v2"),
+                       CONTRACT.replace("9.60", "9.6x"), CONTRACT.replace("9.60", "9.6")):
+            self.assertEqual(parse(SAMPLE_LOG, marker), parse(SAMPLE_LOG))
+
     def test_real_log_and_later_input(self):
         parse = BENCH["parse_boot"]
         self.assertEqual(parse(SAMPLE_LOG), dict(metrics=EXPECTED, valid=True, missing=[]))
@@ -186,6 +195,17 @@ class BootClockTests(unittest.TestCase):
 
 
 class ReportTests(unittest.TestCase):
+    def test_partial_application_series_does_not_bias_the_comparison(self):
+        rows = [dict(kind="boot", boot_id=str(i), application_contract=marker,
+                     **BENCH["parse_boot"](SAMPLE_LOG, marker))
+                for i, marker in enumerate((CONTRACT, None))]
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertFalse(BENCH["print_report"]([("a", rows), ("b", rows[:1])]))
+        self.assertIn("unavailable or malformed on 1 boot", out.getvalue())
+        self.assertNotIn("application_ready [ms] first=", out.getvalue())
+        self.assertIn("usable [ms] first=", out.getvalue())
+
     def test_statistics_and_comparison(self):
         self.assertEqual(BENCH["summarize"]([9, 1, 5, 3]),
                          dict(n=4, median=4, min=1, max=9, p25=2.5, p75=6, spread=3.5))
@@ -289,7 +309,10 @@ class DeviceCollectorTests(unittest.TestCase):
             installed.mkdir(parents=True)
             manifest = b"schema\tbird-deploy-v1\nrelease\tdev-current\n"
             (installed / "deploy-manifest.tsv").write_bytes(manifest)
+            marker = proc / "application-contract-ready"
+            marker.write_text(CONTRACT)
             device = dict(KIND="boot", LOG_PATH=str(log), RELEASES_PATH=str(releases),
+                          APPLICATION_PATH=str(marker),
                           SETTLE=15, EXPECTED_BOOT="new-boot")
             exec(BENCH["DEVICE_COLLECTOR"], device)
             with patch("time.sleep", side_effect=lambda _: uptime.write_text("15.00 43.00\n")) as sleep, \
@@ -304,6 +327,7 @@ class DeviceCollectorTests(unittest.TestCase):
             self.assertEqual(sample["systemd_state"], "degraded")
             self.assertEqual(sample["failed_units"], ["bad.service"])
             self.assertEqual(sample["launcher_log"], SAMPLE_LOG)
+            self.assertEqual(sample["application_contract"], CONTRACT)
 
 
 class TransportTests(unittest.TestCase):

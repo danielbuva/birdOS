@@ -227,7 +227,14 @@ it with another series gathered under the same conditions.
 ```
 
 The boot report summarizes kernel-boot-relative launcher, input, usable-frame,
-and storage milestones. Each file must describe one build and one scenario.
+and storage milestones. `application_ready` separately reports the time in
+`999-export`'s application contract, sampled from `/proc/uptime` at 10 ms
+resolution just before publication. This is a prerequisite for first launch,
+not a content frame. The collector never waits for that marker. If any valid
+boot lacks a complete marker, the report omits that metric for the series
+and retains the early timings. Use a longer `--settle` for that comparison.
+
+Each file must describe one build and one scenario.
 Samples carry the installed manifest digest where available, so two
 `dev-current` builds cannot be mistaken for one series. Boot summaries also
 require unique boot IDs. Apply the [Stage 12 gate](ROADMAP.md#stage-12--fastest-os-program-defined-2026-12-11)

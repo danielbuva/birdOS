@@ -22,6 +22,7 @@ import time
 ROOT = Path(__file__).resolve().parent
 BOOT_ID = "/proc/sys/kernel/random/boot_id"
 LOG_PATH = "/run/bird/initramfs-launcher.log"
+APPLICATION_PATH = "/run/bird/application-contract-ready"
 RELEASES_PATH = "/flash/bird-releases"
 LOG_SOURCE = (
     f"The boot scripts retain {LOG_PATH} across switch_root. "
@@ -123,6 +124,12 @@ def collect(proc):
         log = Path(LOG_PATH).read_bytes().decode("utf-8", errors="replace")
     except FileNotFoundError:
         log = ""
+    if KIND == "boot":
+        try:
+            sample["application_contract"] = Path(APPLICATION_PATH).read_bytes().decode(
+                "ascii", errors="replace")
+        except FileNotFoundError:
+            sample["application_contract"] = None
     state = subprocess.run(["systemctl", "is-system-running"], capture_output=True,
                            text=True).stdout.strip()
     failed = subprocess.check_output(
@@ -206,7 +213,7 @@ def collect_boot_clock(proc):
 '''
 
 
-def parse_boot(log):
+def parse_boot(log, application_contract=None):
     # Remember the first line of each kind even when its fields are invalid.
     patterns = {
         "launcher_start": (r"^direct launcher start\b", r"^direct launcher start boot_ms=([0-9]+)$"),
@@ -229,6 +236,13 @@ def parse_boot(log):
         values["usable"] = max(visible, values["input_ready"])
     missing = [name for name in BOOT_METRICS if name not in values]
     metrics = {name: values[name] for name in BOOT_METRICS if name in values}
+    # 999-export reads /proc/uptime (centiseconds) just before publishing.
+    # Early samples can precede this independent, later readiness boundary.
+    contract = re.fullmatch(
+        r"contract_revision=bird-application-v1\npublished_uptime=([0-9]+)\.([0-9]{2})\n",
+        application_contract or "")
+    if contract:
+        metrics["application_ready"] = int(contract[1]) * 1000 + int(contract[2]) * 10
     return dict(metrics=metrics, valid=not missing, missing=missing)
 
 
@@ -292,7 +306,8 @@ def wait_for_boot(previous, timeout):
 
 def collect_sample(kind, expected_boot=None, settle=0, label=None):
     settings = dict(KIND=kind, EXPECTED_BOOT=expected_boot, SETTLE=settle,
-                    MEMINFO_KEYS=MEMINFO_KEYS, LOG_PATH=LOG_PATH, RELEASES_PATH=RELEASES_PATH)
+                    MEMINFO_KEYS=MEMINFO_KEYS, LOG_PATH=LOG_PATH, APPLICATION_PATH=APPLICATION_PATH,
+                    RELEASES_PATH=RELEASES_PATH)
     script = "".join(f"{name} = {value!r}\n" for name, value in settings.items())
     script += DEVICE_COLLECTOR + '\nprint(json.dumps(collect(Path("/proc"))))\n'
     output = require_success(usb("ssh", "LC_ALL=C /usr/bin/python3 -B -", script=script,
@@ -300,7 +315,7 @@ def collect_sample(kind, expected_boot=None, settle=0, label=None):
     sample = json.loads(output)
     sample.update(schema_version=1, kind=kind, host_utc=datetime.now(timezone.utc).isoformat())
     if kind == "boot":
-        sample.update(parse_boot(sample["launcher_log"]))
+        sample.update(parse_boot(sample["launcher_log"], sample.get("application_contract")))
         sample["metrics"].update(parse_uboot_ticks(sample.get("uboot_ticks")))
     else:
         processes = sample["processes"]
@@ -542,6 +557,12 @@ def print_report(datasets):
             for name, value in sample["metrics"].items():
                 metrics.setdefault((sample["kind"], label, name), []).append(value)
         summary = {key: summarize(values) for key, values in metrics.items()}
+        if any("application_contract" in sample for sample in valid):
+            count = len(metrics.get(("boot", None, "application_ready"), []))
+            if count != len(valid):
+                print(f"  application_ready unavailable or malformed on {len(valid) - count} "
+                      "boot(s). Increase --settle or check the application contract.")
+                summary.pop(("boot", None, "application_ready"), None)
         summaries.append(summary)
         for (kind, _, name), stats in summary.items():
             unit = "KiB" if kind == "mem" else "ms"
