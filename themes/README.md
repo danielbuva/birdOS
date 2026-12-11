@@ -97,6 +97,26 @@ by `cart-bird/draw_shells.py` and stored as colour runs (`"encoding":
 rectangle of it (the backdrop under a moved cart, a label well) is painted
 straight from the runs with paired fills; no pixel buffer is ever expanded.
 
+Label font: both themes use `cart-bird/pixel_font.py` (MIT), a chunky 5x7
+handheld-style pixel face that the build scales by whole pixels, so labels
+stay crisp with no anti-aliasing at any size. `"font"` may name such a `.py`
+(it returns the same per-size atlas) or a rasterised `.atlas.gz`; slot's own
+Open Sans atlas stays at `cart-original/art/label-font.atlas.gz` for anyone
+who wants the exact original lettering back.
+
+`"variants"` put every system on one cartridge: `{"shell": ..., "keep":
+{folder: shell}}` maps every catalogue folder (and the fallback) to `shell`
+except the ones in `keep`; media keep their own shells. `cart-original` has
+`gb` (GB and GBC keep the Game Boy logo, everything else gets `gb-plain`) and
+`gba` (only GBA keeps the logo). The logo-free shells are `"derived_faces"`:
+the build paints the moulded logo out of the source face (`erase` boxes,
+blended from the plastic around them plus the grain of a plain `grain`
+patch). Each variant is its own, smaller pack (`cart-original-gb` 6.4 MB,
+`cart-bird-gb` 0.8 MB), so the launcher needs no setting: the configurator's
+"Cartridge shape" choice decides which pack lands on the card.
+
+    python3 -c 'import sys; sys.path.insert(0, "firmware"); import cart_theme, pathlib; pathlib.Path("out.birdtheme").write_bytes(cart_theme.build("cart-original", "gb")[0])'
+
     python3 firmware/generate-cart-theme.py cart-original -o out/cart.birdtheme --preview-dir /tmp/p
     python3 kernel/rocknix/tests/test-cart-theme.py
 

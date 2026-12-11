@@ -3,12 +3,12 @@
  "id": "cart-bird",
  "kind": "cart-shelf",
  "name": "Cartridges (birdOS edition)",
- "licence": "MIT (label font Open Sans, OFL)",
+ "licence": "MIT",
  "comment": "birdOS's own cartridges: flat shapes drawn at build time by draw_shells.py, stored as colour runs so the pack stays small. Same layout, label font and folder mapping rules as cart-original.",
  "screen": [720, 480],
  "procedural": "draw_shells.py",
  "encoding": "runs",
- "font": "../cart-original/art/label-font.atlas.gz",
+ "font": "pixel_font.py",
  "side_scale": 0.78,
  "label": {"paper": [244, 238, 226], "ink": [40, 14, 24], "pad": 10, "max_lines": 3, "min_px": 10, "max_px": 56},
  "shells": {
@@ -20,6 +20,10 @@
   "disc-dark": ["disc", "dark"], "disc-plum": ["disc", "plum"],
   "box-blue": ["box", "blue"], "box-dark": ["box", "dark"], "box-red": ["box", "red"],
   "tape-dark": ["tape", "dark"], "book-green": ["book", "green"]
+ },
+ "variants": {
+  "gb": {"name": "every system on a pocket cartridge", "shell": "pocket-grey", "keep": {"GBC": "pocket-teal"}},
+  "gba": {"name": "every system on a slim cartridge", "shell": "slim-indigo"}
  },
  "fallback": "wide-plum",
  "systems": {

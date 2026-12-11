@@ -223,7 +223,8 @@ def over(dst_bgrx: bytearray, stride_px: int, x0: int, y0: int,
 # Theme model
 
 
-def load(theme_id: str) -> dict:
+def load(theme_id: str, variant: str | None = None) -> dict:
+    """A theme definition; variant (theme["variants"]) puts every system in one shell."""
     path = THEMES / theme_id / "theme.json"
     theme = json.loads(path.read_text())
     if theme.get("schema") != 1 or theme.get("id") != theme_id or theme.get("kind") != "cart-shelf":
@@ -242,6 +243,20 @@ def load(theme_id: str) -> dict:
         faces = {name: {"w": w, "h": h, "label": list(label)} for name, (w, h, _, label) in drawn.items()}
     else:
         faces = json.loads((path.parent / theme["faces"]).read_text())
+        for name, spec in theme.get("derived_faces", {}).items():
+            if spec["from"] not in faces:
+                raise CartThemeError(f"{path}: derived face {name} has no face {spec['from']}")
+            faces[name] = dict(faces[spec["from"]])
+    if variant is not None:
+        spec = theme.get("variants", {}).get(variant)
+        if spec is None:
+            raise CartThemeError(f"{path}: no variant {variant!r}")
+        keep = spec.get("keep", {})
+        theme["systems"] = {folder: keep.get(folder, spec["shell"]) for folder in theme["systems"]}
+        theme["systems"].update(keep)
+        theme["fallback"] = spec["shell"]
+        theme["name"] = f"{theme['name']}, {spec['name']}"
+    theme["_variant"] = variant
     if theme.get("encoding", "pixels") not in ("pixels", "runs"):
         raise CartThemeError(f"{path}: encoding must be pixels or runs")
     used = {theme["fallback"], *theme["systems"].values(), *theme["media"].values()}
@@ -308,6 +323,15 @@ def side_centre_offset(centre_w: int, side_w: int, either_gba: bool, scale: floa
 
 
 def load_font(path: pathlib.Path, min_px: int, max_px: int) -> dict[int, dict]:
+    """A rasterised atlas (.atlas.gz), or a .py drawing one (atlas(min, max))."""
+    if path.suffix == ".py":
+        spec = importlib.util.spec_from_file_location(f"cart_font_{path.stem}", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        sizes = module.atlas(min_px, max_px)
+        if sorted(sizes) != list(range(min_px, max_px + 1)):
+            raise CartThemeError(f"{path}: font lacks sizes {min_px}..{max_px}")
+        return sizes
     raw = gzip.decompress(path.read_bytes())
     sizes: dict[int, dict] = {}
     pos = 0
@@ -439,8 +463,39 @@ def layout(m: FontMetrics, text: bytes, label_w: int, max_px_q6: int, max_h_q6: 
 # Pack
 
 
-def build(theme_id: str) -> tuple[bytes, dict]:
-    theme = load(theme_id)
+def erase_logo(rgba: bytearray, w: int, box: list[int], grain: list[int]) -> None:
+    """Paint a moulded logo out of a shell face.
+
+    Each column of the box is the straight blend between the plastic just
+    above and just below it (smoothed over 9 columns, so the plate's shading
+    carries on), plus the grain of a plain patch of plastic, grain = [x, y, w, h], tiled."""
+    x0, y0, bw, bh = box
+
+    def px(x: int, y: int) -> tuple[int, ...]:
+        o = (y * w + x) * 4
+        return tuple(rgba[o : o + 4])
+
+    def smooth(x: int, y: int) -> list[float]:
+        cols = [px(min(max(x + d, 0), w - 1), y) for d in range(-4, 5)]
+        return [sum(c[i] for c in cols) / 9 for i in range(4)]
+
+    patch = {}
+    for x in range(x0, x0 + bw):
+        top, bottom = smooth(x, y0 - 1), smooth(x, y0 + bh)
+        for y in range(y0, y0 + bh):
+            t = (y - y0 + 1) / (bh + 1)
+            gx, gy = grain[0] + (x - x0) % grain[2], grain[1] + (y - y0) % grain[3]
+            detail = [px(gx, gy)[i] - smooth(gx, gy)[i] for i in range(3)]
+            colour = [round(top[i] + (bottom[i] - top[i]) * t + detail[i]) if i < 3 else
+                      round(top[i] + (bottom[i] - top[i]) * t) for i in range(4)]
+            patch[x, y] = bytes(min(255, max(0, c)) for c in colour)
+    for (x, y), colour in patch.items():
+        o = (y * w + x) * 4
+        rgba[o : o + 4] = colour
+
+
+def build(theme_id: str, variant: str | None = None) -> tuple[bytes, dict]:
+    theme = load(theme_id, variant)
     base = theme["_dir"]
     scale = float(theme["side_scale"])
     paper = tuple(theme["label"]["paper"])
@@ -471,7 +526,12 @@ def build(theme_id: str) -> tuple[bytes, dict]:
         if "procedural" in theme:
             w, h, rgba, _ = theme["_drawn"][name]
         else:
-            w, h, rgba = read_png(base / pathlib.Path(theme["faces"]).parent / "faces" / f"{name}.art.png")
+            derived = theme.get("derived_faces", {}).get(name)
+            source = derived["from"] if derived else name
+            w, h, rgba = read_png(base / pathlib.Path(theme["faces"]).parent / "faces" / f"{source}.art.png")
+            if derived:
+                for box in derived["erase"]:
+                    erase_logo(rgba, w, box, derived["grain"])
         if (w, h) != (meta["w"], meta["h"]):
             raise CartThemeError(f"{name}: face size does not match faces.json")
         label = face_label_rect(name, meta, rgba)

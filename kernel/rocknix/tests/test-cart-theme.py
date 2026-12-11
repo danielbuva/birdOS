@@ -21,10 +21,11 @@ THEMES = ("cart-original", "cart-bird")
 _PACKS: dict[str, bytes] = {}
 
 
-def pack_for(theme_id: str) -> bytes:
-    if theme_id not in _PACKS:
-        _PACKS[theme_id] = ct.build(theme_id)[0]
-    return _PACKS[theme_id]
+def pack_for(theme_id: str, variant: str | None = None) -> bytes:
+    key = f"{theme_id}/{variant}"
+    if key not in _PACKS:
+        _PACKS[key] = ct.build(theme_id, variant)[0]
+    return _PACKS[key]
 
 
 class Layout(unittest.TestCase):
@@ -74,6 +75,56 @@ class Layout(unittest.TestCase):
                         self.assertLessEqual(s["x"] + s["w"], c["x"], (centre, side))
                     else:
                         self.assertGreaterEqual(s["x"], c["x"] + c["w"], (centre, side))
+
+
+class PixelFontAndVariants(unittest.TestCase):
+    def test_label_font_is_crisp_pixels(self):
+        # Whole-pixel glyphs: every coverage nibble is empty or full ink.
+        pack = ct.Pack(pack_for("cart-bird"))
+        metrics = ct.PackMetrics(pack)
+        for px in (pack.min_px, 20, pack.max_px):
+            for code in range(ct.FONT_FIRST, ct.FONT_LAST + 1):
+                adv, _, _, gw, gh, _, cov = metrics.glyph[px][code]
+                self.assertEqual(adv % 64, 0)
+                for i in range(gh * ((gw + 1) // 2)):
+                    byte = pack.data[cov + i]
+                    self.assertIn(byte >> 4, (0, 15))
+                    self.assertIn(byte & 15, (0, 15))
+
+    def test_every_system_on_a_game_boy_cartridge(self):
+        # Only GB and GBC keep the moulded logo; everything else, new folders
+        # included, gets the logo-free shell. Media keep their own shells.
+        pack = ct.Pack(pack_for("cart-original", "gb"))
+        for folder, shell in (("GB", "gb"), ("GBC", "gbc"), ("GBA", "gb-plain"), ("SNES", "gb-plain"),
+                              ("PS", "gb-plain"), ("Ports", "gb-plain"), ("NO_SUCH_SYSTEM", "gb-plain")):
+            self.assertEqual(pack.shell_name(pack.shell_for_folder(folder)), shell, folder)
+        self.side_cells_never_overlap(pack)
+
+    def test_every_system_on_a_gba_cartridge(self):
+        for theme, logo, plain in (("cart-original", "gba", "gba-plain"), ("cart-bird", "slim-indigo", "slim-indigo")):
+            pack = ct.Pack(pack_for(theme, "gba"))
+            self.assertEqual(pack.shell_name(pack.shell_for_folder("GBA")), logo)
+            for folder in ("GB", "SNES", "MD", "NO_SUCH_SYSTEM"):
+                self.assertEqual(pack.shell_name(pack.shell_for_folder(folder)), plain, (theme, folder))
+
+    def test_logo_is_painted_out(self):
+        theme = ct.load("cart-original")
+        base = theme["_dir"] / "art" / "faces"
+        for name, spec in theme["derived_faces"].items():
+            w, h, plain = ct.read_png(base / f"{spec['from']}.art.png")
+            original = bytes(plain)
+            for box in spec["erase"]:
+                ct.erase_logo(plain, w, box, spec["grain"])
+            x0, y0, bw, bh = spec["erase"][0]
+            changed = {(i // 4) % w for i in range(len(plain)) if plain[i] != original[i]}, \
+                      {(i // 4) // w for i in range(len(plain)) if plain[i] != original[i]}
+            self.assertTrue(changed[0] and changed[1], name)
+            self.assertGreaterEqual(min(changed[0]), x0)
+            self.assertLess(max(changed[0]), x0 + bw)
+            self.assertGreaterEqual(min(changed[1]), y0)
+            self.assertLess(max(changed[1]), y0 + bh)
+
+    side_cells_never_overlap = Layout.side_cells_never_overlap
 
 
 @unittest.skipUnless(HAVE_CLANG, "clang missing")

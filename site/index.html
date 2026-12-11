@@ -91,7 +91,7 @@
   .modes button[aria-pressed="true"] { background: var(--accent); color: #fff; }
   @media (prefers-color-scheme: dark) { .modes button[aria-pressed="true"] { color: #0b1530; } }
   .addon-load { margin-bottom: 1rem; }
-  .addon-load[hidden], .presets[hidden], #background[hidden], #shelf[hidden], #shelf-preview[hidden] { display: none; }
+  .addon-load[hidden], .presets[hidden], #background[hidden], #shelf[hidden], #shelf-preview[hidden], #shelf-shapes[hidden] { display: none; }
   #shelf-preview { display: block; width: 100%; max-width: 480px; aspect-ratio: 3 / 2; border-radius: 8px; margin-top: .6rem; }
   .pill.owned { color: var(--accent); }
   .bg-modes { display: flex; gap: 1.25rem; margin: .2rem 0 .7rem; flex-wrap: wrap; }
@@ -169,6 +169,7 @@
     <div class="bg-modes" id="shelf-modes" role="radiogroup" aria-label="Menu style">
       <label><input type="radio" name="shelf" value="list" checked> List (birdOS default)</label>
     </div>
+    <div class="bg-modes" id="shelf-shapes" role="radiogroup" aria-label="Cartridge shape" hidden></div>
     <img id="shelf-preview" alt="Preview of the cartridge shelf" hidden>
     <p class="meta" id="shelf-note">Games, systems, favorites and media as a list.</p>
   </section>
@@ -777,7 +778,7 @@
       add: addMode && card ? (card.add || []).concat(addedOptions().map(function (o) { return o.id; })) : d.add,
       remove: addMode && card ? card.remove || [] : d.del,
       background: addMode && card ? card.background || "default" : customBackground() ? "bird-theme" : "default",
-      menu: addMode && card ? card.menu || "list" : shelfId,
+      menu: addMode && card ? card.menu || "list" : (shelfInfo() ? shelfInfo().id : "list"),
       dtb: catalog.options.some(function (o) { return o.dtb === "hdmi-on" && sel.has(o.id); }) ? "hdmi-on" : "hdmi-off",
       options: catalog.options.filter(function (o) { return sel.has(o.id); }).map(function (o) { return o.id; }),
       packs: packs
@@ -846,8 +847,15 @@
   }
 
   // ---------- Menu style (cartridge shelf packs, configurator/build-shelves.py) ----------
-  var shelves = [], shelfId = "list";
-  function shelfInfo() { return shelves.find(function (x) { return x.id === shelfId; }) || null; }
+  var shelves = [], shelfId = "list", shelfShape = "";
+  function shelfTheme() { return shelves.find(function (x) { return x.id === shelfId; }) || null; }
+  // The pack to ship: the theme itself, or one of its variants (every system on one cartridge).
+  function shelfInfo() {
+    var t = shelfTheme();
+    if (!t || !shelfShape) return t;
+    var v = (t.variants || []).find(function (x) { return x.id === shelfShape; });
+    return v ? Object.assign({ id: t.id + "-" + v.id, licence: t.licence }, v) : t;
+  }
   function initShelves() {
     fetch("shelves/index.json").then(function (r) { if (!r.ok) throw new Error(); return r.json(); }).then(function (idx) {
       shelves = idx.shelves || [];
@@ -857,13 +865,24 @@
         label.prepend(el("input", { type: "radio", name: "shelf", value: x.id }));
         modes.append(label);
       });
-      modes.addEventListener("change", function (e) { shelfId = e.target.value; showShelf(); });
+      modes.addEventListener("change", function (e) { shelfId = e.target.value; shelfShape = ""; showShelf(); });
+      $("shelf-shapes").addEventListener("change", function (e) { shelfShape = e.target.value; showShelf(); });
       $("shelf").hidden = addMode || !shelves.length;
       showShelf();
     }).catch(function () { shelves = []; $("shelf").hidden = true; });
   }
   function showShelf() {
-    var info = shelfInfo(), img = $("shelf-preview");
+    var info = shelfInfo(), theme = shelfTheme(), img = $("shelf-preview"), shapes = $("shelf-shapes");
+    shapes.replaceChildren();
+    var variants = theme && theme.variants || [];
+    shapes.hidden = !variants.length;
+    [{ id: "", label: "each system on its own cartridge" }].concat(variants).forEach(function (v) {
+      var input = el("input", { type: "radio", name: "shelf-shape", value: v.id });
+      input.checked = v.id === shelfShape;
+      var label = el("label", {}, " " + v.label.charAt(0).toUpperCase() + v.label.slice(1));
+      label.prepend(input);
+      shapes.append(label);
+    });
     img.hidden = !info;
     if (!info) { $("shelf-note").textContent = "Games, systems, favorites and media as a list."; return; }
     img.src = "shelves/" + info.preview;
