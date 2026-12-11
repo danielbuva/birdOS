@@ -3290,7 +3290,7 @@ EOF_PROFILE
 cat >"$RA_ROOT/usr/bin/setsettings.sh" <<EOF_SETTINGS
 #!/bin/sh
 printf x >>"$RA_ROOT/setsettings.calls"
-printf '%s\n' 'video_filter = "/usr/share/retroarch/filters/64bit/video/"' \
+printf '%s\n' 'video_filter = "/usr/share/retroarch/filters/64bit/video/"' 'menu_driver = "ozone"' \
 	'fps_show = ""' >"$RA_ROOT/tmp/.retroarch.cfg"
 printf ' --set-shader /tmp/shaders/'
 EOF_SETTINGS
@@ -3310,6 +3310,7 @@ ra_direct() {
 	'Bird RetroArch settings=cached' ]
 [ "$(cat "$RA_ROOT/setsettings.calls")" = x ]
 grep -Fqx 'video_filter = ""' "$RA_ROOT/tmp/.retroarch.cfg"
+grep -Fqx 'menu_driver = "rgui"' "$RA_ROOT/tmp/.retroarch.cfg"
 grep -Fqx started "$RA_ROOT/var/log/exec.log"
 grep -Fqx /storage/roms/GBA/Other.gba "$RA_ROOT/args"
 grep -Fqx /tmp/cores/mgba_libretro.so "$RA_ROOT/args"
