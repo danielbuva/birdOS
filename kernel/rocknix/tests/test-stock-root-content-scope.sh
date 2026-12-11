@@ -277,6 +277,8 @@ start_marker = "-- /bin/sh -c '\n"
 end_marker = "\n\t' bird-content-guard "
 start = source.index(start_marker) + len(start_marker)
 end = source.index(end_marker, start)
+# The guard sits inside single quotes, so any quote in it vanishes on the device.
+assert "'" not in source[start:end], "single quote inside the content guard"
 Path(sys.argv[2]).write_text(source[start:end] + "\n")
 PY
 [ -s "$GUARD_BODY" ]
