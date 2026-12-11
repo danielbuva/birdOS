@@ -172,11 +172,11 @@ rm "$DATA/Bird/dev"
 "$TOOL" setup >"$OUT"
 contains "$OUT" 'authorized_keys enables USB SSH'
 contains "$OUT" 'setup --remove'
-[ "$(stat -f '%Lp' "$BIRD_USB_HOME")" = 700 ] || fail 'wrong state directory mode'
+[ "$(stat -c '%a' "$BIRD_USB_HOME" 2>/dev/null || stat -f '%Lp' "$BIRD_USB_HOME")" = 700 ] || fail 'wrong state directory mode'
 cmp -s "$AUTH" "$BIRD_USB_HOME/usb_ed25519.pub" || fail 'wrong authorized key'
-inode=$(stat -f '%i' "$AUTH")
+inode=$(stat -c '%i' "$AUTH" 2>/dev/null || stat -f '%i' "$AUTH")
 "$TOOL" setup >"$OUT"
-[ "$(stat -f '%i' "$AUTH")" = "$inode" ] || fail 'setup rewrote the unchanged key'
+[ "$(stat -c '%i' "$AUTH" 2>/dev/null || stat -f '%i' "$AUTH")" = "$inode" ] || fail 'setup rewrote the unchanged key'
 [ "$(awk '$0 == "ssh-keygen" {n++} END {print n+0}' "$TRACE")" -eq 1 ] ||
 	fail 'setup did not generate exactly one key'
 for option in '<ed25519>' '<-N>' '<>' '<birdos-usb>'; do
@@ -368,19 +368,24 @@ contains "$TRACE" '<systemctl --no-block start reboot.target>'
 expect_failure 1 env SSH_RESULT=1 "$TOOL" reboot
 printf '%s\n' 'ok - card reboots, verifies mounts, and times out'
 
-mkdir -m 700 "$LOCKS"
-ln -s "$$:fixture$$:0" "$LOCKS/$WHOLE.lock"
-: >"$TRACE"
-expect_failure 1 "$TOOL" eject
-contains "$OUT" 'another Bird card transaction is active'
-if awk '$0 == "diskutil" {found=1} END {exit !found}' "$TRACE"; then
-	fail 'eject called diskutil while locked'
+# The card lock relies on macOS /usr/bin/lockf, so eject is macOS-only.
+if [ -x /usr/bin/lockf ]; then
+	mkdir -m 700 "$LOCKS"
+	ln -s "$$:fixture$$:0" "$LOCKS/$WHOLE.lock"
+	: >"$TRACE"
+	expect_failure 1 "$TOOL" eject
+	contains "$OUT" 'another Bird card transaction is active'
+	if awk '$0 == "diskutil" {found=1} END {exit !found}' "$TRACE"; then
+		fail 'eject called diskutil while locked'
+	fi
+	rm "$LOCKS/$WHOLE.lock"
+	"$TOOL" eject >"$OUT"
+	contains "$OUT" 'device restarts by itself'
+	contains "$TRACE" '<eject>'
+	contains "$TRACE" "</dev/$WHOLE>"
+else
+	printf '%s\n' 'skip - locked and successful eject need macOS /usr/bin/lockf'
 fi
-rm "$LOCKS/$WHOLE.lock"
-"$TOOL" eject >"$OUT"
-contains "$OUT" 'device restarts by itself'
-contains "$TRACE" '<eject>'
-contains "$TRACE" "</dev/$WHOLE>"
 
 : >"$TRACE"
 "$TOOL" --help >"$OUT"

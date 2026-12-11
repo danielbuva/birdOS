@@ -17,8 +17,8 @@
      "desc": "Bluetooth controllers and headphones. birdOS has no pairing screen yet.",
      "packs": ["bluetooth"], "status": "untested"},
     {"id": "hdmi", "group": "hardware", "name": "HDMI output",
-     "desc": "Mirror to a TV over mini HDMI, with hotplug and HDMI audio.",
-     "packs": ["hdmi"], "status": "untested"},
+     "desc": "Mirror to a TV over mini HDMI. Always included: the display driver binds HDMI and the screen together, so it can't be left out.",
+     "packs": [], "status": "included"},
 
     {"id": "psp", "group": "standalone", "name": "PSP (PPSSPP)",
      "desc": "Standalone PPSSPP.", "packs": ["ppsspp"], "status": "supported"},
@@ -52,9 +52,8 @@
      "desc": "A handful of freely licensed homebrew games to try right away.", "packs": [], "status": "planned"}
   ],
   "packs": {
-    "wifi": ["usr/lib/iwd", "usr/sbin/NetworkManager", "usr/bin/nmcli", "usr/lib/NetworkManager", "etc/iwd", "etc/NetworkManager", "usr/bin/iwd_get-networks", "usr/lib/kernel-overlays/base/lib/firmware/rtw88"],
+    "wifi": ["usr/lib/iwd", "usr/sbin/NetworkManager", "usr/bin/nmcli", "usr/lib/NetworkManager", "etc/iwd", "etc/NetworkManager", "usr/bin/iwd_get-networks", "usr/lib/kernel-overlays/base/lib/firmware/rtw88", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/drivers/net/wireless/realtek/rtw88", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/net/wireless", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/net/mac80211"],
     "bluetooth": ["usr/lib/bluetooth", "usr/bin/bluetoothctl", "usr/lib/bluez", "usr/lib/libbluetooth.so", "etc/bluetooth", "usr/bin/rocknix-bluetooth", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/drivers/bluetooth", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/net/bluetooth", "usr/lib/kernel-overlays/base/lib/firmware/rtl_bt"],
-    "hdmi": ["usr/bin/handle-hdmi-hotplug", "usr/bin/hdmi_sense", "usr/lib/systemd/system/hdmi-hotplug.", "usr/lib/udev/rules.d/99-hdmi.rules", "usr/lib/autostart/common/055-hdmi-check"],
     "ppsspp": ["usr/bin/ppsspp", "usr/config/ppsspp", "usr/bin/start_ppsspp.sh"],
     "drastic": ["usr/config/drastic", "usr/bin/start_drastic.sh"],
     "openbor": ["usr/bin/OpenBOR", "usr/bin/start_OpenBOR.sh"],

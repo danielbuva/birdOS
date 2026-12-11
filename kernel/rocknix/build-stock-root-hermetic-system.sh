@@ -90,7 +90,7 @@ case "$SYSTEM_SHA" in *[!0-9a-f]*|'') fail 'SYSTEM_SHA must be lowercase SHA-256
 case "$SYSTEM_BYTES" in *[!0-9]*|'') fail 'SYSTEM_BYTES must be decimal' ;; esac
 case "$SYSTEM_MKFS_TIME" in *[!0-9]*|'') fail 'SYSTEM_MKFS_TIME must be decimal' ;; esac
 
-file_bytes() { stat -f '%z' "$1" 2>/dev/null || stat -c '%s' "$1"; }
+file_bytes() { stat -c '%s' "$1" 2>/dev/null || stat -f '%z' "$1"; }
 sha256() { shasum -a 256 "$1" | awk '{print $1}'; }
 
 [ "$(file_bytes "$SYSTEM_SOURCE")" = "$SYSTEM_BYTES" ] || fail 'SYSTEM input size changed'

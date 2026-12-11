@@ -97,7 +97,7 @@ NONEXEC=$TMP/non-executable
 printf '%s\n' '#!/bin/sh' 'exit 0' >"$NONEXEC"
 chmod 0644 "$NONEXEC"
 
-CC=${CC:-cc}
+CC=${CC:-clang}
 "$CC" -std=c11 -O1 -Wall -Wextra -Werror \
 	-Wno-unused-function -Wno-macro-redefined \
 	-I "$ROOT/launcher" \

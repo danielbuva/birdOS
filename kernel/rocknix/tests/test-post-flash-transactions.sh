@@ -71,7 +71,7 @@ grep -Fq 'BIRD_SYSTEM_REL=Bird/runtime/$BIRD_SYSTEM_RELEASE/ROCKNIX-SYSTEM' \
 # Source parity adds one provenance input; it must not weaken the exact stock
 # input set or permit arbitrary/duplicate records.
 host_sha256() { shasum -a 256 "$@" | awk '{print $1}'; }
-host_bytes() { stat -f '%z' "$@" 2>/dev/null || stat -c '%s' "$@"; }
+host_bytes() { stat -c '%s' "$@" 2>/dev/null || stat -f '%z' "$@"; }
 
 write_runtime_manifest() {
 	MODE=$1

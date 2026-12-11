@@ -21,7 +21,7 @@ OUTPUT=
 
 fail() { printf 'error: %s\n' "$*" >&2; exit 1; }
 sha256() { shasum -a 256 "$1" | awk '{print $1}'; }
-file_bytes() { stat -f '%z' "$1" 2>/dev/null || stat -c '%s' "$1"; }
+file_bytes() { stat -c '%s' "$1" 2>/dev/null || stat -f '%z' "$1"; }
 
 usage() {
 	printf '%s\n' 'Usage: build-source-kernel-system.sh --build OUTPUT'

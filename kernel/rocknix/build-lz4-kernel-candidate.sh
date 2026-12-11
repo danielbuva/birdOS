@@ -37,7 +37,7 @@ sha256_file() {
 }
 
 file_bytes() {
-	stat -f %z "$1"
+	stat -c %s "$1" 2>/dev/null || stat -f %z "$1"
 }
 
 require_regular() {

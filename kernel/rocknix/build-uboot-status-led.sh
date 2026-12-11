@@ -310,7 +310,7 @@ TOOLCHAIN_AUTHORITY="$WORK/input/toolchain-authority.tsv"
 	printf 'compiler-internal-tree\tinclude\t%s\t%s\t%s\t%s\tno-symlinks-special-nodes\n' \
 		"$INCLUDE_REL" "$INCLUDE_FILES" "$INCLUDE_BYTES" "$INCLUDE_SHA"
 	printf 'uboot-lto\tdisabled\n'
-	printf 'bl31\t%s\t%s\n' "$(stat -f %z "$BL31")" "$BL31_SHA"
+	printf 'bl31\t%s\t%s\n' "$(stat -c %s "$BL31" 2>/dev/null || stat -f %z "$BL31")" "$BL31_SHA"
 ) >"$TOOLCHAIN_AUTHORITY"
 
 # The build tree is copied into the container's temporary filesystem for each

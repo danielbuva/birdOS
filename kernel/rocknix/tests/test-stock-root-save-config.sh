@@ -290,6 +290,12 @@ rm -f "$UPTIME_FILE"
 mkfifo "$UPTIME_FILE"
 (
 	printf '%s\n' '12.50 4.25' >"$UPTIME_FILE"
+	# Wait until the checkpoint has logged (and so closed) its first read.
+	# Otherwise the second open can join the first reader and the record is
+	# lost, leaving the second read blocked forever.
+	until grep -q 'save start uptime=' "$LOG_FILE" 2>/dev/null; do
+		sleep 0.01
+	done
 	printf '%s' 'broken' >"$UPTIME_FILE"
 ) &
 UPTIME_WRITER=$!
@@ -311,6 +317,12 @@ rm -f "$UPTIME_FILE"
 mkfifo "$UPTIME_FILE"
 (
 	printf '%s\n' '12.50 4.25' >"$UPTIME_FILE"
+	# Wait until the checkpoint has logged (and so closed) its first read.
+	# Otherwise the second open can join the first reader and the record is
+	# lost, leaving the second read blocked forever.
+	until grep -q 'save start uptime=' "$LOG_FILE" 2>/dev/null; do
+		sleep 0.01
+	done
 	printf '%s' 'broken' >"$UPTIME_FILE"
 ) &
 UPTIME_WRITER=$!

@@ -37,7 +37,8 @@ BIOS = {
 }
 # Non-RetroArch dispatcher folders and the hand-authored option that owns each.
 STANDALONE = {"NDS": "nds", "OPENBOR": "openbor", "PSP": "psp", "Ports": "portmaster"}
-STATUSES = {"supported", "untested", "planned"}
+STATUSES = {"supported", "untested", "planned", "included"}
+SELECTABLE = {"supported", "untested"}
 
 
 def dispatcher_tuples() -> dict[str, tuple[str, str, str]]:
@@ -136,9 +137,9 @@ def build_model() -> dict:
         chosen: list[str] = []
         for item in p["options"]:
             if item == "@all":
-                chosen += [o["id"] for o in options if o["status"] != "planned"]
+                chosen += [o["id"] for o in options if o["status"] in SELECTABLE]
             elif item.startswith("@"):
-                chosen += [o["id"] for o in options if o["group"] == item[1:] and o["status"] != "planned"]
+                chosen += [o["id"] for o in options if o["group"] == item[1:] and o["status"] in SELECTABLE]
             else:
                 if item not in by_id:
                     raise SystemExit(f"preset {p['id']}: unknown option {item}")

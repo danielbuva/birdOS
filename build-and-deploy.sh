@@ -572,11 +572,11 @@ reject_dev_current_production_state() {
 reject_dev_current_production_state
 
 file_bytes() {
-	stat -f '%z' "$1" 2>/dev/null || stat -c '%s' "$1"
+	stat -c '%s' "$1" 2>/dev/null || stat -f '%z' "$1"
 }
 
 file_mode() {
-	stat -f '%Lp' "$1" 2>/dev/null || stat -c '%a' "$1"
+	stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"
 }
 
 sha256() {
