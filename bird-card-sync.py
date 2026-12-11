@@ -254,6 +254,12 @@ class DeviceCard:
             libc_call("mount", DEVICE_FLASH.encode(), self.view.encode(), None, MS_BIND, None)
         return self
 
+    def make_writable(self) -> None:
+        """Clear the read-only flag the bind copied from /flash."""
+        if DEVICE_HOST_TEST:
+            return
+        libc_call("mount", None, self.view.encode(), None, MS_REMOUNT | MS_BIND | MS_NOATIME, None)
+
     def unbind(self) -> None:
         if DEVICE_HOST_TEST:
             return
@@ -399,6 +405,7 @@ def device_apply(args: argparse.Namespace) -> int:
 
         remount_flash(True)
         try:
+            card.make_writable()
             stage = {"bird": os.path.join(card.view, STAGING), "data": os.path.join(DEVICE_DATA, "Bird", STAGING)}
             for volume in ("bird", "data"):
                 if any(item["volume"] == volume for item in plan["writes"]) or volume == "bird":
