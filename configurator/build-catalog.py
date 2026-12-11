@@ -28,12 +28,34 @@ OUTPUT = ROOT / "site/catalog.json"
 PRUNE_TOOL = ROOT / "kernel/rocknix/system-prune.py"
 PRUNE_POLICY = ROOT / "kernel/rocknix/system-prune.tsv"
 
-ARCADE = {"ATOMISWAVE", "CPS1", "CPS2", "CPS3", "FBNEO", "HBMAME", "MAME", "NAOMI"}
+ARCADE = {"ATOMISWAVE", "CPS1", "CPS2", "CPS3", "FBNEO", "HBMAME", "MAME", "NAOMI", "NEOGEO"}
+COMPUTERS = {"AMIGA", "C64", "CPC", "TIC80", "ZXS"}
 # Systems whose core cannot run without user-supplied BIOS files.
 BIOS = {
     "DREAMCAST": ["dc/dc_boot.bin", "dc/dc_flash.bin"],
     "NAOMI": ["dc/naomi.zip"],
     "ATOMISWAVE": ["dc/awbios.zip"],
+    "A5200": ["5200.rom"],
+    "AMIGA": ["kick34005.A500"],
+    "COLECO": ["colecovision.rom"],
+    "INTV": ["exec.bin", "grom.bin"],
+    "LYNX": ["lynxboot.img"],
+    "NEOCD": ["neocd/000-lo.lo", "neocd/neocd_z.rom"],
+    "NEOGEO": ["neogeo.zip"],
+    "PCECD": ["syscard3.pce"],
+    "SEGACD": ["bios_CD_U.bin"],
+}
+# Systems wired up after the first device-tested set. They show an "untested"
+# pill until a device run confirms launch, input, audio, save and exit.
+UNTESTED = {"32X", "A5200", "A7800", "AMIGA", "C64", "COLECO", "CPC", "INTV", "LYNX", "MS", "NEOCD", "NEOGEO", "NGP", "PCECD", "POKEMINI", "PS", "SATURN", "SEGACD", "SG1000", "TIC80", "VB", "VECTREX", "WS", "ZXS"}
+# Honest per-system notes, shown instead of the generic core line.
+NOTES = {
+    "PS": "PCSX ReARMed with its ARM64 dynarec: the H700 runs nearly every PlayStation game at full speed. A real BIOS (scph1001.bin) is optional.",
+    "SATURN": "YabaSanshiro. Honest warning: the H700 is too slow for most Saturn games; some 2D games are playable, 3D ones mostly are not.",
+    "NEOCD": "NeoCD. Needs the Neo Geo CD BIOS in bios/neocd/.",
+    "AMIGA": "PUAE 2021. Most games need a Kickstart ROM (kick34005.A500).",
+    "SEGACD": "Genesis Plus GX. Needs the Sega CD BIOS (bios_CD_U.bin, plus _E/_J for other regions).",
+    "VB": "Beetle VB, shown in red and black on the normal screen.",
 }
 # Non-RetroArch dispatcher folders and the hand-authored option that owns each.
 STANDALONE = {"NDS": "nds", "OPENBOR": "openbor", "PSP": "psp", "Ports": "portmaster"}
@@ -59,13 +81,16 @@ def display_names() -> dict[str, str]:
 
 
 def title(name: str) -> str:
-    keep = {"NES", "SNES", "MSX", "CPS", "II", "III", "I", "DOS", "PSP", "HBMAME", "MAME", "PC", "64"}
+    keep = {"NES", "SNES", "MSX", "CPS", "II", "III", "I", "DOS", "PSP", "HBMAME", "MAME", "PC", "64",
+            "CD", "32X", "SG-1000", "TIC-80", "ZX", "CPC"}
     words = []
     for w in name.split():
         words.append(w if w in keep else w.capitalize())
     out = " ".join(words)
     return out.replace("Pico-8", "PICO-8").replace("Finalburn Neo", "FinalBurn Neo").replace(
-        "NES Famicom", "NES / Famicom").replace("Naomi", "NAOMI").replace("Game And Watch", "Game & Watch")
+        "NES Famicom", "NES / Famicom").replace("Naomi", "NAOMI").replace("Game And Watch", "Game & Watch").replace(
+        "Playstation", "PlayStation").replace("Colecovision", "ColecoVision").replace(
+        "Pokemon", "Pokémon").replace("Wonderswan", "WonderSwan")
 
 
 def core_pack(core: str) -> str:
@@ -87,14 +112,14 @@ def build_model() -> dict:
         packs.setdefault(pid, [f"usr/lib/libretro/{core}_libretro.so", f"usr/lib/libretro/{core}_libretro.info"])
         options.append({
             "id": "sys-" + directory.lower(),
-            "group": "arcade" if directory in ARCADE else "consoles",
+            "group": "arcade" if directory in ARCADE else "computers" if directory in COMPUTERS else "consoles",
             "name": title(names.get(directory, directory)),
-            "desc": f"RetroArch {core.replace('_', ' ')} core.",
+            "desc": NOTES.get(directory, f"RetroArch {core.replace('_', ' ')} core."),
             "packs": [pid],
             "folder": directory,
             "core": core,
             "bios": BIOS.get(directory, []),
-            "status": "supported",
+            "status": "untested" if directory in UNTESTED else "supported",
         })
     for directory, owner in STANDALONE.items():
         if directory not in tuples:

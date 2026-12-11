@@ -20,8 +20,15 @@ PY
 sh -n "$TMP/rocknix-tuple.sh"
 
 cat >"$TMP/cases.tsv" <<'EOF'
+32X	sega32x retroarch picodrive
 A2600	atari2600 retroarch stella
+A5200	atari5200 retroarch a5200
+A7800	atari7800 retroarch prosystem
+AMIGA	amiga retroarch puae2021
 ATOMISWAVE	atomiswave retroarch flycast2021
+C64	c64 retroarch vice_x64
+COLECO	colecovision retroarch gearcoleco
+CPC	amstradcpc retroarch cap32
 CPS1	cps1 retroarch fbneo
 CPS2	cps2 retroarch fbneo
 CPS3	cps3 retroarch fbneo
@@ -35,18 +42,35 @@ GBC	gbc retroarch gambatte
 GG	gamegear retroarch gearsystem
 GW	gameandwatch retroarch gw
 HBMAME	arcade retroarch fbneo
+INTV	intellivision retroarch freeintv
+LYNX	atarilynx retroarch handy
 MAME	mame retroarch mame2003_plus
 MD	megadrive retroarch genesis_plus_gx
+MS	mastersystem retroarch gearsystem
 MSX	msx retroarch fmsx
 N64	n64 retroarch mupen64plus_next
 NAOMI	naomi retroarch flycast2021
 NDS	nds drastic drastic-sa
+NEOCD	neocd retroarch neocd
+NEOGEO	neogeo retroarch fbneo
+NGP	ngpc retroarch beetle_ngp
 OPENBOR	openbor OpenBOR OpenBOR
 PCE	pcengine retroarch beetle_pce_fast
+PCECD	pcenginecd retroarch beetle_pce_fast
 PICO	pico-8 retroarch fake08
+POKEMINI	pokemini retroarch pokemini
+PS	psx retroarch pcsx_rearmed
 PSP	psp ppsspp ppsspp-sa
 Ports	ports portmaster portmaster
+SATURN	saturn retroarch yabasanshiro
+SEGACD	segacd retroarch genesis_plus_gx
+SG1000	sg-1000 retroarch gearsystem
 SNES	snes retroarch snes9x
+TIC80	tic-80 retroarch tic80
+VB	virtualboy retroarch beetle_vb
+VECTREX	vectrex retroarch vecx
+WS	wonderswancolor retroarch beetle_wswan
+ZXS	zxspectrum retroarch fuse
 EOF
 
 . "$TMP/rocknix-tuple.sh"

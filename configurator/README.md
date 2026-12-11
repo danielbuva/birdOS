@@ -74,6 +74,55 @@ not guesses (top candidates: `usr/lib/compat` 41 MB, RetroArch assets 34 MB,
 ICU data 31 MB, apitrace, glmark2, GTK; keep gdb and perf for debugging). Until
 real packs exist, the page estimates downloads with an LZ4 ratio of 0.42.
 
+## Systems added from ROCKNIX's H700 build (2026-12-11)
+
+ROCKNIX's own RG34XX-SP SYSTEM already ships about 120 libretro cores; birdOS
+only dispatched 16. These 24 folders are now wired through the same fast
+RetroArch path (`run-content.sh --retroarch`, no runemu.sh) as every other
+RetroArch system, using the core ROCKNIX picks for this chip. They show an
+"untested" pill until a device run confirms launch, controls, audio, saving
+and exit to menu.
+
+| Folder | System | Core | BIOS needed |
+| --- | --- | --- | --- |
+| PS | PlayStation | pcsx_rearmed (64-bit, ARM64 dynarec) | none (scph1001.bin optional) |
+| MS, SG1000 | Master System, SG-1000 | gearsystem (already in base for Game Gear) | none |
+| SEGACD, 32X | Sega CD, 32X | genesis_plus_gx (already in base), picodrive | bios_CD_U.bin for Sega CD |
+| PCECD | PC Engine CD | beetle_pce_fast (already in base) | syscard3.pce |
+| NEOGEO | Neo Geo (arcade group) | fbneo (already in base) | neogeo.zip |
+| NEOCD | Neo Geo CD | neocd | bios/neocd/ |
+| NGP, WS, LYNX, VB, POKEMINI | Neo Geo Pocket, WonderSwan, Lynx, Virtual Boy, Pokémon Mini | beetle_ngp, beetle_wswan, handy, beetle_vb, pokemini | lynxboot.img for Lynx |
+| A5200, A7800, COLECO, INTV, VECTREX | Atari 5200/7800, ColecoVision, Intellivision, Vectrex | a5200, prosystem, gearcoleco, freeintv, vecx | 5200.rom, colecovision.rom, exec.bin + grom.bin |
+| SATURN | Saturn | yabasanshiro (libretro) | optional; most games too slow on the H700 |
+| AMIGA, C64, ZXS, CPC, TIC80 | Amiga, C64, ZX Spectrum, Amstrad CPC, TIC-80 (computers group) | puae2021, vice_x64, fuse, cap32, tic80 | kick34005.A500 for most Amiga games |
+
+Cost: the new cores add 29.5 MB uncompressed to the release SYSTEM until the
+lazy pack mount exists. They cost no boot or menu time: the launcher's
+generated catalog only holds folders that have games, so it is byte-identical
+on a card without them, and `rocknix_tuple` is one more line per folder in a
+`case` that runs once per launch.
+
+PlayStation uses the 64-bit `pcsx_rearmed`, not ROCKNIX's default
+`pcsx_rearmed32`, so it doesn't need `retroarch32` and the 188 MB `compat32`
+libraries.
+
+## Researched and not offered
+
+* **Dolphin (GameCube/Wii).** ROCKNIX doesn't build it for the H700. The muOS
+  build is a community binary shared on Google Drive with no published source,
+  and needs a custom muOS build. Reported results on the RG34XX-SP: a handful of
+  light games at 35 to 60 fps, most at 10 to 25 fps, some at 0 to 5 fps in busy
+  scenes. Not shippable, and not a good experience on this chip.
+* **ScummVM.** The libretro core is 102 MB and ROCKNIX's game list depends on
+  the pruned standalone ScummVM to generate `.scummvm` files. Worth a pack once
+  someone wires and tests libretro-style `.scummvm` launch files.
+* **EasyRPG.** ROCKNIX's wrapper downloads the RPG Maker runtime over the
+  internet on first launch. Needs an offline answer first.
+* **Doom (prboom).** The core needs `prboom.wad`, which ROCKNIX doesn't ship;
+  ROCKNIX uses standalone GZDoom (compositor path, candidate below).
+* **3DO, Jaguar, PC-FX, other computers.** In the SYSTEM, but slow on the H700
+  (3DO, Jaguar) or niche. Easy to add the same way if wanted.
+
 ## Candidate packs (pruned, not offered yet)
 
 Real emulators ROCKNIX ships that birdOS doesn't dispatch from

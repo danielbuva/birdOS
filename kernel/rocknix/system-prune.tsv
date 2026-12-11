@@ -20,22 +20,41 @@
 # in configurator/README.md; they come back as packs, not in the base.
 
 # RetroArch cores birdOS dispatches.
+keep-core	a5200
+keep-core	beetle_ngp
 keep-core	beetle_pce_fast
+keep-core	beetle_vb
+keep-core	beetle_wswan
+keep-core	cap32
 keep-core	dosbox_pure
 keep-core	fake08
 keep-core	fbneo
 keep-core	flycast2021
 keep-core	fmsx
+keep-core	freeintv
+keep-core	fuse
 keep-core	gambatte
+keep-core	gearcoleco
 keep-core	gearsystem
 keep-core	genesis_plus_gx
 keep-core	gw
+keep-core	handy
 keep-core	mame2003_plus
 keep-core	mgba
 keep-core	mupen64plus_next
+keep-core	neocd
 keep-core	nestopia
+keep-core	pcsx_rearmed
+keep-core	picodrive
+keep-core	pokemini
+keep-core	prosystem
+keep-core	puae2021
 keep-core	snes9x
 keep-core	stella
+keep-core	tic80
+keep-core	vecx
+keep-core	vice_x64
+keep-core	yabasanshiro
 
 # Windows games (Wine). box64/box86 stay: PortMaster ports use them.
 prune	usr/lib/wine

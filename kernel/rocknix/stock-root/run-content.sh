@@ -1712,8 +1712,15 @@ run_managed() {
 
 rocknix_tuple() {
 	case "$HOST_PATH" in
+		/storage/roms/32X/*)        printf '%s %s %s\n' sega32x retroarch picodrive ;;
 		/storage/roms/A2600/*)      printf '%s %s %s\n' atari2600 retroarch stella ;;
+		/storage/roms/A5200/*)      printf '%s %s %s\n' atari5200 retroarch a5200 ;;
+		/storage/roms/A7800/*)      printf '%s %s %s\n' atari7800 retroarch prosystem ;;
+		/storage/roms/AMIGA/*)      printf '%s %s %s\n' amiga retroarch puae2021 ;;
 		/storage/roms/ATOMISWAVE/*) printf '%s %s %s\n' atomiswave retroarch flycast2021 ;;
+		/storage/roms/C64/*)        printf '%s %s %s\n' c64 retroarch vice_x64 ;;
+		/storage/roms/COLECO/*)     printf '%s %s %s\n' colecovision retroarch gearcoleco ;;
+		/storage/roms/CPC/*)        printf '%s %s %s\n' amstradcpc retroarch cap32 ;;
 		/storage/roms/CPS1/*)       printf '%s %s %s\n' cps1 retroarch fbneo ;;
 		/storage/roms/CPS2/*)       printf '%s %s %s\n' cps2 retroarch fbneo ;;
 		/storage/roms/CPS3/*)       printf '%s %s %s\n' cps3 retroarch fbneo ;;
@@ -1727,18 +1734,35 @@ rocknix_tuple() {
 		/storage/roms/GG/*)         printf '%s %s %s\n' gamegear retroarch gearsystem ;;
 		/storage/roms/GW/*)         printf '%s %s %s\n' gameandwatch retroarch gw ;;
 		/storage/roms/HBMAME/*)     printf '%s %s %s\n' arcade retroarch fbneo ;;
+		/storage/roms/INTV/*)       printf '%s %s %s\n' intellivision retroarch freeintv ;;
+		/storage/roms/LYNX/*)       printf '%s %s %s\n' atarilynx retroarch handy ;;
 		/storage/roms/MAME/*)       printf '%s %s %s\n' mame retroarch mame2003_plus ;;
 		/storage/roms/MD/*)         printf '%s %s %s\n' megadrive retroarch genesis_plus_gx ;;
+		/storage/roms/MS/*)         printf '%s %s %s\n' mastersystem retroarch gearsystem ;;
 		/storage/roms/MSX/*)        printf '%s %s %s\n' msx retroarch fmsx ;;
 		/storage/roms/N64/*)        printf '%s %s %s\n' n64 retroarch mupen64plus_next ;;
 		/storage/roms/NAOMI/*)      printf '%s %s %s\n' naomi retroarch flycast2021 ;;
 		/storage/roms/NDS/*)        printf '%s %s %s\n' nds drastic drastic-sa ;;
+		/storage/roms/NEOCD/*)      printf '%s %s %s\n' neocd retroarch neocd ;;
+		/storage/roms/NEOGEO/*)     printf '%s %s %s\n' neogeo retroarch fbneo ;;
+		/storage/roms/NGP/*)        printf '%s %s %s\n' ngpc retroarch beetle_ngp ;;
 		/storage/roms/OPENBOR/*)    printf '%s %s %s\n' openbor OpenBOR OpenBOR ;;
 		/storage/roms/PCE/*)        printf '%s %s %s\n' pcengine retroarch beetle_pce_fast ;;
+		/storage/roms/PCECD/*)      printf '%s %s %s\n' pcenginecd retroarch beetle_pce_fast ;;
 		/storage/roms/PICO/*)       printf '%s %s %s\n' pico-8 retroarch fake08 ;;
+		/storage/roms/POKEMINI/*)   printf '%s %s %s\n' pokemini retroarch pokemini ;;
+		/storage/roms/PS/*)         printf '%s %s %s\n' psx retroarch pcsx_rearmed ;;
 		/storage/roms/PSP/*)        printf '%s %s %s\n' psp ppsspp ppsspp-sa ;;
 		/storage/roms/Ports/*)      printf '%s %s %s\n' ports portmaster portmaster ;;
+		/storage/roms/SATURN/*)     printf '%s %s %s\n' saturn retroarch yabasanshiro ;;
+		/storage/roms/SEGACD/*)     printf '%s %s %s\n' segacd retroarch genesis_plus_gx ;;
+		/storage/roms/SG1000/*)     printf '%s %s %s\n' sg-1000 retroarch gearsystem ;;
 		/storage/roms/SNES/*)       printf '%s %s %s\n' snes retroarch snes9x ;;
+		/storage/roms/TIC80/*)      printf '%s %s %s\n' tic-80 retroarch tic80 ;;
+		/storage/roms/VB/*)         printf '%s %s %s\n' virtualboy retroarch beetle_vb ;;
+		/storage/roms/VECTREX/*)    printf '%s %s %s\n' vectrex retroarch vecx ;;
+		/storage/roms/WS/*)         printf '%s %s %s\n' wonderswancolor retroarch beetle_wswan ;;
+		/storage/roms/ZXS/*)        printf '%s %s %s\n' zxspectrum retroarch fuse ;;
 		*) return 1 ;;
 	esac
 }

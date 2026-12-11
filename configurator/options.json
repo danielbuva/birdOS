@@ -4,6 +4,7 @@
     {"id": "hardware", "name": "Hardware and connectivity"},
     {"id": "consoles", "name": "Consoles and handhelds"},
     {"id": "arcade", "name": "Arcade"},
+    {"id": "computers", "name": "Computers and fantasy consoles"},
     {"id": "standalone", "name": "Standalone emulators"},
     {"id": "ports", "name": "Ports"},
     {"id": "media", "name": "Music, movies and books"},

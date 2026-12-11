@@ -30,6 +30,23 @@ class Catalog(unittest.TestCase):
         folders = {o.get("folder") for o in self.model["options"]}
         self.assertEqual(set(bc.dispatcher_tuples()) - folders, set())
 
+    def test_dispatcher_launcher_and_indexer_agree_on_folders(self):
+        # A folder the dispatcher runs but the launcher or the on-device
+        # indexer doesn't know would never show up in the menu.
+        dispatched = set(bc.dispatcher_tuples())
+        self.assertEqual(set(bc.display_names()), dispatched)
+        index = ROOT / "bird-library-index.py"
+        text = index.read_text()
+        block = text[text.index("ROM_ALIASES"):text.index("MEDIA_ALIASES")]
+        import re
+        self.assertEqual(set(re.findall(r'^    "([^"]+)":', block, re.M)), dispatched)
+
+    def test_untested_and_noted_systems_are_dispatched(self):
+        dispatched = set(bc.dispatcher_tuples())
+        self.assertLessEqual(bc.UNTESTED | set(bc.NOTES) | set(bc.BIOS) | bc.COMPUTERS, dispatched)
+        for folder in bc.UNTESTED:
+            self.assertEqual(self.by_id["sys-" + folder.lower()]["status"], "untested")
+
     def test_portmaster_needs_wifi(self):
         self.assertIn("wifi", self.by_id["portmaster"]["requires"])
 
