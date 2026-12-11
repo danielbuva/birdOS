@@ -595,6 +595,13 @@ scope_query_property() {
 		fi
 	fi
 
+	scope_query_property_fallback "$UNIT"
+}
+
+# Finish an empty/failed property observation without repeating that request.
+# Callers set PROPERTY_QUERY_OK and preserve its result/value classification.
+scope_query_property_fallback() {
+	UNIT=$1
 	# systemctl may successfully print an empty property for an unloaded unit.
 	# LoadState=not-found or a successful exact list with no unit are the only
 	# confirmations; every bus/query error remains unknown.
@@ -653,8 +660,76 @@ scope_identity_status() {
 	return 1
 }
 
+# A healthy observation needs both identity and activity. Read their named
+# properties in one bounded manager request. Malformed replies are unknown.
+# A failed request keeps only the established not-found confirmation path,
+# without retrying the failed identity request. Return 3 before adoption only.
+scope_activity_snapshot() {
+    [ -n "$SCOPE_UNIT" ] && [ -n "$SCOPE_INVOCATION" ] || return 3
+    SCOPE_SNAPSHOT=
+    if ! SCOPE_SNAPSHOT=$(systemctl show --property=InvocationID \
+        --property=ActiveState --property=LoadState --all "$SCOPE_UNIT" \
+        8>&- 9>&- 2>/dev/null); then
+        SCOPE_QUERY_RESULT=unknown
+        SCOPE_QUERY_VALUE=
+        PROPERTY_QUERY_OK=0
+        scope_query_property_fallback "$SCOPE_UNIT"
+        [ "$SCOPE_QUERY_RESULT" = not-found ] && return 1
+        return 2
+    fi
+    SNAPSHOT_INVOCATION=
+    SNAPSHOT_ACTIVE=
+    SNAPSHOT_LOAD=
+    SNAPSHOT_SEEN_ID=0
+    SNAPSHOT_SEEN_ACTIVE=0
+    SNAPSHOT_SEEN_LOAD=0
+    while IFS= read -r SNAPSHOT_LINE; do
+        case "$SNAPSHOT_LINE" in
+            InvocationID=*)
+                [ "$SNAPSHOT_SEEN_ID" -eq 0 ] || return 2
+                SNAPSHOT_SEEN_ID=1
+                SNAPSHOT_INVOCATION=${SNAPSHOT_LINE#InvocationID=}
+                ;;
+            ActiveState=*)
+                [ "$SNAPSHOT_SEEN_ACTIVE" -eq 0 ] || return 2
+                SNAPSHOT_SEEN_ACTIVE=1
+                SNAPSHOT_ACTIVE=${SNAPSHOT_LINE#ActiveState=}
+                ;;
+            LoadState=*)
+                [ "$SNAPSHOT_SEEN_LOAD" -eq 0 ] || return 2
+                SNAPSHOT_SEEN_LOAD=1
+                SNAPSHOT_LOAD=${SNAPSHOT_LINE#LoadState=}
+                ;;
+            *) return 2 ;;
+        esac
+    done <<EOF
+$SCOPE_SNAPSHOT
+EOF
+    [ "$SNAPSHOT_SEEN_ID$SNAPSHOT_SEEN_ACTIVE$SNAPSHOT_SEEN_LOAD" = 111 ] || return 2
+    if [ -z "$SNAPSHOT_INVOCATION" ] && [ "$SNAPSHOT_LOAD" = not-found ]; then
+        return 1
+    fi
+    case "$SNAPSHOT_INVOCATION" in
+        00000000000000000000000000000000|*[!0-9a-fA-F]*|'') return 2 ;;
+    esac
+    [ "${#SNAPSHOT_INVOCATION}" -eq 32 ] || return 2
+    [ "$SNAPSHOT_INVOCATION" = "$SCOPE_INVOCATION" ] || return 1
+    case "$SNAPSHOT_ACTIVE" in
+        active|activating|deactivating|reloading) return 0 ;;
+        inactive) return 1 ;;
+        '') return 2 ;;
+        *) return 2 ;;
+    esac
+}
+
 # Return 0 active, 1 confirmed inactive/gone/replaced, 2 query unknown.
 scope_activity_status() {
+    if scope_activity_snapshot; then
+        return 0
+    else
+        SNAPSHOT_STATUS=$?
+        [ "$SNAPSHOT_STATUS" -eq 3 ] || return "$SNAPSHOT_STATUS"
+    fi
 	scope_identity_status
 	IDENTITY_STATUS=$?
 	[ "$IDENTITY_STATUS" -eq 0 ] || return "$IDENTITY_STATUS"
