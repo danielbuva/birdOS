@@ -13,7 +13,8 @@ probe-once SPL, never chosen on the page.
 
 | File | Role |
 | --- | --- |
-| `options.json` | Hand-authored options, groups, packs (SYSTEM path prefixes), presets, never-shipped list |
+| `options.json` | Hand-authored options, groups, packs (SYSTEM path prefixes), presets |
+| `../kernel/rocknix/system-prune.tsv` | Never-shipped list: what release SYSTEMs leave out |
 | `build-catalog.py` | Derives game systems from `run-content.sh`'s `rocknix_tuple` table, validates, writes `site/catalog.json` |
 | `pack-sizes.tsv` | Measured uncompressed sizes; regenerate with `--measure <SYSTEM output-inventory.tsv>` |
 | `build-packs.py` | Builds `*.birdpack` files and `packs-manifest.json` from an unpacked SYSTEM tree |
@@ -35,19 +36,51 @@ a pack (music and movies both use `mpv`; Game Boy and Game Boy Color both use
 Status: `supported` (device-tested in birdOS), `untested` (ships in ROCKNIX but
 birdOS has not tested it; shown with a pill), `planned` (shown, not selectable).
 
-## Sizes (ROCKNIX 20260701 SYSTEM, uncompressed)
+## Sizes (ROCKNIX 20260701 SYSTEM)
 
-| | Bytes |
-| --- | --- |
-| Whole SYSTEM today | 3.83 GB |
-| Never used by any birdOS build (Wine, ScummVM, DuckStation, 114 unused cores, shaders, ES themes, Tailscale, Syncthing, rclone, …) | 2.45 GB |
-| Base left after packs and never-shipped are removed | 877 MB |
-| All packs together (KOReader counted unpacked) | 617 MB |
+| | Uncompressed | On the card (zstd squashfs) |
+| --- | --- | --- |
+| Whole SYSTEM before pruning | 3.83 GB | 1.21 GB |
+| Never run by any birdOS build (`kernel/rocknix/system-prune.tsv`) | 2.61 GB | |
+| Release SYSTEM after pruning (base plus every pack still inside) | 1.23 GB | 378 MB |
+| Base left once packs move out too | 717 MB | |
+| All packs together (KOReader counted unpacked) | 617 MB | |
+
+The never-shipped list is the release prune policy,
+`kernel/rocknix/system-prune.tsv`: every release SYSTEM is built without it
+(`build-pruned-system.sh`, called by `build-and-deploy.sh`), and
+`build-catalog.py --measure` reads the same file, so the page and the card
+can't disagree. Packs are still inside the release SYSTEM until the device
+side of the pack contract below exists.
 
 The base is now the biggest lever. Its next trim needs an ELF dependency walk,
-not guesses (top candidates: `usr/local/share` 89 MB, `usr/lib/compat` 41 MB,
-RetroArch assets 34 MB, ICU data 31 MB, gdb, apitrace, glmark2, GTK). Until real
-packs exist, the page estimates downloads with an LZ4 ratio of 0.42.
+not guesses (top candidates: `usr/lib/compat` 41 MB, RetroArch assets 34 MB,
+ICU data 31 MB, apitrace, glmark2, GTK; keep gdb and perf for debugging). Until
+real packs exist, the page estimates downloads with an LZ4 ratio of 0.42.
+
+## Candidate packs (pruned, not offered yet)
+
+Real emulators ROCKNIX ships that birdOS doesn't dispatch from
+`run-content.sh`. They are out of the base for everyone. Each can come back as
+an optional pack once birdOS wires a folder to it and it's device-tested; that's
+dani's call. Sizes are uncompressed.
+
+| Candidate | What it runs | Size |
+| --- | --- | --- |
+| ScummVM (standalone, data, libretro core) | point-and-click adventures | 350 MB |
+| DuckStation (standalone) | PlayStation | 82 MB |
+| Wine | Windows games | 558 MB |
+| MAME (current, libretro) | arcade (birdOS uses mame2003_plus and fbneo) | 382 MB |
+| Flycast (standalone) | Dreamcast (birdOS uses the flycast2021 core) | 28 MB |
+| GZDoom | Doom engine games | 26 MB |
+| Amiberry, Hatari | Amiga, Atari ST | 22 MB, 15 MB |
+| VICE | Commodore 64/128/VIC-20/PET | 31 MB |
+| Mednafen, Yaba Sanshiro, Hypseus | multi-system, Saturn, laserdisc | 8, 3, 7 MB |
+| Other libretro cores (about 200) | PS1, Saturn, Amiga, computers, … | see `pack-sizes.tsv` after `--measure` |
+
+Shaders (120 MB), the RetroArch content database (162 MB), the
+EmulationStation theme and assets, Syncthing, Tailscale and rclone are pruned
+as well; they aren't packs because birdOS has nothing that would use them.
 
 ## Pack format (`*.birdpack`, schema 1)
 
@@ -94,14 +127,15 @@ Latency first: a pack must cost nothing at boot whether present or absent.
 4. Wi-Fi and Bluetooth packs are mounted by the code that starts those radios
    (today only PortMaster brings Wi-Fi up), so a card without them never loads
    the drivers. That needs their drivers built as modules; HDMI likewise.
-5. The base image's SYSTEM is built without every pack's files and without the
-   never-shipped list.
+5. The base image's SYSTEM is built without every pack's files. (Releases
+   already leave out the never-shipped list.)
 
 ## Still needed before a real release
 
 * **Fresh-card image builder.** Deploys only target dani's 512 GB card
   layout today. It must produce the base image, size BIRD for Full plus
-  headroom, and drop pack and never-shipped files from SYSTEM.
+  headroom, and drop pack files from SYSTEM (never-shipped files are already
+  gone from release SYSTEMs).
 * **Device side of the contract above** (run-content.sh lazy mount, missing-pack
   message), device-tested for game-load latency with and without packs.
 * **Kernel**: Wi-Fi (rtw88 8821cs), Bluetooth and HDMI as modules so absence

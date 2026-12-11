@@ -229,6 +229,7 @@ KNOWN_STANDALONE_HOST_TESTS = {
     "test-stock-root-unit-ordering.sh",
     "test-stock-root-updater.sh",
     "test-source-kernel-system.sh",
+    "test-system-prune.py",
     "test-uboot-environment-nowhere-transform.py",
     "test-uboot-direct-extlinux-transform.py",
     "test-uboot-fast-init-transform.py",
@@ -2025,6 +2026,10 @@ def classify_path(path: str) -> tuple[str, set[str]]:
         "kernel/rocknix/stock-root/bird-kiosk.c",
         # The on-device library indexer ships at a new release path.
         "bird-library-index.py",
+        # The release SYSTEM prune changes the SYSTEM image itself.
+        "kernel/rocknix/system-prune.tsv",
+        "kernel/rocknix/system-prune.py",
+        "kernel/rocknix/build-pruned-system.sh",
     }
     if path.startswith("kernel/rocknix/kiosk/"):
         return ("full-release-only", set())

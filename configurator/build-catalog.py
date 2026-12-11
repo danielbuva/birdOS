@@ -25,6 +25,8 @@ LAUNCHER_CATALOG = ROOT / "generate-launcher-catalog.py"
 OPTIONS = HERE / "options.json"
 SIZES = HERE / "pack-sizes.tsv"
 OUTPUT = ROOT / "site/catalog.json"
+PRUNE_TOOL = ROOT / "kernel/rocknix/system-prune.py"
+PRUNE_POLICY = ROOT / "kernel/rocknix/system-prune.tsv"
 
 ARCADE = {"ATOMISWAVE", "CPS1", "CPS2", "CPS3", "FBNEO", "HBMAME", "MAME", "NAOMI"}
 # Systems whose core cannot run without user-supplied BIOS files.
@@ -153,7 +155,17 @@ def build_model() -> dict:
         presets.append({**p, "options": [i for i in ids if i in closed]})
 
     return {"groups": src["groups"], "options": options, "packs": packs, "presets": presets,
-            "never_shipped": src["never_shipped"], "external": src.get("external_pack_bytes", {})}
+            "external": src.get("external_pack_bytes", {})}
+
+
+def prune_rules():
+    """The release SYSTEM's prune policy is the never-shipped list."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("system_prune", PRUNE_TOOL)
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    prunes, masks, cores = tool.read_policy(PRUNE_POLICY)
+    return lambda path: tool.pruned(path, prunes, cores)
 
 
 def matches(path: str, prefix: str) -> bool:
@@ -180,9 +192,8 @@ def measure(model: dict, inventory: pathlib.Path) -> None:
             raise SystemExit(f"pack {pid}: no inventory file matches {prefixes}")
         claimed.update(p for p, _ in hit)
         rows.append((pid, sum(s for _, s in hit) + model["external"].get(pid, 0), len(hit)))
-    dropped = [(p, s) for p, s in files if p not in claimed and (
-        any(matches(p, x) for x in model["never_shipped"]["prefixes"])
-        or (model["never_shipped"].get("unused_cores") and re.match(r"usr/lib/libretro/[^/]+_libretro\.(so|info)$", p)))]
+    is_pruned = prune_rules()
+    dropped = [(p, s) for p, s in files if p not in claimed and is_pruned(p)]
     claimed.update(p for p, _ in dropped)
     base = total - sum(s for p, s in files if p in claimed)
     with SIZES.open("w") as out:

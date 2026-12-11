@@ -67,11 +67,6 @@
   "external_pack_bytes": {
     "koreader": 108544222
   },
-  "never_shipped": {
-    "comment": "ROCKNIX SYSTEM content no birdOS configuration uses. The fresh-card image builder drops these from the base.",
-    "prefixes": ["usr/lib/wine", "usr/bin/scummvm", "usr/config/scummvm", "usr/bin/duckstation-sa", "usr/share/libretro-database", "usr/share/slang-shaders", "usr/share/glsl-shaders", "usr/share/common-shaders", "usr/share/themes", "usr/bin/emulationstation", "usr/config/emulationstation", "usr/bin/rclone", "usr/bin/syncthing", "usr/sbin/tailscaled", "usr/sbin/tailscale", "usr/lib/vlc", "usr/bin/flycast", "usr/bin/gzdoom", "usr/config/gzdoom", "usr/share/soundfonts", "usr/bin/amiberry", "usr/bin/hatarisa", "usr/bin/touchHLE"],
-    "unused_cores": true
-  },
   "presets": [
     {"id": "ultra-minimal", "name": "Ultra minimal",
      "desc": "Nintendo and Sega 8 and 16-bit only. No radios, no media.",
