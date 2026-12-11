@@ -24,11 +24,11 @@ sha256() {
 }
 
 mode() {
-	stat -f '%Lp' "$1"
+	stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"
 }
 
 bytes() {
-	stat -f '%z' "$1"
+	stat -c '%s' "$1" 2>/dev/null || stat -f '%z' "$1"
 }
 
 write_portmaster_provider_manifest() {
@@ -189,8 +189,8 @@ cat >"$FAKE_BUILDER" <<'EOF'
 set -eu
 
 sha256() { shasum -a 256 "$1" | awk '{print $1}'; }
-mode() { stat -f '%Lp' "$1"; }
-bytes() { stat -f '%z' "$1"; }
+mode() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
+bytes() { stat -c '%s' "$1" 2>/dev/null || stat -f '%z' "$1"; }
 
 if [ "${BIRD_BUILD_PREFLIGHT_ONLY:-0}" = 1 ]; then
 	[ -f "$SOURCE/KERNEL" ] && [ ! -L "$SOURCE/KERNEL" ]

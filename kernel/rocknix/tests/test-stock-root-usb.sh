@@ -218,7 +218,7 @@ run_card check
 expect_event 'end reboot -f'
 
 # The check itself, against synthetic cards.
-cc -DBIRD_FAT_CHECK_HOST -Wall -Wextra -Werror -O1 -o "$TMP/fat-check" \
+"${CC:-clang}" -DBIRD_FAT_CHECK_HOST -Wall -Wextra -Werror -O1 -o "$TMP/fat-check" \
 	"$ROOT/launcher/bird-fat-check.c"
 python3 - "$TMP" <<'PY'
 import struct

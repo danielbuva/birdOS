@@ -34,7 +34,7 @@ if sed -n '/^static int connect_input(/,/^}/p' "$SOURCE" | grep -Fq 'EVIOCGRAB';
 	exit 1
 fi
 
-CC=${CC:-cc}
+CC=${CC:-clang}
 "$CC" -std=c11 -O1 -Wall -Wextra -Werror \
 	-Wno-unused-function -Wno-unused-variable -Wno-macro-redefined \
 	-I "$ROOT/launcher" \

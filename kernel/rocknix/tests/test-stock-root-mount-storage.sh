@@ -60,10 +60,14 @@ fi
 
 # The pinned initramfs has no chmod applet. Only the mutable ROCKNIX memory
 # policy still needs mode normalization through the pinned final-root BusyBox.
-[ -f "$INIT_BUSYBOX" ]
-if strings -a -n 2 "$INIT_BUSYBOX" | grep -Fqx chmod; then
-	printf '%s\n' 'pinned initramfs unexpectedly gained chmod' >&2
-	exit 1
+# kernel/work holds the pinned ROCKNIX trees and only exists on the Mac.
+if [ -f "$INIT_BUSYBOX" ]; then
+	if strings -a -n 2 "$INIT_BUSYBOX" | grep -Fqx chmod; then
+		printf '%s\n' 'pinned initramfs unexpectedly gained chmod' >&2
+		exit 1
+	fi
+else
+	printf 'skip - pinned initramfs chmod check: missing %s\n' "$INIT_BUSYBOX"
 fi
 if grep -Eq '^[[:space:]]*chmod[[:space:]]' "$MOUNT_STORAGE"; then
 	printf '%s\n' 'mount-storage still invokes unavailable chmod' >&2
@@ -148,13 +152,17 @@ done
 # Every unit bind target must already exist in the immutable stock root. A bind
 # mount cannot create a new pathname; missing this check strands Bird in the
 # early launcher with no final-root controls or content runtime.
-sed -n 's#^[[:space:]]*/sysroot/usr/lib/systemd/system/\([^[:space:]]*\).*#\1#p' \
-	"$MOUNT_STORAGE" | while IFS= read -r UNIT; do
-	[ -e "$SYSTEM_UNITS/$UNIT" ] || {
-		printf 'missing stock unit bind target: %s\n' "$UNIT" >&2
-		exit 1
-	}
-done
+if [ -d "$SYSTEM_UNITS" ]; then
+	sed -n 's#^[[:space:]]*/sysroot/usr/lib/systemd/system/\([^[:space:]]*\).*#\1#p' \
+		"$MOUNT_STORAGE" | while IFS= read -r UNIT; do
+		[ -e "$SYSTEM_UNITS/$UNIT" ] || {
+			printf 'missing stock unit bind target: %s\n' "$UNIT" >&2
+			exit 1
+		}
+	done
+else
+	printf 'skip - stock unit bind targets: missing %s\n' "$SYSTEM_UNITS"
+fi
 
 EVENTS=$TMP/events
 FAIL_OPERATION=
@@ -212,7 +220,7 @@ case "$APPLET" in
 	rm) exec /bin/rm "$@" ;;
 	stat)
 		[ "$1" = -t ] || exit 2
-		MODE=$(/usr/bin/stat -f %Lp "$2" 2>/dev/null || /usr/bin/stat -c %a "$2") || exit 1
+		MODE=$(/usr/bin/stat -c %a "$2" 2>/dev/null || /usr/bin/stat -f %Lp "$2") || exit 1
 		case "$MODE" in
 			644) HEX_MODE=81a4 ;;
 			600) HEX_MODE=8180 ;;
@@ -336,8 +344,8 @@ for SETTING in \
 	grep -Fxq "$SETTING" "$TEST_SUSPEND_CONFIG"
 	[ "$(grep -Fxc "$SETTING" "$TEST_SUSPEND_CONFIG")" -eq 1 ]
 done
-[ "$(/usr/bin/stat -f %Lp "$TEST_SLEEP_CONFIG" 2>/dev/null || /usr/bin/stat -c %a "$TEST_SLEEP_CONFIG")" = 644 ]
-[ "$(/usr/bin/stat -f %Lp "$TEST_LOGIND_CONFIG" 2>/dev/null || /usr/bin/stat -c %a "$TEST_LOGIND_CONFIG")" = 600 ]
+[ "$(/usr/bin/stat -c %a "$TEST_SLEEP_CONFIG" 2>/dev/null || /usr/bin/stat -f %Lp "$TEST_SLEEP_CONFIG")" = 644 ]
+[ "$(/usr/bin/stat -c %a "$TEST_LOGIND_CONFIG" 2>/dev/null || /usr/bin/stat -f %Lp "$TEST_LOGIND_CONFIG")" = 600 ]
 grep -q '^awk ' "$POLICY_EVENTS"
 [ "$(grep -c '^chmod 0644 ' "$POLICY_EVENTS")" -eq 2 ]
 
@@ -481,7 +489,7 @@ printf 'chmod 0644 %s\n' "$DEST_SWAP" >"$EXPECTED_MODE_EVENTS"
 cmp "$EXPECTED_MODE_EVENTS" "$MODE_EVENTS"
 
 file_mode() {
-	stat -f '%Lp' "$1" 2>/dev/null || stat -c '%a' "$1"
+	stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"
 }
 for FILE in $IMMUTABLE_FILES; do
 	[ ! -e "$DEST_BIRD/$FILE" ]

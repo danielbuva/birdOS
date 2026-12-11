@@ -16,10 +16,10 @@ BIRD_RETROARCH_LOG_DIR=$LOG_DIR BIRD_RETROARCH_LOG_LINK=$LOG_LINK "$LOGGING"
 [ -d "$LOG_DIR" ]
 [ -L "$LOG_LINK" ]
 [ "$LOG_LINK" -ef "$LOG_DIR" ]
-FIRST_LINK_MTIME=$(stat -f '%m' "$LOG_LINK" 2>/dev/null || stat -c '%Y' "$LOG_LINK")
+FIRST_LINK_MTIME=$(stat -c '%Y' "$LOG_LINK" 2>/dev/null || stat -f '%m' "$LOG_LINK")
 sleep 1
 BIRD_RETROARCH_LOG_DIR=$LOG_DIR BIRD_RETROARCH_LOG_LINK=$LOG_LINK "$LOGGING"
-SECOND_LINK_MTIME=$(stat -f '%m' "$LOG_LINK" 2>/dev/null || stat -c '%Y' "$LOG_LINK")
+SECOND_LINK_MTIME=$(stat -c '%Y' "$LOG_LINK" 2>/dev/null || stat -f '%m' "$LOG_LINK")
 [ "$FIRST_LINK_MTIME" = "$SECOND_LINK_MTIME" ]
 
 rm -f "$LOG_LINK"
@@ -33,12 +33,12 @@ PICO_DIR=$TMP/storage/roms/pico-8
 mkdir -p "$PICO_DIR"
 BIRD_PICO_DIR=$PICO_DIR "$PICO"
 [ -f "$PICO_DIR/Splore.png" ]
-FIRST_PICO_MTIME=$(stat -f '%m' "$PICO_DIR/Splore.png" 2>/dev/null || \
-	stat -c '%Y' "$PICO_DIR/Splore.png")
+FIRST_PICO_MTIME=$(stat -c '%Y' "$PICO_DIR/Splore.png" 2>/dev/null || \
+	stat -f '%m' "$PICO_DIR/Splore.png")
 sleep 1
 BIRD_PICO_DIR=$PICO_DIR "$PICO"
-SECOND_PICO_MTIME=$(stat -f '%m' "$PICO_DIR/Splore.png" 2>/dev/null || \
-	stat -c '%Y' "$PICO_DIR/Splore.png")
+SECOND_PICO_MTIME=$(stat -c '%Y' "$PICO_DIR/Splore.png" 2>/dev/null || \
+	stat -f '%m' "$PICO_DIR/Splore.png")
 [ "$FIRST_PICO_MTIME" = "$SECOND_PICO_MTIME" ]
 
 rm -f "$PICO_DIR/Splore.png"

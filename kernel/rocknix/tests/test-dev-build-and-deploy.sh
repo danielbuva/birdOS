@@ -32,11 +32,11 @@ sha256() {
 }
 
 bytes() {
-	stat -f '%z' "$1"
+	stat -c '%s' "$1" 2>/dev/null || stat -f '%z' "$1"
 }
 
 mode() {
-	stat -f '%Lp' "$1"
+	stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"
 }
 
 tree_digest() {
@@ -864,7 +864,7 @@ DEV=$BIRD/bird-releases/dev-current
 DEV_BEFORE=$(tree_digest "$DEV")
 STATE_BEFORE=$(sha256 "$BIRD/bird-dev/state.tsv")
 SELECTOR_BEFORE=$(sha256 "$BIRD/extlinux/extlinux.conf")
-SELECTOR_INODE_BEFORE=$(stat -f '%i' "$BIRD/extlinux/extlinux.conf")
+SELECTOR_INODE_BEFORE=$(stat -c '%i' "$BIRD/extlinux/extlinux.conf" 2>/dev/null || stat -f '%i' "$BIRD/extlinux/extlinux.conf")
 mkdir -p "$DATA/ROMS/GBA/.hidden" "$DATA/ROMS/GBA/ImGs" \
 	"$DATA/MEDIA/WATCH/IMAGES"
 printf 'apple metadata\n' >"$DATA/ROMS/GBA/._Game.gba"
@@ -883,7 +883,7 @@ grep -q '^No supported payload component changed; card release was not rewritten
 [ "$(tree_digest "$DEV")" = "$DEV_BEFORE" ]
 [ "$(sha256 "$BIRD/bird-dev/state.tsv")" = "$STATE_BEFORE" ]
 [ "$(sha256 "$BIRD/extlinux/extlinux.conf")" = "$SELECTOR_BEFORE" ]
-[ "$(stat -f '%i' "$BIRD/extlinux/extlinux.conf")" = "$SELECTOR_INODE_BEFORE" ]
+[ "$(stat -c '%i' "$BIRD/extlinux/extlinux.conf" 2>/dev/null || stat -f '%i' "$BIRD/extlinux/extlinux.conf")" = "$SELECTOR_INODE_BEFORE" ]
 printf 'visible game\n' >"$DATA/ROMS/GBA/Visible.gba"
 run_dev --status >"$CASE_ROOT/visible.status"
 grep -q '^changed-components[[:space:]]*catalog$' "$CASE_ROOT/visible.status"
@@ -1064,12 +1064,12 @@ new_case identical-noop
 initialize_dev
 CARD_BEFORE=$(tree_digest "$BIRD")
 DATA_BEFORE=$(tree_digest "$DATA")
-SELECTOR_INODE_BEFORE=$(stat -f '%i' "$BIRD/extlinux/extlinux.conf")
+SELECTOR_INODE_BEFORE=$(stat -c '%i' "$BIRD/extlinux/extlinux.conf" 2>/dev/null || stat -f '%i' "$BIRD/extlinux/extlinux.conf")
 run_dev --changed >"$CASE_ROOT/noop.out"
 grep -q '^No supported payload component changed; card release was not rewritten or reactivated\.$' "$CASE_ROOT/noop.out"
 [ "$(tree_digest "$BIRD")" = "$CARD_BEFORE" ]
 [ "$(tree_digest "$DATA")" = "$DATA_BEFORE" ]
-[ "$(stat -f '%i' "$BIRD/extlinux/extlinux.conf")" = "$SELECTOR_INODE_BEFORE" ]
+[ "$(stat -c '%i' "$BIRD/extlinux/extlinux.conf" 2>/dev/null || stat -f '%i' "$BIRD/extlinux/extlinux.conf")" = "$SELECTOR_INODE_BEFORE" ]
 pass 'identical changed invocation performs no card write or reactivation'
 
 # Documentation/test-only deltas run their host check without a card rewrite.
@@ -1079,13 +1079,13 @@ mkdir -p "$REPO/kernel/rocknix/tests"
 printf '%s\n' '#!/bin/sh' 'set -eu' ': host-only syntax fixture' \
 	>"$REPO/kernel/rocknix/tests/test-canonical-namespace.sh"
 CARD_BEFORE=$(tree_digest "$BIRD")
-SELECTOR_INODE_BEFORE=$(stat -f '%i' "$BIRD/extlinux/extlinux.conf")
+SELECTOR_INODE_BEFORE=$(stat -c '%i' "$BIRD/extlinux/extlinux.conf" 2>/dev/null || stat -f '%i' "$BIRD/extlinux/extlinux.conf")
 run_dev --changed >"$CASE_ROOT/host-only.out"
 grep -q '^No supported payload component changed; card release was not rewritten or reactivated\.$' \
 	"$CASE_ROOT/host-only.out"
 grep -q 'host test: test-canonical-namespace.sh' "$CASE_ROOT/host-only.out"
 [ "$(tree_digest "$BIRD")" = "$CARD_BEFORE" ]
-[ "$(stat -f '%i' "$BIRD/extlinux/extlinux.conf")" = "$SELECTOR_INODE_BEFORE" ]
+[ "$(stat -c '%i' "$BIRD/extlinux/extlinux.conf" 2>/dev/null || stat -f '%i' "$BIRD/extlinux/extlinux.conf")" = "$SELECTOR_INODE_BEFORE" ]
 pass 'test-only source changes run host checks without card writes'
 
 new_case uboot-host-only-source-change
@@ -1093,7 +1093,7 @@ initialize_dev
 CARD_BEFORE=$(tree_digest "$BIRD")
 DATA_BEFORE=$(tree_digest "$DATA")
 DEV_BEFORE=$(tree_digest "$BIRD/bird-releases/dev-current")
-SELECTOR_INODE_BEFORE=$(stat -f '%i' "$BIRD/extlinux/extlinux.conf")
+SELECTOR_INODE_BEFORE=$(stat -c '%i' "$BIRD/extlinux/extlinux.conf" 2>/dev/null || stat -f '%i' "$BIRD/extlinux/extlinux.conf")
 printf '\n# host-only mapping fixture\n' \
 	>>"$REPO/kernel/rocknix/inventory-bird-boot-volume.py"
 run_dev --status >"$CASE_ROOT/uboot-host-only.status"
@@ -1109,7 +1109,7 @@ grep -q 'host fixture mapped test: test-mac-install-bird-uboot.sh' \
 [ "$(tree_digest "$BIRD")" = "$CARD_BEFORE" ]
 [ "$(tree_digest "$DATA")" = "$DATA_BEFORE" ]
 [ "$(tree_digest "$BIRD/bird-releases/dev-current")" = "$DEV_BEFORE" ]
-[ "$(stat -f '%i' "$BIRD/extlinux/extlinux.conf")" = "$SELECTOR_INODE_BEFORE" ]
+[ "$(stat -c '%i' "$BIRD/extlinux/extlinux.conf" 2>/dev/null || stat -f '%i' "$BIRD/extlinux/extlinux.conf")" = "$SELECTOR_INODE_BEFORE" ]
 pass 'Stage 10 host source changes run mapped tests without card or release mutation'
 
 new_case removed-uboot-host-only-source
@@ -1118,7 +1118,7 @@ CARD_BEFORE=$(tree_digest "$BIRD")
 DATA_BEFORE=$(tree_digest "$DATA")
 DEV_BEFORE=$(tree_digest "$BIRD/bird-releases/dev-current")
 STATE_BEFORE=$(sha256 "$BIRD/bird-dev/state.tsv")
-SELECTOR_INODE_BEFORE=$(stat -f '%i' "$BIRD/extlinux/extlinux.conf")
+SELECTOR_INODE_BEFORE=$(stat -c '%i' "$BIRD/extlinux/extlinux.conf" 2>/dev/null || stat -f '%i' "$BIRD/extlinux/extlinux.conf")
 rm "$REPO/kernel/rocknix/inventory-bird-boot-volume.py"
 if run_dev --changed >"$CASE_ROOT/removed-host-only.out" \
 	2>"$CASE_ROOT/removed-host-only.err"; then
@@ -1131,7 +1131,7 @@ grep -q 'removed mapped host-only source cannot satisfy its host gate: kernel/ro
 [ "$(tree_digest "$DATA")" = "$DATA_BEFORE" ]
 [ "$(tree_digest "$BIRD/bird-releases/dev-current")" = "$DEV_BEFORE" ]
 [ "$(sha256 "$BIRD/bird-dev/state.tsv")" = "$STATE_BEFORE" ]
-[ "$(stat -f '%i' "$BIRD/extlinux/extlinux.conf")" = "$SELECTOR_INODE_BEFORE" ]
+[ "$(stat -c '%i' "$BIRD/extlinux/extlinux.conf" 2>/dev/null || stat -f '%i' "$BIRD/extlinux/extlinux.conf")" = "$SELECTOR_INODE_BEFORE" ]
 assert_base_and_fallback_unchanged
 pass 'removed Stage 10 host sources fail closed before card payload mutation'
 

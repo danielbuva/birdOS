@@ -8,6 +8,11 @@ ROOT = Path(__file__).resolve().parents[3]
 XML = ROOT / "kernel/work/rocknix-system-exact-20260701/usr/config/emulationstation/es_input.cfg"
 PROFILE = ROOT / "kernel/rocknix/stock-root/bird-controller-profile"
 
+if not XML.is_file():
+    # kernel/work holds the pinned ROCKNIX trees and only exists on the Mac.
+    print(f"SKIP: missing pinned ROCKNIX input {XML}")
+    raise SystemExit(77)
+
 root = ET.parse(XML).getroot()
 configs = [node for node in root.findall("inputConfig") if node.get("deviceName") == "H700 Gamepad"]
 assert len(configs) == 1

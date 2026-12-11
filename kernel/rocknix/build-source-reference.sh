@@ -621,7 +621,7 @@ fi
 	"$PATCH_COUNT" ] || fail 'executed patch count mismatch'
 
 DTB="$BUILD_OUTPUT/sun50i-h700-anbernic-rg34xx-sp.dtb"
-[ "$(stat -f %z "$DTB")" -eq "$SHIPPING_DTB_BYTES" ] || \
+[ "$(stat -c %s "$DTB" 2>/dev/null || stat -f %z "$DTB")" -eq "$SHIPPING_DTB_BYTES" ] || \
 	fail 'source-built RG34XX-SP DTB size differs from shipping'
 [ "$(shasum -a 256 "$DTB" | awk '{print $1}')" = "$SHIPPING_DTB_SHA" ] || \
 	fail 'source-built RG34XX-SP DTB differs from shipping'

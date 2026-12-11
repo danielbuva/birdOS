@@ -17,8 +17,13 @@ fail() {
 	exit 1
 }
 
-command -v docker >/dev/null 2>&1 || fail 'docker missing'
-docker info >/dev/null 2>&1 || fail 'Docker engine is not running'
+skip() {
+	printf 'SKIP: %s\n' "$*"
+	exit 77
+}
+
+command -v docker >/dev/null 2>&1 || skip 'docker missing'
+docker info >/dev/null 2>&1 || skip 'Docker engine is not running'
 grep -Fq 'FROM debian@sha256:817e6cf99d6fc127ff4ffe8580049b60deba0adfbbb2bd65ddc3ef8fbb7aade0' \
 	"$DOCKERFILE" || fail 'container base is not digest-pinned'
 grep -Fq 'ARG DEBIAN_SNAPSHOT=20260803T000000Z' "$DOCKERFILE" &&
@@ -64,7 +69,7 @@ mksquashfs /work/root /output/SYSTEM -noappend -no-progress -processors 1 \
 
 FIXTURE=$TMP/fixture/SYSTEM
 FIXTURE_SHA=$(shasum -a 256 "$FIXTURE" | awk '{print $1}')
-FIXTURE_BYTES=$(stat -f '%z' "$FIXTURE" 2>/dev/null || stat -c '%s' "$FIXTURE")
+FIXTURE_BYTES=$(stat -c '%s' "$FIXTURE" 2>/dev/null || stat -f '%z' "$FIXTURE")
 OUTPUT=$TMP/parity
 SYSTEM_SOURCE=$FIXTURE SYSTEM_SHA=$FIXTURE_SHA SYSTEM_BYTES=$FIXTURE_BYTES \
 	"$BUILDER" --parity "$OUTPUT" >"$TMP/parity.log"
