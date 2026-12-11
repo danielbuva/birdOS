@@ -10,21 +10,24 @@ directory trims it to what the RG34XX-SP has and birdOS uses.
 | Candidate | Image | LZ4 frame | vs today | Est. load saved |
 |---|---:|---:|---:|---:|
 | Accepted fixed-XOR kernel | 30,926,856 | 17,564,725 | | |
-| Tier 1 | 21,542,920 | 12,516,923 | −5.05 MB (−28.7%) | ~230 ms |
-| **Tier 1 + pruned, uncompressed embedded initramfs** | 24,295,432 | 12,596,294 | −4.97 MB (−28.3%) | ~228 ms, plus no gunzip |
-| Tier 2 (tier 1 + no USB host, no Bluetooth) | 20,414,472 | 11,959,659 | −5.61 MB (−31.9%) | ~257 ms |
+| **Tier 1 + pruned, uncompressed embedded initramfs** | 22,374,408 | 11,807,261 | −5.76 MB (−32.8%) | ~264 ms, plus no gunzip |
+| Tier 2 (tier 1 + no USB host, no Bluetooth; gzip initramfs) | 18,690,056 | 11,220,513 | −6.34 MB (−36.1%) | ~291 ms |
 
 The first row is the cloud rebuild of the accepted config: same Image byte
-count as the Mac build (30,926,856), not byte-identical (different Ubuntu
-vs Debian toolchain packaging). The LZ4 frame is within 744 bytes of the
-accepted 17,563,981. The "load saved" column is bytes ÷ 21.8 MB/s and is an
-estimate until the device measures it.
+count as the Mac build (30,926,856), not byte-identical (Ubuntu vs Debian
+toolchain packaging). Its LZ4 frame is within 744 bytes of the accepted
+17,563,981. "Load saved" is bytes ÷ 21.8 MB/s, an estimate until the device
+measures it.
+
+Along the way: plain tier 1 with the stock gzip initramfs and Wi-Fi built in
+was 12.52 MB; storing the pruned initramfs uncompressed costs about 80 KB of
+LZ4 but removes the boot-time gunzip of 2.4 MB (95–159 ms in the muOS-era
+measurement, not yet measured on the source kernel); moving Wi-Fi to modules
+saved another 0.79 MB; dropping relocation saved 18 KB and the boot-time
+relocation pass.
 
 **Recommended first device candidate: tier 1 + pruned, uncompressed
-initramfs.** It is 80 KB bigger than plain tier 1 but Linux no longer has to
-gunzip 2.4 MB at boot. The muOS-era measurement put that unpack at
-95–159 ms; the source kernel value is not measured yet. U-Boot decompresses
-the extra ~3 MB of LZ4 output, which is much cheaper than gunzip.
+initramfs** (the bold row).
 
 ## What each piece removes
 
@@ -36,8 +39,11 @@ the extra ~3 MB of LZ4 output, which is much cheaper than gunzip.
   panel-simple, DSA/PTP, `KALLSYMS_ALL`, debugfs and KASLR. `NR_CPUS` goes
   from 256 to 4. Removing Btrfs also removes RAID6 and XOR from the kernel,
   so the boot-time work that FIXED_XOR and SKIP_RAID6_BENCHMARK shortened is
-  gone entirely. The zstd compressor (zram only, which birdOS leaves off)
-  becomes a module.
+  gone entirely. KASLR and relocation are off. The zstd compressor (zram
+  only, which birdOS leaves off) becomes a module. Wi-Fi (cfg80211, mac80211,
+  rtw88 8821cs) becomes modules and the Wi-Fi/Bluetooth firmware leaves the
+  Image, so a card without the Wi-Fi pack never loads the driver
+  (configurator device contract). The firmware must then be in /lib/firmware.
 - [`bird-trim-tier2.config`](bird-trim-tier2.config), user-visible, needs
   dani's call: USB-C host mode (external pads, drives, USB audio through an
   OTG adapter), Bluetooth and its firmware, and the ALSA MIDI sequencer.
@@ -51,15 +57,23 @@ the extra ~3 MB of LZ4 output, which is much cheaper than gunzip.
 
 Kept on purpose: display (sun4i DRM, DE33, panel-mipi, PWM backlight),
 **HDMI** (see below), input (built-in joypad, gpio-keys, evdev, uinput),
-audio codec, Wi-Fi (rtw88 8821CS + firmware), USB-C gadget, AXP717
+audio codec, USB-C gadget, AXP717
 power/battery, RTC, thermal, watchdog, cpufreq, suspend, Panfrost, ext4,
 vfat, exFAT, squashfs, overlayfs, FUSE, loop, IPv4/IPv6, netfilter, BPF,
 cgroups, COMPAT (32-bit userspace), IKCONFIG and KALLSYMS.
 
-HDMI cannot be dropped by config: the sun4i DRM driver binds every enabled
-node of the display graph as one component group, and the stock DTB (kept
-byte-identical) enables the HDMI encoder. Without `DRM_SUN8I_DW_HDMI` the
-internal panel would stay blank as well.
+HDMI cannot be dropped or made a module by config alone: the sun4i DRM
+driver binds every enabled node of the display graph as one component group,
+and the stock DTB enables the HDMI encoder. Without `DRM_SUN8I_DW_HDMI`, or
+with it as a module that loads late, the internal panel would stay blank or
+wait. The driver does skip disabled nodes, so
+[`make-hdmi-off-dtb.sh`](make-hdmi-off-dtb.sh) builds a test DTB
+(`70040b08…`) that disables the HDMI encoder, PHY, TV TCON, connector and
+HDMI sound card; the panel then binds alone. Whether that helps anyone is
+unmeasured: the muOS-era kernel spent about 9 ms on HDMI/CEC init plus a few
+ms registering the HDMI sound card, and HDMI-off cannot shrink the kernel as
+long as the HDMI-on DTB needs the drivers built in. Measure boot-to-usable,
+idle power and RAM with it before offering it as an option.
 
 Not trimmed yet, for later rounds: BPF (systemd uses it for device cgroups),
 netfilter, `LOG_BUF_SHIFT`, IPv6. Each is worth less than 1% of the frame or
@@ -108,24 +122,36 @@ hash pins from a Mac container build, see the handoff below.
 
 ## Device handoff (for the thread that holds the device)
 
-Cloud-built artifacts are in the project files under `kernel-trim/`
-(`KERNEL-trim1-pruned.lz4`, its `Image`, config, matching modules tarball,
-`KERNEL-trim2.lz4` for size reference, `SHA256SUMS`).
+Cloud-built artifacts are in the project files under `kernel-trim/`:
+`KERNEL-trim1.lz4` (the recommended candidate), its `Image-trim1` and
+`config-trim1`, `modules-firmware-trim1.tar.xz` (all 63 modules with
+`modules.dep`, plus the Wi-Fi/BT firmware under `lib/firmware`),
+`dtb-hdmi-off.dtb`, `KERNEL-trim2-size-reference.lz4` and `SHA256SUMS`.
 
-1. Quick screen (optional): boot `KERNEL-trim1-pruned.lz4` in place of the
-   release kernel through whatever dev path you use, then check: menu and
-   input, games (RetroArch with and without Sway/bird-kiosk), audio and
-   volume, brightness, Wi-Fi scan/connect, USB-C NCM and mass storage, a
-   USB-C pad through OTG, suspend/resume, lid, power key, charging display,
-   shutdown, HDMI out if a cable is handy. Then `bird-bench.py boot -n 20`
-   and compare L1a/L1b with the fixed-XOR baseline. The SYSTEM image's
-   modules were built for the untrimmed config; birdOS loads none of them on
-   the normal path, but install `modules-trim1-pruned.tar.xz` before testing
-   Bluetooth, USB Ethernet or WireGuard.
-2. Canonical: on the Mac, run the build command above twice into `-a`/`-b`
-   output directories and `cmp` the Images. No sudo is needed. Then add a
+1. Quick screen: boot `KERNEL-trim1.lz4` in place of the release kernel
+   through your dev path. No U-Boot change is needed. Check menu and input,
+   games (RetroArch with and without Sway/bird-kiosk), audio and volume,
+   brightness, USB-C NCM and mass storage, a pad through OTG, suspend/resume,
+   lid, power key, charging display, shutdown, HDMI out. Then
+   `bird-bench.py boot -n 20` and compare L1a/L1b with the fixed-XOR baseline.
+2. Wi-Fi on the quick screen: SYSTEM's modules were built for the old config
+   and do not contain rtw88. Unpack the tarball to `/storage/trim1`, then
+   `echo /storage/trim1/lib/firmware > /sys/module/firmware_class/parameters/path`
+   and `insmod` in dependency order: `lib/crypto/libarc4.ko`,
+   `net/wireless/cfg80211.ko`, `net/mac80211/mac80211.ko`, then `rtw88_core`,
+   `rtw88_sdio`, `rtw88_8821c`, `rtw88_8821cs`. In a real release the modules
+   and firmware go into SYSTEM or the Wi-Fi pack, and the network start code
+   must `modprobe rtw88_8821cs` (udev also autoloads it when the SDIO card
+   appears, if the module is in SYSTEM).
+3. HDMI-off measurement: boot the same kernel with `dtb-hdmi-off.dtb` in
+   place of `dtb.img` and compare boot-to-usable, idle power (untethered) and
+   `MemAvailable` against the stock DTB. If the gain is not measurable, drop
+   the variant and keep HDMI always on.
+4. Canonical: on the Mac, run the build command above twice into `-a`/`-b`
+   output directories and `cmp` the Images (no sudo). Then add a
    `source-trim1` kernel authority to `build-and-deploy.sh` modeled on
-   `source-fixed-xor` (pinned Image/LZ4 hashes from step 2). The joypad stays
-   built in, so `build-stock-root-early-initramfs.sh` takes the same
-   `EMBED_JOYPAD=0` branch as `source-fixed-xor`.
-3. Rollback: put the previous KERNEL back. Nothing else on the card changes.
+   `source-fixed-xor`, pinned to the Mac-built hashes. The joypad stays built
+   in, so `build-stock-root-early-initramfs.sh` takes the same `EMBED_JOYPAD=0`
+   branch as `source-fixed-xor`. SYSTEM must gain the new module tree.
+5. Rollback: put the previous KERNEL (and dtb.img) back. Nothing else on the
+   card changes.
