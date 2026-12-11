@@ -27,7 +27,14 @@ refuse() { say "refused: $*"; exit 1; }
 broken() { say "failed: $*"; $BUSYBOX sync; exit 2; }
 
 digest() { $BUSYBOX sha256sum "$1" | $BUSYBOX cut -d ' ' -f 1; }
-size_of() { $BUSYBOX stat -c %s "$1"; }
+# The initramfs BusyBox has a stat without -c and no rmdir.
+size_of() { echo $(($($BUSYBOX wc -c <"$1"))); }
+remove_empty() {
+	for ENTRY in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+		[ ! -e "$ENTRY" ] && [ ! -L "$ENTRY" ] || return 1
+	done
+	$BUSYBOX rm -rf "$1"
+}
 
 safe_path() {
 	case "/$1/" in
@@ -118,12 +125,12 @@ $BUSYBOX sync
 while IFS="$TAB" read -r KIND A B C D; do
 	[ "$KIND" = delete ] || continue
 	if [ "$B" = d ]; then
-		$BUSYBOX rmdir "$TARGET/$A" || broken "could not remove folder $A"
+		remove_empty "$TARGET/$A" || broken "could not remove folder $A"
 	else
 		$BUSYBOX rm -f "$TARGET/$A" || broken "could not remove $A"
 	fi
 done <"$PLAN"
-$BUSYBOX rmdir "$STAGE" || broken 'staging was not empty'
+remove_empty "$STAGE" || broken 'staging was not empty'
 $BUSYBOX sync
 
 # 6. Re-read from the card, not from the page cache.
