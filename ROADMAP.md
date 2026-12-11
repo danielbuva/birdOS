@@ -24,13 +24,18 @@ how birdOS arrived here but does not define current work.
 
 Optimize in this lexicographic order:
 
-1. Power-to-visible, genuinely usable menu.
-2. Interaction latency across menu navigation, application/content launch,
-   application/content close, and restoration of an interactive Bird menu.
+1. Latency everywhere, as one tier: power-to-visible genuinely usable menu,
+   shutdown request to power off, content launch to first content frame, content
+   exit to interactive Bird menu, and button-to-photon menu navigation.
+2. Memory and storage efficiency.
 3. Calibrated battery energy and unnecessary wakeups.
-4. Memory and storage efficiency.
-5. Fixed-device kernel work after userspace promotion.
-6. U-Boot performance and frame production last.
+
+Operator decision 2026-12-10: the goal is the fastest OS. Memory now ranks
+above battery, and neither may cost latency. Kernel and U-Boot work are no
+longer ranked last by layer: Stage 12 shows most power-to-usable time is spent
+before Linux starts, so pre-kernel work is ordered by measured gain like any
+other latency work. Its risk is handled by the existing exact-restore
+installers, not by deferral.
 
 Each promotion cycle names one target. At the operator's direction it may batch
 as many independently reviewable changes as practical, provided every active
@@ -43,7 +48,8 @@ remains intact. Cosmetic continuity may not delay honest usability at all.
 Neutral correctness, measurement, rollback and readiness infrastructure may
 promote with no measurable regression.
 
-Priority two and priority three require an explicit fixed-consumer balance,
+Latency and residency (memory and battery) require an explicit fixed-consumer
+balance,
 not a universal warm or cold policy. Hardcode and keep a process or prepared
 resource warm when device measurements show a material launch/close benefit
 inside the fixed RG34XX-SP application closure. Quiesce or start it on demand
@@ -51,7 +57,8 @@ when calibrated idle-energy savings are material and every boot and interaction
 metric remains within its frozen non-inferiority margin. Near-instant launch
 and return is the direction of travel, but not permission to keep unrelated
 work resident without an energy result. Memory and storage savings never
-justify regressions in boot, interaction, or calibrated battery life.
+justify a latency regression. Battery savings never justify a latency or
+memory regression.
 
 The tie-break is temporal: interaction latency wins during an active user-
 requested transition; battery efficiency wins between transitions. A transition
@@ -2177,31 +2184,220 @@ approximately 510 ms usable/input improvement and 548 ms storage-readiness
 improvement for the returned samples without treating stopwatch reaction time
 as a calibrated distribution.
 
-## Remaining priority backlog
+## Stage 12 — Fastest-OS program (defined 2026-12-11)
 
-No Stage 12 is defined. Continue through independently bounded candidates in
-the immutable priority order rather than inventing another hidden sequence:
+Stage 12 replaces the former remaining-priority backlog. Its goal is the
+operator's: the fastest OS, with minimal latency everywhere, then memory, then
+battery, with neither of the last two allowed to cost latency. Every number
+below names its source. "Unmeasured" means no current-release device sample
+exists; estimates are labelled as estimates and are not claims.
 
-1. Profile the remaining power-to-usable Linux path and pursue only attributed
-   work while preserving the accepted 522 ms canonical result.
-   The accepted first extension moves the fixed Wi-Fi SDIO controller's
-   retained 200 ms power sequence from synchronous MMC prescan to its queued
-   rescan. Two kernels, LZ4 frames and paired U-Boot builds reproduce exactly.
-   Release `v6.23-20260831-011812`, built from clean source
-   `557eb377fdc3b881fb8bf6221879875d834eac6c`, passed the broad RG34XX-SP
-   screen and connected PortMaster through Wi-Fi. Against its directly
-   preceding Stage 11 boot, launcher start/input improved by 142 ms, usable
-   frame by 150 ms and storage readiness by 171 ms. This paired sample is the
-   accepted baseline, not a wider timing distribution.
-2. Measure and improve button-to-photon navigation plus common content launch,
-   close and interactive menu-return transitions.
-3. Measure calibrated idle energy and unnecessary wakeups; separately diagnose
-   the known intermittent suspend-to-reboot event without blocking unrelated
-   work or guessing at a fix when its retained evidence is absent.
-4. Reduce memory and storage only inside the accepted boot, interaction and
-   energy margins.
-5. Keep the high-risk U-Boot inherited-frame/display-driver project deferred
-   unless new evidence or operator priority justifies it.
+The last backlog item that promoted is the fixed Wi-Fi SDIO deferral: release
+`v6.23-20260831-011812` from clean source
+`557eb377fdc3b881fb8bf6221879875d834eac6c` moved the controller's 200 ms power
+sequence from synchronous MMC prescan to its queued rescan and improved launcher
+start/input by 142 ms, usable frame by 150 ms and storage readiness by 171 ms
+against the preceding Stage 11 boot. It is the starting baseline.
+
+### 12.0 Metrics
+
+All latency metrics form one tier. A candidate targeting one of them may promote
+only if every other latency metric stays inside its frozen non-inferiority
+margin.
+
+| ID | Metric | Start | End |
+|---|---|---|---|
+| L1 | Power-to-usable | Power key edge (or SoC reset, see 12.1) | `usable_frame_ready` |
+| L1a | Pre-kernel | SoC reset | Linux `start_kernel` |
+| L1b | Kernel-to-usable | `start_kernel` | `usable_frame_ready` |
+| L1c | Storage readiness | `start_kernel` | storage ready (gates early launches) |
+| L2 | Shutdown | Bird accepts the shutdown action | Last emitted kernel record before power-off |
+| L2p | Perceived shutdown | Bird accepts the shutdown action | Backlight off |
+| L3 | Content launch | evdev timestamp of the launching press | First content frame presented (DRM flip after the provider's first commit) |
+| L3c | First launch after boot | as L3, first launch of the boot | as L3 |
+| L4 | Return to menu | evdev timestamp of the exit chord | Bird regains responsive input on a correct frame |
+| L5 | Navigation | evdev timestamp of a D-pad press | Launcher framebuffer commit barrier for that press |
+| M1 | Menu-idle memory | `MemAvailable`, `Slab`, per-process PSS/USS at settled menu idle | |
+| M2 | In-content memory | Same, during each provider's representative state | |
+| M3 | Kernel footprint | Kernel `Memory:` line and reserved regions | |
+| P1 | State energy | Battery-path average power per fixed state (menu idle, paused game, active game, audio, video, suspend) over ten-minute windows | |
+| P2 | Wakeups | IRQs/s, context switches/s and per-task runtime from the Stage 5 sampler | |
+
+Report median and spread per metric. L3 and L4 are reported per provider
+(RetroArch with at least two cores, PPSSPP, DraStic, OpenBOR, MPV, one native
+Port) and separately for cold (first after boot) and warm launches.
+
+### 12.1 USB measurement harness
+
+The harness runs on the Mac over the SSH-over-USB link from the separate USB
+development work. Hold device-side work until that tooling is installed.
+
+1. **One clock.** All device milestones use `CLOCK_BOOTTIME` and are written to
+   `/run` during the run, then pulled over SSH. No card writes happen inside a
+   measured interval.
+2. **Power origin without a stopwatch.** The arm64 architected counter starts at
+   SoC reset and, if U-Boot never resets it, `CNTVCT_EL0` read at
+   `usable_frame_ready` gives reset-relative time with no instrumentation in
+   U-Boot. First verify on hardware that the counter is not reset before Linux
+   (compare against the retired bootstage trace). The power-key hold the PMIC
+   requires before releasing reset is not visible to any clock and is measured
+   once with 240 fps phone video.
+3. **Reconcile the old pre-kernel trace first.** The August bootstage medians
+   (603 + 305 + 77 + 1,420 + 225 ms = 2,630 ms from reset to `boot_jump_linux`)
+   plus the then 1,180 ms kernel-to-usable exceed the 2.78 s stopwatch median
+   for the same boots. Either the bootstage time base or the stopwatch is wrong.
+   Relative shares are usable for ranking; absolute pre-kernel numbers are not
+   trusted until step 2 agrees with video.
+4. **Boot loops.** `bird-bench boot -n N` reboots over SSH, waits for the link,
+   and collects milestones. Warm reboots cover everything after SoC reset; a
+   small cold-boot block (power key) confirms they match.
+5. **Shutdown.** Load netconsole on the USB network gadget for the run. The Mac
+   timestamps every kernel record on receipt; the shutdown accept record and the
+   last record before power-off are both on the Mac clock. A
+   `system-shutdown` hook emits a final record just before the power-off
+   syscall.
+6. **Launch, return and navigation.** A profile-build input injector clones the
+   H700 identity (bus `0019`, vendor `484b`, product `14df`, version `0100`,
+   full capability bitmaps) through uinput, or the profile launcher accepts a
+   second injection descriptor if the clone cannot be selected. The first
+   content frame and launcher commits come from a dev-only ftrace session
+   (`sched_process_exec`, DRM vblank/flip events) on the same clock as evdev
+   timestamps. Photon latency is checked against video once per class; the
+   ftrace end point is the routine instrument.
+7. **Memory.** `bird-bench mem` snapshots `/proc/meminfo` and every process's
+   `smaps_rollup` at the M1/M2 states, reusing the race-tolerant Stage 5 reads.
+8. **Battery.** USB power invalidates battery measurement, so `bird-bench
+   energy` arms a run, the cable is unplugged, the device logs fuel-gauge
+   voltage/current to `/run` and flushes once after the window, and results are
+   pulled after replugging. Fuel-gauge numbers are screening only; promotion
+   still needs the battery-path shunt.
+9. **Isolation.** The USB gadget, netconsole, ftrace and injector are dev-only
+   and are never in the production boot path. Production timing is confirmed on
+   the production image with the gadget loaded only after `usable_frame_ready`.
+
+Sample sizes follow the existing policy: 20 for screening, 60 for promotion,
+100 events per UI scenario, ABBA ordering. Automation makes those sizes routine
+instead of exceptional.
+
+### 12.2 Baselines
+
+| Metric | Value | Source |
+|---|---|---|
+| L1 | Unmeasured. About 2.6 s by stopwatch on 2026-08-14, before LZ4 kernel, Stage 11 (−510 ms) and Wi-Fi deferral (−150 ms). Estimate now: about 1.9–2.1 s. | ROADMAP Stage 10/11 |
+| L1a | Unreconciled (see 12.1 step 3). Raw-Image era shares: reset→`board_init_f` 603 ms, →`board_init_r` 305 ms, →`main_loop` 77 ms, kernel load from FAT 1,420 ms, `booti` setup 225 ms. Kernel payload has since shrunk from 30.9 MB to 17.6 MB (LZ4). | Stage 10 bootstage |
+| L1b | 522 ms usable, 518 ms input | Canonical boot, 2026-08-31 |
+| L1c | 2,653 ms | Canonical boot, 2026-08-31 |
+| L2 | Unmeasured. Dispatch acknowledged in about 140 ms; power-off time unknown. | Stage 5 shutdown gate |
+| L3 warm | Unmeasured end to end. Session start→Sway ready 460–470 ms; session→provider dispatch 680–690 ms. | Stage 4/5 gates, August |
+| L3c | Unmeasured end to end. One August sample: launch request 7.56 s → session 10.09 s → app contract 12.21 s → Sway 14.04 s → provider 14.29 s (6.7 s before the provider even started). | ACTIVE_PATH MPV checkpoint |
+| L4 | Unmeasured from the chord. Provider return→replacement launcher start 344 ms, →usable retained frame 397 ms. | Same checkpoint |
+| L5 | Unmeasured. Buttons use 5 ms GPIO edge debounce. | Canonical release |
+| M1 | Partial. Device has 2 GB. Launcher PSS 1,776 KiB; seatd about 1,556 KiB RSS; PipeWire/Pulse/WirePlumber 18,682 KiB PSS. | Stage 5 windows |
+| M2 | Partial. RetroArch paused 204,267 KiB PSS; MPV video 120,127 KiB PSS. | Stage 5 windows |
+| P1 | Unmeasured (no shunt). Menu idle instantaneous fuel-gauge current 437 mA, context only. | Stage 5 |
+| P2 | Menu idle 0.289% CPU, 950 IRQ/s (ADC 300/s, arch timer 464/s). RetroArch paused menu 28.6% of four cores. 1080p video 2.28 cores on software decode. MP3 3.4%. | Stage 5 windows |
+
+### 12.3 Ranked latency candidates
+
+Ranked by expected gain per unit of work. Gains are estimates from the numbers
+above and become claims only after 12.1 measures them.
+
+1. **Measure first (12.1).** No candidate below promotes without its metric.
+   L3, L4, L2 and L1 power origin have never been measured end to end.
+2. **Fixed-device kernel trim (L1a, L1b, M3).** The kernel is a generic ROCKNIX
+   build: 30.9 MB raw, 17.6 MB LZ4. U-Boot read the raw Image at about
+   21.8 MB/s, close to the 25 MB/s ceiling of the SD high-speed bus, so payload
+   bytes are the lever, not bus tuning. Remove every driver, filesystem and
+   subsystem the RG34XX-SP never uses; target 6 MB or less compressed. Estimate:
+   −300 to −500 ms of kernel load, fewer initcalls in L1b, several MB of kernel
+   RAM back. Same exact-restore U-Boot pairing as Stage 11, since U-Boot
+   hardcodes the LZ4 size.
+3. **First launch after boot (L3c).** The early launch waited for storage
+   (2.65 s) and then for session, app contract and Sway setup. Bring storage
+   readiness forward (attribute the 2.1 s between usable and storage; skip work
+   on clean mounts), and prepare the content session in the background right
+   after usable so the first press finds it ready. Estimate: seconds for a fast
+   first launch.
+4. **Compositor-free RetroArch (L3, L4).** RetroArch can drive KMS/DRM directly.
+   Skipping Sway for RetroArch content removes the 460–470 ms session→Sway step
+   on launch and Sway teardown on return. Providers that need Wayland keep Sway.
+   Estimate: −400 ms or more per RetroArch launch, also less memory.
+5. **Menu first, cleanup after (L4).** Start the replacement launcher and
+   publish its retained frame as soon as the provider's save-critical teardown
+   ends; move scope, Sway and audio cleanup after the frame, as the transition
+   policy already allows. Estimate: most of the 344 ms provider-return→launcher
+   start.
+6. **Kernel-to-usable profile (L1b).** Dev build with `initcall_debug` to
+   attribute the 522 ms. Then defer non-display, non-input drivers (audio,
+   USB, battery, ADC joystick) to after usable, and try asynchronous probing.
+   Estimate: −100 to −250 ms.
+7. **Fast shutdown path (L2, L2p).** Backlight off at accept. After the ordered
+   config checkpoint and content save, sync and remount writable filesystems
+   read-only, then power off directly instead of walking the whole
+   `poweroff.target`. Estimate: shutdown in well under 1 s; current value
+   unknown.
+8. **SPL direct boot / falcon mode (L1a).** SPL loads the kernel, initramfs and
+   DTB by raw sector and jumps to Linux, skipping full U-Boot,
+   `board_init_f/r` (about 380 ms in the old shares) and FAT/extlinux parsing.
+   High effort and high risk, but the largest remaining pre-kernel block after
+   the kernel trim. Keep the exact-restore installer. Estimate: −300 to
+   −500 ms.
+9. **RetroArch start and exit trim (L3, L4).** Minimal config: no config save on
+   exit, no achievements, playlists, core-info refresh, shader or overlay
+   loading at start; plain ROMs instead of archives where the library allows.
+   SRAM and save states stay correct. Estimate: −100 to −300 ms each way.
+10. **Session setup trim (L3).** Attribute the 680–690 ms session→provider
+    interval (scope creation, audio unmute and volume calls, checks) and remove
+    or overlap what is not needed. Estimate: −100 to −300 ms.
+11. **Power-key hold time (L1).** The PMIC's power-on key time adds directly
+    to boot. Measure it; shortening it trades against accidental power-on in a
+    bag, so it is the operator's call.
+12. **Kernel compression choice (L1a).** After the trim, re-test LZ4 against
+    zstd: fewer bytes against slower decompression. Promote only on L1a.
+
+The U-Boot inherited-frame project stays deferred: it improves visual
+continuity, not time to a usable menu.
+
+### 12.4 Ranked memory candidates
+
+Memory work also helps latency on this 2 GB device: more free RAM keeps more
+page cache, which speeds repeat game loads.
+
+1. The kernel trim (12.3 item 2) is the first memory candidate.
+2. Compositor-free RetroArch (12.3 item 4) removes Sway from those sessions.
+3. RetroArch's 204 MB paused PSS: audit rewind, run-ahead, threaded video,
+   menu assets and audio buffers; keep any setting that measurably helps L3/L4.
+4. Udevd, journald and remaining managers: trim configs and buffers, not
+   residency. Warm seatd and the warm audio stack stay, because stopping them
+   cost 20 ms and 60–70 ms of launch latency in the Stage 4 gates.
+
+### 12.5 Ranked battery candidates
+
+1. **Transition-boosted governor (P1).** The CPU runs the performance governor.
+   Switch to an efficient governor between transitions and pin maximum
+   frequency at the instant Bird accepts boot, launch, return or shutdown, so no
+   transition waits for ramp-up. Promote only if every L metric is
+   non-inferior.
+2. **Paused RetroArch menu (P2).** 28.6% of four cores while paused. Throttle
+   paused-menu redraw without slowing active menu response.
+3. **Hardware video decode (P2).** 1080p H.264 fell back to software at 2.28
+   cores. Check whether the kernel exposes the H700 decoder; if so, use it.
+4. **ADC polling in menu (P2).** 300 IRQ/s from the 10 ms analog poll while the
+   menu never reads analog sticks. Stop or slow it outside content.
+5. **Core parking in menu idle.** Only if unparking stays inside L3 margins.
+6. **Suspend reliability.** Diagnose the intermittent suspend-to-reboot with
+   retained evidence; no guessed fix.
+
+### 12.6 Order of work
+
+1. Install the USB tooling, then build the 12.1 harness and verify the
+   power-origin clock.
+2. Acquire the 12.2 baselines on the canonical release, 20 samples each, and
+   freeze A/A margins.
+3. Work 12.3 in rank order, re-ranking whenever a measurement moves an
+   estimate. Batch independent candidates per promotion as the policy allows.
+4. Then 12.4, then 12.5, each held to every latency margin, and 12.5 also to
+   memory.
 
 ## Candidate report gate
 
