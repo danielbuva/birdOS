@@ -106,6 +106,16 @@ CATALOG_U32_MAX = (1 << 32) - 1
 CATALOG_STRING_POOL_MAX_BYTES = (1 << 32) - 1
 
 
+def composed(relative: str) -> str:
+    """Return the NFC name the device's filesystem stores.
+
+    macOS lists some card names decomposed; the device only opens the composed
+    form, so the catalog must not depend on which machine generated it.
+    """
+
+    return unicodedata.normalize("NFC", relative)
+
+
 def checked_catalog_path(value: str, source: str) -> str:
     """Return *value* when it is safe for every launcher path protocol."""
 
@@ -281,7 +291,7 @@ def discover(
     requested: set[str] | None = None
     if manifest:
         requested = {
-            line.strip()
+            composed(line.strip())
             for line in manifest.read_text(encoding="utf-8").splitlines()
             if line.strip() and not line.lstrip().startswith("#")
         }
@@ -307,6 +317,7 @@ def discover(
                     continue
                 if path.suffix.lower() not in system.extensions:
                     continue
+                relative_path = pathlib.PurePosixPath(composed(relative_path.as_posix()))
                 relative = relative_path.as_posix()
                 if requested is not None and relative not in requested:
                     continue
@@ -649,7 +660,7 @@ def discover_media(media_root: pathlib.Path | None) -> list[MediaCategory]:
                 if len(relative_to_kind.parts) > 1
                 else "ALL"
             )
-            relative = relative_to_media.as_posix()
+            relative = composed(relative_to_media.as_posix())
             catalog_path = checked_catalog_path(
                 f"/storage/media/{relative}", f"media entry {relative!r}"
             )

@@ -149,6 +149,21 @@ class MediaCatalogTests(unittest.TestCase):
             self.assertIn("#define CATALOG_READ_CATEGORY_COUNT 1U", rendered)
             self.assertIn("#define CATALOG_MEDIA_ENTRY_COUNT 2U", rendered)
 
+    def test_decomposed_media_name_is_emitted_composed(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            media_root = pathlib.Path(directory)
+            listen_root = media_root / "LISTEN"
+            listen_root.mkdir()
+            (listen_root / "E\u0301dith.mp3").write_bytes(b"mp3")
+
+            categories = CATALOG.discover_media(media_root)
+
+            self.assertEqual(
+                [entry.relative for c in categories for entry in c.entries],
+                ["LISTEN/\u00c9dith.mp3"],
+            )
+            CATALOG.render([], categories)
+
 
 class CompactCatalogRepresentationTests(unittest.TestCase):
     def test_string_pool_is_exact_deterministic_and_deduplicated(self) -> None:
