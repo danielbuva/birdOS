@@ -102,8 +102,17 @@ def build_tree(root: pathlib.Path) -> None:
 
 
 def inventory(tree: pathlib.Path, out: pathlib.Path) -> None:
+    raw = subprocess.check_output([sys.executable, str(INVENTORY), str(tree)], text=True)
+    header, *records = raw.splitlines()
     with out.open("w") as fh:
-        subprocess.run([sys.executable, str(INVENTORY), str(tree)], stdout=fh, check=True)
+        print(header, file=fh)
+        for record in records:
+            fields = record.split("\t")
+            # SquashFS inputs are root-owned with Linux symlink permissions.
+            fields[3:5] = ["0", "0"]
+            if fields[1] == "symlink":
+                fields[2] = "0777"
+            print("\t".join(fields), file=fh)
 
 
 def test_apply_and_verify_round_trip() -> None:
