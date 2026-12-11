@@ -121,6 +121,7 @@ printf 'compiled' >run/hwdb.bin
     def test_release_hook_preserves_user_units(self):
         text = (STOCK / "mount-storage.sh").read_text()
         hook = text[text.index("HWDB_UNIT="):].replace("/flash/", "./flash/")
+        hook = hook.replace(">/dev/kmsg", ">./kmsg")
         hook = hook.replace("=/storage/", "=./storage/").replace("=/run/", "=./run/")
         script = self.root / "flash/bird/bird-hwdb.sh"
         script.parent.mkdir(parents=True)

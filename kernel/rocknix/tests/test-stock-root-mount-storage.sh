@@ -25,6 +25,7 @@ awk '
 	{ print }
 ' "$MOUNT_STORAGE" >"$PREFIX_RAW"
 sed \
+	-e 's#>/dev/kmsg#>>"$TMP/storage-kmsg"#g' \
 	-e 's#^SUSPEND_CONFIG=.*#SUSPEND_CONFIG=$TEST_SUSPEND_CONFIG#' \
 	-e 's#^SUSPEND_SLEEP_CONFIG=.*#SUSPEND_SLEEP_CONFIG=$TEST_SLEEP_CONFIG#' \
 	-e 's#^FIXED_SLEEP_CONFIG=.*#FIXED_SLEEP_CONFIG=$TEST_FIXED_SLEEP_CONFIG#' \
@@ -438,7 +439,8 @@ awk '
 	/^# Replace the generic partition scanner/ { exit }
 	copy { print }
 ' "$MOUNT_STORAGE" >"$COPY_BLOCK_RAW"
-sed -e 's#/flash/bird#$SOURCE_BIRD#g' \
+sed -e 's#>/dev/kmsg#>>"$TMP/storage-kmsg"#g' \
+	-e 's#/flash/bird#$SOURCE_BIRD#g' \
 	-e 's#/storage/\.config/bird#$DEST_BIRD#g' \
 	-e 's#/storage/\.config/swap\.conf#$DEST_SWAP#g' \
 	-e 's#/sysroot/usr/bin/busybox#$SYSTEM_BUSYBOX#g' \
@@ -545,7 +547,7 @@ printf '%s\n' stock-handoff >>"$INIT_EVENTS"
 EOF
 awk -f "$INIT_REWRITE" "$OFFICIAL_INIT_FIXTURE" >"$GENERATED_INIT_RAW"
 sed -e 's#/bird-early\.sh#"$BIRD_EARLY"#g' \
-	-e 's#>/dev/kmsg#>"$KMSG"#g' \
+	-e 's#>/dev/kmsg#>>"$KMSG"#g' \
 	-e 's#in /run/bird-data /birddata#in "$LOG_ROOT_A" "$LOG_ROOT_B"#g' \
 	"$GENERATED_INIT_RAW" >"$GENERATED_INIT"
 
@@ -625,7 +627,14 @@ bird-early:handoff
 stock-handoff
 EOF
 cmp "$TMP/expected-init-success" "$INIT_EVENTS"
-[ ! -s "$KMSG" ]
+cat >"$TMP/expected-kmsg" <<'EOF'
+bird-init step=load_modules
+bird-init step=mount_storage
+bird-init step=check_update
+bird-init step=prepare_sysroot
+bird-init step=done
+EOF
+cmp "$TMP/expected-kmsg" "$KMSG"
 [ ! -e "$LOG_ROOT_A/Bird/log/mount-storage-latest.log" ]
 
 # Execute the real watchdog case with only fixed paths and BusyBox operations

@@ -59,10 +59,43 @@ sys.exit(status)
 
 
 class BootParsingTests(unittest.TestCase):
+    def test_init_steps(self):
+        device = {}
+        exec(BENCH["DEVICE_COLLECTOR"], device)
+        parse = device["init_steps"]
+        log = """\
+[    0.439000] bird-init step=mount_flash
+[    0.879000] fsck complete
+[    0.880100] bird-init step=card_mode
+[    0.885100] bird-init step=release_loader
+[    1.600000] bird-init step=release_loader_done
+[    1.600001] bird-init step=cleanup_flash
+[    1.610000] bird-init step=mount_sysroot
+[    1.620000] loop0: detected capacity change
+[    1.640000] bird-init step=mount_storage
+[    1.645000] bird-init step=storage_image
+[    1.747000] bird-init step=storage_policy
+[    1.780000] bird-init step=storage_namespace
+[    1.810000] bird-init step=storage_services
+[    1.820000] bird-init step=storage_done
+[    1.821000] bird-init step=done
+"""
+        self.assertEqual(parse(log), dict(
+            mount_flash=441.1, card_mode=5, release_loader=714.9,
+            release_loader_done=0.001, cleanup_flash=9.999, mount_sysroot=30,
+            mount_storage=5, storage_image=102, storage_policy=33,
+            storage_namespace=30, storage_services=10, storage_done=1))
+        for bad in ("", log + log, log.replace("step=done", "step=unfinished"),
+                    log.replace("1.600001", "1.599999")):
+            self.assertEqual(parse(bad), {})
+
     def test_sd_times_ignore_other_slots_and_reject_rescans(self):
         device = {}
         exec(BENCH["DEVICE_COLLECTOR"], device)
-        read = device["sd_milestones"]
+
+        def read():
+            return device["sd_milestones"](device["read_dmesg"]())
+
         log = """\
 [    0.200100] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB
 [    0.201959] sunxi-mmc 4020000.mmc: initialized, max. request size: 16384 KB
@@ -396,6 +429,22 @@ class TransportTests(unittest.TestCase):
 
     def read_boots(self):
         return BENCH["read_samples"](self.root / "boot.jsonl")
+
+    def test_init_report(self):
+        cmd, status, body, prefix = self.collection("a")
+        body = json.dumps(dict(json.loads(body), init_steps_ms={"release_loader": 714.9}))
+        code, out, _ = self.run_bench(["boot-sample"], [(cmd, status, body, prefix)])
+        self.assertEqual(code, 0)
+        self.assertIn("init_release_loader [ms] n=1 median=714.9", out)
+        row, = self.read_boots()
+        self.assertEqual(row["metrics"]["init_release_loader"], 714.9)
+        older = dict(kind="boot", boot_id="b", release_id="test", kernel_release="test-kernel",
+                     **BENCH["parse_boot"](SAMPLE_LOG))
+        buffer = io.StringIO()
+        with redirect_stdout(buffer):
+            self.assertFalse(BENCH["print_report"]([("series", [row, older])]))
+        self.assertNotIn("init_release_loader", buffer.getvalue())
+        self.assertIn("usable [ms] n=2", buffer.getvalue())
 
     def test_sd_report_requires_complete_series(self):
         cmd, status, body, prefix = self.collection("a")
