@@ -181,3 +181,18 @@ the older `KERNEL-trim1.lz4` set (USB host built in),
    branch as `source-fixed-xor`. SYSTEM must gain the new module tree.
 5. Rollback: put the previous KERNEL (and dtb.img) back. Nothing else on the
    card changes.
+
+## Boot initcall profile (2026-12-11)
+
+`bird-initcall-profile.py` on the untrimmed v6.23 kernel: synchronous
+initcalls total 379 ms. Tier 1 already removes several of the slow ones
+(`nbd_init` 23.6 ms, `kvm_arm_init` 8.6 ms, `clk_debug_init` 8.2 ms via
+DEBUG_FS, btrfs 1.3 ms) and moves the USB host controller (its 55.7 ms probe
+was the last thing `/init` waited for) to a module. Tier 1 now also moves the
+jitter entropy RNG and the default DRBG to modules: `jent_mod_init` was the
+slowest initcall at 69 ms and was built in only through ECDH and echainiv.
+Checked with `make olddefconfig` on v7.0.11 for both tiers. Not yet built or
+booted. Left for later, each needing a device check: `loop_init` 6.2 ms
+(`BLK_DEV_LOOP_MIN_COUNT=8`, needs proof that ROCKNIX's init allocates loop
+devices through loop-control), and the two 8250 UART registrations (about
+20 ms each, cause not yet known).

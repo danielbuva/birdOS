@@ -56,15 +56,19 @@ LEVEL_NAMES = {
 # a candidate to defer past usable_frame_ready or to probe asynchronously.
 # Keyword -> (subsystem, needed before the first usable frame?)
 SUBSYSTEMS = (
+    (("deferred_probe",), "deferred driver probes (see the probe table)", None),
+    (("jent", "drbg", "crypto", "sun8i_ce"), "crypto and RNG self-tests", False),
+    (("kvm", "virt"), "virtualization", False),
+    (("nbd",), "storage and filesystems", False),
     (("drm", "sun4i", "sun8i_mixer", "sun6i_dsi", "panel", "tcon", "de2", "backlight", "pwm",
       "fbdev", "fbcon", "simplefb", "display", "dsi", "hdmi", "lcd"), "display", True),
     (("joypad", "gpio_keys", "input", "evdev", "adc_joystick", "keys"), "input", True),
     (("mmc", "sdhci", "sunxi_mmc", "sd_", "block", "blk", "loop", "fat", "vfat", "ext4",
-      "squashfs", "mbcache", "jbd2", "crypto", "crc"), "storage and filesystems", False),
+      "squashfs", "mbcache", "jbd2", "btrfs", "crc"), "storage and filesystems", False),
     (("snd", "sound", "audio", "codec", "i2s", "asoc", "pcm", "alsa"), "audio", False),
     (("usb", "musb", "ehci", "ohci", "xhci", "phy_sun4i", "gadget", "udc", "hid"), "USB", False),
-    (("wlan", "wifi", "cfg80211", "mac80211", "rfkill", "bt", "bluetooth", "hci", "brcm",
-      "rtw", "rtl8", "aic", "sdio"), "wireless", False),
+    (("wlan", "wifi", "cfg80211", "mac80211", "rfkill", "bt_", "bluetooth", "hci_", "brcm",
+      "rtw", "rtl8", "aic", "sdio", "serial0-0"), "wireless", False),
     (("battery", "power_supply", "charger", "axp", "pmic", "regulator", "rtc", "fuel",
       "thermal", "cpufreq", "devfreq", "opp"), "power, regulators and thermal", None),
     (("net", "inet", "tcp", "udp", "ipv6", "ip_", "netlink", "packet", "unix", "xfrm",
