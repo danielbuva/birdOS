@@ -4373,6 +4373,12 @@ static void redraw_battery_region(const struct launcher_palette *palette) {
 #define CART_SCREEN_W 720U
 #define CART_SCREEN_H 480U
 #define CART_PACK_MAX (64UL << 20)
+#ifndef BIRD_CART_LABELS_PATH
+#define BIRD_CART_LABELS_PATH "/storage/bird-data/Bird/themes/cart.birdlabels"
+#endif
+#define CART_LABELS_HEADER 64U
+#define CART_LABELS_ENTRY 16U
+#define CART_LABELS_MAX (4UL << 30)
 #define CART_HEART_INK 0x00e83a3fU
 #define CART_RUNS 0x80000000U /* image offset flag: rows of colour runs */
 
@@ -4536,6 +4542,71 @@ static __attribute__((noinline, minsize)) int cart_pack_validate(void) {
     return 1;
 }
 
+/* Game label images (firmware/cart_labels.py): optional, mapped lazily with
+ * the pack, so only labels drawn on screen are ever read from the card. */
+static const u8 *cart_labels;
+static u64 cart_labels_bytes;
+static u32 cart_label_count;
+
+static __attribute__((noinline, minsize)) void cart_labels_open(void) {
+    long fd = fixed_open(BIRD_CART_LABELS_PATH, O_RDONLY);
+    long size, mapped;
+    const u8 *h;
+    if (fd < 0) return;
+    size = sys_lseek((int)fd, 0, SEEK_END);
+    if (size < (long)CART_LABELS_HEADER || (u64)size > CART_LABELS_MAX) {
+        sys_close((int)fd);
+        log_text("cart_labels result=invalid reason=size\n");
+        return;
+    }
+    mapped = (long)sys_mmap_readonly((int)fd, (u64)size);
+    sys_close((int)fd);
+    if ((u64)mapped >= (u64)-4095L) return;
+    h = (const u8 *)mapped;
+    if (*(const u64 *)h != 0x004C424C44524942ULL || *(const u32 *)(h + 8) != 1U ||
+        *(const u32 *)(h + 12) != CART_LABELS_HEADER || *(const u64 *)(h + 16) != (u64)size ||
+        *(const u32 *)(h + 28) != CART_LABELS_HEADER ||
+        (u64)CART_LABELS_HEADER + (u64)*(const u32 *)(h + 24) * CART_LABELS_ENTRY > (u64)size) {
+        sys_munmap((void *)h, (u64)size);
+        log_text("cart_labels result=invalid reason=layout\n");
+        return;
+    }
+    cart_labels = h;
+    cart_labels_bytes = (u64)size;
+    cart_label_count = *(const u32 *)(h + 24);
+    log_text("cart_labels result=ready\n");
+}
+
+/* The label image for a game path at a well size, or 0. Entries are sorted
+ * by (hash, w, h); the hash is FNV-1a of the path below the game root. */
+static __attribute__((noinline)) const u8 *cart_label_find(const char *path, u32 w, u32 h) {
+    u64 root = string_length(CATALOG_GAME_ROOT);
+    u64 hash = 0xCBF29CE484222325ULL;
+    u32 lo = 0U, hi = cart_label_count;
+    if (!cart_labels || !path || !string_starts_with(path, CATALOG_GAME_ROOT) || path[root] != '/')
+        return 0;
+    for (path += root + 1U; *path; path++)
+        hash = (hash ^ (u8)*path) * 0x100000001B3ULL;
+    while (lo < hi) {
+        u32 mid = lo + (hi - lo) / 2U;
+        if (*(const u64 *)(cart_labels + CART_LABELS_HEADER + (u64)mid * CART_LABELS_ENTRY) < hash)
+            lo = mid + 1U;
+        else
+            hi = mid;
+    }
+    for (; lo < cart_label_count; lo++) {
+        const u8 *e = cart_labels + CART_LABELS_HEADER + (u64)lo * CART_LABELS_ENTRY;
+        u32 offset = *(const u32 *)(e + 12);
+        if (*(const u64 *)e != hash) break;
+        if (*(const u16 *)(e + 8) != w || *(const u16 *)(e + 10) != h) continue;
+        if ((offset & 3U) || offset < CART_LABELS_HEADER + cart_label_count * CART_LABELS_ENTRY ||
+            (u64)offset + (u64)w * h * 2U > cart_labels_bytes)
+            return 0;
+        return cart_labels + offset;
+    }
+    return 0;
+}
+
 static __attribute__((noinline, minsize)) int cart_pack_open(int storage_known_ready) {
     long fd;
     long size;
@@ -4574,6 +4645,7 @@ static __attribute__((noinline, minsize)) int cart_pack_open(int storage_known_r
     }
     cart_pack_state = 1;
     log_text("cart_theme result=ready\n");
+    cart_labels_open();
     return 1;
 }
 
@@ -4628,9 +4700,11 @@ static u32 cart_shell_for_media(void) {
 }
 
 /* Item i of the current view: its shell, label text and favourite mark. */
-static __attribute__((noinline)) u32 cart_item(u32 index, const char **name, int *favorite) {
+static __attribute__((noinline)) u32 cart_item(u32 index, const char **name, int *favorite,
+                                                const char **path) {
     u32 catalog_index;
     *favorite = 0;
+    *path = 0;
     if (view == VIEW_SYSTEMS) {
         *name = catalog_system_name(index);
         return cart_shell_for_system(index);
@@ -4639,12 +4713,14 @@ static __attribute__((noinline)) u32 cart_item(u32 index, const char **name, int
         catalog_index = catalog_system_first(active_system) + index;
         *name = catalog_entry_name(catalog_index);
         *favorite = is_favorite(catalog_index);
+        *path = catalog_entry_path(catalog_index);
         return cart_shell_for_system(active_system);
     }
     if (view == VIEW_FAVORITES) {
         catalog_index = favorite_catalog_index(index);
         *name = catalog_entry_name(catalog_index);
         *favorite = 1;
+        *path = catalog_entry_path(catalog_index);
         return cart_shell_for_system(catalog_entry_system(catalog_index));
     }
     if (view == VIEW_MEDIA_CATEGORIES)
@@ -4934,6 +5010,7 @@ struct cart_slot {
     u32 item;
     int favorite;
     const char *name;
+    const char *path; /* games and favourites: for the label image */
     struct cart_cell cell;
 };
 
@@ -4956,7 +5033,8 @@ static __attribute__((noinline)) u32 cart_layout(u32 current_selection, struct c
     }
     for (i = 0U; i < 3U; i++) {
         if (!(shown & (1U << i))) continue;
-        slots[i].shell = cart_item(slots[i].item, &slots[i].name, &slots[i].favorite);
+        slots[i].shell = cart_item(slots[i].item, &slots[i].name, &slots[i].favorite,
+                                   &slots[i].path);
     }
     slots[0].position = 0U;
     for (i = 1U; i < 3U; i++) {
@@ -4972,12 +5050,39 @@ static __attribute__((noinline)) u32 cart_layout(u32 current_selection, struct c
     return shown;
 }
 
+/* Copy the visible part of an RGB565 label image into the label well. */
+static __attribute__((noinline)) void cart_draw_label_image(const struct cart_cell *cell,
+                                                            const u8 *image) {
+    int row;
+    BIRD_PROFILE_RECTANGLE(cell->clip_x, cell->clip_y, cell->clip_w, cell->clip_h);
+    for (row = 0; row < cell->clip_h; row++) {
+        const u16 *src = (const u16 *)(image +
+            ((u64)(u32)(cell->clip_y - cell->full_y + row) * (u32)cell->full_w +
+             (u32)(cell->clip_x - cell->full_x)) * 2U);
+        volatile u32 *dst = (volatile u32 *)(fb +
+            (u64)(u32)(cell->clip_y + row) * RG34XX_FB_STRIDE + (u64)(u32)cell->clip_x * 4U);
+        int col;
+        for (col = 0; col < cell->clip_w; col++) {
+            u32 v = src[col];
+            u32 r = (v >> 11) & 31U, g = (v >> 5) & 63U, b = v & 31U;
+            dst[col] = ((r << 3) | (r >> 2)) << 16 | ((g << 2) | (g >> 4)) << 8 |
+                       ((b << 3) | (b >> 2));
+        }
+    }
+}
+
 static void cart_draw_slot(const struct cart_slot *slot, int whole_cell) {
+    const u8 *label = 0;
+    if (slot->cell.clip_w > 0 && slot->cell.clip_h > 0)
+        label = cart_label_find(slot->path, (u32)slot->cell.full_w, (u32)slot->cell.full_h);
     if (whole_cell)
         cart_draw_cell(&slot->cell);
-    else
+    else if (!label)
         cart_draw_label_paper(&slot->cell);
-    cart_draw_text(&slot->cell, slot->name);
+    if (label)
+        cart_draw_label_image(&slot->cell, label);
+    else
+        cart_draw_text(&slot->cell, slot->name);
     if (slot->favorite) cart_draw_heart(&slot->cell);
 }
 

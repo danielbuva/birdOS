@@ -91,7 +91,8 @@ static void dump(const char *name) {
     f = fopen(path, "w");
     for (i = 0U; i < 3U; i++) {
         if (shown & (1U << i))
-            fprintf(f, "%u\t%d\t%s\n", slots[i].shell, slots[i].favorite, slots[i].name);
+            fprintf(f, "%u\t%d\t%s\t%s\n", slots[i].shell, slots[i].favorite,
+                    slots[i].path ? slots[i].path : "", slots[i].name);
         else
             fprintf(f, "-\n");
     }

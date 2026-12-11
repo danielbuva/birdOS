@@ -893,8 +893,11 @@ def draw_heart(fb: bytearray, cell: dict) -> None:
                     struct.pack_into("<I", fb, (yy * SCREEN_W + xx) * 4, HEART_INK)
 
 
-def render_slots(pack: Pack, centre: dict, left: dict | None, right: dict | None) -> bytearray:
-    """Full frame: each slot is {"shell", "name", "favorite"} or None."""
+def render_slots(pack: Pack, centre: dict, left: dict | None, right: dict | None,
+                 labels=None) -> bytearray:
+    """Full frame: each slot is {"shell", "name", "favorite", "path"?} or None.
+
+    labels (a cart_labels.Labels) swaps paper and name for a game's label image."""
     fb = pack.backdrop()
     metrics = PackMetrics(pack)
     for offset, item in ((0, centre), (-1, left), (1, right)):
@@ -903,7 +906,14 @@ def render_slots(pack: Pack, centre: dict, left: dict | None, right: dict | None
         position = 0 if offset == 0 else side_cell_index(pack, centre["shell"], item["shell"], offset)
         cell = pack.cell(item["shell"], position)
         blit_cell(fb, pack, cell)
-        draw_label_text(fb, pack, metrics, cell, item["name"])
+        image = None
+        if labels is not None and item.get("path"):
+            image = labels.image(item["path"], cell["full"][2], cell["full"][3])
+        if image is not None:
+            import cart_labels
+            cart_labels.draw_label_image(fb, labels, cell, image)
+        else:
+            draw_label_text(fb, pack, metrics, cell, item["name"])
         if item.get("favorite"):
             draw_heart(fb, cell)
     return fb

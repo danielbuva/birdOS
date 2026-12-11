@@ -14,6 +14,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "firmware"))
+import cart_labels as cl  # noqa: E402
 import cart_theme as ct  # noqa: E402
 
 HAVE_CLANG = subprocess.run(["sh", "-c", "command -v clang"], capture_output=True).returncode == 0
@@ -127,6 +128,30 @@ class PixelFontAndVariants(unittest.TestCase):
     side_cells_never_overlap = Layout.side_cells_never_overlap
 
 
+class GameLabels(unittest.TestCase):
+    def test_label_file_has_one_image_per_well_size(self):
+        pack_bytes = pack_for("cart-bird")
+        pack = ct.Pack(pack_bytes)
+        rgba = bytes((200, 30, 30, 255)) * (40 * 30)
+        data = cl.build(pack_bytes, [("ROMS/GBA/Metroid Fusion (USA).gba", rgba, 40, 30)])
+        labels = cl.Labels(data)
+        sizes = cl.label_sizes(pack, pack.shell_for_folder("GBA"))
+        self.assertEqual(len(labels.entries), len(sizes))
+        for w, h in sizes:
+            # The launcher's absolute catalogue path finds the same entry.
+            off = labels.image("/storage/roms/GBA/Metroid Fusion (USA).gba", w, h)
+            self.assertIsNotNone(off)
+            self.assertEqual(off % 4, 0)
+            self.assertEqual(cl.from_565(data[off] | data[off + 1] << 8) >> 16, 0xCE)
+        self.assertIsNone(labels.image("/storage/roms/GBA/Other.gba", *sizes[0]))
+        self.assertEqual(data[32:48], ct.hashlib.sha256(data[:32] + bytes(16) + data[48:]).digest()[:16])
+
+    def test_565_expands_like_the_launcher(self):
+        self.assertEqual(cl.from_565(0xFFFF), 0xFFFFFF)
+        self.assertEqual(cl.from_565(0), 0)
+        self.assertEqual(cl.fnv1a(b""), 0xCBF29CE484222325)
+
+
 @unittest.skipUnless(HAVE_CLANG, "clang missing")
 class LauncherMatchesReference(unittest.TestCase):
     def test_launcher_frames_match_the_reference_renderer(self):
@@ -134,21 +159,47 @@ class LauncherMatchesReference(unittest.TestCase):
             with self.subTest(theme=theme):
                 self.frames_match(theme)
 
-    def frames_match(self, theme):
+    def test_launcher_draws_game_label_images(self):
+        # Every other game on screen gets a (synthetic) label image; the
+        # rest keep paper and name. Moves mix both in one frame.
+        self.frames_match("cart-bird", with_labels=True)
+
+    def frames_match(self, theme, with_labels=False):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = pathlib.Path(tmp)
             pack_path = tmp / "cart.birdtheme"
             pack_path.write_bytes(pack_for(theme))
+            labels_path = tmp / "cart.birdlabels"
             exe = tmp / "cart-theme-host"
             subprocess.run(["clang", "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror",
                             "-Wno-unused-function", "-Wno-unused-variable",
                             f'-DBIRD_CART_THEME_PATH="{pack_path}"',
+                            f'-DBIRD_CART_LABELS_PATH="{labels_path}"',
                             str(ROOT / "kernel/rocknix/tests/cart-theme-host.c"), "-o", str(exe)],
                            check=True)
             out = tmp / "frames"
             out.mkdir()
             run = subprocess.run([str(exe), str(out)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stderr)
+            labels = None
+            if with_labels:
+                paths = sorted({line.split("\t")[2] for f in out.glob("*.slots")
+                                for line in f.read_text().splitlines() if line != "-"} - {""})
+                self.assertGreater(len(paths), 6)
+                games = []
+                for i, path in enumerate(paths[::2]):
+                    w, h = 64 + i * 7, 48 + i * 5
+                    rgba = bytes(v for y in range(h) for x in range(w)
+                                 for v in ((x * 255) // w, (y * 255) // h, (i * 53) % 256, 255))
+                    games.append((path, rgba, w, h))
+                labels_path.write_bytes(cl.build(pack_path.read_bytes(), games))
+                labels = cl.Labels(labels_path.read_bytes())
+                for f in out.iterdir():
+                    f.unlink()
+                run = subprocess.run([str(exe), str(out)], capture_output=True, text=True,
+                                     env={"CART_HOST_LOG": "1"})
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertIn("cart_labels result=ready", run.stderr)
             pack = ct.Pack(pack_path.read_bytes())
             frames = sorted(out.glob("*.fb"))
             self.assertEqual(len(frames), 13)
@@ -158,14 +209,20 @@ class LauncherMatchesReference(unittest.TestCase):
                     if line == "-":
                         slots.append(None)
                         continue
-                    shell, favorite, name = line.split("\t", 2)
-                    slots.append({"shell": int(shell), "favorite": favorite == "1", "name": name})
-                expected = ct.render_slots(pack, slots[0], slots[1], slots[2])
+                    shell, favorite, path, name = line.split("\t", 3)
+                    slots.append({"shell": int(shell), "favorite": favorite == "1", "name": name,
+                                  "path": path})
+                expected = ct.render_slots(pack, slots[0], slots[1], slots[2], labels)
                 got = frame.read_bytes()
                 if got != bytes(expected):
                     diff = sum(1 for i in range(0, len(got), 4) if got[i:i + 3] != expected[i:i + 3])
                     ct.write_png(tmp / "got.png", 720, 480, got)
                     self.fail(f"{theme} {frame.stem}: {diff} pixels differ from the reference")
+            if labels is not None:
+                shown = [l.split("\t")[2] for f in frames for l in f.with_suffix(".slots").read_text().splitlines()
+                         if l != "-" and l.split("\t")[2]]
+                with_image = [p for p in shown if any(k[0] == cl.fnv1a(cl.game_key(p)) for k in labels.entries)]
+                self.assertTrue(with_image and len(with_image) < len(shown))
             names = {f.stem for f in frames}
             self.assertIn("favorites-next2", names)
             # Favourites mix shells; their slot file must show more than one.

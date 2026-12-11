@@ -97,6 +97,17 @@ by `cart-bird/draw_shells.py` and stored as colour runs (`"encoding":
 rectangle of it (the backdrop under a moved cart, a label well) is painted
 straight from the runs with paired fills; no pixel buffer is ever expanded.
 
+Game label images: `firmware/generate-cart-labels.py` turns one PNG per game
+(`Bird/labels/<FOLDER>/<rom stem>.png`, fetched on the user's machine, never
+shipped) into `Bird/themes/cart.birdlabels` next to the pack: each label
+cover-fitted to every well size the pack uses, on the paper colour, dithered
+to RGB565, indexed by FNV-1a of the game's path below the ROM root
+(`firmware/cart_labels.py` documents the format). The launcher maps it with
+the pack (lazily: only labels drawn are read), binary-searches (hash, width,
+height) per drawn cart and copies the visible rows, expanding 565 to XRGB.
+A game without an entry, a size mismatch (after switching packs) or a damaged
+file keeps paper and name.
+
 Label font: both themes use `cart-bird/pixel_font.py` (MIT), a chunky 5x7
 handheld-style pixel face that the build scales by whole pixels, so labels
 stay crisp with no anti-aliasing at any size. `"font"` may name such a `.py`

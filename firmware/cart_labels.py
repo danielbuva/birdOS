@@ -56,8 +56,9 @@ def fnv1a(data: bytes) -> int:
 def game_key(relative_path: str) -> bytes:
     """The path below the game root, as the launcher sees it after /storage/roms/."""
     rel = relative_path.replace("\\", "/")
-    if rel.upper().startswith("ROMS/"):
-        rel = rel[5:]
+    for root in ("ROMS/", "/storage/roms/"):
+        if rel.upper().startswith(root.upper()):
+            rel = rel[len(root):]
     return rel.encode("utf-8")
 
 
