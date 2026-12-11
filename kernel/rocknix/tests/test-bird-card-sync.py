@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""Host tests for bird-card-sync.py: pull, plan, push and the device applier.
+
+The "device" is a pair of plain directories and the SSH transport is a local
+shell, so these run anywhere. Duplicate-name detection runs on FAT images made
+with mtools when it is installed.
+"""
+
+import hashlib
+import json
+import os
+import pathlib
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+TOOL = ROOT / "bird-card-sync.py"
+
+SELECTOR_TEMPLATE = (
+    "LABEL BIRD\n  LINUX /bird-releases/{0}/KERNEL\n"
+    "  APPEND boot=LABEL=BIRD bird_release={0} quiet\n"
+)
+
+
+def write(path: pathlib.Path, data) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data.encode() if isinstance(data, str) else data)
+
+
+class CardSync(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory(prefix="bird-card-sync-")
+        base = pathlib.Path(self.temporary.name)
+        self.flash = base / "device-flash"
+        self.data = base / "device-data"
+        self.run_dir = base / "device-run"
+        self.mirror = base / "mirror"
+        for release in ("v6.23", "dev-current"):
+            root = self.flash / "bird-releases" / release
+            write(root / "KERNEL", "kernel " + release)
+            write(root / "bird/supervisor.sh", "RELEASE_ID=%s\n" % release)
+            write(root / "extlinux/extlinux.conf", SELECTOR_TEMPLATE.format(release))
+            write(root / ".complete", "")
+        write(self.flash / "extlinux/extlinux.conf", SELECTOR_TEMPLATE.format("dev-current"))
+        write(self.flash / "bird-dev/base-selector.conf", SELECTOR_TEMPLATE.format("v6.23"))
+        write(self.flash / "bird-dev/state.tsv", "activation\tcomplete\n")
+        write(self.data / "ROMS/GB/Game One.gb", b"\0" * 4096)
+        write(self.data / "ROMS/Ports/Game.sh", "#!/bin/sh\n")
+        write(self.data / "ROMS/Ports/Game/huge.bin", b"\1" * 8192)
+        write(self.data / "MEDIA/MUSIC/Song.mp3", b"\2" * 1024)
+        write(self.data / "Bird/boot-state/releases/dev-current/attempt", "1\n")
+        write(self.data / "Bird/dev/authorized_keys", "secret\n")
+        self.environment = dict(
+            os.environ,
+            BIRD_CARD_HOST_TEST="1",
+            BIRD_CARD_FLASH=str(self.flash),
+            BIRD_CARD_DATA=str(self.data),
+            BIRD_CARD_RUN=str(self.run_dir),
+            BIRD_CARD_SSH="sh -c",
+        )
+
+    def tearDown(self) -> None:
+        self.temporary.cleanup()
+
+    def tool(self, *args, check=True) -> subprocess.CompletedProcess:
+        result = subprocess.run(
+            [sys.executable, str(TOOL), *args],
+            env=self.environment,
+            capture_output=True,
+            text=True,
+        )
+        if check and result.returncode != 0:
+            self.fail("%s failed:\n%s%s" % (args, result.stdout, result.stderr))
+        return result
+
+    def pull(self) -> None:
+        self.tool("pull", "--mirror", str(self.mirror), "--data")
+
+    def push(self, *extra, check=True):
+        return self.tool("push", "--mirror", str(self.mirror), "--skip-name-check", *extra, check=check)
+
+    def test_pull_mirrors_card_and_catalog_names_only(self) -> None:
+        self.pull()
+        bird = self.mirror / "bird"
+        self.assertEqual((bird / "bird-releases/v6.23/KERNEL").read_text(), "kernel v6.23")
+        self.assertEqual((self.mirror / "data/ROMS/GB/Game One.gb").stat().st_size, 0)
+        self.assertTrue((self.mirror / "data/ROMS/Ports/Game.sh").exists())
+        self.assertFalse((self.mirror / "data/ROMS/Ports/Game/huge.bin").exists())
+        self.assertFalse((self.mirror / "data/Bird/dev").exists())
+        self.assertEqual(
+            (self.mirror / "data/Bird/boot-state/releases/dev-current/attempt").read_text(), "1\n"
+        )
+        # A second pull transfers nothing.
+        result = self.tool("pull", "--mirror", str(self.mirror), "--data")
+        self.assertIn("0 files changed", result.stdout)
+        # A device-side change is picked up and a local stray is removed.
+        write(self.flash / "bird-releases/v6.23/KERNEL", "kernel v6.23 again")
+        write(bird / "stray", "x")
+        result = self.tool("pull", "--mirror", str(self.mirror), "--data")
+        self.assertIn("1 files changed", result.stdout)
+        self.assertFalse((bird / "stray").exists())
+
+    def test_push_applies_changes_and_boots_base_meanwhile(self) -> None:
+        self.pull()
+        bird = self.mirror / "bird"
+        write(bird / "bird-releases/dev-current/bird/supervisor.sh", "RELEASE_ID=dev-current\n# new\n")
+        write(bird / "bird-releases/dev-current/bird/new-helper", "helper")
+        (bird / "bird-releases/dev-current/KERNEL").unlink()
+        write(bird / "bird-dev/state.tsv", "activation\tcomplete\nsecond\n")
+        shutil.rmtree(self.mirror / "data/Bird/boot-state/releases/dev-current")
+        plan = json.loads(
+            self.tool("plan", "--mirror", str(self.mirror), "--out", "/dev/stdout").stdout.split("\n", 1)[1]
+        )
+        self.assertIn("bird-releases/v6.23/", plan["interim_selector"])
+        order = [item["path"] for item in plan["writes"]]
+        self.assertIn("bird-dev/state.tsv", order)
+
+        result = self.push()
+        self.assertIn("Device wrote 4 files and removed 3", result.stdout)
+        self.assertIn("# new", (self.flash / "bird-releases/dev-current/bird/supervisor.sh").read_text())
+        self.assertEqual((self.flash / "bird-releases/dev-current/bird/new-helper").read_text(), "helper")
+        self.assertFalse((self.flash / "bird-releases/dev-current/KERNEL").exists())
+        self.assertFalse((self.data / "Bird/boot-state/releases/dev-current").exists())
+        self.assertTrue((self.data / "Bird/dev/authorized_keys").exists())
+        self.assertFalse((self.flash / ".bird-card-incoming").exists())
+        # The selector is the build's own, not the interim one.
+        self.assertIn("dev-current", (self.flash / "extlinux/extlinux.conf").read_text())
+        # Pull is required again before the next push.
+        self.assertNotEqual(self.push(check=False).returncode, 0)
+        self.pull()
+        self.assertIn("nothing was sent", self.push().stdout)
+
+    def test_selector_switch_without_touching_running_release(self) -> None:
+        self.pull()
+        bird = self.mirror / "bird"
+        write(bird / "extlinux/extlinux.conf", SELECTOR_TEMPLATE.format("v6.23"))
+        plan = json.loads(
+            self.tool("plan", "--mirror", str(self.mirror), "--out", "/dev/stdout").stdout.split("\n", 1)[1]
+        )
+        self.assertIsNone(plan["interim_selector"])
+        self.push()
+        self.assertIn("v6.23", (self.flash / "extlinux/extlinux.conf").read_text())
+
+    def test_new_release_then_old_removed(self) -> None:
+        self.pull()
+        bird = self.mirror / "bird"
+        shutil.copytree(bird / "bird-releases/v6.23", bird / "bird-releases/v6.24")
+        write(bird / "bird-releases/v6.24/KERNEL", "kernel v6.24")
+        write(bird / "extlinux/extlinux.conf", SELECTOR_TEMPLATE.format("v6.24"))
+        shutil.rmtree(bird / "bird-releases/dev-current")
+        self.push()
+        self.assertEqual((self.flash / "bird-releases/v6.24/KERNEL").read_text(), "kernel v6.24")
+        self.assertFalse((self.flash / "bird-releases/dev-current").exists())
+
+    def test_card_changed_since_pull_is_refused_without_writing(self) -> None:
+        self.pull()
+        write(self.mirror / "bird/bird-dev/state.tsv", "mine\n")
+        write(self.flash / "bird-dev/state.tsv", "someone else\n")
+        result = self.push(check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("card changed since it was pulled", result.stderr)
+        self.assertEqual((self.flash / "bird-dev/state.tsv").read_text(), "someone else\n")
+
+    def test_unrelated_card_change_is_allowed(self) -> None:
+        self.pull()
+        write(self.flash / "bird-watchdog-failure.txt", "x")
+        write(self.mirror / "bird/bird-dev/state.tsv", "mine\n")
+        self.push()
+        self.assertEqual((self.flash / "bird-dev/state.tsv").read_text(), "mine\n")
+        self.assertTrue((self.flash / "bird-watchdog-failure.txt").exists())
+
+    def test_data_changes_outside_boot_state_are_refused(self) -> None:
+        self.pull()
+        write(self.mirror / "data/ROMS/GB/New.gb", "")
+        result = self.push(check=False)
+        self.assertIn("outside Bird/boot-state", result.stderr)
+        self.assertFalse((self.data / "ROMS/GB/New.gb").exists())
+
+    def test_appledouble_files_are_refused(self) -> None:
+        self.pull()
+        write(self.mirror / "bird/bird-releases/dev-current/._KERNEL", "finder")
+        result = self.push(check=False)
+        self.assertIn("AppleDouble", result.stderr)
+
+    def test_touching_running_release_without_safe_base_is_refused(self) -> None:
+        self.pull()
+        (self.mirror / "bird/bird-dev/base-selector.conf").unlink()
+        write(self.mirror / "bird/bird-releases/dev-current/KERNEL", "changed")
+        # base-selector existed when pulled, so the interim is still known...
+        self.push()
+        # ...but with none on the card at all, the update is refused.
+        (self.flash / "bird-dev/base-selector.conf").unlink(missing_ok=True)
+        self.pull()
+        write(self.mirror / "bird/bird-releases/dev-current/KERNEL", "changed again")
+        result = self.push(check=False)
+        self.assertIn("no untouched release", result.stderr)
+
+    def test_stale_staging_directory_is_replaced(self) -> None:
+        write(self.flash / ".bird-card-incoming/000000", "half-written")
+        self.pull()
+        self.assertFalse((self.mirror / "bird/.bird-card-incoming").exists())
+        write(self.mirror / "bird/bird-dev/state.tsv", "mine\n")
+        self.push()
+        self.assertFalse((self.flash / ".bird-card-incoming").exists())
+
+
+@unittest.skipUnless(shutil.which("mkfs.vfat") and shutil.which("mcopy"), "needs dosfstools and mtools")
+class DuplicateNames(unittest.TestCase):
+    def image(self, directory: pathlib.Path, names) -> pathlib.Path:
+        path = directory / "bird.img"
+        subprocess.run(["truncate", "-s", "48M", str(path)], check=True)
+        subprocess.run(["mkfs.vfat", "-F", "32", "-n", "BIRD", str(path)], check=True, capture_output=True)
+        subprocess.run(["mmd", "-i", str(path), "::/bird-releases"], check=True)
+        for name in names:
+            source = directory / "source"
+            source.write_text(name)
+            subprocess.run(["mcopy", "-i", str(path), str(source), "::/bird-releases/" + name], check=True)
+        return path
+
+    def check(self, image: pathlib.Path) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, str(TOOL), "device-check-names", str(image)],
+            env=dict(os.environ, BIRD_CARD_HOST_TEST="1"),
+            capture_output=True,
+            text=True,
+        )
+
+    def test_clean_and_duplicate(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = pathlib.Path(temporary)
+            image = self.image(directory, ["bird-media-helper.sh", "bird-media-player.sh"])
+            result = self.check(image)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("duplicate short names: 0", result.stdout)
+            # Give the second file the first one's short name, as macOS did.
+            data = bytearray(image.read_bytes())
+            first = data.find(b"BIRD-M~1SH ")
+            second = data.find(b"BIRD-M~2SH ")
+            self.assertGreater(first, 0)
+            self.assertGreater(second, 0)
+            data[second:second + 11] = b"BIRD-M~1SH "
+            image.write_bytes(bytes(data))
+            result = self.check(image)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("DUP", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

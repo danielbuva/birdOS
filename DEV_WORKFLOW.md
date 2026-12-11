@@ -44,6 +44,35 @@ source inventory. It does not record or imply RG34XX-SP acceptance.
 Before removing the card, use the exact safe-eject command printed by a
 successful deployment.
 
+### Writing the card from the device (no card mode, no sudo)
+
+With the device running and USB SSH set up (`./bird-usb.sh setup`), the
+device's own Linux kernel can write BIRD instead of macOS:
+
+```sh
+./dev-build-and-deploy.sh --changed --device --reboot
+```
+
+`--device` works with every mode. It copies the device's BIRD partition, plus
+the BIRD-DATA names the catalog reads and `Bird/boot-state`, into a local mirror
+(`~/.cache/birdos/card-mirror`, only changed files cross the cable), runs the
+normal development tool against that mirror, then sends only the difference
+back with `bird-card-sync.py push`. The Mac never mounts BIRD, so the macOS
+duplicate short-name defect cannot occur, and nothing needs sudo.
+
+On the device the update is staged on BIRD under `.bird-card-incoming`, then
+renamed into place: payload first, `.complete` markers and `bird-dev` metadata
+next, the boot selector last, and removals only after the new selector is on
+the card. If the update replaces files of the release the card currently
+boots, the selector first points at the saved production base until the
+update is complete. The device refuses an update if any path it would touch
+changed since the pull. Afterwards it drops its caches, re-reads every written
+file from the card, and checks the whole partition for duplicate short names.
+`--reboot` restarts into the result; without it run `./bird-usb.sh reboot`.
+
+The running system keeps executing the old files until the reboot. A failed
+or interrupted push leaves the old selector, or the saved base, bootable.
+
 ### FAT writer requirement
 
 Mutating development commands require the kernel MS-DOS driver, selected by

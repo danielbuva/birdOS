@@ -27,6 +27,7 @@ Usage: ./bird-usb.sh COMMAND [ARGUMENTS]
   status            Check the local USB key, USB SSH, and BIRD mount
   doctor            Diagnose USB enumeration, SSH, and both card volumes
   ssh [args...]      Open a shell or run a command over USB
+  run COMMAND        Run one non-interactive command over USB (stdin passes through)
   snapshot          Print current boot, readiness, and live diagnostics
   logs [DEST]        Copy device logs into a new directory
   try FILE...        Bind stock-root files over the installed copies until reboot
@@ -432,6 +433,10 @@ case "$command" in
 		esac
 		;;
 	ssh) interactive_ssh "$@" ;;
+	run)
+		[ "$#" -eq 1 ] || fail 'usage: run COMMAND'
+		run_client ssh -o BatchMode=yes "$DEVICE" "$1"
+		;;
 	logs)
 		[ "$#" -le 1 ] || fail 'usage: logs [DEST]'
 		fetch_logs "$@"

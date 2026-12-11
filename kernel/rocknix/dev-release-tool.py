@@ -204,6 +204,7 @@ KNOWN_STANDALONE_HOST_TESTS = {
     "test-stock-root-build-reproducibility.sh",
     "test-stock-root-content-scope.sh",
     "test-bird-bench.py",
+    "test-bird-card-sync.py",
     "test-bird-usb-host.sh",
     "test-stock-root-usb.sh",
     "test-stock-root-fixed-autostart.sh",
@@ -256,6 +257,7 @@ KNOWN_STANDALONE_HOST_TESTS = {
 # it never makes raw installation part of --changed or --all-local.
 HOST_ONLY_SOURCE_TESTS: dict[str, tuple[str, ...]] = {
     "bird-bench.py": ("test-bird-bench.py",),
+    "bird-card-sync.py": ("test-bird-card-sync.py",),
     "bird-usb.sh": ("test-bird-usb-host.sh",),
     "kernel/rocknix/usb-screen-off-charge.py": ("test-bird-usb-host.sh",),
     "kernel/rocknix/usb-battery-policy.py": ("test-bird-usb-host.sh",),
@@ -2603,6 +2605,10 @@ def snapshot_files(paths: Iterable[pathlib.Path]) -> dict[pathlib.Path, tuple[bo
     return result
 
 
+def card_mirror_mode() -> bool:
+    return os.environ.get("BIRD_CARD_MIRROR", "0") == "1"
+
+
 def fskit_fat_writer_allowed() -> bool:
     """macOS 27 loads no kernel FAT driver; check the card after each write."""
     major = platform.mac_ver()[0].split(".")[0]
@@ -2668,6 +2674,12 @@ class Workflow:
         # Keep atomic publication; use the proven kernel writer instead. This
         # host-only gate adds no device boot or application-start work.
         if self.host_test or self.mode == "status" or self.dry_run:
+            return
+        if card_mirror_mode():
+            # The device's own kernel writes BIRD from this mirror afterwards
+            # (bird-card-sync.py push); the Mac never writes the card.
+            if str(self.bird).startswith("/Volumes/") or str(self.data).startswith("/Volumes/"):
+                fail("card-mirror mode must not point at a mounted card volume")
             return
         listing = run(["/sbin/mount"], capture=True).stdout.decode("utf-8", "strict")
         validate_bird_fat_mount(
@@ -3888,8 +3900,9 @@ class Workflow:
         print(f"Selector SHA-256: {selector_sha}")
         if self.tests:
             print("Tests: " + "; ".join(dict.fromkeys(self.tests)))
-        whole = os.environ.get("BIRD_DEV_WHOLE", "CARD")
-        print(f"Safe eject: diskutil eject /dev/{whole}")
+        if not card_mirror_mode():
+            whole = os.environ.get("BIRD_DEV_WHOLE", "CARD")
+            print(f"Safe eject: diskutil eject /dev/{whole}")
 
     def execute(self) -> None:
         self.require_safe_fat_writer()

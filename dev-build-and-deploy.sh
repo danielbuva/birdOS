@@ -12,6 +12,8 @@ HOST_TEST_MODE=${BIRD_DEV_HOST_TEST_MODE:-0}
 MODE=
 PROFILE=0
 DRY_RUN=0
+DEVICE=0
+REBOOT=0
 
 fail() {
 	printf 'error: %s\n' "$*" >&2
@@ -37,6 +39,9 @@ Exactly one MODE is required:
 Modifiers:
   --profile     Build or preview profiled variants (changed/all-local/status/rebase)
   --dry-run     Validate and print the intended operation without writing
+  --device      Have the plugged-in device write its own card over USB SSH:
+                no card mode, no BIRD mount on this Mac, no sudo
+  --reboot      With --device, reboot into the result after writing
   --help        Show this help
 EOF
 }
@@ -58,6 +63,8 @@ while [ "$#" -gt 0 ]; do
 		--clean) set_mode clean ;;
 		--profile) PROFILE=1 ;;
 		--dry-run) DRY_RUN=1 ;;
+		--device) DEVICE=1 ;;
+		--reboot) REBOOT=1 ;;
 		--help) usage; exit 0 ;;
 		*) fail "unknown argument: $1" ;;
 	esac
@@ -65,6 +72,14 @@ while [ "$#" -gt 0 ]; do
 done
 
 [ -n "$MODE" ] || fail 'choose exactly one primary mode'
+[ "$REBOOT" -eq 0 ] || [ "$DEVICE" -eq 1 ] || fail '--reboot requires --device'
+if [ "$DEVICE" -eq 1 ]; then
+	[ "$HOST_TEST_MODE" = 0 ] || fail '--device is not available in host-test mode'
+	MIRROR=${BIRD_CARD_MIRROR_DIR:-$HOME/.cache/birdos/card-mirror}
+	BIRD=$MIRROR/bird
+	DATA=$MIRROR/data
+	export BIRD_CARD_SSH="${BIRD_CARD_SSH:-'$ROOT/bird-usb.sh' run}"
+fi
 case "$MODE:$PROFILE" in
 	rollback:1|recover-production:1|clean-recovered:1|clean:1) fail "--profile is not valid with --$MODE" ;;
 esac
@@ -101,6 +116,32 @@ case "$HOST_TEST_MODE" in
 	*) fail 'invalid Bird dev host-test mode' ;;
 esac
 
+# shellcheck source=firmware/mac-bird-card-lock.sh
+. "$ROOT/firmware/mac-bird-card-lock.sh"
+
+if [ "$DEVICE" -eq 1 ]; then
+	# The device's kernel writes BIRD; this Mac only edits a local mirror.
+	# One lock serializes every mirror user (status, builds, releases).
+	BIRD_CARD_LOCK_OWNED=0
+	WHOLE=birdos-usb
+	trap 'bird_card_lock_release' EXIT
+	trap 'exit 1' HUP INT TERM
+	bird_card_lock_acquire
+	export BIRD_DEV_WHOLE=$WHOLE
+	python3 "$ROOT/bird-card-sync.py" pull --mirror "$MIRROR" --data
+	BIRD_CARD_MIRROR=1 python3 "$ROOT/kernel/rocknix/dev-release-tool.py" \
+		--root "$ROOT" --bird "$BIRD" --data "$DATA" --mode "$MODE" \
+		--profile "$PROFILE" --dry-run "$DRY_RUN"
+	[ "$MODE" != status ] && [ "$DRY_RUN" -eq 0 ] || exit 0
+	python3 "$ROOT/bird-card-sync.py" push --mirror "$MIRROR"
+	if [ "$REBOOT" -eq 1 ]; then
+		"$ROOT/bird-usb.sh" reboot
+	else
+		printf '%s\n' 'Run ./bird-usb.sh reboot to boot it.'
+	fi
+	exit 0
+fi
+
 # shellcheck source=firmware/mac-stock-root-card-identity.sh
 . "$ROOT/firmware/mac-stock-root-card-identity.sh"
 validate_stock_root_card_identity
@@ -120,8 +161,6 @@ if [ "$MODE" = status ] || [ "$DRY_RUN" -eq 1 ]; then
 fi
 
 BIRD_CARD_LOCK_OWNED=0
-# shellcheck source=firmware/mac-bird-card-lock.sh
-. "$ROOT/firmware/mac-bird-card-lock.sh"
 cleanup() {
 	bird_card_lock_release
 }
