@@ -114,6 +114,11 @@
  ],
  "shelves": [
   {
+   "id": "cart-bird",
+   "name": "Cartridges (birdOS edition)",
+   "licence": "MIT (shells drawn by draw_shells.py); label font Open Sans, OFL 1.1"
+  },
+  {
    "id": "cart-original",
    "name": "Cartridges (original art)",
    "licence": "GPL-3.0-or-later (art/), see art/NOTICE.md"

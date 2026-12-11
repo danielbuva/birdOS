@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "firmware"))
 import cart_theme as ct  # noqa: E402
 
 HAVE_CLANG = subprocess.run(["sh", "-c", "command -v clang"], capture_output=True).returncode == 0
-THEMES = ("cart-original",)
+THEMES = ("cart-original", "cart-bird")
 _PACKS: dict[str, bytes] = {}
 
 
@@ -42,14 +42,27 @@ class Layout(unittest.TestCase):
         self.assertEqual(pack.shell_name(pack.shell_for_folder("FC")), "nes")
 
     def test_pack_header_and_identity(self):
-        data = pack_for("cart-original")
-        pack = ct.Pack(data)
-        self.assertEqual(pack.size, len(data))
-        self.assertEqual(data[112:128], ct.hashlib.sha256(data[:112] + bytes(16) + data[128:]).digest()[:16])
-        self.assertLess(len(data), 64 << 20)
+        for theme in THEMES:
+            data = pack_for(theme)
+            pack = ct.Pack(data)
+            self.assertEqual(pack.size, len(data))
+            self.assertEqual(data[112:128], ct.hashlib.sha256(data[:112] + bytes(16) + data[128:]).digest()[:16])
+            self.assertLess(len(data), 64 << 20)
+
+    def test_birdos_edition_is_small_and_mit(self):
+        # Colour runs: the whole pack, font included, stays under 2 MB.
+        self.assertLess(len(pack_for("cart-bird")), 2 << 20)
+        pack = ct.Pack(pack_for("cart-bird"))
+        self.assertTrue(pack.backdrop_off & ct.RUNS_FLAG)
+        self.assertEqual(pack.shell_name(pack.shell_for_folder("NO_SUCH_SYSTEM")), "wide-plum")
+        theme = ct.load("cart-bird")
+        self.assertTrue(theme["licence"].startswith("MIT"))
 
     def test_side_cells_never_overlap_the_centre(self):
-        pack = ct.Pack(pack_for("cart-original"))
+        for theme in THEMES:
+            self.side_cells_never_overlap(ct.Pack(pack_for(theme)))
+
+    def side_cells_never_overlap(self, pack):
         for centre in range(pack.shell_count):
             c = pack.cell(centre, 0)
             for side in range(pack.shell_count):
@@ -66,10 +79,15 @@ class Layout(unittest.TestCase):
 @unittest.skipUnless(HAVE_CLANG, "clang missing")
 class LauncherMatchesReference(unittest.TestCase):
     def test_launcher_frames_match_the_reference_renderer(self):
+        for theme in THEMES:
+            with self.subTest(theme=theme):
+                self.frames_match(theme)
+
+    def frames_match(self, theme):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = pathlib.Path(tmp)
             pack_path = tmp / "cart.birdtheme"
-            pack_path.write_bytes(pack_for("cart-original"))
+            pack_path.write_bytes(pack_for(theme))
             exe = tmp / "cart-theme-host"
             subprocess.run(["clang", "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror",
                             "-Wno-unused-function", "-Wno-unused-variable",
@@ -96,7 +114,7 @@ class LauncherMatchesReference(unittest.TestCase):
                 if got != bytes(expected):
                     diff = sum(1 for i in range(0, len(got), 4) if got[i:i + 3] != expected[i:i + 3])
                     ct.write_png(tmp / "got.png", 720, 480, got)
-                    self.fail(f"{frame.stem}: {diff} pixels differ from the reference")
+                    self.fail(f"{theme} {frame.stem}: {diff} pixels differ from the reference")
             names = {f.stem for f in frames}
             self.assertIn("favorites-next2", names)
             # Favourites mix shells; their slot file must show more than one.

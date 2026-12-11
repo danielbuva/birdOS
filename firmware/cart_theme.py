@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import importlib.util
 import json
 import math
 import pathlib
@@ -51,6 +52,8 @@ CELL_RECORD_BYTES = 32
 CELL_NAMES = ("centre", "left", "right", "left_wide", "right_wide")
 FONT_FIRST, FONT_LAST = 32, 95  # space .. underscore: catalogue names are upper case
 SYSTEM_RECORD_BYTES = 20  # folder[16] + u32 shell
+RUNS_FLAG = 0x80000000  # on an image offset: the image is colour runs, not pixels
+RUN_MAX = 255
 MEDIA_KINDS = ("LISTEN", "READ", "WATCH")
 
 # slot: Look.portrait (retro_cart.rs) and the GB/GBC mould (cart.rs). Portrait
@@ -228,7 +231,19 @@ def load(theme_id: str) -> dict:
     if tuple(theme["screen"]) != (SCREEN_W, SCREEN_H):
         raise CartThemeError(f"{path}: screen must be 720x480 (the RG34XX-SP panel)")
     theme["_dir"] = path.parent
-    faces = json.loads((path.parent / theme["faces"]).read_text())
+    if "procedural" in theme:
+        spec = importlib.util.spec_from_file_location(f"cart_shells_{theme_id.replace('-', '_')}",
+                                                      path.parent / theme["procedural"])
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        drawn = module.faces(theme["shells"])
+        theme["_module"] = module
+        theme["_drawn"] = drawn
+        faces = {name: {"w": w, "h": h, "label": list(label)} for name, (w, h, _, label) in drawn.items()}
+    else:
+        faces = json.loads((path.parent / theme["faces"]).read_text())
+    if theme.get("encoding", "pixels") not in ("pixels", "runs"):
+        raise CartThemeError(f"{path}: encoding must be pixels or runs")
     used = {theme["fallback"], *theme["systems"].values(), *theme["media"].values()}
     missing = sorted(used - faces.keys())
     if missing:
@@ -251,6 +266,8 @@ def shell_names(theme: dict) -> list[str]:
 def face_label_rect(name: str, meta: dict, rgba: bytes) -> tuple[int, int, int, int]:
     w, h = meta["w"], meta["h"]
     lx, ly, lw, lh = meta["label"]
+    if all(isinstance(v, int) for v in meta["label"]) and lw > 1 and lh > 1:
+        return lx, ly, lw, lh
     if lw <= 1.0 and lh <= 1.0:
         # slot's retro_label_rect: the Look's integer rect over its face size.
         return round(lx * w), round(ly * h), round(lw * w), round(lh * h)
@@ -433,13 +450,17 @@ def build(theme_id: str) -> tuple[bytes, dict]:
     min_px, max_px = int(theme["label"]["min_px"]), int(theme["label"]["max_px"])
 
     # Backdrop: the wood, then the slot front band over its bottom.
-    bw, bh, wood = read_png(base / theme["backdrop"])
+    if "procedural" in theme:
+        wood, bw, bh = theme["_module"].backdrop(), SCREEN_W, SCREEN_H
+    else:
+        bw, bh, wood = read_png(base / theme["backdrop"])
     if (bw, bh) != (SCREEN_W, SCREEN_H):
         raise CartThemeError("backdrop must be 720x480")
     backdrop = bytearray(SCREEN_W * SCREEN_H * 4)
     over(backdrop, SCREEN_W, 0, 0, wood, bw, bh, (0, 0, SCREEN_W, SCREEN_H))
-    fw, fh, front = read_png(base / theme["front"]["image"])
-    over(backdrop, SCREEN_W, 0, int(theme["front"]["y"]), front, fw, fh, (0, 0, SCREEN_W, SCREEN_H))
+    if "front" in theme:
+        fw, fh, front = read_png(base / theme["front"]["image"])
+        over(backdrop, SCREEN_W, 0, int(theme["front"]["y"]), front, fw, fh, (0, 0, SCREEN_W, SCREEN_H))
     for i in range(3, len(backdrop), 4):
         backdrop[i] = 0
 
@@ -447,7 +468,10 @@ def build(theme_id: str) -> tuple[bytes, dict]:
     shells = []
     for name in names:
         meta = theme["_faces"][name]
-        w, h, rgba = read_png(base / pathlib.Path(theme["faces"]).parent / "faces" / f"{name}.art.png")
+        if "procedural" in theme:
+            w, h, rgba, _ = theme["_drawn"][name]
+        else:
+            w, h, rgba = read_png(base / pathlib.Path(theme["faces"]).parent / "faces" / f"{name}.art.png")
         if (w, h) != (meta["w"], meta["h"]):
             raise CartThemeError(f"{name}: face size does not match faces.json")
         label = face_label_rect(name, meta, rgba)
@@ -515,15 +539,50 @@ def build(theme_id: str) -> tuple[bytes, dict]:
         blobs.extend(data)
         return offset
 
-    backdrop_off = put(bytes(backdrop))
+    runs = theme.get("encoding", "pixels") == "runs"
+    image_fixups: list[int] = []  # blob offsets of row tables to make absolute
+
+    def put_image(pixels: bytes, w: int) -> int:
+        """Store raw BGRX rows, or colour runs with a row table (flagged)."""
+        if not runs:
+            return put(pixels)
+        h = len(pixels) // (w * 4) if w else 0
+        rows = []
+        for y in range(h):
+            row = pixels[y * w * 4 : (y + 1) * w * 4]
+            out = bytearray()
+            count = 0
+            x = 0
+            while x < w:
+                colour = row[x * 4 : x * 4 + 3]
+                length = 1
+                while x + length < w and length < RUN_MAX and row[(x + length) * 4 : (x + length) * 4 + 3] == colour:
+                    length += 1
+                out += struct.pack("<I", length << 24 | colour[0] | colour[1] << 8 | colour[2] << 16)
+                count += 1
+                x += length
+            rows.append(struct.pack("<I", count) + bytes(out))
+        table = bytearray()
+        body = bytearray()
+        position = 4 * h
+        for row in rows:
+            table += struct.pack("<I", position)
+            body += row
+            position += len(row)
+        offset = put(bytes(table) + bytes(body))
+        image_fixups.append(offset)
+        return offset | RUNS_FLAG
+
+    backdrop_off = put_image(bytes(backdrop), SCREEN_W)
     cell_offsets: dict[tuple[str, str], int] = {}
     seen: dict[bytes, int] = {}
     for shell in shells:
         for pos in CELL_NAMES:
-            data = shell["cells"][pos]["pixels"]
-            digest = hashlib.sha256(data).digest()
+            c = shell["cells"][pos]
+            data = c["pixels"]
+            digest = hashlib.sha256(data + struct.pack("<I", c["w"])).digest()
             if digest not in seen:
-                seen[digest] = put(data)
+                seen[digest] = put_image(data, c["w"])
             cell_offsets[(shell["name"], pos)] = seen[digest]
 
     def bgrx(rgb: tuple[int, int, int]) -> int:
@@ -584,7 +643,7 @@ def build(theme_id: str) -> tuple[bytes, dict]:
     body_base = HEADER_BYTES
 
     def abs_off(off: int) -> int:
-        return body_base + off
+        return (body_base + (off & ~RUNS_FLAG)) | (off & RUNS_FLAG)
 
     for si, shell in enumerate(shells):
         for ci, pos in enumerate(CELL_NAMES):
@@ -642,6 +701,23 @@ class Pack:
             raise CartThemeError("pack header does not match its file")
         self.data = data
         self.lut = struct.unpack_from("<16I", data, self.lut_off)
+
+    def image(self, offset: int, w: int, h: int) -> bytes:
+        """BGRX bytes of a stored image, raw or colour runs."""
+        if not offset & RUNS_FLAG:
+            return self.data[offset : offset + w * h * 4]
+        base = offset & ~RUNS_FLAG
+        out = bytearray()
+        for y in range(h):
+            (row,) = struct.unpack_from("<I", self.data, base + y * 4)
+            (count,) = struct.unpack_from("<I", self.data, base + row)
+            for i in range(count):
+                (run,) = struct.unpack_from("<I", self.data, base + row + 4 + i * 4)
+                out += struct.pack("<I", run & 0xFFFFFF) * (run >> 24)
+        return bytes(out)
+
+    def backdrop(self) -> bytearray:
+        return bytearray(self.image(self.backdrop_off, SCREEN_W, SCREEN_H))
 
     def shell_for_folder(self, folder: str) -> int:
         key = folder.encode()[:16].ljust(16, b"\0")
@@ -729,10 +805,11 @@ def draw_label_text(fb: bytearray, pack: Pack, metrics: PackMetrics, cell: dict,
 
 
 def blit_cell(fb: bytearray, pack: Pack, cell: dict) -> None:
+    pixels = pack.image(cell["pixels"], cell["w"], cell["h"])
     for row in range(cell["h"]):
-        src = cell["pixels"] + row * cell["w"] * 4
+        src = row * cell["w"] * 4
         dst = ((cell["y"] + row) * SCREEN_W + cell["x"]) * 4
-        fb[dst : dst + cell["w"] * 4] = pack.data[src : src + cell["w"] * 4]
+        fb[dst : dst + cell["w"] * 4] = pixels[src : src + cell["w"] * 4]
 
 
 HEART = (0x36, 0x7F, 0x7F, 0x3E, 0x1C, 0x08)
@@ -758,7 +835,7 @@ def draw_heart(fb: bytearray, cell: dict) -> None:
 
 def render_slots(pack: Pack, centre: dict, left: dict | None, right: dict | None) -> bytearray:
     """Full frame: each slot is {"shell", "name", "favorite"} or None."""
-    fb = bytearray(pack.data[pack.backdrop_off : pack.backdrop_off + SCREEN_W * SCREEN_H * 4])
+    fb = pack.backdrop()
     metrics = PackMetrics(pack)
     for offset, item in ((0, centre), (-1, left), (1, right)):
         if item is None:
@@ -781,7 +858,7 @@ def render_shelf(pack: Pack, items: list[tuple[str, str]], selection: int) -> by
         return {"shell": pack.shell_for_folder(folder), "name": name}
 
     if n == 0:
-        return bytearray(pack.data[pack.backdrop_off : pack.backdrop_off + SCREEN_W * SCREEN_H * 4])
+        return pack.backdrop()
     left = slot((selection - 1) % n) if n > 2 else None
     right = slot((selection + 1) % n) if n > 1 else None
     return render_slots(pack, slot(selection), left, right)

@@ -90,7 +90,12 @@ list layout stays.
 Systems map to shells by catalogue folder in `theme.json` `systems`; any
 folder not listed (a new emulator pack, ports) gets `fallback`, and media
 sections use `media`. `cart-original` is slot's own art (GPL-3.0, a separate
-pack; see `cart-original/art/NOTICE.md`).
+pack; see `cart-original/art/NOTICE.md`), about 21 MB of pre-composited
+pixels. `cart-bird` is the birdOS edition (MIT): flat carts drawn from shapes
+by `cart-bird/draw_shells.py` and stored as colour runs (`"encoding":
+"runs"`), about 1.2 MB with the font. A run image keeps a row table, so any
+rectangle of it (the backdrop under a moved cart, a label well) is painted
+straight from the runs with paired fills; no pixel buffer is ever expanded.
 
     python3 firmware/generate-cart-theme.py cart-original -o out/cart.birdtheme --preview-dir /tmp/p
     python3 kernel/rocknix/tests/test-cart-theme.py

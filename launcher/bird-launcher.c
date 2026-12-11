@@ -4374,6 +4374,7 @@ static void redraw_battery_region(const struct launcher_palette *palette) {
 #define CART_SCREEN_H 480U
 #define CART_PACK_MAX (64UL << 20)
 #define CART_HEART_INK 0x00e83a3fU
+#define CART_RUNS 0x80000000U /* image offset flag: rows of colour runs */
 
 struct cart_pack_header {
     u32 shell_count, shells, systems, system_count, fallback;
@@ -4437,11 +4438,35 @@ static void cart_read_cell(u32 shell, u32 position, struct cart_cell *cell) {
     cell->max_h_q6 = cart_u16(o + 30U);
 }
 
+/* An image is raw BGRX rows, or (CART_RUNS) a row table of offsets from the
+ * image start, each row a u32 count then runs of (length << 24 | colour)
+ * whose lengths add up to exactly the image width. */
+static int cart_image_valid(u32 image, u32 width, u32 height) {
+    u64 base = image & ~CART_RUNS;
+    u32 y;
+    if (!(image & CART_RUNS)) return cart_range(base, (u64)width * height * 4U);
+    if (!cart_range(base, (u64)height * 4U)) return 0;
+    for (y = 0U; y < height; y++) {
+        u64 row = base + cart_u32(base + (u64)y * 4U);
+        u32 count, i, total = 0U;
+        if (!cart_range(row, 4U)) return 0;
+        count = cart_u32(row);
+        if (!cart_range(row + 4U, (u64)count * 4U)) return 0;
+        for (i = 0U; i < count; i++) {
+            u32 length = cart_u32(row + 4U + (u64)i * 4U) >> 24;
+            if (!length) return 0;
+            total += length;
+        }
+        if (total != width) return 0;
+    }
+    return 1;
+}
+
 static int cart_cell_valid(const struct cart_cell *c) {
     if (c->x < 0 || c->y < 0 || c->w < 0 || c->h < 0 ||
         (u32)(c->x + c->w) > CART_SCREEN_W || (u32)(c->y + c->h) > CART_SCREEN_H)
         return 0;
-    if (!cart_range(c->pixels, (u64)(u32)c->w * (u32)c->h * 4U)) return 0;
+    if (!cart_image_valid(c->pixels, (u32)c->w, (u32)c->h)) return 0;
     if (c->clip_w && c->clip_h &&
         (c->clip_x < c->x || c->clip_y < c->y ||
          c->clip_x + c->clip_w > c->x + c->w ||
@@ -4478,7 +4503,7 @@ static __attribute__((noinline, minsize)) int cart_pack_validate(void) {
     if (!h->shell_count || h->shell_count > 256U ||
         !cart_range(h->shells, (u64)h->shell_count * CART_SHELL_BYTES) ||
         !cart_range(h->systems, (u64)h->system_count * CART_SYSTEM_BYTES) ||
-        !cart_range(h->backdrop, (u64)CART_SCREEN_W * CART_SCREEN_H * 4U) ||
+        !cart_image_valid(h->backdrop, CART_SCREEN_W, CART_SCREEN_H) ||
         !cart_range(h->lut, 64U) || (h->lut & 3U) ||
         h->fallback >= h->shell_count || h->media[0] >= h->shell_count ||
         h->media[1] >= h->shell_count || h->media[2] >= h->shell_count ||
@@ -4653,28 +4678,54 @@ static __attribute__((noinline)) void cart_copy_rows(int x, int y, int width, in
     }
 }
 
-static void cart_restore_backdrop(int x, int y, int width, int height) {
+/* Paint the (sx, sy, width, height) part of an image at (x, y). Raw images
+ * copy rows; run images fill each run's visible part with paired stores. */
+static __attribute__((noinline)) void cart_draw_image(u32 image, u32 image_w,
+                                                      int sx, int sy, int x, int y,
+                                                      int width, int height) {
+    int row;
     if (width <= 0 || height <= 0) return;
-    cart_copy_rows(x, y, width, height,
-                   cart_pack + cart_header.backdrop +
-                       ((u64)(u32)y * CART_SCREEN_W + (u32)x) * 4U,
-                   CART_SCREEN_W * 4U);
+    if (!(image & CART_RUNS)) {
+        cart_copy_rows(x, y, width, height,
+                       cart_pack + image + ((u64)(u32)sy * image_w + (u32)sx) * 4U,
+                       image_w * 4U);
+        return;
+    }
+    BIRD_PROFILE_RECTANGLE(x, y, width, height);
+    for (row = 0; row < height; row++) {
+        u64 base = image & ~CART_RUNS;
+        u64 runs = base + cart_u32(base + (u64)(u32)(sy + row) * 4U);
+        u32 count = cart_u32(runs);
+        const u32 *run = (const u32 *)(cart_pack + runs + 4U);
+        volatile u8 *line = fb + (u64)(u32)(y + row) * RG34XX_FB_STRIDE;
+        int from = 0;
+        int end = sx + width;
+        u32 i;
+        for (i = 0U; i < count && from < end; i++) {
+            int to = from + (int)(run[i] >> 24);
+            int a = from > sx ? from : sx;
+            int b = to < end ? to : end;
+            if (a < b)
+                rg34xx_fill_span((volatile u32 *)(line + (u64)(u32)(x + a - sx) * 4U),
+                                 (u32)(b - a), run[i] & 0x00ffffffU);
+            from = to;
+        }
+    }
+}
+
+static void cart_restore_backdrop(int x, int y, int width, int height) {
+    cart_draw_image(cart_header.backdrop, CART_SCREEN_W, x, y, x, y, width, height);
 }
 
 static void cart_draw_cell(const struct cart_cell *cell) {
-    if (cell->w <= 0 || cell->h <= 0) return;
-    cart_copy_rows(cell->x, cell->y, cell->w, cell->h,
-                   cart_pack + cell->pixels, (u32)cell->w * 4U);
+    cart_draw_image(cell->pixels, (u32)cell->w, 0, 0, cell->x, cell->y, cell->w, cell->h);
 }
 
 /* Repaint only the label well from the cell (paper), for a same-shell move. */
 static void cart_draw_label_paper(const struct cart_cell *cell) {
-    if (cell->clip_w <= 0 || cell->clip_h <= 0) return;
-    cart_copy_rows(cell->clip_x, cell->clip_y, cell->clip_w, cell->clip_h,
-                   cart_pack + cell->pixels +
-                       ((u64)(u32)(cell->clip_y - cell->y) * (u32)cell->w +
-                        (u32)(cell->clip_x - cell->x)) * 4U,
-                   (u32)cell->w * 4U);
+    cart_draw_image(cell->pixels, (u32)cell->w, cell->clip_x - cell->x,
+                    cell->clip_y - cell->y, cell->clip_x, cell->clip_y,
+                    cell->clip_w, cell->clip_h);
 }
 
 /* slot's clean_label: drop (...) and [...] groups and lone dashes, single
