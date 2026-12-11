@@ -26,6 +26,12 @@ SKIP_RAID6_BENCHMARK=${SKIP_RAID6_BENCHMARK:-0}
 DEFER_WIFI_PRESCAN_POWERUP=${DEFER_WIFI_PRESCAN_POWERUP:-0}
 IRQ_GPIO_TRANSFORM=$ROOT/kernel/rocknix/transform-joypad-irq.py
 DEFER_WIFI_TRANSFORM=$ROOT/kernel/rocknix/transform-sunxi-mmc-deferred-wifi.py
+FIXED_XOR=${FIXED_XOR:-0}
+FIXED_XOR_TRANSFORM=$ROOT/kernel/rocknix/transform-arm64-fixed-xor.py
+case "$FIXED_XOR" in 0|1) ;; *) printf '%s\n' 'error: FIXED_XOR must be 0 or 1' >&2; exit 1 ;; esac
+[ "$FIXED_XOR" -eq 0 ] || [ "$DEFER_WIFI_PRESCAN_POWERUP" -eq 1 ] || {
+    printf '%s\n' 'error: FIXED_XOR requires DEFER_WIFI_PRESCAN_POWERUP=1' >&2; exit 1;
+}
 JOBS=${JOBS:-4}
 
 ROCKNIX_COMMIT=3e4ee5852e6ca5ea73a38369d2639fad2262648b
@@ -167,6 +173,7 @@ set -- docker run --rm --platform linux/arm64 \
 	-e IRQ_GPIO_BUTTONS="$IRQ_GPIO_BUTTONS" \
 	-e SKIP_RAID6_BENCHMARK="$SKIP_RAID6_BENCHMARK" \
 	-e DEFER_WIFI_PRESCAN_POWERUP="$DEFER_WIFI_PRESCAN_POWERUP" \
+	-e FIXED_XOR="$FIXED_XOR" \
 	-e LOCALVERSION= \
 	-v "$ROCKNIX_SOURCE:/rocknix:ro" \
 	-v "$JOYPAD_SOURCE:/rocknix-joypad:ro" \
@@ -174,6 +181,7 @@ set -- docker run --rm --platform linux/arm64 \
 	-v "$SHIPPING_KERNEL:/shipping-KERNEL:ro" \
 	-v "$IRQ_GPIO_TRANSFORM:/bird-transform-joypad-irq.py:ro" \
 	-v "$DEFER_WIFI_TRANSFORM:/bird-transform-sunxi-mmc-deferred-wifi.py:ro" \
+	-v "$FIXED_XOR_TRANSFORM:/bird-transform-arm64-fixed-xor.py:ro" \
 	-v "$BUILD_OUTPUT:/out"
 if [ -n "$INITRAMFS_ARCHIVE" ]; then
 	set -- "$@" -v "$INITRAMFS_ARCHIVE:/bird-initramfs.cpio:ro"
@@ -222,6 +230,9 @@ set -- "$@" "$IMAGE" sh -eu -c '
 		# register it before initramfs userspace instead of spawning insmod on
 		# the menu-critical path. Keep producing the exact external module as
 		# a build oracle until the physical candidate is accepted.
+		if [ "$FIXED_XOR" = 1 ]; then
+			python3 /bird-transform-arm64-fixed-xor.py arch/arm64/include/asm/xor.h
+		fi
 		if [ "$BUILTIN_JOYPAD" = 1 ]; then
 			cp /rocknix-joypad/rocknix-singleadc-joypad.c \
 				drivers/input/joystick/rocknix-singleadc-joypad.c
@@ -796,6 +807,9 @@ fi
 	if [ "$DEFER_WIFI_PRESCAN_POWERUP" = 1 ]; then
 		printf 'wifi-sdio-power-policy\tdeferred-mmc-rescan\n'
 		printf 'wifi-sdio-fixed-signature\tnon-removable+pwrseq\n'
+	fi
+	if [ "$FIXED_XOR" = 1 ]; then
+		printf 'xor-policy\tfixed-32regs-no-benchmark\n'
 	fi
 	printf 'shipping-kernel-sha256\t%s\n' "$SHIPPING_KERNEL_SHA"
 	printf 'shipping-dtb-sha256\t%s\n' "$SHIPPING_DTB_SHA"

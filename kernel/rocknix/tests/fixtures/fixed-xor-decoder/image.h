@@ -1,0 +1,1 @@
+#define LZ4F_MAGIC 0x184D2204

@@ -42,6 +42,22 @@ case "$PAIR_PROFILE" in
 		TARGET_DESCRIPTION='deferred-Wi-Fi paired U-Boot'
 		BASE_DESCRIPTION='accepted Stage 11 U-Boot'
 		;;
+	fixed-xor)
+		DEFAULT_AUTHORITY=$ROOT/kernel/work/bird-fixed-xor-pair
+		RESTORE_ACTION=--restore-deferred-wifi
+		BASE_PREFIX_SHA=b1a27dda2742c8982be848aef35db1f8e340c0feb24aaeeca94028d10b02ae2d
+		TARGET_PREFIX_SHA=48cc625cb10b4d286937dd9dd856e3a5149cbd2ec4313f699aa5cec052ea9008
+		BASE_UBOOT_SHA=d0a9fcab2c7908c44febe1d387d99dc1916ff0d6b6dcb4a398c7df77a9a7a3e8
+		TARGET_UBOOT_SHA=ae2518e9374919d6496db6b3ff1d8442717642901faceb48433f7f961b806973
+		VERIFIER=$ROOT/kernel/rocknix/verify-fixed-xor-pair-build.py
+		VERIFIER_SHA=a36f6df1d74343396e9785ce973e9541d6a009c50ab738e1e3958b8dceae307e
+		BASE_PREFIX_FILE=predecessor-deferred-wifi-prefix-16m.bin
+		TARGET_PREFIX_FILE=fixed-xor-pair-prefix-16m.bin
+		BASE_UBOOT_FILE=predecessor-deferred-wifi.bin
+		TARGET_UBOOT_FILE=fixed-xor-pair.bin
+		TARGET_DESCRIPTION='fixed-XOR paired U-Boot'
+		BASE_DESCRIPTION='accepted deferred-Wi-Fi U-Boot'
+		;;
 	*) printf 'error: unknown BIRD_BOOT_PAIR_PROFILE: %s\n' "$PAIR_PROFILE" >&2; exit 1 ;;
 esac
 AUTHORITY=${3:-$DEFAULT_AUTHORITY}
@@ -162,6 +178,11 @@ bird_card_lock_acquire
 LOCKED=1
 validate_card
 [ "$WHOLE" = "$LOCKED_WHOLE" ] || fail 'card identity changed after acquiring its transaction lock'
+
+if [ "$PAIR_PROFILE" = fixed-xor ]; then
+    python3 "$VERIFIER" --verify-card-target "$BIRD" --action "${ACTION#--}" ||
+        fail 'selected immutable release is not ready for the paired U-Boot bound'
+fi
 
 VERIFY_WORK=$(mktemp -d "${TMPDIR:-/tmp}/bird-boot-pair-install.XXXXXX") || fail 'could not create private verification directory'
 COPYFILE_DISABLE=1 cp -R "$AUTHORITY" "$VERIFY_WORK/authority" || fail 'could not snapshot the complete boot-pair authority under lock'

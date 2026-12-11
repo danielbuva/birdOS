@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Exercise the actual pinned U-Boot decoder across the canonical pair transition.
+
+The shorter new frame must decode under the accepted larger bound before the
+raw U-Boot sector is updated. This tests decoder behavior, not physical boot.
+"""
+from pathlib import Path
+import hashlib
+import os
+import shutil
+import subprocess
+import tarfile
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[3]
+FIXTURE = ROOT / "kernel/rocknix/tests/fixtures/fixed-xor-decoder"
+SOURCE = Path.home() / "rocknix-distribution-20260701/sources/u-boot-DDR4/u-boot-DDR4-v2026.01.tar.gz"
+SOURCE_SHA = "03bb43c58d2343ee48dd191e0f181f0108425b179d84519add3a977071c3f654"
+FRAME = Path(os.environ.get("BIRD_FIXED_XOR_FRAME", str(ROOT / "kernel/work/bird-fixed-xor-pair/KERNEL.lz4")))
+KERNEL = Path(os.environ.get("BIRD_FIXED_XOR_KERNEL", str(ROOT / "kernel/work/rocknix-source-fixed-xor-a/build/Image")))
+FRAME_SHA = "389491bcafc3e50e3e6ce24e3739c3c7c5c9d2a85a86bb4f5d13641a15f475b6"
+KERNEL_SHA = "933a075505320a599006511005435061f494f95a369dfbdec793205393525b7a"
+MEMBERS = {
+    "lib/lz4.c": "01670ab77447f119826efca6728f56026eafb075be621d79c4a8b9685a260862",
+    "lib/lz4_wrapper.c": "a252d79509a30e0e47d8cd431453705fee69c94a69e466ff5b3346722c716ddf",
+}
+
+def exact(path, digest):
+    assert path.is_file() and not path.is_symlink(), f"unsafe input: {path}"
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, f"input changed: {path}"
+
+
+def main():
+    if not all(path.is_file() for path in (SOURCE, FRAME, KERNEL)):
+        print("Fixed-XOR actual U-Boot decoder: SKIP (exact artifacts unavailable)")
+        return
+    for path, digest in ((SOURCE, SOURCE_SHA), (FRAME, FRAME_SHA), (KERNEL, KERNEL_SHA)):
+        exact(path, digest)
+    with tempfile.TemporaryDirectory(prefix="bird-fixed-xor-decoder-") as temporary:
+        work = Path(temporary) / "decoder"
+        shutil.copytree(FIXTURE, work)
+        with tarfile.open(SOURCE) as archive:
+            for member, digest in MEMBERS.items():
+                data = archive.extractfile("u-boot-2026.01/" + member).read()
+                assert hashlib.sha256(data).hexdigest() == digest, "decoder source changed"
+                (work / Path(member).name).write_bytes(data)
+        binary = work / "proof"
+        subprocess.run(["clang", "-O2", "-fsanitize=address,undefined", "-I" + str(work),
+                        str(work / "lz4_wrapper.c"), str(work / "proof.c"), "-o", str(binary)], check=True)
+        environment = os.environ.copy()
+        environment["UBSAN_OPTIONS"] = "halt_on_error=1"
+        environment["ASAN_OPTIONS"] = "halt_on_error=1"
+        subprocess.run([str(binary), str(FRAME), str(KERNEL)], env=environment, check=True)
+    print("Fixed-XOR actual U-Boot old/new bound decoder: PASS (ASan + UBSan)")
+
+if __name__ == "__main__":
+    main()
