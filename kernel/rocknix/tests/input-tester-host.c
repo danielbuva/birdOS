@@ -22,6 +22,10 @@ static int rumble_uploads;
 static int rumble_plays;
 static int rumble_stops;
 static int rumble_erases;
+static int fake_battery;
+static int fake_battery_rename;
+static u8 fake_battery_record[4];
+static u8 fake_battery_written[4];
 
 static int check(int condition, const char *message) {
     if (condition) return 1;
@@ -35,6 +39,26 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     (void)a3;
     (void)a4;
     (void)a5;
+    if (fake_battery) {
+        if (number == 56) {
+            const char *path = (const char *)a1;
+            if (strings_equal(path, BATTERY_POLICY_READY)) return 30;
+            if (strings_equal(path, BATTERY_POLICY_PATH)) return 31;
+            if (strings_equal(path, BATTERY_POLICY_TEMP)) return 32;
+        }
+        if (number == 57 || number == 35) return 0;
+        if (number == 63 && a0 == 31 && a2 == 5) {
+            memcpy((void *)a1, fake_battery_record, sizeof(fake_battery_record));
+            return sizeof(fake_battery_record);
+        }
+        if (number == 64 && a0 == 32 && a2 == 4) {
+            memcpy(fake_battery_written, (const void *)a1, sizeof(fake_battery_written));
+            return a2;
+        }
+        if (number == 38 && strings_equal((const char *)a1, BATTERY_POLICY_TEMP) &&
+            strings_equal((const char *)a3, BATTERY_POLICY_PATH))
+            return fake_battery_rename;
+    }
     if (number == 29 && fake_contract > 1) {
         if ((u64)a1 == EVIOCGNAME_128) {
             snprintf((char *)a2, 128U, "%s",
@@ -372,6 +396,24 @@ int main(void) {
     render_dirty(&state);
     ok &= check(framebuffer[0] == 0xabcdef01U,
                 "idle state performs no redraw");
+
+    {
+        struct battery_settings settings;
+        fake_battery = 1;
+        memcpy(fake_battery_record, (u8[]){'B', '1', 85U, 1U}, 4U);
+        ok &= check(read_battery_settings(&settings) && settings.limit == 85U &&
+                        settings.passthrough == 1U,
+                    "battery tool did not load saved settings");
+        edit_battery_settings(&settings, 0, -1);
+        edit_battery_settings(&settings, 1, 1);
+        ok &= check(save_battery_settings(&settings) &&
+                        memcmp(fake_battery_written, (u8[]){'B', '1', 80U, 0U}, 4U) == 0,
+                    "battery tool did not save the fixed settings record");
+        fake_battery_rename = -EBADF_LINUX;
+        ok &= check(!save_battery_settings(&settings), "battery tool accepted failed publication");
+        fake_battery_record[2] = 84U;
+        ok &= check(!read_battery_settings(&settings), "battery tool accepted a malformed charge limit");
+    }
 
     if (!ok) return 1;
     printf("input-tester C tests: PASS\n");

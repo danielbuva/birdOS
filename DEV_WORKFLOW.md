@@ -139,6 +139,14 @@ override for the next boot, disable
 `bird-screen-off-charge.service` and reboot. The charge limiter remains
 available in normal operation.
 
+Install or upgrade the device-local battery service with
+`./bird-usb.sh setup-battery-settings`. **Tools > Battery** adjusts the charge
+limit in 5% steps and can inhibit charging whenever USB power is connected.
+Switching USB passthrough off resumes the saved limit. A 100% limit leaves
+charging under the normal hardware policy. Battery assist is automatic in
+the PMIC. Settings live in the existing Bird state directory and the service
+applies edits after the launcher publishes the new settings record.
+
 ### Boot and memory measurements
 
 With the menu running and USB SSH reachable, collect the current boot and a

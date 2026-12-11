@@ -346,7 +346,16 @@ class TransportTests(unittest.TestCase):
             (READ_BOOT_ID, 0, "new", None), (["reboot"], 0, "", None),
             (READ_BOOT_ID, 0, "new", None),
         ]
-        with patch("time.sleep", side_effect=KeyboardInterrupt):
+        class InterruptDuringPoll:
+            def monotonic(self):
+                return 0
+
+            def sleep(self, _):
+                raise KeyboardInterrupt
+
+        # Interrupt the benchmark's polling sleep without patching the
+        # subprocess module's waits for the fake USB commands.
+        with patch.dict(BENCH["main"].__globals__, time=InterruptDuringPoll()):
             status, out, err = self.run_bench(["boot", "-n", "2"], plan)
         self.assertEqual(status, 130)
         self.assertIn("interrupted", err)

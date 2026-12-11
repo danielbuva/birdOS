@@ -55,6 +55,7 @@ export TRACE MOUNT_TABLE SSH_RESULT LOCK_OWNER
 mkdir -p "$BIN" "$STOCK" "$REPO/firmware" "$BIRD" "$DATA"
 cp "$SOURCE_ROOT/bird-usb.sh" "$TOOL"
 cp "$SOURCE_ROOT/kernel/rocknix/usb-screen-off-charge.py" "$REPO/kernel/rocknix/"
+cp "$SOURCE_ROOT/kernel/rocknix/usb-battery-policy.py" "$REPO/kernel/rocknix/"
 cp "$SOURCE_ROOT/firmware/mac-stock-root-card-identity.sh" "$REPO/firmware/"
 # Use the real lock operations with a private lock namespace for the fixture.
 sed "s|^	BIRD_CARD_LOCK_ROOT=/tmp/bird-card-locks$|	BIRD_CARD_LOCK_ROOT='$LOCKS'|" \
@@ -398,6 +399,66 @@ contains "$TRACE" '/usr/bin/python3 -I -B "$stage/activate.py" install'
 cmp -s "$TRACE.stdin" "$REPO/kernel/rocknix/usb-screen-off-charge.py" ||
 	fail 'screen-off setup uploaded different helper bytes'
 printf '%s\n' 'ok - screen-off setup uploads only the exact helper and runs its installer'
+
+: >"$TRACE"
+"$TOOL" setup-battery-settings >"$OUT"
+contains "$TRACE" 'mktemp -d /run/bird-battery-install.XXXXXX'
+contains "$TRACE" '/usr/bin/python3 -I -B "$stage/policy.py" install'
+cmp -s "$TRACE.stdin" "$REPO/kernel/rocknix/usb-battery-policy.py" ||
+	fail 'battery setup uploaded different policy bytes'
+
+python3 - "$REPO/kernel/rocknix/usb-battery-policy.py" "$TMP" <<'PY'
+from pathlib import Path
+import runpy
+import sys
+
+helper = runpy.run_path(sys.argv[1])
+supplies = Path(sys.argv[2]) / "battery-supplies"
+usb = supplies / "axp20x-usb"
+battery = supplies / "battery"
+usb.mkdir(parents=True)
+battery.mkdir()
+status = battery / "status"
+input_power = usb / "online"
+capacity = battery / "capacity"
+update = helper["update_charger"]
+
+def simulate(level, policy, previous, was_online=True):
+    capacity.write_text(str(level))
+    return update(supplies, policy, previous, was_online)
+
+input_power.write_text("1")
+status.write_text("Charging\n")
+assert simulate(80, (80, False), True) == (False, True)
+assert status.read_text() == "Not charging\n"
+assert simulate(79, (80, False), False) == (False, True)
+assert simulate(78, (80, False), False) == (True, True)
+assert status.read_text() == "Charging\n"
+assert simulate(55, (80, True), True) == (False, True)
+assert simulate(55, (80, False), False) == (True, True)
+assert simulate(100, (100, False), False) == (True, True)
+input_power.write_text("0")
+assert simulate(50, (80, True), True) == (True, False)
+assert status.read_text() == "Charging\n"
+input_power.write_text("1")
+assert simulate(50, (80, True), False, was_online=False) == (False, True)
+assert status.read_text() == "Not charging\n"
+
+settings = supplies / "battery-policy"
+read_policy = helper["read_policy"]
+assert read_policy(settings, (70, True)) == (80, False)
+settings.write_bytes(b"B1" + bytes((95, 1)))
+assert read_policy(settings, (70, True)) == (95, True)
+settings.write_bytes(b"B1" + bytes((95, 1)) + b"!")
+assert read_policy(settings, (70, True)) == (70, True)
+
+event = helper["INOTIFY_EVENT"]
+changed = helper["settings_changed"]
+assert changed(event.pack(1, 0x80, 0, 16) + b"battery-policy\0\0", b"battery-policy")
+assert not changed(event.pack(1, 0x80, 0, 8) + b"other\0\0\0", b"battery-policy")
+assert changed(event.pack(-1, helper["IN_Q_OVERFLOW"], 0, 0), b"battery-policy")
+print("ok - battery setup, charging hysteresis, passthrough, USB reattach, and settings events")
+PY
 
 python3 - "$REPO/kernel/rocknix/usb-screen-off-charge.py" "$TMP" <<'PY'
 import hashlib

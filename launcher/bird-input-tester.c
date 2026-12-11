@@ -1,5 +1,5 @@
 /*
- * Native RG34XX-SP input and rumble tester.
+ * Native RG34XX-SP input tester and on-demand battery settings screen.
  *
  * This is deliberately the same kind of program as the Bird launcher: one
  * freestanding static AArch64 process, direct access to the fixed framebuffer
@@ -38,6 +38,7 @@ typedef signed long s64;
 #define POLLHUP 0x0010
 #define POLLNVAL 0x0020
 #define EINTR 4
+#define ENOENT 2
 #define EAGAIN 11
 #define CLOCK_BOOTTIME 7
 
@@ -101,6 +102,9 @@ typedef signed long s64;
 #define RESET_HOLD_NS 1000000000UL
 #define RUMBLE_LENGTH_MS 300U
 #define LOG_PATH "/storage/bird-data/Bird/log/input-tester-latest.log"
+#define BATTERY_POLICY_PATH "/storage/bird-data/Bird/state/battery-policy"
+#define BATTERY_POLICY_TEMP BATTERY_POLICY_PATH ".tmp"
+#define BATTERY_POLICY_READY "/run/bird-battery-policy/ready"
 #define TEST_TOTAL (BUTTON_COUNT + AUXILIARY_COUNT + 8 + 1)
 
 #define COLOR_BACKGROUND 0x0010151cU
@@ -306,6 +310,7 @@ static const struct button_layout auxiliary_layouts[AUXILIARY_COUNT] = {
 /* Five-wide uppercase font; the tester uses no runtime font service. */
 static const struct glyph font[] = {
     {' ', {0, 0, 0, 0, 0, 0, 0}},       {'+', {0, 4, 4, 31, 4, 4, 0}},
+    {'%', {17, 18, 4, 8, 19, 17, 0}},
     {'-', {0, 0, 0, 31, 0, 0, 0}},
     {'/', {1, 2, 4, 8, 16, 0, 0}},      {':', {0, 4, 0, 0, 4, 0, 0}},
     {'0', {14, 17, 19, 21, 25, 17, 14}}, {'1', {4, 12, 4, 4, 4, 4, 14}},
@@ -1302,7 +1307,154 @@ static int process_auxiliary(int fd, struct tester_state *state, int first,
     }
 }
 
+struct battery_settings {
+    u8 limit;
+    u8 passthrough;
+};
+
+static int read_battery_settings(struct battery_settings *settings) {
+    u8 record[5];
+    long fd = sys_open(BATTERY_POLICY_READY, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    long count;
+    if (fd < 0) return 0;
+    sys_close((int)fd);
+    fd = sys_open(BATTERY_POLICY_PATH, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    if (fd == -ENOENT) {
+        settings->limit = 80U;
+        settings->passthrough = 0U;
+        return 1;
+    }
+    if (fd < 0) return 0;
+    count = sys_read((int)fd, record, sizeof(record));
+    sys_close((int)fd);
+    if (count != 4 || record[0] != 'B' || record[1] != '1' ||
+        record[2] < 50U || record[2] > 100U || record[2] % 5U || record[3] > 1U)
+        return 0;
+    settings->limit = record[2];
+    settings->passthrough = record[3];
+    return 1;
+}
+
+static void edit_battery_settings(struct battery_settings *settings,
+                                  int row, int direction) {
+    if (row == 0) {
+        int next = settings->limit + 5 * direction;
+        settings->limit = (u8)(next > 100 ? 50 : (next < 50 ? 100 : next));
+    } else {
+        settings->passthrough ^= 1U;
+    }
+}
+
+static int save_battery_settings(const struct battery_settings *settings) {
+    const u8 record[] = {'B', '1', settings->limit, settings->passthrough};
+    long fd = sys_open_mode(BATTERY_POLICY_TEMP,
+                            O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_DSYNC, 0600);
+    long count;
+    long closed;
+    if (fd < 0) return 0;
+    do {
+        count = sys_write((int)fd, record, sizeof(record));
+    } while (count == -EINTR);
+    closed = sys_close((int)fd);
+    if (count == sizeof(record) && closed == 0 &&
+        syscall6(38, AT_FDCWD, (long)BATTERY_POLICY_TEMP,
+                 AT_FDCWD, (long)BATTERY_POLICY_PATH, 0, 0) == 0)
+        return 1;
+    (void)syscall6(35, AT_FDCWD, (long)BATTERY_POLICY_TEMP, 0, 0, 0, 0);
+    return 0;
+}
+
 #ifndef BIRD_HOST_TEST
+static void draw_battery_settings(const struct battery_settings *settings,
+                                  int selected, int available, const char *status) {
+    const u32 panel = 0x00240a12U;
+    const u32 paper = 0x00efe2d9U;
+    char percent[5];
+    int digits = decimal_text(percent, settings->limit);
+    percent[digits] = '%';
+    percent[digits + 1] = 0;
+    for (int row = 0; row < 2; row++) {
+        int y = 130 + 72 * row;
+        u32 ink = row == selected ? panel : paper;
+        const char *value = !available ? "--" :
+            (row == 0 ? percent : (settings->passthrough ? "ON" : "OFF"));
+        rectangle(88, y, 544, 60, row == selected ? paper : panel);
+        draw_text(108, y + 19, row == 0 ? "CHARGE LIMIT" : "USB PASSTHROUGH", 3, ink);
+        draw_text(608 - 18 * string_length(value), y + 19, value, 3, ink);
+    }
+    rectangle(88, 319, 544, 48, panel);
+    draw_text(108, 334, status, 2, paper);
+    __asm__ volatile("dmb ishst" ::: "memory");
+}
+
+static void battery_application(void) {
+    struct battery_settings settings = {80U, 0U};
+    struct pollfd poll;
+    int selected = 0;
+    int input = discover_input();
+    int available;
+    if (input < 0) return;
+    framebuffer_fd = (int)sys_open(BIRD_DEVICE_FRAMEBUFFER_NODE, O_RDWR | O_CLOEXEC);
+    if (framebuffer_fd < 0) {
+        sys_close(input);
+        return;
+    }
+    framebuffer = sys_mmap(framebuffer_fd, BIRD_DEVICE_FB_MAPPING_BYTES);
+    if ((long)framebuffer >= 0) {
+        const char *help = "A OR LEFT/RIGHT TO CHANGE   B BACK";
+        available = read_battery_settings(&settings);
+        rectangle(0, 0, BIRD_DEVICE_FB_WIDTH, BIRD_DEVICE_FB_HEIGHT, 0x000a0e14U);
+        rectangle(88, 54, 544, 52, 0x00efe2d9U);
+        draw_text(108, 70, "TOOLS / BATTERY", 3, 0x00240a12U);
+        draw_text(108, 405, help, 2, 0x00efe2d9U);
+        draw_battery_settings(&settings, selected, available,
+                              available ? "LIMIT APPLIES WHEN PASSTHROUGH IS OFF"
+                                        : "BATTERY SERVICE UNAVAILABLE");
+        for (;;) {
+            struct input_event event;
+            long result;
+            poll.fd = input;
+            poll.events = POLLIN;
+            poll.revents = 0;
+            result = sys_ppoll(&poll, 1, 0);
+            if (result == -EINTR) continue;
+            if (result < 0 || !(poll.revents & POLLIN)) break;
+            result = sys_read(input, &event, sizeof(event));
+            if (result == -EINTR || result == -EAGAIN) continue;
+            if (result != sizeof(event)) break;
+            if (event.type != EV_KEY || event.value != 1) continue;
+            if (event.code == BIRD_BUTTON_B) break;
+            if (event.code == BTN_DPAD_UP || event.code == BTN_DPAD_DOWN) {
+                selected ^= 1;
+                draw_battery_settings(&settings, selected, available,
+                                      available ? (selected ? "RUN ON USB WITH CHARGING PAUSED"
+                                                            : "ADJUST IN 5% STEPS")
+                                                : "BATTERY SERVICE UNAVAILABLE");
+            } else if (event.code == BIRD_BUTTON_A || event.code == BTN_DPAD_LEFT ||
+                       event.code == BTN_DPAD_RIGHT) {
+                if (available) {
+                    struct battery_settings proposed = settings;
+                    edit_battery_settings(&proposed, selected, event.code == BTN_DPAD_LEFT ? -1 : 1);
+                    draw_battery_settings(&proposed, selected, 1, "SAVING SETTINGS");
+                    if (save_battery_settings(&proposed)) {
+                        settings = proposed;
+                        draw_battery_settings(&settings, selected, 1, "SETTINGS SAVED");
+                    } else {
+                        draw_battery_settings(&settings, selected, 1, "SETTINGS SAVE FAILED");
+                    }
+                } else {
+                    available = read_battery_settings(&settings);
+                    draw_battery_settings(&settings, selected, available,
+                                          available ? "BATTERY SETTINGS READY" : "BATTERY SERVICE UNAVAILABLE");
+                }
+            }
+        }
+        (void)sys_munmap((void *)framebuffer, BIRD_DEVICE_FB_MAPPING_BYTES);
+    }
+    sys_close(framebuffer_fd);
+    sys_close(input);
+}
+
 static int connect_input(struct tester_state *state) {
     int fd = discover_input();
     if (fd < 0) return -1;
@@ -1492,8 +1644,19 @@ static void application(void) {
     sys_close(framebuffer_fd);
 }
 
-void _start(void) {
-    application();
+static void start_c(u64 *stack) __attribute__((used, noinline, noreturn));
+static void start_c(u64 *stack) {
+    if (stack[0] == 2U && strings_equal((const char *)stack[2], "--battery-settings"))
+        battery_application();
+    else if (stack[0] == 1U)
+        application();
+    else
+        sys_exit(2);
     sys_exit(0);
+}
+
+__attribute__((naked, noreturn)) void _start(void) {
+    __asm__ volatile("mov x0, sp\n"
+                     "b start_c\n");
 }
 #endif

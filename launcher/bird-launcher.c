@@ -173,6 +173,7 @@ typedef signed long s64;
 #define ACTION_RELOAD 13
 #define ACTION_REBOOT 14
 #define ACTION_INPUT_TESTER 15
+#define ACTION_BATTERY_SETTINGS 16
 
 #define POLL_RESULT_READY 0
 #define POLL_RESULT_INTERRUPTED 1
@@ -576,7 +577,7 @@ static const char *menu_item[6] = {
     "PLAY", "LISTEN", "READ", "WATCH", "TOOLS", "QUIT"
 };
 static const char *play_item[2] = {"SYSTEMS", "FAVORITES"};
-static const char *tools_item[2] = {"INPUT TESTER", "PORTMASTER"};
+static const char *tools_item[3] = {"INPUT TESTER", "PORTMASTER", "BATTERY"};
 static const char *quit_item[3] = {"RELOAD", "REBOOT", "SHUTDOWN"};
 
 /* Five-wide uppercase bitmap alphabet plus the exact punctuation this UI uses. */
@@ -2615,7 +2616,7 @@ static int write_handoff_action(int action) {
 #ifdef HANDOFF_ACTION_PATH
     char value[3];
     long fd;
-    if (action < ACTION_LAUNCH || action > ACTION_INPUT_TESTER) return 0;
+    if (action < ACTION_LAUNCH || action > ACTION_BATTERY_SETTINGS) return 0;
     value[0] = (char)('0' + action / 10);
     value[1] = (char)('0' + action % 10);
     value[2] = '\n';
@@ -2656,7 +2657,7 @@ static int load_ui_resume(void) {
     } else if (state.view == VIEW_PLAY) {
         if (state.selection >= 2U) goto invalid;
     } else if (state.view == VIEW_TOOLS) {
-        if (state.selection >= 2U) goto invalid;
+        if (state.selection >= 3U) goto invalid;
     } else if (state.view == VIEW_QUIT) {
         if (state.selection >= 3U) goto invalid;
     } else if (state.view == VIEW_SYSTEMS) {
@@ -3037,7 +3038,8 @@ static int publish_frame_resume(void) {
 
 static int action_preserves_frame(int action) {
     return action == ACTION_LAUNCH || action == ACTION_PORTMASTER ||
-           action == ACTION_RELOAD || action == ACTION_INPUT_TESTER;
+           action == ACTION_RELOAD || action == ACTION_INPUT_TESTER ||
+           action == ACTION_BATTERY_SETTINGS;
 }
 
 static void clear_frame_resume(void) {
@@ -3431,7 +3433,7 @@ static const char *empty_media_text(void) {
 static u32 current_count(void) {
     if (view == VIEW_MAIN) return 6U;
     if (view == VIEW_PLAY) return 2U;
-    if (view == VIEW_TOOLS) return 2U;
+    if (view == VIEW_TOOLS) return 3U;
     if (view == VIEW_QUIT) return 3U;
     if (view == VIEW_SYSTEMS) return CATALOG_SYSTEM_COUNT;
     if (view == VIEW_GAMES) return catalog_system_entry_count(active_system);
@@ -4635,7 +4637,7 @@ static int current_selection_would_replace_pending(void) {
                                active_media_category) &&
                !pending_launch_matches_media(active_media_category,
                                              selection);
-    return view == VIEW_TOOLS && selection < 2U;
+    return view == VIEW_TOOLS && selection < 3U;
 }
 
 static void begin_pending_replacement(void) {
@@ -4789,9 +4791,12 @@ static int select_current(void) {
         } else if (selection == 0U) {
             selected_status = "OPENING INPUT TESTER";
             action = ACTION_INPUT_TESTER;
-        } else {
+        } else if (selection == 1U) {
             selected_status = "CONNECTING PORTMASTER";
             action = ACTION_PORTMASTER;
+        } else {
+            selected_status = "OPENING BATTERY SETTINGS";
+            action = ACTION_BATTERY_SETTINGS;
         }
     } else if (view == VIEW_QUIT) {
         if (pending_launch.kind != PENDING_LAUNCH_NONE) {
@@ -6382,6 +6387,8 @@ service_events:
         log_text("exit reason=reboot-request boot_ms=");
     else if (exit_action == ACTION_INPUT_TESTER)
         log_text("exit reason=input-tester-request boot_ms=");
+    else if (exit_action == ACTION_BATTERY_SETTINGS)
+        log_text("exit reason=battery-settings-request boot_ms=");
     else
         log_text("exit reason=runtime-recovery boot_ms=");
     log_number(boot_ms());
@@ -6401,6 +6408,7 @@ service_events:
     if (exit_action == ACTION_LAUNCH || exit_action == ACTION_SHUTDOWN ||
         exit_action == ACTION_PORTMASTER || exit_action == ACTION_RELOAD ||
         exit_action == ACTION_REBOOT || exit_action == ACTION_INPUT_TESTER ||
+        exit_action == ACTION_BATTERY_SETTINGS ||
         exit_action == ACTION_RECOVER)
         return exit_action;
     return 0;

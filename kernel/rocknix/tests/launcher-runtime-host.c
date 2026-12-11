@@ -3917,10 +3917,11 @@ static int run_phase9_menu_hierarchy_tests(void) {
     selection = 4U;
     action = select_current();
     ok &= check(action == ACTION_NONE && view == VIEW_TOOLS &&
-                    current_count() == 2U &&
+                    current_count() == 3U &&
                     strcmp(tools_item[0], "INPUT TESTER") == 0 &&
-                    strcmp(tools_item[1], "PORTMASTER") == 0,
-                "Tools did not expose Input Tester before PortMaster");
+                    strcmp(tools_item[1], "PORTMASTER") == 0 &&
+                    strcmp(tools_item[2], "BATTERY") == 0,
+                "Tools did not expose Battery after the existing tools");
     reset_fake_file(FAKE_FD, 0, 0);
     action = select_current();
     ok &= check(action == ACTION_INPUT_TESTER,
@@ -3930,6 +3931,18 @@ static int run_phase9_menu_hierarchy_tests(void) {
     action = select_current();
     ok &= check(action == ACTION_PORTMASTER,
                 "Tools PortMaster selection changed its handoff action");
+    selection = 2U;
+    reset_fake_file(FAKE_FD, 0, 0);
+    action = select_current();
+    ok &= check(action == ACTION_BATTERY_SETTINGS && action_preserves_frame(action),
+                "Tools Battery did not preserve its return screen");
+    reset_fake_file(FAKE_FD, 0, 0);
+    begin_fake_file_write_capture();
+    action = write_handoff_action(action);
+    end_fake_file_write_capture();
+    ok &= check(action == 0 && fake_write_capture_bytes == 3U &&
+                    memcmp(fake_write_capture, "16\n", 3U) == 0,
+                "Battery action was not published across early handoff");
     (void)handle_back();
 
     selection = 5U;

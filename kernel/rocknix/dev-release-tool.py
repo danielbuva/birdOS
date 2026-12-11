@@ -258,6 +258,7 @@ HOST_ONLY_SOURCE_TESTS: dict[str, tuple[str, ...]] = {
     "bird-bench.py": ("test-bird-bench.py",),
     "bird-usb.sh": ("test-bird-usb-host.sh",),
     "kernel/rocknix/usb-screen-off-charge.py": ("test-bird-usb-host.sh",),
+    "kernel/rocknix/usb-battery-policy.py": ("test-bird-usb-host.sh",),
     "firmware/mac-install-bird-uboot.sh": ("test-mac-install-bird-uboot.sh",),
     "firmware/mac-install-no-raid6-benchmark-pair.sh": (
         "test-no-raid6-benchmark-pair-build.py",

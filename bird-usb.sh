@@ -33,6 +33,8 @@ Usage: ./bird-usb.sh COMMAND [ARGUMENTS]
   try --undo        Unmount the live test files
   setup-screen-off-charge
                      Install screen-off charging support for the next boot
+  setup-battery-settings
+                     Install or upgrade the Tools > Battery charge policy
   card              Reboot into card mode and wait for the verified volumes
   eject             Eject the verified card so the device restarts
   reboot            Reboot the device over USB
@@ -276,6 +278,19 @@ cat >"$stage/activate.py"
 ' <"$helper"
 }
 
+setup_battery_settings() {
+	helper=$ROOT/kernel/rocknix/usb-battery-policy.py
+	[ -f "$helper" ] && [ ! -L "$helper" ] || fail 'battery policy helper is missing or unsafe'
+	ssh_batch '
+set -eu
+umask 077
+stage=$(mktemp -d /run/bird-battery-install.XXXXXX)
+trap '\''rm -f "$stage/policy.py"; rmdir "$stage"'\'' EXIT
+cat >"$stage/policy.py"
+/usr/bin/python3 -I -B "$stage/policy.py" install
+' <"$helper"
+}
+
 try_files() (
 	export LC_ALL=C
 	for file do
@@ -402,13 +417,14 @@ case "$command" in
 	setup)
 		case "$#:${1:-}" in 0:|1:--remove) setup_key "$@" ;; *) fail 'usage: setup [--remove]' ;; esac
 		;;
-	status|doctor|snapshot|setup-screen-off-charge|card|eject|reboot|--help)
+	status|doctor|snapshot|setup-screen-off-charge|setup-battery-settings|card|eject|reboot|--help)
 		[ "$#" -eq 0 ] || fail "$command takes no arguments"
 		case "$command" in
 			status) status ;;
 			doctor) doctor ;;
 			snapshot) snapshot ;;
 			setup-screen-off-charge) setup_screen_off_charge ;;
+			setup-battery-settings) setup_battery_settings ;;
 			card) enter_card_mode ;;
 			eject) eject_card ;;
 			reboot) reboot_command 'systemctl --no-block start reboot.target' ;;
