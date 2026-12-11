@@ -118,6 +118,7 @@ copy_source() {
 
 mkdir -p "$TEMPLATE/kernel/rocknix" "$TEMPLATE/firmware" "$TEMPLATE/launcher"
 for SOURCE_PATH in \
+	bird-usb.sh \
 	dev-build-and-deploy.sh \
 	DEV_WORKFLOW.md \
 	bird-device-contract.tsv \
@@ -127,6 +128,7 @@ for SOURCE_PATH in \
 	launcher/bird-launcher.c \
 	launcher/bird-input-tester.c \
 	launcher/bird-pidwait.c \
+	launcher/bird-card-keys.c \
 	launcher/bird-powerstate.c \
 	launcher/bird-device-contract.h \
 	launcher/catalog.generated.h \
@@ -646,12 +648,13 @@ sys.modules[spec.name] = module
 assert spec.loader is not None
 spec.loader.exec_module(module)
 assert module.all_component_groups() == set(module.COMPONENT_HOST_TESTS)
-assert len(module.BROAD_PRODUCT_HOST_TESTS) == 70
+assert len(module.BROAD_PRODUCT_HOST_TESTS) == 72
 assert "test-dev-build-and-deploy.sh" in module.BROAD_PRODUCT_HOST_TESTS
 assert module.COMPONENT_HOST_TESTS["runtime:capture-boot-state.sh"] == (
     "test-stock-root-unit-ordering.sh",
 )
 expected_host_only = {
+    "bird-usb.sh": ("test-bird-usb-host.sh",),
     "firmware/mac-install-bird-uboot.sh": ("test-mac-install-bird-uboot.sh",),
     "firmware/mac-install-no-raid6-benchmark-pair.sh": (
         "test-no-raid6-benchmark-pair-build.py",
