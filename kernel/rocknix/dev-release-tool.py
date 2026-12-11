@@ -1995,13 +1995,17 @@ def classify_path(path: str) -> tuple[str, set[str]]:
             return ("supported", {"device-contract"})
     full_only = {
         "build-and-deploy.sh",
-        "build-launcher-object.sh",
-        "rebuild-library.command",
         "firmware/mac-update-rocknix-stock-root-v6.sh",
     }
     if path in full_only or path.startswith("kernel/rocknix/source/") or path.startswith("kernel/rocknix/patches/"):
         return ("full-release-only", set())
     return ("unsupported", set())
+
+
+def retired_path(root: pathlib.Path, path: str) -> bool:
+    """Return whether an unsupported path was removed from the working tree."""
+    source = root / path
+    return not source.exists() and not source.is_symlink()
 
 
 def all_component_groups() -> set[str]:
@@ -3178,6 +3182,8 @@ class Workflow:
             elif classification == "reviewed-workflow-extraction":
                 if not (self.root / path).is_file() or sha256_file(self.root / path) != SAFE_COMPAT_HELPER_EXTRACTION_SHA256:
                     unsupported.append(f"{path}:full-release-only")
+            elif classification == "unsupported" and retired_path(self.root, path):
+                continue
             elif classification in {"unsupported", "full-release-only"}:
                 unsupported.append(f"{path}:{classification}")
         if (
@@ -3292,6 +3298,10 @@ class Workflow:
                 }:
                     docs_tests.append("kernel/rocknix/tests/test-bird-local-binary.sh")
             elif classification in {"documentation", "test", "workflow", "host-only"}:
+                docs_tests.append(path)
+            elif classification == "unsupported" and retired_path(self.root, path):
+                # A removed path that feeds no dev component cannot change any
+                # dev-current byte; it is recorded like a removed host-only file.
                 docs_tests.append(path)
             elif classification == "reviewed-workflow-extraction":
                 source = self.root / path

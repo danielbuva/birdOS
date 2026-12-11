@@ -8,8 +8,8 @@ readiness boundaries and content handoff are documented in
 [`kernel/rocknix/build-stock-root-compat.sh`](../kernel/rocknix/build-stock-root-compat.sh).
 
 The active build compiles this source twice: once for the retained initramfs
-launcher and once for final-root recovery. It does not use the committed
-relocatable object or the old `S03birdlauncher` muOS installer. The original
+launcher and once for final-root recovery. The old committed relocatable
+object and `S03birdlauncher` muOS installer were removed on 2026-12-11. The original
 initramfs process remains the normal menu/input owner across `switch_root`; the
 final-root supervisor adopts it, monitors child exit and first-frame readiness,
 and starts a replacement only when required. Content executes outside the
@@ -162,12 +162,12 @@ the current media library: 51 Listen items, five Read items and eight Watch
 items. v14 compiles both the game and media records into the executable; neither
 catalog is read from the card or regenerated during boot.
 
-Regenerate the complete cache and stage it on an inserted card by double-clicking
-`Rebuild birdOS Library.command` on the Mac Desktop, or run:
-
-```sh
-./rebuild-library.command /Volumes/BIRD-DATA
-```
+Regenerate the header and inventory from the mounted card with
+`./generate-launcher-catalog.sh <card>/ROMS`, then deploy them through
+`./dev-build-and-deploy.sh --changed` (see `DEV_WORKFLOW.md`). The old muOS
+`rebuild-library.command`, committed `bird-launcher.o` and the optional
+emulator/core payloads it staged were removed on 2026-12-11; read them at
+commit `977a864`.
 
 The generator can still build a narrow diagnostic manifest by passing it as the
 second argument to `generate-launcher-catalog.sh`. The full system view is now

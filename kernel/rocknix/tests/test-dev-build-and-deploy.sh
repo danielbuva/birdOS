@@ -1234,6 +1234,21 @@ grep -q 'bird-network.sh (deployed/source-path removal requires full release)' \
 [ "$(tree_digest "$BIRD")" = "$BEFORE" ]
 pass 'removing an existing deployed source requires the full release workflow'
 
+new_case retired-legacy-source
+printf '#!/bin/sh\n# retired legacy helper\n' >"$REPO/legacy-helper.sh"
+git -C "$REPO" add legacy-helper.sh
+git -C "$REPO" commit -q -m 'add legacy helper'
+initialize_dev
+git -C "$REPO" rm -q legacy-helper.sh
+BEFORE=$(tree_digest "$BIRD")
+run_dev --changed >"$CASE_ROOT/retired.out" 2>"$CASE_ROOT/retired.err" || {
+	cat "$CASE_ROOT/retired.err" >&2
+	fail 'removing a retired unsupported source was rejected'
+}
+grep -q 'No supported payload component changed' "$CASE_ROOT/retired.out"
+[ "$(tree_digest "$BIRD")" = "$BEFORE" ]
+pass 'removing a retired unsupported source does not require a full release'
+
 # Dirty production-tool bytes are not represented by HEAD, so the transition
 # guidance must first require committing the intended source authority.
 new_case dirty-production-tooling-guidance

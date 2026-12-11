@@ -2,8 +2,8 @@
 
 **Status:** this is the historical muOS userspace-reduction record. These
 checksum-gated card installers are not the active ROCKNIX stock-root runtime.
-See [`ACTIVE_PATH.md`](../ACTIVE_PATH.md) for the current integration and
-[`docs/history/README.md`](../docs/history/README.md) for the history index.
+See [`ACTIVE_PATH.md`](../../ACTIVE_PATH.md) for the current integration and
+[`docs/history/README.md`](README.md) for the history index.
 
 This directory replaces generic post-menu services only after a measured,
 checksum-gated hardware proof. The permanent target is a reproducible rootfs;

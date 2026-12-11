@@ -27,10 +27,10 @@ not supported deployment alternatives. The authoritative current path is
   muOS handoffs, catalogue experiments and transition to the persistent
   initramfs process. The launcher source remains active; most staged delivery
   descriptions in that document are historical.
-- [`userspace/README.md`](../../userspace/README.md) records checksum-gated muOS
+- [`MUOS_USERSPACE.md`](MUOS_USERSPACE.md) records checksum-gated muOS
   service experiments. These card-side installers are not the active ROCKNIX
   stock-root integration.
-- [`storage/README.md`](../../storage/README.md) records the corresponding muOS
+- [`MUOS_STORAGE.md`](MUOS_STORAGE.md) records the corresponding muOS
   mount, bind and card-installer experiments.
 - [`firmware/README.md`](../../firmware/README.md) records muOS firmware,
   bootloader, brightness, power-key and clean-root investigations. Its measured
@@ -40,10 +40,10 @@ not supported deployment alternatives. The authoritative current path is
   rejected Android-handoff/mainline attempt.
 - [`kernel/SOURCE_AUDIT.md`](../../kernel/SOURCE_AUDIT.md) records the dated
   vendor-4.9 source gap that motivated the source-complete ROCKNIX route.
-- [`kernel/rocknix/clean-root/README.md`](../../kernel/rocknix/clean-root/README.md)
+- [`CLEAN_ROOT.md`](CLEAN_ROOT.md)
   and the v5 sections of [`kernel/rocknix/README.md`](../../kernel/rocknix/README.md)
-  record the permanent-initramfs clean-root experiment now retained only as the
-  boot fallback and as architecture evidence.
+  record the permanent-initramfs clean-root experiment, retained only as
+  architecture evidence.
 - [`kernel/rocknix/README.md`](../../kernel/rocknix/README.md) is the long
   chronological ROCKNIX source-kernel, clean-root and stock-root record. Its
   stock-root v6.22 result is the immediate physical predecessor of the current
@@ -56,3 +56,13 @@ Trace it from the complete active builder and candidate manifest first. Old
 version numbers, paths and checksums are intentionally retained where they are
 part of a dated result; only text claiming to describe the *current* system is
 expected to match [`ACTIVE_PATH.md`](../../ACTIVE_PATH.md).
+
+## Removed legacy files
+
+On 2026-12-11 the muOS-era and clean-root scripts, card installers, launcher
+object, font stubs, optional emulator/core binaries, mainline/vendor kernel
+build scripts and their payload checksums were removed from the tree. None of
+them was used by `build-and-deploy.sh`, `dev-build-and-deploy.sh`,
+`bird-usb.sh` or the host tests. The records above still name them; read them
+at commit `977a864` (the last commit that contained them), for example
+`git show 977a864:rebuild-library.command`.

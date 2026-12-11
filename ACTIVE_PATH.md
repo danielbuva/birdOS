@@ -103,10 +103,10 @@ SHA, immutable release ID, manifest digest, device-contract digest and
 catalogue digest. Live measurements are acquired and sealed outside the source
 tree before any optional import under `measurements/`.
 
-Generated files below `kernel/work/` are build results, not source. The
-committed `launcher/bird-launcher.o`, old card-side installers and historical
-payload checksums do not participate in the active stock-root build unless the
-complete builder names them explicitly.
+Generated files below `kernel/work/` are build results, not source. The old
+committed `launcher/bird-launcher.o`, card-side installers and historical
+payload checksums were removed from the tree on 2026-12-11; see
+[`docs/history/README.md`](docs/history/README.md#removed-legacy-files).
 
 ## Pinned compatibility base
 
