@@ -2456,7 +2456,7 @@ start_cleanup_guard() {
 					8>&- 9>&- 2>/dev/null) || return 1
 				case "$ACTIVE" in
 					inactive|failed) ;;
-					'')
+					"")
 						LOAD=$(timeout 3s systemctl show --property=LoadState --value "$COMPOSITOR_UNIT" \
 							8>&- 9>&- 2>/dev/null) || return 1
 						[ "$LOAD" = not-found ] || return 1
