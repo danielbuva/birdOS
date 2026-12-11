@@ -2033,6 +2033,10 @@ def classify_path(path: str) -> tuple[str, set[str]]:
     }
     if path.startswith("kernel/rocknix/kiosk/"):
         return ("full-release-only", set())
+    # Kernel trim fragments and the HDMI-off DTB tool change KERNEL/dtb.img,
+    # which only a canonical release builds.
+    if path.startswith("kernel/rocknix/trim/"):
+        return ("full-release-only", set())
     if path in full_only or path.startswith("kernel/rocknix/source/") or path.startswith("kernel/rocknix/patches/"):
         return ("full-release-only", set())
     return ("unsupported", set())

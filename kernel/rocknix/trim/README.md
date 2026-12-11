@@ -67,13 +67,18 @@ driver binds every enabled node of the display graph as one component group,
 and the stock DTB enables the HDMI encoder. Without `DRM_SUN8I_DW_HDMI`, or
 with it as a module that loads late, the internal panel would stay blank or
 wait. The driver does skip disabled nodes, so
-[`make-hdmi-off-dtb.sh`](make-hdmi-off-dtb.sh) builds a test DTB
-(`70040b08…`) that disables the HDMI encoder, PHY, TV TCON, connector and
-HDMI sound card; the panel then binds alone. Whether that helps anyone is
-unmeasured: the muOS-era kernel spent about 9 ms on HDMI/CEC init plus a few
-ms registering the HDMI sound card, and HDMI-off cannot shrink the kernel as
-long as the HDMI-on DTB needs the drivers built in. Measure boot-to-usable,
-idle power and RAM with it before offering it as an option.
+[`make-hdmi-off-dtb.py`](make-hdmi-off-dtb.py) derives an HDMI-off DTB
+(`e6458c1f…`, pure Python, pinned both ways) that disables the HDMI encoder,
+PHY, TV TCON, connector and HDMI sound card; the panel then binds alone. The
+muOS-era kernel spent about 9 ms on HDMI/CEC init plus a few ms registering the
+HDMI sound card, and dani counts 10 ms as worth it, so **HDMI-off is the release
+default**: `build-stock-root-compat.sh` installs the HDMI-off DTB unless
+`BIRD_HDMI=on` (`./build-and-deploy.sh --release --hdmi`). Because the next
+build's source is the active release, the builder accepts either DTB there and
+`--restore` rebuilds the exact shipping DTB when HDMI goes back on. The
+manifest's `dtb.img` input record describes the card's DTB (provider suffix
+`+bird-hdmi-off-v1`). HDMI-off cannot shrink the kernel while the HDMI-on DTB
+needs the drivers built in. The saving is still unmeasured on the device.
 
 Not trimmed yet, for later rounds: BPF (systemd uses it for device cgroups),
 netfilter, `LOG_BUF_SHIFT`, IPv6. Each is worth less than 1% of the frame or
@@ -145,8 +150,8 @@ Cloud-built artifacts are in the project files under `kernel-trim/`:
    appears, if the module is in SYSTEM).
 3. HDMI-off measurement: boot the same kernel with `dtb-hdmi-off.dtb` in
    place of `dtb.img` and compare boot-to-usable, idle power (untethered) and
-   `MemAvailable` against the stock DTB. If the gain is not measurable, drop
-   the variant and keep HDMI always on.
+   `MemAvailable` against the stock DTB. HDMI-off is already the release
+   default (dani: 10 ms is worth it); the measurement fills in the real number.
 4. Canonical: on the Mac, run the build command above twice into `-a`/`-b`
    output directories and `cmp` the Images (no sudo). Then add a
    `source-trim1` kernel authority to `build-and-deploy.sh` modeled on

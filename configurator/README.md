@@ -39,7 +39,8 @@ birdOS has not tested it; shown with a pill), `planned` (shown, not selectable),
 
 HDMI is not a pack but a DTB choice: `bird-config.json` records
 `"dtb": "hdmi-on"` or `"hdmi-off"`, and the image builder installs the matching
-DTB (`kernel/rocknix/trim/make-hdmi-off-dtb.sh` builds the HDMI-off one). The
+DTB (`kernel/rocknix/trim/make-hdmi-off-dtb.py` derives the HDMI-off one; a
+canonical release ships it unless built with `./build-and-deploy.sh --hdmi`). The
 drivers stay built in for the HDMI-on DTB; the saving is skipped probe work,
 estimated at about 10 ms from muOS-era traces and not yet measured. Only Full
 ticks it.

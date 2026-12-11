@@ -10,6 +10,8 @@ KERNEL_AUTHORITY=stock
 REQUESTED_RELEASE_ID=
 DRY_RUN=0
 DEVICE=0
+# HDMI output is a DTB choice; --hdmi ships the HDMI-on DTB (default off).
+BIRD_HDMI=off
 HOST_TEST_MODE=${BIRD_BUILD_DEPLOY_HOST_TEST_MODE:-0}
 ARCHIVE_REPOSITORY=${BIRD_RELEASE_ARCHIVE_REPOSITORY:-danielbuva/birdOS-release-archive}
 RUN_TEMP=
@@ -32,7 +34,7 @@ ROTATION_SELECTOR_TEMP=
 usage() {
 	cat <<'EOF'
 Usage:
-  ./build-and-deploy.sh --release [--source-kernel-parity|--builtin-input-kernel|--single-gpio-read-kernel|--single-input-sync-kernel|--changed-input-sync-kernel|--fixed-gpio-fastpath-kernel|--irq-buttons-kernel|--irq-buttons-lz4-kernel|--no-raid6-benchmark-kernel|--deferred-wifi-kernel|--fixed-xor-kernel] [--release-id ID] [--dry-run]
+  ./build-and-deploy.sh --release [--source-kernel-parity|--builtin-input-kernel|--single-gpio-read-kernel|--single-input-sync-kernel|--changed-input-sync-kernel|--fixed-gpio-fastpath-kernel|--irq-buttons-kernel|--irq-buttons-lz4-kernel|--no-raid6-benchmark-kernel|--deferred-wifi-kernel|--fixed-xor-kernel] [--hdmi] [--release-id ID] [--dry-run]
   ./build-and-deploy.sh --profile [--release-id ID] [--dry-run]
   ./build-and-deploy.sh --help
 
@@ -41,6 +43,8 @@ Modes:
   --profile       Build with BIRD_LAUNCHER_PROFILE=profile.
 
 Options:
+  --hdmi          Ship the HDMI-on DTB. By default the release ships the DTB
+                  with HDMI output disabled, which skips HDMI setup at boot.
   --release-id ID Use ID as the preferred immutable release ID. If that ID is
                   already present on the card or in the GitHub archive, a
                   timestamped unused ID is selected.
@@ -205,6 +209,7 @@ while [ "$#" -gt 0 ]; do
 			;;
 		--dry-run) [ "$DRY_RUN" -eq 0 ] || fail '--dry-run was supplied more than once'; DRY_RUN=1 ;;
 		--device) DEVICE=1 ;;
+		--hdmi) BIRD_HDMI=on ;;
 		--help|-h) usage; exit 0 ;;
 		--) shift; [ "$#" -eq 0 ] || fail 'positional arguments are not supported'; break ;;
 		-*) fail "unknown option: $1" ;;
@@ -1872,7 +1877,7 @@ run_builder_preflight() {
 		CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
 		OFFICIAL_INIT="$OFFICIAL_INIT" \
 		JOYPAD="$JOYPAD" INIT_BUSYBOX="$INIT_BUSYBOX" \
-		BIRD_KERNEL_AUTHORITY="$KERNEL_AUTHORITY" \
+		BIRD_KERNEL_AUTHORITY="$KERNEL_AUTHORITY" BIRD_HDMI="$BIRD_HDMI" \
 		SOURCE_KERNEL_AUTHORITY_RECORD="$SOURCE_KERNEL_AUTHORITY_RECORD" \
 		PORTMASTER_ARCHIVE="$PORTMASTER_ARCHIVE" "$BUILDER"
 		return
@@ -1884,7 +1889,7 @@ run_builder_preflight() {
 		SYSTEM_TREE="$SYSTEM_TREE" OUTPUT="$OUTPUT" CLANG="$CLANG" LLD="$LLD" \
 		READELF="$READELF" \
 		OFFICIAL_INIT="$OFFICIAL_INIT" JOYPAD="$JOYPAD" INIT_BUSYBOX="$INIT_BUSYBOX" \
-		BIRD_KERNEL_AUTHORITY="$KERNEL_AUTHORITY" \
+		BIRD_KERNEL_AUTHORITY="$KERNEL_AUTHORITY" BIRD_HDMI="$BIRD_HDMI" \
 		SOURCE_KERNEL_AUTHORITY_RECORD="$SOURCE_KERNEL_AUTHORITY_RECORD" \
 		PORTMASTER_ARCHIVE="$PORTMASTER_ARCHIVE" "$BUILDER"
 	)
@@ -2008,7 +2013,7 @@ run_builder() {
 		SYSTEM_TREE="$SYSTEM_TREE" OUTPUT="$OUTPUT" CLANG="$CLANG" LLD="$LLD" \
 		READELF="$READELF" \
 		OFFICIAL_INIT="$OFFICIAL_INIT" JOYPAD="$JOYPAD" INIT_BUSYBOX="$INIT_BUSYBOX" \
-		BIRD_KERNEL_AUTHORITY="$KERNEL_AUTHORITY" \
+		BIRD_KERNEL_AUTHORITY="$KERNEL_AUTHORITY" BIRD_HDMI="$BIRD_HDMI" \
 		SOURCE_KERNEL_AUTHORITY_RECORD="$SOURCE_KERNEL_AUTHORITY_RECORD" \
 		PORTMASTER_ARCHIVE="$PORTMASTER_ARCHIVE" "$BUILDER"
 		return
@@ -2020,7 +2025,7 @@ run_builder() {
 		CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
 		OFFICIAL_INIT="$OFFICIAL_INIT" \
 		JOYPAD="$JOYPAD" INIT_BUSYBOX="$INIT_BUSYBOX" \
-		BIRD_KERNEL_AUTHORITY="$KERNEL_AUTHORITY" \
+		BIRD_KERNEL_AUTHORITY="$KERNEL_AUTHORITY" BIRD_HDMI="$BIRD_HDMI" \
 		SOURCE_KERNEL_AUTHORITY_RECORD="$SOURCE_KERNEL_AUTHORITY_RECORD" \
 		PORTMASTER_ARCHIVE="$PORTMASTER_ARCHIVE" "$BUILDER"
 	)

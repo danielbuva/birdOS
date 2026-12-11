@@ -30,6 +30,12 @@ LLD=${LLD:-/opt/homebrew/opt/lld/bin/ld.lld}
 READELF=${READELF:-/opt/homebrew/opt/llvm/bin/llvm-readelf}
 
 KERNEL_AUTHORITY=${BIRD_KERNEL_AUTHORITY:-stock}
+# HDMI output is a DTB choice (kernel/rocknix/trim/README.md): off by default,
+# because the sun4i display group then binds the panel without probing HDMI.
+BIRD_HDMI=${BIRD_HDMI:-off}
+case "$BIRD_HDMI" in on|off) ;; *) printf 'error: BIRD_HDMI must be on or off\n' >&2; exit 1 ;; esac
+HDMI_DTB_TOOL=$ROOT/kernel/rocknix/trim/make-hdmi-off-dtb.py
+HDMI_OFF_DTB_SHA=e6458c1fc25cfeeeab3d496443df647b44fad8179175b5a198a5b6e1a49397a2
 case "$KERNEL_AUTHORITY" in
 	stock)
 		KERNEL_SHA=af4e75cb30b097ee5764764eb056d686bc00c6bd03fefece26b0ebbaa7fbb673
@@ -357,7 +363,13 @@ if [ "$KERNEL_AUTHORITY" != stock ]; then
 		fail 'source-kernel authority changed'
 fi
 [ "$(sha256 "$SOURCE/KERNEL")" = "$KERNEL_SHA" ] || fail 'release KERNEL changed'
-[ "$(sha256 "$SOURCE/dtb.img")" = "$DTB_SHA" ] || fail 'release DTB changed'
+# The card source is the active release, so it may carry either DTB variant.
+SOURCE_DTB_SHA=$(sha256 "$SOURCE/dtb.img")
+case "$SOURCE_DTB_SHA" in
+	"$DTB_SHA") ;;
+	"$HDMI_OFF_DTB_SHA") is_regular_file "$HDMI_DTB_TOOL" || fail 'HDMI DTB tool missing' ;;
+	*) fail 'release DTB changed' ;;
+esac
 # A pruned SYSTEM (build-pruned-system.sh) stands in for the accepted one only
 # when its record names that accepted input and the current prune policy.
 if [ -n "${BIRD_PRUNED_SYSTEM_RECORD:-}" ]; then
@@ -491,7 +503,18 @@ OUTPUT="$OUTPUT" OFFICIAL_INIT="$OFFICIAL_INIT" JOYPAD="$JOYPAD" \
 	"$ROOT/kernel/rocknix/build-stock-root-early-initramfs.sh"
 
 cp -fp "$SOURCE/KERNEL" "$OUTPUT/card/KERNEL"
-cp -fp "$SOURCE/dtb.img" "$OUTPUT/card/dtb.img"
+if [ "$BIRD_HDMI" = on ]; then CARD_DTB_SHA=$DTB_SHA; else CARD_DTB_SHA=$HDMI_OFF_DTB_SHA; fi
+rm -f "$OUTPUT/card/dtb.img"
+if [ "$SOURCE_DTB_SHA" = "$CARD_DTB_SHA" ]; then
+	cp -fp "$SOURCE/dtb.img" "$OUTPUT/card/dtb.img"
+elif [ "$BIRD_HDMI" = off ]; then
+	python3 "$HDMI_DTB_TOOL" "$SOURCE/dtb.img" "$OUTPUT/card/dtb.img" >/dev/null || \
+		fail 'HDMI-off DTB derivation failed'
+else
+	python3 "$HDMI_DTB_TOOL" --restore "$SOURCE/dtb.img" "$OUTPUT/card/dtb.img" >/dev/null || \
+		fail 'HDMI-on DTB restoration failed'
+fi
+chmod "$(file_mode "$SOURCE/dtb.img")" "$OUTPUT/card/dtb.img"
 cp -fp "$ROOT/kernel/rocknix/stock-root/post-flash.sh" \
 	"$OUTPUT/card/post-flash.sh"
 cp -fp "$ROOT/kernel/rocknix/stock-root/mount-storage.sh" \
@@ -641,7 +664,7 @@ chmod 0644 "$OUTPUT/card/bird/bird-suspend-policy.generated.sh" \
 	fail 'fixed controller profile mode changed'
 
 [ "$(sha256 "$OUTPUT/card/KERNEL")" = "$KERNEL_SHA" ] || fail 'copied KERNEL changed'
-[ "$(sha256 "$OUTPUT/card/dtb.img")" = "$DTB_SHA" ] || fail 'copied DTB changed'
+[ "$(sha256 "$OUTPUT/card/dtb.img")" = "$CARD_DTB_SHA" ] || fail 'copied DTB changed'
 grep -q 'runemu.sh' "$OUTPUT/card/bird/run-content.sh" || fail 'ROCKNIX dispatcher missing'
 grep -Fq '/storage/roms/A2600/*)' "$OUTPUT/card/bird/run-content.sh" || \
 	fail 'canonical ROM provider mapping missing'
@@ -1464,9 +1487,12 @@ fi
 	printf 'input\tKERNEL\t%s\t%s\t%s\t%s\n' \
 		"$(file_mode "$SOURCE/KERNEL")" "$(file_bytes "$SOURCE/KERNEL")" \
 		"$KERNEL_SHA" "$KERNEL_PROVIDER"
+	# The record describes the card's DTB, which post-flash re-hashes.
+	if [ "$BIRD_HDMI" = on ]; then CARD_DTB_PROVIDER=$DTB_PROVIDER
+	else CARD_DTB_PROVIDER="$DTB_PROVIDER+bird-hdmi-off-v1"; fi
 	printf 'input\tdtb.img\t%s\t%s\t%s\t%s\n' \
-		"$(file_mode "$SOURCE/dtb.img")" "$(file_bytes "$SOURCE/dtb.img")" \
-		"$DTB_SHA" "$DTB_PROVIDER"
+		"$(file_mode "$OUTPUT/card/dtb.img")" "$(file_bytes "$OUTPUT/card/dtb.img")" \
+		"$CARD_DTB_SHA" "$CARD_DTB_PROVIDER"
 	printf 'input\tROCKNIX-SYSTEM\t%s\t%s\t%s\t%s\n' \
 		"$(file_mode "$SYSTEM_SOURCE")" "$(file_bytes "$SYSTEM_SOURCE")" \
 		"$SYSTEM_SHA" "$SYSTEM_PROVIDER"
