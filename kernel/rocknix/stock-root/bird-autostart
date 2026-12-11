@@ -10,6 +10,7 @@ AUTOSTART_ROOT=${BIRD_AUTOSTART_ROOT:-/usr/lib/autostart}
 CUSTOM_ROOT=${BIRD_CUSTOM_ROOT:-/storage/.config/autostart}
 BOOTLOG=${BIRD_BOOTLOG:-/var/log/boot.log}
 USB_LINK_KEYS=${BIRD_USB_KEYS:-/storage/bird-data/Bird/dev/authorized_keys}
+PREWARM_FLAG=${BIRD_PREWARM_FLAG:-/storage/bird-data/Bird/dev/prewarm-retroarch}
 
 log_failure() {
 	printf 'Bird autostart step failed: %s status=%s\n' "$1" "$2" \
@@ -57,6 +58,19 @@ if [ -d "$CUSTOM_ROOT" ]; then
 fi
 
 run_step cpu-governor "$FLASH_ROOT/bird-fixed-performance.sh" governor
+
+# Optional first-launch readiness probe (A/B via the developer flag): page the
+# RetroArch and Mesa images into cache at idle priority so the first game of the
+# boot does not wait on squashfs decompression. Off by default until measured.
+if [ -e "$PREWARM_FLAG" ]; then
+	(
+		nice -n 19 cat /usr/bin/retroarch /usr/lib/libgallium-*.so \
+			/usr/lib/libEGL_mesa.so.0 /usr/lib/libgbm.so.1 \
+			>/dev/null 2>&1
+		printf 'Bird prewarm complete uptime=%s\n' \
+			"$(cut -d ' ' -f 1 /proc/uptime)" >>"$BOOTLOG"
+	) &
+fi
 
 # Developer SSH over USB exists only while the owner's key is on the card.
 if [ -s "$USB_LINK_KEYS" ]; then

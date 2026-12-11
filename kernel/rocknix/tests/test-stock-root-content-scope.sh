@@ -1955,7 +1955,7 @@ assert "pipewire-pulse.service" in services
 # first compositor, network, or content-scope acquisition must remain behind
 # the successful guard/lease handshake in the top-level dispatch path.
 dispatch = source.index("if ! start_cleanup_guard; then", guard_end)
-first_sway = source.index("start_sway", dispatch)
+first_sway = source.index("start_display_and_services", dispatch)
 assert dispatch < first_sway
 PY
 
@@ -3160,5 +3160,92 @@ if signal_scope TERM; then STATUS=0; else STATUS=$?; fi
 printf '%s\n' 'scope activity snapshot: healthy observations 2 -> 1 manager command; identity/error cases PASS'
 EOF_TEST
 sh "$TMP/scope-snapshot-test.sh" "$SNAPSHOT_FUNCTIONS" "$TMP/scope-snapshot-events"
+
+# RetroArch sessions drive KMS directly; every other provider, an opt-out
+# flag, or a compositor still owned by another session keeps the Sway path.
+# The Sway path overlaps service preparation between request and readiness.
+DISPLAY_FUNCTIONS=$TMP/display-path-functions.sh
+python3 - "$RUNNER" "$DISPLAY_FUNCTIONS" <<'PY'
+from pathlib import Path
+import sys
+
+source = Path(sys.argv[1]).read_text()
+start = source.index("select_display_path() {")
+end = source.index("\nstop_sway() {", start)
+tuple_start = source.index("rocknix_tuple() {")
+tuple_end = source.index("\n}\n", tuple_start) + 3
+Path(sys.argv[2]).write_text(
+    source[start:end] + "\n" + source[tuple_start:tuple_end] + "\n")
+PY
+bash -n "$DISPLAY_FUNCTIONS"
+cat >"$TMP/display-path-test.sh" <<'EOF_TEST'
+#!/bin/bash
+set -eu
+. "$1"
+CASE_DIR=$2
+EVENTS=$CASE_DIR/events
+mkdir -p "$CASE_DIR"
+RETROARCH_SWAY_FLAG=$CASE_DIR/retroarch-sway
+SWAY_SOCKET=$CASE_DIR/sway.sock
+SWAY_OWNER=$CASE_DIR/sway.owner
+content_stage() { printf 'stage-%s\n' "$1" >>"$EVENTS"; }
+start_sway_request() { printf '%s\n' sway-request >>"$EVENTS"; }
+wait_sway_ready() { printf '%s\n' sway-wait >>"$EVENTS"; }
+ensure_content_services() { printf '%s\n' services >>"$EVENTS"; }
+
+expect_path() {
+	EXPECTED=$1
+	SESSION_MODE=$2
+	KIND=$3
+	HOST_PATH=$4
+	select_display_path
+	if [ "$DISPLAY_PATH" != "$EXPECTED" ]; then
+		printf 'display path %s for %s %s %s, expected %s\n' \
+			"$DISPLAY_PATH" "$SESSION_MODE" "$KIND" "$HOST_PATH" \
+			"$EXPECTED" >&2
+		exit 1
+	fi
+}
+
+expect_path kms content 1 /storage/roms/SNES/game.sfc
+expect_path kms content 2 /storage/roms/DREAMCAST/game.chd
+expect_path kms content 5 /storage/roms/GBA/game.gba
+expect_path sway content 1 /storage/roms/PSP/game.iso
+expect_path sway content 1 /storage/roms/NDS/game.nds
+expect_path sway content 1 /storage/roms/OPENBOR/game.pak
+expect_path sway content 1 /storage/roms/UNKNOWN/game.bin
+expect_path sway content 3 /storage/roms/ports/Game.sh
+expect_path sway content 6 /storage/media/VIDEO/clip.mp4
+expect_path sway portmaster '' ''
+: >"$RETROARCH_SWAY_FLAG"
+expect_path sway content 1 /storage/roms/SNES/game.sfc
+rm -f "$RETROARCH_SWAY_FLAG"
+printf '%s\n' other-session >"$SWAY_OWNER"
+expect_path sway content 1 /storage/roms/SNES/game.sfc
+rm -f "$SWAY_OWNER"
+python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.bind(sys.argv[1])' \
+	"$SWAY_SOCKET"
+expect_path sway content 1 /storage/roms/SNES/game.sfc
+rm -f "$SWAY_SOCKET"
+
+: >"$EVENTS"
+DISPLAY_PATH=kms
+start_display_and_services
+[ "$(tr '\n' ' ' <"$EVENTS")" = \
+	'stage-kms-direct stage-services-start services ' ]
+
+: >"$EVENTS"
+DISPLAY_PATH=sway
+start_display_and_services
+[ "$(tr '\n' ' ' <"$EVENTS")" = \
+	'stage-sway-start-request sway-request stage-services-start services sway-wait ' ]
+
+: >"$EVENTS"
+ensure_content_services() { printf '%s\n' services-fail >>"$EVENTS"; return 1; }
+if start_display_and_services; then exit 1; fi
+! grep -q '^sway-wait$' "$EVENTS"
+printf '%s\n' 'display path: RetroArch KMS, Sway fallbacks, overlapped services PASS'
+EOF_TEST
+bash "$TMP/display-path-test.sh" "$DISPLAY_FUNCTIONS" "$TMP/display-path"
 
 printf '%s\n' 'stock-root content-scope tests: PASS'
