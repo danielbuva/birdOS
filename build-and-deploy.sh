@@ -1710,6 +1710,10 @@ archive_and_remove_retired_release() {
 		RETIRED_SYSTEM_PRESENT=1
 	fi
 	ARCHIVE_TAG=card-$RETIRED_ID
+	# GitHub never lets a deleted immutable release's tag be used again, and the
+	# bare base ID is the one that recurs, so its tag also names the content.
+	[ "$RETIRED_ID" != "$BASE_RELEASE_ID" ] || \
+		ARCHIVE_TAG=$ARCHIVE_TAG-$(sha256 "$RETIRED_DIR/deploy-manifest.tsv" | cut -c1-12)
 	ARCHIVE_ASSET=birdOS-RG34XX-SP-$RETIRED_ID.tar
 	ARCHIVE_MANIFEST_ASSET=$RETIRED_ID.deploy-manifest.tsv
 	ARCHIVE_CHECKSUM_ASSET=$RETIRED_ID.SHA256SUMS
