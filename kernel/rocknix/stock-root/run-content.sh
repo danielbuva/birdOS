@@ -192,6 +192,8 @@ RESOURCE_LOCK_PATH=
 SESSION_LOCK=/run/bird/content-session.lock
 SESSION_LOCK_HELD=0
 SWAY_OWNER=/run/bird/sway-owner
+RETROARCH_CONFIG=${BIRD_RETROARCH_CONFIG:-/storage/.config/retroarch/retroarch.cfg}
+OSD_TARGET=${BIRD_OSD_TARGET:-/run/bird/osd-target}
 RETROARCH_SWAY_FLAG=${BIRD_RETROARCH_SWAY_FLAG:-/storage/bird-data/Bird/dev/retroarch-sway}
 DISPLAY_PATH=sway
 NETWORK_OWNER=/run/bird/network-owner
@@ -481,9 +483,36 @@ select_display_path() {
 	DISPLAY_PATH=kms
 }
 
+# RetroArch shows Bird's volume/brightness messages itself on the KMS path:
+# while it is DRM master no other process can put pixels on any plane. Its UDP
+# command interface (SHOW_MSG) carries them. The key is persistent, so after
+# the first launch this is a read-only check with no card write.
+set_retroarch_key() {
+	RA_KEY=$1
+	RA_VALUE=$2
+	[ -f "$RETROARCH_CONFIG" ] || return 1
+	grep -Fqx "$RA_KEY = \"$RA_VALUE\"" "$RETROARCH_CONFIG" && return 0
+	if grep -q "^$RA_KEY = " "$RETROARCH_CONFIG"; then
+		sed -i "s/^$RA_KEY = .*/$RA_KEY = \"$RA_VALUE\"/" "$RETROARCH_CONFIG"
+	else
+		printf '%s = "%s"\n' "$RA_KEY" "$RA_VALUE" >>"$RETROARCH_CONFIG"
+	fi
+}
+
+prepare_retroarch_osd() {
+	set_retroarch_key network_cmd_enable true &&
+		set_retroarch_key network_cmd_port 55355 &&
+		printf '%s\n' retroarch >"$OSD_TARGET" || {
+			printf '%s\n' 'Bird RetroArch OSD commands unavailable'
+			rm -f "$OSD_TARGET" 2>/dev/null || :
+		}
+	return 0
+}
+
 start_display_and_services() {
 	if [ "$DISPLAY_PATH" = kms ]; then
 		content_stage kms-direct
+		prepare_retroarch_osd
 		content_stage services-start
 		ensure_content_services
 		return $?
@@ -2316,6 +2345,7 @@ cleanup_runtime() {
 		running|failed) return 1 ;;
 	esac
 	CLEANUP_STATE=running
+	[ -z "${OSD_TARGET:-}" ] || rm -f "$OSD_TARGET" 2>/dev/null || :
 	# Once foreground reconciliation begins, ordinary signals cannot turn it
 	# into an asynchronous handoff. SIGKILL still activates the external guard.
 	trap '' INT TERM HUP
