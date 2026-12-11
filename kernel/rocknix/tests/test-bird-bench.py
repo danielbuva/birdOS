@@ -422,5 +422,84 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(sample["processes"], record["processes"])
 
 
+class ShutdownTests(unittest.TestCase):
+    LOG = """Bird shutdown requested boot_id=0123abcd mode=fast uptime=40.10
+Bird fixed shutdown save start uptime=40.13
+config stage=compare result=unchanged
+Bird fixed shutdown save ready uptime=40.145
+"""
+
+    def test_device_log_offsets_and_mode(self):
+        parsed = BENCH["parse_shutdown_log"](self.LOG)
+        self.assertEqual(parsed["device_mode"], "fast")
+        self.assertEqual(parsed["metrics"], dict(device_checkpoint_start=30.0,
+                                                 device_checkpoint_ready=45.0))
+        self.assertEqual(BENCH["parse_shutdown_log"]("")["metrics"], {})
+
+    def test_link_watch_keeps_last_answer_and_stops_after_silence(self):
+        now = [0.0]
+        answers = iter([True, True, True, False, False, False, False])
+
+        def clock():
+            return now[0]
+
+        def probe():
+            now[0] += 0.25
+            return next(answers, False)
+
+        watch = BENCH["LinkWatch"](probe=probe, clock=clock, interval=0, dead_after=0.5)
+        watch.run()
+        self.assertTrue(watch.gone.is_set())
+        self.assertEqual(watch.last_alive, 0.75)
+
+    def test_sample_uses_mac_clock_and_restores_fast_path(self):
+        calls = []
+
+        def usb(*args, script=None, timeout=30):
+            calls.append(list(args))
+            command = args[1]
+            if command == f"cat {BENCH['BOOT_ID']}":
+                out = "old-boot-id\\n"
+            elif command.startswith("cat /storage/bird-data/Bird/log/shutdown-old-boot.log"):
+                out = self_log
+            else:
+                out = ""
+            return subprocess.CompletedProcess(args, 0, stdout=out)
+
+        self_log = self.LOG.replace("mode=fast", "mode=ordered")
+
+        class Watch:
+            def __init__(self):
+                self.last_alive = 10.4
+                self.gone = __import__("threading").Event()
+                self.gone.set()
+
+            def start(self):
+                pass
+
+        class Request:
+            stdout = iter(["bird dev request=reboot uptime=40.09\\n"])
+
+            def __init__(self, argv, **_):
+                calls.append(argv[1:])
+
+            def wait(self):
+                return 0
+
+        stamps = iter([1.0, 10.0])
+        globals_ = BENCH["shutdown_sample"].__globals__
+        with patch.dict(globals_, usb=usb, wait_for_boot=lambda previous, timeout: "new"), \
+                patch.object(globals_["subprocess"], "Popen", Request):
+            sample = BENCH["shutdown_sample"]("reboot", "ordered", 30, watch_factory=Watch,
+                                              clock=lambda: next(stamps))
+        self.assertEqual(sample["metrics"]["shutdown"], 400.0)
+        self.assertEqual(sample["label"], "reboot-ordered")
+        self.assertEqual(sample["device_mode"], "ordered")
+        flag = BENCH["ORDERED_SHUTDOWN_FLAG"]
+        self.assertIn(["ssh", f"mkdir -p {flag.rsplit('/', 1)[0]} && : >{flag}"], calls)
+        self.assertIn(["ssh", "exec /flash/bird/supervisor.sh --request-reboot"], calls)
+        self.assertIn(["ssh", f"rm -f {flag}"], calls)
+
+
 if __name__ == "__main__":
     unittest.main()

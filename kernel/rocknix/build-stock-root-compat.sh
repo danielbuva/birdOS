@@ -1413,10 +1413,19 @@ if grep -Eq 'systemctl --no-block (poweroff|reboot)$' \
 fi
 grep -Fq '/usr/bin/timeout --signal=TERM --kill-after=1s 3s' \
 	"$OUTPUT/card/bird/supervisor.sh" || fail 'bounded poweroff client missing'
-if grep -q 'systemctl .*--force.*poweroff' \
+# Fast shutdown runs the config checkpoint itself, then a single-force
+# power-off (systemd-shutdown still kills, syncs and unmounts). A double force
+# would skip unmounting, and the checkpoint must precede the request.
+if grep -Eq 'systemctl .*(--force --force|-ff)' \
 	"$OUTPUT/card/bird/supervisor.sh"; then
-	fail 'forced poweroff bypass returned'
+	fail 'unmount-skipping double-force poweroff returned'
 fi
+grep -Fq 'systemctl --force poweroff' "$OUTPUT/card/bird/supervisor.sh" || \
+	fail 'fast poweroff request missing'
+grep -Fq '"$SAVE_CONFIG_PROGRAM" || :' "$OUTPUT/card/bird/supervisor.sh" || \
+	fail 'fast shutdown config checkpoint missing'
+grep -Fq 'ORDERED_SHUTDOWN_FLAG=${BIRD_ORDERED_SHUTDOWN_FLAG:-/storage/bird-data/Bird/dev/ordered-shutdown}' \
+	"$OUTPUT/card/bird/supervisor.sh" || fail 'ordered shutdown dev flag missing'
 grep -q '^TimeoutStartSec=15s$' \
 	"$OUTPUT/card/bird/bird-save-config.service" || fail 'bounded shutdown checkpoint missing'
 grep -q '^ExecStart=/flash/bird/bird-save-config.sh$' \

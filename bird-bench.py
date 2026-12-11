@@ -10,11 +10,13 @@ import os
 from pathlib import Path
 import re
 import signal
+import socket
 import statistics
 import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 ROOT = Path(__file__).resolve().parent
@@ -361,6 +363,121 @@ def collect_boot_clock():
     return sample
 
 
+# Shutdown (Stage 12 L2). Every endpoint is on the Mac clock: the request
+# line arrives over USB SSH, and the device's kernel answers a TCP probe to a
+# closed port with a reset until the USB gadget dies in device_shutdown(),
+# a few ms before power-off. No device-side process has to survive.
+DEVICE_IP = "10.55.0.1"
+PROBE_PORT = 1
+ORDERED_SHUTDOWN_FLAG = "/storage/bird-data/Bird/dev/ordered-shutdown"
+SUPERVISOR = "/flash/bird/supervisor.sh"
+SHUTDOWN_LOG_DIR = "/storage/bird-data/Bird/log"
+
+
+def probe_alive(timeout=0.02):
+    """True while the device kernel answers on the USB network (RST or accept)."""
+    try:
+        with socket.create_connection((DEVICE_IP, PROBE_PORT), timeout=timeout):
+            return True
+    except ConnectionRefusedError:
+        return True
+    except OSError:
+        return False
+
+
+class LinkWatch(threading.Thread):
+    """Poll the device every few ms and keep the last time it answered."""
+
+    def __init__(self, probe=probe_alive, clock=time.monotonic, interval=0.002, dead_after=0.5,
+                 limit=120):
+        super().__init__(daemon=True)
+        self.probe, self.clock, self.interval = probe, clock, interval
+        self.dead_after, self.limit = dead_after, limit
+        self.last_alive = None
+        self.gone = threading.Event()
+
+    def run(self):
+        started = self.clock()
+        while self.clock() - started < self.limit:
+            now = self.clock()
+            if self.probe():
+                self.last_alive = self.clock()
+            elif self.last_alive is not None and now - self.last_alive >= self.dead_after:
+                self.gone.set()
+                return
+            time.sleep(self.interval)
+
+
+def parse_shutdown_log(text):
+    """Device-side shutdown milestones in ms after the request (CLOCK_BOOTTIME)."""
+    found = {}
+    patterns = dict(
+        requested=r"^Bird shutdown requested .*uptime=([0-9.]+)$",
+        checkpoint_start=r"^Bird fixed shutdown save start uptime=([0-9.]+)$",
+        checkpoint_ready=r"^Bird fixed shutdown save ready uptime=([0-9.]+)$",
+    )
+    for line in text.splitlines():
+        for name, pattern in patterns.items():
+            match = re.match(pattern, line)
+            if match and name not in found:
+                found[name] = float(match[1])
+    mode = re.search(r"^Bird shutdown requested .*mode=(\w+)", text, re.M)
+    metrics = {}
+    if "requested" in found:
+        for name in ("checkpoint_start", "checkpoint_ready"):
+            if name in found:
+                metrics[f"device_{name}"] = round((found[name] - found["requested"]) * 1000, 3)
+    return dict(metrics=metrics, device_mode=mode[1] if mode else None)
+
+
+def shutdown_sample(action, mode, timeout, watch_factory=LinkWatch, clock=time.monotonic):
+    previous = require_success(usb("ssh", f"cat {BOOT_ID}")).strip()
+    if not previous:
+        raise RuntimeError("device returned an empty boot_id before shutdown")
+    flag = (f"mkdir -p {ORDERED_SHUTDOWN_FLAG.rsplit('/', 1)[0]} && : >{ORDERED_SHUTDOWN_FLAG}"
+            if mode == "ordered" else f"rm -f {ORDERED_SHUTDOWN_FLAG}")
+    require_success(usb("ssh", flag))
+    watch = watch_factory()
+    watch.start()
+    deadline = clock() + 5
+    while watch.last_alive is None:
+        if clock() > deadline:
+            raise RuntimeError(f"no answer from {DEVICE_IP}:{PROBE_PORT} before the request")
+        time.sleep(0.01)
+    program = os.environ.get("BIRD_BENCH_USB", str(ROOT / "bird-usb.sh"))
+    request = subprocess.Popen([program, "ssh", f"exec {SUPERVISOR} --request-{action}"],
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL, text=True, errors="replace")
+    accepted = None
+    lines = []
+    for line in request.stdout:
+        stamp = clock()
+        lines.append(line.rstrip("\n"))
+        if accepted is None and line.startswith("bird dev request="):
+            accepted = stamp
+    request.wait()
+    if accepted is None:
+        raise RuntimeError("the device never acknowledged the request: "
+                           + (" | ".join(lines) or "no output"))
+    if not watch.gone.wait(60):
+        raise RuntimeError("the device kept answering for 60 s after the request")
+    link_gone = watch.last_alive
+    if action == "poweroff":
+        print("bird-bench: device is off; press the power key to start it again",
+              file=sys.stderr)
+    new_boot = wait_for_boot(previous, timeout)
+    if mode == "ordered":
+        # Never leave the device on the slow path after a measurement.
+        require_success(usb("ssh", f"rm -f {ORDERED_SHUTDOWN_FLAG}"))
+    log = usb("ssh", f"cat {SHUTDOWN_LOG_DIR}/shutdown-{previous[:8]}.log").stdout
+    device = parse_shutdown_log(log)
+    metrics = dict(shutdown=round((link_gone - accepted) * 1000, 3), **device["metrics"])
+    return dict(schema_version=1, kind="shutdown", label=f"{action}-{mode}",
+                boot_id=previous, next_boot_id=new_boot, valid=True, missing=[],
+                device_mode=device["device_mode"], request_output=lines, metrics=metrics,
+                host_utc=datetime.now(timezone.utc).isoformat())
+
+
 def summarize(values):
     values = sorted(values)
     if len(values) == 1:
@@ -386,7 +503,7 @@ def print_report(datasets):
         identities = {
             (sample["kind"], sample.get("release_id"), sample.get("manifest_sha256"),
              sample.get("kernel_release"),
-             sample.get("label") if sample["kind"] == "mem" else None)
+             sample.get("label") if sample["kind"] in ("mem", "shutdown") else None)
             for sample in valid
         }
         unique_boots = [sample["boot_id"] for sample in valid if sample["kind"] == "boot"
@@ -416,7 +533,7 @@ def print_report(datasets):
         summary = {key: summarize(values) for key, values in metrics.items()}
         summaries.append(summary)
         for (kind, _, name), stats in summary.items():
-            unit = "ms" if kind == "boot" else "KiB"
+            unit = "KiB" if kind == "mem" else "ms"
             fields = " ".join(f"{key}={value:.12g}" for key, value in stats.items())
             print(f"  {name} [{unit}] {fields}")
     if len(summaries) == 2:
@@ -427,7 +544,7 @@ def print_report(datasets):
         for kind, label, name in common:
             a = first[kind, label, name]["median"]
             b = second[kind, label, name]["median"]
-            unit = "ms" if kind == "boot" else "KiB"
+            unit = "KiB" if kind == "mem" else "ms"
             print(f"  {name} [{unit}] first={a:.12g} second={b:.12g} difference={b - a:+.12g}")
     return has_errors
 
@@ -438,7 +555,7 @@ def read_samples(path):
 
 
 def run_collection(args):
-    kind = "mem" if args.command == "mem" else "boot"
+    kind = args.command if args.command in ("mem", "shutdown") else "boot"
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
     directory = args.out if args.out is not None else ROOT / "kernel/work/bench" / stamp
     directory.mkdir(parents=True, exist_ok=True)
@@ -447,8 +564,10 @@ def run_collection(args):
     status = 0
     try:
         with path.open("a", encoding="utf-8") as output:
-            for _ in range(args.n if args.command == "boot" else 1):
-                if args.command == "boot":
+            for _ in range(args.n if args.command in ("boot", "shutdown") else 1):
+                if args.command == "shutdown":
+                    sample = shutdown_sample(args.action, args.mode, args.timeout)
+                elif args.command == "boot":
                     previous = require_success(usb("ssh", f"cat {BOOT_ID}")).strip()
                     if not previous:
                         raise RuntimeError("device returned an empty boot_id before reboot")
@@ -494,13 +613,24 @@ def main(argv=None):
     commands.add_parser("boot-clock", help="sample CNTVCT_EL0 and CLOCK_BOOTTIME as JSON")
     mem = commands.add_parser("mem", help="snapshot memory use")
     mem.add_argument("--label", default="menu-idle")
-    for command in (boot, single, mem):
+    shutdown = commands.add_parser(
+        "shutdown", help="request the menu's power-off or reboot and time it to link loss")
+    shutdown.add_argument("-n", type=int, default=1, help="number of requests (default 1)")
+    shutdown.add_argument("--action", choices=("reboot", "poweroff"), default="reboot",
+                          help="reboot runs unattended; poweroff needs the power key each time")
+    shutdown.add_argument("--mode", choices=("fast", "ordered"), default="fast",
+                          help="fast is the default path; ordered walks poweroff.target")
+    shutdown.add_argument("--timeout", type=seconds, default=300,
+                          help="wait for the next boot in seconds (default 300)")
+    for command in (boot, single, mem, shutdown):
         command.add_argument("--out", type=Path, metavar="DIR")
     report = commands.add_parser("report", help="summarize JSONL files")
     report.add_argument("files", type=Path, nargs="+")
     args = parser.parse_args(argv)
     if args.command == "boot" and (args.n < 1 or args.timeout == 0):
         boot.error("-n and --timeout must be greater than zero")
+    if args.command == "shutdown" and (args.n < 1 or args.timeout == 0):
+        shutdown.error("-n and --timeout must be greater than zero")
     try:
         if args.command == "report":
             return int(print_report([(path, read_samples(path)) for path in args.files]))

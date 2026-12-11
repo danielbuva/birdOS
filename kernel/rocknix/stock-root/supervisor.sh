@@ -76,10 +76,20 @@ read_single_line_file() {
 	} <"$path"
 }
 
+# Development entry (bird-bench.py shutdown): run only the launcher's
+# power-off or reboot request, exactly as the menu would, and report to the
+# caller's stdout instead of the supervisor log.
+REQUEST_MODE=
+case "${1:-}" in
+	--request-poweroff) REQUEST_MODE=poweroff ;;
+	--request-reboot) REQUEST_MODE=reboot ;;
+esac
+
 mkdir -p /run/bird "$LOG_DIR"
 IFS= read -r BOOT_ID_FULL </proc/sys/kernel/random/boot_id || BOOT_ID_FULL=
 BOOT_ID=${BOOT_ID_FULL:0:8}
 [ -n "$BOOT_ID" ] || BOOT_ID=unknown
+if [ -z "$REQUEST_MODE" ]; then
 OLD_BOOT_ID=
 [ ! -r "$LOG_BOOT_ID" ] || IFS= read -r OLD_BOOT_ID <"$LOG_BOOT_ID" || :
 if [ "$OLD_BOOT_ID" != "$BOOT_ID" ]; then
@@ -104,6 +114,7 @@ exec >>"$LOG" 2>&1
 printf 'bird supervisor boot_id=%s release_id=%s start uptime=' \
 	"$BOOT_ID" "$RELEASE_ID"
 uptime_now
+fi
 
 supervisor_signal() {
 	printf 'bird supervisor signal=%s uptime=' "$1"
@@ -124,15 +135,72 @@ reboot_client() {
 		systemctl --no-block start reboot.target
 }
 
+# Fast shutdown (Stage 12 L2/L2p). Nothing runs in content when the launcher
+# asks for power-off, so the only state worth an orderly step is the config
+# checkpoint that bird-save-config.service ran from shutdown.target. Run that
+# checkpoint here, then ask the manager for a forced power-off: systemd skips
+# stopping each unit but systemd-shutdown still kills every process, syncs,
+# unmounts or remounts read-only, and detaches the storage loop device before
+# the kernel powers off. Touch ORDERED_SHUTDOWN_FLAG to walk the whole
+# poweroff.target again (ABBA timing runs) without a rebuild.
+ORDERED_SHUTDOWN_FLAG=${BIRD_ORDERED_SHUTDOWN_FLAG:-/storage/bird-data/Bird/dev/ordered-shutdown}
+SAVE_CONFIG_PROGRAM=${BIRD_SAVE_CONFIG_PROGRAM:-/flash/bird/bird-save-config.sh}
+BACKLIGHT_POWER=${BIRD_BACKLIGHT_POWER:-/sys/class/backlight/backlight/bl_power}
+SHUTDOWN_MODE=
+
+select_shutdown_mode() {
+	if [ -e "$ORDERED_SHUTDOWN_FLAG" ]; then
+		SHUTDOWN_MODE=ordered
+	else
+		SHUTDOWN_MODE=fast
+	fi
+}
+
+backlight_power() {
+	# FB_BLANK_POWERDOWN (4) turns the panel light off at once without
+	# touching the saved brightness level; 0 (unblank) restores it.
+	[ -w "$BACKLIGHT_POWER" ] || return 0
+	printf '%s\n' "$1" >"$BACKLIGHT_POWER" 2>/dev/null || :
+}
+
+fast_checkpoint() {
+	# The script logs its own stages to the shutdown log. Its failure must not
+	# keep the device on: the previous checkpoint stays intact by design.
+	[ -x "$SAVE_CONFIG_PROGRAM" ] || return 0
+	/usr/bin/timeout --signal=TERM --kill-after=1s 15s \
+		"$SAVE_CONFIG_PROGRAM" || :
+}
+
+fast_poweroff_client() {
+	fast_checkpoint
+	/usr/bin/timeout --signal=TERM --kill-after=1s 3s \
+		systemctl --force poweroff
+}
+
+fast_reboot_client() {
+	fast_checkpoint
+	/usr/bin/timeout --signal=TERM --kill-after=1s 3s \
+		systemctl --force reboot
+}
+
 request_reboot() {
 	local result
-	if reboot_client; then
+	select_shutdown_mode
+	printf 'bird reboot requested mode=%s uptime=' "$SHUTDOWN_MODE"
+	uptime_now
+	if [ "$SHUTDOWN_MODE" = fast ]; then
+		backlight_power 4
+		fast_reboot_client
+	else
+		reboot_client
+	fi
+	result=$?
+	if [ "$result" -eq 0 ]; then
 		printf 'bird reboot dispatch ready uptime='
 		uptime_now
 		exit 0
-	else
-		result=$?
 	fi
+	backlight_power 0
 	printf 'bird reboot dispatch failed result=%s; resuming launcher uptime=' \
 		"$result"
 	uptime_now
@@ -141,19 +209,28 @@ request_reboot() {
 
 request_poweroff() {
 	local result
+	select_shutdown_mode
+	# Perceived shutdown ends when the light goes out: do it before any I/O.
+	[ "$SHUTDOWN_MODE" = ordered ] || backlight_power 4
 	{
-		printf 'Bird shutdown requested boot_id=%s uptime=' "$BOOT_ID"
+		printf 'Bird shutdown requested boot_id=%s mode=%s uptime=' \
+			"$BOOT_ID" "$SHUTDOWN_MODE"
 		uptime_now
 	} >"$SHUTDOWN_LOG"
-	if poweroff_client; then
+	if [ "$SHUTDOWN_MODE" = fast ]; then
+		fast_poweroff_client
+	else
+		poweroff_client
+	fi
+	result=$?
+	if [ "$result" -eq 0 ]; then
 		{
 			printf 'Bird shutdown dispatch ready boot_id=%s uptime=' "$BOOT_ID"
 			uptime_now
 		} >>"$SHUTDOWN_LOG"
 		exit 0
-	else
-		result=$?
 	fi
+	backlight_power 0
 	printf 'Bird shutdown dispatch failed boot_id=%s exit=%s uptime=' \
 		"$BOOT_ID" "$result" >>"$SHUTDOWN_LOG"
 	uptime_now >>"$SHUTDOWN_LOG"
@@ -162,6 +239,18 @@ request_poweroff() {
 	uptime_now
 	return "$result"
 }
+
+if [ -n "$REQUEST_MODE" ]; then
+	exec 2>&1
+	printf 'bird dev request=%s uptime=' "$REQUEST_MODE"
+	uptime_now
+	if [ "$REQUEST_MODE" = poweroff ]; then
+		request_poweroff
+	else
+		request_reboot
+	fi
+	exit "$?"
+fi
 
 content_process_identity_status() {
 	local pid=$1 expected_start=$2 record tail state

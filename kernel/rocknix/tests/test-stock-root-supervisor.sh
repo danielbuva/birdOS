@@ -262,4 +262,100 @@ grep -Fq 'wait_content_cleanup' "$SUPERVISOR"
 grep -Fq 'early_launcher_adoptable' "$SUPERVISOR"
 grep -Fq 'retire_early_launcher' "$SUPERVISOR"
 
+# Fast shutdown: backlight off first, the config checkpoint before the
+# single-force request, ordered poweroff.target when the dev flag exists, and
+# the light restored when the request fails so the launcher can resume.
+SHUTDOWN_FUNCTIONS=$TMP/shutdown-functions.sh
+awk '
+	/^ORDERED_SHUTDOWN_FLAG=/ {print; next}
+	/^SAVE_CONFIG_PROGRAM=/ {print; next}
+	/^BACKLIGHT_POWER=/ {print; next}
+	/^uptime_now\(\) \{/,/^}/ {print; next}
+	/^poweroff_client\(\) \{/,/^}/ {print; next}
+	/^reboot_client\(\) \{/,/^}/ {print; next}
+	/^select_shutdown_mode\(\) \{/,/^}/ {print; next}
+	/^backlight_power\(\) \{/,/^}/ {print; next}
+	/^fast_checkpoint\(\) \{/,/^}/ {print; next}
+	/^fast_poweroff_client\(\) \{/,/^}/ {print; next}
+	/^fast_reboot_client\(\) \{/,/^}/ {print; next}
+	/^request_reboot\(\) \{/,/^}/ {print; next}
+	/^request_poweroff\(\) \{/,/^}/ {print; next}
+' "$SUPERVISOR" >"$SHUTDOWN_FUNCTIONS"
+FAKE_BIN=$TMP/fake-bin
+EVENTS=$TMP/shutdown-events
+mkdir -p "$FAKE_BIN"
+cat >"$FAKE_BIN/systemctl" <<'FAKE'
+#!/bin/sh
+printf 'systemctl %s\n' "$*" >>"$BIRD_TEST_EVENTS"
+exit "${BIRD_TEST_SYSTEMCTL_STATUS:-0}"
+FAKE
+cat >"$TMP/save-config" <<'FAKE'
+#!/bin/sh
+printf 'save bl_power=%s\n' "$(cat "$BIRD_TEST_BL_POWER")" >>"$BIRD_TEST_EVENTS"
+exit "${BIRD_TEST_SAVE_STATUS:-0}"
+FAKE
+chmod +x "$FAKE_BIN/systemctl" "$TMP/save-config"
+run_shutdown_case() (
+	export PATH="$FAKE_BIN:$PATH" BIRD_TEST_EVENTS="$EVENTS" \
+		BIRD_TEST_BL_POWER="$TMP/bl_power" \
+		BIRD_ORDERED_SHUTDOWN_FLAG="$TMP/ordered-shutdown" \
+		BIRD_SAVE_CONFIG_PROGRAM="$TMP/save-config" \
+		BIRD_BACKLIGHT_POWER="$TMP/bl_power" \
+		BIRD_UPTIME_PATH="$TMP/uptime"
+	BOOT_ID=deadbeef
+	SHUTDOWN_LOG=$TMP/shutdown.log
+	# shellcheck source=/dev/null
+	. "$SHUTDOWN_FUNCTIONS"
+	"$@"
+)
+printf '12.50 1.00\n' >"$TMP/uptime"
+reset_shutdown_case() {
+	: >"$EVENTS"
+	printf '0\n' >"$TMP/bl_power"
+	rm -f "$TMP/ordered-shutdown"
+}
+
+reset_shutdown_case
+(run_shutdown_case request_poweroff) >/dev/null
+[ "$(cat "$EVENTS")" = "save bl_power=4
+systemctl --force poweroff" ]
+grep -Fq 'Bird shutdown requested boot_id=deadbeef mode=fast uptime=12.50' \
+	"$TMP/shutdown.log"
+grep -Fq 'Bird shutdown dispatch ready boot_id=deadbeef' "$TMP/shutdown.log"
+
+# A failed checkpoint still powers off; the previous checkpoint is intact.
+reset_shutdown_case
+(BIRD_TEST_SAVE_STATUS=1 run_shutdown_case request_poweroff) >/dev/null
+grep -Fqx 'systemctl --force poweroff' "$EVENTS"
+
+# A refused request lights the panel again and returns to the launcher.
+reset_shutdown_case
+status=0
+BIRD_TEST_SYSTEMCTL_STATUS=5 run_shutdown_case request_poweroff \
+	>"$TMP/out" || status=$?
+[ "$status" -eq 5 ]
+[ "$(cat "$TMP/bl_power")" = 0 ]
+grep -Fq 'bird shutdown dispatch failed result=5; resuming launcher' "$TMP/out"
+
+reset_shutdown_case
+: >"$TMP/ordered-shutdown"
+(run_shutdown_case request_poweroff) >/dev/null
+[ "$(cat "$EVENTS")" = 'systemctl --no-block start poweroff.target' ]
+[ "$(cat "$TMP/bl_power")" = 0 ]
+grep -Fq 'mode=ordered' "$TMP/shutdown.log"
+
+reset_shutdown_case
+(run_shutdown_case request_reboot) >/dev/null
+[ "$(cat "$EVENTS")" = "save bl_power=4
+systemctl --force reboot" ]
+reset_shutdown_case
+: >"$TMP/ordered-shutdown"
+(run_shutdown_case request_reboot) >/dev/null
+[ "$(cat "$EVENTS")" = 'systemctl --no-block start reboot.target' ]
+
+# The development entry runs only the request and never rotates logs.
+grep -Fq -- '--request-poweroff) REQUEST_MODE=poweroff ;;' "$SUPERVISOR"
+grep -Fq -- '--request-reboot) REQUEST_MODE=reboot ;;' "$SUPERVISOR"
+grep -Fqx 'if [ -z "$REQUEST_MODE" ]; then' "$SUPERVISOR"
+
 printf '%s\n' 'stock-root supervisor tests passed'
