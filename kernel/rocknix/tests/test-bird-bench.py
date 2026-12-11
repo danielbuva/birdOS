@@ -59,6 +59,29 @@ sys.exit(status)
 
 
 class BootParsingTests(unittest.TestCase):
+    def test_sd_times_ignore_other_slots_and_reject_rescans(self):
+        device = {}
+        exec(BENCH["DEVICE_COLLECTOR"], device)
+        read = device["sd_milestones"]
+        log = """\
+[    0.200100] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB
+[    0.201959] sunxi-mmc 4020000.mmc: initialized, max. request size: 16384 KB
+[    0.231000] mmc1: new high speed SDIO card at address 0001
+[    0.249629] mmc0: new high speed SDXC card at address 59b4
+[    0.250383] mmcblk0: mmc0:59b4 EFAQK 477 GiB
+[    0.253556]  mmcblk0: p1 p4 < p5 p6 >
+"""
+        with patch("subprocess.check_output") as output:
+            for kind in ("SD", "SDHC", "SDXC"):
+                output.return_value = log.replace("SDXC", kind)
+                self.assertEqual(read(), [201959, 249629, 253556])
+            for bad in ("", log + log.splitlines()[-1], log.replace("mmc0:", "mmc2:"),
+                        log.replace("0.249629", "0.290000"), log.replace("SDXC", "SDIO")):
+                output.return_value = bad
+                self.assertIsNone(read())
+            output.side_effect = PermissionError
+            self.assertIsNone(read())
+
     def test_application_readiness_is_independent_of_launcher_and_storage(self):
         parse = BENCH["parse_boot"]
         self.assertEqual(parse(SAMPLE_LOG, CONTRACT)["metrics"],
@@ -373,6 +396,22 @@ class TransportTests(unittest.TestCase):
 
     def read_boots(self):
         return BENCH["read_samples"](self.root / "boot.jsonl")
+
+    def test_sd_report_requires_complete_series(self):
+        cmd, status, body, prefix = self.collection("a")
+        body = json.dumps(dict(json.loads(body), sd_milestones_us=[201959, 249629, 253556]))
+        code, out, _ = self.run_bench(["boot-sample"], [(cmd, status, body, prefix)])
+        self.assertEqual(code, 0)
+        self.assertIn("sd_host_to_partitions [ms] n=1 median=51.597", out)
+        row, = self.read_boots()
+        older = dict(kind="boot", boot_id="b", release_id="test", kernel_release="test-kernel",
+                     **BENCH["parse_boot"](SAMPLE_LOG))
+        buffer = io.StringIO()
+        with redirect_stdout(buffer):
+            self.assertFalse(BENCH["print_report"]([("series", [row, older])]))
+        self.assertIn("SD milestones unavailable", buffer.getvalue())
+        self.assertNotIn("sd_host [ms]", buffer.getvalue())
+        self.assertIn("usable [ms] n=2", buffer.getvalue())
 
     def test_ctrl_c_keeps_completed_sample(self):
         plan = [

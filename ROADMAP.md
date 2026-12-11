@@ -2671,10 +2671,16 @@ frame, return, shutdown, HDMI hardware and the canonical mount-time wiring
 still need a separate physical gate. The new manifest path requires a
 canonical release. No promotion or change in boot authority.
 
-**SD boot slot.** In control boot `788ef5f7-2e00-406b-889e-43e8c5106be6`
-the controller logged at 201.959 ms, SDXC at 249.629 ms, mmcblk0 at
-250.383 ms and partitions at 253.556 ms. This overlaps other work,
-including the path to the 271 ms usable frame. The [host candidate](kernel/rocknix/trim/README.md#sd-only-boot-slot-experiment)
+**SD boot slot.** Five distinct USB reboot samples on the installed
+control after cleanup (same card) gave median controller initialization
+at 208.510 ms, SDXC registration at 250.470 ms and partition listing
+at 255.499 ms. The median paired interval was 47.309 ms (45.753–49.579).
+The usable frame was at 262 ms, storage at 1935 ms and application
+readiness at 9570 ms, all medians. `bird-bench.py` reads these SD
+milestones from existing kernel messages after boot. The interval includes
+required initialization and overlaps other kernel work.
+
+The [host candidate](kernel/rocknix/trim/README.md#sd-only-boot-slot-experiment)
 restricts TF1 to SD memory. Measure controller to partitions, usable,
 storage and application times on both display trees and multiple cards
 before admitting new DTB hashes. Keep live card initialization and verify

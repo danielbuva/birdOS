@@ -32,6 +32,7 @@ LOG_SOURCE = (
     "final-root replacements to stock-root-supervisor.log."
 )
 BOOT_METRICS = ("launcher_start", "input_ready", "usable", "storage_ready")
+SD_METRICS = ("sd_host", "sd_card", "sd_partitions", "sd_host_to_partitions")
 MEMINFO_KEYS = (
     "MemTotal", "MemFree", "MemAvailable", "Cached", "Slab", "SReclaimable",
     "SUnreclaim", "KernelStack", "PageTables",
@@ -108,6 +109,27 @@ def read_memory(proc):
     return dict(meminfo_kib=meminfo, processes=sorted(processes, key=lambda p: p["pid"]))
 
 
+def sd_milestones():
+    # Read existing printk timestamps after boot. Return only the times,
+    # never the card identifiers or unrelated kernel messages.
+    try:
+        log = subprocess.check_output(["dmesg"], text=True, errors="replace",
+                                      stderr=subprocess.DEVNULL, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    result = []
+    for pattern in (r"sunxi-mmc 4020000\.mmc: initialized,",
+                    r"mmc0: new .*SD(?:HC|XC)? card at address ",
+                    r"mmcblk0: p1\b"):
+        matches = re.findall(r"^\[\s*(\d+)\.(\d{6})\]\s+" + pattern, log, re.M)
+        # Never combine an initial boot with a later removal or rescan.
+        if len(matches) != 1:
+            return None
+        seconds, micros = matches[0]
+        result.append(int(seconds) * 1000000 + int(micros))
+    return result if result == sorted(result) else None
+
+
 def collect(proc):
     boot_id = (proc / "sys/kernel/random/boot_id").read_text().strip()
     if EXPECTED_BOOT is not None and boot_id != EXPECTED_BOOT:
@@ -140,6 +162,7 @@ def collect(proc):
                 ]
         except FileNotFoundError:
             sample["failed_autostart_steps"] = None
+        sample["sd_milestones_us"] = sd_milestones()
     state = subprocess.run(["systemctl", "is-system-running"], capture_output=True,
                            text=True).stdout.strip()
     failed = subprocess.check_output(
@@ -327,6 +350,10 @@ def collect_sample(kind, expected_boot=None, settle=0, label=None):
     if kind == "boot":
         sample.update(parse_boot(sample["launcher_log"], sample.get("application_contract")))
         sample["metrics"].update(parse_uboot_ticks(sample.get("uboot_ticks")))
+        sd = sample.get("sd_milestones_us")
+        if sd:
+            times = [*sd, sd[-1] - sd[0]]
+            sample["metrics"].update(zip(SD_METRICS, (us / 1000 for us in times)))
     else:
         processes = sample["processes"]
         totals = {f"total_{key}": sum(process[key] for process in processes)
@@ -580,6 +607,12 @@ def print_report(datasets):
                 print(f"  application_ready unavailable or malformed on {len(valid) - count} "
                       "boot(s). Increase --settle or check the application contract.")
                 summary.pop(("boot", None, "application_ready"), None)
+        if any("sd_milestones_us" in sample for sample in valid):
+            count = len(metrics.get(("boot", None, "sd_partitions"), []))
+            if count != len(valid):
+                print(f"  SD milestones unavailable or ambiguous on {len(valid) - count} boot(s).")
+                for name in SD_METRICS:
+                    summary.pop(("boot", None, name), None)
         summaries.append(summary)
         for (kind, _, name), stats in summary.items():
             unit = "KiB" if kind == "mem" else "ms"

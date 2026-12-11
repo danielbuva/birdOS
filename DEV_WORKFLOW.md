@@ -236,6 +236,15 @@ not a content frame. The collector never waits for that marker. If any valid
 boot lacks a complete marker, the report omits that metric for the series
 and retains the early timings. Use a longer `--settle` for that comparison.
 
+For TF1, `sd_host`, `sd_card` and `sd_partitions` are the existing kernel
+timestamps for host initialization, SD card registration and the first
+partition listing. `sd_host_to_partitions` is the elapsed interval between
+the first and last messages. Other work overlaps it. Compare the usable,
+storage and application milestones alongside it. The USB collector reads
+`dmesg` after boot and stores only the times. Missing, ambiguous or
+out-of-order events suppress SD statistics for the entire series. Keep
+different cards in separate series.
+
 Boot samples also record `failed_autostart_steps` from the current
 `/var/log/boot.log`. The report prints those failures and failed systemd
 units alongside the timings. Check both before accepting a run. These
