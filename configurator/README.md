@@ -288,3 +288,11 @@ For the color and none modes, the download README also gives
 `BIRD_BACKGROUND_COLOR=rrggbb`. That build fills the menu background directly in
 the launcher instead of reading `launcher-base.xrgb` (device timing not measured
 yet). It can't be combined with `BIRD_REUSE_UBOOT_FRAME=1`.
+
+## Feedback and theme requests
+
+The page links to GitHub issue forms in `.github/ISSUE_TEMPLATE/` (theme
+request, feature, problem, general feedback). Links prefill the `config` field
+with the page's share link and `release` with the latest release tag (GitHub
+issue forms prefill a field from a query parameter named after its `id`).
+Filing one needs a GitHub account.

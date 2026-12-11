@@ -1,0 +1,26 @@
+name: Theme request
+description: Ask for a built-in menu theme.
+title: "Theme: "
+labels: ["theme request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Themes change the menu's look. The configurator already lets you set your own background picture or a solid color; this form is for full built-in themes.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should it look like?
+      description: Colors, mood, layout, or anything it should feel like.
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: Pictures or references
+      description: Drag images in here, or paste links. Only use art you're allowed to share.
+  - type: input
+    id: config
+    attributes:
+      label: Configurator link
+      description: Filled in for you when you come from the birdOS page.

@@ -102,6 +102,11 @@
   .bg-tools { display: flex; gap: .8rem; align-items: center; margin-top: .6rem; flex-wrap: wrap; font-size: .9rem; color: var(--muted); }
   .bg-tools input[type=range] { flex: 1 1 8rem; accent-color: var(--accent); }
   .bg-tools[hidden] { display: none; }
+  .feedback { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .6rem; }
+  .feedback a { display: block; border: 1px solid var(--line); border-radius: 10px; padding: .6rem .75rem; color: inherit; }
+  .feedback a:hover { border-color: var(--accent); text-decoration: none; }
+  .feedback strong { display: block; color: var(--accent); }
+  .feedback span { display: block; color: var(--muted); font-size: .82rem; line-height: 1.35; margin-top: .1rem; }
   footer { margin-top: 2.5rem; color: var(--muted); font-size: .85rem; }
   footer a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 </style>
@@ -155,7 +160,17 @@
       <span>Drag the preview to move it.</span>
     </div>
     <p class="meta" id="bg-note">The menu covers the middle of the screen, so only the edges of the background show. Only those edges are stored and drawn.</p>
+    <p class="meta">Want a whole built-in theme? <a class="fb" data-template="theme-request.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=theme-request.yml">Request one</a>.</p>
   </section>
+
+  <h2 class="section" id="feedback-title">Tell us what you think</h2>
+  <p class="lede">Each link opens a short form on GitHub (a free account is needed). Your current build is attached for you.</p>
+  <div class="feedback" aria-labelledby="feedback-title">
+    <a class="fb" data-template="theme-request.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=theme-request.yml"><strong>Request a theme</strong><span>A built-in menu look you'd like.</span></a>
+    <a class="fb" data-template="feature.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=feature.yml"><strong>Suggest a feature</strong><span>Something birdOS should do.</span></a>
+    <a class="fb" data-template="bug.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=bug.yml"><strong>Report a problem</strong><span>Broken, slow, or surprising.</span></a>
+    <a class="fb" data-template="feedback.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=feedback.yml"><strong>General feedback</strong><span>Anything else on your mind.</span></a>
+  </div>
 
   <footer>
     <a href="https://github.com/danielbuva/birdOS">Source</a> ·
@@ -827,6 +842,18 @@
     (navigator.clipboard ? navigator.clipboard.writeText(location.href) : Promise.reject())
       .then(function () { b.textContent = "Copied"; }, function () { b.textContent = "Copy the address bar"; })
       .then(function () { setTimeout(function () { b.textContent = "Copy link"; }, 1800); });
+  });
+  // Feedback links: GitHub issue forms prefill fields by id from the query string.
+  function feedbackUrl(template) {
+    var q = new URLSearchParams({ template: template, config: location.href });
+    if (release && template !== "theme-request.yml" && template !== "feedback.yml") q.set("release", release.tag_name);
+    if (template === "feedback.yml") q.delete("config");
+    return "https://github.com/" + REPO + "/issues/new?" + q.toString();
+  }
+  document.querySelectorAll("a.fb").forEach(function (a) {
+    function update() { a.href = feedbackUrl(a.dataset.template); }
+    a.addEventListener("click", update); a.addEventListener("focus", update); a.addEventListener("mouseenter", update);
+    a.target = "_blank"; a.rel = "noopener";
   });
   window.addEventListener("hashchange", function () { if (catalog && !addMode) fromHash(); });
 

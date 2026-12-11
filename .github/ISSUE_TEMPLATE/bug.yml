@@ -1,0 +1,38 @@
+name: Problem report
+description: Something is broken, slow, or not what you expected.
+title: "Problem: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where?
+      options:
+        - Boot or shutdown
+        - Menu
+        - A game or emulator
+        - Music, movies or books
+        - Wi-Fi, Bluetooth or ports
+        - Configurator or download
+        - Something else
+  - type: input
+    id: release
+    attributes:
+      label: birdOS release
+      description: Shown on the birdOS page, or in bird-config.json on your card.
+  - type: input
+    id: config
+    attributes:
+      label: Configurator link
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Photos of the screen, the game and system, how often it happens.
