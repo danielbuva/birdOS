@@ -191,10 +191,13 @@ def measure(model: dict, inventory: pathlib.Path) -> None:
     rows = []
     for pid, prefixes in sorted(model["packs"].items()):
         hit = [(p, s) for p, s in files if any(matches(p, x) for x in prefixes)]
-        if prefixes and not hit:
+        # external_pack_bytes covers content outside SYSTEM (KOReader) and
+        # modules a newer kernel builds that this inventory still has built in.
+        if prefixes and not hit and pid not in model["external"]:
             raise SystemExit(f"pack {pid}: no inventory file matches {prefixes}")
         claimed.update(p for p, _ in hit)
-        rows.append((pid, sum(s for _, s in hit) + model["external"].get(pid, 0), len(hit)))
+        size = sum(s for _, s in hit) if prefixes and hit else model["external"].get(pid, 0)
+        rows.append((pid, size, len(hit)))
     is_pruned = prune_rules()
     dropped = [(p, s) for p, s in files if p not in claimed and is_pruned(p)]
     claimed.update(p for p, _ in dropped)

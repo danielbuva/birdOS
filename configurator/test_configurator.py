@@ -61,6 +61,15 @@ class Catalog(unittest.TestCase):
         self.assertTrue(any("firmware/rtl_bt" in p for p in bt))
         self.assertTrue(any("kernel/net/bluetooth" in p for p in bt))
 
+    def test_usb_host_pack_owns_its_modules(self):
+        usb = self.model["packs"]["usb-host"]
+        for module in ("usb/host/ehci-hcd.ko", "usb/storage/usb-storage.ko", "hid/usbhid/usbhid.ko",
+                       "sound/usb/snd-usb-audio.ko"):
+            self.assertTrue(any(p.endswith(module) for p in usb), module)
+        presets = {p["id"]: p["options"] for p in self.model["presets"]}
+        self.assertIn("usb-host", presets["full"])
+        self.assertNotIn("usb-host", presets["standard"])
+
     def test_every_pack_is_sized(self):
         sizes = bc.load_sizes()
         for pid in self.model["packs"]:

@@ -37,6 +37,13 @@ Status: `supported` (device-tested in birdOS), `untested` (ships in ROCKNIX but
 birdOS has not tested it; shown with a pill), `planned` (shown, not selectable),
 `included` (always on, shown ticked and locked).
 
+USB host (OTG gamepads, drives, USB audio) is a pack of 16 kernel modules
+(EHCI/OHCI, usb-storage/UAS, SCSI disk, usbhid, USB audio, usbmon; list in the
+trim kernel work). udev autoloads them from the DTB's ehci0/ohci0 nodes, so the
+pack must be the only place they exist. USB core and MUSB dual-role stay built
+in for the USB-C gadget. Its size is the kernel thread's estimate (1.5 MB) until
+the trim kernel's SYSTEM inventory is measured.
+
 HDMI is not a pack but a DTB choice: `bird-config.json` records
 `"dtb": "hdmi-on"` or `"hdmi-off"`, and the image builder installs the matching
 DTB (`kernel/rocknix/trim/make-hdmi-off-dtb.py` derives the HDMI-off one; a

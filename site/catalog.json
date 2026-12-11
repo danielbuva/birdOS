@@ -403,6 +403,18 @@
    "bios": []
   },
   {
+   "id": "usb-host",
+   "group": "hardware",
+   "name": "USB host (OTG)",
+   "desc": "Plug gamepads, USB drives and USB audio into the USB-C port through an OTG adapter. Charging and connecting to a computer work without it.",
+   "packs": [
+    "usb-host"
+   ],
+   "status": "untested",
+   "requires": [],
+   "bios": []
+  },
+  {
    "id": "psp",
    "group": "standalone",
    "name": "PSP (PPSSPP)",
@@ -628,6 +640,9 @@
   "python": {
    "bytes": 18170628
   },
+  "usb-host": {
+   "bytes": 1500000
+  },
   "wifi": {
    "bytes": 6804836
   }
@@ -739,6 +754,7 @@
     "wifi",
     "bluetooth",
     "hdmi",
+    "usb-host",
     "psp",
     "nds",
     "openbor",
