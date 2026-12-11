@@ -112,8 +112,8 @@ FIXED_DW_UART=1 FIXED_XOR=1 DEFER_WIFI_PRESCAN_POWERUP=1 SKIP_RAID6_BENCHMARK=1 
 IRQ_GPIO_BUTTONS=1 FIXED_GPIO_FASTPATH=1 CHANGED_INPUT_SYNC=1 \
 SINGLE_INPUT_SYNC=1 SINGLE_GPIO_READ=1 BUILTIN_JOYPAD=1 \
 TRIM_TIER=1 PRUNE_EMBEDDED_INITRAMFS=1 EMBEDDED_INITRAMFS_COMPRESSION=none \
-SHIPPING_KERNEL=kernel/work/rocknix-source-reference/shipping-KERNEL \
-OUTPUT=kernel/work/rocknix-source-trim1-uart-a \
+SHIPPING_KERNEL="$PWD/kernel/work/rocknix-source-reference/shipping-KERNEL" \
+OUTPUT="$PWD/kernel/work/rocknix-source-trim1-uart-a" \
 sh kernel/rocknix/build-source-reference.sh
 ```
 
@@ -202,10 +202,9 @@ DEBUG_FS, btrfs 1.3 ms) and moves the USB host controller (its 55.7 ms probe
 was the last thing `/init` waited for) to a module. Tier 1 now also moves the
 jitter entropy RNG and the default DRBG to modules: `jent_mod_init` was the
 slowest initcall at 69 ms and was built in only through ECDH and echainiv.
-Checked with `make olddefconfig` on v7.0.11 for both tiers. Not yet built or
-booted. Left for later, each needing a device check: `loop_init` 6.2 ms
-(`BLK_DEV_LOOP_MIN_COUNT=8`, needs proof that ROCKNIX's init allocates loop
-devices through loop-control), and the two 8250 UART registrations.
+The consolidated Tier 1 build boots with these drivers as modules, the
+fixed UART type and two preallocated loops. The combined device result is
+in ROADMAP Stage 12.9.
 
 The UART cost is found: the H700's DesignWare UARTs have no Component
 Parameter Register, so the port type is not fixed and serial8250 autoconfig
@@ -214,7 +213,7 @@ from a U6_16550A. The device reports "is a 16550A" for both ports with
 about 20.4 ms of silence before each line. `FIXED_DW_UART=1`
 (build-source-reference.sh, `transform-dw-uart-fixed-type.py`) states that
 result (16550A, 16-byte FIFO and TX load, FIFO caps, DMA still off) and skips
-autoconfig, about 40 ms. Off by default until an A/B boot.
+autoconfig. The measured combined Tier 1 improvement includes this change.
 
 `BLK_DEV_LOOP_MIN_COUNT` drops from 8 to 2 in tier 1: the boot uses exactly
 loop0 (SYSTEM) and loop1 (storage), `/dev/loop-control` exists and BusyBox

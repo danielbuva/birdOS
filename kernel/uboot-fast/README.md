@@ -70,6 +70,13 @@ The same script works on the Mac with the card in a reader
    the pre-kernel breakdown; `uboot_fdt_fixup` is close to the whole of L1a.
 4. `./bird-reset-origin.py -n 5` (below).
 
+The 2026-12-11 RG34XX-SP screen used Tier 1 release `v6.23-stage12-tier1` and
+two identical local fast builds (`dd6732a1…`). The SPL, BL31 and control DTB
+matched the fixed-XOR pair. The raw write verified, then the device timed out
+after 120 seconds with no new boot ID or USB gadget. This run produced no
+pre-kernel timing data. The recovery copy was saved and independently hashed
+before the write. The DRAM-cache image stayed in the host workspace.
+
 ## Recovery
 
 If the device does not reach the menu after the write (black screen, no USB):

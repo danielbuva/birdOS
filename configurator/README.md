@@ -41,8 +41,8 @@ USB host (OTG gamepads, drives, USB audio) is a pack of 16 kernel modules
 (EHCI/OHCI, usb-storage/UAS, SCSI disk, usbhid, USB audio, usbmon; list in the
 trim kernel work). udev autoloads them from the DTB's ehci0/ohci0 nodes, so the
 pack must be the only place they exist. USB core and MUSB dual-role stay built
-in for the USB-C gadget. Its size is the kernel thread's estimate (1.5 MB) until
-the trim kernel's SYSTEM inventory is measured.
+in for the USB-C gadget. The Tier 1 SYSTEM inventory measures this pack at
+1,565,624 bytes uncompressed. The built LZ4 squashfs is 573,440 bytes.
 
 HDMI is not a pack but a DTB choice: `bird-config.json` records
 `"dtb": "hdmi-on"` or `"hdmi-off"`, and the image builder installs the matching
@@ -266,10 +266,12 @@ Latency first: a pack must cost nothing at boot whether present or absent.
 
 ## Still needed before a real release
 
-* **Fresh-card image builder.** Deploys only target dani's 512 GB card
-  layout today. It must produce the base image, size BIRD for Full plus
-  headroom, and drop pack files from SYSTEM (never-shipped files are already
-  gone from release SYSTEMs).
+* **Fresh-card image builder.** Deploys only target the existing 512 GB card
+  layout today. The Tier 1 pack build produced 228,675,584 bytes of LZ4
+  squashfs packs before KOReader. A fresh Full image needs room for those
+  packs plus the boot files and staging space. The installed 128 MiB BIRD
+  partition cannot hold them. The fresh image also needs a SYSTEM with the
+  optional payloads moved into packs.
 * **Device side of the contract above** (run-content.sh lazy mount, missing-pack
   message), device-tested for game-load latency with and without packs.
 * **Kernel**: done in the trim profile (Wi-Fi and Bluetooth modules, firmware

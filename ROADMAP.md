@@ -2438,14 +2438,14 @@ page cache, which speeds repeat game loads.
 
 ### 12.7 Launch and return candidates in source (2026-12-11)
 
-Host-tested only. None of these is a timing claim until 12.1 measures L3, L3c
-and L4 on the device.
+The fixed-XOR release was the first hardware baseline for these paths. The
+consolidated Tier 1 release repeats provider and return checks below.
 
 - **Compositor-free RetroArch (12.3 item 4).** `run-content.sh` now selects a
   `kms` display path for every RetroArch tuple. Sway is neither started on
   launch nor stopped on return; RetroArch's `glcore` driver falls through its
   Wayland context (no socket) to its built-in KMS/EGL context. Standalone
-  providers, Ports, PortMaster and MPV keep Sway. The session log records
+  providers, Ports, PortMaster and MPV use bird-kiosk. The session log records
   `display_path=` and stage `kms-direct`; RetroArch's `[KMS]` lines appear in
   the appended ROCKNIX application log. Touch
   `/storage/bird-data/Bird/dev/retroarch-sway` to restore Sway for RetroArch
@@ -2500,7 +2500,7 @@ until that instrument has run on the device.
   resumes the launcher. `/storage/bird-data/Bird/dev/ordered-shutdown`
   restores the whole `poweroff.target` walk. Instrument:
   `bird-bench.py shutdown [--mode fast|ordered] [--action reboot|poweroff]`,
-  request line over USB SSH to the last TCP reset from the device kernel on
+  request line over USB SSH to the last ICMP reply from the device kernel on
   the USB link, both on the Mac clock (`supervisor.sh --request-poweroff`
   runs only the request).
 - **Return at full speed (12.3 item 5 and 12.5 item 1, L4).** The exit
@@ -2535,8 +2535,67 @@ until that instrument has run on the device.
   8250 autoconfig FIFO probe (`mdelay(20)` on each of ttyS0/ttyS1, about
   40 ms; the device reports both ports as 16550A, which the fix keeps).
   Tier 1 also preallocates 2 loop devices instead of 8 (the boot uses
-  loop0 and loop1). None of it is booted yet; see
-  `kernel/rocknix/trim/README.md`.
+  loop0 and loop1). The consolidated release boots this combination. See
+  `kernel/rocknix/trim/README.md` for the reproducible kernel and SYSTEM inputs.
+
+### 12.9 Consolidated Tier 1 on-device screening (2026-12-11)
+
+The previous immutable release, `v6.23-20261211-175710`, shipped the generic
+source-built kernel and the fixed-XOR U-Boot pair. The device-written release
+`v6.23-stage12-tier1` (clean `b598e89`, manifest `d6e95eb3…`) ships the
+Tier 1 kernel and its matching modules, with the same fixed-XOR U-Boot for
+this comparison. Two kernel builds and two SYSTEM repacks matched. The Linux
+FAT writer applied the release and the on-device short-name check passed.
+
+Each series used 20 warm reboots with a 5-second minimum settle interval. All
+boot samples had distinct boot IDs, complete milestones and no failed units.
+These are milliseconds from kernel start. Parentheses give the minimum and
+maximum.
+
+| Milestone | Previous | Tier 1 | Median change |
+|---|---:|---:|---:|
+| Launcher start | 505 (497–514) | 257 (253–261) | −248 |
+| Input ready | 506 (498–515) | 258 (254–262) | −248 |
+| Usable menu | 514.5 (505–528) | 266 (256–278) | −248.5 |
+| Storage ready | 2209.5 (2155–2327) | 1953.5 (1897–2092) | −256 |
+
+The LZ4 kernel is 11,336,758 bytes, down from 17,563,981. Both UARTs reported
+16550A. Wi-Fi and Bluetooth used the release's modules and USB SSH worked.
+One menu-idle snapshot per build recorded `Slab` at 43,212 → 32,916 KiB and
+`MemAvailable` at 1,843,148 → 1,835,444 KiB. Repeat at matched idle ages
+before drawing a conclusion about steady-state memory.
+
+One Tier 1 reboot per shutdown mode measured 1,109.5 ms ordered and 988.7 ms
+fast from acknowledgement to the last USB ICMP reply. One independent warm
+reset measured 3,363.5 ms from the Mac-observed reset to Linux time zero.
+The ARM counter reported 2,334.8 ms for that boot, a difference of 1,028.6 ms.
+Keep the two time bases separate pending additional reset and cold-boot
+measurements.
+
+Injected evdev presses exercised Atari 2600 and GBA RetroArch, PPSSPP,
+DraStic, MPV, a native PortMaster game and an X11 Port. RetroArch used the
+panel's 720×480 KMS framebuffers, and `retroarch-sway` independently selected
+Sway. PPSSPP, DraStic and MPV launched and returned under both bird-kiosk
+and `compositor-sway`. Arx started Xwayland under bird-kiosk. The launch
+screening recorded dispatch and return milestones. L3 first-frame timings,
+save and audio checks, and the full physical acceptance gate remain open.
+RetroArch prewarm was off.
+
+A separate test library on BIRD-DATA converted an `sfc` folder to `SNES`,
+reused both cached folders with no changes and listed just the GBA folder
+after one file was added. The public configurator now sizes options from the
+Tier 1 SYSTEM. A browser download assembled 11 verified packs with HDMI,
+Bluetooth and PortMaster, including its Wi-Fi dependency. The device mounted
+the Atari 2600 pack on `/dev/loop2` in a single 5.29 ms probe and the core
+matched the installed file. Fresh-card base image and runtime pack
+integration remain open.
+
+Fast U-Boot was screened after the Tier 1 device tests. Two local builds
+matched (`dd6732a1…`) and kept the fixed-XOR SPL, BL31 and control DTB.
+The device verified the raw write but produced no new boot ID or USB gadget
+within 120 seconds. The verified 1 MiB original bootloader is on the Mac for
+card-reader recovery. The DRAM-cache variant built twice and remains
+untested on hardware. See [the recovery instructions](kernel/uboot-fast/README.md#recovery).
 
 ## Candidate report gate
 

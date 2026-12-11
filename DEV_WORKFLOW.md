@@ -94,9 +94,11 @@ or saved base selector. The update is refused before eject if BIRD is too
 full to hold the new files next to the old ones. Card mode runs from the initramfs of
 the release the card boots, so the first release that carries
 `bird-card-update.sh` must be deployed without `--device`; the command checks
-this before entering card mode. `--fixed-xor-kernel` is not
-supported with `--device` yet, because its U-Boot pair must be installed after
-the kernel is on the card.
+this before entering card mode. `--fixed-xor-kernel --device` verifies that the
+paired U-Boot is already on the card. `--trim1-kernel --device` uses that same
+verified U-Boot and installs the smaller Tier 1 kernel and matching SYSTEM.
+The device-written update keeps the running release and its SYSTEM through
+card mode. A later canonical deployment archives and retires it.
 
 ### FAT writer requirement
 
