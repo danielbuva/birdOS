@@ -3188,6 +3188,10 @@ mkdir -p "$CASE_DIR"
 RETROARCH_SWAY_FLAG=$CASE_DIR/retroarch-sway
 SWAY_SOCKET=$CASE_DIR/sway.sock
 SWAY_OWNER=$CASE_DIR/sway.owner
+RETROARCH_CONFIG=$CASE_DIR/retroarch.cfg
+OSD_TARGET=$CASE_DIR/osd-target
+printf '%s\n' 'video_driver = "glcore"' 'network_cmd_enable = "false"' \
+	>"$RETROARCH_CONFIG"
 content_stage() { printf 'stage-%s\n' "$1" >>"$EVENTS"; }
 start_sway_request() { printf '%s\n' sway-request >>"$EVENTS"; }
 wait_sway_ready() { printf '%s\n' sway-wait >>"$EVENTS"; }
@@ -3234,6 +3238,20 @@ DISPLAY_PATH=kms
 start_display_and_services
 [ "$(tr '\n' ' ' <"$EVENTS")" = \
 	'stage-kms-direct stage-services-start services ' ]
+[ "$(cat "$RETROARCH_CONFIG")" = 'video_driver = "glcore"
+network_cmd_enable = "true"
+network_cmd_port = "55355"' ]
+[ "$(cat "$OSD_TARGET")" = retroarch ]
+# A second launch finds the keys already set and does not rewrite the file.
+touch -t 200001010000 "$RETROARCH_CONFIG"
+: >"$EVENTS"
+start_display_and_services
+if [ "$(python3 -c 'import os,sys; print(int(os.stat(sys.argv[1]).st_mtime))' \
+	"$RETROARCH_CONFIG")" -gt 946771200 ]; then
+	printf '%s\n' 'RetroArch config rewritten on a warm launch' >&2
+	exit 1
+fi
+rm -f "$OSD_TARGET"
 
 : >"$EVENTS"
 DISPLAY_PATH=sway
