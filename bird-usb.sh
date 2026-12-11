@@ -149,6 +149,8 @@ interactive_ssh() {
 	if [ "$#" -eq 0 ]; then
 		run_client ssh "$DEVICE"
 	fi
+	# One argument is a command line for the device's shell, as with ssh.
+	[ "$#" -gt 1 ] || run_client ssh "$DEVICE" "$1"
 	# OpenSSH joins command arguments with spaces before the remote shell sees
 	# them. Quote each word so spaces, quotes, and shell operators survive.
 	remote=
@@ -308,7 +310,7 @@ case "$command" in
 			status) status ;;
 			card) enter_card_mode ;;
 			eject) eject_card ;;
-			reboot) reboot_command 'systemctl --no-block reboot' ;;
+			reboot) reboot_command 'systemctl --no-block start reboot.target' ;;
 			--help) usage ;;
 		esac
 		;;

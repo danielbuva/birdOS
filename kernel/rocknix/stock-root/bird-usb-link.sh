@@ -16,6 +16,7 @@ FLASH=${BIRD_USB_FLASH:-/flash}
 SYSTEMD_RUN=${BIRD_SYSTEMD_RUN_PROGRAM:-/usr/bin/systemd-run}
 SYSTEMCTL=${BIRD_SYSTEMCTL_PROGRAM:-/usr/bin/systemctl}
 IP_PROGRAM=${BIRD_IP_PROGRAM:-/usr/sbin/ip}
+PYTHON=${BIRD_PYTHON_PROGRAM:-/usr/bin/python3}
 KEYGEN=${BIRD_SSH_KEYGEN_PROGRAM:-/usr/bin/ssh-keygen}
 SELF=/flash/bird/bird-usb-link.sh
 GADGET=$CONFIGFS/usb_gadget/birdlink
@@ -102,14 +103,24 @@ link_up() {
 	printf 'Bird USB link ready interface=%s udc=%s\n' "$INTERFACE" "$UDC"
 }
 
+# BusyBox mount on the final root changes only the mount flags and leaves the
+# FAT superblock read-only while reporting success, so call mount(2) directly.
+remount_flash() {
+	"$PYTHON" -c '
+import ctypes, sys
+flags = 32 | 1024 | (sys.argv[1] == "ro")  # MS_REMOUNT | MS_NOATIME | MS_RDONLY
+sys.exit(ctypes.CDLL(None).mount(None, sys.argv[2].encode(), None, flags, None) != 0)
+' "$1" "$FLASH"
+}
+
 request_card_mode() {
-	mount -o remount,rw "$FLASH" || step_fail remount
+	remount_flash rw || step_fail remount
 	if ! : >"$FLASH/bird-card-mode"; then
-		mount -o remount,ro "$FLASH"
+		remount_flash ro
 		step_fail request
 	fi
 	sync
-	mount -o remount,ro "$FLASH" || :
+	remount_flash ro || :
 	"$SYSTEMCTL" --no-block start reboot.target || step_fail reboot
 }
 

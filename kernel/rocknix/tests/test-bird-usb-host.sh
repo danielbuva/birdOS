@@ -298,7 +298,7 @@ contains "$OUT" 'timed out waiting for verified BIRD and BIRD-DATA mounts'
 cp "$TMP/mounted" "$MOUNT_TABLE"
 unset CARD_MODE
 SSH_RESULT=255 "$TOOL" reboot
-contains "$TRACE" '<systemctl --no-block reboot>'
+contains "$TRACE" '<systemctl --no-block start reboot.target>'
 expect_failure 1 env SSH_RESULT=1 "$TOOL" reboot
 printf '%s\n' 'ok - card reboots, verifies mounts, and times out'
 

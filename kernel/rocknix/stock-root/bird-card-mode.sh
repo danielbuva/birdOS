@@ -61,11 +61,15 @@ release_card() {
 	stop_process "$RUN/boot-watchdog.pid"
 	$BUSYBOX usleep 100000
 	$BUSYBOX sync
-	[ -s "$MOUNTS" ] && [ -r "$MOUNTS" ] || return 1
+	[ -r "$MOUNTS" ] || return 1
 	CARD_TARGETS=
+	MOUNT_COUNT=0
 	while read -r SOURCE TARGET REST; do
+		MOUNT_COUNT=$((MOUNT_COUNT + 1))
 		case "$SOURCE" in "$DISK"*) CARD_TARGETS="$TARGET $CARD_TARGETS" ;; esac
 	done <"$MOUNTS"
+	# procfs files report size 0, so count lines instead of testing -s.
+	[ "$MOUNT_COUNT" -gt 0 ] || return 1
 	for TARGET in $CARD_TARGETS; do
 		$BUSYBOX umount "$TARGET" 2>/dev/null ||
 			$BUSYBOX mount -o remount,ro "$TARGET" 2>/dev/null || :

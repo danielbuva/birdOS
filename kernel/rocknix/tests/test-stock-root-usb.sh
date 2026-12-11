@@ -221,6 +221,15 @@ run_card check
 expect_event 'end poweroff -f'
 reject_event publish
 
+new_case empty-mounts
+: >"$CASE/mounts"
+hold_keys
+run_card check
+expect_event 'end poweroff -f'
+reject_event publish
+# The real table is procfs, which reports size 0; host fixtures cannot.
+! grep -q -- '-s "$MOUNTS"' "$CARD" || die 'mount table is tested by size'
+
 # An unreadable backing attribute is not an eject.
 new_case unreadable-backing
 hold_keys
@@ -248,7 +257,7 @@ run_card bogus
 
 # --- developer link ------------------------------------------------------------
 
-for PROGRAM in systemd-run systemctl ip ssh-keygen mount sync; do
+for PROGRAM in systemd-run systemctl ip ssh-keygen sync; do
 	cat >"$TMP/bin/$PROGRAM" <<'EOF'
 #!/bin/sh
 printf '%s %s\n' "${0##*/}" "$*" >>"$CASE/events"
@@ -256,6 +265,13 @@ printf '%s %s\n' "${0##*/}" "$*" >>"$CASE/events"
 EOF
 	chmod 0755 "$TMP/bin/$PROGRAM"
 done
+
+cat >"$TMP/bin/remount" <<'EOF'
+#!/bin/sh
+printf 'remount %s %s\n' "$3" "$4" >>"$CASE/events"
+[ ! -e "$CASE/fail-remount" ]
+EOF
+chmod 0755 "$TMP/bin/remount"
 
 link_case() {
 	CASE_NAME=$1
@@ -275,6 +291,7 @@ run_link() {
 	BIRD_NM_POLICY_DIR=$CASE/nm BIRD_USB_FLASH=$CASE/flash \
 	BIRD_SYSTEMD_RUN_PROGRAM=$TMP/bin/systemd-run \
 	BIRD_SYSTEMCTL_PROGRAM=$TMP/bin/systemctl BIRD_IP_PROGRAM=$TMP/bin/ip \
+	BIRD_PYTHON_PROGRAM=$TMP/bin/remount \
 	BIRD_SSH_KEYGEN_PROGRAM=$TMP/bin/ssh-keygen \
 		bash "$LINK" "$@" >"$CASE/out" 2>&1
 	LINK_STATUS=$?
@@ -329,11 +346,12 @@ link_case link-card
 run_link card
 [ "$LINK_STATUS" -eq 0 ] || die 'card request failed'
 [ -e "$CASE/flash/bird-card-mode" ] || die 'card request not recorded'
-[ "$(head -n 1 "$CASE/events")" = "mount -o remount,rw $CASE/flash" ]
+[ "$(grep remount "$CASE/events")" = "remount rw $CASE/flash
+remount ro $CASE/flash" ] || die 'card request left /flash writable'
 [ "$(tail -n 1 "$CASE/events")" = 'systemctl --no-block start reboot.target' ]
 
 link_case link-card-readonly
-: >"$CASE/fail-mount"
+: >"$CASE/fail-remount"
 run_link card
 [ "$LINK_STATUS" -eq 1 ] || die 'read-only card request accepted'
 reject_event systemctl
