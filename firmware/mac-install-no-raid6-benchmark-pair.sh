@@ -1,6 +1,6 @@
 #!/bin/sh
-# Transactionally change only the one raw sector containing the exact paired
-# compressed-kernel bound. No partition or filesystem byte is a write target.
+# Check the fixed-XOR predecessor or transactionally change only the raw
+# sector containing the exact paired compressed-kernel bound.
 
 set -eu
 umask 077
@@ -81,22 +81,17 @@ regular() { [ -f "$1" ] && [ ! -L "$1" ]; }
 
 case "$DEVICE" in /dev/disk[0-9]*) ;; *) fail 'first argument must be a whole /dev/diskN device' ;; esac
 case "${DEVICE#/dev/disk}" in *[!0-9]*|'') fail 'partition devices and unsafe disk names are refused' ;; esac
-case "$ACTION" in --install|"$RESTORE_ACTION") ;; *) fail "action must be --install or $RESTORE_ACTION" ;; esac
+case "$ACTION" in
+	--install|"$RESTORE_ACTION") ;;
+	--check-prefix)
+		[ "$PAIR_PROFILE" = fixed-xor ] || fail '--check-prefix requires the fixed-xor profile'
+		[ -z "${BIRD_DEVICE_INFO:-}" ] || fail '--check-prefix requires a physical Bird card'
+		;;
+	*) fail "invalid action: $ACTION" ;;
+esac
 [ "$(uname -s)" = Darwin ] || fail 'this installer is supported only on macOS'
 command -v "$GDD" >/dev/null 2>&1 || fail 'GNU dd is required'
 regular "$VERIFIER" && [ "$(sha256 "$VERIFIER")" = "$VERIFIER_SHA" ] || fail 'boot-pair verifier identity changed'
-regular "$INVENTORY" || fail 'BIRD inventory tool is missing or unsafe'
-[ -d "$AUTHORITY" ] && [ ! -L "$AUTHORITY" ] || fail 'boot-pair authority is missing or unsafe'
-python3 "$VERIFIER" --verify-output "$AUTHORITY" >/dev/null || fail 'boot-pair authority verification failed'
-
-BASE_PREFIX=$AUTHORITY/$BASE_PREFIX_FILE
-TARGET_PREFIX=$AUTHORITY/$TARGET_PREFIX_FILE
-BASE_UBOOT=$AUTHORITY/$BASE_UBOOT_FILE
-TARGET_UBOOT=$AUTHORITY/$TARGET_UBOOT_FILE
-regular "$BASE_PREFIX" && [ "$(stat -f %z "$BASE_PREFIX")" -eq "$PREFIX_BYTES" ] && [ "$(sha256 "$BASE_PREFIX")" = "$BASE_PREFIX_SHA" ] || fail 'accepted base prefix changed'
-regular "$TARGET_PREFIX" && [ "$(stat -f %z "$TARGET_PREFIX")" -eq "$PREFIX_BYTES" ] && [ "$(sha256 "$TARGET_PREFIX")" = "$TARGET_PREFIX_SHA" ] || fail 'target prefix changed'
-regular "$BASE_UBOOT" && [ "$(sha256 "$BASE_UBOOT")" = "$BASE_UBOOT_SHA" ] || fail 'accepted base U-Boot changed'
-regular "$TARGET_UBOOT" && [ "$(sha256 "$TARGET_UBOOT")" = "$TARGET_UBOOT_SHA" ] || fail 'target U-Boot changed'
 
 # shellcheck source=mac-removable-device.sh
 . "$ROOT/firmware/mac-removable-device.sh"
@@ -145,6 +140,46 @@ read_prefix() {
 	sudo -n "$GDD" if="/dev/r${WHOLE}" bs=4M count="$PREFIX_BYTES" iflag=count_bytes,fullblock status=none >"$destination" || return 1
 	[ "$(stat -f %z "$destination")" -eq "$PREFIX_BYTES" ]
 }
+
+check_install_prefix() {
+	# The canonical caller holds the card lock, including during a replay
+	# where the narrower bound may already be installed.
+	validate_card
+	CHECK_WORK=$(mktemp -d "${TMPDIR:-/tmp}/bird-boot-pair-check.XXXXXX") ||
+		fail 'could not create private prefix verification directory'
+	trap 'rm -f "$CHECK_WORK/prefix.bin"; rmdir "$CHECK_WORK"' EXIT
+	trap 'exit 1' HUP INT TERM
+	read_prefix "$CHECK_WORK/prefix.bin" || fail 'could not read the complete 16 MiB raw prefix'
+	CURRENT_SHA=$(sha256 "$CHECK_WORK/prefix.bin") || fail 'could not hash the raw prefix'
+	case "$CURRENT_SHA" in
+		"$BASE_PREFIX_SHA") printf 'Verified the accepted fixed-XOR predecessor prefix.\n' ;;
+		"$TARGET_PREFIX_SHA")
+			python3 "$VERIFIER" --verify-card-target "$BIRD" --action install ||
+				fail 'paired prefix requires a verified matching selected immutable kernel'
+			printf 'Verified the installed fixed-XOR prefix and selected kernel.\n'
+			;;
+		*) fail "current raw prefix is neither reviewed fixed-XOR prefix: $CURRENT_SHA" ;;
+	esac
+}
+
+if [ "$ACTION" = --check-prefix ]; then
+	check_install_prefix
+	exit 0
+fi
+
+regular "$INVENTORY" || fail 'BIRD inventory tool is missing or unsafe'
+[ -d "$AUTHORITY" ] && [ ! -L "$AUTHORITY" ] || fail 'boot-pair authority is missing or unsafe'
+python3 "$VERIFIER" --verify-output "$AUTHORITY" >/dev/null || fail 'boot-pair authority verification failed'
+
+BASE_PREFIX=$AUTHORITY/$BASE_PREFIX_FILE
+TARGET_PREFIX=$AUTHORITY/$TARGET_PREFIX_FILE
+BASE_UBOOT=$AUTHORITY/$BASE_UBOOT_FILE
+TARGET_UBOOT=$AUTHORITY/$TARGET_UBOOT_FILE
+regular "$BASE_PREFIX" && [ "$(stat -f %z "$BASE_PREFIX")" -eq "$PREFIX_BYTES" ] && [ "$(sha256 "$BASE_PREFIX")" = "$BASE_PREFIX_SHA" ] || fail 'accepted base prefix changed'
+regular "$TARGET_PREFIX" && [ "$(stat -f %z "$TARGET_PREFIX")" -eq "$PREFIX_BYTES" ] && [ "$(sha256 "$TARGET_PREFIX")" = "$TARGET_PREFIX_SHA" ] || fail 'target prefix changed'
+regular "$BASE_UBOOT" && [ "$(sha256 "$BASE_UBOOT")" = "$BASE_UBOOT_SHA" ] || fail 'accepted base U-Boot changed'
+regular "$TARGET_UBOOT" && [ "$(sha256 "$TARGET_UBOOT")" = "$TARGET_UBOOT_SHA" ] || fail 'target U-Boot changed'
+
 write_sector() {
 	source=$1
 	sudo -n "$GDD" if="$source" of="/dev/r${WHOLE}" bs="$SECTOR_BYTES" seek="$SECTOR_INDEX" count=1 conv=notrunc status=none

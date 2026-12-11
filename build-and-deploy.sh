@@ -1824,6 +1824,9 @@ if [ "$DRY_RUN" -eq 1 ]; then
 	fi
 	printf 'Dry run: would run canonical builder: %s\n' "$BUILDER"
 	printf 'Dry run: would validate deploy-manifest.tsv, then run updater: %s\n' "$UPDATER"
+	if [ "$KERNEL_AUTHORITY" = source-fixed-xor ]; then
+		printf 'Dry run: fixed-XOR raw prefix verification requires sudo and runs during deployment.\n'
+	fi
 	if [ -n "$ROTATION_SUPERSEDED_ID" ]; then
 		printf 'Dry run: after activation would archive, verify and remove superseded release %s, then retain only %s on-card.\n' \
 			"$ROTATION_SUPERSEDED_ID" "$RELEASE_ID"
@@ -1834,6 +1837,11 @@ if [ "$DRY_RUN" -eq 1 ]; then
 	printf 'Manifest SHA-256: not built (dry run)\n'
 	printf 'Deployment result: not run (dry run)\n'
 	exit 0
+fi
+
+if [ "$KERNEL_AUTHORITY" = source-fixed-xor ]; then
+	[ "$HOST_TEST_MODE" = 0 ] || fail 'fixed-XOR prefix verification requires a physical Bird card'
+	sudo -v || fail 'sudo access is required to verify the fixed-XOR raw prefix'
 fi
 
 # Serialize the write probes and any release retirement with development,
@@ -1847,6 +1855,12 @@ validate_stock_root_card_identity
 	fail 'card identity changed after acquiring its production transaction lock'
 reject_dev_current_production_state
 [ "$HOST_TEST_MODE" = 1 ] || require_safe_bird_fat_writer
+if [ "$KERNEL_AUTHORITY" = source-fixed-xor ]; then
+	BIRD_BOOT_PAIR_PROFILE=fixed-xor BIRD="$BIRD" DATA="$DATA" \
+		sh "$ROOT/firmware/mac-install-no-raid6-benchmark-pair.sh" \
+		"/dev/$WHOLE" --check-prefix || \
+		fail 'fixed-XOR raw prefix preflight failed before card writes'
+fi
 if [ "$ARCHIVE_NEEDED" -eq 1 ]; then
 	verify_archive_selector_unchanged
 	verify_portmaster_provider_unchanged

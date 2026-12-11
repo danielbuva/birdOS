@@ -133,8 +133,9 @@ power-off, where the PMIC manages charging independently.
 
 Setup generates the policy from the pinned ROCKNIX suspend helper. A
 low-priority service activates it under `/run` after normal boot and control
-startup. Activation skips a suspend already in progress. To remove the
-device-local override for the next boot, disable
+startup, including when the lid is already closed. A suspend that started
+before activation retains its original timeout. To remove the device-local
+override for the next boot, disable
 `bird-screen-off-charge.service` and reboot. The charge limiter remains
 available in normal operation.
 
@@ -417,6 +418,14 @@ Changes to `build-and-deploy.sh` or
 `firmware/mac-update-rocknix-stock-root-v6.sh` require their own focused tests
 and complete release validation. Copying those scripts through `dev-current`
 would not test the production path they control.
+
+For `--fixed-xor-kernel`, the Mac reads and hashes the exact 16 MiB raw card
+prefix under lock before write probes or release retirement. The updater
+repeats that check under its lock before staging because the host build runs
+between the two transactions. An already-paired prefix also requires a
+verified matching selected immutable kernel. The installer still verifies the
+activated kernel before changing the one raw sector. `--dry-run` leaves raw
+verification to the deployment, which needs sudo and macOS raw disk access.
 
 A canonical Stage 8 source-kernel parity release may still serve as the base
 for later birdOS-owned fast changes. Its manifest carries the additional

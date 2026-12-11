@@ -400,6 +400,7 @@ cmp -s "$TRACE.stdin" "$REPO/kernel/rocknix/usb-screen-off-charge.py" ||
 printf '%s\n' 'ok - screen-off setup uploads only the exact helper and runs its installer'
 
 python3 - "$REPO/kernel/rocknix/usb-screen-off-charge.py" "$TMP" <<'PY'
+import hashlib
 import os
 from pathlib import Path
 import runpy
@@ -472,4 +473,27 @@ assert run(1, active="no").stdout.splitlines() == ["normal shutdown"]
 assert run(1).stdout.splitlines() == ["waited 30", "normal shutdown"]
 assert run(1, wake="yes").stdout.splitlines() == ["waited 30"]
 print("ok - screen-off provider guards USB charging, follows unplug, and respects wake")
+
+published = temp / "charge-activator"
+old = b"previous verified activator"
+new = b"updated verified activator"
+previous = hashlib.sha256(old).hexdigest()
+publish = helper["publish"]
+# Exercise real publication with temporary files owned by the test user.
+publish.__globals__["read_owned_file"] = Path.read_bytes
+publish(published, old, 0o600)
+with published.open("rb") as old_reader:
+    publish(published, new, 0o600, previous)
+    assert old_reader.read() == old
+assert published.read_bytes() == new
+publish(published, new, 0o600, previous)
+published.write_bytes(b"different local policy")
+try:
+    publish(published, new, 0o600, previous)
+except ValueError:
+    assert published.read_bytes() == b"different local policy"
+else:
+    raise AssertionError("unrecognized activator was replaced")
+assert not list(temp.glob(".bird-new-*"))
+print("ok - screen-off setup upgrades its known activator and preserves unknown files")
 PY

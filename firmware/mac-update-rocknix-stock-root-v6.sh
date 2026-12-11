@@ -27,6 +27,7 @@ RUNTIME=$RUNTIME_ROOT/$RELEASE_ID/ROCKNIX-SYSTEM
 LEGACY_RUNTIME=$DATA/MUOS/runtime/ROCKNIX-SYSTEM
 SYSTEM_INSTALL_SOURCE=${SYSTEM_INSTALL_SOURCE:-$RUNTIME}
 STORAGE_TARGET=$DATA/MUOS/runtime/ROCKNIX-STORAGE
+FIXED_XOR_KERNEL=0
 LEGACY_RUNTIME_BYTES=${BIRD_TEST_LEGACY_RUNTIME_BYTES:-1206476800}
 LEGACY_RUNTIME_SHA=${BIRD_TEST_LEGACY_RUNTIME_SHA:-6e2112fc9dc81d5fee944f2534346a8f20674f40e23a0a85bb795218d31eadac}
 
@@ -388,6 +389,7 @@ elif grep -Fqx source-kernel-irq-buttons-no-raid6-deferred-wifi-lz4.tsv "$MANIFE
 	LC_ALL=C sort -o "$VERIFY_WORK/expected-inputs" \
 		"$VERIFY_WORK/expected-inputs"
 elif grep -Fqx source-kernel-fixed-xor-lz4.tsv "$MANIFEST_INPUTS"; then
+	FIXED_XOR_KERNEL=1
 	printf '%s\n' source-kernel-fixed-xor-lz4.tsv >>"$VERIFY_WORK/expected-inputs"
 	LC_ALL=C sort -o "$VERIFY_WORK/expected-inputs" \
 		"$VERIFY_WORK/expected-inputs"
@@ -475,6 +477,11 @@ NAMESPACE_MARKER=$DATA/Bird/namespace-v1.tsv
 	grep -Fqx 'state	committed' "$NAMESPACE_MARKER" ||
 	fail 'canonical namespace v1 is not committed'
 
+if [ "$FIXED_XOR_KERNEL" = 1 ]; then
+	[ "$BIRD_HOST_TEST_MODE" = 0 ] || fail 'fixed-XOR prefix verification requires a physical Bird card'
+	sudo -v || fail 'sudo access is required to verify the fixed-XOR raw prefix'
+fi
+
 # Serialize every host-side card mutation with the same inherited advisory
 # transaction lock used by the explicit Ports migration. The owner symlink is
 # diagnostic; PID plus process-start identity prevents PID-reuse confusion.
@@ -498,6 +505,14 @@ validate_stock_root_card_identity
 	fail 'card identity changed after acquiring its production transaction lock'
 reject_dev_current_production_state
 [ "$BIRD_HOST_TEST_MODE" = 1 ] || require_safe_bird_fat_writer
+# The canonical builder releases the lock during its host build. Recheck the
+# raw prefix under the updater lock before staging a fixed-XOR release.
+if [ "$FIXED_XOR_KERNEL" = 1 ]; then
+	BIRD_BOOT_PAIR_PROFILE=fixed-xor BIRD="$BIRD" DATA="$DATA" \
+		sh "$ROOT/firmware/mac-install-no-raid6-benchmark-pair.sh" \
+		"/dev/$WHOLE" --check-prefix || \
+		fail 'fixed-XOR raw prefix recheck failed before staging'
+fi
 if test_failpoint_active orphan-child-after-lock; then
 	[ -d "$BIRD_TEST_LOCK_GATE" ] || fail 'host-only orphan gate directory is missing'
 	BIRD_ORPHAN_GATE=$BIRD_TEST_LOCK_GATE \

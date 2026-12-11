@@ -19,6 +19,7 @@ PERSISTENT_HELPER = Path("/storage/.config/bird-screen-off-charge/activate.sh")
 PERSISTENT_PROVIDER = PERSISTENT_HELPER.with_name(PROVIDER.name)
 PERSISTENT_UNIT = Path("/storage/.config/system.d/bird-screen-off-charge.service")
 CHARGE_LIMIT_UNIT = "bird-charge-limit.service"
+PREVIOUS_ACTIVATOR_SHA256 = "f9ccd365b3877a89aac42800cec3439abb45b62ecfb921c5db605dbb0b0c98ae"
 UNIT = b"""\
 [Unit]
 Description=Bird screen-off charging support
@@ -51,7 +52,6 @@ POLICY_DIR=/storage/.config/bird-screen-off-charge
 RUNTIME_DIR=/run/bird-screen-off-charge
 STORED=$POLICY_DIR/rocknix-fake-suspend
 LIVE=$RUNTIME_DIR/rocknix-fake-suspend
-BACKLIGHT=/sys/class/backlight/backlight
 
 fail() {
     printf 'bird screen-off charging: %s\\n' "$*" >&2
@@ -90,20 +90,6 @@ require_own_mount() {
         fail "the active mount on $STOCK does not belong to this policy"
 }
 
-require_awake() {
-    [ ! -e /run/power-fake-suspend-active.flag ] &&
-        [ ! -e /run/lid-closed.flag ] ||
-        fail "wait until the device is awake to activate screen-off charging"
-    IFS= read -r panel_power < "$BACKLIGHT/bl_power" &&
-        IFS= read -r brightness < "$BACKLIGHT/brightness" ||
-        fail "unable to inspect the backlight"
-    case "$brightness" in
-        ''|*[!0-9]*) fail "unable to inspect the backlight" ;;
-    esac
-    [ "$panel_power" = 0 ] && [ "$brightness" -gt 0 ] ||
-        fail "wait until the display is lit to activate screen-off charging"
-}
-
 [ "$("$BB" id -u)" = 0 ] || fail "this helper needs root"
 [ "$(digest /proc/device-tree/model)" = @MODEL_SHA@ ] ||
     fail "screen-off charging requires the Anbernic RG34XX-SP"
@@ -128,7 +114,8 @@ case "${1:-}" in
         "$BB" chmod 0755 "$LIVE"
         count_mounts
         [ "$mounts" -eq 0 ] || fail "refusing to bind over an active mount on $STOCK"
-        require_awake
+        # Binding changes future opens. An already running suspend retains
+        # its original script and the same provider resume actions.
         "$BB" mount -o bind "$LIVE" "$STOCK"
         count_mounts
         require_own_mount
@@ -222,18 +209,20 @@ def require_owned_directory(path: Path) -> None:
         raise ValueError(f"unsafe policy directory {path}")
 
 
-def matches_existing(path: Path, expected: bytes) -> bool:
+def policy_state(path: Path, expected: bytes, previous_digest: str | None = None) -> str:
     try:
         contents = read_owned_file(path)
     except FileNotFoundError:
-        return False
-    if contents != expected:
-        raise ValueError(f"refusing to replace a different policy at {path}")
-    return True
+        return "missing"
+    if contents == expected:
+        return "current"
+    if previous_digest is not None and hashlib.sha256(contents).hexdigest() == previous_digest:
+        return "previous"
+    raise ValueError(f"refusing to replace a different policy at {path}")
 
 
-def publish(path: Path, content: bytes, mode: int) -> None:
-    if matches_existing(path, content):
+def publish(path: Path, content: bytes, mode: int, previous_digest: str | None = None) -> None:
+    if policy_state(path, content, previous_digest) == "current":
         return
     with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".bird-new-", delete=False) as stage:
         staged_path = Path(stage.name)
@@ -242,13 +231,17 @@ def publish(path: Path, content: bytes, mode: int) -> None:
             stage.flush()
             os.fchmod(stage.fileno(), mode)
             os.fsync(stage.fileno())
-            try:
-                os.link(staged_path, path)
-            except FileExistsError:
-                if not matches_existing(path, content):
-                    raise
+            state = policy_state(path, content, previous_digest)
+            if state == "previous":
+                os.replace(staged_path, path)
+            elif state == "missing":
+                try:
+                    os.link(staged_path, path)
+                except FileExistsError:
+                    if policy_state(path, content) != "current":
+                        raise
         finally:
-            staged_path.unlink()
+            staged_path.unlink(missing_ok=True)
 
 
 def provider_mount_count() -> int:
@@ -299,14 +292,14 @@ def install() -> None:
         raise ValueError(f"refusing to install over an active mount on {PROVIDER}")
     derivative = verified_derivative()
     helper = render_activator(derivative)
-    matches_existing(PERSISTENT_HELPER, helper)
-    matches_existing(PERSISTENT_PROVIDER, derivative)
-    matches_existing(PERSISTENT_UNIT, UNIT)
+    policy_state(PERSISTENT_HELPER, helper, PREVIOUS_ACTIVATOR_SHA256)
+    policy_state(PERSISTENT_PROVIDER, derivative)
+    policy_state(PERSISTENT_UNIT, UNIT)
 
     PERSISTENT_HELPER.parent.mkdir(mode=0o700, exist_ok=True)
     require_owned_directory(PERSISTENT_HELPER.parent)
     publish(PERSISTENT_PROVIDER, derivative, 0o600)
-    publish(PERSISTENT_HELPER, helper, 0o600)
+    publish(PERSISTENT_HELPER, helper, 0o600, PREVIOUS_ACTIVATOR_SHA256)
     publish(PERSISTENT_UNIT, UNIT, 0o644)
     subprocess.run(["systemctl", "enable", PERSISTENT_UNIT.name], check=True)
     print("Screen-off charging is enabled for the next boot.")
