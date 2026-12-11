@@ -2,11 +2,15 @@
 """Offline tests for the birdOS USB benchmark."""
 
 from contextlib import redirect_stderr, redirect_stdout
+import base64
+import hashlib
 import io
 import json
 from pathlib import Path
 import runpy
 import shlex
+import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -28,6 +32,7 @@ storage_ready boot_ms=2721 path=/storage/roms ui_redraw=deferred
 EXPECTED = dict(launcher_start=520, input_ready=521, usable=535, storage_ready=2721)
 READ_BOOT_ID = ["ssh", f"cat {BENCH['BOOT_ID']}"]
 COLLECT = ["ssh", "LC_ALL=C /usr/bin/python3 -B -"]
+CLOCK_RECORD = struct.pack("<QQqqQ", 3, 7, 2, 200, 8)
 
 # The fake fails on an unexpected command and makes every probe observable.
 FAKE_USB = '''
@@ -85,6 +90,101 @@ class BootParsingTests(unittest.TestCase):
         self.assertEqual(BENCH["parse_boot"](bad + later)["missing"], ["storage_ready"])
 
 
+class BootClockTests(unittest.TestCase):
+    def test_bounds_round_outward(self):
+        measured = BENCH["clock_measurement"](CLOCK_RECORD)
+        self.assertEqual(measured, dict(
+            cntfrq_hz=3, cntvct_before_ticks=7, cntvct_after_ticks=8, counter_window_ticks=1,
+            boottime_ns=2_000_000_200, counter_minus_boottime_min_ns=333_333_133,
+            counter_minus_boottime_max_ns=666_666_467,
+        ))
+
+    def test_rejects_malformed_counter_records(self):
+        for record, diagnostic in (
+            (CLOCK_RECORD[:-1], "expected 40"),
+            (struct.pack("<QQqqQ", 0, 7, 2, 200, 8), "frequency"),
+            (struct.pack("<QQqqQ", 3, 8, 2, 200, 7), "moved backward"),
+            (struct.pack("<QQqqQ", 3, 7, 2, 1_000_000_000, 8), "timespec"),
+        ):
+            with self.subTest(diagnostic=diagnostic), self.assertRaisesRegex(ValueError, diagnostic):
+                BENCH["clock_measurement"](record)
+
+    def test_cli_emits_one_json_observation_over_usb(self):
+        reply = dict(boot_id="current-boot", release_id="v6.23-test", kernel_release="7.0.11",
+                     manifest_sha256="a" * 64,
+                     reading=base64.b64encode(CLOCK_RECORD).decode("ascii"))
+
+        def usb(*args, script):
+            self.assertEqual(list(args), COLLECT)
+            self.assertTrue(script.startswith("PROBE = 'RUxG'\n"))
+            self.assertIn('prefix="bird-boot-clock.", dir="/run"', script)
+            return subprocess.CompletedProcess(args, 0, stdout=json.dumps(reply))
+
+        out, err = io.StringIO(), io.StringIO()
+        with patch.dict(BENCH["main"].__globals__, build_clock_probe=lambda: b"ELF", usb=usb), \
+                redirect_stdout(out), redirect_stderr(err):
+            status = BENCH["main"](["boot-clock"])
+        self.assertEqual(status, 0, err.getvalue())
+        sample = json.loads(out.getvalue())
+        self.assertEqual(sample["kind"], "boot-clock")
+        self.assertEqual(sample["boot_id"], "current-boot")
+        self.assertEqual(sample["release_id"], "v6.23-test")
+        self.assertEqual(sample["manifest_sha256"], "a" * 64)
+        self.assertEqual(sample["boottime_ns"], 2_000_000_200)
+        self.assertFalse(sample["reset_origin_verified"])
+        self.assertNotIn("reading", sample)
+
+    def test_cli_reports_ssh_failure_without_json(self):
+        def usb(*args, script):
+            return subprocess.CompletedProcess(["bird-usb.sh", *args], 255, stderr="link down")
+
+        out, err = io.StringIO(), io.StringIO()
+        with patch.dict(BENCH["main"].__globals__, build_clock_probe=lambda: b"ELF", usb=usb), \
+                redirect_stdout(out), redirect_stderr(err):
+            status = BENCH["main"](["boot-clock"])
+        self.assertEqual(status, 1)
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("bird-usb ssh exited 255: link down", err.getvalue())
+
+    def test_device_removes_temporary_probe_on_success_and_sigill(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            proc = root / "proc"
+            (proc / "sys/kernel/random").mkdir(parents=True)
+            (proc / "sys/kernel/random/boot_id").write_text("live-boot\n")
+            (proc / "cmdline").write_text("quiet bird_release=v6.23-test\n")
+            device = dict(PROBE="RUxG", RELEASES_PATH=str(root / "releases"))
+            exec(BENCH["DEVICE_CLOCK_COLLECTOR"], device)
+            real_temp_directory = tempfile.TemporaryDirectory
+            run = root / "run"
+            run.mkdir()
+
+            def temporary_directory(*, prefix, dir):
+                self.assertEqual(dir, "/run")
+                return real_temp_directory(prefix=prefix, dir=run)
+
+            def execute(command, *, capture_output, timeout):
+                probe, = command
+                self.assertEqual(probe.parent.parent, run)
+                self.assertEqual(probe.read_bytes(), b"ELF")
+                self.assertEqual(probe.stat().st_mode & 0o777, 0o700)
+                return subprocess.CompletedProcess(command, returncode, stdout=CLOCK_RECORD)
+
+            with patch("tempfile.TemporaryDirectory", side_effect=temporary_directory), \
+                    patch("resource.setrlimit") as limit, patch("subprocess.run", side_effect=execute):
+                returncode = 0
+                sample = device["collect_boot_clock"](proc)
+                self.assertEqual(sample["boot_id"], "live-boot")
+                self.assertEqual(sample["release_id"], "v6.23-test")
+                self.assertEqual(base64.b64decode(sample["reading"]), CLOCK_RECORD)
+                self.assertEqual(list(run.iterdir()), [])
+                returncode = -signal.SIGILL
+                with self.assertRaisesRegex(SystemExit, "counter is unavailable"):
+                    device["collect_boot_clock"](proc)
+                self.assertEqual(list(run.iterdir()), [])
+                self.assertEqual(limit.call_count, 2)
+
+
 class ReportTests(unittest.TestCase):
     def test_statistics_and_comparison(self):
         self.assertEqual(BENCH["summarize"]([9, 1, 5, 3]),
@@ -108,6 +208,37 @@ class ReportTests(unittest.TestCase):
         self.assertIn("n=4 median=4 min=1 max=9 p25=2.5 p75=6 spread=3.5", report)
         self.assertIn("first=4 second=7 difference=+3", report)
         self.assertIn("/run/bird/initramfs-launcher.log across switch_root", report)
+
+    def test_rejects_pooled_dev_builds_and_duplicate_boots(self):
+        base = dict(kind="boot", boot_id="a", release_id="dev-current", kernel_release="7.0.11",
+                    manifest_sha256="a" * 64, valid=True, metrics={"usable": 525})
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "boot.jsonl"
+            for second, message in (
+                (dict(base, boot_id="b", manifest_sha256="b" * 64), "Mixed releases, manifests"),
+                (dict(base, host_utc="later"), "Repeated boot IDs"),
+            ):
+                with self.subTest(message=message):
+                    path.write_text("".join(json.dumps(row) + "\n" for row in (base, second)))
+                    out = io.StringIO()
+                    with redirect_stdout(out):
+                        self.assertEqual(BENCH["main"](["report", str(path)]), 1)
+                    self.assertIn(message, out.getvalue())
+                    self.assertNotIn("median=", out.getvalue())
+
+    def test_separate_memory_states_are_not_compared(self):
+        base = dict(kind="mem", release_id="canonical", manifest_sha256="c" * 64,
+                    kernel_release="7.0.11", valid=True, metrics={"MemAvailable": 1500})
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = [Path(tmp) / name for name in ("menu.jsonl", "playing.jsonl")]
+            for path in paths:
+                path.write_text(json.dumps(dict(base, label=path.stem)) + "\n")
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(BENCH["main"](["report", *map(str, paths)]), 0)
+            self.assertIn("release=canonical kernel=7.0.11 label=menu", out.getvalue())
+            self.assertIn("manifest_sha256=" + "c" * 64, out.getvalue())
+            self.assertNotIn("Median comparison", out.getvalue())
 
 
 class DeviceCollectorTests(unittest.TestCase):
@@ -153,7 +284,13 @@ class DeviceCollectorTests(unittest.TestCase):
             (proc / "cmdline").write_text("quiet bird_release=dev-current\n")
             uptime = proc / "uptime"
             uptime.write_text("14.75 42.12\n")
-            device = dict(KIND="boot", LOG_PATH=str(log), SETTLE=15, EXPECTED_BOOT="new-boot")
+            releases = proc / "releases"
+            installed = releases / "dev-current"
+            installed.mkdir(parents=True)
+            manifest = b"schema\tbird-deploy-v1\nrelease\tdev-current\n"
+            (installed / "deploy-manifest.tsv").write_bytes(manifest)
+            device = dict(KIND="boot", LOG_PATH=str(log), RELEASES_PATH=str(releases),
+                          SETTLE=15, EXPECTED_BOOT="new-boot")
             exec(BENCH["DEVICE_COLLECTOR"], device)
             with patch("time.sleep", side_effect=lambda _: uptime.write_text("15.00 43.00\n")) as sleep, \
                     patch("subprocess.run", return_value=subprocess.CompletedProcess(
@@ -163,6 +300,7 @@ class DeviceCollectorTests(unittest.TestCase):
             sleep.assert_called_once_with(0.25)
             self.assertEqual(sample["boot_id"], "new-boot")
             self.assertEqual(sample["release_id"], "dev-current")
+            self.assertEqual(sample["manifest_sha256"], hashlib.sha256(manifest).hexdigest())
             self.assertEqual(sample["systemd_state"], "degraded")
             self.assertEqual(sample["failed_units"], ["bad.service"])
             self.assertEqual(sample["launcher_log"], SAMPLE_LOG)

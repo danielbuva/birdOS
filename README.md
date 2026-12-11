@@ -23,12 +23,14 @@ the original numbered roadmap: returned traces exposed a roughly 510 ms generic
 RAID6 PQ benchmark even though this fixed RG34XX-SP always selected `neonx8`.
 The accepted kernel skips only that benchmark while retaining RAID6 PQ, Btrfs,
 the selected NEON implementation and the complete fixed-device behavior. Stage
-11 is complete in the canonical release above. No Stage 12 is currently
-defined. The first remaining-priority extension defers the fixed Wi-Fi SDIO
+11 is complete in the canonical release above. The next accepted change
+defers the fixed Wi-Fi SDIO
 power sequence from blocking MMC prescan to its queued rescan. Its exact kernel
 and paired U-Boot are accepted in the canonical release above; the returned
 sample improved usable frame by 150 ms while preserving functional Wi-Fi.
-Remaining work is the explicit priority backlog in `ROADMAP.md`.
+Stage 12 starts with the USB measurement harness and current-release baselines.
+See [the Stage 12 plan](ROADMAP.md#stage-12--fastest-os-program-defined-2026-12-11)
+and [the USB development workflow](DEV_WORKFLOW.md#over-usb).
 
 Why before: ROCKNIX's retained fake-suspend provider owns
 the accepted audio, input, governor, core-parking and LED transaction, while

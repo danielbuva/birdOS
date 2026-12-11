@@ -56,6 +56,8 @@ five duplicate short names into Spotlight's index on BIRD, although more than
 1,000 updates on disk images had produced none. After every write to the card,
 unmount BIRD and run `sudo python3 firmware/check-fat-names.py` on its partition
 device. It only reads. Do not boot a card that reports `DUP`.
+If macOS returns `Operation not permitted` after administrator authorization,
+run the check from a terminal with Full Disk Access.
 
 On macOS 26.6.2, repeated atomic updates through FSKit reproduced duplicate
 8.3 short names while macOS still read and verified both long names correctly.
@@ -91,8 +93,14 @@ makes an SSH key kept only on this Mac and puts its public half at
 `Bird/dev/authorized_keys` on `BIRD-DATA`. Without that file the device starts no
 USB network and no SSH. `setup --remove` deletes it.
 
-- `status`, `ssh [command]`, `logs`, `reboot`: use the running device at
-  `10.55.0.1`.
+- `doctor` reports which birdOS USB gadget the Mac sees, both card mounts,
+  and the SSH failure if the network link is unreachable. Start here if
+  `status` shows no connection, especially when only `BIRD-DATA` mounted.
+- `ssh [command]` and `reboot` use the running device at `10.55.0.1`.
+  SSH and log copies use the Mac's USB address `10.55.0.2`.
+- `snapshot` prints the boot ID, release, readiness markers, failed units,
+  runtime file binds, and current launcher and USB logs in one SSH request.
+  Use `logs [DEST]` to copy the persistent log directory.
 - `try FILE...`: run edited `stock-root` scripts now, until the next reboot. The
   installed release does not change.
 - `card`: reboot with a solid blue screen and the whole card on the Mac, for the
@@ -104,6 +112,63 @@ USB network and no SSH. `setup --remove` deletes it.
 If the installed release does not boot, hold L2 and R2 while powering on to get
 the same blue screen. This runs before any release file is used, but it needs a
 working kernel and `bird-initramfs`; otherwise remove the card.
+
+### Screen-off charging
+
+The opt-in screen-off mode reuses the RG34XX-SP Power button and lid controls.
+With the 80% limiter running on the handheld, install the device-local suspend
+policy and reboot once.
+
+```sh
+./bird-usb.sh setup-screen-off-charge
+./bird-usb.sh reboot
+```
+
+While USB power is connected, tap Power or close the lid to blank the panel
+and let the limiter run. Tap Power again with the lid open, or open a closed
+lid, to restore the menu. The normal fake-suspend timeout waits while USB
+power and the limiter are both active, then returns to the usual timeout
+handling after USB power is removed. Quit → Shutdown still requests hardware
+power-off, where the PMIC manages charging independently.
+
+Setup generates the policy from the pinned ROCKNIX suspend helper. A
+low-priority service activates it under `/run` after normal boot and control
+startup. Activation skips a suspend already in progress. To remove the
+device-local override for the next boot, disable
+`bird-screen-off-charge.service` and reboot. The charge limiter remains
+available in normal operation.
+
+### Boot and memory measurements
+
+With the menu running and USB SSH reachable, collect the current boot and a
+settled menu-idle memory sample. Use a fresh output directory for each release
+or test condition.
+
+```sh
+./bird-bench.py boot-sample --out kernel/work/bench/baseline
+./bird-bench.py mem --label menu-idle --out kernel/work/bench/baseline
+```
+
+For a warm reboot series, use a separate directory for the series and compare
+it with another series gathered under the same conditions.
+
+```sh
+./bird-bench.py boot -n 20 --out kernel/work/bench/baseline-warm
+./bird-bench.py report kernel/work/bench/baseline-warm/boot.jsonl
+```
+
+The boot report summarizes kernel-boot-relative launcher, input, usable-frame,
+and storage milestones. Each file must describe one build and one scenario.
+Samples carry the installed manifest digest where available, so two
+`dev-current` builds cannot be mistaken for one series. Boot summaries also
+require unique boot IDs. Apply the [Stage 12 gate](ROADMAP.md#stage-12--fastest-os-program-defined-2026-12-11)
+before using the data to advance a candidate.
+
+Use `./bird-bench.py boot-clock` to capture the ARM counter frequency and
+bracket a `CLOCK_BOOTTIME` read with counter samples. The JSON includes the
+boot ID and release identity so warm and cold observations can be matched
+with independent power-on evidence. This is a check of the clock relationship.
+Reset origin remains unverified until the independent comparison in Stage 12.
 
 ## Commands
 

@@ -2232,11 +2232,19 @@ Port) and separately for cold (first after boot) and warm launches.
 The harness runs on the Mac over the SSH-over-USB link from the separate USB
 development work. Hold device-side work until that tooling is installed.
 
+The host collector now supports a current boot sample, warm reboot loops, and
+memory snapshots. Boot timings come from the early launcher log retained in
+`/run` and use the kernel boot clock. The `boot-clock` probe observed a
+24 MHz counter on two boot IDs on 2026-12-10. The raw counter-minus-boot-clock
+offsets were approximately 2.782 s and 2.811 s. The independent reset-origin
+check and cold-boot comparison are the next device measurements. See the
+[USB commands and sample workflow](DEV_WORKFLOW.md#over-usb).
+
 1. **One clock.** All device milestones use `CLOCK_BOOTTIME` and are written to
    `/run` during the run, then pulled over SSH. No card writes happen inside a
    measured interval.
-2. **Power origin without a stopwatch.** The arm64 architected counter starts at
-   SoC reset and, if U-Boot never resets it, `CNTVCT_EL0` read at
+2. **Power origin without a stopwatch.** If the arm64 architected counter starts
+   at SoC reset and U-Boot retains its origin, `CNTVCT_EL0` read at
    `usable_frame_ready` gives reset-relative time with no instrumentation in
    U-Boot. First verify on hardware that the counter is not reset before Linux
    (compare against the retired bootstage trace). The power-key hold the PMIC
@@ -2296,6 +2304,24 @@ instead of exceptional.
 | M2 | Partial. RetroArch paused 204,267 KiB PSS; MPV video 120,127 KiB PSS. | Stage 5 windows |
 | P1 | Unmeasured (no shunt). Menu idle instantaneous fuel-gauge current 437 mA, context only. | Stage 5 |
 | P2 | Menu idle 0.289% CPU, 950 IRQ/s (ADC 300/s, arch timer 464/s). RetroArch paused menu 28.6% of four cores. 1080p video 2.28 cores on software decode. MP3 3.4%. | Stage 5 windows |
+
+#### Warm USB screening on 2026-12-11 UTC
+
+Release `v6.23-20261211-043852`, manifest
+`3df3c483976d56b1f64a3c51e58ef65bfbbe18db3387c9e4bbd6133ebdde8c65`,
+returned 20 distinct warm boots with all four milestones and no failed
+systemd units. The times are relative to kernel boot.
+
+| Milestone | Median (ms) | Range (ms) | Interquartile range (ms) |
+|---|---:|---:|---:|
+| Launcher start | 518.5 | 513–533 | 3.25 |
+| Input ready | 519.5 | 514–534 | 3.25 |
+| Usable frame | 529 | 519–537 | 7.25 |
+| Storage ready | 2,703.5 | 2,658–2,798 | 47.25 |
+
+One menu-idle sample on the same release had 1,837,756 KiB MemAvailable,
+41,676 KiB Slab, and 1,320 KiB launcher PSS. Reset-origin timing, the
+cold-boot comparison, and the full physical acceptance gate remain pending.
 
 ### 12.3 Ranked latency candidates
 

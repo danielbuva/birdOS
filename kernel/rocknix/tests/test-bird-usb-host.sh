@@ -54,6 +54,7 @@ export BIRD DATA BIRD_USB_HOME BIRD_USB_MOUNT BIRD_USB_WAIT BIRD_DEVICE_INFO
 export TRACE MOUNT_TABLE SSH_RESULT LOCK_OWNER
 mkdir -p "$BIN" "$STOCK" "$REPO/firmware" "$BIRD" "$DATA"
 cp "$SOURCE_ROOT/bird-usb.sh" "$TOOL"
+cp "$SOURCE_ROOT/kernel/rocknix/usb-screen-off-charge.py" "$REPO/kernel/rocknix/"
 cp "$SOURCE_ROOT/firmware/mac-stock-root-card-identity.sh" "$REPO/firmware/"
 # Use the real lock operations with a private lock namespace for the fixture.
 sed "s|^	BIRD_CARD_LOCK_ROOT=/tmp/bird-card-locks$|	BIRD_CARD_LOCK_ROOT='$LOCKS'|" \
@@ -88,6 +89,7 @@ case "$program" in
 					;;
 			esac
 		done
+		[ -z "${SSH_ERROR:-}" ] || printf '%s\n' "$SSH_ERROR" >&2
 		exit "$SSH_RESULT"
 		;;
 	ssh-keygen)
@@ -101,6 +103,16 @@ case "$program" in
 		mkdir "$dest"
 		;;
 	diskutil) [ "$#" -eq 2 ] && [ "$1" = eject ] ;;
+	ioreg)
+		[ "$*" = '-p IOUSB -w0' ] || exit 99
+		if [ -n "${USB_MODE:-}" ]; then
+			printf '  | +-o birdOS %s@00100000  <class IOUSBHostDevice>\n' "$USB_MODE"
+		fi
+		;;
+	systemctl)
+		[ "$*" = 'list-units --failed --plain --no-legend --no-pager' ] || exit 99
+		printf '%s\n' 'fixture.service loaded failed failed Fixture'
+		;;
 	ps)
 		[ "$#" -eq 4 ] && [ "$1" = -p ] && [ "$3" = -o ] || exit 99
 		case "$4" in
@@ -113,7 +125,7 @@ case "$program" in
 esac
 STUB
 chmod 0755 "$BIN/stub"
-for program in ssh scp ssh-keygen diskutil mount ps; do
+for program in ssh scp ssh-keygen diskutil ioreg mount ps systemctl; do
 	ln -s stub "$BIN/$program"
 done
 PATH=$BIN:$PATH
@@ -183,7 +195,7 @@ printf '%s\n' 'ok - setup, idempotence, identity checks, symlink refusal, and re
 
 : >"$TRACE"
 "$TOOL" ssh printf '%s\n' "don't expand \$HOME" </dev/null
-for option in '<-F>' '</dev/null>' '<-i>' "<$BIRD_USB_HOME/usb_ed25519>" \
+for option in '<-F>' '</dev/null>' '<-i>' "<$BIRD_USB_HOME/usb_ed25519>" '<BindAddress=10.55.0.2>' \
 	'<IdentitiesOnly=yes>' '<PasswordAuthentication=no>' \
 	"<UserKnownHostsFile=\"$BIRD_USB_HOME/known_hosts\">" '<GlobalKnownHostsFile=/dev/null>' \
 	'<StrictHostKeyChecking=accept-new>' '<ConnectTimeout=5>' '<ServerAliveInterval=5>' \
@@ -216,6 +228,59 @@ contains "$TRACE" '<-r>'
 expect_failure 1 "$TOOL" logs "$TMP/log copy"
 contains "$OUT" 'destination already exists'
 printf '%s\n' 'ok - SSH options and quoting, read-only status, and log destination'
+
+: >"$TRACE"
+sed -n '2p' "$TMP/mounted" >"$MOUNT_TABLE"
+expect_failure 1 env USB_MODE=card "$TOOL" doctor
+contains "$OUT" 'birdOS USB gadget: card'
+contains "$OUT" 'BIRD: not mounted'
+contains "$OUT" "on $DATA (exfat, local)"
+contains "$OUT" 'unavailable in card mode'
+if grep -qx ssh "$TRACE"; then
+	fail 'doctor tried SSH in USB card mode'
+fi
+cp "$TMP/mounted" "$MOUNT_TABLE"
+USB_MODE=card "$TOOL" doctor >"$OUT"
+contains "$OUT" 'Card identity and writable mounts: verified'
+expect_failure 1 env USB_MODE=card BIRD_DEVICE_INFO="$TMP/wrong-info.tsv" "$TOOL" doctor
+contains "$OUT" 'refusing non-removable disk'
+: >"$MOUNT_TABLE"
+expect_failure 1 env USB_MODE=link SSH_RESULT=255 SSH_ERROR='host key changed' "$TOOL" doctor
+contains "$OUT" 'birdOS USB gadget: network'
+contains "$OUT" 'host key changed'
+USB_MODE=link SSH_ENROLL=1 "$TOOL" doctor >"$OUT"
+contains "$OUT" 'USB SSH: reachable'
+[ "$(cat "$BIRD_USB_HOME/known_hosts")" = 'existing trust' ] || fail 'doctor modified trust'
+cp "$TMP/mounted" "$MOUNT_TABLE"
+printf '%s\n' 'ok - doctor identifies incomplete card mode, bad identity, and SSH failures'
+
+: >"$TRACE"
+"$TOOL" snapshot
+contains "$TRACE" '<BatchMode=yes>'
+contains "$TRACE" '<sh -s>'
+PROC=$TMP/proc
+RUN=$TMP/run
+STORAGE=$TMP/storage
+mkdir -p "$PROC/sys/kernel/random" "$PROC/self" "$RUN/bird" "$STORAGE/bird-data/Bird/log"
+printf 'boot-fixture\n' >"$PROC/sys/kernel/random/boot_id"
+printf '12.34 23.45\n' >"$PROC/uptime"
+printf 'quiet bird_release=dev-current panic=5\n' >"$PROC/cmdline"
+printf '10 0 0:22 /bird/live/fix.sh /flash/bird/fix.sh rw - tmpfs tmpfs rw\n' >"$PROC/self/mountinfo"
+printf 'first_frame_visible boot_ms=535 input_ready=1\n' >"$RUN/bird/initramfs-launcher.log"
+touch "$RUN/bird/bird-first-frame-ready" "$RUN/bird/bird-storage-anchor-ready"
+printf 'Bird USB link ready\n' >"$STORAGE/bird-data/Bird/log/usb-link-latest.log"
+sed -e "s|/proc/|$PROC/|g" \
+	-e "s|/run/bird/|$RUN/bird/|g" -e "s|/storage/bird-data/|$STORAGE/bird-data/|g" \
+	"$TRACE.stdin" >"$TMP/snapshot.sh"
+sh "$TMP/snapshot.sh" >"$OUT"
+for entry in 'boot_id=boot-fixture' 'uptime_seconds=12.34' 'release=dev-current' \
+	'bird-first-frame-ready=present' 'bird-storage-anchor-ready=present' \
+	'application-contract-ready=absent' 'fixture.service' '/bird/live/fix.sh /flash/bird/fix.sh' \
+	'first_frame_visible boot_ms=535' 'Bird USB link ready'; do
+	contains "$OUT" "$entry"
+done
+expect_failure 255 env SSH_RESULT=255 "$TOOL" snapshot
+printf '%s\n' 'ok - snapshot reports release, readiness, runtime file mounts, and live logs'
 
 printf 'runtime fixture\n' >"$STOCK/test-script.sh"
 mkdir "$STOCK/subdir"
@@ -322,3 +387,89 @@ contains "$OUT" 'Usage: ./bird-usb.sh'
 contains "$OUT" 'try --undo'
 [ ! -s "$TRACE" ] || fail 'help invoked an external device tool'
 printf '%s\n' 'ok - locked eject, successful eject, and help'
+
+: >"$TRACE"
+expect_failure 1 "$TOOL" setup-screen-off-charge unexpected
+[ ! -s "$TRACE" ] || fail 'invalid screen-off setup contacted the device'
+"$TOOL" setup-screen-off-charge >"$OUT"
+contains "$TRACE" '<BatchMode=yes>'
+contains "$TRACE" 'mktemp -d /run/bird-screen-off-install.XXXXXX'
+contains "$TRACE" '/usr/bin/python3 -I -B "$stage/activate.py" install'
+cmp -s "$TRACE.stdin" "$REPO/kernel/rocknix/usb-screen-off-charge.py" ||
+	fail 'screen-off setup uploaded different helper bytes'
+printf '%s\n' 'ok - screen-off setup uploads only the exact helper and runs its installer'
+
+python3 - "$REPO/kernel/rocknix/usb-screen-off-charge.py" "$TMP" <<'PY'
+import os
+from pathlib import Path
+import runpy
+import shlex
+import subprocess
+import sys
+
+helper = runpy.run_path(sys.argv[1])
+temp = Path(sys.argv[2])
+transform = helper["transform_policy"]
+unit = helper["UNIT"].splitlines()
+assert b"After=input.service rocknix.target" in unit
+assert b"Before=shutdown.target" in unit
+assert b"Nice=19" in unit
+original = b"""check_charging() {
+  return 1
+}
+do_shutdown() {
+  # Check if charger has been connected while suspended
+  check_charging
+  if [ "$?" = 0 ]; then return 0; fi
+  # Unmute audio - otherwise wireplumber will keep it muted on next boot
+  printf 'normal shutdown\n'
+}
+"""
+modified = transform(original)
+for invalid in (original + helper["CHARGING_HEADER"],
+                original.replace(helper["SHUTDOWN_CHARGING"], b"")):
+    try:
+        transform(invalid)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("suspend provider drift accepted")
+
+online = temp / "charge-online"
+flag = temp / "charge-delay-flag"
+provider = temp / "charge-provider.sh"
+policy = modified.decode().replace("/sys/class/power_supply/axp20x-usb/online",
+                                  shlex.quote(str(online)))
+policy = policy.replace("/usr/bin/systemctl", "systemctl")
+provider.write_text("""systemctl() { [ "$LIMITER_ACTIVE" = yes ]; }
+check_hdmi_connected() { return 1; }
+sleep() {
+    printf 'waited %s\n' "$1"
+    if [ "$WAKE_DURING_WAIT" = yes ]; then
+        rm "$DELAY_FLAG_FILE"
+    else
+        printf '0\n' >"$ONLINE_FILE"
+    fi
+}
+""" + policy + '\nif [ "$CHECK_ONLY" = yes ]; then check_charging; else do_shutdown; fi\n')
+
+
+def run(power, active="yes", wake="no", check="no"):
+    online.write_text(f"{power}\n")
+    flag.touch()
+    return subprocess.run(
+        ["/bin/bash", str(provider)],
+        env={**os.environ, "ONLINE_FILE": str(online), "DELAY_FLAG_FILE": str(flag),
+             "LIMITER_ACTIVE": active, "WAKE_DURING_WAIT": wake, "CHECK_ONLY": check},
+        text=True, capture_output=True,
+    )
+
+
+assert run(1, check="yes").returncode == 0
+assert run(0, check="yes").returncode == 1
+assert run(1, active="no", check="yes").returncode == 1
+assert run(1, active="no").stdout.splitlines() == ["normal shutdown"]
+assert run(1).stdout.splitlines() == ["waited 30", "normal shutdown"]
+assert run(1, wake="yes").stdout.splitlines() == ["waited 30"]
+print("ok - screen-off provider guards USB charging, follows unplug, and respects wake")
+PY

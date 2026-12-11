@@ -142,6 +142,7 @@ for SOURCE_PATH in \
 	firmware/generate-launcher-bootlogo.py \
 	firmware/assets/bird-launcher-backdrop.png \
 	kernel/rocknix/dev-release-tool.py \
+	kernel/rocknix/usb-screen-off-charge.py \
 	kernel/rocknix/build-bird-local-binary.sh \
 	kernel/rocknix/build-uboot-status-led.sh \
 	kernel/rocknix/build-uboot-no-heap-clear.sh \
@@ -656,6 +657,7 @@ assert module.COMPONENT_HOST_TESTS["runtime:capture-boot-state.sh"] == (
 expected_host_only = {
     "bird-bench.py": ("test-bird-bench.py",),
     "bird-usb.sh": ("test-bird-usb-host.sh",),
+    "kernel/rocknix/usb-screen-off-charge.py": ("test-bird-usb-host.sh",),
     "firmware/mac-install-bird-uboot.sh": ("test-mac-install-bird-uboot.sh",),
     "firmware/mac-install-no-raid6-benchmark-pair.sh": (
         "test-no-raid6-benchmark-pair-build.py",

@@ -56,6 +56,7 @@ state. A predecessor kernel cannot be paired with the smaller new bound.
 The same restriction applies to restoring the old bound: the selected kernel
 must match the declared predecessor. No fallback or alternate selector is added.
 
-This branch is an uncommitted reviewable candidate. It has not been deployed,
-physically accepted, or merged with the current PortMaster fixes. Production
-still requires the clean canonical source/build gate and separate device gate.
+The candidate source is on `main`. Two local builds reproduced the pinned
+kernel and U-Boot pair, and the decoder and ordered-deployment host tests
+passed. Candidate deployment still requires the clean canonical source/build
+gate and physical acceptance on the RG34XX-SP.

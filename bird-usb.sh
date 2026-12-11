@@ -11,6 +11,7 @@ KEY=$STATE/usb_ed25519
 KNOWN_HOSTS=$STATE/known_hosts
 MOUNT=${BIRD_USB_MOUNT:-/sbin/mount}
 DEVICE=root@10.55.0.1
+HOST_IP=10.55.0.2
 STOCK_ROOT=$ROOT/kernel/rocknix/stock-root
 
 fail() {
@@ -24,10 +25,14 @@ Usage: ./bird-usb.sh COMMAND [ARGUMENTS]
 
   setup [--remove]  Install or remove the card's USB SSH authorization
   status            Check the local USB key, USB SSH, and BIRD mount
+  doctor            Diagnose USB enumeration, SSH, and both card volumes
   ssh [args...]      Open a shell or run a command over USB
+  snapshot          Print current boot, readiness, and live diagnostics
   logs [DEST]        Copy device logs into a new directory
   try FILE...        Bind stock-root files over the installed copies until reboot
   try --undo        Unmount the live test files
+  setup-screen-off-charge
+                     Install screen-off charging support for the next boot
   card              Reboot into card mode and wait for the verified volumes
   eject             Eject the verified card so the device restarts
   reboot            Reboot the device over USB
@@ -106,6 +111,7 @@ run_client() {
 	client=$1
 	shift
 	exec "$client" -F /dev/null -i "$KEY" \
+		-o "BindAddress=$HOST_IP" \
 		-o IdentitiesOnly=yes -o PasswordAuthentication=no \
 		-o "UserKnownHostsFile=\"$KNOWN_HOSTS\"" -o GlobalKnownHostsFile=/dev/null \
 		-o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 \
@@ -145,6 +151,45 @@ status() {
 	[ "$ssh_reachable" = yes ] || [ "$card_mounted" = yes ]
 }
 
+doctor() (
+	export LC_ALL=C
+	registry=$(ioreg -p IOUSB -w0) || fail 'could not inspect the Mac USB registry'
+	usb=$(printf '%s\n' "$registry" | awk '
+		/[[:space:]]birdOS link@/ {link = 1}
+		/[[:space:]]birdOS card@/ {card = 1}
+		END {
+			if (link && card) print "network and card"
+			else if (link) print "network"
+			else if (card) print "card"
+			else print "absent"
+		}')
+	printf 'birdOS USB gadget: %s\n' "$usb"
+	mounts=$("$MOUNT") || fail 'could not list mounted volumes'
+	bird_mount=$(printf '%s\n' "$mounts" | mount_line "$BIRD")
+	data_mount=$(printf '%s\n' "$mounts" | mount_line "$DATA")
+	printf 'BIRD: %s\nBIRD-DATA: %s\n' "${bird_mount:-not mounted}" "${data_mount:-not mounted}"
+	ready=1
+	if [ -n "$bird_mount" ] && [ -n "$data_mount" ]; then
+		if card_check=$( (validate_stock_root_card_identity) 2>&1); then
+			printf '%s\n' 'Card identity and writable mounts: verified'
+			ready=0
+		else
+			printf 'Card check: %s\n' "$card_check"
+		fi
+	fi
+	if [ ! -f "$KEY" ]; then
+		printf '%s\n' 'USB SSH: local key missing. Run setup with the verified card mounted.'
+	elif [ "$usb" = card ]; then
+		printf '%s\n' 'USB SSH: unavailable in card mode'
+	elif ssh_check=$(probe_ssh 2>&1); then
+		printf '%s\n' 'USB SSH: reachable'
+		ready=0
+	else
+		printf 'USB SSH: unavailable\n%s\n' "$ssh_check"
+	fi
+	return "$ready"
+)
+
 interactive_ssh() {
 	if [ "$#" -eq 0 ]; then
 		run_client ssh "$DEVICE"
@@ -170,6 +215,46 @@ interactive_ssh() {
 	run_client ssh "$DEVICE" "${remote# }"
 }
 
+snapshot() {
+	ssh_batch 'sh -s' <<'REMOTE'
+set -eu
+export LC_ALL=C
+printf 'boot_id='
+cat /proc/sys/kernel/random/boot_id
+printf 'kernel='
+uname -r
+printf 'uptime_seconds='
+awk '{print $1}' /proc/uptime
+printf 'release='
+awk '{for (i = 1; i <= NF; i++) if ($i ~ /^bird_release=/) {sub(/^bird_release=/, "", $i); print $i; found=1; break}}
+     END {if (!found) print "unknown"}' /proc/cmdline
+for name in bird-first-frame-ready bird-storage-anchor-ready application-contract-ready; do
+	if [ -f "/run/bird/$name" ]; then
+		printf '%s=present\n' "$name"
+	else
+		printf '%s=absent\n' "$name"
+	fi
+done
+printf '\nFailed systemd units\n'
+systemctl list-units --failed --plain --no-legend --no-pager
+printf '\nActive runtime file mounts\n'
+awk '$5 ~ /^\/flash\/bird\/[A-Za-z0-9._-]+$/ {print $4, $5}' /proc/self/mountinfo
+printf '\nEarly launcher log\n'
+if [ -f /run/bird/initramfs-launcher.log ]; then
+	cat /run/bird/initramfs-launcher.log
+else
+	printf '%s\n' '(missing)'
+fi
+printf '\nUSB link log\n'
+log=/storage/bird-data/Bird/log/usb-link-latest.log
+if [ -f "$log" ]; then
+	cat "$log"
+else
+	printf '%s\n' '(missing)'
+fi
+REMOTE
+}
+
 fetch_logs() (
 	DEST=${1:-$ROOT/kernel/work/usb-logs/$(date -u +%Y%m%dT%H%M%SZ)}
 	case "$DEST" in /*) ;; *) DEST=$PWD/$DEST ;; esac
@@ -177,6 +262,19 @@ fetch_logs() (
 	mkdir -p "$(dirname "$DEST")"
 	run_client scp -o BatchMode=yes -r "$DEVICE:/storage/bird-data/Bird/log/" "$DEST"
 )
+
+setup_screen_off_charge() {
+	helper=$ROOT/kernel/rocknix/usb-screen-off-charge.py
+	[ -f "$helper" ] && [ ! -L "$helper" ] || fail 'screen-off charging helper is missing or unsafe'
+	ssh_batch '
+set -eu
+umask 077
+stage=$(mktemp -d /run/bird-screen-off-install.XXXXXX)
+trap '\''rm -f "$stage/activate.py"; rmdir "$stage"'\'' EXIT
+cat >"$stage/activate.py"
+/usr/bin/python3 -I -B "$stage/activate.py" install
+' <"$helper"
+}
 
 try_files() (
 	export LC_ALL=C
@@ -304,10 +402,13 @@ case "$command" in
 	setup)
 		case "$#:${1:-}" in 0:|1:--remove) setup_key "$@" ;; *) fail 'usage: setup [--remove]' ;; esac
 		;;
-	status|card|eject|reboot|--help)
+	status|doctor|snapshot|setup-screen-off-charge|card|eject|reboot|--help)
 		[ "$#" -eq 0 ] || fail "$command takes no arguments"
 		case "$command" in
 			status) status ;;
+			doctor) doctor ;;
+			snapshot) snapshot ;;
+			setup-screen-off-charge) setup_screen_off_charge ;;
 			card) enter_card_mode ;;
 			eject) eject_card ;;
 			reboot) reboot_command 'systemctl --no-block start reboot.target' ;;

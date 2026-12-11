@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Collect birdOS boot and memory measurements over its USB SSH link."""
+"""Collect birdOS boot, boot-clock and memory measurements over USB SSH."""
 
 import argparse
+import base64
 from datetime import datetime, timezone
 import json
 import math
@@ -10,13 +11,16 @@ from pathlib import Path
 import re
 import signal
 import statistics
+import struct
 import subprocess
 import sys
+import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parent
 BOOT_ID = "/proc/sys/kernel/random/boot_id"
 LOG_PATH = "/run/bird/initramfs-launcher.log"
+RELEASES_PATH = "/flash/bird-releases"
 LOG_SOURCE = (
     f"The boot scripts retain {LOG_PATH} across switch_root. "
     "bird-early.sh initializes it at boot and appends launcher output. "
@@ -29,11 +33,30 @@ MEMINFO_KEYS = (
     "SUnreclaim", "KernelStack", "PageTables",
 )
 
-DEVICE_COLLECTOR = r'''
-import json
+DEVICE_IDENTITY = r'''
+import hashlib
 import os
 from pathlib import Path
 import re
+
+
+def boot_identity(proc, boot_id):
+    cmdline = (proc / "cmdline").read_text()
+    release = re.search(r"(?:^|\s)bird_release=([^\s]+)", cmdline)
+    release_id = release[1] if release else None
+    manifest_sha256 = None
+    if release_id and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", release_id):
+        manifest = Path(RELEASES_PATH) / release_id / "deploy-manifest.tsv"
+        try:
+            manifest_sha256 = hashlib.sha256(manifest.read_bytes()).hexdigest()
+        except FileNotFoundError:
+            pass
+    return dict(boot_id=boot_id, release_id=release_id, manifest_sha256=manifest_sha256,
+                kernel_release=os.uname().release)
+'''
+
+DEVICE_COLLECTOR = DEVICE_IDENTITY + r'''
+import json
 import subprocess
 import time
 
@@ -93,8 +116,7 @@ def collect(proc):
                 break
             time.sleep(min(remaining, 1))
     sample = read_memory(proc) if KIND == "mem" else {}
-    cmdline = (proc / "cmdline").read_text()
-    release = re.search(r"(?:^|\s)bird_release=([^\s]+)", cmdline)
+    identity = boot_identity(proc, boot_id)
     try:
         log = Path(LOG_PATH).read_bytes().decode("utf-8", errors="replace")
     except FileNotFoundError:
@@ -105,10 +127,74 @@ def collect(proc):
         ["systemctl", "list-units", "--failed", "--plain", "--no-legend", "--no-pager"],
         text=True,
     )
-    sample.update(boot_id=boot_id, release_id=release[1] if release else None,
-                  kernel_release=os.uname().release, launcher_log=log, systemd_state=state,
+    sample.update(identity, launcher_log=log, systemd_state=state,
                   failed_units=[line.split()[0] for line in failed.splitlines() if line.strip()])
     return sample
+'''
+
+# The AArch64 Linux probe returns frequency, counter-before, timespec and
+# counter-after as five little-endian 64-bit words. The syscall clock id is
+# CLOCK_BOOTTIME, which matches the kernel-relative launcher milestone clock.
+CLOCK_PROBE_ASSEMBLY = r'''
+.text
+.global _start
+_start:
+    sub sp, sp, #48
+    mrs x9, cntfrq_el0
+    isb
+    mrs x10, cntvct_el0
+    stp x9, x10, [sp]
+    mov x0, #7
+    add x1, sp, #16
+    mov x8, #113
+    svc #0
+    cbnz x0, failed
+    isb
+    mrs x9, cntvct_el0
+    str x9, [sp, #32]
+    mov x0, #1
+    mov x1, sp
+    mov x2, #40
+    mov x8, #64
+    svc #0
+    cmp x0, #40
+    b.ne failed
+    mov x0, #0
+    b done
+failed:
+    mov x0, #1
+done:
+    mov x8, #93
+    svc #0
+.section .note.GNU-stack,"",%progbits
+'''
+CLOCK_PROBE_RECORD = struct.Struct("<QQqqQ")
+NANOSECONDS = 1_000_000_000
+
+DEVICE_CLOCK_COLLECTOR = DEVICE_IDENTITY + r'''
+import base64
+import json
+import resource
+import signal
+import subprocess
+import tempfile
+
+
+def collect_boot_clock(proc):
+    boot_id = (proc / "sys/kernel/random/boot_id").read_text().strip()
+    # A failed counter read must never leave a core file on persistent storage.
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    with tempfile.TemporaryDirectory(prefix="bird-boot-clock.", dir="/run") as directory:
+        probe = Path(directory) / "probe"
+        probe.write_bytes(base64.b64decode(PROBE, validate=True))
+        probe.chmod(0o700)
+        result = subprocess.run([probe], capture_output=True, timeout=5)
+    if result.returncode == -signal.SIGILL:
+        raise SystemExit("The AArch64 counter is unavailable to userspace")
+    if result.returncode:
+        raise SystemExit(f"AArch64 boot-clock probe exited {result.returncode}")
+    reading = base64.b64encode(result.stdout).decode("ascii")
+    return dict(boot_identity(proc, boot_id), reading=reading)
 '''
 
 
@@ -169,7 +255,7 @@ def wait_for_boot(previous, timeout):
 
 def collect_sample(kind, expected_boot=None, settle=0, label=None):
     settings = dict(KIND=kind, EXPECTED_BOOT=expected_boot, SETTLE=settle,
-                    MEMINFO_KEYS=MEMINFO_KEYS, LOG_PATH=LOG_PATH)
+                    MEMINFO_KEYS=MEMINFO_KEYS, LOG_PATH=LOG_PATH, RELEASES_PATH=RELEASES_PATH)
     script = "".join(f"{name} = {value!r}\n" for name, value in settings.items())
     script += DEVICE_COLLECTOR + '\nprint(json.dumps(collect(Path("/proc"))))\n'
     output = require_success(usb("ssh", "LC_ALL=C /usr/bin/python3 -B -", script=script,
@@ -183,6 +269,67 @@ def collect_sample(kind, expected_boot=None, settle=0, label=None):
         totals = {f"total_{key}": sum(process[key] for process in processes)
                   for key in ("pss_kib", "uss_kib", "rss_kib")}
         sample.update(label=label, valid=True, metrics={**sample["meminfo_kib"], **totals})
+    return sample
+
+
+def build_clock_probe():
+    with tempfile.TemporaryDirectory(prefix="bird-boot-clock-") as directory:
+        work = Path(directory)
+        assembly = work / "counter.S"
+        obj = work / "counter.o"
+        binary = work / "counter"
+        assembly.write_text(CLOCK_PROBE_ASSEMBLY, encoding="ascii")
+        commands = (
+            ["/opt/homebrew/opt/llvm/bin/clang", "--target=aarch64-linux-gnu",
+             "-c", assembly, "-o", obj],
+            ["/opt/homebrew/opt/lld/bin/ld.lld", "-static", "--build-id=none", "-s",
+             "-e", "_start", "-o", binary, obj],
+        )
+        for command in commands:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+            if result.returncode:
+                detail = result.stderr.strip() or result.stdout.strip()
+                raise RuntimeError(f"{Path(command[0]).name} exited {result.returncode}: {detail}")
+        return binary.read_bytes()
+
+
+def clock_measurement(record):
+    if len(record) != CLOCK_PROBE_RECORD.size:
+        raise ValueError(f"boot-clock probe returned {len(record)} bytes, expected {CLOCK_PROBE_RECORD.size}")
+    frequency, before, seconds, nanos, after = CLOCK_PROBE_RECORD.unpack(record)
+    if not 1 <= frequency <= 0xffffffff:
+        raise ValueError("invalid CNTFRQ_EL0 frequency")
+    if after < before:
+        raise ValueError("CNTVCT_EL0 moved backward during boot-clock probe")
+    if seconds < 0 or not 0 <= nanos < NANOSECONDS:
+        raise ValueError("invalid CLOCK_BOOTTIME timespec")
+    boottime_ns = seconds * NANOSECONDS + nanos
+    # Round outward so the bounds enclose the sample's integer-nanosecond conversion.
+    lower_ns = before * NANOSECONDS // frequency
+    upper_ns = (after * NANOSECONDS + frequency - 1) // frequency
+    return dict(
+        cntfrq_hz=frequency, cntvct_before_ticks=before, cntvct_after_ticks=after,
+        counter_window_ticks=after - before, boottime_ns=boottime_ns,
+        counter_minus_boottime_min_ns=lower_ns - boottime_ns,
+        counter_minus_boottime_max_ns=upper_ns - boottime_ns,
+    )
+
+
+def collect_boot_clock():
+    encoded = base64.b64encode(build_clock_probe()).decode("ascii")
+    script = f"PROBE = {encoded!r}\nRELEASES_PATH = {RELEASES_PATH!r}\n"
+    script += DEVICE_CLOCK_COLLECTOR
+    script += '\nprint(json.dumps(collect_boot_clock(Path("/proc"))))\n'
+    output = require_success(usb("ssh", "LC_ALL=C /usr/bin/python3 -B -", script=script))
+    sample = json.loads(output)
+    if not sample["boot_id"] or not sample["release_id"]:
+        raise ValueError("boot-clock probe did not identify the running boot and release")
+    record = base64.b64decode(sample.pop("reading"), validate=True)
+    sample.update(clock_measurement(record), schema_version=1, kind="boot-clock",
+                  host_utc=datetime.now(timezone.utc).isoformat(),
+                  reset_origin_verified=False,
+                  interpretation="A post-boot clock observation. Independent hardware validation "
+                  "is required to establish the SoC reset origin.")
     return sample
 
 
@@ -200,33 +347,61 @@ def print_report(datasets):
     print(LOG_SOURCE)
     print("Spread = p75 − p25 (inclusive quartiles).")
     summaries = []
-    invalid_count = 0
+    has_errors = False
     for path, rows in datasets:
         invalid = [sample for sample in rows if not sample["valid"]]
-        invalid_count += len(invalid)
+        has_errors |= bool(invalid)
         print(f"{path} ({len(rows)} samples, {len(invalid)} invalid)")
         for sample in invalid:
             print(f"  {sample['boot_id']} missing {', '.join(sample['missing'])}")
+        valid = [sample for sample in rows if sample["valid"]]
+        identities = {
+            (sample["kind"], sample.get("release_id"), sample.get("manifest_sha256"),
+             sample.get("kernel_release"),
+             sample.get("label") if sample["kind"] == "mem" else None)
+            for sample in valid
+        }
+        unique_boots = [sample["boot_id"] for sample in valid if sample["kind"] == "boot"
+                        and sample.get("boot_id")]
+        mixed = len(identities) > 1
+        repeated = len(unique_boots) != len(set(unique_boots))
+        if mixed or repeated:
+            if mixed:
+                print("  Mixed releases, manifests, kernels, or sample types/labels. "
+                      "Use one file per series.")
+            if repeated:
+                print("  Repeated boot IDs. Use one sample per boot.")
+            summaries.append({})
+            has_errors = True
+            continue
+        label = None
+        if identities:
+            _, release, manifest, kernel, label = next(iter(identities))
+            print(f"  release={release or 'unknown'} kernel={kernel or 'unknown'}"
+                  + (f" label={label}" if label else ""))
+            if manifest:
+                print(f"  manifest_sha256={manifest}")
         metrics = {}
-        for sample in rows:
-            if sample["valid"]:
-                for name, value in sample["metrics"].items():
-                    metrics.setdefault((sample["kind"], name), []).append(value)
+        for sample in valid:
+            for name, value in sample["metrics"].items():
+                metrics.setdefault((sample["kind"], label, name), []).append(value)
         summary = {key: summarize(values) for key, values in metrics.items()}
         summaries.append(summary)
-        for (kind, name), stats in summary.items():
+        for (kind, _, name), stats in summary.items():
             unit = "ms" if kind == "boot" else "KiB"
             fields = " ".join(f"{key}={value:.12g}" for key, value in stats.items())
             print(f"  {name} [{unit}] {fields}")
     if len(summaries) == 2:
-        print("Median comparison (second − first)")
         first, second = summaries
-        for kind, name in sorted(first.keys() & second.keys()):
-            a = first[kind, name]["median"]
-            b = second[kind, name]["median"]
+        common = sorted(first.keys() & second.keys())
+        if common:
+            print("Median comparison (second − first)")
+        for kind, label, name in common:
+            a = first[kind, label, name]["median"]
+            b = second[kind, label, name]["median"]
             unit = "ms" if kind == "boot" else "KiB"
             print(f"  {name} [{unit}] first={a:.12g} second={b:.12g} difference={b - a:+.12g}")
-    return bool(invalid_count)
+    return has_errors
 
 
 def read_samples(path):
@@ -288,6 +463,7 @@ def main(argv=None):
     boot.add_argument("--timeout", type=seconds, default=120, help="new boot wait in seconds (default 120)")
     boot.add_argument("--settle", type=seconds, default=15, help="minimum uptime in seconds (default 15)")
     single = commands.add_parser("boot-sample", help="measure the current boot")
+    commands.add_parser("boot-clock", help="sample CNTVCT_EL0 and CLOCK_BOOTTIME as JSON")
     mem = commands.add_parser("mem", help="snapshot memory use")
     mem.add_argument("--label", default="menu-idle")
     for command in (boot, single, mem):
@@ -300,8 +476,11 @@ def main(argv=None):
     try:
         if args.command == "report":
             return int(print_report([(path, read_samples(path)) for path in args.files]))
+        if args.command == "boot-clock":
+            print(json.dumps(collect_boot_clock(), allow_nan=False))
+            return 0
         return run_collection(args)
-    except (OSError, ValueError, KeyError, TypeError) as error:
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError) as error:
         print(f"bird-bench: {error}", file=sys.stderr)
         return 1
 
