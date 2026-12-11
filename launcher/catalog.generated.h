@@ -31,6 +31,15 @@
 #define CATALOG_WATCH_CATEGORY_FIRST 3U
 #define CATALOG_WATCH_CATEGORY_COUNT 1U
 
+/* Identity of the equivalent runtime catalogue file. When the on-card
+ * index carries this identity the launcher keeps these embedded tables
+ * and never reads the file body. */
+#define CATALOG_BINARY_VERSION 1U
+#define CATALOG_BINARY_HEADER_BYTES 128U
+#define CATALOG_BINARY_MAX_BYTES 16777216UL
+#define CATALOG_CONTENT_ID_A 0xa9854cf470b7039cUL
+#define CATALOG_CONTENT_ID_B 0xec5f0479236318d8UL
+
 /* Exact UTF-8 strings are interned once. Accessors return stable
  * pointers directly into this immutable, NUL-terminated pool. */
 static const char catalog_string_pool[CATALOG_STRING_POOL_BYTES] =

@@ -346,12 +346,63 @@ def discover(
     return systems
 
 
-def render(
+LAUNCH_KIND_VALUES = {
+    "RETROARCH": 1,
+    "PPSSPP": 2,
+    "PORTMASTER": 3,
+    "DRASTIC": 4,
+    "OPENBOR": 5,
+    "MPV": 6,
+    "KOREADER": 7,
+}
+MEDIA_SECTION_VALUES = {"LISTEN": 1, "READ": 2, "WATCH": 3}
+
+# Runtime catalogue file shared by the on-device indexer and the launcher.
+# Layout (little-endian): a fixed 128-byte header, then each table below in
+# order, each padded to a 4-byte boundary, then the NUL-terminated string pool.
+# The launcher derives every table offset from the header counts, so there is
+# no offset table to parse; it only bounds-checks values once after reading.
+CATALOG_BINARY_MAGIC = b"BIRDCAT\0"
+CATALOG_BINARY_VERSION = 1
+CATALOG_BINARY_HEADER_BYTES = 128
+CATALOG_BINARY_MAX_BYTES = 16 << 20
+
+
+@dataclass
+class CatalogTables:
+    """Every fixed-width catalogue table, shared by the C and binary outputs."""
+
+    pool: CatalogStringPool
+    system_count: int
+    entry_count: int
+    media_category_count: int
+    media_entry_count: int
+    section_ranges: dict[str, tuple[int, int]]
+    system_name_offsets: list[int]
+    system_core_offsets: list[int]
+    system_firsts: list[int]
+    system_counts: list[int]
+    system_launch_kinds: list[str]
+    entry_name_offsets: list[int]
+    entry_path_offsets: list[int]
+    entry_systems: list[int]
+    entry_path_order_xor: list[int]
+    media_category_name_offsets: list[int]
+    media_category_core_offsets: list[int]
+    media_category_firsts: list[int]
+    media_category_counts: list[int]
+    media_category_sections: list[str]
+    media_category_launch_kinds: list[str]
+    media_entry_name_offsets: list[int]
+    media_entry_path_offsets: list[int]
+    media_entry_categories: list[int]
+
+
+def build_tables(
     systems: list[tuple[System, list[tuple[str, str, str]]]],
     media_categories: list[MediaCategory],
-) -> str:
+) -> CatalogTables:
     path_order = build_catalog_entry_path_order(systems, media_categories)
-    total = len(path_order)
     media_total = sum(len(category.entries) for category in media_categories)
     checked_u8_index_count(len(systems), "systems")
     checked_u8_index_count(len(media_categories), "media categories")
@@ -367,48 +418,47 @@ def render(
         section_ranges[kind.directory] = (section_cursor, count)
         section_cursor += count
 
-    launch_constants = {
-        "RETROARCH": "CATALOG_LAUNCH_RETROARCH",
-        "PPSSPP": "CATALOG_LAUNCH_PPSSPP",
-        "PORTMASTER": "CATALOG_LAUNCH_PORTMASTER",
-        "DRASTIC": "CATALOG_LAUNCH_DRASTIC",
-        "OPENBOR": "CATALOG_LAUNCH_OPENBOR",
-    }
-    media_launch_constants = {
-        "MPV": "CATALOG_LAUNCH_MPV",
-        "KOREADER": "CATALOG_LAUNCH_KOREADER",
-    }
-
     pool = CatalogStringPool()
-    system_name_offsets: list[int] = []
-    system_core_offsets: list[int] = []
-    system_firsts: list[int] = []
-    system_counts: list[int] = []
-    system_launch_kinds: list[str] = []
-    entry_name_offsets: list[int] = []
-    entry_path_offsets: list[int] = []
-    entry_systems: list[int] = []
-    media_category_name_offsets: list[int] = []
-    media_category_core_offsets: list[int] = []
-    media_category_firsts: list[int] = []
-    media_category_counts: list[int] = []
-    media_category_sections: list[str] = []
-    media_category_launch_kinds: list[str] = []
-    media_entry_name_offsets: list[int] = []
-    media_entry_path_offsets: list[int] = []
-    media_entry_categories: list[int] = []
+    tables = CatalogTables(
+        pool=pool,
+        system_count=len(systems),
+        entry_count=len(path_order),
+        media_category_count=len(media_categories),
+        media_entry_count=media_total,
+        section_ranges=section_ranges,
+        system_name_offsets=[],
+        system_core_offsets=[],
+        system_firsts=[],
+        system_counts=[],
+        system_launch_kinds=[],
+        entry_name_offsets=[],
+        entry_path_offsets=[],
+        entry_systems=[],
+        entry_path_order_xor=[
+            entry_index ^ ordinal for ordinal, entry_index in enumerate(path_order)
+        ],
+        media_category_name_offsets=[],
+        media_category_core_offsets=[],
+        media_category_firsts=[],
+        media_category_counts=[],
+        media_category_sections=[],
+        media_category_launch_kinds=[],
+        media_entry_name_offsets=[],
+        media_entry_path_offsets=[],
+        media_entry_categories=[],
+    )
 
     first = 0
     for system_index, (system, entries) in enumerate(systems):
-        system_name_offsets.append(
+        tables.system_name_offsets.append(
             pool.intern(system.name, f"system {system_index} name")
         )
-        system_core_offsets.append(
+        tables.system_core_offsets.append(
             pool.intern(system.core, f"system {system_index} core")
         )
-        system_firsts.append(first)
-        system_counts.append(len(entries))
-        system_launch_kinds.append(launch_constants[system.launcher])
+        tables.system_firsts.append(first)
+        tables.system_counts.append(len(entries))
+        tables.system_launch_kinds.append(system.launcher)
         first += len(entries)
 
     # Keep each system's records in presentation order. In particular, all
@@ -416,71 +466,166 @@ def render(
     # page scattering while retaining name/path proximity for launch handoff.
     for system_index, (_system, entries) in enumerate(systems):
         for entry_index, (name, path, _relative) in enumerate(entries):
-            entry_name_offsets.append(
+            tables.entry_name_offsets.append(
                 pool.intern(name, f"game entry {system_index}:{entry_index} name")
             )
-            entry_path_offsets.append(
+            tables.entry_path_offsets.append(
                 pool.intern(path, f"game entry {system_index}:{entry_index} path")
             )
-            entry_systems.append(system_index)
+            tables.entry_systems.append(system_index)
 
     media_first = 0
     for category_index, category in enumerate(media_categories):
-        media_category_name_offsets.append(
+        tables.media_category_name_offsets.append(
             pool.intern(category.name, f"media category {category_index} name")
         )
-        media_category_core_offsets.append(
+        tables.media_category_core_offsets.append(
             pool.intern(category.kind.core, f"media category {category_index} core")
         )
-        media_category_firsts.append(media_first)
-        media_category_counts.append(len(category.entries))
-        media_category_sections.append(
-            f"CATALOG_MEDIA_SECTION_{category.kind.directory}"
-        )
-        media_category_launch_kinds.append(
-            media_launch_constants[category.kind.launcher]
-        )
+        tables.media_category_firsts.append(media_first)
+        tables.media_category_counts.append(len(category.entries))
+        tables.media_category_sections.append(category.kind.directory)
+        tables.media_category_launch_kinds.append(category.kind.launcher)
         media_first += len(category.entries)
 
     for category_index, category in enumerate(media_categories):
         for entry_index, entry in enumerate(category.entries):
-            media_entry_name_offsets.append(
+            tables.media_entry_name_offsets.append(
                 pool.intern(
                     entry.name,
                     f"media entry {category_index}:{entry_index} name",
                 )
             )
-            media_entry_path_offsets.append(
+            tables.media_entry_path_offsets.append(
                 pool.intern(
                     entry.path,
                     f"media entry {category_index}:{entry_index} path",
                 )
             )
-            media_entry_categories.append(category_index)
+            tables.media_entry_categories.append(category_index)
+    return tables
+
+
+def _pad4(data: bytearray) -> None:
+    while len(data) % 4:
+        data.append(0)
+
+
+def _binary_without_id(tables: CatalogTables) -> bytearray:
+    import struct
+
+    body = bytearray()
+
+    def u32s(values: list[int]) -> None:
+        body.extend(struct.pack(f"<{len(values)}I", *values))
+        _pad4(body)
+
+    def u16s(values: list[int]) -> None:
+        body.extend(struct.pack(f"<{len(values)}H", *values))
+        _pad4(body)
+
+    def u8s(values: list[int]) -> None:
+        body.extend(bytes(values))
+        _pad4(body)
+
+    u32s(tables.system_name_offsets)
+    u32s(tables.system_core_offsets)
+    u32s(tables.system_firsts)
+    u32s(tables.system_counts)
+    u8s([LAUNCH_KIND_VALUES[kind] for kind in tables.system_launch_kinds])
+    u32s(tables.entry_name_offsets)
+    u32s(tables.entry_path_offsets)
+    u8s(tables.entry_systems)
+    u16s(tables.entry_path_order_xor)
+    u32s(tables.media_category_name_offsets)
+    u32s(tables.media_category_core_offsets)
+    u32s(tables.media_category_firsts)
+    u32s(tables.media_category_counts)
+    u8s([MEDIA_SECTION_VALUES[section] for section in tables.media_category_sections])
+    u8s([LAUNCH_KIND_VALUES[kind] for kind in tables.media_category_launch_kinds])
+    u32s(tables.media_entry_name_offsets)
+    u32s(tables.media_entry_path_offsets)
+    u8s(tables.media_entry_categories)
+    pool = bytes(tables.pool.data) or b"\0"
+    body.extend(pool)
+
+    total = CATALOG_BINARY_HEADER_BYTES + len(body)
+    if total > CATALOG_BINARY_MAX_BYTES:
+        raise SystemExit(
+            f"catalog file would be {total} bytes; maximum is "
+            f"{CATALOG_BINARY_MAX_BYTES}"
+        )
+    ranges = tables.section_ranges
+    header = struct.pack(
+        "<8sIIIIIIII6I",
+        CATALOG_BINARY_MAGIC,
+        CATALOG_BINARY_VERSION,
+        CATALOG_BINARY_HEADER_BYTES,
+        total,
+        tables.system_count,
+        tables.entry_count,
+        tables.media_category_count,
+        tables.media_entry_count,
+        len(pool),
+        ranges["LISTEN"][0],
+        ranges["LISTEN"][1],
+        ranges["READ"][0],
+        ranges["READ"][1],
+        ranges["WATCH"][0],
+        ranges["WATCH"][1],
+    )
+    header += b"\0" * (CATALOG_BINARY_HEADER_BYTES - len(header))
+    return bytearray(header) + body
+
+
+# The 16-byte content identity lives at this header offset. It is the first
+# 16 bytes of SHA-256 over the whole file with the identity field zeroed.
+CATALOG_BINARY_ID_OFFSET = 64
+
+
+def render_binary_tables(tables: CatalogTables) -> bytes:
+    import hashlib
+
+    data = _binary_without_id(tables)
+    digest = hashlib.sha256(bytes(data)).digest()[:16]
+    data[CATALOG_BINARY_ID_OFFSET:CATALOG_BINARY_ID_OFFSET + 16] = digest
+    return bytes(data)
+
+
+def render_binary(
+    systems: list[tuple[System, list[tuple[str, str, str]]]],
+    media_categories: list[MediaCategory],
+) -> bytes:
+    return render_binary_tables(build_tables(systems, media_categories))
+
+
+def catalog_binary_id(data: bytes) -> bytes:
+    return bytes(data[CATALOG_BINARY_ID_OFFSET:CATALOG_BINARY_ID_OFFSET + 16])
+
+
+def render(
+    systems: list[tuple[System, list[tuple[str, str, str]]]],
+    media_categories: list[MediaCategory],
+) -> str:
+    tables = build_tables(systems, media_categories)
+    pool = tables.pool
+    content_id = catalog_binary_id(render_binary_tables(tables))
+    id_a = int.from_bytes(content_id[:8], "little")
+    id_b = int.from_bytes(content_id[8:], "little")
+    total = tables.entry_count
+    section_ranges = tables.section_ranges
+    launch_constants = {name: f"CATALOG_LAUNCH_{name}" for name in LAUNCH_KIND_VALUES}
 
     # These are the exact bytes emitted by the fixed-width arrays below. The
     # pool is reported separately because it is immutable string data, while
     # the path-order table remains a distinct binary-search index budget.
     record_bytes = (
-        len(system_name_offsets) * 4
-        + len(system_core_offsets) * 4
-        + len(system_firsts) * 4
-        + len(system_counts) * 4
-        + len(system_launch_kinds)
-        + len(entry_name_offsets) * 4
-        + len(entry_path_offsets) * 4
-        + len(entry_systems)
-        + len(media_category_name_offsets) * 4
-        + len(media_category_core_offsets) * 4
-        + len(media_category_firsts) * 4
-        + len(media_category_counts) * 4
-        + len(media_category_sections)
-        + len(media_category_launch_kinds)
-        + len(media_entry_name_offsets) * 4
-        + len(media_entry_path_offsets) * 4
-        + len(media_entry_categories)
+        tables.system_count * (4 * 4 + 1)
+        + tables.entry_count * (4 * 2 + 1)
+        + tables.media_category_count * (4 * 4 + 2)
+        + tables.media_entry_count * (4 * 2 + 1)
     )
-    path_order_bytes = len(path_order) * 2
+    path_order_bytes = total * 2
     metadata_bytes = record_bytes + path_order_bytes
 
     lines = [
@@ -499,10 +644,10 @@ def render(
         "#define CATALOG_MEDIA_SECTION_LISTEN 1",
         "#define CATALOG_MEDIA_SECTION_READ 2",
         "#define CATALOG_MEDIA_SECTION_WATCH 3",
-        f"#define CATALOG_SYSTEM_COUNT {len(systems)}U",
+        f"#define CATALOG_SYSTEM_COUNT {tables.system_count}U",
         f"#define CATALOG_ENTRY_COUNT {total}U",
-        f"#define CATALOG_MEDIA_CATEGORY_COUNT {len(media_categories)}U",
-        f"#define CATALOG_MEDIA_ENTRY_COUNT {media_total}U",
+        f"#define CATALOG_MEDIA_CATEGORY_COUNT {tables.media_category_count}U",
+        f"#define CATALOG_MEDIA_ENTRY_COUNT {tables.media_entry_count}U",
         f"#define CATALOG_PATH_MAX_BYTES {CATALOG_PATH_MAX_BYTES}U",
         f"#define CATALOG_STRING_POOL_BYTES {pool.size}UL",
         f"#define CATALOG_RECORD_BYTES {record_bytes}UL",
@@ -516,6 +661,15 @@ def render(
         f"#define CATALOG_READ_CATEGORY_COUNT {section_ranges['READ'][1]}U",
         f"#define CATALOG_WATCH_CATEGORY_FIRST {section_ranges['WATCH'][0]}U",
         f"#define CATALOG_WATCH_CATEGORY_COUNT {section_ranges['WATCH'][1]}U",
+        "",
+        "/* Identity of the equivalent runtime catalogue file. When the on-card",
+        " * index carries this identity the launcher keeps these embedded tables",
+        " * and never reads the file body. */",
+        f"#define CATALOG_BINARY_VERSION {CATALOG_BINARY_VERSION}U",
+        f"#define CATALOG_BINARY_HEADER_BYTES {CATALOG_BINARY_HEADER_BYTES}U",
+        f"#define CATALOG_BINARY_MAX_BYTES {CATALOG_BINARY_MAX_BYTES}UL",
+        f"#define CATALOG_CONTENT_ID_A 0x{id_a:016x}UL",
+        f"#define CATALOG_CONTENT_ID_B 0x{id_b:016x}UL",
         "",
         "/* Exact UTF-8 strings are interned once. Accessors return stable",
         " * pointers directly into this immutable, NUL-terminated pool. */",
@@ -539,29 +693,45 @@ def render(
         bound: str,
         values: list[int] | list[str],
     ) -> None:
+        # C has no zero-length arrays. An empty table keeps one unused zero
+        # element; its count macro stays 0, so nothing ever indexes it.
+        if not values:
+            lines.extend(["", f"static const {c_type} {name}[1] = {{ 0U }};"])
+            return
         lines.extend(["", f"static const {c_type} {name}[{bound}] = {{"])
         for value in values:
             lines.append(f"    {value}U," if isinstance(value, int) else f"    {value},")
         lines.append("};")
 
     append_array(
-        "u32", "catalog_system_name_offsets", "CATALOG_SYSTEM_COUNT", system_name_offsets
+        "u32", "catalog_system_name_offsets", "CATALOG_SYSTEM_COUNT",
+        tables.system_name_offsets,
     )
     append_array(
-        "u32", "catalog_system_core_offsets", "CATALOG_SYSTEM_COUNT", system_core_offsets
-    )
-    append_array("u32", "catalog_system_firsts", "CATALOG_SYSTEM_COUNT", system_firsts)
-    append_array("u32", "catalog_system_counts", "CATALOG_SYSTEM_COUNT", system_counts)
-    append_array(
-        "u8", "catalog_system_launch_kinds", "CATALOG_SYSTEM_COUNT", system_launch_kinds
+        "u32", "catalog_system_core_offsets", "CATALOG_SYSTEM_COUNT",
+        tables.system_core_offsets,
     )
     append_array(
-        "u32", "catalog_entry_name_offsets", "CATALOG_ENTRY_COUNT", entry_name_offsets
+        "u32", "catalog_system_firsts", "CATALOG_SYSTEM_COUNT", tables.system_firsts
     )
     append_array(
-        "u32", "catalog_entry_path_offsets", "CATALOG_ENTRY_COUNT", entry_path_offsets
+        "u32", "catalog_system_counts", "CATALOG_SYSTEM_COUNT", tables.system_counts
     )
-    append_array("u8", "catalog_entry_systems", "CATALOG_ENTRY_COUNT", entry_systems)
+    append_array(
+        "u8", "catalog_system_launch_kinds", "CATALOG_SYSTEM_COUNT",
+        [launch_constants[kind] for kind in tables.system_launch_kinds],
+    )
+    append_array(
+        "u32", "catalog_entry_name_offsets", "CATALOG_ENTRY_COUNT",
+        tables.entry_name_offsets,
+    )
+    append_array(
+        "u32", "catalog_entry_path_offsets", "CATALOG_ENTRY_COUNT",
+        tables.entry_path_offsets,
+    )
+    append_array(
+        "u8", "catalog_entry_systems", "CATALOG_ENTRY_COUNT", tables.entry_systems
+    )
 
     lines.extend(
         [
@@ -576,61 +746,61 @@ def render(
         "u16",
         "catalog_entry_path_order_xor",
         "CATALOG_ENTRY_COUNT",
-        [entry_index ^ ordinal for ordinal, entry_index in enumerate(path_order)],
+        tables.entry_path_order_xor,
     )
     append_array(
         "u32",
         "catalog_media_category_name_offsets",
         "CATALOG_MEDIA_CATEGORY_COUNT",
-        media_category_name_offsets,
+        tables.media_category_name_offsets,
     )
     append_array(
         "u32",
         "catalog_media_category_core_offsets",
         "CATALOG_MEDIA_CATEGORY_COUNT",
-        media_category_core_offsets,
+        tables.media_category_core_offsets,
     )
     append_array(
         "u32",
         "catalog_media_category_firsts",
         "CATALOG_MEDIA_CATEGORY_COUNT",
-        media_category_firsts,
+        tables.media_category_firsts,
     )
     append_array(
         "u32",
         "catalog_media_category_counts",
         "CATALOG_MEDIA_CATEGORY_COUNT",
-        media_category_counts,
+        tables.media_category_counts,
     )
     append_array(
         "u8",
         "catalog_media_category_sections",
         "CATALOG_MEDIA_CATEGORY_COUNT",
-        media_category_sections,
+        [f"CATALOG_MEDIA_SECTION_{section}" for section in tables.media_category_sections],
     )
     append_array(
         "u8",
         "catalog_media_category_launch_kinds",
         "CATALOG_MEDIA_CATEGORY_COUNT",
-        media_category_launch_kinds,
+        [launch_constants[kind] for kind in tables.media_category_launch_kinds],
     )
     append_array(
         "u32",
         "catalog_media_entry_name_offsets",
         "CATALOG_MEDIA_ENTRY_COUNT",
-        media_entry_name_offsets,
+        tables.media_entry_name_offsets,
     )
     append_array(
         "u32",
         "catalog_media_entry_path_offsets",
         "CATALOG_MEDIA_ENTRY_COUNT",
-        media_entry_path_offsets,
+        tables.media_entry_path_offsets,
     )
     append_array(
         "u8",
         "catalog_media_entry_categories",
         "CATALOG_MEDIA_ENTRY_COUNT",
-        media_entry_categories,
+        tables.media_entry_categories,
     )
 
     lines.extend(["", "#endif", ""])
@@ -699,23 +869,116 @@ def render_inventory(
     return "\n".join(lines) + "\n"
 
 
+def load_inventory(
+    inventory: pathlib.Path,
+) -> tuple[list[tuple[System, list[tuple[str, str, str]]]], list[MediaCategory]]:
+    """Rebuild the catalogue model from a previously generated inventory TSV."""
+
+    by_name = {system.name: system for system in SYSTEMS}
+    kinds = {kind.directory: kind for kind in MEDIA_KINDS}
+    systems: list[tuple[System, list[tuple[str, str, str]]]] = []
+    media: dict[tuple[str, str], list[MediaEntry]] = {}
+    media_order: list[tuple[str, str]] = []
+    lines = inventory.read_text(encoding="utf-8").splitlines()
+    if not lines or lines[0] != "section\tcategory\tdisplay_name\trelative_path\tlauncher\tcore":
+        raise SystemExit(f"{inventory}: not a birdOS library inventory")
+    for number, line in enumerate(lines[1:], start=2):
+        fields = line.split("\t")
+        if len(fields) != 6:
+            raise SystemExit(f"{inventory}:{number}: expected six fields")
+        section, category, name, relative, _launcher, _core = fields
+        if section == "PLAY":
+            system = by_name.get(category)
+            if system is None or not relative.startswith("ROMS/"):
+                raise SystemExit(f"{inventory}:{number}: unknown system row")
+            rom_relative = relative[len("ROMS/"):]
+            parts = pathlib.PurePosixPath(rom_relative).parts
+            catalog_relative = rom_relative
+            if system.directory == "Ports":
+                catalog_relative = pathlib.PurePosixPath("ports", *parts[1:]).as_posix()
+            if not systems or systems[-1][0] is not system:
+                systems.append((system, []))
+            systems[-1][1].append((name, f"/storage/roms/{catalog_relative}", rom_relative))
+        elif section in kinds:
+            if not relative.startswith("MEDIA/"):
+                raise SystemExit(f"{inventory}:{number}: media row outside MEDIA/")
+            media_relative = relative[len("MEDIA/"):]
+            key = (section, category)
+            if key not in media:
+                media[key] = []
+                media_order.append(key)
+            media[key].append(
+                MediaEntry(name, f"/storage/media/{media_relative}", media_relative)
+            )
+        else:
+            raise SystemExit(f"{inventory}:{number}: unknown section {section!r}")
+    categories = [
+        MediaCategory(kinds[section], category, tuple(media[(section, category)]))
+        for section, category in media_order
+    ]
+    return systems, categories
+
+
+def write_atomic(path: pathlib.Path, data: bytes) -> None:
+    """Replace *path* so a reader sees either the old or the new file."""
+
+    import os
+
+    temporary = path.with_name(f".{path.name}.tmp")
+    with open(temporary, "wb") as handle:
+        handle.write(data)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temporary, path)
+    try:
+        directory = os.open(path.parent, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(directory)
+    except OSError:
+        pass
+    finally:
+        os.close(directory)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("rom_root", type=pathlib.Path)
+    parser.add_argument("rom_root", type=pathlib.Path, nargs="?")
     parser.add_argument("--manifest", type=pathlib.Path)
     parser.add_argument("--media-root", type=pathlib.Path)
+    parser.add_argument(
+        "--from-inventory",
+        type=pathlib.Path,
+        help="rebuild from a generated inventory TSV instead of scanning a card",
+    )
     parser.add_argument(
         "--output",
         type=pathlib.Path,
         default=pathlib.Path(__file__).parent / "launcher" / "catalog.generated.h",
     )
     parser.add_argument("--inventory-output", type=pathlib.Path)
+    parser.add_argument(
+        "--binary-output",
+        type=pathlib.Path,
+        help="also write the runtime catalogue file the launcher reads from the card",
+    )
+    parser.add_argument(
+        "--allow-empty",
+        action="store_true",
+        help="emit a valid empty catalogue instead of failing (generic images)",
+    )
     args = parser.parse_args()
 
-    systems = discover(args.rom_root, args.manifest)
-    if not systems:
+    if args.from_inventory:
+        systems, media_categories = load_inventory(args.from_inventory)
+    else:
+        if args.rom_root is None:
+            parser.error("rom_root is required unless --from-inventory is given")
+        systems = discover(args.rom_root, args.manifest)
+        media_categories = discover_media(args.media_root)
+    if not systems and not args.allow_empty:
         raise SystemExit(f"no supported ROMs found below {args.rom_root}")
-    media_categories = discover_media(args.media_root)
     args.output.write_text(
         render(systems, media_categories), encoding="utf-8", newline="\n"
     )
@@ -723,6 +986,8 @@ def main() -> None:
         args.inventory_output.write_text(
             render_inventory(systems, media_categories), encoding="utf-8", newline="\n"
         )
+    if args.binary_output:
+        write_atomic(args.binary_output, render_binary(systems, media_categories))
 
     game_total = sum(len(entries) for _system, entries in systems)
     print(

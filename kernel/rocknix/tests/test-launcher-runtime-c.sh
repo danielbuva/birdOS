@@ -11,11 +11,33 @@ python3 "$ROOT/firmware/generate-launcher-bootlogo.py" \
 	"$TMP/boot-frame.bmp" --xrgb-output "$TMP/boot-frame.xrgb" \
 	--static-base-output "$TMP/static-base.xrgb" >/dev/null
 
+# Card catalogue fixtures: the compiled library itself, and a different small
+# library that shares one path with it.
+CARD="$TMP/card"
+mkdir -p "$CARD/ROMS/SNES" "$CARD/ROMS/GBA" "$CARD/ROMS/A2600" \
+	"$CARD/MEDIA/LISTEN/Album"
+: >"$CARD/ROMS/SNES/Alpha.sfc"
+: >"$CARD/ROMS/SNES/Beta.smc"
+: >"$CARD/ROMS/GBA/Gamma.gba"
+: >"$CARD/ROMS/A2600/2005 Minigame Multicart (USA) (Unl).a26"
+: >"$CARD/MEDIA/LISTEN/Album/Song.mp3"
+python3 "$ROOT/bird-library-index.py" --no-normalize \
+	--catalog "$TMP/card.catalog" "$CARD" >/dev/null
+python3 "$ROOT/generate-launcher-catalog.py" \
+	--from-inventory "$ROOT/launcher/library.inventory.tsv" \
+	--output "$TMP/same.h" --binary-output "$TMP/same.catalog" >/dev/null
+cmp -s "$TMP/same.h" "$ROOT/launcher/catalog.generated.h" || {
+	printf '%s\n' 'committed catalog header is stale against its inventory' >&2
+	exit 1
+}
+
 build_and_run() {
 	NAME=$1
 	shift
 	"$CC" -std=c11 -O1 -Wall -Wextra -Werror \
 		-Wno-unused-function -Wno-unused-variable "$@" \
+		-DBIRD_TEST_CARD_CATALOG=\"$TMP/card.catalog\" \
+		-DBIRD_TEST_SAME_CATALOG=\"$TMP/same.catalog\" \
 		"$ROOT/kernel/rocknix/tests/launcher-runtime-host.c" \
 		-o "$TMP/launcher-runtime-host-$NAME"
 	"$TMP/launcher-runtime-host-$NAME"

@@ -79,7 +79,10 @@ Launcher architectural constraints:
 - Keep direct framebuffer and direct evdev ownership.
 - Keep ordinary idle blocking in ppoll with no periodic frame wakeup.
 - Keep storage, application setup, audio, networking, controls, and optional services outside the launcher.
-- Keep the embedded catalog; never add a boot-time ROM scan.
+- Keep the embedded catalog; never add a boot-time ROM scan. The card's own
+  catalogue (`Bird/state/library.catalog`, docs/LIBRARY_INDEX.md) is built in
+  the background by bird-library-index.py and only replaces the embedded
+  tables when its identity differs.
 
 Readiness contracts:
 - First-frame ready means the visible menu is interactive and input works.

@@ -167,7 +167,8 @@ compile_launcher() {
 		final-launcher)
 			validate_binary "$OUTPUT_PATH" 'launcher is not static AArch64' \
 				'launcher unexpectedly has an interpreter'
-			MAX_BYTES=600000
+			# +10 KB: card catalogue loader and the runtime catalogue view.
+			MAX_BYTES=610000
 			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=660000
 			[ "$(file_bytes "$OUTPUT_PATH")" -le "$MAX_BYTES" ] || \
 				fail 'final-root launcher exceeded its binary budget'
@@ -175,7 +176,8 @@ compile_launcher() {
 		early-launcher)
 			validate_binary "$OUTPUT_PATH" 'early launcher is not static AArch64' \
 				'early launcher unexpectedly has an interpreter'
-			MAX_BYTES=610000
+			# +10 KB: card catalogue loader and the runtime catalogue view.
+			MAX_BYTES=620000
 			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=670000
 			[ "$(file_bytes "$OUTPUT_PATH")" -le "$MAX_BYTES" ] || \
 				fail 'early launcher exceeded its binary budget'

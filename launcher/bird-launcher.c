@@ -106,6 +106,16 @@ typedef signed long s64;
  * embedded in catalog.generated.h. New catalogues define the same value. */
 #define CATALOG_PATH_MAX_BYTES 4095U
 #endif
+/* A card catalogue may be larger than the compiled one. Game indexes are u16
+ * in the path-order table, so 65,536 entries is the format's hard limit. */
+#define CATALOG_ENTRY_CAPACITY 65536U
+#define CATALOG_FAVORITES_BYTES (CATALOG_ENTRY_CAPACITY / 8U)
+#define CATALOG_SYSTEM_CAPACITY 256U
+#define CATALOG_MEDIA_CATEGORY_CAPACITY 256U
+#define CATALOG_MEDIA_ENTRY_CAPACITY (1U << 24)
+#ifndef LIBRARY_CATALOG_PATH
+#define LIBRARY_CATALOG_PATH "/storage/bird-data/Bird/state/library.catalog"
+#endif
 #define AUX_RETRY_INITIAL_MS 100UL
 #define AUX_RETRY_MAX_MS 3200UL
 #define AUX_RETRY_LIMIT 8U
@@ -131,9 +141,9 @@ typedef signed long s64;
 #if defined(HANDOFF_ACTION_PATH) && !defined(HANDOFF_ACTION_TEMP)
 #define HANDOFF_ACTION_TEMP HANDOFF_ACTION_PATH ".tmp"
 #endif
-#define UI_RESUME_MAGIC 0x42495244U
+#define UI_RESUME_MAGIC 0x42495245U
 #define FRAME_RESUME_MAGIC 0x4246524dU
-#define FRAME_RESUME_VERSION 4U
+#define FRAME_RESUME_VERSION 5U
 #ifndef FAVORITES_PATH
 #define FAVORITES_PATH "/storage/bird-data/Bird/state/favorites.txt"
 #endif
@@ -437,6 +447,8 @@ struct ui_resume_state {
     u32 view;
     u32 active_index;
     u32 selection;
+    /* Low bits of the catalogue identity the indexes refer to. */
+    u32 catalog_tag;
 };
 
 struct frame_fingerprint {
@@ -457,7 +469,13 @@ struct frame_resume_state {
     s32 battery_percent;
     u32 favorites_loaded;
     u32 favorite_count;
-    u8 favorites[(CATALOG_ENTRY_COUNT + 7U) / 8U];
+    /* The catalogue whose indexes the favorites bitmap uses. Only the first
+     * favorites_bytes of the bitmap are meaningful, hashed or copied. */
+    u64 catalog_id_a;
+    u64 catalog_id_b;
+    u32 favorites_bytes;
+    u32 catalog_reserved;
+    u8 favorites[CATALOG_FAVORITES_BYTES];
     u64 hash_a;
     u64 hash_b;
     /* Diagnostics below do not authorize pixel reuse and are deliberately
@@ -539,8 +557,8 @@ static int axis_y;
 static int storage_ready;
 static int favorites_loaded;
 static u32 favorite_count;
-static u8 favorites[(CATALOG_ENTRY_COUNT + 7U) / 8U];
-static u16 favorite_indices[CATALOG_ENTRY_COUNT];
+static u8 favorites[CATALOG_FAVORITES_BYTES];
+static u16 favorite_indices[CATALOG_ENTRY_CAPACITY];
 static u64 next_favorites_retry;
 static u64 favorites_retry_ms = FAVORITES_RETRY_INITIAL_MS;
 static u32 favorites_retry_count;
@@ -1055,81 +1073,192 @@ static void bird_profile_deep_note_string(u64 bytes) {
 #define BIRD_PROFILE_EXIT_AND_EMIT()
 #endif
 
+/* The launcher starts with the catalogue compiled into it. Each card also
+ * carries its own catalogue file, written in the background by
+ * bird-library-index.py. Both share one fixed-width layout, so every accessor
+ * reads through this view and switching to the card's tables is a pointer
+ * swap. When the file's identity equals the compiled one, the view never
+ * changes and the file body is never read. */
+struct catalog_view {
+    const char *pool;
+    const u32 *system_name_offsets;
+    const u32 *system_core_offsets;
+    const u32 *system_firsts;
+    const u32 *system_counts;
+    const u8 *system_launch_kinds;
+    const u32 *entry_name_offsets;
+    const u32 *entry_path_offsets;
+    const u8 *entry_systems;
+    const u16 *entry_path_order_xor;
+    const u32 *media_category_name_offsets;
+    const u32 *media_category_core_offsets;
+    const u32 *media_category_firsts;
+    const u32 *media_category_counts;
+    const u8 *media_category_sections;
+    const u8 *media_category_launch_kinds;
+    const u32 *media_entry_name_offsets;
+    const u32 *media_entry_path_offsets;
+    const u8 *media_entry_categories;
+    u32 pool_bytes;
+    u32 system_count;
+    u32 entry_count;
+    u32 media_category_count;
+    u32 media_entry_count;
+    u32 listen_first;
+    u32 listen_count;
+    u32 read_first;
+    u32 read_count;
+    u32 watch_first;
+    u32 watch_count;
+    u64 id_a;
+    u64 id_b;
+};
+
+static const struct catalog_view catalog_embedded = {
+    catalog_string_pool,
+    catalog_system_name_offsets,
+    catalog_system_core_offsets,
+    catalog_system_firsts,
+    catalog_system_counts,
+    catalog_system_launch_kinds,
+    catalog_entry_name_offsets,
+    catalog_entry_path_offsets,
+    catalog_entry_systems,
+    catalog_entry_path_order_xor,
+    catalog_media_category_name_offsets,
+    catalog_media_category_core_offsets,
+    catalog_media_category_firsts,
+    catalog_media_category_counts,
+    catalog_media_category_sections,
+    catalog_media_category_launch_kinds,
+    catalog_media_entry_name_offsets,
+    catalog_media_entry_path_offsets,
+    catalog_media_entry_categories,
+    (u32)CATALOG_STRING_POOL_BYTES,
+    CATALOG_SYSTEM_COUNT,
+    CATALOG_ENTRY_COUNT,
+    CATALOG_MEDIA_CATEGORY_COUNT,
+    CATALOG_MEDIA_ENTRY_COUNT,
+    CATALOG_LISTEN_CATEGORY_FIRST,
+    CATALOG_LISTEN_CATEGORY_COUNT,
+    CATALOG_READ_CATEGORY_FIRST,
+    CATALOG_READ_CATEGORY_COUNT,
+    CATALOG_WATCH_CATEGORY_FIRST,
+    CATALOG_WATCH_CATEGORY_COUNT,
+    CATALOG_CONTENT_ID_A,
+    CATALOG_CONTENT_ID_B,
+};
+
+static struct catalog_view catalog = {
+    catalog_string_pool,
+    catalog_system_name_offsets,
+    catalog_system_core_offsets,
+    catalog_system_firsts,
+    catalog_system_counts,
+    catalog_system_launch_kinds,
+    catalog_entry_name_offsets,
+    catalog_entry_path_offsets,
+    catalog_entry_systems,
+    catalog_entry_path_order_xor,
+    catalog_media_category_name_offsets,
+    catalog_media_category_core_offsets,
+    catalog_media_category_firsts,
+    catalog_media_category_counts,
+    catalog_media_category_sections,
+    catalog_media_category_launch_kinds,
+    catalog_media_entry_name_offsets,
+    catalog_media_entry_path_offsets,
+    catalog_media_entry_categories,
+    (u32)CATALOG_STRING_POOL_BYTES,
+    CATALOG_SYSTEM_COUNT,
+    CATALOG_ENTRY_COUNT,
+    CATALOG_MEDIA_CATEGORY_COUNT,
+    CATALOG_MEDIA_ENTRY_COUNT,
+    CATALOG_LISTEN_CATEGORY_FIRST,
+    CATALOG_LISTEN_CATEGORY_COUNT,
+    CATALOG_READ_CATEGORY_FIRST,
+    CATALOG_READ_CATEGORY_COUNT,
+    CATALOG_WATCH_CATEGORY_FIRST,
+    CATALOG_WATCH_CATEGORY_COUNT,
+    CATALOG_CONTENT_ID_A,
+    CATALOG_CONTENT_ID_B,
+};
+
 /* Keep every runtime consumer behind this fixed-index interface. Generated
  * strings live in one immutable pool and fixed-width arrays carry only byte
  * offsets or scalar fields; no catalog pointer table needs relocation. These
  * accessors remain in the launcher translation unit so the optimizer can
  * inline each pool lookup completely. */
 static const char *catalog_system_name(u32 index) {
-    return catalog_string_pool + catalog_system_name_offsets[index];
+    return catalog.pool + catalog.system_name_offsets[index];
 }
 
 static const char *catalog_system_core(u32 index) {
-    return catalog_string_pool + catalog_system_core_offsets[index];
+    return catalog.pool + catalog.system_core_offsets[index];
 }
 
 static u32 catalog_system_first(u32 index) {
-    return catalog_system_firsts[index];
+    return catalog.system_firsts[index];
 }
 
 static u32 catalog_system_entry_count(u32 index) {
-    return catalog_system_counts[index];
+    return catalog.system_counts[index];
 }
 
 static u32 catalog_system_launch_kind(u32 index) {
-    return catalog_system_launch_kinds[index];
+    return catalog.system_launch_kinds[index];
 }
 
 static const char *catalog_entry_name(u32 index) {
-    return catalog_string_pool + catalog_entry_name_offsets[index];
+    return catalog.pool + catalog.entry_name_offsets[index];
 }
 
 static const char *catalog_entry_path(u32 index) {
-    return catalog_string_pool + catalog_entry_path_offsets[index];
+    return catalog.pool + catalog.entry_path_offsets[index];
 }
 
 static u32 catalog_entry_system(u32 index) {
-    return catalog_entry_systems[index];
+    return catalog.entry_systems[index];
 }
 
 static const char *catalog_media_category_name(u32 index) {
-    return catalog_string_pool + catalog_media_category_name_offsets[index];
+    return catalog.pool + catalog.media_category_name_offsets[index];
 }
 
 static const char *catalog_media_category_core(u32 index) {
-    return catalog_string_pool + catalog_media_category_core_offsets[index];
+    return catalog.pool + catalog.media_category_core_offsets[index];
 }
 
 static u32 catalog_media_category_first(u32 index) {
-    return catalog_media_category_firsts[index];
+    return catalog.media_category_firsts[index];
 }
 
 static u32 catalog_media_category_entry_count(u32 index) {
-    return catalog_media_category_counts[index];
+    return catalog.media_category_counts[index];
 }
 
 static u32 catalog_media_category_section(u32 index) {
-    return catalog_media_category_sections[index];
+    return catalog.media_category_sections[index];
 }
 
 static u32 catalog_media_category_launch_kind(u32 index) {
-    return catalog_media_category_launch_kinds[index];
+    return catalog.media_category_launch_kinds[index];
 }
 
 static const char *catalog_media_entry_name(u32 index) {
-    return catalog_string_pool + catalog_media_entry_name_offsets[index];
+    return catalog.pool + catalog.media_entry_name_offsets[index];
 }
 
 static const char *catalog_media_entry_path(u32 index) {
-    return catalog_string_pool + catalog_media_entry_path_offsets[index];
+    return catalog.pool + catalog.media_entry_path_offsets[index];
 }
 
 static u32 __attribute__((unused)) catalog_media_entry_category(u32 index) {
-    return catalog_media_entry_categories[index];
+    return catalog.media_entry_categories[index];
 }
 
 static u32 catalog_entry_path_order_index(u32 ordinal) {
-    return (u32)catalog_entry_path_order_xor[ordinal] ^ ordinal;
+    return (u32)catalog.entry_path_order_xor[ordinal] ^ ordinal;
 }
 
 #ifdef BIRD_HOST_TEST
@@ -2261,7 +2390,7 @@ static int compare_catalog_path(const char *line, u32 length,
 
 static u32 catalog_find_entry_by_path(const char *line, u32 length) {
     u32 low = 0U;
-    u32 high = CATALOG_ENTRY_COUNT;
+    u32 high = catalog.entry_count;
     while (low < high) {
         u32 middle = low + (high - low) / 2U;
         u32 catalog_index = catalog_entry_path_order_index(middle);
@@ -2276,7 +2405,7 @@ static u32 catalog_find_entry_by_path(const char *line, u32 length) {
         else
             return catalog_index;
     }
-    return CATALOG_ENTRY_COUNT;
+    return catalog.entry_count;
 }
 
 static int bitmap_is_favorite(const u8 *bitmap, u32 catalog_index) {
@@ -2314,7 +2443,7 @@ static void set_favorite(u32 catalog_index, int enabled) {
     u32 position;
     u32 offset;
     int current;
-    if (catalog_index >= CATALOG_ENTRY_COUNT) return;
+    if (catalog_index >= catalog.entry_count) return;
     current = is_favorite(catalog_index);
     if (current == !!enabled) return;
     position = favorite_index_lower_bound(favorite_indices, favorite_count,
@@ -2337,14 +2466,14 @@ static void set_favorite(u32 catalog_index, int enabled) {
 }
 
 static u32 favorite_catalog_index(u32 ordinal) {
-    if (ordinal >= favorite_count) return CATALOG_ENTRY_COUNT;
+    if (ordinal >= favorite_count) return catalog.entry_count;
     return favorite_indices[ordinal];
 }
 
 static int match_favorite_path(const char *line, u32 length, u8 *bitmap,
                                u32 *count) {
     u32 catalog_index = catalog_find_entry_by_path(line, length);
-    if (catalog_index >= CATALOG_ENTRY_COUNT) return 0;
+    if (catalog_index >= catalog.entry_count) return 0;
     if (!bitmap_is_favorite(bitmap, catalog_index)) {
         bitmap_set_favorite(bitmap, catalog_index, 1);
         (*count)++;
@@ -2355,7 +2484,7 @@ static int match_favorite_path(const char *line, u32 length, u8 *bitmap,
 static u32 rebuild_favorite_index(const u8 *bitmap) {
     u32 catalog_index;
     u32 count = 0U;
-    for (catalog_index = 0U; catalog_index < CATALOG_ENTRY_COUNT;
+    for (catalog_index = 0U; catalog_index < catalog.entry_count;
          catalog_index++) {
         BIRD_PROFILE_DEEP_CATALOG_ITERATION();
         if (bitmap_is_favorite(bitmap, catalog_index))
@@ -2466,7 +2595,7 @@ static void load_favorites(void) {
     char chunk[512];
     /* One extra byte permits a maximum-sized CRLF line. Paths need no NUL. */
     char line[CATALOG_PATH_MAX_BYTES + 1U];
-    u8 candidate[(CATALOG_ENTRY_COUNT + 7U) / 8U];
+    u8 candidate[CATALOG_FAVORITES_BYTES];
     u32 candidate_count = 0;
     u32 line_length = 0;
     u64 raw_length = 0;
@@ -2539,6 +2668,7 @@ static void load_favorites(void) {
 
 static void capture_ui_resume_state(struct ui_resume_state *state) {
     state->magic = UI_RESUME_MAGIC;
+    state->catalog_tag = (u32)catalog.id_a;
     state->view = view;
     if (view == VIEW_MEDIA_ENTRIES)
         state->active_index = active_media_category;
@@ -2652,6 +2782,11 @@ static int load_ui_resume(void) {
 
     if (count != (long)sizeof(state) || state.magic != UI_RESUME_MAGIC)
         goto invalid;
+    /* Indexes into a different card catalogue are meaningless. */
+    if (state.catalog_tag != (u32)catalog.id_a &&
+        state.view != VIEW_MAIN && state.view != VIEW_PLAY &&
+        state.view != VIEW_TOOLS && state.view != VIEW_QUIT)
+        goto invalid;
     if (state.view == VIEW_MAIN) {
         if (state.selection >= 6U) goto invalid;
     } else if (state.view == VIEW_PLAY) {
@@ -2661,9 +2796,9 @@ static int load_ui_resume(void) {
     } else if (state.view == VIEW_QUIT) {
         if (state.selection >= 3U) goto invalid;
     } else if (state.view == VIEW_SYSTEMS) {
-        if (state.selection >= CATALOG_SYSTEM_COUNT) goto invalid;
+        if (state.selection >= catalog.system_count) goto invalid;
     } else if (state.view == VIEW_GAMES) {
-        if (state.active_index >= CATALOG_SYSTEM_COUNT ||
+        if (state.active_index >= catalog.system_count ||
             state.selection >= catalog_system_entry_count(state.active_index))
             goto invalid;
     } else if (state.view == VIEW_FAVORITES) {
@@ -2671,7 +2806,7 @@ static int load_ui_resume(void) {
          * then a cold resume renders the explicit loading state; a verified
          * retained frame restores the exact Favorites snapshot separately. */
     } else if (state.view == VIEW_MEDIA_ENTRIES) {
-        if (state.active_index >= CATALOG_MEDIA_CATEGORY_COUNT ||
+        if (state.active_index >= catalog.media_category_count ||
             state.selection >=
                 catalog_media_category_entry_count(state.active_index))
             goto invalid;
@@ -2823,20 +2958,38 @@ static void hash_frame_resume_bytes(const u8 *bytes, u64 length,
     *hash_b = b;
 }
 
+static u32 frame_resume_favorites_bytes(const struct frame_resume_state *state) {
+    return state->favorites_bytes <= CATALOG_FAVORITES_BYTES
+               ? state->favorites_bytes
+               : CATALOG_FAVORITES_BYTES;
+}
+
+static u32 catalog_favorites_bytes(void) {
+    return (catalog.entry_count + 7U) / 8U;
+}
+
+/* Hash only the used favorites prefix: the bitmap is sized for the largest
+ * possible card catalogue, but a return should not pay for unused bytes. */
 static void bind_frame_resume_state(const struct frame_resume_state *state,
                                     u64 *hash_a, u64 *hash_b) {
     const u8 *bytes = (const u8 *)&state->ui;
-    u64 length = (u64)((const u8 *)&state->hash_a - bytes);
+    u64 length = (u64)(state->favorites - bytes) +
+                 frame_resume_favorites_bytes(state);
     hash_frame_resume_bytes(bytes, length, hash_a, hash_b);
 }
 
 static void frame_resume_descriptor_hash(
     const struct frame_resume_state *state, u64 *hash_a, u64 *hash_b) {
     const u8 *bytes = (const u8 *)state;
-    u64 length = (u64)((const u8 *)&state->descriptor_hash_a - bytes);
+    const u8 *tail = (const u8 *)&state->hash_a;
+    u64 length = (u64)(state->favorites - bytes) +
+                 frame_resume_favorites_bytes(state);
     *hash_a = 1469598103934665603UL;
     *hash_b = 0x9e3779b97f4a7c15UL;
     hash_frame_resume_bytes(bytes, length, hash_a, hash_b);
+    hash_frame_resume_bytes(
+        tail, (u64)((const u8 *)&state->descriptor_hash_a - tail),
+        hash_a, hash_b);
 }
 
 static void seal_frame_resume_descriptor(struct frame_resume_state *state) {
@@ -2864,7 +3017,10 @@ static int capture_frame_resume_state(struct frame_resume_state *state) {
          (RENDER_INVALID_CONTENT | RENDER_INVALID_PENDING_STATUS |
           RENDER_INVALID_HELP)))
         return -1;
-    for (offset = 0; offset < sizeof(*state); offset++)
+    for (offset = 0; offset < (u64)(state->favorites - (u8 *)state); offset++)
+        ((u8 *)state)[offset] = 0U;
+    for (offset = (u64)((u8 *)&state->hash_a - (u8 *)state);
+         offset < sizeof(*state); offset++)
         ((u8 *)state)[offset] = 0U;
     state->magic = FRAME_RESUME_MAGIC;
     state->version = FRAME_RESUME_VERSION;
@@ -2877,7 +3033,10 @@ static int capture_frame_resume_state(struct frame_resume_state *state) {
     state->battery_percent = displayed_battery_percent;
     state->favorites_loaded = favorites_loaded ? 1U : 0U;
     state->favorite_count = favorite_count;
-    for (offset = 0; offset < sizeof(state->favorites); offset++)
+    state->catalog_id_a = catalog.id_a;
+    state->catalog_id_b = catalog.id_b;
+    state->favorites_bytes = catalog_favorites_bytes();
+    for (offset = 0; offset < state->favorites_bytes; offset++)
         state->favorites[offset] = favorites[offset];
     fingerprint_framebuffer(&fingerprint);
     state->hash_a = fingerprint.visible_a;
@@ -2895,11 +3054,15 @@ static int frame_resume_favorites_are_consistent(
     const struct frame_resume_state *state) {
     u32 catalog_index;
     u32 count = 0U;
+    if (state->catalog_id_a != catalog.id_a ||
+        state->catalog_id_b != catalog.id_b ||
+        state->favorites_bytes != catalog_favorites_bytes())
+        return 0;
     for (catalog_index = 0U;
-         catalog_index < (u32)(sizeof(state->favorites) * 8U);
+         catalog_index < state->favorites_bytes * 8U;
          catalog_index++) {
         if (!bitmap_is_favorite(state->favorites, catalog_index)) continue;
-        if (catalog_index >= CATALOG_ENTRY_COUNT) return 0;
+        if (catalog_index >= catalog.entry_count) return 0;
         count++;
     }
     if (count != state->favorite_count) return 0;
@@ -2915,7 +3078,7 @@ static int frame_resume_state_is_candidate(
         state->charging_state < -1 || state->charging_state > 1 ||
         state->battery_percent < -1 || state->battery_percent > 100 ||
         state->favorites_loaded > 1U ||
-        state->favorite_count > CATALOG_ENTRY_COUNT ||
+        state->favorite_count > catalog.entry_count ||
         !frame_resume_favorites_are_consistent(state) ||
         !frame_resume_descriptor_is_sealed(state))
         return 0;
@@ -2991,7 +3154,9 @@ static void restore_frame_resume_snapshot(
     displayed_battery_percent = state->battery_percent;
     favorites_loaded = (int)state->favorites_loaded;
     for (offset = 0; offset < sizeof(favorites); offset++)
-        favorites[offset] = state->favorites[offset];
+        favorites[offset] = offset < frame_resume_favorites_bytes(state)
+                                ? state->favorites[offset]
+                                : 0U;
     favorite_count = rebuild_favorite_index(favorites);
     frame_recovery_snapshot_restored = 1;
 }
@@ -3404,18 +3569,18 @@ static void draw_battery_status(u32 charging, u32 idle, u32 panel) {
 
 static u32 media_category_first(void) {
     if (media_section == CATALOG_MEDIA_SECTION_LISTEN)
-        return CATALOG_LISTEN_CATEGORY_FIRST;
+        return catalog.listen_first;
     if (media_section == CATALOG_MEDIA_SECTION_READ)
-        return CATALOG_READ_CATEGORY_FIRST;
-    return CATALOG_WATCH_CATEGORY_FIRST;
+        return catalog.read_first;
+    return catalog.watch_first;
 }
 
 static u32 media_category_count(void) {
     if (media_section == CATALOG_MEDIA_SECTION_LISTEN)
-        return CATALOG_LISTEN_CATEGORY_COUNT;
+        return catalog.listen_count;
     if (media_section == CATALOG_MEDIA_SECTION_READ)
-        return CATALOG_READ_CATEGORY_COUNT;
-    return CATALOG_WATCH_CATEGORY_COUNT;
+        return catalog.read_count;
+    return catalog.watch_count;
 }
 
 static const char *media_section_name(void) {
@@ -3435,7 +3600,7 @@ static u32 current_count(void) {
     if (view == VIEW_PLAY) return 2U;
     if (view == VIEW_TOOLS) return 3U;
     if (view == VIEW_QUIT) return 3U;
-    if (view == VIEW_SYSTEMS) return CATALOG_SYSTEM_COUNT;
+    if (view == VIEW_SYSTEMS) return catalog.system_count;
     if (view == VIEW_GAMES) return catalog_system_entry_count(active_system);
     if (view == VIEW_FAVORITES) return favorite_count;
     if (view == VIEW_MEDIA_CATEGORIES) return media_category_count();
@@ -3704,7 +3869,7 @@ static u32 current_catalog_index(void) {
     }
     if (view == VIEW_FAVORITES && selection < favorite_count)
         return favorite_catalog_index(selection);
-    return CATALOG_ENTRY_COUNT;
+    return catalog.entry_count;
 }
 
 static u32 breadcrumb_push_text(char *out, u32 length, u32 limit,
@@ -3925,7 +4090,7 @@ static void draw_main_row(u32 item_index,
 static void draw_list_row(u32 item_index, u32 screen_row,
                           const struct launcher_palette *palette) {
     const char *name;
-    u32 catalog_index = CATALOG_ENTRY_COUNT;
+    u32 catalog_index = catalog.entry_count;
     int is_selected = item_index == selection;
     int top = MENU_CONTENT_Y + (int)screen_row * MENU_ROW_SPACING;
     int y = top + 5;
@@ -4459,7 +4624,7 @@ static int launch_catalog_entry(u32 catalog_index) {
     const char *path;
     long fd;
     int action;
-    if (catalog_index >= CATALOG_ENTRY_COUNT) return ACTION_NONE;
+    if (catalog_index >= catalog.entry_count) return ACTION_NONE;
     system_index = catalog_entry_system(catalog_index);
     catalog_path = catalog_entry_path(catalog_index);
     path = resolve_live_path(catalog_path);
@@ -4492,7 +4657,7 @@ static int launch_media_entry(u32 category_index, u32 item_index) {
     const char *path;
     u32 entry_index;
     long fd;
-    if (category_index >= CATALOG_MEDIA_CATEGORY_COUNT)
+    if (category_index >= catalog.media_category_count)
         return ACTION_NONE;
     if (item_index >= catalog_media_category_entry_count(category_index))
         return ACTION_NONE;
@@ -4628,11 +4793,11 @@ static int current_selection_would_replace_pending(void) {
     if (pending_launch.kind == PENDING_LAUNCH_NONE) return 0;
     if (view == VIEW_GAMES || view == VIEW_FAVORITES) {
         catalog_index = current_catalog_index();
-        return catalog_index < CATALOG_ENTRY_COUNT &&
+        return catalog_index < catalog.entry_count &&
                !pending_launch_matches_game(catalog_index);
     }
     if (view == VIEW_MEDIA_ENTRIES)
-        return active_media_category < CATALOG_MEDIA_CATEGORY_COUNT &&
+        return active_media_category < catalog.media_category_count &&
                selection < catalog_media_category_entry_count(
                                active_media_category) &&
                !pending_launch_matches_media(active_media_category,
@@ -4670,7 +4835,7 @@ static void toggle_current_favorite(void) {
         current_selection_matches_pending();
     int favorite_changed = 0;
     int was_favorite;
-    if (catalog_index >= CATALOG_ENTRY_COUNT) {
+    if (catalog_index >= catalog.entry_count) {
         selected_status = "NO FAVORITE SELECTED";
         BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
         draw_status_update();
@@ -4821,7 +4986,7 @@ static int select_current(void) {
         selected_status = storage_ready ? "ROM STORAGE READY" : "CATALOG READY // ROMS MOUNTING";
     } else if (view == VIEW_GAMES || view == VIEW_FAVORITES) {
         u32 catalog_index = current_catalog_index();
-        if (catalog_index < CATALOG_ENTRY_COUNT) {
+        if (catalog_index < catalog.entry_count) {
             if (pending_launch_matches_game(catalog_index)) {
                 visibly_cancel_pending_launch("user-cancel");
                 BIRD_PROFILE_CANCEL_SELECTION();
@@ -4853,7 +5018,7 @@ static int select_current(void) {
             selected_status = empty_media_text();
         }
     } else if (view == VIEW_MEDIA_ENTRIES) {
-        if (active_media_category < CATALOG_MEDIA_CATEGORY_COUNT &&
+        if (active_media_category < catalog.media_category_count &&
             selection <
                 catalog_media_category_entry_count(active_media_category)) {
             if (pending_launch_matches_media(active_media_category,
@@ -5274,6 +5439,411 @@ static void receive_storage_handoff_signal(void) {
     probe_storage();
 }
 
+/* Runtime card catalogue -------------------------------------------------
+ *
+ * Fixed little-endian layout written by generate-launcher-catalog.py (see its
+ * render_binary). Every table offset follows from the header counts, so there
+ * is nothing to parse: one read, one bounds pass, then a pointer swap. */
+struct catalog_file_header {
+    u8 magic[8];
+    u32 version;
+    u32 header_bytes;
+    u32 file_bytes;
+    u32 system_count;
+    u32 entry_count;
+    u32 media_category_count;
+    u32 media_entry_count;
+    u32 pool_bytes;
+    u32 listen_first;
+    u32 listen_count;
+    u32 read_first;
+    u32 read_count;
+    u32 watch_first;
+    u32 watch_count;
+    u64 id_a;
+    u64 id_b;
+    u8 reserved[48];
+};
+
+typedef char catalog_file_header_size_check
+    [sizeof(struct catalog_file_header) == CATALOG_BINARY_HEADER_BYTES ? 1 : -1];
+
+#define CATALOG_LOAD_MISSING 0U
+#define CATALOG_LOAD_SAME 1U
+#define CATALOG_LOAD_ADOPTED 2U
+#define CATALOG_LOAD_INVALID 3U
+
+/* Untouched bss pages cost nothing; only the card catalogue's own bytes are
+ * ever faulted in, and only when it differs from the compiled catalogue. */
+static u64 catalog_runtime_storage[CATALOG_BINARY_MAX_BYTES / 8U];
+static int catalog_runtime_active;
+static int catalog_load_attempted;
+static u32 catalog_load_result = CATALOG_LOAD_MISSING;
+
+struct catalog_layout_cursor {
+    const u8 *base;
+    u64 offset;
+    u64 limit;
+    int failed;
+};
+
+static __attribute__((noinline, minsize)) const u8 *catalog_layout_take(struct catalog_layout_cursor *cursor,
+                                     u64 bytes) {
+    const u8 *result;
+    if (cursor->failed || bytes > cursor->limit - cursor->offset) {
+        cursor->failed = 1;
+        return 0;
+    }
+    result = cursor->base + cursor->offset;
+    cursor->offset += (bytes + 3U) & ~3UL;
+    if (cursor->offset > cursor->limit) cursor->offset = cursor->limit;
+    return result;
+}
+
+static __attribute__((noinline, minsize)) int catalog_offsets_valid(const u32 *offsets, u32 count, u32 pool_bytes) {
+    u32 index;
+    for (index = 0U; index < count; index++)
+        if (offsets[index] >= pool_bytes) return 0;
+    return 1;
+}
+
+static __attribute__((noinline, minsize)) int catalog_build_runtime_view(const u8 *data, u64 file_bytes,
+                                      struct catalog_view *view) {
+    const struct catalog_file_header *header =
+        (const struct catalog_file_header *)data;
+    struct catalog_layout_cursor cursor;
+    u32 S = header->system_count;
+    u32 E = header->entry_count;
+    u32 C = header->media_category_count;
+    u32 M = header->media_entry_count;
+    u32 P = header->pool_bytes;
+    u32 index;
+    u32 running;
+
+    if (S > CATALOG_SYSTEM_CAPACITY || E > CATALOG_ENTRY_CAPACITY ||
+        C > CATALOG_MEDIA_CATEGORY_CAPACITY || M > CATALOG_MEDIA_ENTRY_CAPACITY ||
+        !P)
+        return 0;
+    cursor.base = data;
+    cursor.offset = CATALOG_BINARY_HEADER_BYTES;
+    cursor.limit = file_bytes;
+    cursor.failed = 0;
+    view->system_name_offsets = (const u32 *)catalog_layout_take(&cursor, 4UL * S);
+    view->system_core_offsets = (const u32 *)catalog_layout_take(&cursor, 4UL * S);
+    view->system_firsts = (const u32 *)catalog_layout_take(&cursor, 4UL * S);
+    view->system_counts = (const u32 *)catalog_layout_take(&cursor, 4UL * S);
+    view->system_launch_kinds = catalog_layout_take(&cursor, S);
+    view->entry_name_offsets = (const u32 *)catalog_layout_take(&cursor, 4UL * E);
+    view->entry_path_offsets = (const u32 *)catalog_layout_take(&cursor, 4UL * E);
+    view->entry_systems = catalog_layout_take(&cursor, E);
+    view->entry_path_order_xor = (const u16 *)catalog_layout_take(&cursor, 2UL * E);
+    view->media_category_name_offsets =
+        (const u32 *)catalog_layout_take(&cursor, 4UL * C);
+    view->media_category_core_offsets =
+        (const u32 *)catalog_layout_take(&cursor, 4UL * C);
+    view->media_category_firsts = (const u32 *)catalog_layout_take(&cursor, 4UL * C);
+    view->media_category_counts = (const u32 *)catalog_layout_take(&cursor, 4UL * C);
+    view->media_category_sections = catalog_layout_take(&cursor, C);
+    view->media_category_launch_kinds = catalog_layout_take(&cursor, C);
+    view->media_entry_name_offsets =
+        (const u32 *)catalog_layout_take(&cursor, 4UL * M);
+    view->media_entry_path_offsets =
+        (const u32 *)catalog_layout_take(&cursor, 4UL * M);
+    view->media_entry_categories = catalog_layout_take(&cursor, M);
+    if (cursor.failed || file_bytes - cursor.offset != P) return 0;
+    view->pool = (const char *)(data + cursor.offset);
+    if (view->pool[P - 1U]) return 0;
+
+    /* One bounds pass. After it, every accessor result is a NUL-terminated
+     * string inside the pool and every index is inside its table. */
+    if (!catalog_offsets_valid(view->system_name_offsets, S, P) ||
+        !catalog_offsets_valid(view->system_core_offsets, S, P) ||
+        !catalog_offsets_valid(view->entry_name_offsets, E, P) ||
+        !catalog_offsets_valid(view->entry_path_offsets, E, P) ||
+        !catalog_offsets_valid(view->media_category_name_offsets, C, P) ||
+        !catalog_offsets_valid(view->media_category_core_offsets, C, P) ||
+        !catalog_offsets_valid(view->media_entry_name_offsets, M, P) ||
+        !catalog_offsets_valid(view->media_entry_path_offsets, M, P))
+        return 0;
+    running = 0U;
+    for (index = 0U; index < S; index++) {
+        if (view->system_firsts[index] != running ||
+            view->system_counts[index] > E - running ||
+            view->system_launch_kinds[index] < CATALOG_LAUNCH_RETROARCH ||
+            view->system_launch_kinds[index] > CATALOG_LAUNCH_OPENBOR)
+            return 0;
+        running += view->system_counts[index];
+    }
+    if (running != E) return 0;
+    for (index = 0U; index < E; index++) {
+        if (view->entry_systems[index] >= S ||
+            ((u32)view->entry_path_order_xor[index] ^ index) >= E)
+            return 0;
+    }
+    running = 0U;
+    for (index = 0U; index < C; index++) {
+        if (view->media_category_firsts[index] != running ||
+            view->media_category_counts[index] > M - running ||
+            view->media_category_sections[index] < CATALOG_MEDIA_SECTION_LISTEN ||
+            view->media_category_sections[index] > CATALOG_MEDIA_SECTION_WATCH ||
+            view->media_category_launch_kinds[index] < CATALOG_LAUNCH_MPV ||
+            view->media_category_launch_kinds[index] > CATALOG_LAUNCH_KOREADER)
+            return 0;
+        running += view->media_category_counts[index];
+    }
+    if (running != M) return 0;
+    for (index = 0U; index < M; index++)
+        if (view->media_entry_categories[index] >= C) return 0;
+    if (header->listen_first > C || header->listen_count > C - header->listen_first ||
+        header->read_first > C || header->read_count > C - header->read_first ||
+        header->watch_first > C || header->watch_count > C - header->watch_first)
+        return 0;
+    for (index = 0U; index < header->listen_count; index++)
+        if (view->media_category_sections[header->listen_first + index] !=
+            CATALOG_MEDIA_SECTION_LISTEN) return 0;
+    for (index = 0U; index < header->read_count; index++)
+        if (view->media_category_sections[header->read_first + index] !=
+            CATALOG_MEDIA_SECTION_READ) return 0;
+    for (index = 0U; index < header->watch_count; index++)
+        if (view->media_category_sections[header->watch_first + index] !=
+            CATALOG_MEDIA_SECTION_WATCH) return 0;
+
+    view->pool_bytes = P;
+    view->system_count = S;
+    view->entry_count = E;
+    view->media_category_count = C;
+    view->media_entry_count = M;
+    view->listen_first = header->listen_first;
+    view->listen_count = header->listen_count;
+    view->read_first = header->read_first;
+    view->read_count = header->read_count;
+    view->watch_first = header->watch_first;
+    view->watch_count = header->watch_count;
+    view->id_a = header->id_a;
+    view->id_b = header->id_b;
+    return 1;
+}
+
+typedef char catalog_view_word_check
+    [sizeof(struct catalog_view) % 8U == 0U ? 1 : -1];
+
+/* Word copy: freestanding builds have no memcpy for struct assignment. */
+static void catalog_set_view(const struct catalog_view *view) {
+    const u64 *source = (const u64 *)view;
+    volatile u64 *target = (volatile u64 *)&catalog;
+    u32 index;
+    for (index = 0U; index < sizeof(struct catalog_view) / 8U; index++)
+        target[index] = source[index];
+}
+
+static __attribute__((noinline, minsize)) int catalog_header_magic_valid(const struct catalog_file_header *header) {
+    static const u8 magic[8] = { 'B', 'I', 'R', 'D', 'C', 'A', 'T', 0 };
+    u32 index;
+    for (index = 0U; index < 8U; index++)
+        if (header->magic[index] != magic[index]) return 0;
+    return header->version == CATALOG_BINARY_VERSION &&
+           header->header_bytes == CATALOG_BINARY_HEADER_BYTES;
+}
+
+static __attribute__((noinline, minsize)) void log_catalog_load(const char *result, u64 bytes) {
+    log_text("catalog_load boot_ms=");
+    log_number(boot_ms());
+    log_text(" result=");
+    log_text(result);
+    log_text(" bytes=");
+    log_number(bytes);
+    log_text(" entries=");
+    log_number(catalog.entry_count);
+    log_text(" media=");
+    log_number(catalog.media_entry_count);
+    log_text("\n");
+}
+
+/* Read the card catalogue once per process, while the compiled tables are
+ * still active (the runtime buffer is never overwritten while in use). The
+ * common case, a card whose catalogue matches the compiled one, costs one
+ * open and one 128-byte read. */
+static __attribute__((noinline, minsize)) u32 catalog_load_runtime_once(void) {
+    struct catalog_file_header *header =
+        (struct catalog_file_header *)catalog_runtime_storage;
+    struct catalog_view view;
+    u8 *data = (u8 *)catalog_runtime_storage;
+    u64 received;
+    long fd;
+    long count;
+    u8 extra;
+
+    if (catalog_load_attempted) return catalog_load_result;
+    catalog_load_attempted = 1;
+    fd = fixed_open(LIBRARY_CATALOG_PATH, O_RDONLY);
+    if (fd < 0) {
+        catalog_load_result = CATALOG_LOAD_MISSING;
+        log_catalog_load("missing", 0U);
+        return catalog_load_result;
+    }
+    count = sys_read((int)fd, header, CATALOG_BINARY_HEADER_BYTES);
+    if (count != (long)CATALOG_BINARY_HEADER_BYTES ||
+        !catalog_header_magic_valid(header)) {
+        sys_close((int)fd);
+        catalog_load_result = CATALOG_LOAD_INVALID;
+        log_catalog_load("invalid-header", (u64)(count < 0 ? 0 : count));
+        return catalog_load_result;
+    }
+    if (header->id_a == catalog_embedded.id_a &&
+        header->id_b == catalog_embedded.id_b) {
+        sys_close((int)fd);
+        catalog_load_result = CATALOG_LOAD_SAME;
+        log_catalog_load("compiled", CATALOG_BINARY_HEADER_BYTES);
+        return catalog_load_result;
+    }
+    if (header->file_bytes < CATALOG_BINARY_HEADER_BYTES ||
+        header->file_bytes > CATALOG_BINARY_MAX_BYTES) {
+        sys_close((int)fd);
+        catalog_load_result = CATALOG_LOAD_INVALID;
+        log_catalog_load("invalid-size", header->file_bytes);
+        return catalog_load_result;
+    }
+    received = CATALOG_BINARY_HEADER_BYTES;
+    while (received < header->file_bytes) {
+        count = sys_read((int)fd, data + received, header->file_bytes - received);
+        if (count <= 0) break;
+        received += (u64)count;
+    }
+    /* A longer file than its header claims is a torn or foreign write. */
+    count = received == header->file_bytes ? sys_read((int)fd, &extra, 1U) : 0;
+    sys_close((int)fd);
+    if (received != header->file_bytes || count != 0 ||
+        !catalog_build_runtime_view(data, received, &view)) {
+        catalog_load_result = CATALOG_LOAD_INVALID;
+        log_catalog_load("invalid", received);
+        return catalog_load_result;
+    }
+    catalog_set_view(&view);
+    catalog_runtime_active = 1;
+    catalog_load_result = CATALOG_LOAD_ADOPTED;
+    log_catalog_load("card", received);
+    return catalog_load_result;
+}
+
+static __attribute__((noinline, minsize)) u32 find_system_by_name(const char *name) {
+    u32 index;
+    for (index = 0U; index < catalog.system_count; index++) {
+        const char *candidate = catalog_system_name(index);
+        const char *left = name;
+        while (*left && *left == *candidate) { left++; candidate++; }
+        if (*left == *candidate) return index;
+    }
+    return catalog.system_count;
+}
+
+static __attribute__((noinline, minsize)) u32 find_media_category_by_name(u32 section, const char *name) {
+    u32 index;
+    for (index = 0U; index < catalog.media_category_count; index++) {
+        const char *candidate = catalog_media_category_name(index);
+        const char *left = name;
+        if (catalog_media_category_section(index) != section) continue;
+        while (*left && *left == *candidate) { left++; candidate++; }
+        if (*left == *candidate) return index;
+    }
+    return catalog.media_category_count;
+}
+
+/* Cold boot only: the menu was browsable from the compiled catalogue before
+ * storage existed. If the card's catalogue differs, carry the visible place
+ * and any queued launch across by name and path, then redraw once. Nothing
+ * here runs when the two catalogues match. */
+static __attribute__((noinline, minsize)) void adopt_card_catalog_after_storage(void) {
+    u32 previous_entry_count = catalog.entry_count;
+    u32 previous_system_count = catalog.system_count;
+    u32 previous_media_category_count = catalog.media_category_count;
+    const char *pending_path = 0;
+    const char *view_name = 0;
+    u32 pending_section = 0U;
+    u32 index;
+
+    if (catalog_runtime_active) return;
+    if (pending_launch.kind == PENDING_LAUNCH_GAME &&
+        pending_launch.index < previous_entry_count)
+        pending_path = catalog_entry_path(pending_launch.index);
+    else if (pending_launch.kind == PENDING_LAUNCH_MEDIA &&
+             pending_launch.active_index < previous_media_category_count)
+        pending_path = catalog_media_entry_path(
+            catalog_media_category_first(pending_launch.active_index) +
+            pending_launch.index);
+    if (view == VIEW_GAMES && active_system < previous_system_count)
+        view_name = catalog_system_name(active_system);
+    else if (view == VIEW_MEDIA_ENTRIES &&
+             active_media_category < previous_media_category_count) {
+        view_name = catalog_media_category_name(active_media_category);
+        pending_section = catalog_media_category_section(active_media_category);
+    }
+
+    if (catalog_load_runtime_once() != CATALOG_LOAD_ADOPTED) return;
+
+    if (pending_launch.kind != PENDING_LAUNCH_NONE) {
+        struct pending_launch_state cancelled = pending_launch;
+        u32 found = catalog.entry_count;
+        u32 media_found = catalog.media_entry_count;
+        u32 length = 0U;
+        while (pending_path && pending_path[length]) length++;
+        if (pending_launch.kind == PENDING_LAUNCH_GAME && pending_path)
+            found = catalog_find_entry_by_path(pending_path, length);
+        if (pending_launch.kind == PENDING_LAUNCH_MEDIA && pending_path) {
+            for (index = 0U; index < catalog.media_entry_count; index++) {
+                if (!compare_catalog_path(pending_path, length,
+                                          catalog_media_entry_path(index))) {
+                    media_found = index;
+                    break;
+                }
+            }
+        }
+        if (found < catalog.entry_count) {
+            pending_launch.index = found;
+        } else if (media_found < catalog.media_entry_count) {
+            u32 category = catalog.media_entry_categories[media_found];
+            pending_launch.active_index = category;
+            pending_launch.index =
+                media_found - catalog_media_category_first(category);
+        } else {
+            pending_launch.kind = PENDING_LAUNCH_NONE;
+            pending_launch.index = 0U;
+            pending_launch.active_index = 0U;
+            pending_replacement = PENDING_REPLACEMENT_NONE;
+            log_pending_cancelled(&cancelled, "catalog-changed");
+        }
+    }
+
+    if (view == VIEW_GAMES) {
+        active_system = view_name ? find_system_by_name(view_name)
+                                  : catalog.system_count;
+        if (active_system >= catalog.system_count) {
+            view = VIEW_SYSTEMS;
+            active_system = 0U;
+            selection = 0U;
+        }
+    } else if (view == VIEW_MEDIA_ENTRIES) {
+        active_media_category =
+            view_name ? find_media_category_by_name(pending_section, view_name)
+                      : catalog.media_category_count;
+        if (active_media_category >= catalog.media_category_count) {
+            view = VIEW_MEDIA_CATEGORIES;
+            active_media_category = 0U;
+            selection = 0U;
+        }
+    }
+    if (view == VIEW_SYSTEMS || view == VIEW_GAMES ||
+        view == VIEW_MEDIA_CATEGORIES || view == VIEW_MEDIA_ENTRIES) {
+        u32 count = current_count();
+        if (selection >= count) selection = count ? count - 1U : 0U;
+        /* The rows on screen came from the other catalogue. */
+        BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
+        draw_screen();
+    } else if (pending_launch.kind == PENDING_LAUNCH_NONE &&
+               (pending_render_invalid & RENDER_INVALID_PENDING_STATUS)) {
+        draw_status_update();
+    }
+}
+
 static void probe_storage(void) {
     long fd;
     u64 now;
@@ -5362,6 +5932,7 @@ static void probe_storage(void) {
     log_text(" path=" ROM_ROOT " ui_redraw=");
     log_text(view == VIEW_FAVORITES ? "favorites" : "deferred");
     log_text("\n");
+    adopt_card_catalog_after_storage();
 }
 
 static void load_favorites_and_update_view(void) {
@@ -5813,9 +6384,9 @@ static void service_startup_work_step(struct startup_work_state *work) {
         log_text("\nfirst_frame boot_ms=");
         log_number(work->marker_ms);
         log_text(" input_ready=1 catalog_entries=");
-        log_number(CATALOG_ENTRY_COUNT);
+        log_number(catalog.entry_count);
         log_text(" media_entries=");
-        log_number(CATALOG_MEDIA_ENTRY_COUNT);
+        log_number(catalog.media_entry_count);
         log_text("\n");
         break;
     case STARTUP_TASK_LOG_FORMAT:
@@ -6149,6 +6720,10 @@ static int application(void) {
 
     startup_work.started_ms = started;
     startup_work.boot_frame_reused = 0;
+    /* A final-root launcher (every return from content) already has storage.
+     * Select the card catalogue before any saved index is interpreted. The
+     * early launcher adopts it at storage readiness instead. */
+    if (!STORAGE_READY_SIGNAL[0]) catalog_load_runtime_once();
     startup_work.resume_loaded = load_ui_resume();
     reset_frame_recovery_diagnostics();
     startup_work.frame_recovery = read_frame_resume_candidate(&frame_resume);

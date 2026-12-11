@@ -599,9 +599,43 @@ stop_and_reap_launcher() {
 	reap_launcher "$pid"
 }
 
+# Keep the card's library catalogue current without touching boot or menu
+# latency: once per boot, well after first frame, only while no game or app is
+# running, at idle CPU and I/O priority. An unchanged library costs one stat
+# per folder; changes reach the menu at the next launcher start (after content,
+# a B reload on the main page, or the next boot).
+LIBRARY_INDEX=${BIRD_LIBRARY_INDEX_PROGRAM:-/flash/bird/bird-library-index.py}
+LIBRARY_INDEX_LOG=$LOG_DIR/library-index.log
+LIBRARY_INDEX_DELAY=${BIRD_LIBRARY_INDEX_DELAY:-8}
+LIBRARY_INDEX_DISABLE=/storage/bird-data/Bird/dev/no-library-index
+
+library_index_content_running() {
+	local state
+	for state in "$CONTENT_STATE_DIR"/content-runner-*.state; do
+		[ -e "$state" ] || [ -L "$state" ] && return 0
+	done
+	return 1
+}
+
+start_library_index() {
+	[ -r "$LIBRARY_INDEX" ] || return 0
+	[ ! -e "$LIBRARY_INDEX_DISABLE" ] || return 0
+	(
+		trap - TERM HUP INT
+		sleep "$LIBRARY_INDEX_DELAY"
+		while library_index_content_running; do sleep 5; done
+		set --
+		command -v ionice >/dev/null 2>&1 && set -- ionice -c 3
+		exec "$@" nice -n 19 python3 "$LIBRARY_INDEX" \
+			--pause-while "$CONTENT_STATE_DIR/content-runner-*.state" \
+			/storage/bird-data
+	) >"$LIBRARY_INDEX_LOG" 2>&1 </dev/null &
+}
+
 # A restarted supervisor must honor an armed crash guard from its predecessor
 # before adopting or starting any launcher process.
 wait_content_cleanup
+start_library_index
 
 if load_early_launcher; then
 	if accept_early_frame "$EARLY_LAUNCHER_PID"; then

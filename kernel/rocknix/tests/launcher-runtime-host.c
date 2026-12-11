@@ -3,6 +3,7 @@
  * in the freestanding AArch64 binary. */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define BIRD_HOST_TEST 1
@@ -683,6 +684,7 @@ static int run_phase7_catalog_and_favorites_tests(void) {
     memset(&snapshot, 0, sizeof(snapshot));
     snapshot.favorites_loaded = 1U;
     snapshot.favorite_count = 2U;
+    snapshot.favorites_bytes = (CATALOG_ENTRY_COUNT + 7U) / 8U;
     bitmap_set_favorite(snapshot.favorites, 3U, 1);
     bitmap_set_favorite(snapshot.favorites, CATALOG_ENTRY_COUNT - 2U, 1);
     restore_frame_resume_snapshot(&snapshot);
@@ -3707,6 +3709,7 @@ static int run_navigation_batch_tests(void) {
      * checkpoint, so startup never creates an unlink/write crash window. */
     setup_navigation_test(&batch, VIEW_MAIN);
     resume.magic = UI_RESUME_MAGIC;
+    resume.catalog_tag = (u32)CATALOG_CONTENT_ID_A;
     resume.view = VIEW_SYSTEMS;
     resume.active_index = 0U;
     resume.selection = SYSTEM_ROWS + 1U;
@@ -3734,6 +3737,7 @@ static int run_navigation_batch_tests(void) {
      * and its diagnostics remain deferred until after the interactive frame. */
     setup_navigation_test(&batch, VIEW_MAIN);
     resume.magic = UI_RESUME_MAGIC;
+    resume.catalog_tag = (u32)CATALOG_CONTENT_ID_A;
     resume.view = VIEW_FAVORITES;
     resume.active_index = 0U;
     resume.selection = 3U;
@@ -5234,6 +5238,170 @@ static int run_resume_diagnostic_tests(void) {
     return ok;
 }
 
+#ifdef BIRD_TEST_CARD_CATALOG
+static char *host_read_file(const char *path, u64 *bytes) {
+    FILE *file = fopen(path, "rb");
+    char *data;
+    long size;
+    if (!file) return 0;
+    fseek(file, 0, SEEK_END);
+    size = ftell(file);
+    fseek(file, 0, SEEK_SET);
+    data = malloc((size_t)size + 1U);
+    if (!data || fread(data, 1, (size_t)size, file) != (size_t)size) {
+        fclose(file);
+        free(data);
+        return 0;
+    }
+    fclose(file);
+    *bytes = (u64)size;
+    return data;
+}
+
+static void host_reset_card_catalog(void) {
+    catalog = catalog_embedded;
+    catalog_runtime_active = 0;
+    catalog_load_attempted = 0;
+    catalog_load_result = CATALOG_LOAD_MISSING;
+}
+
+static u32 host_load_catalog_bytes(const char *data, u64 bytes) {
+    host_reset_card_catalog();
+    reset_fake_file(FAKE_FD, 0, 0);
+    fake_payload = data;
+    fake_payload_bytes = bytes;
+    return catalog_load_runtime_once();
+}
+
+static int run_card_catalog_tests(void) {
+    static const char kept_path[] =
+        "/storage/roms/A2600/2005 Minigame Multicart (USA) (Unl).a26";
+    u64 same_bytes = 0U;
+    u64 card_bytes = 0U;
+    char *same = host_read_file(BIRD_TEST_SAME_CATALOG, &same_bytes);
+    char *card = host_read_file(BIRD_TEST_CARD_CATALOG, &card_bytes);
+    char *broken;
+    u32 embedded_kept;
+    u32 embedded_snes;
+    u32 index;
+    int ok = 1;
+
+    ok &= check(same && card, "card catalogue fixtures missing");
+    if (!same || !card) return 0;
+
+    /* Matching identity: one open, one header read, compiled tables stay. */
+    ok &= check(host_load_catalog_bytes(same, same_bytes) == CATALOG_LOAD_SAME &&
+                    !catalog_runtime_active && fake_open_calls == 1U &&
+                    fake_payload_offset == CATALOG_BINARY_HEADER_BYTES &&
+                    catalog.entry_count == CATALOG_ENTRY_COUNT &&
+                    catalog.pool == catalog_string_pool,
+                "matching card catalogue read more than its header");
+
+    /* A different library replaces every table. */
+    ok &= check(host_load_catalog_bytes(card, card_bytes) == CATALOG_LOAD_ADOPTED &&
+                    catalog_runtime_active && catalog.system_count == 3U &&
+                    catalog.entry_count == 4U && catalog.media_entry_count == 1U &&
+                    catalog.listen_count == 1U && catalog.read_count == 0U &&
+                    strcmp(catalog_system_name(0U), "ATARI 2600") == 0 &&
+                    strcmp(catalog_system_name(2U), "SNES") == 0 &&
+                    catalog_system_launch_kind(2U) == CATALOG_LAUNCH_RETROARCH &&
+                    strcmp(catalog_system_core(2U), "snes9x_libretro.so") == 0 &&
+                    strcmp(catalog_media_entry_path(0U),
+                           "/storage/media/LISTEN/Album/Song.mp3") == 0,
+                "card catalogue tables were not adopted");
+    for (index = 0U; index < catalog.entry_count; index++) {
+        const char *path = catalog_entry_path(index);
+        ok &= check(catalog_find_entry_by_path(path, (u32)strlen(path)) == index,
+                    "card catalogue path order lookup failed");
+    }
+    /* Loaded once per process: a second call reads nothing. */
+    reset_fake_file(FAKE_FD, 0, 0);
+    ok &= check(catalog_load_runtime_once() == CATALOG_LOAD_ADOPTED &&
+                    fake_open_calls == 0U,
+                "card catalogue was read twice in one process");
+
+    ok &= check(host_load_catalog_bytes(card, card_bytes - 1U) ==
+                        CATALOG_LOAD_INVALID &&
+                    !catalog_runtime_active &&
+                    catalog.entry_count == CATALOG_ENTRY_COUNT,
+                "truncated card catalogue was adopted");
+    broken = malloc((size_t)card_bytes + 1U);
+    memcpy(broken, card, (size_t)card_bytes);
+    broken[card_bytes] = 0;
+    ok &= check(host_load_catalog_bytes(broken, card_bytes + 1U) ==
+                    CATALOG_LOAD_INVALID,
+                "overlong card catalogue was adopted");
+    memcpy(broken, card, (size_t)card_bytes);
+    /* First system-name offset far outside the pool. */
+    broken[CATALOG_BINARY_HEADER_BYTES + 3] = (char)0x7f;
+    ok &= check(host_load_catalog_bytes(broken, card_bytes) ==
+                        CATALOG_LOAD_INVALID &&
+                    catalog.pool == catalog_string_pool,
+                "out-of-pool card catalogue offset was adopted");
+    memcpy(broken, card, (size_t)card_bytes);
+    broken[card_bytes - 1U] = 'x';
+    ok &= check(host_load_catalog_bytes(broken, card_bytes) ==
+                    CATALOG_LOAD_INVALID,
+                "unterminated card catalogue pool was adopted");
+    free(broken);
+    host_reset_card_catalog();
+    reset_fake_file(-ENOENT, 0, 0);
+    ok &= check(catalog_load_runtime_once() == CATALOG_LOAD_MISSING &&
+                    catalog.entry_count == CATALOG_ENTRY_COUNT,
+                "missing card catalogue changed the compiled tables");
+
+    /* Cold boot: a queued launch survives the switch by path, and the open
+     * games page follows its system by name. */
+    host_reset_card_catalog();
+    embedded_kept = catalog_find_entry_by_path(kept_path, (u32)strlen(kept_path));
+    embedded_snes = find_system_by_name("SNES");
+    ok &= check(embedded_kept < CATALOG_ENTRY_COUNT &&
+                    embedded_snes < CATALOG_SYSTEM_COUNT,
+                "compiled fixture entries missing");
+    view = VIEW_MAIN;
+    selection = 0U;
+    queue_pending_launch(PENDING_LAUNCH_GAME, embedded_kept, 0U);
+    reset_fake_file(FAKE_FD, 0, 0);
+    fake_payload = card;
+    fake_payload_bytes = card_bytes;
+    adopt_card_catalog_after_storage();
+    ok &= check(catalog_runtime_active &&
+                    pending_launch.kind == PENDING_LAUNCH_GAME &&
+                    strcmp(catalog_entry_path(pending_launch.index), kept_path) == 0,
+                "queued launch did not follow its path into the card catalogue");
+    take_pending_launch();
+
+    host_reset_card_catalog();
+    view = VIEW_MAIN;
+    queue_pending_launch(PENDING_LAUNCH_GAME, 0U == embedded_kept ? 1U : 0U, 0U);
+    reset_fake_file(FAKE_FD, 0, 0);
+    fake_payload = card;
+    fake_payload_bytes = card_bytes;
+    adopt_card_catalog_after_storage();
+    ok &= check(pending_launch.kind == PENDING_LAUNCH_NONE,
+                "queued launch missing from the card catalogue was kept");
+
+    host_reset_card_catalog();
+    view = VIEW_GAMES;
+    active_system = embedded_snes;
+    selection = 40U;
+    reset_fake_file(FAKE_FD, 0, 0);
+    fake_payload = card;
+    fake_payload_bytes = card_bytes;
+    adopt_card_catalog_after_storage();
+    ok &= check(view == VIEW_GAMES && active_system == 2U && selection == 1U,
+                "open games page did not follow its system into the card catalogue");
+
+    view = VIEW_MAIN;
+    selection = 0U;
+    active_system = 0U;
+    host_reset_card_catalog();
+    free(same);
+    free(card);
+    return ok;
+}
+#endif
+
 int main(void) {
     char partial[CATALOG_PATH_MAX_BYTES + 8U];
     char complete[CATALOG_PATH_MAX_BYTES * 2U + 8U];
@@ -5259,6 +5427,9 @@ int main(void) {
     ok &= run_event_driven_input_discovery_tests();
     ok &= run_event_driven_framebuffer_discovery_tests();
     ok &= run_battery_cache_tests();
+#ifdef BIRD_TEST_CARD_CATALOG
+    ok &= run_card_catalog_tests();
+#endif
 
     /* ENOENT alone establishes a new, successfully loaded empty collection. */
     reset_favorites();

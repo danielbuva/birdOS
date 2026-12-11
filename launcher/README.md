@@ -169,6 +169,13 @@ Regenerate the header and inventory from the mounted card with
 emulator/core payloads it staged were removed on 2026-12-11; read them at
 commit `977a864`.
 
+Each card also carries its own catalogue, `Bird/state/library.catalog`,
+written in the background by `bird-library-index.py`. The compiled catalogue is
+still used for first frame; at storage readiness (and at every final-root
+start) the launcher reads the card file's 128-byte header and adopts its tables
+only when its identity differs from the compiled one. See
+[`docs/LIBRARY_INDEX.md`](../docs/LIBRARY_INDEX.md).
+
 The generator can still build a narrow diagnostic manifest by passing it as the
 second argument to `generate-launcher-catalog.sh`. The full system view is now
 a fixed nine-row paged list with L1/R1 paging, so all 27 systems remain visible.

@@ -190,6 +190,7 @@ KNOWN_STANDALONE_HOST_TESTS = {
     "test-input-tester-c.sh",
     "test-launcher-boot-frame.sh",
     "test-launcher-catalog.py",
+    "test-bird-library-index.py",
     "test-launcher-runtime-c.sh",
     "test-mac-removable-device.sh",
     "test-mac-install-bird-uboot.sh",
@@ -454,7 +455,12 @@ COMPONENT_HOST_TESTS: dict[str, tuple[str, ...]] = {
         "test-stock-root-supervisor.sh",
     ),
     "device-contract": ("test-stage-zero-contract.py",),
-    "catalog": ("test-launcher-catalog.py", "test-stock-root-rom-provider-map.sh"),
+    "catalog": (
+        "test-launcher-catalog.py",
+        "test-bird-library-index.py",
+        "test-launcher-runtime-c.sh",
+        "test-stock-root-rom-provider-map.sh",
+    ),
     "boot-assets": ("test-launcher-boot-frame.sh", "test-launcher-runtime-c.sh"),
     "early-initramfs": (
         "test-bird-local-binary.sh",
@@ -2017,6 +2023,8 @@ def classify_path(path: str) -> tuple[str, set[str]]:
         # canonical builder; a dev deploy cannot add or rebuild it.
         "kernel/rocknix/build-bird-kiosk.sh",
         "kernel/rocknix/stock-root/bird-kiosk.c",
+        # The on-device library indexer ships at a new release path.
+        "bird-library-index.py",
     }
     if path.startswith("kernel/rocknix/kiosk/"):
         return ("full-release-only", set())
