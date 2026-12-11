@@ -58,7 +58,12 @@ chmod 0755 "$FLASH/bird-fixed-performance.sh"
 make_step "$FLASH/bird-restore-suspend-policy.sh" suspend-policy
 make_step "$FLASH/bird-fixed-pico8.sh" pico8
 make_step "$FLASH/bird-fixed-rumble.sh" rumble
-make_step "$AUTOSTART/common/050-audio" audio
+cat >"$FLASH/bird-volume.sh" <<'EOF'
+#!/bin/sh
+[ "$*" = boot ] || exit 1
+printf 'audio\n' >>"$BIRD_TEST_EVENTS"
+EOF
+chmod 0755 "$FLASH/bird-volume.sh"
 make_step "$FLASH/bird-fixed-turbo.sh" turbo-mode
 make_step "$FLASH/bird-fixed-sway.sh" fixed-sway
 make_step "$FLASH/999-export" application-ready

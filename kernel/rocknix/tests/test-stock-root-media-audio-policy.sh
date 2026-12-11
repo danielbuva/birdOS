@@ -24,6 +24,7 @@ cat >"$TMP/bin/pactl" <<'EOF'
 #!/bin/sh
 printf 'pactl %s\n' "$*" >>"$BIRD_TEST_EVENTS"
 case "$*" in
+	'list short sinks') printf '0 hdmi\n1 codec\n2 other\n' ;;
 	'get-sink-volume @DEFAULT_SINK@')
 		printf 'Volume: front-left: 32768 / %s%% / -18.06 dB, front-right: 32768 / %s%% / -18.06 dB\n' \
 			"$BIRD_TEST_VOLUME" "$BIRD_TEST_VOLUME"
@@ -45,9 +46,22 @@ case "$*" in
 		;;
 esac
 EOF
+cat >"$TMP/bin/systemctl" <<'EOF'
+#!/bin/sh
+printf 'systemctl %s\n' "$*" >>"$BIRD_TEST_EVENTS"
+[ "$1" != is-active ] || [ "${BIRD_TEST_ACTIVE:-1}" = 1 ]
+EOF
+cat >"$TMP/bin/hdmi_sense" <<'EOF'
+#!/bin/sh
+echo route >>"$BIRD_TEST_EVENTS"
+EOF
+chmod 0755 "$TMP/bin/systemctl" "$TMP/bin/hdmi_sense"
 chmod 0755 "$TMP/bin/volume" "$TMP/bin/pactl" "$TMP/bin/amixer"
 
 sed -e "s#/usr/bin/volume#$TMP/bin/volume#" \
+	-e "s#/sys/class/drm#$TMP/drm#" \
+	-e "s#/usr/bin/hdmi_sense#$TMP/bin/hdmi_sense#" \
+	-e "s#systemctl#$TMP/bin/systemctl#g" \
 	-e "s#pactl#$TMP/bin/pactl#g" \
 	-e "s#/usr/bin/amixer#$TMP/bin/amixer#" \
 	-e "s#/storage#$TMP/storage#g" "$VOLUME" >"$TMP/volume-test.sh"
@@ -59,6 +73,33 @@ run_restore() {
 	: >"$BIRD_TEST_EVENTS"
 	"$TMP/volume-test.sh" restore >"$TMP/audio-result"
 }
+
+# Fixed boot retains Bluetooth and HDMI selection, keeping the saved level
+# without issuing a config write, unmuting or touching a nonexistent Master.
+: >"$BIRD_TEST_EVENTS"
+BIRD_TEST_ACTIVE=0 "$TMP/volume-test.sh" boot
+cat >"$TMP/boot.expected" <<'EOF'
+systemctl is-active --quiet pipewire-pulse
+systemctl start pipewire-pulse
+pactl load-module module-switch-on-connect blocklist=DirtyWave_M8|hdmi
+pactl list short sinks
+pactl set-default-sink codec
+pactl set-default-source codec.monitor
+pactl -- set-sink-volume @DEFAULT_SINK@ 50%
+EOF
+cmp "$TMP/boot.expected" "$BIRD_TEST_EVENTS"
+: >"$BIRD_TEST_EVENTS"
+mkdir -p "$TMP/drm/card1/card1-HDMI-A-1"
+touch "$TMP/drm/card1/card1-HDMI-A-1/status"
+DEVICE_VOLUME=75 "$TMP/volume-test.sh" boot
+grep -Fxq route "$BIRD_TEST_EVENTS"
+! grep -q 'list short sinks' "$BIRD_TEST_EVENTS"
+grep -Fxq 'volume 75' "$BIRD_TEST_EVENTS"
+! grep -q 'systemctl start' "$BIRD_TEST_EVENTS"
+: >"$TMP/storage/.config/system/configs/system.cfg"
+"$TMP/volume-test.sh" boot
+grep -Fxq 'volume 60' "$BIRD_TEST_EVENTS"
+printf '%s\n' 'system.audio.volume=50' >"$TMP/storage/.config/system/configs/system.cfg"
 
 # An already-correct speaker route, volume, and mute state must be read-only.
 BIRD_TEST_JACK=off; BIRD_TEST_SPEAKER=on

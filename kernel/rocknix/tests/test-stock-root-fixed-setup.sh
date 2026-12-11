@@ -51,14 +51,17 @@ EVENTS=$TMP/events
 cat >"$FUNCTIONS" <<'EOF'
 J_CONF=$BIRD_TEST_SYSTEM_CONFIG
 sort_settings() {
+	trap 'rm -f "$lockfile"; exit $?' INT TERM EXIT
 	printf '%s\n' sort_settings >>"$BIRD_TEST_EVENTS"
 	LC_ALL=C sort "$J_CONF" >"$J_CONF.tmp"
 	mv "$J_CONF.tmp" "$J_CONF"
 }
 get_setting() {
+	[ -z "$3" ] && [ -z "$2" ] || return 2
 	sed -n "s/^$1=//p" "$J_CONF" | head -n 1
 }
 set_setting() {
+	trap 'rm -f "$lockfile"; exit $?' INT TERM EXIT
 	printf 'set_setting %s %s\n' "$1" "$2" >>"$BIRD_TEST_EVENTS"
 	sed "/^$1=/d" "$J_CONF" >"$J_CONF.tmp"
 	printf '%s=%s\n' "$1" "$2" >>"$J_CONF.tmp"

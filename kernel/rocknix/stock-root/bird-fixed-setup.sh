@@ -38,11 +38,17 @@ if ! LC_ALL=C awk '
 	{ previous = $0 }
 ' "$J_CONF"; then
 	sort_settings
+	# ROCKNIX wait_lock leaves a trap referencing an unset $lockfile.
+	# sort_settings has already released J_CONF_LOCK on successful return.
+	trap - EXIT INT TERM
 fi
 
-# The generic hook deleted and re-appended this setting even when already zero.
-[ "$(get_setting clouddrive.mounted)" = 0 ] || \
+# The pinned get_setting reads $2 and $3 unconditionally under nounset.
+# Supply empty system/game scopes for this global setting.
+if [ "$(get_setting clouddrive.mounted '' '')" != 0 ]; then
 	set_setting clouddrive.mounted 0
+	trap - EXIT INT TERM
+fi
 
 [ -d "$RUNTIME_DIR" ] || mkdir -p "$RUNTIME_DIR"
 chmod 0700 "$RUNTIME_DIR"

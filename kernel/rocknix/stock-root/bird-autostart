@@ -6,7 +6,6 @@
 
 BIRD_AUTOSTART_REVISION=bird-fixed-autostart-v2
 FLASH_ROOT=${BIRD_FLASH_ROOT:-/flash/bird}
-AUTOSTART_ROOT=${BIRD_AUTOSTART_ROOT:-/usr/lib/autostart}
 CUSTOM_ROOT=${BIRD_CUSTOM_ROOT:-/storage/.config/autostart}
 BOOTLOG=${BIRD_BOOTLOG:-/var/log/boot.log}
 USB_LINK_KEYS=${BIRD_USB_KEYS:-/storage/bird-data/Bird/dev/authorized_keys}
@@ -43,7 +42,7 @@ run_step perfmode "$FLASH_ROOT/bird-fixed-performance.sh" prepare
 run_step suspend-policy "$FLASH_ROOT/bird-restore-suspend-policy.sh"
 run_step pico8 "$FLASH_ROOT/bird-fixed-pico8.sh"
 run_step rumble "$FLASH_ROOT/bird-fixed-rumble.sh"
-run_step audio "$AUTOSTART_ROOT/common/050-audio"
+run_step audio "$FLASH_ROOT/bird-volume.sh" boot
 run_step turbo-mode "$FLASH_ROOT/bird-fixed-turbo.sh"
 run_step fixed-sway "$FLASH_ROOT/bird-fixed-sway.sh"
 run_step application-ready "$FLASH_ROOT/999-export"

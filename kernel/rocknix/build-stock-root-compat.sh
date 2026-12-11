@@ -766,7 +766,7 @@ grep -q '^BIRD_AUTOSTART_REVISION=bird-fixed-autostart-v2$' \
 grep -q '\$FLASH_ROOT/bird-fixed-gpu-overclock.sh' \
 	"$OUTPUT/card/bird/bird-autostart" || \
 	fail 'fixed H700 GPU policy missing'
-grep -q 'common/050-audio' "$OUTPUT/card/bird/bird-autostart" || \
+grep -Fq 'run_step audio "$FLASH_ROOT/bird-volume.sh" boot' "$OUTPUT/card/bird/bird-autostart" || \
 	fail 'fixed audio preparation missing'
 grep -q '\$FLASH_ROOT/999-export' "$OUTPUT/card/bird/bird-autostart" || \
 	fail 'application milestone coordinator step missing'
