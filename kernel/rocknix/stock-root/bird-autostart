@@ -9,6 +9,7 @@ FLASH_ROOT=${BIRD_FLASH_ROOT:-/flash/bird}
 AUTOSTART_ROOT=${BIRD_AUTOSTART_ROOT:-/usr/lib/autostart}
 CUSTOM_ROOT=${BIRD_CUSTOM_ROOT:-/storage/.config/autostart}
 BOOTLOG=${BIRD_BOOTLOG:-/var/log/boot.log}
+USB_LINK_KEYS=${BIRD_USB_KEYS:-/storage/bird-data/Bird/dev/authorized_keys}
 
 log_failure() {
 	printf 'Bird autostart step failed: %s status=%s\n' "$1" "$2" \
@@ -56,5 +57,10 @@ if [ -d "$CUSTOM_ROOT" ]; then
 fi
 
 run_step cpu-governor "$FLASH_ROOT/bird-fixed-performance.sh" governor
+
+# Developer SSH over USB exists only while the owner's key is on the card.
+if [ -s "$USB_LINK_KEYS" ]; then
+	run_step usb-link "$FLASH_ROOT/bird-usb-link.sh" start
+fi
 
 exit 0

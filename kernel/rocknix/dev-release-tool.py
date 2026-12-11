@@ -126,6 +126,7 @@ RUNTIME_FILES = (
     "capture-stage5-window-counters.sh",
     "capture-stage5-window.sh",
     "bird-network.sh",
+    "bird-usb-link.sh",
     "bird-fixed-control-exit.sh",
     "bird-emergency-recover.sh",
     "bird-save-config.sh",
@@ -192,6 +193,8 @@ KNOWN_STANDALONE_HOST_TESTS = {
     "test-stock-root-brightness.sh",
     "test-stock-root-build-reproducibility.sh",
     "test-stock-root-content-scope.sh",
+    "test-bird-usb-host.sh",
+    "test-stock-root-usb.sh",
     "test-stock-root-fixed-autostart.sh",
     "test-stock-root-fixed-housekeeping.sh",
     "test-stock-root-fixed-platform.sh",
@@ -241,6 +244,7 @@ KNOWN_STANDALONE_HOST_TESTS = {
 # particular, mapping the raw installer selects its synthetic transaction test;
 # it never makes raw installation part of --changed or --all-local.
 HOST_ONLY_SOURCE_TESTS: dict[str, tuple[str, ...]] = {
+    "bird-usb.sh": ("test-bird-usb-host.sh",),
     "firmware/mac-install-bird-uboot.sh": ("test-mac-install-bird-uboot.sh",),
     "firmware/mac-install-no-raid6-benchmark-pair.sh": (
         "test-no-raid6-benchmark-pair-build.py",
@@ -437,6 +441,7 @@ COMPONENT_HOST_TESTS: dict[str, tuple[str, ...]] = {
     "early-initramfs": (
         "test-bird-local-binary.sh",
         "test-post-flash-transactions.sh",
+        "test-stock-root-usb.sh",
         "test-stock-root-brightness.sh",
         "test-stock-root-build-reproducibility.sh",
         "test-stock-root-mount-storage.sh",
@@ -521,6 +526,7 @@ COMPONENT_HOST_TESTS.update(
             "test-stock-root-stage5-snapshot.sh",
             "test-stock-root-unit-ordering.sh",
         ),
+        "runtime:bird-usb-link.sh": ("test-stock-root-usb.sh",),
         "runtime:bird-network.sh": ("test-stock-root-content-scope.sh",),
         "runtime:bird-fixed-control-exit.sh": (
             "test-fixed-control-exit-publication.sh",
@@ -1801,6 +1807,8 @@ def validate_component_sources(root: pathlib.Path, groups: set[str]) -> None:
                 *launcher_common,
                 "kernel/rocknix/build-stock-root-early-initramfs.sh",
                 "kernel/rocknix/stock-root/bird-early.sh",
+                "kernel/rocknix/stock-root/bird-card-mode.sh",
+                "launcher/bird-card-keys.c",
                 "kernel/rocknix/stock-root/bird-release-loader.sh",
                 "firmware/normalize-newc.py",
                 "firmware/generate-launcher-bootlogo.py",
@@ -1882,6 +1890,8 @@ def component_fingerprints(
                 helper,
                 "kernel/rocknix/build-stock-root-early-initramfs.sh",
                 "kernel/rocknix/stock-root/bird-early.sh",
+                "kernel/rocknix/stock-root/bird-card-mode.sh",
+                "launcher/bird-card-keys.c",
                 "kernel/rocknix/stock-root/bird-release-loader.sh",
                 "firmware/normalize-newc.py",
                 "firmware/generate-launcher-bootlogo.py",
@@ -1942,6 +1952,8 @@ def classify_path(path: str) -> tuple[str, set[str]]:
     if path in {
         "kernel/rocknix/build-stock-root-early-initramfs.sh",
         "kernel/rocknix/stock-root/bird-early.sh",
+        "kernel/rocknix/stock-root/bird-card-mode.sh",
+        "launcher/bird-card-keys.c",
         "kernel/rocknix/stock-root/bird-release-loader.sh",
         "firmware/normalize-newc.py",
     }:
@@ -2562,6 +2574,26 @@ def snapshot_files(paths: Iterable[pathlib.Path]) -> dict[pathlib.Path, tuple[bo
     return result
 
 
+def validate_bird_fat_mount(listing: str, bird: pathlib.Path, whole: str) -> None:
+    """Require the kernel FAT writer before any development-card mutation."""
+    if not re.fullmatch(r"disk[0-9]+", whole):
+        fail("cannot verify BIRD FAT writer: missing verified whole-card identity")
+    prefix = f"/dev/{whole}s1 on {bird} ("
+    rows = [line for line in listing.splitlines() if line.startswith(prefix)]
+    if len(rows) != 1 or not rows[0].endswith(")"):
+        fail("cannot verify BIRD FAT writer: expected exactly one matching mount")
+    options = [item.strip() for item in rows[0][len(prefix):-1].split(",")]
+    if not options or options[0] != "msdos" or "read-only" in options:
+        fail("BIRD requires a writable kernel msdos mount")
+    if "fskit" in options:
+        fail(
+            "BIRD uses the macOS FSKit FAT writer, which reproduced duplicate "
+            "short filenames during atomic updates. No card changes were made. "
+            "Unmount BIRD and mount it through /sbin/mount_msdos before retrying; "
+            "see DEV_WORKFLOW.md (FAT writer requirement)."
+        )
+
+
 class Workflow:
     def __init__(self, args: argparse.Namespace) -> None:
         self.root = args.root.resolve()
@@ -2592,6 +2624,16 @@ class Workflow:
     def inject(self, name: str) -> None:
         if self.host_test and self.failure_point == name:
             fail(f"host-only injected failure: {name}")
+
+    def require_safe_fat_writer(self) -> None:
+        # macOS namespace/readback checks missed a real duplicate-SFN collision:
+        # target fsck renamed the intact media helper, preventing storage boot.
+        # Keep atomic publication; use the proven kernel writer instead. This
+        # host-only gate adds no device boot or application-start work.
+        if self.host_test or self.mode == "status" or self.dry_run:
+            return
+        listing = run(["/sbin/mount"], capture=True).stdout.decode("utf-8", "strict")
+        validate_bird_fat_mount(listing, self.bird, os.environ.get("BIRD_DEV_WHOLE", ""))
 
     def read_selector(self) -> bytes:
         require_regular(self.selector_path, "active extlinux selector")
@@ -3802,6 +3844,7 @@ class Workflow:
         print(f"Safe eject: diskutil eject /dev/{whole}")
 
     def execute(self) -> None:
+        self.require_safe_fat_writer()
         require_directory(self.root, "repository root")
         require_directory(self.bird, "BIRD volume")
         require_directory(self.data, "BIRD-DATA volume")

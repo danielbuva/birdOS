@@ -1,0 +1,334 @@
+#!/bin/sh
+# Mac-side development over the RG34XX-SP USB link.
+
+set -eu
+
+ROOT=$(CDPATH= cd -- "$(dirname "$0")" && pwd -P)
+BIRD=${BIRD:-/Volumes/BIRD}
+DATA=${DATA:-/Volumes/BIRD-DATA}
+STATE=${BIRD_USB_HOME:-$HOME/.config/birdos}
+KEY=$STATE/usb_ed25519
+KNOWN_HOSTS=$STATE/known_hosts
+MOUNT=${BIRD_USB_MOUNT:-/sbin/mount}
+DEVICE=root@10.55.0.1
+STOCK_ROOT=$ROOT/kernel/rocknix/stock-root
+
+fail() {
+	printf 'error: %s\n' "$*" >&2
+	exit 1
+}
+
+usage() {
+	cat <<'HELP'
+Usage: ./bird-usb.sh COMMAND [ARGUMENTS]
+
+  setup [--remove]  Install or remove the card's USB SSH authorization
+  status            Check the local USB key, USB SSH, and BIRD mount
+  ssh [args...]      Open a shell or run a command over USB
+  logs [DEST]        Copy device logs into a new directory
+  try FILE...        Bind stock-root files over the installed copies until reboot
+  try --undo        Unmount the live test files
+  card              Reboot into card mode and wait for the verified volumes
+  eject             Eject the verified card so the device restarts
+  reboot            Reboot the device over USB
+  --help            Show this help
+HELP
+}
+
+. "$ROOT/firmware/mac-stock-root-card-identity.sh"
+
+mount_line() {
+	BIRD_USB_VOLUME=$1 awk '
+		{ split_at = index($0, " on ") }
+		split_at && index(substr($0, split_at + 4), ENVIRON["BIRD_USB_VOLUME"] " (") == 1 {
+			print
+			exit
+		}'
+}
+
+mounted_card() {
+	MOUNTS=$("$MOUNT") || fail 'could not list mounted volumes'
+	BIRD_MOUNT=$(printf '%s\n' "$MOUNTS" | mount_line "$BIRD")
+	DATA_MOUNT=$(printf '%s\n' "$MOUNTS" | mount_line "$DATA")
+	[ -n "$BIRD_MOUNT" ] && [ -n "$DATA_MOUNT" ] || fail 'mount both BIRD and BIRD-DATA'
+	validate_stock_root_card_identity
+}
+
+check_authorized_path() {
+	for component in "$DATA/Bird" "$DEV"; do
+		[ ! -L "$component" ] || fail "refusing symlink: $component"
+		[ ! -e "$component" ] || [ -d "$component" ] || fail "not a directory: $component"
+	done
+	[ ! -L "$AUTHORIZED" ] || fail "refusing symlink: $AUTHORIZED"
+	[ ! -e "$AUTHORIZED" ] || [ -f "$AUTHORIZED" ] || fail "not a regular file: $AUTHORIZED"
+}
+
+setup_key() (
+	mounted_card
+	DEV=$DATA/Bird/dev
+	AUTHORIZED=$DEV/authorized_keys
+	check_authorized_path
+	if [ "${1:-}" = --remove ]; then
+		rm -f "$AUTHORIZED"
+		printf '%s\n' 'Removed USB SSH authorization. USB SSH is disabled on the next boot.'
+		exit 0
+	fi
+
+	umask 077
+	[ ! -L "$STATE" ] || fail "refusing symlink: $STATE"
+	mkdir -p "$STATE"
+	chmod 0700 "$STATE"
+	[ ! -L "$KEY" ] && [ ! -L "$KEY.pub" ] || fail 'refusing symlinked USB key'
+	if [ ! -e "$KEY" ]; then
+		ssh-keygen -q -t ed25519 -N '' -C birdos-usb -f "$KEY" </dev/null
+	fi
+	[ -f "$KEY" ] || fail "not a regular file: $KEY"
+	mkdir -p "$DEV"
+	check_authorized_path
+	TEMP_KEY=$(mktemp "$DEV/.authorized_keys.XXXXXX")
+	trap 'rm -f "$TEMP_KEY"' 0
+	trap 'exit 1' HUP INT TERM
+	if [ -f "$KEY.pub" ]; then
+		cat "$KEY.pub" >"$TEMP_KEY"
+	else
+		ssh-keygen -y -f "$KEY" >"$TEMP_KEY"
+	fi
+	[ -s "$TEMP_KEY" ] || fail 'USB public key is empty'
+	check_authorized_path
+	if [ ! -f "$AUTHORIZED" ] || ! cmp -s "$TEMP_KEY" "$AUTHORIZED"; then
+		mv -f "$TEMP_KEY" "$AUTHORIZED"
+	fi
+	printf '%s\n' 'Bird/dev/authorized_keys enables USB SSH on the device.' \
+		'Run ./bird-usb.sh setup --remove with the card mounted to disable it.'
+)
+
+run_client() {
+	client=$1
+	shift
+	exec "$client" -F /dev/null -i "$KEY" \
+		-o IdentitiesOnly=yes -o PasswordAuthentication=no \
+		-o "UserKnownHostsFile=\"$KNOWN_HOSTS\"" -o GlobalKnownHostsFile=/dev/null \
+		-o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 \
+		-o ServerAliveInterval=5 -o ServerAliveCountMax=3 "$@"
+}
+
+ssh_batch() (
+	run_client ssh -o BatchMode=yes "$DEVICE" "$@"
+)
+
+probe_ssh() (
+	# accept-new can enroll a host during a probe. Keep those writes temporary.
+	umask 077
+	SNAPSHOT=$(mktemp -d "${TMPDIR:-/tmp}/bird-usb-status.XXXXXX") || exit 1
+	trap 'rm -rf "$SNAPSHOT"' 0
+	trap 'exit 1' HUP INT TERM
+	if [ -f "$KNOWN_HOSTS" ]; then
+		cat "$KNOWN_HOSTS" >"$SNAPSHOT/known_hosts" || exit 1
+	fi
+	KNOWN_HOSTS=$SNAPSHOT/known_hosts
+	ssh_batch true </dev/null
+)
+
+status() {
+	key=no
+	ssh_reachable=no
+	card_mounted=no
+	[ ! -f "$KEY" ] || key=yes
+	if probe_ssh >/dev/null 2>&1; then
+		ssh_reachable=yes
+	fi
+	if [ -n "$("$MOUNT" | mount_line "$BIRD")" ]; then
+		card_mounted=yes
+	fi
+	printf 'USB key present: %s\nSSH at 10.55.0.1 reachable: %s\nBIRD volume mounted: %s\n' \
+		"$key" "$ssh_reachable" "$card_mounted"
+	[ "$ssh_reachable" = yes ] || [ "$card_mounted" = yes ]
+}
+
+interactive_ssh() {
+	if [ "$#" -eq 0 ]; then
+		run_client ssh "$DEVICE"
+	fi
+	# OpenSSH joins command arguments with spaces before the remote shell sees
+	# them. Quote each word so spaces, quotes, and shell operators survive.
+	remote=
+	for word do
+		remote="$remote '"
+		while :; do
+			case "$word" in
+				*"'"*)
+					remote="$remote${word%%\'*}'\\''"
+					word=${word#*\'}
+					;;
+				*) break ;;
+			esac
+		done
+		remote="$remote$word'"
+	done
+	run_client ssh "$DEVICE" "${remote# }"
+}
+
+fetch_logs() (
+	DEST=${1:-$ROOT/kernel/work/usb-logs/$(date -u +%Y%m%dT%H%M%SZ)}
+	case "$DEST" in /*) ;; *) DEST=$PWD/$DEST ;; esac
+	[ ! -e "$DEST" ] && [ ! -L "$DEST" ] || fail "destination already exists: $DEST"
+	mkdir -p "$(dirname "$DEST")"
+	run_client scp -o BatchMode=yes -r "$DEVICE:/storage/bird-data/Bird/log/" "$DEST"
+)
+
+try_files() (
+	export LC_ALL=C
+	for file do
+		name=${file##*/}
+		case "$name" in ''|*[!A-Za-z0-9._-]*) fail "invalid filename: $file" ;; esac
+		case "$file" in /*) ;; *) file=$PWD/$file ;; esac
+		parent=$(CDPATH= cd -- "${file%/*}" && pwd -P) || fail "invalid stock-root path: $file"
+		[ "$parent" = "$STOCK_ROOT" ] && [ -f "$file" ] && [ ! -L "$file" ] || \
+			fail "expected a regular file directly in $STOCK_ROOT: $file"
+	done
+	for file do
+		name=${file##*/}
+		live=/run/bird/live/$name
+		target=/flash/bird/$name
+		ssh_batch "
+set -e
+test -f '$target' && test ! -L '$target' || {
+	printf '%s\\n' 'Missing regular target: $target' >&2
+	exit 1
+}
+umask 022
+mkdir -p /run/bird/live
+cat > '$live.new' && chmod 0755 '$live.new' && mv -f '$live.new' '$live' || exit 1
+if grep -q ' $target ' /proc/self/mountinfo; then
+	umount '$target'
+fi
+mount --bind '$live' '$target'
+" <"$file"
+	done
+	printf '%s\n' 'A reboot undoes the live bind mounts.'
+)
+
+undo_try() {
+	ssh_batch 'sh -s' <<'REMOTE'
+set -e
+# mountinfo records the source path relative to its backing filesystem.
+# Resolve that root first, then match only same-name, direct-child file binds.
+targets=$(awk -v live=/run/bird/live '
+	$5 == live || $5 == "/" || index(live, $5 "/") == 1 {
+		if (length($5) >= length(base)) {
+			base = $5
+			root = $4
+			device = $3
+		}
+	}
+	$5 ~ /^\/flash\/bird\/[A-Za-z0-9._-]+$/ {
+		ids[NR] = $1
+		parents[$1] = $2
+		devices[$1] = $3
+		roots[$1] = $4
+		targets[$1] = $5
+	}
+	END {
+		if (base == "") exit 1
+		if (base == "/") base = ""
+		if (root == "/") root = ""
+		prefix = root substr(live, length(base) + 1)
+		for (id in targets) {
+			parent = parents[id]
+			if ((parent in targets) && targets[parent] == targets[id]) covered[parent] = 1
+		}
+		for (i = 1; i <= NR; i++) {
+			if (!(i in ids) || (ids[i] in covered)) continue
+			id = ids[i]
+			target = targets[id]
+			source = prefix "/" substr(target, length("/flash/bird/") + 1)
+			# Walk the visible stack only while the top mount is ours.
+			while ((id in targets) && targets[id] == target && devices[id] == device && roots[id] == source) {
+				print target
+				id = parents[id]
+			}
+		}
+	}
+' /proc/self/mountinfo)
+for target in $targets; do
+	if [ -f "$target" ] && [ ! -L "$target" ]; then
+		umount "$target"
+	fi
+done
+REMOTE
+}
+
+reboot_command() {
+	# 255 is a dropped connection afterwards but an unreachable device before.
+	ssh_batch true </dev/null || fail 'the device does not answer SSH over USB'
+	result=0
+	ssh_batch "$1" </dev/null || result=$?
+	case "$result" in 0|255) return 0 ;; *) return "$result" ;; esac
+}
+
+enter_card_mode() {
+	WAIT=${BIRD_USB_WAIT:-90}
+	case "$WAIT" in *[!0-9]*) fail 'BIRD_USB_WAIT must be a number of seconds' ;; esac
+	[ -z "$("$MOUNT" | mount_line "$BIRD")" ] || \
+		fail 'BIRD is already mounted; eject it first'
+	reboot_command '/flash/bird/bird-usb-link.sh card' || return "$?"
+	started=$(date +%s)
+	while :; do
+		if line=$( (mounted_card; printf '%s\n' "$BIRD_MOUNT") 2>/dev/null); then
+			printf '%s\n' "$line"
+			case "$line" in
+				*' ('*fskit*')') printf '%s\n' 'Before deploying, remount BIRD through /sbin/mount_msdos as described in DEV_WORKFLOW.md.' ;;
+			esac
+			return 0
+		fi
+		[ "$(($(date +%s) - started))" -lt "$WAIT" ] || fail 'timed out waiting for verified BIRD and BIRD-DATA mounts'
+		sleep 1
+	done
+}
+
+eject_card() (
+	mounted_card
+	. "$ROOT/firmware/mac-bird-card-lock.sh"
+	trap 'bird_card_lock_release' 0
+	trap 'exit 1' HUP INT TERM
+	locked_whole=$WHOLE
+	bird_card_lock_acquire
+	mounted_card
+	[ "$WHOLE" = "$locked_whole" ] || fail 'card identity changed after acquiring its lock'
+	diskutil eject "/dev/$WHOLE"
+	printf '%s\n' 'The device restarts by itself after eject.'
+)
+
+command=${1:-}
+[ "$#" -eq 0 ] || shift
+case "$command" in
+	setup)
+		case "$#:${1:-}" in 0:|1:--remove) setup_key "$@" ;; *) fail 'usage: setup [--remove]' ;; esac
+		;;
+	status|card|eject|reboot|--help)
+		[ "$#" -eq 0 ] || fail "$command takes no arguments"
+		case "$command" in
+			status) status ;;
+			card) enter_card_mode ;;
+			eject) eject_card ;;
+			reboot) reboot_command 'systemctl --no-block reboot' ;;
+			--help) usage ;;
+		esac
+		;;
+	ssh) interactive_ssh "$@" ;;
+	logs)
+		[ "$#" -le 1 ] || fail 'usage: logs [DEST]'
+		fetch_logs "$@"
+		;;
+	try)
+		[ "$#" -gt 0 ] || fail 'usage: try FILE... or try --undo'
+		if [ "$1" = --undo ]; then
+			[ "$#" -eq 1 ] || fail 'usage: try --undo'
+			undo_try
+		else
+			try_files "$@"
+		fi
+		;;
+	'') usage; exit 1 ;;
+	*) fail "unknown command: $command" ;;
+esac

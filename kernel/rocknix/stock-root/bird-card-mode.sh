@@ -1,0 +1,202 @@
+#!/bin/sh
+# USB card mode: present the whole OS card to a computer as a USB disk, so the
+# host deployment tools work over the cable exactly as with the card removed.
+#
+# This runs only in the initramfs, after /flash is mounted and before any
+# release payload is trusted. It therefore still works when the selected
+# release, SYSTEM or the final root is broken. Once it takes ownership of the
+# card it never resumes the boot: it always ends in a reboot or power-off.
+
+BUSYBOX=${BIRD_CARD_BUSYBOX:-/usr/bin/busybox}
+FLASH=${BIRD_CARD_FLASH:-/flash}
+FLAG=$FLASH/bird-card-mode
+RUN=${BIRD_CARD_RUN:-/run/bird}
+DISK=${BIRD_CARD_DISK:-/dev/mmcblk0}
+MOUNTS=${BIRD_CARD_MOUNTS:-/proc/mounts}
+CONFIGFS=${BIRD_CARD_CONFIGFS:-/sys/kernel/config}
+UDC_ROOT=${BIRD_CARD_UDC_ROOT:-/sys/class/udc}
+BLOCK_ROOT=${BIRD_CARD_BLOCK_ROOT:-/sys/block}
+FRAMEBUFFER=${BIRD_CARD_FRAMEBUFFER:-/dev/fb0}
+KEYS=${BIRD_CARD_KEYS:-/opt/bird/bird-card-keys}
+KMSG=${BIRD_CARD_KMSG:-/dev/kmsg}
+HOST_WAIT=${BIRD_CARD_HOST_WAIT:-120}
+UNPLUG_WAIT=15
+GADGET=$CONFIGFS/usb_gadget/birdcard
+
+note() {
+	{ printf 'bird card-mode: %s\n' "$1" >"$KMSG"; } 2>/dev/null || :
+}
+
+finish() {
+	note "leaving: $1 ($2)"
+	$BUSYBOX sync
+	{ printf '\n' >"$GADGET/UDC"; } 2>/dev/null || :
+	$BUSYBOX sleep 1
+	$BUSYBOX "$2" -f
+	while :; do $BUSYBOX sleep 3600; done
+}
+
+# A one-shot request must be gone before the card is exposed. If it cannot be
+# removed, boot normally instead of trapping every later boot in card mode.
+# A failed return to read-only is caught by release_card, which fails closed.
+consume_flag() {
+	$BUSYBOX mount -o remount,rw "$FLASH" || return 1
+	$BUSYBOX rm -f "$FLAG" || :
+	$BUSYBOX sync
+	$BUSYBOX mount -o remount,ro "$FLASH" || note '/flash stayed writable'
+	[ ! -e "$FLAG" ]
+}
+
+stop_process() {
+	[ -s "$1" ] || return 0
+	IFS= read -r STOP_PID <"$1" || return 0
+	case "$STOP_PID" in ''|*[!0-9]*) return 0 ;; esac
+	$BUSYBOX kill -KILL "$STOP_PID" 2>/dev/null || :
+}
+
+# The computer is about to own every block on the card. Nothing here may be
+# able to write behind its back.
+release_card() {
+	stop_process "$RUN/initramfs-launcher.pid"
+	stop_process "$RUN/boot-watchdog.pid"
+	$BUSYBOX usleep 100000
+	$BUSYBOX sync
+	[ -s "$MOUNTS" ] && [ -r "$MOUNTS" ] || return 1
+	CARD_TARGETS=
+	while read -r SOURCE TARGET REST; do
+		case "$SOURCE" in "$DISK"*) CARD_TARGETS="$TARGET $CARD_TARGETS" ;; esac
+	done <"$MOUNTS"
+	for TARGET in $CARD_TARGETS; do
+		$BUSYBOX umount "$TARGET" 2>/dev/null ||
+			$BUSYBOX mount -o remount,ro "$TARGET" 2>/dev/null || :
+	done
+	$BUSYBOX sync
+	# A busy read-only mount cannot write and may stay. Anything writable
+	# that the card backs, mounted or merely attached as a loop, may not.
+	while read -r SOURCE TARGET TYPE OPTIONS REST; do
+		case "$SOURCE" in
+			"$DISK"*|/dev/loop*) ;;
+			*) continue ;;
+		esac
+		case ",$OPTIONS," in *,ro,*) ;; *) return 1 ;; esac
+	done <"$MOUNTS"
+	for LOOP in "$BLOCK_ROOT"/loop*; do
+		[ -e "$LOOP/loop/backing_file" ] || continue
+		LOOP_RO=
+		IFS= read -r LOOP_RO <"$LOOP/ro" || :
+		[ "$LOOP_RO" = 1 ] || return 1
+	done
+	return 0
+}
+
+# The panel has no text path this early. A solid blue screen means card mode.
+show_card_mode() {
+	printf '\240\100\000\000' >"$RUN/card-a" || return 0
+	DOUBLE=0
+	while [ "$DOUBLE" -lt 20 ]; do
+		$BUSYBOX cat "$RUN/card-a" "$RUN/card-a" >"$RUN/card-b" || break
+		$BUSYBOX mv "$RUN/card-b" "$RUN/card-a" || break
+		DOUBLE=$((DOUBLE + 1))
+	done
+	$BUSYBOX cat "$RUN/card-a" >"$FRAMEBUFFER" 2>/dev/null || :
+	$BUSYBOX rm -f "$RUN/card-a" "$RUN/card-b"
+}
+
+find_udc() {
+	UDC=
+	FIND_COUNT=0
+	while [ "$FIND_COUNT" -lt 50 ]; do
+		for FOUND in "$UDC_ROOT"/*; do
+			[ -e "$FOUND" ] || continue
+			UDC=${FOUND##*/}
+			return 0
+		done
+		$BUSYBOX usleep 100000
+		FIND_COUNT=$((FIND_COUNT + 1))
+	done
+	return 1
+}
+
+start_gadget() {
+	[ -d "$CONFIGFS/usb_gadget" ] ||
+		$BUSYBOX mount -t configfs configfs "$CONFIGFS" || return 1
+	find_udc || return 1
+	$BUSYBOX mkdir -p "$GADGET/strings/0x409" \
+		"$GADGET/configs/c.1/strings/0x409" \
+		"$GADGET/functions/mass_storage.0" || return 1
+	printf '%s\n' 0x1d6b >"$GADGET/idVendor" &&
+	printf '%s\n' 0x0104 >"$GADGET/idProduct" &&
+	printf '%s\n' 0x0200 >"$GADGET/bcdUSB" &&
+	printf '%s\n' birdOS >"$GADGET/strings/0x409/manufacturer" &&
+	printf '%s\n' 'birdOS card' >"$GADGET/strings/0x409/product" &&
+	printf '%s\n' birdos-card-0001 >"$GADGET/strings/0x409/serialnumber" &&
+	printf '%s\n' card >"$GADGET/configs/c.1/strings/0x409/configuration" &&
+	printf '%s\n' 1 >"$GADGET/functions/mass_storage.0/lun.0/removable" &&
+	printf '%s\n' 0 >"$GADGET/functions/mass_storage.0/lun.0/nofua" &&
+	printf '%s\n' 'birdOS  Card' \
+		>"$GADGET/functions/mass_storage.0/lun.0/inquiry_string" &&
+	printf '%s\n' "$DISK" \
+		>"$GADGET/functions/mass_storage.0/lun.0/file" &&
+	$BUSYBOX ln -s "$GADGET/functions/mass_storage.0" \
+		"$GADGET/configs/c.1/mass_storage.0" &&
+	printf '%s\n' "$UDC" >"$GADGET/UDC"
+}
+
+# $1 is how to leave when no computer takes the card: reboot or poweroff.
+serve_card() {
+	CONNECTED=0
+	WAITED=0
+	MISSING=0
+	while :; do
+		STATE=
+		IFS= read -r STATE <"$UDC_ROOT/$UDC/state" || :
+		case "$STATE" in
+			configured)
+				CONNECTED=1
+				MISSING=0
+				;;
+			# Only a real detach counts. A bus reset or a sleeping computer
+			# may still hold unwritten data for the card.
+			'not attached') MISSING=$((MISSING + 1)) ;;
+			*) MISSING=0 ;;
+		esac
+		if [ "$CONNECTED" -eq 1 ]; then
+			# Ejecting on the computer clears the removable backing file. An
+			# unreadable attribute is not an eject.
+			BACKING=$($BUSYBOX cat \
+				"$GADGET/functions/mass_storage.0/lun.0/file") || BACKING=unknown
+			[ -n "$BACKING" ] || finish ejected reboot
+			[ "$MISSING" -lt "$UNPLUG_WAIT" ] || finish unplugged poweroff
+		elif [ "$WAITED" -ge "$HOST_WAIT" ]; then
+			finish 'no computer connected' "$1"
+		fi
+		$BUSYBOX sleep 1
+		WAITED=$((WAITED + 1))
+	done
+}
+
+# $1 is the leave action used for every abnormal ending.
+enter() {
+	note 'entering'
+	release_card || finish 'card is still writable here' "$1"
+	show_card_mode
+	start_gadget || finish 'USB setup failed' "$1"
+	serve_card "$1"
+}
+
+case "${1:-}" in
+	check)
+		# Rescue: hold L2 and R2 while powering on.
+		if [ -e "$FLAG" ]; then
+			consume_flag && enter reboot
+			note 'request could not be consumed; booting normally'
+		elif "$KEYS"; then
+			enter poweroff
+		fi
+		;;
+	*)
+		printf 'usage: %s check\n' "$0" >&2
+		exit 2
+		;;
+esac
+exit 0
