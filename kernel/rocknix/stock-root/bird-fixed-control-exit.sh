@@ -378,8 +378,10 @@ case "$IDENTITY_STATUS" in
 	2) exit 2 ;;
 esac
 
+# Each poll asks systemd twice (about 70 ms), so 50 polls give a program about
+# 4 s to save. The slowest save-and-exit measured on the device takes 1.8 s.
 COUNT=0
-while [ "$COUNT" -lt 100 ]; do
+while [ "$COUNT" -lt 50 ]; do
 	scope_activity_status
 	ACTIVITY_STATUS=$?
 	[ "$ACTIVITY_STATUS" -ne 0 ] && break
