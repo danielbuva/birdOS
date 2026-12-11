@@ -448,6 +448,9 @@ build_bird_local_binary bird-fixed-controls bird-fixed-controls
 build_bird_local_binary bird-mpv-controls bird-mpv-controls
 build_bird_local_binary bird-input-tester bird-input-tester
 build_bird_local_binary bird-powerstate bird-powerstate
+CLANG="$CLANG" LLD="$LLD" READELF="$READELF" SYSTEM_TREE="$SYSTEM_TREE" \
+	sh "$ROOT/kernel/rocknix/build-bird-kiosk.sh" "$OUTPUT/card/bird/bird-kiosk"
+chmod 0755 "$OUTPUT/card/bird/bird-kiosk"
 
 OUTPUT="$OUTPUT" OFFICIAL_INIT="$OFFICIAL_INIT" JOYPAD="$JOYPAD" \
 	BIRD_KERNEL_AUTHORITY="$KERNEL_AUTHORITY" \
@@ -643,6 +646,10 @@ grep -Fq -- '--msg-level=all=warn' "$OUTPUT/card/bird/bird-mpv-player.sh" || \
 	fail 'MPV release warning/error policy is missing'
 grep -Fq 'BIRD_MPV_TRACE' "$OUTPUT/card/bird/bird-mpv-player.sh" || \
 	fail 'MPV trace-mode diagnostic override is missing'
+grep -Fq 'KIOSK_PROGRAM=${BIRD_KIOSK_PROGRAM:-/flash/bird/bird-kiosk}' \
+	"$OUTPUT/card/bird/run-content.sh" || fail 'kiosk compositor path missing'
+[ "$(file_mode "$OUTPUT/card/bird/bird-kiosk")" = 755 ] || \
+	fail 'kiosk compositor mode changed'
 grep -Fq '/flash/bird/bird-mpv-controls' \
 	"$OUTPUT/card/bird/bird-mpv-player.sh" || \
 	fail 'fixed MPV controls are not launched'

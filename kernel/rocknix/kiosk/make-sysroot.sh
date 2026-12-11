@@ -1,8 +1,8 @@
 #!/bin/sh
 # Reproduce the bird-kiosk build sysroot tarball from the pinned Ubuntu arm64
 # packages in sysroot-debs.tsv. Needs a Linux host with curl, dpkg-deb,
-# wayland-scanner and GNU tar. The result is uploaded once to the private
-# release archive; build-bird-kiosk.sh downloads and verifies it on the Mac.
+# wayland-scanner and GNU tar. The result is committed next to this script as
+# bird-kiosk-sysroot-v1.tar.gz; build-bird-kiosk.sh verifies its digest.
 #
 # The tarball holds only headers, C runtime objects and the generated
 # xdg-shell server header. No ROCKNIX or Ubuntu shared library is in it: the

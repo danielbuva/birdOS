@@ -2438,8 +2438,24 @@ and L4 on the device.
   `display_path=` and stage `kms-direct`; RetroArch's `[KMS]` lines appear in
   the appended ROCKNIX application log. Touch
   `/storage/bird-data/Bird/dev/retroarch-sway` to restore Sway for RetroArch
-  without a rebuild (ABBA runs). Known loss: the volume/brightness toast needs
-  Sway's mako, so it does not show inside RetroArch games on this path.
+  without a rebuild (ABBA runs). Volume and brightness popups reach RetroArch
+  through its network command `SHOW_MSG` (UDP 127.0.0.1:55355, enabled in
+  `retroarch.cfg` by the runner), because only the DRM master can draw.
+- **Kiosk compositor for everything else.** `bird-kiosk` (source
+  `stock-root/bird-kiosk.c`, built by `build-bird-kiosk.sh`, shipped as
+  `/flash/bird/bird-kiosk`) is a ~600-line wlroots 0.19 compositor that
+  replaces Sway for every non-RetroArch provider: one fullscreen app on DSI-1,
+  popups, lazy Xwayland for X11 ports, and a built-in volume/brightness OSD fed
+  over the abstract socket `@bird-kiosk-osd`. It runs as the transient unit
+  `bird-kiosk.service` (nothing is installed in SYSTEM) and signals readiness
+  with `/run/bird/kiosk-ready`. No per-port work: every Port, PortMaster
+  title, PPSSPP, DraStic and MPV gets it by default. Touch
+  `/storage/bird-data/Bird/dev/compositor-sway` to go back to Sway. If the
+  binary is absent, the runner uses Sway. It links against the exact ROCKNIX
+  libraries, cross-built from a pinned headers-only sysroot
+  (`kiosk/bird-kiosk-sysroot-v1.tar.gz`, reproducible with
+  `kiosk/make-sysroot.sh`). It ships only in full releases: its sources are
+  full-release-only for the dev workflow, which cannot add release paths.
 - **Overlapped session preparation (12.3 item 10).** On the Sway path the
   runner requests Sway, prepares D-Bus/PipeWire/volume while Sway starts, then
   waits for the socket, instead of doing the two in series.
@@ -2449,9 +2465,11 @@ and L4 on the device.
   contract. Off by default; promote only if L3c improves and L5 holds.
 
 Device checks: a RetroArch game launches, shows video at full panel, takes
-input, plays audio, saves SRAM on exit-chord return, and the menu redraws
-correctly; then the same with the Sway flag; then PPSSPP, DraStic and a Port
-still launch on Sway.
+input, plays audio, shows the volume popup, saves SRAM on exit-chord return,
+and the menu redraws correctly; then the same with the `retroarch-sway` flag.
+Then PPSSPP, DraStic, MPV, a native Port, an X11 Port and a PortMaster title on
+the kiosk (fullscreen, input, audio, popup, clean return), then the same with
+the `compositor-sway` flag. Time L3/L4 ABBA with each flag.
 
 ## Candidate report gate
 

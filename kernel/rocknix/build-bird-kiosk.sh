@@ -14,11 +14,9 @@ CLANG=${CLANG:-/opt/homebrew/opt/llvm/bin/clang}
 LLD=${LLD:-/opt/homebrew/opt/lld/bin/ld.lld}
 READELF=${READELF:-/opt/homebrew/opt/llvm/bin/llvm-readelf}
 SYSTEM_TREE=${SYSTEM_TREE:-$ROOT/kernel/work/rocknix-system-exact-20260701}
-ARCHIVE_REPOSITORY=${BIRD_RELEASE_ARCHIVE_REPOSITORY:-danielbuva/birdOS-release-archive}
-SYSROOT_TAG=toolchain-bird-kiosk-sysroot-v1
 SYSROOT_NAME=bird-kiosk-sysroot-v1.tar.gz
 SYSROOT_SHA=b30cddf4e137114a795f75c3850cc45908c1d0e792f81e9ea18827e1556be84b
-SYSROOT_TARBALL=${BIRD_KIOSK_SYSROOT_TARBALL:-$ROOT/kernel/work/$SYSROOT_NAME}
+SYSROOT_TARBALL=${BIRD_KIOSK_SYSROOT_TARBALL:-$ROOT/kernel/rocknix/kiosk/$SYSROOT_NAME}
 SOURCE=$ROOT/kernel/rocknix/stock-root/bird-kiosk.c
 OUTPUT=${1:?usage: build-bird-kiosk.sh OUTPUT}
 
@@ -35,15 +33,7 @@ sha256() {
 	fi
 }
 
-if [ ! -f "$SYSROOT_TARBALL" ]; then
-	command -v gh >/dev/null 2>&1 || \
-		fail "kiosk sysroot missing and gh unavailable: $SYSROOT_TARBALL"
-	mkdir -p "${SYSROOT_TARBALL%/*}"
-	gh release download "$SYSROOT_TAG" --repo "$ARCHIVE_REPOSITORY" \
-		--pattern "$SYSROOT_NAME" --output "$SYSROOT_TARBALL.part" || \
-		fail "could not download $SYSROOT_TAG/$SYSROOT_NAME"
-	mv -f "$SYSROOT_TARBALL.part" "$SYSROOT_TARBALL"
-fi
+[ -f "$SYSROOT_TARBALL" ] || fail "kiosk sysroot missing: $SYSROOT_TARBALL"
 [ "$(sha256 "$SYSROOT_TARBALL")" = "$SYSROOT_SHA" ] || \
 	fail "kiosk sysroot digest changed: $SYSROOT_TARBALL"
 

@@ -178,6 +178,7 @@ KNOWN_STANDALONE_HOST_TESTS = {
     "test-fixed-xor-deploy-order.py",
     "test-application-contract.sh",
     "test-bird-boot-volume-inventory.py",
+    "test-bird-kiosk.sh",
     "test-build-and-deploy.sh",
     "test-canonical-fat-writer.py",
     "test-canonical-namespace.sh",
@@ -429,6 +430,7 @@ HOST_HARNESS_RUNNERS = {
     "input-tester-host.c": "test-input-tester-c.sh",
     "launcher-runtime-host.c": "test-launcher-runtime-c.sh",
     "mpv-controls-host.c": "test-mpv-controls-c.sh",
+    "kiosk-client.c": "test-bird-kiosk.sh",
 }
 
 COMPONENT_HOST_TESTS: dict[str, tuple[str, ...]] = {
@@ -2011,7 +2013,13 @@ def classify_path(path: str) -> tuple[str, set[str]]:
     full_only = {
         "build-and-deploy.sh",
         "firmware/mac-update-rocknix-stock-root-v6.sh",
+        # bird-kiosk is a dynamically linked compositor built only by the
+        # canonical builder; a dev deploy cannot add or rebuild it.
+        "kernel/rocknix/build-bird-kiosk.sh",
+        "kernel/rocknix/stock-root/bird-kiosk.c",
     }
+    if path.startswith("kernel/rocknix/kiosk/"):
+        return ("full-release-only", set())
     if path in full_only or path.startswith("kernel/rocknix/source/") or path.startswith("kernel/rocknix/patches/"):
         return ("full-release-only", set())
     return ("unsupported", set())
