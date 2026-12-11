@@ -3383,6 +3383,7 @@ cat >"$RA_ROOT/usr/bin/setsettings.sh" <<EOF_SETTINGS
 #!/bin/sh
 printf x >>"$RA_ROOT/setsettings.calls"
 printf '%s\n' 'video_filter = "/usr/share/retroarch/filters/64bit/video/"' 'menu_driver = "ozone"' \
+	'savestate_auto_load = "true"' \
 	'fps_show = ""' >"$RA_ROOT/tmp/.retroarch.cfg"
 printf ' --set-shader /tmp/shaders/'
 EOF_SETTINGS
@@ -3403,6 +3404,7 @@ ra_direct() {
 [ "$(cat "$RA_ROOT/setsettings.calls")" = x ]
 grep -Fqx 'video_filter = ""' "$RA_ROOT/tmp/.retroarch.cfg"
 grep -Fqx 'menu_driver = "rgui"' "$RA_ROOT/tmp/.retroarch.cfg"
+grep -Fqx 'savestate_auto_load = "true"' "$RA_ROOT/tmp/.retroarch.cfg"
 grep -Fqx started "$RA_ROOT/var/log/exec.log"
 grep -Fqx /storage/roms/GBA/Other.gba "$RA_ROOT/args"
 grep -Fqx /tmp/cores/mgba_libretro.so "$RA_ROOT/args"
@@ -3421,6 +3423,9 @@ ra_direct gba mgba /storage/roms/GBA/Other.gba >/dev/null
 printf '%s\n' 'x = "1"' >>"$RA_ROOT/storage/.config/retroarch/retroarch.cfg"
 ra_direct gba mgba /storage/roms/GBA/Other.gba >/dev/null
 [ "$(cat "$RA_ROOT/setsettings.calls")" = xxxx ]
+# DOSBox Pure freezes when RetroArch resumes an autosave.
+ra_direct pc dosbox_pure /storage/roms/DOS/a.zip >/dev/null
+grep -Fqx 'savestate_auto_load = "false"' "$RA_ROOT/tmp/.retroarch.cfg"
 # Anything only runemu.sh applies goes to it (absent here, so exec fails).
 for OVERRIDE in 'gba["Other.gba"].ratio=4/3' 'gba.cores=big' 'global.netplay=1'; do
 	cp "$RA_ROOT/storage/.config/system/configs/system.cfg" "$RA_ROOT/system.saved"

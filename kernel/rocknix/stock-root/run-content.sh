@@ -48,7 +48,7 @@ retroarch_direct() {
 	performance
 
 	RAD_KEY=$({
-		printf '%s\n' bird-retroarch-v2 "$RAD_PLATFORM" "$RAD_CORE" "$RAD_SETTINGS"
+		printf '%s\n' bird-retroarch-v3 "$RAD_PLATFORM" "$RAD_CORE" "$RAD_SETTINGS"
 		cat "$RAD_ROOT/etc/os-release"
 		grep '^[NH]: ' "$RAD_ROOT/proc/bus/input/devices"
 	} | md5sum)
@@ -64,10 +64,15 @@ retroarch_direct() {
 			--controllers= --autosave= --snapshot= >"$RAD_CACHE/opts.new" || return 64
 		# An unset filter comes out as a bare directory, which makes RetroArch
 		# load every filter plugin before rejecting it.
+		# DOSBox Pure freezes when a state is loaded before its program starts,
+		# which is exactly when RetroArch resumes an autosave.
+		RAD_SED=()
+		[ "$RAD_CORE" != dosbox_pure ] || \
+			RAD_SED=(-e 's#^\(savestate_auto_[a-z]* = \)"true"#\1"false"#')
 		# The text menu saves about 0.4 s of icon and font loading per launch.
 		sed -e 's#^\(video_filter = \)".*/"$#\1""#' \
 			-e 's#^menu_driver = .*#menu_driver = "rgui"#' \
-			"$RAD_APPEND" >"$RAD_CACHE/cfg.new" &&
+			${RAD_SED[@]+"${RAD_SED[@]}"} "$RAD_APPEND" >"$RAD_CACHE/cfg.new" &&
 			get_setting cpugovernor "$RAD_PLATFORM" "${RAD_ROM##*/}" \
 				>"$RAD_CACHE/governor.new" &&
 			mv -f "$RAD_CACHE/opts.new" "$RAD_KEY.opts" &&
