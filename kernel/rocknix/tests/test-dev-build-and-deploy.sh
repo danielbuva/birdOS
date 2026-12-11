@@ -648,12 +648,13 @@ sys.modules[spec.name] = module
 assert spec.loader is not None
 spec.loader.exec_module(module)
 assert module.all_component_groups() == set(module.COMPONENT_HOST_TESTS)
-assert len(module.BROAD_PRODUCT_HOST_TESTS) == 80
+assert len(module.BROAD_PRODUCT_HOST_TESTS) == 81
 assert "test-dev-build-and-deploy.sh" in module.BROAD_PRODUCT_HOST_TESTS
 assert module.COMPONENT_HOST_TESTS["runtime:capture-boot-state.sh"] == (
     "test-stock-root-unit-ordering.sh",
 )
 expected_host_only = {
+    "bird-bench.py": ("test-bird-bench.py",),
     "bird-usb.sh": ("test-bird-usb-host.sh",),
     "firmware/mac-install-bird-uboot.sh": ("test-mac-install-bird-uboot.sh",),
     "firmware/mac-install-no-raid6-benchmark-pair.sh": (

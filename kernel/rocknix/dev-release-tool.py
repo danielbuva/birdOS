@@ -203,6 +203,7 @@ KNOWN_STANDALONE_HOST_TESTS = {
     "test-stock-root-brightness.sh",
     "test-stock-root-build-reproducibility.sh",
     "test-stock-root-content-scope.sh",
+    "test-bird-bench.py",
     "test-bird-usb-host.sh",
     "test-stock-root-usb.sh",
     "test-stock-root-fixed-autostart.sh",
@@ -254,6 +255,7 @@ KNOWN_STANDALONE_HOST_TESTS = {
 # particular, mapping the raw installer selects its synthetic transaction test;
 # it never makes raw installation part of --changed or --all-local.
 HOST_ONLY_SOURCE_TESTS: dict[str, tuple[str, ...]] = {
+    "bird-bench.py": ("test-bird-bench.py",),
     "bird-usb.sh": ("test-bird-usb-host.sh",),
     "firmware/mac-install-bird-uboot.sh": ("test-mac-install-bird-uboot.sh",),
     "firmware/mac-install-no-raid6-benchmark-pair.sh": (
