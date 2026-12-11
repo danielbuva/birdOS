@@ -249,7 +249,7 @@
       if (!opts.length) return;
       var card = el("section", { "class": "card" });
       var h = el("h3", null, g.name);
-      var usable = opts.filter(function (o) { return o.status !== "planned"; });
+      var usable = opts.filter(function (o) { return o.status === "supported" || o.status === "untested"; });
       var allOn = usable.every(function (o) { return selected.has(o.id); });
       var all = el("button", { type: "button" }, allOn ? "None" : "All");
       all.addEventListener("click", function () {
@@ -257,20 +257,21 @@
         $("changes").textContent = "";
         render();
       });
-      h.append(all);
+      if (usable.length) h.append(all);
       card.append(h);
       opts.forEach(function (o) {
-        var planned = o.status === "planned";
-        var row = el("label", { "class": "opt" + (planned ? " disabled" : "") });
+        var planned = o.status === "planned", included = o.status === "included";
+        var row = el("label", { "class": "opt" + (planned || included ? " disabled" : "") });
         var cb = el("input", { type: "checkbox" });
-        cb.checked = selected.has(o.id);
-        cb.disabled = planned;
+        cb.checked = included || selected.has(o.id);
+        cb.disabled = planned || included;
         cb.addEventListener("change", function () { toggle(o.id, cb.checked); });
         var name = el("span", { "class": "name" }, o.name);
         if (o.status === "untested") name.append(el("span", { "class": "pill", title: "Ships in ROCKNIX but birdOS hasn't tested it on the device yet" }, "untested"));
         if (planned) name.append(el("span", { "class": "pill soon" }, "coming soon"));
+        if (included) name.append(el("span", { "class": "pill soon" }, "always on"));
         var bytes = marginal(o);
-        var sz = el("span", { "class": "sz" }, planned ? "" : bytes ? "+" + size(bytes) : o.packs.length ? "no extra" : "tiny");
+        var sz = el("span", { "class": "sz" }, planned ? "" : included ? "in base" : bytes ? "+" + size(bytes) : o.packs.length ? "no extra" : "tiny");
         var desc = el("span", { "class": "desc" }, o.desc);
         if (o.requires.length) desc.append(el("span", { "class": "needs" }, " Needs " + names(o.requires) + "."));
         if (o.bios.length) desc.append(el("span", { "class": "needs" }, " Needs BIOS files you supply."));
@@ -317,7 +318,7 @@
     var p = q.get("p");
     if (!catalog.presets.some(function (x) { return x.id === p; })) return choosePreset("standard");
     choosePreset(p);
-    (q.get("add") || "").split(",").forEach(function (i) { if (byId[i] && byId[i].status !== "planned") closureAdd(i); });
+    (q.get("add") || "").split(",").forEach(function (i) { if (byId[i] && (byId[i].status === "supported" || byId[i].status === "untested")) closureAdd(i); });
     (q.get("del") || "").split(",").forEach(function (i) { if (byId[i]) closureRemove(i); });
     render();
   }
