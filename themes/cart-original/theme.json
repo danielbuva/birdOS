@@ -3,7 +3,7 @@
  "id": "cart-original",
  "kind": "cart-shelf",
  "name": "Cartridges (original art)",
- "licence": "GPL-3.0-or-later (art/), see art/NOTICE.md",
+ "licence": "GPL-3.0 (slot by Brandon Kowalski, art by Markus, more systems by Felipe Paiva)",
  "comment": "Build-time definition of the cartridge shelf theme. firmware/cart_theme.py turns it into bird-cart-original.birdtheme, a raw-pixel pack the launcher maps at runtime. Systems are matched by their catalogue folder; any folder not listed (a new emulator pack, ports) gets `fallback`, so adding a system never needs a theme change.",
  "screen": [720, 480],
  "faces": "art/faces.json",

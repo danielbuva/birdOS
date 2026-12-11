@@ -91,7 +91,8 @@
   .modes button[aria-pressed="true"] { background: var(--accent); color: #fff; }
   @media (prefers-color-scheme: dark) { .modes button[aria-pressed="true"] { color: #0b1530; } }
   .addon-load { margin-bottom: 1rem; }
-  .addon-load[hidden], .presets[hidden], #background[hidden] { display: none; }
+  .addon-load[hidden], .presets[hidden], #background[hidden], #shelf[hidden], #shelf-preview[hidden] { display: none; }
+  #shelf-preview { display: block; width: 100%; max-width: 480px; aspect-ratio: 3 / 2; border-radius: 8px; margin-top: .6rem; }
   .pill.owned { color: var(--accent); }
   .bg-modes { display: flex; gap: 1.25rem; margin: .2rem 0 .7rem; flex-wrap: wrap; }
   .bg-modes label { display: flex; gap: .4rem; align-items: center; cursor: pointer; }
@@ -161,6 +162,15 @@
     </div>
     <p class="meta" id="bg-note">The menu covers the middle of the screen, so only the edges of the background show. Only those edges are stored and drawn.</p>
     <p class="meta">Want a whole built-in theme? <a class="fb" data-template="theme-request.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=theme-request.yml">Request one</a>.</p>
+  </section>
+
+  <section class="card" id="shelf" hidden>
+    <h3>Menu style</h3>
+    <div class="bg-modes" id="shelf-modes" role="radiogroup" aria-label="Menu style">
+      <label><input type="radio" name="shelf" value="list" checked> List (birdOS default)</label>
+    </div>
+    <img id="shelf-preview" alt="Preview of the cartridge shelf" hidden>
+    <p class="meta" id="shelf-note">Games, systems, favorites and media as a list.</p>
   </section>
 
   <h2 class="section" id="feedback-title">Tell us what you think</h2>
@@ -676,6 +686,7 @@
     $("lede-new").hidden = on;
     $("presets").hidden = on;
     $("background").hidden = on;
+    $("shelf").hidden = on || !shelves.length;
     $("changes").textContent = "";
     if (on) {
       history.replaceState(null, "", location.pathname + location.search + "#add");
@@ -744,6 +755,11 @@
         "   (the launcher fills the color itself and skips the background file)");
       lines.push("");
     }
+    if (!addMode && shelfInfo()) {
+      lines.push("Menu style: " + shelfInfo().name + ". Copy the BIRD-DATA folder to the card's BIRD-DATA drive",
+        "(it holds Bird/themes/cart.birdtheme). The launcher must be built with BIRD_CART_THEME=1;",
+        "without that, or without the file, the menu stays a list.", "");
+    }
     lines.push("Included:");
     catalog.options.forEach(function (o) { if (sel.has(o.id)) lines.push("  - " + o.name); });
     return lines.join("\n") + "\n";
@@ -761,6 +777,7 @@
       add: addMode && card ? (card.add || []).concat(addedOptions().map(function (o) { return o.id; })) : d.add,
       remove: addMode && card ? card.remove || [] : d.del,
       background: addMode && card ? card.background || "default" : customBackground() ? "bird-theme" : "default",
+      menu: addMode && card ? card.menu || "list" : shelfId,
       dtb: catalog.options.some(function (o) { return o.dtb === "hdmi-on" && sel.has(o.id); }) ? "hdmi-on" : "hdmi-off",
       options: catalog.options.filter(function (o) { return sel.has(o.id); }).map(function (o) { return o.id; }),
       packs: packs
@@ -784,7 +801,8 @@
 
     var jobs = manifest ? fetchPacks.filter(function (p) { return manifest.packs[p]; }) : [];
     var i = 0;
-    var start = addMode ? Promise.resolve() : themeEntries().then(function (t) { entries = entries.concat(t); });
+    var start = addMode ? Promise.resolve() : themeEntries().then(function (t) { entries = entries.concat(t); })
+      .then(shelfEntries).then(function (t) { entries = entries.concat(t); });
     function next() {
       if (i >= jobs.length) return finish();
       var p = jobs[i++], info = manifest.packs[p];
@@ -827,7 +845,47 @@
     });
   }
 
+  // ---------- Menu style (cartridge shelf packs, configurator/build-shelves.py) ----------
+  var shelves = [], shelfId = "list";
+  function shelfInfo() { return shelves.find(function (x) { return x.id === shelfId; }) || null; }
+  function initShelves() {
+    fetch("shelves/index.json").then(function (r) { if (!r.ok) throw new Error(); return r.json(); }).then(function (idx) {
+      shelves = idx.shelves || [];
+      var modes = $("shelf-modes");
+      shelves.forEach(function (x) {
+        var label = el("label", {}, " " + x.name);
+        label.prepend(el("input", { type: "radio", name: "shelf", value: x.id }));
+        modes.append(label);
+      });
+      modes.addEventListener("change", function (e) { shelfId = e.target.value; showShelf(); });
+      $("shelf").hidden = addMode || !shelves.length;
+      showShelf();
+    }).catch(function () { shelves = []; $("shelf").hidden = true; });
+  }
+  function showShelf() {
+    var info = shelfInfo(), img = $("shelf-preview");
+    img.hidden = !info;
+    if (!info) { $("shelf-note").textContent = "Games, systems, favorites and media as a list."; return; }
+    img.src = "shelves/" + info.preview;
+    $("shelf-note").textContent = "Systems, games, favorites and media as a shelf of cartridges with plain paper labels showing each game's short name. " +
+      "One file on the card (" + size(info.bytes) + "), read only when a shelf first opens, never at boot. Licence: " + info.licence + ".";
+  }
+  function shelfEntries() {
+    var info = shelfInfo();
+    if (addMode || !info) return Promise.resolve([]);
+    return fetch("shelves/" + info.file).then(function (r) {
+      if (!r.ok) throw new Error(info.id + ": HTTP " + r.status);
+      return r.arrayBuffer();
+    }).then(function (buf) {
+      return crypto.subtle.digest("SHA-256", buf).then(function (h) {
+        if (hex(h) !== info.sha256) throw new Error(info.id + " failed its checksum");
+        return [{ name: "BIRD-DATA/Bird/themes/cart.birdtheme", data: new Uint8Array(buf) }];
+      });
+    });
+  }
+
   initBackground();
+  initShelves();
   $("mode-new").addEventListener("click", function () { if (addMode) setAddMode(false); });
   $("mode-add").addEventListener("click", function () { if (!addMode) setAddMode(true); });
   $("addon-pick").addEventListener("click", function () { $("addon-file").click(); });

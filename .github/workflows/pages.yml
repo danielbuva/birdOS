@@ -3,7 +3,7 @@ name: Release page
 on:
   push:
     branches: [main]
-    paths: ["site/**", "configurator/**", "firmware/assets/bird-launcher-backdrop.png", ".github/workflows/pages.yml"]
+    paths: ["site/**", "configurator/**", "firmware/assets/bird-launcher-backdrop.png", "firmware/cart_theme.py", "themes/**", ".github/workflows/pages.yml"]
   release:
     types: [published]
   workflow_dispatch:
@@ -27,6 +27,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Add the default menu background
         run: cp firmware/assets/bird-launcher-backdrop.png site/default-background.png
+      - name: Build the cartridge shelf packs and previews
+        run: python3 configurator/build-shelves.py site/shelves
       - name: Check the configurator catalog
         run: |
           python3 configurator/build-catalog.py --check

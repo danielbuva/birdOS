@@ -20,3 +20,4 @@ kernel/work/
 # Local configurator pack test output
 /site/packs/
 /site/default-background.png
+site/shelves/
