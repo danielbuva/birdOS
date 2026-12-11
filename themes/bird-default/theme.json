@@ -1,0 +1,20 @@
+{
+ "schema": 1,
+ "id": "bird-default",
+ "name": "birdOS",
+ "comment": "Build-time theme definition. The launcher has no runtime theme parser: firmware/generate-launcher-theme.py turns this into launcher/theme.generated.h (region table, restore offsets) and the packed static base. See themes/README.md.",
+ "screen": [720, 480],
+ "background": {
+  "source": "firmware/assets/bird-launcher-backdrop.png",
+  "sha256": "3fdea84fe0c149378db32d1849e55b3fede22c74a613544810be880f48fdb9d3"
+ },
+ "static_layers": [],
+ "chrome": [
+  {"role": "top-bar", "rect": [160, 36, 400, 40], "fill": [239, 226, 217], "opaque": true},
+  {"role": "menu-container", "rect": [160, 104, 400, 288], "fill": [36, 10, 18], "opaque": true},
+  {"role": "menu-shadow", "rect": [163, 392, 397, 3], "fill": [15, 8, 12], "opaque": true}
+ ],
+ "restore": [
+  {"role": "footer", "rect": [160, 404, 400, 60]}
+ ]
+}

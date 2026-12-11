@@ -8,6 +8,7 @@ import binascii
 import hashlib
 import os
 import struct
+import sys
 import tempfile
 import zlib
 from pathlib import Path
@@ -16,20 +17,14 @@ from pathlib import Path
 WIDTH = 720
 HEIGHT = 480
 
-# Exact wallpaper regions that remain visible after the launcher paints its
-# fixed opaque chrome. Rows are padded to an even pixel count so every region
-# and every row remains naturally aligned for paired AArch64 loads.
-STATIC_BASE_REGIONS = (
-    (0, 0, 720, 36),
-    (0, 36, 160, 40),
-    (560, 36, 160, 40),
-    (0, 76, 720, 28),
-    (0, 104, 160, 288),
-    (560, 104, 160, 288),
-    (0, 392, 163, 3),
-    (560, 392, 160, 3),
-    (0, 395, 720, 85),
-)
+# Wallpaper regions that remain visible after the launcher paints its opaque
+# chrome, derived from the compiled theme (themes/<id>/theme.json) by
+# firmware/launcher_theme.py. Rows are padded to an even pixel count so every
+# region and every row remains naturally aligned for paired AArch64 loads.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import launcher_theme  # noqa: E402
+
+STATIC_BASE_REGIONS = tuple(launcher_theme.visible_regions(launcher_theme.load()))
 STATIC_BASE_BYTES = sum(
     ((width + (width & 1)) * 4) * height
     for _, _, width, height in STATIC_BASE_REGIONS

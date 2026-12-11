@@ -1794,6 +1794,7 @@ def validate_component_sources(root: pathlib.Path, groups: set[str]) -> None:
         "launcher/bird-launcher.c",
         "launcher/bird-device-contract.h",
         "launcher/catalog.generated.h",
+        "launcher/theme.generated.h",
         "bird-device-contract.tsv",
     }
     if groups & {"launcher", "early-initramfs", "catalog"}:
@@ -1884,6 +1885,7 @@ def component_fingerprints(
         "launcher/bird-launcher.c",
         "launcher/bird-device-contract.h",
         "launcher/catalog.generated.h",
+        "launcher/theme.generated.h",
         "bird-device-contract.tsv",
     ]
     result = {
@@ -2002,6 +2004,10 @@ def classify_path(path: str) -> tuple[str, set[str]]:
         return ("supported", {"early-initramfs"})
     if path in {"firmware/generate-launcher-bootlogo.py", "firmware/assets/bird-launcher-backdrop.png"}:
         return ("supported", {"boot-assets", "early-initramfs"})
+    if path in {"launcher/theme.generated.h", "firmware/launcher_theme.py", "firmware/generate-launcher-theme.py"} or (
+        path.startswith("themes/") and path.endswith("/theme.json")
+    ):
+        return ("supported", {"boot-assets", "launcher", "early-initramfs"})
     if path == "kernel/rocknix/stock-root/extlinux.conf":
         return ("supported", {"selector"})
     if path == "kernel/rocknix/stock-root/post-flash.sh":
@@ -2266,6 +2272,7 @@ def prepare_outputs(
     if groups & {"launcher", "early-initramfs"}:
         shutil.copyfile(root / "launcher/bird-launcher.c", overlay / "bird-launcher.c")
         shutil.copyfile(catalog_header, overlay / "catalog.generated.h")
+        shutil.copyfile(root / "launcher/theme.generated.h", overlay / "theme.generated.h")
 
     helper = root / "kernel/rocknix/build-bird-local-binary.sh"
     build_env = os.environ.copy()

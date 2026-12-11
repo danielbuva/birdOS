@@ -31,6 +31,7 @@ typedef signed long s64;
 
 #include "bird-device-contract.h"
 #include "catalog.generated.h"
+#include "theme.generated.h"
 
 #define AT_FDCWD (-100)
 #define O_RDONLY 0
@@ -244,19 +245,10 @@ typedef signed long s64;
 #define RG34XX_FB_STRIDE BIRD_DEVICE_FB_STRIDE
 #define RG34XX_FB_BYTES BIRD_DEVICE_FB_MAPPING_BYTES
 
-/* Build-time packed XRGB wallpaper regions. Each source row has an even pixel
- * stride, including one unused pad pixel for the 163-pixel shadow-left strip,
- * so the hot copy path retains aligned paired loads. */
-#define STATIC_BASE_BYTES 852848UL
-#define STATIC_BASE_0 0UL
-#define STATIC_BASE_1 103680UL
-#define STATIC_BASE_2 129280UL
-#define STATIC_BASE_3 154880UL
-#define STATIC_BASE_4 235520UL
-#define STATIC_BASE_5 419840UL
-#define STATIC_BASE_6 604160UL
-#define STATIC_BASE_7 606128UL
-#define STATIC_BASE_8 608048UL
+/* Build-time packed XRGB wallpaper regions come from the compiled theme
+ * (theme.generated.h): only the regions the theme's opaque chrome leaves
+ * visible, each row padded to an even pixel count so the hot copy path keeps
+ * aligned paired loads. */
 
 #define FRAMEBUFFER_PATH_DIAGNOSTIC 0U
 #define FRAMEBUFFER_PATH_RG34XX_XRGB8888 1U
@@ -3731,24 +3723,7 @@ static int copy_static_base(void) {
     if (!static_base ||
         framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888)
         return 0;
-    copy_static_base_region(0U, 0U, 720U, 36U,
-                            STATIC_BASE_0, 2880U);
-    copy_static_base_region(0U, 36U, 160U, 40U,
-                            STATIC_BASE_1, 640U);
-    copy_static_base_region(560U, 36U, 160U, 40U,
-                            STATIC_BASE_2, 640U);
-    copy_static_base_region(0U, 76U, 720U, 28U,
-                            STATIC_BASE_3, 2880U);
-    copy_static_base_region(0U, 104U, 160U, 288U,
-                            STATIC_BASE_4, 640U);
-    copy_static_base_region(560U, 104U, 160U, 288U,
-                            STATIC_BASE_5, 640U);
-    copy_static_base_region(0U, 392U, 163U, 3U,
-                            STATIC_BASE_6, 656U);
-    copy_static_base_region(560U, 392U, 160U, 3U,
-                            STATIC_BASE_7, 640U);
-    copy_static_base_region(0U, 395U, 720U, 85U,
-                            STATIC_BASE_8, 2880U);
+    BIRD_THEME_COPY_STATIC_BASE(copy_static_base_region);
     return 1;
 #else
     return 0;
@@ -3792,9 +3767,10 @@ static void restore_footer_background(int y, int height) {
         u32 pairs = MENU_TOP_BAR_WIDTH / 2U;
         if (static_base_is_available()) {
 #ifdef BIRD_STATIC_BASE_PATH
-            source = (const u64 *)(static_base + STATIC_BASE_8 +
-                (u64)(y + (int)row - 395) * 2880U +
-                MENU_FRAME_X * 4U);
+            source = (const u64 *)(static_base + THEME_RESTORE_FOOTER_OFFSET +
+                (u64)(y + (int)row - THEME_RESTORE_FOOTER_Y0) *
+                    THEME_RESTORE_FOOTER_STRIDE +
+                (MENU_FRAME_X - THEME_RESTORE_FOOTER_X0) * 4U);
 #else
             source = 0;
 #endif

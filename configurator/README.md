@@ -159,10 +159,10 @@ reads at about 21.8 MB/s. The page measures that and shows it: a flat color is
 about 18 ms faster than the default, pure noise about 16 ms slower. Device
 timing of a custom-background release is still to be done.
 
-Themes later: a theme grows from this folder. Palette colors and layout are
-compiled into the launcher (no runtime config parser), so additional built-in
-themes would be compiled variants selected at build time, with `theme.tsv`
-naming the variant. Not built yet.
+Themes: the visible regions are no longer hard-coded. Each theme in
+`themes/<id>/theme.json` declares its opaque chrome, and the build derives the
+regions, the launcher's copy table and the page's packing from it (see
+`themes/README.md`). `theme.tsv` names the theme the picture was packed for.
 
 ## Device contract (not implemented yet)
 

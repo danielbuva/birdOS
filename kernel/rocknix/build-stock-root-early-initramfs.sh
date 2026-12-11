@@ -67,7 +67,7 @@ validate_early_launcher_static_assets() {
 		[ "$(stat -c %s "$EARLY_BASE" 2>/dev/null || stat -f %z "$EARLY_BASE")" \
 			-eq 852848 ] || fail 'early launcher fallback base size changed'
 		[ "$(sha256 "$EARLY_BASE")" = \
-			$BIRD_STATIC_BASE_SHA256 ] || \
+			${BIRD_STATIC_BASE_SHA256:-e6f9ca8ef4100cdf384bc2f8f3f7b902bc83cee6c4bc36e82fbc666328b382de} ] || \
 			fail 'early launcher fallback base digest changed'
 	elif [ -e "$EARLY_BASE" ] || [ -L "$EARLY_BASE" ]; then
 		fail 'verified U-Boot reuse retained a duplicate early wallpaper'

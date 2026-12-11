@@ -213,7 +213,7 @@ validate_final_launcher_static_assets() {
 	[ "$(file_bytes "$FINAL_BASE")" -eq 852848 ] || \
 		fail 'final-root launcher static base size changed'
 	[ "$(sha256 "$FINAL_BASE")" = \
-		$BIRD_STATIC_BASE_SHA256 ] || \
+		${BIRD_STATIC_BASE_SHA256:-e6f9ca8ef4100cdf384bc2f8f3f7b902bc83cee6c4bc36e82fbc666328b382de} ] || \
 		fail 'final-root launcher static base digest changed'
 	if find "$OUTPUT/card/bird" -type f ! -path "$FINAL_BASE" \
 		\( -iname '*.bmp' -o -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \

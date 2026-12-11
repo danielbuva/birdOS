@@ -359,13 +359,13 @@
   }
 
   // ---------- Menu background ----------
-  // The launcher's wallpaper format (firmware/generate-launcher-bootlogo.py):
-  // only these nine screen regions stay visible around the opaque menu chrome.
-  // Each is stored as B,G,R,X rows padded to an even pixel count, in order, no
-  // header: 852,848 bytes that the launcher mmaps and copies with no decode.
-  var REGIONS = [[0, 0, 720, 36], [0, 36, 160, 40], [560, 36, 160, 40], [0, 76, 720, 28],
-                 [0, 104, 160, 288], [560, 104, 160, 288], [0, 392, 163, 3], [560, 392, 160, 3], [0, 395, 720, 85]];
-  var STATIC_BASE_BYTES = 852848;
+  // The launcher's wallpaper format (firmware/launcher_theme.py): only the
+  // screen regions the theme's opaque chrome leaves visible, stored as B,G,R,X
+  // rows padded to an even pixel count, in order, no header. The launcher mmaps
+  // and copies it with no decode.
+  // Filled from themes.json (generated from themes/*/theme.json), so the page
+  // always packs the same visible regions the compiled launcher copies.
+  var THEME = null, REGIONS = [], STATIC_BASE_BYTES = 0;
   // Copied from firmware/assets/bird-launcher-backdrop.png by the Pages workflow.
   var DEFAULT_BG = "default-background.png";
   var bg = { mode: "default", img: null, defaultImg: null, zoom: 1, cx: 0.5, cy: 0.5 };
@@ -388,9 +388,9 @@
     if (w === 720 && h === 480) ctx.drawImage(img, 0, 0); else ctx.drawImage(img, x, y, w, h);
   }
   function drawChrome(ctx) {
-    ctx.fillStyle = "rgb(239,226,217)"; ctx.fillRect(160, 36, 400, 40);
-    ctx.fillStyle = "rgb(15,8,12)"; ctx.fillRect(163, 392, 397, 3);
-    ctx.fillStyle = "rgb(36,10,18)"; ctx.fillRect(160, 104, 400, 288);
+    (THEME ? THEME.chrome : []).forEach(function (c) {
+      ctx.fillStyle = "rgb(" + c.fill.join(",") + ")"; ctx.fillRect(c.rect[0], c.rect[1], c.rect[2], c.rect[3]);
+    });
     ctx.fillStyle = "rgb(36,10,18)"; ctx.font = "bold 16px ui-monospace, monospace"; ctx.fillText("HOME", 176, 62);
     ctx.fillStyle = "rgb(239,226,217)"; ctx.fillRect(160, 104, 32, 288);
     var rows = ["PLAY", "LISTEN", "READ", "WATCH"];
@@ -448,6 +448,11 @@
     drawPreview();
   }
   function initBackground() {
+    fetch("themes.json").then(function (r) { return r.json(); }).then(function (t) {
+      THEME = t.themes.find(function (x) { return x.id === t.default; });
+      REGIONS = THEME.regions; STATIC_BASE_BYTES = THEME.static_base_bytes;
+      drawPreview();
+    });
     document.querySelectorAll("input[name=bg]").forEach(function (r) {
       r.addEventListener("change", function () { setMode(r.value); });
     });
@@ -530,7 +535,7 @@
     var rgba = themeRGB(), base = packStaticBase(rgba);
     return encodePNG(rgba).then(function (png) {
       return Promise.all([crypto.subtle.digest("SHA-256", png), crypto.subtle.digest("SHA-256", base)]).then(function (h) {
-        var tsv = "schema\tbird-theme-v1\nbackground\tbackground.png\nbackground-sha256\t" + hex(h[0]) +
+        var tsv = "schema\tbird-theme-v1\ntheme\t" + THEME.id + "\nbackground\tbackground.png\nbackground-sha256\t" + hex(h[0]) +
           "\nstatic-base\tlauncher-base.xrgb\nstatic-base-layout\tfixed-visible-regions-v1\nstatic-base-bytes\t" +
           STATIC_BASE_BYTES + "\nstatic-base-sha256\t" + hex(h[1]) + "\n";
         return [{ name: "BIRD/bird-theme/theme.tsv", data: tsv },
