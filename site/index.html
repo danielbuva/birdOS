@@ -722,8 +722,13 @@
     ];
     if (!manifest) lines.push("Packs for this release aren't published yet, so this zip holds your choices,",
       "folders and BIOS list only. Download again once the release is out.", "");
-    if (customBackground()) lines.push("Menu background: " + ({ custom: "your picture", color: "solid color " + bg.color, none: "none (black)" })[bg.mode] + " (BIRD/bird-theme). Build with",
-      "  BIRD_BACKDROP=bird-theme/background.png BIRD_BACKDROP_STATIC_SHA256=<static-base-sha256 from theme.tsv>", "");
+    if (customBackground()) {
+      lines.push("Menu background: " + ({ custom: "your picture", color: "solid color " + bg.color, none: "none (black)" })[bg.mode] + " (BIRD/bird-theme). Build with",
+        "  BIRD_BACKDROP=bird-theme/background.png BIRD_BACKDROP_STATIC_SHA256=<static-base-sha256 from theme.tsv>");
+      if (bg.mode !== "custom") lines.push("  BIRD_BACKGROUND_COLOR=" + (bg.mode === "none" ? "000000" : bg.color.slice(1).toLowerCase()) +
+        "   (the launcher fills the color itself and skips the background file)");
+      lines.push("");
+    }
     lines.push("Included:");
     catalog.options.forEach(function (o) { if (sel.has(o.id)) lines.push("  - " + o.name); });
     return lines.join("\n") + "\n";

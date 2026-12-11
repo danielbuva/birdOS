@@ -463,3 +463,9 @@ first launch can resume an incomplete extraction, verifies required files, and
 opens the selected book rather than a directory. The volatile exact-return
 record restores the selected media row after either provider exits and returns
 to the Tools/PortMaster row after PortMaster exits.
+
+Solid-color background: building with `BIRD_BACKGROUND_COLOR=rrggbb`
+(`kernel/rocknix/build-bird-local-binary.sh`) compiles the launcher with
+`-DBIRD_SOLID_BACKGROUND=0xrrggbb`. The launcher then never opens or maps
+`launcher-base.xrgb`: it fills the visible regions with the color directly and
+skips the footer read-back. The default build is unchanged (same machine code).

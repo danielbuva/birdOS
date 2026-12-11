@@ -232,3 +232,10 @@ Latency first: a pack must cost nothing at boot whether present or absent.
 * **Release tooling**: run `build-packs.py` against the release's SYSTEM and
   upload the packs, `packs-manifest.json` and base image as release assets in
   the public repo.
+
+### Solid-color backgrounds
+
+For the color and none modes, the download README also gives
+`BIRD_BACKGROUND_COLOR=rrggbb`. That build fills the menu background directly in
+the launcher instead of reading `launcher-base.xrgb` (device timing not measured
+yet). It can't be combined with `BIRD_REUSE_UBOOT_FRAME=1`.

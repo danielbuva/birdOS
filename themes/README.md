@@ -59,3 +59,10 @@ over them and repaired from the static base through `restore` rectangles.
     python3 firmware/generate-launcher-theme.py          # regenerate header and site/themes.json
     python3 firmware/generate-launcher-theme.py --check  # CI freshness check
     python3 kernel/rocknix/tests/test-launcher-theme.py
+
+## Solid color and no background
+
+A flat color doesn't need the 852 KB static base at all. Build with
+`BIRD_BACKGROUND_COLOR=rrggbb` (`000000` for "none") and the launcher fills the
+visible regions itself, skipping the file open, mmap and copy. The page writes
+this line into the download's README for color and none modes.

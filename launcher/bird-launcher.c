@@ -33,6 +33,20 @@ typedef signed long s64;
 #include "catalog.generated.h"
 #include "theme.generated.h"
 
+/* A solid-color background (configurator "solid color" / "no background",
+ * BIRD_BACKGROUND_COLOR at build time) needs no static base: the launcher
+ * fills the theme's visible background with one color and never opens, maps
+ * or reads the wallpaper file, nor reads the framebuffer back for restores. */
+#ifdef BIRD_SOLID_BACKGROUND
+#undef BIRD_STATIC_BASE_PATH
+#define BIRD_BACKGROUND_FILL                                   \
+    color((u8)(((BIRD_SOLID_BACKGROUND) >> 16) & 0xffU),       \
+          (u8)(((BIRD_SOLID_BACKGROUND) >> 8) & 0xffU),        \
+          (u8)((BIRD_SOLID_BACKGROUND) & 0xffU))
+#else
+#define BIRD_BACKGROUND_FILL color(10, 14, 20)
+#endif
+
 #define AT_FDCWD (-100)
 #define O_RDONLY 0
 #define O_WRONLY 1
@@ -3632,7 +3646,7 @@ struct launcher_palette {
 };
 
 static void load_launcher_palette(struct launcher_palette *palette) {
-    palette->background = color(10, 14, 20);
+    palette->background = BIRD_BACKGROUND_FILL;
     palette->panel = color(239, 226, 217);
     palette->sidebar = color(239, 226, 217);
     palette->menu_panel = color(36, 10, 18);
@@ -3732,6 +3746,10 @@ static int copy_static_base(void) {
 
 static void capture_footer_background(void) {
     u32 row;
+#ifdef BIRD_SOLID_BACKGROUND
+    /* Restores repaint the solid color; no framebuffer read-back needed. */
+    return;
+#endif
     if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888 ||
         static_base_is_available() || footer_background_captured || !fb)
         return;
@@ -3755,7 +3773,7 @@ static void restore_footer_background(int y, int height) {
     if (source_y < 0 || source_y + height > MENU_FOOTER_H) return;
     if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888) {
         rectangle(MENU_FRAME_X, y, MENU_TOP_BAR_WIDTH, height,
-                  color(10, 14, 20));
+                  BIRD_BACKGROUND_FILL);
         return;
     }
     BIRD_PROFILE_RECTANGLE(MENU_FRAME_X, y, MENU_TOP_BAR_WIDTH, height);
@@ -3779,7 +3797,7 @@ static void restore_footer_background(int y, int height) {
                 (u32)(source_y + (int)row) * pairs;
         else {
             rectangle(MENU_FRAME_X, y + (int)row,
-                      MENU_TOP_BAR_WIDTH, 1, color(10, 14, 20));
+                      MENU_TOP_BAR_WIDTH, 1, BIRD_BACKGROUND_FILL);
             continue;
         }
         while (pairs >= 4U) {
@@ -6352,7 +6370,11 @@ static void service_startup_work_step(struct startup_work_state *work) {
         else if (static_base_is_available())
             log_text("native-base");
         else
+#ifdef BIRD_SOLID_BACKGROUND
+            log_text("solid-color");
+#else
             log_text("procedural-fallback");
+#endif
 #ifdef BIRD_REUSE_UBOOT_FRAME
         log_text(" boot_asset_id=");
         log_number((u64)BIRD_BOOT_FRAME_ASSET_ID);

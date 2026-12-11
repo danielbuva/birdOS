@@ -58,6 +58,18 @@ case "${BIRD_LAUNCHER_PROFILE:-none}" in
 esac
 LAUNCHER_PROFILE_MODE=${BIRD_LAUNCHER_PROFILE:-release}
 
+# BIRD_BACKGROUND_COLOR=rrggbb: a solid-color menu background (configurator
+# theme.tsv background-kind "color"/"none"). The launcher then fills the
+# background itself and never opens or reads the static-base file.
+LAUNCHER_THEME_FLAGS=
+if [ -n "${BIRD_BACKGROUND_COLOR:-}" ]; then
+	printf '%s\n' "$BIRD_BACKGROUND_COLOR" | grep -Eqx '[0-9a-f]{6}' || \
+		fail 'BIRD_BACKGROUND_COLOR must be six lowercase hex digits (rrggbb)'
+	LAUNCHER_THEME_FLAGS=-DBIRD_SOLID_BACKGROUND=0x$BIRD_BACKGROUND_COLOR
+	[ "${BIRD_REUSE_UBOOT_FRAME:-0}" = 0 ] || \
+		fail 'BIRD_BACKGROUND_COLOR cannot be combined with BIRD_REUSE_UBOOT_FRAME'
+fi
+
 BOOT_FRAME_REUSE_FLAGS=
 EARLY_STATIC_BASE_FLAGS=
 case "${BIRD_REUSE_UBOOT_FRAME:-0}" in
@@ -70,8 +82,8 @@ case "${BIRD_REUSE_UBOOT_FRAME:-0}" in
 	*) fail 'invalid BIRD_REUSE_UBOOT_FRAME mode' ;;
 esac
 
-FINAL_LAUNCHER_COMPILE="--target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -Wno-unused-function -DROM_ROOT=\"/storage/roms\" -DLIVE_STORAGE_ROOT=\"/storage\" -DFAVORITES_PATH=\"/storage/bird-data/Bird/state/favorites.txt\" -DFAVORITES_TEMP=\"/storage/bird-data/Bird/state/favorites.tmp\" -DRECENT_PATH=\"/storage/bird-data/Bird/state/recent.txt\" -DRECENT_TEMP=\"/storage/bird-data/Bird/state/recent.tmp\" -DBIRD_STATIC_BASE_PATH=\"/flash/bird/launcher-base.xrgb\" -DPERSIST_UI_STATE ${LAUNCHER_PROFILE_FLAGS:-} -c launcher/bird-launcher.c"
-EARLY_LAUNCHER_COMPILE="--target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -Wno-unused-function -DROM_ROOT=\"/storage/roms\" -DLIVE_STORAGE_ROOT=\"/storage\" -DFAVORITES_PATH=\"/storage/bird-data/Bird/state/favorites.txt\" -DFAVORITES_TEMP=\"/storage/bird-data/Bird/state/favorites.tmp\" -DRECENT_PATH=\"/storage/bird-data/Bird/state/recent.txt\" -DRECENT_TEMP=\"/storage/bird-data/Bird/state/recent.tmp\" -DHANDOFF_ACTION_PATH=\"/run/bird/bird-launch-action\" -DSTORAGE_ANCHOR_MARKER=\"/run/bird/bird-storage-anchor-ready\" -DSTORAGE_READY_SIGNAL=\"/run/bird/bird-storage-ready\" -DPERSIST_UI_STATE -DDEVICE_WAIT_MS=20000UL ${LAUNCHER_PROFILE_FLAGS:-} ${BOOT_FRAME_REUSE_FLAGS:-} ${EARLY_STATIC_BASE_FLAGS:-} -c launcher/bird-launcher.c"
+FINAL_LAUNCHER_COMPILE="--target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -Wno-unused-function -DROM_ROOT=\"/storage/roms\" -DLIVE_STORAGE_ROOT=\"/storage\" -DFAVORITES_PATH=\"/storage/bird-data/Bird/state/favorites.txt\" -DFAVORITES_TEMP=\"/storage/bird-data/Bird/state/favorites.tmp\" -DRECENT_PATH=\"/storage/bird-data/Bird/state/recent.txt\" -DRECENT_TEMP=\"/storage/bird-data/Bird/state/recent.tmp\" -DBIRD_STATIC_BASE_PATH=\"/flash/bird/launcher-base.xrgb\" -DPERSIST_UI_STATE ${LAUNCHER_PROFILE_FLAGS:-}${LAUNCHER_THEME_FLAGS:+ $LAUNCHER_THEME_FLAGS} -c launcher/bird-launcher.c"
+EARLY_LAUNCHER_COMPILE="--target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -Wno-unused-function -DROM_ROOT=\"/storage/roms\" -DLIVE_STORAGE_ROOT=\"/storage\" -DFAVORITES_PATH=\"/storage/bird-data/Bird/state/favorites.txt\" -DFAVORITES_TEMP=\"/storage/bird-data/Bird/state/favorites.tmp\" -DRECENT_PATH=\"/storage/bird-data/Bird/state/recent.txt\" -DRECENT_TEMP=\"/storage/bird-data/Bird/state/recent.tmp\" -DHANDOFF_ACTION_PATH=\"/run/bird/bird-launch-action\" -DSTORAGE_ANCHOR_MARKER=\"/run/bird/bird-storage-anchor-ready\" -DSTORAGE_READY_SIGNAL=\"/run/bird/bird-storage-ready\" -DPERSIST_UI_STATE -DDEVICE_WAIT_MS=20000UL ${LAUNCHER_PROFILE_FLAGS:-}${LAUNCHER_THEME_FLAGS:+ $LAUNCHER_THEME_FLAGS} ${BOOT_FRAME_REUSE_FLAGS:-} ${EARLY_STATIC_BASE_FLAGS:-} -c launcher/bird-launcher.c"
 LAUNCHER_LINK='-static --gc-sections --build-id=none -z noexecstack -s -e _start'
 SMALL_COMPILE='--target=aarch64-linux-gnu -mcpu=cortex-a53 -Os -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror'
 SMALL_LINK='-static --gc-sections --build-id=none -z noexecstack -s -e _start'
@@ -144,6 +156,7 @@ compile_launcher() {
 			;;
 	esac
 	[ -z "$LAUNCHER_PROFILE_FLAGS" ] || set -- "$@" "$LAUNCHER_PROFILE_FLAGS"
+	[ -z "$LAUNCHER_THEME_FLAGS" ] || set -- "$@" "$LAUNCHER_THEME_FLAGS"
 	if [ "$VARIANT" = early-launcher ]; then
 		case "${BIRD_REUSE_UBOOT_FRAME:-0}" in
 			0|'') set -- "$@" '-DBIRD_STATIC_BASE_PATH="/opt/bird/launcher-base.xrgb"' ;;

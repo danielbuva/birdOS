@@ -41,6 +41,31 @@ class DefaultTheme(unittest.TestCase):
         self.assertNotIn("#define STATIC_BASE_8", source)
 
 
+@unittest.skipUnless(subprocess.run(["sh", "-c", "command -v clang"], capture_output=True).returncode == 0,
+                     "clang missing")
+class SolidBackground(unittest.TestCase):
+    FLAGS = ["--target=aarch64-linux-gnu", "-mcpu=cortex-a53", "-O2", "-ffreestanding", "-fno-builtin",
+             "-fno-stack-protector", "-nostdlib", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
+             '-DROM_ROOT="/storage/roms"', '-DLIVE_STORAGE_ROOT="/storage"',
+             '-DFAVORITES_PATH="/f"', '-DFAVORITES_TEMP="/f.tmp"', '-DRECENT_PATH="/r"', '-DRECENT_TEMP="/r.tmp"',
+             '-DBIRD_STATIC_BASE_PATH="/flash/bird/launcher-base.xrgb"', "-DPERSIST_UI_STATE"]
+
+    def build(self, extra):
+        with tempfile.TemporaryDirectory() as tmp:
+            obj = pathlib.Path(tmp) / "l.o"
+            subprocess.run(["clang", *self.FLAGS, *extra, "-c", str(ROOT / "launcher/bird-launcher.c"), "-o", str(obj)],
+                           check=True)
+            return obj.read_bytes()
+
+    def test_solid_color_launcher_never_touches_the_static_base(self):
+        solid = self.build(["-DBIRD_SOLID_BACKGROUND=0x2a6f4e"])
+        self.assertNotIn(b"launcher-base.xrgb", solid)
+        self.assertIn(b"solid-color", solid)
+        default = self.build([])
+        self.assertIn(b"launcher-base.xrgb", default)
+        self.assertLess(len(solid), len(default))
+
+
 class OtherLayouts(unittest.TestCase):
     def theme(self, chrome, restore=()):
         return {"schema": 1, "id": "t", "name": "t", "screen": [720, 480], "static_layers": [],
