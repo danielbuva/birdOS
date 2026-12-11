@@ -569,6 +569,11 @@ set_retroarch_key() {
 }
 
 prepare_retroarch_osd() {
+	# ROCKNIX's 640x480 request has no matching KMS mode on this 720x480 panel,
+	# so RetroArch aborts; zero selects the panel's preferred mode.
+	set_retroarch_key video_fullscreen_x 0 &&
+		set_retroarch_key video_fullscreen_y 0 ||
+		printf '%s\n' 'Bird RetroArch panel mode unavailable'
 	set_retroarch_key network_cmd_enable true &&
 		set_retroarch_key network_cmd_port 55355 &&
 		printf '%s\n' retroarch >"$OSD_TARGET" || {
