@@ -3240,6 +3240,8 @@ start_display_and_services
 	'stage-kms-direct stage-services-start services ' ]
 [ "$(cat "$RETROARCH_CONFIG")" = 'video_driver = "glcore"
 network_cmd_enable = "true"
+video_fullscreen_x = "0"
+video_fullscreen_y = "0"
 network_cmd_port = "55355"' ]
 [ "$(cat "$OSD_TARGET")" = retroarch ]
 # A second launch finds the keys already set and does not rewrite the file.
@@ -3266,5 +3268,78 @@ if start_display_and_services; then exit 1; fi
 printf '%s\n' 'display path: RetroArch KMS, Sway fallbacks, overlapped services PASS'
 EOF_TEST
 bash "$TMP/display-path-test.sh" "$DISPLAY_FUNCTIONS" "$TMP/display-path"
+
+# RetroArch starts without runemu.sh, and setsettings.sh runs once per input set.
+RA_ROOT=$TMP/retroarch-direct
+mkdir -p "$RA_ROOT/storage/.config/system/configs" "$RA_ROOT/proc/bus/input" \
+	"$RA_ROOT/storage/.config/retroarch" "$RA_ROOT/tmp" "$RA_ROOT/etc" \
+	"$RA_ROOT/var/log" "$RA_ROOT/usr/bin"
+printf '%s\n' 'global.netplay=0' 'system.cpugovernor=performance' \
+	>"$RA_ROOT/storage/.config/system/configs/system.cfg"
+printf '%s\n' 'video_driver = "glcore"' \
+	>"$RA_ROOT/storage/.config/retroarch/retroarch.cfg"
+printf '%s\n' 'OS_VERSION=test' >"$RA_ROOT/etc/os-release"
+printf '%s\n' 'N: Name="H700 Gamepad"' 'H: Handlers=js0 event4' \
+	>"$RA_ROOT/proc/bus/input/devices"
+# Real ROCKNIX functions leak unprefixed globals into their caller.
+cat >"$RA_ROOT/etc/profile" <<'EOF_PROFILE'
+performance() { :; }
+get_setting() { OUTPUT=; printf '%s\n' performance; }
+OUTPUT=
+EOF_PROFILE
+cat >"$RA_ROOT/usr/bin/setsettings.sh" <<EOF_SETTINGS
+#!/bin/sh
+printf x >>"$RA_ROOT/setsettings.calls"
+printf '%s\n' 'video_filter = "/usr/share/retroarch/filters/64bit/video/"' \
+	'fps_show = ""' >"$RA_ROOT/tmp/.retroarch.cfg"
+printf ' --set-shader /tmp/shaders/'
+EOF_SETTINGS
+cat >"$RA_ROOT/usr/bin/retroarch" <<EOF_RETROARCH
+#!/bin/sh
+for ARG in "\$@"; do printf '%s\n' "\$ARG"; done >"$RA_ROOT/args"
+printf '%s\n' started
+exit \${BIRD_TEST_RA_STATUS:-0}
+EOF_RETROARCH
+chmod 0755 "$RA_ROOT/usr/bin/"*
+ra_direct() {
+	BIRD_RETROARCH_ROOT=$RA_ROOT bash "$RUNNER" --retroarch "$1" "$2" "$3"
+}
+[ "$(ra_direct gba mgba '/storage/roms/GBA/A Game.gba')" = \
+	'Bird RetroArch settings=computed' ]
+[ "$(ra_direct gba mgba '/storage/roms/GBA/Other.gba')" = \
+	'Bird RetroArch settings=cached' ]
+[ "$(cat "$RA_ROOT/setsettings.calls")" = x ]
+grep -Fqx 'video_filter = ""' "$RA_ROOT/tmp/.retroarch.cfg"
+grep -Fqx started "$RA_ROOT/var/log/exec.log"
+grep -Fqx /storage/roms/GBA/Other.gba "$RA_ROOT/args"
+grep -Fqx /tmp/cores/mgba_libretro.so "$RA_ROOT/args"
+! grep -q set-shader "$RA_ROOT/args"
+if (BIRD_TEST_RA_STATUS=3; export BIRD_TEST_RA_STATUS
+	ra_direct gba mgba /storage/roms/GBA/Other.gba >/dev/null); then
+	printf '%s\n' 'failed RetroArch reported success' >&2
+	exit 1
+fi
+# Another core, a changed setting and a changed RetroArch config all recompute.
+ra_direct snes snes9x /storage/roms/SNES/a.sfc >/dev/null
+[ "$(cat "$RA_ROOT/setsettings.calls")" = xx ]
+printf '%s\n' 'global.rewind=1' >>"$RA_ROOT/storage/.config/system/configs/system.cfg"
+ra_direct gba mgba /storage/roms/GBA/Other.gba >/dev/null
+[ "$(cat "$RA_ROOT/setsettings.calls")" = xxx ]
+printf '%s\n' 'x = "1"' >>"$RA_ROOT/storage/.config/retroarch/retroarch.cfg"
+ra_direct gba mgba /storage/roms/GBA/Other.gba >/dev/null
+[ "$(cat "$RA_ROOT/setsettings.calls")" = xxxx ]
+# Anything only runemu.sh applies goes to it (absent here, so exec fails).
+for OVERRIDE in 'gba["Other.gba"].ratio=4/3' 'gba.cores=big' 'global.netplay=1'; do
+	cp "$RA_ROOT/storage/.config/system/configs/system.cfg" "$RA_ROOT/system.saved"
+	printf '%s\n' "$OVERRIDE" >>"$RA_ROOT/storage/.config/system/configs/system.cfg"
+	: >"$RA_ROOT/args"
+	if ra_direct gba mgba /storage/roms/GBA/Other.gba >/dev/null 2>&1; then
+		printf 'override bypassed runemu.sh: %s\n' "$OVERRIDE" >&2
+		exit 1
+	fi
+	[ ! -s "$RA_ROOT/args" ]
+	cp "$RA_ROOT/system.saved" "$RA_ROOT/storage/.config/system/configs/system.cfg"
+done
+printf '%s\n' 'RetroArch direct launch: cached settings and runemu fallback PASS'
 
 printf '%s\n' 'stock-root content-scope tests: PASS'

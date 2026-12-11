@@ -15,6 +15,108 @@ NETWORK_DIRECT_HARD_BOUND=91s
 NETWORK_STOP_BOUND=12s
 NETWORK_STOP_HARD_BOUND=13s
 
+# Run one RetroArch game without ROCKNIX's runemu.sh. That wrapper spends about
+# 1.4 s per launch, mostly asking setsettings.sh for some forty settings that
+# only change when its inputs do. Its output is kept per platform and core, and
+# asked for again whenever any input differs. Exit 64 means this launch needs
+# the full wrapper.
+retroarch_direct() {
+	# The sourced ROCKNIX profile functions assign unprefixed globals.
+	RAD_PLATFORM=$1
+	RAD_CORE=$2
+	RAD_ROM=$3
+	RAD_ROOT=${BIRD_RETROARCH_ROOT:-}
+	RAD_SYSTEM_CFG=$RAD_ROOT/storage/.config/system/configs/system.cfg
+	RAD_CONFIG=$RAD_ROOT/storage/.config/retroarch/retroarch.cfg
+	RAD_APPEND=$RAD_ROOT/tmp/.retroarch.cfg
+	RAD_CACHE=$RAD_ROOT/storage/.cache/bird-retroarch
+	RAD_OUTPUT=$RAD_ROOT/var/log/exec.log
+
+	case "$RAD_CORE" in freej2me*|easyrpg*) return 64 ;; esac
+	case "$RAD_PLATFORM" in atomiswave|scummvm) return 64 ;; esac
+	case "$RAD_ROM" in *.sh) return 64 ;; esac
+	[ -r "$RAD_SYSTEM_CFG" ] && [ -r "$RAD_CONFIG" ] || return 64
+	# Per-game bezels are looked up by ROM name.
+	[ ! -e "$RAD_ROOT/storage/roms/bezels" ] || return 64
+	RAD_SETTINGS=$(<"$RAD_SYSTEM_CFG")
+	# Per-game overrides and the rarely used knobs only runemu.sh applies.
+	[[ $RAD_SETTINGS != *'["'* ]] || return 64
+	[[ ! $'\n'$RAD_SETTINGS =~ $'\n'([^=$'\n']*\.)?(gpuperf|cores|threads|display_mode|forcepack|mangohud\.enabled)=[^$'\n'] ]] || return 64
+	[[ ! $'\n'$RAD_SETTINGS =~ $'\n'(global\.netplay|cloud\.backup|controllers\.bluetooth\.enabled)=1 ]] || return 64
+
+	. "$RAD_ROOT/etc/profile"
+	performance
+
+	RAD_KEY=$({
+		printf '%s\n' bird-retroarch-v1 "$RAD_PLATFORM" "$RAD_CORE" "$RAD_SETTINGS"
+		cat "$RAD_ROOT/etc/os-release"
+		grep '^[NH]: ' "$RAD_ROOT/proc/bus/input/devices"
+	} | md5sum)
+	RAD_KEY=$RAD_CACHE/${RAD_KEY%% *}
+	RAD_CONFIG_SUM=$(md5sum <"$RAD_CONFIG")
+	if [ -s "$RAD_KEY.cfg" ] && [ -f "$RAD_KEY.opts" ] && [ -f "$RAD_KEY.governor" ] && \
+		[ "$RAD_CONFIG_SUM" = "$(cat "$RAD_CACHE/config.md5" 2>/dev/null)" ]; then
+		printf '%s\n' 'Bird RetroArch settings=cached'
+	else
+		printf '%s\n' 'Bird RetroArch settings=computed'
+		mkdir -p "$RAD_CACHE" || return 64
+		"$RAD_ROOT/usr/bin/setsettings.sh" "$RAD_PLATFORM" "$RAD_ROM" "$RAD_CORE" \
+			--controllers= --autosave= --snapshot= >"$RAD_CACHE/opts.new" || return 64
+		# An unset filter comes out as a bare directory, which makes RetroArch
+		# load every filter plugin before rejecting it.
+		sed 's#^\(video_filter = \)".*/"$#\1""#' "$RAD_APPEND" >"$RAD_CACHE/cfg.new" &&
+			get_setting cpugovernor "$RAD_PLATFORM" "${RAD_ROM##*/}" \
+				>"$RAD_CACHE/governor.new" &&
+			mv -f "$RAD_CACHE/opts.new" "$RAD_KEY.opts" &&
+			mv -f "$RAD_CACHE/governor.new" "$RAD_KEY.governor" &&
+			mv -f "$RAD_CACHE/cfg.new" "$RAD_KEY.cfg" &&
+			md5sum <"$RAD_CONFIG" >"$RAD_CACHE/config.md5" || return 64
+	fi
+	cp -f "$RAD_KEY.cfg" "$RAD_APPEND" || return 64
+	read -r -a RAD_OPTIONS <"$RAD_KEY.opts" || :
+	# Same for an unset shader.
+	[ "${RAD_OPTIONS[*]:-}" != '--set-shader /tmp/shaders/' ] || RAD_OPTIONS=()
+	RAD_GOVERNOR=$(<"$RAD_KEY.governor")
+
+	RAD_BINARY=retroarch
+	case "$RAD_CORE" in
+		*pcsx_rearmed32*|*gpsp*|*desmume*) RAD_BINARY=retroarch32 ;;
+	esac
+	# The exit chord terminates the whole scope. Outlive RetroArch's own save and
+	# exit so its status is reported and the governor is restored.
+	trap : TERM
+	# Start at full speed, then settle to the configured governor.
+	RAD_GOVERNOR_PID=
+	case "$RAD_GOVERNOR" in
+		ondemand|schedutil|conservative|powersave|userspace)
+			( sleep 3 & RAD_SLEEPER=$!
+				trap 'kill $RAD_SLEEPER 2>/dev/null; exit 0' TERM
+				wait $RAD_SLEEPER && "$RAD_GOVERNOR" ) &
+			RAD_GOVERNOR_PID=$!
+			;;
+	esac
+	"$RAD_ROOT/usr/bin/$RAD_BINARY" -L "/tmp/cores/${RAD_CORE}_libretro.so" \
+		${RAD_OPTIONS[@]+"${RAD_OPTIONS[@]}"} --config "$RAD_CONFIG" \
+		--appendconfig "$RAD_APPEND" "$RAD_ROM" >>"$RAD_OUTPUT" 2>&1
+	RAD_RESULT=$?
+	performance
+	if [ -n "$RAD_GOVERNOR_PID" ]; then
+		kill "$RAD_GOVERNOR_PID" 2>/dev/null
+		wait "$RAD_GOVERNOR_PID" 2>/dev/null
+		"$RAD_GOVERNOR"
+	fi
+	[ "$RAD_RESULT" -eq 0 ] || return 1
+}
+
+if [ "${1:-}" = --retroarch ]; then
+	set +u
+	retroarch_direct "$2" "$3" "$4"
+	RESULT=$?
+	[ "$RESULT" -ne 64 ] || exec /usr/bin/runemu.sh "$4" "-P$2" \
+		"--core=$3" --emulator=retroarch --controllers=""
+	exit "$RESULT"
+fi
+
 read_uptime() {
 	BIRD_UPTIME_PATH=${BIRD_UPTIME_PATH:-/proc/uptime}
 	if [ ! -r "$BIRD_UPTIME_PATH" ] || \
@@ -163,6 +265,7 @@ SWAY_SOCKET=/var/run/0-runtime-dir/sway-ipc.0.sock
 SESSION_MODE=content
 PORT_PREP=/flash/bird/prepare-ports.sh
 NETWORK=/flash/bird/bird-network.sh
+RUN_CONTENT=/flash/bird/run-content.sh
 MPV_PLAYER=${BIRD_MPV_PLAYER:-/flash/bird/bird-mpv-player.sh}
 SESSION_PID=/run/bird/content-session.pid
 SESSION_DIR=/run/bird/content-sessions
@@ -1967,8 +2070,13 @@ run_selected() {
 		1|2|4|5)
 			read -r PLATFORM EMULATOR CORE < <(rocknix_tuple) || return 1
 			[ "$CORE" != fmsx ] || prepare_fmsx_bios || return 1
-			run_managed /usr/bin/runemu.sh "$CONTENT" "-P$PLATFORM" \
-				"--core=$CORE" "--emulator=$EMULATOR" --controllers=""
+			if [ "$EMULATOR" = retroarch ]; then
+				run_managed /bin/bash "$RUN_CONTENT" --retroarch \
+					"$PLATFORM" "$CORE" "$CONTENT"
+			else
+				run_managed /usr/bin/runemu.sh "$CONTENT" "-P$PLATFORM" \
+					"--core=$CORE" "--emulator=$EMULATOR" --controllers=""
+			fi
 			;;
 		3)
 			prepare_portmaster_python_cache || return 1
