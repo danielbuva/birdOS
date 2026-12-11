@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""Build the birdOS release configurator catalog (site/catalog.json).
+
+Game systems are derived from the dispatcher's fixed path table in
+kernel/rocknix/stock-root/run-content.sh (the runtime authority for which
+emulator and core run each folder) and display names from
+generate-launcher-catalog.py. Everything else comes from options.json.
+
+Sizes come from pack-sizes.tsv, which `--measure INVENTORY` regenerates from a
+SYSTEM output-inventory.tsv (kernel/work/*/output-inventory.tsv on the Mac).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+HERE = ROOT / "configurator"
+RUN_CONTENT = ROOT / "kernel/rocknix/stock-root/run-content.sh"
+LAUNCHER_CATALOG = ROOT / "generate-launcher-catalog.py"
+OPTIONS = HERE / "options.json"
+SIZES = HERE / "pack-sizes.tsv"
+OUTPUT = ROOT / "site/catalog.json"
+
+ARCADE = {"ATOMISWAVE", "CPS1", "CPS2", "CPS3", "FBNEO", "HBMAME", "MAME", "NAOMI"}
+# Systems whose core cannot run without user-supplied BIOS files.
+BIOS = {
+    "DREAMCAST": ["dc/dc_boot.bin", "dc/dc_flash.bin"],
+    "NAOMI": ["dc/naomi.zip"],
+    "ATOMISWAVE": ["dc/awbios.zip"],
+}
+# Non-RetroArch dispatcher folders and the hand-authored option that owns each.
+STANDALONE = {"NDS": "nds", "OPENBOR": "openbor", "PSP": "psp", "Ports": "portmaster"}
+STATUSES = {"supported", "untested", "planned"}
+
+
+def dispatcher_tuples() -> dict[str, tuple[str, str, str]]:
+    text = RUN_CONTENT.read_text()
+    body = text[text.index("rocknix_tuple() {"):]
+    body = body[: body.index("\n}\n")]
+    found = re.findall(
+        r"/storage/roms/([A-Za-z0-9]+)/\*\)\s+printf '%s %s %s\\n' (\S+) (\S+) (\S+) ;;", body
+    )
+    if not found:
+        raise SystemExit("run-content.sh: rocknix_tuple table not found")
+    return {d: (platform, emulator, core) for d, platform, emulator, core in found}
+
+
+def display_names() -> dict[str, str]:
+    text = LAUNCHER_CATALOG.read_text()
+    return dict(re.findall(r'System\("([^"]+)", "([^"]+)"', text))
+
+
+def title(name: str) -> str:
+    keep = {"NES", "SNES", "MSX", "CPS", "II", "III", "I", "DOS", "PSP", "HBMAME", "MAME", "PC", "64"}
+    words = []
+    for w in name.split():
+        words.append(w if w in keep else w.capitalize())
+    out = " ".join(words)
+    return out.replace("Pico-8", "PICO-8").replace("Finalburn Neo", "FinalBurn Neo").replace(
+        "NES Famicom", "NES / Famicom").replace("Naomi", "NAOMI").replace("Game And Watch", "Game & Watch")
+
+
+def core_pack(core: str) -> str:
+    return "core-" + core.replace("_", "-")
+
+
+def build_model() -> dict:
+    src = json.loads(OPTIONS.read_text())
+    tuples = dispatcher_tuples()
+    names = display_names()
+    packs: dict[str, list[str]] = dict(src["packs"])
+    options = []
+    for directory, (_platform, emulator, core) in sorted(tuples.items(), key=lambda kv: kv[0].lower()):
+        if emulator != "retroarch":
+            if directory not in STANDALONE:
+                raise SystemExit(f"dispatcher folder {directory} uses {emulator} but no option owns it")
+            continue
+        pid = core_pack(core)
+        packs.setdefault(pid, [f"usr/lib/libretro/{core}_libretro.so", f"usr/lib/libretro/{core}_libretro.info"])
+        options.append({
+            "id": "sys-" + directory.lower(),
+            "group": "arcade" if directory in ARCADE else "consoles",
+            "name": title(names.get(directory, directory)),
+            "desc": f"RetroArch {core.replace('_', ' ')} core.",
+            "packs": [pid],
+            "folder": directory,
+            "core": core,
+            "bios": BIOS.get(directory, []),
+            "status": "supported",
+        })
+    for directory, owner in STANDALONE.items():
+        if directory not in tuples:
+            raise SystemExit(f"standalone folder {directory} is no longer dispatched")
+    hand = {o["id"]: o for o in src["options"]}
+    for directory, owner in STANDALONE.items():
+        hand[owner]["folder"] = directory
+    options += src["options"]
+
+    ids = [o["id"] for o in options]
+    if len(ids) != len(set(ids)):
+        raise SystemExit("duplicate option ids")
+    groups = {g["id"] for g in src["groups"]}
+    by_id = {o["id"]: o for o in options}
+    for o in options:
+        o.setdefault("requires", [])
+        o.setdefault("bios", [])
+        if o["group"] not in groups:
+            raise SystemExit(f"{o['id']}: unknown group {o['group']}")
+        if o["status"] not in STATUSES:
+            raise SystemExit(f"{o['id']}: unknown status {o['status']}")
+        for r in o["requires"]:
+            if r not in by_id:
+                raise SystemExit(f"{o['id']}: requires unknown option {r}")
+        for p in o["packs"]:
+            if p not in packs:
+                raise SystemExit(f"{o['id']}: unknown pack {p}")
+
+    # Requirement cycles would make the page's closure ambiguous.
+    def visit(oid: str, stack: tuple[str, ...]) -> None:
+        if oid in stack:
+            raise SystemExit("requirement cycle: " + " -> ".join(stack + (oid,)))
+        for r in by_id[oid]["requires"]:
+            visit(r, stack + (oid,))
+    for oid in by_id:
+        visit(oid, ())
+
+    presets = []
+    for p in src["presets"]:
+        chosen: list[str] = []
+        for item in p["options"]:
+            if item == "@all":
+                chosen += [o["id"] for o in options if o["status"] != "planned"]
+            elif item.startswith("@"):
+                chosen += [o["id"] for o in options if o["group"] == item[1:] and o["status"] != "planned"]
+            else:
+                if item not in by_id:
+                    raise SystemExit(f"preset {p['id']}: unknown option {item}")
+                chosen.append(item)
+        closed: list[str] = []
+        def add(oid: str) -> None:
+            if oid in closed:
+                return
+            for r in by_id[oid]["requires"]:
+                add(r)
+            closed.append(oid)
+        for oid in chosen:
+            add(oid)
+        presets.append({**p, "options": [i for i in ids if i in closed]})
+
+    return {"groups": src["groups"], "options": options, "packs": packs, "presets": presets,
+            "never_shipped": src["never_shipped"], "external": src.get("external_pack_bytes", {})}
+
+
+def matches(path: str, prefix: str) -> bool:
+    if path == prefix or path.startswith(prefix.rstrip("/") + "/"):
+        return True
+    return prefix.endswith(".") and path.startswith(prefix) or path.startswith(prefix + ".")
+
+
+def measure(model: dict, inventory: pathlib.Path) -> None:
+    files: list[tuple[str, int]] = []
+    with inventory.open() as fh:
+        header = fh.readline().rstrip("\n").split("\t")
+        ip, it, isz = header.index("path"), header.index("type"), header.index("size")
+        for line in fh:
+            f = line.rstrip("\n").split("\t")
+            if f[it] == "file":
+                files.append((f[ip], int(f[isz])))
+    total = sum(s for _, s in files)
+    claimed: set[str] = set()
+    rows = []
+    for pid, prefixes in sorted(model["packs"].items()):
+        hit = [(p, s) for p, s in files if any(matches(p, x) for x in prefixes)]
+        if prefixes and not hit:
+            raise SystemExit(f"pack {pid}: no inventory file matches {prefixes}")
+        claimed.update(p for p, _ in hit)
+        rows.append((pid, sum(s for _, s in hit) + model["external"].get(pid, 0), len(hit)))
+    dropped = [(p, s) for p, s in files if p not in claimed and (
+        any(matches(p, x) for x in model["never_shipped"]["prefixes"])
+        or (model["never_shipped"].get("unused_cores") and re.match(r"usr/lib/libretro/[^/]+_libretro\.(so|info)$", p)))]
+    claimed.update(p for p, _ in dropped)
+    base = total - sum(s for p, s in files if p in claimed)
+    with SIZES.open("w") as out:
+        out.write("# pack\tbytes\tfiles  (uncompressed; measured from " + inventory.parent.name + "/" + inventory.name + ")\n")
+        out.write(f"@system-total\t{total}\t{len(files)}\n")
+        out.write(f"@never-shipped\t{sum(s for _, s in dropped)}\t{len(dropped)}\n")
+        out.write(f"@base\t{base}\t{len(files) - len(claimed)}\n")
+        for pid, size, count in rows:
+            out.write(f"{pid}\t{size}\t{count}\n")
+    print(f"wrote {SIZES}")
+
+
+def load_sizes() -> dict[str, int]:
+    sizes = {}
+    for line in SIZES.read_text().splitlines():
+        if line.startswith("#") or not line.strip():
+            continue
+        name, size, _count = line.split("\t")
+        sizes[name] = int(size)
+    return sizes
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--measure", type=pathlib.Path, help="SYSTEM output-inventory.tsv to measure pack sizes from")
+    ap.add_argument("--check", action="store_true", help="fail if site/catalog.json is stale")
+    args = ap.parse_args()
+    model = build_model()
+    if args.measure:
+        measure(model, args.measure)
+    sizes = load_sizes()
+    missing = [p for p in model["packs"] if p not in sizes]
+    if missing:
+        raise SystemExit("pack-sizes.tsv lacks " + ", ".join(missing) + "; rerun with --measure")
+    catalog = {
+        "schema": 1,
+        "comment": "Generated by configurator/build-catalog.py. Do not edit.",
+        "sizes": {"system_total": sizes["@system-total"], "never_shipped": sizes["@never-shipped"],
+                  "base": sizes["@base"]},
+        "groups": model["groups"],
+        "options": model["options"],
+        "packs": {p: {"bytes": sizes[p]} for p in sorted(model["packs"])},
+        "presets": model["presets"],
+    }
+    text = json.dumps(catalog, indent=1, sort_keys=False) + "\n"
+    if args.check:
+        if not OUTPUT.exists() or OUTPUT.read_text() != text:
+            print("site/catalog.json is stale; run configurator/build-catalog.py", file=sys.stderr)
+            return 1
+        return 0
+    OUTPUT.write_text(text)
+    print(f"wrote {OUTPUT}: {len(model['options'])} options, {len(model['packs'])} packs, {len(model['presets'])} presets")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

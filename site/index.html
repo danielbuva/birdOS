@@ -4,48 +4,88 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>birdOS</title>
-<meta name="description" content="A small, fast operating system for the Anbernic RG34XX-SP.">
+<meta name="description" content="A small, fast operating system for the Anbernic RG34XX-SP. Pick what goes on your card.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐦</text></svg>">
 <style>
   :root {
     --bg: #fbfaf7; --fg: #1c1b19; --muted: #6b6860; --line: #e4e1da;
-    --card: #ffffff; --accent: #2f6fde;
+    --card: #ffffff; --accent: #2f6fde; --accent-soft: #e8effc; --warn: #9a6400;
     color-scheme: light dark;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #141413; --fg: #ecebe6; --muted: #9a978f; --line: #2c2b28;
-            --card: #1c1b19; --accent: #7aa7ff; }
+            --card: #1c1b19; --accent: #7aa7ff; --accent-soft: #1f2a40; --warn: #e0b060; }
   }
   * { box-sizing: border-box; }
   body {
     margin: 0; background: var(--bg); color: var(--fg);
     font: 16px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   }
-  main { max-width: 36rem; margin: 0 auto; padding: 4.5rem 1.25rem 3rem; }
+  main { max-width: 46rem; margin: 0 auto; padding: 4rem 1.25rem 9rem; }
   h1 { font-size: 2.5rem; letter-spacing: -0.03em; margin: 0 0 .25rem; }
-  .tagline { color: var(--muted); margin: 0 0 2.5rem; font-size: 1.1rem; }
+  h2.section { font-size: 1.35rem; letter-spacing: -0.01em; margin: 2.75rem 0 .35rem; }
+  .tagline { color: var(--muted); margin: 0 0 2rem; font-size: 1.1rem; }
+  .lede { color: var(--muted); margin: 0 0 1.25rem; }
   a { color: var(--accent); text-decoration: none; }
   a:hover { text-decoration: underline; }
   .card {
     background: var(--card); border: 1px solid var(--line);
-    border-radius: 12px; padding: 1.25rem 1.25rem 1.1rem;
+    border-radius: 12px; padding: 1.1rem 1.25rem 1rem; margin-bottom: 1rem;
   }
-  .card h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em;
-             color: var(--muted); margin: 0 0 .6rem; font-weight: 600; }
-  .version { font-size: 1.25rem; font-weight: 600; margin: 0; }
-  .meta { color: var(--muted); font-size: .9rem; margin: .1rem 0 1rem; }
+  .card h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em;
+             color: var(--muted); margin: 0 0 .5rem; font-weight: 600;
+             display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+  .card h3 button { font: inherit; text-transform: none; letter-spacing: 0; font-size: .85rem;
+                    background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; }
+  .version { font-size: 1.15rem; font-weight: 600; margin: 0; }
+  .meta { color: var(--muted); font-size: .9rem; margin: .1rem 0 0; }
+
+  .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .6rem; margin-bottom: 1.25rem; }
+  .preset {
+    text-align: left; font: inherit; color: inherit; cursor: pointer;
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .7rem .8rem;
+  }
+  .preset strong { display: block; }
+  .preset span { display: block; color: var(--muted); font-size: .82rem; line-height: 1.35; margin-top: .15rem; }
+  .preset .sz { color: var(--fg); font-variant-numeric: tabular-nums; margin-top: .4rem; font-size: .85rem; }
+  .preset[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-soft); }
+
+  .opt { display: grid; grid-template-columns: 1.4rem 1fr auto; gap: 0 .5rem; align-items: start;
+         padding: .45rem 0; border-top: 1px solid var(--line); cursor: pointer; }
+  .opt:first-of-type { border-top: 0; }
+  .opt input { margin: .3rem 0 0; width: 1rem; height: 1rem; accent-color: var(--accent); cursor: pointer; }
+  .opt .name { font-weight: 500; }
+  .opt .desc { grid-column: 2 / 4; color: var(--muted); font-size: .85rem; line-height: 1.4; }
+  .opt .sz { color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .opt.disabled { cursor: default; opacity: .55; }
+  .opt.disabled input { cursor: default; }
+  .pill { display: inline-block; font-size: .7rem; font-weight: 600; letter-spacing: .03em;
+          border: 1px solid currentColor; border-radius: 99px; padding: 0 .4rem; margin-left: .35rem;
+          color: var(--warn); vertical-align: 1px; }
+  .pill.soon { color: var(--muted); }
+  .needs { color: var(--muted); font-size: .8rem; }
+
+  .note { font-size: .9rem; color: var(--muted); border-left: 3px solid var(--line); padding-left: .7rem; margin: 0 0 1rem; }
+  #changes { min-height: 1.4rem; font-size: .88rem; color: var(--warn); margin: 0 0 .5rem; }
+
+  .bar {
+    position: fixed; left: 0; right: 0; bottom: 0; background: var(--card);
+    border-top: 1px solid var(--line); padding: .8rem 1.25rem calc(.8rem + env(safe-area-inset-bottom));
+  }
+  .bar-inner { max-width: 46rem; margin: 0 auto; display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+  .bar .what { flex: 1 1 14rem; min-width: 0; }
+  .bar .what strong { font-variant-numeric: tabular-nums; }
+  .bar .what div { color: var(--muted); font-size: .85rem; }
   .btn {
-    display: inline-block; background: var(--accent); color: #fff;
-    padding: .55rem 1rem; border-radius: 8px; font-weight: 600;
+    display: inline-block; background: var(--accent); color: #fff; font: inherit; border: 0; cursor: pointer;
+    padding: .6rem 1.1rem; border-radius: 8px; font-weight: 600;
   }
-  @media (prefers-color-scheme: dark) { .btn { color: #0b1530; } }
+  .btn.secondary { background: none; color: var(--accent); border: 1px solid var(--line); }
+  @media (prefers-color-scheme: dark) { .btn:not(.secondary) { color: #0b1530; } }
   .btn:hover { text-decoration: none; opacity: .9; }
-  ul.assets { list-style: none; padding: 0; margin: 1rem 0 0; font-size: .9rem; }
-  ul.assets li { display: flex; justify-content: space-between; gap: 1rem;
-                 padding: .35rem 0; border-top: 1px solid var(--line); }
-  ul.assets span { color: var(--muted); white-space: nowrap; }
-  .empty p { margin: 0 0 .5rem; }
-  .empty .meta { margin: 0; }
+  .btn[disabled] { opacity: .5; cursor: progress; }
+  #status { font-size: .85rem; color: var(--muted); flex-basis: 100%; }
+  #status:empty { display: none; }
   footer { margin-top: 2.5rem; color: var(--muted); font-size: .85rem; }
   footer a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 </style>
@@ -56,14 +96,19 @@
   <p class="tagline">A small, fast operating system for the Anbernic RG34XX-SP.</p>
 
   <section class="card" id="release" aria-live="polite">
-    <h2>Latest release</h2>
-    <div id="release-body">
-      <p class="meta">Checking for releases…</p>
-    </div>
-    <noscript>
-      <p><a href="https://github.com/danielbuva/birdOS/releases">See releases on GitHub</a></p>
-    </noscript>
+    <h3>Latest release</h3>
+    <div id="release-body"><p class="meta">Checking for releases…</p></div>
+    <noscript><p><a href="https://github.com/danielbuva/birdOS/releases">See releases on GitHub</a></p></noscript>
   </section>
+
+  <h2 class="section">Build your card</h2>
+  <p class="lede">Start from a preset, then add or remove anything. You only download what you pick,
+    and anything you leave out never loads on the device.</p>
+  <p class="note">Memory, display and controls are detected on the device, so there's nothing to choose here for them.</p>
+
+  <div class="presets" id="presets" role="group" aria-label="Presets"></div>
+  <p id="changes" aria-live="polite"></p>
+  <div id="groups"><p class="meta">Loading options…</p></div>
 
   <footer>
     <a href="https://github.com/danielbuva/birdOS">Source</a> ·
@@ -72,12 +117,28 @@
   </footer>
 </main>
 
+<div class="bar" role="region" aria-label="Your build">
+  <div class="bar-inner">
+    <div class="what"><strong id="sum-size">…</strong><div id="sum-detail"></div></div>
+    <button class="btn secondary" id="share" type="button">Copy link</button>
+    <button class="btn" id="download" type="button" disabled>Download</button>
+    <div id="status" aria-live="polite"></div>
+  </div>
+</div>
+
 <script>
 (function () {
+  "use strict";
   var REPO = "danielbuva/birdOS";
   var RELEASES = "https://github.com/" + REPO + "/releases";
-  var body = document.getElementById("release-body");
+  // Packs are LZ4 squashfs. Until a release publishes real pack sizes, estimate
+  // the download from the measured uncompressed size with LZ4's typical ratio.
+  var LZ4_RATIO = 0.42;
 
+  var catalog = null, manifest = null, release = null;
+  var byId = {}, selected = new Set(), presetId = "standard";
+
+  function $(id) { return document.getElementById(id); }
   function el(tag, attrs, text) {
     var n = document.createElement(tag);
     for (var k in attrs || {}) n.setAttribute(k, attrs[k]);
@@ -86,57 +147,347 @@
   }
   function size(b) {
     if (b >= 1e9) return (b / 1e9).toFixed(1) + " GB";
-    if (b >= 1e6) return (b / 1e6).toFixed(1) + " MB";
+    if (b >= 1e6) return (b >= 1e8 ? Math.round(b / 1e6) : (b / 1e6).toFixed(1)) + " MB";
     return Math.max(1, Math.round(b / 1e3)) + " KB";
   }
-  function showEmpty(msg) {
-    body.replaceChildren();
-    var box = el("div", { "class": "empty" });
-    box.append(el("p", null, msg || "No public release yet."));
-    var p = el("p", { "class": "meta" }, "Releases will show up here. Watch the repo to hear about the first one: ");
-    p.append(el("a", { href: "https://github.com/" + REPO }, "github.com/" + REPO));
-    box.append(p);
-    body.append(box);
-  }
+
+  // ---------- Latest release ----------
   function showRelease(r) {
+    var body = $("release-body");
     body.replaceChildren();
+    if (!r) {
+      body.append(el("p", { "class": "version" }, "No public release yet"));
+      var p = el("p", { "class": "meta" }, "You can still plan your card below. Watch ");
+      p.append(el("a", { href: "https://github.com/" + REPO }, "the repo"), document.createTextNode(" to hear about the first one."));
+      body.append(p);
+      return;
+    }
     body.append(el("p", { "class": "version" }, r.name || r.tag_name));
-    var date = new Date(r.published_at).toLocaleDateString(undefined,
-      { year: "numeric", month: "long", day: "numeric" });
+    var date = new Date(r.published_at).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
     var meta = el("p", { "class": "meta" }, date + " · ");
     meta.append(el("a", { href: r.html_url }, "Release notes"));
     body.append(meta);
-
-    var assets = (r.assets || []).filter(function (a) { return !/sha256|\.sig$|\.asc$/i.test(a.name); });
-    var main = assets.find(function (a) { return /\.(img|img\.(gz|xz|zst)|zip|tar(\.\w+)?)$/i.test(a.name); }) || assets[0];
-    body.append(main
-      ? el("a", { "class": "btn", href: main.browser_download_url }, "Download " + size(main.size))
-      : el("a", { "class": "btn", href: r.html_url }, "Get it on GitHub"));
-
-    if (r.assets && r.assets.length > 1) {
-      var ul = el("ul", { "class": "assets" });
-      r.assets.forEach(function (a) {
-        var li = el("li");
-        li.append(el("a", { href: a.browser_download_url }, a.name), el("span", null, size(a.size)));
-        ul.append(li);
-      });
-      body.append(ul);
-    }
   }
 
-  fetch("https://api.github.com/repos/" + REPO + "/releases/latest",
-        { headers: { Accept: "application/vnd.github+json" } })
-    .then(function (res) {
-      if (res.status === 404) return showEmpty();
-      if (!res.ok) throw new Error(res.status);
-      return res.json().then(showRelease);
-    })
-    .catch(function () {
-      body.replaceChildren();
-      var p = el("p", { "class": "meta" }, "Couldn't load release info. ");
-      p.append(el("a", { href: RELEASES }, "See releases on GitHub"));
-      body.append(p);
+  // ---------- Selection model ----------
+  function closureAdd(id, added) {
+    if (selected.has(id)) return;
+    byId[id].requires.forEach(function (r) { closureAdd(r, added); });
+    selected.add(id);
+    if (added) added.push(id);
+  }
+  function dependents(id) {
+    return catalog.options.filter(function (o) { return o.requires.indexOf(id) >= 0; });
+  }
+  function closureRemove(id, removed) {
+    if (!selected.has(id)) return;
+    selected.delete(id);
+    if (removed) removed.push(id);
+    dependents(id).forEach(function (o) { closureRemove(o.id, removed); });
+  }
+  function names(ids) { return ids.map(function (i) { return byId[i].name; }).join(", "); }
+
+  function toggle(id, on) {
+    var changed = [];
+    if (on) closureAdd(id, changed); else closureRemove(id, changed);
+    var extra = changed.filter(function (i) { return i !== id; });
+    $("changes").textContent = !extra.length ? "" : on
+      ? "Also added " + names(extra) + ", which " + byId[id].name + " needs."
+      : "Also removed " + names(extra) + ", which needed " + byId[id].name + ".";
+    render();
+  }
+  function choosePreset(id) {
+    presetId = id;
+    selected = new Set(catalog.presets.find(function (p) { return p.id === id; }).options);
+    $("changes").textContent = "";
+    render();
+  }
+
+  function packsFor(set) {
+    var packs = new Set();
+    set.forEach(function (id) { byId[id].packs.forEach(function (p) { packs.add(p); }); });
+    return packs;
+  }
+  function packBytes(p) {
+    if (manifest && manifest.packs[p]) return manifest.packs[p].bytes;
+    return Math.round(catalog.packs[p].bytes * LZ4_RATIO);
+  }
+  function baseBytes() {
+    return manifest && manifest.base ? manifest.base.bytes : Math.round(catalog.sizes.base * LZ4_RATIO);
+  }
+  function totals(set) {
+    var dl = baseBytes(), installed = catalog.sizes.base;
+    packsFor(set).forEach(function (p) { dl += packBytes(p); installed += catalog.packs[p].bytes; });
+    return { download: dl, installed: installed };
+  }
+  // Size an option adds on its own given everything else already selected.
+  function marginal(o) {
+    var others = new Set(selected); others.delete(o.id);
+    var have = packsFor(others), add = 0;
+    o.packs.forEach(function (p) { if (!have.has(p)) add += packBytes(p); });
+    return add;
+  }
+
+  // ---------- Rendering ----------
+  function renderPresets() {
+    var box = $("presets");
+    box.replaceChildren();
+    catalog.presets.forEach(function (p) {
+      var b = el("button", { type: "button", "class": "preset", "aria-pressed": String(p.id === presetId) });
+      b.append(el("strong", null, p.name), el("span", null, p.desc),
+               el("span", { "class": "sz" }, (manifest ? "" : "about ") + size(totals(new Set(p.options)).download)));
+      b.addEventListener("click", function () { choosePreset(p.id); });
+      box.append(b);
     });
+  }
+
+  function renderGroups() {
+    var box = $("groups");
+    box.replaceChildren();
+    catalog.groups.forEach(function (g) {
+      var opts = catalog.options.filter(function (o) { return o.group === g.id; });
+      if (!opts.length) return;
+      var card = el("section", { "class": "card" });
+      var h = el("h3", null, g.name);
+      var usable = opts.filter(function (o) { return o.status !== "planned"; });
+      var allOn = usable.every(function (o) { return selected.has(o.id); });
+      var all = el("button", { type: "button" }, allOn ? "None" : "All");
+      all.addEventListener("click", function () {
+        usable.forEach(function (o) { allOn ? closureRemove(o.id) : closureAdd(o.id); });
+        $("changes").textContent = "";
+        render();
+      });
+      h.append(all);
+      card.append(h);
+      opts.forEach(function (o) {
+        var planned = o.status === "planned";
+        var row = el("label", { "class": "opt" + (planned ? " disabled" : "") });
+        var cb = el("input", { type: "checkbox" });
+        cb.checked = selected.has(o.id);
+        cb.disabled = planned;
+        cb.addEventListener("change", function () { toggle(o.id, cb.checked); });
+        var name = el("span", { "class": "name" }, o.name);
+        if (o.status === "untested") name.append(el("span", { "class": "pill", title: "Ships in ROCKNIX but birdOS hasn't tested it on the device yet" }, "untested"));
+        if (planned) name.append(el("span", { "class": "pill soon" }, "coming soon"));
+        var bytes = marginal(o);
+        var sz = el("span", { "class": "sz" }, planned ? "" : bytes ? "+" + size(bytes) : o.packs.length ? "no extra" : "tiny");
+        var desc = el("span", { "class": "desc" }, o.desc);
+        if (o.requires.length) desc.append(el("span", { "class": "needs" }, " Needs " + names(o.requires) + "."));
+        if (o.bios.length) desc.append(el("span", { "class": "needs" }, " Needs BIOS files you supply."));
+        row.append(cb, name, sz, desc);
+        card.append(row);
+      });
+      box.append(card);
+    });
+  }
+
+  function matchingPreset() {
+    return catalog.presets.find(function (p) {
+      return p.options.length === selected.size && p.options.every(function (i) { return selected.has(i); });
+    });
+  }
+  function diffFromPreset() {
+    var base = new Set(catalog.presets.find(function (p) { return p.id === presetId; }).options);
+    var add = [], del = [];
+    selected.forEach(function (i) { if (!base.has(i)) add.push(i); });
+    base.forEach(function (i) { if (!selected.has(i)) del.push(i); });
+    return { add: add.sort(), del: del.sort() };
+  }
+
+  function render() {
+    var exact = matchingPreset();
+    if (exact) presetId = exact.id;
+    renderPresets();
+    renderGroups();
+    var t = totals(selected);
+    var d = diffFromPreset();
+    var label = catalog.presets.find(function (p) { return p.id === presetId; }).name;
+    var changes = d.add.length + d.del.length;
+    if (changes) label += " + " + changes + (changes === 1 ? " change" : " changes");
+    var systems = catalog.options.filter(function (o) { return selected.has(o.id) && o.folder; }).length;
+    $("sum-size").textContent = (manifest ? "" : "About ") + size(t.download) + " download";
+    $("sum-detail").textContent = label + " · " + systems + " systems · " + size(t.installed) + " on the card";
+    var hash = "#p=" + presetId + (d.add.length ? "&add=" + d.add.join(",") : "") + (d.del.length ? "&del=" + d.del.join(",") : "");
+    history.replaceState(null, "", changes || presetId !== "standard" ? hash : location.pathname + location.search);
+    $("download").disabled = false;
+  }
+
+  function fromHash() {
+    var q = new URLSearchParams(location.hash.slice(1));
+    var p = q.get("p");
+    if (!catalog.presets.some(function (x) { return x.id === p; })) return choosePreset("standard");
+    choosePreset(p);
+    (q.get("add") || "").split(",").forEach(function (i) { if (byId[i] && byId[i].status !== "planned") closureAdd(i); });
+    (q.get("del") || "").split(",").forEach(function (i) { if (byId[i]) closureRemove(i); });
+    render();
+  }
+
+  // ---------- Zip (store only) ----------
+  var CRC = (function () {
+    var t = new Uint32Array(256);
+    for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+    return t;
+  })();
+  function crc32(u8) {
+    var c = 0xFFFFFFFF;
+    for (var i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  function makeZip(entries) {
+    var enc = new TextEncoder(), parts = [], central = [], offset = 0;
+    var now = new Date();
+    var dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+    var dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+    entries.forEach(function (e) {
+      var name = enc.encode(e.name);
+      var data = e.data == null ? new Uint8Array(0) : typeof e.data === "string" ? enc.encode(e.data) : e.data;
+      var crc = crc32(data), len = data.length;
+      var h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true);
+      h.setUint16(8, 0, true); h.setUint16(10, dosTime, true); h.setUint16(12, dosDate, true);
+      h.setUint32(14, crc, true); h.setUint32(18, len, true); h.setUint32(22, len, true);
+      h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
+      parts.push(h, name, data);
+      var c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 0x0314, true); c.setUint16(6, 20, true);
+      c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true); c.setUint16(12, dosTime, true);
+      c.setUint16(14, dosDate, true); c.setUint32(16, crc, true); c.setUint32(20, len, true);
+      c.setUint32(24, len, true); c.setUint16(28, name.length, true);
+      c.setUint32(38, (e.name.endsWith("/") ? 0x41ED0010 : 0x81A40000) >>> 0, true);
+      c.setUint32(42, offset, true);
+      central.push(c, name);
+      offset += 30 + name.length + len;
+    });
+    var cdSize = central.reduce(function (s, p) { return s + p.byteLength; }, 0);
+    var end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
+    end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
+    return new Blob(parts.concat(central, [end]), { type: "application/zip" });
+  }
+
+  function hex(buf) {
+    return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+  }
+
+  function readme(sel, packs) {
+    var lines = [
+      "birdOS card for the Anbernic RG34XX-SP",
+      "",
+      "Release: " + (manifest ? manifest.release : "not published yet"),
+      "Built from: " + $("sum-detail").textContent,
+      "",
+      "1. Flash the birdOS base image to your microSD card" + (manifest && manifest.base ? " (" + manifest.base.file + ")." : "."),
+      "2. Copy the contents of the BIRD folder in this zip to the card's BIRD drive.",
+      "3. Copy the contents of the GAMES folder to the card's GAMES drive, then add your games.",
+      "",
+      "Packs load only when something that needs them starts, so they never slow down boot.",
+      "To change your build later, open " + location.href + " and download again.",
+      ""
+    ];
+    if (!manifest) lines.push("Packs for this release aren't published yet, so this zip holds your choices,",
+      "folders and BIOS list only. Download again once the release is out.", "");
+    lines.push("Included:");
+    catalog.options.forEach(function (o) { if (sel.has(o.id)) lines.push("  - " + o.name); });
+    return lines.join("\n") + "\n";
+  }
+
+  function download() {
+    var btn = $("download"), status = $("status");
+    btn.disabled = true;
+    var sel = new Set(selected), packs = Array.from(packsFor(sel)).sort();
+    var entries = [], d = diffFromPreset();
+    var config = {
+      schema: 1, release: manifest ? manifest.release : null, preset: presetId, add: d.add, remove: d.del,
+      options: catalog.options.filter(function (o) { return sel.has(o.id); }).map(function (o) { return o.id; }),
+      packs: packs
+    };
+    entries.push({ name: "README.txt", data: readme(sel, packs) });
+    entries.push({ name: "BIRD/bird-config.json", data: JSON.stringify(config, null, 1) + "\n" });
+    if (sel.has("rom-folders")) {
+      catalog.options.forEach(function (o) { if (sel.has(o.id) && o.folder) entries.push({ name: "GAMES/roms/" + o.folder + "/" }); });
+    }
+    if (sel.has("bios-guide")) {
+      var need = catalog.options.filter(function (o) { return sel.has(o.id) && o.bios.length; });
+      var text = need.length
+        ? "Put these files in this bios folder. birdOS can't include them.\n\n" + need.map(function (o) {
+            return o.name + ":\n" + o.bios.map(function (b) { return "  bios/" + b; }).join("\n");
+          }).join("\n\n") + "\n"
+        : "None of the systems you picked need BIOS files.\n";
+      entries.push({ name: "GAMES/bios/README.txt", data: text });
+    }
+
+    var jobs = manifest ? packs.filter(function (p) { return manifest.packs[p]; }) : [];
+    var i = 0;
+    function next() {
+      if (i >= jobs.length) return finish();
+      var p = jobs[i++], info = manifest.packs[p];
+      status.textContent = "Fetching " + p + " (" + i + " of " + jobs.length + ", " + size(info.bytes) + ")…";
+      return fetch("packs/" + info.file).then(function (r) {
+        if (!r.ok) throw new Error(p + ": HTTP " + r.status);
+        return r.arrayBuffer();
+      }).then(function (buf) {
+        return crypto.subtle.digest("SHA-256", buf).then(function (h) {
+          if (hex(h) !== info.sha256) throw new Error(p + " failed its checksum");
+          entries.push({ name: "BIRD/bird-packs/" + info.file, data: new Uint8Array(buf) });
+        });
+      }).then(next);
+    }
+    function finish() {
+      status.textContent = "Building zip…";
+      var blob = makeZip(entries);
+      var a = el("a", { href: URL.createObjectURL(blob),
+        download: "birdOS-" + (manifest ? manifest.release : "plan") + "-" + presetId + (d.add.length + d.del.length ? "-custom" : "") + ".zip" });
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+      status.replaceChildren();
+      if (!manifest) {
+        status.textContent = "Saved your plan. Packs and the base image aren't published yet, so it has your choices, folders and BIOS list.";
+      } else {
+        var missing = packs.filter(function (p) { return !manifest.packs[p]; });
+        status.append(document.createTextNode("Zip saved with " + jobs.length + (jobs.length === 1 ? " pack. " : " packs. ") +
+          (missing.length ? "Not in this release yet: " + missing.join(", ") + ". " : "")));
+        if (manifest.base) status.append(document.createTextNode("Also get the base image: "),
+          el("a", { href: manifest.base.url || (RELEASES + "/download/" + manifest.release + "/" + manifest.base.file) },
+             manifest.base.file + " (" + size(manifest.base.bytes) + ")"));
+      }
+      btn.disabled = false;
+    }
+    Promise.resolve().then(next).catch(function (e) {
+      status.textContent = "Download failed: " + e.message + ". Try again.";
+      btn.disabled = false;
+    });
+  }
+
+  $("download").addEventListener("click", download);
+  $("share").addEventListener("click", function () {
+    var b = $("share");
+    (navigator.clipboard ? navigator.clipboard.writeText(location.href) : Promise.reject())
+      .then(function () { b.textContent = "Copied"; }, function () { b.textContent = "Copy the address bar"; })
+      .then(function () { setTimeout(function () { b.textContent = "Copy link"; }, 1800); });
+  });
+  window.addEventListener("hashchange", function () { if (catalog) fromHash(); });
+
+  var releaseP = fetch("https://api.github.com/repos/" + REPO + "/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
+    .then(function (r) { return r.status === 404 ? null : r.ok ? r.json() : Promise.reject(r.status); })
+    .then(function (r) { release = r; showRelease(r); }, function () {
+      var body = $("release-body"); body.replaceChildren();
+      var p = el("p", { "class": "meta" }, "Couldn't load release info. ");
+      p.append(el("a", { href: RELEASES }, "See releases on GitHub")); body.append(p);
+    });
+  var manifestP = fetch("packs/packs-manifest.json").then(function (r) { return r.ok ? r.json() : null; }, function () { return null; });
+  fetch("catalog.json").then(function (r) { return r.json(); }).then(function (c) {
+    catalog = c;
+    var order = {}; c.groups.forEach(function (g, n) { order[g.id] = n; });
+    c.options.sort(function (a, b) { return order[a.group] - order[b.group]; });
+    c.options.forEach(function (o) { byId[o.id] = o; });
+    return manifestP;
+  }).then(function (m) {
+    manifest = m && m.schema === 1 ? m : null;
+    fromHash();
+    return releaseP;
+  }).catch(function () {
+    $("groups").replaceChildren(el("p", { "class": "meta" }, "Couldn't load the option list. Reload to try again."));
+  });
 })();
 </script>
 </body>

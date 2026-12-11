@@ -1,0 +1,89 @@
+{
+  "comment": "Hand-authored half of the birdOS configurator catalog. Game systems are derived from kernel/rocknix/stock-root/run-content.sh by build-catalog.py; everything else lives here. Prefixes are SYSTEM-relative paths measured against the ROCKNIX 20260701 SYSTEM inventory (see pack-sizes.tsv).",
+  "groups": [
+    {"id": "hardware", "name": "Hardware and connectivity"},
+    {"id": "consoles", "name": "Consoles and handhelds"},
+    {"id": "arcade", "name": "Arcade"},
+    {"id": "standalone", "name": "Standalone emulators"},
+    {"id": "ports", "name": "Ports"},
+    {"id": "media", "name": "Music, movies and books"},
+    {"id": "preload", "name": "Preloaded on the card"}
+  ],
+  "options": [
+    {"id": "wifi", "group": "hardware", "name": "Wi-Fi",
+     "desc": "RTL8821CS Wi-Fi. birdOS only brings the radio up while PortMaster is open, so it never costs boot time or idle battery.",
+     "packs": ["wifi"], "status": "supported"},
+    {"id": "bluetooth", "group": "hardware", "name": "Bluetooth",
+     "desc": "Bluetooth controllers and headphones. birdOS has no pairing screen yet.",
+     "packs": ["bluetooth"], "status": "untested"},
+    {"id": "hdmi", "group": "hardware", "name": "HDMI output",
+     "desc": "Mirror to a TV over mini HDMI, with hotplug and HDMI audio.",
+     "packs": ["hdmi"], "status": "untested"},
+
+    {"id": "psp", "group": "standalone", "name": "PSP (PPSSPP)",
+     "desc": "Standalone PPSSPP.", "packs": ["ppsspp"], "status": "supported"},
+    {"id": "nds", "group": "standalone", "name": "Nintendo DS (DraStic)",
+     "desc": "Standalone DraStic.", "packs": ["drastic"], "status": "supported"},
+    {"id": "openbor", "group": "standalone", "name": "OpenBOR",
+     "desc": "Beat 'em up engine for .pak games.", "packs": ["openbor"], "status": "supported"},
+
+    {"id": "portmaster", "group": "ports", "name": "PortMaster",
+     "desc": "Download and run native PC ports. Needs Wi-Fi to fetch ports.",
+     "packs": ["portmaster-runtime", "python"], "requires": ["wifi"], "status": "supported"},
+    {"id": "port-compat", "group": "ports", "name": "32-bit and x86 compatibility",
+     "desc": "32-bit libraries and Box64 for ports that need them.",
+     "packs": ["compat32"], "requires": ["portmaster"], "status": "untested"},
+
+    {"id": "music", "group": "media", "name": "Music player",
+     "desc": "MP3, FLAC, Opus and more, with screen-off playback.", "packs": ["mpv"], "status": "supported"},
+    {"id": "movies", "group": "media", "name": "Movie player",
+     "desc": "MKV, MP4, WebM and more, with resume.", "packs": ["mpv"], "status": "supported"},
+    {"id": "books", "group": "media", "name": "Book reader (KOReader)",
+     "desc": "EPUB and PDF.", "packs": ["koreader", "portmaster-runtime", "python"], "status": "supported"},
+
+    {"id": "rom-folders", "group": "preload", "name": "Empty game folders",
+     "desc": "A folder for each system you picked, so you know where games go.", "packs": [], "status": "supported"},
+    {"id": "bios-guide", "group": "preload", "name": "BIOS checklist",
+     "desc": "A BIOS folder with a list of the files your systems need (Dreamcast, NAOMI and Atomiswave need them).", "packs": [], "status": "supported"},
+    {"id": "koreader-preinstalled", "group": "preload", "name": "KOReader ready to go",
+     "desc": "Unpack KOReader on the card ahead of time so the first book opens without a one-time unpack.",
+     "packs": [], "requires": ["books"], "status": "planned"},
+    {"id": "homebrew", "group": "preload", "name": "Free homebrew starter games",
+     "desc": "A handful of freely licensed homebrew games to try right away.", "packs": [], "status": "planned"}
+  ],
+  "packs": {
+    "wifi": ["usr/lib/iwd", "usr/sbin/NetworkManager", "usr/bin/nmcli", "usr/lib/NetworkManager", "etc/iwd", "etc/NetworkManager", "usr/bin/iwd_get-networks", "usr/lib/kernel-overlays/base/lib/firmware/rtw88"],
+    "bluetooth": ["usr/lib/bluetooth", "usr/bin/bluetoothctl", "usr/lib/bluez", "usr/lib/libbluetooth.so", "etc/bluetooth", "usr/bin/rocknix-bluetooth", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/drivers/bluetooth", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/net/bluetooth", "usr/lib/kernel-overlays/base/lib/firmware/rtl_bt"],
+    "hdmi": ["usr/bin/handle-hdmi-hotplug", "usr/bin/hdmi_sense", "usr/lib/systemd/system/hdmi-hotplug.", "usr/lib/udev/rules.d/99-hdmi.rules", "usr/lib/autostart/common/055-hdmi-check"],
+    "ppsspp": ["usr/bin/ppsspp", "usr/config/ppsspp", "usr/bin/start_ppsspp.sh"],
+    "drastic": ["usr/config/drastic", "usr/bin/start_drastic.sh"],
+    "openbor": ["usr/bin/OpenBOR", "usr/bin/start_OpenBOR.sh"],
+    "portmaster-runtime": ["usr/config/PortMaster", "usr/bin/start_portmaster.sh"],
+    "python": ["usr/lib/python3.13"],
+    "compat32": ["usr/lib32", "usr/bin/retroarch32", "usr/bin/box64", "usr/share/box64"],
+    "mpv": ["usr/bin/mpv", "usr/config/mpv", "etc/mpv"],
+    "koreader": []
+  },
+  "external_pack_bytes": {
+    "koreader": 108544222
+  },
+  "never_shipped": {
+    "comment": "ROCKNIX SYSTEM content no birdOS configuration uses. The fresh-card image builder drops these from the base.",
+    "prefixes": ["usr/lib/wine", "usr/bin/scummvm", "usr/config/scummvm", "usr/bin/duckstation-sa", "usr/share/libretro-database", "usr/share/slang-shaders", "usr/share/glsl-shaders", "usr/share/common-shaders", "usr/share/themes", "usr/bin/emulationstation", "usr/config/emulationstation", "usr/bin/rclone", "usr/bin/syncthing", "usr/sbin/tailscaled", "usr/sbin/tailscale", "usr/lib/vlc", "usr/bin/flycast", "usr/bin/gzdoom", "usr/config/gzdoom", "usr/share/soundfonts", "usr/bin/amiberry", "usr/bin/hatarisa", "usr/bin/touchHLE"],
+    "unused_cores": true
+  },
+  "presets": [
+    {"id": "ultra-minimal", "name": "Ultra minimal",
+     "desc": "Nintendo and Sega 8 and 16-bit only. No radios, no media.",
+     "options": ["sys-gb", "sys-gbc", "sys-gba", "sys-fc", "sys-snes", "sys-md", "sys-gg", "rom-folders"]},
+    {"id": "minimal", "name": "Minimal",
+     "desc": "Every classic console and handheld plus the music player.",
+     "options": ["sys-gb", "sys-gbc", "sys-gba", "sys-fc", "sys-snes", "sys-md", "sys-gg", "sys-a2600", "sys-pce", "sys-msx", "sys-gw", "sys-pico", "music", "rom-folders"]},
+    {"id": "standard", "name": "Standard",
+     "desc": "All consoles, arcade, PSP and DS, media and PortMaster.",
+     "options": ["@consoles", "@arcade", "psp", "nds", "music", "movies", "books", "wifi", "portmaster", "rom-folders", "bios-guide"]},
+    {"id": "full", "name": "Full",
+     "desc": "Everything birdOS supports.",
+     "options": ["@all"]}
+  ]
+}

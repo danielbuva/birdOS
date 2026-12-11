@@ -3,7 +3,9 @@ name: Release page
 on:
   push:
     branches: [main]
-    paths: ["site/**", ".github/workflows/pages.yml"]
+    paths: ["site/**", "configurator/**", ".github/workflows/pages.yml"]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -23,6 +25,34 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Check the configurator catalog
+        run: |
+          python3 configurator/build-catalog.py --check
+          python3 configurator/test_configurator.py
+      # Browsers can't fetch GitHub release assets cross-origin, so the page
+      # gets packs from its own origin. Copy the latest release's packs here.
+      - name: Copy the latest release's packs onto the site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)
+          if [ -z "$tag" ]; then echo "No release yet; the page offers plans only."; exit 0; fi
+          mkdir -p site/packs
+          if ! gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir site/packs \
+               --pattern packs-manifest.json --pattern '*.birdpack'; then
+            echo "Release $tag has no packs; the page offers plans only."
+            rm -rf site/packs; exit 0
+          fi
+          ( cd site/packs && python3 -c '
+          import hashlib, json, os, sys
+          m = json.load(open("packs-manifest.json"))
+          for pid, p in m["packs"].items():
+              data = open(p["file"], "rb").read()
+              assert hashlib.sha256(data).hexdigest() == p["sha256"], pid
+              assert len(data) < 100_000_000, f"{pid} is over the 100 MB Pages file limit"
+          print(len(m["packs"]), "packs for", m["release"])
+          ' )
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

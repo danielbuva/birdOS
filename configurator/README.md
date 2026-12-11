@@ -1,0 +1,111 @@
+# birdOS release configurator
+
+The release page (`site/`, live at danielbuva.github.io/birdOS) lets people
+pick a preset (Ultra minimal, Minimal, Standard, Full), customize on top of it,
+and download a card built from exactly what they picked. Nothing is compiled
+per user: each release publishes one tested base image plus optional **packs**,
+and the page assembles the pick in the browser.
+
+Hardware that varies between units (DRAM) is detected on the device by the
+probe-once SPL, never chosen on the page.
+
+## Files
+
+| File | Role |
+| --- | --- |
+| `options.json` | Hand-authored options, groups, packs (SYSTEM path prefixes), presets, never-shipped list |
+| `build-catalog.py` | Derives game systems from `run-content.sh`'s `rocknix_tuple` table, validates, writes `site/catalog.json` |
+| `pack-sizes.tsv` | Measured uncompressed sizes; regenerate with `--measure <SYSTEM output-inventory.tsv>` |
+| `build-packs.py` | Builds `*.birdpack` files and `packs-manifest.json` from an unpacked SYSTEM tree |
+| `test_configurator.py` | Host tests (catalog current, every dispatched folder has an option, presets nested and closed under requirements, pack build round trip) |
+
+Regenerate after changing options or the dispatcher:
+
+    python3 configurator/build-catalog.py
+    python3 configurator/test_configurator.py
+
+## Options and dependencies
+
+An option is what a person ticks. It names the packs it needs and the options
+it `requires`. The page keeps the selection closed: ticking PortMaster adds
+Wi-Fi, unticking Wi-Fi removes PortMaster, and it says so. Two options can share
+a pack (music and movies both use `mpv`; Game Boy and Game Boy Color both use
+`core-gambatte`), so sizes are counted per pack, once.
+
+Status: `supported` (device-tested in birdOS), `untested` (ships in ROCKNIX but
+birdOS has not tested it; shown with a pill), `planned` (shown, not selectable).
+
+## Sizes (ROCKNIX 20260701 SYSTEM, uncompressed)
+
+| | Bytes |
+| --- | --- |
+| Whole SYSTEM today | 3.83 GB |
+| Never used by any birdOS build (Wine, ScummVM, DuckStation, 114 unused cores, shaders, ES themes, Tailscale, Syncthing, rclone, …) | 2.45 GB |
+| Base left after packs and never-shipped are removed | 877 MB |
+| All packs together (KOReader counted unpacked) | 617 MB |
+
+The base is now the biggest lever. Its next trim needs an ELF dependency walk,
+not guesses (top candidates: `usr/local/share` 89 MB, `usr/lib/compat` 41 MB,
+RetroArch assets 34 MB, ICU data 31 MB, gdb, apitrace, glmark2, GTK). Until real
+packs exist, the page estimates downloads with an LZ4 ratio of 0.42.
+
+## Pack format (`*.birdpack`, schema 1)
+
+* A read-only squashfs, LZ4 (`-Xhc`), root and timestamps zeroed, so builds
+  are reproducible.
+* Its root mirrors SYSTEM paths (`usr/lib/libretro/snes9x_libretro.so`, ...).
+* `pack.tsv` at the root: `birdpack 1`, `id`, `release`, then one row per file:
+  `path  bytes  sha256` (or `path  link  target`).
+* A pack only works with the release it was built for (`release` must match).
+
+`packs-manifest.json` (a release asset) lists every pack's file, bytes and
+SHA-256, and optionally the base image. The page verifies each pack's SHA-256
+before putting it in the zip.
+
+## The download
+
+A store-only zip, made in the browser:
+
+    README.txt                      what to do, what's included
+    BIRD/bird-config.json           preset, add/remove diff, options, packs
+    BIRD/bird-packs/<id>.birdpack   one per selected pack
+    GAMES/roms/<FOLDER>/            empty folder per system (if picked)
+    GAMES/bios/README.txt           BIOS files the picked systems need (if picked)
+
+plus a link to the release's base image. Browsers can't fetch GitHub release
+assets cross-origin, so the Pages workflow copies the latest release's packs onto
+the site (Pages caps files at 100 MB and sites at about 1 GB; today's largest
+pack, FBNeo, is 72 MB before compression).
+
+The share link encodes the choice as `#p=<preset>&add=a,b&del=c`.
+
+## Device contract (not implemented yet)
+
+Latency first: a pack must cost nothing at boot whether present or absent.
+
+1. Packs live at `/flash/bird-packs/<id>.birdpack`. Nothing scans that folder
+   at boot.
+2. `run-content.sh` maps a launch to its pack (it already maps the folder to
+   the core) and, on that pack's first use since boot, loop-mounts it
+   read-only at `/run/bird/packs/<id>` (one `mount`, a few ms, inside the game
+   load path), then passes RetroArch `-L /run/bird/packs/<id>/usr/lib/libretro/<core>_libretro.so`.
+   Standalone emulators run from the mounted tree the same way.
+3. A missing pack shows a "not on this card" message instead of launching.
+4. Wi-Fi and Bluetooth packs are mounted by the code that starts those radios
+   (today only PortMaster brings Wi-Fi up), so a card without them never loads
+   the drivers. That needs their drivers built as modules; HDMI likewise.
+5. The base image's SYSTEM is built without every pack's files and without the
+   never-shipped list.
+
+## Still needed before a real release
+
+* **Fresh-card image builder.** Deploys only target dani's 512 GB card
+  layout today. It must produce the base image, size BIRD for Full plus
+  headroom, and drop pack and never-shipped files from SYSTEM.
+* **Device side of the contract above** (run-content.sh lazy mount, missing-pack
+  message), device-tested for game-load latency with and without packs.
+* **Kernel**: Wi-Fi (rtw88 8821cs), Bluetooth and HDMI as modules so absence
+  means never loaded; keep loop, squashfs and squashfs LZ4 built in.
+* **Release tooling**: run `build-packs.py` against the release's SYSTEM and
+  upload the packs, `packs-manifest.json` and base image as release assets in
+  the public repo.

@@ -16,3 +16,6 @@ kernel/work/
 *.pyc
 *.img
 *.ext4
+
+# Local configurator pack test output
+/site/packs/
