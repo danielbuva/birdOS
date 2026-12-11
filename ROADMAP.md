@@ -1,20 +1,16 @@
 # birdOS RG34XX-SP optimization roadmap
 
 This is the governing constitution for the active stock-root implementation.
-The current human promotion record binds clean source
-`017a69334936228a52973c9130ddd3e19215174d`, immutable release
-`v6.23-20260830-233244`, deploy manifest
-`4e56439f170dd15507bc594ae0a3bf6272dd82738bdff85e0c2efd66d67081d6`,
+The [human promotion record](ACTIVE_PATH.md) binds clean source
+`557eb377fdc3b881fb8bf6221879875d834eac6c`, immutable release
+`v6.23-20260831-011812`, deploy manifest
+`0083e85cfb803d72a79cb94e51265a38cf7d8fdc29c780303f47baf849de3fcb`,
 device contract
 `1664a3778abcd3687865a82fd28bba5b468f6c3c7e9a46bf90f7c3acb1e08162`
 and catalogue
 `9795aae6baddc292f5d9954a444656e303db305c639284f16eb10288c41f1f93`.
-Immutable release `v6.23-20260830-201239` remains a previously accepted,
-privately archived binary reference. Its canonical manifest digest is
-`43beaab6860e9eea76fe534c113e8f47b8fd03ffde9b6f3eb1eded863ee83734`.
-It was built from clean source
-`56ae92d94243f5759b7dee0a7d2d433701815bf7`; it is verified history rather
-than an on-card rollback release.
+The previous accepted release `v6.23-20260830-233244` is in the private
+archive. Stage 12 hardware results below are candidate measurements.
 
 The historical version narrative remains in
 [`docs/history/LEGACY_ROADMAP.md`](docs/history/LEGACY_ROADMAP.md). It explains
@@ -2211,6 +2207,7 @@ margin.
 | L1a | Pre-kernel | SoC reset | Linux `start_kernel` |
 | L1b | Kernel-to-usable | `start_kernel` | `usable_frame_ready` |
 | L1c | Storage readiness | `start_kernel` | storage ready (gates early launches) |
+| L1d | Application readiness | `start_kernel` | `999-export` publication timestamp, a prerequisite for L3c |
 | L2 | Shutdown | Bird accepts the shutdown action | Last emitted kernel record before power-off |
 | L2p | Perceived shutdown | Bird accepts the shutdown action | Backlight off |
 | L3 | Content launch | evdev timestamp of the launching press | First content frame presented (DRM flip after the provider's first commit) |
@@ -2632,6 +2629,56 @@ counter median fell from 2,182.9 to 2,116.5 ms. Counter-to-usable fell from
 USB SSH returned in all eight warm boots. The populated cache remains on the
 test unit. The single cold pair leaves cold latency and release promotion
 open.
+
+### 12.10 Application readiness and fixed hardware (2026-12-11)
+
+ROCKNIX recompiles its hardware database into volatile storage on each
+boot so local rule changes are always picked up. The Stage 12 candidate
+reuses the compiled result for identical inputs (see [active path](ACTIVE_PATH.md)).
+The boot report now times the actual application contract separately from
+the menu and storage. It also surfaces individual autostart failures.
+The control reported a healthy systemd unit despite failures in setup
+and audio. Fixed setup now tolerates optional arguments and releases its
+lock correctly. Boot audio restores the saved volume and mute state without
+rewriting settings. The selected DTB determines whether HDMI routing code
+is included.
+
+USB reboot screening on the RG34XX-SP, kernel 7.0.11, installed
+`v6.23-stage12-tier1`, manifest
+`d6e95eb33c840fd4adc89812b3b28e7f17317534385691babb55c115b905b4ff`.
+Temporary service overrides exercised the helpers, leaving the immutable
+release unchanged. Each row uses distinct boots with a 13 s settle.
+Medians in ms from kernel start, except hwdb which is service duration.
+Application timestamps have 10 ms resolution.
+
+| Scenario | n | Input | Usable | Storage | hwdb | Application (range) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Installed control | 10 | 258 | 264.5 | 1956 | 2417 | 9570 (9460–9770) |
+| Warm hwdb alone | 5 | 260 | 265 | 1977 | 509 | 7860 (7750–7970) |
+| Warm + setup and audio, runtime routing | 10 | 258.5 | 262 | 1962.5 | 540 | 7690 (7480–7960) |
+| Warm + setup and audio, panel build | 5 | 257 | 265 | 1958 | 531 | 7700 (7470–7800) |
+
+The initial miss, damaged cache and fresh panel fill reached application
+readiness at 9670, 9510 and 9310 ms respectively. All 33 boots produced
+the same 12,532,117-byte database and both expected tablet properties.
+The cached blob occupied 2,246,296 bytes. The panel runs retained 80%
+volume, mute, speaker and monitor, switch-on-connect and unchanged settings
+bytes and mtime. No autostart step failed in those runs. Removed the test
+overrides and cache and rebooted to the installed control.
+
+This measures the prerequisite for early queued launches. First game
+frame, return, shutdown, HDMI hardware and the canonical mount-time wiring
+still need a separate physical gate. The new manifest path requires a
+canonical release. No promotion or change in boot authority.
+
+**SD boot slot.** In control boot `788ef5f7-2e00-406b-889e-43e8c5106be6`
+the controller logged at 201.959 ms, SDXC at 249.629 ms, mmcblk0 at
+250.383 ms and partitions at 253.556 ms. This overlaps other work,
+including the path to the 271 ms usable frame. The [host candidate](kernel/rocknix/trim/README.md#sd-only-boot-slot-experiment)
+restricts TF1 to SD memory. Measure controller to partitions, usable,
+storage and application times on both display trees and multiple cards
+before admitting new DTB hashes. Keep live card initialization and verify
+card replacement, second-slot access and Wi-Fi. No SD saving claimed.
 
 ## Candidate report gate
 

@@ -54,24 +54,15 @@ boot-snapshot, complete-toolset, content-shell, fixed-autostart, fixed-session,
 fixed-housekeeping, fixed-application-profile, fixed-performance and warm-
 manager batches passed their RG34XX-SP gates. The manager experiments proved
 that on-demand seatd and post-coldplug udevd exit move work into content launch,
-so both remain warm. HDMI and Bluetooth remain unchanged; retention or removal
-of either is an explicit later product decision.
+so both remain warm. Current builds default to the panel-only DTB. Use
+`--hdmi` to include HDMI.
 
-Optimization is lexicographic: honest usable menu first; navigation plus every
-launch, close and interactive return second; calibrated battery life third;
-memory/storage fourth. Interaction and battery use measured fixed-consumer
-decisions rather than an all-warm or all-cold rule. A launch-critical process
-may remain prepared when its latency benefit is material; unrelated residency
-requires a measured energy justification and may be quiesced only inside the
-frozen boot/interaction margins.
-
-The operational tie-break is temporal. While a requested navigation, launch,
-switch, close or menu-return transition is active, responsiveness wins and
-noncritical cleanup is deferred. Once responsive ownership is established and
-no action is pending, battery wins and the system should converge promptly to
-its lowest practical idle state. Small precomputed or cached state may remain
-when its measured common-action benefit justifies idle energy; entire generic
-services do not remain warm by default.
+[Stage 12](ROADMAP.md#stage-12--fastest-os-program-defined-2026-12-11) puts
+latency first across boot to an interactive menu, navigation, launch, return
+and shutdown. Memory comes second and battery third. Keep launch-critical
+services warm when measurements show that starting them on demand adds
+latency. Defer noncritical cleanup until the transition has completed.
+Neither memory nor battery work may make a transition slower.
 
 ## Authority
 
@@ -865,16 +856,11 @@ published scope without rewriting shared history. The commit did not make
    `bird-release-loader.sh`, not the mutable top-level compatibility hook. The
    loader requires the exact `bird_release` selector, validates the complete
    release and its manifest-listed versioned `post-flash.sh`, then sources that
-   hook. The hook transactionally records the boot attempt, revalidates every
-   runtime file it will expose, binds the release's `mount-storage.sh` and
-   `bird/` tree over the fixed boot targets, mounts p6 and binds the pinned
-   `SYSTEM` image into ROCKNIX's normal handoff. Once those exact binds and the
-   launcher's honest input-open framebuffer barrier both exist, the hook
-   transactionally commits that release's boot health. A later user refresh or
-   reboot from an already-usable menu is therefore never charged as a failed
-   full-stack attempt. Previous initramfs images keep
-   their original top-level hook, so changing the extlinux selector is the only
-   runtime activation boundary. The selected mount helper then publishes the
+   hook. The hook mounts p6, revalidates the release runtime, binds its
+   `mount-storage.sh` and `bird/` tree over the fixed targets and exposes
+   the pinned `SYSTEM` image for the ROCKNIX handoff. Verification failure
+   records a diagnostic and stops. There is no boot-attempt journal or
+   alternate boot selector. The selected mount helper publishes the
    fixed ROM/BIOS view. The replacement launcher now executes from the selected
    immutable `/flash/bird` tree and is neither copied nor rewritten on p6.
    Remaining compatibility files copied into the writable storage image have
@@ -895,15 +881,24 @@ published scope without rewriting shared history. The commit did not make
    first-frame readiness against child exit and uses bounded local recovery for
    recoverable startup failures. A usable early launcher may complete an
    authoritative content, shutdown or PortMaster handoff before
-   the supervisor exists. In that case only the conjunction of
-   the fresh interactive-frame
-   marker and an exact atomically published action is accepted as boot health;
-   the release-scoped attempt reset must become durable before the action is
-   consumed. A failed reset leaves the action intact for a supervisor retry.
+   the supervisor exists. The supervisor recognizes a completed early boot
+   from the interactive marker and exact action record. Handoff dispatch
+   validates the single-line action and consumes it before starting content.
 7. **Application contract:** retained ROCKNIX setup continues asynchronously.
    Its final export publishes a revisioned ready marker only after every
    required profile and link is validated. A queued selection remains intact
    when that contract cannot be completed.
+
+   The Stage 12 source candidate keeps the stock hwdb service ordering.
+   `mount-storage.sh` stages a boot-local drop-in for `bird-hwdb.sh` unless
+   a user unit or drop-in directory exists. A cache hit requires the same
+   verified release manifest and writable rule names and contents. The
+   helper checks the compressed data against an ext4 SHA-256 record, decodes
+   it into tmpfs and publishes the complete database by rename. Missing,
+   changed or damaged inputs run the stock compiler. A successful rebuild
+   can populate the cache in the background after the application contract.
+   `bird-volume.sh boot` prepares the audio sink while keeping the saved
+   level, mute state and content-time jack reconciliation separate.
 8. **Content session:** `run-content.sh` maps the cached content identity to the
    pinned ROCKNIX provider, joins only the services needed by that selection
    and places the complete foreground tree inside one enforceable session
@@ -953,12 +948,13 @@ published scope without rewriting shared history. The commit did not make
    that interval it preserves at most one cancellable power or lid-close intent
    and never starts an overlapping helper.
    Optional networking is released only for direct PortMaster.
-10. **Shutdown:** systemd retains ordered shutdown. The birdOS configuration
-    checkpoint is an atomic, verified transaction and reports failure instead
-    of publishing a false successful checkpoint. The supervisor bounds only the
-    nonblocking systemd client to three seconds and resumes the launcher if the
-    request was not accepted; accepted requests continue through ordinary
-    ordered systemd shutdown. The real p6 data mount lives at `/run/bird-data`,
+10. **Shutdown:** the Stage 12 supervisor blanks the backlight, boosts the
+    CPU, runs the bounded configuration checkpoint and requests a single-force
+    systemd poweroff or reboot. The previous checkpoint survives a failed
+    save. A refused dispatch relights the screen and resumes the launcher.
+    The developer flag `Bird/dev/ordered-shutdown` on BIRD-DATA selects the
+    ordered target path. Both modes retain systemd's final filesystem
+    teardown. The real p6 data mount lives at `/run/bird-data`,
     outside the `/storage` loop filesystem backed by a file on p6. A bind alias
     publishes it at `/storage/bird-data`, permitting shutdown to unmount nested
     aliases, then the loop filesystem, and finally p6 without a mount/backing-

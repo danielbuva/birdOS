@@ -157,7 +157,9 @@ USB network and no SSH. `setup --remove` deletes it.
 - `ssh [command]` and `reboot` use the running device at `10.55.0.1`.
   SSH and log copies use the Mac's USB address `10.55.0.2`.
 - `snapshot` prints the boot ID, release, readiness markers, failed units,
-  runtime file binds, and current launcher and USB logs in one SSH request.
+  failed Bird autostart steps, runtime file binds, and current launcher and USB
+  logs in one SSH request. The coordinator continues past individual failures,
+  so a clean systemd summary alone can miss setup or audio errors.
   Use `logs [DEST]` to copy the persistent log directory.
 - `try FILE...`: run edited `stock-root` scripts now, until the next reboot. The
   installed release does not change.
@@ -233,6 +235,11 @@ resolution just before publication. This is a prerequisite for first launch,
 not a content frame. The collector never waits for that marker. If any valid
 boot lacks a complete marker, the report omits that metric for the series
 and retains the early timings. Use a longer `--settle` for that comparison.
+
+Boot samples also record `failed_autostart_steps` from the current
+`/var/log/boot.log`. The report prints those failures and failed systemd
+units alongside the timings. Check both before accepting a run. These
+diagnostics do not change which early milestones were measured.
 
 Each file must describe one build and one scenario.
 Samples carry the installed manifest digest where available, so two
@@ -485,7 +492,8 @@ Use the complete production workflow for changes involving:
   KOReader/imported provider bytes;
 - pinned external-input or toolchain identity;
 - deployment, archive, retirement, or complete-release schema behavior;
-- adding or removing a deployed manifest path;
+- adding or removing a deployed manifest path, including the Stage 12
+  `bird/bird-hwdb.sh` helper;
 - changing the external-input record set;
 - any source path the development classifier cannot safely map.
 
