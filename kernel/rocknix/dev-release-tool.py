@@ -1831,6 +1831,7 @@ def validate_component_sources(root: pathlib.Path, groups: set[str]) -> None:
                 "kernel/rocknix/stock-root/bird-early.sh",
                 "kernel/rocknix/stock-root/bird-card-mode.sh",
                 "launcher/bird-card-keys.c",
+                "launcher/bird-fat-check.c",
                 "kernel/rocknix/stock-root/bird-release-loader.sh",
                 "firmware/normalize-newc.py",
                 "firmware/generate-launcher-bootlogo.py",
@@ -1914,6 +1915,7 @@ def component_fingerprints(
                 "kernel/rocknix/stock-root/bird-early.sh",
                 "kernel/rocknix/stock-root/bird-card-mode.sh",
                 "launcher/bird-card-keys.c",
+                "launcher/bird-fat-check.c",
                 "kernel/rocknix/stock-root/bird-release-loader.sh",
                 "firmware/normalize-newc.py",
                 "firmware/generate-launcher-bootlogo.py",
@@ -1976,6 +1978,7 @@ def classify_path(path: str) -> tuple[str, set[str]]:
         "kernel/rocknix/stock-root/bird-early.sh",
         "kernel/rocknix/stock-root/bird-card-mode.sh",
         "launcher/bird-card-keys.c",
+        "launcher/bird-fat-check.c",
         "kernel/rocknix/stock-root/bird-release-loader.sh",
         "firmware/normalize-newc.py",
     }:

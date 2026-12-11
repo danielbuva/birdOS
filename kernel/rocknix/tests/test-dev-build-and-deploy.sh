@@ -129,6 +129,7 @@ for SOURCE_PATH in \
 	launcher/bird-input-tester.c \
 	launcher/bird-pidwait.c \
 	launcher/bird-card-keys.c \
+	launcher/bird-fat-check.c \
 	launcher/bird-powerstate.c \
 	launcher/bird-device-contract.h \
 	launcher/catalog.generated.h \

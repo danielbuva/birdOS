@@ -25,7 +25,7 @@ usage:
 COMPONENT is one of:
   final-launcher early-launcher bird-pidwait bird-powerstate
   bird-fixed-controls bird-mpv-controls bird-input-tester
-  bird-card-keys
+  bird-card-keys bird-fat-check
 EOF
 }
 
@@ -217,6 +217,11 @@ compile_worker() {
 			STATIC_ERROR='card-mode key helper is not static AArch64'
 			INTERP_ERROR='card-mode key helper unexpectedly has an interpreter'
 			;;
+		bird-fat-check)
+			SOURCE_PATH=$ROOT/launcher/bird-fat-check.c
+			STATIC_ERROR='card file-name check is not static AArch64'
+			INTERP_ERROR='card file-name check unexpectedly has an interpreter'
+			;;
 		bird-input-tester)
 			SOURCE_PATH=$ROOT/launcher/bird-input-tester.c
 			INCLUDE_LAUNCHER=1
@@ -269,7 +274,7 @@ case "$1" in
 esac
 
 case "$COMPONENT" in
-	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-card-keys) ;;
+	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-card-keys|bird-fat-check) ;;
 	*) fail "unknown Bird local binary component: $COMPONENT" ;;
 esac
 [ -n "$OBJECT" ] && [ -n "$OUTPUT" ] || fail 'empty object or output path'

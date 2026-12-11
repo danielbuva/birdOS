@@ -53,8 +53,9 @@ Status and dry runs remain read-only and do not require changing drivers.
 macOS 27 and newer are the exception: they cannot load that driver, so the FSKit
 mount is accepted. The defect is still there. On 2026-12-10 macOS 27.2.1 wrote
 five duplicate short names into Spotlight's index on BIRD, although more than
-1,000 updates on disk images had produced none. After every write to the card,
-unmount BIRD and run `sudo python3 firmware/check-fat-names.py` on its partition
+1,000 updates on disk images had produced none. Card mode checks for this when
+the Mac ejects the card. After writing a card in a reader instead, unmount BIRD
+and run `sudo python3 firmware/check-fat-names.py` on its partition
 device. It only reads. Do not boot a card that reports `DUP`.
 If macOS returns `Operation not permitted` after administrator authorization,
 run the check from a terminal with Full Disk Access.
@@ -106,7 +107,9 @@ USB network and no SSH. `setup --remove` deletes it.
 - `card`: reboot with a solid blue screen and the whole card on the Mac, for the
   ordinary deploy commands. On macOS 26, remount `BIRD` as
   described above first.
-- `eject`: hand the card back. The device restarts. Always eject before pulling
+- `eject`: hand the card back. The device checks BIRD for duplicate short names
+  itself, so no password is needed. If it finds one it turns red and returns the
+  card to the Mac instead of booting. Otherwise the device restarts. Always eject before pulling
   the cable; a pulled cable powers the device off 15 seconds later.
 
 If the installed release does not boot, hold L2 and R2 while powering on to get

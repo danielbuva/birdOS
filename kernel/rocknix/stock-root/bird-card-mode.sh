@@ -18,6 +18,7 @@ UDC_ROOT=${BIRD_CARD_UDC_ROOT:-/sys/class/udc}
 BLOCK_ROOT=${BIRD_CARD_BLOCK_ROOT:-/sys/block}
 FRAMEBUFFER=${BIRD_CARD_FRAMEBUFFER:-/dev/fb0}
 KEYS=${BIRD_CARD_KEYS:-/opt/bird/bird-card-keys}
+FATCHECK=${BIRD_CARD_FATCHECK:-/opt/bird/bird-fat-check}
 KMSG=${BIRD_CARD_KMSG:-/dev/kmsg}
 HOST_WAIT=${BIRD_CARD_HOST_WAIT:-120}
 UNPLUG_WAIT=15
@@ -93,9 +94,10 @@ release_card() {
 	return 0
 }
 
-# The panel has no text path this early. A solid blue screen means card mode.
-show_card_mode() {
-	printf '\240\100\000\000' >"$RUN/card-a" || return 0
+# The panel has no text path this early. A solid blue screen means card mode,
+# and red means the computer left duplicate file names on BIRD.
+show_color() {
+	printf "$1" >"$RUN/card-a" || return 0
 	DOUBLE=0
 	while [ "$DOUBLE" -lt 20 ]; do
 		$BUSYBOX cat "$RUN/card-a" "$RUN/card-a" >"$RUN/card-b" || break
@@ -146,6 +148,18 @@ start_gadget() {
 	printf '%s\n' "$UDC" >"$GADGET/UDC"
 }
 
+# macOS can write two files under one short name. The next boot's fsck would
+# then rename a good file, so hand the card straight back instead of booting.
+# Only a proven duplicate counts: a failed check must not block the boot.
+return_duplicates() {
+	CHECK=0
+	"$FATCHECK" "$DISK" || CHECK=$?
+	note "file name check: $CHECK"
+	[ "$CHECK" -eq 1 ] || return 1
+	printf '%s\n' "$DISK" >"$GADGET/functions/mass_storage.0/lun.0/file" || return 1
+	show_color '\000\000\300\000'
+}
+
 # $1 is how to leave when no computer takes the card: reboot or poweroff.
 serve_card() {
 	CONNECTED=0
@@ -169,7 +183,11 @@ serve_card() {
 			# unreadable attribute is not an eject.
 			BACKING=$($BUSYBOX cat \
 				"$GADGET/functions/mass_storage.0/lun.0/file") || BACKING=unknown
-			[ -n "$BACKING" ] || finish ejected reboot
+			if [ -z "$BACKING" ]; then
+				return_duplicates || finish ejected reboot
+				CONNECTED=0
+				WAITED=0
+			fi
 			[ "$MISSING" -lt "$UNPLUG_WAIT" ] || finish unplugged poweroff
 		elif [ "$WAITED" -ge "$HOST_WAIT" ]; then
 			finish 'no computer connected' "$1"
@@ -183,7 +201,7 @@ serve_card() {
 enter() {
 	note 'entering'
 	release_card || finish 'card is still writable here' "$1"
-	show_card_mode
+	show_color '\240\100\000\000'
 	start_gadget || finish 'USB setup failed' "$1"
 	serve_card "$1"
 }

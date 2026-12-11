@@ -215,6 +215,11 @@ CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
 	--build bird-card-keys --object "$WORK/bird-card-keys.o" \
 	--output "$PAYLOAD/opt/bird/bird-card-keys"
 
+CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
+	sh "$ROOT/kernel/rocknix/build-bird-local-binary.sh" \
+	--build bird-fat-check --object "$WORK/bird-fat-check.o" \
+	--output "$PAYLOAD/opt/bird/bird-fat-check"
+
 # Inject three fixed calls into the pinned upstream init. Bird starts after the
 # special filesystems exist. After prepare_sysroot moves the complete storage
 # tree below /sysroot, init gives Bird a bounded opportunity to retain it. The
@@ -347,6 +352,8 @@ cmp "$PAYLOAD/bird-card-mode.sh" "$VERIFY/bird-card-mode.sh" || \
 	fail 'verified card mode changed'
 cmp "$PAYLOAD/opt/bird/bird-card-keys" "$VERIFY/opt/bird/bird-card-keys" || \
 	fail 'verified card-mode key helper changed'
+cmp "$PAYLOAD/opt/bird/bird-fat-check" "$VERIFY/opt/bird/bird-fat-check" || \
+	fail 'verified card file-name check changed'
 cmp "$LAUNCHER" "$VERIFY/opt/bird/bird-launcher" || \
 	fail 'verified early launcher changed'
 if [ "$EARLY_STATIC_ASSET_BYTES" -eq 852848 ]; then
