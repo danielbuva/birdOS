@@ -172,6 +172,24 @@ Themes: the visible regions are no longer hard-coded. Each theme in
 regions, the launcher's copy table and the page's packing from it (see
 `themes/README.md`). `theme.tsv` names the theme the picture was packed for.
 
+## Add-ons: adding what you skipped
+
+Every option that adds anything is a pack, including HDMI (`dtb-hdmi-on`, a
+pack holding the HDMI-on DTB at `boot/dtb-hdmi-on.dtb`). So adding something
+later never needs a reinstall:
+
+1. On the page, **Add to my card** and open the card's `BIRD/bird-config.json`.
+2. Everything already on the card is shown ticked and locked; tick what to add
+   (requirements still apply, so PortMaster brings Wi-Fi).
+3. The zip holds only the packs the card lacks, the merged `bird-config.json`,
+   and game folders for newly added systems. Copy `BIRD/` over the card's BIRD
+   drive.
+
+The page warns when the card's release differs from the published packs'
+release, since a pack only works with the release it was built for. Removing
+something is deleting its pack file. A custom background is a build input, so
+it isn't offered as an add-on.
+
 ## Device contract (not implemented yet)
 
 Latency first: a pack must cost nothing at boot whether present or absent.

@@ -18,7 +18,7 @@
      "packs": ["bluetooth"], "status": "untested"},
     {"id": "hdmi", "group": "hardware", "name": "HDMI output",
      "desc": "Mirror to a TV over mini HDMI. Leaving it out boots with a display tree that has HDMI switched off, which skips HDMI setup (estimated at about 10 ms, not measured yet).",
-     "packs": [], "dtb": "hdmi-on", "boot_cost_ms": 10, "status": "untested"},
+     "packs": ["dtb-hdmi-on"], "dtb": "hdmi-on", "boot_cost_ms": 10, "status": "untested"},
     {"id": "usb-host", "group": "hardware", "name": "USB host (OTG)",
      "desc": "Plug gamepads, USB drives and USB audio into the USB-C port through an OTG adapter. Charging and connecting to a computer work without it.",
      "packs": ["usb-host"], "status": "untested"},
@@ -65,11 +65,13 @@
     "compat32": ["usr/lib32", "usr/bin/retroarch32", "usr/bin/box64", "usr/share/box64"],
     "mpv": ["usr/bin/mpv", "usr/config/mpv", "etc/mpv"],
     "usb-host": ["usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/drivers/usb/host/ehci-hcd.ko", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/drivers/usb/host/ehci-platform.ko", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/drivers/usb/host/ohci-hcd.ko", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/drivers/usb/host/ohci-platform.ko", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/drivers/usb/storage/usb-storage.ko", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/drivers/usb/storage/uas.ko", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/drivers/scsi/scsi_mod.ko", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/drivers/scsi/scsi_common.ko", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/drivers/scsi/sd_mod.ko", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/drivers/hid/usbhid/usbhid.ko", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/sound/usb/snd-usb-audio.ko", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/sound/usb/snd-usbmidi-lib.ko", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/sound/core/snd-hwdep.ko", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/sound/core/snd-ump.ko", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/sound/core/snd-rawmidi.ko", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/drivers/usb/mon/usbmon.ko"],
+    "dtb-hdmi-on": [],
     "koreader": []
   },
   "external_pack_bytes": {
     "koreader": 108544222,
-    "usb-host": 1500000
+    "usb-host": 1500000,
+    "dtb-hdmi-on": 49090
   },
   "presets": [
     {"id": "ultra-minimal", "name": "Ultra minimal",

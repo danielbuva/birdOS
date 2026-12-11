@@ -395,7 +395,9 @@
    "group": "hardware",
    "name": "HDMI output",
    "desc": "Mirror to a TV over mini HDMI. Leaving it out boots with a display tree that has HDMI switched off, which skips HDMI setup (estimated at about 10 ms, not measured yet).",
-   "packs": [],
+   "packs": [
+    "dtb-hdmi-on"
+   ],
    "dtb": "hdmi-on",
    "boot_cost_ms": 10,
    "status": "untested",
@@ -621,6 +623,9 @@
   },
   "drastic": {
    "bytes": 20201185
+  },
+  "dtb-hdmi-on": {
+   "bytes": 49090
   },
   "koreader": {
    "bytes": 108544222

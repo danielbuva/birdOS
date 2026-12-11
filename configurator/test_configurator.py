@@ -47,7 +47,8 @@ class Catalog(unittest.TestCase):
 
     def test_hdmi_is_a_dtb_choice_left_out_of_small_presets(self):
         self.assertEqual(self.by_id["hdmi"]["dtb"], "hdmi-on")
-        self.assertEqual(self.by_id["hdmi"]["packs"], [])
+        # Delivered as a tiny DTB pack so it can be added to a card later.
+        self.assertEqual(self.by_id["hdmi"]["packs"], ["dtb-hdmi-on"])
         presets = {p["id"]: p["options"] for p in self.model["presets"]}
         for small in ("ultra-minimal", "minimal", "standard"):
             self.assertNotIn("hdmi", presets[small])
@@ -133,6 +134,20 @@ class Packs(unittest.TestCase):
             self.assertEqual(header[:3], ["birdpack\t1", "id\tcore-snes9x", "release\ttest-1"])
             self.assertTrue(header[3].startswith("usr/lib/libretro/snes9x_libretro.so\t1004\t"))
             self.assertFalse((tmp / "x/usr/lib/libretro/mgba_libretro.so").exists())
+
+    def test_build_hdmi_dtb_pack(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            (tmp / "system").mkdir()
+            dtb = tmp / "dtb.img"
+            dtb.write_bytes(b"\xd0\x0d\xfe\xed" + b"d" * 100)
+            out = tmp / "out"
+            subprocess.run([sys.executable, str(HERE / "build-packs.py"), "--system-root", str(tmp / "system"),
+                            "--release", "test-1", "--out", str(out), "--only", "dtb-hdmi-on",
+                            "--hdmi-dtb", str(dtb)], check=True, capture_output=True)
+            subprocess.run(["unsquashfs", "-d", str(tmp / "x"), str(out / "dtb-hdmi-on.birdpack")],
+                           check=True, capture_output=True)
+            self.assertEqual((tmp / "x/boot/dtb-hdmi-on.dtb").read_bytes(), dtb.read_bytes())
 
 
 if __name__ == "__main__":

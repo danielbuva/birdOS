@@ -7,7 +7,7 @@ for decompression speed: packs are mounted on first use, never at boot.
 
 Usage (on the Mac, after a release build):
   configurator/build-packs.py --system-root DIR --release ID --out DIR \
-      [--koreader-archive KOReader.zip]
+      [--koreader-archive KOReader.zip] [--hdmi-dtb dtb.img]
 
 --system-root is an unpacked SYSTEM tree (unsquashfs -d DIR SYSTEM).
 The resulting directory is uploaded as release assets next to the base image;
@@ -84,6 +84,7 @@ def main() -> int:
     ap.add_argument("--release", required=True)
     ap.add_argument("--out", type=pathlib.Path, required=True)
     ap.add_argument("--koreader-archive", type=pathlib.Path)
+    ap.add_argument("--hdmi-dtb", type=pathlib.Path, help="HDMI-on DTB for the dtb-hdmi-on add-on pack")
     ap.add_argument("--base-image", type=pathlib.Path, help="base card image to record in the manifest")
     ap.add_argument("--mksquashfs", default=shutil.which("mksquashfs") or "mksquashfs")
     ap.add_argument("--only", nargs="*", help="build only these pack ids")
@@ -104,6 +105,11 @@ def main() -> int:
                 print("skip koreader: no --koreader-archive", file=sys.stderr)
                 continue
             extra["storage/bird-packs/koreader/" + args.koreader_archive.name] = args.koreader_archive
+        if pid == "dtb-hdmi-on":
+            if not args.hdmi_dtb:
+                print("skip dtb-hdmi-on: no --hdmi-dtb", file=sys.stderr)
+                continue
+            extra["boot/dtb-hdmi-on.dtb"] = args.hdmi_dtb
         files = pack_files(args.system_root, prefixes) if prefixes else []
         if prefixes and not files:
             raise SystemExit(f"pack {pid}: nothing in {args.system_root} matches {prefixes}")

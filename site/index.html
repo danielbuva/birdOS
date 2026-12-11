@@ -86,6 +86,13 @@
   .btn[disabled] { opacity: .5; cursor: progress; }
   #status { font-size: .85rem; color: var(--muted); flex-basis: 100%; }
   #status:empty { display: none; }
+  .modes { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; margin: 0 0 1rem; }
+  .modes button { font: inherit; border: 0; background: var(--card); color: var(--fg); padding: .45rem .9rem; cursor: pointer; }
+  .modes button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  @media (prefers-color-scheme: dark) { .modes button[aria-pressed="true"] { color: #0b1530; } }
+  .addon-load { margin-bottom: 1rem; }
+  .addon-load[hidden], .presets[hidden], #background[hidden] { display: none; }
+  .pill.owned { color: var(--accent); }
   .bg-modes { display: flex; gap: 1.25rem; margin: .2rem 0 .7rem; flex-wrap: wrap; }
   .bg-modes label { display: flex; gap: .4rem; align-items: center; cursor: pointer; }
   .bg-preview { position: relative; border-radius: 8px; overflow: hidden; border: 1px solid var(--line);
@@ -111,8 +118,20 @@
   </section>
 
   <h2 class="section">Build your card</h2>
-  <p class="lede">Start from a preset, then add or remove anything. You only download what you pick,
+  <div class="modes" role="group" aria-label="What are you doing">
+    <button type="button" id="mode-new" aria-pressed="true">New card</button>
+    <button type="button" id="mode-add" aria-pressed="false">Add to my card</button>
+  </div>
+  <p class="lede" id="lede-new">Start from a preset, then add or remove anything. You only download what you pick,
     and anything you leave out never loads on the device.</p>
+  <section class="card addon-load" id="addon-load" hidden>
+    <h3>Add to my card</h3>
+    <p class="meta" style="margin-bottom:.7rem">Skipped something? Open <strong>bird-config.json</strong> from your card's BIRD drive.
+      Everything already on the card is shown locked, and the download holds only what you add, so there's nothing to reinstall.</p>
+    <button class="btn secondary" type="button" id="addon-pick">Open bird-config.json</button>
+    <input type="file" id="addon-file" accept=".json,application/json" hidden>
+    <p class="meta" id="addon-status" aria-live="polite"></p>
+  </section>
   <p class="note">Memory, display and controls are detected on the device, so there's nothing to choose here for them.</p>
 
   <div class="presets" id="presets" role="group" aria-label="Presets"></div>
@@ -162,6 +181,8 @@
 
   var catalog = null, manifest = null, release = null;
   var byId = {}, selected = new Set(), presetId = "standard";
+  // Add-on mode: what the card already has, from its bird-config.json.
+  var addMode = false, owned = null, ownedPacks = new Set(), card = null;
 
   function $(id) { return document.getElementById(id); }
   function el(tag, attrs, text) {
@@ -205,7 +226,7 @@
     return catalog.options.filter(function (o) { return o.requires.indexOf(id) >= 0; });
   }
   function closureRemove(id, removed) {
-    if (!selected.has(id)) return;
+    if (!selected.has(id) || (owned && owned.has(id))) return;
     selected.delete(id);
     if (removed) removed.push(id);
     dependents(id).forEach(function (o) { closureRemove(o.id, removed); });
@@ -241,9 +262,15 @@
     return manifest && manifest.base ? manifest.base.bytes : Math.round(catalog.sizes.base * LZ4_RATIO);
   }
   function totals(set) {
-    var dl = baseBytes(), installed = catalog.sizes.base;
-    packsFor(set).forEach(function (p) { dl += packBytes(p); installed += catalog.packs[p].bytes; });
+    var dl = addMode ? 0 : baseBytes(), installed = catalog.sizes.base;
+    packsFor(set).forEach(function (p) {
+      installed += catalog.packs[p].bytes;
+      if (!addMode || !ownedPacks.has(p)) dl += packBytes(p);
+    });
     return { download: dl, installed: installed };
+  }
+  function newPacks(set) {
+    return Array.from(packsFor(set)).filter(function (p) { return !ownedPacks.has(p); }).sort();
   }
   // Size an option adds on its own given everything else already selected.
   function marginal(o) {
@@ -281,7 +308,9 @@
       if (!opts.length) return;
       var card = el("section", { "class": "card" });
       var h = el("h3", null, g.name);
-      var usable = opts.filter(function (o) { return o.status === "supported" || o.status === "untested"; });
+      var usable = opts.filter(function (o) {
+        return (o.status === "supported" || o.status === "untested") && !(owned && owned.has(o.id));
+      });
       var allOn = usable.every(function (o) { return selected.has(o.id); });
       var all = el("button", { type: "button" }, allOn ? "None" : "All");
       all.addEventListener("click", function () {
@@ -293,19 +322,21 @@
       card.append(h);
       opts.forEach(function (o) {
         var planned = o.status === "planned", included = o.status === "included";
-        var row = el("label", { "class": "opt" + (planned || included ? " disabled" : "") });
+        var have = !!(owned && owned.has(o.id));
+        var row = el("label", { "class": "opt" + (planned || included || have ? " disabled" : "") });
         var cb = el("input", { type: "checkbox" });
-        cb.checked = included || selected.has(o.id);
-        cb.disabled = planned || included;
+        cb.checked = included || have || selected.has(o.id);
+        cb.disabled = planned || included || have;
         cb.addEventListener("change", function () { toggle(o.id, cb.checked); });
         var name = el("span", { "class": "name" }, o.name);
         if (o.status === "untested") name.append(el("span", { "class": "pill", title: "Ships in ROCKNIX but birdOS hasn't tested it on the device yet" }, "untested"));
         if (planned) name.append(el("span", { "class": "pill soon" }, "coming soon"));
         if (included) name.append(el("span", { "class": "pill soon" }, "always on"));
+        if (have) name.append(el("span", { "class": "pill owned" }, "on your card"));
         var bytes = marginal(o), own = o.packs.reduce(function (s, p) { return s + packBytes(p); }, 0);
         var sharers = sharedWith(o);
         var sz = el("span", { "class": "sz", title: sharers.length ? "Counted once with " + names(sharers) : "" },
-          planned ? "" : included ? "in base" : o.boot_cost_ms ? "+" + o.boot_cost_ms + " ms boot" : bytes ? "+" + size(bytes) : own ? size(own) + ", shared" : "tiny");
+          planned ? "" : included ? "in base" : have ? "" : o.boot_cost_ms ? "+" + o.boot_cost_ms + " ms boot" : bytes ? "+" + size(bytes) : own ? size(own) + ", shared" : "tiny");
         var desc = el("span", { "class": "desc" }, o.desc);
         if (o.requires.length) desc.append(el("span", { "class": "needs" }, " Needs " + names(o.requires) + "."));
         if (sharers.length && !bytes && own) desc.append(el("span", { "class": "needs" }, " Shares its download with " + names(sharers) + ", so it adds nothing extra."));
@@ -331,6 +362,7 @@
   }
 
   function render() {
+    if (addMode) return renderAdd();
     var exact = matchingPreset();
     if (exact) presetId = exact.id;
     renderPresets();
@@ -593,7 +625,74 @@
     return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
   }
 
+  function addedOptions() {
+    return catalog.options.filter(function (o) { return selected.has(o.id) && !(owned && owned.has(o.id)); });
+  }
+  function renderAdd() {
+    renderGroups();
+    $("download").disabled = !owned || !addedOptions().length;
+    if (!owned) {
+      $("sum-size").textContent = "Open your card's settings";
+      $("sum-detail").textContent = "Add-ons need bird-config.json from the BIRD drive";
+      return;
+    }
+    var added = addedOptions(), t = totals(selected);
+    $("sum-size").textContent = added.length ? (manifest ? "" : "About ") + size(t.download) + " add-on" : "Nothing added yet";
+    $("sum-detail").textContent = added.length ? "Adds " + names(added.map(function (o) { return o.id; })) : "Tick anything to add it to your card";
+  }
+  function setAddMode(on) {
+    addMode = on;
+    $("mode-new").setAttribute("aria-pressed", String(!on));
+    $("mode-add").setAttribute("aria-pressed", String(on));
+    $("addon-load").hidden = !on;
+    $("lede-new").hidden = on;
+    $("presets").hidden = on;
+    $("background").hidden = on;
+    $("changes").textContent = "";
+    if (on) {
+      history.replaceState(null, "", location.pathname + location.search + "#add");
+      if (owned) selected = new Set(owned);
+    } else {
+      owned = null; ownedPacks = new Set(); card = null; $("addon-status").textContent = "";
+      fromHash();
+      return;
+    }
+    render();
+  }
+  function loadCardConfig(text) {
+    var cfg = JSON.parse(text);
+    if (cfg.schema !== 1 || !Array.isArray(cfg.options)) throw new Error("not a birdOS bird-config.json");
+    var known = cfg.options.filter(function (i) { return byId[i]; });
+    card = cfg;
+    owned = new Set(known);
+    ownedPacks = new Set(cfg.packs || []);
+    selected = new Set(known);
+    var msg = "Loaded: " + known.length + " options on your card" + (cfg.release ? ", release " + cfg.release : "") + ".";
+    if (manifest && cfg.release && cfg.release !== manifest.release)
+      msg += " Add-ons here are built for " + manifest.release + ". Update the card to that release first, because packs only work with the release they were built for.";
+    $("addon-status").textContent = msg;
+    render();
+  }
+
   function readme(sel, packs) {
+    if (addMode) {
+      var add = [
+        "birdOS add-on for the Anbernic RG34XX-SP",
+        "",
+        "Release: " + (manifest ? manifest.release : "not published yet"),
+        "",
+        "Copy the contents of the BIRD folder in this zip to your card's BIRD drive",
+        "and let it replace bird-config.json. Nothing gets reinstalled: new packs load",
+        "the first time something needs them.",
+        ""
+      ];
+      if (packs.indexOf("dtb-hdmi-on") >= 0) add.push("HDMI switches on at the next boot.", "");
+      if (sel.has("rom-folders")) add.push("New game folders are in GAMES/roms; copy them to the GAMES drive.", "");
+      add.push("Adds:");
+      addedOptions().forEach(function (o) { add.push("  - " + o.name); });
+      add.push("", "To remove something later, delete its file from BIRD/bird-packs.");
+      return add.join("\n") + "\n";
+    }
     var lines = [
       "birdOS card for the Anbernic RG34XX-SP",
       "",
@@ -621,18 +720,24 @@
     var btn = $("download"), status = $("status");
     btn.disabled = true;
     var sel = new Set(selected), packs = Array.from(packsFor(sel)).sort();
-    var entries = [], d = diffFromPreset();
+    var fetchPacks = addMode ? newPacks(sel) : packs;
+    var entries = [], d = addMode ? { add: [], del: [] } : diffFromPreset();
     var config = {
-      schema: 1, release: manifest ? manifest.release : null, preset: presetId, add: d.add, remove: d.del,
-      background: bg.mode === "custom" && bg.img ? "bird-theme" : "default",
+      schema: 1, release: manifest ? manifest.release : (card && card.release) || null,
+      preset: addMode && card ? card.preset : presetId,
+      add: addMode && card ? (card.add || []).concat(addedOptions().map(function (o) { return o.id; })) : d.add,
+      remove: addMode && card ? card.remove || [] : d.del,
+      background: addMode && card ? card.background || "default" : bg.mode === "custom" && bg.img ? "bird-theme" : "default",
       dtb: catalog.options.some(function (o) { return o.dtb === "hdmi-on" && sel.has(o.id); }) ? "hdmi-on" : "hdmi-off",
       options: catalog.options.filter(function (o) { return sel.has(o.id); }).map(function (o) { return o.id; }),
       packs: packs
     };
-    entries.push({ name: "README.txt", data: readme(sel, packs) });
+    entries.push({ name: "README.txt", data: readme(sel, fetchPacks) });
     entries.push({ name: "BIRD/bird-config.json", data: JSON.stringify(config, null, 1) + "\n" });
     if (sel.has("rom-folders")) {
-      catalog.options.forEach(function (o) { if (sel.has(o.id) && o.folder) entries.push({ name: "GAMES/roms/" + o.folder + "/" }); });
+      catalog.options.forEach(function (o) {
+        if (sel.has(o.id) && o.folder && !(owned && owned.has(o.id))) entries.push({ name: "GAMES/roms/" + o.folder + "/" });
+      });
     }
     if (sel.has("bios-guide")) {
       var need = catalog.options.filter(function (o) { return sel.has(o.id) && o.bios.length; });
@@ -644,9 +749,9 @@
       entries.push({ name: "GAMES/bios/README.txt", data: text });
     }
 
-    var jobs = manifest ? packs.filter(function (p) { return manifest.packs[p]; }) : [];
+    var jobs = manifest ? fetchPacks.filter(function (p) { return manifest.packs[p]; }) : [];
     var i = 0;
-    var start = themeEntries().then(function (t) { entries = entries.concat(t); });
+    var start = addMode ? Promise.resolve() : themeEntries().then(function (t) { entries = entries.concat(t); });
     function next() {
       if (i >= jobs.length) return finish();
       var p = jobs[i++], info = manifest.packs[p];
@@ -665,17 +770,19 @@
       status.textContent = "Building zip…";
       var blob = makeZip(entries);
       var a = el("a", { href: URL.createObjectURL(blob),
-        download: "birdOS-" + (manifest ? manifest.release : "plan") + "-" + presetId + (d.add.length + d.del.length ? "-custom" : "") + ".zip" });
+        download: "birdOS-" + (manifest ? manifest.release : "plan") + "-" +
+          (addMode ? "addon-" + addedOptions().map(function (o) { return o.id; }).join("-").slice(0, 60)
+                   : presetId + (d.add.length + d.del.length ? "-custom" : "")) + ".zip" });
       document.body.append(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
       status.replaceChildren();
       if (!manifest) {
         status.textContent = "Saved your plan. Packs and the base image aren't published yet, so it has your choices, folders and BIOS list.";
       } else {
-        var missing = packs.filter(function (p) { return !manifest.packs[p]; });
+        var missing = fetchPacks.filter(function (p) { return !manifest.packs[p]; });
         status.append(document.createTextNode("Zip saved with " + jobs.length + (jobs.length === 1 ? " pack. " : " packs. ") +
           (missing.length ? "Not in this release yet: " + missing.join(", ") + ". " : "")));
-        if (manifest.base) status.append(document.createTextNode("Also get the base image: "),
+        if (manifest.base && !addMode) status.append(document.createTextNode("Also get the base image: "),
           el("a", { href: manifest.base.url || (RELEASES + "/download/" + manifest.release + "/" + manifest.base.file) },
              manifest.base.file + " (" + size(manifest.base.bytes) + ")"));
       }
@@ -688,6 +795,14 @@
   }
 
   initBackground();
+  $("mode-new").addEventListener("click", function () { if (addMode) setAddMode(false); });
+  $("mode-add").addEventListener("click", function () { if (!addMode) setAddMode(true); });
+  $("addon-pick").addEventListener("click", function () { $("addon-file").click(); });
+  $("addon-file").addEventListener("change", function () {
+    var f = $("addon-file").files[0];
+    if (!f) return;
+    f.text().then(loadCardConfig).catch(function (e) { $("addon-status").textContent = "Couldn't read that file: " + e.message + "."; });
+  });
   $("download").addEventListener("click", download);
   $("share").addEventListener("click", function () {
     var b = $("share");
@@ -695,7 +810,7 @@
       .then(function () { b.textContent = "Copied"; }, function () { b.textContent = "Copy the address bar"; })
       .then(function () { setTimeout(function () { b.textContent = "Copy link"; }, 1800); });
   });
-  window.addEventListener("hashchange", function () { if (catalog) fromHash(); });
+  window.addEventListener("hashchange", function () { if (catalog && !addMode) fromHash(); });
 
   var releaseP = fetch("https://api.github.com/repos/" + REPO + "/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
     .then(function (r) { return r.status === 404 ? null : r.ok ? r.json() : Promise.reject(r.status); })
@@ -713,7 +828,7 @@
     return manifestP;
   }).then(function (m) {
     manifest = m && m.schema === 1 ? m : null;
-    fromHash();
+    if (location.hash === "#add") setAddMode(true); else fromHash();
     return releaseP;
   }).catch(function () {
     $("groups").replaceChildren(el("p", { "class": "meta" }, "Couldn't load the option list. Reload to try again."));
