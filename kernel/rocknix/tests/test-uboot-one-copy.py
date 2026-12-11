@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+
+from importlib import import_module
+from pathlib import Path
+import struct
+import sys
+import unittest
+
+KERNEL = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(KERNEL / "uboot-fast"))
+one_copy = import_module("build-one-copy")
+
+TEMP = 0x44000000
+BOUND = 0x10C014D
+
+
+def kernel_frame(*, text_offset=0, image_size=0x14F0000, flags=10, magic=b"ARM\x64"):
+    image = bytearray(64)
+    struct.pack_into("<QQQ", image, 8, text_offset, image_size, flags)
+    image[56:60] = magic
+    descriptor = b"\x60\x40"
+    checksum = (one_copy.lz4.xxh32(descriptor) >> 8) & 0xFF
+    return (b"\x04\x22\x4d\x18" + descriptor + bytes([checksum])
+            + struct.pack("<I", 0x80000000 | len(image)) + image + bytes(4))
+
+
+class OneCopyTest(unittest.TestCase):
+    def test_aligned_image_preserves_linux_entry(self):
+        self.assertEqual(one_copy.validate_kernel(kernel_frame(), TEMP, BOUND), 0x14F0000)
+
+    def test_rejects_images_that_require_relocation(self):
+        for frame in (kernel_frame(text_offset=0x80000), kernel_frame(flags=2)):
+            with self.assertRaisesRegex(ValueError, "existing aligned entry"):
+                one_copy.validate_kernel(frame, TEMP, BOUND)
+
+    def test_rejects_invalid_images_and_overlap(self):
+        frame = kernel_frame()
+        with self.assertRaisesRegex(ValueError, "compressed kernel"):
+            one_copy.validate_kernel(frame, TEMP, len(frame) - 1)
+        with self.assertRaisesRegex(ValueError, "compressed kernel"):
+            one_copy.validate_kernel(frame, one_copy.LINUX_LOAD + BOUND - 1, BOUND)
+        with self.assertRaisesRegex(ValueError, "uncompressed kernel"):
+            one_copy.validate_kernel(kernel_frame(image_size=TEMP - one_copy.LINUX_LOAD + 1), TEMP, BOUND)
+        with self.assertRaisesRegex(ValueError, "ARM64 Image"):
+            one_copy.validate_kernel(kernel_frame(magic=b"oops"), TEMP, BOUND)
+        with self.assertRaisesRegex(ValueError, "LZ4"):
+            one_copy.validate_kernel(frame[:-1], TEMP, BOUND)
+
+    def test_rejects_unrecognized_base(self):
+        with self.assertRaisesRegex(ValueError, "accepted fixed-XOR"):
+            one_copy.build(bytes(one_copy.fixed_xor.EXPECTED["combined"][0]), kernel_frame())
+
+    def test_only_changes_kernel_address_in_the_accepted_fit(self):
+        base_path = KERNEL / "work/bird-fixed-xor-pair/fixed-xor-pair.bin"
+        if not base_path.is_file():
+            print("skip - accepted fixed-XOR local binary unavailable")
+            return
+        base = base_path.read_bytes()
+        candidate, _ = one_copy.build(base, kernel_frame())
+        self.assertEqual(len(base), len(candidate))
+        self.assertEqual(
+            [(index, bytes([a]), bytes([b])) for index, (a, b) in enumerate(zip(base, candidate)) if a != b],
+            [(0x456A6, b"0", b"2"), (0x456A7, b"8", b"0")],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

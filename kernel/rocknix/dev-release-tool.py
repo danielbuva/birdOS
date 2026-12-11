@@ -184,6 +184,7 @@ KNOWN_STANDALONE_HOST_TESTS = {
     # Hermetic SYSTEM builder: a canonical-release input, tested standalone.
     "test-stock-root-hermetic-system.sh",
     "test-uboot-fixed-xor-kernel-transform.py",
+    "test-uboot-one-copy.py",
     "test-fixed-xor-pair-build.py",
     "test-fixed-xor-provider.py",
     "test-fixed-xor-card-target.py",

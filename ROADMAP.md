@@ -2601,6 +2601,17 @@ the menu was usable at 268 ms and storage was ready at 1,910 ms from kernel
 start. The DRAM-cache variant built twice and remains untested on hardware.
 See the [recovery instructions](kernel/uboot-fast/README.md#recovery).
 
+The follow-up changed only the accepted fixed-XOR bootloader's kernel load
+address so the copy from the decompression buffer lands at Linux's existing
+entry address. The candidate skipped one 21,954,560-byte copy and kept USB
+SSH and all readiness markers across five warm boots of the same Tier 1
+release. The matched control and candidate medians for the pre-Linux counter
+offset were 2,293 and 2,162 ms. Kernel-to-usable medians were 266 and 262 ms,
+and storage-ready medians were 1,965 and 1,949 ms from kernel start. The
+candidate remains installed for testing. The cause of the earlier combined
+build's failure, cold boot and release acceptance remain open. See the
+[one-copy candidate](kernel/uboot-fast/README.md#one-copy-candidate).
+
 ## Candidate report gate
 
 Before editing, inspect and state the active critical path. Acquire and seal a

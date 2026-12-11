@@ -1,5 +1,42 @@
 # Fast-handoff U-Boot (Stage 12, L1a)
 
+## One-copy candidate
+
+The accepted fixed-XOR U-Boot loads the compressed kernel at `0x40080000`,
+decompresses to `0x44000000`, copies it back, then moves it to the aligned
+Linux entry at `0x40200000`. Build the two-byte candidate directly from that
+accepted image:
+
+```sh
+python3 kernel/uboot-fast/build-one-copy.py \
+  kernel/work/bird-fixed-xor-pair/fixed-xor-pair.bin \
+  PATH_TO_SELECTED_RELEASE/KERNEL \
+  kernel/work/bird-uboot-one-copy.bin
+```
+
+Extlinux now loads the compressed file at `0x40200000`, so the copy back
+from the decompression buffer puts Linux at its existing entry address.
+U-Boot skips the second copy. The builder verifies the exact accepted
+bootloader and checks that the selected LZ4 kernel fits and can run at that
+address. With Tier 1, the skipped copy is 21,954,560 bytes. The candidate
+retains the accepted serial output, firmware, Linux handoff and compressed
+input bound. Run the builder against the selected kernel before using a new
+kernel with this candidate.
+
+Use the backup, install and USB checks below. Compare matched warm boots of
+the same release with `bird-bench.py boot` and `bird-bench.py boot-clock`.
+The one-copy build uses the accepted boot clock and has no custom
+`bird,boot-ticks` properties.
+
+On 2026-12-11, five matched warm boots per image on Tier 1 brought back USB
+SSH on every candidate boot. The median pre-Linux counter offset fell from
+2,293 ms to 2,162 ms, and the median kernel-to-usable time was 266 ms before
+and 262 ms after. The installed candidate (`e739931c…`) kept Linux at
+`0x40200000` with the same kernel bytes. These measurements cover warm
+reboots. Cold power-on and formal release acceptance are pending.
+
+## Original combined candidate
+
 This directory builds a faster birdOS U-Boot from upstream v2026.01, the ROCKNIX
 H616 DRAM patch and two small birdOS patches. It replaces the hash-chained
 transform scripts for new work: the accepted resolved config is
@@ -48,8 +85,8 @@ U-Boot lives in raw sectors from byte 8192 up to the first partition (16 MiB),
 outside every filesystem. The device can rewrite it itself:
 
 ```sh
-scp bird-uboot-fast.bin firmware/bird-uboot-flash.sh root@DEVICE:/run/
-ssh root@DEVICE 'sh /run/bird-uboot-flash.sh write auto /run/bird-uboot-fast.bin'
+scp kernel/work/bird-uboot-one-copy.bin firmware/bird-uboot-flash.sh root@DEVICE:/run/
+ssh root@DEVICE 'sh /run/bird-uboot-flash.sh write auto /run/bird-uboot-one-copy.bin'
 scp 'root@DEVICE:/run/uboot-backup-*.bin' kernel/work/   # BEFORE rebooting
 ssh root@DEVICE reboot
 ```
@@ -59,16 +96,20 @@ writes the new image padded with the card's own bytes, reads it back and
 compares. `/run` is tmpfs, so copy the backup to the Mac before the reboot.
 The same script works on the Mac with the card in a reader
 (`sudo firmware/bird-uboot-flash.sh write /dev/rdiskN IMAGE`).
+Use the one-copy image for the first retest. Keep the saved fixed-XOR image
+available until the handheld boots to the menu and USB SSH responds.
 
 ## Verify
 
 1. The device boots to the menu. If it does, U-Boot did its job.
-2. `cat /proc/device-tree/chosen/bird,boot-ticks | od -An -tx8 --endian=big`
-   shows nonzero values (first is 24000000).
-3. `./bird-bench.py boot -n 20` and compare with the earlier warm screening
-   (usable frame median 529 ms after kernel start). The new `uboot_*` rows give
-   the pre-kernel breakdown; `uboot_fdt_fixup` is close to the whole of L1a.
-4. `./bird-reset-origin.py -n 5` (below).
+2. `./bird-usb.sh snapshot` returns on a new boot ID with all readiness
+   markers. On builds with tick instrumentation, the first 64-bit value
+   in `/proc/device-tree/chosen/bird,boot-ticks` is 24000000.
+3. Compare `./bird-bench.py boot -n 20` runs against the accepted U-Boot on
+   the same release before production acceptance. The `uboot_*` rows on
+   instrumented builds break down pre-kernel time.
+4. Use `./bird-reset-origin.py -n 5` to check the counter origin separately
+   when reporting absolute reset-to-Linux time.
 
 The 2026-12-11 RG34XX-SP screen used Tier 1 release `v6.23-stage12-tier1` and
 two identical local fast builds (`dd6732a1…`). The SPL, BL31 and control DTB
