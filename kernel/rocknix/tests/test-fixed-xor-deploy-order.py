@@ -12,7 +12,7 @@ source = (ROOT / 'build-and-deploy.sh').read_text()
 updater = (ROOT / 'firmware/mac-update-rocknix-stock-root-v6.sh').read_text()
 installer_name = 'mac-install-no-raid6-benchmark-pair.sh'
 installer_source = (ROOT / 'firmware' / installer_name).read_text()
-start = source.index('if [ "$KERNEL_AUTHORITY" = source-fixed-xor ]; then', source.index('# The accepted decoder consumes'))
+start = source.index('if [ "$KERNEL_AUTHORITY" = source-fixed-xor ] && [ "$DEVICE" -eq 0 ]; then', source.index('# The accepted decoder consumes'))
 end = source.index('\nfi', start) + len('\nfi')
 branch = source[start:end]
 assert source.index('"$UPDATER"; then') < source.index("fail 'active selector does not name the deployed release'") < start < source.index('ROTATION_LOCKED_WHOLE=$WHOLE')
@@ -27,10 +27,23 @@ def prefix_guard(script, condition, first_write):
     return script[begin:end]
 
 
-preflight = prefix_guard(source, '"$KERNEL_AUTHORITY" = source-fixed-xor', '\nprobe_writable_volume "$BIRD"')
+preflight = prefix_guard(source, '"$KERNEL_AUTHORITY" = source-fixed-xor ] && [ "$DEVICE" -eq 0', '\nprobe_writable_volume "$BIRD"')
 recheck = prefix_guard(updater, '"$FIXED_XOR_KERNEL" = 1', '\nmkdir -p "$RELEASES"')
 assert source.index(preflight) < source.index('\n\t\tarchive_and_remove_retired_release "$PLANNED_ID"')
 assert updater.index('elif grep -Fqx source-kernel-fixed-xor-lz4.tsv "$MANIFEST_INPUTS"; then\n\tFIXED_XOR_KERNEL=1') < updater.index('\nbird_card_lock_acquire\n')
+
+# A device-written release replaces the sudo prefix read with one made by the
+# device, before card mode and before any write; nothing else may skip it.
+device_read = source.index('BIRD_DEVICE_PREFIX_SHA=$("$ROOT/bird-usb.sh" run')
+assert source.index('\nunset BIRD_DEVICE_PREFIX_SHA\n') < device_read < source.index('"$ROOT/bird-usb.sh" card')
+pin = re.search(r'^FIXED_XOR_PREFIX_SHA=([0-9a-f]{64})$', source, re.M)[1]
+skip = updater[updater.index('# A device-written release had its raw prefix'):]
+skip = skip[:skip.index('\nfi') + len('\nfi')]
+assert f'TARGET_PREFIX_SHA={pin}' in installer_source[installer_source.index('\tfixed-xor)'):]
+for mirror, digest, expected in (('1', pin, '0'), ('0', pin, '1'), ('1', 'a' * 64, '1'), ('1', '', '1')):
+    result = subprocess.run(['sh', '-euc', skip + '\nprintf %s "$FIXED_XOR_KERNEL"'], capture_output=True, text=True,
+                            env={'FIXED_XOR_KERNEL': '1', 'BIRD_CARD_MIRROR': mirror, 'BIRD_DEVICE_PREFIX_SHA': digest})
+    assert (result.returncode, result.stdout) == (0, expected), result
 
 with tempfile.TemporaryDirectory(prefix='bird-xor-deploy-order-') as temp:
     root = Path(temp)
@@ -40,7 +53,7 @@ with tempfile.TemporaryDirectory(prefix='bird-xor-deploy-order-') as temp:
     for authority, result in [('source-fixed-xor','0'),('source-fixed-xor','1'),('source-deferred-wifi','0')]:
         trace = root / 'trace'
         trace.unlink(missing_ok=True)
-        env = dict(os.environ, ROOT=str(root), KERNEL_AUTHORITY=authority, BIRD='/fixture/BIRD', DATA='/fixture/DATA', WHOLE='disk99', TRACE=str(trace), RESULT=result)
+        env = dict(os.environ, ROOT=str(root), KERNEL_AUTHORITY=authority, BIRD='/fixture/BIRD', DATA='/fixture/DATA', WHOLE='disk99', TRACE=str(trace), RESULT=result, DEVICE='0')
         execution = subprocess.run(['sh','-c','fail() { exit 23; };\n'+branch], env=env)
         if authority == 'source-fixed-xor':
             assert execution.returncode == (0 if result == '0' else 23)
@@ -49,6 +62,7 @@ with tempfile.TemporaryDirectory(prefix='bird-xor-deploy-order-') as temp:
             assert execution.returncode == 0 and not trace.exists()
     for guard, enabled, disabled in (
         (preflight, {'KERNEL_AUTHORITY': 'source-fixed-xor'}, {'KERNEL_AUTHORITY': 'source-deferred-wifi'}),
+        (preflight, {'KERNEL_AUTHORITY': 'source-fixed-xor'}, {'KERNEL_AUTHORITY': 'source-fixed-xor', 'DEVICE': '1'}),
         (recheck, {'FIXED_XOR_KERNEL': '1'}, {'FIXED_XOR_KERNEL': '0'}),
     ):
         guarded_script = 'fail() { exit 23; };\n' + guard + '\nprintf "next step\\n"'

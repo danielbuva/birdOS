@@ -477,6 +477,12 @@ NAMESPACE_MARKER=$DATA/Bird/namespace-v1.tsv
 	grep -Fqx 'state	committed' "$NAMESPACE_MARKER" ||
 	fail 'canonical namespace v1 is not committed'
 
+# A device-written release had its raw prefix read by the device's own root just
+# before card mode (build-and-deploy.sh --device); only that exact digest counts.
+if [ "$FIXED_XOR_KERNEL" = 1 ] && [ "${BIRD_CARD_MIRROR:-0}" = 1 ] &&
+	[ "${BIRD_DEVICE_PREFIX_SHA:-}" = 48cc625cb10b4d286937dd9dd856e3a5149cbd2ec4313f699aa5cec052ea9008 ]; then
+	FIXED_XOR_KERNEL=0
+fi
 if [ "$FIXED_XOR_KERNEL" = 1 ]; then
 	[ "$BIRD_HOST_TEST_MODE" = 0 ] || fail 'fixed-XOR prefix verification requires a physical Bird card'
 	sudo -v || fail 'sudo access is required to verify the fixed-XOR raw prefix'

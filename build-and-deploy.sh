@@ -89,7 +89,8 @@ Options:
                   SSH set up, copy BIRD into a local mirror, enter card mode,
                   write BIRD-DATA as usual and build BIRD into the mirror. The
                   BIRD difference is left in BIRD-DATA/Bird/card-update, and
-                  the device writes it itself after eject. No sudo needed.
+                  the device writes it itself after eject. No sudo needed. With
+                  --fixed-xor-kernel its U-Boot must already be on the card.
   --help          Show this help text.
 
 The command requires the exact BIRD and BIRD-DATA volumes on the supported
@@ -221,10 +222,6 @@ done
 [ -n "$MODE" ] || fail 'choose exactly one of --profile or --release'
 if [ "$DEVICE" -eq 1 ]; then
 	[ "$HOST_TEST_MODE" = 0 ] || fail '--device is not available in host-test mode'
-	# The paired U-Boot bound must follow the kernel it accepts, but here the
-	# kernel only reaches the card after eject.
-	[ "$KERNEL_AUTHORITY" != source-fixed-xor ] || \
-		fail '--device cannot install the fixed-XOR U-Boot pair yet; deploy that kernel without --device'
 fi
 [ "$KERNEL_AUTHORITY" = stock ] || [ "$MODE" = release ] || \
 	fail 'source-kernel authorities require --release'
@@ -323,6 +320,8 @@ case "$HOST_TEST_MODE" in
 	*) fail 'invalid build-and-deploy host-test mode' ;;
 esac
 
+FIXED_XOR_PREFIX_SHA=48cc625cb10b4d286937dd9dd856e3a5149cbd2ec4313f699aa5cec052ea9008
+unset BIRD_DEVICE_PREFIX_SHA
 if [ "$DEVICE" -eq 1 ]; then
 	CARD_MIRROR=${BIRD_CARD_MIRROR_DIR:-$HOME/.cache/birdos/card-mirror}
 	BIRD=$CARD_MIRROR/bird
@@ -450,6 +449,17 @@ if [ "$DEVICE" -eq 1 ]; then
 	# Copy BIRD while the device runs, then hand the card to this Mac and take
 	# BIRD straight back off it: from here on only BIRD-DATA is written here.
 	if [ ! -d /Volumes/BIRD-DATA ]; then
+		if [ "$KERNEL_AUTHORITY" = source-fixed-xor ]; then
+			# macOS needs sudo to read the raw card, but the device's root
+			# does not. Installing the paired U-Boot still needs the Mac path.
+			BIRD_DEVICE_PREFIX_SHA=$("$ROOT/bird-usb.sh" run \
+				'set -o pipefail; dd if=/dev/mmcblk0 bs=1M count=16 2>/dev/null | sha256sum' |
+				awk '{print $1}')
+			[ "$BIRD_DEVICE_PREFIX_SHA" = "$FIXED_XOR_PREFIX_SHA" ] || \
+				fail 'this card does not hold the fixed-XOR paired U-Boot; deploy once without --device to install it'
+			export BIRD_DEVICE_PREFIX_SHA
+			printf '%s\n' 'Device read: the fixed-XOR paired U-Boot is installed.'
+		fi
 		BIRD_CARD_SSH=${BIRD_CARD_SSH:-"'$ROOT/bird-usb.sh' run"} \
 			python3 "$ROOT/bird-card-sync.py" pull --mirror "$CARD_MIRROR" || \
 			fail 'could not copy BIRD from the running device; check ./bird-usb.sh doctor'
@@ -458,6 +468,8 @@ if [ "$DEVICE" -eq 1 ]; then
 		BIRD_CARD_MIRROR=0 "$ROOT/bird-usb.sh" card >/dev/null ||
 			fail 'the device did not enter card mode'
 	else
+		[ "$KERNEL_AUTHORITY" != source-fixed-xor ] || \
+			fail 'the fixed-XOR kernel needs the running device to check its U-Boot; eject, let it boot, and rerun'
 		# Already in card mode: reuse the copy only if no earlier run changed it.
 		[ -f "$CARD_MIRROR/base.json" ] &&
 			python3 "$ROOT/bird-card-sync.py" plan --mirror "$CARD_MIRROR" --require-unchanged || \
@@ -1926,7 +1938,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
 	exit 0
 fi
 
-if [ "$KERNEL_AUTHORITY" = source-fixed-xor ]; then
+if [ "$KERNEL_AUTHORITY" = source-fixed-xor ] && [ "$DEVICE" -eq 0 ]; then
 	[ "$HOST_TEST_MODE" = 0 ] || fail 'fixed-XOR prefix verification requires a physical Bird card'
 	sudo -v || fail 'sudo access is required to verify the fixed-XOR raw prefix'
 fi
@@ -1942,7 +1954,7 @@ validate_stock_root_card_identity
 	fail 'card identity changed after acquiring its production transaction lock'
 reject_dev_current_production_state
 [ "$HOST_TEST_MODE" = 1 ] || require_safe_bird_fat_writer
-if [ "$KERNEL_AUTHORITY" = source-fixed-xor ]; then
+if [ "$KERNEL_AUTHORITY" = source-fixed-xor ] && [ "$DEVICE" -eq 0 ]; then
 	BIRD_BOOT_PAIR_PROFILE=fixed-xor BIRD="$BIRD" DATA="$DATA" \
 		sh "$ROOT/firmware/mac-install-no-raid6-benchmark-pair.sh" \
 		"/dev/$WHOLE" --check-prefix || \
@@ -2200,7 +2212,7 @@ grep -Fq "bird_release=$RELEASE_ID" "$BIRD/extlinux/extlinux.conf" || \
 # larger bound; activate and verify that immutable kernel before shrinking its
 # consumer bound. The raw installer independently checks that exact pairing
 # under its card lock and retains its existing single-sector recovery.
-if [ "$KERNEL_AUTHORITY" = source-fixed-xor ]; then
+if [ "$KERNEL_AUTHORITY" = source-fixed-xor ] && [ "$DEVICE" -eq 0 ]; then
 	BIRD_BOOT_PAIR_PROFILE=fixed-xor BIRD="$BIRD" DATA="$DATA" \
 		sh "$ROOT/firmware/mac-install-no-raid6-benchmark-pair.sh" \
 		"/dev/$WHOLE" --install "$ROOT/kernel/work/bird-fixed-xor-pair" || \

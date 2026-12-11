@@ -141,6 +141,8 @@ for SOURCE_PATH in \
 	firmware/mac-install-no-raid6-benchmark-pair.sh \
 	firmware/normalize-newc.py \
 	firmware/generate-launcher-bootlogo.py \
+	firmware/launcher_theme.py \
+	themes/bird-default/theme.json \
 	firmware/assets/bird-launcher-backdrop.png \
 	kernel/rocknix/dev-release-tool.py \
 	kernel/rocknix/usb-battery-policy.py \
