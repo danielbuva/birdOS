@@ -192,6 +192,8 @@ RESOURCE_LOCK_PATH=
 SESSION_LOCK=/run/bird/content-session.lock
 SESSION_LOCK_HELD=0
 SWAY_OWNER=/run/bird/sway-owner
+RETROARCH_SWAY_FLAG=${BIRD_RETROARCH_SWAY_FLAG:-/storage/bird-data/Bird/dev/retroarch-sway}
+DISPLAY_PATH=sway
 NETWORK_OWNER=/run/bird/network-owner
 SCOPE_QUERY_RESULT=unknown
 SCOPE_QUERY_VALUE=
@@ -391,7 +393,7 @@ rollback_sway_start() {
 	return 1
 }
 
-start_sway() {
+start_sway_request() {
 	# graphical.target normally owns seatd, but an early queued selection can
 	# reach this path while that target is still starting. Join the fixed seat
 	# provider before publishing compositor ownership.
@@ -422,6 +424,12 @@ start_sway() {
 		return 1
 	fi
 	resource_unlock
+	return 0
+}
+
+# Sway's start job runs asynchronously. Callers may overlap independent
+# session preparation (audio, D-Bus) between the request and this wait.
+wait_sway_ready() {
 	for _ in $(seq 1 200); do
 		if [ -S "$SWAY_SOCKET" ]; then
 			content_stage sway-ready
@@ -432,6 +440,10 @@ start_sway() {
 	printf '%s\n' 'Bird Sway start failed stage=socket-timeout'
 	rollback_sway_start
 	return 1
+}
+
+start_sway() {
+	start_sway_request && wait_sway_ready
 }
 
 ensure_content_services() {
@@ -449,6 +461,40 @@ ensure_content_services() {
 		/flash/bird/bird-volume.sh restore \
 		8>&- 9>&- || return 1
 	content_stage services-ready
+}
+
+# RetroArch drives the panel directly through its KMS/EGL context when no
+# Wayland socket exists, so its sessions skip Sway's start and teardown on both
+# launch and return. Standalone providers and PortMaster keep the Sway contract.
+# The developer flag restores Sway for RetroArch without a rebuild (A/B runs).
+select_display_path() {
+	DISPLAY_PATH=sway
+	[ "$SESSION_MODE" = content ] || return 0
+	case "$KIND" in 1|2|4|5) ;; *) return 0 ;; esac
+	DISPLAY_EMULATOR=
+	read -r _ DISPLAY_EMULATOR _ < <(rocknix_tuple) || return 0
+	[ "$DISPLAY_EMULATOR" = retroarch ] || return 0
+	[ ! -e "$RETROARCH_SWAY_FLAG" ] || return 0
+	# Another session's compositor (or its unreleased ownership) still holds
+	# DRM. Join the ordinary ownership-transfer path instead of racing it.
+	[ ! -S "$SWAY_SOCKET" ] && [ ! -e "$SWAY_OWNER" ] || return 0
+	DISPLAY_PATH=kms
+}
+
+start_display_and_services() {
+	if [ "$DISPLAY_PATH" = kms ]; then
+		content_stage kms-direct
+		content_stage services-start
+		ensure_content_services
+		return $?
+	fi
+	content_stage sway-start-request
+	start_sway_request || return 1
+	# Audio and D-Bus do not depend on the compositor. Prepare them while
+	# Sway initializes; a failure here leaves Sway owned for normal cleanup.
+	content_stage services-start
+	ensure_content_services || return 1
+	wait_sway_ready
 }
 
 stop_sway() {
@@ -2363,11 +2409,10 @@ trap 'signal_exit 129' HUP
 			STATUS=1
 		fi
 		if [ "$STATUS" -eq 0 ]; then
-			content_stage sway-start-request
+			select_display_path
+			printf 'display_path=%s\n' "$DISPLAY_PATH"
 		fi
-		if [ "$STATUS" -eq 0 ] && start_sway; then
-			content_stage services-start
-			ensure_content_services || STATUS=1
+		if [ "$STATUS" -eq 0 ] && start_display_and_services; then
 			: >/var/log/exec.log
 			if [ "${STATUS:-0}" -eq 0 ]; then
 				content_stage provider-start

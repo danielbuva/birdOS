@@ -2425,6 +2425,34 @@ page cache, which speeds repeat game loads.
 4. Then 12.4, then 12.5, each held to every latency margin, and 12.5 also to
    memory.
 
+### 12.7 Launch and return candidates in source (2026-12-11)
+
+Host-tested only. None of these is a timing claim until 12.1 measures L3, L3c
+and L4 on the device.
+
+- **Compositor-free RetroArch (12.3 item 4).** `run-content.sh` now selects a
+  `kms` display path for every RetroArch tuple. Sway is neither started on
+  launch nor stopped on return; RetroArch's `glcore` driver falls through its
+  Wayland context (no socket) to its built-in KMS/EGL context. Standalone
+  providers, Ports, PortMaster and MPV keep Sway. The session log records
+  `display_path=` and stage `kms-direct`; RetroArch's `[KMS]` lines appear in
+  the appended ROCKNIX application log. Touch
+  `/storage/bird-data/Bird/dev/retroarch-sway` to restore Sway for RetroArch
+  without a rebuild (ABBA runs). Known loss: the volume/brightness toast needs
+  Sway's mako, so it does not show inside RetroArch games on this path.
+- **Overlapped session preparation (12.3 item 10).** On the Sway path the
+  runner requests Sway, prepares D-Bus/PipeWire/volume while Sway starts, then
+  waits for the socket, instead of doing the two in series.
+- **First-launch prewarm probe (12.3 item 3).** With
+  `/storage/bird-data/Bird/dev/prewarm-retroarch` present, `bird-autostart`
+  pages RetroArch and Mesa into cache at nice 19 after the application
+  contract. Off by default; promote only if L3c improves and L5 holds.
+
+Device checks: a RetroArch game launches, shows video at full panel, takes
+input, plays audio, saves SRAM on exit-chord return, and the menu redraws
+correctly; then the same with the Sway flag; then PPSSPP, DraStic and a Port
+still launch on Sway.
+
 ## Candidate report gate
 
 Before editing, inspect and state the active critical path. Acquire and seal a
