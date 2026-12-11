@@ -2486,6 +2486,51 @@ Then PPSSPP, DraStic, MPV, a native Port, an X11 Port and a PortMaster title on
 the kiosk (fullscreen, input, audio, popup, clean return), then the same with
 the `compositor-sway` flag. Time L3/L4 ABBA with each flag.
 
+### 12.8 Shutdown, return, navigation and boot-profile work in source (2026-12-11)
+
+Host-tested only. Each item names its instrument; none is a timing claim
+until that instrument has run on the device.
+
+- **Fast shutdown (12.3 item 7, L2/L2p).** The menu's power-off and reboot
+  turn the backlight off first (`bl_power` 4, saved level untouched), run the
+  config checkpoint (`bird-save-config.sh`) in the supervisor, then ask for a
+  single-force `systemctl --force poweroff|reboot`: no per-unit stops, but
+  systemd-shutdown still kills, syncs, unmounts or remounts read-only and
+  detaches the storage loop. A refused request relights the panel and
+  resumes the launcher. `/storage/bird-data/Bird/dev/ordered-shutdown`
+  restores the whole `poweroff.target` walk. Instrument:
+  `bird-bench.py shutdown [--mode fast|ordered] [--action reboot|poweroff]`,
+  request line over USB SSH to the last TCP reset from the device kernel on
+  the USB link, both on the Mac clock (`supervisor.sh --request-poweroff`
+  runs only the request).
+- **Return at full speed (12.3 item 5 and 12.5 item 1, L4).** The exit
+  helper switches to the performance governor once a session is on record,
+  `retroarch_direct` no longer restores the game's governor on exit, and the
+  supervisor boosts around every launch and return, then restores
+  `system.cpugovernor` in the background after the replacement launcher's
+  first interactive frame. Previously the game's governor (ondemand by
+  default) covered the save, cleanup and launcher start and then leaked into
+  the menu. Instrument: `bird-return-latency.py` (chord evdev timestamp, or
+  `--auto-exit` running the same helper, to the new first-frame marker, with
+  the helper, provider, cleanup and supervisor steps).
+- **Kernel-to-usable profile (12.3 item 6, L1b).** `bird-initcall-profile.py
+  run` boots once with `initcall_debug log_buf_len=4M` (the device writes the
+  selector and restores its exact bytes), then writes `report.md`: initcalls
+  and probes ranked, by subsystem, silent gaps, and what the first frame does
+  not need. The trimmed kernel has no ftrace, so this is the profiler.
+- **Navigation (L5).** `bird-nav-latency.py`: evdev timestamp of a D-pad tap
+  to the first and last changed pixel in the scanned-out framebuffer. Not
+  seen by it: the 5 ms trailing debounce before the timestamp and the
+  0–16.7 ms panel scan after the pixels.
+- **Leading-edge debounce (L5, L4, L3).** `LEADING_EDGE_BUTTONS=1` in
+  `build-source-reference.sh` reports a button's first edge from the IRQ
+  instead of after the 5 ms timer (bounce still ignored, settled level still
+  re-read). Off until a device A/B shows the gain and no phantom presses.
+- **Falcon mode (12.3 item 8).** `bird-bench.py boot` derives
+  `falcon_skippable` (U-Boot proper start-up plus extlinux/FAT) from the
+  fast U-Boot's ticks. Go only if its median is about 150 ms or more; see
+  `kernel/uboot-fast/README.md`.
+
 ## Candidate report gate
 
 Before editing, inspect and state the active critical path. Acquire and seal a

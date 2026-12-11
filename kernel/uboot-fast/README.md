@@ -164,8 +164,13 @@ is the remaining integration step.
   at 37 KB of a 48 KB limit; `spl_atf` passes the MPIDR rather than the DTB in
   x0 to BL33, so it needs a patch for a Linux BL33; and the DTB must carry
   bootargs, initrd range and memory baked in at build time. Decide with the
-  stage 1 ticks: if `uboot_init_f` to `uboot_main_loop` plus the FAT overhead
-  is under about 150 ms after this candidate, falcon is not worth its risk.
+  stage 1 ticks: `bird-bench.py boot` now reports `falcon_skippable`
+  (`uboot_init_f` to the first payload file: U-Boot proper's start-up plus
+  extlinux/FAT), split into `uboot_proper_startup` and `uboot_extlinux`. If
+  its median is under about 150 ms, falcon is not worth its risk. Falcon also
+  has to keep LZ4: the trimmed kernel is 21.3 MB raw against 11.4 MB LZ4, so
+  shipping it uncompressed would add about 450 ms of card reads at 21.8 MB/s,
+  which means SPL needs its data cache on before it decompresses.
 - **Kernel side.** The trimmed kernel boots under this U-Boot at any size up
   to 63.5 MB compressed. The current kernel prints `KASLR enabled` under QEMU;
   `nokaslr` or `CONFIG_RANDOMIZE_BASE=n` is a small free kernel-side win for a

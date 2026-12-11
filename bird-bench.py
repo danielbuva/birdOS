@@ -249,8 +249,16 @@ def parse_uboot_ticks(raw):
     frequency, ticks = cells[0], cells[1:]
     if not frequency or len(ticks) != len(UBOOT_TICK_SLOTS):
         return {}
-    return {name: tick * 1000 / frequency
-            for name, tick in zip(UBOOT_TICK_SLOTS, ticks) if tick}
+    metrics = {name: tick * 1000 / frequency
+               for name, tick in zip(UBOOT_TICK_SLOTS, ticks) if tick}
+    # What falcon mode (SPL straight to Linux) would skip: U-Boot proper's own
+    # start-up and the extlinux/FAT step before the first payload. The README's
+    # rule: under about 150 ms, falcon is not worth its risk.
+    if {"uboot_init_f", "uboot_main_loop", "uboot_file0"} <= metrics.keys():
+        metrics["uboot_proper_startup"] = metrics["uboot_main_loop"] - metrics["uboot_init_f"]
+        metrics["uboot_extlinux"] = metrics["uboot_file0"] - metrics["uboot_main_loop"]
+        metrics["falcon_skippable"] = metrics["uboot_file0"] - metrics["uboot_init_f"]
+    return metrics
 
 
 def usb(*args, script=None, timeout=30):

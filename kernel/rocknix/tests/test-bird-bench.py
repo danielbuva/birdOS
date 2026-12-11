@@ -501,5 +501,21 @@ Bird fixed shutdown save ready uptime=40.145
         self.assertIn(["ssh", f"rm -f {flag}"], calls)
 
 
+class UbootTickTests(unittest.TestCase):
+    def test_falcon_skippable_from_ticks(self):
+        slots = BENCH["UBOOT_TICK_SLOTS"]
+        ticks = [0] * len(slots)
+        mhz = 24_000_000
+        for name, ms in (("uboot_init_f", 600), ("uboot_main_loop", 700), ("uboot_file0", 760),
+                         ("uboot_file1", 1200)):
+            ticks[slots.index(name)] = ms * mhz // 1000
+        raw = {"bird,boot-ticks": "".join(f"{cell:016x}" for cell in [mhz, *ticks])}
+        metrics = BENCH["parse_uboot_ticks"](raw)
+        self.assertEqual(metrics["uboot_proper_startup"], 100)
+        self.assertEqual(metrics["uboot_extlinux"], 60)
+        self.assertEqual(metrics["falcon_skippable"], 160)
+        self.assertNotIn("uboot_booti", metrics)
+
+
 if __name__ == "__main__":
     unittest.main()
