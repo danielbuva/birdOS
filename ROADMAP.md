@@ -2469,8 +2469,12 @@ and L4 on the device.
   waits for the socket, instead of doing the two in series.
 - **First-launch prewarm probe (12.3 item 3).** With
   `/storage/bird-data/Bird/dev/prewarm-retroarch` present, `bird-autostart`
-  pages RetroArch and Mesa into cache at nice 19 after the application
-  contract. Off by default; promote only if L3c improves and L5 holds.
+  pages RetroArch and Mesa into cache after the application contract. It is
+  built to add no boot or menu latency: it runs in the background, waits 5 s
+  for the menu to settle, reads at nice 19 in 1 MiB chunks, and stops at the
+  next chunk once a launch is requested or a session exists. Off by default;
+  keep it only if L3c improves while boot-to-usable and menu input latency are
+  unchanged with it on versus off.
 
 Device checks: a RetroArch game launches, shows video at full panel, takes
 input, plays audio, shows the volume popup, saves SRAM on exit-chord return,

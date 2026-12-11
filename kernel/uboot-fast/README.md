@@ -105,23 +105,45 @@ counter's claim. `counter_origin_error_ms` near zero means the counter starts
 at reset and every `uboot_*` tick is an absolute time since reset. The PMIC
 power-key path of a cold boot still needs the one 240 fps video from 12.1.
 
-## Stage 2: fixed DRAM geometry (optional, higher risk)
+## Stage 2: probe DRAM once, then boot fast (optional, rebuilt SPL)
 
 The H616 SPL auto-detects rank, bus width, columns and rows by running the
-full DRAM controller and PHY training sequence four to six times before the
-final one. The RG34XX-SP has one DRAM part, so the detection result is fixed.
+full DRAM controller and PHY training four to six times before the final one.
+The RG34XX-SP ships in more than one RAM configuration, so the result cannot
+be compiled in. Instead:
 
-1. On the device: `python3 read-dram-geometry.py` (read-only, needs
-   `/dev/mem`). It prints `DRAM_GEOMETRY=c,r,k,w` and refuses if the registers
-   are ambiguous.
-2. Build: `DRAM_GEOMETRY=c,r,k,w kernel/uboot-fast/build.sh`. This rebuilds
-   SPL with [`optional/0101-bird-fixed-dram-geometry.patch`](optional/0101-bird-fixed-dram-geometry.patch)
-   instead of reusing the accepted SPL bytes.
-3. Install, verify and recover exactly as above. Compare `uboot_init_f` with
-   stage 1: that tick contains all of SPL, so its drop is the saving. Check
-   `MemTotal` is unchanged.
+1. **First boot** detects as today. SPL carries an empty `BIRDDRAM` record.
+2. **Linux records it once.** `bird-dram-cache.py record` (run as root on the
+   device) reads the geometry SPL just configured back from the DRAM
+   controller, and the SoC's unique ID from the SID block, both read-only
+   through `/dev/mem`. It writes them into the record in the card's SPL.
+   It is a no-op when the record is already current, so it can run on every
+   boot.
+3. **Every later boot** checks the record (magic, checksum, SoC ID matches
+   this chip, plausible values), trains once with it, then confirms the memory
+   is distinct across its whole size. If any check fails, or training fails,
+   SPL falls back to full detection by itself. Moving the card to another
+   device fails the SoC ID check, so that device detects and records its own.
 
-A wrong geometry means no boot, recovered from the Mac with the backup.
+Write safety: the record has a balance word that keeps the SPL's eGON checksum
+unchanged, and is 64-byte aligned so it never straddles a sector. Recording is
+one 512-byte sector write, read back afterwards. `bird-dram-cache.py clear`
+returns the card to the exact original bytes. A second bootloader copy at
+256 KiB (the boot ROM's fallback location) does not fit: the image is 407 KB
+and would overlap the first copy.
+
+Build: `DRAM_CACHE=1 kernel/uboot-fast/build.sh`. Prebuilt:
+`uboot-fast/bird-uboot-fast-dramcache.bin` in the project files, SHA-256
+`eb0b092916baf993d9468f916df8fd8fa7ea33ade457c25f4553e041c24fe22d`. It is
+stage 1 plus the rebuilt SPL, so its SPL is no longer the accepted bytes.
+
+Test order on the device: install it with `bird-uboot-flash.sh write`, boot
+(full detection, same as before), run `bird-dram-cache.py status` then
+`record`, and reboot. Compare `uboot_init_f` (which contains all of SPL)
+between the boot before recording and the boots after, and check `MemTotal`
+is unchanged. Recovery is the same Mac restore as stage 1. Hooking `record`
+into a boot service, so every user's device caches itself on its first boot,
+is the remaining integration step.
 
 ## Findings that shape what comes next
 
@@ -150,4 +172,4 @@ A wrong geometry means no boot, recovered from the Mac with the backup.
   fixed device.
 - **Smaller leftovers.** SPL and BL31 still print about 400 characters at
   115200 baud (about 35 ms). Quieting them needs a rebuilt SPL and a TF-A
-  build with `LOG_LEVEL=10`; fold that into stage 2.
+  build with `LOG_LEVEL=10`.
