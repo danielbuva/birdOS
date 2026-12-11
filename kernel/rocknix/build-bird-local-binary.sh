@@ -70,6 +70,19 @@ if [ -n "${BIRD_BACKGROUND_COLOR:-}" ]; then
 		fail 'BIRD_BACKGROUND_COLOR cannot be combined with BIRD_REUSE_UBOOT_FRAME'
 fi
 
+# BIRD_CART_THEME=1: build the cartridge shelf (themes/README.md). The
+# launcher then maps Bird/themes/cart.birdtheme from BIRD-DATA on the first
+# shelf view once storage is ready; with no pack there, the lists stay.
+CART_THEME_FLAG=
+case "${BIRD_CART_THEME:-0}" in
+	0|'') ;;
+	1)
+		CART_THEME_FLAG='-DBIRD_CART_THEME_PATH="/storage/bird-data/Bird/themes/cart.birdtheme"'
+		LAUNCHER_THEME_FLAGS="${LAUNCHER_THEME_FLAGS:+$LAUNCHER_THEME_FLAGS }-DBIRD_CART_THEME_PATH=\"/storage/bird-data/Bird/themes/cart.birdtheme\""
+		;;
+	*) fail 'BIRD_CART_THEME must be 0 or 1' ;;
+esac
+
 BOOT_FRAME_REUSE_FLAGS=
 EARLY_STATIC_BASE_FLAGS=
 case "${BIRD_REUSE_UBOOT_FRAME:-0}" in
@@ -156,7 +169,11 @@ compile_launcher() {
 			;;
 	esac
 	[ -z "$LAUNCHER_PROFILE_FLAGS" ] || set -- "$@" "$LAUNCHER_PROFILE_FLAGS"
-	[ -z "$LAUNCHER_THEME_FLAGS" ] || set -- "$@" "$LAUNCHER_THEME_FLAGS"
+	case "${BIRD_BACKGROUND_COLOR:-}" in
+		'') ;;
+		*) set -- "$@" "-DBIRD_SOLID_BACKGROUND=0x$BIRD_BACKGROUND_COLOR" ;;
+	esac
+	[ -z "$CART_THEME_FLAG" ] || set -- "$@" "$CART_THEME_FLAG"
 	if [ "$VARIANT" = early-launcher ]; then
 		case "${BIRD_REUSE_UBOOT_FRAME:-0}" in
 			0|'') set -- "$@" '-DBIRD_STATIC_BASE_PATH="/opt/bird/launcher-base.xrgb"' ;;
@@ -183,6 +200,8 @@ compile_launcher() {
 			# +10 KB: card catalogue loader and the runtime catalogue view.
 			MAX_BYTES=610000
 			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=660000
+			# +16 KB: the cartridge shelf (pack validation, carousel, labels).
+			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))
 			[ "$(file_bytes "$OUTPUT_PATH")" -le "$MAX_BYTES" ] || \
 				fail 'final-root launcher exceeded its binary budget'
 			;;
@@ -192,6 +211,7 @@ compile_launcher() {
 			# +10 KB: card catalogue loader and the runtime catalogue view.
 			MAX_BYTES=620000
 			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=670000
+			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))
 			[ "$(file_bytes "$OUTPUT_PATH")" -le "$MAX_BYTES" ] || \
 				fail 'early launcher exceeded its binary budget'
 			;;

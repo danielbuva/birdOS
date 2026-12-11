@@ -4451,7 +4451,7 @@ static int cart_cell_valid(const struct cart_cell *c) {
 }
 
 /* One bounds pass at map time, so drawing never checks pack offsets. */
-static int cart_pack_validate(void) {
+static __attribute__((noinline, minsize)) int cart_pack_validate(void) {
     u32 i, j;
     struct cart_pack_header *h = &cart_header;
     if (cart_pack_bytes < CART_HEADER_BYTES ||
@@ -4511,14 +4511,17 @@ static int cart_pack_validate(void) {
     return 1;
 }
 
-static int cart_pack_ready(void) {
+static __attribute__((noinline, minsize)) int cart_pack_open(int storage_known_ready) {
     long fd;
     long size;
     long mapped;
     if (cart_pack_state) return cart_pack_state > 0;
+    /* The pack lives on BIRD-DATA: until storage is ready the shelf views
+     * keep the list layout, and nothing is opened or retried. */
+    if (!storage_ready && !storage_known_ready) return 0;
     cart_pack_state = -1;
     if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888) return 0;
-    fd = sys_open(BIRD_CART_THEME_PATH, O_RDONLY);
+    fd = fixed_open(BIRD_CART_THEME_PATH, O_RDONLY);
     if (fd < 0) {
         log_text("cart_theme result=missing\n");
         return 0;
@@ -4549,6 +4552,10 @@ static int cart_pack_ready(void) {
     return 1;
 }
 
+static int cart_pack_ready(void) {
+    return cart_pack_open(0);
+}
+
 static int cart_view(u32 current_view) {
     return current_view == VIEW_SYSTEMS || current_view == VIEW_GAMES ||
            current_view == VIEW_FAVORITES ||
@@ -4556,8 +4563,15 @@ static int cart_view(u32 current_view) {
            current_view == VIEW_MEDIA_ENTRIES;
 }
 
+/* Full-screen draws (view changes, startup) decide whether the screen is a
+ * shelf; partial updates follow what is on screen, so storage becoming ready
+ * never switches layouts by itself. */
 static int cart_view_active(void) {
     return cart_view(view) && cart_pack_ready();
+}
+
+static int cart_screen_is_shelf(void) {
+    return cart_screen_shown != 0 && cart_view(view);
 }
 
 static u32 cart_shell_for_folder(const char *path) {
@@ -4589,7 +4603,7 @@ static u32 cart_shell_for_media(void) {
 }
 
 /* Item i of the current view: its shell, label text and favourite mark. */
-static u32 cart_item(u32 index, const char **name, int *favorite) {
+static __attribute__((noinline)) u32 cart_item(u32 index, const char **name, int *favorite) {
     u32 catalog_index;
     *favorite = 0;
     if (view == VIEW_SYSTEMS) {
@@ -4616,7 +4630,7 @@ static u32 cart_item(u32 index, const char **name, int *favorite) {
     return cart_shell_for_media();
 }
 
-static void cart_copy_rows(int x, int y, int width, int height,
+static __attribute__((noinline)) void cart_copy_rows(int x, int y, int width, int height,
                            const u8 *source, u32 source_stride) {
     int row;
     BIRD_PROFILE_RECTANGLE(x, y, width, height);
@@ -4665,7 +4679,7 @@ static void cart_draw_label_paper(const struct cart_cell *cell) {
 
 /* slot's clean_label: drop (...) and [...] groups and lone dashes, single
  * spaces between words. Falls back to the raw name if nothing is left. */
-static u32 cart_short_name(const char *name, u8 *out) {
+static __attribute__((noinline, minsize)) u32 cart_short_name(const char *name, u8 *out) {
     u32 length = 0U;
     u32 depth = 0U;
     u32 word_start = 0U;
@@ -4722,7 +4736,7 @@ static s64 cart_width(u32 px, const u8 *text, u32 length, s64 tracking) {
 /* Greedy wrap of text into lines (ranges of text). Returns the line count, or
  * CART_LINES_MAX + 1 when more lines would be needed. With break_words a word
  * wider than max_w is split by characters, as slot's break_word does. */
-static u32 cart_wrap(u32 px, const u8 *text, u32 length, s64 tracking,
+static __attribute__((noinline)) u32 cart_wrap(u32 px, const u8 *text, u32 length, s64 tracking,
                      s64 max_w, int break_words, struct cart_line *lines) {
     u32 count = 0U;
     u32 i = 0U;
@@ -4776,7 +4790,7 @@ static u32 cart_wrap(u32 px, const u8 *text, u32 length, s64 tracking,
     return count;
 }
 
-static void cart_draw_text(const struct cart_cell *cell, const char *name) {
+static __attribute__((noinline)) void cart_draw_text(const struct cart_cell *cell, const char *name) {
     u8 text[CART_TEXT_MAX];
     struct cart_line lines[CART_LINES_MAX];
     u32 length, count = 0U, px, i, j;
@@ -4846,7 +4860,7 @@ static void cart_draw_text(const struct cart_cell *cell, const char *name) {
 }
 
 /* slot's favourite heart: a 2x pixel heart in the label's top-right corner. */
-static void cart_draw_heart(const struct cart_cell *cell) {
+static __attribute__((noinline, minsize)) void cart_draw_heart(const struct cart_cell *cell) {
     static const u8 heart[6] = {0x36, 0x7f, 0x7f, 0x3e, 0x1c, 0x08};
     int x0 = cell->full_x + cell->full_w - 14 - 5;
     int y0 = cell->full_y + 5;
@@ -4874,7 +4888,7 @@ struct cart_slot {
 
 /* Fill the three carousel slots (centre, left, right) for a selection.
  * Returns which slots are shown (bit 0 centre, 1 left, 2 right). */
-static u32 cart_layout(u32 current_selection, struct cart_slot slots[3]) {
+static __attribute__((noinline)) u32 cart_layout(u32 current_selection, struct cart_slot slots[3]) {
     u32 count = current_count();
     u32 shown = 0U;
     u32 i;
@@ -4916,7 +4930,7 @@ static void cart_draw_slot(const struct cart_slot *slot, int whole_cell) {
     if (slot->favorite) cart_draw_heart(&slot->cell);
 }
 
-static void cart_draw_battery(void) {
+static __attribute__((noinline, minsize)) void cart_draw_battery(void) {
     /* Bottom-left of the slot front, as slot shows it. */
     int percent = battery_percent;
     char text[5];
@@ -4958,13 +4972,16 @@ static void cart_draw_overlay(void) {
     cart_screen_shown = CART_SCREEN_SHELF;
 }
 
-static void cart_draw_full(void) {
+static __attribute__((noinline)) void cart_draw_full(void) {
     cart_draw_backdrop();
     cart_draw_overlay();
 }
 
 static void cart_note_recovered_frame(void) {
-    cart_screen_shown = cart_view_active() ? CART_SCREEN_SHELF : CART_SCREEN_NONE;
+    /* The retained frame is whatever the previous launcher showed; it came
+     * back from content that ran from storage, so storage is mounted. */
+    cart_screen_shown = cart_view(view) && cart_pack_open(1)
+                            ? CART_SCREEN_SHELF : CART_SCREEN_NONE;
 }
 
 static void cart_note_list_screen(void) {
@@ -4974,7 +4991,7 @@ static void cart_note_list_screen(void) {
 /* A move repaints, per slot, only what changed: the label well when the same
  * shell stays in place, or the old cell's backdrop plus the new cell when the
  * shell (or its side variant) changes. */
-static void cart_draw_selection_update(u32 old_selection) {
+static __attribute__((noinline)) void cart_draw_selection_update(u32 old_selection) {
     struct cart_slot before[3], after[3];
     u32 old_shown, new_shown, i;
     if (cart_screen_shown != CART_SCREEN_SHELF) {
@@ -4995,6 +5012,7 @@ static void cart_draw_selection_update(u32 old_selection) {
 }
 #else
 #define cart_view_active() 0
+#define cart_screen_is_shelf() 0
 #define cart_draw_full() ((void)0)
 #define cart_draw_backdrop() ((void)0)
 #define cart_draw_overlay() ((void)0)
@@ -5112,7 +5130,7 @@ static void draw_recovery_update(void) {
 
 static void draw_status_update(void) {
     struct launcher_palette palette;
-    if (cart_view_active()) {
+    if (cart_screen_is_shelf()) {
         if (pending_render_invalid & RENDER_INVALID_CONTENT) cart_draw_full();
         pending_render_invalid = 0U;
         framebuffer_barrier();
@@ -5128,7 +5146,7 @@ static void draw_status_update(void) {
 
 static void draw_battery_update(void) {
     struct launcher_palette palette;
-    if (cart_view_active()) {
+    if (cart_screen_is_shelf()) {
         if (pending_render_invalid & RENDER_INVALID_CONTENT)
             cart_draw_full();
         else
@@ -5152,7 +5170,7 @@ static void draw_battery_update(void) {
 
 static void draw_content_and_status_update(void) {
     struct launcher_palette palette;
-    if (cart_view_active()) {
+    if (cart_screen_is_shelf()) {
         cart_draw_full();
         pending_render_invalid = 0U;
         framebuffer_barrier();
@@ -5168,7 +5186,7 @@ static void draw_content_and_status_update(void) {
 static void draw_selection_update(u32 old_selection, u32 old_first) {
     struct launcher_palette palette;
     u32 new_first = viewport_first(view, selection);
-    if (cart_view_active()) {
+    if (cart_screen_is_shelf()) {
         if (pending_render_invalid & RENDER_INVALID_CONTENT)
             cart_draw_full();
         else
@@ -5209,7 +5227,7 @@ static void draw_selection_update(u32 old_selection, u32 old_first) {
 static u64 selected_text_scroll_poll_timeout(u64 timeout_ms) {
     u64 now;
     u64 wait;
-    if (cart_view_active()) return timeout_ms;
+    if (cart_screen_is_shelf()) return timeout_ms;
     bind_selected_text_scroll(current_selected_text());
     if (!selected_text_scroll.deadline_ms) return timeout_ms;
     now = boot_ms();
@@ -5243,7 +5261,7 @@ static int service_selected_text_scroll(void) {
     struct launcher_palette palette;
     const char *text;
     u64 now;
-    if (!selected_text_scroll.deadline_ms || cart_view_active()) return 0;
+    if (!selected_text_scroll.deadline_ms || cart_screen_is_shelf()) return 0;
     text = current_selected_text();
     if (
         selected_text_scroll.text != text ||

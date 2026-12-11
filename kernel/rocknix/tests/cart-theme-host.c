@@ -125,6 +125,19 @@ int main(int argc, char **argv) {
     expect(pack_opens == 0U, "the main menu does not open the pack");
     expect(!cart_screen_shown, "main menu is the list layout");
 
+    /* Before storage is ready a shelf view keeps the list layout, opens
+     * nothing, and a move there is an ordinary list move. */
+    view = VIEW_GAMES;
+    active_system = snes;
+    selection = 5U;
+    draw_interactive_screen();
+    expect(pack_opens == 0U && !cart_screen_shown, "no pack before storage is ready");
+    move_to(6U);
+    expect(!cart_screen_shown, "a list move stays a list move");
+    storage_ready = 1;
+    view = VIEW_MAIN;
+    draw_interactive_screen();
+
     /* A system's games: full frame, then moves within one shell. */
     view = VIEW_GAMES;
     active_system = snes;
