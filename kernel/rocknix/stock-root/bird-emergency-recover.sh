@@ -138,7 +138,7 @@ snapshot_command command-line cat "$PROC_ROOT/cmdline"
 snapshot_command units "$SYSTEMCTL_PROGRAM" list-units --all --no-pager
 snapshot_command bird-units "$SYSTEMCTL_PROGRAM" show \
 	--property=Id,LoadState,ActiveState,SubState,MainPID,ControlGroup,NRestarts \
-	essway.service sway.service input.service powerstate.service \
+	essway.service sway.service bird-kiosk.service input.service powerstate.service \
 	rocknix-autostart.service rocknix.target
 snapshot_command processes "$PS_PROGRAM" -eo pid,ppid,state,etimes,rss,comm,args
 snapshot_file meminfo "$PROC_ROOT/meminfo"

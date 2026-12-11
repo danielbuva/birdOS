@@ -1051,6 +1051,24 @@ SWAY_OWNER=$CASE_DIR/sway.owner
 SWAY_SOCKET=/tmp/bird-sway-start-$$.sock
 SESSION_TOKEN=test-session
 SWAY_OWNED=0
+COMPOSITOR_UNIT=sway.service
+KIOSK_UNIT=bird-kiosk.service
+KIOSK_PROGRAM=/flash/bird/bird-kiosk
+KIOSK_SHELL=kiosk-shell
+KIOSK_READY=$CASE_DIR/kiosk-ready
+TIMEOUT_PROGRAM=$CASE_DIR/timeout
+cat >"$TIMEOUT_PROGRAM" <<'SCRIPT'
+#!/bin/sh
+printf 'timeout %s\n' "$*" >>"$BIRD_TEST_EVENTS"
+case "$BIRD_TEST_MODE" in
+	kiosk-success) : >"$BIRD_TEST_KIOSK_READY" ;;
+	kiosk-fail) exit 1 ;;
+esac
+exit 0
+SCRIPT
+chmod 0755 "$TIMEOUT_PROGRAM"
+export BIRD_TEST_EVENTS=$EVENTS BIRD_TEST_MODE=$MODE BIRD_TEST_KIOSK_READY=$KIOSK_READY
+case "$MODE" in kiosk-*) COMPOSITOR_UNIT=$KIOSK_UNIT ;; esac
 rm -f "$SWAY_SOCKET"
 trap 'rm -f "$SWAY_SOCKET"' EXIT INT TERM HUP
 : >"$EVENTS"
@@ -1124,11 +1142,27 @@ case "$MODE" in
 		[ "$(grep -c '^rollback$' "$EVENTS" || :)" -eq 0 ]
 		grep -q '^systemctl-start --no-block sway.service$' "$EVENTS"
 		grep -q '^stage-sway-ready$' "$EVENTS"
+		! grep -q '^timeout ' "$EVENTS"
+		;;
+	kiosk-success)
+		[ "$START_STATUS" -eq 0 ]
+		[ "$SWAY_OWNED" -eq 1 ]
+		[ -s "$SWAY_OWNER" ]
+		! grep -q 'sway.service' "$EVENTS"
+		grep -q '^timeout .*/usr/bin/systemd-run .*--no-block .*--unit=bird-kiosk.service .*--setenv=WLR_DRM_DEVICES=/dev/dri/card1 .*/flash/bird/bird-kiosk$' "$EVENTS"
+		grep -q '^stage-kiosk-ready$' "$EVENTS"
+		;;
+	kiosk-fail)
+		[ "$START_STATUS" -eq 1 ]
+		[ "$SWAY_OWNED" -eq 0 ]
+		[ ! -e "$SWAY_OWNER" ]
+		[ "$(grep -c '^rollback$' "$EVENTS")" -eq 1 ]
 		;;
 esac
 EOF
 chmod 0755 "$TMP/sway-start-harness.sh"
-for MODE in seatd-fail sway-fail socket-timeout success; do
+for MODE in seatd-fail sway-fail socket-timeout success kiosk-success \
+	kiosk-fail; do
 	CASE_DIR=$TMP/sway-start-$MODE
 	mkdir -p "$CASE_DIR"
 	if ! "$TMP/sway-start-harness.sh" "$SWAY_START_BODY" "$MODE" "$CASE_DIR" \
@@ -1184,7 +1218,7 @@ SYSTEMCTL_CASE=$TMP/systemctl-wrapper
 mkdir -p "$SYSTEMCTL_CASE"
 "$TMP/systemctl-wrapper-harness.sh" "$SYSTEMCTL_WRAPPER" "$SYSTEMCTL_CASE"
 
-grep -Fq 'systemctl stop --no-block sway.service' "$RUNNER"
+grep -Fq 'systemctl stop --no-block "$COMPOSITOR_UNIT"' "$RUNNER"
 grep -Fq '/usr/bin/timeout --signal=TERM --kill-after=1s 3s \' "$RUNNER"
 for STAGE in session-start guard-ready contract-ready sway-start-request \
 	sway-ready services-ready provider-start provider-returned cleanup-start \
@@ -1209,6 +1243,14 @@ set -eu
 . "$1"
 MODE=$2
 SWAY_SOCKET=$3
+COMPOSITOR_UNIT=sway.service
+KIOSK_READY=${4:-/nonexistent/kiosk-ready}
+case "$MODE" in
+	kiosk-*)
+		COMPOSITOR_UNIT=bird-kiosk.service
+		MODE=${MODE#kiosk-}
+		;;
+esac
 systemctl() {
 	COMMAND=$1
 	shift
@@ -1235,6 +1277,16 @@ for MODE in inactive failed active; do
 	"$TMP/sway-stop-confirm-harness.sh" "$SWAY_STOP_CONFIRM_BODY" "$MODE" \
 		"$TMP/nonexistent-sway.sock"
 done
+# A SIGKILLed kiosk leaves its readiness file; the unit state alone confirms
+# the stop and the stale file is removed. A live kiosk is never confirmed.
+: >"$TMP/stale-kiosk-ready"
+"$TMP/sway-stop-confirm-harness.sh" "$SWAY_STOP_CONFIRM_BODY" kiosk-inactive \
+	"$TMP/nonexistent-sway.sock" "$TMP/stale-kiosk-ready"
+[ ! -e "$TMP/stale-kiosk-ready" ]
+: >"$TMP/live-kiosk-ready"
+"$TMP/sway-stop-confirm-harness.sh" "$SWAY_STOP_CONFIRM_BODY" kiosk-active \
+	"$TMP/nonexistent-sway.sock" "$TMP/live-kiosk-ready"
+[ -e "$TMP/live-kiosk-ready" ]
 
 cat >"$TMP/resource-release-harness.sh" <<'EOF'
 #!/bin/sh
@@ -1897,7 +1949,9 @@ fi
 bash -n "$RUNNER"
 sh -n "$EXIT_HELPER"
 grep -Fq '/usr/bin/systemd-run --quiet --scope --collect' "$RUNNER"
-[ "$(grep -Fc -- '--expand-environment=no' "$RUNNER")" -eq 2 ]
+# Every transient unit (guard, content scope, kiosk) disables $ expansion.
+[ "$(grep -Fc -- '--expand-environment=no' "$RUNNER")" -eq 3 ]
+[ "$(grep -Fc -- '/usr/bin/systemd-run --quiet' "$RUNNER")" -eq 3 ]
 if grep -Eq "cut -d ['\"] ['\"] -f 1 /proc/uptime" "$RUNNER"; then
 	printf '%s\n' 'content path still forks cut only to read uptime' >&2
 	exit 1
@@ -3190,6 +3244,12 @@ SWAY_SOCKET=$CASE_DIR/sway.sock
 SWAY_OWNER=$CASE_DIR/sway.owner
 RETROARCH_CONFIG=$CASE_DIR/retroarch.cfg
 OSD_TARGET=$CASE_DIR/osd-target
+KIOSK_PROGRAM=$CASE_DIR/bird-kiosk
+KIOSK_READY=$CASE_DIR/kiosk-ready
+KIOSK_UNIT=bird-kiosk.service
+COMPOSITOR_SWAY_FLAG=$CASE_DIR/compositor-sway
+printf '%s\n' '#!/bin/sh' >"$KIOSK_PROGRAM"
+chmod 0755 "$KIOSK_PROGRAM"
 printf '%s\n' 'video_driver = "glcore"' 'network_cmd_enable = "false"' \
 	>"$RETROARCH_CONFIG"
 content_stage() { printf 'stage-%s\n' "$1" >>"$EVENTS"; }
@@ -3203,6 +3263,11 @@ expect_path() {
 	KIND=$3
 	HOST_PATH=$4
 	select_display_path
+	case "$DISPLAY_PATH:$COMPOSITOR_UNIT" in
+		kms:*|kiosk:bird-kiosk.service|sway:sway.service) ;;
+		*) printf 'unit %s does not match path %s\n' \
+			"$COMPOSITOR_UNIT" "$DISPLAY_PATH" >&2; exit 1 ;;
+	esac
 	if [ "$DISPLAY_PATH" != "$EXPECTED" ]; then
 		printf 'display path %s for %s %s %s, expected %s\n' \
 			"$DISPLAY_PATH" "$SESSION_MODE" "$KIND" "$HOST_PATH" \
@@ -3214,24 +3279,41 @@ expect_path() {
 expect_path kms content 1 /storage/roms/SNES/game.sfc
 expect_path kms content 2 /storage/roms/DREAMCAST/game.chd
 expect_path kms content 5 /storage/roms/GBA/game.gba
-expect_path sway content 1 /storage/roms/PSP/game.iso
-expect_path sway content 1 /storage/roms/NDS/game.nds
-expect_path sway content 1 /storage/roms/OPENBOR/game.pak
-expect_path sway content 1 /storage/roms/UNKNOWN/game.bin
-expect_path sway content 3 /storage/roms/ports/Game.sh
-expect_path sway content 6 /storage/media/VIDEO/clip.mp4
-expect_path sway portmaster '' ''
+# Everything else that needs a display server gets the kiosk compositor.
+expect_path kiosk content 1 /storage/roms/PSP/game.iso
+expect_path kiosk content 1 /storage/roms/NDS/game.nds
+expect_path kiosk content 1 /storage/roms/OPENBOR/game.pak
+expect_path kiosk content 1 /storage/roms/UNKNOWN/game.bin
+expect_path kiosk content 3 /storage/roms/ports/Game.sh
+expect_path kiosk content 6 /storage/media/VIDEO/clip.mp4
+expect_path kiosk portmaster '' ''
+# RetroArch opt-out lands on the default compositor.
 : >"$RETROARCH_SWAY_FLAG"
+expect_path kiosk content 1 /storage/roms/SNES/game.sfc
+: >"$COMPOSITOR_SWAY_FLAG"
 expect_path sway content 1 /storage/roms/SNES/game.sfc
+expect_path sway content 1 /storage/roms/PSP/game.iso
 rm -f "$RETROARCH_SWAY_FLAG"
+expect_path kms content 1 /storage/roms/SNES/game.sfc
+rm -f "$COMPOSITOR_SWAY_FLAG"
+chmod 0644 "$KIOSK_PROGRAM"
+expect_path sway content 1 /storage/roms/PSP/game.iso
+chmod 0755 "$KIOSK_PROGRAM"
+# Unreleased ownership blocks the KMS path but not the compositor choice.
 printf '%s\n' other-session >"$SWAY_OWNER"
-expect_path sway content 1 /storage/roms/SNES/game.sfc
+expect_path kiosk content 1 /storage/roms/SNES/game.sfc
 rm -f "$SWAY_OWNER"
-# Bind by relative name: a macOS temporary path exceeds the socket path limit.
-(cd "$CASE_DIR" && python3 -c \
-	'import socket; socket.socket(socket.AF_UNIX).bind("sway.sock")')
+# A compositor still running from another session is joined, never raced.
+python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.bind(sys.argv[1])' \
+	"$SWAY_SOCKET"
 expect_path sway content 1 /storage/roms/SNES/game.sfc
+expect_path sway content 1 /storage/roms/PSP/game.iso
 rm -f "$SWAY_SOCKET"
+: >"$KIOSK_READY"
+expect_path kiosk content 1 /storage/roms/SNES/game.sfc
+: >"$COMPOSITOR_SWAY_FLAG"
+expect_path kiosk content 1 /storage/roms/PSP/game.iso
+rm -f "$KIOSK_READY" "$COMPOSITOR_SWAY_FLAG"
 
 : >"$EVENTS"
 DISPLAY_PATH=kms
@@ -3255,15 +3337,24 @@ rm -f "$OSD_TARGET"
 
 : >"$EVENTS"
 DISPLAY_PATH=sway
-start_display_and_services
+start_display_and_services >/dev/null
 [ "$(tr '\n' ' ' <"$EVENTS")" = \
 	'stage-sway-start-request sway-request stage-services-start services sway-wait ' ]
+[ ! -e "$OSD_TARGET" ]
+
+: >"$EVENTS"
+DISPLAY_PATH=kiosk
+start_display_and_services >/dev/null
+[ "$(tr '\n' ' ' <"$EVENTS")" = \
+	'stage-sway-start-request sway-request stage-services-start services sway-wait ' ]
+[ "$(cat "$OSD_TARGET")" = kiosk ]
+rm -f "$OSD_TARGET"
 
 : >"$EVENTS"
 ensure_content_services() { printf '%s\n' services-fail >>"$EVENTS"; return 1; }
-if start_display_and_services; then exit 1; fi
+if start_display_and_services >/dev/null; then exit 1; fi
 ! grep -q '^sway-wait$' "$EVENTS"
-printf '%s\n' 'display path: RetroArch KMS, Sway fallbacks, overlapped services PASS'
+printf '%s\n' 'display path: RetroArch KMS, kiosk default, Sway fallbacks, overlapped services PASS'
 EOF_TEST
 bash "$TMP/display-path-test.sh" "$DISPLAY_FUNCTIONS" "$TMP/display-path"
 

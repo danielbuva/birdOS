@@ -63,6 +63,36 @@ wait "$OSD_LISTENER"
 [ "$(cat "$OSD_CASE/udp")" = 'SHOW_MSG Volume: 40%
 SHOW_MSG Brightness: 50%' ]
 
+if command -v socat >/dev/null 2>&1; then
+	printf '%s\n' kiosk >"$OSD_CASE/target"
+	KIOSK_NAME=bird-kiosk-osd-test-$$
+	python3 - "$OSD_CASE" "$KIOSK_NAME" <<'PY' &
+import os, socket, sys
+case, name = sys.argv[1], sys.argv[2]
+s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+s.bind("\0" + name)
+open(os.path.join(case, "kiosk.bound"), "w").close()
+s.settimeout(10)
+got = [s.recv(64).decode() for _ in range(2)]
+open(os.path.join(case, "kiosk"), "w").write("".join(got))
+PY
+	KIOSK_LISTENER=$!
+	COUNT=0
+	while [ ! -e "$OSD_CASE/kiosk.bound" ] && [ "$COUNT" -lt 500 ]; do
+		COUNT=$((COUNT + 1)); sleep 0.01
+	done
+	for KIND in volume brightness; do
+		BIRD_OSD_TARGET=$OSD_CASE/target \
+		BIRD_OSD_FUNCTIONS=$OSD_CASE/functions \
+		BIRD_OSD_BACKLIGHT=$OSD_CASE/backlight \
+		BIRD_KIOSK_OSD_SOCKET=$KIOSK_NAME \
+			bash "$OSD_SOURCE" "$KIND"
+	done
+	wait "$KIOSK_LISTENER"
+	[ "$(cat "$OSD_CASE/kiosk")" = 'Volume 40
+Brightness 50' ]
+fi
+
 NONEXEC=$TMP/non-executable
 printf '%s\n' '#!/bin/sh' 'exit 0' >"$NONEXEC"
 chmod 0644 "$NONEXEC"

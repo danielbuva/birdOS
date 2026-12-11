@@ -194,6 +194,12 @@ SESSION_LOCK_HELD=0
 SWAY_OWNER=/run/bird/sway-owner
 RETROARCH_CONFIG=${BIRD_RETROARCH_CONFIG:-/storage/.config/retroarch/retroarch.cfg}
 OSD_TARGET=${BIRD_OSD_TARGET:-/run/bird/osd-target}
+KIOSK_PROGRAM=${BIRD_KIOSK_PROGRAM:-/flash/bird/bird-kiosk}
+KIOSK_READY=${BIRD_KIOSK_READY:-/run/bird/kiosk-ready}
+KIOSK_UNIT=bird-kiosk.service
+KIOSK_SHELL='[ -S "$XDG_RUNTIME_DIR/bus" ] || dbus-daemon --session --address="unix:path=$XDG_RUNTIME_DIR/bus" & exec "$0"'
+COMPOSITOR_SWAY_FLAG=${BIRD_COMPOSITOR_SWAY_FLAG:-/storage/bird-data/Bird/dev/compositor-sway}
+COMPOSITOR_UNIT=sway.service
 RETROARCH_SWAY_FLAG=${BIRD_RETROARCH_SWAY_FLAG:-/storage/bird-data/Bird/dev/retroarch-sway}
 DISPLAY_PATH=sway
 NETWORK_OWNER=/run/bird/network-owner
@@ -419,7 +425,7 @@ start_sway_request() {
 		resource_unlock
 		return 1
 	fi
-	if ! systemctl start --no-block sway.service 8>&- 9>&-; then
+	if ! start_compositor_unit; then
 		resource_unlock
 		printf '%s\n' 'Bird Sway start failed stage=service'
 		rollback_sway_start
@@ -429,12 +435,46 @@ start_sway_request() {
 	return 0
 }
 
+# The kiosk is a transient unit: nothing to install in SYSTEM and no daemon
+# reload. Like sway.sh, it provides a session bus when none exists; both live
+# in the unit's cgroup and stop with it.
+start_compositor_unit() {
+	if [ "$COMPOSITOR_UNIT" = sway.service ]; then
+		systemctl start --no-block sway.service 8>&- 9>&-
+		return $?
+	fi
+	rm -f "$KIOSK_READY" || return 1
+	"$TIMEOUT_PROGRAM" --signal=TERM --kill-after=1s 3s \
+		/usr/bin/systemd-run --quiet --collect --no-block \
+		--expand-environment=no --unit="$KIOSK_UNIT" \
+		--description='birdOS kiosk compositor' \
+		--setenv=HOME=/storage \
+		--setenv=XDG_RUNTIME_DIR=/var/run/0-runtime-dir \
+		--setenv=WLR_DRM_DEVICES=/dev/dri/card1 \
+		--setenv=WLR_BACKENDS=drm,libinput \
+		--setenv=WLR_LIBINPUT_NO_DEVICES=1 \
+		--setenv=XKB_CONFIG_ROOT=/usr/share/X11/xkb \
+		-- /bin/sh -c "$KIOSK_SHELL" "$KIOSK_PROGRAM" 8>&- 9>&-
+}
+
+compositor_ready() {
+	if [ "$COMPOSITOR_UNIT" = sway.service ]; then
+		[ -S "$SWAY_SOCKET" ]
+	else
+		[ -e "$KIOSK_READY" ]
+	fi
+}
+
 # Sway's start job runs asynchronously. Callers may overlap independent
 # session preparation (audio, D-Bus) between the request and this wait.
 wait_sway_ready() {
 	for _ in $(seq 1 200); do
-		if [ -S "$SWAY_SOCKET" ]; then
-			content_stage sway-ready
+		if compositor_ready; then
+			if [ "$COMPOSITOR_UNIT" = sway.service ]; then
+				content_stage sway-ready
+			else
+				content_stage kiosk-ready
+			fi
 			return 0
 		fi
 		usleep 25000
@@ -470,17 +510,44 @@ ensure_content_services() {
 # launch and return. Standalone providers and PortMaster keep the Sway contract.
 # The developer flag restores Sway for RetroArch without a rebuild (A/B runs).
 select_display_path() {
-	DISPLAY_PATH=sway
+	# A compositor still running from another session keeps its own kind so
+	# the ownership-transfer path joins it instead of racing it for DRM.
+	if [ -S "$SWAY_SOCKET" ]; then
+		select_compositor sway
+		return 0
+	fi
+	if [ -e "$KIOSK_READY" ]; then
+		select_compositor kiosk
+		return 0
+	fi
+	select_compositor_default
+	[ ! -e "$SWAY_OWNER" ] || return 0
 	[ "$SESSION_MODE" = content ] || return 0
 	case "$KIND" in 1|2|4|5) ;; *) return 0 ;; esac
 	DISPLAY_EMULATOR=
 	read -r _ DISPLAY_EMULATOR _ < <(rocknix_tuple) || return 0
 	[ "$DISPLAY_EMULATOR" = retroarch ] || return 0
 	[ ! -e "$RETROARCH_SWAY_FLAG" ] || return 0
-	# Another session's compositor (or its unreleased ownership) still holds
-	# DRM. Join the ordinary ownership-transfer path instead of racing it.
-	[ ! -S "$SWAY_SOCKET" ] && [ ! -e "$SWAY_OWNER" ] || return 0
 	DISPLAY_PATH=kms
+}
+
+# Every provider that needs a display server gets Bird's kiosk compositor.
+# Sway remains installed: the developer flag (or a missing kiosk binary)
+# selects it without a rebuild.
+select_compositor_default() {
+	if [ -x "$KIOSK_PROGRAM" ] && [ ! -e "$COMPOSITOR_SWAY_FLAG" ]; then
+		select_compositor kiosk
+	else
+		select_compositor sway
+	fi
+}
+
+select_compositor() {
+	DISPLAY_PATH=$1
+	case "$1" in
+		kiosk) COMPOSITOR_UNIT=$KIOSK_UNIT ;;
+		*) COMPOSITOR_UNIT=sway.service ;;
+	esac
 }
 
 # RetroArch shows Bird's volume/brightness messages itself on the KMS path:
@@ -520,6 +587,10 @@ start_display_and_services() {
 		return $?
 	fi
 	content_stage sway-start-request
+	printf 'compositor_unit=%s\n' "$COMPOSITOR_UNIT"
+	if [ "$DISPLAY_PATH" = kiosk ]; then
+		printf '%s\n' kiosk >"$OSD_TARGET" 2>/dev/null || :
+	fi
 	start_sway_request || return 1
 	# Audio and D-Bus do not depend on the compositor. Prepare them while
 	# Sway initializes; a failure here leaves Sway owned for normal cleanup.
@@ -548,7 +619,7 @@ stop_sway() {
 		return 1
 	fi
 	content_stage sway-stop-request
-	systemctl stop --no-block sway.service 8>&- 9>&- || :
+	systemctl stop --no-block "$COMPOSITOR_UNIT" 8>&- 9>&- || :
 	for _ in $(seq 1 100); do
 		if sway_stopped_confirmed; then
 			SWAY_OWNED=0
@@ -568,9 +639,9 @@ stop_sway() {
 		fi
 		usleep 20000
 	done
-	systemctl kill --kill-whom=all --signal=KILL sway.service \
+	systemctl kill --kill-whom=all --signal=KILL "$COMPOSITOR_UNIT" \
 		8>&- 9>&- 2>/dev/null || :
-	systemctl stop --no-block sway.service 8>&- 9>&- 2>/dev/null || :
+	systemctl stop --no-block "$COMPOSITOR_UNIT" 8>&- 9>&- 2>/dev/null || :
 	for _ in $(seq 1 50); do
 		if sway_stopped_confirmed; then
 			SWAY_OWNED=0
@@ -707,12 +778,17 @@ EOF
 }
 
 sway_stopped_confirmed() {
-	[ ! -S "$SWAY_SOCKET" ] || return 1
-	scope_query_property ActiveState sway.service
+	if [ "$COMPOSITOR_UNIT" = sway.service ]; then
+		[ ! -S "$SWAY_SOCKET" ] || return 1
+	fi
+	scope_query_property ActiveState "$COMPOSITOR_UNIT"
 	case "$SCOPE_QUERY_RESULT:$SCOPE_QUERY_VALUE" in
-		not-found:*|present:inactive|present:failed) return 0 ;;
+		not-found:*|present:inactive|present:failed) ;;
 		*) return 1 ;;
 	esac
+	# A killed kiosk cannot remove its readiness file; the unit state is proof.
+	[ "$COMPOSITOR_UNIT" = sway.service ] || rm -f "$KIOSK_READY" || return 1
+	return 0
 }
 
 # Return 0 only for this exact invocation, 1 for confirmed gone/replaced, and
@@ -2088,6 +2164,8 @@ start_cleanup_guard() {
 		SCOPE_START_CANCEL=${19}
 		PROC_ROOT=${20}
 		KOREADER_PORT_SCRIPT=${21:-}
+		COMPOSITOR_UNIT=${22:-sway.service}
+		KIOSK_READY=${23:-/run/bird/kiosk-ready}
 		"$PIDWAIT" --wait-exact "$PARENT" "$PARENT_START"
 		PIDWAIT_STATUS=$?
 		case "$PIDWAIT_STATUS" in
@@ -2212,14 +2290,22 @@ start_cleanup_guard() {
 				return 0
 			}
 			sway_stopped() {
-				[ ! -S "$SWAY_SOCKET" ] || return 1
-				ACTIVE=$(timeout 3s systemctl show --property=ActiveState --value sway.service \
+				if [ "$COMPOSITOR_UNIT" = sway.service ]; then
+					[ ! -S "$SWAY_SOCKET" ] || return 1
+				fi
+				ACTIVE=$(timeout 3s systemctl show --property=ActiveState --value "$COMPOSITOR_UNIT" \
 					8>&- 9>&- 2>/dev/null) || return 1
-				case "$ACTIVE" in inactive|failed) return 0 ;; esac
-				[ -z "$ACTIVE" ] || return 1
-				LOAD=$(timeout 3s systemctl show --property=LoadState --value sway.service \
-					8>&- 9>&- 2>/dev/null) || return 1
-				[ "$LOAD" = not-found ]
+				case "$ACTIVE" in
+					inactive|failed) ;;
+					'')
+						LOAD=$(timeout 3s systemctl show --property=LoadState --value "$COMPOSITOR_UNIT" \
+							8>&- 9>&- 2>/dev/null) || return 1
+						[ "$LOAD" = not-found ] || return 1
+						;;
+					*) return 1 ;;
+				esac
+				[ "$COMPOSITOR_UNIT" = sway.service ] || rm -f "$KIOSK_READY" || return 1
+				return 0
 			}
 			while [ "$NETWORK_OWNED_GUARD" = 1 ]; do
 				RESOURCE_STATUS=0
@@ -2260,7 +2346,7 @@ start_cleanup_guard() {
 					case "$OWNER_RELATION" in
 						transferred) SWAY_OWNED_GUARD=0 ;;
 						ours|none)
-							timeout 3s systemctl stop --no-block sway.service 8>&- 9>&- || :
+							timeout 3s systemctl stop --no-block "$COMPOSITOR_UNIT" 8>&- 9>&- || :
 							COUNT=0
 							while ! sway_stopped && [ "$COUNT" -lt 100 ]; do
 								COUNT=$((COUNT + 1))
@@ -2268,8 +2354,8 @@ start_cleanup_guard() {
 							done
 							if ! sway_stopped; then
 								timeout 3s systemctl kill --kill-whom=all --signal=KILL \
-									sway.service 8>&- 9>&- 2>/dev/null || :
-								timeout 3s systemctl stop --no-block sway.service 8>&- 9>&- 2>/dev/null || :
+									"$COMPOSITOR_UNIT" 8>&- 9>&- 2>/dev/null || :
+								timeout 3s systemctl stop --no-block "$COMPOSITOR_UNIT" 8>&- 9>&- 2>/dev/null || :
 							fi
 							if ! sway_stopped || { \
 								[ "$OWNER_RELATION" = ours ] && \
@@ -2296,7 +2382,7 @@ start_cleanup_guard() {
 		"$SWAY_LOCK" "$NETWORK_LOCK" "$SWAY_OWNER" "$NETWORK_OWNER" \
 		"$SWAY_SOCKET" \
 		"$SCOPE_START_GATE" "$SCOPE_START_READY" "$SCOPE_START_CANCEL" /proc \
-		"$KOREADER_PORT_SCRIPT" \
+		"$KOREADER_PORT_SCRIPT" "$COMPOSITOR_UNIT" "$KIOSK_READY" \
 		8>&- 9>&- </dev/null >/dev/null 2>&1; then
 		rm -f "$RUNNER_STATE" 2>/dev/null || :
 		return 1
@@ -2415,6 +2501,7 @@ trap 'signal_exit 129' HUP
 	START_FAILURE_REASON=
 	printf 'Bird session log shareability=private-raw path=%s\n' "$SESSION_LOG"
 	content_stage session-start
+	select_display_path
 	if ! start_cleanup_guard; then
 		START_FAILURE_REASON='runner cleanup guard unavailable'
 		STATUS=1
@@ -2441,7 +2528,7 @@ trap 'signal_exit 129' HUP
 			STATUS=1
 		fi
 		if [ "$STATUS" -eq 0 ]; then
-			select_display_path
+			# Selected before the guard started, so the guard knows the unit.
 			printf 'display_path=%s\n' "$DISPLAY_PATH"
 		fi
 		if [ "$STATUS" -eq 0 ] && start_display_and_services; then

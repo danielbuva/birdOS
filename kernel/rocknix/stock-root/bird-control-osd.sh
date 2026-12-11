@@ -7,7 +7,7 @@
 # content session there is nothing to draw on; the launcher shows its own state.
 
 OSD_TARGET=${BIRD_OSD_TARGET:-/run/bird/osd-target}
-KIOSK_OSD_SOCKET=${BIRD_KIOSK_OSD_SOCKET:-/run/bird/kiosk-osd}
+KIOSK_OSD_SOCKET=${BIRD_KIOSK_OSD_SOCKET:-bird-kiosk-osd}
 RETROARCH_COMMAND_PORT=${BIRD_RETROARCH_COMMAND_PORT:-55355}
 FUNCTIONS=${BIRD_OSD_FUNCTIONS:-/etc/profile.d/001-functions}
 BACKLIGHT=${BIRD_OSD_BACKLIGHT:-/sys/class/backlight/backlight}
@@ -50,10 +50,10 @@ case "$TARGET" in
 			>"/dev/udp/127.0.0.1/$RETROARCH_COMMAND_PORT" 2>/dev/null
 		;;
 	kiosk)
-		# The kiosk compositor reads "<label> <percent>" datagrams.
-		[ -S "$KIOSK_OSD_SOCKET" ] || exit 0
+		# The kiosk compositor reads "<label> <percent>" datagrams on an
+		# abstract unix socket (nothing on disk to go stale after a crash).
 		printf '%s %s\n' "$LABEL" "$VALUE" | \
-			socat -u - "UNIX-SENDTO:$KIOSK_OSD_SOCKET" 2>/dev/null
+			socat -u - "ABSTRACT-SENDTO:$KIOSK_OSD_SOCKET" 2>/dev/null
 		;;
 	sway)
 		/usr/bin/mako-notify "$LABEL: $VALUE%" -no-es
