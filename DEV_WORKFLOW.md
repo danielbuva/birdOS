@@ -474,3 +474,30 @@ archives and verifies every superseded canonical release, makes the previous
 selector self-reference the accepted canonical release, and only then removes
 the old card copy. A failed boot is handled by returning the card to the host,
 not by retaining another production release on p1.
+
+### Canonical FAT writer requirement
+
+Canonical deployment and the standalone stock-root updater require BIRD to be
+mounted by the kernel MS-DOS driver (`/sbin/mount_msdos`). They inspect the actual
+mount after locking and revalidating card identity, before the first card write.
+An FSKit, read-only, absent, duplicate or mismatched mount is rejected. Canonical
+`--dry-run` remains read-only and does not require changing the mounted writer.
+
+This gate addresses a reproduced macOS FSKit failure: two atomic replacements
+of `bird-network.sh` allocated the same short name as `bird-mpv-player.sh`.
+macOS still verified both long names, but the shipped Linux filesystem checker
+renamed the player to `FSCK0000.000`. Preserving a temporary file's extension did
+not prevent the collision. The same operations and 248 atomic updates passed
+with the kernel driver. Atomic publication, manifest verification and device
+fail-closed behavior remain unchanged; this adds no device boot work.
+
+After confirming BIRD's current device identity, unmount only BIRD and explicitly
+mount that partition through `/sbin/mount_msdos`. Do not reuse a device number
+from an earlier insertion. Automatic remount can choose FSKit again. The gate
+never remounts, repairs or rewrites a card automatically. These shared checks do
+not apply to read-only inspection or raw boot-prefix tools, which do not publish
+FAT files; later filesystem writers must independently check their mount.
+
+The canonical guard is a full-release-only tooling change. It does not change
+kernel, U-Boot or SYSTEM artifact identities and does not waive the normal
+canonical provenance or separate physical acceptance boundary.
