@@ -1,0 +1,15 @@
+# Pinned arm64 inputs for the bird-kiosk build sysroot (headers and C runtime
+# objects only; the binary links against the exact ROCKNIX SYSTEM libraries).
+# url	sha256
+http://ports.ubuntu.com/ubuntu-ports/pool/main/g/glibc/libc6-dev_2.39-0ubuntu8_arm64.deb	cf8d2af040044ea5f9205a7a7a3eceabe9bc182fd780a1dac8e849f8eccee1f1
+http://ports.ubuntu.com/ubuntu-ports/pool/main/l/linux/linux-libc-dev_6.8.0-31.31_arm64.deb	7fd438efa44a794b438e7dde7ac280166fb8d4b1cf7846393ce019714d8bb3e3
+http://ports.ubuntu.com/ubuntu-ports/pool/main/g/gcc-13/libgcc-13-dev_13.2.0-23ubuntu4_arm64.deb	f8faa5fee7174ec5fdd3eecbc27f38d530f7b500ad6763e2b57a9ac88622dc37
+http://ports.ubuntu.com/ubuntu-ports/pool/universe/w/wlroots/libwlroots-0.19-dev_0.19.2-1_arm64.deb	b179906d449b3b71d93c9c91932184bc9d3cb8872738611ef7999c2e3729ce0e
+http://ports.ubuntu.com/ubuntu-ports/pool/main/w/wayland/libwayland-dev_1.24.0-2_arm64.deb	ed360391b0367823800fbb92ce3f7bda6523538ecf81cd703f35bafc861592ea
+http://ports.ubuntu.com/ubuntu-ports/pool/main/w/wayland-protocols/wayland-protocols_1.47-1_all.deb	9e5d9e73914a8a701e4cc5adef1f3fe95624effb1bac006e240f0f35d76139e4
+http://ports.ubuntu.com/ubuntu-ports/pool/main/p/pixman/libpixman-1-dev_0.46.4-1_arm64.deb	f1fb8aa9d743a8186b5f362c30d8133adab948ef4054268da70e04e2c34635d0
+http://ports.ubuntu.com/ubuntu-ports/pool/main/libx/libxkbcommon/libxkbcommon-dev_1.13.1-1_arm64.deb	631d7b2706e83f9f2ce795c7c5364b5c8f5c9286c75d4786193d61b6356ef1bb
+http://ports.ubuntu.com/ubuntu-ports/pool/main/libd/libdrm/libdrm-dev_2.4.131-1_arm64.deb	3b74d9ea45a26e6f66b306f0baff6c6da72e30a11f0ad6d37eeace11b62c7318
+http://ports.ubuntu.com/ubuntu-ports/pool/main/libx/libxcb/libxcb1-dev_1.17.0-2ubuntu1_arm64.deb	fc1016a7249a4a67ff1cf5a2a58922349492a9adf8094907d44f7b5a2c352d3a
+http://ports.ubuntu.com/ubuntu-ports/pool/universe/x/xcb-util-wm/libxcb-ewmh-dev_0.4.2-1build1_arm64.deb	a4d323b5c5b0ec62e744eb9982101ad91f81fa82985a88b457cda04f33672ce2
+http://ports.ubuntu.com/ubuntu-ports/pool/universe/x/xcb-util-wm/libxcb-icccm4-dev_0.4.2-1build1_arm64.deb	6578b294d5d0cc5243e5422b128efc4de765248a71f3bb98f45caf35ca8bcb19

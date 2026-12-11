@@ -1,0 +1,802 @@
+// SPDX-License-Identifier: MIT
+// birdOS kiosk compositor for the fixed RG34XX-SP panel.
+//
+// Replaces Sway for providers that need a Wayland (or X11) display server:
+// standalone emulators, MPV, PortMaster and native ports. It shows exactly one
+// fullscreen application on DSI-1, forwards keyboards, starts Xwayland only
+// when an X11 client connects, and draws Bird's volume/brightness message
+// itself. There is no configuration file, IPC protocol, bar, cursor, or
+// window management. RetroArch does not use this: it drives KMS directly.
+//
+// Readiness: the compositor creates READY_PATH only after the DRM output is
+// committed and the Wayland socket is listening. The content runner removes
+// it before start and waits for it.
+//
+// OSD: one datagram "<Label> <percent>" on the abstract unix socket
+// "@bird-kiosk-osd" shows a bar and label for OSD_TIMEOUT_MS.
+//
+// Structure follows wlroots' tinywl example (MIT).
+
+#define _POSIX_C_SOURCE 200809L
+#define WLR_USE_UNSTABLE 1
+
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stddef.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <time.h>
+#include <unistd.h>
+#include <wayland-server-core.h>
+#include <wlr/backend.h>
+#include <wlr/render/allocator.h>
+#include <wlr/render/wlr_renderer.h>
+#include <wlr/types/wlr_compositor.h>
+#include <wlr/types/wlr_data_device.h>
+#include <wlr/types/wlr_input_device.h>
+#include <wlr/types/wlr_keyboard.h>
+#include <wlr/types/wlr_output.h>
+#include <wlr/types/wlr_output_layout.h>
+#include <wlr/types/wlr_scene.h>
+#include <wlr/types/wlr_seat.h>
+#include <wlr/types/wlr_subcompositor.h>
+#include <wlr/types/wlr_viewporter.h>
+#include <wlr/types/wlr_xdg_shell.h>
+#include <wlr/util/log.h>
+#include <wlr/xwayland.h>
+#include <xkbcommon/xkbcommon.h>
+
+#define PANEL_OUTPUT "DSI-1"
+#define WAYLAND_SOCKET "wayland-1"
+#define READY_PATH "/run/bird/kiosk-ready"
+#define OSD_SOCKET_NAME "bird-kiosk-osd"
+#define OSD_TIMEOUT_MS 1200
+
+#define OSD_SCALE 3
+#define OSD_GLYPH_W 5
+#define OSD_GLYPH_H 7
+#define OSD_PAD 12
+#define OSD_BAR_H 12
+
+struct kiosk {
+	struct wl_display *display;
+	struct wl_event_loop *loop;
+	struct wlr_backend *backend;
+	struct wlr_renderer *renderer;
+	struct wlr_allocator *allocator;
+	struct wlr_compositor *compositor;
+	struct wlr_scene *scene;
+	struct wlr_scene_output_layout *scene_layout;
+	struct wlr_output_layout *output_layout;
+	struct wlr_scene_tree *app_layer;
+	struct wlr_scene_tree *osd_layer;
+	struct wlr_xdg_shell *xdg_shell;
+	struct wlr_xwayland *xwayland;
+	struct wlr_seat *seat;
+	struct wlr_output *panel;
+	int width;
+	int height;
+	bool ready_published;
+	const char *panel_name;
+	const char *ready_path;
+
+	struct wl_list keyboards;
+
+	struct wl_listener new_output;
+	struct wl_listener new_input;
+	struct wl_listener new_toplevel;
+	struct wl_listener new_popup;
+	struct wl_listener xwayland_ready;
+	struct wl_listener new_xwayland_surface;
+
+	struct wl_event_source *osd_source;
+	struct wl_event_source *osd_timer;
+	int osd_fd;
+};
+
+struct kiosk_output {
+	struct kiosk *kiosk;
+	struct wlr_output *output;
+	struct wl_listener frame;
+	struct wl_listener request_state;
+	struct wl_listener destroy;
+};
+
+struct kiosk_keyboard {
+	struct wl_list link;
+	struct kiosk *kiosk;
+	struct wlr_keyboard *keyboard;
+	struct wl_listener modifiers;
+	struct wl_listener key;
+	struct wl_listener destroy;
+};
+
+struct kiosk_toplevel {
+	struct kiosk *kiosk;
+	struct wlr_xdg_toplevel *toplevel;
+	struct wlr_scene_tree *tree;
+	struct wl_listener map;
+	struct wl_listener commit;
+	struct wl_listener request_fullscreen;
+	struct wl_listener destroy;
+};
+
+struct kiosk_popup {
+	struct wlr_xdg_popup *popup;
+	struct wl_listener commit;
+	struct wl_listener destroy;
+};
+
+struct kiosk_xsurface {
+	struct kiosk *kiosk;
+	struct wlr_xwayland_surface *xsurface;
+	struct wlr_scene_tree *tree;
+	struct wl_listener associate;
+	struct wl_listener dissociate;
+	struct wl_listener map;
+	struct wl_listener unmap;
+	struct wl_listener request_configure;
+	struct wl_listener request_fullscreen;
+	struct wl_listener destroy;
+	bool mapped_listeners;
+};
+
+static void focus_surface(struct kiosk *kiosk, struct wlr_surface *surface) {
+	struct wlr_keyboard *keyboard = wlr_seat_get_keyboard(kiosk->seat);
+	if (keyboard)
+		wlr_seat_keyboard_notify_enter(kiosk->seat, surface,
+			keyboard->keycodes, keyboard->num_keycodes,
+			&keyboard->modifiers);
+	else
+		wlr_seat_keyboard_notify_enter(kiosk->seat, surface, NULL, 0, NULL);
+}
+
+static void publish_ready(struct kiosk *kiosk) {
+	if (kiosk->ready_published || !kiosk->panel)
+		return;
+	char temporary[256];
+	snprintf(temporary, sizeof(temporary), "%s.tmp", kiosk->ready_path);
+	int fd = open(temporary, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+	if (fd < 0)
+		return;
+	(void)!write(fd, "ready\n", 6);
+	close(fd);
+	if (rename(temporary, kiosk->ready_path) == 0)
+		kiosk->ready_published = true;
+}
+
+/* ---- output ---------------------------------------------------------- */
+
+static void output_frame(struct wl_listener *listener, void *data) {
+	(void)data;
+	struct kiosk_output *output = wl_container_of(listener, output, frame);
+	struct wlr_scene_output *scene_output =
+		wlr_scene_get_scene_output(output->kiosk->scene, output->output);
+	if (!scene_output)
+		return;
+	wlr_scene_output_commit(scene_output, NULL);
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	wlr_scene_output_send_frame_done(scene_output, &now);
+}
+
+static void output_request_state(struct wl_listener *listener, void *data) {
+	struct kiosk_output *output =
+		wl_container_of(listener, output, request_state);
+	const struct wlr_output_event_request_state *event = data;
+	wlr_output_commit_state(output->output, event->state);
+}
+
+static void output_destroy(struct wl_listener *listener, void *data) {
+	(void)data;
+	struct kiosk_output *output = wl_container_of(listener, output, destroy);
+	if (output->kiosk->panel == output->output)
+		output->kiosk->panel = NULL;
+	wl_list_remove(&output->frame.link);
+	wl_list_remove(&output->request_state.link);
+	wl_list_remove(&output->destroy.link);
+	free(output);
+}
+
+static void new_output(struct wl_listener *listener, void *data) {
+	struct kiosk *kiosk = wl_container_of(listener, kiosk, new_output);
+	struct wlr_output *wlr_output = data;
+
+	/* Fixed device: only the internal panel is a content display. */
+	if (strcmp(wlr_output->name, kiosk->panel_name) != 0 || kiosk->panel)
+		return;
+
+	wlr_output_init_render(wlr_output, kiosk->allocator, kiosk->renderer);
+	struct wlr_output_state state;
+	wlr_output_state_init(&state);
+	wlr_output_state_set_enabled(&state, true);
+	struct wlr_output_mode *mode = wlr_output_preferred_mode(wlr_output);
+	if (mode)
+		wlr_output_state_set_mode(&state, mode);
+	bool committed = wlr_output_commit_state(wlr_output, &state);
+	wlr_output_state_finish(&state);
+	if (!committed) {
+		wlr_log(WLR_ERROR, "bird-kiosk: cannot enable %s", wlr_output->name);
+		return;
+	}
+
+	struct kiosk_output *output = calloc(1, sizeof(*output));
+	if (!output)
+		return;
+	output->kiosk = kiosk;
+	output->output = wlr_output;
+	output->frame.notify = output_frame;
+	wl_signal_add(&wlr_output->events.frame, &output->frame);
+	output->request_state.notify = output_request_state;
+	wl_signal_add(&wlr_output->events.request_state, &output->request_state);
+	output->destroy.notify = output_destroy;
+	wl_signal_add(&wlr_output->events.destroy, &output->destroy);
+
+	struct wlr_output_layout_output *layout_output =
+		wlr_output_layout_add_auto(kiosk->output_layout, wlr_output);
+	struct wlr_scene_output *scene_output =
+		wlr_scene_output_create(kiosk->scene, wlr_output);
+	wlr_scene_output_layout_add_output(kiosk->scene_layout, layout_output,
+		scene_output);
+	kiosk->panel = wlr_output;
+	kiosk->width = wlr_output->width;
+	kiosk->height = wlr_output->height;
+}
+
+/* ---- keyboards ------------------------------------------------------- */
+
+static void keyboard_modifiers(struct wl_listener *listener, void *data) {
+	(void)data;
+	struct kiosk_keyboard *keyboard =
+		wl_container_of(listener, keyboard, modifiers);
+	wlr_seat_set_keyboard(keyboard->kiosk->seat, keyboard->keyboard);
+	wlr_seat_keyboard_notify_modifiers(keyboard->kiosk->seat,
+		&keyboard->keyboard->modifiers);
+}
+
+static void keyboard_key(struct wl_listener *listener, void *data) {
+	struct kiosk_keyboard *keyboard = wl_container_of(listener, keyboard, key);
+	struct wlr_keyboard_key_event *event = data;
+	wlr_seat_set_keyboard(keyboard->kiosk->seat, keyboard->keyboard);
+	wlr_seat_keyboard_notify_key(keyboard->kiosk->seat, event->time_msec,
+		event->keycode, event->state);
+}
+
+static void keyboard_destroy(struct wl_listener *listener, void *data) {
+	(void)data;
+	struct kiosk_keyboard *keyboard =
+		wl_container_of(listener, keyboard, destroy);
+	wl_list_remove(&keyboard->modifiers.link);
+	wl_list_remove(&keyboard->key.link);
+	wl_list_remove(&keyboard->destroy.link);
+	wl_list_remove(&keyboard->link);
+	free(keyboard);
+}
+
+static void new_input(struct wl_listener *listener, void *data) {
+	struct kiosk *kiosk = wl_container_of(listener, kiosk, new_input);
+	struct wlr_input_device *device = data;
+	if (device->type != WLR_INPUT_DEVICE_KEYBOARD)
+		return;
+
+	struct kiosk_keyboard *keyboard = calloc(1, sizeof(*keyboard));
+	if (!keyboard)
+		return;
+	keyboard->kiosk = kiosk;
+	keyboard->keyboard = wlr_keyboard_from_input_device(device);
+
+	struct xkb_context *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+	struct xkb_keymap *keymap = context ?
+		xkb_keymap_new_from_names(context, NULL,
+			XKB_KEYMAP_COMPILE_NO_FLAGS) : NULL;
+	if (keymap)
+		wlr_keyboard_set_keymap(keyboard->keyboard, keymap);
+	xkb_keymap_unref(keymap);
+	xkb_context_unref(context);
+	wlr_keyboard_set_repeat_info(keyboard->keyboard, 25, 600);
+
+	keyboard->modifiers.notify = keyboard_modifiers;
+	wl_signal_add(&keyboard->keyboard->events.modifiers, &keyboard->modifiers);
+	keyboard->key.notify = keyboard_key;
+	wl_signal_add(&keyboard->keyboard->events.key, &keyboard->key);
+	keyboard->destroy.notify = keyboard_destroy;
+	wl_signal_add(&device->events.destroy, &keyboard->destroy);
+
+	wlr_seat_set_keyboard(kiosk->seat, keyboard->keyboard);
+	wl_list_insert(&kiosk->keyboards, &keyboard->link);
+	wlr_seat_set_capabilities(kiosk->seat, WL_SEAT_CAPABILITY_KEYBOARD);
+}
+
+/* ---- xdg-shell ------------------------------------------------------- */
+
+static void toplevel_map(struct wl_listener *listener, void *data) {
+	(void)data;
+	struct kiosk_toplevel *view = wl_container_of(listener, view, map);
+	wlr_scene_node_raise_to_top(&view->tree->node);
+	focus_surface(view->kiosk, view->toplevel->base->surface);
+	wlr_xdg_toplevel_set_activated(view->toplevel, true);
+}
+
+static void toplevel_commit(struct wl_listener *listener, void *data) {
+	(void)data;
+	struct kiosk_toplevel *view = wl_container_of(listener, view, commit);
+	if (!view->toplevel->base->initial_commit)
+		return;
+	wlr_xdg_toplevel_set_fullscreen(view->toplevel, true);
+	wlr_xdg_toplevel_set_size(view->toplevel, view->kiosk->width,
+		view->kiosk->height);
+}
+
+static void toplevel_request_fullscreen(struct wl_listener *listener,
+		void *data) {
+	(void)data;
+	struct kiosk_toplevel *view =
+		wl_container_of(listener, view, request_fullscreen);
+	/* Everything stays fullscreen; just acknowledge the request. */
+	if (view->toplevel->base->initialized)
+		wlr_xdg_surface_schedule_configure(view->toplevel->base);
+}
+
+static void toplevel_destroy(struct wl_listener *listener, void *data) {
+	(void)data;
+	struct kiosk_toplevel *view = wl_container_of(listener, view, destroy);
+	wl_list_remove(&view->map.link);
+	wl_list_remove(&view->commit.link);
+	wl_list_remove(&view->request_fullscreen.link);
+	wl_list_remove(&view->destroy.link);
+	free(view);
+}
+
+static void new_toplevel(struct wl_listener *listener, void *data) {
+	struct kiosk *kiosk = wl_container_of(listener, kiosk, new_toplevel);
+	struct wlr_xdg_toplevel *toplevel = data;
+	struct kiosk_toplevel *view = calloc(1, sizeof(*view));
+	if (!view)
+		return;
+	view->kiosk = kiosk;
+	view->toplevel = toplevel;
+	view->tree = wlr_scene_xdg_surface_create(kiosk->app_layer,
+		toplevel->base);
+	toplevel->base->data = view->tree;
+
+	view->map.notify = toplevel_map;
+	wl_signal_add(&toplevel->base->surface->events.map, &view->map);
+	view->commit.notify = toplevel_commit;
+	wl_signal_add(&toplevel->base->surface->events.commit, &view->commit);
+	view->request_fullscreen.notify = toplevel_request_fullscreen;
+	wl_signal_add(&toplevel->events.request_fullscreen,
+		&view->request_fullscreen);
+	view->destroy.notify = toplevel_destroy;
+	wl_signal_add(&toplevel->events.destroy, &view->destroy);
+}
+
+static void popup_commit(struct wl_listener *listener, void *data) {
+	(void)data;
+	struct kiosk_popup *popup = wl_container_of(listener, popup, commit);
+	if (popup->popup->base->initial_commit)
+		wlr_xdg_surface_schedule_configure(popup->popup->base);
+}
+
+static void popup_destroy(struct wl_listener *listener, void *data) {
+	(void)data;
+	struct kiosk_popup *popup = wl_container_of(listener, popup, destroy);
+	wl_list_remove(&popup->commit.link);
+	wl_list_remove(&popup->destroy.link);
+	free(popup);
+}
+
+static void new_popup(struct wl_listener *listener, void *data) {
+	(void)listener;
+	struct wlr_xdg_popup *xdg_popup = data;
+	struct wlr_xdg_surface *parent =
+		wlr_xdg_surface_try_from_wlr_surface(xdg_popup->parent);
+	if (!parent || !parent->data)
+		return;
+	struct kiosk_popup *popup = calloc(1, sizeof(*popup));
+	if (!popup)
+		return;
+	popup->popup = xdg_popup;
+	xdg_popup->base->data =
+		wlr_scene_xdg_surface_create(parent->data, xdg_popup->base);
+	popup->commit.notify = popup_commit;
+	wl_signal_add(&xdg_popup->base->surface->events.commit, &popup->commit);
+	popup->destroy.notify = popup_destroy;
+	wl_signal_add(&xdg_popup->events.destroy, &popup->destroy);
+}
+
+/* ---- Xwayland (lazy) ------------------------------------------------- */
+
+static void xsurface_fill(struct kiosk_xsurface *view) {
+	struct wlr_xwayland_surface *xs = view->xsurface;
+	if (xs->override_redirect)
+		return;
+	wlr_xwayland_surface_configure(xs, 0, 0, view->kiosk->width,
+		view->kiosk->height);
+	wlr_xwayland_surface_set_fullscreen(xs, true);
+}
+
+static void xsurface_map(struct wl_listener *listener, void *data) {
+	(void)data;
+	struct kiosk_xsurface *view = wl_container_of(listener, view, map);
+	struct wlr_xwayland_surface *xs = view->xsurface;
+	view->tree = wlr_scene_tree_create(view->kiosk->app_layer);
+	if (!view->tree)
+		return;
+	wlr_scene_surface_create(view->tree, xs->surface);
+	if (xs->override_redirect) {
+		wlr_scene_node_set_position(&view->tree->node, xs->x, xs->y);
+		return;
+	}
+	xsurface_fill(view);
+	wlr_scene_node_raise_to_top(&view->tree->node);
+	wlr_xwayland_surface_activate(xs, true);
+	focus_surface(view->kiosk, xs->surface);
+}
+
+static void xsurface_unmap(struct wl_listener *listener, void *data) {
+	(void)data;
+	struct kiosk_xsurface *view = wl_container_of(listener, view, unmap);
+	if (view->tree) {
+		wlr_scene_node_destroy(&view->tree->node);
+		view->tree = NULL;
+	}
+}
+
+static void xsurface_associate(struct wl_listener *listener, void *data) {
+	(void)data;
+	struct kiosk_xsurface *view = wl_container_of(listener, view, associate);
+	view->map.notify = xsurface_map;
+	wl_signal_add(&view->xsurface->surface->events.map, &view->map);
+	view->unmap.notify = xsurface_unmap;
+	wl_signal_add(&view->xsurface->surface->events.unmap, &view->unmap);
+	view->mapped_listeners = true;
+}
+
+static void xsurface_dissociate(struct wl_listener *listener, void *data) {
+	(void)data;
+	struct kiosk_xsurface *view = wl_container_of(listener, view, dissociate);
+	if (!view->mapped_listeners)
+		return;
+	wl_list_remove(&view->map.link);
+	wl_list_remove(&view->unmap.link);
+	view->mapped_listeners = false;
+}
+
+static void xsurface_request_configure(struct wl_listener *listener,
+		void *data) {
+	struct kiosk_xsurface *view =
+		wl_container_of(listener, view, request_configure);
+	struct wlr_xwayland_surface_configure_event *event = data;
+	if (view->xsurface->override_redirect) {
+		wlr_xwayland_surface_configure(view->xsurface, event->x, event->y,
+			event->width, event->height);
+		return;
+	}
+	xsurface_fill(view);
+}
+
+static void xsurface_request_fullscreen(struct wl_listener *listener,
+		void *data) {
+	(void)data;
+	struct kiosk_xsurface *view =
+		wl_container_of(listener, view, request_fullscreen);
+	xsurface_fill(view);
+}
+
+static void xsurface_destroy(struct wl_listener *listener, void *data) {
+	(void)data;
+	struct kiosk_xsurface *view = wl_container_of(listener, view, destroy);
+	if (view->mapped_listeners) {
+		wl_list_remove(&view->map.link);
+		wl_list_remove(&view->unmap.link);
+	}
+	wl_list_remove(&view->associate.link);
+	wl_list_remove(&view->dissociate.link);
+	wl_list_remove(&view->request_configure.link);
+	wl_list_remove(&view->request_fullscreen.link);
+	wl_list_remove(&view->destroy.link);
+	free(view);
+}
+
+static void new_xwayland_surface(struct wl_listener *listener, void *data) {
+	struct kiosk *kiosk =
+		wl_container_of(listener, kiosk, new_xwayland_surface);
+	struct wlr_xwayland_surface *xs = data;
+	struct kiosk_xsurface *view = calloc(1, sizeof(*view));
+	if (!view)
+		return;
+	view->kiosk = kiosk;
+	view->xsurface = xs;
+	view->associate.notify = xsurface_associate;
+	wl_signal_add(&xs->events.associate, &view->associate);
+	view->dissociate.notify = xsurface_dissociate;
+	wl_signal_add(&xs->events.dissociate, &view->dissociate);
+	view->request_configure.notify = xsurface_request_configure;
+	wl_signal_add(&xs->events.request_configure, &view->request_configure);
+	view->request_fullscreen.notify = xsurface_request_fullscreen;
+	wl_signal_add(&xs->events.request_fullscreen, &view->request_fullscreen);
+	view->destroy.notify = xsurface_destroy;
+	wl_signal_add(&xs->events.destroy, &view->destroy);
+}
+
+static void xwayland_ready(struct wl_listener *listener, void *data) {
+	(void)data;
+	struct kiosk *kiosk = wl_container_of(listener, kiosk, xwayland_ready);
+	wlr_xwayland_set_seat(kiosk->xwayland, kiosk->seat);
+}
+
+/* ---- OSD ------------------------------------------------------------- */
+
+/* 5x7 glyphs for the only strings Bird sends: labels, digits, '%'. */
+struct glyph {
+	char c;
+	unsigned char rows[OSD_GLYPH_H];
+};
+
+static const struct glyph glyphs[] = {
+	{'0', {0x0e, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0e}},
+	{'1', {0x04, 0x0c, 0x04, 0x04, 0x04, 0x04, 0x0e}},
+	{'2', {0x0e, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1f}},
+	{'3', {0x1f, 0x02, 0x04, 0x02, 0x01, 0x11, 0x0e}},
+	{'4', {0x02, 0x06, 0x0a, 0x12, 0x1f, 0x02, 0x02}},
+	{'5', {0x1f, 0x10, 0x1e, 0x01, 0x01, 0x11, 0x0e}},
+	{'6', {0x06, 0x08, 0x10, 0x1e, 0x11, 0x11, 0x0e}},
+	{'7', {0x1f, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08}},
+	{'8', {0x0e, 0x11, 0x11, 0x0e, 0x11, 0x11, 0x0e}},
+	{'9', {0x0e, 0x11, 0x11, 0x0f, 0x01, 0x02, 0x0c}},
+	{'%', {0x18, 0x19, 0x02, 0x04, 0x08, 0x13, 0x03}},
+	{'B', {0x1e, 0x11, 0x11, 0x1e, 0x11, 0x11, 0x1e}},
+	{'V', {0x11, 0x11, 0x11, 0x11, 0x11, 0x0a, 0x04}},
+	{'e', {0x00, 0x00, 0x0e, 0x11, 0x1f, 0x10, 0x0e}},
+	{'g', {0x00, 0x0f, 0x11, 0x11, 0x0f, 0x01, 0x0e}},
+	{'h', {0x10, 0x10, 0x16, 0x19, 0x11, 0x11, 0x11}},
+	{'i', {0x04, 0x00, 0x0c, 0x04, 0x04, 0x04, 0x0e}},
+	{'l', {0x0c, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0e}},
+	{'m', {0x00, 0x00, 0x1a, 0x15, 0x15, 0x11, 0x11}},
+	{'n', {0x00, 0x00, 0x16, 0x19, 0x11, 0x11, 0x11}},
+	{'o', {0x00, 0x00, 0x0e, 0x11, 0x11, 0x11, 0x0e}},
+	{'r', {0x00, 0x00, 0x16, 0x19, 0x10, 0x10, 0x10}},
+	{'s', {0x00, 0x00, 0x0e, 0x10, 0x0e, 0x01, 0x1e}},
+	{'t', {0x08, 0x08, 0x1c, 0x08, 0x08, 0x09, 0x06}},
+	{'u', {0x00, 0x00, 0x11, 0x11, 0x11, 0x13, 0x0d}},
+};
+
+static const struct glyph *find_glyph(char c) {
+	for (size_t i = 0; i < sizeof(glyphs) / sizeof(glyphs[0]); i++)
+		if (glyphs[i].c == c)
+			return &glyphs[i];
+	return NULL;
+}
+
+static const float osd_panel_color[4] = {0.0f, 0.0f, 0.0f, 0.75f};
+static const float osd_track_color[4] = {0.25f, 0.25f, 0.25f, 1.0f};
+static const float osd_fg_color[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+
+/* Draw one glyph as horizontal runs: a handful of rects per row. */
+static void osd_draw_text(struct wlr_scene_tree *tree, const char *text,
+		int x, int y) {
+	for (; *text; text++, x += (OSD_GLYPH_W + 1) * OSD_SCALE) {
+		const struct glyph *glyph = find_glyph(*text);
+		if (!glyph)
+			continue;
+		for (int row = 0; row < OSD_GLYPH_H; row++) {
+			int col = 0;
+			while (col < OSD_GLYPH_W) {
+				unsigned bit = 1u << (OSD_GLYPH_W - 1 - col);
+				if (!(glyph->rows[row] & bit)) {
+					col++;
+					continue;
+				}
+				int start = col;
+				while (col < OSD_GLYPH_W &&
+						(glyph->rows[row] & (1u << (OSD_GLYPH_W - 1 - col))))
+					col++;
+				struct wlr_scene_rect *run = wlr_scene_rect_create(tree,
+					(col - start) * OSD_SCALE, OSD_SCALE, osd_fg_color);
+				if (run)
+					wlr_scene_node_set_position(&run->node,
+						x + start * OSD_SCALE, y + row * OSD_SCALE);
+			}
+		}
+	}
+}
+
+static void osd_hide(struct kiosk *kiosk) {
+	struct wlr_scene_node *node, *tmp;
+	wl_list_for_each_safe(node, tmp, &kiosk->osd_layer->children, link)
+		wlr_scene_node_destroy(node);
+}
+
+static int osd_timeout(void *data) {
+	osd_hide(data);
+	return 0;
+}
+
+static void osd_show(struct kiosk *kiosk, const char *label, int percent) {
+	if (!kiosk->width || !kiosk->height)
+		return;
+	if (percent < 0)
+		percent = 0;
+	if (percent > 100)
+		percent = 100;
+	osd_hide(kiosk);
+
+	char text[32];
+	snprintf(text, sizeof(text), "%s %d%%", label, percent);
+	int text_w = (int)strlen(text) * (OSD_GLYPH_W + 1) * OSD_SCALE;
+	int text_h = OSD_GLYPH_H * OSD_SCALE;
+	int panel_w = kiosk->width / 2;
+	if (panel_w < text_w + 2 * OSD_PAD)
+		panel_w = text_w + 2 * OSD_PAD;
+	int panel_h = OSD_PAD + text_h + OSD_PAD + OSD_BAR_H + OSD_PAD;
+	int panel_x = (kiosk->width - panel_w) / 2;
+	int panel_y = kiosk->height - panel_h - 24;
+
+	struct wlr_scene_tree *tree = wlr_scene_tree_create(kiosk->osd_layer);
+	if (!tree)
+		return;
+	wlr_scene_node_set_position(&tree->node, panel_x, panel_y);
+	struct wlr_scene_rect *panel =
+		wlr_scene_rect_create(tree, panel_w, panel_h, osd_panel_color);
+	(void)panel;
+	osd_draw_text(tree, text, (panel_w - text_w) / 2, OSD_PAD);
+	int bar_w = panel_w - 2 * OSD_PAD;
+	int bar_y = OSD_PAD + text_h + OSD_PAD;
+	struct wlr_scene_rect *track =
+		wlr_scene_rect_create(tree, bar_w, OSD_BAR_H, osd_track_color);
+	if (track)
+		wlr_scene_node_set_position(&track->node, OSD_PAD, bar_y);
+	int fill_w = bar_w * percent / 100;
+	if (fill_w > 0) {
+		struct wlr_scene_rect *fill =
+			wlr_scene_rect_create(tree, fill_w, OSD_BAR_H, osd_fg_color);
+		if (fill)
+			wlr_scene_node_set_position(&fill->node, OSD_PAD, bar_y);
+	}
+	wl_event_source_timer_update(kiosk->osd_timer, OSD_TIMEOUT_MS);
+}
+
+static int osd_readable(int fd, uint32_t mask, void *data) {
+	struct kiosk *kiosk = data;
+	(void)mask;
+	char buffer[64];
+	ssize_t length;
+	while ((length = recv(fd, buffer, sizeof(buffer) - 1, MSG_DONTWAIT)) > 0) {
+		buffer[length] = '\0';
+		char label[16];
+		int percent;
+		if (sscanf(buffer, "%15s %d", label, &percent) == 2 &&
+				(strcmp(label, "Volume") == 0 ||
+				 strcmp(label, "Brightness") == 0))
+			osd_show(kiosk, label, percent);
+	}
+	return 0;
+}
+
+static int osd_open(void) {
+	int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+	if (fd < 0)
+		return -1;
+	struct sockaddr_un address = {.sun_family = AF_UNIX};
+	/* Abstract namespace: nothing to clean up after a crash. */
+	memcpy(address.sun_path + 1, OSD_SOCKET_NAME, strlen(OSD_SOCKET_NAME));
+	socklen_t length = (socklen_t)(offsetof(struct sockaddr_un, sun_path) +
+		1 + strlen(OSD_SOCKET_NAME));
+	if (bind(fd, (struct sockaddr *)&address, length) != 0) {
+		close(fd);
+		return -1;
+	}
+	return fd;
+}
+
+/* ---- main ------------------------------------------------------------ */
+
+static int handle_terminate(int signal_number, void *data) {
+	(void)signal_number;
+	wl_display_terminate(data);
+	return 0;
+}
+
+int main(void) {
+	struct kiosk kiosk = {0};
+	/* Host tests run the real binary on the headless backend. */
+	kiosk.panel_name = getenv("BIRD_KIOSK_TEST_OUTPUT");
+	if (!kiosk.panel_name)
+		kiosk.panel_name = PANEL_OUTPUT;
+	kiosk.ready_path = getenv("BIRD_KIOSK_TEST_READY");
+	if (!kiosk.ready_path)
+		kiosk.ready_path = READY_PATH;
+	wlr_log_init(getenv("BIRD_KIOSK_DEBUG") ? WLR_DEBUG : WLR_ERROR, NULL);
+	unlink(kiosk.ready_path);
+
+	kiosk.display = wl_display_create();
+	if (!kiosk.display)
+		return 1;
+	kiosk.loop = wl_display_get_event_loop(kiosk.display);
+	kiosk.backend = wlr_backend_autocreate(kiosk.loop, NULL);
+	if (!kiosk.backend)
+		return 1;
+	kiosk.renderer = wlr_renderer_autocreate(kiosk.backend);
+	if (!kiosk.renderer)
+		return 1;
+	wlr_renderer_init_wl_display(kiosk.renderer, kiosk.display);
+	kiosk.allocator = wlr_allocator_autocreate(kiosk.backend, kiosk.renderer);
+	if (!kiosk.allocator)
+		return 1;
+
+	kiosk.compositor = wlr_compositor_create(kiosk.display, 5, kiosk.renderer);
+	wlr_subcompositor_create(kiosk.display);
+	wlr_data_device_manager_create(kiosk.display);
+	wlr_viewporter_create(kiosk.display);
+
+	kiosk.output_layout = wlr_output_layout_create(kiosk.display);
+	kiosk.scene = wlr_scene_create();
+	kiosk.scene_layout =
+		wlr_scene_attach_output_layout(kiosk.scene, kiosk.output_layout);
+	kiosk.app_layer = wlr_scene_tree_create(&kiosk.scene->tree);
+	kiosk.osd_layer = wlr_scene_tree_create(&kiosk.scene->tree);
+
+	kiosk.new_output.notify = new_output;
+	wl_signal_add(&kiosk.backend->events.new_output, &kiosk.new_output);
+
+	wl_list_init(&kiosk.keyboards);
+	kiosk.seat = wlr_seat_create(kiosk.display, "seat0");
+	kiosk.new_input.notify = new_input;
+	wl_signal_add(&kiosk.backend->events.new_input, &kiosk.new_input);
+
+	kiosk.xdg_shell = wlr_xdg_shell_create(kiosk.display, 3);
+	kiosk.new_toplevel.notify = new_toplevel;
+	wl_signal_add(&kiosk.xdg_shell->events.new_toplevel, &kiosk.new_toplevel);
+	kiosk.new_popup.notify = new_popup;
+	wl_signal_add(&kiosk.xdg_shell->events.new_popup, &kiosk.new_popup);
+
+	kiosk.xwayland = wlr_xwayland_create(kiosk.display, kiosk.compositor, true);
+	if (kiosk.xwayland) {
+		kiosk.xwayland_ready.notify = xwayland_ready;
+		wl_signal_add(&kiosk.xwayland->events.ready, &kiosk.xwayland_ready);
+		kiosk.new_xwayland_surface.notify = new_xwayland_surface;
+		wl_signal_add(&kiosk.xwayland->events.new_surface,
+			&kiosk.new_xwayland_surface);
+	}
+
+	wl_event_loop_add_signal(kiosk.loop, SIGTERM, handle_terminate,
+		kiosk.display);
+	wl_event_loop_add_signal(kiosk.loop, SIGINT, handle_terminate,
+		kiosk.display);
+
+	kiosk.osd_timer = wl_event_loop_add_timer(kiosk.loop, osd_timeout, &kiosk);
+	kiosk.osd_fd = osd_open();
+	if (kiosk.osd_fd >= 0)
+		kiosk.osd_source = wl_event_loop_add_fd(kiosk.loop, kiosk.osd_fd,
+			WL_EVENT_READABLE, osd_readable, &kiosk);
+
+	if (!wlr_backend_start(kiosk.backend))
+		return 1;
+	/* Clients connect only once the panel exists. */
+	if (wl_display_add_socket(kiosk.display, WAYLAND_SOCKET) != 0) {
+		wlr_log(WLR_ERROR, "bird-kiosk: cannot listen on %s", WAYLAND_SOCKET);
+		return 1;
+	}
+	setenv("WAYLAND_DISPLAY", WAYLAND_SOCKET, true);
+	publish_ready(&kiosk);
+	if (!kiosk.ready_published)
+		wlr_log(WLR_ERROR, "bird-kiosk: panel %s missing", kiosk.panel_name);
+
+	wl_display_run(kiosk.display);
+
+	unlink(kiosk.ready_path);
+	wl_display_destroy_clients(kiosk.display);
+	if (kiosk.xwayland)
+		wlr_xwayland_destroy(kiosk.xwayland);
+	wlr_scene_node_destroy(&kiosk.scene->tree.node);
+	wlr_allocator_destroy(kiosk.allocator);
+	wlr_renderer_destroy(kiosk.renderer);
+	wlr_backend_destroy(kiosk.backend);
+	wl_display_destroy(kiosk.display);
+	return 0;
+}

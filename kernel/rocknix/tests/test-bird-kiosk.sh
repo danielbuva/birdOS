@@ -1,0 +1,130 @@
+#!/bin/sh
+# Host checks for bird-kiosk.
+#
+# Always: source contract greps. With the kiosk sysroot, clang/lld and a
+# ROCKNIX SYSTEM tree present: build the exact release binary. With
+# qemu-aarch64 also present (Linux hosts): run it on wlroots' headless
+# backend against the pinned ROCKNIX libraries, connect a real xdg-shell
+# client, and check readiness, fullscreen sizing, first frame, the OSD
+# datagram and SIGTERM cleanup.
+
+set -eu
+
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/../../.." && pwd)
+SOURCE=$ROOT/kernel/rocknix/stock-root/bird-kiosk.c
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-kiosk-test.XXXXXX")
+KIOSK_PID=
+cleanup() {
+	[ -z "$KIOSK_PID" ] || kill -KILL "$KIOSK_PID" 2>/dev/null || :
+	rm -rf "$TMP"
+}
+trap cleanup EXIT INT TERM HUP
+
+grep -Fq '#define PANEL_OUTPUT "DSI-1"' "$SOURCE"
+grep -Fq '#define WAYLAND_SOCKET "wayland-1"' "$SOURCE"
+grep -Fq '#define READY_PATH "/run/bird/kiosk-ready"' "$SOURCE"
+grep -Fq '#define OSD_SOCKET_NAME "bird-kiosk-osd"' "$SOURCE"
+grep -Fq 'wlr_xwayland_create(kiosk.display, kiosk.compositor, true)' "$SOURCE"
+# Clients may connect only after the panel exists.
+python3 - "$SOURCE" <<'PY'
+import sys
+s = open(sys.argv[1]).read()
+main = s[s.index("int main(void)"):]
+assert main.index("wlr_backend_start") < main.index("wl_display_add_socket") \
+    < main.index("publish_ready(&kiosk)")
+PY
+
+CLANG=${CLANG:-$(command -v clang || :)}
+LLD=${LLD:-$(command -v ld.lld || :)}
+READELF=${READELF:-$(command -v llvm-readelf || command -v readelf || :)}
+SYSTEM_TREE=${SYSTEM_TREE:-$ROOT/kernel/work/rocknix-system-exact-20260701}
+SYSROOT=${BIRD_KIOSK_SYSROOT_TARBALL:-$ROOT/kernel/work/bird-kiosk-sysroot-v1.tar.gz}
+if [ -z "$CLANG" ] || [ -z "$LLD" ] || [ ! -f "$SYSROOT" ] || \
+	[ ! -e "$SYSTEM_TREE/usr/lib/libwlroots-0.19.so" ]; then
+	printf '%s\n' 'bird-kiosk tests: source PASS (build skipped: toolchain, sysroot or SYSTEM tree absent)'
+	exit 0
+fi
+CLANG=$CLANG LLD=$LLD READELF=$READELF SYSTEM_TREE=$SYSTEM_TREE \
+BIRD_KIOSK_SYSROOT_TARBALL=$SYSROOT \
+	sh "$ROOT/kernel/rocknix/build-bird-kiosk.sh" "$TMP/bird-kiosk"
+
+QEMU=$(command -v qemu-aarch64 || :)
+if [ -z "$QEMU" ]; then
+	printf '%s\n' 'bird-kiosk tests: build PASS (runtime skipped: qemu-aarch64 absent)'
+	exit 0
+fi
+
+# Client, built against the same sysroot and ROCKNIX libwayland-client.
+mkdir -p "$TMP/sysroot"
+tar -xzf "$SYSROOT" -C "$TMP/sysroot"
+SR=$TMP/sysroot
+LIB=$SYSTEM_TREE/usr/lib
+CRT=$SR/usr/lib/aarch64-linux-gnu
+"$CLANG" --target=aarch64-linux-gnu -O1 -std=c11 -Wall -Wextra -Werror \
+	--sysroot="$SR" -isystem "$SR/usr/include" -I "$SR/gen" \
+	-c "$ROOT/kernel/rocknix/tests/kiosk-client.c" -o "$TMP/client.o"
+"$CLANG" --target=aarch64-linux-gnu -O1 --sysroot="$SR" \
+	-isystem "$SR/usr/include" -c "$SR/gen/xdg-shell-protocol.c" \
+	-o "$TMP/xdg.o"
+"$LLD" -o "$TMP/kiosk-client" -dynamic-linker /lib/ld-linux-aarch64.so.1 \
+	"$CRT/crt1.o" "$CRT/crti.o" "$TMP/client.o" "$TMP/xdg.o" \
+	"$LIB/libwayland-client.so.0" "$LIB/libc.so.6" "$CRT/libc_nonshared.a" \
+	"$LIB/ld-linux-aarch64.so.1" "$CRT/crtn.o" --allow-shlib-undefined
+
+# qemu-user root: the pinned ROCKNIX /usr/lib, with /usr/lib -> /lib.
+QROOT=$TMP/qroot
+mkdir -p "$QROOT/usr" "$TMP/xdg"
+chmod 0700 "$TMP/xdg"
+ln -s "$LIB" "$QROOT/lib"
+ln -s ../lib "$QROOT/usr/lib"
+
+XDG_RUNTIME_DIR=$TMP/xdg WLR_BACKENDS=headless WLR_RENDERER=pixman \
+WLR_HEADLESS_OUTPUTS=1 BIRD_KIOSK_TEST_OUTPUT=HEADLESS-1 \
+BIRD_KIOSK_TEST_READY=$TMP/ready \
+	"$QEMU" -L "$QROOT" "$TMP/bird-kiosk" >"$TMP/kiosk.log" 2>&1 &
+KIOSK_PID=$!
+COUNT=0
+while [ ! -e "$TMP/ready" ] && [ "$COUNT" -lt 300 ]; do
+	kill -0 "$KIOSK_PID" 2>/dev/null || break
+	COUNT=$((COUNT + 1))
+	sleep 0.1
+done
+[ -e "$TMP/ready" ] || { cat "$TMP/kiosk.log" >&2; exit 1; }
+[ -S "$TMP/xdg/wayland-1" ]
+
+XDG_RUNTIME_DIR=$TMP/xdg WAYLAND_DISPLAY=wayland-1 \
+	timeout 60 "$QEMU" -L "$QROOT" "$TMP/kiosk-client" >"$TMP/client.log" 2>&1 || {
+	cat "$TMP/client.log" "$TMP/kiosk.log" >&2
+	exit 1
+}
+# Headless default output is 1280x720; the panel is 640x480 on the device.
+[ "$(sed -n 1p "$TMP/client.log")" = 'configure 1280 720 fullscreen=1' ] || {
+	cat "$TMP/client.log" >&2
+	exit 1
+}
+[ "$(sed -n 2p "$TMP/client.log")" = frame-done ]
+
+python3 - <<'PY'
+import socket
+s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+s.sendto(b"Volume 40\n", "\0bird-kiosk-osd")
+s.sendto(b"Brightness 250\n", "\0bird-kiosk-osd")
+s.sendto(b"garbage\n", "\0bird-kiosk-osd")
+PY
+sleep 1
+kill -0 "$KIOSK_PID"
+
+kill -TERM "$KIOSK_PID"
+COUNT=0
+while kill -0 "$KIOSK_PID" 2>/dev/null && [ "$COUNT" -lt 100 ]; do
+	COUNT=$((COUNT + 1))
+	sleep 0.1
+done
+if kill -0 "$KIOSK_PID" 2>/dev/null; then
+	printf '%s\n' 'bird-kiosk ignored SIGTERM' >&2
+	exit 1
+fi
+wait "$KIOSK_PID" || { cat "$TMP/kiosk.log" >&2; exit 1; }
+KIOSK_PID=
+[ ! -e "$TMP/ready" ]
+printf '%s\n' 'bird-kiosk tests: build and headless runtime PASS'
