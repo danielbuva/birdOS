@@ -143,6 +143,9 @@
     <div class="bg-modes" role="radiogroup" aria-label="Menu background">
       <label><input type="radio" name="bg" value="default" checked> birdOS default</label>
       <label><input type="radio" name="bg" value="custom"> Your picture</label>
+      <label><input type="radio" name="bg" value="color"> Solid color
+        <input type="color" id="bg-color" value="#1f3a5f" aria-label="Background color"></label>
+      <label><input type="radio" name="bg" value="none"> No background</label>
       <input type="file" id="bg-file" accept="image/*" hidden>
     </div>
     <div class="bg-preview" id="bg-preview"><canvas id="bg-canvas" width="720" height="480" aria-label="Menu preview"></canvas></div>
@@ -151,7 +154,7 @@
       <span>Zoom</span><input type="range" id="bg-zoom" min="100" max="400" value="100" aria-label="Zoom">
       <span>Drag the preview to move it.</span>
     </div>
-    <p class="meta" id="bg-note">The menu covers the middle of the screen, so only the edges of your picture show. Only those edges are stored and drawn.</p>
+    <p class="meta" id="bg-note">The menu covers the middle of the screen, so only the edges of the background show. Only those edges are stored and drawn.</p>
   </section>
 
   <footer>
@@ -400,8 +403,9 @@
   var THEME = null, REGIONS = [], STATIC_BASE_BYTES = 0;
   // Copied from firmware/assets/bird-launcher-backdrop.png by the Pages workflow.
   var DEFAULT_BG = "default-background.png";
-  var bg = { mode: "default", img: null, defaultImg: null, zoom: 1, cx: 0.5, cy: 0.5 };
-  var NOTE = "The menu covers the middle of the screen, so only the edges of your picture show. Only those edges are stored and drawn.";
+  // mode: default | custom (picture) | color | none (black, nothing to see).
+  var bg = { mode: "default", img: null, defaultImg: null, zoom: 1, cx: 0.5, cy: 0.5, color: "#1f3a5f" };
+  var NOTE = "The menu covers the middle of the screen, so only the edges of the background show. Only those edges are stored and drawn.";
 
   function loadImage(src) {
     return new Promise(function (ok, bad) {
@@ -413,6 +417,7 @@
   function renderBackground(ctx, img) {
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, 720, 480);
     if (!img) return;
+    if (img.color) { ctx.fillStyle = img.color; ctx.fillRect(0, 0, 720, 480); return; }
     var scale = Math.max(720 / img.naturalWidth, 480 / img.naturalHeight) * bg.zoom;
     var w = img.naturalWidth * scale, h = img.naturalHeight * scale;
     var x = Math.min(0, Math.max(720 - w, 360 - bg.cx * w)), y = Math.min(0, Math.max(480 - h, 240 - bg.cy * h));
@@ -448,20 +453,26 @@
     clearTimeout(costTimer);
     costTimer = setTimeout(function () {
       var note = $("bg-note");
-      if (bg.mode !== "custom" || !bg.img || !bg.defaultImg) { note.textContent = NOTE; return; }
+      if (!customBackground() || !bg.defaultImg) { note.textContent = NOTE; return; }
       var saved = { zoom: bg.zoom, cx: bg.cx, cy: bg.cy };
       var dflt = defaultGz || (bg.zoom = 1, bg.cx = bg.cy = 0.5, gzBytes(staticBaseOf(bg.defaultImg)));
       bg.zoom = saved.zoom; bg.cx = saved.cx; bg.cy = saved.cy;
-      Promise.all([dflt, gzBytes(staticBaseOf(bg.img))]).then(function (r) {
+      Promise.all([dflt, gzBytes(staticBaseOf(currentImage()))]).then(function (r) {
         defaultGz = r[0];
         var ms = (r[1] - r[0]) / U_BOOT_BYTES_PER_MS;
         note.textContent = NOTE + " " + (Math.abs(ms) < 1 ? "Boot cost: the same as the default." : ms < 0
           ? "Boot cost: about " + Math.round(-ms) + " ms faster than the default (it compresses smaller)."
-          : "Boot cost: about " + Math.round(ms) + " ms slower than the default, because busy detail compresses less. Simpler edges load faster.");
+          : "Boot cost: about " + Math.round(ms) + " ms slower than the default, because busy detail compresses less. Simpler edges load faster.") +
+          (bg.mode === "custom" ? "" : " A plain color is the cheapest background there is.");
       });
     }, 250);
   }
-  function currentImage() { return bg.mode === "custom" ? bg.img : bg.defaultImg; }
+  function currentImage() {
+    return bg.mode === "custom" ? bg.img : bg.mode === "color" ? { color: bg.color }
+      : bg.mode === "none" ? { color: "#000000" } : bg.defaultImg;
+  }
+  // True when the download carries a background other than the release default.
+  function customBackground() { return bg.mode === "color" || bg.mode === "none" || (bg.mode === "custom" && !!bg.img); }
   function drawPreview() {
     updateCost();
     var ctx = $("bg-canvas").getContext("2d");
@@ -489,6 +500,7 @@
       r.addEventListener("change", function () { setMode(r.value); });
     });
     $("bg-pick").addEventListener("click", function () { $("bg-file").click(); });
+    $("bg-color").addEventListener("input", function () { bg.color = $("bg-color").value; setMode("color"); });
     $("bg-file").addEventListener("change", function () {
       var f = $("bg-file").files[0];
       if (!f) return;
@@ -520,7 +532,7 @@
   function themeRGB() {
     var c = document.createElement("canvas"); c.width = 720; c.height = 480;
     var ctx = c.getContext("2d", { colorSpace: "srgb" });
-    renderBackground(ctx, bg.img);
+    renderBackground(ctx, currentImage());
     return ctx.getImageData(0, 0, 720, 480).data;
   }
   function packStaticBase(rgba) {
@@ -563,11 +575,12 @@
       });
   }
   function themeEntries() {
-    if (bg.mode !== "custom" || !bg.img) return Promise.resolve([]);
+    if (!customBackground()) return Promise.resolve([]);
     var rgba = themeRGB(), base = packStaticBase(rgba);
     return encodePNG(rgba).then(function (png) {
       return Promise.all([crypto.subtle.digest("SHA-256", png), crypto.subtle.digest("SHA-256", base)]).then(function (h) {
-        var tsv = "schema\tbird-theme-v1\ntheme\t" + THEME.id + "\nbackground\tbackground.png\nbackground-sha256\t" + hex(h[0]) +
+        var tsv = "schema\tbird-theme-v1\ntheme\t" + THEME.id + "\nbackground-kind\t" + ({ custom: "picture", color: "color " + bg.color, none: "none" })[bg.mode] +
+          "\nbackground\tbackground.png\nbackground-sha256\t" + hex(h[0]) +
           "\nstatic-base\tlauncher-base.xrgb\nstatic-base-layout\tfixed-visible-regions-v1\nstatic-base-bytes\t" +
           STATIC_BASE_BYTES + "\nstatic-base-sha256\t" + hex(h[1]) + "\n";
         return [{ name: "BIRD/bird-theme/theme.tsv", data: tsv },
@@ -709,7 +722,7 @@
     ];
     if (!manifest) lines.push("Packs for this release aren't published yet, so this zip holds your choices,",
       "folders and BIOS list only. Download again once the release is out.", "");
-    if (bg.mode === "custom" && bg.img) lines.push("Menu background: your picture (BIRD/bird-theme). Build with",
+    if (customBackground()) lines.push("Menu background: " + ({ custom: "your picture", color: "solid color " + bg.color, none: "none (black)" })[bg.mode] + " (BIRD/bird-theme). Build with",
       "  BIRD_BACKDROP=bird-theme/background.png BIRD_BACKDROP_STATIC_SHA256=<static-base-sha256 from theme.tsv>", "");
     lines.push("Included:");
     catalog.options.forEach(function (o) { if (sel.has(o.id)) lines.push("  - " + o.name); });
@@ -727,7 +740,7 @@
       preset: addMode && card ? card.preset : presetId,
       add: addMode && card ? (card.add || []).concat(addedOptions().map(function (o) { return o.id; })) : d.add,
       remove: addMode && card ? card.remove || [] : d.del,
-      background: addMode && card ? card.background || "default" : bg.mode === "custom" && bg.img ? "bird-theme" : "default",
+      background: addMode && card ? card.background || "default" : customBackground() ? "bird-theme" : "default",
       dtb: catalog.options.some(function (o) { return o.dtb === "hdmi-on" && sel.has(o.id); }) ? "hdmi-on" : "hdmi-off",
       options: catalog.options.filter(function (o) { return sel.has(o.id); }).map(function (o) { return o.id; }),
       packs: packs
