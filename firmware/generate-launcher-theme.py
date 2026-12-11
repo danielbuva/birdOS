@@ -22,11 +22,18 @@ def main() -> int:
     ap.add_argument("--check", action="store_true", help="fail if generated files are stale")
     args = ap.parse_args()
     theme = launcher_theme.load(args.theme)
-    ids = sorted(p.parent.name for p in launcher_theme.THEMES.glob("*/theme.json"))
+    all_themes = {p.parent.name: json.loads(p.read_text())
+                  for p in sorted(launcher_theme.THEMES.glob("*/theme.json"))}
+    # List themes compile into the launcher; cartridge shelf themes are packs
+    # (firmware/cart_theme.py) and only listed here for the configurator.
+    ids = [i for i, t in all_themes.items() if t.get("kind", "list") == "list"]
+    shelves = [{"id": i, "name": t["name"], "licence": t.get("licence", "MIT")}
+               for i, t in all_themes.items() if t.get("kind") == "cart-shelf"]
     outputs = {
         HEADER: launcher_theme.header(theme),
         SITE: json.dumps({"schema": 1, "default": launcher_theme.DEFAULT_THEME,
-                          "themes": [launcher_theme.site_json(launcher_theme.load(i)) for i in ids]},
+                          "themes": [launcher_theme.site_json(launcher_theme.load(i)) for i in ids],
+                          "shelves": shelves},
                          indent=1) + "\n",
     }
     stale = [p for p, text in outputs.items() if not p.exists() or p.read_text() != text]

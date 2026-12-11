@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Host tests for the cartridge shelf theme (firmware/cart_theme.py + launcher).
+
+The launcher's shelf code runs on the host inside cart-theme-host.c against a
+real pack; every frame it draws (full renders and dirty moves) must equal the
+Python reference renderer pixel for pixel.
+"""
+
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "firmware"))
+import cart_theme as ct  # noqa: E402
+
+HAVE_CLANG = subprocess.run(["sh", "-c", "command -v clang"], capture_output=True).returncode == 0
+THEMES = ("cart-original",)
+_PACKS: dict[str, bytes] = {}
+
+
+def pack_for(theme_id: str) -> bytes:
+    if theme_id not in _PACKS:
+        _PACKS[theme_id] = ct.build(theme_id)[0]
+    return _PACKS[theme_id]
+
+
+class Layout(unittest.TestCase):
+    def test_short_name_drops_tags_like_slot(self):
+        self.assertEqual(ct.short_name("SUPER MARIO WORLD (USA)"), b"SUPER MARIO WORLD")
+        self.assertEqual(ct.short_name("ZELDA - A LINK TO THE PAST [!] (USA, EUROPE)"),
+                         b"ZELDA A LINK TO THE PAST")
+        self.assertEqual(ct.short_name("(USA)"), b"(USA)")
+
+    def test_every_catalogue_system_gets_a_shell(self):
+        # New folders (another thread's emulator packs) fall back, never fail.
+        pack = ct.Pack(pack_for("cart-original"))
+        self.assertEqual(pack.shell_name(pack.shell_for_folder("NO_SUCH_SYSTEM")), "snes")
+        self.assertEqual(pack.shell_name(pack.shell_for_folder("GBA")), "gba")
+        self.assertEqual(pack.shell_name(pack.shell_for_folder("FC")), "nes")
+
+    def test_pack_header_and_identity(self):
+        data = pack_for("cart-original")
+        pack = ct.Pack(data)
+        self.assertEqual(pack.size, len(data))
+        self.assertEqual(data[112:128], ct.hashlib.sha256(data[:112] + bytes(16) + data[128:]).digest()[:16])
+        self.assertLess(len(data), 64 << 20)
+
+    def test_side_cells_never_overlap_the_centre(self):
+        pack = ct.Pack(pack_for("cart-original"))
+        for centre in range(pack.shell_count):
+            c = pack.cell(centre, 0)
+            for side in range(pack.shell_count):
+                for offset in (-1, 1):
+                    s = pack.cell(side, ct.side_cell_index(pack, centre, side, offset))
+                    if s["w"] == 0:
+                        continue
+                    if offset < 0:
+                        self.assertLessEqual(s["x"] + s["w"], c["x"], (centre, side))
+                    else:
+                        self.assertGreaterEqual(s["x"], c["x"] + c["w"], (centre, side))
+
+
+@unittest.skipUnless(HAVE_CLANG, "clang missing")
+class LauncherMatchesReference(unittest.TestCase):
+    def test_launcher_frames_match_the_reference_renderer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            pack_path = tmp / "cart.birdtheme"
+            pack_path.write_bytes(pack_for("cart-original"))
+            exe = tmp / "cart-theme-host"
+            subprocess.run(["clang", "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror",
+                            "-Wno-unused-function", "-Wno-unused-variable",
+                            f'-DBIRD_CART_THEME_PATH="{pack_path}"',
+                            str(ROOT / "kernel/rocknix/tests/cart-theme-host.c"), "-o", str(exe)],
+                           check=True)
+            out = tmp / "frames"
+            out.mkdir()
+            run = subprocess.run([str(exe), str(out)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            pack = ct.Pack(pack_path.read_bytes())
+            frames = sorted(out.glob("*.fb"))
+            self.assertEqual(len(frames), 13)
+            for frame in frames:
+                slots = []
+                for line in frame.with_suffix(".slots").read_text().splitlines():
+                    if line == "-":
+                        slots.append(None)
+                        continue
+                    shell, favorite, name = line.split("\t", 2)
+                    slots.append({"shell": int(shell), "favorite": favorite == "1", "name": name})
+                expected = ct.render_slots(pack, slots[0], slots[1], slots[2])
+                got = frame.read_bytes()
+                if got != bytes(expected):
+                    diff = sum(1 for i in range(0, len(got), 4) if got[i:i + 3] != expected[i:i + 3])
+                    ct.write_png(tmp / "got.png", 720, 480, got)
+                    self.fail(f"{frame.stem}: {diff} pixels differ from the reference")
+            names = {f.stem for f in frames}
+            self.assertIn("favorites-next2", names)
+            # Favourites mix shells; their slot file must show more than one.
+            shells = {line.split("\t")[0] for line in (out / "favorites-next.slots").read_text().splitlines()}
+            self.assertGreater(len(shells), 1)
+
+
+@unittest.skipUnless(HAVE_CLANG, "clang missing")
+class DefaultLauncherUnchanged(unittest.TestCase):
+    FLAGS = ["--target=aarch64-linux-gnu", "-mcpu=cortex-a53", "-O2", "-ffreestanding", "-fno-builtin",
+             "-fno-stack-protector", "-nostdlib", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
+             '-DROM_ROOT="/storage/roms"', '-DLIVE_STORAGE_ROOT="/storage"',
+             '-DFAVORITES_PATH="/f"', '-DFAVORITES_TEMP="/f.tmp"', '-DRECENT_PATH="/r"', '-DRECENT_TEMP="/r.tmp"',
+             '-DBIRD_STATIC_BASE_PATH="/flash/bird/launcher-base.xrgb"', "-DPERSIST_UI_STATE"]
+
+    def build(self, extra):
+        with tempfile.TemporaryDirectory() as tmp:
+            obj = pathlib.Path(tmp) / "l.o"
+            subprocess.run(["clang", *self.FLAGS, *extra, "-c", str(ROOT / "launcher/bird-launcher.c"),
+                            "-o", str(obj)], check=True)
+            return obj.read_bytes()
+
+    def test_cart_code_exists_only_with_the_flag(self):
+        default = self.build([])
+        self.assertNotIn(b"cart_theme", default)
+        carts = self.build(['-DBIRD_CART_THEME_PATH="/flash/bird/cart.birdtheme"'])
+        self.assertIn(b"/flash/bird/cart.birdtheme", carts)
+        self.assertIn(b"cart_theme result=ready", carts)
+
+
+if __name__ == "__main__":
+    unittest.main()
