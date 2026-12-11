@@ -1815,6 +1815,7 @@ validate_stock_root_card_identity
 [ "$WHOLE" = "$BIRD_PRODUCTION_LOCKED_WHOLE" ] || \
 	fail 'card identity changed after acquiring its production transaction lock'
 reject_dev_current_production_state
+[ "$HOST_TEST_MODE" = 1 ] || require_safe_bird_fat_writer
 if [ "$ARCHIVE_NEEDED" -eq 1 ]; then
 	verify_archive_selector_unchanged
 	verify_portmaster_provider_unchanged

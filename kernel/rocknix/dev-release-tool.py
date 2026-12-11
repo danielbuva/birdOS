@@ -169,6 +169,7 @@ KNOWN_STANDALONE_HOST_TESTS = {
     "test-application-contract.sh",
     "test-bird-boot-volume-inventory.py",
     "test-build-and-deploy.sh",
+    "test-canonical-fat-writer.py",
     "test-canonical-namespace.sh",
     "test-emergency-recovery.sh",
     "test-fixed-control-exit-publication.sh",

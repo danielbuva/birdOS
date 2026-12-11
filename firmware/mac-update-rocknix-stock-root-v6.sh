@@ -493,6 +493,7 @@ validate_stock_root_card_identity
 [ "$WHOLE" = "$BIRD_PRODUCTION_LOCKED_WHOLE" ] || \
 	fail 'card identity changed after acquiring its production transaction lock'
 reject_dev_current_production_state
+[ "$BIRD_HOST_TEST_MODE" = 1 ] || require_safe_bird_fat_writer
 if test_failpoint_active orphan-child-after-lock; then
 	[ -d "$BIRD_TEST_LOCK_GATE" ] || fail 'host-only orphan gate directory is missing'
 	BIRD_ORPHAN_GATE=$BIRD_TEST_LOCK_GATE \

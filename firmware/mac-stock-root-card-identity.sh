@@ -58,3 +58,30 @@ validate_stock_root_card_identity() {
 	[ "$(field "$BIRD" 'Volume Read-Only')" = No ] || fail 'BIRD is read-only'
 	[ "$(field "$DATA" 'Volume Read-Only')" = No ] || fail 'data is read-only'
 }
+
+# Separate from identity checks: read-only planning may inspect an FSKit mount.
+# Mutating callers invoke this after identity revalidation and before card writes.
+validate_bird_fat_writer_listing() {
+	case "$WHOLE" in disk[0-9]*) ;; *) fail 'cannot verify BIRD FAT writer: invalid card identity' ;; esac
+	printf '%s\n' "$WHOLE" | LC_ALL=C grep -Eq '^disk[0-9]+$' || \
+		fail 'cannot verify BIRD FAT writer: invalid card identity'
+	awk -v prefix="/dev/${WHOLE}s1 on $BIRD (" '
+		index($0, prefix) == 1 {
+			rows++
+			if (substr($0, length($0), 1) != ")") {bad=1; next}
+			options=substr($0, length(prefix)+1, length($0)-length(prefix)-1)
+			n=split(options, fields, ",")
+			for (i=1; i<=n; i++) {
+				gsub(/^[[:space:]]+|[[:space:]]+$/, "", fields[i])
+				if (i == 1 && fields[i] != "msdos") bad=1
+				if (fields[i] == "fskit" || fields[i] == "read-only") bad=1
+			}
+		}
+		END {exit (rows != 1 || bad)}
+	' || fail 'BIRD requires the writable kernel MS-DOS writer; FSKit reproduced duplicate short filenames. Unmount BIRD and use /sbin/mount_msdos before retrying. No card changes were made.'
+}
+
+require_safe_bird_fat_writer() {
+	BIRD_FAT_MOUNTS=$(/sbin/mount) || fail 'cannot inspect BIRD FAT writer'
+	printf '%s\n' "$BIRD_FAT_MOUNTS" | validate_bird_fat_writer_listing
+}
