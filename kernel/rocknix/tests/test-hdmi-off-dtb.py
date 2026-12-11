@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import struct
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -49,7 +50,14 @@ def build_fdt() -> bytes:
 
 
 def main() -> int:
+    sd = runpy.run_path(str(TOOL.with_name("make-sd-only-dtb.py")))
     blob = build_fdt()
+    try:
+        sd["transform"](blob)
+    except SystemExit as error:
+        assert "unknown boot-slot" in str(error)
+    else:
+        raise AssertionError("unverified SD candidate input")
     off = tool.transform(blob, restore=False)
     assert off != blob
     assert off.count(b"disabled\0") == 5, "every HDMI node must be disabled"
@@ -74,6 +82,15 @@ def main() -> int:
                        check=True)
         assert hashlib.sha256(off_path.read_bytes()).hexdigest() == tool.RESULT_SHA256
         assert on_path.read_bytes() == real.read_bytes()
+        for source in (on_path, off_path):
+            before = source.read_bytes()
+            after = sd["transform"](before)
+            offset = before.index(sd["SLOT"]) + len(sd["SLOT"])
+            strings = struct.unpack_from(">I", before, 32)[0]
+            assert after[40:offset] == before[40:offset]
+            assert after[offset:offset + 24] == struct.pack(">6I", 3, 0, strings + 8, 3, 0, strings)
+            assert after[offset + 24:] == before[offset:] + b"no-sdio\0no-mmc\0"
+    print("ok - only the SD slot gains two protocol exclusions on both DTBs")
     print("ok - shipping DTB round trip")
     return 0
 

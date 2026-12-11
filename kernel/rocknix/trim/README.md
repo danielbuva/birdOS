@@ -218,3 +218,23 @@ autoconfig. The measured combined Tier 1 improvement includes this change.
 `BLK_DEV_LOOP_MIN_COUNT` drops from 8 to 2 in tier 1: the boot uses exactly
 loop0 (SYSTEM) and loop1 (storage), `/dev/loop-control` exists and BusyBox
 1.36.1 allocates further loops through it on demand.
+
+## SD-only boot slot experiment
+
+The RG34XX-SP uses an SD memory card in TF1. Linux normally tries SDIO
+before SD and can fall through to MMC on failure. Build an isolated DTB
+candidate from either pinned display tree with a fresh output path.
+
+```sh
+python3 kernel/rocknix/trim/make-sd-only-dtb.py INPUT.dtb OUTPUT.dtb
+```
+
+Only `/soc/mmc@4020000` gains `no-sdio` and `no-mmc`. The Wi-Fi SDIO
+controller and second slot keep their original properties. This is a
+fixed slot policy for any supported SD card. Card presence, power-up,
+readiness, identity and speed negotiation remain live. A saved card
+profile cannot establish readiness after a power cycle or a card swap.
+
+Host experiment only. The two output hashes match independent `fdtput`
+outputs. Neither is an authorized release DTB. Do not replace files in a
+verified release. See ROADMAP Stage 12.10 for the physical gate.
