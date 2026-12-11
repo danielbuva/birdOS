@@ -133,6 +133,7 @@ for SOURCE_PATH in \
 	launcher/bird-powerstate.c \
 	launcher/bird-device-contract.h \
 	launcher/catalog.generated.h \
+	launcher/theme.generated.h \
 	launcher/library.inventory.tsv \
 	launcher/catalog.revision \
 	firmware/mac-stock-root-card-identity.sh \
