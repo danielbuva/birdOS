@@ -24,12 +24,13 @@ case "$BIRD_HOST_TEST_MODE" in
 	*) return 1 ;;
 esac
 
+# Both helpers print one line per file, in argument order.
 bird_loader_sha256() {
 	if [ -n "$BIRD_LOADER_BUSYBOX" ]; then
-		"$BIRD_LOADER_BUSYBOX" sha256sum "$1" |
+		"$BIRD_LOADER_BUSYBOX" sha256sum "$@" |
 			"$BIRD_LOADER_BUSYBOX" awk '{print $1}'
 	else
-		sha256sum "$1" | awk '{print $1}'
+		sha256sum "$@" | awk '{print $1}'
 	fi
 }
 
@@ -37,10 +38,10 @@ bird_loader_bytes() {
 	if [ -n "$BIRD_LOADER_BUSYBOX" ]; then
 		# This exact ROCKNIX BusyBox build exposes the traditional -t output
 		# consumed by its own /init; it does not accept GNU stat's -c format.
-		"$BIRD_LOADER_BUSYBOX" stat -Lt "$1" |
+		"$BIRD_LOADER_BUSYBOX" stat -Lt "$@" |
 			"$BIRD_LOADER_BUSYBOX" awk '{print $2}'
 	else
-		stat -c '%s' "$1" 2>/dev/null || stat -f '%z' "$1"
+		stat -c '%s' "$@" 2>/dev/null || stat -f '%z' "$@"
 	fi
 }
 

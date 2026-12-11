@@ -70,8 +70,8 @@ grep -Fq 'BIRD_SYSTEM_REL=Bird/runtime/$BIRD_SYSTEM_RELEASE/ROCKNIX-SYSTEM' \
 # Exercise the initramfs verifier against both canonical manifest authorities.
 # Source parity adds one provenance input; it must not weaken the exact stock
 # input set or permit arbitrary/duplicate records.
-host_sha256() { shasum -a 256 "$1" | awk '{print $1}'; }
-host_bytes() { stat -f '%z' "$1" 2>/dev/null || stat -c '%s' "$1"; }
+host_sha256() { shasum -a 256 "$@" | awk '{print $1}'; }
+host_bytes() { stat -f '%z' "$@" 2>/dev/null || stat -c '%s' "$@"; }
 
 write_runtime_manifest() {
 	MODE=$1
@@ -196,16 +196,22 @@ run_runtime_verifier() (
 	sync() { return 0; }
 	ln -s "$TMP/data/Bird" "$BIRD_DATA_MOUNT/Bird"
 	ln -s "$TMP/data/MUOS" "$BIRD_DATA_MOUNT/MUOS"
-	bird_loader_sha256() { host_sha256 "$1"; }
-	bird_loader_bytes() { host_bytes "$1"; }
+	bird_loader_sha256() { printf 'sha %s\n' "$#" >>"$TMP/hash.log"; host_sha256 "$@"; }
+	bird_loader_bytes() { host_bytes "$@"; }
 	bird_loader_fail() { printf '%s\n' "$1" >"$TMP/runtime-failure.log"; return 1; }
 	. "$FLASH/bird-releases/dev-current/post-flash.sh"
 )
 
 for MODE in stock source builtin single sync changed fixed irq irqlz4 noraid6 deferredwifi fixedxor; do
 	write_runtime_manifest "$MODE"
+	: >"$TMP/hash.log"
 	run_runtime_verifier || {
 		printf 'valid %s manifest failed initramfs runtime verification\n' "$MODE" >&2
+		exit 1
+	}
+	# A healthy release is hashed in one process: the manifest, then all files.
+	[ "$(cat "$TMP/hash.log")" = "$(printf 'sha 1\nsha 3')" ] || {
+		printf 'valid %s release was not verified in one pass\n' "$MODE" >&2
 		exit 1
 	}
 done

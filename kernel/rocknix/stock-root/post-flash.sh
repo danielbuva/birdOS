@@ -44,11 +44,11 @@ BIRD_SYSTEM_BIND_MOUNTED=0
 sha256_file() {
 	# The release loader owns the pinned initramfs BusyBox contract. Reuse its
 	# implementation so the hook cannot drift to a second, host-only verifier.
-	bird_loader_sha256 "$1"
+	bird_loader_sha256 "$@"
 }
 
 bytes_file() {
-	bird_loader_bytes "$1"
+	bird_loader_bytes "$@"
 }
 
 stop_boot() {
@@ -231,6 +231,21 @@ verify_release_runtime() {
 		rm -f "$RUNTIME_RECORDS"
 		return 1
 	}
+
+	# Hash every file with one process each for size and digest. Forking a
+	# pipeline per file instead dominated storage readiness. The manifest
+	# grammar above excludes spaces and glob characters, so the list splits
+	# exactly. Anything but a full match takes the per-file loop below, which
+	# names the file at fault.
+	RUNTIME_FILES=$(awk -F '\t' -v root="$RELEASE_ROOT" \
+		'{ print root "/" $1 }' "$RUNTIME_RECORDS")
+	if [ "$(bytes_file $RUNTIME_FILES 2>/dev/null)" = \
+			"$(awk -F '\t' '{ print $3 }' "$RUNTIME_RECORDS")" ] &&
+		[ "$(sha256_file $RUNTIME_FILES 2>/dev/null)" = \
+			"$(awk -F '\t' '{ print $4 }' "$RUNTIME_RECORDS")" ]; then
+		rm -f "$RUNTIME_RECORDS"
+		return 0
+	fi
 
 	while IFS="$TAB" read -r RELATIVE MODE BYTES HASH; do
 		TARGET=$RELEASE_ROOT/$RELATIVE
