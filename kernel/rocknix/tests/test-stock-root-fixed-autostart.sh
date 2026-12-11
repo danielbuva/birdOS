@@ -141,6 +141,9 @@ sed -n '/^prewarm_cancelled() {/,/^}/p;/^prewarm() {/,/^}/p' "$SCRIPT" \
 	>"$TMP/prewarm.sh"
 head -c 3000000 /dev/zero >"$TMP/prewarm.big"
 bash -c '
+	# The production functions use the RG34XX-SP procfs and Linux stat.
+	cut() { [ "$5" = /proc/uptime ] && printf "1.00\n"; }
+	stat() { [ "$1:$2" = -c:%s ] && wc -c <"$3"; }
 	. "$1/prewarm.sh"
 	BOOTLOG=$1/prewarm.log PREWARM_DELAY=0
 	PREWARM_FILES="$1/prewarm.big $1/prewarm.missing" PREWARM_STOP=$1/prewarm.stop

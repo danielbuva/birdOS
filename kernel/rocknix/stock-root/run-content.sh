@@ -626,7 +626,7 @@ ensure_content_services() {
 
 # RetroArch drives the panel directly through its KMS/EGL context when no
 # Wayland socket exists, so its sessions skip Sway's start and teardown on both
-# launch and return. Standalone providers and PortMaster keep the Sway contract.
+# launch and return. Standalone providers and PortMaster use a compositor.
 # The developer flag restores Sway for RetroArch without a rebuild (A/B runs).
 select_display_path() {
 	# A compositor still running from another session keeps its own kind so
@@ -646,8 +646,11 @@ select_display_path() {
 	DISPLAY_EMULATOR=
 	read -r _ DISPLAY_EMULATOR _ < <(rocknix_tuple) || return 0
 	[ "$DISPLAY_EMULATOR" = retroarch ] || return 0
-	[ ! -e "$RETROARCH_SWAY_FLAG" ] || return 0
-	DISPLAY_PATH=kms
+	if [ -e "$RETROARCH_SWAY_FLAG" ]; then
+		select_compositor sway
+	else
+		DISPLAY_PATH=kms
+	fi
 }
 
 # Every provider that needs a display server gets Bird's kiosk compositor.

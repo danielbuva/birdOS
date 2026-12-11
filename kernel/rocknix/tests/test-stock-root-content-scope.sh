@@ -3290,9 +3290,10 @@ expect_path kiosk content 1 /storage/roms/UNKNOWN/game.bin
 expect_path kiosk content 3 /storage/roms/ports/Game.sh
 expect_path kiosk content 6 /storage/media/VIDEO/clip.mp4
 expect_path kiosk portmaster '' ''
-# RetroArch opt-out lands on the default compositor.
+# The RetroArch fallback selects Sway even with the kiosk installed.
 : >"$RETROARCH_SWAY_FLAG"
-expect_path kiosk content 1 /storage/roms/SNES/game.sfc
+expect_path sway content 1 /storage/roms/SNES/game.sfc
+expect_path kiosk content 1 /storage/roms/PSP/game.iso
 : >"$COMPOSITOR_SWAY_FLAG"
 expect_path sway content 1 /storage/roms/SNES/game.sfc
 expect_path sway content 1 /storage/roms/PSP/game.iso
@@ -3307,8 +3308,8 @@ printf '%s\n' other-session >"$SWAY_OWNER"
 expect_path kiosk content 1 /storage/roms/SNES/game.sfc
 rm -f "$SWAY_OWNER"
 # A compositor still running from another session is joined, never raced.
-python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.bind(sys.argv[1])' \
-	"$SWAY_SOCKET"
+# Bind a relative name so macOS's long test TMPDIR fits sockaddr_un.
+(cd "$CASE_DIR" && python3 -c 'import socket; s=socket.socket(socket.AF_UNIX); s.bind("sway.sock")')
 expect_path sway content 1 /storage/roms/SNES/game.sfc
 expect_path sway content 1 /storage/roms/PSP/game.iso
 rm -f "$SWAY_SOCKET"
