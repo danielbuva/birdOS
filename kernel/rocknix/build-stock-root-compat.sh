@@ -848,7 +848,7 @@ fi
 grep -Fq 'bird_loader_record_failure "$1"' \
 	"$OUTPUT/build/early-initramfs/payload/bird-release-loader.sh" || \
 	fail 'durable boot-failure recording missing from release loader'
-grep -Fq '"$BIRD_LOADER_BUSYBOX" stat -Lt "$1"' \
+grep -Fq '"$BIRD_LOADER_BUSYBOX" stat -Lt "$@"' \
 	"$OUTPUT/build/early-initramfs/payload/bird-release-loader.sh" || \
 	fail 'release loader does not use the pinned ROCKNIX BusyBox stat contract'
 grep -Fq 'stat -Lt ' "$OFFICIAL_INIT" || \
