@@ -1,8 +1,8 @@
-# pack	bytes	files  (uncompressed; measured from rocknix-source-builtin-joypad-system/output-inventory.tsv)
-@system-total	3831162883	50549
-@never-shipped	2576449666	36928
-@base	717006273	11119
-bluetooth	4528617	50
+# pack	bytes	files  (uncompressed; measured from rocknix-source-trim1-uart-system/output-inventory.tsv)
+@system-total	1258589958	13659
+@never-shipped	0	0
+@base	717418998	11135
+bluetooth	4524769	50
 compat32	188327378	1449
 core-a5200	300389	2
 core-beetle-ngp	417060	2
@@ -47,5 +47,5 @@ openbor	1277426	2
 portmaster-runtime	24126999	4
 ppsspp	57175157	216
 python	18170628	684
-usb-host	1500000	0
-wifi	6804836	9
+usb-host	1565624	16
+wifi	8707076	15
