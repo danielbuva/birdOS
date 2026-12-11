@@ -24,7 +24,64 @@ def replace_region(
     return source[:begin] + replacement + source[finish:]
 
 
-def transform(source: str, expected_buttons: int) -> str:
+TRAILING_IRQ_TEXT = '''static irqreturn_t joypad_gpio_irq(int irq, void *data)
+{
+	struct bt_gpio *gpio = data;
+	struct joypad *joypad = gpio->joypad;
+
+	if (READ_ONCE(joypad->enable) && !READ_ONCE(joypad->suspended) &&
+	    READ_ONCE(joypad->irqs_enabled))
+		hrtimer_start(&gpio->debounce_timer,
+			      ms_to_ktime(BIRD_GPIO_DEBOUNCE_MS),
+			      HRTIMER_MODE_REL);
+
+	return IRQ_HANDLED;
+}
+'''
+
+LEADING_IRQ = r'''static irqreturn_t joypad_gpio_irq(int irq, void *data)
+{
+	struct bt_gpio *gpio = data;
+	struct joypad *joypad = gpio->joypad;
+	unsigned long flags;
+	int value;
+
+	if (!READ_ONCE(joypad->enable) || READ_ONCE(joypad->suspended) ||
+	    !READ_ONCE(joypad->irqs_enabled))
+		return IRQ_HANDLED;
+
+	/*
+	 * Leading-edge debounce: the first edge after a quiet window is
+	 * reported at once instead of BIRD_GPIO_DEBOUNCE_MS later. Every edge
+	 * restarts the window, so contact bounce is ignored; when the line has
+	 * been quiet for the whole window the timer re-reads it and reports a
+	 * level that settled differently (a release inside the window).
+	 */
+	if (!hrtimer_active(&gpio->debounce_timer)) {
+		value = gpio_get_value(gpio->num);
+		if (value >= 0) {
+			spin_lock_irqsave(&joypad->event_lock, flags);
+			if (joypad->enable && !joypad->suspended &&
+			    joypad->irqs_enabled && value != gpio->old_value) {
+				input_event(joypad->input, gpio->report_type,
+					    gpio->linux_code,
+					    value == gpio->active_level ? 1 : 0);
+				gpio->old_value = value;
+				input_sync(joypad->input);
+			}
+			spin_unlock_irqrestore(&joypad->event_lock, flags);
+		}
+	}
+	hrtimer_start(&gpio->debounce_timer,
+		      ms_to_ktime(BIRD_GPIO_DEBOUNCE_MS),
+		      HRTIMER_MODE_REL);
+
+	return IRQ_HANDLED;
+}
+'''
+
+
+def transform(source: str, expected_buttons: int, leading_edge: bool = False) -> str:
     source = replace_once(
         source,
         '#include <linux/jiffies.h>\n',
@@ -464,6 +521,10 @@ static int __maybe_unused joypad_resume(struct device *dev)
             raise SystemExit(f"joypad IRQ {label} output missing")
     if "joypad_gpio_check(poll_dev)" in source:
         raise SystemExit("joypad GPIO polling remains in periodic path")
+    if leading_edge:
+        source = replace_once(source, TRAILING_IRQ_TEXT, LEADING_IRQ, "leading-edge IRQ")
+        if source.count("gpio_get_value(gpio->num)") < 2:
+            raise SystemExit("joypad IRQ leading-edge read missing")
     return source
 
 
@@ -471,11 +532,13 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("source", type=Path)
     parser.add_argument("--expected-buttons", type=int, required=True)
+    parser.add_argument("--leading-edge", action="store_true",
+                        help="report the first edge at once instead of after the debounce")
     args = parser.parse_args()
     if args.expected_buttons <= 0:
         raise SystemExit("expected button count must be positive")
     original = args.source.read_text(encoding="utf-8")
-    transformed = transform(original, args.expected_buttons)
+    transformed = transform(original, args.expected_buttons, args.leading_edge)
     args.source.write_text(transformed, encoding="utf-8")
 
 

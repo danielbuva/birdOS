@@ -22,6 +22,9 @@ SINGLE_INPUT_SYNC=${SINGLE_INPUT_SYNC:-0}
 CHANGED_INPUT_SYNC=${CHANGED_INPUT_SYNC:-0}
 FIXED_GPIO_FASTPATH=${FIXED_GPIO_FASTPATH:-0}
 IRQ_GPIO_BUTTONS=${IRQ_GPIO_BUTTONS:-0}
+# Report a button's first edge at once instead of after the 5 ms debounce
+# (Stage 12 L5; transform-joypad-irq.py --leading-edge). Device-test first.
+LEADING_EDGE_BUTTONS=${LEADING_EDGE_BUTTONS:-0}
 SKIP_RAID6_BENCHMARK=${SKIP_RAID6_BENCHMARK:-0}
 DEFER_WIFI_PRESCAN_POWERUP=${DEFER_WIFI_PRESCAN_POWERUP:-0}
 IRQ_GPIO_TRANSFORM=$ROOT/kernel/rocknix/transform-joypad-irq.py
@@ -105,6 +108,12 @@ case "$IRQ_GPIO_BUTTONS" in
 esac
 [ "$IRQ_GPIO_BUTTONS" -eq 0 ] || [ "$FIXED_GPIO_FASTPATH" -eq 1 ] || \
 	fail 'IRQ_GPIO_BUTTONS requires FIXED_GPIO_FASTPATH=1'
+case "$LEADING_EDGE_BUTTONS" in
+	0 | 1) ;;
+	*) fail 'LEADING_EDGE_BUTTONS must be 0 or 1' ;;
+esac
+[ "$LEADING_EDGE_BUTTONS" -eq 0 ] || [ "$IRQ_GPIO_BUTTONS" -eq 1 ] || \
+	fail 'LEADING_EDGE_BUTTONS requires IRQ_GPIO_BUTTONS=1'
 case "$SKIP_RAID6_BENCHMARK" in
 	0 | 1) ;;
 	*) fail 'SKIP_RAID6_BENCHMARK must be 0 or 1' ;;
@@ -198,6 +207,7 @@ set -- docker run --rm --platform linux/arm64 \
 	-e CHANGED_INPUT_SYNC="$CHANGED_INPUT_SYNC" \
 	-e FIXED_GPIO_FASTPATH="$FIXED_GPIO_FASTPATH" \
 	-e IRQ_GPIO_BUTTONS="$IRQ_GPIO_BUTTONS" \
+	-e LEADING_EDGE_BUTTONS="$LEADING_EDGE_BUTTONS" \
 	-e SKIP_RAID6_BENCHMARK="$SKIP_RAID6_BENCHMARK" \
 	-e DEFER_WIFI_PRESCAN_POWERUP="$DEFER_WIFI_PRESCAN_POWERUP" \
 	-e FIXED_XOR="$FIXED_XOR" \
@@ -518,8 +528,11 @@ PY
 					drivers/input/joystick/rocknix-singleadc-joypad.c)" -eq 2 ]
 			fi
 			if [ "$IRQ_GPIO_BUTTONS" = 1 ]; then
+				LEADING_EDGE_ARGUMENT=
+				[ "$LEADING_EDGE_BUTTONS" != 1 ] || \
+					LEADING_EDGE_ARGUMENT=--leading-edge
 				python3 /bird-transform-joypad-irq.py \
-					--expected-buttons 17 \
+					--expected-buttons 17 $LEADING_EDGE_ARGUMENT \
 					drivers/input/joystick/rocknix-singleadc-joypad.c
 				[ "$(grep -Fc "IRQF_TRIGGER_RISING | IRQF_TRIGGER_FALLING" \
 					drivers/input/joystick/rocknix-singleadc-joypad.c)" -eq 1 ]

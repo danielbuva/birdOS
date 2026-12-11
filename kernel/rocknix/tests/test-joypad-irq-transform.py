@@ -244,6 +244,22 @@ def main() -> None:
             assert "IRQF_NO_AUTOEN" in exact
             assert exact.count("joypad_reconcile_buttons(joypad, false);") == 2
 
+    # Leading-edge option: the IRQ reports the first edge itself, the timer
+    # still settles bounce, and the default output is unchanged.
+    leading = module.transform(PRE_IRQ, 17, leading_edge=True)
+    irq = function_body(
+        leading,
+        "static irqreturn_t joypad_gpio_irq(int irq, void *data)",
+        "/*----------------------------------------------------------------------------*/",
+    )
+    assert "if (!hrtimer_active(&gpio->debounce_timer)) {" in irq
+    assert irq.index("input_event(joypad->input") < irq.index("hrtimer_start(")
+    assert irq.count("hrtimer_start(&gpio->debounce_timer") == 1
+    assert "spin_lock_irqsave(&joypad->event_lock, flags);" in irq
+    assert leading.count("static enum hrtimer_restart joypad_gpio_debounce") == 1
+    assert module.transform(PRE_IRQ, 17) == result
+    assert "hrtimer_active" not in result
+
     print("joypad IRQ transform tests: PASS")
 
 
