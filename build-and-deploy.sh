@@ -2245,6 +2245,13 @@ is_regular_file "$INSTALLED_RELEASE/extlinux/extlinux.conf" && \
 	[ "$(sha256 "$INSTALLED_RELEASE/extlinux/extlinux.conf")" = \
 	"$ARCHIVE_ACTIVE_SELECTOR_SHA" ] || \
 	fail 'active selector differs from the newly activated release selector'
+# With --device the card still boots the superseded release once, to write the
+# new one, so BIRD and its SYSTEM must both stay. The next release retires it.
+ROTATION_KEPT_ID=
+if [ "$DEVICE" -eq 1 ] && [ -n "$ROTATION_SUPERSEDED_ID" ]; then
+	ROTATION_KEPT_ID=$ROTATION_SUPERSEDED_ID
+	ROTATION_SUPERSEDED_ID=
+fi
 if [ -n "$ROTATION_SUPERSEDED_ID" ]; then
 	archive_and_remove_retired_release "$ROTATION_SUPERSEDED_ID" \
 		"$ROTATION_SUPERSEDED_DIR" 1
@@ -2259,6 +2266,7 @@ for LEFTOVER_RELEASE_DIR in "$BIRD"/bird-releases/*; do
 	[ -e "$LEFTOVER_RELEASE_DIR" ] || [ -L "$LEFTOVER_RELEASE_DIR" ] || break
 	LEFTOVER_RELEASE_ID=${LEFTOVER_RELEASE_DIR##*/}
 	[ "$LEFTOVER_RELEASE_ID" != "$RELEASE_ID" ] || continue
+	[ "$LEFTOVER_RELEASE_ID" != "$ROTATION_KEPT_ID" ] || continue
 	[ -d "$LEFTOVER_RELEASE_DIR" ] && [ ! -L "$LEFTOVER_RELEASE_DIR" ] || \
 		fail "inactive release path is unsafe after activation: $LEFTOVER_RELEASE_ID"
 	# A bare directory or one-sided marker can reserve a release name during
