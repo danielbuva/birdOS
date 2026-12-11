@@ -3,7 +3,7 @@ name: Release page
 on:
   push:
     branches: [main]
-    paths: ["site/**", "configurator/**", ".github/workflows/pages.yml"]
+    paths: ["site/**", "configurator/**", "firmware/assets/bird-launcher-backdrop.png", ".github/workflows/pages.yml"]
   release:
     types: [published]
   workflow_dispatch:
@@ -25,6 +25,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Add the default menu background
+        run: cp firmware/assets/bird-launcher-backdrop.png site/default-background.png
       - name: Check the configurator catalog
         run: |
           python3 configurator/build-catalog.py --check

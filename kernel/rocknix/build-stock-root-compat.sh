@@ -195,6 +195,17 @@ fail() {
 	exit 1
 }
 
+# The launcher wallpaper digest. A configurator theme (BIRD_BACKDROP) must also
+# pin the static base the browser generated, so the build proves it reproduced
+# exactly those bytes.
+if [ -n "${BIRD_BACKDROP:-}" ]; then
+	BIRD_STATIC_BASE_SHA256=${BIRD_BACKDROP_STATIC_SHA256:-}
+	printf '%s\n' "$BIRD_STATIC_BASE_SHA256" | grep -Eqx '[0-9a-f]{64}' || \
+		fail 'BIRD_BACKDROP needs BIRD_BACKDROP_STATIC_SHA256 (theme.tsv static-base-sha256)'
+else
+	BIRD_STATIC_BASE_SHA256=e6f9ca8ef4100cdf384bc2f8f3f7b902bc83cee6c4bc36e82fbc666328b382de
+fi
+
 validate_final_launcher_static_assets() {
 	FINAL_BASE=$OUTPUT/card/bird/launcher-base.xrgb
 	[ -f "$FINAL_BASE" ] && [ ! -L "$FINAL_BASE" ] || \
@@ -202,7 +213,7 @@ validate_final_launcher_static_assets() {
 	[ "$(file_bytes "$FINAL_BASE")" -eq 852848 ] || \
 		fail 'final-root launcher static base size changed'
 	[ "$(sha256 "$FINAL_BASE")" = \
-		e6f9ca8ef4100cdf384bc2f8f3f7b902bc83cee6c4bc36e82fbc666328b382de ] || \
+		$BIRD_STATIC_BASE_SHA256 ] || \
 		fail 'final-root launcher static base digest changed'
 	if find "$OUTPUT/card/bird" -type f ! -path "$FINAL_BASE" \
 		\( -iname '*.bmp' -o -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \
@@ -398,10 +409,19 @@ CATALOG_SHA=$(sha256 "$ROOT/launcher/catalog.generated.h")
 
 BOOT_FRAME_WORK=$OUTPUT/build/boot-frame
 mkdir -p "$BOOT_FRAME_WORK"
+# BIRD_BACKDROP: optional configurator theme PNG (see configurator/README.md).
+if [ -n "${BIRD_BACKDROP:-}" ]; then
+	[ -f "$BIRD_BACKDROP" ] && [ ! -L "$BIRD_BACKDROP" ] || \
+		fail "BIRD_BACKDROP is not a regular file: $BIRD_BACKDROP"
+	set -- --backdrop "$BIRD_BACKDROP" --backdrop-sha256 "$(sha256 "$BIRD_BACKDROP")"
+else
+	set --
+fi
 python3 "$ROOT/firmware/generate-launcher-bootlogo.py" \
 	"$BOOT_FRAME_WORK/bird-frame-zero.bmp" \
 	--contract "$OUTPUT/card/bird/boot-frame.contract" \
-	--static-base-output "$OUTPUT/card/bird/launcher-base.xrgb"
+	--static-base-output "$OUTPUT/card/bird/launcher-base.xrgb" "$@"
+set --
 chmod 0644 "$OUTPUT/card/bird/boot-frame.contract" \
 	"$OUTPUT/card/bird/launcher-base.xrgb"
 

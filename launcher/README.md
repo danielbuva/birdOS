@@ -53,7 +53,10 @@ one page at offset 0:0, with bytes in `B,G,R,X` memory order. The shipped asset
 packs only the nine wallpaper regions not hidden by the opaque top bar, menu
 container and three-pixel menu shadow. It has no runtime header or parser; the
 launcher copies the generated regions through fixed offsets and strides.
-The PNG is the only editable wallpaper source in the repository. Neither it nor
+The PNG is the only editable wallpaper source in the repository. A release can
+instead take a configurator theme's PNG through `BIRD_BACKDROP` plus
+`BIRD_BACKDROP_STATIC_SHA256` (see `configurator/README.md`); the layout and
+launcher code are unchanged. Neither it nor
 the BMP enters the handheld image or a launcher runtime decode path.
 
 A replacement wallpaper should use the same exact input contract: 720x480,

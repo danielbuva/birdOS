@@ -147,10 +147,10 @@ def paeth(left: int, above: int, upper_left: int) -> int:
     return upper_left
 
 
-def load_png_bgr(path: Path) -> bytearray:
+def load_png_bgr(path: Path, expected_sha256: str = BACKDROP_SHA256) -> bytearray:
     """Decode the pinned build-time RGB PNG without a runtime image dependency."""
     encoded = path.read_bytes()
-    if hashlib.sha256(encoded).hexdigest() != BACKDROP_SHA256:
+    if hashlib.sha256(encoded).hexdigest() != expected_sha256:
         raise SystemExit("error: launcher backdrop digest changed")
     if not encoded.startswith(b"\x89PNG\r\n\x1a\n"):
         raise SystemExit("error: launcher backdrop is not PNG")
@@ -377,9 +377,11 @@ def main() -> None:
         type=Path,
         default=Path(__file__).resolve().parent / "assets/bird-launcher-backdrop.png",
     )
+    # A configurator theme supplies its own 720x480 RGB PNG and pins it here.
+    parser.add_argument("--backdrop-sha256", default=BACKDROP_SHA256)
     arguments = parser.parse_args()
 
-    wallpaper = load_png_bgr(arguments.backdrop)
+    wallpaper = load_png_bgr(arguments.backdrop, arguments.backdrop_sha256)
     pixels = bytearray(wallpaper)
     draw_menu_chrome(pixels)
 
@@ -410,7 +412,7 @@ def main() -> None:
         asset_sha = hashlib.sha256(output).hexdigest()
         contract = (
             "schema\tbird-boot-frame-v4\n"
-            f"backdrop-sha256\t{BACKDROP_SHA256}\n"
+            f"backdrop-sha256\t{arguments.backdrop_sha256}\n"
             f"asset-sha256\t{asset_sha}\n"
             f"asset-bytes\t{len(output)}\n"
             f"logical-pixels\t{WIDTH * HEIGHT}\n"

@@ -86,6 +86,15 @@
   .btn[disabled] { opacity: .5; cursor: progress; }
   #status { font-size: .85rem; color: var(--muted); flex-basis: 100%; }
   #status:empty { display: none; }
+  .bg-modes { display: flex; gap: 1.25rem; margin: .2rem 0 .7rem; flex-wrap: wrap; }
+  .bg-modes label { display: flex; gap: .4rem; align-items: center; cursor: pointer; }
+  .bg-preview { position: relative; border-radius: 8px; overflow: hidden; border: 1px solid var(--line);
+                aspect-ratio: 3 / 2; background: #0a0e14; touch-action: none; }
+  .bg-preview canvas { display: block; width: 100%; height: 100%; }
+  .bg-preview.draggable { cursor: grab; }
+  .bg-tools { display: flex; gap: .8rem; align-items: center; margin-top: .6rem; flex-wrap: wrap; font-size: .9rem; color: var(--muted); }
+  .bg-tools input[type=range] { flex: 1 1 8rem; accent-color: var(--accent); }
+  .bg-tools[hidden] { display: none; }
   footer { margin-top: 2.5rem; color: var(--muted); font-size: .85rem; }
   footer a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 </style>
@@ -109,6 +118,22 @@
   <div class="presets" id="presets" role="group" aria-label="Presets"></div>
   <p id="changes" aria-live="polite"></p>
   <div id="groups"><p class="meta">Loading options…</p></div>
+
+  <section class="card" id="background">
+    <h3>Menu background</h3>
+    <div class="bg-modes" role="radiogroup" aria-label="Menu background">
+      <label><input type="radio" name="bg" value="default" checked> birdOS default</label>
+      <label><input type="radio" name="bg" value="custom"> Your picture</label>
+      <input type="file" id="bg-file" accept="image/*" hidden>
+    </div>
+    <div class="bg-preview" id="bg-preview"><canvas id="bg-canvas" width="720" height="480" aria-label="Menu preview"></canvas></div>
+    <div class="bg-tools" id="bg-tools" hidden>
+      <button class="btn secondary" type="button" id="bg-pick">Choose picture</button>
+      <span>Zoom</span><input type="range" id="bg-zoom" min="100" max="400" value="100" aria-label="Zoom">
+      <span>Drag the preview to move it.</span>
+    </div>
+    <p class="meta" id="bg-note">The menu covers the middle of the screen, so only the edges of your picture show. Only those edges are stored and drawn.</p>
+  </section>
 
   <footer>
     <a href="https://github.com/danielbuva/birdOS">Source</a> ·
@@ -333,6 +358,189 @@
     render();
   }
 
+  // ---------- Menu background ----------
+  // The launcher's wallpaper format (firmware/generate-launcher-bootlogo.py):
+  // only these nine screen regions stay visible around the opaque menu chrome.
+  // Each is stored as B,G,R,X rows padded to an even pixel count, in order, no
+  // header: 852,848 bytes that the launcher mmaps and copies with no decode.
+  var REGIONS = [[0, 0, 720, 36], [0, 36, 160, 40], [560, 36, 160, 40], [0, 76, 720, 28],
+                 [0, 104, 160, 288], [560, 104, 160, 288], [0, 392, 163, 3], [560, 392, 160, 3], [0, 395, 720, 85]];
+  var STATIC_BASE_BYTES = 852848;
+  // Copied from firmware/assets/bird-launcher-backdrop.png by the Pages workflow.
+  var DEFAULT_BG = "default-background.png";
+  var bg = { mode: "default", img: null, defaultImg: null, zoom: 1, cx: 0.5, cy: 0.5 };
+  var NOTE = "The menu covers the middle of the screen, so only the edges of your picture show. Only those edges are stored and drawn.";
+
+  function loadImage(src) {
+    return new Promise(function (ok, bad) {
+      var i = new Image(); i.crossOrigin = "anonymous";
+      i.onload = function () { ok(i); }; i.onerror = bad; i.src = src;
+    });
+  }
+  // Render the picture to a 720x480 canvas exactly as the device will get it.
+  function renderBackground(ctx, img) {
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, 720, 480);
+    if (!img) return;
+    var scale = Math.max(720 / img.naturalWidth, 480 / img.naturalHeight) * bg.zoom;
+    var w = img.naturalWidth * scale, h = img.naturalHeight * scale;
+    var x = Math.min(0, Math.max(720 - w, 360 - bg.cx * w)), y = Math.min(0, Math.max(480 - h, 240 - bg.cy * h));
+    ctx.imageSmoothingQuality = "high";
+    if (w === 720 && h === 480) ctx.drawImage(img, 0, 0); else ctx.drawImage(img, x, y, w, h);
+  }
+  function drawChrome(ctx) {
+    ctx.fillStyle = "rgb(239,226,217)"; ctx.fillRect(160, 36, 400, 40);
+    ctx.fillStyle = "rgb(15,8,12)"; ctx.fillRect(163, 392, 397, 3);
+    ctx.fillStyle = "rgb(36,10,18)"; ctx.fillRect(160, 104, 400, 288);
+    ctx.fillStyle = "rgb(36,10,18)"; ctx.font = "bold 16px ui-monospace, monospace"; ctx.fillText("HOME", 176, 62);
+    ctx.fillStyle = "rgb(239,226,217)"; ctx.fillRect(160, 104, 32, 288);
+    var rows = ["PLAY", "LISTEN", "READ", "WATCH"];
+    ctx.font = "bold 20px ui-monospace, monospace";
+    rows.forEach(function (r, n) {
+      if (n === 0) { ctx.fillStyle = "rgb(239,226,217)"; ctx.fillRect(196, 112, 356, 32); }
+      ctx.fillStyle = n === 0 ? "rgb(36,10,18)" : "rgb(205,170,169)"; ctx.fillText(r, 208, 136 + n * 32);
+    });
+  }
+  // Boot cost check: the wallpaper rides in the gzip early overlay that U-Boot
+  // reads at about 21.8 MB/s, so a picture that compresses worse costs boot time.
+  var U_BOOT_BYTES_PER_MS = 21800, defaultGz = null, costTimer = 0;
+  function gzBytes(u8) {
+    return new Response(new Blob([u8]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer()
+      .then(function (b) { return b.byteLength; });
+  }
+  function staticBaseOf(img) {
+    var c = document.createElement("canvas"); c.width = 720; c.height = 480;
+    var ctx = c.getContext("2d"); renderBackground(ctx, img);
+    return packStaticBase(ctx.getImageData(0, 0, 720, 480).data);
+  }
+  function updateCost() {
+    clearTimeout(costTimer);
+    costTimer = setTimeout(function () {
+      var note = $("bg-note");
+      if (bg.mode !== "custom" || !bg.img || !bg.defaultImg) { note.textContent = NOTE; return; }
+      var saved = { zoom: bg.zoom, cx: bg.cx, cy: bg.cy };
+      var dflt = defaultGz || (bg.zoom = 1, bg.cx = bg.cy = 0.5, gzBytes(staticBaseOf(bg.defaultImg)));
+      bg.zoom = saved.zoom; bg.cx = saved.cx; bg.cy = saved.cy;
+      Promise.all([dflt, gzBytes(staticBaseOf(bg.img))]).then(function (r) {
+        defaultGz = r[0];
+        var ms = (r[1] - r[0]) / U_BOOT_BYTES_PER_MS;
+        note.textContent = NOTE + " " + (Math.abs(ms) < 1 ? "Boot cost: the same as the default." : ms < 0
+          ? "Boot cost: about " + Math.round(-ms) + " ms faster than the default (it compresses smaller)."
+          : "Boot cost: about " + Math.round(ms) + " ms slower than the default, because busy detail compresses less. Simpler edges load faster.");
+      });
+    }, 250);
+  }
+  function currentImage() { return bg.mode === "custom" ? bg.img : bg.defaultImg; }
+  function drawPreview() {
+    updateCost();
+    var ctx = $("bg-canvas").getContext("2d");
+    renderBackground(ctx, currentImage());
+    if (bg.mode === "custom" && !bg.img) {
+      ctx.fillStyle = "#555"; ctx.font = "24px system-ui"; ctx.fillText("Choose a picture", 60, 60);
+    }
+    drawChrome(ctx);
+  }
+  function setMode(mode) {
+    bg.mode = mode;
+    $("bg-tools").hidden = mode !== "custom";
+    $("bg-preview").classList.toggle("draggable", mode === "custom");
+    document.querySelector('input[name=bg][value="' + mode + '"]').checked = true;
+    if (mode === "custom" && !bg.img) $("bg-file").click();
+    drawPreview();
+  }
+  function initBackground() {
+    document.querySelectorAll("input[name=bg]").forEach(function (r) {
+      r.addEventListener("change", function () { setMode(r.value); });
+    });
+    $("bg-pick").addEventListener("click", function () { $("bg-file").click(); });
+    $("bg-file").addEventListener("change", function () {
+      var f = $("bg-file").files[0];
+      if (!f) return;
+      var url = URL.createObjectURL(f);
+      loadImage(url).then(function (img) {
+        bg.img = img; bg.zoom = 1; bg.cx = bg.cy = 0.5; $("bg-zoom").value = 100;
+        setMode("custom");
+      }, function () { $("bg-note").textContent = "That file isn't a picture this browser can open."; });
+    });
+    $("bg-zoom").addEventListener("input", function () { bg.zoom = $("bg-zoom").value / 100; drawPreview(); });
+    var drag = null, box = $("bg-preview");
+    box.addEventListener("pointerdown", function (e) {
+      if (bg.mode !== "custom" || !bg.img) return;
+      drag = { x: e.clientX, y: e.clientY, cx: bg.cx, cy: bg.cy }; box.setPointerCapture(e.pointerId);
+    });
+    box.addEventListener("pointermove", function (e) {
+      if (!drag) return;
+      var r = box.getBoundingClientRect(), img = bg.img;
+      var scale = Math.max(720 / img.naturalWidth, 480 / img.naturalHeight) * bg.zoom;
+      var px = 720 / r.width;
+      bg.cx = Math.min(1, Math.max(0, drag.cx - (e.clientX - drag.x) * px / (img.naturalWidth * scale)));
+      bg.cy = Math.min(1, Math.max(0, drag.cy - (e.clientY - drag.y) * px / (img.naturalHeight * scale)));
+      drawPreview();
+    });
+    box.addEventListener("pointerup", function () { drag = null; });
+    loadImage(DEFAULT_BG).then(function (img) { bg.defaultImg = img; drawPreview(); }, drawPreview);
+  }
+
+  function themeRGB() {
+    var c = document.createElement("canvas"); c.width = 720; c.height = 480;
+    var ctx = c.getContext("2d", { colorSpace: "srgb" });
+    renderBackground(ctx, bg.img);
+    return ctx.getImageData(0, 0, 720, 480).data;
+  }
+  function packStaticBase(rgba) {
+    var out = new Uint8Array(STATIC_BASE_BYTES), o = 0;
+    REGIONS.forEach(function (r) {
+      var padded = r[2] + (r[2] & 1);
+      for (var y = r[1]; y < r[1] + r[3]; y++) {
+        for (var x = r[0]; x < r[0] + r[2]; x++) {
+          var i = (y * 720 + x) * 4;
+          out[o++] = rgba[i + 2]; out[o++] = rgba[i + 1]; out[o++] = rgba[i]; out[o++] = 0;
+        }
+        o += (padded - r[2]) * 4;
+      }
+    });
+    if (o !== STATIC_BASE_BYTES) throw new Error("static base size " + o);
+    return out;
+  }
+  // 720x480 8-bit RGB PNG (colour type 2, filter 0): the build's exact input contract.
+  function encodePNG(rgba) {
+    var raw = new Uint8Array(480 * (1 + 720 * 3)), o = 0;
+    for (var y = 0; y < 480; y++) {
+      raw[o++] = 0;
+      for (var x = 0; x < 720; x++) { var i = (y * 720 + x) * 4; raw[o++] = rgba[i]; raw[o++] = rgba[i + 1]; raw[o++] = rgba[i + 2]; }
+    }
+    return new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer()
+      .then(function (z) {
+        function chunk(type, data) {
+          var t = new TextEncoder().encode(type), c = new Uint8Array(12 + data.length), dv = new DataView(c.buffer);
+          dv.setUint32(0, data.length); c.set(t, 4); c.set(data, 8);
+          dv.setUint32(8 + data.length, crc32(c.subarray(4, 8 + data.length)));
+          return c;
+        }
+        var ihdr = new Uint8Array(13), dv = new DataView(ihdr.buffer);
+        dv.setUint32(0, 720); dv.setUint32(4, 480); ihdr[8] = 8; ihdr[9] = 2;
+        var parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr),
+                     chunk("IDAT", new Uint8Array(z)), chunk("IEND", new Uint8Array(0))];
+        var len = parts.reduce(function (s, p) { return s + p.length; }, 0), png = new Uint8Array(len), at = 0;
+        parts.forEach(function (p) { png.set(p, at); at += p.length; });
+        return png;
+      });
+  }
+  function themeEntries() {
+    if (bg.mode !== "custom" || !bg.img) return Promise.resolve([]);
+    var rgba = themeRGB(), base = packStaticBase(rgba);
+    return encodePNG(rgba).then(function (png) {
+      return Promise.all([crypto.subtle.digest("SHA-256", png), crypto.subtle.digest("SHA-256", base)]).then(function (h) {
+        var tsv = "schema\tbird-theme-v1\nbackground\tbackground.png\nbackground-sha256\t" + hex(h[0]) +
+          "\nstatic-base\tlauncher-base.xrgb\nstatic-base-layout\tfixed-visible-regions-v1\nstatic-base-bytes\t" +
+          STATIC_BASE_BYTES + "\nstatic-base-sha256\t" + hex(h[1]) + "\n";
+        return [{ name: "BIRD/bird-theme/theme.tsv", data: tsv },
+                { name: "BIRD/bird-theme/background.png", data: png },
+                { name: "BIRD/bird-theme/launcher-base.xrgb", data: base }];
+      });
+    });
+  }
+  window.birdTheme = { packStaticBase: packStaticBase, themeEntries: themeEntries, state: bg };
+
   // ---------- Zip (store only) ----------
   var CRC = (function () {
     var t = new Uint32Array(256);
@@ -397,6 +605,8 @@
     ];
     if (!manifest) lines.push("Packs for this release aren't published yet, so this zip holds your choices,",
       "folders and BIOS list only. Download again once the release is out.", "");
+    if (bg.mode === "custom" && bg.img) lines.push("Menu background: your picture (BIRD/bird-theme). Build with",
+      "  BIRD_BACKDROP=bird-theme/background.png BIRD_BACKDROP_STATIC_SHA256=<static-base-sha256 from theme.tsv>", "");
     lines.push("Included:");
     catalog.options.forEach(function (o) { if (sel.has(o.id)) lines.push("  - " + o.name); });
     return lines.join("\n") + "\n";
@@ -409,6 +619,7 @@
     var entries = [], d = diffFromPreset();
     var config = {
       schema: 1, release: manifest ? manifest.release : null, preset: presetId, add: d.add, remove: d.del,
+      background: bg.mode === "custom" && bg.img ? "bird-theme" : "default",
       options: catalog.options.filter(function (o) { return sel.has(o.id); }).map(function (o) { return o.id; }),
       packs: packs
     };
@@ -429,6 +640,7 @@
 
     var jobs = manifest ? packs.filter(function (p) { return manifest.packs[p]; }) : [];
     var i = 0;
+    var start = themeEntries().then(function (t) { entries = entries.concat(t); });
     function next() {
       if (i >= jobs.length) return finish();
       var p = jobs[i++], info = manifest.packs[p];
@@ -463,12 +675,13 @@
       }
       btn.disabled = false;
     }
-    Promise.resolve().then(next).catch(function (e) {
+    start.then(next).catch(function (e) {
       status.textContent = "Download failed: " + e.message + ". Try again.";
       btn.disabled = false;
     });
   }
 
+  initBackground();
   $("download").addEventListener("click", download);
   $("share").addEventListener("click", function () {
     var b = $("share");

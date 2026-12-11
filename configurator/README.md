@@ -83,6 +83,50 @@ pack, FBNeo, is 72 MB before compression).
 
 The share link encodes the choice as `#p=<preset>&add=a,b&del=c`.
 
+## Menu background (theme schema 1)
+
+The page can replace the launcher's menu background. The launcher already
+reads its wallpaper as a headerless file that it mmaps and copies: only the
+nine screen regions left visible around the opaque menu chrome, B,G,R,X rows
+padded to an even width, 852,848 bytes (`fixed-visible-regions-v1`, see
+`launcher/README.md`). Pixels behind the menu are never stored or drawn, and
+navigation redraws only dirty rows, so the renderer needed no change.
+
+The browser crops and scales the picture to 720x480 (cover, zoom, drag),
+then writes `BIRD/bird-theme/` into the zip:
+
+    theme.tsv            schema bird-theme-v1, file names, both SHA-256s
+    background.png       720x480 8-bit RGB PNG, the build's exact input contract
+    launcher-base.xrgb   the packed static base, byte-identical to the build's
+
+Byte identity is checked: feeding the default backdrop through the page gives
+the pinned `e6f9ca8e…` static base, and a custom photo's `background.png` run
+through `generate-launcher-bootlogo.py` reproduces the page's
+`launcher-base.xrgb` exactly.
+
+Build a release with it (full release builds; the dev workflow keeps the
+default):
+
+    BIRD_BACKDROP=/path/bird-theme/background.png \
+    BIRD_BACKDROP_STATIC_SHA256=<static-base-sha256 from theme.tsv> \
+    ./build-and-deploy.sh --release
+
+Both copies (early overlay `/opt/bird/launcher-base.xrgb` and final-root
+`/flash/bird/launcher-base.xrgb`) come from it, and the build fails unless it
+reproduces the pinned static base. It refuses `BIRD_REUSE_UBOOT_FRAME`, whose
+verified identity is the default frame's.
+
+Latency: the first frame copies the same 852,848 bytes either way. The only
+difference is how well the edges compress in the gzip early overlay that U-Boot
+reads at about 21.8 MB/s. The page measures that and shows it: a flat color is
+about 18 ms faster than the default, pure noise about 16 ms slower. Device
+timing of a custom-background release is still to be done.
+
+Themes later: a theme grows from this folder. Palette colors and layout are
+compiled into the launcher (no runtime config parser), so additional built-in
+themes would be compiled variants selected at build time, with `theme.tsv`
+naming the variant. Not built yet.
+
 ## Device contract (not implemented yet)
 
 Latency first: a pack must cost nothing at boot whether present or absent.

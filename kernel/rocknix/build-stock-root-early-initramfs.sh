@@ -36,6 +36,17 @@ fail() {
 	exit 1
 }
 
+# The launcher wallpaper digest. A configurator theme (BIRD_BACKDROP) must also
+# pin the static base the browser generated, so the build proves it reproduced
+# exactly those bytes.
+if [ -n "${BIRD_BACKDROP:-}" ]; then
+	BIRD_STATIC_BASE_SHA256=${BIRD_BACKDROP_STATIC_SHA256:-}
+	printf '%s\n' "$BIRD_STATIC_BASE_SHA256" | grep -Eqx '[0-9a-f]{64}' || \
+		fail 'BIRD_BACKDROP needs BIRD_BACKDROP_STATIC_SHA256 (theme.tsv static-base-sha256)'
+else
+	BIRD_STATIC_BASE_SHA256=e6f9ca8ef4100cdf384bc2f8f3f7b902bc83cee6c4bc36e82fbc666328b382de
+fi
+
 case "${BIRD_KERNEL_AUTHORITY:-stock}" in
 	stock) JOYPAD_SHA=a8ac6cacfa89672fa08dec7fa02179bb108a4a2303fd5c1eb5834f916089b79b; EMBED_JOYPAD=1 ;;
 	source-parity) JOYPAD_SHA=fd2ceb95f0b3bdc1d68e7182a8ac5239b5286cc277a04980e53f65e0f73d3a05; EMBED_JOYPAD=1 ;;
@@ -56,7 +67,7 @@ validate_early_launcher_static_assets() {
 		[ "$(stat -c %s "$EARLY_BASE" 2>/dev/null || stat -f %z "$EARLY_BASE")" \
 			-eq 852848 ] || fail 'early launcher fallback base size changed'
 		[ "$(sha256 "$EARLY_BASE")" = \
-			e6f9ca8ef4100cdf384bc2f8f3f7b902bc83cee6c4bc36e82fbc666328b382de ] || \
+			$BIRD_STATIC_BASE_SHA256 ] || \
 			fail 'early launcher fallback base digest changed'
 	elif [ -e "$EARLY_BASE" ] || [ -L "$EARLY_BASE" ]; then
 		fail 'verified U-Boot reuse retained a duplicate early wallpaper'
@@ -124,11 +135,21 @@ BOOT_FRAME_BMP=$BOOT_FRAME_WORK/bird-frame-zero.bmp
 BOOT_FRAME_STATIC_BASE=$BOOT_FRAME_WORK/launcher-base.xrgb
 BOOT_FRAME_CONTRACT=$OUTPUT/card/bird/boot-frame.contract
 mkdir -p "$BOOT_FRAME_WORK" "$OUTPUT/card/bird"
+# BIRD_BACKDROP selects a configurator theme's 720x480 RGB PNG instead of the
+# pinned default; the contract then records that PNG's own digest.
+if [ -n "${BIRD_BACKDROP:-}" ]; then
+	[ -f "$BIRD_BACKDROP" ] && [ ! -L "$BIRD_BACKDROP" ] || \
+		fail "BIRD_BACKDROP is not a regular file: $BIRD_BACKDROP"
+	set -- --backdrop "$BIRD_BACKDROP" --backdrop-sha256 "$(sha256 "$BIRD_BACKDROP")"
+else
+	set --
+fi
 python3 "$ROOT/firmware/generate-launcher-bootlogo.py" "$BOOT_FRAME_BMP" \
 	--contract "$BOOT_FRAME_CONTRACT" \
 	--static-base-output "$BOOT_FRAME_STATIC_BASE" \
-	--early-static-asset-bytes "$EARLY_STATIC_ASSET_BYTES"
-[ "$(sha256 "$BOOT_FRAME_BMP")" = \
+	--early-static-asset-bytes "$EARLY_STATIC_ASSET_BYTES" "$@"
+set --
+[ -n "${BIRD_BACKDROP:-}" ] || [ "$(sha256 "$BOOT_FRAME_BMP")" = \
 	fca1176e4247c5b358df495cf062e88ff53c3aa781c54325545a02b26a9fcb15 ] || \
 	fail 'generated boot-frame asset digest changed'
 chmod 0644 "$BOOT_FRAME_CONTRACT"
@@ -142,8 +163,11 @@ BOOT_FRAME_VISIBLE_HASH_B=$(awk -F '\t' '$1 == "visible-hash-b" {print $2}' \
 	"$BOOT_FRAME_CONTRACT")
 case "$BOOT_FRAME_ASSET_SHA:$BOOT_FRAME_VISIBLE_HASH_A:$BOOT_FRAME_VISIBLE_HASH_B" in
 	fca1176e4247c5b358df495cf062e88ff53c3aa781c54325545a02b26a9fcb15:849df1c7262d2e3e:754469f5749caa71) ;;
-	*) fail 'generated boot-frame contract identity changed' ;;
+	*) [ -n "${BIRD_BACKDROP:-}" ] || fail 'generated boot-frame contract identity changed' ;;
 esac
+# U-Boot frame reuse is verified against the default frame's identity only.
+[ -z "${BIRD_BACKDROP:-}" ] || [ "${BIRD_REUSE_UBOOT_FRAME:-0}" = 0 ] || \
+	fail 'BIRD_BACKDROP cannot be combined with BIRD_REUSE_UBOOT_FRAME'
 case "${BIRD_REUSE_UBOOT_FRAME:-0}" in
 	0|'') ;;
 	1)

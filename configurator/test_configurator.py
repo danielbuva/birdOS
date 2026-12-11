@@ -69,6 +69,35 @@ class Catalog(unittest.TestCase):
         self.assertTrue(bc.matches("usr/lib/systemd/system/hdmi-hotplug.path", "usr/lib/systemd/system/hdmi-hotplug."))
 
 
+class Backdrop(unittest.TestCase):
+    GEN = ROOT / "firmware/generate-launcher-bootlogo.py"
+
+    def png(self, path, rgb):
+        import struct, zlib, binascii
+        raw = b"".join(b"\0" + bytes(rgb) * 720 for _ in range(480))
+        def chunk(t, d):
+            return struct.pack(">I", len(d)) + t + d + struct.pack(">I", binascii.crc32(t + d) & 0xFFFFFFFF)
+        path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 720, 480, 8, 2, 0, 0, 0))
+                         + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+    def test_theme_backdrop_is_pinned_by_its_own_digest(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            self.png(tmp / "bg.png", (10, 20, 30))
+            digest = hashlib.sha256((tmp / "bg.png").read_bytes()).hexdigest()
+            r = subprocess.run([sys.executable, str(self.GEN), str(tmp / "a.bmp"), "--backdrop", str(tmp / "bg.png")],
+                               capture_output=True, text=True)
+            self.assertNotEqual(r.returncode, 0)
+            subprocess.run([sys.executable, str(self.GEN), str(tmp / "a.bmp"), "--backdrop", str(tmp / "bg.png"),
+                            "--backdrop-sha256", digest, "--static-base-output", str(tmp / "a.xrgb"),
+                            "--contract", str(tmp / "c")], check=True, capture_output=True)
+            base = (tmp / "a.xrgb").read_bytes()
+            self.assertEqual(len(base), 852848)
+            self.assertEqual(base[:4], bytes((30, 20, 10, 0)))  # B,G,R,X
+            self.assertIn(f"backdrop-sha256\t{digest}", (tmp / "c").read_text())
+
+
 @unittest.skipUnless(shutil.which("mksquashfs") and shutil.which("unsquashfs"), "squashfs-tools missing")
 class Packs(unittest.TestCase):
     def test_build_core_pack(self):
