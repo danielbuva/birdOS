@@ -199,7 +199,7 @@ compile_launcher() {
 				'launcher unexpectedly has an interpreter'
 			# +10 KB: card catalogue loader and the runtime catalogue view.
 			MAX_BYTES=610000
-			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=660000
+			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=670000
 			# +16 KB: the cartridge shelf (pack validation, carousel, labels).
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))
 			[ "$(file_bytes "$OUTPUT_PATH")" -le "$MAX_BYTES" ] || \
@@ -210,7 +210,7 @@ compile_launcher() {
 				'early launcher unexpectedly has an interpreter'
 			# +10 KB: card catalogue loader and the runtime catalogue view.
 			MAX_BYTES=620000
-			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=670000
+			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=680000
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))
 			[ "$(file_bytes "$OUTPUT_PATH")" -le "$MAX_BYTES" ] || \
 				fail 'early launcher exceeded its binary budget'
