@@ -258,6 +258,8 @@ awk '
 		next
 	}
 	$0 == "  ${BOOT_STEP}" {
+		print "  printf \"bird-init step=%s\\n\" \"$BOOT_STEP\" >/dev/kmsg || :"
+		in_steps = 1
 		print "  if [ \"${BOOT_STEP}\" = \"mount_storage\" ]; then"
 		print "    if ! mount_storage; then"
 		print "      printf \"bird mount_storage failed closed\\n\" >/dev/kmsg"
@@ -277,15 +279,24 @@ awk '
 		next
 	}
 	$0 == "  if [ -f /flash/post-flash.sh ]; then" {
+		print "  printf \"bird-init step=card_mode\\n\" >/dev/kmsg || :"
 		print "  /bird-card-mode.sh check"
 		print "  if [ -f /bird-release-loader.sh ]; then"
 		next
 	}
 	$0 == "    . /flash/post-flash.sh" {
+		print "    printf \"bird-init step=release_loader\\n\" >/dev/kmsg || :"
 		print "    if ! . /bird-release-loader.sh; then"
 		print "      error bird-release-loader \"versioned boot hook failed closed\""
 		print "      while :; do sleep 3600; done"
 		print "    fi"
+		print "    printf \"bird-init step=release_loader_done\\n\" >/dev/kmsg || :"
+		next
+	}
+	in_steps && $0 == "done" {
+		print
+		print "printf \"bird-init step=done\\n\" >/dev/kmsg || :"
+		in_steps = 0
 		next
 	}
 	$0 == "# move some special filesystems" {
@@ -294,6 +305,17 @@ awk '
 	}
 	{ print }
 ' "$OFFICIAL_INIT" >"$PAYLOAD/init"
+[ "$(grep -Fc 'printf "bird-init step=%s\n" "$BOOT_STEP" >/dev/kmsg || :' "$PAYLOAD/init")" = 1 ] || \
+	fail 'boot step marker injection count changed'
+for MARKER in card_mode release_loader release_loader_done done; do
+	[ "$(grep -Fc "printf \"bird-init step=$MARKER\\n\" >/dev/kmsg || :" "$PAYLOAD/init")" = 1 ] || \
+		fail "init marker count changed: $MARKER"
+done
+for MARKER in storage_image storage_policy storage_namespace storage_services storage_done; do
+	[ "$(grep -Fxc "printf 'bird-init step=$MARKER\\n' >/dev/kmsg || :" \
+		"$ROOT/kernel/rocknix/stock-root/mount-storage.sh")" = 1 ] || \
+		fail "storage marker count changed: $MARKER"
+done
 [ "$(grep -c '^/bird-early.sh start$' "$PAYLOAD/init")" = 1 ] || \
 	fail 'early start injection count changed'
 [ "$(grep -c '^  /bird-card-mode.sh check$' "$PAYLOAD/init")" = 1 ] || \

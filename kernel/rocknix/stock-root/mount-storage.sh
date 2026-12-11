@@ -3,12 +3,14 @@
 # Present its exact writable ext4 reference image at /storage, then expose the
 # existing large exFAT library below it without changing either filesystem.
 
+printf 'bird-init step=storage_image\n' >/dev/kmsg || :
 STORAGE_IMAGE=/birddata/MUOS/runtime/ROCKNIX-STORAGE
 mount_part "$STORAGE_IMAGE" /storage "loop,rw,noatime" || {
 	error bird-storage-loop "Could not mount exact ROCKNIX storage image"
 	return 1
 }
 
+printf 'bird-init step=storage_policy\n' >/dev/kmsg || :
 # The H700's retained policy is fake suspend: CPU0 keeps running Bird while the
 # provider parks CPU1--CPU3. Establish that authority before final-root systemd
 # can consume power/lid events. The late generic 009-sleepmode job has been
@@ -176,6 +178,7 @@ for FIXED_POLICY in \
 	done
 done
 
+printf 'bird-init step=storage_namespace\n' >/dev/kmsg || :
 # Keep the owning p6 mount outside the loop filesystem that its image backs.
 # Only a bind alias lives below /storage, so shutdown can unmount the aliases,
 # then the loop, then p6 without a mount/backing-filesystem dependency cycle.
@@ -218,6 +221,7 @@ mount --bind /storage/bird-data/MEDIA /storage/media || {
 	return 1
 }
 
+printf 'bird-init step=storage_services\n' >/dev/kmsg || :
 # The selected release is verified before /flash/bird is published and remains
 # mounted for the complete final-root session. Immutable Bird executables and
 # provider data run directly from that release. Keep only ROCKNIX's writable
@@ -265,3 +269,4 @@ if [ -x /flash/bird/bird-hwdb.sh ] && [ ! -e "$HWDB_USER" ] &&
 			>"$HWDB_DIR/bird.tmp" &&
 		mv -f "$HWDB_DIR/bird.tmp" "$HWDB_DIR/10-bird.conf" || :
 fi
+printf 'bird-init step=storage_done\n' >/dev/kmsg || :
