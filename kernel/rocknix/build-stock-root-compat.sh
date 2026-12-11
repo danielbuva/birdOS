@@ -157,6 +157,16 @@ case "$KERNEL_AUTHORITY" in
 		SYSTEM_PROVIDER='bird-source-irq-buttons:accepted-builtin-input-SYSTEM'
 		JOYPAD_PROVIDER='bird-source-irq-buttons:build-oracle:rocknix-singleadc-joypad.ko'
 		;;
+	source-trim1)
+		KERNEL_SHA=06c0ebc8899e0a8140f3fb8c2d104fd58e9948220ec5d99b0e3842bd36c260f1
+		DTB_SHA=f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31
+		SYSTEM_SHA=81803589eda81d9ccdddc94711a053aec7f649778ce5fe5ddac11b8358cbc4f0
+		JOYPAD_SHA=acae74c4b940616a05d76243eef128223a1a46da780fcb1ed1b11281555ab6ce
+		KERNEL_PROVIDER='bird-source-trim1:fixed-16550a:linux-7.0.11:Image:lz4-v1.10.0--9-T1'
+		DTB_PROVIDER='bird-source-trim1:ROCKNIX-H700:dtb.img'
+		SYSTEM_PROVIDER='bird-source-trim1:pruned-SYSTEM+source-modules'
+		JOYPAD_PROVIDER='bird-source-trim1:build-oracle:rocknix-singleadc-joypad.ko'
+		;;
 	*) printf 'error: unknown kernel authority: %s\n' "$KERNEL_AUTHORITY" >&2; exit 1 ;;
 esac
 STORAGE_SHA=12affdad7bc2042cb590fea60fc015a7ee8d4374ebcc3b1c11098a64b9ffa3be
@@ -188,6 +198,7 @@ case "$KERNEL_AUTHORITY" in
 	source-no-raid6-benchmark) SOURCE_KERNEL_AUTHORITY_SHA=837f9237ed33393b3fd70af12ed8e989b1c20c56653721b9b849509698658a0a ;;
 	source-deferred-wifi) SOURCE_KERNEL_AUTHORITY_SHA=9469c0832d135340ff7839244dbe9ef42add6edb7f66b034a4a11e434fd14041 ;;
 	source-fixed-xor) SOURCE_KERNEL_AUTHORITY_SHA=d8179c297c472f6ad802685c9c40f65deaeac0f19dec43180660b9a991240acb ;;
+	source-trim1) SOURCE_KERNEL_AUTHORITY_SHA=d76a9dc653d61f6897be49b967a55842b385eba3adbb3c1cda51b8bab7faba88 ;;
 	*) SOURCE_KERNEL_AUTHORITY_SHA= ;;
 esac
 

@@ -34,7 +34,7 @@ ROTATION_SELECTOR_TEMP=
 usage() {
 	cat <<'EOF'
 Usage:
-  ./build-and-deploy.sh --release [--source-kernel-parity|--builtin-input-kernel|--single-gpio-read-kernel|--single-input-sync-kernel|--changed-input-sync-kernel|--fixed-gpio-fastpath-kernel|--irq-buttons-kernel|--irq-buttons-lz4-kernel|--no-raid6-benchmark-kernel|--deferred-wifi-kernel|--fixed-xor-kernel] [--hdmi] [--release-id ID] [--dry-run]
+  ./build-and-deploy.sh --release [--source-kernel-parity|--builtin-input-kernel|--single-gpio-read-kernel|--single-input-sync-kernel|--changed-input-sync-kernel|--fixed-gpio-fastpath-kernel|--irq-buttons-kernel|--irq-buttons-lz4-kernel|--no-raid6-benchmark-kernel|--deferred-wifi-kernel|--fixed-xor-kernel|--trim1-kernel] [--device] [--hdmi] [--release-id ID] [--dry-run]
   ./build-and-deploy.sh --profile [--release-id ID] [--dry-run]
   ./build-and-deploy.sh --help
 
@@ -80,6 +80,8 @@ Options:
   --fixed-xor-kernel
                   Use the fixed-32regs XOR kernel and paired exact LZ4 bound.
                   Valid only with --release; physical acceptance remains separate.
+  --trim1-kernel  Use the fixed-device Tier 1 kernel and its matching SYSTEM.
+                  Requires --release --device and the installed fixed-XOR U-Boot.
   --deferred-wifi-kernel
                   Build the fixed RG34XX-SP kernel that moves the retained
                   Wi-Fi SDIO power sequence off the /init critical path. Valid
@@ -198,6 +200,11 @@ while [ "$#" -gt 0 ]; do
 				fail 'choose only one source-kernel authority'
 			KERNEL_AUTHORITY=source-fixed-xor
 			;;
+		--trim1-kernel)
+			[ "$KERNEL_AUTHORITY" = stock ] || \
+				fail 'choose only one source-kernel authority'
+			KERNEL_AUTHORITY=source-trim1
+			;;
 		--release-id)
 			[ "$#" -ge 2 ] || fail '--release-id requires a value'
 			[ -z "$REQUESTED_RELEASE_ID" ] || fail '--release-id was supplied more than once'
@@ -225,6 +232,8 @@ if [ "$DEVICE" -eq 1 ]; then
 fi
 [ "$KERNEL_AUTHORITY" = stock ] || [ "$MODE" = release ] || \
 	fail 'source-kernel authorities require --release'
+[ "$KERNEL_AUTHORITY" != source-trim1 ] || [ "$DEVICE" -eq 1 ] || \
+	fail '--trim1-kernel requires --device to verify the installed U-Boot'
 [ -n "$REQUESTED_RELEASE_ID" ] || REQUESTED_RELEASE_ID=$BASE_RELEASE_ID
 case "$REQUESTED_RELEASE_ID" in
 	''|[![:alnum:]]*|*[![:alnum:]._-]*) fail "unsafe Bird release ID: $REQUESTED_RELEASE_ID" ;;
@@ -387,6 +396,11 @@ if [ "$KERNEL_AUTHORITY" = source-fixed-xor ]; then
 	SOURCE_KERNEL_SYSTEM=$ROOT/kernel/work/rocknix-source-builtin-joypad-system/SYSTEM
 	SOURCE_KERNEL_AUTHORITY_RECORD=$ROOT/kernel/rocknix/source-kernel-fixed-xor-lz4.tsv
 fi
+if [ "$KERNEL_AUTHORITY" = source-trim1 ]; then
+	SOURCE_KERNEL_BUILD=$ROOT/kernel/work/rocknix-source-trim1-uart-a/build
+	SOURCE_KERNEL_SYSTEM=$ROOT/kernel/work/rocknix-source-trim1-uart-system/SYSTEM
+	SOURCE_KERNEL_AUTHORITY_RECORD=$ROOT/kernel/rocknix/source-kernel-trim1-lz4.tsv
+fi
 SOURCE_KERNEL_PAYLOAD=$SOURCE_KERNEL_BUILD/Image
 if [ "$KERNEL_AUTHORITY" = source-irq-buttons-lz4 ]; then
 	SOURCE_KERNEL_PAYLOAD=$ROOT/kernel/work/bird-kernel-lz4-irq-candidate-20260813/KERNEL.lz4
@@ -399,6 +413,9 @@ if [ "$KERNEL_AUTHORITY" = source-deferred-wifi ]; then
 fi
 if [ "$KERNEL_AUTHORITY" = source-fixed-xor ]; then
 	SOURCE_KERNEL_PAYLOAD=$ROOT/kernel/work/bird-fixed-xor-pair/KERNEL.lz4
+fi
+if [ "$KERNEL_AUTHORITY" = source-trim1 ]; then
+	SOURCE_KERNEL_PAYLOAD=$SOURCE_KERNEL_BUILD/KERNEL.lz4
 fi
 INIT_BUSYBOX=${INIT_BUSYBOX:-$ROOT/kernel/work/rocknix-official-initramfs-20260701/ramdisk/usr/bin/busybox}
 PORTMASTER_ARCHIVE=${PORTMASTER_ARCHIVE:-$SYSTEM_TREE/usr/config/PortMaster/release/PortMaster.zip}
@@ -449,7 +466,7 @@ if [ "$DEVICE" -eq 1 ]; then
 	# Copy BIRD while the device runs, then hand the card to this Mac and take
 	# BIRD straight back off it: from here on only BIRD-DATA is written here.
 	if [ ! -d /Volumes/BIRD-DATA ]; then
-		if [ "$KERNEL_AUTHORITY" = source-fixed-xor ]; then
+		if [ "$KERNEL_AUTHORITY" = source-fixed-xor ] || [ "$KERNEL_AUTHORITY" = source-trim1 ]; then
 			# macOS needs sudo to read the raw card, but the device's root
 			# does not. Installing the paired U-Boot still needs the Mac path.
 			BIRD_DEVICE_PREFIX_SHA=$("$ROOT/bird-usb.sh" run \
@@ -468,8 +485,10 @@ if [ "$DEVICE" -eq 1 ]; then
 		BIRD_CARD_MIRROR=0 "$ROOT/bird-usb.sh" card >/dev/null ||
 			fail 'the device did not enter card mode'
 	else
-		[ "$KERNEL_AUTHORITY" != source-fixed-xor ] || \
-			fail 'the fixed-XOR kernel needs the running device to check its U-Boot; eject, let it boot, and rerun'
+		case "$KERNEL_AUTHORITY" in
+			source-fixed-xor|source-trim1)
+				fail 'this kernel needs the running device to check its U-Boot; eject, let it boot, and rerun' ;;
+		esac
 		# Already in card mode: reuse the copy only if no earlier run changed it.
 		[ -f "$CARD_MIRROR/base.json" ] &&
 			python3 "$ROOT/bird-card-sync.py" plan --mirror "$CARD_MIRROR" --require-unchanged || \
@@ -837,6 +856,7 @@ if [ "$KERNEL_AUTHORITY" != stock ]; then
 		is_regular_file "$SOURCE_PARITY_INPUT" || \
 			fail "source-kernel input missing or unsafe: $SOURCE_PARITY_INPUT"
 	done
+	EXPECTED_SOURCE_JOYPAD_SHA=fd2ceb95f0b3bdc1d68e7182a8ac5239b5286cc277a04980e53f65e0f73d3a05
 	case "$KERNEL_AUTHORITY" in
 	source-parity)
 		EXPECTED_SOURCE_KERNEL_SHA=1d1e950eac7af564dfb3d439d3029989ea0e1ff5bd036cc19bda820f4d1cc9cd
@@ -915,6 +935,17 @@ if [ "$KERNEL_AUTHORITY" != stock ]; then
 		EXPECTED_SOURCE_SYSTEM_SHA=57210b5cb6072bf1e2b81dea31df76f9b5d4aab5534d7d3b668fdfdc51a1c527
 		EXPECTED_SOURCE_AUTHORITY_SHA=d8179c297c472f6ad802685c9c40f65deaeac0f19dec43180660b9a991240acb
 		;;
+	source-trim1)
+		EXPECTED_SOURCE_AUTHORITY_SHA=d76a9dc653d61f6897be49b967a55842b385eba3adbb3c1cda51b8bab7faba88
+		[ "$(sha256 "$SOURCE_KERNEL_AUTHORITY_RECORD")" = "$EXPECTED_SOURCE_AUTHORITY_SHA" ] || \
+			fail 'Tier 1 authority record changed'
+		trim1_field() { awk -F '\t' -v k="$1" '$1 == k {print $2}' "$SOURCE_KERNEL_AUTHORITY_RECORD"; }
+		EXPECTED_SOURCE_KERNEL_SHA=$(trim1_field raw-kernel-sha256)
+		EXPECTED_SOURCE_MODULES_SHA=$(trim1_field modules-archive-sha256)
+		EXPECTED_SOURCE_JOYPAD_SHA=$(trim1_field joypad-module-sha256)
+		EXPECTED_SOURCE_PARITY_SHA=$(trim1_field source-parity-sha256)
+		EXPECTED_SOURCE_SYSTEM_SHA=$(trim1_field system-sha256)
+		;;
 	esac
 	EXPECTED_SOURCE_PAYLOAD_SHA=$EXPECTED_SOURCE_KERNEL_SHA
 	if [ "$KERNEL_AUTHORITY" = source-irq-buttons-lz4 ]; then
@@ -929,13 +960,15 @@ if [ "$KERNEL_AUTHORITY" != stock ]; then
 	if [ "$KERNEL_AUTHORITY" = source-fixed-xor ]; then
 		EXPECTED_SOURCE_PAYLOAD_SHA=389491bcafc3e50e3e6ce24e3739c3c7c5c9d2a85a86bb4f5d13641a15f475b6
 	fi
+	if [ "$KERNEL_AUTHORITY" = source-trim1 ]; then
+		EXPECTED_SOURCE_PAYLOAD_SHA=$(trim1_field kernel-sha256)
+	fi
 	[ "$(sha256 "$SOURCE_KERNEL_BUILD/Image")" = "$EXPECTED_SOURCE_KERNEL_SHA" ] && \
 	[ "$(sha256 "$SOURCE_KERNEL_PAYLOAD")" = "$EXPECTED_SOURCE_PAYLOAD_SHA" ] && \
 	[ "$(sha256 "$SOURCE_KERNEL_BUILD/sun50i-h700-anbernic-rg34xx-sp.dtb")" = \
 		f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31 ] && \
 	[ "$(sha256 "$SOURCE_KERNEL_BUILD/modules.tar.xz")" = "$EXPECTED_SOURCE_MODULES_SHA" ] && \
-	[ "$(sha256 "$SOURCE_KERNEL_BUILD/rocknix-singleadc-joypad.ko")" = \
-		fd2ceb95f0b3bdc1d68e7182a8ac5239b5286cc277a04980e53f65e0f73d3a05 ] && \
+	[ "$(sha256 "$SOURCE_KERNEL_BUILD/rocknix-singleadc-joypad.ko")" = "$EXPECTED_SOURCE_JOYPAD_SHA" ] && \
 	[ "$(sha256 "$SOURCE_KERNEL_BUILD/parity.tsv")" = "$EXPECTED_SOURCE_PARITY_SHA" ] && \
 	[ "$(sha256 "$SOURCE_KERNEL_SYSTEM")" = "$EXPECTED_SOURCE_SYSTEM_SHA" ] && \
 	[ "$(sha256 "$SOURCE_KERNEL_AUTHORITY_RECORD")" = "$EXPECTED_SOURCE_AUTHORITY_SHA" ] || \

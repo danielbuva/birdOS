@@ -588,6 +588,10 @@ if "$COMMAND" --profile --deferred-wifi-kernel \
 	fail 'deferred-Wi-Fi kernel unexpectedly accepted profile mode'
 fi
 grep -q -- 'source-kernel authorities require --release' "$TMP/deferred-wifi-profile.err"
+if "$COMMAND" --release --trim1-kernel >"$TMP/trim1.out" 2>"$TMP/trim1.err"; then
+	fail 'Tier 1 unexpectedly accepted a host-written release'
+fi
+grep -Fq -- '--trim1-kernel requires --device' "$TMP/trim1.err"
 if "$COMMAND" --release --fixed-input-kernel \
 	>"$TMP/fixed-input.out" 2>"$TMP/fixed-input.err"; then
 	fail 'rejected fixed-input kernel option remains accepted'

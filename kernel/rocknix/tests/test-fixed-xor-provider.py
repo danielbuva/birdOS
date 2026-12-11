@@ -36,3 +36,19 @@ for consumer in ['kernel/rocknix/stock-root/post-flash.sh',
                  'firmware/mac-update-rocknix-stock-root-v6.sh']:
     assert record.name in (ROOT / consumer).read_text()
 print('Fixed-XOR provider identity and rejection tests: PASS')
+
+record = ROOT / 'kernel/rocknix/source-kernel-trim1-lz4.tsv'
+digest = hashlib.sha256(record.read_bytes()).hexdigest()
+assert digest == m.SOURCE_TRIM1_AUTHORITY_SHA256
+inputs = dict(row.split('\t') for row in record.read_text().splitlines())
+assert inputs['joypad-module-sha256'] == m.SOURCE_TRIM1_JOYPAD_SHA256
+assert int(inputs['kernel-bytes']) < int(inputs['fixed-xor-kernel-comp-size'])
+assert record.name in m.OPTIONAL_SOURCE_KERNEL_INPUTS
+assert m.early_kernel_authority(manifest(m.SOURCE_TRIM1_JOYPAD_SHA256, digest)) == 'source-trim1'
+try:
+    m.early_kernel_authority(manifest(m.SOURCE_PARITY_JOYPAD_SHA256, digest))
+except m.DevError:
+    pass
+else:
+    raise AssertionError('Tier 1 accepted the old joypad module')
+print('Tier 1 provider identity and rejection tests: PASS')

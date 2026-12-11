@@ -1,0 +1,15 @@
+schema	bird-source-kernel-trim1-lz4-v1
+candidate	rg34xx-sp-tier1-pruned-initramfs-fixed-16550a
+raw-kernel-sha256	446d0dfa608582ad0a0dbdc1e0f5b5740aa185ec1bca85b372fb7d5ad21debaf
+raw-kernel-bytes	21506056
+kernel-sha256	06c0ebc8899e0a8140f3fb8c2d104fd58e9948220ec5d99b0e3842bd36c260f1
+kernel-bytes	11336758
+compressor	lz4-v1.10.0--9-T1
+device-tree-sha256	f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31
+modules-archive-sha256	c84214ba6aceaccb8048b7f1cfac5d8edb623931e7cba1bb254176223f97fd1c
+joypad-module-sha256	acae74c4b940616a05d76243eef128223a1a46da780fcb1ed1b11281555ab6ce
+source-parity-sha256	6818ae3bd5ba3bb3d321ce8fd63bf76721a3bbcb4cec5c439550305451b9ba56
+system-base-sha256	d8fee12bb0f4d85c0b9607f353c1416bb3dde67428ee672c22c4cd60f92f5327
+system-sha256	81803589eda81d9ccdddc94711a053aec7f649778ce5fe5ddac11b8358cbc4f0
+system-bytes	388919296
+fixed-xor-kernel-comp-size	17563981

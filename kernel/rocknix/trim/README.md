@@ -102,18 +102,30 @@ needs a userspace check first.
 
 ## Building
 
-`build-source-reference.sh` takes three new switches on top of the accepted
-fixed-XOR profile:
+The optional canonical Tier 1 build uses the pruned, uncompressed embedded
+initramfs and fixed 16550A UARTs. Run the kernel build twice with separate
+`OUTPUT` directories ending in `-a` and `-b` and compare `Image`,
+`modules.tar.xz`, `rocknix-singleadc-joypad.ko`, the DTB and `parity.tsv`.
 
 ```sh
-FIXED_XOR=1 DEFER_WIFI_PRESCAN_POWERUP=1 SKIP_RAID6_BENCHMARK=1 \
+FIXED_DW_UART=1 FIXED_XOR=1 DEFER_WIFI_PRESCAN_POWERUP=1 SKIP_RAID6_BENCHMARK=1 \
 IRQ_GPIO_BUTTONS=1 FIXED_GPIO_FASTPATH=1 CHANGED_INPUT_SYNC=1 \
 SINGLE_INPUT_SYNC=1 SINGLE_GPIO_READ=1 BUILTIN_JOYPAD=1 \
 TRIM_TIER=1 PRUNE_EMBEDDED_INITRAMFS=1 EMBEDDED_INITRAMFS_COMPRESSION=none \
 SHIPPING_KERNEL=kernel/work/rocknix-source-reference/shipping-KERNEL \
-OUTPUT=kernel/work/rocknix-source-trim1-a \
+OUTPUT=kernel/work/rocknix-source-trim1-uart-a \
 sh kernel/rocknix/build-source-reference.sh
 ```
+
+Compress the verified `Image` with `lz4 -9 -T1` to `KERNEL.lz4` in its
+`build` directory. Repack the pinned pruned SYSTEM using
+`build-source-kernel-system.sh --build "$PWD/kernel/work/rocknix-source-trim1-uart-system"`.
+Pass the Tier 1 `build` directory as `SOURCE_BUILD` and the verified pruned
+image as `SYSTEM_SOURCE`. The input size is 387805184 bytes. The `SYSTEM_SHA`,
+`MODULES_SHA` and `JOYPAD_SHA` environment variables take the matching
+`system-base-sha256`, `modules-archive-sha256` and `joypad-module-sha256`
+values in [the Tier 1 authority](../source-kernel-trim1-lz4.tsv).
+The SYSTEM repacker independently builds and verifies both copies.
 
 With `TRIM_TIER` set, the config-drift gate compares the result with
 [`expected/tier<N>-<gzip|none>.config`](expected/) instead of the shipping
@@ -137,9 +149,10 @@ No U-Boot change is needed to boot a smaller kernel:
 - The new fast U-Boot (`kernel/uboot-fast`) fixes the bound at 0x3f80000
   (63.5 MB), so kernels no longer need a paired U-Boot at all.
 
-Only the canonical release tooling still pins exact sizes (the fixed-XOR
-pair installer and its verifier). A trimmed kernel release profile needs the
-hash pins from a Mac container build, see the handoff below.
+The optional canonical installer verifies the fixed-XOR raw prefix over USB
+before it stages the Tier 1 release. The CI decoder test uses the pinned
+U-Boot decoder to check the Tier 1 frame under that prefix's 17,563,981-byte
+bound when the Mac artifacts are available.
 
 ## Device handoff (for the thread that holds the device)
 
@@ -173,12 +186,10 @@ the older `KERNEL-trim1.lz4` set (USB host built in),
    place of `dtb.img` and compare boot-to-usable, idle power (untethered) and
    `MemAvailable` against the stock DTB. HDMI-off is already the release
    default (dani: 10 ms is worth it); the measurement fills in the real number.
-4. Canonical: on the Mac, run the build command above twice into `-a`/`-b`
-   output directories and `cmp` the Images (no sudo). Then add a
-   `source-trim1` kernel authority to `build-and-deploy.sh` modeled on
-   `source-fixed-xor`, pinned to the Mac-built hashes. The joypad stays built
-   in, so `build-stock-root-early-initramfs.sh` takes the same `EMBED_JOYPAD=0`
-   branch as `source-fixed-xor`. SYSTEM must gain the new module tree.
+4. Canonical: after the builds above, run
+   `./build-and-deploy.sh --release --trim1-kernel --device`. The independent
+   physical acceptance gate still applies. The release ships the matching
+   module tree inside SYSTEM and the joypad stays built into the kernel.
 5. Rollback: put the previous KERNEL (and dtb.img) back. Nothing else on the
    card changes.
 

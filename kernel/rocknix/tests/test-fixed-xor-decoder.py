@@ -20,6 +20,8 @@ FRAME = Path(os.environ.get("BIRD_FIXED_XOR_FRAME", str(ROOT / "kernel/work/bird
 KERNEL = Path(os.environ.get("BIRD_FIXED_XOR_KERNEL", str(ROOT / "kernel/work/rocknix-source-fixed-xor-a/build/Image")))
 FRAME_SHA = "389491bcafc3e50e3e6ce24e3739c3c7c5c9d2a85a86bb4f5d13641a15f475b6"
 KERNEL_SHA = "933a075505320a599006511005435061f494f95a369dfbdec793205393525b7a"
+TRIM1_BUILD = ROOT / "kernel/work/rocknix-source-trim1-uart-a/build"
+TRIM1_AUTHORITY = ROOT / "kernel/rocknix/source-kernel-trim1-lz4.tsv"
 MEMBERS = {
     "lib/lz4.c": "01670ab77447f119826efca6728f56026eafb075be621d79c4a8b9685a260862",
     "lib/lz4_wrapper.c": "a252d79509a30e0e47d8cd431453705fee69c94a69e466ff5b3346722c716ddf",
@@ -50,7 +52,15 @@ def main():
         environment = os.environ.copy()
         environment["UBSAN_OPTIONS"] = "halt_on_error=1"
         environment["ASAN_OPTIONS"] = "halt_on_error=1"
-        subprocess.run([str(binary), str(FRAME), str(KERNEL)], env=environment, check=True)
+        subprocess.run([str(binary), str(FRAME), str(KERNEL), "17565074"],
+                       env=environment, check=True)
+        if (TRIM1_BUILD / "KERNEL.lz4").is_file():
+            authority = dict(line.split("\t") for line in TRIM1_AUTHORITY.read_text().splitlines())
+            frame, kernel = TRIM1_BUILD / "KERNEL.lz4", TRIM1_BUILD / "Image"
+            exact(frame, authority["kernel-sha256"])
+            exact(kernel, authority["raw-kernel-sha256"])
+            subprocess.run([str(binary), str(frame), str(kernel), "17563981"],
+                           env=environment, check=True)
     print("Fixed-XOR actual U-Boot old/new bound decoder: PASS (ASan + UBSan)")
 
 if __name__ == "__main__":

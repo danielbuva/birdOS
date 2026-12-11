@@ -56,6 +56,7 @@ case "${BIRD_KERNEL_AUTHORITY:-stock}" in
 	source-changed-input-sync) JOYPAD_SHA=fd2ceb95f0b3bdc1d68e7182a8ac5239b5286cc277a04980e53f65e0f73d3a05; EMBED_JOYPAD=0 ;;
 	source-fixed-gpio-fastpath) JOYPAD_SHA=fd2ceb95f0b3bdc1d68e7182a8ac5239b5286cc277a04980e53f65e0f73d3a05; EMBED_JOYPAD=0 ;;
 	source-irq-buttons|source-irq-buttons-lz4|source-no-raid6-benchmark|source-deferred-wifi|source-fixed-xor) JOYPAD_SHA=fd2ceb95f0b3bdc1d68e7182a8ac5239b5286cc277a04980e53f65e0f73d3a05; EMBED_JOYPAD=0 ;;
+	source-trim1) JOYPAD_SHA=acae74c4b940616a05d76243eef128223a1a46da780fcb1ed1b11281555ab6ce; EMBED_JOYPAD=0 ;;
 	*) fail "unknown kernel authority: ${BIRD_KERNEL_AUTHORITY}" ;;
 esac
 

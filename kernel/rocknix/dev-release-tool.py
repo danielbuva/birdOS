@@ -74,6 +74,7 @@ OPTIONAL_SOURCE_KERNEL_INPUTS = {
     "source-kernel-irq-buttons-no-raid6-benchmark-lz4.tsv",
     "source-kernel-irq-buttons-no-raid6-deferred-wifi-lz4.tsv",
     "source-kernel-fixed-xor-lz4.tsv",
+    "source-kernel-trim1-lz4.tsv",
 }
 STOCK_JOYPAD_SHA256 = "a8ac6cacfa89672fa08dec7fa02179bb108a4a2303fd5c1eb5834f916089b79b"
 SOURCE_PARITY_JOYPAD_SHA256 = "fd2ceb95f0b3bdc1d68e7182a8ac5239b5286cc277a04980e53f65e0f73d3a05"
@@ -88,6 +89,8 @@ SOURCE_IRQ_BUTTONS_LZ4_AUTHORITY_SHA256 = "250be0f922339e423cc7e100d785747b16686
 SOURCE_NO_RAID6_BENCHMARK_AUTHORITY_SHA256 = "837f9237ed33393b3fd70af12ed8e989b1c20c56653721b9b849509698658a0a"
 SOURCE_DEFERRED_WIFI_AUTHORITY_SHA256 = "9469c0832d135340ff7839244dbe9ef42add6edb7f66b034a4a11e434fd14041"
 SOURCE_FIXED_XOR_AUTHORITY_SHA256 = "d8179c297c472f6ad802685c9c40f65deaeac0f19dec43180660b9a991240acb"
+SOURCE_TRIM1_AUTHORITY_SHA256 = "d76a9dc653d61f6897be49b967a55842b385eba3adbb3c1cda51b8bab7faba88"
+SOURCE_TRIM1_JOYPAD_SHA256 = "acae74c4b940616a05d76243eef128223a1a46da780fcb1ed1b11281555ab6ce"
 STATIC_BASE_BYTES = 852_848
 STATIC_BASE_SHA256 = "e6f9ca8ef4100cdf384bc2f8f3f7b902bc83cee6c4bc36e82fbc666328b382de"
 EARLY_INPUT_DIGESTS = {
@@ -96,6 +99,7 @@ EARLY_INPUT_DIGESTS = {
     "rocknix-singleadc-joypad.ko": {
         STOCK_JOYPAD_SHA256,
         SOURCE_PARITY_JOYPAD_SHA256,
+        SOURCE_TRIM1_JOYPAD_SHA256,
     },
 }
 
@@ -1261,6 +1265,11 @@ def early_kernel_authority(manifest: Manifest) -> str:
         == SOURCE_FIXED_XOR_AUTHORITY_SHA256
     ):
         return "source-fixed-xor"
+    if (
+        joypad_digest == SOURCE_TRIM1_JOYPAD_SHA256
+        and source_authorities.get("source-kernel-trim1-lz4.tsv") == SOURCE_TRIM1_AUTHORITY_SHA256
+    ):
+        return "source-trim1"
     fail("base release kernel authority and early joypad input do not agree")
 
 
@@ -2405,14 +2414,13 @@ def prepare_outputs(
                 )
             else:
                 # Built-in kernels deliberately omit the duplicate module from
-                # the early overlay.  The unchanged source-reference module is
-                # still the manifest's build oracle and the early builder's
-                # compatibility input, so use its locally pinned bytes.
-                joypad_oracle = (
-                    root
-                    / "kernel/work/rocknix-source-reference/build"
-                    / "rocknix-singleadc-joypad.ko"
+                # the early overlay. The builder still checks the matching
+                # source module against the base release manifest.
+                source_build = (
+                    "rocknix-source-trim1-uart-a" if kernel_authority == "source-trim1"
+                    else "rocknix-source-reference"
                 )
+                joypad_oracle = root / "kernel/work" / source_build / "build/rocknix-singleadc-joypad.ko"
                 require_regular(joypad_oracle, "built-in joypad build oracle")
                 shutil.copyfile(joypad_oracle, joypad)
             expected_joypad = base_manifest.input_digests["rocknix-singleadc-joypad.ko"]

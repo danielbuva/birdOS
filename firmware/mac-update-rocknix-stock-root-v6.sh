@@ -393,6 +393,13 @@ elif grep -Fqx source-kernel-fixed-xor-lz4.tsv "$MANIFEST_INPUTS"; then
 	printf '%s\n' source-kernel-fixed-xor-lz4.tsv >>"$VERIFY_WORK/expected-inputs"
 	LC_ALL=C sort -o "$VERIFY_WORK/expected-inputs" \
 		"$VERIFY_WORK/expected-inputs"
+elif grep -Fqx source-kernel-trim1-lz4.tsv "$MANIFEST_INPUTS"; then
+	[ "${BIRD_CARD_MIRROR:-0}" = 1 ] && \
+	[ "${BIRD_DEVICE_PREFIX_SHA:-}" = 48cc625cb10b4d286937dd9dd856e3a5149cbd2ec4313f699aa5cec052ea9008 ] || \
+		fail 'Tier 1 needs a device-written release with the verified fixed-XOR U-Boot'
+	printf '%s\n' source-kernel-trim1-lz4.tsv >>"$VERIFY_WORK/expected-inputs"
+	LC_ALL=C sort -o "$VERIFY_WORK/expected-inputs" \
+		"$VERIFY_WORK/expected-inputs"
 fi
 cmp "$VERIFY_WORK/expected-inputs" "$MANIFEST_INPUTS" >/dev/null || \
 	fail 'canonical deploy manifest input set is incomplete or duplicated'
