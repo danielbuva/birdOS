@@ -1238,6 +1238,10 @@ new_case retired-legacy-source
 printf '#!/bin/sh\n# retired legacy helper\n' >"$REPO/legacy-helper.sh"
 git -C "$REPO" add legacy-helper.sh
 git -C "$REPO" commit -q -m 'add legacy helper'
+# The installed base must already contain the helper, or adding it is a change.
+rm -rf "$BIRD/bird-releases/prod-a"
+create_release prod-a
+select_release prod-a
 initialize_dev
 git -C "$REPO" rm -q legacy-helper.sh
 BEFORE=$(tree_digest "$BIRD")
