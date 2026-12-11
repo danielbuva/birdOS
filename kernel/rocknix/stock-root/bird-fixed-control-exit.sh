@@ -308,6 +308,14 @@ case "$LOAD_STATUS" in
 		;;
 esac
 
+# A session is on record: run its save, exit and the way back to the menu at
+# full CPU speed. The supervisor restores the configured governor once the
+# menu's first frame is up.
+CPU_GOVERNOR=${BIRD_CPU_GOVERNOR_PATH:-/sys/devices/system/cpu/cpufreq/policy0/scaling_governor}
+if [ -w "$CPU_GOVERNOR" ]; then
+	printf 'performance\n' >"$CPU_GOVERNOR" 2>/dev/null || :
+fi
+
 # Cover the exact launch/exit registration race. Unknown after the bounded
 # foreground wait is retryable status 2 and never removes the record.
 COUNT=0

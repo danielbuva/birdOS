@@ -107,10 +107,12 @@ retroarch_direct() {
 		${RAD_OPTIONS[@]+"${RAD_OPTIONS[@]}"} --config "$RAD_CONFIG" \
 		--appendconfig "$RAD_APPEND" "$RAD_ROM" >>"$RAD_OUTPUT" 2>&1
 	RAD_RESULT=$?
+	# Leave the CPU at full speed for the way back: the supervisor restores the
+	# configured menu governor once the menu's first frame is up.
+	performance
 	if [ -n "$RAD_GOVERNOR_PID" ]; then
 		kill "$RAD_GOVERNOR_PID" 2>/dev/null
 		wait "$RAD_GOVERNOR_PID" 2>/dev/null
-		"$RAD_GOVERNOR"
 	fi
 	[ "$RAD_RESULT" -eq 0 ] || return 1
 }
