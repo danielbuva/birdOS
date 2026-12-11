@@ -19,10 +19,10 @@
 #   OUT         output directory (default kernel/work/bird-uboot-fast-<variant>)
 #   VARIANT     fast (silent console) or verbose (serial console kept)
 #   UBOOT_SRC   existing pristine v2026.01 checkout to copy instead of cloning
-#   DRAM_GEOMETRY  optional "cols,rows,ranks,full" from read-dram-geometry.py.
-#               Rebuilds SPL with the fixed DRAM geometry (optional/0101 patch)
-#               instead of reusing the accepted SPL bytes. Higher risk: a wrong
-#               geometry means the card must be restored from the Mac.
+#   DRAM_CACHE  1 to rebuild SPL with the probe-once DRAM cache
+#               (optional/0102 patch) instead of reusing the accepted SPL
+#               bytes. With an empty cache it detects DRAM exactly as before;
+#               bird-dram-cache.py on the device fills the cache.
 
 set -eu
 
@@ -47,14 +47,9 @@ fail() { printf 'build.sh: %s\n' "$*" >&2; exit 1; }
 sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | awk '{print $1}'; }
 
 case $VARIANT in fast|verbose) ;; *) fail "VARIANT must be fast or verbose" ;; esac
-KCFLAGS_DRAM=
-if [ -n "${DRAM_GEOMETRY:-}" ]; then
-	echo "$DRAM_GEOMETRY" | grep -Eq '^(8|9|10|11),(1[3-8]),(1|2),(0|1)$' || \
-		fail "DRAM_GEOMETRY must look like 10,16,1,1"
-	IFS=, read -r D_COLS D_ROWS D_RANKS D_FULL <<GEOMETRY
-$DRAM_GEOMETRY
-GEOMETRY
-	KCFLAGS_DRAM="-DBIRD_DRAM_FIXED -DBIRD_DRAM_COLS=$D_COLS -DBIRD_DRAM_ROWS=$D_ROWS -DBIRD_DRAM_RANKS=$D_RANKS -DBIRD_DRAM_FULL_WIDTH=$D_FULL"
+DRAM_CACHE=${DRAM_CACHE:-}
+case $DRAM_CACHE in ''|0) DRAM_CACHE= ;; 1) ;; *) fail "DRAM_CACHE must be 1 or empty" ;; esac
+if [ -n "$DRAM_CACHE" ]; then
 	case $OUT in *-dram) ;; *) OUT=$OUT-dram ;; esac
 	[ ! -e "$OUT" ] || fail "output exists: $OUT"
 fi
@@ -78,8 +73,8 @@ cd "$SRC"
 for patch in "$HERE"/patches/*.patch; do
 	patch -p1 --fuzz=0 -s < "$patch" || fail "patch failed: $patch"
 done
-if [ -n "$KCFLAGS_DRAM" ]; then
-	patch -p1 --fuzz=0 -s < "$HERE/optional/0101-bird-fixed-dram-geometry.patch" || fail "DRAM patch failed"
+if [ -n "$DRAM_CACHE" ]; then
+	patch -p1 --fuzz=0 -s < "$HERE/optional/0102-bird-dram-probe-once-cache.patch" || fail "DRAM patch failed"
 fi
 sed -i.orig 's/^#define KERNEL_COMP_SIZE  __stringify(0xb000000)$/#define KERNEL_COMP_SIZE  __stringify('"$KERNEL_COMP_SIZE"')/' \
 	include/configs/sunxi-common.h
@@ -107,11 +102,10 @@ ATF_INDEX=$(tools/dumpimage -l "$WORK/base.itb" | awk '/^ Image [0-9]+ \(atf\)/ 
 [ -n "$ATF_INDEX" ] || fail "no atf image in BASE_IMAGE"
 tools/dumpimage -T flat_dt -p "$ATF_INDEX" -o "$WORK/bl31.bin" "$WORK/base.itb" >/dev/null
 
-make -s -j"$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)" BL31="$WORK/bl31.bin" \
-	KCFLAGS="$KCFLAGS_DRAM" >/dev/null
+make -s -j"$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)" BL31="$WORK/bl31.bin" >/dev/null
 
 mkdir -p "$WORK/out"
-if [ -n "$KCFLAGS_DRAM" ]; then
+if [ -n "$DRAM_CACHE" ]; then
 	# New SPL: it must still fit the slot the accepted layout gives it.
 	[ "$(wc -c < spl/sunxi-spl.bin | tr -d ' ')" -le $SPL_BYTES ] || fail "SPL exceeds $SPL_BYTES bytes"
 	cp spl/sunxi-spl.bin "$WORK/out/bird-uboot-fast.bin"
@@ -139,7 +133,7 @@ cp u-boot "$WORK/out/u-boot.elf"
 	printf 'compiler\t%s\n' "$(${CROSS_COMPILE}gcc --version | head -1)"
 	printf 'base-image-sha256\t%s\n' "$(sha256 "$BASE_IMAGE")"
 	printf 'spl-sha256\t%s\n' "$(head -c $SPL_BYTES "$WORK/out/bird-uboot-fast.bin" > "$WORK/spl.bin"; sha256 "$WORK/spl.bin")"
-	printf 'spl-source\t%s\n' "$([ -n "$KCFLAGS_DRAM" ] && echo "rebuilt fixed DRAM $DRAM_GEOMETRY" || echo accepted-bytes)"
+	printf 'spl-source\t%s\n' "$([ -n "$DRAM_CACHE" ] && echo "rebuilt with probe-once DRAM cache (empty)" || echo accepted-bytes)"
 	printf 'bl31-sha256\t%s\n' "$(sha256 "$WORK/bl31.bin")"
 	printf 'kernel-comp-size\t%s\n' "$KERNEL_COMP_SIZE"
 	printf 'image-bytes\t%s\n' "$SIZE"

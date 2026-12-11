@@ -1,0 +1,114 @@
+diff --git a/arch/arm/mach-sunxi/dram_sun50i_h616.c b/arch/arm/mach-sunxi/dram_sun50i_h616.c
+index 42a0550e..9426cc8b 100644
+--- a/arch/arm/mach-sunxi/dram_sun50i_h616.c
++++ b/arch/arm/mach-sunxi/dram_sun50i_h616.c
+@@ -1340,6 +1340,92 @@ static const struct dram_para para = {
+ 	.tpr12 = CONFIG_DRAM_SUNXI_TPR12,
+ };
+ 
++/*
++ * birdOS probe-once DRAM cache.
++ *
++ * The RG34XX-SP ships with more than one DRAM configuration, so the geometry
++ * cannot be compiled in. Instead the first boot runs the full auto-detection
++ * (four to six complete controller and PHY trainings) and Linux records the
++ * result here, in the SPL image on the card, together with the SoC's unique
++ * SID (kernel/uboot-fast/bird-dram-cache.py). Later boots train once with
++ * the cached geometry. The cache is ignored, and full detection runs, if the
++ * record is missing or damaged, was made on another device, fails training,
++ * or does not hold distinct memory across its whole size.
++ *
++ * Linux finds the record by its magic and sets the balance word so the sum
++ * of the record's words, and therefore the image's eGON checksum, never
++ * changes. The 64-byte alignment keeps the record inside one 512-byte
++ * sector, so recording is a single sector write.
++ */
++struct bird_dram_cache {
++	char magic[8];		/* "BIRDDRAM" */
++	u32 version;		/* 1 */
++	u32 sid[4];		/* SUNXI_SID_BASE words 0..3 */
++	u8 cols;
++	u8 rows;
++	u8 ranks;
++	u8 bus_full_width;
++	u32 check;		/* BIRD_DRAM_CHECK ^ sum of the words above */
++	u32 balance;		/* keeps the eGON checksum constant; unchecked */
++} __packed;
++
++#define BIRD_DRAM_CHECK	0xb1d0d4a3
++
++struct bird_dram_cache bird_dram_cache __section(".data") __used __aligned(64) = {
++	.magic = { 'B', 'I', 'R', 'D', 'D', 'R', 'A', 'M' },
++	.version = 1,
++};
++
++static bool bird_dram_cached(struct dram_config *config)
++{
++	const volatile struct bird_dram_cache *c = &bird_dram_cache;
++	const volatile u32 *words = (const volatile u32 *)c;
++	u32 sum = 0;
++	int i;
++
++	for (i = 0; i < 8; i++)
++		sum += words[i];
++	if (words[0] != 0x44524942 || words[1] != 0x4d415244 ||	/* "BIRDDRAM" */
++	    c->version != 1 || (sum ^ BIRD_DRAM_CHECK) != c->check)
++		return false;
++	for (i = 0; i < 4; i++)
++		if (readl(SUNXI_SID_BASE + 4 * i) != c->sid[i])
++			return false;
++	if (c->cols < 8 || c->cols > 11 || c->rows < 13 || c->rows > 18 ||
++	    (c->ranks != 1 && c->ranks != 2) || c->bus_full_width > 1)
++		return false;
++
++	config->cols = c->cols;
++	config->rows = c->rows;
++	config->ranks = c->ranks;
++	config->bus_full_width = c->bus_full_width;
++	return true;
++}
++
++/* True when no power-of-two offset below the configured size wraps to 0. */
++static bool bird_dram_distinct(unsigned long size)
++{
++	volatile u32 *base = (volatile u32 *)CFG_SYS_SDRAM_BASE;
++	unsigned long offset;
++	u32 saved = base[0];
++	bool ok = true;
++
++	base[0] = 0xb1d0b1d0;
++	for (offset = 4096; offset < size; offset <<= 1) {
++		volatile u32 *probe = (volatile u32 *)(CFG_SYS_SDRAM_BASE + offset);
++		u32 old = *probe;
++
++		*probe = ~0xb1d0b1d0 ^ (u32)offset;
++		if (base[0] != 0xb1d0b1d0 || *probe != (~0xb1d0b1d0 ^ (u32)offset))
++			ok = false;
++		*probe = old;
++		if (!ok)
++			break;
++	}
++	base[0] = saved;
++	return ok;
++}
++
+ unsigned long sunxi_dram_init(void)
+ {
+ 	void *const prcm = (void *)SUNXI_PRCM_BASE;
+@@ -1349,10 +1435,13 @@ unsigned long sunxi_dram_init(void)
+ 	setbits_le32(prcm + CCU_PRCM_RES_CAL_CTRL, BIT(8));
+ 	clrbits_le32(prcm + CCU_PRCM_OHMS240, 0x3f);
+ 
+-	mctl_auto_detect_rank_width(&para, &config);
+-	mctl_auto_detect_dram_size(&para, &config);
++	if (!bird_dram_cached(&config) || !mctl_core_init(&para, &config) ||
++	    !bird_dram_distinct(mctl_calc_size(&config))) {
++		mctl_auto_detect_rank_width(&para, &config);
++		mctl_auto_detect_dram_size(&para, &config);
+ 
+-	mctl_core_init(&para, &config);
++		mctl_core_init(&para, &config);
++	}
+ 
+ 	size = mctl_calc_size(&config);
+ 
