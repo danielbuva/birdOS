@@ -2593,9 +2593,13 @@ integration remain open.
 Fast U-Boot was screened after the Tier 1 device tests. Two local builds
 matched (`dd6732a1…`) and kept the fixed-XOR SPL, BL31 and control DTB.
 The device verified the raw write but produced no new boot ID or USB gadget
-within 120 seconds. The verified 1 MiB original bootloader is on the Mac for
-card-reader recovery. The DRAM-cache variant built twice and remains
-untested on hardware. See [the recovery instructions](kernel/uboot-fast/README.md#recovery).
+within 120 seconds. Restoring the original 1 MiB bootloader through the Mac
+card reader recovered `v6.23-stage12-tier1`. The handheld read back the same
+SHA-256 as the saved copy, passed the BIRD short-name check and reached all
+three readiness markers with zero failed systemd units. In one recovery boot,
+the menu was usable at 268 ms and storage was ready at 1,910 ms from kernel
+start. The DRAM-cache variant built twice and remains untested on hardware.
+See the [recovery instructions](kernel/uboot-fast/README.md#recovery).
 
 ## Candidate report gate
 
