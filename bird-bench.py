@@ -127,7 +127,13 @@ def collect(proc):
         ["systemctl", "list-units", "--failed", "--plain", "--no-legend", "--no-pager"],
         text=True,
     )
-    sample.update(identity, launcher_log=log, systemd_state=state,
+    uboot = {}
+    for name in ("bird,boot-ticks", "bird,boot-file-bytes"):
+        try:
+            uboot[name] = (proc / "device-tree/chosen" / name).read_bytes().hex()
+        except FileNotFoundError:
+            uboot[name] = None
+    sample.update(identity, launcher_log=log, systemd_state=state, uboot_ticks=uboot,
                   failed_units=[line.split()[0] for line in failed.splitlines() if line.strip()])
     return sample
 '''
@@ -224,6 +230,27 @@ def parse_boot(log):
     return dict(metrics=metrics, valid=not missing, missing=missing)
 
 
+# Slots written by the birdOS U-Boot into /chosen/bird,boot-ticks after the
+# counter frequency (kernel/uboot-fast/patches). Values are counter ticks since
+# the counter started, which 12.1 expects to be SoC reset.
+UBOOT_TICK_SLOTS = ("uboot_init_f", "uboot_init_f_done", "uboot_init_r", "uboot_main_loop",
+                    "uboot_file0", "uboot_file1", "uboot_file2", "uboot_file3", "uboot_file4",
+                    "uboot_booti", "uboot_decompressed", "uboot_kernel_placed", "uboot_fdt_fixup")
+
+
+def parse_uboot_ticks(raw):
+    """Return pre-kernel milestones in ms from counter zero, or {} without them."""
+    if not raw or not raw.get("bird,boot-ticks"):
+        return {}
+    cells = [int(raw["bird,boot-ticks"][i:i + 16], 16)
+             for i in range(0, len(raw["bird,boot-ticks"]), 16)]
+    frequency, ticks = cells[0], cells[1:]
+    if not frequency or len(ticks) != len(UBOOT_TICK_SLOTS):
+        return {}
+    return {name: tick * 1000 / frequency
+            for name, tick in zip(UBOOT_TICK_SLOTS, ticks) if tick}
+
+
 def usb(*args, script=None, timeout=30):
     program = os.environ.get("BIRD_BENCH_USB", str(ROOT / "bird-usb.sh"))
     return subprocess.run([program, *args], input=script, capture_output=True,
@@ -264,6 +291,7 @@ def collect_sample(kind, expected_boot=None, settle=0, label=None):
     sample.update(schema_version=1, kind=kind, host_utc=datetime.now(timezone.utc).isoformat())
     if kind == "boot":
         sample.update(parse_boot(sample["launcher_log"]))
+        sample["metrics"].update(parse_uboot_ticks(sample.get("uboot_ticks")))
     else:
         processes = sample["processes"]
         totals = {f"total_{key}": sum(process[key] for process in processes)

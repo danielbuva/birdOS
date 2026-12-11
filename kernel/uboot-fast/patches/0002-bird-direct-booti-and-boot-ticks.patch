@@ -1,0 +1,290 @@
+diff --git a/board/sunxi/Makefile b/board/sunxi/Makefile
+index ee824931..d8d235d8 100644
+--- a/board/sunxi/Makefile
++++ b/board/sunxi/Makefile
+@@ -12,3 +12,6 @@ obj-$(CONFIG_MACH_SUN4I)	+= dram_sun4i_auto.o
+ obj-$(CONFIG_MACH_SUN5I)	+= dram_sun5i_auto.o
+ obj-$(CONFIG_MACH_SUN7I)	+= dram_sun5i_auto.o
+ obj-$(CONFIG_$(PHASE_)CHIP_DIP_SCAN)	+= chip.o
++ifndef CONFIG_XPL_BUILD
++obj-y	+= bird-boot-ticks.o
++endif
+diff --git a/board/sunxi/bird-boot-ticks.c b/board/sunxi/bird-boot-ticks.c
+new file mode 100644
+index 00000000..96d4cc17
+--- /dev/null
++++ b/board/sunxi/bird-boot-ticks.c
+@@ -0,0 +1,66 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * birdOS pre-kernel timestamps, see include/bird_boot_ticks.h.
++ *
++ * The arrays live in .data, not .bss: values written before relocation are
++ * copied with the image, while .bss is cleared after relocation.
++ */
++#include <bird_boot_ticks.h>
++#include <fdt_support.h>
++#include <time.h>
++#include <asm/system.h>
++#include <linux/libfdt.h>
++#include <linux/types.h>
++
++static u64 bird_ticks[BIRD_T_COUNT] __section(".data");
++static u64 bird_file_bytes[BIRD_T_FILES] __section(".data");
++static unsigned int bird_files __section(".data");
++
++static u64 bird_counter(void)
++{
++	u64 cntpct;
++
++	isb();
++	asm volatile("mrs %0, cntpct_el0" : "=r" (cntpct));
++	return cntpct;
++}
++
++void bird_tick(enum bird_tick_slot slot)
++{
++	if (slot < BIRD_T_COUNT)
++		bird_ticks[slot] = bird_counter();
++}
++
++void bird_tick_file(unsigned long bytes)
++{
++	if (bird_files < BIRD_T_FILES) {
++		bird_file_bytes[bird_files] = bytes;
++		bird_tick(BIRD_T_FILE0 + bird_files);
++		bird_files++;
++	}
++}
++
++int bird_ticks_fdt(void *blob)
++{
++	fdt64_t cells[1 + BIRD_T_COUNT];
++	fdt64_t sizes[BIRD_T_FILES];
++	u64 frequency;
++	int chosen, i, ret;
++
++	bird_tick(BIRD_T_FDT);
++	asm volatile("mrs %0, cntfrq_el0" : "=r" (frequency));
++	cells[0] = cpu_to_fdt64(frequency);
++	for (i = 0; i < BIRD_T_COUNT; i++)
++		cells[1 + i] = cpu_to_fdt64(bird_ticks[i]);
++	for (i = 0; i < BIRD_T_FILES; i++)
++		sizes[i] = cpu_to_fdt64(bird_file_bytes[i]);
++
++	chosen = fdt_find_or_add_subnode(blob, 0, "chosen");
++	if (chosen < 0)
++		return chosen;
++	ret = fdt_setprop(blob, chosen, "bird,boot-ticks", cells, sizeof(cells));
++	if (!ret)
++		ret = fdt_setprop(blob, chosen, "bird,boot-file-bytes", sizes,
++				  sizeof(sizes));
++	return ret;
++}
+diff --git a/board/sunxi/board.c b/board/sunxi/board.c
+index 2929bc17..518e40bd 100644
+--- a/board/sunxi/board.c
++++ b/board/sunxi/board.c
+@@ -11,6 +11,7 @@
+  */
+ 
+ #include <clock_legacy.h>
++#include <bird_boot_ticks.h>
+ #include <dm.h>
+ #include <env.h>
+ #include <hang.h>
+@@ -912,6 +913,10 @@ int ft_board_setup(void *blob, struct bd_info *bd)
+ {
+ 	int __maybe_unused r;
+ 
++	r = bird_ticks_fdt(blob);
++	if (r)
++		printf("bird: boot ticks not recorded: %d\n", r);
++
+ 	/*
+ 	 * Call setup_environment and fdt_fixup_ethernet again
+ 	 * in case the boot fdt has ethernet aliases the u-boot
+diff --git a/boot/pxe_utils.c b/boot/pxe_utils.c
+index 836e4eb5..2d7ef69e 100644
+--- a/boot/pxe_utils.c
++++ b/boot/pxe_utils.c
+@@ -7,6 +7,7 @@
+ #define LOG_CATEGORY	LOGC_BOOT
+ 
+ #include <bootflow.h>
++#include <bird_boot_ticks.h>
+ #include <command.h>
+ #include <dm.h>
+ #include <env.h>
+@@ -130,6 +131,7 @@ static int get_relfile(struct pxe_context *ctx, const char *file_path,
+ 	ret = ctx->getfile(ctx, relfile, addr_buf, type, &size);
+ 	if (ret < 0)
+ 		return log_msg_ret("get", ret);
++	bird_tick_file(size);
+ 	if (filesizep)
+ 		*filesizep = size;
+ 
+diff --git a/cmd/booti.c b/cmd/booti.c
+index e6f67d6e..927d338a 100644
+--- a/cmd/booti.c
++++ b/cmd/booti.c
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include <bootm.h>
++#include <bird_boot_ticks.h>
+ #include <command.h>
+ #include <env.h>
+ #include <image.h>
+@@ -35,6 +36,7 @@ static int booti_start(struct bootm_info *bmi)
+ 	unsigned long decomp_len;
+ 	int ctype;
+ 
++	bird_tick(BIRD_T_BOOTI);
+ 	ret = bootm_run_states(bmi, BOOTM_STATE_START);
+ 
+ 	/* Setup Linux kernel Image entry point */
+@@ -69,8 +71,19 @@ static int booti_start(struct bootm_info *bmi)
+ 				 decomp_len, &dest_end);
+ 		if (ret)
+ 			return ret;
+-		/* dest_end contains the uncompressed Image size */
+-		memmove((void *) ld, (void *)dest, dest_end);
++		bird_tick(BIRD_T_DECOMP);
++		/*
++		 * birdOS: a 2 MiB-aligned decompression buffer is already a
++		 * valid arm64 placement, so run the Image where it landed
++		 * instead of copying it back to the load address and then
++		 * relocating it a second time (two full-Image copies, one of
++		 * them an overlapping byte-wise memmove).
++		 */
++		if (IS_ALIGNED(dest, SZ_2M))
++			ld = dest;
++		else
++			/* dest_end contains the uncompressed Image size */
++			memmove((void *) ld, (void *)dest, dest_end);
+ 	}
+ 	unmap_sysmem((void *)ld);
+ 
+@@ -106,6 +119,7 @@ static int booti_start(struct bootm_info *bmi)
+ 			      relocated_addr, image_size))
+ 		return 1;
+ 
++	bird_tick(BIRD_T_SETUP);
+ 	return 0;
+ }
+ 
+diff --git a/common/board_f.c b/common/board_f.c
+index c8a612d6..613319a3 100644
+--- a/common/board_f.c
++++ b/common/board_f.c
+@@ -48,6 +48,7 @@
+ #include <asm/global_data.h>
+ #include <asm/io.h>
+ #include <asm/sections.h>
++#include <bird_boot_ticks.h>
+ #include <dm/root.h>
+ #include <linux/errno.h>
+ #include <linux/log2.h>
+@@ -1045,11 +1046,13 @@ void board_init_f(ulong boot_flags)
+ {
+ 	struct board_f boardf;
+ 
++	bird_tick(BIRD_T_INIT_F);
+ 	gd->flags = boot_flags;
+ 	gd->flags &= ~GD_FLG_HAVE_CONSOLE;
+ 	gd->boardf = &boardf;
+ 
+ 	initcall_run_f();
++	bird_tick(BIRD_T_INIT_F_DONE);
+ 
+ #if !defined(CONFIG_ARM) && !defined(CONFIG_SANDBOX) && \
+ 		!defined(CONFIG_EFI_APP) && !CONFIG_IS_ENABLED(X86_64) && \
+diff --git a/common/board_r.c b/common/board_r.c
+index 76f9fc09..e0f229cf 100644
+--- a/common/board_r.c
++++ b/common/board_r.c
+@@ -59,6 +59,7 @@
+ #include <watchdog.h>
+ #include <xen.h>
+ #include <asm/sections.h>
++#include <bird_boot_ticks.h>
+ #include <dm/root.h>
+ #include <dm/ofnode.h>
+ #include <linux/compiler.h>
+@@ -785,6 +786,7 @@ static void initcall_run_r(void)
+ 
+ void board_init_r(gd_t *new_gd, ulong dest_addr)
+ {
++	bird_tick(BIRD_T_INIT_R);
+ 	/*
+ 	 * The pre-relocation drivers may be using memory that has now gone
+ 	 * away. Mark serial as unavailable - this will fall back to the debug
+diff --git a/common/main.c b/common/main.c
+index b0b6e74f..41909250 100644
+--- a/common/main.c
++++ b/common/main.c
+@@ -7,6 +7,7 @@
+ /* #define	DEBUG	*/
+ 
+ #include <autoboot.h>
++#include <bird_boot_ticks.h>
+ #include <button.h>
+ #include <bootstage.h>
+ #include <bootstd.h>
+@@ -44,6 +45,7 @@ void main_loop(void)
+ 	const char *s;
+ 
+ 	bootstage_mark_name(BOOTSTAGE_ID_MAIN_LOOP, "main_loop");
++	bird_tick(BIRD_T_MAIN_LOOP);
+ 
+ 	if (IS_ENABLED(CONFIG_VERSION_VARIABLE))
+ 		env_set("ver", version_string);  /* set version variable */
+diff --git a/include/bird_boot_ticks.h b/include/bird_boot_ticks.h
+new file mode 100644
+index 00000000..4550919b
+--- /dev/null
++++ b/include/bird_boot_ticks.h
+@@ -0,0 +1,42 @@
++/* SPDX-License-Identifier: GPL-2.0+ */
++/*
++ * birdOS pre-kernel timestamps.
++ *
++ * U-Boot proper records the ARM generic counter at fixed points and hands the
++ * values to Linux in /chosen/bird,boot-ticks.  The counter is the same one
++ * Linux uses, so a running system can attribute every pre-kernel millisecond
++ * after SPL without a serial console, bootstage or a stopwatch.
++ */
++#ifndef __BIRD_BOOT_TICKS_H
++#define __BIRD_BOOT_TICKS_H
++
++enum bird_tick_slot {
++	BIRD_T_INIT_F,		/* board_init_f entry (BROM + SPL + BL31 before) */
++	BIRD_T_INIT_F_DONE,	/* pre-relocation init finished */
++	BIRD_T_INIT_R,		/* board_init_r entry (after relocation) */
++	BIRD_T_MAIN_LOOP,	/* bootcmd about to run */
++	BIRD_T_FILE0,		/* sysboot file loads, in order */
++	BIRD_T_FILE1,
++	BIRD_T_FILE2,
++	BIRD_T_FILE3,
++	BIRD_T_FILE4,
++	BIRD_T_BOOTI,		/* booti entry */
++	BIRD_T_DECOMP,		/* kernel decompressed */
++	BIRD_T_SETUP,		/* kernel placed, images found */
++	BIRD_T_FDT,		/* final FDT fixup, just before the jump */
++	BIRD_T_COUNT
++};
++
++#define BIRD_T_FILES	(BIRD_T_BOOTI - BIRD_T_FILE0)
++
++#if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD)
++void bird_tick(enum bird_tick_slot slot);
++void bird_tick_file(unsigned long bytes);
++int bird_ticks_fdt(void *blob);
++#else
++static inline void bird_tick(enum bird_tick_slot slot) {}
++static inline void bird_tick_file(unsigned long bytes) {}
++static inline int bird_ticks_fdt(void *blob) { return 0; }
++#endif
++
++#endif
