@@ -372,23 +372,26 @@ def collect_boot_clock():
 
 
 # Shutdown (Stage 12 L2). Every endpoint is on the Mac clock: the request
-# line arrives over USB SSH, and the device's kernel answers a TCP probe to a
-# closed port with a reset until the USB gadget dies in device_shutdown(),
+# line arrives over USB SSH, and the device's kernel answers pings until the USB gadget dies in device_shutdown(),
 # a few ms before power-off. No device-side process has to survive.
 DEVICE_IP = "10.55.0.1"
-PROBE_PORT = 1
 ORDERED_SHUTDOWN_FLAG = "/storage/bird-data/Bird/dev/ordered-shutdown"
 SUPERVISOR = "/flash/bird/supervisor.sh"
 SHUTDOWN_LOG_DIR = "/storage/bird-data/Bird/log"
 
 
 def probe_alive(timeout=0.02):
-    """True while the device kernel answers on the USB network (RST or accept)."""
+    """True while the device's kernel answers a ping on the USB network.
+
+    macOS allows ICMP echo without root. A TCP probe of a closed port does not
+    work: macOS retries a refused connection for up to a second.
+    """
+    packet = struct.pack("!BBHHH", 8, 0, 0xF7FF, 0, 0)
     try:
-        with socket.create_connection((DEVICE_IP, PROBE_PORT), timeout=timeout):
-            return True
-    except ConnectionRefusedError:
-        return True
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_ICMP) as sock:
+            sock.settimeout(timeout)
+            sock.sendto(packet, (DEVICE_IP, 0))
+            return sock.recvfrom(256)[1][0] == DEVICE_IP
     except OSError:
         return False
 
@@ -450,7 +453,7 @@ def shutdown_sample(action, mode, timeout, watch_factory=LinkWatch, clock=time.m
     deadline = clock() + 5
     while watch.last_alive is None:
         if clock() > deadline:
-            raise RuntimeError(f"no answer from {DEVICE_IP}:{PROBE_PORT} before the request")
+            raise RuntimeError(f"no answer from {DEVICE_IP} before the request")
         time.sleep(0.01)
     program = os.environ.get("BIRD_BENCH_USB", str(ROOT / "bird-usb.sh"))
     request = subprocess.Popen([program, "ssh", f"exec {SUPERVISOR} --request-{action}"],

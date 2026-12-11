@@ -105,7 +105,7 @@ class SelectorTests(unittest.TestCase):
                                 hashlib.sha256(b"data\n").hexdigest())
         (args, script), = calls
         self.assertEqual(args[0], "run")
-        self.assertIn("mount -o remount,rw /flash", args[1])
+        self.assertIn('libc.mount(None, b"/flash", None, 1056, None)', args[1])
         self.assertIn("mv -f /flash/x.bird-new /flash/x", args[1])
         with self.assertRaisesRegex(RuntimeError, "does not read back"):
             PROFILE["device_write"](Bench, "/flash/x", "data\n", "0" * 64)

@@ -295,7 +295,12 @@ def add_profile_args(selector):
 
 def device_write(bench, path, data, expect_sha):
     """Replace a /flash file from the device's own kernel and verify it."""
-    script = (f"set -eu; mount -o remount,rw /flash; trap 'mount -o remount,ro /flash' EXIT; "
+    # BusyBox reports success for remount,rw here but leaves vfat read-only, so
+    # call mount(2): MS_REMOUNT | MS_NOATIME, plus MS_RDONLY to go back.
+    remount = ("python3 -c 'import ctypes; libc = ctypes.CDLL(None, use_errno=True); "
+               "raise SystemExit(libc.mount(None, b\"/flash\", None, {}, None) != 0)'")
+    script = (f"set -eu; flash_ro() {{ {remount.format(32 | 1024 | 1)}; }}; "
+              f"{remount.format(32 | 1024)}; trap flash_ro EXIT; "
               f"cat >{path}.bird-new; sync {path}.bird-new; mv -f {path}.bird-new {path}; "
               f"sync; sha256sum {path}")
     result = bench.require_success(bench.usb("run", f"sh -c {sh_quote(script)}", script=data))
