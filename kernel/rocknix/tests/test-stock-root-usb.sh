@@ -90,7 +90,8 @@ new_case() {
 		"/dev/mmcblk0p1 /flash vfat ro,noatime 0 0" >"$CASE/mounts"
 	printf '#!/bin/sh\nexit 1\n' >"$CASE/keys"
 	printf '#!/bin/sh\nexit 0\n' >"$CASE/fatcheck"
-	chmod 0755 "$CASE/keys" "$CASE/fatcheck"
+	printf '#!/bin/sh\nexit 0\n' >"$CASE/update"
+	chmod 0755 "$CASE/keys" "$CASE/fatcheck" "$CASE/update"
 }
 
 hold_keys() {
@@ -102,7 +103,7 @@ run_card() {
 	BIRD_CARD_BUSYBOX=$TMP/bin/busybox BIRD_CARD_FLASH=$CASE/flash \
 	BIRD_CARD_RUN=$CASE/run BIRD_CARD_MOUNTS=$CASE/mounts \
 	BIRD_CARD_CONFIGFS=$CASE/configfs BIRD_CARD_UDC_ROOT=$CASE/udc \
-	BIRD_CARD_FATCHECK=$CASE/fatcheck \
+	BIRD_CARD_FATCHECK=$CASE/fatcheck BIRD_CARD_UPDATE=$CASE/update \
 	BIRD_CARD_FRAMEBUFFER=$CASE/fb BIRD_CARD_KEYS=$CASE/keys \
 	BIRD_CARD_KMSG=$CASE/kmsg BIRD_CARD_BLOCK_ROOT=$CASE/block \
 		sh "$CARD" "$@" >/dev/null 2>"$CASE/stderr"
@@ -169,6 +170,39 @@ expect_event 'end reboot -f'
 [ "$(cat "$CASE/returned")" = /dev/mmcblk0 ] || die 'duplicate names were booted'
 [ "$(cat "$CASE/tick")" -ge 40 ] || die 'duplicate names were booted'
 [ "$(head -c 4 "$CASE/fb" | od -An -tx1 | tr -d ' \n')" = 0000c000 ]
+
+# The device writes the computer's pending BIRD update before the name check.
+# A refused update hands the card back instead of booting; a retry boots.
+new_case card-update
+: >"$CASE/flash/bird-card-mode"
+cat >"$CASE/update" <<'EOF'
+#!/bin/sh
+printf 'update\n' >>"$CASE/events"
+[ -e "$CASE/fixed" ]
+EOF
+chmod 0755 "$CASE/update"
+cat >"$CASE/fatcheck" <<'EOF'
+#!/bin/sh
+printf 'fatcheck %s\n' "$1" >>"$CASE/events"
+EOF
+on_sleep <<'EOF'
+LUN=$CASE/configfs/usb_gadget/birdcard/functions/mass_storage.0/lun.0/file
+case "$1" in
+	3) printf 'configured\n' >"$CASE/udc/musb/state" ;;
+	20) : >"$LUN" ;;
+	21) cp "$LUN" "$CASE/returned" ;;
+	40) : >"$CASE/fixed"; : >"$LUN" ;;
+esac
+EOF
+run_card check
+[ "$(cat "$CASE/returned")" = /dev/mmcblk0 ] || die 'refused card update was booted'
+[ "$(cat "$CASE/tick")" -ge 40 ] || die 'refused card update was booted'
+[ "$(grep -c '^update$' "$CASE/events")" = 2 ] || die 'card update was not retried'
+[ "$(grep -c '^fatcheck' "$CASE/events")" = 1 ] || die 'name check ran before the update'
+[ "$(grep -E '^(update|fatcheck)' "$CASE/events" | tail -n 2 | tr '\n' ' ')" = \
+	'update fatcheck /dev/mmcblk0 ' ] || die 'update and name check order changed'
+[ "$(head -c 4 "$CASE/fb" | od -An -tx1 | tr -d ' \n')" = 0000c000 ]
+expect_event 'end reboot -f'
 
 # A check that cannot run never traps the device in card mode.
 new_case broken-check

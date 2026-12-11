@@ -57,7 +57,7 @@ class ProtectFlash(unittest.TestCase):
             protect()
 
 
-class CardSync(unittest.TestCase):
+class CardFixture(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory(prefix="bird-card-sync-")
         base = pathlib.Path(self.temporary.name)
@@ -114,6 +114,9 @@ class CardSync(unittest.TestCase):
     def push(self, *extra, check=True):
         return self.tool("push", "--mirror", str(self.mirror), "--skip-name-check", *extra, check=check)
 
+
+
+class CardSync(CardFixture):
     def test_pull_mirrors_card_and_catalog_names_only(self) -> None:
         self.pull()
         bird = self.mirror / "bird"
@@ -233,6 +236,152 @@ class CardSync(unittest.TestCase):
         write(self.mirror / "bird/bird-dev/state.tsv", "mine\n")
         self.push()
         self.assertFalse((self.flash / ".bird-card-incoming").exists())
+
+
+BUSYBOX = shutil.which("busybox")
+APPLY = ROOT / "kernel/rocknix/stock-root/bird-card-apply.sh"
+
+
+@unittest.skipUnless(BUSYBOX, "needs busybox")
+class CardModeApply(CardFixture):
+    """Mac stages the update on BIRD-DATA; card mode applies it with BusyBox."""
+
+    def stage(self) -> pathlib.Path:
+        bundle = self.data / "Bird/card-update"
+        self.tool("stage", "--mirror", str(self.mirror), "--out", str(bundle))
+        return bundle
+
+    def apply(self, bundle: pathlib.Path) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [BUSYBOX, "sh", str(APPLY), str(bundle), str(self.flash)],
+            env=dict(
+                os.environ,
+                BIRD_CARD_APPLY_BUSYBOX=BUSYBOX,
+                BIRD_CARD_APPLY_DROP_CACHES=str(self.run_dir / "drop_caches"),
+            ),
+            capture_output=True,
+            text=True,
+        )
+
+    def test_release_rotation_applies_in_card_mode(self) -> None:
+        self.tool("pull", "--mirror", str(self.mirror))
+        bird = self.mirror / "bird"
+        shutil.copytree(bird / "bird-releases/v6.23", bird / "bird-releases/v6.24")
+        write(bird / "bird-releases/v6.24/KERNEL", "kernel v6.24")
+        write(bird / "bird-releases/v6.24/bird/supervisor.sh", "RELEASE_ID=v6.24\n")
+        write(bird / "extlinux/extlinux.conf", SELECTOR_TEMPLATE.format("v6.24"))
+        shutil.rmtree(bird / "bird-releases/dev-current")
+        shutil.rmtree(bird / "bird-dev")
+        bundle = self.stage()
+        result = self.apply(bundle)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((self.flash / "bird-releases/v6.24/KERNEL").read_text(), "kernel v6.24")
+        self.assertIn("v6.24", (self.flash / "extlinux/extlinux.conf").read_text())
+        self.assertFalse((self.flash / "bird-releases/dev-current").exists())
+        self.assertFalse((self.flash / "bird-dev").exists())
+        self.assertFalse((self.flash / ".bird-card-incoming").exists())
+        # A second eject with the same bundle refuses: the card moved on.
+        result = self.apply(bundle)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("card changed since the build", result.stdout)
+
+    def test_running_release_update_boots_base_meanwhile(self) -> None:
+        self.tool("pull", "--mirror", str(self.mirror))
+        write(self.mirror / "bird/bird-releases/dev-current/KERNEL", "new dev kernel")
+        bundle = self.stage()
+        plan = (bundle / "plan.tsv").read_text()
+        self.assertIn("interim\tinterim\n", plan)
+        self.assertTrue(plan.rstrip("\n").splitlines()[-2].startswith("write\textlinux/extlinux.conf"))
+        result = self.apply(bundle)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((self.flash / "bird-releases/dev-current/KERNEL").read_text(), "new dev kernel")
+        self.assertIn("dev-current", (self.flash / "extlinux/extlinux.conf").read_text())
+
+    def test_damaged_or_incomplete_bundle_changes_nothing(self) -> None:
+        self.tool("pull", "--mirror", str(self.mirror))
+        write(self.mirror / "bird/bird-releases/v6.23/KERNEL", "changed")
+        bundle = self.stage()
+        before = (self.flash / "bird-releases/v6.23/KERNEL").read_text()
+        payload = next((bundle / "files").iterdir())
+        payload.write_text("corrupt")
+        result = self.apply(bundle)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("payload damaged", result.stdout)
+        bundle = self.stage()
+        plan = bundle / "plan.tsv"
+        plan.write_text("\n".join(plan.read_text().splitlines()[:-1]) + "\n")
+        result = self.apply(bundle)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("incomplete plan", result.stdout)
+        self.assertEqual((self.flash / "bird-releases/v6.23/KERNEL").read_text(), before)
+        self.assertFalse((self.flash / ".bird-card-incoming").exists())
+
+    def card_update(self, mounts: str = "") -> subprocess.CompletedProcess:
+        """Run the card-mode hook with mount(8) faked by symlinks."""
+        shim = self.run_dir / "busybox"
+        self.run_dir.mkdir(parents=True, exist_ok=True)
+        shim.write_text(
+            "#!/bin/sh\n"
+            "APPLET=$1; shift\n"
+            "case $APPLET in\n"
+            " mount) eval DIR=\\${$#}; eval DEV=\\${$(($# - 1))};\n"
+            "  echo \"mount $*\" >>\"$EVENTS\";\n"
+            "  case $DEV in *p1) SRC=$FLASH ;; *p6) SRC=$DATA ;; esac;\n"
+            "  rmdir \"$DIR\" && ln -s \"$SRC\" \"$DIR\" ;;\n"
+            " umount) echo \"umount $1\" >>\"$EVENTS\"; rm \"$1\" && mkdir \"$1\" ;;\n"
+            " *) exec %s \"$APPLET\" \"$@\" ;;\n"
+            "esac\n" % BUSYBOX
+        )
+        shim.chmod(0o755)
+        (self.run_dir / "mounts").write_text(mounts)
+        events = self.run_dir / "events"
+        events.write_text("")
+        return subprocess.run(
+            [BUSYBOX, "sh", str(ROOT / "kernel/rocknix/stock-root/bird-card-update.sh")],
+            env=dict(
+                os.environ,
+                EVENTS=str(events),
+                FLASH=str(self.flash),
+                DATA=str(self.data),
+                BIRD_CARD_BUSYBOX=str(shim),
+                BIRD_CARD_RUN=str(self.run_dir),
+                BIRD_CARD_APPLY=str(APPLY),
+                BIRD_CARD_APPLY_BUSYBOX=BUSYBOX,
+                BIRD_CARD_APPLY_DROP_CACHES=str(self.run_dir / "drop_caches"),
+                BIRD_CARD_DROP_CACHES=str(self.run_dir / "drop_caches"),
+                BIRD_CARD_MOUNTS=str(self.run_dir / "mounts"),
+                BIRD_CARD_KMSG=str(self.run_dir / "kmsg"),
+            ),
+            capture_output=True,
+            text=True,
+        )
+
+    def test_card_mode_hook_applies_once_and_records_the_result(self) -> None:
+        self.assertEqual(self.card_update().returncode, 0)
+        self.assertIn("no update pending", (self.run_dir / "kmsg").read_text())
+        self.tool("pull", "--mirror", str(self.mirror))
+        write(self.mirror / "bird/bird-releases/v6.23/KERNEL", "hooked")
+        self.stage()
+        # A partition still mounted from before card mode would be stale.
+        result = self.card_update("/dev/mmcblk0p1 /flash vfat ro 0 0\n")
+        self.assertEqual(result.returncode, 1)
+        self.assertNotEqual((self.flash / "bird-releases/v6.23/KERNEL").read_text(), "hooked")
+        result = self.card_update()
+        self.assertEqual(result.returncode, 0, (self.run_dir / "kmsg").read_text())
+        self.assertEqual((self.flash / "bird-releases/v6.23/KERNEL").read_text(), "hooked")
+        self.assertFalse((self.data / "Bird/card-update").exists())
+        self.assertTrue((self.data / "Bird/card-update.done/plan.tsv").exists())
+        self.assertIn("applied\nexit 0", (self.data / "Bird/log/card-update.log").read_text())
+        events = (self.run_dir / "events").read_text()
+        self.assertIn("mount -t vfat -o rw,noatime /dev/mmcblk0p1", events)
+        self.assertIn("mount -t exfat -o rw,noatime /dev/mmcblk0p6", events)
+        self.assertTrue((self.run_dir / "card-bird").is_dir())
+
+    def test_stage_refuses_data_changes(self) -> None:
+        self.pull()
+        write(self.mirror / "data/Bird/boot-state/new", "x")
+        result = self.tool("stage", "--mirror", str(self.mirror), "--out", str(self.data / "Bird/card-update"), check=False)
+        self.assertIn("BIRD changes only", result.stderr)
 
 
 @unittest.skipUnless(shutil.which("mkfs.vfat") and shutil.which("mcopy"), "needs dosfstools and mtools")

@@ -977,6 +977,62 @@ def mac_push(args: argparse.Namespace) -> int:
     return 0
 
 
+def mac_stage(args: argparse.Namespace) -> int:
+    """Write the update to a folder (on BIRD-DATA) for card mode to apply.
+
+    The device applies it with stock-root/bird-card-apply.sh from the
+    initramfs after the computer ejects, before anything boots from BIRD.
+    """
+    plan = make_plan(args.mirror)
+    summarize(plan)
+    for item in plan["writes"] + plan["deletes"] + plan["mkdirs"]:
+        if item["volume"] != "bird":
+            fail("a card-mode update carries BIRD changes only: %s" % item["path"])
+        if any(character in item["path"] for character in "\t\n\r"):
+            fail("card path has a control character: %r" % item["path"])
+    out = args.out
+    if os.path.lexists(out):
+        if not os.path.isdir(out) or os.path.islink(out):
+            fail("update folder is not a plain folder: %s" % out)
+        shutil.rmtree(out)
+    files = os.path.join(out, "files")
+    os.makedirs(files)
+    paths = mirror_paths(args.mirror)
+    lines = ["bird-card-update\t1"]
+    for item in plan["mkdirs"] + plan["writes"] + plan["deletes"]:
+        before = item["before"]
+        if before is None:
+            lines.append("check\t%s\t-\t\t" % item["path"])
+        elif before[0] == "d":
+            lines.append("check\t%s\td\t\t" % item["path"])
+        else:
+            lines.append("check\t%s\tf\t%d\t%s" % (item["path"], before[1], before[2]))
+    if plan["interim_selector"] is not None:
+        with open(os.path.join(files, "interim"), "wb") as handle:
+            handle.write(plan["interim_selector"].encode("utf-8"))
+        lines.append("interim\tinterim")
+    for item in sorted(plan["mkdirs"], key=lambda item: (item["path"].count("/"), item["path"])):
+        lines.append("mkdir\t%s" % item["path"])
+    for number, item in enumerate(write_order(plan)):
+        name = "%06d" % number
+        shutil.copyfile(os.path.join(paths["bird"], item["path"]), os.path.join(files, name))
+        if sha256_file(os.path.join(files, name)) != item["sha256"]:
+            fail("mirror changed while staging: %s" % item["path"])
+        lines.append("write\t%s\t%d\t%s\t%s" % (item["path"], item["size"], item["sha256"], name))
+    for item in sorted(plan["deletes"], key=lambda item: (-item["path"].count("/"), item["path"])):
+        lines.append("delete\t%s\t%s" % (item["path"], item["before"][0]))
+    lines.append("end\t%d" % len(lines))
+    # plan.tsv last: card mode ignores a folder without it.
+    temporary = os.path.join(out, ".plan.tsv.new")
+    with open(temporary, "w", newline="\n") as handle:
+        handle.write("\n".join(lines) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temporary, os.path.join(out, "plan.tsv"))
+    print("Staged the update in %s for the device to apply after eject." % out)
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -996,6 +1052,10 @@ def main() -> int:
     push.add_argument("--dry-run", action="store_true")
     push.add_argument("--skip-name-check", action="store_true")
 
+    stage = commands.add_parser("stage", help="leave the update on BIRD-DATA for card mode to apply")
+    stage.add_argument("--mirror", required=True)
+    stage.add_argument("--out", required=True)
+
     inventory = commands.add_parser("device-inventory")
     inventory.add_argument("--data", action="store_true")
     commands.add_parser("device-tar")
@@ -1009,6 +1069,7 @@ def main() -> int:
         "pull": mac_pull,
         "plan": mac_plan,
         "push": mac_push,
+        "stage": mac_stage,
         "device-inventory": device_inventory,
         "device-tar": device_tar,
         "device-apply": device_apply,

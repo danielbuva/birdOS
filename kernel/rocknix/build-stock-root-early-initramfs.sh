@@ -298,6 +298,10 @@ cp -fp "$ROOT/kernel/rocknix/stock-root/bird-early.sh" \
 	"$PAYLOAD/bird-early.sh"
 cp -fp "$ROOT/kernel/rocknix/stock-root/bird-card-mode.sh" \
 	"$PAYLOAD/bird-card-mode.sh"
+cp -fp "$ROOT/kernel/rocknix/stock-root/bird-card-update.sh" \
+	"$PAYLOAD/bird-card-update.sh"
+cp -fp "$ROOT/kernel/rocknix/stock-root/bird-card-apply.sh" \
+	"$PAYLOAD/bird-card-apply.sh"
 cp -fp "$ROOT/kernel/rocknix/stock-root/bird-release-loader.sh" \
 	"$PAYLOAD/bird-release-loader.sh"
 sed "s#BIRD_LOADER_RELEASE=v6\.23\$#BIRD_LOADER_RELEASE=$RELEASE_ID#" \
@@ -308,6 +312,8 @@ if [ "$EMBED_JOYPAD" -eq 1 ]; then
 fi
 chmod 0755 "$PAYLOAD/init" "$PAYLOAD/bird-early.sh" \
 	"$PAYLOAD/bird-card-mode.sh" \
+	"$PAYLOAD/bird-card-update.sh" \
+	"$PAYLOAD/bird-card-apply.sh" \
 	"$PAYLOAD/bird-release-loader.sh"
 if [ "$EMBED_JOYPAD" -eq 1 ]; then
 	chmod 0644 "$PAYLOAD/opt/bird/rocknix-singleadc-joypad.ko"
@@ -321,6 +327,8 @@ fi
 bash -n "$PAYLOAD/init" || fail 'overlaid ROCKNIX init syntax failed'
 bash -n "$PAYLOAD/bird-early.sh" || fail 'Bird early hook syntax failed'
 bash -n "$PAYLOAD/bird-card-mode.sh" || fail 'card-mode syntax failed'
+bash -n "$PAYLOAD/bird-card-update.sh" || fail 'card-update syntax failed'
+bash -n "$PAYLOAD/bird-card-apply.sh" || fail 'card-apply syntax failed'
 bash -n "$PAYLOAD/bird-release-loader.sh" || fail 'release loader syntax failed'
 grep -Fq "BIRD_LOADER_RELEASE=$RELEASE_ID" \
 	"$PAYLOAD/bird-release-loader.sh" || fail 'release loader identity generation failed'
@@ -350,6 +358,10 @@ cmp "$PAYLOAD/bird-release-loader.sh" "$VERIFY/bird-release-loader.sh" || \
 	fail 'verified release loader changed'
 cmp "$PAYLOAD/bird-card-mode.sh" "$VERIFY/bird-card-mode.sh" || \
 	fail 'verified card mode changed'
+cmp "$PAYLOAD/bird-card-update.sh" "$VERIFY/bird-card-update.sh" || \
+	fail 'verified card update changed'
+cmp "$PAYLOAD/bird-card-apply.sh" "$VERIFY/bird-card-apply.sh" || \
+	fail 'verified card apply changed'
 cmp "$PAYLOAD/opt/bird/bird-card-keys" "$VERIFY/opt/bird/bird-card-keys" || \
 	fail 'verified card-mode key helper changed'
 cmp "$PAYLOAD/opt/bird/bird-fat-check" "$VERIFY/opt/bird/bird-fat-check" || \

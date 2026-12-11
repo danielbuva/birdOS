@@ -19,6 +19,7 @@ BLOCK_ROOT=${BIRD_CARD_BLOCK_ROOT:-/sys/block}
 FRAMEBUFFER=${BIRD_CARD_FRAMEBUFFER:-/dev/fb0}
 KEYS=${BIRD_CARD_KEYS:-/opt/bird/bird-card-keys}
 FATCHECK=${BIRD_CARD_FATCHECK:-/opt/bird/bird-fat-check}
+UPDATE=${BIRD_CARD_UPDATE:-/bird-card-update.sh}
 KMSG=${BIRD_CARD_KMSG:-/dev/kmsg}
 HOST_WAIT=${BIRD_CARD_HOST_WAIT:-120}
 UNPLUG_WAIT=15
@@ -160,6 +161,21 @@ return_duplicates() {
 	show_color '\000\000\300\000'
 }
 
+# A release build leaves its BIRD changes on BIRD-DATA, and this kernel writes
+# them (bird-card-update.sh), so macOS never writes BIRD. A refused or failed
+# update hands the card straight back with the red screen.
+apply_update() {
+	[ -x "$UPDATE" ] || return 0
+	UPDATE_RESULT=0
+	"$UPDATE" || UPDATE_RESULT=$?
+	note "card update: $UPDATE_RESULT"
+	[ "$UPDATE_RESULT" -ne 0 ] || return 0
+	printf '%s\n' "$DISK" >"$GADGET/functions/mass_storage.0/lun.0/file" ||
+		finish 'card update failed and the card could not be returned' reboot
+	show_color '\000\000\300\000'
+	return 1
+}
+
 # $1 is how to leave when no computer takes the card: reboot or poweroff.
 serve_card() {
 	CONNECTED=0
@@ -184,7 +200,9 @@ serve_card() {
 			BACKING=$($BUSYBOX cat \
 				"$GADGET/functions/mass_storage.0/lun.0/file") || BACKING=unknown
 			if [ -z "$BACKING" ]; then
-				return_duplicates || finish ejected reboot
+				if apply_update; then
+					return_duplicates || finish ejected reboot
+				fi
 				CONNECTED=0
 				WAITED=0
 			fi
