@@ -8,3 +8,11 @@ kernel/work/
 
 # Local pinned kernel build dependencies.
 /kernel/source-inputs/
+
+# Build outputs never belong in git.
+*.o
+*.so
+*.muxzip
+*.pyc
+*.img
+*.ext4

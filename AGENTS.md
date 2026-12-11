@@ -52,7 +52,7 @@ Active development workflow:
   recurring failure, an ordinary false rebuild or misleading result, or a
   direct production/data-loss risk.
 
-Historical muOS launchers, S03birdlauncher, old clean-root experiments, committed launcher objects, and old installers are not the active implementation unless an active build script explicitly references them.
+Historical muOS launchers, S03birdlauncher, old clean-root experiments, the committed launcher object, optional emulator/core binaries and old card installers were removed from the tree on 2026-12-11 (last present at commit 977a864; see docs/history/README.md). Do not restore them unless an active build script needs them. Never commit build outputs (`*.o`, `*.so`, release images).
 
 Optimization priorities, in strict order:
 1. Boot speed into a genuinely usable menu. Do not visibly present interactive menu controls until launcher input is working.
