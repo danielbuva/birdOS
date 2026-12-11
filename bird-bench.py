@@ -109,14 +109,34 @@ def read_memory(proc):
     return dict(meminfo_kib=meminfo, processes=sorted(processes, key=lambda p: p["pid"]))
 
 
-def sd_milestones():
-    # Read existing printk timestamps after boot. Return only the times,
-    # never the card identifiers or unrelated kernel messages.
+def read_dmesg():
+    # Share one snapshot between parsers. Only timings leave the device.
     try:
-        log = subprocess.check_output(["dmesg"], text=True, errors="replace",
-                                      stderr=subprocess.DEVNULL, timeout=3)
+        return subprocess.check_output(["dmesg"], text=True, errors="replace",
+                                       stderr=subprocess.DEVNULL, timeout=3)
     except (OSError, subprocess.SubprocessError):
-        return None
+        return ""
+
+
+def init_steps(log):
+    # Consecutive boundaries partition the loop, including time spent inside
+    # mount_flash and mount_storage. A *_done interval measures the time
+    # after the hook returns until the next step starts.
+    matches = re.findall(r"^\[\s*(\d+)\.(\d{6})\]\s+bird-init step=([\w-]+)$", log, re.M)
+    if not matches or matches[-1][2] != "done":
+        return {}
+    times = [(name, int(sec) * 1000000 + int(us)) for sec, us, name in matches]
+    if len(dict(times)) != len(times):
+        return {}
+    durations = {}
+    for (name, start), (_, end) in zip(times, times[1:]):
+        if end < start:
+            return {}
+        durations[name] = (end - start) / 1000
+    return durations
+
+
+def sd_milestones(log):
     result = []
     for pattern in (r"sunxi-mmc 4020000\.mmc: initialized,",
                     r"mmc0: new .*SD(?:HC|XC)? card at address ",
@@ -162,7 +182,9 @@ def collect(proc):
                 ]
         except FileNotFoundError:
             sample["failed_autostart_steps"] = None
-        sample["sd_milestones_us"] = sd_milestones()
+        kernel_log = read_dmesg()
+        sample["sd_milestones_us"] = sd_milestones(kernel_log)
+        sample["init_steps_ms"] = init_steps(kernel_log)
     state = subprocess.run(["systemctl", "is-system-running"], capture_output=True,
                            text=True).stdout.strip()
     failed = subprocess.check_output(
@@ -354,6 +376,8 @@ def collect_sample(kind, expected_boot=None, settle=0, label=None):
         if sd:
             times = [*sd, sd[-1] - sd[0]]
             sample["metrics"].update(zip(SD_METRICS, (us / 1000 for us in times)))
+        for name, ms in sample.get("init_steps_ms", {}).items():
+            sample["metrics"]["init_" + name] = ms
     else:
         processes = sample["processes"]
         totals = {f"total_{key}": sum(process[key] for process in processes)
@@ -613,6 +637,9 @@ def print_report(datasets):
                 print(f"  SD milestones unavailable or ambiguous on {len(valid) - count} boot(s).")
                 for name in SD_METRICS:
                     summary.pop(("boot", None, name), None)
+        for key in metrics:
+            if key[2].startswith("init_") and len(metrics[key]) != len(valid):
+                summary.pop(key)
         summaries.append(summary)
         for (kind, _, name), stats in summary.items():
             unit = "KiB" if kind == "mem" else "ms"
