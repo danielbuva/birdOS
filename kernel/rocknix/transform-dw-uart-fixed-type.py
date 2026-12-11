@@ -7,10 +7,10 @@ at registration. Autoconfig's size_fifo() busy-waits mdelay(20) per port to
 tell a 16550A from a U6_16550A, which costs about 40 ms of synchronous boot
 before /init (ttyS0 and ttyS1 in the 2026-12-11 initcall profile).
 
-This states the answer autoconfig reaches on this hardware instead: a
-U6_16550A with a 64-byte FIFO and exactly the capabilities autoconfig
-assigns (FIFO | AFE). It runs after the DMA hookup, so DMA stays off exactly
-as it is when autoconfig decides the FIFO size later. Ports whose type is
+This states the answer autoconfig reaches on this hardware instead (the
+device reports "is a 16550A" for both ports): a 16550A with the 16-byte FIFO,
+16-byte TX load and FIFO capability that uart_config assigns it. It runs
+after the DMA hookup, so DMA stays off exactly as it is today. Ports whose type is
 already fixed (CPR present, Octeon) are untouched.
 """
 
@@ -34,14 +34,14 @@ REPLACEMENT = ANCHOR + f"""
 \t/*
 \t * {MARKER}: the H700 UARTs have no CPR, and serial8250
 \t * autoconfig would spend mdelay(20) per port in size_fifo() to find
-\t * this same U6_16550A. Set what autoconfig assigns and skip it.
+\t * this same 16550A. Set what autoconfig assigns and skip it.
 \t */
 \tif (!(p->flags & UPF_FIXED_TYPE)) {{
-\t\tp->type = PORT_U6_16550A;
+\t\tp->type = PORT_16550A;
 \t\tp->flags |= UPF_FIXED_TYPE;
-\t\tp->fifosize = 64;
-\t\tup->tx_loadsz = 64;
-\t\tup->capabilities = UART_CAP_FIFO | UART_CAP_AFE;
+\t\tp->fifosize = 16;
+\t\tup->tx_loadsz = 16;
+\t\tup->capabilities = UART_CAP_FIFO;
 \t}}
 """
 

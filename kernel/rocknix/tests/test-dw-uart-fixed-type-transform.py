@@ -56,13 +56,14 @@ def main() -> None:
 
     guard = "if (!(p->flags & UPF_FIXED_TYPE)) {"
     assert result.count(guard) == 1
-    # The type autoconfig reaches today, with its exact capabilities.
+    # The type the device reports today ("is a 16550A"), with the FIFO
+    # size, TX load and capabilities uart_config gives it.
     for line in (
-        "p->type = PORT_U6_16550A;",
+        "p->type = PORT_16550A;",
         "p->flags |= UPF_FIXED_TYPE;",
-        "p->fifosize = 64;",
-        "up->tx_loadsz = 64;",
-        "up->capabilities = UART_CAP_FIFO | UART_CAP_AFE;",
+        "p->fifosize = 16;",
+        "up->tx_loadsz = 16;",
+        "up->capabilities = UART_CAP_FIFO;",
     ):
         assert result.count(line) == 1, line
     # After the DMA hookup (DMA stays off) and before registration

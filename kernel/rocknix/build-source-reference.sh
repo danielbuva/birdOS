@@ -284,7 +284,7 @@ set -- "$@" "$IMAGE" sh -eu -c '
 		if [ "$FIXED_DW_UART" = 1 ]; then
 			python3 /bird-transform-dw-uart-fixed-type.py \
 				drivers/tty/serial/8250/8250_dw.c
-			[ "$(grep -Fc "p->type = PORT_U6_16550A;" \
+			[ "$(grep -Fc "p->type = PORT_16550A;" \
 				drivers/tty/serial/8250/8250_dw.c)" -eq 1 ]
 		fi
 		if [ "$BUILTIN_JOYPAD" = 1 ]; then
@@ -919,7 +919,7 @@ fi
 		printf 'xor-policy\tfixed-32regs-no-benchmark\n'
 	fi
 	if [ "$FIXED_DW_UART" = 1 ]; then
-		printf 'uart-type-policy\tfixed-u6-16550a-no-autoconfig\n'
+		printf 'uart-type-policy\tfixed-16550a-no-autoconfig\n'
 	fi
 	if [ "$TRIM_TIER" -ge 1 ]; then
 		printf 'config-trim-tier\t%s\n' "$TRIM_TIER"

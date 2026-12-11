@@ -199,9 +199,12 @@ devices through loop-control), and the two 8250 UART registrations.
 The UART cost is found: the H700's DesignWare UARTs have no Component
 Parameter Register, so the port type is not fixed and serial8250 autoconfig
 runs `size_fifo()`, which busy-waits `mdelay(20)` per port to tell a 16550A
-from a U6_16550A. `FIXED_DW_UART=1` (build-source-reference.sh,
-`transform-dw-uart-fixed-type.py`) states the type autoconfig reaches
-(U6_16550A, 64-byte FIFO, FIFO|AFE caps, DMA still off) and skips it, about
-40 ms. Off by default until the device confirms `dmesg` today says
-"is a U6_16550A" for ttyS0/ttyS1 and shows "detected caps" warnings (proof
-the CPR reads zero), then an A/B boot.
+from a U6_16550A. The device reports "is a 16550A" for both ports with
+about 20.4 ms of silence before each line. `FIXED_DW_UART=1`
+(build-source-reference.sh, `transform-dw-uart-fixed-type.py`) states that
+result (16550A, 16-byte FIFO and TX load, FIFO caps, DMA still off) and skips
+autoconfig, about 40 ms. Off by default until an A/B boot.
+
+`BLK_DEV_LOOP_MIN_COUNT` drops from 8 to 2 in tier 1: the boot uses exactly
+loop0 (SYSTEM) and loop1 (storage), `/dev/loop-control` exists and BusyBox
+1.36.1 allocates further loops through it on demand.
