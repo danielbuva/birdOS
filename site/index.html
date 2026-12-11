@@ -228,6 +228,13 @@
     return add;
   }
 
+  // Other selected options that pull in one of this option's packs.
+  function sharedWith(o) {
+    return catalog.options.filter(function (x) {
+      return x.id !== o.id && selected.has(x.id) && x.packs.some(function (p) { return o.packs.indexOf(p) >= 0; });
+    }).map(function (x) { return x.id; });
+  }
+
   // ---------- Rendering ----------
   function renderPresets() {
     var box = $("presets");
@@ -270,10 +277,13 @@
         if (o.status === "untested") name.append(el("span", { "class": "pill", title: "Ships in ROCKNIX but birdOS hasn't tested it on the device yet" }, "untested"));
         if (planned) name.append(el("span", { "class": "pill soon" }, "coming soon"));
         if (included) name.append(el("span", { "class": "pill soon" }, "always on"));
-        var bytes = marginal(o);
-        var sz = el("span", { "class": "sz" }, planned ? "" : included ? "in base" : bytes ? "+" + size(bytes) : o.packs.length ? "no extra" : "tiny");
+        var bytes = marginal(o), own = o.packs.reduce(function (s, p) { return s + packBytes(p); }, 0);
+        var sharers = sharedWith(o);
+        var sz = el("span", { "class": "sz", title: sharers.length ? "Counted once with " + names(sharers) : "" },
+          planned ? "" : included ? "in base" : bytes ? "+" + size(bytes) : own ? size(own) + ", shared" : "tiny");
         var desc = el("span", { "class": "desc" }, o.desc);
         if (o.requires.length) desc.append(el("span", { "class": "needs" }, " Needs " + names(o.requires) + "."));
+        if (sharers.length && !bytes && own) desc.append(el("span", { "class": "needs" }, " Shares its download with " + names(sharers) + ", so it adds nothing extra."));
         if (o.bios.length) desc.append(el("span", { "class": "needs" }, " Needs BIOS files you supply."));
         row.append(cb, name, sz, desc);
         card.append(row);
