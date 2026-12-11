@@ -273,12 +273,15 @@ class DeviceCard:
 def device_inventory(args: argparse.Namespace) -> int:
     with DeviceCard() as card:
         bird = walk_tree(card.view, skip_top=(STAGING,))
+        space = os.statvfs(card.view)
     data = data_inventory(DEVICE_DATA) if args.data else {}
     json.dump(
         {
             "protocol": PROTOCOL,
             "bird": encode_inventory(bird),
             "data": encode_inventory(data),
+            "bird_free": space.f_bavail * space.f_frsize,
+            "bird_cluster": space.f_bsize,
         },
         sys.stdout,
     )
@@ -788,7 +791,7 @@ def selected_release(selector: bytes):
     return match.group(1) if match else None
 
 
-def make_plan(mirror: str) -> dict:
+def make_plan(mirror: str, check: bool = True) -> dict:
     paths = mirror_paths(mirror)
     with open(paths["base"]) as handle:
         base_raw = json.load(handle)
@@ -872,7 +875,58 @@ def make_plan(mirror: str) -> dict:
                         "sha256": sha256_file(final),
                     }
                 )
+    if check:
+        check_space(base_raw, plan)
     return plan
+
+
+# Room for the directory entries and FAT growth that file sizes do not show.
+SPACE_MARGIN = 1 << 20
+
+
+def clusters(size: int, cluster: int) -> int:
+    return -(-size // cluster) * cluster
+
+
+def card_free_after(base_raw: dict, plan: dict, peak: bool) -> int:
+    """BIRD free space once the plan is applied, or at its fullest moment.
+
+    The device stages every new file before it removes anything, so the peak
+    needs room for all new bytes while every old byte is still there.
+    """
+    cluster = int(base_raw.get("bird_cluster") or 4096)
+    free = int(base_raw["bird_free"])
+    for item in plan["writes"]:
+        if item["volume"] == "bird":
+            free -= clusters(item["size"], cluster)
+            if not peak and item["before"] is not None and item["before"][0] == "f":
+                free += clusters(item["before"][1], cluster)
+    if not peak:
+        for item in plan["deletes"]:
+            if item["volume"] == "bird" and item["before"][0] == "f":
+                free += clusters(item["before"][1], cluster)
+    return free
+
+
+def check_space(base_raw: dict, plan: dict) -> None:
+    if "bird_free" not in base_raw:
+        return
+    peak = card_free_after(base_raw, plan, peak=True)
+    if peak < SPACE_MARGIN:
+        fail(
+            "BIRD is too small to stage this update before removing old files "
+            "(%.1f MB short); free space on the card first" % ((SPACE_MARGIN - peak) / 1e6)
+        )
+
+
+def mac_free(args: argparse.Namespace) -> int:
+    """What BIRD's free space will be once the mirror is written to it."""
+    paths = mirror_paths(args.mirror)
+    with open(paths["base"]) as handle:
+        base_raw = json.load(handle)
+    plan = make_plan(args.mirror, check=False)
+    print(max(0, card_free_after(base_raw, plan, peak=False) - SPACE_MARGIN))
+    return 0
 
 
 def read_base_bytes(mirror: str, relative: str):
@@ -898,8 +952,10 @@ def mac_snapshot_base_files(mirror: str) -> None:
 
 
 def mac_plan(args: argparse.Namespace) -> int:
-    plan = make_plan(args.mirror)
+    plan = make_plan(args.mirror, check=not args.require_unchanged)
     summarize(plan)
+    if args.require_unchanged and (plan["writes"] or plan["deletes"] or plan["mkdirs"]):
+        fail("the local BIRD mirror was changed since it was copied from the device")
     if args.out:
         with open(args.out, "w") as handle:
             json.dump(plan, handle, indent=1)
@@ -1045,12 +1101,16 @@ def main() -> int:
     plan = commands.add_parser("plan", help="show what push would change")
     plan.add_argument("--mirror", required=True)
     plan.add_argument("--out")
+    plan.add_argument("--require-unchanged", action="store_true")
 
     push = commands.add_parser("push", help="have the device write the mirror's changes")
     push.add_argument("--mirror", required=True)
     push.add_argument("--ssh", default=os.environ.get("BIRD_CARD_SSH", ""))
     push.add_argument("--dry-run", action="store_true")
     push.add_argument("--skip-name-check", action="store_true")
+
+    free = commands.add_parser("free", help="BIRD free bytes once the mirror is written")
+    free.add_argument("--mirror", required=True)
 
     stage = commands.add_parser("stage", help="leave the update on BIRD-DATA for card mode to apply")
     stage.add_argument("--mirror", required=True)
@@ -1070,6 +1130,7 @@ def main() -> int:
         "plan": mac_plan,
         "push": mac_push,
         "stage": mac_stage,
+        "free": mac_free,
         "device-inventory": device_inventory,
         "device-tar": device_tar,
         "device-apply": device_apply,

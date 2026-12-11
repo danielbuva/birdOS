@@ -9,6 +9,7 @@ MODE=
 KERNEL_AUTHORITY=stock
 REQUESTED_RELEASE_ID=
 DRY_RUN=0
+DEVICE=0
 HOST_TEST_MODE=${BIRD_BUILD_DEPLOY_HOST_TEST_MODE:-0}
 ARCHIVE_REPOSITORY=${BIRD_RELEASE_ARCHIVE_REPOSITORY:-danielbuva/birdOS-release-archive}
 RUN_TEMP=
@@ -80,6 +81,11 @@ Options:
                   Wi-Fi SDIO power sequence off the /init critical path. Valid
                   only with --release.
   --dry-run       Perform read-only preflight and print the selected commands.
+  --device        Never let macOS write BIRD. With the device running and USB
+                  SSH set up, copy BIRD into a local mirror, enter card mode,
+                  write BIRD-DATA as usual and build BIRD into the mirror. The
+                  BIRD difference is left in BIRD-DATA/Bird/card-update, and
+                  the device writes it itself after eject. No sudo needed.
   --help          Show this help text.
 
 The command requires the exact BIRD and BIRD-DATA volumes on the supported
@@ -198,6 +204,7 @@ while [ "$#" -gt 0 ]; do
 			REQUESTED_RELEASE_ID=${1#--release-id=}
 			;;
 		--dry-run) [ "$DRY_RUN" -eq 0 ] || fail '--dry-run was supplied more than once'; DRY_RUN=1 ;;
+		--device) DEVICE=1 ;;
 		--help|-h) usage; exit 0 ;;
 		--) shift; [ "$#" -eq 0 ] || fail 'positional arguments are not supported'; break ;;
 		-*) fail "unknown option: $1" ;;
@@ -207,6 +214,13 @@ while [ "$#" -gt 0 ]; do
 done
 
 [ -n "$MODE" ] || fail 'choose exactly one of --profile or --release'
+if [ "$DEVICE" -eq 1 ]; then
+	[ "$HOST_TEST_MODE" = 0 ] || fail '--device is not available in host-test mode'
+	# The paired U-Boot bound must follow the kernel it accepts, but here the
+	# kernel only reaches the card after eject.
+	[ "$KERNEL_AUTHORITY" != source-fixed-xor ] || \
+		fail '--device cannot install the fixed-XOR U-Boot pair yet; deploy that kernel without --device'
+fi
 [ "$KERNEL_AUTHORITY" = stock ] || [ "$MODE" = release ] || \
 	fail 'source-kernel authorities require --release'
 [ -n "$REQUESTED_RELEASE_ID" ] || REQUESTED_RELEASE_ID=$BASE_RELEASE_ID
@@ -304,6 +318,12 @@ case "$HOST_TEST_MODE" in
 	*) fail 'invalid build-and-deploy host-test mode' ;;
 esac
 
+if [ "$DEVICE" -eq 1 ]; then
+	CARD_MIRROR=${BIRD_CARD_MIRROR_DIR:-$HOME/.cache/birdos/card-mirror}
+	BIRD=$CARD_MIRROR/bird
+	BIRD_CARD_MIRROR=1
+	export BIRD_CARD_MIRROR
+fi
 SOURCE=$BIRD
 SYSTEM_SOURCE=${SYSTEM_SOURCE:-}
 STORAGE_SOURCE=${STORAGE_SOURCE:-$HOME/rocknix-reference-result/storage.ext4}
@@ -421,11 +441,35 @@ else
 fi
 
 VOLUME_MATCHES=$RUN_TEMP/volume-matches
+if [ "$DEVICE" -eq 1 ]; then
+	# Copy BIRD while the device runs, then hand the card to this Mac and take
+	# BIRD straight back off it: from here on only BIRD-DATA is written here.
+	if [ ! -d /Volumes/BIRD-DATA ]; then
+		BIRD_CARD_SSH=${BIRD_CARD_SSH:-"'$ROOT/bird-usb.sh' run"} \
+			python3 "$ROOT/bird-card-sync.py" pull --mirror "$CARD_MIRROR" || \
+			fail 'could not copy BIRD from the running device; check ./bird-usb.sh doctor'
+		BIRD_CARD_MIRROR=0 "$ROOT/bird-usb.sh" card >/dev/null ||
+			fail 'the device did not enter card mode'
+	else
+		# Already in card mode: reuse the copy only if no earlier run changed it.
+		[ -f "$CARD_MIRROR/base.json" ] &&
+			python3 "$ROOT/bird-card-sync.py" plan --mirror "$CARD_MIRROR" --require-unchanged || \
+			fail 'start --device with the device running normally (not in card mode), so BIRD can be copied first; eject and let it boot'
+	fi
+	find "$VOLUMES_ROOT" -mindepth 1 -maxdepth 1 -type d -print | \
+		awk -F/ '$NF == "BIRD" || $NF ~ /^BIRD [0-9]+$/ {print}' >"$VOLUME_MATCHES"
+	while IFS= read -r CARD_BIRD_VOLUME; do
+		diskutil unmount "$CARD_BIRD_VOLUME" >/dev/null || \
+			fail "could not unmount $CARD_BIRD_VOLUME; the device must be the only BIRD writer"
+	done <"$VOLUME_MATCHES"
+	[ -d "$BIRD" ] && [ -f "$CARD_MIRROR/base.json" ] || fail 'BIRD mirror is missing'
+else
 find "$VOLUMES_ROOT" -mindepth 1 -maxdepth 1 -type d -print | \
 	awk -F/ '$NF == "BIRD" || $NF ~ /^BIRD [0-9]+$/ {print}' >"$VOLUME_MATCHES"
 [ "$(wc -l <"$VOLUME_MATCHES" | tr -d ' ')" -eq 1 ] || \
 	fail 'BIRD volume is missing or ambiguous'
 [ "$(cat "$VOLUME_MATCHES")" = "$BIRD" ] || fail "expected BIRD mount is missing: $BIRD"
+fi
 find "$VOLUMES_ROOT" -mindepth 1 -maxdepth 1 -type d -print | \
 	awk -F/ '$NF == "BIRD-DATA" || $NF ~ /^BIRD-DATA [0-9]+$/ {print}' >"$VOLUME_MATCHES"
 [ "$(wc -l <"$VOLUME_MATCHES" | tr -d ' ')" -eq 1 ] || \
@@ -444,8 +488,8 @@ NAMESPACE_MARKER=$DATA/Bird/namespace-v1.tsv
 	fail 'canonical namespace v1 is not committed; run the migration transaction first'
 
 BIRD_FS=$(field "$BIRD" 'File System Personality')
-case "$BIRD_FS" in
-	*FAT*|*ExFAT*) BIRD_SYNTHETIC_MODES=1 ;;
+case "$DEVICE:$BIRD_FS" in
+	1:*|*FAT*|*ExFAT*) BIRD_SYNTHETIC_MODES=1 ;;
 	*) BIRD_SYNTHETIC_MODES=0 ;;
 esac
 
@@ -1326,6 +1370,11 @@ available_bytes() {
 			"$WORK_ROOT_REAL") [ -z "${BIRD_TEST_HOST_FREE_BYTES:-}" ] || { printf '%s\n' "$BIRD_TEST_HOST_FREE_BYTES"; return; } ;;
 		esac
 	fi
+	if [ "$DEVICE" -eq 1 ] && [ "$1" = "$BIRD" ]; then
+		# The mirror lives on this Mac's disk; report the card's free space.
+		python3 "$ROOT/bird-card-sync.py" free --mirror "$CARD_MIRROR"
+		return
+	fi
 	df -Pk "$1" | awk 'END {printf "%.0f\n", $(NF - 2) * 1024}'
 }
 
@@ -2185,6 +2234,19 @@ fi
 bird_card_lock_release
 
 printf 'Deployment result: %s\n' "$DEPLOY_RESULT"
+if [ "$DEVICE" -eq 1 ]; then
+	python3 "$ROOT/bird-card-sync.py" stage --mirror "$CARD_MIRROR" \
+		--out "$DATA/Bird/card-update" || \
+		fail 'could not stage the BIRD update; BIRD is unchanged, so rerun to retry'
+	sync
+	printf '\nNext steps:\n'
+	printf '  1. Eject: diskutil eject /dev/%s\n' "$WHOLE"
+	printf '     The device then writes BIRD itself, checks it, and boots %s.\n' "$RELEASE_ID"
+	printf '     A red screen means it refused; the card returns to this Mac and\n'
+	printf '     %s/Bird/log/card-update.log says why.\n' "$DATA"
+	printf '  2. Run ./bird-usb.sh snapshot once it is up to confirm the release.\n'
+	exit 0
+fi
 printf '\nNext steps:\n'
 printf '  1. Eject safely: diskutil eject /dev/%s\n' "$WHOLE"
 printf '  2. Insert the card in the RG34XX-SP and boot normally.\n'

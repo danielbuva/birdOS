@@ -73,13 +73,36 @@ file from the card, and checks the whole partition for duplicate short names.
 The running system keeps executing the old files until the reboot. A failed
 or interrupted push leaves the old selector, or the saved base, bootable.
 
+Canonical releases also write about 1.2 GB to BIRD-DATA, so they still use
+card mode, but BIRD is written by the device there too:
+
+```sh
+./build-and-deploy.sh --release --device
+```
+
+Start with the device running normally. The command copies BIRD over USB
+SSH, enters card mode itself, unmounts BIRD from the Mac at once, writes
+BIRD-DATA as before, and builds BIRD into the mirror. It then leaves the BIRD
+difference in `BIRD-DATA/Bird/card-update/` (exFAT has no short names). After
+`diskutil eject`, card mode mounts both partitions itself, checks that every
+path the update touches is still as copied, stages, renames in the same order
+as above, re-reads, moves the update to `Bird/card-update.done`, and only then
+runs the duplicate-name check and reboots into the new release. If it refuses
+or fails, the screen turns red, the card returns to the Mac, and
+`BIRD-DATA/Bird/log/card-update.log` says why; BIRD then still boots the old
+or saved base selector. The update is refused before eject if BIRD is too
+full to hold the new files next to the old ones. `--fixed-xor-kernel` is not
+supported with `--device` yet, because its U-Boot pair must be installed after
+the kernel is on the card.
+
 ### FAT writer requirement
 
 Mutating development commands require the kernel MS-DOS driver, selected by
 `/sbin/mount_msdos`. They reject a BIRD mount whose options include `fskit`.
 Status and dry runs remain read-only and do not require changing drivers.
 
-macOS 27 and newer are the exception: they cannot load that driver, so the FSKit
+Prefer `--device` (see "Writing the card from the device" above), which
+avoids macOS writing BIRD at all. Without it, macOS 27 and newer are the exception: they cannot load that driver, so the FSKit
 mount is accepted. The defect is still there. On 2026-12-10 macOS 27.2.1 wrote
 five duplicate short names into Spotlight's index on BIRD, although more than
 1,000 updates on disk images had produced none. Card mode checks for this when

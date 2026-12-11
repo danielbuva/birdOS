@@ -377,6 +377,24 @@ class CardModeApply(CardFixture):
         self.assertIn("mount -t exfat -o rw,noatime /dev/mmcblk0p6", events)
         self.assertTrue((self.run_dir / "card-bird").is_dir())
 
+    def test_free_space_estimate_and_peak_check(self) -> None:
+        self.tool("pull", "--mirror", str(self.mirror))
+        base = json.loads((self.mirror / "base.json").read_text())
+        base["bird_free"] = 3 << 20
+        base["bird_cluster"] = 4096
+        (self.mirror / "base.json").write_text(json.dumps(base))
+        free = int(self.tool("free", "--mirror", str(self.mirror)).stdout)
+        self.assertEqual(free, (3 << 20) - (1 << 20))
+        # Replacing a 2.5 MB file ends with the same free space but needs room
+        # for both copies while staging.
+        write(self.mirror / "bird/bird-releases/v6.23/KERNEL", b"k" * (5 << 19))
+        base["bird"] = [row if row[0] != "bird-releases/v6.23/KERNEL" else [row[0], "f", 5 << 19, row[3]] for row in base["bird"]]
+        (self.mirror / "base.json").write_text(json.dumps(base))
+        result = self.tool("stage", "--mirror", str(self.mirror), "--out", str(self.data / "Bird/card-update"), check=False)
+        self.assertIn("too small to stage", result.stderr)
+        self.assertFalse((self.data / "Bird/card-update").exists())
+        self.assertEqual(int(self.tool("free", "--mirror", str(self.mirror)).stdout), (3 << 20) - (1 << 20))
+
     def test_stage_refuses_data_changes(self) -> None:
         self.pull()
         write(self.mirror / "data/Bird/boot-state/new", "x")

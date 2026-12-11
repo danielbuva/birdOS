@@ -1,6 +1,11 @@
 #!/bin/sh
 # Shared, read-only identity contract for the one supported RG34XX-SP card.
 # Callers set BIRD, DATA and optionally BIRD_DEVICE_INFO, and provide fail().
+#
+# With BIRD_CARD_MIRROR=1, BIRD is a local mirror that the device itself writes
+# to the card after eject (bird-card-sync.py stage). Identity questions about
+# BIRD are then answered for the card's p1, found through BIRD-DATA, and p1
+# must not be mounted on this Mac at all.
 
 BIRD_BYTES=134217728
 BIRD_OFFSET=16777216
@@ -11,6 +16,9 @@ DATA_BYTES=503320672768
 DATA_OFFSET=8753512448
 
 field() {
+	if [ "${BIRD_CARD_MIRROR:-0}" = 1 ] && [ "$1" = "$BIRD" ]; then
+		set -- "/dev/$(field "$DATA" 'Part of Whole')s1" "$2"
+	fi
 	if [ -n "${BIRD_DEVICE_INFO:-}" ]; then
 		awk -F '\t' -v device="$1" -v key="$2" \
 			'$1 == device && $2 == key {print $3; exit}' "$BIRD_DEVICE_INFO"
@@ -55,7 +63,12 @@ validate_stock_root_card_identity() {
 	[ "$(field "$DATA" 'Partition Offset' | awk '{print $1}')" = \
 		"$DATA_OFFSET" ] || fail 'p6 offset changed'
 	[ "$(disk_bytes "$DATA")" = "$DATA_BYTES" ] || fail 'p6 size changed'
-	[ "$(field "$BIRD" 'Volume Read-Only')" = No ] || fail 'BIRD is read-only'
+	if [ "${BIRD_CARD_MIRROR:-0}" = 1 ]; then
+		[ "$(field "$BIRD" 'Mounted')" = No ] || \
+			fail 'BIRD is mounted on this Mac; unmount it (diskutil unmount) so only the device writes it'
+	else
+		[ "$(field "$BIRD" 'Volume Read-Only')" = No ] || fail 'BIRD is read-only'
+	fi
 	[ "$(field "$DATA" 'Volume Read-Only')" = No ] || fail 'data is read-only'
 }
 
@@ -87,6 +100,8 @@ validate_bird_fat_writer_listing() {
 # still duplicate short names, so every write needs firmware/check-fat-names.py
 # before the card boots. Older systems must still use the kernel driver.
 require_safe_bird_fat_writer() {
+	# The device's Linux kernel writes BIRD from the mirror; macOS never does.
+	[ "${BIRD_CARD_MIRROR:-0}" != 1 ] || return 0
 	BIRD_FSKIT_WRITER_OK=0
 	BIRD_MACOS_MAJOR=$(/usr/bin/sw_vers -productVersion) || \
 		fail 'cannot inspect the macOS version'

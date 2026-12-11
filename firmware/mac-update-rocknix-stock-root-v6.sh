@@ -607,8 +607,8 @@ for STALE_STAGE in "$RELEASES"/.$RELEASE_ID.new.*; do
 done
 
 BIRD_FS=$(field "$BIRD" 'File System Personality')
-case "$BIRD_FS" in
-	*FAT*|*ExFAT*) BIRD_SYNTHETIC_MODES=1 ;;
+case "${BIRD_CARD_MIRROR:-0}:$BIRD_FS" in
+	1:*|*FAT*|*ExFAT*) BIRD_SYNTHETIC_MODES=1 ;;
 	*) BIRD_SYNTHETIC_MODES=0 ;;
 esac
 
