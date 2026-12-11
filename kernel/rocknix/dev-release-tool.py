@@ -221,6 +221,7 @@ KNOWN_STANDALONE_HOST_TESTS = {
     "test-stage-zero-contract.py",
     "test-stock-root-brightness.sh",
     "test-stock-root-build-reproducibility.sh",
+    "test-stock-root-compat-log-prune.py",
     "test-stock-root-content-scope.sh",
     "test-bird-bench.py",
     "test-bird-card-sync.py",
@@ -545,7 +546,10 @@ COMPONENT_HOST_TESTS.update(
         ),
         "runtime:bird-autostart": ("test-stock-root-fixed-autostart.sh",),
         "runtime:bird-journald.conf": ("test-stock-root-mount-storage.sh",),
-        "runtime:supervisor.sh": ("test-stock-root-supervisor.sh",),
+        "runtime:supervisor.sh": (
+            "test-stock-root-supervisor.sh",
+            "test-stock-root-compat-log-prune.py",
+        ),
         "runtime:run-content.sh": (
             "test-application-contract.sh",
             "test-stock-root-content-scope.sh",
@@ -2108,6 +2112,7 @@ def classify_path(path: str) -> tuple[str, set[str]]:
         # These helpers ship at new release paths.
         "kernel/rocknix/stock-root/bird-hwdb.sh",
         "bird-library-index.py",
+        "bird-log-prune.py",
         # The release SYSTEM prune changes the SYSTEM image itself.
         "kernel/rocknix/system-prune.tsv",
         "kernel/rocknix/system-prune.py",

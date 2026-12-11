@@ -740,9 +740,14 @@ start_library_index() {
 		while library_index_content_running; do sleep 5; done
 		set --
 		command -v ionice >/dev/null 2>&1 && set -- ionice -c 3
-		exec "$@" nice -n 19 python3 "$LIBRARY_INDEX" \
+		"$@" nice -n 19 python3 "$LIBRARY_INDEX" \
 			--pause-while "$CONTENT_STATE_DIR/content-runner-*.state" \
 			/storage/bird-data
+		# One attempt only. Leave a busy or late boot for the next pass.
+		[ -f "$CONTENT_STATE_DIR/application-contract-ready" ] || exit 0
+		library_index_content_running && exit 0
+		[ "$#" -gt 0 ] || exit 0  # require idle I/O via ionice
+		exec "$@" nice -n 19 python3 /flash/bird/bird-log-prune.py
 	) >"$LIBRARY_INDEX_LOG" 2>&1 </dev/null &
 }
 
