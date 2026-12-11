@@ -2342,10 +2342,13 @@ above and become claims only after 12.1 measures them.
    `kernel/rocknix/trim/README.md`. Tier 1 (no birdOS feature loss, Wi-Fi as
    modules, no KASLR/relocation) with a pruned, uncompressed embedded
    initramfs is 11.8 MB LZ4 (−5.76 MB, about −264 ms of load, plus no
-   boot-time gunzip); tier 2 (no USB host or Bluetooth) is 11.2 MB. U-Boot
+   boot-time gunzip). With USB host as modules for a configurator pack (USB
+   core and MUSB dual-role stay built in for the USB-C gadget) it is 11.36 MB
+   (−6.20 MB, about −285 ms). Tier 2 (no USB host or Bluetooth) is 11.2 MB.
+   HDMI-off is a DTB and the release default (`--hdmi` turns it on). U-Boot
    needs no change: the LZ4 bound only has to be large enough, and the fast
-   U-Boot fixes it at 63.5 MB. The 6 MB target needs a second round (USB host,
-   BPF, netfilter, IPv6 as modules or out). Device timing pending.
+   U-Boot fixes it at 63.5 MB. The 6 MB target needs a second round (BPF,
+   netfilter, IPv6 as modules or out). Device timing pending.
 3. **First launch after boot (L3c).** The early launch waited for storage
    (2.65 s) and then for session, app contract and Sway setup. Bring storage
    readiness forward (attribute the 2.1 s between usable and storage; skip work

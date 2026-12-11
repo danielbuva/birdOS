@@ -10,7 +10,8 @@ directory trims it to what the RG34XX-SP has and birdOS uses.
 | Candidate | Image | LZ4 frame | vs today | Est. load saved |
 |---|---:|---:|---:|---:|
 | Accepted fixed-XOR kernel | 30,926,856 | 17,564,725 | | |
-| **Tier 1 + pruned, uncompressed embedded initramfs** | 22,374,408 | 11,807,261 | −5.76 MB (−32.8%) | ~264 ms, plus no gunzip |
+| Tier 1 + pruned, uncompressed embedded initramfs, USB host built in | 22,374,408 | 11,807,261 | −5.76 MB (−32.8%) | ~264 ms, plus no gunzip |
+| **Same, USB host as modules (current tier 1)** | 21,573,640 | 11,359,848 | −6.20 MB (−35.3%) | ~285 ms, plus no gunzip |
 | Tier 2 (tier 1 + no USB host, no Bluetooth; gzip initramfs) | 18,690,056 | 11,220,513 | −6.34 MB (−36.1%) | ~291 ms |
 
 The first row is the cloud rebuild of the accepted config: same Image byte
@@ -24,10 +25,13 @@ was 12.52 MB; storing the pruned initramfs uncompressed costs about 80 KB of
 LZ4 but removes the boot-time gunzip of 2.4 MB (95–159 ms in the muOS-era
 measurement, not yet measured on the source kernel); moving Wi-Fi to modules
 saved another 0.79 MB; dropping relocation saved 18 KB and the boot-time
-relocation pass.
+relocation pass; moving USB host to modules saved another 0.45 MB.
 
 **Recommended first device candidate: tier 1 + pruned, uncompressed
-initramfs** (the bold row).
+initramfs** (the bold row, `KERNEL-trim1-usbmod.lz4`). It is within 0.14 MB of
+tier 2 without dropping any feature: tier 2's remaining lead is mostly the USB
+core and MUSB host code that stay built in (below) and the other boards'
+panel firmware.
 
 ## What each piece removes
 
@@ -44,8 +48,20 @@ initramfs** (the bold row).
   rtw88 8821cs) becomes modules and the Wi-Fi/Bluetooth firmware leaves the
   Image, so a card without the Wi-Fi pack never loads the driver
   (configurator device contract). The firmware must then be in /lib/firmware.
-- [`bird-trim-tier2.config`](bird-trim-tier2.config), user-visible, needs
-  dani's call: USB-C host mode (external pads, drives, USB audio through an
+  USB host (EHCI/OHCI, usb-storage/UAS, SCSI disk, usbhid, USB audio, usbmon)
+  becomes modules for a configurator "USB host" pack, so a card without the
+  pack never probes the host controllers at boot. With the pack, udev loads
+  them from the DTB's `ehci0`/`ohci0` nodes. The pack is the 16 modules in
+  `usb-host-pack-modules.txt` (about 1.5 MB on disk, nothing in RAM until a
+  device needs them). What stays built in, and why: USB core and MUSB
+  dual-role (about 200 KB of code, roughly 0.1 MB of LZ4 or 4–5 ms of load).
+  MUSB's dual-role mode needs USB core built in, and the USB-C gadget (NCM for
+  SSH over USB, mass storage for card mode) has to work before any module can
+  load. Making them modules would mean gadget-only MUSB, which drops OTG host
+  for everyone, pack or not (that is what tier 2 does). HID core also stays
+  for Bluetooth pads.
+- [`bird-trim-tier2.config`](bird-trim-tier2.config), user-visible, now only
+  a size reference: USB-C host mode (external pads, drives, USB audio through an
   OTG adapter), Bluetooth and its firmware, and the ALSA MIDI sequencer.
   USB-C device mode (NCM networking, mass storage, charging) stays.
 - [`prune-embedded-initramfs.py`](prune-embedded-initramfs.py) drops the
@@ -128,16 +144,21 @@ hash pins from a Mac container build, see the handoff below.
 ## Device handoff (for the thread that holds the device)
 
 Cloud-built artifacts are in the project files under `kernel-trim/`:
-`KERNEL-trim1.lz4` (the recommended candidate), its `Image-trim1` and
-`config-trim1`, `modules-firmware-trim1.tar.xz` (all 63 modules with
-`modules.dep`, plus the Wi-Fi/BT firmware under `lib/firmware`),
+`KERNEL-trim1-usbmod.lz4` (the recommended candidate), its
+`Image-trim1-usbmod` and `config-trim1-usbmod`,
+`modules-firmware-trim1-usbmod.tar.xz` (all 88 modules with `modules.dep`,
+plus the Wi-Fi/BT firmware under `lib/firmware`), `usb-host-pack-modules.txt`,
+the older `KERNEL-trim1.lz4` set (USB host built in),
 `dtb-hdmi-off.dtb`, `KERNEL-trim2-size-reference.lz4` and `SHA256SUMS`.
 
-1. Quick screen: boot `KERNEL-trim1.lz4` in place of the release kernel
+1. Quick screen: boot `KERNEL-trim1-usbmod.lz4` in place of the release kernel
    through your dev path. No U-Boot change is needed. Check menu and input,
    games (RetroArch with and without Sway/bird-kiosk), audio and volume,
    brightness, USB-C NCM and mass storage, a pad through OTG, suspend/resume,
-   lid, power key, charging display, shutdown, HDMI out. Then
+   lid, power key, charging display, shutdown, HDMI out. For the OTG pad,
+   first `modprobe` (or `insmod` in `modules.dep` order) `ehci-platform`,
+   `ohci-platform` and `usbhid` from the tarball, as the USB host pack would.
+   Then
    `bird-bench.py boot -n 20` and compare L1a/L1b with the fixed-XOR baseline.
 2. Wi-Fi on the quick screen: SYSTEM's modules were built for the old config
    and do not contain rtw88. Unpack the tarball to `/storage/trim1`, then
