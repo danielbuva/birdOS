@@ -112,6 +112,8 @@ def build_model() -> dict:
     for o in options:
         o.setdefault("requires", [])
         o.setdefault("bios", [])
+        if o.get("dtb") not in (None, "hdmi-on"):
+            raise SystemExit(f"{o['id']}: unknown dtb choice {o['dtb']}")
         if o["group"] not in groups:
             raise SystemExit(f"{o['id']}: unknown group {o['group']}")
         if o["status"] not in STATUSES:

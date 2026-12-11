@@ -35,10 +35,14 @@ a pack (music and movies both use `mpv`; Game Boy and Game Boy Color both use
 
 Status: `supported` (device-tested in birdOS), `untested` (ships in ROCKNIX but
 birdOS has not tested it; shown with a pill), `planned` (shown, not selectable),
-`included` (always on, shown ticked and locked). HDMI is `included`: the sun4i
-DRM driver binds the panel and HDMI encoder as one component group and the
-stock DTB enables HDMI, so it can't be left out without a DTB change or a sun4i
-patch (see `kernel/rocknix/trim/README.md`).
+`included` (always on, shown ticked and locked).
+
+HDMI is not a pack but a DTB choice: `bird-config.json` records
+`"dtb": "hdmi-on"` or `"hdmi-off"`, and the image builder installs the matching
+DTB (`kernel/rocknix/trim/make-hdmi-off-dtb.sh` builds the HDMI-off one). The
+drivers stay built in for the HDMI-on DTB; the saving is skipped probe work,
+estimated at about 10 ms from muOS-era traces and not yet measured. Only Full
+ticks it.
 
 ## Sizes (ROCKNIX 20260701 SYSTEM)
 

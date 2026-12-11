@@ -305,7 +305,7 @@
         var bytes = marginal(o), own = o.packs.reduce(function (s, p) { return s + packBytes(p); }, 0);
         var sharers = sharedWith(o);
         var sz = el("span", { "class": "sz", title: sharers.length ? "Counted once with " + names(sharers) : "" },
-          planned ? "" : included ? "in base" : bytes ? "+" + size(bytes) : own ? size(own) + ", shared" : "tiny");
+          planned ? "" : included ? "in base" : o.boot_cost_ms ? "+" + o.boot_cost_ms + " ms boot" : bytes ? "+" + size(bytes) : own ? size(own) + ", shared" : "tiny");
         var desc = el("span", { "class": "desc" }, o.desc);
         if (o.requires.length) desc.append(el("span", { "class": "needs" }, " Needs " + names(o.requires) + "."));
         if (sharers.length && !bytes && own) desc.append(el("span", { "class": "needs" }, " Shares its download with " + names(sharers) + ", so it adds nothing extra."));
@@ -620,6 +620,7 @@
     var config = {
       schema: 1, release: manifest ? manifest.release : null, preset: presetId, add: d.add, remove: d.del,
       background: bg.mode === "custom" && bg.img ? "bird-theme" : "default",
+      dtb: catalog.options.some(function (o) { return o.dtb === "hdmi-on" && sel.has(o.id); }) ? "hdmi-on" : "hdmi-off",
       options: catalog.options.filter(function (o) { return sel.has(o.id); }).map(function (o) { return o.id; }),
       packs: packs
     };

@@ -45,9 +45,13 @@ class Catalog(unittest.TestCase):
         for a, b in zip(order, order[1:]):
             self.assertTrue(sets[a] < sets[b], (a, b))
 
-    def test_hdmi_is_always_on(self):
-        self.assertEqual(self.by_id["hdmi"]["status"], "included")
+    def test_hdmi_is_a_dtb_choice_left_out_of_small_presets(self):
+        self.assertEqual(self.by_id["hdmi"]["dtb"], "hdmi-on")
         self.assertEqual(self.by_id["hdmi"]["packs"], [])
+        presets = {p["id"]: p["options"] for p in self.model["presets"]}
+        for small in ("ultra-minimal", "minimal", "standard"):
+            self.assertNotIn("hdmi", presets[small])
+        self.assertIn("hdmi", presets["full"])
 
     def test_radio_packs_carry_firmware_and_modules(self):
         wifi = self.model["packs"]["wifi"]
