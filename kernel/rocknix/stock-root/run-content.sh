@@ -48,7 +48,7 @@ retroarch_direct() {
 	performance
 
 	RAD_KEY=$({
-		printf '%s\n' bird-retroarch-v1 "$RAD_PLATFORM" "$RAD_CORE" "$RAD_SETTINGS"
+		printf '%s\n' bird-retroarch-v2 "$RAD_PLATFORM" "$RAD_CORE" "$RAD_SETTINGS"
 		cat "$RAD_ROOT/etc/os-release"
 		grep '^[NH]: ' "$RAD_ROOT/proc/bus/input/devices"
 	} | md5sum)
@@ -64,7 +64,10 @@ retroarch_direct() {
 			--controllers= --autosave= --snapshot= >"$RAD_CACHE/opts.new" || return 64
 		# An unset filter comes out as a bare directory, which makes RetroArch
 		# load every filter plugin before rejecting it.
-		sed 's#^\(video_filter = \)".*/"$#\1""#' "$RAD_APPEND" >"$RAD_CACHE/cfg.new" &&
+		# The text menu saves about 0.4 s of icon and font loading per launch.
+		sed -e 's#^\(video_filter = \)".*/"$#\1""#' \
+			-e 's#^menu_driver = .*#menu_driver = "rgui"#' \
+			"$RAD_APPEND" >"$RAD_CACHE/cfg.new" &&
 			get_setting cpugovernor "$RAD_PLATFORM" "${RAD_ROM##*/}" \
 				>"$RAD_CACHE/governor.new" &&
 			mv -f "$RAD_CACHE/opts.new" "$RAD_KEY.opts" &&
@@ -602,9 +605,16 @@ ensure_content_services() {
 	# The writable ROCKNIX image can persist a muted internal route even while
 	# every audio service, app stream and ALSA control looks healthy. Reapply the
 	# saved Bird volume and explicitly clear that route mute before every app.
-	"$TIMEOUT_PROGRAM" --signal=TERM --kill-after=1s 3s \
-		/flash/bird/bird-volume.sh restore \
-		8>&- 9>&- || return 1
+	# RetroArch opens audio most of a second after this point, and the restore
+	# never refuses a launch, so a direct launch does not wait for it.
+	if [ "$DISPLAY_PATH" = kms ]; then
+		"$TIMEOUT_PROGRAM" --signal=TERM --kill-after=1s 3s \
+			/flash/bird/bird-volume.sh restore 8>&- 9>&- &
+	else
+		"$TIMEOUT_PROGRAM" --signal=TERM --kill-after=1s 3s \
+			/flash/bird/bird-volume.sh restore \
+			8>&- 9>&- || return 1
+	fi
 	content_stage services-ready
 }
 
