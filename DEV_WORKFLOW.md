@@ -50,11 +50,12 @@ Mutating development commands require the kernel MS-DOS driver, selected by
 `/sbin/mount_msdos`. They reject a BIRD mount whose options include `fskit`.
 Status and dry runs remain read-only and do not require changing drivers.
 
-macOS 27 and newer are the exception: they cannot load that driver, and more than
-1,000 updates through their FSKit writer on FAT16 and FAT32 disk images produced
-no duplicate short name. There the FSKit mount is accepted. To check a card,
-unmount BIRD and run `sudo python3 firmware/check-fat-names.py` on its raw
-partition device; it only reads.
+macOS 27 and newer are the exception: they cannot load that driver, so the FSKit
+mount is accepted. The defect is still there. On 2026-12-10 macOS 27.2.1 wrote
+five duplicate short names into Spotlight's index on BIRD, although more than
+1,000 updates on disk images had produced none. After every write to the card,
+unmount BIRD and run `sudo python3 firmware/check-fat-names.py` on its partition
+device. It only reads. Do not boot a card that reports `DUP`.
 
 On macOS 26.6.2, repeated atomic updates through FSKit reproduced duplicate
 8.3 short names while macOS still read and verified both long names correctly.

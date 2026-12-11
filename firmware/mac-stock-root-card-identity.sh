@@ -83,9 +83,9 @@ validate_bird_fat_writer_listing() {
 	' || fail 'BIRD requires the writable kernel MS-DOS writer; FSKit reproduced duplicate short filenames. Unmount BIRD and use /sbin/mount_msdos before retrying. No card changes were made.'
 }
 
-# macOS 27 no longer ships a loadable kernel MS-DOS driver, and its FSKit writer
-# did not reproduce the macOS 26 duplicate-name defect. Older systems must still
-# use the kernel driver. Check the card with firmware/check-fat-names.py.
+# macOS 27 no longer ships a loadable kernel MS-DOS driver. Its FSKit writer can
+# still duplicate short names, so every write needs firmware/check-fat-names.py
+# before the card boots. Older systems must still use the kernel driver.
 require_safe_bird_fat_writer() {
 	BIRD_FSKIT_WRITER_OK=0
 	BIRD_MACOS_MAJOR=$(/usr/bin/sw_vers -productVersion) || \

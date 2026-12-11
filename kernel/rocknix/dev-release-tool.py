@@ -2593,7 +2593,7 @@ def snapshot_files(paths: Iterable[pathlib.Path]) -> dict[pathlib.Path, tuple[bo
 
 
 def fskit_fat_writer_allowed() -> bool:
-    """macOS 27 loads no kernel FAT driver; its FSKit one tested clean."""
+    """macOS 27 loads no kernel FAT driver; check the card after each write."""
     major = platform.mac_ver()[0].split(".")[0]
     return major.isdigit() and int(major) >= 27
 
