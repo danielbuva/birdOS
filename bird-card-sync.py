@@ -68,6 +68,12 @@ class Failure(Exception):
     pass
 
 
+class CallFailure(Failure):
+    def __init__(self, number: int, message: str) -> None:
+        super().__init__(message)
+        self.number = number
+
+
 def fail(message: str) -> None:
     raise Failure(message)
 
@@ -197,7 +203,7 @@ def libc_call(name: str, *args) -> None:
     libc = ctypes.CDLL(None, use_errno=True)
     if getattr(libc, name)(*args) != 0:
         number = ctypes.get_errno()
-        fail("%s failed: %s" % (name, os.strerror(number)))
+        raise CallFailure(number, "%s failed: %s" % (name, os.strerror(number)))
 
 
 def remount_flash(writable: bool) -> None:
@@ -207,6 +213,23 @@ def remount_flash(writable: bool) -> None:
     # superblock read-only, so call mount(2) directly like bird-usb-link.sh.
     flags = MS_REMOUNT | MS_NOATIME | (0 if writable else MS_RDONLY)
     libc_call("mount", None, DEVICE_FLASH.encode(), None, flags, None)
+
+
+def protect_flash() -> bool:
+    """Return BIRD to read-only; False if it must wait for the reboot.
+
+    Replacing a program of the running release leaves its old bytes open but
+    unlinked, and Linux refuses a read-only remount (EBUSY) until that program
+    exits. The update itself is already synced, so that is not a failure.
+    """
+    os.sync()
+    try:
+        remount_flash(False)
+    except CallFailure as error:
+        if error.number != errno.EBUSY:
+            raise
+        return False
+    return True
 
 
 class DeviceCard:
@@ -447,7 +470,7 @@ def device_apply(args: argparse.Namespace) -> int:
                     os.rmdir(stage[volume])
             os.sync()
         finally:
-            remount_flash(False)
+            protected = protect_flash()
 
         # 5. Re-read everything from the card, not from the page cache.
         drop_caches()
@@ -465,6 +488,7 @@ def device_apply(args: argparse.Namespace) -> int:
         "removed": len(plan["deletes"]),
         "bytes": sum(item["size"] for item in plan["writes"]),
         "duplicates": duplicates,
+        "protected": protected,
         "seconds": round(time.monotonic() - started, 2),
     }
     json.dump(report, sys.stdout)
@@ -938,6 +962,8 @@ def mac_push(args: argparse.Namespace) -> int:
         "Device wrote %d files and removed %d in %.1f s (%.1f s total)."
         % (report["written"], report["removed"], report["seconds"], time.monotonic() - started)
     )
+    if not report.get("protected", True):
+        print("BIRD stays writable until the reboot: the running release was replaced.")
     if report["duplicates"]:
         for line in report["duplicates"]:
             print("DUP " + line, file=sys.stderr)

@@ -3223,8 +3223,9 @@ rm -f "$RETROARCH_SWAY_FLAG"
 printf '%s\n' other-session >"$SWAY_OWNER"
 expect_path sway content 1 /storage/roms/SNES/game.sfc
 rm -f "$SWAY_OWNER"
-python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.bind(sys.argv[1])' \
-	"$SWAY_SOCKET"
+# Bind by relative name: a macOS temporary path exceeds the socket path limit.
+(cd "$CASE_DIR" && python3 -c \
+	'import socket; socket.socket(socket.AF_UNIX).bind("sway.sock")')
 expect_path sway content 1 /storage/roms/SNES/game.sfc
 rm -f "$SWAY_SOCKET"
 

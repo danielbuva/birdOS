@@ -6,7 +6,9 @@ shell, so these run anywhere. Duplicate-name detection runs on FAT images made
 with mtools when it is installed.
 """
 
+import errno
 import hashlib
+import importlib.util
 import json
 import os
 import pathlib
@@ -29,6 +31,30 @@ SELECTOR_TEMPLATE = (
 def write(path: pathlib.Path, data) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data.encode() if isinstance(data, str) else data)
+
+
+class ProtectFlash(unittest.TestCase):
+    """Replacing a running release must not look like a failed card write."""
+
+    def protect(self, number):
+        spec = importlib.util.spec_from_file_location("bird_card_sync", TOOL)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        def remount(writable):
+            self.assertFalse(writable)
+            if number:
+                raise module.CallFailure(number, "mount failed")
+
+        module.remount_flash = remount
+        return module, module.protect_flash
+
+    def test_only_busy_waits_for_reboot(self) -> None:
+        self.assertTrue(self.protect(0)[1]())
+        self.assertFalse(self.protect(errno.EBUSY)[1]())
+        module, protect = self.protect(errno.EIO)
+        with self.assertRaises(module.CallFailure):
+            protect()
 
 
 class CardSync(unittest.TestCase):
@@ -80,6 +106,11 @@ class CardSync(unittest.TestCase):
     def pull(self) -> None:
         self.tool("pull", "--mirror", str(self.mirror), "--data")
 
+    def plan(self) -> dict:
+        out = pathlib.Path(self.temporary.name) / "plan.json"
+        self.tool("plan", "--mirror", str(self.mirror), "--out", str(out))
+        return json.loads(out.read_text())
+
     def push(self, *extra, check=True):
         return self.tool("push", "--mirror", str(self.mirror), "--skip-name-check", *extra, check=check)
 
@@ -112,9 +143,7 @@ class CardSync(unittest.TestCase):
         (bird / "bird-releases/dev-current/KERNEL").unlink()
         write(bird / "bird-dev/state.tsv", "activation\tcomplete\nsecond\n")
         shutil.rmtree(self.mirror / "data/Bird/boot-state/releases/dev-current")
-        plan = json.loads(
-            self.tool("plan", "--mirror", str(self.mirror), "--out", "/dev/stdout").stdout.split("\n", 1)[1]
-        )
+        plan = self.plan()
         self.assertIn("bird-releases/v6.23/", plan["interim_selector"])
         order = [item["path"] for item in plan["writes"]]
         self.assertIn("bird-dev/state.tsv", order)
@@ -138,9 +167,7 @@ class CardSync(unittest.TestCase):
         self.pull()
         bird = self.mirror / "bird"
         write(bird / "extlinux/extlinux.conf", SELECTOR_TEMPLATE.format("v6.23"))
-        plan = json.loads(
-            self.tool("plan", "--mirror", str(self.mirror), "--out", "/dev/stdout").stdout.split("\n", 1)[1]
-        )
+        plan = self.plan()
         self.assertIsNone(plan["interim_selector"])
         self.push()
         self.assertIn("v6.23", (self.flash / "extlinux/extlinux.conf").read_text())
