@@ -927,7 +927,7 @@ grep -Fq '[ "$FIRST" = "$EXPECTED" ]' \
 	"$OUTPUT/card/bird/090-ui_service" || fail 'UI profile idempotency missing'
 grep -q '^JobTimeoutAction=reboot-force$' \
 	"$OUTPUT/card/bird/rocknix.target" || fail 'target watchdog missing'
-grep -q 'queue_game_launch' \
+grep -q 'queue_pending_launch' \
 	"$ROOT/launcher/bird-launcher.c" || fail 'pre-storage selection queue missing'
 grep -q '^Wants=.*input.service.*powerstate.service' \
 	"$OUTPUT/card/bird/rocknix.target" || fail 'fixed control/power target requests missing'
