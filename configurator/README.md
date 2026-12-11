@@ -167,8 +167,8 @@ A store-only zip, made in the browser:
     README.txt                      what to do, what's included
     BIRD/bird-config.json           preset, add/remove diff, options, packs
     BIRD/bird-packs/<id>.birdpack   one per selected pack
-    GAMES/roms/<FOLDER>/            empty folder per system (if picked)
-    GAMES/bios/README.txt           BIOS files the picked systems need (if picked)
+    BIRD-DATA/ROMS/<FOLDER>/        empty folder per system (if picked)
+    BIRD-DATA/ROMS/bios/README.txt   BIOS files the picked systems need (if picked)
 
 plus a link to the release's base image. Browsers can't fetch GitHub release
 assets cross-origin, so the Pages workflow copies the latest release's packs onto
@@ -231,8 +231,8 @@ later never needs a reinstall:
 2. Everything already on the card is shown ticked and locked; tick what to add
    (requirements still apply, so PortMaster brings Wi-Fi).
 3. The zip holds only the packs the card lacks, the merged `bird-config.json`,
-   and game folders for newly added systems. Copy `BIRD/` over the card's BIRD
-   drive.
+   and game folders for newly added systems. Copy the contents of `BIRD/` and
+   `BIRD-DATA/` to the volumes with those names.
 
 The page warns when the card's release differs from the published packs'
 release, since a pack only works with the release it was built for. Removing

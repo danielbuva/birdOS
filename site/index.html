@@ -727,7 +727,7 @@
         ""
       ];
       if (packs.indexOf("dtb-hdmi-on") >= 0) add.push("HDMI switches on at the next boot.", "");
-      if (sel.has("rom-folders")) add.push("New game folders are in GAMES/roms; copy them to the GAMES drive.", "");
+      if (sel.has("rom-folders")) add.push("Copy the new ROMS folders from BIRD-DATA in the zip to the card's BIRD-DATA drive.", "");
       add.push("Adds:");
       addedOptions().forEach(function (o) { add.push("  - " + o.name); });
       add.push("", "To remove something later, delete its file from BIRD/bird-packs.");
@@ -741,7 +741,7 @@
       "",
       "1. Flash the birdOS base image to your microSD card" + (manifest && manifest.base ? " (" + manifest.base.file + ")." : "."),
       "2. Copy the contents of the BIRD folder in this zip to the card's BIRD drive.",
-      "3. Copy the contents of the GAMES folder to the card's GAMES drive, then add your games.",
+      "3. Copy the contents of BIRD-DATA to the card's BIRD-DATA drive, then add your games under ROMS.",
       "",
       "Packs load only when something that needs them starts, so they never slow down boot.",
       "To change your build later, open " + location.href + " and download again.",
@@ -787,7 +787,7 @@
     entries.push({ name: "BIRD/bird-config.json", data: JSON.stringify(config, null, 1) + "\n" });
     if (sel.has("rom-folders")) {
       catalog.options.forEach(function (o) {
-        if (sel.has(o.id) && o.folder && !(owned && owned.has(o.id))) entries.push({ name: "GAMES/roms/" + o.folder + "/" });
+        if (sel.has(o.id) && o.folder && !(owned && owned.has(o.id))) entries.push({ name: "BIRD-DATA/ROMS/" + o.folder + "/" });
       });
     }
     if (sel.has("bios-guide")) {
@@ -797,7 +797,7 @@
             return o.name + ":\n" + o.bios.map(function (b) { return "  bios/" + b; }).join("\n");
           }).join("\n\n") + "\n"
         : "None of the systems you picked need BIOS files.\n";
-      entries.push({ name: "GAMES/bios/README.txt", data: text });
+      entries.push({ name: "BIRD-DATA/ROMS/bios/README.txt", data: text });
     }
 
     var jobs = manifest ? fetchPacks.filter(function (p) { return manifest.packs[p]; }) : [];
