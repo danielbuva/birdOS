@@ -555,6 +555,14 @@ for FILE in 090-ui_service 999-export bird-autostart bird-journald.conf \
 	bird-swap.conf bird-suspend-policy.generated.sh bird-sleep.conf; do
 	cp -fp "$ROOT/kernel/rocknix/stock-root/$FILE" "$OUTPUT/card/bird/$FILE"
 done
+# Match the audio path to the exact DTB written above. The panel build
+# carries no HDMI command and performs no display or sink discovery.
+if [ "$BIRD_HDMI" = on ]; then
+	sed 's@# BIRD_HDMI_ROUTE$@/usr/bin/hdmi_sense || exit 1@' \
+		"$ROOT/kernel/rocknix/stock-root/bird-volume.sh" >"$OUTPUT/card/bird/bird-volume.sh"
+	grep -Fq '/usr/bin/hdmi_sense || exit 1' "$OUTPUT/card/bird/bird-volume.sh" || \
+		fail 'HDMI audio route missing'
+fi
 cp -fp "$ROOT/kernel/rocknix/stock-root/mpv-input.conf" \
 	"$OUTPUT/card/bird/mpv-input.conf"
 # The on-device library indexer and the catalogue format it shares with the

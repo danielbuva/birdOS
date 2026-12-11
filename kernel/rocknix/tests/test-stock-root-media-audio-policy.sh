@@ -24,7 +24,6 @@ cat >"$TMP/bin/pactl" <<'EOF'
 #!/bin/sh
 printf 'pactl %s\n' "$*" >>"$BIRD_TEST_EVENTS"
 case "$*" in
-	'list short sinks') printf '0 hdmi\n1 codec\n2 other\n' ;;
 	'get-sink-volume @DEFAULT_SINK@')
 		printf 'Volume: front-left: 32768 / %s%% / -18.06 dB, front-right: 32768 / %s%% / -18.06 dB\n' \
 			"$BIRD_TEST_VOLUME" "$BIRD_TEST_VOLUME"
@@ -59,7 +58,6 @@ chmod 0755 "$TMP/bin/systemctl" "$TMP/bin/hdmi_sense"
 chmod 0755 "$TMP/bin/volume" "$TMP/bin/pactl" "$TMP/bin/amixer"
 
 sed -e "s#/usr/bin/volume#$TMP/bin/volume#" \
-	-e "s#/sys/class/drm#$TMP/drm#" \
 	-e "s#/usr/bin/hdmi_sense#$TMP/bin/hdmi_sense#" \
 	-e "s#systemctl#$TMP/bin/systemctl#g" \
 	-e "s#pactl#$TMP/bin/pactl#g" \
@@ -82,16 +80,16 @@ cat >"$TMP/boot.expected" <<'EOF'
 systemctl is-active --quiet pipewire-pulse
 systemctl start pipewire-pulse
 pactl load-module module-switch-on-connect blocklist=DirtyWave_M8|hdmi
-pactl list short sinks
-pactl set-default-sink codec
-pactl set-default-source codec.monitor
 pactl -- set-sink-volume @DEFAULT_SINK@ 50%
 EOF
 cmp "$TMP/boot.expected" "$BIRD_TEST_EVENTS"
 : >"$BIRD_TEST_EVENTS"
-mkdir -p "$TMP/drm/card1/card1-HDMI-A-1"
-touch "$TMP/drm/card1/card1-HDMI-A-1/status"
-DEVICE_VOLUME=75 "$TMP/volume-test.sh" boot
+if grep -Eq '/sys/class/drm|list short sinks|hdmi_sense' "$VOLUME"; then
+	printf '%s\n' 'panel audio discovered optional hardware' >&2
+	exit 1
+fi
+sed "s@# BIRD_HDMI_ROUTE@$TMP/bin/hdmi_sense || exit 1@" "$TMP/volume-test.sh" >"$TMP/hdmi.sh"
+DEVICE_VOLUME=75 sh "$TMP/hdmi.sh" boot
 grep -Fxq route "$BIRD_TEST_EVENTS"
 ! grep -q 'list short sinks' "$BIRD_TEST_EVENTS"
 grep -Fxq 'volume 75' "$BIRD_TEST_EVENTS"

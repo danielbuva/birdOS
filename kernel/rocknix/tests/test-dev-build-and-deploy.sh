@@ -299,6 +299,8 @@ write_manifest() {
 			ROCKNIX-SYSTEM dtb.img initramfs/busybox initramfs/init \
 			rocknix-singleadc-joypad.ko usr/bin/autostart; do
 			case "$INPUT" in
+				dtb.img)
+					INPUT_SHA=${TEST_DTB_SHA:-e6458c1fc25cfeeeab3d496443df647b44fad8179175b5a198a5b6e1a49397a2} ;;
 				initramfs/init)
 					INPUT_SHA=3473415af0cf5df44e70259c3392817b1df421a12a617ec083ec018ff51dbc48 ;;
 				initramfs/busybox)
@@ -971,9 +973,17 @@ grep -q '^requested-target-profile[[:space:]]*release$' "$CASE_ROOT/release-prev
 grep -q '^changed-components[[:space:]].*launcher' "$CASE_ROOT/release-preview.status"
 pass 'status distinguishes the active dev profile from the requested target profile'
 
+TEST_DTB_SHA=f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31
+new_case hdmi-audio
+initialize_dev
+grep -Fq '/usr/bin/hdmi_sense || exit 1' "$BIRD/bird-releases/dev-current/bird/bird-volume.sh"
+unset TEST_DTB_SHA
+pass 'development volume helper inherits the base HDMI choice'
+
 # 2. A runtime-only edit changes no launcher/initramfs/kernel/DTB bytes.
 new_case runtime-only
 initialize_dev
+! grep -q 'hdmi_sense' "$BIRD/bird-releases/dev-current/bird/bird-volume.sh" || fail 'panel build includes HDMI audio'
 DEV=$BIRD/bird-releases/dev-current
 INITRAMFS_BEFORE=$(sha256 "$DEV/bird-initramfs.cpio.gz")
 LAUNCHER_BEFORE=$(sha256 "$DEV/bird/bird-launcher")

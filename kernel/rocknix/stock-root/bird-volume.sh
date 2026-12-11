@@ -41,22 +41,9 @@ saved_volume() {
 if [ "$ACTION" = boot ]; then
 	systemctl is-active --quiet pipewire-pulse || systemctl start pipewire-pulse || exit 1
 	pactl load-module module-switch-on-connect 'blocklist=DirtyWave_M8|hdmi' >/dev/null || :
-	# Only HDMI-enabled builds need hotplug state and card-profile logic.
-	# With the connector disabled keep the same first non-HDMI sink and
-	# monitor without a second profile load or duplicate default-sink write.
-	HDMI=0
-	for STATUS in /sys/class/drm/card*/card*-HDMI-A-[0-9]/status; do
-		[ ! -r "$STATUS" ] || HDMI=1
-	done
-	if [ "$HDMI" = 1 ] || [ -n "${DEVICE_PIPEWIRE_PROFILE:-}" ]; then
-		/usr/bin/hdmi_sense || exit 1
-	else
-		SINK=$(pactl list short sinks | awk '!/hdmi/ { print $2; exit }')
-		if [ -n "$SINK" ]; then
-			pactl set-default-sink "$SINK" || exit 1
-			pactl set-default-source "$SINK.monitor" || exit 1
-		fi
-	fi
+	# The panel-only DTB has one codec. WirePlumber owns the live
+	# speaker/headphone route. HDMI builds insert their hotplug helper here.
+	# BIRD_HDMI_ROUTE
 	if [ -n "${DEVICE_PLAYBACK_PATH_SPK:-}" ]; then
 		/usr/bin/amixer -c "${ALSA_PRIMARY_CARD:-0}" cset \
 			"name=${DEVICE_PLAYBACK_PATH:-Playback Path}" "$DEVICE_PLAYBACK_PATH_SPK" || exit 1

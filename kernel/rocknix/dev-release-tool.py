@@ -2510,6 +2510,18 @@ def prepare_outputs(
             if count != 1:
                 fail("supervisor release specialization contract changed")
             destination.write_text(transformed, encoding="utf-8", newline="\n")
+        elif name == "bird-volume.sh":
+            # Keep the canonical builder's specialization when copying a
+            # runtime change over an HDMI-enabled immutable base.
+            source = (stock / name).read_text(encoding="utf-8")
+            if source.count("# BIRD_HDMI_ROUTE") != 1:
+                fail("boot audio route specialization contract changed")
+            dtb = base_manifest.input_digests["dtb.img"]
+            if dtb == "f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31":
+                source = source.replace("# BIRD_HDMI_ROUTE", "/usr/bin/hdmi_sense || exit 1")
+            elif dtb != "e6458c1fc25cfeeeab3d496443df647b44fad8179175b5a198a5b6e1a49397a2":
+                fail("unknown base DTB for boot audio")
+            destination.write_text(source, encoding="utf-8", newline="\n")
         elif name == "bird-suspend-policy.generated.sh":
             shutil.copyfile(suspend_policy, destination)
         elif name == "bird-sleep.conf":
