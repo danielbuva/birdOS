@@ -2620,6 +2620,19 @@ Linux-to-storage-ready was 1,973 and 2,024 ms. The Power-button hold was
 outside the measured interval. The one-copy bootloader remains installed.
 The DRAM-cache build stayed on the host during this comparison.
 
+The next test rebuilt SPL for the DRAM cache and kept the verified
+one-copy FIT byte-for-byte. USB SSH returned after one full power-off and
+power-on with each cache state. The pre-Linux counter offset was 2,122.9 ms
+with an empty record and 2,131.7 ms with a populated record. Linux-to-usable
+was 265 and 263 ms, respectively. Both boots detected 2,048 MiB and Linux
+reported 2,038,716 kB of `MemTotal`. A 32 MiB memory test completed with the
+record populated. Across four alternating warm boots per state, the pre-Linux
+counter median fell from 2,182.9 to 2,116.5 ms. Counter-to-usable fell from
+2,443.9 to 2,390.1 ms, while Linux-to-usable rose from 259.5 to 275.0 ms.
+USB SSH returned in all eight warm boots. The populated cache remains on the
+test unit. The single cold pair leaves cold latency and release promotion
+open.
+
 ## Candidate report gate
 
 Before editing, inspect and state the active critical path. Acquire and seal a

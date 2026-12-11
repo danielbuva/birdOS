@@ -55,7 +55,7 @@ index 42a0550e..9426cc8b 100644
 +	    c->version != 1 || (sum ^ BIRD_DRAM_CHECK) != c->check)
 +		return false;
 +	for (i = 0; i < 4; i++)
-+		if (readl(SUNXI_SID_BASE + 4 * i) != c->sid[i])
++		if (readl((ulong)(SUNXI_SID_BASE + 4 * i)) != c->sid[i])
 +			return false;
 +	if (c->cols < 8 || c->cols > 11 || c->rows < 13 || c->rows > 18 ||
 +	    (c->ranks != 1 && c->ranks != 2) || c->bus_full_width > 1)

@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """Probe-once DRAM cache for the birdOS SPL (run on the device as root).
 
-The RG34XX-SP ships in more than one DRAM configuration. An SPL built with
-DRAM_CACHE=1 detects the DRAM geometry on every boot (four to six full
-controller and PHY trainings) until this tool records the result in the SPL
-on the card. From then on SPL trains once, with the cached geometry, as long
-as the record's SoC ID matches and the memory verifies; otherwise it falls
-back to full detection by itself.
+The RG34XX-SP ships in more than one DRAM configuration. A cache-enabled SPL
+detects the DRAM geometry on every boot (four to six full controller and PHY
+trainings) until this tool records the result in the SPL on the card. From
+then on SPL trains once with the cached geometry if the record's SoC ID
+matches and the memory verifies. Otherwise it runs full detection.
 
   bird-dram-cache.py status    show live geometry, SoC ID and the card's record
   bird-dram-cache.py record    write the live geometry into the card's SPL
@@ -30,10 +29,11 @@ import os
 import struct
 import sys
 
-CTL_BASE = 0x04820000          # SUNXI_DRAM_CTL0_BASE (H616/H700)
+CTL_BASE = 0x047FB000          # SUNXI_DRAM_CTL0_BASE (H616/H700)
 SID_BASE = 0x03006200          # SUNXI_SID_BASE
 SECTOR = 512
 PRIMARY = 8192                 # boot ROM's first SPL location
+SPL_SLOT = 40960               # FIT offset in the verified one-copy image
 SPL_MAX = 48 * 1024
 MAGIC = b"BIRDDRAM"
 RECORD = struct.Struct("<8sI4I4BII")  # 40 bytes, see optional/0102 patch
@@ -46,12 +46,12 @@ EGON_STAMP = 0x5F0A6C39
 def read_words(base, count):
     fd = os.open("/dev/mem", os.O_RDONLY | os.O_SYNC)
     try:
-        page = mmap.mmap(fd, 0x1000, mmap.MAP_SHARED, mmap.PROT_READ, offset=base & ~0xFFF)
+        with mmap.mmap(fd, 0x1000, mmap.MAP_SHARED, mmap.PROT_READ, offset=base & ~0xFFF) as page:
+            with memoryview(page).cast("I") as words:
+                start = (base & 0xFFF) // 4
+                return [words[start + i] for i in range(count)]
     finally:
         os.close(fd)
-    words = memoryview(page).cast("I")   # aligned 32-bit loads
-    start = (base & 0xFFF) // 4
-    return [words[start + i] for i in range(count)]
 
 
 def addrmap(cols, rows, ranks, full):
@@ -75,8 +75,12 @@ def addrmap(cols, rows, ranks, full):
 
 
 def decode(mstr, live):
-    ranks = 2 if (mstr >> 24) & 3 == 3 else 1
-    full = 1 if (mstr >> 12) & 3 == 0 else 0
+    active_ranks = (mstr >> 24) & 3
+    width = (mstr >> 12) & 3
+    if (mstr & 0x3F) != (1 << 5) or active_ranks not in (1, 3) or width not in (0, 1):
+        return []
+    ranks = 2 if active_ranks == 3 else 1
+    full = int(width == 0)
     return [(cols, rows, ranks, full)
             for cols in range(8, 12) for rows in range(13, 19)
             if addrmap(cols, rows, ranks, full)[:8] == live[:8]]
@@ -98,6 +102,15 @@ def live_geometry():
 
 def live_sid():
     return read_words(SID_BASE, 4)
+
+
+def check_memory_size(geometry):
+    # The one-copy bootloader supplies one memory bank with 64-bit address and
+    # size cells. The kernel's MemTotal excludes reserved memory.
+    with open("/proc/device-tree/memory/reg", "rb") as node:
+        region = node.read()
+    if len(region) != 16 or struct.unpack(">QQ", region) != (0x40000000, size_mib(*geometry) << 20):
+        raise SystemExit("bird-dram-cache: controller and boot memory sizes differ; refusing to record")
 
 
 # --- card image ---------------------------------------------------------------
@@ -133,7 +146,7 @@ def find_record(spl):
     offset = spl.find(MAGIC, 0, length)
     if offset < 0:
         return None
-    if spl.find(MAGIC, offset + 1, length) >= 0 or offset % 4:
+    if spl.find(MAGIC, offset + 1, length) >= 0 or offset % 64 or offset + RECORD.size > length:
         raise SystemExit("bird-dram-cache: ambiguous DRAM record in SPL; refusing")
     return offset
 
@@ -164,6 +177,20 @@ def parse_record(raw):
     return dict(valid=valid, sid=sid, geometry=geometry)
 
 
+def assemble(base, control_spl, cache_spl):
+    """Keep the verified FIT and require an exact unpatched SPL rebuild."""
+    if len(base) <= SPL_SLOT or base[SPL_SLOT:SPL_SLOT + 4] != b"\xd0\x0d\xfe\xed":
+        raise ValueError("missing FIT at the accepted SPL boundary")
+    if len(control_spl) > SPL_SLOT or control_spl.ljust(SPL_SLOT, b"\0") != base[:SPL_SLOT]:
+        raise ValueError("unpatched SPL rebuild differs from the verified SPL")
+    if len(cache_spl) > SPL_SLOT or not egon_valid(cache_spl):
+        raise ValueError("DRAM-cache SPL exceeds its slot or has an invalid checksum")
+    offset = find_record(cache_spl)
+    if offset is None or cache_spl[offset:offset + RECORD.size] != MAGIC + struct.pack("<I", 1) + bytes(28):
+        raise ValueError("rebuilt SPL lacks an empty DRAM cache record")
+    return cache_spl.ljust(SPL_SLOT, b"\0") + base[SPL_SLOT:]
+
+
 def write_sector(device, offset, data):
     with open(device, "r+b", buffering=0) as disk:
         disk.seek(offset)
@@ -191,7 +218,7 @@ def main():
           f"full_width={geometry[3]} ({size_mib(*geometry)} MiB)")
     print("soc id: " + " ".join(f"{word:08x}" for word in sid))
     if record is None:
-        print("card SPL has no DRAM cache support (build with DRAM_CACHE=1)")
+        print("card SPL has no DRAM cache support")
         return 0 if args.action == "status" else 1
     state = ("empty" if not record["valid"] else
              "current" if record["sid"] == sid and record["geometry"] == geometry else "stale")
@@ -202,6 +229,10 @@ def main():
     if args.action == "record" and state == "current":
         print("nothing to write")
         return 0
+    if args.action == "record":
+        check_memory_size(geometry)
+        if not any(sid) or all(word == 0xFFFFFFFF for word in sid):
+            raise SystemExit("bird-dram-cache: invalid hardware ID; refusing to record")
     if args.action == "clear" and state == "empty":
         print("nothing to clear")
         return 0

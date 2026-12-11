@@ -40,8 +40,8 @@ without a USB gadget, and a physical Power press with USB connected. The
 pre-Linux counter offset was 2,321.5 ms on fixed-XOR and 2,221.9 ms with the
 one-copy build. Linux-to-usable was 268 and 261 ms, respectively, and
 Linux-to-storage-ready was 1,973 and 2,024 ms. The counter-based comparison
-excludes the physical Power-button hold. The one-copy build remains
-installed. Formal release acceptance and DRAM-cache testing are pending.
+excludes the physical Power-button hold. Formal release acceptance remains
+pending.
 
 ## Original combined candidate
 
@@ -176,10 +176,11 @@ be compiled in. Instead:
    It is a no-op when the record is already current, so it can run on every
    boot.
 3. **Every later boot** checks the record (magic, checksum, SoC ID matches
-   this chip, plausible values), trains once with it, then confirms the memory
-   is distinct across its whole size. If any check fails, or training fails,
-   SPL falls back to full detection by itself. Moving the card to another
-   device fails the SoC ID check, so that device detects and records its own.
+   this chip, plausible values), trains once with it, then checks for
+   address wraparound at power-of-two offsets. SPL falls back to full
+   detection when a check fails or training returns an error. Moving the
+   card to another device fails the SoC ID check, so that device detects
+   and records its own geometry.
 
 Write safety: the record has a balance word that keeps the SPL's eGON checksum
 unchanged, and is 64-byte aligned so it never straddles a sector. Recording is
@@ -188,18 +189,39 @@ returns the card to the exact original bytes. A second bootloader copy at
 256 KiB (the boot ROM's fallback location) does not fit: the image is 407 KB
 and would overlap the first copy.
 
-Build: `DRAM_CACHE=1 kernel/uboot-fast/build.sh`. Prebuilt:
-`uboot-fast/bird-uboot-fast-dramcache.bin` in the project files, SHA-256
-`eb0b092916baf993d9468f916df8fd8fa7ea33ade457c25f4553e041c24fe22d`. It is
-stage 1 plus the rebuilt SPL, so its SPL is no longer the accepted bytes.
+Build from the verified one-copy image with `kernel/uboot-fast/build-one-copy-dram.sh`.
+Set `TOOLCHAIN` to the accepted ROCKNIX H700 toolchain and `ONE_COPY` to
+the verified image if using another path. The builder checks an exact
+unmodified SPL rebuild first. It then combines the cache-enabled SPL with
+the byte-identical one-copy FIT, including U-Boot proper, BL31 and the
+control DTB. The output starts with an empty cache.
 
-Test order on the device: install it with `bird-uboot-flash.sh write`, boot
-(full detection, same as before), run `bird-dram-cache.py status` then
-`record`, and reboot. Compare `uboot_init_f` (which contains all of SPL)
-between the boot before recording and the boots after, and check `MemTotal`
-is unchanged. Recovery is the same Mac restore as stage 1. Hooking `record`
-into a boot service, so every user's device caches itself on its first boot,
-is the remaining integration step.
+Save the installed 1 MiB bootloader area to the Mac before installing with
+`bird-uboot-flash.sh write`. Cold boot with the empty cache and collect
+`bird-bench.py boot-sample`, `bird-bench.py boot-clock` and
+`bird-dram-cache.py status`. Run `bird-dram-cache.py record` once over SSH
+and repeat the same cold boot. Confirm USB SSH returns both times and
+compare the counter offset, the detected geometry and Linux's `MemTotal`.
+The recorder cross-checks the controller against the memory size passed to
+Linux. For recovery, restore the saved one-copy bootloader area on the Mac.
+
+On 2026-12-11, the cache-capable image (`dd89f16c…`) passed a cold boot
+with each record state on the same Tier 1 release. USB SSH and all readiness
+markers returned both times. The live controller and the boot device tree
+agreed on 2,048 MiB. Linux reported 2,038,716 kB of `MemTotal` in both boots.
+The verified write modified only the cache record and preserved the eGON
+checksum. The pre-Linux counter offset was 2,122.9 ms with an empty record
+and 2,131.7 ms with the record populated. Linux-to-usable was 265 and 263 ms,
+respectively. A complete 32 MiB `memtester` pass succeeded with the record
+populated.
+
+Four alternating warm boots per state returned USB SSH every time. The
+median pre-Linux counter offset was 2,182.9 ms empty and 2,116.5 ms
+populated. Median counter-to-usable was 2,443.9 and 2,390.1 ms, respectively,
+and Linux-to-usable was 259.5 and 275.0 ms. The cold pair showed a 6.8 ms
+increase in counter-to-usable and the warm series showed a 53.8 ms decrease.
+Cold speedup remains unproven. The populated cache remains installed on the
+test unit.
 
 ## Findings that shape what comes next
 

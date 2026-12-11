@@ -1,0 +1,81 @@
+#!/bin/sh
+# Rebuild only SPL with the DRAM cache and retain the verified one-copy FIT.
+# Optional environment overrides: ONE_COPY, ROCKNIX_SOURCE, TOOLCHAIN, OUT,
+# DOCKER. TOOLCHAIN must be the accepted ROCKNIX H700 build toolchain.
+set -eu
+
+HERE=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+ROOT=$(CDPATH= cd -- "$HERE/../.." && pwd)
+ONE_COPY=${ONE_COPY:-$ROOT/kernel/work/stage12-uboot-one-copy/bird-uboot-one-copy.bin}
+ROCKNIX_SOURCE=${ROCKNIX_SOURCE:-$HOME/rocknix-distribution-20260701}
+TOOLCHAIN=${TOOLCHAIN:-$HOME/rocknix-uboot-build-20260701/toolchain}
+OUT=${OUT:-$ROOT/kernel/work/bird-uboot-one-copy-dram}
+DOCKER=${DOCKER:-docker}
+CONTAINER=ghcr.io/rocknix/rocknix-build@sha256:a360f7280ff4b87f2614dd6085336df287c3bc6f2fccd87c7f5673f5cef1daed
+SOURCE=$ROCKNIX_SOURCE/sources/u-boot-DDR4/u-boot-DDR4-v2026.01.tar.gz
+
+fail() { printf 'build-one-copy-dram: %s\n' "$*" >&2; exit 1; }
+sha256() {
+    if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | awk '{print $1}'
+}
+require_hash() {
+    [ -f "$1" ] && [ "$(sha256 "$1")" = "$2" ] || fail "unexpected or missing input: $1"
+}
+
+[ "$#" -eq 0 ] || fail 'use environment overrides for build inputs'
+[ ! -e "$OUT" ] && [ ! -L "$OUT" ] || fail "output exists: $OUT"
+require_hash "$ONE_COPY" e739931c5f1e17724c46da492ae0a33fefc1347c01695aa09ccffbd4ec1775f7
+require_hash "$SOURCE" 03bb43c58d2343ee48dd191e0f181f0108425b179d84519add3a977071c3f654
+require_hash "$TOOLCHAIN/bin/aarch64-rocknix-linux-gnu-gcc-15.2.0" 088e5129e588d3491ee72d26c57e10637c6ebaeae083b6c4c50004401bd9996a
+require_hash "$TOOLCHAIN/bin/host-gcc" ab0fa4da281340ca28206722afbe07e9c07ddd24cbc4a73a19fb56b58dd42c57
+
+WORK=$(mktemp -d "$(dirname "$OUT")/.bird-uboot-dram.XXXXXX")
+trap 'rm -rf "$WORK"' EXIT HUP INT TERM
+mkdir "$WORK/out"
+
+"$DOCKER" run --rm --init --platform linux/amd64 --network none \
+    --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp:rw,exec,nosuid,size=2g \
+    -v "$HERE:/recipe:ro" -v "$SOURCE:/input/u-boot.tar.gz:ro" \
+    -v "$TOOLCHAIN:/work/build.ROCKNIX-H700.aarch64/toolchain:ro" \
+    -v "$WORK/out:/result:rw" "$CONTAINER" sh -eu -c '
+        TOOLCHAIN=/work/build.ROCKNIX-H700.aarch64/toolchain
+        export TOOLCHAIN PATH=$TOOLCHAIN/bin:$PATH
+        export ARCH=arm CROSS_COMPILE=aarch64-rocknix-linux-gnu- LDFLAGS=
+        export SOURCE_DATE_EPOCH=1782880730 CCACHE_DISABLE=1 LC_ALL=C TZ=UTC DEBUG=0
+        export _python_sysroot=$TOOLCHAIN _python_prefix=/ _python_exec_prefix=/
+        mkdir -p /tmp/source
+        tar -xzf /input/u-boot.tar.gz -C /tmp/source
+        cd /tmp/source/u-boot-2026.01
+        patch -p1 --fuzz=0 -s < /recipe/patches/0001-rocknix-dram_sun50i_h616.patch
+        cp /recipe/base.config .config
+        printf "%s\n" fdt_high=ffffffffffffffff initrd_high=ffffffffffffffff > board/sunxi/bird-rg34xx-sp-handoff.env
+
+        build() {
+            make -s -j6 HOSTCC=host-gcc HOSTCFLAGS="-I$TOOLCHAIN/include" \
+                HOSTLDFLAGS="-Wl,-rpath,$TOOLCHAIN/lib -L$TOOLCHAIN/lib" \
+                HOSTSTRIP=true CONFIG_MKIMAGE_DTC_PATH=scripts/dtc/dtc "$@"
+        }
+        build olddefconfig
+        build spl/sunxi-spl.bin
+        cp spl/sunxi-spl.bin /result/control-spl.bin
+        patch -p1 --fuzz=0 -s < /recipe/optional/0102-bird-dram-probe-once-cache.patch
+        build spl/sunxi-spl.bin
+        cp spl/sunxi-spl.bin /result/cache-spl.bin
+    '
+
+python3 - "$HERE" "$WORK/out" "$ONE_COPY" <<'PY'
+from importlib import import_module
+from pathlib import Path
+import sys
+
+recipe, output, base = map(Path, sys.argv[1:])
+sys.path.insert(0, str(recipe))
+dram = import_module("bird-dram-cache")
+(output / "bird-uboot-one-copy-dram.bin").write_bytes(
+    dram.assemble(base.read_bytes(), (output / "control-spl.bin").read_bytes(),
+                  (output / "cache-spl.bin").read_bytes())
+)
+PY
+mv "$WORK/out" "$OUT"
+printf 'Built %s\n' "$OUT/bird-uboot-one-copy-dram.bin"
+sha256 "$OUT/bird-uboot-one-copy-dram.bin"
