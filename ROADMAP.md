@@ -2530,6 +2530,11 @@ until that instrument has run on the device.
   `falcon_skippable` (U-Boot proper start-up plus extlinux/FAT) from the
   fast U-Boot's ticks. Go only if its median is about 150 ms or more; see
   `kernel/uboot-fast/README.md`.
+- **Boot initcall follow-ups.** Tier 1 trim now makes the jitter entropy
+  RNG and DRBG modules (`jent_mod_init`, 69 ms). `FIXED_DW_UART=1` skips the
+  8250 autoconfig FIFO probe (`mdelay(20)` on each of ttyS0/ttyS1, about
+  40 ms). Both are built from source but not yet booted; see
+  `kernel/rocknix/trim/README.md`.
 
 ## Candidate report gate
 

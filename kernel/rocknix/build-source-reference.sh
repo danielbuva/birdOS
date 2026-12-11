@@ -31,6 +31,12 @@ IRQ_GPIO_TRANSFORM=$ROOT/kernel/rocknix/transform-joypad-irq.py
 DEFER_WIFI_TRANSFORM=$ROOT/kernel/rocknix/transform-sunxi-mmc-deferred-wifi.py
 FIXED_XOR=${FIXED_XOR:-0}
 FIXED_XOR_TRANSFORM=$ROOT/kernel/rocknix/transform-arm64-fixed-xor.py
+# Fix the H700 UART type so 8250 autoconfig's mdelay(20) FIFO probe is skipped
+# for ttyS0 and ttyS1, about 40 ms of synchronous boot (Stage 12 initcall
+# profile; transform-dw-uart-fixed-type.py). Device-test first.
+FIXED_DW_UART=${FIXED_DW_UART:-0}
+FIXED_DW_UART_TRANSFORM=$ROOT/kernel/rocknix/transform-dw-uart-fixed-type.py
+case "$FIXED_DW_UART" in 0|1) ;; *) printf '%s\n' 'error: FIXED_DW_UART must be 0 or 1' >&2; exit 1 ;; esac
 case "$FIXED_XOR" in 0|1) ;; *) printf '%s\n' 'error: FIXED_XOR must be 0 or 1' >&2; exit 1 ;; esac
 [ "$FIXED_XOR" -eq 0 ] || [ "$DEFER_WIFI_PRESCAN_POWERUP" -eq 1 ] || {
     printf '%s\n' 'error: FIXED_XOR requires DEFER_WIFI_PRESCAN_POWERUP=1' >&2; exit 1;
@@ -211,6 +217,7 @@ set -- docker run --rm --platform linux/arm64 \
 	-e SKIP_RAID6_BENCHMARK="$SKIP_RAID6_BENCHMARK" \
 	-e DEFER_WIFI_PRESCAN_POWERUP="$DEFER_WIFI_PRESCAN_POWERUP" \
 	-e FIXED_XOR="$FIXED_XOR" \
+	-e FIXED_DW_UART="$FIXED_DW_UART" \
 	-e TRIM_TIER="$TRIM_TIER" \
 	-e EMBEDDED_INITRAMFS_COMPRESSION="$EMBEDDED_INITRAMFS_COMPRESSION" \
 	-e LOCALVERSION= \
@@ -221,6 +228,7 @@ set -- docker run --rm --platform linux/arm64 \
 	-v "$IRQ_GPIO_TRANSFORM:/bird-transform-joypad-irq.py:ro" \
 	-v "$DEFER_WIFI_TRANSFORM:/bird-transform-sunxi-mmc-deferred-wifi.py:ro" \
 	-v "$FIXED_XOR_TRANSFORM:/bird-transform-arm64-fixed-xor.py:ro" \
+	-v "$FIXED_DW_UART_TRANSFORM:/bird-transform-dw-uart-fixed-type.py:ro" \
 	-v "$TRIM_DIR:/bird-trim:ro" \
 	-v "$BUILD_OUTPUT:/out"
 if [ -n "$INITRAMFS_ARCHIVE" ]; then
@@ -272,6 +280,12 @@ set -- "$@" "$IMAGE" sh -eu -c '
 		# a build oracle until the physical candidate is accepted.
 		if [ "$FIXED_XOR" = 1 ]; then
 			python3 /bird-transform-arm64-fixed-xor.py arch/arm64/include/asm/xor.h
+		fi
+		if [ "$FIXED_DW_UART" = 1 ]; then
+			python3 /bird-transform-dw-uart-fixed-type.py \
+				drivers/tty/serial/8250/8250_dw.c
+			[ "$(grep -Fc "p->type = PORT_U6_16550A;" \
+				drivers/tty/serial/8250/8250_dw.c)" -eq 1 ]
 		fi
 		if [ "$BUILTIN_JOYPAD" = 1 ]; then
 			cp /rocknix-joypad/rocknix-singleadc-joypad.c \
@@ -903,6 +917,9 @@ fi
 	fi
 	if [ "$FIXED_XOR" = 1 ]; then
 		printf 'xor-policy\tfixed-32regs-no-benchmark\n'
+	fi
+	if [ "$FIXED_DW_UART" = 1 ]; then
+		printf 'uart-type-policy\tfixed-u6-16550a-no-autoconfig\n'
 	fi
 	if [ "$TRIM_TIER" -ge 1 ]; then
 		printf 'config-trim-tier\t%s\n' "$TRIM_TIER"

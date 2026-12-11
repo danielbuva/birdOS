@@ -194,5 +194,14 @@ slowest initcall at 69 ms and was built in only through ECDH and echainiv.
 Checked with `make olddefconfig` on v7.0.11 for both tiers. Not yet built or
 booted. Left for later, each needing a device check: `loop_init` 6.2 ms
 (`BLK_DEV_LOOP_MIN_COUNT=8`, needs proof that ROCKNIX's init allocates loop
-devices through loop-control), and the two 8250 UART registrations (about
-20 ms each, cause not yet known).
+devices through loop-control), and the two 8250 UART registrations.
+
+The UART cost is found: the H700's DesignWare UARTs have no Component
+Parameter Register, so the port type is not fixed and serial8250 autoconfig
+runs `size_fifo()`, which busy-waits `mdelay(20)` per port to tell a 16550A
+from a U6_16550A. `FIXED_DW_UART=1` (build-source-reference.sh,
+`transform-dw-uart-fixed-type.py`) states the type autoconfig reaches
+(U6_16550A, 64-byte FIFO, FIFO|AFE caps, DMA still off) and skips it, about
+40 ms. Off by default until the device confirms `dmesg` today says
+"is a U6_16550A" for ttyS0/ttyS1 and shows "detected caps" warnings (proof
+the CPR reads zero), then an A/B boot.

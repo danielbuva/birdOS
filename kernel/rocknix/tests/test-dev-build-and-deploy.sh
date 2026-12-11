@@ -755,6 +755,17 @@ expected_host_only = {
         "test-sunxi-mmc-deferred-wifi-transform.py",
         "test-source-kernel-system.sh",
     ),
+    "kernel/rocknix/build-source-reference.sh": (
+        "test-source-kernel-system.sh",
+        "test-joypad-irq-transform.py",
+    ),
+    "kernel/rocknix/build-source-kernel-system.sh": ("test-source-kernel-system.sh",),
+    "kernel/rocknix/transform-joypad-irq.py": ("test-joypad-irq-transform.py",),
+    "kernel/rocknix/transform-arm64-fixed-xor.py": ("test-arm64-fixed-xor-transform.py",),
+    "kernel/rocknix/transform-dw-uart-fixed-type.py": (
+        "test-dw-uart-fixed-type-transform.py",
+        "test-source-kernel-system.sh",
+    ),
     "kernel/rocknix/transform-uboot-no-heap-clear.py": (
         "test-uboot-no-heap-clear-transform.py",
     ),
@@ -844,11 +855,6 @@ for source in (
 ):
     assert module.classify_path(source) == ("host-only", set()), source
 assert module.classify_path("themes/cart-bird/theme.json")[0] != "host-only"
-for source in (
-    "kernel/rocknix/build-source-reference.sh",
-    "kernel/rocknix/transform-joypad-irq.py",
-):
-    assert module.classify_path(source)[0] == "full-release-only", source
 assert module.host_test_command(bash_test)[:1] == ["/bin/bash"]
 assert module.host_test_command(sh_test)[:1] == ["/bin/sh"]
 PY

@@ -207,6 +207,7 @@ KNOWN_STANDALONE_HOST_TESTS = {
     "test-no-raid6-benchmark-pair-build.py",
     "test-deferred-wifi-pair-build.py",
     "test-sunxi-mmc-deferred-wifi-transform.py",
+    "test-dw-uart-fixed-type-transform.py",
     "test-uboot-deferred-wifi-kernel-transform.py",
     "test-portmaster-provider-manifest.py",
     "test-post-flash-transactions.sh",
@@ -361,6 +362,19 @@ HOST_ONLY_SOURCE_TESTS: dict[str, tuple[str, ...]] = {
     ),
     "kernel/rocknix/transform-sunxi-mmc-deferred-wifi.py": (
         "test-sunxi-mmc-deferred-wifi-transform.py",
+        "test-source-kernel-system.sh",
+    ),
+    # Source-kernel inputs: KERNEL is never a dev-current output, so like the
+    # MMC transform above these only need their host contracts.
+    "kernel/rocknix/build-source-reference.sh": (
+        "test-source-kernel-system.sh",
+        "test-joypad-irq-transform.py",
+    ),
+    "kernel/rocknix/build-source-kernel-system.sh": ("test-source-kernel-system.sh",),
+    "kernel/rocknix/transform-joypad-irq.py": ("test-joypad-irq-transform.py",),
+    "kernel/rocknix/transform-arm64-fixed-xor.py": ("test-arm64-fixed-xor-transform.py",),
+    "kernel/rocknix/transform-dw-uart-fixed-type.py": (
+        "test-dw-uart-fixed-type-transform.py",
         "test-source-kernel-system.sh",
     ),
     "kernel/rocknix/transform-uboot-no-heap-clear.py": (
@@ -2084,9 +2098,6 @@ def classify_path(path: str) -> tuple[str, set[str]]:
         "kernel/rocknix/system-prune.tsv",
         "kernel/rocknix/system-prune.py",
         "kernel/rocknix/build-pruned-system.sh",
-        # Kernel inputs: only a canonical release builds KERNEL.
-        "kernel/rocknix/build-source-reference.sh",
-        "kernel/rocknix/transform-joypad-irq.py",
     }
     if path.startswith("kernel/rocknix/kiosk/"):
         return ("full-release-only", set())
