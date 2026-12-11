@@ -169,7 +169,7 @@ A store-only zip, made in the browser:
 
     README.txt                      what to do, what's included
     BIRD/bird-config.json           preset, add/remove diff, options, packs
-    BIRD/bird-packs/<id>.birdpack   one per selected pack
+    BIRD-DATA/Bird/packs/<id>.birdpack   one per selected pack
     BIRD-DATA/ROMS/<FOLDER>/        empty folder per system (if picked)
     BIRD-DATA/ROMS/bios/README.txt   BIOS files the picked systems need (if picked)
 
@@ -240,7 +240,7 @@ a matching release and its installation instructions are available.
 
 Latency first: a pack must cost nothing at boot whether present or absent.
 
-1. Packs live at `/flash/bird-packs/<id>.birdpack`. Nothing scans that folder
+1. Packs live at `/storage/bird-data/Bird/packs/<id>.birdpack` (BIRD-DATA; BIRD is only 128 MiB). Nothing scans that folder
    at boot.
 2. `run-content.sh` maps a launch to its pack (it already maps the folder to
    the core) and, on that pack's first use since boot, loop-mounts it

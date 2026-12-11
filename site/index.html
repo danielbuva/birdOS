@@ -829,7 +829,7 @@
       }).then(function (buf) {
         return crypto.subtle.digest("SHA-256", buf).then(function (h) {
           if (hex(h) !== info.sha256) throw new Error(p + " failed its checksum");
-          entries.push({ name: "BIRD/bird-packs/" + info.file, data: new Uint8Array(buf) });
+          entries.push({ name: "BIRD-DATA/Bird/packs/" + info.file, data: new Uint8Array(buf) });
         });
       }).then(next);
     }

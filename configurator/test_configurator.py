@@ -147,7 +147,7 @@ const fetch = async path => {
             self.assertEqual(cfg["dtb"], "hdmi-off")
             self.assertEqual(cfg["packs"], ["portmaster-runtime", "python", "wifi"])
             self.assertEqual([f for f in archive.namelist() if f.endswith(".birdpack")],
-                             ["BIRD/bird-packs/portmaster-runtime.birdpack", "BIRD/bird-packs/python.birdpack"])
+                             ["BIRD-DATA/Bird/packs/portmaster-runtime.birdpack", "BIRD-DATA/Bird/packs/python.birdpack"])
 
     def test_radio_packs_carry_firmware_and_modules(self):
         wifi = self.model["packs"]["wifi"]
