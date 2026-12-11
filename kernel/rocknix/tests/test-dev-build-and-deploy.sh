@@ -653,13 +653,25 @@ sys.modules[spec.name] = module
 assert spec.loader is not None
 spec.loader.exec_module(module)
 assert module.all_component_groups() == set(module.COMPONENT_HOST_TESTS)
-assert len(module.BROAD_PRODUCT_HOST_TESTS) == 82
+# Every host test in the tree is either part of the broad product gate or a
+# known standalone host-tool test, so a new test can never go unmapped.
+tests_dir = module_path.parent / "tests"
+on_disk = {path.name for path in tests_dir.glob("test-*") if path.is_file()}
+unmapped = on_disk - set(module.BROAD_PRODUCT_HOST_TESTS) - module.KNOWN_STANDALONE_HOST_TESTS
+assert not unmapped, sorted(unmapped)
+assert set(module.BROAD_PRODUCT_HOST_TESTS) <= on_disk, sorted(set(module.BROAD_PRODUCT_HOST_TESTS) - on_disk)
 assert "test-dev-build-and-deploy.sh" in module.BROAD_PRODUCT_HOST_TESTS
 assert module.COMPONENT_HOST_TESTS["runtime:capture-boot-state.sh"] == (
     "test-stock-root-unit-ordering.sh",
 )
 expected_host_only = {
     "bird-bench.py": ("test-bird-bench.py",),
+    "bird-initcall-profile.py": ("test-bird-initcall-profile.py",),
+    "bird-nav-latency.py": ("test-bird-nav-latency.py",),
+    "bird-return-latency.py": ("test-bird-return-latency.py",),
+    "bird-reset-origin.py": ("test-bird-bench.py",),
+    "firmware/cart_theme.py": ("test-cart-theme.py",),
+    "firmware/generate-cart-theme.py": ("test-cart-theme.py",),
     "bird-card-sync.py": ("test-bird-card-sync.py",),
     "bird-usb.sh": ("test-bird-usb-host.sh",),
     "kernel/rocknix/usb-battery-policy.py": ("test-bird-usb-host.sh",),
@@ -821,6 +833,22 @@ for source, tests in expected_host_only.items():
     assert module.classify_path(source) == ("host-only", set())
     assert set(tests) <= module.KNOWN_STANDALONE_HOST_TESTS
     assert not module.classify_path(source)[1]
+for source in (
+    "configurator/index.html",
+    "site/index.html",
+    ".github/workflows/host-tests.yml",
+    "run-host-tests.sh",
+    "kernel/uboot-fast/build.sh",
+    "themes/cart-bird/draw_shells.py",
+    "themes/cart-original/art/shell.png",
+):
+    assert module.classify_path(source) == ("host-only", set()), source
+assert module.classify_path("themes/cart-bird/theme.json")[0] != "host-only"
+for source in (
+    "kernel/rocknix/build-source-reference.sh",
+    "kernel/rocknix/transform-joypad-irq.py",
+):
+    assert module.classify_path(source)[0] == "full-release-only", source
 assert module.host_test_command(bash_test)[:1] == ["/bin/bash"]
 assert module.host_test_command(sh_test)[:1] == ["/bin/sh"]
 PY

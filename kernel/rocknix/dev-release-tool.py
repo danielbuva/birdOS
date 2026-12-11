@@ -170,6 +170,15 @@ GENERATED_DEVICE_PATHS = {
 
 KNOWN_STANDALONE_HOST_TESTS = {
     "test-arm64-fixed-xor-transform.py",
+    "test-bird-initcall-profile.py",
+    "test-bird-nav-latency.py",
+    "test-bird-return-latency.py",
+    "test-cart-theme.py",
+    "test-hdmi-off-dtb.py",
+    "test-joypad-irq-transform.py",
+    "test-launcher-theme.py",
+    # Hermetic SYSTEM builder: a canonical-release input, tested standalone.
+    "test-stock-root-hermetic-system.sh",
     "test-uboot-fixed-xor-kernel-transform.py",
     "test-fixed-xor-pair-build.py",
     "test-fixed-xor-provider.py",
@@ -260,6 +269,14 @@ KNOWN_STANDALONE_HOST_TESTS = {
 # it never makes raw installation part of --changed or --all-local.
 HOST_ONLY_SOURCE_TESTS: dict[str, tuple[str, ...]] = {
     "bird-bench.py": ("test-bird-bench.py",),
+    "bird-initcall-profile.py": ("test-bird-initcall-profile.py",),
+    "bird-nav-latency.py": ("test-bird-nav-latency.py",),
+    "bird-return-latency.py": ("test-bird-return-latency.py",),
+    "bird-reset-origin.py": ("test-bird-bench.py",),
+    # Cartridge shelf packs are built for BIRD-DATA by the configurator, not
+    # by any release or dev-current output.
+    "firmware/cart_theme.py": ("test-cart-theme.py",),
+    "firmware/generate-cart-theme.py": ("test-cart-theme.py",),
     "bird-card-sync.py": ("test-bird-card-sync.py",),
     "bird-usb.sh": ("test-bird-usb-host.sh",),
     "kernel/rocknix/usb-screen-off-charge.py": ("test-bird-usb-host.sh",),
@@ -1950,9 +1967,40 @@ def component_fingerprints(
     return result
 
 
+# Repository inputs that no release or dev-current output is built from: the
+# release page, the configurator, CI and repository metadata, the separately
+# installed U-Boot, and cartridge shelf pack sources (theme.json itself stays
+# a launcher input below).
+HOST_ONLY_PREFIXES = (
+    "configurator/",
+    "site/",
+    ".github/",
+    "kernel/uboot-fast/",
+)
+HOST_ONLY_FILES = {
+    ".gitignore",
+    ".dockerignore",
+    "LICENSE",
+    "run-host-tests.sh",
+    "firmware/bird-uboot-flash.sh",
+}
+
+
+def cart_theme_source(path: str) -> bool:
+    parts = path.split("/")
+    return (
+        len(parts) >= 3
+        and parts[0] == "themes"
+        and parts[1].startswith("cart-")
+        and path != f"themes/{parts[1]}/theme.json"
+    )
+
+
 def classify_path(path: str) -> tuple[str, set[str]]:
     if path.endswith(".md") or path.startswith("measurements/"):
         return ("documentation", set())
+    if path.startswith(HOST_ONLY_PREFIXES) or path in HOST_ONLY_FILES or cart_theme_source(path):
+        return ("host-only", set())
     if path.startswith("kernel/rocknix/tests/"):
         return ("test", set())
     if path in HOST_ONLY_SOURCE_TESTS:
@@ -2036,6 +2084,9 @@ def classify_path(path: str) -> tuple[str, set[str]]:
         "kernel/rocknix/system-prune.tsv",
         "kernel/rocknix/system-prune.py",
         "kernel/rocknix/build-pruned-system.sh",
+        # Kernel inputs: only a canonical release builds KERNEL.
+        "kernel/rocknix/build-source-reference.sh",
+        "kernel/rocknix/transform-joypad-irq.py",
     }
     if path.startswith("kernel/rocknix/kiosk/"):
         return ("full-release-only", set())
