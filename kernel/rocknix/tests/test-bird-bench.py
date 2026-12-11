@@ -311,8 +311,11 @@ class DeviceCollectorTests(unittest.TestCase):
             (installed / "deploy-manifest.tsv").write_bytes(manifest)
             marker = proc / "application-contract-ready"
             marker.write_text(CONTRACT)
+            boot_log = proc / "boot.log"
+            failure = "Bird autostart step failed: setup status=1"
+            boot_log.write_text("unrelated chatter\n" + failure + "\n")
             device = dict(KIND="boot", LOG_PATH=str(log), RELEASES_PATH=str(releases),
-                          APPLICATION_PATH=str(marker),
+                          APPLICATION_PATH=str(marker), BOOT_LOG_PATH=str(boot_log),
                           SETTLE=15, EXPECTED_BOOT="new-boot")
             exec(BENCH["DEVICE_COLLECTOR"], device)
             with patch("time.sleep", side_effect=lambda _: uptime.write_text("15.00 43.00\n")) as sleep, \
@@ -328,6 +331,14 @@ class DeviceCollectorTests(unittest.TestCase):
             self.assertEqual(sample["failed_units"], ["bad.service"])
             self.assertEqual(sample["launcher_log"], SAMPLE_LOG)
             self.assertEqual(sample["application_contract"], CONTRACT)
+            self.assertEqual(sample["failed_autostart_steps"], [failure])
+            sample.update(kind="boot", **BENCH["parse_boot"](SAMPLE_LOG, CONTRACT))
+            out = io.StringIO()
+            with redirect_stdout(out):
+                BENCH["print_report"]([("trial", [sample])])
+            self.assertIn("new-boot " + failure, out.getvalue())
+            self.assertIn("new-boot failed units: bad.service", out.getvalue())
+            self.assertNotIn("unrelated chatter", out.getvalue())
 
 
 class TransportTests(unittest.TestCase):

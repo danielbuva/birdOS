@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parent
 BOOT_ID = "/proc/sys/kernel/random/boot_id"
 LOG_PATH = "/run/bird/initramfs-launcher.log"
 APPLICATION_PATH = "/run/bird/application-contract-ready"
+BOOT_LOG_PATH = "/var/log/boot.log"
 RELEASES_PATH = "/flash/bird-releases"
 LOG_SOURCE = (
     f"The boot scripts retain {LOG_PATH} across switch_root. "
@@ -130,6 +131,15 @@ def collect(proc):
                 "ascii", errors="replace")
         except FileNotFoundError:
             sample["application_contract"] = None
+        # The coordinator continues past failed steps. systemctl --failed
+        # alone cannot distinguish those boots from clean ones.
+        try:
+            with open(BOOT_LOG_PATH, encoding="utf-8", errors="replace") as source:
+                sample["failed_autostart_steps"] = [
+                    line.rstrip() for line in source if line.startswith("Bird autostart step failed: ")
+                ]
+        except FileNotFoundError:
+            sample["failed_autostart_steps"] = None
     state = subprocess.run(["systemctl", "is-system-running"], capture_output=True,
                            text=True).stdout.strip()
     failed = subprocess.check_output(
@@ -307,7 +317,7 @@ def wait_for_boot(previous, timeout):
 def collect_sample(kind, expected_boot=None, settle=0, label=None):
     settings = dict(KIND=kind, EXPECTED_BOOT=expected_boot, SETTLE=settle,
                     MEMINFO_KEYS=MEMINFO_KEYS, LOG_PATH=LOG_PATH, APPLICATION_PATH=APPLICATION_PATH,
-                    RELEASES_PATH=RELEASES_PATH)
+                    BOOT_LOG_PATH=BOOT_LOG_PATH, RELEASES_PATH=RELEASES_PATH)
     script = "".join(f"{name} = {value!r}\n" for name, value in settings.items())
     script += DEVICE_COLLECTOR + '\nprint(json.dumps(collect(Path("/proc"))))\n'
     output = require_success(usb("ssh", "LC_ALL=C /usr/bin/python3 -B -", script=script,
@@ -525,6 +535,13 @@ def print_report(datasets):
         print(f"{path} ({len(rows)} samples, {len(invalid)} invalid)")
         for sample in invalid:
             print(f"  {sample['boot_id']} missing {', '.join(sample['missing'])}")
+        for sample in rows:
+            if sample.get("failed_units"):
+                print(f"  {sample['boot_id']} failed units: {', '.join(sample['failed_units'])}")
+            if sample.get("failed_autostart_steps", []) is None:
+                print(f"  {sample['boot_id']} autostart log unavailable")
+            for failure in sample.get("failed_autostart_steps") or []:
+                print(f"  {sample['boot_id']} {failure}")
         valid = [sample for sample in rows if sample["valid"]]
         identities = {
             (sample["kind"], sample.get("release_id"), sample.get("manifest_sha256"),

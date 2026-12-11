@@ -240,6 +240,12 @@ for name in bird-first-frame-ready bird-storage-anchor-ready application-contrac
 done
 printf '\nFailed systemd units\n'
 systemctl list-units --failed --plain --no-legend --no-pager
+printf '\nFailed Bird autostart steps\n'
+if [ -r /var/log/boot.log ]; then
+	awk '/^Bird autostart step failed: /' /var/log/boot.log
+else
+	printf '%s\n' '(boot log missing)'
+fi
 printf '\nActive runtime file mounts\n'
 awk '$5 ~ /^\/flash\/bird\/[A-Za-z0-9._-]+$/ {print $4, $5}' /proc/self/mountinfo
 printf '\nEarly launcher log\n'

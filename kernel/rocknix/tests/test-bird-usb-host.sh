@@ -270,16 +270,20 @@ printf '10 0 0:22 /bird/live/fix.sh /flash/bird/fix.sh rw - tmpfs tmpfs rw\n' >"
 printf 'first_frame_visible boot_ms=535 input_ready=1\n' >"$RUN/bird/initramfs-launcher.log"
 touch "$RUN/bird/bird-first-frame-ready" "$RUN/bird/bird-storage-anchor-ready"
 printf 'Bird USB link ready\n' >"$STORAGE/bird-data/Bird/log/usb-link-latest.log"
+printf 'ordinary boot chatter\nBird autostart step failed: audio status=127\n' >"$TMP/boot.log"
 sed -e "s|/proc/|$PROC/|g" \
+	-e "s|/var/log/boot.log|$TMP/boot.log|g" \
 	-e "s|/run/bird/|$RUN/bird/|g" -e "s|/storage/bird-data/|$STORAGE/bird-data/|g" \
 	"$TRACE.stdin" >"$TMP/snapshot.sh"
 sh "$TMP/snapshot.sh" >"$OUT"
 for entry in 'boot_id=boot-fixture' 'uptime_seconds=12.34' 'release=dev-current' \
 	'bird-first-frame-ready=present' 'bird-storage-anchor-ready=present' \
 	'application-contract-ready=absent' 'fixture.service' '/bird/live/fix.sh /flash/bird/fix.sh' \
+	'Bird autostart step failed: audio status=127' \
 	'first_frame_visible boot_ms=535' 'Bird USB link ready'; do
 	contains "$OUT" "$entry"
 done
+! grep -q 'ordinary boot chatter' "$OUT" || fail 'snapshot copied unrelated boot log lines'
 expect_failure 255 env SSH_RESULT=255 "$TOOL" snapshot
 printf '%s\n' 'ok - snapshot reports release, readiness, runtime file mounts, and live logs'
 
