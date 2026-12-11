@@ -98,6 +98,29 @@ custom-second
 performance-governor
 EOF
 cmp "$TMP/expected" "$EVENTS"
+
+# The USB developer link is the last step, and only with the owner's key.
+printf '#!/bin/sh\nprintf "usb-link-%%s\\n" "$1" >>"$BIRD_TEST_EVENTS"\n' \
+	>"$FLASH/bird-usb-link.sh"
+chmod 0755 "$FLASH/bird-usb-link.sh"
+for CASE in absent empty present; do
+	rm -f "$TMP/usb-keys"
+	[ "$CASE" = absent ] || : >"$TMP/usb-keys"
+	[ "$CASE" != present ] || printf 'key\n' >"$TMP/usb-keys"
+	: >"$EVENTS"
+	PATH=$BIN:$PATH \
+	BIRD_FLASH_ROOT=$FLASH \
+	BIRD_AUTOSTART_ROOT=$AUTOSTART \
+	BIRD_CUSTOM_ROOT=$CUSTOM \
+	BIRD_BOOTLOG=$BOOTLOG \
+	BIRD_USB_KEYS=$TMP/usb-keys \
+		"$SCRIPT"
+	if [ "$CASE" = present ]; then
+		[ "$(tail -n 1 "$EVENTS")" = usb-link-start ]
+	else
+		cmp "$TMP/expected" "$EVENTS"
+	fi
+done
 grep -Fxq 'Bird autostart step failed: setup status=7' "$BOOTLOG"
 [ ! -e "$TMP/start.games" ]
 

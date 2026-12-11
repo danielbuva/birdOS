@@ -210,6 +210,11 @@ CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
 	sh "$ROOT/kernel/rocknix/build-bird-local-binary.sh" \
 	--build early-launcher --object "$OBJECT" --output "$LAUNCHER"
 
+CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
+	sh "$ROOT/kernel/rocknix/build-bird-local-binary.sh" \
+	--build bird-card-keys --object "$WORK/bird-card-keys.o" \
+	--output "$PAYLOAD/opt/bird/bird-card-keys"
+
 # Inject three fixed calls into the pinned upstream init. Bird starts after the
 # special filesystems exist. After prepare_sysroot moves the complete storage
 # tree below /sysroot, init gives Bird a bounded opportunity to retain it. The
@@ -242,6 +247,7 @@ awk '
 		next
 	}
 	$0 == "  if [ -f /flash/post-flash.sh ]; then" {
+		print "  /bird-card-mode.sh check"
 		print "  if [ -f /bird-release-loader.sh ]; then"
 		next
 	}
@@ -260,6 +266,8 @@ awk '
 ' "$OFFICIAL_INIT" >"$PAYLOAD/init"
 [ "$(grep -c '^/bird-early.sh start$' "$PAYLOAD/init")" = 1 ] || \
 	fail 'early start injection count changed'
+[ "$(grep -c '^  /bird-card-mode.sh check$' "$PAYLOAD/init")" = 1 ] || \
+	fail 'card-mode injection count changed'
 [ "$(grep -c '^  \[ "${BOOT_STEP}" != "prepare_sysroot" \] || /bird-early.sh root-ready$' "$PAYLOAD/init")" = 1 ] || \
 	fail 'storage anchor injection count changed'
 [ "$(grep -c '^  if \[ "${BOOT_STEP}" = "mount_storage" \]; then$' "$PAYLOAD/init")" = 1 ] || \
@@ -283,6 +291,8 @@ awk '
 
 cp -fp "$ROOT/kernel/rocknix/stock-root/bird-early.sh" \
 	"$PAYLOAD/bird-early.sh"
+cp -fp "$ROOT/kernel/rocknix/stock-root/bird-card-mode.sh" \
+	"$PAYLOAD/bird-card-mode.sh"
 cp -fp "$ROOT/kernel/rocknix/stock-root/bird-release-loader.sh" \
 	"$PAYLOAD/bird-release-loader.sh"
 sed "s#BIRD_LOADER_RELEASE=v6\.23\$#BIRD_LOADER_RELEASE=$RELEASE_ID#" \
@@ -292,6 +302,7 @@ if [ "$EMBED_JOYPAD" -eq 1 ]; then
 	cp -fp "$JOYPAD" "$PAYLOAD/opt/bird/rocknix-singleadc-joypad.ko"
 fi
 chmod 0755 "$PAYLOAD/init" "$PAYLOAD/bird-early.sh" \
+	"$PAYLOAD/bird-card-mode.sh" \
 	"$PAYLOAD/bird-release-loader.sh"
 if [ "$EMBED_JOYPAD" -eq 1 ]; then
 	chmod 0644 "$PAYLOAD/opt/bird/rocknix-singleadc-joypad.ko"
@@ -304,6 +315,7 @@ fi
 	fail 'storage watchdog disarm authority changed'
 bash -n "$PAYLOAD/init" || fail 'overlaid ROCKNIX init syntax failed'
 bash -n "$PAYLOAD/bird-early.sh" || fail 'Bird early hook syntax failed'
+bash -n "$PAYLOAD/bird-card-mode.sh" || fail 'card-mode syntax failed'
 bash -n "$PAYLOAD/bird-release-loader.sh" || fail 'release loader syntax failed'
 grep -Fq "BIRD_LOADER_RELEASE=$RELEASE_ID" \
 	"$PAYLOAD/bird-release-loader.sh" || fail 'release loader identity generation failed'
@@ -331,6 +343,10 @@ cmp "$PAYLOAD/bird-early.sh" "$VERIFY/bird-early.sh" || \
 	fail 'verified early hook changed'
 cmp "$PAYLOAD/bird-release-loader.sh" "$VERIFY/bird-release-loader.sh" || \
 	fail 'verified release loader changed'
+cmp "$PAYLOAD/bird-card-mode.sh" "$VERIFY/bird-card-mode.sh" || \
+	fail 'verified card mode changed'
+cmp "$PAYLOAD/opt/bird/bird-card-keys" "$VERIFY/opt/bird/bird-card-keys" || \
+	fail 'verified card-mode key helper changed'
 cmp "$LAUNCHER" "$VERIFY/opt/bird/bird-launcher" || \
 	fail 'verified early launcher changed'
 if [ "$EARLY_STATIC_ASSET_BYTES" -eq 852848 ]; then

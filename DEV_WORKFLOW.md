@@ -76,6 +76,28 @@ change device-side boot behavior. Preserve failure evidence before repairing
 an already damaged development release through `--recover-production`,
 `--clean-recovered`, and a fresh verified development build.
 
+## Over USB
+
+`./bird-usb.sh` works on the plugged-in device. It needs one canonical release
+that contains it, and then one `./bird-usb.sh setup` with the card mounted. Setup
+makes an SSH key kept only on this Mac and puts its public half at
+`Bird/dev/authorized_keys` on `BIRD-DATA`. Without that file the device starts no
+USB network and no SSH. `setup --remove` deletes it.
+
+- `status`, `ssh [command]`, `logs`, `reboot`: use the running device at
+  `10.55.0.1`.
+- `try FILE...`: run edited `stock-root` scripts now, until the next reboot. The
+  installed release does not change.
+- `card`: reboot with a solid blue screen and the whole card on the Mac, for the
+  ordinary deploy commands. macOS may mount `BIRD` through FSKit; remount it as
+  described above.
+- `eject`: hand the card back. The device restarts. Always eject before pulling
+  the cable; a pulled cable powers the device off 15 seconds later.
+
+If the installed release does not boot, hold L2 and R2 while powering on to get
+the same blue screen. This runs before any release file is used, but it needs a
+working kernel and `bird-initramfs`; otherwise remove the card.
+
 ## Commands
 
 Exactly one primary mode is required:

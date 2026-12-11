@@ -126,6 +126,7 @@ RUNTIME_FILES = (
     "capture-stage5-window-counters.sh",
     "capture-stage5-window.sh",
     "bird-network.sh",
+    "bird-usb-link.sh",
     "bird-fixed-control-exit.sh",
     "bird-emergency-recover.sh",
     "bird-save-config.sh",
@@ -191,6 +192,8 @@ KNOWN_STANDALONE_HOST_TESTS = {
     "test-stock-root-brightness.sh",
     "test-stock-root-build-reproducibility.sh",
     "test-stock-root-content-scope.sh",
+    "test-bird-usb-host.sh",
+    "test-stock-root-usb.sh",
     "test-stock-root-fixed-autostart.sh",
     "test-stock-root-fixed-housekeeping.sh",
     "test-stock-root-fixed-platform.sh",
@@ -240,6 +243,7 @@ KNOWN_STANDALONE_HOST_TESTS = {
 # particular, mapping the raw installer selects its synthetic transaction test;
 # it never makes raw installation part of --changed or --all-local.
 HOST_ONLY_SOURCE_TESTS: dict[str, tuple[str, ...]] = {
+    "bird-usb.sh": ("test-bird-usb-host.sh",),
     "firmware/mac-install-bird-uboot.sh": ("test-mac-install-bird-uboot.sh",),
     "firmware/mac-install-no-raid6-benchmark-pair.sh": (
         "test-no-raid6-benchmark-pair-build.py",
@@ -436,6 +440,7 @@ COMPONENT_HOST_TESTS: dict[str, tuple[str, ...]] = {
     "early-initramfs": (
         "test-bird-local-binary.sh",
         "test-post-flash-transactions.sh",
+        "test-stock-root-usb.sh",
         "test-stock-root-brightness.sh",
         "test-stock-root-build-reproducibility.sh",
         "test-stock-root-mount-storage.sh",
@@ -520,6 +525,7 @@ COMPONENT_HOST_TESTS.update(
             "test-stock-root-stage5-snapshot.sh",
             "test-stock-root-unit-ordering.sh",
         ),
+        "runtime:bird-usb-link.sh": ("test-stock-root-usb.sh",),
         "runtime:bird-network.sh": ("test-stock-root-content-scope.sh",),
         "runtime:bird-fixed-control-exit.sh": (
             "test-fixed-control-exit-publication.sh",
@@ -1800,6 +1806,8 @@ def validate_component_sources(root: pathlib.Path, groups: set[str]) -> None:
                 *launcher_common,
                 "kernel/rocknix/build-stock-root-early-initramfs.sh",
                 "kernel/rocknix/stock-root/bird-early.sh",
+                "kernel/rocknix/stock-root/bird-card-mode.sh",
+                "launcher/bird-card-keys.c",
                 "kernel/rocknix/stock-root/bird-release-loader.sh",
                 "firmware/normalize-newc.py",
                 "firmware/generate-launcher-bootlogo.py",
@@ -1881,6 +1889,8 @@ def component_fingerprints(
                 helper,
                 "kernel/rocknix/build-stock-root-early-initramfs.sh",
                 "kernel/rocknix/stock-root/bird-early.sh",
+                "kernel/rocknix/stock-root/bird-card-mode.sh",
+                "launcher/bird-card-keys.c",
                 "kernel/rocknix/stock-root/bird-release-loader.sh",
                 "firmware/normalize-newc.py",
                 "firmware/generate-launcher-bootlogo.py",
@@ -1941,6 +1951,8 @@ def classify_path(path: str) -> tuple[str, set[str]]:
     if path in {
         "kernel/rocknix/build-stock-root-early-initramfs.sh",
         "kernel/rocknix/stock-root/bird-early.sh",
+        "kernel/rocknix/stock-root/bird-card-mode.sh",
+        "launcher/bird-card-keys.c",
         "kernel/rocknix/stock-root/bird-release-loader.sh",
         "firmware/normalize-newc.py",
     }:
