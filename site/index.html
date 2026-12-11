@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>birdOS</title>
+<meta name="description" content="A small, fast operating system for the Anbernic RG34XX-SP.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐦</text></svg>">
+<style>
+  :root {
+    --bg: #fbfaf7; --fg: #1c1b19; --muted: #6b6860; --line: #e4e1da;
+    --card: #ffffff; --accent: #2f6fde;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141413; --fg: #ecebe6; --muted: #9a978f; --line: #2c2b28;
+            --card: #1c1b19; --accent: #7aa7ff; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 16px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 36rem; margin: 0 auto; padding: 4.5rem 1.25rem 3rem; }
+  h1 { font-size: 2.5rem; letter-spacing: -0.03em; margin: 0 0 .25rem; }
+  .tagline { color: var(--muted); margin: 0 0 2.5rem; font-size: 1.1rem; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; padding: 1.25rem 1.25rem 1.1rem;
+  }
+  .card h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em;
+             color: var(--muted); margin: 0 0 .6rem; font-weight: 600; }
+  .version { font-size: 1.25rem; font-weight: 600; margin: 0; }
+  .meta { color: var(--muted); font-size: .9rem; margin: .1rem 0 1rem; }
+  .btn {
+    display: inline-block; background: var(--accent); color: #fff;
+    padding: .55rem 1rem; border-radius: 8px; font-weight: 600;
+  }
+  @media (prefers-color-scheme: dark) { .btn { color: #0b1530; } }
+  .btn:hover { text-decoration: none; opacity: .9; }
+  ul.assets { list-style: none; padding: 0; margin: 1rem 0 0; font-size: .9rem; }
+  ul.assets li { display: flex; justify-content: space-between; gap: 1rem;
+                 padding: .35rem 0; border-top: 1px solid var(--line); }
+  ul.assets span { color: var(--muted); white-space: nowrap; }
+  .empty p { margin: 0 0 .5rem; }
+  .empty .meta { margin: 0; }
+  footer { margin-top: 2.5rem; color: var(--muted); font-size: .85rem; }
+  footer a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>birdOS</h1>
+  <p class="tagline">A small, fast operating system for the Anbernic RG34XX-SP.</p>
+
+  <section class="card" id="release" aria-live="polite">
+    <h2>Latest release</h2>
+    <div id="release-body">
+      <p class="meta">Checking for releases…</p>
+    </div>
+    <noscript>
+      <p><a href="https://github.com/danielbuva/birdOS/releases">See releases on GitHub</a></p>
+    </noscript>
+  </section>
+
+  <footer>
+    <a href="https://github.com/danielbuva/birdOS">Source</a> ·
+    <a href="https://github.com/danielbuva/birdOS/releases">All releases</a> ·
+    Built on <a href="https://rocknix.org">ROCKNIX</a> · MIT licensed
+  </footer>
+</main>
+
+<script>
+(function () {
+  var REPO = "danielbuva/birdOS";
+  var RELEASES = "https://github.com/" + REPO + "/releases";
+  var body = document.getElementById("release-body");
+
+  function el(tag, attrs, text) {
+    var n = document.createElement(tag);
+    for (var k in attrs || {}) n.setAttribute(k, attrs[k]);
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function size(b) {
+    if (b >= 1e9) return (b / 1e9).toFixed(1) + " GB";
+    if (b >= 1e6) return (b / 1e6).toFixed(1) + " MB";
+    return Math.max(1, Math.round(b / 1e3)) + " KB";
+  }
+  function showEmpty(msg) {
+    body.replaceChildren();
+    var box = el("div", { "class": "empty" });
+    box.append(el("p", null, msg || "No public release yet."));
+    var p = el("p", { "class": "meta" }, "Releases will show up here. Watch the repo to hear about the first one: ");
+    p.append(el("a", { href: "https://github.com/" + REPO }, "github.com/" + REPO));
+    box.append(p);
+    body.append(box);
+  }
+  function showRelease(r) {
+    body.replaceChildren();
+    body.append(el("p", { "class": "version" }, r.name || r.tag_name));
+    var date = new Date(r.published_at).toLocaleDateString(undefined,
+      { year: "numeric", month: "long", day: "numeric" });
+    var meta = el("p", { "class": "meta" }, date + " · ");
+    meta.append(el("a", { href: r.html_url }, "Release notes"));
+    body.append(meta);
+
+    var assets = (r.assets || []).filter(function (a) { return !/sha256|\.sig$|\.asc$/i.test(a.name); });
+    var main = assets.find(function (a) { return /\.(img|img\.(gz|xz|zst)|zip|tar(\.\w+)?)$/i.test(a.name); }) || assets[0];
+    body.append(main
+      ? el("a", { "class": "btn", href: main.browser_download_url }, "Download " + size(main.size))
+      : el("a", { "class": "btn", href: r.html_url }, "Get it on GitHub"));
+
+    if (r.assets && r.assets.length > 1) {
+      var ul = el("ul", { "class": "assets" });
+      r.assets.forEach(function (a) {
+        var li = el("li");
+        li.append(el("a", { href: a.browser_download_url }, a.name), el("span", null, size(a.size)));
+        ul.append(li);
+      });
+      body.append(ul);
+    }
+  }
+
+  fetch("https://api.github.com/repos/" + REPO + "/releases/latest",
+        { headers: { Accept: "application/vnd.github+json" } })
+    .then(function (res) {
+      if (res.status === 404) return showEmpty();
+      if (!res.ok) throw new Error(res.status);
+      return res.json().then(showRelease);
+    })
+    .catch(function () {
+      body.replaceChildren();
+      var p = el("p", { "class": "meta" }, "Couldn't load release info. ");
+      p.append(el("a", { href: RELEASES }, "See releases on GitHub"));
+      body.append(p);
+    });
+})();
+</script>
+</body>
+</html>
