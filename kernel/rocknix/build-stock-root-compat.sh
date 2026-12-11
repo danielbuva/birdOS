@@ -543,7 +543,7 @@ for FILE in 090-ui_service 999-export bird-autostart bird-journald.conf \
 	capture-boot-state.sh \
 	capture-requested-diagnostics.sh capture-stage5-state.sh \
 	capture-stage5-window-counters.sh capture-stage5-window.sh \
-	bird-network.sh bird-usb-link.sh bird-fixed-control-exit.sh \
+	bird-network.sh bird-usb-link.sh bird-hwdb.sh bird-fixed-control-exit.sh \
 	bird-emergency-recover.sh \
 	bird-save-config.sh bird-save-config.service bird-suspend.sh \
 	bird-restore-suspend-policy.sh bird-volume.sh bird-control-osd.sh \
@@ -598,6 +598,7 @@ chmod 0755 "$OUTPUT/card/post-flash.sh" "$OUTPUT/card/mount-storage.sh" \
 	"$OUTPUT/card/bird/capture-stage5-window.sh" \
 	"$OUTPUT/card/bird/bird-network.sh" \
 	"$OUTPUT/card/bird/bird-usb-link.sh" \
+	"$OUTPUT/card/bird/bird-hwdb.sh" \
 	"$OUTPUT/card/bird/bird-fixed-control-exit.sh" \
 	"$OUTPUT/card/bird/bird-emergency-recover.sh" \
 	"$OUTPUT/card/bird/bird-save-config.sh" \
@@ -634,6 +635,7 @@ for SCRIPT in "$OUTPUT/card/post-flash.sh" \
 	"$OUTPUT/card/bird/capture-stage5-window.sh" \
 	"$OUTPUT/card/bird/bird-network.sh" \
 	"$OUTPUT/card/bird/bird-usb-link.sh" \
+	"$OUTPUT/card/bird/bird-hwdb.sh" \
 	"$OUTPUT/card/bird/bird-fixed-control-exit.sh" \
 	"$OUTPUT/card/bird/bird-emergency-recover.sh" \
 	"$OUTPUT/card/bird/bird-save-config.sh" \

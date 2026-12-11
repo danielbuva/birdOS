@@ -250,3 +250,18 @@ for UNIT in hdmi-hotplug.path video.service sixaxis@.service \
 		return 1
 	}
 done
+
+# Preserve the stock hwdb unit's dependencies and ordering. /run moves with
+# switch_root, so this override only lives for the verified release's boot.
+# Leave user units alone. Failed staging keeps the stock compiler in place.
+HWDB_UNIT=systemd-hwdb-update.service
+HWDB_USER=/storage/.config/system.d/$HWDB_UNIT
+HWDB_DIR=/run/systemd/system/$HWDB_UNIT.d
+if [ -x /flash/bird/bird-hwdb.sh ] && [ ! -e "$HWDB_USER" ] &&
+	[ ! -e "$HWDB_USER.d" ]; then
+	mkdir -p "$HWDB_DIR" &&
+		printf '%s\n' '[Service]' 'ExecStart=' \
+			"ExecStart=/flash/bird/bird-hwdb.sh update /flash/bird-releases/$BIRD_RELEASE/deploy-manifest.tsv" \
+			>"$HWDB_DIR/bird.tmp" &&
+		mv -f "$HWDB_DIR/bird.tmp" "$HWDB_DIR/10-bird.conf" || :
+fi

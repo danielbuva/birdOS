@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Exercise the boot service with private /run, rule, and cache trees."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+STOCK = Path(__file__).resolve().parents[1] / "stock-root"
+
+
+class HardwareDatabase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.run = self.root / "run"
+        self.rules = self.root / "etc/udev/hwdb.d"
+        self.cache = self.root / "storage/bird-data/Bird/state/hwdb.bin.zst"
+        self.record = self.root / "storage/.cache/bird-hwdb.sha256"
+        self.manifest = self.root / "manifest"
+        self.db = self.run / "hwdb.bin"
+        self.pending = self.run / "bird/hwdb.pending"
+        for path in (self.run / "bird", self.rules, self.cache.parent, self.record.parent):
+            path.mkdir(parents=True)
+        self.manifest.write_text("SYSTEM A")
+        self.rule = self.rules / "99-test.hwdb"
+        self.rule.write_text("test")
+        (self.run / "bird/application-contract-ready").write_text("ready")
+        self.script = self.root / "bird-hwdb.sh"
+        source = (STOCK / self.script.name).read_text()
+        for path in ("/run", "/etc/udev", "/usr/local", "/storage"):
+            source = source.replace("=" + path, '="$PWD"' + path)
+        self.script.write_text(source)
+        self.env = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}")
+        self.stub("systemd-hwdb", """
+[ "$1" = update ] || exit 2
+echo update >>calls
+[ ! -e fail ] || exit 42
+printf 'compiled' >run/hwdb.bin
+""")
+        self.stub("stat", 'wc -c <"$3"')
+        if not shutil.which("sha256sum"):
+            self.stub("sha256sum", 'exec shasum -a 256 "$@"')
+        if not shutil.which("zstd"):
+            self.stub("zstd", 'for file do :; done; cat "$file"')
+
+    def stub(self, name, source):
+        path = self.root / name
+        path.write_text("#!/bin/sh\n" + source + "\n")
+        path.chmod(0o755)
+
+    def invoke(self, action="update", expected=0):
+        result = subprocess.run(["bash", self.script, action, self.manifest],
+                                env=self.env, cwd=self.root, capture_output=True)
+        self.assertEqual(result.returncode, expected, result.stderr)
+
+    def populate(self):
+        self.invoke()
+        self.assertTrue(self.pending.samefile(self.db))
+        self.assertFalse(self.cache.exists())
+        self.db.unlink()
+        self.invoke("store")
+        self.assertTrue(self.record.is_file())
+        self.assertFalse(self.pending.exists())
+
+    def test_hit_and_input_changes(self):
+        self.populate()
+        self.invoke()
+        self.assertEqual(self.db.read_bytes(), b"compiled")
+        self.assertEqual(self.db.stat().st_mode & 0o777, 0o444)
+        self.assertFalse(self.pending.exists())
+        self.assertEqual((self.root / "calls").read_text(), "update\n")
+        for change in (lambda: self.manifest.write_text("SYSTEM B"),
+                       lambda: self.rule.write_text("edit"),
+                       lambda: self.rule.rename(self.rules / "88-renamed.hwdb"),
+                       lambda: (self.rules / "88-renamed.hwdb").unlink()):
+            self.db.unlink()
+            change()
+            self.invoke()
+            self.assertTrue(self.pending.exists())
+            self.invoke("store")
+
+    def test_corrupt_or_incomplete_transaction_rebuilds(self):
+        self.populate()
+        for file in (self.cache, self.record):
+            file.write_bytes(b"broken")
+            self.invoke()
+            self.assertEqual(self.db.read_bytes(), b"compiled")
+            self.assertTrue(self.pending.exists())
+            self.invoke("store")
+            self.db.unlink()
+        self.stub("zstd", "printf partial; exit 1")
+        self.invoke()
+        self.assertEqual(self.db.read_bytes(), b"compiled")
+        self.assertFalse((self.run / "bird/hwdb.tmp").exists())
+
+    def test_unsupported_input_and_compiler_failure(self):
+        self.populate()
+        self.rule.unlink()
+        self.rule.symlink_to("/dev/null")
+        self.invoke()
+        self.assertFalse(self.pending.exists())
+        self.assertEqual(self.db.read_bytes(), b"compiled")
+        self.db.unlink()
+        self.rule.unlink()
+        (self.root / "fail").touch()
+        self.invoke(expected=42)
+        self.assertFalse(self.pending.exists())
+
+    def test_launch_cancels_fill(self):
+        self.invoke()
+        (self.run / "bird/bird-launch-request").touch()
+        self.invoke("store")
+        self.assertFalse(self.pending.exists())
+        self.assertFalse(self.record.exists())
+        self.assertFalse(self.cache.exists())
+        self.assertEqual(self.db.read_bytes(), b"compiled")
+
+    def test_release_hook_preserves_user_units(self):
+        text = (STOCK / "mount-storage.sh").read_text()
+        hook = text[text.index("HWDB_UNIT="):].replace("/flash/", "./flash/")
+        hook = hook.replace("=/storage/", "=./storage/").replace("=/run/", "=./run/")
+        script = self.root / "flash/bird/bird-hwdb.sh"
+        script.parent.mkdir(parents=True)
+        script.touch(mode=0o755)
+        unit = "systemd-hwdb-update.service"
+        user = self.root / "storage/.config/system.d" / (unit + ".d")
+        user.mkdir(parents=True)
+        dropin = self.run / "systemd/system" / (unit + ".d") / "10-bird.conf"
+        for override in (True, False):
+            if not override:
+                user.rmdir()
+            subprocess.run(["sh", "-ec", "BIRD_RELEASE=v6.test\n" + hook],
+                           check=True, cwd=self.root)
+            self.assertEqual(dropin.exists(), not override)
+        self.assertEqual(dropin.read_text(), "[Service]\nExecStart=\n"
+                         "ExecStart=./flash/bird/bird-hwdb.sh update "
+                         "./flash/bird-releases/v6.test/deploy-manifest.tsv\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

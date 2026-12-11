@@ -2103,7 +2103,8 @@ def classify_path(path: str) -> tuple[str, set[str]]:
         # canonical builder; a dev deploy cannot add or rebuild it.
         "kernel/rocknix/build-bird-kiosk.sh",
         "kernel/rocknix/stock-root/bird-kiosk.c",
-        # The on-device library indexer ships at a new release path.
+        # These helpers ship at new release paths.
+        "kernel/rocknix/stock-root/bird-hwdb.sh",
         "bird-library-index.py",
         # The release SYSTEM prune changes the SYSTEM image itself.
         "kernel/rocknix/system-prune.tsv",

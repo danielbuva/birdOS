@@ -59,6 +59,13 @@ fi
 
 run_step cpu-governor "$FLASH_ROOT/bird-fixed-performance.sh" governor
 
+# Only a stock rebuild leaves a pinned database to compress. Defer that
+# one-off write until after the contract and skip it during content.
+if [ -f /run/bird/hwdb.pending ]; then
+	(sleep 5 && exec nice -n 19 "$FLASH_ROOT/bird-hwdb.sh" store) \
+		</dev/null >/dev/null 2>&1 &
+fi
+
 # Optional first-launch readiness probe (A/B via the developer flag): page the
 # RetroArch and Mesa images into cache so the first game of the boot does not
 # wait on squashfs decompression. Off by default until measured. It must never
