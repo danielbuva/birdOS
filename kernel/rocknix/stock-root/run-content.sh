@@ -102,7 +102,6 @@ retroarch_direct() {
 		${RAD_OPTIONS[@]+"${RAD_OPTIONS[@]}"} --config "$RAD_CONFIG" \
 		--appendconfig "$RAD_APPEND" "$RAD_ROM" >>"$RAD_OUTPUT" 2>&1
 	RAD_RESULT=$?
-	performance
 	if [ -n "$RAD_GOVERNOR_PID" ]; then
 		kill "$RAD_GOVERNOR_PID" 2>/dev/null
 		wait "$RAD_GOVERNOR_PID" 2>/dev/null
@@ -1049,7 +1048,12 @@ remove_scope_metadata() {
 	fi
 	# Revalidate immediately before either unlink. Unknown manager state keeps
 	# both records for the runner guard or a later explicit exit attempt.
-	if [ -n "$SCOPE_INVOCATION" ]; then
+	# An invocation already confirmed gone can never become active again, so that
+	# observation needs no second manager query.
+	if [ -n "$SCOPE_INVOCATION" ] && \
+		[ "${SCOPE_GONE_INVOCATION:-}" = "$SCOPE_INVOCATION" ]; then
+		:
+	elif [ -n "$SCOPE_INVOCATION" ]; then
 		scope_activity_status
 		ACTIVITY_STATUS=$?
 		if [ "$ACTIVITY_STATUS" -ne 1 ]; then
@@ -1602,7 +1606,10 @@ run_managed() {
 				scope_poll_delay "$SCOPE_POLL_COUNT"
 				usleep "$SCOPE_POLL_DELAY_US"
 			;;
-			1) break ;;
+			1)
+				SCOPE_GONE_INVOCATION=$SCOPE_INVOCATION
+				break
+				;;
 			2)
 				if [ "$SCOPE_QUERY_WARNING" -eq 0 ]; then
 					printf 'Bird content scope state query unknown unit=%s; retrying\n' \
@@ -2593,5 +2600,5 @@ trap 'signal_exit 129' HUP
 	uptime_now
 } >"$SESSION_LOG" 2>&1
 
-cp -f "$SESSION_LOG" "$LOG" || :
+# The EXIT trap publishes the session log as the latest one.
 exit "$STATUS"
