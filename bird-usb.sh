@@ -276,9 +276,6 @@ enter_card_mode() {
 	while :; do
 		if line=$( (mounted_card; printf '%s\n' "$BIRD_MOUNT") 2>/dev/null); then
 			printf '%s\n' "$line"
-			case "$line" in
-				*' ('*fskit*')') printf '%s\n' 'Before deploying, remount BIRD through /sbin/mount_msdos as described in DEV_WORKFLOW.md.' ;;
-			esac
 			return 0
 		fi
 		[ "$(($(date +%s) - started))" -lt "$WAIT" ] || fail 'timed out waiting for verified BIRD and BIRD-DATA mounts'

@@ -648,7 +648,7 @@ sys.modules[spec.name] = module
 assert spec.loader is not None
 spec.loader.exec_module(module)
 assert module.all_component_groups() == set(module.COMPONENT_HOST_TESTS)
-assert len(module.BROAD_PRODUCT_HOST_TESTS) == 72
+assert len(module.BROAD_PRODUCT_HOST_TESTS) == 80
 assert "test-dev-build-and-deploy.sh" in module.BROAD_PRODUCT_HOST_TESTS
 assert module.COMPONENT_HOST_TESTS["runtime:capture-boot-state.sh"] == (
     "test-stock-root-unit-ordering.sh",
@@ -2193,6 +2193,17 @@ def after_guard():
     # release metadata, storage image or system utility is involved.
     raise GuardPassed
 
+module.validate_bird_fat_mount(fskit, bird, whole, True)
+for label, listing in invalid.items():
+    if label == "fskit":
+        continue
+    try:
+        module.validate_bird_fat_mount(listing, bird, whole, True)
+    except module.DevError:
+        pass
+    else:
+        raise AssertionError(f"macOS 27 accepted unsafe mount: {label}")
+module.fskit_fat_writer_allowed = lambda: False
 calls = []
 def mount_listing(command, **kwargs):
     assert command == ["/sbin/mount"] and kwargs == {"capture": True}

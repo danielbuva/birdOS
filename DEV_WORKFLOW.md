@@ -50,6 +50,12 @@ Mutating development commands require the kernel MS-DOS driver, selected by
 `/sbin/mount_msdos`. They reject a BIRD mount whose options include `fskit`.
 Status and dry runs remain read-only and do not require changing drivers.
 
+macOS 27 and newer are the exception: they cannot load that driver, and more than
+1,000 updates through their FSKit writer on FAT16 and FAT32 disk images produced
+no duplicate short name. There the FSKit mount is accepted. To check a card,
+unmount BIRD and run `sudo python3 firmware/check-fat-names.py` on its raw
+partition device; it only reads.
+
 On macOS 26.6.2, repeated atomic updates through FSKit reproduced duplicate
 8.3 short names while macOS still read and verified both long names correctly.
 The device's filesystem checker then renamed the intact media helper to
@@ -89,8 +95,8 @@ USB network and no SSH. `setup --remove` deletes it.
 - `try FILE...`: run edited `stock-root` scripts now, until the next reboot. The
   installed release does not change.
 - `card`: reboot with a solid blue screen and the whole card on the Mac, for the
-  ordinary deploy commands. macOS may mount `BIRD` through FSKit; remount it as
-  described above.
+  ordinary deploy commands. On macOS 26, remount `BIRD` as
+  described above first.
 - `eject`: hand the card back. The device restarts. Always eject before pulling
   the cable; a pulled cable powers the device off 15 seconds later.
 

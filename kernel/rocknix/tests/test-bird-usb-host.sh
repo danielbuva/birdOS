@@ -283,7 +283,6 @@ contains "$OUT" 'does not answer SSH'
 SSH_RESULT=255 "$TOOL" card >"$OUT"
 contains "$TRACE" '</flash/bird/bird-usb-link.sh card>'
 contains "$OUT" "on $BIRD (msdos, local, fskit)"
-contains "$OUT" '/sbin/mount_msdos'
 : >"$TRACE"
 expect_failure 1 env SSH_RESULT=1 "$TOOL" card
 [ "$(grep -c '^mount$' "$TRACE")" = 1 ] || {
@@ -301,7 +300,7 @@ unset CARD_MODE
 SSH_RESULT=255 "$TOOL" reboot
 contains "$TRACE" '<systemctl --no-block reboot>'
 expect_failure 1 env SSH_RESULT=1 "$TOOL" reboot
-printf '%s\n' 'ok - card reboots, verifies mounts, reports FSKit, and times out'
+printf '%s\n' 'ok - card reboots, verifies mounts, and times out'
 
 mkdir -m 700 "$LOCKS"
 ln -s "$$:fixture$$:0" "$LOCKS/$WHOLE.lock"

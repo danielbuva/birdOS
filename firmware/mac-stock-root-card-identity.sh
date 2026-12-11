@@ -65,7 +65,8 @@ validate_bird_fat_writer_listing() {
 	case "$WHOLE" in disk[0-9]*) ;; *) fail 'cannot verify BIRD FAT writer: invalid card identity' ;; esac
 	printf '%s\n' "$WHOLE" | LC_ALL=C grep -Eq '^disk[0-9]+$' || \
 		fail 'cannot verify BIRD FAT writer: invalid card identity'
-	awk -v prefix="/dev/${WHOLE}s1 on $BIRD (" '
+	awk -v prefix="/dev/${WHOLE}s1 on $BIRD (" \
+		-v fskit_ok="${BIRD_FSKIT_WRITER_OK:-0}" '
 		index($0, prefix) == 1 {
 			rows++
 			if (substr($0, length($0), 1) != ")") {bad=1; next}
@@ -74,14 +75,26 @@ validate_bird_fat_writer_listing() {
 			for (i=1; i<=n; i++) {
 				gsub(/^[[:space:]]+|[[:space:]]+$/, "", fields[i])
 				if (i == 1 && fields[i] != "msdos") bad=1
-				if (fields[i] == "fskit" || fields[i] == "read-only") bad=1
+				if (fields[i] == "fskit" && fskit_ok != 1) bad=1
+				if (fields[i] == "read-only") bad=1
 			}
 		}
 		END {exit (rows != 1 || bad)}
 	' || fail 'BIRD requires the writable kernel MS-DOS writer; FSKit reproduced duplicate short filenames. Unmount BIRD and use /sbin/mount_msdos before retrying. No card changes were made.'
 }
 
+# macOS 27 no longer ships a loadable kernel MS-DOS driver, and its FSKit writer
+# did not reproduce the macOS 26 duplicate-name defect. Older systems must still
+# use the kernel driver. Check the card with firmware/check-fat-names.py.
 require_safe_bird_fat_writer() {
+	BIRD_FSKIT_WRITER_OK=0
+	BIRD_MACOS_MAJOR=$(/usr/bin/sw_vers -productVersion) || \
+		fail 'cannot inspect the macOS version'
+	BIRD_MACOS_MAJOR=${BIRD_MACOS_MAJOR%%.*}
+	case "$BIRD_MACOS_MAJOR" in
+		''|*[!0-9]*) fail 'cannot inspect the macOS version' ;;
+	esac
+	[ "$BIRD_MACOS_MAJOR" -lt 27 ] || BIRD_FSKIT_WRITER_OK=1
 	BIRD_FAT_MOUNTS=$(/sbin/mount) || fail 'cannot inspect BIRD FAT writer'
 	printf '%s\n' "$BIRD_FAT_MOUNTS" | validate_bird_fat_writer_listing
 }

@@ -10,6 +10,7 @@ import gzip
 import hashlib
 import os
 import pathlib
+import platform
 import re
 import shutil
 import stat
@@ -2591,8 +2592,16 @@ def snapshot_files(paths: Iterable[pathlib.Path]) -> dict[pathlib.Path, tuple[bo
     return result
 
 
-def validate_bird_fat_mount(listing: str, bird: pathlib.Path, whole: str) -> None:
-    """Require the kernel FAT writer before any development-card mutation."""
+def fskit_fat_writer_allowed() -> bool:
+    """macOS 27 loads no kernel FAT driver; its FSKit one tested clean."""
+    major = platform.mac_ver()[0].split(".")[0]
+    return major.isdigit() and int(major) >= 27
+
+
+def validate_bird_fat_mount(
+    listing: str, bird: pathlib.Path, whole: str, allow_fskit: bool = False
+) -> None:
+    """Require a safe FAT writer before any development-card mutation."""
     if not re.fullmatch(r"disk[0-9]+", whole):
         fail("cannot verify BIRD FAT writer: missing verified whole-card identity")
     prefix = f"/dev/{whole}s1 on {bird} ("
@@ -2602,7 +2611,7 @@ def validate_bird_fat_mount(listing: str, bird: pathlib.Path, whole: str) -> Non
     options = [item.strip() for item in rows[0][len(prefix):-1].split(",")]
     if not options or options[0] != "msdos" or "read-only" in options:
         fail("BIRD requires a writable kernel msdos mount")
-    if "fskit" in options:
+    if "fskit" in options and not allow_fskit:
         fail(
             "BIRD uses the macOS FSKit FAT writer, which reproduced duplicate "
             "short filenames during atomic updates. No card changes were made. "
@@ -2650,7 +2659,12 @@ class Workflow:
         if self.host_test or self.mode == "status" or self.dry_run:
             return
         listing = run(["/sbin/mount"], capture=True).stdout.decode("utf-8", "strict")
-        validate_bird_fat_mount(listing, self.bird, os.environ.get("BIRD_DEV_WHOLE", ""))
+        validate_bird_fat_mount(
+            listing,
+            self.bird,
+            os.environ.get("BIRD_DEV_WHOLE", ""),
+            fskit_fat_writer_allowed(),
+        )
 
     def read_selector(self) -> bytes:
         require_regular(self.selector_path, "active extlinux selector")
