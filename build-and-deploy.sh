@@ -448,6 +448,8 @@ if [ "$DEVICE" -eq 1 ]; then
 		BIRD_CARD_SSH=${BIRD_CARD_SSH:-"'$ROOT/bird-usb.sh' run"} \
 			python3 "$ROOT/bird-card-sync.py" pull --mirror "$CARD_MIRROR" || \
 			fail 'could not copy BIRD from the running device; check ./bird-usb.sh doctor'
+		python3 "$ROOT/bird-card-sync.py" card-mode-ready --mirror "$CARD_MIRROR" ||
+			fail 'this card cannot take a device-written release yet'
 		BIRD_CARD_MIRROR=0 "$ROOT/bird-usb.sh" card >/dev/null ||
 			fail 'the device did not enter card mode'
 	else

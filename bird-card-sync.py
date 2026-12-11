@@ -951,6 +951,33 @@ def mac_snapshot_base_files(mirror: str) -> None:
             shutil.copyfile(source, target)
 
 
+def mac_card_mode_ready(args: argparse.Namespace) -> int:
+    """Whether the release the card boots has a card mode that applies updates.
+
+    Card mode runs from the selected release's initramfs. An older one would
+    ignore a staged update and boot the old release, whose BIRD-DATA runtime a
+    release build may already have retired.
+    """
+    import gzip
+
+    bird = mirror_paths(args.mirror)["bird"]
+    selector = read_base_bytes(args.mirror, SELECTOR)
+    if selector is None:
+        fail("the card has no boot selector")
+    match = re.search(r"^\s*INITRD\s+/(\S+)", selector.decode("utf-8", "replace"), re.MULTILINE)
+    if match is None:
+        fail("the boot selector names no initramfs")
+    path = os.path.join(bird, safe_relative(match.group(1)))
+    with gzip.open(path, "rb") as handle:
+        found = b"bird-card-update.sh" in handle.read()
+    if not found:
+        fail(
+            "the release this card boots has no card-mode updater; deploy one "
+            "release without --device first (or use the development path)"
+        )
+    return 0
+
+
 def mac_plan(args: argparse.Namespace) -> int:
     plan = make_plan(args.mirror, check=not args.require_unchanged)
     summarize(plan)
@@ -1109,6 +1136,9 @@ def main() -> int:
     push.add_argument("--dry-run", action="store_true")
     push.add_argument("--skip-name-check", action="store_true")
 
+    ready = commands.add_parser("card-mode-ready", help="check the booted release can apply staged updates")
+    ready.add_argument("--mirror", required=True)
+
     free = commands.add_parser("free", help="BIRD free bytes once the mirror is written")
     free.add_argument("--mirror", required=True)
 
@@ -1131,6 +1161,7 @@ def main() -> int:
         "push": mac_push,
         "stage": mac_stage,
         "free": mac_free,
+        "card-mode-ready": mac_card_mode_ready,
         "device-inventory": device_inventory,
         "device-tar": device_tar,
         "device-apply": device_apply,

@@ -91,7 +91,10 @@ runs the duplicate-name check and reboots into the new release. If it refuses
 or fails, the screen turns red, the card returns to the Mac, and
 `BIRD-DATA/Bird/log/card-update.log` says why; BIRD then still boots the old
 or saved base selector. The update is refused before eject if BIRD is too
-full to hold the new files next to the old ones. `--fixed-xor-kernel` is not
+full to hold the new files next to the old ones. Card mode runs from the initramfs of
+the release the card boots, so the first release that carries
+`bird-card-update.sh` must be deployed without `--device`; the command checks
+this before entering card mode. `--fixed-xor-kernel` is not
 supported with `--device` yet, because its U-Boot pair must be installed after
 the kernel is on the card.
 

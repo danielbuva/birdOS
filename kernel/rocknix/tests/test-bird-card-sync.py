@@ -395,6 +395,22 @@ class CardModeApply(CardFixture):
         self.assertFalse((self.data / "Bird/card-update").exists())
         self.assertEqual(int(self.tool("free", "--mirror", str(self.mirror)).stdout), (3 << 20) - (1 << 20))
 
+    def test_card_mode_ready_reads_the_booted_initramfs(self) -> None:
+        import gzip
+
+        selector = SELECTOR_TEMPLATE.format("dev-current").replace(
+            "  APPEND", "  INITRD /bird-releases/dev-current/bird-initramfs.cpio.gz\n  APPEND"
+        )
+        write(self.flash / "extlinux/extlinux.conf", selector)
+        initramfs = self.flash / "bird-releases/dev-current/bird-initramfs.cpio.gz"
+        initramfs.write_bytes(gzip.compress(b"070701 ./bird-card-mode.sh"))
+        self.tool("pull", "--mirror", str(self.mirror))
+        result = self.tool("card-mode-ready", "--mirror", str(self.mirror), check=False)
+        self.assertIn("no card-mode updater", result.stderr)
+        initramfs.write_bytes(gzip.compress(b"070701 ./bird-card-update.sh"))
+        self.tool("pull", "--mirror", str(self.mirror))
+        self.tool("card-mode-ready", "--mirror", str(self.mirror))
+
     def test_stage_refuses_data_changes(self) -> None:
         self.pull()
         write(self.mirror / "data/Bird/boot-state/new", "x")
