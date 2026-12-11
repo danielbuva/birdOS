@@ -183,6 +183,7 @@ KNOWN_STANDALONE_HOST_TESTS = {
     "test-launcher-theme.py",
     # Hermetic SYSTEM builder: a canonical-release input, tested standalone.
     "test-stock-root-hermetic-system.sh",
+    "test-stock-root-hwdb.py",
     "test-uboot-fixed-xor-kernel-transform.py",
     "test-uboot-one-copy.py",
     "test-uboot-dram-cache.py",
@@ -511,6 +512,7 @@ COMPONENT_HOST_TESTS: dict[str, tuple[str, ...]] = {
     "selector": ("test-stock-root-build-reproducibility.sh",),
     "post-flash": ("test-post-flash-transactions.sh",),
     "mount-storage": (
+        "test-stock-root-hwdb.py",
         "test-stock-root-mount-storage.sh",
         "test-stock-root-unit-ordering.sh",
     ),
