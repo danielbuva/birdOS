@@ -71,6 +71,84 @@ class Catalog(unittest.TestCase):
             self.assertNotIn("hdmi", presets[small])
         self.assertIn("hdmi", presets["full"])
 
+    @unittest.skipUnless(shutil.which("node"), "Node.js needed for the page download test")
+    def test_page_downloads_complete_matching_pack_sets(self):
+        # Exercise the page script up to UI startup, supplying just the DOM
+        # and fetch calls used by the download. Read the actual generated zip.
+        page = (ROOT / "site/index.html").read_text()
+        script = page.split("<script>")[-1].split("  initBackground();")[0]
+        harness = """
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto').webcrypto;
+const window = {}, location = {href: 'https://example.test/'};
+const elements = {download: {}, status: {replaceChildren() {}, append() {}}};
+const document = {
+  getElementById: id => elements[id],
+  createElement: () => ({setAttribute() {}, click() {}, remove() {}}),
+  createTextNode: text => text, body: {append() {}}
+};
+let zip, requests = [];
+const URL = {createObjectURL(blob) { zip = blob; }};
+const setTimeout = () => {};
+const fetch = async path => {
+  requests.push(path);
+  return {ok: true, arrayBuffer: async () => new Uint8Array([1,2,3]).buffer};
+};
+"""
+        scenario = """
+  catalog = JSON.parse(require('node:fs').readFileSync('site/catalog.json'));
+  catalog.options.forEach(o => byId[o.id] = o);
+  closureAdd("portmaster");
+  assert(selected.has("wifi"));
+  assert(updateDownload());
+  assert.equal($("download").textContent, "Download plan");
+  const packs = {};
+  manifest = {release: "v1", packs};
+  assert(!updateDownload());
+  assert.match($("status").textContent, /wifi/);
+  download();
+  assert.equal(zip, undefined);
+  addMode = true;
+  owned = new Set(["wifi"]);
+  ownedPacks = new Set(["wifi"]);
+  for (const id of ["portmaster-runtime", "python"]) {
+    packs[id] = {file: id + ".birdpack", bytes: 3,
+      sha256: require('node:crypto').createHash('sha256').update(Buffer.from([1,2,3])).digest('hex')};
+  }
+  for (const release of ["v2", null]) {
+    card = {release};
+    assert(!updateDownload());
+    assert.match($("status").textContent, /require birdOS v1/);
+    download();
+  }
+  assert.deepEqual(requests, []);
+  card = {release: "v1"};
+  assert(updateDownload());
+  assert.equal($("status").textContent, "");
+  const job = download();
+  closureAdd("hdmi");
+  assert(!updateDownload());
+  download();
+  job.then(async () => {
+    assert.deepEqual(requests, ["packs/portmaster-runtime.birdpack", "packs/python.birdpack"]);
+    assert($("download").disabled);
+    assert.match($("status").textContent, /dtb-hdmi-on/);
+    process.stdout.write(Buffer.from(await zip.arrayBuffer()));
+  }).catch(e => { console.error(e); process.exitCode = 1; });
+})();
+"""
+        import io
+        import zipfile
+        result = subprocess.run(["node", "-"], cwd=ROOT, input=(harness + script + scenario).encode(),
+                                stdout=subprocess.PIPE, check=True)
+        with zipfile.ZipFile(io.BytesIO(result.stdout)) as archive:
+            cfg = json.loads(archive.read("BIRD/bird-config.json"))
+            self.assertEqual(cfg["release"], "v1")
+            self.assertEqual(cfg["dtb"], "hdmi-off")
+            self.assertEqual(cfg["packs"], ["portmaster-runtime", "python", "wifi"])
+            self.assertEqual([f for f in archive.namelist() if f.endswith(".birdpack")],
+                             ["BIRD/bird-packs/portmaster-runtime.birdpack", "BIRD/bird-packs/python.birdpack"])
+
     def test_radio_packs_carry_firmware_and_modules(self):
         wifi = self.model["packs"]["wifi"]
         self.assertTrue(any("firmware/rtw88" in p for p in wifi))

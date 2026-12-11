@@ -1,13 +1,16 @@
 # birdOS release configurator
 
-The release page (`site/`, live at danielbuva.github.io/birdOS) lets people
-pick a preset (Ultra minimal, Minimal, Standard, Full), customize on top of it,
-and download a card built from exactly what they picked. Nothing is compiled
-per user: each release publishes one tested base image plus optional **packs**,
-and the page assembles the pick in the browser.
+The [release page](https://danielbuva.github.io/birdOS/) offers four presets
+and individual options. Without a published pack manifest it exports a
+**plan** with a null release ID. With a manifest it downloads the selected
+packs and their dependencies, verifies them and writes a zip in the browser.
+A bootable fresh-card image and device-side pack activation are still pending.
 
-Hardware that varies between units (DRAM) is detected on the device by the
-probe-once SPL, never chosen on the page.
+The RG34XX-SP panel, controls and boot slot are fixed build inputs. Keep
+per-unit variation out of the picker. The [DRAM cache prototype](../kernel/uboot-fast/README.md)
+records this unit's configuration for reuse. Automating first setup for
+downloaded images still needs work. SD card power-up and identity checks
+remain live even with the [SD-only slot candidate](../kernel/rocknix/trim/README.md#sd-only-boot-slot-experiment).
 
 ## Files
 
@@ -44,13 +47,13 @@ pack must be the only place they exist. USB core and MUSB dual-role stay built
 in for the USB-C gadget. The Tier 1 SYSTEM inventory measures this pack at
 1,565,624 bytes uncompressed. The built LZ4 squashfs is 573,440 bytes.
 
-HDMI is not a pack but a DTB choice: `bird-config.json` records
-`"dtb": "hdmi-on"` or `"hdmi-off"`, and the image builder installs the matching
-DTB (`kernel/rocknix/trim/make-hdmi-off-dtb.py` derives the HDMI-off one; a
-canonical release ships it unless built with `./build-and-deploy.sh --hdmi`). The
-drivers stay built in for the HDMI-on DTB; the saving is skipped probe work,
-estimated at about 10 ms from muOS-era traces and not yet measured. Only Full
-ticks it.
+HDMI is a DTB choice. Only Full selects it by default. The page records
+`hdmi-on` or `hdmi-off` in `bird-config.json` and requests the
+`dtb-hdmi-on` pack when selected. Current canonical builds use
+`./build-and-deploy.sh --hdmi` to include the HDMI tree and boot audio
+routing. Panel builds omit the HDMI route and disable those DTB nodes.
+The future installer must pair the tree with the matching verified runtime.
+Copying a DTB pack alone cannot change an immutable release.
 
 ## Sizes (ROCKNIX 20260701 SYSTEM)
 
@@ -223,21 +226,15 @@ regions, the launcher's copy table and the page's packing from it (see
 
 ## Add-ons: adding what you skipped
 
-Every option that adds anything is a pack, including HDMI (`dtb-hdmi-on`, a
-pack holding the HDMI-on DTB at `boot/dtb-hdmi-on.dtb`). So adding something
-later never needs a reinstall:
+Open the card's `BIRD/bird-config.json` under **Add to my card**. Existing
+options are locked. Selecting a new option includes its dependencies
+(PortMaster brings Wi-Fi). The zip includes the merged config, new folders
+and only the packs the card lacks.
 
-1. On the page, **Add to my card** and open the card's `BIRD/bird-config.json`.
-2. Everything already on the card is shown ticked and locked; tick what to add
-   (requirements still apply, so PortMaster brings Wi-Fi).
-3. The zip holds only the packs the card lacks, the merged `bird-config.json`,
-   and game folders for newly added systems. Copy the contents of `BIRD/` and
-   `BIRD-DATA/` to the volumes with those names.
-
-The page warns when the card's release differs from the published packs'
-release, since a pack only works with the release it was built for. Removing
-something is deleting its pack file. A custom background is a build input, so
-it isn't offered as an add-on.
+When packs are published, the page blocks incomplete selections and cards
+with a missing or different release ID before fetching any packs. A plan
+cannot serve as proof of installed packs. Keep the original config until
+a matching release and its installation instructions are available.
 
 ## Device contract (not implemented yet)
 

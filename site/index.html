@@ -128,17 +128,17 @@
     <button type="button" id="mode-new" aria-pressed="true">New card</button>
     <button type="button" id="mode-add" aria-pressed="false">Add to my card</button>
   </div>
-  <p class="lede" id="lede-new">Start from a preset, then add or remove anything. You only download what you pick,
-    and anything you leave out never loads on the device.</p>
+  <p class="lede" id="lede-new">Choose a preset and adjust the parts you want. The page includes any required dependencies.
+    You can save a plan while the first release is in development.</p>
   <section class="card addon-load" id="addon-load" hidden>
     <h3>Add to my card</h3>
     <p class="meta" style="margin-bottom:.7rem">Skipped something? Open <strong>bird-config.json</strong> from your card's BIRD drive.
-      Everything already on the card is shown locked, and the download holds only what you add, so there's nothing to reinstall.</p>
+      Your existing options stay locked. Add-ons include only the extra packs your selection needs.</p>
     <button class="btn secondary" type="button" id="addon-pick">Open bird-config.json</button>
     <input type="file" id="addon-file" accept=".json,application/json" hidden>
     <p class="meta" id="addon-status" aria-live="polite"></p>
   </section>
-  <p class="note">Memory, display and controls are detected on the device, so there's nothing to choose here for them.</p>
+  <p class="note">The built-in screen and controls are fixed for the RG34XX-SP. Memory is configured on the device. Choose HDMI only if you use it.</p>
 
   <div class="presets" id="presets" role="group" aria-label="Presets"></div>
   <p id="changes" aria-live="polite"></p>
@@ -212,6 +212,7 @@
   var byId = {}, selected = new Set(), presetId = "standard";
   // Add-on mode: what the card already has, from its bird-config.json.
   var addMode = false, owned = null, ownedPacks = new Set(), card = null;
+  var downloading = false;
 
   function $(id) { return document.getElementById(id); }
   function el(tag, attrs, text) {
@@ -284,7 +285,7 @@
     return packs;
   }
   function packBytes(p) {
-    if (manifest && manifest.packs[p]) return manifest.packs[p].bytes;
+    if (manifest && manifest.packs && manifest.packs[p]) return manifest.packs[p].bytes;
     return Math.round(catalog.packs[p].bytes * LZ4_RATIO);
   }
   function baseBytes() {
@@ -300,6 +301,25 @@
   }
   function newPacks(set) {
     return Array.from(packsFor(set)).filter(function (p) { return !ownedPacks.has(p); }).sort();
+  }
+  // The config is also the inventory for future add-ons. Never list a pack
+  // as installed when this release cannot supply it.
+  function downloadProblem() {
+    if (!manifest) return "";
+    if (!manifest.release || !manifest.packs) return "The release manifest is incomplete.";
+    if (addMode && card && card.release !== manifest.release)
+      return "These add-ons require birdOS " + manifest.release + ". Update the card first.";
+    var missing = newPacks(selected).filter(function (id) { return !manifest.packs[id]; });
+    return missing.length ? "Unavailable in this release: " + missing.join(", ") + "." : "";
+  }
+  function updateDownload(keepMessage) {
+    var empty = addMode && (!owned || !addedOptions().length);
+    var problem = addMode && !owned ? "" : downloadProblem();
+    var button = $("download");
+    button.textContent = manifest ? "Download" : "Download plan";
+    button.disabled = downloading || empty || !!problem;
+    if (!downloading && (!keepMessage || problem)) $("status").textContent = problem;
+    return !button.disabled;
   }
   // Size an option adds on its own given everything else already selected.
   function marginal(o) {
@@ -406,7 +426,7 @@
     $("sum-detail").textContent = label + " · " + systems + " systems · " + size(t.installed) + " on the card";
     var hash = "#p=" + presetId + (d.add.length ? "&add=" + d.add.join(",") : "") + (d.del.length ? "&del=" + d.del.join(",") : "");
     history.replaceState(null, "", changes || presetId !== "standard" ? hash : location.pathname + location.search);
-    $("download").disabled = false;
+    updateDownload();
   }
 
   function fromHash() {
@@ -669,7 +689,7 @@
   }
   function renderAdd() {
     renderGroups();
-    $("download").disabled = !owned || !addedOptions().length;
+    updateDownload();
     if (!owned) {
       $("sum-size").textContent = "Open your card's settings";
       $("sum-detail").textContent = "Add-ons need bird-config.json from the BIRD drive";
@@ -708,29 +728,24 @@
     ownedPacks = new Set(cfg.packs || []);
     selected = new Set(known);
     var msg = "Loaded: " + known.length + " options on your card" + (cfg.release ? ", release " + cfg.release : "") + ".";
-    if (manifest && cfg.release && cfg.release !== manifest.release)
-      msg += " Add-ons here are built for " + manifest.release + ". Update the card to that release first, because packs only work with the release they were built for.";
     $("addon-status").textContent = msg;
     render();
   }
 
-  function readme(sel, packs) {
+  function readme(sel) {
     if (addMode) {
       var add = [
         "birdOS add-on for the Anbernic RG34XX-SP",
         "",
         "Release: " + (manifest ? manifest.release : "not published yet"),
         "",
-        "Copy the contents of the BIRD folder in this zip to your card's BIRD drive",
-        "and let it replace bird-config.json. Nothing gets reinstalled: new packs load",
-        "the first time something needs them.",
+        manifest ? "Use the installation instructions for this exact release." :
+          "This plan contains no packs. Keep your card's original bird-config.json.",
         ""
       ];
-      if (packs.indexOf("dtb-hdmi-on") >= 0) add.push("HDMI switches on at the next boot.", "");
-      if (sel.has("rom-folders")) add.push("Copy the new ROMS folders from BIRD-DATA in the zip to the card's BIRD-DATA drive.", "");
+      if (manifest && sel.has("rom-folders")) add.push("Copy the new ROMS folders from BIRD-DATA in the zip to the card's BIRD-DATA drive.", "");
       add.push("Adds:");
       addedOptions().forEach(function (o) { add.push("  - " + o.name); });
-      add.push("", "To remove something later, delete its file from BIRD/bird-packs.");
       return add.join("\n") + "\n";
     }
     var lines = [
@@ -739,16 +754,11 @@
       "Release: " + (manifest ? manifest.release : "not published yet"),
       "Built from: " + $("sum-detail").textContent,
       "",
-      "1. Flash the birdOS base image to your microSD card" + (manifest && manifest.base ? " (" + manifest.base.file + ")." : "."),
-      "2. Copy the contents of the BIRD folder in this zip to the card's BIRD drive.",
-      "3. Copy the contents of BIRD-DATA to the card's BIRD-DATA drive, then add your games under ROMS.",
-      "",
-      "Packs load only when something that needs them starts, so they never slow down boot.",
+      manifest ? "Follow the installation instructions for this release and its matching base image." :
+        "This plan contains no packs or base image. Download again once the release is available.",
       "To change your build later, open " + location.href + " and download again.",
       ""
     ];
-    if (!manifest) lines.push("Packs for this release aren't published yet, so this zip holds your choices,",
-      "folders and BIOS list only. Download again once the release is out.", "");
     if (customBackground()) {
       lines.push("Menu background: " + ({ custom: "your picture", color: "solid color " + bg.color, none: "none (black)" })[bg.mode] + " (BIRD/bird-theme). Build with",
         "  BIRD_BACKDROP=bird-theme/background.png BIRD_BACKDROP_STATIC_SHA256=<static-base-sha256 from theme.tsv>");
@@ -767,13 +777,13 @@
   }
 
   function download() {
+    if (!updateDownload()) return;
     var btn = $("download"), status = $("status");
-    btn.disabled = true;
     var sel = new Set(selected), packs = Array.from(packsFor(sel)).sort();
     var fetchPacks = addMode ? newPacks(sel) : packs;
     var entries = [], d = addMode ? { add: [], del: [] } : diffFromPreset();
     var config = {
-      schema: 1, release: manifest ? manifest.release : (card && card.release) || null,
+      schema: 1, release: manifest ? manifest.release : null,
       preset: addMode && card ? card.preset : presetId,
       add: addMode && card ? (card.add || []).concat(addedOptions().map(function (o) { return o.id; })) : d.add,
       remove: addMode && card ? card.remove || [] : d.del,
@@ -783,7 +793,7 @@
       options: catalog.options.filter(function (o) { return sel.has(o.id); }).map(function (o) { return o.id; }),
       packs: packs
     };
-    entries.push({ name: "README.txt", data: readme(sel, fetchPacks) });
+    entries.push({ name: "README.txt", data: readme(sel) });
     entries.push({ name: "BIRD/bird-config.json", data: JSON.stringify(config, null, 1) + "\n" });
     if (sel.has("rom-folders")) {
       catalog.options.forEach(function (o) {
@@ -800,10 +810,15 @@
       entries.push({ name: "BIRD-DATA/ROMS/bios/README.txt", data: text });
     }
 
-    var jobs = manifest ? fetchPacks.filter(function (p) { return manifest.packs[p]; }) : [];
+    var jobs = manifest ? fetchPacks : [];
+    var addon = addMode;
+    var suffix = addon ? "addon-" + addedOptions().map(function (o) { return o.id; }).join("-").slice(0, 60)
+                       : presetId + (d.add.length + d.del.length ? "-custom" : "");
     var i = 0;
-    var start = addMode ? Promise.resolve() : themeEntries().then(function (t) { entries = entries.concat(t); })
-      .then(shelfEntries).then(function (t) { entries = entries.concat(t); });
+    var start = addon ? Promise.resolve() : Promise.all([themeEntries(), shelfEntries()])
+      .then(function (parts) { entries = entries.concat(parts[0], parts[1]); });
+    downloading = true;
+    btn.disabled = true;
     function next() {
       if (i >= jobs.length) return finish();
       var p = jobs[i++], info = manifest.packs[p];
@@ -822,27 +837,24 @@
       status.textContent = "Building zip…";
       var blob = makeZip(entries);
       var a = el("a", { href: URL.createObjectURL(blob),
-        download: "birdOS-" + (manifest ? manifest.release : "plan") + "-" +
-          (addMode ? "addon-" + addedOptions().map(function (o) { return o.id; }).join("-").slice(0, 60)
-                   : presetId + (d.add.length + d.del.length ? "-custom" : "")) + ".zip" });
+        download: "birdOS-" + (manifest ? manifest.release : "plan") + "-" + suffix + ".zip" });
       document.body.append(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
       status.replaceChildren();
       if (!manifest) {
         status.textContent = "Saved your plan. Packs and the base image aren't published yet, so it has your choices, folders and BIOS list.";
       } else {
-        var missing = fetchPacks.filter(function (p) { return !manifest.packs[p]; });
-        status.append(document.createTextNode("Zip saved with " + jobs.length + (jobs.length === 1 ? " pack. " : " packs. ") +
-          (missing.length ? "Not in this release yet: " + missing.join(", ") + ". " : "")));
-        if (manifest.base && !addMode) status.append(document.createTextNode("Also get the base image: "),
+        status.append(document.createTextNode("Zip saved with " + jobs.length + (jobs.length === 1 ? " pack. " : " packs. ")));
+        if (manifest.base && !addon) status.append(document.createTextNode("Also get the base image: "),
           el("a", { href: manifest.base.url || (RELEASES + "/download/" + manifest.release + "/" + manifest.base.file) },
              manifest.base.file + " (" + size(manifest.base.bytes) + ")"));
       }
-      btn.disabled = false;
     }
-    start.then(next).catch(function (e) {
+    return start.then(next).catch(function (e) {
       status.textContent = "Download failed: " + e.message + ". Try again.";
-      btn.disabled = false;
+    }).finally(function () {
+      downloading = false;
+      updateDownload(true);
     });
   }
 
