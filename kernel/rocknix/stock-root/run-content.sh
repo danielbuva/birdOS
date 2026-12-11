@@ -493,7 +493,9 @@ set_retroarch_key() {
 	[ -f "$RETROARCH_CONFIG" ] || return 1
 	grep -Fqx "$RA_KEY = \"$RA_VALUE\"" "$RETROARCH_CONFIG" && return 0
 	if grep -q "^$RA_KEY = " "$RETROARCH_CONFIG"; then
-		sed -i "s/^$RA_KEY = .*/$RA_KEY = \"$RA_VALUE\"/" "$RETROARCH_CONFIG"
+		sed "s/^$RA_KEY = .*/$RA_KEY = \"$RA_VALUE\"/" "$RETROARCH_CONFIG" \
+			>"$RETROARCH_CONFIG.bird.$$" &&
+			mv -f "$RETROARCH_CONFIG.bird.$$" "$RETROARCH_CONFIG"
 	else
 		printf '%s = "%s"\n' "$RA_KEY" "$RA_VALUE" >>"$RETROARCH_CONFIG"
 	fi
