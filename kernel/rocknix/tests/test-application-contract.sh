@@ -73,15 +73,15 @@ PATH="$HOST_BIN:$PATH" "$UNDER_TEST"
 [ ! -s "$BIRD_CONTRACT_COMMANDS" ]
 [ "$(sed -n '1p' "$READY")" = \
 	'contract_revision=bird-application-v1' ]
-PANEL_MTIME=$(stat -f '%m' "$PROFILE_DIR/080-dual_screen_mode" 2>/dev/null || \
-	stat -c '%Y' "$PROFILE_DIR/080-dual_screen_mode")
-LINK_MTIME=$(stat -f '%m' "$PROFILE_DIR/999-export" 2>/dev/null || \
-	stat -c '%Y' "$PROFILE_DIR/999-export")
+PANEL_MTIME=$(stat -c '%Y' "$PROFILE_DIR/080-dual_screen_mode" 2>/dev/null || \
+	stat -f '%m' "$PROFILE_DIR/080-dual_screen_mode")
+LINK_MTIME=$(stat -c '%Y' "$PROFILE_DIR/999-export" 2>/dev/null || \
+	stat -f '%m' "$PROFILE_DIR/999-export")
 sleep 1
 PATH="$HOST_BIN:$PATH" "$UNDER_TEST"
 [ ! -s "$BIRD_CONTRACT_COMMANDS" ]
-[ "$PANEL_MTIME" = "$(stat -f '%m' "$PROFILE_DIR/080-dual_screen_mode" 2>/dev/null || stat -c '%Y' "$PROFILE_DIR/080-dual_screen_mode")" ]
-[ "$LINK_MTIME" = "$(stat -f '%m' "$PROFILE_DIR/999-export" 2>/dev/null || stat -c '%Y' "$PROFILE_DIR/999-export")" ]
+[ "$PANEL_MTIME" = "$(stat -c '%Y' "$PROFILE_DIR/080-dual_screen_mode" 2>/dev/null || stat -f '%m' "$PROFILE_DIR/080-dual_screen_mode")" ]
+[ "$LINK_MTIME" = "$(stat -c '%Y' "$PROFILE_DIR/999-export" 2>/dev/null || stat -f '%m' "$PROFILE_DIR/999-export")" ]
 
 # ROCKNIX's coordinator ignores an earlier script failure. A mismatched fixed
 # output must therefore invalidate an already-published marker on the rerun.

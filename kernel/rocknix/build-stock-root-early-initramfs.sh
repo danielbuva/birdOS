@@ -53,7 +53,7 @@ validate_early_launcher_static_assets() {
 	if [ "$EARLY_STATIC_ASSET_BYTES" -eq 852848 ]; then
 		[ -f "$EARLY_BASE" ] && [ ! -L "$EARLY_BASE" ] || \
 			fail 'early launcher fallback base is missing or unsafe'
-		[ "$(stat -f %z "$EARLY_BASE" 2>/dev/null || stat -c %s "$EARLY_BASE")" \
+		[ "$(stat -c %s "$EARLY_BASE" 2>/dev/null || stat -f %z "$EARLY_BASE")" \
 			-eq 852848 ] || fail 'early launcher fallback base size changed'
 		[ "$(sha256 "$EARLY_BASE")" = \
 			e6f9ca8ef4100cdf384bc2f8f3f7b902bc83cee6c4bc36e82fbc666328b382de ] || \
@@ -342,7 +342,7 @@ find "$PAYLOAD" -exec touch -t 202601010000.00 {} +
 )
 "$ROOT/firmware/normalize-newc.py" "$CPIO"
 gzip -n "-$BIRD_INITRAMFS_GZIP_LEVEL" -c "$CPIO" >"$GZIP"
-[ "$(stat -f %z "$GZIP" 2>/dev/null || stat -c %s "$GZIP")" -le \
+[ "$(stat -c %s "$GZIP" 2>/dev/null || stat -f %z "$GZIP")" -le \
 	"$EARLY_INITRAMFS_GZIP_MAX_BYTES" ] || \
 	fail 'early overlay exceeded its compressed-initramfs budget'
 # Before the physical U-Boot asset is verified, the early overlay carries one

@@ -64,11 +64,11 @@ sha256() {
 }
 
 bytes() {
-	stat -f '%z' "$1"
+	stat -c '%s' "$1" 2>/dev/null || stat -f '%z' "$1"
 }
 
 mode() {
-	stat -f '%Lp' "$1"
+	stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"
 }
 
 write_portmaster_provider_manifest() {

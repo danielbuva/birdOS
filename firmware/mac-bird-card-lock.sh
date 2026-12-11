@@ -19,11 +19,11 @@ bird_card_lock_serial_enter() {
 	fi
 	[ -f "$BIRD_CARD_LOCK_SERIAL" ] && [ ! -L "$BIRD_CARD_LOCK_SERIAL" ] ||
 		fail 'Bird card lock mutex is unsafe'
-	[ "$(stat -f '%u' "$BIRD_CARD_LOCK_SERIAL" 2>/dev/null || :)" = \
+	[ "$(stat -c '%u' "$BIRD_CARD_LOCK_SERIAL" 2>/dev/null || stat -f '%u' "$BIRD_CARD_LOCK_SERIAL" 2>/dev/null || :)" = \
 		"$BIRD_CARD_LOCK_UID" ] || fail 'Bird card lock mutex owner is unsafe'
-	[ "$(stat -f '%Lp' "$BIRD_CARD_LOCK_SERIAL" 2>/dev/null || :)" = 600 ] ||
+	[ "$(stat -c '%a' "$BIRD_CARD_LOCK_SERIAL" 2>/dev/null || stat -f '%Lp' "$BIRD_CARD_LOCK_SERIAL" 2>/dev/null || :)" = 600 ] ||
 		fail 'Bird card lock mutex mode is unsafe'
-	[ "$(stat -f '%l' "$BIRD_CARD_LOCK_SERIAL" 2>/dev/null || :)" = 1 ] ||
+	[ "$(stat -c '%h' "$BIRD_CARD_LOCK_SERIAL" 2>/dev/null || stat -f '%l' "$BIRD_CARD_LOCK_SERIAL" 2>/dev/null || :)" = 1 ] ||
 		fail 'Bird card lock mutex link count is unsafe'
 	exec 9<>"$BIRD_CARD_LOCK_SERIAL" || fail 'could not open Bird card lock mutex'
 	/usr/bin/lockf -s -t 15 9 || fail 'Bird card lock recovery is busy'
@@ -40,11 +40,11 @@ bird_card_lock_transaction_enter() {
 	fi
 	[ -f "$BIRD_CARD_TRANSACTION" ] && [ ! -L "$BIRD_CARD_TRANSACTION" ] ||
 		fail 'Bird card transaction mutex is unsafe'
-	[ "$(stat -f '%u' "$BIRD_CARD_TRANSACTION" 2>/dev/null || :)" = \
+	[ "$(stat -c '%u' "$BIRD_CARD_TRANSACTION" 2>/dev/null || stat -f '%u' "$BIRD_CARD_TRANSACTION" 2>/dev/null || :)" = \
 		"$BIRD_CARD_LOCK_UID" ] || fail 'Bird card transaction mutex owner is unsafe'
-	[ "$(stat -f '%Lp' "$BIRD_CARD_TRANSACTION" 2>/dev/null || :)" = 600 ] ||
+	[ "$(stat -c '%a' "$BIRD_CARD_TRANSACTION" 2>/dev/null || stat -f '%Lp' "$BIRD_CARD_TRANSACTION" 2>/dev/null || :)" = 600 ] ||
 		fail 'Bird card transaction mutex mode is unsafe'
-	[ "$(stat -f '%l' "$BIRD_CARD_TRANSACTION" 2>/dev/null || :)" = 1 ] ||
+	[ "$(stat -c '%h' "$BIRD_CARD_TRANSACTION" 2>/dev/null || stat -f '%l' "$BIRD_CARD_TRANSACTION" 2>/dev/null || :)" = 1 ] ||
 		fail 'Bird card transaction mutex link count is unsafe'
 	exec 8<>"$BIRD_CARD_TRANSACTION" || fail 'could not open Bird card transaction mutex'
 	BIRD_CARD_TRANSACTION_OPEN=1
@@ -80,9 +80,9 @@ bird_card_lock_acquire() {
 	fi
 	[ -d "$BIRD_CARD_LOCK_ROOT" ] && [ ! -L "$BIRD_CARD_LOCK_ROOT" ] ||
 		fail 'Bird card lock directory is unsafe'
-	[ "$(stat -f '%u' "$BIRD_CARD_LOCK_ROOT" 2>/dev/null || :)" = \
+	[ "$(stat -c '%u' "$BIRD_CARD_LOCK_ROOT" 2>/dev/null || stat -f '%u' "$BIRD_CARD_LOCK_ROOT" 2>/dev/null || :)" = \
 		"$BIRD_CARD_LOCK_UID" ] || fail 'Bird card lock directory owner is unsafe'
-	[ "$(stat -f '%Lp' "$BIRD_CARD_LOCK_ROOT" 2>/dev/null || :)" = 700 ] ||
+	[ "$(stat -c '%a' "$BIRD_CARD_LOCK_ROOT" 2>/dev/null || stat -f '%Lp' "$BIRD_CARD_LOCK_ROOT" 2>/dev/null || :)" = 700 ] ||
 		fail 'Bird card lock directory mode is unsafe'
 	BIRD_CARD_LOCK=$BIRD_CARD_LOCK_ROOT/$WHOLE.lock
 	BIRD_CARD_LOCK_OWNED=0

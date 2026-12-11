@@ -33,7 +33,11 @@ a pack (music and movies both use `mpv`; Game Boy and Game Boy Color both use
 `core-gambatte`), so sizes are counted per pack, once.
 
 Status: `supported` (device-tested in birdOS), `untested` (ships in ROCKNIX but
-birdOS has not tested it; shown with a pill), `planned` (shown, not selectable).
+birdOS has not tested it; shown with a pill), `planned` (shown, not selectable),
+`included` (always on, shown ticked and locked). HDMI is `included`: the sun4i
+DRM driver binds the panel and HDMI encoder as one component group and the
+stock DTB enables HDMI, so it can't be left out without a DTB change or a sun4i
+patch (see `kernel/rocknix/trim/README.md`).
 
 ## Sizes (ROCKNIX 20260701 SYSTEM, uncompressed)
 
@@ -92,8 +96,15 @@ Latency first: a pack must cost nothing at boot whether present or absent.
    Standalone emulators run from the mounted tree the same way.
 3. A missing pack shows a "not on this card" message instead of launching.
 4. Wi-Fi and Bluetooth packs are mounted by the code that starts those radios
-   (today only PortMaster brings Wi-Fi up), so a card without them never loads
-   the drivers. That needs their drivers built as modules; HDMI likewise.
+   (today only PortMaster brings Wi-Fi up), which then `modprobe`s the modules
+   from the pack, so a card without them never loads the drivers. In the trim
+   kernel, Wi-Fi (cfg80211, mac80211, rtw88 8821cs) and Bluetooth are modules
+   and their firmware is outside the Image. The modules and firmware must live
+   **only** in the pack (`rtw88/rtw8821c_fw.bin`; `rtl_bt/rtl8821cs_fw.bin` and
+   `rtl8821cs_config.bin`): if they stay in SYSTEM's `/lib/modules`, udev
+   autoloads rtw88 after boot. The pack prefixes already claim those paths;
+   re-run `build-catalog.py --measure` against the trim kernel's SYSTEM
+   inventory once it exists, since today's SYSTEM has these drivers built in.
 5. The base image's SYSTEM is built without every pack's files and without the
    never-shipped list.
 
@@ -104,8 +115,12 @@ Latency first: a pack must cost nothing at boot whether present or absent.
   headroom, and drop pack and never-shipped files from SYSTEM.
 * **Device side of the contract above** (run-content.sh lazy mount, missing-pack
   message), device-tested for game-load latency with and without packs.
-* **Kernel**: Wi-Fi (rtw88 8821cs), Bluetooth and HDMI as modules so absence
-  means never loaded; keep loop, squashfs and squashfs LZ4 built in.
+* **Kernel**: done in the trim profile (Wi-Fi and Bluetooth modules, firmware
+  out of the Image, loop/squashfs/LZ4 built in). The image builder must keep
+  those modules and firmware out of the base SYSTEM.
+* **SYSTEM strip**: the "Strip unused parts from the birdOS system" work removes
+  the never-shipped list; pack prefixes here are the contract for what moves
+  into packs rather than being deleted.
 * **Release tooling**: run `build-packs.py` against the release's SYSTEM and
   upload the packs, `packs-manifest.json` and base image as release assets in
   the public repo.

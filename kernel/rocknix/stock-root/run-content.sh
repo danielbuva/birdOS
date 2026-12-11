@@ -48,7 +48,7 @@ retroarch_direct() {
 	performance
 
 	RAD_KEY=$({
-		printf '%s\n' bird-retroarch-v2 "$RAD_PLATFORM" "$RAD_CORE" "$RAD_SETTINGS"
+		printf '%s\n' bird-retroarch-v3 "$RAD_PLATFORM" "$RAD_CORE" "$RAD_SETTINGS"
 		cat "$RAD_ROOT/etc/os-release"
 		grep '^[NH]: ' "$RAD_ROOT/proc/bus/input/devices"
 	} | md5sum)
@@ -64,10 +64,15 @@ retroarch_direct() {
 			--controllers= --autosave= --snapshot= >"$RAD_CACHE/opts.new" || return 64
 		# An unset filter comes out as a bare directory, which makes RetroArch
 		# load every filter plugin before rejecting it.
+		# DOSBox Pure freezes when a state is loaded before its program starts,
+		# which is exactly when RetroArch resumes an autosave.
+		RAD_SED=()
+		[ "$RAD_CORE" != dosbox_pure ] || \
+			RAD_SED=(-e 's#^\(savestate_auto_[a-z]* = \)"true"#\1"false"#')
 		# The text menu saves about 0.4 s of icon and font loading per launch.
 		sed -e 's#^\(video_filter = \)".*/"$#\1""#' \
 			-e 's#^menu_driver = .*#menu_driver = "rgui"#' \
-			"$RAD_APPEND" >"$RAD_CACHE/cfg.new" &&
+			${RAD_SED[@]+"${RAD_SED[@]}"} "$RAD_APPEND" >"$RAD_CACHE/cfg.new" &&
 			get_setting cpugovernor "$RAD_PLATFORM" "${RAD_ROM##*/}" \
 				>"$RAD_CACHE/governor.new" &&
 			mv -f "$RAD_CACHE/opts.new" "$RAD_KEY.opts" &&
@@ -102,7 +107,6 @@ retroarch_direct() {
 		${RAD_OPTIONS[@]+"${RAD_OPTIONS[@]}"} --config "$RAD_CONFIG" \
 		--appendconfig "$RAD_APPEND" "$RAD_ROM" >>"$RAD_OUTPUT" 2>&1
 	RAD_RESULT=$?
-	performance
 	if [ -n "$RAD_GOVERNOR_PID" ]; then
 		kill "$RAD_GOVERNOR_PID" 2>/dev/null
 		wait "$RAD_GOVERNOR_PID" 2>/dev/null
@@ -1125,7 +1129,12 @@ remove_scope_metadata() {
 	fi
 	# Revalidate immediately before either unlink. Unknown manager state keeps
 	# both records for the runner guard or a later explicit exit attempt.
-	if [ -n "$SCOPE_INVOCATION" ]; then
+	# An invocation already confirmed gone can never become active again, so that
+	# observation needs no second manager query.
+	if [ -n "$SCOPE_INVOCATION" ] && \
+		[ "${SCOPE_GONE_INVOCATION:-}" = "$SCOPE_INVOCATION" ]; then
+		:
+	elif [ -n "$SCOPE_INVOCATION" ]; then
 		scope_activity_status
 		ACTIVITY_STATUS=$?
 		if [ "$ACTIVITY_STATUS" -ne 1 ]; then
@@ -1678,7 +1687,10 @@ run_managed() {
 				scope_poll_delay "$SCOPE_POLL_COUNT"
 				usleep "$SCOPE_POLL_DELAY_US"
 			;;
-			1) break ;;
+			1)
+				SCOPE_GONE_INVOCATION=$SCOPE_INVOCATION
+				break
+				;;
 			2)
 				if [ "$SCOPE_QUERY_WARNING" -eq 0 ]; then
 					printf 'Bird content scope state query unknown unit=%s; retrying\n' \
@@ -2680,5 +2692,5 @@ trap 'signal_exit 129' HUP
 	uptime_now
 } >"$SESSION_LOG" 2>&1
 
-cp -f "$SESSION_LOG" "$LOG" || :
+# The EXIT trap publishes the session log as the latest one.
 exit "$STATUS"

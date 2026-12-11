@@ -30,7 +30,7 @@ EOF
 }
 
 file_bytes() {
-	stat -f '%z' "$1" 2>/dev/null || stat -c '%s' "$1"
+	stat -c '%s' "$1" 2>/dev/null || stat -f '%z' "$1"
 }
 
 if [ -n "${BIRD_LOCAL_LAUNCHER_DIR:-}" ]; then

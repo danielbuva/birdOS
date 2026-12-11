@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # Host-side fault injection for birdOS's foreground scope exit contract.
 
 set -eu
@@ -49,7 +49,7 @@ wait_pid_bounded() {
 mkdir -p "$TMP/bin" "$TMP/state"
 
 cat >"$TMP/bin/usleep" <<'EOF'
-#!/bin/sh
+#!/bin/bash
 exit 0
 EOF
 
@@ -63,7 +63,7 @@ esac
 EOF
 
 cat >"$TMP/bin/systemd-run" <<'EOF'
-#!/bin/sh
+#!/bin/bash
 exit 0
 EOF
 
@@ -307,7 +307,7 @@ sh -n "$GUARD_TEST_BODY"
 : >"$CRASH_KOREADER_WRAPPER"
 : >"$CRASH_KOREADER_WRAPPER.tmp"
 cat >"$TMP/pidwait-gate" <<'EOF'
-#!/bin/sh
+#!/bin/bash
 COUNT=0
 while [ ! -e "$BIRD_TEST_GUARD_RELEASE" ] && [ "$COUNT" -lt 1000 ]; do
 	COUNT=$((COUNT + 1))
@@ -387,7 +387,7 @@ guard_unit=bird-content-guard-host-test.service
 session_log=$BG_CASE/stock-root-content-hosttest-portmaster.log
 EOF
 cat >"$BG_CASE/network-helper" <<'EOF'
-#!/bin/sh
+#!/bin/bash
 set -eu
 COUNT=$(cat "$BIRD_TEST_BG_CASE/count")
 COUNT=$((COUNT + 1))
@@ -471,7 +471,7 @@ guard_unit=bird-content-guard-host-test.service
 session_log=$BG_KILL_CASE/stock-root-content-hosttest-portmaster.log
 EOF
 cat >"$BG_KILL_CASE/network-helper" <<'EOF'
-#!/bin/sh
+#!/bin/bash
 set -eu
 COUNT=$(cat "$BIRD_TEST_BG_KILL_CASE/count")
 COUNT=$((COUNT + 1))
@@ -573,7 +573,7 @@ printf '%s\n' "$SESSION_TOKEN" >"$CASE_DIR/token"
 printf '%s\n' "$RUNNER_STATE" >"$CASE_DIR/state-path"
 EOF
 cat >"$TMP/pidwait-status" <<'EOF'
-#!/bin/sh
+#!/bin/bash
 [ "$1" = --wait-exact ]
 exit "$BIRD_TEST_PIDWAIT_STATUS"
 EOF
@@ -713,7 +713,7 @@ chmod 0755 "$STAT_CASE/harness.sh"
 SPAWN_CASE=$TMP/spawn-kill
 mkdir -p "$SPAWN_CASE"
 cat >"$SPAWN_CASE/fake-systemd-run" <<'EOF'
-#!/bin/sh
+#!/bin/bash
 : >"$BIRD_TEST_SYSTEMD_CONTACTED"
 exit 0
 EOF
@@ -921,7 +921,7 @@ while True:
     time.sleep(0.01)
 PY
 cat >"$TMP/reconcile-harness.sh" <<'EOF'
-#!/bin/sh
+#!/bin/bash
 set -eu
 . "$1"
 REGISTRATION_STATUS=$2
@@ -933,6 +933,7 @@ printf '%s\n' 0 >"$ATTEMPTS"
 
 session_unlock() { printf '%s\n' session-unlocked >>"$EVENTS"; }
 usleep() { sleep 0.002; }
+read_uptime() { BIRD_UPTIME_VALUE=1.00; }
 session_lock() { printf '%s\n' session-locked >>"$EVENTS"; }
 publish_runner_state() { :; }
 scope_metadata_matches() { return 0; }
@@ -3066,7 +3067,7 @@ EOF
 	prepare_portmaster_battery_cache
 )
 [ "$(cat "$PORTMASTER_BATTERY_CASE/battery.percent")" = 49 ]
-[ "$(stat -f '%Lp' "$PORTMASTER_BATTERY_CASE/battery.percent")" = 644 ]
+[ "$(stat -c '%a' "$PORTMASTER_BATTERY_CASE/battery.percent" 2>/dev/null || stat -f '%Lp' "$PORTMASTER_BATTERY_CASE/battery.percent")" = 644 ]
 ln -s "$PORTMASTER_BATTERY_CASE/elsewhere" \
 	"$PORTMASTER_BATTERY_CASE/battery-link"
 if BIRD_PORTMASTER_POWER_LOG=$PORTMASTER_BATTERY_CASE/power.log \
@@ -3382,6 +3383,7 @@ cat >"$RA_ROOT/usr/bin/setsettings.sh" <<EOF_SETTINGS
 #!/bin/sh
 printf x >>"$RA_ROOT/setsettings.calls"
 printf '%s\n' 'video_filter = "/usr/share/retroarch/filters/64bit/video/"' 'menu_driver = "ozone"' \
+	'savestate_auto_load = "true"' \
 	'fps_show = ""' >"$RA_ROOT/tmp/.retroarch.cfg"
 printf ' --set-shader /tmp/shaders/'
 EOF_SETTINGS
@@ -3402,6 +3404,7 @@ ra_direct() {
 [ "$(cat "$RA_ROOT/setsettings.calls")" = x ]
 grep -Fqx 'video_filter = ""' "$RA_ROOT/tmp/.retroarch.cfg"
 grep -Fqx 'menu_driver = "rgui"' "$RA_ROOT/tmp/.retroarch.cfg"
+grep -Fqx 'savestate_auto_load = "true"' "$RA_ROOT/tmp/.retroarch.cfg"
 grep -Fqx started "$RA_ROOT/var/log/exec.log"
 grep -Fqx /storage/roms/GBA/Other.gba "$RA_ROOT/args"
 grep -Fqx /tmp/cores/mgba_libretro.so "$RA_ROOT/args"
@@ -3420,6 +3423,9 @@ ra_direct gba mgba /storage/roms/GBA/Other.gba >/dev/null
 printf '%s\n' 'x = "1"' >>"$RA_ROOT/storage/.config/retroarch/retroarch.cfg"
 ra_direct gba mgba /storage/roms/GBA/Other.gba >/dev/null
 [ "$(cat "$RA_ROOT/setsettings.calls")" = xxxx ]
+# DOSBox Pure freezes when RetroArch resumes an autosave.
+ra_direct pc dosbox_pure /storage/roms/DOS/a.zip >/dev/null
+grep -Fqx 'savestate_auto_load = "false"' "$RA_ROOT/tmp/.retroarch.cfg"
 # Anything only runemu.sh applies goes to it (absent here, so exec fails).
 for OVERRIDE in 'gba["Other.gba"].ratio=4/3' 'gba.cores=big' 'global.netplay=1'; do
 	cp "$RA_ROOT/storage/.config/system/configs/system.cfg" "$RA_ROOT/system.saved"

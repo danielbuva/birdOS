@@ -39,11 +39,23 @@ class Catalog(unittest.TestCase):
             s = set(p["options"])
             for oid in s:
                 self.assertTrue(set(self.by_id[oid]["requires"]) <= s, (p["id"], oid))
-                self.assertNotEqual(self.by_id[oid]["status"], "planned")
+                self.assertIn(self.by_id[oid]["status"], bc.SELECTABLE)
             sets[p["id"]] = s
         order = ["ultra-minimal", "minimal", "standard", "full"]
         for a, b in zip(order, order[1:]):
             self.assertTrue(sets[a] < sets[b], (a, b))
+
+    def test_hdmi_is_always_on(self):
+        self.assertEqual(self.by_id["hdmi"]["status"], "included")
+        self.assertEqual(self.by_id["hdmi"]["packs"], [])
+
+    def test_radio_packs_carry_firmware_and_modules(self):
+        wifi = self.model["packs"]["wifi"]
+        self.assertTrue(any("firmware/rtw88" in p for p in wifi))
+        self.assertTrue(any("realtek/rtw88" in p for p in wifi))
+        bt = self.model["packs"]["bluetooth"]
+        self.assertTrue(any("firmware/rtl_bt" in p for p in bt))
+        self.assertTrue(any("kernel/net/bluetooth" in p for p in bt))
 
     def test_every_pack_is_sized(self):
         sizes = bc.load_sizes()

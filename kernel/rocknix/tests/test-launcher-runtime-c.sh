@@ -5,7 +5,7 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/../../.." && pwd)
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-launcher-runtime.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 
-CC=${CC:-cc}
+CC=${CC:-clang}
 
 python3 "$ROOT/firmware/generate-launcher-bootlogo.py" \
 	"$TMP/boot-frame.bmp" --xrgb-output "$TMP/boot-frame.xrgb" \
