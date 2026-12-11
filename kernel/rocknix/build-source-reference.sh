@@ -32,6 +32,21 @@ case "$FIXED_XOR" in 0|1) ;; *) printf '%s\n' 'error: FIXED_XOR must be 0 or 1' 
 [ "$FIXED_XOR" -eq 0 ] || [ "$DEFER_WIFI_PRESCAN_POWERUP" -eq 1 ] || {
     printf '%s\n' 'error: FIXED_XOR requires DEFER_WIFI_PRESCAN_POWERUP=1' >&2; exit 1;
 }
+# Fixed-device trim (kernel/rocknix/trim/README.md). TRIM_TIER selects the
+# config fragments; PRUNE_EMBEDDED_INITRAMFS drops unused files from the
+# embedded ROCKNIX archive; EMBEDDED_INITRAMFS_COMPRESSION=none stores it
+# uncompressed inside the Image, so Linux no longer gunzips it at boot (the
+# whole Image is LZ4-compressed for U-Boot anyway).
+TRIM_TIER=${TRIM_TIER:-0}
+PRUNE_EMBEDDED_INITRAMFS=${PRUNE_EMBEDDED_INITRAMFS:-0}
+EMBEDDED_INITRAMFS_COMPRESSION=${EMBEDDED_INITRAMFS_COMPRESSION:-gzip}
+TRIM_DIR=$ROOT/kernel/rocknix/trim
+case "$TRIM_TIER" in 0|1|2) ;; *) printf '%s\n' 'error: TRIM_TIER must be 0, 1 or 2' >&2; exit 1 ;; esac
+case "$PRUNE_EMBEDDED_INITRAMFS" in 0|1) ;; *) printf '%s\n' 'error: PRUNE_EMBEDDED_INITRAMFS must be 0 or 1' >&2; exit 1 ;; esac
+case "$EMBEDDED_INITRAMFS_COMPRESSION" in gzip|none) ;; *) printf '%s\n' 'error: EMBEDDED_INITRAMFS_COMPRESSION must be gzip or none' >&2; exit 1 ;; esac
+[ "$TRIM_TIER" -eq 0 ] || [ "$FIXED_XOR" -eq 1 ] || {
+    printf '%s\n' 'error: TRIM_TIER requires FIXED_XOR=1' >&2; exit 1;
+}
 JOBS=${JOBS:-4}
 
 ROCKNIX_COMMIT=3e4ee5852e6ca5ea73a38369d2639fad2262648b
@@ -154,6 +169,18 @@ if [ -n "$INITRAMFS_ARCHIVE" ]; then
 		fail 'official embedded initramfs digest changed'
 	INITRAMFS_CONFIG=/bird-initramfs.cpio
 	shasum -a 256 "$INITRAMFS_ARCHIVE" >"$BUILD_OUTPUT/input-initramfs.sha256"
+	if [ "$PRUNE_EMBEDDED_INITRAMFS" = 1 ]; then
+		PRUNED_INITRAMFS="$OUTPUT/pruned-initramfs.cpio"
+		rm -f "$PRUNED_INITRAMFS"
+		python3 -I "$TRIM_DIR/prune-embedded-initramfs.py" \
+			"$INITRAMFS_ARCHIVE" "$PRUNED_INITRAMFS" \
+			>"$BUILD_OUTPUT/pruned-initramfs.txt"
+		[ "$(sha256 "$PRUNED_INITRAMFS")" = \
+			49d3e90b65f51e8cde93cba3bac1535b805766124e69e8e0f8627ec5d6101925 ] || \
+			fail 'pruned embedded initramfs identity changed'
+		INITRAMFS_ARCHIVE=$PRUNED_INITRAMFS
+		shasum -a 256 "$INITRAMFS_ARCHIVE" >>"$BUILD_OUTPUT/input-initramfs.sha256"
+	fi
 else
 	printf '%s\n' 'none  no-embedded-initramfs' \
 		>"$BUILD_OUTPUT/input-initramfs.sha256"
@@ -174,6 +201,8 @@ set -- docker run --rm --platform linux/arm64 \
 	-e SKIP_RAID6_BENCHMARK="$SKIP_RAID6_BENCHMARK" \
 	-e DEFER_WIFI_PRESCAN_POWERUP="$DEFER_WIFI_PRESCAN_POWERUP" \
 	-e FIXED_XOR="$FIXED_XOR" \
+	-e TRIM_TIER="$TRIM_TIER" \
+	-e EMBEDDED_INITRAMFS_COMPRESSION="$EMBEDDED_INITRAMFS_COMPRESSION" \
 	-e LOCALVERSION= \
 	-v "$ROCKNIX_SOURCE:/rocknix:ro" \
 	-v "$JOYPAD_SOURCE:/rocknix-joypad:ro" \
@@ -182,6 +211,7 @@ set -- docker run --rm --platform linux/arm64 \
 	-v "$IRQ_GPIO_TRANSFORM:/bird-transform-joypad-irq.py:ro" \
 	-v "$DEFER_WIFI_TRANSFORM:/bird-transform-sunxi-mmc-deferred-wifi.py:ro" \
 	-v "$FIXED_XOR_TRANSFORM:/bird-transform-arm64-fixed-xor.py:ro" \
+	-v "$TRIM_DIR:/bird-trim:ro" \
 	-v "$BUILD_OUTPUT:/out"
 if [ -n "$INITRAMFS_ARCHIVE" ]; then
 	set -- "$@" -v "$INITRAMFS_ARCHIVE:/bird-initramfs.cpio:ro"
@@ -530,6 +560,16 @@ PY
 		if [ "$DEFER_PANFROST" = 1 ]; then
 			scripts/config --file .config --module CONFIG_DRM_PANFROST
 		fi
+		if [ "$TRIM_TIER" -ge 1 ]; then
+			set -- /bird-trim/bird-trim-tier1.config
+			[ "$TRIM_TIER" -lt 2 ] || set -- "$@" /bird-trim/bird-trim-tier2.config
+			ARCH=arm64 scripts/kconfig/merge_config.sh -m .config "$@" >/dev/null
+		fi
+		if [ "$EMBEDDED_INITRAMFS_COMPRESSION" = none ]; then
+			scripts/config --file .config \
+				--disable CONFIG_INITRAMFS_COMPRESSION_GZIP \
+				--enable CONFIG_INITRAMFS_COMPRESSION_NONE
+		fi
 		make ARCH=arm64 olddefconfig >/dev/null
 		cp .config /out/built.config
 		gcc --version | head -1 > /out/compiler.txt
@@ -596,9 +636,18 @@ strings "$JOYPAD_MODULE" | grep -Fqx \
 	'alias=of:N*T*Crocknix-singleadc-joypad' || \
 	fail 'H700 joypad module DT alias missing'
 
-python3 - "$BUILD_OUTPUT/shipping.config" "$BUILD_OUTPUT/built.config" \
+# A trimmed build is compared with its committed expected config instead of
+# the shipping oracle, so every trimmed symbol is still pinned.
+CONFIG_ORACLE="$BUILD_OUTPUT/shipping.config"
+if [ "$TRIM_TIER" -ge 1 ]; then
+	CONFIG_ORACLE="$TRIM_DIR/expected/tier$TRIM_TIER-$EMBEDDED_INITRAMFS_COMPRESSION.config"
+	[ -f "$CONFIG_ORACLE" ] || fail "expected trimmed config missing: $CONFIG_ORACLE"
+elif [ "$EMBEDDED_INITRAMFS_COMPRESSION" != gzip ]; then
+	fail 'uncompressed embedded initramfs requires TRIM_TIER'
+fi
+python3 - "$CONFIG_ORACLE" "$BUILD_OUTPUT/built.config" \
 	"$BUILD_OUTPUT/config-diff.txt" "$DEFER_PANFROST" \
-	"$SKIP_RAID6_BENCHMARK" <<'PY'
+	"$SKIP_RAID6_BENCHMARK" "$TRIM_TIER" <<'PY'
 import re
 import sys
 
@@ -608,7 +657,9 @@ import sys
     report_path,
     defer_panfrost_arg,
     skip_raid6_benchmark_arg,
+    trim_tier_arg,
 ) = sys.argv[1:]
+trimmed = trim_tier_arg != "0"
 defer_panfrost = defer_panfrost_arg == "1"
 skip_raid6_benchmark = skip_raid6_benchmark_arg == "1"
 
@@ -640,6 +691,10 @@ allowed = re.compile(
     r"KSTACK_ERASE|RANDSTRUCT_.*)$"
 )
 def is_allowed(name):
+    if trimmed:
+        # The expected file already holds the trimmed choices; only
+        # toolchain-probed symbols may differ from the host that wrote it.
+        return bool(allowed.match(name)) or name.startswith("CONFIG_OPENSSL_SUPPORTS_")
     return bool(allowed.match(name)) or (
         defer_panfrost and name in {
             "CONFIG_DRM_GEM_SHMEM_HELPER",
@@ -663,7 +718,15 @@ if unexpected:
     raise SystemExit(1)
 PY
 
-if [ "$SKIP_RAID6_BENCHMARK" = 1 ]; then
+if [ "$TRIM_TIER" -ge 1 ]; then
+	# Tier 1 drops Btrfs, which removes RAID6 and XOR calibration entirely.
+	grep -qx '# CONFIG_BTRFS_FS is not set' "$BUILD_OUTPUT/built.config" || \
+		fail 'trimmed kernel still builds Btrfs'
+	if grep -Eq '[[:space:]][tT][[:space:]]+raid6_select_algo$' \
+		"$BUILD_OUTPUT/System.map"; then
+		fail 'trimmed kernel still initialises RAID6'
+	fi
+elif [ "$SKIP_RAID6_BENCHMARK" = 1 ]; then
 	grep -qx '# CONFIG_RAID6_PQ_BENCHMARK is not set' \
 		"$BUILD_OUTPUT/built.config" || \
 		fail 'RAID6 benchmark remains enabled'
@@ -702,7 +765,24 @@ else
 		fail 'shipping Panfrost configuration changed'
 fi
 
-if [ -n "$INITRAMFS_ARCHIVE" ]; then
+if [ -n "$INITRAMFS_ARCHIVE" ] && [ "$EMBEDDED_INITRAMFS_COMPRESSION" = none ]; then
+	python3 - "$BUILD_OUTPUT/Image" "$INITRAMFS_ARCHIVE" \
+		"$BUILD_OUTPUT/embedded-initramfs.txt" <<'PY'
+import hashlib
+import sys
+
+image_path, archive_path, report_path = sys.argv[1:]
+image = open(image_path, "rb").read()
+archive = open(archive_path, "rb").read()
+offset = image.find(archive)
+if offset < 0 or image.find(archive, offset + 1) >= 0:
+    raise SystemExit("embedded uncompressed initramfs is not present exactly once")
+with open(report_path, "w", encoding="utf-8") as report:
+    report.write(f"raw_offset={offset}\n")
+    report.write(f"uncompressed_bytes={len(archive)}\n")
+    report.write(f"uncompressed_sha256={hashlib.sha256(archive).hexdigest()}\n")
+PY
+elif [ -n "$INITRAMFS_ARCHIVE" ]; then
 	python3 - "$BUILD_OUTPUT/Image" "$INITRAMFS_ARCHIVE" \
 		"$BUILD_OUTPUT/embedded-initramfs.txt" <<'PY'
 import hashlib
@@ -810,6 +890,16 @@ fi
 	fi
 	if [ "$FIXED_XOR" = 1 ]; then
 		printf 'xor-policy\tfixed-32regs-no-benchmark\n'
+	fi
+	if [ "$TRIM_TIER" -ge 1 ]; then
+		printf 'config-trim-tier\t%s\n' "$TRIM_TIER"
+		printf 'config-trim-expected-sha256\t%s\n' "$(sha256 "$CONFIG_ORACLE")"
+	fi
+	if [ "$PRUNE_EMBEDDED_INITRAMFS" = 1 ]; then
+		printf 'embedded-initramfs-policy\tpruned-v1\n'
+	fi
+	if [ "$EMBEDDED_INITRAMFS_COMPRESSION" != gzip ]; then
+		printf 'embedded-initramfs-compression\t%s\n' "$EMBEDDED_INITRAMFS_COMPRESSION"
 	fi
 	printf 'shipping-kernel-sha256\t%s\n' "$SHIPPING_KERNEL_SHA"
 	printf 'shipping-dtb-sha256\t%s\n' "$SHIPPING_DTB_SHA"

@@ -2338,6 +2338,14 @@ above and become claims only after 12.1 measures them.
    −300 to −500 ms of kernel load, fewer initcalls in L1b, several MB of kernel
    RAM back. Same exact-restore U-Boot pairing as Stage 11, since U-Boot
    hardcodes the LZ4 size.
+   Status 2026-12-11: first round built in the cloud, see
+   `kernel/rocknix/trim/README.md`. Tier 1 (no birdOS feature loss) with a
+   pruned, uncompressed embedded initramfs is 12.6 MB LZ4 (−4.97 MB, about
+   −228 ms of load, plus no boot-time gunzip); tier 2 (no USB host or
+   Bluetooth) is 12.0 MB. U-Boot needs no change: the LZ4 bound only has to be
+   large enough, and the fast U-Boot fixes it at 63.5 MB. The 6 MB target needs
+   a second round that moves post-menu features (Wi-Fi stack, USB host, BPF,
+   netfilter) to modules. Device timing pending.
 3. **First launch after boot (L3c).** The early launch waited for storage
    (2.65 s) and then for session, app contract and Sway setup. Bring storage
    readiness forward (attribute the 2.1 s between usable and storage; skip work
