@@ -60,16 +60,45 @@ fi
 run_step cpu-governor "$FLASH_ROOT/bird-fixed-performance.sh" governor
 
 # Optional first-launch readiness probe (A/B via the developer flag): page the
-# RetroArch and Mesa images into cache at idle priority so the first game of the
-# boot does not wait on squashfs decompression. Off by default until measured.
+# RetroArch and Mesa images into cache so the first game of the boot does not
+# wait on squashfs decompression. Off by default until measured. It must never
+# cost boot or menu latency: it runs in the background after the application
+# contract, waits for the menu to settle, reads at nice 19 in 1 MiB chunks, and
+# stops at the next chunk once a launch is requested or a session exists.
+PREWARM_DELAY=${BIRD_PREWARM_DELAY:-5}
+PREWARM_FILES=${BIRD_PREWARM_FILES:-"/usr/bin/retroarch /usr/lib/libgallium-*.so /usr/lib/libEGL_mesa.so.0 /usr/lib/libgbm.so.1"}
+PREWARM_STOP=${BIRD_PREWARM_STOP:-"/run/bird/bird-launch-request /run/bird/content-session.pid"}
+
+prewarm_cancelled() {
+	for STOP_PATH in $PREWARM_STOP; do
+		[ ! -e "$STOP_PATH" ] || return 0
+	done
+	return 1
+}
+
+prewarm() {
+	sleep "$PREWARM_DELAY"
+	for FILE in $PREWARM_FILES; do
+		[ -f "$FILE" ] || continue
+		SIZE=$(stat -c %s "$FILE" 2>/dev/null) || continue
+		CHUNK=0
+		while [ $((CHUNK * 1048576)) -lt "$SIZE" ]; do
+			if prewarm_cancelled; then
+				printf 'Bird prewarm cancelled uptime=%s\n' \
+					"$(cut -d ' ' -f 1 /proc/uptime)" >>"$BOOTLOG"
+				return 0
+			fi
+			nice -n 19 dd if="$FILE" of=/dev/null bs=1048576 skip="$CHUNK" count=1 \
+				2>/dev/null || break
+			CHUNK=$((CHUNK + 1))
+		done
+	done
+	printf 'Bird prewarm complete uptime=%s\n' \
+		"$(cut -d ' ' -f 1 /proc/uptime)" >>"$BOOTLOG"
+}
+
 if [ -e "$PREWARM_FLAG" ]; then
-	(
-		nice -n 19 cat /usr/bin/retroarch /usr/lib/libgallium-*.so \
-			/usr/lib/libEGL_mesa.so.0 /usr/lib/libgbm.so.1 \
-			>/dev/null 2>&1
-		printf 'Bird prewarm complete uptime=%s\n' \
-			"$(cut -d ' ' -f 1 /proc/uptime)" >>"$BOOTLOG"
-	) &
+	prewarm >/dev/null 2>&1 </dev/null &
 fi
 
 # Developer SSH over USB exists only while the owner's key is on the card.

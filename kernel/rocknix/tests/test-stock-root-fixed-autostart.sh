@@ -136,4 +136,21 @@ if grep -Eq 'common/008-perfmode|common/020-rumble|common/095-turbo-mode|400-set
 	exit 1
 fi
 
+# The opt-in prewarm must stay off the boot path and stop for a launch.
+sed -n '/^prewarm_cancelled() {/,/^}/p;/^prewarm() {/,/^}/p' "$SCRIPT" \
+	>"$TMP/prewarm.sh"
+head -c 3000000 /dev/zero >"$TMP/prewarm.big"
+bash -c '
+	. "$1/prewarm.sh"
+	BOOTLOG=$1/prewarm.log PREWARM_DELAY=0
+	PREWARM_FILES="$1/prewarm.big $1/prewarm.missing" PREWARM_STOP=$1/prewarm.stop
+	prewarm
+	: >"$1/prewarm.stop"
+	prewarm
+' prewarm "$TMP"
+grep -q '^Bird prewarm complete ' "$TMP/prewarm.log"
+grep -q '^Bird prewarm cancelled ' "$TMP/prewarm.log"
+grep -q 'prewarm >/dev/null 2>&1 </dev/null &$' "$SCRIPT"
+grep -q 'nice -n 19 dd ' "$SCRIPT"
+
 printf '%s\n' 'stock-root fixed autostart tests passed'
