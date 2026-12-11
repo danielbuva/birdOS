@@ -1,7 +1,7 @@
-# pack	bytes	files  (uncompressed; measured from rocknix-source-kernel-system/output-inventory.tsv)
-@system-total	3831162066	50549
-@never-shipped	2445932605	35871
-@base	877066262	12214
+# pack	bytes	files  (uncompressed; measured from rocknix-source-builtin-joypad-system/output-inventory.tsv)
+@system-total	3831162883	50549
+@never-shipped	2605993411	36966
+@base	717006273	11119
 bluetooth	4528617	50
 compat32	188327378	1449
 core-beetle-pce-fast	4196148	2

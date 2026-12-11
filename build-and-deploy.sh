@@ -937,6 +937,37 @@ if [ "$KERNEL_AUTHORITY" != stock ]; then
 	JOYPAD=$SOURCE_KERNEL_BUILD/rocknix-singleadc-joypad.ko
 	SYSTEM_SOURCE=$SOURCE_KERNEL_SYSTEM
 	BUILD_SOURCE=$SOURCE
+	# Release SYSTEMs leave out what no birdOS build runs
+	# (kernel/rocknix/system-prune.tsv). The pruned image is a deterministic,
+	# verified derivative of the accepted SYSTEM, rebuilt whenever the policy
+	# or tool changes. BIRD_SYSTEM_PRUNE=0 ships the unpruned SYSTEM for A/B.
+	if [ "${BIRD_SYSTEM_PRUNE:-1}" != 0 ] && \
+		[ "$EXPECTED_SOURCE_SYSTEM_SHA" = 57210b5cb6072bf1e2b81dea31df76f9b5d4aab5534d7d3b668fdfdc51a1c527 ]; then
+		PRUNE_POLICY_SHA=$(sha256 "$ROOT/kernel/rocknix/system-prune.tsv")
+		PRUNE_TOOL_SHA=$(sha256 "$ROOT/kernel/rocknix/system-prune.py")
+		PRUNED_SYSTEM_DIR=$ROOT/kernel/work/rocknix-pruned-system-$(printf '%s%s' \
+			"$PRUNE_POLICY_SHA" "$PRUNE_TOOL_SHA" | shasum -a 256 | cut -c1-12)
+		if [ ! -e "$PRUNED_SYSTEM_DIR" ]; then
+			printf 'Building pruned SYSTEM (once per prune policy): %s\n' "$PRUNED_SYSTEM_DIR"
+			SYSTEM_SOURCE="$SOURCE_KERNEL_SYSTEM" \
+				"$ROOT/kernel/rocknix/build-pruned-system.sh" --build "$PRUNED_SYSTEM_DIR" || \
+				fail 'pruned SYSTEM build failed'
+		fi
+		PRUNED_SYSTEM_RECORD=$PRUNED_SYSTEM_DIR/parity.tsv
+		is_regular_file "$PRUNED_SYSTEM_RECORD" && \
+			is_regular_file "$PRUNED_SYSTEM_DIR/SYSTEM" || \
+			fail "pruned SYSTEM output missing or unsafe: $PRUNED_SYSTEM_DIR"
+		pruned_field() { awk -F '\t' -v k="$1" '$1 == k {print $2}' "$PRUNED_SYSTEM_RECORD"; }
+		[ "$(pruned_field schema)" = bird-pruned-system-v1 ] && \
+		[ "$(pruned_field input-system-sha256)" = "$EXPECTED_SOURCE_SYSTEM_SHA" ] && \
+		[ "$(pruned_field prune-policy-sha256)" = "$PRUNE_POLICY_SHA" ] && \
+		[ "$(pruned_field prune-tool-sha256)" = "$PRUNE_TOOL_SHA" ] && \
+		[ "$(pruned_field output-system-sha256)" = "$(sha256 "$PRUNED_SYSTEM_DIR/SYSTEM")" ] || \
+			fail 'pruned SYSTEM record does not match its input, policy or output'
+		SYSTEM_SOURCE=$PRUNED_SYSTEM_DIR/SYSTEM
+		BIRD_PRUNED_SYSTEM_RECORD=$PRUNED_SYSTEM_RECORD
+		export BIRD_PRUNED_SYSTEM_RECORD
+	fi
 fi
 
 # A caller may supply a newly generated hermetic SYSTEM. Ordinary later builds

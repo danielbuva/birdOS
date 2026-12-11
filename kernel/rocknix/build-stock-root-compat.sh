@@ -358,6 +358,19 @@ if [ "$KERNEL_AUTHORITY" != stock ]; then
 fi
 [ "$(sha256 "$SOURCE/KERNEL")" = "$KERNEL_SHA" ] || fail 'release KERNEL changed'
 [ "$(sha256 "$SOURCE/dtb.img")" = "$DTB_SHA" ] || fail 'release DTB changed'
+# A pruned SYSTEM (build-pruned-system.sh) stands in for the accepted one only
+# when its record names that accepted input and the current prune policy.
+if [ -n "${BIRD_PRUNED_SYSTEM_RECORD:-}" ]; then
+	is_regular_file "$BIRD_PRUNED_SYSTEM_RECORD" || fail 'pruned SYSTEM record missing'
+	pruned_field() { awk -F '\t' -v k="$1" '$1 == k {print $2}' "$BIRD_PRUNED_SYSTEM_RECORD"; }
+	[ "$(pruned_field schema)" = bird-pruned-system-v1 ] && \
+	[ "$(pruned_field input-system-sha256)" = "$SYSTEM_SHA" ] && \
+	[ "$(pruned_field prune-policy-sha256)" = \
+		"$(sha256 "$ROOT/kernel/rocknix/system-prune.tsv")" ] || \
+		fail 'pruned SYSTEM record does not match the accepted SYSTEM or prune policy'
+	SYSTEM_SHA=$(pruned_field output-system-sha256)
+	SYSTEM_PROVIDER="$SYSTEM_PROVIDER+pruned:$(pruned_field prune-policy-sha256 | cut -c1-12)"
+fi
 [ "$(sha256 "$SYSTEM_SOURCE")" = "$SYSTEM_SHA" ] || fail 'release SYSTEM changed'
 [ "$(sha256 "$STORAGE")" = "$STORAGE_SHA" ] || fail 'reference STORAGE changed'
 [ "$(sha256 "$SYSTEM_TREE/usr/bin/autostart")" = "$AUTOSTART_SHA" ] || fail 'extracted exact autostart changed'

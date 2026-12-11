@@ -1,0 +1,136 @@
+# birdOS SYSTEM prune policy, schema 1.
+#
+# ROCKNIX ships everything for every device. birdOS launches only what
+# run-content.sh dispatches, so everything below is never run by any birdOS
+# build, for anyone. build-pruned-system.sh removes it from the release SYSTEM
+# and verify-system-prune-delta.py proves nothing else changed.
+#
+# Rows (tab separated):
+#   prune      PATH   remove PATH and everything under it (must exist)
+#   mask       UNIT   replace a systemd unit with /dev/null (must exist)
+#   keep-core  CORE   keep usr/lib/libretro/CORE_libretro.{so,info}; every
+#                     other *_libretro.{so,info} there is removed. Must equal
+#                     the RetroArch cores in run-content.sh's rocknix_tuple
+#                     (kernel/rocknix/tests/test_system_prune.py checks it).
+#
+# Before adding a row: grep birdOS (kernel/rocknix/stock-root, launcher,
+# configurator) and the ROCKNIX scripts birdOS runs (setsettings.sh,
+# runemu.sh, start_*.sh it dispatches, etc/profile.d, PortMaster) for the
+# path. Real emulators birdOS doesn't wire up yet are candidate packs, listed
+# in configurator/README.md; they come back as packs, not in the base.
+
+# RetroArch cores birdOS dispatches.
+keep-core	beetle_pce_fast
+keep-core	dosbox_pure
+keep-core	fake08
+keep-core	fbneo
+keep-core	flycast2021
+keep-core	fmsx
+keep-core	gambatte
+keep-core	gearsystem
+keep-core	genesis_plus_gx
+keep-core	gw
+keep-core	mame2003_plus
+keep-core	mgba
+keep-core	mupen64plus_next
+keep-core	nestopia
+keep-core	snes9x
+keep-core	stella
+
+# Windows games (Wine). box64/box86 stay: PortMaster ports use them.
+prune	usr/lib/wine
+prune	usr/share/wine
+prune	usr/bin/wine
+prune	usr/bin/wineboot
+prune	usr/bin/winebuild
+prune	usr/bin/winecfg
+prune	usr/bin/wineconsole
+prune	usr/bin/winecpp
+prune	usr/bin/winedbg
+prune	usr/bin/winedump
+prune	usr/bin/winefile
+prune	usr/bin/wineg++
+prune	usr/bin/winegcc
+prune	usr/bin/winemaker
+prune	usr/bin/winemine
+prune	usr/bin/winepath
+prune	usr/bin/wineserver
+prune	usr/bin/winetricks
+prune	usr/bin/msidb
+prune	usr/bin/msiexec
+prune	usr/bin/notepad
+prune	usr/bin/regedit
+prune	usr/bin/regsvr32
+
+# Standalone emulators birdOS doesn't dispatch (candidate packs).
+prune	usr/bin/scummvm
+prune	usr/config/scummvm
+prune	usr/local/share/scummvm
+prune	usr/bin/duckstation-sa
+prune	usr/config/duckstation
+prune	usr/bin/flycast
+prune	usr/config/flycast
+prune	usr/bin/gzdoom
+prune	usr/config/gzdoom
+prune	usr/bin/amiberry
+prune	usr/config/amiberry
+prune	usr/bin/hatarisa
+prune	usr/config/hatari
+prune	usr/config/game/configs/hatari
+prune	usr/bin/touchHLE
+prune	usr/config/touchHLE
+prune	usr/bin/mednafen
+prune	usr/config/mednafen
+prune	usr/bin/yabasanshiro
+prune	usr/config/yabasanshiro
+prune	usr/bin/hypseus
+prune	usr/share/daphne
+prune	usr/config/game/configs/hypseus
+prune	usr/local/bin/mupen64plus
+prune	usr/local/lib/mupen64plus
+prune	usr/local/lib/libmupen64plus.so.2
+prune	usr/local/lib/libmupen64plus.so.2.0.0
+prune	usr/local/share/mupen64plus
+prune	usr/bin/x64
+prune	usr/bin/x64sc
+prune	usr/bin/x64dtv
+prune	usr/bin/x128
+prune	usr/bin/xscpu64
+prune	usr/bin/xplus4
+prune	usr/bin/xvic
+prune	usr/bin/xpet
+prune	usr/bin/xcbm2
+prune	usr/bin/xcbm5x0
+prune	usr/bin/vsid
+prune	usr/share/vice
+prune	usr/config/vice
+
+# Other players. birdOS plays music and video with mpv.
+prune	usr/lib/vlc
+prune	usr/local/bin/gmu
+prune	usr/local/bin/gmu.bin
+prune	usr/local/share/gmu
+prune	usr/local/etc/gmu
+prune	usr/share/soundfonts
+
+# RetroArch shaders and the content database. birdOS launches cores directly
+# and passes no shader (run-content.sh drops the empty --set-shader). Their
+# overlay mounts go too, so boot does two fewer mounts.
+prune	usr/share/slang-shaders
+prune	usr/share/glsl-shaders
+prune	usr/share/common-shaders
+prune	usr/share/libretro-database
+mask	usr/lib/systemd/system/tmp-shaders.mount
+mask	usr/lib/systemd/system/tmp-database.mount
+
+# EmulationStation's theme and UI assets. The emulationstation binary and its
+# es_*.cfg stay: userconfig-setup only links the SDL controller database
+# (which PortMaster reads) when the binary exists.
+prune	usr/share/themes/es-theme-art-book-next
+prune	usr/config/emulationstation/resources
+
+# Network services birdOS never starts.
+prune	usr/bin/rclone
+prune	usr/bin/syncthing
+prune	usr/sbin/tailscale
+prune	usr/sbin/tailscaled
