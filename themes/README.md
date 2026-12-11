@@ -122,6 +122,13 @@ stay crisp with no anti-aliasing at any size. `"font"` may name such a `.py`
 Open Sans atlas stays at `cart-original/art/label-font.atlas.gz` for anyone
 who wants the exact original lettering back.
 
+For game label scans, mount BIRD-DATA in card mode and run
+`python3 tools/fetch-cart-labels.py --data /Volumes/BIRD-DATA` on your computer.
+The tool runs the pinned GPL-3 [slot-nes-snes](https://github.com/felipecpaiva/slot-nes-snes)
+fetcher only as a separate process. It saves PNGs in `Bird/labels` and builds
+`Bird/themes/cart.birdlabels` when the cart theme and library inventory are
+present. Label art stays on your computer and card and is never shipped with birdOS.
+
 `"variants"` put every system on one cartridge: `{"shell": ..., "keep":
 {folder: shell}}` maps every catalogue folder (and the fallback) to `shell`
 except the ones in `keep`; media keep their own shells. `cart-original` has
