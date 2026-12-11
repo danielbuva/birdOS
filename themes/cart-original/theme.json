@@ -1,0 +1,33 @@
+{
+ "schema": 1,
+ "id": "cart-original",
+ "kind": "cart-shelf",
+ "name": "Cartridges (original art)",
+ "licence": "GPL-3.0-or-later (art/), see art/NOTICE.md",
+ "comment": "Build-time definition of the cartridge shelf theme. firmware/cart_theme.py turns it into bird-cart-original.birdtheme, a raw-pixel pack the launcher maps at runtime. Systems are matched by their catalogue folder; any folder not listed (a new emulator pack, ports) gets `fallback`, so adding a system never needs a theme change.",
+ "screen": [720, 480],
+ "faces": "art/faces.json",
+ "font": "art/label-font.atlas.gz",
+ "backdrop": "art/background.png",
+ "front": {"image": "art/slot-front.png", "y": 422},
+ "side_scale": 0.78,
+ "label": {"paper": [244, 241, 234], "ink": [26, 24, 22], "pad": 10, "max_lines": 3, "min_px": 10, "max_px": 56},
+ "fallback": "snes",
+ "systems": {
+  "A2600": "a2600", "A5200": "a7800", "A7800": "a7800",
+  "AMIGA": "jewel_eu", "C64": "a2600", "CPC": "a2600", "ZXS": "a2600", "MSX": "famicom", "DOS": "jewel_us",
+  "COLECO": "a2600", "INTV": "a2600", "VECTREX": "a7800",
+  "ATOMISWAVE": "cps2", "NAOMI": "cps2", "CPS1": "cps1", "CPS2": "cps2", "CPS3": "cps2",
+  "FBNEO": "cps1", "MAME": "cps1", "HBMAME": "cps1", "NEOGEO": "neogeo",
+  "FC": "nes", "SNES": "snes", "N64": "snes", "VB": "vb",
+  "GB": "gb", "GBC": "gbc", "GBA": "gba", "NDS": "gba", "POKEMINI": "gb", "GW": "gb",
+  "GG": "gg", "MS": "sms", "SG1000": "segacard", "MD": "genesis", "32X": "s32x",
+  "SEGACD": "jewel_us", "SATURN": "jewel_us", "DREAMCAST": "jewel_us",
+  "PS": "jewel_us", "PSP": "jewel_us",
+  "PCE": "hucard", "PCECD": "jewel_jp", "NEOCD": "jewel_jp",
+  "NGP": "ngp", "WS": "wsc", "LYNX": "lynx",
+  "PICO": "pico8", "TIC80": "pico8",
+  "Ports": "pico8", "OPENBOR": "jewel_us"
+ },
+ "media": {"LISTEN": "jewel_us", "READ": "jewel_eu", "WATCH": "jewel_double"}
+}

@@ -66,3 +66,35 @@ A flat color doesn't need the 852 KB static base at all. Build with
 `BIRD_BACKGROUND_COLOR=rrggbb` (`000000` for "none") and the launcher fills the
 visible regions itself, skipping the file open, mmap and copy. The page writes
 this line into the download's README for color and none modes.
+
+## Cartridge shelf themes (`kind: "cart-shelf"`)
+
+A slot-style carousel: the systems, games, favourites and media lists show
+one cartridge in the centre and its neighbours at 0.78 scale on each side,
+over a wood backdrop and slot front. The main, Play, Tools and Quit menus keep
+the list layout. Labels are plain paper with the game's short name (tags in
+`(...)`/`[...]` dropped) in the theme's font, laid out exactly as slot's
+title cards (fit up to three lines, shrink one pixel at a time).
+
+Nothing about it happens at runtime except copying: `firmware/cart_theme.py`
+composites every cart over the backdrop pixels it covers at each position,
+paints its label flat paper, and rasterises the font into 4-bit coverage with
+a 16-colour ink-on-paper table, all into one `.birdtheme` pack. The launcher
+built with `-DBIRD_CART_THEME_PATH="/flash/bird/cart.birdtheme"` maps it on
+the first shelf view (never at boot for the main menu), validates every
+offset once, and from then on a move copies at most three cells, or only the
+label wells when the same shells stay in place. Without the flag, the
+launcher's machine code is unchanged; with the flag but no valid pack, the
+list layout stays.
+
+Systems map to shells by catalogue folder in `theme.json` `systems`; any
+folder not listed (a new emulator pack, ports) gets `fallback`, and media
+sections use `media`. `cart-original` is slot's own art (GPL-3.0, a separate
+pack; see `cart-original/art/NOTICE.md`).
+
+    python3 firmware/generate-cart-theme.py cart-original -o out/cart.birdtheme --preview-dir /tmp/p
+    python3 kernel/rocknix/tests/test-cart-theme.py
+
+`test-cart-theme.py` runs the launcher's shelf code on the host
+(`cart-theme-host.c`) and requires every frame, full redraws and dirty moves,
+to equal the Python reference renderer pixel for pixel.

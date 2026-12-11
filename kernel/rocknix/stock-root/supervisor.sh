@@ -183,6 +183,26 @@ fast_reboot_client() {
 		systemctl --force reboot
 }
 
+# Transition boost (Stage 12): every launch and return runs at full CPU speed
+# and the configured governor (system.cpugovernor, ondemand by default) comes
+# back only after the replacement launcher's first interactive frame, in the
+# background. Idle menu and in-game power policy are unchanged.
+CPU_GOVERNOR=${BIRD_CPU_GOVERNOR_PATH:-/sys/devices/system/cpu/cpufreq/policy0/scaling_governor}
+PERFORMANCE_PROGRAM=${BIRD_PERFORMANCE_PROGRAM:-/flash/bird/bird-fixed-performance.sh}
+TRANSITION_BOOSTED=0
+
+transition_boost() {
+	[ -w "$CPU_GOVERNOR" ] || return 0
+	printf 'performance\n' >"$CPU_GOVERNOR" 2>/dev/null || return 0
+	TRANSITION_BOOSTED=1
+}
+
+transition_settle() {
+	[ "$TRANSITION_BOOSTED" -eq 1 ] || return 0
+	TRANSITION_BOOSTED=0
+	"$PERFORMANCE_PROGRAM" governor </dev/null >/dev/null 2>&1 &
+}
+
 request_reboot() {
 	local result
 	select_shutdown_mode
@@ -190,6 +210,7 @@ request_reboot() {
 	uptime_now
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		backlight_power 4
+		transition_boost
 		fast_reboot_client
 	else
 		reboot_client
@@ -218,6 +239,7 @@ request_poweroff() {
 		uptime_now
 	} >"$SHUTDOWN_LOG"
 	if [ "$SHUTDOWN_MODE" = fast ]; then
+		transition_boost
 		fast_poweroff_client
 	else
 		poweroff_client
@@ -405,8 +427,11 @@ wait_content_cleanup() {
 
 run_content() {
 	local result
+	transition_boost
 	"$RUNNER" "$@"
 	result=$?
+	# The game may have restored its own governor on the way out.
+	transition_boost
 	# A SIGKILLed runner returns to this shell before its detached guard can
 	# reconcile the exact scope and display resources.  Its atomic state file is
 	# the foreground lease and the guard removes it only after cleanup completes.
@@ -767,6 +792,7 @@ while :; do
 		uptime_now
 		exit 1
 	fi
+	transition_settle
 	reap_launcher "$LAUNCHER_PID"
 	RESULT=$LAUNCHER_RESULT
 	printf 'bird launcher result=%s uptime=' "$RESULT"

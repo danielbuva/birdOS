@@ -4346,8 +4346,676 @@ static void redraw_battery_region(const struct launcher_palette *palette) {
     draw_battery_status(palette->charging, palette->ink, palette->panel);
 }
 
+/* ---- Cartridge shelf theme (BIRD_CART_THEME_PATH) -------------------------
+ * A slot-style carousel for the list views (systems, games, favorites, media).
+ * firmware/cart_theme.py does every image operation at build time and writes
+ * one flat pack: the backdrop, every cart already composited over the exact
+ * backdrop pixels it covers at the three carousel positions, and the label
+ * font as 4-bit coverage with an ink-on-paper colour table. The launcher
+ * maps the pack read-only on first use and only copies rows and stores table
+ * colours: no decoder, no scaling, no blending, no allocation. Without the
+ * build flag none of this is compiled; if the pack is missing or malformed
+ * the launcher keeps the list layout. */
+#ifdef BIRD_CART_THEME_PATH
+#define CART_MAGIC_A 0x44524942U /* "BIRD" */
+#define CART_MAGIC_B 0x00545243U /* "CRT\0" */
+#define CART_VERSION 1U
+#define CART_HEADER_BYTES 128U
+#define CART_SHELL_BYTES 192U
+#define CART_CELL_BYTES 32U
+#define CART_CELLS 5U
+#define CART_SYSTEM_BYTES 20U
+#define CART_FONT_FIRST 32U
+#define CART_FONT_LAST 95U
+#define CART_GLYPHS (CART_FONT_LAST - CART_FONT_FIRST + 1U)
+#define CART_TEXT_MAX 160U
+#define CART_LINES_MAX 8U
+#define CART_SCREEN_W 720U
+#define CART_SCREEN_H 480U
+#define CART_PACK_MAX (64UL << 20)
+#define CART_HEART_INK 0x00e83a3fU
+
+struct cart_pack_header {
+    u32 shell_count, shells, systems, system_count, fallback;
+    u32 backdrop, font, min_px, max_px, lut, paper, pad, max_lines;
+    u32 media[3];
+};
+
+struct cart_cell {
+    int x, y, w, h;
+    u32 pixels;
+    int clip_x, clip_y, clip_w, clip_h;
+    int full_x, full_y, full_w, full_h;
+    u32 max_px_q6, max_h_q6;
+};
+
+struct cart_line {
+    u32 start;
+    u32 length;
+};
+
+static const u8 *cart_pack;
+static u64 cart_pack_bytes;
+static int cart_pack_state; /* 0 untried, 1 mapped and valid, -1 unusable */
+static int cart_screen_shown;
+static struct cart_pack_header cart_header;
+
+static u32 cart_u32(u64 offset) {
+    return (u32)cart_pack[offset] | (u32)cart_pack[offset + 1U] << 8 |
+           (u32)cart_pack[offset + 2U] << 16 | (u32)cart_pack[offset + 3U] << 24;
+}
+
+static u32 cart_u16(u64 offset) {
+    return (u32)cart_pack[offset] | (u32)cart_pack[offset + 1U] << 8;
+}
+
+static int cart_s16(u64 offset) {
+    return (int)(short)cart_u16(offset);
+}
+
+static int cart_range(u64 offset, u64 bytes) {
+    return offset <= cart_pack_bytes && bytes <= cart_pack_bytes - offset;
+}
+
+static void cart_read_cell(u32 shell, u32 position, struct cart_cell *cell) {
+    u64 o = (u64)cart_header.shells + (u64)shell * CART_SHELL_BYTES + 20U +
+            (u64)position * CART_CELL_BYTES;
+    cell->x = cart_s16(o);
+    cell->y = cart_s16(o + 2U);
+    cell->w = (int)cart_u16(o + 4U);
+    cell->h = (int)cart_u16(o + 6U);
+    cell->pixels = cart_u32(o + 8U);
+    cell->clip_x = cart_s16(o + 12U);
+    cell->clip_y = cart_s16(o + 14U);
+    cell->clip_w = (int)cart_u16(o + 16U);
+    cell->clip_h = (int)cart_u16(o + 18U);
+    cell->full_x = cart_s16(o + 20U);
+    cell->full_y = cart_s16(o + 22U);
+    cell->full_w = (int)cart_u16(o + 24U);
+    cell->full_h = (int)cart_u16(o + 26U);
+    cell->max_px_q6 = cart_u16(o + 28U);
+    cell->max_h_q6 = cart_u16(o + 30U);
+}
+
+static int cart_cell_valid(const struct cart_cell *c) {
+    if (c->x < 0 || c->y < 0 || c->w < 0 || c->h < 0 ||
+        (u32)(c->x + c->w) > CART_SCREEN_W || (u32)(c->y + c->h) > CART_SCREEN_H)
+        return 0;
+    if (!cart_range(c->pixels, (u64)(u32)c->w * (u32)c->h * 4U)) return 0;
+    if (c->clip_w && c->clip_h &&
+        (c->clip_x < c->x || c->clip_y < c->y ||
+         c->clip_x + c->clip_w > c->x + c->w ||
+         c->clip_y + c->clip_h > c->y + c->h))
+        return 0;
+    return c->full_w > 0 && c->full_h > 0;
+}
+
+/* One bounds pass at map time, so drawing never checks pack offsets. */
+static int cart_pack_validate(void) {
+    u32 i, j;
+    struct cart_pack_header *h = &cart_header;
+    if (cart_pack_bytes < CART_HEADER_BYTES ||
+        cart_u32(0U) != CART_MAGIC_A || cart_u32(4U) != CART_MAGIC_B ||
+        cart_u32(8U) != CART_VERSION || cart_u32(12U) != CART_HEADER_BYTES ||
+        cart_u32(16U) != cart_pack_bytes)
+        return 0;
+    h->shell_count = cart_u32(20U);
+    h->shells = cart_u32(24U);
+    h->systems = cart_u32(28U);
+    h->system_count = cart_u32(32U);
+    h->fallback = cart_u32(36U);
+    h->backdrop = cart_u32(40U);
+    h->font = cart_u32(44U);
+    h->min_px = cart_u32(48U);
+    h->max_px = cart_u32(52U);
+    h->lut = cart_u32(56U);
+    h->paper = cart_u32(60U);
+    h->pad = cart_u32(64U);
+    h->max_lines = cart_u32(68U);
+    h->media[0] = cart_u32(72U);
+    h->media[1] = cart_u32(76U);
+    h->media[2] = cart_u32(80U);
+    if (!h->shell_count || h->shell_count > 256U ||
+        !cart_range(h->shells, (u64)h->shell_count * CART_SHELL_BYTES) ||
+        !cart_range(h->systems, (u64)h->system_count * CART_SYSTEM_BYTES) ||
+        !cart_range(h->backdrop, (u64)CART_SCREEN_W * CART_SCREEN_H * 4U) ||
+        !cart_range(h->lut, 64U) || (h->lut & 3U) ||
+        h->fallback >= h->shell_count || h->media[0] >= h->shell_count ||
+        h->media[1] >= h->shell_count || h->media[2] >= h->shell_count ||
+        !h->min_px || h->min_px > h->max_px || h->max_px > 255U ||
+        h->max_lines == 0U || h->max_lines > CART_LINES_MAX ||
+        !cart_range(h->font, (u64)(h->max_px - h->min_px + 1U) * 8U))
+        return 0;
+    for (i = 0U; i < h->system_count; i++)
+        if (cart_u32(h->systems + i * CART_SYSTEM_BYTES + 16U) >= h->shell_count)
+            return 0;
+    for (i = 0U; i < h->shell_count; i++) {
+        for (j = 0U; j < CART_CELLS; j++) {
+            struct cart_cell cell;
+            cart_read_cell(i, j, &cell);
+            if (!cart_cell_valid(&cell)) return 0;
+        }
+    }
+    for (i = 0U; i <= h->max_px - h->min_px; i++) {
+        u32 table = cart_u32(h->font + i * 8U + 4U);
+        if (!cart_range(table, CART_GLYPHS * 12U) || !cart_u16(h->font + i * 8U + 2U))
+            return 0;
+        for (j = 0U; j < CART_GLYPHS; j++) {
+            u64 g = (u64)table + j * 12U;
+            u32 gw = cart_pack[g + 4U];
+            u32 gh = cart_pack[g + 5U];
+            u32 cov = cart_u32(g + 8U);
+            if (gw && gh && !cart_range(cov, (u64)((gw + 1U) / 2U) * gh)) return 0;
+        }
+    }
+    return 1;
+}
+
+static int cart_pack_ready(void) {
+    long fd;
+    long size;
+    long mapped;
+    if (cart_pack_state) return cart_pack_state > 0;
+    cart_pack_state = -1;
+    if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888) return 0;
+    fd = sys_open(BIRD_CART_THEME_PATH, O_RDONLY);
+    if (fd < 0) {
+        log_text("cart_theme result=missing\n");
+        return 0;
+    }
+    size = sys_lseek((int)fd, 0, SEEK_END);
+    if (size < (long)CART_HEADER_BYTES || (u64)size > CART_PACK_MAX) {
+        sys_close((int)fd);
+        log_text("cart_theme result=invalid reason=size\n");
+        return 0;
+    }
+    mapped = (long)sys_mmap_readonly((int)fd, (u64)size);
+    sys_close((int)fd);
+    if ((u64)mapped >= (u64)-4095L) {
+        log_text("cart_theme result=invalid reason=mmap\n");
+        return 0;
+    }
+    cart_pack = (const u8 *)mapped;
+    cart_pack_bytes = (u64)size;
+    if (!cart_pack_validate()) {
+        sys_munmap((void *)cart_pack, cart_pack_bytes);
+        cart_pack = 0;
+        cart_pack_bytes = 0U;
+        log_text("cart_theme result=invalid reason=layout\n");
+        return 0;
+    }
+    cart_pack_state = 1;
+    log_text("cart_theme result=ready\n");
+    return 1;
+}
+
+static int cart_view(u32 current_view) {
+    return current_view == VIEW_SYSTEMS || current_view == VIEW_GAMES ||
+           current_view == VIEW_FAVORITES ||
+           current_view == VIEW_MEDIA_CATEGORIES ||
+           current_view == VIEW_MEDIA_ENTRIES;
+}
+
+static int cart_view_active(void) {
+    return cart_view(view) && cart_pack_ready();
+}
+
+static u32 cart_shell_for_folder(const char *path) {
+    u64 root = string_length(CATALOG_GAME_ROOT);
+    u32 i;
+    if (!path || !string_starts_with(path, CATALOG_GAME_ROOT) || path[root] != '/')
+        return cart_header.fallback;
+    path += root + 1U;
+    for (i = 0U; i < cart_header.system_count; i++) {
+        const u8 *key = cart_pack + cart_header.systems + i * CART_SYSTEM_BYTES;
+        u32 k = 0U;
+        while (k < 16U && key[k] && path[k] == (char)key[k]) k++;
+        if (k < 16U && !key[k] && k && path[k] == '/')
+            return cart_u32(cart_header.systems + i * CART_SYSTEM_BYTES + 16U);
+    }
+    return cart_header.fallback;
+}
+
+static u32 cart_shell_for_system(u32 system) {
+    if (system >= catalog.system_count || !catalog_system_entry_count(system))
+        return cart_header.fallback;
+    return cart_shell_for_folder(catalog_entry_path(catalog_system_first(system)));
+}
+
+static u32 cart_shell_for_media(void) {
+    if (media_section == CATALOG_MEDIA_SECTION_LISTEN) return cart_header.media[0];
+    if (media_section == CATALOG_MEDIA_SECTION_READ) return cart_header.media[1];
+    return cart_header.media[2];
+}
+
+/* Item i of the current view: its shell, label text and favourite mark. */
+static u32 cart_item(u32 index, const char **name, int *favorite) {
+    u32 catalog_index;
+    *favorite = 0;
+    if (view == VIEW_SYSTEMS) {
+        *name = catalog_system_name(index);
+        return cart_shell_for_system(index);
+    }
+    if (view == VIEW_GAMES) {
+        catalog_index = catalog_system_first(active_system) + index;
+        *name = catalog_entry_name(catalog_index);
+        *favorite = is_favorite(catalog_index);
+        return cart_shell_for_system(active_system);
+    }
+    if (view == VIEW_FAVORITES) {
+        catalog_index = favorite_catalog_index(index);
+        *name = catalog_entry_name(catalog_index);
+        *favorite = 1;
+        return cart_shell_for_system(catalog_entry_system(catalog_index));
+    }
+    if (view == VIEW_MEDIA_CATEGORIES)
+        *name = catalog_media_category_name(media_category_first() + index);
+    else
+        *name = catalog_media_entry_name(
+            catalog_media_category_first(active_media_category) + index);
+    return cart_shell_for_media();
+}
+
+static void cart_copy_rows(int x, int y, int width, int height,
+                           const u8 *source, u32 source_stride) {
+    int row;
+    BIRD_PROFILE_RECTANGLE(x, y, width, height);
+    for (row = 0; row < height; row++) {
+        const u32 *src = (const u32 *)(source + (u64)(u32)row * source_stride);
+        volatile u32 *dst = (volatile u32 *)(fb +
+            (u64)(u32)(y + row) * RG34XX_FB_STRIDE + (u64)(u32)x * 4U);
+        u32 pixels = (u32)width;
+        if (((u64)dst & 7U) && pixels) {
+            *dst++ = *src++;
+            pixels--;
+        }
+        while (pixels >= 2U) {
+            *(volatile u64 *)dst = *(const u64 *)src;
+            dst += 2;
+            src += 2;
+            pixels -= 2U;
+        }
+        if (pixels) *dst = *src;
+    }
+}
+
+static void cart_restore_backdrop(int x, int y, int width, int height) {
+    if (width <= 0 || height <= 0) return;
+    cart_copy_rows(x, y, width, height,
+                   cart_pack + cart_header.backdrop +
+                       ((u64)(u32)y * CART_SCREEN_W + (u32)x) * 4U,
+                   CART_SCREEN_W * 4U);
+}
+
+static void cart_draw_cell(const struct cart_cell *cell) {
+    if (cell->w <= 0 || cell->h <= 0) return;
+    cart_copy_rows(cell->x, cell->y, cell->w, cell->h,
+                   cart_pack + cell->pixels, (u32)cell->w * 4U);
+}
+
+/* Repaint only the label well from the cell (paper), for a same-shell move. */
+static void cart_draw_label_paper(const struct cart_cell *cell) {
+    if (cell->clip_w <= 0 || cell->clip_h <= 0) return;
+    cart_copy_rows(cell->clip_x, cell->clip_y, cell->clip_w, cell->clip_h,
+                   cart_pack + cell->pixels +
+                       ((u64)(u32)(cell->clip_y - cell->y) * (u32)cell->w +
+                        (u32)(cell->clip_x - cell->x)) * 4U,
+                   (u32)cell->w * 4U);
+}
+
+/* slot's clean_label: drop (...) and [...] groups and lone dashes, single
+ * spaces between words. Falls back to the raw name if nothing is left. */
+static u32 cart_short_name(const char *name, u8 *out) {
+    u32 length = 0U;
+    u32 depth = 0U;
+    u32 word_start = 0U;
+    const char *p;
+    for (p = name; *p && length < CART_TEXT_MAX - 1U; p++) {
+        u8 c = (u8)*p;
+        if (c == '(' || c == '[') {
+            depth++;
+            continue;
+        }
+        if (c == ')' || c == ']') {
+            if (depth) depth--;
+            continue;
+        }
+        if (depth) continue;
+        if (c == ' ' || c == '\t') {
+            if (length > word_start) {
+                if (length - word_start == 1U && out[word_start] == '-')
+                    length = word_start;
+                else
+                    out[length++] = ' ';
+            }
+            word_start = length;
+            continue;
+        }
+        out[length++] = c;
+    }
+    if (length > word_start && length - word_start == 1U && out[word_start] == '-')
+        length = word_start;
+    while (length && out[length - 1U] == ' ') length--;
+    if (!length) {
+        for (p = name; *p && length < CART_TEXT_MAX - 1U; p++) out[length++] = (u8)*p;
+    }
+    out[length] = 0;
+    return length;
+}
+
+static u64 cart_glyph(u32 px, u8 c) {
+    u32 code = c;
+    if (code >= 97U && code <= 122U) code -= 32U;
+    if (code < CART_FONT_FIRST || code > CART_FONT_LAST) code = 63U;
+    return (u64)cart_u32(cart_header.font + (px - cart_header.min_px) * 8U + 4U) +
+           (u64)(code - CART_FONT_FIRST) * 12U;
+}
+
+static s64 cart_width(u32 px, const u8 *text, u32 length, s64 tracking) {
+    s64 width = 0;
+    u32 i;
+    if (!length) return 0;
+    for (i = 0U; i < length; i++) width += (s64)cart_u16(cart_glyph(px, text[i]));
+    return width + tracking * 64 * (s64)(length - 1U);
+}
+
+/* Greedy wrap of text into lines (ranges of text). Returns the line count, or
+ * CART_LINES_MAX + 1 when more lines would be needed. With break_words a word
+ * wider than max_w is split by characters, as slot's break_word does. */
+static u32 cart_wrap(u32 px, const u8 *text, u32 length, s64 tracking,
+                     s64 max_w, int break_words, struct cart_line *lines) {
+    u32 count = 0U;
+    u32 i = 0U;
+    s64 space = (s64)cart_u16(cart_glyph(px, ' ')) + 2 * tracking * 64;
+    int open = 0;
+    u32 line_start = 0U, line_length = 0U;
+    s64 line_w = 0;
+    while (i < length) {
+        u32 word = i;
+        u32 word_length;
+        while (i < length && text[i] != ' ') i++;
+        word_length = i - word;
+        while (i < length && text[i] == ' ') i++;
+        while (word_length) {
+            u32 part_length = word_length;
+            s64 part_w = cart_width(px, text + word, part_length, tracking);
+            if (break_words && part_w > max_w) {
+                part_length = 1U;
+                while (part_length < word_length &&
+                       cart_width(px, text + word, part_length + 1U, tracking) <= max_w)
+                    part_length++;
+                part_w = cart_width(px, text + word, part_length, tracking);
+            }
+            if (!open) {
+                line_start = word;
+                line_length = part_length;
+                line_w = part_w;
+                open = 1;
+            } else if (line_w + space + part_w <= max_w) {
+                line_length = word + part_length - line_start;
+                line_w += space + part_w;
+            } else {
+                if (count >= CART_LINES_MAX) return CART_LINES_MAX + 1U;
+                lines[count].start = line_start;
+                lines[count].length = line_length;
+                count++;
+                line_start = word;
+                line_length = part_length;
+                line_w = part_w;
+            }
+            word += part_length;
+            word_length -= part_length;
+        }
+    }
+    if (open) {
+        if (count >= CART_LINES_MAX) return CART_LINES_MAX + 1U;
+        lines[count].start = line_start;
+        lines[count].length = line_length;
+        count++;
+    }
+    return count;
+}
+
+static void cart_draw_text(const struct cart_cell *cell, const char *name) {
+    u8 text[CART_TEXT_MAX];
+    struct cart_line lines[CART_LINES_MAX];
+    u32 length, count = 0U, px, i, j;
+    s64 tracking = 0, max_w, ascent, line_h, baseline;
+    const u32 *lut = (const u32 *)(cart_pack + cart_header.lut);
+    int fitted = 0;
+    if (cell->clip_w <= 0 || cell->clip_h <= 0 || !name) return;
+    length = cart_short_name(name, text);
+    max_w = ((s64)cell->full_w - 2 * (s64)cart_header.pad) * 64;
+    px = cell->max_px_q6 / 64U;
+    if (px > cart_header.max_px) px = cart_header.max_px;
+    for (; px > cart_header.min_px; px--) {
+        s64 line_size = (s64)cart_u16(cart_header.font + (px - cart_header.min_px) * 8U + 2U);
+        tracking = (s64)((px * 10U + 50U) / 100U);
+        count = cart_wrap(px, text, length, tracking, max_w, 0, lines);
+        if (count > cart_header.max_lines) continue;
+        for (i = 0U; i < count; i++)
+            if (cart_width(px, text + lines[i].start, lines[i].length, tracking) > max_w)
+                break;
+        if (i < count) continue;
+        if (cell->max_h_q6 && line_size * (s64)count > (s64)cell->max_h_q6) continue;
+        fitted = 1;
+        break;
+    }
+    if (!fitted) {
+        px = cart_header.min_px;
+        tracking = (s64)((px * 10U + 50U) / 100U);
+        count = cart_wrap(px, text, length, tracking, max_w, 1, lines);
+        if (count > CART_LINES_MAX) count = CART_LINES_MAX;
+    }
+    ascent = (s64)cart_u16(cart_header.font + (px - cart_header.min_px) * 8U);
+    line_h = (s64)cart_u16(cart_header.font + (px - cart_header.min_px) * 8U + 2U);
+    baseline = (((s64)cell->full_h * 64 - line_h * (s64)count) >> 1) + ascent;
+    for (i = 0U; i < count; i++) {
+        const u8 *line = text + lines[i].start;
+        s64 pen = (((s64)cell->full_w * 64 -
+                    cart_width(px, line, lines[i].length, tracking)) >> 1);
+        for (j = 0U; j < lines[i].length; j++) {
+            u64 g = cart_glyph(px, line[j]);
+            int gw = (int)cart_pack[g + 4U];
+            int gh = (int)cart_pack[g + 5U];
+            int gx = cell->full_x + (int)((pen + (s64)(signed char)cart_pack[g + 2U] * 64 + 32) >> 6);
+            int gy = cell->full_y +
+                     (int)((baseline - ((s64)gh + (signed char)cart_pack[g + 3U]) * 64 + 32) >> 6);
+            const u8 *cov = cart_pack + cart_u32(g + 8U);
+            u32 row_bytes = ((u32)gw + 1U) / 2U;
+            int row, col;
+            for (row = 0; row < gh; row++) {
+                int y = gy + row;
+                volatile u32 *dst;
+                if (y < cell->clip_y || y >= cell->clip_y + cell->clip_h) continue;
+                dst = (volatile u32 *)(fb + (u64)(u32)y * RG34XX_FB_STRIDE);
+                for (col = 0; col < gw; col++) {
+                    int x = gx + col;
+                    u8 byte;
+                    u32 level;
+                    if (x < cell->clip_x || x >= cell->clip_x + cell->clip_w) continue;
+                    byte = cov[(u32)row * row_bytes + (u32)col / 2U];
+                    level = (col & 1) ? (byte & 15U) : (u32)(byte >> 4);
+                    if (level) dst[x] = lut[level];
+                }
+            }
+            pen += (s64)cart_u16(g) + tracking * 64;
+        }
+        baseline += line_h;
+    }
+}
+
+/* slot's favourite heart: a 2x pixel heart in the label's top-right corner. */
+static void cart_draw_heart(const struct cart_cell *cell) {
+    static const u8 heart[6] = {0x36, 0x7f, 0x7f, 0x3e, 0x1c, 0x08};
+    int x0 = cell->full_x + cell->full_w - 14 - 5;
+    int y0 = cell->full_y + 5;
+    int row, col;
+    for (row = 0; row < 6; row++)
+        for (col = 0; col < 7; col++) {
+            int x = x0 + col * 2, y = y0 + row * 2;
+            if (!(heart[row] & (0x40U >> col))) continue;
+            if (x < cell->clip_x || y < cell->clip_y ||
+                x + 2 > cell->clip_x + cell->clip_w ||
+                y + 2 > cell->clip_y + cell->clip_h)
+                continue;
+            rg34xx_rectangle(x, y, 2, 2, CART_HEART_INK);
+        }
+}
+
+struct cart_slot {
+    u32 shell;
+    u32 position;
+    u32 item;
+    int favorite;
+    const char *name;
+    struct cart_cell cell;
+};
+
+/* Fill the three carousel slots (centre, left, right) for a selection.
+ * Returns which slots are shown (bit 0 centre, 1 left, 2 right). */
+static u32 cart_layout(u32 current_selection, struct cart_slot slots[3]) {
+    u32 count = current_count();
+    u32 shown = 0U;
+    u32 i;
+    if (!count || current_selection >= count) return 0U;
+    slots[0].item = current_selection;
+    shown = 1U;
+    if (count > 2U) {
+        slots[1].item = current_selection ? current_selection - 1U : count - 1U;
+        shown |= 2U;
+    }
+    if (count > 1U) {
+        slots[2].item = current_selection + 1U < count ? current_selection + 1U : 0U;
+        shown |= 4U;
+    }
+    for (i = 0U; i < 3U; i++) {
+        if (!(shown & (1U << i))) continue;
+        slots[i].shell = cart_item(slots[i].item, &slots[i].name, &slots[i].favorite);
+    }
+    slots[0].position = 0U;
+    for (i = 1U; i < 3U; i++) {
+        u32 centre_w, side_w;
+        if (!(shown & (1U << i))) continue;
+        centre_w = cart_u16(cart_header.shells + slots[0].shell * CART_SHELL_BYTES + 16U);
+        side_w = cart_u16(cart_header.shells + slots[i].shell * CART_SHELL_BYTES + 16U);
+        slots[i].position = i + (centre_w <= side_w ? 0U : 2U);
+    }
+    for (i = 0U; i < 3U; i++)
+        if (shown & (1U << i))
+            cart_read_cell(slots[i].shell, slots[i].position, &slots[i].cell);
+    return shown;
+}
+
+static void cart_draw_slot(const struct cart_slot *slot, int whole_cell) {
+    if (whole_cell)
+        cart_draw_cell(&slot->cell);
+    else
+        cart_draw_label_paper(&slot->cell);
+    cart_draw_text(&slot->cell, slot->name);
+    if (slot->favorite) cart_draw_heart(&slot->cell);
+}
+
+static void cart_draw_battery(void) {
+    /* Bottom-left of the slot front, as slot shows it. */
+    int percent = battery_percent;
+    char text[5];
+    u32 ink = 0x00e8e4dcU;
+    int length = 0;
+    cart_restore_backdrop(20, 444, 110, 22);
+    if (percent < 0) return;
+    rg34xx_rectangle(24, 449, 22, 12, ink);
+    rg34xx_rectangle(46, 452, 2, 6, ink);
+    rg34xx_rectangle(26, 451, 18, 8, 0x00141414U);
+    rg34xx_rectangle(26, 451, (18 * (percent > 100 ? 100 : percent)) / 100, 8,
+                     charging_state > 0 ? 0x0058a968U : ink);
+    if (percent >= 100) text[length++] = '1';
+    if (percent >= 10) text[length++] = (char)('0' + (percent / 10) % 10);
+    text[length++] = (char)('0' + percent % 10);
+    text[length++] = '%';
+    text[length] = 0;
+    draw_text(56, 448, text, 2, ink);
+}
+
+#define CART_SCREEN_NONE 0
+#define CART_SCREEN_BACKDROP 1
+#define CART_SCREEN_SHELF 2
+
+static void cart_draw_backdrop(void) {
+    cart_restore_backdrop(0, 0, (int)CART_SCREEN_W, (int)CART_SCREEN_H);
+    cart_screen_shown = CART_SCREEN_BACKDROP;
+}
+
+/* Carts and battery over a backdrop that is already on screen. */
+static void cart_draw_overlay(void) {
+    struct cart_slot slots[3];
+    u32 shown, i;
+    if (cart_screen_shown == CART_SCREEN_NONE) cart_draw_backdrop();
+    shown = cart_layout(selection, slots);
+    for (i = 0U; i < 3U; i++)
+        if (shown & (1U << i)) cart_draw_slot(&slots[i], 1);
+    cart_draw_battery();
+    cart_screen_shown = CART_SCREEN_SHELF;
+}
+
+static void cart_draw_full(void) {
+    cart_draw_backdrop();
+    cart_draw_overlay();
+}
+
+static void cart_note_recovered_frame(void) {
+    cart_screen_shown = cart_view_active() ? CART_SCREEN_SHELF : CART_SCREEN_NONE;
+}
+
+static void cart_note_list_screen(void) {
+    cart_screen_shown = CART_SCREEN_NONE;
+}
+
+/* A move repaints, per slot, only what changed: the label well when the same
+ * shell stays in place, or the old cell's backdrop plus the new cell when the
+ * shell (or its side variant) changes. */
+static void cart_draw_selection_update(u32 old_selection) {
+    struct cart_slot before[3], after[3];
+    u32 old_shown, new_shown, i;
+    if (cart_screen_shown != CART_SCREEN_SHELF) {
+        cart_draw_full();
+        return;
+    }
+    old_shown = cart_layout(old_selection, before);
+    new_shown = cart_layout(selection, after);
+    for (i = 0U; i < 3U; i++) {
+        int had = (old_shown >> i) & 1U, has = (new_shown >> i) & 1U;
+        int same = had && has && before[i].shell == after[i].shell &&
+                   before[i].position == after[i].position;
+        if (had && !same)
+            cart_restore_backdrop(before[i].cell.x, before[i].cell.y,
+                                  before[i].cell.w, before[i].cell.h);
+        if (has) cart_draw_slot(&after[i], !same);
+    }
+}
+#else
+#define cart_view_active() 0
+#define cart_draw_full() ((void)0)
+#define cart_draw_backdrop() ((void)0)
+#define cart_draw_overlay() ((void)0)
+#define cart_draw_selection_update(old_selection) ((void)(old_selection))
+#define cart_draw_battery() ((void)0)
+#define cart_note_recovered_frame() ((void)0)
+#define cart_note_list_screen() ((void)0)
+#define cart_screen_shown 0
+#endif
+
 static void draw_screen(void) {
     struct launcher_palette palette;
+    if (cart_view_active()) {
+        cart_draw_full();
+        pending_render_invalid = 0U;
+        framebuffer_barrier();
+        displayed_charging_state = charging_state;
+        displayed_battery_percent = battery_percent;
+        return;
+    }
+    cart_note_list_screen();
     load_launcher_palette(&palette);
     draw_static_base(&palette);
     capture_footer_background();
@@ -4364,6 +5032,19 @@ static void draw_screen(void) {
 
 static void draw_interactive_screen(void) {
     struct launcher_palette palette;
+    if (cart_view_active()) {
+        cart_draw_full();
+        pending_render_invalid = 0U;
+        framebuffer_barrier();
+        displayed_charging_state = charging_state;
+        displayed_battery_percent = battery_percent;
+        return;
+    }
+    if (cart_screen_shown) {
+        /* Leaving the shelf: its backdrop is not the list theme's. */
+        draw_screen();
+        return;
+    }
     load_launcher_palette(&palette);
     /* The surrounding backdrop is already authoritative while the launcher
      * owns the framebuffer. Repaint only the fixed opaque chrome and dynamic
@@ -4390,7 +5071,10 @@ static void draw_startup_base(void) {
     struct launcher_palette palette;
     load_launcher_palette(&palette);
     footer_background_captured = 0;
-    draw_static_base(&palette);
+    if (cart_view_active())
+        cart_draw_backdrop();
+    else
+        draw_static_base(&palette);
     pending_render_invalid = 0U;
     framebuffer_noninteractive_barrier();
     displayed_charging_state = -1;
@@ -4399,6 +5083,14 @@ static void draw_startup_base(void) {
 
 static void draw_startup_menu_overlay(void) {
     struct launcher_palette palette;
+    if (cart_view_active()) {
+        cart_draw_overlay();
+        pending_render_invalid = 0U;
+        framebuffer_barrier();
+        displayed_charging_state = charging_state;
+        displayed_battery_percent = battery_percent;
+        return;
+    }
     load_launcher_palette(&palette);
     capture_footer_background();
     draw_header(&palette);
@@ -4413,12 +5105,19 @@ static void draw_startup_menu_overlay(void) {
 }
 
 static void draw_recovery_update(void) {
+    cart_note_recovered_frame();
     pending_render_invalid = 0U;
     framebuffer_barrier();
 }
 
 static void draw_status_update(void) {
     struct launcher_palette palette;
+    if (cart_view_active()) {
+        if (pending_render_invalid & RENDER_INVALID_CONTENT) cart_draw_full();
+        pending_render_invalid = 0U;
+        framebuffer_barrier();
+        return;
+    }
     load_launcher_palette(&palette);
     if (pending_render_invalid & RENDER_INVALID_CONTENT)
         redraw_content_region(&palette);
@@ -4429,6 +5128,17 @@ static void draw_status_update(void) {
 
 static void draw_battery_update(void) {
     struct launcher_palette palette;
+    if (cart_view_active()) {
+        if (pending_render_invalid & RENDER_INVALID_CONTENT)
+            cart_draw_full();
+        else
+            cart_draw_battery();
+        pending_render_invalid = 0U;
+        framebuffer_barrier();
+        displayed_charging_state = charging_state;
+        displayed_battery_percent = battery_percent;
+        return;
+    }
     load_launcher_palette(&palette);
     if (pending_render_invalid & RENDER_INVALID_CONTENT)
         redraw_content_region(&palette);
@@ -4442,6 +5152,12 @@ static void draw_battery_update(void) {
 
 static void draw_content_and_status_update(void) {
     struct launcher_palette palette;
+    if (cart_view_active()) {
+        cart_draw_full();
+        pending_render_invalid = 0U;
+        framebuffer_barrier();
+        return;
+    }
     load_launcher_palette(&palette);
     redraw_content_region(&palette);
     redraw_invalid_footer(&palette);
@@ -4452,6 +5168,15 @@ static void draw_content_and_status_update(void) {
 static void draw_selection_update(u32 old_selection, u32 old_first) {
     struct launcher_palette palette;
     u32 new_first = viewport_first(view, selection);
+    if (cart_view_active()) {
+        if (pending_render_invalid & RENDER_INVALID_CONTENT)
+            cart_draw_full();
+        else
+            cart_draw_selection_update(old_selection);
+        pending_render_invalid = 0U;
+        framebuffer_barrier();
+        return;
+    }
     load_launcher_palette(&palette);
 
     if ((pending_render_invalid & RENDER_INVALID_CONTENT) ||
@@ -4484,6 +5209,7 @@ static void draw_selection_update(u32 old_selection, u32 old_first) {
 static u64 selected_text_scroll_poll_timeout(u64 timeout_ms) {
     u64 now;
     u64 wait;
+    if (cart_view_active()) return timeout_ms;
     bind_selected_text_scroll(current_selected_text());
     if (!selected_text_scroll.deadline_ms) return timeout_ms;
     now = boot_ms();
@@ -4517,7 +5243,7 @@ static int service_selected_text_scroll(void) {
     struct launcher_palette palette;
     const char *text;
     u64 now;
-    if (!selected_text_scroll.deadline_ms) return 0;
+    if (!selected_text_scroll.deadline_ms || cart_view_active()) return 0;
     text = current_selected_text();
     if (
         selected_text_scroll.text != text ||

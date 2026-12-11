@@ -270,6 +270,11 @@ awk '
 	/^ORDERED_SHUTDOWN_FLAG=/ {print; next}
 	/^SAVE_CONFIG_PROGRAM=/ {print; next}
 	/^BACKLIGHT_POWER=/ {print; next}
+	/^CPU_GOVERNOR=/ {print; next}
+	/^PERFORMANCE_PROGRAM=/ {print; next}
+	/^TRANSITION_BOOSTED=/ {print; next}
+	/^transition_boost\(\) \{/,/^}/ {print; next}
+	/^transition_settle\(\) \{/,/^}/ {print; next}
 	/^uptime_now\(\) \{/,/^}/ {print; next}
 	/^poweroff_client\(\) \{/,/^}/ {print; next}
 	/^reboot_client\(\) \{/,/^}/ {print; next}
@@ -301,6 +306,8 @@ run_shutdown_case() (
 		BIRD_ORDERED_SHUTDOWN_FLAG="$TMP/ordered-shutdown" \
 		BIRD_SAVE_CONFIG_PROGRAM="$TMP/save-config" \
 		BIRD_BACKLIGHT_POWER="$TMP/bl_power" \
+		BIRD_CPU_GOVERNOR_PATH="$TMP/governor" \
+		BIRD_PERFORMANCE_PROGRAM="$TMP/performance" \
 		BIRD_UPTIME_PATH="$TMP/uptime"
 	BOOT_ID=deadbeef
 	SHUTDOWN_LOG=$TMP/shutdown.log
@@ -311,6 +318,7 @@ run_shutdown_case() (
 printf '12.50 1.00\n' >"$TMP/uptime"
 reset_shutdown_case() {
 	: >"$EVENTS"
+	printf 'ondemand\n' >"$TMP/governor"
 	printf '0\n' >"$TMP/bl_power"
 	rm -f "$TMP/ordered-shutdown"
 }
@@ -322,6 +330,7 @@ systemctl --force poweroff" ]
 grep -Fq 'Bird shutdown requested boot_id=deadbeef mode=fast uptime=12.50' \
 	"$TMP/shutdown.log"
 grep -Fq 'Bird shutdown dispatch ready boot_id=deadbeef' "$TMP/shutdown.log"
+[ "$(cat "$TMP/governor")" = performance ]
 
 # A failed checkpoint still powers off; the previous checkpoint is intact.
 reset_shutdown_case
@@ -352,6 +361,31 @@ reset_shutdown_case
 : >"$TMP/ordered-shutdown"
 (run_shutdown_case request_reboot) >/dev/null
 [ "$(cat "$EVENTS")" = 'systemctl --no-block start reboot.target' ]
+
+# Transition boost: full speed for the way in and out, and the configured
+# governor back (in the background) only after a launcher frame.
+cat >"$TMP/performance" <<'FAKE'
+#!/bin/sh
+printf 'restored-%s\n' "$1" >"$BIRD_TEST_BL_POWER.restored"
+FAKE
+chmod +x "$TMP/performance"
+reset_shutdown_case
+(
+	export BIRD_CPU_GOVERNOR_PATH="$TMP/governor" \
+		BIRD_PERFORMANCE_PROGRAM="$TMP/performance" BIRD_TEST_BL_POWER="$TMP/bl_power"
+	# shellcheck source=/dev/null
+	. "$SHUTDOWN_FUNCTIONS"
+	transition_settle
+	[ ! -e "$TMP/bl_power.restored" ]
+	transition_boost
+	[ "$(cat "$TMP/governor")" = performance ]
+	transition_settle
+	wait
+	[ "$(cat "$TMP/bl_power.restored")" = restored-governor ]
+	[ "$TRANSITION_BOOSTED" -eq 0 ]
+)
+grep -A1 -Fx '	transition_settle' "$SUPERVISOR" | grep -Fqx '	reap_launcher "$LAUNCHER_PID"'
+[ "$(grep -c '^	transition_boost$' "$SUPERVISOR")" -eq 2 ]
 
 # The development entry runs only the request and never rotates logs.
 grep -Fq -- '--request-poweroff) REQUEST_MODE=poweroff ;;' "$SUPERVISOR"

@@ -111,5 +111,12 @@
     }
    ]
   }
+ ],
+ "shelves": [
+  {
+   "id": "cart-original",
+   "name": "Cartridges (original art)",
+   "licence": "GPL-3.0-or-later (art/), see art/NOTICE.md"
+  }
  ]
 }
