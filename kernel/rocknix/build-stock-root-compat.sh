@@ -567,14 +567,15 @@ cp -fp "$ROOT/kernel/rocknix/stock-root/mpv-input.conf" \
 	"$OUTPUT/card/bird/mpv-input.conf"
 # The on-device library indexer and the catalogue format it shares with the
 # launcher build. Python runs only in the background after boot.
+cp -fp "$ROOT/bird-log-prune.py" "$OUTPUT/card/bird/bird-log-prune.py"
 cp -fp "$ROOT/bird-library-index.py" "$OUTPUT/card/bird/bird-library-index.py"
 cp -fp "$ROOT/generate-launcher-catalog.py" \
 	"$OUTPUT/card/bird/generate-launcher-catalog.py"
-chmod 0755 "$OUTPUT/card/bird/bird-library-index.py"
+chmod 0755 "$OUTPUT/card/bird/bird-library-index.py" "$OUTPUT/card/bird/bird-log-prune.py"
 chmod 0644 "$OUTPUT/card/bird/generate-launcher-catalog.py"
-python3 -m py_compile "$OUTPUT/card/bird/bird-library-index.py" \
+python3 -m py_compile "$OUTPUT/card/bird/bird-library-index.py" "$OUTPUT/card/bird/bird-log-prune.py" \
 	"$OUTPUT/card/bird/generate-launcher-catalog.py" || \
-	fail 'library indexer does not compile'
+	fail 'background Python helpers do not compile'
 rm -rf "$OUTPUT/card/bird/__pycache__"
 cp -fp "$ROOT/kernel/rocknix/stock-root/extlinux.conf" \
 	"$OUTPUT/card/extlinux/extlinux.conf"
