@@ -84,6 +84,13 @@ an emulated memory map and environment, bypassing SPL, BL31, hardware
 initialization, extlinux reads, U-Boot relocation and the real board
 handoff. The test executable is never part of the firmware.
 
+Two clean builds matched on all six outputs. The 411,977-byte firmware
+(`e5105e55…`) differs from the screened control only within U-Boot
+proper. The DRAM-cache SPL, BL31, control DTB, FIT layout and serial
+settings are unchanged. Both release and profile packages passed with
+the pinned, lean and FAT-only kernels. With the final reference byte
+changed, the guest stopped in the test executable before Linux entry.
+
 Keep this variant outside release authority. Follow the physical backup
 and recovery procedure below before any hardware trial. Compare the
 one-copy and direct variants on the same release with equivalent DRAM
