@@ -1650,6 +1650,17 @@ static int run_phase5_startup_tests(void) {
 #endif
 
     setup_test_framebuffer(1U, fake_framebuffer);
+    reset_fake_file(-ENOENT, 0, 0);
+    work.resume_loaded = 1;
+    work.frame_recovery = FRAME_RECOVERY_CANDIDATE;
+    prepare_startup_resume(&work, &state, STORAGE_READY_SIGNAL[0]);
+    ok &= check(!work.resume_loaded && work.frame_recovery == FRAME_RECOVERY_NONE &&
+                    fake_open_calls == 0U,
+                "fresh boot probed a previous launcher's checkpoints");
+    prepare_startup_resume(&work, &state, 0);
+    ok &= check(!work.resume_loaded && work.frame_recovery == FRAME_RECOVERY_NONE &&
+                    fake_open_calls == 2U,
+                "final-root startup did not check both checkpoints");
     setup_main_view();
     clear_favorites();
     favorites_loaded = 1;

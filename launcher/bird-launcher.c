@@ -7216,6 +7216,22 @@ static void reset_frame_recovery_diagnostics(void) {
     frame_recovery_snapshot_restored = 0;
 }
 
+static void prepare_startup_resume(struct startup_work_state *work,
+                                   struct frame_resume_state *frame,
+                                   int fresh_run) {
+    reset_frame_recovery_diagnostics();
+    /* The initramfs starts exactly once on a new /run tmpfs. Only the
+     * final-root launcher can inherit a checkpoint from another process. */
+    if (fresh_run) {
+        work->resume_loaded = 0;
+        work->frame_recovery = framebuffer_path == FRAMEBUFFER_PATH_RG34XX_XRGB8888
+                                   ? FRAME_RECOVERY_NONE : FRAME_RECOVERY_UNSUPPORTED;
+        return;
+    }
+    work->resume_loaded = load_ui_resume();
+    work->frame_recovery = read_frame_resume_candidate(frame);
+}
+
 static void log_frame_recovery(u32 result) {
     log_text("frame_recovery result=");
     log_text(frame_recovery_name(result));
@@ -7634,9 +7650,7 @@ static int application(void) {
      * Select the card catalogue before any saved index is interpreted. The
      * early launcher adopts it at storage readiness instead. */
     if (!STORAGE_READY_SIGNAL[0]) catalog_load_runtime_once();
-    startup_work.resume_loaded = load_ui_resume();
-    reset_frame_recovery_diagnostics();
-    startup_work.frame_recovery = read_frame_resume_candidate(&frame_resume);
+    prepare_startup_resume(&startup_work, &frame_resume, STORAGE_READY_SIGNAL[0]);
     frame_resume_snapshot_ready =
         startup_work.frame_recovery == FRAME_RECOVERY_CANDIDATE;
     if (!retained_frame_can_wait_for_verification(
