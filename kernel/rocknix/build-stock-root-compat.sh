@@ -499,6 +499,7 @@ build_bird_local_binary() {
 		--output "$OUTPUT/card/bird/$BIRD_LOCAL_NAME"
 }
 build_bird_local_binary final-launcher bird-launcher
+build_bird_local_binary bird-policy-check bird-policy-check
 build_bird_local_binary bird-pidwait bird-pidwait
 build_bird_local_binary bird-fixed-controls bird-fixed-controls
 build_bird_local_binary bird-mpv-controls bird-mpv-controls
@@ -949,7 +950,7 @@ fi
 grep -Fq 'system_busybox chmod 0644' \
 	"$OUTPUT/card/mount-storage.sh" || \
 	fail 'SYSTEM BusyBox data-mode transaction missing'
-grep -Fq 'cp -f /flash/bird/bird-swap.conf /storage/.config/swap.conf' \
+grep -Fq 'ensure_policy /flash/bird/bird-swap.conf /storage/.config/swap.conf' \
 	"$OUTPUT/card/mount-storage.sh" || \
 	fail 'mutable ROCKNIX memory policy publication missing'
 if grep -Fq '"/storage/bird-data/Bird/state/$FILE"' \

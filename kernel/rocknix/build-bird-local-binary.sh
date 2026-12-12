@@ -25,7 +25,7 @@ usage:
 COMPONENT is one of:
   final-launcher early-launcher bird-pidwait bird-powerstate
   bird-fixed-controls bird-mpv-controls bird-input-tester
-  bird-card-keys bird-fat-check
+  bird-card-keys bird-fat-check bird-policy-check
 EOF
 }
 
@@ -108,6 +108,8 @@ print_contract() {
 				"$LAUNCHER_PROFILE_MODE" "$FINAL_LAUNCHER_COMPILE"
 			printf 'final-launcher-link\t%s\t%s\n' \
 				"$LAUNCHER_PROFILE_MODE" "$LAUNCHER_LINK"
+			printf 'bird-policy-check-compile\trelease\t%s -c kernel/rocknix/stock-root/bird-policy-check.c\n' \
+				"$SMALL_COMPILE"
 			printf 'bird-pidwait-compile\trelease\t%s -c launcher/bird-pidwait.c\n' \
 				"$SMALL_COMPILE"
 			printf 'bird-fixed-controls-compile\trelease\t%s -I launcher -c kernel/rocknix/stock-root/bird-fixed-controls.c\n' \
@@ -224,6 +226,11 @@ compile_worker() {
 	OUTPUT_PATH=$3
 	INCLUDE_LAUNCHER=0
 	case "$COMPONENT" in
+		bird-policy-check)
+			SOURCE_PATH=$ROOT/kernel/rocknix/stock-root/bird-policy-check.c
+			STATIC_ERROR='policy checker is not static AArch64'
+			INTERP_ERROR='policy checker unexpectedly has an interpreter'
+			;;
 		bird-pidwait)
 			SOURCE_PATH=$ROOT/launcher/bird-pidwait.c
 			STATIC_ERROR='pid waiter is not static AArch64'
@@ -309,7 +316,7 @@ case "$1" in
 esac
 
 case "$COMPONENT" in
-	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-card-keys|bird-fat-check) ;;
+	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-card-keys|bird-fat-check|bird-policy-check) ;;
 	*) fail "unknown Bird local binary component: $COMPONENT" ;;
 esac
 [ -n "$OBJECT" ] && [ -n "$OUTPUT" ] || fail 'empty object or output path'

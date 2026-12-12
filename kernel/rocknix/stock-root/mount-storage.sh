@@ -21,7 +21,7 @@ SUSPEND_CONFIG=/storage/.config/system/configs/system.cfg
 SUSPEND_SLEEP_CONFIG=/storage/.config/sleep.conf.d/sleep.conf
 FIXED_SLEEP_CONFIG=/flash/bird/bird-sleep.conf
 FIXED_SUSPEND_POLICY=/flash/bird/bird-suspend-policy.generated.sh
-# This binary needs libm even for cmp and chmod. Before switch_root
+# This binary needs libm even for chmod. Before switch_root
 # the loader still searches the smaller initramfs. Use the matching
 # SYSTEM libraries for this child only, leaving PID 1's environment alone.
 SYSTEM_BUSYBOX=/sysroot/usr/bin/busybox
@@ -113,35 +113,24 @@ else
 	fi
 fi
 
+# A configured card should never need to load SYSTEM BusyBox or dirty the
+# storage image for these two files. Repair with the original SYSTEM tools
+# when the static comparison fails, including on the first boot.
+ensure_policy() {
+	/flash/bird/bird-policy-check "$1" "$2" && return 0
+	[ ! -d "$2" ] || return 1
+	system_busybox rm -f "$2.bird-new" || return 1
+	system_busybox cp -f "$1" "$2.bird-new" &&
+		system_busybox chmod 0644 "$2.bird-new" &&
+		system_busybox mv -f "$2.bird-new" "$2" || {
+			system_busybox rm -f "$2.bird-new"
+			return 1
+		}
+}
+
 [ -d "${SUSPEND_SLEEP_CONFIG%/*}" ] || \
 	mkdir -p "${SUSPEND_SLEEP_CONFIG%/*}"
-for FIXED_POLICY in "$FIXED_SLEEP_CONFIG:$SUSPEND_SLEEP_CONFIG"; do
-	POLICY_SOURCE=${FIXED_POLICY%%:*}
-	POLICY_TARGET=${FIXED_POLICY#*:}
-	POLICY_TEMP=$POLICY_TARGET.bird-new
-	POLICY_MODE=
-	if system_busybox cmp -s "$POLICY_SOURCE" "$POLICY_TARGET"; then
-		# The exact BusyBox stat -t record is: path, bytes, blocks, hex mode,
-		# followed by ownership/device fields. 0x81a4 is a regular 0644 file.
-		POLICY_MODE=$(system_busybox stat -t "$POLICY_TARGET" 2>/dev/null ||
-			printf '')
-		POLICY_MODE=${POLICY_MODE#* }
-		POLICY_MODE=${POLICY_MODE#* }
-		POLICY_MODE=${POLICY_MODE#* }
-		POLICY_MODE=${POLICY_MODE%% *}
-	fi
-	if [ "$POLICY_MODE" = 81a4 ]; then
-		:
-	else
-		system_busybox rm -f "$POLICY_TEMP" || return 1
-		system_busybox cp -f "$POLICY_SOURCE" "$POLICY_TEMP" &&
-			system_busybox chmod 0644 "$POLICY_TEMP" &&
-			system_busybox mv -f "$POLICY_TEMP" "$POLICY_TARGET" || {
-				system_busybox rm -f "$POLICY_TEMP"
-				return 1
-			}
-	fi
-done
+ensure_policy "$FIXED_SLEEP_CONFIG" "$SUSPEND_SLEEP_CONFIG" || return 1
 
 # common/001-setup invokes a broad stock-config recovery when either of these
 # application prerequisites is absent. Seed only the missing file now, after
@@ -232,12 +221,7 @@ printf 'bird-init step=storage_services\n' >/dev/kmsg || :
 # mounted for the complete final-root session. Immutable Bird executables and
 # provider data run directly from that release. Keep only ROCKNIX's writable
 # memory-manager policy in its established storage namespace.
-cp -f /flash/bird/bird-swap.conf /storage/.config/swap.conf || return 1
-
-# The exact initramfs BusyBox has no chmod applet. Use the already-mounted
-# pinned final-root BusyBox to normalize only that mutable data file.
-system_busybox chmod 0644 \
-	/storage/.config/swap.conf || return 1
+ensure_policy /flash/bird/bird-swap.conf /storage/.config/swap.conf || return 1
 
 # Verify the remaining mutable capability after the mode transaction.
 [ -f /storage/.config/swap.conf ] && \

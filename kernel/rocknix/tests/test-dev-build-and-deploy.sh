@@ -394,7 +394,7 @@ path.write_text(text)
 PY
 	cp -p "$REPO/kernel/rocknix/stock-root/post-flash.sh" "$RELEASE_ROOT/post-flash.sh"
 	cp -p "$REPO/kernel/rocknix/stock-root/mount-storage.sh" "$RELEASE_ROOT/mount-storage.sh"
-	for NAME in bird-launcher bird-input-tester bird-pidwait bird-powerstate bird-fixed-controls bird-mpv-controls; do
+	for NAME in bird-launcher bird-input-tester bird-policy-check bird-pidwait bird-powerstate bird-fixed-controls bird-mpv-controls; do
 		printf '%s %s\n' "$NAME" "$RELEASE_ID" >"$RELEASE_ROOT/bird/$NAME"
 		chmod 0755 "$RELEASE_ROOT/bird/$NAME"
 	done
@@ -402,7 +402,7 @@ PY
 	printf 'frame pixels %s\n' "$RELEASE_ID" >"$RELEASE_ROOT/bird/launcher-base.xrgb"
 	find "$RELEASE_ROOT" -type f -exec chmod 0644 {} +
 	chmod 0755 "$RELEASE_ROOT/post-flash.sh" "$RELEASE_ROOT/mount-storage.sh" \
-		"$RELEASE_ROOT/bird/bird-launcher" "$RELEASE_ROOT/bird/bird-pidwait" \
+		"$RELEASE_ROOT/bird/bird-launcher" "$RELEASE_ROOT/bird/bird-policy-check" "$RELEASE_ROOT/bird/bird-pidwait" \
 		"$RELEASE_ROOT/bird/bird-input-tester" \
 		"$RELEASE_ROOT/bird/bird-powerstate" "$RELEASE_ROOT/bird/bird-fixed-controls" \
 		"$RELEASE_ROOT/bird/bird-mpv-controls"
@@ -415,7 +415,7 @@ PY
 create_build_fixture() {
 	VERSION=${1:-one}
 	mkdir -p "$BUILD_FIXTURE/bird"
-	for NAME in bird-launcher bird-input-tester bird-pidwait bird-powerstate bird-fixed-controls bird-mpv-controls; do
+	for NAME in bird-launcher bird-input-tester bird-policy-check bird-pidwait bird-powerstate bird-fixed-controls bird-mpv-controls; do
 		printf 'fixture %s %s\n' "$NAME" "$VERSION" >"$BUILD_FIXTURE/bird/$NAME"
 	done
 	python3 "$REPO/firmware/generate-launcher-bootlogo.py" \

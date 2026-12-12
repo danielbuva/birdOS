@@ -18,6 +18,37 @@ SWAP_POLICY=$ROOT/kernel/rocknix/stock-root/bird-swap.conf
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-mount-storage.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 
+CHECK=$TMP/bird-policy-check
+"${CC:-cc}" -DBIRD_POLICY_CHECK_HOST -Wall -Wextra -Werror \
+	"$ROOT/kernel/rocknix/stock-root/bird-policy-check.c" -o "$CHECK"
+# Refuse non-regular copies, truncation, appended data, same-size damage,
+# and stale mode even when every byte matches.
+CANDIDATE=$TMP/check.conf
+cp "$SWAP_POLICY" "$CANDIDATE"
+chmod 0644 "$CANDIDATE"
+"$CHECK" "$SWAP_POLICY" "$CANDIDATE"
+reject_copy() {
+	if "$CHECK" "$SWAP_POLICY" "$1"; then
+		printf 'accepted invalid copy: %s\n' "$1" >&2
+		exit 1
+	fi
+}
+chmod 0600 "$CANDIDATE"
+reject_copy "$CANDIDATE"
+chmod 0644 "$CANDIDATE"
+printf 'X' | dd of="$CANDIDATE" bs=1 count=1 conv=notrunc 2>/dev/null
+reject_copy "$CANDIDATE"
+cat "$SWAP_POLICY" "$SWAP_POLICY" >"$CANDIDATE"
+reject_copy "$CANDIDATE"
+head -c 40 "$SWAP_POLICY" >"$CANDIDATE"
+reject_copy "$CANDIDATE"
+reject_copy "$TMP"
+reject_copy "$TMP/missing"
+ln -s "$SWAP_POLICY" "$TMP/link"
+reject_copy "$TMP/link"
+mkfifo "$TMP/fifo"
+reject_copy "$TMP/fifo"
+
 PREFIX_RAW=$TMP/mount-storage-prefix-raw.sh
 PREFIX=$TMP/mount-storage-prefix.sh
 awk '
@@ -30,6 +61,7 @@ sed \
 	-e 's#^SUSPEND_SLEEP_CONFIG=.*#SUSPEND_SLEEP_CONFIG=$TEST_SLEEP_CONFIG#' \
 	-e 's#^FIXED_SLEEP_CONFIG=.*#FIXED_SLEEP_CONFIG=$TEST_FIXED_SLEEP_CONFIG#' \
 	-e 's#^FIXED_SUSPEND_POLICY=.*#FIXED_SUSPEND_POLICY=$TEST_FIXED_SUSPEND_POLICY#' \
+	-e 's#/flash/bird/bird-policy-check#"$CHECK"#' \
 	-e 's#^SYSTEM_BUSYBOX=.*#SYSTEM_BUSYBOX=$TEST_SYSTEM_BUSYBOX#' \
 	-e 's#^RETROARCH_CONFIG_DIR=.*#RETROARCH_CONFIG_DIR=$TEST_RETROARCH_CONFIG_DIR#' \
 	-e 's#^FIXED_RETROARCH_CONFIG_DIR=.*#FIXED_RETROARCH_CONFIG_DIR=$TEST_FIXED_RETROARCH_CONFIG_DIR#' \
@@ -79,7 +111,7 @@ if grep -Fq 'chmod 0755' "$MOUNT_STORAGE"; then
 	exit 1
 fi
 grep -Fq 'system_busybox chmod 0644' "$MOUNT_STORAGE"
-grep -Fq 'cp -f /flash/bird/bird-swap.conf /storage/.config/swap.conf' \
+grep -Fq 'ensure_policy /flash/bird/bird-swap.conf /storage/.config/swap.conf' \
 	"$MOUNT_STORAGE"
 if grep -Fq '"/storage/.config/bird/$FILE"' "$MOUNT_STORAGE"; then
 	printf '%s\n' 'immutable final-root publication remained' >&2
@@ -216,22 +248,10 @@ APPLET=$1
 shift
 case "$APPLET" in
 	awk) exec /usr/bin/awk "$@" ;;
-	cmp) exec /usr/bin/cmp "$@" ;;
 	cp) exec /bin/cp "$@" ;;
 	chmod) exec /bin/chmod "$@" ;;
 	mv) exec /bin/mv "$@" ;;
 	rm) exec /bin/rm "$@" ;;
-	stat)
-		[ "$1" = -t ] || exit 2
-		MODE=$(/usr/bin/stat -c %a "$2" 2>/dev/null || /usr/bin/stat -f %Lp "$2") || exit 1
-		case "$MODE" in
-			644) HEX_MODE=81a4 ;;
-			600) HEX_MODE=8180 ;;
-			755) HEX_MODE=81ed ;;
-			*) exit 2 ;;
-		esac
-		printf '%s 0 0 %s 0 0 0 0\n' "$2" "$HEX_MODE"
-		;;
 	*) exit 2 ;;
 esac
 EOF
@@ -352,15 +372,13 @@ done
 grep -q '^awk ' "$POLICY_EVENTS"
 [ "$(grep -c '^chmod 0644 ' "$POLICY_EVENTS")" -eq 2 ]
 
-# The accepted policy causes no configuration or file-copy write on the next
-# boot; only the sleep-policy read-only comparison and mode read remain.
+# No SYSTEM applet should run on an already-configured card.
 cp "$TEST_SUSPEND_CONFIG" "$TMP/system.cfg.accepted"
 : >"$POLICY_EVENTS"
 run_prefix
 [ "$STATUS" -eq 0 ]
 cmp "$TMP/system.cfg.accepted" "$TEST_SUSPEND_CONFIG"
-[ "$(grep -c '^cmp -s ' "$POLICY_EVENTS")" -eq 1 ]
-! grep -Eq '^(awk|cp|chmod|mv|rm) ' "$POLICY_EVENTS"
+[ ! -s "$POLICY_EVENTS" ]
 
 # Missing accepted-state directories retain the original repair behavior, but
 # existing directories no longer launch two unconditional mkdir children.
@@ -434,14 +452,12 @@ cmp "$TMP/expected-bind-failure" "$EVENTS"
 # Execute the exact remaining mutable-policy publication block against a
 # temporary ext4-like tree. Immutable programs and provider data must stay at
 # their verified release paths and never appear in the writable destination.
-# The swap transaction uses the same child-scoped library path as policy setup.
-sed -n '/^system_busybox() {$/,/^}$/p' "$MOUNT_STORAGE" >"$TMP/system-busybox.sh"
-. "$TMP/system-busybox.sh"
+# Use the same ensure_policy and system_busybox functions sourced above.
 COPY_BLOCK_RAW=$TMP/runtime-copy-raw.sh
 COPY_BLOCK=$TMP/runtime-copy.sh
 awk '
 	/^# The selected release is verified before \/flash\/bird is published/ { copy=1 }
-	/^# Replace the generic partition scanner/ { exit }
+	/^# The manifest-bound hermetic SYSTEM/ { exit }
 	copy { print }
 ' "$MOUNT_STORAGE" >"$COPY_BLOCK_RAW"
 sed -e 's#>/dev/kmsg#>>"$TMP/storage-kmsg"#g' \
@@ -465,8 +481,11 @@ printf '%s\n' 'fixture swap' >"$SOURCE_BIRD/bird-swap.conf"
 cat >"$SYSTEM_BUSYBOX" <<'EOF'
 #!/bin/bash
 [ "${LD_LIBRARY_PATH:-}" = /sysroot/usr/lib ] || exit 99
-printf '%s\n' "$*" >>"$MODE_EVENTS"
-[ "$1" = chmod ] || exit 2
+case "$1" in
+	rm|cp|mv) applet=$1; shift; exec "/bin/$applet" "$@" ;;
+	chmod) printf '%s\n' "$*" >>"$MODE_EVENTS" ;;
+	*) exit 2 ;;
+esac
 shift
 case "${CHMOD_BEHAVIOR:-apply}" in
 	apply) exec /bin/chmod "$@" ;;
@@ -492,7 +511,7 @@ set -e
 [ "$STATUS" -eq 0 ]
 [ ! -e "$CHMOD_CALLED" ]
 EXPECTED_MODE_EVENTS=$TMP/expected-mode-events
-printf 'chmod 0644 %s\n' "$DEST_SWAP" >"$EXPECTED_MODE_EVENTS"
+printf 'chmod 0644 %s.bird-new\n' "$DEST_SWAP" >"$EXPECTED_MODE_EVENTS"
 cmp "$EXPECTED_MODE_EVENTS" "$MODE_EVENTS"
 
 file_mode() {
@@ -505,9 +524,14 @@ done
 [ "$(file_mode "$DEST_SWAP")" = 644 ]
 cmp "$SOURCE_BIRD/bird-swap.conf" "$DEST_SWAP"
 
-# A failed final-root chmod must fail the mutable data transaction immediately.
-/bin/rm -rf "$DEST_BIRD" "$DEST_SWAP"
-/bin/mkdir -p "$DEST_BIRD"
+# Matching swap policy stays on the same inode with no applet invocations.
+ln "$DEST_SWAP" "$TMP/swap-original"
+: >"$MODE_EVENTS"
+. "$COPY_BLOCK"
+[ ! -s "$MODE_EVENTS" ]
+[ "$DEST_SWAP" -ef "$TMP/swap-original" ]
+# Failed chmod leaves the original file in place and no partial copy.
+printf 'stale swap\n' >"$DEST_SWAP"
 : >"$MODE_EVENTS"
 CHMOD_BEHAVIOR=fail
 set +e
@@ -518,6 +542,8 @@ set -e
 [ "$STATUS" -eq 1 ]
 [ "$(wc -l <"$MODE_EVENTS" | tr -d ' ')" -eq 1 ]
 [ ! -e "$CHMOD_CALLED" ]
+[ ! -e "$DEST_SWAP.bird-new" ]
+grep -Fxq 'stale swap' "$DEST_SWAP"
 
 # Exercise the exact init-rewrite AWK program against a minimal pinned-init
 # fixture. A failed storage step must enter the fatal wait before any later

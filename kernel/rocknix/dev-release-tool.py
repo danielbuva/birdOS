@@ -516,6 +516,7 @@ COMPONENT_HOST_TESTS: dict[str, tuple[str, ...]] = {
     "selector": ("test-stock-root-build-reproducibility.sh",),
     "post-flash": ("test-post-flash-transactions.sh",),
     "mount-storage": (
+        "test-bird-local-binary.sh",
         "test-stock-root-hwdb.py",
         "test-stock-root-mount-storage.sh",
         "test-stock-root-unit-ordering.sh",
@@ -1858,6 +1859,8 @@ def validate_component_sources(root: pathlib.Path, groups: set[str]) -> None:
         )
     if "launcher" in groups:
         paths.update(launcher_common)
+    if "mount-storage" in groups:
+        paths.update({"kernel/rocknix/build-bird-local-binary.sh", "kernel/rocknix/stock-root/bird-policy-check.c"})
     if "pidwait" in groups:
         paths.update({"kernel/rocknix/build-bird-local-binary.sh", "launcher/bird-pidwait.c"})
     if "powerstate" in groups:
@@ -1994,7 +1997,9 @@ def component_fingerprints(
         ),
         "selector": source_hash(root, ["kernel/rocknix/stock-root/extlinux.conf"], [DEV_RELEASE]),
         "post-flash": source_hash(root, ["kernel/rocknix/stock-root/post-flash.sh"]),
-        "mount-storage": source_hash(root, ["kernel/rocknix/stock-root/mount-storage.sh"]),
+        "mount-storage": source_hash(root, [
+            helper, "kernel/rocknix/stock-root/mount-storage.sh", "kernel/rocknix/stock-root/bird-policy-check.c"
+        ]),
     }
     for name in RUNTIME_FILES:
         result[f"runtime:{name}"] = source_hash(root, [f"kernel/rocknix/stock-root/{name}"], [DEV_RELEASE])
@@ -2061,7 +2066,7 @@ def classify_path(path: str) -> tuple[str, set[str]]:
             {"device-contract", "launcher", "fixed-controls", "mpv-controls", "input-tester", "early-initramfs", "runtime:bird-suspend-policy.generated.sh", "runtime:bird-sleep.conf"},
         )
     if path == "kernel/rocknix/build-bird-local-binary.sh":
-        return ("supported", {"launcher", "pidwait", "powerstate", "fixed-controls", "mpv-controls", "input-tester", "early-initramfs"})
+        return ("supported", {"launcher", "mount-storage", "pidwait", "powerstate", "fixed-controls", "mpv-controls", "input-tester", "early-initramfs"})
     if path == "launcher/bird-pidwait.c":
         return ("supported", {"pidwait"})
     if path == "launcher/bird-powerstate.c":
@@ -2094,7 +2099,7 @@ def classify_path(path: str) -> tuple[str, set[str]]:
         return ("supported", {"selector"})
     if path == "kernel/rocknix/stock-root/post-flash.sh":
         return ("supported", {"post-flash"})
-    if path == "kernel/rocknix/stock-root/mount-storage.sh":
+    if path in {"kernel/rocknix/stock-root/mount-storage.sh", "kernel/rocknix/stock-root/bird-policy-check.c"}:
         return ("supported", {"mount-storage"})
     prefix = "kernel/rocknix/stock-root/"
     if path.startswith(prefix):
@@ -2400,6 +2405,7 @@ def prepare_outputs(
     if "launcher" in groups:
         build_binary("final-launcher", "bird/bird-launcher")
     for group, component, relative in (
+        ("mount-storage", "bird-policy-check", "bird/bird-policy-check"),
         ("pidwait", "bird-pidwait", "bird/bird-pidwait"),
         ("powerstate", "bird-powerstate", "bird/bird-powerstate"),
         ("fixed-controls", "bird-fixed-controls", "bird/bird-fixed-controls"),
