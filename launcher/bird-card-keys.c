@@ -1,6 +1,6 @@
 /*
- * Succeed only while L2 and R2 are both held on the fixed H700 gamepad.
- * The initramfs uses this once per boot to offer USB card mode.
+ * With no arguments, succeed only while L2 and R2 are both held on the
+ * fixed H700 gamepad. --volume-down is the earlier recovery key check.
  *
  * Freestanding AArch64 Linux. The joypad driver samples every button when the
  * device is opened, so EVIOCGKEY reports buttons held since power-on.
@@ -15,7 +15,9 @@ typedef unsigned short u16;
 #define O_RDONLY 0
 #define O_NONBLOCK 04000
 #define EVIOCGID 0x80084502UL
+#define EVIOCGNAME_32 0x80204506UL
 #define EVIOCGKEY_768 0x80604518UL
+#define KEY_VOLUMEDOWN 114
 #define BTN_TL2 312
 #define BTN_TR2 313
 
@@ -46,6 +48,29 @@ static void sys_exit(int status) {
 
 static int held(const u8 *keys, int code) {
     return (keys[code / 8] >> (code % 8)) & 1;
+}
+
+static int same(const char *a, const char *b) {
+    while (*a && *a == *b) { ++a; ++b; }
+    return *a == *b;
+}
+
+/* PID 1 reads the pipe until EOF. Publish one complete sample and close
+ * stdout before releasing evdev, whose last close can wait for two RCU
+ * grace periods. Silence means the caller must use its ordinary query. */
+static int volume_down(void) {
+    char name[32];
+    u8 keys[96];
+    long fd = syscall4(56, AT_FDCWD, (long)"/dev/input/event2", O_RDONLY | O_NONBLOCK, 0);
+    if (fd < 0) return 1;
+    if (syscall4(29, fd, EVIOCGNAME_32, (long)name, 0) != sizeof("gpio-keys-volume") ||
+        !same(name, "gpio-keys-volume") ||
+        syscall4(29, fd, EVIOCGKEY_768, (long)keys, 0) <= KEY_VOLUMEDOWN / 8)
+        return 1;
+    char result = held(keys, KEY_VOLUMEDOWN) ? '1' : '0';
+    long written = syscall4(64, 1, (long)&result, 1, 0);
+    syscall4(57, 1, 0, 0, 0);
+    return written == 1 ? 0 : 1;
 }
 
 /* 1: both held, 0: the gamepad says no, -1: not the gamepad. */
@@ -79,8 +104,13 @@ static int probe(int event) {
     return result;
 }
 
-static void start_c(void) __attribute__((used, noinline, noreturn));
-static void start_c(void) {
+static void start_c(const long *stack) __attribute__((used, noinline, noreturn));
+static void start_c(const long *stack) {
+    if (stack[0] != 1) {
+        if (stack[0] == 2 && same((const char *)stack[2], "--volume-down"))
+            sys_exit(volume_down());
+        sys_exit(1);
+    }
     int result = probe((int)BIRD_DEVICE_INPUT_PREFERRED_EVENT);
     int event;
     for (event = 0; result < 0 && event < (int)BIRD_DEVICE_INPUT_SCAN_COUNT; event++)
@@ -91,5 +121,5 @@ static void start_c(void) {
 }
 
 __attribute__((naked, noreturn)) void _start(void) {
-    __asm__ volatile("b start_c\n");
+    __asm__ volatile("mov x0, sp\nb start_c\n");
 }

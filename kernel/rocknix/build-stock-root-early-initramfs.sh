@@ -351,6 +351,13 @@ awk '
 		print "  if [ ! -e /dev/input/event5 ] &&"
 		print "     IFS= read -r BIRD_KEY_NAME </sys/class/input/event2/device/name &&"
 		print "     [ \"$BIRD_KEY_NAME\" = gpio-keys-volume ]; then"
+		# Ash waits for the sample pipe, leaving evdev close to the
+		# worker. An absent or invalid sample falls through to evtest.
+		print "    if [ \"$1\" = 114 ]; then"
+		print "      case \"$(/opt/bird/bird-card-keys --volume-down &)\" in"
+		print "        1) return 0 ;; 0) return 1 ;;"
+		print "      esac"
+		print "    fi"
 		print "    evtest --query /dev/input/event2 EV_KEY \"$1\""
 		print "    case $? in 10) return 0 ;; 0) return 1 ;; esac"
 		print "  fi"

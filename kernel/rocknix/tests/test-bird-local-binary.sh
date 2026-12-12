@@ -200,6 +200,59 @@ for COMPONENT in bird-early-fifo bird-card-keys bird-wait-tf1 bird-sha256 bird-p
 		fail "$COMPONENT output is not byte-identical to the previous recipe"
 done
 
+# Exercise the real recovery sample with fixture syscalls. A short read,
+# wrong device or failed ioctl must not publish either key state.
+cat >"$TMP/volume.c" <<'EOF'
+#include <assert.h>
+#include <string.h>
+static long syscall4(long, long, long, long, long);
+EOF
+sed '/^static long syscall4(/,/^}/d; /^static void start_c(/,$d' \
+	"$ROOT/launcher/bird-card-keys.c" >>"$TMP/volume.c"
+cat >>"$TMP/volume.c" <<'EOF'
+static const char *device = "gpio-keys-volume";
+static int bytes = 96, bit, output, closed;
+static long syscall4(long nr, long a, long b, long c, long d) {
+    if (nr == 56) {
+        assert(!strcmp((const char *)b, "/dev/input/event2"));
+        return 3;
+    }
+    if (nr == 29 && a == 3 && b == EVIOCGNAME_32) {
+        strcpy((char *)c, device);
+        return strlen(device) + 1;
+    }
+    if (nr == 29 && a == 3 && b == EVIOCGKEY_768) {
+        memset((void *)c, 0, 96);
+        ((u8 *)c)[bit/8] = 1 << (bit%8);
+        return bytes;
+    }
+    if (nr == 64 && a == 1 && c == 1 && !output && !closed) {
+        output = *(const char *)b;
+        return 1;
+    }
+    assert(nr == 57 && a == 1 && output && !closed);
+    closed = 1;
+    return 0;
+}
+int main(void) {
+    bit = 115;
+    assert(!volume_down() && output == '0' && closed);
+    output = closed = 0;
+    bit = 114;
+    assert(!volume_down() && output == '1' && closed);
+    output = closed = 0;
+    bytes = 14;
+    assert(volume_down() && !output);
+    bytes = -1;
+    assert(volume_down() && !output);
+    bytes = 96;
+    device = "gpio-keys-other!";
+    assert(volume_down() && !output);
+}
+EOF
+"$CLANG" -I "$ROOT/launcher" "$TMP/volume.c" -o "$TMP/volume"
+"$TMP/volume"
+
 # Exercise the actual freestanding worker and the Tier 1 AF_ALG implementation.
 # Seven descriptors allow stdio, two sockets and only the current and next files.
 IMAGE=$ROOT/kernel/work/rocknix-source-trim1-prescan-a/build/Image
@@ -221,6 +274,8 @@ set -eu
 cd /
 # Background ash jobs need /dev/null. No gamepad in this guest.
 /usr/bin/busybox mount -t devtmpfs devtmpfs /dev
+[ -z "$(/keys --volume-down &)" ]
+if /keys --volume-down; then exit 1; fi
 /keys &
 pid=$!
 actual=$(ulimit -n 7 && exec /worker {' '.join(names)})

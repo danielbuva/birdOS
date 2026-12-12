@@ -397,8 +397,13 @@ mkdir "$PAYLOAD/input"
 touch "$PAYLOAD/input/event0" "$PAYLOAD/input/event2" "$PAYLOAD/input/event4"
 printf '%s\n' gpio-keys-volume >"$PAYLOAD/name"
 sed -n '/^is_key_pressed() {/,/^}/p' "$PAYLOAD/init" |
-    sed "s|/sys/class/input/event2/device/name|$PAYLOAD/name|g; s|/dev/input/|$PAYLOAD/input/|g" >"$PAYLOAD/keys"
+    sed "s|/sys/class/input/event2/device/name|$PAYLOAD/name|g; s|/dev/input/|$PAYLOAD/input/|g; s|/opt/bird/bird-card-keys|volume_sample|g" >"$PAYLOAD/keys"
 . "$PAYLOAD/keys"
+volume_sample() {
+    [ "$1" = --volume-down ] || return 1
+    echo sample >>"$PAYLOAD/calls"
+    printf '%s' "$SAMPLE"
+}
 evtest() {
     [ "$1" = --query ] && [ "$3" = EV_KEY ] || fail 'invalid evtest arguments'
     printf '%s/%s\n' "${2##*/}" "$4" >>"$PAYLOAD/calls"
@@ -416,10 +421,17 @@ check_keys() {
     [ "$result" = "$3" ] || fail "unexpected recovery key status $result"
     [ "$(paste -sd ' ' "$PAYLOAD/calls")" = "$4" ] || fail 'unexpected recovery queries'
 }
-check_keys 0 114 1 'event2/114'
-check_keys 10 114 0 'event2/114'
+SAMPLE=0
+check_keys 10 114 1 sample
+SAMPLE=1
+check_keys 0 114 0 sample
 check_keys 10 115 0 'event2/115'
-check_keys 1 114 0 'event2/114 event0/114 event2/114 event4/114'
+for SAMPLE in '' invalid 01; do
+    check_keys 0 114 1 'sample event2/114'
+    check_keys 10 114 0 'sample event2/114'
+    check_keys 1 114 0 'sample event2/114 event0/114 event2/114 event4/114'
+done
+SAMPLE=0
 touch "$PAYLOAD/input/event5"
 check_keys 0 114 0 'event0/114 event2/114 event4/114'
 rm "$PAYLOAD/input/event5"
