@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""Assemble a lab image in new regular files only. No raw device access."""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+
+from FATtools import Volume, mkfat
+
+from layout import geometry, tables, STORAGE
+from payload import prepare, ROOT, run, ENV, digest
+
+MB = 1 << 20
+
+
+def linux(work, script):
+    run("docker", "run", "--rm", "--network", "none", "-v", f"{work}:/work",
+        "-w", "/work", "bird-local-fs-check:1", "sh", "-ec", script)
+
+
+class DataImage:
+    """FATtools stream limited to one freshly created sparse file."""
+    mode = "r+b"
+    mbr = None
+
+    def __init__(self, stream, size):
+        self.stream = stream
+        self.size = stream.truncate(size)
+        self.end = 0
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+    def read(self, n):
+        return bytearray(self.stream.read(n))
+
+    def write(self, buf):
+        self.end = max(self.end, self.tell()+len(buf))
+        if self.end > self.size:
+            raise ValueError("exFAT overflow")
+        return self.stream.write(buf)
+
+
+def fill(volume, tree, verify=False):
+    for path in sorted(tree.iterdir()):
+        if path.is_symlink():
+            raise ValueError("invalid staging link")
+        if path.is_dir():
+            sub = volume.opendir(path.name) if verify else volume.mkdir(path.name)
+            if not sub:
+                raise ValueError(path)
+            fill(sub, path, verify)
+        elif verify:
+            handle = volume.open(path.name)
+            h = hashlib.sha256()
+            while chunk := handle.read(MB):
+                h.update(chunk)
+            if h.hexdigest() != digest(path):
+                raise ValueError(f"exFAT readback failed for {path}")
+            handle.close()
+        else:
+            handle = volume.create(path.name)
+            with path.open("rb") as src:
+                while chunk := src.read(MB):
+                    handle.write(chunk)
+            handle.close()
+
+
+def exfat(work, data):
+    with (work/"data.img").open("x+b") as f:
+        disk = DataImage(f, data.length*512)
+        if mkfat.exfat_mkfs(disk, disk.size, params={}):
+            raise ValueError("cannot format DATA")
+        root = Volume.openvolume(disk)
+        root.label("BIRD-DATA")
+        fill(root, work/"data")
+        root.close()
+        # Set the actual partition offset in both copies of the boot region.
+        disk.seek(0)
+        block = disk.read(11*512)
+        struct.pack_into("<Q", block, 64, data.start)
+        checksum = 0
+        for i, byte in enumerate(block):
+            if i not in (106, 107, 112):
+                checksum = ((checksum >> 1) + ((checksum & 1) << 31) + byte) & 0xffffffff
+        disk.seek(0)
+        disk.write((block + struct.pack("<I", checksum)*128)*2)
+        root = Volume.openvolume(disk)
+        if root.label() != "BIRD-DATA":
+            raise ValueError("wrong volume label")
+        fill(root, work/"data", True)
+        root.close()
+        return (disk.end+MB-1)//MB*MB
+
+
+def transfer(image, sector, src, size):
+    start = sector*512
+    image.seek(start)
+    expected = hashlib.sha256()
+    with src.open("rb") as source:
+        left = size
+        while left:
+            data = source.read(min(left, MB))
+            if not data:
+                raise ValueError("short source")
+            image.write(data)
+            expected.update(data)
+            left -= len(data)
+    image.seek(start)
+    actual = hashlib.sha256()
+    for offset in range(0, size, MB):
+        actual.update(image.read(min(MB, size-offset)))
+    if expected.digest() != actual.digest():
+        raise ValueError("image readback failed")
+
+
+def assemble(args, work):
+    parts = geometry(args.layout, args.sectors)
+    seed = args.storage
+    system = args.system
+    release = prepare(args.build, system, seed, work, parts)
+    data = work/"data"
+    for folder in ("Bird/log", "Bird/state", "Bird/runtime", "ROMS/bios",
+                   "ROMS/Ports", "MEDIA/LISTEN", "MEDIA/READ", "MEDIA/WATCH"):
+        (data/folder).mkdir(parents=True, exist_ok=True)
+    (data/"Bird/namespace-v1.tsv").write_text("revision\tbird-canonical-namespace-v1\nstate\tcommitted\n")
+    (data/"Bird/layout").write_text(f"bird-layout-v1-{args.layout}\n")
+    if args.usb_public_key:
+        key = args.usb_public_key.read_bytes()
+        if not key.startswith(b"ssh-ed25519 ") or len(key.splitlines()) != 1:
+            raise ValueError("expected a single developer public key")
+        (data/"Bird/dev").mkdir()
+        (data/"Bird/dev/authorized_keys").write_bytes(key)
+    if args.game:
+        if args.game.suffix.lower() != ".gb":
+            raise ValueError("expected an uncompressed GB test game")
+        (data/"ROMS/GB").mkdir()
+        shutil.copyfile(args.game, data/"ROMS/GB"/args.game.name)
+        run(sys.executable, ROOT/"bird-library-index.py", "--no-normalize", data)
+    if args.layout == "A":
+        runtime = data/"Bird/runtime"/release
+        runtime.mkdir()
+        shutil.copyfile(system, runtime/"ROCKNIX-SYSTEM")
+        shutil.copyfile(seed, data/STORAGE)
+    else:
+        if system.stat().st_size > parts["SYSTEM"].length*512:
+            raise ValueError("SYSTEM does not fit")
+        if args.layout == "C":
+            seed = work/"storage.ext4"
+            shutil.copyfile(args.storage, seed)
+            with seed.open("r+b") as f:
+                f.truncate(parts["STORAGE"].length*512)
+            run("e2fsck", "-fp", seed, env=ENV)
+            run("resize2fs", seed, env=ENV)
+            run("e2fsck", "-fn", seed, env=ENV)
+    end = exfat(work, parts["DATA"])
+    linux(work, """
+        mformat -i boot.img -C -T 262144 -F -c 2 -H 32768 -v BIRD ::
+        mcopy -i boot.img -s boot/* ::
+        fsck.fat -n boot.img
+        mkdir verify
+        mcopy -i boot.img -s '::*' verify/
+        diff -r boot verify
+        fsck.exfat -n data.img
+    """)
+    target = work/"card.img"
+    with target.open("x+b") as image:
+        image.truncate(args.sectors*512)
+        for sector, block in tables(parts):
+            image.seek(512*sector)
+            image.write(block)
+        loader = work/"uboot.bin"
+        transfer(image, 16, loader, loader.stat().st_size)
+        transfer(image, parts["BIRD"].start, work/"boot.img", 128*MB)
+        if "SYSTEM" in parts:
+            transfer(image, parts["SYSTEM"].start, system, system.stat().st_size)
+            transfer(image, parts["STORAGE"].start, seed, seed.stat().st_size)
+        transfer(image, parts["DATA"].start, work/"data.img", end)
+        prefix = image.tell()
+        image.flush()
+        os.fsync(image.fileno())
+    run("clang", "-DBIRD_FAT_CHECK_HOST", ROOT/"launcher/bird-fat-check.c", "-o", work/"fat-check")
+    run(work/"fat-check", target)
+    linux(work, "sfdisk --verify card.img && sfdisk -l card.img")
+    os.link(target, args.output)
+    print("Verified", args.layout, release, "populated prefix", prefix, "bytes", flush=True)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("layout", choices="ABC")
+    p.add_argument("sectors", type=int)
+    for field in ("build", "system", "storage", "output"):
+        p.add_argument(field, type=Path)
+    p.add_argument("--usb-public-key", type=Path)
+    p.add_argument("--game", type=Path)
+    args = p.parse_args()
+    with tempfile.TemporaryDirectory(dir=args.output.resolve().parent) as directory:
+        assemble(args, Path(directory))

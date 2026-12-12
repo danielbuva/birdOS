@@ -173,6 +173,7 @@ GENERATED_DEVICE_PATHS = {
 }
 
 KNOWN_STANDALONE_HOST_TESTS = {
+    "test-provision.py",
     "test-storage-seed.py",
     "test-arm64-fixed-xor-transform.py",
     "test-bird-initcall-profile.py",
@@ -2024,6 +2025,7 @@ def component_fingerprints(
 # installed U-Boot, and cartridge shelf pack sources (theme.json itself stays
 # a launcher input below).
 HOST_ONLY_PREFIXES = (
+    "kernel/rocknix/provision/",
     "configurator/",
     "site/",
     ".github/",
