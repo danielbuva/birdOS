@@ -241,15 +241,12 @@ CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
 	sh "$ROOT/kernel/rocknix/build-bird-local-binary.sh" \
 	--build early-launcher --object "$OBJECT" --output "$LAUNCHER"
 
-CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
-	sh "$ROOT/kernel/rocknix/build-bird-local-binary.sh" \
-	--build bird-card-keys --object "$WORK/bird-card-keys.o" \
-	--output "$PAYLOAD/opt/bird/bird-card-keys"
-
-CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
-	sh "$ROOT/kernel/rocknix/build-bird-local-binary.sh" \
-	--build bird-fat-check --object "$WORK/bird-fat-check.o" \
-	--output "$PAYLOAD/opt/bird/bird-fat-check"
+for WORKER in bird-early-fifo bird-card-keys bird-fat-check; do
+	CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
+		sh "$ROOT/kernel/rocknix/build-bird-local-binary.sh" \
+		--build "$WORKER" --object "$WORK/$WORKER.o" \
+		--output "$PAYLOAD/opt/bird/$WORKER"
+done
 
 # Inject three fixed calls into the pinned upstream init. Bird starts after the
 # special filesystems exist. After prepare_sysroot moves the complete storage
@@ -544,6 +541,8 @@ cmp "$PAYLOAD/bird-card-update.sh" "$VERIFY/bird-card-update.sh" || \
 	fail 'verified card update changed'
 cmp "$PAYLOAD/bird-card-apply.sh" "$VERIFY/bird-card-apply.sh" || \
 	fail 'verified card apply changed'
+cmp "$PAYLOAD/opt/bird/bird-early-fifo" "$VERIFY/opt/bird/bird-early-fifo" || \
+	fail 'verified early FIFO helper changed'
 cmp "$PAYLOAD/opt/bird/bird-card-keys" "$VERIFY/opt/bird/bird-card-keys" || \
 	fail 'verified card-mode key helper changed'
 cmp "$PAYLOAD/opt/bird/bird-fat-check" "$VERIFY/opt/bird/bird-fat-check" || \

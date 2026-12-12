@@ -115,6 +115,43 @@ sed -n '/bird-early.sh)/s|/bird-early.sh|"$PAYLOAD/hook"|p' "$PAYLOAD/init" >"$P
 )
 [ "$(cat "$PAYLOAD/action")" = start ] && [ -f "$PAYLOAD/continued" ] ||
     fail 'early hook leaked state or terminated init'
+
+# Exercise only the setup branch, with all paths redirected into the fixture.
+sed -n '/^[[:space:]]*if \/opt\/bird\/bird-early-fifo; then$/,/^		fi$/ {
+    s|/opt/bird/bird-early-fifo|fresh_fifo|
+    p
+}' "$ROOT/kernel/rocknix/stock-root/bird-early.sh" >"$PAYLOAD/setup"
+(
+    RUN=$PAYLOAD/run
+    STORAGE_SIGNAL=$RUN/bird-storage-ready
+    STORAGE_MARKER=$RUN/bird-storage-anchor-ready
+    WATCHDOG_DISARM=$RUN/boot-watchdog-disarmed
+    WATCHDOG_PID_FILE=$RUN/boot-watchdog.pid
+    BUSYBOX=applet
+    fresh_fifo() {
+        mkdir "$RUN" 2>/dev/null && mkfifo -m 0600 "$STORAGE_SIGNAL"
+    }
+    applet() {
+        echo "$1" >>"$PAYLOAD/applets"
+        case "$1" in
+            mknod) mkfifo -m "$3" "$4" ;;
+            *) "$@" ;;
+        esac
+    }
+    . "$PAYLOAD/setup"
+    [ "$STORAGE_FIFO" = ready ] && [ -p "$STORAGE_SIGNAL" ] &&
+        [ ! -e "$PAYLOAD/applets" ] || fail 'fresh setup invoked BusyBox'
+    touch "$STORAGE_MARKER" "$WATCHDOG_DISARM" "$WATCHDOG_PID_FILE"
+    . "$PAYLOAD/setup"
+    [ "$STORAGE_FIFO" = ready ] && [ -p "$STORAGE_SIGNAL" ] &&
+        [ ! -e "$WATCHDOG_DISARM" ] && [ ! -e "$WATCHDOG_PID_FILE" ] &&
+        [ ! -e "$STORAGE_MARKER" ] || fail 'stale readiness survived a repeat'
+    mv "$RUN" "$PAYLOAD/old-run"
+    fresh_fifo() { return 1; }
+    . "$PAYLOAD/setup"
+    [ -p "$STORAGE_SIGNAL" ] && [ "$STORAGE_FIFO" = ready ] ||
+        fail 'fallback failed to establish a fresh FIFO'
+)
 if grep -q '^/usr/bin/busybox mkdir -p ' "$PAYLOAD/init"; then
     fail 'mountpoints must come from the overlay'
 fi

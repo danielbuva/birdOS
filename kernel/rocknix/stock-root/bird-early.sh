@@ -33,18 +33,22 @@ set_early_brightness() {
 
 case "${1:-}" in
 	start)
-		# /run is a freshly mounted tmpfs. Only a repeated start can
-		# inherit state, so keep cleanup off the ordinary boot path.
-		if [ -d "$RUN" ]; then
-			$BUSYBOX rm -f "$STORAGE_MARKER" "$STORAGE_SIGNAL" \
-				"$WATCHDOG_DISARM" "$WATCHDOG_PID_FILE"
-		else
-			$BUSYBOX mkdir -p "$RUN"
-		fi
-		if $BUSYBOX mknod -m 0600 "$STORAGE_SIGNAL" p; then
+		# One static child creates the directory and FIFO on fresh tmpfs.
+		# A repeated start or partial setup takes the original cleanup path.
+		if /opt/bird/bird-early-fifo; then
 			STORAGE_FIFO=ready
 		else
-			STORAGE_FIFO=failed
+			if [ -d "$RUN" ]; then
+				$BUSYBOX rm -f "$STORAGE_MARKER" "$STORAGE_SIGNAL" \
+					"$WATCHDOG_DISARM" "$WATCHDOG_PID_FILE"
+			else
+				$BUSYBOX mkdir -p "$RUN"
+			fi
+			if $BUSYBOX mknod -m 0600 "$STORAGE_SIGNAL" p; then
+				STORAGE_FIFO=ready
+			else
+				STORAGE_FIFO=failed
+			fi
 		fi
 		{
 			if [ "$STORAGE_FIFO" != ready ]; then
