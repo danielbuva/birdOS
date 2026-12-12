@@ -51,25 +51,38 @@ trap interrupted HUP INT TERM
 log_uptime 'Bird fixed shutdown save start uptime=' || \
  fail start 72 uptime-read
 
-[ -d "$BACKUP_DIR" ] || fail preflight 73 backup-directory-missing
-[ -s "$SOURCE" ] || fail source-check 74 source-missing-or-empty
+# Source and backup are siblings. Only a missing source needs a separate
+# directory check to distinguish the two preflight failures.
+if [ ! -s "$SOURCE" ]; then
+ [ -d "$BACKUP_DIR" ] || fail preflight 73 backup-directory-missing
+ fail source-check 74 source-missing-or-empty
+fi
 
-if cmp -s "$SOURCE" "$BACKUP" 2>/dev/null; then
- printf 'config stage=compare result=unchanged\n'
- log_uptime 'Bird fixed shutdown save ready uptime=' || \
+if [ -s "$BACKUP" ] && cmp -s "$SOURCE" "$BACKUP" 2>/dev/null; then
+ # Send both lines to the exFAT log in one write on the ordinary path.
+ log_uptime 'config stage=compare result=unchanged
+Bird fixed shutdown save ready uptime=' || {
+  printf 'config stage=compare result=unchanged\n'
   fail ready 75 uptime-read
+ }
  exit 0
 fi
 printf 'config stage=compare result=changed\n'
 
+# Use a regular builtin under noclobber. A failed redirection on the special
+# builtin ':' would terminate a POSIX shell without a subshell. Skip existing
+# non-regular files too, since noclobber alone can still open e.g. a FIFO.
+set -C
 while [ "$TEMP_SUFFIX" -lt 32 ]; do
  CANDIDATE=$TEMP_STEM.$TEMP_SUFFIX
- if (set -C; : >"$CANDIDATE") 2>/dev/null; then
+ if [ ! -e "$CANDIDATE" ] && [ ! -L "$CANDIDATE" ] &&
+    true 2>/dev/null >"$CANDIDATE"; then
   TEMP=$CANDIDATE
   break
  fi
  TEMP_SUFFIX=$((TEMP_SUFFIX + 1))
 done
+set +C
 [ -n "$TEMP" ] || fail temp-create 76 exclusive-suffixes-exhausted
 printf 'config stage=temp-create result=ready path=%s\n' "$TEMP"
 
@@ -78,14 +91,12 @@ if ! cp -p -- "$SOURCE" "$TEMP"; then
 fi
 printf 'config stage=copy result=complete\n'
 
-SOURCE_BYTES=$(wc -c <"$SOURCE") || fail verify 78 source-size-failed
-TEMP_BYTES=$(wc -c <"$TEMP") || fail verify 78 temp-size-failed
-SOURCE_BYTES=$((SOURCE_BYTES + 0))
-TEMP_BYTES=$((TEMP_BYTES + 0))
-if [ "$SOURCE_BYTES" != "$TEMP_BYTES" ] || ! cmp -s "$SOURCE" "$TEMP"; then
+# cmp checks both length and contents. Reject even a matching empty copy if
+# the source was truncated between the preflight and the copy.
+if [ ! -s "$TEMP" ] || ! cmp -s "$SOURCE" "$TEMP"; then
  fail verify 78 byte-mismatch
 fi
-printf 'config stage=verify result=identical bytes=%s\n' "$TEMP_BYTES"
+printf 'config stage=verify result=identical\n'
 
 if sync "$TEMP" 2>/dev/null; then
  printf 'config stage=flush result=complete method=file\n'
@@ -101,7 +112,7 @@ if ! mv -f -- "$TEMP" "$BACKUP"; then
  fail commit 81 rename-failed
 fi
 TEMP=
-printf 'config stage=commit result=complete bytes=%s\n' "$TEMP_BYTES"
+printf 'config stage=commit result=complete\n'
 
 # Persist the directory entry as well as the already-flushed file.  GNU
 # coreutils supports a targeted syncfs through -f; the plain-sync fallback

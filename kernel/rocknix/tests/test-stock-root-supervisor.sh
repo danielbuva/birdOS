@@ -354,13 +354,41 @@ reset_shutdown_case
 grep -Fq 'mode=ordered' "$TMP/shutdown.log"
 
 reset_shutdown_case
-(run_shutdown_case request_reboot) >/dev/null
+(run_shutdown_case request_reboot) >"$TMP/out"
 [ "$(cat "$EVENTS")" = "save bl_power=4
 systemctl --force reboot" ]
+grep -Fxq 'bird reboot requested mode=fast uptime=12.50' "$TMP/out"
+grep -Fxq 'bird reboot dispatch ready uptime=12.50' "$TMP/out"
+reset_shutdown_case
+status=0
+BIRD_TEST_SYSTEMCTL_STATUS=5 run_shutdown_case request_reboot \
+	>"$TMP/out" || status=$?
+[ "$status" -eq 5 ]
+[ "$(cat "$TMP/bl_power")" = 0 ]
+grep -Fxq 'bird reboot dispatch failed result=5; resuming launcher uptime=12.50' "$TMP/out"
 reset_shutdown_case
 : >"$TMP/ordered-shutdown"
 (run_shutdown_case request_reboot) >/dev/null
 [ "$(cat "$EVENTS")" = 'systemctl --no-block start reboot.target' ]
+
+# The shared reader still works without a prefix for non-shutdown callers.
+[ "$(run_shutdown_case uptime_now)" = 12.50 ]
+printf 'truncated' >"$TMP/uptime"
+[ "$(run_shutdown_case uptime_now 'bird test uptime=')" = 'bird test uptime=unknown' ]
+printf '12.50 1.00\n' >"$TMP/uptime"
+
+# Both the benchmark request and the real menu start with these directories
+# on an established card. Bootstrap them once and skip the utility after that.
+sed -n '/^\[ -d \/run\/bird \]/p' "$SUPERVISOR" | \
+	sed "s#/run/bird#$TMP/run#g" >"$TMP/ensure-dirs"
+(
+	LOG_DIR=$TMP/shutdown-log-dir
+	mkdir() { printf 'mkdir\n' >>"$TMP/dir-events"; command mkdir "$@"; }
+	. "$TMP/ensure-dirs"
+	[ -d "$TMP/run" ] && [ -d "$LOG_DIR" ]
+	. "$TMP/ensure-dirs"
+	[ "$(cat "$TMP/dir-events")" = mkdir ]
+)
 
 # Transition boost: full speed for the way in and out, and the configured
 # governor back (in the background) only after a launcher frame.

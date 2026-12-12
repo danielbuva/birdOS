@@ -38,12 +38,10 @@ EARLY_HEALTH_COMMITTED=0
 uptime_now() {
 	local uptime_path=${BIRD_UPTIME_PATH:-/proc/uptime}
 	local uptime_value ignored
-	if [ -r "$uptime_path" ] && \
-		IFS=' ' read -r uptime_value ignored <"$uptime_path"; then
-		printf '%s\n' "$uptime_value"
-	else
-		printf '%s\n' unknown
-	fi
+	[ -r "$uptime_path" ] && \
+		IFS=' ' read -r uptime_value ignored <"$uptime_path" || uptime_value=unknown
+	# A supplied prefix makes each shutdown marker a single log write.
+	printf '%s%s\n' "${1-}" "$uptime_value"
 }
 
 classify_exit_status() {
@@ -85,7 +83,7 @@ case "${1:-}" in
 	--request-reboot) REQUEST_MODE=reboot ;;
 esac
 
-mkdir -p /run/bird "$LOG_DIR"
+[ -d /run/bird ] && [ -d "$LOG_DIR" ] || mkdir -p /run/bird "$LOG_DIR"
 IFS= read -r BOOT_ID_FULL </proc/sys/kernel/random/boot_id || BOOT_ID_FULL=
 BOOT_ID=${BOOT_ID_FULL:0:8}
 [ -n "$BOOT_ID" ] || BOOT_ID=unknown
@@ -206,8 +204,7 @@ transition_settle() {
 request_reboot() {
 	local result
 	select_shutdown_mode
-	printf 'bird reboot requested mode=%s uptime=' "$SHUTDOWN_MODE"
-	uptime_now
+	uptime_now "bird reboot requested mode=$SHUTDOWN_MODE uptime="
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		backlight_power 4
 		transition_boost
@@ -217,14 +214,11 @@ request_reboot() {
 	fi
 	result=$?
 	if [ "$result" -eq 0 ]; then
-		printf 'bird reboot dispatch ready uptime='
-		uptime_now
+		uptime_now 'bird reboot dispatch ready uptime='
 		exit 0
 	fi
 	backlight_power 0
-	printf 'bird reboot dispatch failed result=%s; resuming launcher uptime=' \
-		"$result"
-	uptime_now
+	uptime_now "bird reboot dispatch failed result=$result; resuming launcher uptime="
 	return "$result"
 }
 
@@ -233,11 +227,8 @@ request_poweroff() {
 	select_shutdown_mode
 	# Perceived shutdown ends when the light goes out: do it before any I/O.
 	[ "$SHUTDOWN_MODE" = ordered ] || backlight_power 4
-	{
-		printf 'Bird shutdown requested boot_id=%s mode=%s uptime=' \
-			"$BOOT_ID" "$SHUTDOWN_MODE"
-		uptime_now
-	} >"$SHUTDOWN_LOG"
+	uptime_now "Bird shutdown requested boot_id=$BOOT_ID mode=$SHUTDOWN_MODE uptime=" \
+		>"$SHUTDOWN_LOG"
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		transition_boost
 		fast_poweroff_client
@@ -246,26 +237,20 @@ request_poweroff() {
 	fi
 	result=$?
 	if [ "$result" -eq 0 ]; then
-		{
-			printf 'Bird shutdown dispatch ready boot_id=%s uptime=' "$BOOT_ID"
-			uptime_now
-		} >>"$SHUTDOWN_LOG"
+		uptime_now "Bird shutdown dispatch ready boot_id=$BOOT_ID uptime=" \
+			>>"$SHUTDOWN_LOG"
 		exit 0
 	fi
 	backlight_power 0
-	printf 'Bird shutdown dispatch failed boot_id=%s exit=%s uptime=' \
-		"$BOOT_ID" "$result" >>"$SHUTDOWN_LOG"
-	uptime_now >>"$SHUTDOWN_LOG"
-	printf 'bird shutdown dispatch failed result=%s; resuming launcher uptime=' \
-		"$result"
-	uptime_now
+	uptime_now "Bird shutdown dispatch failed boot_id=$BOOT_ID exit=$result uptime=" \
+		>>"$SHUTDOWN_LOG"
+	uptime_now "bird shutdown dispatch failed result=$result; resuming launcher uptime="
 	return "$result"
 }
 
 if [ -n "$REQUEST_MODE" ]; then
 	exec 2>&1
-	printf 'bird dev request=%s uptime=' "$REQUEST_MODE"
-	uptime_now
+	uptime_now "bird dev request=$REQUEST_MODE uptime="
 	if [ "$REQUEST_MODE" = poweroff ]; then
 		request_poweroff
 	else

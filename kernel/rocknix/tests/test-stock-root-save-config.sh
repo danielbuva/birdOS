@@ -7,7 +7,7 @@
 # Keeping the dispatcher here avoids generating executable helper scripts at
 # runtime.
 case ${0##*/} in
-	cp|mv|sync|mkdir|cut)
+	cp|mv|sync|mkdir|cut|wc|cmp)
 		if [ -n "${BIRD_TEST_CHILD_LOG:-}" ]; then
 			printf '%s\n' "${0##*/}" >>"$BIRD_TEST_CHILD_LOG"
 		fi
@@ -24,12 +24,19 @@ case ${0##*/} in
 				kill -TERM "$PPID"
 				exit 143
 				;;
-			success|corrupt)
+			truncate)
+				# Simulate a writer truncating system.cfg just before cp
+				# reads it. Both files will be empty and match exactly.
+				: >"$BIRD_TEST_SOURCE"
+				exec "$BIRD_TEST_REAL_CP" "$@"
+				;;
+			success|corrupt|same-size)
 				"$BIRD_TEST_REAL_CP" "$@" || exit $?
-				if [ "${BIRD_TEST_COPY_MODE:-success}" = corrupt ]; then
-					for BIRD_TEST_DESTINATION do :; done
-					printf '%s\n' 'fault-injected trailing bytes' >>"$BIRD_TEST_DESTINATION"
-				fi
+				for BIRD_TEST_DESTINATION do :; done
+				case ${BIRD_TEST_COPY_MODE:-success} in
+					corrupt) printf '%s\n' 'fault-injected trailing bytes' >>"$BIRD_TEST_DESTINATION" ;;
+					same-size) printf '%s\n' 'Replacement checkpoint: complete' >"$BIRD_TEST_DESTINATION" ;;
+				esac
 				exit 0
 				;;
 			*)
@@ -45,9 +52,10 @@ case ${0##*/} in
 		exit $?
 		;;
 	sync)
-		if [ "${BIRD_TEST_SYNC_MODE:-success}" = fail ]; then
-			exit 25
-		fi
+		case ${BIRD_TEST_SYNC_MODE:-success} in
+			fail) exit 25 ;;
+			directory-fail) [ -f "${1:-}" ] || exit 25 ;;
+		esac
 		exit 0
 		;;
 	mkdir)
@@ -57,9 +65,11 @@ case ${0##*/} in
 		"$BIRD_TEST_REAL_MKDIR" "$@"
 		exit $?
 		;;
-	cut)
-		# The checkpoint must obtain uptime through the shell builtin. Any cut
-		# launch is an immediate regression, independent of its arguments.
+	cmp)
+		exec "$BIRD_TEST_REAL_CMP" "$@"
+		;;
+	cut|wc)
+		# Uptime uses read and comparison verifies length as well as bytes.
 		exit 27
 		;;
 esac
@@ -79,11 +89,14 @@ ln -s "$SELF" "$MOCK_BIN/mv"
 ln -s "$SELF" "$MOCK_BIN/sync"
 ln -s "$SELF" "$MOCK_BIN/mkdir"
 ln -s "$SELF" "$MOCK_BIN/cut"
+ln -s "$SELF" "$MOCK_BIN/wc"
+ln -s "$SELF" "$MOCK_BIN/cmp"
 
+BIRD_TEST_REAL_CMP=$(command -v cmp)
 BIRD_TEST_REAL_CP=$(command -v cp)
 BIRD_TEST_REAL_MV=$(command -v mv)
 BIRD_TEST_REAL_MKDIR=$(command -v mkdir)
-export BIRD_TEST_REAL_CP BIRD_TEST_REAL_MV BIRD_TEST_REAL_MKDIR
+export BIRD_TEST_REAL_CMP BIRD_TEST_REAL_CP BIRD_TEST_REAL_MV BIRD_TEST_REAL_MKDIR
 
 fail_test() {
 	printf 'save-config test failure: %s\n' "$*" >&2
@@ -150,6 +163,7 @@ run_checkpoint() {
 	MKDIR_MODE=${4:-success}
 	set +e
 	BIRD_TEST_COPY_MODE=$COPY_MODE \
+	BIRD_TEST_SOURCE=$SOURCE_FILE \
 	BIRD_TEST_MOVE_MODE=$MOVE_MODE \
 	BIRD_TEST_SYNC_MODE=$SYNC_MODE \
 	BIRD_TEST_MKDIR_MODE=$MKDIR_MODE \
@@ -185,7 +199,36 @@ assert_log_has "$LOG_FILE" 'Bird fixed shutdown save start uptime=12.50'
 assert_log_has "$LOG_FILE" 'Bird fixed shutdown save ready uptime=12.50'
 assert_child_count mkdir 0
 assert_child_count cut 0
+assert_child_count wc 0
+assert_child_count cmp 2
+[ "$(cat "$CHILD_LOG")" = "$(printf 'cmp\ncp\ncmp\nsync\nmv\nsync\n')" ] ||
+	fail_test 'expected compare, copy, verify, file sync, rename, directory sync'
 assert_no_temporary "$BACKUP_FILE"
+
+# A missing backup needs only the post-copy comparison.
+prepare_case first-save
+rm -f "$BACKUP_FILE"
+run_checkpoint success success success
+[ "$CHECKPOINT_STATUS" -eq 0 ] || fail_test "first save exited $CHECKPOINT_STATUS"
+cmp -s "$EXPECTED_NEW" "$BACKUP_FILE" || fail_test 'first save lost the source'
+assert_child_count cmp 1
+assert_child_count wc 0
+assert_child_count sync 2
+assert_no_temporary "$BACKUP_FILE"
+
+prepare_case missing-directory
+mv "$CONFIG_DIR" "$CASE_DIR/moved"
+run_checkpoint fail fail fail
+[ "$CHECKPOINT_STATUS" -eq 73 ] || fail_test "missing directory exited $CHECKPOINT_STATUS"
+assert_log_has "$LOG_FILE" 'config stage=preflight result=failed reason=backup-directory-missing exit=73'
+[ ! -s "$CHILD_LOG" ] || fail_test 'missing directory launched a child'
+
+prepare_case empty-source
+: >"$SOURCE_FILE"
+run_checkpoint fail fail fail
+assert_failed_checkpoint 74 \
+	'config stage=source-check result=failed reason=source-missing-or-empty exit=74'
+[ ! -s "$CHILD_LOG" ] || fail_test 'empty source launched a child'
 
 # Leftovers from an uncatchable failure or a reused PID must never be opened
 # with truncation. The bounded exclusive loop skips them and commits through a
@@ -195,6 +238,8 @@ printf '%s\n' 'stale-zero' >"$BACKUP_FILE.tmp.test.0"
 printf '%s\n' 'stale-one' >"$BACKUP_FILE.tmp.test.1"
 cp "$BACKUP_FILE.tmp.test.0" "$CASE_DIR/stale-zero.expected"
 cp "$BACKUP_FILE.tmp.test.1" "$CASE_DIR/stale-one.expected"
+ln -s "$CASE_DIR/no-such-file" "$BACKUP_FILE.tmp.test.2"
+mkdir "$BACKUP_FILE.tmp.test.3"
 run_checkpoint success success success
 [ "$CHECKPOINT_STATUS" -eq 0 ] ||
 	fail_test "stale-temporary recovery exited $CHECKPOINT_STATUS"
@@ -204,8 +249,12 @@ cmp -s "$CASE_DIR/stale-zero.expected" "$BACKUP_FILE.tmp.test.0" ||
 	fail_test 'exclusive creation truncated stale suffix zero'
 cmp -s "$CASE_DIR/stale-one.expected" "$BACKUP_FILE.tmp.test.1" ||
 	fail_test 'exclusive creation truncated stale suffix one'
-assert_log_has "$LOG_FILE" "path=$BACKUP_FILE.tmp.test.2"
+[ -L "$BACKUP_FILE.tmp.test.2" ] && [ ! -e "$CASE_DIR/no-such-file" ] ||
+	fail_test 'stale symlink was followed or removed'
+assert_log_has "$LOG_FILE" "path=$BACKUP_FILE.tmp.test.4"
 rm -f "$BACKUP_FILE.tmp.test.0" "$BACKUP_FILE.tmp.test.1"
+rm -f "$BACKUP_FILE.tmp.test.2"
+rmdir "$BACKUP_FILE.tmp.test.3"
 assert_no_temporary "$BACKUP_FILE"
 
 # If all bounded candidates are uncatchable-style leftovers, fail closed and
@@ -230,9 +279,7 @@ while [ "$STALE_SUFFIX" -lt 32 ]; do
 	STALE_SUFFIX=$((STALE_SUFFIX + 1))
 done
 
-# An unchanged source with its normal existing log directory must bypass
-# mkdir, cut, copy, sync, and rename. All five shims are armed or counted so
-# the test measures the three common child launches removed from this path.
+# An unchanged source with its normal existing log directory needs only cmp.
 prepare_case unchanged
 cp "$EXPECTED_OLD" "$SOURCE_FILE"
 run_checkpoint fail fail fail fail
@@ -245,6 +292,7 @@ if grep -Fq 'config stage=temp-create' "$LOG_FILE"; then
 fi
 assert_log_has "$LOG_FILE" 'Bird fixed shutdown save start uptime=12.50'
 assert_log_has "$LOG_FILE" 'Bird fixed shutdown save ready uptime=12.50'
+[ "$(cat "$CHILD_LOG")" = cmp ] || fail_test 'unchanged save should only compare'
 assert_child_count mkdir 0
 assert_child_count cut 0
 assert_child_count cp 0
@@ -304,6 +352,7 @@ kill "$UPTIME_WRITER" 2>/dev/null || :
 wait "$UPTIME_WRITER" 2>/dev/null || :
 assert_failed_checkpoint 75 \
 	'config stage=ready result=failed reason=uptime-read exit=75'
+assert_log_has "$LOG_FILE" 'config stage=compare result=unchanged'
 assert_child_count mkdir 0
 assert_child_count cut 0
 assert_child_count cp 0
@@ -351,6 +400,19 @@ prepare_case verification-failure
 run_checkpoint corrupt success success
 assert_failed_checkpoint 78 \
 	'config stage=verify result=failed reason=byte-mismatch exit=78'
+assert_child_count sync 0
+
+prepare_case same-size-corruption
+run_checkpoint same-size success success
+assert_failed_checkpoint 78 \
+	'config stage=verify result=failed reason=byte-mismatch exit=78'
+assert_child_count sync 0
+
+prepare_case concurrent-truncation
+run_checkpoint truncate success success
+assert_failed_checkpoint 78 \
+	'config stage=verify result=failed reason=byte-mismatch exit=78'
+assert_child_count sync 0
 
 prepare_case flush-failure
 run_checkpoint success success fail
@@ -361,6 +423,16 @@ prepare_case rename-failure
 run_checkpoint success fail success
 assert_failed_checkpoint 81 \
 	'config stage=commit result=failed reason=rename-failed exit=81'
+
+# Once renamed, a directory flush failure must leave the complete new file in
+# place. All three sync methods must have failed before reporting the error.
+prepare_case directory-flush-failure
+run_checkpoint success success directory-fail
+[ "$CHECKPOINT_STATUS" -eq 82 ] || fail_test "directory flush exited $CHECKPOINT_STATUS"
+assert_log_has "$LOG_FILE" 'config stage=directory-flush result=failed reason=sync-failed exit=82'
+cmp -s "$EXPECTED_NEW" "$BACKUP_FILE" || fail_test 'directory flush lost the new checkpoint'
+assert_child_count sync 4
+assert_no_temporary "$BACKUP_FILE"
 
 # A termination received while copying must use the signal diagnostic and the
 # EXIT cleanup trap, again leaving the known-good backup untouched.
