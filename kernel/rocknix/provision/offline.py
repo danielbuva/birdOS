@@ -123,7 +123,7 @@ def paths(flash, data, name):
     return flash/"bird-releases"/release_id(name), data/"Bird/runtime"/name
 
 
-def current(flash, data):
+def check_layout(flash, data):
     for p in (flash, data, flash/"bird-releases", flash/"extlinux", data/"Bird", data/"Bird/runtime"):
         require(p.is_dir() and not p.is_symlink(), "bad mount or managed directory")
     require(not any(p.name.lower().lstrip(".").startswith("bird-dev") for p in flash.iterdir())
@@ -134,6 +134,10 @@ def current(flash, data):
     with state.open("rb") as f:
         f.seek(1080)
         require(state.stat().st_size == 256*1024**2 and f.read(2) == b"\x53\xef", "missing STORAGE")
+
+
+def current(flash, data):
+    check_layout(flash, data)
     name = selected(flash/SELECTOR)
     boot, runtime = paths(flash, data, name)
     active = validate(boot, runtime)
@@ -287,15 +291,49 @@ def install(flash, data, bundle, public, *, accept=False, checkpoint=lambda step
     require(current(flash, data) == new, "activation failed")
 
 
+def repair(flash, data, bundle, public, release):
+    """External A repair only. No release inference, fallback or dev recovery."""
+    check_layout(flash, data)
+    meta = verify(bundle, public)
+    choices = [meta[k] for k in ("base", "target") if meta[k]["release"] == release]
+    require(len(choices) == 1, "specify one signed release")
+    expected = choices[0]
+    boot, runtime = paths(flash, data, release)
+    require(validate(boot, runtime) == expected, "damaged repair candidate")
+    selector = flash/SELECTOR
+    if os.path.lexists(selector):
+        original = regular(selector).read_bytes()
+        require(b"dev-current" not in original.lower(), "development selector")
+        try:
+            name = selected(selector)
+        except (ValueError, UnicodeError):
+            name = None
+        if name is not None:
+            existing, _ = paths(flash, data, name)
+            require(not existing.is_symlink(), "unsafe selector")
+            candidate = existing/SELECTOR
+            if candidate.exists() and regular(candidate).read_bytes() == original:
+                require(name == release, "refusing to switch an intact selector")
+                return
+    publish(boot/SELECTOR, selector, expected["boot"][SELECTOR], selector.parent/SCRATCH)
+    require(current(flash, data) == expected, "selector repair failed")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["sign", "install", "accept"])
+    parser.add_argument("action", choices=["sign", "install", "accept", "repair"])
+    parser.add_argument("--release", help="explicit signed release for external repair")
     for field in ("flash", "data", "bundle", "key"):
         parser.add_argument(field, type=Path)
     a = parser.parse_args()
+    if (a.action == "repair") != bool(a.release):
+        parser.error("only repair requires --release")
     if a.action == "sign":
         sign(a.flash, a.data, a.bundle, a.key)
     else:
         if sys.platform == "darwin" and (a.flash.is_mount() or str(a.flash.resolve()).startswith("/Volumes/")):
             parser.error("use disposable directories on macOS, never write BIRD with macOS FAT")
-        install(a.flash, a.data, a.bundle, a.key, accept=a.action=="accept")
+        if a.action == "repair":
+            repair(a.flash, a.data, a.bundle, a.key, a.release)
+        else:
+            install(a.flash, a.data, a.bundle, a.key, accept=a.action=="accept")

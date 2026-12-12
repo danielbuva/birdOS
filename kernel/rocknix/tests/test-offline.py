@@ -164,6 +164,25 @@ class Update(unittest.TestCase):
             u.install(*self.args, accept=True)
         self.assertEqual(self.base, u.current(self.flash, self.data))
 
+    def test_explicit_repair(self):
+        selector = self.flash/u.SELECTOR
+        selector.unlink()
+        self.assertRaises(ValueError, u.repair, *self.args, "v9")
+        u.repair(*self.args, "v1")
+        self.assertEqual(u.current(self.flash, self.data), self.base)
+        u.install(*self.args)
+        self.assertRaises(ValueError, u.repair, *self.args, "v1")
+        selector.write_bytes(b"dev-current\n")
+        self.assertRaises(ValueError, u.repair, *self.args, "v2")
+        selector.write_bytes(b"torn\xff")
+        u.repair(*self.args, "v2")
+        u.repair(*self.args, "v2")
+        self.assertEqual(u.current(self.flash, self.data)["release"], "v2")
+        selector.write_bytes(b"broken")
+        (u.paths(self.flash, self.data, "v2")[1]/u.SYSTEM).write_bytes(b"bad")
+        self.assertRaises(ValueError, u.repair, *self.args, "v2")
+        self.assertEqual(selector.read_bytes(), b"broken")
+
     def test_partial_write_and_resume_space(self):
         boot, runtime = u.paths(self.flash, self.data, "v2")
         partial = u.staging(runtime)

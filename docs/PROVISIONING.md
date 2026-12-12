@@ -1,0 +1,79 @@
+# RG34XX-SP provisioning and recovery
+
+The old development card grew from a vendor installation. Keep its
+partition map and recovery inputs. Never use its STORAGE or a dump of
+its bootloader as a template. The trial builder takes a target capacity
+and generates fresh filesystems, a catalog-free launcher, a verified
+loader at 8192 bytes and one immutable local release. Omit all optional
+owner files on a clean fixture. The boot partition is always p1. Confirm
+both card and handheld identity before maintenance. A volume label,
+device name or template UUID alone is insufficient.
+
+## Per-unit initialization
+
+* Keep the RG34XX-SP panel, input names, H700 controller addresses,
+  geometry and fixed paths in the device contract. Keep SD power-up,
+  card detect, negotiation, capacity, label checks and repair live.
+* The measured trial uses the known one-copy image e739931c without
+  a populated RAM record. It does full detection. A replacement unit
+  can train its own RAM. A cache-capable SPL must also check record
+  magic, version, balance, geometry and all four live SID words before
+  using the fast path, and run full detection on a mismatch or failed
+  training. Compare the live controller map and actual kernel memory
+  before recording. Never distribute a populated record. Test transfer
+  in both directions and cold boot before enabling recording.
+* An SPL write can tear the only boot sector even with an unchanged
+  eGON sum. Keep it out of normal updates. Require a verified reader
+  restore and offline backup under the [bootloader procedure](../kernel/uboot-fast/README.md).
+  The loader digest in the A update contract deliberately excludes
+  cache variants. A future cache-aware verifier must validate the
+  record separately from all immutable bytes.
+* Settings and game data follow the card. Unit-specific controller
+  and battery calibration must be discarded or re-probed on a unit
+  change. Mount secondary content by library identity. On replacement
+  media renegotiate SD and provision to its actual capacity. Do not
+  treat the fixed USB gadget strings as unique hardware IDs.
+* The seed has no machine ID, owner keys, network profile, personal
+  catalog or Syncthing material. USB development starts only with an
+  owner public key and generates a host key locally. Keep independent
+  known-host records for different installations. Never ship a key,
+  captured service state, personal settings, preloaded ROM or log.
+  The [account audit](STORAGE.md) covers the remaining provider default.
+  A card transferred with its STORAGE retains that installation's
+  identity. A transfer to another owner requires fresh trust provisioning.
+
+## Recovery controls
+
+1. With a working OS use the USB link's card request. On the trial
+   card check the actual layout marker and device path separately.
+   The Mac production tool intentionally expects the original p6 map.
+2. Hold L2 and R2 during power-on to request card mode after FAT setup
+   but before release selection. Properly eject the whole USB disk.
+   The device checks duplicate FAT short names before rebooting.
+   A red screen requires host intervention. Never change DATA on a
+   different card just because its label matches.
+3. Earlier ROCKNIX recovery uses Volume Down during boot. It can
+   expose **every** MMC disk. Remove any secondary card with the unit
+   off first. Eject all exported volumes before Volume Up to reboot.
+   Both methods still require a working bootloader, kernel and initramfs.
+4. If those cannot load, power off and use an external reader. Preserve
+   DATA, STORAGE and the raw prefix before repair. Check unmounted FAT
+   and exFAT with the appropriate filesystem tools. On A check exFAT
+   before the ext4 image. On B and C check the actual ext4 partition.
+   Perform read-only checks first. Never initialize missing state as
+   part of repair. Use the [signed repair procedure](OFFLINE_UPDATE.md)
+   only for an eligible A selector. An intact verified release is
+   required. Corruption outside those bounds requires a separate
+   verified restore. No automatic rollback or boot retries exist.
+
+A system reinstall replaces managed immutable components only. A
+settings reset must operate on an explicit allowlist after a verified
+backup and leave all saves, states, media, firmware, controller profiles,
+theme sources, Favorites, ports and unknown files intact. Never implement
+a factory reset by formatting DATA, replacing STORAGE or discarding the
+entire cache. An owner handoff and a full erase require separate explicit
+authorization. No reset UI is enabled.
+
+The spare passed the software card-mode request and external readback.
+Physical recovery chords, damaged-media repair, mixed-unit transfers,
+power cuts, reset and keyless cold start remain hardware gates.

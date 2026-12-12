@@ -117,3 +117,24 @@ trial replaced launcher and boot payloads and restaged identical SYSTEM
 bytes. It does not measure a kernel ABI change or a physical power cut.
 After explicit acceptance, the old boot tree and its SYSTEM were gone,
 BIRD was read-only again and the shared STORAGE and Favorite remained.
+
+## External selector repair
+
+With Linux and the A filesystems checked, backed up and offline from the
+handheld, use the exact matching signed bundle and independently trusted
+public key. Choose the release explicitly based on a verified configuration
+and expected state schema. Preserve diagnostics outside the boot volume.
+
+```sh
+python3 kernel/rocknix/provision/offline.py repair FLASH DATA BUNDLE TRUSTED_PUBLIC --release v6.23-lab2
+```
+
+This maintenance action verifies the candidate boot tree, SYSTEM and
+pack set before replacing only the damaged or missing selector. It refuses
+a different intact selector, development state, unknown release or modified
+candidate. It cannot fix corrupt filesystems, missing boot assets, a damaged
+loader or an incompatible state migration. The signed local lab2 fixture
+recovered its exact selector after truncation to 45 bytes. In a separate
+read-only check over USB card mode, the actual spare's installed lab2
+inventory and SYSTEM matched the signed target, and both retired paths
+were absent. No physical corruption was induced.
