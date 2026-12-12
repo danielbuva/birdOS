@@ -300,9 +300,12 @@ and the build directory containing `card/` and `deploy-manifest.tsv`.
 python3 kernel/rocknix/trim/check-release-boot.py "$IMAGE" "$OUTPUT"
 ```
 
-This runs the actual overlay and embedded BusyBox in QEMU. It checks all
-three bind mounts, then changes one byte in a temporary copy and requires
+This runs the packaged init through launcher dispatch with the embedded
+BusyBox in QEMU. It substitutes a panel, gamepad driver directory and
+launcher to check the mounts, brightness, watchdog PID, startup FIFO and
+launcher PID. It then checks all three release binds, changes one byte
+in a temporary copy and requires
 the loader to unwind and name the damaged file. Both the `034013` and
 `041322` packages passed. The test substitutes mounted directory trees
 and image placeholders for the SD card. It ends before switch_root and
-cannot verify card activation, device timing or USB.
+cannot verify display output, input, card activation, device timing or USB.
