@@ -15,11 +15,6 @@ Keep temporary output in ignored `kernel/work/` or a temporary directory.
 Use Git for history and keep the latest measured result and next gate in
 the roadmap. Avoid sibling project folders and per-run journals.
 
-If `docs/local.md` exists, it is private to this checkout. After significant
-decisions or verified results, refresh its interview story in place. Follow
-its word limit and check its references. Never stage, publish, package or
-quote it in shared material. Skip it in checkouts where it is absent.
-
 ## House rules
 
 - Priorities, in strict order: latency (boot, shutdown, game launch, exit to
