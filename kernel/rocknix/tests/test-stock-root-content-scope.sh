@@ -1472,6 +1472,15 @@ publish_runner_state() { printf '%s\n' publish >>"$EVENTS"; }
 systemctl() { printf '%s\n' forbidden-systemctl >>"$EVENTS"; return 1; }
 NETWORK=/forbidden-network-helper
 usleep() { :; }
+if stop_portmaster_network before-offline; then
+	printf '%s\n' 'transferred ownership authorized an offline launch' >&2
+	exit 1
+fi
+[ "$PORTMASTER_NETWORK" -eq 1 ]
+[ "$(cat "$NETWORK_OWNER")" = newer-session ]
+printf '%s\n' lock unlock >"$CASE_DIR/expected"
+cmp "$CASE_DIR/expected" "$EVENTS"
+: >"$EVENTS"
 release_owned_resources_until_done
 [ "$SWAY_OWNED" -eq 0 ]
 [ "$PORTMASTER_NETWORK" -eq 0 ]
@@ -2223,13 +2232,14 @@ case " $* " in
 	*" connection show "*)
 		case "$MODE" in
 			auto-profile-query-failed) exit 1 ;;
-			auto-no-profile) : ;;
+			auto-no-profile|auto-reload-failed) : ;;
 			auto-second)
 				printf '%s\n' '11111111-1111-1111-1111-111111111111:wifi:no' \
 					'22222222-2222-2222-2222-222222222222:wifi:yes' ;;
 			auto-*) printf '%s\n' '11111111-1111-1111-1111-111111111111:wifi:yes' ;;
 			*) printf '%s\n' '11111111-1111-1111-1111-111111111111:wifi:no' ;;
 		esac ;;
+	*" connection reload "*) [ "$MODE" != auto-reload-failed ] || exit 1 ;;
 	*" connection up "*)
 		: >"$STATE/explicit-activation"
 		case " $* " in
@@ -2252,7 +2262,7 @@ MODE=$BIRD_NETWORK_TEST_MODE
 STATE=$BIRD_NETWORK_TEST_STATE
 [ ! -e "$STATE/auto-aborted" ]
 case "$MODE" in
-	auto-profile-query-failed|auto-no-profile) [ "$*" = '-q --timeout=10' ] ;;
+	auto-profile-query-failed|auto-no-profile|auto-reload-failed) [ "$*" = '-q --timeout=10' ] ;;
 	auto-*) [ "$*" = '-q --timeout=30' ] ;;
 	*) [ "$*" = '-q --timeout=10' ] ;;
 esac
@@ -2268,7 +2278,9 @@ case "$MODE" in
 	auto-restart-global-ready|auto-restart-wifi-pending) : ;;
 	auto-restart-timeout) exit 1 ;;
 	auto-restart-*) [ -e "$STATE/restarted" ] || exit 1 ;;
-	direct-offline|auto-offline|auto-profile-query-failed|auto-no-profile) exit 1 ;;
+	direct-offline|auto-offline|auto-profile-query-failed|auto-no-profile|auto-reload-failed) exit 1 ;;
+	direct-deadline) exit 124 ;;
+	direct-online-error) exit 2 ;;
 esac
 EOF
 cat >"$NETWORK_FIXTURE/bin/iwctl" <<'EOF'
@@ -2355,9 +2367,12 @@ run_network_fixture auto-second start 0
 run_network_fixture auto-connecting start 1
 run_network_fixture auto-query-failed start 1
 run_network_fixture auto-malformed start 1
-run_network_fixture auto-offline start 1
+run_network_fixture auto-offline start 69
 run_network_fixture auto-profile-query-failed start 1
-run_network_fixture auto-no-profile start 1
+run_network_fixture auto-reload-failed start 1
+run_network_fixture auto-no-profile start 69
+[ ! -e "$NETWORK_FIXTURE/auto-no-profile-start/state/online-observed" ]
+grep -Fq 'link=no-profile status=69' "$NETWORK_FIXTURE/auto-no-profile-start/network.log"
 for AUTO_CASE in "$NETWORK_FIXTURE"/auto-*-start; do
 	[ ! -e "$AUTO_CASE/state/explicit-activation" ]
 done
@@ -2370,7 +2385,7 @@ done
 for RESTART_MODE in success query-failed-unit global-ready; do
 	run_network_fixture "auto-restart-$RESTART_MODE" start 0
 done
-run_network_fixture auto-restart-timeout start 1
+run_network_fixture auto-restart-timeout start 69
 run_network_fixture auto-restart-wifi-pending start 1
 for RESTART_MODE in success query-failed-unit global-ready timeout wifi-pending; do
 	RESTART_STATE=$NETWORK_FIXTURE/auto-restart-$RESTART_MODE-start/state
@@ -2420,8 +2435,13 @@ run_network_fixture reentry-connecting start 1
 run_network_fixture reentry-query-failed start 1
 run_network_fixture reentry-malformed start 1
 run_network_fixture direct-activation-fail start 1
-run_network_fixture direct-offline start 1
+run_network_fixture direct-deadline start 1
+run_network_fixture direct-online-error start 1
 grep -Fq 'request readiness=degraded mode=start' \
+	"$NETWORK_FIXTURE/direct-deadline-start/network.log"
+run_network_fixture direct-offline start 69
+[ -e "$NETWORK_FIXTURE/direct-offline-start/network-request" ]
+grep -Fq 'request readiness=offline mode=start' \
 	"$NETWORK_FIXTURE/direct-offline-start/network.log"
 
 STOP_RETRY_CASE=$NETWORK_FIXTURE/stop-partial-stop
@@ -2557,32 +2577,56 @@ MODE=$2
 CASE_DIR=$3
 TIMEOUT_PROGRAM=$4
 PORT_PREP=/usr/bin/true
-cut() { printf '%s\n' 1.00; }
+uptime_now() { printf '%s\n' 1.00; }
+unset PORTMASTER_CMDS
 start_portmaster_network() {
-	[ "$MODE" != direct-fail ] || return 7
+	PORTMASTER_NETWORK=1
+	case "$MODE" in
+		direct-fail) return 7 ;;
+		deadline) return 124 ;;
+		not-owned) PORTMASTER_NETWORK=0; return 69 ;;
+		offline|stop-failed) return 69 ;;
+	esac
+}
+stop_portmaster_network() {
+	[ "$1" = before-offline ] || exit 1
+	printf '%s\n' stop >>"$CASE_DIR/events"
+	[ "$MODE" != stop-failed ] || return 1
+	PORTMASTER_NETWORK=0
 }
 prepare_portmaster_python_cache() { :; }
 prepare_portmaster_battery_cache() { :; }
 run_managed() {
-	printf '%s\n' frontend >>"$CASE_DIR/events"
+	[ "$*" = 'env XCOMPOSEFILE=/dev/null /usr/bin/start_portmaster.sh' ] || exit 1
+	sh -c 'echo "frontend ${PORTMASTER_CMDS:-online}"' >>"$CASE_DIR/events"
 	return 0
 }
 : >"$CASE_DIR/events"
 SESSION_MODE=portmaster
-if run_selected >"$CASE_DIR/output" 2>&1; then
-	printf '%s\n' 'direct readiness failure launched provider' >&2
-	exit 1
-else
-	STATUS=$?
-fi
-[ "$STATUS" -eq 7 ]
-[ ! -s "$CASE_DIR/events" ]
+STATUS=0
+run_selected >"$CASE_DIR/output" 2>&1 || STATUS=$?
+[ -z "${PORTMASTER_CMDS+x}" ]
+case "$MODE" in
+	direct-fail) [ "$STATUS" = 7 ]; [ ! -s "$CASE_DIR/events" ] ;;
+	deadline) [ "$STATUS" = 124 ]; [ ! -s "$CASE_DIR/events" ] ;;
+	not-owned) [ "$STATUS" = 1 ]; [ ! -s "$CASE_DIR/events" ] ;;
+	stop-failed) [ "$STATUS" = 1 ]; [ "$(cat "$CASE_DIR/events")" = stop ] ;;
+	offline)
+		[ "$STATUS:$PORTMASTER_NETWORK" = 0:0 ]
+		printf '%s\n' stop 'frontend --offline --no-check' >"$CASE_DIR/expected"
+		cmp "$CASE_DIR/expected" "$CASE_DIR/events" ;;
+	online)
+		[ "$STATUS:$PORTMASTER_NETWORK" = 0:1 ]
+		[ "$(cat "$CASE_DIR/events")" = 'frontend online' ] ;;
+esac
 EOF
 chmod 0755 "$TMP/run-selected-network-harness.sh"
-RUN_SELECTED_CASE=$TMP/run-selected-direct-fail
-mkdir -p "$RUN_SELECTED_CASE"
-"$TMP/run-selected-network-harness.sh" "$RUN_SELECTED_BODY" \
-	direct-fail "$RUN_SELECTED_CASE" "$TIMEOUT_PROGRAM"
+for MODE in online offline stop-failed direct-fail deadline not-owned; do
+	RUN_SELECTED_CASE=$TMP/run-selected-$MODE
+	mkdir -p "$RUN_SELECTED_CASE"
+	"$TMP/run-selected-network-harness.sh" "$RUN_SELECTED_BODY" \
+		"$MODE" "$RUN_SELECTED_CASE" "$TIMEOUT_PROGRAM"
+done
 
 # Kind 7 keeps the downloaded PortMaster launcher, its archive and the selected
 # ebook immutable. Only a session-specific /run copy is transformed, and the
@@ -3007,8 +3051,8 @@ fi
 	BIRD_TEST_SESSION_REQUEST=/run/bird/bird-launch-request "$RUNNER")" = \
 	content ]
 
-# Direct PortMaster must prepare its provider, require confirmed network
-# readiness and only then enter its managed foreground scope.
+# Direct PortMaster must prepare its provider and resolve network ownership
+# before entering its managed foreground scope.
 python3 - "$RUNNER" <<'PY'
 from pathlib import Path
 import sys
@@ -3035,7 +3079,7 @@ prepare = port_branch.index('"$PORT_PREP"')
 cache_call = port_branch.index('prepare_portmaster_python_cache || return 1')
 battery_call = port_branch.index('prepare_portmaster_battery_cache || {')
 direct_network = port_branch.index('start_portmaster_network start')
-readiness_gate = port_branch.index('[ "$PORTMASTER_NETWORK_STATUS" -eq 0 ]')
+readiness_gate = port_branch.index('case "$PORTMASTER_NETWORK_STATUS" in')
 portmaster = port_branch.index('/usr/bin/start_portmaster.sh')
 assert cache_call < prepare < battery_call < direct_network < readiness_gate < portmaster
 PY

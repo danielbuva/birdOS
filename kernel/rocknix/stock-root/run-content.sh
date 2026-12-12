@@ -1929,6 +1929,11 @@ stop_portmaster_network() {
 	network_lock || return 1
 	owner_relation "$NETWORK_OWNER"
 	if [ "$OWNER_RELATION" = transferred ]; then
+		# A replacement can take over cleanup, never authorize this launch.
+		if [ "${1:-}" = before-offline ]; then
+			resource_unlock
+			return 1
+		fi
 		printf '%s\n' 'Bird portmaster network stop transfer: already owned by replacement'
 		PORTMASTER_NETWORK=0
 		if ! publish_runner_state 1; then
@@ -2222,12 +2227,21 @@ run_selected() {
 		PORTMASTER_NETWORK_STATUS=0
 		start_portmaster_network start || PORTMASTER_NETWORK_STATUS=$?
 		printf 'Bird portmaster network-start status=%s\n' "$PORTMASTER_NETWORK_STATUS"
-		[ "$PORTMASTER_NETWORK_STATUS" -eq 0 ] || \
-			return "$PORTMASTER_NETWORK_STATUS"
+		case "$PORTMASTER_NETWORK_STATUS" in
+			0) ;;
+			69)
+				# No Wi-Fi profile or normal link timeout. Close the owned
+				# request first. Pugwash checks for updates independently
+				# of --offline, so suppress both for this launch only.
+				[ "$PORTMASTER_NETWORK" -eq 1 ] || return 1
+				stop_portmaster_network before-offline || return 1
+				local -x PORTMASTER_CMDS='--offline --no-check'
+				printf '%s\n' 'Bird portmaster launch offline'
+				;;
+			*) return "$PORTMASTER_NETWORK_STATUS" ;;
+		esac
 		# PortMaster is English-only on this fixed profile. Disable X11 compose
-		# parsing so xkbcommon does not load unrelated legacy encodings. Redirect
-		# Python's cache lookup is already redirected to fresh tmpfs by the shared
-		# PortMaster execution boundary, making provider-local cache bytes inert.
+		# parsing so xkbcommon does not load unrelated legacy encodings.
 		printf '%s\n' 'Bird portmaster launch start'
 		run_managed env XCOMPOSEFILE=/dev/null /usr/bin/start_portmaster.sh
 		PORTMASTER_RUN_STATUS=$?

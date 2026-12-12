@@ -376,7 +376,14 @@ case "${1:-}" in
 			fi
 			printf 'Bird network step=nmcli-connection-up status=%s profile=%s autoconnect=%s\n' \
 				"$NM_CONNECT_STATUS" "${PROFILE:-missing}" "$PROFILE_AUTO"
-			wait_for_wifi
+			# With no saved Wi-Fi profile there is no association to wait for.
+			# Don't mistake a live USB link for a usable PortMaster connection.
+			if [ "$PROFILE_STATUS" = 0 ] && [ "$NM_RELOAD_STATUS" = 0 ] &&
+				[ -z "$PROFILE" ]; then
+				LINK=no-profile
+			else
+				wait_for_wifi
+			fi
 			if { [ "$ACTIVATION" != ready ] || [ "$LINK" != ready ]; } && \
 				[ "$PROFILE_AUTO" = yes ] && [ "$PROFILE_STATUS" -eq 0 ] && \
 				[ -n "$PROFILE" ] && [ -n "$WIFI_DEV" ]; then
@@ -411,15 +418,27 @@ case "${1:-}" in
 		fi
 		if [ "$START_MODE" = start ] && { [ "$ACTIVATION" != ready ] || \
 			[ "$LINK" != ready ] || [ "$NETWORK_RECOVERY_STATUS" -ne 0 ]; }; then
-			START_STATUS=1
+			# 69 is only for a healthy stack without connectivity. nm-online
+			# returns 1 when offline. A failed command, outer deadline or
+			# unresolved recovery must never authorize the offline frontend.
+			if [ "$START_STATUS" = 0 ] && [ "$NETWORK_RECOVERY_STATUS" = 0 ] &&
+				[ "$PROFILE_STATUS" = 0 ] && [ "$NM_RELOAD_STATUS" = 0 ]; then
+				case "$LINK:$NM_ONLINE_STATUS:$NM_CONNECT_STATUS" in
+					no-profile:*|timeout:1:0|timeout:1:not-requested) START_STATUS=69 ;;
+					*) START_STATUS=1 ;;
+				esac
+			else
+				START_STATUS=1
+			fi
 		fi
 		[ "$START_STATUS" -eq 0 ] || READINESS=degraded
+		[ "$START_STATUS" -ne 69 ] || READINESS=offline
 		printf 'Bird network request readiness=%s mode=%s profile=%s activation=%s link=%s status=%s uptime=' \
 			"$READINESS" "$START_MODE" "${PROFILE:-missing}" "$ACTIVATION" \
 			"$LINK" "$START_STATUS"
 		cut -d ' ' -f 1 "$UPTIME_PATH"
 
-		if [ "$START_MODE" = start ]; then
+		if [ "$START_MODE" = start ] && [ "$START_STATUS" -ne 69 ]; then
 			printf '%s\n' '--- NetworkManager connections (private raw, bounded) ---'
 			raw_diagnostic_probe nmcli-connections "$NMCLI_PROGRAM" -t -f \
 				NAME,TYPE,AUTOCONNECT connection show || :
