@@ -319,6 +319,13 @@ codec unit or drop-in suppresses this optimization. Set
 `/storage/bird-data/Bird/dev/serial-audio` before reboot for the original
 sequence. Remove it and reboot to restore the overlap.
 
+With both the prepared profiles and the generated codec unit present,
+the graphical coordinator connects to Pulse and loads the switch module
+alongside the CPU, suspend, Pico-8 and rumble steps. It waits for that
+connection before HDMI routing or reading the volume. A failed connection
+retries through the normal boot path. In this configuration the `audio`
+trace measures only the remaining wait and volume setup.
+
 For an A/B run, create `serial-autostart` under
 `/storage/bird-data/Bird/dev/` before reboot to keep preparation inline.
 Create `trace-autostart` there for per-step uptime readings in

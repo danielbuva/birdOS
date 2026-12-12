@@ -76,6 +76,7 @@ chmod 0755 "$BIN/performance"
 
 export BIRD_TEST_EVENTS=$EVENTS
 export BIRD_PREPARED=$TMP/prepared BIRD_CPU_POLICY=$TMP/policy0
+export BIRD_CODEC_UNIT=$TMP/bird-codec.service
 export BIRD_USB_KEYS=$TMP/usb-keys BIRD_AUTOSTART_TRACE_FLAG=$TMP/trace
 PATH=$BIN:$PATH \
 BIRD_FLASH_ROOT=$FLASH \
@@ -173,6 +174,55 @@ grep -Fxq performance "$BIRD_CPU_POLICY/scaling_governor"
 : >"$EVENTS"
 coordinator
 cmp "$TMP/direct" "$EVENTS"
+
+# Prove overlap in both directions. The connector needs the performance
+# step to start, and the latter waits for the connector. The audio step
+# cannot finish until rumble has run and the connector has exited.
+cp "$FLASH/bird-fixed-performance.sh" "$TMP/perf"
+cp "$FLASH/bird-volume.sh" "$TMP/volume"
+cat >"$FLASH/bird-fixed-performance.sh" <<'EOF'
+#!/bin/bash
+echo "performance-$1" >>"$BIRD_TEST_EVENTS"
+[ "$1" = prepare ] || exit 0
+for ((i=0; i<200; ++i)); do
+	[ ! -f "$BIRD_TEST_EVENTS.connect" ] || exit 0
+	sleep .01
+done
+echo timeout >>"$BIRD_TEST_EVENTS"
+EOF
+cat >"$FLASH/bird-volume.sh" <<'EOF'
+#!/bin/bash
+[ "$1" = boot ] || exit 2
+case "${2:-}" in
+	connect)
+		: >"$BIRD_TEST_EVENTS.connect"
+		for ((i=0; i<200; ++i)); do
+			if grep -qx rumble "$BIRD_TEST_EVENTS"; then
+				echo "$CONNECT_STATUS" >"$BIRD_TEST_EVENTS.done"
+				exit "$CONNECT_STATUS"
+			fi
+			sleep .01
+		done
+		exit 2 ;;
+	connected) [ "$(cat "$BIRD_TEST_EVENTS.done")" = 0 ] || exit 3 ;;
+	'') [ "$(cat "$BIRD_TEST_EVENTS.done")" = 1 ] || exit 4 ;;
+	*) exit 5 ;;
+esac
+echo audio >>"$BIRD_TEST_EVENTS"
+EOF
+: >"$BIRD_CODEC_UNIT"
+for CONNECT_STATUS in 0 1; do
+	export CONNECT_STATUS
+	rm -f "$EVENTS.connect" "$EVENTS.done"
+	: >"$EVENTS"
+	coordinator --prepare
+	[ ! -e "$EVENTS.connect" ]
+	coordinator
+	cmp "$TMP/direct" "$EVENTS"
+done
+cp "$TMP/perf" "$FLASH/bird-fixed-performance.sh"
+cp "$TMP/volume" "$FLASH/bird-volume.sh"
+rm "$BIRD_CODEC_UNIT"
 
 # Trace collection is opt-in and uses builtins only.
 : >"$BIRD_AUTOSTART_TRACE_FLAG"

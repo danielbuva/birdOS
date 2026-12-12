@@ -24,6 +24,7 @@ cat >"$TMP/bin/pactl" <<'EOF'
 #!/bin/sh
 printf 'pactl %s\n' "$*" >>"$BIRD_TEST_EVENTS"
 case "$*" in
+	'load-module '*) [ "${BIRD_TEST_MODULE_FAIL:-0}" = 0 ] || exit 1 ;;
 	'-- set-sink-volume @DEFAULT_SINK@ 50%')
 		if [ -n "${BIRD_TEST_LATE_SINK:-}" ]; then
 			count=$(grep -c 'set-sink-volume' "$BIRD_TEST_EVENTS")
@@ -89,6 +90,24 @@ pactl load-module module-switch-on-connect blocklist=DirtyWave_M8|hdmi
 pactl -- set-sink-volume @DEFAULT_SINK@ 50%
 EOF
 cmp "$TMP/boot.expected" "$BIRD_TEST_EVENTS"
+# The split boot must produce the same sequence exactly once. The first
+# invocation must not restore volume even if the config is missing.
+: >"$BIRD_TEST_EVENTS"
+mv "$TMP/storage/.config/system/configs/system.cfg" "$TMP/config.saved"
+BIRD_TEST_ACTIVE=0 "$TMP/volume-test.sh" boot connect
+head -3 "$TMP/boot.expected" >"$TMP/connected.expected"
+cmp "$TMP/connected.expected" "$BIRD_TEST_EVENTS"
+mv "$TMP/config.saved" "$TMP/storage/.config/system/configs/system.cfg"
+"$TMP/volume-test.sh" boot connected
+cmp "$TMP/boot.expected" "$BIRD_TEST_EVENTS"
+: >"$BIRD_TEST_EVENTS"
+if BIRD_TEST_MODULE_FAIL=1 "$TMP/volume-test.sh" boot connect; then
+	echo 'premature module failure reported a successful connection' >&2
+	exit 1
+fi
+! grep -q 'set-sink-volume' "$BIRD_TEST_EVENTS"
+BIRD_TEST_MODULE_FAIL=1 "$TMP/volume-test.sh" boot
+grep -Fxq 'pactl -- set-sink-volume @DEFAULT_SINK@ 50%' "$BIRD_TEST_EVENTS"
 # Pulse accepts the module request before the default speaker exists.
 # Bound retries and exercise the original failure without host sleeps.
 cat >"$TMP/bin/timeout" <<'EOF'
@@ -128,6 +147,11 @@ grep -Fxq route "$BIRD_TEST_EVENTS"
 ! grep -q 'list short sinks' "$BIRD_TEST_EVENTS"
 grep -Fxq 'volume 75' "$BIRD_TEST_EVENTS"
 ! grep -q 'systemctl start' "$BIRD_TEST_EVENTS"
+: >"$BIRD_TEST_EVENTS"
+DEVICE_VOLUME=75 sh "$TMP/hdmi.sh" boot connect
+! grep -Eq '^route|^volume ' "$BIRD_TEST_EVENTS"
+DEVICE_VOLUME=75 sh "$TMP/hdmi.sh" boot connected
+[ "$(tail -n 2 "$BIRD_TEST_EVENTS")" = "$(printf 'route\nvolume 75')" ]
 : >"$TMP/storage/.config/system/configs/system.cfg"
 "$TMP/volume-test.sh" boot
 grep -Fxq 'volume 60' "$BIRD_TEST_EVENTS"

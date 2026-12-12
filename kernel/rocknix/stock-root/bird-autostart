@@ -76,15 +76,35 @@ fi
 # This half still runs after graphical.target with the exported profile.
 # Consume the handoff only once. An absent or failed unit, a restart and a
 # fresh card all retain the original synchronous preparation path.
+AUDIO_PID=
 if ! { [ -f "$PREPARED" ] && IFS= read -r revision <"$PREPARED" &&
 	[ "$revision" = "$BIRD_AUTOSTART_REVISION" ] && rm -f "$PREPARED"; }; then
 	prepare_profiles
+elif [ -f "${BIRD_CODEC_UNIT:-/run/systemd/system/bird-codec.service}" ]; then
+	# Connect while the independent settings run. Keep routing and the
+	# volume read after suspend-policy, which can rewrite system.cfg.
+	"$FLASH_ROOT/bird-volume.sh" boot connect >>"$BOOTLOG" 2>&1 &
+	AUDIO_PID=$!
 fi
+
+finish_audio() {
+	if wait "$AUDIO_PID"; then
+		"$FLASH_ROOT/bird-volume.sh" boot connected
+	else
+		# An early Pulse connection can race startup. Try the normal path.
+		"$FLASH_ROOT/bird-volume.sh" boot
+	fi
+}
+
 run_step perfmode "$FLASH_ROOT/bird-fixed-performance.sh" prepare
 run_step suspend-policy "$FLASH_ROOT/bird-restore-suspend-policy.sh"
 run_step pico8 "$FLASH_ROOT/bird-fixed-pico8.sh"
 run_step rumble "$FLASH_ROOT/bird-fixed-rumble.sh"
-run_step audio "$FLASH_ROOT/bird-volume.sh" boot
+if [ -n "$AUDIO_PID" ]; then
+	run_step audio finish_audio
+else
+	run_step audio "$FLASH_ROOT/bird-volume.sh" boot
+fi
 run_step turbo-mode "$FLASH_ROOT/bird-fixed-turbo.sh"
 run_step fixed-sway "$FLASH_ROOT/bird-fixed-sway.sh"
 run_step application-ready "$FLASH_ROOT/999-export"
