@@ -57,12 +57,24 @@ EMBEDDED_INITRAMFS_COMPRESSION=${EMBEDDED_INITRAMFS_COMPRESSION:-gzip}
 TRIM_DIR=$ROOT/kernel/rocknix/trim
 case "$TRIM_TIER" in 0|1|2) ;; *) printf '%s\n' 'error: TRIM_TIER must be 0, 1 or 2' >&2; exit 1 ;; esac
 case "$PRUNE_EMBEDDED_INITRAMFS" in 0|1) ;; *) printf '%s\n' 'error: PRUNE_EMBEDDED_INITRAMFS must be 0 or 1' >&2; exit 1 ;; esac
-case "$EMBEDDED_INITRAMFS_COMPRESSION" in gzip|none) ;; *) printf '%s\n' 'error: EMBEDDED_INITRAMFS_COMPRESSION must be gzip or none' >&2; exit 1 ;; esac
+# Kbuild copies both the raw CPIO and the host-compressed frame verbatim.
+# The Tier 1 kernel already has the Zstandard initramfs decoder built in.
+KBUILD_COMPRESSION=$EMBEDDED_INITRAMFS_COMPRESSION
+case "$EMBEDDED_INITRAMFS_COMPRESSION" in
+	gzip|none) ;;
+	zstd)
+		[ "$LEAN_EMBEDDED_INITRAMFS" = 1 ] || {
+			printf '%s\n' 'error: zstd requires the lean Tier 1 archive with ext repair' >&2
+			exit 1
+		}
+		KBUILD_COMPRESSION=none ;;
+	*) printf '%s\n' 'error: EMBEDDED_INITRAMFS_COMPRESSION must be gzip, none or zstd' >&2; exit 1 ;;
+esac
 case "$LEAN_EMBEDDED_INITRAMFS" in
 	0) ;;
 	1|fat)
-		[ "$TRIM_TIER:$PRUNE_EMBEDDED_INITRAMFS:$EMBEDDED_INITRAMFS_COMPRESSION" = 1:1:none ] || {
-			printf '%s\n' 'error: LEAN_EMBEDDED_INITRAMFS requires Tier 1 with a pruned, uncompressed archive' >&2
+		[ "$TRIM_TIER:$PRUNE_EMBEDDED_INITRAMFS:$KBUILD_COMPRESSION" = 1:1:none ] || {
+			printf '%s\n' 'error: LEAN_EMBEDDED_INITRAMFS requires a pruned Tier 1 archive with Kbuild compression off' >&2
 			exit 1
 		} ;;
 	*) printf '%s\n' 'error: LEAN_EMBEDDED_INITRAMFS must be 0, 1 or fat' >&2; exit 1 ;;
@@ -224,6 +236,16 @@ if [ -n "$INITRAMFS_ARCHIVE" ]; then
 				fail 'lean embedded initramfs identity changed'
 			INITRAMFS_ARCHIVE=$LEAN_ARCHIVE
 			shasum -a 256 "$INITRAMFS_ARCHIVE" >>"$BUILD_OUTPUT/input-initramfs.sha256"
+			if [ "$EMBEDDED_INITRAMFS_COMPRESSION" = zstd ]; then
+				INITRAMFS_ARCHIVE=$BUILD_OUTPUT/lean-initramfs.cpio.zst
+				zstd -q -19 -T1 -c "$LEAN_ARCHIVE" >"$INITRAMFS_ARCHIVE"
+				ZSTD_SHA=a4e4c28c1af01d2d2cf97ec2731efec203910c8b4d64c13f25cd9cd42b6f949d
+				[ "$(sha256 "$INITRAMFS_ARCHIVE")" = "$ZSTD_SHA" ] || \
+					fail 'lean zstd frame changed (use zstd 1.5.7)'
+				zstd -qd -c "$INITRAMFS_ARCHIVE" | cmp - "$LEAN_ARCHIVE" || \
+					fail 'embedded zstd archive did not round trip'
+				shasum -a 256 "$INITRAMFS_ARCHIVE" >>"$BUILD_OUTPUT/input-initramfs.sha256"
+			fi
 		fi
 	fi
 else
@@ -251,7 +273,7 @@ set -- docker run --rm --platform linux/arm64 \
 	-e TRIM_TIER="$TRIM_TIER" \
 	-e EXFAT_DIR_PLUG="$EXFAT_DIR_PLUG" \
 	-e EARLY_PANEL_ORIENTATION="$EARLY_PANEL_ORIENTATION" \
-	-e EMBEDDED_INITRAMFS_COMPRESSION="$EMBEDDED_INITRAMFS_COMPRESSION" \
+	-e EMBEDDED_INITRAMFS_COMPRESSION="$KBUILD_COMPRESSION" \
 	-e LOCALVERSION= \
 	-v "$ROCKNIX_SOURCE:/rocknix:ro" \
 	-v "$JOYPAD_SOURCE:/rocknix-joypad:ro" \
@@ -707,7 +729,7 @@ strings "$JOYPAD_MODULE" | grep -Fqx \
 # the shipping oracle, so every trimmed symbol is still pinned.
 CONFIG_ORACLE="$BUILD_OUTPUT/shipping.config"
 if [ "$TRIM_TIER" -ge 1 ]; then
-	CONFIG_ORACLE="$TRIM_DIR/expected/tier$TRIM_TIER-$EMBEDDED_INITRAMFS_COMPRESSION.config"
+	CONFIG_ORACLE="$TRIM_DIR/expected/tier$TRIM_TIER-$KBUILD_COMPRESSION.config"
 	[ -f "$CONFIG_ORACLE" ] || fail "expected trimmed config missing: $CONFIG_ORACLE"
 elif [ "$EMBEDDED_INITRAMFS_COMPRESSION" != gzip ]; then
 	fail 'uncompressed embedded initramfs requires TRIM_TIER'
@@ -832,22 +854,23 @@ else
 		fail 'shipping Panfrost configuration changed'
 fi
 
-if [ -n "$INITRAMFS_ARCHIVE" ] && [ "$EMBEDDED_INITRAMFS_COMPRESSION" = none ]; then
+if [ -n "$INITRAMFS_ARCHIVE" ] && [ "$KBUILD_COMPRESSION" = none ]; then
 	python3 - "$BUILD_OUTPUT/Image" "$INITRAMFS_ARCHIVE" \
-		"$BUILD_OUTPUT/embedded-initramfs.txt" <<'PY'
+		"$BUILD_OUTPUT/embedded-initramfs.txt" "$EMBEDDED_INITRAMFS_COMPRESSION" <<'PY'
 import hashlib
 import sys
 
-image_path, archive_path, report_path = sys.argv[1:]
+image_path, archive_path, report_path, encoding = sys.argv[1:]
 image = open(image_path, "rb").read()
 archive = open(archive_path, "rb").read()
 offset = image.find(archive)
 if offset < 0 or image.find(archive, offset + 1) >= 0:
-    raise SystemExit("embedded uncompressed initramfs is not present exactly once")
+    raise SystemExit("embedded initramfs is not present exactly once")
+kind = "uncompressed" if encoding == "none" else encoding
 with open(report_path, "w", encoding="utf-8") as report:
     report.write(f"raw_offset={offset}\n")
-    report.write(f"uncompressed_bytes={len(archive)}\n")
-    report.write(f"uncompressed_sha256={hashlib.sha256(archive).hexdigest()}\n")
+    report.write(f"{kind}_bytes={len(archive)}\n")
+    report.write(f"{kind}_sha256={hashlib.sha256(archive).hexdigest()}\n")
 PY
 elif [ -n "$INITRAMFS_ARCHIVE" ]; then
 	python3 - "$BUILD_OUTPUT/Image" "$INITRAMFS_ARCHIVE" \
@@ -980,6 +1003,9 @@ fi
 	fi
 	if [ "$EMBEDDED_INITRAMFS_COMPRESSION" != gzip ]; then
 		printf 'embedded-initramfs-compression\t%s\n' "$EMBEDDED_INITRAMFS_COMPRESSION"
+	fi
+	if [ "$EMBEDDED_INITRAMFS_COMPRESSION" = zstd ]; then
+		printf 'embedded-initramfs-zstd-sha256\t%s\n' "$ZSTD_SHA"
 	fi
 	printf 'shipping-kernel-sha256\t%s\n' "$SHIPPING_KERNEL_SHA"
 	printf 'shipping-dtb-sha256\t%s\n' "$SHIPPING_DTB_SHA"

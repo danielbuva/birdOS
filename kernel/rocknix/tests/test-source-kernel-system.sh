@@ -66,10 +66,10 @@ python3 "$WIFI_TRANSFORM_TEST" || fail 'deferred Wi-Fi transform contract failed
 python3 -I "$ROOT/kernel/rocknix/trim/test-lean-initramfs.py" || \
 	fail 'lean Tier 1 initramfs contract failed'
 CONTROL=$ROOT/kernel/work/rocknix-source-trim1-lean-a/build/Image
-CANDIDATE=$ROOT/kernel/work/rocknix-source-trim1-panel-a/build/Image
-if [ ! -f "$CANDIDATE" ]; then
-	CANDIDATE=$ROOT/kernel/work/rocknix-source-trim1-plug-a/build/Image
-fi
+for variant in zstd panel plug; do
+	CANDIDATE=$ROOT/kernel/work/rocknix-source-trim1-$variant-a/build/Image
+	[ ! -f "$CANDIDATE" ] || break
+done
 if [ -f "$CONTROL" ] && [ -f "$CANDIDATE" ] && command -v qemu-system-aarch64 >/dev/null; then
 	python3 -I "$ROOT/kernel/rocknix/trim/test-exfat-readahead.py" "$CONTROL" "$CANDIDATE" ||
 		fail 'exFAT directory read-ahead check failed'

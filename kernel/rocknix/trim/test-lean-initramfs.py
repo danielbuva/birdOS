@@ -64,15 +64,22 @@ def test_builder_options():
         (dict(TRIM_TIER="2"), "LEAN_EMBEDDED_INITRAMFS requires"),
         (dict(PRUNE_EMBEDDED_INITRAMFS="0"), "LEAN_EMBEDDED_INITRAMFS requires"),
         (dict(EMBEDDED_INITRAMFS_COMPRESSION="gzip"), "LEAN_EMBEDDED_INITRAMFS requires"),
+        (dict(EMBEDDED_INITRAMFS_COMPRESSION="bad"), "EMBEDDED_INITRAMFS_COMPRESSION must be"),
+        (dict(EMBEDDED_INITRAMFS_COMPRESSION="zstd", LEAN_EMBEDDED_INITRAMFS="0"), "zstd requires"),
+        (dict(EMBEDDED_INITRAMFS_COMPRESSION="zstd", LEAN_EMBEDDED_INITRAMFS="fat"), "zstd requires"),
+        (dict(EMBEDDED_INITRAMFS_COMPRESSION="zstd", TRIM_TIER="2"), "LEAN_EMBEDDED_INITRAMFS requires"),
+        (dict(EMBEDDED_INITRAMFS_COMPRESSION="zstd"), "TRIM_TIER requires FIXED_XOR"),
         ({}, "TRIM_TIER requires FIXED_XOR"),
     ]:
         result = subprocess.run(["sh", str(HERE.parent / "build-source-reference.sh")],
                                 env={**env, **override}, capture_output=True, text=True)
         assert result.returncode == 1 and reason in result.stderr, result
-    print("ok - lean source builds require the pruned, uncompressed Tier 1 archive")
+    print("ok - lean source builds require Tier 1, zstd retains early ext repair")
 
 
-def test_source_build(root, *, fat_only=False):
+def test_source_build(variant, suffix):
+    root = HERE.parents[1] / "work" / f"rocknix-source-trim1-{variant}-{suffix}"
+    fat_only = variant == "fat"
     build = root / "build"
     if not (build / "parity.tsv").is_file():
         print(f"skip - {root.name} source build unavailable")
@@ -86,19 +93,29 @@ def test_source_build(root, *, fat_only=False):
         ]
     assert (root / "lean-initramfs.cpio").read_bytes() == archive
     image = (build / "Image").read_bytes()
-    assert image.count(archive) == 1
     assert len(image) < 21_506_056  # Size before compacting the Tier 1 archive.
     parity = dict(line.split("\t") for line in (build / "parity.tsv").read_text().splitlines())
     assert parity["config-trim-tier"] == "1"
     assert parity["embedded-initramfs-policy"] == ("lean-fat-v1" if fat_only else "lean-v1")
-    assert parity["embedded-initramfs-compression"] == "none"
+    if variant == "zstd":
+        assert parity["embedded-initramfs-compression"] == "zstd"
+        assert "CONFIG_RD_ZSTD=y" in (build / "built.config").read_text().splitlines()
+        frame = build / "lean-initramfs.cpio.zst"
+        packed = frame.read_bytes()
+        assert parity["embedded-initramfs-zstd-sha256"] == hashlib.sha256(packed).hexdigest()
+        assert image.count(packed) == 1 and archive not in image
+        assert subprocess.check_output(["zstd", "-qd", "-c", str(frame)]) == archive
+    else:
+        assert image.count(archive) == 1
+        assert parity["embedded-initramfs-compression"] == "none"
+        assert "embedded-initramfs-zstd-sha256" not in parity
     assert parity["source-kernel-sha256"] == hashlib.sha256(image).hexdigest()
-    if "-plug-" in root.name or "-panel-" in root.name:
+    if variant in ("plug", "panel", "zstd"):
         assert parity["exfat-dir-plug-sha256"] == hashlib.sha256(
             (HERE / "exfat-dir-plug.patch").read_bytes()).hexdigest()
     else:
         assert "exfat-dir-plug-sha256" not in parity
-    if "-panel-" in root.name:
+    if variant in ("panel", "zstd"):
         assert parity["early-panel-orientation-sha256"] == hashlib.sha256(
             (HERE / "sun4i-panel-orientation.patch").read_bytes()).hexdigest()
     else:
@@ -183,7 +200,5 @@ if __name__ == "__main__":
     test_builder_options()
     for suffix in ("a", "b"):
         test_image(HERE.parents[1] / "work" / f"rocknix-source-trim1-uart-{suffix}")
-        test_source_build(HERE.parents[1] / "work" / f"rocknix-source-trim1-lean-{suffix}")
-        test_source_build(HERE.parents[1] / "work" / f"rocknix-source-trim1-plug-{suffix}")
-        test_source_build(HERE.parents[1] / "work" / f"rocknix-source-trim1-panel-{suffix}")
-        test_source_build(HERE.parents[1] / "work" / f"rocknix-source-trim1-fat-{suffix}", fat_only=True)
+        for variant in ("lean", "plug", "panel", "zstd", "fat"):
+            test_source_build(variant, suffix)
