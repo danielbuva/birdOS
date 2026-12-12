@@ -341,13 +341,20 @@ def collect(proc):
         # alone cannot distinguish those boots from clean ones.
         try:
             with open(BOOT_LOG_PATH, encoding="utf-8", errors="replace") as source:
-                failures, timings = [], []
+                failures, timings, volumes = [], [], []
                 for line in source:
                     if line.startswith("Bird autostart step failed: "):
                         failures.append(re.sub(r"custom:.*?( status=[0-9]+)?$", r"custom\1", line.rstrip()))
                     elif line.startswith("Bird autostart timing"):
                         timings.append(line)
+                    elif line.startswith("Bird boot volume applied"):
+                        volumes.append(line)
                 sample["failed_autostart_steps"] = failures
+                if len(volumes) == 1:
+                    hit = re.fullmatch(r"Bird boot volume applied uptime=(\d{1,10})\.(\d{2})\n",
+                                       volumes[0])
+                    if hit:
+                        sample["boot_volume_applied_ms"] = int(hit[1]) * 1000 + int(hit[2]) * 10
                 if timings:
                     sample["autostart_steps_ms"] = autostart_steps(timings)
         except FileNotFoundError:
@@ -552,6 +559,8 @@ def collect_sample(kind, expected_boot=None, settle=0, label=None):
     if kind == "boot":
         sample.update(parse_boot(sample["launcher_log"], sample.get("application_contract")))
         sample["metrics"].update(parse_uboot_ticks(sample.get("uboot_ticks")))
+        if "boot_volume_applied_ms" in sample:
+            sample["metrics"]["boot_volume_applied"] = sample["boot_volume_applied_ms"]
         sd = sample.get("sd_milestones_us")
         if sd:
             times = [*sd, sd[-1] - sd[0]]
@@ -1009,7 +1018,9 @@ def print_report(datasets, *, navigate_ms=None):
                 for name in SD_METRICS:
                     summary.pop(("boot", None, name), None)
         for key in metrics:
-            if key[2].startswith(("init_", "release_", "autostart_", "systemd_", "counter_")) and len(metrics[key]) != len(valid):
+            optional = key[2] == "boot_volume_applied" or key[2].startswith(
+                ("init_", "release_", "autostart_", "systemd_", "counter_"))
+            if optional and len(metrics[key]) != len(valid):
                 summary.pop(key)
         summaries.append(summary)
         for (kind, _, name), stats in summary.items():

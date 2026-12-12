@@ -618,9 +618,15 @@ class DeviceCollectorTests(unittest.TestCase):
                     patch("subprocess.check_output", return_value="bad.service loaded failed failed\n"):
                 sample = device["collect"](proc)
                 hook = TIMINGS[-2].replace("cpu-governor", "custom:personal script")
+                applied = "Bird boot volume applied uptime=4.76\n"
+                for bad in (applied * 2, applied.rstrip(), applied.replace("4.76", "unknown")):
+                    boot_log.write_text(bad)
+                    self.assertNotIn("boot_volume_applied_ms", device["collect"](proc))
                 boot_log.write_text("".join(TIMINGS[:-2] + [hook] + TIMINGS[-2:])
+                                    + applied
                                     + "Bird autostart step failed: custom:personal script status=5\n")
                 traced = device["collect"](proc)
+            self.assertEqual(traced["boot_volume_applied_ms"], 4760)
             self.assertNotIn("autostart_steps_ms", sample)
             self.assertEqual(traced["autostart_steps_ms"]["audio"], [10980, 11010])
             self.assertNotIn("personal script", json.dumps(traced))
@@ -760,7 +766,10 @@ class TransportTests(unittest.TestCase):
         plan = []
         for i, trace in enumerate((TIMINGS, TIMINGS[:-1], TIMINGS[:6])):
             cmd, status, body, prefix = self.collection(str(i), expected_boot=str(i), settle=15)
-            body = json.dumps(dict(json.loads(body), autostart_steps_ms=parse(trace)))
+            body = dict(json.loads(body), autostart_steps_ms=parse(trace))
+            if i < 2:
+                body["boot_volume_applied_ms"] = 4760
+            body = json.dumps(body)
             plan.extend([(READ_BOOT_ID, 0, str(i - 1), None), (["reboot"], 0, "", None),
                          (READ_BOOT_ID, 0, str(i), None), (cmd, status, body, prefix)])
         code, _, _ = self.run_bench(["boot", "-n", "3"], plan)
@@ -771,6 +780,8 @@ class TransportTests(unittest.TestCase):
         with redirect_stdout(out):
             self.assertFalse(BENCH["print_report"]([("complete", rows[:2]), ("short", rows)]))
         self.assertIn("autostart_audio [ms] n=2 median=30", out.getvalue())
+        self.assertEqual(out.getvalue().count("boot_volume_applied [ms] n=2 median=4760"), 1)
+        self.assertNotIn("boot_volume_applied [ms] first=", out.getvalue())
         self.assertNotIn("autostart_usb_link", out.getvalue())
         self.assertNotIn("autostart_audio [ms] first=", out.getvalue())
         self.assertIn("usable [ms] first=", out.getvalue())

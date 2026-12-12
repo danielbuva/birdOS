@@ -324,7 +324,20 @@ the graphical coordinator connects to Pulse and loads the switch module
 alongside the CPU, suspend, Pico-8 and rumble steps. It waits for that
 connection before HDMI routing or reading the volume. A failed connection
 retries through the normal boot path. In this configuration the `audio`
-trace measures only the remaining wait and volume setup.
+trace ends when the coordinator has started volume setup. On a configured
+card with a saved level and no device override, the worker waits for a
+named default output, ignoring both `auto_null` and unresolved Pulse
+aliases. It reads the level again before applying it. A content restore
+that reaches this point early joins the worker before checking mute.
+The KMS runner already performs that restore in the background. A
+compositor launch can wait for it during display setup. First setup,
+device overrides and the serial path retain synchronous volume setup.
+
+`boot_volume_applied` measures Linux start to a successful named volume
+write at 10 ms resolution. It can follow `application_ready`. Only compare
+complete series with a single success per boot. Check the boot log for
+`boot-volume` failures and the live volume, mute and output after settling.
+Neither timestamp measures audible playback or first game video.
 
 For an A/B run, create `serial-autostart` under
 `/storage/bird-data/Bird/dev/` before reboot to keep preparation inline.
