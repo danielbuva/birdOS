@@ -82,16 +82,16 @@ framebuffer barrier. It can do that before evdev is ready, but withholds every
 selectable row until the named input has opened, then draws the interactive
 overlay and publishes first-frame readiness.
 
-The wallpaper costs no additional framebuffer traffic versus the preceding
-full-page source: both paths write the same 1,448,860 physical bytes for the
-cold base-plus-menu render. Why before: a full 1,382,400-byte page made the
-source layout identical to the framebuffer and kept the first implementation
-simple. Why change: 529,552 opaque bytes were never read by the nine-region
-copy path. The fixed-region asset removes them, is 852,848 bytes raw and
-compresses to 387,374 bytes by itself versus 403,990 bytes for the preceding
-page. The deployed profile early-overlay size is reported by each build. Its measured cold base-plus-menu render remains 1,448,860
-physical framebuffer bytes. These are byte/storage measurements, not a claim
-of measured device boot latency.
+The original full-page wallpaper matched the framebuffer layout directly.
+Packing just the nine visible regions removes 529,552 bytes hidden under
+opaque chrome. The asset alone compresses to 387,374 bytes, down from
+403,990. The build reports the complete compressed overlay size.
+
+Separate volatile 64-bit writes kept display stores explicit. The native
+copy and fill loops now group four pixels per volatile write so Cortex-A53
+Clang emits paired 64-bit stores. Packed rows guarantee eight-byte alignment.
+Odd-x copies and short tails retain scalar handling. Deep profiling counts
+64-bit words, so the cold base and menu still total 1,448,860 bytes written.
 
 ## Historical direct-framebuffer launcher proof
 

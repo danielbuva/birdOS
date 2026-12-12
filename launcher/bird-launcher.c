@@ -3393,8 +3393,14 @@ static void pixel(int x, int y, u32 value) {
         store_pixel(x, y + (int)fb_var.yoffset, value);
 }
 
+/* Four XRGB pixels let Clang issue a single STP of two 64-bit words.
+ * Both mappings and the fill prologue guarantee 8 bytes, not 16. Keep
+ * writes volatile and count both words in the deep traffic profile. */
+typedef __uint128_t xrgb_quad __attribute__((aligned(8), may_alias));
+
 static void rg34xx_fill_span(volatile u32 *target, u32 pixels, u32 value) {
     u64 pair = (u64)value | ((u64)value << 32);
+    xrgb_quad quad = ((xrgb_quad)pair << 64) | pair;
     volatile u64 *wide;
 
     if (((u64)target & 7UL) && pixels) {
@@ -3405,10 +3411,9 @@ static void rg34xx_fill_span(volatile u32 *target, u32 pixels, u32 value) {
 
     wide = (volatile u64 *)target;
     while (pixels >= 8U) {
-        wide[0] = pair;
-        wide[1] = pair;
-        wide[2] = pair;
-        wide[3] = pair;
+        volatile xrgb_quad *to = (volatile xrgb_quad *)wide;
+        to[0] = quad;
+        to[1] = quad;
         wide += 4;
         pixels -= 8U;
         BIRD_PROFILE_DEEP_FAST_U64_STORES(4U);
@@ -3725,16 +3730,12 @@ static __attribute__((noinline)) void copy_static_base_region(
         u32 pixels = width;
         if (!(x & 1U)) {
             while (pixels >= BLOCK_PIXELS) {
-                const u64 *from = (const u64 *)source;
-                volatile u64 *to = (volatile u64 *)target;
-                /* Allow paired loads while keeping the display writes ordered. */
-                for (u32 i = 0; i < BLOCK_PAIRS; i += 4U) {
-                    u64 a = from[i], b = from[i + 1];
-                    u64 c = from[i + 2], d = from[i + 3];
+                const xrgb_quad *from = (const xrgb_quad *)source;
+                volatile xrgb_quad *to = (volatile xrgb_quad *)target;
+                for (u32 i = 0; i < BLOCK_PIXELS / 4U; i += 2U) {
+                    xrgb_quad a = from[i], b = from[i + 1];
                     to[i] = a;
                     to[i + 1] = b;
-                    to[i + 2] = c;
-                    to[i + 3] = d;
                 }
                 target += BLOCK_PIXELS;
                 source += BLOCK_PIXELS;

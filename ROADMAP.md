@@ -3208,6 +3208,15 @@ shrank 3,872 bytes. With the same release ID the gzip overlay went from
 597,015 to 595,995 bytes. The device comparison below combines
 this change with other startup improvements.
 
+**Paired framebuffer writes (host only).** Separate volatile stores kept
+the display writes ordered but left four store instructions per eight
+pixels. Grouping them in pairs preserved both complete 1,382,400-byte
+frames in a Cortex-A53 QEMU RAM framebuffer. Guest instruction estimates
+with `-icount shift=0` fell from 289,040 to 203,216 for the base and
+85,840 to 82,960 for the menu overlay. Each release launcher shrank
+128 bytes and the same-ID gzip overlay shrank 77 bytes. Check real
+scanout and input-ready to usable time on the RG34XX-SP before acceptance.
+
 The launcher previously installed watches before opening the gamepad
 and framebuffer to avoid losing creation events. Ready devices now skip
 six syscalls. A miss costs one extra open per missing node and still

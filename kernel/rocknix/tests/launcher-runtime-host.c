@@ -710,6 +710,12 @@ static void draw_phase2_primitive_pattern(void) {
     rectangle(1, 3, 719, 2, color(0x80U, 0x40U, 0x20U));
     rectangle(32, 86, 656, 3, color(0xf1U, 0xe2U, 0xd3U));
     rectangle(719, 479, 4, 4, color(0xaaU, 0xbbU, 0xccU));
+    /* All four pixel alignments, including the single-pixel prologue and
+     * the tails on both sides of an eight-pixel fill. */
+    for (int x = 0; x < 4; x++)
+        for (int width = 1; width <= 17; width++)
+            rectangle(4 + x, 100 + 20 * x + width, width, 1,
+                      color(0x12U, (u8)width, (u8)x));
 }
 
 static int run_framebuffer_primitive_tests(void) {
@@ -1708,17 +1714,22 @@ static int run_phase5_startup_tests(void) {
                                    3U, 0U),
         "native XRGB base retained pixels hidden by opaque launcher chrome");
     static_base = fake_static_base;
-    /* Synthetic theme with an odd left edge and a padding pixel per row.
-     * Every destination outside the two spans must stay untouched. */
-    memset(fake_framebuffer, 0x5a, RG34XX_FB_BYTES);
-    copy_static_base_region(1U, 1U, 81U, 2U, 0U, 328U);
-    for (u32 row = 1U; row <= 2U; row++) {
-        const u8 *line = fake_framebuffer + row * RG34XX_FB_STRIDE;
-        ok &= check(framebuffer_pixel(0U, row) == 0x5a5a5a5aU &&
-                        memcmp(line + 4, fake_static_base + (row - 1U) * 328U,
-                               324U) == 0 &&
-                        framebuffer_pixel(82U, row) == 0x5a5a5a5aU,
-                    "odd-x packed background copy crossed a region boundary");
+    /* Rows alternate between 8- and 16-byte source alignment. Check both
+     * sides of the block boundary and every destination alignment. */
+    for (u32 x = 4U; x < 8U; x++) {
+        static const u32 widths[] = {79U, 80U, 81U, 159U, 160U, 163U};
+        for (u32 i = 0; i < sizeof(widths) / sizeof(widths[0]); i++) {
+            u8 expected[4U * RG34XX_FB_STRIDE];
+            const u32 stride = 664U;
+            memset(expected, 0x5a, sizeof(expected));
+            memset(fake_framebuffer, 0x5a, sizeof(expected));
+            for (u32 row = 0; row < 2U; row++)
+                memcpy(expected + (row + 1U) * RG34XX_FB_STRIDE + x * 4U,
+                       fake_static_base + 8U + row * stride, widths[i] * 4U);
+            copy_static_base_region(x, 1U, widths[i], 2U, 8U, stride);
+            ok &= check(memcmp(fake_framebuffer, expected, sizeof(expected)) == 0,
+                        "packed background copy crossed a row or included padding");
+        }
     }
     memset(fake_framebuffer, 0x5a, RG34XX_FB_BYTES);
     BIRD_PROFILE_RENDER(PROFILE_RENDER_RECOVERY);
