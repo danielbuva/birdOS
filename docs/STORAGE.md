@@ -89,7 +89,7 @@ personal account data is an input. The extra block costs 4 KiB.
 
 A clean 8 GiB lab4 image without a game, owner key or personal catalog
 passed the filesystem and readback gates. The matched physical A/B/C
-experiments use the earlier seed. Before distribution remove the
-provider default from the pinned SYSTEM itself, audit all alternate
+experiments use the earlier seed. The separate [split SYSTEM](COMPONENTS.md) also disables the
+provider default at its source. Before distribution audit all alternate
 setup paths, verify fresh-account behavior and recheck key-only owner
 access on the device. Never apply this initialization to existing cards.

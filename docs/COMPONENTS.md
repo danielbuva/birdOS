@@ -51,9 +51,56 @@ requires a compatible boot set. A pack copied onto DATA alone cannot
 enable it. No pack enumeration, mount, or network work belongs on the
 menu path.
 
-The trial images still run the full pruned SYSTEM. Mount routing,
-shared ELF and firmware dependencies and a measured minimal SYSTEM
-are open. The signed selection controls file ownership only. It cannot
-disable a binary still built into SYSTEM. Validate with the smallest
-and largest sets, a missing provider, an add/remove/update cycle,
-and first-use and repeat timings before accepting a split base.
+The matched A/B/C timing images still run the full pruned SYSTEM.
+The separate split experiment below removes cores and MPV. Standalone
+providers, shared ELF and firmware dependencies, radio startup and
+a measured minimal SYSTEM remain open. Validate the largest selection
+and physical first-use and repeat timings before accepting a split base.
+
+## Local split experiment
+
+In the pinned hermetic Linux builder use the checked-out source tree
+read-only at /repo, the verified Tier 1 SYSTEM at /SYSTEM, and a private
+writable output at /out. Use the same new release ID for the compatibility
+build and the pack build. The latter is a derivative with its own SYSTEM
+digest and inventory. No change to the canonical SYSTEM pin is permitted.
+
+```sh
+python3 -B /repo/kernel/rocknix/provision/split.py /SYSTEM /out/set \
+  v6.23-packs1 sys-gb music
+```
+
+For layout A pass the resulting set directory to image.py with
+--providers, keeping the original verified SYSTEM as its positional
+source. The selection can be empty. Only supported RetroArch and MPV
+options are accepted. In this trial other provider requests fail before
+service startup. No network or port support is claimed. The main
+development payload has no new launch checks.
+
+The split builder verifies the input, gathers the requested packs from
+it, and compares each selected provider leaf to the original. The new
+SYSTEM replaces 35 core binaries, their 35 information files and the MPV
+executable with fixed links into /run/bird/packs. The existing core
+overlay and full ROCKNIX wrapper resolve the same paths. Shared defaults
+remain installed. The provider password default is disabled. The builder
+checks every changed inventory entry and compares a full extraction
+after compression. Two builds produced the same 372,379,648-byte SYSTEM
+(b2590024), down from 414,867,456 bytes. The Tier 1 kernel has built-in
+LZ4 SquashFS support.
+
+Only the derived runner receives a generated folder and core dispatch
+table. It checks the requested option after application readiness, hashes
+its pack once before read-only mounting, checks the embedded release
+and ID, then reuses that mount until reboot. A missing provider returns
+a failed request without starting the emulator. A separate user-facing
+missing-provider message remains open. Never retire a mounted release
+before reboot into the new one.
+
+Two unpersonalized 8 GiB images passed readback. In an offline directory
+fixture, a signed update switched from the complete lab2 SYSTEM to
+Game Boy and Music, then to Game Boy Advance and Movies. Both updates
+resumed after interruption at runtime staging and retired the old sets
+after acceptance. The save fixture and full STORAGE digest survived.
+The host mount double checked selection, shared cores, one mount across
+repeated use, bad checksums and stale headers. Actual mounts, overlay
+behavior, installed firmware isolation and latency remain hardware gates.

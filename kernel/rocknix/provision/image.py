@@ -123,7 +123,7 @@ def assemble(args, work):
     parts = geometry(args.layout, args.sectors)
     seed = args.storage
     system = args.system
-    release = prepare(args.build, system, seed, work, parts)
+    release = prepare(args.build, system, seed, work, parts, providers=args.providers)
     data = work/"data"
     for folder in ("Bird/log", "Bird/state", "Bird/runtime", "ROMS/bios",
                    "ROMS/Ports", "ROMS/savestates", "ROMS/screenshots", "Saves", "States",
@@ -146,9 +146,15 @@ def assemble(args, work):
         run(sys.executable, ROOT/"bird-library-index.py", "--no-normalize", data)
     if args.layout == "A":
         runtime = data/"Bird/runtime"/release
-        runtime.mkdir()
+        if args.providers:
+            shutil.copytree(args.providers/"selection", runtime, symlinks=True)
+            system = args.providers/"SYSTEM"
+        else:
+            runtime.mkdir()
         shutil.copyfile(system, runtime/"ROCKNIX-SYSTEM")
         shutil.copyfile(seed, data/STORAGE)
+        from offline import current
+        current(work/"boot", data)
     else:
         if system.stat().st_size > parts["SYSTEM"].length*512:
             raise ValueError("SYSTEM does not fit")
@@ -200,6 +206,7 @@ if __name__ == "__main__":
     for field in ("build", "system", "storage", "output"):
         p.add_argument(field, type=Path)
     p.add_argument("--usb-public-key", type=Path)
+    p.add_argument("--providers", type=Path, help="verified split.py output for layout A")
     p.add_argument("--game", type=Path)
     args = p.parse_args()
     with tempfile.TemporaryDirectory(dir=args.output.resolve().parent) as directory:

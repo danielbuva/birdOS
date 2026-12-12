@@ -3,11 +3,13 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
 
 HERE = Path(__file__).resolve().parent
+SPLIT_SHA = "b2590024a1e64019493e3cb1ec14f871d1342eaa23af7fb965a03d2d23c2e2ee"
 CATALOG = HERE / "catalog.json"
 if not CATALOG.is_file():
     CATALOG = HERE.parent.parent.parent / "site/catalog.json"
@@ -36,6 +38,40 @@ def resolve(options):
     if not packs <= catalog["packs"].keys():
         raise ValueError("unknown component")
     return sorted(selected), sorted(packs)
+
+
+def routes(options, hashes):
+    """Emit only constant arguments from the fixed catalog, never user filenames."""
+    selected, packs = resolve(options)
+    if selected != options or set(packs) != set(hashes):
+        raise ValueError("noncanonical selection")
+    rows = []
+    for option in json.loads(CATALOG.read_bytes())["options"]:
+        name = option["id"]
+        if name not in selected:
+            continue
+        if name in ("music", "movies"):
+            folder = "LISTEN" if name == "music" else "WATCH"
+            core, leaf = "mpv", "usr/bin/mpv"
+        elif option.get("core"):
+            folder, core = option["folder"], option["core"]
+            leaf = "usr/lib/libretro/"+core+"_libretro.so"
+        else:
+            raise ValueError(f"unsupported split provider {name}")
+        pack, = option["packs"]
+        sha = hashes[pack]
+        if not (all(re.fullmatch("[a-zA-Z0-9_-]+", token) for token in (folder, core, pack))
+                and re.fullmatch("[a-f0-9]{64}", sha)):
+            raise ValueError("invalid provider routing data")
+        rows.append(f"\t\t{folder}:{core}) bird_mount_provider {pack} {sha} {leaf} ;;")
+    return "\n".join(sorted(rows))
+
+
+def render(release, options, hashes):
+    if not re.fullmatch(r"v6\.23-[A-Za-z0-9-]+", release):
+        raise ValueError("unexpected trial ID")
+    template = (HERE/"pack-mount.sh").read_text()
+    return template.replace("@RELEASE@", release).replace("# @ROUTES@", routes(options, hashes))
 
 
 def assemble(source, output, release, options):

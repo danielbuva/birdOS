@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Decode actual MBR/EBR bytes, independently of the table generator."""
-import struct
+import hashlib
 import io
+import struct
+import subprocess
 import tempfile
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
+import components
 from layout import geometry, tables, MIB
 from slot_trial import transfer, slot
 
@@ -72,3 +75,61 @@ with tempfile.TemporaryDirectory() as temp:
         pass
     else:
         raise AssertionError("accepted split slot binding")
+
+# Verify the generated dispatcher and exact mount flags, using a regular
+# directory as the mount double. No privileges, image, or loopback needed.
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    release = "v6.23-test"
+    packs = root/"storage/bird-data/Bird/runtime"/release/"packs"
+    packs.mkdir(parents=True)
+    hashes = {}
+    for name in ("core-gambatte", "mpv"):
+        payload = (name+" pack bytes").encode()
+        hashes[name] = hashlib.sha256(payload).hexdigest()
+        (packs/(name+".birdpack")).write_bytes(payload)
+    runner = components.render(release, ["music", "sys-gb"], hashes)
+    runner = runner.replace("/run/bird/packs/", "$root/run/bird/packs/").replace(
+        "/storage/bird-data/", "$root/storage/bird-data/").replace('"/$leaf"', '"$root/$leaf"')
+    script = root/"test.sh"
+    script.write_text(r'''set -eu
+root=$1
+SESSION_MODE=content
+KIND=1
+BIRD_EMULATOR=retroarch
+BIRD_CORE=gambatte
+CONTENT="/storage/roms/GB/Game.gb"
+mount() {
+    [ "$1 $2 $3 $4" = "-t squashfs -o loop,ro,nodev,nosuid" ] || return 1
+    [ "$5" = "$file" ] && [ "$6" = "$dir" ] || return 1
+    echo "$pack" >>"$root/calls"
+    mkdir -p "$dir/${leaf%/*}" "$root/${leaf%/*}"
+    printf 'birdpack\t1\nid\t%s\nrelease\tv6.23-test\n' "$pack" >"$dir/pack.tsv"
+    touch "$dir/$leaf"
+    ln -s "$dir/$leaf" "$root/$leaf"
+}
+''' + runner + r'''
+[ ! -e "$root/calls" ]
+CONTENT=/storage/roms/GBC/SameCore.gbc
+if bird_prepare_provider; then exit 1; fi
+CONTENT=/storage/roms/GB/Game.gb
+image=$root/storage/bird-data/Bird/runtime/v6.23-test/packs/core-gambatte.birdpack
+mv "$image" "$image.bak"
+if bird_prepare_provider; then exit 1; fi
+echo broken >"$image"
+if bird_prepare_provider; then exit 1; fi
+[ ! -e "$root/calls" ]
+mv "$image.bak" "$image"
+bird_prepare_provider
+bird_prepare_provider
+[ "$(cat "$root/calls")" = core-gambatte ]
+echo stale >"$root/run/bird/packs/core-gambatte/pack.tsv"
+if bird_prepare_provider; then exit 1; fi
+KIND=6
+CONTENT=/storage/media/WATCH/a.mkv
+if bird_prepare_provider; then exit 1; fi
+CONTENT=/storage/media/LISTEN/a.mp3
+bird_prepare_provider
+[ "$(tail -1 "$root/calls")" = mpv ]
+''')
+    subprocess.run(["bash", script, root], check=True)

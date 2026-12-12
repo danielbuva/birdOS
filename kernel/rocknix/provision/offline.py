@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import sys
 
-from components import resolve
+from components import resolve, routes, SPLIT_SHA
 from layout import STORAGE
 
 CONTRACT = dict(schema="bird-offline-v1", model="anbernic,rg34xx-sp", soc="H700",
@@ -116,6 +116,14 @@ def validate(boot, runtime, *, slot=None):
                 "missing or unexpected pack")
     else:
         require(set(managed) == {SYSTEM}, "unmanaged runtime")
+    if managed[SYSTEM][1] == SPLIT_SHA:
+        require("components.json" in managed, "split SYSTEM needs explicit selection")
+        runner = regular(boot/"bird/run-content.sh").read_text()
+        expected_routes = routes(options, {p:managed[f"packs/{p}.birdpack"][1] for p in packs})
+        actual = "\n".join(line for line in runner.splitlines() if ") bird_mount_provider " in line)
+        require(actual == expected_routes and f"/Bird/runtime/{release}/packs/" in runner and
+                "&& bird_prepare_provider && start_display_and_services" in runner,
+                "provider bindings differ from signed selection")
     return dict(release=release, boot=files, runtime=managed, options=options)
 
 

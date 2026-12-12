@@ -1,4 +1,5 @@
 """Derive disposable, catalog-free payloads from a verified local build."""
+import json
 import os
 from pathlib import Path
 import re
@@ -6,6 +7,7 @@ import shutil
 import subprocess
 import sys
 
+import components
 from layout import STORAGE
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -25,7 +27,7 @@ def change(file, old, new, count=1):
     file.write_text(text.replace(old, new))
 
 
-def prepare(build, system, seed, work, parts, *, alternate=False):
+def prepare(build, system, seed, work, parts, *, alternate=False, providers=None):
     if alternate and "inactive" not in parts:
         raise ValueError("only layout C has a second SYSTEM slot")
     rows = [line.split("\t") for line in (build/"deploy-manifest.tsv").read_text().splitlines()]
@@ -53,6 +55,31 @@ def prepare(build, system, seed, work, parts, *, alternate=False):
     for name, src in files.items():
         (card/name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, card/name)
+    if providers is not None:
+        if "SYSTEM" in parts:
+            raise ValueError("provider trial requires layout A")
+        from offline import inventory, SYSTEM
+        split = providers/"SYSTEM"
+        if split.is_symlink() or digest(split) != components.SPLIT_SHA:
+            raise ValueError("unverified split SYSTEM")
+        selection = providers/"selection"
+        items = inventory(selection)
+        plan = json.loads((selection/"components.json").read_bytes())
+        options, packs = components.resolve(plan["options"])
+        if (plan != dict(schema=1, release=release, options=options, packs=packs)
+                or set(items) != {"components.json", *(f"packs/{p}.birdpack" for p in packs)}):
+            raise ValueError("incorrect provider selection")
+        route = components.render(release, options,
+                                  {p:items[f"packs/{p}.birdpack"][1] for p in packs})
+        runner = card/"bird/run-content.sh"
+        change(runner, "run_selected() {", route+"\nrun_selected() {")
+        change(runner, "&& start_display_and_services; then",
+               "&& bird_prepare_provider && start_display_and_services; then")
+        run("bash", "-n", runner)
+        for row in rows:
+            if row[:2] == ["input", SYSTEM]:
+                row[3:] = [str(split.stat().st_size), components.SPLIT_SHA,
+                           "bird-source-trim1:split-core-mpv-v1"]
     overlay = work/"overlay"
     overlay.mkdir()
     gz = card/"bird-initramfs.cpio.gz"
