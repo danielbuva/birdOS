@@ -133,7 +133,7 @@ exec "$B" poweroff -f
 """
 
 
-def make_overlay(root):
+def make_overlay(root, *, zstd=False):
     card = root / "card"
     manifest = (root / "deploy-manifest.tsv").read_bytes()
     release, = re.findall(rb"^release\t([A-Za-z0-9._-]+)$", manifest, re.M)
@@ -163,7 +163,18 @@ def make_overlay(root):
 [ -s /run/bird/boot-watchdog.pid ] || exit 1
 echo "$$" >/run/bird/started
 """
-    data = bytearray(gzip.decompress(overlay.read_bytes()))
+    # Give Linux the compressed overlay, followed by an independent test
+    # archive. The release loader and card-mode scripts come only from the
+    # first archive. An experiment must never mutate a packaged release.
+    data = bytearray(overlay.read_bytes())
+    if zstd:
+        raw = gzip.decompress(data)
+        packed = subprocess.check_output(
+            ["zstd", "-q", "-T1", "-19", f"--stream-size={len(raw)}", "-c"], input=raw)
+        if subprocess.check_output(["zstd", "-qd", "-c"], input=packed) != raw:
+            raise ValueError("zstd overlay round trip failed")
+        print(f"overlay bytes: gzip {len(data)}, zstd {len(packed)}")
+        data = bytearray(packed)
     data.extend(bytes(-len(data) % 512))
     for directory in sorted(dirs):
         data.extend(record(directory, mode=0o040755))
@@ -189,8 +200,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path, help="uncompressed kernel Image")
     parser.add_argument("root", type=Path, help="build containing card/ and deploy-manifest.tsv")
+    parser.add_argument("--zstd", action="store_true", help="test a temporary zstd overlay in the guest")
     args = parser.parse_args()
-    release, data = make_overlay(args.root)
+    release, data = make_overlay(args.root, zstd=args.zstd)
     with tempfile.TemporaryDirectory() as tmp:
         overlay = Path(tmp) / "release.cpio"
         overlay.write_bytes(data)

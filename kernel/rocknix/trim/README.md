@@ -320,7 +320,16 @@ and the build directory containing `card/` and `deploy-manifest.tsv`.
 python3 kernel/rocknix/trim/check-release-boot.py "$IMAGE" "$OUTPUT"
 ```
 
-This runs the packaged init through launcher dispatch with the embedded
+Linux unpacks the packaged gzip bytes followed by a separate test archive.
+For a temporary comparison, add `--zstd` to recompress the same CPIO
+with zstd level 19, verify a byte-for-byte round trip and boot it in the
+guest. Nothing is written to the release. On the `cdf58fa` local builds,
+the release overlay shrank from 597,013 to 530,803 bytes and profiling
+from 613,340 to 543,855. Both formats passed with all three Tier 1
+kernels. The release, dev tools and theme reader still use gzip. Check
+the physical boot chain and decompression cost before changing formats.
+
+The check runs the packaged init through launcher dispatch with the embedded
 BusyBox in QEMU. It substitutes a panel, gamepad driver directory and
 launcher to check the mounts, brightness, watchdog PID, startup FIFO and
 launcher PID. The guest creates two disposable 128 MiB FAT volumes, seeds
