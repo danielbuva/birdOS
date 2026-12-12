@@ -129,13 +129,19 @@ printf 'compiled' >run/hwdb.bin
         unit = "systemd-hwdb-update.service"
         user = self.root / "storage/.config/system.d" / (unit + ".d")
         user.mkdir(parents=True)
+        iwd_user = user.parent / "iwd.service"
+        iwd_user.touch()
+        iwd = self.run / "systemd/system/iwd.service.d/10-bird.conf"
         dropin = self.run / "systemd/system" / (unit + ".d") / "10-bird.conf"
         for override in (True, False):
             if not override:
                 user.rmdir()
+                iwd_user.unlink()
             subprocess.run(["sh", "-ec", "BIRD_RELEASE=v6.test\n" + hook],
                            check=True, cwd=self.root)
             self.assertEqual(dropin.exists(), not override)
+            self.assertEqual(iwd.exists(), not override)
+        self.assertEqual(iwd.read_text(), "[Service]\nTimeoutStopSec=2s\n")
         self.assertEqual(dropin.read_text(), "[Service]\nExecStart=\n"
                          "ExecStart=./flash/bird/bird-hwdb.sh update "
                          "./flash/bird-releases/v6.test/deploy-manifest.tsv\n")

@@ -261,12 +261,20 @@ done
 HWDB_UNIT=systemd-hwdb-update.service
 HWDB_USER=/storage/.config/system.d/$HWDB_UNIT
 HWDB_DIR=/run/systemd/system/$HWDB_UNIT.d
+IWD_USER=/storage/.config/system.d/iwd.service
+IWD_DIR=/run/systemd/system/iwd.service.d
+mkdir -p "$HWDB_DIR" "$IWD_DIR" || :
+# The pinned SYSTEM gives IWD 1 s. Measured normal shutdown took 1.02 s,
+# leaving a failed unit after returning from PortMaster. Set only the limit
+# before systemd starts. No radio activation or daemon reload is needed.
+if [ ! -e "$IWD_USER" ] && [ ! -e "$IWD_USER.d" ]; then
+	printf '%s\n' '[Service]' 'TimeoutStopSec=2s' >"$IWD_DIR/10-bird.conf" || :
+fi
 if [ -x /flash/bird/bird-hwdb.sh ] && [ ! -e "$HWDB_USER" ] &&
 	[ ! -e "$HWDB_USER.d" ]; then
-	mkdir -p "$HWDB_DIR" &&
-		printf '%s\n' '[Service]' 'ExecStart=' \
-			"ExecStart=/flash/bird/bird-hwdb.sh update /flash/bird-releases/$BIRD_RELEASE/deploy-manifest.tsv" \
-			>"$HWDB_DIR/bird.tmp" &&
+	printf '%s\n' '[Service]' 'ExecStart=' \
+		"ExecStart=/flash/bird/bird-hwdb.sh update /flash/bird-releases/$BIRD_RELEASE/deploy-manifest.tsv" \
+		>"$HWDB_DIR/bird.tmp" &&
 		mv -f "$HWDB_DIR/bird.tmp" "$HWDB_DIR/10-bird.conf" || :
 fi
 printf 'bird-init step=storage_done\n' >/dev/kmsg || :
