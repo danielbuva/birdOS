@@ -6,7 +6,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
-from relocate import relocate
+from relocate import relocate, digest
+from import_save import import_save
 
 
 def put(path, data):
@@ -69,6 +70,47 @@ class Relocation(unittest.TestCase):
         put(self.root/"ROMS"/self.old, b"both present")
         self.assertRaises(ValueError, relocate, *self.args, apply=True)
         self.assertFalse(self.dest.exists())
+
+    def test_import_snapshot(self):
+        old = self.root/"legacy/鳥 & #2's.state.auto"
+        core = self.root/"gambatte_libretro.so"
+        put(old, b"snapshot")
+        put(core, b"provider")
+        rom = self.root/"ROMS"/self.new
+        args = self.root, self.new, old, digest(rom).hex(), digest(old).hex()
+        extra = dict(core_file=core, core_sha=digest(core).hex())
+        target = import_save(*args, **extra)
+        self.assertFalse(target.exists())
+        self.assertRaises(ValueError, import_save, *args, apply=True)
+        put(core, b"different")
+        self.assertRaises(ValueError, import_save, *args, **extra, apply=True)
+        put(core, b"provider")
+        def interrupt():
+            raise InterruptedError
+        self.assertRaises(InterruptedError, import_save, *args, **extra, apply=True, checkpoint=interrupt)
+        self.assertFalse(target.exists())
+        for _ in range(2):
+            self.assertEqual(import_save(*args, **extra, apply=True),
+                             self.root/"States/gambatte"/self.new/old.name)
+        self.assertEqual(target.read_bytes(), old.read_bytes())
+        put(target, b"newer")
+        self.assertRaises(ValueError, import_save, *args, **extra, apply=True)
+        self.assertEqual(target.read_bytes(), b"newer")
+        self.assertEqual(old.read_bytes(), b"snapshot")
+
+    def test_import_sidecar(self):
+        old = self.root/"legacy/鳥 & #2's.srm"
+        put(old, b"sram")
+        rom = self.root/"ROMS"/self.new
+        args = self.root, self.new, old, digest(rom).hex(), digest(old).hex()
+        put(rom, b"unrelated game")
+        self.assertRaises(ValueError, import_save, *args, apply=True)
+        put(rom, b"new location")
+        put(old, b"truncated")
+        self.assertRaises(ValueError, import_save, *args, apply=True)
+        put(old, b"sram")
+        self.assertEqual(import_save(*args, apply=True), self.dest)
+        self.assertEqual(self.dest.read_bytes(), b"sram")
 
 
 if __name__ == "__main__":

@@ -55,6 +55,31 @@ save or an unrecognized layout stop the operation. Keep originals
 until actual load and save are proven. Recover from the backup after
 filesystem damage. Never infer moves from an absent second card.
 
+### Importing an existing save
+
+The former shared state directories cannot establish which duplicate
+game originally wrote a file. Confirm ownership on the source before
+copying. Preserve the original and record SHA-256 for the exact game,
+save and, for a snapshot, the exact core binary that wrote it. A file
+copied with different provider options may still be incompatible.
+
+Use an exclusive v1 destination before the game's first launch. Supply
+one verified backup file with the original basename. Preview first,
+then repeat with `--apply` after checking the destination. For example:
+
+```sh
+python3 kernel/rocknix/provision/import_save.py "$DATA" GB/Test.gb \
+  "$BACKUP/Test.state.auto" "$GAME_SHA" "$STATE_SHA" \
+  --core-file "$CORES/gambatte_libretro.so" --core-sha "$CORE_SHA"
+```
+
+For .srm and .rtc sidecars omit the core arguments and establish save
+format compatibility separately. Import numbered, manual or automatic
+states only with the matching core. The helper verifies the input and
+new copy, accepts an identical destination on retry and refuses a
+conflict. It never enables a profile, deletes a source or guesses a
+mapping. Keep the backup until successful load, play, save and reload.
+
 Per-game settings can route a title through the full ROCKNIX wrapper.
 On fresh trial builds, both direct and wrapper RetroArch launches use
 the same function to set title paths after provider settings. The
