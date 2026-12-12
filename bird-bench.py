@@ -579,7 +579,7 @@ class LinkWatch(threading.Thread):
 
 
 def parse_shutdown_log(text, *, reboot_output=None, boot_id=None):
-    """Device-side milestones relative to the supervisor request (CLOCK_BOOTTIME)."""
+    """Device-side request offsets and intervals from /proc/uptime."""
     uptime = r" uptime=([0-9]{1,12}(?:\.[0-9]{1,9})?)$"
     empty = dict(metrics={}, device_mode=None)
     if reboot_output is None:
@@ -610,6 +610,16 @@ def parse_shutdown_log(text, *, reboot_output=None, boot_id=None):
     if len(dispatches) == 1 and float(dispatches[0]) >= origin:
         dispatch = float(dispatches[0])
         metrics["device_dispatch_ready"] = round((dispatch - origin) * 1000, 3)
+        # The menu supervisor is separate from the benchmark's request client.
+        # Its existing TERM trap gives a post-dispatch observation. Require a
+        # single lifetime spanning the request, excluding supervisor restarts.
+        events = re.findall(r"^bird supervisor (?:boot_id|signal)=.*$", text, re.M)
+        if boot_id and len(events) == 2:
+            start = re.fullmatch(rf"bird supervisor boot_id={re.escape(boot_id[:8])} "
+                                 r"release_id=\S+ start uptime=(\d+\.\d{2})", events[0])
+            term = re.fullmatch(r"bird supervisor signal=TERM uptime=(\d+\.\d{2})", events[1])
+            if start and term and float(start[1]) <= origin and float(term[1]) >= dispatch:
+                metrics["device_dispatch_to_term"] = round((float(term[1]) - dispatch) * 1000, 3)
         # Ordered checkpoints run from shutdown.target, after the request is queued.
         if mode == "fast":
             end = dispatch
@@ -686,7 +696,11 @@ def shutdown_sample(action, mode, timeout, watch_factory=LinkWatch, clock=time.m
     if mode == "ordered":
         # Never leave the device on the slow path after a measurement.
         require_success(usb("ssh", f"rm -f {ORDERED_SHUTDOWN_FLAG}"))
-    log = usb("ssh", f"cat {SHUTDOWN_LOG_DIR}/shutdown-{previous[:8]}.log").stdout
+    # Fetch only the two marker families, keeping paths and content details
+    # out of the captured data. No extra process runs during shutdown.
+    log = usb("ssh", f"cat {SHUTDOWN_LOG_DIR}/shutdown-{previous[:8]}.log; "
+                     "grep -E '^bird supervisor (boot_id|signal)=' "
+                     f"{SHUTDOWN_LOG_DIR}/stock-root-supervisor-{previous[:8]}.log").stdout
     device = parse_shutdown_log(log, reboot_output=lines if action == "reboot" else None, boot_id=previous)
     missing = []
     if last_reply <= accepted:
@@ -744,7 +758,8 @@ def print_report(datasets, *, navigate_ms=None):
         print("shutdown measures SSH acknowledgement to last USB ping reply on the host. "
               "Physical power loss requires a separate observation.")
         print("host_* intervals split at receipt of the reboot dispatch line. "
-              "device_* offsets start at the supervisor request on the handheld.")
+              "Device offsets start at the supervisor request. device_dispatch_to_term "
+              "times dispatch to the menu supervisor's TERM handler on the handheld.")
     print("Spread = p75 − p25 (inclusive quartiles).")
     summaries = []
     has_errors = False
@@ -800,7 +815,7 @@ def print_report(datasets, *, navigate_ms=None):
             checkpoint = sample.get("checkpoint")
             if sample["kind"] == "shutdown" and checkpoint in ("changed", "unchanged"):
                 for name in ("shutdown", "host_ack_to_dispatch", "host_dispatch_to_last_reply",
-                             "device_dispatch_ready"):
+                             "device_dispatch_ready", "device_dispatch_to_term"):
                     if name in sample["metrics"]:
                         metrics.setdefault(("shutdown", label, name + "_" + checkpoint), []).append(
                             sample["metrics"][name])

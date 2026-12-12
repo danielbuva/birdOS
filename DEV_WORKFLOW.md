@@ -341,6 +341,10 @@ the Mac interval from the SSH acknowledgement to the last USB ping reply.
 The `device_checkpoint_start`, `device_checkpoint_ready` and
 `device_dispatch_ready` offsets use the handheld clock relative to the
 supervisor request. Reboot request and dispatch come from SSH output.
+On the next boot, `device_dispatch_to_term` uses the menu supervisor's
+existing TERM entry to time the interval from dispatch to its signal
+handler in 10 ms ticks. It requires a single matching supervisor lifetime
+spanning the request. This interval excludes later teardown and unmounts.
 For reboot, `host_ack_to_dispatch` ends when the Mac receives the dispatch
 line and `host_dispatch_to_last_reply` measures the remaining USB replies.
 Both use the same Mac clock as the overall interval. If SSH batches the

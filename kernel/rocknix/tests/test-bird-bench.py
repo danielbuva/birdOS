@@ -724,6 +724,8 @@ Bird fixed shutdown save ready uptime=40.145
               "bird reboot dispatch ready uptime=16.76"]
     CHECKPOINT = ("Bird fixed shutdown save start uptime=16.61\n"
                   "Bird fixed shutdown save ready uptime=16.73\n")
+    SUPERVISOR = ("bird supervisor boot_id=old-boot release_id=v6.23 start uptime=4.97\n"
+                  "bird supervisor signal=TERM uptime=17.09\n")
 
     def test_fast_reboot_joins_live_request_with_its_checkpoint(self):
         parse = BENCH["parse_shutdown_log"]
@@ -748,12 +750,28 @@ Bird fixed shutdown save ready uptime=40.145
                      current.replace(line, line * 2), current.replace("changed", "unknown")):
             self.assertNotIn("checkpoint", parse(text, reboot_output=self.REBOOT))
 
+    def test_term_requires_one_matching_supervisor_and_ordered_timestamps(self):
+        parse = BENCH["parse_shutdown_log"]
+        start, term = self.SUPERVISOR.splitlines(keepends=True)
+        for log in (start, term, term + start, start * 2 + term, start + term * 2,
+                    start.replace("old-boot", "other-id") + term,
+                    start.replace("4.97", "16.59") + term, start + term.replace("TERM", "HUP"),
+                    start + term.replace("17.09", "16.75"), start + term.replace("17.09", "17.0")):
+            with self.subTest(log=log):
+                sample = parse(self.CHECKPOINT + log, reboot_output=self.REBOOT, boot_id="old-boot-id")
+                self.assertNotIn("device_dispatch_to_term", sample["metrics"])
+                self.assertEqual(sample["metrics"]["device_dispatch_ready"], 180.0)
+        for args in (dict(reboot_output=self.REBOOT),
+                     dict(reboot_output=self.REBOOT[:-1], boot_id="old-boot-id")):
+            self.assertNotIn("device_dispatch_to_term", parse(self.SUPERVISOR, **args)["metrics"])
+
     def test_shutdown_report_keeps_the_mix_visible(self):
         rows = [dict(kind="shutdown", valid=True, label="reboot-fast",
                      metrics=dict(shutdown=delay, device_dispatch_ready=delay - 20),
                      checkpoint=kind) for kind, delay in
                 (("changed", 800), ("unchanged", 500), ("unchanged", 600), (None, 300))]
-        rows[1]["metrics"].update(host_ack_to_dispatch=100, host_dispatch_to_last_reply=400)
+        rows[1]["metrics"].update(host_ack_to_dispatch=100, host_dispatch_to_last_reply=400,
+                                  device_dispatch_to_term=210)
         out = io.StringIO()
         with redirect_stdout(out):
             self.assertFalse(BENCH["print_report"]([("series", rows)]))
@@ -765,6 +783,7 @@ Bird fixed shutdown save ready uptime=40.145
         self.assertIn("device_dispatch_ready_unchanged [ms] n=2 median=530", out.getvalue())
         self.assertIn("host_ack_to_dispatch_unchanged [ms] n=1 median=100", out.getvalue())
         self.assertIn("host_dispatch_to_last_reply_unchanged [ms] n=1 median=400", out.getvalue())
+        self.assertIn("device_dispatch_to_term_unchanged [ms] n=1 median=210", out.getvalue())
 
     def test_missing_or_invalid_reboot_timestamps_do_not_reuse_poweroff(self):
         parse = BENCH["parse_shutdown_log"]
@@ -863,6 +882,14 @@ Bird fixed shutdown save ready uptime=40.145
         self.assertEqual(sample["metrics"], dict(shutdown=400.0, device_dispatch_ready=180.0,
                                                  host_ack_to_dispatch=220.0, host_dispatch_to_last_reply=180.0))
 
+    def test_dispatch_to_supervisor_term_uses_only_the_handheld_clock(self):
+        sample, calls = self.capture_shutdown([
+            (10.0, "\n".join(self.REBOOT) + "\n")], log=self.CHECKPOINT + self.SUPERVISOR)
+        self.assertIn("stock-root-supervisor-old-boot.log", calls[-1][1])
+        self.assertEqual(sample["metrics"]["device_dispatch_to_term"], 330.0)
+        self.assertNotIn("host_ack_to_dispatch", sample["metrics"])
+        self.assertNotIn("host_dispatch_to_last_reply", sample["metrics"])
+
     def test_missing_or_ambiguous_receipt_preserves_host_endpoint(self):
         ack, request, dispatch = (line + "\n" for line in self.REBOOT)
         for deliveries in (
@@ -894,13 +921,15 @@ Bird fixed shutdown save ready uptime=40.145
                 self.assertNotIn("[ms]", out.getvalue())
 
     def test_poweroff_log_cannot_supply_a_host_dispatch_timestamp(self):
-        log = (self.LOG + "Bird shutdown dispatch ready boot_id=0123abcd uptime=40.18\n")
+        log = (self.LOG + "Bird shutdown dispatch ready boot_id=0123abcd uptime=40.18\n"
+               + self.SUPERVISOR.replace("17.09", "40.48"))
         err = io.StringIO()
         with redirect_stderr(err):
             sample, _ = self.capture_shutdown([(10, "bird dev request=poweroff uptime=40.09\n")],
                                               action="poweroff", log=log.replace("0123abcd", "old-boot"))
         self.assertEqual(sample["metrics"]["shutdown"], 400.0)
         self.assertEqual(sample["metrics"]["device_dispatch_ready"], 80.0)
+        self.assertEqual(sample["metrics"]["device_dispatch_to_term"], 300.0)
         self.assertNotIn("host_ack_to_dispatch", sample["metrics"])
         self.assertIn("USB replies stopped", err.getvalue())
         self.assertNotIn("device is off", err.getvalue())
