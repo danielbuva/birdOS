@@ -2763,27 +2763,69 @@ The [USB report](DEV_WORKFLOW.md) distinguishes startup failures and exits.
 
 ### 12.13 Current latency priorities
 
-PortMaster is confirmed working. The menu, storage and application medians
-for four warm boots of `v6.23-20261212-010451` were 267, 1,920 and 7,660 ms
-from Linux start. The largest remaining delay for an immediate selection
-is preparing the first application. These intervals overlap in places and
-are not predictions of time saved.
+The menu has to work before the first game is ready. Previously the graphical
+job serialized setup to protect configuration recovery. On configured cards
+the six profile writers now run in order alongside D-Bus. The graphical job
+checks their handoff, finishes audio and validates the application contract.
+Storage stays asynchronous. The launcher binary is unchanged.
 
-| Path | Device evidence | Next experiment |
-| --- | --- | --- |
-| First launch | Boot `0f9e8faa` started D-Bus at 4.37 s, reached it at 5.76 s and ran autostart from 5.82 s to application readiness at 7.67 s. | Time each autostart step. Overlap fixed profile preparation with service startup, preserving audio, input and the application contract. |
-| Power to menu | 12.9 measured a 2.12 s pre-Linux counter offset. Its reset origin is unresolved. | Attribute the remaining U-Boot stages and shrink the kernel further. Keep the one-copy handoff and cached DRAM sizing. |
-| Storage | Four warm boots spent 437 ms checking BIRD and 660 ms in the release loader including mounts. The 49 ms SD initialization interval overlaps kernel work. | Measure direct TF1 addressing and one-pass manifest verification. Retain filesystem checks, live card initialization and all digest checks. |
-| Launch | Earlier Tier 1 direct RetroArch dispatch took 283–310 ms. Five kiosk starts took 450–470 ms from display request to ready. Two recent PortMaster network starts took 3.00 and 2.97 s. | Measure first presented frames. Collapse repeated settings lookups on cache misses. Overlap generic port preparation with kiosk startup and network setup where safe. |
-| Exit | Two PortMaster exits spent 230 ms each in cleanup and another 170–180 ms handing control to the supervisor. See 12.12 for the outlier. | Use an elapsed save deadline before combining systemd queries. Keep scope ownership checks, game saves and active installs safe. |
-| Shutdown | Fast reboot to last USB reply took 767 and 1,143 ms. Device dispatch took 140 and 300 ms. | Attribute final sync and unmount time and measure actual power loss separately. |
-| Input | The current button driver waits 5 ms before reporting an edge. | Test leading-edge debounce on hardware for false presses and release handling. |
+RG34XX-SP warm reboot medians, four boots per release, 13 s settle, same SD
+card, USB connected, lid closed. Times start at Linux. The final column
+estimates how long a user selecting a game after two seconds of navigation
+still has to wait for both readiness gates. It excludes provider startup.
 
-The fixed rocker candidate checks the known volume input with a fallback
-for renumbered or extra devices. In RAM on the running handheld, 48 idle
-queries per variant averaged 23 ms with the original search and 5 ms with
-the direct query. Compare actual boot markers and test recovery before
-promotion. Keep RetroArch prewarm off.
+| Tier 1 release | Usable ms | Storage ms | Application ms | Wait ms |
+| --- | ---: | ---: | ---: | ---: |
+| `v6.23-20261212-010451` | 263.5 | 1958.5 | 7670 | 5406.5 |
+| `v6.23-20261212-023505` | 261 | 1867.5 | 7390 | 5125.5 |
+
+Use `bird-bench.py report --navigate-ms 2000` to compare paired milestones.
+Storage was ready before the simulated selection in all eight boots. The
+largest remaining wait is **application setup**. Two traces on `021210`
+finished profiles by 5.13 s. Boot audio took 1.20 and 1.25 s. Trace D-Bus
+and WirePlumber readiness next. Keep RetroArch prewarm off.
+
+- **Audio.** A cache refill on `022831` exposed a race between Pulse accepting
+  clients and WirePlumber publishing the default sink. The final release
+  retries a failed volume operation with a bounded delay. One of the four
+  warm boots recovered this way. All four finished without a failed step.
+- **Power to menu.** [Lean initramfs](kernel/rocknix/trim/README.md) saved
+  408,412 LZ4 bytes in two host trials. [Quiet SPL and BL31](kernel/uboot-fast/README.md)
+  rebuilt reproducibly with one-copy handoff and detected DRAM caching.
+  Both experiments remain outside release pins. Validate each independently
+  on hardware with a verified backup and recovery available. The pre-Linux
+  counter origin still needs calibration against a cold power-on.
+- **Storage and setup.** The fixed volume-rocker lookup with fallback reduced
+  median recovery detection from 192 to 44 ms. The hwdb cache used to hash
+  the whole release. It now keys on verified SYSTEM and local rules. The
+  final update reused the database with identical bytes. Measure one-pass
+  release verification next. Retain live SD initialization, filesystem and
+  digest checks.
+- **RetroArch.** Three cached Stella runs per release gave 271 → 254 ms
+  from injected selection to provider dispatch, 1275 → 1272 ms to the first
+  KMS framebuffer log and 570 → 567 ms from automated exit to usable menu.
+  The first exit on the final boot took 752 ms separately. The three repeat
+  runs saved state and restored the exact row. Alternating original,
+  intermediate and final exit helpers on `021210` gave 577, 589 and 571 ms
+  medians (three each, overlapping ranges). No clear end-to-end improvement.
+  Measure physical Select+Start and first visible frames.
+- **Kiosk.** Generic port setup overlaps compositor startup. Two PortMaster
+  sessions on the final release opened online and returned to the Tools
+  row. One took 4.87 s with escalation after the save grace, the other
+  1.65 s without escalation. Both left the network and kiosk services
+  inactive. Investigate the long exit in 12.12 without shortening save
+  protection. The wider 12.7 hardware gate stays open.
+- **Shutdown.** The previous helper counted bytes before exact comparison.
+  It now relies on comparison and nonempty checks, preserving atomic rename
+  and both syncs. In 12 matched saves per version on temporary files on the
+  handheld, changed checkpoints took 120 → 102 ms median and unchanged
+  checkpoints 11.5 → 11.1 ms. Eight interleaved fast reboots on `021210`
+  gave 884 → 1004 ms median to last USB reply. Within those runs the
+  unchanged medians were 966 → 923 ms (three each). The one changed run
+  per version dispatched at 150 → 520 ms. A final changed checkpoint on
+  `023505` dispatched at 130 ms and lost USB at 890 ms. No overall shutdown
+  gain established. Attribute long flushes and measure physical power loss.
+- **Input.** Screen leading-edge debounce for false presses and releases.
 
 ## Candidate report gate
 

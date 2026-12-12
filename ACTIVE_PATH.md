@@ -831,6 +831,10 @@ published scope without rewriting shared history. The commit did not make
    The graphical job consumes one complete handoff or repeats the work
    synchronously. It retains audio, thread policy and final validation.
    First setup, user overrides and the serial test flag keep setup inline.
+   Pulse can accept clients before WirePlumber publishes the speaker.
+   Boot tries the saved volume immediately and retries only on failure
+   with a two-second timeout. Retries leave mute, modules and the saved
+   configuration alone.
 
    The stock hwdb service ordering stays in place.
    `mount-storage.sh` stages a boot-local drop-in for `bird-hwdb.sh` unless
