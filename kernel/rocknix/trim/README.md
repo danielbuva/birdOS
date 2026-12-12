@@ -105,14 +105,14 @@ needs a userspace check first.
 
 Use fresh outputs for the two Tier 1 builds. The source builder clears
 each output's `build/` directory. Keep earlier builds available until
-the comparison and physical gates pass. For the smaller kernel experiment
-set `variant=lean` and `lean=1`, or `variant=fat` and `lean=fat` for
-the FAT-only experiment. Both leave the release inputs intact.
+the comparison and physical gates pass. The release uses `variant=lean` and
+`lean=1`. Use `variant=uart` and `lean=0` for the earlier control, or
+`variant=fat` and `lean=fat` for the FAT-only experiment.
 
 ```sh
 set -eu
-variant=uart
-lean=0
+variant=lean
+lean=1
 base="$PWD/kernel/work/rocknix-source-trim1-$variant"
 for suffix in a b; do
     out="$base-$suffix"
@@ -150,7 +150,7 @@ trim1_value() {
     awk -F '\t' -v key="$1" '$1 == key { print $2 }' kernel/rocknix/source-kernel-trim1-lz4.tsv
 }
 SYSTEM_SOURCE="$PWD/kernel/work/rocknix-pruned-system-c697bc5e4cae/SYSTEM" \
-SOURCE_BUILD="$PWD/kernel/work/rocknix-source-trim1-uart-a/build" \
+SOURCE_BUILD="$PWD/kernel/work/rocknix-source-trim1-lean-a/build" \
 SYSTEM_BYTES=387805184 SYSTEM_BLOCK_BYTES="$(trim1_value system-block-bytes)" \
 SYSTEM_SHA="$(trim1_value system-base-sha256)" \
 MODULES_SHA="$(trim1_value modules-archive-sha256)" \
@@ -290,10 +290,20 @@ builds produced matching 20,588,552-byte Images and 10,924,656-byte LZ4
 frames. This removes 412,102 bytes of SD reads from the previous Tier 1
 kernel without changing its DTB, configuration or modules. The optional
 QEMU check boots the actual embedded shell, blkid and e2fsck with a
-script-only overlay. The handheld did not reappear over USB after
-ejecting the staged `041322` update. Check the card update log and
-active release before drawing conclusions. Validate boot, recovery,
-storage and USB card mode separately on the RG34XX-SP.
+small overlay. With the extracted SYSTEM present it also runs the
+storage hook's BusyBox wrapper under the embedded dynamic loader.
+
+The original trim checked embedded executables only. On `041322`, the
+handheld mounted SYSTEM and the ext4 image and then failed during
+storage policy setup. The watchdog powered it down after 30 seconds.
+Before switch_root, even an absolute path into SYSTEM still uses the
+initramfs loader. The exact SYSTEM BusyBox exited 127 in the lean
+guest because it could not load `libm.so.6`. The hook now supplies
+`/sysroot/usr/lib` only to that child. Keep both the library and the
+larger BusyBox in SYSTEM. Release `081305` booted the same lean kernel
+on the handheld with the repaired hook. Three warm boots reached
+storage in 1786–1789 ms from Linux and all three published application
+readiness. See [Stage 12.13](../../../ROADMAP.md#1213-current-latency-priorities).
 
 ### FAT-only early repair candidate
 
@@ -317,7 +327,8 @@ To exercise the packaged loader, supply the matching uncompressed Image
 and the build directory containing `card/` and `deploy-manifest.tsv`.
 
 ```sh
-python3 kernel/rocknix/trim/check-release-boot.py "$IMAGE" "$OUTPUT"
+python3 kernel/rocknix/trim/check-release-boot.py "$IMAGE" "$OUTPUT" \
+    --system-root kernel/work/rocknix-system-exact-20260701
 ```
 
 Linux unpacks the packaged gzip bytes followed by a separate test archive.
@@ -341,8 +352,15 @@ the second with the package, runs the embedded fsck dispatcher and FAT
 checker and verifies a read-only FAT mount. For the fixed TF1 path it also
 requires zero reads from the unrelated volume. After checking all three
 release binds it changes one byte and requires the loader to unwind and
-name the damaged file. Both `034013` and `041322` passed. New overlays
-also exercise on-demand recovery progress and cursor helpers.
+name the damaged file. New overlays also exercise on-demand recovery
+progress and cursor helpers.
+
+Include `--system-root` for release validation. With it, the guest runs
+the packaged hook through swap configuration twice using the extracted
+BusyBox, libc and libm. The storage test uses temporary configuration
+files and stubs the image mounts and library binds. This catches the `041322` failure, which passed the
+loader-only check. The guest also checks that the library path does
+not leak into PID 1.
 
 The exFAT mount and its image files are simulated. The check stops before
 switch_root and cannot verify display output, input, card activation,

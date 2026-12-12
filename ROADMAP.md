@@ -2837,7 +2837,8 @@ change. A separate QEMU trace of the compiled AArch64 base draw with a
 RAM framebuffer counted 461,012 → 288,909 instructions including the
 same harness. All 1,382,400 output bytes matched. Each release launcher
 shrank 3,872 bytes. With the same release ID the gzip overlay went from
-597,015 to 595,995 bytes. Device timing remains open.
+597,015 to 595,995 bytes. The device comparison below combines
+this change with other startup improvements.
 
 The launcher previously installed watches before opening the gamepad
 and framebuffer to avoid losing creation events. Ready devices now skip
@@ -2847,14 +2848,55 @@ checkpoint opens. Content returns retain both reads. Compare
 launcher start, input ready and usable times on the same card and kernel.
 Check reconnect, delayed input and exact selection on return.
 
-**Next hardware gate.** USB did not return after ejecting the staged
-`041322` release. Its boot prefix matched the preflight capture, and the
-installed 1 MiB bootloader matched the recovery copy before staging.
-The bootloader was untouched. Check the display, card update log and
-active release first. Activation and cause are unknown. Tier 1 release
-pins are back on the kernel and SYSTEM tested in `034013`. This source
-change does not switch the card. The smaller kernel and new SYSTEM
-remain separate candidates.
+**Storage recovery.** The card log confirms `041322` activated. A
+watchdog capture shows input ready at 275 ms, both images mounted and
+storage policy failing at 1.67 s. The watchdog fired at 30 s even on
+idle boots. SYSTEM BusyBox ran before switch_root and needed the
+library removed from the embedded archive. The lean guest reproduced
+exit 127 for missing libm. The hook now uses SYSTEM libraries only
+for its BusyBox children. The same lean kernel passed first and
+configured storage policy runs with the release and profile overlays.
+The watchdog and release checks remain enabled. The handheld applied
+the verified `034013` selectors in recovery to restore USB deployment.
+
+Tools used to hand off immediately because their resume file lives in
+RAM. The early launcher must also acknowledge the storage mounts.
+An early tool now occupies the same single cancellable slot as content.
+The queue survives catalogue adoption. A failed marker write cannot
+release a queued action. The release overlay grew 201 bytes for the
+same local release ID.
+
+**Repaired lean build on hardware.** Three distinct USB warm boots per
+release, `bird-bench.py boot -n 3 --settle 13 --clock`, same SD card,
+lid closed. Median milliseconds. These are whole releases with multiple
+changes. Linux time starts at kernel entry. The ARM counter origin has
+not been calibrated against the power button.
+
+| Milestone or interval | `034013` | `081305` | Change |
+| --- | ---: | ---: | ---: |
+| Linux to usable menu | 263 | 224 | −39 |
+| ARM counter to usable menu | 2440 | 2355 | −85 |
+| Linux to storage | 1913 | 1787 | −126 |
+| Linux to application | 6160 | 5300 | −860 |
+| Disk check | 439 | 268 | −171 |
+| Release loader | 676 | 717 | +41 |
+| Storage policy | 94 | 163 | +69 |
+
+The on-device updater activated `v6.23-20261212-081305` with the exact
+`041322` kernel and unchanged boot prefix. Standby, resume, the storage
+acknowledgement and USB worked. Two gamepad-input trials opened Battery
+and returned to the highlighted Tools row. One held Battery open for
+34 seconds. The display below the header matched byte for byte. The
+device FAT check was clean. Early queue behavior was tested on the host.
+
+The loader now measures its own stages. Mount and path checks took
+448 ms, inventory 84 ms and hashes 141 ms. The earlier release lacks
+these markers. Profile cold library reads before attributing the policy
+cost to shell execution. A read-only static C prototype compared the
+90-byte sleep policy and checked its mode in 1.36 ms versus 6.71 ms
+for BusyBox cmp and stat (12 paired batches of ten warm checks on
+`081305`). Keep the repair path and verify cold boots before shipping
+a compiled fast path. The prototype was run from RAM only.
 
 **Audio and services.** WirePlumber's first codec probe paused 786 ms
 on one debug boot. The driver waits 700 ms at speaker power-up. On
@@ -2884,16 +2926,18 @@ those four files removed. Repeat on the packaged image before promotion.
 - **Power to menu.** The [smaller embedded archive](kernel/rocknix/trim/README.md)
   saved 412,102 compressed bytes. A separate FAT-only variant saves
   813,148 bytes total by keeping ext repair in SYSTEM only. Both variants
-  built identically twice and passed QEMU checks. Test early recovery
-  before considering either. The five control boots above measured
+  built identically twice. Keep the FAT-only variant offline until
+  early recovery is tested. The five control boots above measured
   a 2144 ms counter offset and 2413 ms counter-to-usable median using
-  `bird-bench.py boot --clock`. The origin is uncalibrated. No device
-  speedup is established. Keep [quiet SPL and BL31](kernel/uboot-fast/README.md)
-  outside release pins.
+  `bird-bench.py boot --clock`. The origin is uncalibrated. See the paired
+  release comparison above for the latest warm timings. Keep
+  [quiet SPL and BL31](kernel/uboot-fast/README.md) outside release pins.
   The screened one-copy U-Boot still copies the decoded Image back to
   the Linux entry address. The [direct LZ4 experiment](kernel/uboot-fast/README.md#direct-lz4-output-experiment)
-  writes there directly, saving a 21,506,056-byte copy on the pinned
-  kernel. The guest executed the linked decoder and ARM64 placement
+  writes there directly, avoiding a 20,588,552-byte copy on lean.
+  Inlining fixed-size copies in the decoder reduced lean QEMU guest
+  instructions from 483,036,144 to 60,918,528. Both experiments
+  remain offline. The guest executed the linked decoder and ARM64 placement
   routine with all three Tier 1 Images. Changing only the last reference
   byte stopped the guest before Linux entry. This leaves physical SD
   reads, board handoff and latency unverified. Keep the installed
@@ -2908,9 +2952,9 @@ those four files removed. Repeat on the packaged image before promotion.
   passed with both kernels and rejected same-size damage. With the
   `034013` kernel and runtime, guest task creation during loading fell
   from 34 to 19 in each of three pairs (system-wide `/proc/stat` delta).
-  No hardware speedup measured yet. Compare the same card and kernel
-  using [the six loader phases](DEV_WORKFLOW.md) alongside usable,
-  storage and application times. Retain live SD initialization and fsck.
+  The whole-release comparison above includes a slower loader. Compare
+  the same card and kernel using [the six loader phases](DEV_WORKFLOW.md)
+  alongside usable, storage and application times. Retain live SD initialization and fsck.
   The generic label resolver also read unrelated volumes. For the fixed
   command line, validate the FAT label on TF1 partition 1 once and reuse
   its device for fsck and the read-only mount. Fall back to the original
