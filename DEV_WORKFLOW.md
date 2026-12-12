@@ -542,6 +542,10 @@ They also rebuild only the small external Bird initramfs. They do not rebuild
 the kernel, DTB, SYSTEM, or STORAGE image. Catalog changes remain build-time
 generated; this workflow does not introduce runtime ROM scanning.
 
+The development image always carries its own 852,848-byte early XRGB
+asset. The `boot-assets` group reuses the early builder's verified image
+and contract for the final root. Both byte counts must match the asset.
+
 ### Small native helpers
 
 The workflow can rebuild the active Bird-owned native helpers already present

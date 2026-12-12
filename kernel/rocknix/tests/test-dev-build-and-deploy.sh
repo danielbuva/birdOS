@@ -421,6 +421,7 @@ create_build_fixture() {
 	python3 "$REPO/firmware/generate-launcher-bootlogo.py" \
 		"$BUILD_FIXTURE/bird-frame-zero.bmp" \
 		--contract "$BUILD_FIXTURE/bird/boot-frame.contract" \
+		--early-static-asset-bytes 852848 \
 		--static-base-output "$BUILD_FIXTURE/bird/launcher-base.xrgb" \
 		>/dev/null
 	make_initramfs "$BUILD_FIXTURE/bird-initramfs.cpio.gz" dev-current "fixture early launcher $VERSION"
@@ -1056,6 +1057,15 @@ new_case boot-asset-contract-mismatch
 initialize_dev
 DEV_BEFORE=$(tree_digest "$BIRD/bird-releases/dev-current")
 printf '\n# host boot asset delta\n' >>"$REPO/firmware/generate-launcher-bootlogo.py"
+sed 's/^early-static-asset-bytes.*/early-static-asset-bytes	0/' \
+	"$BUILD_FIXTURE/bird/boot-frame.contract" >"$CASE_ROOT/zero.contract"
+mv "$BUILD_FIXTURE/bird/boot-frame.contract" "$CASE_ROOT/good.contract"
+mv "$CASE_ROOT/zero.contract" "$BUILD_FIXTURE/bird/boot-frame.contract"
+if run_dev --changed >"$CASE_ROOT/zero.out" 2>"$CASE_ROOT/zero.err"; then
+	fail 'accepted a boot-frame contract omitting the early asset'
+fi
+grep -q 'wrong early-static-asset-bytes' "$CASE_ROOT/zero.err"
+mv "$CASE_ROOT/good.contract" "$BUILD_FIXTURE/bird/boot-frame.contract"
 printf 'x' >>"$BUILD_FIXTURE/bird/launcher-base.xrgb"
 if run_dev --changed >"$CASE_ROOT/boot-asset.out" 2>"$CASE_ROOT/boot-asset.err"; then
 	fail 'mutable build accepted a launcher static base outside its packed contract'

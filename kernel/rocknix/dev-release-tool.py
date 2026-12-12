@@ -794,6 +794,7 @@ def verify_boot_frame_static_asset(contract: pathlib.Path, asset: pathlib.Path) 
     expected = {
         "schema": "bird-boot-frame-v4",
         "static-base-layout": "fixed-visible-regions-v1",
+        "early-static-asset-bytes": str(STATIC_BASE_BYTES),
         "final-root-static-asset-bytes": str(STATIC_BASE_BYTES),
         "final-root-static-asset-sha256": STATIC_BASE_SHA256,
     }
@@ -1975,6 +1976,7 @@ def component_fingerprints(
         "boot-assets": source_hash(
             root,
             ["firmware/generate-launcher-bootlogo.py", "firmware/assets/bird-launcher-backdrop.png"],
+            [f"early-static-asset-bytes={STATIC_BASE_BYTES}"],
         ),
         "early-initramfs": source_hash(
             root,
@@ -2415,8 +2417,8 @@ def prepare_outputs(
         if group in groups:
             build_binary(component, relative)
 
+    early = work / "early"
     if "early-initramfs" in groups:
-        early = work / "early"
         (early / "build").mkdir(parents=True)
         (early / "card").mkdir()
         (early / "build/build-flags.tsv").write_text("component\tmode\tflags\n", encoding="utf-8")
@@ -2480,18 +2482,10 @@ def prepare_outputs(
             copy_test_output(fixture, "bird/boot-frame.contract", contract)
             copy_test_output(fixture, "bird/launcher-base.xrgb", xrgb)
         else:
-            run(
-                [
-                    "python3",
-                    str(root / "firmware/generate-launcher-bootlogo.py"),
-                    str(work / "bird-frame-zero.bmp"),
-                    "--contract",
-                    str(contract),
-                    "--static-base-output",
-                    str(xrgb),
-                ],
-                cwd=root,
-            )
+            # boot-assets always builds early-initramfs. Its builder verifies
+            # the packaged XRGB bytes and records their size in the contract.
+            shutil.copyfile(early / "card/bird/boot-frame.contract", contract)
+            shutil.copyfile(early / "build/boot-frame/launcher-base.xrgb", xrgb)
         verify_boot_frame_static_asset(contract, xrgb)
         tests.append("boot-frame generated asset contract")
 
