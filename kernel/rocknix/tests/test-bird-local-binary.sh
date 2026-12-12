@@ -146,6 +146,7 @@ legacy_worker() {
 	OUTPUT=$3
 	case "$COMPONENT" in
 		bird-sha256) SOURCE=$ROOT/kernel/rocknix/stock-root/bird-sha256.c; INCLUDE=0 ;;
+		bird-card-keys) SOURCE=$ROOT/launcher/bird-card-keys.c; INCLUDE=1 ;;
 		bird-early-fifo) SOURCE=$ROOT/kernel/rocknix/stock-root/bird-early-fifo.c; INCLUDE=0 ;;
 		bird-wait-tf1) SOURCE=$ROOT/kernel/rocknix/stock-root/bird-wait-tf1.c; INCLUDE=0 ;;
 		bird-policy-check) SOURCE=$ROOT/kernel/rocknix/stock-root/bird-policy-check.c; INCLUDE=0 ;;
@@ -188,7 +189,7 @@ for COMPONENT in final-launcher early-launcher; do
 		--output "$TMP/shared/$COMPONENT-profile"
 done
 
-for COMPONENT in bird-early-fifo bird-wait-tf1 bird-sha256 bird-policy-check bird-pidwait bird-powerstate bird-fixed-controls \
+for COMPONENT in bird-early-fifo bird-card-keys bird-wait-tf1 bird-sha256 bird-policy-check bird-pidwait bird-powerstate bird-fixed-controls \
 	bird-mpv-controls bird-input-tester; do
 	legacy_worker "$COMPONENT" "$TMP/legacy/$COMPONENT.o" \
 		"$TMP/legacy/$COMPONENT"
@@ -218,7 +219,14 @@ expected = "\n".join(hashlib.sha256(files[name]).hexdigest() for name in names)
 script = f"""#!/usr/bin/sh
 set -eu
 cd /
+# Background ash jobs need /dev/null. No gamepad in this guest.
+/usr/bin/busybox mount -t devtmpfs devtmpfs /dev
+/keys &
+pid=$!
 actual=$(ulimit -n 7 && exec /worker {' '.join(names)})
+status=0
+wait "$pid" || status=$?
+[ "$status" = 1 ]
 [ "$actual" = '{expected}' ]
 [ "$(/worker large)" = '{hashlib.sha256(files["large"]).hexdigest()}' ]
 reject() {{
@@ -233,6 +241,7 @@ reject abc /
 exec /usr/bin/busybox poweroff -f
 """
 archive = record("worker", (tmp / "shared/bird-sha256").read_bytes(), 0o100755)
+archive += record("keys", (tmp / "shared/bird-card-keys").read_bytes(), 0o100755)
 archive += b"".join(record(name, data) for name, data in files.items())
 archive += record("check", script.encode(), 0o100755) + record("TRAILER!!!")
 overlay = tmp / "worker.cpio"
@@ -242,10 +251,10 @@ subprocess.run(["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu",
                 "-m", "256", "-nodefaults", "-nographic", "-nic", "none", "-kernel", str(image),
                 "-initrd", str(overlay), "-append", "rdinit=/check panic=0"],
                check=True, timeout=15, stdin=subprocess.DEVNULL)
-print("ok - bounded read-ahead, ordered SHA-256 through EOF and file errors")
+print("ok - missing gamepad fallback, bounded read-ahead, ordered SHA-256 through EOF and file errors")
 PY
 else
-	printf 'skip - Tier 1 kernel or QEMU unavailable for the SHA-256 worker\n'
+	printf 'skip - Tier 1 kernel or QEMU unavailable for gamepad and SHA-256 workers\n'
 fi
 
 # Prove the override controls launcher source/header lookup and worker includes,

@@ -85,7 +85,9 @@ static void start_c(void) {
     int event;
     for (event = 0; result < 0 && event < (int)BIRD_DEVICE_INPUT_SCAN_COUNT; event++)
         result = probe(event);
-    sys_exit(result == 1 ? 0 : 1);
+    /* Only a confirmed negative sample lets PID 1 skip the second check.
+     * Reserve generic failures for a late or unreadable gamepad. */
+    sys_exit(result == 1 ? 0 : result == 0 ? 10 : 1);
 }
 
 __attribute__((naked, noreturn)) void _start(void) {

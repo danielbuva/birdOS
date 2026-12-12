@@ -206,7 +206,7 @@ sed -n '/bird-init step=/p; /bird-card-mode.sh check/p; /if ! \. \/bird-release-
     "$PAYLOAD/init" >"$PAYLOAD/actual"
 cat >"$PAYLOAD/expected" <<'EOF'
   printf "bird-init step=card_mode\n" >/dev/kmsg || :
-  /bird-card-mode.sh check
+    /bird-card-mode.sh check
     printf "bird-init step=release_loader\n" >/dev/kmsg || :
     if ! . /bird-release-loader.sh; then
     printf "bird-init step=release_loader_done\n" >/dev/kmsg || :
@@ -236,12 +236,18 @@ printf '/dev/loop1 sysroot/storage ext4 rw 0 0\n/dev/mmcblk0p1 sysroot/flash vfa
 sed -n '/^check_disks() {/,/^}/p' "$PAYLOAD/init" |
     sed -e 's|\[ -b /dev/mmcblk0p1 \]|[ "$PRESENT" = yes ]|g' \
         -e 's|/opt/bird/bird-wait-tf1|wait_mock|' \
+        -e 's|/opt/bird/bird-card-keys|sample_keys|' \
         -e 's|/proc/mounts|"$PAYLOAD/mount-table"|' \
         -e 's|\[ -x /usr/sbin/fsck.vfat \]|[ "$CHECKER" = yes ]|' \
         -e 's|/usr/sbin/fsck.vfat |run_fat |' -e 's|/usr/sbin/fsck |run_stock |' \
         -e 's|/dev/fsck.latest|"$PAYLOAD/latest"|' \
         -e 's|/usr/sbin/blkid |identify |' >"$PAYLOAD/disks"
 . "$PAYLOAD/disks"
+awk '/^  BIRD_KEYS_STATUS=0$/ {p=1} /if .*bird-release-loader[.]sh/ {p=0} p' "$PAYLOAD/init" |
+    sed -e 's|/flash/bird-card-mode|"$PAYLOAD/request"|' \
+        -e 's|/bird-card-mode.sh check|CARD_CHECK=yes|' >"$PAYLOAD/card"
+sample_keys() { return "$KEY_STATUS"; }
+KEY_STATUS=10
 cat >"$PAYLOAD/mount-table" <<'EOF'
 rootfs / rootfs rw 0 0
 devtmpfs /dev devtmpfs rw 0 0
@@ -264,6 +270,19 @@ check_target() {
     PRESENT=$1 LABEL=$2 STATUS=$3 boot=LABEL=BIRD disk=$4 RUN_FSCK_DISKS=$5
     : >"$PAYLOAD/identify"
     check_disks
+    if [ "$8" = vfat ]; then
+        [ -n "$BIRD_KEYS_PID" ] || fail 'missing concurrent key probe'
+    else
+        [ -z "$BIRD_KEYS_PID" ] || fail 'started key probe on generic path'
+    fi
+    CARD_CHECK=no
+    . "$PAYLOAD/card"
+    [ -z "$BIRD_KEYS_PID" ] || fail 'key probe was not reaped'
+    if [ "$8" = vfat ] && [ "$KEY_STATUS" = 10 ] && [ ! -e "$PAYLOAD/request" ]; then
+        [ "$CARD_CHECK" = no ] || fail 'repeated a negative key check'
+    else
+        [ "$CARD_CHECK" = yes ] || fail 'lost the regular card-mode check'
+    fi
     [ "$WAITED" = "${EXPECT_WAIT:-no}" ] || fail "TF1 wait $WAITED, expected ${EXPECT_WAIT:-no} for $*"
     [ "$(cat "$PAYLOAD/target")" = "$6" ] && [ "$boot" = "$7" ] &&
         [ "$BIRD_BOOT_TYPE" = "$8" ] || fail 'unexpected fsck or flash target'
@@ -276,6 +295,15 @@ check_target() {
     fi
 }
 fixed='-p -n vfat -s LABEL -o value /dev/mmcblk0p1'
+# A chord still needs confirmation after mount. Missing input, failed
+# workers and an explicit one-shot flag must also run the original hook.
+for KEY_STATUS in 0 1 127 143; do
+    check_target yes BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' /dev/mmcblk0p1' /dev/mmcblk0p1 vfat "$fixed"
+done
+KEY_STATUS=10
+touch "$PAYLOAD/request"
+check_target yes BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' /dev/mmcblk0p1' /dev/mmcblk0p1 vfat "$fixed"
+rm "$PAYLOAD/request"
 check_target yes BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' /dev/mmcblk0p1' /dev/mmcblk0p1 vfat "$fixed"
 check_target yes OTHER 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' LABEL=BIRD' LABEL=BIRD '' "$fixed"
 check_target yes BIRD 2 FILE=BIRD-STORAGE ' LABEL=BIRD' ' LABEL=BIRD' LABEL=BIRD '' "$fixed"

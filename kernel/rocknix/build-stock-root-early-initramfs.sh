@@ -276,6 +276,7 @@ awk '
 	# the fixed TF1 slot first and keep the same fsck flags and retries.
 	$0 == "check_disks() {" {
 		print
+		print "  BIRD_KEYS_PID="
 		print "  BIRD_BOOT_TYPE="
 		print "  if [ \"$boot\" = LABEL=BIRD ] && [ \"$disk\" = FILE=BIRD-STORAGE ] &&"
 		print "     [ \"$RUN_FSCK_DISKS\" = \" LABEL=BIRD\" ] &&"
@@ -285,6 +286,10 @@ awk '
 		print "    boot=/dev/mmcblk0p1"
 		print "    RUN_FSCK_DISKS=\" $boot\""
 		print "    BIRD_BOOT_TYPE=vfat"
+		# L2+R2 is held from power-on. Overlap evdev close with the FAT
+		# check. Never let a speculative result authorize USB export.
+		print "    /opt/bird/bird-card-keys &"
+		print "    BIRD_KEYS_PID=$!"
 		print "  fi"
 		next
 	}
@@ -360,7 +365,14 @@ awk '
 	}
 	$0 == "  if [ -f /flash/post-flash.sh ]; then" {
 		print "  printf \"bird-init step=card_mode\\n\" >/dev/kmsg || :"
-		print "  /bird-card-mode.sh check"
+		print "  BIRD_KEYS_STATUS=0"
+		print "  if [ -n \"${BIRD_KEYS_PID:-}\" ]; then"
+		print "    wait \"$BIRD_KEYS_PID\" || BIRD_KEYS_STATUS=$?"
+		print "    BIRD_KEYS_PID="
+		print "  fi"
+		print "  if [ \"$BIRD_KEYS_STATUS\" != 10 ] || [ -e /flash/bird-card-mode ]; then"
+		print "    /bird-card-mode.sh check"
+		print "  fi"
 		print "  if [ -f /bird-release-loader.sh ]; then"
 		next
 	}
@@ -489,7 +501,8 @@ for MARKER in storage_image storage_policy storage_namespace storage_services st
 done
 [ "$(grep -Fxc '(set -- start; . /bird-early.sh)' "$PAYLOAD/init")" = 1 ] || \
 	fail 'early start injection count changed'
-[ "$(grep -c '^  /bird-card-mode.sh check$' "$PAYLOAD/init")" = 1 ] || \
+[ "$(grep -Fxc '    /opt/bird/bird-card-keys &' "$PAYLOAD/init")" = 1 ] &&
+[ "$(grep -Fxc '    /bird-card-mode.sh check' "$PAYLOAD/init")" = 1 ] || \
 	fail 'card-mode injection count changed'
 [ "$(grep -c '^  \[ "${BOOT_STEP}" != "prepare_sysroot" \] || /bird-early.sh root-ready$' "$PAYLOAD/init")" = 1 ] || \
 	fail 'storage anchor injection count changed'

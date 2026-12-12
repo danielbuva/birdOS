@@ -210,9 +210,13 @@ USB network and no SSH. `setup --remove` deletes it.
   card to the Mac instead of booting. Otherwise the device restarts. Always eject before pulling
   the cable; a pulled cable powers the device off 15 seconds later.
 
-If the installed release does not boot, hold L2 and R2 while powering on to get
-the same blue screen. This runs before any release file is used, but it needs a
-working kernel and `bird-initramfs`; otherwise remove the card.
+If the installed release does not boot, hold L2 and R2 **before power-on**
+and keep holding them until the blue screen. Normal TF1 boots sample the
+chord during the FAT check. A later press can miss that sample. A held
+chord must still be confirmed after the mount. Missing input, probe errors
+and an explicit card request all run the original post-mount check. This
+runs before any release file is used and needs a working kernel and
+`bird-initramfs`. Otherwise remove the card.
 
 ### Screen-off charging
 
