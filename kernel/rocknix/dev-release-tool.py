@@ -178,6 +178,7 @@ KNOWN_STANDALONE_HOST_TESTS = {
     "test-bird-nav-latency.py",
     "test-bird-return-latency.py",
     "test-cart-theme.py",
+    "test-early-initramfs-markers.sh",
     "test-hdmi-off-dtb.py",
     "test-joypad-irq-transform.py",
     "test-launcher-theme.py",
@@ -504,6 +505,7 @@ COMPONENT_HOST_TESTS: dict[str, tuple[str, ...]] = {
     "boot-assets": ("test-launcher-boot-frame.sh", "test-launcher-runtime-c.sh"),
     "early-initramfs": (
         "test-bird-local-binary.sh",
+        "test-early-initramfs-markers.sh",
         "test-post-flash-transactions.sh",
         "test-stock-root-usb.sh",
         "test-stock-root-brightness.sh",

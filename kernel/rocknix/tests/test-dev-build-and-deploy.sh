@@ -664,6 +664,7 @@ unmapped = on_disk - set(module.BROAD_PRODUCT_HOST_TESTS) - module.KNOWN_STANDAL
 assert not unmapped, sorted(unmapped)
 assert set(module.BROAD_PRODUCT_HOST_TESTS) <= on_disk, sorted(set(module.BROAD_PRODUCT_HOST_TESTS) - on_disk)
 assert "test-dev-build-and-deploy.sh" in module.BROAD_PRODUCT_HOST_TESTS
+assert "test-early-initramfs-markers.sh" in module.component_host_tests({"early-initramfs"})
 assert module.COMPONENT_HOST_TESTS["runtime:capture-boot-state.sh"] == (
     "test-stock-root-unit-ordering.sh",
 )
