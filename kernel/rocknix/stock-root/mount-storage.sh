@@ -296,6 +296,30 @@ if [ -f /storage/.configured ] && [ -x /flash/bird/bird-autostart ] &&
 		printf '%s\n' '[Unit]' "Wants=$PREP_UNIT" \
 			>"$PREP_DIR/10-bird.conf" || :
 fi
+# The codec's first playback setup can block for the driver's speaker
+# power-up delay. Open the fixed PCM with empty input alongside local
+# services. Release it before WirePlumber probes the card. RemainAfterExit
+# prevents a later session-manager restart from reopening the device.
+# Do not set a route, volume or ready marker here. Stock setup still owns
+# all three and can run unchanged if the optional open fails.
+CODEC_UNIT=bird-codec.service
+CODEC_DIR=/run/systemd/system/wireplumber.service.d
+CODEC_USER=/storage/.config/system.d
+if [ -f /storage/.configured ] && [ -x /sysroot/usr/bin/aplay ] &&
+	[ ! -e /storage/bird-data/Bird/dev/serial-audio ] &&
+	[ ! -e "$CODEC_USER/$CODEC_UNIT" ] && [ ! -e "$CODEC_USER/$CODEC_UNIT.d" ] &&
+	[ ! -e "$CODEC_USER/wireplumber.service" ] && [ ! -e "$CODEC_USER/wireplumber.service.d" ]; then
+	mkdir -p "$CODEC_DIR" &&
+		printf '%s\n' '[Unit]' 'Description=Prepare the RG34XX-SP codec behind the menu' \
+			'DefaultDependencies=no' 'After=local-fs.target' \
+			'Before=wireplumber.service shutdown.target' 'Conflicts=shutdown.target' \
+			'ConditionPathExists=/dev/snd/pcmC0D0p' \
+			'[Service]' 'Type=oneshot' \
+			'ExecStart=-/usr/bin/aplay -N -q -D hw:Codec,0 -t raw -c 2 -f S16_LE -r 48000 -B 20000 -F 5000 /dev/null' \
+			'RemainAfterExit=yes' 'TimeoutStartSec=2s' \
+			>"/run/systemd/system/$CODEC_UNIT" &&
+		printf '%s\n' '[Unit]' "Wants=$CODEC_UNIT" >"$CODEC_DIR/10-bird-codec.conf" || :
+fi
 # The pinned SYSTEM gives IWD 1 s. Measured normal shutdown took 1.02 s,
 # leaving a failed unit after returning from PortMaster. Set only the limit
 # before systemd starts. No radio activation or daemon reload is needed.

@@ -284,6 +284,16 @@ the profile. A missing or failed handoff reruns preparation inline. First
 setup and user-overridden units keep the original sequence. Only `999-export`
 can publish readiness, after checking the generated files.
 
+On configured cards, `bird-codec.service` opens the internal playback
+device with empty input after local filesystems are mounted. This overlaps
+speaker startup with the rest of system initialization. The one-shot exits
+before WirePlumber opens the PCM. An unavailable or busy device leaves
+normal audio startup in charge. WirePlumber still handles jack detection
+and `bird-volume.sh boot` applies the saved volume. A user WirePlumber or
+codec unit or drop-in suppresses this optimization. Set
+`/storage/bird-data/Bird/dev/serial-audio` before reboot for the original
+sequence. Remove it and reboot to restore the overlap.
+
 For an A/B run, create `serial-autostart` under
 `/storage/bird-data/Bird/dev/` before reboot to keep preparation inline.
 Create `trace-autostart` there for per-step uptime readings in

@@ -165,6 +165,7 @@ printf 'compiled' >run/hwdb.bin
         text = (STOCK / "mount-storage.sh").read_text()
         hook = text[text.index("HWDB_UNIT="):].replace("/flash/", "./flash/")
         hook = hook.replace(">/dev/kmsg", ">./kmsg")
+        hook = hook.replace("/sysroot/", "./sysroot/")
         hook = hook.replace("/storage/", "./storage/").replace("/run/", "./run/")
         subprocess.run(["sh", "-ec", "BIRD_RELEASE=v6.test\n" + hook],
                        check=True, cwd=self.root)
@@ -188,6 +189,38 @@ printf 'compiled' >run/hwdb.bin
         rule.write_text("earlier rule")
         self.run_release_hook()
         self.assertEqual(rule.read_text(), "earlier rule")
+
+    def test_codec_open_is_optional_ordered_and_once_per_boot(self):
+        manager = self.run / "systemd/system"
+        unit = manager / "bird-codec.service"
+        dropin = manager / "wireplumber.service.d/10-bird-codec.conf"
+        user = self.root / "storage/.config/system.d"
+        aplay = self.root / "sysroot/usr/bin/aplay"
+        aplay.parent.mkdir(parents=True)
+        self.run_release_hook()
+        self.assertFalse(unit.exists() or dropin.exists())
+        (self.root / "storage/.configured").touch()
+        self.run_release_hook()
+        self.assertFalse(unit.exists() or dropin.exists())
+        aplay.touch(mode=0o755)
+        for path in (self.root / "storage/bird-data/Bird/dev/serial-audio",
+                     user / "wireplumber.service", user / "wireplumber.service.d",
+                     user / unit.name, user / (unit.name + ".d")):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+            self.run_release_hook()
+            self.assertFalse(unit.exists() or dropin.exists())
+            path.unlink()
+        self.run_release_hook()
+        self.assertEqual(dropin.read_text(), "[Unit]\nWants=bird-codec.service\n")
+        body = unit.read_text().splitlines()
+        for directive in ("After=local-fs.target", "Before=wireplumber.service shutdown.target",
+                          "Type=oneshot", "RemainAfterExit=yes", "TimeoutStartSec=2s",
+                          "ConditionPathExists=/dev/snd/pcmC0D0p"):
+            self.assertIn(directive, body)
+        self.assertEqual([s for s in body if s.startswith("Exec")], [
+            "ExecStart=-/usr/bin/aplay -N -q -D hw:Codec,0 -t raw -c 2 -f S16_LE "
+            "-r 48000 -B 20000 -F 5000 /dev/null"])
 
     def test_split_autostart_only_on_unmodified_configured_cards(self):
         script = self.root / "flash/bird/bird-autostart"
