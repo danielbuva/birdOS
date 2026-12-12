@@ -49,6 +49,46 @@ BIRD_GPU_ROOT=$GPU "$FIXED/bird-fixed-performance.sh" governor
 BIRD_SETTINGS=$SETTINGS BIRD_GPU_MAX=$GPU/max_freq \
 	"$FIXED/bird-fixed-gpu-overclock.sh"
 [ "$(<"$GPU/max_freq")" = 648000000 ]
+
+# Observe the policy at the moment of the write, including failed writes
+# and interruption. No test may touch host power management.
+mkdir -p "$GPU/power" "$GPU/devfreq/1800000.gpu"
+CONTROL=$GPU/power/control
+MAX=$GPU/devfreq/1800000.gpu/max_freq
+run_gpu() {
+	BIRD_SETTINGS=$SETTINGS BIRD_GPU_MAX=$MAX bash -c '
+		printf() {
+			case "$RESULT:$1" in
+				wake-error:on*|restore-error:auto*) return 1 ;;
+			esac
+			if [ "${2:-}" = 648000000 ]; then
+				[ "$RESULT" = wake-error ] || [ "$(<"$CONTROL")" = on ] || exit 9
+				case "$RESULT" in
+					error) return 1 ;;
+					interrupt) kill -TERM "$$" ;;
+				esac
+			fi
+			builtin printf "$@"
+		}
+		. "$1"
+	' bash "$FIXED/bird-fixed-gpu-overclock.sh"
+}
+export CONTROL RESULT
+for RESULT in ok error interrupt wake-error restore-error; do
+	echo auto >"$CONTROL"
+	echo 600000000 >"$MAX"
+	status=0
+	run_gpu || status=$?
+	[ "$RESULT" = restore-error ] || [ "$(<"$CONTROL")" = auto ] || exit 1
+	case "$RESULT" in
+		ok|wake-error) [ "$status" = 0 ] && [ "$(<"$MAX")" = 648000000 ] || exit 1 ;;
+		*) [ "$status" = 1 ] || exit 1 ;;
+	esac
+done
+echo on >"$CONTROL"
+RESULT=ok run_gpu
+[ "$(<"$CONTROL")" = on ]
+unset CONTROL RESULT
 BIRD_SETTINGS=$SETTINGS BIRD_TURBO_PATH=$TURBO "$FIXED/bird-fixed-turbo.sh"
 [ "$(<"$TURBO")" = 1 ]
 BIRD_SETTINGS=$SETTINGS BIRD_RUMBLE_PATH=$RUMBLE "$FIXED/bird-fixed-rumble.sh"

@@ -24,5 +24,16 @@ case "$BIRD_GPU_OC" in
 esac
 
 [ -f "$GPU_MAX" ] || exit 1
+# Changing the cap can retune the PLL. Panfrost gates its clock in
+# runtime suspend, so hold it awake through the write. Never change
+# an existing "on" policy or redirect a test max_freq to the real GPU.
+GPU_CONTROL=${GPU_MAX%/devfreq/1800000.gpu/max_freq}/power/control
+if [ -r "$GPU_CONTROL" ] && [ -w "$GPU_CONTROL" ] &&
+	IFS= read -r GPU_POLICY <"$GPU_CONTROL" && [ "$GPU_POLICY" = auto ]; then
+	trap 'printf "auto\n" >"$GPU_CONTROL" || exit 1' EXIT
+	trap 'exit 1' HUP INT TERM
+	# A failed wake must not prevent the normal frequency cap.
+	printf 'on\n' >"$GPU_CONTROL" || :
+fi
 printf '%s\n' "$BIRD_GPU_HZ" >"$GPU_MAX" || exit 1
 printf 'fixed_gpu_overclock=%s max_hz=%s\n' "$BIRD_GPU_OC" "$BIRD_GPU_HZ"
