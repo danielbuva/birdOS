@@ -54,7 +54,16 @@ for BOOT_STEP in mount_flash cleanup_flash mount_sysroot mount_storage prepare_s
 do
   ${BOOT_STEP}
 done
+STORAGE=$(cat /proc/mounts | grep " /sysroot/storage ")
+FLASH=$(cat /proc/mounts | grep " /sysroot/flash ")
+for i in ${STORAGE} ${FLASH} ; do
+  echo "$i"
+done
 # move some special filesystems
+BACKUP_FILE=$(ls -1 /sysroot/storage/.restore/??????????????.tar 2>/dev/null | head -n 1)
+if [ -f "$BACKUP_FILE" ]; then echo "$BACKUP_FILE"; fi
+  rm -f /sysroot/dev/init.log
+  rm -f /sysroot/storage/init.log
 EOF
 sed -n '/^# Inject three fixed calls/,/^cp -fp /{ /^cp -fp /!p; }' \
     "$ROOT/kernel/rocknix/build-stock-root-early-initramfs.sh" >"$PAYLOAD/rewrite"
@@ -125,6 +134,23 @@ cat >"$PAYLOAD/expected" <<'EOF'
 printf "bird-init step=done\n" >/dev/kmsg || :
 EOF
 diff -u "$PAYLOAD/expected" "$PAYLOAD/actual"
+
+# Exercise the exact generated handoff with mounts in either order.
+(
+cd "$PAYLOAD"
+sed -n '/^for i in /,/^done$/p; /^BACKUP_FILE=/,$p' "$PAYLOAD/init" |
+    sed -e 's|/proc/mounts|mounts|g' -e 's|/sysroot/|sysroot/|g' >tail.sh
+mkdir -p sysroot/storage sysroot/dev
+touch sysroot/dev/init.log sysroot/storage/init.log
+printf '/dev/mmcblk0p1 sysroot/flash vfat ro 0 0\n/dev/loop1 sysroot/storage ext4 rw 0 0\n/dev/other sysroot/storage/sub tmpfs rw 0 0\n' >mounts
+[ "$(sh tail.sh)" = "$(printf 'mmcblk0p1\nloop1')" ]
+[ ! -e sysroot/dev/init.log ] && [ ! -e sysroot/storage/init.log ]
+first=sysroot/storage/.restore/20261211123456.tar
+mkdir sysroot/storage/.restore
+touch "$first" sysroot/storage/.restore/20261211123457.tar
+printf '/dev/loop1 sysroot/storage ext4 rw 0 0\n/dev/mmcblk0p1 sysroot/flash vfat ro 0 0\n' >mounts
+[ "$(sh tail.sh)" = "$(printf 'loop1\nmmcblk0p1\n%s' "$first")" ]
+)
 
 # Run the production disk selection against a fake block device and blkid.
 sed -n '/^check_disks() {/,/^}/p' "$PAYLOAD/init" |

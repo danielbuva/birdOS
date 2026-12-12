@@ -356,6 +356,26 @@ awk '
 		in_steps = 0
 		next
 	}
+	# Keep the removable-media warning, but read the mount table once
+	# instead of running two cat | grep | awk | awk pipelines.
+	/^(STORAGE|FLASH)=\$\(cat \/proc\/mounts / { mount_queries++; next }
+	$0 == "for i in ${STORAGE} ${FLASH} ; do" {
+		if (mount_queries != 2) exit 1
+		print "for i in $(awk \047$2 == \"/sysroot/storage\" || $2 == \"/sysroot/flash\" {"
+		print "    split($1, path, \"/\"); print path[3]"
+		print "  }\047 /proc/mounts); do"
+		next
+	}
+	# Keep the BusyBox selection order when restore files may exist.
+	/^BACKUP_FILE=\$\(ls -1 / {
+		print "BACKUP_FILE="
+		print "if [ -d /sysroot/storage/.restore ]; then"
+		print "  " $0
+		print "fi"
+		next
+	}
+	$0 == "  rm -f /sysroot/dev/init.log" { print $0 " /sysroot/storage/init.log"; next }
+	$0 == "  rm -f /sysroot/storage/init.log" { next }
 	$0 == "# move some special filesystems" {
 		print "/bird-early.sh handoff"
 		print ""

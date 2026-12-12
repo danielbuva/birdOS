@@ -2904,6 +2904,13 @@ those four files removed. Repeat on the packaged image before promotion.
   reads during fsck and mount fell from 10,650 to 6,380 sectors of
   512 bytes, including 2,144 → 0 on the decoy. This is post-menu I/O.
   Compare the check and mount phases separately on the handheld.
+  Before systemd, ROCKNIX read the mount table twice for removable-media
+  warnings and searched for restore archives on every boot. One pass now
+  covers both mounts. Restore lookup runs only with a restore directory,
+  preserving BusyBox ordering. The two empty log removals share a call.
+  Three paired QEMU runs of these handoff fragments produced 16 → 3 tasks
+  without a restore directory. All retained the warning and selected
+  the same file with two restore archives present.
 - **RetroArch.** Injected A on the same Stella 2014 game with cached
   settings. Time to first KMS framebuffer log after a reboot was 3119 →
   2464 ms median over three boots per release. SYSTEM reads over this
