@@ -16,6 +16,10 @@ cat >"$OFFICIAL_INIT" <<'EOF'
 /usr/bin/busybox mkdir -p /storage
 /usr/bin/busybox mkdir -p /run
 /usr/bin/busybox mkdir -p /update
+/usr/bin/busybox mount -t devtmpfs devtmpfs /dev
+/usr/bin/busybox mount -t proc proc /proc
+/usr/bin/busybox mount -t sysfs sysfs /sys
+/usr/bin/busybox mount -t tmpfs -o mode=755,size=20%,nr_inodes=800k,nosuid,nodev,strictatime tmpfs /run
 . /functions 2>/dev/null
 MACHINE_UID="$(probe serial)"
 [ -z "${MACHINE_UID}" ] && MACHINE_UID="$(probe mac)"
@@ -69,11 +73,21 @@ sed -n '/^# Inject three fixed calls/,/^cp -fp /{ /^cp -fp /!p; }' \
     "$ROOT/kernel/rocknix/build-stock-root-early-initramfs.sh" >"$PAYLOAD/rewrite"
 . "$PAYLOAD/rewrite"
 sh -n "$PAYLOAD/init"
+cat >"$PAYLOAD/expected-mounts" <<'EOF'
+devtmpfs /dev devtmpfs rw 0 0
+proc /proc proc rw 0 0
+sysfs /sys sysfs rw 0 0
+tmpfs /run tmpfs mode=755,size=20%,nr_inodes=800k,nosuid,nodev,strictatime 0 0
+EOF
+diff -u "$PAYLOAD/expected-mounts" "$PAYLOAD/etc/fstab"
+[ "$(grep '^/usr/bin/busybox mount ' "$PAYLOAD/init")" = '/usr/bin/busybox mount -a' ] ||
+    fail 'special mounts must use one BusyBox invocation'
 # The pre-launch fragment must have everything it needs without parsing
 # the recovery and storage functions. The stock splash stays overridden.
-sed -n '/^if .*platform_init/p; /^printf .*25l/p; /echo 0 .*cursor_blink/p; /^\/bird-early.sh start$/p; /^bird_console()/p; /^load_splash()/p; /^is_key_pressed()/p; /^mount_flash()/p' \
+sed -n '/^\/usr\/bin\/busybox mount -a$/p; /^if .*platform_init/p; /^printf .*25l/p; /echo 0 .*cursor_blink/p; /^\/bird-early.sh start$/p; /^bird_console()/p; /^load_splash()/p; /^is_key_pressed()/p; /^mount_flash()/p' \
     "$PAYLOAD/init" >"$PAYLOAD/actual-order"
 cat >"$PAYLOAD/expected-order" <<'EOF'
+/usr/bin/busybox mount -a
 if [ -f "./platform_init" ]; then
 printf "\033[H\033[J\033[?25l"
   echo 0 >/sys/devices/virtual/graphics/fbcon/cursor_blink

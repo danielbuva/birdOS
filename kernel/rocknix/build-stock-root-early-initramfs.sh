@@ -386,7 +386,19 @@ awk '
 # Emit the same BusyBox clear and hidecursor bytes on the existing console
 # descriptor and load the stock helpers only on a recovery or update path.
 # Parse the storage functions after dispatch, before the splash override.
-awk '
+# Batch the four explicit mounts in the initramfs's otherwise empty fstab.
+# This BusyBox passes "defaults" through to the kernel, so use rw instead.
+mkdir "$PAYLOAD/etc"
+awk -v table="$PAYLOAD/etc/fstab" '
+	/^\/usr\/bin\/busybox mount -t / {
+		if (!mounts++) print "/usr/bin/busybox mount -a"
+		if (NF == 6) print $5, $6, $4, "rw 0 0" >table
+		else if (NF == 8 && $5 == "-o") print $7, $8, $4, $6, "0 0" >table
+		else exit 1
+		next
+	}
+	END { if (mounts != 4) exit 1 }
+	/^# \/run options have to match/ { next }
 	$0 == ". /functions 2>/dev/null" { helpers = $0; next }
 	$0 == "clear >/dev/console" { clear++; next }
 	$0 == "hidecursor" {
@@ -414,7 +426,8 @@ awk '
 		printf "%s", body
 	}
 	END { if (emitted != 1 || defer) exit 1 }
-' "$PAYLOAD/init" >"$PAYLOAD/init.ordered" || fail 'could not defer init functions'
+' "$PAYLOAD/init" >"$PAYLOAD/init.ordered" || fail 'could not batch mounts or defer init functions'
+chmod 0644 "$PAYLOAD/etc/fstab"
 mv "$PAYLOAD/init.ordered" "$PAYLOAD/init"
 [ "$(grep -Fc 'BIRD_LABEL=$(/usr/sbin/blkid -p -n vfat -s LABEL -o value /dev/mmcblk0p1' "$PAYLOAD/init")" = 1 ] &&
 [ "$(grep -Fxc '  mount_part "$boot" "/flash" "ro,noatime" "$BIRD_BOOT_TYPE"' "$PAYLOAD/init")" = 1 ] || \
@@ -518,6 +531,7 @@ for DIR in $INIT_DIRS; do
 	[ -d "$VERIFY/$DIR" ] || fail "missing early directory: $DIR"
 done
 cmp "$PAYLOAD/init" "$VERIFY/init" || fail 'verified init changed'
+cmp "$PAYLOAD/etc/fstab" "$VERIFY/etc/fstab" || fail 'verified early mounts changed'
 cmp "$PAYLOAD/bird-early.sh" "$VERIFY/bird-early.sh" || \
 	fail 'verified early hook changed'
 cmp "$PAYLOAD/bird-release-loader.sh" "$VERIFY/bird-release-loader.sh" || \

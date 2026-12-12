@@ -64,9 +64,12 @@ done
 check_disks
 [ "$FSCK_RET" = 0 ]
 "$B" grep -Fq 'fsck.fat' /dev/fsck.log
-for point in /dev /proc /sys /run; do
-    "$B" mountpoint -q "$point"
-done
+# Check what this BusyBox actually mounted, including the systemd handoff
+# flags. Linux omits strictatime from /proc/mounts and prints the size in KiB.
+"$B" grep -q '^devtmpfs /dev devtmpfs rw,relatime,' /proc/mounts
+"$B" grep -qx 'proc /proc proc rw,relatime 0 0' /proc/mounts
+"$B" grep -qx 'sysfs /sys sysfs rw,relatime 0 0' /proc/mounts
+"$B" grep -qx 'tmpfs /run tmpfs rw,nosuid,nodev,size=[0-9]*k,nr_inodes=819200,mode=755 0 0' /proc/mounts
 for dir in /tmp /update /sysroot /storage /flash; do [ -d "$dir" ]; done
 [ -p /run/bird/bird-storage-ready ]
 [ -s /run/bird/boot-watchdog.pid ]
