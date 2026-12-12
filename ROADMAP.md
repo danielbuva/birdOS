@@ -2788,10 +2788,11 @@ normal initialization in place. A background one-byte read of
 `/dev/random` near the end of storage setup brought D-Bus readiness
 forward by 231 ms, but audio retries rose from 10 to 18 boots out of 20.
 Median application readiness went from 4250 to 4210 ms (95% bootstrap
-interval for the change −190 to +40 ms). One trial boot had an rtw88
-probe timeout. Causality is unknown. The read was removed. Compare the
-first usable speaker with Pulse connection time next. Same base and
-warm USB protocol as the Pulse measurement below, `4ae4dff2` vs `b46764e3`.
+interval for the change −190 to +40 ms). Same base and warm USB protocol
+as below, `4ae4dff2` vs `b46764e3`. The read was removed. The known Wi-Fi
+timeout (§12.12) occurred once during the trial and again on restoration.
+All three subsequent boots had wlan0 and the benchmark matched the kernel
+timestamps. Compare the first usable speaker with Pulse connection next.
 
 **Pulse connection on configured boots.** The original coordinator
 started Pulse setup after rumble so the volume read followed any
