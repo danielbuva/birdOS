@@ -25,7 +25,32 @@ static struct { ulong ram_base, ram_top; } ram = {0x40000000, 0x60000000};
      !__builtin_strcmp(name, "kernel_comp_size") ? 17563981 : (fallback))
 
 // Dispatch to the linked LZ4 decoder without U-Boot's hardware console.
-static ulong decoded;
+static ulong decoded, ticks;
+
+static inline ulong counter(void)
+{
+    ulong value;
+    asm volatile("isb; mrs %0, cntvct_el0" : "=r"(value) :: "memory");
+    return value;
+}
+
+// QEMU virt's PL011, used only by this guest after the MMU is off again.
+// With -icount shift=0, one guest instruction advances the clock by 1 ns.
+void report(void)
+{
+    volatile unsigned int *uart = (void *)0x09000000;
+    ulong hz;
+    asm volatile("mrs %0, cntfrq_el0" : "=r"(hz));
+    for (const char *s = "bird-lz4 "; *s; ++s)
+        *uart = *s;
+    for (int i = 0; i < 2; ++i) {
+        ulong value = i ? hz : ticks;
+        for (int shift = 60; shift >= 0; shift -= 4)
+            *uart = "0123456789abcdef"[(value >> shift) & 15];
+        *uart = i ? '\n' : ' ';
+    }
+}
+
 static int image_decomp(int type, ulong load, ulong addr, int kind, void *out,
                         void *in, ulong len, unsigned int capacity, ulong *end)
 {
@@ -33,7 +58,9 @@ static int image_decomp(int type, ulong load, ulong addr, int kind, void *out,
         (ulong)in != 0x44000000 || capacity != 0x44000000 - 0x40200000)
         return -1;
     decoded = capacity;
+    ulong start = counter();
     int ret = ulz4fn(in, len, out, &decoded);
+    ticks = counter() - start;
     *end = decoded;
     return ret;
 }
@@ -77,6 +104,7 @@ asm(".section .text.entry, \"ax\"\n"
     "bl place\n"
     "cbnz w0, 1f\n"
     "dsb sy\n msr sctlr_el1, x20\n isb\n ic iallu\n dsb sy\n isb\n"
+    "bl report\n"
     "mov x0, x19\n mov x1, xzr\n mov x2, xzr\n mov x3, xzr\n"
     "mov x4, #0x40200000\n br x4\n"
     "1: wfe\n b 1b\n .ltorg\n"

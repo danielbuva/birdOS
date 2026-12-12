@@ -227,6 +227,17 @@ def direct_loaders(build, image, work):
     return build / "test-direct.bin", loaders
 
 
+def decoder_instructions(output):
+    """One virtual ns per guest instruction, rounded to the guest timer tick."""
+    samples = re.findall(rb"^bird-lz4 ([0-9a-f]{16}) ([0-9a-f]{16})\r?$", output, re.M)
+    if len(samples) != 1:
+        raise ValueError("expected one decoder counter from the QEMU entry stub")
+    ticks, rate = (int(word, 16) for word in samples[0])
+    if not ticks or not rate:
+        raise ValueError("invalid decoder counter")
+    return round(ticks * 1_000_000_000 / rate)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path, help="uncompressed kernel Image")
@@ -234,7 +245,11 @@ if __name__ == "__main__":
     parser.add_argument("--zstd", action="store_true", help="test a temporary zstd overlay in the guest")
     parser.add_argument("--direct-lz4", type=Path, metavar="BUILD",
                         help="run the direct U-Boot decoder and Image placement test using Image's sibling KERNEL.lz4")
+    parser.add_argument("--count-lz4", action="store_true",
+                        help="use QEMU's instruction clock to measure the linked decoder in the test guest")
     args = parser.parse_args()
+    if args.count_lz4 and not args.direct_lz4:
+        parser.error("--count-lz4 requires --direct-lz4")
     release, data = make_overlay(args.root, zstd=args.zstd)
     with tempfile.TemporaryDirectory() as tmp:
         overlay = Path(tmp) / "release.cpio"
@@ -242,11 +257,15 @@ if __name__ == "__main__":
         entry, loaders = args.image, []
         if args.direct_lz4:
             entry, loaders = direct_loaders(args.direct_lz4, args.image, Path(tmp))
-        subprocess.run(["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
-                        "-m", "512", "-smp", "2", "-nodefaults", "-nographic",
-                        "-nic", "none", "-kernel", str(entry), "-initrd", str(overlay), *loaders,
-                        "-append", "rdinit=/bird-check panic=0 boot=LABEL=BIRD disk=FILE=BIRD-STORAGE "
-                                   f"quiet bird_release={release}"],
-                       check=True, timeout=15, stdin=subprocess.DEVNULL)
+        counters = ["-icount", "shift=0", "-serial", "stdio"] if args.count_lz4 else []
+        guest = subprocess.run(
+            ["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
+             "-m", "512", "-smp", "2", "-nodefaults", "-nographic", *counters,
+             "-nic", "none", "-kernel", str(entry), "-initrd", str(overlay), *loaders,
+             "-append", "rdinit=/bird-check panic=0 boot=LABEL=BIRD disk=FILE=BIRD-STORAGE "
+                        f"quiet bird_release={release}"],
+            check=True, timeout=15, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+        if args.count_lz4:
+            print(f"QEMU LZ4 decoder instructions (approximate): {decoder_instructions(guest.stdout)}")
     print(f"ok - {release} dispatched the launcher, checked and mounted FAT, bound the verified runtime "
           "and rejected same-size damage in QEMU")

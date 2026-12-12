@@ -8,8 +8,10 @@ import unittest
 
 KERNEL = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(KERNEL / "uboot-fast"))
+sys.path.insert(0, str(KERNEL / "rocknix/trim"))
 one_copy = import_module("build-one-copy")
 direct = import_module("assemble-direct")
+guest = import_module("check-release-boot")
 
 TEMP = 0x44000000
 BOUND = 0x10C014D
@@ -66,6 +68,15 @@ class OneCopyTest(unittest.TestCase):
 
 
 class DirectLz4Test(unittest.TestCase):
+    def test_guest_counter_requires_one_valid_sample_and_uses_its_frequency(self):
+        sample = b"bird-lz4 0000000000000020 0000000003b9aca0\n"
+        self.assertEqual(guest.decoder_instructions(sample), 512)
+        self.assertEqual(guest.decoder_instructions(sample.replace(b"03b9aca0", b"3b9aca00")), 32)
+        for invalid in (b"", sample * 2, sample[:20], sample.replace(b"0020", b"0000"),
+                        sample.replace(b"03b9aca0", b"00000000")):
+            with self.assertRaises(ValueError):
+                guest.decoder_instructions(invalid)
+
     def setUp(self):
         self.env = dict(kernel_comp_addr_r=0x40200000, kernel_addr_r=TEMP,
                         kernel_comp_size=BOUND, fdt_addr_r=0x4fa00000)
