@@ -332,7 +332,11 @@ the physical boot chain and decompression cost before changing formats.
 The check runs the packaged init through launcher dispatch with the embedded
 BusyBox in QEMU. It substitutes a panel, gamepad driver directory and
 launcher to check the mounts, brightness, watchdog PID, startup FIFO and
-launcher PID. The guest creates two disposable 128 MiB FAT volumes, seeds
+launcher PID. The guest checks the four live filesystem types and options
+in `/proc/mounts`, including the `/run` flags needed for systemd. Keep
+explicit `rw` in the generated initramfs fstab. The pinned BusyBox passes
+`defaults` to the kernel, which rejects it for devtmpfs, proc and sysfs.
+The guest creates two disposable 128 MiB FAT volumes, seeds
 the second with the package, runs the embedded fsck dispatcher and FAT
 checker and verifies a read-only FAT mount. For the fixed TF1 path it also
 requires zero reads from the unrelated volume. After checking all three

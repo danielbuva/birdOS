@@ -2812,35 +2812,38 @@ seconds after the menu still waited 3859 ms for application readiness,
 zero for storage. One first-launch check took 2488 ms to the KMS log and
 627 ms to return. State and selection were restored.
 
-**Before the first input sample.** Stock init created each mountpoint
-separately and looked up an identifier for templated mount paths. The
-overlay now carries the nine directories. Only debugging and paths with
-`@UID@` request the identifier. PID 1 dispatches the launcher after
-1,583 bytes of script instead of 34,573 and parses the remaining boot
-functions while the menu starts. In the first three paired Tier 1 QEMU boots,
-system-wide task creation through dispatch fell from 28/27/27 to
-12/12/12. The guest uses a stand-in launcher and panel.
+**Before the first input sample.** ROCKNIX used individual BusyBox calls
+to create and mount its filesystems. The overlay supplies nine directories
+and an initramfs-only fstab. One invocation mounts devtmpfs, proc, sysfs
+and tmpfs with the original options. Only debugging and `@UID@` paths
+request machine identity. The console loads recovery helpers on demand.
+The start hook runs in an isolated ash subshell so its exit cannot end
+PID 1. This saves one executable reload. The hook still creates the FIFO
+and starts the independent watchdog before Bird. PID 1 parses storage
+functions while the menu starts.
 
-ROCKNIX also prepared its recovery progress directory on every boot.
-The console now uses one shell write and loads the helpers on demand.
-In three more QEMU pairs, from console setup to entry into
-`bird-early.sh`, task creation fell from three to zero with identical
-console bytes. The launch case ends at byte 2,918 instead of 11,368,
-so the starting shell can exit before parsing the failure handlers.
-The independent watchdog still starts before Bird and reads its boot ID
-directly. With the console, dispatch, TF1 and handoff changes, the
-local gzip overlay grew from 596,798 to 597,015 bytes. The two builds
-used distinct release IDs. The [temporary zstd comparison](kernel/rocknix/trim/README.md#packaged-boot-check)
-produced 530,697 bytes. Measure total load and unpack time before
-changing the release format.
+Against `ac3572b`, the script through dispatch shrank from 1,604 to 1,346
+bytes. Across three paired Tier 1 guest boots, the system-wide task count
+at FIFO readiness was 49/49/49 → 45/46/46. The guest uses a stand-in
+launcher and panel. The [packaged boot check](kernel/rocknix/trim/README.md#packaged-boot-check)
+passed on all three kernel candidates with direct LZ4 in QEMU.
+
+**Native menu base.** The panel fill used to cover the divider before
+painting it again. The two fills now meet at the edge. The packed backdrop
+uses one shared loop with paired loads and continuous full-width bands.
+Against the same baseline, host framebuffer writes fell from 1,393,920
+to 1,382,400 bytes for the base and 526,820 to 515,300 for a viewport
+change. A separate QEMU trace of the compiled AArch64 base draw with a
+RAM framebuffer counted 461,012 → 288,909 instructions including the
+same harness. All 1,382,400 output bytes matched. Each release launcher
+shrank 3,872 bytes. With the same release ID the gzip overlay went from
+597,015 to 595,995 bytes. Device timing remains open.
 
 The launcher previously installed watches before opening the gamepad
 and framebuffer to avoid losing creation events. Ready devices now skip
 six syscalls. A miss costs one extra open per missing node and still
 rechecks after watch registration. A fresh `/run` also skips two
-checkpoint opens. Content returns retain both reads. Against the
-previous local build, the early ELF shrank by 7,984 bytes, the compressed
-overlay by 3,352 bytes and the final-root ELF grew by 112 bytes. Compare
+checkpoint opens. Content returns retain both reads. Compare
 launcher start, input ready and usable times on the same card and kernel.
 Check reconnect, delayed input and exact selection on return.
 
