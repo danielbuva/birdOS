@@ -292,3 +292,17 @@ script-only overlay. The handheld did not reappear over USB after
 ejecting the staged `041322` update. Check the card update log and
 active release before drawing conclusions. Validate boot, recovery,
 storage and USB card mode separately on the RG34XX-SP.
+
+To exercise the packaged loader, supply the matching uncompressed Image
+and the build directory containing `card/` and `deploy-manifest.tsv`.
+
+```sh
+python3 kernel/rocknix/trim/check-release-boot.py "$IMAGE" "$OUTPUT"
+```
+
+This runs the actual overlay and embedded BusyBox in QEMU. It checks all
+three bind mounts, then changes one byte in a temporary copy and requires
+the loader to unwind and name the damaged file. Both the `034013` and
+`041322` packages passed. The test substitutes mounted directory trees
+and image placeholders for the SD card. It ends before switch_root and
+cannot verify card activation, device timing or USB.
