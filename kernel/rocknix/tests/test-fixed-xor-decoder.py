@@ -5,14 +5,18 @@ The shorter new frame must decode under the accepted larger bound before the
 raw U-Boot sector is updated. This tests decoder behavior, not physical boot.
 """
 from pathlib import Path
+from importlib import import_module
 import hashlib
 import os
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "kernel/uboot-fast"))
+aligned = import_module("pack-aligned-lz4")
 FIXTURE = ROOT / "kernel/rocknix/tests/fixtures/fixed-xor-decoder"
 SOURCE = Path.home() / "rocknix-distribution-20260701/sources/u-boot-DDR4/u-boot-DDR4-v2026.01.tar.gz"
 SOURCE_SHA = "03bb43c58d2343ee48dd191e0f181f0108425b179d84519add3a977071c3f654"
@@ -32,7 +36,43 @@ def exact(path, digest):
     assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, f"input changed: {path}"
 
 
+def check_aligned_frame(directory, binary, environment):
+    if not shutil.which("lz4") or not (TRIM1_BUILD / "lean-initramfs.cpio.zst").is_file():
+        print("skip - lz4 or embedded Tier 1 archive unavailable for raw block test")
+        return
+    aligned.build(TRIM1_BUILD, directory)
+    candidate = directory / "KERNEL.lz4"
+    frame = candidate.read_bytes()
+    image = (TRIM1_BUILD / "Image").read_bytes()
+    archive = (TRIM1_BUILD / "lean-initramfs.cpio.zst").read_bytes()
+    start = image.index(archive)
+    end = start + len(archive)
+    assert subprocess.check_output(["lz4", "-qdc", str(candidate)]) == image
+    # Walk the independent blocks and check both addresses used by memcpy.
+    cursor = len(aligned.HEADER)
+    while True:
+        size = int.from_bytes(frame[cursor:cursor + 4], "little")
+        cursor += 4
+        assert size, "missing raw archive block"
+        if size & 0x80000000:
+            count = size & 0x7fffffff
+            offset = image.index(frame[cursor:cursor + count])
+            assert cursor % 8 == offset % 8 == 0
+            assert start <= offset < start + 4096 and offset + count == end & ~7
+            break
+        cursor += size
+    subprocess.run([str(binary), str(candidate), str(TRIM1_BUILD / "Image"), "17563981"],
+                   env=environment, check=True)
+
+
 def main():
+    for image in (b"missing", b"\x28\xb5\x2f\xfd" * 2):
+        try:
+            aligned.pack(image, b"\x28\xb5\x2f\xfd", b"")
+        except ValueError as error:
+            assert "one embedded" in str(error)
+        else:
+            raise AssertionError("missing or ambiguous archive accepted")
     if not all(path.is_file() for path in (SOURCE, FRAME, KERNEL)):
         print("Fixed-XOR actual U-Boot decoder: SKIP (exact artifacts unavailable)")
         return
@@ -61,6 +101,7 @@ def main():
             exact(kernel, authority["raw-kernel-sha256"])
             subprocess.run([str(binary), str(frame), str(kernel), "17563981"],
                            env=environment, check=True)
+            check_aligned_frame(work / "aligned", binary, environment)
     print("Fixed-XOR actual U-Boot old/new bound decoder: PASS (ASan + UBSan)")
 
 if __name__ == "__main__":
