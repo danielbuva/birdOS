@@ -546,12 +546,15 @@ The workflow can rebuild the active Bird-owned native helpers already present
 in the base manifest, including:
 
 - `bird-pidwait`;
+- `bird-policy-check` (part of the `mount-storage` group);
 - `bird-powerstate`;
 - `bird-input-tester`;
 - `bird-fixed-controls`;
 - `bird-mpv-controls`.
 
 Each helper replaces only its existing manifest-listed destination.
+The storage hook and its policy checker rebuild together. A base without
+`bird/bird-policy-check` needs a canonical release before this dev update.
 
 ### Final-root runtime files
 

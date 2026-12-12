@@ -355,12 +355,13 @@ release binds it changes one byte and requires the loader to unwind and
 name the damaged file. New overlays also exercise on-demand recovery
 progress and cursor helpers.
 
-Include `--system-root` for release validation. With it, the guest runs
-the packaged hook through swap configuration twice using the extracted
-BusyBox, libc and libm. The storage test uses temporary configuration
-files and stubs the image mounts and library binds. This catches the `041322` failure, which passed the
-loader-only check. The guest also checks that the library path does
-not leak into PID 1.
+Include `--system-root` for release validation. The guest runs first setup
+using the extracted SYSTEM BusyBox, libc and libm, catching the `041322`
+failure that passed the loader-only check. It checks that the library path
+stays out of PID 1. For releases with `bird-policy-check` the guest verifies
+both policies, tests symlink rejection and removes the guest's SYSTEM
+BusyBox before repeating the configured path through swap setup. It uses
+temporary files and stubs the image mounts and library binds.
 
 The exFAT mount and its image files are simulated. The check stops before
 switch_root and cannot verify display output, input, card activation,

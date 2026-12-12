@@ -2889,14 +2889,27 @@ and returned to the highlighted Tools row. One held Battery open for
 34 seconds. The display below the header matched byte for byte. The
 device FAT check was clean. Early queue behavior was tested on the host.
 
-The loader now measures its own stages. Mount and path checks took
-448 ms, inventory 84 ms and hashes 141 ms. The earlier release lacks
-these markers. Profile cold library reads before attributing the policy
-cost to shell execution. A read-only static C prototype compared the
-90-byte sleep policy and checked its mode in 1.36 ms versus 6.71 ms
-for BusyBox cmp and stat (12 paired batches of ten warm checks on
-`081305`). Keep the repair path and verify cold boots before shipping
-a compiled fast path. The prototype was run from RAM only.
+**Configured boot.** SYSTEM BusyBox handled policy setup and repair but
+loaded shared libraries even to compare the sleep policy and rewrote
+swap.conf on every boot. Release `083426` uses a 960-byte static checker
+for both files. Missing or mismatched copies still use SYSTEM for repair.
+The deployed kernel, DTB and launchers were unchanged. The on-device
+FAT check passed and both policy inodes and mtimes survived all five
+reboots unchanged.
+
+Five `bird-bench boot --clock` USB reboots per release, medians in ms.
+
+| Milestone or interval | `081305` | `083426` |
+| --- | ---: | ---: |
+| Linux to usable menu | 224 | 223 |
+| ARM counter to usable menu | 2335 | 2345 |
+| Storage policy | 162.7 | 38.7 |
+| Linux to storage | 1786 | 1702 |
+| Linux to application | 5260 | 5240 |
+
+The gain is in storage readiness. Menu and application differences
+were small relative to run-to-run variation. The release loader still
+spent 455 ms on mount and path checks and 86 ms on inventory.
 
 **Audio and services.** WirePlumber's first codec probe paused 786 ms
 on one debug boot. The driver waits 700 ms at speaker power-up. On

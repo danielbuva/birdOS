@@ -1080,6 +1080,17 @@ grep -q 'fixture bird-powerstate two' "$DEV/bird/bird-powerstate"
 assert_base_and_fallback_unchanged
 pass 'small-helper change has a one-binary payload boundary'
 
+printf '\n/* host policy checker delta */\n' >>"$REPO/kernel/rocknix/stock-root/bird-policy-check.c"
+printf 'fixture bird-policy-check two\n' >"$BUILD_FIXTURE/bird/bird-policy-check"
+run_dev --changed >"$CASE_ROOT/policy.out"
+grep -q '^Rebuilt groups: mount-storage$' "$CASE_ROOT/policy.out"
+grep -q 'fixture bird-policy-check two' "$DEV/bird/bird-policy-check"
+cmp "$REPO/kernel/rocknix/stock-root/mount-storage.sh" "$DEV/mount-storage.sh"
+[ "$(sha256 "$DEV/bird/bird-launcher")" = "$LAUNCHER_BEFORE" ]
+[ "$(sha256 "$DEV/bird-initramfs.cpio.gz")" = "$INITRAMFS_BEFORE" ]
+assert_base_and_fallback_unchanged
+pass 'policy checker source rebuilds the storage group without touching the early boot image'
+
 new_case input-tester-only
 initialize_dev
 DEV=$BIRD/bird-releases/dev-current
