@@ -742,6 +742,31 @@ class TransportTests(unittest.TestCase):
         self.assertNotIn("counter_", report())
         self.assertIn("storage_ready [ms] n=3", report())
 
+    def test_pid1_menu_pairs_before_summarizing(self):
+        rows = [dict(kind="boot", boot_id=str(i), valid=True, metrics=dict(
+            init_overlay_start=150.123, init_unpack_to_free=25, init_free_to_pid1=gap,
+            launcher_start=menu - 2, input_ready=menu - 1, usable=menu))
+            for i, (gap, menu) in enumerate([(20, 205), (22, 204), (26, 208)])]
+
+        def report():
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertFalse(BENCH["print_report"]([("series", rows)]))
+            return out.getvalue()
+
+        # Difference of the separate medians would be 7.877 ms.
+        text = report()
+        for name, median in (("launcher_start", 4.877), ("input_ready", 5.877), ("usable", 6.877)):
+            self.assertIn(f"init_pid1_to_{name} [ms] n=3 median={median}", text)
+        self.assertNotIn("init_pid1_to_usable", rows[0]["metrics"])
+        for change in (dict(init_free_to_pid1=30), dict(init_unpack_to_free=-1),
+                       dict(input_ready=202), dict(input_ready=206)):
+            with patch.dict(rows[0]["metrics"], change):
+                self.assertNotIn("init_pid1_to_", report())
+        del rows[0]["metrics"]["init_free_to_pid1"]
+        self.assertNotIn("init_pid1_to_", report())
+        self.assertIn("usable [ms] n=3", report())
+
     def test_init_report(self):
         cmd, status, body, prefix = self.collection("a")
         body = json.dumps(dict(json.loads(body), init_steps_ms={"release_loader": 714.9,

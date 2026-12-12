@@ -434,8 +434,15 @@ and the usable menu to see whether moving work into Linux helped.
 input registration to Linux starting /init. It includes any wait for
 outstanding probes. The launcher still has to open the input device.
 `init_pid1_to_steps` runs from executing /init to the first
-`load_modules` marker. Launcher startup overlaps this interval. Use
-`input_ready` and `usable` for the actual interactive menu.
+`load_modules` marker. Launcher startup overlaps this interval.
+The report pairs the same boot's /init timestamp with `launcher_start`,
+`input_ready` and `usable` to show `init_pid1_to_launcher_start`,
+`init_pid1_to_input_ready` and `init_pid1_to_usable`. It recovers /init
+from the three archive measurements above, including on older captures.
+All samples need ordered markers. Launcher times have 1 ms resolution
+even when subtracting the kernel timestamp leaves fractional milliseconds.
+Compare `usable` separately to include earlier Linux work.
+
 `init_done_to_systemd_banner` runs from the last init step marker through
 the PID 1 systemd version message, including final handoff and early
 systemd setup. Both intervals need unique ordered pairs and a valid init

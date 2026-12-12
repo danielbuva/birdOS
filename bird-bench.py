@@ -912,6 +912,19 @@ def readiness_waits(rows, navigate_ms):
     return waits
 
 
+def pid1_menu_intervals(values):
+    # The collector only emits free_to_pid1 for a unique, ordered set
+    # of kernel markers. Reconstruct that timestamp even for old captures.
+    kernel = ("init_overlay_start", "init_unpack_to_free", "init_free_to_pid1")
+    menu = ("launcher_start", "input_ready", "usable")
+    if not all(name in values and values[name] >= 0 for name in kernel + menu):
+        return {}
+    pid1 = round(sum(values[name] for name in kernel), 3)
+    if not pid1 <= values["launcher_start"] <= values["input_ready"] <= values["usable"]:
+        return {}
+    return {"init_pid1_to_" + name: round(values[name] - pid1, 3) for name in menu}
+
+
 def print_report(datasets, *, navigate_ms=None):
     kinds = {sample["kind"] for _, rows in datasets for sample in rows}
     if kinds != {"shutdown"}:
@@ -984,11 +997,12 @@ def print_report(datasets, *, navigate_ms=None):
         metrics = {}
         for sample in valid:
             values = sample["metrics"]
+            if sample["kind"] == "boot":
+                values = dict(values, **pid1_menu_intervals(values))
             if sample["kind"] == "boot" and "counter_minus_boottime" in values:
                 # Pair each readiness event with its own offset before
                 # summarizing. This also works for earlier --clock captures.
                 offset = values["counter_minus_boottime"]
-                values = dict(values)
                 for gate in ("storage_ready", "application_ready"):
                     if gate in values:
                         values["counter_to_" + gate] = offset + values[gate]
