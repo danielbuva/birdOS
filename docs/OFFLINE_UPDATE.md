@@ -138,3 +138,10 @@ recovered its exact selector after truncation to 45 bytes. In a separate
 read-only check over USB card mode, the actual spare's installed lab2
 inventory and SYSTEM matched the signed target, and both retired paths
 were absent. No physical corruption was induced.
+
+In a second test Linux mtools replaced the selector with 45 bytes in
+a disposable copy of the full A FAT32 image. The filesystem was clean
+but the release check rejected the selector. The signed repair on the
+extracted tree and Linux writeback restored all 89 files byte for byte.
+FAT fsck, the short-name checker and the complete signed base inventory
+passed on readback. This tests file damage, not physical write tearing.
