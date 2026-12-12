@@ -26,6 +26,7 @@ import argparse
 from datetime import datetime, timezone
 import importlib.util
 import json
+import math
 from pathlib import Path
 import statistics
 import subprocess
@@ -35,12 +36,13 @@ ROOT = Path(__file__).resolve().parent
 STEPS = ("helper", "provider", "cleanup", "supervisor", "menu")
 
 DEVICE_PROBE = r'''
-import fcntl, glob, json, os, re, select, struct, subprocess, sys, time
+import fcntl, json, os, re, select, struct, subprocess, sys, time
 
 COUNT = int(sys.argv[1])
 AUTO = float(sys.argv[2])
 LOG = "/storage/bird-data/Bird/log"
-SESSION = "/run/bird/content-session.pid"
+RUN = "/run/bird"
+SESSION = RUN + "/content-session.pid"
 MARKER = "/run/bird/bird-first-frame-ready"
 HELPER = "/flash/bird/bird-fixed-control-exit.sh"
 EVIOCGNAME = (2 << 30) | (256 << 16) | (ord("E") << 8) | 0x06
@@ -90,13 +92,17 @@ def wait_chord(fd):
                 held.discard(code)
 
 
-def uptime_after(path, pattern):
+def uptime_after(path, pattern, start, end):
     try:
-        text = open(path, errors="replace").read()
+        with open(path, errors="replace") as handle:
+            text = handle.read()
     except OSError:
         return None
-    found = re.findall(pattern + r".*?uptime=([0-9.]+)", text)
-    return float(found[-1]) if found else None
+    # Shared helper/supervisor logs may contain older or newer sessions.
+    # /proc/uptime rounds down to centiseconds.
+    found = re.findall(pattern + r".*?uptime=([0-9]+[.][0-9]+)", text)
+    points = [float(t) for t in found if start - 0.01 <= float(t) <= end]
+    return points[0] if len(points) == 1 else None
 
 
 def mtime(path):
@@ -106,19 +112,59 @@ def mtime(path):
         return None
 
 
-inp = open_input()
+def field(path, key):
+    try:
+        with open(path, errors="replace") as handle:
+            values = [line.rstrip("\n").partition("=")[2] for line in handle
+                      if line.startswith(key + "=")]
+    except FileNotFoundError:
+        return None
+    return values[0] if len(values) == 1 else None
+
+
+def current_session():
+    # The guard already publishes the exact session log before the game
+    # starts. Capture it while the record exists, ahead of exit and rotation.
+    token = field(SESSION, "session_token")
+    if not token or not re.fullmatch(r"[a-f0-9]{8}-[0-9]+-[0-9]+", token):
+        return None
+    state = RUN + "/content-runner-" + token + ".state"
+    path = field(state, "session_log")
+    if not path or not re.fullmatch(re.escape(LOG) + "/stock-root-content-" + token[:8] +
+                                    r"-[0-9]+-(?:kind[0-9]+|portmaster)[.]log", path):
+        return None
+    return token, path
+
+
+def auto_exit(token):
+    if field(SESSION, "session_token") != token:
+        raise SystemExit("game ended or changed before automatic exit")
+    # Also have the helper check the token under the real session lock.
+    env = dict(os.environ, BIRD_EXPECTED_SESSION_TOKEN=token, BIRD_REQUIRE_SESSION_RECORD="1")
+    chord = time.clock_gettime(time.CLOCK_REALTIME)
+    subprocess.Popen([HELPER], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
+    return chord
+
+
 emit(kind="ready", auto=AUTO)
 for index in range(COUNT):
-    while not os.path.exists(SESSION):
+    active = current_session()
+    while active is None:
         time.sleep(0.05)
-    emit(kind="session", index=index)
+        active = current_session()
+    token, session = active
+    emit(kind="session", index=index, session_token=token)
     if AUTO:
         time.sleep(AUTO)
-        chord = time.clock_gettime(time.CLOCK_REALTIME)
-        subprocess.Popen([HELPER], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, start_new_session=True)
+        chord = auto_exit(token)
     else:
-        chord = wait_chord(inp)
+        # A chord from the preceding game must not be queued for this one.
+        inp = open_input()
+        try:
+            chord = wait_chord(inp)
+        finally:
+            os.close(inp)
     deadline = time.monotonic() + 30
     menu = None
     while time.monotonic() < deadline:
@@ -129,21 +175,20 @@ for index in range(COUNT):
         time.sleep(0.002)
     time.sleep(1.0)  # let the runner publish its session log
     offset = boot_offset()
-    sessions = sorted(glob.glob(LOG + "/stock-root-content-*-*.log"), key=os.path.getmtime)
-    session = sessions[-1] if sessions else ""
+    window = (chord - offset, (menu or time.time()) - offset)
     points = dict(
-        helper=uptime_after(LOG + "/content-exit-latest.log", r"Bird foreground exit request"),
-        provider=uptime_after(session, r"Bird content stage=provider-returned"),
-        cleanup=uptime_after(session, r"Bird content stage=cleanup-complete"),
-        supervisor=uptime_after(LOG + "/stock-root-supervisor.log", r"bird content result="),
+        helper=uptime_after(LOG + "/content-exit-latest.log", r"Bird foreground exit request", *window),
+        provider=uptime_after(session, r"Bird content stage=provider-returned", *window),
+        cleanup=uptime_after(session, r"Bird content stage=cleanup-complete", *window),
+        supervisor=uptime_after(LOG + "/stock-root-supervisor.log", r"bird content result=", *window),
     )
     record = {name: None if value is None else round((value + offset - chord) * 1000, 2)
               for name, value in points.items()}
     record["menu"] = None if menu is None else round((menu - chord) * 1000, 2)
     record.update(kind="return", index=index, session_log=os.path.basename(session),
-                  auto=bool(AUTO))
+                  session_token=token, auto=bool(AUTO))
     emit(**record)
-    while os.path.exists(SESSION):
+    while field(SESSION, "session_token") == token:
         time.sleep(0.05)
 emit(kind="done")
 '''
@@ -179,7 +224,7 @@ def main(argv=None):
                         help="run the exit helper this long after each game starts")
     parser.add_argument("--out", type=Path, metavar="DIR")
     args = parser.parse_args(argv)
-    if args.n < 1 or args.auto_exit < 0:
+    if args.n < 1 or not math.isfinite(args.auto_exit) or args.auto_exit < 0:
         parser.error("-n must be at least 1 and --auto-exit nonnegative")
     bench = load_bench()
     program = bench.os.environ.get("BIRD_BENCH_USB", str(ROOT / "bird-usb.sh"))
@@ -215,7 +260,7 @@ def main(argv=None):
     (directory / "return-summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary, indent=2))
     print(f"raw records in {path}")
-    return status or int("menu" not in summary)
+    return status or int(summary.get("menu", {}).get("n", 0) != args.n)
 
 
 if __name__ == "__main__":

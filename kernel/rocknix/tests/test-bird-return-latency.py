@@ -7,6 +7,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 import runpy
 import shlex
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -29,6 +30,35 @@ class ReturnTests(unittest.TestCase):
     def test_device_probe_compiles(self):
         compile(RETURN["DEVICE_PROBE"], "probe", "exec")
 
+    def test_session_identity_and_automatic_exit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            current = root / "content-session.pid"
+            token = "ae8a7942-210-3500"
+            log = root / "stock-root-content-ae8a7942-13113-kind1.log"
+            state = root / f"content-runner-{token}.state"
+            device = {}
+            with patch.object(sys, "argv", ["probe", "1", "8"]):
+                exec(RETURN["DEVICE_PROBE"].split('emit(kind="ready"')[0], device)
+            device.update(RUN=tmp, LOG=tmp, SESSION=str(current))
+            current.write_text(f"session_token={token}\n")
+            self.assertIsNone(device["current_session"]())
+            state.write_text(f"session_log={log}\n")
+            self.assertEqual(device["current_session"](), (token, str(log)))
+            with patch("subprocess.Popen") as spawn:
+                device["auto_exit"](token)
+                env = spawn.call_args.kwargs["env"]
+                self.assertEqual(env["BIRD_EXPECTED_SESSION_TOKEN"], token)
+                self.assertEqual(env["BIRD_REQUIRE_SESSION_RECORD"], "1")
+                current.write_text("session_token=ae8a7942-211-3600\n")
+                with self.assertRaises(SystemExit):
+                    device["auto_exit"](token)
+                spawn.assert_called_once()
+            log.write_text("stage uptime=1.00\nstage uptime=3.25\nstage uptime=8.00\n")
+            self.assertEqual(device["uptime_after"](log, "stage", 3.0, 4.0), 3.25)
+            self.assertIsNone(device["uptime_after"](log, "stage", 2.0, 2.5))
+            self.assertIsNone(device["uptime_after"](log, "stage", 0.5, 4.0))
+
     def test_run_summarizes_each_step(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -45,6 +75,10 @@ class ReturnTests(unittest.TestCase):
             self.assertEqual(summary["menu"]["median"], 310.0)
             self.assertEqual(summary["provider"]["n"], 1)
             self.assertEqual(summary["returns"], 2)
+            partial = [dict(row, menu=None) if row.get("index") == 1 else row for row in LINES]
+            canned.write_text("".join(json.dumps(line) + "\n" for line in partial))
+            with patch.dict("os.environ", BIRD_BENCH_USB=str(fake)), redirect_stdout(io.StringIO()):
+                self.assertEqual(RETURN["main"](["-n", "2", "--out", str(root)]), 1)
 
 
 if __name__ == "__main__":
