@@ -2781,7 +2781,38 @@ menu is interactive before storage. Setup still validates the audio and
 application profiles before accepting a queued launch. On configured cards
 the six profile writers run in order alongside D-Bus.
 
-**Terminal registration (pending physical boot).** ROCKNIX preallocated
+**Recovery chord during the FAT check, 2026-12-12.** The original hook
+sampled L2+R2 after mounting TF1 so it could honor a card-mode request
+first. In 18 menu-idle samples on hardware the median gamepad open and
+query each took under 0.05 ms, but close took 13.2 ms. On validated TF1,
+`5c90053` samples during fsck. Only a confirmed negative skips the hook,
+and only without a request. Hold both buttons from before power-on.
+The hook reconfirms a held chord after mount. The physical rescue gesture
+remains untested. The same-ID release overlay grew 70 compressed bytes.
+
+20 warm USB boots per dev manifest on base `140518`, 13 s settle.
+Only the early overlay and verification records changed. Medians in ms.
+
+| Milestone or interval | Serial `eeb2eda9` | Overlap `f9e02b8e` |
+| --- | ---: | ---: |
+| Linux to /init | 195.96 | 198.17 |
+| Linux to usable menu | 203.5 | 206 |
+| ARM counter to usable menu | 2175.4 | 2180.4 |
+| Disk selection and check | 217.77 | 217.80 |
+| Post-mount card-mode check | 22.57 | 0.16 |
+| Linux to storage | 960.5 | 944 |
+| Linux to application | 4350 | 4365 |
+| Estimated wait after 2 s navigating | 2146.5 | 2159 |
+
+Storage improved 16.5 ms (95% bootstrap interval 9.5–20 ms). Most of
+the later menu timing was already present at /init. Recheck this spread
+before promotion. Application change was inconclusive (−50 to +55 ms).
+All 40 frames matched, storage was acknowledged and no services or
+autostart steps failed. All 20 overlap boots had wlan0. Bluetooth firmware
+completion appeared in 9/20 traces with Bluetooth disabled. The GPU
+clock warning persists. This is development screening only.
+
+**Terminal registration and launcher, device screening.** ROCKNIX preallocated
 16 legacy PTY pairs and four 8250 ports. The pinned kernel's instrumented
 `pty_init` and `serial8250_init` took 3.36 and 1.72 ms including work we
 still need. The live device used ttyS0 and ttyS1 with slots 2 and 3
@@ -2792,8 +2823,23 @@ Three runs per selector in single-core Cortex-A53 QEMU with Linux
 `initcall_debug` and QEMU `-icount shift=0`
 gave 1,462 → 44 virtual µs for `pty_init` and 1,064 → 497 for
 `serial8250_init`. The separate `chr_dev_init` stayed at 3,526.
-These are guest instruction-clock intervals. Compare ordinary boots and
-check interactive SSH, Bluetooth and console recovery on hardware.
+These are guest instruction-clock intervals.
+
+On `140518`, 20 warm USB boots per dev manifest, 13 s settle.
+`1927a0ef` → `eeb2eda9` combines the selector and the two renderer
+changes below. Median input ready 205.5 → 202 ms, usable 207.5 → 203.5,
+input-to-usable 2 → 2, ARM counter to usable 2180.5 → 2175.4, storage
+964.5 → 960.5, application 4415 → 4350. The usable-menu difference
+has a 95% bootstrap interval of −7 to 0 ms. No isolated renderer or
+cold-start gain established. All 40 menu framebuffer hashes matched.
+
+The handheld retained tty0/1/9, both 16550A ports, USB SSH and a working
+Unix98 PTY. UART1 bound the Bluetooth driver. With Bluetooth disabled,
+only 8/20 traces reported firmware completion at sampling. Both low and
+high transmit counts also occurred with four UART slots. Boot 15 had a
+known RTL8821CS Wi-Fi firmware timeout despite no failed services. The
+existing unbound-driver retry restored wlan0 with NetworkManager inactive.
+Keep physical pairing, console recovery and scanout checks open.
 
 **Pre-Linux kernel reads, offline.** The Tier 1 recovery archive is
 already compressed. The [aligned LZ4 experiment](kernel/uboot-fast/README.md#aligned-kernel-frame-offline)
@@ -3245,23 +3291,23 @@ shrank 3,872 bytes. With the same release ID the gzip overlay went from
 597,015 to 595,995 bytes. The device comparison below combines
 this change with other startup improvements.
 
-**Paired framebuffer writes (host only).** Separate volatile stores kept
+**Paired framebuffer writes.** Separate volatile stores kept
 the display writes ordered but left four store instructions per eight
 pixels. Grouping them in pairs preserved both complete 1,382,400-byte
 frames in a Cortex-A53 QEMU RAM framebuffer. Guest instruction estimates
 with `-icount shift=0` fell from 289,040 to 203,216 for the base and
 85,840 to 82,960 for the menu overlay. Each release launcher shrank
-128 bytes and the same-ID gzip overlay shrank 77 bytes. Check real
-scanout and input-ready to usable time on the RG34XX-SP before acceptance.
+128 bytes and the same-ID gzip overlay shrank 77 bytes. See the combined
+terminal and launcher measurements above.
 
-**Menu text (host only).** A compact linear glyph list kept the original
+**Menu text.** A compact linear glyph list kept the original
 5×7 font simple. Indexing by byte and drawing contiguous ink in one
 rectangle removed 383 scan iterations and reduced 139 rectangles to 90
 for the same ten glyphs on a selection move. Against paired writes alone,
 the QEMU overlay fell from about 82,960 to 62,320 guest instructions,
 with the base at 203,520. Both frames matched. Sharing the scaled loop
-cut each launcher by 1,008 bytes and gzip by 350 bytes. Check the same
-input-ready and usable milestones plus D-pad response on hardware.
+cut each launcher by 1,008 bytes and gzip by 350 bytes. Physical D-pad
+response still needs a separate measurement.
 
 The launcher previously installed watches before opening the gamepad
 and framebuffer to avoid losing creation events. Ready devices now skip
