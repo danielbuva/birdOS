@@ -118,17 +118,17 @@ use the earlier v6.23-lab payload, the same single GB game and the same
 one-copy bootloader. Do not compare times directly against the owner's
 different card, handheld, cached loader and 5,986-game catalog.
 
-| Second handheld, 13 s settle, 20 valid warm boots | A | B |
-| --- | ---: | ---: |
-| ARM counter minus Linux boottime, ms | 1830.45 | 1832.33 |
-| ARM counter to usable, ms | 2036.68 | 2034.83 |
-| Linux to input / usable, ms | 203.5 / 205.5 | 201 / 202.5 |
-| Storage / application / volume, ms | 667.5 / 5630 / 6195 | 644 / 5570 / 6240 |
-| Menu available / PSS / USS, KiB | 1858712 / 57061 / 42172 | 1866464 / 57111 / 42220 |
-| Launch to observed KMS framebuffer log / return, ms | 2549 / 582 | 2483 / 586 |
-| Fast reboot request acknowledgement to last USB reply, ms | 642 | 689 |
-| 16 MiB STORAGE write+fsync / advised read, ms | 956 / 63 | 832 / 714 |
-| 16 MiB DATA write+fsync / advised read, ms | 1290 / 713 | 1346 / 715 |
+| Second handheld, 13 s settle, 20 valid warm boots | A | B | C |
+| --- | ---: | ---: | ---: |
+| ARM counter minus Linux boottime, ms | 1830.45 | 1832.33 | 1837.85 |
+| ARM counter to usable, ms | 2036.68 | 2034.83 | 2042.35 |
+| Linux to input / usable, ms | 203.5 / 205.5 | 201 / 202.5 | 202 / 204 |
+| Storage / application / volume, ms | 667.5 / 5630 / 6195 | 644 / 5570 / 6240 | 647 / 5555 / 6140 |
+| Menu available / PSS / USS, KiB | 1858712 / 57061 / 42172 | 1866464 / 57111 / 42220 | 1867168 / 56850 / 41960 |
+| Launch to observed KMS framebuffer log / return, ms | 2549 / 582 | 2483 / 586 | 2506 / 546 |
+| Fast reboot request acknowledgement to last USB reply, ms | 642 | 689 | 662 |
+| 16 MiB STORAGE write+fsync / advised read, ms | 956 / 63 | 832 / 714 | 996 / 715 |
+| 16 MiB DATA write+fsync / advised read, ms | 1290 / 713 | 1346 / 715 | 1212 / 713 |
 
 Boot rows are medians. A's usable maximum was 1201 ms from Linux,
 with partition readiness at 1190 ms in the same sample. B also had
@@ -142,12 +142,24 @@ Neither measures physical button-to-photon latency. Reboot does not
 establish power removal. The read includes byte comparison after a
 DONTNEED hint and can hit lower-layer caches, especially on loop devices.
 
-Both A and B retained volume 55, the Favorite and the same auto-state
+All three retained volume 55, the Favorite and the same auto-state
 through 20 boots, successfully loaded it and returned to the selection.
 B had 232,792 KiB and 16,181 inodes available after the series. Its
 23.5 ms lower median storage time cannot resolve the recovery constraint
-of a single raw SYSTEM. The two counter-to-menu interquartile ranges
-overlap (2025–2050 ms on A, 2018–2049 ms on B).
+of a single raw SYSTEM. C had 995,348 KiB and 65,333 inodes available.
+Its slowest interactive frame took 1207 ms with partitions at 1197 ms.
+The repeat C launch logged one dropped frame in 337 pushed.
+
+Counter-to-menu interquartile ranges overlap (2025–2050 ms on A,
+2018–2049 ms on B, 2030–2060 ms on C). For C minus A, resampling
+20 boots independently within each series gave a 95% bootstrap
+interval of −12 to +26 ms for the median difference. Storage and
+application readiness favored C by 20.5 and 75 ms (intervals −26.5
+to −15 and −115 to −20 ms). These are descriptive intervals from
+20,000 resamples per metric with Python Random(612). The tests ran
+in blocks. They cannot separate layout from test order or card state.
+Do not infer repeatable launch, return or shutdown differences from
+the single observations.
 
 ## C selector rehearsal
 
@@ -165,10 +177,40 @@ partition tables, reads p2 from the actual image, interrupts a simulated
 p3 write and FAT staging, verifies both release inventories, then
 switches the selector once. The lab to lab3 transition passed with
 414,867,456 bytes in a 536,870,912-byte slot. That leaves 122,003,456
-bytes before growth. This exercises slot targeting, separate from the A
-signature test. No active card writer for C exists. C still needs a
-physical p3 boot, signed install and externally verified power-cut
-recovery. B's one raw SYSTEM slot cannot retain an intact active image
-during replacement. A staged file or additional slot would change that
-design. C's second slot buys an isolated raw write, with no protection
-against damage to the shared FAT selector or STORAGE.
+bytes before growth.
+
+The physical spare subsequently passed this transition. A one-off
+device experiment verified a separately signed C transition, the exact
+loader and partition tables, the mounted base and an empty p3. After
+syncing only 1 MiB to p3, the incomplete digest failed and the p2
+release and selector still verified. The test restarted the copy from
+p2, reread both digests, used the existing Linux card writer and lock,
+staged lab3 and replaced only the selector. It returned FAT to read-only.
+On reboot the mounted SquashFS device was 179:3 and STORAGE remained
+on p5. Volume 55, the Favorite and the state digest survived. The game
+loaded that state and returned in 582 ms. Both slots contained the same
+SYSTEM bytes. There is no general raw installer in the repository.
+Physical power removal was not tested.
+
+## Layout decision
+
+Choose A for new installations. Preserve the 16 MiB prefix, p1 at
+16 MiB with 128 MiB FAT32 and p2 exFAT from 144 MiB to the capacity
+reported at provisioning. Keep one journaled 256 MiB ext4 image and
+separate immutable runtime directories. No legacy ROOTFS is needed.
+Existing installations retain their offsets and writable paths.
+
+B cannot replace its only raw SYSTEM while keeping the active one
+intact. C isolates SYSTEM and STORAGE from the user volume, and its
+earlier storage and application markers are worth retaining as targets.
+However, its extra slot did not recover any additional interrupted
+transaction in the tests. A also keeps both complete images during
+activation. Both designs depend on one FAT selector, shared writable
+state and external repair for damage to that selector. C reserves
+2,050 MiB ahead of DATA beyond the common prefix and BIRD. A currently
+uses about 652 MiB of DATA for SYSTEM and STORAGE before packs, can
+stage arbitrarily sized replacements within available space and avoids
+raw slot writes. The 512 MiB ceiling and extra reservation are hard to
+undo. With no demonstrated improvement to interactive boot or distinct
+selector recovery, do not commit installed cards to those offsets.
+Retest after power interruption and host interoperability tests.
