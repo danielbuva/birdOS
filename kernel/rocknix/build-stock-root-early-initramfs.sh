@@ -310,7 +310,9 @@ awk '
 	$0 == "hidecursor" {
 		print
 		print ""
-		print "/bird-early.sh start"
+		# Keep exit, variables and positional parameters out of PID 1
+		# without loading another copy of the BusyBox executable.
+		print "(set -- start; . /bird-early.sh)"
 		print "load_splash() { :; }"
 		next
 	}
@@ -417,7 +419,7 @@ awk -v table="$PAYLOAD/etc/fstab" '
 	}
 	defer { body = body $0 ORS; next }
 	{ print }
-	$0 == "/bird-early.sh start" {
+	$0 == "(set -- start; . /bird-early.sh)" {
 		if (!length(body) || cursor != 1 || emitted++) exit 1
 		print "bird_console() {"
 		print "  command -v \"$1\" >/dev/null || " helpers
@@ -445,7 +447,7 @@ for MARKER in storage_image storage_policy storage_namespace storage_services st
 		"$ROOT/kernel/rocknix/stock-root/mount-storage.sh")" = 1 ] || \
 		fail "storage marker count changed: $MARKER"
 done
-[ "$(grep -c '^/bird-early.sh start$' "$PAYLOAD/init")" = 1 ] || \
+[ "$(grep -Fxc '(set -- start; . /bird-early.sh)' "$PAYLOAD/init")" = 1 ] || \
 	fail 'early start injection count changed'
 [ "$(grep -c '^  /bird-card-mode.sh check$' "$PAYLOAD/init")" = 1 ] || \
 	fail 'card-mode injection count changed'

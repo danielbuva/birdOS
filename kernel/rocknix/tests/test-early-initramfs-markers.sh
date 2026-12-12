@@ -84,14 +84,14 @@ diff -u "$PAYLOAD/expected-mounts" "$PAYLOAD/etc/fstab"
     fail 'special mounts must use one BusyBox invocation'
 # The pre-launch fragment must have everything it needs without parsing
 # the recovery and storage functions. The stock splash stays overridden.
-sed -n '/^\/usr\/bin\/busybox mount -a$/p; /^if .*platform_init/p; /^printf .*25l/p; /echo 0 .*cursor_blink/p; /^\/bird-early.sh start$/p; /^bird_console()/p; /^load_splash()/p; /^is_key_pressed()/p; /^mount_flash()/p' \
+sed -n '/^\/usr\/bin\/busybox mount -a$/p; /^if .*platform_init/p; /^printf .*25l/p; /echo 0 .*cursor_blink/p; /bird-early.sh)/p; /^bird_console()/p; /^load_splash()/p; /^is_key_pressed()/p; /^mount_flash()/p' \
     "$PAYLOAD/init" >"$PAYLOAD/actual-order"
 cat >"$PAYLOAD/expected-order" <<'EOF'
 /usr/bin/busybox mount -a
 if [ -f "./platform_init" ]; then
 printf "\033[H\033[J\033[?25l"
   echo 0 >/sys/devices/virtual/graphics/fbcon/cursor_blink
-/bird-early.sh start
+(set -- start; . /bird-early.sh)
 bird_console() {
 load_splash() { echo original; }
 is_key_pressed() {
@@ -99,6 +99,22 @@ mount_flash() {
 load_splash() { :; }
 EOF
 diff -u "$PAYLOAD/expected-order" "$PAYLOAD/actual-order"
+# An unexecutable fixture proves the generated subshell sources the hook.
+# Its exit, assignments and arguments must never affect the parent.
+cat >"$PAYLOAD/hook" <<'EOF'
+printf '%s\n' "$1" >"$PAYLOAD/action"
+RUN=changed
+exit
+EOF
+sed -n '/bird-early.sh)/s|/bird-early.sh|"$PAYLOAD/hook"|p' "$PAYLOAD/init" >"$PAYLOAD/dispatch"
+(
+    set -- original
+    RUN=original
+    . "$PAYLOAD/dispatch"
+    [ "$1" = original ] && [ "$RUN" = original ] && touch "$PAYLOAD/continued"
+)
+[ "$(cat "$PAYLOAD/action")" = start ] && [ -f "$PAYLOAD/continued" ] ||
+    fail 'early hook leaked state or terminated init'
 if grep -q '^/usr/bin/busybox mkdir -p ' "$PAYLOAD/init"; then
     fail 'mountpoints must come from the overlay'
 fi
