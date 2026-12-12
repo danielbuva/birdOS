@@ -480,9 +480,8 @@ def collect_boot_clock():
     return sample
 
 
-# Shutdown (Stage 12 L2). Every endpoint is on the Mac clock: the request
-# line arrives over USB SSH, and the device's kernel answers pings until the USB gadget dies in device_shutdown(),
-# a few ms before power-off. No device-side process has to survive.
+# Shutdown (Stage 12 L2). USB replies are a host-side proxy. The link can
+# stop answering before the kernel finishes shutting down.
 DEVICE_IP = "10.55.0.1"
 ORDERED_SHUTDOWN_FLAG = "/storage/bird-data/Bird/dev/ordered-shutdown"
 SUPERVISOR = "/flash/bird/supervisor.sh"
@@ -583,6 +582,18 @@ def parse_shutdown_log(text, *, reboot_output=None, boot_id=None):
     return result
 
 
+def shutdown_receipts(stream, clock):
+    """Stamp complete SSH lines at receipt, sharing a timestamp for a single read."""
+    partial = b""
+    while block := stream.read1(8192):
+        stamp = clock()
+        lines = (partial + block).split(b"\n")
+        partial = lines.pop()
+        for line in lines:
+            yield line.rstrip(b"\r").decode(errors="replace"), stamp
+    # Link loss can cut a dispatch timestamp in half. Ignore an unfinished line.
+
+
 def shutdown_sample(action, mode, timeout, watch_factory=LinkWatch, clock=time.monotonic):
     previous = require_success(usb("ssh", f"cat {BOOT_ID}")).strip()
     if not previous:
@@ -600,23 +611,25 @@ def shutdown_sample(action, mode, timeout, watch_factory=LinkWatch, clock=time.m
     program = os.environ.get("BIRD_BENCH_USB", str(ROOT / "bird-usb.sh"))
     request = subprocess.Popen([program, "ssh", f"exec {SUPERVISOR} --request-{action}"],
                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                               stderr=subprocess.DEVNULL, text=True, errors="replace")
+                               stderr=subprocess.DEVNULL)
     accepted = None
+    dispatches = []
     lines = []
-    for line in request.stdout:
-        stamp = clock()
-        lines.append(line.rstrip("\n"))
+    for line, stamp in shutdown_receipts(request.stdout, clock):
+        lines.append(line)
         if accepted is None and line.startswith(f"bird dev request={action} uptime="):
             accepted = stamp
+        if line.startswith("bird reboot dispatch ready uptime="):
+            dispatches.append(stamp)
     request.wait()
     if accepted is None:
         raise RuntimeError("the device never acknowledged the request: "
                            + (" | ".join(lines) or "no output"))
     if not watch.gone.wait(60):
         raise RuntimeError("the device kept answering for 60 s after the request")
-    link_gone = watch.last_alive
+    last_reply = watch.last_alive
     if action == "poweroff":
-        print("bird-bench: device is off; press the power key to start it again",
+        print("bird-bench: USB replies stopped. Once the device powers off, press the power key to restart it.",
               file=sys.stderr)
     new_boot = wait_for_boot(previous, timeout)
     if mode == "ordered":
@@ -624,9 +637,23 @@ def shutdown_sample(action, mode, timeout, watch_factory=LinkWatch, clock=time.m
         require_success(usb("ssh", f"rm -f {ORDERED_SHUTDOWN_FLAG}"))
     log = usb("ssh", f"cat {SHUTDOWN_LOG_DIR}/shutdown-{previous[:8]}.log").stdout
     device = parse_shutdown_log(log, reboot_output=lines if action == "reboot" else None, boot_id=previous)
-    metrics = dict(shutdown=round((link_gone - accepted) * 1000, 3), **device["metrics"])
+    missing = []
+    if last_reply <= accepted:
+        missing.append("USB reply after acknowledgement")
+    if device["device_mode"] is not None and device["device_mode"] != mode:
+        missing.append(f"requested {mode} mode (device reported {device['device_mode']})")
+    metrics = dict(device["metrics"])
+    if not missing:
+        metrics["shutdown"] = round((last_reply - accepted) * 1000, 3)
+        # Reboot reports dispatch live. Poweroff writes it only to the card.
+        # Never mix device uptime with receipt times or infer a split when
+        # SSH buffered both markers together or delivered dispatch too late.
+        if (action == "reboot" and "device_dispatch_ready" in metrics
+                and len(dispatches) == 1 and accepted < dispatches[0] < last_reply):
+            metrics["host_ack_to_dispatch"] = round((dispatches[0] - accepted) * 1000, 3)
+            metrics["host_dispatch_to_last_reply"] = round((last_reply - dispatches[0]) * 1000, 3)
     return dict(schema_version=1, kind="shutdown", label=f"{action}-{mode}",
-                boot_id=previous, next_boot_id=new_boot, valid=True, missing=[],
+                boot_id=previous, next_boot_id=new_boot, valid=not missing, missing=missing,
                 device_mode=device["device_mode"], checkpoint=device.get("checkpoint"),
                 request_output=lines, metrics=metrics,
                 host_utc=datetime.now(timezone.utc).isoformat())
@@ -659,7 +686,14 @@ def readiness_waits(rows, navigate_ms):
 
 
 def print_report(datasets, *, navigate_ms=None):
-    print(LOG_SOURCE)
+    kinds = {sample["kind"] for _, rows in datasets for sample in rows}
+    if kinds != {"shutdown"}:
+        print(LOG_SOURCE)
+    if "shutdown" in kinds:
+        print("shutdown measures SSH acknowledgement to last USB ping reply on the host. "
+              "Physical power loss requires a separate observation.")
+        print("host_* intervals split at receipt of the reboot dispatch line. "
+              "device_* offsets start at the supervisor request on the handheld.")
     print("Spread = p75 − p25 (inclusive quartiles).")
     summaries = []
     has_errors = False
@@ -709,7 +743,8 @@ def print_report(datasets, *, navigate_ms=None):
                 metrics.setdefault((sample["kind"], label, name), []).append(value)
             checkpoint = sample.get("checkpoint")
             if sample["kind"] == "shutdown" and checkpoint in ("changed", "unchanged"):
-                for name in ("shutdown", "device_dispatch_ready"):
+                for name in ("shutdown", "host_ack_to_dispatch", "host_dispatch_to_last_reply",
+                             "device_dispatch_ready"):
                     if name in sample["metrics"]:
                         metrics.setdefault(("shutdown", label, name + "_" + checkpoint), []).append(
                             sample["metrics"][name])
@@ -818,7 +853,7 @@ def main(argv=None):
     mem = commands.add_parser("mem", help="snapshot memory use")
     mem.add_argument("--label", default="menu-idle")
     shutdown = commands.add_parser(
-        "shutdown", help="request the menu's power-off or reboot and time it to link loss")
+        "shutdown", help="time a supervisor power-off or reboot from SSH acknowledgement to last USB reply")
     shutdown.add_argument("-n", type=int, default=1, help="number of requests (default 1)")
     shutdown.add_argument("--action", choices=("reboot", "poweroff"), default="reboot",
                           help="reboot runs unattended; poweroff needs the power key each time")

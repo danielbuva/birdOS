@@ -320,11 +320,17 @@ the Mac interval from the SSH acknowledgement to the last USB ping reply.
 The `device_checkpoint_start`, `device_checkpoint_ready` and
 `device_dispatch_ready` offsets use the handheld clock relative to the
 supervisor request. Reboot request and dispatch come from SSH output.
+For reboot, `host_ack_to_dispatch` ends when the Mac receives the dispatch
+line and `host_dispatch_to_last_reply` measures the remaining USB replies.
+Both use the same Mac clock as the overall interval. If SSH batches the
+two lines, or the dispatch marker is missing, ambiguous or late, only
+the total is available. A stale last reply or a conflicting mode makes
+the sample invalid. Poweroff only logs its dispatch on the card.
 The checkpoint comes from the corresponding boot's shutdown log. Ordered
 shutdown can dispatch before saving. Missing timestamps stay unreported.
 New samples distinguish changed settings from unchanged checkpoints.
 Compare `shutdown_unchanged` and `shutdown_changed` separately, along with
-their `device_dispatch_ready` rows. An ambiguous or incomplete checkpoint
+their host intervals and `device_dispatch_ready` rows. An ambiguous or incomplete checkpoint
 contributes only to the overall summary.
 Measuring actual loss of power requires a separate physical observation.
 
