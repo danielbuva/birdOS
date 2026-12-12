@@ -2773,7 +2773,45 @@ application profiles before accepting a queued launch. On configured cards
 the six profile writers run in order alongside D-Bus.
 
 **Current hardware screen, 2026-12-12.** The installed build is
-`v6.23-20261212-131048` from `455f456`. The stock filesystem dispatcher
+`v6.23-20261212-133209` from `b582b99`. Generic ROCKNIX mounts support
+multiple filesystems. For the release-bound SYSTEM and writable storage
+image we know both types. Explicit SquashFS and ext4 avoid four read
+requests and eight 512-byte sectors per guest boot in three paired QEMU
+tests with sparse SYSTEM metadata and disposable ext4. Alternate SYSTEM
+paths keep automatic detection. Both launchers and the kernel are unchanged.
+
+20 USB warm boots per release on the same card, 13 s settle. Medians in
+ms. The control is the final series from the TF1 comparison below.
+
+| Milestone or interval | `131048` | `133209` |
+| --- | ---: | ---: |
+| Linux to /init | 206.5 | 208.8 |
+| Linux to usable menu | 214 | 217 |
+| ARM counter to usable menu | 2195.5 | 2213.1 |
+| Disk selection and check | 207.8 | 208.5 |
+| Release loader | 272.4 | 261.4 |
+| Sysroot mount | 31.7 | 15.0 |
+| Storage image mount | 40.1 | 42.0 |
+| Linux to storage | 997 | 965.5 |
+| Linux to application | 4435 | 4400 |
+| Estimated wait after 2 s of navigation | 2221.5 | 2183 |
+
+All 20 boots mounted read-only SquashFS and writable noatime ext4. Two
+began selection about 5 ms before the partition message and completed
+the disk step in 212 ms using TF1. The mount change alone cannot explain
+the full storage gain. Loader time also fell, earlier builds had similarly
+fast sysroot mounts, and ext4 timing still varies. Application timing
+overlaps. The menu median was 4 ms later than `123836`, with 3 ms of
+that difference before /init. Check this spread separately. The extra
+10 boots of `131048` already had a 216.5 ms menu median.
+
+All 90 distinct boots across these comparisons, including the extra 10,
+had matching framebuffer hashes, watchdog disarm and no failed services
+or autostart steps. The final FAT, manifest and policy checks passed.
+The GPU clock warning persists. Cold power-button timing remains open.
+
+**TF1 selection and repair.** Release `v6.23-20261212-131048` came
+from `455f456`. The stock filesystem dispatcher
 probed the device again to choose a checker and avoid mounted volumes.
 `125737` runs its exact FAT command after validating the TF1 label and
 matching the five early mounts. Unexpected mounts retain `fsck -M`.
