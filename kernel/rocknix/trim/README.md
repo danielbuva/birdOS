@@ -106,6 +106,8 @@ needs a userspace check first.
 Use fresh outputs for the two Tier 1 builds. The source builder clears
 each output's `build/` directory. Keep earlier builds available until
 the comparison and physical gates pass. Use zstd 1.5.7 and lz4 1.10.0.
+For the SD control set `variant=slab` and `defer_sd=0`. Keep
+`defer_sd=0` for all earlier builds.
 For the allocator control set `variant=zstd` and `omit_slab=0`. Keep
 `omit_slab=0` for earlier builds.
 For the raw archive control set `variant=panel` and `encoding=none`.
@@ -117,7 +119,8 @@ and `lean=fat` for the FAT-only experiment.
 
 ```sh
 set -eu
-variant=slab
+variant=prescan
+defer_sd=1
 omit_slab=1
 encoding=zstd
 lean=1
@@ -133,6 +136,7 @@ for suffix in a b; do
     TRIM_TIER=1 PRUNE_EMBEDDED_INITRAMFS=1 EMBEDDED_INITRAMFS_COMPRESSION="$encoding" \
     LEAN_EMBEDDED_INITRAMFS="$lean" EXFAT_DIR_PLUG="$plug" \
     EARLY_PANEL_ORIENTATION="$panel" OMIT_SLAB_SYSFS="$omit_slab" \
+    DEFER_SD_PRESCAN_POWERUP="$defer_sd" \
     SHIPPING_KERNEL="$PWD/kernel/work/rocknix-source-reference/shipping-KERNEL" \
     OUTPUT="$out" sh kernel/rocknix/build-source-reference.sh
     lz4 -9 -T1 "$out/build/Image" "$out/build/KERNEL.lz4"
@@ -161,7 +165,7 @@ trim1_value() {
     awk -F '\t' -v key="$1" '$1 == key { print $2 }' kernel/rocknix/source-kernel-trim1-lz4.tsv
 }
 SYSTEM_SOURCE="$PWD/kernel/work/rocknix-pruned-system-c697bc5e4cae/SYSTEM" \
-SOURCE_BUILD="$PWD/kernel/work/rocknix-source-trim1-slab-a/build" \
+SOURCE_BUILD="$PWD/kernel/work/rocknix-source-trim1-prescan-a/build" \
 SYSTEM_BYTES=387805184 SYSTEM_BLOCK_BYTES="$(trim1_value system-block-bytes)" \
 SYSTEM_SHA="$(trim1_value system-base-sha256)" \
 MODULES_SHA="$(trim1_value modules-archive-sha256)" \
@@ -410,6 +414,25 @@ bytes. With the same release ID only KERNEL differed on the card. Both
 [instrumented decoders](../../uboot-fast/README.md) produced the exact
 Image and passed the guest boot check (382,108,960 direct and 48,396,608
 inline guest instructions). The installed bootloader remains unchanged.
+
+### SD host power-up
+
+Linux normally powers a slot before registering its card-detect IRQ and
+scheduling a scan. Both sunxi probes run asynchronously, but Linux waits
+for them to finish before starting `/init`. The two voltage and clock
+settling delays can outlast display and gamepad registration.
+
+`DEFER_SD_PRESCAN_POWERUP=1` sets `MMC_CAP2_NO_PRESCAN_POWERUP` on
+removable slots with a card-detect GPIO and no separate power sequencer.
+On this board those are TF1 and TF2. The scan checks the GPIO and calls
+`mmc_power_up` in `mmc_rescan_try_freq` before negotiating with a present
+card. Empty slots retain their insertion IRQ. Card timing, retries,
+identification, TF1 label verification and filesystem repair are unchanged.
+The non-removable Wi-Fi controller keeps its own power sequence.
+
+Compare the gamepad-to-`/init` interval and the usable menu milestone.
+`sd_host` now marks an earlier point in the power sequence. Compare
+`sd_partitions` on the Linux clock to detect any storage delay.
 
 ### FAT-only early repair candidate
 
