@@ -159,6 +159,22 @@ ActiveEnterTimestampMonotonic=5760421"""
             "0.471532", "0.800000").replace("3.709254", "2.709254")), {})
         self.assertEqual(read(start + done + banner.replace("[1]", "[10]")), dict(pid1_to_steps=48.508))
 
+    def test_disk_target_and_intervals(self):
+        device = {}
+        exec(BENCH["DEVICE_COLLECTOR"], device)
+        parse = device["disk_check"]
+        start = "[    0.246477] bird-init step=check_disks\n"
+        check = "[    0.246671] Checking disk(s):  LABEL=BIRD\n"
+        end = "[    0.563664] bird-init step=mount_flash\n"
+        log = start + check + end
+        self.assertEqual(parse(log), ("LABEL=BIRD", 0.194, 316.993))
+        self.assertEqual(parse(log.replace("LABEL=BIRD", "/dev/mmcblk0p1")),
+                         ("/dev/mmcblk0p1", 0.194, 316.993))
+        for bad in (start + check, check + end, log + log, start + check * 2 + end,
+                    log.replace("LABEL=BIRD", "LABEL=BIRD LABEL=DATA"),
+                    log.replace("246671", "246111"), log.replace("246671", "600000")):
+            self.assertIsNone(parse(bad))
+
     def test_release_breakdown_preserves_outer_step(self):
         device = {}
         exec(BENCH["DEVICE_COLLECTOR"], device)

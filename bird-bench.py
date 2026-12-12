@@ -207,6 +207,22 @@ def init_steps(log):
     return durations
 
 
+def disk_check(log):
+    # The stock message records the target after the fixed-slot label check.
+    # Time only a complete single-device check, never a later retry or rescan.
+    matches = re.findall(r"^\[\s*(\d+)\.(\d{6})\]\s+"
+                         r"(bird-init step=(?:check_disks|mount_flash)|Checking disk\(s\):[^\n]*)$",
+                         log, re.M)
+    if len(matches) != 3 or matches[0][2] != "bird-init step=check_disks" or \
+            matches[2][2] != "bird-init step=mount_flash":
+        return None
+    target = re.fullmatch(r"Checking disk\(s\):\s+(/dev/mmcblk0p1|LABEL=BIRD)", matches[1][2])
+    start, check, end = (int(sec) * 1000000 + int(us) for sec, us, _ in matches)
+    if not target or not start <= check <= end:
+        return None
+    return target[1], (check - start) / 1000, (end - check) / 1000
+
+
 def release_steps(log):
     # These boundaries nest inside init_release_loader. Reject partial,
     # duplicate or interleaved traces without losing the outer time.
@@ -314,6 +330,11 @@ def collect(proc):
         sample["sd_milestones_us"] = sd_milestones(kernel_log)
         sample["init_steps_ms"] = init_steps(kernel_log)
         sample["init_steps_ms"].update(init_boundaries(kernel_log, sample["init_steps_ms"]))
+        if "check_disks" in sample["init_steps_ms"]:
+            disk = disk_check(kernel_log)
+            if disk:
+                sample["disk_target"] = disk[0]
+                sample["init_steps_ms"].update(disk_select=disk[1], disk_check=disk[2])
         if "release_loader" in sample["init_steps_ms"]:
             sample["release_steps_ms"] = release_steps(kernel_log)
         sample["systemd_ms"] = systemd_timings()
@@ -951,6 +972,10 @@ def print_report(datasets, *, navigate_ms=None):
                 print(f"  application_ready unavailable or malformed on {len(valid) - count} "
                       "boot(s). Increase --settle or check the application contract.")
                 summary.pop(("boot", None, "application_ready"), None)
+        if any("disk_target" in sample for sample in valid):
+            targets = [sample.get("disk_target") for sample in valid]
+            tf1, label = targets.count("/dev/mmcblk0p1"), targets.count("LABEL=BIRD")
+            print(f"  Disk targets: TF1={tf1} label lookup={label} unknown={len(valid) - tf1 - label}")
         if any("sd_milestones_us" in sample for sample in valid):
             count = len(metrics.get(("boot", None, "sd_partitions"), []))
             if count != len(valid):

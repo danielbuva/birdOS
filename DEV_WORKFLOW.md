@@ -320,6 +320,14 @@ the empty request to `dev/boot-diagnostics.off` to disarm the full snapshot
 and move it back before a requested capture. These changes take effect on
 the next boot. The report checks marker presence at collection time.
 
+Within `init_check_disks`, `init_disk_select` ends at the stock
+“Checking disk(s)” message and `init_disk_check` runs from there until
+`mount_flash`. These include setup and logging. The target counts show
+whether the TF1 block path was identified in time or the label lookup
+ran. A TF1 path alone does not prove that the direct checker ran. Extra
+mounts still require the stock dispatcher. Ambiguous or incomplete
+traces omit the split. Look at the counts as well as the medians.
+
 `init_release_loader` spans selection through the final bind. The nested
 `release_hook`, `release_mount`, `release_inventory`, `release_sizes`,
 `release_hashes` and `release_bind` timings divide that same interval.
