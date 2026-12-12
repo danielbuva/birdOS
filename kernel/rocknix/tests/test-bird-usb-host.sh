@@ -349,6 +349,11 @@ report("network_start=69", "network_stop=ok", "ready=kiosk", "launch=offline", "
        "failure_stage=unknown", "provider_error=dependency")
 latest.write_text(network + "0\n" + launch + "xkbcommon: ERROR: PRIVATE\n" + done + "TimeoutError: PRIVATE\n")
 report("launch=online", "session_status=0", "failure_stage=unknown", "provider_error=none-observed")
+latest.write_text(network + "0\n" + launch + "Bird managed scope return status=143 class=sigterm uptime=9\n"
+                  "Bird portmaster launch status=143\nBird ROCKNIX session result=143 uptime=10\n")
+report("termination=sigterm", "wrapper_status=143", "failure_stage=unknown")
+latest.write_text(network + "0\n" + launch + "Bird portmaster launch status=1\n")
+report("failure_stage=wrapper")
 print("ok - direct PortMaster diagnostics isolate boots, launch stages, offline handoff and provider errors")
 PY
 

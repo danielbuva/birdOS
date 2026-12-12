@@ -316,11 +316,12 @@ network = field(r"Bird portmaster network-start status=(\d{1,3})", before)
 stop = field(r"Bird portmaster network stop status=(ok|\d{1,3})", before)
 launch = field(r"Bird portmaster launch status=(\d{1,3})")
 result = field(r"Bird ROCKNIX session result=(\d{1,3})")
+termination = field(r"Bird managed scope return status=143 class=(sigterm)")
 mode = "not-observed"
 if started:
     mode = "offline" if "Bird portmaster launch offline\n" in before else "online"
 print(f"display={display} ready={ready} prepare={prepare} network_start={network} network_stop={stop}")
-print(f"launch={mode} wrapper_status={launch} session_status={result}")
+print(f"launch={mode} wrapper_status={launch} session_status={result} termination={termination}")
 
 error = "none-observed"
 for category, pattern in (
@@ -345,7 +346,7 @@ elif network == "69" and not started:
         failure = "network-stop"
 elif network not in ("unknown", "0") and not started:
     failure = "network-start"
-elif launch not in ("unknown", "0"):
+elif launch not in ("unknown", "0") and not (launch == "143" and termination == "sigterm"):
     failure = "wrapper"
 elif result not in ("unknown", "0") and not started:
     if "Bird content stage=services-start " in before and "Bird content stage=services-ready " not in before:
