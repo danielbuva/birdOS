@@ -9,6 +9,7 @@ import unittest
 KERNEL = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(KERNEL / "uboot-fast"))
 one_copy = import_module("build-one-copy")
+direct = import_module("assemble-direct")
 
 TEMP = 0x44000000
 BOUND = 0x10C014D
@@ -62,6 +63,51 @@ class OneCopyTest(unittest.TestCase):
             [(index, bytes([a]), bytes([b])) for index, (a, b) in enumerate(zip(base, candidate)) if a != b],
             [(0x456A6, b"0", b"2"), (0x456A7, b"8", b"0")],
         )
+
+
+class DirectLz4Test(unittest.TestCase):
+    def setUp(self):
+        self.env = dict(kernel_comp_addr_r=0x40200000, kernel_addr_r=TEMP,
+                        kernel_comp_size=BOUND, fdt_addr_r=0x4fa00000)
+
+    def test_counts_decoded_bytes_and_checks_larger_reservation(self):
+        limit = TEMP - 0x40200000
+        self.assertEqual(direct.validate_layout(self.env, kernel_frame(image_size=limit)), 64)
+        for frame in (kernel_frame(image_size=limit + 1), kernel_frame(flags=2),
+                      kernel_frame(text_offset=0x80000), kernel_frame()[:-1]):
+            with self.assertRaises(ValueError):
+                direct.validate_layout(self.env, frame)
+
+    def test_rejects_old_layout_or_overlap_even_on_short_frames(self):
+        for change in (dict(kernel_comp_addr_r=TEMP), dict(kernel_addr_r=0x40200000),
+                       dict(kernel_comp_size=BOUND + 1), dict(fdt_addr_r=TEMP + BOUND - 1)):
+            with self.assertRaises(ValueError):
+                direct.validate_layout(dict(self.env, **change), kernel_frame())
+        with self.assertRaisesRegex(ValueError, "control"):
+            direct.assemble(b"", b"", kernel_frame())
+
+    def test_local_direct_fit_keeps_screened_boot_components(self):
+        out = KERNEL / "work/bird-uboot-direct-lz4"
+        if not out.is_dir():
+            print("skip - local direct LZ4 build unavailable")
+            return
+        control = (out / "bird-uboot-one-copy-dram.bin").read_bytes()
+        itb = (out / "direct.itb").read_bytes()
+        candidate, copied = direct.assemble(control, itb, kernel_frame())
+        self.assertEqual(copied, 64)
+        self.assertEqual(candidate, (out / "bird-uboot-direct-lz4.bin").read_bytes())
+        self.assertEqual(control[:40960], candidate[:40960])
+        for name in ("atf", "fdt-1"):
+            data = direct.fit.parse_fit(itb)["/images/" + name]["data"]
+            changed = itb.replace(data, bytes(len(data)))
+            with self.assertRaises((SystemExit, ValueError)):
+                direct.assemble(control, changed, kernel_frame())
+        with self.assertRaisesRegex(ValueError, "environment"):
+            direct.assemble(control, control[40960:], kernel_frame())
+        proper = direct.fit.parse_fit(itb)["/images/uboot"]["data"]
+        damaged = itb.replace(proper, bytes([proper[0] ^ 1]) + proper[1:])
+        with self.assertRaisesRegex(ValueError, "proper rebuild"):
+            direct.assemble(control, damaged, kernel_frame())
 
 
 if __name__ == "__main__":

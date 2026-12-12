@@ -1,7 +1,8 @@
 #!/bin/sh
-# Rebuild only SPL with the DRAM cache and retain the verified one-copy FIT.
+# By default rebuild only SPL with the DRAM cache and retain the one-copy FIT.
 # --quiet-set also builds cache-enabled quiet SPL and BL31 variants.
-# Supply the pinned TF-A archive via ATF_SOURCE.
+# --direct-lz4 KERNEL rebuilds the screened FIT and a direct output variant.
+# Supply the pinned TF-A archive via ATF_SOURCE for --quiet-set.
 # Optional environment overrides: ONE_COPY, ROCKNIX_SOURCE, TOOLCHAIN, OUT,
 # DOCKER. TOOLCHAIN must be the accepted ROCKNIX H700 build toolchain.
 set -eu
@@ -23,7 +24,15 @@ require_hash() {
     [ -f "$1" ] && [ "$(sha256 "$1")" = "$2" ] || fail "unexpected or missing input: $1"
 }
 
-if [ "$#" -eq 1 ] && [ "$1" = --quiet-set ]; then
+MODE=${1:-}
+if [ "$#" -eq 2 ] && [ "$MODE" = --direct-lz4 ]; then
+    OUT=${OUT:-$ROOT/kernel/work/bird-uboot-direct-lz4}
+    KERNEL=$2
+    [ -f "$KERNEL" ] || fail "missing LZ4 kernel: $KERNEL"
+    set -- --pull=never -v "$ONE_COPY:/input/control.bin:ro" \
+        -v "$ROOT/kernel/rocknix/patch-fit-root-timestamp.py:/input/time.py:ro" \
+        -v "$ROOT/kernel/rocknix/transform-uboot-fixed-xor-kernel.py:/input/bound.py:ro"
+elif [ "$#" -eq 1 ] && [ "$MODE" = --quiet-set ]; then
     OUT=${OUT:-$ROOT/kernel/work/bird-uboot-quiet}
     ATF_SOURCE=${ATF_SOURCE:-$ROOT/kernel/work/atf-2.12.0.tar.gz}
     ATF_PATCH=$ROCKNIX_SOURCE/projects/ROCKNIX/packages/tools/atf/patches/H700/000-use-gcc-for-asm.patch
@@ -31,7 +40,7 @@ if [ "$#" -eq 1 ] && [ "$1" = --quiet-set ]; then
     require_hash "$ATF_PATCH" 35f6549d078fd11a9d9303436e9b981206c22350a1687d26d907a56858eaa1e1
     set -- --pull=never -v "$ATF_SOURCE:/input/atf.tar.gz:ro" -v "$ATF_PATCH:/input/atf.patch:ro"
 else
-    [ "$#" -eq 0 ] || fail 'usage: build-one-copy-dram.sh [--quiet-set]'
+    [ "$#" -eq 0 ] || fail 'usage: build-one-copy-dram.sh [--quiet-set | --direct-lz4 KERNEL]'
     OUT=${OUT:-$ROOT/kernel/work/bird-uboot-one-copy-dram}
 fi
 [ ! -e "$OUT" ] && [ ! -L "$OUT" ] || fail "output exists: $OUT"
@@ -67,6 +76,32 @@ mkdir "$WORK/out"
                 HOSTSTRIP=true CONFIG_MKIMAGE_DTC_PATH=scripts/dtc/dtc "$@"
         }
         build olddefconfig
+        if [ -f /input/bound.py ]; then
+            build tools
+            dd if=/input/control.bin of=/tmp/control.itb bs=40960 skip=1 status=none
+            tools/dumpimage -T flat_dt -p 1 -o /tmp/bl31.bin /tmp/control.itb
+            echo "431009313966f9a6579ae5741976c15082071b387a3da82a8dee985383e97673  /tmp/bl31.bin" | sha256sum -c -
+            python3 /input/bound.py include/configs/sunxi-common.h /tmp/layout.h
+            # The screened change covered kernel_addr_r only. The separate
+            # DFU RAM description still uses the original KERNEL_ADDR_R.
+            sed "s/\"kernel_addr_r=\" KERNEL_ADDR_R/\"kernel_addr_r=0x40200000\"/" /tmp/layout.h >include/configs/sunxi-common.h
+            for mode in control direct; do
+                if [ "$mode" = direct ]; then
+                    patch -p1 --fuzz=0 -s < /recipe/optional/0104-direct-lz4.patch
+                fi
+                build BL31=/tmp/bl31.bin
+                cmp .config /recipe/base.config
+                dd if=u-boot-sunxi-with-spl.bin of=/tmp/current.itb bs=40960 skip=1 status=none
+                python3 /input/time.py /tmp/current.itb 1782880730 1782880744
+                if [ "$mode" = control ]; then
+                    cmp /tmp/current.itb /tmp/control.itb
+                    echo "Exact one-copy FIT rebuild verified"
+                else
+                    cp /tmp/current.itb /result/direct.itb
+                    sh /recipe/test-direct.sh
+                fi
+            done
+        fi
         build spl/sunxi-spl.bin
         cp spl/sunxi-spl.bin /result/control-spl.bin
         patch -p1 --fuzz=0 -s < /recipe/optional/0102-bird-dram-probe-once-cache.patch
@@ -109,7 +144,9 @@ dram = import_module("bird-dram-cache")
                   (output / "cache-spl.bin").read_bytes())
 )
 PY
-if [ "$#" -gt 0 ]; then
+if [ "$MODE" = --direct-lz4 ]; then
+    python3 -B "$HERE/assemble-direct.py" "$WORK/out" "$KERNEL"
+elif [ "$MODE" = --quiet-set ]; then
     python3 -B "$HERE/assemble-quiet.py" "$WORK/out"
 fi
 mv "$WORK/out" "$OUT"

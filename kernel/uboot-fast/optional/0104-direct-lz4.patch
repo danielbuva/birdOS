@@ -1,0 +1,30 @@
+--- a/cmd/booti.c
++++ b/cmd/booti.c
+@@ -66 +66,5 @@
+-		decomp_len = comp_len * 10;
++		/* Bird stages the LZ4 frame above its final output. Keep
++		 * even the decoder's write limit below the input frame. */
++		decomp_len = comp_len * 10;
++		if (dest < ld && decomp_len > ld - dest)
++			decomp_len = ld - dest;
+@@ -72,2 +76,7 @@
+-		/* dest_end contains the uncompressed Image size */
+-		memmove((void *) ld, (void *)dest, dest_end);
++		/* Keep the screened Linux address and the normal booti_setup
++		 * header, relocation and reservation checks below. */
++		if (ctype == IH_COMP_LZ4 && ld == 0x44000000 &&
++		    dest == 0x40200000)
++			ld = dest;
++		else
++			memmove((void *)ld, (void *)dest, dest_end);
+@@ -75 +84 @@
+-	unmap_sysmem((void *)ld);
++	unmap_sysmem(temp);
+--- a/include/configs/sunxi-common.h
++++ b/include/configs/sunxi-common.h
+@@ -138 +138 @@
+-	"kernel_addr_r=0x40200000" "\0" \
++	"kernel_addr_r=0x44000000" "\0" \
+@@ -147 +147 @@
+-	"kernel_comp_addr_r=" KERNEL_COMP_ADDR_R "\0" \
++	"kernel_comp_addr_r=0x40200000" "\0" \

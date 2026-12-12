@@ -4,11 +4,13 @@
 import argparse
 import gzip
 import hashlib
+from importlib import import_module
 from pathlib import Path
 import re
 import runpy
 import struct
 import subprocess
+import sys
 import tempfile
 
 extract = runpy.run_path(str(Path(__file__).parents[1] / "dev-release-tool.py"))["extract_newc_member"]
@@ -196,19 +198,50 @@ echo "$$" >/run/bird/started
     return release, data
 
 
+def direct_loaders(build, image, work):
+    """Stage the actual linked U-Boot code and a reference for the guest."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "uboot-fast"))
+    direct = import_module("assemble-direct")
+    frame = image.with_name("KERNEL.lz4").read_bytes()
+    itb = (build / "direct.itb").read_bytes()
+    control = (build / "bird-uboot-one-copy-dram.bin").read_bytes()
+    firmware, size = direct.assemble(control, itb, frame)
+    if (build / "bird-uboot-direct-lz4.bin").read_bytes() != firmware:
+        raise ValueError("bootloader differs from the verified direct build")
+    proper = direct.fit.parse_fit(itb)["/images/uboot"]["data"]
+    reference = image.read_bytes()
+    if len(reference) != size:
+        raise ValueError("unexpected reference Image length")
+    loaders = []
+    for name, address, data in (
+        ("proper", 0x4a000000, proper),
+        ("frame", direct.STAGING, frame),
+        ("reference", 0x56000000, struct.pack("<Q", size) + reference),
+    ):
+        path = work / name
+        path.write_bytes(data)
+        loaders.extend(["-device", f"loader,file={path},addr={address:#x},force-raw=on"])
+    return build / "test-direct.bin", loaders
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path, help="uncompressed kernel Image")
     parser.add_argument("root", type=Path, help="build containing card/ and deploy-manifest.tsv")
     parser.add_argument("--zstd", action="store_true", help="test a temporary zstd overlay in the guest")
+    parser.add_argument("--direct-lz4", type=Path, metavar="BUILD",
+                        help="run the direct U-Boot decoder and Image placement test using Image's sibling KERNEL.lz4")
     args = parser.parse_args()
     release, data = make_overlay(args.root, zstd=args.zstd)
     with tempfile.TemporaryDirectory() as tmp:
         overlay = Path(tmp) / "release.cpio"
         overlay.write_bytes(data)
+        entry, loaders = args.image, []
+        if args.direct_lz4:
+            entry, loaders = direct_loaders(args.direct_lz4, args.image, Path(tmp))
         subprocess.run(["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
                         "-m", "512", "-smp", "2", "-nodefaults", "-nographic",
-                        "-nic", "none", "-kernel", str(args.image), "-initrd", str(overlay),
+                        "-nic", "none", "-kernel", str(entry), "-initrd", str(overlay), *loaders,
                         "-append", "rdinit=/bird-check panic=0 boot=LABEL=BIRD disk=FILE=BIRD-STORAGE "
                                    f"quiet bird_release={release}"],
                        check=True, timeout=15, stdin=subprocess.DEVNULL)

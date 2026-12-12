@@ -22,7 +22,10 @@ LINUX_MAGIC = b"ARM\x64"
 def validate_kernel(frame: bytes, temporary: int, compressed_bound: int) -> int:
     if not 0 < len(frame) <= compressed_bound or LINUX_LOAD + compressed_bound > temporary:
         raise ValueError("compressed kernel does not fit the accepted staging window")
-    image = lz4.parse_lz4_frame(frame).output
+    return validate_image(lz4.parse_lz4_frame(frame).output, temporary)
+
+
+def validate_image(image: bytes, temporary: int) -> int:
     if len(image) < 64 or image[56:60] != LINUX_MAGIC:
         raise ValueError("kernel has no ARM64 Image header")
     text_offset, image_size, flags = struct.unpack_from("<QQQ", image, 8)
@@ -31,7 +34,7 @@ def validate_kernel(frame: bytes, temporary: int, compressed_bound: int) -> int:
     if text_offset != 0 or not flags & 8 or LINUX_LOAD % ALIGNMENT:
         raise ValueError("kernel cannot run at the existing aligned entry address")
     if not 0 < image_size <= temporary - LINUX_LOAD or len(image) > temporary - LINUX_LOAD:
-        raise ValueError("uncompressed kernel does not fit before the decompression buffer")
+        raise ValueError("uncompressed kernel does not fit before the staging buffer")
     return image_size
 
 
