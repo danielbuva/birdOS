@@ -86,6 +86,8 @@ write_runtime_manifest() {
 	mkdir -p "$RELEASE_ROOT/bird" \
 		"$TMP/data/Bird/runtime/dev-current" "$TMP/data/MUOS/runtime" \
 		"$TMP/mounted-data" "$FLASH/bird"
+	ln -s "$TMP/data/Bird" "$TMP/mounted-data/Bird"
+	ln -s "$TMP/data/MUOS" "$TMP/mounted-data/MUOS"
 	cp "$POST_FLASH" "$RELEASE_ROOT/post-flash.sh"
 	printf '%s\n' '#!/bin/sh' ':' >"$RELEASE_ROOT/mount-storage.sh"
 	printf '%s\n' '#!/bin/sh' ':' >"$FLASH/mount-storage.sh"
@@ -202,8 +204,6 @@ run_runtime_verifier() (
 	umount() { printf 'umount %s\n' "$*" >>"$TMP/mount.log"; }
 	sync() { return 0; }
 	error() { printf '%s\n' "$2" >"$TMP/runtime-failure.log"; return 1; }
-	ln -s "$TMP/data/Bird" "$BIRD_DATA_MOUNT/Bird"
-	ln -s "$TMP/data/MUOS" "$BIRD_DATA_MOUNT/MUOS"
 	sha256sum() {
 		printf 'sha %s\n' "$#" >>"$TMP/hash.log"
 		if [ "${DROP_BATCH:-0}" = 1 ] && [ "$#" -gt 1 ]; then return 1; fi
@@ -215,7 +215,11 @@ run_runtime_verifier() (
 			[ "${1##*/}" != "${FAIL_AFTER_HASH:-}" ]
 		fi
 	}
-	. "$LOADER"
+	set -- init 'two words'
+	ORIGINAL_IFS=$IFS
+	. "$LOADER" || return 1
+	[ "$IFS" = "$ORIGINAL_IFS" ] && [ "$#" -eq 2 ] &&
+		[ "$1" = init ] && [ "$2" = 'two words' ]
 )
 
 for MODE in stock source builtin single sync changed fixed irq irqlz4 noraid6 deferredwifi fixedxor; do
@@ -231,6 +235,25 @@ for MODE in stock source builtin single sync changed fixed irq irqlz4 noraid6 de
 		exit 1
 	}
 done
+
+# Exercise a full-length batch and the last hash, beyond one pipe buffer.
+write_runtime_manifest stock
+for index in {1..68}; do
+	EXTRA=bird/extra-runtime-file-$index
+	printf '%04d' "$index" >"$RELEASE_ROOT/$EXTRA"
+	printf 'file\t%s\t644\t4\t%s\n' "$EXTRA" "$(host_sha256 "$RELEASE_ROOT/$EXTRA")" >>"$MANIFEST"
+done
+host_sha256 "$MANIFEST" >"$RELEASE_ROOT/.complete"
+: >"$TMP/hash.log"
+run_runtime_verifier
+grep -Fxq 'sha 70' "$TMP/hash.log"
+printf 'xxxx' >"$RELEASE_ROOT/$EXTRA"
+if run_runtime_verifier; then
+	printf 'last hash in the release batch was ignored\n' >&2
+	exit 1
+fi
+grep -Fq "runtime checksum mismatch: $EXTRA" "$TMP/runtime-failure.log"
+
 for MODE in unknown duplicate mixed missing; do
 	write_runtime_manifest "$MODE"
 	if run_runtime_verifier; then

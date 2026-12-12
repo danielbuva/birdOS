@@ -103,6 +103,18 @@ bird_release_step() {
 	fi
 }
 
+split_runtime_batch() {
+	# The schema pass excludes pipes and glob characters from all three
+	# lists. Split once in ash instead of pattern matching across ~10 KiB.
+	# Keep IFS and positional parameters local to this call from PID 1.
+	local IFS='|'
+	set -- $RUNTIME_BATCH
+	[ "$#" -eq 3 ] && [ -n "$1" ] && [ -n "$2" ] && [ -n "$3" ] || return 1
+	RUNTIME_FILES=$1
+	RUNTIME_SIZES=$2
+	RUNTIME_HASHES=$3
+}
+
 verify_release_runtime() {
 	BIRD_VERIFY_FAILURE='manifest or required release structure invalid'
 	RELEASE_ROOT=$BIRD_RELEASES_ROOT/$BIRD_RELEASE
@@ -238,15 +250,13 @@ verify_release_runtime() {
 
 	# Paths and digests cannot contain pipes, whitespace or glob characters.
 	# Compare the complete ordered lists, including their line counts.
-	RUNTIME_FILES=${RUNTIME_BATCH%%|*}
-	RUNTIME_EXPECTED=${RUNTIME_BATCH#*|}
-	[ -n "$RUNTIME_FILES" ] && [ "$RUNTIME_EXPECTED" != "$RUNTIME_BATCH" ] || return 1
+	split_runtime_batch || return 1
 	bird_release_step sizes
 	if ACTUAL_BYTES=$(bytes_file $RUNTIME_FILES 2>/dev/null) &&
-		[ "$ACTUAL_BYTES" = "${RUNTIME_EXPECTED%%|*}" ]; then
+		[ "$ACTUAL_BYTES" = "$RUNTIME_SIZES" ]; then
 		bird_release_step hashes
 		if ACTUAL_SHA=$(sha256_file $RUNTIME_FILES 2>/dev/null) &&
-			[ "$ACTUAL_SHA" = "${RUNTIME_EXPECTED#*|}" ]; then
+			[ "$ACTUAL_SHA" = "$RUNTIME_HASHES" ]; then
 			return 0
 		fi
 	fi
