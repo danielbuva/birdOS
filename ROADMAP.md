@@ -3217,6 +3217,15 @@ with `-icount shift=0` fell from 289,040 to 203,216 for the base and
 128 bytes and the same-ID gzip overlay shrank 77 bytes. Check real
 scanout and input-ready to usable time on the RG34XX-SP before acceptance.
 
+**Menu text (host only).** A compact linear glyph list kept the original
+5×7 font simple. Indexing by byte and drawing contiguous ink in one
+rectangle removed 383 scan iterations and reduced 139 rectangles to 90
+for the same ten glyphs on a selection move. Against paired writes alone,
+the QEMU overlay fell from about 82,960 to 62,320 guest instructions,
+with the base at 203,520. Both frames matched. Sharing the scaled loop
+cut each launcher by 1,008 bytes and gzip by 350 bytes. Check the same
+input-ready and usable milestones plus D-pad response on hardware.
+
 The launcher previously installed watches before opening the gamepad
 and framebuffer to avoid losing creation events. Ready devices now skip
 six syscalls. A miss costs one extra open per missing node and still

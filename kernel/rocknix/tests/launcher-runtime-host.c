@@ -718,9 +718,44 @@ static void draw_phase2_primitive_pattern(void) {
                       color(0x12U, (u8)width, (u8)x));
 }
 
+static int run_glyph_tests(void) {
+    /* All 256 inputs against the original 5x7 font, including holes in
+     * the printable range, control characters and high bytes. */
+    u64 glyph_hash = 1469598103934665603UL;
+    const u32 ink = 0x00123456U;
+    memset(fake_framebuffer, 0x5a, RG34XX_FB_BYTES);
+    memset(fake_framebuffer_reference, 0x5a, RG34XX_FB_BYTES);
+    setup_test_framebuffer(1U, fake_framebuffer);
+    for (u32 byte = 0; byte < 256U; byte++) {
+        int x = (int)(byte % 16U) * 40;
+        int y = (int)(byte / 16U) * 30;
+        draw_character_scaled(x, y, (char)byte, 2, 3, ink);
+        draw_character_rotated_ccw(x + 14, y, (char)byte, 3, ink);
+    }
+    /* Reference the old cell-by-cell geometry in both orientations. */
+    setup_test_framebuffer(1U, fake_framebuffer_reference);
+    for (u32 byte = 0; byte < 256U; byte++) {
+        int x = (int)(byte % 16U) * 40;
+        int y = (int)(byte / 16U) * 30;
+        const struct glyph *glyph = find_glyph((char)byte);
+        for (int row = 0; row < 7; row++) {
+            glyph_hash = (glyph_hash ^ glyph->row[row]) * 1099511628211UL;
+            for (int column = 0; column < 5; column++) {
+                if (!(glyph->row[row] & (1U << (4 - column)))) continue;
+                rectangle(x + column * 2, y + row * 3, 2, 3, ink);
+                rectangle(x + 14 + row * 3, y + (4 - column) * 3, 3, 3, ink);
+            }
+        }
+    }
+    return check(glyph_hash == 0xc8e3af2b3d0c3a45UL,
+                 "launcher font pixels or blank fallback changed") &&
+           check(!memcmp(fake_framebuffer, fake_framebuffer_reference, RG34XX_FB_BYTES),
+                 "scaled or rotated glyph runs changed pixels");
+}
+
 static int run_framebuffer_primitive_tests(void) {
     u32 expected;
-    int ok = 1;
+    int ok = run_glyph_tests();
 
     setup_test_framebuffer(1U, fake_framebuffer);
     ok &= check(framebuffer_path == FRAMEBUFFER_PATH_RG34XX_XRGB8888 &&
@@ -4448,7 +4483,6 @@ static int run_profile_tests(void) {
     ok &= check(bird_profile_deep.catalog_iterations == 0U &&
                     bird_profile_deep.string_bytes > 0U &&
                     bird_profile_deep.glyph_lookups > 0U &&
-                    bird_profile_deep.glyph_scan_iterations > 0U &&
                     bird_profile_deep.rectangle_calls > 0U &&
                     bird_profile_deep.fast_rectangle_calls ==
                         bird_profile_deep.rectangle_calls &&
@@ -4495,7 +4529,7 @@ static int run_profile_tests(void) {
            (unsigned long)render->physical_bytes);
 #ifdef BIRD_PROFILE_DEEP
     printf("launcher profile_deep benchmark scenario=movement string_bytes=%lu "
-           "catalog_iterations=%lu glyph_lookups=%lu glyph_scan_iterations=%lu "
+           "catalog_iterations=%lu glyph_lookups=%lu "
            "rectangle_calls=%lu clipped_pixels=%lu fast_rectangle_calls=%lu "
            "fast_row_spans=%lu fast_u32_stores=%lu fast_u64_stores=%lu "
            "fallback_rectangle_calls=%lu fallback_pixel_checks=%lu "
@@ -4503,7 +4537,6 @@ static int run_profile_tests(void) {
            (unsigned long)bird_profile_deep.string_bytes,
            (unsigned long)bird_profile_deep.catalog_iterations,
            (unsigned long)bird_profile_deep.glyph_lookups,
-           (unsigned long)bird_profile_deep.glyph_scan_iterations,
            (unsigned long)bird_profile_deep.rectangle_calls,
            (unsigned long)bird_profile_deep.clipped_pixels,
            (unsigned long)bird_profile_deep.fast_rectangle_calls,

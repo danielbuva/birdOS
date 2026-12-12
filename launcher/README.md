@@ -93,6 +93,12 @@ Clang emits paired 64-bit stores. Packed rows guarantee eight-byte alignment.
 Odd-x copies and short tails retain scalar handling. Deep profiling counts
 64-bit words, so the cold base and menu still total 1,448,860 bytes written.
 
+The 5×7 font previously searched a list and painted each lit cell separately.
+It now indexes the space-through-Z range directly, with blank rows for
+unsupported bytes. Each run of ink becomes one rectangle, vertical for
+the rotated sidebar. The host test checks all 256 byte values against the
+original font fingerprint and compares both orientations to cell rendering.
+
 ## Historical direct-framebuffer launcher proof
 
 `bird-launcher.c` is an intentionally freestanding AArch64 Linux program. It

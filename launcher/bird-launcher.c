@@ -445,7 +445,6 @@ struct sockaddr_nl {
 };
 
 struct glyph {
-    char c;
     u8 row[7];
 };
 
@@ -606,34 +605,58 @@ static const char *tools_item[3] = {"INPUT TESTER", "PORTMASTER", "BATTERY"};
 static const char *quit_item[3] = {"RELOAD", "REBOOT", "SHUTDOWN"};
 
 /* Five-wide uppercase bitmap alphabet plus the exact punctuation this UI uses. */
-static const struct glyph font[] = {
-    {' ', {0, 0, 0, 0, 0, 0, 0}},       {'!', {4, 4, 4, 4, 4, 0, 4}},
-    {'\'', {4, 4, 0, 0, 0, 0, 0}},      {'(', {2, 4, 8, 8, 8, 4, 2}},
-    {')', {8, 4, 2, 2, 2, 4, 8}},       {'&', {12, 18, 20, 8, 21, 18, 13}},
-    {'*', {0, 21, 14, 31, 14, 21, 0}},
-    {',', {0, 0, 0, 0, 0, 4, 8}},       {'-', {0, 0, 0, 31, 0, 0, 0}},
-    {'.', {0, 0, 0, 0, 0, 0, 4}},       {'%', {17, 18, 4, 8, 19, 17, 0}},
-    {'/', {1, 2, 4, 8, 16, 0, 0}},
-    {':', {0, 4, 0, 0, 4, 0, 0}},       {'?', {14, 17, 1, 2, 4, 0, 4}},
-    {'>', {16, 8, 4, 2, 4, 8, 16}},      {'0', {14, 17, 19, 21, 25, 17, 14}},
-    {'1', {4, 12, 4, 4, 4, 4, 14}},      {'2', {14, 17, 1, 2, 4, 8, 31}},
-    {'3', {30, 1, 1, 14, 1, 1, 30}},     {'4', {2, 6, 10, 18, 31, 2, 2}},
-    {'5', {31, 16, 16, 30, 1, 1, 30}},   {'6', {14, 16, 16, 30, 17, 17, 14}},
-    {'7', {31, 1, 2, 4, 8, 8, 8}},       {'8', {14, 17, 17, 14, 17, 17, 14}},
-    {'9', {14, 17, 17, 15, 1, 1, 14}},   {'A', {14, 17, 17, 31, 17, 17, 17}},
-    {'B', {30, 17, 17, 30, 17, 17, 30}}, {'C', {14, 17, 16, 16, 16, 17, 14}},
-    {'D', {30, 17, 17, 17, 17, 17, 30}}, {'E', {31, 16, 16, 30, 16, 16, 31}},
-    {'F', {31, 16, 16, 30, 16, 16, 16}}, {'G', {14, 17, 16, 23, 17, 17, 15}},
-    {'H', {17, 17, 17, 31, 17, 17, 17}}, {'I', {14, 4, 4, 4, 4, 4, 14}},
-    {'J', {7, 2, 2, 2, 2, 18, 12}},      {'K', {17, 18, 20, 24, 20, 18, 17}},
-    {'L', {16, 16, 16, 16, 16, 16, 31}}, {'M', {17, 27, 21, 21, 17, 17, 17}},
-    {'N', {17, 25, 21, 19, 17, 17, 17}}, {'O', {14, 17, 17, 17, 17, 17, 14}},
-    {'P', {30, 17, 17, 30, 16, 16, 16}}, {'Q', {14, 17, 17, 17, 21, 18, 13}},
-    {'R', {30, 17, 17, 30, 20, 18, 17}}, {'S', {15, 16, 16, 14, 1, 1, 30}},
-    {'T', {31, 4, 4, 4, 4, 4, 4}},       {'U', {17, 17, 17, 17, 17, 17, 14}},
-    {'V', {17, 17, 17, 17, 17, 10, 4}},  {'W', {17, 17, 17, 21, 21, 21, 10}},
-    {'X', {17, 17, 10, 4, 10, 17, 17}},  {'Y', {17, 17, 10, 4, 4, 4, 4}},
-    {'Z', {31, 1, 2, 4, 8, 16, 31}},
+/* Index by printable byte. Unassigned slots have the blank glyph's rows. */
+static const struct glyph font['Z' - ' ' + 1] = {
+    ['!' - ' '] = {{4, 4, 4, 4, 4, 0, 4}},
+    ['%' - ' '] = {{17, 18, 4, 8, 19, 17, 0}},
+    ['&' - ' '] = {{12, 18, 20, 8, 21, 18, 13}},
+    ['\'' - ' '] = {{4, 4, 0, 0, 0, 0, 0}},
+    ['(' - ' '] = {{2, 4, 8, 8, 8, 4, 2}},
+    [')' - ' '] = {{8, 4, 2, 2, 2, 4, 8}},
+    ['*' - ' '] = {{0, 21, 14, 31, 14, 21, 0}},
+    [',' - ' '] = {{0, 0, 0, 0, 0, 4, 8}},
+    ['-' - ' '] = {{0, 0, 0, 31, 0, 0, 0}},
+    ['.' - ' '] = {{0, 0, 0, 0, 0, 0, 4}},
+    ['/' - ' '] = {{1, 2, 4, 8, 16, 0, 0}},
+    ['0' - ' '] = {{14, 17, 19, 21, 25, 17, 14}},
+    ['1' - ' '] = {{4, 12, 4, 4, 4, 4, 14}},
+    ['2' - ' '] = {{14, 17, 1, 2, 4, 8, 31}},
+    ['3' - ' '] = {{30, 1, 1, 14, 1, 1, 30}},
+    ['4' - ' '] = {{2, 6, 10, 18, 31, 2, 2}},
+    ['5' - ' '] = {{31, 16, 16, 30, 1, 1, 30}},
+    ['6' - ' '] = {{14, 16, 16, 30, 17, 17, 14}},
+    ['7' - ' '] = {{31, 1, 2, 4, 8, 8, 8}},
+    ['8' - ' '] = {{14, 17, 17, 14, 17, 17, 14}},
+    ['9' - ' '] = {{14, 17, 17, 15, 1, 1, 14}},
+    [':' - ' '] = {{0, 4, 0, 0, 4, 0, 0}},
+    ['>' - ' '] = {{16, 8, 4, 2, 4, 8, 16}},
+    ['?' - ' '] = {{14, 17, 1, 2, 4, 0, 4}},
+    ['A' - ' '] = {{14, 17, 17, 31, 17, 17, 17}},
+    ['B' - ' '] = {{30, 17, 17, 30, 17, 17, 30}},
+    ['C' - ' '] = {{14, 17, 16, 16, 16, 17, 14}},
+    ['D' - ' '] = {{30, 17, 17, 17, 17, 17, 30}},
+    ['E' - ' '] = {{31, 16, 16, 30, 16, 16, 31}},
+    ['F' - ' '] = {{31, 16, 16, 30, 16, 16, 16}},
+    ['G' - ' '] = {{14, 17, 16, 23, 17, 17, 15}},
+    ['H' - ' '] = {{17, 17, 17, 31, 17, 17, 17}},
+    ['I' - ' '] = {{14, 4, 4, 4, 4, 4, 14}},
+    ['J' - ' '] = {{7, 2, 2, 2, 2, 18, 12}},
+    ['K' - ' '] = {{17, 18, 20, 24, 20, 18, 17}},
+    ['L' - ' '] = {{16, 16, 16, 16, 16, 16, 31}},
+    ['M' - ' '] = {{17, 27, 21, 21, 17, 17, 17}},
+    ['N' - ' '] = {{17, 25, 21, 19, 17, 17, 17}},
+    ['O' - ' '] = {{14, 17, 17, 17, 17, 17, 14}},
+    ['P' - ' '] = {{30, 17, 17, 30, 16, 16, 16}},
+    ['Q' - ' '] = {{14, 17, 17, 17, 21, 18, 13}},
+    ['R' - ' '] = {{30, 17, 17, 30, 20, 18, 17}},
+    ['S' - ' '] = {{15, 16, 16, 14, 1, 1, 30}},
+    ['T' - ' '] = {{31, 4, 4, 4, 4, 4, 4}},
+    ['U' - ' '] = {{17, 17, 17, 17, 17, 17, 14}},
+    ['V' - ' '] = {{17, 17, 17, 17, 17, 10, 4}},
+    ['W' - ' '] = {{17, 17, 17, 21, 21, 21, 10}},
+    ['X' - ' '] = {{17, 17, 10, 4, 10, 17, 17}},
+    ['Y' - ' '] = {{17, 17, 10, 4, 4, 4, 4}},
+    ['Z' - ' '] = {{31, 1, 2, 4, 8, 16, 31}},
 };
 
 #ifdef BIRD_PROFILE
@@ -770,7 +793,6 @@ struct bird_profile_deep_state {
     u64 string_bytes;
     u64 catalog_iterations;
     u64 glyph_lookups;
-    u64 glyph_scan_iterations;
     u64 rectangle_calls;
     u64 clipped_pixels;
     u64 fast_rectangle_calls;
@@ -989,8 +1011,6 @@ static void bird_profile_deep_note_string(u64 bytes) {
 #define BIRD_PROFILE_DEEP_CATALOG_ITERATION() \
     (bird_profile_deep.catalog_iterations++)
 #define BIRD_PROFILE_DEEP_GLYPH_LOOKUP() (bird_profile_deep.glyph_lookups++)
-#define BIRD_PROFILE_DEEP_GLYPH_SCAN() \
-    (bird_profile_deep.glyph_scan_iterations++)
 #define BIRD_PROFILE_DEEP_RECTANGLE() (bird_profile_deep.rectangle_calls++)
 #define BIRD_PROFILE_DEEP_FAST_RECTANGLE(rows) do { \
     bird_profile_deep.fast_rectangle_calls++; \
@@ -1013,7 +1033,6 @@ static void bird_profile_deep_note_string(u64 bytes) {
 #define BIRD_PROFILE_DEEP_STRING_BYTE() ((void)0)
 #define BIRD_PROFILE_DEEP_CATALOG_ITERATION() ((void)0)
 #define BIRD_PROFILE_DEEP_GLYPH_LOOKUP() ((void)0)
-#define BIRD_PROFILE_DEEP_GLYPH_SCAN() ((void)0)
 #define BIRD_PROFILE_DEEP_RECTANGLE() ((void)0)
 #define BIRD_PROFILE_DEEP_FAST_RECTANGLE(rows) ((void)0)
 #define BIRD_PROFILE_DEEP_FAST_U32_STORES(stores) ((void)0)
@@ -1057,7 +1076,6 @@ static void bird_profile_deep_note_string(u64 bytes) {
 #define BIRD_PROFILE_DEEP_STRING_BYTE()
 #define BIRD_PROFILE_DEEP_CATALOG_ITERATION()
 #define BIRD_PROFILE_DEEP_GLYPH_LOOKUP()
-#define BIRD_PROFILE_DEEP_GLYPH_SCAN()
 #define BIRD_PROFILE_DEEP_RECTANGLE()
 #define BIRD_PROFILE_DEEP_FAST_RECTANGLE(rows)
 #define BIRD_PROFILE_DEEP_FAST_U32_STORES(stores)
@@ -2128,8 +2146,6 @@ static void bird_profile_note_exit_and_emit(void) {
     bird_profile_write_number(bird_profile_deep.catalog_iterations);
     bird_profile_write_text(" glyph_lookups=");
     bird_profile_write_number(bird_profile_deep.glyph_lookups);
-    bird_profile_write_text(" glyph_scan_iterations=");
-    bird_profile_write_number(bird_profile_deep.glyph_scan_iterations);
     bird_profile_write_text(" rectangle_calls=");
     bird_profile_write_number(bird_profile_deep.rectangle_calls);
     bird_profile_write_text(" clipped_pixels=");
@@ -3466,25 +3482,31 @@ static void rectangle(int x, int y, int width, int height, u32 value) {
 }
 
 static const struct glyph *find_glyph(char c) {
-    u64 index;
+    u32 index = (u32)(u8)c - ' ';
     BIRD_PROFILE_DEEP_GLYPH_LOOKUP();
-    for (index = 0; index < sizeof(font) / sizeof(font[0]); index++) {
-        BIRD_PROFILE_DEEP_GLYPH_SCAN();
-        if (font[index].c == c) return &font[index];
-    }
-    return &font[0];
+    return &font[index < sizeof(font) / sizeof(font[0]) ? index : 0U];
 }
 
-static void draw_character_scaled(int x, int y, char c,
-                                  int scale_x, int scale_y, u32 value) {
+/* A nonempty five-bit row starts at bit 31. Skip blank columns, then
+ * count and clear one run of ink. The low 27 zeros always end the run. */
+static inline int take_glyph_run(u32 *bits, int *column) {
+    *column = __builtin_clz(*bits);
+    int length = __builtin_clz(~(*bits << *column));
+    *bits &= 0xffffffffU >> (*column + length);
+    return length;
+}
+
+/* Share the run loop across the menu, help labels and battery text. */
+static __attribute__((noinline)) void draw_character_scaled(
+    int x, int y, char c, int scale_x, int scale_y, u32 value) {
     const struct glyph *glyph = find_glyph(c);
-    int row;
-    int column;
-    for (row = 0; row < 7; row++) {
-        for (column = 0; column < 5; column++) {
-            if (glyph->row[row] & (1U << (4 - column)))
-                rectangle(x + column * scale_x, y + row * scale_y,
-                          scale_x, scale_y, value);
+    for (int row = 0; row < 7; row++) {
+        u32 bits = (u32)glyph->row[row] << 27;
+        while (bits) {
+            int column;
+            int length = take_glyph_run(&bits, &column);
+            rectangle(x + column * scale_x, y + row * scale_y,
+                      length * scale_x, scale_y, value);
         }
     }
 }
@@ -3904,14 +3926,13 @@ static u32 breadcrumb_push_separator(char *out, u32 length, u32 limit) {
 static void draw_character_rotated_ccw(int x, int y, char c, int scale,
                                       u32 value) {
     const struct glyph *glyph = find_glyph(c);
-    int row;
-    int column;
-    for (row = 0; row < 7; row++) {
-        for (column = 0; column < 5; column++) {
-            if (glyph->row[row] & (1U << (4 - column)))
-                rectangle(x + row * scale,
-                          y + (4 - column) * scale,
-                          scale, scale, value);
+    for (int row = 0; row < 7; row++) {
+        u32 bits = (u32)glyph->row[row] << 27;
+        while (bits) {
+            int column;
+            int length = take_glyph_run(&bits, &column);
+            rectangle(x + row * scale, y + (5 - column - length) * scale,
+                      scale, length * scale, value);
         }
     }
 }
