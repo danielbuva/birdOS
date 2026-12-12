@@ -1,0 +1,18 @@
+--- a/mm/slab.h
++++ b/mm/slab.h
+@@ -265,1 +265,2 @@
+-#if defined(CONFIG_SYSFS) && !defined(CONFIG_SLUB_TINY)
++/* birdOS uses /proc/slabinfo. Use the no-sysfs stubs for the entire cache lifetime. */
++#if 0
+--- a/mm/slub.c
++++ b/mm/slub.c
+@@ -4103,0 +4104 @@
++#ifdef SLAB_SUPPORTS_SYSFS
+@@ -4107,0 +4109 @@
++#endif
+@@ -4173 +4175 @@
+-#if defined(CONFIG_SLUB_DEBUG) || defined(SLAB_SUPPORTS_SYSFS)
++#ifdef SLAB_SUPPORTS_SYSFS
+@@ -4187 +4189 @@
+-#endif /* CONFIG_SLUB_DEBUG || SLAB_SUPPORTS_SYSFS */
++#endif /* SLAB_SUPPORTS_SYSFS */

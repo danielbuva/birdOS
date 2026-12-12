@@ -66,7 +66,7 @@ python3 "$WIFI_TRANSFORM_TEST" || fail 'deferred Wi-Fi transform contract failed
 python3 -I "$ROOT/kernel/rocknix/trim/test-lean-initramfs.py" || \
 	fail 'lean Tier 1 initramfs contract failed'
 CONTROL=$ROOT/kernel/work/rocknix-source-trim1-lean-a/build/Image
-for variant in zstd panel plug; do
+for variant in slab zstd panel plug; do
 	CANDIDATE=$ROOT/kernel/work/rocknix-source-trim1-$variant-a/build/Image
 	[ ! -f "$CANDIDATE" ] || break
 done

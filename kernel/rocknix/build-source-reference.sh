@@ -51,6 +51,8 @@ EXFAT_DIR_PLUG=${EXFAT_DIR_PLUG:-0}
 case "$EXFAT_DIR_PLUG" in 0|1) ;; *) printf '%s\n' 'error: EXFAT_DIR_PLUG must be 0 or 1' >&2; exit 1 ;; esac
 EARLY_PANEL_ORIENTATION=${EARLY_PANEL_ORIENTATION:-0}
 case "$EARLY_PANEL_ORIENTATION" in 0|1) ;; *) printf '%s\n' 'error: EARLY_PANEL_ORIENTATION must be 0 or 1' >&2; exit 1 ;; esac
+OMIT_SLAB_SYSFS=${OMIT_SLAB_SYSFS:-0}
+case "$OMIT_SLAB_SYSFS" in 0|1) ;; *) printf '%s\n' 'error: OMIT_SLAB_SYSFS must be 0 or 1' >&2; exit 1 ;; esac
 PRUNE_EMBEDDED_INITRAMFS=${PRUNE_EMBEDDED_INITRAMFS:-0}
 LEAN_EMBEDDED_INITRAMFS=${LEAN_EMBEDDED_INITRAMFS:-0}
 EMBEDDED_INITRAMFS_COMPRESSION=${EMBEDDED_INITRAMFS_COMPRESSION:-gzip}
@@ -273,6 +275,7 @@ set -- docker run --rm --platform linux/arm64 \
 	-e TRIM_TIER="$TRIM_TIER" \
 	-e EXFAT_DIR_PLUG="$EXFAT_DIR_PLUG" \
 	-e EARLY_PANEL_ORIENTATION="$EARLY_PANEL_ORIENTATION" \
+	-e OMIT_SLAB_SYSFS="$OMIT_SLAB_SYSFS" \
 	-e EMBEDDED_INITRAMFS_COMPRESSION="$KBUILD_COMPRESSION" \
 	-e LOCALVERSION= \
 	-v "$ROCKNIX_SOURCE:/rocknix:ro" \
@@ -325,6 +328,11 @@ set -- "$@" "$IMAGE" sh -eu -c '
 		if [ "$EARLY_PANEL_ORIENTATION" = 1 ]; then
 			echo "b89049d367f20258745648383b9e476fcc8756bfbc65d50a9798cdb3a86e7496  drivers/gpu/drm/sun4i/sun4i_rgb.c" | sha256sum -c -
 			patch -s -F0 -p1 < /bird-trim/sun4i-panel-orientation.patch
+		fi
+		if [ "$OMIT_SLAB_SYSFS" = 1 ]; then
+			echo "de250f554f0ac14476ba4810c0e724457bfcf2a2f9b9e7e0193fbaddf1c64eb0  mm/slab.h" | sha256sum -c -
+			echo "d41e463b2c3fa5050953188817ae81c6b57d75292e52c885196a45b8810e3d63  mm/slub.c" | sha256sum -c -
+			patch -s -F0 -p1 < /bird-trim/omit-slab-sysfs.patch
 		fi
 		if [ "$DEFER_WIFI_PRESCAN_POWERUP" = 1 ]; then
 			python3 /bird-transform-sunxi-mmc-deferred-wifi.py \
@@ -993,6 +1001,9 @@ fi
 	fi
 	if [ "$EARLY_PANEL_ORIENTATION" = 1 ]; then
 		printf 'early-panel-orientation-sha256\t%s\n' "$(sha256 "$TRIM_DIR/sun4i-panel-orientation.patch")"
+	fi
+	if [ "$OMIT_SLAB_SYSFS" = 1 ]; then
+		printf 'omit-slab-sysfs-sha256\t%s\n' "$(sha256 "$TRIM_DIR/omit-slab-sysfs.patch")"
 	fi
 	if [ "$LEAN_EMBEDDED_INITRAMFS" = fat ]; then
 		printf 'embedded-initramfs-policy\tlean-fat-v1\n'
