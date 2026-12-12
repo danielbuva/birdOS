@@ -56,6 +56,7 @@ def test_builder_options():
                EMBEDDED_INITRAMFS_COMPRESSION="none", TRIM_TIER="1", FIXED_XOR="0")
     for override, reason in [
         (dict(EXFAT_DIR_PLUG="2"), "EXFAT_DIR_PLUG must be"),
+        (dict(EARLY_PANEL_ORIENTATION="2"), "EARLY_PANEL_ORIENTATION must be"),
         (dict(EXFAT_DIR_PLUG="1"), "TRIM_TIER requires FIXED_XOR"),
         (dict(LEAN_EMBEDDED_INITRAMFS="2"), "LEAN_EMBEDDED_INITRAMFS must be"),
         (dict(LEAN_EMBEDDED_INITRAMFS="fat"), "TRIM_TIER requires FIXED_XOR"),
@@ -92,11 +93,16 @@ def test_source_build(root, *, fat_only=False):
     assert parity["embedded-initramfs-policy"] == ("lean-fat-v1" if fat_only else "lean-v1")
     assert parity["embedded-initramfs-compression"] == "none"
     assert parity["source-kernel-sha256"] == hashlib.sha256(image).hexdigest()
-    if "-plug-" in root.name:
+    if "-plug-" in root.name or "-panel-" in root.name:
         assert parity["exfat-dir-plug-sha256"] == hashlib.sha256(
             (HERE / "exfat-dir-plug.patch").read_bytes()).hexdigest()
     else:
         assert "exfat-dir-plug-sha256" not in parity
+    if "-panel-" in root.name:
+        assert parity["early-panel-orientation-sha256"] == hashlib.sha256(
+            (HERE / "sun4i-panel-orientation.patch").read_bytes()).hexdigest()
+    else:
+        assert "early-panel-orientation-sha256" not in parity
     print(f"ok - {root.name} embeds the compact archive exactly once and records its policy")
     if root.name.endswith("-a"):
         test_guest_tools(build / "Image", fat_only)
@@ -179,4 +185,5 @@ if __name__ == "__main__":
         test_image(HERE.parents[1] / "work" / f"rocknix-source-trim1-uart-{suffix}")
         test_source_build(HERE.parents[1] / "work" / f"rocknix-source-trim1-lean-{suffix}")
         test_source_build(HERE.parents[1] / "work" / f"rocknix-source-trim1-plug-{suffix}")
+        test_source_build(HERE.parents[1] / "work" / f"rocknix-source-trim1-panel-{suffix}")
         test_source_build(HERE.parents[1] / "work" / f"rocknix-source-trim1-fat-{suffix}", fat_only=True)

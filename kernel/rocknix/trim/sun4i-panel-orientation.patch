@@ -1,0 +1,5 @@
+--- a/drivers/gpu/drm/sun4i/sun4i_rgb.c
++++ b/drivers/gpu/drm/sun4i/sun4i_rgb.c
+@@ -230,0 +231,2 @@
++		/* Publish the panel property before DRM registers the connector. */
++		drm_connector_set_orientation_from_panel(&rgb->connector, rgb->panel);
