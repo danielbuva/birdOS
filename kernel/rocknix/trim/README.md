@@ -28,8 +28,8 @@ saved another 0.79 MB; dropping relocation saved 18 KB and the boot-time
 relocation pass; moving USB host to modules saved another 0.45 MB.
 
 Tier 1 keeps USB host and Bluetooth. The [local Tier 1 builds](#building)
-also use fixed UART types and a smaller embedded initramfs. The release
-hashes come from the pinned local toolchain.
+use fixed UART types. The release stays on the pruned archive pending
+hardware validation of the smaller embedded initramfs.
 
 ## What each piece removes
 
@@ -104,11 +104,14 @@ needs a userspace check first.
 
 Use fresh outputs for the two Tier 1 builds. The source builder clears
 each output's `build/` directory. Keep earlier builds available until
-the comparison and physical gates pass.
+the comparison and physical gates pass. For the smaller kernel experiment
+set `variant=lean` and `lean=1` instead. This leaves the release inputs intact.
 
 ```sh
 set -eu
-base="$PWD/kernel/work/rocknix-source-trim1-lean"
+variant=uart
+lean=0
+base="$PWD/kernel/work/rocknix-source-trim1-$variant"
 for suffix in a b; do
     out="$base-$suffix"
     mkdir "$out"
@@ -116,7 +119,7 @@ for suffix in a b; do
     IRQ_GPIO_BUTTONS=1 FIXED_GPIO_FASTPATH=1 CHANGED_INPUT_SYNC=1 \
     SINGLE_INPUT_SYNC=1 SINGLE_GPIO_READ=1 BUILTIN_JOYPAD=1 \
     TRIM_TIER=1 PRUNE_EMBEDDED_INITRAMFS=1 EMBEDDED_INITRAMFS_COMPRESSION=none \
-    LEAN_EMBEDDED_INITRAMFS=1 \
+    LEAN_EMBEDDED_INITRAMFS="$lean" \
     SHIPPING_KERNEL="$PWD/kernel/work/rocknix-source-reference/shipping-KERNEL" \
     OUTPUT="$out" sh kernel/rocknix/build-source-reference.sh
     lz4 -9 -T1 "$out/build/Image" "$out/build/KERNEL.lz4"
@@ -136,14 +139,16 @@ blocks reduce the data decompressed for scattered reads during service
 startup and the first game launch. Both use zstd level 19.
 
 From the repository root, use the matching input image and
-[Tier 1 authority](../source-kernel-trim1-lz4.tsv).
+[Tier 1 authority](../source-kernel-trim1-lz4.tsv). The pinned base uses
+the prune policy at `b8ed8b4`. New builds of the current policy also drop
+four unused hardware database tables. Keep these two images separate.
 
 ```sh
 trim1_value() {
     awk -F '\t' -v key="$1" '$1 == key { print $2 }' kernel/rocknix/source-kernel-trim1-lz4.tsv
 }
 SYSTEM_SOURCE="$PWD/kernel/work/rocknix-pruned-system-c697bc5e4cae/SYSTEM" \
-SOURCE_BUILD="$PWD/kernel/work/rocknix-source-trim1-lean-a/build" \
+SOURCE_BUILD="$PWD/kernel/work/rocknix-source-trim1-uart-a/build" \
 SYSTEM_BYTES=387805184 SYSTEM_BLOCK_BYTES="$(trim1_value system-block-bytes)" \
 SYSTEM_SHA="$(trim1_value system-base-sha256)" \
 MODULES_SHA="$(trim1_value modules-archive-sha256)" \
@@ -157,6 +162,14 @@ The repacker independently builds two copies, verifies their block size
 and extracted inventories, then compares the images byte for byte.
 Changing the layout requires a canonical release and fresh SYSTEM and
 authority pins. It leaves the kernel, DTB and boot prefix untouched.
+
+For the hardware database trial, run `build-pruned-system.sh` with output
+`kernel/work/rocknix-pruned-system-1dcb5ce5c112` (absolute path). Use its
+`SYSTEM`, 387870720 bytes and `output-system-sha256` from its `parity.tsv`
+in the command above. Write to `rocknix-source-trim1-lean-system-128k`.
+The two kernels have identical module and joypad hashes. The trial
+SYSTEM is 414871552 bytes, SHA-256
+`5a9a8c8f47bbfe3ac768a61352311c8577aedc1736ee12bcae9a73236f79ef90`.
 
 With `TRIM_TIER` set, the config-drift gate compares the result with
 [`expected/tier<N>-<gzip|none>.config`](expected/) instead of the shipping
@@ -273,5 +286,9 @@ resolve their declared libraries from the remaining files. The three
 executables in the early Bird overlay are static. The two clean local
 builds produced matching 20,588,552-byte Images and 10,924,656-byte LZ4
 frames. This removes 412,102 bytes of SD reads from the previous Tier 1
-kernel without changing its DTB, configuration or modules. Validate boot,
-recovery, storage and USB card mode separately on the RG34XX-SP.
+kernel without changing its DTB, configuration or modules. The optional
+QEMU check boots the actual embedded shell, blkid and e2fsck with a
+script-only overlay. The handheld did not reappear over USB after
+ejecting the staged `041322` update. Check the card update log and
+active release before drawing conclusions. Validate boot, recovery,
+storage and USB card mode separately on the RG34XX-SP.
