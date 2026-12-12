@@ -7,7 +7,7 @@ keypair, service configuration and caches. The unpacked SYSTEM inventory
 uses symlinks for machine ID and shadow. USB setup needs an owner's public
 key on DATA and creates the host key locally.
 
-The canonical build creates `kernel/work/bird-storage-v1.ext4` if absent.
+The canonical build creates `kernel/work/bird-storage-v1-locked.ext4` if absent.
 To build separately use `python3 kernel/rocknix/storage_seed.py OUTPUT` with
 e2fsprogs 1.47.4 and the pinned extracted SYSTEM. The compatibility builder
 checks the output digest. A different toolchain or changed defaults require
@@ -16,7 +16,8 @@ review and a new pin. Never replace an installed filesystem with this seed.
 | 256 MiB image | Allocated including metadata | Inodes |
 | --- | ---: | ---: |
 | Captured, SHA-256 prefix 12affdad7bc2042c | 221,278,208 B | 1,502 / 4,096 |
-| Clean, 579edb6a | 21,999,616 B | 71 / 16,384 |
+| A/B/C trial seed, 579edb6a | 21,999,616 B | 71 / 16,384 |
+| Password-disabled seed, 6d3953bc | 22,003,712 B | 72 / 16,384 |
 | Captured after offline reclamation | 101,314,560 B | 1,481 / 4,096 |
 
 The seed includes the system settings and backup, fixed suspend and swap
@@ -70,3 +71,21 @@ reader recovery. Restore the verified original before booting if either
 check fails. Verify profiles, adjustable settings, a save and reload,
 power-off, reboot and USB before retiring the old copy. Do not change the
 partition table. No live swap or automated upgrade replaces STORAGE.
+
+## Fresh-account audit
+
+The Tier 1 SYSTEM symlinks /etc/shadow to STORAGE. Although sshd.service
+is masked and the owner-enabled USB service uses key-only authentication,
+upstream usercache-setup can copy a preset root password entry from
+/usr/cache/shadow. An empty cache alone cannot prevent that. Seed
+6d3953bc contains only a generated password-disabled root entry with
+mode 0000. The exact upstream merge script preserved the entry with a
+synthetic provider database in the regression test. No password or
+personal account data is an input. The extra block costs 4 KiB.
+
+A clean 8 GiB lab4 image without a game, owner key or personal catalog
+passed the filesystem and readback gates. The matched physical A/B/C
+experiments use the earlier seed. Before distribution remove the
+provider default from the pinned SYSTEM itself, audit all alternate
+setup paths, verify fresh-account behavior and recheck key-only owner
+access on the device. Never apply this initialization to existing cards.

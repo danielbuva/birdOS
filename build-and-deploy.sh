@@ -355,7 +355,7 @@ if [ "$DEVICE" -eq 1 ]; then
 fi
 SOURCE=$BIRD
 SYSTEM_SOURCE=${SYSTEM_SOURCE:-}
-STORAGE_SOURCE=${STORAGE_SOURCE:-$ROOT/kernel/work/bird-storage-v1.ext4}
+STORAGE_SOURCE=${STORAGE_SOURCE:-$ROOT/kernel/work/bird-storage-v1-locked.ext4}
 SYSTEM_TREE=${SYSTEM_TREE:-$ROOT/kernel/work/rocknix-system-exact-20260701}
 OFFICIAL_INIT=${OFFICIAL_INIT:-$ROOT/kernel/work/rocknix-official-initramfs-20260701/ramdisk/init}
 JOYPAD=${JOYPAD:-$ROOT/kernel/work/rocknix-system-exact-20260701/usr/lib/kernel-overlays/base/lib/modules/7.0.11/rocknix-joypad/rocknix-singleadc-joypad.ko}
@@ -1066,7 +1066,7 @@ fi
 
 # Generate only the immutable first-install input. The compatibility builder
 # verifies its pinned digest even when the input already exists.
-if [ "$STORAGE_SOURCE" = "$ROOT/kernel/work/bird-storage-v1.ext4" ] &&
+if [ "$STORAGE_SOURCE" = "$ROOT/kernel/work/bird-storage-v1-locked.ext4" ] &&
 	[ ! -e "$STORAGE_SOURCE" ]; then
 	python3 "$ROOT/kernel/rocknix/storage_seed.py" --tree "$SYSTEM_TREE" "$STORAGE_SOURCE" ||
 		fail 'could not build clean STORAGE seed'

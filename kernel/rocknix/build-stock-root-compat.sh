@@ -20,7 +20,7 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 SOURCE=${SOURCE:-/Volumes/BIRD}
 RELEASE_ID=${BIRD_RELEASE_ID:-v6.23}
 SYSTEM_SOURCE=${SYSTEM_SOURCE:-/Volumes/BIRD-DATA/Bird/runtime/$RELEASE_ID/ROCKNIX-SYSTEM}
-STORAGE=${STORAGE:-$ROOT/kernel/work/bird-storage-v1.ext4}
+STORAGE=${STORAGE:-$ROOT/kernel/work/bird-storage-v1-locked.ext4}
 SYSTEM_TREE=${SYSTEM_TREE:-$ROOT/kernel/work/rocknix-system-exact-20260701}
 SYSTEM_MASK_POLICY=$ROOT/kernel/rocknix/hermetic-system-masks.tsv
 SYSTEM_OVERRIDE_POLICY=$ROOT/kernel/rocknix/hermetic-system-overrides.tsv
@@ -169,7 +169,7 @@ case "$KERNEL_AUTHORITY" in
 		;;
 	*) printf 'error: unknown kernel authority: %s\n' "$KERNEL_AUTHORITY" >&2; exit 1 ;;
 esac
-STORAGE_SHA=579edb6aca2b7e862deab276b18e2566732e3915e771b22454945eaf83bf9b76
+STORAGE_SHA=6d3953bc2eecb859a550129cd797e7b8ba9144f949375742631ffe8d1a093d6e
 AUTOSTART_SHA=7f8671aa1bb9239a193f84e667d55e169f983bcb015d98c345b60d0b80a77639
 OFFICIAL_INIT_SHA=3473415af0cf5df44e70259c3392817b1df421a12a617ec083ec018ff51dbc48
 INIT_BUSYBOX_SHA=5ee3d20d8ea5fd9b3ba5109da80599eaf46a5a337d9e40d4c67d28eef44d5dc8

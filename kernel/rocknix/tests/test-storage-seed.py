@@ -33,7 +33,22 @@ with tempfile.TemporaryDirectory() as d:
                                        env=seed.ENV, stderr=subprocess.DEVNULL) == data
     cfg = seed.defaults(seed.TREE)[".config/system/configs/system.cfg"]
     assert b"password" not in cfg and b"system.suspendmode=off\n" in cfg
-    for name in (".cache/systemd-machine-id", ".cache/shadow", ".config/syncthing",
+    assert "Mode:  0000" in debug(a, "stat /.cache/shadow\n").stdout
+    assert seed.defaults(seed.TREE)[".cache/shadow"] == b"root:*:1:0:99999:7:::\n"
+    # Exercise the upstream merge with a dummy password and a service
+    # account. Keep the fixture independent of any real account database.
+    cache = Path(d)/"cache"
+    dest = Path(d)/"state"
+    cache.mkdir()
+    dest.mkdir()
+    (cache/"shadow").write_text("root:fixture:1:0:99999:7:::\nnobody:*:1:0:99999:7:::\n")
+    (dest/"shadow").write_bytes(seed.defaults(seed.TREE)[".cache/shadow"])
+    setup = (seed.TREE/"usr/bin/usercache-setup").read_text()
+    setup = setup.replace("/usr/cache", "cache").replace("/storage/.cache", "state")
+    subprocess.run(["bash", "-c", setup], cwd=d, check=True, capture_output=True)
+    (dest/"shadow").chmod(0o600)
+    assert (dest/"shadow").read_bytes() == b"root:*:1:0:99999:7:::\nnobody:*:1:0:99999:7:::\n"
+    for name in (".cache/systemd-machine-id", ".config/syncthing",
                  ".config/PortMaster", ".config/ppsspp", ".config/drastic", ".ssh/authorized_keys"):
         assert "not found" in debug(a, f"stat /{name}\n").stderr
     # Both first-use trees together, including per-file rounding and directories.

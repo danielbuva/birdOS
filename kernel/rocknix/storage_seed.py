@@ -56,6 +56,10 @@ def defaults(tree):
     files[".config/swap.conf"] = (HERE / "stock-root/bird-swap.conf").read_bytes()
     files[".configured"] = b""  # userconfig-setup would rsync every application.
     files[".bird-storage"] = b"bird-storage-v1\n"
+    # usercache-setup imports the upstream password when this line is
+    # missing, but preserves an existing root entry during the merge.
+    # Generate a non-password marker. Never read the source shadow file.
+    files[".cache/shadow"] = b"root:*:1:0:99999:7:::\n"
     return files
 
 
@@ -110,7 +114,8 @@ def build(output, tree=TREE):
         for i, (name, data) in enumerate(sorted(files.items())):
             (tmp / str(i)).write_bytes(data)
             commands.append(f'write {i} "/{name}"')
-            for field, value in (("uid", 0), ("gid", 0), ("mode", "0100644"),
+            mode = "0100000" if name == ".cache/shadow" else "0100644"
+            for field, value in (("uid", 0), ("gid", 0), ("mode", mode),
                                  ("atime", EPOCH), ("ctime", EPOCH), ("mtime", EPOCH)):
                 commands.append(f'set_inode_field "/{name}" {field} {value}')
         # debugfs can return success after a failed individual command.
