@@ -8,6 +8,8 @@ import tempfile
 import unittest
 
 STOCK = Path(__file__).resolve().parents[1] / "stock-root"
+SYSTEM = ("input\tROCKNIX-SYSTEM\t644\t388919296\t" + "a" * 64 +
+          "\tbird-source-trim1:pruned-SYSTEM+source-modules\n")
 
 
 class HardwareDatabase(unittest.TestCase):
@@ -24,7 +26,7 @@ class HardwareDatabase(unittest.TestCase):
         self.pending = self.run / "bird/hwdb.pending"
         for path in (self.run / "bird", self.rules, self.cache.parent, self.record.parent):
             path.mkdir(parents=True)
-        self.manifest.write_text("SYSTEM A")
+        self.manifest.write_text("release\tv6.old\n" + SYSTEM)
         self.rule = self.rules / "99-test.hwdb"
         self.rule.write_text("test")
         (self.run / "bird/application-contract-ready").write_text("ready")
@@ -72,7 +74,7 @@ printf 'compiled' >run/hwdb.bin
         self.assertEqual(self.db.stat().st_mode & 0o777, 0o444)
         self.assertFalse(self.pending.exists())
         self.assertEqual((self.root / "calls").read_text(), "update\n")
-        for change in (lambda: self.manifest.write_text("SYSTEM B"),
+        for change in (lambda: self.manifest.write_text(SYSTEM.replace("a" * 64, "b" * 64)),
                        lambda: self.rule.write_text("edit"),
                        lambda: self.rule.rename(self.rules / "88-renamed.hwdb"),
                        lambda: (self.rules / "88-renamed.hwdb").unlink()):
@@ -81,6 +83,47 @@ printf 'compiled' >run/hwdb.bin
             self.invoke()
             self.assertTrue(self.pending.exists())
             self.invoke("store")
+
+    def test_identical_system_across_releases(self):
+        self.populate()
+        self.manifest = self.root / "v6.new/deploy-manifest.tsv"
+        self.manifest.parent.mkdir()
+        self.manifest.write_text("release\tv6.new\n" + SYSTEM +
+                                 "file\tSYSTEM\t644\t0\t" + "c" * 64 + "\n" +
+                                 "input\tusr/bin/autostart\t755\t2168\t" + "d" * 64 +
+                                 "\tROCKNIX-SYSTEM:/usr/bin/autostart\n")
+        self.invoke()
+        self.assertEqual(self.db.read_bytes(), b"compiled")
+        self.assertFalse(self.pending.exists())
+        self.assertEqual((self.root / "calls").read_text(), "update\n")
+
+    def test_empty_rules_still_require_same_system(self):
+        self.rule.unlink()
+        self.populate()
+        self.invoke()
+        self.assertFalse(self.pending.exists())
+        self.assertEqual((self.root / "calls").read_text(), "update\n")
+        self.db.unlink()
+        self.manifest.write_text(SYSTEM.replace("a" * 64, "b" * 64))
+        self.invoke()
+        self.assertTrue(self.pending.exists())
+
+    def test_missing_ambiguous_or_invalid_system_uses_stock_compiler(self):
+        self.populate()
+        for i, invalid in enumerate((
+                "", SYSTEM * 2, SYSTEM + SYSTEM.replace("a" * 64, "b" * 64),
+                SYSTEM.replace("input", "file"), SYSTEM.replace("SYSTEM\t", "SYSTEM-2\t"),
+                SYSTEM.replace("644", "888"), SYSTEM.replace("388919296", "0"),
+                SYSTEM.replace("388919296", "12B"), SYSTEM.replace("a" * 64, "a" * 63),
+                SYSTEM.replace("a" * 64, "a" * 65), SYSTEM.replace("a" * 64, "A" * 64),
+                SYSTEM.replace("a" * 64, "x" * 64), SYSTEM.rsplit("\t", 1)[0] + "\n",
+                SYSTEM.rsplit("\t", 1)[0] + "\t\n", SYSTEM.rstrip() + "\textra\n")):
+            with self.subTest(manifest=invalid):
+                self.manifest.write_text(invalid)
+                self.invoke()
+                self.assertEqual((self.root / "calls").read_text(), "update\n" * (i + 2))
+                self.assertFalse(self.pending.exists())
+                self.db.unlink()
 
     def test_corrupt_or_incomplete_transaction_rebuilds(self):
         self.populate()

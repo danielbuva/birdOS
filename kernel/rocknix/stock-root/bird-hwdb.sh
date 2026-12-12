@@ -13,19 +13,34 @@ PENDING=$RUN/bird/hwdb.pending
 KEY=$RUN/bird/hwdb.key
 TMP=$RUN/bird/hwdb.tmp
 
-# The verified release manifest covers SYSTEM (including the compiler and
-# vendor rules). Never guess how masks or extra lookup directories merge.
+# Only the verified SYSTEM image supplies the compiler and vendor rules.
+# A new release can reuse both. Never guess how masks or extra directories merge.
 fingerprint() {
 	[ -f "$1" ] && [ -d "$RULES" ] && [ ! -e "$LOCAL" ] &&
 		[ ! -e "$RUN/udev/hwdb.d" ] || return 1
-	local file
-	local -a sources=("$1")
+	local file key
+	local -a sources=()
 	shopt -s nullglob dotglob
 	for file in "$RULES"/*.hwdb; do
 		[ -f "$file" ] && [ ! -L "$file" ] && [[ "$file" != *$'\n'* ]] || return 1
 		sources+=("$file")
 	done
-	sha256sum "${sources[@]}" | sha256sum | cut -d ' ' -f 1
+	key=$({
+		awk -F '\t' '
+			$1 == "input" && $2 == "ROCKNIX-SYSTEM" {
+				if (++count != 1 || NF != 6 || $3 !~ /^[0-7][0-7][0-7]$/ ||
+				    $4 !~ /^[1-9][0-9]*$/ || length($5) != 64 ||
+				    $5 ~ /[^0-9a-f]/ || $6 == "") exit 1
+				print "bird-hwdb-v2", $4, $5
+			}
+			END { if (count != 1) exit 1 }
+		' "$1" || exit 1
+		# sha256sum includes the rule paths. Without arguments it reads stdin.
+		if [ "${#sources[@]}" -gt 0 ]; then
+			sha256sum "${sources[@]}"
+		fi
+	} | sha256sum) || return 1
+	printf '%s\n' "${key%% *}"
 }
 
 restore() {
