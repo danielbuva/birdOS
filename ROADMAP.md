@@ -2768,6 +2768,43 @@ menu is interactive before storage. Setup still validates the audio and
 application profiles before accepting a queued launch. On configured cards
 the six profile writers run in order alongside D-Bus.
 
+**Current hardware screen, 2026-12-12.** The installed build is
+`v6.23-20261212-110626` from `f11250d`. The RGB driver used to leave
+orientation to mode enumeration, so the MIPI driver created and attached
+an immutable property after connector registration. The [panel fix](kernel/rocknix/trim/README.md#panel-orientation-before-registration)
+uses the same orientation callback at connector initialization. The
+compressed kernel grew by 12 bytes. Same-ID builds differed only in KERNEL.
+
+Fresh comparison on the same card, 20 warm USB boots per release,
+`bird-bench.py boot --settle 13 --clock` with a post-boot display snapshot
+matched by boot ID. Medians in ms unless marked otherwise.
+
+| Milestone or interval | `103647` | `110626` |
+| --- | ---: | ---: |
+| Boots with both DRM property warnings | 20/20 | 0/20 |
+| DRM initialized to fb0 log | 2.685 | 1.326 |
+| Linux to input | 219 | 220 |
+| Linux to usable menu | 221 | 221 |
+| ARM counter to usable menu | 2335.4 | 2350.3 |
+| Linux to storage | 1077 | 1045.5 |
+| Linux to application | 4530 | 4465 |
+| Estimated wait after 2 s of navigation | 2310 | 2244 |
+
+All 40 framebuffer hashes matched for the full 720×480 menu. The DSI
+connector retained normal orientation, preferred 60 Hz and optional 120 Hz.
+The display interval ranges separated (2.463–3.243 vs 1.178–1.553 ms).
+The menu median did not move. The counter offset before Linux rose 14.5 ms
+with overlapping distributions. Repeat with calibrated cold boots before
+claiming a power-on change. Sysroot mount and hash times also varied
+between deployments. Keep those separate from the effect of orientation.
+
+No failed units or autostart steps. Both releases passed the on-device
+FAT check and storage watchdog check. The separate GPU clock lock warning
+from applying the 600 MHz policy persisted on all 40 boots. Investigate
+that transition without changing the user's overclock setting. The largest
+remaining interval before the menu is the roughly 2.1 s counter offset.
+Keep bootloader experiments offline until physical recovery is available.
+
 The previous SYSTEM used 1 MiB SquashFS blocks for compression density.
 Tier 1 now uses [128 KiB blocks](kernel/rocknix/trim/README.md#building)
 to reduce cold reads of shared libraries, daemon configuration and games'
