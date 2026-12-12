@@ -2319,6 +2319,9 @@ cold-boot comparison, and the full physical acceptance gate remain pending.
 
 ### 12.3 Ranked latency candidates
 
+For the current measured priorities see [12.13](#1213-current-latency-priorities).
+The estimates below predate the Tier 1 work.
+
 Ranked by expected gain per unit of work. Gains are estimates from the numbers
 above and become claims only after 12.1 measures them.
 
@@ -2757,6 +2760,30 @@ The [USB report](DEV_WORKFLOW.md) distinguishes startup failures and exits.
 - [Fresh-card packs](configurator/README.md#portmaster-on-fresh-cards)
   now install the pinned July provider in a host fixture. Next, verify on
   a fresh card with pack activation. The wider 12.7 physical gate remains open.
+
+### 12.13 Current latency priorities
+
+PortMaster is confirmed working. The menu, storage and application medians
+for four warm boots of `v6.23-20261212-010451` were 267, 1,920 and 7,660 ms
+from Linux start. The largest remaining delay for an immediate selection
+is preparing the first application. These intervals overlap in places and
+are not predictions of time saved.
+
+| Path | Device evidence | Next experiment |
+| --- | --- | --- |
+| First launch | Boot `0f9e8faa` started D-Bus at 4.37 s, reached it at 5.76 s and ran autostart from 5.82 s to application readiness at 7.67 s. | Time each autostart step. Overlap fixed profile preparation with service startup, preserving audio, input and the application contract. |
+| Power to menu | 12.9 measured a 2.12 s pre-Linux counter offset. Its reset origin is unresolved. | Attribute the remaining U-Boot stages and shrink the kernel further. Keep the one-copy handoff and cached DRAM sizing. |
+| Storage | Four warm boots spent 437 ms checking BIRD and 660 ms in the release loader including mounts. The 49 ms SD initialization interval overlaps kernel work. | Measure direct TF1 addressing and one-pass manifest verification. Retain filesystem checks, live card initialization and all digest checks. |
+| Launch | Earlier Tier 1 direct RetroArch dispatch took 283–310 ms. Five kiosk starts took 450–470 ms from display request to ready. Two recent PortMaster network starts took 3.00 and 2.97 s. | Measure first presented frames. Collapse repeated settings lookups on cache misses. Overlap generic port preparation with kiosk startup and network setup where safe. |
+| Exit | Two PortMaster exits spent 230 ms each in cleanup and another 170–180 ms handing control to the supervisor. See 12.12 for the outlier. | Use an elapsed save deadline before combining systemd queries. Keep scope ownership checks, game saves and active installs safe. |
+| Shutdown | Fast reboot to last USB reply took 767 and 1,143 ms. Device dispatch took 140 and 300 ms. | Attribute final sync and unmount time and measure actual power loss separately. |
+| Input | The current button driver waits 5 ms before reporting an edge. | Test leading-edge debounce on hardware for false presses and release handling. |
+
+The fixed rocker candidate checks the known volume input with a fallback
+for renumbered or extra devices. In RAM on the running handheld, 48 idle
+queries per variant averaged 23 ms with the original search and 5 ms with
+the direct query. Compare actual boot markers and test recovery before
+promotion. Keep RetroArch prewarm off.
 
 ## Candidate report gate
 

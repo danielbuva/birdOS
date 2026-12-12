@@ -292,6 +292,17 @@ boot ID and release identity so warm and cold observations can be matched
 with independent power-on evidence. This is a check of the clock relationship.
 Reset origin remains unverified until the independent comparison in Stage 12.
 
+### Shutdown measurements
+
+`python3 bird-bench.py shutdown --action reboot --mode fast -n 3` measures
+the Mac interval from the SSH acknowledgement to the last USB ping reply.
+The `device_checkpoint_start`, `device_checkpoint_ready` and
+`device_dispatch_ready` offsets use the handheld clock relative to the
+supervisor request. Reboot request and dispatch come from SSH output.
+The checkpoint comes from the corresponding boot's shutdown log. Ordered
+shutdown can dispatch before saving. Missing timestamps stay unreported.
+Measuring actual loss of power requires a separate physical observation.
+
 ### Exit to menu
 
 Run `./bird-return-latency.py -n 10 --out kernel/work/bench/return-control`
