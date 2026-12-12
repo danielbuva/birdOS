@@ -217,8 +217,15 @@ def init_boundaries(log, steps):
             interval("storage_loop_to_ext4", loop, mounted)
             interval("storage_ext4_to_policy", mounted, end)
     if steps:
-        interval("done_to_systemd_banner", timestamp("bird-init step=done"),
-                 timestamp(r"systemd\[1\]: systemd \S+ running in system mode(?: .*)?"))
+        done = timestamp("bird-init step=done")
+        banner = timestamp(r"systemd\[1\]: systemd \S+ running in system mode(?: .*)?")
+        interval("done_to_systemd_banner", done, banner)
+        setup = timestamp("kernel-overlays-setup: setup base modules")
+        ready = timestamp("kernel-overlays-setup: done")
+        if None not in (done, setup, ready, banner) and done <= setup <= ready <= banner:
+            interval("done_to_overlays", done, setup)
+            interval("overlays", setup, ready)
+            interval("overlays_to_systemd_banner", ready, banner)
     return intervals
 
 

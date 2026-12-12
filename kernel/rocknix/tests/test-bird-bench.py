@@ -157,6 +157,16 @@ ActiveEnterTimestampMonotonic=5760421"""
         archives = dict(overlay_start=197.015, unpack_to_free=31.19, free_to_pid1=243.327)
         self.assertEqual(read(log), dict(archives, pid1_to_steps=48.508,
                                          done_to_systemd_banner=308.245))
+        setup = "[    3.511009] kernel-overlays-setup: setup base modules\n"
+        ready = "[    3.531009] kernel-overlays-setup: done\n"
+        self.assertEqual(read(unpack + start + done + setup + ready + banner),
+                         dict(read(log), done_to_overlays=110, overlays=20,
+                              overlays_to_systemd_banner=178.245))
+        for partial in (setup, ready, setup * 2 + ready, setup + ready * 2,
+                        setup + ready.replace("3.531", "3.501"),
+                        setup.replace("3.511", "3.301") + ready,
+                        setup + ready.replace("3.531", "3.711")):
+            self.assertEqual(read(unpack + start + done + partial + banner), read(log))
         self.assertEqual(read(log + log), {})
         self.assertEqual(read(unpack + start), archives)
         for ambiguous in (unpack, unpack + start * 2,

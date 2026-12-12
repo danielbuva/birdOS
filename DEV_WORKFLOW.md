@@ -454,9 +454,12 @@ even when subtracting the kernel timestamp leaves fractional milliseconds.
 Compare `usable` separately to include earlier Linux work.
 
 `init_done_to_systemd_banner` runs from the last init step marker through
-the PID 1 systemd version message, including final handoff and early
-systemd setup. Both intervals need unique ordered pairs and a valid init
-step trace in every sample.
+the PID 1 systemd version message. The stock overlay script logs the
+start of base modules and completion. Unique ordered messages divide
+the total into `init_done_to_overlays` (including handoff and interpreter
+startup), `init_overlays` and `init_overlays_to_systemd_banner` (including
+switch_root and early systemd setup). Check `application_ready` too, as
+services can load Bash later even when BusyBox runs the overlay script.
 
 `init_sysroot_to_loop` and `init_sysroot_loop_to_storage` split
 `init_mount_sysroot` at the loop0 capacity message. The latter ends
