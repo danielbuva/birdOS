@@ -177,12 +177,23 @@ def init_boundaries(log, steps):
     overlay = timestamp(r"Unpacking initramfs\.\.\.")
     freed = timestamp(r"Freeing initrd memory: \d+K")
     pid1 = timestamp("Run /init as init process")
+    # Driver registration precedes the launcher's actual evdev readiness.
+    pad = timestamp(r"input: H700 Gamepad as /devices/platform/rocknix-singleadc-joypad/input/input\d+")
+    interval("gamepad_to_pid1", pad, pid1)
     interval("unpack_to_free", overlay, freed)
     if "unpack_to_free" in intervals and pid1 is not None and freed <= pid1:
         intervals["overlay_start"] = overlay / 1000
         intervals["free_to_pid1"] = (pid1 - freed) / 1000
     if next(iter(steps), None) == "load_modules":
         interval("pid1_to_steps", pid1, timestamp("bird-init step=load_modules"))
+    if "mount_sysroot" in steps:
+        start = timestamp("bird-init step=mount_sysroot")
+        loop = timestamp(r"loop0: detected capacity change from 0 to [1-9]\d*")
+        end = timestamp("bird-init step=mount_storage")
+        if (None not in (start, loop, end) and start <= loop <= end
+                and (end - start) / 1000 == steps["mount_sysroot"]):
+            interval("sysroot_to_loop", start, loop)
+            interval("sysroot_loop_to_storage", loop, end)
     if "storage_image" in steps:
         start = timestamp("bird-init step=storage_image")
         loop = timestamp(r"loop1: detected capacity change from 0 to [1-9]\d*")

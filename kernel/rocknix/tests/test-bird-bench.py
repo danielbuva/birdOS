@@ -159,6 +159,33 @@ ActiveEnterTimestampMonotonic=5760421"""
             "0.471532", "0.800000").replace("3.709254", "2.709254")), {})
         self.assertEqual(read(start + done + banner.replace("[1]", "[10]")), dict(pid1_to_steps=48.508))
 
+    def test_gamepad_registration_precedes_pid1(self):
+        device = {}
+        exec(BENCH["DEVICE_COLLECTOR"], device)
+        read = device["init_boundaries"]
+        pad = ("[    0.199948] input: H700 Gamepad as "
+               "/devices/platform/rocknix-singleadc-joypad/input/input4\n")
+        start = "[    0.201933] Run /init as init process\n"
+        self.assertEqual(read(pad + start, {}), dict(gamepad_to_pid1=1.985))
+        for text in (pad, start, pad * 2 + start, pad + start * 2, pad.replace("H700", "USB") + start,
+                     pad.replace("199948", "202000") + start):
+            self.assertEqual(read(text, {}), {})
+
+    def test_sysroot_requires_one_loop_inside_the_mount_step(self):
+        device = {}
+        exec(BENCH["DEVICE_COLLECTOR"], device)
+        start = "[    0.777195] bird-init step=mount_sysroot\n"
+        loop = "[    0.779381] loop0: detected capacity change from 0 to 810288\n"
+        end = "[    0.799846] bird-init step=mount_storage\n[    1.000000] bird-init step=done\n"
+        log = start + loop + end
+        def read(text):
+            return device["init_boundaries"](text, device["init_steps"](text))
+        self.assertEqual(read(log), dict(sysroot_to_loop=2.186, sysroot_loop_to_storage=20.465))
+        for bad in (log + loop, start + end, log.replace("loop0", "loop1"),
+                    log.replace("779381", "777194"), log.replace("779381", "800000"),
+                    log.replace(end, "[    0.799000] bird-init step=other\n" + end)):
+            self.assertEqual(read(bad), {})
+
     def test_storage_image_requires_one_matching_loop_and_mount(self):
         device = {}
         exec(BENCH["DEVICE_COLLECTOR"], device)

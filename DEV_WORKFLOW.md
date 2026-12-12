@@ -361,6 +361,9 @@ include concurrent work. The start and gap require all three kernel
 messages exactly once in time order. Compare them with the ARM counter
 and the usable menu to see whether moving work into Linux helped.
 
+`init_gamepad_to_pid1` measures the gap from the H700 gamepad driver's
+input registration to Linux starting /init. It includes any wait for
+outstanding probes. The launcher still has to open the input device.
 `init_pid1_to_steps` runs from executing /init to the first
 `load_modules` marker. Launcher startup overlaps this interval. Use
 `input_ready` and `usable` for the actual interactive menu.
@@ -369,9 +372,16 @@ the PID 1 systemd version message, including final handoff and early
 systemd setup. Both intervals need unique ordered pairs and a valid init
 step trace in every sample.
 
+`init_sysroot_to_loop` and `init_sysroot_loop_to_storage` split
+`init_mount_sysroot` at the loop0 capacity message. The latter ends
+when the storage step starts, before storage is ready. Both require a
+single loop0 message inside the complete sysroot step.
+
 For TF1, `sd_host`, `sd_card` and `sd_partitions` are the existing kernel
 timestamps for host initialization, SD card registration and the first
-partition listing. `sd_host_to_partitions` is the elapsed interval between
+partition listing. With queued SD power-up the host can register before
+the slot is powered. Compare `sd_partitions` from Linux start across
+power policies. `sd_host_to_partitions` is the elapsed interval between
 the first and last messages. Other work overlaps it. Compare the usable,
 storage and application milestones alongside it. The USB collector reads
 `dmesg` after boot and stores only the times. Missing, ambiguous or
