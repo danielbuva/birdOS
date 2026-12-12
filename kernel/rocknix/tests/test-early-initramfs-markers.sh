@@ -7,6 +7,18 @@ trap 'rm -rf "$PAYLOAD"' EXIT
 OFFICIAL_INIT=$PAYLOAD/official
 fail() { echo "$*" >&2; exit 1; }
 cat >"$OFFICIAL_INIT" <<'EOF'
+/usr/bin/busybox mkdir -p /dev
+/usr/bin/busybox mkdir -p /proc
+/usr/bin/busybox mkdir -p /sys
+/usr/bin/busybox mkdir -p /tmp
+/usr/bin/busybox mkdir -p /flash
+/usr/bin/busybox mkdir -p /sysroot
+/usr/bin/busybox mkdir -p /storage
+/usr/bin/busybox mkdir -p /run
+/usr/bin/busybox mkdir -p /update
+MACHINE_UID="$(probe serial)"
+[ -z "${MACHINE_UID}" ] && MACHINE_UID="$(probe mac)"
+clear >/dev/console
 is_key_pressed() {
   for evdev in /dev/input/event*; do
     evtest --query "$evdev" EV_KEY $1
@@ -19,7 +31,9 @@ mount_flash() {
     . /flash/post-flash.sh
   fi
 }
+clear >/dev/console
 hidecursor
+debug_msg "Unique identifier for this client: ${MACHINE_UID:-NOT AVAILABLE}"
 for BOOT_STEP in mount_flash cleanup_flash mount_sysroot mount_storage prepare_sysroot
 do
   ${BOOT_STEP}
@@ -30,6 +44,28 @@ sed -n '/^# Inject three fixed calls/,/^cp -fp /{ /^cp -fp /!p; }' \
     "$ROOT/kernel/rocknix/build-stock-root-early-initramfs.sh" >"$PAYLOAD/rewrite"
 . "$PAYLOAD/rewrite"
 sh -n "$PAYLOAD/init"
+if grep -q '^/usr/bin/busybox mkdir -p ' "$PAYLOAD/init"; then
+    fail 'mountpoints must come from the overlay'
+fi
+[ "$(grep -Fxc 'clear >/dev/console' "$PAYLOAD/init")" = 1 ]
+sed -n '/^case ".*DEBUG.*" in$/,/^esac$/p' "$PAYLOAD/init" >"$PAYLOAD/uid"
+probe() {
+    echo "$1" >>"$PAYLOAD/probes"
+    case "$1" in serial) printf '%s' "$SERIAL" ;; mac) printf fallback ;; esac
+}
+debug_msg() { :; }
+DEBUG=no boot=LABEL=BIRD disk=FILE=BIRD-STORAGE IMAGE_SYSTEM=SYSTEM SERIAL=
+. "$PAYLOAD/uid"
+[ ! -e "$PAYLOAD/probes" ] || fail 'fixed boot probed machine identity'
+disk=FILE=@UID@
+. "$PAYLOAD/uid"
+[ "$MACHINE_UID" = fallback ] && [ "$(cat "$PAYLOAD/probes")" = "$(printf 'serial\nmac')" ] ||
+    fail 'templated path lost serial/MAC lookup'
+: >"$PAYLOAD/probes"
+DEBUG=yes disk=FILE=BIRD-STORAGE SERIAL=12345678
+. "$PAYLOAD/uid"
+[ "$MACHINE_UID" = 12345678 ] && [ "$(cat "$PAYLOAD/probes")" = serial ] ||
+    fail 'debug boot lost serial identity'
 sed -n '/bird-init step=/p; /bird-card-mode.sh check/p; /if ! \. \/bird-release-loader.sh/p' \
     "$PAYLOAD/init" >"$PAYLOAD/actual"
 cat >"$PAYLOAD/expected" <<'EOF'

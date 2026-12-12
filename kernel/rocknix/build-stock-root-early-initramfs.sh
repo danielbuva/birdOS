@@ -220,6 +220,12 @@ LAUNCHER=$PAYLOAD/opt/bird/bird-launcher
 
 [ ! -e "$WORK" ] || fail "early initramfs work already exists: $WORK"
 mkdir -p "$PAYLOAD/opt/bird" "$VERIFY"
+# Linux can create the empty mountpoints while unpacking the overlay.
+# /dev/console from the embedded archive remains in place until devtmpfs.
+INIT_DIRS="dev proc sys tmp flash sysroot storage run update"
+for DIR in $INIT_DIRS; do
+	mkdir "$PAYLOAD/$DIR"
+done
 if [ "$EARLY_STATIC_ASSET_BYTES" -eq 852848 ]; then
 	cp -fp "$BOOT_FRAME_STATIC_BASE" "$PAYLOAD/opt/bird/launcher-base.xrgb"
 chmod 0644 "$PAYLOAD/opt/bird/launcher-base.xrgb"
@@ -250,6 +256,25 @@ CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
 # tree below /sysroot, init gives Bird a bounded opportunity to retain it. The
 # same Bird process remains alive while the exact special filesystems move.
 awk '
+	$0 == "# create directories" || $0 == "# temp mountpoint for updates" { next }
+	/^# Get a serial number if present/ { next }
+	/^\/usr\/bin\/busybox mkdir -p \/(dev|proc|sys|tmp|flash|sysroot|storage|run|update)$/ { next }
+	# Keep upstream identity discovery only for diagnostic or templated
+	# paths. On the normal fixed selector nothing consumes the machine ID.
+	/^MACHINE_UID=/ { uid_serial = $0; next }
+	index($0, "[ -z \"${MACHINE_UID}\" ] && MACHINE_UID=") == 1 { uid_mac = $0; next }
+	/^debug_msg "Unique identifier for this client:/ {
+		print "case \"${DEBUG}:${boot}:${disk}:${IMAGE_SYSTEM}\" in"
+		print "  yes:*|*@UID@*)"
+		print "    " uid_serial
+		print "    " uid_mac
+		print "    " $0
+		print "    ;;"
+		print "esac"
+		next
+	}
+	# Only the second console clear, immediately before hidecursor, is needed.
+	$0 == "clear >/dev/console" && !cleared++ { next }
 	# The built-in volume rocker is the only volume-key source in the
 	# five-device layout. Keep the original search for a different order,
 	# an attached controller or a failed query. Both recovery keys use it.
@@ -413,6 +438,9 @@ gzip -n "-$BIRD_INITRAMFS_GZIP_LEVEL" -c "$CPIO" >"$GZIP"
 validate_early_launcher_static_assets
 
 gzip -dc "$GZIP" | (cd "$VERIFY" && cpio -idm 2>"$WORK/verify.log")
+for DIR in $INIT_DIRS; do
+	[ -d "$VERIFY/$DIR" ] || fail "missing early directory: $DIR"
+done
 cmp "$PAYLOAD/init" "$VERIFY/init" || fail 'verified init changed'
 cmp "$PAYLOAD/bird-early.sh" "$VERIFY/bird-early.sh" || \
 	fail 'verified early hook changed'

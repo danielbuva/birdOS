@@ -46,9 +46,14 @@ set_early_brightness() {
 
 case "${1:-}" in
 	start)
-		$BUSYBOX mkdir -p "$RUN"
-		$BUSYBOX rm -f "$STORAGE_MARKER" "$STORAGE_SIGNAL" \
-			"$WATCHDOG_DISARM" "$WATCHDOG_PID_FILE"
+		# /run is a freshly mounted tmpfs. Only a repeated start can
+		# inherit state, so keep cleanup off the ordinary boot path.
+		if [ -d "$RUN" ]; then
+			$BUSYBOX rm -f "$STORAGE_MARKER" "$STORAGE_SIGNAL" \
+				"$WATCHDOG_DISARM" "$WATCHDOG_PID_FILE"
+		else
+			$BUSYBOX mkdir -p "$RUN"
+		fi
 		if $BUSYBOX mknod -m 0600 "$STORAGE_SIGNAL" p; then
 			STORAGE_FIFO=ready
 		else
