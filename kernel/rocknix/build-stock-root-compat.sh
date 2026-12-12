@@ -942,11 +942,11 @@ if grep -Eq '^[[:space:]]*chmod[[:space:]]' \
 	"$OUTPUT/card/mount-storage.sh"; then
 	fail 'mount-storage depends on unavailable initramfs chmod'
 fi
-if grep -Fq '/sysroot/usr/bin/busybox chmod 0755' \
+if grep -Fq 'chmod 0755' \
 	"$OUTPUT/card/mount-storage.sh"; then
 	fail 'immutable executable publication transaction remained'
 fi
-grep -Fq '/sysroot/usr/bin/busybox chmod 0644' \
+grep -Fq 'system_busybox chmod 0644' \
 	"$OUTPUT/card/mount-storage.sh" || \
 	fail 'SYSTEM BusyBox data-mode transaction missing'
 grep -Fq 'cp -f /flash/bird/bird-swap.conf /storage/.config/swap.conf' \

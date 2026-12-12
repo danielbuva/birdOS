@@ -108,6 +108,24 @@ fi
 [ -s /flash/mount-storage.sh ]
 [ -s /flash/SYSTEM ]
 [ ! -f /flash/bird-loader-failure.txt ]
+if [ -e /check-storage ]; then
+    # Exercise first setup and the already-configured cmp/stat path.
+    # Only the physical mount operations are stubbed here.
+    (
+        mount_part() { :; }
+        mount() { :; }
+        mkdir -p /storage/.config/system/configs
+        echo test=keep >/storage/.config/system/configs/system.cfg
+        for pass in first configured; do
+            . /check-storage
+            [ -s /storage/.config/swap.conf ]
+            [ -s /storage/.config/sleep.conf.d/sleep.conf ]
+            [ -s /storage/.config/retroarch/retroarch.cfg ]
+            "$B" grep -qx 'system.suspendmode=off' /storage/.config/system/configs/system.cfg
+            [ -z "${LD_LIBRARY_PATH:-}" ]
+        done
+    )
+fi
 umount /flash/SYSTEM
 umount /flash/mount-storage.sh
 umount /flash/bird
@@ -138,7 +156,7 @@ exec "$B" poweroff -f
 """
 
 
-def make_overlay(root, *, zstd=False):
+def make_overlay(root, *, zstd=False, system_root=None):
     card = root / "card"
     manifest = (root / "deploy-manifest.tsv").read_bytes()
     release, = re.findall(rb"^release\t([A-Za-z0-9._-]+)$", manifest, re.M)
@@ -154,6 +172,16 @@ def make_overlay(root, *, zstd=False):
     for path in [card / "post-flash.sh", card / "mount-storage.sh", *(card / "bird").rglob("*")]:
         if path.is_file():
             files[f"{base}/{path.relative_to(card)}"] = path.read_bytes()
+    if system_root:
+        # SYSTEM's BusyBox runs before switch_root. Keep its libraries
+        # under /sysroot so the guest really uses the initramfs loader.
+        policy, _ = (card / "mount-storage.sh").read_bytes().split(b"# The manifest-bound hermetic SYSTEM")
+        files["check-storage"] = policy
+        files["birddata/Bird/namespace-v1.tsv"] = b"revision\tbird-canonical-namespace-v1\nstate\tcommitted\n"
+        for name in ("usr/bin/busybox", "usr/lib/libm.so.6", "usr/lib/libc.so.6"):
+            files["sysroot/" + name] = (system_root / name).read_bytes()
+        for name in ("retroarch-core-options.cfg", "retroarch.cfg"):
+            files["sysroot/usr/config/retroarch/" + name] = b"test configuration\n"
     dirs = {"seed/bird"} | {str(p) for name in files for p in Path(name).parents if p != Path(".")}
     overlay = card / "bird-initramfs.cpio.gz"
     # Run the packaged PID 1 code through command-line parsing. Stop before
@@ -184,7 +212,7 @@ echo "$$" >/run/bird/started
     for directory in sorted(dirs):
         data.extend(record(directory, mode=0o040755))
     for name, payload in files.items():
-        data.extend(record(name, payload))
+        data.extend(record(name, payload, 0o100755 if name == "sysroot/usr/bin/busybox" else 0o100644))
     data.extend(record("test.img", fat32_prefix(b"BIRD")))
     data.extend(record("other.img", fat32_prefix(b"OTHER")))
     data.extend(record("test-panel", mode=0o040755))
@@ -243,6 +271,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path, help="uncompressed kernel Image")
     parser.add_argument("root", type=Path, help="build containing card/ and deploy-manifest.tsv")
+    parser.add_argument("--system-root", type=Path, help="exercise storage setup with the extracted SYSTEM BusyBox and libraries")
     parser.add_argument("--zstd", action="store_true", help="test a temporary zstd overlay in the guest")
     decoder = parser.add_mutually_exclusive_group()
     decoder.add_argument("--direct-lz4", type=Path, metavar="BUILD",
@@ -255,7 +284,7 @@ if __name__ == "__main__":
     build = args.direct_lz4 or args.inline_lz4
     if args.count_lz4 and not build:
         parser.error("--count-lz4 requires --direct-lz4 or --inline-lz4")
-    release, data = make_overlay(args.root, zstd=args.zstd)
+    release, data = make_overlay(args.root, zstd=args.zstd, system_root=args.system_root)
     with tempfile.TemporaryDirectory() as tmp:
         overlay = Path(tmp) / "release.cpio"
         overlay.write_bytes(data)
@@ -272,5 +301,7 @@ if __name__ == "__main__":
             check=True, timeout=15, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
         if args.count_lz4:
             print(f"QEMU LZ4 decoder instructions (approximate): {decoder_instructions(guest.stdout)}")
+    if args.system_root:
+        print("ok - first and configured storage policies ran with SYSTEM BusyBox before switch_root")
     print(f"ok - {release} dispatched the launcher, checked and mounted FAT, bound the verified runtime "
           "and rejected same-size damage in QEMU")

@@ -74,11 +74,11 @@ if grep -Eq '^[[:space:]]*chmod[[:space:]]' "$MOUNT_STORAGE"; then
 	printf '%s\n' 'mount-storage still invokes unavailable chmod' >&2
 	exit 1
 fi
-if grep -Fq '/sysroot/usr/bin/busybox chmod 0755' "$MOUNT_STORAGE"; then
+if grep -Fq 'chmod 0755' "$MOUNT_STORAGE"; then
 	printf '%s\n' 'immutable executable chmod transaction remained' >&2
 	exit 1
 fi
-grep -Fq '/sysroot/usr/bin/busybox chmod 0644' "$MOUNT_STORAGE"
+grep -Fq 'system_busybox chmod 0644' "$MOUNT_STORAGE"
 grep -Fq 'cp -f /flash/bird/bird-swap.conf /storage/.config/swap.conf' \
 	"$MOUNT_STORAGE"
 if grep -Fq '"/storage/.config/bird/$FILE"' "$MOUNT_STORAGE"; then
@@ -210,6 +210,7 @@ ln -s "$TMP/outside-policy-target" \
 	"${TEST_LOGIND_CONFIG%/*}/zzz-symlink.conf"
 cat >"$TEST_SYSTEM_BUSYBOX" <<'EOF'
 #!/bin/bash
+[ "${LD_LIBRARY_PATH:-}" = /sysroot/usr/lib ] || exit 99
 printf '%s\n' "$*" >>"$POLICY_EVENTS"
 APPLET=$1
 shift
@@ -433,6 +434,9 @@ cmp "$TMP/expected-bind-failure" "$EVENTS"
 # Execute the exact remaining mutable-policy publication block against a
 # temporary ext4-like tree. Immutable programs and provider data must stay at
 # their verified release paths and never appear in the writable destination.
+# The swap transaction uses the same child-scoped library path as policy setup.
+sed -n '/^system_busybox() {$/,/^}$/p' "$MOUNT_STORAGE" >"$TMP/system-busybox.sh"
+. "$TMP/system-busybox.sh"
 COPY_BLOCK_RAW=$TMP/runtime-copy-raw.sh
 COPY_BLOCK=$TMP/runtime-copy.sh
 awk '
@@ -444,7 +448,6 @@ sed -e 's#>/dev/kmsg#>>"$TMP/storage-kmsg"#g' \
 	-e 's#/flash/bird#$SOURCE_BIRD#g' \
 	-e 's#/storage/\.config/bird#$DEST_BIRD#g' \
 	-e 's#/storage/\.config/swap\.conf#$DEST_SWAP#g' \
-	-e 's#/sysroot/usr/bin/busybox#$SYSTEM_BUSYBOX#g' \
 	"$COPY_BLOCK_RAW" >"$COPY_BLOCK"
 
 SOURCE_BIRD=$TMP/source-bird
@@ -461,6 +464,7 @@ printf '%s\n' 'fixture swap' >"$SOURCE_BIRD/bird-swap.conf"
 /bin/chmod 0644 "$SOURCE_BIRD"/*
 cat >"$SYSTEM_BUSYBOX" <<'EOF'
 #!/bin/bash
+[ "${LD_LIBRARY_PATH:-}" = /sysroot/usr/lib ] || exit 99
 printf '%s\n' "$*" >>"$MODE_EVENTS"
 [ "$1" = chmod ] || exit 2
 shift

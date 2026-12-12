@@ -21,7 +21,13 @@ SUSPEND_CONFIG=/storage/.config/system/configs/system.cfg
 SUSPEND_SLEEP_CONFIG=/storage/.config/sleep.conf.d/sleep.conf
 FIXED_SLEEP_CONFIG=/flash/bird/bird-sleep.conf
 FIXED_SUSPEND_POLICY=/flash/bird/bird-suspend-policy.generated.sh
+# This binary needs libm even for cmp and chmod. Before switch_root
+# the loader still searches the smaller initramfs. Use the matching
+# SYSTEM libraries for this child only, leaving PID 1's environment alone.
 SYSTEM_BUSYBOX=/sysroot/usr/bin/busybox
+system_busybox() {
+	LD_LIBRARY_PATH=/sysroot/usr/lib "$SYSTEM_BUSYBOX" "$@"
+}
 RETROARCH_CONFIG_DIR=/storage/.config/retroarch
 FIXED_RETROARCH_CONFIG_DIR=/sysroot/usr/config/retroarch
 PARK_CORES_SETTING=
@@ -80,8 +86,8 @@ else
 		SUSPEND_CONFIG_REPAIR=1
 	if [ "$SUSPEND_CONFIG_REPAIR" -eq 1 ]; then
 		SUSPEND_CONFIG_TEMP=$SUSPEND_CONFIG.bird-new
-		"$SYSTEM_BUSYBOX" rm -f "$SUSPEND_CONFIG_TEMP"
-		if "$SYSTEM_BUSYBOX" awk \
+		system_busybox rm -f "$SUSPEND_CONFIG_TEMP"
+		if system_busybox awk \
 			-v mode="$BIRD_SUSPEND_PROVIDER_MODE" \
 			-v fake="$BIRD_SUSPEND_FAKE_ENABLED" \
 			-v timed="$BIRD_SUSPEND_TIMED_SHUTDOWN_ENABLED" \
@@ -97,11 +103,11 @@ else
 				print "system.suspend.enable_timed_shutdown=" timed
 				print "system.suspend.park_cores=" park
 			}' "$SUSPEND_CONFIG" >"$SUSPEND_CONFIG_TEMP" &&
-			"$SYSTEM_BUSYBOX" chmod 0644 "$SUSPEND_CONFIG_TEMP" &&
-			"$SYSTEM_BUSYBOX" mv -f "$SUSPEND_CONFIG_TEMP" "$SUSPEND_CONFIG"; then
+			system_busybox chmod 0644 "$SUSPEND_CONFIG_TEMP" &&
+			system_busybox mv -f "$SUSPEND_CONFIG_TEMP" "$SUSPEND_CONFIG"; then
 			:
 		else
-			"$SYSTEM_BUSYBOX" rm -f "$SUSPEND_CONFIG_TEMP"
+			system_busybox rm -f "$SUSPEND_CONFIG_TEMP"
 			return 1
 		fi
 	fi
@@ -114,10 +120,10 @@ for FIXED_POLICY in "$FIXED_SLEEP_CONFIG:$SUSPEND_SLEEP_CONFIG"; do
 	POLICY_TARGET=${FIXED_POLICY#*:}
 	POLICY_TEMP=$POLICY_TARGET.bird-new
 	POLICY_MODE=
-	if "$SYSTEM_BUSYBOX" cmp -s "$POLICY_SOURCE" "$POLICY_TARGET"; then
+	if system_busybox cmp -s "$POLICY_SOURCE" "$POLICY_TARGET"; then
 		# The exact BusyBox stat -t record is: path, bytes, blocks, hex mode,
 		# followed by ownership/device fields. 0x81a4 is a regular 0644 file.
-		POLICY_MODE=$("$SYSTEM_BUSYBOX" stat -t "$POLICY_TARGET" 2>/dev/null ||
+		POLICY_MODE=$(system_busybox stat -t "$POLICY_TARGET" 2>/dev/null ||
 			printf '')
 		POLICY_MODE=${POLICY_MODE#* }
 		POLICY_MODE=${POLICY_MODE#* }
@@ -127,11 +133,11 @@ for FIXED_POLICY in "$FIXED_SLEEP_CONFIG:$SUSPEND_SLEEP_CONFIG"; do
 	if [ "$POLICY_MODE" = 81a4 ]; then
 		:
 	else
-		"$SYSTEM_BUSYBOX" rm -f "$POLICY_TEMP" || return 1
-		"$SYSTEM_BUSYBOX" cp -f "$POLICY_SOURCE" "$POLICY_TEMP" &&
-			"$SYSTEM_BUSYBOX" chmod 0644 "$POLICY_TEMP" &&
-			"$SYSTEM_BUSYBOX" mv -f "$POLICY_TEMP" "$POLICY_TARGET" || {
-				"$SYSTEM_BUSYBOX" rm -f "$POLICY_TEMP"
+		system_busybox rm -f "$POLICY_TEMP" || return 1
+		system_busybox cp -f "$POLICY_SOURCE" "$POLICY_TEMP" &&
+			system_busybox chmod 0644 "$POLICY_TEMP" &&
+			system_busybox mv -f "$POLICY_TEMP" "$POLICY_TARGET" || {
+				system_busybox rm -f "$POLICY_TEMP"
 				return 1
 			}
 	fi
@@ -148,11 +154,11 @@ for RETROARCH_CONFIG in retroarch-core-options.cfg retroarch.cfg; do
 	if [ ! -s "$RETROARCH_TARGET" ]; then
 		RETROARCH_TEMP=$RETROARCH_TARGET.bird-new
 		[ -s "$RETROARCH_SOURCE" ] || return 1
-		"$SYSTEM_BUSYBOX" rm -f "$RETROARCH_TEMP" || return 1
-		"$SYSTEM_BUSYBOX" cp -f "$RETROARCH_SOURCE" "$RETROARCH_TEMP" &&
-			"$SYSTEM_BUSYBOX" chmod 0644 "$RETROARCH_TEMP" &&
-			"$SYSTEM_BUSYBOX" mv -f "$RETROARCH_TEMP" "$RETROARCH_TARGET" || {
-				"$SYSTEM_BUSYBOX" rm -f "$RETROARCH_TEMP"
+		system_busybox rm -f "$RETROARCH_TEMP" || return 1
+		system_busybox cp -f "$RETROARCH_SOURCE" "$RETROARCH_TEMP" &&
+			system_busybox chmod 0644 "$RETROARCH_TEMP" &&
+			system_busybox mv -f "$RETROARCH_TEMP" "$RETROARCH_TARGET" || {
+				system_busybox rm -f "$RETROARCH_TEMP"
 				return 1
 			}
 	fi
@@ -173,7 +179,7 @@ for FIXED_POLICY in \
 	for POLICY_ENTRY in "$POLICY_DIRECTORY"/*.conf; do
 		[ "$POLICY_ENTRY" = "$POLICY_TARGET" ] && continue
 		if [ -e "$POLICY_ENTRY" ] || [ -L "$POLICY_ENTRY" ]; then
-			"$SYSTEM_BUSYBOX" rm -f "$POLICY_ENTRY" || return 1
+			system_busybox rm -f "$POLICY_ENTRY" || return 1
 		fi
 	done
 done
@@ -230,7 +236,7 @@ cp -f /flash/bird/bird-swap.conf /storage/.config/swap.conf || return 1
 
 # The exact initramfs BusyBox has no chmod applet. Use the already-mounted
 # pinned final-root BusyBox to normalize only that mutable data file.
-/sysroot/usr/bin/busybox chmod 0644 \
+system_busybox chmod 0644 \
 	/storage/.config/swap.conf || return 1
 
 # Verify the remaining mutable capability after the mode transaction.
