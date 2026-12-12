@@ -158,11 +158,11 @@ case "$KERNEL_AUTHORITY" in
 		JOYPAD_PROVIDER='bird-source-irq-buttons:build-oracle:rocknix-singleadc-joypad.ko'
 		;;
 	source-trim1)
-		KERNEL_SHA=16d7a330c00a7f12a9280f6ad4da06e98b702f8786de499b1e881d95ee1bf4fe
+		KERNEL_SHA=a66b8c090e21fbe9bc5cae09abb4a466d80c015acc92081d6629c700151faf0d
 		DTB_SHA=f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31
 		SYSTEM_SHA=5b3c58214717e545173cd00cc2e0d048a8a0b7bc949790a01d5296d3a48af83a
 		JOYPAD_SHA=acae74c4b940616a05d76243eef128223a1a46da780fcb1ed1b11281555ab6ce
-		KERNEL_PROVIDER='bird-source-trim1:fixed-16550a:linux-7.0.11:Image:lz4-v1.10.0--9-T1'
+		KERNEL_PROVIDER='bird-source-trim1:fixed-16550a:exfat-dir-plug:linux-7.0.11:Image:lz4-v1.10.0--9-T1'
 		DTB_PROVIDER='bird-source-trim1:ROCKNIX-H700:dtb.img'
 		SYSTEM_PROVIDER='bird-source-trim1:pruned-SYSTEM+source-modules'
 		JOYPAD_PROVIDER='bird-source-trim1:build-oracle:rocknix-singleadc-joypad.ko'
@@ -198,7 +198,7 @@ case "$KERNEL_AUTHORITY" in
 	source-no-raid6-benchmark) SOURCE_KERNEL_AUTHORITY_SHA=837f9237ed33393b3fd70af12ed8e989b1c20c56653721b9b849509698658a0a ;;
 	source-deferred-wifi) SOURCE_KERNEL_AUTHORITY_SHA=9469c0832d135340ff7839244dbe9ef42add6edb7f66b034a4a11e434fd14041 ;;
 	source-fixed-xor) SOURCE_KERNEL_AUTHORITY_SHA=d8179c297c472f6ad802685c9c40f65deaeac0f19dec43180660b9a991240acb ;;
-	source-trim1) SOURCE_KERNEL_AUTHORITY_SHA=e0a86d3228910ce80f009545aeec512723e905a7c460dd981f096f3815fed456 ;;
+	source-trim1) SOURCE_KERNEL_AUTHORITY_SHA=3f4332d561247f008ac54f4ec68cfad581e9fc587e12d8bb546f961e3824b13b ;;
 	*) SOURCE_KERNEL_AUTHORITY_SHA= ;;
 esac
 

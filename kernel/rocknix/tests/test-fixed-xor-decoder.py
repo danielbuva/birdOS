@@ -20,7 +20,7 @@ FRAME = Path(os.environ.get("BIRD_FIXED_XOR_FRAME", str(ROOT / "kernel/work/bird
 KERNEL = Path(os.environ.get("BIRD_FIXED_XOR_KERNEL", str(ROOT / "kernel/work/rocknix-source-fixed-xor-a/build/Image")))
 FRAME_SHA = "389491bcafc3e50e3e6ce24e3739c3c7c5c9d2a85a86bb4f5d13641a15f475b6"
 KERNEL_SHA = "933a075505320a599006511005435061f494f95a369dfbdec793205393525b7a"
-TRIM1_BUILD = ROOT / "kernel/work/rocknix-source-trim1-lean-a/build"
+TRIM1_BUILD = ROOT / "kernel/work/rocknix-source-trim1-plug-a/build"
 TRIM1_AUTHORITY = ROOT / "kernel/rocknix/source-kernel-trim1-lz4.tsv"
 MEMBERS = {
     "lib/lz4.c": "01670ab77447f119826efca6728f56026eafb075be621d79c4a8b9685a260862",

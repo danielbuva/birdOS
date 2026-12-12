@@ -28,8 +28,8 @@ saved another 0.79 MB; dropping relocation saved 18 KB and the boot-time
 relocation pass; moving USB host to modules saved another 0.45 MB.
 
 Tier 1 keeps USB host and Bluetooth. The [local Tier 1 builds](#building)
-use fixed UART types. The release stays on the pruned archive pending
-hardware validation of the smaller embedded initramfs.
+use fixed UART types, the lean embedded archive and batched exFAT
+directory reads.
 
 ## What each piece removes
 
@@ -105,14 +105,16 @@ needs a userspace check first.
 
 Use fresh outputs for the two Tier 1 builds. The source builder clears
 each output's `build/` directory. Keep earlier builds available until
-the comparison and physical gates pass. The release uses `variant=lean` and
-`lean=1`. Use `variant=uart` and `lean=0` for the earlier control, or
-`variant=fat` and `lean=fat` for the FAT-only experiment.
+the comparison and physical gates pass. The release uses `variant=plug`,
+`lean=1` and `plug=1`. For the directory read control use `variant=lean`
+and `plug=0`. With `plug=0`, use `variant=uart` and `lean=0` for the earlier
+control, or `variant=fat` and `lean=fat` for the FAT-only experiment.
 
 ```sh
 set -eu
-variant=lean
+variant=plug
 lean=1
+plug=1
 base="$PWD/kernel/work/rocknix-source-trim1-$variant"
 for suffix in a b; do
     out="$base-$suffix"
@@ -121,7 +123,7 @@ for suffix in a b; do
     IRQ_GPIO_BUTTONS=1 FIXED_GPIO_FASTPATH=1 CHANGED_INPUT_SYNC=1 \
     SINGLE_INPUT_SYNC=1 SINGLE_GPIO_READ=1 BUILTIN_JOYPAD=1 \
     TRIM_TIER=1 PRUNE_EMBEDDED_INITRAMFS=1 EMBEDDED_INITRAMFS_COMPRESSION=none \
-    LEAN_EMBEDDED_INITRAMFS="$lean" \
+    LEAN_EMBEDDED_INITRAMFS="$lean" EXFAT_DIR_PLUG="$plug" \
     SHIPPING_KERNEL="$PWD/kernel/work/rocknix-source-reference/shipping-KERNEL" \
     OUTPUT="$out" sh kernel/rocknix/build-source-reference.sh
     lz4 -9 -T1 "$out/build/Image" "$out/build/KERNEL.lz4"
@@ -150,7 +152,7 @@ trim1_value() {
     awk -F '\t' -v key="$1" '$1 == key { print $2 }' kernel/rocknix/source-kernel-trim1-lz4.tsv
 }
 SYSTEM_SOURCE="$PWD/kernel/work/rocknix-pruned-system-c697bc5e4cae/SYSTEM" \
-SOURCE_BUILD="$PWD/kernel/work/rocknix-source-trim1-lean-a/build" \
+SOURCE_BUILD="$PWD/kernel/work/rocknix-source-trim1-plug-a/build" \
 SYSTEM_BYTES=387805184 SYSTEM_BLOCK_BYTES="$(trim1_value system-block-bytes)" \
 SYSTEM_SHA="$(trim1_value system-base-sha256)" \
 MODULES_SHA="$(trim1_value modules-archive-sha256)" \
@@ -182,6 +184,36 @@ normalization applied to the accepted config reproduces the Mac
 and the embedded-initramfs gate looks for the raw archive when it is
 uncompressed. `parity.tsv` records the tier, the expected-config hash, the
 pruning and the compression.
+
+## Directory reads on BIRD-DATA
+
+Linux 7.0.11 issues read-ahead for up to 128 KiB on a cold directory
+lookup. On this card each 512-byte sector became a separate request.
+The [directory patch](exfat-dir-plug.patch) uses the same block layer
+batching as the exFAT bitmap reader. It changes submission timing only.
+The filesystem still selects the sectors from the mounted volume and
+waits for the requested data. There is no per-card offset table.
+
+The source builder checks the exact driver input before applying the
+patch. Both builds produced the same 20,523,016-byte Image and
+10,924,579-byte LZ4 frame. Configuration, modules, DTB and joypad
+are byte-identical to the lean control. The release keeps the same SYSTEM.
+
+Run the paired test on a host with QEMU and both local builds.
+
+```sh
+python3 -I kernel/rocknix/trim/test-exfat-readahead.py \
+    kernel/work/rocknix-source-trim1-lean-a/build/Image \
+    kernel/work/rocknix-source-trim1-plug-a/build/Image
+```
+
+Each guest writes a disposable volume, detaches it, mounts it read-only
+and measures cold lookups of the SYSTEM, storage and library paths.
+The test reads back file contents through the original and bound paths.
+With 4, 32, 128 and 256 KiB clusters, 56, 448, 1,792 and 1,792 loop
+reads fell to 7, 7, 14 and 14. Sector totals stayed identical. These are
+request counts on a merge-capable loop queue. Use the [device timings](../../../ROADMAP.md#1213-current-latency-priorities)
+for latency.
 
 ## U-Boot
 
@@ -285,7 +317,8 @@ mode outside the release path.
 The CPIO shrank from 5,459,456 to 4,563,968 bytes. An independent archive
 reader listed all 50 retained entries. All 11 embedded ELF files can
 resolve their declared libraries from the remaining files. The three
-executables in the early Bird overlay are static. The two clean local
+executables originally in the early Bird overlay and the subsequent FIFO
+helper are static. The two clean local
 builds produced matching 20,588,552-byte Images and 10,924,656-byte LZ4
 frames. This removes 412,102 bytes of SD reads from the previous Tier 1
 kernel without changing its DTB, configuration or modules. The optional
