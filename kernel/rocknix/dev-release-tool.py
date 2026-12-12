@@ -173,6 +173,7 @@ GENERATED_DEVICE_PATHS = {
 }
 
 KNOWN_STANDALONE_HOST_TESTS = {
+    "test-storage-seed.py",
     "test-arm64-fixed-xor-transform.py",
     "test-bird-initcall-profile.py",
     "test-bird-nav-latency.py",
@@ -280,6 +281,9 @@ KNOWN_STANDALONE_HOST_TESTS = {
 # particular, mapping the raw installer selects its synthetic transaction test;
 # it never makes raw installation part of --changed or --all-local.
 HOST_ONLY_SOURCE_TESTS: dict[str, tuple[str, ...]] = {
+    "kernel/rocknix/storage-audit.sh": ("test-storage-seed.py",),
+    "kernel/rocknix/storage_migrate.py": ("test-storage-seed.py",),
+    "kernel/rocknix/storage-redundant.sha256": ("test-storage-seed.py",),
     "bird-bench.py": ("test-bird-bench.py",),
     "bird-initcall-profile.py": ("test-bird-initcall-profile.py",),
     "bird-nav-latency.py": ("test-bird-nav-latency.py",),
@@ -2123,6 +2127,8 @@ def classify_path(path: str) -> tuple[str, set[str]]:
         if name == "bird-logind.conf":
             return ("supported", {"device-contract"})
     full_only = {
+        "kernel/rocknix/storage_seed.py",
+        "kernel/rocknix/storage-defaults.sha256",
         "build-and-deploy.sh",
         "firmware/mac-update-rocknix-stock-root-v6.sh",
         # bird-kiosk is a dynamically linked compositor built only by the

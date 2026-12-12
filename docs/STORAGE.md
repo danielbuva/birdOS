@@ -1,0 +1,72 @@
+# Writable storage v1
+
+The captured ROCKNIX filesystem supplied a configured desktop and all
+application defaults before birdOS had its own setup. Do not clone it into
+a fresh image. It contains a machine ID, password databases, a Syncthing
+keypair, service configuration and caches. The unpacked SYSTEM inventory
+uses symlinks for machine ID and shadow. USB setup needs an owner's public
+key on DATA and creates the host key locally.
+
+The canonical build creates `kernel/work/bird-storage-v1.ext4` if absent.
+To build separately use `python3 kernel/rocknix/storage_seed.py OUTPUT` with
+e2fsprogs 1.47.4 and the pinned extracted SYSTEM. The compatibility builder
+checks the output digest. A different toolchain or changed defaults require
+review and a new pin. Never replace an installed filesystem with this seed.
+
+| 256 MiB image | Allocated including metadata | Inodes |
+| --- | ---: | ---: |
+| Captured, SHA-256 prefix 12affdad7bc2042c | 221,278,208 B | 1,502 / 4,096 |
+| Clean, 579edb6a | 21,999,616 B | 71 / 16,384 |
+| Captured after offline reclamation | 101,314,560 B | 1,481 / 4,096 |
+
+The seed includes the system settings and backup, fixed suspend and swap
+policy, controller and locale links, RetroArch and MPV defaults, overlay
+upper/work directories and the configured marker. The marker prevents
+userconfig-setup from copying the entire tree. The hostname and both
+RetroArch configs prevent chksysconfig from restoring it. The stock
+ldconfig cache can be generated on first use. No identity or home
+directory is imported. The fixed filesystem UUID identifies a template,
+never a unit. Mount by the selected path.
+
+| Captured .config subtree | Bytes identical to upstream /usr/config | Owner |
+| --- | ---: | --- |
+| scummvm | 76,796,539 | pruned, no standalone consumer |
+| ppsspp | 35,613,668 | PSP pack, start_ppsspp copies on first use |
+| PortMaster | 24,124,102 | prepare-ports reads SYSTEM archive, installs on DATA |
+| drastic | 20,198,284 | DS pack, start_drastic copies on first use |
+| gzdoom | 15,044,106 | pruned |
+| emulationstation | 13,242,176 | replaced by Bird, resources pruned |
+| locale | 11,641,729 | immutable SYSTEM, directory link |
+| amiberry | 9,401,568 | pruned |
+
+The PSP and DS trees add about 56,471,552 B and 250 entries using 4 KiB
+rounding. Reserve 80 MiB and 2,048 inodes before the 50% headroom check.
+This is a sizing bound for testing, not a measured fully configured card.
+On dev-current 278a56af, df reported 239,236 KiB used, 12,492 KiB
+available, 2,663 inodes used and 1,433 free. A non-recursive bind found
+20,484 KiB of Gallium debug files, 5,460 KiB of Mesa cache, 1,468 KiB of
+old Bird state and 552 KiB of tuple caches. Keep debug files off fresh
+cards. Preserve unknown overrides. Watch shader caches, screenshots,
+playlists, MPV resume files and standalone saves during endurance testing.
+Journals and RetroArch logs have volatile targets. Compatibility logs and
+the library index live on DATA. A tuple cache replaces the same entry.
+
+## Maintenance
+
+Run `./bird-usb.sh ssh "$(cat kernel/rocknix/storage-audit.sh)"` at idle.
+For reclamation, shut down and use a reader with STORAGE unmounted. Copy
+MUOS/runtime/ROCKNIX-STORAGE to private host scratch, compare SHA-256,
+verify a second restore copy and retain the original until acceptance.
+Run `python3 kernel/rocknix/storage_migrate.py BACKUP NEW`. The tool
+requires clean ext4 before and after, works on a new copy, and unlinks
+only single-link files matching the exact pinned hashes. It leaves
+personal data and even modified versions of redundant assets intact.
+All 21 matched on the development unit. Never distribute this output.
+
+Stage NEW beside the original, sync and compare the complete digest.
+With the handheld off, rename the original aside, then NEW to the
+original path, sync and reread. An interruption between renames requires
+reader recovery. Restore the verified original before booting if either
+check fails. Verify profiles, adjustable settings, a save and reload,
+power-off, reboot and USB before retiring the old copy. Do not change the
+partition table. No live swap or automated upgrade replaces STORAGE.

@@ -20,7 +20,7 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 SOURCE=${SOURCE:-/Volumes/BIRD}
 RELEASE_ID=${BIRD_RELEASE_ID:-v6.23}
 SYSTEM_SOURCE=${SYSTEM_SOURCE:-/Volumes/BIRD-DATA/Bird/runtime/$RELEASE_ID/ROCKNIX-SYSTEM}
-STORAGE=${STORAGE:-$HOME/rocknix-reference-result/storage.ext4}
+STORAGE=${STORAGE:-$ROOT/kernel/work/bird-storage-v1.ext4}
 SYSTEM_TREE=${SYSTEM_TREE:-$ROOT/kernel/work/rocknix-system-exact-20260701}
 SYSTEM_MASK_POLICY=$ROOT/kernel/rocknix/hermetic-system-masks.tsv
 SYSTEM_OVERRIDE_POLICY=$ROOT/kernel/rocknix/hermetic-system-overrides.tsv
@@ -169,7 +169,7 @@ case "$KERNEL_AUTHORITY" in
 		;;
 	*) printf 'error: unknown kernel authority: %s\n' "$KERNEL_AUTHORITY" >&2; exit 1 ;;
 esac
-STORAGE_SHA=12affdad7bc2042cb590fea60fc015a7ee8d4374ebcc3b1c11098a64b9ffa3be
+STORAGE_SHA=579edb6aca2b7e862deab276b18e2566732e3915e771b22454945eaf83bf9b76
 AUTOSTART_SHA=7f8671aa1bb9239a193f84e667d55e169f983bcb015d98c345b60d0b80a77639
 OFFICIAL_INIT_SHA=3473415af0cf5df44e70259c3392817b1df421a12a617ec083ec018ff51dbc48
 INIT_BUSYBOX_SHA=5ee3d20d8ea5fd9b3ba5109da80599eaf46a5a337d9e40d4c67d28eef44d5dc8
@@ -357,7 +357,7 @@ verify_source_identity() {
 is_regular_file "$SOURCE/KERNEL" || fail 'release KERNEL missing or not regular'
 is_regular_file "$SOURCE/dtb.img" || fail 'release DTB missing or not regular'
 is_regular_file "$SYSTEM_SOURCE" || fail 'release SYSTEM missing or not regular'
-is_regular_file "$STORAGE" || fail 'captured ROCKNIX STORAGE image missing or not regular'
+is_regular_file "$STORAGE" || fail 'bird-storage-v1 image missing or not regular'
 is_regular_file "$SYSTEM_TREE/usr/bin/autostart" || fail 'extracted exact autostart missing or not regular'
 is_regular_file "$OFFICIAL_INIT" || fail 'exact initramfs init missing or not regular'
 is_regular_file "$JOYPAD" || fail 'exact H700 input module missing or not regular'
@@ -1530,7 +1530,7 @@ fi
 		"$SYSTEM_SHA" "$SYSTEM_PROVIDER"
 	printf 'input\tROCKNIX-STORAGE\t%s\t%s\t%s\t%s\n' \
 		"$(file_mode "$STORAGE")" "$(file_bytes "$STORAGE")" \
-		"$STORAGE_SHA" 'ROCKNIX-H700-20260701:STORAGE'
+		"$STORAGE_SHA" 'bird-storage-v1:ROCKNIX-H700-20260701'
 	printf 'input\tusr/bin/autostart\t%s\t%s\t%s\t%s\n' \
 		"$(file_mode "$SYSTEM_TREE/usr/bin/autostart")" \
 		"$(file_bytes "$SYSTEM_TREE/usr/bin/autostart")" "$AUTOSTART_SHA" \

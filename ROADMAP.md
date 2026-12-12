@@ -3699,6 +3699,15 @@ those four files removed. Repeat on the packaged image before promotion.
   actual power loss separately from the last USB reply.
 - **Input.** Screen leading-edge debounce for false presses and releases.
 
+### Pre-release architecture register
+
+Difficulty is the cost of changing the decision after people install.
+Effort is the size of the prerequisite. No publication is authorized.
+
+| Decision and reason | Difficulty / effort | Evidence and next gate |
+| --- | --- | --- |
+| [Clean STORAGE](docs/STORAGE.md) to exclude identities and exhaustion | Critical / medium | 211.03 → 20.98 MiB allocated. 21 redundant assets match live. Offline copy reclaimed 114.4 MiB. Verify first use, settings, saves, shutdown and sustained free blocks/inodes on spare. |
+
 ## Candidate report gate
 
 Before editing, inspect and state the active critical path. Acquire and seal a

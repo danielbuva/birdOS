@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Exercise the real ext4 allocator, including failed writes."""
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import storage_seed as seed
+
+if not seed.TREE.is_dir() or not all(shutil.which(tool, path=seed.ENV["PATH"])
+                                     for tool in ("mke2fs", "debugfs", "e2fsck")):
+    print("SKIP: pinned ROCKNIX defaults and e2fsprogs required")
+    sys.exit(77)
+
+
+def debug(image, commands):
+    return subprocess.run(["debugfs", "-w", "-f", "-", str(image)], env=seed.ENV,
+                          input=commands, capture_output=True, text=True, check=True)
+
+
+with tempfile.TemporaryDirectory() as d:
+    a, b = Path(d)/"blocks", Path(d)/"inodes"
+    seed.build(a)
+    seed.build(b)
+    assert seed.digest(a) == seed.digest(b)
+    assert "STORAGE_SHA=" + seed.digest(a) in (seed.HERE/"build-stock-root-compat.sh").read_text()
+    assert a.stat().st_size == seed.SIZE
+    assert seed.usage(a)["bytes_used"] < 24 * seed.MIB
+    for name, data in seed.defaults(seed.TREE).items():
+        assert subprocess.check_output(["debugfs", "-R", f'cat "/{name}"', a],
+                                       env=seed.ENV, stderr=subprocess.DEVNULL) == data
+    cfg = seed.defaults(seed.TREE)[".config/system/configs/system.cfg"]
+    assert b"password" not in cfg and b"system.suspendmode=off\n" in cfg
+    for name in (".cache/systemd-machine-id", ".cache/shadow", ".config/syncthing",
+                 ".config/PortMaster", ".config/ppsspp", ".config/drastic", ".ssh/authorized_keys"):
+        assert "not found" in debug(a, f"stat /{name}\n").stderr
+    # Both first-use trees together, including per-file rounding and directories.
+    paths = [p for app in ("ppsspp", "drastic") for p in (seed.TREE/"usr/config"/app).rglob("*")]
+    footprint = sum(max(1, (p.lstat().st_size+4095)//4096)*4096 for p in paths)
+    assert footprint < 80 * seed.MIB and len(paths) < 2048
+    print("first use", footprint, len(paths))
+    debug(a, "write /dev/null /growth\nfallocate /growth 0 60100\n")
+    assert seed.usage(a)["bytes_available"] < seed.MIB
+    failed = debug(b, "".join(f"write /dev/null /file{i}\n" for i in range(16314)))
+    assert "allocate inode" in failed.stderr and not seed.usage(b)["inodes_free"]
+    for image, reason in ((a, "blocks"), (b, "inodes")):
+        try:
+            seed.check_budget(seed.usage(image))
+        except ValueError as e:
+            assert reason in str(e)
+        else:
+            raise AssertionError("accepted exhausted filesystem")
+        assert debug(image, "cat /.bird-storage\n").stdout.endswith("bird-storage-v1\n")
+
+    import storage_migrate
+    subprocess.run(["sh", "-n", seed.HERE/"storage-audit.sh"], check=True)
+    factory = Path.home()/"rocknix-reference-result/storage.ext4"
+    if factory.is_file() and seed.digest(factory) == "12affdad7bc2042cb590fea60fc015a7ee8d4374ebcc3b1c11098a64b9ffa3be":
+        original, candidate = Path(d)/"offline", Path(d)/"candidate"
+        shutil.copyfile(factory, original)
+        name = "/.config/PortMaster/release/PortMaster.zip"
+        debug(original, f"rm {name}\nwrite /dev/null {name}\n")
+        before = seed.digest(original)
+        assert storage_migrate.migrate(original, candidate) == 20
+        assert seed.digest(original) == before
+        assert "Type: regular" in storage_migrate.debug(candidate, "stat " + name)
+        assert seed.usage(candidate)["bytes_used"] < 100 * seed.MIB
+    else:
+        print("skip - captured factory STORAGE unavailable for migration comparison")

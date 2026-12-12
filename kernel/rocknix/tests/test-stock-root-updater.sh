@@ -1373,7 +1373,19 @@ awk -F '\t' -v release="$DYNAMIC_ID" -v selector_bytes="$DYNAMIC_SELECTOR_BYTES"
 CARD=$DYNAMIC_CARD
 MANIFEST=$DYNAMIC_MANIFEST
 UPDATER_RELEASE_ID=$DYNAMIC_ID
+USER_STORAGE=$DATA/MUOS/runtime/ROCKNIX-STORAGE
+mv "$USER_STORAGE" "$TMP/retained-storage"
+if run_updater none >"$TMP/missing.out" 2>&1; then
+	echo 'update silently replaced missing user storage' >&2
+	exit 1
+fi
+grep -Fq 'missing installed STORAGE' "$TMP/missing.out"
+[ ! -e "$USER_STORAGE" ]
+mv "$TMP/retained-storage" "$USER_STORAGE"
+printf 'custom settings' | dd of="$USER_STORAGE" bs=1 conv=notrunc 2>/dev/null
+USER_SHA=$(sha256 "$USER_STORAGE")
 run_updater none >"$TMP/dynamic-release.out"
+[ "$(sha256 "$USER_STORAGE")" = "$USER_SHA" ]
 DYNAMIC_RELEASE=$BIRD/bird-releases/$DYNAMIC_ID
 [ -f "$DYNAMIC_RELEASE/.complete" ]
 cmp "$DYNAMIC_MANIFEST" "$DYNAMIC_RELEASE/deploy-manifest.tsv"

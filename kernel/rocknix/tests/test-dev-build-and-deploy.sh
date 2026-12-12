@@ -675,6 +675,9 @@ assert module.COMPONENT_HOST_TESTS["runtime:capture-boot-state.sh"] == (
     "test-stock-root-unit-ordering.sh",
 )
 expected_host_only = {
+    "kernel/rocknix/storage-audit.sh": ("test-storage-seed.py",),
+    "kernel/rocknix/storage_migrate.py": ("test-storage-seed.py",),
+    "kernel/rocknix/storage-redundant.sha256": ("test-storage-seed.py",),
     "bird-bench.py": ("test-bird-bench.py",),
     "bird-initcall-profile.py": ("test-bird-initcall-profile.py",),
     "bird-nav-latency.py": ("test-bird-nav-latency.py",),

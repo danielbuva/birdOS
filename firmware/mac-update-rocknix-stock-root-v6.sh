@@ -3,7 +3,7 @@
 # content bytes stay untouched. V6.23 installs one immutable, manifest-verified
 # release and activates it with one extlinux selector rename.
 # It retains the exact kernel and complete working ROCKNIX userspace.
-# The exact ROCKNIX writable filesystem remains a loop image on p6, and the
+# The user-owned writable filesystem remains a loop image on p6, and the
 # alternate boot assets are removed after the versioned selector commits.
 
 set -eu
@@ -13,7 +13,7 @@ BIRD=${BIRD:-/Volumes/BIRD}
 DATA=${DATA:-/Volumes/BIRD-DATA}
 CANDIDATE=${CANDIDATE:-$ROOT/kernel/work/bird-rocknix-stock-root-${BIRD_RELEASE_ID:-v6.23}/card}
 MANIFEST=${MANIFEST:-$CANDIDATE/../deploy-manifest.tsv}
-STORAGE_SOURCE=${STORAGE_SOURCE:-$HOME/rocknix-reference-result/storage.ext4}
+STORAGE_SOURCE=${STORAGE_SOURCE:-$ROOT/kernel/work/bird-storage-v1.ext4}
 BIRD_HOST_TEST_MODE=${BIRD_HOST_TEST_MODE:-0}
 BIRD_DEVICE_INFO=${BIRD_DEVICE_INFO:-}
 BIRD_TEST_FAILPOINT=${BIRD_TEST_FAILPOINT:-}
@@ -767,10 +767,16 @@ fi
 if is_regular_file "$STORAGE_TARGET"; then
 	[ "$(file_bytes "$STORAGE_TARGET")" = "$STORAGE_BYTES" ] || fail 'installed STORAGE size changed'
 	[ "$(ext4_magic "$STORAGE_TARGET")" = 53ef ] || fail 'installed STORAGE is not ext4'
-elif [ -e "$STORAGE_TARGET" ]; then
+elif [ -e "$STORAGE_TARGET" ] || [ -L "$STORAGE_TARGET" ]; then
 	fail 'installed STORAGE is a symlink or special node'
+elif ! is_regular_file "$BIRD/extlinux/extlinux.conf" ||
+	! grep -Eq '^[[:space:]]*LINUX[[:space:]]+/KERNEL[[:space:]]*$' "$BIRD/extlinux/extlinux.conf" ||
+	grep -q 'bird_release=' "$BIRD/extlinux/extlinux.conf"; then
+	fail 'missing installed STORAGE; restore it before updating'
 else
-	COPYFILE_DISABLE=1 cp -f "$STORAGE_SOURCE" "$DATA/MUOS/runtime/.ROCKNIX-STORAGE.new"
+	# Only the original, unversioned card can be initialized here.
+	( set -C; cat "$STORAGE_SOURCE" >"$DATA/MUOS/runtime/.ROCKNIX-STORAGE.new" ) ||
+		fail 'cannot stage initial STORAGE'
 	[ "$(sha256 "$DATA/MUOS/runtime/.ROCKNIX-STORAGE.new")" = "$STORAGE_SHA" ] || fail 'storage copy failed'
 	sync
 	mv -f "$DATA/MUOS/runtime/.ROCKNIX-STORAGE.new" "$STORAGE_TARGET"
