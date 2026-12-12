@@ -31,14 +31,6 @@ sha256() {
 	shasum -a 256 "$1" | awk '{print $1}'
 }
 
-bytes() {
-	stat -c '%s' "$1" 2>/dev/null || stat -f '%z' "$1"
-}
-
-mode() {
-	stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"
-}
-
 tree_digest() {
 	python3 - "$1" <<'PY'
 import hashlib
@@ -312,12 +304,24 @@ write_manifest() {
 			printf 'input\t%s\t644\t1\t%s\ttest:%s\n' "$INPUT" \
 				"$INPUT_SHA" "$INPUT"
 		done
-		find "$RELEASE_ROOT" -type f ! -name deploy-manifest.tsv ! -name .complete \
-			-print | LC_ALL=C sort | while IFS= read -r FILE; do
-			RELATIVE=${FILE#"$RELEASE_ROOT/"}
-			printf 'file\t%s\t%s\t%s\t%s\n' "$RELATIVE" \
-				"$(mode "$FILE")" "$(bytes "$FILE")" "$(sha256 "$FILE")"
-		done
+		# Emit all fixture file records in one pass. Match find -type f and
+		# LC_ALL=C sort, including hidden files and excluding symlinks.
+		python3 - "$RELEASE_ROOT" <<'PY'
+import hashlib
+import os
+from pathlib import Path
+import stat
+import sys
+
+root = Path(sys.argv[1])
+for path in sorted(root.rglob("*"), key=os.fsencode):
+    if path.name in {".complete", "deploy-manifest.tsv"}:
+        continue
+    info = path.lstat()
+    if stat.S_ISREG(info.st_mode):
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        print(f"file\t{path.relative_to(root)}\t{stat.S_IMODE(info.st_mode):o}\t{info.st_size}\t{digest}")
+PY
 	} >"$MANIFEST"
 	sha256 "$MANIFEST" >"$RELEASE_ROOT/.complete"
 }
