@@ -2971,9 +2971,42 @@ The last column is `dev-current` at `64581f5` on the `083426` base.
 Storage readiness improved across both changes. Menu and application
 differences were small relative to run-to-run variation. The development
 build used the same kernel and launcher binaries with a different selector
-and shorter release paths. Repeat on a canonical build before promotion.
-Split the remaining 449 ms mount and path check interval before changing
-exFAT read-ahead. Library namespace setup took another 160 ms.
+and shorter release paths.
+
+**Batch directory reads on BIRD-DATA.** Three instrumented warm boots
+split the mount phase into 103 ms mounting exFAT, 201 ms finding SYSTEM
+and 134 ms finding STORAGE. The two library directories cost another
+70 ms each. The four lookups issued 1,791 individual sector reads and
+zero merges. The [kernel change](kernel/rocknix/trim/README.md#directory-reads-on-bird-data)
+batches each existing read-ahead window. It preserves card discovery,
+filesystem checks, directory contents and the interactive menu before storage.
+
+Two canonical releases on the same RG34XX-SP and SD card, 20 distinct
+USB warm boots each with `bird-bench.py boot -n 20 --settle 13 --clock`.
+Medians in ms. No failed units or autostart steps. The second release
+includes both early helper changes and the single inventory split.
+The installed bootloader, DTB, SYSTEM and launcher binaries stayed fixed.
+
+| Milestone or interval | `083426` | `103647` |
+| --- | ---: | ---: |
+| ARM counter to usable menu | 2330.6 | 2329.9 |
+| Linux to input | 222.5 | 219 |
+| Linux to usable menu | 224.5 | 221 |
+| Disk checks | 266.9 | 266.9 |
+| Mount and check runtime paths | 446.3 | 77.0 |
+| Release inventory | 85.8 | 15.4 |
+| Release loader including both phases | 724.5 | 283.5 |
+| Library namespace | 160.4 | 37.6 |
+| Linux to storage | 1687 | 1079 |
+| Linux to application | 5220 | 4525 |
+| Estimated wait after 2 s of navigation | 2998 | 2304 |
+
+Storage ranges were 1642–1734 and 1064–1230 ms. Application ranges were
+5050–5390 and 4350–4850 ms. The wait uses each boot's later gate and
+excludes game startup. The counter-to-menu difference is within noise.
+The sysroot mount took longer (23.5 → 33.2 ms) in the canonical comparison.
+Keep measuring that phase. The on-device FAT check passed after deployment
+and again after the timing series. Cold power and peripheral checks remain open.
 
 **Audio and services.** WirePlumber's first codec probe paused 786 ms
 on one debug boot. The driver waits 700 ms at speaker power-up. On
