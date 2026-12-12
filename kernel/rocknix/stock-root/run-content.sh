@@ -71,11 +71,13 @@ retroarch_direct() {
 	[[ ! $'\n'$RAD_SETTINGS =~ $'\n'([^=$'\n']*\.)?(gpuperf|cores|threads|display_mode|forcepack|mangohud\.enabled)=[^$'\n'] ]] || return 64
 	[[ ! $'\n'$RAD_SETTINGS =~ $'\n'(global\.netplay|cloud\.backup|controllers\.bluetooth\.enabled)=1 ]] || return 64
 
-	. "$RAD_ROOT/etc/profile"
-	performance
-
 	# One bounded entry for each fixed tuple. Never use a ROM name in a path.
 	[[ $RAD_PLATFORM =~ ^[a-zA-Z0-9_-]+$ && $RAD_CORE =~ ^[a-zA-Z0-9_]+$ ]] || return 64
+	# The scope inherits the profile exported after wait_application_contract.
+	# H700 has a single CPU policy and no separate DMC governor. Use the same
+	# node as the supervisor instead of enumerating policies on every switch.
+	RAD_CPU=$RAD_ROOT/sys/devices/system/cpu/cpufreq/policy0/scaling_governor
+	[ -w "$RAD_CPU" ] && printf 'performance\n' >"$RAD_CPU" || return 64
 	RAD_KEY=$RAD_CACHE/$RAD_PLATFORM-$RAD_CORE
 	if [ -s "$RAD_KEY.cfg" ] && [ -f "$RAD_KEY.opts" ] && [ -f "$RAD_KEY.governor" ] && \
 		[ -f "$RAD_KEY.sha256" ] && RAD_SUM=$(retroarch_fingerprint) && \
@@ -83,6 +85,8 @@ retroarch_direct() {
 		printf '%s\n' 'Bird RetroArch settings=cached'
 	else
 		printf '%s\n' 'Bird RetroArch settings=computed'
+		# Only a miss needs the shell function get_setting.
+		. "$RAD_ROOT/etc/profile"
 		mkdir -p "$RAD_CACHE" || return 64
 		"$RAD_ROOT/usr/bin/setsettings.sh" "$RAD_PLATFORM" "$RAD_ROM" "$RAD_CORE" \
 			--controllers= --autosave= --snapshot= >"$RAD_CACHE/opts.new" || return 64
@@ -128,7 +132,7 @@ retroarch_direct() {
 		ondemand|schedutil|conservative|powersave|userspace)
 			( sleep 3 & RAD_SLEEPER=$!
 				trap 'kill $RAD_SLEEPER 2>/dev/null; exit 0' TERM
-				wait $RAD_SLEEPER && "$RAD_GOVERNOR" ) &
+				wait $RAD_SLEEPER && printf '%s\n' "$RAD_GOVERNOR" >"$RAD_CPU" ) &
 			RAD_GOVERNOR_PID=$!
 			;;
 	esac
@@ -136,13 +140,13 @@ retroarch_direct() {
 		${RAD_OPTIONS[@]+"${RAD_OPTIONS[@]}"} --config "$RAD_CONFIG" \
 		--appendconfig "$RAD_APPEND" "$RAD_ROM" >>"$RAD_OUTPUT" 2>&1
 	RAD_RESULT=$?
-	# Leave the CPU at full speed for the way back: the supervisor restores the
-	# configured menu governor once the menu's first frame is up.
-	performance
+	# Reap the delayed switch first so an exit at three seconds cannot undo
+	# the boost. The supervisor restores the menu policy after the frame.
 	if [ -n "$RAD_GOVERNOR_PID" ]; then
 		kill "$RAD_GOVERNOR_PID" 2>/dev/null
 		wait "$RAD_GOVERNOR_PID" 2>/dev/null
 	fi
+	printf 'performance\n' >"$RAD_CPU" || :
 	[ "$RAD_RESULT" -eq 0 ] || return 1
 }
 
@@ -708,9 +712,8 @@ select_compositor() {
 set_retroarch_key() {
 	RA_KEY=$1
 	RA_VALUE=$2
-	[ -f "$RETROARCH_CONFIG" ] || return 1
-	grep -Fqx "$RA_KEY = \"$RA_VALUE\"" "$RETROARCH_CONFIG" && return 0
-	if grep -q "^$RA_KEY = " "$RETROARCH_CONFIG"; then
+	[[ $RA_CURRENT == *$'\n'"$RA_KEY = \"$RA_VALUE\""$'\n'* ]] && return 0
+	if [[ $RA_CURRENT == *$'\n'"$RA_KEY = "* ]]; then
 		sed "s/^$RA_KEY = .*/$RA_KEY = \"$RA_VALUE\"/" "$RETROARCH_CONFIG" \
 			>"$RETROARCH_CONFIG.bird.$$" &&
 			mv -f "$RETROARCH_CONFIG.bird.$$" "$RETROARCH_CONFIG"
@@ -720,6 +723,15 @@ set_retroarch_key() {
 }
 
 prepare_retroarch_osd() {
+	# One read for four distinct keys. A repair only touches that key, so
+	# the snapshot remains valid for the rest of this launch.
+	local RA_CURRENT
+	if [ ! -f "$RETROARCH_CONFIG" ] || ! RA_CURRENT=$(<"$RETROARCH_CONFIG"); then
+		printf '%s\n' 'Bird RetroArch config unavailable'
+		rm -f "$OSD_TARGET" 2>/dev/null || :
+		return 0
+	fi
+	RA_CURRENT=$'\n'$RA_CURRENT$'\n'
 	# ROCKNIX's 640x480 request has no matching KMS mode on this 720x480 panel,
 	# so RetroArch aborts; zero selects the panel's preferred mode.
 	set_retroarch_key video_fullscreen_x 0 &&

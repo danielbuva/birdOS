@@ -3333,13 +3333,19 @@ network_cmd_port = "55355"' ]
 # A second launch finds the keys already set and does not rewrite the file.
 touch -t 200001010000 "$RETROARCH_CONFIG"
 : >"$EVENTS"
+grep() { printf '%s\n' unexpected-grep >>"$EVENTS"; return 1; }
 start_display_and_services
+unset -f grep
+[ "$(tr '\n' ' ' <"$EVENTS")" = 'stage-kms-direct stage-services-start services ' ]
 if [ "$(python3 -c 'import os,sys; print(int(os.stat(sys.argv[1]).st_mtime))' \
 	"$RETROARCH_CONFIG")" -gt 946771200 ]; then
 	printf '%s\n' 'RetroArch config rewritten on a warm launch' >&2
 	exit 1
 fi
-rm -f "$OSD_TARGET"
+mv "$RETROARCH_CONFIG" "$RETROARCH_CONFIG.saved"
+prepare_retroarch_osd >/dev/null
+[ ! -e "$OSD_TARGET" ] && [ ! -e "$RETROARCH_CONFIG" ]
+mv "$RETROARCH_CONFIG.saved" "$RETROARCH_CONFIG"
 
 : >"$EVENTS"
 DISPLAY_PATH=sway
@@ -3366,6 +3372,9 @@ bash "$TMP/display-path-test.sh" "$DISPLAY_FUNCTIONS" "$TMP/display-path"
 
 # RetroArch starts without runemu.sh, and setsettings.sh runs once per input set.
 RA_ROOT=$TMP/retroarch-direct
+RA_CPU=$RA_ROOT/sys/devices/system/cpu/cpufreq/policy0/scaling_governor
+mkdir -p "${RA_CPU%/*}"
+printf '%s\n' ondemand >"$RA_CPU"
 mkdir -p "$RA_ROOT/storage/.config/system/configs" "$RA_ROOT/proc/bus/input" \
 	"$RA_ROOT/storage/.config/retroarch" "$RA_ROOT/tmp" "$RA_ROOT/etc" \
 	"$RA_ROOT/var/log" "$RA_ROOT/usr/bin"
@@ -3379,8 +3388,9 @@ printf '%s\n' 'N: Name="H700 Gamepad"' 'H: Handlers=js0 event4' \
 	>"$RA_ROOT/proc/bus/input/devices"
 # Real ROCKNIX functions leak unprefixed globals into their caller.
 cat >"$RA_ROOT/etc/profile" <<'EOF_PROFILE'
-performance() { :; }
-get_setting() { OUTPUT=; printf '%s\n' performance; }
+printf x >>"$RAD_ROOT/profile.calls"
+performance() { exit 88; }
+get_setting() { OUTPUT=; printf '%s\n' "${BIRD_TEST_GOVERNOR:-performance}"; }
 OUTPUT=
 EOF_PROFILE
 cat >"$RA_ROOT/usr/bin/setsettings.sh" <<EOF_SETTINGS
@@ -3393,6 +3403,15 @@ printf ' --set-shader /tmp/shaders/'
 EOF_SETTINGS
 cat >"$RA_ROOT/usr/bin/retroarch" <<EOF_RETROARCH
 #!/bin/sh
+[ "\$(cat '$RA_CPU')" = performance ] || exit 88
+if [ -n "\${BIRD_TEST_GOVERNOR:-}" ]; then
+	i=0
+	while [ "\$(cat '$RA_CPU')" = performance ] && [ "\$i" -lt 60 ]; do
+		sleep 0.1
+		i=\$((i + 1))
+	done
+	[ "\$(cat '$RA_CPU')" = "\$BIRD_TEST_GOVERNOR" ] || exit 89
+fi
 for ARG in "\$@"; do printf '%s\n' "\$ARG"; done >"$RA_ROOT/args"
 printf '%s\n' started
 exit \${BIRD_TEST_RA_STATUS:-0}
@@ -3403,8 +3422,11 @@ ra_direct() {
 }
 [ "$(ra_direct gba mgba '/storage/roms/GBA/A Game.gba')" = \
 	'Bird RetroArch settings=computed' ]
+printf '%s\n' powersave >"$RA_CPU"
 [ "$(ra_direct gba mgba '/storage/roms/GBA/Other.gba')" = \
 	'Bird RetroArch settings=cached' ]
+[ "$(cat "$RA_ROOT/profile.calls")" = x ]
+[ "$(cat "$RA_CPU")" = performance ]
 [ "$(cat "$RA_ROOT/setsettings.calls")" = x ]
 grep -Fqx 'video_filter = ""' "$RA_ROOT/tmp/.retroarch.cfg"
 grep -Fqx 'menu_driver = "rgui"' "$RA_ROOT/tmp/.retroarch.cfg"
@@ -3458,6 +3480,8 @@ printf '%s\n' 'tate' >"$RA_REMAP/MAME 2003-Plus.rmp"
 rm "$RA_REMAP/MAME 2003-Plus.rmp"
 [ "$(ra_direct mame mame2003_plus /storage/roms/MAME/a.zip)" = 'Bird RetroArch settings=computed' ]
 # DOSBox Pure freezes when RetroArch resumes an autosave.
+BIRD_TEST_GOVERNOR=ondemand ra_direct atari2600 stella /storage/roms/A2600/a.a26 >/dev/null
+[ "$(cat "$RA_CPU")" = performance ]
 ra_direct pc dosbox_pure /storage/roms/DOS/a.zip >/dev/null
 grep -Fqx 'savestate_auto_load = "false"' "$RA_ROOT/tmp/.retroarch.cfg"
 # Anything only runemu.sh applies goes to it (absent here, so exec fails).
