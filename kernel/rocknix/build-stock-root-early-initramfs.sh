@@ -359,9 +359,12 @@ awk '
 	$0 == "hidecursor" {
 		print
 		print ""
-		# Keep exit, variables and positional parameters out of PID 1
-		# without loading another copy of the BusyBox executable.
-		print "(set -- start; . /bird-early.sh)"
+		# The hook returns to this ash function. Keep its arguments and
+		# variables off the storage path without forking a dispatch shell.
+		print "bird_start() {"
+		print "  . /bird-early.sh"
+		print "}"
+		print "bird_start init-start"
 		print "load_splash() { :; }"
 		next
 	}
@@ -483,7 +486,7 @@ awk -v table="$PAYLOAD/etc/fstab" '
 	}
 	defer { body = body $0 ORS; next }
 	{ print }
-	$0 == "(set -- start; . /bird-early.sh)" {
+	$0 == "bird_start init-start" {
 		if (!length(body) || cursor != 1 || emitted++) exit 1
 		print "unset BIRD_FRESH_FIFO"
 		print "bird_console() {"
@@ -525,7 +528,7 @@ for MARKER in storage_image storage_policy storage_namespace storage_services st
 		"$ROOT/kernel/rocknix/stock-root/mount-storage.sh")" = 1 ] || \
 		fail "storage marker count changed: $MARKER"
 done
-[ "$(grep -Fxc '(set -- start; . /bird-early.sh)' "$PAYLOAD/init")" = 1 ] || \
+[ "$(grep -Fxc 'bird_start init-start' "$PAYLOAD/init")" = 1 ] || \
 	fail 'early start injection count changed'
 [ "$(grep -Fxc '    /opt/bird/bird-card-keys &' "$PAYLOAD/init")" = 1 ] &&
 [ "$(grep -Fxc '    /bird-card-mode.sh check' "$PAYLOAD/init")" = 1 ] || \

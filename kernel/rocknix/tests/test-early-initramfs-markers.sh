@@ -124,7 +124,7 @@ diff -u "$PAYLOAD/expected-mounts" "$PAYLOAD/etc/fstab"
     fail 'only the fallback should mount with BusyBox'
 # The pre-launch fragment must have everything it needs without parsing
 # the recovery and storage functions. The stock splash stays overridden.
-sed -n '/^if \/opt\/bird\/bird-early-fifo; then$/,/^fi$/p; /^if .*platform_init/p; /^printf .*25l/p; /echo 0 .*cursor_blink/p; /bird-early.sh)/p; /^unset BIRD_FRESH_FIFO/p; /^bird_console()/p; /^load_splash()/p; /^is_key_pressed()/p; /^mount_flash()/p' \
+sed -n '/^if \/opt\/bird\/bird-early-fifo; then$/,/^fi$/p; /^if .*platform_init/p; /^printf .*25l/p; /echo 0 .*cursor_blink/p; /^bird_start()/,/^bird_start init-start$/p; /^unset BIRD_FRESH_FIFO/p; /^bird_console()/p; /^load_splash()/p; /^is_key_pressed()/p; /^mount_flash()/p' \
     "$PAYLOAD/init" >"$PAYLOAD/actual-order"
 cat >"$PAYLOAD/expected-order" <<'EOF'
 if /opt/bird/bird-early-fifo; then
@@ -136,7 +136,10 @@ fi
 if [ -f "./platform_init" ]; then
 printf "\033[H\033[J\033[?25l"
   echo 0 >/sys/devices/virtual/graphics/fbcon/cursor_blink
-(set -- start; . /bird-early.sh)
+bird_start() {
+  . /bird-early.sh
+}
+bird_start init-start
 unset BIRD_FRESH_FIFO
 bird_console() {
 load_splash() { echo original; }
@@ -145,22 +148,41 @@ mount_flash() {
 load_splash() { :; }
 EOF
 diff -u "$PAYLOAD/expected-order" "$PAYLOAD/actual-order"
-# An unexecutable fixture proves the generated subshell sources the hook.
-# Its exit, assignments and arguments must never affect the parent.
-cat >"$PAYLOAD/hook" <<'EOF'
-printf '%s\n' "$1" >"$PAYLOAD/action"
-RUN=changed
-exit
-EOF
-sed -n '/bird-early.sh)/s|/bird-early.sh|"$PAYLOAD/hook"|p' "$PAYLOAD/init" >"$PAYLOAD/dispatch"
+# Run the actual startup hook with a fake panel and short-lived children.
+# A mistaken exit in PID 1 skips the continuation marker.
+mkdir "$PAYLOAD/panel" "$PAYLOAD/early"
+echo 2499 >"$PAYLOAD/panel/max_brightness"
+echo 0 >"$PAYLOAD/panel/brightness"
+echo 4 >"$PAYLOAD/panel/bl_power"
+mkfifo "$PAYLOAD/early/bird-storage-ready"
+sed -e "s|^RUN=.*|RUN=$PAYLOAD/early|" \
+    -e "s|^BACKLIGHT=.*|BACKLIGHT=$PAYLOAD/panel|" \
+    -e "s|/sys/bus/platform/drivers/rocknix-singleadc-joypad|$PAYLOAD/panel|" \
+    -e 's|^LAUNCHER=.*|LAUNCHER=/bin/true|' \
+    -e 's|/bird-early.sh watchdog|/bin/true watchdog|' \
+    "$ROOT/kernel/rocknix/stock-root/bird-early.sh" >"$PAYLOAD/hook"
+sed -n '/^bird_start()/,/^unset BIRD_FRESH_FIFO/p' "$PAYLOAD/init" |
+    sed 's|/bird-early.sh|"$PAYLOAD/hook"|' >"$PAYLOAD/dispatch"
 (
     set -- original
-    RUN=original
+    RUN=original LOG=original MAX=original RAW=original BUSYBOX=original COUNT=original
+    BIRD_FRESH_FIFO=yes
     . "$PAYLOAD/dispatch"
-    [ "$1" = original ] && [ "$RUN" = original ] && touch "$PAYLOAD/continued"
+    wait
+    for value in "$1" "$RUN" "$LOG" "$MAX" "$RAW" "$BUSYBOX" "$COUNT"; do
+        [ "$value" = original ] || fail 'hook clobbered an init variable'
+    done
+    [ -z "${BIRD_FRESH_FIFO+x}" ] && touch "$PAYLOAD/continued"
 )
-[ "$(cat "$PAYLOAD/action")" = start ] && [ -f "$PAYLOAD/continued" ] ||
+[ -f "$PAYLOAD/continued" ] && [ "$(cat "$PAYLOAD/panel/brightness")" = 250 ] &&
+    [ "$(cat "$PAYLOAD/panel/bl_power")" = 0 ] &&
+    [ -s "$PAYLOAD/early/boot-watchdog.pid" ] && [ -s "$PAYLOAD/early/initramfs-launcher.pid" ] ||
     fail 'early hook leaked state or terminated init'
+# Standalone startup must still terminate before the watchdog case.
+rm "$PAYLOAD/early/boot-watchdog.pid" "$PAYLOAD/early/initramfs-launcher.pid"
+BIRD_FRESH_FIFO=yes sh "$PAYLOAD/hook" start
+[ -s "$PAYLOAD/early/boot-watchdog.pid" ] && [ -s "$PAYLOAD/early/initramfs-launcher.pid" ] ||
+    fail 'standalone start failed to publish both PIDs'
 
 # Exercise only the setup branch, with all paths redirected into the fixture.
 sed -n '/^[[:space:]]*if .*BIRD_FRESH_FIFO.*then$/,/^		fi$/p' \

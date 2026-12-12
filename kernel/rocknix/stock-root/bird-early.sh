@@ -3,6 +3,15 @@
 # alive across switch_root. Its retained mount descriptors follow /dev, /sys,
 # /run and storage; the systemd supervisor adopts its existing PID.
 
+# Only PID 1 sources this file inside bird_start. Ash locals follow
+# the calling function, including assignments from set_early_brightness.
+if [ "${1:-}" = init-start ]; then
+	local BUSYBOX RUN PID_FILE LOG LAUNCHER JOYPAD BACKLIGHT MAX RAW COUNT
+	local STORAGE_MARKER STORAGE_SIGNAL STORAGE_FIFO WATCHDOG_DISARM
+	local BIRD_FRESH_FIFO="${BIRD_FRESH_FIFO:-}"
+	local WATCHDOG_PID_FILE WATCHDOG_SECONDS WATCHDOG_PERSIST_DELAY
+fi
+
 BUSYBOX=/usr/bin/busybox
 RUN=/run/bird
 PID_FILE=$RUN/initramfs-launcher.pid
@@ -32,7 +41,7 @@ set_early_brightness() {
 }
 
 case "${1:-}" in
-	start)
+	start|init-start)
 		# Only the first dispatch from init can inherit the fresh mount.
 		# Standalone or repeated starts still clean up stale readiness.
 		if [ "${BIRD_FRESH_FIFO:-}" = yes ] && [ -p "$STORAGE_SIGNAL" ]; then
@@ -86,6 +95,7 @@ case "${1:-}" in
 		printf '%s\n' "$!" >"$WATCHDOG_PID_FILE"
 		"$LAUNCHER" >>"$LOG" 2>&1 &
 		printf '%s\n' "$!" >"$PID_FILE"
+		if [ "$1" = init-start ]; then return; fi
 		exit
 		;;
 esac

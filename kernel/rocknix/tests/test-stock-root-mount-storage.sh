@@ -622,7 +622,7 @@ set -e
 [ "$STATUS" -eq 73 ]
 cat >"$TMP/expected-init-failure" <<'EOF'
 hidecursor
-bird-early:start
+bird-early:init-start
 load_modules
 mount_storage
 bird-early:storage-failed
@@ -648,7 +648,7 @@ MOUNT_RESULT=0
 )
 cat >"$TMP/expected-init-success" <<'EOF'
 hidecursor
-bird-early:start
+bird-early:init-start
 load_modules
 mount_storage
 check_update
