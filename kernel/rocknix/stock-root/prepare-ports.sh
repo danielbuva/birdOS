@@ -164,12 +164,9 @@ checkpoint_file_matches "$PROVIDER_MARKER" "$PROVIDER_READY_CHECKPOINT" || {
 printf 'Bird Ports prepare start uptime='
 cut -d ' ' -f 1 /proc/uptime
 
-# Reproduce the setup half of the release's start_portmaster.sh without
-# starting its network UI. All provider files still come from the immutable
-# ROCKNIX release rather than a Bird reimplementation.
-if [ ! -d "$CONFIG" ]; then
-	cp -r /usr/config/PortMaster /storage/.config/ || exit 1
-fi
+# Both bootstraps read the archive directly from /usr/config. Copy only the
+# adapters here so a fresh setup does not duplicate the archive on the card.
+[ -d "$CONFIG" ] || mkdir -p "$CONFIG" || exit 1
 cp -f /usr/config/PortMaster/control.txt "$CONFIG/control.txt" || exit 1
 cp -f /usr/config/PortMaster/mapper.txt "$CONFIG/mapper.txt" || exit 1
 chmod 0755 "$CONFIG/control.txt" "$CONFIG/mapper.txt" || exit 1

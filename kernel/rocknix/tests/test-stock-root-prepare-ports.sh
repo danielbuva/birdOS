@@ -51,7 +51,10 @@ VERIFIER=$TMP/provider-verifier
 UNDER_TEST=$TMP/prepare-ports.sh
 VERIFY_CALLED=$TMP/verifier-called
 
-/bin/mkdir -p "$PROVIDER" "$CONFIG" "$LEGACY" "${MARKER%/*}"
+/bin/mkdir -p "$PROVIDER" "$LEGACY" "${MARKER%/*}" "$TMP/stock/release"
+printf 'control\n' >"$TMP/stock/control.txt"
+printf 'mapper\n' >"$TMP/stock/mapper.txt"
+printf 'bootstrap\n' >"$TMP/stock/release/PortMaster.zip"
 cp "$MANIFEST_SOURCE" "$MANIFEST"
 cat >"$FIXED_STORAGE" <<'EOF'
 #!/bin/sh
@@ -75,6 +78,8 @@ sed \
 	-e "s#^FIXED_STORAGE=.*#FIXED_STORAGE=$FIXED_STORAGE#" \
 	-e "s#^PROVIDER_MANIFEST=.*#PROVIDER_MANIFEST=$MANIFEST#" \
 	-e "s#^PROVIDER_VERIFIER=.*#PROVIDER_VERIFIER=$VERIFIER#" \
+	-e "s#/usr/config/PortMaster#$TMP/stock#g" \
+	-e "s#/storage/.config/#$TMP/unused-config/#g" \
 	-e "s#mkdir -p \"\$PORT_ROOT\" /run/bird#mkdir -p \"\$PORT_ROOT\" \"${MARKER%/*}\"#" \
 	"$SOURCE" >"$UNDER_TEST"
 /bin/chmod 0755 "$UNDER_TEST"
@@ -90,6 +95,7 @@ printf '%s\n' "$CHECKPOINT" >"$MARKER"
 "$UNDER_TEST" >"$TMP/cached.out" 2>"$TMP/cached.err"
 grep -Fq 'Bird Ports cached ready uptime=' "$TMP/cached.out"
 [ ! -e "$VERIFY_CALLED" ]
+[ ! -e "$CONFIG" ]
 
 # A stale per-boot checkpoint is removed. The persistent installation
 # checkpoint permits preparation without hashing the provider tree.
@@ -102,6 +108,11 @@ set -e
 [ ! -e "$VERIFY_CALLED" ]
 [ ! -e "$MARKER" ]
 grep -Fq 'Bird Ports prepare start uptime=' "$TMP/stale.out"
+# The fixture lacks PortMaster.sh, but setup must first install the two
+# adapters and leave the large bootstrap in its original location.
+cmp "$TMP/stock/control.txt" "$CONFIG/control.txt"
+cmp "$TMP/stock/mapper.txt" "$CONFIG/mapper.txt"
+[ ! -e "$CONFIG/release" ]
 
 # A special-node checkpoint fails closed before the verifier is trusted.
 rm -f "$VERIFY_CALLED"
