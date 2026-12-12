@@ -2772,6 +2772,35 @@ menu is interactive before storage. Setup still validates the audio and
 application profiles before accepting a queued launch. On configured cards
 the six profile writers run in order alongside D-Bus.
 
+**Pending device comparison, 2026-12-12.** Runtime verification read
+one file to EOF before opening the next. Commit `782e134` queues one
+file ahead so TF1 can work while the kernel hashes the current file.
+All bytes, sizes and ordered digests are still checked. A failed hint
+leaves the normal read path intact.
+
+On the running `140518` kernel, an in-RAM prototype checked both
+release inventories with per-file cache eviction requested. Eight
+randomized trials per window and inventory, 70 files per check.
+Medians include process startup. These are isolated checks, not boots.
+
+| Release files | Serial | One ahead | Read requests | 512-byte sectors |
+| --- | ---: | ---: | ---: | ---: |
+| `133209` | 129.64 ms | 118.75 ms | 86 → 73 | 3791 → 3791 |
+| `140518` | 133.96 ms | 122.01 ms | 96 → 83 | 3747 → 3747 |
+
+Larger windows gave no further median gain. The final worker passed
+the 70-file ARM test with seven descriptors, including a nonzero tail
+beyond 1 MiB. Three paired development guest boots read 137 → 124–125
+requests over the same 3888 sectors through flash mount and verification.
+Both packages rejected same-size corruption. Only the early overlay
+(+94 compressed bytes) and verification records changed.
+
+USB disconnected before the development control reached the card.
+Compare the two `dev-current` builds on the same `140518` SYSTEM and
+runtime files. Measure the loop0 split, release hashes, usable menu,
+storage and application gates with the same 13 s settle and ARM clock.
+The effect on real boot latency is still unknown.
+
 **Current hardware screen, 2026-12-12.** The installed candidate is
 `v6.23-20261212-140518` from `7d379e7`. Linux powered both SD slots
 in the host probes, which had to finish before /init. The
