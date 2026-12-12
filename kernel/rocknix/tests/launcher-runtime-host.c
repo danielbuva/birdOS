@@ -2815,7 +2815,7 @@ static int dirty_framebuffer_matches_full(u32 pages, const char *message) {
 }
 
 static int run_dirty_region_render_tests(void) {
-    u8 published_favorites[(CATALOG_ENTRY_COUNT + 7U) / 8U];
+    u8 published_favorites[CATALOG_FAVORITES_BYTES];
     u32 old_first;
     u32 old_selection;
     int action;
