@@ -1,0 +1,13 @@
+--- a/board/sunxi/board.c
++++ b/board/sunxi/board.c
+@@ -638 +637,0 @@ void sunxi_board_init(void)
+-	printf("DRAM:");
+@@ -640 +638,0 @@ void sunxi_board_init(void)
+-	printf(" %d MiB\n", (int)(gd->ram_size >> 20));
+--- a/common/spl/spl.c
++++ b/common/spl/spl.c
+@@ -645,4 +644,0 @@ static int boot_from_devices(struct spl_image_info *spl_image,
+-			if (!CONFIG_IS_ENABLED(SILENT_CONSOLE)) {
+-				printf("Trying to boot from %s\n",
+-				       spl_loader_name(loader));
+-			}

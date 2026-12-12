@@ -188,6 +188,7 @@ KNOWN_STANDALONE_HOST_TESTS = {
     "test-uboot-fixed-xor-kernel-transform.py",
     "test-uboot-one-copy.py",
     "test-uboot-dram-cache.py",
+    "test-uboot-quiet.py",
     "test-fixed-xor-pair-build.py",
     "test-fixed-xor-provider.py",
     "test-fixed-xor-card-target.py",

@@ -223,6 +223,43 @@ increase in counter-to-usable and the warm series showed a 53.8 ms decrease.
 Cold speedup remains unproven. The populated cache remains installed on the
 test unit.
 
+## Optional quiet SPL and BL31 comparison
+
+The one-copy tests kept early serial output to diagnose failed boots. The
+opt-in `--quiet-set` build removes the SPL banner, RAM size and boot-source
+messages and lowers BL31 from notices to errors. It produces separate
+`bird-uboot-quiet-spl.bin`, `bird-uboot-quiet-bl31.bin` and
+`bird-uboot-quiet-both.bin` images for comparison. All start with an empty
+DRAM record. The builder requires the exact cache-enabled control above,
+an unchanged DRAM object and an exact rebuild of the original BL31. The
+one-copy U-Boot, control DTB, FIT layout and Linux load address stay fixed.
+
+The control's format strings predict 95 SPL and 231 BL31 serial bytes for
+a successful 2 GiB TF1 boot including CRLF. That is 28.3 ms on the wire
+at 115200 baud, 8N1. Actual output and overlap with boot work are unmeasured.
+
+Use the same inputs as the cache build, the pinned local Docker image and
+the [TF-A v2.12.0 tarball](https://codeload.github.com/ARM-software/arm-trusted-firmware/tar.gz/refs/tags/v2.12.0)
+at `kernel/work/atf-2.12.0.tar.gz` or `ATF_SOURCE`. Start with fresh outputs.
+
+```sh
+kernel/uboot-fast/build-one-copy-dram.sh --quiet-set
+OUT="$PWD/kernel/work/bird-uboot-quiet-check" kernel/uboot-fast/build-one-copy-dram.sh --quiet-set
+diff -rq kernel/work/bird-uboot-quiet kernel/work/bird-uboot-quiet-check
+./run-host-tests.sh uboot-quiet uboot-dram-cache uboot-one-copy
+```
+
+Two clean host builds matched on all nine files, including the screened
+control (`dd89f16c…`) and combined quiet image (`31418e6f…`). The quiet SPL
+moves the cache from byte 36,928 to 36,800. The recorder finds it by magic.
+The Tier 1 release verifier still excludes all quiet variants.
+
+Before a hardware trial, save and verify the current 1 MiB backup on
+the Mac as above. Screen each stage separately before trying both. Compare
+warm and cold `bird-bench.py` results on the same release with matching cache
+states, checking memory size, interactive menu and USB SSH every time.
+Restore the saved area including the original record after the trial.
+
 ## Findings that shape what comes next
 
 - **Card bus is at its ceiling.** The vendor device tree caps the SD slot at
@@ -253,6 +290,3 @@ test unit.
   to 63.5 MB compressed. The current kernel prints `KASLR enabled` under QEMU;
   `nokaslr` or `CONFIG_RANDOMIZE_BASE=n` is a small free kernel-side win for a
   fixed device.
-- **Smaller leftovers.** SPL and BL31 still print about 400 characters at
-  115200 baud (about 35 ms). Quieting them needs a rebuilt SPL and a TF-A
-  build with `LOG_LEVEL=10`.

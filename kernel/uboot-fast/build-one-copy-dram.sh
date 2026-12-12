@@ -1,5 +1,7 @@
 #!/bin/sh
 # Rebuild only SPL with the DRAM cache and retain the verified one-copy FIT.
+# --quiet-set also builds cache-enabled quiet SPL and BL31 variants.
+# Supply the pinned TF-A archive via ATF_SOURCE.
 # Optional environment overrides: ONE_COPY, ROCKNIX_SOURCE, TOOLCHAIN, OUT,
 # DOCKER. TOOLCHAIN must be the accepted ROCKNIX H700 build toolchain.
 set -eu
@@ -9,7 +11,6 @@ ROOT=$(CDPATH= cd -- "$HERE/../.." && pwd)
 ONE_COPY=${ONE_COPY:-$ROOT/kernel/work/stage12-uboot-one-copy/bird-uboot-one-copy.bin}
 ROCKNIX_SOURCE=${ROCKNIX_SOURCE:-$HOME/rocknix-distribution-20260701}
 TOOLCHAIN=${TOOLCHAIN:-$HOME/rocknix-uboot-build-20260701/toolchain}
-OUT=${OUT:-$ROOT/kernel/work/bird-uboot-one-copy-dram}
 DOCKER=${DOCKER:-docker}
 CONTAINER=ghcr.io/rocknix/rocknix-build@sha256:a360f7280ff4b87f2614dd6085336df287c3bc6f2fccd87c7f5673f5cef1daed
 SOURCE=$ROCKNIX_SOURCE/sources/u-boot-DDR4/u-boot-DDR4-v2026.01.tar.gz
@@ -22,7 +23,17 @@ require_hash() {
     [ -f "$1" ] && [ "$(sha256 "$1")" = "$2" ] || fail "unexpected or missing input: $1"
 }
 
-[ "$#" -eq 0 ] || fail 'use environment overrides for build inputs'
+if [ "$#" -eq 1 ] && [ "$1" = --quiet-set ]; then
+    OUT=${OUT:-$ROOT/kernel/work/bird-uboot-quiet}
+    ATF_SOURCE=${ATF_SOURCE:-$ROOT/kernel/work/atf-2.12.0.tar.gz}
+    ATF_PATCH=$ROCKNIX_SOURCE/projects/ROCKNIX/packages/tools/atf/patches/H700/000-use-gcc-for-asm.patch
+    require_hash "$ATF_SOURCE" 30abf4da07418ad0f840369c3e64dc6a0bc6a936d53a213ce10783f3d1a3430f
+    require_hash "$ATF_PATCH" 35f6549d078fd11a9d9303436e9b981206c22350a1687d26d907a56858eaa1e1
+    set -- --pull=never -v "$ATF_SOURCE:/input/atf.tar.gz:ro" -v "$ATF_PATCH:/input/atf.patch:ro"
+else
+    [ "$#" -eq 0 ] || fail 'usage: build-one-copy-dram.sh [--quiet-set]'
+    OUT=${OUT:-$ROOT/kernel/work/bird-uboot-one-copy-dram}
+fi
 [ ! -e "$OUT" ] && [ ! -L "$OUT" ] || fail "output exists: $OUT"
 require_hash "$ONE_COPY" e739931c5f1e17724c46da492ae0a33fefc1347c01695aa09ccffbd4ec1775f7
 require_hash "$SOURCE" 03bb43c58d2343ee48dd191e0f181f0108425b179d84519add3a977071c3f654
@@ -37,7 +48,7 @@ mkdir "$WORK/out"
     --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp:rw,exec,nosuid,size=2g \
     -v "$HERE:/recipe:ro" -v "$SOURCE:/input/u-boot.tar.gz:ro" \
     -v "$TOOLCHAIN:/work/build.ROCKNIX-H700.aarch64/toolchain:ro" \
-    -v "$WORK/out:/result:rw" "$CONTAINER" sh -eu -c '
+    -v "$WORK/out:/result:rw" "$@" "$CONTAINER" sh -eu -c '
         TOOLCHAIN=/work/build.ROCKNIX-H700.aarch64/toolchain
         export TOOLCHAIN PATH=$TOOLCHAIN/bin:$PATH
         export ARCH=arm CROSS_COMPILE=aarch64-rocknix-linux-gnu- LDFLAGS=
@@ -61,6 +72,28 @@ mkdir "$WORK/out"
         patch -p1 --fuzz=0 -s < /recipe/optional/0102-bird-dram-probe-once-cache.patch
         build spl/sunxi-spl.bin
         cp spl/sunxi-spl.bin /result/cache-spl.bin
+        if [ -f /input/atf.tar.gz ]; then
+            dram=spl/arch/arm/mach-sunxi/dram_sun50i_h616.o
+            cp "$dram" /tmp/cache-dram.o
+            patch -p1 --fuzz=0 -s < /recipe/optional/0103-quiet-spl.patch
+            scripts/config --disable SPL_BANNER_PRINT
+            build olddefconfig
+            build spl/sunxi-spl.bin
+            cmp /tmp/cache-dram.o "$dram"
+            cp spl/sunxi-spl.bin /result/quiet-spl.bin
+
+            cd /tmp/source
+            tar -xzf /input/atf.tar.gz
+            cd arm-trusted-firmware-2.12.0
+            { cat /input/atf.patch; echo; } | patch -p1 --fuzz=0 -s
+            unset ARCH
+            export SOURCE_DATE_EPOCH=1782880651 CFLAGS=
+            for level in 20 10; do
+                make -s -j6 CC="${CROSS_COMPILE}gcc" PLAT=sun50i_h616 \
+                    BUILD_STRING=20260601-266-g3e4ee5852e BUILD_BASE=build-$level LOG_LEVEL=$level bl31
+                cp build-$level/sun50i_h616/release/bl31.bin /result/bl31-$level.bin
+            done
+        fi
     '
 
 python3 - "$HERE" "$WORK/out" "$ONE_COPY" <<'PY'
@@ -76,6 +109,9 @@ dram = import_module("bird-dram-cache")
                   (output / "cache-spl.bin").read_bytes())
 )
 PY
+if [ "$#" -gt 0 ]; then
+    python3 -B "$HERE/assemble-quiet.py" "$WORK/out"
+fi
 mv "$WORK/out" "$OUT"
 printf 'Built %s\n' "$OUT/bird-uboot-one-copy-dram.bin"
 sha256 "$OUT/bird-uboot-one-copy-dram.bin"
