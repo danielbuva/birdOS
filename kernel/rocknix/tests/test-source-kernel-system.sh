@@ -47,6 +47,16 @@ grep -Fq 'installed source module inventory mismatch' "$TMP/missing.out" || \
 	fail 'module inventory diagnostic missing'
 
 sh -n "$BUILDER" || fail 'source SYSTEM builder shell syntax failed'
+for size in 0 65536 131073 '131072 -no-fragments'; do
+	if SYSTEM_BLOCK_BYTES="$size" sh "$BUILDER" --build "$TMP/image" >"$TMP/block" 2>&1 ||
+		! grep -Fq 'unsupported SYSTEM block size' "$TMP/block"; then
+		fail "source SYSTEM accepted an unsupported block size: $size"
+	fi
+done
+for size in 1048576 131072; do
+	SYSTEM_BLOCK_BYTES="$size" SYSTEM_SOURCE= sh "$BUILDER" --build "$TMP/image" >"$TMP/block" 2>&1 || :
+	grep -Fq 'SYSTEM_SOURCE is required' "$TMP/block" || fail "rejected SYSTEM block size: $size"
+done
 sh -n "$SOURCE_BUILDER" || fail 'source kernel builder shell syntax failed'
 python3 -m py_compile "$IRQ_TRANSFORM" "$IRQ_TRANSFORM_TEST" \
 	"$WIFI_TRANSFORM" "$WIFI_TRANSFORM_TEST" || \

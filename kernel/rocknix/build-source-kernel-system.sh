@@ -17,6 +17,9 @@ MODULES_SHA=${MODULES_SHA:-7267770aecb39069bbd5275b4538a9bb666e906cdabc844b27565
 JOYPAD=${JOYPAD:-$SOURCE_BUILD/rocknix-singleadc-joypad.ko}
 JOYPAD_SHA=${JOYPAD_SHA:-fd2ceb95f0b3bdc1d68e7182a8ac5239b5286cc277a04980e53f65e0f73d3a05}
 MKFS_TIME=1782889443
+# Keep the original recipe for the reference images. The small-block
+# candidate targets cold reads of libraries and daemon configuration.
+BLOCK_BYTES=${SYSTEM_BLOCK_BYTES:-1048576}
 OUTPUT=
 
 fail() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -24,7 +27,7 @@ sha256() { shasum -a 256 "$1" | awk '{print $1}'; }
 file_bytes() { stat -c '%s' "$1" 2>/dev/null || stat -f '%z' "$1"; }
 
 usage() {
-	printf '%s\n' 'Usage: build-source-kernel-system.sh --build OUTPUT'
+	printf '%s\n' 'Usage: [SYSTEM_BLOCK_BYTES=1048576|131072] build-source-kernel-system.sh --build OUTPUT'
 }
 
 [ "$#" -gt 0 ] || { usage >&2; exit 2; }
@@ -42,6 +45,10 @@ while [ "$#" -gt 0 ]; do
 done
 
 [ -n "$OUTPUT" ] || fail '--build OUTPUT is required'
+case "$BLOCK_BYTES" in
+	1048576|131072) ;;
+	*) fail 'unsupported SYSTEM block size' ;;
+esac
 case "$OUTPUT" in /*) ;; *) fail 'OUTPUT must be absolute' ;; esac
 [ ! -e "$OUTPUT" ] && [ ! -L "$OUTPUT" ] || fail 'OUTPUT already exists'
 [ -n "$SYSTEM_SOURCE" ] || fail 'SYSTEM_SOURCE is required'
@@ -87,6 +94,7 @@ run_build() {
 		-v "$INVENTORY:/usr/local/libexec/inventory-rootfs.py:ro" \
 		-v "$VERIFY:/usr/local/libexec/verify-source-kernel-system-delta.py:ro" \
 		-v "$RUN:/output" -e BIRD_SYSTEM_MKFS_TIME="$MKFS_TIME" \
+		-e BIRD_SYSTEM_BLOCK_BYTES="$BLOCK_BYTES" \
 		"$IMAGE" '
 rm -rf /work && mkdir -p /work/source /work/repacked /work/source-modules
 unsquashfs -no-progress -d /work/source /input/SYSTEM >/output/unsquashfs-input.log
@@ -131,8 +139,9 @@ python3 /usr/local/libexec/verify-source-kernel-system-delta.py \
   /output/input-inventory.tsv /output/policy-inventory.tsv \
   /output/source-modules-inventory.tsv >/output/policy-verification.tsv
 mksquashfs /work/source /output/SYSTEM -noappend -no-progress -processors 1 \
-  -no-xattrs -comp zstd -Xcompression-level 19 -b 1048576 \
+  -no-xattrs -comp zstd -Xcompression-level 19 -b "$BIRD_SYSTEM_BLOCK_BYTES" \
   -mkfs-time "$BIRD_SYSTEM_MKFS_TIME" >/output/mksquashfs.log
+unsquashfs -s /output/SYSTEM | grep -Fx "Block size $BIRD_SYSTEM_BLOCK_BYTES" >/dev/null
 unsquashfs -no-progress -d /work/repacked /output/SYSTEM >/output/unsquashfs-output.log
 /usr/local/libexec/inventory-rootfs.py /work/repacked >/output/output-inventory.tsv
 if ! cmp /output/policy-inventory.tsv /output/output-inventory.tsv; then
@@ -164,6 +173,7 @@ printf '%s\n' "$TOOLCHAIN" >"$STAGE/final/toolchain.tsv"
 	printf 'source-modules-sha256\t%s\n' "$MODULES_SHA"
 	printf 'source-joypad-sha256\t%s\n' "$JOYPAD_SHA"
 	printf 'toolchain-recipe-sha256\t%s\n' "$RECIPE_SHA"
+	printf 'system-block-bytes\t%s\n' "$BLOCK_BYTES"
 	printf 'container-image-id\t%s\n' "$(docker image inspect --format '{{.Id}}' "$IMAGE")"
 	printf 'output-system-sha256\t%s\n' "$(sha256 "$STAGE/final/SYSTEM")"
 	printf 'output-system-bytes\t%s\n' "$(file_bytes "$STAGE/final/SYSTEM")"
