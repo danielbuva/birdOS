@@ -6,6 +6,7 @@ import hashlib
 import os
 from pathlib import Path
 import selectors
+import signal
 import socket
 import stat
 import struct
@@ -22,7 +23,10 @@ DEFAULT = (80, False)
 UNIT_NAME = "bird-charge-limit.service"
 UNIT_PATH = Path("/storage/.config/system.d") / UNIT_NAME
 HELPER = Path("/storage/.config/bird-charge-limit/charge-limit.py")
-LEGACY_HELPER = "bf36ffadb07afb4b63546834a3e952c93a58284608a3abccdb8da8f5a4934776"
+LEGACY_HELPERS = (
+    "bf36ffadb07afb4b63546834a3e952c93a58284608a3abccdb8da8f5a4934776",
+    "9081edea251af30e0441268a88dd3c5d92c89842ee276670d37cfd78a53735c0",
+)
 LEGACY_UNIT = "6192c6175ea9b054b2ff3f6e1f6db03089f465316e007a6c8b777020edbf383b"
 UNIT = b"""\
 [Unit]
@@ -46,6 +50,7 @@ IN_Q_OVERFLOW = 0x00004000
 IN_IGNORED = 0x00008000
 INOTIFY_EVENT = struct.Struct("=iIII")
 POWERED_INTERVAL = 10
+MIN_INPUT_UA = 100000  # AXP717 has no USB-off setting in Linux.
 
 
 def decode_policy(record):
@@ -66,9 +71,51 @@ def read_policy(path, previous):
         return previous
 
 
-def update_charger(supplies, policy, previous, was_online):
+class UsbInput:
+    """Own only the temporary restriction for the current USB attachment."""
+
+    def __init__(self, supplies):
+        self.usb = supplies / "axp20x-usb"
+        self.limit = self.usb / "input_current_limit"
+        self.saved = None
+        self.capacity = None
+
+    def disconnect(self):
+        self.saved = None
+        self.capacity = None
+
+    def apply(self, restrict):
+        if not restrict and self.saved is None:
+            return False
+        current = int(self.limit.read_text())
+        if current != MIN_INPUT_UA:
+            # The PMIC or a new negotiation replaced our setting. Never
+            # restore an older value over a different source's limit.
+            self.saved = None
+        if restrict and current > MIN_INPUT_UA:
+            self.saved = current
+            target = MIN_INPUT_UA
+        elif not restrict and self.saved is not None:
+            target = self.saved
+        else:
+            return False
+        self.limit.write_text(f"{target}\n")
+        actual = int(self.limit.read_text())
+        if not restrict:
+            self.saved = None
+        # The DT maximum also applies when returning to normal input.
+        print(f"usb_input_ua={actual} battery_preferred={int(restrict)}", flush=True)
+        return True
+
+    def restore(self):
+        if self.saved is not None and (self.usb / "online").read_text().strip() == "1":
+            self.apply(False)
+
+
+def update_charger(supplies, policy, previous, was_online, usb):
     online = (supplies / "axp20x-usb/online").read_text().strip()
     if online == "0":
+        usb.disconnect()
         return previous, False
     if online != "1":
         raise ValueError("unexpected USB power state")
@@ -85,11 +132,29 @@ def update_charger(supplies, policy, previous, was_online):
     elif charge_limit == 100 or capacity <= charge_limit - 2:
         enabled = True
     status = battery / "status"
+    # Stop charging before asking the battery to carry the system load.
+    # Restore the negotiated input at the target, without cycling below it.
+    prefer_battery = not passthrough and capacity > charge_limit
     if enabled is not None and (not was_online or enabled != previous
             or (not enabled and status.read_text().strip() == "Charging")):
         mode = "Charging" if enabled else "Not charging"
         status.write_text(mode + "\n")
         print(f"capacity={capacity} threshold={charge_limit} passthrough={int(passthrough)} charger={mode}", flush=True)
+    try:
+        changed = usb.apply(prefer_battery)
+    except (OSError, ValueError) as error:
+        # A missing or transiently unavailable input control must never
+        # prevent the independent charger cutoff from running.
+        print(f"USB input control unavailable: {error}", file=sys.stderr, flush=True)
+        changed = False
+    # The AXP717 supplies no capacity-change interrupt. Reuse this sample
+    # to wake the event-driven launcher only on changes, never on a timer.
+    if changed or (usb.capacity is not None and capacity != usb.capacity) or enabled != previous:
+        try:
+            (battery / "uevent").write_text("change\n")
+        except OSError as error:
+            print(f"battery notification unavailable: {error}", file=sys.stderr, flush=True)
+    usb.capacity = capacity
     return enabled, True
 
 
@@ -120,7 +185,13 @@ def settings_changed(data, name):
     return changed
 
 
+def stop_service(signum, frame):
+    raise SystemExit(0)
+
+
 def run():
+    usb = UsbInput(SUPPLIES)
+    signal.signal(signal.SIGTERM, stop_service)
     watch = open_config_watch(STATE.parent)
     try:
         with socket.socket(socket.AF_NETLINK, socket.SOCK_DGRAM, 15) as events, \
@@ -130,7 +201,7 @@ def run():
             selector.register(events, selectors.EVENT_READ)
             selector.register(watch, selectors.EVENT_READ)
             policy = read_policy(STATE, DEFAULT)
-            enabled, online = update_charger(SUPPLIES, policy, None, False)
+            enabled, online = update_charger(SUPPLIES, policy, None, False, usb)
             READY.touch()
             deadline = time.monotonic() + POWERED_INTERVAL
             while True:
@@ -144,16 +215,20 @@ def run():
                     else:
                         packet, (sender, _) = events.recvfrom(8192)
                         if sender == 0 and b"\x00POWER_SUPPLY_NAME=axp20x-usb\x00" in packet:
+                            if b"\x00POWER_SUPPLY_ONLINE=0\x00" in packet:
+                                usb.disconnect()
+                                online = False
                             update = True
                 if update or (online and time.monotonic() >= deadline):
-                    enabled, online = update_charger(SUPPLIES, policy, enabled, online)
+                    enabled, online = update_charger(SUPPLIES, policy, enabled, online, usb)
                     deadline = time.monotonic() + POWERED_INTERVAL
     finally:
         READY.unlink(missing_ok=True)
         os.close(watch)
+        usb.restore()
 
 
-def check_installed(path, proposed, previous_digest):
+def check_installed(path, proposed, previous_digests):
     try:
         descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except FileNotFoundError:
@@ -165,7 +240,7 @@ def check_installed(path, proposed, previous_digest):
         current = source.read()
     if current == proposed:
         return True
-    if hashlib.sha256(current).hexdigest() != previous_digest:
+    if hashlib.sha256(current).hexdigest() not in previous_digests:
         raise ValueError(f"refusing to replace an unknown battery policy file at {path}")
     return False
 
@@ -179,8 +254,8 @@ def install():
             or not upload.parent.name.startswith("bird-battery-install.")):
         raise ValueError("use bird-usb.sh setup-battery-settings to install")
     files = (
-        (UNIT_PATH, UNIT, LEGACY_UNIT),
-        (HELPER, upload.read_bytes(), LEGACY_HELPER),
+        (UNIT_PATH, UNIT, (LEGACY_UNIT,)),
+        (HELPER, upload.read_bytes(), LEGACY_HELPERS),
     )
     for path, content, digest in files:
         check_installed(path, content, digest)

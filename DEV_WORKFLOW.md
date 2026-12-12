@@ -248,13 +248,22 @@ charging under the normal hardware policy. Battery assist is automatic in
 the PMIC. Settings live in the existing Bird state directory and the service
 applies edits after the launcher publishes the new settings record.
 
-The limit stops charging without actively draining the battery. With a 70%
-limit and passthrough off, a battery already at 100% can stay there on USB.
-Once the limiter pauses charging, it resumes at 68% or below. Check
-`./bird-usb.sh snapshot` for live `battery/status`, `battery/capacity`,
-`limiter=active ready=yes` and `saved_limit=70 passthrough=0`. A saved
-record alone does not prove the service applied it. If the live status still
-says `Charging` above the limit after the next 10-second check, inspect
+The original charger cutoff left USB powering the whole system even above
+the limit. With passthrough off the service now reduces USB input above the
+limit to the [AXP717 minimum of 100 mA](https://github.com/torvalds/linux/blob/master/drivers/power/supply/axp20x_usb_power.c).
+The battery supplies the remaining load. USB data stays connected. At very
+low loads, including with the screen off, USB may still cover the full load.
+With a 70% limit, normal input returns at 70% and charging resumes at 68%
+or below. Enabling passthrough restores normal USB input with charging paused.
+The service saves the observed current limit for this attachment only.
+Restoring it goes through the driver's board limit.
+
+Check `./bird-usb.sh snapshot` for `battery/status`, `battery/capacity`,
+`limiter=active ready=yes` and `saved_limit=70 passthrough=0`. Above 70%
+expect `axp20x-usb/input_current_limit=100000` (µA). Use the live status
+to distinguish discharge from standby. The launcher log groups both as
+`not-charging`. If the status still says `Charging` above the limit or the
+input restriction is missing after the next 10-second check, inspect
 `./bird-usb.sh ssh 'journalctl -b -u bird-charge-limit --no-pager'`.
 
 ### Boot and memory measurements

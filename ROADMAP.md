@@ -2407,6 +2407,15 @@ page cache, which speeds repeat game loads.
 
 ### 12.5 Ranked battery candidates
 
+**USB input above the cap (2026-12-12).** Pausing the charger alone left
+the battery in standby at 100% with a 70% limit. On the RG34XX-SP, limiting
+input to 100 mA with the menu awake gave six consecutive `Discharging`
+samples with USB online. Restoring input returned the battery to standby.
+The updated device-local service restored 1.5 A on stop and reapplied
+100 mA on restart. [Policy and checks](DEV_WORKFLOW.md#screen-off-charging)
+are documented in the USB workflow. Verify the physical 70% transition,
+screen-off load and unplug/replug separately. No change to early boot.
+
 1. **Transition-boosted governor (P1).** The CPU runs the performance governor.
    Switch to an efficient governor between transitions and pin maximum
    frequency at the instant Bird accepts boot, launch, return or shutdown, so no

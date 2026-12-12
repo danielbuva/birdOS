@@ -291,6 +291,7 @@ POLICY=$STORAGE/bird-data/Bird/state/battery-policy
 mkdir -p "$SUPPLIES/battery" "$SUPPLIES/axp20x-usb" "$RUN/bird-battery-policy" "${POLICY%/*}"
 touch "$RUN/bird-battery-policy/ready"
 printf '1\n' >"$SUPPLIES/axp20x-usb/online"
+printf '100000\n' >"$SUPPLIES/axp20x-usb/input_current_limit"
 printf '100\n' >"$SUPPLIES/battery/capacity"
 printf 'Not charging\n' >"$SUPPLIES/battery/status"
 printf 'B1\106\000' >"$POLICY"
@@ -303,6 +304,7 @@ sed -e "s|/proc/|$PROC/|g" \
 sh "$TMP/snapshot.sh" >"$OUT"
 for entry in 'boot_id=boot-fixture' 'uptime_seconds=12.34' 'release=dev-current' \
 	'axp20x-usb/online=1' 'battery/status=Not charging' 'battery/capacity=100' \
+	'axp20x-usb/input_current_limit=100000' \
 	'battery/current_now=unavailable' 'limiter=active ready=yes' 'saved_limit=70 passthrough=0' \
 	'bird-first-frame-ready=present' 'bird-storage-anchor-ready=present' \
 	'application-contract-ready=absent' 'fixture.service' '/bird/live/fix.sh /flash/bird/fix.sh' \
@@ -524,16 +526,31 @@ status = battery / "status"
 input_power = usb / "online"
 capacity = battery / "capacity"
 update = helper["update_charger"]
+source = helper["UsbInput"](supplies)
+limit = usb / "input_current_limit"
+notice = battery / "uevent"
+limit.write_text("1500000\n")
 
 def simulate(level, policy, previous, was_online=True):
     capacity.write_text(str(level))
-    return update(supplies, policy, previous, was_online)
+    return update(supplies, policy, previous, was_online, source)
 
 input_power.write_text("1")
 status.write_text("Charging\n")
 assert simulate(100, (70, False), None, was_online=False) == (False, True)
 assert status.read_text() == "Not charging\n" and capacity.read_text() == "100"
+assert limit.read_text() == "100000\n" and notice.read_text() == "change\n"
+notice.write_text("")
+assert simulate(100, (70, False), False) == (False, True)
+assert notice.read_text() == ""
+assert simulate(99, (70, False), False) == (False, True)
+assert notice.read_text() == "change\n"
+assert simulate(99, (70, True), False) == (False, True)
+assert limit.read_text() == "1500000\n"
+assert simulate(71, (70, False), False) == (False, True)
+assert limit.read_text() == "100000\n"
 assert simulate(70, (70, False), False) == (False, True)
+assert limit.read_text() == "1500000\n"
 assert simulate(69, (70, False), False) == (False, True)
 assert simulate(68, (70, False), False) == (True, True)
 assert status.read_text() == "Charging\n"
@@ -550,6 +567,26 @@ assert simulate(50, (80, True), True) == (True, False)
 assert status.read_text() == "Charging\n"
 input_power.write_text("1")
 assert simulate(50, (80, True), False, was_online=False) == (False, True)
+assert status.read_text() == "Not charging\n"
+
+# Service stop, external renegotiation and USB detach must not carry the
+# old source's current into another connection.
+simulate(91, (70, False), False)
+source.restore()
+assert limit.read_text() == "1500000\n"
+simulate(91, (70, False), False)
+limit.write_text("500000\n")
+simulate(91, (70, True), False)
+assert limit.read_text() == "500000\n"
+simulate(91, (70, False), False)
+input_power.write_text("0")
+assert simulate(91, (70, False), False) == (False, False)
+input_power.write_text("1")
+assert simulate(91, (70, True), False, was_online=False) == (False, True)
+assert limit.read_text() == "100000\n" and source.saved is None
+limit.unlink()
+status.write_text("Charging\n")
+assert simulate(99, (70, False), True) == (False, True)
 assert status.read_text() == "Not charging\n"
 
 settings = supplies / "battery-policy"

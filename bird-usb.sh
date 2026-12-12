@@ -252,7 +252,8 @@ for name in bird-first-frame-ready bird-storage-anchor-ready application-contrac
 	fi
 done
 printf '\nLive battery\n'
-for field in axp20x-usb/online battery/capacity battery/status battery/current_now; do
+for field in axp20x-usb/online axp20x-usb/input_current_limit battery/capacity \
+		battery/status battery/voltage_now battery/current_now; do
 	value=$(cat "/sys/class/power_supply/$field" 2>/dev/null) || value=unavailable
 	printf '%s=%s\n' "$field" "$value"
 done
