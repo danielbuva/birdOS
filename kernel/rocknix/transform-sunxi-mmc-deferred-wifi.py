@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Defer the fixed RG34XX-SP Wi-Fi SDIO power wait until MMC rescan."""
+"""Defer RG34XX-SP Wi-Fi and optionally removable SD power waits to MMC rescan."""
 
 from __future__ import annotations
 
@@ -24,7 +24,19 @@ REPLACEMENT = ANCHOR + """
 """
 
 
-def transform(source: str) -> str:
+SD_POLICY = """
+\t/*
+\t * TF1 and TF2 have dedicated card-detect GPIOs. Let the rescan
+\t * worker power occupied slots before negotiation, with both
+\t * stabilization delays intact. Empty slots keep their CD IRQ.
+\t */
+\tif (!(mmc->caps & MMC_CAP_NONREMOVABLE) && !mmc->pwrseq &&
+\t    mmc_host_can_gpio_cd(mmc))
+\t\tmmc->caps2 |= MMC_CAP2_NO_PRESCAN_POWERUP;
+"""
+
+
+def transform(source: str, *, defer_sd: bool = False) -> str:
     count = source.count(ANCHOR)
     if count != 1:
         raise SystemExit(
@@ -32,7 +44,7 @@ def transform(source: str) -> str:
         )
     if "MMC_CAP2_NO_PRESCAN_POWERUP" in source:
         raise SystemExit("sunxi MMC deferred-power policy is already present")
-    result = source.replace(ANCHOR, REPLACEMENT)
+    result = source.replace(ANCHOR, REPLACEMENT + (SD_POLICY if defer_sd else ""))
     required = (
         "MMC_CAP_NONREMOVABLE",
         "mmc->pwrseq",
@@ -48,9 +60,10 @@ def transform(source: str) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("source", type=Path)
+    parser.add_argument("--defer-sd", action="store_true")
     args = parser.parse_args()
     original = args.source.read_text(encoding="utf-8")
-    args.source.write_text(transform(original), encoding="utf-8")
+    args.source.write_text(transform(original, defer_sd=args.defer_sd), encoding="utf-8")
 
 
 if __name__ == "__main__":

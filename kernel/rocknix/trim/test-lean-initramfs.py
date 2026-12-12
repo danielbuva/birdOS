@@ -58,6 +58,8 @@ def test_builder_options():
         (dict(EXFAT_DIR_PLUG="2"), "EXFAT_DIR_PLUG must be"),
         (dict(EARLY_PANEL_ORIENTATION="2"), "EARLY_PANEL_ORIENTATION must be"),
         (dict(OMIT_SLAB_SYSFS="2"), "OMIT_SLAB_SYSFS must be"),
+        (dict(DEFER_SD_PRESCAN_POWERUP="2"), "DEFER_SD_PRESCAN_POWERUP must be"),
+        (dict(DEFER_SD_PRESCAN_POWERUP="1"), "DEFER_SD_PRESCAN_POWERUP requires DEFER_WIFI"),
         (dict(EXFAT_DIR_PLUG="1"), "TRIM_TIER requires FIXED_XOR"),
         (dict(LEAN_EMBEDDED_INITRAMFS="2"), "LEAN_EMBEDDED_INITRAMFS must be"),
         (dict(LEAN_EMBEDDED_INITRAMFS="fat"), "TRIM_TIER requires FIXED_XOR"),
@@ -98,7 +100,16 @@ def test_source_build(variant, suffix):
     parity = dict(line.split("\t") for line in (build / "parity.tsv").read_text().splitlines())
     assert parity["config-trim-tier"] == "1"
     assert parity["embedded-initramfs-policy"] == ("lean-fat-v1" if fat_only else "lean-v1")
-    if variant in ("zstd", "slab"):
+    if variant == "prescan":
+        assert parity["sd-power-policy"] == "removable+gpio-cd+no-pwrseq-rescan"
+        assert parity["sd-power-transform-sha256"] == hashlib.sha256(
+            (HERE.parent / "transform-sunxi-mmc-deferred-wifi.py").read_bytes()).hexdigest()
+        assert parity["wifi-sdio-power-policy"] == "deferred-mmc-rescan"
+    else:
+        assert "sd-power-policy" not in parity and "sd-power-transform-sha256" not in parity
+    omit_slab = variant in ("slab", "prescan")
+    zstd = omit_slab or variant == "zstd"
+    if zstd:
         assert parity["embedded-initramfs-compression"] == "zstd"
         assert "CONFIG_RD_ZSTD=y" in (build / "built.config").read_text().splitlines()
         frame = build / "lean-initramfs.cpio.zst"
@@ -111,22 +122,22 @@ def test_source_build(variant, suffix):
         assert parity["embedded-initramfs-compression"] == "none"
         assert "embedded-initramfs-zstd-sha256" not in parity
     assert parity["source-kernel-sha256"] == hashlib.sha256(image).hexdigest()
-    if variant in ("plug", "panel", "zstd", "slab"):
+    if zstd or variant in ("plug", "panel"):
         assert parity["exfat-dir-plug-sha256"] == hashlib.sha256(
             (HERE / "exfat-dir-plug.patch").read_bytes()).hexdigest()
     else:
         assert "exfat-dir-plug-sha256" not in parity
-    if variant in ("panel", "zstd", "slab"):
+    if zstd or variant == "panel":
         assert parity["early-panel-orientation-sha256"] == hashlib.sha256(
             (HERE / "sun4i-panel-orientation.patch").read_bytes()).hexdigest()
     else:
         assert "early-panel-orientation-sha256" not in parity
-    if variant in ("zstd", "slab"):
+    if zstd:
         symbols = {line.split()[-1] for line in (build / "System.map").read_text().splitlines()}
         assert {"slabinfo_open", "get_slabinfo", "ksysfs_init"} <= symbols
         diagnostics = {"slab_sysfs_init", "sysfs_slab_add", "sysfs_slab_alias",
                        "sysfs_slab_unlink", "sysfs_slab_release"}
-        if variant == "slab":
+        if omit_slab:
             assert diagnostics.isdisjoint(symbols)
             assert parity["omit-slab-sysfs-sha256"] == hashlib.sha256(
                 (HERE / "omit-slab-sysfs.patch").read_bytes()).hexdigest()
@@ -135,7 +146,7 @@ def test_source_build(variant, suffix):
             assert "omit-slab-sysfs-sha256" not in parity
     print(f"ok - {root.name} embeds the compact archive exactly once and records its policy")
     if root.name.endswith("-a"):
-        test_guest_tools(build / "Image", fat_only, omit_slab_sysfs=variant == "slab")
+        test_guest_tools(build / "Image", fat_only, omit_slab_sysfs=omit_slab)
 
 
 def test_guest_tools(image, fat_only, *, omit_slab_sysfs):
@@ -219,5 +230,5 @@ if __name__ == "__main__":
     test_builder_options()
     for suffix in ("a", "b"):
         test_image(HERE.parents[1] / "work" / f"rocknix-source-trim1-uart-{suffix}")
-        for variant in ("lean", "plug", "panel", "zstd", "slab", "fat"):
+        for variant in ("lean", "plug", "panel", "zstd", "slab", "prescan", "fat"):
             test_source_build(variant, suffix)

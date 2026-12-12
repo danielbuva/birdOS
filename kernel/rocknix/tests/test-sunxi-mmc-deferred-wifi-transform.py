@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host contract tests for deferred RG34XX-SP Wi-Fi SDIO power-up."""
+"""Host contract tests for RG34XX-SP SDIO and SD power-up."""
 
 from __future__ import annotations
 
@@ -60,6 +60,16 @@ def main() -> None:
     assert result.index("mmc_of_parse(mmc)") < result.index(predicate)
     assert result.index(predicate) < result.index("mmc_add_host(mmc)")
     assert "200 ms power sequence" in result
+    assert "mmc_host_can_gpio_cd" not in result
+
+    sd = module.transform(FIXTURE, defer_sd=True)
+    assert sd.replace(module.SD_POLICY, "") == result
+    assert sd.count(assignment) == 2
+    assert sd.index(predicate) < sd.index(module.SD_POLICY) < sd.index("mmc_add_host(mmc)")
+    assert "if (!(mmc->caps & MMC_CAP_NONREMOVABLE) && !mmc->pwrseq && mmc_host_can_gpio_cd(mmc))" in (
+        " ".join(module.SD_POLICY.split())
+    )
+    expect_refusal(module, sd, "already present")
 
     expect_refusal(
         module,
@@ -74,8 +84,11 @@ def main() -> None:
         path.write_text(FIXTURE, encoding="utf-8")
         subprocess.run([sys.executable, str(TRANSFORM), str(path)], check=True)
         assert path.read_text(encoding="utf-8") == result
+        path.write_text(FIXTURE, encoding="utf-8")
+        subprocess.run([sys.executable, str(TRANSFORM), str(path), "--defer-sd"], check=True)
+        assert path.read_text(encoding="utf-8") == sd
 
-    print("sunxi MMC deferred Wi-Fi transform tests: PASS")
+    print("sunxi MMC deferred Wi-Fi and SD transform tests: PASS")
 
 
 if __name__ == "__main__":

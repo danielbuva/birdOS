@@ -27,6 +27,14 @@ IRQ_GPIO_BUTTONS=${IRQ_GPIO_BUTTONS:-0}
 LEADING_EDGE_BUTTONS=${LEADING_EDGE_BUTTONS:-0}
 SKIP_RAID6_BENCHMARK=${SKIP_RAID6_BENCHMARK:-0}
 DEFER_WIFI_PRESCAN_POWERUP=${DEFER_WIFI_PRESCAN_POWERUP:-0}
+DEFER_SD_PRESCAN_POWERUP=${DEFER_SD_PRESCAN_POWERUP:-0}
+case "$DEFER_SD_PRESCAN_POWERUP" in
+    0) ;;
+    1) [ "$DEFER_WIFI_PRESCAN_POWERUP" = 1 ] || {
+        printf '%s\n' 'error: DEFER_SD_PRESCAN_POWERUP requires DEFER_WIFI_PRESCAN_POWERUP=1' >&2; exit 1;
+    } ;;
+    *) printf '%s\n' 'error: DEFER_SD_PRESCAN_POWERUP must be 0 or 1' >&2; exit 1 ;;
+esac
 IRQ_GPIO_TRANSFORM=$ROOT/kernel/rocknix/transform-joypad-irq.py
 DEFER_WIFI_TRANSFORM=$ROOT/kernel/rocknix/transform-sunxi-mmc-deferred-wifi.py
 FIXED_XOR=${FIXED_XOR:-0}
@@ -270,6 +278,7 @@ set -- docker run --rm --platform linux/arm64 \
 	-e LEADING_EDGE_BUTTONS="$LEADING_EDGE_BUTTONS" \
 	-e SKIP_RAID6_BENCHMARK="$SKIP_RAID6_BENCHMARK" \
 	-e DEFER_WIFI_PRESCAN_POWERUP="$DEFER_WIFI_PRESCAN_POWERUP" \
+	-e DEFER_SD_PRESCAN_POWERUP="$DEFER_SD_PRESCAN_POWERUP" \
 	-e FIXED_XOR="$FIXED_XOR" \
 	-e FIXED_DW_UART="$FIXED_DW_UART" \
 	-e TRIM_TIER="$TRIM_TIER" \
@@ -335,10 +344,14 @@ set -- "$@" "$IMAGE" sh -eu -c '
 			patch -s -F0 -p1 < /bird-trim/omit-slab-sysfs.patch
 		fi
 		if [ "$DEFER_WIFI_PRESCAN_POWERUP" = 1 ]; then
+			sd_flag=
+			if [ "$DEFER_SD_PRESCAN_POWERUP" = 1 ]; then
+				sd_flag=--defer-sd
+			fi
 			python3 /bird-transform-sunxi-mmc-deferred-wifi.py \
-				drivers/mmc/host/sunxi-mmc.c
+				drivers/mmc/host/sunxi-mmc.c $sd_flag
 			[ "$(grep -Fc "MMC_CAP2_NO_PRESCAN_POWERUP" \
-				drivers/mmc/host/sunxi-mmc.c)" -eq 1 ]
+				drivers/mmc/host/sunxi-mmc.c)" -eq $((1 + DEFER_SD_PRESCAN_POWERUP)) ]
 			[ "$(grep -Fc "MMC_CAP_NONREMOVABLE) && mmc->pwrseq" \
 				drivers/mmc/host/sunxi-mmc.c)" -eq 1 ]
 		fi
@@ -985,6 +998,10 @@ fi
 	if [ "$DEFER_WIFI_PRESCAN_POWERUP" = 1 ]; then
 		printf 'wifi-sdio-power-policy\tdeferred-mmc-rescan\n'
 		printf 'wifi-sdio-fixed-signature\tnon-removable+pwrseq\n'
+	fi
+	if [ "$DEFER_SD_PRESCAN_POWERUP" = 1 ]; then
+		printf 'sd-power-policy\tremovable+gpio-cd+no-pwrseq-rescan\n'
+		printf 'sd-power-transform-sha256\t%s\n' "$(sha256 "$DEFER_WIFI_TRANSFORM")"
 	fi
 	if [ "$FIXED_XOR" = 1 ]; then
 		printf 'xor-policy\tfixed-32regs-no-benchmark\n'
