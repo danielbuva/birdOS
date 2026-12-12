@@ -2777,9 +2777,36 @@ The [USB report](DEV_WORKFLOW.md) distinguishes startup failures and exits.
 ### 12.13 Current latency priorities
 
 **Optimize the wait that remains after the user starts navigating.** The
-menu is interactive before storage. Setup still validates the audio and
-application profiles before accepting a queued launch. On configured cards
-the six profile writers run in order alongside D-Bus.
+menu is interactive before storage. The six profile writers run alongside
+D-Bus on configured cards. A queued launch requires the validated profiles.
+Measure real audio readiness separately.
+
+**Named audio output, 2026-12-12.** The old coordinator waited for the
+volume write because accepting Pulse connections can precede route setup.
+Three traces showed successful writes to `auto_null` 305–414 ms before
+the speaker appeared. Skipping Bluetooth monitors did not reliably help.
+`815fe9f` keeps the connection and routing steps, then sets saved volume
+on a named output alongside profile validation. Three new traces showed
+the speaker receiving the write 105–185 ms after its node appeared.
+
+Same `140518` base and 13 s settle, 20 distinct warm boots per build.
+Only bird-volume.sh changed in the runtime. Medians in ms from Linux.
+
+| Milestone | Previous `4ae4dff2` | Named output `9ffffacf` |
+| --- | ---: | ---: |
+| Usable menu | 204 | 205 |
+| Storage ready | 940 | 943 |
+| Application ready | 4250 | 4110 |
+| Saved volume applied to named output | unmeasured | 4690 |
+
+Application readiness improved 140 ms (95% bootstrap interval 50–215 ms).
+All 20 new boots had the speaker selected, 20% volume, mute, one switch
+module, unchanged settings, matching menu pixels below the header and
+no service or autostart failures. The volume write followed the application
+marker by 420–830 ms. Early restore joins it, asynchronously for KMS.
+The join was tested on the handheld with simulated mixer and Pulse calls.
+Measure queued KMS and compositor launches through first video and audible
+output next. Check headphones and the audio keys during that interval.
 
 **Kernel randomness and audio.** Boot profiling found D-Bus and audio
 clients in `try_to_generate_entropy`. Track `init_crng_ready` alongside
@@ -2792,7 +2819,7 @@ interval for the change −190 to +40 ms). Same base and warm USB protocol
 as below, `4ae4dff2` vs `b46764e3`. The read was removed. The known Wi-Fi
 timeout (§12.12) occurred once during the trial and again on restoration.
 All three subsequent boots had wlan0 and the benchmark matched the kernel
-timestamps. Compare the first usable speaker with Pulse connection next.
+timestamps.
 
 **Pulse connection on configured boots.** The original coordinator
 started Pulse setup after rumble so the volume read followed any
@@ -2823,11 +2850,8 @@ mute, one switch module and unchanged settings bytes and mtime. Ten
 logged a missing sink once and recovered. Check audible output, jack
 transitions and actual first-game video separately.
 
-Keep the bounded 50 ms initial retry. An extra immediate attempt on
-20 warm boots caught the speaker on seven of eleven late boots. Four
-needed a third attempt. Application readiness was 4220 ms versus 4250
-(95% interval for change −110 to +70 ms), with ARM counter to application
-6205.6 versus 6205.9 ms. The extra attempt was dropped.
+The serial fallback retains the bounded 50 ms initial retry. An extra
+immediate attempt did not establish a gain or prove speaker readiness.
 
 **Recovery chord during the FAT check, 2026-12-12.** The original hook
 sampled L2+R2 after mounting TF1 so it could honor a card-mode request
