@@ -297,6 +297,61 @@ done
 expect_failure 255 env SSH_RESULT=255 "$TOOL" snapshot
 printf '%s\n' 'ok - snapshot reports release, readiness, runtime file mounts, and live logs'
 
+: >"$TRACE"
+expect_failure 1 "$TOOL" portmaster unexpected
+[ ! -s "$TRACE" ] || fail 'invalid PortMaster request contacted the device'
+expect_failure 255 env SSH_RESULT=255 "$TOOL" portmaster
+"$TOOL" portmaster
+contains "$TRACE" '</usr/bin/python3 -I -B ->'
+sed -e "s|/proc/|$PROC/|g" -e "s|/storage/|$STORAGE/|g" "$TRACE.stdin" >"$TMP/report.py"
+python3 - "$TMP/report.py" "$PROC" "$STORAGE" <<'PY'
+from pathlib import Path
+import subprocess
+import sys
+
+script, proc, storage = map(Path, sys.argv[1:])
+(proc / "sys/kernel/random/boot_id").write_text("abcd0123-1234-5678\n")
+logs = storage / "bird-data/Bird/log"
+def report(*fields):
+    output = subprocess.check_output([sys.executable, "-I", "-B", script], text=True)
+    assert "PRIVATE" not in output, output
+    for field in fields:
+        assert field in output.split(), (field, output)
+
+(logs / "stock-root-content-abcd0123-500-kind4.log").write_text("PRIVATE")
+(logs / "stock-root-content-PRIVATE-500-portmaster.log").write_text("PRIVATE")
+(logs / "stock-root-content-abcd0123-900-portmaster.log").symlink_to(logs / "usb-link-latest.log")
+report("session=missing")
+old = logs / "stock-root-content-11111111-4567-portmaster.log"
+old.write_text("Bird portmaster launch start\nTimeoutError: PRIVATE\n")
+report("current_boot=abcd0123", "session=previous", "boot=11111111", "provider_error=timeout")
+
+latest = logs / "stock-root-content-abcd0123-100-portmaster.log"
+latest.write_text("display_path=kiosk\nBird Sway start failed stage=socket-timeout\n")
+old.touch()
+(logs / "stock-root-content-abcd0123-99-portmaster.log").write_text(old.read_text())
+report("session=current", "start_cs=100", "display=kiosk", "failure_stage=compositor",
+       "provider_error=none-observed")
+ready = "display_path=kiosk\nBird content stage=kiosk-ready uptime=2\nBird portmaster prepare status=0 uptime=3\n"
+latest.write_text(ready + "Bird portmaster battery-cache unavailable\n")
+report("failure_stage=battery-cache")
+network = ready + "profile=PRIVATE\nBird portmaster network-start status="
+latest.write_text(network + "1\n")
+report("failure_stage=network-start", "network_start=1", "launch=not-observed")
+stop = network + "69\nBird portmaster network stop status="
+latest.write_text(stop + "1\n")
+report("failure_stage=network-stop", "network_start=69")
+launch = "Bird portmaster launch start\n"
+done = "Bird portmaster launch status=0\nBird ROCKNIX session result=0 uptime=8\n"
+latest.write_text(stop + "ok\nBird portmaster launch offline\n" + launch +
+                  "Traceback (most recent call last):\nModuleNotFoundError: PRIVATE\n" + done)
+report("network_start=69", "network_stop=ok", "ready=kiosk", "launch=offline", "wrapper_status=0",
+       "failure_stage=unknown", "provider_error=dependency")
+latest.write_text(network + "0\n" + launch + "xkbcommon: ERROR: PRIVATE\n" + done + "TimeoutError: PRIVATE\n")
+report("launch=online", "session_status=0", "failure_stage=unknown", "provider_error=none-observed")
+print("ok - direct PortMaster diagnostics isolate boots, launch stages, offline handoff and provider errors")
+PY
+
 printf 'runtime fixture\n' >"$STOCK/test-script.sh"
 mkdir "$STOCK/subdir"
 cp "$STOCK/test-script.sh" "$STOCK/subdir/nested.sh"

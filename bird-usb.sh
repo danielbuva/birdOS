@@ -29,6 +29,7 @@ Usage: ./bird-usb.sh COMMAND [ARGUMENTS]
   ssh [args...]      Open a shell or run a command over USB
   run COMMAND        Run one non-interactive command over USB (stdin passes through)
   snapshot          Print current boot, readiness, and live diagnostics
+  portmaster        Summarize the latest direct PortMaster launch
   logs [DEST]        Copy device logs into a new directory
   try FILE...        Bind stock-root files over the installed copies until reboot
   try --undo        Unmount the live test files
@@ -276,6 +277,85 @@ fi
 REMOTE
 }
 
+portmaster_report() {
+	ssh_batch '/usr/bin/python3 -I -B -' <<'REMOTE'
+from pathlib import Path
+import re
+
+boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()[:8]
+print(f"current_boot={boot}")
+# Wi-Fi can correct the clock mid-session. Prefer boot-relative start ticks.
+sessions = {}
+for path in Path("/storage/bird-data/Bird/log").glob("stock-root-content-*-portmaster.log"):
+    match = re.fullmatch(r"stock-root-content-([0-9a-f]{8})-([0-9]{1,16})-portmaster\.log", path.name)
+    if match and not path.is_symlink() and path.is_file():
+        prefix, tick = match.groups()
+        if prefix not in sessions or int(tick) > sessions[prefix][0]:
+            sessions[prefix] = (int(tick), path)
+if not sessions:
+    print("session=missing")
+    raise SystemExit
+prefix = boot if boot in sessions else max(sessions, key=lambda key: sessions[key][1].stat().st_mtime_ns)
+tick, path = sessions[prefix]
+print(f"session={'current' if prefix == boot else 'previous'} boot={prefix} start_cs={tick}")
+
+# The runner captures the provider's output in the session. Standalone logs
+# and the network journal span launches and can contain unrelated failures.
+log = path.read_text(errors="replace")
+before, started, provider = log.partition("Bird portmaster launch start\n")
+provider = provider.partition("Bird managed scope return ")[0].partition("Bird portmaster launch status=")[0]
+
+def field(pattern, text=log):
+    match = re.search("^" + pattern + r"(?:\s|$)", text, re.M | re.ASCII)
+    return match[1] if match else "unknown"
+
+display = field(r"display_path=(kiosk|sway)", before)
+ready = field(r"Bird content stage=(kiosk|sway)-ready", before)
+prepare = field(r"Bird portmaster prepare status=(\d{1,3})", before)
+network = field(r"Bird portmaster network-start status=(\d{1,3})", before)
+stop = field(r"Bird portmaster network stop status=(ok|\d{1,3})", before)
+launch = field(r"Bird portmaster launch status=(\d{1,3})")
+result = field(r"Bird ROCKNIX session result=(\d{1,3})")
+mode = "not-observed"
+if started:
+    mode = "offline" if "Bird portmaster launch offline\n" in before else "online"
+print(f"display={display} ready={ready} prepare={prepare} network_start={network} network_stop={stop}")
+print(f"launch={mode} wrapper_status={launch} session_status={result}")
+
+error = "none-observed"
+for category, pattern in (
+    ("timeout", "TimeoutError:"), ("dependency", "ModuleNotFoundError:|ImportError:"),
+    ("filesystem", "FileNotFoundError:|PermissionError:"), ("display", "SDLError:|SDL_Error:"),
+    ("signal", "Segmentation fault|Aborted .*core dumped"), ("python", r"Traceback \(most recent call last\):"),
+):
+    if re.search(pattern, provider):
+        error = category
+        break
+failure = "unknown"
+if "Bird content stage=guard-failed " in before:
+    failure = "guard"
+elif "Bird Sway start failed stage=" in before:
+    failure = "compositor"
+elif prepare not in ("unknown", "0"):
+    failure = "prepare"
+elif "Bird portmaster battery-cache unavailable" in before:
+    failure = "battery-cache"
+elif network == "69" and not started:
+    if stop not in ("unknown", "ok") or result not in ("unknown", "0"):
+        failure = "network-stop"
+elif network not in ("unknown", "0") and not started:
+    failure = "network-start"
+elif launch not in ("unknown", "0"):
+    failure = "wrapper"
+elif result not in ("unknown", "0") and not started:
+    if "Bird content stage=services-start " in before and "Bird content stage=services-ready " not in before:
+        failure = "services"
+    elif "Bird content stage=guard-ready " in before and "Bird content stage=contract-ready " not in before:
+        failure = "application-contract"
+print(f"failure_stage={failure} provider_error={error}")
+REMOTE
+}
+
 fetch_logs() (
 	DEST=${1:-$ROOT/kernel/work/usb-logs/$(date -u +%Y%m%dT%H%M%SZ)}
 	case "$DEST" in /*) ;; *) DEST=$PWD/$DEST ;; esac
@@ -436,12 +516,13 @@ case "$command" in
 	setup)
 		case "$#:${1:-}" in 0:|1:--remove) setup_key "$@" ;; *) fail 'usage: setup [--remove]' ;; esac
 		;;
-	status|doctor|snapshot|setup-screen-off-charge|setup-battery-settings|card|eject|reboot|--help)
+	status|doctor|snapshot|portmaster|setup-screen-off-charge|setup-battery-settings|card|eject|reboot|--help)
 		[ "$#" -eq 0 ] || fail "$command takes no arguments"
 		case "$command" in
 			status) status ;;
 			doctor) doctor ;;
 			snapshot) snapshot ;;
+			portmaster) portmaster_report ;;
 			setup-screen-off-charge) setup_screen_off_charge ;;
 			setup-battery-settings) setup_battery_settings ;;
 			card) enter_card_mode ;;

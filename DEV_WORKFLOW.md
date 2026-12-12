@@ -176,6 +176,15 @@ USB network and no SSH. `setup --remove` deletes it.
   logs in one SSH request. The coordinator continues past individual failures,
   so a clean systemd summary alone can miss setup or audio errors.
   Use `logs [DEST]` to copy the persistent log directory.
+- `./bird-usb.sh portmaster` summarizes the latest direct PortMaster launch
+  in one read-only SSH request. It prefers the newest start tick this boot
+  (`start_cs` is uptime in centiseconds). If none exists, `session=previous`
+  uses file times to choose an earlier boot. The report shows compositor
+  readiness, preparation, network and wrapper status. Network status 69 with
+  `network_stop=ok` and `launch=offline` means Wi-Fi was released before the
+  offline launch. A zero wrapper status cannot confirm the UI worked. Check
+  `provider_error` for exceptions captured during this launch. Raw logs,
+  network profiles and unrelated provider history stay on the device.
 - `try FILE...`: run edited `stock-root` scripts now, until the next reboot. The
   installed release does not change.
 - `card`: reboot with a solid blue screen and the whole card on the Mac, for the
