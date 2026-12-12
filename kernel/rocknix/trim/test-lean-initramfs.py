@@ -96,8 +96,8 @@ def test_source_build(root, *, fat_only=False):
 
 
 def test_guest_tools(image, fat_only):
-    # Supply only a script. Its interpreter, loader, shared libraries and
-    # filesystem tools must all come from the kernel's embedded archive.
+    # The interpreter, loader and early filesystem tools must all come
+    # from the embedded archive. SYSTEM is separate until switch_root.
     qemu = shutil.which("qemu-system-aarch64")
     if not qemu:
         print("skip - qemu-system-aarch64 unavailable for embedded userspace boot")
@@ -111,10 +111,28 @@ set -eu
 /usr/sbin/fsck --version
 """
     script += b"[ ! -e /usr/sbin/e2fsck ]\n" if fat_only else b"/usr/sbin/e2fsck -V\n"
+    system = HERE.parents[1] / "work/rocknix-system-exact-20260701"
+    data = b""
+    if (system / "usr/bin/busybox").is_file():
+        for path in ("sysroot", "sysroot/usr", "sysroot/usr/bin", "sysroot/usr/lib"):
+            data += record(path, mode=0o040755)
+        for path in ("usr/bin/busybox", "usr/lib/libm.so.6", "usr/lib/libc.so.6"):
+            data += record("sysroot/" + path, (system / path).read_bytes(), 0o100755)
+        hook = (HERE.parent / "stock-root/mount-storage.sh").read_bytes()
+        start = hook.index(b"SYSTEM_BUSYBOX=")
+        script += hook[start:hook.index(b"\n}\n", start) + 3]
+        script += b"""
+[ ! -e /usr/lib/libm.so.6 ]
+system_busybox cmp -s /bird-check /bird-check
+system_busybox chmod 0644 /bird-check
+[ -z "${LD_LIBRARY_PATH:-}" ]
+"""
+    else:
+        print("skip - extracted SYSTEM unavailable for pre-switch_root BusyBox check")
     script += b"exec /usr/bin/busybox poweroff -f\n"
     with tempfile.TemporaryDirectory() as tmp:
         overlay = Path(tmp) / "test.cpio"
-        data = record("bird-check", script, 0o100755) + record("TRAILER!!!")
+        data += record("bird-check", script, 0o100755) + record("TRAILER!!!")
         overlay.write_bytes(data + bytes(-len(data) % 512))
         # Any failed check kills PID 1. panic=0 keeps the failed VM stopped
         # until the timeout, so only an actual guest power-off succeeds.
