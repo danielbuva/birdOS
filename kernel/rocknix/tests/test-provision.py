@@ -11,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
 import components
 from layout import geometry, tables, MIB
+from payload import recovery_only, ROCK
 from slot_trial import transfer, slot
 
 
@@ -84,6 +85,20 @@ with tempfile.TemporaryDirectory() as temp:
         pass
     else:
         raise AssertionError("accepted split slot binding")
+
+with tempfile.TemporaryDirectory() as temp:
+    overlay = Path(temp)
+    (overlay/"opt/bird").mkdir(parents=True)
+    (overlay/"opt/bird/bird-fat-check").touch()
+    for name in ("bird-card-mode.sh", "bird-card-apply.sh", "bird-card-update.sh"):
+        (overlay/name).write_bytes((ROCK/"stock-root"/name).read_bytes())
+    recovery_only(overlay)
+    assert sorted(p.name for p in overlay.glob("*.sh")) == ["bird-card-mode.sh"]
+    assert (overlay/"opt/bird/bird-fat-check").is_file()
+    mode = (overlay/"bird-card-mode.sh").read_text()
+    apply = mode[mode.index("apply_update() {"):mode.index("serve_card() {")]
+    subprocess.run(["sh", "-ec", apply+'\nUPDATE="$1/bird-card-update.sh"; apply_update',
+                    "test", overlay], check=True)
 
 # Verify the generated dispatcher and exact mount flags, using a regular
 # directory as the mount double. No privileges, image, or loopback needed.

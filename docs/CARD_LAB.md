@@ -15,8 +15,8 @@ production or dev-current deploy commands against trial media.
 | B | p2 512 MiB squashfs, p3 256 MiB ext4, p4 exFAT | no inactive SYSTEM, reject in-place replacement |
 | C | p2 and p3 512 MiB each, extended p4 with p5 1 GiB ext4 and p6 exFAT | p2 active, p3 reserved, no automatic retry or fallback |
 
-The lab builds fixed mount paths into the two hooks, early init,
-card-mode updater and device contract. It keeps the FAT check, release
+The lab builds fixed mount paths into the two hooks, early init
+and device contract. It keeps the FAT check, release
 loader, read-only runtime validation, card mode, async storage publication
 and application boundary. STORAGE is a 256 MiB seed. C grows its copy
 offline and checks it before use. Its deploy manifest records the original

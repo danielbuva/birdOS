@@ -27,6 +27,17 @@ def change(file, old, new, count=1):
     file.write_text(text.replace(old, new))
 
 
+def recovery_only(overlay):
+    """Keep USB export and FAT checks, omit the unsigned developer writer."""
+    mode = (overlay/"bird-card-mode.sh").read_text()
+    if ('[ -x "$UPDATE" ] || return 0' not in mode or
+            'return_duplicates || finish ejected reboot' not in mode or
+            not (overlay/"opt/bird/bird-fat-check").is_file()):
+        raise ValueError("unexpected card recovery path")
+    for name in ("bird-card-update.sh", "bird-card-apply.sh"):
+        (overlay/name).unlink()
+
+
 def prepare(build, system, seed, work, parts, *, alternate=False, providers=None):
     if alternate and "inactive" not in parts:
         raise ValueError("only layout C has a second SYSTEM slot")
@@ -88,7 +99,8 @@ def prepare(build, system, seed, work, parts, *, alternate=False, providers=None
     device = "/dev/mmcblk0p" + str(parts["DATA"].index)
     contract = card/"bird/bird-device-contract.tsv"
     change(hook, "/dev/mmcblk0p6", device, 2)
-    change(overlay/"bird-card-update.sh", "/dev/mmcblk0p6", device)
+    if "ROOTFS" not in parts:
+        recovery_only(overlay)
     change(contract, "/dev/mmcblk0p6", device)
     if "SYSTEM" in parts:
         target = "/dev/mmcblk0p" + str(parts["STORAGE"].index)
@@ -121,7 +133,7 @@ def prepare(build, system, seed, work, parts, *, alternate=False, providers=None
         run("sh", ROCK/"build-bird-local-binary.sh", "--build", variant+"-launcher",
             "--object", work/(variant+".o"), "--output", output,
             env=dict(ENV, BIRD_LOCAL_LAUNCHER_DIR=str(private)))
-    for path in (hook, mount, overlay/"init", overlay/"bird-card-update.sh"):
+    for path in (hook, mount, overlay/"init", overlay/"bird-card-mode.sh"):
         run("bash", "-n", path)
     archive = work/"overlay.cpio"
     names = ["."] + sorted("./"+str(p.relative_to(overlay)) for p in overlay.rglob("*"))

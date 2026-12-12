@@ -44,6 +44,19 @@ device name or template UUID alone is insufficient.
 
 ## Recovery controls
 
+The development updater historically used the handheld to write FAT
+after ejection, avoiding macOS short-name collisions. Its staging plan
+is unsigned. New A/B/C builds omit both bird-card-update.sh and
+bird-card-apply.sh from the overlay. The existing missing-updater branch
+continues to check FAT before reboot. USB export still exposes the whole
+disk to a trusted operator. Do not infer secure boot or tamper resistance.
+Use the signed offline transaction for release changes on A.
+
+Readback of the new 62.2 GB pack trial confirmed the card script, button
+reader and FAT checker with neither writer present. The original
+development path, control image and already assembled A/B/C timing
+images retain the old workflow. Verify actual eject on the new overlay.
+
 1. With a working OS use the USB link's card request. On the trial
    card check the actual layout marker and device path separately.
    The Mac production tool intentionally expects the original p6 map.
