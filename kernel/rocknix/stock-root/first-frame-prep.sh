@@ -5,20 +5,20 @@
 
 set -u
 
-BACKLIGHT=/sys/class/backlight/backlight
-LOG=/storage/bird-data/Bird/log/first-frame-prep-latest.log
-
-{
-	printf 'Bird first-frame preparation start uptime='
-	cut -d ' ' -f 1 /proc/uptime
-	if [ -r "$BACKLIGHT/max_brightness" ] && \
-		[ -r "$BACKLIGHT/brightness" ]; then
-		MAX=$(cat "$BACKLIGHT/max_brightness")
-		RAW=$(cat "$BACKLIGHT/brightness")
+# Also sourced by the supervisor. Keep its log and shutdown variables intact.
+observe_panel() {
+	local BACKLIGHT=/sys/class/backlight/backlight NOW UNUSED MAX RAW
+	IFS=' ' read -r NOW UNUSED </proc/uptime || NOW=unknown
+	printf 'Bird first-frame preparation start uptime=%s\n' "$NOW"
+	if [ -r "$BACKLIGHT/max_brightness" ] && [ -r "$BACKLIGHT/brightness" ] &&
+		IFS= read -r MAX <"$BACKLIGHT/max_brightness" &&
+		IFS= read -r RAW <"$BACKLIGHT/brightness"; then
 		printf 'brightness_write=none raw=%s max=%s\n' "$RAW" "$MAX"
 	else
 		printf 'brightness_device_not_ready=%s\n' "$BACKLIGHT"
 	fi
-	printf 'Bird first-frame preparation ready uptime='
-	cut -d ' ' -f 1 /proc/uptime
-} >"$LOG" 2>&1
+	IFS=' ' read -r NOW UNUSED </proc/uptime || NOW=unknown
+	printf 'Bird first-frame preparation ready uptime=%s\n' "$NOW"
+}
+
+observe_panel >/storage/bird-data/Bird/log/first-frame-prep-latest.log 2>&1

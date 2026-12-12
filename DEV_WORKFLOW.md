@@ -357,11 +357,20 @@ unit omits its timing from the series without invalidating the menu data.
 
 `systemd_supervisor` measures activation of `essway.service`, including
 any pre-start command. `systemd_supervisor_active` is its end timestamp
-from Linux start. This is a `Type=simple` service. To measure adoption,
+from Linux start. With no separate pre-start process, this `Type=simple`
+service can transition from inactive to active at a single timestamp.
+A zero interval still leaves work inside the supervisor. To measure adoption,
 match the current boot ID in `Bird/log/stock-root-supervisor.log` with the
 launcher PID from `/run/bird/initramfs-launcher.pid` and use the
 `adopted persistent initramfs launcher` line. An already completed menu
 action follows the separate `initramfs handoff action` path.
+
+On a stock service the supervisor reads the inherited panel brightness
+itself. The brightness log stays at `Bird/log/first-frame-prep-latest.log`.
+User service overrides keep the separate pre-start path. To isolate the
+service change on the same build, create `Bird/dev/serial-panel` on the
+data partition and reboot. Remove that flag and reboot to restore the
+inline check. Both paths use shell builtins and leave the panel untouched.
 
 `init_crng_ready` is the time from Linux start until the kernel reports
 its random number generator initialized. Compare it with D-Bus activation

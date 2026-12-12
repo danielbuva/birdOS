@@ -190,6 +190,36 @@ printf 'compiled' >run/hwdb.bin
         self.run_release_hook()
         self.assertEqual(rule.read_text(), "earlier rule")
 
+    def test_inline_panel_observation_preserves_custom_pre_start(self):
+        dropin = self.run / "systemd/system/essway.service.d/10-bird.conf"
+        scripts = self.root / "flash/bird"
+        scripts.mkdir(parents=True)
+        (scripts / "first-frame-prep.sh").touch()
+        self.run_release_hook()
+        self.assertFalse(dropin.exists())
+        dropin.parent.rmdir()
+        (scripts / "supervisor.sh").touch(mode=0o755)
+        user = self.root / "storage/.config/system.d"
+        for path in (user / "essway.service", user / "essway.service.d",
+                     user / "service.d", self.root / "storage/bird-data/Bird/dev/serial-panel"):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+            self.run_release_hook()
+            self.assertFalse(dropin.exists())
+            path.unlink()
+            dropin.parent.rmdir()
+        dropin.parent.mkdir()
+        custom = dropin.parent / "01-custom.conf"
+        custom.write_text("[Service]\nExecStartPre=/custom\n")
+        self.run_release_hook()
+        self.assertEqual(list(dropin.parent.iterdir()), [custom])
+        custom.unlink()
+        dropin.parent.rmdir()
+        self.run_release_hook()
+        self.assertEqual(dropin.read_text(),
+                         "[Service]\nEnvironment=BIRD_INLINE_PANEL=1\nExecStartPre=\n")
+        self.assertEqual(list(dropin.parent.iterdir()), [dropin])
+
     def test_codec_open_is_optional_ordered_and_once_per_boot(self):
         manager = self.run / "systemd/system"
         unit = manager / "bird-codec.service"

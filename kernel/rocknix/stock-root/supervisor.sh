@@ -83,6 +83,12 @@ case "${1:-}" in
 	--request-reboot) REQUEST_MODE=reboot ;;
 esac
 
+# Only the stock service with its separate panel pre-start removed opts in.
+if [ -z "$REQUEST_MODE" ] && [ "${BIRD_INLINE_PANEL:-}" = 1 ]; then
+	unset BIRD_INLINE_PANEL
+	. /flash/bird/first-frame-prep.sh || exit 1
+fi
+
 [ -d /run/bird ] && [ -d "$LOG_DIR" ] || mkdir -p /run/bird "$LOG_DIR"
 IFS= read -r BOOT_ID_FULL </proc/sys/kernel/random/boot_id || BOOT_ID_FULL=
 BOOT_ID=${BOOT_ID_FULL:0:8}

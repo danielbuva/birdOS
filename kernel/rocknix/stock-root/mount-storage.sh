@@ -255,7 +255,26 @@ IWD_USER=/storage/.config/system.d/iwd.service
 IWD_DIR=/run/systemd/system/iwd.service.d
 PREP_UNIT=bird-prepare-profiles.service
 PREP_DIR=/run/systemd/system/rocknix-autostart.service.d
-mkdir -p "$HWDB_DIR" "$IWD_DIR" "$PREP_DIR" || :
+PANEL_DIR=/run/systemd/system/essway.service.d
+PANEL_STOCK=1
+if [ -e "$PANEL_DIR" ] || [ -e /run/systemd/system/essway.service ] ||
+	[ -e /run/systemd/system/service.d ]; then
+	PANEL_STOCK=0
+fi
+mkdir -p "$HWDB_DIR" "$IWD_DIR" "$PREP_DIR" "$PANEL_DIR" || :
+# The fixed SYSTEM uses a separate ExecStartPre just to observe brightness.
+# Fold it into the supervisor on stock cards. Never clear a user pre-start
+# command. Publish both directives together or leave the original intact.
+PANEL_USER=/storage/.config/system.d
+if [ "$PANEL_STOCK" = 1 ] &&
+	[ -r /flash/bird/first-frame-prep.sh ] && [ -x /flash/bird/supervisor.sh ] &&
+	[ ! -e "$PANEL_USER/essway.service" ] && [ ! -L "$PANEL_USER/essway.service" ] &&
+	[ ! -e "$PANEL_USER/essway.service.d" ] && [ ! -e "$PANEL_USER/service.d" ] &&
+	[ ! -e /storage/bird-data/Bird/dev/serial-panel ]; then
+	printf '%s\n' '[Service]' 'Environment=BIRD_INLINE_PANEL=1' 'ExecStartPre=' \
+		>"$PANEL_DIR/bird.tmp" &&
+		mv -f "$PANEL_DIR/bird.tmp" "$PANEL_DIR/10-bird.conf" || :
+fi
 # The vendor MMC rule restarts rocknix-automount for every unmounted
 # filesystem, including the unused ROOTFS partition. That also stops
 # essway during launcher handoff. The fixed service already verifies

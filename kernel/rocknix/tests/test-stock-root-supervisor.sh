@@ -420,4 +420,25 @@ grep -Fq -- '--request-poweroff) REQUEST_MODE=poweroff ;;' "$SUPERVISOR"
 grep -Fq -- '--request-reboot) REQUEST_MODE=reboot ;;' "$SUPERVISOR"
 grep -Fqx 'if [ -z "$REQUEST_MODE" ]; then' "$SUPERVISOR"
 
+# Exercise the real dispatch prefix, stopping before boot log rotation.
+sed -e '/^\[ -d \/run\/bird \]/,$d' \
+	-e 's|/flash/bird/first-frame-prep.sh|./panel-observer|' \
+	"$SUPERVISOR" >"$TMP/start"
+[ "$(tail -n 2 "$TMP/start" | head -n 1)" = fi ]
+(
+	cd "$TMP"
+	printf '%s\n' 'echo observed >>events' >panel-observer
+	BIRD_INLINE_PANEL=0 bash start
+	BIRD_INLINE_PANEL=1 bash start --request-reboot
+	BIRD_INLINE_PANEL=1 bash start --request-poweroff
+	[ ! -e events ]
+	BIRD_INLINE_PANEL=1 bash start
+	[ "$(cat events)" = observed ]
+	printf '%s\n' 'false' >panel-observer
+	if BIRD_INLINE_PANEL=1 bash start; then
+		printf '%s\n' 'failed panel pre-start ignored' >&2
+		exit 1
+	fi
+)
+
 printf '%s\n' 'stock-root supervisor tests passed'

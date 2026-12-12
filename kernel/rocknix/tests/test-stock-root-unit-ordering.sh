@@ -65,9 +65,36 @@ for NETWORK_UNIT in "$NETWORK_MANAGER" "$IWD" "$RESOLVED" "$TIMESYNCD" "$RFKILL"
 done
 
 sh -n "$FIRST_FRAME"
-grep -Fq 'MAX=$(cat "$BACKLIGHT/max_brightness")' "$FIRST_FRAME"
-grep -Fq 'RAW=$(cat "$BACKLIGHT/brightness")' "$FIRST_FRAME"
-grep -Fq "printf 'brightness_write=none raw=%s max=%s" "$FIRST_FRAME"
+(
+	tmp=$(mktemp -d)
+	trap 'rm -rf "$tmp"' EXIT
+	cd "$tmp"
+	sed -e 's|/sys/class/backlight/backlight|panel|g' \
+		-e 's|/proc/uptime|uptime|g' \
+		-e 's|/storage/bird-data/Bird/log/first-frame-prep-latest.log|observed|g' \
+		"$FIRST_FRAME" >observe
+	mkdir panel
+	printf '3.75 7.00\n' >uptime
+	printf '2499\n' >panel/max_brightness
+	printf '730\n' >panel/brightness
+	printf '%s\n' 'Bird first-frame preparation start uptime=3.75' \
+		'brightness_write=none raw=730 max=2499' \
+		'Bird first-frame preparation ready uptime=3.75' >expected
+	for shell in sh bash; do
+		# Empty command path enforces the no-child observation in both modes.
+		"$shell" -ec 'PATH=/nonexistent; . ./observe'
+		cmp observed expected
+		"$shell" -ec 'LOG=supervisor BACKLIGHT=original RAW=old NOW=keep
+			PATH=/nonexistent; . ./observe
+			[ "$LOG:$BACKLIGHT:$RAW:$NOW" = supervisor:original:old:keep ]'
+		cmp observed expected
+		grep -Fxq 730 panel/brightness
+	done
+	rm panel/brightness
+	sh ./observe
+	grep -Fxq brightness_device_not_ready=panel observed
+	[ ! -e panel/brightness ]
+)
 if grep -Eq '(>|tee[[:space:]]).*(BACKLIGHT|/backlight/).*(brightness|bl_power)' \
 	"$FIRST_FRAME"; then
 	printf '%s\n' 'first-frame preparation regained a panel write' >&2
