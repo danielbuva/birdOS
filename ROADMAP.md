@@ -2810,6 +2810,12 @@ mute, one switch module and unchanged settings bytes and mtime. Ten
 logged a missing sink once and recovered. Check audible output, jack
 transitions and actual first-game video separately.
 
+Keep the bounded 50 ms initial retry. An extra immediate attempt on
+20 warm boots caught the speaker on seven of eleven late boots. Four
+needed a third attempt. Application readiness was 4220 ms versus 4250
+(95% interval for change −110 to +70 ms), with ARM counter to application
+6205.6 versus 6205.9 ms. The extra attempt was dropped.
+
 **Recovery chord during the FAT check, 2026-12-12.** The original hook
 sampled L2+R2 after mounting TF1 so it could honor a card-mode request
 first. In 18 menu-idle samples on hardware the median gamepad open and

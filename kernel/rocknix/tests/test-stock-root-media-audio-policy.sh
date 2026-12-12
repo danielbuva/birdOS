@@ -74,6 +74,13 @@ chmod 0755 "$TMP/volume-test.sh"
 export BIRD_TEST_EVENTS=$TMP/audio-events
 export BIRD_TEST_VOLUME=50 BIRD_TEST_MUTE=no
 
+reject_audio_event() {
+	if grep -E "$1" "$BIRD_TEST_EVENTS" >&2; then
+		echo "unexpected boot audio event matching $1" >&2
+		exit 1
+	fi
+}
+
 run_restore() {
 	: >"$BIRD_TEST_EVENTS"
 	"$TMP/volume-test.sh" restore >"$TMP/audio-result"
@@ -105,7 +112,7 @@ if BIRD_TEST_MODULE_FAIL=1 "$TMP/volume-test.sh" boot connect; then
 	echo 'premature module failure reported a successful connection' >&2
 	exit 1
 fi
-! grep -q 'set-sink-volume' "$BIRD_TEST_EVENTS"
+reject_audio_event 'set-sink-volume'
 BIRD_TEST_MODULE_FAIL=1 "$TMP/volume-test.sh" boot
 grep -Fxq 'pactl -- set-sink-volume @DEFAULT_SINK@ 50%' "$BIRD_TEST_EVENTS"
 # Pulse accepts the module request before the default speaker exists.
@@ -121,12 +128,18 @@ cat >"$TMP/bin/sleep" <<'EOF'
 printf 'delay %s\n' "$1" >>"$BIRD_TEST_EVENTS"
 EOF
 chmod +x "$TMP/bin/timeout" "$TMP/bin/sleep"
-for failures in 2 99; do
+check_late_sink() {
+	failures=$1
+	shift
 	: >"$BIRD_TEST_EVENTS"
 	result=0
-	PATH="$TMP/bin:$PATH" BIRD_TEST_LATE_SINK=$failures "$TMP/volume-test.sh" boot || result=$?
-	[ "$(grep -c 'load-module' "$BIRD_TEST_EVENTS")" -eq 1 ]
-	! grep -Eq 'set-sink-mute|^volume ' "$BIRD_TEST_EVENTS"
+	PATH="$TMP/bin:$PATH" BIRD_TEST_LATE_SINK=$failures "$TMP/volume-test.sh" boot "$@" || result=$?
+	if [ "${1:-}" = connected ]; then
+		reject_audio_event 'load-module|systemctl'
+	else
+		[ "$(grep -c 'load-module' "$BIRD_TEST_EVENTS")" -eq 1 ]
+	fi
+	reject_audio_event 'set-sink-mute|^volume '
 	if [ "$failures" = 2 ]; then
 		[ "$result" -eq 0 ]
 		[ "$(grep -c 'set-sink-volume' "$BIRD_TEST_EVENTS")" -eq 3 ]
@@ -134,7 +147,12 @@ for failures in 2 99; do
 	else
 		[ "$result" -eq 1 ]
 		[ "$(grep -c 'set-sink-volume' "$BIRD_TEST_EVENTS")" -eq 6 ]
+		[ "$(grep -c '^delay ' "$BIRD_TEST_EVENTS")" -eq 5 ]
 	fi
+}
+for failures in 2 99; do
+	check_late_sink "$failures"
+	check_late_sink "$failures" connected
 done
 : >"$BIRD_TEST_EVENTS"
 if grep -Eq '/sys/class/drm|list short sinks|hdmi_sense' "$VOLUME"; then
@@ -144,12 +162,12 @@ fi
 sed "s@# BIRD_HDMI_ROUTE@$TMP/bin/hdmi_sense || exit 1@" "$TMP/volume-test.sh" >"$TMP/hdmi.sh"
 DEVICE_VOLUME=75 sh "$TMP/hdmi.sh" boot
 grep -Fxq route "$BIRD_TEST_EVENTS"
-! grep -q 'list short sinks' "$BIRD_TEST_EVENTS"
+reject_audio_event 'list short sinks'
 grep -Fxq 'volume 75' "$BIRD_TEST_EVENTS"
-! grep -q 'systemctl start' "$BIRD_TEST_EVENTS"
+reject_audio_event 'systemctl start'
 : >"$BIRD_TEST_EVENTS"
 DEVICE_VOLUME=75 sh "$TMP/hdmi.sh" boot connect
-! grep -Eq '^route|^volume ' "$BIRD_TEST_EVENTS"
+reject_audio_event '^route|^volume '
 DEVICE_VOLUME=75 sh "$TMP/hdmi.sh" boot connected
 [ "$(tail -n 2 "$BIRD_TEST_EVENTS")" = "$(printf 'route\nvolume 75')" ]
 : >"$TMP/storage/.config/system/configs/system.cfg"
