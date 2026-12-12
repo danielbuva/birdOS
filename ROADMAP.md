@@ -2897,19 +2897,30 @@ The deployed kernel, DTB and launchers were unchanged. The on-device
 FAT check passed and both policy inodes and mtimes survived all five
 reboots unchanged.
 
-Five `bird-bench boot --clock` USB reboots per release, medians in ms.
+The verifier batched paths, sizes and hashes to avoid per-file processes.
+Repeated shell pattern matching across this 70-file batch took 73.5 ms
+in a warm handheld microbenchmark. A single field split took 1.6 ms
+(six paired batches of four). The schema, size and SHA checks still run.
 
-| Milestone or interval | `081305` | `083426` |
-| --- | ---: | ---: |
-| Linux to usable menu | 224 | 223 |
-| ARM counter to usable menu | 2335 | 2345 |
-| Storage policy | 162.7 | 38.7 |
-| Linux to storage | 1786 | 1702 |
-| Linux to application | 5260 | 5240 |
+Five `bird-bench boot --clock` USB reboots per build, medians in ms.
+The last column is `dev-current` at `64581f5` on the `083426` base.
 
-The gain is in storage readiness. Menu and application differences
-were small relative to run-to-run variation. The release loader still
-spent 455 ms on mount and path checks and 86 ms on inventory.
+| Milestone or interval | `081305` | `083426` | Single split |
+| --- | ---: | ---: | ---: |
+| Linux to usable menu | 224 | 223 | 223 |
+| ARM counter to usable menu | 2335 | 2345 | 2345 |
+| Release inventory | 83.6 | 85.9 | 15.0 |
+| Release loader | 713 | 734 | 647 |
+| Storage policy | 162.7 | 38.7 | 44.4 |
+| Linux to storage | 1786 | 1702 | 1621 |
+| Linux to application | 5260 | 5240 | 5170 |
+
+Storage readiness improved across both changes. Menu and application
+differences were small relative to run-to-run variation. The development
+build used the same kernel and launcher binaries with a different selector
+and shorter release paths. Repeat on a canonical build before promotion.
+Split the remaining 449 ms mount and path check interval before changing
+exFAT read-ahead. Library namespace setup took another 160 ms.
 
 **Audio and services.** WirePlumber's first codec probe paused 786 ms
 on one debug boot. The driver waits 700 ms at speaker power-up. On
