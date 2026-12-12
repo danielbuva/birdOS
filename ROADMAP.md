@@ -2887,6 +2887,15 @@ those four files removed. Repeat on the packaged image before promotion.
   `bird-bench.py boot --clock`. The origin is uncalibrated. No device
   speedup is established. Keep [quiet SPL and BL31](kernel/uboot-fast/README.md)
   outside release pins.
+  The screened one-copy U-Boot still copies the decoded Image back to
+  the Linux entry address. The [direct LZ4 experiment](kernel/uboot-fast/README.md#direct-lz4-output-experiment)
+  writes there directly, saving a 21,506,056-byte copy on the pinned
+  kernel. The guest executed the linked decoder and ARM64 placement
+  routine with all three Tier 1 Images. Changing only the last reference
+  byte stopped the guest before Linux entry. This leaves physical SD
+  reads, board handoff and latency unverified. Keep the installed
+  bootloader through the kernel trials and back it up before a separate
+  matched cold and warm comparison.
 - **Storage.** On `034013` the loader took 668 ms and filesystem checks
   437 ms (five-boot medians). The hook used to repeat the manifest and
   hook digests to verify the entire runtime independently. It now reuses

@@ -43,6 +43,53 @@ Linux-to-storage-ready was 1,973 and 2,024 ms. The counter-based comparison
 excludes the physical Power-button hold. Formal release acceptance remains
 pending.
 
+## Direct LZ4 output experiment
+
+The screened one-copy firmware loads the LZ4 frame at `0x40200000`,
+decodes at `0x44000000` and copies the decoded bytes back. Its ARM64
+reservation also includes space beyond the file. On the pinned Tier 1
+kernel the final copy is 21,506,056 bytes and the reservation is
+21,954,560 bytes.
+
+The direct variant stages the frame at `0x44000000` and decompresses to
+Linux's existing entry at `0x40200000`. The output limit stops at the
+input buffer, 62 MiB above the entry. The 17,563,981-byte input limit
+and the FDT, initrd, DFU and script addresses stay unchanged. Only the
+fixed LZ4 path skips copy-back. The original ARM64 header checks, memory
+reservation and relocation decisions still run.
+
+Use the pinned toolchain and fresh output paths. This command only builds
+host artifacts. It verifies the one-copy FIT rebuild before applying
+[`0104-direct-lz4.patch`](optional/0104-direct-lz4.patch), then checks
+the selected kernel and the cache-enabled control. The assembler starts
+from an empty DRAM record, with no unit-specific geometry.
+
+```sh
+image=kernel/work/rocknix-source-trim1-uart-a/build
+out="$PWD/kernel/work/bird-uboot-direct-lz4"
+kernel/uboot-fast/build-one-copy-dram.sh --direct-lz4 "$image/KERNEL.lz4"
+OUT="$out-check" kernel/uboot-fast/build-one-copy-dram.sh --direct-lz4 "$image/KERNEL.lz4"
+diff -rq "$out" "$out-check"
+./run-host-tests.sh uboot-one-copy uboot-dram-cache uboot-quiet fixed-xor-decoder
+python3 kernel/rocknix/trim/check-release-boot.py --direct-lz4 "$out" "$image/Image" "$OUTPUT"
+```
+
+`OUTPUT` is a local release build directory. The guest uses the supplied
+Image's sibling `KERNEL.lz4`. A separate test executable runs the placement
+fragment from the patched `booti.c`, with both image moves treated as
+failures. It calls the compiled U-Boot format detector, decoder and
+ARM64 placement routine at their linked addresses. Linux starts only
+after every decoded byte matches the reference Image. The test supplies
+an emulated memory map and environment, bypassing SPL, BL31, hardware
+initialization, extlinux reads, U-Boot relocation and the real board
+handoff. The test executable is never part of the firmware.
+
+Keep this variant outside release authority. Follow the physical backup
+and recovery procedure below before any hardware trial. Compare the
+one-copy and direct variants on the same release with equivalent DRAM
+cache states and verify USB, usable input, storage and application
+readiness on each boot. Keep cold and warm samples separate.
+
 ## Original combined candidate
 
 This directory builds a faster birdOS U-Boot from upstream v2026.01, the ROCKNIX
@@ -266,8 +313,13 @@ Restore the saved area including the original record after the trial.
   50 MHz high speed with signal-voltage switching disabled, and U-Boot's sunxi
   driver has no UHS support. 21.8 MB/s measured against 25 MB/s theoretical
   leaves about 10%. Bytes loaded are the lever: the kernel trim.
-- **Stay on LZ4.** On the current kernel, `lz4 -12 -BD` saves only 0.4% over
-  the shipped `-9`. zstd -19 is 23% smaller (13.48 MB vs 17.56 MB), saving
+- **Stay on independent LZ4 blocks.** The boot decoder requires them.
+  With lz4 1.10.0 and `-T1 -BI`, the pinned Tier 1 kernel shrinks from
+  11,336,758 bytes at level 9 to 11,301,539 at level 12. The number of
+  match sequences rises from 1,701,437 to 1,772,040. A smaller frame
+  alone cannot establish faster loading plus decoding. Keep level 9
+  until a paired hardware comparison. On the larger pre-trim kernel,
+  zstd -19 was 23% smaller (13.48 MB vs 17.56 MB), saving
   about 190 ms of load, but zstd decompresses several times slower than LZ4 on
   a 1 GHz A53, which likely costs as much. The `uboot_booti` to
   `uboot_decompressed` tick measures LZ4's real cost on the device; revisit
