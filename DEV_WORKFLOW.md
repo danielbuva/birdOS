@@ -333,6 +333,11 @@ bracket a `CLOCK_BOOTTIME` read with counter samples. The JSON includes the
 boot ID and release identity so warm and cold observations can be matched
 with independent power-on evidence. This is a check of the clock relationship.
 Reset origin remains unverified until the independent comparison in Stage 12.
+Add `--clock` to `boot` or `boot-sample` to do this after collection on
+each boot. The probe must match the boot ID, release ID, manifest and
+kernel. The report uses the midpoint of the captured bounds (maximum
+window 1 ms) for `counter_minus_boottime`. Adding each boot's usable
+menu time gives `counter_to_usable`. The raw bounds stay in the JSON.
 
 ### Shutdown measurements
 

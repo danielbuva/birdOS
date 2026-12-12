@@ -531,6 +531,23 @@ def collect_boot_clock():
     return sample
 
 
+def pair_boot_clock(sample, clock):
+    """Attach only measurements of this exact boot and deployed release."""
+    for field in ("boot_id", "release_id", "kernel_release", "manifest_sha256"):
+        if not sample.get(field) or sample[field] != clock.get(field):
+            raise ValueError(f"boot-clock missing or mismatched {field}")
+    low = clock["counter_minus_boottime_min_ns"]
+    high = clock["counter_minus_boottime_max_ns"]
+    # Preserve the raw bounds. A descheduled probe can span many ticks.
+    if high < low or high - low > 1_000_000:
+        raise ValueError("boot-clock window invalid or wider than 1 ms")
+    offset = (low + high) / 2_000_000
+    sample["boot_clock"] = clock
+    sample["metrics"]["counter_minus_boottime"] = offset
+    if "usable" in sample["metrics"]:
+        sample["metrics"]["counter_to_usable"] = offset + sample["metrics"]["usable"]
+
+
 # Shutdown (Stage 12 L2). USB replies are a host-side proxy. The link can
 # stop answering before the kernel finishes shutting down.
 DEVICE_IP = "10.55.0.1"
@@ -754,6 +771,8 @@ def print_report(datasets, *, navigate_ms=None):
     kinds = {sample["kind"] for _, rows in datasets for sample in rows}
     if kinds != {"shutdown"}:
         print(LOG_SOURCE)
+    if any("boot_clock" in row for _, rows in datasets for row in rows):
+        print("Counter times use the ARM counter origin. Physical power-on time is unverified.")
     if "shutdown" in kinds:
         print("shutdown measures SSH acknowledgement to last USB ping reply on the host. "
               "Physical power loss requires a separate observation.")
@@ -886,6 +905,8 @@ def run_collection(args):
                     sample = collect_sample(kind, new_boot, args.settle)
                 else:
                     sample = collect_sample(kind, label=getattr(args, "label", None))
+                if getattr(args, "clock", False):
+                    pair_boot_clock(sample, collect_boot_clock())
                 line = json.dumps(sample, allow_nan=False) + "\n"
                 # Finish the JSON line before delivering a pending Ctrl-C.
                 previous_mask = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})
@@ -920,6 +941,9 @@ def main(argv=None):
     boot.add_argument("--timeout", type=seconds, default=120, help="new boot wait in seconds (default 120)")
     boot.add_argument("--settle", type=seconds, default=15, help="minimum uptime in seconds (default 15)")
     single = commands.add_parser("boot-sample", help="measure the current boot")
+    for command in (boot, single):
+        command.add_argument("--clock", action="store_true",
+                             help="pair each boot with its ARM counter offset after sampling")
     commands.add_parser("boot-clock", help="sample CNTVCT_EL0 and CLOCK_BOOTTIME as JSON")
     mem = commands.add_parser("mem", help="snapshot memory use")
     mem.add_argument("--label", default="menu-idle")

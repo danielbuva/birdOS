@@ -558,6 +558,28 @@ class TransportTests(unittest.TestCase):
     def read_boots(self):
         return BENCH["read_samples"](self.root / "boot.jsonl")
 
+    def test_pair_clock_with_same_boot_only(self):
+        cmd, status, body, prefix = self.collection("a")
+        boot = dict(json.loads(body), manifest_sha256="a" * 64)
+        clock = dict(boot, counter_minus_boottime_min_ns=2_099_999_000,
+                     counter_minus_boottime_max_ns=2_100_001_000, reset_origin_verified=False)
+        with patch.dict(BENCH["main"].__globals__, collect_boot_clock=lambda: clock):
+            code, out, _ = self.run_bench(["boot-sample", "--clock"],
+                                          [(cmd, status, json.dumps(boot), prefix)])
+        self.assertEqual(code, 0)
+        self.assertIn("Physical power-on time is unverified", out)
+        row, = self.read_boots()
+        self.assertEqual(row["boot_clock"], clock)
+        self.assertEqual(row["metrics"]["counter_minus_boottime"], 2100)
+        self.assertEqual(row["metrics"]["counter_to_usable"], 2100 + EXPECTED["usable"])
+        for field in ("boot_id", "release_id", "kernel_release", "manifest_sha256"):
+            for value in ("other", None):
+                with self.assertRaisesRegex(ValueError, field):
+                    BENCH["pair_boot_clock"](row, dict(clock, **{field: value}))
+        for upper in (0, 2_110_000_000):
+            with self.assertRaisesRegex(ValueError, "window"):
+                BENCH["pair_boot_clock"](row, dict(clock, counter_minus_boottime_max_ns=upper))
+
     def test_init_report(self):
         cmd, status, body, prefix = self.collection("a")
         body = json.dumps(dict(json.loads(body), init_steps_ms={"release_loader": 714.9},
