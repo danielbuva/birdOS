@@ -52,7 +52,7 @@ if ! "$BUSYBOX" cmp -s "$FIXED_SLEEP" "$SLEEP_CONFIG"; then
 			"$BUSYBOX" rm -f "$SLEEP_TEMP"
 			exit 1
 		}
+	"$BUSYBOX" cmp -s "$FIXED_SLEEP" "$SLEEP_CONFIG" || exit 1
 fi
-"$BUSYBOX" cmp -s "$FIXED_SLEEP" "$SLEEP_CONFIG" || exit 1
 
 exit 0

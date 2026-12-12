@@ -1400,9 +1400,9 @@ grep -q 'XCOMPOSEFILE=/dev/null' \
 	"$OUTPUT/card/bird/run-content.sh" || fail 'English PortMaster policy missing'
 grep -q -- '--- audio graph ---' \
 	"$OUTPUT/card/bird/capture-boot-state.sh" || fail 'audio audit missing'
-grep -q '^WLR_DRM_DEVICES=/dev/dri/card1$' \
+grep -Fq "'WLR_DRM_DEVICES=/dev/dri/card1'" \
 	"$OUTPUT/card/bird/bird-fixed-sway.sh" || fail 'fixed DRM card missing'
-grep -q '^WLR_CON=DSI-1$' \
+grep -Fq "'WLR_CON=DSI-1'" \
 	"$OUTPUT/card/bird/bird-fixed-sway.sh" || fail 'fixed panel connector missing'
 if grep -q 'output_monitor\|DP-1\|HDMI' \
 	"$OUTPUT/card/bird/bird-fixed-sway.sh"; then

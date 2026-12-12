@@ -78,13 +78,15 @@ cmp "$STAGE/010-governors" "$PROFILE/010-governors"
 grep -Fq '010-governors=updated' "$LOG"
 
 # Trailing data is not accepted as an exact fixed profile.
-printf '%s\n' trailing >>"$PROFILE/020-fan_control"
-: >"$COMMANDS"
-PATH="$BIN:/usr/bin:/bin" "$UNDER_TEST"
-printf 'cp|-f|%s|%s\n' "$STAGE/020-fan_control" \
-	"$PROFILE/020-fan_control" >"$TMP/expected"
-cmp "$TMP/expected" "$COMMANDS"
-cmp "$STAGE/020-fan_control" "$PROFILE/020-fan_control"
+for FORMAT in '%s\n' '%s'; do
+	printf "$FORMAT" trailing >>"$PROFILE/020-fan_control"
+	: >"$COMMANDS"
+	PATH="$BIN:/usr/bin:/bin" "$UNDER_TEST"
+	printf 'cp|-f|%s|%s\n' "$STAGE/020-fan_control" \
+		"$PROFILE/020-fan_control" >"$TMP/expected"
+	cmp "$TMP/expected" "$COMMANDS"
+	cmp "$STAGE/020-fan_control" "$PROFILE/020-fan_control"
+done
 
 if grep -Eq '^[[:space:]]*(cmp|cut)[[:space:]]' "$SOURCE"; then
 	printf '%s\n' 'fixed platform regained accepted-path cmp/cut children' >&2

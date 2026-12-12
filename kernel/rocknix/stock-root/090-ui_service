@@ -14,7 +14,7 @@ SECOND=
 if [ -f "$PROFILE" ]; then
 	exec 3<"$PROFILE"
 	if IFS= read -r FIRST <&3 && \
-		! IFS= read -r SECOND <&3 && [ "$FIRST" = "$EXPECTED" ]; then
+		! IFS= read -r SECOND <&3 && [ -z "$SECOND" ] && [ "$FIRST" = "$EXPECTED" ]; then
 		exec 3<&-
 		exit 0
 	fi

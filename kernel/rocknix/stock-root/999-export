@@ -99,7 +99,7 @@ if [ -f "$PANEL_PROFILE" ]; then
 	exec 3<"$PANEL_PROFILE"
 	if IFS= read -r PANEL_FIRST <&3 && \
 		! IFS= read -r PANEL_SECOND <&3 && \
-		[ "$PANEL_FIRST" = 'DEVICE_HAS_DUAL_SCREEN=false' ]; then
+		[ -z "$PANEL_SECOND" ] && [ "$PANEL_FIRST" = 'DEVICE_HAS_DUAL_SCREEN=false' ]; then
 		PANEL_READY=1
 	fi
 	exec 3<&-

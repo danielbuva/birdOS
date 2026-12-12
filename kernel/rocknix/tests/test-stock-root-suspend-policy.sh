@@ -87,12 +87,14 @@ run_policy
 cmp "$FIXED_SLEEP" "$SLEEP_CONFIG"
 grep -q '^cp -f ' "$BUSYBOX_EVENTS"
 
-# The accepted steady state performs comparisons only and writes nothing.
+[ "$(grep -c '^cmp -s ' "$BUSYBOX_EVENTS")" -eq 2 ]
+
+# A match already verifies the file. Only a replacement needs a second cmp.
 : >"$EVENTS"
 : >"$BUSYBOX_EVENTS"
 run_policy
 [ ! -s "$EVENTS" ]
-[ "$(grep -c '^cmp -s ' "$BUSYBOX_EVENTS")" -eq 2 ]
+[ "$(grep -c '^cmp -s ' "$BUSYBOX_EVENTS")" -eq 1 ]
 ! grep -Eq '^(cp|chmod|mv|rm) ' "$BUSYBOX_EVENTS"
 
 BIRD_SUSPEND_TEST_STATUS=37

@@ -14,9 +14,12 @@ LOG=/storage/bird-data/Bird/log/fixed-sway-latest.log
 
 mkdir -p "$SWAY_DIR" "$PROFILE_DIR" "$RUN_DIR" "${LOG%/*}"
 
-file_matches_lines() {
-	CURRENT=$1
-	shift
+# Generate the volatile authority from the same lines we compare.
+stage_and_compare() {
+	STAGED=$1
+	CURRENT=$2
+	shift 2
+	printf '%s\n' "$@" >"$STAGED" || exit 1
 	[ -f "$CURRENT" ] || return 1
 	MATCH=1
 	exec 3<"$CURRENT"
@@ -27,8 +30,9 @@ file_matches_lines() {
 			break
 		fi
 	done
-	if [ "$MATCH" -eq 1 ] && IFS= read -r ACTUAL <&3; then
-		MATCH=0
+	if [ "$MATCH" -eq 1 ]; then
+		ACTUAL=
+		if IFS= read -r ACTUAL <&3 || [ -n "$ACTUAL" ]; then MATCH=0; fi
 	fi
 	exec 3<&-
 	[ "$MATCH" -eq 1 ]
@@ -42,25 +46,9 @@ log_uptime() {
 	printf '%s%s\n' "$LABEL" "$NOW"
 }
 
-cat <<'EOF' >"$RUN_DIR/config"
-seat * hide_cursor 1000
-default_border none
-exec_always mako
-output DSI-1 transform 0
-output DSI-1 bg #000000 solid_color
-output DSI-1 allow_tearing yes
-output DSI-1 max_render_time off
-EOF
-
-cat <<'EOF' >"$RUN_DIR/095-sway"
-WLR_DRM_DEVICES=/dev/dri/card1
-WLR_BACKENDS=drm,libinput
-WLR_CON=DSI-1
-EOF
-
 {
 	log_uptime 'Bird fixed Sway start uptime='
-	if file_matches_lines "$CONFIG" \
+	if stage_and_compare "$RUN_DIR/config" "$CONFIG" \
 		'seat * hide_cursor 1000' \
 		'default_border none' \
 		'exec_always mako' \
@@ -73,7 +61,7 @@ EOF
 		cp -f "$RUN_DIR/config" "$CONFIG"
 		printf 'config=updated\n'
 	fi
-	if file_matches_lines "$PROFILE" \
+	if stage_and_compare "$RUN_DIR/095-sway" "$PROFILE" \
 		'WLR_DRM_DEVICES=/dev/dri/card1' \
 		'WLR_BACKENDS=drm,libinput' \
 		'WLR_CON=DSI-1'; then

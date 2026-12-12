@@ -83,6 +83,12 @@ PATH="$HOST_BIN:$PATH" "$UNDER_TEST"
 [ "$PANEL_MTIME" = "$(stat -c '%Y' "$PROFILE_DIR/080-dual_screen_mode" 2>/dev/null || stat -f '%m' "$PROFILE_DIR/080-dual_screen_mode")" ]
 [ "$LINK_MTIME" = "$(stat -c '%Y' "$PROFILE_DIR/999-export" 2>/dev/null || stat -f '%m' "$PROFILE_DIR/999-export")" ]
 
+# The fixed panel producer must also repair a partial trailing line.
+printf %s trailing >>"$PROFILE_DIR/080-dual_screen_mode"
+PATH="$HOST_BIN:$PATH" "$UNDER_TEST"
+[ "$(cat "$PROFILE_DIR/080-dual_screen_mode")" = 'DEVICE_HAS_DUAL_SCREEN=false' ]
+[ -s "$READY" ]
+
 # ROCKNIX's coordinator ignores an earlier script failure. A mismatched fixed
 # output must therefore invalidate an already-published marker on the rerun.
 printf '%s\n' broken >"$SWAY_DIR/config"
@@ -119,6 +125,8 @@ PATH="$HOST_BIN:$PATH" "$UNDER_TEST"
 # The consumer must reject any bytes beyond the exact two-line contract, even
 # when the trailing line reaches EOF without a newline (read assigns data but
 # returns failure in that case).
+export BIRD_SYSTEMCTL_PROGRAM="$HOST_BIN/systemctl"
+export BIRD_TIMEOUT_PROGRAM="$(command -v timeout)"
 BIRD_TEST_WAIT_APPLICATION_CONTRACT=1 BIRD_APPLICATION_READY="$READY" \
 	PATH="$HOST_BIN:$PATH" \
 	/bin/bash "$RUNNER"

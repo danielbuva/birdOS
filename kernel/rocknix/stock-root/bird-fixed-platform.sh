@@ -34,8 +34,9 @@ install_profile() {
 				break
 			fi
 		done
-		if [ "$MATCH" -eq 1 ] && IFS= read -r ACTUAL <&3; then
-			MATCH=0
+		if [ "$MATCH" -eq 1 ]; then
+			ACTUAL=
+			if IFS= read -r ACTUAL <&3 || [ -n "$ACTUAL" ]; then MATCH=0; fi
 		fi
 		exec 3<&-
 	fi

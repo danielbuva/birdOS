@@ -54,7 +54,8 @@ printf '|%s' "$@" >>"$BIRD_SWAY_COMMANDS"
 printf '\n' >>"$BIRD_SWAY_COMMANDS"
 exec /bin/cp "$@"
 EOF
-chmod 0755 "$BIN/cmp" "$BIN/cut" "$BIN/cp"
+cp "$BIN/cmp" "$BIN/cat"
+chmod 0755 "$BIN/cat" "$BIN/cmp" "$BIN/cut" "$BIN/cp"
 export BIRD_SWAY_COMMANDS=$COMMANDS
 
 # The ordinary accepted state performs no comparison or repair child process.
@@ -75,13 +76,15 @@ cmp "$TMP/expected" "$COMMANDS"
 cmp "$RUN_DIR/config" "$SWAY_DIR/config"
 
 # Trailing profile bytes are rejected and repaired exactly.
-printf '%s\n' trailing >>"$PROFILE_DIR/095-sway"
-: >"$COMMANDS"
-PATH="$BIN:/usr/bin:/bin" "$UNDER_TEST"
-printf 'cp|-f|%s|%s\n' "$RUN_DIR/095-sway" "$PROFILE_DIR/095-sway" \
-	>"$TMP/expected"
-cmp "$TMP/expected" "$COMMANDS"
-cmp "$RUN_DIR/095-sway" "$PROFILE_DIR/095-sway"
+for FORMAT in '%s\n' '%s'; do
+	printf "$FORMAT" trailing >>"$PROFILE_DIR/095-sway"
+	: >"$COMMANDS"
+	PATH="$BIN:/usr/bin:/bin" "$UNDER_TEST"
+	printf 'cp|-f|%s|%s\n' "$RUN_DIR/095-sway" "$PROFILE_DIR/095-sway" \
+		>"$TMP/expected"
+	cmp "$TMP/expected" "$COMMANDS"
+	cmp "$RUN_DIR/095-sway" "$PROFILE_DIR/095-sway"
+done
 
 if grep -Eq '^[[:space:]]*(cmp|cut)[[:space:]]' "$SOURCE"; then
 	printf '%s\n' 'fixed Sway regained accepted-path cmp/cut children' >&2

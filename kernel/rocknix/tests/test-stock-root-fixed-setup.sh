@@ -117,6 +117,9 @@ BIRD_UI_PROFILE=$UI_PROFILE "$UI"
 [ "$UI_MTIME" = "$(stat -c '%Y' "$UI_PROFILE" 2>/dev/null || stat -f '%m' "$UI_PROFILE")" ]
 printf '%s\n' broken >"$UI_PROFILE"
 BIRD_UI_PROFILE=$UI_PROFILE "$UI"
+grep -Fxq 'UI_SERVICE="essway.service"' "$UI_PROFILE"
+printf '%s' trailing >>"$UI_PROFILE"
+BIRD_UI_PROFILE=$UI_PROFILE "$UI"
 [ "$(cat "$UI_PROFILE")" = 'UI_SERVICE="essway.service"' ]
 
 printf '%s\n' 'stock-root fixed setup tests: PASS'
