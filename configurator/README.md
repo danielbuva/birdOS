@@ -20,6 +20,7 @@ remain live even with the [SD-only slot candidate](../kernel/rocknix/trim/README
 | `../kernel/rocknix/system-prune.tsv` | Never-shipped list: what release SYSTEMs leave out |
 | `build-catalog.py` | Derives game systems from `run-content.sh`'s `rocknix_tuple` table, validates, writes `site/catalog.json` |
 | `pack-sizes.tsv` | Measured uncompressed sizes; regenerate with `--measure <SYSTEM output-inventory.tsv>` |
+| `pack-downloads.tsv` | Measured pack downloads and additional first-use storage |
 | `build-packs.py` | Builds `*.birdpack` files and `packs-manifest.json` from an unpacked SYSTEM tree |
 | `test_configurator.py` | Host tests (catalog current, every dispatched folder has an option, presets nested and closed under requirements, pack build round trip) |
 
@@ -72,10 +73,11 @@ The never-shipped list is the release prune policy,
 can't disagree. Packs are still inside the release SYSTEM until the device
 side of the pack contract below exists.
 
-The base is now the biggest lever. Its next trim needs an ELF dependency walk,
-not guesses (top candidates: `usr/lib/compat` 41 MB, RetroArch assets 34 MB,
-ICU data 31 MB, apitrace, glmark2, GTK; keep gdb and perf for debugging). Until
-real packs exist, the page estimates downloads with an LZ4 ratio of 0.42.
+The next base trim needs an ELF dependency walk. Candidates include
+`usr/lib/compat` (41 MB), RetroArch assets (34 MB), ICU data (31 MB),
+apitrace, glmark2 and GTK. Keep gdb and perf for debugging.
+The page uses an LZ4 ratio of 0.42 only where no published or measured
+download size is available.
 
 ## Systems added from ROCKNIX's H700 build (2026-12-11)
 
@@ -162,6 +164,38 @@ as well; they aren't packs because birdOS has nothing that would use them.
 `packs-manifest.json` (a release asset) lists every pack's file, bytes and
 SHA-256, and optionally the base image. The page verifies each pack's SHA-256
 before putting it in the zip.
+
+### PortMaster on fresh cards
+
+The embedded ROCKNIX archive is from May. It cannot satisfy birdOS's
+[July provider manifest](../kernel/rocknix/stock-root/portmaster-provider.manifest.tsv).
+Pass the exact [2026.07.28-1212 archive](https://github.com/PortsMaster/PortMaster-GUI/releases/download/2026.07.28-1212/PortMaster.zip)
+to the pack builder. The local example below assumes an unpacked Tier 1 SYSTEM.
+Add `--koreader-archive` and `--hdmi-dtb` when building those packs.
+
+```sh
+python3 configurator/build-packs.py --system-root /path/to/system \
+  --release "$RELEASE" --out /path/to/packs --portmaster-archive /path/to/PortMaster.zip
+python3 configurator/build-catalog.py --measure-packs /path/to/packs/packs-manifest.json
+```
+
+The pack builder checks the archive length and SHA-256, expands the nested
+Python dependencies and fonts, compares the managed files to the release
+manifest, then replaces only the pack's bootstrap zip. Existing cards keep
+their installed provider and completion checkpoint. A build without that
+input omits `portmaster-runtime`, which is required by both Ports and Books.
+Explicitly requesting the pack without the pinned archive fails.
+
+The Tier 1 test build produced 46 packs totaling 262,668,288 bytes without
+KOReader. PortMaster's pack uses 58,093,568 bytes plus 110,896,734 bytes
+of extracted files at first use. Its two font locations are already populated,
+so it does not need the upstream first-use copy. The installer still requires
+the provider verifier to succeed before publishing the checkpoint.
+
+`pack-downloads.tsv` records local measurements for estimates. Regenerate
+it from a complete candidate build, since a partial build replaces those
+measurements with just the packs it built. A published manifest takes
+precedence. Local measurements never make a pack available for download.
 
 ## The download
 
@@ -264,7 +298,7 @@ Latency first: a pack must cost nothing at boot whether present or absent.
 ## Still needed before a real release
 
 * **Fresh-card image builder.** Deploys only target the existing 512 GB card
-  layout today. The Tier 1 pack build produced 228,675,584 bytes of LZ4
+  layout today. The updated Tier 1 pack build produced 262,668,288 bytes of LZ4
   squashfs packs before KOReader. A fresh Full image needs room for those
   packs plus the boot files and staging space. The installed 128 MiB BIRD
   partition cannot hold them. The fresh image also needs a SYSTEM with the

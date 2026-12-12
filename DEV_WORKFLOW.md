@@ -182,7 +182,11 @@ USB network and no SSH. `setup --remove` deletes it.
   uses file times to choose an earlier boot. The report shows compositor
   readiness, preparation, network and wrapper status. Network status 69 with
   `network_stop=ok` and `launch=offline` means Wi-Fi was released before the
-  offline launch. A zero wrapper status cannot confirm the UI worked. Check
+  offline launch. An unbound RTL8821CS gets one retry only at direct launch.
+  The app can still open offline if that retry leaves the device unbound
+  and teardown verifies there is no registered Wi-Fi radio. Select+Start
+  can produce `termination=sigterm` and status 143. Neither that exit nor
+  a zero wrapper status can confirm that the UI worked. Check
   `provider_error` for exceptions captured during this launch. Raw logs,
   network profiles and unrelated provider history stay on the device.
 - `try FILE...`: run edited `stock-root` scripts now, until the next reboot. The

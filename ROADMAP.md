@@ -2738,6 +2738,29 @@ warm launches separately. Repeat the index test on a disposable card
 tree. Keep prewarm off. Use the [Tier 1 release workflow](DEV_WORKFLOW.md#writing-the-card-from-the-device-no-card-mode-no-sudo)
 and repeat the physical gate before promotion.
 
+### 12.12 PortMaster recovery · 2026-12-11
+
+Shipped `db2c33e` as Tier 1 `v6.23-20261212-010451`. On boot `4f31f6b3`
+an SDIO firmware timeout left the Wi-Fi driver unbound. PortMaster waited
+11.73 s for networking, returned to Tools before opening and left cleanup
+retrying indefinitely. A direct launch now retries that function once.
+If unavailable, verified teardown allows offline use. No new boot probe.
+The [USB report](DEV_WORKFLOW.md) distinguishes startup failures and exits.
+
+- Online recovery worked with a deliberately unbound radio and again
+  after a real firmware timeout on boot `0f9e8faa`. Button to provider
+  handoff took 4.25 s warm and 6.17 s cold. Forced offline startup passed
+  on a temporary bind. IWD exited cleanly with its two-second drop-in.
+- Select+Start to interactive menu measured 652 and 695 ms with the
+  return probe. A separate exit took 4.58 s. Python outlived SIGTERM
+  until the save grace period expired. Investigate that delay while
+  preserving the grace period for games and active installs.
+- Five post-install boots passed. Four warm reboots had a 267 ms median
+  usable menu and 7.66 s application readiness. The bootloader was unchanged.
+- [Fresh-card packs](configurator/README.md#portmaster-on-fresh-cards)
+  now install the pinned July provider in a host fixture. Next, verify on
+  a fresh card with pack activation. The wider 12.7 physical gate remains open.
+
 ## Candidate report gate
 
 Before editing, inspect and state the active critical path. Acquire and seal a
