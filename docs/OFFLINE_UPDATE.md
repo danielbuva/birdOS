@@ -1,0 +1,86 @@
+# Local update contract v1
+
+The existing deployment tools verify a complete release before changing
+extlinux.conf. That keeps a usable boot path through staging. The host
+developer workflow assumes trusted inputs and previously had no signed
+description of the exact transition. Keep production and dev tools
+separate. This rehearsal targets only the A lab layout and one offline
+operator with exclusive access. No public trust root exists.
+
+## Inputs
+
+Use kernel/rocknix/provision/offline.py with Python 3 and OpenSSL.
+FLASH and DATA identify the two existing roots. BUNDLE has a boot/
+directory containing one immutable bird-releases/<id> tree, including
+its selector, inventory and completion marker. runtime/ has the exact
+ROCKNIX-SYSTEM for that release and optionally components.json and
+packs/<id>.birdpack. No STORAGE, development slot, per-unit files or
+bootloader binary belongs in the bundle. Use a trusted, clean local
+build tree. Sign only after checking the build authority, module ABI,
+model, loader hash, kernel, device tree and SYSTEM as one tested set.
+
+```sh
+python3 kernel/rocknix/provision/offline.py sign FLASH DATA BUNDLE PRIVATE
+python3 kernel/rocknix/provision/offline.py install FLASH DATA BUNDLE TRUSTED_PUBLIC
+# Separately boot and accept the new version on target before running this.
+python3 kernel/rocknix/provision/offline.py accept FLASH DATA BUNDLE TRUSTED_PUBLIC
+```
+
+The sign step uses a disposable build fixture with the same base
+inventory. Keep the private key off the device. Deliver the public key
+independently over the existing trusted developer link. Never use a
+key from a downloaded bundle. Run on disposable directories or in
+maintenance on Linux. Never write BIRD through macOS FAT. Check the
+physical bootloader prefix, device model and partition map separately.
+The contract fields constrain the approved build family. The installer
+checks the device contract files, ext4 size and magic and layout marker.
+It cannot establish hardware identity from these files alone.
+
+The signed, canonical JSON pins the base and target release IDs, every
+artifact's byte length and SHA-256, device and layout, loader digest,
+kernel and modules ABI, state, pack and signing epochs. The SYSTEM
+digest covers its modules. Updates within this ABI can replace all
+components together. Unsupported epochs and state migrations stop
+before any writes. A signed edge can be replayed only from its exact
+base. This does not provide anti-rollback against access to the card.
+
+## Commit and repair
+
+1. Verify the signature and full payload, active selector and its
+   targets, compatibility, space for each missing tree plus overhead.
+2. Stage and reread DATA first, then BIRD. Only identical files may
+   resume in the reserved .<id>.installing tree. Reserve .bird-write
+   there and in extlinux for a single interrupted copy. Flush files
+   and directories. The active release stays intact.
+3. Revalidate both sets and replace the one selector last. A repeated
+   install of the active target verifies it and does nothing.
+4. Check reboot, input, storage, application readiness, settings,
+   content, saves and return. Explicit accept rechecks the target
+   and deletes only matching old inventory entries. Re-run accept
+   after interrupted cleanup. Never delete user state or a modified
+   artifact. Preserve the signed bundle through acceptance.
+
+An exception at a boundary exercises restart logic. FAT and exFAT
+power cuts can also tear directory entries or allocation metadata.
+Physical power-cut validation remains open. If the selector is
+damaged, stop. Back up DATA, check both filesystems unmounted, verify
+the signed inventory externally, then restore the matching complete
+selector from the chosen verified release with a Linux reader. Check
+short names before reboot. A broken loader or unreadable boot files
+may also require a reader. See kernel/uboot-fast/README.md. No retries,
+fallback selector or attempt journal. A reader is necessary if the
+kernel cannot reach card mode.
+
+## Before network delivery
+
+Provision a separate pinned root, an offline threshold of root keys
+and delegated release signers. Require each consecutive root rotation
+to satisfy both previous and new thresholds. Persist the highest
+accepted metadata versions, enforce expiry with a trusted clock and
+exercise revocation and lost-key recovery. Use an audited metadata
+implementation following the [TUF specification](https://theupdateframework.github.io/specification/latest/).
+The single, operator-pinned test key and epoch 1 reject rotation.
+Neither verified boot against a writable card nor automatic trust of
+the existing unsigned developer card-update channel is provided.
+Keep that channel and SSH development access out of distributable
+images. Signing and verification add no ordinary boot tasks.

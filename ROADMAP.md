@@ -3710,6 +3710,8 @@ Effort is the size of the prerequisite. No publication is authorized.
 | [Compare A/B/C](docs/CARD_LAB.md) before freezing partition offsets | Critical / medium | All three 62,239,277,056 B images verified offline. A written to the identified spare and 804 MiB read back. Original 278a56af 20 warm boots at 13 s settle, medians in ms, counter to usable 2177, Linux to input/usable/storage/app/volume 202/204/902/4030/4680. Compare like-for-like on spare before selection. |
 | Preserve bootloader recovery and live SD negotiation | Critical / large | One-copy e739931c checked with the Tier 1 kernel. Require SID-bound SPL, power-loss tests and external restoration before enabling automatic DRAM cache writes. |
 | Preserve unavailable Favorites v1 paths across edits | High / small | Exact-path merge tested on missing content, duplicate names and interrupted read. Both launchers built. Verify on a changing library and after a game return. |
+| [Offline update](docs/OFFLINE_UPDATE.md) with a signed transition and one selector | Critical / medium | Eight fault tests and disposable A lab → lab2 activation and retirement passed with a 414,867,456 B SYSTEM. Verify on spare and cut power on sacrificial media. No public trust root. |
+| Production signing, revocation and network OTA | Critical trust / large, medium delivery / large | Operator pin only. Require offline root, rotation quorum, persistent versions, trusted time and independent recovery before enabling network delivery. |
 
 ## Candidate report gate
 
