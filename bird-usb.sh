@@ -251,6 +251,28 @@ for name in bird-first-frame-ready bird-storage-anchor-ready application-contrac
 		printf '%s=absent\n' "$name"
 	fi
 done
+printf '\nLive battery\n'
+for field in axp20x-usb/online battery/capacity battery/status battery/current_now; do
+	value=$(cat "/sys/class/power_supply/$field" 2>/dev/null) || value=unavailable
+	printf '%s=%s\n' "$field" "$value"
+done
+service=$(systemctl is-active bird-charge-limit.service 2>/dev/null) || :
+ready=no
+[ ! -f /run/bird-battery-policy/ready ] || ready=yes
+printf 'limiter=%s ready=%s\n' "${service:-unknown}" "$ready"
+policy=/storage/bird-data/Bird/state/battery-policy
+if [ -f "$policy" ] && [ ! -L "$policy" ]; then
+	# B1, percentage, passthrough. A fifth byte means the record is invalid.
+	od -An -tu1 -N5 "$policy" | awk '
+		NF == 4 && $1 == 66 && $2 == 49 && $3 >= 50 && $3 <= 100 &&
+		$3 % 5 == 0 && $4 <= 1 {
+			printf "saved_limit=%d passthrough=%d\n", $3, $4
+			valid=1
+		}
+		END {if (!valid) print "policy=invalid-or-unreadable"}'
+else
+	printf '%s\n' 'policy=no-regular-record'
+fi
 printf '\nFailed systemd units\n'
 systemctl list-units --failed --plain --no-legend --no-pager
 printf '\nFailed Bird autostart steps\n'

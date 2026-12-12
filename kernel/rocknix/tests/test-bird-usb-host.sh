@@ -111,6 +111,11 @@ case "$program" in
 		fi
 		;;
 	systemctl)
+		if [ "$*" = 'is-active bird-charge-limit.service' ]; then
+			printf '%s\n' "${LIMITER_STATE:-active}"
+			[ "${LIMITER_STATE:-active}" = active ] || exit 3
+			exit 0
+		fi
 		[ "$*" = 'list-units --failed --plain --no-legend --no-pager' ] || exit 99
 		printf '%s\n' 'fixture.service loaded failed failed Fixture'
 		;;
@@ -281,12 +286,24 @@ printf 'first_frame_visible boot_ms=535 input_ready=1\n' >"$RUN/bird/initramfs-l
 touch "$RUN/bird/bird-first-frame-ready" "$RUN/bird/bird-storage-anchor-ready"
 printf 'Bird USB link ready\n' >"$STORAGE/bird-data/Bird/log/usb-link-latest.log"
 printf 'ordinary boot chatter\nBird autostart step failed: audio status=127\n' >"$TMP/boot.log"
+SUPPLIES=$TMP/supplies
+POLICY=$STORAGE/bird-data/Bird/state/battery-policy
+mkdir -p "$SUPPLIES/battery" "$SUPPLIES/axp20x-usb" "$RUN/bird-battery-policy" "${POLICY%/*}"
+touch "$RUN/bird-battery-policy/ready"
+printf '1\n' >"$SUPPLIES/axp20x-usb/online"
+printf '100\n' >"$SUPPLIES/battery/capacity"
+printf 'Not charging\n' >"$SUPPLIES/battery/status"
+printf 'B1\106\000' >"$POLICY"
 sed -e "s|/proc/|$PROC/|g" \
+	-e "s|/sys/class/power_supply/|$SUPPLIES/|g" \
+	-e "s|/run/bird-battery-policy/|$RUN/bird-battery-policy/|g" \
 	-e "s|/var/log/boot.log|$TMP/boot.log|g" \
 	-e "s|/run/bird/|$RUN/bird/|g" -e "s|/storage/bird-data/|$STORAGE/bird-data/|g" \
 	"$TRACE.stdin" >"$TMP/snapshot.sh"
 sh "$TMP/snapshot.sh" >"$OUT"
 for entry in 'boot_id=boot-fixture' 'uptime_seconds=12.34' 'release=dev-current' \
+	'axp20x-usb/online=1' 'battery/status=Not charging' 'battery/capacity=100' \
+	'battery/current_now=unavailable' 'limiter=active ready=yes' 'saved_limit=70 passthrough=0' \
 	'bird-first-frame-ready=present' 'bird-storage-anchor-ready=present' \
 	'application-contract-ready=absent' 'fixture.service' '/bird/live/fix.sh /flash/bird/fix.sh' \
 	'Bird autostart step failed: audio status=127' \
@@ -294,6 +311,12 @@ for entry in 'boot_id=boot-fixture' 'uptime_seconds=12.34' 'release=dev-current'
 	contains "$OUT" "$entry"
 done
 ! grep -q 'ordinary boot chatter' "$OUT" || fail 'snapshot copied unrelated boot log lines'
+printf '!' >>"$POLICY"
+rm "$RUN/bird-battery-policy/ready"
+LIMITER_STATE=inactive sh "$TMP/snapshot.sh" >"$OUT"
+contains "$OUT" 'policy=invalid-or-unreadable'
+contains "$OUT" 'limiter=inactive ready=no'
+contains "$OUT" 'Bird USB link ready'
 expect_failure 255 env SSH_RESULT=255 "$TOOL" snapshot
 printf '%s\n' 'ok - snapshot reports release, readiness, runtime file mounts, and live logs'
 
@@ -508,6 +531,12 @@ def simulate(level, policy, previous, was_online=True):
 
 input_power.write_text("1")
 status.write_text("Charging\n")
+assert simulate(100, (70, False), None, was_online=False) == (False, True)
+assert status.read_text() == "Not charging\n" and capacity.read_text() == "100"
+assert simulate(70, (70, False), False) == (False, True)
+assert simulate(69, (70, False), False) == (False, True)
+assert simulate(68, (70, False), False) == (True, True)
+assert status.read_text() == "Charging\n"
 assert simulate(80, (80, False), True) == (False, True)
 assert status.read_text() == "Not charging\n"
 assert simulate(79, (80, False), False) == (False, True)

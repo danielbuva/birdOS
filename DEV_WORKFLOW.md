@@ -181,9 +181,10 @@ USB network and no SSH. `setup --remove` deletes it.
   `status` shows no connection, especially when only `BIRD-DATA` mounted.
 - `ssh [command]` and `reboot` use the running device at `10.55.0.1`.
   SSH and log copies use the Mac's USB address `10.55.0.2`.
-- `snapshot` prints the boot ID, release, readiness markers, failed units,
-  failed Bird autostart steps, runtime file binds, and current launcher and USB
-  logs in one SSH request. The coordinator continues past individual failures,
+- `snapshot` prints the boot ID, release, readiness markers, live battery
+  readings, limiter state, saved charge settings, failed units, failed Bird
+  autostart steps, runtime file binds, and launcher and USB logs in one
+  read-only SSH request. The coordinator continues past individual failures,
   so a clean systemd summary alone can miss setup or audio errors.
   Use `logs [DEST]` to copy the persistent log directory.
 - `./bird-usb.sh portmaster` summarizes the latest direct PortMaster launch
@@ -246,6 +247,15 @@ Switching USB passthrough off resumes the saved limit. A 100% limit leaves
 charging under the normal hardware policy. Battery assist is automatic in
 the PMIC. Settings live in the existing Bird state directory and the service
 applies edits after the launcher publishes the new settings record.
+
+The limit stops charging without actively draining the battery. With a 70%
+limit and passthrough off, a battery already at 100% can stay there on USB.
+Once the limiter pauses charging, it resumes at 68% or below. Check
+`./bird-usb.sh snapshot` for live `battery/status`, `battery/capacity`,
+`limiter=active ready=yes` and `saved_limit=70 passthrough=0`. A saved
+record alone does not prove the service applied it. If the live status still
+says `Charging` above the limit after the next 10-second check, inspect
+`./bird-usb.sh ssh 'journalctl -b -u bird-charge-limit --no-pager'`.
 
 ### Boot and memory measurements
 
