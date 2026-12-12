@@ -36,6 +36,27 @@ assert updater.index('elif grep -Fqx source-kernel-fixed-xor-lz4.tsv "$MANIFEST_
 # device, before card mode and before any write; nothing else may skip it.
 device_read = source.index('BIRD_DEVICE_PREFIX_SHA=$("$ROOT/bird-usb.sh" run')
 assert source.index('\nunset BIRD_DEVICE_PREFIX_SHA\n') < device_read < source.index('"$ROOT/bird-usb.sh" card')
+# Tier 1 captures the full prefix before card mode and checks it again
+# against the actual candidate kernel before any updater writes.
+verify_command = 'python3 "$ROOT/kernel/rocknix/trim/verify-boot-prefix.py"'
+assert (source.index('unset BIRD_TRIM1_PREFIX') < source.index('>"$BIRD_TRIM1_PREFIX"')
+        < source.index(verify_command) < source.index('export BIRD_TRIM1_PREFIX BIRD_DEVICE_PREFIX_SHA')
+        < source.index('"$ROOT/bird-usb.sh" card'))
+start = updater.index('\n', updater.index('elif grep -Fqx source-kernel-trim1-lz4.tsv'))
+end = updater.index('\n\tprintf ', start)
+assert start < updater.index(verify_command) < end < updater.index('\nbird_card_lock_acquire\n')
+trim_guard = 'fail() { exit 23; }\n' + updater[start:end]
+with tempfile.TemporaryDirectory(prefix='bird-trim1-proof-') as tmp:
+    verifier = Path(tmp) / "kernel/rocknix/trim/verify-boot-prefix.py"
+    verifier.parent.mkdir(parents=True)
+    verifier.write_text('import os, sys\nassert sys.argv[1:] == ["proof", "release/KERNEL"]\n'
+                        'print("valid")\nsys.exit(int(os.environ["CHECK"]))\n')
+    env = dict(os.environ, ROOT=tmp, CANDIDATE="release", BIRD_TRIM1_PREFIX="proof",
+               BIRD_CARD_MIRROR="1", BIRD_DEVICE_PREFIX_SHA="valid", CHECK="0")
+    for override in ({}, {"BIRD_CARD_MIRROR": "0"}, {"BIRD_DEVICE_PREFIX_SHA": "changed"},
+                     {"BIRD_TRIM1_PREFIX": ""}, {"CHECK": "1"}):
+        result = subprocess.run(["sh", "-euc", trim_guard], env=env | override)
+        assert result.returncode == (23 if override else 0), override
 pin = re.search(r'^FIXED_XOR_PREFIX_SHA=([0-9a-f]{64})$', source, re.M)[1]
 skip = updater[updater.index('# A device-written release had its raw prefix'):]
 skip = skip[:skip.index('\nfi') + len('\nfi')]

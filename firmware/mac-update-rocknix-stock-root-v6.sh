@@ -394,9 +394,13 @@ elif grep -Fqx source-kernel-fixed-xor-lz4.tsv "$MANIFEST_INPUTS"; then
 	LC_ALL=C sort -o "$VERIFY_WORK/expected-inputs" \
 		"$VERIFY_WORK/expected-inputs"
 elif grep -Fqx source-kernel-trim1-lz4.tsv "$MANIFEST_INPUTS"; then
-	[ "${BIRD_CARD_MIRROR:-0}" = 1 ] && \
-	[ "${BIRD_DEVICE_PREFIX_SHA:-}" = 48cc625cb10b4d286937dd9dd856e3a5149cbd2ec4313f699aa5cec052ea9008 ] || \
-		fail 'Tier 1 needs a device-written release with the verified fixed-XOR U-Boot'
+	[ "${BIRD_CARD_MIRROR:-0}" = 1 ] && [ -n "${BIRD_TRIM1_PREFIX:-}" ] && \
+		[ -n "${BIRD_DEVICE_PREFIX_SHA:-}" ] || \
+		fail 'Tier 1 needs a device-written release with boot prefix evidence'
+	TRIM1_SHA=$(python3 "$ROOT/kernel/rocknix/trim/verify-boot-prefix.py" \
+		"$BIRD_TRIM1_PREFIX" "$CANDIDATE/KERNEL") && \
+		[ "$TRIM1_SHA" = "$BIRD_DEVICE_PREFIX_SHA" ] || \
+		fail 'Tier 1 boot prefix evidence or kernel changed before deployment'
 	printf '%s\n' source-kernel-trim1-lz4.tsv >>"$VERIFY_WORK/expected-inputs"
 	LC_ALL=C sort -o "$VERIFY_WORK/expected-inputs" \
 		"$VERIFY_WORK/expected-inputs"

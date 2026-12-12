@@ -95,8 +95,22 @@ full to hold the new files next to the old ones. Card mode runs from the initram
 the release the card boots, so the first release that carries
 `bird-card-update.sh` must be deployed without `--device`; the command checks
 this before entering card mode. `--fixed-xor-kernel --device` verifies that the
-paired U-Boot is already on the card. `--trim1-kernel --device` uses that same
-verified U-Boot and installs the smaller Tier 1 kernel and matching SYSTEM.
+paired U-Boot is already on the card.
+
+To preserve the installed Tier 1 kernel and matching modules use
+
+```sh
+./build-and-deploy.sh --release --device --trim1-kernel
+```
+
+Before entering card mode, the builder reads the 16 MiB boot prefix over
+USB and verifies the pinned Tier 1 kernel and prefix. The updater rechecks
+that same capture against the staged kernel and the original digest. Both
+the fixed-XOR bootloader and the screened one-copy build with cache-enabled
+SPL are supported. Only the validated DRAM record can vary in the latter.
+See [the prefix checks](kernel/rocknix/trim/README.md#u-boot). This workflow
+does not flash a bootloader. Even a device dry run can enter card mode.
+
 The device-written update keeps the running release and its SYSTEM through
 card mode. A later canonical deployment archives and retires it.
 

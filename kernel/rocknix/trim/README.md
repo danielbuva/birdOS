@@ -146,52 +146,32 @@ No U-Boot change is needed to boot a smaller kernel:
   the host (ASan/UBSan decoder test) that a frame smaller than the bound
   decodes to the identical Image without reading trailing bytes. Load time
   follows the file size, not the bound.
-- The new fast U-Boot (`kernel/uboot-fast`) fixes the bound at 0x3f80000
-  (63.5 MB), so kernels no longer need a paired U-Boot at all.
+- The screened [one-copy bootloader](../../uboot-fast/README.md) with
+  cache-enabled SPL keeps the fixed-XOR bound of 17,563,981 bytes. The
+  earlier combined 63.5 MB experiment failed to boot and is excluded.
 
-The optional canonical installer verifies the fixed-XOR raw prefix over USB
-before it stages the Tier 1 release. The CI decoder test uses the pinned
-U-Boot decoder to check the Tier 1 frame under that prefix's 17,563,981-byte
-bound when the Mac artifacts are available.
+`verify-boot-prefix.py` checks the exact Tier 1 LZ4 kernel and 16 MiB
+prefix captured before card mode. It accepts the pinned fixed-XOR prefix
+or the screened one-copy build with cache-enabled SPL. For the latter it
+checks the eGON checksum, exact record offset, format, geometry, check
+and balance words. Only in memory, it substitutes the empty 40-byte record
+to compare the whole prefix against its reference digest. The updater
+also checks the original, unmodified digest. SPL still checks the chip
+identity and trains memory on each boot. No unit's geometry is built in.
 
-## Device handoff (for the thread that holds the device)
+## Device handoff
 
-Cloud-built artifacts are in the project files under `kernel-trim/`:
-`KERNEL-trim1-usbmod.lz4` (the recommended candidate), its
-`Image-trim1-usbmod` and `config-trim1-usbmod`,
-`modules-firmware-trim1-usbmod.tar.xz` (all 88 modules with `modules.dep`,
-plus the Wi-Fi/BT firmware under `lib/firmware`), `usb-host-pack-modules.txt`,
-the older `KERNEL-trim1.lz4` set (USB host built in),
-`dtb-hdmi-off.dtb`, `KERNEL-trim2-size-reference.lz4` and `SHA256SUMS`.
+Use `./build-and-deploy.sh --release --device --trim1-kernel` with USB SSH
+available. The canonical release includes the matching modules and SYSTEM.
+Keep HDMI off for the panel build. Use `--hdmi` for the separate HDMI
+build. Do not swap kernels, DTBs or modules inside a verified release.
+Repair through the canonical workflow if verification fails.
 
-1. Quick screen: boot `KERNEL-trim1-usbmod.lz4` in place of the release kernel
-   through your dev path. No U-Boot change is needed. Check menu and input,
-   games (RetroArch with and without Sway/bird-kiosk), audio and volume,
-   brightness, USB-C NCM and mass storage, a pad through OTG, suspend/resume,
-   lid, power key, charging display, shutdown, HDMI out. For the OTG pad,
-   first `modprobe` (or `insmod` in `modules.dep` order) `ehci-platform`,
-   `ohci-platform` and `usbhid` from the tarball, as the USB host pack would.
-   Then
-   `bird-bench.py boot -n 20` and compare L1a/L1b with the fixed-XOR baseline.
-2. Wi-Fi on the quick screen: SYSTEM's modules were built for the old config
-   and do not contain rtw88. Unpack the tarball to `/storage/trim1`, then
-   `echo /storage/trim1/lib/firmware > /sys/module/firmware_class/parameters/path`
-   and `insmod` in dependency order: `lib/crypto/libarc4.ko`,
-   `net/wireless/cfg80211.ko`, `net/mac80211/mac80211.ko`, then `rtw88_core`,
-   `rtw88_sdio`, `rtw88_8821c`, `rtw88_8821cs`. In a real release the modules
-   and firmware go into SYSTEM or the Wi-Fi pack, and the network start code
-   must `modprobe rtw88_8821cs` (udev also autoloads it when the SDIO card
-   appears, if the module is in SYSTEM).
-3. HDMI-off measurement: boot the same kernel with `dtb-hdmi-off.dtb` in
-   place of `dtb.img` and compare boot-to-usable, idle power (untethered) and
-   `MemAvailable` against the stock DTB. HDMI-off is already the release
-   default (dani: 10 ms is worth it); the measurement fills in the real number.
-4. Canonical: after the builds above, run
-   `./build-and-deploy.sh --release --trim1-kernel --device`. The independent
-   physical acceptance gate still applies. The release ships the matching
-   module tree inside SYSTEM and the joypad stays built into the kernel.
-5. Rollback: put the previous KERNEL (and dtb.img) back. Nothing else on the
-   card changes.
+Check USB network and card mode, controls, games, audio, brightness,
+suspend and lid, charging, shutdown, Wi-Fi, Bluetooth and USB host.
+Compare at least 20 boots per build using `bird-bench.py boot -n 20`.
+See [Stage 12](../../../ROADMAP.md#stage-12--fastest-os-program-defined-2026-12-11)
+for the launch and return matrix, prior screening and physical gate.
 
 ## Boot initcall profile (2026-12-11)
 

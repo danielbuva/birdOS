@@ -81,7 +81,8 @@ Options:
                   Use the fixed-32regs XOR kernel and paired exact LZ4 bound.
                   Valid only with --release; physical acceptance remains separate.
   --trim1-kernel  Use the fixed-device Tier 1 kernel and its matching SYSTEM.
-                  Requires --release --device and the installed fixed-XOR U-Boot.
+                  Requires --release --device and the installed fixed-XOR
+                  or verified one-copy DRAM-cache U-Boot.
   --deferred-wifi-kernel
                   Build the fixed RG34XX-SP kernel that moves the retained
                   Wi-Fi SDIO power sequence off the /init critical path. Valid
@@ -331,6 +332,7 @@ esac
 
 FIXED_XOR_PREFIX_SHA=48cc625cb10b4d286937dd9dd856e3a5149cbd2ec4313f699aa5cec052ea9008
 unset BIRD_DEVICE_PREFIX_SHA
+unset BIRD_TRIM1_PREFIX
 if [ "$DEVICE" -eq 1 ]; then
 	CARD_MIRROR=${BIRD_CARD_MIRROR_DIR:-$HOME/.cache/birdos/card-mirror}
 	BIRD=$CARD_MIRROR/bird
@@ -466,7 +468,19 @@ if [ "$DEVICE" -eq 1 ]; then
 	# Copy BIRD while the device runs, then hand the card to this Mac and take
 	# BIRD straight back off it: from here on only BIRD-DATA is written here.
 	if [ ! -d /Volumes/BIRD-DATA ]; then
-		if [ "$KERNEL_AUTHORITY" = source-fixed-xor ] || [ "$KERNEL_AUTHORITY" = source-trim1 ]; then
+		if [ "$KERNEL_AUTHORITY" = source-trim1 ]; then
+			# On the cache-capable SPL the card's DRAM record varies by unit.
+			# Keep the read-only evidence in this private transaction so the
+			# updater can independently check it against the built KERNEL.
+			BIRD_TRIM1_PREFIX=$RUN_TEMP/tier1-prefix.bin
+			"$ROOT/bird-usb.sh" run 'dd if=/dev/mmcblk0 bs=1M count=16 2>/dev/null' \
+				>"$BIRD_TRIM1_PREFIX" || fail 'could not read the Tier 1 boot prefix'
+			BIRD_DEVICE_PREFIX_SHA=$(python3 "$ROOT/kernel/rocknix/trim/verify-boot-prefix.py" \
+				"$BIRD_TRIM1_PREFIX" "$SOURCE_KERNEL_PAYLOAD") || \
+				fail 'Tier 1 boot prefix verification failed before card mode'
+			export BIRD_TRIM1_PREFIX BIRD_DEVICE_PREFIX_SHA
+			printf 'Device read: verified Tier 1 boot prefix %s.\n' "$BIRD_DEVICE_PREFIX_SHA"
+		elif [ "$KERNEL_AUTHORITY" = source-fixed-xor ]; then
 			# macOS needs sudo to read the raw card, but the device's root
 			# does not. Installing the paired U-Boot still needs the Mac path.
 			BIRD_DEVICE_PREFIX_SHA=$("$ROOT/bird-usb.sh" run \
