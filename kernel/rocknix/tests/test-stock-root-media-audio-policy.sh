@@ -24,6 +24,12 @@ cat >"$TMP/bin/pactl" <<'EOF'
 #!/bin/sh
 printf 'pactl %s\n' "$*" >>"$BIRD_TEST_EVENTS"
 case "$*" in
+	'-- set-sink-volume @DEFAULT_SINK@ 50%')
+		if [ -n "${BIRD_TEST_LATE_SINK:-}" ]; then
+			count=$(grep -c 'set-sink-volume' "$BIRD_TEST_EVENTS")
+			[ "$count" -gt "$BIRD_TEST_LATE_SINK" ] || exit 1
+		fi
+		;;
 	'get-sink-volume @DEFAULT_SINK@')
 		printf 'Volume: front-left: 32768 / %s%% / -18.06 dB, front-right: 32768 / %s%% / -18.06 dB\n' \
 			"$BIRD_TEST_VOLUME" "$BIRD_TEST_VOLUME"
@@ -83,6 +89,34 @@ pactl load-module module-switch-on-connect blocklist=DirtyWave_M8|hdmi
 pactl -- set-sink-volume @DEFAULT_SINK@ 50%
 EOF
 cmp "$TMP/boot.expected" "$BIRD_TEST_EVENTS"
+# Pulse accepts the module request before the default speaker exists.
+# Bound retries and exercise the original failure without host sleeps.
+cat >"$TMP/bin/timeout" <<'EOF'
+#!/bin/sh
+[ "$1 $2" = '--kill-after=1s 2s' ] || exit 2
+shift 2
+exec "$@"
+EOF
+cat >"$TMP/bin/sleep" <<'EOF'
+#!/bin/sh
+printf 'delay %s\n' "$1" >>"$BIRD_TEST_EVENTS"
+EOF
+chmod +x "$TMP/bin/timeout" "$TMP/bin/sleep"
+for failures in 2 99; do
+	: >"$BIRD_TEST_EVENTS"
+	result=0
+	PATH="$TMP/bin:$PATH" BIRD_TEST_LATE_SINK=$failures "$TMP/volume-test.sh" boot || result=$?
+	[ "$(grep -c 'load-module' "$BIRD_TEST_EVENTS")" -eq 1 ]
+	! grep -Eq 'set-sink-mute|^volume ' "$BIRD_TEST_EVENTS"
+	if [ "$failures" = 2 ]; then
+		[ "$result" -eq 0 ]
+		[ "$(grep -c 'set-sink-volume' "$BIRD_TEST_EVENTS")" -eq 3 ]
+		[ "$(grep -c '^delay ' "$BIRD_TEST_EVENTS")" -eq 2 ]
+	else
+		[ "$result" -eq 1 ]
+		[ "$(grep -c 'set-sink-volume' "$BIRD_TEST_EVENTS")" -eq 6 ]
+	fi
+done
 : >"$BIRD_TEST_EVENTS"
 if grep -Eq '/sys/class/drm|list short sinks|hdmi_sense' "$VOLUME"; then
 	printf '%s\n' 'panel audio discovered optional hardware' >&2

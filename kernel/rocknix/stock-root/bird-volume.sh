@@ -69,7 +69,17 @@ case "$DESIRED_VOLUME" in
 esac
 
 if [ "$ACTION" = boot ]; then
-	exec pactl -- set-sink-volume @DEFAULT_SINK@ "$DESIRED_VOLUME%"
+	# WirePlumber can publish the speaker after Pulse accepts clients. Try
+	# the real operation first. Only a failure gets a bounded retry, without
+	# loading another switch module, changing mute or rewriting system.cfg.
+	pactl -- set-sink-volume @DEFAULT_SINK@ "$DESIRED_VOLUME%" && exit 0
+	exec timeout --kill-after=1s 2s sh -c '
+		for delay in 0.05 0.10 0.20 0.40 0.80; do
+			sleep "$delay"
+			pactl -- set-sink-volume @DEFAULT_SINK@ "$1" && exit 0
+		done
+		exit 1
+	' bird-boot-volume "$DESIRED_VOLUME%"
 fi
 
 JACK_CONTROL=$(/usr/bin/amixer -c 0 cget \
