@@ -12,7 +12,9 @@ ExecStart=/usr/lib/iwd
 NotifyAccess=main
 LimitNPROC=1
 Restart=on-failure
-TimeoutStopSec=1s
+# IWD takes about 1.02 s to release its device on this board. The guard
+# waits in the background and returns as soon as shutdown is confirmed.
+TimeoutStopSec=2s
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE
 DevicePolicy=closed
 DeviceAllow=/dev/rfkill rw
