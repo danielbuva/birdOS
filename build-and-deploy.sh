@@ -413,7 +413,7 @@ if [ "$KERNEL_AUTHORITY" = source-fixed-xor ]; then
 	SOURCE_KERNEL_AUTHORITY_RECORD=$ROOT/kernel/rocknix/source-kernel-fixed-xor-lz4.tsv
 fi
 if [ "$KERNEL_AUTHORITY" = source-trim1 ]; then
-	SOURCE_KERNEL_BUILD=$ROOT/kernel/work/rocknix-source-trim1-panel-a/build
+	SOURCE_KERNEL_BUILD=$ROOT/kernel/work/rocknix-source-trim1-zstd-a/build
 	SOURCE_KERNEL_SYSTEM=$ROOT/kernel/work/rocknix-source-trim1-uart-system-128k/SYSTEM
 	SOURCE_KERNEL_AUTHORITY_RECORD=$ROOT/kernel/rocknix/source-kernel-trim1-lz4.tsv
 fi
@@ -964,7 +964,7 @@ if [ "$KERNEL_AUTHORITY" != stock ]; then
 		EXPECTED_SOURCE_AUTHORITY_SHA=d8179c297c472f6ad802685c9c40f65deaeac0f19dec43180660b9a991240acb
 		;;
 	source-trim1)
-		EXPECTED_SOURCE_AUTHORITY_SHA=8da0e080e3d3c9c43708db02402990d6c706acdb22bde031df008c14aae68a14
+		EXPECTED_SOURCE_AUTHORITY_SHA=d1e99817efbc21f145edfed96b6ab44f38800efdb1f32be8796a29488892e854
 		[ "$(sha256 "$SOURCE_KERNEL_AUTHORITY_RECORD")" = "$EXPECTED_SOURCE_AUTHORITY_SHA" ] || \
 			fail 'Tier 1 authority record changed'
 		trim1_field() { awk -F '\t' -v k="$1" '$1 == k {print $2}' "$SOURCE_KERNEL_AUTHORITY_RECORD"; }

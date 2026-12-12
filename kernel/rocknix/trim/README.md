@@ -70,7 +70,7 @@ directory reads and early panel orientation.
 - [`make-lean-initramfs.py`](make-lean-initramfs.py) removes eight further
   entries from the exact pruned archive before the kernel links it. The
   optional FAT-only variant removes four additional ext repair entries.
-  `EMBEDDED_INITRAMFS_COMPRESSION=none` stores the archive raw in the Image.
+  The [Zstandard build](#compressed-embedded-archive) retains early ext repair.
 
 Kept on purpose: display (sun4i DRM, DE33, panel-mipi, PWM backlight),
 **HDMI** (see below), input (built-in joypad, gpio-keys, evdev, uinput),
@@ -105,15 +105,18 @@ needs a userspace check first.
 
 Use fresh outputs for the two Tier 1 builds. The source builder clears
 each output's `build/` directory. Keep earlier builds available until
-the comparison and physical gates pass. To reproduce the panel control
-use `variant=plug` and `panel=0`. Keep `panel=0` and set `plug=0` for
+the comparison and physical gates pass. Use zstd 1.5.7 and lz4 1.10.0.
+For the raw archive control set `variant=panel` and `encoding=none`.
+Keep `encoding=none` for all earlier builds. To reproduce the panel
+control use `variant=plug` and `panel=0`. Keep `panel=0` and set `plug=0` for
 earlier builds. Use `variant=lean` for the directory read control,
 `variant=uart` and `lean=0` for the earlier UART control, or `variant=fat`
 and `lean=fat` for the FAT-only experiment.
 
 ```sh
 set -eu
-variant=panel
+variant=zstd
+encoding=zstd
 lean=1
 plug=1
 panel=1
@@ -124,7 +127,7 @@ for suffix in a b; do
     FIXED_DW_UART=1 FIXED_XOR=1 DEFER_WIFI_PRESCAN_POWERUP=1 SKIP_RAID6_BENCHMARK=1 \
     IRQ_GPIO_BUTTONS=1 FIXED_GPIO_FASTPATH=1 CHANGED_INPUT_SYNC=1 \
     SINGLE_INPUT_SYNC=1 SINGLE_GPIO_READ=1 BUILTIN_JOYPAD=1 \
-    TRIM_TIER=1 PRUNE_EMBEDDED_INITRAMFS=1 EMBEDDED_INITRAMFS_COMPRESSION=none \
+    TRIM_TIER=1 PRUNE_EMBEDDED_INITRAMFS=1 EMBEDDED_INITRAMFS_COMPRESSION="$encoding" \
     LEAN_EMBEDDED_INITRAMFS="$lean" EXFAT_DIR_PLUG="$plug" \
     EARLY_PANEL_ORIENTATION="$panel" \
     SHIPPING_KERNEL="$PWD/kernel/work/rocknix-source-reference/shipping-KERNEL" \
@@ -155,7 +158,7 @@ trim1_value() {
     awk -F '\t' -v key="$1" '$1 == key { print $2 }' kernel/rocknix/source-kernel-trim1-lz4.tsv
 }
 SYSTEM_SOURCE="$PWD/kernel/work/rocknix-pruned-system-c697bc5e4cae/SYSTEM" \
-SOURCE_BUILD="$PWD/kernel/work/rocknix-source-trim1-panel-a/build" \
+SOURCE_BUILD="$PWD/kernel/work/rocknix-source-trim1-zstd-a/build" \
 SYSTEM_BYTES=387805184 SYSTEM_BLOCK_BYTES="$(trim1_value system-block-bytes)" \
 SYSTEM_SHA="$(trim1_value system-base-sha256)" \
 MODULES_SHA="$(trim1_value modules-archive-sha256)" \
@@ -327,7 +330,7 @@ libraries and their aliases plus the 16×32 and 32×64 fonts. It keeps all
 filesystem checks, recovery tools, loader, libc and resolver files.
 
 `LEAN_EMBEDDED_INITRAMFS=1` requires Tier 1 with pruning enabled and
-compression disabled. The builder verifies the original, pruned and
+Kbuild compression disabled. The builder verifies the original, pruned and
 compact archives, checks that the linked kernel embeds the compact
 archive exactly once and records `lean-v1` in `parity.tsv`. The helper
 also supports offline comparisons using a padded Image. Keep that
@@ -356,6 +359,31 @@ larger BusyBox in SYSTEM. Release `081305` booted the same lean kernel
 on the handheld with the repaired hook. Three warm boots reached
 storage in 1786–1789 ms from Linux and all three published application
 readiness. See [Stage 12.13](../../../ROADMAP.md#1213-current-latency-priorities).
+
+### Compressed embedded archive
+
+The raw archive avoided the original serial gzip cost but made U-Boot
+read and decode all 4,563,968 bytes as part of the kernel. With
+`EMBEDDED_INITRAMFS_COMPRESSION=zstd` the host runs `zstd -19 -T1`,
+checks the pinned frame hash and verifies the entire decompressed
+archive against the lean CPIO. Kbuild copies this frame verbatim.
+The unchanged Tier 1 configuration already includes `CONFIG_RD_ZSTD`.
+U-Boot still loads one independent-block LZ4 kernel. Linux detects the
+inner frame and unpacks it asynchronously before the external gzip overlay.
+The early shell, filesystem checkers and all their libraries remain intact.
+
+| Bytes | Raw control | Zstandard |
+| --- | ---: | ---: |
+| Embedded archive | 4,563,968 | 1,654,840 |
+| ARM64 Image | 20,523,016 | 17,639,432 |
+| KERNEL on BIRD | 10,924,591 | 10,212,461 |
+
+The linked direct LZ4 decoder used 482,732,640 → 382,286,592 QEMU guest
+instructions. The inline variant used 60,886,208 → 48,419,024. Both
+experiments verified every output byte before starting Linux. They omit
+physical I/O and the installed bootloader's copy back to the entry address.
+Use [bird-bench](../../../DEV_WORKFLOW.md) to check the pre-Linux offset,
+external overlay start and gap to PID 1 alongside usable menu time.
 
 ### FAT-only early repair candidate
 

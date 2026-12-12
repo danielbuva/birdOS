@@ -89,7 +89,7 @@ SOURCE_IRQ_BUTTONS_LZ4_AUTHORITY_SHA256 = "250be0f922339e423cc7e100d785747b16686
 SOURCE_NO_RAID6_BENCHMARK_AUTHORITY_SHA256 = "837f9237ed33393b3fd70af12ed8e989b1c20c56653721b9b849509698658a0a"
 SOURCE_DEFERRED_WIFI_AUTHORITY_SHA256 = "9469c0832d135340ff7839244dbe9ef42add6edb7f66b034a4a11e434fd14041"
 SOURCE_FIXED_XOR_AUTHORITY_SHA256 = "d8179c297c472f6ad802685c9c40f65deaeac0f19dec43180660b9a991240acb"
-SOURCE_TRIM1_AUTHORITY_SHA256 = "8da0e080e3d3c9c43708db02402990d6c706acdb22bde031df008c14aae68a14"
+SOURCE_TRIM1_AUTHORITY_SHA256 = "d1e99817efbc21f145edfed96b6ab44f38800efdb1f32be8796a29488892e854"
 SOURCE_TRIM1_JOYPAD_SHA256 = "acae74c4b940616a05d76243eef128223a1a46da780fcb1ed1b11281555ab6ce"
 STATIC_BASE_BYTES = 852_848
 STATIC_BASE_SHA256 = "e6f9ca8ef4100cdf384bc2f8f3f7b902bc83cee6c4bc36e82fbc666328b382de"
@@ -2445,7 +2445,7 @@ def prepare_outputs(
                 # the early overlay. The builder still checks the matching
                 # source module against the base release manifest.
                 source_build = (
-                    "rocknix-source-trim1-panel-a" if kernel_authority == "source-trim1"
+                    "rocknix-source-trim1-zstd-a" if kernel_authority == "source-trim1"
                     else "rocknix-source-reference"
                 )
                 joypad_oracle = root / "kernel/work" / source_build / "build/rocknix-singleadc-joypad.ko"
