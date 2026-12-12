@@ -2342,10 +2342,10 @@ above and become claims only after 12.1 measures them.
    boot-time gunzip). With USB host as modules for a configurator pack (USB
    core and MUSB dual-role stay built in for the USB-C gadget) it is 11.36 MB
    (−6.20 MB, about −285 ms). Tier 2 (no USB host or Bluetooth) is 11.2 MB.
-   HDMI-off is a DTB and the release default (`--hdmi` turns it on). U-Boot
-   needs no change: the LZ4 bound only has to be large enough, and the fast
-   U-Boot fixes it at 63.5 MB. The 6 MB target needs a second round (BPF,
-   netfilter, IPv6 as modules or out). Device timing pending.
+   HDMI-off is the release default (`--hdmi` turns it on). The screened
+   bootloaders retain the 17,563,981-byte LZ4 bound. See 12.9 for Tier 1
+   hardware results and 12.11 for the release gate. The 6 MB target needs
+   a second round (BPF, netfilter, IPv6 as modules or out).
 3. **First launch after boot (L3c).** The early launch waited for storage
    (2.65 s) and then for session, app contract and Sway setup. Bring storage
    readiness forward (attribute the 2.1 s between usable and storage; skip work
@@ -2685,6 +2685,58 @@ restricts TF1 to SD memory. Measure controller to partitions, usable,
 storage and application times on both display trees and multiple cards
 before admitting new DTB hashes. Keep live card initialization and verify
 card replacement, second-slot access and Wi-Fi. No SD saving claimed.
+
+### 12.11 RetroArch, incremental indexing and release verification (2026-12-11)
+
+**Launch and return.** Tier 1 already shipped bird-kiosk and the direct
+RetroArch runner from `6f3d7a7`. That runner keeps the result of ROCKNIX's
+expensive `setsettings.sh` for subsequent games. It keyed on every byte
+of system.cfg and shared one retroarch.cfg digest across all cores.
+Volume changes therefore invalidated the cache and a refresh of one core
+could incorrectly validate another.
+
+- `8778f8f` keeps one entry per fixed platform and core, ignoring only the
+  ordinary numeric audio.volume and display.brightness lines. The entry
+  records the post-setup RetroArch config, including Gambatte and MAME
+  side files where applicable. The digest is published last. Per-game
+  overrides and special wrapper cases still use runemu.sh.
+- `216325a` checks the four KMS settings in one read, reuses the parent
+  scope's exported profile on hits and writes the fixed policy0 governor.
+  It reaps the three-second governor change before boosting for return.
+- A host fixture with the Tier 1 runner and ROCKNIX configs found two
+  unnecessary recomputations after changing volume and one stale SNES hit
+  after updating the shared config. All three decisions were corrected.
+  A warm fixture with stub provider and governor counted 10 external
+  commands for KMS and cached settings before and 3 after. The first
+  launch per tuple still runs setsettings.sh. No device time inferred.
+- The return probe now captures the session token and exact log while
+  the runner is alive. Timed exits require that token under the session
+  lock. Incomplete menu samples fail the run.
+
+**Card library.** `180762e` skips path construction, sorting and encoding
+when folder state and the catalogue agree. On a Mac fixture of 6,000
+GBA files across 60 subfolders, the nine warm in-process scans went from
+110.65 ms median (108.49–117.44) to 1.36 ms (1.29–1.70). Both reused
+61 folders, listed zero and produced byte-identical catalogues. This
+measures background indexing only. See [library recovery](docs/LIBRARY_INDEX.md).
+
+**Release gate.** The previous installer required the fixed-XOR prefix
+even on the 12.9 unit with a populated DRAM record. `2cbfcf6` verifies
+the pinned Tier 1 kernel and permits the exact screened one-copy build
+with the cache-enabled SPL. Both the empty and populated 1 MiB captures
+passed when substituted into the known 16 MiB reference prefix. Two
+clean panel builds at that commit had identical manifest SHA-256
+`0b13df792bb806e342babb3bd71d3dc4c1a949e5dbd53cee5e0713cdf467fe47`.
+Early and final launcher bytes matched Tier 1.
+
+**Physical gate open.** USB SSH timed out and the Mac lost its DHCP
+address during this session. No release, SD candidate or raw bootloader
+was written. Recheck the installed prefix and release, repeat 12.7 on the
+installed runner and a temporary bind, including volume changes, core
+switches, a quick exit and the three-second boundary. Compare cold and
+warm launches separately. Repeat the index test on a disposable card
+tree. Keep prewarm off. Use the [Tier 1 release workflow](DEV_WORKFLOW.md#writing-the-card-from-the-device-no-card-mode-no-sudo)
+and repeat the physical gate before promotion.
 
 ## Candidate report gate
 

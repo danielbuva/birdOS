@@ -166,7 +166,8 @@ makes an SSH key kept only on this Mac and puts its public half at
 USB network and no SSH. `setup --remove` deletes it.
 
 - `doctor` reports which birdOS USB gadget the Mac sees, both card mounts,
-  and the SSH failure if the network link is unreachable. Start here if
+  and the SSH failure if the network link is unreachable. It distinguishes
+  a missing Mac USB address from a nonresponding device. Start here if
   `status` shows no connection, especially when only `BIRD-DATA` mounted.
 - `ssh [command]` and `reboot` use the running device at `10.55.0.1`.
   SSH and log copies use the Mac's USB address `10.55.0.2`.
@@ -275,6 +276,17 @@ bracket a `CLOCK_BOOTTIME` read with counter samples. The JSON includes the
 boot ID and release identity so warm and cold observations can be matched
 with independent power-on evidence. This is a check of the clock relationship.
 Reset origin remains unverified until the independent comparison in Stage 12.
+
+### Exit to menu
+
+Run `./bird-return-latency.py -n 10 --out kernel/work/bench/return-control`
+and start a game for each measurement. Use Select+Start to leave it.
+For a separate helper-to-menu series, `--auto-exit 8` requests exit eight
+seconds after the session is detected. Keep these samples separate from
+physical chord timings. Automatic exit checks the original session token
+again under the content lock. Samples use the runner's own log, with
+the menu marker measured independently. Missing menu results make the
+command fail. Compare one provider, core and scenario per directory.
 
 ## Commands
 
