@@ -434,6 +434,14 @@ Compare the gamepad-to-`/init` interval and the usable menu milestone.
 `sd_host` now marks an earlier point in the power sequence. Compare
 `sd_partitions` on the Linux clock to detect any storage delay.
 
+Two clean builds reproduced the 10,209,151-byte frame (573 bytes
+smaller). Module ABI, modules, DTB, embedded archive and SYSTEM matched
+the control. Both linked decoders produced the exact Image in QEMU
+(382,165,520 direct and 48,399,728 inline guest instructions).
+The [device comparison](../../../ROADMAP.md#1213-current-latency-priorities)
+found a faster interactive menu and later storage readiness. Keep
+the storage and physical checks open.
+
 ### FAT-only early repair candidate
 
 The stock dispatcher supports ext partitions as boot targets. With

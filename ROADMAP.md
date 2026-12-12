@@ -2772,8 +2772,58 @@ menu is interactive before storage. Setup still validates the audio and
 application profiles before accepting a queued launch. On configured cards
 the six profile writers run in order alongside D-Bus.
 
-**Current hardware screen, 2026-12-12.** The installed build is
-`v6.23-20261212-133209` from `b582b99`. Generic ROCKNIX mounts support
+**Current hardware screen, 2026-12-12.** The installed candidate is
+`v6.23-20261212-140518` from `7d379e7`. Linux powered both SD slots
+in the host probes, which had to finish before /init. The
+[queued power-up](kernel/rocknix/trim/README.md#sd-host-power-up) moves
+that work to the normal card scan. It retains the physical delays, live
+negotiation and repair. Same-ID builds differed only in KERNEL.
+
+20 fresh warm USB boots per build on the same card with a 13 s settle.
+Medians in ms from Linux unless marked otherwise. All outliers included.
+
+| Milestone or interval | `133209` | `140518` |
+| --- | ---: | ---: |
+| Gamepad registration to /init | 6.68 | 2.02 |
+| Linux to /init | 206.7 | 201.1 |
+| Launcher input ready | 213 | 207 |
+| Usable menu | 215 | 209 |
+| ARM counter to usable menu | 2212.4 | 2196.7 |
+| TF1 partition listing | 251.4 | 254.4 |
+| Disk selection and check | 208.3 | 207.5 |
+| Runtime hashes | 124.6 | 129.5 |
+| Release loader including hashes | 261.5 | 268.9 |
+| Sysroot mount | 15.1 | 23.3 |
+| Storage ready | 963 | 974 |
+| Application ready | 4400 | 4410 |
+| Estimated wait after 2 s of navigation | 2184.5 | 2201 |
+
+The Linux menu gain was 6 ms (95% bootstrap interval 4–8 ms).
+The ARM counter and application differences are inconclusive. The
+same control's earlier 217 ms menu median moved by 2 ms without a
+build change. A separate instrumented boot placed both SD probes
+before gamepad registration. Ten more ordinary boots after restoring
+the original selectors gave a 208.5 ms menu and 977 ms storage median.
+Across all 50 boots the menu framebuffer matched, Wi-Fi enumerated,
+the watchdog disarmed and no services or autostart steps failed.
+
+**Storage regression remains open.** The measured 11 ms delay needs
+separate investigation before promotion. Four candidate boots started
+disk selection before partition logging, but all 20 used TF1 directly.
+On the same running kernel, 14 alternating checks per release of all
+70 files took 129.9 vs 134.0 ms with per-file cache eviction requested.
+Only the release ID in the supervisor differed. Ten isolated read-only
+mounts per SYSTEM with loop devices already set up took 11.97 ms each
+at median, five reads and 88 sectors every time. This did not reproduce
+the boot mount gap. Five additional boots with the [loop0 split](DEV_WORKFLOW.md)
+measured 2.18 ms to capacity detection and 20.96 ms from there to the
+storage step. There is no matching split for the control. Capture both
+intervals in the next comparison. The final FAT, manifest, selector and
+policy checks passed. Retest physical cold power-on and TF2 insertion
+with a card available. The existing GPU clock warning persists.
+
+**Fixed mount types.** Release `v6.23-20261212-133209` came from
+`b582b99`. Generic ROCKNIX mounts support
 multiple filesystems. For the release-bound SYSTEM and writable storage
 image we know both types. Explicit SquashFS and ext4 avoid four read
 requests and eight 512-byte sectors per guest boot in three paired QEMU
@@ -2802,7 +2852,7 @@ the disk step in 212 ms using TF1. The mount change alone cannot explain
 the full storage gain. Loader time also fell, earlier builds had similarly
 fast sysroot mounts, and ext4 timing still varies. Application timing
 overlaps. The menu median was 4 ms later than `123836`, with 3 ms of
-that difference before /init. Check this spread separately. The extra
+that difference before /init. The repeat control above checks this spread. The extra
 10 boots of `131048` already had a 216.5 ms menu median.
 
 All 90 distinct boots across these comparisons, including the extra 10,
