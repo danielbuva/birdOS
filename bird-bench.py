@@ -172,6 +172,11 @@ def init_boundaries(log, steps):
         if start is not None and end is not None and start <= end:
             intervals[name] = (end - start) / 1000
 
+    # Independent of the init script. This is an absolute Linux timestamp,
+    # not time spent waiting by any individual consumer.
+    crng = timestamp("random: crng init done")
+    if crng is not None:
+        intervals["crng_ready"] = crng / 1000
     # Linux emits "Unpacking initramfs..." after it has already unpacked
     # the built-in archive. This interval covers the external overlay.
     overlay = timestamp(r"Unpacking initramfs\.\.\.")

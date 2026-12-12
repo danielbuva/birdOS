@@ -159,6 +159,16 @@ ActiveEnterTimestampMonotonic=5760421"""
             "0.471532", "0.800000").replace("3.709254", "2.709254")), {})
         self.assertEqual(read(start + done + banner.replace("[1]", "[10]")), dict(pid1_to_steps=48.508))
 
+    def test_crng_ready_requires_a_single_kernel_marker(self):
+        device = {}
+        exec(BENCH["DEVICE_COLLECTOR"], device)
+        read = device["init_boundaries"]
+        line = "[    2.985331] random: crng init done\n"
+        self.assertEqual(read(line, {}), dict(crng_ready=2985.331))
+        for log in ("", line * 2, line.replace("random:", "other:"),
+                    line.replace("done", "done later"), line.replace("985331", "985")):
+            self.assertEqual(read(log, {}), {})
+
     def test_gamepad_registration_precedes_pid1(self):
         device = {}
         exec(BENCH["DEVICE_COLLECTOR"], device)
@@ -719,12 +729,14 @@ class TransportTests(unittest.TestCase):
 
     def test_init_report(self):
         cmd, status, body, prefix = self.collection("a")
-        body = json.dumps(dict(json.loads(body), init_steps_ms={"release_loader": 714.9},
+        body = json.dumps(dict(json.loads(body), init_steps_ms={"release_loader": 714.9,
+                                                               "crng_ready": 2985.331},
                                release_steps_ms={"hashes": 568.001},
                                systemd_ms={"dbus": 1390.241, "dbus_ready": 5760.421}))
         code, out, _ = self.run_bench(["boot-sample"], [(cmd, status, body, prefix)])
         self.assertEqual(code, 0)
         self.assertIn("init_release_loader [ms] n=1 median=714.9", out)
+        self.assertIn("init_crng_ready [ms] n=1 median=2985.331", out)
         self.assertIn("release_hashes [ms] n=1 median=568.001", out)
         self.assertIn("systemd_dbus [ms] n=1 median=1390.241", out)
         self.assertIn("systemd_dbus_ready [ms] n=1 median=5760.421", out)
@@ -736,6 +748,7 @@ class TransportTests(unittest.TestCase):
         with redirect_stdout(buffer):
             self.assertFalse(BENCH["print_report"]([("series", [row, older])]))
         self.assertNotIn("init_release_loader", buffer.getvalue())
+        self.assertNotIn("init_crng_ready", buffer.getvalue())
         self.assertNotIn("release_hashes", buffer.getvalue())
         self.assertNotIn("systemd_dbus", buffer.getvalue())
         self.assertIn("usable [ms] n=2", buffer.getvalue())

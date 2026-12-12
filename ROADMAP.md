@@ -2781,6 +2781,18 @@ menu is interactive before storage. Setup still validates the audio and
 application profiles before accepting a queued launch. On configured cards
 the six profile writers run in order alongside D-Bus.
 
+**Kernel randomness and audio.** Boot profiling found D-Bus and audio
+clients in `try_to_generate_entropy`. Track `init_crng_ready` alongside
+speaker availability and application readiness. Leave the kernel's
+normal initialization in place. A background one-byte read of
+`/dev/random` near the end of storage setup brought D-Bus readiness
+forward by 231 ms, but audio retries rose from 10 to 18 boots out of 20.
+Median application readiness went from 4250 to 4210 ms (95% bootstrap
+interval for the change −190 to +40 ms). One trial boot had an rtw88
+probe timeout. Causality is unknown. The read was removed. Compare the
+first usable speaker with Pulse connection time next. Same base and
+warm USB protocol as the Pulse measurement below, `4ae4dff2` vs `b46764e3`.
+
 **Pulse connection on configured boots.** The original coordinator
 started Pulse setup after rumble so the volume read followed any
 suspend-policy repair of system.cfg. With prepared profiles and the early

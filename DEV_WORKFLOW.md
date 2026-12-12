@@ -342,6 +342,12 @@ overlap. `systemd_dbus_ready` is the D-Bus notification time on the
 monotonic clock. None measures speaker readiness. A missing or restarted
 unit omits its timing from the series without invalidating the menu data.
 
+`init_crng_ready` is the time from Linux start until the kernel reports
+its random number generator initialized. Compare it with D-Bus activation
+and application readiness. It measures neither a service duration nor an
+individual process's wait. The existing kernel log supplies this timestamp
+after boot. Missing or duplicate markers omit the metric.
+
 Boot and memory reports warn about persistent diagnostic requests under
 `/storage/bird-data/Bird/`. The full snapshot runs after autostart and
 can compete with a first launch. Keep `boot-diagnostics.request` and
