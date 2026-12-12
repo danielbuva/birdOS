@@ -2769,7 +2769,43 @@ application profiles before accepting a queued launch. On configured cards
 the six profile writers run in order alongside D-Bus.
 
 **Current hardware screen, 2026-12-12.** The installed build is
-`v6.23-20261212-110626` from `f11250d`. The RGB driver used to leave
+`v6.23-20261212-113827` from `60e6311`. Storing the embedded filesystem
+raw avoided a second gzip pass but increased SD traffic and U-Boot decode
+work. The [Zstandard kernel](kernel/rocknix/trim/README.md#compressed-embedded-archive)
+keeps all 50 entries, including early ext repair, and lets Linux unpack
+them alongside driver initialization. Both new kernels rebuilt identically.
+KERNEL shrank by 712,130 bytes. The bootloader, device tree, modules,
+SYSTEM and both launchers stayed the same.
+
+20 warm USB boots per release on the same card, `bird-bench.py boot
+--settle 13 --clock` with one display and kernel log snapshot per boot.
+Medians in ms. Each counter milestone uses that boot's own clock offset.
+
+| Milestone or interval | `110626` | `113827` |
+| --- | ---: | ---: |
+| ARM counter offset before Linux | 2127.3 | 1987.2 |
+| ARM counter to usable menu | 2351.8 | 2213.7 |
+| ARM counter to storage | 3176.5 | 3049.6 |
+| ARM counter to application | 6606.3 | 6472.8 |
+| Linux to external overlay start | 72.2 | 154.0 |
+| Overlay start to freeing initrd | 31.8 | 26.7 |
+| Freeing initrd to PID 1 | 109.7 | 36.3 |
+| Linux to usable menu | 221 | 225.5 |
+| Linux to storage | 1052 | 1070.5 |
+| Linux to application | 4480 | 4510 |
+| Estimated wait after 2 s of navigation | 2259.5 | 2287.5 |
+
+Counter-to-menu ranges separated (2286.9–2417.0 vs 2154.0–2283.4 ms).
+The 138 ms warm improvement includes the 4.5 ms increase after Linux
+entry. The external overlay finished at least 32 ms before PID 1 in
+every candidate boot. Check the remaining Linux slowdown and the extra
+28 ms of estimated post-navigation wait separately. All 40 menu framebuffer
+hashes matched with no failed units or autostart steps. On-device FAT and
+watchdog checks passed. The GPU clock warning persisted. Cold starts,
+physical power-button timing and the peripheral gate remain open.
+Keep bootloader experiments offline until physical recovery is available.
+
+**Display registration.** The RGB driver used to leave
 orientation to mode enumeration, so the MIPI driver created and attached
 an immutable property after connector registration. The [panel fix](kernel/rocknix/trim/README.md#panel-orientation-before-registration)
 uses the same orientation callback at connector initialization. The
@@ -2801,9 +2837,7 @@ between deployments. Keep those separate from the effect of orientation.
 No failed units or autostart steps. Both releases passed the on-device
 FAT check and storage watchdog check. The separate GPU clock lock warning
 from applying the 600 MHz policy persisted on all 40 boots. Investigate
-that transition without changing the user's overclock setting. The largest
-remaining interval before the menu is the roughly 2.1 s counter offset.
-Keep bootloader experiments offline until physical recovery is available.
+that transition without changing the user's overclock setting.
 
 The previous SYSTEM used 1 MiB SquashFS blocks for compression density.
 Tier 1 now uses [128 KiB blocks](kernel/rocknix/trim/README.md#building)
