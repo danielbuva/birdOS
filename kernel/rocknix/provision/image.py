@@ -126,10 +126,12 @@ def assemble(args, work):
     release = prepare(args.build, system, seed, work, parts)
     data = work/"data"
     for folder in ("Bird/log", "Bird/state", "Bird/runtime", "ROMS/bios",
-                   "ROMS/Ports", "MEDIA/LISTEN", "MEDIA/READ", "MEDIA/WATCH"):
+                   "ROMS/Ports", "ROMS/savestates", "ROMS/screenshots", "Saves", "States",
+                   "MEDIA/LISTEN", "MEDIA/READ", "MEDIA/WATCH"):
         (data/folder).mkdir(parents=True, exist_ok=True)
     (data/"Bird/namespace-v1.tsv").write_text("revision\tbird-canonical-namespace-v1\nstate\tcommitted\n")
     (data/"Bird/layout").write_text(f"bird-layout-v1-{args.layout}\n")
+    (data/"Bird/state/save-profile").write_text("bird-saves-v1\n")
     if args.usb_public_key:
         key = args.usb_public_key.read_bytes()
         if not key.startswith(b"ssh-ed25519 ") or len(key.splitlines()) != 1:

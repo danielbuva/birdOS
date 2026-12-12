@@ -3719,6 +3719,25 @@ BIRD_TEST_GOVERNOR=ondemand ra_direct atari2600 stella /storage/roms/A2600/a.a26
 [ "$(cat "$RA_CPU")" = performance ]
 ra_direct pc dosbox_pure /storage/roms/DOS/a.zip >/dev/null
 grep -Fqx 'savestate_auto_load = "false"' "$RA_ROOT/tmp/.retroarch.cfg"
+RA_DATA=$RA_ROOT/storage/bird-data
+mkdir -p "$RA_DATA/Bird/state"
+printf 'bird-saves-v1\n' >"$RA_DATA/Bird/state/save-profile"
+for folder in "A & B" "C's #2"; do
+	ra_direct gba mgba "/storage/roms/GBA/$folder/Other.gba" >/dev/null
+	state="$RA_DATA/States/mgba/GBA/$folder/Other.gba"
+	save="$RA_DATA/Saves/GBA/$folder/Other.gba"
+	[ -d "$state" ] && [ -d "$save" ]
+	grep -Fqx "savestate_directory = \"$state\"" "$RA_ROOT/tmp/.retroarch.cfg"
+	grep -Fqx "savefile_directory = \"$save\"" "$RA_ROOT/tmp/.retroarch.cfg"
+	grep -Fqx 'savefiles_in_content_dir = "false"' "$RA_ROOT/tmp/.retroarch.cfg"
+	! grep -q Other.gba "$RA_ROOT/storage/.cache/bird-retroarch/gba-mgba.cfg"
+done
+for path in '/storage/roms/GBA/../Other.gba' '/storage/roms/GBA/a".gba'; do
+	if ra_direct gba mgba "$path" >/dev/null 2>&1; then exit 1; fi
+done
+printf 'bird-saves-v2\n' >"$RA_DATA/Bird/state/save-profile"
+if ra_direct gba mgba /storage/roms/GBA/Other.gba >/dev/null 2>&1; then exit 1; fi
+rm "$RA_DATA/Bird/state/save-profile"
 # Anything only runemu.sh applies goes to it (absent here, so exec fails).
 for OVERRIDE in 'gba["Other.gba"].ratio=4/3' 'gba.cores=big' 'global.netplay=1'; do
 	cp "$RA_ROOT/storage/.config/system/configs/system.cfg" "$RA_ROOT/system.saved"

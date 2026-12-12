@@ -113,7 +113,37 @@ retroarch_direct() {
 			mv -f "$RAD_CACHE/cfg.new" "$RAD_KEY.cfg" &&
 			mv -f "$RAD_CACHE/sum.new" "$RAD_KEY.sha256" || return 64
 	fi
-	cp -f "$RAD_KEY.cfg" "$RAD_APPEND" || return 64
+	# The stock wrapper expects a shared savestates directory. A fresh
+	# library can lack it and RetroArch silently falls back to STORAGE.
+	# Keep title paths out of the shared tuple cache and legacy profiles.
+	RAD_DATA=$RAD_ROOT/storage/bird-data
+	if [ -f "$RAD_DATA/Bird/state/save-profile" ]; then
+		[ "$(<"$RAD_DATA/Bird/state/save-profile")" = bird-saves-v1 ] || return 1
+		[[ $RAD_ROM == /storage/roms/*/* ]] || return 1
+		RAD_TITLE=${RAD_ROM#/storage/roms/}
+		case "/$RAD_TITLE/" in
+			*'//'*|*'/../'*|*'/./'*|*'"'*|*'\'*|*[[:cntrl:]]*) return 1 ;;
+		esac
+		RAD_SAVE=$RAD_DATA/Saves/$RAD_TITLE
+		RAD_STATE=$RAD_DATA/States/$RAD_CORE/$RAD_TITLE
+		if [ ! -d "$RAD_SAVE" ] || [ ! -d "$RAD_STATE" ]; then
+			mkdir -p "$RAD_SAVE" "$RAD_STATE" || return 1
+		fi
+		# Reuse the existing per-launch copy. Exclude conflicting provider
+		# keys even on a cache hit from an earlier version.
+		{
+			while IFS= read -r RAD_LINE || [ -n "$RAD_LINE" ]; do
+				case "$RAD_LINE" in
+					savestate_directory\ *|savefile_directory\ *|savefiles_in_content_dir\ *|savestates_in_content_dir\ *) continue ;;
+				esac
+				printf '%s\n' "$RAD_LINE" || return 1
+			done <"$RAD_KEY.cfg" || return 1
+			printf '%s\n' 'savefiles_in_content_dir = "false"' 'savestates_in_content_dir = "false"' &&
+				printf 'savefile_directory = "%s"\nsavestate_directory = "%s"\n' "$RAD_SAVE" "$RAD_STATE"
+		} >"$RAD_APPEND" || return 1
+	else
+		cp -f "$RAD_KEY.cfg" "$RAD_APPEND" || return 64
+	fi
 	read -r -a RAD_OPTIONS <"$RAD_KEY.opts" || :
 	# Same for an unset shader.
 	[ "${RAD_OPTIONS[*]:-}" != '--set-shader /tmp/shaders/' ] || RAD_OPTIONS=()
