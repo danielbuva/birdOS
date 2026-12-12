@@ -558,6 +558,42 @@ Bird fixed shutdown save ready uptime=40.145
         self.assertEqual(parsed["metrics"], dict(device_checkpoint_start=30.0,
                                                  device_checkpoint_ready=45.0))
         self.assertEqual(BENCH["parse_shutdown_log"]("")["metrics"], {})
+        log = self.LOG + "Bird shutdown dispatch ready boot_id=0123abcd uptime=40.18\n"
+        self.assertEqual(BENCH["parse_shutdown_log"](log, boot_id="0123abcd-1234")["metrics"],
+                         dict(device_checkpoint_start=30.0, device_checkpoint_ready=45.0,
+                              device_dispatch_ready=80.0))
+        self.assertEqual(BENCH["parse_shutdown_log"](log, boot_id="4567abcd-1234"),
+                         dict(device_mode=None, metrics={}))
+
+    REBOOT = ["bird dev request=reboot uptime=16.58",
+              "bird reboot requested mode=fast uptime=16.58",
+              "bird reboot dispatch ready uptime=16.76"]
+    CHECKPOINT = ("Bird fixed shutdown save start uptime=16.61\n"
+                  "Bird fixed shutdown save ready uptime=16.73\n")
+
+    def test_fast_reboot_joins_live_request_with_its_checkpoint(self):
+        parse = BENCH["parse_shutdown_log"]
+        stale = self.CHECKPOINT.replace("16.", "10.")
+        parsed = parse(stale + self.CHECKPOINT, reboot_output=self.REBOOT)
+        self.assertEqual(parsed, dict(device_mode="fast", metrics=dict(
+            device_checkpoint_start=30.0, device_checkpoint_ready=150.0,
+            device_dispatch_ready=180.0)))
+        for unrelated in ("", stale, self.LOG, self.CHECKPOINT.replace("16.", "20."),
+                          self.CHECKPOINT * 2, self.CHECKPOINT.replace("16.73", "16.60")):
+            self.assertEqual(parse(unrelated, reboot_output=self.REBOOT)["metrics"],
+                             dict(device_dispatch_ready=180.0))
+
+    def test_missing_or_invalid_reboot_timestamps_do_not_reuse_poweroff(self):
+        parse = BENCH["parse_shutdown_log"]
+        ack, request, dispatch = self.REBOOT
+        for output in ([], [ack], [request], [request, ack], [ack, request, request],
+                       [ack.replace("reboot", "poweroff"), request],
+                       [ack, request.replace("16.58", "16.57")],
+                       [ack, request.replace("16.58", "16..58")]):
+            self.assertEqual(parse(self.LOG, reboot_output=output), dict(device_mode=None, metrics={}))
+        for output in ([ack, request], [ack, request, dispatch.replace("16.76", "unknown")]):
+            self.assertEqual(parse(self.CHECKPOINT, reboot_output=output)["metrics"],
+                             dict(device_checkpoint_start=30.0, device_checkpoint_ready=150.0))
 
     def test_link_watch_keeps_last_answer_and_stops_after_silence(self):
         now = [0.0]
@@ -582,14 +618,14 @@ Bird fixed shutdown save ready uptime=40.145
             calls.append(list(args))
             command = args[1]
             if command == f"cat {BENCH['BOOT_ID']}":
-                out = "old-boot-id\\n"
+                out = "old-boot-id\n"
             elif command.startswith("cat /storage/bird-data/Bird/log/shutdown-old-boot.log"):
                 out = self_log
             else:
                 out = ""
             return subprocess.CompletedProcess(args, 0, stdout=out)
 
-        self_log = self.LOG.replace("mode=fast", "mode=ordered")
+        self_log = self.LOG.split("\n", 1)[1]  # Reboot logs contain no request marker.
 
         class Watch:
             def __init__(self):
@@ -601,7 +637,9 @@ Bird fixed shutdown save ready uptime=40.145
                 pass
 
         class Request:
-            stdout = iter(["bird dev request=reboot uptime=40.09\\n"])
+            stdout = iter(["bird dev request=reboot uptime=40.09\n",
+                           "bird reboot requested mode=ordered uptime=40.10\n",
+                           "bird reboot dispatch ready uptime=40.12\n"])
 
             def __init__(self, argv, **_):
                 calls.append(argv[1:])
@@ -609,13 +647,14 @@ Bird fixed shutdown save ready uptime=40.145
             def wait(self):
                 return 0
 
-        stamps = iter([1.0, 10.0])
+        stamps = iter([1.0, 10.0, 10.01, 10.02])
         globals_ = BENCH["shutdown_sample"].__globals__
         with patch.dict(globals_, usb=usb, wait_for_boot=lambda previous, timeout: "new"), \
                 patch.object(globals_["subprocess"], "Popen", Request):
             sample = BENCH["shutdown_sample"]("reboot", "ordered", 30, watch_factory=Watch,
                                               clock=lambda: next(stamps))
-        self.assertEqual(sample["metrics"]["shutdown"], 400.0)
+        self.assertEqual(sample["metrics"], dict(shutdown=400.0, device_checkpoint_start=30.0,
+                                                 device_checkpoint_ready=45.0, device_dispatch_ready=20.0))
         self.assertEqual(sample["label"], "reboot-ordered")
         self.assertEqual(sample["device_mode"], "ordered")
         flag = BENCH["ORDERED_SHUTDOWN_FLAG"]

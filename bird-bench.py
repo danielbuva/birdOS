@@ -495,26 +495,51 @@ class LinkWatch(threading.Thread):
             time.sleep(self.interval)
 
 
-def parse_shutdown_log(text):
-    """Device-side shutdown milestones in ms after the request (CLOCK_BOOTTIME)."""
-    found = {}
-    patterns = dict(
-        requested=r"^Bird shutdown requested .*uptime=([0-9.]+)$",
-        checkpoint_start=r"^Bird fixed shutdown save start uptime=([0-9.]+)$",
-        checkpoint_ready=r"^Bird fixed shutdown save ready uptime=([0-9.]+)$",
-    )
-    for line in text.splitlines():
-        for name, pattern in patterns.items():
-            match = re.match(pattern, line)
-            if match and name not in found:
-                found[name] = float(match[1])
-    mode = re.search(r"^Bird shutdown requested .*mode=(\w+)", text, re.M)
+def parse_shutdown_log(text, *, reboot_output=None, boot_id=None):
+    """Device-side milestones relative to the supervisor request (CLOCK_BOOTTIME)."""
+    uptime = r" uptime=([0-9]{1,12}(?:\.[0-9]{1,9})?)$"
+    empty = dict(metrics={}, device_mode=None)
+    if reboot_output is None:
+        prefix = re.escape(boot_id[:8]) if boot_id else r"\S+"
+        request = re.search(rf"^Bird shutdown requested boot_id={prefix} mode=(fast|ordered)" + uptime, text, re.M)
+        if not request or text.count("Bird shutdown requested ") != 1:
+            return empty
+        text = text[request.end():]
+        dispatch_log = text
+        dispatch_prefix = rf"^Bird shutdown dispatch ready boot_id={prefix}"
+    else:
+        # Reboot appends only the checkpoint to the previous boot's log.
+        # Request and dispatch are emitted by this SSH command instead.
+        output = "\n".join(reboot_output)
+        ack = re.search(r"^bird dev request=reboot" + uptime, output, re.M)
+        request = re.search(r"^bird reboot requested mode=(fast|ordered)" + uptime, output, re.M)
+        if (not ack or not request or ack.end() > request.start() or float(ack[1]) > float(request[2])
+                or output.count("bird dev request=") != 1 or output.count("bird reboot requested ") != 1):
+            return empty
+        dispatch_log = output[request.end():]
+        dispatch_prefix = r"^bird reboot dispatch ready"
+        if "Bird shutdown requested " in text:
+            text = ""  # A different action wrote this log.
+    mode, origin = request[1], float(request[2])
     metrics = {}
-    if "requested" in found:
-        for name in ("checkpoint_start", "checkpoint_ready"):
-            if name in found:
-                metrics[f"device_{name}"] = round((found[name] - found["requested"]) * 1000, 3)
-    return dict(metrics=metrics, device_mode=mode[1] if mode else None)
+    dispatches = re.findall(dispatch_prefix + uptime, dispatch_log, re.M)
+    end = math.inf
+    if len(dispatches) == 1 and float(dispatches[0]) >= origin:
+        dispatch = float(dispatches[0])
+        metrics["device_dispatch_ready"] = round((dispatch - origin) * 1000, 3)
+        # Ordered checkpoints run from shutdown.target, after the request is queued.
+        if mode == "fast":
+            end = dispatch
+    checkpoints = []
+    for match in re.finditer(r"^Bird fixed shutdown save (start|ready)" + uptime, text, re.M):
+        event, stamp = match[1], float(match[2])
+        if origin <= stamp <= end:
+            checkpoints.append((event, stamp))
+    phases = [event for event, _ in checkpoints]
+    if phases in (["start"], ["start", "ready"]) and checkpoints[-1][1] >= checkpoints[0][1]:
+        for event, stamp in checkpoints:
+            metrics[f"device_checkpoint_{event}"] = round((stamp - origin) * 1000, 3)
+    return dict(metrics=metrics, device_mode=mode)
 
 
 def shutdown_sample(action, mode, timeout, watch_factory=LinkWatch, clock=time.monotonic):
@@ -540,7 +565,7 @@ def shutdown_sample(action, mode, timeout, watch_factory=LinkWatch, clock=time.m
     for line in request.stdout:
         stamp = clock()
         lines.append(line.rstrip("\n"))
-        if accepted is None and line.startswith("bird dev request="):
+        if accepted is None and line.startswith(f"bird dev request={action} uptime="):
             accepted = stamp
     request.wait()
     if accepted is None:
@@ -557,7 +582,7 @@ def shutdown_sample(action, mode, timeout, watch_factory=LinkWatch, clock=time.m
         # Never leave the device on the slow path after a measurement.
         require_success(usb("ssh", f"rm -f {ORDERED_SHUTDOWN_FLAG}"))
     log = usb("ssh", f"cat {SHUTDOWN_LOG_DIR}/shutdown-{previous[:8]}.log").stdout
-    device = parse_shutdown_log(log)
+    device = parse_shutdown_log(log, reboot_output=lines if action == "reboot" else None, boot_id=previous)
     metrics = dict(shutdown=round((link_gone - accepted) * 1000, 3), **device["metrics"])
     return dict(schema_version=1, kind="shutdown", label=f"{action}-{mode}",
                 boot_id=previous, next_boot_id=new_boot, valid=True, missing=[],
