@@ -2649,15 +2649,16 @@ def component_host_tests(groups: set[str]) -> set[str]:
     return {test for group in groups for test in COMPONENT_HOST_TESTS[group]}
 
 
-def run_host_only_checks(
+def run_development_checks(
     root: pathlib.Path,
     paths: Iterable[str],
     *,
     host_test: bool,
+    product_tests: Iterable[str] = (),
 ) -> list[str]:
-    """Run nonmutating checks for changed host-only repository inputs."""
+    """Validate changed host inputs and run their tests and product tests once."""
     checks: list[str] = []
-    requested_tests: set[str] = set()
+    requested_tests = set(product_tests)
 
     for relative in sorted(set(paths)):
         source = root / relative
@@ -3799,7 +3800,7 @@ class Workflow:
 
         if not groups and self.mode == "changed":
             self.tests.extend(
-                run_host_only_checks(self.root, docs_tests, host_test=self.host_test)
+                run_development_checks(self.root, docs_tests, host_test=self.host_test)
             )
             kind, selected = self.selector_kind(selector_before)
             if not docs_tests and kind == "production" and selected == base_id:
@@ -3850,9 +3851,6 @@ class Workflow:
                 self.host_test,
             )
             self.tests.extend(build_tests)
-            self.tests.extend(
-                run_host_only_checks(self.root, docs_tests, host_test=self.host_test)
-            )
             full_product_gate = groups == all_component_groups()
             mapped_tests = (
                 set(BROAD_PRODUCT_HOST_TESTS)
@@ -3861,7 +3859,9 @@ class Workflow:
             )
             self.inject("before-product-host-tests")
             self.tests.extend(
-                run_named_host_tests(self.root, mapped_tests, host_test=self.host_test)
+                run_development_checks(
+                    self.root, docs_tests, host_test=self.host_test, product_tests=mapped_tests
+                )
             )
             self.inject("after-product-host-tests")
             if full_product_gate:

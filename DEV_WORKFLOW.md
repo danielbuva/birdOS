@@ -41,6 +41,8 @@ For a broad local change that still touches only supported Bird-owned files:
 
 This is the complete local rebuild and host-test gate for the exact current
 source inventory. It does not record or imply RG34XX-SP acceptance.
+Within one invocation, tests selected by both changed host files and
+product components run once. The full gate still selects the entire suite.
 
 Before removing the card, use the exact safe-eject command printed by a
 successful deployment.

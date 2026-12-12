@@ -1018,7 +1018,12 @@ grep -q '^ready-for-production-build[[:space:]]*no$' "$CASE_ROOT/runtime.status"
 assert_base_and_fallback_unchanged
 pass 'runtime-only change preserves initramfs, launcher, kernel, and DTB'
 
+# A changed transaction test is selected by both the source map and
+# the all-local gate. One invocation must still run it exactly once.
+printf '\n# host transaction delta\n' >>"$REPO/kernel/rocknix/tests/test-dev-build-and-deploy.sh"
 run_dev --all-local >"$CASE_ROOT/all-local.out"
+[ "$(grep -Fc 'host fixture mapped test: test-dev-build-and-deploy.sh' "$CASE_ROOT/all-local.out")" -eq 1 ] ||
+	fail 'overlapping host and product test selections did not run exactly once'
 grep -q 'host fixture mapped test: test-application-contract.sh' "$CASE_ROOT/all-local.out"
 grep -q 'host fixture mapped test: test-stock-root-updater.sh' "$CASE_ROOT/all-local.out"
 run_dev --status >"$CASE_ROOT/all-local.status"
