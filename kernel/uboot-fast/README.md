@@ -97,6 +97,57 @@ one-copy and direct variants on the same release with equivalent DRAM
 cache states and verify USB, usable input, storage and application
 readiness on each boot. Keep cold and warm samples separate.
 
+### Inline LZ4 copies
+
+The upstream decoder uses fixed-size copies for common short sequences.
+The freestanding build calls the generic `memcpy` four times for 16, 8,
+8 and 2 bytes. That routine loops byte by byte if either address is
+unaligned. The inline experiment changes only the compiler options for
+`lib/lz4_wrapper.o` in U-Boot proper. It keeps the original LZ4 source,
+including its bounds checks and ordered copies for overlapping matches.
+
+This relies on the H700 boot path. BL31 initializes SCTLR_EL2 with
+alignment checking off. U-Boot enables the MMU before the main loop,
+and the sunxi DRAM mapping from `0x40000000` is Normal memory. Both
+decoder buffers are inside it. Do not use these options globally or
+before the MMU is active. SPL has no LZ4 decoder.
+
+Build both variants together so each test stub links against the matching
+U-Boot symbols. Set `TOOLCHAIN` to the pinned H700 toolchain directory
+if it is outside the default ROCKNIX build tree. Use fresh output paths.
+
+```sh
+image=kernel/work/rocknix-source-trim1-uart-a/build
+out="$PWD/kernel/work/bird-uboot-inline-lz4"
+OUT="$out" kernel/uboot-fast/build-one-copy-dram.sh --inline-lz4 "$image/KERNEL.lz4"
+OUT="$out-check" kernel/uboot-fast/build-one-copy-dram.sh --inline-lz4 "$image/KERNEL.lz4"
+diff -rq "$out" "$out-check"
+for mode in direct inline; do
+    python3 kernel/rocknix/trim/check-release-boot.py --count-lz4 \
+        "--$mode-lz4" "$out" "$image/Image" "$OUTPUT"
+done
+```
+
+The QEMU-only stub samples the virtual timer around the linked `ulz4fn`
+call. With `-icount shift=0` each guest instruction advances virtual time
+by one nanosecond. The result is rounded to timer ticks. The separate
+byte comparison and Linux boot run outside this interval. SD reads,
+cache behavior and physical time need a handheld comparison.
+
+With the same `-9` frames, these are guest instructions per decode.
+All three decoded images matched byte for byte and ran the release check.
+
+| Image | Direct | Inline |
+| --- | ---: | ---: |
+| UART Tier 1 | 497,562,512 | 62,779,216 |
+| Lean | 483,036,144 | 60,918,528 |
+| FAT-only | 464,392,528 | 58,626,928 |
+
+On UART Tier 1, `-12 --favor-decSpeed` took 60,913,232 instructions
+inline but added 56,912 bytes of SD traffic. Keep the pinned encoding
+until end-to-end timings justify changing it. The firmware is offline
+only and still needs the full backup and recovery procedure before a trial.
+
 ## Original combined candidate
 
 This directory builds a faster birdOS U-Boot from upstream v2026.01, the ROCKNIX
@@ -345,7 +396,7 @@ Restore the saved area including the original record after the trial.
   has to keep LZ4: the trimmed kernel is 21.3 MB raw against 11.4 MB LZ4, so
   shipping it uncompressed would add about 450 ms of card reads at 21.8 MB/s,
   which means SPL needs its data cache on before it decompresses.
-- **Kernel side.** The trimmed kernel boots under this U-Boot at any size up
-  to 63.5 MB compressed. The current kernel prints `KASLR enabled` under QEMU;
-  `nokaslr` or `CONFIG_RANDOMIZE_BASE=n` is a small free kernel-side win for a
-  fixed device.
+- **Kernel side.** Tier 1 already disables KASLR and relocation. The
+  screened one-copy and direct variants retain the original 17,563,981-byte
+  compressed limit. The larger bound above belongs to the combined build
+  that failed its hardware screen.

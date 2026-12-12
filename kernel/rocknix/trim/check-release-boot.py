@@ -201,16 +201,17 @@ echo "$$" >/run/bird/started
     return release, data
 
 
-def direct_loaders(build, image, work):
+def direct_loaders(build, image, work, *, inline=False):
     """Stage the actual linked U-Boot code and a reference for the guest."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "uboot-fast"))
     direct = import_module("assemble-direct")
     frame = image.with_name("KERNEL.lz4").read_bytes()
-    itb = (build / "direct.itb").read_bytes()
+    variant = "inline" if inline else "direct"
+    itb = (build / f"{variant}.itb").read_bytes()
     control = (build / "bird-uboot-one-copy-dram.bin").read_bytes()
-    firmware, size = direct.assemble(control, itb, frame)
-    if (build / "bird-uboot-direct-lz4.bin").read_bytes() != firmware:
-        raise ValueError("bootloader differs from the verified direct build")
+    firmware, size = direct.assemble(control, itb, frame, inline=inline)
+    if (build / f"bird-uboot-{variant}-lz4.bin").read_bytes() != firmware:
+        raise ValueError(f"bootloader differs from the verified {variant} build")
     proper = direct.fit.parse_fit(itb)["/images/uboot"]["data"]
     reference = image.read_bytes()
     if len(reference) != size:
@@ -224,7 +225,7 @@ def direct_loaders(build, image, work):
         path = work / name
         path.write_bytes(data)
         loaders.extend(["-device", f"loader,file={path},addr={address:#x},force-raw=on"])
-    return build / "test-direct.bin", loaders
+    return build / f"test-{variant}.bin", loaders
 
 
 def decoder_instructions(output):
@@ -243,20 +244,24 @@ if __name__ == "__main__":
     parser.add_argument("image", type=Path, help="uncompressed kernel Image")
     parser.add_argument("root", type=Path, help="build containing card/ and deploy-manifest.tsv")
     parser.add_argument("--zstd", action="store_true", help="test a temporary zstd overlay in the guest")
-    parser.add_argument("--direct-lz4", type=Path, metavar="BUILD",
-                        help="run the direct U-Boot decoder and Image placement test using Image's sibling KERNEL.lz4")
+    decoder = parser.add_mutually_exclusive_group()
+    decoder.add_argument("--direct-lz4", type=Path, metavar="BUILD",
+                         help="run the direct U-Boot decoder and Image placement test using Image's sibling KERNEL.lz4")
+    decoder.add_argument("--inline-lz4", type=Path, metavar="BUILD",
+                         help="run the same test with the inline decoder build")
     parser.add_argument("--count-lz4", action="store_true",
                         help="use QEMU's instruction clock to measure the linked decoder in the test guest")
     args = parser.parse_args()
-    if args.count_lz4 and not args.direct_lz4:
-        parser.error("--count-lz4 requires --direct-lz4")
+    build = args.direct_lz4 or args.inline_lz4
+    if args.count_lz4 and not build:
+        parser.error("--count-lz4 requires --direct-lz4 or --inline-lz4")
     release, data = make_overlay(args.root, zstd=args.zstd)
     with tempfile.TemporaryDirectory() as tmp:
         overlay = Path(tmp) / "release.cpio"
         overlay.write_bytes(data)
         entry, loaders = args.image, []
-        if args.direct_lz4:
-            entry, loaders = direct_loaders(args.direct_lz4, args.image, Path(tmp))
+        if build:
+            entry, loaders = direct_loaders(build, args.image, Path(tmp), inline=bool(args.inline_lz4))
         counters = ["-icount", "shift=0", "-serial", "stdio"] if args.count_lz4 else []
         guest = subprocess.run(
             ["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",

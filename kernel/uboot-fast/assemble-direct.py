@@ -1,8 +1,8 @@
 """Validate direct LZ4 placement against the screened one-copy bootloader."""
 
+import argparse
 from importlib import import_module
 from pathlib import Path
-import sys
 
 one = import_module("build-one-copy")
 quiet = import_module("assemble-quiet")
@@ -11,6 +11,7 @@ SLOT = quiet.dram.SPL_SLOT
 STAGING = 0x44000000
 BOUND = 17_563_981
 PROPER_SHA = "2b39c47ba33e320bf9ad4ecdaca6d6f34b03022b9590f9824b577dc0b383d4ca"
+INLINE_SHA = "867999318df49b18997d7876ea2f11c04153060d22d7594fa587dd998cf2190a"
 
 
 def validate_layout(env, frame):
@@ -26,7 +27,7 @@ def validate_layout(env, frame):
     return len(image)
 
 
-def assemble(control, direct, frame):
+def assemble(control, direct, frame, *, inline=False):
     if fit.sha256(control) != quiet.CONTROL_SHA:
         raise ValueError("expected the screened one-copy control with an empty DRAM record")
     base = control[SLOT:]
@@ -40,17 +41,24 @@ def assemble(control, direct, frame):
     expected.update(kernel_addr_r=STAGING, kernel_comp_addr_r=one.LINUX_LOAD)
     if one.lz4.parse_environment(proper) != expected:
         raise ValueError("unexpected U-Boot environment")
-    if fit.sha256(proper) != PROPER_SHA:
-        raise ValueError("unexpected U-Boot proper rebuild")
+    if fit.sha256(proper) != (INLINE_SHA if inline else PROPER_SHA):
+        raise ValueError("unexpected inline decoder rebuild" if inline else "unexpected U-Boot proper rebuild")
     copied = validate_layout(expected, frame)
     return control[:SLOT] + direct, copied
 
 
 if __name__ == "__main__":
-    out, kernel = map(Path, sys.argv[1:])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("kernel", type=Path)
+    parser.add_argument("--inline", action="store_true")
+    args = parser.parse_args()
+    out, kernel = args.out, args.kernel
+    variant = "inline" if args.inline else "direct"
     firmware, saved = assemble((out / "bird-uboot-one-copy-dram.bin").read_bytes(),
-                               (out / "direct.itb").read_bytes(), kernel.read_bytes())
-    target = out / "bird-uboot-direct-lz4.bin"
+                               (out / f"{variant}.itb").read_bytes(), kernel.read_bytes(),
+                               inline=args.inline)
+    target = out / f"bird-uboot-{variant}-lz4.bin"
     with target.open("xb") as f:
         f.write(firmware)
     print(f"{fit.sha256(firmware)}  {target.name}")

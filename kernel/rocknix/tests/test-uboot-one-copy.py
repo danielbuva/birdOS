@@ -105,6 +105,8 @@ class DirectLz4Test(unittest.TestCase):
         control = (out / "bird-uboot-one-copy-dram.bin").read_bytes()
         itb = (out / "direct.itb").read_bytes()
         candidate, copied = direct.assemble(control, itb, kernel_frame())
+        with self.assertRaisesRegex(ValueError, "inline decoder"):
+            direct.assemble(control, itb, kernel_frame(), inline=True)
         self.assertEqual(copied, 64)
         self.assertEqual(candidate, (out / "bird-uboot-direct-lz4.bin").read_bytes())
         self.assertEqual(control[:40960], candidate[:40960])
@@ -119,6 +121,30 @@ class DirectLz4Test(unittest.TestCase):
         damaged = itb.replace(proper, bytes([proper[0] ^ 1]) + proper[1:])
         with self.assertRaisesRegex(ValueError, "proper rebuild"):
             direct.assemble(control, damaged, kernel_frame())
+
+    def test_local_inline_build_preserves_the_direct_layout_and_control(self):
+        out = KERNEL / "work/bird-uboot-inline-lz4"
+        if not out.is_dir():
+            print("skip - local inline LZ4 build unavailable")
+            return
+        control = (out / "bird-uboot-one-copy-dram.bin").read_bytes()
+        reference = (out / "direct.itb").read_bytes()
+        itb = (out / "inline.itb").read_bytes()
+        frame = kernel_frame()
+        baseline, _ = direct.assemble(control, reference, frame)
+        candidate, copied = direct.assemble(control, itb, frame, inline=True)
+        self.assertEqual(copied, 64)
+        self.assertEqual(candidate, (out / "bird-uboot-inline-lz4.bin").read_bytes())
+        self.assertEqual(baseline[:direct.SLOT], candidate[:direct.SLOT])
+        before, after = (direct.fit.parse_fit(data) for data in (reference, itb))
+        proper = after["/images/uboot"].pop("data")
+        self.assertNotEqual(before["/images/uboot"].pop("data"), proper)
+        self.assertEqual(before, after)
+        with self.assertRaises(ValueError):
+            direct.assemble(control, itb, frame)
+        damaged = itb.replace(proper, bytes([proper[0] ^ 1]) + proper[1:])
+        with self.assertRaisesRegex(ValueError, "inline decoder"):
+            direct.assemble(control, damaged, frame, inline=True)
 
 
 if __name__ == "__main__":

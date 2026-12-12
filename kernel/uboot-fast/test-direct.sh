@@ -23,4 +23,4 @@ SECTIONS {
 "$CROSS_COMPILE"gcc -O2 -nostdlib -static -ffreestanding -fno-stack-protector \
     -fno-pic -mgeneral-regs-only -I/tmp -Wl,--build-id=none,-T,/tmp/placement.ld \
     /recipe/test-direct.c -o /tmp/placement
-"$CROSS_COMPILE"objcopy -O binary /tmp/placement /result/test-direct.bin
+"$CROSS_COMPILE"objcopy -O binary /tmp/placement "/result/test-${1:-direct}.bin"
