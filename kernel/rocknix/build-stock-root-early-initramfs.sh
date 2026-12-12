@@ -306,6 +306,15 @@ awk '
 		print $0 " \"$BIRD_BOOT_TYPE\""
 		next
 	}
+	# Only SYSTEM bound by the release hook is known to be SquashFS.
+	$0 == "    mount_part \"/flash/${IMAGE_SYSTEM}\" \"/sysroot\" \"ro,loop\"" {
+		print "    if [ \"${BIRD_SYSTEM_BIND_MOUNTED:-0}\" = 1 ] && [ \"$IMAGE_SYSTEM\" = SYSTEM ]; then"
+		print "  " $0 " squashfs"
+		print "    else"
+		print "  " $0
+		print "    fi"
+		next
+	}
 	# The built-in volume rocker is the only volume-key source in the
 	# five-device layout. Keep the original search for a different order,
 	# an attached controller or a failed query. Both recovery keys use it.
@@ -463,6 +472,8 @@ mv "$PAYLOAD/init.ordered" "$PAYLOAD/init"
 [ "$(grep -Fc '/usr/sbin/fsck.vfat -p -a /dev/mmcblk0p1 >/dev/fsck.latest 2>&1' "$PAYLOAD/init")" = 1 ] &&
 [ "$(grep -Fxc '  mount_part "$boot" "/flash" "ro,noatime" "$BIRD_BOOT_TYPE"' "$PAYLOAD/init")" = 1 ] || \
 	fail 'fixed BIRD device resolution changed'
+[ "$(grep -Fxc '      mount_part "/flash/${IMAGE_SYSTEM}" "/sysroot" "ro,loop" squashfs' "$PAYLOAD/init")" = 1 ] || \
+	fail 'bound SYSTEM mount changed'
 [ "$(grep -Fc 'evtest --query /dev/input/event2 EV_KEY "$1"' "$PAYLOAD/init")" = 1 ] || \
 	fail 'fixed volume-key query injection count changed'
 [ "$(grep -Fc 'printf "bird-init step=%s\n" "$BOOT_STEP" >/dev/kmsg || :' "$PAYLOAD/init")" = 1 ] || \

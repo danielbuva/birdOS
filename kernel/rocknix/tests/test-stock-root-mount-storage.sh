@@ -264,7 +264,7 @@ mkdir() {
 }
 
 mount_part() {
-	printf 'loop|%s|%s|%s\n' "$1" "$2" "$3" >>"$EVENTS"
+	printf 'loop|%s|%s|%s|%s\n' "$1" "$2" "$3" "$4" >>"$EVENTS"
 	[ "$FAIL_OPERATION" != loop ]
 }
 
@@ -331,7 +331,7 @@ grep -q '^system[.]hostname=' "$TEST_SUSPEND_CONFIG"
 [ -L "${TEST_LOGIND_CONFIG%/*}/zzz-symlink.conf" ]
 [ "$(cat "$TMP/outside-policy-target")" = 'must remain' ]
 cat >"$TMP/expected-success" <<'EOF'
-loop|/birddata/MUOS/runtime/ROCKNIX-STORAGE|/storage|loop,rw,noatime
+loop|/birddata/MUOS/runtime/ROCKNIX-STORAGE|/storage|loop,rw,noatime|ext4
 mkdir|-p /run/bird-data /storage/bird-data /storage/roms /storage/media
 mount|--move /birddata /run/bird-data
 mount|--bind /run/bird-data /storage/bird-data
@@ -428,7 +428,7 @@ FAIL_OPERATION=move
 run_prefix
 [ "$STATUS" -eq 1 ]
 cat >"$TMP/expected-move-failure" <<'EOF'
-loop|/birddata/MUOS/runtime/ROCKNIX-STORAGE|/storage|loop,rw,noatime
+loop|/birddata/MUOS/runtime/ROCKNIX-STORAGE|/storage|loop,rw,noatime|ext4
 mkdir|-p /run/bird-data /storage/bird-data /storage/roms /storage/media
 mount|--move /birddata /run/bird-data
 error|bird-data-move|Could not move large Bird data volume to its final mount
@@ -441,7 +441,7 @@ FAIL_OPERATION=data-bind
 run_prefix
 [ "$STATUS" -eq 1 ]
 cat >"$TMP/expected-bind-failure" <<'EOF'
-loop|/birddata/MUOS/runtime/ROCKNIX-STORAGE|/storage|loop,rw,noatime
+loop|/birddata/MUOS/runtime/ROCKNIX-STORAGE|/storage|loop,rw,noatime|ext4
 mkdir|-p /run/bird-data /storage/bird-data /storage/roms /storage/media
 mount|--move /birddata /run/bird-data
 mount|--bind /run/bird-data /storage/bird-data

@@ -49,6 +49,9 @@ mount_flash() {
     . /flash/post-flash.sh
   fi
 }
+mount_sysroot() {
+    mount_part "/flash/${IMAGE_SYSTEM}" "/sysroot" "ro,loop"
+}
 # Do init tasks to bring up system
 if [ -f "./platform_init" ]; then
   ./platform_init
@@ -291,6 +294,18 @@ echo '/dev/disk/by-label/BIRD /other vfat ro 0 0' >>"$PAYLOAD/mount-table"
 check_target yes BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' /dev/mmcblk0p1' /dev/mmcblk0p1 vfat "$fixed"
 : >"$PAYLOAD/mount-table"
 check_target yes BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' /dev/mmcblk0p1' /dev/mmcblk0p1 vfat "$fixed"
+
+# Only the bound release image has a fixed type. Alternate images retain
+# the stock dispatcher's auto-detection.
+sed -n '/^mount_sysroot() {/,/^}/p' "$PAYLOAD/init" >"$PAYLOAD/sysroot-mount"
+. "$PAYLOAD/sysroot-mount"
+mount_part() { echo "$*"; }
+IMAGE_SYSTEM=SYSTEM
+[ "$(mount_sysroot)" = '/flash/SYSTEM /sysroot ro,loop' ]
+BIRD_SYSTEM_BIND_MOUNTED=1
+[ "$(mount_sysroot)" = '/flash/SYSTEM /sysroot ro,loop squashfs' ]
+IMAGE_SYSTEM=alternate
+[ "$(mount_sysroot)" = '/flash/alternate /sysroot ro,loop' ]
 
 # Exercise the generated recovery function with private input fixtures.
 mkdir "$PAYLOAD/input"

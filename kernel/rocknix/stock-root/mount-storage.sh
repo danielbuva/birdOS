@@ -5,7 +5,7 @@
 
 printf 'bird-init step=storage_image\n' >/dev/kmsg || :
 STORAGE_IMAGE=/birddata/MUOS/runtime/ROCKNIX-STORAGE
-mount_part "$STORAGE_IMAGE" /storage "loop,rw,noatime" || {
+mount_part "$STORAGE_IMAGE" /storage "loop,rw,noatime" ext4 || {
 	error bird-storage-loop "Could not mount exact ROCKNIX storage image"
 	return 1
 }
