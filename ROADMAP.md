@@ -2828,6 +2828,32 @@ at FIFO readiness was 49/49/49 → 45/46/46. The guest uses a stand-in
 launcher and panel. The [packaged boot check](kernel/rocknix/trim/README.md#packaged-boot-check)
 passed on all three kernel candidates with direct LZ4 in QEMU.
 
+The early hook used two BusyBox processes to create the runtime directory
+and storage notification FIFO before the launcher could start. `bf0b8a5`
+uses one 816-byte static helper on fresh tmpfs. A failed or repeated
+start still runs the original cleanup and setup. The compressed overlay
+grew 150 bytes. QEMU exercised the native, forced fallback and repeated
+paths, verifying FIFO mode 0600 and watchdog startup before the stand-in
+launcher. The physical boots confirmed storage acknowledgement.
+
+On the RG34XX-SP, five valid `bird-bench boot --clock` USB reboots
+per development build on base `083426`, medians in ms. Only the early
+image changed in the runtime payload.
+
+| Milestone or interval | `642c5ba` | `bf0b8a5` |
+| --- | ---: | ---: |
+| PID 1 to first boot step | 23.39 | 19.82 |
+| Linux to launcher | 222 | 218 |
+| Linux to input | 222 | 219 |
+| Linux to usable menu | 224 | 221 |
+| Linux to storage | 1638 | 1636 |
+| Linux to application | 5170 | 5170 |
+
+Menu ranges overlap (221–225 and 216–224 ms). The PID 1 intervals
+did not overlap. Nearly 28 ms of the 32 ms counter-to-menu difference
+preceded Linux and cannot be attributed to this change. A cold power
+button measurement and canonical acceptance remain open.
+
 **Native menu base.** The panel fill used to cover the divider before
 painting it again. The two fills now meet at the edge. The packed backdrop
 uses one shared loop with paired loads and continuous full-width bands.
