@@ -827,10 +827,16 @@ published scope without rewriting shared history. The commit did not make
    required profile and link is validated. A queued selection remains intact
    when that contract cannot be completed.
 
-   The Stage 12 source candidate keeps the stock hwdb service ordering.
+   Configured cards can run the six profile producers during service startup.
+   The graphical job consumes one complete handoff or repeats the work
+   synchronously. It retains audio, thread policy and final validation.
+   First setup, user overrides and the serial test flag keep setup inline.
+
+   The stock hwdb service ordering stays in place.
    `mount-storage.sh` stages a boot-local drop-in for `bird-hwdb.sh` unless
    a user unit or drop-in directory exists. A cache hit requires the same
-   verified release manifest and writable rule names and contents. The
+   unique verified ROCKNIX-SYSTEM byte count and digest from the release
+   manifest, plus matching writable rule names and contents. The
    helper checks the compressed data against an ext4 SHA-256 record, decodes
    it into tmpfs and publishes the complete database by rename. Missing,
    changed or damaged inputs run the stock compiler. A successful rebuild
@@ -840,7 +846,11 @@ published scope without rewriting shared history. The commit did not make
 8. **Content session:** `run-content.sh` maps the cached content identity to the
    pinned ROCKNIX provider, joins only the services needed by that selection
    and places the complete foreground tree inside one enforceable session
-   boundary. Normal return and the global exit chord both terminate and reap
+   boundary. Generic port preparation overlaps kiosk startup. Display
+   readiness still gates PortMaster networking and provider execution.
+   The exit helper checks the invocation and activity together, allows at
+   least four seconds after TERM before escalation and rechecks ownership
+   under the session lock. Normal return and the global exit chord both reap
    the entire boundary before the launcher resumes. Before a content or
    PortMaster handoff, the launcher first commits authoritative UI state and
    may atomically publish a volatile descriptor bound to the exact visible RGB
