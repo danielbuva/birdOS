@@ -28,7 +28,11 @@ is_key_pressed() {
   done
   return 1
 }
+check_disks() {
+  fsck_mock "$RUN_FSCK_DISKS"
+}
 mount_flash() {
+  mount_part "$boot" "/flash" "ro,noatime"
   if [ -f /flash/post-flash.sh ]; then
     . /flash/post-flash.sh
   fi
@@ -99,6 +103,33 @@ cat >"$PAYLOAD/expected" <<'EOF'
 printf "bird-init step=done\n" >/dev/kmsg || :
 EOF
 diff -u "$PAYLOAD/expected" "$PAYLOAD/actual"
+
+# Run the production disk selection against a fake block device and blkid.
+sed -n '/^check_disks() {/,/^}/p' "$PAYLOAD/init" |
+    sed -e 's|\[ -b /dev/mmcblk0p1 \]|[ "$PRESENT" = yes ]|' \
+        -e 's|/usr/sbin/blkid |identify |' >"$PAYLOAD/disks"
+. "$PAYLOAD/disks"
+identify() {
+    echo "$*" >>"$PAYLOAD/identify"
+    echo "$LABEL"
+    return "$STATUS"
+}
+fsck_mock() { echo "$1" >"$PAYLOAD/target"; }
+check_target() {
+    PRESENT=$1 LABEL=$2 STATUS=$3 boot=LABEL=BIRD disk=$4 RUN_FSCK_DISKS=$5
+    : >"$PAYLOAD/identify"
+    check_disks
+    [ "$(cat "$PAYLOAD/target")" = "$6" ] && [ "$boot" = "$7" ] &&
+        [ "$BIRD_BOOT_TYPE" = "$8" ] || fail 'unexpected fsck or flash target'
+    [ "$(cat "$PAYLOAD/identify")" = "$9" ] || fail 'unexpected partition probe'
+}
+fixed='-p -n vfat -s LABEL -o value /dev/mmcblk0p1'
+check_target yes BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' /dev/mmcblk0p1' /dev/mmcblk0p1 vfat "$fixed"
+check_target yes OTHER 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' LABEL=BIRD' LABEL=BIRD '' "$fixed"
+check_target yes BIRD 2 FILE=BIRD-STORAGE ' LABEL=BIRD' ' LABEL=BIRD' LABEL=BIRD '' "$fixed"
+check_target no BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' LABEL=BIRD' LABEL=BIRD '' ''
+check_target yes BIRD 0 LABEL=DATA ' LABEL=BIRD LABEL=DATA' ' LABEL=BIRD LABEL=DATA' LABEL=BIRD '' ''
+check_target yes BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD /dev/x' ' LABEL=BIRD /dev/x' LABEL=BIRD '' ''
 
 # Exercise the generated recovery function with private input fixtures.
 mkdir "$PAYLOAD/input"

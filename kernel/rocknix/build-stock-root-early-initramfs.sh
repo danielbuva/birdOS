@@ -275,6 +275,25 @@ awk '
 	}
 	# Only the second console clear, immediately before hidecursor, is needed.
 	$0 == "clear >/dev/console" && !cleared++ { next }
+	# The generic label resolver probes every card partition. Validate
+	# the fixed TF1 slot first and keep the same fsck flags and retries.
+	$0 == "check_disks() {" {
+		print
+		print "  BIRD_BOOT_TYPE="
+		print "  if [ \"$boot\" = LABEL=BIRD ] && [ \"$disk\" = FILE=BIRD-STORAGE ] &&"
+		print "     [ \"$RUN_FSCK_DISKS\" = \" LABEL=BIRD\" ] && [ -b /dev/mmcblk0p1 ] &&"
+		print "     BIRD_LABEL=$(/usr/sbin/blkid -p -n vfat -s LABEL -o value /dev/mmcblk0p1 2>/dev/null) &&"
+		print "     [ \"$BIRD_LABEL\" = BIRD ]; then"
+		print "    boot=/dev/mmcblk0p1"
+		print "    RUN_FSCK_DISKS=\" $boot\""
+		print "    BIRD_BOOT_TYPE=vfat"
+		print "  fi"
+		next
+	}
+	$0 == "  mount_part \"$boot\" \"/flash\" \"ro,noatime\"" {
+		print $0 " \"$BIRD_BOOT_TYPE\""
+		next
+	}
 	# The built-in volume rocker is the only volume-key source in the
 	# five-device layout. Keep the original search for a different order,
 	# an attached controller or a failed query. Both recovery keys use it.
@@ -358,6 +377,9 @@ awk '
 	END { if (emitted != 1 || defer) exit 1 }
 ' "$PAYLOAD/init" >"$PAYLOAD/init.ordered" || fail 'could not defer init functions'
 mv "$PAYLOAD/init.ordered" "$PAYLOAD/init"
+[ "$(grep -Fc 'BIRD_LABEL=$(/usr/sbin/blkid -p -n vfat -s LABEL -o value /dev/mmcblk0p1' "$PAYLOAD/init")" = 1 ] &&
+[ "$(grep -Fxc '  mount_part "$boot" "/flash" "ro,noatime" "$BIRD_BOOT_TYPE"' "$PAYLOAD/init")" = 1 ] || \
+	fail 'fixed BIRD device resolution changed'
 [ "$(grep -Fc 'evtest --query /dev/input/event2 EV_KEY "$1"' "$PAYLOAD/init")" = 1 ] || \
 	fail 'fixed volume-key query injection count changed'
 [ "$(grep -Fc 'printf "bird-init step=%s\n" "$BOOT_STEP" >/dev/kmsg || :' "$PAYLOAD/init")" = 1 ] || \
