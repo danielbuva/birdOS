@@ -40,6 +40,8 @@ is_key_pressed() {
 }
 check_disks() {
   fsck_mock "$RUN_FSCK_DISKS"
+      /usr/sbin/fsck -T -M -p -a ${RUN_FSCK_DISKS} >/dev/fsck.latest 2>&1
+      FSCK_RET=$?
 }
 mount_flash() {
   mount_part "$boot" "/flash" "ro,noatime"
@@ -230,8 +232,22 @@ printf '/dev/loop1 sysroot/storage ext4 rw 0 0\n/dev/mmcblk0p1 sysroot/flash vfa
 # Run the production disk selection against a fake block device and blkid.
 sed -n '/^check_disks() {/,/^}/p' "$PAYLOAD/init" |
     sed -e 's|\[ -b /dev/mmcblk0p1 \]|[ "$PRESENT" = yes ]|' \
+        -e 's|/proc/mounts|"$PAYLOAD/mount-table"|' \
+        -e 's|\[ -x /usr/sbin/fsck.vfat \]|[ "$CHECKER" = yes ]|' \
+        -e 's|/usr/sbin/fsck.vfat |run_fat |' -e 's|/usr/sbin/fsck |run_stock |' \
+        -e 's|/dev/fsck.latest|"$PAYLOAD/latest"|' \
         -e 's|/usr/sbin/blkid |identify |' >"$PAYLOAD/disks"
 . "$PAYLOAD/disks"
+cat >"$PAYLOAD/mount-table" <<'EOF'
+rootfs / rootfs rw 0 0
+devtmpfs /dev devtmpfs rw 0 0
+proc /proc proc rw 0 0
+sysfs /sys sysfs rw 0 0
+tmpfs /run tmpfs rw 0 0
+EOF
+CHECKER=yes
+run_fat() { echo "fat $*"; return "${FAT_STATUS:-0}"; }
+run_stock() { echo "stock $*"; }
 identify() {
     echo "$*" >>"$PAYLOAD/identify"
     echo "$LABEL"
@@ -245,6 +261,12 @@ check_target() {
     [ "$(cat "$PAYLOAD/target")" = "$6" ] && [ "$boot" = "$7" ] &&
         [ "$BIRD_BOOT_TYPE" = "$8" ] || fail 'unexpected fsck or flash target'
     [ "$(cat "$PAYLOAD/identify")" = "$9" ] || fail 'unexpected partition probe'
+    if [ "$8" = vfat ] && [ "${EXPECT_DIRECT:-yes}" = yes ]; then
+        [ "$(cat "$PAYLOAD/latest")" = 'fat -p -a /dev/mmcblk0p1' ] &&
+            [ "$FSCK_RET" = "${FAT_STATUS:-0}" ] || fail 'FAT arguments or status changed'
+    else
+        [ "$(cat "$PAYLOAD/latest")" = "stock -T -M -p -a$6" ] || fail 'lost mounted-volume safeguard'
+    fi
 }
 fixed='-p -n vfat -s LABEL -o value /dev/mmcblk0p1'
 check_target yes BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' /dev/mmcblk0p1' /dev/mmcblk0p1 vfat "$fixed"
@@ -253,6 +275,15 @@ check_target yes BIRD 2 FILE=BIRD-STORAGE ' LABEL=BIRD' ' LABEL=BIRD' LABEL=BIRD
 check_target no BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' LABEL=BIRD' LABEL=BIRD '' ''
 check_target yes BIRD 0 LABEL=DATA ' LABEL=BIRD LABEL=DATA' ' LABEL=BIRD LABEL=DATA' LABEL=BIRD '' ''
 check_target yes BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD /dev/x' ' LABEL=BIRD /dev/x' LABEL=BIRD '' ''
+set +e
+FAT_STATUS=4 check_target yes BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' /dev/mmcblk0p1' /dev/mmcblk0p1 vfat "$fixed"
+set -e
+EXPECT_DIRECT=no
+CHECKER=no check_target yes BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' /dev/mmcblk0p1' /dev/mmcblk0p1 vfat "$fixed"
+echo '/dev/disk/by-label/BIRD /other vfat ro 0 0' >>"$PAYLOAD/mount-table"
+check_target yes BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' /dev/mmcblk0p1' /dev/mmcblk0p1 vfat "$fixed"
+: >"$PAYLOAD/mount-table"
+check_target yes BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' /dev/mmcblk0p1' /dev/mmcblk0p1 vfat "$fixed"
 
 # Exercise the generated recovery function with private input fixtures.
 mkdir "$PAYLOAD/input"

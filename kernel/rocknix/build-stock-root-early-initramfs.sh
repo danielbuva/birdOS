@@ -287,6 +287,20 @@ awk '
 		print "  fi"
 		next
 	}
+	# The dispatcher re-probes the validated volume. Use its exact FAT
+	# command only before any real volume has been mounted. Recheck on
+	# each retry and retain fsck -M for every other mount layout.
+	$0 == "      /usr/sbin/fsck -T -M -p -a ${RUN_FSCK_DISKS} >/dev/fsck.latest 2>&1" {
+		print "      if [ \"$BIRD_BOOT_TYPE\" = vfat ] && [ \"$RUN_FSCK_DISKS\" = \" /dev/mmcblk0p1\" ] &&"
+		print "         [ -x /usr/sbin/fsck.vfat ] &&"
+		print "         BIRD_MOUNTS=$(awk \047{printf \"%s:%s:%s \", $1, $2, $3}\047 /proc/mounts) &&"
+		print "         [ \"$BIRD_MOUNTS\" = \"rootfs:/:rootfs devtmpfs:/dev:devtmpfs proc:/proc:proc sysfs:/sys:sysfs tmpfs:/run:tmpfs \" ]; then"
+		print "        /usr/sbin/fsck.vfat -p -a /dev/mmcblk0p1 >/dev/fsck.latest 2>&1"
+		print "      else"
+		print "  " $0
+		print "      fi"
+		next
+	}
 	$0 == "  mount_part \"$boot\" \"/flash\" \"ro,noatime\"" {
 		print $0 " \"$BIRD_BOOT_TYPE\""
 		next
@@ -445,6 +459,7 @@ tmpfs /run tmpfs mode=755,size=20%,nr_inodes=800k,nosuid,nodev,strictatime 0 0
 EOF
 mv "$PAYLOAD/init.ordered" "$PAYLOAD/init"
 [ "$(grep -Fc 'BIRD_LABEL=$(/usr/sbin/blkid -p -n vfat -s LABEL -o value /dev/mmcblk0p1' "$PAYLOAD/init")" = 1 ] &&
+[ "$(grep -Fc '/usr/sbin/fsck.vfat -p -a /dev/mmcblk0p1 >/dev/fsck.latest 2>&1' "$PAYLOAD/init")" = 1 ] &&
 [ "$(grep -Fxc '  mount_part "$boot" "/flash" "ro,noatime" "$BIRD_BOOT_TYPE"' "$PAYLOAD/init")" = 1 ] || \
 	fail 'fixed BIRD device resolution changed'
 [ "$(grep -Fc 'evtest --query /dev/input/event2 EV_KEY "$1"' "$PAYLOAD/init")" = 1 ] || \

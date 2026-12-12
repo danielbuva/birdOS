@@ -61,9 +61,17 @@ done
 "$B" mount -t vfat /dev/loop1 /tmp/seed
 "$B" cp -r /seed/. /tmp/seed/
 "$B" umount /tmp/seed
+read -r _ _ before _ </sys/block/loop1/stat
 check_disks
 [ "$FSCK_RET" = 0 ]
 "$B" grep -Fq 'fsck.fat' /dev/fsck.log
+if [ "$DIRECT_FAT" = yes ]; then
+    # The fixture has two 2048-sector tables. The dispatcher reads
+    # another ~2100 sectors. Catch an accidental fallback on clean boots.
+    read -r _ _ after _ </sys/block/loop1/stat
+    [ "$((after - before))" -ge 4096 ]
+    [ "$((after - before))" -lt 5120 ]
+fi
 # Check what this BusyBox actually mounted, including the systemd handoff
 # flags. Linux omits strictatime from /proc/mounts and prints the size in KiB.
 "$B" grep -q '^devtmpfs /dev devtmpfs rw,relatime,' /proc/mounts
@@ -258,6 +266,7 @@ echo "$$" >/run/bird/started
     data.extend(record("bird-early.sh", early, 0o100755))
     data.extend(record("opt/bird/bird-launcher", launcher, 0o100755))
     fixed = b"FIXED=yes\n" if b"BIRD_BOOT_TYPE=" in prefix else b"FIXED=no\n"
+    fixed += b"DIRECT_FAT=yes\n" if b"/usr/sbin/fsck.vfat -p -a " in prefix else b"DIRECT_FAT=no\n"
     data.extend(record("bird-check", prefix + fixed + CHECK, 0o100755))
     data.extend(record("TRAILER!!!"))
     data.extend(bytes(-len(data) % 512))
