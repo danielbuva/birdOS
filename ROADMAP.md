@@ -3714,6 +3714,8 @@ Effort is the size of the prerequisite. No publication is authorized.
 | Production signing, revocation and network OTA | Critical trust / large, medium delivery / large | Operator pin only. Require offline root, rotation quorum, persistent versions, trusted time and independent recovery before enabling network delivery. |
 | [Pack selection](docs/COMPONENTS.md) keeps IDs and dependencies stable | High / medium | Verified 32 supported options from 23 local packs (125,591,552 B). Missing KOReader correctly stops assembly. Supply pinned archive and test activation, removal and retained saves. |
 | Split minimal SYSTEM and first-use providers | High / large | Python is shared by indexing, maintenance and optional providers. Trace shared libraries, firmware and module loading, keep boot dependencies in base and benchmark mounted providers before stripping. Keep browser assembly local and deferred. |
+| [Profile and rename repair](docs/DATA_V1.md) isolate saves and states | High / medium | Fresh-only direct RetroArch profile, collision checks and four offline rename tests. Clean 8 GiB A image verified without keys or games. Check save paths on hardware, provider fallback, sidecar imports and core compatibility before adoption. |
+| Removable libraries, calibration and exports | High / medium | Preserve missing references. Need separate source identity, delayed mount, hot removal and re-index tests. Controller calibration must follow the hardware. Preserve theme sources and settings on update and reset. |
 
 ## Candidate report gate
 

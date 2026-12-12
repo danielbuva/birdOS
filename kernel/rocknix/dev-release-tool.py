@@ -175,6 +175,7 @@ GENERATED_DEVICE_PATHS = {
 KNOWN_STANDALONE_HOST_TESTS = {
     "test-offline.py",
     "test-provision.py",
+    "test-relocate.py",
     "test-storage-seed.py",
     "test-arm64-fixed-xor-transform.py",
     "test-bird-initcall-profile.py",

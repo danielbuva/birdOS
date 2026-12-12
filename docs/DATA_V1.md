@@ -1,0 +1,67 @@
+# Library and state ownership v1
+
+ROCKNIX previously put SRAM next to a ROM and tried to put states
+under ROMS/savestates/<platform>. When the parent was absent, our first
+fresh-card launch wrote Test.state.auto to the small ext4 volume. This
+also makes unrelated games with the same stem share a state. The new
+profile declares ownership at provisioning. No startup scan or launcher
+configuration parser is involved.
+
+| Location | Owner and compatibility |
+| --- | --- |
+| ROMS/<system>/, ROMS/bios/, ROMS/Ports/ | User content. Preserve exact filenames and sidecars. Use the existing [library aliases](LIBRARY_INDEX.md) only on import. No MUOS folder required on new media. |
+| MEDIA/LISTEN, MEDIA/READ, MEDIA/WATCH | User music, books and video. Preserve position metadata with the profile. |
+| Saves/<ROM-relative path>/ | User SRAM and related files. The final directory includes the ROM extension. Share only across providers with a compatible format. |
+| States/<core>/<ROM-relative path>/ | User snapshots. Never implicitly import into another core or an incompatible serialization version. Keep old files on core removal. |
+| ROMS/screenshots/ | User captures. The fixed RetroArch default points here. |
+| Bird/state/save-profile | Exact bird-saves-v1 line on new media opts the direct RetroArch path into Saves and States. Absent means preserve the legacy path, unknown version stops that launch. |
+| Bird/state/favorites.txt and recent.txt | UTF-8 absolute application paths, one per line. Recent is one entry. Match the full path. Preserve unavailable Favorites when editing. |
+| Bird/state/battery-policy | User power preferences in their existing provider format. Keep separate from live capacity and unit calibration. |
+| Bird/state/library.catalog and Bird/library/ | Derived catalog v1 and index-state.json v1. A schema, generator or identity mismatch triggers rebuild in the background. Preserve moves.tsv and keep-layout. |
+| Bird/runtime/<release>/ | Replaceable SYSTEM and optional pack inventory v1. Only reclaim verified, accepted predecessors. The sibling storage.ext4 on A is irreplaceable. |
+| Bird/Themes/ and Bird/Config/ | Reserved user sources and portable exports. Never modify during an update. Runtime themes remain built into each launcher. No dynamic theme or config loading. |
+| STORAGE .config/, remappings/, .local/ | User settings, controller overrides, application data, system.cfg and its backup. Retain unknown keys and files. Fixed suspend and swap policy is managed. No user-editable second settings authority. |
+| STORAGE .cache/ | Classify by producer. Regenerate shader and tuple caches on incompatibility. Preserve USB host identity separately on backup. Never discard the entire tree. |
+| Bird/dev/, Bird/log/, /run/bird/ | Owner-authorized development access, diagnostics and temporary launch state respectively. UI and frame resume are session-only and rejected on mismatch. |
+| Raw SPL and unit calibration | Device-owned. Keep out of user exports. Check SID and record version before use. Run full detection on a miss or transfer. |
+
+The layout marker and seed .bird-storage are independent revision 1
+contracts. The signed update binds the writable schema and pack epoch.
+Provider files without an internal schema retain their existing syntax
+under that epoch. An incompatible release needs a copy-based migration,
+verified free space and a separately tested rollback before activation.
+Keep controller mappings portable by input identity. Bind any analog
+calibration to its specific controller. Never use a card serial or an
+SD speed result as a handheld identity.
+
+## Offline rename repair
+
+Use the exact old and new relative paths on an exclusively mounted DATA
+volume with a verified backup. Confirm the actual move first. The tool
+does not identify games by basename or guess whether a missing title
+has been replaced. For example, after moving a file into a subfolder:
+
+```sh
+python3 kernel/rocknix/provision/relocate.py "$DATA" GB/Old.gb GB/Folder/New.gb
+python3 kernel/rocknix/provision/relocate.py "$DATA" GB/Old.gb GB/Folder/New.gb --apply
+python3 bird-library-index.py --no-normalize --force "$DATA"
+```
+
+The first invocation previews changes. The second copies recognized
+save and state files, checks hashes, then atomically replaces each
+affected list. A repeat continues after interruption. Both source and
+destination present, wrong schema, cross-system moves, a conflicting
+save or an unrecognized layout stop the operation. Keep originals
+until actual load and save are proven. Recover from the backup after
+filesystem damage. Never infer moves from an absent second card.
+
+Direct RetroArch is the first profile consumer. The full ROCKNIX
+wrapper and standalone providers still own their native paths. Keep
+ROMS/savestates for that wrapper. A setting that changes routing can
+therefore expose a different state. Do not opt existing cards into
+this profile by writing a marker. Import former ext4 and adjacent
+saves only with confirmed ownership, a backup and provider testing.
+Second-card ingestion, per-core serialization compatibility, provider
+parity and theme export remain open. Reserve a separate source
+namespace for removable libraries, mounted after first frame, with
+no automatic deletion on removal.
