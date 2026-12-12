@@ -188,18 +188,22 @@ run_runtime_verifier() (
 	BIRD_DATA_MOUNT=$TMP/mounted-data
 	BIRD_SYSTEM_REL=Bird/runtime/dev-current/ROCKNIX-SYSTEM
 	BIRD_STORAGE_REL=MUOS/runtime/ROCKNIX-STORAGE
-	BIRD_LOADER_SELECTED=dev-current
-	export BIRD_HOST_TEST_MODE BIRD_FLASH_ROOT BIRD_DATA_DEVICE \
-		BIRD_DATA_MOUNT BIRD_SYSTEM_REL BIRD_STORAGE_REL BIRD_LOADER_SELECTED
+	BIRD_LOADER_FLASH=$FLASH
+	BIRD_LOADER_CMDLINE=$CMDLINE
+	BIRD_LOADER_RELEASE=dev-current
+	BIRD_LOADER_BUSYBOX=
 	mount() { printf 'mount %s\n' "$*" >>"$TMP/mount.log"; }
 	umount() { printf 'umount %s\n' "$*" >>"$TMP/mount.log"; }
 	sync() { return 0; }
+	error() { printf '%s\n' "$2" >"$TMP/runtime-failure.log"; return 1; }
 	ln -s "$TMP/data/Bird" "$BIRD_DATA_MOUNT/Bird"
 	ln -s "$TMP/data/MUOS" "$BIRD_DATA_MOUNT/MUOS"
-	bird_loader_sha256() { printf 'sha %s\n' "$#" >>"$TMP/hash.log"; host_sha256 "$@"; }
-	bird_loader_bytes() { host_bytes "$@"; }
-	bird_loader_fail() { printf '%s\n' "$1" >"$TMP/runtime-failure.log"; return 1; }
-	. "$FLASH/bird-releases/dev-current/post-flash.sh"
+	sha256sum() {
+		printf 'sha %s\n' "$#" >>"$TMP/hash.log"
+		if [ "${DROP_BATCH:-0}" = 1 ] && [ "$#" -gt 1 ]; then return 1; fi
+		shasum -a 256 "$@"
+	}
+	. "$LOADER"
 )
 
 for MODE in stock source builtin single sync changed fixed irq irqlz4 noraid6 deferredwifi fixedxor; do
@@ -209,8 +213,8 @@ for MODE in stock source builtin single sync changed fixed irq irqlz4 noraid6 de
 		printf 'valid %s manifest failed initramfs runtime verification\n' "$MODE" >&2
 		exit 1
 	}
-	# A healthy release is hashed in one process: the manifest, then all files.
-	[ "$(cat "$TMP/hash.log")" = "$(printf 'sha 1\nsha 3')" ] || {
+	# Manifest and hook once each, then one batch for all other files.
+	[ "$(cat "$TMP/hash.log")" = "$(printf 'sha 1\nsha 1\nsha 2')" ] || {
 		printf 'valid %s release was not verified in one pass\n' "$MODE" >&2
 		exit 1
 	}
@@ -222,6 +226,36 @@ for MODE in unknown duplicate mixed missing; do
 		exit 1
 	fi
 done
+
+for DAMAGE in manifest hook duplicate-file batch; do
+	write_runtime_manifest stock
+	DROP_BATCH=0
+	case "$DAMAGE" in
+		manifest) printf '\n' >>"$MANIFEST"; EXPECTED='release manifest does not match' ;;
+		hook) printf '# damaged\n' >>"$RELEASE_ROOT/post-flash.sh"; EXPECTED='versioned boot hook size mismatch' ;;
+		duplicate-file)
+			cp "$RELEASE_ROOT/mount-storage.sh" "$RELEASE_ROOT/bird/extra"
+			for index in 1 2; do
+				printf 'file\tbird/extra\t755\t%s\t%s\n' "$(host_bytes "$RELEASE_ROOT/bird/extra")" \
+					"$(host_sha256 "$RELEASE_ROOT/bird/extra")" >>"$MANIFEST"
+			done
+			host_sha256 "$MANIFEST" >"$RELEASE_ROOT/.complete"
+			EXPECTED='manifest or required release structure invalid' ;;
+		batch) DROP_BATCH=1; EXPECTED='runtime batch verification failed' ;;
+	esac
+	: >"$TMP/mount.log"
+	: >"$TMP/runtime-failure.log"
+	if run_runtime_verifier; then
+		printf 'unexpectedly accepted %s damage\n' "$DAMAGE" >&2
+		exit 1
+	fi
+	grep -Fq "$EXPECTED" "$TMP/runtime-failure.log"
+	if grep -Fq 'mount --bind' "$TMP/mount.log"; then
+		printf 'exposed release after %s damage\n' "$DAMAGE" >&2
+		exit 1
+	fi
+done
+DROP_BATCH=0
 
 # A sealed manifest can outlive a lost or damaged card file. Preserve the
 # exact failing path in the persistent loader reason, and unwind storage

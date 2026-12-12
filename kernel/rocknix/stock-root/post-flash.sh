@@ -100,25 +100,18 @@ verify_release_runtime() {
 	BIRD_VERIFY_FAILURE='manifest or required release structure invalid'
 	RELEASE_ROOT=$BIRD_RELEASES_ROOT/$BIRD_RELEASE
 	RELEASE_MANIFEST=$RELEASE_ROOT/deploy-manifest.tsv
-	RELEASE_COMPLETE=$RELEASE_ROOT/.complete
-	RUNTIME_RECORDS=/tmp/bird-release-runtime.$$
-	TAB=$(printf '\t')
-
+	# The loader checked .complete, the manifest digest and the hook before
+	# sourcing us. /flash stays read-only through the binds. Require the same
+	# release and hook record, then hash only the remaining runtime files.
+	[ "${BIRD_LOADER_MANIFEST:-}" = "$RELEASE_MANIFEST" ] &&
+	[ "${BIRD_LOADER_HOOK:-}" = "$RELEASE_ROOT/post-flash.sh" ] &&
 	[ -d "$RELEASE_ROOT/bird" ] &&
-	[ -f "$RELEASE_ROOT/post-flash.sh" ] &&
-	[ -f "$RELEASE_ROOT/mount-storage.sh" ] &&
-	[ -f "$RELEASE_MANIFEST" ] &&
-	[ -s "$RELEASE_COMPLETE" ] || return 1
-	EXPECTED_MANIFEST_SHA=$(cat "$RELEASE_COMPLETE" 2>/dev/null || printf '')
-	case "$EXPECTED_MANIFEST_SHA" in *[!0-9a-f]*|'') return 1 ;; esac
-	[ "${#EXPECTED_MANIFEST_SHA}" -eq 64 ] || return 1
-	[ "$(sha256_file "$RELEASE_MANIFEST")" = "$EXPECTED_MANIFEST_SHA" ] || \
-		return 1
+	[ -f "$RELEASE_ROOT/mount-storage.sh" ] || return 1
 
-	# The completion digest is co-located transactional evidence, not an
-	# authenticity signature.  Parse its complete inventory and re-hash every
-	# file the initramfs will source or expose through the two release binds.
-	awk -F '\t' -v expected="$BIRD_RELEASE" '
+	# Build all three ordered lists during the schema pass. No temporary
+	# inventory or additional awk processes on the successful path.
+	RUNTIME_BATCH=$(awk -F '\t' -v expected="$BIRD_RELEASE" -v root="$RELEASE_ROOT" \
+		-v hook_bytes="$BIRD_LOADER_HOOK_ACTUAL_BYTES" -v hook_sha="$BIRD_LOADER_HOOK_ACTUAL_SHA" '
 		BEGIN {
 			required_input["KERNEL"] = 1
 			required_input["dtb.img"] = 1
@@ -204,11 +197,16 @@ verify_release_runtime() {
 				if (device_contract_file++) exit 1
 				device_contract_file_digest = $5
 			}
-			if ($2 == "post-flash.sh" || $2 == "mount-storage.sh" ||
-			    index($2, "bird/") == 1) {
-				print $2 "\t" $3 "\t" $4 "\t" $5
+			if (seen_file[$2]++) exit 1
+			if ($2 == "post-flash.sh") {
+				if (("b" $4) != ("b" hook_bytes) || ("h" $5) != ("h" hook_sha)) exit 1
+				hook++
+			} else if ($2 == "mount-storage.sh" || index($2, "bird/") == 1) {
+				print root "/" $2
+				sizes = sizes sep $4
+				hashes = hashes sep $5
+				sep = "\n"
 				runtime++
-				if ($2 == "post-flash.sh") hook++
 				if ($2 == "mount-storage.sh") storage_hook++
 				if (index($2, "bird/") == 1) bird++
 			}
@@ -227,48 +225,43 @@ verify_release_runtime() {
 			    inputs != 14 + optional_inputs || optional_inputs > 1 ||
 			    files < 1 || runtime < 1 || hook != 1 ||
 			    storage_hook != 1 || bird < 1) exit 1
+			printf "|%s|%s\n", sizes, hashes
 		}
-	' "$RELEASE_MANIFEST" >"$RUNTIME_RECORDS" || {
-		rm -f "$RUNTIME_RECORDS"
-		return 1
-	}
+	' "$RELEASE_MANIFEST") || return 1
 
-	# Hash every file with one process each for size and digest. Forking a
-	# pipeline per file instead dominated storage readiness. The manifest
-	# grammar above excludes spaces and glob characters, so the list splits
-	# exactly. Anything but a full match takes the per-file loop below, which
-	# names the file at fault.
-	RUNTIME_FILES=$(awk -F '\t' -v root="$RELEASE_ROOT" \
-		'{ print root "/" $1 }' "$RUNTIME_RECORDS")
-	if [ "$(bytes_file $RUNTIME_FILES 2>/dev/null)" = \
-			"$(awk -F '\t' '{ print $3 }' "$RUNTIME_RECORDS")" ] &&
-		[ "$(sha256_file $RUNTIME_FILES 2>/dev/null)" = \
-			"$(awk -F '\t' '{ print $4 }' "$RUNTIME_RECORDS")" ]; then
-		rm -f "$RUNTIME_RECORDS"
+	# Paths and digests cannot contain pipes, whitespace or glob characters.
+	# Compare the complete ordered lists, including their line counts.
+	RUNTIME_FILES=${RUNTIME_BATCH%%|*}
+	RUNTIME_EXPECTED=${RUNTIME_BATCH#*|}
+	[ -n "$RUNTIME_FILES" ] && [ "$RUNTIME_EXPECTED" != "$RUNTIME_BATCH" ] || return 1
+	if ACTUAL_BYTES=$(bytes_file $RUNTIME_FILES 2>/dev/null) &&
+		[ "$ACTUAL_BYTES" = "${RUNTIME_EXPECTED%%|*}" ] &&
+		ACTUAL_SHA=$(sha256_file $RUNTIME_FILES 2>/dev/null) &&
+		[ "$ACTUAL_SHA" = "${RUNTIME_EXPECTED#*|}" ]; then
 		return 0
 	fi
 
-	while IFS="$TAB" read -r RELATIVE MODE BYTES HASH; do
+	# A failed batch always stops boot. Re-read only for a precise diagnostic.
+	BIRD_VERIFY_FAILURE='runtime batch verification failed'
+	TAB=$(printf '\t')
+	while IFS="$TAB" read -r KIND RELATIVE MODE BYTES HASH; do
+		case "$KIND:$RELATIVE" in file:mount-storage.sh|file:bird/*) ;; *) continue ;; esac
 		TARGET=$RELEASE_ROOT/$RELATIVE
 		[ -f "$TARGET" ] || {
 			BIRD_VERIFY_FAILURE="missing runtime file: $RELATIVE"
-			rm -f "$RUNTIME_RECORDS"
 			return 1
 		}
 		ACTUAL_BYTES=$(bytes_file "$TARGET" 2>/dev/null || printf invalid)
 		[ "$ACTUAL_BYTES" = "$BYTES" ] || {
 			BIRD_VERIFY_FAILURE="runtime size mismatch: $RELATIVE expected=$BYTES actual=$ACTUAL_BYTES"
-			rm -f "$RUNTIME_RECORDS"
 			return 1
 		}
 		[ "$(sha256_file "$TARGET")" = "$HASH" ] || {
 			BIRD_VERIFY_FAILURE="runtime checksum mismatch: $RELATIVE"
-			rm -f "$RUNTIME_RECORDS"
 			return 1
 		}
-	done <"$RUNTIME_RECORDS"
-	rm -f "$RUNTIME_RECORDS"
-	return 0
+	done <"$RELEASE_MANIFEST"
+	return 1
 }
 
 # The immutable release loader has already selected and verified this hook.
