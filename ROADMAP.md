@@ -2854,6 +2854,33 @@ did not overlap. Nearly 28 ms of the 32 ms counter-to-menu difference
 preceded Linux and cannot be attributed to this change. A cold power
 button measurement and canonical acceptance remain open.
 
+**First mounts.** BusyBox used the stock mount options from the generated
+fstab before starting the FIFO helper. In `be8e579` that helper mounts
+devtmpfs, proc, sysfs and tmpfs before creating the FIFO. This saves one
+process before input. The builder checks the four entries against ROCKNIX.
+On failure the helper unwinds its mounts and PID 1 uses the fstab path.
+QEMU covered success, failure on the last mount, failure creating the FIFO
+and a missing helper. Each boot had exactly one of each mount and a mode
+0600 FIFO. The matched release overlay grew 264 bytes.
+
+Same card, kernel and `083426` base, 20 USB warm boots per development
+manifest with `bird-bench.py boot -n 20 --settle 13 --clock`. Only the early
+overlay changed. All 40 boot IDs were distinct, with no failed units or
+autostart steps. Times are medians in ms.
+
+| Milestone or interval | `8335292` | `be8e579` |
+| --- | ---: | ---: |
+| PID 1 to first boot step | 20.43 | 18.46 |
+| Linux to launcher | 218.5 | 216.5 |
+| Linux to input | 219 | 218 |
+| Linux to usable menu | 221 | 220 |
+| Linux to storage | 1621.5 | 1624 |
+| Linux to application | 5175 | 5170 |
+
+The usable ranges overlap (217–224 and 213–222 ms). The 1 ms shift
+is small relative to boot variation. Repeat with cold starts before
+claiming a power-button improvement.
+
 **Native menu base.** The panel fill used to cover the divider before
 painting it again. The two fills now meet at the edge. The packed backdrop
 uses one shared loop with paired loads and continuous full-width bands.
