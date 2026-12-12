@@ -7,9 +7,11 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
 import offline as u
+import components
 
 
 def put(root, name, data):
@@ -85,6 +87,29 @@ class Update(unittest.TestCase):
         self.assertNotIn("music", new["options"])
         self.assertEqual(u.resolve([]), ([], []))
         self.assertRaises(ValueError, u.resolve, ["hdmi"])
+
+    def test_pack_assembly(self):
+        src = self.bundle/"runtime/packs"
+        out = self.bundle/"new"
+        pack = src/"core-gambatte.birdpack"
+        size, digest = u.record(pack)
+        entry = dict(file=pack.name, bytes=size, sha256=digest, files=1)
+        manifest = dict(schema=1, release="v2", packs={"core-gambatte":entry})
+        put(src, "packs-manifest.json", u.encode(manifest))
+        with self.assertRaisesRegex(ValueError, "missing packs"):
+            components.assemble(src, out, "v2", ["music"])
+        self.assertRaises(ValueError, components.assemble, src, out, "v1", ["sys-gb"])
+        header = "birdpack\t1\nid\tcore-gambatte\nrelease\tv2\nusr/a\t2\t" + "a"*64
+        with patch("components.subprocess.check_output", return_value=header.replace("v2", "v1")):
+            self.assertRaises(ValueError, components.assemble, src, out, "v2", ["sys-gb"])
+        self.assertFalse(out.exists())
+        with patch("components.subprocess.check_output", return_value=header):
+            plan = components.assemble(src, out, "v2", ["sys-gb", "sys-gb"])
+        self.assertEqual(plan["packs"], ["core-gambatte"])
+        self.assertEqual(json.loads((out/"components.json").read_bytes()), plan)
+        pack.write_bytes(b"x"*size)
+        with self.assertRaisesRegex(ValueError, "damaged pack"):
+            components.assemble(src, self.bundle/"bad", "v2", ["sys-gb"])
 
     def test_space(self):
         for volume in (self.flash, self.data):

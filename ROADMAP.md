@@ -3712,6 +3712,8 @@ Effort is the size of the prerequisite. No publication is authorized.
 | Preserve unavailable Favorites v1 paths across edits | High / small | Exact-path merge tested on missing content, duplicate names and interrupted read. Both launchers built. Verify on a changing library and after a game return. |
 | [Offline update](docs/OFFLINE_UPDATE.md) with a signed transition and one selector | Critical / medium | Eight fault tests and disposable A lab → lab2 activation and retirement passed with a 414,867,456 B SYSTEM. Verify on spare and cut power on sacrificial media. No public trust root. |
 | Production signing, revocation and network OTA | Critical trust / large, medium delivery / large | Operator pin only. Require offline root, rotation quorum, persistent versions, trusted time and independent recovery before enabling network delivery. |
+| [Pack selection](docs/COMPONENTS.md) keeps IDs and dependencies stable | High / medium | Verified 32 supported options from 23 local packs (125,591,552 B). Missing KOReader correctly stops assembly. Supply pinned archive and test activation, removal and retained saves. |
+| Split minimal SYSTEM and first-use providers | High / large | Python is shared by indexing, maintenance and optional providers. Trace shared libraries, firmware and module loading, keep boot dependencies in base and benchmark mounted providers before stripping. Keep browser assembly local and deferred. |
 
 ## Candidate report gate
 

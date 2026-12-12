@@ -1,6 +1,11 @@
 """Resolve existing configurator IDs once during offline installation."""
+import argparse
+import hashlib
 import json
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 
 CATALOG = Path(__file__).resolve().parents[3] / "site/catalog.json"
 
@@ -28,3 +33,60 @@ def resolve(options):
     if not packs <= catalog["packs"].keys():
         raise ValueError("unknown component")
     return sorted(selected), sorted(packs)
+
+
+def assemble(source, output, release, options):
+    """Build a new immutable selection from a trusted local builder manifest."""
+    manifest = json.loads((source/"packs-manifest.json").read_bytes())
+    if manifest["schema"] != 1 or manifest["release"] != release:
+        raise ValueError("pack build does not match release")
+    selected, packs = resolve(options)
+    missing = set(packs) - manifest["packs"].keys()
+    if missing:
+        raise ValueError(f"missing packs: {sorted(missing)}")
+    if output.exists() or output.is_symlink():
+        raise ValueError("use a new selection directory")
+    with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
+        tree = Path(tmp)/"selection"
+        (tree/"packs").mkdir(parents=True)
+        owners = {}
+        for name in packs:
+            entry = manifest["packs"][name]
+            filename = name+".birdpack"
+            file = source/filename
+            if (entry["file"] != filename or file.is_symlink() or not file.is_file()
+                    or file.stat().st_size != entry["bytes"]):
+                raise ValueError(f"missing or truncated {name}")
+            target = tree/"packs"/filename
+            shutil.copyfile(file, target)
+            h = hashlib.sha256()
+            with target.open("rb") as f:
+                for block in iter(lambda: f.read(1 << 20), b""):
+                    h.update(block)
+            if h.hexdigest() != entry["sha256"]:
+                raise ValueError(f"damaged pack {name}")
+            rows = subprocess.check_output(["unsquashfs", "-cat", target, "pack.tsv"],
+                                           text=True).splitlines()
+            if (rows[:3] != ["birdpack\t1", "id\t"+name, "release\t"+release]
+                    or len(rows) != 3 + entry["files"]):
+                raise ValueError("incompatible pack header")
+            for row in rows[3:]:
+                path, size, digest = row.split("\t")
+                if path.startswith("/") or set(path.split("/")) & {"", ".", ".."}:
+                    raise ValueError("invalid component path")
+                if owners.setdefault(path, (size, digest)) != (size, digest):
+                    raise ValueError(f"conflicting providers for {path}")
+        plan = dict(schema=1, release=release, options=selected, packs=packs)
+        (tree/"components.json").write_text(json.dumps(plan, sort_keys=True)+"\n")
+        tree.rename(output)
+        return plan
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("release")
+    parser.add_argument("options", nargs="*")
+    args = parser.parse_args()
+    print(json.dumps(assemble(args.source, args.output, args.release, args.options)))
