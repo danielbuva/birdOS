@@ -303,9 +303,10 @@ python3 kernel/rocknix/trim/check-release-boot.py "$IMAGE" "$OUTPUT"
 This runs the packaged init through launcher dispatch with the embedded
 BusyBox in QEMU. It substitutes a panel, gamepad driver directory and
 launcher to check the mounts, brightness, watchdog PID, startup FIFO and
-launcher PID. It then checks all three release binds, changes one byte
-in a temporary copy and requires
-the loader to unwind and name the damaged file. Both the `034013` and
+launcher PID. It checks the fixed command line, fsck selection and
+read-only mount request, then calls the packaged `mount_flash`. After
+checking all three release binds it changes one byte in a temporary
+copy and requires the loader to unwind and name the damaged file. Both the `034013` and
 `041322` packages passed. The test substitutes mounted directory trees
 and image placeholders for the SD card. It ends before switch_root and
 cannot verify display output, input, card activation, device timing or USB.

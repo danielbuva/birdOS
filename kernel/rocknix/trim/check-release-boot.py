@@ -19,6 +19,15 @@ record = runpy.run_path(str(Path(__file__).with_name("test-lean-initramfs.py")))
 CHECK = b"""
 set -e
 B=/usr/bin/busybox
+[ "$boot" = LABEL=BIRD ]
+[ "$disk" = FILE=BIRD-STORAGE ]
+[ "$QUIET" = yes ]
+[ "$RUN_FSCK" = yes ]
+[ "$RUN_FSCK_DISKS" = " LABEL=BIRD" ]
+mount_part() {
+    [ "$*" = "LABEL=BIRD /flash ro,noatime" ] || exit 1
+    : >/tmp/flash-requested
+}
 for point in /dev /proc /sys /run; do
     "$B" mountpoint -q "$point"
 done
@@ -46,7 +55,8 @@ umount() {
     fi
 }
 error() { return 1; }
-. /bird-release-loader.sh
+mount_flash
+[ -f /tmp/flash-requested ]
 [ -s /flash/bird/bird-launcher ]
 [ -s /flash/mount-storage.sh ]
 [ -s /flash/SYSTEM ]
@@ -88,9 +98,10 @@ def make_overlay(root):
             files[f"{base}/{path.relative_to(card)}"] = path.read_bytes()
     dirs = {"flash/bird"} | {str(p) for name in files for p in Path(name).parents if p != Path(".")}
     overlay = card / "bird-initramfs.cpio.gz"
-    # Start with the actual PID 1 code up to and including launcher dispatch.
+    # Run the packaged PID 1 code through command-line parsing. Stop before
+    # recovery and disk operations that require the physical SD controller.
     # QEMU lacks the panel and gamepad. Substitute their sysfs paths only.
-    prefix, _ = extract(overlay, "init").split(b"/bird-early.sh start\n")
+    prefix, _ = extract(overlay, "init").split(b"# main boot sequence\n")
     early = extract(overlay, "bird-early.sh").replace(
         b"/sys/class/backlight/backlight", b"/test-panel").replace(
         b"/sys/bus/platform/drivers/rocknix-singleadc-joypad", b"/test-pad")
@@ -111,7 +122,7 @@ echo "$$" >/run/bird/started
     data.extend(record("test-panel/bl_power", b"4\n"))
     data.extend(record("bird-early.sh", early, 0o100755))
     data.extend(record("opt/bird/bird-launcher", launcher, 0o100755))
-    data.extend(record("bird-check", prefix + b"/bird-early.sh start\n" + CHECK, 0o100755))
+    data.extend(record("bird-check", prefix + CHECK, 0o100755))
     data.extend(record("TRAILER!!!"))
     data.extend(bytes(-len(data) % 512))
     return release, data
@@ -129,6 +140,7 @@ if __name__ == "__main__":
         subprocess.run(["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
                         "-m", "512", "-smp", "2", "-nodefaults", "-nographic",
                         "-nic", "none", "-kernel", str(args.image), "-initrd", str(overlay),
-                        "-append", f"rdinit=/bird-check panic=0 bird_release={release}"],
+                        "-append", "rdinit=/bird-check panic=0 boot=LABEL=BIRD disk=FILE=BIRD-STORAGE "
+                                   f"quiet bird_release={release}"],
                        check=True, timeout=15, stdin=subprocess.DEVNULL)
     print(f"ok - {release} dispatched the launcher, bound the verified runtime and rejected same-size damage in QEMU")

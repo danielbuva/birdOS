@@ -2812,6 +2812,25 @@ seconds after the menu still waited 3859 ms for application readiness,
 zero for storage. One first-launch check took 2488 ms to the KMS log and
 627 ms to return. State and selection were restored.
 
+**Before the first input sample.** Stock init created each mountpoint
+separately and looked up an identifier for templated mount paths. The
+overlay now carries the nine directories. Only debugging and paths with
+`@UID@` request the identifier. PID 1 dispatches the launcher after
+1,481 bytes of script instead of 34,573 and parses the remaining boot
+functions while the menu starts. In three paired Tier 1 QEMU boots,
+system-wide task creation through dispatch fell from 28/27/27 to
+12/12/12. The guest uses a stand-in launcher and panel.
+
+The launcher previously installed watches before opening the gamepad
+and framebuffer to avoid losing creation events. Ready devices now skip
+six syscalls. A miss costs one extra open per missing node and still
+rechecks after watch registration. A fresh `/run` also skips two
+checkpoint opens. Content returns retain both reads. Against the
+previous local build, the early ELF shrank by 7,984 bytes, the compressed
+overlay by 3,352 bytes and the final-root ELF grew by 112 bytes. Compare
+launcher start, input ready and usable times on the same card and kernel.
+Check reconnect, delayed input and exact selection on return.
+
 **Next hardware gate.** USB did not return after ejecting the staged
 `041322` release. Its boot prefix matched the preflight capture, and the
 installed 1 MiB bootloader matched the recovery copy before staging.
