@@ -11,7 +11,7 @@ directory trims it to what the RG34XX-SP has and birdOS uses.
 |---|---:|---:|---:|---:|
 | Accepted fixed-XOR kernel | 30,926,856 | 17,564,725 | | |
 | Tier 1 + pruned, uncompressed embedded initramfs, USB host built in | 22,374,408 | 11,807,261 | −5.76 MB (−32.8%) | ~264 ms, plus no gunzip |
-| **Same, USB host as modules (current tier 1)** | 21,573,640 | 11,359,848 | −6.20 MB (−35.3%) | ~285 ms, plus no gunzip |
+| Same, USB host as modules | 21,573,640 | 11,359,848 | −6.20 MB (−35.3%) | ~285 ms, plus no gunzip |
 | Tier 2 (tier 1 + no USB host, no Bluetooth; gzip initramfs) | 18,690,056 | 11,220,513 | −6.34 MB (−36.1%) | ~291 ms |
 
 The first row is the cloud rebuild of the accepted config: same Image byte
@@ -27,11 +27,9 @@ measurement, not yet measured on the source kernel); moving Wi-Fi to modules
 saved another 0.79 MB; dropping relocation saved 18 KB and the boot-time
 relocation pass; moving USB host to modules saved another 0.45 MB.
 
-**Recommended first device candidate: tier 1 + pruned, uncompressed
-initramfs** (the bold row, `KERNEL-trim1-usbmod.lz4`). It is within 0.14 MB of
-tier 2 without dropping any feature: tier 2's remaining lead is mostly the USB
-core and MUSB host code that stay built in (below) and the other boards'
-panel firmware.
+Tier 1 keeps USB host and Bluetooth. The [local Tier 1 builds](#building)
+also use fixed UART types and a smaller embedded initramfs. The release
+hashes come from the pinned local toolchain.
 
 ## What each piece removes
 
@@ -69,7 +67,9 @@ panel firmware.
   tar-update path) and rocknix-splash (Bird's init stubs `load_splash`). Kept
   entries are copied byte for byte, so the output SHA-256 is fixed:
   `49d3e90b…d6101925`, 7,474,688 → 5,459,456 bytes.
-- `EMBEDDED_INITRAMFS_COMPRESSION=none` stores that archive raw in the Image.
+- [`make-lean-initramfs.py`](make-lean-initramfs.py) removes eight further
+  entries from the exact pruned archive before the kernel links it.
+  `EMBEDDED_INITRAMFS_COMPRESSION=none` stores the archive raw in the Image.
 
 Kept on purpose: display (sun4i DRM, DE33, panel-mipi, PWM backlight),
 **HDMI** (see below), input (built-in joypad, gpio-keys, evdev, uinput),
@@ -102,23 +102,35 @@ needs a userspace check first.
 
 ## Building
 
-The optional canonical Tier 1 build uses the pruned, uncompressed embedded
-initramfs and fixed 16550A UARTs. Run the kernel build twice with separate
-`OUTPUT` directories ending in `-a` and `-b` and compare `Image`,
-`modules.tar.xz`, `rocknix-singleadc-joypad.ko`, the DTB and `parity.tsv`.
+Use fresh outputs for the two Tier 1 builds. The source builder clears
+each output's `build/` directory. Keep earlier builds available until
+the comparison and physical gates pass.
 
 ```sh
-FIXED_DW_UART=1 FIXED_XOR=1 DEFER_WIFI_PRESCAN_POWERUP=1 SKIP_RAID6_BENCHMARK=1 \
-IRQ_GPIO_BUTTONS=1 FIXED_GPIO_FASTPATH=1 CHANGED_INPUT_SYNC=1 \
-SINGLE_INPUT_SYNC=1 SINGLE_GPIO_READ=1 BUILTIN_JOYPAD=1 \
-TRIM_TIER=1 PRUNE_EMBEDDED_INITRAMFS=1 EMBEDDED_INITRAMFS_COMPRESSION=none \
-SHIPPING_KERNEL="$PWD/kernel/work/rocknix-source-reference/shipping-KERNEL" \
-OUTPUT="$PWD/kernel/work/rocknix-source-trim1-uart-a" \
-sh kernel/rocknix/build-source-reference.sh
+set -eu
+base="$PWD/kernel/work/rocknix-source-trim1-lean"
+for suffix in a b; do
+    out="$base-$suffix"
+    mkdir "$out"
+    FIXED_DW_UART=1 FIXED_XOR=1 DEFER_WIFI_PRESCAN_POWERUP=1 SKIP_RAID6_BENCHMARK=1 \
+    IRQ_GPIO_BUTTONS=1 FIXED_GPIO_FASTPATH=1 CHANGED_INPUT_SYNC=1 \
+    SINGLE_INPUT_SYNC=1 SINGLE_GPIO_READ=1 BUILTIN_JOYPAD=1 \
+    TRIM_TIER=1 PRUNE_EMBEDDED_INITRAMFS=1 EMBEDDED_INITRAMFS_COMPRESSION=none \
+    LEAN_EMBEDDED_INITRAMFS=1 \
+    SHIPPING_KERNEL="$PWD/kernel/work/rocknix-source-reference/shipping-KERNEL" \
+    OUTPUT="$out" sh kernel/rocknix/build-source-reference.sh
+    lz4 -9 -T1 "$out/build/Image" "$out/build/KERNEL.lz4"
+    lz4 -dc "$out/build/KERNEL.lz4" | cmp - "$out/build/Image"
+done
+for f in Image KERNEL.lz4 modules.tar.xz rocknix-singleadc-joypad.ko \
+    sun50i-h700-anbernic-rg34xx-sp.dtb parity.tsv; do
+    cmp "$base-a/build/$f" "$base-b/build/$f"
+done
+./run-host-tests.sh source-kernel-system fixed-xor uboot-dram-cache
 ```
 
-Compress the verified `Image` with `lz4 -9 -T1` to `KERNEL.lz4` in its
-`build` directory. Repack the pinned pruned SYSTEM with 128 KiB blocks.
+Reuse the pinned 128 KiB SYSTEM if the modules, joypad and SYSTEM
+hashes match its authority. For a fresh repack, use 128 KiB blocks.
 The reference images use 1 MiB blocks for compression density. Smaller
 blocks reduce the data decompressed for scattered reads during service
 startup and the first game launch. Both use zstd level 19.
@@ -131,7 +143,7 @@ trim1_value() {
     awk -F '\t' -v key="$1" '$1 == key { print $2 }' kernel/rocknix/source-kernel-trim1-lz4.tsv
 }
 SYSTEM_SOURCE="$PWD/kernel/work/rocknix-pruned-system-c697bc5e4cae/SYSTEM" \
-SOURCE_BUILD="$PWD/kernel/work/rocknix-source-trim1-uart-a/build" \
+SOURCE_BUILD="$PWD/kernel/work/rocknix-source-trim1-lean-a/build" \
 SYSTEM_BYTES=387805184 SYSTEM_BLOCK_BYTES="$(trim1_value system-block-bytes)" \
 SYSTEM_SHA="$(trim1_value system-base-sha256)" \
 MODULES_SHA="$(trim1_value modules-archive-sha256)" \
@@ -238,39 +250,28 @@ Host experiment only. The two output hashes match independent `fdtput`
 outputs. Neither is an authorized release DTB. Do not replace files in a
 verified release. See ROADMAP Stage 12.10 for the physical gate.
 
-## Smaller embedded initramfs experiment
+## Smaller embedded initramfs
 
 ROCKNIX ships shared libraries for its full early userspace and fonts for
 several screen sizes. Tier 1 already removed the graphical splash. No
 remaining embedded ELF needs libm, libpthread or librt, and the Bird
 overlay executables are static. The four branches of `set_consolefont`
-select 5×8, 6×12, 8×16 or 12×24. The experiment removes the three unused
+select 5×8, 6×12, 8×16 or 12×24. The lean build removes the three unused
 libraries and their aliases plus the 16×32 and 32×64 fonts. It keeps all
 filesystem checks, recovery tools, loader, libc and resolver files.
 
-Build in a fresh host directory from either pinned Tier 1 source build.
+`LEAN_EMBEDDED_INITRAMFS=1` requires Tier 1 with pruning enabled and
+compression disabled. The builder verifies the original, pruned and
+compact archives, checks that the linked kernel embeds the compact
+archive exactly once and records `lean-v1` in `parity.tsv`. The helper
+also supports offline comparisons using a padded Image. Keep that
+mode outside the release path.
 
-```sh
-src=kernel/work/rocknix-source-trim1-uart-a
-out=$(mktemp -d)
-python3 -I kernel/rocknix/trim/make-lean-initramfs.py "$src/build/Image" "$out/Image"
-python3 -I kernel/rocknix/trim/make-lean-initramfs.py "$src/pruned-initramfs.cpio" "$out/lean.cpio"
-lz4 -9 -T1 "$out/Image" "$out/KERNEL.lz4"
-lz4 -dc "$out/KERNEL.lz4" | cmp - "$out/Image"
-./run-host-tests.sh source-kernel-system
-```
-
-The compact CPIO shrank from 5,459,456 to 4,563,968 bytes. Image mode
-adds zero padding after the CPIO trailer to preserve the original
-21,506,056-byte kernel layout. Both local Tier 1 builds produced the
-same LZ4 1.10.0 frame, **11,336,758 → 10,928,346 bytes** (408,412 fewer,
-3.60%). SHA-256 is
-`5ca25d4b0ed8d8252f9a8cdf553582af11c8549481693294eb810dc39d2750c9`.
-The decoded bytes matched, and an independent archive reader listed
-all 50 retained entries. This measures bytes only.
-
-This is a host experiment outside the release pipeline. Keep the current
-release intact. Promotion requires a pair of source rebuilds using the
-compact CPIO, new matching release records and physical checks of boot,
-recovery, storage and USB card mode. Measure kernel load and usable menu
-separately on the RG34XX-SP.
+The CPIO shrank from 5,459,456 to 4,563,968 bytes. An independent archive
+reader listed all 50 retained entries. All 11 embedded ELF files can
+resolve their declared libraries from the remaining files. The three
+executables in the early Bird overlay are static. The two clean local
+builds produced matching 20,588,552-byte Images and 10,924,656-byte LZ4
+frames. This removes 412,102 bytes of SD reads from the previous Tier 1
+kernel without changing its DTB, configuration or modules. Validate boot,
+recovery, storage and USB card mode separately on the RG34XX-SP.
