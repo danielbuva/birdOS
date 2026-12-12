@@ -2189,6 +2189,7 @@ case "$1" in
 			UNIT_STATE=active
 			case "$MODE:$UNIT" in
 				manager-down:NetworkManager.service) UNIT_STATE=inactive ;;
+				sdio-*:*) UNIT_STATE=inactive ;;
 				stop-partial:*)
 					ATTEMPT=$(cat "$STATE/attempt" 2>/dev/null || printf 0)
 					if [ "$ATTEMPT" -ge 2 ]; then UNIT_STATE=inactive; fi
@@ -2297,6 +2298,11 @@ case "$1" in
 		printf '%s\n' $((ATTEMPT + 1)) >"$STATE/attempt"
 		;;
 	list)
+		case "$BIRD_NETWORK_TEST_MODE" in
+			sdio-rfkill-failed) exit 1 ;;
+			sdio-unblocked) printf '%s\n' 'Soft blocked: no'; exit 0 ;;
+			sdio-*) exit 0 ;;
+		esac
 		ATTEMPT=$(cat "$STATE/attempt" 2>/dev/null || printf 0)
 		printf '%s\n' '0: phy0: Wireless LAN'
 		if [ "$BIRD_NETWORK_TEST_MODE" = stop-partial ] && \
@@ -2327,7 +2333,10 @@ run_network_fixture() {
 	NETWORK_CASE=$NETWORK_FIXTURE/$NETWORK_CASE_MODE-$NETWORK_CASE_COMMAND
 	mkdir -p "$NETWORK_CASE/state" "$NETWORK_CASE/sys-net"
 	printf '%s\n' '1.00 0.00' >"$NETWORK_CASE/uptime"
-	[ "$NETWORK_CASE_MODE" = no-device ] || mkdir -p "$NETWORK_CASE/sys-net/wlan0"
+	case "$NETWORK_CASE_MODE" in
+		sdio-*|no-device) ;;
+		*) mkdir -p "$NETWORK_CASE/sys-net/wlan0" ;;
+	esac
 	NETWORK_CASE_STATUS=0
 	"$TIMEOUT_PROGRAM" 5s env \
 		BIRD_NETWORK_TEST_MODE="$NETWORK_CASE_MODE" \
@@ -2337,6 +2346,7 @@ run_network_fixture() {
 		BIRD_NM_POLICY_DIR="$NETWORK_CASE/nm-conf.d" \
 		BIRD_UPTIME_PATH="$NETWORK_CASE/uptime" \
 		BIRD_SYS_CLASS_NET="$NETWORK_CASE/sys-net" \
+		BIRD_SDIO_BUS="$NETWORK_CASE/sdio" \
 		BIRD_TIMEOUT_PROGRAM="$TIMEOUT_PROGRAM" \
 		BIRD_SYSTEMCTL_PROGRAM="$NETWORK_FIXTURE/bin/systemctl" \
 		BIRD_NMCLI_PROGRAM="$NETWORK_FIXTURE/bin/nmcli" \
@@ -2359,6 +2369,39 @@ run_network_fixture() {
 
 run_network_fixture ready start 0
 [ -e "$NETWORK_FIXTURE/ready-start/state/explicit-activation" ]
+# The fixed radio can be present but unbound after a firmware timeout.
+# A successful write to drivers_probe alone does not prove registration.
+sdio_fixture() {
+	SDIO_CASE=$NETWORK_FIXTURE/$1-$2
+	SDIO_DEVICE=$SDIO_CASE/sdio/devices/mmc2:0001:1
+	mkdir -p "$SDIO_DEVICE" "$SDIO_CASE/sdio/drivers/rtw88_8821cs"
+	printf 'sdio:c07v024CdC821\n' >"$SDIO_DEVICE/modalias"
+	: >"$SDIO_CASE/sdio/drivers_probe"
+	: >"$SDIO_CASE/network-request"
+}
+sdio_fixture sdio-unbound start
+run_network_fixture sdio-unbound start 69
+[ "$(cat "$SDIO_CASE/sdio/drivers_probe")" = mmc2:0001:1 ]
+grep -Fq 'link=no-radio status=69' "$SDIO_CASE/network.log"
+[ ! -e "$SDIO_CASE/state/start-requested" ]
+[ -e "$SDIO_CASE/network-request" ]
+sdio_fixture sdio-unbound stop
+run_network_fixture sdio-unbound stop 0
+[ ! -e "$SDIO_CASE/network-request" ]
+[ ! -s "$SDIO_CASE/sdio/drivers_probe" ]
+for MODE in sdio-wrong sdio-bound sdio-rfkill-failed sdio-unblocked sdio-other-interface; do
+	sdio_fixture "$MODE" stop
+	case "$MODE" in
+		sdio-wrong) printf 'sdio:c07v024CdFFFF\n' >"$SDIO_DEVICE/modalias" ;;
+		sdio-bound) ln -s "$SDIO_CASE/missing" "$SDIO_DEVICE/driver" ;;
+		sdio-other-interface) mkdir -p "$SDIO_CASE/sys-net/wlan1" ;;
+	esac
+	run_network_fixture "$MODE" stop 1
+	[ -e "$SDIO_CASE/network-request" ]
+done
+sdio_fixture ready start
+run_network_fixture ready start 0
+[ ! -s "$SDIO_CASE/sdio/drivers_probe" ]
 # Automatic activation may be racing, already ready, or still pending after
 # another interface makes nm-online succeed. Never interrupt it with "up".
 run_network_fixture auto-inflight start 0

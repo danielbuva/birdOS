@@ -7,6 +7,8 @@ set -u
 FLAG=${BIRD_NETWORK_FLAG:-/run/bird/network-request}
 LOG=${BIRD_NETWORK_LOG:-/storage/bird-data/Bird/log/network-latest.log}
 SYS_CLASS_NET=${BIRD_SYS_CLASS_NET:-/sys/class/net}
+SDIO_BUS=${BIRD_SDIO_BUS:-/sys/bus/sdio}
+WIFI_SDIO=$SDIO_BUS/devices/mmc2:0001:1
 SYSTEMCTL_PROGRAM=${BIRD_SYSTEMCTL_PROGRAM:-/usr/bin/systemctl}
 TIMEOUT_PROGRAM=${BIRD_TIMEOUT_PROGRAM:-/usr/bin/timeout}
 NMCLI_PROGRAM=${BIRD_NMCLI_PROGRAM:-/usr/bin/nmcli}
@@ -38,6 +40,10 @@ bounded_command() {
 find_wifi_device() {
 	WIFI_DEV=
 	NET_LIST_STATUS=0
+	if [ -d "$SYS_CLASS_NET/wlan0" ]; then
+		WIFI_DEV=wlan0
+		return 0
+	fi
 	NET_LIST=$(bounded_command 0.5s "$LS_PROGRAM" "$SYS_CLASS_NET" 2>/dev/null) || \
 		NET_LIST_STATUS=$?
 	while IFS= read -r NET_DEVICE; do
@@ -51,6 +57,31 @@ find_wifi_device() {
 				;;
 		esac
 	done <<<"$NET_LIST"
+}
+
+# Boot 4f31f6b3 timed out downloading RTL8821CS firmware over SDIO. The
+# function and driver stayed registered but unbound. Never reset a card
+# controller or disturb a working radio to recover that case.
+wifi_driver_unbound() {
+	local alias
+	[ ! -d "$SYS_CLASS_NET/wlan0" ] &&
+		[ -d "$SDIO_BUS/drivers/rtw88_8821cs" ] &&
+		[ ! -e "$WIFI_SDIO/driver" ] && [ ! -L "$WIFI_SDIO/driver" ] &&
+		IFS= read -r alias <"$WIFI_SDIO/modalias" &&
+		[ "$alias" = sdio:c07v024CdC821 ]
+}
+
+retry_wifi_driver() {
+	local status=0
+	# A successful sysfs write need not mean a driver actually bound.
+	printf '%s\n' mmc2:0001:1 >"$SDIO_BUS/drivers_probe" || status=$?
+	if [ "$WIFI_SDIO/driver" -ef "$SDIO_BUS/drivers/rtw88_8821cs" ] &&
+		[ -d "$SYS_CLASS_NET/wlan0" ]; then
+		printf 'Bird network step=sdio-retry status=%s wlan0=ready\n' "$status"
+		return 0
+	fi
+	printf 'Bird network step=sdio-retry status=%s wlan0=unavailable\n' "$status"
+	return 1
 }
 
 network_unit_summary() {
@@ -129,6 +160,12 @@ radio_stopped_confirmed() {
 	RADIO_OUTPUT=$(bounded_command 0.5s "$RFKILL_PROGRAM" list wifi 2>/dev/null) || \
 		RADIO_QUERY_STATUS=$?
 	[ "$RADIO_QUERY_STATUS" -eq 0 ] || return 1
+	# A failed probe never creates an rfkill entry. Require independent
+	# proof of the exact unbound function before accepting an empty list.
+	if [ -z "$RADIO_OUTPUT" ] && [ "$NET_LIST_STATUS" = 0 ] &&
+		[ -z "$WIFI_DEV" ] && wifi_driver_unbound; then
+		return 0
+	fi
 	RADIO_SOFT_BLOCK_SEEN=0
 	RADIO_ALL_SOFT_BLOCKED=1
 	while IFS= read -r RADIO_LINE; do
@@ -239,6 +276,16 @@ case "${1:-}" in
 			exit 1
 		fi
 		network_unit_summary
+
+		if [ "$START_MODE" = start ] && wifi_driver_unbound; then
+			if ! retry_wifi_driver && wifi_driver_unbound; then
+				# No radio to enable. The runner still requires a verified
+				# stop before opening PortMaster in offline mode.
+				printf 'Bird network request readiness=offline mode=start profile=not-probed activation=failed link=no-radio status=69 uptime='
+				cut -d ' ' -f 1 "$UPTIME_PATH"
+				exit 69
+			fi
+		fi
 
 		RFKILL_SERVICE_STATUS=0
 		bounded_command "$COMMAND_BOUND" "$SYSTEMCTL_PROGRAM" start \
