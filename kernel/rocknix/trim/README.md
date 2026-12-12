@@ -218,3 +218,40 @@ profile cannot establish readiness after a power cycle or a card swap.
 Host experiment only. The two output hashes match independent `fdtput`
 outputs. Neither is an authorized release DTB. Do not replace files in a
 verified release. See ROADMAP Stage 12.10 for the physical gate.
+
+## Smaller embedded initramfs experiment
+
+ROCKNIX ships shared libraries for its full early userspace and fonts for
+several screen sizes. Tier 1 already removed the graphical splash. No
+remaining embedded ELF needs libm, libpthread or librt, and the Bird
+overlay executables are static. The four branches of `set_consolefont`
+select 5×8, 6×12, 8×16 or 12×24. The experiment removes the three unused
+libraries and their aliases plus the 16×32 and 32×64 fonts. It keeps all
+filesystem checks, recovery tools, loader, libc and resolver files.
+
+Build in a fresh host directory from either pinned Tier 1 source build.
+
+```sh
+src=kernel/work/rocknix-source-trim1-uart-a
+out=$(mktemp -d)
+python3 -I kernel/rocknix/trim/make-lean-initramfs.py "$src/build/Image" "$out/Image"
+python3 -I kernel/rocknix/trim/make-lean-initramfs.py "$src/pruned-initramfs.cpio" "$out/lean.cpio"
+lz4 -9 -T1 "$out/Image" "$out/KERNEL.lz4"
+lz4 -dc "$out/KERNEL.lz4" | cmp - "$out/Image"
+./run-host-tests.sh source-kernel-system
+```
+
+The compact CPIO shrank from 5,459,456 to 4,563,968 bytes. Image mode
+adds zero padding after the CPIO trailer to preserve the original
+21,506,056-byte kernel layout. Both local Tier 1 builds produced the
+same LZ4 1.10.0 frame, **11,336,758 → 10,928,346 bytes** (408,412 fewer,
+3.60%). SHA-256 is
+`5ca25d4b0ed8d8252f9a8cdf553582af11c8549481693294eb810dc39d2750c9`.
+The decoded bytes matched, and an independent archive reader listed
+all 50 retained entries. This measures bytes only.
+
+This is a host experiment outside the release pipeline. Keep the current
+release intact. Promotion requires a pair of source rebuilds using the
+compact CPIO, new matching release records and physical checks of boot,
+recovery, storage and USB card mode. Measure kernel load and usable menu
+separately on the RG34XX-SP.

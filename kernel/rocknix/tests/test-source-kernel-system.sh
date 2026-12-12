@@ -53,6 +53,8 @@ python3 -m py_compile "$IRQ_TRANSFORM" "$IRQ_TRANSFORM_TEST" \
 	fail 'IRQ button transform Python syntax failed'
 python3 "$IRQ_TRANSFORM_TEST" || fail 'IRQ button transform contract failed'
 python3 "$WIFI_TRANSFORM_TEST" || fail 'deferred Wi-Fi transform contract failed'
+python3 -I "$ROOT/kernel/rocknix/trim/test-lean-initramfs.py" || \
+	fail 'lean Tier 1 initramfs contract failed'
 grep -Fq 'rocknix-official-initramfs-20260701/rocknix-initramfs.cpio' \
 	"$SOURCE_BUILDER" || fail 'source kernel no longer requires the official embedded initramfs'
 grep -Fq '5d2b7b247bfa78db7b1fad490e0c5cdc70ec31af18cac743aee4dc1027d66045' \
