@@ -2781,6 +2781,35 @@ menu is interactive before storage. Setup still validates the audio and
 application profiles before accepting a queued launch. On configured cards
 the six profile writers run in order alongside D-Bus.
 
+**Pulse connection on configured boots.** The original coordinator
+started Pulse setup after rumble so the volume read followed any
+suspend-policy repair of system.cfg. With prepared profiles and the early
+codec unit, `1b396d6` connects and loads the switch module during those
+settings. It joins before routing and reading volume. Missing preparation,
+first setup and failed connections keep the original path.
+
+Same `140518` base, 20 warm USB boots each with a 13 s settle, all boot
+IDs distinct. Only bird-autostart and bird-volume.sh changed in the
+payload. Medians in ms, measured from Linux unless marked.
+
+| Milestone or interval | Serial `f9e02b8e` | Overlap `4ae4dff2` |
+| --- | ---: | ---: |
+| Usable menu | 206 | 204 |
+| Storage ready | 944 | 940 |
+| D-Bus ready | 3636.6 | 3617.8 |
+| Autostart service duration | 715.4 | 603.1 |
+| Application ready | 4365 | 4250 |
+| Estimated wait after 2 s navigating | 2159 | 2045 |
+| ARM counter to application | 6345.9 | 6205.9 |
+
+Application readiness improved by 115 ms (95% bootstrap interval
+40–200 ms). Earlier menu and storage differences precede this change.
+All frames below the header matched, the watchdog disarmed, and no
+units or autostart steps failed. All 20 overlap boots retained 20% volume,
+mute, one switch module and unchanged settings bytes and mtime. Ten
+logged a missing sink once and recovered. Check audible output, jack
+transitions and actual first-game video separately.
+
 **Recovery chord during the FAT check, 2026-12-12.** The original hook
 sampled L2+R2 after mounting TF1 so it could honor a card-mode request
 first. In 18 menu-idle samples on hardware the median gamepad open and
