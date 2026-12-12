@@ -343,6 +343,21 @@ awk '
 	}
 	{ print }
 ' "$OFFICIAL_INIT" >"$PAYLOAD/init"
+# Only /functions supplies hidecursor. Keep the platform and console
+# setup first, then let PID 1 parse the storage and recovery functions
+# while the launcher starts. The splash override must follow its original.
+awk '
+	$0 == "# script functions" { defer = 1 }
+	$0 == "# Do init tasks to bring up system" { defer = 0 }
+	defer { body = body $0 ORS; next }
+	{ print }
+	$0 == "/bird-early.sh start" {
+		if (!length(body) || emitted++) exit 1
+		printf "%s", body
+	}
+	END { if (emitted != 1 || defer) exit 1 }
+' "$PAYLOAD/init" >"$PAYLOAD/init.ordered" || fail 'could not defer init functions'
+mv "$PAYLOAD/init.ordered" "$PAYLOAD/init"
 [ "$(grep -Fc 'evtest --query /dev/input/event2 EV_KEY "$1"' "$PAYLOAD/init")" = 1 ] || \
 	fail 'fixed volume-key query injection count changed'
 [ "$(grep -Fc 'printf "bird-init step=%s\n" "$BOOT_STEP" >/dev/kmsg || :' "$PAYLOAD/init")" = 1 ] || \

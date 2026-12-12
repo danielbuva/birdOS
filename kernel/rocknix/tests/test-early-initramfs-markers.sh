@@ -19,6 +19,8 @@ cat >"$OFFICIAL_INIT" <<'EOF'
 MACHINE_UID="$(probe serial)"
 [ -z "${MACHINE_UID}" ] && MACHINE_UID="$(probe mac)"
 clear >/dev/console
+# script functions
+load_splash() { echo original; }
 is_key_pressed() {
   for evdev in /dev/input/event*; do
     evtest --query "$evdev" EV_KEY $1
@@ -31,6 +33,10 @@ mount_flash() {
     . /flash/post-flash.sh
   fi
 }
+# Do init tasks to bring up system
+if [ -f "./platform_init" ]; then
+  ./platform_init
+fi
 clear >/dev/console
 hidecursor
 debug_msg "Unique identifier for this client: ${MACHINE_UID:-NOT AVAILABLE}"
@@ -44,6 +50,21 @@ sed -n '/^# Inject three fixed calls/,/^cp -fp /{ /^cp -fp /!p; }' \
     "$ROOT/kernel/rocknix/build-stock-root-early-initramfs.sh" >"$PAYLOAD/rewrite"
 . "$PAYLOAD/rewrite"
 sh -n "$PAYLOAD/init"
+# The pre-launch fragment must have everything it needs without parsing
+# the recovery and storage functions. The stock splash stays overridden.
+sed -n '/^if .*platform_init/p; /^clear /p; /^hidecursor$/p; /^\/bird-early.sh start$/p; /^load_splash()/p; /^is_key_pressed()/p; /^mount_flash()/p' \
+    "$PAYLOAD/init" >"$PAYLOAD/actual-order"
+cat >"$PAYLOAD/expected-order" <<'EOF'
+if [ -f "./platform_init" ]; then
+clear >/dev/console
+hidecursor
+/bird-early.sh start
+load_splash() { echo original; }
+is_key_pressed() {
+mount_flash() {
+load_splash() { :; }
+EOF
+diff -u "$PAYLOAD/expected-order" "$PAYLOAD/actual-order"
 if grep -q '^/usr/bin/busybox mkdir -p ' "$PAYLOAD/init"; then
     fail 'mountpoints must come from the overlay'
 fi
