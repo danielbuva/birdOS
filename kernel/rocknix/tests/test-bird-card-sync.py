@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 TOOL = ROOT / "bird-card-sync.py"
@@ -31,6 +32,33 @@ SELECTOR_TEMPLATE = (
 def write(path: pathlib.Path, data) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data.encode() if isinstance(data, str) else data)
+
+
+class DevMirror(unittest.TestCase):
+    def test_first_dev_copy_restores_manifest_modes_on_the_mac(self):
+        spec = importlib.util.spec_from_file_location("bird_dev_mirror", ROOT / "kernel/rocknix/dev-release-tool.py")
+        dev = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, {spec.name: dev}), patch.dict(os.environ, BIRD_CARD_MIRROR="1"), \
+                tempfile.TemporaryDirectory() as tmp:
+            spec.loader.exec_module(dev)
+            base, dest = pathlib.Path(tmp) / "base", pathlib.Path(tmp) / "dev-current"
+            entries = []
+            for relative, mode in (("KERNEL", "755"), ("bird/config", "644"), ("bird/runner", "755")):
+                data = relative.encode()
+                write(base / relative, data)
+                (base / relative).chmod(0o755)
+                entries.append((relative, mode, len(data), hashlib.sha256(data).hexdigest()))
+            manifest = dev.Manifest("base", "0" * 40, "clean", [], [("bird", "755")], entries, {})
+            mask = os.umask(0o077)
+            try:
+                dev.copy_manifest_release(base, dest, manifest, host_test=False)
+            finally:
+                os.umask(mask)
+            for relative, mode, *_ in [*manifest.dirs, *entries]:
+                self.assertTrue(dev.effective_mode_ok(dest / relative, mode, synthetic=False))
+                self.assertTrue(dev.effective_mode_ok(dest / relative, mode, synthetic=True))
+            (dest / "KERNEL").chmod(0o644)
+            self.assertFalse(dev.effective_mode_ok(dest / "KERNEL", "755", synthetic=True))
 
 
 class ProtectFlash(unittest.TestCase):

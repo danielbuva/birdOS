@@ -2215,11 +2215,15 @@ def render_dev_manifest(
 
 
 def copy_manifest_release(source: pathlib.Path, destination: pathlib.Path, manifest: Manifest, host_test: bool) -> None:
+    # Direct FAT mounts supply synthetic capabilities. On the Mac mirror
+    # copyfile creates ordinary non-executable files, just as in the fixture.
+    # Use manifest modes because the USB pull makes every file executable.
+    apply_modes = host_test or card_mirror_mode()
     destination.mkdir(mode=0o755)
     for relative, mode in manifest.dirs:
         target = destination / relative
         target.mkdir(parents=True, exist_ok=True)
-        if host_test:
+        if apply_modes:
             target.chmod(int(mode, 8))
     for relative, mode, size, digest in manifest.files:
         source_file = source / relative
@@ -2229,7 +2233,7 @@ def copy_manifest_release(source: pathlib.Path, destination: pathlib.Path, manif
         shutil.copyfile(source_file, target)
         if target.stat().st_size != size or sha256_file(target) != digest:
             fail(f"base release copy verification failed: {relative}")
-        if host_test:
+        if apply_modes:
             target.chmod(int(mode, 8))
 
 
