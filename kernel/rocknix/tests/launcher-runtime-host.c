@@ -1135,7 +1135,7 @@ static int run_event_driven_input_discovery_tests(void) {
         char name[16];
     } event;
     struct fake_read_step read_steps[2];
-    long open_results[INPUT_EVENT_SCAN_COUNT + 1U];
+    long open_results[INPUT_EVENT_SCAN_COUNT + 2U];
     long ioctl_results[1] = {0};
     const char *ioctl_names[1] = {"H700 Gamepad"};
     unsigned index;
@@ -1148,9 +1148,8 @@ static int run_event_driven_input_discovery_tests(void) {
                     fixed_input_event_index("event4-extra", 13U) < 0,
                 "input creation-name validation accepted an ambiguous node");
 
-    /* The production entry point must establish the watch before even its
-     * preferred-node fast path. An already-present event4 still costs only
-     * one open and one identity query. */
+    input_dir_fd = FAKE_FD;
+    /* The preferred path still requires all six device identity queries. */
     reset_fake_file(-ENOENT, 0, 0);
     fake_close_calls = 0U;
     fake_sleep_calls = 0U;
@@ -1161,23 +1160,39 @@ static int run_event_driven_input_discovery_tests(void) {
     set_fake_ioctl_script(ioctl_results, ioctl_names, 1U);
     input_fd = -1;
     ok &= check(open_fixed_input() == 0 && input_fd == 70 &&
-                    fake_syscall_trace_count >= 3U &&
-                    fake_syscall_trace[0] == 26 &&
-                    fake_syscall_trace[1] == 27 &&
-                    fake_syscall_trace[2] == 56 &&
-                    fake_inotify_init_calls == 1U &&
-                    fake_inotify_add_calls == 1U &&
-                    fake_open_calls == 1U && fake_ppoll_calls == 0U &&
+                    fake_syscall_trace_count >= 1U && fake_syscall_trace[0] == 56 &&
+                    fake_inotify_init_calls == 0U && fake_inotify_add_calls == 0U &&
+                    fake_open_calls == 1U && fake_ioctl_calls == 6U &&
+                    fake_close_calls == 0U && fake_ppoll_calls == 0U &&
                     fake_sleep_calls == 0U,
-                "input watch was not installed before the preferred probe");
+                "ready gamepad required a watch or skipped device validation");
+    abandon_input();
+
+    /* The node can arrive after the speculative probe but before the watch. */
+    reset_fake_file(-ENOENT, 0, 0);
+    fake_close_calls = 0U;
+    fake_inotify_init_result = 90;
+    fake_inotify_add_result = 1;
+    open_results[0] = -ENOENT;
+    open_results[1] = 72;
+    set_fake_open_script(open_results, 2U);
+    set_fake_ioctl_script(ioctl_results, ioctl_names, 1U);
+    ok &= check(open_fixed_input() == 0 && input_fd == 72 &&
+                    fake_syscall_trace_count >= 4U && fake_syscall_trace[0] == 56 &&
+                    fake_syscall_trace[1] == 26 && fake_syscall_trace[2] == 27 &&
+                    fake_syscall_trace[3] == 56 && fake_open_calls == 2U &&
+                    strcmp(fake_open_path[0], "event4") == 0 &&
+                    strcmp(fake_open_path[1], "event4") == 0 &&
+                    fake_close_calls == 1U && fake_ppoll_calls == 0U,
+                "gamepad creation before watch registration was lost");
     abandon_input();
 
     /* If no input exists, scan all nodes once, block on the creation edge,
      * and validate only that new node. No 1-ms sleep or second full scan is
      * allowed on the ordinary edge-driven path. */
-    for (index = 0; index < INPUT_EVENT_SCAN_COUNT; index++)
+    for (index = 0; index <= INPUT_EVENT_SCAN_COUNT; index++)
         open_results[index] = -ENOENT;
-    open_results[INPUT_EVENT_SCAN_COUNT] = 71;
+    open_results[INPUT_EVENT_SCAN_COUNT + 1U] = 71;
     memset(&event, 0, sizeof(event));
     event.wd = 1;
     event.mask = IN_CREATE;
@@ -1194,15 +1209,15 @@ static int run_event_driven_input_discovery_tests(void) {
     fake_inotify_add_result = 1;
     fake_ppoll_result = 1;
     fake_ppoll_revents = POLLIN;
-    set_fake_open_script(open_results, INPUT_EVENT_SCAN_COUNT + 1U);
+    set_fake_open_script(open_results, INPUT_EVENT_SCAN_COUNT + 2U);
     set_fake_ioctl_script(ioctl_results, ioctl_names, 1U);
     set_fake_read_script(read_steps, 2U);
     input_fd = -1;
     fake_now_ms = 1000;
     ok &= check(open_fixed_input() == 0 && input_fd == 71 &&
-                    fake_open_calls == INPUT_EVENT_SCAN_COUNT + 1U &&
-                    fake_open_path_count == INPUT_EVENT_SCAN_COUNT + 1U &&
-                    strcmp(fake_open_path[INPUT_EVENT_SCAN_COUNT],
+                    fake_open_calls == INPUT_EVENT_SCAN_COUNT + 2U &&
+                    fake_open_path_count == INPUT_EVENT_SCAN_COUNT + 2U &&
+                    strcmp(fake_open_path[INPUT_EVENT_SCAN_COUNT + 1U],
                            "event7") == 0 &&
                     fake_ioctl_calls == 6U && fake_ppoll_calls == 1U &&
                     fake_sleep_calls == 0U,
@@ -1220,7 +1235,7 @@ static int run_event_driven_framebuffer_discovery_tests(void) {
         char name[16];
     } events[2];
     struct fake_read_step read_steps[3];
-    long open_results[2];
+    long open_results[3];
     long ppoll_results[3];
     short ppoll_revents[3];
     unsigned index;
@@ -1233,8 +1248,7 @@ static int run_event_driven_framebuffer_discovery_tests(void) {
                     !framebuffer_event_name_matches("fb", 3U),
                 "framebuffer creation-name validation accepted another node");
 
-    /* Install the /dev watch before the exact fixed-node fast path. An
-     * already-present fb0 still needs one node open and no wait or sleep. */
+    /* An already-present fb0 needs only one open. */
     reset_fake_file(-ENOENT, 0, 0);
     fake_close_calls = 0U;
     fake_sleep_calls = 0U;
@@ -1244,18 +1258,27 @@ static int run_event_driven_framebuffer_discovery_tests(void) {
     set_fake_open_script(open_results, 1U);
     fb_fd = -1;
     ok &= check(open_fixed_framebuffer() == 0 && fb_fd == 70 &&
-                    fake_syscall_trace_count >= 4U &&
-                    fake_syscall_trace[0] == 26 &&
-                    fake_syscall_trace[1] == 27 &&
-                    fake_syscall_trace[2] == 56 &&
-                    fake_syscall_trace[3] == 57 &&
-                    fake_inotify_init_calls == 1U &&
-                    fake_inotify_add_calls == 1U &&
-                    fake_open_calls == 1U &&
-                    fake_opened_path(BIRD_DEVICE_FRAMEBUFFER_NODE) &&
+                    fake_syscall_trace_count == 1U && fake_syscall_trace[0] == 56 &&
+                    fake_inotify_init_calls == 0U && fake_inotify_add_calls == 0U &&
+                    fake_open_calls == 1U && fake_opened_path(BIRD_DEVICE_FRAMEBUFFER_NODE) &&
                     fake_ppoll_calls == 0U && fake_sleep_calls == 0U &&
-                    fake_close_calls == 1U && fake_clock_calls == 0U,
-                "framebuffer watch was not installed before the fixed probe");
+                    fake_close_calls == 0U && fake_clock_calls == 0U,
+                "ready framebuffer used more than one open");
+    fb_fd = -1;
+
+    reset_fake_file(-ENOENT, 0, 0);
+    fake_close_calls = 0U;
+    fake_inotify_init_result = 90;
+    fake_inotify_add_result = 1;
+    open_results[0] = -ENOENT;
+    open_results[1] = 75;
+    set_fake_open_script(open_results, 2U);
+    ok &= check(open_fixed_framebuffer() == 0 && fb_fd == 75 &&
+                    fake_syscall_trace_count == 5U && fake_syscall_trace[0] == 56 &&
+                    fake_syscall_trace[1] == 26 && fake_syscall_trace[2] == 27 &&
+                    fake_syscall_trace[3] == 56 && fake_syscall_trace[4] == 57 &&
+                    fake_ppoll_calls == 0U && fake_close_calls == 1U,
+                "framebuffer creation before watch registration was lost");
     fb_fd = -1;
 
     /* A delayed fb0 edge must replace the old repeated 1-ms open/sleep loop.
@@ -1282,20 +1305,21 @@ static int run_event_driven_framebuffer_discovery_tests(void) {
     ppoll_results[2] = 1;
     ppoll_revents[2] = POLLIN;
     open_results[0] = -ENOENT;
-    open_results[1] = 71;
+    open_results[1] = -ENOENT;
+    open_results[2] = 71;
     reset_fake_file(-ENOENT, 0, 0);
     fake_close_calls = 0U;
     fake_sleep_calls = 0U;
     fake_inotify_init_result = 90;
     fake_inotify_add_result = 1;
-    set_fake_open_script(open_results, 2U);
+    set_fake_open_script(open_results, 3U);
     set_fake_read_script(read_steps, 3U);
     set_fake_ppoll_script(ppoll_results, ppoll_revents, 3U);
     fake_now_ms = 1000;
     fb_fd = -1;
     ok &= check(open_fixed_framebuffer() == 0 && fb_fd == 71 &&
-                    fake_open_calls == 2U &&
-                    fake_open_path_count == 2U &&
+                    fake_open_calls == 3U &&
+                    fake_open_path_count == 3U &&
                     fake_opened_path(BIRD_DEVICE_FRAMEBUFFER_NODE) &&
                     fake_ppoll_calls == 3U && fake_sleep_calls == 0U &&
                     fake_read_count_for_fd(90) == 3U &&
@@ -1315,7 +1339,8 @@ static int run_event_driven_framebuffer_discovery_tests(void) {
     read_steps[0].result = sizeof(struct inotify_event);
     read_steps[0].payload = (const char *)&events[0];
     open_results[0] = -ENOENT;
-    open_results[1] = 72;
+    open_results[1] = -ENOENT;
+    open_results[2] = 72;
     reset_fake_file(-ENOENT, 0, 0);
     fake_close_calls = 0U;
     fake_sleep_calls = 0U;
@@ -1323,12 +1348,12 @@ static int run_event_driven_framebuffer_discovery_tests(void) {
     fake_inotify_add_result = 1;
     fake_ppoll_result = 1;
     fake_ppoll_revents = POLLIN;
-    set_fake_open_script(open_results, 2U);
+    set_fake_open_script(open_results, 3U);
     set_fake_read_script(read_steps, 1U);
     fake_now_ms = 1000;
     fb_fd = -1;
     ok &= check(open_fixed_framebuffer() == 0 && fb_fd == 72 &&
-                    fake_open_calls == 2U && fake_ppoll_calls == 1U &&
+                    fake_open_calls == 3U && fake_ppoll_calls == 1U &&
                     fake_sleep_calls == 0U && fake_close_calls == 1U &&
                     fake_clock_calls == 2U,
                 "framebuffer overflow did not perform one recovery probe");
@@ -1351,7 +1376,7 @@ static int run_event_driven_framebuffer_discovery_tests(void) {
     fake_now_ms = 1000;
     fb_fd = -1;
     ok &= check(open_fixed_framebuffer() < 0 && fb_fd == -1 &&
-                    fake_open_calls == 1U && fake_ppoll_calls == 1U &&
+                    fake_open_calls == 2U && fake_ppoll_calls == 1U &&
                     fake_sleep_calls == 0U && fake_close_calls == 1U &&
                     fake_clock_calls == 2U,
                 "truncated framebuffer event did not fail closed");
@@ -1367,7 +1392,7 @@ static int run_event_driven_framebuffer_discovery_tests(void) {
     fake_now_ms = 1000;
     fb_fd = -1;
     ok &= check(open_fixed_framebuffer() < 0 && fb_fd == -1 &&
-                    fake_open_calls == 1U && fake_ppoll_calls == 1U &&
+                    fake_open_calls == 2U && fake_ppoll_calls == 1U &&
                     fake_sleep_calls == 0U && fake_close_calls == 1U &&
                     fake_clock_calls == 2U,
                 "framebuffer watch timeout leaked or polled the node");
@@ -1379,19 +1404,22 @@ static int run_event_driven_framebuffer_discovery_tests(void) {
     fake_sleep_calls = 0U;
     fake_inotify_init_result = -EBADF_LINUX;
     open_results[0] = -ENOENT;
-    open_results[1] = 73;
-    set_fake_open_script(open_results, 2U);
+    open_results[1] = -ENOENT;
+    open_results[2] = 73;
+    set_fake_open_script(open_results, 3U);
     fake_now_ms = 1000;
     fb_fd = -1;
     ok &= check(open_fixed_framebuffer() == 0 && fb_fd == 73 &&
                     fake_inotify_init_calls == 1U &&
                     fake_inotify_add_calls == 0U &&
-                    fake_open_calls == 2U && fake_ppoll_calls == 0U &&
+                    fake_open_calls == 3U && fake_ppoll_calls == 0U &&
                     fake_sleep_calls == 1U && fake_close_calls == 0U,
                 "framebuffer inotify failure lost the bounded polling fallback");
     fb_fd = -1;
 
     reset_fake_file(74, 0, 0);
+    open_results[0] = -ENOENT;
+    set_fake_open_script(open_results, 1U);
     fake_close_calls = 0U;
     fake_sleep_calls = 0U;
     fake_inotify_init_result = 90;
@@ -1401,7 +1429,7 @@ static int run_event_driven_framebuffer_discovery_tests(void) {
     ok &= check(open_fixed_framebuffer() == 0 && fb_fd == 74 &&
                     fake_inotify_init_calls == 1U &&
                     fake_inotify_add_calls == 1U &&
-                    fake_open_calls == 1U && fake_ppoll_calls == 0U &&
+                    fake_open_calls == 2U && fake_ppoll_calls == 0U &&
                     fake_sleep_calls == 0U && fake_close_calls == 1U,
                 "failed framebuffer watch was not closed before fallback");
     fb_fd = -1;

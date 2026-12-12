@@ -7040,14 +7040,28 @@ static int open_fixed_input_poll_fallback(void) {
     return -1;
 }
 
+/* On both boot and return the built-in gamepad is usually present.
+ * A miss still needs the full scan AFTER registration to cover devices
+ * created between the speculative open and inotify_add_watch. Leave the
+ * watch armed across framebuffer setup only if still waiting for input. */
+static int preopen_fixed_input(int *watch_fd) {
+    *watch_fd = -1;
+    if (try_fixed_input_index(PREFERRED_INPUT_EVENT) == 0) return 1;
+    *watch_fd = open_fixed_input_watch();
+    if (open_fixed_input_once() < 0) return 0;
+    if (*watch_fd >= 0) sys_close(*watch_fd);
+    *watch_fd = -1;
+    return 1;
+}
+
 static int open_fixed_input(void) {
-    int watch_fd = open_fixed_input_watch();
+    int watch_fd;
     int result;
 
+    if (preopen_fixed_input(&watch_fd)) return 0;
     if (watch_fd < 0) result = open_fixed_input_poll_fallback();
     else {
-        result = open_fixed_input_once();
-        if (result < 0) result = wait_fixed_input_watch(watch_fd);
+        result = wait_fixed_input_watch(watch_fd);
         sys_close(watch_fd);
     }
     if (result < 0) log_text("error wait fixed RG34XX-SP input\n");
@@ -7143,9 +7157,12 @@ static int open_fixed_framebuffer_poll_fallback(void) {
 }
 
 static int open_fixed_framebuffer(void) {
-    int watch_fd = open_fixed_framebuffer_watch();
+    int watch_fd;
     int result;
 
+    if (try_fixed_framebuffer() == 0) return 0;
+    watch_fd = open_fixed_framebuffer_watch();
+    /* Recheck after arming, even if the first probe just failed. */
     if (watch_fd < 0) result = open_fixed_framebuffer_poll_fallback();
     else {
         result = try_fixed_framebuffer();
@@ -7575,12 +7592,7 @@ static int application(void) {
     /* On a normal content return, input already exists. Open it before
      * inspecting framebuffer state so retained interactive rows are never
      * deliberately preserved while the launcher waits for an input device. */
-    input_watch_fd = open_fixed_input_watch();
-    input_preopened = open_fixed_input_once() == 0;
-    if (input_preopened && input_watch_fd >= 0) {
-        sys_close(input_watch_fd);
-        input_watch_fd = -1;
-    }
+    input_preopened = preopen_fixed_input(&input_watch_fd);
 
     if (open_fixed_framebuffer() < 0) {
         log_text("error wait " BIRD_DEVICE_FRAMEBUFFER_NODE "\n");
