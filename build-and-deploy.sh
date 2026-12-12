@@ -10,6 +10,7 @@ KERNEL_AUTHORITY=stock
 REQUESTED_RELEASE_ID=
 DRY_RUN=0
 DEVICE=0
+ARCHIVE_RELEASES=0
 # HDMI output is a DTB choice; --hdmi ships the HDMI-on DTB (default off).
 BIRD_HDMI=off
 HOST_TEST_MODE=${BIRD_BUILD_DEPLOY_HOST_TEST_MODE:-0}
@@ -34,8 +35,8 @@ ROTATION_SELECTOR_TEMP=
 usage() {
 	cat <<'EOF'
 Usage:
-  ./build-and-deploy.sh --release [--source-kernel-parity|--builtin-input-kernel|--single-gpio-read-kernel|--single-input-sync-kernel|--changed-input-sync-kernel|--fixed-gpio-fastpath-kernel|--irq-buttons-kernel|--irq-buttons-lz4-kernel|--no-raid6-benchmark-kernel|--deferred-wifi-kernel|--fixed-xor-kernel|--trim1-kernel] [--device] [--hdmi] [--release-id ID] [--dry-run]
-  ./build-and-deploy.sh --profile [--release-id ID] [--dry-run]
+  ./build-and-deploy.sh --release [--source-kernel-parity|--builtin-input-kernel|--single-gpio-read-kernel|--single-input-sync-kernel|--changed-input-sync-kernel|--fixed-gpio-fastpath-kernel|--irq-buttons-kernel|--irq-buttons-lz4-kernel|--no-raid6-benchmark-kernel|--deferred-wifi-kernel|--fixed-xor-kernel|--trim1-kernel] [--device] [--hdmi] [--release-id ID] [--archive-releases] [--dry-run]
+  ./build-and-deploy.sh --profile [--release-id ID] [--archive-releases] [--dry-run]
   ./build-and-deploy.sh --help
 
 Modes:
@@ -45,9 +46,13 @@ Modes:
 Options:
   --hdmi          Ship the HDMI-on DTB. By default the release ships the DTB
                   with HDMI output disabled, which skips HDMI setup at boot.
-  --release-id ID Use ID as the preferred immutable release ID. If that ID is
-                  already present on the card or in the GitHub archive, a
-                  timestamped unused ID is selected.
+  --release-id ID Prefer ID, adding a timestamp if already present on the card
+                  or in the archive when --archive-releases is enabled.
+                  Device deployments default to a timestamped ID.
+  --archive-releases
+                  Publish each release being retired to the private GitHub
+                  archive and verify the download before removal. By default
+                  retirement verifies files locally and creates no backup.
   --source-kernel-parity
                   Build the pinned Stage 8 source kernel, source modules,
                   shipping-identical DTB and accepted current userspace.
@@ -98,15 +103,11 @@ Options:
 
 The command requires the exact BIRD and BIRD-DATA volumes on the supported
 RG34XX-SP card. It never scans or modifies ROMs, BIOS, media, saves, or other
-card data. When BIRD lacks staging space, it may retire the minimum ordered set
-of inactive completed releases needed only after archiving and verifying each
-one in the configured private, immutable GitHub release repository. After a
-successful activation it archives and verifies the superseded immutable
-release, makes the exact current selector authoritative as previous, and only
-then removes the old card copy. No alternate boot release is retained. When the
-active selector already uses a verified
-immutable release, the command may also retire the byte-identical, unreferenced
-pre-versioned top-level KERNEL.
+card data. If staging space is short it may first reclaim verified inactive
+releases or a redundant, byte-identical top-level KERNEL. The active release
+stays intact through activation. The previous selector is updated before its
+target is removed. With --device the running release and SYSTEM stay through
+card mode and become eligible for retirement on a later deployment.
 EOF
 }
 
@@ -218,6 +219,7 @@ while [ "$#" -gt 0 ]; do
 			;;
 		--dry-run) [ "$DRY_RUN" -eq 0 ] || fail '--dry-run was supplied more than once'; DRY_RUN=1 ;;
 		--device) DEVICE=1 ;;
+		--archive-releases) ARCHIVE_RELEASES=1 ;;
 		--hdmi) BIRD_HDMI=on ;;
 		--help|-h) usage; exit 0 ;;
 		--) shift; [ "$#" -eq 0 ] || fail 'positional arguments are not supported'; break ;;
@@ -235,7 +237,11 @@ fi
 	fail 'source-kernel authorities require --release'
 [ "$KERNEL_AUTHORITY" != source-trim1 ] || [ "$DEVICE" -eq 1 ] || \
 	fail '--trim1-kernel requires --device to verify the installed U-Boot'
-[ -n "$REQUESTED_RELEASE_ID" ] || REQUESTED_RELEASE_ID=$BASE_RELEASE_ID
+AUTO_DEVICE_ID=0
+if [ -z "$REQUESTED_RELEASE_ID" ]; then
+	REQUESTED_RELEASE_ID=$BASE_RELEASE_ID
+	AUTO_DEVICE_ID=$DEVICE
+fi
 case "$REQUESTED_RELEASE_ID" in
 	''|[![:alnum:]]*|*[![:alnum:]._-]*) fail "unsafe Bird release ID: $REQUESTED_RELEASE_ID" ;;
 esac
@@ -248,9 +254,11 @@ case "$BIRD_INITRAMFS_GZIP_LEVEL" in
 	*) fail 'Bird initramfs gzip level must be 1 or 9' ;;
 esac
 export BIRD_INITRAMFS_GZIP_LEVEL
-printf '%s\n' "$ARCHIVE_REPOSITORY" | \
-	awk '/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/ {found++} END {exit found != 1}' || \
-	fail "unsafe GitHub archive repository: $ARCHIVE_REPOSITORY"
+if [ "$ARCHIVE_RELEASES" -eq 1 ]; then
+	printf '%s\n' "$ARCHIVE_REPOSITORY" | \
+		awk '/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/ {found++} END {exit found != 1}' || \
+		fail "unsafe GitHub archive repository: $ARCHIVE_REPOSITORY"
+fi
 
 [ "$(uname -s)" = Darwin ] || fail 'build-and-deploy is supported only on macOS'
 [ -e "$ROOT/.git" ] && [ ! -L "$ROOT/.git" ] || \
@@ -292,7 +300,9 @@ case "$HOST_TEST_MODE" in
 		CLANG=/opt/homebrew/opt/llvm/bin/clang
 		LLD=/opt/homebrew/opt/lld/bin/ld.lld
 		READELF=/opt/homebrew/opt/llvm/bin/llvm-readelf
-		GH=$(command -v gh || :)
+		if [ "$ARCHIVE_RELEASES" -eq 1 ]; then
+			GH=$(command -v gh || :)
+		fi
 		;;
 	1)
 		: "${BIRD:?host-test BIRD is required}"
@@ -305,9 +315,13 @@ case "$HOST_TEST_MODE" in
 		: "${CLANG:?host-test CLANG is required}"
 		: "${LLD:?host-test LLD is required}"
 		: "${READELF:?host-test READELF is required}"
-		[ -n "${GH:-}" ] || fail 'host-test GH is required'
+		if [ "$ARCHIVE_RELEASES" -eq 1 ]; then
+			[ -n "${GH:-}" ] || fail 'host-test GH is required'
+		else
+			unset GH
+		fi
 		for TEST_PATH in "$BIRD" "$DATA" "$VOLUMES_ROOT" "$WORK_ROOT" \
-			"$BUILDER" "$UPDATER" "$BIRD_DEVICE_INFO" "$CLANG" "$LLD" "$READELF" "$GH"; do
+			"$BUILDER" "$UPDATER" "$BIRD_DEVICE_INFO" "$CLANG" "$LLD" "$READELF" ${GH:+"$GH"}; do
 			case "$TEST_PATH" in
 				/var/folders/*|/private/tmp/*|/tmp/*) ;;
 				*) fail "host-test path is not a temporary fixture: $TEST_PATH" ;;
@@ -1326,6 +1340,7 @@ card_release_path_occupied() {
 }
 
 archive_release_id_occupied() {
+	[ "$ARCHIVE_RELEASES" -eq 1 ] || return 1
 	[ -n "$GH" ] && [ -x "$GH" ] || return 1
 	"$GH" release view "card-$1" --repo "$ARCHIVE_REPOSITORY" \
 		--json tagName --jq .tagName >/dev/null 2>&1
@@ -1341,7 +1356,7 @@ if [ -e "$BIRD/bird-releases" ] || [ -L "$BIRD/bird-releases" ]; then
 fi
 
 RELEASE_ID=$REQUESTED_RELEASE_ID
-if release_id_occupied "$RELEASE_ID"; then
+if [ "$AUTO_DEVICE_ID" -eq 1 ] || release_id_occupied "$RELEASE_ID"; then
 	STAMP=$(date -u '+%Y%m%d-%H%M%S')
 	if [ "$HOST_TEST_MODE" -eq 1 ] && [ -n "${BIRD_TEST_RELEASE_STAMP:-}" ]; then
 		STAMP=$BIRD_TEST_RELEASE_STAMP
@@ -1363,8 +1378,12 @@ if release_id_occupied "$RELEASE_ID"; then
 		INDEX=$((INDEX + 1))
 		[ "$INDEX" -le 99 ] || fail 'could not find an unused automatic release ID'
 	done
-	printf 'Preferred release ID %s is already occupied on the card or in the archive; selected %s.\n' \
-		"$REQUESTED_RELEASE_ID" "$RELEASE_ID"
+	if [ "$AUTO_DEVICE_ID" -eq 0 ]; then
+		SEARCH_SCOPE='on the card'
+		[ "$ARCHIVE_RELEASES" -eq 0 ] || SEARCH_SCOPE='on the card or in the archive'
+		printf 'Preferred release ID %s is already occupied %s; selected %s.\n' \
+			"$REQUESTED_RELEASE_ID" "$SEARCH_SCOPE" "$RELEASE_ID"
+	fi
 fi
 
 OUTPUT=$WORK_ROOT_REAL/bird-rocknix-stock-root-$RELEASE_ID
@@ -1382,7 +1401,7 @@ validate_retired_release() {
 	if [ "$ACTIVE_SELECTOR_KIND" = release ] && \
 		[ "$RETIRED_ID" = "$ACTIVE_RELEASE_ID" ] && \
 		[ "$ALLOW_ACTIVE_RELEASE" -ne 1 ]; then
-		fail 'refusing to archive or remove the active release'
+		fail 'refusing to retire the active release'
 	fi
 	validate_completed_release "$RETIRED_DIR" "$RETIRED_ID" \
 		'retirement candidate'
@@ -1444,7 +1463,7 @@ snapshot_legacy_kernel_build_inputs() {
 
 retire_legacy_root_kernel() {
 	[ "$LEGACY_KERNEL_RETIRE" -eq 1 ] || return 0
-	verify_archive_selector_unchanged
+	verify_retirement_selector_unchanged
 	plan_legacy_kernel_retirement
 	[ "$LEGACY_KERNEL_RETIRE" -eq 1 ] || \
 		fail 'planned legacy top-level KERNEL retirement is no longer valid'
@@ -1487,10 +1506,7 @@ require_free_space() {
 
 HOST_REQUIRED_BYTES=134217728
 BIRD_STAGING_REQUIRED_BYTES=$(( $(file_bytes "$SOURCE/KERNEL") + $(file_bytes "$SOURCE/dtb.img") + 4194304 ))
-# Production preflight needs only enough space to stage the candidate.  After
-# activation the superseded immutable release is archived, verified and
-# removed, which makes room for the mutable development copy without retaining
-# two production releases on the card.
+# Production preflight needs only enough space to stage the candidate.
 BIRD_REQUIRED_BYTES=$BIRD_STAGING_REQUIRED_BYTES
 DATA_REQUIRED_BYTES=$((16777216 + KOREADER_EXTRACTION_RESERVE + $(file_bytes "$SYSTEM_SOURCE") ))
 if ! is_regular_file "$DATA/MUOS/runtime/ROCKNIX-STORAGE"; then
@@ -1498,6 +1514,7 @@ if ! is_regular_file "$DATA/MUOS/runtime/ROCKNIX-STORAGE"; then
 fi
 
 check_archive_repository() {
+	[ "$ARCHIVE_RELEASES" -eq 1 ] || return 0
 	[ -n "$GH" ] && [ -x "$GH" ] || \
 		fail 'GitHub CLI is required to archive an inactive release: brew install gh'
 	"$GH" auth status --hostname github.com >/dev/null 2>&1 || \
@@ -1563,7 +1580,7 @@ publish_current_selector_as_previous() {
 	is_regular_file "$CURRENT_SELECTOR" || \
 		fail 'current selector is missing before previous-selector rotation'
 	CURRENT_SELECTOR_SHA=$(sha256 "$CURRENT_SELECTOR")
-	[ "$CURRENT_SELECTOR_SHA" = "$ARCHIVE_ACTIVE_SELECTOR_SHA" ] || \
+	[ "$CURRENT_SELECTOR_SHA" = "$RETIREMENT_ACTIVE_SELECTOR_SHA" ] || \
 		fail 'current selector changed before previous-selector rotation'
 	if [ -n "$EXPECTED_PREVIOUS_SELECTOR_SHA" ]; then
 		is_regular_file "$PREVIOUS_SELECTOR" && \
@@ -1591,8 +1608,8 @@ publish_current_selector_as_previous() {
 
 select_retirement_candidates() {
 	read_active_selector
-	ARCHIVE_ACTIVE_SELECTOR_KIND=$ACTIVE_SELECTOR_KIND
-	ARCHIVE_ACTIVE_SELECTOR_SHA=$ACTIVE_SELECTOR_SHA
+	RETIREMENT_ACTIVE_SELECTOR_KIND=$ACTIVE_SELECTOR_KIND
+	RETIREMENT_ACTIVE_SELECTOR_SHA=$ACTIVE_SELECTOR_SHA
 	if [ "$ACTIVE_SELECTOR_KIND" = release ]; then
 		ACTIVE_RELEASE_DIR=$BIRD/bird-releases/$ACTIVE_RELEASE_ID
 		[ -d "$ACTIVE_RELEASE_DIR" ] && [ ! -L "$ACTIVE_RELEASE_DIR" ] || \
@@ -1642,11 +1659,11 @@ select_retirement_candidates() {
 	[ "$RETIRED_BYTES" -eq 0 ] || check_archive_repository
 }
 
-verify_archive_selector_unchanged() {
+verify_retirement_selector_unchanged() {
 	read_active_selector
-	[ "$ACTIVE_SELECTOR_KIND" = "$ARCHIVE_ACTIVE_SELECTOR_KIND" ] && \
-		[ "$ACTIVE_SELECTOR_SHA" = "$ARCHIVE_ACTIVE_SELECTOR_SHA" ] || \
-		fail 'active selector changed during GitHub archival; inactive release retained'
+	[ "$ACTIVE_SELECTOR_KIND" = "$RETIREMENT_ACTIVE_SELECTOR_KIND" ] && \
+		[ "$ACTIVE_SELECTOR_SHA" = "$RETIREMENT_ACTIVE_SELECTOR_SHA" ] || \
+		fail 'active selector changed during retirement; inactive release retained'
 }
 
 verify_published_archive() {
@@ -1713,49 +1730,7 @@ verify_published_archive() {
 		fail "published archive differs from the verified card release: $VERIFY_TAG"
 }
 
-archive_and_remove_retired_release() {
-	RETIRED_ID=$1
-	RETIRED_DIR=$2
-	ROTATE_PREVIOUS_AFTER_ARCHIVE=${3:-0}
-	case "$ROTATE_PREVIOUS_AFTER_ARCHIVE" in
-		0|1) ;;
-		*) fail 'internal previous-selector rotation mode is invalid' ;;
-	esac
-	verify_archive_selector_unchanged
-	validate_retired_release "$RETIRED_DIR" "$RETIRED_ID"
-	RETIRED_SYSTEM_ROOT=$DATA/Bird/runtime/$RETIRED_ID
-	RETIRED_SYSTEM=$RETIRED_SYSTEM_ROOT/ROCKNIX-SYSTEM
-	RETIRED_SYSTEM_SIDECAR=$RETIRED_SYSTEM_ROOT/._ROCKNIX-SYSTEM
-	RETIRED_SYSTEM_PRESENT=0
-	if [ -e "$RETIRED_SYSTEM_ROOT" ] || [ -L "$RETIRED_SYSTEM_ROOT" ]; then
-		[ -d "$RETIRED_SYSTEM_ROOT" ] && [ ! -L "$RETIRED_SYSTEM_ROOT" ] || \
-			fail "retired release SYSTEM directory is unsafe: $RETIRED_ID"
-		if find "$RETIRED_SYSTEM_ROOT" -mindepth 1 -maxdepth 1 \
-			! -path "$RETIRED_SYSTEM" ! -path "$RETIRED_SYSTEM_SIDECAR" \
-			-print -quit | grep -q .; then
-			fail "retired release SYSTEM directory has an unexpected inventory: $RETIRED_ID"
-		fi
-		is_regular_file "$RETIRED_SYSTEM" || \
-			fail "retired release SYSTEM is missing or unsafe: $RETIRED_ID"
-		if [ -e "$RETIRED_SYSTEM_SIDECAR" ] || [ -L "$RETIRED_SYSTEM_SIDECAR" ]; then
-			is_regular_file "$RETIRED_SYSTEM_SIDECAR" || \
-				fail "retired release SYSTEM AppleDouble is unsafe: $RETIRED_ID"
-		fi
-		RETIRED_SYSTEM_BYTES=$(awk -F '\t' '
-			$1 == "input" && $2 == "ROCKNIX-SYSTEM" {print $4; found++}
-			END {if (found != 1) exit 1}
-		' "$RETIRED_DIR/deploy-manifest.tsv") || \
-			fail "retired release SYSTEM size authority is missing: $RETIRED_ID"
-		RETIRED_SYSTEM_SHA=$(awk -F '\t' '
-			$1 == "input" && $2 == "ROCKNIX-SYSTEM" {print $5; found++}
-			END {if (found != 1) exit 1}
-		' "$RETIRED_DIR/deploy-manifest.tsv") || \
-			fail "retired release SYSTEM digest authority is missing: $RETIRED_ID"
-		[ "$(file_bytes "$RETIRED_SYSTEM")" = "$RETIRED_SYSTEM_BYTES" ] && \
-		[ "$(sha256 "$RETIRED_SYSTEM")" = "$RETIRED_SYSTEM_SHA" ] || \
-			fail "retired release SYSTEM differs from its manifest: $RETIRED_ID"
-		RETIRED_SYSTEM_PRESENT=1
-	fi
+publish_retired_archive() {
 	ARCHIVE_TAG=card-$RETIRED_ID
 	# GitHub never lets a deleted immutable release's tag be used again, and the
 	# bare base ID is the one that recurs, so its tag also names the content.
@@ -1831,19 +1806,67 @@ archive_and_remove_retired_release() {
 			"$ARCHIVE_MANIFEST_ASSET" "$ARCHIVE_CHECKSUM_ASSET" \
 			"$ARCHIVE_MANIFEST" "$ARCHIVE_FILE"
 	fi
+}
 
-	verify_archive_selector_unchanged
+archive_and_remove_retired_release() {
+	RETIRED_ID=$1
+	RETIRED_DIR=$2
+	ROTATE_PREVIOUS=${3:-0}
+	case "$ROTATE_PREVIOUS" in
+		0|1) ;;
+		*) fail 'internal previous-selector rotation mode is invalid' ;;
+	esac
+	verify_retirement_selector_unchanged
+	validate_retired_release "$RETIRED_DIR" "$RETIRED_ID"
+	RETIRED_SYSTEM_ROOT=$DATA/Bird/runtime/$RETIRED_ID
+	RETIRED_SYSTEM=$RETIRED_SYSTEM_ROOT/ROCKNIX-SYSTEM
+	RETIRED_SYSTEM_SIDECAR=$RETIRED_SYSTEM_ROOT/._ROCKNIX-SYSTEM
+	RETIRED_SYSTEM_PRESENT=0
+	if [ -e "$RETIRED_SYSTEM_ROOT" ] || [ -L "$RETIRED_SYSTEM_ROOT" ]; then
+		[ -d "$RETIRED_SYSTEM_ROOT" ] && [ ! -L "$RETIRED_SYSTEM_ROOT" ] || \
+			fail "retired release SYSTEM directory is unsafe: $RETIRED_ID"
+		if find "$RETIRED_SYSTEM_ROOT" -mindepth 1 -maxdepth 1 \
+			! -path "$RETIRED_SYSTEM" ! -path "$RETIRED_SYSTEM_SIDECAR" \
+			-print -quit | grep -q .; then
+			fail "retired release SYSTEM directory has an unexpected inventory: $RETIRED_ID"
+		fi
+		is_regular_file "$RETIRED_SYSTEM" || \
+			fail "retired release SYSTEM is missing or unsafe: $RETIRED_ID"
+		if [ -e "$RETIRED_SYSTEM_SIDECAR" ] || [ -L "$RETIRED_SYSTEM_SIDECAR" ]; then
+			is_regular_file "$RETIRED_SYSTEM_SIDECAR" || \
+				fail "retired release SYSTEM AppleDouble is unsafe: $RETIRED_ID"
+		fi
+		RETIRED_SYSTEM_BYTES=$(awk -F '\t' '
+			$1 == "input" && $2 == "ROCKNIX-SYSTEM" {print $4; found++}
+			END {if (found != 1) exit 1}
+		' "$RETIRED_DIR/deploy-manifest.tsv") || \
+			fail "retired release SYSTEM size authority is missing: $RETIRED_ID"
+		RETIRED_SYSTEM_SHA=$(awk -F '\t' '
+			$1 == "input" && $2 == "ROCKNIX-SYSTEM" {print $5; found++}
+			END {if (found != 1) exit 1}
+		' "$RETIRED_DIR/deploy-manifest.tsv") || \
+			fail "retired release SYSTEM digest authority is missing: $RETIRED_ID"
+		[ "$(file_bytes "$RETIRED_SYSTEM")" = "$RETIRED_SYSTEM_BYTES" ] && \
+		[ "$(sha256 "$RETIRED_SYSTEM")" = "$RETIRED_SYSTEM_SHA" ] || \
+			fail "retired release SYSTEM differs from its manifest: $RETIRED_ID"
+		RETIRED_SYSTEM_PRESENT=1
+	fi
+	if [ "$ARCHIVE_RELEASES" -eq 1 ]; then
+		publish_retired_archive
+	fi
+
+	verify_retirement_selector_unchanged
 	validate_retired_release "$RETIRED_DIR" "$RETIRED_ID"
 	case "$RETIRED_DIR" in
 		"$BIRD"/bird-releases/"$RETIRED_ID") ;;
-		*) fail "refusing to remove unsafe archived release path: $RETIRED_DIR" ;;
+		*) fail "refusing to remove unsafe inactive release path: $RETIRED_DIR" ;;
 	esac
-	printf 'Archived inactive release %s to private GitHub release %s/%s.\n' \
-		"$RETIRED_ID" "$ARCHIVE_REPOSITORY" "$ARCHIVE_TAG"
-	# Once the archive is proven, stop pointing the manual previous selector at
-	# bytes that are about to leave the card.  Publication happens before
-	# removal, so a selector-write failure retains the complete old release.
-	if [ "$ROTATE_PREVIOUS_AFTER_ARCHIVE" -eq 1 ]; then
+	if [ "$ARCHIVE_RELEASES" -eq 1 ]; then
+		printf 'Archived inactive release %s to private GitHub release %s/%s.\n' \
+			"$RETIRED_ID" "$ARCHIVE_REPOSITORY" "$ARCHIVE_TAG"
+	fi
+	# Publish before removal so a selector-write failure retains the old release.
+	if [ "$ROTATE_PREVIOUS" -eq 1 ]; then
 		publish_current_selector_as_previous \
 			"$ROTATION_PREVIOUS_SELECTOR_SHA"
 	else
@@ -1863,7 +1886,7 @@ archive_and_remove_retired_release() {
 	fi
 	rm -rf "$RETIRED_DIR"
 	[ ! -e "$RETIRED_DIR" ] && [ ! -L "$RETIRED_DIR" ] || \
-		fail "verified archive was published but inactive card release could not be removed: $RETIRED_ID"
+		fail "verified inactive card release could not be removed: $RETIRED_ID"
 	if [ "$RETIRED_SYSTEM_PRESENT" -eq 1 ]; then
 		rm -f "$RETIRED_SYSTEM" "$RETIRED_SYSTEM_SIDECAR"
 		rmdir "$RETIRED_SYSTEM_ROOT" || \
@@ -1888,9 +1911,9 @@ done
 BIRD_AVAILABLE_BYTES=$(available_bytes "$BIRD")
 case "$BIRD_AVAILABLE_BYTES" in ''|*[!0-9]*) fail 'could not read free space for BIRD' ;; esac
 BIRD_EFFECTIVE_BYTES=$((BIRD_AVAILABLE_BYTES + STALE_RECLAIM_KIB * 1024))
-ARCHIVE_NEEDED=0
+RETIREMENT_NEEDED=0
 if [ "$BIRD_EFFECTIVE_BYTES" -lt "$BIRD_REQUIRED_BYTES" ]; then
-	ARCHIVE_NEEDED=1
+	RETIREMENT_NEEDED=1
 	select_retirement_candidates
 fi
 require_free_space "$WORK_ROOT_REAL" "$HOST_REQUIRED_BYTES" 'kernel/work'
@@ -1905,9 +1928,21 @@ printf 'Card identity: /dev/%s (p1 BIRD, p6 BIRD-DATA)\n' "$WHOLE"
 printf 'PortMaster preflight: pinned installed provider %s; checkpoint state %s.\n' \
 	"$PORTMASTER_PROVIDER_MARKER_VALUE" \
 	"${PORTMASTER_PROVIDER_MARKER_STATE%%:*}"
-if [ -n "$ROTATION_SUPERSEDED_ID" ]; then
-	printf 'Post-activation rotation: archive verified release %s to %s, remove it from BIRD, and point previous at %s.\n' \
-		"$ROTATION_SUPERSEDED_ID" "$ARCHIVE_REPOSITORY" "$RELEASE_ID"
+if [ "$ARCHIVE_RELEASES" -eq 1 ]; then
+	printf 'Retirement policy: verify locally and archive to %s before removal.\n' "$ARCHIVE_REPOSITORY"
+	VERIFY_ACTION='archive and verify'
+	REMOVE_ACTION='archive, verify and remove'
+else
+	printf 'Retirement policy: verify locally and remove without a backup.\n'
+	VERIFY_ACTION=verify
+	REMOVE_ACTION='verify and remove'
+fi
+if [ "$DEVICE" -eq 1 ] && [ -n "$ROTATION_SUPERSEDED_ID" ]; then
+	printf 'Card handoff: retain running release %s and its SYSTEM until a later deployment.\n' \
+		"$ROTATION_SUPERSEDED_ID"
+elif [ -n "$ROTATION_SUPERSEDED_ID" ]; then
+	printf 'Post-activation rotation: %s superseded release %s and point previous at %s.\n' \
+		"$REMOVE_ACTION" "$ROTATION_SUPERSEDED_ID" "$RELEASE_ID"
 else
 	printf 'Post-activation rotation: no superseded immutable release; point previous at %s.\n' \
 		"$RELEASE_ID"
@@ -1918,10 +1953,10 @@ if [ "$KOREADER_CATEGORY_COUNT" -gt 0 ]; then
 		"$KOREADER_ARCHIVE_BYTES" "$KOREADER_EXTRACTION_STATE" \
 		"$KOREADER_EXTRACTION_RESERVE"
 fi
-if [ "$ARCHIVE_NEEDED" -eq 1 ]; then
+if [ "$RETIREMENT_NEEDED" -eq 1 ]; then
 	if [ "$RETIRED_BYTES" -gt 0 ]; then
-		printf 'Retirement plan: archive the following inactive releases to %s and reclaim %s bytes:\n' \
-			"$ARCHIVE_REPOSITORY" "$RETIRED_BYTES"
+		printf 'Retirement plan: %s the following inactive releases and reclaim %s bytes:\n' \
+			"$VERIFY_ACTION" "$RETIRED_BYTES"
 		while IFS="$RETIREMENT_TAB" read -r PLANNED_ID PLANNED_DIR PLANNED_BYTES; do
 			printf '  %s (%s bytes)\n' "$PLANNED_ID" "$PLANNED_BYTES"
 		done <"$RETIREMENT_SELECTED"
@@ -1960,10 +1995,10 @@ run_builder_preflight() {
 run_builder_preflight || fail 'canonical pinned-input preflight failed; no build or deployment was attempted'
 
 if [ "$DRY_RUN" -eq 1 ]; then
-	if [ "$ARCHIVE_NEEDED" -eq 1 ]; then
+	if [ "$RETIREMENT_NEEDED" -eq 1 ]; then
 		while IFS="$RETIREMENT_TAB" read -r PLANNED_ID PLANNED_DIR PLANNED_BYTES; do
-			printf 'Dry run: would archive and verify inactive release %s before reclaiming it.\n' \
-				"$PLANNED_ID"
+			printf 'Dry run: would %s inactive release %s before reclaiming it.\n' \
+				"$VERIFY_ACTION" "$PLANNED_ID"
 		done <"$RETIREMENT_SELECTED"
 		if [ "$LEGACY_KERNEL_RETIRE" -eq 1 ]; then
 			printf 'Dry run: would remove the verified redundant top-level KERNEL after snapshotting its build inputs.\n'
@@ -1977,9 +2012,9 @@ if [ "$DRY_RUN" -eq 1 ]; then
 	if [ "$KERNEL_AUTHORITY" = source-fixed-xor ]; then
 		printf 'Dry run: fixed-XOR raw prefix verification requires sudo and runs during deployment.\n'
 	fi
-	if [ -n "$ROTATION_SUPERSEDED_ID" ]; then
-		printf 'Dry run: after activation would archive, verify and remove superseded release %s, then retain only %s on-card.\n' \
-			"$ROTATION_SUPERSEDED_ID" "$RELEASE_ID"
+	if [ "$DEVICE" -eq 0 ] && [ -n "$ROTATION_SUPERSEDED_ID" ]; then
+		printf 'Dry run: after activation would %s superseded release %s, then retain only %s on-card.\n' \
+			"$REMOVE_ACTION" "$ROTATION_SUPERSEDED_ID" "$RELEASE_ID"
 	else
 		printf 'Dry run: after activation would make the exact current selector authoritative as previous.\n'
 	fi
@@ -2011,8 +2046,8 @@ if [ "$KERNEL_AUTHORITY" = source-fixed-xor ] && [ "$DEVICE" -eq 0 ]; then
 		"/dev/$WHOLE" --check-prefix || \
 		fail 'fixed-XOR raw prefix preflight failed before card writes'
 fi
-if [ "$ARCHIVE_NEEDED" -eq 1 ]; then
-	verify_archive_selector_unchanged
+if [ "$RETIREMENT_NEEDED" -eq 1 ]; then
+	verify_retirement_selector_unchanged
 	verify_portmaster_provider_unchanged
 	snapshot_legacy_kernel_build_inputs
 fi
@@ -2036,7 +2071,7 @@ rm -f "$BIRD_WRITE_PROBE" "$DATA_WRITE_PROBE"
 BIRD_WRITE_PROBE=
 DATA_WRITE_PROBE=
 
-if [ "$ARCHIVE_NEEDED" -eq 1 ]; then
+if [ "$RETIREMENT_NEEDED" -eq 1 ]; then
 	while IFS="$RETIREMENT_TAB" read -r PLANNED_ID PLANNED_DIR PLANNED_BYTES; do
 		archive_and_remove_retired_release "$PLANNED_ID" "$PLANNED_DIR"
 	done <"$RETIREMENT_SELECTED"
@@ -2046,14 +2081,14 @@ if [ "$ARCHIVE_NEEDED" -eq 1 ]; then
 fi
 bird_card_lock_release
 
-if [ "$ARCHIVE_NEEDED" -eq 1 ]; then
+if [ "$RETIREMENT_NEEDED" -eq 1 ]; then
 	if [ "$HOST_TEST_MODE" -eq 1 ]; then
-		BIRD_POST_ARCHIVE_BYTES=$((BIRD_EFFECTIVE_BYTES + RETIRED_BYTES + LEGACY_KERNEL_RECLAIM_BYTES))
+		BIRD_POST_RETIREMENT_BYTES=$((BIRD_EFFECTIVE_BYTES + RETIRED_BYTES + LEGACY_KERNEL_RECLAIM_BYTES))
 	else
-		BIRD_POST_ARCHIVE_BYTES=$(( $(available_bytes "$BIRD") + STALE_RECLAIM_KIB * 1024 ))
+		BIRD_POST_RETIREMENT_BYTES=$(( $(available_bytes "$BIRD") + STALE_RECLAIM_KIB * 1024 ))
 	fi
-	[ "$BIRD_POST_ARCHIVE_BYTES" -ge "$BIRD_REQUIRED_BYTES" ] || \
-		fail "verified inactive release was archived but BIRD still lacks staging space: need $BIRD_REQUIRED_BYTES bytes, have $BIRD_POST_ARCHIVE_BYTES"
+	[ "$BIRD_POST_RETIREMENT_BYTES" -ge "$BIRD_REQUIRED_BYTES" ] || \
+		fail "BIRD still lacks staging space after retirement: need $BIRD_REQUIRED_BYTES bytes, have $BIRD_POST_RETIREMENT_BYTES"
 fi
 
 if [ -e "$OUTPUT" ] || [ -L "$OUTPUT" ]; then
@@ -2270,10 +2305,7 @@ if [ "$KERNEL_AUTHORITY" = source-fixed-xor ] && [ "$DEVICE" -eq 0 ]; then
 		fail 'fixed-XOR paired U-Boot installation did not finish; keep the card attached and inspect the retained transaction evidence'
 fi
 
-# A successful canonical activation rotates the superseded immutable release
-# off-card.  The GitHub copy is published and fully re-read before the exact
-# current selector replaces the previous selector and the old bytes are
-# removed. No alternate boot release is retained.
+# Recheck the active release after activation and before any retirement.
 ROTATION_LOCKED_WHOLE=$WHOLE
 bird_card_lock_acquire
 validate_stock_root_card_identity
@@ -2284,13 +2316,13 @@ read_active_selector
 [ "$ACTIVE_SELECTOR_KIND" = release ] && \
 	[ "$ACTIVE_RELEASE_ID" = "$RELEASE_ID" ] || \
 	fail 'active selector changed before post-activation release rotation'
-ARCHIVE_ACTIVE_SELECTOR_KIND=$ACTIVE_SELECTOR_KIND
-ARCHIVE_ACTIVE_SELECTOR_SHA=$ACTIVE_SELECTOR_SHA
+RETIREMENT_ACTIVE_SELECTOR_KIND=$ACTIVE_SELECTOR_KIND
+RETIREMENT_ACTIVE_SELECTOR_SHA=$ACTIVE_SELECTOR_SHA
 validate_completed_release "$INSTALLED_RELEASE" "$RELEASE_ID" \
 	'newly activated release'
 is_regular_file "$INSTALLED_RELEASE/extlinux/extlinux.conf" && \
 	[ "$(sha256 "$INSTALLED_RELEASE/extlinux/extlinux.conf")" = \
-	"$ARCHIVE_ACTIVE_SELECTOR_SHA" ] || \
+	"$RETIREMENT_ACTIVE_SELECTOR_SHA" ] || \
 	fail 'active selector differs from the newly activated release selector'
 # With --device the card still boots the superseded release once, to write the
 # new one, so BIRD and its SYSTEM must both stay. The next release retires it.
@@ -2306,7 +2338,7 @@ else
 	publish_current_selector_as_previous
 fi
 # A prior post-activation interruption can leave an older verified immutable
-# release that is neither current nor previous. Archive and remove every such
+# release that is neither current nor previous. Retire every such
 # release now so the card returns to its one-canonical-release contract even
 # when staging space did not force an earlier reclamation pass.
 for LEFTOVER_RELEASE_DIR in "$BIRD"/bird-releases/*; do
@@ -2317,7 +2349,7 @@ for LEFTOVER_RELEASE_DIR in "$BIRD"/bird-releases/*; do
 	[ -d "$LEFTOVER_RELEASE_DIR" ] && [ ! -L "$LEFTOVER_RELEASE_DIR" ] || \
 		fail "inactive release path is unsafe after activation: $LEFTOVER_RELEASE_ID"
 	# A bare directory or one-sided marker can reserve a release name during
-	# collision handling, but it is not an immutable release to archive.  Only
+	# collision handling, but it is not an immutable release to retire.  Only
 	# the canonical manifest + completion-marker pair enters retirement.
 	if [ ! -e "$LEFTOVER_RELEASE_DIR/deploy-manifest.tsv" ] || \
 	   [ ! -e "$LEFTOVER_RELEASE_DIR/.complete" ]; then
@@ -2330,10 +2362,10 @@ for LEFTOVER_RELEASE_DIR in "$BIRD"/bird-releases/*; do
 	archive_and_remove_retired_release "$LEFTOVER_RELEASE_ID" \
 		"$LEFTOVER_RELEASE_DIR" 0
 done
-verify_archive_selector_unchanged
+verify_retirement_selector_unchanged
 is_regular_file "$BIRD/extlinux/extlinux.previous.conf" && \
 	[ "$(sha256 "$BIRD/extlinux/extlinux.previous.conf")" = \
-	"$ARCHIVE_ACTIVE_SELECTOR_SHA" ] || \
+	"$RETIREMENT_ACTIVE_SELECTOR_SHA" ] || \
 	fail 'previous selector does not match the retained current release'
 if [ -n "$ROTATION_SUPERSEDED_ID" ]; then
 	[ ! -e "$ROTATION_SUPERSEDED_DIR" ] && \

@@ -37,12 +37,9 @@ display geometry and hardware policy are deliberate. Older muOS stages,
 source-kernel challengers and clean-root experiments remain useful evidence,
 but they are not alternate active implementations.
 
-The accepted pre-rotation card snapshot selected `v6.23-20260808-214626`; its
-previous selector named `v6.23-20260808-124816`. The current 128 MiB residency
-policy keeps one immutable canonical base plus mutable `dev-current`, archives
-and verifies superseded immutable releases privately, self-references the
-canonical selector, and only then deletes their card copies rather than keeping
-an on-card release history. Stage 6 namespace v1 is active: the runtime uses
+The 128 MiB partition holds a canonical base and the mutable development
+slot. During a device update the running release stays intact until the
+next canonical deployment. Stage 6 namespace v1 is active: the runtime uses
 `/run/bird`, `/storage/roms`, `/storage/media` and
 `/storage/bird-data/Bird`. The corrected canonical provider map and broad
 RetroArch, Flycast, PPSSPP, DraStic, OpenBOR, Ports, media, networking,
@@ -652,41 +649,12 @@ Committed changes to the production builder or updater cannot be validated by
 deriving `dev-current` from an older production manifest: the first development
 build intentionally stops before card writes until a clean canonical release
 from the current commit or a descendant has passed its own RG34XX-SP gate.
-Release `v6.23-20260814-201218`, built from
-`5373c644b9c91ac21a17e145375747a8196a3337` with deploy-manifest digest
-`904c8da42a6ec84ccf4b291205999c3b0e25900f4bec7bb3f9e0cfefb29164dd`, passed
-that gate and is the current eligible `dev-current` base. A later committed
-full-release-only change creates
-a new transition; the workflow does not add mandatory promotion-record
-machinery during stabilization.
 
-The first real `--all-local` exercise reached its actual-output capacity gate
-after 716.01 seconds of host build and required tests. It needed 37,617,684
-bytes with 30,601,728 available and stopped before card mutation; production
-selection, release bytes and recovery assets remained unchanged, with no
-development release or metadata published. The attempted 128-to-138 MiB remedy
-then failed before unmount or raw write because the privileged raw-read
-temporary was unreadable by the following unprivileged comparison. The card
-remained on its original 128 MiB p1, and the migration path is retired.
-
-The adopted correction treats the card as execution media, not release-history
-storage. Canonical deployment retains one immutable base, archives and
-independently verifies every superseded immutable release in the private GitHub
-archive, makes `extlinux.previous.conf` self-reference the activated base, and
-only then removes the verified old card directory. The freed rotating slot
-belongs to `dev-current`. The fixed top-level v5.4 fallback stays
-temporarily because deleting it requires a separate boot-contract rewrite; it
-is not normal production history or development rollback. A failed boot returns
-the card to the host for verified selector restoration or redeployment. This
-storage-policy correction makes no boot, interaction, energy, memory or Stage 6
-performance claim.
-
-The normal macOS entry point is `./build-and-deploy.sh --release`, or
-`./build-and-deploy.sh --profile` for lightweight launcher counters. It chooses
-one release ID before the build, passes that ID to both canonical scripts and
-selects a fresh timestamped ID whenever the preferred immutable directory or
-archived GitHub release tag is already occupied. `--release-id ID` chooses a
-different preferred ID and `--dry-run` performs the read-only preflight only.
+Use `./build-and-deploy.sh --release --device --trim1-kernel` on the
+current Tier 1 unit. Device installs default to timestamped IDs.
+`--release-id ID` chooses a preferred ID. Collisions on the card get
+a timestamp suffix. Only `--archive-releases` checks remote tags.
+A device dry run can still enter card mode.
 
 1. `build-stock-root-compat.sh` validates the pinned upstream inputs and the
    exact upstream files it consumes.
@@ -703,18 +671,11 @@ different preferred ID and `--dry-run` performs the read-only preflight only.
    renames it to `/flash/bird-releases/<release-id>`, and records the manifest
    digest in that release's `.complete` marker. The previously selected complete
    release remains intact throughout staging, verification and activation. Only
-   afterward may the canonical workflow archive and independently verify its
-   exact card copy. If the legacy root `KERNEL` has already been
-   retired, the build wrapper pins a fully verified installed release as its
-   kernel source throughout that transition.
-6. The active extlinux entry refers only to its versioned kernel,
-   initramfs and DTB paths and passes the matching `bird_release` ID. One verified
-   temporary-file rename of `/flash/extlinux/extlinux.conf` is the activation
-   point. After old-release archival, `extlinux.previous.conf` self-references
-   that same canonical release rather than naming a removed directory. The
-   superseded directory is removed only after that selector commit succeeds. The
-   separate fixed fallback entry continues to name its preserved top-level
-   assets until its own boot-contract rewrite.
+   afterward may the canonical workflow retire it. Device handoff keeps
+   the running release and SYSTEM until a later update.
+6. The extlinux entry names the matching kernel, initramfs, DTB and
+   `bird_release` ID. A verified rename of `extlinux.conf` activates it.
+   `extlinux.previous.conf` then points to that same base.
 7. Legacy same-volume Port layout conversion is an explicit card-data migration
    performed by
    [`firmware/mac-migrate-rocknix-ports.sh`](firmware/mac-migrate-rocknix-ports.sh),
@@ -737,40 +698,17 @@ transactional provider bootstrap. Normal device boots and content launches
 validate the exact persistent installation checkpoint, perform bounded
 once-per-boot setup, and never rescan or hash the 445 MB provider tree.
 
-The 128 MiB `BIRD` partition intentionally holds only one canonical release
-plus `dev-current`. The top-level command never retires the release named by the
-active extlinux selector. Before any card write it identifies and completely
-verifies the immutable source that the candidate will supersede, confirms the
-private immutable GitHub archive is available, and rechecks the temporarily
-retained fixed-fallback bytes. It reserves only the measured candidate staging
-bytes, including the fixed kernel/DTB margin; it does not reserve a future
-development copy.
+The canonical installer holds the card lock during retirement. It verifies
+the manifest, completion marker, files, SYSTEM and active selector locally.
+When space is short, it can reclaim verified inactive releases before
+staging. A previous selector naming a retirement candidate is atomically
+redirected to the current base before deletion. A failed build leaves
+the active source intact.
 
-If a pre-existing inactive immutable release prevents candidate staging, the
-guarded space planner first archives, downloads and independently verifies that
-inactive release. It then atomically makes the previous selector byte-identical
-to the current selected release before removing only the inactive directory. It
-never removes the active/build-source release, so a later host-build failure
-leaves current and previous self-referencing the complete canonical base. This
-is the one-time bootstrap from the old active-plus-previous layout; ordinary
-later rotations normally need only the post-activation step below.
-
-The canonical builder and updater then stage, verify and activate the new
-release while the old source remains intact. After activation, the wrapper
-reacquires the shared card lock, revalidates the card, current release and fixed
-fallback, packages the exact superseded bytes, and publishes them as an attested
-private GitHub release. It downloads the canonical manifest and archive again,
-then verifies every archived path, byte and manifest identity. Archive tar-
-header identity is deliberately not authority: directory timestamps can change
-tar bytes without changing the canonical release payload.
-
-Only after that independent verification does one atomic selector replacement
-make `extlinux.previous.conf` byte-identical to the current canonical selector;
-only after that does the wrapper remove the superseded release directory. It
-then rechecks current, previous and fixed-fallback identities. A draft or failed
-upload leaves the new release active but preserves the complete old release and
-its previous selector. GitHub release immutability is required; otherwise card
-reclamation is refused.
+By default no remote lookup, package or backup is made. An explicit
+`--archive-releases` requires private immutable GitHub releases. The installer
+downloads and verifies the published payload before removing the local copy.
+A failed upload or verification preserves the affected release.
 
 The builder fixes locale, timezone, umask and generated filesystem metadata,
 and it rejects a persistent source-tree change during the build. Repeatability

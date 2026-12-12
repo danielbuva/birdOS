@@ -176,12 +176,10 @@ unmount or raw write when its privileged pre-write temporary could not be read
 by the following unprivileged comparison. The card remained unchanged and that
 migration path is retired.
 
-The replacement policy keeps p1 at 128 MiB and uses one immutable canonical
-base plus one mutable `dev-current` slot. Canonical deployment archives and
-independently verifies superseded immutable releases privately, self-references
-the activated canonical selector, and only then removes their card copies. The
-selector therefore never points at removed bytes. No alternate kernel, selector,
-or UI remains. Failed boots persist evidence and return the card to the host.
+Keep p1 at 128 MiB. Prototype deployments verify retired releases locally
+and redirect previous before reclaiming them. The running release and SYSTEM
+survive device handoff. Only an explicit `--archive-releases` creates a
+remote backup. Git records source history.
 
 ## Stage 1 — Low-risk release-path cleanup
 
@@ -1591,8 +1589,7 @@ source-kernel experiments on a new bootloader recovery state machine.
 The v5.4 fallback kernel, root fallback DTB, fallback selector, automatic
 selector mutation, boot-attempt journal, forced retry reboot and supervisor
 restart loop are removed together. Manifest verification persists a diagnostic
-and stops. Host repair and the private canonical archive are the accepted safety
-model.
+and stops. Repair or redeploy from the host using verified inputs.
 
 ## Stage 8 — Source-kernel parity lane
 

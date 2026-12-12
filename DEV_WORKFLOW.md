@@ -13,12 +13,13 @@ work when only local Bird files changed.
 `dev-current` is mutable test state. It is never an accepted or archival
 production release, production rollback, previous selector or archive target.
 
-The fixed 128 MiB `BIRD` partition uses one rotating pair: one immutable
-canonical base plus `dev-current`. Superseded immutable releases are published
-and independently verified in the private GitHub release archive, then removed
-from the card by the canonical production workflow. The card is not a release-
-history store. No alternate kernel, fallback selector, or older UI occupies a
-third slot.
+The 128 MiB `BIRD` partition has a canonical base and a mutable slot.
+Prototype deployments reclaim verified inactive releases locally. They need
+no GitHub access and leave no binary backup. Use Git for source history.
+Only an explicit `--archive-releases` on the canonical command checks tags,
+publishes retired releases to the private `danielbuva/birdOS-release-archive`
+repository and verifies the downloaded bytes. A failed upload or verification
+retains the affected release and its selector.
 
 ## Typical use
 
@@ -111,8 +112,9 @@ SPL are supported. Only the validated DRAM record can vary in the latter.
 See [the prefix checks](kernel/rocknix/trim/README.md#u-boot). This workflow
 does not flash a bootloader. Even a device dry run can enter card mode.
 
-The device-written update keeps the running release and its SYSTEM through
-card mode. A later canonical deployment archives and retires it.
+A device-written update uses a timestamped ID unless explicitly named.
+It keeps the running release and its SYSTEM through card mode. A later
+canonical deployment reclaims this pair after local verification.
 
 ### FAT writer requirement
 
@@ -418,13 +420,6 @@ descendant, run its separate RG34XX-SP physical gate, and only then use that
 accepted release as the base for the first `dev-current`. Do not bypass the
 refusal or broadly reclassify production tooling as a fast-development input.
 
-Immutable release `v6.23-20260811-234132`, built from clean source
-`c07fe18769a13a3b1997e2cf1a4900cc55423d5b` with deploy-manifest digest
-`a0a38b04be25f2d09009b0677d33c0d34c65b027c0ff1b9463f71cdeec9b274b`,
-passed its RG34XX-SP gate and is the current eligible development base. Any
-later committed full-release-only change establishes a new transition and
-requires a newer canonical base.
-
 ## Supported fast-development groups
 
 ### Launcher and embedded catalog
@@ -572,46 +567,14 @@ space. It builds into a private host directory first, calculates space from the
 actual outputs, reports required and available byte counts, and stops without
 card writes when there is not enough room.
 
-### First real all-local capacity result and decision — 2026-08-08
+### Capacity and retirement
 
-The first complete real-card `--all-local` attempt spent 716.01 seconds in its
-host build and required-test gate, then correctly stopped at the actual-output
-space check. It required 37,617,684 bytes on `BIRD`; 30,601,728 bytes were
-available, a 7,015,956-byte shortfall. The check ran before the card mutation
-boundary: the accepted production selector and both immutable releases stayed
-unchanged, and no `dev-current`, development metadata, attempt state or hidden
-copy stage was published.
-
-At that point the card contained two immutable production releases plus the
-fixed fallback. A 128-to-138 MiB p1 migration was built as a possible remedy,
-but its installer stopped while comparing the pre-write boot bytes: a root-
-owned temporary created by the privileged raw read was not readable by the
-following unprivileged comparison. The failure occurred before unmount or raw
-write, so the card and its 128 MiB partition remained unchanged. That migration
-path is retired rather than repaired.
-
-The adopted policy removes the unnecessary second production release instead.
-The canonical workflow first archives and independently verifies a superseded
-immutable release in `danielbuva/birdOS-release-archive`. After a successful
-canonical activation it makes `extlinux.previous.conf` self-reference the same
-base and only then removes the verified old card copy, leaving exactly that one
-immutable base and reserving the other release-sized slot for `dev-current`.
-The fast command itself still never archives or deletes production to make
-room.
-
-The first transition from the old two-production layout has two explicit
-reclamations. If staging is short, production preflight archives, re-downloads,
-verifies and atomically self-references the selected canonical release before
-removing only the already-inactive older release. The selected build source
-remains complete even if the later host build fails. After the new canonical
-release activates, it applies the same selector-before-removal sequence to the
-formerly active source. A later ordinary production cycle normally needs only
-that post-activation rotation.
-
-No fallback kernel, alternate selector or boot-attempt retry state is retained.
-Manifest verification remains mandatory; a failed boot writes its reason and
-stops. Return the card to the host and use the saved verified canonical selector
-or redeploy.
+The first all-local build needed 37,617,684 bytes of staging space with
+only 30,601,728 bytes available. Keep the existing partition layout.
+When space is short, the canonical command checks the inactive release
+and its SYSTEM and atomically redirects any previous selector before
+removal. The selected source stays complete even if a later build fails.
+Development commands never retire a canonical release to make room.
 
 ## Host transaction safety and recovery
 
@@ -731,15 +694,9 @@ The production builder and updater reject the reserved release ID
 `dev-current`, an active or inactive `dev-current` release, any remaining
 `bird-dev` metadata, a pending `bird-dev-cleanup.tsv`, interrupted
 `.bird-dev-cleanup.tsv.dev-new.*` publications, and stale `.dev-current.new.*`
-stages. This prevents
-mutable development bytes from becoming a previous selector, rollback release
-or archive candidate—or from silently consuming production staging space. The
-full command, not `dev-current`, creates the immutable candidate used for
-production acceptance and reproducibility evidence. After activation it
-archives and verifies every superseded canonical release, makes the previous
-selector self-reference the accepted canonical release, and only then removes
-the old card copy. A failed boot is handled by returning the card to the host,
-not by retaining another production release on p1.
+stages. Only a verified canonical release can become the production base.
+After activation the previous selector points at the current release.
+If a boot fails, return the card to the host for repair or redeployment.
 
 ### Canonical FAT writer requirement
 

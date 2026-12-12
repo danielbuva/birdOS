@@ -71,6 +71,7 @@ cat >"$FAKE_GH" <<'EOF'
 #!/bin/sh
 set -eu
 
+: >"$TEST_STATE/gh-called"
 COMMAND=${1:-}
 shift || :
 	case "$COMMAND" in
@@ -1218,10 +1219,10 @@ grep -Fq "BIRD production staging requirement: $PRODUCTION_STAGING_BYTES bytes" 
 	cat "$CASE_ROOT/out" >&2
 	fail 'production staging-only report used the wrong bound'
 }
-if grep -q 'would archive and verify inactive release retired' "$CASE_ROOT/out"; then
+if grep -q 'would verify inactive release retired' "$CASE_ROOT/out"; then
 	fail 'production preflight retained a future dev-current reserve'
 fi
-grep -q 'after activation would archive, verify and remove superseded release active' \
+grep -q 'after activation would verify and remove superseded release active' \
 	"$CASE_ROOT/out"
 [ "$(sha256 "$BIRD/bird-releases/active/.complete")" = "$ACTIVE_RELEASE_SHA" ]
 [ "$(sha256 "$BIRD/bird-releases/retired/.complete")" = "$RETIRED_RELEASE_SHA" ]
@@ -1230,12 +1231,36 @@ grep -q 'after activation would archive, verify and remove superseded release ac
 [ ! -e "$TEST_STATE/builder-release-id" ]
 [ ! -e "$TEST_STATE/updater-ran" ]
 
+# Local retirement needs no GitHub access, even for checking IDs. Keep the
+# same manifest, runtime and selector safeguards when space is tight.
+new_case local-retirement
+create_completed_release active
+create_completed_release retired 5242880
+add_release_system_runtime retired
+select_fixture_release active
+BIRD_TEST_BIRD_FREE_BYTES=1
+run_command --release --dry-run >"$CASE_ROOT/out"
+grep -q 'would verify inactive release retired' "$CASE_ROOT/out"
+[ ! -e "$TEST_STATE/gh-called" ]
+[ -d "$BIRD/bird-releases/retired" ]
+[ -f "$DATA/Bird/runtime/retired/ROCKNIX-SYSTEM" ]
+printf 'changed\n' >>"$DATA/Bird/runtime/retired/ROCKNIX-SYSTEM"
+if run_command --release >"$CASE_ROOT/out" 2>"$CASE_ROOT/err"; then
+	fail 'local retirement removed a changed SYSTEM'
+fi
+grep -q 'retired release SYSTEM differs from its manifest: retired' "$CASE_ROOT/err"
+[ ! -e "$TEST_STATE/gh-called" ]
+[ -d "$BIRD/bird-releases/retired" ]
+[ -f "$DATA/Bird/runtime/retired/ROCKNIX-SYSTEM" ]
+[ ! -e "$TEST_STATE/builder-release-id" ]
+cmp "$BIRD/extlinux/extlinux.conf" "$BIRD/bird-releases/active/extlinux/extlinux.conf"
+
 new_case archive-dry-run
 create_completed_release active
 create_completed_release retired 5242880
 select_fixture_release active
 BIRD_TEST_BIRD_FREE_BYTES=1
-run_command --release --dry-run >"$CASE_ROOT/out"
+run_command --release --archive-releases --dry-run >"$CASE_ROOT/out"
 grep -q 'would archive and verify inactive release retired' "$CASE_ROOT/out"
 [ -d "$BIRD/bird-releases/active" ]
 [ -d "$BIRD/bird-releases/retired" ]
@@ -1300,8 +1325,7 @@ grep -q 'canonical build failed' "$CASE_ROOT/err"
 [ "$(sha256 "$BIRD/extlinux/extlinux.conf")" = "$ACTIVE_SELECTOR_SHA" ]
 cmp "$BIRD/extlinux/extlinux.conf" \
 	"$BIRD/extlinux/extlinux.previous.conf" >/dev/null
-[ -f "$TEST_STATE/gh-release-card-previous-state" ]
-[ "$(cat "$TEST_STATE/gh-release-card-previous-state")" = false ]
+[ ! -e "$TEST_STATE/gh-called" ]
 [ "$(sha256 "$BIRD/dtb.img")" = "$ROOT_DTB_SHA" ]
 [ ! -e "$TEST_STATE/updater-ran" ]
 
@@ -1310,7 +1334,7 @@ create_completed_release active
 create_completed_release retired 5242880
 select_fixture_release active
 BIRD_TEST_BIRD_FREE_BYTES=1
-run_command --release >"$CASE_ROOT/out"
+run_command --release --archive-releases >"$CASE_ROOT/out"
 [ ! -e "$BIRD/bird-releases/active" ]
 [ ! -e "$BIRD/bird-releases/retired" ]
 for ROTATED_ID in active retired; do
@@ -1337,10 +1361,7 @@ OLD_SELECTOR_SHA=$(sha256 "$BIRD/extlinux/extlinux.conf")
 run_command --release >"$CASE_ROOT/out"
 [ ! -e "$BIRD/bird-releases/active" ]
 [ -d "$BIRD/bird-releases/v6.23" ]
-[ -f "$TEST_STATE/gh-release-card-active-state" ]
-[ "$(cat "$TEST_STATE/gh-release-card-active-state")" = false ]
-[ -f "$TEST_STATE/gh-release-card-active-assets/birdOS-RG34XX-SP-active.tar" ]
-grep -q 'Archived inactive release active' "$CASE_ROOT/out"
+[ ! -e "$TEST_STATE/gh-called" ]
 grep -q 'Reclaimed inactive card release: active' "$CASE_ROOT/out"
 cmp "$BIRD/extlinux/extlinux.conf" \
 	"$BIRD/extlinux/extlinux.previous.conf" >/dev/null
@@ -1362,8 +1383,7 @@ run_command --release >"$CASE_ROOT/out"
 [ ! -e "$BIRD/bird-releases/leftover" ]
 [ ! -e "$DATA/Bird/runtime/active" ]
 [ ! -e "$DATA/Bird/runtime/leftover" ]
-[ -f "$TEST_STATE/gh-release-card-active-state" ]
-[ -f "$TEST_STATE/gh-release-card-leftover-state" ]
+[ ! -e "$TEST_STATE/gh-called" ]
 cmp "$BIRD/extlinux/extlinux.conf" \
 	"$BIRD/extlinux/extlinux.previous.conf" >/dev/null
 
@@ -1376,7 +1396,7 @@ add_release_system_runtime active
 select_fixture_release active
 OLD_SELECTOR_SHA=$(sha256 "$BIRD/extlinux/extlinux.conf")
 TEST_GH_BEHAVIOR=upload-failure
-if run_command --release >"$CASE_ROOT/out" 2>"$CASE_ROOT/err"; then
+if run_command --release --archive-releases >"$CASE_ROOT/out" 2>"$CASE_ROOT/err"; then
 	fail 'post-activation archive upload failure unexpectedly completed'
 fi
 grep -q 'could not upload inactive release archive: card-active' \
@@ -1724,7 +1744,7 @@ select_fixture_release active
 PRIOR_SELECTOR_SHA=$(sha256 "$BIRD/extlinux/extlinux.conf")
 BIRD_TEST_BIRD_FREE_BYTES=1
 TEST_GH_BEHAVIOR=upload-failure
-if run_command --release >"$CASE_ROOT/out" 2>"$CASE_ROOT/err"; then
+if run_command --release --archive-releases >"$CASE_ROOT/out" 2>"$CASE_ROOT/err"; then
 	fail 'GitHub archive upload failure unexpectedly deployed'
 fi
 grep -q 'could not upload inactive release archive' "$CASE_ROOT/err"
@@ -1747,7 +1767,7 @@ cp "$BIRD/bird-releases/retired/deploy-manifest.tsv" \
 printf '%s\n' 'fixture checksum asset' >"$PUBLISHED_ASSETS/retired.SHA256SUMS"
 PRIOR_SELECTOR_SHA=$(sha256 "$BIRD/extlinux/extlinux.conf")
 BIRD_TEST_BIRD_FREE_BYTES=1
-if run_command --release >"$CASE_ROOT/out" 2>"$CASE_ROOT/err"; then
+if run_command --release --archive-releases >"$CASE_ROOT/out" 2>"$CASE_ROOT/err"; then
 	fail 'published archive with mismatched tar bytes unexpectedly deployed'
 fi
 grep -q 'published archive differs from the verified card release: card-retired' \
@@ -1776,12 +1796,12 @@ printf '%s\n' 'fixture checksum asset' >"$PUBLISHED_ASSETS/retired.SHA256SUMS"
 # byte identity.
 touch -t 202001010000 "$BIRD/bird-releases/retired"
 BIRD_TEST_BIRD_FREE_BYTES=1
-run_command --release >"$CASE_ROOT/out"
+run_command --release --archive-releases >"$CASE_ROOT/out"
 [ ! -e "$BIRD/bird-releases/retired" ]
 grep -q 'Archived inactive release retired' "$CASE_ROOT/out"
 [ -e "$TEST_STATE/updater-ran" ]
 
-new_case archive-changed-marker
+new_case retirement-changed-marker
 create_completed_release active
 create_completed_release retired 5242880
 select_fixture_release active
@@ -1789,7 +1809,7 @@ printf '%s\n' changed >"$BIRD/bird-releases/retired/.complete"
 PRIOR_SELECTOR_SHA=$(sha256 "$BIRD/extlinux/extlinux.conf")
 BIRD_TEST_BIRD_FREE_BYTES=1
 if run_command --release >"$CASE_ROOT/out" 2>"$CASE_ROOT/err"; then
-	fail 'changed inactive completion marker was archived'
+	fail 'changed inactive completion marker was reclaimed'
 fi
 grep -q 'retirement candidate completion marker changed' "$CASE_ROOT/err"
 [ -d "$BIRD/bird-releases/active" ]
@@ -1805,7 +1825,7 @@ select_fixture_release active
 PRIOR_SELECTOR_SHA=$(sha256 "$BIRD/extlinux/extlinux.conf")
 BIRD_TEST_BIRD_FREE_BYTES=1
 TEST_GH_BEHAVIOR=immutable-disabled
-if run_command --release >"$CASE_ROOT/out" 2>"$CASE_ROOT/err"; then
+if run_command --release --archive-releases >"$CASE_ROOT/out" 2>"$CASE_ROOT/err"; then
 	fail 'archive repository without immutability was accepted'
 fi
 grep -q 'GitHub release immutability is not enabled' "$CASE_ROOT/err"
@@ -1821,7 +1841,7 @@ select_fixture_release active
 PRIOR_SELECTOR_SHA=$(sha256 "$BIRD/extlinux/extlinux.conf")
 BIRD_TEST_BIRD_FREE_BYTES=1
 TEST_GH_BEHAVIOR=public-repository
-if run_command --release >"$CASE_ROOT/out" 2>"$CASE_ROOT/err"; then
+if run_command --release --archive-releases >"$CASE_ROOT/out" 2>"$CASE_ROOT/err"; then
 	fail 'public archive repository was accepted'
 fi
 grep -q 'GitHub release archive is not private' "$CASE_ROOT/err"
@@ -1855,12 +1875,12 @@ run_command --release >"$CASE_ROOT/out"
 [ "$(cat "$TEST_STATE/builder-release-id")" = v6.23-20260727-120000 ]
 [ "$(cat "$TEST_STATE/updater-release-id")" = v6.23-20260727-120000 ]
 [ "$(cat "$BIRD/bird-releases/v6.23/.complete")" = 'changed marker' ]
-grep -q 'already occupied on the card or in the archive; selected v6.23-20260727-120000' "$CASE_ROOT/out"
+grep -q 'already occupied on the card; selected v6.23-20260727-120000' "$CASE_ROOT/out"
 
 new_case archived-id
 mkdir -p "$TEST_STATE/gh-release-card-v6.23-assets"
 printf '%s\n' false >"$TEST_STATE/gh-release-card-v6.23-state"
-run_command --release >"$CASE_ROOT/out"
+run_command --release --archive-releases >"$CASE_ROOT/out"
 [ "$(cat "$TEST_STATE/builder-release-id")" = v6.23-20260727-120000 ]
 [ "$(cat "$TEST_STATE/updater-release-id")" = v6.23-20260727-120000 ]
 grep -q 'already occupied on the card or in the archive; selected v6.23-20260727-120000' "$CASE_ROOT/out"

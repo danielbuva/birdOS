@@ -83,15 +83,11 @@ Historical measurements and the complete version-by-version narrative live in
 
 ## Publication model
 
-The public `danielbuva/birdOS` repository contains reviewed source history and
-is the normal destination after scoped commits pass their host gate. Building
-or deploying a card does not itself push source. The private
-`danielbuva/birdOS-release-archive` repository stores
-immutable binary release archives retired from the small BIRD partition. A
-canonical deployment uploads and independently verifies the superseded release
-there before removing its card copy. It does not publish those binary archives
-to the public source repository, and the private archive is not a substitute
-for pushing reviewed source history.
+Git holds the source history. Prototype deployments verify retired releases
+locally and remove them without creating binary backups. For an explicit
+milestone, `--archive-releases` also uploads the releases being retired to
+the private `danielbuva/birdOS-release-archive` repository and verifies the
+downloads before removal. The option covers only old releases being retired.
 
 ## Development loop
 
@@ -109,11 +105,10 @@ host-test gate at the end of a development cycle. See
 full-release-only boundary.
 
 `dev-current` is never an accepted release, production rollback, previous
-selector or archive candidate. The 128 MiB `BIRD` partition deliberately keeps
-only one immutable canonical base plus that mutable development slot. Older
-canonical releases live in the private, verified GitHub archive rather than as
-an on-card rollback chain. Before starting a canonical production build, remove
-the mutable slot and its metadata with:
+selector or archive candidate. The 128 MiB `BIRD` partition has one canonical
+base and a development slot. Device-written updates also keep the running
+release through card handoff. Before starting a canonical production build, remove
+the mutable slot and its metadata.
 
 ```sh
 ./dev-build-and-deploy.sh --clean
@@ -161,10 +156,10 @@ preflight without deleting, building, or deploying anything:
 ./build-and-deploy.sh --profile --dry-run
 ```
 
-If the preferred ID is already present on the card or in the GitHub archive,
-the command automatically selects an unused timestamped ID. It never overwrites
-a completed release. The
-command verifies the fixed removable-card identity, pinned inputs, toolchain,
+Device deployments use timestamped IDs by default. An occupied ID receives
+a timestamp suffix. The check covers the card and, only with
+`--archive-releases`, the private repository.
+The command verifies the fixed removable-card identity, pinned inputs, toolchain,
 free space and generated canonical manifest before invoking the existing
 transactional updater.
 
@@ -177,20 +172,12 @@ PortMaster execution to a fresh `/run/bird` cache prefix with bytecode writes
 disabled. A legitimate later network update must be imported into a new exact
 manifest before the next birdOS deployment.
 
-The card keeps the selected complete release until its replacement is fully
-staged, verified and activated. If the old active-plus-previous layout cannot
-fit candidate staging, the guarded planner first archives, independently
-verifies and atomically points the previous selector at the selected release,
-then removes only the inactive older release; the selected release stays
-intact. The command then builds and activates the candidate and archives
-the now-superseded active release in the private GitHub repository
-`danielbuva/birdOS-release-archive`, independently verifies the published
-assets and downloaded manifest, and removes the corresponding card directory
-only after those checks pass and the previous selector atomically
-self-references the newly activated canonical release. Upload interruption
-retains the superseded release and its previous selector and can be resumed
-safely.
-ROMs, BIOS, media, saves, and `BIRD-DATA` content are outside this lifecycle.
+The selected release stays intact through activation. When staging space
+is tight the installer can first reclaim verified inactive releases. It checks
+the manifest, installed files and corresponding SYSTEM, then moves the previous
+selector off the retired directory before removing it. With `--device`, the
+running release writes the update itself and stays until a later deployment.
+The process leaves ROMs, BIOS, media and saves alone.
 
 birdOS retains no fallback kernel, fallback selector or alternate UI. Release
 verification failures write `bird-loader-failure.txt` and stop without changing

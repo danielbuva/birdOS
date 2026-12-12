@@ -98,12 +98,12 @@ Active development workflow:
   full-release-only boundary.
 - `dev-current` is mutable test state. It is never an accepted production
   release, previous production selector, rollback release or archive target.
-- Keep exactly one immutable canonical base and the mutable `dev-current` on the
-  128 MiB `BIRD` partition. A canonical deployment archives and independently
-  verifies every superseded immutable release in the private GitHub release
-  archive, atomically makes the previous selector self-reference the newly
-  activated canonical release, and only then removes the old card copy. An
-  archive failure leaves the complete old release and previous selector intact.
+- Prototype deployments verify and retire old releases locally. Keep Git as
+  history. Do not create workspace archives. Use `--archive-releases` only
+  on explicit request. Keep the active release and its SYSTEM intact through
+  device handoff. A later canonical deploy reclaims the inactive pair after
+  verifying it and moving any previous selector off it. The mutable slot
+  belongs to `dev-current`.
 - No alternate boot release, fallback kernel, fallback selector or boot-attempt
   retry journal is retained. Manifest and release verification remain mandatory;
   failure persists a diagnostic and stops. Return the card to the host and repair
