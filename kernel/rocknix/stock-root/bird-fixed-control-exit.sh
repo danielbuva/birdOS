@@ -22,11 +22,9 @@ case "$STABLE_NOT_FOUND_COUNT" in
 		;;
 esac
 
-mkdir -p "${LOG%/*}"
-: >"$LOG"
-
-printf 'Bird foreground exit request uptime=' >>"$LOG"
-cut -d ' ' -f 1 "$UPTIME_PATH" >>"$LOG"
+IFS=' ' read -r REQUEST_TIME _ <"$UPTIME_PATH" || REQUEST_TIME=unknown
+[ -d "${LOG%/*}" ] || mkdir -p "${LOG%/*}"
+printf 'Bird foreground exit request uptime=%s\n' "$REQUEST_TIME" >"$LOG"
 
 metadata_value() {
 	KEY=$1
@@ -39,7 +37,8 @@ session_lock() {
 }
 
 session_unlock() {
-	flock -u 8 2>/dev/null || :
+	# All children in the critical section have returned or closed fd 8.
+	# Closing the last reference releases the lock without spawning flock.
 	exec 8>&-
 }
 
@@ -162,7 +161,12 @@ EOF
 			;;
 		*) return 1 ;;
 	esac
-	CURRENT_BOOT_ID=$(cat "$BOOT_ID_PATH" 2>/dev/null || :)
+	# The kernel publishes a single newline-terminated boot ID.
+	{
+		IFS= read -r CURRENT_BOOT_ID || return 1
+		EXTRA=
+		if IFS= read -r EXTRA || [ -n "$EXTRA" ]; then return 1; fi
+	} 2>/dev/null <"$BOOT_ID_PATH" || return 1
 	[ -n "$CURRENT_BOOT_ID" ] && \
 		[ "$RECORDED_BOOT_ID" = "$CURRENT_BOOT_ID" ]
 }

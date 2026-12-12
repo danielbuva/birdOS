@@ -122,6 +122,18 @@ fi
 [ ! -s "$SIGNALS" ]
 [ -e "$SESSION" ]
 grep -q 'none-or-invalid action=none' "$LOG"
+grep -Fxq 'Bird foreground exit request uptime=1.00' "$LOG"
+
+# The boot ID must come from one complete record. Do not signal on a
+# missing final newline or a valid ID followed by a second partial record.
+printf '\n' >>"$SESSION"
+for tail in '' '\nother'; do
+	printf '%s%b' "$BOOT_ID" "$tail" >"$TMP/boot-id"
+	if run_helper 1; then exit 1; else [ "$?" -eq 2 ]; fi
+	[ ! -s "$SIGNALS" ]
+	[ -e "$SESSION" ]
+done
+printf '%s\n' "$BOOT_ID" >"$TMP/boot-id"
 
 python3 "$TMP/publisher.py" "$LOCK" "$SESSION" "$READY" "$RELEASE" \
 	"$BOOT_ID" "$TOKEN" "$INVOCATION" "$UNIT" &
