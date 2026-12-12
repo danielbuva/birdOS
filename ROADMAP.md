@@ -2828,8 +2828,11 @@ In three more QEMU pairs, from console setup to entry into
 console bytes. The launch case ends at byte 2,918 instead of 11,368,
 so the starting shell can exit before parsing the failure handlers.
 The independent watchdog still starts before Bird and reads its boot ID
-directly. The console, dispatch and TF1 changes together add 216 bytes
-to the compressed local release overlay relative to `d4a586a`.
+directly. With the console, dispatch, TF1 and handoff changes, the
+local gzip overlay grew from 596,798 to 597,015 bytes. The two builds
+used distinct release IDs. The [temporary zstd comparison](kernel/rocknix/trim/README.md#packaged-boot-check)
+produced 530,697 bytes. Measure total load and unpack time before
+changing the release format.
 
 The launcher previously installed watches before opening the gamepad
 and framebuffer to avoid losing creation events. Ready devices now skip

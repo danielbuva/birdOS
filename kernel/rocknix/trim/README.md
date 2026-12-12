@@ -323,9 +323,9 @@ python3 kernel/rocknix/trim/check-release-boot.py "$IMAGE" "$OUTPUT"
 Linux unpacks the packaged gzip bytes followed by a separate test archive.
 For a temporary comparison, add `--zstd` to recompress the same CPIO
 with zstd level 19, verify a byte-for-byte round trip and boot it in the
-guest. Nothing is written to the release. On the `cdf58fa` local builds,
-the release overlay shrank from 597,013 to 530,803 bytes and profiling
-from 613,340 to 543,855. Both formats passed with all three Tier 1
+guest. Nothing is written to the release. On the `e30d0f0` local builds,
+the release overlay shrank from 597,015 to 530,697 bytes and profiling
+from 613,343 to 543,794. Both formats passed with all three Tier 1
 kernels. The release, dev tools and theme reader still use gzip. Check
 the physical boot chain and decompression cost before changing formats.
 
