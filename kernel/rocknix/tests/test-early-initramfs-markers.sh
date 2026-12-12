@@ -80,18 +80,24 @@ sysfs /sys sysfs rw 0 0
 tmpfs /run tmpfs mode=755,size=20%,nr_inodes=800k,nosuid,nodev,strictatime 0 0
 EOF
 diff -u "$PAYLOAD/expected-mounts" "$PAYLOAD/etc/fstab"
-[ "$(grep '^/usr/bin/busybox mount ' "$PAYLOAD/init")" = '/usr/bin/busybox mount -a' ] ||
-    fail 'special mounts must use one BusyBox invocation'
+[ "$(grep -c '/usr/bin/busybox mount ' "$PAYLOAD/init")" = 1 ] ||
+    fail 'only the fallback should mount with BusyBox'
 # The pre-launch fragment must have everything it needs without parsing
 # the recovery and storage functions. The stock splash stays overridden.
-sed -n '/^\/usr\/bin\/busybox mount -a$/p; /^if .*platform_init/p; /^printf .*25l/p; /echo 0 .*cursor_blink/p; /bird-early.sh)/p; /^bird_console()/p; /^load_splash()/p; /^is_key_pressed()/p; /^mount_flash()/p' \
+sed -n '/^if \/opt\/bird\/bird-early-fifo; then$/,/^fi$/p; /^if .*platform_init/p; /^printf .*25l/p; /echo 0 .*cursor_blink/p; /bird-early.sh)/p; /^unset BIRD_FRESH_FIFO/p; /^bird_console()/p; /^load_splash()/p; /^is_key_pressed()/p; /^mount_flash()/p' \
     "$PAYLOAD/init" >"$PAYLOAD/actual-order"
 cat >"$PAYLOAD/expected-order" <<'EOF'
-/usr/bin/busybox mount -a
+if /opt/bird/bird-early-fifo; then
+  BIRD_FRESH_FIFO=yes
+else
+  BIRD_FRESH_FIFO=no
+  /usr/bin/busybox mount -a
+fi
 if [ -f "./platform_init" ]; then
 printf "\033[H\033[J\033[?25l"
   echo 0 >/sys/devices/virtual/graphics/fbcon/cursor_blink
 (set -- start; . /bird-early.sh)
+unset BIRD_FRESH_FIFO
 bird_console() {
 load_splash() { echo original; }
 is_key_pressed() {
@@ -117,10 +123,8 @@ sed -n '/bird-early.sh)/s|/bird-early.sh|"$PAYLOAD/hook"|p' "$PAYLOAD/init" >"$P
     fail 'early hook leaked state or terminated init'
 
 # Exercise only the setup branch, with all paths redirected into the fixture.
-sed -n '/^[[:space:]]*if \/opt\/bird\/bird-early-fifo; then$/,/^		fi$/ {
-    s|/opt/bird/bird-early-fifo|fresh_fifo|
-    p
-}' "$ROOT/kernel/rocknix/stock-root/bird-early.sh" >"$PAYLOAD/setup"
+sed -n '/^[[:space:]]*if .*BIRD_FRESH_FIFO.*then$/,/^		fi$/p' \
+    "$ROOT/kernel/rocknix/stock-root/bird-early.sh" >"$PAYLOAD/setup"
 (
     RUN=$PAYLOAD/run
     STORAGE_SIGNAL=$RUN/bird-storage-ready
@@ -128,9 +132,8 @@ sed -n '/^[[:space:]]*if \/opt\/bird\/bird-early-fifo; then$/,/^		fi$/ {
     WATCHDOG_DISARM=$RUN/boot-watchdog-disarmed
     WATCHDOG_PID_FILE=$RUN/boot-watchdog.pid
     BUSYBOX=applet
-    fresh_fifo() {
-        mkdir "$RUN" 2>/dev/null && mkfifo -m 0600 "$STORAGE_SIGNAL"
-    }
+    mkdir "$RUN" && mkfifo -m 0600 "$STORAGE_SIGNAL"
+    BIRD_FRESH_FIFO=yes
     applet() {
         echo "$1" >>"$PAYLOAD/applets"
         case "$1" in
@@ -147,10 +150,15 @@ sed -n '/^[[:space:]]*if \/opt\/bird\/bird-early-fifo; then$/,/^		fi$/ {
         [ ! -e "$WATCHDOG_DISARM" ] && [ ! -e "$WATCHDOG_PID_FILE" ] &&
         [ ! -e "$STORAGE_MARKER" ] || fail 'stale readiness survived a repeat'
     mv "$RUN" "$PAYLOAD/old-run"
-    fresh_fifo() { return 1; }
+    BIRD_FRESH_FIFO=no
     . "$PAYLOAD/setup"
     [ -p "$STORAGE_SIGNAL" ] && [ "$STORAGE_FIFO" = ready ] ||
         fail 'fallback failed to establish a fresh FIFO'
+    mv "$STORAGE_SIGNAL" "$RUN/old"
+    BIRD_FRESH_FIFO=yes
+    . "$PAYLOAD/setup"
+    [ -p "$STORAGE_SIGNAL" ] && [ "$STORAGE_FIFO" = ready ] ||
+        fail 'fresh flag alone must not count as a FIFO'
 )
 if grep -q '^/usr/bin/busybox mkdir -p ' "$PAYLOAD/init"; then
     fail 'mountpoints must come from the overlay'

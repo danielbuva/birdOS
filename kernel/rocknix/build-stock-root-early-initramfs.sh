@@ -385,12 +385,20 @@ awk '
 # Emit the same BusyBox clear and hidecursor bytes on the existing console
 # descriptor and load the stock helpers only on a recovery or update path.
 # Parse the storage functions after dispatch, before the splash override.
-# Batch the four explicit mounts in the initramfs's otherwise empty fstab.
+# The FIFO worker mounts the four fixed filesystems on its way to /run.
+# Retain the stock mount list in fstab for the BusyBox fallback.
 # This BusyBox passes "defaults" through to the kernel, so use rw instead.
 mkdir "$PAYLOAD/etc"
 awk -v table="$PAYLOAD/etc/fstab" '
 	/^\/usr\/bin\/busybox mount -t / {
-		if (!mounts++) print "/usr/bin/busybox mount -a"
+		if (!mounts++) {
+			print "if /opt/bird/bird-early-fifo; then"
+			print "  BIRD_FRESH_FIFO=yes"
+			print "else"
+			print "  BIRD_FRESH_FIFO=no"
+			print "  /usr/bin/busybox mount -a"
+			print "fi"
+		}
 		if (NF == 6) print $5, $6, $4, "rw 0 0" >table
 		else if (NF == 8 && $5 == "-o") print $7, $8, $4, $6, "0 0" >table
 		else exit 1
@@ -418,6 +426,7 @@ awk -v table="$PAYLOAD/etc/fstab" '
 	{ print }
 	$0 == "(set -- start; . /bird-early.sh)" {
 		if (!length(body) || cursor != 1 || emitted++) exit 1
+		print "unset BIRD_FRESH_FIFO"
 		print "bird_console() {"
 		print "  command -v \"$1\" >/dev/null || " helpers
 		print "  \"$@\""
@@ -427,6 +436,13 @@ awk -v table="$PAYLOAD/etc/fstab" '
 	END { if (emitted != 1 || defer) exit 1 }
 ' "$PAYLOAD/init" >"$PAYLOAD/init.ordered" || fail 'could not batch mounts or defer init functions'
 chmod 0644 "$PAYLOAD/etc/fstab"
+# The native mount table is fixed to these ROCKNIX inputs.
+cmp -s "$PAYLOAD/etc/fstab" - <<'EOF' || fail 'stock early mounts changed, review bird-early-fifo.c'
+devtmpfs /dev devtmpfs rw 0 0
+proc /proc proc rw 0 0
+sysfs /sys sysfs rw 0 0
+tmpfs /run tmpfs mode=755,size=20%,nr_inodes=800k,nosuid,nodev,strictatime 0 0
+EOF
 mv "$PAYLOAD/init.ordered" "$PAYLOAD/init"
 [ "$(grep -Fc 'BIRD_LABEL=$(/usr/sbin/blkid -p -n vfat -s LABEL -o value /dev/mmcblk0p1' "$PAYLOAD/init")" = 1 ] &&
 [ "$(grep -Fxc '  mount_part "$boot" "/flash" "ro,noatime" "$BIRD_BOOT_TYPE"' "$PAYLOAD/init")" = 1 ] || \

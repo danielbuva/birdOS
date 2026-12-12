@@ -33,9 +33,10 @@ set_early_brightness() {
 
 case "${1:-}" in
 	start)
-		# One static child creates the directory and FIFO on fresh tmpfs.
-		# A repeated start or partial setup takes the original cleanup path.
-		if /opt/bird/bird-early-fifo; then
+		# Only the first dispatch from init can inherit the fresh mount.
+		# Standalone or repeated starts still clean up stale readiness.
+		if [ "${BIRD_FRESH_FIFO:-}" = yes ] && [ -p "$STORAGE_SIGNAL" ]; then
+			unset BIRD_FRESH_FIFO
 			STORAGE_FIFO=ready
 		else
 			if [ -d "$RUN" ]; then
