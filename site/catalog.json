@@ -928,145 +928,192 @@
  ],
  "packs": {
   "bluetooth": {
-   "bytes": 4524769
+   "bytes": 4524769,
+   "download_bytes": 2076672
   },
   "compat32": {
-   "bytes": 188327378
+   "bytes": 188327378,
+   "download_bytes": 87470080
   },
   "core-a5200": {
-   "bytes": 300389
+   "bytes": 300389,
+   "download_bytes": 135168
   },
   "core-beetle-ngp": {
-   "bytes": 417060
+   "bytes": 417060,
+   "download_bytes": 126976
   },
   "core-beetle-pce-fast": {
-   "bytes": 4196148
+   "bytes": 4196148,
+   "download_bytes": 761856
   },
   "core-beetle-vb": {
-   "bytes": 226741
+   "bytes": 226741,
+   "download_bytes": 94208
   },
   "core-beetle-wswan": {
-   "bytes": 1174403
+   "bytes": 1174403,
+   "download_bytes": 172032
   },
   "core-cap32": {
-   "bytes": 1517154
+   "bytes": 1517154,
+   "download_bytes": 401408
   },
   "core-dosbox-pure": {
-   "bytes": 2765492
+   "bytes": 2765492,
+   "download_bytes": 1531904
   },
   "core-fake08": {
-   "bytes": 740509
+   "bytes": 740509,
+   "download_bytes": 397312
   },
   "core-fbneo": {
-   "bytes": 71935076
+   "bytes": 71935076,
+   "download_bytes": 22859776
   },
   "core-flycast2021": {
-   "bytes": 27876740
+   "bytes": 27876740,
+   "download_bytes": 2256896
   },
   "core-fmsx": {
-   "bytes": 270096
+   "bytes": 270096,
+   "download_bytes": 135168
   },
   "core-freeintv": {
-   "bytes": 154335
+   "bytes": 154335,
+   "download_bytes": 49152
   },
   "core-fuse": {
-   "bytes": 2363502
+   "bytes": 2363502,
+   "download_bytes": 1126400
   },
   "core-gambatte": {
-   "bytes": 4631050
+   "bytes": 4631050,
+   "download_bytes": 712704
   },
   "core-gearcoleco": {
-   "bytes": 578134
+   "bytes": 578134,
+   "download_bytes": 200704
   },
   "core-gearsystem": {
-   "bytes": 574538
+   "bytes": 574538,
+   "download_bytes": 245760
   },
   "core-genesis-plus-gx": {
-   "bytes": 12373308
+   "bytes": 12373308,
+   "download_bytes": 1867776
   },
   "core-gw": {
-   "bytes": 596661
+   "bytes": 596661,
+   "download_bytes": 229376
   },
   "core-handy": {
-   "bytes": 609859
+   "bytes": 609859,
+   "download_bytes": 106496
   },
   "core-mame2003-plus": {
-   "bytes": 39562953
+   "bytes": 39562953,
+   "download_bytes": 11821056
   },
   "core-mgba": {
-   "bytes": 2538330
+   "bytes": 2538330,
+   "download_bytes": 663552
   },
   "core-mupen64plus-next": {
-   "bytes": 3822304
+   "bytes": 3822304,
+   "download_bytes": 1871872
   },
   "core-neocd": {
-   "bytes": 1383707
+   "bytes": 1383707,
+   "download_bytes": 675840
   },
   "core-nestopia": {
-   "bytes": 5380681
+   "bytes": 5380681,
+   "download_bytes": 884736
   },
   "core-pcsx-rearmed": {
-   "bytes": 1717460
+   "bytes": 1717460,
+   "download_bytes": 819200
   },
   "core-picodrive": {
-   "bytes": 1721772
+   "bytes": 1721772,
+   "download_bytes": 864256
   },
   "core-pokemini": {
-   "bytes": 340757
+   "bytes": 340757,
+   "download_bytes": 122880
   },
   "core-prosystem": {
-   "bytes": 211701
+   "bytes": 211701,
+   "download_bytes": 65536
   },
   "core-puae2021": {
-   "bytes": 9894212
+   "bytes": 9894212,
+   "download_bytes": 4792320
   },
   "core-snes9x": {
-   "bytes": 2244030
+   "bytes": 2244030,
+   "download_bytes": 851968
   },
   "core-stella": {
-   "bytes": 5989812
+   "bytes": 5989812,
+   "download_bytes": 1925120
   },
   "core-tic80": {
-   "bytes": 1664177
+   "bytes": 1664177,
+   "download_bytes": 847872
   },
   "core-vecx": {
-   "bytes": 172012
+   "bytes": 172012,
+   "download_bytes": 57344
   },
   "core-vice-x64": {
-   "bytes": 3525730
+   "bytes": 3525730,
+   "download_bytes": 1601536
   },
   "core-yabasanshiro": {
-   "bytes": 1570640
+   "bytes": 1570640,
+   "download_bytes": 688128
   },
   "drastic": {
-   "bytes": 20201185
+   "bytes": 20201185,
+   "download_bytes": 8048640
   },
   "dtb-hdmi-on": {
-   "bytes": 49090
+   "bytes": 49090,
+   "download_bytes": 16384
   },
   "koreader": {
    "bytes": 108544222
   },
   "mpv": {
-   "bytes": 2053245
+   "bytes": 2053245,
+   "download_bytes": 1015808
   },
   "openbor": {
-   "bytes": 1277426
+   "bytes": 1277426,
+   "download_bytes": 741376
   },
   "portmaster-runtime": {
-   "bytes": 24126999
+   "bytes": 24126999,
+   "download_bytes": 58093568,
+   "expanded_bytes": 110896734
   },
   "ppsspp": {
-   "bytes": 57175157
+   "bytes": 57175157,
+   "download_bytes": 30289920
   },
   "python": {
-   "bytes": 18170628
+   "bytes": 18170628,
+   "download_bytes": 8171520
   },
   "usb-host": {
-   "bytes": 1565624
+   "bytes": 1565624,
+   "download_bytes": 573440
   },
   "wifi": {
-   "bytes": 8707076
+   "bytes": 8707076,
+   "download_bytes": 4206592
   }
  },
  "presets": [

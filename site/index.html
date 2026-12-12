@@ -204,8 +204,7 @@
   "use strict";
   var REPO = "danielbuva/birdOS";
   var RELEASES = "https://github.com/" + REPO + "/releases";
-  // Packs are LZ4 squashfs. Until a release publishes real pack sizes, estimate
-  // the download from the measured uncompressed size with LZ4's typical ratio.
+  // Only estimate payloads with neither a release nor a measured local build.
   var LZ4_RATIO = 0.42;
 
   var catalog = null, manifest = null, release = null;
@@ -286,7 +285,7 @@
   }
   function packBytes(p) {
     if (manifest && manifest.packs && manifest.packs[p]) return manifest.packs[p].bytes;
-    return Math.round(catalog.packs[p].bytes * LZ4_RATIO);
+    return catalog.packs[p].download_bytes || Math.round(catalog.packs[p].bytes * LZ4_RATIO);
   }
   function baseBytes() {
     return manifest && manifest.base ? manifest.base.bytes : Math.round(catalog.sizes.base * LZ4_RATIO);
@@ -294,7 +293,10 @@
   function totals(set) {
     var dl = addMode ? 0 : baseBytes(), installed = catalog.sizes.base;
     packsFor(set).forEach(function (p) {
-      installed += catalog.packs[p].bytes;
+      var published = manifest && manifest.packs && manifest.packs[p];
+      var expanded = published && published.expanded_bytes != null ?
+        published.expanded_bytes : catalog.packs[p].expanded_bytes || 0;
+      installed += (published || catalog.packs[p].download_bytes ? packBytes(p) : catalog.packs[p].bytes) + expanded;
       if (!addMode || !ownedPacks.has(p)) dl += packBytes(p);
     });
     return { download: dl, installed: installed };

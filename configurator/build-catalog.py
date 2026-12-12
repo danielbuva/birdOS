@@ -8,6 +8,7 @@ generate-launcher-catalog.py. Everything else comes from options.json.
 
 Sizes come from pack-sizes.tsv, which `--measure INVENTORY` regenerates from a
 SYSTEM output-inventory.tsv (kernel/work/*/output-inventory.tsv on the Mac).
+Use `--measure-packs packs-manifest.json` for the built download sizes.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ RUN_CONTENT = ROOT / "kernel/rocknix/stock-root/run-content.sh"
 LAUNCHER_CATALOG = ROOT / "generate-launcher-catalog.py"
 OPTIONS = HERE / "options.json"
 SIZES = HERE / "pack-sizes.tsv"
+DOWNLOADS = HERE / "pack-downloads.tsv"
 OUTPUT = ROOT / "site/catalog.json"
 PRUNE_TOOL = ROOT / "kernel/rocknix/system-prune.py"
 PRUNE_POLICY = ROOT / "kernel/rocknix/system-prune.tsv"
@@ -247,14 +249,44 @@ def load_sizes() -> dict[str, int]:
     return sizes
 
 
+def measure_packs(manifest: pathlib.Path, model: dict) -> None:
+    """Record sizes only. A local build must never advertise downloadable assets."""
+    data = json.loads(manifest.read_text())
+    if data.get("schema") != 1 or not data.get("packs"):
+        raise SystemExit("expected a nonempty v1 pack manifest")
+    lines = ["# pack\tdownload_bytes\texpanded_bytes  (first-use data in addition to the pack)"]
+    for pid, info in sorted(data["packs"].items()):
+        size, expanded = info["bytes"], info.get("expanded_bytes", 0)
+        if (pid not in model["packs"] or type(size) is not int or size <= 0 or
+                type(expanded) is not int or expanded < 0):
+            raise SystemExit(f"invalid pack or sizes for {pid}")
+        lines.append(f"{pid}\t{size}\t{expanded}")
+    DOWNLOADS.write_text("\n".join(lines) + "\n")
+
+
+def pack_catalog(model: dict, sizes: dict) -> dict:
+    packs = {pid: {"bytes": sizes[pid]} for pid in sorted(model["packs"])}
+    for line in DOWNLOADS.read_text().splitlines():
+        if line.startswith("#") or not line:
+            continue
+        pid, download, expanded = line.split("\t")
+        packs[pid]["download_bytes"] = int(download)
+        if int(expanded):
+            packs[pid]["expanded_bytes"] = int(expanded)
+    return packs
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--measure", type=pathlib.Path, help="SYSTEM output-inventory.tsv to measure pack sizes from")
+    ap.add_argument("--measure-packs", type=pathlib.Path, help="record sizes from a local packs-manifest.json")
     ap.add_argument("--check", action="store_true", help="fail if site/catalog.json is stale")
     args = ap.parse_args()
     model = build_model()
     if args.measure:
         measure(model, args.measure)
+    if args.measure_packs:
+        measure_packs(args.measure_packs, model)
     sizes = load_sizes()
     missing = [p for p in model["packs"] if p not in sizes]
     if missing:
@@ -266,7 +298,7 @@ def main() -> int:
                   "base": sizes["@base"]},
         "groups": model["groups"],
         "options": model["options"],
-        "packs": {p: {"bytes": sizes[p]} for p in sorted(model["packs"])},
+        "packs": pack_catalog(model, sizes),
         "presets": model["presets"],
     }
     text = json.dumps(catalog, indent=1, sort_keys=False) + "\n"

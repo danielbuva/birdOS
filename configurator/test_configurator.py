@@ -26,6 +26,17 @@ class Catalog(unittest.TestCase):
         r = subprocess.run([sys.executable, str(HERE / "build-catalog.py"), "--check"])
         self.assertEqual(r.returncode, 0)
 
+    def test_portmaster_pack_cannot_fall_back_to_system_zip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "out"
+            result = subprocess.run([sys.executable, str(HERE / "build-packs.py"),
+                                     "--out", str(out), "--system-root", tmp,
+                                     "--release", "fixture", "--only", "portmaster-runtime"],
+                                    capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("requires --portmaster-archive", result.stderr)
+            self.assertFalse((out / "packs-manifest.json").exists())
+
     def test_every_dispatched_folder_has_an_option(self):
         folders = {o.get("folder") for o in self.model["options"]}
         self.assertEqual(set(bc.dispatcher_tuples()) - folders, set())
@@ -100,6 +111,14 @@ const fetch = async path => {
   catalog.options.forEach(o => byId[o.id] = o);
   closureAdd("portmaster");
   assert(selected.has("wifi"));
+  const pm = catalog.packs["portmaster-runtime"];
+  assert(pm.download_bytes > 0 && pm.expanded_bytes > 0);
+  assert.equal(packBytes("portmaster-runtime"), pm.download_bytes);
+  const estimate = totals(selected);
+  assert.equal(estimate.installed, catalog.sizes.base + pm.expanded_bytes +
+    pm.download_bytes + packBytes("wifi") + packBytes("python"));
+  assert.equal(estimate.download, baseBytes() + pm.download_bytes + packBytes("wifi") + packBytes("python"));
+  assert.equal(packBytes("koreader"), Math.round(catalog.packs.koreader.bytes * LZ4_RATIO));
   assert(updateDownload());
   assert.equal($("download").textContent, "Download plan");
   const packs = {};
@@ -115,6 +134,9 @@ const fetch = async path => {
     packs[id] = {file: id + ".birdpack", bytes: 3,
       sha256: require('node:crypto').createHash('sha256').update(Buffer.from([1,2,3])).digest('hex')};
   }
+  packs["portmaster-runtime"].expanded_bytes = 42;
+  assert.equal(totals(selected).download, 6);
+  assert.equal(totals(selected).installed, catalog.sizes.base + packBytes("wifi") + 6 + 42);
   for (const release of ["v2", null]) {
     card = {release};
     assert(!updateDownload());
