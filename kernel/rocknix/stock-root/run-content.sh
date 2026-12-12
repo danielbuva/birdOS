@@ -15,6 +15,33 @@ NETWORK_DIRECT_HARD_BOUND=91s
 NETWORK_STOP_BOUND=12s
 NETWORK_STOP_HARD_BOUND=13s
 
+# Fingerprint the same settings snapshot used for the wrapper checks. The
+# volume and brightness helpers move their lines to EOF on every button press.
+# Neither is a RetroArch setting. Include the files setsettings itself rewrites
+# so a different platform cannot vouch for a stale entry (notably GB vs GBC).
+retroarch_fingerprint() {
+	set -o pipefail  # called only inside command substitution
+	set -- "$RAD_ROOT/etc/os-release" "$RAD_ROOT/proc/bus/input/devices" "$RAD_CONFIG"
+	case "$RAD_CORE" in
+		gambatte)
+			RAD_OPT=${RAD_CONFIG%/*}/config/Gambatte/Gambatte.opt
+			[ ! -e "$RAD_OPT" ] || set -- "$@" "$RAD_OPT"
+			;;
+		mame2003_plus)
+			for RAD_OPT in "${RAD_CONFIG%/*}/config/MAME 2003-Plus/MAME 2003-Plus.opt" \
+				"$RAD_ROOT/storage/remappings/MAME 2003-Plus/MAME 2003-Plus.rmp"; do
+				[ ! -e "$RAD_OPT" ] || set -- "$@" "$RAD_OPT"
+			done
+			;;
+	esac
+	LC_ALL=C awk '
+		FNR == 1 { print FILENAME }
+		FILENAME == ARGV[2] && !/^[NH]: / { next }
+		FILENAME == "-" && /^(audio[.]volume|display[.]brightness)=[0-9]+$/ { next }
+		{ print }
+	' "$@" - <<<"$RAD_SETTINGS" | sha256sum
+}
+
 # Run one RetroArch game without ROCKNIX's runemu.sh. That wrapper spends about
 # 1.4 s per launch, mostly asking setsettings.sh for some forty settings that
 # only change when its inputs do. Its output is kept per platform and core, and
@@ -47,15 +74,12 @@ retroarch_direct() {
 	. "$RAD_ROOT/etc/profile"
 	performance
 
-	RAD_KEY=$({
-		printf '%s\n' bird-retroarch-v3 "$RAD_PLATFORM" "$RAD_CORE" "$RAD_SETTINGS"
-		cat "$RAD_ROOT/etc/os-release"
-		grep '^[NH]: ' "$RAD_ROOT/proc/bus/input/devices"
-	} | md5sum)
-	RAD_KEY=$RAD_CACHE/${RAD_KEY%% *}
-	RAD_CONFIG_SUM=$(md5sum <"$RAD_CONFIG")
+	# One bounded entry for each fixed tuple. Never use a ROM name in a path.
+	[[ $RAD_PLATFORM =~ ^[a-zA-Z0-9_-]+$ && $RAD_CORE =~ ^[a-zA-Z0-9_]+$ ]] || return 64
+	RAD_KEY=$RAD_CACHE/$RAD_PLATFORM-$RAD_CORE
 	if [ -s "$RAD_KEY.cfg" ] && [ -f "$RAD_KEY.opts" ] && [ -f "$RAD_KEY.governor" ] && \
-		[ "$RAD_CONFIG_SUM" = "$(cat "$RAD_CACHE/config.md5" 2>/dev/null)" ]; then
+		[ -f "$RAD_KEY.sha256" ] && RAD_SUM=$(retroarch_fingerprint) && \
+		[ "$RAD_SUM" = "$(<"$RAD_KEY.sha256")" ]; then
 		printf '%s\n' 'Bird RetroArch settings=cached'
 	else
 		printf '%s\n' 'Bird RetroArch settings=computed'
@@ -75,10 +99,15 @@ retroarch_direct() {
 			${RAD_SED[@]+"${RAD_SED[@]}"} "$RAD_APPEND" >"$RAD_CACHE/cfg.new" &&
 			get_setting cpugovernor "$RAD_PLATFORM" "${RAD_ROM##*/}" \
 				>"$RAD_CACHE/governor.new" &&
+			# Invalidate before replacing any member. Publish only after
+			# hashing the post-setsettings config and per-core side effects.
+			RAD_SUM=$(retroarch_fingerprint) &&
+			printf '%s\n' "$RAD_SUM" >"$RAD_CACHE/sum.new" &&
+			rm -f "$RAD_KEY.sha256" &&
 			mv -f "$RAD_CACHE/opts.new" "$RAD_KEY.opts" &&
 			mv -f "$RAD_CACHE/governor.new" "$RAD_KEY.governor" &&
 			mv -f "$RAD_CACHE/cfg.new" "$RAD_KEY.cfg" &&
-			md5sum <"$RAD_CONFIG" >"$RAD_CACHE/config.md5" || return 64
+			mv -f "$RAD_CACHE/sum.new" "$RAD_KEY.sha256" || return 64
 	fi
 	cp -f "$RAD_KEY.cfg" "$RAD_APPEND" || return 64
 	read -r -a RAD_OPTIONS <"$RAD_KEY.opts" || :

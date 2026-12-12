@@ -3370,6 +3370,7 @@ mkdir -p "$RA_ROOT/storage/.config/system/configs" "$RA_ROOT/proc/bus/input" \
 	"$RA_ROOT/storage/.config/retroarch" "$RA_ROOT/tmp" "$RA_ROOT/etc" \
 	"$RA_ROOT/var/log" "$RA_ROOT/usr/bin"
 printf '%s\n' 'global.netplay=0' 'system.cpugovernor=performance' \
+	'audio.volume=60' 'display.brightness=50' \
 	>"$RA_ROOT/storage/.config/system/configs/system.cfg"
 printf '%s\n' 'video_driver = "glcore"' \
 	>"$RA_ROOT/storage/.config/retroarch/retroarch.cfg"
@@ -3420,12 +3421,42 @@ fi
 # Another core, a changed setting and a changed RetroArch config all recompute.
 ra_direct snes snes9x /storage/roms/SNES/a.sfc >/dev/null
 [ "$(cat "$RA_ROOT/setsettings.calls")" = xx ]
+RA_SETTINGS=$RA_ROOT/storage/.config/system/configs/system.cfg
+# The ROCKNIX helpers delete then append these controls. Neither affects RA.
+printf '%s\n' 'global.netplay=0' 'system.cpugovernor=performance' \
+	'display.brightness=55' 'audio.volume=65' >"$RA_SETTINGS"
+[ "$(ra_direct gba mgba /storage/roms/GBA/Other.gba)" = 'Bird RetroArch settings=cached' ]
+[ "$(cat "$RA_ROOT/setsettings.calls")" = xx ]
 printf '%s\n' 'global.rewind=1' >>"$RA_ROOT/storage/.config/system/configs/system.cfg"
 ra_direct gba mgba /storage/roms/GBA/Other.gba >/dev/null
 [ "$(cat "$RA_ROOT/setsettings.calls")" = xxx ]
 printf '%s\n' 'x = "1"' >>"$RA_ROOT/storage/.config/retroarch/retroarch.cfg"
 ra_direct gba mgba /storage/roms/GBA/Other.gba >/dev/null
 [ "$(cat "$RA_ROOT/setsettings.calls")" = xxxx ]
+# Restore the SNES settings. A different core's refresh cannot validate
+# the old SNES entry against the changed retroarch.cfg.
+sed '/^global\.rewind=/d' "$RA_SETTINGS" >"$RA_SETTINGS.new"
+mv "$RA_SETTINGS.new" "$RA_SETTINGS"
+[ "$(ra_direct snes snes9x /storage/roms/SNES/a.sfc)" = 'Bird RetroArch settings=computed' ]
+[ "$(ra_direct snes snes9x /storage/roms/SNES/a.sfc)" = 'Bird RetroArch settings=cached' ]
+printf '%s\n' 'H: Handlers=js1 event5' >>"$RA_ROOT/proc/bus/input/devices"
+[ "$(ra_direct snes snes9x /storage/roms/SNES/a.sfc)" = 'Bird RetroArch settings=computed' ]
+printf '%s\n' 'gba.audio.volume=42' >>"$RA_SETTINGS"
+[ "$(ra_direct snes snes9x /storage/roms/SNES/a.sfc)" = 'Bird RetroArch settings=computed' ]
+RA_GAMBATTE=$RA_ROOT/storage/.config/retroarch/config/Gambatte
+mkdir -p "$RA_GAMBATTE"
+printf '%s\n' 'gb options' >"$RA_GAMBATTE/Gambatte.opt"
+ra_direct gb gambatte /storage/roms/GB/a.gb >/dev/null
+printf '%s\n' 'gbc options' >"$RA_GAMBATTE/Gambatte.opt"
+[ "$(ra_direct gb gambatte /storage/roms/GB/a.gb)" = 'Bird RetroArch settings=computed' ]
+[ "$(ra_direct gb gambatte /storage/roms/GB/a.gb)" = 'Bird RetroArch settings=cached' ]
+RA_REMAP="$RA_ROOT/storage/remappings/MAME 2003-Plus"
+mkdir -p "$RA_REMAP"
+ra_direct mame mame2003_plus /storage/roms/MAME/a.zip >/dev/null
+printf '%s\n' 'tate' >"$RA_REMAP/MAME 2003-Plus.rmp"
+[ "$(ra_direct mame mame2003_plus /storage/roms/MAME/a.zip)" = 'Bird RetroArch settings=computed' ]
+rm "$RA_REMAP/MAME 2003-Plus.rmp"
+[ "$(ra_direct mame mame2003_plus /storage/roms/MAME/a.zip)" = 'Bird RetroArch settings=computed' ]
 # DOSBox Pure freezes when RetroArch resumes an autosave.
 ra_direct pc dosbox_pure /storage/roms/DOS/a.zip >/dev/null
 grep -Fqx 'savestate_auto_load = "false"' "$RA_ROOT/tmp/.retroarch.cfg"
