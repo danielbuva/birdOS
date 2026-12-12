@@ -670,6 +670,7 @@ assert not unmapped, sorted(unmapped)
 assert set(module.BROAD_PRODUCT_HOST_TESTS) <= on_disk, sorted(set(module.BROAD_PRODUCT_HOST_TESTS) - on_disk)
 assert "test-dev-build-and-deploy.sh" in module.BROAD_PRODUCT_HOST_TESTS
 assert "test-early-initramfs-markers.sh" in module.component_host_tests({"early-initramfs"})
+assert "test-boot-terminals.py" in module.component_host_tests({"selector"})
 assert module.COMPONENT_HOST_TESTS["runtime:capture-boot-state.sh"] == (
     "test-stock-root-unit-ordering.sh",
 )

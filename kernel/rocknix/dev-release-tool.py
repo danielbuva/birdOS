@@ -177,6 +177,7 @@ KNOWN_STANDALONE_HOST_TESTS = {
     "test-bird-initcall-profile.py",
     "test-bird-nav-latency.py",
     "test-bird-return-latency.py",
+    "test-boot-terminals.py",
     "test-cart-theme.py",
     "test-early-initramfs-markers.sh",
     "test-hdmi-off-dtb.py",
@@ -513,7 +514,7 @@ COMPONENT_HOST_TESTS: dict[str, tuple[str, ...]] = {
         "test-stock-root-build-reproducibility.sh",
         "test-stock-root-mount-storage.sh",
     ),
-    "selector": ("test-stock-root-build-reproducibility.sh",),
+    "selector": ("test-boot-terminals.py", "test-stock-root-build-reproducibility.sh"),
     "post-flash": ("test-post-flash-transactions.sh",),
     "mount-storage": (
         "test-bird-local-binary.sh",
