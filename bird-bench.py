@@ -150,7 +150,9 @@ def systemd_timings():
         if not all(re.fullmatch(r"[0-9]{1,20}", props.get(key, "")) for key in (begin, ready)):
             continue
         start, end = int(props[begin]), int(props[ready])
-        if 0 < start < end < 2**64 - 1:
+        # Without a pre-start command systemd can transition essway from
+        # inactive to active at one timestamp. The shell still has work to do.
+        if 0 < start <= end < 2**64 - 1 and (start < end or name == "supervisor"):
             windows[name] = (start, end)
     timings = {name: (end - start) / 1000 for name, (start, end) in windows.items()}
     if "dbus" in windows:

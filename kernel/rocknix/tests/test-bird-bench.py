@@ -93,6 +93,11 @@ ActiveEnterTimestampMonotonic=5760421"""
             self.assertEqual(set(command[-len(units):]), {name + ".service" for name in units})
             probe.return_value = subprocess.CompletedProcess([], 0, "\n\n".join([blocks[-1]] * 2))
             self.assertEqual(read(), {})
+            immediate = blocks[-1].replace("4370180", "5760421")
+            probe.return_value = subprocess.CompletedProcess([], 0, immediate)
+            self.assertEqual(read(), {"supervisor": 0, "supervisor_active": 5760.421})
+            probe.return_value = subprocess.CompletedProcess([], 0, blocks[-1].replace("4370180", "5760422"))
+            self.assertEqual(read(), {})
             probe.return_value = subprocess.CompletedProcess([], 4, "\n\n".join(blocks[:2] + [block]))
             self.assertEqual(read(), {"hwdb": 1390.241})
             for bad in ("", block + "\nResult=success", block.replace("loaded", "not-found"),
