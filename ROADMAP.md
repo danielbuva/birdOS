@@ -2773,7 +2773,44 @@ application profiles before accepting a queued launch. On configured cards
 the six profile writers run in order alongside D-Bus.
 
 **Current hardware screen, 2026-12-12.** The installed build is
-`v6.23-20261212-113827` from `60e6311`. Storing the embedded filesystem
+`v6.23-20261212-121707` from `a3a18d5`. Linux built a tree for inspecting
+and tuning individual allocator caches. This ran on PID 1 immediately before
+deferred probes (10.8 ms under instrumentation). The [trimmed kernel](kernel/rocknix/trim/README.md#allocator-diagnostics)
+omits this unused tree and retains `/proc/slabinfo`. The matching
+`slab-a` profile confirmed the call disappeared. The next largest
+items were deferred probes (86.3 ms) and platform population (20.0 ms).
+
+20 warm USB boots per release on the same card, 13 s settle with clock
+sampling. Medians in ms from Linux unless marked otherwise.
+
+| Milestone or interval | `113827` | `121707` |
+| --- | ---: | ---: |
+| PID 1 starts /init | 218.8 | 205.9 |
+| Input ready | 225 | 212 |
+| Usable menu | 226.5 | 213.5 |
+| ARM counter to usable menu | 2226.6 | 2196.9 |
+| SD partitions visible | 264.5 | 251.1 |
+| Runtime hashes | 141.7 | 151.0 |
+| Sysroot mount | 23.9 | 31.0 |
+| Storage ready | 1065 | 1067 |
+| Application ready | 4510 | 4500 |
+| Estimated wait after 2 s of navigation | 2284.5 | 2286.5 |
+
+The measured Linux gain was 13 ms. The pre-Linux offset varied by over
+120 ms in each series, so the larger counter difference is inconclusive.
+Neither later gate shows a clear gain. On the same running kernel, eight
+alternating checks per release using SYSTEM BusyBox and per-file
+`POSIX_FADV_DONTNEED` gave 228.7 vs 229.1 ms. The boot-time hash gap
+did not reproduce there. Both batches cover 70 files and 1,925,113 bytes,
+with only the supervisor release ID differing. Retain all verification.
+
+All 40 boots had matching menu framebuffer hashes, watchdog disarm,
+working slabinfo, no failed units or autostart steps and the existing
+GPU clock warning. The device FAT and policy checks passed after normal
+boot arguments were restored. Cold power-button timing remains open.
+
+**Compressed early filesystem.** Release `v6.23-20261212-113827`
+from `60e6311` changed the embedded archive. Storing the filesystem
 raw avoided a second gzip pass but increased SD traffic and U-Boot decode
 work. The [Zstandard kernel](kernel/rocknix/trim/README.md#compressed-embedded-archive)
 keeps all 50 entries, including early ext repair, and lets Linux unpack
