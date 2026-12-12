@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Check the Tier 1 embedded-archive experiment, including both real builds if present."""
+"""Check Tier 1 archive policy, offline transforms and real source builds."""
 
+import hashlib
 from pathlib import Path
 import runpy
+import subprocess
 
 
 HERE = Path(__file__).resolve().parent
@@ -38,6 +40,42 @@ def test_archive():
     print("ok - exact archive removals, retained bytes, padding and drift refusals")
 
 
+def test_builder_options():
+    # Stop at the fixed-XOR prerequisite even for a valid archive policy.
+    # This must work without the pinned sources, Docker or a build directory.
+    env = dict(HOME=str(Path.home()), LEAN_EMBEDDED_INITRAMFS="1", PRUNE_EMBEDDED_INITRAMFS="1",
+               EMBEDDED_INITRAMFS_COMPRESSION="none", TRIM_TIER="1", FIXED_XOR="0")
+    for override, reason in [
+        (dict(LEAN_EMBEDDED_INITRAMFS="2"), "LEAN_EMBEDDED_INITRAMFS must be"),
+        (dict(TRIM_TIER="2"), "LEAN_EMBEDDED_INITRAMFS requires"),
+        (dict(PRUNE_EMBEDDED_INITRAMFS="0"), "LEAN_EMBEDDED_INITRAMFS requires"),
+        (dict(EMBEDDED_INITRAMFS_COMPRESSION="gzip"), "LEAN_EMBEDDED_INITRAMFS requires"),
+        ({}, "TRIM_TIER requires FIXED_XOR"),
+    ]:
+        result = subprocess.run(["sh", str(HERE.parent / "build-source-reference.sh")],
+                                env={**env, **override}, capture_output=True, text=True)
+        assert result.returncode == 1 and reason in result.stderr, result
+    print("ok - lean source builds require the pruned, uncompressed Tier 1 archive")
+
+
+def test_source_build(root):
+    build = root / "build"
+    if not (build / "parity.tsv").is_file():
+        print(f"skip - {root.name} source build unavailable")
+        return
+    archive = tool["transform"]((root / "pruned-initramfs.cpio").read_bytes())
+    assert (root / "lean-initramfs.cpio").read_bytes() == archive
+    image = (build / "Image").read_bytes()
+    assert image.count(archive) == 1
+    assert len(image) < 21_506_056  # Size before compacting the Tier 1 archive.
+    parity = dict(line.split("\t") for line in (build / "parity.tsv").read_text().splitlines())
+    assert parity["config-trim-tier"] == "1"
+    assert parity["embedded-initramfs-policy"] == "lean-v1"
+    assert parity["embedded-initramfs-compression"] == "none"
+    assert parity["source-kernel-sha256"] == hashlib.sha256(image).hexdigest()
+    print(f"ok - {root.name} embeds the compact archive exactly once and records its policy")
+
+
 def test_image(build):
     image = build / "build/Image"
     if not image.is_file():
@@ -61,5 +99,7 @@ def test_image(build):
 
 if __name__ == "__main__":
     test_archive()
+    test_builder_options()
     for suffix in ("a", "b"):
         test_image(HERE.parents[1] / "work" / f"rocknix-source-trim1-uart-{suffix}")
+        test_source_build(HERE.parents[1] / "work" / f"rocknix-source-trim1-lean-{suffix}")

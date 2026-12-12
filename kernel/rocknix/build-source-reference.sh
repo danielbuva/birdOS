@@ -1,5 +1,5 @@
 #!/bin/sh
-# Rebuild the untrimmed ROCKNIX 20260701 H700 kernel from the exact stable
+# Rebuild the ROCKNIX 20260701 H700 kernel from the exact stable
 # source, executed patch order, shipping configuration, RG34XX-SP DTB and
 # separately packaged H700 joypad driver.
 # This is an offline artifact gate only; it never writes to removable media.
@@ -48,11 +48,21 @@ case "$FIXED_XOR" in 0|1) ;; *) printf '%s\n' 'error: FIXED_XOR must be 0 or 1' 
 # whole Image is LZ4-compressed for U-Boot anyway).
 TRIM_TIER=${TRIM_TIER:-0}
 PRUNE_EMBEDDED_INITRAMFS=${PRUNE_EMBEDDED_INITRAMFS:-0}
+LEAN_EMBEDDED_INITRAMFS=${LEAN_EMBEDDED_INITRAMFS:-0}
 EMBEDDED_INITRAMFS_COMPRESSION=${EMBEDDED_INITRAMFS_COMPRESSION:-gzip}
 TRIM_DIR=$ROOT/kernel/rocknix/trim
 case "$TRIM_TIER" in 0|1|2) ;; *) printf '%s\n' 'error: TRIM_TIER must be 0, 1 or 2' >&2; exit 1 ;; esac
 case "$PRUNE_EMBEDDED_INITRAMFS" in 0|1) ;; *) printf '%s\n' 'error: PRUNE_EMBEDDED_INITRAMFS must be 0 or 1' >&2; exit 1 ;; esac
 case "$EMBEDDED_INITRAMFS_COMPRESSION" in gzip|none) ;; *) printf '%s\n' 'error: EMBEDDED_INITRAMFS_COMPRESSION must be gzip or none' >&2; exit 1 ;; esac
+case "$LEAN_EMBEDDED_INITRAMFS" in
+	0) ;;
+	1)
+		[ "$TRIM_TIER:$PRUNE_EMBEDDED_INITRAMFS:$EMBEDDED_INITRAMFS_COMPRESSION" = 1:1:none ] || {
+			printf '%s\n' 'error: LEAN_EMBEDDED_INITRAMFS requires Tier 1 with a pruned, uncompressed archive' >&2
+			exit 1
+		} ;;
+	*) printf '%s\n' 'error: LEAN_EMBEDDED_INITRAMFS must be 0 or 1' >&2; exit 1 ;;
+esac
 [ "$TRIM_TIER" -eq 0 ] || [ "$FIXED_XOR" -eq 1 ] || {
     printf '%s\n' 'error: TRIM_TIER requires FIXED_XOR=1' >&2; exit 1;
 }
@@ -195,6 +205,18 @@ if [ -n "$INITRAMFS_ARCHIVE" ]; then
 			fail 'pruned embedded initramfs identity changed'
 		INITRAMFS_ARCHIVE=$PRUNED_INITRAMFS
 		shasum -a 256 "$INITRAMFS_ARCHIVE" >>"$BUILD_OUTPUT/input-initramfs.sha256"
+		if [ "$LEAN_EMBEDDED_INITRAMFS" = 1 ]; then
+			# Compact before linking so the kernel also drops the unused span.
+			LEAN_ARCHIVE="$OUTPUT/lean-initramfs.cpio"
+			rm -f "$LEAN_ARCHIVE"
+			python3 -I "$TRIM_DIR/make-lean-initramfs.py" \
+				"$PRUNED_INITRAMFS" "$LEAN_ARCHIVE" >"$BUILD_OUTPUT/lean-initramfs.txt"
+			[ "$(sha256 "$LEAN_ARCHIVE")" = \
+				7a430f326f7154ae926e1b2118ec6d34894c9e4591f8c67ae7bd49b829274ae8 ] || \
+				fail 'lean embedded initramfs identity changed'
+			INITRAMFS_ARCHIVE=$LEAN_ARCHIVE
+			shasum -a 256 "$INITRAMFS_ARCHIVE" >>"$BUILD_OUTPUT/input-initramfs.sha256"
+		fi
 	fi
 else
 	printf '%s\n' 'none  no-embedded-initramfs' \
@@ -925,7 +947,9 @@ fi
 		printf 'config-trim-tier\t%s\n' "$TRIM_TIER"
 		printf 'config-trim-expected-sha256\t%s\n' "$(sha256 "$CONFIG_ORACLE")"
 	fi
-	if [ "$PRUNE_EMBEDDED_INITRAMFS" = 1 ]; then
+	if [ "$LEAN_EMBEDDED_INITRAMFS" = 1 ]; then
+		printf 'embedded-initramfs-policy\tlean-v1\n'
+	elif [ "$PRUNE_EMBEDDED_INITRAMFS" = 1 ]; then
 		printf 'embedded-initramfs-policy\tpruned-v1\n'
 	fi
 	if [ "$EMBEDDED_INITRAMFS_COMPRESSION" != gzip ]; then
@@ -939,7 +963,7 @@ fi
 	printf 'source-modules-sha256\t%s\n' "$(sha256 "$BUILD_OUTPUT/modules.tar.xz")"
 } >"$BUILD_OUTPUT/parity.tsv"
 
-printf 'Exact untrimmed ROCKNIX source gate passed under:\n  %s\n' "$BUILD_OUTPUT"
+printf 'Exact ROCKNIX source gate passed under:\n  %s\n' "$BUILD_OUTPUT"
 printf 'Shipping-identical DTB:\n'
 shasum -a 256 "$DTB"
 printf 'Build artifacts:\n'

@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Build a host-only Tier 1 experiment from a pinned Image or pruned CPIO.
+"""Compact the pinned Tier 1 CPIO before linking the kernel.
 
-The input and output have the same format. In Image mode standard NUL
-padding after TRAILER!!! preserves every linker-defined offset. CPIO mode
-produces the compact archive for a future source rebuild.
+Image mode is for offline comparisons only. NUL padding after TRAILER!!!
+preserves the original linker-defined offsets in that experiment.
 """
 
 import argparse
