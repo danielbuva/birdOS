@@ -2781,6 +2781,28 @@ menu is interactive before storage. The six profile writers run alongside
 D-Bus on configured cards. A queued launch requires the validated profiles.
 Measure real audio readiness separately.
 
+**Early init.** The upstream resolver filters network boot settings and
+the font picker handles multiple displays. `29f2ebd` filters in the shell
+and skips the geometry pipeline only for the fixed 720×480 buffer.
+On base `140518`, 20 warm USB boots per build (`cdfc92d8` → `3ec3199e`),
+median /init to the first boot step fell 17.8 → 15.3 ms and console font
+setup 4.5 → 1.5 ms. The menu runs concurrently and remained at 206 ms.
+Storage moved 947 → 943 ms with no clear end-to-end gain.
+
+**GPU clock lock.** The 600 MHz cap could retune a clock gated by
+Panfrost runtime suspend. The kernel waited up to 70 ms for lock and
+warned in `ccu_helper_wait_for_lock`. `610d194` holds the GPU awake for
+the write and restores automatic power management on exit. Five traced
+boots per build showed 80 → 20 ms median for the GPU step, with warnings
+on 5/5 → 0/5. The 648 MHz user option has host coverage only.
+
+With tracing off, 20 warm boots per build (`3ec3199e` → `c80c0bf8`)
+confirmed 20/20 → 0/20 warnings. Every updated boot retained 600 MHz,
+returned to runtime suspend and had an untainted kernel. Median usable
+menu 206 → 204.5 ms, storage 942.5 → 939 ms, application ready 4090 ms
+on both. No measurable end-to-end change. Verify with a cold start and
+an actual game before promotion.
+
 **Launcher handoff.** The separate panel pre-start once set brightness.
 It now only observes it. `b9b6e37` does that read in the stock supervisor
 and preserves custom units. Same `140518` base, 20 warm USB boots each
@@ -2896,8 +2918,8 @@ the later menu timing was already present at /init. Recheck this spread
 before promotion. Application change was inconclusive (−50 to +55 ms).
 All 40 frames matched, storage was acknowledged and no services or
 autostart steps failed. All 20 overlap boots had wlan0. Bluetooth firmware
-completion appeared in 9/20 traces with Bluetooth disabled. The GPU
-clock warning persists. This is development screening only.
+completion appeared in 9/20 traces with Bluetooth disabled. This is
+development screening only.
 
 **Terminal registration and launcher, device screening.** ROCKNIX preallocated
 16 legacy PTY pairs and four 8250 ports. The pinned kernel's instrumented
@@ -3028,7 +3050,7 @@ measured 2.18 ms to capacity detection and 20.96 ms from there to the
 storage step. There is no matching split for the control. Capture both
 intervals in the next comparison. The final FAT, manifest, selector and
 policy checks passed. Retest physical cold power-on and TF2 insertion
-with a card available. The existing GPU clock warning persists.
+with a card available.
 
 **Fixed mount types.** Release `v6.23-20261212-133209` came from
 `b582b99`. Generic ROCKNIX mounts support
@@ -3066,7 +3088,7 @@ that difference before /init. The repeat control above checks this spread. The e
 All 90 distinct boots across these comparisons, including the extra 10,
 had matching framebuffer hashes, watchdog disarm and no failed services
 or autostart steps. The final FAT, manifest and policy checks passed.
-The GPU clock warning persists. Cold power-button timing remains open.
+Cold power-button timing remains open.
 
 **TF1 selection and repair.** Release `v6.23-20261212-131048` came
 from `455f456`. The stock filesystem dispatcher
@@ -3111,8 +3133,8 @@ On boots 8 and 13 the storage image step took 176.8 and 101.5 ms.
 Ten separate confirmation boots all selected TF1 (207.0–208.4 ms disk
 step). One reproduced a 112.1 ms storage image mount. Loop1 capacity to
 writable ext4 mount took 109.0 ms that time versus 36.1 ms median.
-The [benchmark](DEV_WORKFLOW.md) now separates these intervals. Keep the
-GPU clock warning and physical cold-start checks open.
+The [benchmark](DEV_WORKFLOW.md) now separates these intervals. Physical
+cold-start checks remain open.
 
 **Runtime verification.** Release `v6.23-20261212-123836` from
 `3fc28c6` changed runtime hashing. BusyBox verified the runtime in
@@ -3143,7 +3165,7 @@ change. One 435.8 ms disk check on boot 9 pushed storage to 1204 ms
 and application readiness to 4650 ms. That boot stayed in the sample.
 All 60 unique boots across the three releases had matching framebuffer
 hashes and no failed services or autostart steps. FAT, watchdog and policy
-checks passed. The GPU clock warning remains.
+checks passed.
 
 **Allocator diagnostics.** Release `v6.23-20261212-121707` from
 `a3a18d5` changed kernel startup. Linux built a tree for inspecting
@@ -3250,8 +3272,7 @@ between deployments. Keep those separate from the effect of orientation.
 
 No failed units or autostart steps. Both releases passed the on-device
 FAT check and storage watchdog check. The separate GPU clock lock warning
-from applying the 600 MHz policy persisted on all 40 boots. Investigate
-that transition without changing the user's overclock setting.
+from applying the 600 MHz policy persisted on all 40 boots of those builds.
 
 The previous SYSTEM used 1 MiB SquashFS blocks for compression density.
 Tier 1 now uses [128 KiB blocks](kernel/rocknix/trim/README.md#building)
