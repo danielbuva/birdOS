@@ -89,6 +89,39 @@ class IndexerTests(unittest.TestCase):
         self.assertNotIn("helper.sh", inventory)
         self.assertNotIn("Zelda.png", inventory)
 
+    def test_optional_secondary_library(self) -> None:
+        tf2 = load("secondary", ROOT / "kernel/rocknix/provision/secondary.py")
+        other = self.card.parent/"secondary"
+        touch(self.card/"ROMS/GB/Duplicate.gb")
+        touch(other/"ROMS/GB/Duplicate.gb")
+        touch(other/"ROMS/Ports/Do not import.sh")
+        touch(other/"MEDIA/LISTEN/Album/song.mp3")
+        self.assertRaises(ValueError, list, tf2.plan(CATALOG, other, self.card))
+        tf2.mark(other)
+        self.assertRaises(FileExistsError, tf2.mark, other)
+        views = list(tf2.plan(CATALOG, other, self.card))
+        self.assertEqual(len(views), 2)
+        self.assertEqual(views[0][1].name, views[1][1].name)
+        # Simulate the two visible read-only directory trees at the indexer.
+        for source, dest, app in views:
+            self.assertEqual(app.name, dest.name)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.symlink_to(source)
+        run_index("--no-normalize", "--force", str(self.card))
+        before = self.catalog.read_bytes()
+        self.assertIn(views[0][1].name.encode(), before)
+        self.assertIn(b"/storage/roms/GB/Duplicate.gb", before)
+        self.assertNotIn(b"Do not import", before)
+        state = self.card/"Bird/state"
+        favorite = f"/storage/roms/GB/{views[0][1].name}/Duplicate.gb\n"
+        (state/"favorites.txt").write_text(favorite)
+        for _, dest, _ in views:
+            dest.unlink()
+        run_index("--no-normalize", "--force", str(self.card))
+        self.assertNotIn(views[0][1].name.encode(), self.catalog.read_bytes())
+        self.assertEqual((state/"favorites.txt").read_text(), favorite)
+        self.assertTrue((other/"ROMS/GB/Duplicate.gb").exists())
+
     def test_unchanged_library_reuses_every_folder(self) -> None:
         touch(self.card / "ROMS/SNES/A.sfc")
         touch(self.card / "ROMS/SNES/deep/B.sfc")
