@@ -6,7 +6,7 @@ set -u
 
 ACTION=${1:-restore}
 case "$ACTION" in
-	restore|boot) ;;
+	restore|boot|boot-route) ;;
 	*)
 	/usr/bin/volume "$ACTION" || exit 1
 	pactl -- set-sink-mute @DEFAULT_SINK@ 0 || exit 1
@@ -15,6 +15,7 @@ case "$ACTION" in
 esac
 
 CONFIG=/storage/.config/system/configs/system.cfg
+PENDING=/run/bird/boot-volume-pending
 
 saved_volume() {
 	[ -r "$CONFIG" ] || {
@@ -32,6 +33,46 @@ saved_volume() {
 			else print ""
 		}
 	' "$CONFIG"
+}
+
+normalize_volume() {
+	case "$DESIRED_VOLUME" in
+		''|*[!0-9]*) DESIRED_VOLUME=50 ;;
+		*) [ "$DESIRED_VOLUME" -le 100 ] 2>/dev/null || DESIRED_VOLUME=50 ;;
+	esac
+}
+
+# PipeWire creates auto_null before WirePlumber publishes the internal
+# codec. Even a successful volume write to that sink disappears with it.
+# Address the selected output by name so a route change cannot redirect
+# the operation to the placeholder. Re-read after waiting for volume keys.
+if [ "$ACTION" = boot-route ]; then
+	for delay in 0 0.05 0.10 0.20 0.40 0.80; do
+		[ "$delay" = 0 ] || sleep "$delay"
+		SINK=$(pactl get-default-sink 2>/dev/null) || continue
+		# Before a default exists, Pulse can return the unresolved
+		# @DEFAULT_SINK@ alias itself, even with a successful exit.
+		case "$SINK" in ''|auto_null|@*) continue ;; esac
+		DESIRED_VOLUME=$(saved_volume) || exit 1
+		normalize_volume
+		pactl -- set-sink-volume "$SINK" "$DESIRED_VOLUME%" || continue
+		IFS=' ' read -r NOW _ </proc/uptime || NOW=unknown
+		printf 'Bird boot volume applied uptime=%s\n' "$NOW"
+		exit 0
+	done
+	exit 1
+fi
+
+# Lock before returning to the coordinator. An early content restore can
+# join the worker without polling. The lock dies with the last descriptor
+# even on an interrupted boot. Late launches only pay an existence check.
+start_boot_volume() {
+	flock -n 7 || return 1
+	(
+		trap 'rm -f "$PENDING"' EXIT
+		timeout --kill-after=1s 2s "$0" boot-route 7>&- ||
+			printf 'Bird autostart step failed: boot-volume status=%s\n' "$?"
+	) </dev/null &
 }
 
 # The boot coordinator already exports the ROCKNIX profile. Keep its
@@ -57,6 +98,10 @@ if [ "$ACTION" = boot ]; then
 	fi
 fi
 
+if [ "$ACTION" = restore ] && [ -e "$PENDING" ]; then
+	# The writer may have already closed and removed the file.
+	timeout 2s flock -s 7 2>/dev/null 7<"$PENDING" || :
+fi
 DESIRED_VOLUME=$(saved_volume 2>/dev/null || printf '%s\n' 50)
 # Preserve ROCKNIX's first-boot default and explicit device override. Only
 # these cases need the persistent writer. Re-appending an unchanged value
@@ -68,14 +113,17 @@ if [ "$ACTION" = boot ]; then
 		exec /usr/bin/volume "$DEVICE_VOLUME"
 	fi
 fi
-case "$DESIRED_VOLUME" in
-	''|*[!0-9]*) DESIRED_VOLUME=50 ;;
-	*)
-		[ "$DESIRED_VOLUME" -le 100 ] 2>/dev/null || DESIRED_VOLUME=50
-		;;
-esac
+normalize_volume
 
 if [ "$ACTION" = boot ]; then
+	# The prepared coordinator already joined the Pulse connection and
+	# completed routing. Only the codec can still be missing. Let profiles
+	# finish in parallel, retaining synchronous setup for defaults/overrides.
+	if [ "${2:-}" = connected ] && [ -z "${DEVICE_VOLUME:-}" ] &&
+		[ -z "${DEVICE_PLAYBACK_PATH_SPK:-}" ] && [ -d /run/bird ] &&
+		start_boot_volume 7>"$PENDING"; then
+		exit 0
+	fi
 	# WirePlumber can publish the speaker after Pulse accepts clients. Try
 	# the real operation first. Only a failure gets a bounded retry, without
 	# loading another switch module, changing mute or rewriting system.cfg.

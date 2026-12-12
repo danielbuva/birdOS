@@ -25,6 +25,25 @@ cat >"$TMP/bin/pactl" <<'EOF'
 printf 'pactl %s\n' "$*" >>"$BIRD_TEST_EVENTS"
 case "$*" in
 	'load-module '*) [ "${BIRD_TEST_MODULE_FAIL:-0}" = 0 ] || exit 1 ;;
+	get-default-sink)
+		count=$(grep -c '^pactl get-default-sink' "$BIRD_TEST_EVENTS")
+		case "${BIRD_TEST_ROUTE:-speaker}:$count" in
+			queued:*)
+				for i in $(seq 1 200); do
+					if grep -qx joining "$BIRD_TEST_EVENTS"; then
+						echo speaker
+						exit 0
+					fi
+					/bin/sleep 0.01
+				done
+				exit 1 ;;
+			missing:*) exit 1 ;;
+			late:1) echo @DEFAULT_SINK@ ;;
+			late:2) echo auto_null ;;
+			late:3) exit 1 ;;
+			late:*) echo audio.volume=35 >"$BIRD_TEST_CONFIG"; echo headphones ;;
+			*) echo speaker ;;
+		esac ;;
 	'-- set-sink-volume @DEFAULT_SINK@ 50%')
 		if [ -n "${BIRD_TEST_LATE_SINK:-}" ]; then
 			count=$(grep -c 'set-sink-volume' "$BIRD_TEST_EVENTS")
@@ -65,6 +84,7 @@ chmod 0755 "$TMP/bin/systemctl" "$TMP/bin/hdmi_sense"
 chmod 0755 "$TMP/bin/volume" "$TMP/bin/pactl" "$TMP/bin/amixer"
 
 sed -e "s#/usr/bin/volume#$TMP/bin/volume#" \
+	-e "s#/run/bird#$TMP/run/bird#g" \
 	-e "s#/usr/bin/hdmi_sense#$TMP/bin/hdmi_sense#" \
 	-e "s#systemctl#$TMP/bin/systemctl#g" \
 	-e "s#pactl#$TMP/bin/pactl#g" \
@@ -119,6 +139,7 @@ grep -Fxq 'pactl -- set-sink-volume @DEFAULT_SINK@ 50%' "$BIRD_TEST_EVENTS"
 # Bound retries and exercise the original failure without host sleeps.
 cat >"$TMP/bin/timeout" <<'EOF'
 #!/bin/sh
+if [ "$1 $2" = '2s flock' ]; then shift; exec "$@"; fi
 [ "$1 $2" = '--kill-after=1s 2s' ] || exit 2
 shift 2
 exec "$@"
@@ -154,6 +175,58 @@ for failures in 2 99; do
 	check_late_sink "$failures"
 	check_late_sink "$failures" connected
 done
+# Boot starts the worker only after joining the connector. Verify that a
+# placeholder and a missing default never absorb the saved volume. Changing
+# volume while waiting must supersede the value at dispatch.
+export BIRD_TEST_CONFIG=$TMP/storage/.config/system/configs/system.cfg
+mkdir -p "$TMP/run/bird"
+cat >"$TMP/bin/flock" <<'EOF'
+#!/usr/bin/env python3
+import fcntl, os, sys
+if sys.argv[1:] == ['-s', '7']:
+    with open(os.environ['BIRD_TEST_EVENTS'], 'a') as log:
+        print('joining', file=log)
+    fcntl.flock(7, fcntl.LOCK_SH)
+else:
+    assert sys.argv[1:] == ['-n', '7']
+    fcntl.flock(7, fcntl.LOCK_EX | fcntl.LOCK_NB)
+EOF
+chmod +x "$TMP/bin/flock"
+for route in late missing; do
+	: >"$BIRD_TEST_EVENTS"
+	PATH="$TMP/bin:$PATH" BIRD_TEST_ROUTE=$route "$TMP/volume-test.sh" boot connected \
+		>"$TMP/route.log"
+	for i in $(seq 1 200); do
+		[ -e "$TMP/run/bird/boot-volume-pending" ] || break
+		sleep 0.01
+	done
+	[ ! -e "$TMP/run/bird/boot-volume-pending" ]
+	reject_audio_event 'load-module|systemctl|set-sink-mute|^volume |set-sink-volume (auto_null|@DEFAULT_SINK@)'
+	if [ "$route" = late ]; then
+		[ "$(grep -c '^pactl get-default-sink' "$BIRD_TEST_EVENTS")" = 4 ]
+		grep -Fxq 'pactl -- set-sink-volume headphones 35%' "$BIRD_TEST_EVENTS"
+		[ "$(grep -c 'set-sink-volume' "$BIRD_TEST_EVENTS")" = 1 ]
+		grep -q '^Bird boot volume applied uptime=' "$TMP/route.log"
+	else
+		[ "$(grep -c '^pactl get-default-sink' "$BIRD_TEST_EVENTS")" = 6 ]
+		reject_audio_event 'set-sink-volume'
+		grep -Fxq 'Bird autostart step failed: boot-volume status=1' "$TMP/route.log"
+	fi
+done
+# The coordinator must return while the real sink is still unavailable.
+# The first app joins the existing worker before checking volume and mute.
+printf '%s\n' 'system.audio.volume=50' >"$BIRD_TEST_CONFIG"
+: >"$BIRD_TEST_EVENTS"
+PATH="$TMP/bin:$PATH" BIRD_TEST_ROUTE=queued "$TMP/volume-test.sh" boot connected \
+	>"$TMP/route.log"
+PATH="$TMP/bin:$PATH" BIRD_TEST_JACK=off BIRD_TEST_SPEAKER=on \
+	"$TMP/volume-test.sh" restore >"$TMP/restore.log"
+grep -E '^joining|^pactl -- set-sink-volume|^pactl get-sink-volume' "$BIRD_TEST_EVENTS" \
+	>"$TMP/join.actual"
+printf '%s\n' joining 'pactl -- set-sink-volume speaker 50%' \
+	'pactl get-sink-volume @DEFAULT_SINK@' >"$TMP/join.expected"
+cmp "$TMP/join.expected" "$TMP/join.actual"
+rmdir "$TMP/run/bird"
 : >"$BIRD_TEST_EVENTS"
 if grep -Eq '/sys/class/drm|list short sinks|hdmi_sense' "$VOLUME"; then
 	printf '%s\n' 'panel audio discovered optional hardware' >&2
