@@ -2804,7 +2804,7 @@ instructions with direct placement and rose from 48.40 to 48.76 million
 with inline copies. Both launchers passed with both decoders. Keep the
 existing release encoding. The actual one-copy boot time is unmeasured.
 
-**Pending device comparison, 2026-12-12.** Runtime verification read
+**TF1 read-ahead on hardware, 2026-12-12.** Runtime verification read
 one file to EOF before opening the next. Commit `782e134` queues one
 file ahead so TF1 can work while the kernel hashes the current file.
 All bytes, sizes and ordered digests are still checked. A failed hint
@@ -2827,11 +2827,25 @@ requests over the same 3888 sectors through flash mount and verification.
 Both packages rejected same-size corruption. Only the early overlay
 (+94 compressed bytes) and verification records changed.
 
-USB disconnected before the development control reached the card.
-Compare the two `dev-current` builds on the same `140518` SYSTEM and
-runtime files. Measure the loop0 split, release hashes, usable menu,
-storage and application gates with the same 13 s settle and ARM clock.
-The effect on real boot latency is still unknown.
+20 USB warm boots per `dev-current` manifest on the same `140518` base,
+13 s settle, control then candidate. All 40 boot IDs were distinct,
+the menu below the header matched, the watchdog disarmed and no units
+or autostart steps failed. Medians in ms from Linux unless marked.
+
+| Milestone or interval | Serial `207dc513` | One ahead `1927a0ef` |
+| --- | ---: | ---: |
+| Usable menu | 209 | 207.5 |
+| ARM counter to usable menu | 2173.5 | 2180.5 |
+| Runtime hashes | 123.37 | 117.12 |
+| Release loader including hashes | 259.65 | 253.20 |
+| Sysroot to loop0 / remainder | 2.18 / 21.06 | 2.17 / 20.93 |
+| Storage ready | 968.5 | 964.5 |
+| Application ready | 4400 | 4415 |
+| Estimated wait after 2 s navigating | 2190.5 | 2208 |
+
+The loader saved 6.45 ms (95% bootstrap interval 5.71–6.94 ms).
+The change runs after the menu. Storage (−15 to +7 ms) and application
+readiness (−25 to +70 ms) remain inconclusive. No game startup measured.
 
 **Current hardware screen, 2026-12-12.** The installed candidate is
 `v6.23-20261212-140518` from `7d379e7`. Linux powered both SD slots
