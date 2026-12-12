@@ -145,10 +145,15 @@ ActiveEnterTimestampMonotonic=5760421"""
         done = "[    3.401009] bird-init step=done\n"
         banner = "[    3.709254] systemd[1]: systemd 255.8 running in system mode (-PAM)\n"
         log = unpack + start + done + banner
-        self.assertEqual(read(log), dict(unpack_to_free=31.19, pid1_to_steps=48.508,
+        archives = dict(overlay_start=197.015, unpack_to_free=31.19, free_to_pid1=243.327)
+        self.assertEqual(read(log), dict(archives, pid1_to_steps=48.508,
                                          done_to_systemd_banner=308.245))
         self.assertEqual(read(log + log), {})
-        self.assertEqual(read(unpack + start), dict(unpack_to_free=31.19))
+        self.assertEqual(read(unpack + start), archives)
+        for ambiguous in (unpack, unpack + start * 2,
+                          unpack + start.replace("0.471532", "0.220000")):
+            self.assertEqual(read(ambiguous), dict(unpack_to_free=31.19))
+        self.assertEqual(read(unpack + unpack + start), {})
         self.assertEqual(read(start + done + banner * 2), dict(pid1_to_steps=48.508))
         self.assertEqual(read(log.replace("0.228205", "0.100000").replace(
             "0.471532", "0.800000").replace("3.709254", "2.709254")), {})

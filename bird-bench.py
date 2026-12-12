@@ -172,11 +172,17 @@ def init_boundaries(log, steps):
         if start is not None and end is not None and start <= end:
             intervals[name] = (end - start) / 1000
 
-    interval("unpack_to_free", timestamp(r"Unpacking initramfs\.\.\."),
-             timestamp(r"Freeing initrd memory: \d+K"))
+    # Linux emits "Unpacking initramfs..." after it has already unpacked
+    # the built-in archive. This interval covers the external overlay.
+    overlay = timestamp(r"Unpacking initramfs\.\.\.")
+    freed = timestamp(r"Freeing initrd memory: \d+K")
+    pid1 = timestamp("Run /init as init process")
+    interval("unpack_to_free", overlay, freed)
+    if "unpack_to_free" in intervals and pid1 is not None and freed <= pid1:
+        intervals["overlay_start"] = overlay / 1000
+        intervals["free_to_pid1"] = (pid1 - freed) / 1000
     if next(iter(steps), None) == "load_modules":
-        interval("pid1_to_steps", timestamp("Run /init as init process"),
-                 timestamp("bird-init step=load_modules"))
+        interval("pid1_to_steps", pid1, timestamp("bird-init step=load_modules"))
     if steps:
         interval("done_to_systemd_banner", timestamp("bird-init step=done"),
                  timestamp(r"systemd\[1\]: systemd \S+ running in system mode(?: .*)?"))
