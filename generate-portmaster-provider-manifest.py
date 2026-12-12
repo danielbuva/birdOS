@@ -11,6 +11,7 @@ Python payload are content-addressed.
 from __future__ import annotations
 
 import argparse
+from collections.abc import Iterator
 import hashlib
 import io
 from pathlib import Path, PurePosixPath
@@ -110,10 +111,8 @@ def add_file(files: dict[str, tuple[int, str]], path: str, data: bytes) -> None:
         raise ValueError(f"generated provider path has conflicting bytes: {path}")
 
 
-def build_manifest(
-    archive: bytes, revision: str
-) -> tuple[dict[str, tuple[int, str]], dict[str, tuple[int, str]]]:
-    files: dict[str, tuple[int, str]] = {}
+def provider_files(archive: bytes, revision: str) -> Iterator[tuple[str, bytes, int]]:
+    """Yield the installed layout for both manifest generation and fresh packs."""
     with zipfile.ZipFile(io.BytesIO(archive)) as outer:
         infos = validate_zip_members(outer, "outer PortMaster", ("PortMaster",))
         version = outer.read("PortMaster/version")
@@ -125,11 +124,8 @@ def build_manifest(
             if info.is_dir():
                 continue
             relative = name.removeprefix("PortMaster/")
-            if relative == "pylibs.zip":
-                continue
-            if excluded(relative):
-                continue
-            add_file(files, relative, outer.read(name))
+            data = nested_archive if relative == "pylibs.zip" else outer.read(name)
+            yield relative, data, info.external_attr >> 16
 
     noto_fonts: dict[str, bytes] = {}
     with zipfile.ZipFile(io.BytesIO(nested_archive)) as nested:
@@ -164,18 +160,28 @@ def build_manifest(
                     if set(noto_fonts) != NOTO_FONT_NAMES:
                         raise ValueError("NotoSans payload has the wrong fixed font set")
                 continue
-            if excluded(name):
-                continue
-            add_file(files, name, nested.read(name))
+            data = nested.read(name)
+            yield name, data, info.external_attr >> 16
+            if name == "pylibs/resources/DejaVuSans.ttf":
+                yield "resources/DejaVuSans.ttf", data, 0o644
+        if "pylibs/resources/DejaVuSans.ttf" not in nested.namelist():
+            raise ValueError("missing bundled DejaVuSans font")
 
     for basename, data in sorted(noto_fonts.items()):
-        add_file(files, f"pylibs/resources/{basename}", data)
-        add_file(files, f"resources/{basename}", data)
-    dejavu = files["pylibs/resources/DejaVuSans.ttf"]
-    files["resources/DejaVuSans.ttf"] = dejavu
+        yield f"pylibs/resources/{basename}", data, 0o644
+        yield f"resources/{basename}", data, 0o644
     nested_md5 = hashlib.md5(nested_archive).hexdigest().encode()  # upstream format
-    add_file(files, "pylibs.zip.md5", nested_md5)
-    optional_files = {"pylibs.zip": (len(nested_archive), sha256(nested_archive))}
+    yield "pylibs.zip.md5", nested_md5, 0o644
+
+
+def build_manifest(
+    archive: bytes, revision: str
+) -> tuple[dict[str, tuple[int, str]], dict[str, tuple[int, str]]]:
+    files: dict[str, tuple[int, str]] = {}
+    optional_files: dict[str, tuple[int, str]] = {}
+    for path, data, _ in provider_files(archive, revision):
+        if not excluded(path):
+            add_file(optional_files if path == "pylibs.zip" else files, path, data)
     return files, optional_files
 
 

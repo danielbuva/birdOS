@@ -26,6 +26,9 @@ if SPEC is None or SPEC.loader is None:
 GENERATOR = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = GENERATOR
 SPEC.loader.exec_module(GENERATOR)
+PACK_SPEC = importlib.util.spec_from_file_location("bird_packs", ROOT / "configurator/build-packs.py")
+PACKS = importlib.util.module_from_spec(PACK_SPEC)
+PACK_SPEC.loader.exec_module(PACKS)
 
 REVISION = "2026.07.28-1212"
 SOURCE_URL = (
@@ -110,6 +113,9 @@ def synthetic_provider_archive(revision: str = REVISION) -> bytes:
                 nested,
                 stat.S_IFREG | 0o644,
             ),
+            ("PortMaster/control.txt", b"adapter", stat.S_IFREG | 0o644),
+            ("PortMaster/resources/do_init", b"", stat.S_IFREG | 0o644),
+            ("PortMaster/runtimes/love_11.5/love.aarch64", b"runtime", stat.S_IFREG | 0o644),
             (
                 "PortMaster/Folder Name/file name.txt",
                 b"spaces are canonical\n",
@@ -216,6 +222,40 @@ class PortMasterGeneratorIdentityTests(unittest.TestCase):
             self.assertIn(f"revision\t{REVISION}\n", text)
             self.assertIn(f"source-url\t{SOURCE_URL}\n", text)
             self.assertEqual(text.count("optional-file\tpylibs.zip\t"), 1)
+
+    def test_fresh_pack_matches_installed_layout_and_keeps_adapters(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            archive, manifest = root / "PortMaster.zip", root / "manifest.tsv"
+            archive.write_bytes(synthetic_provider_archive())
+            with mock.patch.object(sys, "argv", self.generator_args(archive, manifest)), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                GENERATOR.main()
+            for name in ("one.zip", "two.zip"):
+                PACKS.portmaster_bootstrap(archive, root / name, manifest)
+            self.assertEqual((root / "one.zip").read_bytes(), (root / "two.zip").read_bytes())
+            with zipfile.ZipFile(root / "one.zip") as payload:
+                self.assertNotIn("PortMaster/pylibs.zip", payload.namelist())
+                self.assertNotIn("PortMaster/resources/do_init", payload.namelist())
+                self.assertEqual(payload.read("PortMaster/control.txt"), b"adapter")
+                love = payload.getinfo("PortMaster/runtimes/love_11.5/love.aarch64")
+                self.assertTrue((love.external_attr >> 16) & 0o111)
+                for path in ("pylibs/", ""):
+                    for font in GENERATOR.NOTO_FONT_NAMES | {"DejaVuSans.ttf"}:
+                        self.assertTrue(payload.read("PortMaster/" + path + "resources/" + font))
+                for row in manifest.read_text().splitlines():
+                    if row.startswith("file\t"):
+                        _, path, size, digest = row.split("\t")
+                        data = payload.read("PortMaster/" + path)
+                        self.assertEqual((len(data), hashlib.sha256(data).hexdigest()), (int(size), digest))
+
+            manifest.write_text(manifest.read_text().replace("file\tversion\t", "file\twrong-version\t"))
+            with self.assertRaisesRegex(ValueError, "expanded PortMaster"):
+                PACKS.portmaster_bootstrap(archive, root / "wrong.zip", manifest)
+            archive.write_bytes(b"stock or otherwise unpinned")
+            with self.assertRaisesRegex(ValueError, "pinned"):
+                PACKS.portmaster_bootstrap(archive, root / "bad.zip", manifest)
+            self.assertFalse((root / "bad.zip").exists())
 
     def test_malformed_revision_and_nonexact_source_url_are_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
