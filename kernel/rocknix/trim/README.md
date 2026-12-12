@@ -28,8 +28,8 @@ saved another 0.79 MB; dropping relocation saved 18 KB and the boot-time
 relocation pass; moving USB host to modules saved another 0.45 MB.
 
 Tier 1 keeps USB host and Bluetooth. The [local Tier 1 builds](#building)
-use fixed UART types, the lean embedded archive and batched exFAT
-directory reads.
+use fixed UART types, the lean embedded archive, batched exFAT
+directory reads and early panel orientation.
 
 ## What each piece removes
 
@@ -105,16 +105,18 @@ needs a userspace check first.
 
 Use fresh outputs for the two Tier 1 builds. The source builder clears
 each output's `build/` directory. Keep earlier builds available until
-the comparison and physical gates pass. The release uses `variant=plug`,
-`lean=1` and `plug=1`. For the directory read control use `variant=lean`
-and `plug=0`. With `plug=0`, use `variant=uart` and `lean=0` for the earlier
-control, or `variant=fat` and `lean=fat` for the FAT-only experiment.
+the comparison and physical gates pass. To reproduce the panel control
+use `variant=plug` and `panel=0`. Keep `panel=0` and set `plug=0` for
+earlier builds. Use `variant=lean` for the directory read control,
+`variant=uart` and `lean=0` for the earlier UART control, or `variant=fat`
+and `lean=fat` for the FAT-only experiment.
 
 ```sh
 set -eu
-variant=plug
+variant=panel
 lean=1
 plug=1
+panel=1
 base="$PWD/kernel/work/rocknix-source-trim1-$variant"
 for suffix in a b; do
     out="$base-$suffix"
@@ -124,6 +126,7 @@ for suffix in a b; do
     SINGLE_INPUT_SYNC=1 SINGLE_GPIO_READ=1 BUILTIN_JOYPAD=1 \
     TRIM_TIER=1 PRUNE_EMBEDDED_INITRAMFS=1 EMBEDDED_INITRAMFS_COMPRESSION=none \
     LEAN_EMBEDDED_INITRAMFS="$lean" EXFAT_DIR_PLUG="$plug" \
+    EARLY_PANEL_ORIENTATION="$panel" \
     SHIPPING_KERNEL="$PWD/kernel/work/rocknix-source-reference/shipping-KERNEL" \
     OUTPUT="$out" sh kernel/rocknix/build-source-reference.sh
     lz4 -9 -T1 "$out/build/Image" "$out/build/KERNEL.lz4"
@@ -152,7 +155,7 @@ trim1_value() {
     awk -F '\t' -v key="$1" '$1 == key { print $2 }' kernel/rocknix/source-kernel-trim1-lz4.tsv
 }
 SYSTEM_SOURCE="$PWD/kernel/work/rocknix-pruned-system-c697bc5e4cae/SYSTEM" \
-SOURCE_BUILD="$PWD/kernel/work/rocknix-source-trim1-plug-a/build" \
+SOURCE_BUILD="$PWD/kernel/work/rocknix-source-trim1-panel-a/build" \
 SYSTEM_BYTES=387805184 SYSTEM_BLOCK_BYTES="$(trim1_value system-block-bytes)" \
 SYSTEM_SHA="$(trim1_value system-base-sha256)" \
 MODULES_SHA="$(trim1_value modules-archive-sha256)" \
@@ -214,6 +217,22 @@ With 4, 32, 128 and 256 KiB clusters, 56, 448, 1,792 and 1,792 loop
 reads fell to 7, 7, 14 and 14. Sector totals stayed identical. These are
 request counts on a merge-capable loop queue. Use the [device timings](../../../ROADMAP.md#1213-current-latency-priorities)
 for latency.
+
+## Panel orientation before registration
+
+ROCKNIX's MIPI driver provides the panel orientation through its callback.
+It also sets the property when enumerating modes for drivers that did
+not query it during setup. The sun4i RGB driver took this late path,
+creating and attaching an immutable property after DRM registration.
+Both operations triggered warnings during framebuffer setup.
+
+The [connector change](sun4i-panel-orientation.patch) queries that same
+callback after connector initialization and before attaching the encoder.
+The late call returns immediately on an already configured connector.
+No orientation, timing or refresh rate is forced. For a hardware comparison,
+check both DRM warnings in `dmesg`, the interval from DRM initialization
+to fb0, `modetest -M sun4i-drm -c`, the framebuffer hash on a matching
+menu and the usual boot milestones. QEMU lacks the handheld's display.
 
 ## U-Boot
 

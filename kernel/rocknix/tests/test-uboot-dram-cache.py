@@ -67,7 +67,7 @@ class DramCacheTest(unittest.TestCase):
         work = Path(__file__).resolve().parents[2] / "work"
         original = work / "bird-fixed-xor-pair/fixed-xor-pair-prefix-16m.bin"
         cache = work / "bird-uboot-one-copy-dram-final/bird-uboot-one-copy-dram.bin"
-        kernel = work / "rocknix-source-trim1-plug-a/build/KERNEL.lz4"
+        kernel = work / "rocknix-source-trim1-panel-a/build/KERNEL.lz4"
         if not all(p.is_file() for p in (original, cache, kernel)):
             print("skip - pinned Tier 1 card prefix, kernel or one-copy cache image unavailable")
             return

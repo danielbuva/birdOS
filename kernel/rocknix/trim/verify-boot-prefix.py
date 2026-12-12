@@ -16,7 +16,7 @@ FIXED_XOR = "48cc625cb10b4d286937dd9dd856e3a5149cbd2ec4313f699aa5cec052ea9008"
 # Original fixed-XOR prefix with the verified dd89f16c… SPL + one-copy FIT
 # at byte 8192. This pins the partition table, padding and all other bytes.
 EMPTY_CACHE = "e207d2fac54ca2f662b696d103e317183465490d2f56847dec0d5bb05cdcf18c"
-TIER1_KERNEL = "a66b8c090e21fbe9bc5cae09abb4a466d80c015acc92081d6629c700151faf0d"
+TIER1_KERNEL = "f90e418a36ef5a69af53ad4a07c4b00e8cc003a69f07f69693b647a0e13773f4"
 CACHE_OFFSET = 36928
 EMPTY_RECORD = dram.MAGIC + struct.pack("<I", 1) + bytes(28)
 
