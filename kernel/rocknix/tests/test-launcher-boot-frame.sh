@@ -130,15 +130,27 @@ grep -Fqx 'early-static-asset-bytes	0' "$TMP/first.contract"
 grep -Fqx 'final-root-static-asset-bytes	852848' "$TMP/first.contract"
 grep -Fqx 'final-root-static-asset-sha256	e6f9ca8ef4100cdf384bc2f8f3f7b902bc83cee6c4bc36e82fbc666328b382de' "$TMP/first.contract"
 
-# The mutable release producer must request the packed final-root asset.  The
-# full-page output remains a useful generator reference, but the launcher no
-# longer accepts it as launcher-base.xrgb.
-grep -Fq '"--static-base-output",' \
-	"$ROOT/kernel/rocknix/dev-release-tool.py"
-if grep -Fq '"--xrgb-output",' \
-	"$ROOT/kernel/rocknix/dev-release-tool.py"; then
-	printf '%s\n' 'mutable release producer still requests the full-page XRGB asset' >&2
-	exit 1
-fi
+# The early builder supplies both development assets. Verify the bytes the
+# development tool accepts, including rejection of a full-page replacement.
+python3 "$ROOT/firmware/generate-launcher-bootlogo.py" "$TMP/early.bmp" \
+	--contract "$TMP/early.contract" --early-static-asset-bytes 852848 \
+	--static-base-output "$TMP/early.static.xrgb" >/dev/null
+cmp "$TMP/early.static.xrgb" "$TMP/first.static.xrgb"
+python3 -B - "$ROOT/kernel/rocknix/dev-release-tool.py" "$TMP" <<'PY'
+from pathlib import Path
+import runpy
+import sys
+
+tool = runpy.run_path(sys.argv[1])
+tmp = Path(sys.argv[2])
+verify = tool["verify_boot_frame_static_asset"]
+verify(tmp / "early.contract", tmp / "early.static.xrgb")
+for contract, asset in (("first.contract", "first.static.xrgb"), ("early.contract", "first.xrgb")):
+    try:
+        verify(tmp / contract, tmp / asset)
+    except tool["DevError"]:
+        continue
+    raise SystemExit(f"development builder accepted {contract} with {asset}")
+PY
 
 printf '%s\n' 'launcher boot-frame contract tests: PASS'
