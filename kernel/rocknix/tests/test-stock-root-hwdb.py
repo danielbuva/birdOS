@@ -118,11 +118,42 @@ printf 'compiled' >run/hwdb.bin
         self.assertFalse(self.cache.exists())
         self.assertEqual(self.db.read_bytes(), b"compiled")
 
-    def test_release_hook_preserves_user_units(self):
+    def run_release_hook(self):
         text = (STOCK / "mount-storage.sh").read_text()
         hook = text[text.index("HWDB_UNIT="):].replace("/flash/", "./flash/")
         hook = hook.replace(">/dev/kmsg", ">./kmsg")
-        hook = hook.replace("=/storage/", "=./storage/").replace("=/run/", "=./run/")
+        hook = hook.replace("/storage/", "./storage/").replace("/run/", "./run/")
+        subprocess.run(["sh", "-ec", "BIRD_RELEASE=v6.test\n" + hook],
+                       check=True, cwd=self.root)
+
+    def test_split_autostart_only_on_unmodified_configured_cards(self):
+        script = self.root / "flash/bird/bird-autostart"
+        script.parent.mkdir(parents=True)
+        script.touch(mode=0o755)
+        manager = self.run / "systemd/system"
+        unit = manager / "bird-prepare-profiles.service"
+        dropin = manager / "rocknix-autostart.service.d/10-bird.conf"
+        self.run_release_hook()
+        self.assertFalse(unit.exists() or dropin.exists())
+        (self.root / "storage/.configured").touch()
+        user = self.root / "storage/.config/system.d"
+        for override in (self.root / "storage/bird-data/Bird/dev/serial-autostart",
+                         user / "rocknix-autostart.service", user / unit.name,
+                         user / "rocknix-autostart.service.d", user / (unit.name + ".d")):
+            override.parent.mkdir(parents=True, exist_ok=True)
+            override.touch()
+            self.run_release_hook()
+            self.assertFalse(unit.exists() or dropin.exists())
+            override.unlink()
+        self.run_release_hook()
+        self.assertEqual(dropin.read_text(), "[Unit]\nWants=" + unit.name + "\n")
+        body = unit.read_text()
+        self.assertIn("Before=rocknix-autostart.service\n", body)
+        self.assertIn("After=userconfig.service powerstate.service\n", body)
+        self.assertIn("ExecStart=./flash/bird/bird-autostart --prepare\n", body)
+        self.assertNotIn("graphical.target", body)
+
+    def test_release_hook_preserves_user_units(self):
         script = self.root / "flash/bird/bird-hwdb.sh"
         script.parent.mkdir(parents=True)
         script.touch(mode=0o755)
@@ -137,8 +168,7 @@ printf 'compiled' >run/hwdb.bin
             if not override:
                 user.rmdir()
                 iwd_user.unlink()
-            subprocess.run(["sh", "-ec", "BIRD_RELEASE=v6.test\n" + hook],
-                           check=True, cwd=self.root)
+            self.run_release_hook()
             self.assertEqual(dropin.exists(), not override)
             self.assertEqual(iwd.exists(), not override)
         self.assertEqual(iwd.read_text(), "[Service]\nTimeoutStopSec=2s\n")

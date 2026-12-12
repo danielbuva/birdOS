@@ -10,6 +10,10 @@ CUSTOM_ROOT=${BIRD_CUSTOM_ROOT:-/storage/.config/autostart}
 BOOTLOG=${BIRD_BOOTLOG:-/var/log/boot.log}
 USB_LINK_KEYS=${BIRD_USB_KEYS:-/storage/bird-data/Bird/dev/authorized_keys}
 PREWARM_FLAG=${BIRD_PREWARM_FLAG:-/storage/bird-data/Bird/dev/prewarm-retroarch}
+PREPARED=${BIRD_PREPARED:-/run/bird/profiles-prepared}
+CPU_POLICY=${BIRD_CPU_POLICY:-/sys/devices/system/cpu/cpufreq/policy0}
+TRACE=0
+[ ! -e "${BIRD_AUTOSTART_TRACE_FLAG:-/storage/bird-data/Bird/dev/trace-autostart}" ] || TRACE=1
 
 log_failure() {
 	printf 'Bird autostart step failed: %s status=%s\n' "$1" "$2" \
@@ -23,21 +27,59 @@ run_step() {
 	STEP_NAME=$1
 	STEP_PATH=$2
 	shift 2
+	if [ "$TRACE" = 1 ]; then
+		IFS=' ' read -r START _ </proc/uptime || START=unknown
+	fi
 	"$STEP_PATH" "$@" >>"$BOOTLOG" 2>&1
 	STEP_STATUS=$?
-	[ "$STEP_STATUS" -eq 0 ] || log_failure "$STEP_NAME" "$STEP_STATUS"
+	if [ "$TRACE" = 1 ]; then
+		IFS=' ' read -r END _ </proc/uptime || END=unknown
+		printf 'Bird autostart timing step=%s start=%s end=%s status=%s\n' \
+			"$STEP_NAME" "$START" "$END" "$STEP_STATUS" >>"$BOOTLOG"
+	fi
+	if [ "$STEP_STATUS" -ne 0 ]; then
+		log_failure "$STEP_NAME" "$STEP_STATUS"
+		PREP_OK=0
+	fi
 }
 
-performance 2>/dev/null || log_failure performance "$?"
+# Run the file producers in order. Setup can restore the whole config
+# tree, so no other profile or settings writers may race this group.
+prepare_profiles() {
+	PREP_OK=1
+	run_step fixed-platform "$FLASH_ROOT/bird-fixed-platform.sh"
+	run_step ui-selection "$FLASH_ROOT/090-ui_service"
+	run_step gpu-overclock "$FLASH_ROOT/bird-fixed-gpu-overclock.sh"
+	run_step controller "$FLASH_ROOT/bird-fixed-controller.sh"
+	run_step setup "$FLASH_ROOT/bird-fixed-setup.sh"
+	run_step logging "$FLASH_ROOT/bird-fixed-logging.sh"
+}
 
-# Exact H700 and common-script order from the pinned v6.23 SYSTEM.
-run_step fixed-platform "$FLASH_ROOT/bird-fixed-platform.sh"
-run_step ui-selection "$FLASH_ROOT/090-ui_service"
-run_step gpu-overclock "$FLASH_ROOT/bird-fixed-gpu-overclock.sh"
+# On configured cards a oneshot runs alongside D-Bus. It cannot publish
+# application readiness, start audio, park cores or execute user hooks.
+if [ "${1:-}" = --prepare ]; then
+	[ ! -e "$PREPARED" ] || rm -f "$PREPARED"
+	prepare_profiles
+	if [ "$PREP_OK" -eq 1 ]; then
+		printf '%s\n' "$BIRD_AUTOSTART_REVISION" >"$PREPARED"
+	fi
+	exit 0
+fi
 
-run_step controller "$FLASH_ROOT/bird-fixed-controller.sh"
-run_step setup "$FLASH_ROOT/bird-fixed-setup.sh"
-run_step logging "$FLASH_ROOT/bird-fixed-logging.sh"
+# H700 has one CPU policy and no DMC policy. Retain ROCKNIX's fallback
+# if the fixed node is not writable.
+if [ ! -w "$CPU_POLICY/scaling_governor" ] ||
+	! { printf 'performance\n' >"$CPU_POLICY/scaling_governor"; } 2>/dev/null; then
+	performance 2>/dev/null || log_failure performance "$?"
+fi
+
+# This half still runs after graphical.target with the exported profile.
+# Consume the handoff only once. An absent or failed unit, a restart and a
+# fresh card all retain the original synchronous preparation path.
+if ! { [ -f "$PREPARED" ] && IFS= read -r revision <"$PREPARED" &&
+	[ "$revision" = "$BIRD_AUTOSTART_REVISION" ] && rm -f "$PREPARED"; }; then
+	prepare_profiles
+fi
 run_step perfmode "$FLASH_ROOT/bird-fixed-performance.sh" prepare
 run_step suspend-policy "$FLASH_ROOT/bird-restore-suspend-policy.sh"
 run_step pico8 "$FLASH_ROOT/bird-fixed-pico8.sh"

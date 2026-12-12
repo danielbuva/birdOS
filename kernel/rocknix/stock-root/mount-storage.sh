@@ -263,7 +263,27 @@ HWDB_USER=/storage/.config/system.d/$HWDB_UNIT
 HWDB_DIR=/run/systemd/system/$HWDB_UNIT.d
 IWD_USER=/storage/.config/system.d/iwd.service
 IWD_DIR=/run/systemd/system/iwd.service.d
-mkdir -p "$HWDB_DIR" "$IWD_DIR" || :
+PREP_UNIT=bird-prepare-profiles.service
+PREP_DIR=/run/systemd/system/rocknix-autostart.service.d
+mkdir -p "$HWDB_DIR" "$IWD_DIR" "$PREP_DIR" || :
+# Start the independent profile writers at basic.target, alongside D-Bus.
+# systemd joins them before the original graphical job sources /etc/profile.
+# Only a complete run can skip synchronous setup. Keep user units untouched.
+if [ -f /storage/.configured ] && [ -x /flash/bird/bird-autostart ] &&
+	[ ! -e /storage/bird-data/Bird/dev/serial-autostart ] &&
+	[ ! -e /storage/.config/system.d/rocknix-autostart.service ] &&
+	[ ! -e /storage/.config/system.d/rocknix-autostart.service.d ] &&
+	[ ! -e "/storage/.config/system.d/$PREP_UNIT" ] &&
+	[ ! -e "/storage/.config/system.d/$PREP_UNIT.d" ]; then
+	printf '%s\n' '[Unit]' 'Description=Prepare Bird application profiles' \
+		'After=userconfig.service powerstate.service' 'Before=rocknix-autostart.service' \
+		'[Service]' 'Type=oneshot' 'RemainAfterExit=yes' 'Environment=HOME=/storage' \
+		'PrivateMounts=yes' 'BindPaths=/dev/null:/dev/console' \
+		'ExecStart=/flash/bird/bird-autostart --prepare' \
+		>"/run/systemd/system/$PREP_UNIT" &&
+		printf '%s\n' '[Unit]' "Wants=$PREP_UNIT" \
+			>"$PREP_DIR/10-bird.conf" || :
+fi
 # The pinned SYSTEM gives IWD 1 s. Measured normal shutdown took 1.02 s,
 # leaving a failed unit after returning from PortMaster. Set only the limit
 # before systemd starts. No radio activation or daemon reload is needed.

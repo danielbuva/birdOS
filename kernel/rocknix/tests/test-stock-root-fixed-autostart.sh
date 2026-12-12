@@ -75,6 +75,8 @@ printf '#!/bin/sh\nprintf "performance\\n" >>"$BIRD_TEST_EVENTS"\n' \
 chmod 0755 "$BIN/performance"
 
 export BIRD_TEST_EVENTS=$EVENTS
+export BIRD_PREPARED=$TMP/prepared BIRD_CPU_POLICY=$TMP/policy0
+export BIRD_USB_KEYS=$TMP/usb-keys BIRD_AUTOSTART_TRACE_FLAG=$TMP/trace
 PATH=$BIN:$PATH \
 BIRD_FLASH_ROOT=$FLASH \
 BIRD_AUTOSTART_ROOT=$AUTOSTART \
@@ -128,6 +130,60 @@ for CASE in absent empty present; do
 done
 grep -Fxq 'Bird autostart step failed: setup status=7' "$BOOTLOG"
 [ ! -e "$TMP/start.games" ]
+! grep -q 'Bird autostart timing' "$BOOTLOG"
+
+coordinator() {
+	PATH=$BIN:$PATH BIRD_FLASH_ROOT=$FLASH BIRD_CUSTOM_ROOT=$CUSTOM \
+	BIRD_BOOTLOG=$BOOTLOG BIRD_USB_KEYS=$TMP/absent "$SCRIPT" "$@"
+}
+
+# A failed oneshot must invalidate any earlier success and allow a full
+# synchronous retry. No user hooks, audio or publication in the first job.
+sed -n '2,7p' "$TMP/expected" >"$TMP/early"
+printf 'bird-fixed-autostart-v2\n' >"$BIRD_PREPARED"
+: >"$EVENTS"
+coordinator --prepare
+cmp "$TMP/early" "$EVENTS"
+[ ! -f "$BIRD_PREPARED" ]
+: >"$EVENTS"
+coordinator
+cmp "$TMP/expected" "$EVENTS"
+
+# Truncated or unrelated handoffs also use the synchronous path.
+make_step "$FLASH/bird-fixed-setup.sh" setup
+for marker in bird-fixed-autostart-v2 'wrong-version\n'; do
+	printf '%b' "$marker" >"$BIRD_PREPARED"
+	: >"$EVENTS"
+	coordinator
+	cmp "$TMP/expected" "$EVENTS"
+done
+
+# One successful preparation is consumed by exactly one graphical job.
+mkdir "$BIRD_CPU_POLICY"
+: >"$BIRD_CPU_POLICY/scaling_governor"
+: >"$EVENTS"
+coordinator --prepare
+cmp "$TMP/early" "$EVENTS"
+grep -Fxq bird-fixed-autostart-v2 "$BIRD_PREPARED"
+coordinator
+tail -n +2 "$TMP/expected" >"$TMP/direct"
+cmp "$TMP/direct" "$EVENTS"
+grep -Fxq performance "$BIRD_CPU_POLICY/scaling_governor"
+[ ! -e "$BIRD_PREPARED" ]
+: >"$EVENTS"
+coordinator
+cmp "$TMP/direct" "$EVENTS"
+
+# Trace collection is opt-in and uses builtins only.
+: >"$BIRD_AUTOSTART_TRACE_FLAG"
+printf '4.13 0.00\n' >"$TMP/uptime"
+sed "s|/proc/uptime|$TMP/uptime|g" "$SCRIPT" >"$TMP/trace-script"
+SCRIPT=$TMP/trace-script
+chmod +x "$SCRIPT"
+coordinator --prepare
+grep -Fxq 'Bird autostart timing step=setup start=4.13 end=4.13 status=0' "$BOOTLOG"
+[ "$(grep -c 'Bird autostart timing' "$BOOTLOG")" = 6 ]
+SCRIPT=$ROOT/kernel/rocknix/stock-root/bird-autostart
 
 grep -q '^BIRD_AUTOSTART_REVISION=bird-fixed-autostart-v2$' "$SCRIPT"
 if grep -Eq 'autostart/(common|quirks)/[*]|common/001-(controller|setup)|start[.]games|(^|[^[:alnum:]_])date([^[:alnum:]_]|$)|tocon|systemctl' \
