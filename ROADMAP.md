@@ -2788,8 +2788,12 @@ still need. The live device used ttyS0 and ttyS1 with slots 2 and 3
 unpopulated. The selector now skips legacy pairs and starts two UARTs.
 Both QEMU packages retained tty0, tty1 and tty9 and opened a Unix98
 terminal through ptmx. Only extlinux.conf changed on the card image.
-Compare ordinary boots and check interactive SSH, Bluetooth and console
-recovery on hardware. The initcall times are not projected savings.
+Three runs per selector in single-core Cortex-A53 QEMU with Linux
+`initcall_debug` and QEMU `-icount shift=0`
+gave 1,462 → 44 virtual µs for `pty_init` and 1,064 → 497 for
+`serial8250_init`. The separate `chr_dev_init` stayed at 3,526.
+These are guest instruction-clock intervals. Compare ordinary boots and
+check interactive SSH, Bluetooth and console recovery on hardware.
 
 **Pre-Linux kernel reads, offline.** The Tier 1 recovery archive is
 already compressed. The [aligned LZ4 experiment](kernel/uboot-fast/README.md#aligned-kernel-frame-offline)
