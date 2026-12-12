@@ -148,6 +148,57 @@ inline but added 56,912 bytes of SD traffic. Keep the pinned encoding
 until end-to-end timings justify changing it. The firmware is offline
 only and still needs the full backup and recovery procedure before a trial.
 
+## Aligned kernel frame (offline)
+
+Tier 1 normally compresses the entire Image with LZ4 level 9. The
+embedded recovery archive already uses Zstandard. Encoding it again
+adds literal lengths and makes the decoder walk mostly incompressible
+data. `pack-aligned-lz4.py` uses a standard uncompressed LZ4 block for
+the interior of that archive. It leaves the header and tail in ordinary
+compressed blocks so the raw copy starts on an eight-byte boundary in
+both buffers. No padding enters Linux. The single frame retains the
+original content checksum and independent blocks.
+
+Build from the two pinned Tier 1 outputs with LZ4 1.10.0. Choose fresh
+output directories. `OUTPUT` is a packaged release as in the
+[guest boot check](../rocknix/trim/README.md#packaged-boot-check).
+
+```sh
+set -eu
+base=kernel/work/rocknix-source-trim1-prescan
+trial=kernel/work/aligned-lz4
+for suffix in a b; do
+    python3 kernel/uboot-fast/pack-aligned-lz4.py "$base-$suffix/build" "$trial-$suffix"
+    lz4 -dc "$trial-$suffix/KERNEL.lz4" | cmp - "$base-$suffix/build/Image"
+done
+cmp "$trial-a/KERNEL.lz4" "$trial-b/KERNEL.lz4"
+./run-host-tests.sh fixed-xor-decoder
+for mode in direct inline; do
+    for image in "$base-a/build" "$trial-a"; do
+        python3 kernel/rocknix/trim/check-release-boot.py --count-lz4 \
+            "--$mode-lz4" kernel/work/bird-uboot-inline-lz4 "$image/Image" "$OUTPUT"
+    done
+done
+```
+
+Results with the `prescan` kernel and release launcher. The last two
+columns count QEMU guest instructions inside the linked decoder.
+
+| Encoding | Bytes | Direct | Inline |
+| --- | ---: | ---: | ---: |
+| Level 9 control | 10,209,151 | 382,165,520 | 48,399,728 |
+| Level 12 | 10,181,309 | 399,437,168 | 49,547,408 |
+| Level 9 with aligned raw block | 10,204,913 | 376,703,792 | 48,763,280 |
+
+The raw block starts at frame offset 8,399,704 and Image offset
+14,829,336. Splitting exactly at the archive boundaries left one end
+unaligned and took 385,387,648 direct instructions. The aligned form
+saved 1.43% on direct but cost 0.75% on inline. The exact decoder source
+also passed the host sanitizer test at both the actual frame length
+and the installed 17,563,981-byte bound. Keep the control pinned until
+a separate hardware comparison covers SD transfer, decode and handoff.
+This packer produces no bootloader, selector or deployment manifest.
+
 ## Original combined candidate
 
 This directory builds a faster birdOS U-Boot from upstream v2026.01, the ROCKNIX

@@ -2772,6 +2772,15 @@ menu is interactive before storage. Setup still validates the audio and
 application profiles before accepting a queued launch. On configured cards
 the six profile writers run in order alongside D-Bus.
 
+**Pre-Linux kernel reads, offline.** The Tier 1 recovery archive is
+already compressed. The [aligned LZ4 experiment](kernel/uboot-fast/README.md#aligned-kernel-frame-offline)
+in `99951cb` stores most of it verbatim inside one standard frame.
+The two clean inputs reproduced the same 10,204,913 bytes, down 4,238.
+Linked decoder work in QEMU fell from 382.17 to 376.70 million guest
+instructions with direct placement and rose from 48.40 to 48.76 million
+with inline copies. Both launchers passed with both decoders. Keep the
+existing release encoding. The actual one-copy boot time is unmeasured.
+
 **Pending device comparison, 2026-12-12.** Runtime verification read
 one file to EOF before opening the next. Commit `782e134` queues one
 file ahead so TF1 can work while the kernel hashes the current file.
