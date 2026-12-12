@@ -120,6 +120,7 @@ def read_dmesg():
 
 def systemd_timings():
     units = {"systemd-hwdb-update.service": "hwdb", "dbus.service": "dbus",
+             "essway.service": "supervisor",
              "rocknix-autostart.service": "autostart", "bird-prepare-profiles.service": "prepare_profiles"}
     # A manual restart need not increment NRestarts. Require a first activation.
     healthy = dict(LoadState="loaded", ActiveState="active", Result="success", NRestarts="0",
@@ -154,6 +155,10 @@ def systemd_timings():
     timings = {name: (end - start) / 1000 for name, (start, end) in windows.items()}
     if "dbus" in windows:
         timings["dbus_ready"] = windows["dbus"][1] / 1000
+    # Type=simple activation includes ExecStartPre but precedes launcher
+    # adoption. Keep this separate from both the menu and application gates.
+    if "supervisor" in windows:
+        timings["supervisor_active"] = windows["supervisor"][1] / 1000
     return timings
 
 

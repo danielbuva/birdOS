@@ -355,6 +355,14 @@ overlap. `systemd_dbus_ready` is the D-Bus notification time on the
 monotonic clock. None measures speaker readiness. A missing or restarted
 unit omits its timing from the series without invalidating the menu data.
 
+`systemd_supervisor` measures activation of `essway.service`, including
+any pre-start command. `systemd_supervisor_active` is its end timestamp
+from Linux start. This is a `Type=simple` service. To measure adoption,
+match the current boot ID in `Bird/log/stock-root-supervisor.log` with the
+launcher PID from `/run/bird/initramfs-launcher.pid` and use the
+`adopted persistent initramfs launcher` line. An already completed menu
+action follows the separate `initramfs handoff action` path.
+
 `init_crng_ready` is the time from Linux start until the kernel reports
 its random number generator initialized. Compare it with D-Bus activation
 and application readiness. It measures neither a service duration nor an

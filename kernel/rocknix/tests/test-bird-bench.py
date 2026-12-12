@@ -79,16 +79,20 @@ InactiveEnterTimestampMonotonic=0
 ActiveExitTimestampMonotonic=0
 InactiveExitTimestampMonotonic=4370180
 ActiveEnterTimestampMonotonic=5760421"""
-        units = ("systemd-hwdb-update", "dbus", "rocknix-autostart", "bird-prepare-profiles")
+        units = ("systemd-hwdb-update", "dbus", "rocknix-autostart", "bird-prepare-profiles",
+                 "essway")
         blocks = [block.replace("dbus.service", name + ".service") for name in units]
         with patch("subprocess.run") as probe:
             probe.return_value = subprocess.CompletedProcess([], 0, "\n\n".join(reversed(blocks)))
             self.assertEqual(read(), dict(hwdb=1390.241, dbus=1390.241, dbus_ready=5760.421,
-                                          autostart=1390.241, prepare_profiles=1390.241))
+                                          autostart=1390.241, prepare_profiles=1390.241,
+                                          supervisor=1390.241, supervisor_active=5760.421))
             probe.assert_called_once()
             command = probe.call_args.args[0]
             self.assertEqual(command[:2], ["systemctl", "show"])
-            self.assertEqual(set(command[-4:]), {name + ".service" for name in units})
+            self.assertEqual(set(command[-len(units):]), {name + ".service" for name in units})
+            probe.return_value = subprocess.CompletedProcess([], 0, "\n\n".join([blocks[-1]] * 2))
+            self.assertEqual(read(), {})
             probe.return_value = subprocess.CompletedProcess([], 4, "\n\n".join(blocks[:2] + [block]))
             self.assertEqual(read(), {"hwdb": 1390.241})
             for bad in ("", block + "\nResult=success", block.replace("loaded", "not-found"),
