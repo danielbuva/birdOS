@@ -328,6 +328,13 @@ ran. A TF1 path alone does not prove that the direct checker ran. Extra
 mounts still require the stock dispatcher. Ambiguous or incomplete
 traces omit the split. Look at the counts as well as the medians.
 
+The storage image mounts on loop1. Within `init_storage_image`,
+`init_storage_to_loop` ends when loop1 reports its capacity,
+`init_storage_loop_to_ext4` ends at the writable ext4 mount message and
+`init_storage_ext4_to_policy` ends when policy setup starts. These three
+intervals share the parent step's time. The middle interval includes
+filesystem identification and I/O. It does not isolate ext4 CPU time.
+
 `init_release_loader` spans selection through the final bind. The nested
 `release_hook`, `release_mount`, `release_inventory`, `release_sizes`,
 `release_hashes` and `release_bind` timings divide that same interval.

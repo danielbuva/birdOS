@@ -159,6 +159,23 @@ ActiveEnterTimestampMonotonic=5760421"""
             "0.471532", "0.800000").replace("3.709254", "2.709254")), {})
         self.assertEqual(read(start + done + banner.replace("[1]", "[10]")), dict(pid1_to_steps=48.508))
 
+    def test_storage_image_requires_one_matching_loop_and_mount(self):
+        device = {}
+        exec(BENCH["DEVICE_COLLECTOR"], device)
+        start = "[    0.827252] bird-init step=storage_image\n"
+        loop = "[    0.829610] loop1: detected capacity change from 0 to 524288\n"
+        mount = "[    0.938583] EXT4-fs (loop1): mounted filesystem abc r/w with ordered data mode.\n"
+        end = "[    0.939328] bird-init step=storage_policy\n[    1.000000] bird-init step=done\n"
+        log = start + loop + mount + end
+        def read(text):
+            return device["init_boundaries"](text, device["init_steps"](text))
+        self.assertEqual(read(log), dict(storage_to_loop=2.358, storage_loop_to_ext4=108.973,
+                                         storage_ext4_to_policy=0.745))
+        for bad in (log + loop, log + mount, log.replace(loop, ""), log.replace("r/w", "ro"),
+                    log.replace("(loop1)", "(loop0)"), log.replace("938583", "829600"),
+                    log.replace(end, "[    0.939000] bird-init step=other\n" + end)):
+            self.assertEqual(read(bad), {})
+
     def test_disk_target_and_intervals(self):
         device = {}
         exec(BENCH["DEVICE_COLLECTOR"], device)

@@ -158,7 +158,7 @@ def systemd_timings():
 
 
 def init_boundaries(log, steps):
-    # Existing kernel messages bracket work outside the init step loop.
+    # Existing kernel messages bracket work around and within init steps.
     # Never pair a second systemd invocation or a partial trace by guess.
     def timestamp(pattern):
         hits = re.findall(r"^\[\s*(\d+)\.(\d{6})\]\s+" + pattern + r"$", log, re.M)
@@ -183,6 +183,16 @@ def init_boundaries(log, steps):
         intervals["free_to_pid1"] = (pid1 - freed) / 1000
     if next(iter(steps), None) == "load_modules":
         interval("pid1_to_steps", pid1, timestamp("bird-init step=load_modules"))
+    if "storage_image" in steps:
+        start = timestamp("bird-init step=storage_image")
+        loop = timestamp(r"loop1: detected capacity change from 0 to [1-9]\d*")
+        mounted = timestamp(r"EXT4-fs \(loop1\): mounted filesystem \S+ r/w .*")
+        end = timestamp("bird-init step=storage_policy")
+        if (None not in (start, loop, mounted, end) and start <= loop <= mounted <= end
+                and (end - start) / 1000 == steps["storage_image"]):
+            interval("storage_to_loop", start, loop)
+            interval("storage_loop_to_ext4", loop, mounted)
+            interval("storage_ext4_to_policy", mounted, end)
     if steps:
         interval("done_to_systemd_banner", timestamp("bird-init step=done"),
                  timestamp(r"systemd\[1\]: systemd \S+ running in system mode(?: .*)?"))
