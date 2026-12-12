@@ -189,6 +189,18 @@ doctor() (
 		ready=0
 	else
 		printf 'USB SSH: unavailable\n%s\n' "$ssh_check"
+		# A sleeping handheld can stay enumerated while the Mac loses its
+		# DHCP lease. Avoid suggesting a cable pull in either card mode.
+		if [ "$usb" = network ] && [ -z "$bird_mount$data_mount" ]; then
+			case "$ssh_check" in
+				*"bind $HOST_IP: Can't assign requested address"*|*"bind $HOST_IP: Cannot assign requested address"*)
+					printf 'The Mac has no birdOS USB address (%s). Wake the handheld to the menu. If already awake, reconnect USB.\n' "$HOST_IP"
+					;;
+				*'No route to host'*|*'Host is down'*|*'Operation timed out'*)
+					printf '%s\n' 'USB is enumerated but the handheld is not responding. Check that it is awake at the menu.'
+					;;
+			esac
+		fi
 	fi
 	return "$ready"
 )

@@ -249,6 +249,16 @@ contains "$OUT" 'refusing non-removable disk'
 expect_failure 1 env USB_MODE=link SSH_RESULT=255 SSH_ERROR='host key changed' "$TOOL" doctor
 contains "$OUT" 'birdOS USB gadget: network'
 contains "$OUT" 'host key changed'
+lease_error="bind 10.55.0.2: Can't assign requested address"
+expect_failure 1 env USB_MODE=link SSH_RESULT=255 SSH_ERROR="$lease_error" "$TOOL" doctor
+contains "$OUT" 'no birdOS USB address (10.55.0.2)'
+contains "$OUT" 'reconnect USB'
+expect_failure 1 env USB_MODE=link SSH_RESULT=255 SSH_ERROR='Operation timed out' "$TOOL" doctor
+contains "$OUT" 'handheld is not responding'
+sed -n '2p' "$TMP/mounted" >"$MOUNT_TABLE"
+expect_failure 1 env USB_MODE=link SSH_RESULT=255 SSH_ERROR="$lease_error" "$TOOL" doctor
+if grep -q 'reconnect USB' "$OUT"; then fail 'suggested cable pull with data mounted'; fi
+: >"$MOUNT_TABLE"
 USB_MODE=link SSH_ENROLL=1 "$TOOL" doctor >"$OUT"
 contains "$OUT" 'USB SSH: reachable'
 [ "$(cat "$BIRD_USB_HOME/known_hosts")" = 'existing trust' ] || fail 'doctor modified trust'
