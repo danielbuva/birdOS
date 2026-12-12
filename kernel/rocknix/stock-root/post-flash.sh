@@ -96,6 +96,13 @@ stop_boot() {
 	return 1
 }
 
+# Keep the outer init step intact for comparisons with older releases.
+bird_release_step() {
+	if [ "$BIRD_HOST_TEST_MODE" = 0 ]; then
+		printf 'bird-init release=%s\n' "$1" >/dev/kmsg || :
+	fi
+}
+
 verify_release_runtime() {
 	BIRD_VERIFY_FAILURE='manifest or required release structure invalid'
 	RELEASE_ROOT=$BIRD_RELEASES_ROOT/$BIRD_RELEASE
@@ -234,11 +241,14 @@ verify_release_runtime() {
 	RUNTIME_FILES=${RUNTIME_BATCH%%|*}
 	RUNTIME_EXPECTED=${RUNTIME_BATCH#*|}
 	[ -n "$RUNTIME_FILES" ] && [ "$RUNTIME_EXPECTED" != "$RUNTIME_BATCH" ] || return 1
+	bird_release_step sizes
 	if ACTUAL_BYTES=$(bytes_file $RUNTIME_FILES 2>/dev/null) &&
-		[ "$ACTUAL_BYTES" = "${RUNTIME_EXPECTED%%|*}" ] &&
-		ACTUAL_SHA=$(sha256_file $RUNTIME_FILES 2>/dev/null) &&
-		[ "$ACTUAL_SHA" = "${RUNTIME_EXPECTED#*|}" ]; then
-		return 0
+		[ "$ACTUAL_BYTES" = "${RUNTIME_EXPECTED%%|*}" ]; then
+		bird_release_step hashes
+		if ACTUAL_SHA=$(sha256_file $RUNTIME_FILES 2>/dev/null) &&
+			[ "$ACTUAL_SHA" = "${RUNTIME_EXPECTED#*|}" ]; then
+			return 0
+		fi
 	fi
 
 	# A failed batch always stops boot. Re-read only for a precise diagnostic.
@@ -273,6 +283,7 @@ case "$BIRD_RELEASE" in
 	;;
 esac
 
+bird_release_step mount
 mkdir -p "$BIRD_DATA_MOUNT" || {
 	stop_boot bird-data "Could not create $BIRD_DATA_MOUNT"
 	return 1
@@ -297,10 +308,12 @@ STORAGE_SOURCE=$BIRD_DATA_MOUNT/$BIRD_STORAGE_REL
 	return 1
 }
 
+bird_release_step inventory
 verify_release_runtime || {
 	stop_boot bird-release "Release verification failed: $BIRD_RELEASE; $BIRD_VERIFY_FAILURE"
 	return 1
 }
+bird_release_step bind
 [ -d "$BIRD_FLASH_ROOT/bird" ] &&
 [ -f "$BIRD_FLASH_ROOT/mount-storage.sh" ] || {
 	stop_boot bird-release 'Release bind targets are missing'

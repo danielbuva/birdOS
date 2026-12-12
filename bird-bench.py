@@ -175,6 +175,23 @@ def init_steps(log):
     return durations
 
 
+def release_steps(log):
+    # These boundaries nest inside init_release_loader. Reject partial,
+    # duplicate or interleaved traces without losing the outer time.
+    matches = re.findall(r"^\[\s*(\d+)\.(\d{6})\]\s+bird-init "
+                         r"(step=release_loader(?:_done)?|release=[\w-]+)$", log, re.M)
+    phases = ("mount", "inventory", "sizes", "hashes", "bind")
+    expected = ["step=release_loader", *("release=" + name for name in phases),
+                "step=release_loader_done"]
+    if [key for _, _, key in matches] != expected:
+        return {}
+    times = [int(sec) * 1000000 + int(us) for sec, us, _ in matches]
+    if times != sorted(times):
+        return {}
+    return {name: (end - start) / 1000 for name, start, end in
+            zip(("hook", *phases), times, times[1:])}
+
+
 def autostart_steps(lines):
     # A failed early preparation may be retried synchronously. Never blend
     # attempts or time a partial boot. User hooks may contain private names.
@@ -264,6 +281,8 @@ def collect(proc):
         kernel_log = read_dmesg()
         sample["sd_milestones_us"] = sd_milestones(kernel_log)
         sample["init_steps_ms"] = init_steps(kernel_log)
+        if "release_loader" in sample["init_steps_ms"]:
+            sample["release_steps_ms"] = release_steps(kernel_log)
         sample["systemd_ms"] = systemd_timings()
     state = subprocess.run(["systemctl", "is-system-running"], capture_output=True,
                            text=True).stdout.strip()
@@ -457,7 +476,8 @@ def collect_sample(kind, expected_boot=None, settle=0, label=None):
         if sd:
             times = [*sd, sd[-1] - sd[0]]
             sample["metrics"].update(zip(SD_METRICS, (us / 1000 for us in times)))
-        for prefix, field in (("init_", "init_steps_ms"), ("systemd_", "systemd_ms")):
+        for prefix, field in (("init_", "init_steps_ms"), ("release_", "release_steps_ms"),
+                              ("systemd_", "systemd_ms")):
             for name, ms in sample.get(field, {}).items():
                 sample["metrics"][prefix + name] = ms
         for name, (start, end) in sample.get("autostart_steps_ms", {}).items():
@@ -896,7 +916,7 @@ def print_report(datasets, *, navigate_ms=None):
                 for name in SD_METRICS:
                     summary.pop(("boot", None, name), None)
         for key in metrics:
-            if key[2].startswith(("init_", "autostart_", "systemd_")) and len(metrics[key]) != len(valid):
+            if key[2].startswith(("init_", "release_", "autostart_", "systemd_")) and len(metrics[key]) != len(valid):
                 summary.pop(key)
         summaries.append(summary)
         for (kind, _, name), stats in summary.items():

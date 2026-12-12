@@ -132,6 +132,28 @@ ActiveEnterTimestampMonotonic=5760421"""
                     log.replace("1.600001", "1.599999")):
             self.assertEqual(parse(bad), {})
 
+    def test_release_breakdown_preserves_outer_step(self):
+        device = {}
+        exec(BENCH["DEVICE_COLLECTOR"], device)
+        parse = device["release_steps"]
+        log = """\
+[    0.885100] bird-init step=release_loader
+[    0.900000] bird-init release=mount
+[    1.012000] bird-init release=inventory
+[    1.020000] bird-init release=sizes
+[    1.030000] bird-init release=hashes
+[    1.598001] bird-init release=bind
+[    1.600000] bird-init step=release_loader_done
+[    1.610000] bird-init step=done
+"""
+        self.assertEqual(parse(log), dict(hook=14.9, mount=112, inventory=8, sizes=10,
+                                          hashes=568.001, bind=1.999))
+        self.assertEqual(device["init_steps"](log)["release_loader"], 714.9)
+        for bad in ("", log + log, log.replace("release=mount", "release=other"),
+                    log.replace("1.598001", "1.600001"), log.replace("release=sizes", ""),
+                    log.replace("step=release_loader_done", "step=other")):
+            self.assertEqual(parse(bad), {})
+
     def test_autostart_requires_one_successful_ordered_trace(self):
         device = {}
         exec(BENCH["DEVICE_COLLECTOR"], device)
@@ -583,10 +605,12 @@ class TransportTests(unittest.TestCase):
     def test_init_report(self):
         cmd, status, body, prefix = self.collection("a")
         body = json.dumps(dict(json.loads(body), init_steps_ms={"release_loader": 714.9},
+                               release_steps_ms={"hashes": 568.001},
                                systemd_ms={"dbus": 1390.241, "dbus_ready": 5760.421}))
         code, out, _ = self.run_bench(["boot-sample"], [(cmd, status, body, prefix)])
         self.assertEqual(code, 0)
         self.assertIn("init_release_loader [ms] n=1 median=714.9", out)
+        self.assertIn("release_hashes [ms] n=1 median=568.001", out)
         self.assertIn("systemd_dbus [ms] n=1 median=1390.241", out)
         self.assertIn("systemd_dbus_ready [ms] n=1 median=5760.421", out)
         row, = self.read_boots()
@@ -597,6 +621,7 @@ class TransportTests(unittest.TestCase):
         with redirect_stdout(buffer):
             self.assertFalse(BENCH["print_report"]([("series", [row, older])]))
         self.assertNotIn("init_release_loader", buffer.getvalue())
+        self.assertNotIn("release_hashes", buffer.getvalue())
         self.assertNotIn("systemd_dbus", buffer.getvalue())
         self.assertIn("usable [ms] n=2", buffer.getvalue())
 

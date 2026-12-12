@@ -318,6 +318,13 @@ the empty request to `dev/boot-diagnostics.off` to disarm the full snapshot
 and move it back before a requested capture. These changes take effect on
 the next boot. The report checks marker presence at collection time.
 
+`init_release_loader` spans selection through the final bind. The nested
+`release_hook`, `release_mount`, `release_inventory`, `release_sizes`,
+`release_hashes` and `release_bind` timings divide that same interval.
+The hook includes the completion and hook checks. Mount includes looking
+up both images. Hashes include uncached reads from BIRD. Compare these
+parts only within complete traces. Older boots still have the total.
+
 For TF1, `sd_host`, `sd_card` and `sd_partitions` are the existing kernel
 timestamps for host initialization, SD card registration and the first
 partition listing. `sd_host_to_partitions` is the elapsed interval between
