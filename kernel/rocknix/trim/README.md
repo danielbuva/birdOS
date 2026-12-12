@@ -118,14 +118,33 @@ sh kernel/rocknix/build-source-reference.sh
 ```
 
 Compress the verified `Image` with `lz4 -9 -T1` to `KERNEL.lz4` in its
-`build` directory. Repack the pinned pruned SYSTEM using
-`build-source-kernel-system.sh --build "$PWD/kernel/work/rocknix-source-trim1-uart-system"`.
-Pass the Tier 1 `build` directory as `SOURCE_BUILD` and the verified pruned
-image as `SYSTEM_SOURCE`. The input size is 387805184 bytes. The `SYSTEM_SHA`,
-`MODULES_SHA` and `JOYPAD_SHA` environment variables take the matching
-`system-base-sha256`, `modules-archive-sha256` and `joypad-module-sha256`
-values in [the Tier 1 authority](../source-kernel-trim1-lz4.tsv).
-The SYSTEM repacker independently builds and verifies both copies.
+`build` directory. Repack the pinned pruned SYSTEM with 128 KiB blocks.
+The reference images use 1 MiB blocks for compression density. Smaller
+blocks reduce the data decompressed for scattered reads during service
+startup and the first game launch. Both use zstd level 19.
+
+From the repository root, use the matching input image and
+[Tier 1 authority](../source-kernel-trim1-lz4.tsv).
+
+```sh
+trim1_value() {
+    awk -F '\t' -v key="$1" '$1 == key { print $2 }' kernel/rocknix/source-kernel-trim1-lz4.tsv
+}
+SYSTEM_SOURCE="$PWD/kernel/work/rocknix-pruned-system-c697bc5e4cae/SYSTEM" \
+SOURCE_BUILD="$PWD/kernel/work/rocknix-source-trim1-uart-a/build" \
+SYSTEM_BYTES=387805184 SYSTEM_BLOCK_BYTES="$(trim1_value system-block-bytes)" \
+SYSTEM_SHA="$(trim1_value system-base-sha256)" \
+MODULES_SHA="$(trim1_value modules-archive-sha256)" \
+JOYPAD_SHA="$(trim1_value joypad-module-sha256)" \
+sh kernel/rocknix/build-source-kernel-system.sh \
+    --build "$PWD/kernel/work/rocknix-source-trim1-uart-system-128k"
+./run-host-tests.sh source-kernel-system fixed-xor-provider
+```
+
+The repacker independently builds two copies, verifies their block size
+and extracted inventories, then compares the images byte for byte.
+Changing the layout requires a canonical release and fresh SYSTEM and
+authority pins. It leaves the kernel, DTB and boot prefix untouched.
 
 With `TRIM_TIER` set, the config-drift gate compares the result with
 [`expected/tier<N>-<gzip|none>.config`](expected/) instead of the shipping

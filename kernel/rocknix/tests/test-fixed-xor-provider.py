@@ -3,6 +3,7 @@
 from pathlib import Path
 import hashlib
 import importlib.util
+import struct
 import sys
 ROOT = Path(__file__).resolve().parents[3]
 path = ROOT / 'kernel/rocknix/dev-release-tool.py'
@@ -43,6 +44,24 @@ assert digest == m.SOURCE_TRIM1_AUTHORITY_SHA256
 inputs = dict(row.split('\t') for row in record.read_text().splitlines())
 assert inputs['joypad-module-sha256'] == m.SOURCE_TRIM1_JOYPAD_SHA256
 assert int(inputs['kernel-bytes']) < int(inputs['fixed-xor-kernel-comp-size'])
+assert int(inputs['system-block-bytes']) == 128 * 1024
+builder = (ROOT / 'build-and-deploy.sh').read_text()
+compat = (ROOT / 'kernel/rocknix/build-stock-root-compat.sh').read_text()
+assert digest in builder and digest in compat
+assert 'SYSTEM_SHA=' + inputs['system-sha256'] in compat
+system_path = 'kernel/work/rocknix-source-trim1-uart-system-128k/SYSTEM'
+assert 'SOURCE_KERNEL_SYSTEM=$ROOT/' + system_path in builder
+image = ROOT / system_path
+if image.is_file():
+    assert image.stat().st_size == int(inputs['system-bytes'])
+    with image.open('rb') as stream:
+        magic, block = struct.unpack('<4s8xI', stream.read(16))
+        assert magic == b'hsqs' and block == int(inputs['system-block-bytes'])
+        stream.seek(0)
+        sha = hashlib.sha256()
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            sha.update(chunk)
+        assert sha.hexdigest() == inputs['system-sha256']
 assert record.name in m.OPTIONAL_SOURCE_KERNEL_INPUTS
 assert m.early_kernel_authority(manifest(m.SOURCE_TRIM1_JOYPAD_SHA256, digest)) == 'source-trim1'
 try:

@@ -1,4 +1,4 @@
-# pack	bytes	files  (uncompressed; measured from rocknix-source-trim1-uart-system/output-inventory.tsv)
+# pack	bytes	files  (uncompressed; measured from rocknix-source-trim1-uart-system-128k/output-inventory.tsv)
 @system-total	1258589958	13659
 @never-shipped	0	0
 @base	717418998	11135
