@@ -70,6 +70,24 @@ class ParseTests(unittest.TestCase):
         self.assertIn("**53.0 ms** (2 calls)", report)
         self.assertIn("## Longest silent gaps", report)
 
+    def test_userspace_modules_and_unmatched_returns_do_not_inflate_pid1(self):
+        early = "[    0.009000] initcall orphan+0x0/0x20 returned 0 after 8000 usecs\n"
+        late = """\
+[    0.900000] calling  late_radio+0x0/0x20 [wifi] @ 1
+[    1.000000] probe of late.device returned 0 after 100000 usecs
+[    1.100000] initcall late_radio+0x0/0x20 [wifi] returned 0 after 200000 usecs
+"""
+        report = PROFILE["build_report"](early + DMESG + late)
+        self.assertIn("add up to **74.0 ms**", report)
+        self.assertIn("| unknown |", report)
+        self.assertIn("Last initcall returns | 120.0", report)
+        self.assertNotIn("late_radio", report)
+        self.assertNotIn("late.device", report)
+        self.assertIn("late_radio", PROFILE["build_report"](late))
+        self.assertEqual(PROFILE["classify"]("slab_sysfs_init")[1], False)
+        with self.assertRaisesRegex(ValueError, "no completed initcalls"):
+            PROFILE["build_report"]("[    0.201000] Run /init as init process\n" + late)
+
     def test_report_refuses_a_boot_without_initcall_debug(self):
         with self.assertRaisesRegex(ValueError, "no initcall records"):
             PROFILE["build_report"]("[    0.000000] Booting Linux\n")

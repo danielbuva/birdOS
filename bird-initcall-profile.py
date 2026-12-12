@@ -57,6 +57,7 @@ LEVEL_NAMES = {
 # a candidate to defer past usable_frame_ready or to probe asynchronously.
 # Keyword -> (subsystem, needed before the first usable frame?)
 SUBSYSTEMS = (
+    (("slab_sysfs_init",), "allocator diagnostics", False),
     (("deferred_probe",), "deferred driver probes (see the probe table)", None),
     (("jent", "drbg", "crypto", "sun8i_ce"), "crypto and RNG self-tests", False),
     (("kvm", "virt"), "virtualization", False),
@@ -165,11 +166,18 @@ def build_report(raw, levels=None, launcher_log="", meta=None, top=30):
     if not initcalls:
         raise ValueError("no initcall records: was initcall_debug on the command line "
                          "and the log buffer large enough?")
-    total_initcall_ms = sum(call["usecs"] for call in initcalls if call["pid"] in (1, None)) / 1000
+    run_init = milestone(lines, r"^Run /init as init process|^Run \S+ as init process")
+    # A single dmesg also contains module loads seconds into userspace.
+    # Keep complete intervals only. A probe spanning /init is not all boot cost.
+    if run_init is not None:
+        initcalls = [c for c in initcalls if c["end_ms"] <= run_init]
+        probes = [p for p in probes if p["end_ms"] <= run_init]
+        if not initcalls:
+            raise ValueError("no completed initcalls before /init in the captured log")
+    total_initcall_ms = sum(call["usecs"] for call in initcalls if call["pid"] == 1) / 1000
     async_ms = sum(call["usecs"] for call in initcalls if call["pid"] not in (1, None)) / 1000
     first_call = min(call["start_ms"] for call in initcalls)
     last_call = max(call["end_ms"] for call in initcalls)
-    run_init = milestone(lines, r"^Run /init as init process|^Run \S+ as init process")
     free_init = milestone(lines, r"^Freeing unused kernel memory")
     launcher = launcher_milestones(launcher_log)
     out = ["# Kernel boot initcall profile", ""]
@@ -182,6 +190,12 @@ def build_report(raw, levels=None, launcher_log="", meta=None, top=30):
             "but quote boot time from an ordinary `bird-bench.py boot` run.", ""]
 
     out += ["## Where the kernel-to-usable time goes", ""]
+    if run_init is None:
+        out += ["No userspace boundary was logged. Rankings include the entire capture.", ""]
+    else:
+        out += [f"Rankings stop at `/init`. Later completions excluded from the rankings "
+                f"(initcalls {len(parsed['initcalls']) - len(initcalls)}, "
+                f"probes {len(parsed['probes']) - len(probes)}).", ""]
     rows = [("First initcall starts", ms(first_call)),
             ("Last initcall returns", ms(last_call)),
             ("Unused kernel memory freed", ms(free_init)),
@@ -196,7 +210,7 @@ def build_report(raw, levels=None, launcher_log="", meta=None, top=30):
 
     groups = {}
     for call in initcalls:
-        if call["pid"] not in (1, None):
+        if call["pid"] != 1:
             continue
         group, _ = classify(call["name"] + " " + (call["module"] or ""))
         bucket = groups.setdefault(group, [0.0, 0])
@@ -218,7 +232,7 @@ def build_report(raw, levels=None, launcher_log="", meta=None, top=30):
         verdict = {True: "keep", False: "defer candidate", None: "check"}[needed]
         rows.append((index, f"`{call['name']}`", levels.get(call["name"], "?"),
                      f"{call['usecs'] / 1000:,.2f}", f"{call['start_ms']:,.1f}",
-                     "async" if call["pid"] not in (1, None) else "sync", group, verdict))
+                     {1: "sync", None: "unknown"}.get(call["pid"], "async"), group, verdict))
     out += table(("#", "Initcall", "Level", "Time (ms)", "Starts (ms)", "Mode", "Subsystem",
                   "Verdict"), rows) + [""]
 
@@ -255,12 +269,13 @@ def build_report(raw, levels=None, launcher_log="", meta=None, top=30):
         out += table(("Gap (ms)", "From (ms)", "Last line before", "First line after"), rows)
         out += [""]
 
-    if parsed["unfinished"]:
+    unfinished = [c for c in parsed["unfinished"] if run_init is None or c["start_ms"] <= run_init]
+    if unfinished:
         out += ["## Initcalls that never returned in the log", ""]
         out += [f"- `{call['name']}` started at {call['start_ms']:,.1f} ms"
-                for call in parsed["unfinished"][:20]] + [""]
+                for call in unfinished[:20]] + [""]
 
-    defer = [call for call in initcalls if call["pid"] in (1, None)
+    defer = [call for call in initcalls if call["pid"] == 1
              and classify(call["name"] + " " + (call["module"] or ""))[1] is False]
     defer_ms = sum(call["usecs"] for call in defer) / 1000
     out += ["## What this suggests", "",
