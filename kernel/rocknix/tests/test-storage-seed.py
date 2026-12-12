@@ -56,6 +56,31 @@ with tempfile.TemporaryDirectory() as d:
     footprint = sum(max(1, (p.lstat().st_size+4095)//4096)*4096 for p in paths)
     assert footprint < 80 * seed.MIB and len(paths) < 2048
     print("first use", footprint, len(paths))
+    # Populate another real ext4 fixture. Include both providers at once
+    # plus 24 MiB of allocated cache and 1024 additional small-file inodes.
+    configured = Path(d)/"configured"
+    shutil.copyfile(a, configured)
+    commands = ["mkdir /.config/ppsspp", "mkdir /.config/drastic"]
+    for path in sorted(paths):
+        rel = path.relative_to(seed.TREE/"usr/config")
+        assert not any(c in str(path) for c in ('"', '\n', '\r', '\\'))
+        target = f'"/.config/{rel}"'
+        if path.is_symlink():
+            assert str(path.readlink()) == "NotoSansJP-Regular.ttf"
+            commands.append(f"symlink {target} NotoSansJP-Regular.ttf")
+        elif path.is_dir():
+            commands.append("mkdir "+target)
+        else:
+            commands.append(f'write "{path}" {target}')
+    commands += ["write /dev/null /cache-growth", "fallocate /cache-growth 0 6143"]
+    commands.extend(f"write /dev/null /.cache/test-{i}" for i in range(1024))
+    assert not debug(configured, "\n".join(commands)+"\n").stderr.splitlines()[1:]
+    subprocess.run(["e2fsck", "-fn", configured], env=seed.ENV, check=True,
+                   stdout=subprocess.DEVNULL)
+    stats = seed.usage(configured)
+    assert stats["bytes_available"] >= seed.SIZE//2 and stats["inodes_free"] >= 8192
+    assert stats["bytes_used"] > 95*seed.MIB and stats["inodes_used"] > 1300
+    print("configured", stats)
     debug(a, "write /dev/null /growth\nfallocate /growth 0 60100\n")
     assert seed.usage(a)["bytes_available"] < seed.MIB
     failed = debug(b, "".join(f"write /dev/null /file{i}\n" for i in range(16314)))

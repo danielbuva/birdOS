@@ -42,7 +42,11 @@ never a unit. Mount by the selected path.
 
 The PSP and DS trees add about 56,471,552 B and 250 entries using 4 KiB
 rounding. Reserve 80 MiB and 2,048 inodes before the 50% headroom check.
-This is a sizing bound for testing, not a measured fully configured card.
+The allocated ext4 fixture with both actual default trees, another
+24 MiB allocated and 1,024 empty files retained 164,831,232 bytes
+(157.2 MiB, 61.4% of raw capacity) and 15,035 inodes (91.8%) free.
+This supports retaining 256 MiB provisionally. Verify standalone
+launches, save growth, shader accumulation and upgrades physically.
 On dev-current 278a56af, df reported 239,236 KiB used, 12,492 KiB
 available, 2,663 inodes used and 1,433 free. A non-recursive bind found
 20,484 KiB of Gallium debug files, 5,460 KiB of Mesa cache, 1,468 KiB of
