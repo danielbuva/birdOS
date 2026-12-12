@@ -89,7 +89,8 @@ printf '\n%s passed, %s failed, %s skipped in %ss on %s\n' \
 	"$pass" "$fail" "$skip" "$(($(date +%s) - start_all))" "$(uname -s)"
 if [ "${#SKIPPED[@]}" -gt 0 ] || [ "${#PARTIAL[@]}" -gt 0 ]; then
 	printf '\nNot covered on this host:\n'
-	for line in "${SKIPPED[@]}" "${PARTIAL[@]}"; do
+	# macOS Bash 3 treats an empty array as unset under nounset.
+	for line in ${SKIPPED[@]+"${SKIPPED[@]}"} ${PARTIAL[@]+"${PARTIAL[@]}"}; do
 		printf '  %s\n' "$line"
 	done
 fi
