@@ -75,6 +75,8 @@ for i in ${STORAGE} ${FLASH} ; do
   echo "$i"
 done
 # move some special filesystems
+/usr/bin/busybox mount --move /run /sysroot/run
+/usr/bin/busybox chroot /sysroot /usr/sbin/kernel-overlays-setup
 BACKUP_FILE=$(ls -1 /sysroot/storage/.restore/??????????????.tar 2>/dev/null | head -n 1)
 if [ -f "$BACKUP_FILE" ]; then echo "$BACKUP_FILE"; fi
   rm -f /sysroot/dev/init.log
@@ -120,8 +122,14 @@ sysfs /sys sysfs rw 0 0
 tmpfs /run tmpfs mode=755,size=20%,nr_inodes=800k,nosuid,nodev,strictatime 0 0
 EOF
 diff -u "$PAYLOAD/expected-mounts" "$PAYLOAD/etc/fstab"
-[ "$(grep -c '/usr/bin/busybox mount ' "$PAYLOAD/init")" = 1 ] ||
-    fail 'only the fallback should mount with BusyBox'
+[ "$(grep -c '/usr/bin/busybox mount ' "$PAYLOAD/init")" = 2 ] ||
+    fail 'only the fallback and the /run move should mount with BusyBox'
+sed -n '/^\/bird-early.sh handoff$/p; /mount --move/p; /kernel-overlays-setup/p' "$PAYLOAD/init" >"$PAYLOAD/handoff"
+diff -u - "$PAYLOAD/handoff" <<'EOF'
+/bird-early.sh handoff
+/usr/bin/busybox mount --move /run /sysroot/run
+/usr/bin/busybox chroot /sysroot /usr/bin/busybox sh /usr/sbin/kernel-overlays-setup
+EOF
 # The pre-launch fragment must have everything it needs without parsing
 # the recovery and storage functions. The stock splash stays overridden.
 sed -n '/^if \/opt\/bird\/bird-early-fifo; then$/,/^fi$/p; /^if .*platform_init/p; /^printf .*25l/p; /echo 0 .*cursor_blink/p; /^bird_start()/,/^bird_start init-start$/p; /^unset BIRD_FRESH_FIFO/p; /^bird_console()/p; /^load_splash()/p; /^is_key_pressed()/p; /^mount_flash()/p' \

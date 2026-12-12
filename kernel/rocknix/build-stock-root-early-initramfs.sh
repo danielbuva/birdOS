@@ -448,6 +448,12 @@ awk '
 		print "/bird-early.sh handoff"
 		print ""
 	}
+	# SYSTEM links /bin/sh to Bash. The pinned overlay script and its
+	# BusyBox utilities can share one executable on the cold squashfs path.
+	$0 == "/usr/bin/busybox chroot /sysroot /usr/sbin/kernel-overlays-setup" {
+		print "/usr/bin/busybox chroot /sysroot /usr/bin/busybox sh /usr/sbin/kernel-overlays-setup"
+		next
+	}
 	{ print }
 ' "$OFFICIAL_INIT" >"$PAYLOAD/init"
 # The pinned /functions creates and cleans /dev/.progress when sourced.
@@ -550,6 +556,8 @@ done
 	fail 'storage integration failure log missing'
 [ "$(grep -c '^/bird-early.sh handoff$' "$PAYLOAD/init")" = 1 ] || \
 	fail 'handoff injection count changed'
+[ "$(grep -Fxc '/usr/bin/busybox chroot /sysroot /usr/bin/busybox sh /usr/sbin/kernel-overlays-setup' "$PAYLOAD/init")" = 1 ] || \
+	fail 'kernel overlay setup call changed'
 [ "$(grep -c '^/bird-early.sh resume$' "$PAYLOAD/init")" = 0 ] || \
 	fail 'obsolete root bridge injection remained'
 [ "$(grep -c '^load_splash() { :; }$' "$PAYLOAD/init")" = 1 ] || \
