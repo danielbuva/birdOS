@@ -2853,9 +2853,18 @@ those four files removed. Repeat on the packaged image before promotion.
   `bird-bench.py boot --clock`. The origin is uncalibrated. No device
   speedup is established. Keep [quiet SPL and BL31](kernel/uboot-fast/README.md)
   outside release pins.
-- **Storage.** Release loading still takes about 650 ms and the filesystem
-  check about 440 ms. Measure one-pass release verification. Retain live SD
-  initialization, filesystem and digest checks.
+- **Storage.** On `034013` the loader took 668 ms and filesystem checks
+  437 ms (five-boot medians). The hook used to repeat the manifest and
+  hook digests to verify the entire runtime independently. It now reuses
+  the immutable loader's results on the same read-only release and builds
+  the remaining file batch during schema validation. Every runtime file
+  still gets checked. The [QEMU check](kernel/rocknix/trim/README.md)
+  passed with both kernels and rejected same-size damage. With the
+  `034013` kernel and runtime, guest task creation during loading fell
+  from 34 to 19 in each of three pairs (system-wide `/proc/stat` delta).
+  No hardware speedup measured yet. Compare the same card and kernel
+  using [the six loader phases](DEV_WORKFLOW.md) alongside usable,
+  storage and application times. Retain live SD initialization and fsck.
 - **RetroArch.** Injected A on the same Stella 2014 game with cached
   settings. Time to first KMS framebuffer log after a reboot was 3119 →
   2464 ms median over three boots per release. SYSTEM reads over this
