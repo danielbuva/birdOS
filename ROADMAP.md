@@ -2808,12 +2808,26 @@ Linux to usable was inconclusive (change −1.5 to +3.5 ms). All 40
 retained the same menu pixels below the header, adopted the original
 launcher, disarmed the watchdog and had no failed units or autostart steps.
 
-The recovery key check overlaps TF1 enumeration. On the function build
-it took 37.4 ms median but ended after the partition message on only
-10/20 boots (up to 22.2 ms later). In 24 idle volume rocker samples,
-median open, query and close were each below 0.1 ms. Measure during boot
-before changing recovery behavior. The partition message precedes the
-actual block node check.
+**Recovery and storage.** Five instrumented boots put 34.6 ms in the
+synchronous Volume Down check. `eda353d` publishes the sample before
+evdev close. `3ffb342` overlaps data mount and image lookup with release
+verification. Both must finish successfully before binding. Same base
+and protocol as above, 20 warm USB boots per build, medians in ms.
+
+| Interval | Serial `aa33361e` | Early sample `e4b677e6` | Parallel mount `0852d186` |
+| --- | ---: | ---: | ---: |
+| Recovery | 37.4 | 3.2 | 3.2 |
+| Recovery start to FAT check, including TF1 wait | 47.3 | 42.4 | 44.4 |
+| Release loader | 256.3 | 256.3 | 226.2 |
+| Linux to usable | 205.5 | 205 | 204.5 |
+| Linux to storage | 945.5 | 933 | 908 |
+| Linux to application | 4100 | 4095 | 4070 |
+
+Most of the recovery saving moved into TF1 wait. Parallel reads raised
+hash time from 120.6 to 163.4 ms, leaving 0.2 ms at the join. The loader
+saved 30.1 ms overall (95% bootstrap interval 28.6–31.5 ms). Neither
+change established a menu or application win. Held recovery keys, cold
+starts and game launches still need physical checks.
 
 **Early init.** The upstream resolver filters network boot settings and
 the font picker handles multiple displays. `29f2ebd` filters in the shell
