@@ -86,8 +86,9 @@ def build_tree(root: pathlib.Path) -> None:
     put("usr/lib/libretro/mame_libretro.info", "big")
     put("usr/lib/libretro/open-source-notices.info")
     for prune in rows("prune"):
-        is_file = re.search(r"/s?bin/|\.so", prune)
+        is_file = re.search(r"/s?bin/|\.so|\.hwdb$", prune)
         put(prune if is_file else prune + "/inner", prune)
+    put("usr/lib/udev/hwdb.d/20-usb-vendor-model.hwdb")
     for mask in rows("mask"):
         put(mask, "[Mount]\n")
     put("usr/bin/keep", "keep")
@@ -141,6 +142,9 @@ def test_apply_and_verify_round_trip() -> None:
             fail(f"verification summary wrong: {out}")
         if (tree2 / "usr/lib/libretro/mame_libretro.so").exists():
             fail("unused core survived")
+        hwdb = tree2 / "usr/lib/udev/hwdb.d"
+        if sorted(p.name for p in hwdb.iterdir()) != ["20-usb-vendor-model.hwdb"]:
+            fail("unexpected hardware database after pruning")
         if not (tree2 / "usr/lib/libretro/open-source-notices.info").exists():
             fail("non-core libretro file removed")
         if os.readlink(tree2 / rows("mask")[0]) != "/dev/null":

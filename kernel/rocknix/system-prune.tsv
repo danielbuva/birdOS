@@ -19,6 +19,13 @@
 # path. Real emulators birdOS doesn't wire up yet are candidate packs, listed
 # in configurator/README.md; they come back as packs, not in the base.
 
+# No PCI, ACPI or FireWire buses on the RG34XX-SP. Keep the USB, Bluetooth,
+# SDIO, input and network tables, including vendor names for external gear.
+prune	usr/lib/udev/hwdb.d/20-pci-vendor-model.hwdb
+prune	usr/lib/udev/hwdb.d/20-pci-classes.hwdb
+prune	usr/lib/udev/hwdb.d/20-acpi-vendor.hwdb
+prune	usr/lib/udev/hwdb.d/80-ieee1394-unit-function.hwdb
+
 # RetroArch cores birdOS dispatches.
 keep-core	a5200
 keep-core	beetle_ngp
