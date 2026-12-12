@@ -132,6 +132,28 @@ ActiveEnterTimestampMonotonic=5760421"""
                     log.replace("1.600001", "1.599999")):
             self.assertEqual(parse(bad), {})
 
+    def test_init_boundaries_require_unambiguous_pairs(self):
+        device = {}
+        exec(BENCH["DEVICE_COLLECTOR"], device)
+        def read(log):
+            return device["init_boundaries"](log, device["init_steps"](log))
+
+        unpack = ("[    0.197015] Unpacking initramfs...\n"
+                  "[    0.228205] Freeing initrd memory: 576K\n")
+        start = ("[    0.471532] Run /init as init process\n"
+                 "[    0.520040] bird-init step=load_modules\n")
+        done = "[    3.401009] bird-init step=done\n"
+        banner = "[    3.709254] systemd[1]: systemd 255.8 running in system mode (-PAM)\n"
+        log = unpack + start + done + banner
+        self.assertEqual(read(log), dict(unpack_to_free=31.19, pid1_to_steps=48.508,
+                                         done_to_systemd_banner=308.245))
+        self.assertEqual(read(log + log), {})
+        self.assertEqual(read(unpack + start), dict(unpack_to_free=31.19))
+        self.assertEqual(read(start + done + banner * 2), dict(pid1_to_steps=48.508))
+        self.assertEqual(read(log.replace("0.228205", "0.100000").replace(
+            "0.471532", "0.800000").replace("3.709254", "2.709254")), {})
+        self.assertEqual(read(start + done + banner.replace("[1]", "[10]")), dict(pid1_to_steps=48.508))
+
     def test_release_breakdown_preserves_outer_step(self):
         device = {}
         exec(BENCH["DEVICE_COLLECTOR"], device)

@@ -325,6 +325,17 @@ The hook includes the completion and hook checks. Mount includes looking
 up both images. Hashes include uncached reads from BIRD. Compare these
 parts only within complete traces. Older boots still have the total.
 
+Three more intervals use the same post-boot kernel log snapshot.
+`init_unpack_to_free` runs from Linux announcing initramfs unpacking to
+freeing the initrd. It includes any overlapping work and excludes U-Boot
+reads. `init_pid1_to_steps` runs from executing /init to the first
+`load_modules` marker. Launcher startup overlaps this interval. Use
+`input_ready` and `usable` for the actual interactive menu.
+`init_done_to_systemd_banner` runs from the last init step marker through
+the PID 1 systemd version message, including final handoff and early
+systemd setup. Each interval needs a unique ordered pair in every sample.
+The latter two also need a valid init step trace.
+
 For TF1, `sd_host`, `sd_card` and `sd_partitions` are the existing kernel
 timestamps for host initialization, SD card registration and the first
 partition listing. `sd_host_to_partitions` is the elapsed interval between

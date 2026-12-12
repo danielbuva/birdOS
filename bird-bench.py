@@ -157,6 +157,32 @@ def systemd_timings():
     return timings
 
 
+def init_boundaries(log, steps):
+    # Existing kernel messages bracket work outside the init step loop.
+    # Never pair a second systemd invocation or a partial trace by guess.
+    def timestamp(pattern):
+        hits = re.findall(r"^\[\s*(\d+)\.(\d{6})\]\s+" + pattern + r"$", log, re.M)
+        if len(hits) == 1:
+            sec, us = hits[0]
+            return int(sec) * 1000000 + int(us)
+
+    intervals = {}
+
+    def interval(name, start, end):
+        if start is not None and end is not None and start <= end:
+            intervals[name] = (end - start) / 1000
+
+    interval("unpack_to_free", timestamp(r"Unpacking initramfs\.\.\."),
+             timestamp(r"Freeing initrd memory: \d+K"))
+    if next(iter(steps), None) == "load_modules":
+        interval("pid1_to_steps", timestamp("Run /init as init process"),
+                 timestamp("bird-init step=load_modules"))
+    if steps:
+        interval("done_to_systemd_banner", timestamp("bird-init step=done"),
+                 timestamp(r"systemd\[1\]: systemd \S+ running in system mode(?: .*)?"))
+    return intervals
+
+
 def init_steps(log):
     # Consecutive boundaries partition the loop, including time spent inside
     # mount_flash and mount_storage. A *_done interval measures the time
@@ -281,6 +307,7 @@ def collect(proc):
         kernel_log = read_dmesg()
         sample["sd_milestones_us"] = sd_milestones(kernel_log)
         sample["init_steps_ms"] = init_steps(kernel_log)
+        sample["init_steps_ms"].update(init_boundaries(kernel_log, sample["init_steps_ms"]))
         if "release_loader" in sample["init_steps_ms"]:
             sample["release_steps_ms"] = release_steps(kernel_log)
         sample["systemd_ms"] = systemd_timings()
