@@ -25,6 +25,27 @@ The final partition uses all remaining sectors at provisioning. The MBR
 limit is below 2^32 sectors of 512 bytes. This is not a minimum card
 size recommendation.
 
+## Staging budget
+
+The full to split A trial has 79 files on each side of the boot
+transaction, 12,151,908 and 12,153,483 bytes. Even charging 128 KiB
+per file in addition to its length and reserving 4 MiB for staging,
+the two sets fit on BIRD. The runtime payloads are 414,867,456 and
+374,108,268 bytes. Counting the signed download on DATA as well as
+both installed sets and STORAGE gives 1,443,690,099 bytes before
+filesystem overhead and user content.
+
+As a conservative size check, three copies of the full SYSTEM plus
+the 23 locally available packs per copy, and one 256 MiB STORAGE,
+total 1,889,812,480 bytes. This deliberately double-counts providers
+already in the full SYSTEM. The 2 GiB DATA floor leaves 257,671,168
+bytes for the bundle's boot tree, metadata, cluster rounding, margin
+and content under those assumptions. That is too little to promise
+future growth or a minimum supported card. Always check live free
+space before staging. A can use additional free space on DATA as
+software grows. On C, even an empty DATA partition cannot increase
+the 512 MiB ceiling on each compressed SYSTEM.
+
 ## Local build
 
 Use a private temporary directory for OUT. A Tier 1 example with verified
