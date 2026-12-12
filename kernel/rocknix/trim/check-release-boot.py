@@ -7,15 +7,38 @@ import hashlib
 from pathlib import Path
 import re
 import runpy
+import struct
 import subprocess
 import tempfile
 
 extract = runpy.run_path(str(Path(__file__).parents[1] / "dev-release-tool.py"))["extract_newc_member"]
 record = runpy.run_path(str(Path(__file__).with_name("test-lean-initramfs.py")))["record"]
 
-# QEMU virt has no H700 SD controller. Provide the already mounted file
-# trees, including placeholders for both images. Run real bind mounts and
-# BusyBox applets. Only power off after checking successful and failed boots.
+
+def fat32_prefix(label):
+    """Empty BIRD volume through its root cluster. The guest adds the sparse tail."""
+    sectors, reserved, fat_sectors = 262144, 32, 2048
+    root = reserved + 2 * fat_sectors
+    data = bytearray((root + 1) * 512)
+    data[:11] = b"\xeb\x58\x90MSDOS5.0"
+    struct.pack_into("<HBHBHHBHHHII", data, 11, 512, 1, reserved, 2, 0, 0, 0xf8, 0, 63, 255, 0, sectors)
+    struct.pack_into("<IHHIHH", data, 36, fat_sectors, 0, 0, 2, 1, 6)
+    label = label.ljust(11, b" ")
+    struct.pack_into("<BBBI11s8s", data, 64, 0x80, 0, 0x29, 123, label, b"FAT32   ")
+    data[510:512] = b"\x55\xaa"
+    struct.pack_into("<I", data, 512, 0x41615252)
+    struct.pack_into("<III", data, 512 + 484, 0x61417272, sectors - root - 1, 3)
+    data[1022:1024] = b"\x55\xaa"
+    data[6 * 512:8 * 512] = data[:1024]
+    for sector in (reserved, reserved + fat_sectors):
+        struct.pack_into("<III", data, sector * 512, 0x0ffffff8, 0xffffffff, 0x0fffffff)
+    data[root * 512:root * 512 + 12] = label + b"\x08"
+    return data
+
+
+# The guest uses two disposable FAT loop devices. Only the exFAT data
+# partition and its two images are placeholders. Never pass host disks
+# through to QEMU. Only power off after checking success and failure.
 CHECK = b"""
 set -e
 B=/usr/bin/busybox
@@ -24,10 +47,21 @@ B=/usr/bin/busybox
 [ "$QUIET" = yes ]
 [ "$RUN_FSCK" = yes ]
 [ "$RUN_FSCK_DISKS" = " LABEL=BIRD" ]
-mount_part() {
-    [ "$*" = "LABEL=BIRD /flash ro,noatime" ] || exit 1
-    : >/tmp/flash-requested
-}
+# Populate the second device. The first is an unrelated volume that
+# resolving the fixed BIRD partition should never read.
+for image in /other.img /test.img; do
+    "$B" dd if=/dev/zero of="$image" bs=512 count=1 seek=262143 conv=notrunc
+done
+"$B" losetup /dev/loop0 /other.img
+"$B" losetup /dev/loop1 /test.img
+"$B" ln -s /dev/loop1 /dev/mmcblk0p1
+"$B" mkdir /tmp/seed
+"$B" mount -t vfat /dev/loop1 /tmp/seed
+"$B" cp -r /seed/. /tmp/seed/
+"$B" umount /tmp/seed
+check_disks
+[ "$FSCK_RET" = 0 ]
+"$B" grep -Fq 'fsck.fat' /dev/fsck.log
 for point in /dev /proc /sys /run; do
     "$B" mountpoint -q "$point"
 done
@@ -43,7 +77,7 @@ while [ ! -s /run/bird/started ]; do "$B" usleep 1000; done
 [ "$(cat /run/bird/started)" = "$(cat /run/bird/initramfs-launcher.pid)" ]
 mount() {
     case "$*" in
-        '-t exfat '*' /dev/mmcblk0p6 /birddata'|'-o remount,rw /flash'|'-o remount,ro /flash') return 0 ;;
+        '-t exfat '*' /dev/mmcblk0p6 /birddata') return 0 ;;
         *) "$B" mount "$@" ;;
     esac
 }
@@ -56,7 +90,13 @@ umount() {
 }
 error() { return 1; }
 mount_flash
-[ -f /tmp/flash-requested ]
+"$B" mountpoint -q /flash
+"$B" grep -q ' /flash vfat ro,' /proc/mounts
+if [ "$FIXED" = yes ]; then
+    [ "$boot" = /dev/mmcblk0p1 ]
+    read -r reads rest </sys/class/block/loop0/stat
+    [ "$reads" = 0 ]
+fi
 [ -s /flash/bird/bird-launcher ]
 [ -s /flash/mount-storage.sh ]
 [ -s /flash/SYSTEM ]
@@ -65,7 +105,9 @@ umount /flash/SYSTEM
 umount /flash/mount-storage.sh
 umount /flash/bird
 # Replace the first byte with NUL without changing the file length.
+mount -o remount,rw /flash
 $B dd if=/dev/zero of="$BIRD_LOADER_ROOT/bird/bird-device-contract.tsv" bs=1 count=1 conv=notrunc
+mount -o remount,ro /flash
 set +e
 . /bird-release-loader.sh
 result=$?
@@ -85,9 +127,9 @@ def make_overlay(root):
     manifest = (root / "deploy-manifest.tsv").read_bytes()
     release, = re.findall(rb"^release\t([A-Za-z0-9._-]+)$", manifest, re.M)
     release = release.decode()
-    base = f"flash/bird-releases/{release}"
+    base = f"seed/bird-releases/{release}"
     files = {
-        "flash/SYSTEM": b"", "flash/mount-storage.sh": b"",
+        "seed/SYSTEM": b"", "seed/mount-storage.sh": b"",
         f"birddata/Bird/runtime/{release}/ROCKNIX-SYSTEM": b"image",
         "birddata/MUOS/runtime/ROCKNIX-STORAGE": b"",
         f"{base}/deploy-manifest.tsv": manifest,
@@ -96,7 +138,7 @@ def make_overlay(root):
     for path in [card / "post-flash.sh", card / "mount-storage.sh", *(card / "bird").rglob("*")]:
         if path.is_file():
             files[f"{base}/{path.relative_to(card)}"] = path.read_bytes()
-    dirs = {"flash/bird"} | {str(p) for name in files for p in Path(name).parents if p != Path(".")}
+    dirs = {"seed/bird"} | {str(p) for name in files for p in Path(name).parents if p != Path(".")}
     overlay = card / "bird-initramfs.cpio.gz"
     # Run the packaged PID 1 code through command-line parsing. Stop before
     # recovery and disk operations that require the physical SD controller.
@@ -115,6 +157,8 @@ echo "$$" >/run/bird/started
         data.extend(record(directory, mode=0o040755))
     for name, payload in files.items():
         data.extend(record(name, payload))
+    data.extend(record("test.img", fat32_prefix(b"BIRD")))
+    data.extend(record("other.img", fat32_prefix(b"OTHER")))
     data.extend(record("test-panel", mode=0o040755))
     data.extend(record("test-pad", mode=0o040755))
     data.extend(record("test-panel/max_brightness", b"2499\n"))
@@ -122,7 +166,8 @@ echo "$$" >/run/bird/started
     data.extend(record("test-panel/bl_power", b"4\n"))
     data.extend(record("bird-early.sh", early, 0o100755))
     data.extend(record("opt/bird/bird-launcher", launcher, 0o100755))
-    data.extend(record("bird-check", prefix + CHECK, 0o100755))
+    fixed = b"FIXED=yes\n" if b"BIRD_BOOT_TYPE=" in prefix else b"FIXED=no\n"
+    data.extend(record("bird-check", prefix + fixed + CHECK, 0o100755))
     data.extend(record("TRAILER!!!"))
     data.extend(bytes(-len(data) % 512))
     return release, data
@@ -143,4 +188,5 @@ if __name__ == "__main__":
                         "-append", "rdinit=/bird-check panic=0 boot=LABEL=BIRD disk=FILE=BIRD-STORAGE "
                                    f"quiet bird_release={release}"],
                        check=True, timeout=15, stdin=subprocess.DEVNULL)
-    print(f"ok - {release} dispatched the launcher, bound the verified runtime and rejected same-size damage in QEMU")
+    print(f"ok - {release} dispatched the launcher, checked and mounted FAT, bound the verified runtime "
+          "and rejected same-size damage in QEMU")
