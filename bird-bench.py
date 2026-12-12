@@ -118,6 +118,45 @@ def read_dmesg():
         return ""
 
 
+def systemd_timings():
+    units = {"systemd-hwdb-update.service": "hwdb", "dbus.service": "dbus",
+             "rocknix-autostart.service": "autostart", "bird-prepare-profiles.service": "prepare_profiles"}
+    # A manual restart need not increment NRestarts. Require a first activation.
+    healthy = dict(LoadState="loaded", ActiveState="active", Result="success", NRestarts="0",
+                   ActiveExitTimestampMonotonic="0", InactiveEnterTimestampMonotonic="0")
+    begin, ready = "InactiveExitTimestampMonotonic", "ActiveEnterTimestampMonotonic"
+    fields = ",".join(("Id", begin, ready, *healthy))
+    try:
+        probe = subprocess.run(["systemctl", "show", "--all", "--property=" + fields, *units],
+                               capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    if probe.returncode not in (0, 4):  # Older boots may lack the preparation unit.
+        return {}
+    seen, windows = set(), {}
+    for block in probe.stdout.strip("\n").split("\n\n"):
+        lines = block.splitlines()
+        props = dict(line.split("=", 1) for line in lines if "=" in line)
+        name = units.get(props.get("Id"))
+        if not name:
+            continue
+        if name in seen:
+            windows.pop(name, None)
+            continue
+        seen.add(name)
+        if len(lines) != len(props) or not healthy.items() <= props.items():
+            continue
+        if not all(re.fullmatch(r"[0-9]{1,20}", props.get(key, "")) for key in (begin, ready)):
+            continue
+        start, end = int(props[begin]), int(props[ready])
+        if 0 < start < end < 2**64 - 1:
+            windows[name] = (start, end)
+    timings = {name: (end - start) / 1000 for name, (start, end) in windows.items()}
+    if "dbus" in windows:
+        timings["dbus_ready"] = windows["dbus"][1] / 1000
+    return timings
+
+
 def init_steps(log):
     # Consecutive boundaries partition the loop, including time spent inside
     # mount_flash and mount_storage. A *_done interval measures the time
@@ -216,6 +255,7 @@ def collect(proc):
         kernel_log = read_dmesg()
         sample["sd_milestones_us"] = sd_milestones(kernel_log)
         sample["init_steps_ms"] = init_steps(kernel_log)
+        sample["systemd_ms"] = systemd_timings()
     state = subprocess.run(["systemctl", "is-system-running"], capture_output=True,
                            text=True).stdout.strip()
     failed = subprocess.check_output(
@@ -407,8 +447,9 @@ def collect_sample(kind, expected_boot=None, settle=0, label=None):
         if sd:
             times = [*sd, sd[-1] - sd[0]]
             sample["metrics"].update(zip(SD_METRICS, (us / 1000 for us in times)))
-        for name, ms in sample.get("init_steps_ms", {}).items():
-            sample["metrics"]["init_" + name] = ms
+        for prefix, field in (("init_", "init_steps_ms"), ("systemd_", "systemd_ms")):
+            for name, ms in sample.get(field, {}).items():
+                sample["metrics"][prefix + name] = ms
         for name, (start, end) in sample.get("autostart_steps_ms", {}).items():
             sample["metrics"]["autostart_" + name.replace("-", "_")] = end - start
     else:
@@ -768,7 +809,7 @@ def print_report(datasets, *, navigate_ms=None):
                 for name in SD_METRICS:
                     summary.pop(("boot", None, name), None)
         for key in metrics:
-            if key[2].startswith(("init_", "autostart_")) and len(metrics[key]) != len(valid):
+            if key[2].startswith(("init_", "autostart_", "systemd_")) and len(metrics[key]) != len(valid):
                 summary.pop(key)
         summaries.append(summary)
         for (kind, _, name), stats in summary.items():

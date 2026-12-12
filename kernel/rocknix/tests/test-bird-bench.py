@@ -66,6 +66,42 @@ sys.exit(status)
 
 
 class BootParsingTests(unittest.TestCase):
+    def test_service_timings_require_one_healthy_initial_activation(self):
+        device = {}
+        exec(BENCH["DEVICE_COLLECTOR"], device)
+        read = device["systemd_timings"]
+        block = """Id=dbus.service
+LoadState=loaded
+Result=success
+ActiveState=active
+NRestarts=0
+InactiveEnterTimestampMonotonic=0
+ActiveExitTimestampMonotonic=0
+InactiveExitTimestampMonotonic=4370180
+ActiveEnterTimestampMonotonic=5760421"""
+        units = ("systemd-hwdb-update", "dbus", "rocknix-autostart", "bird-prepare-profiles")
+        blocks = [block.replace("dbus.service", name + ".service") for name in units]
+        with patch("subprocess.run") as probe:
+            probe.return_value = subprocess.CompletedProcess([], 0, "\n\n".join(reversed(blocks)))
+            self.assertEqual(read(), dict(hwdb=1390.241, dbus=1390.241, dbus_ready=5760.421,
+                                          autostart=1390.241, prepare_profiles=1390.241))
+            probe.assert_called_once()
+            command = probe.call_args.args[0]
+            self.assertEqual(command[:2], ["systemctl", "show"])
+            self.assertEqual(set(command[-4:]), {name + ".service" for name in units})
+            probe.return_value = subprocess.CompletedProcess([], 4, "\n\n".join(blocks[:2] + [block]))
+            self.assertEqual(read(), {"hwdb": 1390.241})
+            for bad in ("", block + "\nResult=success", block.replace("loaded", "not-found"),
+                        block.replace("active\n", "activating\n"), block.replace("success", "failed"),
+                        block.replace("NRestarts=0", "NRestarts=1"),
+                        block.replace("Monotonic=0", "Monotonic=22"),
+                        block.replace("4370180", "0"), block.replace("4370180", "unknown"),
+                        block.replace("4370180", "5760421"), block.replace("5760421", "1")):
+                probe.return_value = subprocess.CompletedProcess([], 0, bad)
+                self.assertEqual(read(), {})
+            probe.side_effect = subprocess.TimeoutExpired(command, 3)
+            self.assertEqual(read(), {})
+
     def test_init_steps(self):
         device = {}
         exec(BENCH["DEVICE_COLLECTOR"], device)
@@ -504,10 +540,13 @@ class TransportTests(unittest.TestCase):
 
     def test_init_report(self):
         cmd, status, body, prefix = self.collection("a")
-        body = json.dumps(dict(json.loads(body), init_steps_ms={"release_loader": 714.9}))
+        body = json.dumps(dict(json.loads(body), init_steps_ms={"release_loader": 714.9},
+                               systemd_ms={"dbus": 1390.241, "dbus_ready": 5760.421}))
         code, out, _ = self.run_bench(["boot-sample"], [(cmd, status, body, prefix)])
         self.assertEqual(code, 0)
         self.assertIn("init_release_loader [ms] n=1 median=714.9", out)
+        self.assertIn("systemd_dbus [ms] n=1 median=1390.241", out)
+        self.assertIn("systemd_dbus_ready [ms] n=1 median=5760.421", out)
         row, = self.read_boots()
         self.assertEqual(row["metrics"]["init_release_loader"], 714.9)
         older = dict(kind="boot", boot_id="b", release_id="test", kernel_release="test-kernel",
@@ -516,6 +555,7 @@ class TransportTests(unittest.TestCase):
         with redirect_stdout(buffer):
             self.assertFalse(BENCH["print_report"]([("series", [row, older])]))
         self.assertNotIn("init_release_loader", buffer.getvalue())
+        self.assertNotIn("systemd_dbus", buffer.getvalue())
         self.assertIn("usable [ms] n=2", buffer.getvalue())
 
     def test_autostart_reports_durations_only_for_complete_series(self):

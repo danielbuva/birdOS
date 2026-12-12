@@ -287,6 +287,13 @@ Remove the flags you created and
 reboot for normal measurements. Keep traced runs separate from ordinary
 boot series.
 
+After settling, `bird-bench.py` reads service timestamps in one query.
+`systemd_hwdb`, `systemd_prepare_profiles`, `systemd_dbus` and
+`systemd_autostart` are elapsed activation times. These intervals can
+overlap. `systemd_dbus_ready` is the D-Bus notification time on the
+monotonic clock. None measures speaker readiness. A missing or restarted
+unit omits its timing from the series without invalidating the menu data.
+
 For TF1, `sd_host`, `sd_card` and `sd_partitions` are the existing kernel
 timestamps for host initialization, SD card registration and the first
 partition listing. `sd_host_to_partitions` is the elapsed interval between
