@@ -24,8 +24,17 @@ case "$BIRD_HOST_TEST_MODE" in
 	*) return 1 ;;
 esac
 
-# Both helpers print one line per file, in argument order.
+# Both helpers run inside command substitutions. Keep pipefail local to
+# those subshells so a failed batch cannot hide behind a successful awk.
 bird_loader_sha256() {
+	# The manifest and hook each need one field. Avoid an awk pipeline
+	# for these calls and check the applet status before using its output.
+	if [ "$#" -eq 1 ]; then
+		BIRD_SUM=$(${BIRD_LOADER_BUSYBOX:+"$BIRD_LOADER_BUSYBOX"} sha256sum "$1") || return 1
+		printf '%s\n' "${BIRD_SUM%% *}"
+		return
+	fi
+	set -o pipefail
 	if [ -n "$BIRD_LOADER_BUSYBOX" ]; then
 		"$BIRD_LOADER_BUSYBOX" sha256sum "$@" |
 			"$BIRD_LOADER_BUSYBOX" awk '{print $1}'
@@ -38,6 +47,13 @@ bird_loader_bytes() {
 	if [ -n "$BIRD_LOADER_BUSYBOX" ]; then
 		# This exact ROCKNIX BusyBox build exposes the traditional -t output
 		# consumed by its own /init; it does not accept GNU stat's -c format.
+		if [ "$#" -eq 1 ]; then
+			BIRD_STAT=$("$BIRD_LOADER_BUSYBOX" stat -Lt "$1") || return 1
+			BIRD_STAT=${BIRD_STAT#* }
+			printf '%s\n' "${BIRD_STAT%% *}"
+			return
+		fi
+		set -o pipefail
 		"$BIRD_LOADER_BUSYBOX" stat -Lt "$@" |
 			"$BIRD_LOADER_BUSYBOX" awk '{print $2}'
 	else
@@ -78,14 +94,16 @@ bird_loader_fail() {
 
 BIRD_LOADER_SELECTED=
 BIRD_LOADER_SELECTOR_COUNT=0
-for BIRD_LOADER_ARG in $(cat "$BIRD_LOADER_CMDLINE"); do
-	case "$BIRD_LOADER_ARG" in
-		bird_release=*)
-			BIRD_LOADER_SELECTOR_COUNT=$((BIRD_LOADER_SELECTOR_COUNT + 1))
-			BIRD_LOADER_SELECTED=${BIRD_LOADER_ARG#bird_release=}
-			;;
-	esac
-done
+while IFS= read -r BIRD_CMDLINE || [ -n "$BIRD_CMDLINE" ]; do
+	for BIRD_LOADER_ARG in $BIRD_CMDLINE; do
+		case "$BIRD_LOADER_ARG" in
+			bird_release=*)
+				BIRD_LOADER_SELECTOR_COUNT=$((BIRD_LOADER_SELECTOR_COUNT + 1))
+				BIRD_LOADER_SELECTED=${BIRD_LOADER_ARG#bird_release=}
+				;;
+		esac
+	done
+done <"$BIRD_LOADER_CMDLINE"
 [ "$BIRD_LOADER_SELECTOR_COUNT" -eq 1 ] &&
 [ "$BIRD_LOADER_SELECTED" = "$BIRD_LOADER_RELEASE" ] || {
 	bird_loader_fail "unexpected release selector: $BIRD_LOADER_SELECTED"
@@ -102,7 +120,7 @@ BIRD_LOADER_HOOK=$BIRD_LOADER_ROOT/post-flash.sh
 	return 1
 }
 
-BIRD_LOADER_MANIFEST_SHA=$(cat "$BIRD_LOADER_COMPLETE" 2>/dev/null || printf '')
+BIRD_LOADER_MANIFEST_SHA=$(cat "$BIRD_LOADER_COMPLETE" 2>/dev/null) || BIRD_LOADER_MANIFEST_SHA=
 case "$BIRD_LOADER_MANIFEST_SHA" in *[!0-9a-f]*|'')
 	bird_loader_fail 'invalid release completion marker'
 	return 1

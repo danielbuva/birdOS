@@ -44,6 +44,12 @@ grep -Fqx 'reason=unexpected release selector: wrong' \
 grep -Fq 'error-called' "$TMP/error.log"
 
 rm -f "$FLASH/bird-loader-failure.txt" "$TMP/error.log"
+printf 'bird_release=dev-current\nbird_release=dev-current' >"$CMDLINE"
+if run_loader_failure; then
+	printf '%s\n' 'duplicate selector unexpectedly passed release loader' >&2
+	exit 1
+fi
+grep -Fqx 'selector_count=2' "$FLASH/bird-loader-failure.txt"
 printf '%s\n' 'quiet bird_release=dev-current' >"$CMDLINE"
 if run_loader_failure; then
 	printf '%s\n' 'incomplete release unexpectedly passed release loader' >&2
@@ -201,7 +207,13 @@ run_runtime_verifier() (
 	sha256sum() {
 		printf 'sha %s\n' "$#" >>"$TMP/hash.log"
 		if [ "${DROP_BATCH:-0}" = 1 ] && [ "$#" -gt 1 ]; then return 1; fi
-		shasum -a 256 "$@"
+		shasum -a 256 "$@" || return 1
+		# A failed read must not pass even if the tool produced a digest.
+		if [ "$#" -gt 1 ]; then
+			[ "${FAIL_AFTER_HASH:-}" != batch ]
+		else
+			[ "${1##*/}" != "${FAIL_AFTER_HASH:-}" ]
+		fi
 	}
 	. "$LOADER"
 )
@@ -227,10 +239,13 @@ for MODE in unknown duplicate mixed missing; do
 	fi
 done
 
-for DAMAGE in manifest hook duplicate-file batch; do
+for DAMAGE in manifest hook manifest-read hook-read duplicate-file batch batch-read; do
 	write_runtime_manifest stock
 	DROP_BATCH=0
+	FAIL_AFTER_HASH=
 	case "$DAMAGE" in
+		manifest-read) FAIL_AFTER_HASH=deploy-manifest.tsv; EXPECTED='release manifest does not match' ;;
+		hook-read) FAIL_AFTER_HASH=post-flash.sh; EXPECTED='versioned boot hook digest mismatch' ;;
 		manifest) printf '\n' >>"$MANIFEST"; EXPECTED='release manifest does not match' ;;
 		hook) printf '# damaged\n' >>"$RELEASE_ROOT/post-flash.sh"; EXPECTED='versioned boot hook size mismatch' ;;
 		duplicate-file)
@@ -241,6 +256,7 @@ for DAMAGE in manifest hook duplicate-file batch; do
 			done
 			host_sha256 "$MANIFEST" >"$RELEASE_ROOT/.complete"
 			EXPECTED='manifest or required release structure invalid' ;;
+		batch-read) FAIL_AFTER_HASH=batch; EXPECTED='runtime batch verification failed' ;;
 		batch) DROP_BATCH=1; EXPECTED='runtime batch verification failed' ;;
 	esac
 	: >"$TMP/mount.log"
@@ -256,6 +272,7 @@ for DAMAGE in manifest hook duplicate-file batch; do
 	fi
 done
 DROP_BATCH=0
+FAIL_AFTER_HASH=
 
 # A sealed manifest can outlive a lost or damaged card file. Preserve the
 # exact failing path in the persistent loader reason, and unwind storage
