@@ -16,10 +16,16 @@ cat >"$OFFICIAL_INIT" <<'EOF'
 /usr/bin/busybox mkdir -p /storage
 /usr/bin/busybox mkdir -p /run
 /usr/bin/busybox mkdir -p /update
+. /functions 2>/dev/null
 MACHINE_UID="$(probe serial)"
 [ -z "${MACHINE_UID}" ] && MACHINE_UID="$(probe mac)"
 clear >/dev/console
 # script functions
+debug_shell() {
+  showcursor
+  StartProgress spinner "Exporting storage... "
+  StopProgress "done"
+}
 load_splash() { echo original; }
 is_key_pressed() {
   for evdev in /dev/input/event*; do
@@ -56,13 +62,14 @@ sed -n '/^# Inject three fixed calls/,/^cp -fp /{ /^cp -fp /!p; }' \
 sh -n "$PAYLOAD/init"
 # The pre-launch fragment must have everything it needs without parsing
 # the recovery and storage functions. The stock splash stays overridden.
-sed -n '/^if .*platform_init/p; /^clear /p; /^hidecursor$/p; /^\/bird-early.sh start$/p; /^load_splash()/p; /^is_key_pressed()/p; /^mount_flash()/p' \
+sed -n '/^if .*platform_init/p; /^printf .*25l/p; /echo 0 .*cursor_blink/p; /^\/bird-early.sh start$/p; /^bird_console()/p; /^load_splash()/p; /^is_key_pressed()/p; /^mount_flash()/p' \
     "$PAYLOAD/init" >"$PAYLOAD/actual-order"
 cat >"$PAYLOAD/expected-order" <<'EOF'
 if [ -f "./platform_init" ]; then
-clear >/dev/console
-hidecursor
+printf "\033[H\033[J\033[?25l"
+  echo 0 >/sys/devices/virtual/graphics/fbcon/cursor_blink
 /bird-early.sh start
+bird_console() {
 load_splash() { echo original; }
 is_key_pressed() {
 mount_flash() {
@@ -72,7 +79,22 @@ diff -u "$PAYLOAD/expected-order" "$PAYLOAD/actual-order"
 if grep -q '^/usr/bin/busybox mkdir -p ' "$PAYLOAD/init"; then
     fail 'mountpoints must come from the overlay'
 fi
-[ "$(grep -Fxc 'clear >/dev/console' "$PAYLOAD/init")" = 1 ]
+if grep -Eq '^(clear |hidecursor$|\. /functions)' "$PAYLOAD/init"; then
+    fail 'unexpected eager console helper'
+fi
+cat >"$PAYLOAD/functions" <<'EOF'
+echo loaded >>"$PAYLOAD/console"
+showcursor() { echo cursor >>"$PAYLOAD/console"; }
+StartProgress() { printf '%s|%s\n' "$1" "$2" >>"$PAYLOAD/console"; }
+StopProgress() { echo "$1" >>"$PAYLOAD/console"; }
+EOF
+sed -n '/^bird_console() {/,/^}/p; /^debug_shell() {/,/^}/p' "$PAYLOAD/init" |
+    sed 's|\. /functions|. "$PAYLOAD/functions"|' >"$PAYLOAD/lazy"
+. "$PAYLOAD/lazy"
+[ ! -e "$PAYLOAD/console" ]
+debug_shell
+printf 'loaded\ncursor\nspinner|Exporting storage... \ndone\n' >"$PAYLOAD/expected"
+diff -u "$PAYLOAD/expected" "$PAYLOAD/console"
 sed -n '/^case ".*DEBUG.*" in$/,/^esac$/p' "$PAYLOAD/init" >"$PAYLOAD/uid"
 probe() {
     echo "$1" >>"$PAYLOAD/probes"

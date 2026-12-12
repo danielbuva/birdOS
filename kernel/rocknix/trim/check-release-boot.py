@@ -118,6 +118,15 @@ set -e
 [ ! -s /flash/mount-storage.sh ]
 [ ! -s /flash/SYSTEM ]
 $B grep -Fq 'runtime checksum mismatch: bird/bird-device-contract.tsv' /flash/bird-loader-failure.txt
+if command -v bird_console >/dev/null; then
+    [ ! -d /dev/.progress ]
+    bird_console StartProgress countdown check 0 done
+    [ -d /dev/.progress ]
+    [ ! -e /dev/.progress/run ]
+    : >/dev/.progress/keep
+    bird_console showcursor
+    [ -f /dev/.progress/keep ]
+fi
 exec "$B" poweroff -f
 """
 

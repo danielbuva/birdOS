@@ -362,16 +362,35 @@ awk '
 	}
 	{ print }
 ' "$OFFICIAL_INIT" >"$PAYLOAD/init"
-# Only /functions supplies hidecursor. Keep the platform and console
-# setup first, then let PID 1 parse the storage and recovery functions
-# while the launcher starts. The splash override must follow its original.
+# The pinned /functions creates and cleans /dev/.progress when sourced.
+# Emit the same BusyBox clear and hidecursor bytes on the existing console
+# descriptor and load the stock helpers only on a recovery or update path.
+# Parse the storage functions after dispatch, before the splash override.
 awk '
+	$0 == ". /functions 2>/dev/null" { helpers = $0; next }
+	$0 == "clear >/dev/console" { clear++; next }
+	$0 == "hidecursor" {
+		if (!helpers || clear != 1) exit 1
+		print "printf \"\\033[H\\033[J\\033[?25l\""
+		print "if [ -f /sys/devices/virtual/graphics/fbcon/cursor_blink ]; then"
+		print "  echo 0 >/sys/devices/virtual/graphics/fbcon/cursor_blink"
+		print "fi"
+		cursor++
+		next
+	}
 	$0 == "# script functions" { defer = 1 }
 	$0 == "# Do init tasks to bring up system" { defer = 0 }
+	defer && /^[ \t]+(StartProgress|StopProgress|showcursor)( |$)/ {
+		sub(/StartProgress|StopProgress|showcursor/, "bird_console &")
+	}
 	defer { body = body $0 ORS; next }
 	{ print }
 	$0 == "/bird-early.sh start" {
-		if (!length(body) || emitted++) exit 1
+		if (!length(body) || cursor != 1 || emitted++) exit 1
+		print "bird_console() {"
+		print "  command -v \"$1\" >/dev/null || " helpers
+		print "  \"$@\""
+		print "}"
 		printf "%s", body
 	}
 	END { if (emitted != 1 || defer) exit 1 }
