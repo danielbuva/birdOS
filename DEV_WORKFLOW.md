@@ -353,6 +353,11 @@ menu time gives `counter_to_usable`. The raw bounds stay in the JSON.
 
 `python3 bird-bench.py shutdown --action reboot --mode fast -n 3` measures
 the Mac interval from the SSH acknowledgement to the last USB ping reply.
+For closed-lid comparisons, add `--settle 40` to wait until each boot
+reaches 40 seconds of uptime. This also records release identity, online
+CPUs, governor and panel power before the request. The report rejects
+series with mixed power states. Check the reported state for both builds.
+USB availability alone can race the transition into fake suspend.
 The `device_checkpoint_start`, `device_checkpoint_ready` and
 `device_dispatch_ready` offsets use the handheld clock relative to the
 supervisor request. Reboot request and dispatch come from SSH output.

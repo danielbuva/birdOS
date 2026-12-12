@@ -787,6 +787,32 @@ Bird fixed shutdown save ready uptime=40.145
                      dict(reboot_output=self.REBOOT[:-1], boot_id="old-boot-id")):
             self.assertNotIn("device_dispatch_to_term", parse(self.SUPERVISOR, **args)["metrics"])
 
+    def test_settled_shutdown_records_pre_request_state_before_the_action(self):
+        state = dict(boot_id="current", kernel_release="test", release_id="v6.23",
+                     manifest_sha256="a" * 64, pre_request=dict(
+                         uptime=40.0, cpus="0", governor="powersave", bl_power="4"))
+
+        def usb(*args, script, timeout):
+            self.assertEqual(list(args), COLLECT)
+            self.assertEqual(timeout, 70)
+            compile(script, "<shutdown probe>", "exec")
+            self.assertIn("SETTLE = 40", script)
+            self.assertIn("/sys/devices/system/cpu/online", script)
+            self.assertIn("/sys/class/backlight/backlight/bl_power", script)
+            return subprocess.CompletedProcess(args, 0, stdout=json.dumps(state))
+
+        with patch.dict(BENCH["main"].__globals__, usb=usb):
+            self.assertEqual(BENCH["shutdown_origin"](40), state)
+        row = dict(state, kind="shutdown", valid=True, label="reboot-fast",
+                   metrics=dict(shutdown=620))
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertFalse(BENCH["print_report"]([("settled", [row])]))
+            other = dict(row, pre_request=dict(state["pre_request"], cpus="0-3"))
+            self.assertTrue(BENCH["print_report"]([("mixed", [row, other])]))
+        self.assertIn("online=0 governor=powersave bl_power=4", out.getvalue())
+        self.assertIn("Mixed pre-request power states", out.getvalue())
+
     def test_shutdown_report_keeps_the_mix_visible(self):
         rows = [dict(kind="shutdown", valid=True, label="reboot-fast",
                      metrics=dict(shutdown=delay, device_dispatch_ready=delay - 20),

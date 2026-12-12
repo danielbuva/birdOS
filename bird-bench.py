@@ -672,8 +672,37 @@ def shutdown_receipts(stream, clock):
     # Link loss can cut a dispatch timestamp in half. Ignore an unfinished line.
 
 
-def shutdown_sample(action, mode, timeout, watch_factory=LinkWatch, clock=time.monotonic):
-    previous = require_success(usb("ssh", f"cat {BOOT_ID}")).strip()
+def shutdown_origin(settle):
+    if settle is None:
+        return {"boot_id": require_success(usb("ssh", f"cat {BOOT_ID}")).strip()}
+    # Closed-lid boots park cores late. Use device uptime so USB reconnect
+    # jitter does not determine whether the request races fake suspend.
+    script = f"SETTLE = {settle!r}\nRELEASES_PATH = {RELEASES_PATH!r}\n" + DEVICE_IDENTITY + r'''
+import time
+import json
+
+proc = Path("/proc")
+def read(name):
+    return Path(name).read_text().strip()
+
+while True:
+    uptime = float(read("/proc/uptime").split()[0])
+    if uptime >= SETTLE:
+        break
+    time.sleep(SETTLE - uptime)
+sample = boot_identity(proc, read("/proc/sys/kernel/random/boot_id"))
+sample["pre_request"] = dict(uptime=uptime, cpus=read("/sys/devices/system/cpu/online"),
+    governor=read("/sys/devices/system/cpu/cpufreq/policy0/scaling_governor"),
+    bl_power=read("/sys/class/backlight/backlight/bl_power"))
+print(json.dumps(sample))
+'''
+    return json.loads(require_success(usb("ssh", "LC_ALL=C /usr/bin/python3 -B -",
+                                          script=script, timeout=settle + 30)))
+
+
+def shutdown_sample(action, mode, timeout, watch_factory=LinkWatch, clock=time.monotonic, *, settle=None):
+    origin = shutdown_origin(settle)
+    previous = origin["boot_id"]
     if not previous:
         raise RuntimeError("device returned an empty boot_id before shutdown")
     flag = (f"mkdir -p {ORDERED_SHUTDOWN_FLAG.rsplit('/', 1)[0]} && : >{ORDERED_SHUTDOWN_FLAG}"
@@ -735,7 +764,7 @@ def shutdown_sample(action, mode, timeout, watch_factory=LinkWatch, clock=time.m
             metrics["host_ack_to_dispatch"] = round((dispatches[0] - accepted) * 1000, 3)
             metrics["host_dispatch_to_last_reply"] = round((last_reply - dispatches[0]) * 1000, 3)
     return dict(schema_version=1, kind="shutdown", label=f"{action}-{mode}",
-                boot_id=previous, next_boot_id=new_boot, valid=not missing, missing=missing,
+                **origin, next_boot_id=new_boot, valid=not missing, missing=missing,
                 device_mode=device["device_mode"], checkpoint=device.get("checkpoint"),
                 request_output=lines, metrics=metrics,
                 host_utc=datetime.now(timezone.utc).isoformat())
@@ -809,6 +838,15 @@ def print_report(datasets, *, navigate_ms=None):
         }
         unique_boots = [sample["boot_id"] for sample in valid if sample["kind"] == "boot"
                         and sample.get("boot_id")]
+        power_states = {(state["cpus"], state["governor"], state["bl_power"])
+                        for sample in valid if (state := sample.get("pre_request"))}
+        for cpus, governor, panel in sorted(power_states):
+            print(f"  pre-request online={cpus} governor={governor} bl_power={panel}")
+        if len(power_states) > 1:
+            print("  Mixed pre-request power states. Measure settled boots in separate files.")
+            summaries.append({})
+            has_errors = True
+            continue
         mixed = len(identities) > 1
         repeated = len(unique_boots) != len(set(unique_boots))
         if mixed or repeated:
@@ -895,7 +933,7 @@ def run_collection(args):
         with path.open("a", encoding="utf-8") as output:
             for _ in range(args.n if args.command in ("boot", "shutdown") else 1):
                 if args.command == "shutdown":
-                    sample = shutdown_sample(args.action, args.mode, args.timeout)
+                    sample = shutdown_sample(args.action, args.mode, args.timeout, settle=args.settle)
                 elif args.command == "boot":
                     previous = require_success(usb("ssh", f"cat {BOOT_ID}")).strip()
                     if not previous:
@@ -956,6 +994,8 @@ def main(argv=None):
                           help="fast is the default path; ordered walks poweroff.target")
     shutdown.add_argument("--timeout", type=seconds, default=300,
                           help="wait for the next boot in seconds (default 300)")
+    shutdown.add_argument("--settle", type=seconds,
+                          help="wait for this uptime and record the pre-request power state")
     for command in (boot, single, mem, shutdown):
         command.add_argument("--out", type=Path, metavar="DIR")
     report = commands.add_parser("report", help="summarize JSONL files")
