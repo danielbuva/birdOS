@@ -3817,6 +3817,13 @@ static void restore_footer_background(int y, int height) {
     }
 }
 
+static void draw_content_background(const struct launcher_palette *palette) {
+    rectangle(MENU_LEFT, MENU_CONTENT_Y, MENU_DIVIDER_WIDTH, MENU_CONTENT_H,
+              color(55, 18, 29));
+    rectangle(MENU_ROW_LEFT, MENU_CONTENT_Y, MENU_ROW_WIDTH, MENU_CONTENT_H,
+              palette->menu_panel);
+}
+
 static void draw_static_chrome(const struct launcher_palette *palette) {
     rectangle(SIDEBAR_X + 3, SIDEBAR_Y + MENU_CONTENT_H,
               MENU_CONTENT_RIGHT - (SIDEBAR_X + 3), 3,
@@ -3826,10 +3833,7 @@ static void draw_static_chrome(const struct launcher_palette *palette) {
               palette->panel);
     rectangle(SIDEBAR_X, SIDEBAR_Y, SIDEBAR_WIDTH,
               MENU_CONTENT_H, palette->sidebar);
-    rectangle(MENU_LEFT, MENU_CONTENT_Y, MENU_CONTENT_WIDTH,
-              MENU_CONTENT_H, palette->menu_panel);
-    rectangle(MENU_LEFT, MENU_CONTENT_Y, MENU_DIVIDER_WIDTH,
-              MENU_CONTENT_H, color(55, 18, 29));
+    draw_content_background(palette);
 }
 
 static void draw_static_base(const struct launcher_palette *palette) {
@@ -3847,8 +3851,7 @@ static void draw_static_base(const struct launcher_palette *palette) {
     rectangle(0, 76, 720, 28, palette->background);
     rectangle(0, 104, 160, 288, palette->background);
     rectangle(160, 104, 32, 288, palette->sidebar);
-    rectangle(192, 104, 10, 288, color(55, 18, 29));
-    rectangle(202, 104, 358, 288, palette->menu_panel);
+    draw_content_background(palette);
     rectangle(560, 104, 160, 288, palette->background);
     rectangle(0, 392, 163, 3, palette->background);
     rectangle(163, 392, 397, 3, palette->menu_shadow);
@@ -4331,11 +4334,7 @@ static void framebuffer_noninteractive_barrier(void) {
 }
 
 static void redraw_content_region(const struct launcher_palette *palette) {
-    rectangle(MENU_LEFT, MENU_CONTENT_Y,
-              MENU_CONTENT_WIDTH, MENU_CONTENT_H,
-              palette->menu_panel);
-    rectangle(MENU_LEFT, MENU_CONTENT_Y, MENU_DIVIDER_WIDTH, MENU_CONTENT_H,
-              color(55, 18, 29));
+    draw_content_background(palette);
     draw_content(palette);
 }
 

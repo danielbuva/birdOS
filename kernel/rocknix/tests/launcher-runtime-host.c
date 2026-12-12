@@ -1703,6 +1703,13 @@ static int run_phase5_startup_tests(void) {
     memset(fake_framebuffer, 0x5a, RG34XX_FB_BYTES);
     BIRD_PROFILE_RENDER(PROFILE_RENDER_RECOVERY);
     draw_startup_base();
+#ifdef BIRD_PROFILE
+    printf("launcher profile benchmark scenario=native-startup-base "
+           "physical_bytes=%lu\n",
+           (unsigned long)bird_profile.current_physical_bytes);
+    ok &= check(bird_profile.current_physical_bytes == RG34XX_FB_BYTES,
+                "native startup base must write exactly one page");
+#endif
     ok &= check(
         framebuffer_regions_equal(fake_framebuffer,
                                   fake_framebuffer_reference,
