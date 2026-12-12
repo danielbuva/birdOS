@@ -374,8 +374,12 @@ Reset origin remains unverified until the independent comparison in Stage 12.
 Add `--clock` to `boot` or `boot-sample` to do this after collection on
 each boot. The probe must match the boot ID, release ID, manifest and
 kernel. The report uses the midpoint of the captured bounds (maximum
-window 1 ms) for `counter_minus_boottime`. Adding each boot's usable
-menu time gives `counter_to_usable`. The raw bounds stay in the JSON.
+window 1 ms) for `counter_minus_boottime`. It adds each boot's offset to
+that boot's milestones before summarizing `counter_to_usable`,
+`counter_to_storage_ready` and `counter_to_application_ready`. The
+last two are computed at report time, including for older captures.
+Each counter metric requires coverage across all valid boots in the file.
+The raw bounds stay in the JSON.
 
 ### Shutdown measurements
 

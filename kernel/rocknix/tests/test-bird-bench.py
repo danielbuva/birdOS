@@ -629,6 +629,34 @@ class TransportTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "window"):
                 BENCH["pair_boot_clock"](row, dict(clock, counter_minus_boottime_max_ns=upper))
 
+    def test_counter_readiness_pairs_each_boot_and_requires_complete_series(self):
+        rows = []
+        # Adding separate medians would give 3150 and 6450 instead.
+        for n, (offset, storage, app) in enumerate([(2000, 1200, 4500), (2100, 1000, 4250),
+                                                    (2200, 1050, 4350)]):
+            rows.append(dict(kind="boot", boot_id=str(n), valid=True, boot_clock={},
+                             metrics=dict(counter_minus_boottime=offset,
+                                          counter_to_usable=offset + 220,
+                                          storage_ready=storage, application_ready=app)))
+
+        def report():
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                self.assertFalse(BENCH["print_report"]([("series", rows)]))
+            return buffer.getvalue()
+
+        text = report()
+        self.assertIn("counter_to_storage_ready [ms] n=3 median=3200", text)
+        self.assertIn("counter_to_application_ready [ms] n=3 median=6500", text)
+        self.assertNotIn("counter_to_storage_ready", rows[0]["metrics"])
+        del rows[0]["metrics"]["application_ready"]
+        self.assertNotIn("counter_to_application_ready", report())
+        self.assertIn("counter_to_storage_ready", report())
+        del rows[0]["boot_clock"], rows[0]["metrics"]["counter_minus_boottime"]
+        del rows[0]["metrics"]["counter_to_usable"]
+        self.assertNotIn("counter_", report())
+        self.assertIn("storage_ready [ms] n=3", report())
+
     def test_init_report(self):
         cmd, status, body, prefix = self.collection("a")
         body = json.dumps(dict(json.loads(body), init_steps_ms={"release_loader": 714.9},

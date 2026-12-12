@@ -920,7 +920,16 @@ def print_report(datasets, *, navigate_ms=None):
                 print(f"  manifest_sha256={manifest}")
         metrics = {}
         for sample in valid:
-            for name, value in sample["metrics"].items():
+            values = sample["metrics"]
+            if sample["kind"] == "boot" and "counter_minus_boottime" in values:
+                # Pair each readiness event with its own offset before
+                # summarizing. This also works for earlier --clock captures.
+                offset = values["counter_minus_boottime"]
+                values = dict(values)
+                for gate in ("storage_ready", "application_ready"):
+                    if gate in values:
+                        values["counter_to_" + gate] = offset + values[gate]
+            for name, value in values.items():
                 metrics.setdefault((sample["kind"], label, name), []).append(value)
             checkpoint = sample.get("checkpoint")
             if sample["kind"] == "shutdown" and checkpoint in ("changed", "unchanged"):
@@ -949,7 +958,7 @@ def print_report(datasets, *, navigate_ms=None):
                 for name in SD_METRICS:
                     summary.pop(("boot", None, name), None)
         for key in metrics:
-            if key[2].startswith(("init_", "release_", "autostart_", "systemd_")) and len(metrics[key]) != len(valid):
+            if key[2].startswith(("init_", "release_", "autostart_", "systemd_", "counter_")) and len(metrics[key]) != len(valid):
                 summary.pop(key)
         summaries.append(summary)
         for (kind, _, name), stats in summary.items():
