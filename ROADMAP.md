@@ -2781,6 +2781,21 @@ menu is interactive before storage. The six profile writers run alongside
 D-Bus on configured cards. A queued launch requires the validated profiles.
 Measure real audio readiness separately.
 
+**Launcher handoff.** The separate panel pre-start once set brightness.
+It now only observes it. `b9b6e37` does that read in the stock supervisor
+and preserves custom units. Same `140518` base, 20 warm USB boots each
+(`9ffffacf` → `cdfc92d8`), 13 s settle. Median service start to adoption
+fell from 247 to 172 ms (95% bootstrap saving 17–100 ms), Linux start to
+adoption from 3965 to 3860 ms. All 40 adopted the original input-ready
+launcher with brightness unchanged. No clear change in first usable frame
+(205 → 206 ms) or application readiness (4100 → 4125 ms). The separate
+`Bird/dev/serial-panel` path also booted and adopted the launcher.
+
+Five additional early Reload requests per build each dispatched once.
+Median service start to dispatch fell from 210 to 139 ms, and to the
+replacement interactive frame from 270 to 213 ms. From Linux start that
+frame moved only 3925 → 3915 ms. Game output still needs a separate test.
+
 **Named audio output, 2026-12-12.** The old coordinator waited for the
 volume write because accepting Pulse connections can precede route setup.
 Three traces showed successful writes to `auto_null` 305–414 ms before
