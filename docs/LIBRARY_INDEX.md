@@ -21,7 +21,8 @@ when it differs.
 Files on the card (`BIRD-DATA`, seen as `/storage/bird-data` on device):
 
 - `Bird/state/library.catalog`: the runtime catalogue (binary, written atomically).
-- `Bird/library/index-state.json`: per-folder mtime and matching names.
+- `Bird/library/index-state.json` stores per-folder mtimes, matching names and
+  the identity of the catalogue produced from them.
 - `Bird/library/inventory.tsv`: same format as `launcher/library.inventory.tsv`.
 - `Bird/library/report.txt`: last summary, files it could not place, conflicts.
 - `Bird/library/moves.tsv`: every rename the indexer made (from, to), for undo.
@@ -46,11 +47,20 @@ already works as `ROMS/SNES`.
 
 ## Incremental updates
 
-Adding or removing a file changes its folder's mtime. The indexer stats every
-folder and lists only the ones whose mtime moved, so an unchanged library costs
-one `stat` per folder. A folder modified within 2 s of the scan is not trusted
-next time (exFAT has 10 ms timestamps, FAT 2 s). If the result's identity
-matches the catalogue already on the card, nothing is written.
+Adding or removing a file changes its folder's mtime. The indexer checks each
+content folder and re-lists only new or changed folders. It rechecks a folder
+modified within 2 s of the scan on the next run to account for filesystem
+timestamp granularity. Layout conversion still checks the two top-level folders.
+
+The old cache saved directory reads but still sorted and encoded every title
+on each boot. Now the indexer compares the complete folder set, including
+deleted folders, with the cache and checks the catalogue header and file size.
+When the folder data and catalogue identity match, it skips building paths,
+sorting titles and rendering the binary. A changed generator, a missing or
+truncated catalogue, a missing inventory, `--force` or `--header-output`
+triggers a rebuild. Use `--force` to check every catalogue byte and repair
+a damaged body even if its header looks intact. The indexer publishes the
+catalogue and inventory before updating the cache.
 
 ## Catalogue file (v1)
 

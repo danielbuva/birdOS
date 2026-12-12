@@ -35,8 +35,10 @@ import importlib.util
 import json
 import os
 import pathlib
+import struct
 import sys
 import time
+from collections.abc import Iterator
 
 HERE = pathlib.Path(__file__).resolve().parent
 
@@ -159,6 +161,9 @@ def schema_digest() -> str:
 
     material = repr(
         (
+            # Display-name and ordering rules affect the catalogue even when
+            # no folder or extension changed since the previous release.
+            hashlib.sha256(pathlib.Path(CATALOG.__file__).read_bytes()).digest(),
             [
                 (s.directory, s.name, s.extensions, s.launcher, s.core)
                 for s in CATALOG.SYSTEMS
@@ -338,10 +343,10 @@ class Scanner:
         key: str,
         extensions: tuple[str, ...],
         recursive: bool,
-    ) -> list[pathlib.Path]:
-        """Return matching files below *root* (a canonical system/kind folder)."""
+    ) -> Iterator[pathlib.Path]:
+        """Check every folder now, but construct file paths only on a rebuild."""
 
-        found: list[pathlib.Path] = []
+        found = []
         pending = [(root, key)]
         while pending:
             directory, directory_key = pending.pop()
@@ -352,7 +357,8 @@ class Scanner:
                 continue
             mtime = status.st_mtime_ns
             cached = self.old.get(directory_key)
-            if cached is not None and cached[0] == mtime and mtime is not None:
+            if (isinstance(cached, list) and len(cached) == 3 and cached[0] == mtime
+                    and isinstance(cached[1], list) and isinstance(cached[2], list)):
                 subdirectories, files = cached[1], cached[2]
                 self.reused += 1
             else:
@@ -370,25 +376,42 @@ class Scanner:
                 self.listed += 1
             trusted = mtime if self.started_ns - mtime > RACY_MTIME_NS else None
             self.new[directory_key] = [trusted, subdirectories, files]
-            found.extend(directory / name for name in files)
+            found.append((directory, files))
             if recursive:
                 for name in subdirectories:
                     pending.append((directory / name, f"{directory_key}/{name}"))
-        return found
+
+        def paths() -> Iterator[pathlib.Path]:
+            for folder, names in found:
+                self.gate.wait()
+                for name in names:
+                    yield folder / name
+
+        return paths()
 
 
-def build_model(paths: Paths, scanner: Scanner):
-    systems = []
+def scan_folders(paths: Paths, scanner: Scanner):
+    games, media = {}, {}
     for system in CATALOG.SYSTEMS:
-        root = paths.roms / system.directory
-        files = scanner.walk(
-            root,
+        games[system.directory] = scanner.walk(
+            paths.roms / system.directory,
             f"ROMS/{system.directory}",
             system.extensions,
             recursive=system.directory != "Ports",
         )
+    for kind in CATALOG.MEDIA_KINDS:
+        media[kind.directory] = scanner.walk(
+            paths.media / kind.directory, f"MEDIA/{kind.directory}", kind.extensions, True
+        )
+    return games, media
+
+
+def build_model(paths: Paths, game_files, media_files):
+    systems = []
+    for system in CATALOG.SYSTEMS:
+        root = paths.roms / system.directory
         entries = []
-        for path in files:
+        for path in game_files[system.directory]:
             relative_path = pathlib.PurePosixPath(
                 CATALOG.composed(
                     pathlib.PurePosixPath(system.directory, *path.relative_to(root).parts)
@@ -412,9 +435,8 @@ def build_model(paths: Paths, scanner: Scanner):
     categories = []
     for kind in CATALOG.MEDIA_KINDS:
         root = paths.media / kind.directory
-        files = scanner.walk(root, f"MEDIA/{kind.directory}", kind.extensions, True)
         grouped: dict[str, list] = {}
-        for path in files:
+        for path in media_files[kind.directory]:
             relative_to_kind = path.relative_to(root)
             category_name = (
                 CATALOG.display_name(pathlib.Path(relative_to_kind.parts[0]))
@@ -438,30 +460,34 @@ def build_model(paths: Paths, scanner: Scanner):
     return systems, categories
 
 
-def read_catalog_id(path: pathlib.Path) -> bytes | None:
+def read_catalog_summary(path: pathlib.Path) -> tuple[bytes, int, int, int] | None:
     try:
         with open(path, "rb") as handle:
             header = handle.read(CATALOG.CATALOG_BINARY_HEADER_BYTES)
+            size = os.fstat(handle.fileno()).st_size
     except OSError:
         return None
     if len(header) != CATALOG.CATALOG_BINARY_HEADER_BYTES or not header.startswith(
         CATALOG.CATALOG_BINARY_MAGIC
     ):
         return None
-    return CATALOG.catalog_binary_id(header)
+    version, header_bytes, total, systems, games, _, media = struct.unpack_from("<7I", header, 8)
+    if (version, header_bytes, total) != (CATALOG.CATALOG_BINARY_VERSION, len(header), size):
+        return None
+    return CATALOG.catalog_binary_id(header), systems, games, media
 
 
-def load_state(paths: Paths, force: bool) -> dict:
+def load_state(paths: Paths, force: bool, schema: str) -> dict:
     if force:
         return {}
     try:
         state = json.loads(paths.state.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    if state.get("version") != STATE_VERSION or state.get("schema") != schema_digest():
+    if (not isinstance(state, dict) or state.get("version") != STATE_VERSION
+            or state.get("schema") != schema):
         return {}
-    directories = state.get("dirs")
-    return directories if isinstance(directories, dict) else {}
+    return state if isinstance(state.get("dirs"), dict) else {}
 
 
 def append_moves(paths: Paths, moves: list[tuple[str, str]]) -> None:
@@ -544,16 +570,33 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
         if not args.dry_run:
             append_moves(paths, normalizer.moves)
 
-    scanner = Scanner(load_state(paths, args.force), gate, started_ns)
-    systems, categories = build_model(paths, scanner)
-    binary = CATALOG.render_binary(systems, categories)
-    new_id = CATALOG.catalog_binary_id(binary)
-    changed = read_catalog_id(paths.catalog) != new_id
-
-    games = sum(len(entries) for _system, entries in systems)
-    media = sum(len(category.entries) for category in categories)
+    schema = schema_digest()
+    state = load_state(paths, args.force, schema)
+    scanner = Scanner(state.get("dirs", {}), gate, started_ns)
+    sources = scan_folders(paths, scanner)
+    previous = read_catalog_summary(paths.catalog)
+    # Comparing the complete folder set also catches deleted roots. The
+    # state is committed last, so an interrupted update cannot pair old
+    # folder data with another catalogue and skip the rebuild.
+    inventory_missing = not paths.inventory.is_file()
+    if (previous and state.get("catalog_id") == previous[0].hex()
+            and scanner.new == scanner.old and not inventory_missing and not args.header_output):
+        new_id, system_count, games, media = previous
+        changed = False
+    else:
+        systems, categories = build_model(paths, *sources)
+        gate.wait()
+        binary = CATALOG.render_binary(systems, categories)
+        new_id = CATALOG.catalog_binary_id(binary)
+        changed = previous is None or previous[0] != new_id
+        if args.force and not changed:
+            # An explicit repair also catches damage beyond an intact header.
+            changed = paths.catalog.read_bytes() != binary
+        system_count = len(systems)
+        games = sum(len(entries) for _system, entries in systems)
+        media = sum(len(category.entries) for category in categories)
     summary = (
-        f"games={games} systems={len(systems)} media={media} "
+        f"games={games} systems={system_count} media={media} "
         f"catalog={'written' if changed else 'unchanged'} id={new_id.hex()} "
         f"folders_listed={scanner.listed} folders_reused={scanner.reused} "
         f"moves={len(normalizer.moves) if normalizer else 0} "
@@ -572,15 +615,19 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     gate.wait()
     if changed:
         CATALOG.write_atomic(paths.catalog, binary)
+    # A previous run could have stopped after publishing the binary, before
+    # its inventory and final state. Bring those files forward together.
+    if changed or inventory_missing or state.get("catalog_id") != new_id.hex():
         CATALOG.write_atomic(
             paths.inventory,
             CATALOG.render_inventory(systems, categories).encode("utf-8"),
         )
-    if changed or scanner.new != scanner.old:
+    if changed or scanner.new != scanner.old or state.get("catalog_id") != new_id.hex():
         CATALOG.write_atomic(
             paths.state,
             json.dumps(
-                {"version": STATE_VERSION, "schema": schema_digest(), "dirs": scanner.new},
+                {"version": STATE_VERSION, "schema": schema,
+                 "catalog_id": new_id.hex(), "dirs": scanner.new},
                 separators=(",", ":"),
                 ensure_ascii=False,
             ).encode("utf-8"),

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import json
 import os
 import pathlib
 import struct
@@ -13,6 +14,7 @@ import tempfile
 import time
 import unittest
 from contextlib import redirect_stdout
+from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 
@@ -90,14 +92,59 @@ class IndexerTests(unittest.TestCase):
     def test_unchanged_library_reuses_every_folder(self) -> None:
         touch(self.card / "ROMS/SNES/A.sfc")
         touch(self.card / "ROMS/SNES/deep/B.sfc")
+        touch(self.card / "MEDIA/LISTEN/Album/Song.mp3")
         age_tree(self.card)
-        run_index(str(self.card))
+        first = self.summary(run_index(str(self.card)))
         before = self.catalog.stat().st_mtime_ns
         age_tree(self.card)
-        second = self.summary(run_index(str(self.card)))
+        with patch.object(INDEX, "build_model", side_effect=AssertionError("rebuilt model")), \
+             patch.object(CATALOG, "render_binary", side_effect=AssertionError("rebuilt binary")), \
+             patch.object(CATALOG, "write_atomic", side_effect=AssertionError("wrote cache")):
+            second = self.summary(run_index(str(self.card)))
+        for field in ("games", "systems", "media", "id"):
+            self.assertEqual(second[field], first[field])
         self.assertEqual(second["catalog"], "unchanged")
         self.assertEqual(second["folders_listed"], "0")
         self.assertEqual(self.catalog.stat().st_mtime_ns, before)
+
+    def test_deleted_root_invalidates_reuse_without_a_relist(self) -> None:
+        game = self.card / "ROMS/GBA/A.gba"
+        touch(game)
+        touch(self.card / "ROMS/SNES/B.sfc")
+        age_tree(self.card)
+        run_index(str(self.card))
+        game.unlink()
+        game.parent.rmdir()
+        result = self.summary(run_index(str(self.card)))
+        self.assertEqual(result["folders_listed"], "0")
+        self.assertEqual(result["games"], "1")
+        self.assertEqual(result["catalog"], "written")
+
+    def test_old_state_mismatched_catalogue_and_truncation(self) -> None:
+        touch(self.card / "ROMS/SNES/A.sfc")
+        age_tree(self.card)
+        run_index(str(self.card))
+        expected = self.catalog.read_bytes()
+        state_path = self.card / "Bird/library/index-state.json"
+        state = json.loads(state_path.read_bytes())
+        del state["catalog_id"]
+        state_path.write_text(json.dumps(state))
+        inventory = self.card / "Bird/library/inventory.tsv"
+        inventory.write_text("stale inventory")
+        run_index(str(self.card))
+        self.assertIn("ROMS/SNES/A.sfc", inventory.read_text())
+        self.assertEqual(json.loads(state_path.read_bytes())["catalog_id"],
+                         CATALOG.catalog_binary_id(expected).hex())
+        for invalid in (CATALOG.render_binary([], []), expected[:128]):
+            self.catalog.write_bytes(invalid)
+            self.assertEqual(self.summary(run_index(str(self.card)))["catalog"], "written")
+            self.assertEqual(self.catalog.read_bytes(), expected)
+        inventory.unlink()
+        run_index(str(self.card))
+        self.assertIn("ROMS/SNES/A.sfc", inventory.read_text())
+        self.catalog.write_bytes(expected[:-1] + bytes([expected[-1] ^ 1]))
+        self.assertEqual(self.summary(run_index("--force", str(self.card)))["catalog"], "written")
+        self.assertEqual(self.catalog.read_bytes(), expected)
 
     def test_added_and_removed_files_are_picked_up(self) -> None:
         touch(self.card / "ROMS/SNES/A.sfc")
@@ -172,6 +219,8 @@ class IndexerTests(unittest.TestCase):
 
     def test_header_output_compiles_the_same_identity(self) -> None:
         touch(self.card / "ROMS/SNES/A.sfc")
+        age_tree(self.card)
+        run_index(str(self.card))
         header = pathlib.Path(self.temporary.name) / "catalog.h"
         run_index("--header-output", str(header), str(self.card))
         content_id = CATALOG.catalog_binary_id(self.catalog.read_bytes())
