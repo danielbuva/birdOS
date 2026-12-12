@@ -7044,14 +7044,18 @@ static int open_fixed_input_poll_fallback(void) {
  * A miss still needs the full scan AFTER registration to cover devices
  * created between the speculative open and inotify_add_watch. Leave the
  * watch armed across framebuffer setup only if still waiting for input. */
-static int preopen_fixed_input(int *watch_fd) {
-    *watch_fd = -1;
+static int preopen_fixed_input(int *pending_watch) {
+    int input_watch_fd;
+
+    *pending_watch = -1;
     if (try_fixed_input_index(PREFERRED_INPUT_EVENT) == 0) return 1;
-    *watch_fd = open_fixed_input_watch();
-    if (open_fixed_input_once() < 0) return 0;
-    if (*watch_fd >= 0) sys_close(*watch_fd);
-    *watch_fd = -1;
-    return 1;
+    input_watch_fd = open_fixed_input_watch();
+    if (open_fixed_input_once() == 0) {
+        if (input_watch_fd >= 0) sys_close(input_watch_fd);
+        return 1;
+    }
+    *pending_watch = input_watch_fd;
+    return 0;
 }
 
 static int open_fixed_input(void) {
