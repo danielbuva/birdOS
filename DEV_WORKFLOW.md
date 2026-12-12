@@ -61,6 +61,12 @@ normal development tool against that mirror, then sends only the difference
 back with `bird-card-sync.py push`. The Mac never mounts BIRD, so the macOS
 duplicate short-name defect cannot occur, and nothing needs sudo.
 
+The mirror uses Mac filesystem permissions. During the first copy to
+`dev-current`, the tool applies the mode recorded for each file and
+directory. The verifier still checks executable access and byte hashes.
+A failed local build stops before USB push. The next pull reconciles
+the mirror with the card.
+
 On the device the update is staged on BIRD under `.bird-card-incoming`, then
 renamed into place: payload first, `.complete` markers and `bird-dev` metadata
 next, the boot selector last, and removals only after the new selector is on

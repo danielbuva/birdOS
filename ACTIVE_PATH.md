@@ -808,6 +808,15 @@ published scope without rewriting shared history. The commit did not make
    storage transaction leaves the interactive early launcher in control and
    records `mount-storage-latest.log` on p6 instead of continuing into a
    partially configured stock frontend.
+
+   ROCKNIX's generic MMC rule restarts `rocknix-automount.service` when
+   udev announces an unmounted filesystem such as p5. Because essway
+   requires that unit, a late event could stop the supervisor mid-handoff.
+   For the fixed storage view the mount helper stages a comment-only
+   `/run/udev/rules.d/99-automount.rules` before switching root. This
+   shadows the vendor rule for one boot. An existing runtime rule, user
+   rule, storage service or service drop-in keeps its own behavior.
+   `fixed-storage.sh` still validates and repairs the ROM and media mounts.
 5. **Persistent launcher ownership:** after `prepare_sysroot` establishes the
    final tree, init signals the early launcher. The launcher retains exact
    storage and configuration descriptors and acknowledges them before special

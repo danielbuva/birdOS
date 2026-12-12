@@ -2785,14 +2785,32 @@ of navigation. It excludes the game's own startup.
 | --- | ---: | ---: | ---: | ---: |
 | `v6.23-20261212-023505` | 265 | 1866 | 7400 | 5135 |
 | `v6.23-20261212-030515` | 262 | 1864 | 6320 | 4058 |
+| `v6.23-20261212-034013` | 263 | 1899 | 6120 | 3859 |
 
 Use `bird-bench.py report --navigate-ms 2000` to compare paired milestones.
-Storage contributed no remaining wait. Application readiness spanned
+Storage contributed no remaining wait. Paired comparisons below use
+`023505` and `030515` to isolate the block size change. The installed
+`034013` also includes the handoff fix. Application readiness spanned
 7030–7530 ms before and 6200–6480 ms after, with no failed steps. D-Bus
 reported ready at 5799 → 4647 ms. Its own activation took 1336 → 787 ms.
 Autostart took 1610 → 1667 ms. The service durations overlap. The first
 boot after the update rebuilt the database in 2641 ms and reached the
 application contract at 8590 ms. This one-time fill is separate.
+
+**Fixed storage handoff.** An August diagnostics request was still armed
+on the test card during the first two series. It took 2.86 s after autostart on one
+boot. With that flag disarmed, three more boots on `030515` reached the
+application contract at 6350 ms median. On one of the three, the vendor
+MMC automount rule restarted storage and stopped essway while the
+supervisor was adopting the launcher. The fixed path now shadows the
+vendor rule and keeps the normal mount checks. User overrides still win.
+
+Five warm boots on `v6.23-20261212-034013` with diagnostics off had exactly
+one supervisor start and one adoption each. Medians were 263 ms usable,
+1899 ms storage and 6120 ms application (5980–6330). A selection two
+seconds after the menu still waited 3859 ms for application readiness,
+zero for storage. One first-launch check took 2488 ms to the KMS log and
+627 ms to return. State and selection were restored.
 
 - **Audio.** On two separately traced boots per image the audio step took
   1210 → 1225 ms median. The new build reaches this step earlier. Trace
@@ -2820,8 +2838,9 @@ application contract at 8590 ms. This one-time fill is separate.
   sessions on `023505` opened online and returned to the Tools row. One
   took 4.87 s with escalation after the save grace, the other 1.65 s without
   escalation. Both left the network and kiosk services inactive. Investigate
-  the long exit in 12.12 without shortening save protection. The wider
-  12.7 hardware gate stays open.
+  the long exit in 12.12 without shortening save protection. A smoke test
+  on `030515` opened online under bird-kiosk and returned in 1711 ms
+  without escalation. The wider 12.7 hardware gate stays open.
 - **Shutdown.** The USB probe now splits host time at receipt of the
   reboot dispatch line. On three fast reboots per release with both markers,
   median acknowledgement to dispatch was 131 → 59 ms and dispatch to last
