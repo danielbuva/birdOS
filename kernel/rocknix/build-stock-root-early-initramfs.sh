@@ -241,7 +241,7 @@ CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
 	sh "$ROOT/kernel/rocknix/build-bird-local-binary.sh" \
 	--build early-launcher --object "$OBJECT" --output "$LAUNCHER"
 
-for WORKER in bird-early-fifo bird-card-keys bird-fat-check bird-sha256; do
+for WORKER in bird-early-fifo bird-card-keys bird-fat-check bird-sha256 bird-wait-tf1; do
 	CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
 		sh "$ROOT/kernel/rocknix/build-bird-local-binary.sh" \
 		--build "$WORKER" --object "$WORK/$WORKER.o" \
@@ -278,7 +278,8 @@ awk '
 		print
 		print "  BIRD_BOOT_TYPE="
 		print "  if [ \"$boot\" = LABEL=BIRD ] && [ \"$disk\" = FILE=BIRD-STORAGE ] &&"
-		print "     [ \"$RUN_FSCK_DISKS\" = \" LABEL=BIRD\" ] && [ -b /dev/mmcblk0p1 ] &&"
+		print "     [ \"$RUN_FSCK_DISKS\" = \" LABEL=BIRD\" ] &&"
+		print "     { [ -b /dev/mmcblk0p1 ] || { /opt/bird/bird-wait-tf1 || :; [ -b /dev/mmcblk0p1 ]; }; } &&"
 		print "     BIRD_LABEL=$(/usr/sbin/blkid -p -n vfat -s LABEL -o value /dev/mmcblk0p1 2>/dev/null) &&"
 		print "     [ \"$BIRD_LABEL\" = BIRD ]; then"
 		print "    boot=/dev/mmcblk0p1"
@@ -580,6 +581,8 @@ cmp "$PAYLOAD/opt/bird/bird-fat-check" "$VERIFY/opt/bird/bird-fat-check" || \
 	fail 'verified card file-name check changed'
 cmp "$PAYLOAD/opt/bird/bird-sha256" "$VERIFY/opt/bird/bird-sha256" || \
 	fail 'verified batch SHA-256 helper changed'
+cmp "$PAYLOAD/opt/bird/bird-wait-tf1" "$VERIFY/opt/bird/bird-wait-tf1" || \
+	fail 'verified TF1 wait helper changed'
 cmp "$LAUNCHER" "$VERIFY/opt/bird/bird-launcher" || \
 	fail 'verified early launcher changed'
 if [ "$EARLY_STATIC_ASSET_BYTES" -eq 852848 ]; then

@@ -61,6 +61,19 @@ done
 "$B" mount -t vfat /dev/loop1 /tmp/seed
 "$B" cp -r /seed/. /tmp/seed/
 "$B" umount /tmp/seed
+if [ -x /opt/bird/bird-wait-tf1 ]; then
+    # Exercise the helper both sides of the watch setup race. Unrelated
+    # events alone must not signal readiness or keep the helper alive.
+    /opt/bird/bird-wait-tf1
+    "$B" rm /dev/mmcblk0p1
+    if /opt/bird/bird-wait-tf1; then exit 1; fi
+    (
+        "$B" usleep 2000
+        : >/dev/unrelated
+        "$B" usleep 3000
+        "$B" ln -s /dev/loop1 /dev/mmcblk0p1
+    ) &
+fi
 read -r _ _ before _ </sys/block/loop1/stat
 check_disks
 [ "$FSCK_RET" = 0 ]

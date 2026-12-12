@@ -231,7 +231,8 @@ printf '/dev/loop1 sysroot/storage ext4 rw 0 0\n/dev/mmcblk0p1 sysroot/flash vfa
 
 # Run the production disk selection against a fake block device and blkid.
 sed -n '/^check_disks() {/,/^}/p' "$PAYLOAD/init" |
-    sed -e 's|\[ -b /dev/mmcblk0p1 \]|[ "$PRESENT" = yes ]|' \
+    sed -e 's|\[ -b /dev/mmcblk0p1 \]|[ "$PRESENT" = yes ]|g' \
+        -e 's|/opt/bird/bird-wait-tf1|wait_mock|' \
         -e 's|/proc/mounts|"$PAYLOAD/mount-table"|' \
         -e 's|\[ -x /usr/sbin/fsck.vfat \]|[ "$CHECKER" = yes ]|' \
         -e 's|/usr/sbin/fsck.vfat |run_fat |' -e 's|/usr/sbin/fsck |run_stock |' \
@@ -246,6 +247,7 @@ sysfs /sys sysfs rw 0 0
 tmpfs /run tmpfs rw 0 0
 EOF
 CHECKER=yes
+wait_mock() { WAITED=yes; PRESENT=${ARRIVAL:-no}; return 1; }
 run_fat() { echo "fat $*"; return "${FAT_STATUS:-0}"; }
 run_stock() { echo "stock $*"; }
 identify() {
@@ -255,9 +257,11 @@ identify() {
 }
 fsck_mock() { echo "$1" >"$PAYLOAD/target"; }
 check_target() {
+    WAITED=no
     PRESENT=$1 LABEL=$2 STATUS=$3 boot=LABEL=BIRD disk=$4 RUN_FSCK_DISKS=$5
     : >"$PAYLOAD/identify"
     check_disks
+    [ "$WAITED" = "${EXPECT_WAIT:-no}" ] || fail "TF1 wait $WAITED, expected ${EXPECT_WAIT:-no} for $*"
     [ "$(cat "$PAYLOAD/target")" = "$6" ] && [ "$boot" = "$7" ] &&
         [ "$BIRD_BOOT_TYPE" = "$8" ] || fail 'unexpected fsck or flash target'
     [ "$(cat "$PAYLOAD/identify")" = "$9" ] || fail 'unexpected partition probe'
@@ -272,14 +276,17 @@ fixed='-p -n vfat -s LABEL -o value /dev/mmcblk0p1'
 check_target yes BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' /dev/mmcblk0p1' /dev/mmcblk0p1 vfat "$fixed"
 check_target yes OTHER 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' LABEL=BIRD' LABEL=BIRD '' "$fixed"
 check_target yes BIRD 2 FILE=BIRD-STORAGE ' LABEL=BIRD' ' LABEL=BIRD' LABEL=BIRD '' "$fixed"
-check_target no BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' LABEL=BIRD' LABEL=BIRD '' ''
+(EXPECT_WAIT=yes check_target no BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' LABEL=BIRD' LABEL=BIRD '' '')
+(EXPECT_WAIT=yes ARRIVAL=yes check_target no BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' /dev/mmcblk0p1' /dev/mmcblk0p1 vfat "$fixed")
+(EXPECT_WAIT=yes ARRIVAL=yes check_target no OTHER 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' LABEL=BIRD' LABEL=BIRD '' "$fixed")
+check_target no BIRD 0 LABEL=DATA ' LABEL=BIRD LABEL=DATA' ' LABEL=BIRD LABEL=DATA' LABEL=BIRD '' ''
 check_target yes BIRD 0 LABEL=DATA ' LABEL=BIRD LABEL=DATA' ' LABEL=BIRD LABEL=DATA' LABEL=BIRD '' ''
 check_target yes BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD /dev/x' ' LABEL=BIRD /dev/x' LABEL=BIRD '' ''
 set +e
-FAT_STATUS=4 check_target yes BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' /dev/mmcblk0p1' /dev/mmcblk0p1 vfat "$fixed"
+(FAT_STATUS=4 check_target yes BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' /dev/mmcblk0p1' /dev/mmcblk0p1 vfat "$fixed")
 set -e
 EXPECT_DIRECT=no
-CHECKER=no check_target yes BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' /dev/mmcblk0p1' /dev/mmcblk0p1 vfat "$fixed"
+(CHECKER=no check_target yes BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' /dev/mmcblk0p1' /dev/mmcblk0p1 vfat "$fixed")
 echo '/dev/disk/by-label/BIRD /other vfat ro 0 0' >>"$PAYLOAD/mount-table"
 check_target yes BIRD 0 FILE=BIRD-STORAGE ' LABEL=BIRD' ' /dev/mmcblk0p1' /dev/mmcblk0p1 vfat "$fixed"
 : >"$PAYLOAD/mount-table"
