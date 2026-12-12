@@ -101,7 +101,10 @@ def uptime_after(path, pattern, start, end):
     # Shared helper/supervisor logs may contain older or newer sessions.
     # /proc/uptime rounds down to centiseconds.
     found = re.findall(pattern + r".*?uptime=([0-9]+[.][0-9]+)", text)
-    points = [float(t) for t in found if start - 0.01 <= float(t) <= end]
+    # A helper starting within the chord's own clock tick can otherwise
+    # appear to start before the chord. Report the lower bound of the
+    # overlapping interval, preserving ambiguity detection for repeated logs.
+    points = [max(start, float(t)) for t in found if start - 0.01 < float(t) <= end]
     return points[0] if len(points) == 1 else None
 
 

@@ -58,6 +58,9 @@ class ReturnTests(unittest.TestCase):
             self.assertEqual(device["uptime_after"](log, "stage", 3.0, 4.0), 3.25)
             self.assertIsNone(device["uptime_after"](log, "stage", 2.0, 2.5))
             self.assertIsNone(device["uptime_after"](log, "stage", 0.5, 4.0))
+            self.assertEqual(device["uptime_after"](log, "stage", 3.253, 4.0), 3.253)
+            self.assertIsNone(device["uptime_after"](log, "stage", 3.261, 4.0))
+            self.assertIsNone(device["uptime_after"](log, "stage", 3.253, 8.5))
 
     def test_run_summarizes_each_step(self):
         with tempfile.TemporaryDirectory() as tmp:

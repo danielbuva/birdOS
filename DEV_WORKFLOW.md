@@ -332,7 +332,9 @@ For a separate helper-to-menu series, `--auto-exit 8` requests exit eight
 seconds after the session is detected. Keep these samples separate from
 physical chord timings. Automatic exit checks the original session token
 again under the content lock. Samples use the runner's own log, with
-the menu marker measured independently. Missing menu results make the
+the menu marker measured independently. Log timestamps have 10 ms resolution.
+A step in the same tick as the exit request has a lower bound of 0 ms.
+Missing menu results make the
 command fail. Compare one provider, core and scenario per directory.
 
 ## Commands
