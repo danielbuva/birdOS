@@ -2812,16 +2812,47 @@ seconds after the menu still waited 3859 ms for application readiness,
 zero for storage. One first-launch check took 2488 ms to the KMS log and
 627 ms to return. State and selection were restored.
 
-- **Audio.** On two separately traced boots per image the audio step took
-  1210 → 1225 ms median. The new build reaches this step earlier. Trace
-  default sink publication and routing next. Keep the failure-only volume
-  retry and leave RetroArch prewarm off.
-- **Power to menu.** [Lean initramfs](kernel/rocknix/trim/README.md) saved
-  408,412 LZ4 bytes in two host trials. [Quiet SPL and BL31](kernel/uboot-fast/README.md)
-  rebuilt reproducibly with one-copy handoff and detected DRAM caching.
-  Both experiments remain outside release pins. Validate each independently
-  on hardware with a verified backup and recovery available. The pre-Linux
-  counter origin still needs calibration against a cold power-on.
+**Next hardware gate.** USB did not return after ejecting the staged
+`041322` release. Its boot prefix matched the preflight capture, and the
+installed 1 MiB bootloader matched the recovery copy before staging.
+The bootloader was untouched. Check the display, card update log and
+active release first. Activation and cause are unknown. Tier 1 release
+pins are back on the kernel and SYSTEM tested in `034013`. This source
+change does not switch the card. The smaller kernel and new SYSTEM
+remain separate candidates.
+
+**Audio and services.** WirePlumber's first codec probe paused 786 ms
+on one debug boot. The driver waits 700 ms at speaker power-up. On
+configured cards `bird-codec.service` now opens the fixed PCM with empty
+input while other services start. WirePlumber retains routing and the
+volume retry is unchanged. Confirm audible output and jack transitions.
+Leave RetroArch prewarm off.
+
+Before staging, temporary units on `034013` gave these warm medians in
+ms. Trial rows include step tracing. The control is a fresh untraced
+series. The wait starts two seconds after the interactive menu.
+
+| Setup | Boots | Usable | Storage | hwdb | Application | Wait |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Control | 5 | 263 | 1894 | 744 | 6220 | 3958 |
+| Early codec | 2 | 263 | 1895 | 772 | 5430 | 3168 |
+| Early codec + early D-Bus | 3 | 265 | 1890 | 818 | 5520 | 3256 |
+| Early codec + smaller hwdb | 3 | 265 | 1907 | 645 | 5370 | 3105 |
+
+The audio step took 280 ms with the early open, compared with 1220 ms
+on the debug boot. The live unmuted volume matched the saved 20%.
+Earlier D-Bus startup delayed application readiness and was removed. Excluding four
+PCI, ACPI and FireWire tables reduced the compressed database from
+2,246,296 to 1,404,201 bytes. Two new SYSTEM builds matched, with only
+those four files removed. Repeat on the packaged image before promotion.
+
+- **Power to menu.** The [smaller embedded archive](kernel/rocknix/trim/README.md)
+  saved 412,102 compressed bytes in two matching source builds. It passed
+  a QEMU userspace smoke test. The five control boots above measured
+  a 2144 ms counter offset and 2413 ms counter-to-usable median using
+  `bird-bench.py boot --clock`. The origin is uncalibrated. No device
+  speedup is established. Keep [quiet SPL and BL31](kernel/uboot-fast/README.md)
+  outside release pins.
 - **Storage.** Release loading still takes about 650 ms and the filesystem
   check about 440 ms. Measure one-pass release verification. Retain live SD
   initialization, filesystem and digest checks.
@@ -2841,14 +2872,13 @@ zero for storage. One first-launch check took 2488 ms to the KMS log and
   the long exit in 12.12 without shortening save protection. A smoke test
   on `030515` opened online under bird-kiosk and returned in 1711 ms
   without escalation. The wider 12.7 hardware gate stays open.
-- **Shutdown.** The USB probe now splits host time at receipt of the
-  reboot dispatch line. On three fast reboots per release with both markers,
-  median acknowledgement to dispatch was 131 → 59 ms and dispatch to last
-  USB reply was 822 → 734 ms. The changed/unchanged save mix differed.
-  A separate 345 ms endpoint lacked both dispatch and checkpoint evidence.
-  Most of the observed interval follows dispatch. Attribute final process
-  teardown, sync and unmount before changing the durable save path. USB
-  silence cannot establish physical power loss.
+- **Shutdown.** On `034013`, three fast reboots reached the supervisor's
+  TERM handler 460–980 ms after dispatch. Four separate settled runs
+  with three cores parked took 200–330 ms. Two of those ran `sync`
+  before timing, costing 130–140 ms outside the measured interval.
+  Save state also differed. Keep durable saves and sync unchanged.
+  Compare matched checkpoints with `shutdown --settle 40` and verify
+  actual power loss separately from the last USB reply.
 - **Input.** Screen leading-edge debounce for false presses and releases.
 
 ## Candidate report gate
