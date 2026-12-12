@@ -97,7 +97,8 @@ import sys
 source = pathlib.Path(sys.argv[1]).read_text()
 watchdog = source.index('/bird-early.sh watchdog >/dev/null 2>&1 &')
 launcher = source.index('"$LAUNCHER" >>"$LOG" 2>&1 &')
-assert watchdog < launcher
+assert watchdog < launcher < source.index('\nesac\n') < source.index('log_leds()')
+assert '\n\t\texit\n' in source[launcher:source.index('\nesac\n')]
 assert 'storage-anchor-ready >"$WATCHDOG_DISARM"' in source
 assert 'status=fatal reason=storage-readiness-timeout' in source
 assert 'launcher_exit=detected' not in source
@@ -654,6 +655,7 @@ sed \
 	-e 's#^LOG=.*#LOG=$WATCHDOG_EARLY_LOG#' \
 	-e 's#^WATCHDOG_SECONDS=.*#WATCHDOG_SECONDS=0#' \
 	-e 's#^WATCHDOG_PERSIST_DELAY=.*#WATCHDOG_PERSIST_DELAY=0#' \
+	-e 's#/proc/sys/kernel/random/boot_id#"$WATCHDOG_RUN/boot-id"#g' \
 	-e 's#/sysroot/storage/bird-data#$WATCHDOG_DATA#g' \
 	-e 's#/storage/bird-data#$WATCHDOG_DATA#g' \
 	-e 's#/run/bird-data#$WATCHDOG_DATA#g' \
@@ -684,12 +686,14 @@ export WATCHDOG_RUN WATCHDOG_DATA WATCHDOG_FLASH WATCHDOG_LED \
 /bin/mkdir -p "$WATCHDOG_RUN" "$WATCHDOG_DATA/Bird/log" "$WATCHDOG_FLASH"
 printf '%s\n' 'mock early launcher failure' >"$WATCHDOG_EARLY_LOG"
 printf '%s\n' 'fixture-ready' >"$WATCHDOG_RUN/readiness-fixture"
+printf '%s\n' '01234567-89ab-cdef-0123-456789abcdef' >"$WATCHDOG_RUN/boot-id"
 : >"$WATCHDOG_EVENTS"
 "$WATCHDOG_SCRIPT" watchdog
 WATCHDOG_LOG=$(find "$WATCHDOG_DATA/Bird/log" -type f \
 	-name 'boot-watchdog-*.log' -print)
 [ "$(printf '%s\n' "$WATCHDOG_LOG" | wc -l | tr -d ' ')" -eq 1 ]
 grep -Fqx 'schema=bird-early-storage-watchdog-v1' "$WATCHDOG_LOG"
+grep -Fqx 'boot_id=01234567-89ab-cdef-0123-456789abcdef' "$WATCHDOG_LOG"
 grep -Fqx 'status=fatal reason=storage-readiness-timeout' "$WATCHDOG_LOG"
 grep -Fqx 'section=mounts' "$WATCHDOG_LOG"
 grep -Fqx 'section=mount-storage' "$WATCHDOG_LOG"
@@ -711,6 +715,7 @@ fi
 
 /bin/rm -rf "$WATCHDOG_DATA"
 /bin/rm -f "$WATCHDOG_RUN/boot-watchdog-disarmed"
+printf '%s\n' 'bad/id' >"$WATCHDOG_RUN/boot-id"
 : >"$WATCHDOG_EVENTS"
 "$WATCHDOG_SCRIPT" watchdog
 grep -Fqx 'schema=bird-early-storage-watchdog-v1' \
@@ -718,6 +723,7 @@ grep -Fqx 'schema=bird-early-storage-watchdog-v1' \
 grep -Fqx 'status=fatal reason=storage-readiness-timeout' \
 	"$WATCHDOG_FLASH/bird-watchdog-failure.txt"
 grep -Fqx 'section=kernel' "$WATCHDOG_FLASH/bird-watchdog-failure.txt"
+grep -Fqx 'boot_id=unknown' "$WATCHDOG_FLASH/bird-watchdog-failure.txt"
 grep -Fqx 'poweroff:-f' "$WATCHDOG_EVENTS"
 
 printf '%s\n' 'stock-root mount-storage topology tests: PASS'

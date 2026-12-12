@@ -68,6 +68,8 @@ done
 for dir in /tmp /update /sysroot /storage /flash; do [ -d "$dir" ]; done
 [ -p /run/bird/bird-storage-ready ]
 [ -s /run/bird/boot-watchdog.pid ]
+read -r boot_id </proc/sys/kernel/random/boot_id
+"$B" grep -Fxq "boot_id=$boot_id" "/run/bird/boot-watchdog-$boot_id.log"
 [ -s /run/bird/initramfs-launcher.pid ]
 [ "$(cat /test-panel/brightness)" = 250 ]
 [ "$(cat /test-panel/bl_power)" = 0 ]
@@ -158,6 +160,7 @@ def make_overlay(root):
         b"/sys/bus/platform/drivers/rocknix-singleadc-joypad", b"/test-pad")
     launcher = b"""#!/usr/bin/sh
 [ -p /run/bird/bird-storage-ready ] || exit 1
+[ -s /run/bird/boot-watchdog.pid ] || exit 1
 echo "$$" >/run/bird/started
 """
     data = bytearray(gzip.decompress(overlay.read_bytes()))

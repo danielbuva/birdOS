@@ -17,19 +17,6 @@ WATCHDOG_PID_FILE=$RUN/boot-watchdog.pid
 WATCHDOG_SECONDS=30
 WATCHDOG_PERSIST_DELAY=5
 
-log_leds() {
-	STAGE=$1
-	for NAME in green:power red:status; do
-		LED=/sys/class/leds/$NAME
-		printf 'early_led stage=%s name=%s brightness=' "$STAGE" "$NAME"
-		if [ -r "$LED/brightness" ]; then
-			$BUSYBOX cat "$LED/brightness"
-		else
-			printf '%s\n' missing
-		fi
-	done
-}
-
 set_early_brightness() {
 	IFS= read -r MAX <"$BACKLIGHT/max_brightness"
 	RAW=$(((10 * MAX + 50) / 100))
@@ -94,10 +81,29 @@ case "${1:-}" in
 		printf '%s\n' "$!" >"$WATCHDOG_PID_FILE"
 		"$LAUNCHER" >>"$LOG" 2>&1 &
 		printf '%s\n' "$!" >"$PID_FILE"
+		exit
 		;;
+esac
+
+# Keep the launch case separate so ash can dispatch Bird before parsing
+# diagnostics, watchdog capture and root handoff.
+log_leds() {
+	STAGE=$1
+	for NAME in green:power red:status; do
+		LED=/sys/class/leds/$NAME
+		printf 'early_led stage=%s name=%s brightness=' "$STAGE" "$NAME"
+		if [ -r "$LED/brightness" ]; then
+			$BUSYBOX cat "$LED/brightness"
+		else
+			printf '%s\n' missing
+		fi
+	done
+}
+
+case "${1:-}" in
 	watchdog)
-		WATCHDOG_BOOT_ID=$($BUSYBOX cat /proc/sys/kernel/random/boot_id \
-			2>/dev/null || printf unknown)
+		IFS= read -r WATCHDOG_BOOT_ID 2>/dev/null </proc/sys/kernel/random/boot_id ||
+			WATCHDOG_BOOT_ID=unknown
 		case "$WATCHDOG_BOOT_ID" in
 			*[!0-9a-f-]*|'') WATCHDOG_BOOT_ID=unknown ;;
 		esac
