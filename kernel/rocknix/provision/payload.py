@@ -12,8 +12,9 @@ from layout import STORAGE
 
 ROOT = Path(__file__).resolve().parents[3]
 ROCK = ROOT / "kernel/rocknix"
+RUNEMU_SHA = "9d654a46b310045788808700597e9c00d99ca5730ed0ca95e426e02c33fc30f5"
 sys.path.insert(0, str(ROCK))
-from storage_seed import digest, ENV
+from storage_seed import digest, ENV, TREE
 
 
 def run(*cmd, **kwargs):
@@ -36,6 +37,42 @@ def recovery_only(overlay):
         raise ValueError("unexpected card recovery path")
     for name in ("bird-card-update.sh", "bird-card-apply.sh"):
         (overlay/name).unlink()
+
+
+def profile_wrapper(card, rows, source=TREE/"usr/bin/runemu.sh"):
+    """Keep full-wrapper settings while sharing the direct path's save policy."""
+    if source.is_symlink() or digest(source) != RUNEMU_SHA:
+        raise ValueError("unexpected ROCKNIX wrapper")
+    runner = card/"bird/run-content.sh"
+    policy, = re.findall(r"^retroarch_save_profile\(\) \{\n.*?^\}", runner.read_text(), re.M | re.S)
+    name = "bird/runemu-profile.sh"
+    wrapper = card/name
+    if wrapper.exists():
+        raise ValueError("duplicate profile wrapper")
+    shutil.copyfile(source, wrapper)
+    # The local bash 3 syntax checker predates the combined append operator.
+    change(wrapper, '&>>${OUTPUT_LOG}', '>>"$OUTPUT_LOG" 2>&1', 2)
+    # The vendor wrapper discards adjacent NVRAM on one platform.
+    change(wrapper, "rm ${ROMNAME}.nvmem*", ": # retain existing NVRAM")
+    change(wrapper, '>${SET_SETTINGS_TMP})', '>${SET_SETTINGS_TMP}) || exit 1')
+    marker = "    ### Enable RetroArch Network Control"
+    change(wrapper, marker, policy + """
+    RAD_DATA=/storage/bird-data
+    RAD_ROM=$ROMNAME
+    RAD_CORE=$CORE
+    RAD_SOURCE=$RETROARCH_APPEND_CONFIG
+    RAD_APPEND=$RETROARCH_APPEND_CONFIG.bird
+    retroarch_save_profile && mv -f "$RAD_APPEND" "$RAD_SOURCE" || exit 1
+
+""" + marker)
+    change(runner, '[ "$RESULT" -ne 64 ] || exec /usr/bin/runemu.sh', '''[ "$RESULT" -eq 64 ] || exit "$RESULT"
+    if [ -f "$RAD_ROOT/storage/bird-data/Bird/state/save-profile" ]; then
+        exec /bin/bash "$RAD_ROOT/flash/bird/runemu-profile.sh" "$4" "-P$2" "--core=$3" --emulator=retroarch --controllers=""
+    fi
+    exec /usr/bin/runemu.sh''')
+    for path in (runner, wrapper):
+        run("bash", "-n", path)
+    rows.append(["file", name, "755", str(wrapper.stat().st_size), digest(wrapper)])
 
 
 def prepare(build, system, seed, work, parts, *, alternate=False, providers=None):
@@ -66,6 +103,8 @@ def prepare(build, system, seed, work, parts, *, alternate=False, providers=None
     for name, src in files.items():
         (card/name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, card/name)
+    if "ROOTFS" not in parts:
+        profile_wrapper(card, rows)
     if providers is not None:
         if "SYSTEM" in parts or "ROOTFS" in parts:
             raise ValueError("provider trial requires layout A")

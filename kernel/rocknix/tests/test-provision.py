@@ -2,16 +2,19 @@
 """Decode actual MBR/EBR bytes, independently of the table generator."""
 import hashlib
 import io
+import os
+import shutil
 import struct
 import subprocess
 import tempfile
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
 import components
 from layout import geometry, tables, MIB
-from payload import recovery_only, ROCK
+from payload import recovery_only, ROCK, profile_wrapper, digest
 from slot_trial import transfer, slot
 
 
@@ -99,6 +102,55 @@ with tempfile.TemporaryDirectory() as temp:
     apply = mode[mode.index("apply_update() {"):mode.index("serve_card() {")]
     subprocess.run(["sh", "-ec", apply+'\nUPDATE="$1/bird-card-update.sh"; apply_update',
                     "test", overlay], check=True)
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    card = root/"flash"
+    (card/"bird").mkdir(parents=True)
+    runner = card/"bird/run-content.sh"
+    shutil.copyfile(ROCK/"stock-root/run-content.sh", runner)
+    source = root/"runemu.sh"
+    source.write_text(r'''#!/bin/bash
+ROMNAME=$1
+CORE=gambatte
+RETROARCH_APPEND_CONFIG=$BIRD_RETROARCH_ROOT/append
+SET_SETTINGS_TMP=/dev/null
+if false; then
+    rm ${ROMNAME}.nvmem*
+    echo unused &>>${OUTPUT_LOG}
+    echo unused &>>${OUTPUT_LOG}
+fi
+printf '%s\n' 'menu_driver = "rgui"' 'savestate_directory = "old"' >"$RETROARCH_APPEND_CONFIG"
+(true >${SET_SETTINGS_TMP})
+    ### Enable RetroArch Network Control
+''')
+    rows = []
+    try:
+        profile_wrapper(card, rows, source)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("unverified vendor wrapper")
+    with patch("payload.RUNEMU_SHA", digest(source)):
+        profile_wrapper(card, rows, source)
+    wrapper = card/"bird/runemu-profile.sh"
+    assert rows[0][-1] == digest(wrapper) and 'rm ${ROMNAME}' not in wrapper.read_text()
+    wrapper.write_text(wrapper.read_text().replace("RAD_DATA=/storage", "RAD_DATA=$BIRD_RETROARCH_ROOT/storage"))
+    data = root/"storage/bird-data"
+    marker = data/"Bird/state/save-profile"
+    marker.parent.mkdir(parents=True)
+    marker.write_text("bird-saves-v1\n")
+    game = "GB/A & B/Name.gb"
+    # No system.cfg, so the real direct runner must hand off to the wrapper.
+    cmd = ["bash", runner, "--retroarch", "gb", "gambatte", "/storage/roms/"+game]
+    env = dict(os.environ, BIRD_RETROARCH_ROOT=str(root))
+    subprocess.run(cmd, env=env, check=True)
+    cfg = (root/"append").read_text()
+    assert 'menu_driver = "rgui"' in cfg and '"old"' not in cfg
+    for key, path in (("savefile", data/"Saves"/game), ("savestate", data/"States/gambatte"/game)):
+        assert path.is_dir() and f'{key}_directory = "{path}"' in cfg
+    marker.write_text("future\n")
+    assert subprocess.run(cmd, env=env).returncode != 0
 
 # Verify the generated dispatcher and exact mount flags, using a regular
 # directory as the mount double. No privileges, image, or loopback needed.

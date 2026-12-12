@@ -42,6 +42,35 @@ retroarch_fingerprint() {
 	' "$@" - <<<"$RAD_SETTINGS" | sha256sum
 }
 
+# The fresh card builder also includes this function in its copy of
+# ROCKNIX's full wrapper, immediately after setsettings creates the config.
+retroarch_save_profile() {
+	[ "$(<"$RAD_DATA/Bird/state/save-profile")" = bird-saves-v1 ] || return 1
+	[[ $RAD_ROM == /storage/roms/*/* ]] || return 1
+	[[ $RAD_CORE =~ ^[a-zA-Z0-9_]+$ ]] || return 1
+	RAD_TITLE=${RAD_ROM#/storage/roms/}
+	case "/$RAD_TITLE/" in
+		*'//'*|*'/../'*|*'/./'*|*'"'*|*'\'*|*[[:cntrl:]]*) return 1 ;;
+	esac
+	RAD_SAVE=$RAD_DATA/Saves/$RAD_TITLE
+	RAD_STATE=$RAD_DATA/States/$RAD_CORE/$RAD_TITLE
+	if [ ! -d "$RAD_SAVE" ] || [ ! -d "$RAD_STATE" ]; then
+		mkdir -p "$RAD_SAVE" "$RAD_STATE" || return 1
+	fi
+	# Reuse the existing per-launch copy. Exclude conflicting provider
+	# keys even on a cache hit from an earlier version.
+	{
+		while IFS= read -r RAD_LINE || [ -n "$RAD_LINE" ]; do
+			case "$RAD_LINE" in
+				savestate_directory\ *|savefile_directory\ *|savefiles_in_content_dir\ *|savestates_in_content_dir\ *) continue ;;
+			esac
+			printf '%s\n' "$RAD_LINE" || return 1
+		done <"$RAD_SOURCE" || return 1
+		printf '%s\n' 'savefiles_in_content_dir = "false"' 'savestates_in_content_dir = "false"' &&
+			printf 'savefile_directory = "%s"\nsavestate_directory = "%s"\n' "$RAD_SAVE" "$RAD_STATE"
+	} >"$RAD_APPEND" || return 1
+}
+
 # Run one RetroArch game without ROCKNIX's runemu.sh. That wrapper spends about
 # 1.4 s per launch, mostly asking setsettings.sh for some forty settings that
 # only change when its inputs do. Its output is kept per platform and core, and
@@ -118,29 +147,8 @@ retroarch_direct() {
 	# Keep title paths out of the shared tuple cache and legacy profiles.
 	RAD_DATA=$RAD_ROOT/storage/bird-data
 	if [ -f "$RAD_DATA/Bird/state/save-profile" ]; then
-		[ "$(<"$RAD_DATA/Bird/state/save-profile")" = bird-saves-v1 ] || return 1
-		[[ $RAD_ROM == /storage/roms/*/* ]] || return 1
-		RAD_TITLE=${RAD_ROM#/storage/roms/}
-		case "/$RAD_TITLE/" in
-			*'//'*|*'/../'*|*'/./'*|*'"'*|*'\'*|*[[:cntrl:]]*) return 1 ;;
-		esac
-		RAD_SAVE=$RAD_DATA/Saves/$RAD_TITLE
-		RAD_STATE=$RAD_DATA/States/$RAD_CORE/$RAD_TITLE
-		if [ ! -d "$RAD_SAVE" ] || [ ! -d "$RAD_STATE" ]; then
-			mkdir -p "$RAD_SAVE" "$RAD_STATE" || return 1
-		fi
-		# Reuse the existing per-launch copy. Exclude conflicting provider
-		# keys even on a cache hit from an earlier version.
-		{
-			while IFS= read -r RAD_LINE || [ -n "$RAD_LINE" ]; do
-				case "$RAD_LINE" in
-					savestate_directory\ *|savefile_directory\ *|savefiles_in_content_dir\ *|savestates_in_content_dir\ *) continue ;;
-				esac
-				printf '%s\n' "$RAD_LINE" || return 1
-			done <"$RAD_KEY.cfg" || return 1
-			printf '%s\n' 'savefiles_in_content_dir = "false"' 'savestates_in_content_dir = "false"' &&
-				printf 'savefile_directory = "%s"\nsavestate_directory = "%s"\n' "$RAD_SAVE" "$RAD_STATE"
-		} >"$RAD_APPEND" || return 1
+		RAD_SOURCE=$RAD_KEY.cfg
+		retroarch_save_profile || return 1
 	else
 		cp -f "$RAD_KEY.cfg" "$RAD_APPEND" || return 64
 	fi

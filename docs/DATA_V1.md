@@ -14,7 +14,7 @@ configuration parser is involved.
 | Saves/<ROM-relative path>/ | User SRAM and related files. The final directory includes the ROM extension. Share only across providers with a compatible format. |
 | States/<core>/<ROM-relative path>/ | User snapshots. Never implicitly import into another core or an incompatible serialization version. Keep old files on core removal. |
 | ROMS/screenshots/ | User captures. The fixed RetroArch default points here. |
-| Bird/state/save-profile | Exact bird-saves-v1 line on new media opts the direct RetroArch path into Saves and States. Absent means preserve the legacy path, unknown version stops that launch. |
+| Bird/state/save-profile | The bird-saves-v1 line on new media opts RetroArch into Saves and States. Absent means preserve the legacy path, unknown version stops that launch. |
 | Bird/state/favorites.txt and recent.txt | UTF-8 absolute application paths, one per line. Recent is one entry. Match the full path. Preserve unavailable Favorites when editing. |
 | Bird/state/battery-policy | User power preferences in their existing provider format. Keep separate from live capacity and unit calibration. |
 | Bird/state/library.catalog and Bird/library/ | Derived catalog v1 and index-state.json v1. A schema, generator or identity mismatch triggers rebuild in the background. Preserve moves.tsv and keep-layout. |
@@ -55,14 +55,19 @@ save or an unrecognized layout stop the operation. Keep originals
 until actual load and save are proven. Recover from the backup after
 filesystem damage. Never infer moves from an absent second card.
 
-Direct RetroArch is the first profile consumer. The full ROCKNIX
-wrapper and standalone providers still own their native paths. Keep
-ROMS/savestates for that wrapper. A setting that changes routing can
-therefore expose a different state. Do not opt existing cards into
+Per-game settings can route a title through the full ROCKNIX wrapper.
+On fresh trial builds, both direct and wrapper RetroArch launches use
+the same function to set title paths after provider settings. The
+builder pins the original wrapper (9d654a46), retains its settings
+and controller logic, omits the deletion of adjacent NVRAM, and adds
+the derived copy to the verified release inventory. The function edits
+the temporary launch config only. Standalone providers and external
+scripts that bypass RetroArch still own their native paths. Keep
+ROMS/savestates for legacy cards. Do not opt existing cards into
 this profile by writing a marker. Import former ext4 and adjacent
 saves only with confirmed ownership, a backup and provider testing.
-Second-card ingestion, per-core serialization compatibility, provider
-parity and theme export remain open. Reserve a separate source
+Second-card ingestion, per-core serialization compatibility, standalone
+providers and theme export remain open. Reserve a separate source
 namespace for removable libraries, mounted after first frame, with
 no automatic deletion on removal.
 
