@@ -16,6 +16,25 @@ mkdir -p "$FLASH/extlinux" "$FLASH/bird-releases"
 printf '%s\n' 'production-selector' >"$FLASH/extlinux/extlinux.conf"
 SELECTOR_BEFORE=$(shasum -a 256 "$FLASH/extlinux/extlinux.conf" | awk '{print $1}')
 
+# Run the exact batch dispatcher with a stand-in for the ARM binary.
+(
+	BIRD_HOST_TEST_MODE=0
+	BIRD_LOADER_BUSYBOX=
+	sed -n '/^bird_loader_sha256() {/,/^}/p' "$LOADER" |
+		sed 's|/opt/bird/bird-sha256|hash_stub|' >"$TMP/hash.sh"
+	. "$TMP/hash.sh"
+	hash_stub() { return "$status"; }
+	sha256sum() { printf 'first  %s\nsecond  %s\n' "$1" "$2"; }
+	status=77
+	[ "$(bird_loader_sha256 a b)" = "$(printf 'first\nsecond')" ]
+	for status in 1 126 127; do
+		if bird_loader_sha256 a b; then
+			echo 'runtime hashing failed open' >&2
+			exit 1
+		fi
+	done
+)
+
 run_loader_failure() (
 	BIRD_HOST_TEST_MODE=1
 	BIRD_LOADER_FLASH=$FLASH

@@ -34,6 +34,12 @@ bird_loader_sha256() {
 		printf '%s\n' "${BIRD_SUM%% *}"
 		return
 	fi
+	# The immutable overlay supplies this helper before /flash/bird is
+	# trusted. Only unavailable kernel hash sockets permit a BusyBox retry.
+	if [ "$BIRD_HOST_TEST_MODE" = 0 ]; then
+		/opt/bird/bird-sha256 "$@" && return 0
+		[ "$?" -eq 77 ] || return 1
+	fi
 	set -o pipefail
 	if [ -n "$BIRD_LOADER_BUSYBOX" ]; then
 		"$BIRD_LOADER_BUSYBOX" sha256sum "$@" |

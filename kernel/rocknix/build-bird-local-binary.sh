@@ -25,7 +25,7 @@ usage:
 COMPONENT is one of:
   final-launcher early-launcher bird-pidwait bird-powerstate
   bird-fixed-controls bird-mpv-controls bird-input-tester
-  bird-early-fifo bird-card-keys bird-fat-check bird-policy-check
+  bird-early-fifo bird-sha256 bird-card-keys bird-fat-check bird-policy-check
 EOF
 }
 
@@ -231,6 +231,11 @@ compile_worker() {
 			STATIC_ERROR='early FIFO helper is not static AArch64'
 			INTERP_ERROR='early FIFO helper unexpectedly has an interpreter'
 			;;
+		bird-sha256)
+			SOURCE_PATH=$ROOT/kernel/rocknix/stock-root/bird-sha256.c
+			STATIC_ERROR='batch SHA-256 helper is not static AArch64'
+			INTERP_ERROR='batch SHA-256 helper unexpectedly has an interpreter'
+			;;
 		bird-policy-check)
 			SOURCE_PATH=$ROOT/kernel/rocknix/stock-root/bird-policy-check.c
 			STATIC_ERROR='policy checker is not static AArch64'
@@ -321,7 +326,7 @@ case "$1" in
 esac
 
 case "$COMPONENT" in
-	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-early-fifo|bird-card-keys|bird-fat-check|bird-policy-check) ;;
+	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-early-fifo|bird-sha256|bird-card-keys|bird-fat-check|bird-policy-check) ;;
 	*) fail "unknown Bird local binary component: $COMPONENT" ;;
 esac
 [ -n "$OBJECT" ] && [ -n "$OUTPUT" ] || fail 'empty object or output path'

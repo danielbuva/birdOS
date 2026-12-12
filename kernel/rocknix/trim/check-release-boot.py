@@ -108,6 +108,23 @@ if [ "$FIXED" = yes ]; then
     [ "$reads" = 0 ]
 fi
 [ -s /flash/bird/bird-launcher ]
+if [ -x /opt/bird/bird-sha256 ]; then
+    # Exercise the actual guest kernel socket, including repeated empty
+    # messages, a partial block, an exact buffer boundary and a short tail.
+    : >/tmp/empty
+    printf abc >/tmp/abc
+    "$B" dd if=/dev/zero of=/tmp/block bs=32768 count=2
+    printf x >/tmp/tail
+    "$B" cat /tmp/block >>/tmp/tail
+    (
+        set -- /tmp/empty /tmp/abc /tmp/block /tmp/tail /tmp/empty /tmp/empty
+        expected=$("$B" sha256sum "$@" | "$B" awk '{print $1}')
+        actual=$(/opt/bird/bird-sha256 "$@")
+        [ "$actual" = "$expected" ]
+        if /opt/bird/bird-sha256 /tmp/abc /tmp/missing; then exit 1; fi
+        if /opt/bird/bird-sha256 /tmp; then exit 1; fi
+    )
+fi
 [ -s /flash/mount-storage.sh ]
 [ -s /flash/SYSTEM ]
 [ ! -f /flash/bird-loader-failure.txt ]

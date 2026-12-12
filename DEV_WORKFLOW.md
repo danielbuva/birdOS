@@ -327,6 +327,14 @@ The hook includes the completion and hook checks. Mount includes looking
 up both images. Hashes include uncached reads from BIRD. Compare these
 parts only within complete traces. Older boots still have the total.
 
+The immutable initramfs includes `/opt/bird/bird-sha256` for the runtime
+batch. It streams files in manifest order through the kernel's SHA-256
+socket and emits one digest per path. Only status 77 during socket setup
+selects the original BusyBox batch. A read, hash or output failure stops
+verification. The single-file manifest and hook checks and individual
+failure diagnostics still use BusyBox. To exercise the packaged helper
+and same-size corruption rejection, run the [ARM guest check](kernel/rocknix/trim/README.md#packaged-boot-check).
+
 The same post-boot kernel log snapshot separates the two boot archives.
 In Linux 7.0.11, `do_populate_rootfs` unpacks the embedded archive before
 printing “Unpacking initramfs...”. `init_overlay_start` is the Linux

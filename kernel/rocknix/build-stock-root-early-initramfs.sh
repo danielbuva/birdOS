@@ -241,7 +241,7 @@ CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
 	sh "$ROOT/kernel/rocknix/build-bird-local-binary.sh" \
 	--build early-launcher --object "$OBJECT" --output "$LAUNCHER"
 
-for WORKER in bird-early-fifo bird-card-keys bird-fat-check; do
+for WORKER in bird-early-fifo bird-card-keys bird-fat-check bird-sha256; do
 	CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
 		sh "$ROOT/kernel/rocknix/build-bird-local-binary.sh" \
 		--build "$WORKER" --object "$WORK/$WORKER.o" \
@@ -563,6 +563,8 @@ cmp "$PAYLOAD/opt/bird/bird-card-keys" "$VERIFY/opt/bird/bird-card-keys" || \
 	fail 'verified card-mode key helper changed'
 cmp "$PAYLOAD/opt/bird/bird-fat-check" "$VERIFY/opt/bird/bird-fat-check" || \
 	fail 'verified card file-name check changed'
+cmp "$PAYLOAD/opt/bird/bird-sha256" "$VERIFY/opt/bird/bird-sha256" || \
+	fail 'verified batch SHA-256 helper changed'
 cmp "$LAUNCHER" "$VERIFY/opt/bird/bird-launcher" || \
 	fail 'verified early launcher changed'
 if [ "$EARLY_STATIC_ASSET_BYTES" -eq 852848 ]; then
