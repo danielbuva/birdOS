@@ -2773,7 +2773,39 @@ application profiles before accepting a queued launch. On configured cards
 the six profile writers run in order alongside D-Bus.
 
 **Current hardware screen, 2026-12-12.** The installed build is
-`v6.23-20261212-121707` from `a3a18d5`. Linux built a tree for inspecting
+`v6.23-20261212-123836` from `3fc28c6`. BusyBox verified the runtime in
+one batch to avoid starting a process per file. The [initramfs helper](DEV_WORKFLOW.md)
+now streams the same files through Linux SHA-256 and returns ordered
+digests directly. The loader still checks sizes and digests before binding
+the runtime. The helper matched both 70-file inventories on the handheld.
+Both launcher builds rejected same-size damage in QEMU. The compressed
+overlay grew by 551 bytes at the same release ID. No kernel change.
+
+20 warm USB boots per release, same card and 13 s settle. Medians in ms.
+The middle release is the same 20-boot series in both comparisons.
+
+| Milestone or interval | `121707` | `123836` |
+| --- | ---: | ---: |
+| Linux to usable menu | 213.5 | 213 |
+| ARM counter to usable menu | 2196.9 | 2209.9 |
+| Runtime hashes | 151.0 | 123.7 |
+| Release loader including hashes | 287.2 | 259.6 |
+| Sysroot mount | 31.0 | 15.9 |
+| Linux to storage | 1067 | 1021.5 |
+| Linux to application | 4500 | 4465 |
+| Estimated wait after 2 s of navigation | 2286.5 | 2250 |
+
+Hash ranges separated (145.2–155.9 vs 122.7–127.6 ms). The separate
+mount improvement also contributed to earlier storage. No clear menu
+change. One 435.8 ms disk check on boot 9 pushed storage to 1204 ms
+and application readiness to 4650 ms. That boot stayed in the sample.
+All 60 unique boots across the three releases had matching framebuffer
+hashes and no failed services or autostart steps. FAT, watchdog and policy
+checks passed. The GPU clock warning remains. Next isolate the roughly
+266 ms disk check without skipping FAT verification or live SD setup.
+
+**Allocator diagnostics.** Release `v6.23-20261212-121707` from
+`a3a18d5` changed kernel startup. Linux built a tree for inspecting
 and tuning individual allocator caches. This ran on PID 1 immediately before
 deferred probes (10.8 ms under instrumentation). The [trimmed kernel](kernel/rocknix/trim/README.md#allocator-diagnostics)
 omits this unused tree and retains `/proc/slabinfo`. The matching
