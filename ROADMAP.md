@@ -2816,10 +2816,20 @@ zero for storage. One first-launch check took 2488 ms to the KMS log and
 separately and looked up an identifier for templated mount paths. The
 overlay now carries the nine directories. Only debugging and paths with
 `@UID@` request the identifier. PID 1 dispatches the launcher after
-1,481 bytes of script instead of 34,573 and parses the remaining boot
-functions while the menu starts. In three paired Tier 1 QEMU boots,
+1,583 bytes of script instead of 34,573 and parses the remaining boot
+functions while the menu starts. In the first three paired Tier 1 QEMU boots,
 system-wide task creation through dispatch fell from 28/27/27 to
 12/12/12. The guest uses a stand-in launcher and panel.
+
+ROCKNIX also prepared its recovery progress directory on every boot.
+The console now uses one shell write and loads the helpers on demand.
+In three more QEMU pairs, from console setup to entry into
+`bird-early.sh`, task creation fell from three to zero with identical
+console bytes. The launch case ends at byte 2,918 instead of 11,368,
+so the starting shell can exit before parsing the failure handlers.
+The independent watchdog still starts before Bird and reads its boot ID
+directly. The console, dispatch and TF1 changes together add 216 bytes
+to the compressed local release overlay relative to `d4a586a`.
 
 The launcher previously installed watches before opening the gamepad
 and framebuffer to avoid losing creation events. Ready devices now skip
@@ -2866,8 +2876,10 @@ PCI, ACPI and FireWire tables reduced the compressed database from
 those four files removed. Repeat on the packaged image before promotion.
 
 - **Power to menu.** The [smaller embedded archive](kernel/rocknix/trim/README.md)
-  saved 412,102 compressed bytes in two matching source builds. It passed
-  a QEMU userspace smoke test. The five control boots above measured
+  saved 412,102 compressed bytes. A separate FAT-only variant saves
+  813,148 bytes total by keeping ext repair in SYSTEM only. Both variants
+  built identically twice and passed QEMU checks. Test early recovery
+  before considering either. The five control boots above measured
   a 2144 ms counter offset and 2413 ms counter-to-usable median using
   `bird-bench.py boot --clock`. The origin is uncalibrated. No device
   speedup is established. Keep [quiet SPL and BL31](kernel/uboot-fast/README.md)
@@ -2884,6 +2896,14 @@ those four files removed. Repeat on the packaged image before promotion.
   No hardware speedup measured yet. Compare the same card and kernel
   using [the six loader phases](DEV_WORKFLOW.md) alongside usable,
   storage and application times. Retain live SD initialization and fsck.
+  The generic label resolver also read unrelated volumes. For the fixed
+  command line, validate the FAT label on TF1 partition 1 once and reuse
+  its device for fsck and the read-only mount. Fall back to the original
+  lookup on mismatch, missing partition or probe error. In three QEMU
+  pairs with a populated BIRD volume and an empty FAT volume,
+  reads during fsck and mount fell from 10,650 to 6,380 sectors of
+  512 bytes, including 2,144 → 0 on the decoy. This is post-menu I/O.
+  Compare the check and mount phases separately on the handheld.
 - **RetroArch.** Injected A on the same Stella 2014 game with cached
   settings. Time to first KMS framebuffer log after a reboot was 3119 →
   2464 ms median over three boots per release. SYSTEM reads over this

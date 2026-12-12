@@ -68,7 +68,8 @@ hardware validation of the smaller embedded initramfs.
   entries are copied byte for byte, so the output SHA-256 is fixed:
   `49d3e90b…d6101925`, 7,474,688 → 5,459,456 bytes.
 - [`make-lean-initramfs.py`](make-lean-initramfs.py) removes eight further
-  entries from the exact pruned archive before the kernel links it.
+  entries from the exact pruned archive before the kernel links it. The
+  optional FAT-only variant removes four additional ext repair entries.
   `EMBEDDED_INITRAMFS_COMPRESSION=none` stores the archive raw in the Image.
 
 Kept on purpose: display (sun4i DRM, DE33, panel-mipi, PWM backlight),
@@ -105,7 +106,8 @@ needs a userspace check first.
 Use fresh outputs for the two Tier 1 builds. The source builder clears
 each output's `build/` directory. Keep earlier builds available until
 the comparison and physical gates pass. For the smaller kernel experiment
-set `variant=lean` and `lean=1` instead. This leaves the release inputs intact.
+set `variant=lean` and `lean=1`, or `variant=fat` and `lean=fat` for
+the FAT-only experiment. Both leave the release inputs intact.
 
 ```sh
 set -eu
@@ -293,6 +295,24 @@ ejecting the staged `041322` update. Check the card update log and
 active release before drawing conclusions. Validate boot, recovery,
 storage and USB card mode separately on the RG34XX-SP.
 
+### FAT-only early repair candidate
+
+The stock dispatcher supports ext partitions as boot targets. With
+`boot=LABEL=BIRD disk=FILE=BIRD-STORAGE`, only the FAT boot partition
+enters the early fsck list. Storage mounts from a file after SYSTEM.
+`LEAN_EMBEDDED_INITRAMFS=fat` builds on the lean archive and leaves
+`e2fsck` and its three ext aliases in SYSTEM alone. The pinned SYSTEM
+inventory has the same 748,960-byte executable. The early recovery shell
+loses ext repair before SYSTEM is available. Keep this experiment out of
+release pins pending recovery and boot tests.
+
+Two clean `lean-fat-v1` builds matched. The archive is 3,814,400 bytes,
+the Image 19,867,656 and the LZ4 frame 10,523,610. That saves 401,046
+compressed bytes over `lean-v1` and 813,148 over `034013`. Configuration,
+DTB, modules and joypad match the pinned build.
+
+### Packaged boot check
+
 To exercise the packaged loader, supply the matching uncompressed Image
 and the build directory containing `card/` and `deploy-manifest.tsv`.
 
@@ -303,10 +323,14 @@ python3 kernel/rocknix/trim/check-release-boot.py "$IMAGE" "$OUTPUT"
 This runs the packaged init through launcher dispatch with the embedded
 BusyBox in QEMU. It substitutes a panel, gamepad driver directory and
 launcher to check the mounts, brightness, watchdog PID, startup FIFO and
-launcher PID. It checks the fixed command line, fsck selection and
-read-only mount request, then calls the packaged `mount_flash`. After
-checking all three release binds it changes one byte in a temporary
-copy and requires the loader to unwind and name the damaged file. Both the `034013` and
-`041322` packages passed. The test substitutes mounted directory trees
-and image placeholders for the SD card. It ends before switch_root and
-cannot verify display output, input, card activation, device timing or USB.
+launcher PID. The guest creates two disposable 128 MiB FAT volumes, seeds
+the second with the package, runs the embedded fsck dispatcher and FAT
+checker and verifies a read-only FAT mount. For the fixed TF1 path it also
+requires zero reads from the unrelated volume. After checking all three
+release binds it changes one byte and requires the loader to unwind and
+name the damaged file. Both `034013` and `041322` passed. New overlays
+also exercise on-demand recovery progress and cursor helpers.
+
+The exFAT mount and its image files are simulated. The check stops before
+switch_root and cannot verify display output, input, card activation,
+device timing or USB.
