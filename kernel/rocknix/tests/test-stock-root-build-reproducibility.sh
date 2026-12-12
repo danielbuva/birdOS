@@ -73,7 +73,7 @@ if grep -Fq "grep -q '^#define ACTION_ROCKNIX 13$'" "$BUILDER" ||
 	grep -Fq "grep -Fq 'run_managed /usr/bin/start_es.sh'" "$BUILDER"; then
 	fail 'production builder still requires the removed stock frontend'
 fi
-for TOKEN in fbcon=map:1 vt.global_cursor_default=0; do
+for TOKEN in fbcon=map:1 vt.global_cursor_default=0 pty.legacy_count=0 8250.nr_uarts=2; do
 	[ "$(awk -v token="$TOKEN" '
 		{ for (field = 1; field <= NF; field++) if ($field == token) {
 			count++

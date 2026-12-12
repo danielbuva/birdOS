@@ -2781,6 +2781,16 @@ menu is interactive before storage. Setup still validates the audio and
 application profiles before accepting a queued launch. On configured cards
 the six profile writers run in order alongside D-Bus.
 
+**Terminal registration (pending physical boot).** ROCKNIX preallocated
+16 legacy PTY pairs and four 8250 ports. The pinned kernel's instrumented
+`pty_init` and `serial8250_init` took 3.36 and 1.72 ms including work we
+still need. The live device used ttyS0 and ttyS1 with slots 2 and 3
+unpopulated. The selector now skips legacy pairs and starts two UARTs.
+Both QEMU packages retained tty0, tty1 and tty9 and opened a Unix98
+terminal through ptmx. Only extlinux.conf changed on the card image.
+Compare ordinary boots and check interactive SSH, Bluetooth and console
+recovery on hardware. The initcall times are not projected savings.
+
 **Pre-Linux kernel reads, offline.** The Tier 1 recovery archive is
 already compressed. The [aligned LZ4 experiment](kernel/uboot-fast/README.md#aligned-kernel-frame-offline)
 in `99951cb` stores most of it verbatim inside one standard frame.
