@@ -266,6 +266,12 @@ not a content frame. The collector never waits for that marker. If any valid
 boot lacks a complete marker, the report omits that metric for the series
 and retains the early timings. Use a longer `--settle` for that comparison.
 
+Run `./bird-bench.py report --navigate-ms 2000 BEFORE/boot.jsonl AFTER/boot.jsonl`
+to estimate the remaining wait when someone picks a game two seconds after
+the menu accepts input. Use 0 for an immediate selection. Each boot contributes
+the wait for the later of storage and application readiness, floored at zero.
+Actual game startup comes after those gates.
+
 For TF1, `sd_host`, `sd_card` and `sd_partitions` are the existing kernel
 timestamps for host initialization, SD card registration and the first
 partition listing. `sd_host_to_partitions` is the elapsed interval between

@@ -251,13 +251,51 @@ class BootClockTests(unittest.TestCase):
 
 
 class ReportTests(unittest.TestCase):
+    def test_navigation_waits_keep_each_boot_paired_before_comparison(self):
+        # Storage is last on boot 1, the application is last on boot 2,
+        # and navigation covers both waits on boot 3.
+        rows = [dict(kind="boot", valid=True, boot_id=str(i),
+                     metrics=dict(usable=menu, storage_ready=storage, application_ready=app))
+                for i, (menu, storage, app) in enumerate((
+                    (100, 1000, 350), (1000, 1300, 2100), (500, 620, 670)))]
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = (Path(tmp) / name for name in ("a.jsonl", "b.jsonl"))
+            a.write_text("".join(json.dumps(row) + "\n" for row in rows))
+            b.write_text(json.dumps(rows[-1]) + "\n")
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(BENCH["main"](["report", "--navigate-ms", "200", str(a), str(b)]), 0)
+        report = out.getvalue()
+        self.assertIn("200 ms after the usable menu", report)
+        self.assertIn("storage_wait [ms] n=3 median=100 min=0 max=700", report)
+        self.assertIn("application_wait [ms] n=3 median=50 min=0 max=900", report)
+        self.assertIn("combined_wait [ms] n=3 median=700 min=0 max=900", report)
+        self.assertIn("combined_wait [ms] first=700 second=0 difference=-700", report)
+
+    def test_navigation_waits_are_opt_in_and_boot_only(self):
+        boot = dict(kind="boot", valid=True, metrics=dict(EXPECTED, application_ready=9600))
+        mem = dict(kind="mem", valid=True, metrics={"MemAvailable": 500})
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertFalse(BENCH["print_report"]([("boot", [boot])]))
+            self.assertFalse(BENCH["print_report"]([("mem", [mem])], navigate_ms=0))
+        self.assertNotIn("_wait [", out.getvalue())
+        self.assertNotIn("Estimated waits", out.getvalue())
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+            BENCH["main"](["report", "--navigate-ms", "-1", "boot.jsonl"])
+        self.assertEqual(error.exception.code, 2)
+
     def test_partial_application_series_does_not_bias_the_comparison(self):
         rows = [dict(kind="boot", boot_id=str(i), application_contract=marker,
                      **BENCH["parse_boot"](SAMPLE_LOG, marker))
                 for i, marker in enumerate((CONTRACT, None))]
         out = io.StringIO()
         with redirect_stdout(out):
-            self.assertFalse(BENCH["print_report"]([("a", rows), ("b", rows[:1])]))
+            self.assertFalse(BENCH["print_report"]([("a", rows), ("b", rows[:1])], navigate_ms=0))
+        self.assertIn("storage_wait [ms] first=2186 second=2186 difference=+0", out.getvalue())
+        self.assertNotIn("application_wait [ms] first=", out.getvalue())
+        self.assertNotIn("combined_wait [ms] first=", out.getvalue())
+        self.assertNotIn("storage_wait", rows[0]["metrics"])
         self.assertIn("unavailable or malformed on 1 boot", out.getvalue())
         self.assertNotIn("application_ready [ms] first=", out.getvalue())
         self.assertIn("usable [ms] first=", out.getvalue())

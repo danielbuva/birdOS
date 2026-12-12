@@ -600,7 +600,23 @@ def summarize(values):
                 max=values[-1], p25=p25, p75=p75, spread=p75 - p25)
 
 
-def print_report(datasets):
+def readiness_waits(rows, navigate_ms):
+    # Keep the timestamps from each boot paired. Subtracting medians hides
+    # variation in menu time, and adding waits double-counts their overlap.
+    boots = [row["metrics"] for row in rows]
+    waits = {}
+    for gate in ("storage", "application"):
+        ready = gate + "_ready"
+        if all("usable" in boot and ready in boot for boot in boots):
+            waits[gate + "_wait"] = [
+                max(0, boot[ready] - boot["usable"] - navigate_ms) for boot in boots
+            ]
+    if len(waits) == 2:
+        waits["combined_wait"] = list(map(max, waits["storage_wait"], waits["application_wait"]))
+    return waits
+
+
+def print_report(datasets, *, navigate_ms=None):
     print(LOG_SOURCE)
     print("Spread = p75 − p25 (inclusive quartiles).")
     summaries = []
@@ -649,6 +665,12 @@ def print_report(datasets):
         for sample in valid:
             for name, value in sample["metrics"].items():
                 metrics.setdefault((sample["kind"], label, name), []).append(value)
+        if navigate_ms is not None and valid and valid[0]["kind"] == "boot":
+            waits = readiness_waits(valid, navigate_ms)
+            print(f"  Estimated waits for selection {navigate_ms} ms after the usable menu, "
+                  "excluding game startup. Combined wait ends at the later gate.")
+            for name, values in waits.items():
+                metrics["boot", None, name] = values
         summary = {key: summarize(values) for key, values in metrics.items()}
         if any("application_contract" in sample for sample in valid):
             count = len(metrics.get(("boot", None, "application_ready"), []))
@@ -760,14 +782,20 @@ def main(argv=None):
         command.add_argument("--out", type=Path, metavar="DIR")
     report = commands.add_parser("report", help="summarize JSONL files")
     report.add_argument("files", type=Path, nargs="+")
+    report.add_argument("--navigate-ms", type=int, metavar="N",
+                        help="estimate boot readiness waits for a selection N ms after the "
+                             "usable menu (0 for immediate selection)")
     args = parser.parse_args(argv)
+    if args.command == "report" and args.navigate_ms is not None and args.navigate_ms < 0:
+        report.error("--navigate-ms must be nonnegative")
     if args.command == "boot" and (args.n < 1 or args.timeout == 0):
         boot.error("-n and --timeout must be greater than zero")
     if args.command == "shutdown" and (args.n < 1 or args.timeout == 0):
         shutdown.error("-n and --timeout must be greater than zero")
     try:
         if args.command == "report":
-            return int(print_report([(path, read_samples(path)) for path in args.files]))
+            datasets = [(path, read_samples(path)) for path in args.files]
+            return int(print_report(datasets, navigate_ms=args.navigate_ms))
         if args.command == "boot-clock":
             print(json.dumps(collect_boot_clock(), allow_nan=False))
             return 0
