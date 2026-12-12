@@ -7,6 +7,14 @@ Start a session with `git pull`, then skim `ROADMAP.md` (Stage 12),
 `DEV_WORKFLOW.md` and `git log -30`. Several sessions push to main at once, so
 pull/rebase often.
 
+Keep one visible checkout. Use the existing main checkout for serial work.
+For parallel edits on this Mac use `~/.codex/worktrees/<name>/birdOS`.
+Remove idle, clean checkouts with `git worktree remove` when finished.
+Preserve uncommitted work, active build inputs and device recovery files.
+Keep temporary output in ignored `kernel/work/` or a temporary directory.
+Use Git for history and keep the latest measured result and next gate in
+the roadmap. Avoid sibling project folders and per-run journals.
+
 ## House rules
 
 - Priorities, in strict order: latency (boot, shutdown, game launch, exit to
