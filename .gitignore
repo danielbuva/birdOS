@@ -5,6 +5,7 @@ firmware/work/
 firmware/*.img
 firmware/*.ext4
 kernel/work/
+/docs/local.md
 
 # Local pinned kernel build dependencies.
 /kernel/source-inputs/
