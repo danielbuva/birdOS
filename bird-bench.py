@@ -567,12 +567,20 @@ def parse_shutdown_log(text, *, reboot_output=None, boot_id=None):
     for match in re.finditer(r"^Bird fixed shutdown save (start|ready)" + uptime, text, re.M):
         event, stamp = match[1], float(match[2])
         if origin <= stamp <= end:
-            checkpoints.append((event, stamp))
-    phases = [event for event, _ in checkpoints]
+            checkpoints.append((event, stamp, match))
+    phases = [event for event, _, _ in checkpoints]
+    result = dict(metrics=metrics, device_mode=mode)
     if phases in (["start"], ["start", "ready"]) and checkpoints[-1][1] >= checkpoints[0][1]:
-        for event, stamp in checkpoints:
+        for event, stamp, _ in checkpoints:
             metrics[f"device_checkpoint_{event}"] = round((stamp - origin) * 1000, 3)
-    return dict(metrics=metrics, device_mode=mode)
+        # A dirty checkpoint includes durable writes. Do not classify it
+        # from a stale comparison or a checkpoint which never finished.
+        if len(checkpoints) == 2:
+            body = text[checkpoints[0][2].end():checkpoints[1][2].start()]
+            kinds = re.findall(r"^config stage=compare result=(.*)$", body, re.M)
+            if kinds in (["changed"], ["unchanged"]):
+                result["checkpoint"] = kinds[0]
+    return result
 
 
 def shutdown_sample(action, mode, timeout, watch_factory=LinkWatch, clock=time.monotonic):
@@ -619,7 +627,8 @@ def shutdown_sample(action, mode, timeout, watch_factory=LinkWatch, clock=time.m
     metrics = dict(shutdown=round((link_gone - accepted) * 1000, 3), **device["metrics"])
     return dict(schema_version=1, kind="shutdown", label=f"{action}-{mode}",
                 boot_id=previous, next_boot_id=new_boot, valid=True, missing=[],
-                device_mode=device["device_mode"], request_output=lines, metrics=metrics,
+                device_mode=device["device_mode"], checkpoint=device.get("checkpoint"),
+                request_output=lines, metrics=metrics,
                 host_utc=datetime.now(timezone.utc).isoformat())
 
 
@@ -698,6 +707,12 @@ def print_report(datasets, *, navigate_ms=None):
         for sample in valid:
             for name, value in sample["metrics"].items():
                 metrics.setdefault((sample["kind"], label, name), []).append(value)
+            checkpoint = sample.get("checkpoint")
+            if sample["kind"] == "shutdown" and checkpoint in ("changed", "unchanged"):
+                for name in ("shutdown", "device_dispatch_ready"):
+                    if name in sample["metrics"]:
+                        metrics.setdefault(("shutdown", label, name + "_" + checkpoint), []).append(
+                            sample["metrics"][name])
         if navigate_ms is not None and valid and valid[0]["kind"] == "boot":
             waits = readiness_waits(valid, navigate_ms)
             print(f"  Estimated waits for selection {navigate_ms} ms after the usable menu, "

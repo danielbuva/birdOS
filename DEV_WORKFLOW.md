@@ -322,6 +322,10 @@ The `device_checkpoint_start`, `device_checkpoint_ready` and
 supervisor request. Reboot request and dispatch come from SSH output.
 The checkpoint comes from the corresponding boot's shutdown log. Ordered
 shutdown can dispatch before saving. Missing timestamps stay unreported.
+New samples distinguish changed settings from unchanged checkpoints.
+Compare `shutdown_unchanged` and `shutdown_changed` separately, along with
+their `device_dispatch_ready` rows. An ambiguous or incomplete checkpoint
+contributes only to the overall summary.
 Measuring actual loss of power requires a separate physical observation.
 
 ### Exit to menu

@@ -677,6 +677,30 @@ Bird fixed shutdown save ready uptime=40.145
             self.assertEqual(parse(unrelated, reboot_output=self.REBOOT)["metrics"],
                              dict(device_dispatch_ready=180.0))
 
+    def test_shutdown_classification_uses_only_the_completed_save(self):
+        parse = BENCH["parse_shutdown_log"]
+        self.assertEqual(parse(self.LOG)["checkpoint"], "unchanged")
+        line = "config stage=compare result=changed\n"
+        current = self.CHECKPOINT.replace("16.61\n", "16.61\n" + line)
+        stale = current.replace("16.", "10.").replace("changed", "unchanged")
+        self.assertEqual(parse(stale + current, reboot_output=self.REBOOT)["checkpoint"], "changed")
+        for text in (stale, stale + self.CHECKPOINT, current.split("save ready")[0],
+                     current.replace(line, line * 2), current.replace("changed", "unknown")):
+            self.assertNotIn("checkpoint", parse(text, reboot_output=self.REBOOT))
+
+    def test_shutdown_report_keeps_the_mix_visible(self):
+        rows = [dict(kind="shutdown", valid=True, label="reboot-fast",
+                     metrics=dict(shutdown=delay, device_dispatch_ready=delay - 20),
+                     checkpoint=kind) for kind, delay in
+                (("changed", 800), ("unchanged", 500), ("unchanged", 600), (None, 300))]
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertFalse(BENCH["print_report"]([("series", rows)]))
+        self.assertIn("shutdown [ms] n=4 median=550", out.getvalue())
+        self.assertIn("shutdown_changed [ms] n=1 median=800", out.getvalue())
+        self.assertIn("shutdown_unchanged [ms] n=2 median=550", out.getvalue())
+        self.assertIn("device_dispatch_ready_unchanged [ms] n=2 median=530", out.getvalue())
+
     def test_missing_or_invalid_reboot_timestamps_do_not_reuse_poweroff(self):
         parse = BENCH["parse_shutdown_log"]
         ack, request, dispatch = self.REBOOT
@@ -750,6 +774,7 @@ Bird fixed shutdown save ready uptime=40.145
         self.assertEqual(sample["metrics"], dict(shutdown=400.0, device_checkpoint_start=30.0,
                                                  device_checkpoint_ready=45.0, device_dispatch_ready=20.0))
         self.assertEqual(sample["label"], "reboot-ordered")
+        self.assertEqual(sample["checkpoint"], "unchanged")
         self.assertEqual(sample["device_mode"], "ordered")
         flag = BENCH["ORDERED_SHUTDOWN_FLAG"]
         self.assertIn(["ssh", f"mkdir -p {flag.rsplit('/', 1)[0]} && : >{flag}"], calls)
