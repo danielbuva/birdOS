@@ -11,8 +11,6 @@ LOG=${BIRD_EXIT_LOG:-/storage/bird-data/Bird/log/content-exit-latest.log}
 BOOT_ID_PATH=${BIRD_BOOT_ID_PATH:-/proc/sys/kernel/random/boot_id}
 UPTIME_PATH=${BIRD_UPTIME_PATH:-/proc/uptime}
 SESSION_LOCK=${BIRD_SESSION_LOCK:-/run/bird/content-session.lock}
-SCOPE_QUERY_RESULT=unknown
-SCOPE_QUERY_VALUE=
 
 case "$STABLE_NOT_FOUND_COUNT" in
 	''|*[!0-9]*) STABLE_NOT_FOUND_COUNT=1 ;;
@@ -45,41 +43,25 @@ session_unlock() {
 	exec 8>&-
 }
 
-scope_query_property() {
-	PROPERTY=$1
-	UNIT_NAME=$2
-	SCOPE_QUERY_RESULT=unknown
-	SCOPE_QUERY_VALUE=
-	PROPERTY_QUERY_OK=0
-	if SCOPE_QUERY_VALUE=$(systemctl show --property="$PROPERTY" --value \
-		"$UNIT_NAME" 8>&- 9>&- 2>/dev/null); then
-		PROPERTY_QUERY_OK=1
-		if [ -n "$SCOPE_QUERY_VALUE" ]; then
-			SCOPE_QUERY_RESULT=present
-			return 0
-		fi
-	fi
-	if LOAD_STATE=$(systemctl show --property=LoadState --value "$UNIT_NAME" \
+# A failed show may mean the transient unit has already been collected.
+# Only an explicit not-found or a successful exact listing proves absence.
+scope_absence_status() {
+	if LOAD_STATE=$(systemctl show --property=LoadState --value "$UNIT" \
 		8>&- 9>&- 2>/dev/null); then
 		case "$LOAD_STATE" in
-			not-found) SCOPE_QUERY_RESULT=not-found; return 0 ;;
+			not-found) return 1 ;;
 			'') ;;
-			*)
-				[ "$PROPERTY_QUERY_OK" -eq 0 ] || SCOPE_QUERY_RESULT=present
-				return 0
-				;;
+			*) return 2 ;;
 		esac
 	fi
-	if UNIT_LIST=$(systemctl list-units --all --full --plain --no-legend \
-		"$UNIT_NAME" 8>&- 9>&- 2>/dev/null); then
-		UNIT_FOUND=0
-		while IFS=' ' read -r LISTED_UNIT _; do
-			[ "$LISTED_UNIT" = "$UNIT_NAME" ] && UNIT_FOUND=1
-		done <<EOF
+	UNIT_LIST=$(systemctl list-units --all --full --plain --no-legend \
+		"$UNIT" 8>&- 9>&- 2>/dev/null) || return 2
+	while IFS=' ' read -r LISTED_UNIT _; do
+		[ "$LISTED_UNIT" != "$UNIT" ] || return 2
+	done <<EOF
 $UNIT_LIST
 EOF
-		[ "$UNIT_FOUND" -eq 1 ] || SCOPE_QUERY_RESULT=not-found
-	fi
+	return 1
 }
 
 parse_metadata_snapshot() {
@@ -217,12 +199,36 @@ __BIRD_METADATA_EOF__")
 
 # Return 0 exact match, 1 confirmed gone/replaced, 2 query unknown.
 scope_identity_status() {
-	scope_query_property InvocationID "$UNIT"
-	case "$SCOPE_QUERY_RESULT" in
-		not-found) return 1 ;;
-		unknown) return 2 ;;
+	# One manager query for each observation, including the final one under
+	# the session lock. A partial, duplicated or contradictory reply is unknown.
+	if ! SNAPSHOT=$(systemctl show --property=InvocationID --property=ActiveState \
+		--property=LoadState --all "$UNIT" 8>&- 9>&- 2>/dev/null); then
+		scope_absence_status
+		return $?
+	fi
+	unset CURRENT_INVOCATION ACTIVE_STATE LOAD_STATE
+	while IFS= read -r FIELD; do
+		case "$FIELD" in
+			InvocationID=*)
+				[ -z "${CURRENT_INVOCATION+x}" ] || return 2
+				CURRENT_INVOCATION=${FIELD#InvocationID=} ;;
+			ActiveState=*)
+				[ -z "${ACTIVE_STATE+x}" ] || return 2
+				ACTIVE_STATE=${FIELD#ActiveState=} ;;
+			LoadState=*)
+				[ -z "${LOAD_STATE+x}" ] || return 2
+				LOAD_STATE=${FIELD#LoadState=} ;;
+			*) return 2 ;;
+		esac
+	done <<EOF
+$SNAPSHOT
+EOF
+	[ "${CURRENT_INVOCATION+x}${ACTIVE_STATE+x}${LOAD_STATE+x}" = xxx ] || return 2
+	case "$LOAD_STATE:$ACTIVE_STATE" in
+		not-found:inactive) [ -z "$CURRENT_INVOCATION" ] && return 1; return 2 ;;
+		loaded:active|loaded:activating|loaded:deactivating|loaded:reloading|loaded:inactive) ;;
+		*) return 2 ;;
 	esac
-	CURRENT_INVOCATION=$SCOPE_QUERY_VALUE
 	case "$CURRENT_INVOCATION" in
 		00000000000000000000000000000000|''|*[!0-9a-fA-F]*) return 2 ;;
 	esac
@@ -241,16 +247,19 @@ scope_activity_status() {
 	scope_identity_status
 	IDENTITY_STATUS=$?
 	[ "$IDENTITY_STATUS" -eq 0 ] || return "$IDENTITY_STATUS"
-	scope_query_property ActiveState "$UNIT"
-	case "$SCOPE_QUERY_RESULT" in
-		not-found) return 1 ;;
-		unknown) return 2 ;;
-	esac
-	case "$SCOPE_QUERY_VALUE" in
-		active|activating|deactivating|reloading) return 0 ;;
-		inactive) return 1 ;;
-		*) return 2 ;;
-	esac
+	[ "$ACTIVE_STATE" != inactive ]
+}
+
+# Linux reports /proc/uptime in truncated centiseconds. Prefix the fractional
+# part with 1 so POSIX shells never parse 08 or 09 as octal.
+read_uptime_cs() {
+	IFS=' ' read -r UPTIME_VALUE _ <"$UPTIME_PATH" || return 1
+	UPTIME_SEC=${UPTIME_VALUE%.*}
+	UPTIME_FRAC=${UPTIME_VALUE#*.}
+	case "$UPTIME_SEC" in ''|*[!0-9]*|0?*) return 1 ;; esac
+	[ "${#UPTIME_SEC}" -le 10 ] || return 1
+	case "$UPTIME_VALUE" in *.[0-9][0-9]) ;; *) return 1 ;; esac
+	UPTIME_CS=$((UPTIME_SEC * 100 + 1$UPTIME_FRAC - 100))
 }
 
 remove_our_metadata() {
@@ -378,13 +387,22 @@ case "$IDENTITY_STATUS" in
 	2) exit 2 ;;
 esac
 
-# Each poll asks systemd twice (about 70 ms), so 50 polls give a program about
-# 4 s to save. The slowest save-and-exit measured on the device takes 1.8 s.
+# Start the save grace after TERM. Allow one extra tick for truncation so
+# even the fastest manager cannot cause escalation before four full seconds.
+# A broken or stalled clock leaves the exact record available for retry.
+read_uptime_cs || exit 2
+SAVE_DEADLINE=$((UPTIME_CS + 401))
 COUNT=0
-while [ "$COUNT" -lt 50 ]; do
+while :; do
 	scope_activity_status
 	ACTIVITY_STATUS=$?
 	[ "$ACTIVITY_STATUS" -ne 0 ] && break
+	LAST_CS=$UPTIME_CS
+	if ! read_uptime_cs || [ "$UPTIME_CS" -lt "$LAST_CS" ] || [ "$COUNT" -ge 500 ]; then
+		printf 'content_scope=%s state=clock-unknown metadata=preserved\n' "$UNIT" >>"$LOG"
+		exit 2
+	fi
+	[ "$UPTIME_CS" -lt "$SAVE_DEADLINE" ] || break
 	COUNT=$((COUNT + 1))
 	usleep 10000
 done

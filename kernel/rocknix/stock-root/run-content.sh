@@ -8,8 +8,8 @@ set -u
 CATALOG_PATH_MAX_BYTES=4095
 APPLICATION_CONTRACT_REVISION=bird-application-v1
 APPLICATION_READY=${BIRD_APPLICATION_READY:-/run/bird/application-contract-ready}
-SYSTEMCTL_PROGRAM=${BIRD_SYSTEMCTL_PROGRAM:-$(command -v systemctl)}
-TIMEOUT_PROGRAM=${BIRD_TIMEOUT_PROGRAM:-$(command -v timeout)}
+SYSTEMCTL_PROGRAM=${BIRD_SYSTEMCTL_PROGRAM:-/usr/bin/systemctl}
+TIMEOUT_PROGRAM=${BIRD_TIMEOUT_PROGRAM:-/usr/bin/timeout}
 NETWORK_DIRECT_BOUND=90s
 NETWORK_DIRECT_HARD_BOUND=91s
 NETWORK_STOP_BOUND=12s
@@ -362,7 +362,8 @@ KOREADER_EXTRACTION_STATE_DIR=/storage/bird-data/Bird/state/koreader-extraction
 KOREADER_PORT_SCRIPT=
 KOREADER_PORT_TEMP=
 
-initial_process_start_ticks() {
+load_runner_start_ticks() {
+	local PROCESS_STAT_RECORD PROCESS_STAT_TAIL
 	[ -r "$1" ] || return 1
 	IFS= read -r PROCESS_STAT_RECORD <"$1" || return 1
 	case "$PROCESS_STAT_RECORD" in
@@ -371,7 +372,7 @@ initial_process_start_ticks() {
 	esac
 	set -- $PROCESS_STAT_TAIL
 	[ "$#" -ge 20 ] || return 1
-	printf '%s\n' "${20}"
+	RUNNER_START_TICKS=${20}
 }
 
 load_launch_request() {
@@ -426,7 +427,8 @@ if [ "${BIRD_TEST_PARSE_LAUNCH_REQUEST:-0}" = 1 ]; then
 	exit $?
 fi
 
-mkdir -p "$LOG_DIR" /run/bird "$SESSION_DIR"
+[ -d "$LOG_DIR" ] && [ -d "$SESSION_DIR" ] || \
+	mkdir -p "$LOG_DIR" /run/bird "$SESSION_DIR"
 
 select_session_mode
 if [ "$SESSION_MODE" = content ]; then
@@ -440,8 +442,7 @@ fi
 IFS= read -r BOOT_ID_FULL </proc/sys/kernel/random/boot_id || BOOT_ID_FULL=unknown
 BOOT_ID=${BOOT_ID_FULL:0:8}
 [ -n "$BOOT_ID" ] || BOOT_ID=boot
-RUNNER_START_TICKS=$(initial_process_start_ticks \
-	"$PROCESS_PROC_ROOT/$$/stat")
+load_runner_start_ticks "$PROCESS_PROC_ROOT/$$/stat" || RUNNER_START_TICKS=unknown
 [ -n "$RUNNER_START_TICKS" ] || RUNNER_START_TICKS=unknown
 SESSION_TOKEN=${BOOT_ID}-$$-${RUNNER_START_TICKS}
 SESSION_RECORD=$SESSION_DIR/$SESSION_TOKEN.session
@@ -613,7 +614,8 @@ compositor_ready() {
 # Sway's start job runs asynchronously. Callers may overlap independent
 # session preparation (audio, D-Bus) between the request and this wait.
 wait_sway_ready() {
-	for _ in $(seq 1 200); do
+	local attempt=0
+	while [ "$attempt" -lt 200 ]; do
 		if compositor_ready; then
 			if [ "$COMPOSITOR_UNIT" = sway.service ]; then
 				content_stage sway-ready
@@ -622,6 +624,7 @@ wait_sway_ready() {
 			fi
 			return 0
 		fi
+		attempt=$((attempt + 1))
 		usleep 25000
 	done
 	printf '%s\n' 'Bird Sway start failed stage=socket-timeout'
@@ -662,6 +665,15 @@ ensure_content_services() {
 # launch and return. Standalone providers and PortMaster use a compositor.
 # The developer flag restores Sway for RetroArch without a rebuild (A/B runs).
 select_display_path() {
+	# The immutable request determines both display ownership and the later
+	# provider command. Resolve it once, even when joining a live compositor.
+	BIRD_PLATFORM= BIRD_EMULATOR= BIRD_CORE=
+	case "$SESSION_MODE:${KIND:-}" in
+		content:1|content:2|content:4|content:5)
+			read -r BIRD_PLATFORM BIRD_EMULATOR BIRD_CORE < <(rocknix_tuple) ||
+				BIRD_EMULATOR=
+			;;
+	esac
 	# A compositor still running from another session keeps its own kind so
 	# the ownership-transfer path joins it instead of racing it for DRM.
 	if [ -S "$SWAY_SOCKET" ]; then
@@ -674,11 +686,7 @@ select_display_path() {
 	fi
 	select_compositor_default
 	[ ! -e "$SWAY_OWNER" ] || return 0
-	[ "$SESSION_MODE" = content ] || return 0
-	case "$KIND" in 1|2|4|5) ;; *) return 0 ;; esac
-	DISPLAY_EMULATOR=
-	read -r _ DISPLAY_EMULATOR _ < <(rocknix_tuple) || return 0
-	[ "$DISPLAY_EMULATOR" = retroarch ] || return 0
+	[ "$BIRD_EMULATOR" = retroarch ] || return 0
 	if [ -e "$RETROARCH_SWAY_FLAG" ]; then
 		select_compositor sway
 	else
@@ -746,7 +754,29 @@ prepare_retroarch_osd() {
 	return 0
 }
 
+# Prepare the shared provider while the compositor is starting. This stays
+# in the guarded runner, after audio and before the readiness barrier. No
+# network lease or application scope may start until the display is ready.
+prepare_port_launch() {
+	if [ "$SESSION_MODE" = portmaster ]; then
+		prepare_portmaster_python_cache || return 1
+		printf '%s\n' 'Bird portmaster prepare start'
+		local PORT_PREP_STATUS=0
+		"$PORT_PREP" || PORT_PREP_STATUS=$?
+		printf 'Bird portmaster prepare status=%s uptime=' "$PORT_PREP_STATUS"
+		uptime_now
+		[ "$PORT_PREP_STATUS" -eq 0 ] || return "$PORT_PREP_STATUS"
+	elif [ "$KIND" = 3 ]; then
+		prepare_portmaster_python_cache || return 1
+		"$PORT_PREP" || return 1
+	else
+		return 0
+	fi
+	PORTS_PREPARED=1
+}
+
 start_display_and_services() {
+	PORTS_PREPARED=0
 	if [ "$DISPLAY_PATH" = kms ]; then
 		content_stage kms-direct
 		prepare_retroarch_osd
@@ -764,6 +794,7 @@ start_display_and_services() {
 	# Sway initializes; a failure here leaves Sway owned for normal cleanup.
 	content_stage services-start
 	ensure_content_services || return 1
+	prepare_port_launch || return $?
 	wait_sway_ready
 }
 
@@ -2211,13 +2242,7 @@ prepare_portmaster_battery_cache() {
 
 run_selected() {
 	if [ "$SESSION_MODE" = portmaster ]; then
-		prepare_portmaster_python_cache || return 1
-		printf '%s\n' 'Bird portmaster prepare start'
-		PORT_PREP_STATUS=0
-		"$PORT_PREP" || PORT_PREP_STATUS=$?
-		printf 'Bird portmaster prepare status=%s uptime=' "$PORT_PREP_STATUS"
-		uptime_now
-		[ "$PORT_PREP_STATUS" -eq 0 ] || return "$PORT_PREP_STATUS"
+		[ "$PORTS_PREPARED" -eq 1 ] || return 1
 		prepare_portmaster_battery_cache || {
 			printf '%s\n' 'Bird portmaster battery-cache unavailable'
 			return 1
@@ -2250,19 +2275,18 @@ run_selected() {
 	fi
 	case "$KIND" in
 		1|2|4|5)
-			read -r PLATFORM EMULATOR CORE < <(rocknix_tuple) || return 1
-			[ "$CORE" != fmsx ] || prepare_fmsx_bios || return 1
-			if [ "$EMULATOR" = retroarch ]; then
+			[ -n "$BIRD_EMULATOR" ] || return 1
+			[ "$BIRD_CORE" != fmsx ] || prepare_fmsx_bios || return 1
+			if [ "$BIRD_EMULATOR" = retroarch ]; then
 				run_managed /bin/bash "$RUN_CONTENT" --retroarch \
-					"$PLATFORM" "$CORE" "$CONTENT"
+					"$BIRD_PLATFORM" "$BIRD_CORE" "$CONTENT"
 			else
-				run_managed /usr/bin/runemu.sh "$CONTENT" "-P$PLATFORM" \
-					"--core=$CORE" "--emulator=$EMULATOR" --controllers=""
+				run_managed /usr/bin/runemu.sh "$CONTENT" "-P$BIRD_PLATFORM" \
+					"--core=$BIRD_CORE" "--emulator=$BIRD_EMULATOR" --controllers=""
 			fi
 			;;
 		3)
-			prepare_portmaster_python_cache || return 1
-			"$PORT_PREP" || return 1
+			[ "$PORTS_PREPARED" -eq 1 ] || return 1
 			PORT_SCRIPT=/storage/roms/ports/${CONTENT##*/}
 			# This one retained Stardew launcher predates the native ROCKNIX
 			# PortMaster tree. Translate a volatile copy onto the pinned provider;
@@ -2764,7 +2788,8 @@ trap 'signal_exit 129' HUP
 				printf '%s\n' '--- end ROCKNIX application log ---'
 			fi
 		else
-			STATUS=1
+			# Preserve the provider preparation status on failure.
+			STATUS=$?
 		fi
 	else
 		STATUS=1

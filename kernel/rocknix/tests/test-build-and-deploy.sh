@@ -980,28 +980,62 @@ awk '
 	END {if (!closed) exit 1}
 ' "$PORTMASTER_RUN_CONTENT" || \
 	fail 'PortMaster Python cache setup is not a fresh isolated /run/bird directory'
-awk '
-	/^run_selected\(\)/ {inside=1; next}
-	inside && /prepare_portmaster_python_cache \|\| return 1/ {prepared++; ready++; next}
-	inside && /start_portmaster\.sh/ {
-		if (ready != 1) exit 1
-		ready=0
-		executions++
-		next
-	}
-	inside && /--core=portmaster --emulator=portmaster/ {
-		if (ready != 1) exit 1
-		ready=0
-		executions++
-		next
-	}
-	inside && /^}/ {
-		closed=1
-		exit(prepared == 3 && executions == 3 && ready == 0 ? 0 : 1)
-	}
-	END {if (!closed) exit 1}
-' "$PORTMASTER_RUN_CONTENT" || \
-	fail 'not every PortMaster execution path establishes a fresh Python cache first'
+# Audit the exact number of call sites, then exercise their order across the
+# display and provider functions. Ports prepare during compositor startup.
+# The reader prepares only after validating the book in run_selected.
+[ "$(grep -Fc 'prepare_portmaster_python_cache || return 1' "$PORTMASTER_RUN_CONTENT")" -eq 3 ] &&
+	[ "$(grep -Ec 'start_portmaster\.sh|--core=portmaster --emulator=portmaster' "$PORTMASTER_RUN_CONTENT")" -eq 3 ] ||
+	fail 'unexpected number of PortMaster cache or provider call sites'
+sed -n -e '/^prepare_port_launch() {/,/^}/p' \
+	-e '/^start_display_and_services() {/,/^}/p' \
+	-e '/^run_selected() {/,/^}/p' "$PORTMASTER_RUN_CONTENT" >"$CASE_ROOT/provider-functions"
+/bin/bash -eu -s "$CASE_ROOT" <<'EOF_CACHE' || fail 'PortMaster Python cache ordering failed'
+cd "$1"
+. ./provider-functions
+DISPLAY_PATH=kiosk COMPOSITOR_UNIT=bird-kiosk.service OSD_TARGET=./osd
+PORT_PREP=provider_prep KOREADER_PORT_SCRIPT=./reader.sh
+HOST_PATH=/storage/media/READ/book.epub
+: >book.epub
+content_stage() { :; }
+uptime_now() { :; }
+start_sway_request() { :; }
+ensure_content_services() { :; }
+wait_sway_ready() { events="$events ready"; }
+prepare_portmaster_python_cache() { events="$events cache"; return "$cache_status"; }
+provider_prep() { events="$events prep"; }
+prepare_portmaster_battery_cache() { :; }
+start_portmaster_network() { events="$events network"; }
+prepare_koreader_port_script() { :; }
+remove_koreader_port_script() { :; }
+run_managed() {
+	case "$*" in
+		*' /usr/bin/start_portmaster.sh') events="$events frontend" ;;
+		*' ./reader.sh -Pports '*) events="$events reader" ;;
+		*' /storage/roms/ports/Example.sh -Pports '*) events="$events game" ;;
+		*) exit 1 ;;
+	esac
+}
+for KIND in frontend 3 7; do
+	SESSION_MODE=content
+	CONTENT=Example.sh
+	case "$KIND" in
+		frontend) SESSION_MODE=portmaster; expected=' cache prep ready network frontend' ;;
+		3) expected=' cache prep ready game' ;;
+		7) CONTENT=./book.epub; expected=' ready cache prep reader' ;;
+	esac
+	for cache_status in 0 1; do
+		events=
+		status=0
+		{ start_display_and_services && run_selected; } >/dev/null || status=$?
+		if [ "$cache_status" = 1 ]; then expected=${expected%% prep*}; fi
+		[ "$status:$events" = "$cache_status:$expected" ] || {
+			printf 'kind=%s got %s:%s expected %s:%s\n' \
+				"$KIND" "$status" "$events" "$cache_status" "$expected" >&2
+			exit 1
+		}
+	done
+done
+EOF_CACHE
 
 # A signal received while the verifier is hashing managed provider bytes must
 # abort verification.  Interpose only the host shasum process so the signal is

@@ -50,6 +50,19 @@ mkdir -p "$TMP/bin" "$TMP/state"
 
 cat >"$TMP/bin/usleep" <<'EOF'
 #!/bin/bash
+if [ -n "$BIRD_UPTIME_PATH" ] && [ -s "$MOCK_STATE_DIR/signals" ]; then
+	case "$(<"$MOCK_STATE_DIR/mode")" in
+		term-ignored)
+			# Fifty fast polls cannot consume the grace. Advance the kernel
+			# clock through the rounded 4 s mark and then one tick beyond.
+			case "$(<"$MOCK_STATE_DIR/invocation-count")" in
+				52) printf '5.08 0.00\n' >"$BIRD_UPTIME_PATH" ;;
+				53) printf '5.09 0.00\n' >"$BIRD_UPTIME_PATH" ;;
+			esac ;;
+		bad-clock) printf '1.2.3 0.00\n' >"$BIRD_UPTIME_PATH" ;;
+		backward-clock) printf '1.07 0.00\n' >"$BIRD_UPTIME_PATH" ;;
+	esac
+fi
 exit 0
 EOF
 
@@ -91,22 +104,37 @@ set -eu
 STATE=$MOCK_STATE_DIR
 case "$1" in
 	show)
+		printf '%s\n' "$*" >>"$STATE/queries"
 		PROPERTY=
 		for ARG in "$@"; do
 			case "$ARG" in --property=*) PROPERTY=${ARG#--property=} ;; esac
 		done
 		[ "$(cat "$STATE/show-mode" 2>/dev/null || printf ok)" = ok ] || exit 1
+		case "$*" in
+			'show --property=InvocationID --property=ActiveState --property=LoadState --all '*)
+				PROPERTY=snapshot ;;
+		esac
 		case "$PROPERTY" in
-			InvocationID)
+			InvocationID|snapshot)
 				COUNT=$(cat "$STATE/invocation-count" 2>/dev/null || printf 0)
 				COUNT=$((COUNT + 1))
 				printf '%s\n' "$COUNT" >"$STATE/invocation-count"
 				AFTER=$(cat "$STATE/replace-after" 2>/dev/null || printf 0)
 				if [ "$AFTER" -gt 0 ] && [ "$COUNT" -gt "$AFTER" ]; then
-					cat "$STATE/replacement-invocation"
+					ID=$(cat "$STATE/replacement-invocation")
+					LOAD=loaded
 				else
-					cat "$STATE/invocation"
+					ID=$(cat "$STATE/invocation")
+					LOAD=$(cat "$STATE/load-state")
 				fi
+				[ "$PROPERTY" = snapshot ] || { printf '%s\n' "$ID"; exit 0; }
+				if [ -f "$STATE/snapshot-$COUNT" ]; then
+					cat "$STATE/snapshot-$COUNT"
+					exit 0
+				fi
+				ACTIVE=$(cat "$STATE/active")
+				[ "$LOAD" != not-found ] || ACTIVE=inactive
+				printf 'LoadState=%s\nInvocationID=%s\nActiveState=%s\n' "$LOAD" "$ID" "$ACTIVE"
 				;;
 			ActiveState) cat "$STATE/active" ;;
 			ControlGroup) printf '%s\n' /bird-test.scope ;;
@@ -126,6 +154,9 @@ case "$1" in
 			case "$ARG" in --signal=*) SIGNAL=${ARG#--signal=} ;; esac
 		done
 		printf '%s\n' "$SIGNAL" >>"$STATE/signals"
+		if [ "$SIGNAL" = KILL ]; then
+			cat "$BIRD_UPTIME_PATH" >"$STATE/kill-time"
+		fi
 		case "$SIGNAL:$(cat "$STATE/mode")" in
 			TERM:term-exits|KILL:*) printf '%s\n' inactive >"$STATE/active" ;;
 		esac
@@ -1096,8 +1127,8 @@ systemctl() {
 		*) return 0 ;;
 	esac
 }
-seq() { printf '%s\n' 1 2; }
-usleep() { :; }
+POLL_COUNT=0
+usleep() { [ "$1" = 25000 ] || exit 1; POLL_COUNT=$((POLL_COUNT + 1)); }
 
 SOCKET_PID=
 if [ "$MODE" = success ]; then
@@ -1134,6 +1165,7 @@ case "$MODE" in
 		;;
 	sway-fail|socket-timeout)
 		[ "$START_STATUS" -eq 1 ]
+		[ "$MODE" != socket-timeout ] || [ "$POLL_COUNT" -eq 200 ]
 		[ "$SWAY_OWNED" -eq 0 ]
 		[ ! -e "$SWAY_OWNER" ]
 		[ "$(grep -c '^rollback$' "$EVENTS")" -eq 1 ]
@@ -1687,7 +1719,7 @@ reset_case() {
 	MODE=$1
 	rm -f "$TMP/state"/* "$SESSION" "$GLOBAL_SESSION" "$LOG"
 	printf '%s\n' "$BOOT_ID" >"$TMP/boot-id"
-	printf '%s\n' '1.00 0.00' >"$TMP/uptime"
+	printf '%s\n' '1.08 0.00' >"$TMP/uptime"
 	printf '%s\n' "$INVOCATION" >"$TMP/state/invocation"
 	printf '%s\n' "$REPLACEMENT" >"$TMP/state/replacement-invocation"
 	printf '%s\n' 0 >"$TMP/state/replace-after"
@@ -1753,12 +1785,45 @@ run_helper
 assert_signals TERM
 [ ! -e "$SESSION" ]
 grep -q 'state=empty' "$LOG"
+# Two identity checks before TERM, one poll, one recheck under lock. The
+# previous helper queried ActiveState separately for both of the latter.
+[ "$(wc -l <"$TMP/state/queries")" -eq 4 ]
+[ "$(grep -c -- '--property=ActiveState' "$TMP/state/queries")" -eq 4 ]
 
 reset_case term-ignored
 write_metadata "$INVOCATION"
 run_helper
 assert_signals 'TERM KILL'
+[ "$(cat "$TMP/state/kill-time")" = '5.09 0.00' ]
 [ ! -e "$SESSION" ]
+
+for MODE in bad-clock backward-clock; do
+	reset_case "$MODE"
+	write_metadata "$INVOCATION"
+	if run_helper; then exit 1; else [ "$?" -eq 2 ]; fi
+	assert_signals TERM
+	[ -e "$SESSION" ]
+	grep -q 'clock-unknown metadata=preserved' "$LOG"
+done
+
+# Torn, ambiguous and contradictory snapshots must not authorize unlink.
+# The fourth observation is the final, locked recheck after inactivity.
+for BAD in missing duplicate unknown contradiction; do
+	reset_case term-exits
+	write_metadata "$INVOCATION"
+	{
+		printf 'InvocationID=%s\n' "$INVOCATION"
+		case "$BAD" in
+			missing) printf 'ActiveState=inactive\n' ;;
+			duplicate) printf 'LoadState=loaded\nActiveState=inactive\nActiveState=active\n' ;;
+			unknown) printf 'LoadState=loaded\nActiveState=unrecognized\n' ;;
+			contradiction) printf 'LoadState=not-found\nActiveState=inactive\n' ;;
+		esac
+	} >"$TMP/state/snapshot-4"
+	if run_helper; then exit 1; else [ "$?" -eq 2 ]; fi
+	assert_signals TERM
+	[ -e "$SESSION" ]
+done
 
 reset_case term-exits
 write_metadata pending
@@ -1931,6 +1996,8 @@ sed \
 	"$CONTRACT_PRODUCER" >"$CONTRACT_UNDER_TEST"
 chmod 0755 "$CONTRACT_UNDER_TEST"
 "$CONTRACT_UNDER_TEST"
+(
+export BIRD_SYSTEMCTL_PROGRAM="$TMP/bin/systemctl" BIRD_TIMEOUT_PROGRAM="$TIMEOUT_PROGRAM"
 BIRD_APPLICATION_READY="$CONTRACT_READY" \
 	BIRD_TEST_WAIT_APPLICATION_CONTRACT=1 "$RUNNER"
 cp "$CONTRACT_READY" "$CONTRACT_READY.good"
@@ -1957,6 +2024,7 @@ if PATH="$TMP/bin:$PATH" MOCK_STATE_DIR="$TMP/state" \
 	printf '%s\n' 'consumer accepted a one-line contract marker' >&2
 	exit 1
 fi
+)
 
 bash -n "$RUNNER"
 sh -n "$EXIT_HELPER"
@@ -2621,7 +2689,9 @@ import sys
 source = Path(sys.argv[1]).read_text()
 start = source.index("run_selected() {")
 end = source.index("\n}\n\npublish_runner_state() {", start) + 2
-Path(sys.argv[2]).write_text(source[start:end] + "\n")
+prep = source.index("prepare_port_launch() {")
+prep_end = source.index("\n}\n", prep) + 2
+Path(sys.argv[2]).write_text(source[prep:prep_end] + "\n" + source[start:end] + "\n")
 PY
 bash -n "$RUN_SELECTED_BODY"
 cat >"$TMP/run-selected-network-harness.sh" <<'EOF'
@@ -2659,6 +2729,7 @@ run_managed() {
 : >"$CASE_DIR/events"
 SESSION_MODE=portmaster
 STATUS=0
+prepare_port_launch >"$CASE_DIR/prepare" 2>&1
 run_selected >"$CASE_DIR/output" 2>&1 || STATUS=$?
 [ -z "${PORTMASTER_CMDS+x}" ]
 case "$MODE" in
@@ -3047,7 +3118,7 @@ mkdir -p "$KOREADER_CLEANUP_CASE"
 	"$KOREADER_CLEANUP_BODY" "$KOREADER_CLEANUP_CASE"
 
 grep -Fq '8>&- 9>&- </dev/null >/dev/null 2>&1' "$RUNNER"
-grep -Fq '"$UNIT_NAME" 8>&- 9>&- 2>/dev/null' "$EXIT_HELPER"
+grep -Fq -- '--property=LoadState --all "$UNIT" 8>&- 9>&- 2>/dev/null' "$EXIT_HELPER"
 python3 - "$RUNNER" <<'PY'
 from pathlib import Path
 import sys
@@ -3127,7 +3198,7 @@ assert 'BIRD_PORTMASTER_POWER_LOG' in battery_helper
 assert 'BIRD_PORTMASTER_BATTERY_CACHE' in battery_helper
 assert 'capacity=([0-9]{1,3})' in battery_helper
 assert 'PORTMASTER_BATTERY_CACHE}.bird-new.$$' in battery_helper
-port_start = source.index('if [ "$SESSION_MODE" = portmaster ]; then')
+port_start = source.index('prepare_port_launch() {')
 port_end = source.index('\n\tcase "$KIND" in', port_start)
 port_branch = source[port_start:port_end]
 prepare = port_branch.index('"$PORT_PREP"')
@@ -3136,7 +3207,8 @@ battery_call = port_branch.index('prepare_portmaster_battery_cache || {')
 direct_network = port_branch.index('start_portmaster_network start')
 readiness_gate = port_branch.index('case "$PORTMASTER_NETWORK_STATUS" in')
 portmaster = port_branch.index('/usr/bin/start_portmaster.sh')
-assert cache_call < prepare < battery_call < direct_network < readiness_gate < portmaster
+wait = port_branch.index('wait_sway_ready', port_branch.index('prepare_port_launch ||'))
+assert cache_call < prepare < wait < battery_call < direct_network < readiness_gate < portmaster
 PY
 
 # The provider handoff chooses the newest valid power-owner sample, publishes
@@ -3330,8 +3402,10 @@ start = source.index("select_display_path() {")
 end = source.index("\nstop_sway() {", start)
 tuple_start = source.index("rocknix_tuple() {")
 tuple_end = source.index("\n}\n", tuple_start) + 3
+stat_start = source.index("load_runner_start_ticks() {")
+stat_end = source.index("\n}\n", stat_start) + 3
 Path(sys.argv[2]).write_text(
-    source[start:end] + "\n" + source[tuple_start:tuple_end] + "\n")
+    source[start:end] + "\n" + source[tuple_start:tuple_end] + source[stat_start:stat_end])
 PY
 bash -n "$DISPLAY_FUNCTIONS"
 cat >"$TMP/display-path-test.sh" <<'EOF_TEST'
@@ -3339,8 +3413,16 @@ cat >"$TMP/display-path-test.sh" <<'EOF_TEST'
 set -eu
 . "$1"
 CASE_DIR=$2
+. "$3"
 EVENTS=$CASE_DIR/events
 mkdir -p "$CASE_DIR"
+# The exact runner identity goes to the detached crash guard. A process
+# name can contain spaces and closing parentheses. Keep field 22 intact.
+printf '%s\n' '42 (a) b) S 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 123456 23' >"$CASE_DIR/stat"
+load_runner_start_ticks "$CASE_DIR/stat"
+[ "$RUNNER_START_TICKS" = 123456 ]
+printf '%s\n' '42 (runner) S 4' >"$CASE_DIR/stat"
+if load_runner_start_ticks "$CASE_DIR/stat"; then exit 1; fi
 RETROARCH_SWAY_FLAG=$CASE_DIR/retroarch-sway
 SWAY_SOCKET=$CASE_DIR/sway.sock
 SWAY_OWNER=$CASE_DIR/sway.owner
@@ -3461,13 +3543,67 @@ start_display_and_services >/dev/null
 [ "$(cat "$OSD_TARGET")" = kiosk ]
 rm -f "$OSD_TARGET"
 
+# The command uses the exact tuple already selected for the display.
+RUN_CONTENT=/flash/bird/run-content.sh
+run_managed() {
+	printf '%s\n' managed >>"$EVENTS"
+	printf '%s\n' "$@" >"$CASE_DIR/args"
+}
+for TARGET in GBA PSP; do
+	CONTENT="/storage/roms/$TARGET/With spaces.zip"
+	: >"$KIOSK_READY"
+	expect_path kiosk content 1 "$CONTENT"
+	rm -f "$KIOSK_READY"
+	( rocknix_tuple() { return 1; }; run_selected )
+	case "$TARGET" in
+		GBA) printf '%s\n' /bin/bash "$RUN_CONTENT" --retroarch gba mgba "$CONTENT" ;;
+		PSP) printf '%s\n' /usr/bin/runemu.sh "$CONTENT" -Ppsp --core=ppsspp-sa --emulator=ppsspp --controllers= ;;
+	esac >"$CASE_DIR/expected"
+	cmp "$CASE_DIR/expected" "$CASE_DIR/args"
+done
+expect_path kiosk content 1 /storage/roms/UNKNOWN/missing.bin
+if run_selected; then exit 1; fi
+
+# All shared Ports preparation stays in the guarded foreground, exactly
+# once, after services and before readiness. Networking remains behind it.
+PORT_PREP=fixture_port_prep
+uptime_now() { printf '%s\n' 1.00; }
+prepare_portmaster_python_cache() { printf '%s\n' pycache >>"$EVENTS"; }
+fixture_port_prep() { printf '%s\n' prep >>"$EVENTS"; return "${PREP_RESULT:-0}"; }
+prepare_portmaster_battery_cache() { printf '%s\n' battery >>"$EVENTS"; }
+start_portmaster_network() { printf '%s\n' network >>"$EVENTS"; }
+CONTENT='/storage/roms/ports/Example Game.sh'
+PREFIX='stage-sway-start-request sway-request stage-services-start services pycache prep'
+expect_path kiosk content 3 "$CONTENT"
+: >"$EVENTS"
+start_display_and_services >/dev/null
+run_selected
+[ "$(tr '\n' ' ' <"$EVENTS")" = "$PREFIX sway-wait managed " ]
+grep -Fqx "$CONTENT" "$CASE_DIR/args"
+expect_path kiosk portmaster '' ''
+unset KIND
+: >"$EVENTS"
+start_display_and_services >/dev/null
+run_selected >/dev/null
+[ "$(tr '\n' ' ' <"$EVENTS")" = "$PREFIX sway-wait battery network managed " ]
+: >"$EVENTS"
+if PREP_RESULT=7 start_display_and_services >/dev/null; then exit 1; else [ "$?" = 7 ]; fi
+if run_selected >/dev/null; then exit 1; fi
+[ "$(tr '\n' ' ' <"$EVENTS")" = "$PREFIX " ]
+(
+	wait_sway_ready() { printf '%s\n' display-fail >>"$EVENTS"; return 1; }
+	: >"$EVENTS"
+	if start_display_and_services >/dev/null && run_selected >/dev/null; then exit 1; fi
+	[ "$(tr '\n' ' ' <"$EVENTS")" = "$PREFIX display-fail " ]
+)
+
 : >"$EVENTS"
 ensure_content_services() { printf '%s\n' services-fail >>"$EVENTS"; return 1; }
 if start_display_and_services >/dev/null; then exit 1; fi
-! grep -q '^sway-wait$' "$EVENTS"
+! grep -Eq '^(sway-wait|pycache|prep)$' "$EVENTS"
 printf '%s\n' 'display path: RetroArch KMS, kiosk default, Sway fallbacks, overlapped services PASS'
 EOF_TEST
-bash "$TMP/display-path-test.sh" "$DISPLAY_FUNCTIONS" "$TMP/display-path"
+bash "$TMP/display-path-test.sh" "$DISPLAY_FUNCTIONS" "$TMP/display-path" "$RUN_SELECTED_BODY"
 
 # RetroArch starts without runemu.sh, and setsettings.sh runs once per input set.
 RA_ROOT=$TMP/retroarch-direct

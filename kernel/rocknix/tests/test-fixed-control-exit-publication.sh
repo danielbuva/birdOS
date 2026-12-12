@@ -40,16 +40,8 @@ cat >"$TMP/bin/systemctl" <<'EOF'
 set -eu
 case "$1" in
 	show)
-		PROPERTY=
-		for ARG in "$@"; do
-			case "$ARG" in --property=*) PROPERTY=${ARG#--property=} ;; esac
-		done
-		case "$PROPERTY" in
-			InvocationID) printf '%s\n' "$MOCK_INVOCATION" ;;
-			ActiveState) cat "$MOCK_STATE/active" ;;
-			LoadState) printf '%s\n' loaded ;;
-			*) exit 1 ;;
-		esac
+		printf 'ActiveState=%s\nLoadState=loaded\nInvocationID=%s\n' \
+			"$(cat "$MOCK_STATE/active")" "$MOCK_INVOCATION"
 		;;
 	list-units)
 		printf '%s loaded active running test\n' "$MOCK_UNIT"
