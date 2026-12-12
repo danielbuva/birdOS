@@ -2781,6 +2781,40 @@ menu is interactive before storage. The six profile writers run alongside
 D-Bus on configured cards. A queued launch requires the validated profiles.
 Measure real audio readiness separately.
 
+**Dispatch from PID 1.** The early hook used a subshell to protect PID 1
+from its variables and exit. `d71cfc6` scopes the hook to an ash function
+and returns from the sourced path. The standalone start still exits.
+The watchdog starts before the launcher. Both builds passed the packaged
+QEMU checks. A separate guest with the native mount helper missing passed
+the BusyBox fallback. The release overlay grew 138 compressed bytes.
+
+20 warm USB boots per build on `140518`, 13 s settle, medians in ms.
+Only the early overlay changed. `73b49d5` pairs /init and launcher times
+per boot, using the existing logs. All 40 /init times matched dmesg.
+
+| Interval | Subshell `c80c0bf8` | Function `aa33361e` |
+| --- | ---: | ---: |
+| /init to launcher start | 5.33 | 4.72 |
+| /init to input ready | 6.00 | 5.64 |
+| /init to usable | 7.89 | 7.61 |
+| /init to first boot step | 15.63 | 14.73 |
+| Linux to /init | 196.30 | 197.61 |
+| Linux to usable | 204.5 | 205.5 |
+| Linux to storage | 939 | 945.5 |
+| Linux to application | 4090 | 4100 |
+
+The 95% bootstrap interval for the dispatch saving was 0.30–0.87 ms.
+Linux to usable was inconclusive (change −1.5 to +3.5 ms). All 40
+retained the same menu pixels below the header, adopted the original
+launcher, disarmed the watchdog and had no failed units or autostart steps.
+
+The recovery key check overlaps TF1 enumeration. On the function build
+it took 37.4 ms median but ended after the partition message on only
+10/20 boots (up to 22.2 ms later). In 24 idle volume rocker samples,
+median open, query and close were each below 0.1 ms. Measure during boot
+before changing recovery behavior. The partition message precedes the
+actual block node check.
+
 **Early init.** The upstream resolver filters network boot settings and
 the font picker handles multiple displays. `29f2ebd` filters in the shell
 and skips the geometry pipeline only for the fixed 720×480 buffer.
@@ -3323,8 +3357,8 @@ to create and mount its filesystems. The overlay supplies nine directories
 and an initramfs-only fstab. One invocation mounts devtmpfs, proc, sysfs
 and tmpfs with the original options. Only debugging and `@UID@` paths
 request machine identity. The console loads recovery helpers on demand.
-The start hook runs in an isolated ash subshell so its exit cannot end
-PID 1. This saves one executable reload. The hook still creates the FIFO
+The first version used an isolated ash subshell so its exit could not end
+PID 1. This saved one executable reload. The hook still creates the FIFO
 and starts the independent watchdog before Bird. PID 1 parses storage
 functions while the menu starts.
 
