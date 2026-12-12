@@ -2773,7 +2773,53 @@ application profiles before accepting a queued launch. On configured cards
 the six profile writers run in order alongside D-Bus.
 
 **Current hardware screen, 2026-12-12.** The installed build is
-`v6.23-20261212-123836` from `3fc28c6`. BusyBox verified the runtime in
+`v6.23-20261212-131048` from `455f456`. The stock filesystem dispatcher
+probed the device again to choose a checker and avoid mounted volumes.
+`125737` runs its exact FAT command after validating the TF1 label and
+matching the five early mounts. Unexpected mounts retain `fsck -M`.
+All paths keep repair, error handling and the read-only boot mount.
+The [packaged guest check](kernel/rocknix/trim/README.md#packaged-boot-check)
+measured 2,096 fewer 512-byte sectors per check.
+
+On `125737`, two boots reached disk selection about 3.5 ms before the
+partition announcement. The full label search cost about 112 ms extra.
+`131048` watches /dev for up to 50 ms only when the fixed node is missing.
+It rechecks the block node and FAT label and keeps the original lookup
+on failure. Both changes run after the menu. With matching release IDs
+only the overlay changed (+86 and +290 bytes respectively).
+
+20 distinct USB warm boots per release on the same card. Medians in ms,
+13 s settle, all outliers included. `123836` reuses the series below.
+
+| Milestone or interval | `123836` | `125737` | `131048` |
+| --- | ---: | ---: | ---: |
+| Linux to usable menu | 213 | 215.5 | 214 |
+| ARM counter to usable menu | 2209.9 | 2216.0 | 2195.5 |
+| Disk selection and check | 265.7 | 205.1 | 207.8 |
+| Slowest disk selection and check | 435.8 | 317.2 | 208.9 |
+| Release loader | 259.6 | 265.0 | 272.4 |
+| Sysroot mount | 15.9 | 24.2 | 31.7 |
+| Linux to storage | 1021.5 | 985.5 | 997 |
+| Linux to application | 4465 | 4440 | 4435 |
+| Estimated wait after 2 s of navigation | 2250 | 2221 | 2221.5 |
+
+All 20 final boots used TF1, including one that began selection 1.15 ms
+before the partition message. The direct checker gave the median gain.
+The wait targets the slow cases. Median disk time increased 2.7 ms on
+the second update, mostly after selection. Slower loader and mount
+phases offset some of the disk gain. No clear change in menu or application
+timing. All 60 boots had matching framebuffer hashes and no failed units
+or autostart steps. Device FAT, policy and watchdog checks passed.
+
+On boots 8 and 13 the storage image step took 176.8 and 101.5 ms.
+Ten separate confirmation boots all selected TF1 (207.0–208.4 ms disk
+step). One reproduced a 112.1 ms storage image mount. Loop1 capacity to
+writable ext4 mount took 109.0 ms that time versus 36.1 ms median.
+The [benchmark](DEV_WORKFLOW.md) now separates these intervals. Keep the
+GPU clock warning and physical cold-start checks open.
+
+**Runtime verification.** Release `v6.23-20261212-123836` from
+`3fc28c6` changed runtime hashing. BusyBox verified the runtime in
 one batch to avoid starting a process per file. The [initramfs helper](DEV_WORKFLOW.md)
 now streams the same files through Linux SHA-256 and returns ordered
 digests directly. The loader still checks sizes and digests before binding
@@ -2801,8 +2847,7 @@ change. One 435.8 ms disk check on boot 9 pushed storage to 1204 ms
 and application readiness to 4650 ms. That boot stayed in the sample.
 All 60 unique boots across the three releases had matching framebuffer
 hashes and no failed services or autostart steps. FAT, watchdog and policy
-checks passed. The GPU clock warning remains. Next isolate the roughly
-266 ms disk check without skipping FAT verification or live SD setup.
+checks passed. The GPU clock warning remains.
 
 **Allocator diagnostics.** Release `v6.23-20261212-121707` from
 `a3a18d5` changed kernel startup. Linux built a tree for inspecting
@@ -3216,7 +3261,7 @@ those four files removed. Repeat on the packaged image before promotion.
   pairs with a populated BIRD volume and an empty FAT volume,
   reads during fsck and mount fell from 10,650 to 6,380 sectors of
   512 bytes, including 2,144 → 0 on the decoy. This is post-menu I/O.
-  Compare the check and mount phases separately on the handheld.
+  The hardware breakdown is in [12.13](#1213-current-latency-priorities).
   Before systemd, ROCKNIX read the mount table twice for removable-media
   warnings and searched for restore archives on every boot. One pass now
   covers both mounts. Restore lookup runs only with a restore directory,

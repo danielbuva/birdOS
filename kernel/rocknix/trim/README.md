@@ -453,11 +453,23 @@ launcher PID. The guest checks the four live filesystem types and options
 in `/proc/mounts`, including the `/run` flags needed for systemd. Keep
 explicit `rw` in the generated initramfs fstab. The pinned BusyBox passes
 `defaults` to the kernel, which rejects it for devtmpfs, proc and sysfs.
-The guest creates two disposable 128 MiB FAT volumes, seeds
-the second with the package, runs the embedded fsck dispatcher and FAT
-checker and verifies a read-only FAT mount. For the fixed TF1 path it also
-requires zero reads from the unrelated volume. After checking all three
-release binds it changes one byte and requires the loader to unwind and
+The guest creates two disposable 128 MiB FAT volumes, seeds the second
+with the package, runs the embedded FAT checker and verifies a read-only
+FAT mount. For the fixed TF1 path it requires zero reads from the unrelated
+volume. New packages also exercise an already visible partition, a
+timeout and a delayed partition after an unrelated device event.
+
+Once blkid confirms BIRD, the fixed path uses the dispatcher's exact
+`fsck.vfat -p -a` command only with the five expected early mounts
+(rootfs, devtmpfs, proc, sysfs and tmpfs). Any other layout keeps
+`fsck -T -M` and its mounted-device check. The retry loop, repair policy
+and error log are shared. On the guest fixture, the disk check read
+6,352 sectors through the dispatcher and 4,256 directly in each of three
+pairs. The guest checks the direct path's I/O against the two FAT tables
+in this fixture. No physical card geometry is baked into the check.
+
+After checking all three release binds the guest changes one byte and
+requires the loader to unwind and
 name the damaged file. New overlays also exercise on-demand recovery
 progress and cursor helpers.
 
