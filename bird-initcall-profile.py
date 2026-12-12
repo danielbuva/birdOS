@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Profile the kernel's boot initcalls and device probes on the RG34XX-SP.
 
-    ./bird-initcall-profile.py run [--out DIR]   one profiled boot, then restore
+    ./bird-initcall-profile.py run [--out DIR] [--kernel-build DIR]
     ./bird-initcall-profile.py report DIR         rebuild the report offline
 
 `run` adds `initcall_debug log_buf_len=4M` to the active extlinux selector on
@@ -28,6 +28,7 @@ import importlib.util
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 import time
 
@@ -115,7 +116,7 @@ def parse_dmesg(text):
 
 
 def parse_levels(kallsyms):
-    """Map initcall function -> level from /proc/kallsyms' __initcall symbols."""
+    """Map initcall function to level from kallsyms or a matching System.map."""
     levels = {}
     for line in kallsyms.splitlines():
         parts = line.split()
@@ -316,6 +317,28 @@ def sh_quote(text):
     return "'" + text.replace("'", "'\\''") + "'"
 
 
+def build_symbols(bench, selector, build):
+    """Tier 1 omits the data symbols that identify initcall levels."""
+    paths = re.findall(r"^[ \t]*LINUX[ \t]+(/bird-releases/[\w.-]+/KERNEL)[ \t]*$",
+                       selector, re.M)
+    if len(paths) != 1:
+        raise ValueError("expected a single versioned kernel path in the selector")
+    frame = build / "KERNEL.lz4"
+    actual = bench.require_success(bench.usb("ssh", "sha256sum " + sh_quote("/flash" + paths[0])))
+    if actual.split()[:1] != [hashlib.sha256(frame.read_bytes()).hexdigest()]:
+        raise ValueError("local kernel does not match the selected release")
+    checks = (build / "sha256sums.txt").read_text().splitlines()
+    image = subprocess.check_output(["lz4", "-dc", str(frame)])
+    symbols = (build / "System.map").read_bytes()
+    for name, data in (("Image", image), ("System.map", symbols)):
+        if f"{hashlib.sha256(data).hexdigest()}  {name}" not in checks:
+            raise ValueError(f"{name} does not match the kernel build checksums")
+    labels = "".join(line for line in symbols.decode().splitlines(True) if " __initcall" in line)
+    if not parse_levels(labels):
+        raise ValueError("no initcall levels in System.map")
+    return labels
+
+
 def run(args):
     bench = load_bench()
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -330,6 +353,7 @@ def run(args):
     (out / "extlinux.conf.original").write_text(original)
     profiled = add_profile_args(original)
     profiled_sha = hashlib.sha256(profiled.encode()).hexdigest()
+    symbols = build_symbols(bench, original, args.kernel_build) if args.kernel_build else None
     bench.require_success(bench.usb("ssh", f"mkdir -p {BACKUP.rsplit('/', 1)[0]} && "
                                            f"cat {SELECTOR} >{BACKUP} && sync {BACKUP}"))
     print(f"original selector saved to {out}/extlinux.conf.original and {BACKUP}")
@@ -344,7 +368,9 @@ def run(args):
         if "initcall_debug" not in cmdline:
             raise RuntimeError("the profiled boot did not get initcall_debug: " + cmdline)
         dmesg = bench.require_success(bench.usb("ssh", "dmesg"))
-        kallsyms = bench.require_success(bench.usb("ssh", "grep -F ' __initcall' /proc/kallsyms"))
+        if symbols is None:
+            # A successful read with no data labels is valid without KALLSYMS_ALL.
+            symbols = bench.require_success(bench.usb("ssh", "awk '/ __initcall/' /proc/kallsyms"))
         launcher_log = bench.usb("ssh", f"cat {bench.LOG_PATH}").stdout
         identity = bench.require_success(bench.usb(
             "ssh", "uname -r; sed -n 's/.*bird_release=\\([^ ]*\\).*/\\1/p' /proc/cmdline"))
@@ -355,11 +381,10 @@ def run(args):
     meta = dict(boot_id=boot, kernel_release=kernel_release, release_id=release_id,
                 collected_utc=datetime.now(timezone.utc).isoformat(timespec="seconds"))
     (out / "dmesg.txt").write_text(dmesg)
-    (out / "initcall-symbols.txt").write_text(kallsyms)
+    (out / "initcall-symbols.txt").write_text(symbols)
     (out / "launcher.log").write_text(launcher_log)
     (out / "cmdline.txt").write_text(cmdline)
     (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
-    write_report(out)
     bench.require_success(bench.usb("reboot"))
     restored = bench.wait_for_boot(boot, args.timeout)
     after = bench.require_success(bench.usb("ssh", "cat /proc/cmdline"))
@@ -367,6 +392,7 @@ def run(args):
         raise RuntimeError("the restored boot still has initcall_debug")
     bench.usb("ssh", f"rm -f {BACKUP}")
     print(f"restored boot {restored} has the original command line")
+    write_report(out)
     print(f"report: {out / 'report.md'}")
     return 0
 
@@ -389,6 +415,8 @@ def main(argv=None):
     commands = parser.add_subparsers(dest="command", required=True)
     run_parser = commands.add_parser("run", help="profile one boot over USB, then restore")
     run_parser.add_argument("--out", type=Path, metavar="DIR")
+    run_parser.add_argument("--kernel-build", type=Path, metavar="DIR",
+                            help="use the selected Tier 1 build's System.map for initcall levels")
     run_parser.add_argument("--timeout", type=float, default=180)
     run_parser.add_argument("--settle", type=float, default=15,
                             help="seconds to wait after the profiled boot answers")
@@ -401,7 +429,7 @@ def main(argv=None):
             print(args.directory / "report.md")
             return 0
         return run(args)
-    except (OSError, ValueError, RuntimeError) as error:
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         print(f"bird-initcall-profile: {error}", file=sys.stderr)
         return 1
 

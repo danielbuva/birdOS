@@ -2514,7 +2514,11 @@ until that instrument has run on the device.
   run` boots once with `initcall_debug log_buf_len=4M` (the device writes the
   selector and restores its exact bytes), then writes `report.md`: initcalls
   and probes ranked, by subsystem, silent gaps, and what the first frame does
-  not need. The trimmed kernel has no ftrace, so this is the profiler.
+  not need. Tier 1 omits initcall labels from kallsyms. Supply
+  `--kernel-build kernel/work/rocknix-source-trim1-zstd-a/build` for
+  `113827` or the matching build directory for another release. The profiler
+  checks the selected KERNEL, decoded Image and System.map before touching
+  the selector. Without the map the timing report still works without levels.
 - **Navigation (L5).** `bird-nav-latency.py`: evdev timestamp of a D-pad tap
   to the first and last changed pixel in the scanned-out framebuffer. Not
   seen by it: the 5 ms trailing debounce before the timestamp and the

@@ -7,6 +7,7 @@ import runpy
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[3]
 PROFILE = runpy.run_path(str(ROOT / "bird-initcall-profile.py"))
@@ -117,6 +118,33 @@ class SelectorTests(unittest.TestCase):
             (directory / "initcall-symbols.txt").write_text(KALLSYMS)
             self.assertEqual(PROFILE["main"](["report", str(directory)]), 0)
             self.assertIn("Kernel boot initcall profile", (directory / "report.md").read_text())
+
+    def test_local_levels_require_selected_kernel_and_matching_map(self):
+        def sha(data):
+            return hashlib.sha256(data).hexdigest()
+
+        bench = Mock()
+        read = PROFILE["build_symbols"]
+        with tempfile.TemporaryDirectory() as tmp, patch("subprocess.check_output", return_value=b"image"):
+            build = Path(tmp)
+            for selector in ("", self.SELECTOR + self.SELECTOR):
+                with self.assertRaisesRegex(ValueError, "single versioned"):
+                    read(bench, selector, build)
+            bench.usb.assert_not_called()
+            (build / "KERNEL.lz4").write_bytes(b"frame")
+            (build / "System.map").write_text("0 T unrelated\n" + KALLSYMS)
+            (build / "sha256sums.txt").write_text(
+                f"{sha(b'image')}  Image\n{sha((build / 'System.map').read_bytes())}  System.map\n")
+            bench.require_success.return_value = sha(b"other")
+            with self.assertRaisesRegex(ValueError, "selected release"):
+                read(bench, self.SELECTOR, build)
+            bench.require_success.return_value = sha(b"frame") + "  /flash/bird-releases/v6.23/KERNEL"
+            labels = read(bench, self.SELECTOR, build)
+            self.assertNotIn("unrelated", labels)
+            self.assertEqual(PROFILE["parse_levels"](labels), PROFILE["parse_levels"](KALLSYMS))
+            (build / "System.map").write_text("changed")
+            with self.assertRaisesRegex(ValueError, "System.map"):
+                read(bench, self.SELECTOR, build)
 
 
 if __name__ == "__main__":
