@@ -4,6 +4,7 @@ import struct
 
 MIB = 2048
 STORAGE = "Bird/runtime/storage.ext4"
+LEGACY_STORAGE = "MUOS/runtime/ROCKNIX-STORAGE"
 
 
 @dataclass(frozen=True)
@@ -38,10 +39,14 @@ def geometry(layout, sectors):
         parts["STORAGE"] = Partition(number, cursor, length, 0x83)
         cursor += length + (MIB if layout == "C" else 0)
         number += 1
+    elif layout == "control":
+        # Reserve the previous p5 span without importing a vendor filesystem.
+        parts["ROOTFS"] = Partition(5, 156*MIB, 8192*MIB, 0x83)
+        cursor, number = 8348*MIB, 6
     elif layout != "A":
         raise ValueError("unknown layout")
     # Two full SYSTEMs, pack staging, extraction and data. Round down the tail.
-    if sectors-cursor < (2048 if layout == "A" else 1024)*MIB:
+    if sectors-cursor < (2048 if layout in ("A", "control") else 1024)*MIB:
         raise ValueError("insufficient staging space")
     parts["DATA"] = Partition(number, cursor, sectors-cursor, 7)
     return parts
@@ -50,9 +55,15 @@ def geometry(layout, sectors):
 def tables(parts):
     primary = {p.index: p.entry() for p in parts.values() if p.index < 5}
     records = {0: primary}
-    if "inactive" in parts:
-        storage, data = parts["STORAGE"], parts["DATA"]
-        start, next_ebr = storage.start-MIB, data.start-MIB
+    if "inactive" in parts or "ROOTFS" in parts:
+        data = parts["DATA"]
+        if "ROOTFS" in parts:
+            # Both EBRs must precede the contiguous p5 and p6 extents.
+            storage = parts["ROOTFS"]
+            start, next_ebr = 144*MIB, 145*MIB
+        else:
+            storage = parts["STORAGE"]
+            start, next_ebr = storage.start-MIB, data.start-MIB
         end = data.start+data.length
         primary[4] = Partition(4, start, end-start, 15).entry()
         records[start] = {1: storage.entry(start),

@@ -56,7 +56,7 @@ def prepare(build, system, seed, work, parts, *, alternate=False, providers=None
         (card/name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, card/name)
     if providers is not None:
-        if "SYSTEM" in parts:
+        if "SYSTEM" in parts or "ROOTFS" in parts:
             raise ValueError("provider trial requires layout A")
         from offline import inventory, SYSTEM
         split = providers/"SYSTEM"
@@ -103,7 +103,7 @@ def prepare(build, system, seed, work, parts, *, alternate=False, providers=None
         change(mount, '"loop,rw,noatime"', '"rw,noatime"')
         # The bind target now names a block device, so skip loop setup.
         change(overlay/"init", '"ro,loop" squashfs', '"ro" squashfs')
-    else:
+    elif "ROOTFS" not in parts:
         change(contract, "/dev/mmcblk0p5", "/birddata/" + STORAGE)
         change(hook, "MUOS/runtime/ROCKNIX-STORAGE", STORAGE, 2)
         change(mount, "MUOS/runtime/ROCKNIX-STORAGE", STORAGE)

@@ -70,6 +70,24 @@ layout, plus cold start, controls, recovery, save reload and transfer
 tests. Confirm the inactive C slot can be targeted from a separate
 versioned release before considering C. Never experiment on the original.
 
+## Same-card control
+
+Use `control` as the layout argument with a current full compatibility
+build. This reproduces the previous p1, p5 and p6 offsets and sizes up
+to the variable DATA tail. It reserves p5 without importing any vendor
+files. Both extended records fit in the gap before p5. It verifies
+byte-identical post-flash and STORAGE hooks and device contract from
+the build, and retains MUOS/runtime/ROCKNIX-STORAGE and the former save
+policy. Like the layout trials it uses the uncached loader, an empty
+embedded catalog and one indexed GB title. It has no production deploy
+authority. Never bypass the original card identity check to deploy it.
+
+The 62,239,277,056-byte local control from e6fb17a passed partition
+and filesystem checks. It uses the later locked seed and launcher with
+unavailable Favorites retention. A/B/C use an earlier common revision.
+Use the control to assess the performance of the full build on this
+card. Only compare layout effects within the matched A/B/C group.
+
 ## Measured trial results
 
 All three 62,239,277,056-byte images passed offline filesystem, partition,

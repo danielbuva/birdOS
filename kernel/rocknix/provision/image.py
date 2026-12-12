@@ -12,7 +12,7 @@ import tempfile
 
 from FATtools import Volume, mkfat
 
-from layout import geometry, tables, STORAGE
+from layout import geometry, tables, STORAGE, LEGACY_STORAGE
 from payload import prepare, ROOT, run, ENV, digest
 
 MB = 1 << 20
@@ -131,7 +131,8 @@ def assemble(args, work):
         (data/folder).mkdir(parents=True, exist_ok=True)
     (data/"Bird/namespace-v1.tsv").write_text("revision\tbird-canonical-namespace-v1\nstate\tcommitted\n")
     (data/"Bird/layout").write_text(f"bird-layout-v1-{args.layout}\n")
-    (data/"Bird/state/save-profile").write_text("bird-saves-v1\n")
+    if args.layout != "control":
+        (data/"Bird/state/save-profile").write_text("bird-saves-v1\n")
     if args.usb_public_key:
         key = args.usb_public_key.read_bytes()
         if not key.startswith(b"ssh-ed25519 ") or len(key.splitlines()) != 1:
@@ -144,7 +145,7 @@ def assemble(args, work):
         (data/"ROMS/GB").mkdir()
         shutil.copyfile(args.game, data/"ROMS/GB"/args.game.name)
         run(sys.executable, ROOT/"bird-library-index.py", "--no-normalize", data)
-    if args.layout == "A":
+    if args.layout in ("A", "control"):
         runtime = data/"Bird/runtime"/release
         if args.providers:
             shutil.copytree(args.providers/"selection", runtime, symlinks=True)
@@ -152,9 +153,16 @@ def assemble(args, work):
         else:
             runtime.mkdir()
         shutil.copyfile(system, runtime/"ROCKNIX-SYSTEM")
-        shutil.copyfile(seed, data/STORAGE)
-        from offline import current
-        current(work/"boot", data)
+        if args.layout == "control":
+            (data/LEGACY_STORAGE).parent.mkdir(parents=True)
+            shutil.copyfile(seed, data/LEGACY_STORAGE)
+            for file in ("post-flash.sh", "mount-storage.sh", "bird/bird-device-contract.tsv"):
+                if digest(work/"boot/bird-releases"/release/file) != digest(args.build/"card"/file):
+                    raise ValueError(f"control changed {file}")
+        else:
+            shutil.copyfile(seed, data/STORAGE)
+            from offline import current
+            current(work/"boot", data)
     else:
         if system.stat().st_size > parts["SYSTEM"].length*512:
             raise ValueError("SYSTEM does not fit")
@@ -201,7 +209,7 @@ def assemble(args, work):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("layout", choices="ABC")
+    p.add_argument("layout", choices=("A", "B", "C", "control"))
     p.add_argument("sectors", type=int)
     for field in ("build", "system", "storage", "output"):
         p.add_argument(field, type=Path)

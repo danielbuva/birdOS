@@ -42,8 +42,17 @@ for sectors in (8*1024*MIB, 121561088, 1000144896, 2**32-1):
         assert parts["DATA"].index == dict(A=2, B=4, C=6)[layout]
         if layout != "A":
             assert entries[1][3] == 512*MIB and entries[-2][3] == (1024 if layout=="C" else 256)*MIB
+for sectors in (121561088, 1000144896):
+    parts = geometry("control", sectors)
+    records = dict(tables(parts))
+    assert list(decode(records)) == [
+        (128, 12, 16*MIB, 128*MIB),
+        (0, 131, 163577856//512, 8589934592//512),
+        (0, 7, 8753512448//512, sectors-8753512448//512)]
+    assert set(records) == {0, 144*MIB, 145*MIB}
+    assert parts["DATA"].index == 6
 for size in (-1, 0, 1024*MIB, 2**32):
-    for layout in "ABC":
+    for layout in ("A", "B", "C", "control"):
         try:
             geometry(layout, size)
         except ValueError:
