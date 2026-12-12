@@ -69,3 +69,58 @@ time. Capture 20 warm boots, memory, launch, return and shutdown per
 layout, plus cold start, controls, recovery, save reload and transfer
 tests. Confirm the inactive C slot can be targeted from a separate
 versioned release before considering C. Never experiment on the original.
+
+## Measured trial results
+
+All three 62,239,277,056-byte images passed offline filesystem, partition,
+inventory and readback checks. The separate 8 GiB A lab3 fixture had
+no games, owner key or preloaded library. All compared physical images
+use the earlier v6.23-lab payload, the same single GB game and the same
+one-copy bootloader. Do not compare times directly against the owner's
+different card, handheld, cached loader and 5,986-game catalog.
+
+| Second handheld, 13 s settle, 20 valid warm boots | A |
+| --- | ---: |
+| ARM counter minus Linux boottime, ms | 1830.45 |
+| ARM counter to usable, ms | 2036.68 |
+| Linux to input / usable, ms | 203.5 / 205.5 |
+| Storage / application / volume, ms | 667.5 / 5630 / 6195 |
+| Menu available / PSS / USS, KiB | 1858712 / 57061 / 42172 |
+| Launch to observed KMS framebuffer log / return, ms | 2549 / 582 |
+| Fast reboot request acknowledgement to last USB reply, ms | 642 |
+| 16 MiB STORAGE write+fsync / advised read, ms | 956 / 63 |
+| 16 MiB DATA write+fsync / advised read, ms | 1290 / 713 |
+
+Boot rows are medians. A's usable maximum was 1201 ms from Linux,
+with partition readiness at 1190 ms in the same sample. Keep this
+outlier. The offset includes pre-Linux work beyond the loader. Other
+rows are single observations after the 20 boots. Launch starts at
+injected evdev A and ends at the first 10 ms poll observing RetroArch's
+new framebuffer log. Return uses the exit helper after nine seconds.
+Neither measures physical button-to-photon latency. Reboot does not
+establish power removal. The read includes byte comparison after a
+DONTNEED hint and can hit lower-layer caches, especially on loop devices.
+
+## C selector rehearsal
+
+Prepare a second local release with payload.prepare and alternate=True
+on layout C. Its verified post-flash hook binds p3. This is rejected
+for A and B. Extract the original C boot FAT with Linux mcopy. Run
+
+```sh
+python3 kernel/rocknix/provision/slot_trial.py "$OUT/C.img" "$EXTRACTED" \
+  "$NEXT/boot/bird-releases/v6.23-lab3" "$SYSTEM"
+```
+
+Only temporary regular files are written. The rehearsal checks the C
+partition tables, reads p2 from the actual image, interrupts a simulated
+p3 write and FAT staging, verifies both release inventories, then
+switches the selector once. The lab to lab3 transition passed with
+414,867,456 bytes in a 536,870,912-byte slot. That leaves 122,003,456
+bytes before growth. This exercises slot targeting, separate from the A
+signature test. No active card writer for C exists. C still needs a
+physical p3 boot, signed install and externally verified power-cut
+recovery. B's one raw SYSTEM slot cannot retain an intact active image
+during replacement. A staged file or additional slot would change that
+design. C's second slot buys an isolated raw write, with no protection
+against damage to the shared FAT selector or STORAGE.

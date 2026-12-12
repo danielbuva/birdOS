@@ -25,7 +25,9 @@ def change(file, old, new, count=1):
     file.write_text(text.replace(old, new))
 
 
-def prepare(build, system, seed, work, parts):
+def prepare(build, system, seed, work, parts, *, alternate=False):
+    if alternate and "inactive" not in parts:
+        raise ValueError("only layout C has a second SYSTEM slot")
     rows = [line.split("\t") for line in (build/"deploy-manifest.tsv").read_text().splitlines()]
     release, = [r[1] for r in rows if r[0] == "release"]
     if not re.fullmatch(r"v6\.23-[a-zA-Z0-9-]+", release):
@@ -64,7 +66,9 @@ def prepare(build, system, seed, work, parts):
     if "SYSTEM" in parts:
         target = "/dev/mmcblk0p" + str(parts["STORAGE"].index)
         change(contract, "/dev/mmcblk0p5", target)
-        change(hook, "SYSTEM_SOURCE=$BIRD_DATA_MOUNT/$BIRD_SYSTEM_REL", "SYSTEM_SOURCE=/dev/mmcblk0p2")
+        slot = parts["inactive" if alternate else "SYSTEM"].index
+        change(hook, "SYSTEM_SOURCE=$BIRD_DATA_MOUNT/$BIRD_SYSTEM_REL",
+               f"SYSTEM_SOURCE=/dev/mmcblk0p{slot}")
         change(hook, "STORAGE_SOURCE=$BIRD_DATA_MOUNT/$BIRD_STORAGE_REL", "STORAGE_SOURCE=" + target)
         for name in ("SYSTEM", "STORAGE"):
             change(hook, f'[ -f "${name}_SOURCE" ]', f'[ -b "${name}_SOURCE" ]')

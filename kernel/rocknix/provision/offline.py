@@ -72,7 +72,7 @@ def selected(selector):
     return name
 
 
-def validate(boot, runtime):
+def validate(boot, runtime, *, slot=None):
     release = selected(boot/SELECTOR)
     files = inventory(boot)
     managed = inventory(runtime)
@@ -95,9 +95,15 @@ def validate(boot, runtime):
         declared = [[int(r[3]), r[4]] for r in rows if r[:2] == ["input", name]]
         require(declared == [artifact], f"{name} mismatch")
     contract = (boot/"bird/bird-device-contract.tsv").read_text().splitlines()
+    if slot is not None:
+        require(slot in (2, 3), "unsupported SYSTEM slot")
+        hook = (boot/"post-flash.sh").read_text().splitlines()
+        for prefix, value in (("SYSTEM_SOURCE=", slot), ("STORAGE_SOURCE=", 5)):
+            require([x for x in hook if x.startswith(prefix)] == [prefix+f"/dev/mmcblk0p{value}"],
+                    "wrong SYSTEM or STORAGE binding")
     for key, value in (("dtb.compatible", CONTRACT["model"]), ("kernel.release", CONTRACT["kernel"]),
-                       ("storage.content_device", "/dev/mmcblk0p2"),
-                       ("storage.root_device", "/birddata/"+STORAGE)):
+                       ("storage.content_device", "/dev/mmcblk0p6" if slot else "/dev/mmcblk0p2"),
+                       ("storage.root_device", "/dev/mmcblk0p5" if slot else "/birddata/"+STORAGE)):
         require([line for line in contract if line.startswith(key+"\t")] ==
                 [key+"\tstring\t"+value], "wrong device or ABI")
     options = []

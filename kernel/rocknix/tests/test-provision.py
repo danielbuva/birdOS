@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Decode actual MBR/EBR bytes, independently of the table generator."""
 import struct
+import io
+import tempfile
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
 from layout import geometry, tables, MIB
+from slot_trial import transfer, slot
 
 
 def decode(records, sector=0, base=None):
@@ -44,3 +47,28 @@ for size in (-1, 0, 1024*MIB, 2**32):
             pass
         else:
             raise AssertionError("accepted invalid card size")
+
+with tempfile.TemporaryDirectory() as temp:
+    folder = Path(temp)
+    target = folder/"inactive"
+    target.write_bytes(b"unchanged")
+    for stream, size, space in ((b"test", 4, 3), (b"abc", 4, 4)):
+        try:
+            transfer(io.BytesIO(stream), target, size, space, lambda _: None)
+        except ValueError:
+            if size > space:
+                assert target.read_bytes() == b"unchanged"
+        else:
+            raise AssertionError("accepted invalid slot payload")
+    transfer(io.BytesIO(b"good"), target, 4, 4, lambda _: None)
+    assert target.read_bytes() == b"good"
+    hook = folder/"post-flash.sh"
+    hook.write_text("SYSTEM_SOURCE=/dev/mmcblk0p3\n")
+    assert slot(folder) == 3
+    hook.write_text(hook.read_text()+"SYSTEM_SOURCE=/dev/mmcblk0p2\n")
+    try:
+        slot(folder)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("accepted split slot binding")
