@@ -12,6 +12,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
 import offline as u
 import components
+import trial_update
 
 
 def put(root, name, data):
@@ -143,6 +144,20 @@ class Update(unittest.TestCase):
         put(self.flash, u.SELECTOR, b"broken")
         with self.assertRaisesRegex(ValueError, "selector"):
             u.install(*self.args)
+
+    def test_trial_identity(self):
+        root = self.data.parent/"root"
+        put(root, "proc/device-tree/compatible", b"anbernic,rg34xx-sp\0other\0")
+        put(root, "sys/block/mmcblk0/size", b"121561088\n")
+        put(root, "sys/block/mmcblk0/mmcblk0p2/start", b"294912\n")
+        put(root, "dev/mmcblk0", bytes(8192)+b"test"*102994+b".")
+        with self.assertRaisesRegex(ValueError, "loader"):
+            trial_update.identify(root, self.data)
+        with patch.dict(u.CONTRACT, bootloader=u.hashlib.sha256(b"test"*102994+b".").hexdigest()):
+            trial_update.identify(root, self.data)
+            put(root, "sys/block/mmcblk0/size", b"1000144896")
+            with self.assertRaisesRegex(ValueError, "card"):
+                trial_update.identify(root, self.data)
 
     def test_not_accepted(self):
         with self.assertRaises(ValueError):

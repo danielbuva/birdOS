@@ -7,7 +7,10 @@ import shutil
 import subprocess
 import tempfile
 
-CATALOG = Path(__file__).resolve().parents[3] / "site/catalog.json"
+HERE = Path(__file__).resolve().parent
+CATALOG = HERE / "catalog.json"
+if not CATALOG.is_file():
+    CATALOG = HERE.parent.parent.parent / "site/catalog.json"
 
 
 def resolve(options):

@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""Apply the A rehearsal on the running disposable trial via bird-card-sync."""
+import argparse
+import hashlib
+from pathlib import Path
+import runpy
+
+import offline
+
+
+def identify(sysroot, data):
+    check = offline.require
+    check((data/"Bird/layout").read_text().strip() == offline.CONTRACT["layout"], "layout mismatch")
+    check((sysroot/"proc/device-tree/compatible").read_bytes().split(b"\0")[0] ==
+          offline.CONTRACT["model"].encode(), "wrong unit")
+    check((sysroot/"sys/block/mmcblk0/size").read_text().strip() == "121561088", "wrong card")
+    check((sysroot/"sys/block/mmcblk0/mmcblk0p2/start").read_text().strip() == "294912", "wrong p2")
+    with (sysroot/"dev/mmcblk0").open("rb") as f:
+        f.seek(8192)
+        check(hashlib.sha256(f.read(411977)).hexdigest() == offline.CONTRACT["bootloader"],
+              "unsupported loader")
+
+
+def apply(action, bundle, public, helper):
+    data = Path("/storage/bird-data")
+    identify(Path("/"), data)
+    tools = runpy.run_path(str(helper))
+    offline.require(not tools["DEVICE_HOST_TEST"] and tools["DEVICE_FLASH"] == "/flash"
+                    and tools["DEVICE_RUN"] == "/run/bird-card-sync", "unexpected card paths")
+    with tools["DeviceCard"]() as card:
+        flash = Path(card.view)
+        active = offline.current(flash, data)
+        offline.require("bird_release="+active["release"] in Path("/proc/cmdline").read_text().split(),
+                        "boot the selected release first")
+        tools["remount_flash"](True)
+        try:
+            card.make_writable()
+            offline.install(flash, data, bundle, public, accept=action=="accept")
+        finally:
+            offline.require(tools["protect_flash"](), "reboot required for read-only flash")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=["install", "accept"])
+    for field in ("bundle", "public", "helper"):
+        parser.add_argument(field, type=Path)
+    apply(**vars(parser.parse_args()))

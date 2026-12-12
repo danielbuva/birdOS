@@ -84,3 +84,36 @@ Neither verified boot against a writable card nor automatic trust of
 the existing unsigned developer card-update channel is provided.
 Keep that channel and SSH development access out of distributable
 images. Signing and verification add no ordinary boot tasks.
+
+## Device rehearsal
+
+BusyBox remount on this build changed the mount flags while the vfat
+superblock remained read-only. Staging stopped at the first BIRD mkdir.
+The old selector and both SYSTEM files remained intact. The device
+entry point trial_update.py uses bird-card-sync.py's exclusive lock,
+non-recursive view, Linux remount and read-only restoration. It is
+specific to the disposable 121,561,088-sector A fixture. Confirm the
+spare separately by its USB host key and card identity. Check the
+physical model, geometry and one-copy bootloader bytes before writing.
+
+Stage the signed bundle on DATA. Deliver the trusted public key,
+offline.py, trial_update.py, components.py, layout.py, catalog.json
+and bird-card-sync.py separately into a private RAM directory over the
+known development link. Run from that directory, first with install,
+then after reboot and verification with accept.
+
+```sh
+python3 -B trial_update.py install "$BUNDLE" public bird-card-sync.py
+python3 -B trial_update.py accept "$BUNDLE" public bird-card-sync.py
+```
+
+The physical A trial resumed from completed runtime staging, activated
+lab2, returned BIRD to read-only and booted manifest 8808349a. One
+boot gave input 197 ms, usable 199 ms, storage 1056 ms and application
+6020 ms from Linux. Volume 55, the Favorite and the pre-update
+auto-state SHA-256 survived. Gambatte loaded that state and returned
+to the same selection in 578 ms after the exit helper request. This
+trial replaced launcher and boot payloads and restaged identical SYSTEM
+bytes. It does not measure a kernel ABI change or a physical power cut.
+After explicit acceptance, the old boot tree and its SYSTEM were gone,
+BIRD was read-only again and the shared STORAGE and Favorite remained.
