@@ -1,0 +1,11 @@
+--- a/fs/exfat/dir.c
++++ b/fs/exfat/dir.c
+@@ -6,0 +7 @@
++#include <linux/blkdev.h>
+@@ -651,0 +653 @@
++		struct blk_plug plug;
+@@ -653,0 +656,2 @@
++		/* Batch this directory window like the allocation bitmap. */
++		blk_start_plug(&plug);
+@@ -655,0 +660 @@
++		blk_finish_plug(&plug);

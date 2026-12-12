@@ -65,6 +65,14 @@ python3 "$IRQ_TRANSFORM_TEST" || fail 'IRQ button transform contract failed'
 python3 "$WIFI_TRANSFORM_TEST" || fail 'deferred Wi-Fi transform contract failed'
 python3 -I "$ROOT/kernel/rocknix/trim/test-lean-initramfs.py" || \
 	fail 'lean Tier 1 initramfs contract failed'
+CONTROL=$ROOT/kernel/work/rocknix-source-trim1-lean-a/build/Image
+CANDIDATE=$ROOT/kernel/work/rocknix-source-trim1-plug-a/build/Image
+if [ -f "$CONTROL" ] && [ -f "$CANDIDATE" ] && command -v qemu-system-aarch64 >/dev/null; then
+	python3 -I "$ROOT/kernel/rocknix/trim/test-exfat-readahead.py" "$CONTROL" "$CANDIDATE" ||
+		fail 'exFAT directory read-ahead check failed'
+else
+	echo 'skip - QEMU or paired Tier 1 kernels unavailable for exFAT directory reads'
+fi
 grep -Fq 'rocknix-official-initramfs-20260701/rocknix-initramfs.cpio' \
 	"$SOURCE_BUILDER" || fail 'source kernel no longer requires the official embedded initramfs'
 grep -Fq '5d2b7b247bfa78db7b1fad490e0c5cdc70ec31af18cac743aee4dc1027d66045' \

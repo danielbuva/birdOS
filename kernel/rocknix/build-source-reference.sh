@@ -47,6 +47,8 @@ case "$FIXED_XOR" in 0|1) ;; *) printf '%s\n' 'error: FIXED_XOR must be 0 or 1' 
 # uncompressed inside the Image, so Linux no longer gunzips it at boot (the
 # whole Image is LZ4-compressed for U-Boot anyway).
 TRIM_TIER=${TRIM_TIER:-0}
+EXFAT_DIR_PLUG=${EXFAT_DIR_PLUG:-0}
+case "$EXFAT_DIR_PLUG" in 0|1) ;; *) printf '%s\n' 'error: EXFAT_DIR_PLUG must be 0 or 1' >&2; exit 1 ;; esac
 PRUNE_EMBEDDED_INITRAMFS=${PRUNE_EMBEDDED_INITRAMFS:-0}
 LEAN_EMBEDDED_INITRAMFS=${LEAN_EMBEDDED_INITRAMFS:-0}
 EMBEDDED_INITRAMFS_COMPRESSION=${EMBEDDED_INITRAMFS_COMPRESSION:-gzip}
@@ -245,6 +247,7 @@ set -- docker run --rm --platform linux/arm64 \
 	-e FIXED_XOR="$FIXED_XOR" \
 	-e FIXED_DW_UART="$FIXED_DW_UART" \
 	-e TRIM_TIER="$TRIM_TIER" \
+	-e EXFAT_DIR_PLUG="$EXFAT_DIR_PLUG" \
 	-e EMBEDDED_INITRAMFS_COMPRESSION="$EMBEDDED_INITRAMFS_COMPRESSION" \
 	-e LOCALVERSION= \
 	-v "$ROCKNIX_SOURCE:/rocknix:ro" \
@@ -290,6 +293,10 @@ set -- "$@" "$IMAGE" sh -eu -c '
 			/rocknix/projects/ROCKNIX/devices/H700/linux/dts/ \
 			arch/arm64/boot/dts/
 
+		if [ "$EXFAT_DIR_PLUG" = 1 ]; then
+			echo "8420ddd91d6f8d93b1e04882faa48049d3ccf86aa3ec4055158082cf3059664c  fs/exfat/dir.c" | sha256sum -c -
+			patch -s -F0 -p1 < /bird-trim/exfat-dir-plug.patch
+		fi
 		if [ "$DEFER_WIFI_PRESCAN_POWERUP" = 1 ]; then
 			python3 /bird-transform-sunxi-mmc-deferred-wifi.py \
 				drivers/mmc/host/sunxi-mmc.c
@@ -950,6 +957,9 @@ fi
 	if [ "$TRIM_TIER" -ge 1 ]; then
 		printf 'config-trim-tier\t%s\n' "$TRIM_TIER"
 		printf 'config-trim-expected-sha256\t%s\n' "$(sha256 "$CONFIG_ORACLE")"
+	fi
+	if [ "$EXFAT_DIR_PLUG" = 1 ]; then
+		printf 'exfat-dir-plug-sha256\t%s\n' "$(sha256 "$TRIM_DIR/exfat-dir-plug.patch")"
 	fi
 	if [ "$LEAN_EMBEDDED_INITRAMFS" = fat ]; then
 		printf 'embedded-initramfs-policy\tlean-fat-v1\n'
