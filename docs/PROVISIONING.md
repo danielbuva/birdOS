@@ -62,7 +62,9 @@ Use the signed offline transaction for release changes on A.
 Readback of the new 62.2 GB pack trial confirmed the card script, button
 reader and FAT checker with neither writer present. The original
 development path, control image and already assembled A/B/C timing
-images retain the old workflow. Verify actual eject on the new overlay.
+images retain the old workflow. The physical packs1 overlay exported
+the spare, passed external readback, and rebooted to the selected
+release after whole-disk eject. No update plan was needed.
 
 1. With a working OS use the USB link's card request. On the trial
    card check the actual layout marker and device path separately.
@@ -94,6 +96,12 @@ a factory reset by formatting DATA, replacing STORAGE or discarding the
 entire cache. An owner handoff and a full erase require separate explicit
 authorization. No reset UI is enabled.
 
-The spare passed the software card-mode request and external readback.
+The spare also passed an owner-observed power-off and manual restart
+on packs1. The host measured 623 ms to the last USB reply. The first
+boot after restart had Linux input/usable/storage/application/volume
+at 204/206/644/5580/6240 ms, with 2062 ms from the ARM counter to usable.
+This is one post-power-off sample. It establishes neither physical
+button-to-photon time nor precise power-rail timing. Owner-key access,
+the save checksum, Favorite, recent path and volume survived.
 Physical recovery chords, damaged-media repair, mixed-unit transfers,
 power cuts, reset and keyless cold start remain hardware gates.

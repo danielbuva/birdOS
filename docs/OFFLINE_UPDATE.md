@@ -118,6 +118,27 @@ bytes. It does not measure a kernel ABI change or a physical power cut.
 After explicit acceptance, the old boot tree and its SYSTEM were gone,
 BIRD was read-only again and the shared STORAGE and Favorite remained.
 
+### Replacement SYSTEM and interrupted retirement
+
+On the same disposable card a fresh A full build (c9ca07a1) installed
+the signed packs1 release (b69dec7e). It replaced a 414,867,456-byte
+SYSTEM with the 372,379,648-byte split build and two packs. The first
+boot after activation gave input 206 ms, usable 207 ms, storage 1040 ms
+and application 5940 ms. The previous boot and runtime directories
+remained through that boot. The new release retained the state digest,
+volume 55, Favorite and recent entry. Both selected providers started
+and returned. See [component evidence](COMPONENTS.md).
+
+The USB session ended during acceptance. On reconnection the new
+release was running and read-only BIRD had only packs1. The old SYSTEM
+still existed on DATA. After a confirmed power-off and manual restart,
+the same signed accept command reverified the active set and remaining
+retirement candidate and reclaimed that SYSTEM. After separate verified
+removal of the temporary download, external card mode matched the
+signed target, original game, save and Favorite. Both retired paths
+were absent. The cause of the first disconnect is unknown. No deliberate
+power cut during a filesystem write was performed.
+
 ## External selector repair
 
 With Linux and the A filesystems checked, backed up and offline from the

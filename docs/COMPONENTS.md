@@ -102,5 +102,17 @@ Game Boy and Music, then to Game Boy Advance and Movies. Both updates
 resumed after interruption at runtime staging and retired the old sets
 after acceptance. The save fixture and full STORAGE digest survived.
 The host mount double checked selection, shared cores, one mount across
-repeated use, bad checksums and stale headers. Actual mounts, overlay
-behavior, installed firmware isolation and latency remain hardware gates.
+repeated use, bad checksums and stale headers.
+
+On the physical A spare, a signed full-to-packs1 update booted with
+neither pack mounted. The core link resolved through the existing
+overlay after first launch. Gambatte mounted read-only with nodev and
+nosuid. The core digest matched the original, the pre-update state
+loaded, and the next launch reused the same mount. Observed first
+framebuffer log and exit-to-menu times were 2608/583 ms on first use
+and 1537/538 ms on reuse. These are single probes with different cache
+states. A seven-second silent WAV selected through Listen mounted MPV
+separately, reached player IPC, exited with status 0 and returned to
+the same entry. The test file was removed and the catalog regenerated.
+No audible output, battery or video timing claim follows from this test.
+Standalone, wireless and firmware separation remain open.

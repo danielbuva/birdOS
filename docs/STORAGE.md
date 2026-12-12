@@ -93,3 +93,9 @@ experiments use the earlier seed. The separate [split SYSTEM](COMPONENTS.md) als
 provider default at its source. Before distribution audit all alternate
 setup paths, verify fresh-account behavior and recheck key-only owner
 access on the device. Never apply this initialization to existing cards.
+
+On the second handheld the locked control and fresh A both reported
+232,800 KiB and 16,183 inodes free after a game and 20 boots. The
+locked account entry survived first setup. After the split update the
+installed entry and the provider default both had password login
+disabled. The separate authorized USB key still worked after power-off.

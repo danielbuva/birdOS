@@ -109,11 +109,43 @@ unavailable Favorites retention. A/B/C use an earlier common revision.
 Use the control to assess the performance of the full build on this
 card. Only compare layout effects within the matched A/B/C group.
 
+### Current build on the spare
+
+The original development unit (278a56af, 20 boots) had medians of
+2177 ms from the ARM counter to the menu, and 202/204/902/4030/4680 ms
+from Linux to input, usable menu, storage, application and volume.
+It has different media, RAM training state and content. The following
+control and full A runs both used the cheaper spare and second unit.
+Each had 20 distinct valid boots with a 13 s settle and no failed units.
+Both used the locked seed and complete Tier 1 SYSTEM. Full A also
+includes the new save and recovery paths. Use the same definitions
+and single-observation limitations as for the layout series below.
+
+| Second handheld | Legacy offsets, 83f90710 | Fresh A, c9ca07a1 |
+| --- | ---: | ---: |
+| ARM counter minus Linux boottime, ms | 1830.11 | 1836.26 |
+| ARM counter to usable, ms | 2033.58 | 2043.11 |
+| Linux to input / usable, ms | 204 / 205 | 203 / 205 |
+| Storage / application / volume, ms | 669.5 / 5635 / 6215 | 646.5 / 5610 / 6165 |
+| Menu available / PSS / USS, KiB | 1870176 / 57006 / 42112 | 1852324 / 57098 / 42204 |
+| Launch to observed KMS framebuffer log / return, ms | 2549 / 584 | 2569 / 583 |
+| Fast reboot acknowledgement to last USB reply, ms | 652 | 667 |
+| 16 MiB STORAGE write+fsync / advised read, ms | 964 / 63 | 940 / 58 |
+| 16 MiB DATA write+fsync / advised read, ms | 1307 / 715 | 913 / 710 |
+
+The counter-to-menu difference was +9.53 ms (95% bootstrap interval
+−9.76 to +26.47 ms). Linux to interactive was unchanged at the median
+(−2 to +2 ms). Storage was earlier by 23 ms (−28 to −18.5 ms).
+Application readiness differed by −25 ms (−80 to +30 ms). These runs
+do not establish equivalence. Both had two partition events beyond
+900 ms. Keep those samples. Repeat launches under controlled cache
+conditions and measure cold power-on before claiming latency changes.
+
 ## Measured trial results
 
 All three 62,239,277,056-byte images passed offline filesystem, partition,
 inventory and readback checks. The separate 8 GiB A lab3 fixture had
-no games, owner key or preloaded library. All compared physical images
+no games, owner key or preloaded library. All three physical images below
 use the earlier v6.23-lab payload, the same single GB game and the same
 one-copy bootloader. Do not compare times directly against the owner's
 different card, handheld, cached loader and 5,986-game catalog.

@@ -92,8 +92,8 @@ Limits: 65,536 games (u16 path order), 256 systems, 256 media categories,
 - Binary: about 8 KB larger (loader and view); budgets raised by 10 KB.
 - Indexer: starts 8 s after the supervisor, waits while any content runs,
   runs at `nice 19` and idle I/O class, and pauses between folders if content
-  starts. New files show up at the next launcher start (after a game, a B reload
-  on the main page, or the next boot).
+  starts. New files show up at the next launcher start (after a game,
+  Quit → Reload, or the next boot). B on the main page resets the selection.
 
 ## Mac use
 

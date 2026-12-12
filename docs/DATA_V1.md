@@ -80,6 +80,16 @@ new copy, accepts an identical destination on retry and refuses a
 conflict. It never enables a profile, deletes a source or guesses a
 mapping. Keep the backup until successful load, play, save and reload.
 
+On the spare the full-build control wrote ROMS/savestates/gb/Test.state.auto.
+The 3,471-byte backup matched the mounted card after eject. The import
+verified both the GB game and Gambatte core before copying to
+States/gambatte/GB/Test.gb/Test.state.auto. On fresh A the direct
+launcher loaded the state, saved and reloaded after 20 warm boots.
+An empty bezels directory then triggered the full wrapper. It loaded
+and saved the same path and used Saves/GB/Test.gb for SRAM. The empty
+directory was removed. This proves the state path for that title.
+Actual SRAM writes and other provider formats need separate coverage.
+
 Per-game settings can route a title through the full ROCKNIX wrapper.
 On fresh trial builds, both direct and wrapper RetroArch launches use
 the same function to set title paths after provider settings. The
@@ -110,7 +120,7 @@ with --attach. It checks the fixed TF2 controller and p1, mounts read-only,
 and binds supported RetroArch and MPV folders under TF2-<library UUID>
 in both DATA and application views. BIOS, executable ports and native
 providers remain on TF1. The index lock excludes concurrent indexing.
-A forced refresh and B reload make changes visible. Use --detach at
+A forced refresh and Quit → Reload make changes visible. Use --detach at
 idle before removal, then reload. No hotplug daemon or boot hook is
 installed. An interrupted maintenance session may require reboot and
 re-index. Never pull a card during content.
