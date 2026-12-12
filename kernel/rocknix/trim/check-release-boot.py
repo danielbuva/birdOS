@@ -72,6 +72,9 @@ check_disks
 "$B" grep -qx 'tmpfs /run tmpfs rw,nosuid,nodev,size=[0-9]*k,nr_inodes=819200,mode=755 0 0' /proc/mounts
 for dir in /tmp /update /sysroot /storage /flash; do [ -d "$dir" ]; done
 [ -p /run/bird/bird-storage-ready ]
+# This embedded BusyBox supports stat -t, not stat -c. Hex mode 1180
+# identifies a FIFO with just owner read/write permission.
+(set -- $(stat -t /run/bird/bird-storage-ready); [ "$4" = 1180 ])
 [ -s /run/bird/boot-watchdog.pid ]
 read -r boot_id </proc/sys/kernel/random/boot_id
 "$B" grep -Fxq "boot_id=$boot_id" "/run/bird/boot-watchdog-$boot_id.log"
@@ -199,6 +202,10 @@ def make_overlay(root, *, zstd=False, system_root=None):
     # recovery and disk operations that require the physical SD controller.
     # QEMU lacks the panel and gamepad. Substitute their sysfs paths only.
     prefix, _ = extract(overlay, "init").split(b"# main boot sequence\n")
+    # Keep older releases testable, but fail if a new release silently
+    # takes the slower fstab fallback under normal guest conditions.
+    prefix = prefix.replace(b"\nunset BIRD_FRESH_FIFO\n",
+                            b'\n[ "$BIRD_FRESH_FIFO" = yes ] || exit 1\nunset BIRD_FRESH_FIFO\n')
     early = extract(overlay, "bird-early.sh").replace(
         b"/sys/class/backlight/backlight", b"/test-panel").replace(
         b"/sys/bus/platform/drivers/rocknix-singleadc-joypad", b"/test-pad")
