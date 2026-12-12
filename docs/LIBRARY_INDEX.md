@@ -114,3 +114,10 @@ well-formed missing paths after the visible entries. A read error cancels
 the rename. The normal complete-library save still iterates only indexed
 favorites. Reappearance at the same path restores membership. Never match
 by basename when a title is renamed or moved between systems.
+
+On the spare running v6.23-packs1, a second title was marked as a
+Favorite, removed from the card and reindexed. Toggling the remaining
+title off and on preserved the absent path. Restoring the second title
+and reloading let us clear its star with one press. After removing the
+temporary copy and reloading, the catalog had one game again. Favorites
+and recent files matched their initial SHA-256 digests.
