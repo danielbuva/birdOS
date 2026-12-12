@@ -31,6 +31,13 @@ storage_ready boot_ms=2721 path=/storage/roms ui_redraw=deferred
 """
 EXPECTED = dict(launcher_start=520, input_ready=521, usable=535, storage_ready=2721)
 CONTRACT = "contract_revision=bird-application-v1\npublished_uptime=9.60\n"
+TIMINGS = [
+    f"Bird autostart timing step={step} start={i}.98 end={i + 1}.01 status=0\n"
+    for i, step in enumerate((
+        "fixed-platform", "ui-selection", "gpu-overclock", "controller", "setup",
+        "logging", "perfmode", "suspend-policy", "pico8", "rumble", "audio",
+        "turbo-mode", "fixed-sway", "application-ready", "cpu-governor", "usb-link"))
+]
 READ_BOOT_ID = ["ssh", f"cat {BENCH['BOOT_ID']}"]
 COLLECT = ["ssh", "LC_ALL=C /usr/bin/python3 -B -"]
 CLOCK_RECORD = struct.pack("<QQqqQ", 3, 7, 2, 200, 8)
@@ -87,6 +94,24 @@ class BootParsingTests(unittest.TestCase):
             storage_namespace=30, storage_services=10, storage_done=1))
         for bad in ("", log + log, log.replace("step=done", "step=unfinished"),
                     log.replace("1.600001", "1.599999")):
+            self.assertEqual(parse(bad), {})
+
+    def test_autostart_requires_one_successful_ordered_trace(self):
+        device = {}
+        exec(BENCH["DEVICE_COLLECTOR"], device)
+        parse = device["autostart_steps"]
+        self.assertEqual(parse(TIMINGS)["usb-link"], [15980, 16010])
+        self.assertEqual(parse(TIMINGS[:-1])["setup"], [4980, 5010])
+        equal = [TIMINGS[0].replace("1.01", "0.98"), *TIMINGS[1:]]
+        self.assertEqual(parse(equal)["fixed-platform"], [980, 980])
+        for bad in (TIMINGS[:-2], TIMINGS[1:], TIMINGS[:6] + TIMINGS,
+                    TIMINGS + TIMINGS[-1:], TIMINGS[:-1] + [TIMINGS[-1].rstrip()],
+                    [TIMINGS[0].replace("0.98", "unknown"), *TIMINGS[1:]],
+                    [TIMINGS[0].replace("0.98", "0.9"), *TIMINGS[1:]],
+                    [TIMINGS[0].replace("1.01", "0.95"), *TIMINGS[1:]],
+                    [TIMINGS[0].replace("1.01", "2.00"), *TIMINGS[1:]],
+                    [TIMINGS[0].replace("status=0", "status=7"), *TIMINGS[1:]],
+                    [TIMINGS[0].replace("fixed-platform", "unexpected"), *TIMINGS[1:]]):
             self.assertEqual(parse(bad), {})
 
     def test_sd_times_ignore_other_slots_and_reject_rescans(self):
@@ -417,6 +442,15 @@ class DeviceCollectorTests(unittest.TestCase):
                         [], 1, stdout="degraded\n")), \
                     patch("subprocess.check_output", return_value="bad.service loaded failed failed\n"):
                 sample = device["collect"](proc)
+                hook = TIMINGS[-2].replace("cpu-governor", "custom:personal script")
+                boot_log.write_text("".join(TIMINGS[:-2] + [hook] + TIMINGS[-2:])
+                                    + "Bird autostart step failed: custom:personal script status=5\n")
+                traced = device["collect"](proc)
+            self.assertNotIn("autostart_steps_ms", sample)
+            self.assertEqual(traced["autostart_steps_ms"]["audio"], [10980, 11010])
+            self.assertNotIn("personal script", json.dumps(traced))
+            self.assertEqual(traced["failed_autostart_steps"],
+                             ["Bird autostart step failed: custom status=5"])
             sleep.assert_called_once_with(0.25)
             self.assertEqual(sample["boot_id"], "new-boot")
             self.assertEqual(sample["release_id"], "dev-current")
@@ -483,6 +517,28 @@ class TransportTests(unittest.TestCase):
             self.assertFalse(BENCH["print_report"]([("series", [row, older])]))
         self.assertNotIn("init_release_loader", buffer.getvalue())
         self.assertIn("usable [ms] n=2", buffer.getvalue())
+
+    def test_autostart_reports_durations_only_for_complete_series(self):
+        device = {}
+        exec(BENCH["DEVICE_COLLECTOR"], device)
+        parse = device["autostart_steps"]
+        plan = []
+        for i, trace in enumerate((TIMINGS, TIMINGS[:-1], TIMINGS[:6])):
+            cmd, status, body, prefix = self.collection(str(i), expected_boot=str(i), settle=15)
+            body = json.dumps(dict(json.loads(body), autostart_steps_ms=parse(trace)))
+            plan.extend([(READ_BOOT_ID, 0, str(i - 1), None), (["reboot"], 0, "", None),
+                         (READ_BOOT_ID, 0, str(i), None), (cmd, status, body, prefix)])
+        code, _, _ = self.run_bench(["boot", "-n", "3"], plan)
+        self.assertEqual(code, 0)
+        rows = self.read_boots()
+        self.assertEqual(rows[0]["metrics"]["autostart_fixed_platform"], 30)
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertFalse(BENCH["print_report"]([("complete", rows[:2]), ("short", rows)]))
+        self.assertIn("autostart_audio [ms] n=2 median=30", out.getvalue())
+        self.assertNotIn("autostart_usb_link", out.getvalue())
+        self.assertNotIn("autostart_audio [ms] first=", out.getvalue())
+        self.assertIn("usable [ms] first=", out.getvalue())
 
     def test_sd_report_requires_complete_series(self):
         cmd, status, body, prefix = self.collection("a")

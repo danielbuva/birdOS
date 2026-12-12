@@ -272,6 +272,21 @@ the menu accepts input. Use 0 for an immediate selection. Each boot contributes
 the wait for the later of storage and application readiness, floored at zero.
 Actual game startup comes after those gates.
 
+On configured cards the `bird-prepare-profiles` service prepares application
+profiles during D-Bus startup. The graphical job waits for it before loading
+the profile. A missing or failed handoff reruns preparation inline. First
+setup and user-overridden units keep the original sequence. Only `999-export`
+can publish readiness, after checking the generated files.
+
+For an A/B run, create `serial-autostart` under
+`/storage/bird-data/Bird/dev/` before reboot to keep preparation inline.
+Create `trace-autostart` there for per-step uptime readings in
+`/var/log/boot.log` at 10 ms resolution. `bird-bench.py boot-sample` records
+the time windows and reports durations for complete, successful sequences.
+Remove the flags you created and
+reboot for normal measurements. Keep traced runs separate from ordinary
+boot series.
+
 For TF1, `sd_host`, `sd_card` and `sd_partitions` are the existing kernel
 timestamps for host initialization, SD card registration and the first
 partition listing. `sd_host_to_partitions` is the elapsed interval between

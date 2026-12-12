@@ -136,6 +136,31 @@ def init_steps(log):
     return durations
 
 
+def autostart_steps(lines):
+    # A failed early preparation may be retried synchronously. Never blend
+    # attempts or time a partial boot. User hooks may contain private names.
+    fixed = ("fixed-platform", "ui-selection", "gpu-overclock", "controller", "setup",
+             "logging", "perfmode", "suspend-policy", "pico8", "rumble", "audio",
+             "turbo-mode", "fixed-sway", "application-ready", "cpu-governor")
+    windows = {}
+    previous = 0
+    for line in lines:
+        if line.startswith("Bird autostart timing step=custom:"):
+            continue
+        match = re.fullmatch(r"Bird autostart timing step=([a-z0-9-]+) "
+                             r"start=([0-9]{1,10})\.([0-9]{2}) "
+                             r"end=([0-9]{1,10})\.([0-9]{2}) status=0\n", line)
+        if not match or match[1] in windows:
+            return {}
+        start = int(match[2]) * 1000 + int(match[3]) * 10
+        end = int(match[4]) * 1000 + int(match[5]) * 10
+        if not previous <= start <= end:
+            return {}
+        windows[match[1]] = [start, end]
+        previous = end
+    return windows if tuple(windows) in (fixed, fixed + ("usb-link",)) else {}
+
+
 def sd_milestones(log):
     result = []
     for pattern in (r"sunxi-mmc 4020000\.mmc: initialized,",
@@ -177,9 +202,15 @@ def collect(proc):
         # alone cannot distinguish those boots from clean ones.
         try:
             with open(BOOT_LOG_PATH, encoding="utf-8", errors="replace") as source:
-                sample["failed_autostart_steps"] = [
-                    line.rstrip() for line in source if line.startswith("Bird autostart step failed: ")
-                ]
+                failures, timings = [], []
+                for line in source:
+                    if line.startswith("Bird autostart step failed: "):
+                        failures.append(re.sub(r"custom:.*?( status=[0-9]+)?$", r"custom\1", line.rstrip()))
+                    elif line.startswith("Bird autostart timing"):
+                        timings.append(line)
+                sample["failed_autostart_steps"] = failures
+                if timings:
+                    sample["autostart_steps_ms"] = autostart_steps(timings)
         except FileNotFoundError:
             sample["failed_autostart_steps"] = None
         kernel_log = read_dmesg()
@@ -378,6 +409,8 @@ def collect_sample(kind, expected_boot=None, settle=0, label=None):
             sample["metrics"].update(zip(SD_METRICS, (us / 1000 for us in times)))
         for name, ms in sample.get("init_steps_ms", {}).items():
             sample["metrics"]["init_" + name] = ms
+        for name, (start, end) in sample.get("autostart_steps_ms", {}).items():
+            sample["metrics"]["autostart_" + name.replace("-", "_")] = end - start
     else:
         processes = sample["processes"]
         totals = {f"total_{key}": sum(process[key] for process in processes)
@@ -685,7 +718,7 @@ def print_report(datasets, *, navigate_ms=None):
                 for name in SD_METRICS:
                     summary.pop(("boot", None, name), None)
         for key in metrics:
-            if key[2].startswith("init_") and len(metrics[key]) != len(valid):
+            if key[2].startswith(("init_", "autostart_")) and len(metrics[key]) != len(valid):
                 summary.pop(key)
         summaries.append(summary)
         for (kind, _, name), stats in summary.items():
