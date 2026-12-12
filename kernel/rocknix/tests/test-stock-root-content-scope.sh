@@ -2443,6 +2443,18 @@ run_network_fixture direct-offline start 69
 [ -e "$NETWORK_FIXTURE/direct-offline-start/network-request" ]
 grep -Fq 'request readiness=offline mode=start' \
 	"$NETWORK_FIXTURE/direct-offline-start/network.log"
+# The readiness line is sufficient for launches that can enter the UI.
+# A real infrastructure failure still gets the bounded diagnostic set.
+for NETWORK_MODE in ready auto-connected auto-no-profile direct-offline; do
+	NETWORK_LOG=$NETWORK_FIXTURE/$NETWORK_MODE-start/network.log
+	grep -Fq 'Bird network request readiness=' "$NETWORK_LOG"
+	if grep -Fq 'Bird network diagnostic probe=' "$NETWORK_LOG"; then
+		printf 'unnecessary probes before PortMaster launch: %s\n' "$NETWORK_MODE" >&2
+		exit 1
+	fi
+done
+[ "$(grep -c '^Bird network diagnostic probe=' \
+	"$NETWORK_FIXTURE/direct-deadline-start/network.log")" -eq 7 ]
 
 STOP_RETRY_CASE=$NETWORK_FIXTURE/stop-partial-stop
 mkdir -p "$STOP_RETRY_CASE/state" "$STOP_RETRY_CASE/sys-net/wlan0"

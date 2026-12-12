@@ -438,7 +438,9 @@ case "${1:-}" in
 			"$LINK" "$START_STATUS"
 		cut -d ' ' -f 1 "$UPTIME_PATH"
 
-		if [ "$START_MODE" = start ] && [ "$START_STATUS" -ne 69 ]; then
+		# The caller waits for this process before showing PortMaster. Keep
+		# the private connection dump off both successful launch paths.
+		if [ "$START_MODE" = start ] && [ "$READINESS" = degraded ]; then
 			printf '%s\n' '--- NetworkManager connections (private raw, bounded) ---'
 			raw_diagnostic_probe nmcli-connections "$NMCLI_PROGRAM" -t -f \
 				NAME,TYPE,AUTOCONNECT connection show || :
@@ -455,14 +457,12 @@ case "${1:-}" in
 			fi
 			printf '%s\n' '--- routes (private raw, bounded) ---'
 			raw_diagnostic_probe ip-route "$IP_PROGRAM" route || :
-			if [ "$START_STATUS" -ne 0 ]; then
-				printf '%s\n' '--- failed activation journal (private raw, bounded) ---'
-				raw_diagnostic_probe journal "$JOURNALCTL_PROGRAM" -b \
-					-u iwd.service -u NetworkManager.service --no-pager -n 120 || :
-				printf '%s\n' '--- failed activation kernel journal (private raw, bounded) ---'
-				raw_diagnostic_probe kernel-journal "$JOURNALCTL_PROGRAM" -b \
-					-k --no-pager -n 80 || :
-			fi
+			printf '%s\n' '--- failed activation journal (private raw, bounded) ---'
+			raw_diagnostic_probe journal "$JOURNALCTL_PROGRAM" -b \
+				-u iwd.service -u NetworkManager.service --no-pager -n 120 || :
+			printf '%s\n' '--- failed activation kernel journal (private raw, bounded) ---'
+			raw_diagnostic_probe kernel-journal "$JOURNALCTL_PROGRAM" -b \
+				-k --no-pager -n 80 || :
 		fi
 		exit "$START_STATUS"
 		;;
