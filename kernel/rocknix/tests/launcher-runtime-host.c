@@ -628,6 +628,34 @@ static int run_phase7_catalog_and_favorites_tests(void) {
                     "Favorites save changed exact path order or bytes");
     }
 
+    /* Editing visible favorites while a folder is unavailable must not erase
+     * its paths, including CRLF input and an unterminated last line. */
+    {
+        const char *absent = "/storage/roms/GB/Missing [A].gb\n/storage/roms/GBA/Missing [A].gb\n";
+        snprintf(favorites_file, sizeof(favorites_file),
+                 "/storage/roms/GB/Missing [A].gb\r\n%s\n/storage/roms/GBA/Missing [A].gb",
+                 catalog_entry_path(0U));
+        reset_favorites();
+        reset_fake_file(FAKE_FD, favorites_file, 0);
+        load_favorites();
+        ok &= check(favorite_count == 1U && favorites_unresolved,
+                    "missing favorites did not mark the partial catalog");
+        set_favorite(0U, 0);
+        reset_fake_file(FAKE_FD, favorites_file, 0);
+        begin_fake_file_write_capture();
+        ok &= check(save_favorites() == 0, "unresolved favorites save failed");
+        end_fake_file_write_capture();
+        ok &= check(fake_write_capture_bytes == strlen(absent) &&
+                    !memcmp(fake_write_capture, absent, strlen(absent)),
+                    "removed visible game survived or missing favorites were lost");
+        reset_fake_file(FAKE_FD, favorites_file, -EIO_LINUX);
+        ok &= check(save_favorites() < 0 && !fake_rename_calls,
+                    "incomplete favorites merge replaced the original");
+        reset_favorites();
+        reset_fake_file(-ENOENT, 0, 0);
+        load_favorites();
+    }
+
     /* Accessor wiring must preserve the exact content-handoff protocol and
      * recent-file path, not merely return nonempty fields. */
     runtime_dir_fd = FAKE_FD;

@@ -102,3 +102,15 @@ Limits: 65,536 games (u16 path order), 256 systems, 256 media categories,
 ./bird-library-index.py --dry-run /Volumes/BIRD-DATA  # show planned moves only
 ./generate-launcher-catalog.py --from-inventory launcher/library.inventory.tsv  # rebuild the header
 ```
+
+## Unavailable favorites
+
+Favorites v1 remains a newline-separated list of exact absolute catalog
+paths. Previously a save serialized only the visible bitmap, dropping
+paths when a folder was absent. The loader now marks unresolved paths in
+the existing retained snapshot space. A toggle with unresolved paths
+streams the previous file into the same save transaction, appending
+well-formed missing paths after the visible entries. A read error cancels
+the rename. The normal complete-library save still iterates only indexed
+favorites. Reappearance at the same path restores membership. Never match
+by basename when a title is renamed or moved between systems.

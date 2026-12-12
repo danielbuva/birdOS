@@ -3709,6 +3709,7 @@ Effort is the size of the prerequisite. No publication is authorized.
 | [Clean STORAGE](docs/STORAGE.md) to exclude identities and exhaustion | Critical / medium | 211.03 → 20.98 MiB allocated. 21 redundant assets match live. Offline copy reclaimed 114.4 MiB. Verify first use, settings, saves, shutdown and sustained free blocks/inodes on spare. |
 | [Compare A/B/C](docs/CARD_LAB.md) before freezing partition offsets | Critical / medium | All three 62,239,277,056 B images verified offline. A written to the identified spare and 804 MiB read back. Original 278a56af 20 warm boots at 13 s settle, medians in ms, counter to usable 2177, Linux to input/usable/storage/app/volume 202/204/902/4030/4680. Compare like-for-like on spare before selection. |
 | Preserve bootloader recovery and live SD negotiation | Critical / large | One-copy e739931c checked with the Tier 1 kernel. Require SID-bound SPL, power-loss tests and external restoration before enabling automatic DRAM cache writes. |
+| Preserve unavailable Favorites v1 paths across edits | High / small | Exact-path merge tested on missing content, duplicate names and interrupted read. Both launchers built. Verify on a changing library and after a game return. |
 
 ## Candidate report gate
 

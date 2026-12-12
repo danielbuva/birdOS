@@ -480,7 +480,7 @@ struct frame_resume_state {
     u64 catalog_id_a;
     u64 catalog_id_b;
     u32 favorites_bytes;
-    u32 catalog_reserved;
+    u32 favorites_unresolved;
     u8 favorites[CATALOG_FAVORITES_BYTES];
     u64 hash_a;
     u64 hash_b;
@@ -562,6 +562,7 @@ static int axis_x;
 static int axis_y;
 static int storage_ready;
 static int favorites_loaded;
+static int favorites_unresolved;
 static u32 favorite_count;
 static u8 favorites[CATALOG_FAVORITES_BYTES];
 static u16 favorite_indices[CATALOG_ENTRY_CAPACITY];
@@ -2559,8 +2560,10 @@ static void load_favorite_line(const char *line, u32 stored_length,
                                 path_bytes);
         return;
     }
-    if (!match_favorite_path(line, path_length, bitmap, count))
+    if (!match_favorite_path(line, path_length, bitmap, count)) {
+        favorites_unresolved = 1;
         log_favorite_line_issue(line_number, "not-in-catalog", path_bytes);
+    }
 }
 
 static void clear_favorites(void) {
@@ -2641,6 +2644,7 @@ static void load_favorites(void) {
     if (now < next_favorites_retry) return;
     for (i = 0; i < sizeof(candidate); i++) candidate[i] = 0;
 
+    favorites_unresolved = 0;
     fd = fixed_open(FAVORITES_PATH, O_RDONLY);
     if (fd < 0) {
         if (fd == -ENOENT) {
@@ -3055,6 +3059,7 @@ static int capture_frame_resume_state(struct frame_resume_state *state) {
     state->charging_state = displayed_charging_state;
     state->battery_percent = displayed_battery_percent;
     state->favorites_loaded = favorites_loaded ? 1U : 0U;
+    state->favorites_unresolved = favorites_loaded && favorites_unresolved;
     state->favorite_count = favorite_count;
     state->catalog_id_a = catalog.id_a;
     state->catalog_id_b = catalog.id_b;
@@ -3100,7 +3105,7 @@ static int frame_resume_state_is_candidate(
         state->version != FRAME_RESUME_VERSION ||
         state->charging_state < -1 || state->charging_state > 1 ||
         state->battery_percent < -1 || state->battery_percent > 100 ||
-        state->favorites_loaded > 1U ||
+        state->favorites_loaded > 1U || state->favorites_unresolved > 1U ||
         state->favorite_count > catalog.entry_count ||
         !frame_resume_favorites_are_consistent(state) ||
         !frame_resume_descriptor_is_sealed(state))
@@ -3176,6 +3181,7 @@ static void restore_frame_resume_snapshot(
     displayed_charging_state = state->charging_state;
     displayed_battery_percent = state->battery_percent;
     favorites_loaded = (int)state->favorites_loaded;
+    favorites_unresolved = (int)state->favorites_unresolved;
     for (offset = 0; offset < sizeof(favorites); offset++)
         favorites[offset] = offset < frame_resume_favorites_bytes(state)
                                 ? state->favorites[offset]
@@ -3235,6 +3241,45 @@ static void clear_frame_resume(void) {
     fixed_unlink(FRAME_RESUME_PATH);
 }
 
+/* The bitmap cannot represent a removed card or an unindexed title.
+ * Only reread when a valid path was absent. Keep the original authoritative
+ * until all missing paths and current selections have reached the temp file. */
+static int preserve_unresolved_favorites(int target) {
+    char chunk[512], line[CATALOG_PATH_MAX_BYTES + 1U];
+    u32 length = 0;
+    int overflow = 0;
+    long source = fixed_open(FAVORITES_PATH, O_RDONLY);
+    if (source < 0) return -1;
+    for (;;) {
+        long i, n = sys_read((int)source, chunk, sizeof(chunk));
+        if (n == -EINTR) continue;
+        if (n < 0) goto fail;
+        for (i = 0; i < (n ? n : 1); i++) {
+            char c = n ? chunk[i] : '\n';
+            if (c != '\n') {
+                if (length < sizeof(line)) line[length++] = c;
+                else overflow = 1;
+                continue;
+            }
+            if (length && line[length - 1U] == '\r') length--;
+            if (!overflow && length <= CATALOG_PATH_MAX_BYTES &&
+                favorite_line_well_formed(line, length) &&
+                catalog_find_entry_by_path(line, length) == catalog.entry_count &&
+                (write_exact(target, line, length) < 0 ||
+                 write_exact(target, "\n", 1) < 0))
+                goto fail;
+            length = 0;
+            overflow = 0;
+        }
+        if (!n) break;
+    }
+    sys_close((int)source);
+    return 0;
+fail:
+    sys_close((int)source);
+    return -1;
+}
+
 static int save_favorites(void) {
     u32 ordinal;
     long fd;
@@ -3265,7 +3310,8 @@ static int save_favorites(void) {
             return -1;
         }
     }
-    if (sys_fsync((int)fd) < 0) {
+    if ((favorites_unresolved && preserve_unresolved_favorites((int)fd) < 0) ||
+        sys_fsync((int)fd) < 0) {
         sys_close((int)fd);
         fixed_unlink(FAVORITES_TEMP);
         return -1;
