@@ -262,6 +262,8 @@ def release_steps(log):
     matches = re.findall(r"^\[\s*(\d+)\.(\d{6})\]\s+bird-init "
                          r"(step=release_loader(?:_done)?|release=[\w-]+)$", log, re.M)
     phases = ("mount", "inventory", "sizes", "hashes", "bind")
+    if len(matches) > 1 and matches[1][2] == "release=mount_setup":
+        phases = ("mount_setup", "inventory", "sizes", "hashes", "wait_images", "bind")
     expected = ["step=release_loader", *("release=" + name for name in phases),
                 "step=release_loader_done"]
     if [key for _, _, key in matches] != expected:

@@ -293,33 +293,45 @@ case "$BIRD_RELEASE" in
 	;;
 esac
 
-bird_release_step mount
+bird_release_step mount_setup
 mkdir -p "$BIRD_DATA_MOUNT" || {
 	stop_boot bird-data "Could not create $BIRD_DATA_MOUNT"
 	return 1
 }
-# ExFAT has no stored Unix mode bits. The explicit masks reproduce the proven
-# muOS mount contract and make PortMaster's scripts and native payloads 0755.
-mount -t exfat -o rw,exec,noatime,fmask=0022,dmask=0022 \
-	"$BIRD_DATA_DEVICE" "$BIRD_DATA_MOUNT" || {
-	stop_boot bird-data "Could not mount $BIRD_DATA_DEVICE"
-	return 1
-}
-BIRD_DATA_MOUNTED=1
-
 SYSTEM_SOURCE=$BIRD_DATA_MOUNT/$BIRD_SYSTEM_REL
 STORAGE_SOURCE=$BIRD_DATA_MOUNT/$BIRD_STORAGE_REL
-[ -f "$SYSTEM_SOURCE" ] || {
-	stop_boot bird-system "Missing $SYSTEM_SOURCE"
-	return 1
-}
-[ -f "$STORAGE_SOURCE" ] || {
-	stop_boot bird-storage "Missing $STORAGE_SOURCE"
-	return 1
+mount_data_images() {
+	# ExFAT has no stored Unix mode bits. Keep PortMaster payloads executable.
+	mount -t exfat -o rw,exec,noatime,fmask=0022,dmask=0022 \
+		"$BIRD_DATA_DEVICE" "$BIRD_DATA_MOUNT" || return 1
+	[ -f "$SYSTEM_SOURCE" ] || return 2
+	[ -f "$STORAGE_SOURCE" ] || return 3
 }
 
+# The verifier reads only the selected, read-only FAT release. The mount
+# worker shares our namespace. Join it even on verification failure so
+# cleanup can never race the mount and no bind can precede either check.
+mount_data_images &
+BIRD_MOUNT_PID=$!
 bird_release_step inventory
-verify_release_runtime || {
+BIRD_VERIFIED=0
+verify_release_runtime && BIRD_VERIFIED=1
+bird_release_step wait_images
+BIRD_MOUNT_STATUS=0
+wait "$BIRD_MOUNT_PID" || BIRD_MOUNT_STATUS=$?
+if [ "$BIRD_MOUNT_STATUS" = 1 ]; then
+	stop_boot bird-data "Could not mount $BIRD_DATA_DEVICE"
+	return 1
+fi
+# On an interrupted worker conservatively unwind a possible mount.
+BIRD_DATA_MOUNTED=1
+case "$BIRD_MOUNT_STATUS" in
+	0) ;;
+	2) stop_boot bird-system "Missing $SYSTEM_SOURCE"; return 1 ;;
+	3) stop_boot bird-storage "Missing $STORAGE_SOURCE"; return 1 ;;
+	*) stop_boot bird-data "Image lookup failed: $BIRD_MOUNT_STATUS"; return 1 ;;
+esac
+[ "$BIRD_VERIFIED" = 1 ] || {
 	stop_boot bird-release "Release verification failed: $BIRD_RELEASE; $BIRD_VERIFY_FAILURE"
 	return 1
 }

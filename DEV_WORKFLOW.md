@@ -386,6 +386,13 @@ the empty request to `dev/boot-diagnostics.off` to disarm the full snapshot
 and move it back before a requested capture. These changes take effect on
 the next boot. The report checks marker presence at collection time.
 
+Volume Down recovery reads the fixed rocker before the disk check. The
+reader closes its result pipe before releasing evdev. PID 1 still waits
+for a complete sample. Missing or malformed replies use BusyBox, as do
+other input layouts and the Volume Up check in recovery. A shorter
+`init_recovery_mode` can shift time into `init_disk_select` while the
+card enumerates. Compare their sum per boot and check `storage_ready`.
+
 Within `init_check_disks`, `init_disk_select` ends at the stock
 “Checking disk(s)” message and `init_disk_check` runs from there until
 `mount_flash`. These include setup and logging. The target counts show
@@ -401,12 +408,15 @@ The storage image mounts on loop1. Within `init_storage_image`,
 intervals share the parent step's time. The middle interval includes
 filesystem identification and I/O. It does not isolate ext4 CPU time.
 
-`init_release_loader` spans selection through the final bind. The nested
-`release_hook`, `release_mount`, `release_inventory`, `release_sizes`,
-`release_hashes` and `release_bind` timings divide that same interval.
-The hook includes the completion and hook checks. Mount includes looking
-up both images. Hashes include uncached reads from BIRD. Compare these
-parts only within complete traces. Older boots still have the total.
+`init_release_loader` spans selection through the final bind. The
+`release_hook` interval includes the completion and hook checks. After
+`release_mount_setup` starts the BIRD-DATA mount and image lookups,
+`release_inventory`, `release_sizes` and `release_hashes` run on BIRD
+while those lookups proceed. Hashing includes uncached reads. The
+`release_wait_images` interval measures only the remaining wait before
+`release_bind`. The loader joins the mount worker even if verification
+fails. Earlier serial builds report the full mount and image lookup as
+`release_mount`. Compare the loader total across both layouts.
 
 The immutable initramfs includes `/opt/bird/bird-sha256` for the runtime
 batch. It streams files in manifest order through the kernel's SHA-256

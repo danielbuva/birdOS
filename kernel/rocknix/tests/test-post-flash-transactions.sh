@@ -219,12 +219,31 @@ run_runtime_verifier() (
 	BIRD_LOADER_CMDLINE=$CMDLINE
 	BIRD_LOADER_RELEASE=dev-current
 	BIRD_LOADER_BUSYBOX=
-	mount() { printf 'mount %s\n' "$*" >>"$TMP/mount.log"; }
+	mount() {
+		printf 'mount %s\n' "$*" >>"$TMP/mount.log"
+		if [ "$1" = -t ]; then
+			case "${MOUNT_TEST:-}" in
+				fail) return 1 ;;
+				interrupted) exit 71 ;;
+				late)
+					# A serial implementation cannot reach the batch.
+					for i in {1..100}; do
+						[ ! -e "$TMP/batch" ] || break
+						sleep 0.02
+					done
+					[ -e "$TMP/batch" ] || return 1
+					sleep 0.05
+					echo mounted >>"$TMP/mount.log"
+					;;
+			esac
+		fi
+	}
 	umount() { printf 'umount %s\n' "$*" >>"$TMP/mount.log"; }
 	sync() { return 0; }
 	error() { printf '%s\n' "$2" >"$TMP/runtime-failure.log"; return 1; }
 	sha256sum() {
 		printf 'sha %s\n' "$#" >>"$TMP/hash.log"
+		if [ "${MOUNT_TEST:-}" = late ] && [ "$#" -gt 1 ]; then : >"$TMP/batch"; fi
 		if [ "${DROP_BATCH:-0}" = 1 ] && [ "$#" -gt 1 ]; then return 1; fi
 		shasum -a 256 "$@" || return 1
 		# A failed read must not pass even if the tool produced a digest.
@@ -240,6 +259,43 @@ run_runtime_verifier() (
 	[ "$IFS" = "$ORIGINAL_IFS" ] && [ "$#" -eq 2 ] &&
 		[ "$1" = init ] && [ "$2" = 'two words' ]
 )
+
+for CASE in late late-failure fail interrupted system storage; do
+	write_runtime_manifest stock
+	MOUNT_TEST=$CASE
+	DROP_BATCH=0
+	rm -f "$TMP/batch"
+	: >"$TMP/mount.log"
+	: >"$TMP/runtime-failure.log"
+	case "$CASE" in
+		late) ;;
+		late-failure) MOUNT_TEST=late; DROP_BATCH=1; EXPECTED='runtime batch verification failed' ;;
+		fail) EXPECTED='Could not mount /dev/bird-test' ;;
+		interrupted) EXPECTED='Image lookup failed: 71' ;;
+		system) rm "$TMP/data/Bird/runtime/dev-current/ROCKNIX-SYSTEM"; EXPECTED='bird-system: Missing' ;;
+		storage) rm "$TMP/data/MUOS/runtime/ROCKNIX-STORAGE"; EXPECTED='bird-storage: Missing' ;;
+	esac
+	if [ "$CASE" = late ]; then
+		run_runtime_verifier
+		[ "$(sed -n '2p' "$TMP/mount.log")" = mounted ]
+		[ "$(grep -c '^mount --bind ' "$TMP/mount.log")" = 3 ]
+		continue
+	fi
+	if run_runtime_verifier || grep -q '^mount --bind ' "$TMP/mount.log"; then
+		echo "unsafe bind or success on $CASE" >&2
+		exit 1
+	fi
+	grep -Fq "$EXPECTED" "$TMP/runtime-failure.log"
+	# Wait for the mount, unwind if necessary, then persist the failure.
+	{
+		if [ "$CASE" = late-failure ]; then echo mounted; fi
+		if [ "$CASE" != fail ]; then echo "umount $TMP/mounted-data"; fi
+		echo "mount -o remount,rw $FLASH"
+		echo "mount -o remount,ro $FLASH"
+	} >"$TMP/expected"
+	tail -n +2 "$TMP/mount.log" | diff -u "$TMP/expected" -
+done
+unset MOUNT_TEST DROP_BATCH
 
 for MODE in stock source builtin single sync changed fixed irq irqlz4 noraid6 deferredwifi fixedxor; do
 	write_runtime_manifest "$MODE"

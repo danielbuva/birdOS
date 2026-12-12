@@ -255,6 +255,13 @@ ActiveEnterTimestampMonotonic=5760421"""
         self.assertEqual(parse(log), dict(hook=14.9, mount=112, inventory=8, sizes=10,
                                           hashes=568.001, bind=1.999))
         self.assertEqual(device["init_steps"](log)["release_loader"], 714.9)
+        overlap = log.replace("release=mount", "release=mount_setup").replace(
+            "[    1.598001]", "[    1.597000] bird-init release=wait_images\n[    1.598001]")
+        self.assertEqual(parse(overlap), dict(hook=14.9, mount_setup=112, inventory=8, sizes=10,
+                                              hashes=567, wait_images=1.001, bind=1.999))
+        for bad in (overlap.replace("mount_setup", "mount"), log.replace("mount", "mount_setup"),
+                    overlap.replace("1.597000", "1.599000"), overlap + overlap):
+            self.assertEqual(parse(bad), {})
         for bad in ("", log + log, log.replace("release=mount", "release=other"),
                     log.replace("1.598001", "1.600001"), log.replace("release=sizes", ""),
                     log.replace("step=release_loader_done", "step=other")):
