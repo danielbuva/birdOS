@@ -2781,6 +2781,28 @@ menu is interactive before storage. The six profile writers run alongside
 D-Bus on configured cards. A queued launch requires the validated profiles.
 Measure real audio readiness separately.
 
+**Handoff to systemd.** ROCKNIX uses Bash for `/bin/sh`, including the
+module and firmware setup script. `c9c5c95` runs the unchanged script with
+the same SYSTEM BusyBox used by its utilities. `8a239ee` splits the
+handoff using existing log messages. Base `140518`, 20 warm USB boots
+per build, 13 s settle, medians in ms.
+
+| Interval | Bash `0852d186` | BusyBox `278a56af` |
+| --- | ---: | ---: |
+| Linux to usable / storage | 204.5 / 908 | 205 / 905 |
+| Last init step to systemd banner | 578.8 | 520.3 |
+| Hardware database service duration | 593.9 | 674.7 |
+| Storage ready to application ready | 3163 | 3107 |
+| Linux to application / volume applied | 4070 / 4715 | 4020 / 4665 |
+
+The handoff saved 58.5 ms (95% bootstrap interval 54.2–64.2 ms).
+Five additional Bash boots localized most of it before base module setup
+(218.2 → 161.0 ms). Overlay paths and targets matched on these five and
+all 20 BusyBox boots. Later services overlap. Storage to application saved
+56 ms (12–80.5 ms), while the Linux to application interval still includes
+zero saving (0–80 ms). No clear menu or audio change. Investigate the
+longer hardware database step before changing any service ordering.
+
 **Dispatch from PID 1.** The early hook used a subshell to protect PID 1
 from its variables and exit. `d71cfc6` scopes the hook to an ash function
 and returns from the sourced path. The standalone start still exits.
