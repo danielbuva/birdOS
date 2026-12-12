@@ -344,7 +344,10 @@ parts only within complete traces. Older boots still have the total.
 
 The immutable initramfs includes `/opt/bird/bird-sha256` for the runtime
 batch. It streams files in manifest order through the kernel's SHA-256
-socket and emits one digest per path. Only status 77 during socket setup
+socket and emits one digest per path. It asks Linux to read ahead up to
+1 MiB on open and holds at most two input files. The hint is optional.
+Every file is read to EOF even when the hint fails or the file is larger.
+Only status 77 during socket setup
 selects the original BusyBox batch. A read, hash or output failure stops
 verification. The single-file manifest and hook checks and individual
 failure diagnostics still use BusyBox. To exercise the packaged helper

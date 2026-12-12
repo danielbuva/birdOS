@@ -199,6 +199,55 @@ for COMPONENT in bird-early-fifo bird-wait-tf1 bird-sha256 bird-policy-check bir
 		fail "$COMPONENT output is not byte-identical to the previous recipe"
 done
 
+# Exercise the actual freestanding worker and the Tier 1 AF_ALG implementation.
+# Seven descriptors allow stdio, two sockets and only the current and next files.
+IMAGE=$ROOT/kernel/work/rocknix-source-trim1-prescan-a/build/Image
+if [ -f "$IMAGE" ] && command -v qemu-system-aarch64 >/dev/null; then
+	python3 -I - "$ROOT" "$TMP" "$IMAGE" <<'PY'
+from pathlib import Path
+import hashlib
+import runpy
+import subprocess
+import sys
+
+root, tmp, image = map(Path, sys.argv[1:])
+record = runpy.run_path(str(root / "kernel/rocknix/trim/test-lean-initramfs.py"))["record"]
+files = {"empty": b"", "abc": b"abc", "block": bytes(32768), "large": bytes(1 << 20) + b"tail"}
+names = ["empty", "empty", "abc", "block"] * 17 + ["large", "abc"]
+expected = "\n".join(hashlib.sha256(files[name]).hexdigest() for name in names)
+script = f"""#!/usr/bin/sh
+set -eu
+cd /
+actual=$(ulimit -n 7 && exec /worker {' '.join(names)})
+[ "$actual" = '{expected}' ]
+[ "$(/worker large)" = '{hashlib.sha256(files["large"]).hexdigest()}' ]
+reject() {{
+    /worker "$@" && exit 1
+    [ "$?" = 1 ]
+}}
+reject
+reject missing abc
+reject abc missing
+reject abc block missing
+reject abc /
+exec /usr/bin/busybox poweroff -f
+"""
+archive = record("worker", (tmp / "shared/bird-sha256").read_bytes(), 0o100755)
+archive += b"".join(record(name, data) for name, data in files.items())
+archive += record("check", script.encode(), 0o100755) + record("TRAILER!!!")
+overlay = tmp / "worker.cpio"
+overlay.write_bytes(archive + bytes(-len(archive) % 512))
+# A failed PID 1 assertion leaves the VM stopped until the timeout.
+subprocess.run(["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
+                "-m", "256", "-nodefaults", "-nographic", "-nic", "none", "-kernel", str(image),
+                "-initrd", str(overlay), "-append", "rdinit=/check panic=0"],
+               check=True, timeout=15, stdin=subprocess.DEVNULL)
+print("ok - bounded read-ahead, ordered SHA-256 through EOF and file errors")
+PY
+else
+	printf 'skip - Tier 1 kernel or QEMU unavailable for the SHA-256 worker\n'
+fi
+
 # Prove the override controls launcher source/header lookup and worker includes,
 # while pidwait and powerstate remain sourced from the canonical launcher tree.
 printf '%s\n' '#error "override header selected"' \

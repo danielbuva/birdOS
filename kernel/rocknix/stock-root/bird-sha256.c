@@ -3,7 +3,7 @@
  * Exit 77 only before opening any file, when the kernel lacks this API. */
 enum { SYS_openat = 56, SYS_close = 57, SYS_read = 63, SYS_write = 64,
        SYS_exit = 93, SYS_socket = 198, SYS_bind = 200, SYS_accept = 202,
-       SYS_sendto = 206 };
+       SYS_sendto = 206, SYS_readahead = 213 };
 enum { AF_ALG = 38, SOCK_SEQPACKET = 5, MSG_MORE = 0x8000, AT_FDCWD = -100 };
 static const struct {
     unsigned short family;
@@ -27,6 +27,15 @@ static long call(long nr, long a, long b, long c, long d) {
     return x0;
 }
 
+/* One file ahead keeps TF1 busy during hashing. The hint covers the
+ * largest stock asset. Reads to EOF below remain authoritative even
+ * when a hint is ignored, fails, or covers only part of the file. */
+static long queue_file(long path) {
+    long fd = call(SYS_openat, AT_FDCWD, path, 0, 0);
+    if (fd >= 0) (void)call(SYS_readahead, fd, 0, 1024 * 1024, 0);
+    return fd;
+}
+
 static int batch(const long *stack) {
     if (stack[0] < 2) return 1;
     long alg = call(SYS_socket, AF_ALG, SOCK_SEQPACKET, 0, 0);
@@ -35,9 +44,14 @@ static int batch(const long *stack) {
     long op = call(SYS_accept, alg, 0, 0, 0);
     if (op < 0) return 77;
 
+    long fd = queue_file(stack[2]);
+    if (fd < 0) return 1;
     for (long i = 2; i <= stack[0]; ++i) {
-        long fd = call(SYS_openat, AT_FDCWD, stack[i], 0, 0);
-        if (fd < 0) return 1;
+        long next = -1;
+        if (i < stack[0]) {
+            next = queue_file(stack[i + 1]);
+            if (next < 0) return 1;
+        }
         for (;;) {
             long n = call(SYS_read, fd, (long)buffer, sizeof(buffer), 0);
             if (n < 0) return 1;
@@ -57,6 +71,7 @@ static int batch(const long *stack) {
         }
         line[64] = '\n';
         if (call(SYS_write, 1, (long)line, sizeof(line), 0) != sizeof(line)) return 1;
+        fd = next;
     }
     return 0;
 }
