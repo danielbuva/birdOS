@@ -106,6 +106,8 @@ needs a userspace check first.
 Use fresh outputs for the two Tier 1 builds. The source builder clears
 each output's `build/` directory. Keep earlier builds available until
 the comparison and physical gates pass. Use zstd 1.5.7 and lz4 1.10.0.
+For the allocator control set `variant=zstd` and `omit_slab=0`. Keep
+`omit_slab=0` for earlier builds.
 For the raw archive control set `variant=panel` and `encoding=none`.
 Keep `encoding=none` for all earlier builds. To reproduce the panel
 control use `variant=plug` and `panel=0`. Keep `panel=0` and set `plug=0` for
@@ -115,7 +117,8 @@ and `lean=fat` for the FAT-only experiment.
 
 ```sh
 set -eu
-variant=zstd
+variant=slab
+omit_slab=1
 encoding=zstd
 lean=1
 plug=1
@@ -129,7 +132,7 @@ for suffix in a b; do
     SINGLE_INPUT_SYNC=1 SINGLE_GPIO_READ=1 BUILTIN_JOYPAD=1 \
     TRIM_TIER=1 PRUNE_EMBEDDED_INITRAMFS=1 EMBEDDED_INITRAMFS_COMPRESSION="$encoding" \
     LEAN_EMBEDDED_INITRAMFS="$lean" EXFAT_DIR_PLUG="$plug" \
-    EARLY_PANEL_ORIENTATION="$panel" \
+    EARLY_PANEL_ORIENTATION="$panel" OMIT_SLAB_SYSFS="$omit_slab" \
     SHIPPING_KERNEL="$PWD/kernel/work/rocknix-source-reference/shipping-KERNEL" \
     OUTPUT="$out" sh kernel/rocknix/build-source-reference.sh
     lz4 -9 -T1 "$out/build/Image" "$out/build/KERNEL.lz4"
@@ -158,7 +161,7 @@ trim1_value() {
     awk -F '\t' -v key="$1" '$1 == key { print $2 }' kernel/rocknix/source-kernel-trim1-lz4.tsv
 }
 SYSTEM_SOURCE="$PWD/kernel/work/rocknix-pruned-system-c697bc5e4cae/SYSTEM" \
-SOURCE_BUILD="$PWD/kernel/work/rocknix-source-trim1-zstd-a/build" \
+SOURCE_BUILD="$PWD/kernel/work/rocknix-source-trim1-slab-a/build" \
 SYSTEM_BYTES=387805184 SYSTEM_BLOCK_BYTES="$(trim1_value system-block-bytes)" \
 SYSTEM_SHA="$(trim1_value system-base-sha256)" \
 MODULES_SHA="$(trim1_value modules-archive-sha256)" \
@@ -384,6 +387,29 @@ experiments verified every output byte before starting Linux. They omit
 physical I/O and the installed bootloader's copy back to the entry address.
 Use [bird-bench](../../../DEV_WORKFLOW.md) to check the pre-Linux offset,
 external overlay start and gap to PID 1 alongside usable menu time.
+
+### Allocator diagnostics
+
+Linux normally publishes one directory or alias per allocator cache under
+`/sys/kernel/slab` for inspection and tuning. The device had 315 entries
+after boot. Its `slab_sysfs_init` ran on PID 1 just before deferred driver
+probes and took 10.8 ms with profiling enabled. No birdOS component uses
+that interface.
+
+`OMIT_SLAB_SYSFS=1` selects Linux's existing no-sysfs stubs for cache
+creation, aliasing and teardown together. Two counters used only by the
+removed attributes are guarded with the same switch. General sysfs,
+`/proc/slabinfo`, SLUB debugging and cache merging keep their Tier 1
+configuration. Tools that require writable per-cache attributes need
+the control build. The builder checks both source hashes before patching
+and records the patch digest in `parity.tsv`. The guest test checks the
+tree policy and reads real kmalloc records from procfs on both kernels.
+
+Two clean builds matched. KERNEL shrank from 10,212,461 to 10,209,724
+bytes. With the same release ID only KERNEL differed on the card. Both
+[instrumented decoders](../../uboot-fast/README.md) produced the exact
+Image and passed the guest boot check (382,108,960 direct and 48,396,608
+inline guest instructions). The installed bootloader remains unchanged.
 
 ### FAT-only early repair candidate
 
