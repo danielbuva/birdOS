@@ -256,6 +256,29 @@ awk '
 	$0 == "# create directories" || $0 == "# temp mountpoint for updates" { next }
 	/^# Get a serial number if present/ { next }
 	/^\/usr\/bin\/busybox mkdir -p \/(dev|proc|sys|tmp|flash|sysroot|storage|run|update)$/ { next }
+	# Usually /proc/net/pnp contains just #MANUAL. Preserve the two grep
+	# filters and truncate stale resolver data even when pnp is absent.
+	/^grep .* \/proc\/net\/pnp .* > \/etc\/resolv.conf$/ {
+		print "if [ -r /proc/net/pnp ]; then"
+		print "  while IFS= read -r BIRD_DNS; do"
+		print "    case \"$BIRD_DNS\" in"
+		print "      \"nameserver 0.0.0.0\") ;;"
+		print "      \"nameserver \"*|\"domain \"*) printf \"%s\\n\" \"$BIRD_DNS\" ;;"
+		print "    esac"
+		print "  done </proc/net/pnp"
+		print "  unset BIRD_DNS"
+		print "fi >/etc/resolv.conf"
+		next
+	}
+	# Only the fixed single-page panel skips the stock fbset query.
+	/^    hres=.*fbset .*geometry/ {
+		print "    if IFS= read -r hres </sys/class/graphics/fb0/virtual_size && [ \"$hres\" = 720,480 ]; then"
+		print "      hres=720"
+		print "    else"
+		print "  " $0
+		print "    fi"
+		next
+	}
 	# Keep upstream identity discovery only for diagnostic or templated
 	# paths. On the normal fixed selector nothing consumes the machine ID.
 	/^MACHINE_UID=/ { uid_serial = $0; next }
@@ -480,6 +503,9 @@ sysfs /sys sysfs rw 0 0
 tmpfs /run tmpfs mode=755,size=20%,nr_inodes=800k,nosuid,nodev,strictatime 0 0
 EOF
 mv "$PAYLOAD/init.ordered" "$PAYLOAD/init"
+[ "$(grep -Fxc 'fi >/etc/resolv.conf' "$PAYLOAD/init")" = 1 ] &&
+[ "$(grep -Fc 'read -r hres </sys/class/graphics/fb0/virtual_size' "$PAYLOAD/init")" = 1 ] || \
+	fail 'early resolver or console font rewrite missing'
 [ "$(grep -Fc 'BIRD_LABEL=$(/usr/sbin/blkid -p -n vfat -s LABEL -o value /dev/mmcblk0p1' "$PAYLOAD/init")" = 1 ] &&
 [ "$(grep -Fc '/usr/sbin/fsck.vfat -p -a /dev/mmcblk0p1 >/dev/fsck.latest 2>&1' "$PAYLOAD/init")" = 1 ] &&
 [ "$(grep -Fxc '  mount_part "$boot" "/flash" "ro,noatime" "$BIRD_BOOT_TYPE"' "$PAYLOAD/init")" = 1 ] || \

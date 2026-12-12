@@ -31,6 +31,11 @@ debug_shell() {
   StopProgress "done"
 }
 load_splash() { echo original; }
+set_consolefont() {
+  local hres
+    hres="$(fbset 2>/dev/null | awk '/geometry/ { print $2 }')"
+  printf '%s\n' "$hres"
+}
 is_key_pressed() {
   for evdev in /dev/input/event*; do
     evtest --query "$evdev" EV_KEY $1
@@ -58,6 +63,7 @@ if [ -f "./platform_init" ]; then
 fi
 clear >/dev/console
 hidecursor
+grep '^\(nameserver\|domain\) ' /proc/net/pnp 2>/dev/null | grep -v '^nameserver 0\.0\.0\.0$' > /etc/resolv.conf
 debug_msg "Unique identifier for this client: ${MACHINE_UID:-NOT AVAILABLE}"
 for BOOT_STEP in mount_flash cleanup_flash mount_sysroot mount_storage prepare_sysroot
 do
@@ -78,6 +84,35 @@ sed -n '/^# Inject three fixed calls/,/^cp -fp /{ /^cp -fp /!p; }' \
     "$ROOT/kernel/rocknix/build-stock-root-early-initramfs.sh" >"$PAYLOAD/rewrite"
 . "$PAYLOAD/rewrite"
 sh -n "$PAYLOAD/init"
+(
+    cd "$PAYLOAD"
+    sed -n '/^if .*\/proc\/net\/pnp/,/^fi >\/etc\/resolv.conf/p' init |
+        sed 's|/proc/net/pnp|pnp|g; s|/etc/resolv.conf|resolver|g' >dns
+    printf 'stale\n' >resolver
+    (PATH=/nonexistent; . ./dns)
+    [ ! -s resolver ] || fail 'missing pnp kept stale DNS'
+    printf '#MANUAL\n' >pnp
+    (PATH=/nonexistent; . ./dns)
+    [ ! -s resolver ] || fail 'manual boot gained DNS entries'
+    printf '%s\n' 'domain bird.test' 'nameserver 0.0.0.0' 'bootserver 192.0.2.5' \
+        'nameserver 192.0.2.1' ' nameserver 192.0.2.2' 'nameserver 192.0.2.3' >pnp
+    sed -n '/^grep .*pnp/p' official |
+        sed 's|/proc/net/pnp|pnp|; s|/etc/resolv.conf|expected|' | sh
+    (PATH=/nonexistent; . ./dns)
+    diff -u expected resolver
+
+    sed -n '/^set_consolefont() {/,/^}/p' init |
+        sed 's|/sys/class/graphics/fb0/virtual_size|size|' >font
+    . ./font
+    fbset() { echo called >>queries; echo 'geometry 1280 720 1280 720 32'; }
+    echo 720,480 >size
+    [ "$(PATH=/nonexistent; set_consolefont)" = 720 ] && [ ! -e queries ] ||
+        fail 'fixed panel ran fbset or picked the wrong width'
+    for dims in 1280,720 720,960 invalid absent; do
+        if [ "$dims" = absent ]; then rm size; else echo "$dims" >size; fi
+        [ "$(set_consolefont 2>/dev/null)" = 1280 ] || fail "lost fbset fallback for $dims"
+    done
+)
 cat >"$PAYLOAD/expected-mounts" <<'EOF'
 devtmpfs /dev devtmpfs rw 0 0
 proc /proc proc rw 0 0
