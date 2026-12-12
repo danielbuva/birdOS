@@ -294,6 +294,14 @@ overlap. `systemd_dbus_ready` is the D-Bus notification time on the
 monotonic clock. None measures speaker readiness. A missing or restarted
 unit omits its timing from the series without invalidating the menu data.
 
+Boot and memory reports warn about persistent diagnostic requests under
+`/storage/bird-data/Bird/`. The full snapshot runs after autostart and
+can compete with a first launch. Keep `boot-diagnostics.request` and
+`stage5-idle-window.request` absent during ordinary measurements. Rename
+the empty request to `dev/boot-diagnostics.off` to disarm the full snapshot
+and move it back before a requested capture. These changes take effect on
+the next boot. The report checks marker presence at collection time.
+
 For TF1, `sd_host`, `sd_card` and `sd_partitions` are the existing kernel
 timestamps for host initialization, SD card registration and the first
 partition listing. `sd_host_to_partitions` is the elapsed interval between

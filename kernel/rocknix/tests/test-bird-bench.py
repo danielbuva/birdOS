@@ -312,6 +312,26 @@ class BootClockTests(unittest.TestCase):
 
 
 class ReportTests(unittest.TestCase):
+    def test_persistent_diagnostics_are_visible_without_changing_benchmarks(self):
+        device = {}
+        exec(BENCH["DEVICE_COLLECTOR"], device)
+        request = device["diagnostic_request"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "boot-diagnostics.off").touch()
+            self.assertIsNone(request(root))
+            (root / "boot-diagnostics.request").touch()
+            self.assertEqual(request(root), "boot-diagnostics.request")
+            (root / "stage5-idle-window.request").touch()
+            self.assertEqual(request(root), "stage5-idle-window.request")
+        old = dict(kind="mem", valid=True, metrics={"MemAvailable": 500})
+        armed = dict(old, diagnostic_request="boot-diagnostics.request")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertFalse(BENCH["print_report"]([("menu", [old, armed])]))
+        self.assertIn("boot-diagnostics.request present during 1/2 samples", out.getvalue())
+        self.assertIn("MemAvailable [KiB] n=2 median=500", out.getvalue())
+
     def test_navigation_waits_keep_each_boot_paired_before_comparison(self):
         # Storage is last on boot 1, the application is last on boot 2,
         # and navigation covers both waits on boot 3.

@@ -214,6 +214,15 @@ def sd_milestones(log):
     return result if result == sorted(result) else None
 
 
+def diagnostic_request(root=Path("/storage/bird-data/Bird")):
+    # Mirror capture-requested-diagnostics.sh precedence. This is a snapshot
+    # of the marker at collection time, not proof that a capture succeeded.
+    for name in ("stage5-idle-window.request", "boot-diagnostics.request"):
+        if (root / name).exists():
+            return name
+    return None
+
+
 def collect(proc):
     boot_id = (proc / "sys/kernel/random/boot_id").read_text().strip()
     if EXPECTED_BOOT is not None and boot_id != EXPECTED_BOOT:
@@ -269,6 +278,7 @@ def collect(proc):
         except FileNotFoundError:
             uboot[name] = None
     sample.update(identity, launcher_log=log, systemd_state=state, uboot_ticks=uboot,
+                  diagnostic_request=diagnostic_request(),
                   failed_units=[line.split()[0] for line in failed.splitlines() if line.strip()])
     return sample
 '''
@@ -742,6 +752,11 @@ def print_report(datasets, *, navigate_ms=None):
         invalid = [sample for sample in rows if not sample["valid"]]
         has_errors |= bool(invalid)
         print(f"{path} ({len(rows)} samples, {len(invalid)} invalid)")
+        for marker in ("boot-diagnostics.request", "stage5-idle-window.request"):
+            armed = sum(sample.get("diagnostic_request") == marker for sample in rows)
+            if armed:
+                print(f"  {marker} present during {armed}/{len(rows)} samples. "
+                      "Post-boot diagnostics may compete with the first launch.")
         for sample in invalid:
             print(f"  {sample['boot_id']} missing {', '.join(sample['missing'])}")
         for sample in rows:
