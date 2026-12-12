@@ -250,6 +250,19 @@ CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
 # tree below /sysroot, init gives Bird a bounded opportunity to retain it. The
 # same Bird process remains alive while the exact special filesystems move.
 awk '
+	# The built-in volume rocker is the only volume-key source in the
+	# five-device layout. Keep the original search for a different order,
+	# an attached controller or a failed query. Both recovery keys use it.
+	$0 == "is_key_pressed() {" {
+		print
+		print "  if [ ! -e /dev/input/event5 ] &&"
+		print "     IFS= read -r BIRD_KEY_NAME </sys/class/input/event2/device/name &&"
+		print "     [ \"$BIRD_KEY_NAME\" = gpio-keys-volume ]; then"
+		print "    evtest --query /dev/input/event2 EV_KEY \"$1\""
+		print "    case $? in 10) return 0 ;; 0) return 1 ;; esac"
+		print "  fi"
+		next
+	}
 	$0 == "hidecursor" {
 		print
 		print ""
@@ -305,6 +318,8 @@ awk '
 	}
 	{ print }
 ' "$OFFICIAL_INIT" >"$PAYLOAD/init"
+[ "$(grep -Fc 'evtest --query /dev/input/event2 EV_KEY "$1"' "$PAYLOAD/init")" = 1 ] || \
+	fail 'fixed volume-key query injection count changed'
 [ "$(grep -Fc 'printf "bird-init step=%s\n" "$BOOT_STEP" >/dev/kmsg || :' "$PAYLOAD/init")" = 1 ] || \
 	fail 'boot step marker injection count changed'
 for MARKER in card_mode release_loader release_loader_done done; do
