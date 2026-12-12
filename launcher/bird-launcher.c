@@ -211,6 +211,7 @@ typedef signed long s64;
 #define PENDING_LAUNCH_NONE 0U
 #define PENDING_LAUNCH_GAME 1U
 #define PENDING_LAUNCH_MEDIA 2U
+#define PENDING_LAUNCH_TOOL 3U
 #define PENDING_REPLACEMENT_NONE 0U
 #define PENDING_REPLACEMENT_CONFIRM 1U
 #define INPUT_EVENT_SCAN_COUNT ((int)BIRD_DEVICE_INPUT_SCAN_COUNT)
@@ -4231,6 +4232,9 @@ static int pending_launch_matches_media(u32 category_index, u32 item_index) {
 }
 
 static __attribute__((noinline)) int current_selection_matches_pending(void) {
+    if (view == VIEW_TOOLS)
+        return pending_launch.kind == PENDING_LAUNCH_TOOL &&
+               pending_launch.index == selection;
     if (view == VIEW_GAMES || view == VIEW_FAVORITES)
         return pending_launch_matches_game(current_catalog_index());
     if (view == VIEW_MEDIA_ENTRIES)
@@ -4242,6 +4246,8 @@ static const char *pending_launch_name(
     const struct pending_launch_state *pending) {
     if (pending->kind == PENDING_LAUNCH_GAME)
         return catalog_entry_name(pending->index);
+    if (pending->kind == PENDING_LAUNCH_TOOL)
+        return tools_item[pending->index];
     return catalog_media_entry_name(
         catalog_media_category_first(pending->active_index) + pending->index);
 }
@@ -5602,6 +5608,9 @@ static void log_pending_identity(const struct pending_launch_state *pending) {
     if (pending->kind == PENDING_LAUNCH_GAME) {
         log_text(" kind=game catalog_index=");
         log_number(pending->index);
+    } else if (pending->kind == PENDING_LAUNCH_TOOL) {
+        log_text(" kind=tool selection=");
+        log_number(pending->index);
     } else if (pending->kind == PENDING_LAUNCH_MEDIA) {
         log_text(" kind=media category_index=");
         log_number(pending->active_index);
@@ -5664,12 +5673,27 @@ static int pending_launch_dispatch_ready(void) {
            pending_replacement == PENDING_REPLACEMENT_NONE;
 }
 
+static int launch_tool(u32 index) {
+    if (save_ui_resume() != 0) {
+        selected_status = "RETURN STATE SAVE FAILED";
+        return ACTION_NONE;
+    }
+    if (index == 0U) {
+        selected_status = "OPENING INPUT TESTER";
+        return ACTION_INPUT_TESTER;
+    }
+    if (index == 1U) {
+        selected_status = "CONNECTING PORTMASTER";
+        return ACTION_PORTMASTER;
+    }
+    selected_status = "OPENING BATTERY SETTINGS";
+    return ACTION_BATTERY_SETTINGS;
+}
+
 static int dispatch_pending_launch(void) {
     struct pending_launch_state request;
     int action;
-    if (pending_launch.kind == PENDING_LAUNCH_NONE ||
-        pending_replacement != PENDING_REPLACEMENT_NONE)
-        return ACTION_NONE;
+    if (!pending_launch_dispatch_ready()) return ACTION_NONE;
     request = take_pending_launch();
     /* Once the queue is visible, retire it before diagnostics, path probes or
      * request publication. A successful exit can therefore publish only a
@@ -5685,6 +5709,8 @@ static int dispatch_pending_launch(void) {
         action = launch_catalog_entry(request.index);
     else if (request.kind == PENDING_LAUNCH_MEDIA)
         action = launch_media_entry(request.active_index, request.index);
+    else if (request.kind == PENDING_LAUNCH_TOOL)
+        action = launch_tool(request.index);
     else
         action = ACTION_NONE;
     if (action == ACTION_NONE) {
@@ -5713,7 +5739,7 @@ static int current_selection_would_replace_pending(void) {
                                active_media_category) &&
                !pending_launch_matches_media(active_media_category,
                                              selection);
-    return view == VIEW_TOOLS && selection < 3U;
+    return view == VIEW_TOOLS && !current_selection_matches_pending();
 }
 
 static void begin_pending_replacement(void) {
@@ -5858,21 +5884,22 @@ static int select_current(void) {
             selected_status = favorites_loaded ? "FAVORITES READY" : "FAVORITES LOAD WITH STORAGE";
         }
     } else if (view == VIEW_TOOLS) {
-        if (pending_launch.kind != PENDING_LAUNCH_NONE) {
-            visibly_cancel_pending_launch("replacement-confirmed");
+        /* Only this launcher can acknowledge the moved storage mounts.
+         * Keep it alive and accepting input until that handoff completes. */
+        if (current_selection_matches_pending()) {
+            visibly_cancel_pending_launch("user-cancel");
+            BIRD_PROFILE_CANCEL_SELECTION();
             rendered = 1;
-        }
-        if (save_ui_resume() != 0) {
-            selected_status = "RETURN STATE SAVE FAILED";
-        } else if (selection == 0U) {
-            selected_status = "OPENING INPUT TESTER";
-            action = ACTION_INPUT_TESTER;
-        } else if (selection == 1U) {
-            selected_status = "CONNECTING PORTMASTER";
-            action = ACTION_PORTMASTER;
+        } else if (STORAGE_ANCHOR_MARKER[0] && !storage_ready) {
+            if (replacement_confirmed) replaced = pending_launch;
+            queue_pending_launch(PENDING_LAUNCH_TOOL, selection, 0U);
+            queued = 1;
         } else {
-            selected_status = "OPENING BATTERY SETTINGS";
-            action = ACTION_BATTERY_SETTINGS;
+            if (pending_launch.kind != PENDING_LAUNCH_NONE) {
+                visibly_cancel_pending_launch("replacement-confirmed");
+                rendered = 1;
+            }
+            action = launch_tool(selection);
         }
     } else if (view == VIEW_QUIT) {
         if (pending_launch.kind != PENDING_LAUNCH_NONE) {
@@ -6691,7 +6718,8 @@ static __attribute__((noinline, minsize)) void adopt_card_catalog_after_storage(
 
     if (catalog_load_runtime_once() != CATALOG_LOAD_ADOPTED) return;
 
-    if (pending_launch.kind != PENDING_LAUNCH_NONE) {
+    if (pending_launch.kind == PENDING_LAUNCH_GAME ||
+        pending_launch.kind == PENDING_LAUNCH_MEDIA) {
         struct pending_launch_state cancelled = pending_launch;
         u32 found = catalog.entry_count;
         u32 media_found = catalog.media_entry_count;
@@ -6823,8 +6851,16 @@ static void probe_storage(void) {
 #endif
             return;
         }
-        (void)sys_write((int)fd, "ready\n", 6U);
+        long written = sys_write((int)fd, "ready\n", 6U);
         sys_close((int)fd);
+        /* root-ready tests -s. A failed write leaves the watchdog armed. */
+        if (written <= 0) {
+#ifdef BIRD_PROFILE
+            bird_profile_storage_probe_failed(PROFILE_STORAGE_STAGE_MARKER,
+                                              written, now);
+#endif
+            return;
+        }
         log_text("storage_anchor_ready boot_ms=");
         log_number(now);
         log_text("\n");

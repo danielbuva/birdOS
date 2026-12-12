@@ -914,6 +914,14 @@ static int run_storage_handoff_tests(void) {
     ok &= check(fake_open_calls == opens && fake_close_calls == closes,
                 "duplicate storage signal caused a second acquisition");
 
+    reset_storage_handoff_state();
+    reset_fake_file(FAKE_FD, 0, 0);
+    set_fake_open_script(open_script, 4U);
+    fake_write_result = -EIO_LINUX;
+    receive_storage_handoff_signal();
+    ok &= check(!storage_ready && storage_probe_attempted && fake_open_calls == 4,
+                "failed anchor acknowledgement allowed premature dispatch");
+
     /* A broken readiness contract is reported once. It must not turn into a
      * 50-ms filesystem polling loop or an input-triggered retry. */
     reset_storage_handoff_state();
@@ -3505,6 +3513,12 @@ static int run_pending_launch_ui_tests(void) {
                     pending_launch.kind == PENDING_LAUNCH_GAME,
                 "launcher app bypassed replacement confirmation");
     action = handle_event(&event);
+    ok &= check(action == ACTION_NONE && pending_launch.kind == PENDING_LAUNCH_TOOL &&
+                    pending_launch.index == 0U && !pending_launch_dispatch_ready() &&
+                    pending_replacement == PENDING_REPLACEMENT_NONE,
+                "confirmed tool exited before the storage acknowledgement");
+    storage_ready = 1;
+    action = dispatch_pending_launch();
     ok &= check(action == ACTION_INPUT_TESTER &&
                     pending_launch.kind == PENDING_LAUNCH_NONE &&
                     pending_replacement == PENDING_REPLACEMENT_NONE &&
@@ -3512,6 +3526,33 @@ static int run_pending_launch_ui_tests(void) {
                 "confirmed launcher app retained stale queue UI");
     ok &= dirty_framebuffer_matches_full(
         1U, "confirmed launcher-app footer differs from a full render");
+
+    setup_navigation_test(&batch, VIEW_TOOLS);
+    selection = 2U;
+    storage_ready = 0;
+    draw_screen();
+    action = handle_event(&event);
+    ok &= check(action == ACTION_NONE && pending_launch.kind == PENDING_LAUNCH_TOOL &&
+                    current_selection_matches_pending() &&
+                    !strcmp(pending_launch_name(&pending_launch), "BATTERY") &&
+                    dispatch_pending_launch() == ACTION_NONE &&
+                    pending_launch.kind == PENDING_LAUNCH_TOOL,
+                "Battery did not retain the launcher while storage was pending");
+    ok &= dirty_framebuffer_matches_full(1U, "queued Battery footer differs");
+    setup_test_framebuffer(1U, fake_framebuffer);
+    action = handle_event(&event);
+    ok &= check(action == ACTION_NONE && pending_launch.kind == PENDING_LAUNCH_NONE,
+                "second A did not cancel the queued Battery tool");
+    (void)handle_event(&event);
+    (void)handle_back();
+    storage_ready = 1;
+    reset_fake_file(FAKE_FD, 0, 0);
+    action = dispatch_pending_launch();
+    ok &= check(action == ACTION_BATTERY_SETTINGS && view == VIEW_MAIN &&
+                    selection == 4U && dispatch_pending_launch() == ACTION_NONE &&
+                    capture_frame_resume_state(&frame_state) == 0,
+                "queued Battery lost its identity, return page or single dispatch");
+    ok &= dirty_framebuffer_matches_full(1U, "dispatched Battery footer differs");
 
     return ok;
 }
@@ -3984,6 +4025,7 @@ static int run_phase9_menu_hierarchy_tests(void) {
                     strcmp(tools_item[1], "PORTMASTER") == 0 &&
                     strcmp(tools_item[2], "BATTERY") == 0,
                 "Tools did not expose Battery after the existing tools");
+    storage_ready = 1;
     reset_fake_file(FAKE_FD, 0, 0);
     action = select_current();
     ok &= check(action == ACTION_INPUT_TESTER,
@@ -5080,7 +5122,7 @@ static int run_profile_tests(void) {
     /* The app path performs a real atomic resume write. It too must happen
      * only after the confirmation footer has visibly cleared. */
     setup_navigation_test(&batch, VIEW_TOOLS);
-    storage_ready = 0;
+    storage_ready = 1;
     pending_launch.kind = PENDING_LAUNCH_GAME;
     pending_launch.index = catalog_system_first(0U);
     pending_launch.active_index = 0U;
