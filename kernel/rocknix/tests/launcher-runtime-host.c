@@ -1700,6 +1700,18 @@ static int run_phase5_startup_tests(void) {
                                    3U, 0U),
         "native XRGB base retained pixels hidden by opaque launcher chrome");
     static_base = fake_static_base;
+    /* Synthetic theme with an odd left edge and a padding pixel per row.
+     * Every destination outside the two spans must stay untouched. */
+    memset(fake_framebuffer, 0x5a, RG34XX_FB_BYTES);
+    copy_static_base_region(1U, 1U, 81U, 2U, 0U, 328U);
+    for (u32 row = 1U; row <= 2U; row++) {
+        const u8 *line = fake_framebuffer + row * RG34XX_FB_STRIDE;
+        ok &= check(framebuffer_pixel(0U, row) == 0x5a5a5a5aU &&
+                        memcmp(line + 4, fake_static_base + (row - 1U) * 328U,
+                               324U) == 0 &&
+                        framebuffer_pixel(82U, row) == 0x5a5a5a5aU,
+                    "odd-x packed background copy crossed a region boundary");
+    }
     memset(fake_framebuffer, 0x5a, RG34XX_FB_BYTES);
     BIRD_PROFILE_RENDER(PROFILE_RENDER_RECOVERY);
     draw_startup_base();

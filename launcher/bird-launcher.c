@@ -3702,30 +3702,48 @@ static int static_base_is_available(void) {
 }
 
 #ifdef BIRD_STATIC_BASE_PATH
-static void copy_static_base_region(u32 x, u32 y, u32 width, u32 height,
-                                    u64 source_offset, u32 source_stride) {
+/* Keep one copy loop for all nine generated regions. An 80-pixel block
+ * divides both the 160-pixel side strips and the 720-pixel scanlines. */
+static __attribute__((noinline)) void copy_static_base_region(
+    u32 x, u32 y, u32 width, u32 height, u64 source_offset, u32 source_stride) {
+    enum { BLOCK_PIXELS = 80, BLOCK_PAIRS = BLOCK_PIXELS / 2 };
     u32 row;
     BIRD_PROFILE_RECTANGLE(x, y, width, height);
+    /* The native framebuffer and the packed asset are page-aligned mappings.
+     * The generator pads each source row to a whole pair of pixels. Full
+     * width bands therefore copy as one span, including across scanlines. */
+    if (width * 4U == RG34XX_FB_STRIDE && source_stride == RG34XX_FB_STRIDE) {
+        width *= height;
+        height = 1U;
+    }
     for (row = 0U; row < height; row++) {
         const u32 *source = (const u32 *)(static_base + source_offset +
                                          (u64)row * source_stride);
         volatile u32 *target = (volatile u32 *)(fb +
             (u64)(y + row) * RG34XX_FB_STRIDE + x * 4U);
         u32 pixels = width;
-        if (((u64)target & 7U) && pixels) {
+        if (!(x & 1U)) {
+            while (pixels >= BLOCK_PIXELS) {
+                const u64 *from = (const u64 *)source;
+                volatile u64 *to = (volatile u64 *)target;
+                /* Allow paired loads while keeping the display writes ordered. */
+                for (u32 i = 0; i < BLOCK_PAIRS; i += 4U) {
+                    u64 a = from[i], b = from[i + 1];
+                    u64 c = from[i + 2], d = from[i + 3];
+                    to[i] = a;
+                    to[i + 1] = b;
+                    to[i + 2] = c;
+                    to[i + 3] = d;
+                }
+                target += BLOCK_PIXELS;
+                source += BLOCK_PIXELS;
+                pixels -= BLOCK_PIXELS;
+                BIRD_PROFILE_DEEP_FAST_U64_STORES(BLOCK_PAIRS);
+            }
+        }
+        /* Tails and odd-x spans cannot assume matching pair alignment. */
+        while (pixels--) {
             *target++ = *source++;
-            pixels--;
-            BIRD_PROFILE_DEEP_FAST_U32_STORES(1U);
-        }
-        while (pixels >= 2U) {
-            *(volatile u64 *)target = *(const u64 *)source;
-            target += 2;
-            source += 2;
-            pixels -= 2U;
-            BIRD_PROFILE_DEEP_FAST_U64_STORES(1U);
-        }
-        if (pixels) {
-            *target = *source;
             BIRD_PROFILE_DEEP_FAST_U32_STORES(1U);
         }
     }
