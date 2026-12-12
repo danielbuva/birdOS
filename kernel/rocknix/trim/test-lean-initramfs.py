@@ -4,16 +4,18 @@
 import hashlib
 from pathlib import Path
 import runpy
+import shutil
 import subprocess
+import tempfile
 
 
 HERE = Path(__file__).resolve().parent
 tool = runpy.run_path(str(HERE / "make-lean-initramfs.py"))
 
 
-def record(name, payload=b""):
+def record(name, payload=b"", mode=0o100644):
     name = name.encode() + b"\0"
-    fields = (1, 0o100644, 0, 0, 1, 0, len(payload), 0, 0, 0, 0, len(name), 0)
+    fields = (1, mode, 0, 0, 1, 0, len(payload), 0, 0, 0, 0, len(name), 0)
     header = b"070701" + b"".join(b"%08x" % n for n in fields)
     return header + name + bytes(-(110 + len(name)) % 4) + payload + bytes(-len(payload) % 4)
 
@@ -74,6 +76,37 @@ def test_source_build(root):
     assert parity["embedded-initramfs-compression"] == "none"
     assert parity["source-kernel-sha256"] == hashlib.sha256(image).hexdigest()
     print(f"ok - {root.name} embeds the compact archive exactly once and records its policy")
+    if root.name.endswith("-a"):
+        test_guest_tools(build / "Image")
+
+
+def test_guest_tools(image):
+    # Supply only a script. Its interpreter, loader, shared libraries and
+    # filesystem tools must all come from the kernel's embedded archive.
+    qemu = shutil.which("qemu-system-aarch64")
+    if not qemu:
+        print("skip - qemu-system-aarch64 unavailable for embedded userspace boot")
+        return
+    script = b"""#!/usr/bin/sh
+set -eu
+/usr/bin/busybox mount -t devtmpfs devtmpfs /dev
+[ -s /usr/share/consolefonts/spleen-8x16.psfu ]
+/usr/sbin/blkid -V
+/usr/sbin/e2fsck -V
+exec /usr/bin/busybox poweroff -f
+"""
+    with tempfile.TemporaryDirectory() as tmp:
+        overlay = Path(tmp) / "test.cpio"
+        data = record("bird-check", script, 0o100755) + record("TRAILER!!!")
+        overlay.write_bytes(data + bytes(-len(data) % 512))
+        # Any failed check kills PID 1. panic=0 keeps the failed VM stopped
+        # until the timeout, so only an actual guest power-off succeeds.
+        subprocess.run([qemu, "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
+                        "-m", "512", "-smp", "2", "-nodefaults", "-nographic",
+                        "-nic", "none", "-kernel", str(image), "-initrd", str(overlay),
+                        "-append", "rdinit=/bird-check panic=0"], check=True, timeout=15,
+                       stdin=subprocess.DEVNULL)
+    print("ok - lean kernel booted the embedded shell, blkid and e2fsck in QEMU")
 
 
 def test_image(build):
