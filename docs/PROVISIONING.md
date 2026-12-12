@@ -15,7 +15,7 @@ device name or template UUID alone is insufficient.
   geometry and fixed paths in the device contract. Keep SD power-up,
   card detect, negotiation, capacity, label checks and repair live.
 * The measured trial uses the known one-copy image e739931c without
-  a populated RAM record. It does full detection. A replacement unit
+  a cache slot. It does full detection. A replacement unit
   can train its own RAM. A cache-capable SPL must also check record
   magic, version, balance, geometry and all four live SID words before
   using the fast path, and run full detection on a mismatch or failed
@@ -28,6 +28,13 @@ device name or template UUID alone is insufficient.
   The loader digest in the A update contract deliberately excludes
   cache variants. A future cache-aware verifier must validate the
   record separately from all immutable bytes.
+  On the second handheld, the existing recorder decoded the live
+  controller and verified 2,048 MiB against the boot device tree.
+  Linux reported 2,038,780 KiB. A RAM-only test created and parsed
+  the SID-bound record, matched the geometry and returned it to its
+  exact empty bytes. No identity was exported or recorded in SPL.
+  The separate dd89f16c build already implements SID checks. Test it
+  across units before considering that variant for fresh provisioning.
 * Settings and game data follow the card. Unit-specific controller
   and battery calibration must be discarded or re-probed on a unit
   change. Mount secondary content by library identity. On replacement

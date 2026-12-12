@@ -97,27 +97,36 @@ use the earlier v6.23-lab payload, the same single GB game and the same
 one-copy bootloader. Do not compare times directly against the owner's
 different card, handheld, cached loader and 5,986-game catalog.
 
-| Second handheld, 13 s settle, 20 valid warm boots | A |
-| --- | ---: |
-| ARM counter minus Linux boottime, ms | 1830.45 |
-| ARM counter to usable, ms | 2036.68 |
-| Linux to input / usable, ms | 203.5 / 205.5 |
-| Storage / application / volume, ms | 667.5 / 5630 / 6195 |
-| Menu available / PSS / USS, KiB | 1858712 / 57061 / 42172 |
-| Launch to observed KMS framebuffer log / return, ms | 2549 / 582 |
-| Fast reboot request acknowledgement to last USB reply, ms | 642 |
-| 16 MiB STORAGE write+fsync / advised read, ms | 956 / 63 |
-| 16 MiB DATA write+fsync / advised read, ms | 1290 / 713 |
+| Second handheld, 13 s settle, 20 valid warm boots | A | B |
+| --- | ---: | ---: |
+| ARM counter minus Linux boottime, ms | 1830.45 | 1832.33 |
+| ARM counter to usable, ms | 2036.68 | 2034.83 |
+| Linux to input / usable, ms | 203.5 / 205.5 | 201 / 202.5 |
+| Storage / application / volume, ms | 667.5 / 5630 / 6195 | 644 / 5570 / 6240 |
+| Menu available / PSS / USS, KiB | 1858712 / 57061 / 42172 | 1866464 / 57111 / 42220 |
+| Launch to observed KMS framebuffer log / return, ms | 2549 / 582 | 2483 / 586 |
+| Fast reboot request acknowledgement to last USB reply, ms | 642 | 689 |
+| 16 MiB STORAGE write+fsync / advised read, ms | 956 / 63 | 832 / 714 |
+| 16 MiB DATA write+fsync / advised read, ms | 1290 / 713 | 1346 / 715 |
 
 Boot rows are medians. A's usable maximum was 1201 ms from Linux,
-with partition readiness at 1190 ms in the same sample. Keep this
-outlier. The offset includes pre-Linux work beyond the loader. Other
+with partition readiness at 1190 ms in the same sample. B also had
+a late partition event at 1191 ms. Its menu was usable at 201 ms
+and storage ready at 2009 ms. Both observations remain in the data.
+The offset includes pre-Linux work beyond the loader. Other
 rows are single observations after the 20 boots. Launch starts at
 injected evdev A and ends at the first 10 ms poll observing RetroArch's
 new framebuffer log. Return uses the exit helper after nine seconds.
 Neither measures physical button-to-photon latency. Reboot does not
 establish power removal. The read includes byte comparison after a
 DONTNEED hint and can hit lower-layer caches, especially on loop devices.
+
+Both A and B retained volume 55, the Favorite and the same auto-state
+through 20 boots, successfully loaded it and returned to the selection.
+B had 232,792 KiB and 16,181 inodes available after the series. Its
+23.5 ms lower median storage time cannot resolve the recovery constraint
+of a single raw SYSTEM. The two counter-to-menu interquartile ranges
+overlap (2025–2050 ms on A, 2018–2049 ms on B).
 
 ## C selector rehearsal
 
