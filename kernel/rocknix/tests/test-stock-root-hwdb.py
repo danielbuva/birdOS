@@ -169,6 +169,26 @@ printf 'compiled' >run/hwdb.bin
         subprocess.run(["sh", "-ec", "BIRD_RELEASE=v6.test\n" + hook],
                        check=True, cwd=self.root)
 
+    def test_fixed_mounts_mask_only_vendor_mmc_restart(self):
+        rule = self.run / "udev/rules.d/99-automount.rules"
+        config = self.root / "storage/.config"
+        for override in ("system.d/rocknix-automount.service",
+                         "system.d/rocknix-automount.service.d",
+                         "udev.rules.d/99-automount.rules"):
+            path = config / override
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("custom")
+            self.run_release_hook()
+            self.assertFalse(rule.exists())
+            self.assertEqual(path.read_text(), "custom")
+            path.unlink()
+        self.run_release_hook()
+        self.assertEqual(list(rule.parent.iterdir()), [rule])
+        self.assertEqual(rule.read_text(), "# birdOS uses fixed-storage.sh\n")
+        rule.write_text("earlier rule")
+        self.run_release_hook()
+        self.assertEqual(rule.read_text(), "earlier rule")
+
     def test_split_autostart_only_on_unmodified_configured_cards(self):
         script = self.root / "flash/bird/bird-autostart"
         script.parent.mkdir(parents=True)

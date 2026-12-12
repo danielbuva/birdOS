@@ -266,6 +266,18 @@ IWD_DIR=/run/systemd/system/iwd.service.d
 PREP_UNIT=bird-prepare-profiles.service
 PREP_DIR=/run/systemd/system/rocknix-autostart.service.d
 mkdir -p "$HWDB_DIR" "$IWD_DIR" "$PREP_DIR" || :
+# The vendor MMC rule restarts rocknix-automount for every unmounted
+# filesystem, including the unused ROOTFS partition. That also stops
+# essway during launcher handoff. The fixed service already verifies
+# the bind mounts above. Shadow just this rule for the current boot.
+AUTOMOUNT_USER=/storage/.config/system.d/rocknix-automount.service
+AUTOMOUNT_RULE=/run/udev/rules.d/99-automount.rules
+if [ ! -e "$AUTOMOUNT_USER" ] && [ ! -e "$AUTOMOUNT_USER.d" ] &&
+	[ ! -e /storage/.config/udev.rules.d/99-automount.rules ] &&
+	[ ! -e "$AUTOMOUNT_RULE" ] && [ ! -L "$AUTOMOUNT_RULE" ]; then
+	mkdir -p /run/udev/rules.d &&
+		printf '# birdOS uses fixed-storage.sh\n' >"$AUTOMOUNT_RULE" || :
+fi
 # Start the independent profile writers at basic.target, alongside D-Bus.
 # systemd joins them before the original graphical job sources /etc/profile.
 # Only a complete run can skip synchronous setup. Keep user units untouched.
