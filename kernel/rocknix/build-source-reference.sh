@@ -56,12 +56,12 @@ case "$PRUNE_EMBEDDED_INITRAMFS" in 0|1) ;; *) printf '%s\n' 'error: PRUNE_EMBED
 case "$EMBEDDED_INITRAMFS_COMPRESSION" in gzip|none) ;; *) printf '%s\n' 'error: EMBEDDED_INITRAMFS_COMPRESSION must be gzip or none' >&2; exit 1 ;; esac
 case "$LEAN_EMBEDDED_INITRAMFS" in
 	0) ;;
-	1)
+	1|fat)
 		[ "$TRIM_TIER:$PRUNE_EMBEDDED_INITRAMFS:$EMBEDDED_INITRAMFS_COMPRESSION" = 1:1:none ] || {
 			printf '%s\n' 'error: LEAN_EMBEDDED_INITRAMFS requires Tier 1 with a pruned, uncompressed archive' >&2
 			exit 1
 		} ;;
-	*) printf '%s\n' 'error: LEAN_EMBEDDED_INITRAMFS must be 0 or 1' >&2; exit 1 ;;
+	*) printf '%s\n' 'error: LEAN_EMBEDDED_INITRAMFS must be 0, 1 or fat' >&2; exit 1 ;;
 esac
 [ "$TRIM_TIER" -eq 0 ] || [ "$FIXED_XOR" -eq 1 ] || {
     printf '%s\n' 'error: TRIM_TIER requires FIXED_XOR=1' >&2; exit 1;
@@ -205,14 +205,18 @@ if [ -n "$INITRAMFS_ARCHIVE" ]; then
 			fail 'pruned embedded initramfs identity changed'
 		INITRAMFS_ARCHIVE=$PRUNED_INITRAMFS
 		shasum -a 256 "$INITRAMFS_ARCHIVE" >>"$BUILD_OUTPUT/input-initramfs.sha256"
-		if [ "$LEAN_EMBEDDED_INITRAMFS" = 1 ]; then
+		if [ "$LEAN_EMBEDDED_INITRAMFS" != 0 ]; then
 			# Compact before linking so the kernel also drops the unused span.
 			LEAN_ARCHIVE="$OUTPUT/lean-initramfs.cpio"
 			rm -f "$LEAN_ARCHIVE"
-			python3 -I "$TRIM_DIR/make-lean-initramfs.py" \
-				"$PRUNED_INITRAMFS" "$LEAN_ARCHIVE" >"$BUILD_OUTPUT/lean-initramfs.txt"
-			[ "$(sha256 "$LEAN_ARCHIVE")" = \
-				7a430f326f7154ae926e1b2118ec6d34894c9e4591f8c67ae7bd49b829274ae8 ] || \
+			set -- "$PRUNED_INITRAMFS" "$LEAN_ARCHIVE"
+			LEAN_SHA=7a430f326f7154ae926e1b2118ec6d34894c9e4591f8c67ae7bd49b829274ae8
+			if [ "$LEAN_EMBEDDED_INITRAMFS" = fat ]; then
+				set -- "$@" --fat-only
+				LEAN_SHA=eadfbcad75d941105a4ca7b774a1526f14f565110f1cb9da302da3c38756feb5
+			fi
+			python3 -I "$TRIM_DIR/make-lean-initramfs.py" "$@" >"$BUILD_OUTPUT/lean-initramfs.txt"
+			[ "$(sha256 "$LEAN_ARCHIVE")" = "$LEAN_SHA" ] || \
 				fail 'lean embedded initramfs identity changed'
 			INITRAMFS_ARCHIVE=$LEAN_ARCHIVE
 			shasum -a 256 "$INITRAMFS_ARCHIVE" >>"$BUILD_OUTPUT/input-initramfs.sha256"
@@ -947,7 +951,9 @@ fi
 		printf 'config-trim-tier\t%s\n' "$TRIM_TIER"
 		printf 'config-trim-expected-sha256\t%s\n' "$(sha256 "$CONFIG_ORACLE")"
 	fi
-	if [ "$LEAN_EMBEDDED_INITRAMFS" = 1 ]; then
+	if [ "$LEAN_EMBEDDED_INITRAMFS" = fat ]; then
+		printf 'embedded-initramfs-policy\tlean-fat-v1\n'
+	elif [ "$LEAN_EMBEDDED_INITRAMFS" = 1 ]; then
 		printf 'embedded-initramfs-policy\tlean-v1\n'
 	elif [ "$PRUNE_EMBEDDED_INITRAMFS" = 1 ]; then
 		printf 'embedded-initramfs-policy\tpruned-v1\n'

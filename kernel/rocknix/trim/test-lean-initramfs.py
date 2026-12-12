@@ -39,6 +39,13 @@ def test_archive():
     reject(compact, drop + drop + kept, "inventory")
     reject(compact, drop + record("usr/bin/foo", b"libm.so.6\0") + kept, "references")
     reject(tool["transform"], drop + kept, "pinned Tier 1")
+    ext = b"".join(record(n) for n in sorted(tool["EXT_TOOLS"]))
+    fat = record("usr/sbin/fsck.fat", b"fat") + record("usr/sbin/fsck.vfat", b"fsck.fat")
+    expected = fat + kept
+    assert compact(drop + ext + expected, fat_only=True) == expected + bytes(-len(expected) % 512)
+    reject(lambda data: compact(data, fat_only=True), drop + kept, "inventory")
+    reject(lambda data: compact(data, fat_only=True),
+           drop + ext + record("init", b"e2fsck") + kept, "references")
     print("ok - exact archive removals, retained bytes, padding and drift refusals")
 
 
@@ -49,6 +56,8 @@ def test_builder_options():
                EMBEDDED_INITRAMFS_COMPRESSION="none", TRIM_TIER="1", FIXED_XOR="0")
     for override, reason in [
         (dict(LEAN_EMBEDDED_INITRAMFS="2"), "LEAN_EMBEDDED_INITRAMFS must be"),
+        (dict(LEAN_EMBEDDED_INITRAMFS="fat"), "TRIM_TIER requires FIXED_XOR"),
+        (dict(LEAN_EMBEDDED_INITRAMFS="fat", TRIM_TIER="2"), "LEAN_EMBEDDED_INITRAMFS requires"),
         (dict(TRIM_TIER="2"), "LEAN_EMBEDDED_INITRAMFS requires"),
         (dict(PRUNE_EMBEDDED_INITRAMFS="0"), "LEAN_EMBEDDED_INITRAMFS requires"),
         (dict(EMBEDDED_INITRAMFS_COMPRESSION="gzip"), "LEAN_EMBEDDED_INITRAMFS requires"),
@@ -60,27 +69,33 @@ def test_builder_options():
     print("ok - lean source builds require the pruned, uncompressed Tier 1 archive")
 
 
-def test_source_build(root):
+def test_source_build(root, *, fat_only=False):
     build = root / "build"
     if not (build / "parity.tsv").is_file():
         print(f"skip - {root.name} source build unavailable")
         return
-    archive = tool["transform"]((root / "pruned-initramfs.cpio").read_bytes())
+    source = (root / "pruned-initramfs.cpio").read_bytes()
+    archive = tool["transform"](source, fat_only=fat_only)
+    if fat_only:
+        lean = tool["entries"](tool["transform"](source))
+        assert list(tool["entries"](archive)) == [
+            (name, data) for name, data in lean if name not in tool["EXT_TOOLS"]
+        ]
     assert (root / "lean-initramfs.cpio").read_bytes() == archive
     image = (build / "Image").read_bytes()
     assert image.count(archive) == 1
     assert len(image) < 21_506_056  # Size before compacting the Tier 1 archive.
     parity = dict(line.split("\t") for line in (build / "parity.tsv").read_text().splitlines())
     assert parity["config-trim-tier"] == "1"
-    assert parity["embedded-initramfs-policy"] == "lean-v1"
+    assert parity["embedded-initramfs-policy"] == ("lean-fat-v1" if fat_only else "lean-v1")
     assert parity["embedded-initramfs-compression"] == "none"
     assert parity["source-kernel-sha256"] == hashlib.sha256(image).hexdigest()
     print(f"ok - {root.name} embeds the compact archive exactly once and records its policy")
     if root.name.endswith("-a"):
-        test_guest_tools(build / "Image")
+        test_guest_tools(build / "Image", fat_only)
 
 
-def test_guest_tools(image):
+def test_guest_tools(image, fat_only):
     # Supply only a script. Its interpreter, loader, shared libraries and
     # filesystem tools must all come from the kernel's embedded archive.
     qemu = shutil.which("qemu-system-aarch64")
@@ -92,9 +107,11 @@ set -eu
 /usr/bin/busybox mount -t devtmpfs devtmpfs /dev
 [ -s /usr/share/consolefonts/spleen-8x16.psfu ]
 /usr/sbin/blkid -V
-/usr/sbin/e2fsck -V
-exec /usr/bin/busybox poweroff -f
+[ -x /usr/sbin/fsck.vfat ]
+/usr/sbin/fsck --version
 """
+    script += b"[ ! -e /usr/sbin/e2fsck ]\n" if fat_only else b"/usr/sbin/e2fsck -V\n"
+    script += b"exec /usr/bin/busybox poweroff -f\n"
     with tempfile.TemporaryDirectory() as tmp:
         overlay = Path(tmp) / "test.cpio"
         data = record("bird-check", script, 0o100755) + record("TRAILER!!!")
@@ -106,7 +123,7 @@ exec /usr/bin/busybox poweroff -f
                         "-nic", "none", "-kernel", str(image), "-initrd", str(overlay),
                         "-append", "rdinit=/bird-check panic=0"], check=True, timeout=15,
                        stdin=subprocess.DEVNULL)
-    print("ok - lean kernel booted the embedded shell, blkid and e2fsck in QEMU")
+    print("ok - lean kernel booted the embedded shell, blkid and filesystem tools in QEMU")
 
 
 def test_image(build):
@@ -136,3 +153,4 @@ if __name__ == "__main__":
     for suffix in ("a", "b"):
         test_image(HERE.parents[1] / "work" / f"rocknix-source-trim1-uart-{suffix}")
         test_source_build(HERE.parents[1] / "work" / f"rocknix-source-trim1-lean-{suffix}")
+        test_source_build(HERE.parents[1] / "work" / f"rocknix-source-trim1-fat-{suffix}", fat_only=True)
