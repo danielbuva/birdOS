@@ -33,7 +33,8 @@ def worker(args, contract, stop, action, release):
 
     def activate(src, dst):
         replace(src, dst)
-        if stop == "rename" and dst == flash/u.SELECTOR:
+        if ((stop == "rename" and dst == flash/u.SELECTOR) or
+                (stop == "SYSTEM rename" and dst.name == u.SYSTEM)):
             os._exit(91)  # Before the directory sync and final validation.
 
     def remove(path, **kwargs):
@@ -44,7 +45,9 @@ def worker(args, contract, stop, action, release):
 
     with patch.object(shutil, "copyfileobj", partial), patch.object(os, "replace", activate), \
             patch.object(Path, "unlink", remove):
-        if action == "revert":
+        if action == "restore":
+            u.restore(*args, release)
+        elif action == "revert":
             u.revert(*args)
         elif action == "repair":
             u.repair(*args, release)
@@ -95,7 +98,11 @@ def exercise(root, bundles, public):
             with source.open("rb") as src:
                 fragment = src.read(min(1 << 20, source.stat().st_size // 2))
             u.require(fragment and scratch.read_bytes() == fragment, "wrong partial file")
-        if action == "repair" and point == u.SELECTOR:
+        if action == "restore":
+            u.require(all((data/n).read_text() == n for n in samples), "user data changed")
+            u.require(u.record(data/u.STORAGE) == first[1][u.STORAGE], "STORAGE changed")
+            u.require(not os.path.lexists(flash/u.SELECTOR), "published selector too soon")
+        elif action == "repair" and point == u.SELECTOR:
             u.require(not os.path.lexists(flash/u.SELECTOR), "published a partial selector")
             u.require(u.validate(*u.paths(flash, data, release)) == active, "repair changed target")
         else:
@@ -132,6 +139,21 @@ def exercise(root, bundles, public):
     u.install(flash, data, returning, public, accept=True)
     check(original)
     u.require(first == (u.inventory(flash), u.inventory(data)), "final files differ")
+    # No other OS remains. Recover from the retained signed download alone.
+    (runtime/u.SYSTEM).write_bytes(b"broken")
+    (boot/"KERNEL").unlink()
+    (flash/u.SELECTOR).unlink()
+    stop(returning, u.SYSTEM, original, runtime/u.SCRATCH, action="restore")
+    u.require((runtime/u.SYSTEM).read_bytes() == b"broken", "torn replacement exposed")
+    stop(returning, "SYSTEM rename", original, action="restore")
+    u.require(u.record(runtime/u.SYSTEM) == original["runtime"][u.SYSTEM], "wrong replacement")
+    stop(returning, "KERNEL", original, boot/u.SCRATCH, action="restore")
+    u.require(not os.path.lexists(boot/"KERNEL"), "torn kernel exposed")
+    stop(returning, u.SELECTOR, original, flash/"extlinux"/u.SCRATCH, action="restore")
+    u.require(u.validate(boot, runtime) == original, "incomplete repair before selector")
+    u.restore(flash, data, returning, public, original["release"])
+    check(original)
+    u.require(first == (u.inventory(flash), u.inventory(data)), "restored files differ")
 
 
 if __name__ == "__main__":
@@ -147,4 +169,4 @@ if __name__ == "__main__":
         u.CONTRACT["boundary_trial"] = True
     with tempfile.TemporaryDirectory() as tmp:
         exercise(Path(tmp), args.bundles, args.public)
-    print("ok - restored exact original file inventory after fourteen worker exits")
+    print("ok - restored exact original file inventory after eighteen worker exits")

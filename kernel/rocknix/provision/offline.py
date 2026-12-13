@@ -434,6 +434,66 @@ def revert(flash, data, bundle, public):
     require(current(flash, data) == base, "reversion failed")
 
 
+def check_restore_target(flash, data, target):
+    """Identify the installed variant even when the kernel or SYSTEM is damaged."""
+    check_layout(flash, data)
+    boot, runtime = paths(flash, data, target["release"])
+    require(boot.is_dir() and not boot.is_symlink(), "missing installed boot tree")
+    # A release name alone can match a different USB profile or provider set.
+    require(any(os.path.lexists(boot/name) and record(boot/name) == target["boot"][name]
+                for name in ("deploy-manifest.tsv", ".complete")), "wrong installed manifest")
+    selector = flash/SELECTOR
+    if os.path.lexists(selector):
+        require(b"dev-current" not in regular(selector).read_bytes().lower(), "development selector")
+        try:
+            active = selected(selector)
+        except (ValueError, UnicodeError):
+            active = None
+        require(active in (None, target["release"]), "another release selected")
+    return boot, runtime
+
+
+def restore(flash, data, bundle, public, release, *, capacity=lambda path: shutil.disk_usage(path).free):
+    """Exclusive reader only. Restore this same signed OS after file damage."""
+    target = verify(bundle, public)["target"]
+    require(release == target["release"], "specify the signed target")
+    boot, runtime = check_restore_target(flash, data, target)
+    selector = flash/SELECTOR
+    fix_selector = not os.path.lexists(selector) or record(selector) != target["boot"][SELECTOR]
+    plans = []
+    for root, key in ((runtime, "runtime"), (boot, "boot")):
+        files = target[key]
+        present = inventory(root) if os.path.lexists(root) else {}
+        require(not any(name.split("/")[0].lower() == SCRATCH for name in files)
+                and present.keys() <= files.keys() | {SCRATCH},
+                "unexpected installed file")
+        # Check directory names too. A FAT case alias must never become a write path.
+        directories = {parent for name in files for parent in Path(name).parents}
+        require(all(path.relative_to(root) in directories for path in root.rglob("*")
+                    if path.is_dir()), "unexpected installed directory")
+        changes = [name for name in files if present.get(name) != files[name]]
+        needed = sum(files[name][0] + 131072 for name in changes)
+        if SCRATCH in present:
+            info = (root/SCRATCH).stat()
+            if info.st_nlink == 1:
+                needed -= min(info.st_size, info.st_blocks*512)
+        if changes or (key == "boot" and fix_selector):
+            require(capacity(root.parent) >= max(0, needed) + (4 << 20),
+                    f"insufficient {key} restoration capacity")
+        plans.append((root, key, changes, SCRATCH in present))
+
+    for root, key, changes, interrupted in plans:
+        if interrupted:
+            regular(root/SCRATCH).unlink()
+            sync_dir(root)
+        for name in sorted(changes, key=lambda k: (k == ".complete", k)):
+            publish(bundle/key/name, root/name, target[key][name], root/SCRATCH)
+        sync_volume(root)
+    # The selector is last, even when the only surviving copy was torn.
+    repair(flash, data, bundle, public, release)
+    require(current(flash, data) == target, "restoration failed")
+
+
 def repair(flash, data, bundle, public, release):
     """External A repair only. No release inference, fallback or dev recovery."""
     check_layout(flash, data)
@@ -465,7 +525,7 @@ def repair(flash, data, bundle, public, release):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["sign", "install", "accept", "repair", "revert"])
+    parser.add_argument("action", choices=["sign", "install", "accept", "repair", "revert", "restore"])
     parser.add_argument("--loader", choices=LOADERS, default=CONTROL,
                         help="independently verified trial loader SHA-256")
     parser.add_argument("--release", help="explicit signed release for external repair")
@@ -476,8 +536,8 @@ if __name__ == "__main__":
     CONTRACT["bootloader"] = a.loader
     if a.boundary_trial:
         CONTRACT["boundary_trial"] = True
-    if (a.action == "repair") != bool(a.release):
-        parser.error("only repair requires --release")
+    if (a.action in ("repair", "restore")) != bool(a.release):
+        parser.error("repair and restore require --release")
     if a.action == "sign":
         sign(a.flash, a.data, a.bundle, a.key)
     else:
@@ -485,6 +545,8 @@ if __name__ == "__main__":
             parser.error("use disposable directories on macOS, never write BIRD with macOS FAT")
         if a.action == "revert":
             revert(a.flash, a.data, a.bundle, a.key)
+        elif a.action == "restore":
+            restore(a.flash, a.data, a.bundle, a.key, a.release)
         elif a.action == "repair":
             repair(a.flash, a.data, a.bundle, a.key, a.release)
         else:

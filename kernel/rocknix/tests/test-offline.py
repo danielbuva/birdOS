@@ -383,6 +383,66 @@ class Update(UpdateFixture):
         self.assertRaises(ValueError, u.repair, *self.args, "v2")
         self.assertEqual(selector.read_bytes(), b"broken")
 
+    def test_restore_after_retirement(self):
+        u.install(*self.args)
+        u.install(*self.args, accept=True)
+        boot, runtime = u.paths(self.flash, self.data, "v2")
+        first = u.inventory(self.flash), u.inventory(self.data)
+        for path in (boot/"KERNEL", runtime/u.SYSTEM, boot/"deploy-manifest.tsv",
+                     self.flash/u.SELECTOR):
+            path.write_bytes(b"damaged")
+        shutil.rmtree(runtime/"packs")
+        (boot/u.SELECTOR).unlink()
+        (boot/"bird/bird-launcher").unlink()
+        (runtime/u.SCRATCH).write_bytes(b"partial")
+        with patch.object(u, "publish", wraps=u.publish) as writes:
+            u.restore(*self.args, "v2")
+            self.assertEqual(writes.call_args_list[-1].args[1], self.flash/u.SELECTOR)
+            self.assertNotIn(boot/"dtb.img", [call.args[1] for call in writes.call_args_list])
+            writes.reset_mock()
+            u.restore(*self.args, "v2", capacity=lambda _: 0)
+            writes.assert_not_called()
+        self.assertEqual((u.inventory(self.flash), u.inventory(self.data)), first)
+        (boot/".complete").unlink()
+        shutil.rmtree(runtime)
+        (self.flash/u.SELECTOR).unlink()
+        u.restore(*self.args, "v2")
+        self.assertEqual((u.inventory(self.flash), u.inventory(self.data)), first)
+
+    def test_restore_refuses_other_installations_and_damage_outside_the_os(self):
+        initial = (self.flash/u.SELECTOR).read_bytes()
+        u.install(*self.args)
+        boot, runtime = u.paths(self.flash, self.data, "v2")
+        (runtime/u.SYSTEM).write_bytes(b"damaged")
+        (boot/"KERNEL").unlink()
+        selector = self.flash/u.SELECTOR
+        with patch.object(u, "publish") as writes:
+            self.assertRaisesRegex(ValueError, "signed target", u.restore, *self.args, "v1")
+            for volume in (self.flash, self.data):
+                with self.assertRaisesRegex(ValueError, "capacity"):
+                    u.restore(*self.args, "v2", capacity=lambda p: 0 if volume in p.parents else 2**32)
+            for bad in (initial, b"dev-current"):
+                selector.write_bytes(bad)
+                self.assertRaisesRegex(ValueError, "selected|development", u.restore, *self.args, "v2")
+            selector.write_bytes((boot/u.SELECTOR).read_bytes())
+            put(boot, "unexpected", b"keep")
+            self.assertRaisesRegex(ValueError, "unexpected", u.restore, *self.args, "v2")
+            (boot/"unexpected").unlink()
+            (boot/"KERNEL").mkdir()
+            self.assertRaisesRegex(ValueError, "directory", u.restore, *self.args, "v2")
+            (boot/"KERNEL").rmdir()
+            (boot/"KERNEL").symlink_to(self.data/"ROMS/GB/Test.sav")
+            self.assertRaisesRegex(ValueError, "unsafe", u.restore, *self.args, "v2")
+            (boot/"KERNEL").unlink()
+            for name in ("deploy-manifest.tsv", ".complete"):
+                (boot/name).write_bytes(b"wrong variant")
+            self.assertRaisesRegex(ValueError, "installed manifest", u.restore, *self.args, "v2")
+            (self.bundle/"runtime"/u.SYSTEM).write_bytes(b"bad")
+            self.assertRaises(ValueError, u.restore, *self.args, "v2")
+            writes.assert_not_called()
+        self.assertEqual((runtime/u.SYSTEM).read_bytes(), b"damaged")
+        self.assertEqual(u.validate(*u.paths(self.flash, self.data, "v1")), self.base)
+
     def test_partial_write_and_resume_space(self):
         boot, runtime = u.paths(self.flash, self.data, "v2")
         partial = u.staging(runtime)
