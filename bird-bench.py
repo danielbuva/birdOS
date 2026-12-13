@@ -330,6 +330,27 @@ def diagnostic_request(root=Path("/storage/bird-data/Bird")):
     return None
 
 
+def payload_sizes(identity):
+    # Only the post-boot instrumented sample needs the sysboot load order.
+    if not identity["manifest_sha256"]:
+        return None
+    manifest = Path(RELEASES_PATH) / identity["release_id"] / "deploy-manifest.tsv"
+    try:
+        body = manifest.read_bytes()
+        if hashlib.sha256(body).hexdigest() != identity["manifest_sha256"]:
+            return None
+        rows = [line.split("\t") for line in body.decode().splitlines()]
+        result = []
+        for path in ("extlinux/extlinux.conf", "KERNEL", "bird-initramfs.cpio.gz", "dtb.img"):
+            row, = [r for r in rows if r[:2] == ["file", path]]
+            if len(row) != 5 or not row[3].isdigit():
+                return None
+            result.append(int(row[3]))
+        return result
+    except (OSError, ValueError):
+        return None
+
+
 def collect(proc):
     boot_id = (proc / "sys/kernel/random/boot_id").read_text().strip()
     if EXPECTED_BOOT is not None and boot_id != EXPECTED_BOOT:
@@ -399,6 +420,8 @@ def collect(proc):
             uboot[name] = (proc / "device-tree/chosen" / name).read_bytes().hex()
         except FileNotFoundError:
             uboot[name] = None
+    if KIND == "boot" and uboot["bird,boot-file-bytes"]:
+        sample["sysboot_sizes"] = payload_sizes(identity)
     sample.update(identity, launcher_log=log, systemd_state=state, uboot_ticks=uboot,
                   diagnostic_request=diagnostic_request(),
                   failed_units=[line.split()[0] for line in failed.splitlines() if line.strip()])
@@ -511,7 +534,7 @@ UBOOT_TICK_SLOTS = ("uboot_init_f", "uboot_init_f_done", "uboot_init_r", "uboot_
                     "uboot_booti", "uboot_decompressed", "uboot_kernel_placed", "uboot_fdt_fixup")
 
 
-def parse_uboot_ticks(raw):
+def parse_uboot_ticks(raw, sizes=None):
     """Return pre-kernel milestones in ms from counter zero, or {} without them."""
     encoded = raw.get("bird,boot-ticks") if raw else None
     if (not isinstance(encoded, str) or len(encoded) != 16 * (1 + len(UBOOT_TICK_SLOTS))
@@ -539,6 +562,18 @@ def parse_uboot_ticks(raw):
         before, after = "uboot_" + start, "uboot_" + end
         if before in metrics and after in metrics:
             metrics[f"{before}_to_{end}"] = metrics[after] - metrics[before]
+    # The fixed sysboot recipe retrieves exactly four files. Generic tick
+    # intervals remain useful when the order or recorded lengths differ.
+    lengths = raw.get("bird,boot-file-bytes")
+    if (sizes and len(sizes) == 4 and min(sizes) > 0 and isinstance(lengths, str)
+            and re.fullmatch("[a-fA-F0-9]{80}", lengths)
+            and struct.unpack(">5Q", bytes.fromhex(lengths)) == (*sizes, 0)
+            and all(f"uboot_file{i}" in metrics for i in range(4))
+            and "uboot_file4" not in metrics):
+        for i, payload in enumerate(("kernel", "initramfs", "dtb")):
+            metrics[f"uboot_{payload}_load"] = metrics[f"uboot_file{i}_to_file{i+1}"]
+        if "uboot_booti" in metrics:
+            metrics["uboot_dtb_to_booti"] = metrics["uboot_booti"] - metrics["uboot_file3"]
     return metrics
 
 
@@ -583,7 +618,7 @@ def collect_sample(kind, expected_boot=None, settle=0, label=None):
     sample.update(schema_version=1, kind=kind, host_utc=datetime.now(timezone.utc).isoformat())
     if kind == "boot":
         sample.update(parse_boot(sample["launcher_log"], sample.get("application_contract")))
-        sample["metrics"].update(parse_uboot_ticks(sample.get("uboot_ticks")))
+        sample["metrics"].update(parse_uboot_ticks(sample.get("uboot_ticks"), sample.get("sysboot_sizes")))
         if "boot_volume_applied_ms" in sample:
             sample["metrics"]["boot_volume_applied"] = sample["boot_volume_applied_ms"]
         sd = sample.get("sd_milestones_us")
@@ -1061,7 +1096,7 @@ def print_report(datasets, *, navigate_ms=None):
                     summary.pop(("boot", None, name), None)
         for key in metrics:
             optional = key[2] == "boot_volume_applied" or key[2].startswith(
-                ("init_", "release_", "autostart_", "systemd_", "counter_"))
+                ("init_", "release_", "autostart_", "systemd_", "counter_", "uboot_", "falcon_"))
             if optional and len(metrics[key]) != len(valid):
                 summary.pop(key)
         summaries.append(summary)

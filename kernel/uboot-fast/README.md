@@ -434,8 +434,11 @@ the jump).
 
 On instrumented builds, bird-bench reports intervals between markers
 from the same boot. For example, `uboot_file0_to_file1` includes parsing
-the selector, opening the kernel and reading it. Check the file sizes
-before assigning payload names to slots. `uboot_booti_to_decompressed`
+the selector, opening the kernel and reading it. The report also names
+the kernel, initramfs and DTB load intervals and the DTB-to-booti gap
+when exactly four recorded lengths match the installed manifest in
+sysboot order. These include intervening work, so they cannot isolate
+SD transfer time. Partial series omit the affected intervals. `uboot_booti_to_decompressed`
 includes booti setup before decoding. `uboot_decompressed_to_kernel_placed`
 includes any remaining moves and image checks. `uboot_kernel_placed_to_fdt_fixup`
 ends at the board fixup. The clock origin, first visible frame and

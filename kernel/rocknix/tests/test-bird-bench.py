@@ -1228,6 +1228,43 @@ class UbootTickTests(unittest.TestCase):
             self.assertEqual(metrics["uboot_" + interval], ms)
         self.assertNotIn("uboot_file3_to_file4", metrics)
 
+    def test_payload_sizes_bind_to_this_manifest(self):
+        with tempfile.TemporaryDirectory() as temp:
+            device = dict(RELEASES_PATH=temp)
+            exec(BENCH["DEVICE_COLLECTOR"], device)
+            manifest = Path(temp)/"v1/deploy-manifest.tsv"
+            manifest.parent.mkdir()
+            rows = ["dtb.img", "extlinux/extlinux.conf", "bird-initramfs.cpio.gz", "KERNEL"]
+            manifest.write_text("".join(f"file\t{k}\t644\t{i}\tx\n" for i, k in enumerate(rows, 1)))
+            identity = dict(release_id="v1", manifest_sha256=hashlib.sha256(manifest.read_bytes()).hexdigest())
+            read = device["payload_sizes"]
+            self.assertEqual(read(identity), [2, 4, 3, 1])
+            manifest.write_bytes(manifest.read_bytes()*2)
+            self.assertIsNone(read(identity))
+            identity["manifest_sha256"] = hashlib.sha256(manifest.read_bytes()).hexdigest()
+            self.assertIsNone(read(identity))
+
+    def test_name_payload_intervals_only_for_the_complete_matching_map(self):
+        parse = BENCH["parse_uboot_ticks"]
+        ticks = [1000, 1, 2, 3, 4, 5, 475, 496, 499, 0, 501, 900, 920, 930]
+        sizes = [310, 10209151, 445154, 49090]
+        def encode(values):
+            return "".join(f"{v:016x}" for v in values)
+        raw = {"bird,boot-ticks": encode(ticks), "bird,boot-file-bytes": encode(sizes+[0])}
+        metrics = parse(raw, sizes)
+        self.assertEqual([metrics["uboot_"+name] for name in
+                          ("kernel_load", "initramfs_load", "dtb_load", "dtb_to_booti")],
+                         [470, 21, 3, 2])
+        for other in (None, sizes[::-1], sizes[:-1], sizes+[1]):
+            self.assertNotIn("uboot_kernel_load", parse(raw, other))
+        for key, value in (("bird,boot-file-bytes", encode(sizes+[1])),
+                           ("bird,boot-file-bytes", "z"*80),
+                           ("bird,boot-ticks", encode(ticks[:8]+[0]+ticks[9:])),
+                           ("bird,boot-ticks", encode(ticks[:9]+[500]+ticks[10:]))):
+            result = parse({**raw, key: value}, sizes)
+            self.assertNotIn("uboot_kernel_load", result)
+            self.assertEqual(result["uboot_file0_to_file1"], 470)
+
     def test_rejects_partial_and_backwards_tick_records(self):
         parse = BENCH["parse_uboot_ticks"]
         valid = "".join(f"{value:016x}" for value in [24000000, *range(1, 14)])
