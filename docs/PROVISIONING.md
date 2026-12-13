@@ -134,7 +134,7 @@ The controller and boot memory bank agreed on 2 GiB, Linux exposed
 2,038,780 KiB, and each passed one 32 MiB memtester pass. The panel,
 input names, H616 audio and SDIO device 0xc821 matched. Each exercised
 the old SID record in RAM only. The separate C routine also ran in RAM
-on A and C using live controller and SID values with a simulated training
+on A, B and C using live controller and SID values with a simulated training
 callback. Never force a smaller geometry to simulate another model.
 
 The Mac reader restored the spare C's exact 1 MiB backup at byte 8192.

@@ -3705,6 +3705,77 @@ those four files removed. Repeat on the packaged image before promotion.
   actual power loss separately from the last USB reply.
 - **Input.** Screen leading-edge debounce for false presses and releases.
 
+### Layout A bootloader readiness (2026-12-12)
+
+Keep the [live-probe one-copy control](kernel/uboot-fast/README.md#layout-a-development-baseline-and-isolated-limits)
+`e739931c5f1e17724c46da492ae0a33fefc1347c01695aa09ccffbd4ec1775f7`
+for development. The earlier combined image failed on hardware. Test the
+larger bound separately before measuring placement and decoder changes.
+
+| Evidence | Result | Limit or next check |
+|---|---|---|
+| Three spares, matching TF1 pairs | All 2 GiB, 2,038,780 KiB Linux, 32 MiB memory pass each. Lid-closed Linux input/usable ms A 204/206, B 204/205, C 203/205. | Single boots on different media. B later dropped off USB. B returned on Card C with matching state and peripherals. Repeat transfer on A and the return route. |
+| Recovery and [ordinary updates](docs/OFFLINE_UPDATE.md#two-kernel-builds-on-layout-a) | Exact reader restore on C, 16 MiB matched, physical D-pad confirmed. Signed packs1 → slab → packs1 changed KERNEL, DTB, overlay and SYSTEM, preserved prefix and state. Usable 212/207 ms. | Same 7.0.11 ABI. Test actual different-loader reader change and restore, recovery chord, power cuts and physical selector repair. |
+| [Separate RAM record](docs/PROVISIONING.md#live-probe-decision-for-the-three-spares) | Legacy MMC needs DRAM. SID and corruption checks passed in isolation. No writes to SPL. | Live detection and SD negotiation stay. Need bounded SRAM reader, training fallback and measured cold win. |
+| Kernel headroom | 10,209,151 bytes loaded, 17,563,981 screened. Two matching builds and 21 ARM checks across 512/1024/2048 MiB, including 65,011,712-byte synthetic frames on three candidates. | 62 MiB is a guest ceiling. Live FAT space and the exact approved OS pair also constrain updates. Smaller hardware and maximum-size physical boots remain untested. |
+
+Card C in B (primary) and C, packs1, USB powered, Wi-Fi down, 99–100%
+discharging under the 70% policy, lids closed. Twenty distinct warm
+boots per board with
+`bird-bench.py boot -n 1 --settle 15 --clock` and identity and power
+checks between boots. No invalid samples, failed units or autostart
+failures. All times in ms. The counter origin remains uncalibrated.
+
+| B warm control | Median | p25–p75 | Range | Median 95% interval |
+|---|---:|---:|---:|---:|
+| ARM counter minus Linux | 1766.96 | 1766.73–1767.32 | 1765.71–1768.18 | 1766.78–1767.26 |
+| Linux to input | 203 | 199–203 | 197–205 | 200.5–203 |
+| Linux to usable | 204 | 201–205 | 199–207 | 202–205 |
+| Linux to storage | 651 | 646–655.75 | 642–669 | 646.5–654.5 |
+| Linux to application | 5240 | 5210–5285 | 5160–5400 | 5215–5270 |
+| Counter to usable | 1971.22 | 1968.54–1971.99 | 1966.59–1975.18 | 1968.68–1971.84 |
+
+| C warm control | Median | p25–p75 | Range | Median 95% interval |
+|---|---:|---:|---:|---:|
+| ARM counter minus Linux | 1837.4 | 1825.9–1848.8 | 1811.8–1862.6 | 1827.7–1846.5 |
+| Linux to input | 203.5 | 200–204 | 199–206 | 201.5–204 |
+| Linux to usable | 205 | 202–206 | 201–208 | 203.5–206 |
+| Linux to storage | 650 | 649–654.25 | 642–660 | 650–652.5 |
+| Linux to application | 5270 | 5240–5275 | 5200–5340 | 5245–5270 |
+| Counter to usable | 2040.9 | 2030.9–2054.8 | 2017.8–2067.6 | 2031.7–2053.5 |
+
+Descriptive bootstrap intervals, 20,000 resamples per metric, Python
+Random(1212). Retained all 1.5 IQR outliers. B had two low offsets
+(1765.71, 1765.73) and a 5400 ms application result. C had application
+results of 5330 and 5340 ms. The 70.4 ms offset difference between
+boards uses identical loader bytes. Keep measurements paired by board.
+The first transfer boot on B gave Linux 199/201/651/5590 and offset
+1856.58. It is separate from the warm series.
+No externally timed cold pairs. Measure the control twice per pair
+first, fix the tolerance from paired differences and instrument
+resolution, then alternate in ABBA blocks on B with Card C. Keep
+each board separate. Require a clear cold improvement or exclusion of
+meaningful cold regression, plus 20 warm boots each, memory, recovery,
+queued selection, cancellation, gameplay, return and shutdown checks.
+
+The current kernel used about 382.2M guest decoder instructions on
+control versus 45.7M inline. Direct placement removed a 17,637,384-byte
+copy (13.23M guest instructions). The exact signed slab size fixture
+passed all nine loader/map combinations, including first and configured
+storage with extracted SYSTEM libraries. A separate private headless
+check on packs1 held 192 MiB in tmpfs, loaded the local GB test through
+its Gambatte pack, received 61 frames and 61 input polls, serialized and
+restored 26,858 bytes in memory, then unloaded on each map. This bypassed
+RetroArch, physical input and display. No game files are distributed.
+
+Prioritize direct placement and inline copies after the isolated bound
+check. Both require loader maintenance. Next time the SPL and BL31
+success messages while retaining diagnostics. The serial estimate is
+28.3 ms before overlap. Defer separate RAM caching until pre-training
+reads and recovery are proven. Kernel trimming, LZ4 encoding, matched
+DTB, overlay and SYSTEM changes can come through the OS path. Keep
+post-Linux service work separate. No candidate is frozen or released.
+
 ### Pre-release architecture register
 
 Difficulty is the cost of changing the decision after people install.
@@ -3714,9 +3785,9 @@ Effort is the size of the prerequisite. No publication is authorized.
 | --- | --- | --- |
 | [Clean STORAGE](docs/STORAGE.md) to exclude identities and exhaustion | Critical / medium | 211.03 → 20.98 MiB allocated. Offline reclamation saved 114.4 MiB on 21 exact matches. Allocated PSP + DS and growth fixture retained 61.4% blocks and 91.8% inodes. Fresh A after 20 boots had 227.3 MiB and 16,183 inodes free. Confirm standalone setup and endurance. |
 | [Use A for fresh media](docs/CARD_LAB.md) to avoid fixed SYSTEM ceilings | Critical / medium | Same spare, 20 valid boots each. A/B/C counter to usable 2037/2035/2042 ms. B cannot stage safely. C reached storage and apps 20.5/75 ms before A but added no selector recovery despite a successful physical p2 → p3 transition. Current-build control and fresh A both reached usable at Linux +205 ms. Verify power cuts and Windows/Linux readers. |
-| [Provisioning and recovery](docs/PROVISIONING.md) preserve live SD negotiation | Critical / large | Spare e739931c used live DRAM detection. Matched kernel memory to controller and tested SID record in RAM. Power-off and restart confirmed, 623 ms to last USB reply, Linux usable 206 ms on restart. Verify cross-unit cache invalidation and external restoration before enabling writes to the only SPL. |
+| [Provisioning and recovery](docs/PROVISIONING.md) preserve live SD negotiation | Critical / large | Spare e739931c used live DRAM detection. Matched kernel memory to controller and tested SID record in RAM. Power-off and restart confirmed, 623 ms to last USB reply, Linux usable 206 ms on restart. Reader restored exact control on spare C. Keep mutable records outside SPL. Verify cross-unit detection and recovery. |
 | [Keep unavailable Favorites](docs/LIBRARY_INDEX.md) across edits | High / small | Missing paths, duplicates and interrupted reads tested. Physical removal and reindex of a title, edits and restoration preserved Favorites and recent files byte for byte. Verify with TF2 removal. |
-| [Offline update](docs/OFFLINE_UPDATE.md) with a signed transition and one selector | Critical / medium | Eleven fault tests. Physical A resumed after a staging refusal. A second signed update changed SYSTEM, preserved data and resumed retirement across a disconnect and power cycle. Verified externally. Torn FAT selector recovered in a file image. Need controlled power cuts and physical repair. |
+| [Offline update](docs/OFFLINE_UPDATE.md) with a signed transition and one selector | Critical / medium | Two signed kernel builds booted on A layout. Physical A resumed after a staging refusal. A second signed update changed SYSTEM, preserved data and resumed retirement across a disconnect and power cycle. Verified externally. Torn FAT selector recovered in a file image. Need controlled power cuts and physical repair. |
 | Production signing, revocation and network OTA | Critical trust / large, medium delivery / large | Operator pin only. Require offline root, rotation quorum, persistent versions, trusted time and independent recovery before enabling network delivery. |
 | [Pack selection](docs/COMPONENTS.md) keeps IDs and dependencies stable | High / medium | Verified 32 options from 23 available packs (125,591,552 B). Verified physical Gambatte and MPV first use and offline removal with retained state. KOReader correctly refused. Require pinned archive and wider provider coverage. |
 | Split minimal SYSTEM and first-use providers | High / large | Separated 35 cores and MPV, reducing SYSTEM from 414,867,456 to 372,379,648 B. Split A reached menu at 2039 ms from counter, 206 ms from Linux over 20 boots. Single first launch +73 ms versus full A. Repeat before attributing. Keep shared Python. Trace standalone assets, firmware and radio startup before further stripping. Browser assembly deferred. |
