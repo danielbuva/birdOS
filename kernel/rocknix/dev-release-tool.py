@@ -297,6 +297,10 @@ HOST_ONLY_SOURCE_TESTS: dict[str, tuple[str, ...]] = {
     # Named shelves additionally fingerprint the pack inputs with the launcher.
     "firmware/cart_theme.py": ("test-cart-theme.py",),
     "firmware/generate-cart-theme.py": ("test-cart-theme.py",),
+    # Game labels are built on the user's machine into BIRD-DATA, never into a release.
+    "firmware/cart_labels.py": ("test-cart-theme.py",),
+    "firmware/generate-cart-labels.py": ("test-cart-theme.py",),
+    "tools/fetch-cart-labels.py": ("test-fetch-cart-labels.py",),
     "bird-card-sync.py": ("test-bird-card-sync.py",),
     "bird-usb.sh": ("test-bird-usb-host.sh",),
     "kernel/rocknix/usb-screen-off-charge.py": ("test-bird-usb-host.sh",),
