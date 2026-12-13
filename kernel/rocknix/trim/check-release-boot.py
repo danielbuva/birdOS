@@ -234,6 +234,9 @@ def make_overlay(root, *, zstd=False, system_root=None):
             files["sysroot/" + name] = (system_root / name).read_bytes()
         for name in ("retroarch-core-options.cfg", "retroarch.cfg"):
             files["sysroot/usr/config/retroarch/" + name] = b"test configuration\n"
+    contract = (card / "bird/bird-device-contract.tsv").read_bytes().splitlines()
+    if b"storage.root_device\tstring\t/birddata/Bird/runtime/storage.ext4" in contract:
+        files["birddata/Bird/runtime/storage.ext4"] = files.pop("birddata/MUOS/runtime/ROCKNIX-STORAGE")
     dirs = {"seed/bird"} | {str(p) for name in files for p in Path(name).parents if p != Path(".")}
     overlay = card / "bird-initramfs.cpio.gz"
     # Run the packaged PID 1 code through command-line parsing. Stop before
@@ -280,22 +283,37 @@ echo "$$" >/run/bird/started
     data.extend(record("opt/bird/bird-launcher", launcher, 0o100755))
     fixed = b"FIXED=yes\n" if b"BIRD_BOOT_TYPE=" in prefix else b"FIXED=no\n"
     fixed += b"DIRECT_FAT=yes\n" if b"/usr/sbin/fsck.vfat -p -a " in prefix else b"DIRECT_FAT=no\n"
-    data.extend(record("bird-check", prefix + fixed + CHECK, 0o100755))
+    check = CHECK
+    if b"storage.content_device\tstring\t/dev/mmcblk0p2" in contract:
+        check = check.replace(b"/dev/mmcblk0p6", b"/dev/mmcblk0p2")
+    data.extend(record("bird-check", prefix + fixed + check, 0o100755))
     data.extend(record("TRAILER!!!"))
     data.extend(bytes(-len(data) % 512))
     return release, data
 
 
-def direct_loaders(build, image, work, *, inline=False):
+def direct_loaders(build, image, work, *, inline=False, trial=None):
     """Stage the actual linked U-Boot code and a reference for the guest."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "uboot-fast"))
     direct = import_module("assemble-direct")
     frame = image.with_name("KERNEL.lz4").read_bytes()
-    variant = "inline" if inline else "direct"
+    variant = trial or ("inline" if inline else "direct")
     itb = (build / f"{variant}.itb").read_bytes()
-    control = (build / "bird-uboot-one-copy-dram.bin").read_bytes()
-    firmware, size = direct.assemble(control, itb, frame, inline=inline)
-    if (build / f"bird-uboot-{variant}-lz4.bin").read_bytes() != firmware:
+    if trial:
+        import headroom
+        firmware = headroom.assemble(build, (build/"control.bin").read_bytes(), trial)
+        path = build/f"{trial}.bin"
+        limit = direct.BOUND if trial == "control" else headroom.WINDOW
+        if not 0 < len(frame) <= limit:
+            raise ValueError("frame exceeds trial limit")
+        decoded = direct.one.lz4.parse_lz4_frame(frame, output_limit=headroom.WINDOW).output
+        direct.one.validate_image(decoded, direct.STAGING)
+        size = len(decoded)
+    else:
+        control = (build / "bird-uboot-one-copy-dram.bin").read_bytes()
+        firmware, size = direct.assemble(control, itb, frame, inline=inline)
+        path = build/f"bird-uboot-{variant}-lz4.bin"
+    if path.read_bytes() != firmware:
         raise ValueError(f"bootloader differs from the verified {variant} build")
     proper = direct.fit.parse_fit(itb)["/images/uboot"]["data"]
     reference = image.read_bytes()
@@ -304,7 +322,7 @@ def direct_loaders(build, image, work, *, inline=False):
     loaders = []
     for name, address, data in (
         ("proper", 0x4a000000, proper),
-        ("frame", direct.STAGING, frame),
+        ("frame", direct.one.lz4.parse_environment(proper)["kernel_addr_r"], frame),
         ("reference", 0x56000000, struct.pack("<Q", size) + reference),
     ):
         path = work / name
@@ -335,27 +353,32 @@ if __name__ == "__main__":
                          help="run the direct U-Boot decoder and Image placement test using Image's sibling KERNEL.lz4")
     decoder.add_argument("--inline-lz4", type=Path, metavar="BUILD",
                          help="run the same test with the inline decoder build")
+    decoder.add_argument("--headroom", type=Path, metavar="BUILD")
+    parser.add_argument("--trial", choices=("control", "wide", "direct", "inline"))
+    parser.add_argument("--ram-mib", type=int, choices=(512, 1024, 2048), default=512)
     parser.add_argument("--count-lz4", action="store_true",
                         help="use QEMU's instruction clock to measure the linked decoder in the test guest")
     args = parser.parse_args()
-    build = args.direct_lz4 or args.inline_lz4
+    build = args.direct_lz4 or args.inline_lz4 or args.headroom
+    if bool(args.headroom) != bool(args.trial):
+        parser.error("--headroom and --trial must be used together")
     if args.count_lz4 and not build:
-        parser.error("--count-lz4 requires --direct-lz4 or --inline-lz4")
+        parser.error("--count-lz4 requires a decoder build")
     release, data = make_overlay(args.root, zstd=args.zstd, system_root=args.system_root)
     with tempfile.TemporaryDirectory() as tmp:
         overlay = Path(tmp) / "release.cpio"
         overlay.write_bytes(data)
         entry, loaders = args.image, []
         if build:
-            entry, loaders = direct_loaders(build, args.image, Path(tmp), inline=bool(args.inline_lz4))
+            entry, loaders = direct_loaders(build, args.image, Path(tmp), inline=bool(args.inline_lz4), trial=args.trial)
         counters = ["-icount", "shift=0", "-serial", "stdio"] if args.count_lz4 else []
         guest = subprocess.run(
             ["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
-             "-m", "512", "-smp", "2", "-nodefaults", "-nographic", *counters,
+             "-m", str(args.ram_mib), "-smp", "2", "-nodefaults", "-nographic", *counters,
              "-nic", "none", "-kernel", str(entry), "-initrd", str(overlay), *loaders,
              "-append", "rdinit=/bird-check panic=0 boot=LABEL=BIRD disk=FILE=BIRD-STORAGE "
                         f"quiet bird_release={release}"],
-            check=True, timeout=15, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+            check=True, timeout=45 if args.headroom else 15, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
         if args.count_lz4:
             print(f"QEMU LZ4 decoder instructions (approximate): {decoder_instructions(guest.stdout)}")
     if args.system_root:

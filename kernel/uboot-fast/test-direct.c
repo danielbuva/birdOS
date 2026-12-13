@@ -12,7 +12,25 @@ typedef unsigned char uint8_t;
 #define printf(...) ((void)0)
 #define map_sysmem(addr, len) ((void *)(addr))
 #define unmap_sysmem(ptr) ((void)(ptr))
+#ifdef ONE_COPY
+#define INPUT 0x40200000
+#define OUTPUT 0x44000000
+extern void *memmove(void *, const void *, ulong);
+#else
+#define INPUT 0x44000000
+#define OUTPUT 0x40200000
 #define memmove(...) return -1
+#endif
+#ifdef WIDE
+#define LIMIT 0x3e00000
+#else
+#define LIMIT 17563981
+#endif
+#if defined(ONE_COPY) && !defined(WIDE)
+#define CAPACITY (LIMIT * 10)
+#else
+#define CAPACITY 0x3e00000
+#endif
 
 extern int image_decomp_type(const uint8_t *, ulong);
 extern int ulz4fn(const void *, ulong, void *, ulong *);
@@ -21,8 +39,8 @@ static struct { ulong ram_base, ram_top; } ram = {0x40000000, 0x60000000};
 #define gd (&ram)
 
 #define env_get_ulong(name, base, fallback) \
-    (!__builtin_strcmp(name, "kernel_comp_addr_r") ? 0x40200000 : \
-     !__builtin_strcmp(name, "kernel_comp_size") ? 17563981 : (fallback))
+    (!__builtin_strcmp(name, "kernel_comp_addr_r") ? OUTPUT : \
+     !__builtin_strcmp(name, "kernel_comp_size") ? LIMIT : (fallback))
 
 // Dispatch to the linked LZ4 decoder without U-Boot's hardware console.
 static ulong decoded, ticks;
@@ -54,8 +72,8 @@ void report(void)
 static int image_decomp(int type, ulong load, ulong addr, int kind, void *out,
                         void *in, ulong len, unsigned int capacity, ulong *end)
 {
-    if (type != IH_COMP_LZ4 || len != 17563981 || (ulong)out != 0x40200000 ||
-        (ulong)in != 0x44000000 || capacity != 0x44000000 - 0x40200000)
+    if (type != IH_COMP_LZ4 || len != LIMIT || (ulong)out != OUTPUT ||
+        (ulong)in != INPUT || capacity != CAPACITY)
         return -1;
     decoded = capacity;
     ulong start = counter();
@@ -68,12 +86,15 @@ static int image_decomp(int type, ulong load, ulong addr, int kind, void *out,
 int place(void)
 {
     int ctype, ret;
-    ulong ld = 0x44000000, dest, dest_end, comp_len, decomp_len, image_size, relocated_addr;
+    ulong ld = INPUT, dest, dest_end, comp_len, decomp_len, image_size, relocated_addr;
     uint8_t *temp;
-    // Extracted from the same cmd/booti.c as the candidate. Both the
-    // copy-back and the ARM64 relocation paths must remain unexecuted.
+    volatile ulong *guard = (void *)0x47e00000;
+    *guard = 0xabcdef12;
+    // Extracted from the same cmd/booti.c as the candidate. The one-copy
+    // variants also exercise the linked U-Boot memmove.
 #include "placement.inc"
-    if (relocated_addr != 0x40200000 || !decoded || image_size > 0x3e00000)
+    if (*guard != 0xabcdef12 || relocated_addr != 0x40200000 ||
+        !decoded || decoded > image_size || image_size > 0x3e00000)
         return -1;
     // The host loads the reference Image and its length at 0x56000000.
     const ulong *reference = (const ulong *)0x56000000;

@@ -102,6 +102,19 @@ def main():
             subprocess.run([str(binary), str(frame), str(kernel), "17563981"],
                            env=environment, check=True)
             check_aligned_frame(work / "aligned", binary, environment)
+            patch = (ROOT / "kernel/uboot-fast/optional/0105-headroom.patch").read_bytes()
+            start = patch.index(b"--- a/lib/lz4_wrapper.c")
+            subprocess.run(["patch", "-p2", "-F0"], cwd=work, input=patch[start:], check=True)
+            subprocess.run(["clang", "-O2", "-fsanitize=address,undefined", "-I" + str(work),
+                            str(work / "lz4_wrapper.c"), str(work / "proof.c"), "-o", str(binary)], check=True)
+            fixture = import_module("limit-fixture")
+            limit = fixture.headroom.WINDOW
+            data, packed = fixture.frame_at_size(kernel.read_bytes(), limit)
+            (work / "max.frame").write_bytes(packed)
+            (work / "max.Image").write_bytes(data)
+            for src, reference in ((frame, kernel), (work / "max.frame", work / "max.Image")):
+                subprocess.run([binary, src, reference, str(limit), str(limit)],
+                               env=environment, check=True)
     print("Fixed-XOR actual U-Boot old/new bound decoder: PASS (ASan + UBSan)")
 
 if __name__ == "__main__":

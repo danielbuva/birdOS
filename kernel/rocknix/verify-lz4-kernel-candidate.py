@@ -206,7 +206,7 @@ def decode_lz4_block(block: bytes, maximum_output: int) -> bytes:
     return bytes(output)
 
 
-def parse_lz4_frame(frame: bytes) -> FrameInfo:
+def parse_lz4_frame(frame: bytes, *, output_limit: int | None = None) -> FrameInfo:
     """Parse and independently decode the U-Boot-compatible LZ4 frame."""
 
     if len(frame) < 11:
@@ -270,6 +270,8 @@ def parse_lz4_frame(frame: bytes) -> FrameInfo:
             decoded = decode_lz4_block(block, block_maximum)
         if len(decoded) > block_maximum:
             raise VerificationError("decoded LZ4 block exceeds its maximum")
+        if output_limit is not None and len(output) + len(decoded) > output_limit:
+            raise VerificationError("LZ4 output exceeds the staging window")
         output.extend(decoded)
         blocks += 1
         if flags & 0x10:

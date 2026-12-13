@@ -22,7 +22,7 @@ LINUX_MAGIC = b"ARM\x64"
 def validate_kernel(frame: bytes, temporary: int, compressed_bound: int) -> int:
     if not 0 < len(frame) <= compressed_bound or LINUX_LOAD + compressed_bound > temporary:
         raise ValueError("compressed kernel does not fit the accepted staging window")
-    return validate_image(lz4.parse_lz4_frame(frame).output, temporary)
+    return validate_image(lz4.parse_lz4_frame(frame, output_limit=temporary - LINUX_LOAD).output, temporary)
 
 
 def validate_image(image: bytes, temporary: int) -> int:
@@ -33,7 +33,7 @@ def validate_image(image: bytes, temporary: int) -> int:
     # ALIGN(image - text_offset, 2 MiB) + text_offset.
     if text_offset != 0 or not flags & 8 or LINUX_LOAD % ALIGNMENT:
         raise ValueError("kernel cannot run at the existing aligned entry address")
-    if not 0 < image_size <= temporary - LINUX_LOAD or len(image) > temporary - LINUX_LOAD:
+    if not len(image) <= image_size <= temporary - LINUX_LOAD:
         raise ValueError("uncompressed kernel does not fit before the staging buffer")
     return image_size
 

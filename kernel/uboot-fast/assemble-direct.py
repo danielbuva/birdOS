@@ -21,7 +21,7 @@ def validate_layout(env, frame):
         raise ValueError("unexpected compressed kernel bound or frame size")
     if STAGING + BOUND > env["fdt_addr_r"]:
         raise ValueError("compressed staging window overlaps FDT")
-    image = one.lz4.parse_lz4_frame(frame).output
+    image = one.lz4.parse_lz4_frame(frame, output_limit=STAGING - one.LINUX_LOAD).output
     # The ARM64 Image reservation can be larger than the bytes booti copies.
     one.validate_image(image, STAGING)
     return len(image)

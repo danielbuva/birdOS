@@ -3,6 +3,7 @@
 # --quiet-set also builds cache-enabled quiet SPL and BL31 variants.
 # --direct-lz4 KERNEL rebuilds the screened FIT and a direct output variant.
 # --inline-lz4 KERNEL also rebuilds direct output with inline decoder copies.
+# --headroom KERNEL builds the live-detection control and three 62 MiB trials.
 # Supply the pinned TF-A archive via ATF_SOURCE for --quiet-set.
 # Optional environment overrides: ONE_COPY, ROCKNIX_SOURCE, TOOLCHAIN, OUT,
 # DOCKER. TOOLCHAIN must be the accepted ROCKNIX H700 build toolchain.
@@ -26,7 +27,7 @@ require_hash() {
 }
 
 MODE=${1:-}
-if [ "$#" -eq 2 ] && { [ "$MODE" = --direct-lz4 ] || [ "$MODE" = --inline-lz4 ]; }; then
+if [ "$#" -eq 2 ] && { [ "$MODE" = --direct-lz4 ] || [ "$MODE" = --inline-lz4 ] || [ "$MODE" = --headroom ]; }; then
     OUT=${OUT:-$ROOT/kernel/work/bird-uboot-${MODE#--}}
     KERNEL=$2
     [ -f "$KERNEL" ] || fail "missing LZ4 kernel: $KERNEL"
@@ -41,7 +42,7 @@ elif [ "$#" -eq 1 ] && [ "$MODE" = --quiet-set ]; then
     require_hash "$ATF_PATCH" 35f6549d078fd11a9d9303436e9b981206c22350a1687d26d907a56858eaa1e1
     set -- --pull=never -v "$ATF_SOURCE:/input/atf.tar.gz:ro" -v "$ATF_PATCH:/input/atf.patch:ro"
 else
-    [ "$#" -eq 0 ] || fail 'usage: build-one-copy-dram.sh [--quiet-set | --direct-lz4 KERNEL | --inline-lz4 KERNEL]'
+    [ "$#" -eq 0 ] || fail 'usage: build-one-copy-dram.sh [--quiet-set | --direct-lz4 KERNEL | --inline-lz4 KERNEL | --headroom KERNEL]'
     OUT=${OUT:-$ROOT/kernel/work/bird-uboot-one-copy-dram}
 fi
 [ ! -e "$OUT" ] && [ ! -L "$OUT" ] || fail "output exists: $OUT"
@@ -88,8 +89,16 @@ mkdir "$WORK/out"
             sed "s/\"kernel_addr_r=\" KERNEL_ADDR_R/\"kernel_addr_r=0x40200000\"/" /tmp/layout.h >include/configs/sunxi-common.h
             modes="control direct"
             if [ "$BIRD_OUTPUT" = --inline-lz4 ]; then modes="$modes inline"; fi
+            if [ "$BIRD_OUTPUT" = --headroom ]; then modes="control wide direct inline"; fi
             for mode in $modes; do
-                if [ "$mode" = direct ]; then
+                if [ "$mode" = wide ]; then
+                    grep -q "KERNEL_COMP_SIZE  __stringify(0x10c014d)" include/configs/sunxi-common.h
+                    sed -i "s/__stringify(0x10c014d)/__stringify(0x3e00000)/" include/configs/sunxi-common.h
+                    cp cmd/booti.c /tmp/one-copy.c
+                    patch -p1 --fuzz=0 -s < /recipe/optional/0105-headroom.patch
+                elif [ "$mode" = direct ]; then
+                    # 0104 applies its own output clamp to the original booti.
+                    if [ "$BIRD_OUTPUT" = --headroom ]; then cp /tmp/one-copy.c cmd/booti.c; fi
                     patch -p1 --fuzz=0 -s < /recipe/optional/0104-direct-lz4.patch
                 elif [ "$mode" = inline ]; then
                     # Only the post-relocation decoder uses these flags. Its
@@ -103,7 +112,8 @@ mkdir "$WORK/out"
                 if [ "$mode" = control ]; then
                     cmp /tmp/current.itb /tmp/control.itb
                     echo "Exact one-copy FIT rebuild verified"
-                else
+                fi
+                if [ "$mode" != control ] || [ "$BIRD_OUTPUT" = --headroom ]; then
                     cp /tmp/current.itb "/result/$mode.itb"
                     sh /recipe/test-direct.sh "$mode"
                 fi
@@ -111,6 +121,7 @@ mkdir "$WORK/out"
         fi
         build spl/sunxi-spl.bin
         cp spl/sunxi-spl.bin /result/control-spl.bin
+        if [ "${BIRD_OUTPUT:-}" = --headroom ]; then exit 0; fi
         patch -p1 --fuzz=0 -s < /recipe/optional/0102-bird-dram-probe-once-cache.patch
         build spl/sunxi-spl.bin
         cp spl/sunxi-spl.bin /result/cache-spl.bin
@@ -138,6 +149,11 @@ mkdir "$WORK/out"
         fi
     '
 
+if [ "$MODE" = --headroom ]; then
+    python3 -B "$HERE/headroom.py" "$WORK/out" "$ONE_COPY" "$KERNEL"
+    mv "$WORK/out" "$OUT"
+    exit 0
+fi
 python3 - "$HERE" "$WORK/out" "$ONE_COPY" <<'PY'
 from importlib import import_module
 from pathlib import Path

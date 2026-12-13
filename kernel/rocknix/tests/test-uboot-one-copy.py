@@ -12,6 +12,8 @@ sys.path.insert(0, str(KERNEL / "rocknix/trim"))
 one_copy = import_module("build-one-copy")
 direct = import_module("assemble-direct")
 guest = import_module("check-release-boot")
+fixture = import_module("limit-fixture")
+import headroom
 
 TEMP = 0x44000000
 BOUND = 0x10C014D
@@ -48,6 +50,49 @@ class OneCopyTest(unittest.TestCase):
             one_copy.validate_kernel(kernel_frame(magic=b"oops"), TEMP, BOUND)
         with self.assertRaisesRegex(ValueError, "LZ4"):
             one_copy.validate_kernel(frame[:-1], TEMP, BOUND)
+
+    def test_all_ram_maps_reject_overlapping_reservations(self):
+        env = dict(kernel_comp_size=headroom.WINDOW, fdt_addr_r=0x4fa00000,
+                   scriptaddr=0x4fc00000, pxefile_addr_r=0x4fd00000,
+                   fdtoverlay_addr_r=0x4fe00000, ramdisk_addr_r=0x4ff00000)
+        sizes = dict(dtb=49090, initrd=445157, selector=318)
+        for capacity in (512, 1024, 2048):
+            for src, dst in ((TEMP, one_copy.LINUX_LOAD), (one_copy.LINUX_LOAD, TEMP)):
+                env.update(kernel_addr_r=src, kernel_comp_addr_r=dst)
+                headroom.check_map(env, capacity, **sizes)
+                for start in (src, dst, 0x40000000, 0x4fa00000, 0x4ff00000,
+                              0x40000000 + (capacity << 20) - 4096):
+                    with self.assertRaisesRegex(ValueError, "overlap"):
+                        headroom.check_map(env, capacity, **sizes,
+                                           reserved=[(start, start + 4096, "collision")])
+                with self.assertRaises(ValueError):
+                    headroom.check_map(dict(env, kernel_comp_size=headroom.WINDOW+1),
+                                       capacity, **sizes)
+
+    def test_headroom_boundaries(self):
+        image = one_copy.lz4.parse_lz4_frame(kernel_frame(image_size=4096)).output
+        for bound in (BOUND, headroom.WINDOW):
+            for delta in (-1, 0, 1):
+                data, frame = fixture.frame_at_size(image, bound + delta)
+                self.assertEqual(len(frame), bound + delta)
+                if delta > 0:
+                    with self.assertRaisesRegex(ValueError, "compressed kernel"):
+                        one_copy.validate_kernel(frame, TEMP, bound)
+                else:
+                    self.assertEqual(one_copy.validate_kernel(frame, TEMP, bound),
+                                     (len(data) + 4095) & ~4095)
+                    with self.assertRaisesRegex(ValueError, "end marker"):
+                        one_copy.validate_kernel(frame[:-1], TEMP, bound)
+
+    def test_reservation_and_decoder_capacity_are_independent(self):
+        with self.assertRaisesRegex(ValueError, "uncompressed kernel"):
+            one_copy.validate_kernel(kernel_frame(image_size=63), TEMP, BOUND)
+        with self.assertRaisesRegex(ValueError, "output exceeds"):
+            one_copy.lz4.parse_lz4_frame(kernel_frame(), output_limit=63)
+        frame = bytearray(kernel_frame())
+        frame[4] &= ~0x20
+        with self.assertRaisesRegex(ValueError, "independent"):
+            one_copy.validate_kernel(frame, TEMP, BOUND)
 
     def test_rejects_unrecognized_base(self):
         with self.assertRaisesRegex(ValueError, "accepted fixed-XOR"):

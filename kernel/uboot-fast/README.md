@@ -1,5 +1,107 @@
 # Fast-handoff U-Boot (Stage 12, L1a)
 
+## Layout A development baseline and isolated limits
+
+The one-copy build inherited a compressed bound matching an older file.
+The earlier combined experiment changed more than that bound and failed
+on hardware. Keep live RAM detection, card negotiation, diagnostics, BL31,
+the selector and the clock unchanged for the next screen. Control remains
+`e739931c5f1e17724c46da492ae0a33fefc1347c01695aa09ccffbd4ec1775f7`.
+The other three images below are experiments only. Full SHA-256 pins
+are in [headroom.py](headroom.py). Each file is 411,977 bytes.
+
+| Build | Change from previous row | Input ceiling (bytes) | Guest decoder instructions, prescan |
+|---|---|---:|---:|
+| control e739931c | Live probe, one copy | 17,563,981 | 382,165,520–536 |
+| wide 7b7ddd64 | Larger bound, output cap and block-header guard | 65,011,712 | 382,165,568 |
+| direct c87e6cbd | Swap buffers, omit copy back | 65,011,712 | 382,165,552 |
+| inline 250f2996 | Inline decoder copies | 65,011,712 | 45,738,960 |
+
+The decoder interval excludes the copy back. U-Boot still loads the
+actual file via extlinux. Its decoder receives a ceiling, so the block
+guard protects that window only. A truncated file can have unrelated
+bytes after it in RAM. Verify the exact frame length, hashes, end marker,
+output and ARM64 header before installation. The new builds bound writes
+independently of input size. Keep the existing control restricted to
+known validated payloads. Do not infer runtime integrity from a size cap.
+
+All addresses below are hex and ends exclusive. The H700 RAM base is
+40000000. Reserve 40000000–40040000 for secure firmware. Aligned Linux
+starts at 40200000. Two equal 62 MiB buffers occupy 40200000–44000000
+and 44000000–47e00000. The gap to the reserved page at 47fff000 could
+fit another 2,093,056 compressed bytes in direct mode alone. The output
+and its ARM64 reservation still have to fit the lower window. The
+initial U-Boot image starts at 4a000000. Keep the DTB plus 3000 bytes
+at 4fa00000, script, PXE file and overlay at 4fc00000, 4fd00000 and
+4fe00000, and ramdisk at 4ff00000. SPL stack and BSS at 4fe00000 and
+4ff80000 are no longer live. For 512/1024/2048 MiB, RAM ends at
+60000000/80000000/c0000000. Exclude the top 96 MiB on each map for
+relocation, 64.125 MiB malloc, stack, tables and high reservations.
+This model includes the high Linux carveouts observed from bb600000
+on 2 GiB. Verify actual LMB, relocation and DT reservations on smaller
+devices. No smaller geometry is forced on real hardware.
+
+The 10,209,151-byte kernel leaves 7,354,830 bytes on control or
+54,802,561 at the experimental ceiling. The signed installer also
+requires room beside the active tree. Compute free bytes less 4 MiB,
+131,072 per missing file and all missing non-kernel bytes. Re-evaluate
+on every update, separately on DATA. Two 62 MiB kernels plus payloads
+and overhead cannot be assumed to fit the 128 MiB BIRD partition.
+
+Use the pinned inputs in the build script, including the H700 toolchain.
+Set OUTPUT to a local release build or a directory with card pointing at
+a verified bundle's boot tree and deploy-manifest.tsv at its root. Use
+fresh paths under ignored work space.
+
+```sh
+set -eu
+image=kernel/work/rocknix-source-trim1-prescan-a/build
+out="$PWD/kernel/work/bird-uboot-headroom"
+for dest in "$out" "$out-check"; do
+    OUT="$dest" kernel/uboot-fast/build-one-copy-dram.sh --headroom "$image/KERNEL.lz4"
+done
+diff -rq "$out" "$out-check"
+python3 kernel/uboot-fast/limit-fixture.py "$image/Image" "$out-max"
+for mode in control wide direct inline; do
+    for ram in 512 1024 2048; do
+        for dir in "$image" "$out-max"; do
+            if [ "$mode" = control ] && [ "$dir" = "$out-max" ]; then continue; fi
+            python3 kernel/rocknix/trim/check-release-boot.py --count-lz4 \
+                --headroom "$out" --trial "$mode" --ram-mib "$ram" "$dir/Image" "$OUTPUT"
+        done
+    done
+done
+./run-host-tests.sh uboot-one-copy fixed-xor-decoder offline
+```
+
+Two builds matched across 13 outputs. All 21 placement and guest checks
+passed, including the linked memmove for one-copy. The exact-size frame
+uses independent raw blocks, an expanded 65,011,637-byte padded Image
+and a 65,011,712-byte reservation. It is a guest fixture only. The guest
+checks a canary and every output byte before Linux. It substitutes the
+test frame for the placement exercise and separately checks the unmodified
+release inventory. It bypasses actual SD reads, SPL, BL31, U-Boot startup
+and board peripherals. Physical tests still need a matched, verified
+large release, the actual board map, memory stress and paired cold starts.
+
+For compression, the same prescan Image passed byte comparison and guest
+boot on the 512 MiB map under wide and inline. LZ4 1.10.0 with `-T1 -BI`
+gave the following pairs of decoder instruction counts.
+
+| Level | Bytes | Wide | Inline |
+|---|---:|---:|---:|
+| 9 or 9 --favor-decSpeed | 10,209,151 | 382,165,568 | 45,738,960 |
+| 10 | 10,193,100 | 390,667,344 | 46,205,728 |
+| 11 | 10,184,071 | 390,338,352 | 46,143,440 |
+| 12 | 10,181,309 | 399,437,216 | 46,812,016 |
+| 12 --favor-decSpeed | 10,252,935 | 390,004,240 | 44,352,368 |
+| Aligned raw block | 10,204,913 | 376,703,856 | 46,102,864 |
+
+Level 12 with decode preference saves 1.39 million instructions inline
+but reads 43,784 extra bytes. The aligned block reduces both costs on
+wide. Keep level 9 pending hardware timing. Encoding and trimming can
+ship in a later matched OS update without changing the loader.
+
 ## One-copy candidate
 
 The accepted fixed-XOR U-Boot loads the compressed kernel at `0x40080000`,
@@ -449,5 +551,5 @@ Restore the saved area including the original record after the trial.
   which means SPL needs its data cache on before it decompresses.
 - **Kernel side.** Tier 1 already disables KASLR and relocation. The
   screened one-copy and direct variants retain the original 17,563,981-byte
-  compressed limit. The larger bound above belongs to the combined build
-  that failed its hardware screen.
+  compressed limit. The failed combined build and the new
+  isolated limit trials are outside that hardware evidence.

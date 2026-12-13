@@ -1,0 +1,16 @@
+--- a/cmd/booti.c
++++ b/cmd/booti.c
+@@ -66 +66,3 @@
+-		decomp_len = comp_len * 10;
++		/* The temporary and final buffers are 62 MiB apart. Never
++		 * scale the output allowance with the compressed limit. */
++		decomp_len = 0x3e00000;
+--- a/lib/lz4_wrapper.c
++++ b/lib/lz4_wrapper.c
+@@ -67 +67,5 @@
+-		block_header = get_unaligned_le32(in);
++		if (in - src > srcn || srcn - (in - src) < sizeof(u32)) {
++			ret = -EINVAL;
++			break;
++		}
++		block_header = get_unaligned_le32(in);
