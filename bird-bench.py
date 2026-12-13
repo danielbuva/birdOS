@@ -675,7 +675,10 @@ def pair_boot_clock(sample, clock):
 
 # Shutdown (Stage 12 L2). USB replies are a host-side proxy. The link can
 # stop answering before the kernel finishes shutting down.
-DEVICE_IP = "10.55.0.1"
+USB_SLOT = os.environ.get("BIRD_USB_SLOT", "0")
+if len(USB_SLOT) != 1 or USB_SLOT not in "0123456789":
+    raise SystemExit("BIRD_USB_SLOT must be a single digit")
+DEVICE_IP = f"10.55.{USB_SLOT}.1"
 ORDERED_SHUTDOWN_FLAG = "/storage/bird-data/Bird/dev/ordered-shutdown"
 SUPERVISOR = "/flash/bird/supervisor.sh"
 SHUTDOWN_LOG_DIR = "/storage/bird-data/Bird/log"

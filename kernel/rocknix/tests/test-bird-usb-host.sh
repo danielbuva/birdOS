@@ -214,6 +214,17 @@ fi
 remote=$(sed -n '$s/^<\(.*\)>$/\1/p' "$TRACE")
 [ "$(sh -c "$remote")" = "don't expand \$HOME" ] || fail 'remote arguments lost quoting'
 
+: >"$TRACE"
+BIRD_USB_SLOT=2 "$TOOL" ssh true </dev/null
+contains "$TRACE" '<BindAddress=10.55.2.2>'
+contains "$TRACE" '<root@10.55.2.1>'
+BIRD_USB_SLOT=1 "$TOOL" status >"$OUT"
+contains "$OUT" 'SSH at 10.55.1.1 reachable: yes'
+for action in setup card eject; do
+    expect_failure 1 env BIRD_USB_SLOT=1 "$TOOL" "$action"
+done
+expect_failure 1 env BIRD_USB_SLOT=12 "$TOOL" ssh true
+
 printf 'existing trust\n' >"$BIRD_USB_HOME/known_hosts"
 SSH_ENROLL=1 "$TOOL" status >"$OUT"
 contains "$OUT" 'USB key present: yes'

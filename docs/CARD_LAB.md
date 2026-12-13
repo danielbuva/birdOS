@@ -77,6 +77,22 @@ The initial bootloader is the checked one-copy build at byte 8192
 without a unit-specific DRAM record. A changed loader requires separate
 recovery testing under kernel/uboot-fast/README.md.
 
+For simultaneous development links, assign each lab image a different
+`--usb-slot` from 1 through 9 alongside `--usb-public-key`. Slot 0 keeps the
+original link. The builder sets the serial number, both MACs and the /30
+network before hashing the payload. No slot discovery runs on the handheld.
+Use the matching slot on the Mac for SSH and timing, for example
+
+```sh
+BIRD_USB_SLOT=1 ./bird-usb.sh ssh uname -r
+BIRD_USB_SLOT=1 python3 bird-bench.py boot-sample --clock
+```
+
+Slots follow cards. Verify the chip and card before testing. A reimage can
+replace SSH host keys. Check identity before enrolling a replacement key.
+Slot selection does not target mounted volumes or make the normal deploy
+workflow compatible with these images.
+
 The builder verifies each canonical file, rebuilds both launchers and the
 overlay, regenerates the release inventory and .complete, writes FAT
 with mtools, compares a full extraction and checks for duplicate short

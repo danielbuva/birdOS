@@ -10,8 +10,13 @@ STATE=${BIRD_USB_HOME:-$HOME/.config/birdos}
 KEY=$STATE/usb_ed25519
 KNOWN_HOSTS=$STATE/known_hosts
 MOUNT=${BIRD_USB_MOUNT:-/sbin/mount}
-DEVICE=root@10.55.0.1
-HOST_IP=10.55.0.2
+SLOT=${BIRD_USB_SLOT-0}
+case "$SLOT" in
+    [0-9]) ;;
+    *) echo 'BIRD_USB_SLOT must be a single digit' >&2; exit 1 ;;
+esac
+DEVICE=root@10.55.$SLOT.1
+HOST_IP=10.55.$SLOT.2
 STOCK_ROOT=$ROOT/kernel/rocknix/stock-root
 
 fail() {
@@ -150,8 +155,8 @@ status() {
 	if [ -n "$("$MOUNT" | mount_line "$BIRD")" ]; then
 		card_mounted=yes
 	fi
-	printf 'USB key present: %s\nSSH at 10.55.0.1 reachable: %s\nBIRD volume mounted: %s\n' \
-		"$key" "$ssh_reachable" "$card_mounted"
+	printf 'USB key present: %s\nSSH at %s reachable: %s\nBIRD volume mounted: %s\n' \
+		"$key" "${DEVICE#root@}" "$ssh_reachable" "$card_mounted"
 	[ "$ssh_reachable" = yes ] || [ "$card_mounted" = yes ]
 }
 
@@ -535,6 +540,10 @@ eject_card() (
 )
 
 command=${1:-}
+# A network slot cannot identify an arbitrary mounted volume on the Mac.
+case "$SLOT:$command" in
+    [1-9]:setup|[1-9]:eject|[1-9]:card) fail 'lab slots support network access only' ;;
+esac
 [ "$#" -eq 0 ] || shift
 case "$command" in
 	setup)

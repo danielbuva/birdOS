@@ -123,7 +123,7 @@ def assemble(args, work):
     parts = geometry(args.layout, args.sectors)
     seed = args.storage
     system = args.system
-    release = prepare(args.build, system, seed, work, parts, providers=args.providers)
+    release = prepare(args.build, system, seed, work, parts, providers=args.providers, usb_slot=args.usb_slot)
     data = work/"data"
     for folder in ("Bird/log", "Bird/state", "Bird/runtime", "ROMS/bios",
                    "ROMS/Ports", "ROMS/savestates", "ROMS/screenshots", "Saves", "States",
@@ -216,6 +216,9 @@ if __name__ == "__main__":
     p.add_argument("--usb-public-key", type=Path)
     p.add_argument("--providers", type=Path, help="verified split.py output for layout A")
     p.add_argument("--game", type=Path)
+    p.add_argument("--usb-slot", type=int, choices=range(10), default=0)
     args = p.parse_args()
+    if args.usb_slot and not args.usb_public_key:
+        p.error("--usb-slot requires --usb-public-key")
     with tempfile.TemporaryDirectory(dir=args.output.resolve().parent) as directory:
         assemble(args, Path(directory))

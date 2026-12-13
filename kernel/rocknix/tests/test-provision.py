@@ -14,7 +14,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
 import components
 from layout import geometry, tables, MIB
-from payload import recovery_only, ROCK, profile_wrapper, digest
+from payload import configure_usb, recovery_only, ROCK, profile_wrapper, digest
 from slot_trial import transfer, slot
 
 
@@ -209,3 +209,20 @@ bird_prepare_provider
 [ "$(tail -1 "$root/calls")" = mpv ]
 ''')
     subprocess.run(["bash", script, root], check=True)
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    card = Path(tmp)
+    link = card/"bird/bird-usb-link.sh"
+    link.parent.mkdir()
+    original = (ROCK/"stock-root"/link.name).read_text()
+    for number in (0, 1, 2, 9):
+        link.write_text(original)
+        configure_usb(card, number)
+        content = link.read_text()
+        assert (content == original) == (number == 0)
+        assert f"DEVICE_IP=10.55.{number}.1" in content
+        assert f"HOST_IP=10.55.{number}.2" in content
+        assert f"birdos-link-{number+1:04d}" in content
+        for suffix in ("b1", "b2"):
+            assert f"82:ba:1c:92:{0x78+number:02x}:{suffix}" in content
