@@ -54,7 +54,7 @@ def fixture(boot, runtime, version, options):
     put(boot, ".complete", u.record(boot/"deploy-manifest.tsv")[1].encode())
 
 
-class Update(unittest.TestCase):
+class UpdateFixture(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory()
@@ -94,6 +94,8 @@ class Update(unittest.TestCase):
             self.assertEqual(f.read(13), b"user settings")
         self.assertEqual((self.data/"ROMS/GB/Test.sav").read_bytes(), b"saved")
 
+
+class Update(UpdateFixture):
     def test_dependencies(self):
         new = u.verify(self.bundle, self.pub)["target"]
         self.assertIn("wifi", new["options"])

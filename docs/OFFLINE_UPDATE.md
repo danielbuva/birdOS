@@ -71,7 +71,44 @@ may also require a reader. See kernel/uboot-fast/README.md. No retries,
 fallback selector or attempt journal. A reader is necessary if the
 kernel cannot reach card mode.
 
-## Before network delivery
+## Private delivery rehearsal
+
+The lab can now consume a release directory over HTTPS, or check a ZIP
+saved by a browser from the same GitHub release. Both modes refresh
+[TUF metadata](https://theupdateframework.readthedocs.io/en/latest/api/tuf.ngclient.updater.html)
+online. Run on a trusted maintenance system with synchronized UTC,
+Python 3.11+, python-tuf 7 (tested with 7.0.1), cryptography and OpenSSL.
+Use one private persistent POSIX cache per channel outside the removable
+volumes. Keep its version history across upgrades. Provision the initial
+root and independent OS public key out of band. Neither comes from a ZIP.
+
+```sh
+tool=kernel/rocknix/provision/delivery.py
+python3 "$tool" pack BUNDLE TRUSTED_PUBLIC PRIVATE_ASSET_DIRECTORY
+python3 "$tool" receive FLASH DATA TRUSTED_PUBLIC ROOT CACHE NEW_BUNDLE HTTPS_DIRECTORY
+# Use this form instead when the asset has already been downloaded.
+python3 "$tool" receive FLASH DATA TRUSTED_PUBLIC ROOT CACHE NEW_BUNDLE HTTPS_DIRECTORY --asset DOWNLOAD.zip
+```
+
+Use a fresh output path on a private working volume. The flat directory
+contains timestamp.json, versioned snapshot, targets and successive root
+files, and birdOS-<installed manifest SHA256>.zip. The local test uses
+two of three offline root keys and distinct keys for targets, snapshot
+and timestamp. Rotation requires both quorums. The client checks target
+length and hashes before reading the archive, reads only signed names
+and verifies the exact base and complete target before exposing the
+bundle. Budget two asset lengths plus 32 MiB during automatic retrieval,
+one plus 32 MiB for import in addition to the existing ZIP. The installer
+rechecks both volumes before activation. Keep install, reboot, acceptance
+and reader recovery separate as above.
+
+Run test-delivery.py for a disposable loopback HTTPS repository with
+throwaway keys. Nothing is published. This is an on-demand client, with
+no boot service. The lab OS does not ship this client or a trusted clock
+source. Unattended device OTA, production key custody and recovery after
+loss of the cache or signing quorum remain open.
+
+## Before enabling public delivery
 
 Provision a separate pinned root, an offline threshold of root keys
 and delegated release signers. Require each consecutive root rotation
@@ -79,7 +116,8 @@ to satisfy both previous and new thresholds. Persist the highest
 accepted metadata versions, enforce expiry with a trusted clock and
 exercise revocation and lost-key recovery. Use an audited metadata
 implementation following the [TUF specification](https://theupdateframework.github.io/specification/latest/).
-The single, operator-pinned test key and epoch 1 reject rotation.
+The inner OS signature still uses a single operator pin at epoch 1.
+Rotating TUF keys does not rotate that pin.
 Neither verified boot against a writable card nor automatic trust of
 the existing unsigned developer card-update channel is provided.
 Keep that channel and SSH development access out of distributable
