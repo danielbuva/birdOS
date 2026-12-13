@@ -18,7 +18,7 @@ import cart_labels as cl  # noqa: E402
 import cart_theme as ct  # noqa: E402
 
 HAVE_CLANG = subprocess.run(["sh", "-c", "command -v clang"], capture_output=True).returncode == 0
-THEMES = ("cart-original", "cart-bird")
+THEMES = ("cart-original", "cart-bird", "cart-3d")
 _PACKS: dict[str, bytes] = {}
 
 
@@ -59,6 +59,22 @@ class Layout(unittest.TestCase):
         self.assertEqual(pack.shell_name(pack.shell_for_folder("NO_SUCH_SYSTEM")), "wide-plum")
         theme = ct.load("cart-bird")
         self.assertTrue(theme["licence"].startswith("MIT"))
+
+    def test_3d_pack_is_reproducible_and_small(self):
+        data = pack_for("cart-3d")
+        self.assertLess(len(data), 12_000_000)
+        rebuilt, info = ct.build("cart-3d")
+        self.assertTrue(data == rebuilt, "cart-3d rebuild changed pack bytes")
+        pack = ct.Pack(data)
+        self.assertEqual(pack.shell_name(pack.shell_for_folder("NO_SUCH_SYSTEM")), "wide-plum")
+        # Check the original faces before the builder covers the wells with paper.
+        magenta = bytes((255, 0, 255, 255))
+        for name, (w, h, rgba, (x, y, lw, lh)) in info["theme"]["_drawn"].items():
+            self.assertEqual(len(rgba), w * h * 4, name)
+            self.assertEqual(rgba.count(magenta), lw * lh, name)
+            for row in range(y, y + lh):
+                start = (row * w + x) * 4
+                self.assertEqual(rgba[start:start + lw * 4], magenta * lw, name)
 
     def test_side_cells_never_overlap_the_centre(self):
         for theme in THEMES:

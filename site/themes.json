@@ -114,6 +114,11 @@
  ],
  "shelves": [
   {
+   "id": "cart-3d",
+   "name": "Cartridges (3D)",
+   "licence": "MIT"
+  },
+  {
    "id": "cart-bird",
    "name": "Cartridges (birdOS edition)",
    "licence": "MIT"

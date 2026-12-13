@@ -71,7 +71,7 @@ this line into the download's README for color and none modes.
 
 A slot-style carousel: the systems, games, favourites and media lists show
 one cartridge in the centre and its neighbours at 0.78 scale on each side,
-over a wood backdrop and slot front. The main, Play, Tools and Quit menus keep
+over a backdrop and slot front. The main, Play, Tools and Quit menus keep
 the list layout. Labels are plain paper with the game's short name (tags in
 `(...)`/`[...]` dropped) in the theme's font, laid out exactly as slot's
 title cards (fit up to three lines, shrink one pixel at a time).
@@ -104,6 +104,13 @@ by `cart-bird/draw_shells.py` and stored as colour runs (`"encoding":
 rectangle of it (the backdrop under a moved cart, a label well) is painted
 straight from the runs with paired fills; no pixel buffer is ever expanded.
 
+`cart-3d` (MIT) models nine original shells as height fields in
+`cart-3d/draw_shells.py`. Python lights the bevels, grips and recessed label
+wells at build time and stores the finished shelf as colour runs (about
+4.7 MB including the font). It uses the same folder mappings and label
+sizes as `cart-bird`, including in the pocket (`gb`) and slim (`gba`) variants.
+The launcher does no 3D rendering.
+
 Game label images: `firmware/generate-cart-labels.py` turns one PNG per game
 (`Bird/labels/<FOLDER>/<rom stem>.png`, fetched on the user's machine, never
 shipped) into `Bird/themes/cart.birdlabels` next to the pack: each label
@@ -115,7 +122,7 @@ height) per drawn cart and copies the visible rows, expanding 565 to XRGB.
 A game without an entry, a size mismatch (after switching packs) or a damaged
 file keeps paper and name.
 
-Label font: both themes use `cart-bird/pixel_font.py` (MIT), a chunky 5x7
+Label font: all three themes use `cart-bird/pixel_font.py` (MIT), a chunky 5x7
 handheld-style pixel face that the build scales by whole pixels, so labels
 stay crisp with no anti-aliasing at any size. `"font"` may name such a `.py`
 (it returns the same per-size atlas) or a rasterised `.atlas.gz`; slot's own
