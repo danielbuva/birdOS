@@ -1,6 +1,7 @@
 #!/bin/sh
 # By default rebuild only SPL with the DRAM cache and retain the one-copy FIT.
 # --quiet-set also builds cache-enabled quiet SPL and BL31 variants.
+# --quiet-live tests the same logging changes on the live-probe baseline.
 # --direct-lz4 KERNEL rebuilds the screened FIT and a direct output variant.
 # --inline-lz4 KERNEL also rebuilds direct output with inline decoder copies.
 # --headroom KERNEL builds the live-detection control and three 62 MiB trials.
@@ -34,15 +35,19 @@ if [ "$#" -eq 2 ] && { [ "$MODE" = --direct-lz4 ] || [ "$MODE" = --inline-lz4 ] 
     set -- --pull=never -e "BIRD_OUTPUT=$MODE" -v "$ONE_COPY:/input/control.bin:ro" \
         -v "$ROOT/kernel/rocknix/patch-fit-root-timestamp.py:/input/time.py:ro" \
         -v "$ROOT/kernel/rocknix/transform-uboot-fixed-xor-kernel.py:/input/bound.py:ro"
-elif [ "$#" -eq 1 ] && [ "$MODE" = --quiet-set ]; then
-    OUT=${OUT:-$ROOT/kernel/work/bird-uboot-quiet}
+elif [ "$#" -eq 1 ] && { [ "$MODE" = --quiet-set ] || [ "$MODE" = --quiet-live ]; }; then
+    if [ "$MODE" = --quiet-live ]; then
+        OUT=${OUT:-$ROOT/kernel/work/bird-uboot-quiet-live}
+    else
+        OUT=${OUT:-$ROOT/kernel/work/bird-uboot-quiet}
+    fi
     ATF_SOURCE=${ATF_SOURCE:-$ROOT/kernel/work/atf-2.12.0.tar.gz}
     ATF_PATCH=$ROCKNIX_SOURCE/projects/ROCKNIX/packages/tools/atf/patches/H700/000-use-gcc-for-asm.patch
     require_hash "$ATF_SOURCE" 30abf4da07418ad0f840369c3e64dc6a0bc6a936d53a213ce10783f3d1a3430f
     require_hash "$ATF_PATCH" 35f6549d078fd11a9d9303436e9b981206c22350a1687d26d907a56858eaa1e1
-    set -- --pull=never -v "$ATF_SOURCE:/input/atf.tar.gz:ro" -v "$ATF_PATCH:/input/atf.patch:ro"
+    set -- --pull=never -e "BIRD_OUTPUT=$MODE" -v "$ATF_SOURCE:/input/atf.tar.gz:ro" -v "$ATF_PATCH:/input/atf.patch:ro"
 else
-    [ "$#" -eq 0 ] || fail 'usage: build-one-copy-dram.sh [--quiet-set | --direct-lz4 KERNEL | --inline-lz4 KERNEL | --headroom KERNEL]'
+    [ "$#" -eq 0 ] || fail 'usage: build-one-copy-dram.sh [--quiet-set | --quiet-live | --direct-lz4 KERNEL | --inline-lz4 KERNEL | --headroom KERNEL]'
     OUT=${OUT:-$ROOT/kernel/work/bird-uboot-one-copy-dram}
 fi
 [ ! -e "$OUT" ] && [ ! -L "$OUT" ] || fail "output exists: $OUT"
@@ -122,17 +127,19 @@ mkdir "$WORK/out"
         build spl/sunxi-spl.bin
         cp spl/sunxi-spl.bin /result/control-spl.bin
         if [ "${BIRD_OUTPUT:-}" = --headroom ]; then exit 0; fi
-        patch -p1 --fuzz=0 -s < /recipe/optional/0102-bird-dram-probe-once-cache.patch
-        build spl/sunxi-spl.bin
-        cp spl/sunxi-spl.bin /result/cache-spl.bin
+        if [ "${BIRD_OUTPUT:-}" != --quiet-live ]; then
+            patch -p1 --fuzz=0 -s < /recipe/optional/0102-bird-dram-probe-once-cache.patch
+            build spl/sunxi-spl.bin
+            cp spl/sunxi-spl.bin /result/cache-spl.bin
+        fi
         if [ -f /input/atf.tar.gz ]; then
             dram=spl/arch/arm/mach-sunxi/dram_sun50i_h616.o
-            cp "$dram" /tmp/cache-dram.o
+            cp "$dram" /tmp/baseline-dram.o
             patch -p1 --fuzz=0 -s < /recipe/optional/0103-quiet-spl.patch
             scripts/config --disable SPL_BANNER_PRINT
             build olddefconfig
             build spl/sunxi-spl.bin
-            cmp /tmp/cache-dram.o "$dram"
+            cmp /tmp/baseline-dram.o "$dram"
             cp spl/sunxi-spl.bin /result/quiet-spl.bin
 
             cd /tmp/source
@@ -151,6 +158,11 @@ mkdir "$WORK/out"
 
 if [ "$MODE" = --headroom ]; then
     python3 -B "$HERE/headroom.py" "$WORK/out" "$ONE_COPY" "$KERNEL"
+    mv "$WORK/out" "$OUT"
+    exit 0
+fi
+if [ "$MODE" = --quiet-live ]; then
+    python3 -B "$HERE/assemble-quiet.py" "$WORK/out" "$ONE_COPY"
     mv "$WORK/out" "$OUT"
     exit 0
 fi

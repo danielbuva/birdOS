@@ -14,6 +14,26 @@ dram = quiet.dram
 
 
 class QuietBootTest(unittest.TestCase):
+    def test_live_comparison_keeps_cache_out_and_detects_changed_rebuild(self):
+        import headroom
+        control = fixture.spl()
+        quiet_spl = fixture.spl(b"quiet")
+        fit = b"original verbose"
+        base = control + fit
+        sha = quiet.fit.sha256
+        nodes = {"/images/uboot": {"data": b"loader"}, "/images/fdt-1": {"data": b"dtb"}}
+        with patch.object(headroom, "CONTROL", sha(base)), \
+                patch.multiple(quiet, LIVE_SPL_SHA=sha(quiet_spl), QUIET_BL31_SHA=sha(b"reduced")), \
+                patch.object(quiet.fit, "parse_fit", return_value=nodes), \
+                patch.object(quiet.fit, "verify_fit"):
+            images = quiet.assemble(base, quiet_spl, b"verbose", b"reduced", live_spl=control)
+            self.assertEqual(images["spl"], quiet_spl + fit)
+            self.assertEqual(images["bl31"], control + b"original reduced")
+            for rebuilt, reduced in ((control, fixture.spl(fixture.EMPTY)),
+                                     (control, quiet_spl[:-1]+b"x"), (quiet_spl, quiet_spl)):
+                with self.assertRaisesRegex(ValueError, "live-probe"):
+                    quiet.assemble(base, reduced, b"verbose", b"reduced", live_spl=rebuilt)
+
     def test_rejects_unknown_control_and_lost_cache(self):
         control = fixture.spl(fixture.EMPTY)
         base = control + b"\xd0\x0d\xfe\xedFIT"

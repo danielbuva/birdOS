@@ -483,6 +483,20 @@ test unit.
 
 ## Optional quiet SPL and BL31 comparison
 
+The original experiment used the cache SPL. To isolate early logging
+on the live-detection e739931c control, use the same toolchain and
+TF-A sources below with `--quiet-live` in two fresh OUT directories.
+The two local builds matched. The SPL-only (ea4d0300), BL31-only
+(d22b552f) and both (d33e9a91) variants preserve the control U-Boot
+proper and the 17,563,981-byte limit. The recipe compares the DRAM
+object before and after and checks the live SPL, including an identical
+eGON length, valid checksum and absence of cache records. The expected
+success banners disappear and voltage and PMIC errors remain. Keep
+these offline pending a hardware serial trace and matched cold timing.
+They are outside the signed update verifier's trial loader list.
+
+### Older cache-enabled experiment
+
 The one-copy tests kept early serial output to diagnose failed boots. The
 opt-in `--quiet-set` build removes the SPL banner, RAM size and boot-source
 messages and lowers BL31 from notices to errors. It produces separate
