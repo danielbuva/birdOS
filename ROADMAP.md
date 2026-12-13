@@ -2192,6 +2192,12 @@ sequence from synchronous MMC prescan to its queued rescan and improved launcher
 start/input by 142 ms, usable frame by 150 ms and storage readiness by 171 ms
 against the preceding Stage 11 boot. It is the starting baseline.
 
+The [card lab](docs/CARD_LAB.md) now supports three simultaneous USB SSH
+sessions. Three 2 GiB boards passed identity and FAT checks together.
+Single bird-bench samples reached usable at Linux +205/+200 ms on two
+v6.23-full cards and +201 ms on v6.23-packs1. These are connectivity
+checks. Use paired cold boots on the same card and build for comparisons.
+
 ### 12.0 Metrics
 
 All latency metrics form one tier. A candidate targeting one of them may promote
