@@ -292,6 +292,19 @@ echo "$$" >/run/bird/started
     return release, data
 
 
+PROFILE_FIT_SHA = "7bc57410f8d0bae0edf1d6906bf3c000b46ce7b9d1cb3ba6e7c2eabbaa19652f"
+PROFILE_GUEST_SHA = "03be4128c4771e7edaa6535ce397a327c3eb72e54dbabf15a1d4ff360d96a998"
+
+
+def check_profile_fit(itb, entry):
+    # This diagnostic has no installable image or update contract. Keep its
+    # linked guest and FIT together and outside headroom.DIGESTS.
+    if hashlib.sha256(itb).hexdigest() != PROFILE_FIT_SHA:
+        raise ValueError("unexpected counter FIT")
+    if hashlib.sha256(entry).hexdigest() != PROFILE_GUEST_SHA:
+        raise ValueError("unexpected counter guest")
+
+
 def direct_loaders(build, image, work, *, inline=False, trial=None):
     """Stage the actual linked U-Boot code and a reference for the guest."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "uboot-fast"))
@@ -299,11 +312,16 @@ def direct_loaders(build, image, work, *, inline=False, trial=None):
     frame = image.with_name("KERNEL.lz4").read_bytes()
     variant = trial or ("inline" if inline else "direct")
     itb = (build / f"{variant}.itb").read_bytes()
+    entry = build / f"test-{variant}.bin"
     if trial:
         import headroom
-        firmware = headroom.assemble(build, (build/"control.bin").read_bytes(), trial)
-        path = build/f"{trial}.bin"
-        limit = direct.BOUND if trial == "control" else headroom.WINDOW
+        if trial == "ticks":
+            check_profile_fit(itb, entry.read_bytes())
+        else:
+            firmware = headroom.assemble(build, (build/"control.bin").read_bytes(), trial)
+            if (build/f"{trial}.bin").read_bytes() != firmware:
+                raise ValueError(f"bootloader differs from the verified {variant} build")
+        limit = direct.BOUND if trial in ("control", "ticks") else headroom.WINDOW
         if not 0 < len(frame) <= limit:
             raise ValueError("frame exceeds trial limit")
         decoded = direct.one.lz4.parse_lz4_frame(frame, output_limit=headroom.WINDOW).output
@@ -313,8 +331,8 @@ def direct_loaders(build, image, work, *, inline=False, trial=None):
         control = (build / "bird-uboot-one-copy-dram.bin").read_bytes()
         firmware, size = direct.assemble(control, itb, frame, inline=inline)
         path = build/f"bird-uboot-{variant}-lz4.bin"
-    if path.read_bytes() != firmware:
-        raise ValueError(f"bootloader differs from the verified {variant} build")
+        if path.read_bytes() != firmware:
+            raise ValueError(f"bootloader differs from the verified {variant} build")
     proper = direct.fit.parse_fit(itb)["/images/uboot"]["data"]
     reference = image.read_bytes()
     if len(reference) != size:
@@ -328,7 +346,7 @@ def direct_loaders(build, image, work, *, inline=False, trial=None):
         path = work / name
         path.write_bytes(data)
         loaders.extend(["-device", f"loader,file={path},addr={address:#x},force-raw=on"])
-    return build / f"test-{variant}.bin", loaders
+    return entry, loaders
 
 
 def decoder_instructions(output, *, placement=False):
@@ -355,7 +373,7 @@ if __name__ == "__main__":
     decoder.add_argument("--inline-lz4", type=Path, metavar="BUILD",
                          help="run the same test with the inline decoder build")
     decoder.add_argument("--headroom", type=Path, metavar="BUILD")
-    parser.add_argument("--trial", choices=("control", "wide", "direct", "inline"))
+    parser.add_argument("--trial", choices=("control", "wide", "direct", "inline", "ticks"))
     parser.add_argument("--ram-mib", type=int, choices=(512, 1024, 2048), default=512)
     parser.add_argument("--count-lz4", action="store_true",
                         help="use QEMU's instruction clock to measure the linked decoder in the test guest")

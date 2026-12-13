@@ -174,6 +174,35 @@ level 12 with decode preference took 110.00 ms inline against 114.46
 for level 9. The aligned frame took 779.43 ms on control against 790.50.
 Include transfer time at the actual clock before changing encoding.
 
+### Offline control with stage timestamps
+
+The earlier 0002 patch couples timing with a new Linux entry address.
+For attribution on the one-copy control, rebuild the original FIT first.
+Keep the counter hooks from 0002 and reapply only the three measurements
+to the original booti. Use the paths from the headroom recipe.
+
+```sh
+profile="$PWD/kernel/work/bird-uboot-profile-control"
+OUT="$profile" kernel/uboot-fast/build-one-copy-dram.sh --profile-control
+for ram in 512 1024 2048; do
+    python3 kernel/rocknix/trim/check-release-boot.py --count-lz4 \
+        --headroom "$profile" --trial ticks --ram-mib "$ram" "$image/Image" "$OUTPUT"
+done
+```
+
+The build emits a diagnostic FIT, guest entry stub, original SPL and
+symbol maps. No combined card image or signed update pairing is created.
+Keep `ticks` out of the installation allowlist. The FIT hash starts with
+`7bc57410`. Two independent builds matched. SPL, BL31, board DT, boot
+environment and both placement calls were unchanged. The FIT grew by
+152 bytes. The linked decoder, memcpy and memmove each moved by 440 bytes,
+preserving their addresses modulo eight. The guest runs the actual
+linked decoder and copy routines. It omits the board counter calls
+and cannot validate the exported timestamps. On all three guest maps,
+control and diagnostic both took 382,165,520–536 decoder instructions
+and 13,228,128 placement instructions. The physical stage breakdown,
+instrumentation overhead and cold performance remain unmeasured.
+
 ## One-copy candidate
 
 The accepted fixed-XOR U-Boot loads the compressed kernel at `0x40080000`,
@@ -720,7 +749,20 @@ as the cores parked. B and C returned in 588.59 and 542.76 ms, with
 Cleanup reboots reached input/usable in 201/203 and 204/206 ms.
 Both returned to the previous selection with input ownership. Requested
 reboots released the test mounts. The original data and prefixes matched.
-These checks leave the cause open. The failed B with C run used
-the provider directly and resuspended immediately. Next compare that
-pair under observation, separating the idle delay and wrapper choice.
-Keep the reader available. A USB stream can miss a final panic on reset.
+
+One more cycle per original pair used the suspend provider directly
+as in the failed run. After game exit, sync and immediate resuspend,
+both stayed on the same boot. B and C returned in 541.29 and 582.66 ms,
+with 338/0 and 343/0 frames pushed/dropped. The subsequent requested
+reboots reached input/usable in 202/204 and 205/207 ms. No warning or
+panic was captured. A USB stream can miss a final panic on reset.
+
+The B with Card C repeat stopped before gameplay. SSH recognized
+the host but declined the Mac's key, including after reboot. Held
+recovery exported Card C. The authorized public key matched, signed
+files and user hashes passed, and read-only checks of FAT, exFAT and
+ext4 passed. Ejected the whole disk. No changes to authorization.
+Back on the three matching pairs, SSH worked with the same key. The
+previous SSH journal was volatile. Capture server diagnostics during
+the next transfer before attempting another game. Keep the reader
+available. Neither the restart nor the SSH refusal has a proven cause.

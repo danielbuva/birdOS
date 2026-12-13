@@ -3,15 +3,15 @@
 # unrelocated code. Never include test bytes in the bootloader itself.
 set -eu
 sed -n '/^[[:space:]]*temp = map_sysmem(ld, 0);/,/^[[:space:]]*images->ep = relocated_addr;/p' cmd/booti.c |
-    sed '$d' >/tmp/placement.inc
+    sed '/bird_tick(BIRD_T_DECOMP);/d;$d' >/tmp/placement.inc
 [ "$(grep -c 'memmove(' /tmp/placement.inc)" = 2 ]
 grep -q 'booti_setup(ld,' /tmp/placement.inc
 "$CROSS_COMPILE"nm u-boot >/tmp/uboot.nm
 flags=
 copy=
-if [ "${BIRD_OUTPUT:-}" = --headroom ]; then
+if [ "${BIRD_OUTPUT:-}" = --headroom ] || [ "$1" = ticks ]; then
     case "$1" in
-        control) flags=-DONE_COPY; copy=memmove ;;
+        control|ticks) flags=-DONE_COPY; copy=memmove ;;
         wide) flags="-DONE_COPY -DWIDE"; copy=memmove ;;
         direct|inline) flags=-DWIDE ;;
     esac

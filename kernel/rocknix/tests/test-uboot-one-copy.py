@@ -5,6 +5,7 @@ from pathlib import Path
 import struct
 import sys
 import unittest
+from unittest.mock import patch
 
 KERNEL = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(KERNEL / "uboot-fast"))
@@ -144,6 +145,16 @@ class DecoderBenchTest(unittest.TestCase):
 
 
 class DirectLz4Test(unittest.TestCase):
+    def test_counter_fit_and_guest_are_a_separate_pinned_pair(self):
+        self.assertNotIn("ticks", headroom.DIGESTS)
+        sha = direct.fit.sha256
+        with patch.multiple(guest, PROFILE_FIT_SHA=sha(b"fit"), PROFILE_GUEST_SHA=sha(b"stub")):
+            guest.check_profile_fit(b"fit", b"stub")
+            with self.assertRaisesRegex(ValueError, "FIT"):
+                guest.check_profile_fit(b"bad", b"stub")
+            with self.assertRaisesRegex(ValueError, "guest"):
+                guest.check_profile_fit(b"fit", b"bad")
+
     def test_guest_counter_requires_one_valid_sample_and_uses_its_frequency(self):
         sample = b"bird-lz4 0000000000000020 0000000003b9aca0\n"
         self.assertEqual(guest.decoder_instructions(sample), 512)

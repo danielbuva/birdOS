@@ -5,6 +5,7 @@
 # --direct-lz4 KERNEL rebuilds the screened FIT and a direct output variant.
 # --inline-lz4 KERNEL also rebuilds direct output with inline decoder copies.
 # --headroom KERNEL builds the live-detection control and three 62 MiB trials.
+# --profile-control adds counter readings to the control FIT for offline checks.
 # Supply the pinned TF-A archive via ATF_SOURCE for --quiet-set.
 # Optional environment overrides: ONE_COPY, ROCKNIX_SOURCE, TOOLCHAIN, OUT,
 # DOCKER. TOOLCHAIN must be the accepted ROCKNIX H700 build toolchain.
@@ -28,14 +29,18 @@ require_hash() {
 }
 
 MODE=${1:-}
-if [ "$#" -eq 2 ] && { [ "$MODE" = --direct-lz4 ] || [ "$MODE" = --inline-lz4 ] || [ "$MODE" = --headroom ]; }; then
+case "$#:$MODE" in
+1:--profile-control|2:--direct-lz4|2:--inline-lz4|2:--headroom)
     OUT=${OUT:-$ROOT/kernel/work/bird-uboot-${MODE#--}}
-    KERNEL=$2
-    [ -f "$KERNEL" ] || fail "missing LZ4 kernel: $KERNEL"
+    if [ "$MODE" != --profile-control ]; then
+        KERNEL=$2
+        [ -f "$KERNEL" ] || fail "missing LZ4 kernel: $KERNEL"
+    fi
     set -- --pull=never -e "BIRD_OUTPUT=$MODE" -v "$ONE_COPY:/input/control.bin:ro" \
         -v "$ROOT/kernel/rocknix/patch-fit-root-timestamp.py:/input/time.py:ro" \
         -v "$ROOT/kernel/rocknix/transform-uboot-fixed-xor-kernel.py:/input/bound.py:ro"
-elif [ "$#" -eq 1 ] && { [ "$MODE" = --quiet-set ] || [ "$MODE" = --quiet-live ]; }; then
+    ;;
+1:--quiet-set|1:--quiet-live)
     if [ "$MODE" = --quiet-live ]; then
         OUT=${OUT:-$ROOT/kernel/work/bird-uboot-quiet-live}
     else
@@ -46,10 +51,12 @@ elif [ "$#" -eq 1 ] && { [ "$MODE" = --quiet-set ] || [ "$MODE" = --quiet-live ]
     require_hash "$ATF_SOURCE" 30abf4da07418ad0f840369c3e64dc6a0bc6a936d53a213ce10783f3d1a3430f
     require_hash "$ATF_PATCH" 35f6549d078fd11a9d9303436e9b981206c22350a1687d26d907a56858eaa1e1
     set -- --pull=never -e "BIRD_OUTPUT=$MODE" -v "$ATF_SOURCE:/input/atf.tar.gz:ro" -v "$ATF_PATCH:/input/atf.patch:ro"
-else
-    [ "$#" -eq 0 ] || fail 'usage: build-one-copy-dram.sh [--quiet-set | --quiet-live | --direct-lz4 KERNEL | --inline-lz4 KERNEL | --headroom KERNEL]'
+    ;;
+0:)
     OUT=${OUT:-$ROOT/kernel/work/bird-uboot-one-copy-dram}
-fi
+    ;;
+*) fail 'usage: build-one-copy-dram.sh [--profile-control | --quiet-set | --quiet-live | --direct-lz4 KERNEL | --inline-lz4 KERNEL | --headroom KERNEL]' ;;
+esac
 [ ! -e "$OUT" ] && [ ! -L "$OUT" ] || fail "output exists: $OUT"
 require_hash "$ONE_COPY" e739931c5f1e17724c46da492ae0a33fefc1347c01695aa09ccffbd4ec1775f7
 require_hash "$SOURCE" 03bb43c58d2343ee48dd191e0f181f0108425b179d84519add3a977071c3f654
@@ -95,8 +102,20 @@ mkdir "$WORK/out"
             modes="control direct"
             if [ "$BIRD_OUTPUT" = --inline-lz4 ]; then modes="$modes inline"; fi
             if [ "$BIRD_OUTPUT" = --headroom ]; then modes="control wide direct inline"; fi
+            if [ "$BIRD_OUTPUT" = --profile-control ]; then modes="control ticks"; fi
             for mode in $modes; do
-                if [ "$mode" = wide ]; then
+                if [ "$mode" = ticks ]; then
+                    # 0002 also changes placement. Keep the original booti
+                    # and insert just the measurements at its three sites.
+                    cp cmd/booti.c /tmp/booti.base
+                    patch -p1 --fuzz=0 -s < /recipe/patches/0002-bird-direct-booti-and-boot-ticks.patch
+                    sed -e "/#include <bootm.h>/a #include <bird_boot_ticks.h>" \
+                        -e "/ret = bootm_run_states(bmi, BOOTM_STATE_START);/i bird_tick(BIRD_T_BOOTI);" \
+                        -e "/dest_end contains the uncompressed Image size/i bird_tick(BIRD_T_DECOMP);" \
+                        -e "/^static int booti_start(/,/^}/s/^\treturn 0;/\tbird_tick(BIRD_T_SETUP);\n\treturn 0;/" \
+                        /tmp/booti.base >cmd/booti.c
+                    test "$(grep -c "^[[:space:]]*bird_tick(" cmd/booti.c)" = 3
+                elif [ "$mode" = wide ]; then
                     grep -q "KERNEL_COMP_SIZE  __stringify(0x10c014d)" include/configs/sunxi-common.h
                     sed -i "s/__stringify(0x10c014d)/__stringify(0x3e00000)/" include/configs/sunxi-common.h
                     cp cmd/booti.c /tmp/one-copy.c
@@ -118,6 +137,9 @@ mkdir "$WORK/out"
                     cmp /tmp/current.itb /tmp/control.itb
                     echo "Exact one-copy FIT rebuild verified"
                 fi
+                if [ "$BIRD_OUTPUT" = --profile-control ]; then
+                    "${CROSS_COMPILE}nm" u-boot | grep -E " (ulz4fn|memmove|memcpy|bird_tick.*)$" >"/result/$mode.map"
+                fi
                 if [ "$mode" != control ] || [ "$BIRD_OUTPUT" = --headroom ]; then
                     cp /tmp/current.itb "/result/$mode.itb"
                     sh /recipe/test-direct.sh "$mode"
@@ -126,7 +148,7 @@ mkdir "$WORK/out"
         fi
         build spl/sunxi-spl.bin
         cp spl/sunxi-spl.bin /result/control-spl.bin
-        if [ "${BIRD_OUTPUT:-}" = --headroom ]; then exit 0; fi
+        case "${BIRD_OUTPUT:-}" in --headroom|--profile-control) exit 0 ;; esac
         if [ "${BIRD_OUTPUT:-}" != --quiet-live ]; then
             patch -p1 --fuzz=0 -s < /recipe/optional/0102-bird-dram-probe-once-cache.patch
             build spl/sunxi-spl.bin
@@ -156,6 +178,13 @@ mkdir "$WORK/out"
         fi
     '
 
+if [ "$MODE" = --profile-control ]; then
+    require_hash "$WORK/out/control-spl.bin" 0bef5378bc25e4597512fc302f90fa6afe994e3eff09a7a6d16fc3e95b95f26c
+    require_hash "$WORK/out/ticks.itb" 7bc57410f8d0bae0edf1d6906bf3c000b46ce7b9d1cb3ba6e7c2eabbaa19652f
+    require_hash "$WORK/out/test-ticks.bin" 03be4128c4771e7edaa6535ce397a327c3eb72e54dbabf15a1d4ff360d96a998
+    mv "$WORK/out" "$OUT"
+    exit 0
+fi
 if [ "$MODE" = --headroom ]; then
     python3 -B "$HERE/headroom.py" "$WORK/out" "$ONE_COPY" "$KERNEL"
     mv "$WORK/out" "$OUT"
