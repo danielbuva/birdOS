@@ -328,17 +328,36 @@ the selector absent. The next repair reuses the same directory with
 its stale scratch file. A final idempotent repair must match the full
 pre-damage inventory.
 
-All four signed round trips (control with slab, wide/direct/inline
-with size) passed 12 stops each. The 32 installation and cleanup exits
-plus 16 repair exits preserved the original files, synthetic settings,
-save and Favorites after return. Process exit leaves filesystem caches
-intact. Physical media power cuts remain untested.
+The added reader reversion test interrupts the switch back to the
+verified base before and after rename, then retries the update.
+Five signed round trips (control with slab and with hwdb, wide/direct/inline
+with size) passed 14 stops each. The 40 installation and cleanup exits,
+20 repair exits and 10 reversion exits preserved the original files,
+synthetic settings, save and Favorites after return. Process exit leaves
+filesystem caches intact. Physical media power cuts remain untested.
+
+On a separate FAT32 copy of B, one changed byte in the selected hwdb
+kernel passed fsck but failed release verification. With only the signed
+transition metadata, public key and intact base, reader reversion changed
+only the selector. The complete boot inventory, damaged target included,
+matched after writeback and extraction. Both fsck and short names passed.
 
 On return BIRD had 116,327 KiB free. With 79 files including 1,944,332
 non-kernel bytes the installer could budget 102,625,524 bytes for one
 new kernel before applying the loader limit. For two equal-size future
 trees that estimate becomes about 56.4 MB per kernel before rounding
 and further growth. Always check live space on both volumes.
+
+For fresh media, two consecutive maximum-size releases are a different
+case. With the provisioner's 1 KiB clusters, one 66,954,143-byte boot
+tree (including the 62 MiB diagnostic) and external selector left
+66,153,472 bytes free on a 128 MiB FAT32 fixture. Staging an equal tree
+requires 81,503,135 bytes with the current safety allowance. In file
+images, two copies under different names passed full readback and fsck
+with 65,738,752 bytes free at 192 MiB and 132,326,400 at 256 MiB.
+These are space fixtures only. A larger BIRD moves p2 and requires new
+geometry and identity checks, reader tests and a boot trial. Never move
+an installed DATA partition to make an update fit.
 
 ### Separate reader comparison
 
