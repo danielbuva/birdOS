@@ -13,6 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
 import offline as u
 import components
 import trial_update
+import kernel_trial
+import maintenance
 
 
 def put(root, name, data):
@@ -29,6 +31,8 @@ def fixture(boot, runtime, version, options):
     for path in ("KERNEL", "dtb.img", "bird-initramfs.cpio.gz", "post-flash.sh", "mount-storage.sh",
                  "bird/bird-launcher", "bird/run-content.sh"):
         put(boot, path, (path+version).encode())
+    put(boot, "bird-initramfs.cpio.gz", u.gzip.compress(f"BIRD_LOADER_RELEASE={version}\n".encode()))
+    put(boot, "bird/supervisor.sh", f"RELEASE_ID={version}\n".encode())
     put(boot, "bird/bird-device-contract.tsv",
         b"dtb.compatible\tstring\tanbernic,rg34xx-sp\nkernel.release\tstring\t7.0.11\n"
         b"storage.content_device\tstring\t/dev/mmcblk0p2\n"
@@ -40,6 +44,8 @@ def fixture(boot, runtime, version, options):
         put(runtime, "packs/"+name+".birdpack", (name+version).encode())
     size, sha = u.record(runtime/u.SYSTEM)
     manifest = f"schema\tbird-deploy-v1\nrelease\t{version}\ninput\t{u.SYSTEM}\t644\t{size}\t{sha}\tfixture\n"
+    for name in sorted(u.REQUIRED_INPUTS - {u.SYSTEM, "KERNEL", "dtb.img"}):
+        manifest += f"input\t{name}\t644\t{size}\t{sha}\tfixture\n"
     for path, (size, sha) in u.inventory(boot).items():
         if path in ("KERNEL", "dtb.img"):
             manifest += f"input\t{path}\t644\t{size}\t{sha}\tfixture\n"
@@ -73,6 +79,12 @@ class Update(unittest.TestCase):
             f.write(b"\x53\xefuser settings")
         put(self.data, "ROMS/GB/Test.sav", b"saved")
         fixture(self.bundle/"boot", self.bundle/"runtime", "v2", ["portmaster", "sys-gb"])
+        # Only these two synthetic triples stand in for tested build inputs.
+        pairs = {(u.record(b/"KERNEL")[1], u.record(b/"dtb.img")[1], u.record(r/u.SYSTEM)[1])
+                 for b, r in ((old, runtime), (self.bundle/"boot", self.bundle/"runtime"))}
+        fake = patch.object(u, "PAIRINGS", pairs)
+        fake.start()
+        self.addCleanup(fake.stop)
         u.sign(self.flash, self.data, self.bundle, self.key)
         self.base = u.current(self.flash, self.data)
 
@@ -145,19 +157,92 @@ class Update(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "selector"):
             u.install(*self.args)
 
+    def test_loader_limits_and_pairings_before_staging(self):
+        old = self.base
+        for field in ("KERNEL", "dtb.img", "bird-initramfs.cpio.gz"):
+            files = dict(old["boot"])
+            files[field] = [0, "bad"]
+            with self.assertRaises(ValueError):
+                u.compatible(files, old["runtime"], u.CONTROL)
+        with patch.dict(u.LOADERS, {u.CONTROL: 1}):
+            with self.assertRaisesRegex(ValueError, "exceeds installed loader"):
+                u.install(*self.args)
+        with patch.object(u, "PAIRINGS", set()):
+            with self.assertRaisesRegex(ValueError, "unverified kernel"):
+                u.install(*self.args)
+        self.assertEqual(u.current(self.flash, self.data), old)
+
+    def test_trial_binding_and_hook_inputs(self):
+        self.assertEqual(kernel_trial.replace(b"v6.23-full", 1), b"v6.23-slab")
+        self.assertRaises(ValueError, kernel_trial.replace, b"v6.23-full", 2)
+        boot = self.bundle/"boot"
+        path = boot/"deploy-manifest.tsv"
+        path.write_bytes(path.read_bytes().replace(b"PortMaster.zip", b"modules.tar.xz"))
+        put(boot, ".complete", u.record(path)[1].encode())
+        with self.assertRaisesRegex(ValueError, "incompatible with boot hook"):
+            u.validate(boot, self.bundle/"runtime")
+
+    def test_loader_specific_signature(self):
+        for digest in u.LOADERS.keys() - {u.CONTROL}:
+            with patch.dict(u.CONTRACT, bootloader=digest):
+                self.assertRaisesRegex(ValueError, "incompatible", u.verify, self.bundle, self.pub)
+                for name in ("update.json", "update.sig"):
+                    (self.bundle/name).unlink()
+                u.sign(self.flash, self.data, self.bundle, self.key)
+                self.assertEqual(u.verify(self.bundle, self.pub)["contract"]["bootloader"], digest)
+            self.assertRaisesRegex(ValueError, "incompatible", u.verify, self.bundle, self.pub)
+
+    def test_loader_never_travels_with_os(self):
+        put(self.bundle, "uboot.bin", b"unmanaged")
+        with self.assertRaisesRegex(ValueError, "bundle member"):
+            u.install(*self.args)
+        self.assertEqual(u.current(self.flash, self.data), self.base)
+
     def test_trial_identity(self):
         root = self.data.parent/"root"
         put(root, "proc/device-tree/compatible", b"anbernic,rg34xx-sp\0other\0")
         put(root, "sys/block/mmcblk0/size", b"121561088\n")
         put(root, "sys/block/mmcblk0/mmcblk0p2/start", b"294912\n")
-        put(root, "dev/mmcblk0", bytes(8192)+b"test"*102994+b".")
+        disk = bytearray(16 << 20)
+        disk[:512] = next(trial_update.tables(trial_update.geometry("A", 121561088)))[1]
+        disk[8192:8192+411977] = b"test"*102994+b"."
+        put(root, "dev/mmcblk0", disk)
         with self.assertRaisesRegex(ValueError, "loader"):
             trial_update.identify(root, self.data)
-        with patch.dict(u.CONTRACT, bootloader=u.hashlib.sha256(b"test"*102994+b".").hexdigest()):
-            trial_update.identify(root, self.data)
+        digest = u.hashlib.sha256(disk[8192:8192+411977]).hexdigest()
+        with patch.dict(u.CONTRACT, bootloader=digest), patch.dict(u.LOADERS, {digest: 17_563_981}):
+            self.assertEqual(trial_update.identify(root, self.data), u.hashlib.sha256(disk).digest())
+            disk[454] ^= 1
+            put(root, "dev/mmcblk0", disk)
+            with self.assertRaisesRegex(ValueError, "partition map"):
+                trial_update.identify(root, self.data)
             put(root, "sys/block/mmcblk0/size", b"1000144896")
             with self.assertRaisesRegex(ValueError, "card"):
                 trial_update.identify(root, self.data)
+
+    def test_maintenance_requires_exact_image_and_untouched_surroundings(self):
+        prefix = bytearray(16 << 20)
+        prefix[:512] = next(trial_update.tables(trial_update.geometry("A", 121561088)))[1]
+        prefix[8192:] = b"a" * (len(prefix)-8192)
+        prefix = bytes(prefix)
+        area = prefix[8192:8192+(1 << 20)]
+        image = b"b"*411977
+        control, new = (u.hashlib.sha256(data).hexdigest() for data in (area[:len(image)], image))
+        with patch.object(u, "CONTROL", control), patch.dict(u.LOADERS, {control: 1, new: 2}):
+            trial = maintenance.expected_trial(prefix, area, image, new)
+            self.assertEqual(trial[8192+len(image):], prefix[8192+len(image):])
+            self.assertRaisesRegex(ValueError, "backup", maintenance.expected_trial,
+                                   prefix, area[:-1]+b"x", image, new)
+            self.assertRaisesRegex(ValueError, "loader", maintenance.expected_trial,
+                                   prefix, area, image[:-1]+b"x", new)
+        for state, exact in (("original", prefix), ("trial", trial)):
+            maintenance.check_capture(prefix, trial, exact, state)
+            for pos in (0, 8192, 8192+len(image), len(prefix)-1):
+                bad = bytearray(exact)
+                bad[pos] ^= 1
+                self.assertRaises(ValueError, maintenance.check_capture, prefix, trial, bad, state)
+            torn = trial[:65536]+prefix[65536:]
+            self.assertRaises(ValueError, maintenance.check_capture, prefix, trial, torn, state)
 
     def test_not_accepted(self):
         with self.assertRaises(ValueError):

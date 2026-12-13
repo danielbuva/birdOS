@@ -166,3 +166,102 @@ but the release check rejected the selector. The signed repair on the
 extracted tree and Linux writeback restored all 89 files byte for byte.
 FAT fsck, the short-name checker and the complete signed base inventory
 passed on readback. This tests file damage, not physical write tearing.
+
+## Two kernel builds on layout A
+
+The earlier signed change replaced SYSTEM while keeping one kernel.
+The additional lab path binds the exact installed loader and restricts
+each target to these tested combinations. All use 7.0.11 and matching
+module ABI. An ABI migration still needs separate evidence.
+
+| Loader prefix | Compressed maximum | Eligible kernel / DTB / SYSTEM | Evidence |
+|---|---:|---|---|
+| e739931c | 17,563,981 | prescan / HDMI off / full or split, slab / board / full | Hardware on the 2 GiB spare |
+| 7b7ddd64, c87e6cbd, 250f2996 | 65,011,712 | Same three sets | Offline trials only |
+
+These are the only SHA-256 values in the lab allowlist. The OS verifier
+also matches the release binding in the overlay and supervisor. A
+derivative that listed modules.tar.xz as a new manifest input stalled
+in the guest because post-flash.sh rejects that row. Signing now checks
+the hook's 14 required inputs and the optional trim1 authority, when
+present. The slab fixture checks the module archive, symbol versions
+and joypad against pinned build outputs separately. It drops the
+inapplicable prescan authority. It inherits the signed full template's
+build metadata and is only a local rehearsal.
+
+Use fresh private directories, the previously verified full fixture and
+its signed packs1 update. For a different trial loader substitute its
+**full independently measured** SHA-256. The source edge still requires
+the control. The helper generates a throwaway key, signs and activates
+both directions on temporary directories, verifies the original and
+then discards the private key. Keep the trusted public key separate.
+
+```sh
+loader=e739931c5f1e17724c46da492ae0a33fefc1347c01695aa09ccffbd4ec1775f7
+python3 kernel/rocknix/provision/kernel_trial.py --round-trip "$loader" \
+  "$FULL_FLASH" "$FULL_DATA" "$SIGNED_PACKS1" "$PUBLIC" \
+  kernel/work/rocknix-source-trim1-slab-a/build "$FRESH"
+```
+
+For physical work first verify the exact spare, board, prefix backup,
+selector, power, available space, trusted key and both signatures. Check
+that slab has no prior tree. Keep the original packs1 trees in place.
+Pass the same `--loader` to offline.py and trial_update.py. The latter
+checks the actual loader, exact MBR and whole 16 MiB prefix before and
+under the lock and verifies the prefix again after read-only restoration.
+Only install outbound. After boot and checks install homeward, reboot
+and verify the original before accepting **homeward only**. Accepting
+outbound would remove the original. A digest mismatch requires another
+compatible OS edge or a separate reader procedure. Never send a loader
+as an OS payload or infer permission to replace it from a signature.
+
+Card C on handheld C ran packs1 → slab → packs1 on the live-probe
+control. KERNEL changed from 10,209,151 to 10,209,724 bytes. The DTB
+enabled HDMI and the overlay and SYSTEM both changed. On return the
+original manifest b69dec7e, files, loader prefix, game, auto-state,
+Favorites, recent entry, save profile and battery policy matched.
+Both handoffs restored read-only BIRD and passed the FAT short-name
+check. The launcher owned evdev and the 32 MiB memory pass succeeded
+on slab. Linux input/usable/storage/application in ms, one warm boot
+per direction, were 210/212/1070/5710 and 205/207/654/5360. These are
+handoff checks only. Cold restart, play, cancellation and physical
+interruption during this exact change remain open.
+
+Both real trees passed guest checks on 512/1024/2048 MiB. Disposable
+directory tests interrupted each direction after runtime staging, boot
+staging, verification and activation, repaired a torn selector, then
+resumed interrupted retirement of slab. All four digests passed the
+two signed transitions offline. Booting simulated memory maps does
+not exercise physical training or flash durability.
+
+On return BIRD had 116,327 KiB free. With 79 files including 1,944,332
+non-kernel bytes the installer could budget 102,625,524 bytes for one
+new kernel before applying the loader limit. For two equal-size future
+trees that estimate becomes about 56.4 MB per kernel before rounding
+and further growth. Always check live space on both volumes.
+
+### Separate reader comparison
+
+The read-only lab helper takes regular files, never a disk node. Use
+the original verified control-signed edge with its separately delivered
+public key. Supply read-only copies of the mounted roots and original
+16 MiB prefix and 1 MiB loader-area backup. Pass the actual new reader
+capture and expected state independently. Run before maintenance with
+`original`, after the candidate with `trial`, and after restoration
+with `original` again. Verify physical identity and state separately.
+
+```sh
+python3 kernel/rocknix/provision/maintenance.py "$STATE" "$TRIAL_SHA256" \
+  "$ORIGINAL_PREFIX" "$BACKUP" "$CANDIDATE" "$READER_CAPTURE" \
+  "$FLASH" "$DATA" "$CONTROL_BUNDLE" "$PUBLIC"
+```
+
+The helper requires an exact MBR, both loader pins, unchanged bytes
+outside the replacement including the final partial sector, an exact
+original backup and a selected OS eligible on both loaders. It checks
+the signed installation against the control edge. A signed OS update
+under a changed loader separately requires an edge signed for that
+loader. With Card C's saved prefix, simulated sector-by-sector writes
+for wide, direct and inline each yielded 562 intermediate captures
+distinct from both endpoints. Every mixed capture failed both comparisons.
+An unexpected capture requires diagnosis before further writes.

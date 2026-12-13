@@ -6,6 +6,17 @@ from pathlib import Path
 import runpy
 
 import offline
+from layout import geometry, tables
+
+
+def check_prefix(prefix, expected):
+    offline.require(len(prefix) == 16 << 20 and
+                    prefix[:512] == next(tables(geometry("A", 121561088)))[1],
+                    "wrong layout A partition map")
+    digest = hashlib.sha256(prefix[8192:8192+411977]).hexdigest()
+    offline.require(expected in offline.LOADERS and digest == expected,
+                    "unsupported loader, check the installed image before choosing an OS bundle")
+    return hashlib.sha256(prefix).digest()
 
 
 def identify(sysroot, data):
@@ -16,14 +27,13 @@ def identify(sysroot, data):
     check((sysroot/"sys/block/mmcblk0/size").read_text().strip() == "121561088", "wrong card")
     check((sysroot/"sys/block/mmcblk0/mmcblk0p2/start").read_text().strip() == "294912", "wrong p2")
     with (sysroot/"dev/mmcblk0").open("rb") as f:
-        f.seek(8192)
-        check(hashlib.sha256(f.read(411977)).hexdigest() == offline.CONTRACT["bootloader"],
-              "unsupported loader")
+        prefix = f.read(16 << 20)
+    return check_prefix(prefix, offline.CONTRACT["bootloader"])
 
 
 def apply(action, bundle, public, helper):
     data = Path("/storage/bird-data")
-    identify(Path("/"), data)
+    original = identify(Path("/"), data)
     tools = runpy.run_path(str(helper))
     offline.require(not tools["DEVICE_HOST_TEST"] and tools["DEVICE_FLASH"] == "/flash"
                     and tools["DEVICE_RUN"] == "/run/bird-card-sync", "unexpected card paths")
@@ -32,17 +42,22 @@ def apply(action, bundle, public, helper):
         active = offline.current(flash, data)
         offline.require("bird_release="+active["release"] in Path("/proc/cmdline").read_text().split(),
                         "boot the selected release first")
+        offline.require(identify(Path("/"), data) == original, "prefix changed before staging")
         tools["remount_flash"](True)
         try:
             card.make_writable()
             offline.install(flash, data, bundle, public, accept=action=="accept")
         finally:
             offline.require(tools["protect_flash"](), "reboot required for read-only flash")
+            offline.require(identify(Path("/"), data) == original, "prefix changed during update")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["install", "accept"])
+    parser.add_argument("--loader", choices=offline.LOADERS, default=offline.CONTROL)
     for field in ("bundle", "public", "helper"):
         parser.add_argument(field, type=Path)
-    apply(**vars(parser.parse_args()))
+    args = vars(parser.parse_args())
+    offline.CONTRACT["bootloader"] = args.pop("loader")
+    apply(**args)

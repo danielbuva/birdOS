@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Signed update rehearsal for layout A. Only operates on offline directory pairs."""
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -20,6 +21,44 @@ CONTRACT = dict(schema="bird-offline-v1", model="anbernic,rg34xx-sp", soc="H700"
 SELECTOR = "extlinux/extlinux.conf"
 SYSTEM = "ROCKNIX-SYSTEM"
 SCRATCH = ".bird-write"
+# Local trials only. The operator, not a bundle, selects the installed loader.
+CONTROL = CONTRACT["bootloader"]
+LOADERS = {
+    CONTROL: 17_563_981,
+    "7b7ddd64b450d6122ea498cefa932887b75fab73a80a3f52cb496a8f8290b582": 62 << 20,
+    "c87e6cbd76cc3ce7e5abc0c02723b057912cd71cb7c80c19725c762f150d25a2": 62 << 20,
+    "250f2996c801ab470a0b7c45c35d0f2ec8cbbfc83b908ee17d724af33afbb3cd": 62 << 20,
+}
+FULL_SHA = "5b3c58214717e545173cd00cc2e0d048a8a0b7bc949790a01d5296d3a48af83a"
+PRESCAN = "658d99c83c42772b557366eb6deec34250d0a065d99822151c060f44038d050c"
+SLAB = "d47d5a74235153449a94c18aeac5894cb87bcfec5ccb3bdc4e496e025dc480c3"
+HDMI_OFF = "e6458c1fc25cfeeeab3d496443df647b44fad8179175b5a198a5b6e1a49397a2"
+BOARD_DTB = "f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31"
+PAIRINGS = {(PRESCAN, HDMI_OFF, FULL_SHA), (PRESCAN, HDMI_OFF, SPLIT_SHA),
+            (SLAB, BOARD_DTB, FULL_SHA)}
+REQUIRED_INPUTS = set("""KERNEL dtb.img ROCKNIX-SYSTEM ROCKNIX-STORAGE usr/bin/autostart
+initramfs/init rocknix-singleadc-joypad.ko initramfs/busybox PortMaster.zip PortMaster/pugwash
+PortMaster/PortMaster.sh PortMaster/mod_ROCKNIX.txt PortMaster/funcs.txt PortMaster/harbourmaster""".split())
+
+
+def compatible(files, managed, loader):
+    require(loader in LOADERS, "unsupported loader, check the reader maintenance procedure")
+    size, kernel = files["KERNEL"]
+    require(0 < size <= LOADERS[loader], "kernel exceeds installed loader limit")
+    require((kernel, files["dtb.img"][1], managed[SYSTEM][1]) in PAIRINGS,
+            "unverified kernel, DTB or SYSTEM for this loader, use a matched OS build")
+    # Even the smallest map leaves more space above ramdisk_addr_r
+    # than the entire boot volume. Account separately for live FAT space.
+    require(0 < files["bird-initramfs.cpio.gz"][0] <= 128 << 20,
+            "invalid initramfs length")
+    require(0 < files[SELECTOR][0] < 0x100000, "selector exceeds PXE window")
+
+
+def bundle_entries(bundle, signed):
+    names = {"boot", "runtime"}
+    if signed:
+        names.update(("update.json", "update.sig"))
+    require({p.name for p in bundle.iterdir()} == names, "unexpected bundle member")
 
 
 def require(condition, reason):
@@ -82,14 +121,36 @@ def validate(boot, runtime, *, slot=None):
     require([r for r in rows if r[0] == "release"] == [["release", release]]
             and rows[0] == ["schema", "bird-deploy-v1"], "manifest release")
     expected = {}
+    inputs = set()
     for r in rows:
+        if r[0] == "input":
+            require(len(r) == 6 and r[1] not in inputs and re.fullmatch("[0-7]{3}", r[2])
+                    and re.fullmatch("[0-9]+", r[3]) and re.fullmatch("[0-9a-f]{64}", r[4])
+                    and r[5], "invalid manifest input")
+            inputs.add(r[1])
         if r[0] == "file":
             require(len(r) == 5 and r[1] not in expected, "duplicate payload")
             expected[r[1]] = [int(r[3]), r[4]]
+    # The trial kernels use just one of post-flash.sh's optional authorities.
+    require(inputs in (REQUIRED_INPUTS, REQUIRED_INPUTS | {"source-kernel-trim1-lz4.tsv"}),
+            "manifest inputs incompatible with boot hook")
     require({"KERNEL", "dtb.img", "bird-initramfs.cpio.gz", "post-flash.sh", "mount-storage.sh",
              "bird/bird-launcher", "bird/bird-device-contract.tsv", SELECTOR} <= expected.keys()
             and expected == {k:v for k,v in files.items() if k not in (manifest, ".complete")},
             "payload inventory mismatch")
+    for name in files:
+        require(name in {manifest, ".complete", "KERNEL", "dtb.img", "bird-initramfs.cpio.gz",
+                         "post-flash.sh", "mount-storage.sh", "SYSTEM", SELECTOR}
+                or name.startswith("bird/"), "unexpected boot member")
+        with (boot/name).open("rb") as src:
+            require(src.read(12)[4:] != b"eGON.BT0", "bootloader in OS payload")
+    compatible(files, managed, CONTRACT["bootloader"])
+    with gzip.open(boot/"bird-initramfs.cpio.gz") as src:
+        overlay = src.read((16 << 20) + 1)
+    require(len(overlay) <= 16 << 20 and
+            overlay.count(f"BIRD_LOADER_RELEASE={release}\n".encode()) == 1 and
+            f"RELEASE_ID={release}" in regular(boot/"bird/supervisor.sh").read_text().splitlines(),
+            "wrong initramfs or supervisor release binding")
     for name, artifact in (("KERNEL", files["KERNEL"]), ("dtb.img", files["dtb.img"]),
                            (SYSTEM, managed[SYSTEM])):
         declared = [[int(r[3]), r[4]] for r in rows if r[:2] == ["input", name]]
@@ -159,6 +220,7 @@ def encode(obj):
 
 
 def sign(flash, data, bundle, key):
+    bundle_entries(bundle, False)
     old = current(flash, data)
     new = validate(bundle/"boot", bundle/"runtime")
     require(old["release"] != new["release"], "release ID reused")
@@ -170,6 +232,7 @@ def sign(flash, data, bundle, key):
 
 
 def verify(bundle, public):
+    bundle_entries(bundle, True)
     body = regular(bundle/"update.json").read_bytes()
     subprocess.run(["openssl", "dgst", "-sha256", "-verify", public,
                     "-signature", regular(bundle/"update.sig")], input=body,
@@ -330,10 +393,13 @@ def repair(flash, data, bundle, public, release):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["sign", "install", "accept", "repair"])
+    parser.add_argument("--loader", choices=LOADERS, default=CONTROL,
+                        help="independently verified trial loader SHA-256")
     parser.add_argument("--release", help="explicit signed release for external repair")
     for field in ("flash", "data", "bundle", "key"):
         parser.add_argument(field, type=Path)
     a = parser.parse_args()
+    CONTRACT["bootloader"] = a.loader
     if (a.action == "repair") != bool(a.release):
         parser.error("only repair requires --release")
     if a.action == "sign":
