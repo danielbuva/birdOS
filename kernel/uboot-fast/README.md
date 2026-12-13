@@ -89,7 +89,7 @@ has a separate exact digest and selector. The guest
 checks a canary and every output byte before Linux. It substitutes the
 test frame for the placement exercise and separately checks the unmodified
 release inventory. It bypasses actual SD reads, SPL, BL31, U-Boot startup
-and board peripherals. The wide build booted the exact
+and board peripherals. Wide and inline booted the exact
 signed slab fixture on 2 GiB B with Card C. The board map and launcher
 input matched. See the [physical check](../../docs/OFFLINE_UPDATE.md#diagnostic-limit-image).
 A padded fixture cannot establish the performance or memory demands of

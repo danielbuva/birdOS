@@ -320,3 +320,12 @@ to 116,327 KiB. Single outbound and return input/usable/storage/app
 times were 214/216/663/5260 and 196/198/650/5380 ms from Linux.
 The ARM counter offsets were 4124.21 and 1811.31 ms. These checks
 used a synthetic kernel and do not estimate normal boot performance.
+
+B with the combined inline loader repeated the same signed test with
+a separately bound edge. The same size, reserved ranges, ramdisk,
+memory total, free BIRD space and input ownership matched. The
+32 MiB memory pass and return checks succeeded again with the
+inline prefix unchanged. Outbound and return input/usable/storage/app
+were 212/214/689/5330 and 202/204/666/5310 ms. Offsets were
+4128.37 and 1441.64 ms. The diagnostic uses raw LZ4 blocks and
+does not exercise the normal kernel's match-copy workload.
