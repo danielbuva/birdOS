@@ -285,3 +285,19 @@ interchanged. Use the signed reverse install and verify packs1 before
 retiring size or restoring the control loader. The reader comparison
 requires a normal OS that supports both loaders. Never restore the
 smaller-limit control while size is selected.
+
+The diagnostic and original packs1 release coexisted in a disposable
+128 MiB FAT32 image, using 154,616 of 258,078 clusters of 512 bytes.
+Linux mtools truncated the active selector to 45 bytes. The selected
+release check rejected the damage even though FAT fsck passed. Signed
+repair of the extracted tree for v6.23-size, followed by mtools
+writeback and a fresh extraction, matched all 161 files. FAT fsck,
+the short-name checker and the reverse install on the extracted trees
+passed. This does not establish recovery from torn allocation metadata.
+
+The exact-size slab frame and matching signed tree passed the linked
+decoder and storage tests on 512/1024/2048 MiB under wide, direct and
+inline. With the wide decoder, all three also ran the full SYSTEM
+Gambatte core in a private guest test with 192 MiB of tmpfs pressure.
+Each run produced 61 test frames and completed an in-memory state round
+trip. This isolated core check bypasses the frontend and physical I/O.
