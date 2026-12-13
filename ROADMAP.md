@@ -3785,12 +3785,24 @@ These intervals describe within-block scatter. They exclude between-run
 effects such as removing power or reseating the card. Keep all three
 experimental. After reader restoration the single outlier was storage
 at 672 ms. The two control medians differed by 0.44 ms. Inline was
-324.47–324.91 ms faster across the two comparisons. The cause of the
-wide-only regression still needs isolation. No externally timed cold
-start or repeatable memory benefit is established. A separate
+324.47–324.91 ms faster across the two comparisons. No externally
+timed cold start or repeatable memory benefit is established. A separate
 [closed-lid game check](kernel/uboot-fast/README.md#closed-lid-checks-on-the-live-probe-builds)
 on restored control had one unexpected restart after return. All
-three filesystems and original data verified. Isolate that failure.
+three filesystems and original data verified. With kernel events streamed
+to the Mac, B passed three idle wake cycles. B and C each passed delayed
+and immediate resuspend after a game on their own cards. The cause on
+B with Card C remains open.
+
+[Isolated decoder tests](kernel/uboot-fast/README.md#separating-decoder-layout-from-the-limit)
+on B at 480 MHz found less than 0.13 ms difference between limit pairs
+on the same code. Shifting wide code by four bytes saved 74.71 ms.
+Inline varied by less than 1 ms across eight placements. Recheck
+alignment in instrumented builds before interpreting stage times.
+These Linux CPU times cannot establish a boot gain. The
+[signed interruption tests](docs/OFFLINE_UPDATE.md#two-kernel-builds-on-layout-a)
+passed 48 worker exits including 16 during selector repair. Actual power
+loss and physical selector repair remain open.
 
 The current kernel used about 382.2M guest decoder instructions on
 control versus 45.7M inline. Direct placement removed a 17,637,384-byte

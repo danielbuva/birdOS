@@ -113,6 +113,67 @@ but reads 43,784 extra bytes. The aligned block reduces both costs on
 wide. Keep level 9 pending hardware timing. Encoding and trimming can
 ship in a later matched OS update without changing the loader.
 
+### Separating decoder layout from the limit
+
+Wide added 44.85 ms to the warm control on B despite a nearly identical
+guest instruction count. The two builds also moved the linked decoder
+and its copy routines. [bench-decoder.py](bench-decoder.py) extracts the
+code and constants from the four exact FIT payloads to test these effects
+independently in Linux. Keep the test outside the installed OS and loader.
+
+From the repository root, use the headroom and prescan directories above.
+The host needs Clang and ld.lld.
+
+```sh
+python3 -B kernel/uboot-fast/bench-decoder.py prepare "$out" "$image/KERNEL.lz4" "$out-bench" >"$out-bench.sha256"
+```
+
+On the verified test unit, use a fresh readable directory in /run.
+Copy the three outputs there and name the host checksum file
+`checksums.sha256`. Check them before execution. Use the closed-lid
+powersave state with one core at 480 MHz.
+
+```sh
+sha256sum -c checksums.sha256 &&
+python3 -B bench.py measure limits 5 &&
+python3 -B bench.py measure layout 2
+```
+
+Columns are round, build, code shift in bytes, input ceiling in bytes,
+CPU kHz, decoder CPU ns and copy CPU ns. Zero means copy excluded.
+Round 0 warms the buffers. Each pair then runs in reverse and forward
+order. Every iteration checks frequency at both ends of the timing
+window and hashes the resulting 17,637,384-byte Image. The host pins
+the prescan frame.
+
+On B with Card B, median process time in ms with range, ten samples
+per cell. The two arguments vary together as in the two builds
+(17,563,981 input with 10× output, or 62 MiB for both). Crossed
+arguments are for this verified frame in separate buffers only.
+
+| Linked code | Control arguments | Wide arguments | Median copy with native arguments |
+|---|---:|---:|---:|
+| Control | 790.53 (790.22–790.67) | 790.47 (790.29–790.78) | 23.01 |
+| Wide | 868.04 (867.84–868.14) | 867.92 (867.67–868.08) | 21.87 |
+| Direct | — | 868.32 (868.13–868.57) | omitted |
+| Inline | — | 114.59 (114.40–114.73) | omitted |
+
+Move only the instruction range containing the decoder and helpers.
+Keep constants, relative calls, buffers and wide arguments fixed. Four
+measured rounds per position, all outputs matched. At offsets 0/8/16/24
+the wide medians were 867.80–868.25 ms. At 4/12/20/28 they fell to
+793.07–793.40 ms. Inline spanned 113.82–114.73 ms across all eight.
+Code alignment explains most of the isolated decoder difference.
+The change in argument values shifted either median by less than
+0.13 ms. Check alignment again when adding instrumentation. These
+times exclude SD, firmware, actual U-Boot clocks and handoff. They
+cannot assign the entire warm boot difference to the decoder.
+
+In a separate ten-round userspace screen at the same frequency,
+level 12 with decode preference took 110.00 ms inline against 114.46
+for level 9. The aligned frame took 779.43 ms on control against 790.50.
+Include transfer time at the actual clock before changing encoding.
+
 ## One-copy candidate
 
 The accepted fixed-XOR U-Boot loads the compressed kernel at `0x40080000`,
@@ -642,9 +703,13 @@ at least another 16 s. No warning or panic appeared in the streams.
 | B with B | full | 2646.50 | 587.22 | 324 / 0 | 198 / 200 |
 | C with C | packs1 | 2585.37 | 583.42 | 343 / 1 | 204 / 206 |
 
+Repeated once per pair without the 20 s pause. Read back the prefix
+as the cores parked. B and C returned in 588.59 and 542.76 ms, with
+336/0 and 339/1 frames pushed/dropped. Neither restarted unexpectedly.
+Cleanup reboots reached input/usable in 201/203 and 204/206 ms.
 Both returned to the previous selection with input ownership. Requested
 reboots released the test mounts. The original data and prefixes matched.
-These single checks leave the cause open. The failed B with C run used
-the provider directly and resuspended immediately. Next compare the same
+These checks leave the cause open. The failed B with C run used
+the provider directly and resuspended immediately. Next compare that
 pair under observation, separating the idle delay and wrapper choice.
 Keep the reader available. A USB stream can miss a final panic on reset.

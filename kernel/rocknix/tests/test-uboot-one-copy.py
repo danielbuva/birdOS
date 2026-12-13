@@ -13,6 +13,7 @@ one_copy = import_module("build-one-copy")
 direct = import_module("assemble-direct")
 guest = import_module("check-release-boot")
 fixture = import_module("limit-fixture")
+bench = import_module("bench-decoder")
 import headroom
 
 TEMP = 0x44000000
@@ -110,6 +111,36 @@ class OneCopyTest(unittest.TestCase):
             [(index, bytes([a]), bytes([b])) for index, (a, b) in enumerate(zip(base, candidate)) if a != b],
             [(0x456A6, b"0", b"2"), (0x456A7, b"8", b"0")],
         )
+
+
+class DecoderBenchTest(unittest.TestCase):
+    def test_offsets_are_only_for_the_exact_loader(self):
+        self.assertEqual(set(bench.OFFSETS), set(headroom.DIGESTS))
+        for mode in bench.OFFSETS:
+            with self.assertRaisesRegex(ValueError, "firmware"):
+                bench.proper(mode, bytes(411977))
+
+    def test_shifts_preserve_calls_and_keep_constants_fixed(self):
+        code = (bytes(range(251)) * 1200)[:292168]
+        for mode, shift, limit in bench.cases("layout"):
+            self.assertEqual(limit, headroom.WINDOW)
+            part = bench.layout(code, shift)
+            self.assertEqual(part[shift:shift + 0x4000], code[0x2c000:0x30000])
+            self.assertEqual(part[0x5000:], code[0x31000:0x35000])
+            entry = bench.OFFSETS[mode][0] - 0x2c000 + shift
+            self.assertEqual(entry // 4096, 0)
+        for shift in (-4, 2, 32):
+            with self.assertRaises(ValueError):
+                bench.layout(code, shift)
+        with self.assertRaises(ValueError):
+            bench.layout(code[:-1], 0)
+
+    def test_limit_comparison_holds_code_location_fixed(self):
+        limits = bench.cases("limits")
+        self.assertEqual(len(limits), 6)
+        for mode in ("control", "wide"):
+            for limit in (BOUND, headroom.WINDOW):
+                self.assertIn((mode, 0, limit), limits)
 
 
 class DirectLz4Test(unittest.TestCase):
