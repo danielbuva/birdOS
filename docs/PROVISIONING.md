@@ -159,9 +159,11 @@ helper succeed. Holding that pair through an orderly reboot produced
 the blue screen and a whole-card USB export. The Mac reverified the
 signed OS and user files and ejected the whole disk. B automatically
 rebooted to the original release with matching prefix, evdev ownership
-and a clean FAT short-name check. This proves held recovery on reboot.
-Repeat from full power-off with the confirmed pair. These checks do
-not cover power loss during a write.
+and a clean FAT short-name check. A then started from full power-off
+with Card C and the confirmed shoulder pair. It entered blue-screen recovery, exported Card C with
+the original signed installation and user data intact, and rebooted
+after whole-disk eject. These checks do not cover power loss during
+a write.
 
 Never reuse a disk number. Verify the live
 CID on the handheld, separately identify the reader and spare, compare
@@ -171,3 +173,36 @@ outside the intended image, the selected OS and owner data both ways.
 Only consider maintenance for a serious boot or hardware defect or a
 repeatable gain unavailable through an ordinary update. Explain the
 risk of an unbootable card and the reader recovery requirement first.
+
+### Card C transfer and return to matching installations
+
+The restored card ran packs1 on the following route. These are single
+samples in ms. The first A sample is the automatic reboot after cold
+USB recovery. The remaining samples are ordinary starts. Offset is
+the ARM counter minus Linux time. The other columns start at Linux.
+None measures a physical button press.
+
+| Board | Offset | Input | Usable | Storage | App |
+|---|---:|---:|---:|---:|---:|
+| B after reader | 1860.47 | 205 | 206 | 650 | 5580 |
+| A after USB eject | 1834.25 | 199 | 201 | 646 | 5560 |
+| C | 1842.95 | 205 | 206 | 660 | 5560 |
+| A | 1849.17 | 205 | 207 | 652 | 5580 |
+| B | 1858.29 | 200 | 202 | 647 | 5440 |
+| C | 1810.37 | 204 | 206 | 646 | 5560 |
+
+The board identity was verified separately from Card C on every
+visit. All reported the same controller geometry, Linux RAM, panel,
+input devices, codec and SDIO ID. The RAM record test used the live
+chip identity in memory only. The card kept its exact prefix, OS
+files, game, auto-state, Favorites, recent entry, save profile and
+charge policy. The first return to C required a USB reconnection.
+The comparisons establish no cross-unit calibration reuse.
+
+Finally all three original pairs answered on their own USB slots.
+Each matched its saved 16 MiB prefix, kernel, DTB, overlay and manifest.
+All three passed the FAT short-name check, had working launcher input
+descriptors, Wi-Fi down and the 70% charge policy active. A and B
+retained full, C retained packs1. The charge policy runs under birdOS.
+Battery levels above the threshold were observed following time away
+from the running OS. Unplug powered-off units to avoid charging them.
