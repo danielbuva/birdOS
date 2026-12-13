@@ -230,7 +230,7 @@ def sign(flash, data, bundle, key):
     bundle_entries(bundle, False)
     old = current(flash, data)
     new = validate(bundle/"boot", bundle/"runtime")
-    require(old["release"] != new["release"], "release ID reused")
+    require(old["release"].lower() != new["release"].lower(), "release ID reused")
     body = encode(dict(contract=CONTRACT, base=old, target=new))
     signature = subprocess.check_output(["openssl", "dgst", "-sha256", "-sign", key], input=body)
     for name, buf in (("update.json", body), ("update.sig", signature)):
@@ -238,14 +238,24 @@ def sign(flash, data, bundle, key):
             f.write(buf)
 
 
-def verify(bundle, public):
-    bundle_entries(bundle, True)
+def signed_transition(bundle, public):
+    # Recovery needs the signed inventory even if the download was lost.
+    for name, limit in (("update.json", 1 << 20), ("update.sig", 8192)):
+        require(0 < regular(bundle/name).stat().st_size <= limit, "invalid update metadata size")
     body = regular(bundle/"update.json").read_bytes()
     subprocess.run(["openssl", "dgst", "-sha256", "-verify", public,
                     "-signature", regular(bundle/"update.sig")], input=body,
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     meta = json.loads(body)
     require(meta["contract"] == CONTRACT and body == encode(meta), "incompatible update")
+    require(release_id(meta["base"]["release"]).lower() !=
+            release_id(meta["target"]["release"]).lower(), "same release")
+    return meta
+
+
+def verify(bundle, public):
+    bundle_entries(bundle, True)
+    meta = signed_transition(bundle, public)
     require(validate(bundle/"boot", bundle/"runtime") == meta["target"], "altered bundle")
     return meta
 
@@ -324,11 +334,17 @@ def stage(source, dest, files, checkpoint):
     sync_dir(dest.parent)
 
 
-def retire(root, files, checkpoint):
+def retirement_files(root, files):
     if not os.path.lexists(root):
-        return
+        return None
     present = inventory(root)
     require(all(files.get(k) == v for k, v in present.items()), "changed retirement candidate")
+    return present
+
+
+def retire(root, present, checkpoint):
+    if present is None:
+        return
     for name in present:
         (root/name).unlink()
         checkpoint("cleanup")
@@ -343,11 +359,13 @@ def install(flash, data, bundle, public, *, accept=False, checkpoint=lambda step
     meta = verify(bundle, public)
     old, new = meta["base"], meta["target"]
     active = current(flash, data)
-    require(old["release"].lower() != new["release"].lower(), "same release")
     if accept:
         require(active == new, "new release not active")
-        for root, key in zip(paths(flash, data, old["release"]), ("boot", "runtime")):
-            retire(root, old[key], checkpoint)
+        # Check both filesystems before dismantling either half of the base.
+        roots = paths(flash, data, old["release"])
+        plan = [retirement_files(root, old[key]) for root, key in zip(roots, ("boot", "runtime"))]
+        for root, present in zip(roots, plan):
+            retire(root, present, checkpoint)
         return
     if active == new:
         return
@@ -369,10 +387,26 @@ def install(flash, data, bundle, public, *, accept=False, checkpoint=lambda step
     require(current(flash, data) == new, "activation failed")
 
 
+def revert(flash, data, bundle, public):
+    """Reader only. Undo this exact activation before acceptance, without deleting either OS."""
+    check_layout(flash, data)
+    meta = signed_transition(bundle, public)
+    base, target = meta["base"], meta["target"]
+    boot, runtime = paths(flash, data, base["release"])
+    require(validate(boot, runtime) == base, "damaged recovery base")
+    selector = flash/SELECTOR
+    active = record(selector)
+    if active == base["boot"][SELECTOR]:
+        return
+    require(active == target["boot"][SELECTOR], "expected signed target selector")
+    publish(boot/SELECTOR, selector, base["boot"][SELECTOR], selector.parent/SCRATCH)
+    require(current(flash, data) == base, "reversion failed")
+
+
 def repair(flash, data, bundle, public, release):
     """External A repair only. No release inference, fallback or dev recovery."""
     check_layout(flash, data)
-    meta = verify(bundle, public)
+    meta = signed_transition(bundle, public)
     choices = [meta[k] for k in ("base", "target") if meta[k]["release"] == release]
     require(len(choices) == 1, "specify one signed release")
     expected = choices[0]
@@ -399,7 +433,7 @@ def repair(flash, data, bundle, public, release):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["sign", "install", "accept", "repair"])
+    parser.add_argument("action", choices=["sign", "install", "accept", "repair", "revert"])
     parser.add_argument("--loader", choices=LOADERS, default=CONTROL,
                         help="independently verified trial loader SHA-256")
     parser.add_argument("--release", help="explicit signed release for external repair")
@@ -417,7 +451,9 @@ if __name__ == "__main__":
     else:
         if sys.platform == "darwin" and (a.flash.is_mount() or str(a.flash.resolve()).startswith("/Volumes/")):
             parser.error("use disposable directories on macOS, never write BIRD with macOS FAT")
-        if a.action == "repair":
+        if a.action == "revert":
+            revert(a.flash, a.data, a.bundle, a.key)
+        elif a.action == "repair":
             repair(a.flash, a.data, a.bundle, a.key, a.release)
         else:
             install(a.flash, a.data, a.bundle, a.key, accept=a.action=="accept")

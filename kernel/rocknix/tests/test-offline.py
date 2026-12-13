@@ -267,6 +267,43 @@ class Update(unittest.TestCase):
             u.install(*self.args, accept=True)
         self.assertEqual(self.base, u.current(self.flash, self.data))
 
+    def test_recover_unbootable_target_with_only_signed_metadata(self):
+        u.install(*self.args)
+        for name in ("boot", "runtime"):
+            shutil.rmtree(self.bundle/name)
+        target, runtime = u.paths(self.flash, self.data, "v2")
+        (target/"KERNEL").unlink()
+        (runtime/u.SYSTEM).write_bytes(b"damaged")
+        selector = self.flash/u.SELECTOR
+        active = selector.read_bytes()
+        selector.write_bytes(b"other")
+        self.assertRaisesRegex(ValueError, "signed target", u.revert, *self.args)
+        self.assertEqual(selector.read_bytes(), b"other")
+        selector.write_bytes(active)
+        with self.assertRaises(InterruptedError), patch.object(u, "sync_dir", side_effect=InterruptedError):
+            u.revert(*self.args)
+        u.revert(*self.args)
+        self.assertEqual(u.current(self.flash, self.data), self.base)
+        self.assertEqual((runtime/u.SYSTEM).read_bytes(), b"damaged")
+        selector.unlink()
+        u.repair(*self.args, "v1")
+        self.assertEqual(u.current(self.flash, self.data), self.base)
+
+    def test_revert_requires_signed_intact_base(self):
+        u.install(*self.args)
+        selector = (self.flash/u.SELECTOR).read_bytes()
+        sig = self.bundle/"update.sig"
+        saved = sig.read_bytes()
+        sig.write_bytes(saved[::-1])
+        self.assertRaises(subprocess.CalledProcessError, u.revert, *self.args)
+        sig.write_bytes(saved)
+        old, runtime = u.paths(self.flash, self.data, "v1")
+        (runtime/u.SYSTEM).write_bytes(b"changed")
+        self.assertRaises(ValueError, u.revert, *self.args)
+        self.assertRaises(ValueError, u.install, *self.args, accept=True)
+        self.assertEqual(u.inventory(old), self.base["boot"])
+        self.assertEqual((self.flash/u.SELECTOR).read_bytes(), selector)
+
     def test_explicit_repair(self):
         selector = self.flash/u.SELECTOR
         selector.unlink()

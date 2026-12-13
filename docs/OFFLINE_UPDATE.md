@@ -167,6 +167,29 @@ extracted tree and Linux writeback restored all 89 files byte for byte.
 FAT fsck, the short-name checker and the complete signed base inventory
 passed on readback. This tests file damage, not physical write tearing.
 
+### Returning from a failed first boot
+
+An intact selector can still point to an OS that cannot start. Before
+acceptance, on a checked Linux reader with exclusive access, use the
+outbound transition to select its exact base again. Verify the card,
+loader, backup and shared state compatibility first. Keep a separate
+copy of update.json and update.sig with access to the trusted public
+key. Both repair and revert work with just these two signed inventory
+files when the payload download is gone.
+
+```sh
+python3 kernel/rocknix/provision/offline.py revert FLASH DATA BUNDLE TRUSTED_PUBLIC
+```
+
+Revert requires the exact signed target selector or an already selected
+base. It verifies every installed base file and replaces only the selector.
+Use explicit repair for a missing or torn selector. Neither path deletes
+the failed target, rolls back saves or restores a retired base. Check the
+restored boot and diagnose the failure before another install. Acceptance
+checks both retirement trees for changes before deleting from either one.
+The start of retirement ends the recovery window. This limited exception
+to single-release operation adds no startup check or automatic retry.
+
 ## Two kernel builds on layout A
 
 The earlier signed change replaced SYSTEM while keeping one kernel.

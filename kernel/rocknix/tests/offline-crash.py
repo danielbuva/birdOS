@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
 import offline as u
 
 
-def worker(args, contract, stop, repair_release):
+def worker(args, contract, stop, action, release):
     u.CONTRACT.update(contract)
     flash, data, edge, _ = args
     replace = os.replace
@@ -44,8 +44,10 @@ def worker(args, contract, stop, repair_release):
 
     with patch.object(shutil, "copyfileobj", partial), patch.object(os, "replace", activate), \
             patch.object(Path, "unlink", remove):
-        if repair_release is not None:
-            u.repair(*args, repair_release)
+        if action == "revert":
+            u.revert(*args)
+        elif action == "repair":
+            u.repair(*args, release)
         else:
             u.install(*args, accept=stop.endswith("cleanup"))
 
@@ -80,24 +82,25 @@ def exercise(root, bundles, public):
             state.seek(1082)
             u.require(state.read(8) == b"settings", "settings changed")
 
-    def stop(edge, point, active, scratch=None, *, repair=False):
-        release = active["release"] if repair else None
+    def stop(edge, point, active, scratch=None, *, action="install"):
+        release = active["release"]
         proc = multiprocessing.get_context("spawn").Process(
-            target=worker, args=((flash, data, edge, public), u.CONTRACT, point, release))
+            target=worker, args=((flash, data, edge, public), u.CONTRACT, point, action, release))
         proc.start()
         proc.join()
         u.require(proc.exitcode == 91, f"missed interruption at {point}")
         if scratch is not None:
-            source = edge/("runtime" if point == u.SYSTEM else "boot")/point
+            source = boot/u.SELECTOR if action == "revert" else (
+                edge/("runtime" if point == u.SYSTEM else "boot")/point)
             with source.open("rb") as src:
                 fragment = src.read(min(1 << 20, source.stat().st_size // 2))
             u.require(fragment and scratch.read_bytes() == fragment, "wrong partial file")
-        if repair and point == u.SELECTOR:
+        if action == "repair" and point == u.SELECTOR:
             u.require(not os.path.lexists(flash/u.SELECTOR), "published a partial selector")
             u.require(u.validate(*u.paths(flash, data, release)) == active, "repair changed target")
         else:
             check(active)
-        print(edge.name, "repair" if repair else "install", point, active["release"], flush=True)
+        print(edge.name, action, point, active["release"], flush=True)
 
     check(original)
     new_boot, new_runtime = u.paths(flash, data, trial["release"])
@@ -112,11 +115,18 @@ def exercise(root, bundles, public):
         # clearing scratch between attempts, then repeat the signed repair.
         saved = u.inventory(flash), u.inventory(data)
         (flash/u.SELECTOR).unlink()
-        stop(edge, u.SELECTOR, new, flash/"extlinux"/u.SCRATCH, repair=True)
-        stop(edge, "rename", new, repair=True)
+        stop(edge, u.SELECTOR, new, flash/"extlinux"/u.SCRATCH, action="repair")
+        stop(edge, "rename", new, action="repair")
         u.repair(flash, data, edge, public, new["release"])
         check(new)
         u.require(saved == (u.inventory(flash), u.inventory(data)), "repair changed files")
+        if edge == outgoing:
+            stop(edge, u.SELECTOR, trial, flash/"extlinux"/u.SCRATCH, action="revert")
+            stop(edge, "rename", original, action="revert")
+            u.revert(flash, data, edge, public)
+            check(original)
+            u.install(flash, data, edge, public)
+            check(trial)
     stop(returning, "boot cleanup", original)
     stop(returning, "runtime cleanup", original)
     u.install(flash, data, returning, public, accept=True)
@@ -137,4 +147,4 @@ if __name__ == "__main__":
         u.CONTRACT["boundary_trial"] = True
     with tempfile.TemporaryDirectory() as tmp:
         exercise(Path(tmp), args.bundles, args.public)
-    print("ok - restored exact original file inventory after twelve worker exits")
+    print("ok - restored exact original file inventory after fourteen worker exits")
