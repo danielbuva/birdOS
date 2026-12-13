@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
 import offline as u
 
 
-def worker(args, contract, stop):
+def worker(args, contract, stop, repair_release):
     u.CONTRACT.update(contract)
     flash, data, edge, _ = args
     replace = os.replace
@@ -44,7 +44,10 @@ def worker(args, contract, stop):
 
     with patch.object(shutil, "copyfileobj", partial), patch.object(os, "replace", activate), \
             patch.object(Path, "unlink", remove):
-        u.install(*args, accept=stop.endswith("cleanup"))
+        if repair_release is not None:
+            u.repair(*args, repair_release)
+        else:
+            u.install(*args, accept=stop.endswith("cleanup"))
 
 
 def exercise(root, bundles, public):
@@ -77,9 +80,10 @@ def exercise(root, bundles, public):
             state.seek(1082)
             u.require(state.read(8) == b"settings", "settings changed")
 
-    def stop(edge, point, active, scratch=None):
+    def stop(edge, point, active, scratch=None, *, repair=False):
+        release = active["release"] if repair else None
         proc = multiprocessing.get_context("spawn").Process(
-            target=worker, args=((flash, data, edge, public), u.CONTRACT, point))
+            target=worker, args=((flash, data, edge, public), u.CONTRACT, point, release))
         proc.start()
         proc.join()
         u.require(proc.exitcode == 91, f"missed interruption at {point}")
@@ -88,8 +92,12 @@ def exercise(root, bundles, public):
             with source.open("rb") as src:
                 fragment = src.read(min(1 << 20, source.stat().st_size // 2))
             u.require(fragment and scratch.read_bytes() == fragment, "wrong partial file")
-        check(active)
-        print(edge.name, point, "active", active["release"], flush=True)
+        if repair and point == u.SELECTOR:
+            u.require(not os.path.lexists(flash/u.SELECTOR), "published a partial selector")
+            u.require(u.validate(*u.paths(flash, data, release)) == active, "repair changed target")
+        else:
+            check(active)
+        print(edge.name, "repair" if repair else "install", point, active["release"], flush=True)
 
     check(original)
     new_boot, new_runtime = u.paths(flash, data, trial["release"])
@@ -100,6 +108,15 @@ def exercise(root, bundles, public):
         stop(edge, "rename", new)
         u.install(flash, data, edge, public)
         check(new)
+        # Lose the selector on the private copy. Stop repair twice without
+        # clearing scratch between attempts, then repeat the signed repair.
+        saved = u.inventory(flash), u.inventory(data)
+        (flash/u.SELECTOR).unlink()
+        stop(edge, u.SELECTOR, new, flash/"extlinux"/u.SCRATCH, repair=True)
+        stop(edge, "rename", new, repair=True)
+        u.repair(flash, data, edge, public, new["release"])
+        check(new)
+        u.require(saved == (u.inventory(flash), u.inventory(data)), "repair changed files")
     stop(returning, "boot cleanup", original)
     stop(returning, "runtime cleanup", original)
     u.install(flash, data, returning, public, accept=True)
@@ -120,4 +137,4 @@ if __name__ == "__main__":
         u.CONTRACT["boundary_trial"] = True
     with tempfile.TemporaryDirectory() as tmp:
         exercise(Path(tmp), args.bundles, args.public)
-    print("ok - restored exact original file inventory after eight worker exits")
+    print("ok - restored exact original file inventory after twelve worker exits")

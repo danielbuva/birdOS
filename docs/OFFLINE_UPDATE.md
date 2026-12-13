@@ -248,12 +248,19 @@ python3 kernel/rocknix/tests/offline-crash.py --loader "$loader" \
 The test stops workers without unwinding after partial SYSTEM and
 kernel writes, during both selector writes, immediately after each
 selector rename before directory sync, and on the first boot and
-runtime deletions during reverse cleanup. The harness checks the
-partial bytes, selected release, original trees and sample user data
-after each stop. Repeating installation and accepting only the return
-restored every original file hash on all four runs (control with slab,
-wide/direct/inline with size). These 32 process exits preserve host
-filesystem caches. Physical media power cuts remain untested.
+runtime deletions during reverse cleanup. After activation in each
+direction, the harness also removes the selector on the disposable
+copy. It interrupts signed repair after a partial copy and again
+after rename before directory sync. The partial attempt must leave
+the selector absent. The next repair reuses the same directory with
+its stale scratch file. A final idempotent repair must match the full
+pre-damage inventory.
+
+All four signed round trips (control with slab, wide/direct/inline
+with size) passed 12 stops each. The 32 installation and cleanup exits
+plus 16 repair exits preserved the original files, synthetic settings,
+save and Favorites after return. Process exit leaves filesystem caches
+intact. Physical media power cuts remain untested.
 
 On return BIRD had 116,327 KiB free. With 79 files including 1,944,332
 non-kernel bytes the installer could budget 102,625,524 bytes for one
