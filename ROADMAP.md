@@ -3709,15 +3709,16 @@ those four files removed. Repeat on the packaged image before promotion.
 
 Keep the [live-probe one-copy control](kernel/uboot-fast/README.md#layout-a-development-baseline-and-isolated-limits)
 `e739931c5f1e17724c46da492ae0a33fefc1347c01695aa09ccffbd4ec1775f7`
-for development. The earlier combined image failed on hardware. Test the
-larger bound separately before measuring placement and decoder changes.
+for development. The earlier combined image failed on hardware. Isolating
+the limit, placement and decoder changes yielded a faster warm candidate.
+Cold performance is unresolved.
 
 | Evidence | Result | Limit or next check |
 |---|---|---|
 | Three spares, matching TF1 pairs | All 2 GiB, 2,038,780 KiB Linux, 32 MiB memory pass each. Lid-closed Linux input/usable ms A 204/206, B 204/205, C 203/205. | Single boots on different media. B later dropped off USB. B returned on Card C with matching state and peripherals. Repeat transfer on A and the return route. |
-| Recovery and [ordinary updates](docs/OFFLINE_UPDATE.md#two-kernel-builds-on-layout-a) | Exact reader restore on C, 16 MiB matched, physical D-pad confirmed. Signed packs1 → slab → packs1 changed KERNEL, DTB, overlay and SYSTEM, preserved prefix and state. Usable 212/207 ms. | Same 7.0.11 ABI. Test actual different-loader reader change and restore, recovery chord, power cuts and physical selector repair. |
+| Recovery and [ordinary updates](docs/OFFLINE_UPDATE.md#two-kernel-builds-on-layout-a) | Exact reader restore on C, 16 MiB matched, physical D-pad confirmed. Signed packs1 → slab → packs1 changed KERNEL, DTB, overlay and SYSTEM, preserved prefix and state. Usable 212/207 ms. | Same 7.0.11 ABI. Reader change to wide passed. Verify restoration, recovery chord, power cuts and physical selector repair. |
 | [Separate RAM record](docs/PROVISIONING.md#live-probe-decision-for-the-three-spares) | Legacy MMC needs DRAM. SID and corruption checks passed in isolation. No writes to SPL. | Live detection and SD negotiation stay. Need bounded SRAM reader, training fallback and measured cold win. |
-| Kernel headroom | 10,209,151 bytes loaded, 17,563,981 screened. Two matching builds and 21 ARM checks across 512/1024/2048 MiB, including 65,011,712-byte synthetic frames on three candidates. | 62 MiB is a guest ceiling. Live FAT space and the exact approved OS pair also constrain updates. Smaller hardware and maximum-size physical boots remain untested. |
+| Kernel headroom | 10,209,151 bytes loaded, 17,563,981 screened. Two matching builds and 21 ARM checks across 512/1024/2048 MiB, including 65,011,712-byte synthetic frames on three candidates. | Wide booted the signed 62 MiB fixture on 2 GiB B and passed memory stress. Smaller devices remain simulated. Check live staging space and exact signed pairing. |
 
 Card C in B (primary) and C, packs1, USB powered, Wi-Fi down, 99–100%
 discharging under the 70% policy, lids closed. Twenty distinct warm
@@ -3758,6 +3759,31 @@ each board separate. Require a clear cold improvement or exclusion of
 meaningful cold regression, plus 20 warm boots each, memory, recovery,
 queued selection, cancellation, gameplay, return and shutdown checks.
 
+**Matched-card warm screens on B.** Card C, packs1, same protocol
+as above. Each row covers 20 distinct valid reboots, zero missed
+markers, failed units or autostart failures. Each loader change had
+a fresh Mac backup and a full prefix comparison before reboot. The
+reader change to wide required power removal. Direct and inline used
+the on-device lab procedure. Battery readings declined from 98% to
+95% across these blocks. Times in ms. Offset is ARM counter minus
+Linux. Input through app start at Linux. The last four columns
+describe counter to usable with the same bootstrap as above.
+
+| Build | Offset | Input | Usable | Storage | App | Median | p25–p75 | Range | Median 95% interval |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Wide 7b7ddd64 | 1811.66 | 202 | 204 | 648 | 5265 | 2016.07 | 2015.02–2016.62 | 2009.31–2018.16 | 2015.58–2016.59 |
+| Direct c87e6cbd | 1792.23 | 201 | 202.5 | 650 | 5255 | 1994.77 | 1993.36–1996.22 | 1989.18–1998.57 | 1993.96–1996.05 |
+| Inline 250f2996 | 1441.98 | 202 | 204 | 652.5 | 5255 | 1646.31 | 1645.19–1646.85 | 1641.86–1649.24 | 1645.58–1646.80 |
+
+Retained outliers for wide were input 196/198, usable 198/199 and
+counter to usable 2009.31/2010.57. Direct had none. Inline had offset
+1443.28, two input 198, two usable 200, storage 694 and counter to
+usable 1641.86/1642.23/1642.68. Wide was 44.85 ms slower than the
+first control, direct recovered 21.30 ms and inline another 348.46 ms.
+These intervals describe within-block scatter. They exclude between-run
+effects such as removing power or reseating the card. Keep all three
+experimental. Retest the control after reader restoration.
+
 The current kernel used about 382.2M guest decoder instructions on
 control versus 45.7M inline. Direct placement removed a 17,637,384-byte
 copy (13.23M guest instructions). The exact signed slab size fixture
@@ -3768,9 +3794,9 @@ its Gambatte pack, received 61 frames and 61 input polls, serialized and
 restored 26,858 bytes in memory, then unloaded on each map. This bypassed
 RetroArch, physical input and display. No game files are distributed.
 
-Prioritize direct placement and inline copies after the isolated bound
-check. Both require loader maintenance. Next time the SPL and BL31
-success messages while retaining diagnostics. The serial estimate is
+Prioritize cold A/A then paired control versus inline with the same
+card. Direct placement and inline copies both require loader maintenance.
+Next measure SPL and BL31 success logging while retaining diagnostics. The serial estimate is
 28.3 ms before overlap. Defer separate RAM caching until pre-training
 reads and recovery are proven. Kernel trimming, LZ4 encoding, matched
 DTB, overlay and SYSTEM changes can come through the OS path. Keep

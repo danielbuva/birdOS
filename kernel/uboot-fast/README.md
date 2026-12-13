@@ -578,3 +578,33 @@ Restore the saved area including the original record after the trial.
   screened one-copy and direct variants retain the original 17,563,981-byte
   compressed limit. The failed combined build and the new
   isolated limit trials are outside that hardware evidence.
+
+## Closed-lid checks on the live-probe builds
+
+For the [warm screen on B](../../ROADMAP.md#layout-a-bootloader-readiness-2026-12-12)
+the 62 MiB one-copy build isolated the limit change, direct omitted
+the final copy, and inline changed only decoder copy generation from
+direct. The original OS and kernel were selected for all speed tests.
+Do not use counter timings as power-button results.
+
+After the final warm boot, direct and inline each reported 2,038,780 KiB
+to Linux. Three bird-bench memory samples at 45/50/55 seconds on one
+boot per build gave summed PSS in KiB of 66389/66388/66476 and
+66462/66465/66538. Both had one core online and backlight power 4.
+The launcher's ARM runtime harness passed on both builds
+with simulated I/O, including queued launch, replacement and cancellation.
+A separate reboot after the checks took 718/738 ms from SSH acknowledgement
+to last USB reply. Neither time measures physical power loss.
+
+With the lid closed the normal sleep helper grabs input, so a first
+injected A press did nothing. On inline, a temporary wake through the
+existing helper allowed a real menu test with the physical lid still
+closed. Volatile copies covered save, auto-state and menu data. An
+injected A press to the first observed KMS framebuffer log took 2558 ms.
+RetroArch loaded the auto-state and reported 344 frames with zero drops.
+The exit helper to menu marker took 542 ms. The same selection and evdev
+ownership returned. A reboot released the open volatile state directory
+and the original hashes matched. These are single functional checks.
+The card's embedded catalog is empty until the card index loads.
+Physical pre-storage selection, cancellation and button-to-photon
+timing remain open.
