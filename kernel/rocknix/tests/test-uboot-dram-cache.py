@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 
+import ctypes as c
 import hashlib
 from importlib import import_module
 from pathlib import Path
 import struct
+import subprocess
 import sys
+import tempfile
 import unittest
+import zlib
 from unittest.mock import mock_open, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "uboot-fast"))
@@ -122,6 +126,74 @@ class DramCacheTest(unittest.TestCase):
             dram.assemble(control + fit, control, control)
         with self.assertRaisesRegex(ValueError, "invalid checksum"):
             dram.assemble(control + fit, control, spl(EMPTY)[:-1] + b"\xff")
+
+
+# Separate record experiment. No disk access or real training.
+SOURCE = Path(__file__).resolve().parents[2]/"uboot-fast/optional/dram-record.c"
+SID = (1, 2, 3, 4)
+GEOMETRY = (10, 15, 2, 1)
+U32 = c.c_uint32
+TRAIN = c.CFUNCTYPE(U32, U32, U32, U32, U32)
+
+
+def sector(geometry=GEOMETRY, sid=SID, version=1):
+    block = struct.pack("<8sI4I4B", b"BIRDRAM1", version, *sid, *geometry).ljust(508, b"\0")
+    return block + struct.pack("<I", zlib.crc32(block))
+
+
+class SeparateRecord(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        library = Path(tmp.name)/"gate.so"
+        subprocess.run(["clang", "-O2", "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC",
+                        SOURCE, "-o", library], check=True)
+        cls.gate = c.CDLL(str(library)).bird_try_record
+        cls.gate.restype = U32
+        cls.gate.argtypes = [c.c_char_p, c.c_ulong, c.POINTER(U32), TRAIN]
+
+    def attempt(self, block, expected=0, *, live=SID, measured=2048, trained=False):
+        calls = []
+        def train(*geometry):
+            calls.append(geometry)
+            return measured
+        actual = self.gate(block, len(block), (U32*4)(*live), TRAIN(train))
+        self.assertEqual(actual, expected)
+        self.assertEqual(calls, [tuple(block[28:32])] if trained else [])
+
+    def test_capacity_and_training(self):
+        for mib, geometry in ((512, (10, 14, 1, 1)), (1024, (10, 15, 1, 1)), (2048, GEOMETRY)):
+            block = sector(geometry)
+            self.attempt(block, mib, measured=mib, trained=True)
+            self.attempt(block, measured=0, trained=True)
+            self.attempt(block, measured=mib//2, trained=True)
+
+    def test_invalid_or_transferred(self):
+        for i in range(4):
+            live = list(SID)
+            live[i] ^= 0x80000000
+            self.attempt(sector(), live=live)
+        for sid in ((0,)*4, (0xffffffff,)*4):
+            self.attempt(sector(sid=sid), live=sid)
+        self.attempt(sector(version=2))
+        for geometry in ((7, 15, 2, 1), (10, 19, 2, 1), (10, 15, 0, 1),
+                         (10, 15, 2, 2), (10, 16, 2, 1), (10, 13, 1, 1)):
+            self.attempt(sector(geometry))
+
+    def test_corruption_and_interruption(self):
+        good = sector()
+        self.attempt(bytes(512))
+        self.attempt(good+b"x")
+        for n in range(512):
+            self.attempt(good[:n])
+            torn = good[:n] + b"\xff"*(512-n)
+            if torn != good:
+                self.attempt(torn)
+            for bit in range(8):
+                changed = bytearray(good)
+                changed[n] ^= 1 << bit
+                self.attempt(bytes(changed))
 
 
 if __name__ == "__main__":

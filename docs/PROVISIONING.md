@@ -105,3 +105,48 @@ button-to-photon time nor precise power-rail timing. Owner-key access,
 the save checksum, Favorite, recent path and volume survived.
 Physical recovery chords, damaged-media repair, mixed-unit transfers,
 power cuts, reset and keyless cold start remain hardware gates.
+
+## Live-probe decision for the three spares
+
+The old cache lived inside the SPL so it was accessible before DRAM.
+A torn write there can invalidate the only loader. Leave it empty and
+keep the one-copy live probe. In the pinned H700 source, board_init_f
+runs sunxi_board_init and sunxi_dram_init before the relocated SPL
+stack. The legacy SPL MMC loader initializes the card later. SPL_DM
+and SPL_MMC_TINY are off. The sunxi host array, mmc_devices and static
+device state rely on BSS at 0x4ff80000 in DRAM. Moving the existing call
+earlier cannot safely read a separate record. An SRAM-only reader would
+need bounded card operations, live renegotiation and a measured net gain.
+The PHY calibration waits also need bounded failure and controller reset
+before any fast path can promise fallback to full probing.
+
+[Separate record experiment](../kernel/uboot-fast/optional/dram-record.c)
+is freestanding test code only. It assigns no sector, installs no hook and
+has no writer. The 512-byte input contains a versioned board/training
+profile, four SID words, geometry and CRC32. A zero result requires
+full detection. The host checks all 4,096 one-bit errors, short and
+interrupted records, wrong units, invalid geometry, and simulated
+capacity and training failures. CRC only detects accidental damage.
+No actual SPL fallback, cold cache hit or power-cut safety is implied.
+
+A, B and C all reported 10 columns, 15 rows, two ranks and full width.
+The controller and boot memory bank agreed on 2 GiB, Linux exposed
+2,038,780 KiB, and each passed one 32 MiB memtester pass. The panel,
+input names, H616 audio and SDIO device 0xc821 matched. Each exercised
+the old SID record in RAM only. The separate C routine also ran in RAM
+on A and C using live controller and SID values with a simulated training
+callback. Never force a smaller geometry to simulate another model.
+
+The Mac reader restored the spare C's exact 1 MiB backup at byte 8192.
+After unmount, the MBR, entire 16 MiB prefix and clean DATA boot sector
+matched. The signed installation and state survived, USB returned and
+the owner confirmed D-pad navigation. This rehearsed restoration of
+identical bytes. A different loader and its restoration still need two
+verified reader operations. Never reuse a disk number. Verify the live
+CID on the handheld, separately identify the reader and spare, compare
+the entire expected prefix, unmount both volumes, and follow the
+[U-Boot procedure](../kernel/uboot-fast/README.md). Check every byte
+outside the intended image, the selected OS and owner data both ways.
+Only consider maintenance for a serious boot or hardware defect or a
+repeatable gain unavailable through an ordinary update. Explain the
+risk of an unbootable card and the reader recovery requirement first.
