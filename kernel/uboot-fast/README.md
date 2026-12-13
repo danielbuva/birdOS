@@ -626,3 +626,25 @@ passed, as did the signed installation and user hashes before and after
 the checks. Whole-disk eject automatically rebooted the unit with clean
 mounts, intact prefix and correct input ownership. Before promotion,
 isolate wake, game return and lid resuspend with external logging.
+
+### Isolating the restart
+
+With the original cards back in place, streamed kernel events and changes
+in CPU, governor, display and game state to the Mac. B completed three
+idle wake and resuspend cycles. Then B and C each ran one closed-lid game
+cycle using the normal bird suspend wrapper, injected input and volatile
+copies of game and menu state. Each stayed awake at the menu for 20 s
+after exit, synced, resuspended to CPU0 and stayed on the same boot for
+at least another 16 s. No warning or panic appeared in the streams.
+
+| Pair | OS | Input to KMS log (ms) | Exit helper to menu (ms) | Frames pushed / dropped | Cleanup reboot Linux input / usable (ms) |
+|---|---|---:|---:|---:|---:|
+| B with B | full | 2646.50 | 587.22 | 324 / 0 | 198 / 200 |
+| C with C | packs1 | 2585.37 | 583.42 | 343 / 1 | 204 / 206 |
+
+Both returned to the previous selection with input ownership. Requested
+reboots released the test mounts. The original data and prefixes matched.
+These single checks leave the cause open. The failed B with C run used
+the provider directly and resuspended immediately. Next compare the same
+pair under observation, separating the idle delay and wrapper choice.
+Keep the reader available. A USB stream can miss a final panic on reset.
