@@ -504,9 +504,8 @@ def parse_boot(log, application_contract=None):
     return dict(metrics=metrics, valid=not missing, missing=missing)
 
 
-# Slots written by the birdOS U-Boot into /chosen/bird,boot-ticks after the
-# counter frequency (kernel/uboot-fast/patches). Values are counter ticks since
-# the counter started, which 12.1 expects to be SoC reset.
+# Slots after the counter frequency in /chosen/bird,boot-ticks. Differences
+# within one record need no assumption about the counter's reset origin.
 UBOOT_TICK_SLOTS = ("uboot_init_f", "uboot_init_f_done", "uboot_init_r", "uboot_main_loop",
                     "uboot_file0", "uboot_file1", "uboot_file2", "uboot_file3", "uboot_file4",
                     "uboot_booti", "uboot_decompressed", "uboot_kernel_placed", "uboot_fdt_fixup")
@@ -514,12 +513,13 @@ UBOOT_TICK_SLOTS = ("uboot_init_f", "uboot_init_f_done", "uboot_init_r", "uboot_
 
 def parse_uboot_ticks(raw):
     """Return pre-kernel milestones in ms from counter zero, or {} without them."""
-    if not raw or not raw.get("bird,boot-ticks"):
+    encoded = raw.get("bird,boot-ticks") if raw else None
+    if (not isinstance(encoded, str) or len(encoded) != 16 * (1 + len(UBOOT_TICK_SLOTS))
+            or not re.fullmatch("[0-9a-fA-F]+", encoded)):
         return {}
-    cells = [int(raw["bird,boot-ticks"][i:i + 16], 16)
-             for i in range(0, len(raw["bird,boot-ticks"]), 16)]
-    frequency, ticks = cells[0], cells[1:]
-    if not frequency or len(ticks) != len(UBOOT_TICK_SLOTS):
+    frequency, *ticks = struct.unpack(f">{1 + len(UBOOT_TICK_SLOTS)}Q", bytes.fromhex(encoded))
+    observed = [tick for tick in ticks if tick]
+    if not 0 < frequency <= 0xffffffff or observed != sorted(observed):
         return {}
     metrics = {name: tick * 1000 / frequency
                for name, tick in zip(UBOOT_TICK_SLOTS, ticks) if tick}
@@ -530,6 +530,15 @@ def parse_uboot_ticks(raw):
         metrics["uboot_proper_startup"] = metrics["uboot_main_loop"] - metrics["uboot_init_f"]
         metrics["uboot_extlinux"] = metrics["uboot_file0"] - metrics["uboot_main_loop"]
         metrics["falcon_skippable"] = metrics["uboot_file0"] - metrics["uboot_init_f"]
+    # File ticks are completion markers. Include intervening parser and
+    # filesystem work. Missing slots must never borrow a neighbouring tick.
+    for start, end in (("init_f", "init_f_done"), ("init_f_done", "init_r"),
+                       ("init_r", "main_loop"), ("file0", "file1"), ("file1", "file2"),
+                       ("file2", "file3"), ("file3", "file4"), ("booti", "decompressed"),
+                       ("decompressed", "kernel_placed"), ("kernel_placed", "fdt_fixup")):
+        before, after = "uboot_" + start, "uboot_" + end
+        if before in metrics and after in metrics:
+            metrics[f"{before}_to_{end}"] = metrics[after] - metrics[before]
     return metrics
 
 

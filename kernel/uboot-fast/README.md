@@ -398,10 +398,21 @@ not change, so the realistic failure mode is U-Boot proper not reaching Linux.
 The ticks, in order: `uboot_init_f` (reset to U-Boot proper: BROM, SPL, DRAM
 init, FIT load, BL31), `uboot_init_f_done`, `uboot_init_r` (after relocation),
 `uboot_main_loop`, `uboot_file0..` (each sysboot file finished loading:
-extlinux.conf, then the kernel, initramfs and DTB in the order extlinux lists
-them; sizes are in `/chosen/bird,boot-file-bytes`), `uboot_booti`,
+extlinux.conf, then the kernel, initramfs and DTB on the pinned sysboot
+path, with sizes in `/chosen/bird,boot-file-bytes`), `uboot_booti`,
 `uboot_decompressed`, `uboot_kernel_placed`, `uboot_fdt_fixup` (just before
-the jump). Linux's `start_kernel` follows within a few ms.
+the jump).
+
+On instrumented builds, bird-bench reports intervals between markers
+from the same boot. For example, `uboot_file0_to_file1` includes parsing
+the selector, opening the kernel and reading it. Check the file sizes
+before assigning payload names to slots. `uboot_booti_to_decompressed`
+includes booti setup before decoding. `uboot_decompressed_to_kernel_placed`
+includes any remaining moves and image checks. `uboot_kernel_placed_to_fdt_fixup`
+ends at the board fixup. The clock origin, first visible frame and
+remaining handoff time require separate evidence. Missing markers have
+no derived interval. A malformed or backwards record contributes no
+stage metrics. The original raw properties remain in the JSON sample.
 
 ## Prebuilt images
 

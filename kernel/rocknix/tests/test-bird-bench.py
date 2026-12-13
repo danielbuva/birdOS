@@ -1211,7 +1211,30 @@ class UbootTickTests(unittest.TestCase):
         self.assertEqual(metrics["uboot_proper_startup"], 100)
         self.assertEqual(metrics["uboot_extlinux"], 60)
         self.assertEqual(metrics["falcon_skippable"], 160)
+        self.assertEqual(metrics["uboot_file0_to_file1"], 440)
+        self.assertNotIn("uboot_file1_to_file2", metrics)
         self.assertNotIn("uboot_booti", metrics)
+
+    def test_stage_intervals_ignore_unrecorded_slots(self):
+        cells = [24000000, 400, 440, 450, 500, 550, 1000, 1025, 1030, 0, 1040, 1400, 1423, 1425]
+        raw = {"bird,boot-ticks": f"{cells[0]:016x}" +
+               "".join(f"{ms * 24000:016x}" for ms in cells[1:])}
+        metrics = BENCH["parse_uboot_ticks"](raw)
+        for interval, ms in (("init_f_to_init_f_done", 40), ("init_f_done_to_init_r", 10),
+                             ("init_r_to_main_loop", 50), ("file0_to_file1", 450),
+                             ("file1_to_file2", 25), ("file2_to_file3", 5),
+                             ("booti_to_decompressed", 360), ("decompressed_to_kernel_placed", 23),
+                             ("kernel_placed_to_fdt_fixup", 2)):
+            self.assertEqual(metrics["uboot_" + interval], ms)
+        self.assertNotIn("uboot_file3_to_file4", metrics)
+
+    def test_rejects_partial_and_backwards_tick_records(self):
+        parse = BENCH["parse_uboot_ticks"]
+        valid = "".join(f"{value:016x}" for value in [24000000, *range(1, 14)])
+        for bad in (None, valid[:-1], valid + "0", valid[:-1] + "x", "0" * 16 + valid[16:],
+                    valid[:-16] + f"{1:016x}"):
+            self.assertEqual(parse({"bird,boot-ticks": bad}), {})
+        self.assertEqual(parse({}), {})
 
 
 if __name__ == "__main__":
