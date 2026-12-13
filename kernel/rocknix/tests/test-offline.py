@@ -182,6 +182,24 @@ class Update(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "incompatible with boot hook"):
             u.validate(boot, self.bundle/"runtime")
 
+    def test_lab_limit_is_separate_from_normal_updates(self):
+        files = dict(self.base["boot"], KERNEL=[62 << 20, u.LIMIT_SLAB])
+        files["dtb.img"] = [49010, u.BOARD_DTB]
+        managed = {u.SYSTEM: [414867456, u.FULL_SHA]}
+        for loader in u.LOADERS.keys() - {u.CONTROL}:
+            with self.assertRaisesRegex(ValueError, "explicit boundary"):
+                u.compatible(files, managed, loader, release="v6.23-size")
+            with patch.dict(u.CONTRACT, boundary_trial=True):
+                u.compatible(files, managed, loader, release="v6.23-size")
+                with self.assertRaisesRegex(ValueError, "exceeds installed"):
+                    u.compatible(files, managed, u.CONTROL, release="v6.23-size")
+                with self.assertRaisesRegex(ValueError, "explicit boundary"):
+                    u.compatible(files, managed, loader, release="v6.23-slab")
+                with self.assertRaisesRegex(ValueError, "explicit boundary"):
+                    u.compatible(dict(files, KERNEL=[62 << 20, u.SLAB]), managed, loader,
+                                 release="v6.23-size")
+                self.assertRaisesRegex(ValueError, "incompatible", u.verify, self.bundle, self.pub)
+
     def test_loader_specific_signature(self):
         for digest in u.LOADERS.keys() - {u.CONTROL}:
             with patch.dict(u.CONTRACT, bootloader=digest):

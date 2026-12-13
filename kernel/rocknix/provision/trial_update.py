@@ -56,8 +56,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["install", "accept"])
     parser.add_argument("--loader", choices=offline.LOADERS, default=offline.CONTROL)
+    parser.add_argument("--boundary-trial", action="store_true")
     for field in ("bundle", "public", "helper"):
         parser.add_argument(field, type=Path)
     args = vars(parser.parse_args())
     offline.CONTRACT["bootloader"] = args.pop("loader")
+    if args.pop("boundary_trial"):
+        offline.CONTRACT["boundary_trial"] = True
     apply(**args)

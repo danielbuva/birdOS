@@ -32,6 +32,7 @@ LOADERS = {
 FULL_SHA = "5b3c58214717e545173cd00cc2e0d048a8a0b7bc949790a01d5296d3a48af83a"
 PRESCAN = "658d99c83c42772b557366eb6deec34250d0a065d99822151c060f44038d050c"
 SLAB = "d47d5a74235153449a94c18aeac5894cb87bcfec5ccb3bdc4e496e025dc480c3"
+LIMIT_SLAB = "f598b1655e9bff24529f26978f08cbd2e018f050fb51c28bfe38ab5850e844f7"
 HDMI_OFF = "e6458c1fc25cfeeeab3d496443df647b44fad8179175b5a198a5b6e1a49397a2"
 BOARD_DTB = "f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31"
 PAIRINGS = {(PRESCAN, HDMI_OFF, FULL_SHA), (PRESCAN, HDMI_OFF, SPLIT_SHA),
@@ -41,12 +42,18 @@ initramfs/init rocknix-singleadc-joypad.ko initramfs/busybox PortMaster.zip Port
 PortMaster/PortMaster.sh PortMaster/mod_ROCKNIX.txt PortMaster/funcs.txt PortMaster/harbourmaster""".split())
 
 
-def compatible(files, managed, loader):
+def compatible(files, managed, loader, *, release=None):
     require(loader in LOADERS, "unsupported loader, check the reader maintenance procedure")
     size, kernel = files["KERNEL"]
     require(0 < size <= LOADERS[loader], "kernel exceeds installed loader limit")
-    require((kernel, files["dtb.img"][1], managed[SYSTEM][1]) in PAIRINGS,
-            "unverified kernel, DTB or SYSTEM for this loader, use a matched OS build")
+    pairing = kernel, files["dtb.img"][1], managed[SYSTEM][1]
+    if kernel == LIMIT_SLAB or release == "v6.23-size":
+        require(CONTRACT.get("boundary_trial") is True and release == "v6.23-size"
+                and size == 62 << 20 and pairing == (LIMIT_SLAB, BOARD_DTB, FULL_SHA),
+                "diagnostic kernel requires explicit boundary trial")
+    else:
+        require(pairing in PAIRINGS,
+                "unverified kernel, DTB or SYSTEM for this loader, use a matched OS build")
     # Even the smallest map leaves more space above ramdisk_addr_r
     # than the entire boot volume. Account separately for live FAT space.
     require(0 < files["bird-initramfs.cpio.gz"][0] <= 128 << 20,
@@ -144,7 +151,7 @@ def validate(boot, runtime, *, slot=None):
                 or name.startswith("bird/"), "unexpected boot member")
         with (boot/name).open("rb") as src:
             require(src.read(12)[4:] != b"eGON.BT0", "bootloader in OS payload")
-    compatible(files, managed, CONTRACT["bootloader"])
+    compatible(files, managed, CONTRACT["bootloader"], release=release)
     with gzip.open(boot/"bird-initramfs.cpio.gz") as src:
         overlay = src.read((16 << 20) + 1)
     require(len(overlay) <= 16 << 20 and
@@ -396,10 +403,13 @@ if __name__ == "__main__":
     parser.add_argument("--loader", choices=LOADERS, default=CONTROL,
                         help="independently verified trial loader SHA-256")
     parser.add_argument("--release", help="explicit signed release for external repair")
+    parser.add_argument("--boundary-trial", action="store_true")
     for field in ("flash", "data", "bundle", "key"):
         parser.add_argument(field, type=Path)
     a = parser.parse_args()
     CONTRACT["bootloader"] = a.loader
+    if a.boundary_trial:
+        CONTRACT["boundary_trial"] = True
     if (a.action == "repair") != bool(a.release):
         parser.error("only repair requires --release")
     if a.action == "sign":

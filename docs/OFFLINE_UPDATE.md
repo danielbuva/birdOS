@@ -265,3 +265,23 @@ loader. With Card C's saved prefix, simulated sector-by-sector writes
 for wide, direct and inline each yielded 562 intermediate captures
 distinct from both endpoints. Every mixed capture failed both comparisons.
 An unexpected capture requires diagnosis before further writes.
+
+### Diagnostic limit image
+
+The normal installer rejects the synthetic size test. For standalone
+lab validation, generate a frame from the exact slab Image with
+`kernel/uboot-fast/limit-fixture.py`. Pass the resulting KERNEL.lz4
+as `--boundary-frame FILE` to the round-trip recipe, using an eligible
+wide, direct or inline digest. The control cannot use it. The only
+eligible diagnostic is v6.23-size with frame f598b165 (65,011,712
+bytes), the board DTB and full SYSTEM. Its ARM64 image reserves the
+zero-padded test area. The code is unchanged. This exercises capacity
+and is unsuitable for latency comparisons.
+
+Both signed directions use a separate contract with boundary_trial
+enabled. Supply `--boundary-trial` and the full loader digest to verify
+that pair. Ordinary signatures and the diagnostic signatures cannot be
+interchanged. Use the signed reverse install and verify packs1 before
+retiring size or restoring the control loader. The reader comparison
+requires a normal OS that supports both loaders. Never restore the
+smaller-limit control while size is selected.

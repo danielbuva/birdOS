@@ -1,4 +1,4 @@
-"""Build an independent-block ARM64 size fixture for QEMU only."""
+"""Build an independent-block ARM64 size fixture for guest checks and the isolated slab diagnostic."""
 import argparse
 from pathlib import Path
 import struct
@@ -44,4 +44,4 @@ if __name__ == "__main__":
     args.out.mkdir()
     (args.out/"Image").write_bytes(image)
     (args.out/"KERNEL.lz4").write_bytes(frame)
-    print(f"QEMU fixture: {len(frame)} compressed, {len(image)} expanded")
+    print(f"Boundary fixture: {len(frame)} compressed, {len(image)} expanded")
