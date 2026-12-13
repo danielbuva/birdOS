@@ -184,6 +184,7 @@ KNOWN_STANDALONE_HOST_TESTS = {
     "test-bird-return-latency.py",
     "test-boot-terminals.py",
     "test-cart-theme.py",
+    "test-fetch-cart-labels.py",
     "test-early-initramfs-markers.sh",
     "test-hdmi-off-dtb.py",
     "test-joypad-irq-transform.py",
