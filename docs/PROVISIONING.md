@@ -146,10 +146,22 @@ passed the same checks on Card C, including D-pad navigation on B.
 The on-device screens then installed c87e6cbd and 250f2996, each with
 a verified Mac backup and complete prefix readback. The signed return
 from the [limit fixture](OFFLINE_UPDATE.md#diagnostic-limit-image)
-restored packs1 on 250f2996. The remaining reader check is restoration
-of the original 1 MiB area, full prefix comparison and boot. Require
-the exact inline capture and signed original installation first. Stop
-on any discrepancy.
+restored packs1 on 250f2996. The reader matched that exact capture,
+the signed original OS and the saved game, auto-state, Favorites,
+recent entry, save profile and charge policy. It restored the original
+1 MiB area on Card C. The complete 16 MiB prefix and clean DATA boot
+sector matched byte for byte. B then booted packs1 on e739931c.
+
+The first attempt at held recovery went to the menu. On B a live
+D-pad check and shoulder probe distinguished Linux events 310 + 311
+from 312 + 313. Only the latter made the installed `bird-card-keys`
+helper succeed. Holding that pair through an orderly reboot produced
+the blue screen and a whole-card USB export. The Mac reverified the
+signed OS and user files and ejected the whole disk. B automatically
+rebooted to the original release with matching prefix, evdev ownership
+and a clean FAT short-name check. This proves held recovery on reboot.
+Repeat from full power-off with the confirmed pair. These checks do
+not cover power loss during a write.
 
 Never reuse a disk number. Verify the live
 CID on the handheld, separately identify the reader and spare, compare
