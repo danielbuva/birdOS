@@ -141,8 +141,17 @@ The Mac reader restored the spare C's exact 1 MiB backup at byte 8192.
 After unmount, the MBR, entire 16 MiB prefix and clean DATA boot sector
 matched. The signed installation and state survived, USB returned and
 the owner confirmed D-pad navigation. This rehearsed restoration of
-identical bytes. A different loader and its restoration still need two
-verified reader operations. Never reuse a disk number. Verify the live
+identical bytes. A subsequent reader change from e739931c to 7b7ddd64
+passed the same checks on Card C, including D-pad navigation on B.
+The on-device screens then installed c87e6cbd and 250f2996, each with
+a verified Mac backup and complete prefix readback. The signed return
+from the [limit fixture](OFFLINE_UPDATE.md#diagnostic-limit-image)
+restored packs1 on 250f2996. The remaining reader check is restoration
+of the original 1 MiB area, full prefix comparison and boot. Require
+the exact inline capture and signed original installation first. Stop
+on any discrepancy.
+
+Never reuse a disk number. Verify the live
 CID on the handheld, separately identify the reader and spare, compare
 the entire expected prefix, unmount both volumes, and follow the
 [U-Boot procedure](../kernel/uboot-fast/README.md). Check every byte
