@@ -18,6 +18,32 @@ dram = import_module("bird-dram-cache")
 guard = import_module("verify-boot-prefix")
 EMPTY = dram.MAGIC + struct.pack("<I", 1) + bytes(28)
 RECORD_OFFSET = 1024
+BIRD = (0x00, 0x0C, 32768, 262144)
+# Bytes 440..511 of the second test unit's 32 GB card (its boot code is zero).
+CARD_A_TABLE = (
+    "000000000000"
+    "80feffff0cfeffff0080000000000400"
+    "00feffff07feffff0080040000609f03"
+    "00000000000000000000000000000000"
+    "00000000000000000000000000000000"
+    "55aa"
+)
+
+
+def mbr(*entries, signature=b"\x55\xaa", boot_code=b""):
+    """A sector 0 with up to four (status, type, start, count) entries."""
+    data = bytearray(512)
+    data[:len(boot_code)] = boot_code
+    for index, entry in enumerate(entries):
+        if entry is not None:
+            status, kind, start, count = entry
+            struct.pack_into("<B3xB3xII", data, 446 + 16 * index, status, kind, start, count)
+    data[510:512] = signature
+    return bytes(data)
+
+
+def repartition(prefix, sector0):
+    return sector0 + prefix[512:]
 
 
 def spl(record=b"", offset=RECORD_OFFSET):
@@ -32,7 +58,8 @@ def spl(record=b"", offset=RECORD_OFFSET):
 class DramCacheTest(unittest.TestCase):
     def test_tier1_accepts_only_balanced_records_and_exact_prefix(self):
         kernel = b"fixture"
-        prefix = bytes(dram.PRIMARY) + spl(EMPTY, guard.CACHE_OFFSET) + b"pinned FIT"
+        table = mbr(BIRD, None, None, (0x00, 0x0F, 294912, 999849984))
+        prefix = table + bytes(dram.PRIMARY - 512) + spl(EMPTY, guard.CACHE_OFFSET) + b"pinned FIT"
         start = dram.PRIMARY + guard.CACHE_OFFSET
 
         def replace(record):
@@ -41,9 +68,32 @@ class DramCacheTest(unittest.TestCase):
         def sha(data):
             return hashlib.sha256(data).hexdigest()
 
+        masked = bytes(guard.MBR_MASKED) + prefix[guard.MBR_MASKED:]
         with patch.multiple(guard, PREFIX_BYTES=len(prefix), TIER1_KERNEL=sha(kernel),
-                            EMPTY_CACHE=sha(prefix)):
+                            EMPTY_CACHE_NORMALIZED=sha(masked)):
             self.assertEqual(guard.verify(prefix, kernel), sha(prefix))
+            # Another card size and partitioning tool: same pinned bytes.
+            other = repartition(prefix, mbr((0x80, 0x0C, 32768, 262144),
+                                            (0x00, 0x07, 294912, 60776448)))
+            self.assertEqual(guard.verify(other, kernel), sha(other))
+            coded = repartition(prefix, mbr(BIRD, (0x00, 0x07, 294912, 1),
+                                            boot_code=b"\xfa\xb8" * 40))
+            self.assertEqual(guard.verify(coded, kernel), sha(coded))
+            for table, message in [
+                (mbr(BIRD, (0x00, 0x07, 294912, 1), signature=b"\x55\xab"), "signature"),
+                (mbr(BIRD), "no data partition"),
+                (mbr(BIRD, (0x00, 0x07, 32767, 300000)), "inside the boot prefix"),
+                (mbr(BIRD, (0x00, 0x07, 100000, 300000)), "overlap"),
+                (mbr(BIRD, (0x00, 0x07, 294912, 10), (0x00, 0x07, 294915, 10)), "overlap"),
+                (mbr(None, BIRD, (0x00, 0x07, 294912, 1)), "BIRD must be"),
+                (mbr((0x00, 0x0B, 32768, 262144), (0x00, 0x07, 294912, 1)), "BIRD must be"),
+                (mbr((0x00, 0x0C, 65536, 262144), (0x00, 0x07, 327680, 1)), "BIRD must be"),
+                (mbr((0x00, 0x0C, 32768, 262145), (0x00, 0x07, 294913, 1)), "BIRD must be"),
+                (mbr((0x01, 0x0C, 32768, 262144), (0x00, 0x07, 294912, 1)), "entry 0"),
+                (mbr(BIRD, (0x00, 0x07, 294912, 0)), "entry 1"),
+            ]:
+                with self.assertRaisesRegex(ValueError, message):
+                    guard.verify(repartition(prefix, table), kernel)
             sid = [1, 2, 3, 4]
             for geometry in [(10, 15, 2, 1), (10, 16, 1, 0)]:
                 valid = replace(dram.pack_record(sid, geometry, EMPTY))
@@ -57,7 +107,8 @@ class DramCacheTest(unittest.TestCase):
             struct.pack_into("<II", bad, 32, check + 1, balance - 1)
             with self.assertRaisesRegex(ValueError, "invalid DRAM"):
                 guard.verify(replace(bad), kernel)
-            for pos in [0, dram.PRIMARY + 12, start + 39, start + 40, len(prefix) - 1]:
+            for pos in [510, 511, 512, dram.PRIMARY - 1, dram.PRIMARY + 12, start + 39,
+                        start + 40, len(prefix) - 1]:
                 changed = bytearray(valid)
                 changed[pos] ^= 1
                 with self.assertRaises(ValueError):
@@ -77,13 +128,39 @@ class DramCacheTest(unittest.TestCase):
             return
         prefix = original.read_bytes()
         frame = kernel.read_bytes()
-        self.assertEqual(guard.verify(prefix, frame), guard.FIXED_XOR)
+
+        def sha(data):
+            return hashlib.sha256(data).hexdigest()
+
+        # The original, unmasked pins of the one known-good card still hold.
+        self.assertEqual(sha(prefix), "48cc625cb10b4d286937dd9dd856e3a5149cbd2ec4313f699aa5cec052ea9008")
+        self.assertEqual(guard.verify(prefix, frame), sha(prefix))
         image = cache.read_bytes()
         base = prefix[dram.PRIMARY:dram.PRIMARY + len(image)]
         candidate, _ = import_module("build-one-copy").build(base, frame)
         self.assertEqual(candidate[dram.SPL_SLOT:], image[dram.SPL_SLOT:])
         result = prefix[:dram.PRIMARY] + image + prefix[dram.PRIMARY + len(image):]
-        self.assertEqual(guard.verify(result, frame), guard.EMPTY_CACHE)
+        self.assertEqual(sha(result), "e207d2fac54ca2f662b696d103e317183465490d2f56847dec0d5bb05cdcf18c")
+        self.assertEqual(guard.verify(result, frame), sha(result))
+        # A 32 GB card partitioned by another tool: zero boot code, active
+        # BIRD flag, exFAT data in entry 1.
+        other = bytes(440) + bytes.fromhex(CARD_A_TABLE)
+        for data in (prefix, result):
+            moved = repartition(data, other)
+            self.assertEqual(guard.verify(moved, frame), sha(moved))
+        # A card that never held a longer U-Boot has zeros after the image.
+        window = guard.UBOOT_WINDOW_END - guard.UBOOT_END
+        fresh = repartition(result, other)[:guard.UBOOT_END] + bytes(window) + \
+            result[guard.UBOOT_WINDOW_END:]
+        self.assertEqual(guard.verify(fresh, frame), sha(fresh))
+        for data, pos in [(repartition(result, other), guard.UBOOT_END),
+                          (fresh, guard.UBOOT_END), (fresh, guard.UBOOT_WINDOW_END - 1),
+                          (fresh, guard.UBOOT_WINDOW_END), (fresh, guard.UBOOT_END - 1),
+                          (fresh, len(fresh) - 1)]:
+            changed = bytearray(data)
+            changed[pos] ^= 1
+            with self.assertRaises(ValueError):
+                guard.verify(bytes(changed), frame)
 
     def test_decode_h700_controller_readback(self):
         registers = [0x16, 0x80808, 0, 0, 0x1F1F, 0x7070707, 0xF070707, 0xF0F, 0x3F3F]
