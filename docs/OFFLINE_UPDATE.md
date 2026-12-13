@@ -318,10 +318,13 @@ passed. This does not establish recovery from torn allocation metadata.
 
 The exact-size slab frame and matching signed tree passed the linked
 decoder and storage tests on 512/1024/2048 MiB under wide, direct and
-inline. With the wide decoder, all three also ran the full SYSTEM
-Gambatte core in a private guest test with 192 MiB of tmpfs pressure.
-Each run produced 61 test frames and completed an in-memory state round
-trip. This isolated core check bypasses the frontend and physical I/O.
+inline. All nine combinations also ran the full SYSTEM Gambatte
+core in a private guest test with 192 MiB of tmpfs pressure. Each
+run produced 61 frames and 61 input polls and completed a 26,858-byte
+in-memory state round trip. On the 512 MiB map, MemAvailable just
+before launch was 237,536/245,776/241,548 KiB for wide/direct/inline.
+These are single samples. This isolated core check bypasses the
+frontend and physical I/O.
 
 On B with Card C, the reader changed control to wide after verifying the
 original signed packs1 installation and its card-specific backup. Both
