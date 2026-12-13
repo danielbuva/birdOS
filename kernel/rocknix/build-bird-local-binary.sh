@@ -70,17 +70,17 @@ if [ -n "${BIRD_BACKGROUND_COLOR:-}" ]; then
 		fail 'BIRD_BACKGROUND_COLOR cannot be combined with BIRD_REUSE_UBOOT_FRAME'
 fi
 
-# BIRD_CART_THEME=1: build the cartridge shelf (themes/README.md). The
+# BIRD_CART_THEME=1 or a shelf id[-variant] enables the same launcher. The
 # launcher then maps Bird/themes/cart.birdtheme from BIRD-DATA on the first
 # shelf view once storage is ready; with no pack there, the lists stay.
 CART_THEME_FLAG=
 case "${BIRD_CART_THEME:-0}" in
 	0|'') ;;
-	1)
+	*)
+		[ "$BIRD_CART_THEME" = 1 ] || python3 -B "$ROOT/firmware/cart_deploy.py" check
 		CART_THEME_FLAG='-DBIRD_CART_THEME_PATH="/storage/bird-data/Bird/themes/cart.birdtheme"'
 		LAUNCHER_THEME_FLAGS="${LAUNCHER_THEME_FLAGS:+$LAUNCHER_THEME_FLAGS }-DBIRD_CART_THEME_PATH=\"/storage/bird-data/Bird/themes/cart.birdtheme\""
 		;;
-	*) fail 'BIRD_CART_THEME must be 0 or 1' ;;
 esac
 
 BOOT_FRAME_REUSE_FLAGS=

@@ -42,6 +42,17 @@ sh "$HELPER" --contract early >"$TMP/early.actual"
 cmp "$TMP/early.expected" "$TMP/early.actual" || \
 	fail 'early command contract changed during extraction'
 
+for VARIANT in final early; do
+	BIRD_CART_THEME=0 sh "$HELPER" --contract "$VARIANT" >"$TMP/off"
+	cmp "$TMP/$VARIANT.actual" "$TMP/off"
+	BIRD_CART_THEME=1 sh "$HELPER" --contract "$VARIANT" >"$TMP/flag"
+	grep -Fq -- '-DBIRD_CART_THEME_PATH="/storage/bird-data/Bird/themes/cart.birdtheme"' "$TMP/flag"
+	for THEME in cart-bird cart-bird-gb cart-original-gba; do
+		BIRD_CART_THEME=$THEME sh "$HELPER" --contract "$VARIANT" >"$TMP/named"
+		cmp "$TMP/flag" "$TMP/named"
+	done
+done
+
 # A private launcher tree lets the dev workflow compile generated headers and
 # launcher bytes without modifying the checkout. It must never change the
 # canonical provenance spelling, and unsafe override paths fail before compile.
@@ -183,6 +194,13 @@ for COMPONENT in final-launcher early-launcher; do
 		--output "$TMP/shared/$COMPONENT"
 	cmp "$TMP/legacy/$COMPONENT" "$TMP/shared/$COMPONENT" ||
 		fail "$COMPONENT output is not byte-identical to the previous recipe"
+	for THEME in 0 1 cart-bird-gb; do
+		BIRD_CART_THEME=$THEME CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
+			sh "$HELPER" --build "$COMPONENT" --object "$TMP/shared/$COMPONENT.o" \
+			--output "$TMP/shared/$COMPONENT-$THEME"
+	done
+	cmp "$TMP/shared/$COMPONENT" "$TMP/shared/$COMPONENT-0"
+	cmp "$TMP/shared/$COMPONENT-1" "$TMP/shared/$COMPONENT-cart-bird-gb"
 	BIRD_LAUNCHER_PROFILE=profile CLANG="$CLANG" LLD="$LLD" \
 		READELF="$READELF" sh "$HELPER" --build "$COMPONENT" \
 		--object "$TMP/shared/$COMPONENT-profile.o" \

@@ -135,6 +135,11 @@ for SOURCE_PATH in \
 	firmware/normalize-newc.py \
 	firmware/generate-launcher-bootlogo.py \
 	firmware/launcher_theme.py \
+	firmware/cart_deploy.py \
+	firmware/cart_theme.py \
+	themes/cart-bird/theme.json \
+	themes/cart-bird/draw_shells.py \
+	themes/cart-bird/pixel_font.py \
 	themes/bird-default/theme.json \
 	firmware/assets/bird-launcher-backdrop.png \
 	kernel/rocknix/dev-release-tool.py \
@@ -868,6 +873,11 @@ for source in (
 ):
     assert module.classify_path(source) == ("host-only", set()), source
 assert module.classify_path("themes/cart-bird/theme.json")[0] != "host-only"
+assert module.classify_path("firmware/cart_deploy.py") == ("workflow", set())
+checks = module.run_development_checks(
+    module_path.parents[2], ["firmware/cart_deploy.py"], host_test=True
+)
+assert "host fixture mapped test: test-dev-build-and-deploy.sh" in checks
 assert module.host_test_command(bash_test)[:1] == ["/bin/bash"]
 assert module.host_test_command(sh_test)[:1] == ["/bin/sh"]
 PY
@@ -1153,6 +1163,50 @@ grep -q '^No supported payload component changed; card release was not rewritten
 [ "$(tree_digest "$DATA")" = "$DATA_BEFORE" ]
 [ "$(stat -c '%i' "$BIRD/extlinux/extlinux.conf" 2>/dev/null || stat -f '%i' "$BIRD/extlinux/extlinux.conf")" = "$SELECTOR_INODE_BEFORE" ]
 pass 'identical changed invocation performs no card write or reactivation'
+
+new_case shelf-changes
+initialize_dev
+CARD_BEFORE=$(tree_digest "$BIRD")
+BIRD_CART_THEME=0 run_dev --changed >"$CASE_ROOT/off"
+[ "$(tree_digest "$BIRD")" = "$CARD_BEFORE" ]
+BIRD_CART_THEME=1 run_dev --changed >"$CASE_ROOT/flag"
+grep -q '^Rebuilt groups: early-initramfs, launcher$' "$CASE_ROOT/flag"
+[ ! -e "$DATA/Bird/themes" ]
+if BIRD_CART_THEME=cart-bird-unknown run_dev --changed >"$CASE_ROOT/out" 2>"$CASE_ROOT/err"; then
+	fail 'invalid shelf variant was accepted'
+fi
+grep -q 'unknown BIRD_CART_THEME variant' "$CASE_ROOT/err"
+BIRD_CART_THEME=cart-bird run_dev --changed --dry-run >"$CASE_ROOT/dry"
+[ ! -e "$DATA/Bird/themes" ]
+BIRD_CART_THEME=cart-bird run_dev --changed >"$CASE_ROOT/named"
+PACK=$DATA/Bird/themes/cart.birdtheme
+FIRST=$(sha256 "$PACK")
+grep -Fq "$FIRST" "$CASE_ROOT/named"
+printf 'my labels' >"$DATA/Bird/themes/cart.birdlabels"
+BIRD_CART_THEME=cart-bird run_dev --changed >"$CASE_ROOT/noop"
+grep -q '^No supported payload component changed' "$CASE_ROOT/noop"
+BIRD_CART_THEME=cart-bird-gb run_dev --changed >"$CASE_ROOT/variant"
+SECOND=$(sha256 "$PACK")
+[ "$SECOND" != "$FIRST" ]
+grep -q '^Rebuilt groups: early-initramfs, launcher$' "$CASE_ROOT/variant"
+for SOURCE in themes/cart-bird/draw_shells.py firmware/cart_theme.py firmware/cart_deploy.py; do
+	printf '\n# shelf input edit\n' >>"$REPO/$SOURCE"
+	BIRD_CART_THEME=cart-bird-gb run_dev --changed >"$CASE_ROOT/edit"
+	grep -q '^Rebuilt groups: early-initramfs, launcher$' "$CASE_ROOT/edit"
+	grep -Fq "$SECOND" "$CASE_ROOT/edit"
+done
+printf 'wrong bytes' >"$PACK"
+BIRD_CART_THEME=cart-bird-gb run_dev --changed >"$CASE_ROOT/repair"
+[ "$(sha256 "$PACK")" = "$SECOND" ]
+unset BIRD_CART_THEME
+run_dev --changed >"$CASE_ROOT/unset"
+grep -q '^Rebuilt groups: early-initramfs, launcher$' "$CASE_ROOT/unset"
+[ -z "$(find "$BIRD" -name '*.birdtheme' -print)" ]
+run_dev --rollback >"$CASE_ROOT/rollback"
+[ "$(sha256 "$PACK")" = "$SECOND" ]
+[ "$(cat "$DATA/Bird/themes/cart.birdlabels")" = 'my labels' ]
+assert_base_and_fallback_unchanged
+pass 'named shelves track mode, variant, shared sources and pack drift outside the release'
 
 # Documentation/test-only deltas run their host check without a card rewrite.
 new_case host-only-change

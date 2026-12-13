@@ -56,6 +56,7 @@ DEVICE_HOST_TEST = os.environ.get("BIRD_CARD_HOST_TEST", "0") == "1"
 # BIRD-DATA content the development tool may change. Everything else that is
 # mirrored from BIRD-DATA is a names-only catalog view and must not change.
 DATA_CONTENT_PREFIXES = ("Bird/boot-state/",)
+CART_PACK = "Bird/themes/cart.birdtheme"
 DATA_NAME_ROOTS = ("ROMS", "MEDIA")
 
 MS_RDONLY = 1
@@ -135,7 +136,7 @@ def walk_tree(root: str, hashes: bool = True, skip_top: tuple = ()) -> dict:
     return result
 
 
-def data_inventory(root: str) -> dict:
+def data_inventory(root: str, cart_theme: bool = False) -> dict:
     """What a development build reads from BIRD-DATA, and nothing more."""
     result = {}
     for top in ("Bird", "Bird/boot-state"):
@@ -145,6 +146,14 @@ def data_inventory(root: str) -> dict:
     if os.path.isdir(boot_state):
         for relative, entry in walk_tree(boot_state).items():
             result["Bird/boot-state/" + relative] = entry
+    if cart_theme:
+        for relative in ("Bird", "Bird/themes", CART_PACK):
+            entry = current_entry(root, relative)
+            if entry is None:
+                break
+            if entry[0] != ("f" if relative == CART_PACK else "d"):
+                fail("unsafe cartridge shelf path: %s" % relative)
+            result[relative] = entry
     for top in DATA_NAME_ROOTS:
         base = os.path.join(root, top)
         if not os.path.isdir(base):
@@ -280,7 +289,7 @@ def device_inventory(args: argparse.Namespace) -> int:
     with DeviceCard() as card:
         bird = walk_tree(card.view, skip_top=(STAGING,))
         space = os.statvfs(card.view)
-    data = data_inventory(DEVICE_DATA) if args.data else {}
+    data = data_inventory(DEVICE_DATA, args.cart_theme) if args.data else {}
     json.dump(
         {
             "protocol": PROTOCOL,
@@ -383,7 +392,11 @@ def device_apply(args: argparse.Namespace) -> int:
     for item in plan["writes"] + plan["deletes"] + plan["mkdirs"]:
         safe_relative(item["path"])
         if item["volume"] == "data" and not item["path"].startswith(DATA_CONTENT_PREFIXES):
-            if not (item in plan["mkdirs"] and item["path"] in ("Bird", "Bird/boot-state")):
+            if item["path"] == CART_PACK and item in plan["writes"]:
+                for parent in ("Bird", "Bird/themes"):
+                    if current_entry(DEVICE_DATA, parent) not in (None, ("d",)):
+                        fail("unsafe cartridge shelf directory: %s" % parent)
+            elif not (item in plan["mkdirs"] and item["path"] in ("Bird", "Bird/boot-state", "Bird/themes")):
                 fail("refusing BIRD-DATA change outside Bird/boot-state: %s" % item["path"])
         if item["path"] == STAGING or item["path"].startswith(STAGING + "/"):
             fail("plan names the staging directory")
@@ -714,7 +727,12 @@ def mac_pull(args: argparse.Namespace) -> int:
     started = time.monotonic()
     paths = mirror_paths(args.mirror)
     transport = Transport(args.ssh)
-    remote = json.loads(transport.call("device-inventory" + (" --data" if args.data else "")).decode("utf-8"))
+    command = "device-inventory" + (" --data" if args.data else "")
+    if args.cart_theme and not args.data:
+        fail("--cart-theme requires --data")
+    remote = json.loads(transport.call(command + (" --cart-theme" if args.cart_theme else "")).decode("utf-8"))
+    if args.cart_theme:
+        remote["cart_theme"] = True
     if remote.get("protocol") != PROTOCOL:
         fail("device protocol mismatch")
     wanted = {"bird": decode_inventory(remote["bird"]), "data": decode_inventory(remote["data"])}
@@ -815,7 +833,11 @@ def make_plan(mirror: str, check: bool = True) -> dict:
             if is_dot_underscore(relative) and after is not None and before is None:
                 fail("refusing to copy a macOS AppleDouble file to the card: %s" % relative)
             if volume == "data" and not relative.startswith(DATA_CONTENT_PREFIXES):
-                if not (relative in ("Bird", "Bird/boot-state") and after == ("d",)):
+                shelf = base_raw.get("cart_theme") and (
+                    (relative == "Bird/themes" and after == ("d",))
+                    or (relative == CART_PACK and after and after[0] == "f")
+                )
+                if not shelf and not (relative in ("Bird", "Bird/boot-state") and after == ("d",)):
                     fail("the build changed BIRD-DATA outside Bird/boot-state: %s" % relative)
             if before is not None and after is not None and before[0] != after[0]:
                 fail("a card path changed between file and directory: %s" % relative)
@@ -1130,6 +1152,7 @@ def main() -> int:
     pull = commands.add_parser("pull", help="copy the device's card into a local mirror")
     pull.add_argument("--mirror", required=True)
     pull.add_argument("--data", action="store_true", help="also mirror what dev builds read from BIRD-DATA")
+    pull.add_argument("--cart-theme", action="store_true", help="include the cartridge shelf pack only")
     pull.add_argument("--ssh", default=os.environ.get("BIRD_CARD_SSH", ""))
 
     plan = commands.add_parser("plan", help="show what push would change")
@@ -1155,6 +1178,7 @@ def main() -> int:
 
     inventory = commands.add_parser("device-inventory")
     inventory.add_argument("--data", action="store_true")
+    inventory.add_argument("--cart-theme", action="store_true")
     commands.add_parser("device-tar")
     apply = commands.add_parser("device-apply")
     apply.add_argument("--skip-name-check", action="store_true")

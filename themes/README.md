@@ -80,12 +80,19 @@ Nothing about it happens at runtime except copying: `firmware/cart_theme.py`
 composites every cart over the backdrop pixels it covers at each position,
 paints its label flat paper, and rasterises the font into 4-bit coverage with
 a 16-colour ink-on-paper table, all into one `.birdtheme` pack. The launcher
-built with `-DBIRD_CART_THEME_PATH="/flash/bird/cart.birdtheme"` maps it on
+built with `-DBIRD_CART_THEME_PATH="/storage/bird-data/Bird/themes/cart.birdtheme"` maps it on
 the first shelf view (never at boot for the main menu), validates every
 offset once, and from then on a move copies at most three cells, or only the
 label wells when the same shells stay in place. Without the flag, the
 launcher's machine code is unchanged; with the flag but no valid pack, the
 list layout stays.
+
+With `BIRD_CART_THEME=<id>[-<variant>]` (e.g. `cart-bird`, `cart-bird-gb` or
+`cart-original-gba`), a dev deploy installs the shared pack at
+`BIRD-DATA/Bird/themes/cart.birdtheme`, which survives rollback and cleanup.
+A canonical deploy only enables the launcher. Use a dev deploy or the
+configurator to install the pack.
+`1` enables launcher support alone, and `0` or unset keeps the default lists.
 
 Systems map to shells by catalogue folder in `theme.json` `systems`; any
 folder not listed (a new emulator pack, ports) gets `fallback`, and media

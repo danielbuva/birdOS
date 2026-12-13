@@ -293,8 +293,7 @@ HOST_ONLY_SOURCE_TESTS: dict[str, tuple[str, ...]] = {
     "bird-nav-latency.py": ("test-bird-nav-latency.py",),
     "bird-return-latency.py": ("test-bird-return-latency.py",),
     "bird-reset-origin.py": ("test-bird-bench.py",),
-    # Cartridge shelf packs are built for BIRD-DATA by the configurator, not
-    # by any release or dev-current output.
+    # Named shelves additionally fingerprint the pack inputs with the launcher.
     "firmware/cart_theme.py": ("test-cart-theme.py",),
     "firmware/generate-cart-theme.py": ("test-cart-theme.py",),
     "bird-card-sync.py": ("test-bird-card-sync.py",),
@@ -2023,10 +2022,8 @@ def component_fingerprints(
     return result
 
 
-# Repository inputs that no release or dev-current output is built from: the
-# release page, the configurator, CI and repository metadata, the separately
-# installed U-Boot, and cartridge shelf pack sources (theme.json itself stays
-# a launcher input below).
+# These paths do not feed a boot release. Named BIRD-DATA shelves also track
+# their inputs independently of this classification.
 HOST_ONLY_PREFIXES = (
     "kernel/rocknix/provision/",
     "configurator/",
@@ -2040,6 +2037,13 @@ HOST_ONLY_FILES = {
     "LICENSE",
     "run-host-tests.sh",
     "firmware/bird-uboot-flash.sh",
+}
+
+
+DEV_WORKFLOW_SOURCES = {
+    "dev-build-and-deploy.sh",
+    "firmware/cart_deploy.py",
+    "kernel/rocknix/dev-release-tool.py",
 }
 
 
@@ -2066,7 +2070,7 @@ def classify_path(path: str) -> tuple[str, set[str]]:
         f"kernel/rocknix/{name}" for name in OPTIONAL_SOURCE_KERNEL_INPUTS
     }:
         return ("full-release-only", set())
-    if path in {"dev-build-and-deploy.sh", "kernel/rocknix/dev-release-tool.py"}:
+    if path in DEV_WORKFLOW_SOURCES:
         return ("workflow", set())
     if path == "kernel/rocknix/build-stock-root-compat.sh":
         return ("reviewed-workflow-extraction", set())
@@ -2396,6 +2400,8 @@ def prepare_outputs(
 
     helper = root / "kernel/rocknix/build-bird-local-binary.sh"
     build_env = os.environ.copy()
+    if build_env.get("BIRD_CART_THEME", "0") not in ("", "0", "1"):
+        build_env["BIRD_CART_THEME"] = "1"  # Already validated before the build.
     build_env.update(build_tool_configuration(host_test))
     build_env["BIRD_LAUNCHER_PROFILE"] = "profile" if profile == "profile" else "none"
     build_env["BIRD_LOCAL_LAUNCHER_DIR"] = str(overlay)
@@ -2703,7 +2709,7 @@ def run_development_checks(
         elif relative == "kernel/rocknix/tests/test-dev-build-and-deploy.sh":
             requested_tests.add("test-dev-build-and-deploy.sh")
             checks.append("dev-current host transaction suite")
-        elif relative in {"dev-build-and-deploy.sh", "kernel/rocknix/dev-release-tool.py"}:
+        elif relative in DEV_WORKFLOW_SOURCES:
             requested_tests.add("test-dev-build-and-deploy.sh")
             checks.append("dev-current host transaction suite")
         elif relative.startswith("kernel/rocknix/tests/"):
@@ -2803,6 +2809,9 @@ class Workflow:
         self.data = args.data.absolute()
         self.mode = args.mode
         self.profile = "profile" if args.profile else "release"
+        self.cart = os.environ.get("BIRD_CART_THEME") or "0"
+        self.cart_tool = ["python3", "-B", str(self.root / "firmware/cart_deploy.py")]
+        self.cart_recipe = ""
         self.dry_run = bool(args.dry_run)
         self.host_test = os.environ.get("BIRD_DEV_HOST_TEST_MODE", "0") == "1"
         self.synthetic_modes = not self.host_test
@@ -3712,6 +3721,12 @@ class Workflow:
             previous_state.host_test_inventory_sha if previous_state is not None else "none"
         )
         previous_host_set = previous_state.host_test_set if previous_state is not None else "none"
+        # A different launcher recipe (including a shelf switch) can have
+        # exactly the same git inventory as the last all-local gate.
+        if (previous_state and previous_state.inventory_sha == inventory_sha
+                and previous_state.profile == self.profile
+                and previous_state.components.get("launcher") != fingerprints["launcher"]):
+            previous_all_local = previous_host_inventory = previous_host_set = "none"
         complete = DevState(
             "complete",
             base_id,
@@ -3866,6 +3881,14 @@ class Workflow:
                 self.host_test,
             )
             self.tests.extend(build_tests)
+            cart_sha = None
+            if self.cart_recipe and "launcher" in groups:
+                # work/updates is exclusively for manifest-listed BIRD files.
+                run([*self.cart_tool, "build", str(work)])
+                cart_sha = (work / "cart.birdtheme.sha256").read_text().strip()
+                if sha256_file(work / "cart.birdtheme") != cart_sha:
+                    fail("cartridge shelf build digest mismatch")
+                fingerprints["launcher"] = sha256_bytes((self.cart_recipe + cart_sha).encode())
             full_product_gate = groups == all_component_groups()
             mapped_tests = (
                 set(BROAD_PRODUCT_HOST_TESTS)
@@ -4044,6 +4067,10 @@ class Workflow:
             if release_snapshot(base_root) != base_snapshot:
                 fail("base production release changed after activation")
             compare_invariants(protected, "selector transaction")
+            if cart_sha:
+                run([*self.cart_tool, "install", str(work), str(self.data), cart_sha])
+                if not self.host_test:
+                    sync_storage()
             self.mutation_started = False
             self.restore_on_failure = False
 
@@ -4166,6 +4193,21 @@ class Workflow:
             self.profile,
             self.host_test,
         )
+        if self.cart != "0":
+            # Launcher changes also rebuild early-initramfs. Include all shelf
+            # sources because themes can share inputs (e.g. the pixel font).
+            recipe = [fingerprints["launcher"], self.cart]
+            if self.cart == "1":
+                fingerprints["launcher"] = source_hash(self.root, [], recipe)
+            else:
+                paths = ["firmware/cart_theme.py", "firmware/cart_deploy.py"]
+                paths.extend(p for p, entry in identity.inventory.items()
+                             if p.startswith("themes/") and p.count("/") >= 2 and entry[0] != "missing")
+                for path in paths:
+                    require_repository_file(self.root, path)
+                installed = run([*self.cart_tool, "check", str(self.data)], capture=True).stdout.decode().strip()
+                self.cart_recipe = source_hash(self.root, paths, recipe)
+                fingerprints["launcher"] = sha256_bytes((self.cart_recipe + installed).encode())
 
         if self.mode == "status":
             self.status(identity, state, changed_paths, fingerprints, state_error)

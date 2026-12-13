@@ -43,6 +43,11 @@ Modifiers:
                 no card mode, no BIRD mount on this Mac, no sudo
   --reboot      With --device, reboot into the result after writing
   --help        Show this help
+
+With BIRD_CART_THEME=<id>[-<variant>] (e.g. cart-bird-gb), a dev deploy installs
+the shared BIRD-DATA pack. A canonical deploy only enables the launcher.
+Use a dev deploy or the configurator to install the pack. Rollback and cleanup
+leave it in place. Set 1 for launcher support alone or 0 (default) for lists.
 EOF
 }
 
@@ -128,7 +133,14 @@ if [ "$DEVICE" -eq 1 ]; then
 	trap 'exit 1' HUP INT TERM
 	bird_card_lock_acquire
 	export BIRD_DEV_WHOLE=$WHOLE
-	python3 "$ROOT/bird-card-sync.py" pull --mirror "$MIRROR" --data
+	set -- --data
+	case "$MODE:${BIRD_CART_THEME:-0}" in
+		*:0|*:1) ;;
+		changed:*|all-local:*|rebase:*|status:*)
+			python3 -B "$ROOT/firmware/cart_deploy.py" check
+			set -- "$@" --cart-theme ;;
+	esac
+	python3 "$ROOT/bird-card-sync.py" pull --mirror "$MIRROR" "$@"
 	BIRD_CARD_MIRROR=1 python3 "$ROOT/kernel/rocknix/dev-release-tool.py" \
 		--root "$ROOT" --bird "$BIRD" --data "$DATA" --mode "$MODE" \
 		--profile "$PROFILE" --dry-run "$DRY_RUN"

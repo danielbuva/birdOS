@@ -145,6 +145,36 @@ class CardFixture(unittest.TestCase):
 
 
 class CardSync(CardFixture):
+    def test_opt_in_shelf_only(self) -> None:
+        pack = "Bird/themes/cart.birdtheme"
+        labels = "Bird/themes/cart.birdlabels"
+        self.pull()
+        write(self.mirror / "data" / pack, "not requested")
+        self.assertNotEqual(self.push(check=False).returncode, 0)
+        self.tool("pull", "--mirror", str(self.mirror), "--data", "--cart-theme")
+        write(self.mirror / "data" / pack, "first pack")
+        self.assertEqual(self.plan()["writes"][0]["volume"], "data")
+        self.push()
+        self.assertEqual((self.data / pack).read_text(), "first pack")
+        self.assertFalse((self.flash / pack).exists())
+        write(self.data / labels, "user labels")
+        self.tool("pull", "--mirror", str(self.mirror), "--data", "--cart-theme")
+        self.assertFalse((self.mirror / "data" / labels).exists())
+        write(self.mirror / "data" / labels, "forbidden")
+        self.assertNotEqual(self.push(check=False).returncode, 0)
+        (self.mirror / "data" / labels).unlink()
+        write(self.mirror / "data" / pack, "second pack")
+        write(self.data / pack, "newer pack")
+        self.assertIn("card changed since it was pulled", self.push(check=False).stderr)
+        self.assertEqual((self.data / pack).read_text(), "newer pack")
+        self.tool("pull", "--mirror", str(self.mirror), "--data", "--cart-theme")
+        write(self.mirror / "data" / pack, "second pack")
+        self.push()
+        self.assertEqual((self.data / pack).read_text(), "second pack")
+        self.assertEqual((self.data / labels).read_text(), "user labels")
+        self.pull()
+        self.assertFalse((self.mirror / "data/Bird/themes").exists())
+
     def test_pull_mirrors_card_and_catalog_names_only(self) -> None:
         self.pull()
         bird = self.mirror / "bird"
