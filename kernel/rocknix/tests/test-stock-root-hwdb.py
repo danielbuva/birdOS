@@ -97,6 +97,31 @@ printf 'compiled' >run/hwdb.bin
         self.assertFalse(self.pending.exists())
         self.assertEqual((self.root / "calls").read_text(), "update\n")
 
+    def test_clean_storage_recovers_the_stock_override_directory(self):
+        self.rule.unlink()
+        self.rules.rmdir()
+        target = self.root / "storage/.config/hwdb.d"
+        target.parent.mkdir()
+        self.rules.symlink_to(target.resolve())
+        self.populate()
+        self.assertEqual(list(target.iterdir()), [])
+        self.invoke()
+        self.assertEqual((self.root / "calls").read_text(), "update\n")
+        self.db.unlink()
+        self.rule.write_text("new override")
+        self.invoke()
+        self.assertTrue(self.pending.exists())
+
+    def test_unexpected_override_target_uses_stock_compiler(self):
+        self.rule.unlink()
+        self.rules.rmdir()
+        target = self.root / "storage/other"
+        self.rules.symlink_to(target.resolve())
+        self.invoke()
+        self.assertFalse(target.exists())
+        self.assertFalse(self.pending.exists())
+        self.assertEqual((self.root / "calls").read_text(), "update\n")
+
     def test_empty_rules_still_require_same_system(self):
         self.rule.unlink()
         self.populate()

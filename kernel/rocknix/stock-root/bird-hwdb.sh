@@ -5,6 +5,7 @@ set -uo pipefail
 export LC_ALL=C
 RUN=/run
 RULES=/etc/udev/hwdb.d
+OVERRIDES=/storage/.config/hwdb.d
 LOCAL=/usr/local/lib/udev/hwdb.d
 CACHE=/storage/bird-data/Bird/state/hwdb.bin.zst
 RECORD=/storage/.cache/bird-hwdb.sha256
@@ -16,8 +17,13 @@ TMP=$RUN/bird/hwdb.tmp
 # Only the verified SYSTEM image supplies the compiler and vendor rules.
 # A new release can reuse both. Never guess how masks or extra directories merge.
 fingerprint() {
-	[ -f "$1" ] && [ -d "$RULES" ] && [ ! -e "$LOCAL" ] &&
-		[ ! -e "$RUN/udev/hwdb.d" ] || return 1
+	[ -f "$1" ] && [ ! -e "$LOCAL" ] && [ ! -e "$RUN/udev/hwdb.d" ] || return 1
+	# Clean STORAGE omits the empty override directory behind ROCKNIX's
+	# symlink. Initialize only that exact missing target, once.
+	if [ ! -d "$RULES" ]; then
+		[ -L "$RULES" ] && [ "$(readlink "$RULES")" = "$OVERRIDES" ] &&
+			mkdir "$OVERRIDES" || return 1
+	fi
 	local file key
 	local -a sources=()
 	shopt -s nullglob dotglob
