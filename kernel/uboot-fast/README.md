@@ -608,3 +608,21 @@ and the original hashes matched. These are single functional checks.
 The card's embedded catalog is empty until the card index loads.
 Physical pre-storage selection, cancellation and button-to-photon
 timing remain open.
+
+The restored control repeated the same checks on B. PSS was
+66734/66749/66822 KiB, simulated queued input passed, and the reboot
+measurement was 753 ms. The game loaded a copy of the original save,
+reached the framebuffer log at 2586 ms and returned to the same menu
+selection in 542 ms with 341 frames and zero drops. The device then
+restarted unexpectedly before the test could request its cleanup reboot.
+USB timed out, the boot ID changed, exFAT reported an unclean unmount
+and ext4 recovered its journal. No persistent panic record was available.
+This occurred outside the 20 warm boots. The cause remains unknown.
+
+After the restart all original game, save and state hashes matched and
+the temporary mounts were absent. A separate OS-requested USB export
+allowed read-only checks of the ext4 image, exFAT and FAT. All three
+passed, as did the signed installation and user hashes before and after
+the checks. Whole-disk eject automatically rebooted the unit with clean
+mounts, intact prefix and correct input ownership. Before promotion,
+isolate wake, game return and lid resuspend with external logging.

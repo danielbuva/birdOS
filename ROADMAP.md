@@ -3765,8 +3765,8 @@ markers, failed units or autostart failures. Each loader change had
 a fresh Mac backup and a full prefix comparison before reboot. The
 reader change to wide required power removal. Direct and inline used
 the on-device lab procedure. Battery readings declined from 98% to
-95% across these blocks. Times in ms. Offset is ARM counter minus
-Linux. Input through app start at Linux. The last four columns
+95% across these three blocks. Restored control ran at 98–99%.
+Times in ms. Offset is ARM counter minus Linux. Input through app start at Linux. The last four columns
 describe counter to usable with the same bootstrap as above.
 
 | Build | Offset | Input | Usable | Storage | App | Median | p25–p75 | Range | Median 95% interval |
@@ -3774,6 +3774,7 @@ describe counter to usable with the same bootstrap as above.
 | Wide 7b7ddd64 | 1811.66 | 202 | 204 | 648 | 5265 | 2016.07 | 2015.02–2016.62 | 2009.31–2018.16 | 2015.58–2016.59 |
 | Direct c87e6cbd | 1792.23 | 201 | 202.5 | 650 | 5255 | 1994.77 | 1993.36–1996.22 | 1989.18–1998.57 | 1993.96–1996.05 |
 | Inline 250f2996 | 1441.98 | 202 | 204 | 652.5 | 5255 | 1646.31 | 1645.19–1646.85 | 1641.86–1649.24 | 1645.58–1646.80 |
+| Restored e739931c | 1767.02 | 202 | 204 | 650.5 | 5260 | 1970.78 | 1968.34–1972.00 | 1964.96–1973.26 | 1968.42–1971.71 |
 
 Retained outliers for wide were input 196/198, usable 198/199 and
 counter to usable 2009.31/2010.57. Direct had none. Inline had offset
@@ -3782,7 +3783,14 @@ usable 1641.86/1642.23/1642.68. Wide was 44.85 ms slower than the
 first control, direct recovered 21.30 ms and inline another 348.46 ms.
 These intervals describe within-block scatter. They exclude between-run
 effects such as removing power or reseating the card. Keep all three
-experimental. Retest the control after reader restoration.
+experimental. After reader restoration the single outlier was storage
+at 672 ms. The two control medians differed by 0.44 ms. Inline was
+324.47–324.91 ms faster across the two comparisons. The cause of the
+wide-only regression still needs isolation. No externally timed cold
+start or repeatable memory benefit is established. A separate
+[closed-lid game check](kernel/uboot-fast/README.md#closed-lid-checks-on-the-live-probe-builds)
+on restored control had one unexpected restart after return. All
+three filesystems and original data verified. Isolate that failure.
 
 The current kernel used about 382.2M guest decoder instructions on
 control versus 45.7M inline. Direct placement removed a 17,637,384-byte
