@@ -173,6 +173,7 @@ GENERATED_DEVICE_PATHS = {
 }
 
 KNOWN_STANDALONE_HOST_TESTS = {
+    "test-delivery.py",
     "test-offline.py",
     "test-provision.py",
     "test-relocate.py",
