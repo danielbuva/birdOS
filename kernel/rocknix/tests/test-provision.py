@@ -14,7 +14,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
 import components
 from layout import geometry, tables, MIB
-from payload import configure_usb, recovery_only, ROCK, profile_wrapper, digest
+from payload import pack_overlay, configure_usb, recovery_only, ROCK, profile_wrapper, digest
 from slot_trial import transfer, slot
 
 
@@ -226,3 +226,22 @@ with tempfile.TemporaryDirectory() as tmp:
         assert f"birdos-link-{number+1:04d}" in content
         for suffix in ("b1", "b2"):
             assert f"82:ba:1c:92:{0x78+number:02x}:{suffix}" in content
+
+
+if shutil.which("cpio"):
+    with tempfile.TemporaryDirectory() as temp:
+        folder = Path(temp)
+        root = folder/"overlay"
+        launcher = root/"opt/bird/bird-launcher"
+        launcher.parent.mkdir(parents=True)
+        launcher.write_bytes(b"launcher")
+        for number in (1, 2):
+            for path in (root, launcher.parent, launcher):
+                os.utime(path, (number, number))
+            pack_overlay(root, folder/str(number))
+        assert (folder/"1").read_bytes() == (folder/"2").read_bytes()
+        launcher.write_bytes(b"different")
+        pack_overlay(root, folder/"3")
+        assert (folder/"1").read_bytes() != (folder/"3").read_bytes()
+else:
+    print("skip - cpio unavailable for overlay determinism")

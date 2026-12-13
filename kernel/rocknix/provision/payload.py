@@ -87,6 +87,19 @@ def configure_usb(card, usb_slot):
         run("bash", "-n", link)
 
 
+def pack_overlay(overlay, archive):
+    # Rebuilding the launcher and removing the development scripts changed
+    # c_mtime on every card, splitting otherwise identical signed bases.
+    epoch = 1767225600  # 2026-01-01 UTC, as in the early initramfs builder.
+    names = ["."] + sorted("./"+str(p.relative_to(overlay)) for p in overlay.rglob("*"))
+    for name in names:
+        os.utime(overlay/name, (epoch, epoch), follow_symlinks=False)
+    with archive.open("wb") as out:
+        run("cpio", "-o", "--format", "newc", "--owner", "0:0", cwd=overlay,
+            input=("\n".join(names)+"\n").encode(), stdout=out)
+    run(sys.executable, ROOT/"firmware/normalize-newc.py", archive)
+
+
 def prepare(build, system, seed, work, parts, *, alternate=False, providers=None, usb_slot=0):
     if alternate and "inactive" not in parts:
         raise ValueError("only layout C has a second SYSTEM slot")
@@ -188,11 +201,7 @@ def prepare(build, system, seed, work, parts, *, alternate=False, providers=None
     for path in (hook, mount, overlay/"init", overlay/"bird-card-mode.sh"):
         run("bash", "-n", path)
     archive = work/"overlay.cpio"
-    names = ["."] + sorted("./"+str(p.relative_to(overlay)) for p in overlay.rglob("*"))
-    with archive.open("wb") as out:
-        run("cpio", "-o", "--format", "newc", "--owner", "0:0", cwd=overlay,
-            input=("\n".join(names)+"\n").encode(), stdout=out)
-    run(sys.executable, ROOT/"firmware/normalize-newc.py", archive)
+    pack_overlay(overlay, archive)
     with gz.open("wb") as out:
         run("gzip", "-n", "-9", "-c", archive, stdout=out)
     if gz.stat().st_size > (build/"card"/gz.name).stat().st_size:
