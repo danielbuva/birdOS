@@ -297,6 +297,36 @@ class Update(UpdateFixture):
             u.install(*self.args, accept=True)
         self.assertEqual(self.base, u.current(self.flash, self.data))
 
+    def test_volume_failure_never_advances_to_the_next_phase(self):
+        boot, runtime = u.paths(self.flash, self.data, "v2")
+        old, old_runtime = u.paths(self.flash, self.data, "v1")
+        selector = self.flash/u.SELECTOR
+        def stop_on_parent(path):
+            if path == stop:
+                raise OSError("volume flush failed")
+
+        for stop in (runtime.parent, boot.parent, selector.parent):
+            with patch.object(u, "sync_volume", side_effect=stop_on_parent):
+                self.assertRaisesRegex(OSError, "flush", u.install, *self.args)
+            self.assertEqual(u.current(self.flash, self.data), self.base)
+            if stop == runtime.parent:
+                self.assertFalse(boot.exists())
+                self.assertFalse(u.staging(boot).exists())
+
+        # A rename that succeeded in cache may still fail the volume flush.
+        def fail_after_activation(path):
+            if path == selector.parent and u.selected(selector) == "v2":
+                raise OSError("final flush failed")
+        with patch.object(u, "sync_volume", side_effect=fail_after_activation):
+            self.assertRaisesRegex(OSError, "final flush", u.install, *self.args)
+        self.assertEqual(u.selected(selector), "v2")
+        for stop in (self.data, self.flash):
+            with patch.object(u, "sync_volume", side_effect=stop_on_parent):
+                self.assertRaisesRegex(OSError, "flush", u.install, *self.args)
+                self.assertRaisesRegex(OSError, "flush", u.install, *self.args, accept=True)
+            self.assertEqual(u.validate(old, old_runtime), self.base)
+        u.install(*self.args, accept=True)
+
     def test_recover_unbootable_target_with_only_signed_metadata(self):
         u.install(*self.args)
         for name in ("boot", "runtime"):

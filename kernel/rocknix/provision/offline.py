@@ -268,9 +268,27 @@ def sync_dir(path):
         os.close(fd)
 
 
+def sync_volume(path):
+    # Directory fsync alone left FAT allocation chains and exFAT directory
+    # checksums stale across a VM reset. Physical writers run on Linux only.
+    if sys.platform != "linux":
+        return
+    import ctypes
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        if ctypes.CDLL(None, use_errno=True).syncfs(fd) != 0:
+            code = ctypes.get_errno()
+            raise OSError(code, os.strerror(code), str(path))
+    finally:
+        os.close(fd)
+
+
 def publish(source, target, expected, path):
     # A power cut can leave this reserved file. Never follow it or truncate
     # another inode. The stage and selector each own one scratch name.
+    if not target.parent.exists():
+        target.parent.mkdir(parents=True)
+        sync_volume(target.parent)
     if os.path.lexists(path):
         regular(path).unlink()
     try:
@@ -280,10 +298,14 @@ def publish(source, target, expected, path):
             temp.flush()
             os.fsync(temp.fileno())
         require(record(path) == expected, "failed staged readback")
+        # Make the scratch allocation durable before moving it. Flush the
+        # renamed file before reusing the same scratch entry for another file.
+        sync_volume(path.parent)
         os.replace(path, target)
         sync_dir(target.parent)
         if path.parent != target.parent:
             sync_dir(path.parent)
+        sync_volume(target.parent)
     finally:
         path.unlink(missing_ok=True)
 
@@ -313,16 +335,17 @@ def stage(source, dest, files, checkpoint):
     # Each release ID is immutable. A restart may reuse only identical files.
     if dest.exists():
         require(inventory(dest) == files, "release collision")
+        sync_volume(dest.parent)
         return
     partial = staging(dest)
     partial.mkdir(exist_ok=True)
     sync_dir(partial.parent)
+    sync_volume(partial.parent)
     if os.path.lexists(partial/SCRATCH):
         regular(partial/SCRATCH).unlink()
     for name in sorted(files, key=lambda k: (k == ".complete", k)):
         path = partial/name
         if not path.exists():
-            path.parent.mkdir(parents=True, exist_ok=True)
             publish(source/name, path, files[name], partial/SCRATCH)
             checkpoint("file")
     require(inventory(partial) == files, "incomplete stage")
@@ -330,8 +353,10 @@ def stage(source, dest, files, checkpoint):
         if directory.is_dir():
             sync_dir(directory)
     sync_dir(partial)
+    sync_volume(partial)
     os.rename(partial, dest)
     sync_dir(dest.parent)
+    sync_volume(dest.parent)
 
 
 def retirement_files(root, files):
@@ -352,6 +377,7 @@ def retire(root, present, checkpoint):
         directory.rmdir()
     root.rmdir()
     sync_dir(root.parent)
+    sync_volume(root.parent)
 
 
 def install(flash, data, bundle, public, *, accept=False, checkpoint=lambda step: None,
@@ -359,6 +385,10 @@ def install(flash, data, bundle, public, *, accept=False, checkpoint=lambda step
     meta = verify(bundle, public)
     old, new = meta["base"], meta["target"]
     active = current(flash, data)
+    if active == new:
+        # A retry may still see cached bytes after a failed final flush.
+        sync_volume(data)
+        sync_volume(flash)
     if accept:
         require(active == new, "new release not active")
         # Check both filesystems before dismantling either half of the base.
@@ -397,6 +427,7 @@ def revert(flash, data, bundle, public):
     selector = flash/SELECTOR
     active = record(selector)
     if active == base["boot"][SELECTOR]:
+        sync_volume(flash)
         return
     require(active == target["boot"][SELECTOR], "expected signed target selector")
     publish(boot/SELECTOR, selector, base["boot"][SELECTOR], selector.parent/SCRATCH)
@@ -426,6 +457,7 @@ def repair(flash, data, bundle, public, release):
             candidate = existing/SELECTOR
             if candidate.exists() and regular(candidate).read_bytes() == original:
                 require(name == release, "refusing to switch an intact selector")
+                sync_volume(flash)
                 return
     publish(boot/SELECTOR, selector, expected["boot"][SELECTOR], selector.parent/SCRATCH)
     require(current(flash, data) == expected, "selector repair failed")
