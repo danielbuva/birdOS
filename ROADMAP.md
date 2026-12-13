@@ -3807,8 +3807,8 @@ kept eight-byte alignment and passed all three guest maps. Stage
 intervals in bird-bench still need an instrumented hardware trial.
 These Linux CPU times cannot establish a boot gain. The
 [signed interruption tests](docs/OFFLINE_UPDATE.md#two-kernel-builds-on-layout-a)
-passed 48 worker exits including 16 during selector repair. Actual power
-loss and physical selector repair remain open.
+passed 70 worker exits including 20 during repair and 10 during
+reversion. Actual power loss and physical selector repair remain open.
 
 The current kernel used about 382.2M guest decoder instructions on
 control versus 45.7M inline. Direct placement removed a 17,637,384-byte
@@ -3828,6 +3828,99 @@ reads and recovery are proven. Kernel trimming, LZ4 encoding, matched
 DTB, overlay and SYSTEM changes can come through the OS path. Keep
 post-Linux service work separate. No candidate is frozen or released.
 
+### Layout A boot and update gate (2026-12-13)
+
+On clean STORAGE the override symlink had no destination. The hwdb
+helper conservatively rebuilt on every boot. Creating just that known
+empty directory lets the existing verified cache work. Unknown inputs
+still take the stock path. No launcher, loader, kernel, DTB, SYSTEM or
+early service changes. First cache fill on the signed trial reached
+applications at 5310 ms. The 2,254,904-byte cache restored the same
+12,531,497-byte database. The stock OS with only the missing directory
+created independently reached 3705 ms median on 20 hits.
+
+B with B, e739931c, 2 GiB, Linux 7.0.11, USB powered and Wi-Fi down.
+Twenty distinct warm reboots per column with bird-bench --clock and
+15 s settle. Left is the installed v6.23-full (fc7b9924), right the
+signed v6.23-hwdb lab derivative (d87923d4) after fill. Times in ms
+from Linux unless specified. Brackets show p25–p75.
+
+| Milestone | Original | Trial |
+|---|---:|---:|
+| ARM counter minus Linux | 1768.31 | 1770.29 |
+| Counter to usable | 1970.61 [1967.81–1972.44] | 1973.66 [1971.02–1975.33] |
+| Overlay start / unpack to free | 152.23 / 17.16 | 152.19 / 17.15 |
+| Launcher / input / usable | 199.5 / 200.5 / 202.5 | 201 / 202 / 204 |
+| PID 1 to usable | 7.34 | 7.46 |
+| SD partitions / storage ready | 243.59 / 655.5 | 246.51 / 662 |
+| hwdb duration / D-Bus ready | 2488 / 4826 | 634 / 3222 |
+| Applications | 5275 [5258–5308] | 3730 [3698–3740] |
+| Volume applied | 5925 | 4310 |
+| Modeled wait after 2 s navigation | 3074 | 1526 |
+
+Counter-to-menu ranges were 1966.24–1975.06 and 1967.79–1977.23.
+Applications ranged 5200–5550 and 3640–3830. Kept the two slow
+initial control samples with late entropy and D-Bus. The +3.05 ms
+warm menu shift precedes hwdb. Do not count an interactive boot win.
+
+Re-selecting full with both trees present (5 more boots) gave 1971.71
+counter to menu, 204 Linux to menu and 3710 to applications. The BIRD
+check took 123.02 ms originally, 130.82 on trial and 130.88 on full
+with both trees. Keep the extra verification and recovery window.
+After retirement and removal of the test cache, ten restored boots
+gave 123.43 for that check, 1972.43 counter to menu (1966.41–1974.68),
+204 from Linux and 5280 to applications. All 80 distinct warm samples
+including handoffs and cache checks had input by the usable marker,
+running systemd and no failed units or autostart steps.
+The cause of the small pre-Linux shift is still unknown.
+No LED, visible frame, physical button or cold timing was taken.
+
+Single idle samples in KiB gave available 1,853,152 → 1,846,028,
+summed process PSS/USS 75,396/49,808 → 76,739/51,976 and launcher
+956/952 → 952/948. No repeatable memory or energy conclusion. Battery went
+from 95% to 92% with the 70% policy active. The candidate passed a
+32 MiB memory test and the ARM launcher harness with simulated input.
+On return to full, four GB
+sessions on B/B with volatile save paths kept the same boot ID and
+selection, including three state reloads. Evdev to KMS log was 2633 ms
+first and 1502–1607 on reload. Automatic exit to menu marker was 851 ms
+then 487–531. Asleep input produced no launch. Used the existing
+software wake path with the lid closed. B returned to its exact
+original release, prefix, user hashes and empty cache state.
+
+The signed update changed the helper, release bindings and inventories.
+A trusted Mac fetched one direction over private HTTPS and imported
+the return ZIP locally. B verified the OS signatures again over USB. Keep
+the TUF cache and trust pins off-card. B reported June 2024 and lacked
+the client dependencies. This does not establish unattended device OTA
+or GitHub availability. Deterministic overlay timestamps now reproduce
+the build manifest on repeated host builds. Keep gzip for now. A guest
+Zstd overlay saved 43,178 bytes but requires changes to the release and
+development paths and has no measured device benefit.
+
+**Review before provisioning users**
+
+1. Keep live detection and exceptional reader-only loader maintenance.
+   Screen inline and its 62 MiB windows on real smaller RAM before
+   choosing a ceiling. The control permits only 17,563,981 compressed
+   bytes. Prefer [192 MiB or larger for new BIRD volumes](docs/OFFLINE_UPDATE.md#two-kernel-builds-on-layout-a)
+   if supporting consecutive maximum builds. Revalidate p2 offsets,
+   host readers and boot first. Never resize existing media in place.
+2. Keep a single selected release with the old verified pair until
+   explicit acceptance. A bad first boot can require an external reader.
+   Decide whether this suffices or a device-resident recovery path is
+   required. After retirement there is no switch back. Keep DATA and
+   shared ext4 STORAGE outside OS replacement. Gate future kernel/module
+   ABI and schema changes on migration and recovery tests with both
+   versions. Current trials cover 7.0.11 and schema 1 only.
+3. Before public delivery resolve signing and trusted time below. Batch
+   physical validation into one session. Measure LED to responsive pixels,
+   first press, game video, return and shutdown on matching cards, then
+   control versus inline with stage timestamps and transferred-card logs.
+   Repeat B with C under monitoring. Use separately confirmed disposable
+   media for actual power cuts, reader repair, held recovery, first use
+   and post-update checks of settings, Favorites, saves and states.
+
 ### Pre-release architecture register
 
 Difficulty is the cost of changing the decision after people install.
@@ -3839,19 +3932,19 @@ Effort is the size of the prerequisite. No publication is authorized.
 | [Use A for fresh media](docs/CARD_LAB.md) to avoid fixed SYSTEM ceilings | Critical / medium | Same spare, 20 valid boots each. A/B/C counter to usable 2037/2035/2042 ms. B cannot stage safely. C reached storage and apps 20.5/75 ms before A but added no selector recovery despite a successful physical p2 → p3 transition. Current-build control and fresh A both reached usable at Linux +205 ms. Verify power cuts and Windows/Linux readers. |
 | [Provisioning and recovery](docs/PROVISIONING.md) preserve live SD negotiation | Critical / large | Spare e739931c used live DRAM detection. Matched kernel memory to controller and tested SID record in RAM. Power-off and restart confirmed, 623 ms to last USB reply, Linux usable 206 ms on restart. Reader restored exact control on spare C. Keep mutable records outside SPL. Verify cross-unit detection and recovery. |
 | [Keep unavailable Favorites](docs/LIBRARY_INDEX.md) across edits | High / small | Missing paths, duplicates and interrupted reads tested. Physical removal and reindex of a title, edits and restoration preserved Favorites and recent files byte for byte. Verify with TF2 removal. |
-| [Offline update](docs/OFFLINE_UPDATE.md) with a signed transition and one selector | Critical / medium | Two signed kernel builds booted on A layout. Physical A resumed after a staging refusal. A second signed update changed SYSTEM, preserved data and resumed retirement across a disconnect and power cycle. Verified externally. Torn FAT selector recovered in a file image. Need controlled power cuts and physical repair. |
-| Production signing, revocation and network OTA | Critical trust / large, medium delivery / large | Operator pin only. Require offline root, rotation quorum, persistent versions, trusted time and independent recovery before enabling network delivery. |
+| [Offline update](docs/OFFLINE_UPDATE.md) with a signed transition and one selector | Critical / medium | Two signed kernel builds booted on A layout. Physical A resumed after a staging refusal. A second signed update changed SYSTEM, preserved data and resumed retirement across a disconnect and power cycle. Verified externally. Keep the previous verified pair through explicit acceptance. Recovered from a torn selector and a damaged kernel in FAT copies. Need physical power cuts, reader repair and a post-retirement recovery decision. |
+| Production signing, revocation and network OTA | Critical trust / large, medium delivery / large | [Host delivery](docs/OFFLINE_UPDATE.md#private-delivery-rehearsal) verified over private HTTPS and browser ZIP with TUF rotation and separate OS pin. B lacks trusted UTC and the client. Decide host vs on-device delivery, provision roots, test key and cache loss, revocation and OS pin rotation. |
 | [Pack selection](docs/COMPONENTS.md) keeps IDs and dependencies stable | High / medium | Verified 32 options from 23 available packs (125,591,552 B). Verified physical Gambatte and MPV first use and offline removal with retained state. KOReader correctly refused. Require pinned archive and wider provider coverage. |
 | Split minimal SYSTEM and first-use providers | High / large | Separated 35 cores and MPV, reducing SYSTEM from 414,867,456 to 372,379,648 B. Split A reached menu at 2039 ms from counter, 206 ms from Linux over 20 boots. Single first launch +73 ms versus full A. Repeat before attributing. Keep shared Python. Trace standalone assets, firmware and radio startup before further stripping. Browser assembly deferred. |
 | [Profile and rename repair](docs/DATA_V1.md) isolate saves and states | High / medium | Six import and rename tests. Verified state import, direct and full wrapper load/save and return on hardware. Verify SRAM and per-core serialization across versions, plus standalone formats. |
 | Removable libraries, calibration and exports | High / medium | TF2 library UUID and on-demand read-only views tested with simulated removal. Verify physical mount, removal and re-index at idle. Controller calibration must follow the hardware. Preserve theme sources and settings on update and reset. |
 | Keep fresh account and repair paths private and recoverable | Critical / medium | Password disabled in the seed and split SYSTEM, verified on device. Clean 8 GiB fixture without keys or games. Recovery-only eject and owner-key access passed. Require keyless cold start, physical recovery buttons and protected reset. |
-| Defer boot micro-optimizations, hardware database, unrelated kernel and U-Boot work | Low / medium | Revisit only after layout and recovery gates. Check SD outliers, cold starts, button response and first game video separately. |
+| Measure cold boot and decoder changes before further tuning | Low / medium | Keep live probes and diagnostic failures. Separate SD reads, decode, display, input and first game video. See warm B results above. |
 | Defer launcher polish, new apps, emulator features, graphics changes and public delivery | Low / small to large | No dependency for ownership or recovery. Require separate feature validation and explicit publication authority for downloads, browser deployment, marketing and presentation. |
 
-Before resuming boot optimization, prioritize physical interruption and
-external repair, then transferred cards, host interoperability and
-standalone persistence. Repeat cold start, button response, first launch,
+Prioritize physical interruption and external repair on separately
+confirmed disposable media, transferred cards, host interoperability
+and standalone persistence. Repeat cold start, button response, first launch,
 return and power-off on the same hardware. Trial media remain outside
 production and development deployment. Integrate the new layout only
 with matched identity checks, signed artifacts and separate acceptance.
