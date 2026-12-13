@@ -43,7 +43,7 @@ static struct { ulong ram_base, ram_top; } ram = {0x40000000, 0x60000000};
      !__builtin_strcmp(name, "kernel_comp_size") ? LIMIT : (fallback))
 
 // Dispatch to the linked LZ4 decoder without U-Boot's hardware console.
-static ulong decoded, ticks;
+static ulong decoded, ticks, placed;
 
 static inline ulong counter(void)
 {
@@ -54,19 +54,25 @@ static inline ulong counter(void)
 
 // QEMU virt's PL011, used only by this guest after the MMU is off again.
 // With -icount shift=0, one guest instruction advances the clock by 1 ns.
-void report(void)
+static void emit(const char *name, ulong elapsed)
 {
     volatile unsigned int *uart = (void *)0x09000000;
     ulong hz;
     asm volatile("mrs %0, cntfrq_el0" : "=r"(hz));
-    for (const char *s = "bird-lz4 "; *s; ++s)
+    for (const char *s = name; *s; ++s)
         *uart = *s;
     for (int i = 0; i < 2; ++i) {
-        ulong value = i ? hz : ticks;
+        ulong value = i ? hz : elapsed;
         for (int shift = 60; shift >= 0; shift -= 4)
             *uart = "0123456789abcdef"[(value >> shift) & 15];
         *uart = i ? '\n' : ' ';
     }
+}
+
+void report(void)
+{
+    emit("bird-lz4 ", ticks);
+    emit("bird-placement ", placed);
 }
 
 static int image_decomp(int type, ulong load, ulong addr, int kind, void *out,
@@ -78,7 +84,8 @@ static int image_decomp(int type, ulong load, ulong addr, int kind, void *out,
     decoded = capacity;
     ulong start = counter();
     int ret = ulz4fn(in, len, out, &decoded);
-    ticks = counter() - start;
+    placed = counter();
+    ticks = placed - start;
     *end = decoded;
     return ret;
 }
@@ -93,6 +100,8 @@ int place(void)
     // Extracted from the same cmd/booti.c as the candidate. The one-copy
     // variants also exercise the linked U-Boot memmove.
 #include "placement.inc"
+    // Include booti_setup and any moves, exclude the reference comparison.
+    placed = counter() - placed;
     if (*guard != 0xabcdef12 || relocated_addr != 0x40200000 ||
         !decoded || decoded > image_size || image_size > 0x3e00000)
         return -1;

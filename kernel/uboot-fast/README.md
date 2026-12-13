@@ -17,8 +17,14 @@ are in [headroom.py](headroom.py). Each file is 411,977 bytes.
 | direct c87e6cbd | Swap buffers, omit copy back | 65,011,712 | 382,165,552 |
 | inline 250f2996 | Inline decoder copies | 65,011,712 | 45,738,960 |
 
-The decoder interval excludes the copy back. U-Boot still loads the
-actual file via extlinux. Its decoder receives a ceiling, so the block
+The decoder interval excludes the copy back. With the instrumented
+guest stub, placement from decoder return through booti_setup and the
+last move took another 13,228,128 instructions on both one-copy builds
+for the 17,637,384-byte Image. Direct and inline took 48–64 instructions.
+The exact-size fixture took 48,758,832–48,758,848 on wide and 48–64 on direct
+and inline. The guest timer rounds to 16 instructions. Neither interval
+includes the reference check, physical memory timing or SD transfer.
+U-Boot still loads the actual file via extlinux. Its decoder receives a ceiling, so the block
 guard protects that window only. A truncated file can have unrelated
 bytes after it in RAM. Verify the exact frame length, hashes, end marker,
 output and ARM64 header before installation. The new builds bound writes
@@ -77,7 +83,9 @@ done
 Two builds matched across 13 outputs. All 21 placement and guest checks
 passed, including the linked memmove for one-copy. The exact-size frame
 uses independent raw blocks, an expanded 65,011,637-byte padded Image
-and a 65,011,712-byte reservation. It is a guest fixture only. The guest
+and a 65,011,712-byte reservation. The prescan fixture is guest only.
+The [signed slab diagnostic](../../docs/OFFLINE_UPDATE.md#diagnostic-limit-image)
+has a separate exact digest and selector. The guest
 checks a canary and every output byte before Linux. It substitutes the
 test frame for the placement exercise and separately checks the unmodified
 release inventory. It bypasses actual SD reads, SPL, BL31, U-Boot startup

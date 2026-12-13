@@ -116,6 +116,11 @@ class DirectLz4Test(unittest.TestCase):
     def test_guest_counter_requires_one_valid_sample_and_uses_its_frequency(self):
         sample = b"bird-lz4 0000000000000020 0000000003b9aca0\n"
         self.assertEqual(guest.decoder_instructions(sample), 512)
+        pair = sample + b"bird-placement 0000000000000002 0000000003b9aca0\n"
+        self.assertEqual(guest.decoder_instructions(pair), 512)
+        self.assertEqual(guest.decoder_instructions(pair, placement=True), 32)
+        with self.assertRaises(ValueError):
+            guest.decoder_instructions(pair * 2, placement=True)
         self.assertEqual(guest.decoder_instructions(sample.replace(b"03b9aca0", b"3b9aca00")), 32)
         for invalid in (b"", sample * 2, sample[:20], sample.replace(b"0020", b"0000"),
                         sample.replace(b"03b9aca0", b"00000000")):

@@ -331,14 +331,15 @@ def direct_loaders(build, image, work, *, inline=False, trial=None):
     return build / f"test-{variant}.bin", loaders
 
 
-def decoder_instructions(output):
+def decoder_instructions(output, *, placement=False):
     """One virtual ns per guest instruction, rounded to the guest timer tick."""
-    samples = re.findall(rb"^bird-lz4 ([0-9a-f]{16}) ([0-9a-f]{16})\r?$", output, re.M)
+    name = b"bird-placement" if placement else b"bird-lz4"
+    samples = re.findall(rb"^" + name + rb" ([0-9a-f]{16}) ([0-9a-f]{16})\r?$", output, re.M)
     if len(samples) != 1:
-        raise ValueError("expected one decoder counter from the QEMU entry stub")
+        raise ValueError(f"expected one {name.decode()} counter from the QEMU entry stub")
     ticks, rate = (int(word, 16) for word in samples[0])
     if not ticks or not rate:
-        raise ValueError("invalid decoder counter")
+        raise ValueError(f"invalid {name.decode()} counter")
     return round(ticks * 1_000_000_000 / rate)
 
 
@@ -381,6 +382,9 @@ if __name__ == "__main__":
             check=True, timeout=45 if args.headroom else 15, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
         if args.count_lz4:
             print(f"QEMU LZ4 decoder instructions (approximate): {decoder_instructions(guest.stdout)}")
+            if b"bird-placement " in guest.stdout:
+                print("QEMU post-decode placement instructions (approximate):",
+                      decoder_instructions(guest.stdout, placement=True))
     if args.system_root:
         print("ok - first and configured storage policies ran with SYSTEM BusyBox before switch_root")
     print(f"ok - {release} dispatched the launcher, checked and mounted FAT, bound the verified runtime "
