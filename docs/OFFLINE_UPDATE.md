@@ -130,9 +130,20 @@ superblock remained read-only. Staging stopped at the first BIRD mkdir.
 The old selector and both SYSTEM files remained intact. The device
 entry point trial_update.py uses bird-card-sync.py's exclusive lock,
 non-recursive view, Linux remount and read-only restoration. It is
-specific to the disposable 121,561,088-sector A fixture. Confirm the
-spare separately by its USB host key and card identity. Check the
-physical model, geometry and one-copy bootloader bytes before writing.
+restricted by default to the disposable 121,561,088-sector A fixture.
+Confirm the spare separately by its USB host key and card identity.
+Check the physical model, geometry and one-copy bootloader bytes before
+writing.
+
+For the other lab cards pass `--identity PRIVATE_FILE` to both steps.
+Supply this private JSON separately from the bundle using the existing
+lab inventory and a verified host backup. Use integer `sectors` and
+lowercase SHA-256 strings for `board` (16 raw SID bytes), `card` (16
+decoded CID bytes) and `prefix` (the complete original 16 MiB). The
+device checks each pin, the exact layout A MBR at that capacity and the
+installed loader before opening the transaction, under lock and after
+protecting BIRD. Never derive pins from an incoming release. This does
+not change identity checks for the original p6 workflow.
 
 Stage the signed bundle on DATA. Deliver the trusted public key,
 offline.py, trial_update.py, components.py, layout.py, catalog.json

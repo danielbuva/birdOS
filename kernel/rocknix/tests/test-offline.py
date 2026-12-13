@@ -240,6 +240,34 @@ class Update(UpdateFixture):
             with self.assertRaisesRegex(ValueError, "card"):
                 trial_update.identify(root, self.data)
 
+    def test_independently_pinned_trial_card(self):
+        root = self.data.parent/"root"
+        put(root, "proc/device-tree/compatible", b"anbernic,rg34xx-sp\0")
+        card, board = bytes(range(16)), bytes(range(16, 32))
+        put(root, "sys/block/mmcblk0/device/cid", card.hex().encode())
+        put(root, "sys/bus/nvmem/devices/sunxi-sid0/nvmem", board+b"unused")
+        put(root, "sys/block/mmcblk0/mmcblk0p2/start", b"294912")
+        sectors = 123473920
+        put(root, "sys/block/mmcblk0/size", str(sectors).encode())
+        disk = bytearray(16 << 20)
+        disk[:512] = next(trial_update.tables(trial_update.geometry("A", sectors)))[1]
+        put(root, "dev/mmcblk0", disk)
+        def sha(value):
+            return u.hashlib.sha256(value).hexdigest()
+        pin = dict(sectors=sectors, card=sha(card), board=sha(board), prefix=sha(disk))
+        loader = sha(disk[8192:8192+411977])
+        with patch.dict(u.CONTRACT, bootloader=loader), patch.dict(u.LOADERS, {loader: 1}):
+            self.assertRaises(ValueError, trial_update.identify, root, self.data)
+            self.assertEqual(trial_update.identify(root, self.data, pin).hex(), pin["prefix"])
+            for field in pin:
+                self.assertRaises(ValueError, trial_update.identify, root, self.data,
+                                  {**pin, field: "wrong"})
+            disk[454] ^= 1
+            put(root, "dev/mmcblk0", disk)
+            pin["prefix"] = sha(disk)
+            self.assertRaisesRegex(ValueError, "partition map", trial_update.identify, root,
+                                   self.data, pin)
+
     def test_maintenance_requires_exact_image_and_untouched_surroundings(self):
         prefix = bytearray(16 << 20)
         prefix[:512] = next(trial_update.tables(trial_update.geometry("A", 121561088)))[1]
