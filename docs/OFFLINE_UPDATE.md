@@ -177,7 +177,7 @@ module ABI. An ABI migration still needs separate evidence.
 | Loader prefix | Compressed maximum | Eligible kernel / DTB / SYSTEM | Evidence |
 |---|---:|---|---|
 | e739931c | 17,563,981 | prescan / HDMI off / full or split, slab / board / full | Hardware on the 2 GiB spare |
-| 7b7ddd64, c87e6cbd, 250f2996 | 65,011,712 | Same three sets | Offline trials only |
+| 7b7ddd64, c87e6cbd, 250f2996 | 65,011,712 | Same three sets | All booted packs1 on 2 GiB B. Wide and inline also ran the separate size diagnostic. Normal slab transitions on these three remain offline. |
 
 These are the only SHA-256 values in the lab allowlist. The OS verifier
 also matches the release binding in the overlay and supervisor. A
@@ -233,6 +233,27 @@ staging, verification and activation, repaired a torn selector, then
 resumed interrupted retirement of slab. All four digests passed the
 two signed transitions offline. Booting simulated memory maps does
 not exercise physical training or flash durability.
+
+The optional process-exit test uses only the two signed bundles and
+the trusted public key. It creates disposable copies and synthetic
+settings, save and Favorites files. Run against the output of
+`kernel_trial.py --round-trip` above. Add `--boundary-trial` only
+for a signed size diagnostic with the matching loader pin.
+
+```sh
+python3 kernel/rocknix/tests/offline-crash.py --loader "$loader" \
+  "$FRESH" "$FRESH/trust.pub"
+```
+
+The test stops workers without unwinding after partial SYSTEM and
+kernel writes, during both selector writes, immediately after each
+selector rename before directory sync, and on the first boot and
+runtime deletions during reverse cleanup. The harness checks the
+partial bytes, selected release, original trees and sample user data
+after each stop. Repeating installation and accepting only the return
+restored every original file hash on all four runs (control with slab,
+wide/direct/inline with size). These 32 process exits preserve host
+filesystem caches. Physical media power cuts remain untested.
 
 On return BIRD had 116,327 KiB free. With 79 files including 1,944,332
 non-kernel bytes the installer could budget 102,625,524 bytes for one
