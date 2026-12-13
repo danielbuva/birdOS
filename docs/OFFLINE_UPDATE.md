@@ -301,3 +301,22 @@ inline. With the wide decoder, all three also ran the full SYSTEM
 Gambatte core in a private guest test with 192 MiB of tmpfs pressure.
 Each run produced 61 test frames and completed an in-memory state round
 trip. This isolated core check bypasses the frontend and physical I/O.
+
+On B with Card C, the reader changed control to wide after verifying the
+original signed packs1 installation and its card-specific backup. Both
+the 16 MiB prefix and the DATA boot sector matched the expected bytes
+on readback. The menu accepted a D-pad press. After 20 warm boots, the
+signed diagnostic installed alongside packs1 with 50,894 KiB free on
+BIRD. The selected kernel matched f598b165. Linux reported 2,038,780 KiB
+and the same reserved ranges as the normal boot, with the ramdisk at
+4ff00000–4ff6cae5 (exclusive). The launcher owned evdev and the display
+buffer was 720×480.
+
+One 32 MiB memtester pass completed. The signed return selected the
+original packs1 tree before reboot and retired only the diagnostic
+after verification. Read-only BIRD, FAT short names, original user files
+and all 16 MiB of prefix including wide matched. Free space returned
+to 116,327 KiB. Single outbound and return input/usable/storage/app
+times were 214/216/663/5260 and 196/198/650/5380 ms from Linux.
+The ARM counter offsets were 4124.21 and 1811.31 ms. These checks
+used a synthetic kernel and do not estimate normal boot performance.

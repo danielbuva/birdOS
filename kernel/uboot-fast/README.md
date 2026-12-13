@@ -89,8 +89,11 @@ has a separate exact digest and selector. The guest
 checks a canary and every output byte before Linux. It substitutes the
 test frame for the placement exercise and separately checks the unmodified
 release inventory. It bypasses actual SD reads, SPL, BL31, U-Boot startup
-and board peripherals. Physical tests still need a matched, verified
-large release, the actual board map, memory stress and paired cold starts.
+and board peripherals. The wide build booted the exact
+signed slab fixture on 2 GiB B with Card C. The board map and launcher
+input matched. See the [physical check](../../docs/OFFLINE_UPDATE.md#diagnostic-limit-image).
+A padded fixture cannot establish the performance or memory demands of
+a future kernel. Paired cold starts and real smaller units remain open.
 
 For compression, the same prescan Image passed byte comparison and guest
 boot on the 512 MiB map under wide and inline. LZ4 1.10.0 with `-T1 -BI`
