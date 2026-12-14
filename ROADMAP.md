@@ -3807,8 +3807,8 @@ kept eight-byte alignment and passed all three guest maps. Stage
 intervals in bird-bench still need an instrumented hardware trial.
 These Linux CPU times cannot establish a boot gain. The
 [signed interruption tests](docs/OFFLINE_UPDATE.md#two-kernel-builds-on-layout-a)
-passed 90 worker exits across five signed pairs, including 20 during
-selector repair, 10 during reversion and 20 during accepted OS repair.
+passed 108 worker exits across six signed pairs, including 24 during
+selector repair, 12 during reversion and 24 during accepted OS repair.
 Actual power loss and physical selector repair remain open.
 
 The current kernel used about 382.2M guest decoder instructions on
@@ -3904,17 +3904,50 @@ guest at activation exposed lost FAT chains and an exFAT directory
 checksum error even with file and directory fsync. Flushing only at
 tree boundaries still lost clusters. The installer now flushes each
 affected volume around publication and retries failed flushes.
-All 12 guest resets passed after the normal FAT preen, retry and
-return. No lost chains, three stale free counts, clean exFAT. Complete
+Each of packs1 ↔ slab and full ↔ lid1 passed 12 guest resets after
+the normal FAT preen, retry and return. Each set had three stale
+free counts, no lost chains and clean exFAT. Complete
 8 GiB A images with 128 and 192 MiB BIRD passed two further activation
 resets, signed round trips and final filesystem checks. B also passed
 the round trip on isolated RAM-backed FAT32/exFAT with matching test
 state. These checks cannot reproduce a card controller losing power.
 
-On private HTTPS and browser ZIP, both directions restored a torn
+On private HTTPS and browser ZIP, both pairs restored a torn
 selector, missing kernel and corrupted SYSTEM after acceptance. The
 reader used an external signed receipt to reacquire the exact variant
 after TUF root rotation. Release, STORAGE and user files matched.
+
+An earlier RAM rehearsal on B/B ended in an orderly shutdown at
+936.81 s. The initial lid event at 1.64 s precedes the optional USB
+policy bind near 5.5 s. Stock checks battery status and missed USB
+while discharging above the charge cap. Its 900 s timer fits the
+shutdown. The original caller was not logged. This does not explain
+the earlier B/C restart.
+
+Signed lid1 (92d4155e) lets that early suspend use a verified RAM
+copy of the enabled policy. Selecting the helper took 29.83 vs
+10.27 ms in an isolated one-core shell check (20 each, 480 MHz).
+It runs after the menu on suspend only.
+Five warm lid1 boots then five restored
+full boots with both trees, all valid. Counter to usable medians
+1973.52 (1972.45–1979.22) vs 1972.60 (1967.92–1973.42) ms. Linux
+input 203 vs 202, usable 204 both, storage 663 vs 667, applications
+5250 vs 5280. No speed claim. Every trial used the protected helper.
+The fifth retained the same boot ID, closed lid, blank panel and
+70% policy through two checks past expiry at 967 and 1004 s. Software
+wake restored raw 250 in 620 ms and resuspend worked. The expired
+helper exited after the old flag cleared. Signed return, acceptance
+and cleanup left only full (fc7b9924) with verified prefix, input,
+user files and USB protection for this session. The original OS
+still has the early timeout gap on future boots. Darwin passed 108
+host tests and 12 focused checks, no skips.
+
+Check the early suspend transaction separately. On both builds
+`pactl set-sink-mute` was still running at 18 s and timed out near
+34.7 s before blanking. One control could not create
+`/var/run/lid-closed.flag` at 2.12 s around tmpfiles setup. Recheck
+early open/close, mute and input ownership before moving CPU parking
+earlier as it could delay application readiness.
 
 **Review before provisioning users**
 
@@ -3932,10 +3965,10 @@ after TUF root rotation. Release, STORAGE and user files matched.
    required. After retirement a reader can restore the same signed
    build with a matching installed manifest or marker and verified
    files. This cannot undo a bad release or fix filesystem damage.
-   Keep DATA and
-   shared ext4 STORAGE outside OS replacement. Gate future kernel/module
-   ABI and schema changes on migration and recovery tests with both
-   versions. Current trials cover 7.0.11 and schema 1 only.
+   Keep DATA and shared ext4 STORAGE outside OS replacement.
+   Gate future kernel/module ABI and schema changes on migration
+   and recovery tests with both versions.
+   Current trials cover 7.0.11 and schema 1 only.
 3. Before public delivery resolve signing and trusted time below. Batch
    physical validation into one session. Measure LED to responsive pixels,
    first press, game video, return and shutdown on matching cards, then
@@ -3956,7 +3989,7 @@ Effort is the size of the prerequisite. No publication is authorized.
 | [Provisioning and recovery](docs/PROVISIONING.md) preserve live SD negotiation | Critical / large | Spare e739931c used live DRAM detection. Matched kernel memory to controller and tested SID record in RAM. Power-off and restart confirmed, 623 ms to last USB reply, Linux usable 206 ms on restart. Reader restored exact control on spare C. Keep mutable records outside SPL. Verify cross-unit detection and recovery. |
 | [Keep unavailable Favorites](docs/LIBRARY_INDEX.md) across edits | High / small | Missing paths, duplicates and interrupted reads tested. Physical removal and reindex of a title, edits and restoration preserved Favorites and recent files byte for byte. Verify with TF2 removal. |
 | [Offline update](docs/OFFLINE_UPDATE.md) with a signed transition and one selector | Critical / medium | Two kernels booted on layout A. Physical A resumed after a staging refusal. A SYSTEM change preserved data and resumed retirement after disconnect and power cycle. Keep the previous verified pair through acceptance. Signed reader reversion and same-version restoration passed on copies. Need physical power cuts, reader repair and a decision on recovery without a reader. |
-| Production signing, revocation and network OTA | Critical trust / large, medium delivery / large | [Host delivery](docs/OFFLINE_UPDATE.md#private-delivery-rehearsal) verified over private HTTPS and browser ZIP with TUF rotation and separate OS pin. B lacks trusted UTC and the client. Decide host vs on-device delivery, provision roots, test key and cache loss, revocation and OS pin rotation. |
+| Production signing, revocation and network OTA | Critical trust / large, medium delivery / large | [Host delivery](docs/OFFLINE_UPDATE.md#private-delivery-rehearsal) rejected retired signers after rotation and after cache loss with an independently restored current root. B lacks trusted UTC and the client. Decide host vs on-device delivery, provision roots, secure re-enrollment, quorum recovery and OS pin rotation. |
 | [Pack selection](docs/COMPONENTS.md) keeps IDs and dependencies stable | High / medium | Verified 32 options from 23 available packs (125,591,552 B). Verified physical Gambatte and MPV first use and offline removal with retained state. KOReader correctly refused. Require pinned archive and wider provider coverage. |
 | Split minimal SYSTEM and first-use providers | High / large | Separated 35 cores and MPV, reducing SYSTEM from 414,867,456 to 372,379,648 B. Split A reached menu at 2039 ms from counter, 206 ms from Linux over 20 boots. Single first launch +73 ms versus full A. Repeat before attributing. Keep shared Python. Trace standalone assets, firmware and radio startup before further stripping. Browser assembly deferred. |
 | [Profile and rename repair](docs/DATA_V1.md) isolate saves and states | High / medium | Six import and rename tests. Verified state import, direct and full wrapper load/save and return on hardware. Verify SRAM and per-core serialization across versions, plus standalone formats. |

@@ -369,8 +369,9 @@ pre-damage inventory.
 Reader reversion stops before and after rename. After retirement the
 test damages SYSTEM and removes the kernel and selector. Four more stops
 exercise restoration during SYSTEM copy, after its rename and during
-kernel and selector copies. The control with full ↔ slab and packs1 ↔
-slab and the three wider loaders with size passed all 18 stops each.
+kernel and selector copies. Six pairs passed all 18 stops each. They
+covered full ↔ slab, packs1 ↔ slab and full ↔ lid1 on the control
+and the size fixture on all three wider loaders.
 The restored inventories included
 the settings fixture, save and Favorites. Process exit leaves filesystem
 caches intact.
@@ -392,7 +393,9 @@ FAT flags and three stale free counts, zero lost chains and clean exFAT.
 Run the early boot check (`fsck.fat -p -a` on the **unmounted copy**),
 then recheck both images, remount in a new guest, retry, return and
 compare files. Both filesystems passed final checks in every case.
-This exercises loss of guest caches. Physical power cuts, controller
+The same 12 stops with B's exact full ↔ lid1 signed pair also passed,
+with three stale free counts and no lost chains. This exercises loss
+of guest caches. Physical power cuts, controller
 write reordering and torn sectors remain unverified.
 
 Two more resets used complete 8 GiB layout A images. Mount the actual
