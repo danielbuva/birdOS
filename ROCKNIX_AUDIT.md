@@ -36,7 +36,16 @@ flowchart TD
     Sources -.-> SDK[Buildroot • birdOS compiler, libc and sysroot]
     SDK -.-> Boot
     SDK -.-> Base[Candidate root • systemd, Mesa, audio and connectivity]
-    SDK -.-> Apps[Source clients and 35 cores]
+    SDK -.-> Apps[RetroArch, MPV, kiosk, KOReader and 35 cores]
+    Compat[Hard-float SDK • RetroArch, 3 cores, Box86] -.-> Combined[Optional multilib SYSTEM]
+    Base -.-> Combined
+    Apps -.-> Combined
+    Extras[Standalone clients, Box64 and pinned legacy binaries] -.-> Combined
+    Boot -.-> Guest[Private FAT to PID 1 test]
+    Base -.-> Guest
+    Apps -.-> Guest
+    Seed[Blank ext4 from board defaults] -.-> Guest
+    Guest -.-> A
     Base -.-> Trial[Isolated hardware comparisons]
     Apps -.-> Trial
     S -->|live kernel services and sockets| Trial
@@ -67,7 +76,7 @@ flowchart TD
 | Silicon and firmware | H700 ROM is fixed. Keep board-specific SPL training, TF-A and U-Boot with their source and recovery evidence. C runs one-copy live detection. Firmware and card prefix are outside ordinary app updates. |
 | Kernel and board | birdOS controls kernel build, patch selection, early input and service ordering. ROCKNIX contributes Linux configuration, board patches, DT, driver and firmware inputs. Keep module ABI, display, analog, rumble and variable RAM coverage. |
 | Early menu | Freestanding birdOS launcher owns framebuffer, direct input and a single pending selection. It works before storage or app readiness. The final supervisor owns provider teardown and recovery. |
-| Runtime | Pruned SYSTEM supplies the loader, libc, systemd, D-Bus, udev, Mesa, audio server, interpreters, scripts, assets and compatibility libraries. The [source builds](tools/system/README.md) replace both client library sets. Service startup and boot remain separate gates. |
+| Runtime | Pruned SYSTEM supplies the loader, libc, systemd, D-Bus, udev, Mesa, audio server, interpreters, scripts, assets and compatibility libraries. The [source builds](tools/system/README.md) replace both client library sets and assemble a separate systemd root. QEMU checks services and override precedence. C still runs the reference PID 1. |
 | Services | Fixed workers own power keys, brightness, charge cap and volume. ROCKNIX fake suspend parks secondary CPUs. Keep USB maintenance distinct from optional PortMaster Wi-Fi. Bluetooth and HDMI remain unverified options. Do not infer disuse from offline tests. |
 | Applications | C dispatches GB and Listen only. The installed packs supply Gambatte and MPV. Full configurations also need other cores, 32-bit libraries, standalone providers, Watch, Read and native ports. Preserve one kiosk path across ports. |
 | Persistent state | Retain [STORAGE](docs/STORAGE.md), owner identity, configuration, controller mappings, [save paths and content](docs/DATA_V1.md) independently of replaceable components. Keep migration copy-based. |

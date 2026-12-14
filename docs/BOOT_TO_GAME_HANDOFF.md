@@ -343,11 +343,27 @@ software reboot the original prefix, USB guard and charge service matched.
 The warm counter to usable menu was 2059 ms, storage 2516 ms and app
 readiness 7083 ms (n=1, reference only).
 
+## Source runtime follow-up
+
+The [source recipes](../tools/system/README.md) now build a private runtime
+without a SYSTEM extraction. 6a604d9 verifies its manifest and the linked
+decoder with synthetic FAT and damage checks at 512, 1024 and 2048 MiB.
+A separate 2048 MiB guest reached PID 1 and application readiness through
+the actual mount and post-flash scripts with memory-backed data. A missing
+suspendmode helper initially passed the readiness check. Check the policy,
+log and resulting files too. This does not establish physical boot timing.
+
+The fresh optional multilib root (f7bc485 and 6a604d9) was 325,865,472 bytes
+with 6,990 regular files. Both guest configurations passed. On C with lid
+closed, CPU0 only, a RAM-only extraction of its hard-float subtree and loader
+cache ran RetroArch 1.22.2 --version, eager gpSP, PCSX-ReARMed and DeSmuME
+metadata calls, four plugin loader checks and Box86 guest arithmetic. No
+gameplay, sound, hotplug or display inference. C remained on packs1.
+
 ## Next session
 
-1. Integrate the source-built services, firmware, console assets and
-   writable paths with the [source recipes](../tools/system/README.md).
-   Keep the reference and compare feature coverage before migration.
+1. Compare the selected source packs and service graph with the reference.
+   Check asset coverage before migration.
 2. Verify real controller remapping and preference migration, save
    overrides, SRAM changes, queued and cancelled launches, first uses,
    sustained cadence, wake and return on matched boots. Measure a

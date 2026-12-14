@@ -96,9 +96,11 @@ selection to buffers was 884 [878–906] ms vs 1020 [999–1026] ms for
 the reference, four each. The first corrected MPV run was slower at
 1745 ms. Storage placement, settings and cache state differ. Keep the
 installed paths. All 35 core candidates loaded, with gameplay and
-persistence evidence limited to GB. Next integrate the source root with
-the service graph and writable mounts, then compare immutable workloads,
-failure handling, recovery and upgrade compatibility.
+persistence evidence limited to GB. Source services now reach application
+readiness through the virtual FAT handoff (6a604d9). C ran isolated
+KOReader page turns and the three hard-float core probes. Next compare
+configurator-selected source packs, failure handling, signed migration and
+recovery. Keep hardware and boot acceptance separate from virtual startup.
 
 | Workstream | Next decision |
 | --- | --- |
