@@ -1,0 +1,8 @@
+{
+ "cart-bird": {
+  "measured": "2026-12-14",
+  "release": "v6.23-lab-slot, device A, 5-boot median",
+  "boot_usable_ms": 205,
+  "default_boot_usable_ms": 204
+ }
+}
