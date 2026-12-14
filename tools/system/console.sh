@@ -182,6 +182,9 @@ EOF
 printf "%s\n" "export QUIRK_DEVICE='Anbernic RG34XX-SP'" >etc/profile.d/002-autostart
 sed -i -e '/^function wait_lock()/,/^}/d' -e '/^function del_setting()/,/^}/d' \
     -e '/^function sort_settings()/,/^}/d' -e '/^function set_setting()/,/^}/d' etc/profile.d/001-functions
+# In the upstream title-aware lookup substitute only the bare key. Title,
+# platform and system matches still win and an empty session falls through.
+patch -d etc/profile.d -p1 --fuzz=0 </recipe/netplay.patch
 cat /recipe/retroarch-settings.sh >>etc/profile.d/001-functions
 patch -d usr/bin -p1 --fuzz=0 </recipe/settings.patch
 python3 -B /recipe/wrapper.py usr/bin/runemu.sh /bird/run-content.sh usr/bin/setsettings.sh

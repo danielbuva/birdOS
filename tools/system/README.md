@@ -433,7 +433,12 @@ The original fallback used a separate save wrapper because the installed
 root was immutable. In the private image wrapper.py inserts the direct
 runner's save policy into the pinned runemu script at build time. Preserve
 legacy destinations without a marker and reject unknown profiles. Pass
-shader and netplay choices as arguments. Keep the direct cache format.
+shader and netplay choices as arguments. Only inspect option tokens after
+the ROM path. Give the generator a session-local netplay mode instead of
+editing system.cfg on each fallback. An empty session masks stale bare
+netplay.mode entries. Retain higher-priority title, platform and system
+settings, global fallback, and normal standalone generator behavior.
+Keep the direct cache format.
 The guide path remains available. The reader executable still needs
 integration. Do not delete adjacent NVRAM or switch a fan, another CPU
 cluster or a second panel. The guest captures argv with a stand-in
@@ -446,6 +451,19 @@ publish one sibling rename and leave the caller's cleanup intact. The
 guest races two writers and interrupts one before publication. Other
 writers must share the lock. This cannot prove durability across power
 loss or compatibility with arbitrary external config editors.
+
+On C/C closed CPU0 480 MHz, isolate the wrapper's mode-selection block
+from the preceding image and this one. Use the same source Bash, functions,
+per-invocation chroot, RAM seed and all four ABBA/BAAB blocks. Eight runs
+per condition in ms, median [range]. Absent 49.17 [48.73–50.01] → 29.24
+[29.01–30.66], stale client 95.61 [94.29–164.63] → 30.02 [28.97–30.64],
+host 106.39 [105.93–107.46] → 30.72 [30.49–31.16], client 106.56
+[105.52–106.80] → 30.67 [30.19–30.97], spectator 106.65 [105.79–107.54]
+→ 30.58 [29.99–31.01]. Keep the slow stale edit. All candidate files kept
+their bytes and inode. The packs guest checks both setting readers,
+host and client argv, masking stale mode and a ROM named with --host.
+This excludes generator time from the device comparison. No multiplayer
+connection, spectator experience or ordinary direct startup gain established.
 
 ### On-demand networking and USB
 

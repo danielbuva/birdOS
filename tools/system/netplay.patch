@@ -1,0 +1,13 @@
+--- a/001-functions
++++ b/001-functions
+@@ -67,5 +67,9 @@
+
+   ### Check to see if we have a "global." global setting."
+-  LOCAL=$(awk -F: '/^'"${1}"='/ { st = index($0,"=");print substr($0,st+1);exit}' ${J_CONF})
++  if [[ $0 == /usr/bin/setsettings.sh && $1 == netplay.mode && ${BIRD_NETPLAY_MODE+present} ]]; then
++    LOCAL=$BIRD_NETPLAY_MODE
++  else
++    LOCAL=$(awk -F: '/^'"${1}"='/ { st = index($0,"=");print substr($0,st+1);exit}' ${J_CONF})
++  fi
+   if [ -z "${LOCAL}" ]
+   then

@@ -12,7 +12,7 @@ bird_edit_settings() (
         input=/usr/config/system/configs/system.cfg
     fi
     if [[ $1 == delete ]]; then
-        # runemu clears the session-only netplay flag on every launch.
+        # Avoid replacing the file when the key is already absent.
         grep -qF -- "$2=" "$input" || { [[ $? == 1 ]] && exit 0; exit 1; }
     fi
     out=$dir/.bird-settings.$BASHPID.$RANDOM
@@ -60,6 +60,11 @@ if [[ $0 == /usr/bin/setsettings.sh && -s $J_CONF && -r $J_CONF ]]; then
         done <"$J_CONF"
     }
     if bird_index_settings; then
+        # Only the fallback wrapper supplies a session. An empty mode masks
+        # the previous launch's bare key while retaining global fallback.
+        if [[ ${BIRD_NETPLAY_MODE+present} ]]; then
+            bird_values[netplay.mode]=$BIRD_NETPLAY_MODE
+        fi
         get_setting() {
             local key value
             # The caller supplies platform and setting names, never a ROM

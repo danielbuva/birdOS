@@ -81,7 +81,23 @@ generate
 grep -qx 'gambatte_gb_colorization = "SGB"' "$opt"
 grep -qx 'video_scale_integer = "0"' /tmp/.retroarch.cfg
 grep -qx 'video_smooth = "true"' /tmp/.retroarch.cfg
+# Compare the indexed and per-title readers with the generator's argv[0].
+# Retain the legacy bare value on disk across a sequence of sessions.
+echo netplay.mode=client >>"$cfg"
+echo global.netplay.mode=spectator >>"$cfg"
+session() {
+    BIRD_NETPLAY_MODE="$1" bash -c '
+        . /etc/profile.d/001-functions
+        test "$(get_setting netplay.mode gb Lab.gb)" = "$1"
+    ' /usr/bin/setsettings.sh "$2"
+}
+session host host
+session "" spectator
 echo 'gb["Lab.gb"].renderer.colorization=GBC' >>"$cfg"
+session host host
+session "" spectator
+echo 'gb["Lab.gb"].netplay.mode=client' >>"$cfg"
+session host client
 generate
 test "$(wc -l <"$opt")" = 3
 grep -qx 'gambatte_gb_colorization = "GBC"' "$opt"
@@ -155,6 +171,23 @@ test "$(tail -1 /tmp/argv)" = "$rom"
 grep -qx retain "$rom.nvmem1"
 test ! -e /storage/.config/sdl2text/game_guide.path
 if grep -q '/bird-data/Saves/' /tmp/.retroarch.cfg; then exit 1; fi
+# The network option belongs to this invocation alone. Exercise the real
+# generator on a generic core with a capturing frontend and no network.
+echo 'gb.netplay=1' >>"$cfg"
+echo 'global.netplay.host=127.0.0.1' >>"$cfg"
+rom='/storage/roms/GB/Lab --host.gb'
+touch "$rom"
+before=$(sha256sum "$cfg")
+netplay() {
+    /usr/bin/runemu.sh "$rom" -Pgb --core=snes9x --emulator=retroarch --controllers="" "$@"
+    test "$before" = "$(sha256sum "$cfg")"
+}
+netplay --host
+grep -Fxq -- '--host' /tmp/argv
+netplay --connect 127.0.0.1
+grep -Fxq -- '--connect=127.0.0.1' /tmp/argv
+netplay
+if grep -Eq '^--(connect|host)' /tmp/argv; then exit 1; fi
 umount /usr/bin/retroarch
 echo 'PASS hotkeys, settings, overrides and preservation'
 """

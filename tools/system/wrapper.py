@@ -39,9 +39,26 @@ fi
     # Reuse the direct path's policy. Legacy cards keep the upstream
     # destinations. Never launch after a failed generation or migration.
     policy, = re.findall(r"^retroarch_save_profile\(\) \{\n.*?^\}", runner, re.M | re.S)
+    replace('NETWORK_PLAY="No"', '\n', '')
     replace('SET_SETTINGS_TMP=', '\n')
-    script = script.replace('    del_setting netplay.mode', '    del_setting netplay.mode || quit 1')
-    replace('    ### Configure retroarch', '  ;;\n  *)', r'''    EXTRAOPTS=$(BIRD_ARGV=1 /usr/bin/setsettings.sh "${PLATFORM}" "${ROMNAME}" "${CORE}" \
+    # Mode is one launch's input. Only inspect options, never the ROM name
+    # or substrings of controller values. Preserve host > client > spectator.
+    replace('    # Make sure NETWORK_PLAY', '    ### Set set_kill', r'''    bird_mode=
+    previous=
+    for option in "${@:2}"; do
+        case $option in
+            --host|--host=*) bird_mode=host; break ;;
+            --connect|--connect=*) bird_mode=client ;;
+            spectator)
+                if [[ $previous == --netplaymode && -z $bird_mode ]]; then bird_mode=spectator; fi ;;
+            --netplaymode=spectator)
+                if [[ -z $bird_mode ]]; then bird_mode=spectator; fi ;;
+        esac
+        previous=$option
+    done
+
+''')
+    replace('    ### Configure retroarch', '  ;;\n  *)', r'''    EXTRAOPTS=$(BIRD_ARGV=1 BIRD_NETPLAY_MODE="$bird_mode" /usr/bin/setsettings.sh "${PLATFORM}" "${ROMNAME}" "${CORE}" \
         --controllers="${CONTROLLERCONFIG}" --autosave="${AUTOSAVE}" --snapshot="${SNAPSHOT}") || quit 1
 
 ''' + policy + '''
