@@ -236,6 +236,7 @@ KNOWN_STANDALONE_HOST_TESTS = {
     "test-stock-root-content-scope.sh",
     "test-bird-bench.py",
     "test-a53.py",
+    "test-retroarch-build.sh",
     "test-bird-card-sync.py",
     "test-bird-usb-host.sh",
     "test-stock-root-usb.sh",
