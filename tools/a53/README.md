@@ -279,3 +279,45 @@ truncated just before the gate is clamped to the gate for this partition.
 The component medians, service, log and cleanup rows are diagnostic.
 Do not add them together. Investigate dependency stalls with a separate
 trace before assigning any span to CPU or I/O.
+
+### RetroArch pacing probe (isolated lab only)
+
+The packaged AArch64 frontend imports DRM page flips, udev reads and ALSA
+writes. Build the tiny observer outside every product and search recipe.
+Use the same ROCKNIX sysroot, Clang and LLD as the local launcher.
+
+```sh
+clang --target=aarch64-linux-gnu --sysroot="$TOOLCHAIN/aarch64-rocknix-linux-gnu/sysroot" \
+    -fuse-ld=lld -mcpu=cortex-a53 -O2 -Wall -Werror -fPIC -shared -nostdlib \
+    -Wl,-z,now tools/a53/retroarch-probe.c -o "$scratch/probe.so"
+python3 -B tools/a53/tune.py pacing --launches one-session.jsonl --trace one-session.events
+```
+
+Only use on the reviewed frontend in disposable state. The pinned symbols
+must exist, or the observer aborts before main. In a temporary bind of the
+runner, set LD_PRELOAD on **only the actual 64-bit RetroArch command**.
+Never set it in the global profile. Start with /run/bird/ra-trace absent.
+After process exit move that exclusive file to the matching private session
+before another launch. Use the journey row including an array `buttons` of
+CLOCK_BOOTTIME ms at BTN_SOUTH injections. Check boot and token with journey
+first. No trace is self-identifying. A crash can leave an empty file.
+
+One bounded RAM buffer, flushed on exit. S is the library constructor,
+Q an accepted page flip, D a successful drmHandleEvent return, A or P
+a positive ALSA write or successful nonempty Pulse write, X an ALSA
+EPIPE and I the down event in a 32-event udev joypad read. Match that
+batch size to the pinned input driver. No other input during the trial.
+F and E reject failed display operations. Compare first write and first
+dispatch directly with the log observer. A dispatch can service other
+events. Require matching counts and inspect the frontend frame totals.
+The first dispatch after a post-read submission can still contain older
+content. These are software proxies. They cannot establish affected pixels,
+audible onset, absence of server underruns or guest accuracy. The 25 ms
+count flags long intervals at nominal 60 Hz. Exit drains are separate.
+Retest uninstrumented launch and return. Never promote the observer.
+
+Cold starts on C stalled after dispatch three even though audio writes and
+flips had begun. The cadence proxy starts at the first of twelve dispatches
+after the first audio write, all gaps at most 25 ms before exit. Missing
+runs remain null. Check raw intervals and tails. This retrospective screen
+does not identify emulated content, audio delivery or response to a button.

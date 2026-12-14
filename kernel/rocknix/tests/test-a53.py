@@ -57,6 +57,32 @@ class Journey(unittest.TestCase):
                          dict(stages=[("guard-ready", "3.48")], settings=["computed"],
                               frames=[("20", "1")], loaded=True, saved=False))
 
+    def test_display_dispatch_and_teardown(self):
+        launch = dict(self.launch, buttons=[5032])
+        data = "S 4300 A 5000 Q 5001 D 5016 Q 5017 D 5033 I 5035 Q 5040 D 5050 Q 8999 D 9100"
+        fields = data.split()
+        trace = "".join(f"{k} {t}000000\n" for k, t in zip(fields[::2], fields[1::2])) + "end 11\n"
+        result = journey.pacing(trace, launch)
+        self.assertEqual(result["select_to_both_ms"], 4316)
+        self.assertIsNone(result["select_to_cadence_ms"])
+        steady = "".join(f"Q {t}000000\nD {t+1}000000\n" for t in range(5700, 5900, 17))
+        longer = trace.replace("Q 8999", steady + "Q 8999").replace("end 11", "end 35")
+        self.assertEqual(journey.pacing(longer, launch)["select_to_cadence_ms"], 5001)
+        self.assertEqual(result["injection_to_read_ms"], [3])
+        self.assertEqual(result["injection_to_next_queued_dispatch_ms"], [18])
+        self.assertEqual(result["interval_ms_p50_p95_p99_max"], [17]*4)
+        self.assertEqual(result["drain_intervals_ms"], [4050])
+        for bad in [trace[:-2], trace.replace("Q ", "F "), trace.replace("I ", "A "),
+                    trace.replace("A ", "X "), trace.replace("4300", "6000")]:
+            with self.assertRaises(ValueError):
+                journey.pacing(bad, launch)
+
+    def test_lab_probe_syntax_on_linux(self):
+        if not sys.platform.startswith("linux"):
+            return
+        subprocess.run(["clang", "-std=c11", "-Wall", "-Werror", "-fsyntax-only",
+                        ROOT/"tools/a53/retroarch-probe.c"], check=True)
+
     def test_overlap_and_controlled_delay(self):
         row = self.launch
         result = journey.join(self.boots, [row])["first", "pending", "unknown"][0]

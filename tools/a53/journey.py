@@ -180,3 +180,66 @@ def report(bench, boots, launches):
         print("Longest selection to buffers, disjoint spans in descending order (ms)")
         for key in sorted(PATH, key=worst.get, reverse=True):
             print(f"{key:29} {worst[key]:10.2f}")
+
+
+def pacing(trace, launch):
+    """Direct KMS lab trace. Pair with one already checked launch by time."""
+    from bisect import bisect_left
+    from statistics import quantiles
+
+    lines = trace.splitlines()
+    if not lines or lines[-1] != f"end {len(lines)-1}" or len(lines) > 32769:
+        raise ValueError("incomplete or oversized RetroArch trace")
+    events = launch["events"]
+    points = defaultdict(list)
+    for line in lines[:-1]:
+        kind, ns = line.split()
+        ms = int(ns) / 1e6
+        if len(kind) != 1 or kind not in "SQDAPIX" or not events["select"] <= ms <= events["menu"]:
+            raise ValueError("wrong session or failed display operation")
+        points[kind].append(ms)
+    for values in points.values():
+        values.sort()
+    (start,) = points["S"]
+    (frames,) = launch["frames"]
+    pushed, dropped = map(int, frames)
+    submitted, dispatched = points["Q"], points["D"]
+    audio = sorted(points["A"] + points["P"])
+    if (not audio or len(dispatched) < 3 or len(submitted) != len(dispatched)
+            or not ordered([start, events["core"]])
+            or any(q > d for q, d in zip(submitted, dispatched))
+            or not all(launch.get(k) is True for k in ("pcm", "gamepad", "saved", "loaded", "restored"))):
+        raise ValueError("missing audio, ownership or unpaired KMS events")
+    buttons = launch["buttons"]
+    if not buttons or not ordered([events["select"], *buttons, events["exit"]]) or len(buttons) != len(points["I"]):
+        raise ValueError("missing or additional input events")
+    reads, following = [], []
+    for inject, read in zip(buttons, points["I"]):
+        i = bisect_left(submitted, read)
+        if read < inject or i >= len(submitted) or read >= events["exit"]:
+            raise ValueError("unmatched input or no following submission")
+        reads.append(read - inject)
+        following.append(dispatched[i] - inject)
+    # A final event may drain during exit. Retain those intervals separately.
+    gaps, drain = [], []
+    for a, b in zip(dispatched, dispatched[1:]):
+        (gaps if b <= events["exit"] else drain).append(b - a)
+    if len(gaps) < 2 or audio[0] >= events["exit"] or pushed < 1 or dropped < 0:
+        raise ValueError("insufficient playback")
+    # Cold starts can stall just after the first buffers. Report the start
+    # of the first short run separately. Never label it playable content.
+    continuous = next((dispatched[i] for i in range(len(gaps) - 10)
+                       if dispatched[i] >= audio[0] and max(gaps[i:i+11]) <= 25), None)
+    q = quantiles(gaps, n=100, method="inclusive")
+    return {
+        "select_to_runtime_ms": start - events["select"],
+        "select_to_audio_write_ms": audio[0] - events["select"],
+        "select_to_dispatch_ms": dispatched[0] - events["select"],
+        "select_to_both_ms": max(audio[0], dispatched[0]) - events["select"],
+        "select_to_cadence_ms": continuous - events["select"] if continuous is not None else None,
+        "dispatches": len(dispatched), "pushed": pushed, "dropped": dropped,
+        "alsa_epipe": len(points["X"]), "interval_ms_p50_p95_p99_max": [q[49], q[94], q[98], max(gaps)],
+        "drain_intervals_ms": drain,
+        "intervals_over_25ms": sum(g > 25 for g in gaps),
+        "injection_to_read_ms": reads, "injection_to_next_queued_dispatch_ms": following,
+    }
