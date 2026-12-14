@@ -1,0 +1,43 @@
+#!/bin/bash
+# Inside the native arm64 builder. Download before disabling the network.
+set -euo pipefail
+export BR2_DL_DIR=/work/cache SOURCE_DATE_EPOCH=1794939800
+cd /work
+dpkg-query -W >host-packages
+echo 'cc381105c3e64a146b49c96e81d91121a1956372a1e489b96fefc98d415d82ca  host-packages' | sha256sum -c -
+config=/recipe/rg34xx_sp_defconfig
+fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,rg34xx_sp_defconfig} /inputs/buildroot.tar.xz)
+if [[ ! -f prepared ]]; then
+    mkdir fresh
+    tar -xJf /inputs/buildroot.tar.xz --strip-components=1 -C fresh
+    patch -d fresh -p1 --fuzz=0 </recipe/buildroot.patch
+    make -s -C fresh O=/work/root BR2_DEFCONFIG="$config" defconfig
+    echo "$fingerprint" >prepared
+fi
+[[ $(cat prepared) = "$fingerprint" ]] || { echo "Changed base inputs require a fresh volume" >&2; exit 1; }
+bash /recipe/check-config.sh "$config" root/.config
+cd root
+make -s show-info >packages.json
+make source
+# Require the exact selected archive set, including host tools and patches.
+python3 - <<'PY' >archives
+import json
+with open("packages.json") as f:
+    paths = {p["dl_dir"] + "/" + d["source"] for p in json.load(f).values()
+             for d in p.get("downloads", [])}
+print(*sorted(paths), sep="\n")
+PY
+(cd "$BR2_DL_DIR" && xargs sha256sum </work/root/archives) >archives.sha256
+echo 'a16352f045df68a711099a6f004ec7c617675b8441e1c3011572f4020ce65ab0  archives.sha256' | sha256sum -c -
+case $1 in
+    fetch) exit 0 ;;
+    base)
+        make
+        make legal-info
+        ;;
+    *) exit 2 ;;
+esac
+# Source input to the existing birdOS early overlay generator.
+tar -xOf /inputs/patches.tgz --wildcards 'distribution-*/projects/ROCKNIX/packages/sysutils/busybox/scripts/init' |
+    sed 's/@KERNEL_NAME@/KERNEL/g; s/@DISTRONAME@/ROCKNIX/g' >init.template
+echo '3473415af0cf5df44e70259c3392817b1df421a12a617ec083ec018ff51dbc48  init.template' | sha256sum -c -

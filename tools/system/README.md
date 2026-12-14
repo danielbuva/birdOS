@@ -1,0 +1,47 @@
+# RG34XX-SP source composition
+
+Private build and comparison path on an arm64 Docker host. No card, release,
+signing keys, installed filesystem, extracted SDK or prebuilt target compiler.
+The reference provider and deployment tools retain their independent checks.
+
+```sh
+tools/system/build.sh fetch
+tools/system/build.sh check
+tools/system/build.sh base
+```
+
+Fetch uses curl, shasum and Docker to cache the archives under
+`kernel/work/composition` and the Buildroot downloads on a case-sensitive
+Docker volume. Override with absolute BIRD_SOURCE_DIR and a fresh named
+BIRD_SOURCE_VOLUME. Check verifies the top-level inputs. Base runs without
+network access, checks the host package inventory, the requested Kconfig
+settings and the aggregate SHA-256 of the sorted package download manifest,
+then builds. Use a fresh volume after input changes and for repeatability
+checks. A volume is a trusted local build tree, never a release input.
+
+The pinned [Buildroot](https://buildroot.org/download.html) archive digest
+matched the checksum signed by 18C7DF2819C1733D822D599EA500D6EE9CB0E540.
+This identifies the key used in the check. The checked-in digest pins our
+input. The same release supplies the source URLs, package hashes, patches
+and build order. Recheck all three locks (source archives, host and package
+inventory) on upgrades. Review security fixes, licenses, firmware rights
+and any kernel ABI change separately. See the [manual](https://buildroot.org/downloads/manual/manual.html).
+
+Inspect `/work/root` inside the volume. `packages.json` gives dependency,
+version, license and patch details. `archives.sha256` lists individual
+source digests. `legal-info/` covers Buildroot packages. Audit extra
+application inputs separately. The ROCKNIX archive supplies H700 sources,
+including the early init template. The template has to reproduce the
+existing upstream script SHA-256 before the birdOS overlay transforms it.
+
+The base targets Cortex-A53 with GCC 14.4, glibc 2.41 and 6.12 userspace
+headers. The running 7.0.11 kernel remains a separate input. Panfrost and
+KMSRO serve the render and display devices. wlroots 0.19.3 and protocols
+1.41 keep the kiosk API and Xwayland option. XKB data is required even
+without a keyboard plugged in. WirePlumber uses Lua 5.4. PipeWire handles
+Pulse clients. Keep the ALSA fallback and Bluetooth and HDMI paths.
+
+Treat `images/rootfs.squashfs` as an unprovisioned test artifact only.
+Never boot or distribute the generic service defaults. USB-only SSH policy,
+signed selection, hardware firmware, writable mounts, application providers,
+failure handling and recovery all require integration before installation.

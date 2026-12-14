@@ -1,0 +1,31 @@
+diff -rU0 src/package/wlroots/wlroots.hash fresh/package/wlroots/wlroots.hash
+--- src/package/wlroots/wlroots.hash
++++ fresh/package/wlroots/wlroots.hash
+@@ -1,4 +1 @@
+-# Locally calculated after checking pgp signature
+-# https://gitlab.freedesktop.org/wlroots/wlroots/-/releases/0.18.2/downloads/wlroots-0.18.2.tar.gz.sig
+-# with key 34FF9526CFEF0E97A340E2E40FDE7BE0E88F5E48 "emersion <contact@emersion.fr>"
+-sha256  cf776c169169f279808d9eabc6583f484338dcd454c966a285ff178c88c105d4  wlroots-0.18.2.tar.gz
++sha256  a6ff89b64ea15e424d1b0db4a22145fccf5ec2ff2e7b8af0fa35e2ac8975986f  wlroots-0.19.3.tar.gz
+diff -rU0 src/package/wlroots/wlroots.mk fresh/package/wlroots/wlroots.mk
+--- src/package/wlroots/wlroots.mk
++++ fresh/package/wlroots/wlroots.mk
+@@ -7,2 +7,2 @@
+-WLROOTS_VERSION = 0.18.2
+-WLROOTS_SITE = https://gitlab.freedesktop.org/wlroots/wlroots/-/releases/$(WLROOTS_VERSION)/downloads
++WLROOTS_VERSION = 0.19.3
++WLROOTS_SITE = https://gitlab.freedesktop.org/wlroots/wlroots/-/archive/$(WLROOTS_VERSION)
+diff -rU0 src/package/wayland-protocols/wayland-protocols.hash fresh/package/wayland-protocols/wayland-protocols.hash
+--- src/package/wayland-protocols/wayland-protocols.hash
++++ fresh/package/wayland-protocols/wayland-protocols.hash
+@@ -1,3 +1 @@
+-# From https://lists.freedesktop.org/archives/wayland-devel/2024-December/043920.html
+-sha256  e1dcdcbbf08e2e0a8a02ee5d9a0be3a6aafc39a4b51fa7e0d2f1a16411cb72fa  wayland-protocols-1.39.tar.xz
+-sha512  480a195ec0846400d93160e3d0a7ba12948ed841835ee4661f54b0101ae0027affd9c0f660a73244786fecd70e4f609830489a6b95e00d750cf2379734aacbe0  wayland-protocols-1.39.tar.xz
++sha256  2786b6b1b79965e313f2c289c12075b9ed700d41844810c51afda10ee329576b  wayland-protocols-1.41.tar.xz
+diff -rU0 src/package/wayland-protocols/wayland-protocols.mk fresh/package/wayland-protocols/wayland-protocols.mk
+--- src/package/wayland-protocols/wayland-protocols.mk
++++ fresh/package/wayland-protocols/wayland-protocols.mk
+@@ -7 +7 @@
+-WAYLAND_PROTOCOLS_VERSION = 1.39
++WAYLAND_PROTOCOLS_VERSION = 1.41
