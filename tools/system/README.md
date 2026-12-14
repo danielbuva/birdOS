@@ -72,16 +72,26 @@ tools/system/build.sh fetch-boot
 tools/system/build.sh firmware
 tools/system/build.sh kernel
 tools/system/build.sh early
-tools/system/build.sh boot-test /absolute/path/to/reference-build
 ```
 
-The first four steps use source archives and the SDK. Only the last test
-needs a prior build with a deploy manifest and card directory, the existing
-host launcher toolchain and qemu-system-aarch64. It uses the release's
-selected files as disposable FAT test data. No disk is passed through.
-The shared overlay generator has an explicit source test entry with its
-own pinned BusyBox and built-in input checks. Default release invocations
-retain the original module, init and BusyBox checks.
+After `system-full` run `tools/system/build.sh boot-test`. It builds a
+temporary runtime from the checkout, source kiosk, kernel, BusyBox, root
+images and PortMaster bootstrap. Use the existing launcher toolchain,
+qemu-system-aarch64 and the pinned overlay generator. The source test
+entry checks the built-in joypad and the independent BusyBox. It leaves
+the release generator's accepted input checks intact. Legacy manifest
+labels for autostart and the built-in joystick carry the actual script
+and source identities in the origin column. This fixture has no production
+authority. An explicit prior build directory is still accepted for FAT
+comparison only. No test mounts a real card.
+
+The private fixture additionally runs a 2048 MiB handoff from verified FAT
+through mount-storage, post-flash, the source SYSTEM, blank ext4 and real
+PID 1. Check suspend policy and reject autostart step failures even if the
+runtime marker exists. Keep tty0 before the diagnostic UART in QEMU. An
+unavailable UART alone makes early console redirection fail on the actual
+H700 Image. A FIFO peer stands in for launcher input, memory replaces the
+data partition and the hardware exclusions below still apply.
 
 Inspect `/work/boot`. TF-A v2.12.0, U-Boot v2026.01 and the H700 patches
 produce BL31, an SPL with live DRAM detection and a separate inline FIT.
@@ -93,12 +103,19 @@ the polling region entirely. Its final source and the board DTB must
 match the reviewed digests. Boot sources also pin the Realtek Wi-Fi,
 Bluetooth and shared configuration blobs and their license.
 
-The guest verifies FIT selection, LZ4 placement, the linked decoder and
-Image, initial and configured storage, FAT, manifest binding and rejection
-of same-size damage. It replaces the panel, pad and launcher and stubs
-physical storage mounts. It cannot test SPL, EL3 startup, hardware, cold
-latency, switch_root into the service graph or power safety. Its instruction
-clock counts simulated instructions. Never install a guest artifact.
+The 512, 1024 and 2048 MiB guests check FIT selection, LZ4 placement,
+the linked decoder, Image, FAT, initial and configured policy and
+rejection of same-size corruption. The instruction clock counts simulated
+instructions. A separate 2048 MiB run continues from FAT verification
+through the real SquashFS and ext4 mount hooks, FIFO acknowledgement,
+switch_root, systemd, application readiness, MPV and kiosk checks. Use an
+in-memory substitute for the exFAT partition. The stand-in launcher
+acknowledges storage, and the test disables the early watchdog's poweroff
+so only the final assertion can signal success. The test checks late
+suspend policy and startup failures even if readiness was published.
+It replaces hardware workers, panel and gamepad. It cannot test SPL, EL3,
+SD, live input, physical latency, power safety or signed migration.
+Never install a guest artifact.
 
 Before publishing each directory, run the A53 probe with the new dynamic
 loader in the offline arm64 builder. Reject dependencies outside the target

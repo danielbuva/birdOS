@@ -24,7 +24,7 @@ export BIRD_SOURCE_DIR
 BIRD_SOURCE_DIR=$(mktemp -d)
 trap 'rm -rf "$BIRD_SOURCE_DIR"' EXIT
 echo partial >"$BIRD_SOURCE_DIR/buildroot.tar.xz"
-for mode in check base apps clients system system-test armhf apps-armhf system-multilib system-multilib-test reader providers system-full system-full-test; do
+for mode in check base apps clients system system-test boot-test armhf apps-armhf system-multilib system-multilib-test reader providers system-full system-full-test; do
     if "$dir/build.sh" "$mode" >"$BIRD_SOURCE_DIR/log" 2>&1; then exit 1; fi
     grep -q 'buildroot.tar.xz: FAILED' "$BIRD_SOURCE_DIR/log"
 done
@@ -98,6 +98,20 @@ for flag in video-wayland pulseaudio; do
     grep -q "^+.*--enable-$flag" "$dir/buildroot.patch"
 done
 python3 -B "$dir/check-system.py" --help >/dev/null
+if python3 -B "$dir/check-system.py" "$BIRD_SOURCE_DIR" --handoff --overrides 2>"$BIRD_SOURCE_DIR/error"; then exit 1; fi
+grep -q 'complete source fixture only' "$BIRD_SOURCE_DIR/error"
+python3 -B - <<'PY'
+import runpy
+import subprocess
+from pathlib import Path
+root = Path("tools/system")
+guest = runpy.run_path(str(root / "check-system.py"))
+for name in ("PREPARE", "ENTER", "CHECK"):
+    subprocess.run(["bash", "-n"], input=guest[name], check=True)
+fixture = runpy.run_path(str(root / "card.py"))
+for name in fixture["dev"]["RUNTIME_FILES"]:
+    assert (fixture["STOCK"] / name).is_file(), name
+PY
 # Exercise the inserted fast path as the early shell does, including a
 # pre-existing runtime and the original builder's two override mechanisms.
 for mode in empty module firmware other existing missing; do

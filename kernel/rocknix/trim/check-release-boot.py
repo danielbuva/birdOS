@@ -208,7 +208,7 @@ exec "$B" poweroff -f
 """
 
 
-def make_overlay(root, *, zstd=False, system_root=None):
+def make_overlay(root, *, zstd=False, system_root=None, handoff=None):
     card = root / "card"
     manifest = (root / "deploy-manifest.tsv").read_bytes()
     release, = re.findall(rb"^release\t([A-Za-z0-9._-]+)$", manifest, re.M)
@@ -279,11 +279,29 @@ echo "$$" >/run/bird/started
     data.extend(record("test-panel/max_brightness", b"2499\n"))
     data.extend(record("test-panel/brightness", b"0\n"))
     data.extend(record("test-panel/bl_power", b"4\n"))
+    if handoff is not None:
+        # A timeout must never masquerade as the final success poweroff.
+        if early.count(b"$BUSYBOX poweroff -f") != 1:
+            raise ValueError("unexpected watchdog shutdown path")
+        early = early.replace(b"$BUSYBOX poweroff -f", b"exit 1")
+        launcher += b"""read -r signal </run/bird/bird-storage-ready
+[ "$signal" = ready ] || exit 1
+echo ready >/run/bird/bird-storage-anchor-ready
+"""
     data.extend(record("bird-early.sh", early, 0o100755))
     data.extend(record("opt/bird/bird-launcher", launcher, 0o100755))
     fixed = b"FIXED=yes\n" if b"BIRD_BOOT_TYPE=" in prefix else b"FIXED=no\n"
     fixed += b"DIRECT_FAT=yes\n" if b"/usr/sbin/fsck.vfat -p -a " in prefix else b"DIRECT_FAT=no\n"
     check = CHECK
+    if handoff is not None:
+        # A source-root integration guest shares the release loader and
+        # disposable FAT setup. It continues into PID 1 in a separate run
+        # from the destructive checks on the synthetic FAT contents.
+        start = check.index(b"mount() {")
+        end = check.index(b"mount_flash\n", start)
+        finish = check.index(b'if [ -x /opt/bird/bird-sha256 ]', end)
+        prepare, enter = handoff
+        check = check[:start] + prepare + check[end:finish] + enter
     if b"storage.content_device\tstring\t/dev/mmcblk0p2" in contract:
         check = check.replace(b"/dev/mmcblk0p6", b"/dev/mmcblk0p2")
     data.extend(record("bird-check", prefix + fixed + check, 0o100755))

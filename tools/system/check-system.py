@@ -68,6 +68,13 @@ StandardError=journal+console
 CHECK = br"""#!/bin/bash
 set -ex
 cat /var/log/boot.log || :
+if [ -f /run/bird/boot-watchdog-disarmed ]; then
+    test -f /var/log/boot.log
+    if grep -q 'Bird autostart step failed:' /var/log/boot.log; then exit 1; fi
+    grep -qx 'system.suspendmode=off' /storage/.config/system/configs/system.cfg
+    /flash/bird/bird-policy-check /flash/bird/bird-sleep.conf /storage/.config/sleep.conf.d/sleep.conf
+    test -x /usr/bin/suspendmode
+fi
 systemctl --failed --no-pager
 test -z "$(systemctl --failed --no-legend --plain)"
 for unit in dbus seatd pipewire pipewire-pulse wireplumber rocknix-autostart rocknix-automount; do
@@ -170,6 +177,85 @@ exec /usr/bin/busybox poweroff -f
 """
 
 
+# Keep the same boot inputs through both mount hooks. Only the exFAT
+# partition is replaced with tmpfs. Its images are the actual build.
+PREPARE = br"""
+error() { echo "guest error $*" >&2; exit 1; }
+mount() {
+    case "$*" in
+        '-t exfat '*' /dev/mmcblk0p6 /birddata')
+            "$B" mount -t tmpfs -o size=768m tmpfs /birddata || return 1
+            "$B" mkdir -p /birddata/Bird/runtime/source-test /birddata/MUOS/runtime \
+                /birddata/Bird/log /birddata/ROMS /birddata/MEDIA || return 1
+            "$B" cp /SYSTEM /birddata/Bird/runtime/source-test/ROCKNIX-SYSTEM || return 1
+            "$B" gunzip -c /STORAGE.gz >/birddata/MUOS/runtime/ROCKNIX-STORAGE || return 1
+            printf 'revision\tbird-canonical-namespace-v1\nstate\tcommitted\n' >/birddata/Bird/namespace-v1.tsv ;;
+        *) "$B" mount "$@" ;;
+    esac
+}
+"""
+ENTER = br"""
+mount_sysroot
+mount_storage
+test -s /storage/.config/swap.conf
+test -s /storage/.config/sleep.conf.d/sleep.conf
+"$B" mkdir -p /storage/.config/hwdb.d /storage/.config/firmware /storage/.config/system.d
+echo fixture >/storage/.config/firmware/test.bin
+echo 'birdos:fixture' >/storage/.config/hwdb.d/90-test.hwdb
+echo ' BIRD_TEST=present' >>/storage/.config/hwdb.d/90-test.hwdb
+echo '# keep' >/storage/.config/retroarch/retroarch.cfg
+echo '# retained' >/storage/.config/system.d/fixture.conf
+prepare_sysroot
+/bird-early.sh root-ready
+test -s /run/bird/boot-watchdog-disarmed
+for script in bird-fixed-gpu-overclock bird-fixed-performance bird-fixed-rumble bird-fixed-turbo bird-volume; do
+    "$B" mount --bind /noop "/sysroot/flash/bird/$script.sh"
+done
+"$B" mkdir -p /run/systemd/system/rocknix.target.wants
+for unit in essway input powerstate rocknix-report-stats; do
+    "$B" ln -s /dev/null /run/systemd/system/$unit.service
+done
+"$B" cp /check.service /run/systemd/system/
+"$B" cp /check /run/bird/check
+"$B" cp /media-check/* /run/bird/
+"$B" ln -s ../check.service /run/systemd/system/rocknix.target.wants/check.service
+for dir in dev sys proc run; do "$B" mount --move /$dir /sysroot/$dir; done
+"$B" chroot /sysroot /usr/bin/busybox sh /usr/sbin/kernel-overlays-setup
+exec "$B" switch_root /sysroot /usr/lib/systemd/systemd
+"""
+
+
+def handoff_initrd(boot):
+    recipe = runpy.run_path(str(Path(__file__).with_name("check-boot.py")))
+    release, overlay = recipe["release_overlay"](boot, boot / "fixture", handoff=(PREPARE, ENTER))
+    if release != "source-test":
+        raise ValueError("only the private source fixture can enter this guest")
+    root = boot / "console-full"
+    base = (boot / "early/base.cpio.gz").read_bytes()
+    buf = bytearray(base + bytes(-len(base) % 512) + overlay)
+    buf.extend(record("check.service", UNIT.replace(b"/flash/bird/check", b"/run/bird/check")))
+    buf.extend(record("check", CHECK.replace(b"/flash/bird/probe.lua", b"/run/bird/probe.lua")
+                      .replace(b"/flash/bird/test.y4m", b"/run/bird/test.y4m"), 0o100755))
+    buf.extend(record("media-check", mode=0o40755))
+    media_probe(buf, "media-check")
+    buf.extend(record("noop", b"#!/bin/sh\nexit 0\n", 0o100755))
+    buf.extend(record("STORAGE.gz", gzip.compress((root / "STORAGE").read_bytes(), compresslevel=1, mtime=0)))
+    buf.extend(record("SYSTEM", (root / "SYSTEM").read_bytes()))
+    buf.extend(record("TRAILER!!!"))
+    buf.extend(bytes(-len(buf) % 512))
+    return buf
+
+
+def media_probe(buf, directory):
+    buf.extend(record(directory + "/probe.lua", b"""mp.register_event("playback-restart", function()
+    local f = assert(io.open("/tmp/mpv-ready", "w"))
+    f:close()
+end)
+"""))
+    frame = b"FRAME\n" + bytes([128]) * (32 * 32 * 3 // 2)
+    buf.extend(record(directory + "/test.y4m", b"YUV4MPEG2 W32 H32 F25:1 Ip A1:1 C420jpeg\n" + frame * 5))
+
+
 def initrd(boot, overrides, providers=False, multilib=False):
     base = (boot / "early/base.cpio.gz").read_bytes()
     buf = bytearray(base + bytes(-len(base) % 512))
@@ -192,13 +278,7 @@ def initrd(boot, overrides, providers=False, multilib=False):
     if overrides:
         buf.extend(record("overrides"))
         buf.extend(record("STORAGE.gz", gzip.compress((boot / "STORAGE").read_bytes(), compresslevel=1, mtime=0)))
-    buf.extend(record("bird/probe.lua", b"""mp.register_event("playback-restart", function()
-    local f = assert(io.open("/tmp/mpv-ready", "w"))
-    f:close()
-end)
-"""))
-    frame = b"FRAME\n" + bytes([128]) * (32 * 32 * 3 // 2)
-    buf.extend(record("bird/test.y4m", b"YUV4MPEG2 W32 H32 F25:1 Ip A1:1 C420jpeg\n" + frame * 5))
+    media_probe(buf, "bird")
     buf.extend(record("init", INIT, 0o100755))
     buf.extend(record("SYSTEM", (boot / "SYSTEM").read_bytes()))
     buf.extend(record("TRAILER!!!"))
@@ -212,15 +292,24 @@ if __name__ == "__main__":
     parser.add_argument("--overrides", action="store_true")
     parser.add_argument("--providers", action="store_true")
     parser.add_argument("--multilib", action="store_true")
+    parser.add_argument("--handoff", action="store_true")
     args = parser.parse_args()
+    if args.handoff and (args.overrides or args.providers or args.multilib):
+        parser.error("handoff requires the complete source fixture only")
     with tempfile.TemporaryDirectory() as folder:
         archive = Path(folder) / "test-initrd"
-        archive.write_bytes(initrd(args.boot, args.overrides, args.providers, args.multilib))
+        if args.handoff:
+            archive.write_bytes(handoff_initrd(args.boot))
+            append = "rdinit=/bird-check boot=LABEL=BIRD disk=FILE=BIRD-STORAGE quiet bird_release=source-test"
+        else:
+            archive.write_bytes(initrd(args.boot, args.overrides, args.providers, args.multilib))
+            append = "rdinit=/init"
         cmd = ["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
-               "-m", "1024", "-smp", "2", "-nodefaults", "-nographic", "-serial", "stdio",
+               "-m", "2048" if args.handoff else "1024", "-smp", "2", "-nodefaults", "-nographic", "-serial", "stdio",
                "-nic", "none", "-kernel", str(args.boot / "linux/Image"), "-initrd", str(archive),
-               "-append", "rdinit=/init panic=0 console=ttyAMA0 systemd.log_target=console systemd.show_status=1"]
+               "-append", append + " panic=0 console=tty0 console=ttyAMA0 systemd.log_target=console systemd.show_status=1"]
         # The production kernel has no PL011 console. Only the last successful
         # assertion powers off. A panic or service failure must time out.
         subprocess.run(cmd, check=True, timeout=90, stdin=subprocess.DEVNULL)
-        print("PASS source service handoff", "with overrides" if args.overrides else "with defaults")
+        print("PASS verified FAT to source services" if args.handoff else
+              "PASS source service handoff " + ("with overrides" if args.overrides else "with defaults"))

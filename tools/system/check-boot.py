@@ -35,8 +35,7 @@ def validate(boot):
     return image
 
 
-def check(boot, fixture, ram, system):
-    image = validate(boot)
+def release_overlay(boot, fixture, system=None, handoff=None):
     with tempfile.TemporaryDirectory() as working:
         # Reuse only the release loader test's synthetic FAT contents.
         # Always boot the new overlay, never the fixture's own initramfs.
@@ -46,7 +45,7 @@ def check(boot, fixture, ram, system):
             (tmp / name).symlink_to((fixture / name).resolve())
         archive = "card/bird-initramfs.cpio.gz"
         (tmp / archive).symlink_to((boot / "overlay" / archive).resolve())
-        release, overlay = oracle["make_overlay"](tmp, system_root=system)
+        release, overlay = oracle["make_overlay"](tmp, system_root=system, handoff=handoff)
     if system:
         # The reference fixture carries libc and libm. Buildroot BusyBox
         # also links libresolv. Make it available only inside the new root.
@@ -54,6 +53,12 @@ def check(boot, fixture, ram, system):
         overlay.extend(record("sysroot/usr/lib/libresolv.so.2", (system / "usr/lib/libresolv.so.2").read_bytes()))
         overlay.extend(record("TRAILER!!!"))
         overlay.extend(bytes(-len(overlay) % 512))
+    return release, overlay
+
+
+def check(boot, fixture, ram, system):
+    image = validate(boot)
+    release, overlay = release_overlay(boot, fixture, system)
     base = (boot / "early/base.cpio.gz").read_bytes()
     with tempfile.TemporaryDirectory() as directory:
         tmp = Path(directory)

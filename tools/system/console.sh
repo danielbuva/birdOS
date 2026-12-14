@@ -148,7 +148,7 @@ install -m644 "$vendor"/rocknix/profile.d/* "$busy/profile.d/098-busybox" \
     "$vendor"/sysutils/autostart/profile.d/002-autostart "$systemd/profile.d/090-systemd.conf" \
     "$vendor"/wayland/compositor/sway/profile.d/050-sway.conf "$vendor"/wayland/util/wlr-randr/profile.d/010-wlr-randr \
     "$vendor/hardware/quirks/profile.d/999-export" etc/profile.d/
-install -m755 "$scripts"/{run,runemu.sh,setsettings.sh,setemu.sh,volume,chksysconfig,brightness,rocknix-fake-suspend,rocknix-memory-manager,amionline,bezels.sh} \
+install -m755 "$scripts"/{run,runemu.sh,suspendmode,setsettings.sh,setemu.sh,volume,chksysconfig,brightness,rocknix-fake-suspend,rocknix-memory-manager,amionline,bezels.sh} \
     "$vendor/hardware/quirks/platforms/H700/bin/ledcontrol" usr/bin/
 install -m644 "$ra"/sources/H700/* usr/config/retroarch/
 install -m644 "$vendor"/emulators/libretro/{beetle-supafaust,flycast,parallel-n64}-lr/config/*.opt usr/config/retroarch/
@@ -171,6 +171,7 @@ sha256sum -c - <<'EOF'
 5ce139195e1ccfc1819488dbdd04ce304fd0a9af5eed06c38204a5097e7bb38a  usr/config/system/configs/system.cfg
 87f04079223553c25e12cd805e556c796c0ba7ada4e386f85d5e19063a3dc193  usr/config/retroarch/retroarch.cfg
 9fcd61793158e0468cfbfc2a000fc5673b8289b4bd57c66e8818ecbb90021b78  usr/config/retroarch/retroarch-core-options.cfg
+3abe51174cb25a874428bafaa0ca91f23704a19c841e85db29369ab280d11763  usr/bin/suspendmode
 0cc0e6d9a64fb345ef8e905de1a126fed242bde1816c52b48144728add883142  usr/bin/rocknix-fake-suspend
 EOF
 mkdir -p usr/share/{libretro-database,retroarch-overlays,common-shaders,glsl-shaders,slang-shaders}
