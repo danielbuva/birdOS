@@ -3756,13 +3756,35 @@ Five signed return boots with both trees reached apps at 5290 and
 FAT check at 131 ms, matching the trial's check. Three missed both
 early lid flags on the original OS. Keep the startup fix below.
 
-52 distinct warm inline boots, all input-ready at usable, no failed
+58 distinct warm inline boots, all input-ready at usable, no failed
 units or autostart steps. On restored full, two GB sessions on one
 boot with volatile state reached the first KMS log in 1984 and
 1575 ms and returned to the same selection in 538 and 487 ms.
 Reload succeeded. Original user files matched after reboot.
-Only inline remains changed on B. Keep collecting normal development
-boots, including first content and the storage outliers.
+
+**Hardware tuning handoff.** B/B retains inline and the original
+`v6.23-full` (fc7b9924) alone. Restored the missing directory
+`/storage/.config/hwdb.d` for the stock helper. Left it empty with
+the verified cache enabled. First fill took 5360 ms to apps. Five
+USB warm hits at 15 s settle gave median counter to usable 1647.22 ms,
+Linux input / usable 202 / 204, storage 661, hwdb 633, apps 3740
+and volume 4280.
+Use a fresh matched cached control. `bb-warm` is deliberately uncached.
+
+Keep the first hit (2139 ms to menu, 1769 to storage, 6890 to apps).
+Linux usable was 204 and FAT 123.5. The offset was 1935, then STORAGE
+loop to ext4 took 304 ms and handoff to systemd 2543. At Linux +15 s,
+p2 read 68,721 sectors in 7081 summed ms vs 68,530 in 3269 next boot.
+Cause unresolved. Keep loader stage timing open.
+Stock early suspend still needs the late USB guard after a closed-lid
+reboot. The lid3 fix is in source only on this pair.
+
+Isolated on B at 480 MHz, one core, tmpfs, eight alternating samples
+each. BusyBox and bird-sha256 matched the 2,254,904-byte cache digest
+in 187.62 and 27.75 ms median. Helper timings varied with order
+(19–37 ms). No runtime change or boot claim. For Cortex-A53 tests
+control frequency, core count, thermal state and linked code alignment.
+Check identical output and whole boot, including the slow runs.
 
 | Evidence | Result | Limit or next check |
 |---|---|---|
