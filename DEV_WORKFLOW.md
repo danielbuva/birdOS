@@ -274,6 +274,13 @@ input restriction is missing after the next 10-second check, inspect
 
 ### Boot and memory measurements
 
+The [A53 tuning guide](tools/a53/README.md) covers the optional final-code
+report and the separate B/B search. Set `BIRD_A53_ANALYZE=0` when invoking
+the local binary or headroom builder to skip analysis. The report changes
+no linked bytes. Use `python3 -B tools/a53/tune.py profile --boots FILE` to
+rank warm boot intervals offline. Add `--after FILE` only for matched runs.
+The hardware commands never authorize installation.
+
 With the menu running and USB SSH reachable, collect the current boot and a
 settled menu-idle memory sample. Use a fresh output directory for each release
 or test condition.

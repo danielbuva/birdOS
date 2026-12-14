@@ -3809,6 +3809,74 @@ in 187.62 and 27.75 ms median. Helper timings varied with order
 control frequency, core count, thermal state and linked code alignment.
 Check identical output and whole boot, including the slow runs.
 
+**H700 search and pre-Linux attribution (2026-12-13).** The fixed
+loader and ordinary -O2 launcher kept one reproducible path. Earlier
+one-off tests could mix a change in implementation with a change in
+address. [Final-link reports and a separate B/B tuner](tools/a53/README.md)
+now check both. Reports are advisory and bypassable. Five alternating
+Mac builds per condition added median 50 / 58 / 98 ms for bird-sha256 /
+early / final launcher. Identical bytes, including all four headroom images.
+Two ten-block hardware searches took 250–259 s, reuse 37–38 s including
+rebuilds. No search runs in production.
+
+B/B inline 250f2996, full fc7b9924 alone, verified cache, USB, lid
+closed, charge limit 70. Five warm bird-bench --clock boots per block,
+15 s settle, ten distinct healthy returns. **Same installation** both
+times. No measured improvement to whole boot.
+
+| Milestone, median ms | Before | After |
+|---|---:|---:|
+| ARM counter minus Linux | 1444.18 | 1442.74 |
+| Counter to usable | 1648.62 | 1646.74 |
+| Linux input / usable | 202 / 204 | 202 / 204 |
+| Storage / application | 660 / 3740 | 652 / 3730 |
+| hwdb / release hashes | 648.47 / 91.51 | 634.82 / 89.37 |
+
+Retain the 1684 storage / 7030 app outlier. Offset 1444.87, Linux
+usable 204, FAT 123.61. By +15 s p2 had 66,297 sectors and 7359 summed
+read ms vs 67,338–69,354 sectors and 2823–2948 ms on the four peers.
+Time from init completion to systemd banner grew 2340 ms over median.
+Investigate storage separately. The counter origin remains uncalibrated.
+
+CPU0 at 480 MHz, warm, four retained per cell in reversing order, ms.
+PMU changes absolute costs. Keep it separate from uninstrumented time.
+
+| Workload | Hardware evidence and decision |
+|---|---|
+| Pinned LZ4 | No PMU, wide +0 → +4 took 867.98 → 793.27. Four paired savings 74.71–74.97, inline 114.09–114.81 across eight positions. With counters, wide saved ~35 M cycles despite more branch misses. Retain inline. |
+| Wide memcpy | 1,048,576 unaligned 8-byte calls 169.58 → 133.89, 16-byte 311.59 → 242.19. Aligned 8-byte ~76 both. +8/+12 repeat the two groups. Consistent with a per-byte effect. Exact cause unresolved. |
+| Verified hwdb hit | Stock applet 571.60 → SYSTEM OpenSSL 428.61 including copy, check, decode and publish to private tmpfs. Retain 06837f6 in source. AF_ALG 402.62 but the early helper is gone after switch_root. Verify real cached service and apps on a separately signed build. |
+| 71-file hash batch | 20.74 → 20.78 with 64 KiB and -O3. Padded pair moved the other way. Keep 32 KiB, readahead and -Os. |
+| Launcher RAM frames | Twelve full renders and 72 moves 21.86 → 20.59 with 40-pixel groups and compact -O3. Compact alone 20.51. Plain -O3 exceeded the final size budget. Keep -O2 until actual display and input checks. |
+
+**Parallel loading.** Six warm samples per policy, one CPU, direct
+Linux TF1 reads, real kernel, initramfs and DTB. Median load to checked
+auxiliary headers and decoded Image 580.95 ms bulk, 562.13 overlapping
+only auxiliary work, 597.21 serial chunks, 508.38 streaming, 503.07 both
+(498.92–510.53). Including the independent output checks 842.37 → 768.40.
+Process CPU rose 139.94 → 147.31. Read/decode windows overlapped 129.71
+but only 77.88 came off elapsed time. Another four-sample block saved 84.02.
+Keep its 654.15 ms bulk outlier, with decode wall 188.24 vs ~120, ordinary
+process CPU and read time.
+
+Matching traffic with RAM frames, n=6, level 9 B7 589.57 serial / 494.83
+combined, level 12 590.80 / 494.94, favor decode 587.27 / 503.05, level
+9 B6 590.75 / 537.93. Keep B7. Faster isolated decode lost its advantage.
+Longer frames wrapped the read, so compare actual placements before
+changing encoding. The polling U-Boot FIFO needs a different transfer
+mechanism for overlap. Storage is the largest measured replay interval.
+High Speed SDXC, four-bit bus. Payload-only floor 428.14 ms at 25 MB/s
+vs 458.69 serial read time. Overlap beat even the theoretical read-only
+saving in Linux. No corresponding U-Boot throughput sample.
+[Stage diagnostic and dependency map](kernel/uboot-fast/README.md#inline-stage-diagnostic)
+cover the unresolved comparison with initialization and bypass. Median
+offset across ten boots 1442.98 ms (1441.62–1444.87). No clean boot
+exported ticks. 34b1ffb and 26c1bdb preserved hot offsets modulo 64.
+The clean and diagnostic decoder replays took 114.905 and 114.912 ms,
+eight samples each. Guest checks passed on all three memory maps. Require a separate recoverable hardware
+trial, matched clean return, smaller-RAM and cold gates. Keep live probes,
+verified loader, original recovery prefix and signed update edges unchanged.
+
 | Evidence | Result | Limit or next check |
 |---|---|---|
 | Three spares, matching TF1 pairs | All 2 GiB, 2,038,780 KiB Linux, 32 MiB memory pass each. Lid-closed Linux input/usable ms A 204/206, B 204/205, C 203/205. | [Restored Card C](docs/PROVISIONING.md#card-c-transfer-and-return-to-matching-installations) passed on B → A → C → A → B → C. All three returned to their original pairs and prefix hashes. Fourth unit pending. |

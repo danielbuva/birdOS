@@ -206,6 +206,122 @@ control and diagnostic both took 382,165,520–536 decoder instructions
 and 13,228,128 placement instructions. The physical stage breakdown,
 instrumentation overhead and cold performance remain unmeasured.
 
+### Inline stage diagnostic
+
+The original timing FIT measures the one-copy control. The development
+loader uses direct output and a different decoder. Neither clean firmware
+exports ticks. A 1,443 ms offset from a clean boot cannot be divided using
+the older raw-Image bootstage trace or a Linux decode time.
+
+#### Critical path on the development loader
+
+| Dependency in execution order | Resource and overlap constraint | Measurement |
+|---|---|---|
+| Counter origin → ROM, SPL, power, live DRAM, SD setup, FIT read, BL31, proper entry | The current MMC path needs DRAM. Loading the FIT depends on SD negotiation. Keep live detection. | First tick groups everything through entry to board_init_f. No reset calibration or split inside SPL. |
+| board_init_f → relocation → board_init_r | Populate the new global data and relocate before using post-relocation drivers. | Three intervals ending at main_loop. Nested initr_mmc may finish before actual card negotiation. |
+| main_loop → sysboot → extlinux.conf | TF1 FAT and selector choose the release. Resolve it before requesting any payload. | First file completion, including command dispatch. |
+| KERNEL → initramfs → DTB | One host services all three. Each file is independent after selection, with distinct destinations. The CPU polls the FIFO and moves data. No concurrent transfer is armed during decode. | Separate getfile and successful block-read times, counts and bytes, including FAT metadata. Parser work falls between calls. |
+| booti → image_decomp → placement | The complete frame precedes decode today. Read-ahead could occupy the idle SD host during decode if another engine services it. Inline already writes directly to the final address. | Separate booti setup, decoder wrapper, placement and image discovery. |
+| Image reservation → board fixup → handoff → Linux clock origin | DTB edits require the selected data, initrd, memory map and validated placement. Finish reads and synchronize caches before entry. | The tail includes timestamp export itself, remaining fixups, jump and early kernel. |
+
+Inspect the pinned v2026.01 sources in arch/arm/mach-sunxi/board.c,
+common/board_{f,r}.c, boot/pxe_utils.c, drivers/mmc/{mmc,sunxi_mmc}.c,
+cmd/booti.c and board/sunxi/board.c. The idle windows above follow from
+control flow. There are no on-device FIFO occupancy traces or measured
+secondary-core idle percentages. No secondary worker is scheduled in this
+path. Starting one would require explicit ownership, synchronization,
+bounded failure handling and restoring the Linux CPU entry contract.
+
+#### Offline reproduction
+
+Use the same pinned inputs as headroom and an absent output directory.
+The build emits separate FITs, maps and guest stubs only. It cannot install
+or sign a loader. Keep this diagnostic outside every loader and update list.
+
+```sh
+profile="$PWD/kernel/work/bird-uboot-profile-inline"
+OUT="$profile" kernel/uboot-fast/build-one-copy-dram.sh --profile-inline
+for ram in 512 1024 2048; do
+    python3 -B kernel/rocknix/trim/check-release-boot.py --count-lz4 \
+        --headroom "$profile" --trial timed --ram-mib "$ram" "$image/Image" "$OUTPUT"
+done
+python3 -B tools/a53/tune.py probes --profile-dir "$profile" --lab "$lab" --pairs 4 --no-pmu
+```
+
+The last command requires the [verified B/B lab](../../tools/a53/README.md).
+It runs just the two extracted decoders in Linux, with no calls to firmware
+entry points or boot probes. QEMU exercises the linked placement logic with
+a reference Image and guest overlay. Neither exercises actual board ticks.
+
+The clean rebuild must recover 250f2996, including 0105's truncated-block
+check and 0104's clamp. Keep the original SPL, BL31, board DT and environment.
+Apply the existing counter ABI without the old booti change, then 0106.
+Two builds matched, timed FIT 66eb69a4, +304 bytes. Seven NOPs in the
+final export preserved line offsets. An eight-NOP trial aligned the
+decoder but shifted MMC and FAT by four bytes. With seven, MMC send,
+FAT read, ulz4fn, memcpy and memmove moved by 768 each. booti_setup
+stayed put. The decoder and both copy routines matched byte for byte.
+The other differences were call and address immediates. This cannot
+control every branch target or data address.
+
+Both guest stubs passed on 512, 1024 and 2048 MiB with the packs1
+overlay, including damage rejection. Approximate instruction counts
+were 45,738,960 for decode and 64 for placement. On B/B at 480 MHz,
+eight samples per extracted layout without counters, clean 114.905
+(114.781–115.263) and timed 114.912 (114.718–115.016) ms. With counters
+116.086 vs 116.170 and 54.502 vs 54.493 M cycles. Good control for
+isolated layout. Tick overhead and board behavior remain open.
+
+The extra big-endian `/chosen/bird,boot-detail` property has 19 64-bit cells.
+The first three record initr_mmc entry and exit and image_decomp entry.
+Each of four file groups records getfile entry, cumulative successful MMC
+read ticks, bytes and command count. Timing surrounds commands, outside the
+hot FIFO loop. It includes polling and may include protocol overhead. A
+successful read command is one call to mmc_read_blocks, not a count of all
+commands on the bus. Failed reads contribute to outer times only.
+
+Use `python3 -B tools/a53/tune.py profile --boots CLEAN --after TIMED`
+with separate bird-bench --clock series. Each must contain five or more
+healthy distinct boots. Check loader, pairing, selected manifest, cache,
+power, temperature, lid and settle conditions independently. The parser
+requires the exact four lengths, counter rate, ordered ticks and bounded
+subintervals. Nested times overlap the parent. The slowest column uses a
+single boot so it can be summed. Compare the clean and timed distributions
+before interpreting the breakdown. Match a clean return block too. A shift
+in total cost, file throughput or tail warrants a second control.
+
+#### What to try first
+
+1. **Storage and pipelining.** In [Linux replay](../../tools/a53/README.md#parallel-kernel-loading)
+   on B/B the transfer interval dominates. Linux reported High Speed SDXC.
+   At [25 MB/s](https://www.sdcard.org/cms/wp-content/uploads/2022/01/GWSTaiwan2022-1.pdf#page=26),
+   the 10,703,395 payload bytes alone need at least 428.14 ms. Bulk reads
+   took 458.69 ms, leaving at most 30.55 ms in this replay. Overlap saved
+   77.88 ms. The actual U-Boot clock and read cost remain unknown.
+   The pinned driver cannot leave the FIFO unattended. First compare
+   command time with getfile time, then evaluate a bounded asynchronous
+   reader against unchanged PIO. Stop on a short transfer, wrong block,
+   bad checksum or timeout. Quiesce before reusing buffers or handing off.
+   Never run two reads concurrently on this host.
+2. **Compression.** Serial time adds transfer and decode. In a pipeline the
+   slower lane, first fill, final drain and contention set the cost. Measure
+   both. Keep the existing independent B7 frame. A faster-decoding frame
+   lost its advantage with overlap. Smaller blocks incurred more overhead.
+3. **Initialization and bypass.** Only independent work can move. Auxiliary
+   file setup alone saved about 19 ms in replay. Measure early init, MMC
+   and selector before changing them. Proper entry through selector is
+   gross time before replacing file selection and handoff duties. The
+   existing ~150 ms Falcon screen is a reason to investigate. Booting
+   straight from SPL must retain live RAM detection, BL31, recovery,
+   verified release selection, payload bounds, fixups and signed updates.
+   No current evidence ranks bypass ahead of storage or excludes it.
+
+A hardware attribution trial requires a separately authorized diagnostic
+target with verified reader recovery. Retain the original prefix off-card,
+check the whole prefix and exact release on return and validate recovery
+and a signed update round trip before considering any loader change. No
+diagnostic writes to the development card belong in the tuning command.
+
 ## One-copy candidate
 
 The accepted fixed-XOR U-Boot loads the compressed kernel at `0x40080000`,
@@ -662,10 +778,10 @@ Restore the saved area including the original record after the trial.
 
 ## Findings that shape what comes next
 
-- **Card bus is at its ceiling.** The vendor device tree caps the SD slot at
-  50 MHz high speed with signal-voltage switching disabled, and U-Boot's sunxi
-  driver has no UHS support. 21.8 MB/s measured against 25 MB/s theoretical
-  leaves about 10%. Bytes loaded are the lever: the kernel trim.
+- **Card throughput.** The live full DTB declares 150 MHz max, a four-bit
+  bus and no 1.8 V switching. Linux reports High Speed. The mode limits
+  the theoretical rate to 25 MB/s. The sunxi U-Boot driver uses PIO.
+  Check its actual throughput before extrapolating Linux gains.
 - **Stay on independent LZ4 blocks.** The boot decoder requires them.
   With lz4 1.10.0 and `-T1 -BI`, the pinned Tier 1 kernel shrinks from
   11,336,758 bytes at level 9 to 11,301,539 at level 12. The number of

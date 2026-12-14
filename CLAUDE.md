@@ -24,6 +24,21 @@ Use Git and Stage 12 for evidence and `kernel/uboot-fast/boot-baseline.json`
 for matched comparisons. Timing flags prompt investigation. Never accept
 or reject a change solely on a flag or its absence.
 
+For H700 work read `tools/a53/README.md` and, when available,
+`~/Documents/dani's obsidian/birdOS/Hardware Optimization/Hardware optimization index.md`.
+Follow the relevant mechanism and Boot links. Inspect the linked binary
+before blaming the source. Rank matched clocked samples with
+`python3 -B tools/a53/tune.py profile --boots FILE`. Review the local
+device-lab handoff and coordinate hardware use before separate tuning.
+Keep automatic analysis offline and advisory. Never install during search.
+After a meaningful comparison, update the mechanism note in place with
+the prediction, controls, median and range, n, counterexamples, confidence,
+invalidators, next test and evidence commit. Cross-link the affected phase.
+Keep raw trials private in ignored work space. Record reviewed choices in
+`tools/a53/profiles.json` with the actual recipe and scope. Preserve working
+defaults without the analyzer. Keep isolated wins separate from device
+workload, whole-boot and physical acceptance.
+
 ## House rules
 
 - Priorities, in strict order: latency (boot, shutdown, game launch, exit to
