@@ -467,6 +467,12 @@ a translated result. Two independent preparations of all 52 catalogs
 matched by SHA-256. Recheck after changing translations, reader, loader,
 ABI, VM or fonts. Keep the [composition rules](../system/README.md#language-resources).
 
+With prepared catalogs in both arms, the separate plural reset check
+used the same C/C page protocol, eight per arm. Spanish 298.968
+[298.088–299.731] → 298.688 [297.862–298.941] ms and English 271.840
+[271.757–280.842] → 271.603 [271.180–272.195]. Same raster. Keep the
+correct fallback. Neither timing shows a reliable speed difference.
+
 PPSSPP used to copy every INI into a fresh profile. Six isolated RAM
 installs per arm in all orders after warm-up. Original cp 230.511
 [229.057–231.650], staged rsync 1664.744 [1662.538–1724.068], split

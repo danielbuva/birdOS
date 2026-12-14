@@ -37,10 +37,20 @@ def selection(spec):
 
 def compose(usr, spec):
     selected = selection(spec)
-    if selected is None:
-        return
-    reader, psp = selected
     ko = usr / "lib/koreader"
+    # Match UI direction to gettext when a saved catalog is unavailable,
+    # including after a change to the upstream multilingual repertoire.
+    main = ko / "reader.lua"
+    before = "    _.changeLang(lang_locale)"
+    code = main.read_text()
+    if code.count(before) != 1:
+        raise ValueError("review KOReader language and bidi setup")
+    if selected is not None:
+        filter_catalogs(usr, ko, *selected)
+    main.write_text(code.replace(before, "    if _.changeLang(lang_locale) == false then lang_locale = 'C' end"))
+
+
+def filter_catalogs(usr, ko, reader, psp):
     lang = usr / "config/ppsspp/assets/lang"
     menu = ko / "frontend/ui/language.lua"
     items = re.compile(r'^ +self:genLanguageSubItem\("([^"]+)"\),$', re.M)
@@ -50,15 +60,6 @@ def compose(usr, spec):
     if not (reader <= set(items.findall(source)) and reader - {"C"} <= catalogs.keys()
             and psp <= ini.keys()):
         raise ValueError("missing pinned translation or language menu entry")
-    main = ko / "reader.lua"
-    before = "    _.changeLang(lang_locale)"
-    code = main.read_text()
-    if code.count(before) != 1:
-        raise ValueError("review KOReader language and bidi setup")
-    # A previous UI choice may be absent during an offline downgrade.
-    # GetText clears translations on failure. Match its direction as well.
-    # Leave the saved value intact so restoring the catalog works.
-    main.write_text(code.replace(before, "    if _.changeLang(lang_locale) == false then lang_locale = 'C' end"))
     menu.write_text(items.sub(lambda m: m[0] if m[1] in reader else "", source))
     for key, path in catalogs.items():
         if key not in reader:
@@ -86,6 +87,12 @@ def prepare(ko):
 def compiled_reader(ko):
     path = ko / "frontend/gettext.lua"
     source = path.read_text()
+    # changeLang clears the tables, but leaves the last catalog's rule
+    # active on early return. Restore the metatable default for English.
+    reset = '    GetText.current_lang = "C"'
+    if source.count(reset) != 1:
+        raise ValueError("review reader language fallback")
+    source = source.replace(reset, reset + "\n    GetText.getPlural = nil")
     marker = '    local file = GetText.dirname .. "/" .. new_lang .. "/" .. GetText.textdomain .. ".po"'
     if source.count(marker) != 1:
         raise ValueError("review reader catalog lookup")

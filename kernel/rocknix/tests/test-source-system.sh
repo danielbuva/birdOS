@@ -186,7 +186,10 @@ with tempfile.TemporaryDirectory() as folder:
         (ini / (code + ".ini")).write_text(code)
     (ini / "README.md").write_text("retain")
     (rootfs / "preference").write_text("fr")
+    original = main.read_text()
     langs["compose"](usr, "all")
+    assert "lang_locale = 'C'" in main.read_text()
+    main.write_text(original)
     assert len(list(ini.glob("*.ini"))) == 4
     try:
         langs["compose"](usr, "ja")
@@ -194,6 +197,7 @@ with tempfile.TemporaryDirectory() as folder:
         pass
     else:
         raise AssertionError("accepted missing pinned catalog")
+    assert main.read_text() == original
     langs["compose"](usr, "es")
     assert {f.stem for f in ini.glob("*.ini")} == {"es_ES", "es_LA", "en_US"}
     assert (ini / "README.md").read_text() == "retain"

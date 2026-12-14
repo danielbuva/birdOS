@@ -324,8 +324,13 @@ on boot, new processes at idle or changes to installed trust.
   sources. Regenerate on any reader, ABI, LuaJIT or locale change. Never
   accept independently supplied bytecode. Load only from fixed read-only
   SYSTEM paths with restricted names. Other domains retain their parser.
-  On selective builds omit missing menu entries and use English direction
-  if the saved language is unavailable. Preserve the saved preference.
+  On selective builds omit missing menu entries. If a saved language is
+  unavailable, keep its preference but use English direction and plurals.
+  The original changeLang cleared tables but retained the last plural
+  function on early return. On C after Japanese, 0, 1 and 2 all produced
+  the singular. After Arabic, 1 produced the plural. Restoring the existing
+  default on reset fixed both explicit English and missing catalogs after
+  Japanese, Arabic, French and Russian.
 * PPSSPP enumerates its available INI files. Preserve the existing path in
   /usr/config. Generate a first-use template with hard-linked file bodies
   and a link for assets/lang. The existing cp now installs that link. The
@@ -344,6 +349,11 @@ on boot, new processes at idle or changes to installed trust.
   full, no two had the same SHA-256. Compare coverage and shaping before
   sharing fonts. Desktop translation, active preference propagation and
   physical glyph coverage are separate acceptance work.
+  Avoid forwarding UI choice through LANG or an unconditional INI edit.
+  KOReader also derives keyboard and font defaults from its preference.
+  PPSSPP's GetPSPLanguage uses sLanguageIni when GameLanguage is auto.
+  RetroArch forwards user_language to RETRO_ENVIRONMENT_GET_LANGUAGE.
+  Trace these consumers before separating UI defaults from emulated state.
 
 See the [reader measurements](../a53/README.md#prepared-language-catalogs).
 The multilingual full image took 319594496 bytes with PO catalogs and

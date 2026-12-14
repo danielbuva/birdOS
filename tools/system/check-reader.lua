@@ -11,6 +11,21 @@ if os.getenv("BIRD_READER_INPUT") then
         assert(gettext.current_lang == "es" and gettext("Language") == "Idioma")
         assert(gettext.getPlural(1) == 0 and gettext.getPlural(2) == 1)
     end
+    for _, target in ipairs({"C", "missing"}) do
+        -- Even an English-only image must discard a previous plural rule.
+        gettext.getPlural = function() return 0 end
+        local japanese = io.open("l10n/ja/koreader.lj", "rb")
+        if japanese then
+            japanese:close()
+            gettext.changeLang("ja")
+            assert(gettext.current_lang == "ja" and gettext.getPlural(2) == 0)
+        end
+        gettext.changeLang(target)
+        assert(gettext.current_lang == "C")
+        for n = 0, 2 do
+            assert(gettext.ngettext("one", "many", n) == (n == 1 and "one" or "many"))
+        end
+    end
     assert(gettext.changeLang("../koreader") == false)
     assert(gettext.changeLang("missing") == false)
     assert(gettext.current_lang == "C" and gettext("Language") == "Language")
