@@ -11,6 +11,8 @@ STAGES = ("session-start", "guard-ready", "contract-ready", "kms-direct",
           "cleanup-start", "cleanup-complete")
 EVENTS = ("select", "registered", "core", "load", "kms", "joypad", "audio",
           "buffers", "exit", "menu")
+PATH = ("outstanding at selection", "gate to provider",
+        "provider to core log", "core to KMS log", "KMS to audio log", "audio to buffers")
 
 
 def ordered(values):
@@ -52,24 +54,37 @@ def intervals(metrics, launch):
         raise ValueError("invalid frame evidence")
     # Independent clocks for readiness and selection converge at the gate.
     # These delays can overlap runner startup. Never sum the ranked rows.
+    # The two sides of the gate can overlap. Cut the path at the later
+    # of selection and readiness. Absorb <10 ms runner truncation here.
+    gate = max(select, ready)
+    provider = max(gate, s["provider-start"])
+    if provider > e["core"]:
+        raise ValueError("core observed before readiness")
     return {
         "counter to usable": offset + usable,
         "menu to selection": select - usable,
         "modeled immediate gate": max(0, ready - usable),
         "modeled 2s gate": max(0, ready - usable - 2000),
-        "outstanding at selection": max(0, ready - select),
+        "outstanding at selection": gate - select,
+        "gate after runner start": max(0, gate - max(select, s["session-start"])),
+        "gate to provider": provider - gate,
         "selection to runner": max(0, s["session-start"] - select),
         "runner to contract": s["contract-ready"] - s["session-start"],
         "contract to provider": s["provider-start"] - s["contract-ready"],
         "selection to provider": s["provider-start"] - select,
-        "provider to core log": e["core"] - s["provider-start"],
+        "service setup": s["services-ready"] - s["services-start"],
+        "provider to core log": e["core"] - provider,
+        "core to auto-load log": e["load"] - e["core"],
         "core to KMS log": e["kms"] - e["core"],
+        "KMS to joypad log": e["joypad"] - e["kms"],
         "KMS to audio log": e["audio"] - e["kms"],
         "audio to buffers": e["buffers"] - e["audio"],
         "selection to KMS log": e["kms"] - select,
         "selection to buffers": e["buffers"] - select,
         "counter to buffers": offset + e["buffers"],
         "exit to provider return": max(0, s["provider-returned"] - e["exit"]),
+        "cleanup": s["cleanup-complete"] - s["cleanup-start"],
+        "cleanup to menu": e["menu"] - s["cleanup-complete"],
         "provider return to menu": e["menu"] - s["provider-returned"],
         "exit to menu": e["menu"] - e["exit"],
     }
@@ -110,3 +125,7 @@ def report(bench, boots, launches):
         for key in rows[0]:
             values = [r[key] for r in rows]
             print(f"{key:29} {median(values):10.2f} [{min(values):.2f}, {max(values):.2f}]")
+        worst = max(rows, key=lambda row: row["selection to buffers"])
+        print("Longest selection to buffers, disjoint spans in descending order (ms)")
+        for key in sorted(PATH, key=worst.get, reverse=True):
+            print(f"{key:29} {worst[key]:10.2f}")

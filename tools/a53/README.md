@@ -259,3 +259,12 @@ cannot identify a particular presented frame, audible sample or input
 response. Keep the actual navigation delay in counter totals. The spans
 include storage, scheduling and logging delays and cannot establish CPU
 utilization or critical dependencies by themselves.
+
+Journey ranks the **slowest selection** within each group using one
+disjoint path. Split at the later of selection and application/storage
+readiness. A pending gate can cover nearly the entire wait to start the
+runner. Only count the residual to provider once. A runner timestamp
+truncated just before the gate is clamped to the gate for this partition.
+The component medians, service, log and cleanup rows are diagnostic.
+Do not add them together. Investigate dependency stalls with a separate
+trace before assigning any span to CPU or I/O.

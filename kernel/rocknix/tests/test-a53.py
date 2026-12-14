@@ -39,6 +39,9 @@ class Journey(unittest.TestCase):
         result = journey.join(self.boots, [row])["first", "pending", "unknown"][0]
         self.assertEqual(result["modeled 2s gate"], 1800)
         self.assertEqual(result["outstanding at selection"], 3300)
+        self.assertEqual(result["gate after runner start"], 3200)
+        self.assertEqual(result["gate to provider"], 100)
+        self.assertEqual(sum(result[k] for k in journey.PATH), 4400)
         self.assertEqual(result["selection to buffers"], 4400)
         self.assertEqual(result["counter to buffers"], 6550)
         self.assertEqual(result["exit to menu"], 500)
@@ -48,6 +51,13 @@ class Journey(unittest.TestCase):
         self.assertEqual(delayed["provider to core log"] - result["provider to core log"], 300)
         self.assertEqual(delayed["selection to buffers"], 4700)
         self.assertEqual(delayed["exit to menu"], 500)
+
+    def test_ready_and_queued_share_the_same_path(self):
+        for ready, residual in ((500, 3400), (3500, 600), (4000, 100)):
+            self.boots[0]["metrics"]["application_ready"] = ready
+            row = journey.intervals(self.boots[0]["metrics"], self.launch)
+            self.assertEqual(row["gate to provider"], residual)
+            self.assertEqual(sum(row[k] for k in journey.PATH), row["selection to buffers"])
 
     def test_reject_ambiguous_or_failed_trace(self):
         row = self.launch
