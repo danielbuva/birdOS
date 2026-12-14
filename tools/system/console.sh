@@ -2,7 +2,7 @@
 # Runs under Buildroot fakeroot on the disposable squashfs staging tree.
 set -euo pipefail
 [[ $# = 2 && $1 == /work/root/build/buildroot-fs/squashfs/target ]] || exit 2
-[[ $2 == console || $2 == console-full || $2 == console-multilib ]] || exit 2
+[[ $2 == console || $2 == console-packs || $2 == console-full || $2 == console-multilib ]] || exit 2
 cd "$1"
 units=usr/lib/systemd/system
 vendor=/work/$2
@@ -193,7 +193,9 @@ for file in usr/bin/{aplay,xmlstarlet,jq} usr/sbin/udhcpd; do
     test -x "$file" || { echo "Missing console helper $file" >&2; exit 1; }
 done
 test "$(readlink usr/bin/sh)" = bash
-if [[ $2 != console ]]; then
+if [[ $2 == console-packs ]]; then
+    PATH="$host:$PATH" python3 -B /project/tools/system/packs.py
+elif [[ $2 != console ]]; then
     cp -a --no-preserve=ownership /work/providers/root/. /work/reader/root/. .
     # The x86-64 shell asks Box64 for the split terminfo ABI.
     test -e usr/lib/libncurses.so.6

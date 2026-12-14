@@ -46,7 +46,7 @@ echo "$lock  archives.sha256" | sha256sum -c -
 case $1 in
     fetch|fetch-armhf) exit 0 ;;
     fetch-providers|providers) exec bash /recipe/providers.sh "$1" ;;
-    system|system-full|system-multilib) exec bash /recipe/image.sh "$1" ;;
+    system|system-full|system-multilib|system-packs) exec bash /recipe/image.sh "$1" ;;
     clients) exec python3 -B /tools/system/clients.py ;;
     apps-armhf) exec bash /recipe/armhf.sh ;;
     apps|reader|kernel|firmware|early) exec bash "/recipe/$1.sh" ;;

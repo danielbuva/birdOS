@@ -24,7 +24,7 @@ export BIRD_SOURCE_DIR
 BIRD_SOURCE_DIR=$(mktemp -d)
 trap 'rm -rf "$BIRD_SOURCE_DIR"' EXIT
 echo partial >"$BIRD_SOURCE_DIR/buildroot.tar.xz"
-for mode in check base apps clients system system-test boot-test armhf apps-armhf system-multilib system-multilib-test reader providers system-full system-full-test; do
+for mode in check base apps clients system system-test system-packs system-packs-test boot-test armhf apps-armhf system-multilib system-multilib-test reader providers system-full system-full-test; do
     if "$dir/build.sh" "$mode" >"$BIRD_SOURCE_DIR/log" 2>&1; then exit 1; fi
     grep -q 'buildroot.tar.xz: FAILED' "$BIRD_SOURCE_DIR/log"
 done
@@ -108,6 +108,16 @@ root = Path("tools/system")
 guest = runpy.run_path(str(root / "check-system.py"))
 for name in ("PREPARE", "ENTER", "CHECK"):
     subprocess.run(["bash", "-n"], input=guest[name], check=True)
+packs = runpy.run_path(str(root / "packs.py"))
+providers = packs["split"].providers()
+assert len(providers) == 71 and providers["usr/bin/mpv"] == "mpv"
+assert packs["components"].resolve(["movies", "music"])[1] == ["mpv"]
+for options in (["hdmi"], ["sys-unknown"]):
+    try:
+        packs["components"].resolve(options)
+    except ValueError:
+        continue
+    raise AssertionError(options)
 fixture = runpy.run_path(str(root / "card.py"))
 import tempfile
 from unittest.mock import patch

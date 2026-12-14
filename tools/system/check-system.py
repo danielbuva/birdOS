@@ -105,6 +105,32 @@ test -s /usr/lib/modules/$(uname -r)/modules.dep.bin
 test -f /usr/lib/firmware/rtw88/rtw8821c_fw.bin
 test -s /usr/lib/udev/hwdb.bin
 for mount in assets cores joypads database overlays shaders; do mountpoint "/tmp/$mount"; done
+if [ -e /flash/bird/route.sh ]; then
+    . /flash/bird/route.sh
+    test ! -e /tmp/cores/gambatte_libretro.so
+    test ! -e /usr/bin/mpv
+    test ! -d /run/bird/packs
+    runtime=/storage/bird-data/Bird/runtime/v6.23-source
+    mkdir -p "$runtime/packs"
+    SESSION_MODE=content KIND=1 BIRD_EMULATOR=retroarch BIRD_CORE=gambatte
+    CONTENT=/storage/roms/GB/test.gb
+    if bird_prepare_provider; then exit 1; fi
+    echo corrupt >"$runtime/packs/core-gambatte.birdpack"
+    if bird_prepare_provider; then exit 1; fi
+    test ! -d /run/bird/packs
+    cp /flash/bird/*.birdpack "$runtime/packs/"
+    bird_prepare_provider
+    bird_prepare_provider
+    test /tmp/cores/gambatte_libretro.so -ef /usr/lib/libretro/gambatte_libretro.so
+    test -s /tmp/cores/gambatte_libretro.info
+    test ! -e /usr/bin/mpv
+    KIND=6 CONTENT=/storage/media/WATCH/test.mp4
+    if bird_prepare_provider; then exit 1; fi
+    test ! -e /usr/bin/mpv
+    CONTENT=/storage/media/LISTEN/test.mp3
+    bird_prepare_provider
+    test "$(grep -c ' /run/bird/packs/' /proc/mounts)" = 2
+fi
 test -s /tmp/cores/gambatte_libretro.so
 test -s '/tmp/joypads/H700 Gamepad.cfg'
 for unit in sshd NetworkManager iwd systemd-logind; do
@@ -262,7 +288,7 @@ end)
     buf.extend(record(directory + "/test.y4m", b"YUV4MPEG2 W32 H32 F25:1 Ip A1:1 C420jpeg\n" + frame * 5))
 
 
-def initrd(boot, overrides, providers=False, multilib=False):
+def initrd(boot, overrides, providers=False, multilib=False, packs=False):
     base = (boot / "early/base.cpio.gz").read_bytes()
     buf = bytearray(base + bytes(-len(base) % 512))
     buf.extend(record("bird", mode=0o40755))
@@ -276,6 +302,11 @@ def initrd(boot, overrides, providers=False, multilib=False):
         buf.extend(record("bird/" + name, b"#!/bin/sh\nexit 0\n", 0o100755))
     buf.extend(record("check.service", UNIT))
     buf.extend(record("bird/check", CHECK, 0o100755))
+    if packs:
+        buf.extend(record("bird/route.sh", (boot / "route.sh").read_bytes()))
+        for pack in ("core-gambatte", "mpv"):
+            leaf = pack + ".birdpack"
+            buf.extend(record("bird/" + leaf, (boot / "selection/packs" / leaf).read_bytes()))
     if multilib:
         buf.extend(record("bird/probe32", (boot / "probe32").read_bytes(), 0o100755))
     if providers:
@@ -298,9 +329,12 @@ if __name__ == "__main__":
     parser.add_argument("--overrides", action="store_true")
     parser.add_argument("--providers", action="store_true")
     parser.add_argument("--multilib", action="store_true")
+    parser.add_argument("--packs", action="store_true")
     parser.add_argument("--handoff", action="store_true")
     args = parser.parse_args()
-    if args.handoff and (args.overrides or args.providers or args.multilib):
+    if args.packs and (args.providers or args.multilib):
+        parser.error("packs require the split source image")
+    if args.handoff and (args.overrides or args.providers or args.multilib or args.packs):
         parser.error("handoff requires the complete source fixture only")
     with tempfile.TemporaryDirectory() as folder:
         archive = Path(folder) / "test-initrd"
@@ -308,7 +342,7 @@ if __name__ == "__main__":
             archive.write_bytes(handoff_initrd(args.boot))
             append = "rdinit=/bird-check boot=LABEL=BIRD disk=FILE=BIRD-STORAGE quiet bird_release=source-test"
         else:
-            archive.write_bytes(initrd(args.boot, args.overrides, args.providers, args.multilib))
+            archive.write_bytes(initrd(args.boot, args.overrides, args.providers, args.multilib, args.packs))
             append = "rdinit=/init"
         cmd = ["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
                "-m", "2048" if args.handoff else "1024", "-smp", "2", "-nodefaults", "-nographic", "-serial", "stdio",

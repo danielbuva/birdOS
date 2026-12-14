@@ -322,3 +322,31 @@ x86 shell interpreters in the guest. The retained binary exceptions
 remain private. This does not prove JIT correctness, rendering, physical
 input, audio or compatibility with saves. Keep the existing optional pack
 and signed installation until those comparisons pass.
+
+### Configurator selections in the private root
+
+After the 64-bit SDK, apps, cores and kernel, run
+
+```sh
+tools/system/build.sh system-packs
+tools/system/build.sh system-packs-test
+tools/system/build.sh select-packs shared music movies
+tools/system/build.sh select-packs empty
+tools/system/build.sh select-packs again sys-gb music
+```
+
+Use the same optional SDK extensions for matched size comparisons. Before
+SquashFS compression, the source staging tree supplies all 35 core pairs
+and MPV directly to the configurator's LZ4 writer. Read back each payload
+before replacing its leaves with the existing on-demand links. See
+/work/console-packs for the base SYSTEM, STORAGE and private packs.
+Each new selection gets its own directory, checked inventory and shell
+routes. IDs come from the Pages catalog. Only supported core and media
+routes are selectable here. Standalones, Read and port environments still
+require a different composition. No Pages metadata or user data changes.
+
+The lab selection matches C's GB and Listen scope. Both service guests
+require no initial mount, failure on missing and damaged packs, reuse
+of Gambatte through the cores overlay, denial of unselected Watch even
+with shared MPV and successful MPV playback to null outputs. Keep the
+reference split digest and signing policy separate.

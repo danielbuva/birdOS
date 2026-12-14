@@ -2,7 +2,9 @@
 # Build a private read-only candidate. Never repack a reference SYSTEM.
 set -euo pipefail
 profile=console
-if [[ $1 == system-full || $1 == system-multilib ]]; then
+if [[ $1 == system-packs ]]; then
+    profile=console-packs
+elif [[ $1 == system-full || $1 == system-multilib ]]; then
     profile=console-${1#system-}
     if [[ $profile = console-multilib ]]; then
         (cd /armhf/compat/root && sha256sum -c --quiet ../manifest.sha256)
