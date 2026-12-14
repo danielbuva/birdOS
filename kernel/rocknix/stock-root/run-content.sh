@@ -17,7 +17,8 @@ NETWORK_STOP_HARD_BOUND=13s
 
 # Fingerprint the same settings snapshot used for the wrapper checks. The
 # volume and brightness helpers move their lines to EOF on every button press.
-# Neither is a RetroArch setting. Include the files setsettings itself rewrites
+# The suspend helper likewise saves and removes its own governor keys.
+# None are RetroArch settings. Include the files setsettings itself rewrites
 # so a different platform cannot vouch for a stale entry (notably GB vs GBC).
 retroarch_fingerprint() {
 	set -o pipefail  # called only inside command substitution
@@ -38,6 +39,7 @@ retroarch_fingerprint() {
 		FNR == 1 { print FILENAME }
 		FILENAME == ARGV[2] && !/^[NH]: / { next }
 		FILENAME == "-" && /^(audio[.]volume|display[.]brightness)=[0-9]+$/ { next }
+		FILENAME == "-" && /^sleep[.](cpu|gpu)governor=[a-z0-9_]+$/ { next }
 		{ print }
 	' "$@" - <<<"$RAD_SETTINGS" | sha256sum
 }

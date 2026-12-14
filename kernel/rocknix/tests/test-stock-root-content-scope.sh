@@ -3687,7 +3687,8 @@ ra_direct snes snes9x /storage/roms/SNES/a.sfc >/dev/null
 RA_SETTINGS=$RA_ROOT/storage/.config/system/configs/system.cfg
 # The ROCKNIX helpers delete then append these controls. Neither affects RA.
 printf '%s\n' 'global.netplay=0' 'system.cpugovernor=performance' \
-	'display.brightness=55' 'audio.volume=65' >"$RA_SETTINGS"
+	'display.brightness=55' 'audio.volume=65' 'sleep.cpugovernor=ondemand' \
+	'sleep.gpugovernor=simple_ondemand' >"$RA_SETTINGS"
 [ "$(ra_direct gba mgba /storage/roms/GBA/Other.gba)" = 'Bird RetroArch settings=cached' ]
 [ "$(cat "$RA_ROOT/setsettings.calls")" = xx ]
 printf '%s\n' 'global.rewind=1' >>"$RA_ROOT/storage/.config/system/configs/system.cfg"
