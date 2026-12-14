@@ -23,9 +23,27 @@
     "trial_only": ["-O3", "-fno-unroll-loops"]
   },
   "bird-hwdb.sh": {
-    "sha256": "a12293c12c37bfe03ae801fa39603a9028d1a3f8236320f05e353b66ab9ea632",
-    "recipe": "/usr/bin/openssl dgst -sha256 -r",
-    "scope": "cached restore only, B/B Linux 7.0.11, verified warm replay",
-    "openssl_sha256": "fff01495b887aa73037cd00aa4eb8634e0fc1ce2f2c60131363965d2c3b54458"
+    "sha256": "d36b40d7d4e6c203c8bd3e728f55fe6e5d3555c9194a869ab1eb70e0c21b1757",
+    "recipe": "mount-storage stages /opt/bird/bird-sha256 to /run/bird/hwdb-sha256 for hits",
+    "scope": "C/C packs1 warm temporary unit, verify fallback and switch_root before promotion",
+    "evidence": "ab1a0e1"
+  },
+  "run-content.sh": {
+    "sha256": "a2143254d2e1f5fd8a8f5d9100027056a556a85acadb516f0e7a201fde01eabd",
+    "recipe": "verified snapshot, exact Gambatte round trip, ignore temporary sleep governors",
+    "scope": "source template only, C/C generated dispatch tested with copied state",
+    "evidence": "305f803, f8a3ff8"
+  },
+  "retroarch-control": {
+    "sha256": "347f14004a1656901b90d1b4b1a29a4d782fea4a5eefd35c407fc28cbd3810ee",
+    "recipe": "tools/retroarch/build.sh control",
+    "scope": "H700 GCC 15.2.0, ROCKNIX 20260701, isolated AArch64 reference only",
+    "evidence": "4cfec4f"
+  },
+  "retroarch-game": {
+    "sha256": "e7040ab4df757e8768977dc0caaac127389560abac3fa4d9f9afe059eb9ead5b",
+    "recipe": "tools/retroarch/build.sh game",
+    "scope": "H700 control without Wayland, FFmpeg or SSA, direct KMS trial only",
+    "evidence": "4cfec4f"
   }
 }
