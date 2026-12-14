@@ -1,0 +1,94 @@
+--- a/include/bird_boot_ticks.h
++++ b/include/bird_boot_ticks.h
+@@ -29,0 +30,16 @@
++enum bird_detail {
++	BIRD_MMC_BEGIN, BIRD_MMC_END, BIRD_DECODE_BEGIN,
++	BIRD_FILE_BEGIN, BIRD_READ_TICKS, BIRD_READ_BYTES, BIRD_READ_COUNT,
++	BIRD_DETAIL_END = BIRD_FILE_BEGIN + 4 * 4
++};
++
++#ifndef CONFIG_XPL_BUILD
++void bird_detail(enum bird_detail field);
++void bird_read_begin(void);
++void bird_read_end(unsigned long bytes);
++#else
++static inline void bird_detail(enum bird_detail field) {}
++static inline void bird_read_begin(void) {}
++static inline void bird_read_end(unsigned long bytes) {}
++#endif
++
+--- a/board/sunxi/bird-boot-ticks.c
++++ b/board/sunxi/bird-boot-ticks.c
+@@ -27,0 +28,31 @@
++/* One synchronous MMC reader. Charge only reads within getfile. */
++static u64 detail[BIRD_DETAIL_END] __section(".data");
++static u64 read_start;
++
++void bird_detail(enum bird_detail field)
++{
++	if (field == BIRD_FILE_BEGIN) {
++		if (bird_files >= 4)
++			return;
++		field += 4 * bird_files;
++	}
++	detail[field] = bird_counter();
++}
++
++void bird_read_begin(void)
++{
++	read_start = bird_counter();
++}
++
++void bird_read_end(unsigned long bytes)
++{
++	unsigned int base = 4 * bird_files;
++	u64 elapsed = bird_counter() - read_start;
++
++	if (bird_files < 4 && detail[base + BIRD_FILE_BEGIN]) {
++		detail[base + BIRD_READ_TICKS] += elapsed;
++		detail[base + BIRD_READ_BYTES] += bytes;
++		detail[base + BIRD_READ_COUNT]++;
++	}
++}
++
+@@ -46 +77 @@
+-	fdt64_t sizes[BIRD_T_FILES];
++	fdt64_t sizes[BIRD_T_FILES], extra[BIRD_DETAIL_END];
+@@ -64,0 +96,7 @@
++	/* Preserve FIFO, FAT and decoder line offsets in the pinned link. */
++	asm volatile (".rept 7; nop; .endr");
++	for (i = 0; i < BIRD_DETAIL_END; i++)
++		extra[i] = cpu_to_fdt64(detail[i]);
++	if (!ret)
++		ret = fdt_setprop(blob, chosen, "bird,boot-detail", extra,
++				  sizeof(extra));
+--- a/common/board_r.c
++++ b/common/board_r.c
+@@ -710,0 +711 @@
++	bird_detail(BIRD_MMC_BEGIN);
+@@ -711,0 +713 @@
++	bird_detail(BIRD_MMC_END);
+--- a/boot/pxe_utils.c
++++ b/boot/pxe_utils.c
+@@ -130,0 +131 @@
++	bird_detail(BIRD_FILE_BEGIN);
+--- a/drivers/mmc/mmc.c
++++ b/drivers/mmc/mmc.c
+@@ -17,0 +18 @@
++#include <bird_boot_ticks.h>
+@@ -480,0 +482 @@
++	bird_read_begin();
+@@ -492,0 +495 @@
++	bird_read_end(blkcnt * mmc->read_bl_len);
+--- a/cmd/booti.c
++++ b/cmd/booti.c
+@@ -7,0 +8 @@
++#include <bird_boot_ticks.h>
+@@ -37,0 +39 @@
++	bird_tick(BIRD_T_BOOTI);
+@@ -70,0 +73 @@
++		bird_detail(BIRD_DECODE_BEGIN);
+@@ -75,0 +79 @@
++		bird_tick(BIRD_T_DECOMP);
+@@ -117,0 +122 @@
++	bird_tick(BIRD_T_SETUP);

@@ -16,6 +16,7 @@ guest = import_module("check-release-boot")
 fixture = import_module("limit-fixture")
 bench = import_module("bench-decoder")
 import headroom
+import inline_profile
 
 TEMP = 0x44000000
 BOUND = 0x10C014D
@@ -142,6 +143,39 @@ class DecoderBenchTest(unittest.TestCase):
         for mode in ("control", "wide"):
             for limit in (BOUND, headroom.WINDOW):
                 self.assertIn((mode, 0, limit), limits)
+
+
+class InlineDiagnosticTest(unittest.TestCase):
+    def test_requires_matched_link_and_preserves_copy_code(self):
+        def linked(shift):
+            return {name: (idx*256+shift, b"code") for idx, name in enumerate(inline_profile.HOT)}
+        baseline = linked(0)
+        with patch("builtins.print"):
+            inline_profile.compare(baseline, linked(768))
+            for name in inline_profile.HOT:
+                for offset in (4, 8, 32):
+                    moved = linked(768)
+                    pc, code = moved[name]
+                    moved[name] = (pc+offset, code)
+                    with self.assertRaisesRegex(ValueError, "offset"):
+                        inline_profile.compare(baseline, moved)
+            with self.assertRaisesRegex(ValueError, "copy"):
+                inline_profile.compare(baseline, dict(baseline, memcpy=(1024, b"oops")))
+
+    def test_requires_pinned_diagnostic_and_real_map(self):
+        self.assertNotIn("timed", headroom.DIGESTS)
+        sha = direct.fit.sha256
+        with patch.multiple(inline_profile, FIT_SHA=sha(b"fit"), GUEST_SHA=sha(b"entry")):
+            inline_profile.check_pair(b"fit", b"entry")
+            for pair in ((b"bad", b"entry"), (b"fit", b"bad")):
+                with self.assertRaises(ValueError):
+                    inline_profile.check_pair(*pair)
+        lines = [f"{0x4a000000+i*4:x} 4 T {name}" for i, name in enumerate(inline_profile.HOT)]
+        image = bytes(4*len(lines))
+        self.assertEqual(inline_profile.mapped("\n".join(lines), image)["booti_setup"][0], 0)
+        for bad in (lines[:-1], lines+lines, ["4a100000 4 T memcpy"]+lines):
+            with self.assertRaises(ValueError):
+                inline_profile.mapped("\n".join(bad), image)
 
 
 class DirectLz4Test(unittest.TestCase):
