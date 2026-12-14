@@ -383,3 +383,20 @@ cannot prove accuracy or validate arbitrary states. Timings omit hashing
 and include callbacks, after loading the reference state. Endpoint clocks
 do not prove fixed frequency. Peak RSS includes the whole process. Use
 the full frontend for frame pacing, battery and interaction acceptance.
+
+### Isolated reading engines
+
+Run `python3 -B tools/a53/tune.py reader --trace reader.jsonl` on complete
+ABBA or BAAB blocks. A is the bundled port and B the source reader. On a
+disposable root per trial series with matching loader, font, library search
+path, power state and cache conditions, run `./luajit check-reader.lua book.txt`
+in each tree. Use the probe from tools/system, a file containing hello and
+a newline, a private KO_HOME and BIRD_READER_PIXELS pointing to a fresh file.
+Leave BIRD_READER_INPUT unset. Require successful exit and both engine
+markers. Record one JSON object per trial with app (control or src), khz
+before fork, monotonic ns from fork through wait4 including the pixel write,
+Linux wait4 maxrss (KiB), minflt, majflt and pixels (SHA-256 after wait).
+Keep outliers. Reject a different raster even if both sides changed together.
+The hash covers MuPDF. CoolReader must also lay out text. A start frequency
+cannot establish a continuous clock and this probe excludes the kiosk, user
+interface, book restoration and physical presentation.

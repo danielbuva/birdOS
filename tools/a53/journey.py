@@ -343,3 +343,32 @@ def core_report(trace):
             values = [r[column] / scale for r in rows]
             result[core][name] = dict(median=median(values), low=min(values), high=max(values))
     return result
+
+
+def reader_report(trace):
+    """Compare isolated engine runs only when output and clock agree."""
+    import json
+    rows = [json.loads(line) for line in trace.splitlines()]
+    order = "".join({"control": "A", "src": "B"}.get(r["app"], "?") for r in rows)
+    if not re.fullmatch("(?:ABBA|BAAB)+", order):
+        raise ValueError("expected complete ABBA or BAAB reader blocks")
+    clocks = {int(r["khz"]) for r in rows}
+    if len(clocks) != 1 or min(clocks) <= 0:
+        raise ValueError("unmatched reader clock")
+    # The reference rendering is fixed by tools/system/check-reader.lua.
+    digest = "394bb24cae063e6bdc7f66fb62f97b9ad548021935a0aee50742afe4cfba790f"
+    if any(r["pixels"] != digest for r in rows):
+        raise ValueError("unexpected page raster")
+    result = dict(pixels=digest, start_khz=clocks.pop(), order=order)
+    for variant in ("control", "src"):
+        group = [r for r in rows if r["app"] == variant]
+        result[variant] = {"n": len(group)}
+        for field, name in (("ns", "elapsed_ms"), ("maxrss", "maxrss_kib"),
+                            ("minflt", "minor_faults"), ("majflt", "major_faults")):
+            values = [r[field] for r in group]
+            if any(type(v) is not int or v < int(field in ("ns", "maxrss")) for v in values):
+                raise ValueError(f"invalid reader {field}")
+            if field == "ns":
+                values = [v / 1e6 for v in values]
+            result[variant][name] = dict(median=median(values), low=min(values), high=max(values))
+    return result

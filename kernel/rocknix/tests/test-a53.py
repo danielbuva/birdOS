@@ -121,6 +121,21 @@ class Journey(unittest.TestCase):
                 journey.join(self.boots, rows)
 
 
+    def test_reader_output_before_latency(self):
+        row = dict(khz="480000", maxrss=32, minflt=7, majflt=0,
+                   pixels="394bb24cae063e6bdc7f66fb62f97b9ad548021935a0aee50742afe4cfba790f")
+        runs = [dict(row, app=app, ns=t * 1000000)
+                for app, t in zip(("control", "src", "src", "control"), (3, 1, 50, 2))]
+        def report(rows):
+            return journey.reader_report("\n".join(map(json.dumps, rows)))
+        self.assertEqual(report(runs)["src"]["elapsed_ms"], dict(median=25.5, low=1, high=50))
+        for changes in (dict(app="control"), dict(pixels="0"*64), dict(khz=240000),
+                        dict(ns=0), dict(majflt=-1), dict(maxrss=float("nan"))):
+            with self.assertRaises(ValueError):
+                report([runs[0], dict(runs[1], **changes), *runs[2:]])
+        with self.assertRaises(ValueError):
+            report(runs[:-1])
+
     def test_core_cross_load(self):
         rows = []
         def add(core, mode, owner, value):

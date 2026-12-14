@@ -78,5 +78,11 @@
     "recipe": "tools/system/apps.sh (145-download SDK, seatd rebuilt, work=/work/validated, MPV rebuilt after Lua header fix)",
     "scope": "A53 GCC 14.4, isolated C/C silent WAV with source kiosk, no installed or video decision",
     "evidence": "79ab5bb, e477ed7, docs/BOOT_TO_GAME_HANDOFF.md"
+  },
+  "reader-source": {
+    "sha256": "b8880df258390af6b63adb91688b66e39840b2863529b63eaad5c3c825eaafe7",
+    "recipe": "tools/system/reader.sh, libs/libwrap-mupdf.so, GCC 14.4, 145 and 149 SDK builds",
+    "scope": "Isolated 720x480 page and text layout on C/C. No interactive or physical timing decision.",
+    "evidence": "19d3418, tools/a53/README.md"
   }
 }
