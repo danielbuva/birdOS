@@ -1,3 +1,44 @@
+# Keep the configuration directory locked across read, edit and rename.
+# The kernel drops the lock on exit. No traps on the caller or stale PID.
+bird_edit_settings() (
+    set -o pipefail
+    local dir=${J_CONF%/*} input=$J_CONF out
+    [[ -d $dir ]] || mkdir -p "$dir" || exit 1
+    exec 9<"$dir" || exit 1
+    flock -x 9 || exit 1
+    [[ ! -L $input ]] || exit 1
+    if [[ ! -f $input ]]; then
+        [[ $1 == set ]] || exit 1
+        input=/usr/config/system/configs/system.cfg
+    fi
+    if [[ $1 == delete ]]; then
+        # runemu clears the session-only netplay flag on every launch.
+        grep -qF -- "$2=" "$input" || { [[ $? == 1 ]] && exit 0; exit 1; }
+    fi
+    out=$dir/.bird-settings.$BASHPID.$RANDOM
+    [[ ! -e $out && ! -L $out ]] || exit 1
+    umask 077
+    set -C
+    exec 8>"$out" || exit 1
+    trap 'rm -f "$out"' EXIT
+    trap 'exit 1' INT TERM
+    if [[ $1 == sort ]]; then
+        LC_ALL=C awk '/^[a-z0-9]/' "$input" | sort >&8 || exit 1
+    else
+        [[ $2 =~ ^[[:alnum:]] && $2 != *=* && $2 != *$'\n'* ]] || exit 1
+        BIRD_KEY=$2 awk 'index($0, ENVIRON["BIRD_KEY"] "=") != 1' "$input" >&8 || exit 1
+        if [[ $1 == set && ${3-} != default ]]; then
+            printf '%s=%s\n' "$2" "${3-}" >&8 || exit 1
+        fi
+    fi
+    exec 8>&-
+    chmod --reference="$input" "$out" && mv -f "$out" "$J_CONF" || exit 1
+    trap - EXIT
+)
+set_setting() { bird_edit_settings set "$@"; }
+del_setting() { bird_edit_settings delete "$@"; }
+sort_settings() { bird_edit_settings sort; }
+
 # Insert after the profile's get_setting definition and before user profiles.
 # Give each one-shot generator one consistent snapshot.
 # Keep the full upstream lookup for title overrides and nonstandard files.

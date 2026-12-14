@@ -356,8 +356,10 @@ reference split digest and signing policy separate.
 After system-full, system-packs, firmware and early, run
 `tools/system/build.sh update-test` with the panel default. The tool
 specializes both launchers for layout A and an empty embedded catalog,
-removes the developer writer, checks the runemu save wrapper against
-the pinned script source and binds exact pack routes to the content runner.
+removes the developer writer and binds exact pack routes to the content
+runner. The source root already owns the fallback save policy. Require
+the second card-side wrapper to be absent. Keep the wrapper and its
+source check for installations with the original SYSTEM.
 
 The test uses an ephemeral key and private schema, with a separate verifier
 instance restricted to the pinned kernel, panel tree and the two local
@@ -425,6 +427,24 @@ reserved, the default tmpfs truncated the 356,413,440-byte image
 during unpack. The kernel reported an invalid SquashFS index at mount.
 This is independent of card boot, where the image stays on storage.
 
+The original fallback used a separate save wrapper because the installed
+root was immutable. In the private image wrapper.py inserts the direct
+runner's save policy into the pinned runemu script at build time. Preserve
+legacy destinations without a marker and reject unknown profiles. Pass
+shader and netplay choices as arguments. Keep the direct cache format.
+The guide path remains available. The reader executable still needs
+integration. Do not delete adjacent NVRAM or switch a fan, another CPU
+cluster or a second panel. The guest captures argv with a stand-in
+frontend. This checks routing and preservation, including a synthetic
+Atomiswave dispatch, without testing that platform's gameplay.
+
+The upstream profile's process-wide EXIT trap could turn a failed launch
+into success. Lock the configuration directory within one edit subprocess,
+publish one sibling rename and leave the caller's cleanup intact. The
+guest races two writers and interrupts one before publication. Other
+writers must share the lock. This cannot prove durability across power
+loss or compatibility with arbitrary external config editors.
+
 ### On-demand networking and USB
 
 The reference mounts /var as tmpfs. OpenSSH needs its empty privilege
@@ -443,3 +463,11 @@ unbound SDIO fixture and SFTP afterwards. An unmanaged gadget must stay
 outside NetworkManager. Require no failed units. This tests neither a USB
 controller nor radio association, country selection, DHCP on a physical
 link, DNS, time synchronization or actual file durability on the card.
+
+The private image keeps BlueZ state at /storage/.cache/bluetooth via a
+service-local bind. The board agent uses pinned dbussy and ravel. Only
+pause and restore a running named agent when Bluetooth is enabled. The
+handoff guest verifies the bind, D-Bus registration and clean stop without
+an adapter. Keep the paired-device policy and never automatically unpack
+an older backup over live bonds. Check legacy archive recovery, accessory
+pairing, reconnect and transitions on hardware before promotion.

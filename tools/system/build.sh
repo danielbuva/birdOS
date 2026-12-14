@@ -137,8 +137,7 @@ if [[ $cmd = boot-test || $cmd = update-test ]]; then
     if [[ $# = 1 ]]; then python3 -B "$here/card.py" "$guest" "${BIRD_HDMI:-off}"; fi
     if [[ $cmd = update-test ]]; then
         docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
-            "$image" tar cf - -C /work console-full/rocknix/sources/scripts/runemu.sh \
-            console-packs/SYSTEM console-packs/lab | tar xf - -C "$guest"
+            "$image" tar cf - -C /work console-packs/SYSTEM console-packs/lab | tar xf - -C "$guest"
         python3 -B "$here/updates.py" "$guest"
         exit 0
     fi

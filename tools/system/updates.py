@@ -49,7 +49,6 @@ def specialize(source, scratch, release, boot, runtime):
     rows = [s.split("\t") for s in (boot / "deploy-manifest.tsv").read_text().splitlines()]
     rows[1] = ["release", release]
     full = source / "console-full"
-    payload.profile_wrapper(boot, rows, full / "rocknix/sources/scripts/runemu.sh")
     root = full
     if release == SPLIT:
         root = source / "console-packs"

@@ -458,3 +458,21 @@ No major faults. The disabled and null audio driver pilots emitted
 errors. Only ALSA null satisfied the audio check. This measures a
 headless process lifetime. Do not add it to the lookup result or
 predict KMS, physical input, battery use or concurrent startup from it.
+
+### Settings publication
+
+C/C closed, CPU0 at 480 MHz, blank 4. Reset the same 4787-byte system.cfg
+in RAM for each chroot + bash profile + edit through process exit. Check
+bytes, status and inode. Two ABBA BAAB groups, eight each, same SDK.
+Compare e259844c with 617b4293. Medians and full ranges in ms.
+
+| Edit | Inherited | Scoped lock | Median minor faults |
+| --- | --- | --- | --- |
+| Delete absent netplay.mode | 72.784 [72.223–74.453] | 48.067 [46.917–48.764] | 1134.5 → 660.5 |
+| Set audio.volume to 23 | 94.500 [94.093–95.811] | 87.321 [86.156–88.029] | 1623.5 → 1306 |
+| Set sleep.cpugovernor to powersave | 95.063 [94.390–96.396] | 87.129 [85.875–87.838] | 1615.5 → 1303.5 |
+
+No major faults. Eight inode replacements became zero for absent deletes.
+The mktemp pilot improved misses but regressed both real sets to about
+103 ms. Keep shell noclobber and scoped cleanup in this private image.
+Recheck the need for persistent session edits before any more tuning.

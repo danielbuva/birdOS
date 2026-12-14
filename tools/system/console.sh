@@ -158,6 +158,18 @@ install -m644 "$vendor"/rocknix/profile.d/* "$busy/profile.d/098-busybox" \
     "$systemd/profile.d/090-systemd.conf" \
     "$vendor"/wayland/compositor/sway/profile.d/050-sway.conf "$vendor"/wayland/util/wlr-randr/profile.d/010-wlr-randr \
     "$vendor/hardware/quirks/profile.d/999-export" etc/profile.d/
+# Keep pairing state in the existing writable directory. Never restore
+# an archive over newer live bonds or start discovery at boot.
+install -m755 "$scripts"/{rocknix-bluetooth,rocknix-bluetooth-agent} usr/bin/
+install -m644 "$vendor/rocknix/system.d/bluetooth-agent.service" "$units/"
+echo 'd /storage/.cache/bluetooth 0700 root root - -' >usr/lib/tmpfiles.d/bird-bluetooth.conf
+sed -i '/^StateDirectory=bluetooth$/a BindPaths=/storage/.cache/bluetooth:/var/lib/bluetooth' "$units/bluetooth.service"
+grep -qx 'BindPaths=/storage/.cache/bluetooth:/var/lib/bluetooth' "$units/bluetooth.service"
+sed -i -e 's/^#FastConnectable.*/FastConnectable=true/' -e 's/^#AutoEnable.*/AutoEnable=true/' etc/bluetooth/main.conf
+tar -xf /inputs/dbussy.tgz -C "$vendor" --strip-components=1 --wildcards '*/dbussy.py' '*/ravel.py' '*/COPYING'
+install -m644 "$vendor"/{dbussy,ravel}.py usr/lib/python3.12/site-packages/
+mv "$vendor/COPYING" "$vendor/dbussy.COPYING"
+
 install -m755 "$scripts"/{run,runemu.sh,suspendmode,setsettings.sh,setemu.sh,volume,chksysconfig,brightness,rocknix-fake-suspend,rocknix-memory-manager,amionline,bezels.sh} \
     "$vendor/hardware/quirks/platforms/H700/bin/ledcontrol" usr/bin/
 # Model identity is fixed by this DTB. Avoid reading and filtering it on
@@ -168,8 +180,12 @@ dfad070cd8c9b3cff3064354241b6901b9aa144c429439a63a1a5f63a398e8fd  usr/bin/setset
 e259844cb4f70f615fd96530380a602bf52dca64c9ce3447879439b4069f0fce  etc/profile.d/001-functions
 EOF
 printf "%s\n" "export QUIRK_DEVICE='Anbernic RG34XX-SP'" >etc/profile.d/002-autostart
+sed -i -e '/^function wait_lock()/,/^}/d' -e '/^function del_setting()/,/^}/d' \
+    -e '/^function sort_settings()/,/^}/d' -e '/^function set_setting()/,/^}/d' etc/profile.d/001-functions
 cat /recipe/retroarch-settings.sh >>etc/profile.d/001-functions
 patch -d usr/bin -p1 --fuzz=0 </recipe/settings.patch
+python3 -B /recipe/wrapper.py usr/bin/runemu.sh /bird/run-content.sh usr/bin/setsettings.sh
+bash -n usr/bin/runemu.sh
 bash -n usr/bin/setsettings.sh
 bash -n etc/profile.d/001-functions
 install -m644 "$ra"/sources/H700/* usr/config/retroarch/

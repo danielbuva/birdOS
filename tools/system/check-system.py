@@ -85,6 +85,77 @@ echo 'gb["Lab.gb"].renderer.colorization=GBC' >>"$cfg"
 generate
 test "$(wc -l <"$opt")" = 3
 grep -qx 'gambatte_gb_colorization = "GBC"' "$opt"
+(
+    . /etc/profile.d/001-functions
+    J_CONF=/tmp/profile-test
+    echo 'netplayXmode=retain' >"$J_CONF"
+    echo 'netplay.mode=host' >>"$J_CONF"
+    before=$(stat -c%i "$J_CONF")
+    del_setting absent
+    test "$(stat -c%i "$J_CONF")" = "$before"
+    trap 'touch /tmp/caller-trap' EXIT
+    del_setting netplay.mode
+    grep -qx 'netplayXmode=retain' "$J_CONF"
+    test "$(wc -l <"$J_CONF")" = 1
+    set_setting gb.shader 'My & filter' &
+    pid1=$!
+    set_setting audio.volume 30 &
+    pid2=$!
+    wait "$pid1"
+    wait "$pid2"
+    grep -Fxq 'gb.shader=My & filter' "$J_CONF"
+    grep -Fxq 'audio.volume=30' "$J_CONF"
+    cp "$J_CONF" /tmp/before-write
+    # Interrupt immediately before publication. Keep the live file and
+    # leave the next writer free to acquire the lock.
+    mv() { kill -TERM "$BASHPID"; return 1; }
+    if set_setting audio.volume 9; then exit 1; fi
+    unset -f mv
+    cmp /tmp/before-write "$J_CONF"
+    test -z "$(find /tmp -maxdepth 1 -name '.bird-settings.*')"
+    set_setting audio.volume 12
+    test "$(grep -c '^audio.volume=' "$J_CONF")" = 1
+    grep -Fxq 'audio.volume=12' "$J_CONF"
+)
+test -e /tmp/caller-trap
+# Exercise the fallback path which used to bypass the save policy.
+# Keep real configuration and logging, capture the final frontend argv.
+cat >/tmp/frontend <<'END'
+#!/bin/bash
+printf '%s\n' "$@" >/tmp/argv
+END
+chmod +x /tmp/frontend
+mount --bind /tmp/frontend /usr/bin/retroarch
+data=/storage/bird-data
+marker=$data/Bird/state/save-profile
+mkdir -p /storage/roms/GB "$data/Bird/state"
+launch() {
+    /usr/bin/runemu.sh "$rom" "-P$1" --core=gambatte --emulator=retroarch --controllers=""
+}
+rom='/storage/roms/GB/A & B.gb'
+touch "$rom" "${rom%.*}.txt"
+echo 'gb.shaderset=My filters/Paper.slangp' >>"$cfg"
+echo bird-saves-v1 >"$marker"
+launch gb
+grep -Fxq -- '--set-shader=/tmp/shaders/My filters/Paper.slangp' /tmp/argv
+test "$(tail -1 /tmp/argv)" = "$rom"
+test "$(cat /storage/.config/sdl2text/game_guide.path)" = "${rom%.*}.txt"
+grep -Fxq "savefile_directory = \"$data/Saves/GB/A & B.gb\"" /tmp/.retroarch.cfg
+grep -Fxq "savestate_directory = \"$data/States/gambatte/GB/A & B.gb\"" /tmp/.retroarch.cfg
+rm /tmp/argv
+echo future >"$marker"
+if launch gb; then exit 1; fi
+test ! -e /tmp/argv
+rm "$marker"
+rom=/storage/roms/GB/Sentinel.gb
+touch "$rom"
+echo retain >"$rom.nvmem1"
+launch atomiswave
+test "$(tail -1 /tmp/argv)" = "$rom"
+grep -qx retain "$rom.nvmem1"
+test ! -e /storage/.config/sdl2text/game_guide.path
+if grep -q '/bird-data/Saves/' /tmp/.retroarch.cfg; then exit 1; fi
+umount /usr/bin/retroarch
 echo 'PASS hotkeys, settings, overrides and preservation'
 """
 
@@ -187,6 +258,7 @@ test -x /usr/lib/openssh/sftp-server
 # DHCP, keys, service scopes, addressing, SSH and SFTP.
 if [ -f /run/bird/boot-watchdog-disarmed ]; then
     test "$(systemctl show iwd -p TimeoutStopUSec --value)" = 2s
+    test ! -e /flash/bird/runemu-profile.sh
     test -d /storage/.cache/iwd
     grep -qx EnableNetworkConfiguration=false /etc/iwd/main.conf
     /flash/bird/bird-usb-link.sh start
@@ -226,6 +298,24 @@ if [ -f /run/bird/boot-watchdog-disarmed ]; then
     sftp -b - "${opts[@]}" root@10.55.0.1 <<<'get /etc/os-release /tmp/received'
     cmp /etc/os-release /tmp/received
     systemctl stop bird-usb-sshd bird-usb-dhcp
+    # A software Bluetooth stack can register an agent without an adapter.
+    # Check the daemon's view of the pairing directory before stopping both.
+    for unit in bluetooth bluetooth-agent; do
+        if systemctl -q is-active "$unit"; then exit 1; fi
+    done
+    modprobe bluetooth
+    systemctl start bluetooth
+    pid=$(systemctl show bluetooth --value -p MainPID)
+    test /proc/"$pid"/root/var/lib/bluetooth -ef /storage/.cache/bluetooth
+    systemctl start bluetooth-agent
+    for ((i=0;i<80;i++)); do test ! -s /run/bt_agent_status || break; sleep .1; done
+    test -s /run/bt_agent_status
+    test "$(cat /run/bt_agent_status)" = "$(systemctl show bluetooth-agent --value -p MainPID)"
+    grep -q 'Agent registered' /var/log/bluetooth-agent.log
+    systemctl stop bluetooth
+    for unit in bluetooth bluetooth-agent; do
+        test "$(systemctl show "$unit" --value -p ActiveState)" = inactive
+    done
     test -z "$(systemctl --failed --no-legend --plain)"
 fi
 export HOME=/storage XDG_RUNTIME_DIR=/var/run/0-runtime-dir

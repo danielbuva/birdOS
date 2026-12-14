@@ -9,7 +9,7 @@ awk '
     $2 !~ /^[a-z][a-z0-9.-]+$/ || seen[$2]++ { exit 1 }
     $3 !~ /^https:\/\// { exit 1 }
     /codeload.github.com/ && (length($NF) < 40 || substr($NF,length($NF)-39) !~ /^[a-f0-9]+$/) { exit 1 }
-    END { if (!seen["buildroot.tar.xz"] || !seen["patches.tgz"] || !seen["luajit.tgz"] || !seen["vulkan-headers.tgz"] || !seen["overlays.tgz"] || !seen["joypads.tgz"]) exit 1 }
+    END { if (!seen["buildroot.tar.xz"] || !seen["patches.tgz"] || !seen["luajit.tgz"] || !seen["vulkan-headers.tgz"] || !seen["dbussy.tgz"] || !seen["overlays.tgz"] || !seen["joypads.tgz"]) exit 1 }
 ' "$dir/sources"
 for option in PACKAGE_SEATD_DAEMON SYSTEM_BIN_SH_BASH PACKAGE_ALSA_UTILS_APLAY PACKAGE_JQ PACKAGE_XMLSTARLET PACKAGE_SDL2_X11 aarch64 cortex_a53 TOOLCHAIN_BUILDROOT_GLIBC TOOLCHAIN_BUILDROOT_CXX \
     DOWNLOAD_FORCE_CHECK_HASHES REPRODUCIBLE INIT_SYSTEMD PACKAGE_XKEYBOARD_CONFIG \

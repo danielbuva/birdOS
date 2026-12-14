@@ -96,5 +96,11 @@
     "recipe": "tools/system/apps.sh with h700-pad.patch, 149-archive SDK, Gambatte 3fb00ad3, standard overlay with all 517 profiles",
     "scope": "C/C CPU0 480 MHz, tmpfs, udev, null video and ALSA null. Compare full scoring via .keep to empty upper. No physical timing decision.",
     "evidence": "tools/a53/README.md#controller-lookup"
+  },
+  "settings-writer-source": {
+    "sha256": "617b429384ac4829e51fa8f569d731565e8cd78a79a1505b616997cc7bbcc2f2",
+    "recipe": "tools/system/console.sh, etc/profile.d/001-functions, scoped directory lock and noclobber",
+    "scope": "C/C CPU0 480 MHz, isolated tmpfs settings edits on a reset copy. No card write or launch timing decision.",
+    "evidence": "tools/a53/README.md#settings-publication"
   }
 }
