@@ -34,6 +34,29 @@ class Journey(unittest.TestCase):
                                               "4.09", "4.10", "9.30", "9.31", "9.39"))),
             frames=[["100", "1"]], gamepad=True, pcm=True, restored=True, loaded=True, saved=True)
 
+    def test_observe_only_new_log_and_require_audio(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "exec.log"
+            fb = b"[KMS] New FB:\n" * 3
+            audio = b"Started synchronous audio driver"
+            path.write_bytes(fb + audio)
+            probe = journey.LogObserver(path)
+            self.assertFalse(probe.poll(lambda: 1))
+            path.write_bytes(b"[Core] Loading dynamic")
+            self.assertFalse(probe.poll(lambda: 2))
+            path.write_bytes(path.read_bytes() + fb)
+            self.assertFalse(probe.poll(lambda: 3))
+            path.write_bytes(path.read_bytes() + audio)
+            self.assertTrue(probe.poll(lambda: 5))
+            self.assertTrue(probe.poll(lambda: 6))
+            self.assertEqual(probe.events, dict(core=2, kms=3, audio=5, buffers=5))
+        log = ("Bird content stage=guard-ready uptime=3.48\n"
+               "Bird RetroArch settings=computed\nFrames pushed: 20, Frames dropped: 1\n"
+               "Auto-loading save state a succeeded\nAuto save state to a failed")
+        self.assertEqual(journey.runner_evidence(log),
+                         dict(stages=[("guard-ready", "3.48")], settings=["computed"],
+                              frames=[("20", "1")], loaded=True, saved=False))
+
     def test_overlap_and_controlled_delay(self):
         row = self.launch
         result = journey.join(self.boots, [row])["first", "pending", "unknown"][0]

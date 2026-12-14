@@ -1,6 +1,7 @@
 """Join direct KMS launch observations to clocked bird-bench boots offline."""
 from collections import defaultdict
 import math
+from pathlib import Path
 import re
 from statistics import median
 
@@ -13,6 +14,56 @@ EVENTS = ("select", "registered", "core", "load", "kms", "joypad", "audio",
           "buffers", "exit", "menu")
 PATH = ("outstanding at selection", "gate to provider",
         "provider to core log", "core to KMS log", "KMS to audio log", "audio to buffers")
+
+
+class LogObserver:
+    """Read-only helper for a lab harness. Construct before injecting A."""
+
+    markers = {
+        "core": b"[Core] Loading dynamic",
+        "load": b"Auto-loading save state",
+        "kms": b"[KMS] New FB:",
+        "joypad": b"Found joypad driver",
+        "audio": b"Started synchronous audio driver",
+        "state": b"[State] Loading state",
+    }
+
+    def __init__(self, path="/var/log/exec.log"):
+        self.path = Path(path)
+        self.last = self.identity()
+        self.events = {}
+
+    def identity(self):
+        try:
+            st = self.path.stat()
+            return st.st_ino, st.st_size, st.st_mtime_ns
+        except FileNotFoundError:
+            return None
+
+    def poll(self, now):
+        # The guarded runner truncates exec.log immediately before provider
+        # start. Ignore a previous session and timestamp only fresh bytes.
+        current = self.identity()
+        if current and current != self.last:
+            data = self.path.read_bytes()
+            self.last = current
+            stamp = now()
+            for key, marker in self.markers.items():
+                if marker in data:
+                    self.events.setdefault(key, stamp)
+            if "audio" in self.events and data.count(self.markers["kms"]) >= 3:
+                self.events.setdefault("buffers", stamp)
+        return "buffers" in self.events
+
+
+def runner_evidence(log):
+    """Use the completed log from bird-return-latency's exact session."""
+    return dict(
+        stages=re.findall(r"Bird content stage=([\w-]+) uptime=([.0-9]+)", log),
+        frames=re.findall(r"Frames pushed: (\d+), Frames dropped: (\d+)", log),
+        settings=re.findall(r"Bird RetroArch settings=(\w+)", log),
+        saved=bool(re.search("Auto save state to .* succeeded", log)),
+        loaded=bool(re.search("Auto-loading save state .* succeeded", log)))
 
 
 def ordered(values):

@@ -249,6 +249,17 @@ Each launch line is one JSON object with these fields.
   (exact launcher resume bytes and renewed evdev ownership). Use disposable
   state. Preserve failed screens separately and investigate before comparing.
 
+The standalone standard-library helpers in journey.py can also be used
+in a disposable device probe. Create `watch = LogObserver()` **before**
+selection. Call `watch.poll(now)` at each observation until true or a
+bounded timeout. Supply a no-argument CLOCK_BOOTTIME ms function as
+`now`. Merge `watch.events` into events and `runner_evidence(log_text)`
+into the launch after the session log closes. This assumes the direct
+runner's truncate-before-provider contract and exclusive session. These
+readers do not control input, trigger exit or verify ownership. A stalled
+observer can coalesce several markers into one sample. Keep its version
+and polling interval fixed across comparisons.
+
 See Journey in test-a53.py for a synthetic queued example. The report
 splits first and repeat, pending and ready, and settings cache status.
 It checks session identity, duplicates and ordering. Runner clock ticks
