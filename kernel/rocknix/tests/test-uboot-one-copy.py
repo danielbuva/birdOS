@@ -146,6 +146,30 @@ class DecoderBenchTest(unittest.TestCase):
 
 
 class InlineDiagnosticTest(unittest.TestCase):
+    def test_recorder_output_needs_pre_relocation_ticks_and_exact_per_file_reads(self):
+        recorder = import_module("check-ticks")
+        hz = 62_500_000
+        unit = hz//1000
+        points = [400, 500, 550, 610, 640, 1130, 1160, 1168, 0, 1170, 1400, 1410, 1600]
+        detail = [unit*t for t in (560, 570, 1180)]
+        for i, ms in enumerate((620, 660, 1140, 1164)):
+            sectors = (recorder.LENGTHS[i]+511)//512+i
+            detail.extend((ms*unit, unit, 512*sectors, i+1))
+
+        def prop(name, cells):
+            return "bird,boot-"+name+" "+"".join(f"{x:016x}" for x in cells)+"\n"
+
+        ticks = prop("ticks", [hz]+[t*unit for t in points])
+        sizes = prop("file-bytes", recorder.LENGTHS+[0])
+        extra = prop("detail", detail)
+        recorder.check(ticks+sizes+extra)
+        for bad in (ticks+sizes, ticks+sizes+extra*2,
+                    prop("ticks", [hz, 0]+[t*unit for t in points[1:]])+sizes+extra,
+                    ticks+sizes+prop("detail", detail[:-1]+[3]),
+                    ticks+sizes+prop("detail", detail[:-2]+[detail[-2]+512, 4])):
+            with self.assertRaises(ValueError):
+                recorder.check(bad)
+
     def test_requires_matched_link_and_preserves_copy_code(self):
         def linked(shift):
             return {name: (idx*256+shift, b"code") for idx, name in enumerate(inline_profile.HOT)}

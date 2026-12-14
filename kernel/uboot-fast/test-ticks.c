@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-2.0+
+// QEMU virt only. Call the exact linked diagnostic across relocation.
+// The read sequence is synthetic. No MMC, board setup or Linux entry.
+typedef unsigned long ulong;
+typedef unsigned char u8;
+
+extern void early_tick(int);
+extern void relocate_code(ulong);
+extern void bird_tick(int);
+extern void bird_detail(int);
+extern void bird_tick_file(ulong);
+extern void bird_read_begin(void);
+extern void bird_read_end(ulong);
+extern int bird_ticks_fdt(void *);
+extern int fdt_open_into(const void *, void *, int);
+extern int fdt_path_offset(const void *, const char *);
+extern const u8 *fdt_getprop(const void *, int, const char *, int *);
+
+static void put(char c)
+{
+    *(volatile unsigned *)0x09000000 = c;
+}
+
+static void text(const char *p)
+{
+    while (*p) put(*p++);
+}
+
+static int dump(void *tree, int chosen, const char *key, int expected)
+{
+    int n;
+    const u8 *value = fdt_getprop(tree, chosen, key, &n);
+    if (!value || n != expected) return -1;
+    text(key);
+    put(' ');
+    for (int i = 0; i < n; ++i) {
+        put("0123456789abcdef"[value[i] >> 4]);
+        put("0123456789abcdef"[value[i] & 15]);
+    }
+    put('\n');
+    return 0;
+}
+
+static void read_blocks(ulong bytes)
+{
+    bird_read_begin();
+    asm volatile (".rept 32; nop; .endr" ::: "memory");
+    bird_read_end(bytes);
+}
+
+int check(void)
+{
+    const ulong lengths[] = {318, 10209151, 445154, 49090};
+    void *tree = (void *)0x43000000;
+
+    early_tick(0);
+    early_tick(1);
+    relocate_code(0x4b000000);
+    asm volatile ("dsb sy; ic iallu; dsb sy; isb" ::: "memory");
+    bird_tick(2);
+    bird_detail(0);
+    read_blocks(512); // enumeration outside getfile must be excluded
+    bird_detail(1);
+    bird_tick(3);
+    for (int i = 0; i < 4; ++i) {
+        bird_detail(3);
+        for (int j = 0; j < i; ++j) read_blocks(512);
+        read_blocks((lengths[i] + 511) & ~511UL);
+        bird_tick_file(lengths[i]);
+        read_blocks(512); // between files must also be excluded
+    }
+    bird_tick(9);
+    bird_detail(2);
+    bird_tick(10);
+    bird_tick(11);
+    if (fdt_open_into((void *)0x42000000, tree, 49090 + 0x3000) ||
+        bird_ticks_fdt(tree)) return -1;
+    int chosen = fdt_path_offset(tree, "/chosen");
+    return chosen < 0 ||
+           dump(tree, chosen, "bird,boot-ticks", 112) ||
+           dump(tree, chosen, "bird,boot-file-bytes", 40) ||
+           dump(tree, chosen, "bird,boot-detail", 152);
+}
+
+asm(".section .text.entry, \"ax\"\n"
+    ".global entry\nentry:\n"
+    "mov x1, #0x40100000\n mov sp, x1\n"
+    "bl check\n"
+    "movz x0, #0x8400, lsl #16\n movk x0, #8\n hvc #0\n"
+    "1: wfe\n b 1b\n .previous\n");
