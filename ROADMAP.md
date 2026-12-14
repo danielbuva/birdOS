@@ -3741,6 +3741,24 @@ STORAGE and systemd startup, with apps at 9700 vs 7640. Preserve
 verification. Capture SD and loader stage evidence before attributing
 the delay. No physical cold measurement.
 
+**Inline and hwdb.** On the same B/B, a signed OS update for inline
+reproduced d87923d4. First fill reached apps at 5330 ms. Over 20 hits,
+hwdb took 635 vs 2485 ms, D-Bus was ready at 3205 vs 4829 and apps
+at 3710 (3620–3870) vs 5275. Counter to apps fell from 6719 to
+5155 ms. Modeled wait after 2 s navigation fell from 3070 to 1505.
+Counter to usable was 1648.01 vs 1647.30, Linux usable 204 both.
+Five signed return boots with both trees reached apps at 5290 and
+FAT check at 131 ms, matching the trial's check. Three missed both
+early lid flags on the original OS. Keep the startup fix below.
+
+47 distinct warm inline boots, all input-ready at usable, no failed
+units or autostart steps. On restored full, two GB sessions on one
+boot with volatile state reached the first KMS log in 1984 and
+1575 ms and returned to the same selection in 538 and 487 ms.
+Reload succeeded. Original user files matched after reboot.
+Only inline remains changed on B. Keep collecting normal development
+boots, including first content and the storage outliers.
+
 | Evidence | Result | Limit or next check |
 |---|---|---|
 | Three spares, matching TF1 pairs | All 2 GiB, 2,038,780 KiB Linux, 32 MiB memory pass each. Lid-closed Linux input/usable ms A 204/206, B 204/205, C 203/205. | [Restored Card C](docs/PROVISIONING.md#card-c-transfer-and-return-to-matching-installations) passed on B → A → C → A → B → C. All three returned to their original pairs and prefix hashes. Fourth unit pending. |
@@ -3835,9 +3853,9 @@ kept eight-byte alignment and passed all three guest maps. Stage
 intervals in bird-bench still need an instrumented hardware trial.
 These Linux CPU times cannot establish a boot gain. The
 [signed interruption tests](docs/OFFLINE_UPDATE.md#two-kernel-builds-on-layout-a)
-passed 144 worker exits across eight signed pairs, including 32 during
-selector repair, 16 during reversion and 32 during accepted OS repair.
-The final pair passed all 18 again after private HTTPS and ZIP delivery.
+passed 162 worker exits across nine signed pairs, including 36 during
+selector repair, 18 during reversion and 36 during accepted OS repair.
+Lid3 passed all 18 again after private HTTPS and ZIP delivery.
 Actual power loss and physical selector repair remain open.
 
 The current kernel used about 382.2M guest decoder instructions on

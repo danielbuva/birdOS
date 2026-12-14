@@ -369,13 +369,14 @@ pre-damage inventory.
 Reader reversion stops before and after rename. After retirement the
 test damages SYSTEM and removes the kernel and selector. Four more stops
 exercise restoration during SYSTEM copy, after its rename and during
-kernel and selector copies. Eight pairs passed all 18 stops each.
+kernel and selector copies. Nine pairs passed all 18 stops each.
 They covered full ↔ slab, packs1 ↔ slab and full ↔ lid1, lid2 and
-lid3 on the control and the size fixture on all three wider loaders.
+lid3 on the control, the size fixture on all three wider loaders
+and full ↔ hwdb signed for inline.
 The restored inventories included the settings fixture, save and
 Favorites. Process exit leaves filesystem caches intact.
 
-The lid3 pair also passed those stops again after private HTTPS
+Both the lid3 repeat and the inline hwdb run used private HTTPS
 delivery of the trial and local ZIP import of the return. With the
 previous pair retired on copies, each transport restored full from
 an external signed receipt after another root rotation, a torn
