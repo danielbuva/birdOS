@@ -231,6 +231,16 @@ int main(void) {
         trace = "\n".join(rows)
         result = journey.core_report(trace)
         self.assertFalse(result["continuous_equals_reload"])
+        self.assertEqual(result["silence_matches"], [])
+        # A silent boot sequence can still have valid callbacks and a
+        # distinct video state. Flag the weak audio control without failing.
+        zero = 0xcbf29ce484222325
+        for byte in bytes(7 * 2 * 2):
+            zero = ((zero ^ byte) * 0x100000001b3) & 0xffffffffffffffff
+        silent = "\n".join(row.replace("a"*16, f"{zero:016x}") if "\treset\t" in row else row
+                           for row in rows)
+        self.assertEqual(journey.core_report(silent)["silence_matches"], ["reset"])
+        self.assertFalse(journey.matches_silence(8, f"{zero:016x}"))
         self.assertEqual(result["source"]["n"], 6)
         self.assertEqual(result["source"]["run_ms"]["median"], 1)
         for bad in (rows[1:], rows[:-1], rows + rows[:1],

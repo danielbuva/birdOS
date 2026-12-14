@@ -298,6 +298,15 @@ def _process(inventory, launch):
                 outside_link_file_bytes=sum(files[path]["size"] for path in extra)), mapped
 
 
+def matches_silence(samples, digest):
+    """Compare a replay digest with that many zeroed stereo S16 frames."""
+    # Each zero byte just multiplies the FNV-1a accumulator. Check old
+    # recordings too, without touching the core or scanning the PCM again.
+    modulus = 1 << 64
+    zero = 14695981039346656037 * pow(1099511628211, 4 * samples, modulus)
+    return digest == f"{zero % modulus:016x}"
+
+
 def core_report(trace):
     """Require same-build and cross-build replay before comparing isolated runs."""
     import json
@@ -307,7 +316,8 @@ def core_report(trace):
         core, mode, owner, before, after, raw = line.split("\t")
         row = json.loads(raw)
         counts = tuple(row[k] for k in ("frames", "state_bytes", "format", "pixels", "samples"))
-        if counts[0] != 240 or counts[2] not in (0, 1, 2) or min(counts[1], *counts[3:]) <= 0:
+        if (any(type(n) is not int for n in counts) or counts[0] != 240
+                or counts[2] not in (0, 1, 2) or min(counts[1], *counts[3:]) <= 0):
             raise ValueError("invalid callback counts")
         if mode == "time":
             if owner != "reference" or min(int(before), int(after), row["run_ns"], row["maxrss_kib"]) <= 0:
@@ -336,6 +346,8 @@ def core_report(trace):
     if any(t[1] != groups["read"][0] for t in timing):
         raise ValueError("timed output counts differ from replay")
     result = {"signatures": groups, "continuous_equals_reload": groups["write"] == groups["read"],
+              "silence_matches": sorted(mode for mode, (counts, hashes) in groups.items()
+                                        if matches_silence(counts[4], hashes[1])),
               "endpoint_khz": sorted({f for t in timing for f in t[2:4]})}
     for core in cores:
         rows = [r for r in timing if r[0] == core]

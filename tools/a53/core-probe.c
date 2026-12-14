@@ -11,7 +11,9 @@
 #include <time.h>
 #include <libretro.h>
 
-#define CHECK(x) do { if (!(x)) { fprintf(stderr, "failed: %s\n", #x); exit(1); } } while (0)
+// A worker may still hold a lock needed by the core's exit handlers. On
+// fatal errors in this disposable child, report the first failure directly.
+#define CHECK(x) do { if (!(x)) { fprintf(stderr, "failed: %s\n", #x); fflush(stderr); _Exit(1); } } while (0)
 static uint64_t video = 14695981039346656037ULL, audio = 14695981039346656037ULL;
 static uint64_t samples, pixels;
 static enum retro_pixel_format format;
@@ -203,6 +205,11 @@ int main(int argc, char **argv)
     struct retro_game_info game = {.path = argv[2]};
     if (!info.need_fullpath) game.data = read_file(game.path, &game.size);
     CHECK(load_game(&game));
+    // DOSBox Pure finishes its first frame and sets its mixer rate here.
+    // Query before sizing snapshots, just as a frontend would.
+    LOAD(get_system_av_info);
+    struct retro_system_av_info av = {0};
+    get_system_av_info(&av);
     // A reader starts independently. Replaying the writer's first 120 frames
     // would allow a no-op unserialize to appear to work.
     // Establish capacity at the same point in both fresh processes.
@@ -238,7 +245,12 @@ int main(int argc, char **argv)
     uint64_t elapsed = now() - start;
     struct rusage usage;
     CHECK(!getrusage(RUSAGE_SELF, &usage));
-    CHECK(samples && pixels);
+    if (!samples || !pixels) {
+        fprintf(stderr, "missing output: %" PRIu64 " samples, %" PRIu64 " pixels\n", samples, pixels);
+        unload_game();
+        deinit();
+        return 1;
+    }
     printf("{\"frames\":240,\"state_bytes\":%zu,\"format\":%u,\"pixels\":%" PRIu64
            ",\"samples\":%" PRIu64, size, (unsigned)format, pixels, samples);
     if (digest)

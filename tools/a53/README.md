@@ -376,14 +376,25 @@ input pattern and no external BIOS. It rejects empty output, malformed
 traces, indistinguishable reset/reload, different same-build or cross-load
 output and missing ABBA timings. Compare 240 calls after reset, after 120
 calls and a new save, and after loading either save into a **fresh**
-process. Compare those three groups separately. Query capacity immediately
-after loading content in every process. Nestopia caches its first snapshot
+process. Compare those three groups separately. After loading content,
+call retro_get_system_av_info before querying capacity in every process.
+This call can finish a pending frame and initialize audio. Older traces
+that skipped it need a separate matched control. Nestopia caches its first snapshot
 size. mGBA can shrink once the save type is known. Allocate the initial
 capacity with zeroed padding, preserve the exact byte count and never feed
 a mismatched size to the core. A difference in allocation alone does not
 prove restoration. Require different callback hashes from reset. Supply
 the frontend logger even for quiet runs. MAME 2003-Plus calls it on the
-first path message without checking availability.
+first path message without checking availability. Missing callbacks now
+cause orderly unload and an error. Fatal probe assertions terminate the
+disposable child without running handlers against live worker threads.
+
+Check silence_matches even when callbacks and hashes agree. FNV-1a on
+zero-valued stereo S16 input multiplies the accumulator by the prime
+four times per sample pair. Modular exponentiation checks older traces
+offline. A matching hash is weak audio evidence. A different hash alone
+cannot establish audible sound or synchronization. See the [replay
+controls](../../docs/BOOT_TO_GAME_HANDOFF.md#frontend-negotiation).
 
 Use BIRD_CORE_DEFAULTS=1 to answer v0 option queries with the first
 value registered by the core. Keep copies because registration data
@@ -665,3 +676,16 @@ The final staging path changed the LDAC bitrate helper's ELF string
 table size. Its text and rodata matched. Both encoders and all three
 plugins matched the trial binaries byte for byte. No congestion, radio,
 audible latency, adaptive bitrate, power or sustained pacing result.
+
+### Linked opcode tables
+
+The [Genesis Plus GX comparison](../../docs/BOOT_TO_GAME_HANDOFF.md#genesis-plus-gx)
+separates resource generation from instruction dispatch. Two 65536-entry
+tables remained after generating localized differences. The offset trial
+kept opcode order and used one local aligned read-only table per M68K
+implementation. Emit each entry as a signed word relative to the table
+base, retain the referenced handler symbols, add the base before calling.
+Check the linked dynamic relocations and fresh-process replay. Keep the
+pointer implementation in the recipe. Faster loading coincided with
+a higher median during execution. Check placement and contention over
+longer matched runs before attributing the difference to the extra add.

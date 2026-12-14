@@ -610,3 +610,71 @@ last row is a subset. Do not add the times.
 Peak process RSS 16734 [16576–16908] → 10876 [10748–10992] KiB.
 One long observation on each side warrants scheduling traces. No paced
 frame, audio, battery or visible transition conclusion.
+
+**Alternative instruction dispatch.** The two M68K cores each have
+65536 function pointers. In an isolated build, retain the generated
+opcode order but emit signed 32-bit offsets from the table base. The
+linker can resolve those differences. Add the base when dispatching.
+Relative relocations fell from 134101 to 3031 and stripped bytes from
+6455664 to 2793840. Same state on C with the same order and conditions
+as above. Twelve per arm, original 1613f6e5 versus experimental eb6a86cc.
+Fresh reset and restore matched across binaries.
+
+| Interval | Pointers ms median [range] | Offsets ms median [range] |
+| --- | --- | --- |
+| Metadata | 31.781 [31.591–36.306] | 19.020 [18.703–20.461] |
+| Restore through exit | 1957.534 [1952.849–2023.239] | 1952.068 [1946.529–2011.627] |
+| 240 unpaced calls | 1874.415 [1869.875–1939.935] | 1881.371 [1876.552–1887.212] |
+
+Peak RSS 10836 → 9100 KiB. Keep the pointers. A possible recurring
+execution cost outweighs the one-time gain. Layout and scheduling
+confound the extra addition. Revisit with linked instruction placement,
+longer paced controls and both emulated CPUs before reconsidering.
+
+### Frontend negotiation
+
+On C/C CPU0 480 MHz, the Libretro software probe now calls
+retro_get_system_av_info after loading content, before sizing a state.
+All earlier comparisons used the same abbreviated sequence on both
+sides. Keep those controls distinct. Legacy defaults and one priming
+frame apply to these reruns.
+
+* DOSBox Pure, one COM in a ZIP. The abbreviated sequence produced a
+  149990-byte initial capacity and a 154430-byte writer. The core
+  reported a layout error. A diagnostic re-query wrote the state, but
+  no audio was submitted for 61440000 pixels. Two 100-second timeouts.
+  A traced run reached the missing-output assertion with the emulator
+  still active. Unloading first returned a failure promptly. The AV
+  query finishes the startup frame and sets 48000 Hz, 70.0866 fps.
+  Capacity stayed at 154430. The rewind diagnostic required 41354363
+  bytes. Keep normal defaults. Reload matched video and differed in
+  sample count. Both streams matched silence at their respective lengths.
+* A 32X cartridge on PicoDrive matched continuation including silent
+  audio. The Game Gear control on Gearsystem matched only video.
+* PCSX-ReARMed on one CHD without an external BIOS, one write per ABI.
+  AArch64 and armhf each loaded both 4456448-byte states. All four
+  matched continuation, 14361600 pixels and 176400 stereo frames.
+  Reset was silent and visually distinct. This earlier comparison
+  omitted the AV query. Do not generalize to memory cards or other discs.
+* Mupen64Plus-Next rejected a Z64 without a GL context. Keep the negative
+  test separate from hardware rendering. A sentinel for a rendered
+  hardware frame cannot validate its pixels.
+
+The updated probe repeated 58 process checks across 11 content and
+provider pairs. The four changed cores agreed across builds within
+each reset, write and load group. With the common legacy defaults and
+one-frame prefix, mGBA now matched continuation and gpSP differed in
+audio. The corrected DS interpreter trial matched both streams for the
+homebrew sample. AV negotiation, defaults, priming and execution mode
+can affect the comparison. Keep these conditions with the measurements.
+
+**Silence control.** The first NES cartridge matched silence for reset,
+write and reload. A second with nonzero audio matched video after reload
+but differed in audio on both builds. All four fresh loads per cartridge
+agreed with each other. Nestopia, 240 unpaced calls, ABBA ×3 on C/C
+480 MHz, six per arm. First cartridge 2287.302 [2286.802–2287.880] →
+2286.504 [2284.730–2288.382] ms, median peak RSS 17536 → 14544 KiB.
+Second cartridge 2311.003 [2308.886–2374.231] → 2309.361
+[2307.891–2318.071] ms, 17758 → 14782 KiB. A stream digest can agree
+because neither run produced a signal. Check the sample count and
+silence signature before choosing an audio fixture.
