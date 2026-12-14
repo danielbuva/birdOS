@@ -3807,8 +3807,9 @@ kept eight-byte alignment and passed all three guest maps. Stage
 intervals in bird-bench still need an instrumented hardware trial.
 These Linux CPU times cannot establish a boot gain. The
 [signed interruption tests](docs/OFFLINE_UPDATE.md#two-kernel-builds-on-layout-a)
-passed 70 worker exits including 20 during repair and 10 during
-reversion. Actual power loss and physical selector repair remain open.
+passed 90 worker exits across five signed pairs, including 20 during
+selector repair, 10 during reversion and 20 during accepted OS repair.
+Actual power loss and physical selector repair remain open.
 
 The current kernel used about 382.2M guest decoder instructions on
 control versus 45.7M inline. Direct placement removed a 17,637,384-byte
@@ -3898,18 +3899,40 @@ the build manifest on repeated host builds. Keep gzip for now. A guest
 Zstd overlay saved 43,178 bytes but requires changes to the release and
 development paths and has no measured device benefit.
 
+Process exits kept filesystem caches alive. Killing an ARM64 Linux
+guest at activation exposed lost FAT chains and an exFAT directory
+checksum error even with file and directory fsync. Flushing only at
+tree boundaries still lost clusters. The installer now flushes each
+affected volume around publication and retries failed flushes.
+All 12 guest resets passed after the normal FAT preen, retry and
+return. No lost chains, three stale free counts, clean exFAT. Complete
+8 GiB A images with 128 and 192 MiB BIRD passed two further activation
+resets, signed round trips and final filesystem checks. B also passed
+the round trip on isolated RAM-backed FAT32/exFAT with matching test
+state. These checks cannot reproduce a card controller losing power.
+
+On private HTTPS and browser ZIP, both directions restored a torn
+selector, missing kernel and corrupted SYSTEM after acceptance. The
+reader used an external signed receipt to reacquire the exact variant
+after TUF root rotation. Release, STORAGE and user files matched.
+
 **Review before provisioning users**
 
 1. Keep live detection and exceptional reader-only loader maintenance.
    Screen inline and its 62 MiB windows on real smaller RAM before
    choosing a ceiling. The control permits only 17,563,981 compressed
    bytes. Prefer [192 MiB or larger for new BIRD volumes](docs/OFFLINE_UPDATE.md#two-kernel-builds-on-layout-a)
-   if supporting consecutive maximum builds. Revalidate p2 offsets,
-   host readers and boot first. Never resize existing media in place.
+   if supporting consecutive maximum builds. The opt-in 192 MiB image
+   trades 64 MiB of DATA for staging space and moves p2 from sector
+   294912 to 425984. The loader and boot files matched. Verify boot,
+   card mode and host readers. Never resize existing media in place.
 2. Keep a single selected release with the old verified pair until
    explicit acceptance. A bad first boot can require an external reader.
    Decide whether this suffices or a device-resident recovery path is
-   required. After retirement there is no switch back. Keep DATA and
+   required. After retirement a reader can restore the same signed
+   build with a matching installed manifest or marker and verified
+   files. This cannot undo a bad release or fix filesystem damage.
+   Keep DATA and
    shared ext4 STORAGE outside OS replacement. Gate future kernel/module
    ABI and schema changes on migration and recovery tests with both
    versions. Current trials cover 7.0.11 and schema 1 only.
@@ -3932,7 +3955,7 @@ Effort is the size of the prerequisite. No publication is authorized.
 | [Use A for fresh media](docs/CARD_LAB.md) to avoid fixed SYSTEM ceilings | Critical / medium | Same spare, 20 valid boots each. A/B/C counter to usable 2037/2035/2042 ms. B cannot stage safely. C reached storage and apps 20.5/75 ms before A but added no selector recovery despite a successful physical p2 → p3 transition. Current-build control and fresh A both reached usable at Linux +205 ms. Verify power cuts and Windows/Linux readers. |
 | [Provisioning and recovery](docs/PROVISIONING.md) preserve live SD negotiation | Critical / large | Spare e739931c used live DRAM detection. Matched kernel memory to controller and tested SID record in RAM. Power-off and restart confirmed, 623 ms to last USB reply, Linux usable 206 ms on restart. Reader restored exact control on spare C. Keep mutable records outside SPL. Verify cross-unit detection and recovery. |
 | [Keep unavailable Favorites](docs/LIBRARY_INDEX.md) across edits | High / small | Missing paths, duplicates and interrupted reads tested. Physical removal and reindex of a title, edits and restoration preserved Favorites and recent files byte for byte. Verify with TF2 removal. |
-| [Offline update](docs/OFFLINE_UPDATE.md) with a signed transition and one selector | Critical / medium | Two signed kernel builds booted on A layout. Physical A resumed after a staging refusal. A second signed update changed SYSTEM, preserved data and resumed retirement across a disconnect and power cycle. Verified externally. Keep the previous verified pair through explicit acceptance. Recovered from a torn selector and a damaged kernel in FAT copies. Need physical power cuts, reader repair and a post-retirement recovery decision. |
+| [Offline update](docs/OFFLINE_UPDATE.md) with a signed transition and one selector | Critical / medium | Two kernels booted on layout A. Physical A resumed after a staging refusal. A SYSTEM change preserved data and resumed retirement after disconnect and power cycle. Keep the previous verified pair through acceptance. Signed reader reversion and same-version restoration passed on copies. Need physical power cuts, reader repair and a decision on recovery without a reader. |
 | Production signing, revocation and network OTA | Critical trust / large, medium delivery / large | [Host delivery](docs/OFFLINE_UPDATE.md#private-delivery-rehearsal) verified over private HTTPS and browser ZIP with TUF rotation and separate OS pin. B lacks trusted UTC and the client. Decide host vs on-device delivery, provision roots, test key and cache loss, revocation and OS pin rotation. |
 | [Pack selection](docs/COMPONENTS.md) keeps IDs and dependencies stable | High / medium | Verified 32 options from 23 available packs (125,591,552 B). Verified physical Gambatte and MPV first use and offline removal with retained state. KOReader correctly refused. Require pinned archive and wider provider coverage. |
 | Split minimal SYSTEM and first-use providers | High / large | Separated 35 cores and MPV, reducing SYSTEM from 414,867,456 to 372,379,648 B. Split A reached menu at 2039 ms from counter, 206 ms from Linux over 20 boots. Single first launch +73 ms versus full A. Repeat before attributing. Keep shared Python. Trace standalone assets, firmware and radio startup before further stripping. Browser assembly deferred. |

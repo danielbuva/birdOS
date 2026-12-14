@@ -364,8 +364,9 @@ pre-damage inventory.
 Reader reversion stops before and after rename. After retirement the
 test damages SYSTEM and removes the kernel and selector. Four more stops
 exercise restoration during SYSTEM copy, after its rename and during
-kernel and selector copies. The control with slab and wide/direct/inline
-with size passed all 18 stops each. The restored inventories included
+kernel and selector copies. The control with full ↔ slab and packs1 ↔
+slab and the three wider loaders with size passed all 18 stops each.
+The restored inventories included
 the settings fixture, save and Favorites. Process exit leaves filesystem
 caches intact.
 
@@ -388,6 +389,15 @@ then recheck both images, remount in a new guest, retry, return and
 compare files. Both filesystems passed final checks in every case.
 This exercises loss of guest caches. Physical power cuts, controller
 write reordering and torn sectors remain unverified.
+
+Two more resets used complete 8 GiB layout A images. Mount the actual
+partitions in the guest, install full → slab and stop at activation.
+After the same checks on restart, verify slab, return to full, accept
+and compare inventories. Both the default 128 MiB BIRD and the opt-in
+192 MiB image passed with their respective DATA offsets and unchanged
+loader. On B, private RAM files mounted as FAT32 and exFAT also passed
+packs1 → slab → packs1, retirement, intact restore and both unmounted
+checks. The handheld's installed BIRD stayed read-only during this test.
 
 On a separate FAT32 copy of B, one changed byte in the selected hwdb
 kernel passed fsck but failed release verification. With only the signed
