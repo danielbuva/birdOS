@@ -24,7 +24,7 @@ export BIRD_SOURCE_DIR
 BIRD_SOURCE_DIR=$(mktemp -d)
 trap 'rm -rf "$BIRD_SOURCE_DIR"' EXIT
 echo partial >"$BIRD_SOURCE_DIR/buildroot.tar.xz"
-for mode in check base apps clients system system-test; do
+for mode in check base apps clients system system-test armhf providers system-full system-full-test; do
     if "$dir/build.sh" "$mode" >"$BIRD_SOURCE_DIR/log" 2>&1; then exit 1; fi
     grep -q 'buildroot.tar.xz: FAILED' "$BIRD_SOURCE_DIR/log"
 done
@@ -130,7 +130,10 @@ for mode in empty module firmware other existing missing; do
     esac
 done
 # No touching real /storage or running the image hook from the host.
-if bash "$dir/console.sh" "$BIRD_SOURCE_DIR"; then exit 1; fi
+for profile in console console-full; do
+    if bash "$dir/console.sh" "$BIRD_SOURCE_DIR" "$profile"; then exit 1; else test "$?" = 2; fi
+done
+test ! -e "$BIRD_SOURCE_DIR/storage"
 # A failed seed must not mark the profile configured or replace existing files.
 sed -e "s|/storage|$BIRD_SOURCE_DIR/storage|g" -e "s|/usr/config|$BIRD_SOURCE_DIR/defaults|g" \
     -e 's/^sync$/:/' "$dir/userconfig.sh" >"$BIRD_SOURCE_DIR/seed"
@@ -139,14 +142,51 @@ echo retained >"$BIRD_SOURCE_DIR/storage/.config/settings"
 if bash "$BIRD_SOURCE_DIR/seed" 2>/dev/null; then exit 1; fi
 test ! -e "$BIRD_SOURCE_DIR/storage/.configured"
 if command -v rsync >/dev/null; then
-    mkdir "$BIRD_SOURCE_DIR/defaults"
+    mkdir -p "$BIRD_SOURCE_DIR/defaults/PortMaster/release"
+    echo data >"$BIRD_SOURCE_DIR/defaults/PortMaster/release/PortMaster.zip"
     echo stock >"$BIRD_SOURCE_DIR/defaults/settings"
     echo new >"$BIRD_SOURCE_DIR/defaults/missing"
     bash "$BIRD_SOURCE_DIR/seed"
     test -e "$BIRD_SOURCE_DIR/storage/.configured"
+    test ! -e "$BIRD_SOURCE_DIR/storage/.config/PortMaster/release"
     grep -qx retained "$BIRD_SOURCE_DIR/storage/.config/settings"
     grep -qx new "$BIRD_SOURCE_DIR/storage/.config/missing"
     echo later >"$BIRD_SOURCE_DIR/defaults/later"
     bash "$BIRD_SOURCE_DIR/seed"
     test ! -e "$BIRD_SOURCE_DIR/storage/.config/later"
 fi
+for option in arm ARM_EABIHF cortex_a53 PACKAGE_SDL2_KMSDRM PACKAGE_LIBXKBCOMMON DOWNLOAD_FORCE_CHECK_HASHES; do
+    grep -qx "BR2_$option=y" "$dir/armhf_defconfig"
+done
+awk '
+    NF != 3 || length($1) != 64 || $1 !~ /^[a-f0-9]+$/ || seen[$2]++ { exit 1 }
+    $2 !~ /^[A-Za-z0-9][A-Za-z0-9._-]+$/ || $3 !~ /^https:\/\// { exit 1 }
+    END { if (!seen["ppsspp.tgz"] || !seen["psp-OpenXR-SDK.tgz"] || !seen["drastic.tar.gz"] ||
+              !seen["koreader.zip"] || !seen["PortMaster.zip"] || !seen["compat.tar.gz"]) exit 1 }
+' "$dir/providers.sources"
+archive=$(awk '$1=="archive"{print $3}' kernel/rocknix/stock-root/portmaster-provider.manifest.tsv)
+grep -q "^$archive PortMaster.zip " "$dir/providers.sources"
+# Only prepare-ports owns installation. Even a broken local directory must
+# survive cancellation, missing preparation, and mismatched checkpoints.
+fixture=$BIRD_SOURCE_DIR/port
+mkdir "$fixture"
+sed -e '/^\. \/etc\//d' -e "s|/storage/roms/ports/PortMaster|$fixture|g" \
+    -e "s|/run/bird/ports-ready|$fixture/ready|g" -e 's/^set_kill .*$/true/' \
+    "$dir/start_portmaster.sh" >"$fixture/start"
+printf '#!/bin/sh\necho launched >>seen\nexit 19\n' >"$fixture/PortMaster.sh"
+chmod +x "$fixture/PortMaster.sh"
+echo personal >"$fixture/data"
+echo valid >"$fixture/.bird-release-complete"
+for state in missing mismatch incomplete; do
+    case $state in
+        missing) touch "$fixture/pugwash" ;;
+        mismatch) echo old >"$fixture/ready" ;;
+        incomplete) mv "$fixture/pugwash" "$fixture/disabled"; echo valid >"$fixture/ready" ;;
+    esac
+    if bash "$fixture/start"; then exit 1; else test "$?" = 1; fi
+    test ! -e "$fixture/seen"
+    grep -qx personal "$fixture/data"
+done
+mv "$fixture/disabled" "$fixture/pugwash"
+if bash "$fixture/start"; then exit 1; else test "$?" = 19; fi
+test "$(cat "$fixture/seen")" = launched

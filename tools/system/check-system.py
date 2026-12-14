@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Boot the private read-only root with disposable storage. No card passthrough."""
 import argparse
+import gzip
 from pathlib import Path
 import runpy
 import subprocess
@@ -17,7 +18,12 @@ set -ex
 /usr/bin/busybox mount -t proc proc /proc
 /usr/bin/busybox mount -t tmpfs tmpfs /run
 /usr/bin/busybox mount -t squashfs -o loop,ro /SYSTEM /sysroot
-/usr/bin/busybox mount -t tmpfs tmpfs /sysroot/storage
+if [ -f /STORAGE.gz ]; then
+    /usr/bin/busybox gunzip -c /STORAGE.gz >/run/STORAGE
+    /usr/bin/busybox mount -t ext4 -o loop,rw /run/STORAGE /sysroot/storage
+else
+    /usr/bin/busybox mount -t tmpfs tmpfs /sysroot/storage
+fi
 /usr/bin/busybox mount -t tmpfs tmpfs /sysroot/flash
 /usr/bin/busybox mkdir -p /run/bird /run/systemd/system/rocknix.target.wants /sysroot/storage/.cache
 /usr/bin/busybox cp -a /bird /sysroot/flash/
@@ -76,6 +82,8 @@ test -e /storage/.configured
 test -s /storage/.config/retroarch/retroarch.cfg
 test -f /run/bird/application-contract-ready
 if test -e /storage/.config/firmware/test.bin; then
+    test "$(cat /storage/.bird-storage)" = bird-storage-v1
+    test "$(cat /storage/.cache/shadow)" = 'root:*:1:0:99999:7:::'
     test ! -L /run/kernel-overlays
     test "$(cat /usr/lib/firmware/test.bin)" = fixture
     test -s /run/hwdb.bin
@@ -106,12 +114,29 @@ mpv --no-config --vo=null --ao=null --msg-level=all=warn --script=/flash/bird/pr
 cat /tmp/mpv.log
 ! grep -E 'Could not load|Lua error|Failed to open' /tmp/mpv.log || exit 1
 test -e /tmp/mpv-ready
+test ! -e /storage/.config/PortMaster/release
+if [ -e /flash/bird/providers ]; then
+    for file in /usr/bin/{ppsspp,box64,OpenBOR,oga_controls,gptokeyb,control-gen,list-guid} \
+        /usr/config/drastic/drastic; do
+        /usr/lib/ld-linux-aarch64.so.1 --list "$file" >/dev/null
+    done
+    mkdir -p /storage/roms/ports
+    cd /roms/ports
+    test /system -ef /storage/.config/system
+    grep -qx 'OS_NAME="ROCKNIX"' /etc/os-release
+    unzip -q /usr/config/PortMaster/release/PortMaster.zip 'PortMaster/exlibs/*' 'PortMaster/pylibs/*'
+    cd PortMaster
+    PYSDL2_DLL_PATH=/usr/lib PYTHONPATH=pylibs:exlibs python3 -B -c \
+        'import ctypes, sqlite3, ssl, requests, png, sdl2.ext, sdl2.sdlimage, sdl2.sdlmixer, sdl2.sdlttf, harbourmaster
+from harbourmaster.config import HM_DEFAULT_PORTS_DIR
+assert HM_DEFAULT_PORTS_DIR.samefile("/storage/roms/ports")'
+fi
 echo BIRD-SYSTEM-PASS
 exec /usr/bin/busybox poweroff -f
 """
 
 
-def initrd(boot, overrides):
+def initrd(boot, overrides, providers=False):
     base = (boot / "early/base.cpio.gz").read_bytes()
     buf = bytearray(base + bytes(-len(base) % 512))
     buf.extend(record("bird", mode=0o40755))
@@ -125,8 +150,11 @@ def initrd(boot, overrides):
         buf.extend(record("bird/" + name, b"#!/bin/sh\nexit 0\n", 0o100755))
     buf.extend(record("check.service", UNIT))
     buf.extend(record("bird/check", CHECK, 0o100755))
+    if providers:
+        buf.extend(record("bird/providers"))
     if overrides:
         buf.extend(record("overrides"))
+        buf.extend(record("STORAGE.gz", gzip.compress((boot / "STORAGE").read_bytes(), compresslevel=1, mtime=0)))
     buf.extend(record("bird/probe.lua", b"""mp.register_event("playback-restart", function()
     local f = assert(io.open("/tmp/mpv-ready", "w"))
     f:close()
@@ -145,10 +173,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("boot", type=Path)
     parser.add_argument("--overrides", action="store_true")
+    parser.add_argument("--providers", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder:
         archive = Path(folder) / "test-initrd"
-        archive.write_bytes(initrd(args.boot, args.overrides))
+        archive.write_bytes(initrd(args.boot, args.overrides, args.providers))
         cmd = ["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
                "-m", "1024", "-smp", "2", "-nodefaults", "-nographic", "-serial", "stdio",
                "-nic", "none", "-kernel", str(args.boot / "linux/Image"), "-initrd", str(archive),

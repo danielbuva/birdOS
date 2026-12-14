@@ -1,0 +1,98 @@
+#!/bin/bash
+set -euo pipefail
+cd /work/providers
+dest=$PWD/root/usr
+board=$PWD/emulators/standalone
+inputs=/inputs/providers
+strip=aarch64-birdos-linux-gnu-strip
+
+install -m755 "$board"/{ppsspp-sa,drastic-sa}/scripts/* "$board/openbor/sources/start_OpenBOR.sh" \
+    apps/control-gen/scripts/* /recipe/start_portmaster.sh "$dest/bin/"
+sed -i 's/@GRENDERER@/0 (OPENGL)/g' "$dest/bin/start_ppsspp.sh"
+sed -i 's/@HOTKEY@//g' "$dest/bin/start_drastic.sh"
+install -Dm644 "$board/openbor/config/master.cfg" "$dest/config/openbor/master.cfg"
+install -m644 oga/oga_controls_settings.txt "$dest/bin/"
+psp=$dest/config/ppsspp
+install -m755 ppsspp/build/PPSSPPSDL "$dest/bin/ppsspp"
+mkdir -p "$psp"
+cp -r ppsspp/build/assets "$psp/"
+cp -r "$board/ppsspp-sa/config/." "$psp/"
+cp "$board"/ppsspp-sa/sources/H700/* "$psp/PSP/SYSTEM/"
+cp "$inputs/cheat.db" "$psp/PSP/Cheats/"
+rm "$psp/assets/gamecontrollerdb.txt"
+test -s "$psp/assets/NotoSansJP-Regular.ttf"
+ln -sf NotoSansJP-Regular.ttf "$psp/assets/Roboto-Condensed.ttf"
+ln -s /storage/.config/ppsspp/assets "$dest/bin/assets"
+
+nds=$dest/config/drastic
+mkdir -p "$nds"/{config,microphone}
+cp -r drastic/drastic_aarch64/. "$nds/"
+cp "$board"/drastic-sa/config/H700/* "$nds/config/"
+cp "$board/drastic-sa/config/drastic.gptk" "$nds/"
+cp "$board/drastic-sa/sources/microphone.wav" "$nds/microphone/"
+"$strip" "$nds/drastic"
+echo "d54980a36c5e0b5cc46868bf25acd5d33b4c5337334fd0c417255a36942feb95  $nds/drastic" | sha256sum -c -
+
+mkdir -p "$dest/share/box64/lib" root/etc/binfmt.d
+cp box64/x64lib/* "$dest/share/box64/lib/"
+cp box64/build/box64 "$dest/bin/"
+cp box64/tests/box64-bash "$dest/bin/bash-x64"
+cp box64/system/box64.box64rc "$dest/config/"
+ln -s /storage/.config/box64.box64rc root/etc/box64.box64rc
+cp compat/box64/config/box64.conf root/etc/binfmt.d/
+tar -xf "$inputs/compat.tar.gz" --exclude='compat/libSDL2-2.0.so.0*' -C "$dest/lib"
+
+# Refuse a successful link that still needs the builder's libraries.
+lib=/work/root/target/usr/lib
+for file in "$dest"/bin/{ppsspp,OpenBOR,box64,gptokeyb,control-gen,list-guid,oga_controls} \
+    "$dest"/lib/{inputfilter,libdrastouch}.so "$nds/drastic"; do
+    "$strip" --strip-unneeded "$file"
+    "$lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$lib" --list "$file" >imports
+    awk -v dir="$lib/" '
+        $1 == "linux-vdso.so.1" || index($1,dir) == 1 { next }
+        $2 != "=>" || index($3,dir) != 1 { print; exit 1 }
+    ' imports
+done
+
+# The upstream release includes a nested archive. The one-unzip
+# bootstrap and exact manifest are shared with the configurator.
+pm=$dest/config/PortMaster
+mkdir -p "$pm/release" gui
+cp apps/portmaster/sources/{control,mapper}.txt "$pm/"
+tar -xf "$inputs/PortMaster-GUI.tgz" -C gui --strip-components=1
+/usr/bin/python3 -B - "$pm/release/PortMaster.zip" <<'PY'
+from pathlib import Path
+import runpy
+import sys
+import zipfile
+
+bootstrap = runpy.run_path("/project/configurator/build-packs.py")["portmaster_bootstrap"]
+out = Path(sys.argv[1])
+print(bootstrap(Path("/inputs/providers/PortMaster.zip"), out,
+                Path("/bird/portmaster-provider.manifest.tsv")))
+with zipfile.ZipFile(out) as z:
+    src = Path("gui/PortMaster")
+    for name in ("PortMaster.sh", "harbourmaster", "pugwash", *(
+            str(p.relative_to(src)) for p in (src / "pylibs").rglob("*.py"))):
+        data = (src / name).read_bytes()
+        if name == "pugwash":
+            data = data.replace(b"'2023-01-07-1007'", b"'2026.07.28-1212'", 1)
+            data = data.replace(b"'developer'", b"'beta'", 1)
+        if data != z.read("PortMaster/" + name):
+            raise ValueError(f"PortMaster source mismatch in {name}")
+PY
+unzip -q "$pm/release/PortMaster.zip" -d verify
+sh /bird/verify-portmaster-provider.sh /bird/portmaster-provider.manifest.tsv "$PWD/verify/PortMaster"
+rm -rf verify
+
+# This port belongs on user storage. Produce a separate offline import
+# tree, with the line added by HarbourMaster, never install over a book.
+unzip -q "$inputs/koreader.zip" -d reader
+sed -i '1a # PORTMASTER: koreader.zip, KOReader.sh' reader/KOReader.sh
+chmod 755 reader/KOReader.sh
+for pair in 'PORT_SOURCE KOReader.sh' 'ARCHIVE koreader/koreader.zip'; do
+    read -r key path <<<"$pair"
+    hash=$(sed -n "s/^KOREADER_${key}_SHA=//p" /bird/run-content.sh)
+    echo "$hash  reader/$path" | sha256sum -c -
+done
+find root reader -type f -print0 | sort -z | xargs -0 sha256sum >manifest.sha256

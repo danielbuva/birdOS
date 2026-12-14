@@ -1,10 +1,11 @@
 #!/bin/bash
 # Runs under Buildroot fakeroot on the disposable squashfs staging tree.
 set -euo pipefail
-[[ $1 == /work/root/build/buildroot-fs/squashfs/target ]]
+[[ $# = 2 && $1 == /work/root/build/buildroot-fs/squashfs/target ]] || exit 2
+[[ $2 == console || $2 == console-full ]] || exit 2
 cd "$1"
 units=usr/lib/systemd/system
-vendor=/work/console
+vendor=/work/$2
 systemd=$vendor/sysutils/systemd
 busy=$vendor/sysutils/busybox
 scripts=$vendor/rocknix/sources/scripts
@@ -26,14 +27,20 @@ grep -q '^root:[!*]' etc/shadow
 cat >usr/lib/os-release <<'EOF'
 NAME=birdOS
 ID=birdos
-OS_NAME=birdOS
-OS_VERSION=source
-OS_BUILD=development
-HW_DEVICE=H700
-HW_ARCH=aarch64
+# PortMaster reads these quoted fields to choose mod_ROCKNIX and H700 controls.
+OS_NAME="ROCKNIX"
+OS_VERSION="source"
+OS_BUILD="development"
+HW_DEVICE="H700"
+HW_ARCH="aarch64"
 HW_CPU="Allwinner H700"
-DISTRO_DEVICE=H700
+DISTRO_DEVICE="H700"
 EOF
+ln -s /storage/roms roms
+ln -s /storage/.config/system system
+rmdir opt media
+ln -s /storage/.opt opt
+ln -s /var/media media
 ln -sfn /storage/.cache/systemd-machine-id etc/machine-id
 # PID 1 may apply presets when machine-id is absent. Never populate or
 # disable the user's wants through the writable system.d link.
@@ -144,6 +151,14 @@ install -m644 "$vendor"/rocknix/profile.d/* "$busy/profile.d/098-busybox" \
 install -m755 "$scripts"/{run,runemu.sh,setsettings.sh,setemu.sh,volume,chksysconfig,brightness,rocknix-fake-suspend,rocknix-memory-manager,amionline,bezels.sh} \
     "$vendor/hardware/quirks/platforms/H700/bin/ledcontrol" usr/bin/
 install -m644 "$ra"/sources/H700/* usr/config/retroarch/
+install -m644 "$vendor"/emulators/libretro/{beetle-supafaust,flycast,parallel-n64}-lr/config/*.opt usr/config/retroarch/
+install -Dm644 /inputs/hiscore.dat usr/config/retroarch/savefiles/mame/hi/hiscore.dat
+mkdir -p usr/config/{gptokeyb,SDL-GameControllerDB}
+tar -xOf /inputs/hotkey.tgz --wildcards '*/configs/default.gptk' >usr/config/gptokeyb/default.gptk
+{
+    cat "$vendor/apps/gamecontrollerdb/config/gamecontrollerdb.txt"
+    tar -xOf /inputs/controllers.tgz --wildcards '*/gamecontrollerdb.txt'
+} >usr/config/SDL-GameControllerDB/gamecontrollerdb.txt
 install -Dm644 "$vendor/multimedia/mpv/config/input.conf" usr/config/mpv/input.conf
 cp -a --no-preserve=ownership "$vendor/rocknix/config/system" usr/config/
 install -m644 "$ra/tmpfiles.d/retroarch-userdirs.conf" usr/lib/tmpfiles.d/
@@ -174,4 +189,9 @@ for file in usr/bin/{aplay,xmlstarlet,jq} usr/sbin/udhcpd; do
     test -x "$file" || { echo "Missing console helper $file" >&2; exit 1; }
 done
 test "$(readlink usr/bin/sh)" = bash
-find . -type f -print0 | sort -z | xargs -0 sha256sum >/work/console/manifest.sha256
+if [[ $2 == console-full ]]; then
+    cp -a --no-preserve=ownership /work/providers/root/. .
+    for file in usr/bin/{ppsspp,OpenBOR,box64,oga_controls,start_portmaster.sh} \
+        usr/config/{drastic/drastic,PortMaster/release/PortMaster.zip}; do test -s "$file"; done
+fi
+find . -type f -print0 | sort -z | xargs -0 sha256sum >"$vendor/manifest.sha256"

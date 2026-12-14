@@ -10,7 +10,12 @@ case $1 in
 esac
 echo "$hosthash  host-packages" | sha256sum -c -
 config=/recipe/rg34xx_sp_defconfig
-fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,rg34xx_sp_defconfig} /inputs/buildroot.tar.xz)
+lock=4ef4d002c06fade3da3309d7b68d0fa8dadf222465108c495628803c91d8dbb3
+if [[ $1 = *armhf ]]; then
+    config=/recipe/armhf_defconfig
+    lock=c15ecdf50a45105daba0b285ea7aa59645409dfaef28a6563894e1bb1bce5de0
+fi
+fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment} "$config" /inputs/buildroot.tar.xz)
 if [[ ! -f prepared ]]; then
     mkdir fresh
     tar -xJf /inputs/buildroot.tar.xz --strip-components=1 -C fresh
@@ -32,16 +37,18 @@ with open("packages.json") as f:
 print(*sorted(paths), sep="\n")
 PY
 (cd "$BR2_DL_DIR" && xargs sha256sum </work/root/archives) >archives.sha256
-echo '4ef4d002c06fade3da3309d7b68d0fa8dadf222465108c495628803c91d8dbb3  archives.sha256' | sha256sum -c -
+echo "$lock  archives.sha256" | sha256sum -c -
 case $1 in
-    fetch) exit 0 ;;
-    system) exec bash /recipe/image.sh ;;
+    fetch|fetch-armhf) exit 0 ;;
+    fetch-providers|providers) exec bash /recipe/providers.sh "$1" ;;
+    system|system-full) exec bash /recipe/image.sh "$1" ;;
     clients) exec python3 -B /tools/system/clients.py ;;
     apps|kernel|firmware|early) exec bash "/recipe/$1.sh" ;;
     cores) shift; exec bash /recipe/cores.sh "$@" ;;
-    base)
+    base|armhf)
         make
         make legal-info
+        if [[ $1 = armhf ]]; then exit 0; fi
         ;;
     *) exit 2 ;;
 esac

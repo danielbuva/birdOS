@@ -190,3 +190,56 @@ hardware-specific setup steps. It bypasses the bootloader, release selection,
 physical storage setup, real ROMs and signed update. Run the separate boot
 fixture for verification and damage tests. Hardware and provider parity,
 including optional assets, remain independent gates.
+
+## Storage and optional compatibility providers
+
+The system step also runs the existing seed builder against the actual image's
+13 hash-checked defaults. Inspect STORAGE next to SYSTEM. The override guest
+decompresses and mounts a disposable copy of this ext4 image. Never replace
+a configured volume. The first guest separately exercises the empty-profile
+case. The compatibility fields in os-release and the /roms and /system links
+allow the existing ports to identify their paths. NAME and ID identify birdOS.
+
+For a broader guest comparison on the same volume, **after** the basic
+image and clients, run the following steps.
+
+```sh
+tools/system/build.sh fetch-providers
+tools/system/build.sh providers
+tools/system/build.sh system-full
+tools/system/build.sh system-full-test
+```
+
+This adds seven locked codec and SDL packages after the base so optional
+headers cannot change the baseline compile. It stages PPSSPP with the
+source FFmpeg, OpenBOR, Box64, gptokeyb, inputfilter, control-gen, list-guid,
+oga_controls and the DraStic touch shim. Buildroot must finalize SDL before
+checking each executable with the target loader. OpenBOR must omit the
+SDK RPATH. Check /work/providers/manifest.sha256 and /work/console-full.
+The full guest checks those library paths and imports the Python and SDL
+provider modules in the expected ports directory. It does not establish
+gameplay, input or accessory parity.
+
+The managed-provider contract still requires the pinned PortMaster release.
+Use the shared configurator bootstrap, compare the shell and Python entry
+points and modules to their tagged sources, then check the installed tree
+with the runtime verifier. Only prepare-ports installs it. The private
+start helper requires the per-boot and installed checkpoints to agree.
+It never deletes a provider, re-extracts it or rewrites EmulationStation
+metadata. Leave the existing installation and configurator packs unchanged.
+
+Keep the following artifacts private pending source, license and security
+review. A digest establishes identity only.
+
+* DraStic is closed. Its package contains the permission record. Its stripped
+  executable matches the reference SHA-256. Preserve alternate DS cores.
+* PortMaster's sealed payload includes precompiled helpers, libraries and
+  runtimes. The separate /work/providers/reader tree reproduces the selected
+  KOReader port import, including HarbourMaster's signature line. Never copy
+  this over books or installed settings.
+* Box64's guest bash and x64lib files and the 48 legacy port libraries in
+  compat.tar.gz are upstream binaries. Keep these confined to the optional
+  compatibility path. SDL comes from the source build.
+* For the separate hard-float SDK use fetch-armhf and armhf. These use a
+  distinct volume suffix and download inventory. That SDK alone does not
+  deliver the 32-bit applications or a tested multilib root.
