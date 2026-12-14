@@ -230,6 +230,18 @@ if [ "$EARLY_STATIC_ASSET_BYTES" -eq 852848 ]; then
 	cp -fp "$BOOT_FRAME_STATIC_BASE" "$PAYLOAD/opt/bird/launcher-base.xrgb"
 chmod 0644 "$PAYLOAD/opt/bird/launcher-base.xrgb"
 fi
+# Slot theme builds only: BIRD_CART_BOOT_PACK puts the cartridge pack in the
+# early image so the shelf is the first frame. Default builds never set it.
+if [ -n "${BIRD_CART_BOOT_PACK:-}" ]; then
+	[ -f "$BIRD_CART_BOOT_PACK" ] && [ ! -L "$BIRD_CART_BOOT_PACK" ] || \
+		fail "BIRD_CART_BOOT_PACK is not a regular file: $BIRD_CART_BOOT_PACK"
+	cp -f "$BIRD_CART_BOOT_PACK" "$PAYLOAD/opt/bird/cart.birdtheme"
+	chmod 0644 "$PAYLOAD/opt/bird/cart.birdtheme"
+	# A theme may spend boot time on its own first frame (dani, 2026-12-14);
+	# the budget grows by exactly the pack's compressed size, measured per theme.
+	EARLY_INITRAMFS_GZIP_MAX_BYTES=$((EARLY_INITRAMFS_GZIP_MAX_BYTES + \
+		$(gzip -n -9 -c "$BIRD_CART_BOOT_PACK" | wc -c)))
+fi
 
 sh "$ROOT/kernel/rocknix/build-bird-local-binary.sh" --contract early \
 	>>"$OUTPUT/build/build-flags.tsv"
@@ -659,6 +671,12 @@ if [ "$EARLY_STATIC_ASSET_BYTES" -eq 852848 ]; then
 		fail 'verified early launcher fallback base changed'
 elif [ -e "$VERIFY/opt/bird/launcher-base.xrgb" ]; then
 	fail 'verified U-Boot reuse unpacked a duplicate early wallpaper'
+fi
+if [ -n "${BIRD_CART_BOOT_PACK:-}" ]; then
+	cmp "$BIRD_CART_BOOT_PACK" "$VERIFY/opt/bird/cart.birdtheme" || \
+		fail 'verified early cartridge pack changed'
+elif [ -e "$VERIFY/opt/bird/cart.birdtheme" ]; then
+	fail 'early image carries a cartridge pack it was not given'
 fi
 if [ "$EMBED_JOYPAD" -eq 1 ]; then
 	cmp "$JOYPAD" "$VERIFY/opt/bird/rocknix-singleadc-joypad.ko" || \

@@ -76,6 +76,7 @@ fi
 # maps Bird/themes/cart.birdtheme from BIRD-DATA once storage is ready; with
 # no pack there, it keeps the list layout.
 CART_THEME_FLAG=
+CART_BOOT_FLAG=
 LAUNCHER_SOURCE=bird-launcher.c
 case "${BIRD_CART_THEME:-0}" in
 	0|'') ;;
@@ -84,6 +85,9 @@ case "${BIRD_CART_THEME:-0}" in
 		[ "$BIRD_CART_THEME" = 1 ] || python3 -B "$ROOT/firmware/cart_deploy.py" check
 		CART_THEME_FLAG='-DBIRD_CART_THEME_PATH="/storage/bird-data/Bird/themes/cart.birdtheme"'
 		LAUNCHER_THEME_FLAGS="${LAUNCHER_THEME_FLAGS:+$LAUNCHER_THEME_FLAGS }-DBIRD_CART_THEME_PATH=\"/storage/bird-data/Bird/themes/cart.birdtheme\""
+		# The early image may carry the pack (BIRD_CART_BOOT_PACK in the
+		# early-initramfs build); the early launcher tries it first.
+		CART_BOOT_FLAG='-DBIRD_CART_BOOT_PATH="/opt/bird/cart.birdtheme"'
 		;;
 esac
 
@@ -100,7 +104,7 @@ case "${BIRD_REUSE_UBOOT_FRAME:-0}" in
 esac
 
 FINAL_LAUNCHER_COMPILE="--target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -Wno-unused-function -DROM_ROOT=\"/storage/roms\" -DLIVE_STORAGE_ROOT=\"/storage\" -DFAVORITES_PATH=\"/storage/bird-data/Bird/state/favorites.txt\" -DFAVORITES_TEMP=\"/storage/bird-data/Bird/state/favorites.tmp\" -DRECENT_PATH=\"/storage/bird-data/Bird/state/recent.txt\" -DRECENT_TEMP=\"/storage/bird-data/Bird/state/recent.tmp\" -DBIRD_STATIC_BASE_PATH=\"/flash/bird/launcher-base.xrgb\" -DPERSIST_UI_STATE ${LAUNCHER_PROFILE_FLAGS:-}${LAUNCHER_THEME_FLAGS:+ $LAUNCHER_THEME_FLAGS} -c launcher/$LAUNCHER_SOURCE"
-EARLY_LAUNCHER_COMPILE="--target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -Wno-unused-function -DROM_ROOT=\"/storage/roms\" -DLIVE_STORAGE_ROOT=\"/storage\" -DFAVORITES_PATH=\"/storage/bird-data/Bird/state/favorites.txt\" -DFAVORITES_TEMP=\"/storage/bird-data/Bird/state/favorites.tmp\" -DRECENT_PATH=\"/storage/bird-data/Bird/state/recent.txt\" -DRECENT_TEMP=\"/storage/bird-data/Bird/state/recent.tmp\" -DHANDOFF_ACTION_PATH=\"/run/bird/bird-launch-action\" -DSTORAGE_ANCHOR_MARKER=\"/run/bird/bird-storage-anchor-ready\" -DSTORAGE_READY_SIGNAL=\"/run/bird/bird-storage-ready\" -DPERSIST_UI_STATE -DDEVICE_WAIT_MS=20000UL ${LAUNCHER_PROFILE_FLAGS:-}${LAUNCHER_THEME_FLAGS:+ $LAUNCHER_THEME_FLAGS} ${BOOT_FRAME_REUSE_FLAGS:-} ${EARLY_STATIC_BASE_FLAGS:-} -c launcher/$LAUNCHER_SOURCE"
+EARLY_LAUNCHER_COMPILE="--target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -Wno-unused-function -DROM_ROOT=\"/storage/roms\" -DLIVE_STORAGE_ROOT=\"/storage\" -DFAVORITES_PATH=\"/storage/bird-data/Bird/state/favorites.txt\" -DFAVORITES_TEMP=\"/storage/bird-data/Bird/state/favorites.tmp\" -DRECENT_PATH=\"/storage/bird-data/Bird/state/recent.txt\" -DRECENT_TEMP=\"/storage/bird-data/Bird/state/recent.tmp\" -DHANDOFF_ACTION_PATH=\"/run/bird/bird-launch-action\" -DSTORAGE_ANCHOR_MARKER=\"/run/bird/bird-storage-anchor-ready\" -DSTORAGE_READY_SIGNAL=\"/run/bird/bird-storage-ready\" -DPERSIST_UI_STATE -DDEVICE_WAIT_MS=20000UL ${LAUNCHER_PROFILE_FLAGS:-}${LAUNCHER_THEME_FLAGS:+ $LAUNCHER_THEME_FLAGS} ${BOOT_FRAME_REUSE_FLAGS:-} ${EARLY_STATIC_BASE_FLAGS:-}${CART_BOOT_FLAG:+ $CART_BOOT_FLAG} -c launcher/$LAUNCHER_SOURCE"
 LAUNCHER_LINK='-static --gc-sections --build-id=none -z noexecstack -s -e _start'
 SMALL_COMPILE='--target=aarch64-linux-gnu -mcpu=cortex-a53 -Os -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror'
 SMALL_LINK='-static --gc-sections --build-id=none -z noexecstack -s -e _start'
@@ -180,6 +184,9 @@ compile_launcher() {
 		*) set -- "$@" "-DBIRD_SOLID_BACKGROUND=0x$BIRD_BACKGROUND_COLOR" ;;
 	esac
 	[ -z "$CART_THEME_FLAG" ] || set -- "$@" "$CART_THEME_FLAG"
+	if [ "$VARIANT" = early-launcher ] && [ -n "$CART_BOOT_FLAG" ]; then
+		set -- "$@" "$CART_BOOT_FLAG"
+	fi
 	if [ "$VARIANT" = early-launcher ]; then
 		case "${BIRD_REUSE_UBOOT_FRAME:-0}" in
 			0|'') set -- "$@" '-DBIRD_STATIC_BASE_PATH="/opt/bird/launcher-base.xrgb"' ;;

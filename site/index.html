@@ -900,8 +900,26 @@
     img.hidden = !info;
     if (!info) { $("shelf-note").textContent = "Games, systems, favorites and media as a list."; return; }
     img.src = "shelves/" + info.preview;
-    $("shelf-note").textContent = "Systems, games, favorites and media as a shelf of cartridges with plain paper labels showing each game's short name. " +
-      "One file on the card (" + size(info.bytes) + "), read only when a shelf first opens, never at boot. Licence: " + info.licence + ".";
+    $("shelf-note").textContent = "Its own menu: the device starts on a shelf of cartridges. L and R switch between Favorites and each system, " +
+      "left and right pick a game, Start opens Settings. Games only for now: Listen, Read and Watch are not in this style yet. " +
+      "One file on the card (" + size(info.bytes) + "). Licence: " + info.licence + ". " + shelfPerf(info.perf);
+  }
+  // Each theme says what it costs (dani, 2026-12-14): boot, memory, speed.
+  function shelfPerf(perf) {
+    if (!perf) return "";
+    var boot = perf.early_image
+      ? "Cartridges are the very first frame: the startup image grows by " + size(perf.gzip_bytes) + " compressed. "
+      : "Too big for the startup image (" + size(perf.gzip_bytes) + " compressed), so the cartridges appear once the card is read, about half a second after the first frame. ";
+    var d = perf.device;
+    if (!d) return boot + "Speed on the device: not measured yet.";
+    var parts = [];
+    if (d.boot_usable_ms) parts.push("usable " + d.boot_usable_ms + " ms after power-on" +
+      (d.default_boot_usable_ms ? " (list menu: " + d.default_boot_usable_ms + " ms)" : ""));
+    if (d.pss_mb) parts.push(d.pss_mb + " MB memory" + (d.default_pss_mb ? " (list menu: " + d.default_pss_mb + " MB)" : ""));
+    if (d.move_ms) parts.push(d.move_ms + " ms per move");
+    if (d.shelf_switch_ms) parts.push(d.shelf_switch_ms + " ms to switch shelves");
+    return boot + "Measured on the RG34XX-SP" + (d.measured ? " on " + d.measured : "") +
+      (d.release ? " (" + d.release + ")" : "") + ": " + parts.join(", ") + ".";
   }
   function shelfEntries() {
     var info = shelfInfo();

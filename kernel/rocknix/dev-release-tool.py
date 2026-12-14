@@ -92,6 +92,8 @@ SOURCE_FIXED_XOR_AUTHORITY_SHA256 = "d8179c297c472f6ad802685c9c40f65deaeac0f19de
 SOURCE_TRIM1_AUTHORITY_SHA256 = "2ed229afc0bb0568c691eb512123b04d1866b95c611ef0265340c2c30f0fee57"
 SOURCE_TRIM1_JOYPAD_SHA256 = "acae74c4b940616a05d76243eef128223a1a46da780fcb1ed1b11281555ab6ce"
 STATIC_BASE_BYTES = 852_848
+# Slot theme packs up to this compressed size ride in the early image.
+CART_BOOT_PACK_GZIP_MAX = 256 * 1024
 STATIC_BASE_SHA256 = "e6f9ca8ef4100cdf384bc2f8f3f7b902bc83cee6c4bc36e82fbc666328b382de"
 EARLY_INPUT_DIGESTS = {
     "initramfs/init": "3473415af0cf5df44e70259c3392817b1df421a12a617ec083ec018ff51dbc48",
@@ -3876,6 +3878,22 @@ class Workflow:
             # insufficient-space decision below remains wholly read-only.
             self.rollback_selector = base_selector
             self.restore_on_failure = True
+            cart_sha = None
+            os.environ.pop("BIRD_CART_BOOT_PACK", None)
+            if self.cart_recipe and groups & {"launcher", "early-initramfs"}:
+                # work/updates is exclusively for manifest-listed BIRD files.
+                run([*self.cart_tool, "build", str(work)])
+                cart_sha = (work / "cart.birdtheme.sha256").read_text().strip()
+                if sha256_file(work / "cart.birdtheme") != cart_sha:
+                    fail("cartridge shelf build digest mismatch")
+                fingerprints["launcher"] = sha256_bytes((self.cart_recipe + cart_sha).encode())
+                # A pack small enough rides in the early image, so the shelf
+                # is the first frame; bigger packs appear once storage is up.
+                packed = len(gzip.compress((work / "cart.birdtheme").read_bytes(), 9))
+                if packed <= CART_BOOT_PACK_GZIP_MAX:
+                    os.environ["BIRD_CART_BOOT_PACK"] = str(work / "cart.birdtheme")
+                print(f"cart.birdtheme early image: {'embedded' if packed <= CART_BOOT_PACK_GZIP_MAX else 'not embedded'}"
+                      f" ({packed} gzip bytes, limit {CART_BOOT_PACK_GZIP_MAX})")
             updates, generated_catalog_digest, build_tests = prepare_outputs(
                 self.root,
                 self.bird,
@@ -3888,14 +3906,6 @@ class Workflow:
                 self.host_test,
             )
             self.tests.extend(build_tests)
-            cart_sha = None
-            if self.cart_recipe and "launcher" in groups:
-                # work/updates is exclusively for manifest-listed BIRD files.
-                run([*self.cart_tool, "build", str(work)])
-                cart_sha = (work / "cart.birdtheme.sha256").read_text().strip()
-                if sha256_file(work / "cart.birdtheme") != cart_sha:
-                    fail("cartridge shelf build digest mismatch")
-                fingerprints["launcher"] = sha256_bytes((self.cart_recipe + cart_sha).encode())
             full_product_gate = groups == all_component_groups()
             mapped_tests = (
                 set(BROAD_PRODUCT_HOST_TESTS)

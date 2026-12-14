@@ -125,6 +125,21 @@ int main(int argc, char **argv) {
     expect(snes < catalog.system_count && gba < catalog.system_count &&
            md < catalog.system_count, "fixture catalogue has SNES, GBA and MD");
 
+#ifdef BIRD_CART_BOOT_PATH
+    /* Early image carrying the pack: the shelf is the first frame, before
+     * storage; label images wait for storage. */
+    view = VIEW_GAMES;
+    active_system = snes;
+    selection = 5U;
+    draw_screen();
+    expect(cart_screen_shown == CART_SCREEN_SHELF, "boot pack shelf before storage");
+    expect(pack_opens == 0U, "the BIRD-DATA pack is not opened before storage");
+    expect(!cart_labels_tried, "labels wait for storage");
+    dump("boot-games-full");
+    cart_labels_when_storage(1);
+    expect(cart_labels_tried, "labels open once storage is ready");
+    return failures ? 1 : 0;
+#endif
     /* Any other view lands on the first system shelf. */
     view = VIEW_MAIN;
     slot_home();

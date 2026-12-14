@@ -4713,17 +4713,37 @@ static __attribute__((noinline)) const u8 *cart_label_find(const char *path, u32
     return 0;
 }
 
+static int cart_labels_tried;
+
+/* Labels live on BIRD-DATA: open them once storage is mounted. */
+static void cart_labels_when_storage(int storage_known_ready) {
+    if (cart_labels_tried || (!storage_ready && !storage_known_ready)) return;
+    cart_labels_tried = 1;
+    cart_labels_open();
+}
+
 static __attribute__((noinline, minsize)) int cart_pack_open(int storage_known_ready) {
-    long fd;
+    long fd = -1;
     long size;
     long mapped;
     if (cart_pack_state) return cart_pack_state > 0;
+#ifdef BIRD_CART_BOOT_PATH
+    /* The early image may carry the pack itself, so the shelf is the first
+     * frame. Without it, fall back to the BIRD-DATA copy below. */
+    {
+        static int boot_tried;
+        if (!boot_tried && framebuffer_path == FRAMEBUFFER_PATH_RG34XX_XRGB8888) {
+            boot_tried = 1;
+            fd = fixed_open(BIRD_CART_BOOT_PATH, O_RDONLY);
+        }
+    }
+#endif
     /* The pack lives on BIRD-DATA: until storage is ready the shelf views
      * keep the list layout, and nothing is opened or retried. */
-    if (!storage_ready && !storage_known_ready) return 0;
+    if (fd < 0 && !storage_ready && !storage_known_ready) return 0;
     cart_pack_state = -1;
     if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888) return 0;
-    fd = fixed_open(BIRD_CART_THEME_PATH, O_RDONLY);
+    if (fd < 0) fd = fixed_open(BIRD_CART_THEME_PATH, O_RDONLY);
     if (fd < 0) {
         log_text("cart_theme result=missing\n");
         return 0;
@@ -4751,7 +4771,7 @@ static __attribute__((noinline, minsize)) int cart_pack_open(int storage_known_r
     }
     cart_pack_state = 1;
     log_text("cart_theme result=ready\n");
-    cart_labels_open();
+    cart_labels_when_storage(storage_known_ready);
     return 1;
 }
 
@@ -7168,6 +7188,14 @@ static void probe_storage(void) {
     if (cart_view(view) && !cart_screen_shown && cart_pack_open(1)) {
         BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
         draw_screen();
+    } else if (cart_pack_state > 0 && !cart_labels_tried) {
+        /* Boot pack shelf already up: label images arrive with storage.
+         * Repaint only the carts, never the whole frame. */
+        cart_labels_when_storage(1);
+        if (cart_labels && cart_screen_shown == CART_SCREEN_SHELF && view != VIEW_TOOLS) {
+            cart_draw_overlay();
+            framebuffer_barrier();
+        }
     }
 }
 

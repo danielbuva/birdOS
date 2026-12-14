@@ -175,6 +175,34 @@ class LauncherMatchesReference(unittest.TestCase):
             with self.subTest(theme=theme):
                 self.frames_match(theme)
 
+    def test_early_image_pack_draws_the_shelf_before_storage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            boot = tmp / "boot.birdtheme"
+            boot.write_bytes(pack_for("cart-bird"))
+            exe = tmp / "cart-theme-host"
+            subprocess.run(["clang", "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror",
+                            "-Wno-unused-function", "-Wno-unused-variable",
+                            f'-DBIRD_CART_THEME_PATH="{tmp / "missing.birdtheme"}"',
+                            f'-DBIRD_CART_BOOT_PATH="{boot}"',
+                            f'-DBIRD_CART_LABELS_PATH="{tmp / "none.birdlabels"}"',
+                            str(ROOT / "kernel/rocknix/tests/cart-theme-host.c"), "-o", str(exe)],
+                           check=True)
+            out = tmp / "frames"
+            out.mkdir()
+            run = subprocess.run([str(exe), str(out)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            pack = ct.Pack(boot.read_bytes())
+            lines = (out / "boot-games-full.slots").read_text().splitlines()
+            slots = [None if l == "-" else dict(zip(("shell", "favorite", "path", "name"), l.split("\t", 3)))
+                     for l in lines[1:]]
+            for slot in slots:
+                if slot:
+                    slot["shell"] = int(slot["shell"])
+                    slot["favorite"] = slot["favorite"] == "1"
+            expected = ct.render_slots(pack, *slots, title=lines[0].split("\t", 1)[1])
+            self.assertEqual((out / "boot-games-full.fb").read_bytes(), bytes(expected))
+
     def test_launcher_draws_game_label_images(self):
         # Every other game on screen gets a (synthetic) label image; the
         # rest keep paper and name. Moves mix both in one frame.
@@ -249,6 +277,15 @@ class LauncherMatchesReference(unittest.TestCase):
             # Favourites mix shells; their slot file must show more than one.
             shells = {line.split("\t")[0] for line in (out / "favorites-next.slots").read_text().splitlines()[1:]}
             self.assertGreater(len(shells), 1)
+
+
+class EarlyImageLimit(unittest.TestCase):
+    def test_page_and_deploy_agree_on_the_early_image_limit(self):
+        import re
+        pattern = re.compile(r"^CART_BOOT_PACK_GZIP_MAX = (.+)$", re.M)
+        tool = pattern.search((ROOT / "kernel/rocknix/dev-release-tool.py").read_text()).group(1)
+        page = pattern.search((ROOT / "configurator/build-shelves.py").read_text()).group(1)
+        self.assertEqual(tool, page)
 
 
 @unittest.skipUnless(HAVE_CLANG, "clang missing")
