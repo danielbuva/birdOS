@@ -3,6 +3,9 @@
 14 December 2026. Engineering evidence only. No release, installation,
 public artifact, loader selection or change to signed update policy.
 
+For the latest private image identities, source build order, lab cleanup
+and outstanding integration work see the [continuation handoff](SOURCE_SYSTEM_HANDOFF.md).
+
 ## Starting point
 
 - C with TF1 C, RG34XX-SP H700, 2048 MiB, 121561088 sectors, layout A
@@ -387,8 +390,9 @@ These experiments overlap other launch work. Never sum their deltas.
 
 ## Next session
 
-1. Exercise source network, audio and provider lifecycle against the
-   installed contracts and compare complete GB and Watch journeys.
+1. Follow the [consolidation priorities](SOURCE_SYSTEM_HANDOFF.md#resume-with-consolidation).
+   Compare GB, Listen and Watch journeys across input, settings, audio and
+   return. Keep virtual USB and pairing checks distinct from physical I/O.
 2. Verify real controller remapping and preference migration, save
    overrides, SRAM changes, queued and cancelled launches, first uses,
    sustained cadence, wake and return on matched boots. Measure a

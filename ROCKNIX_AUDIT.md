@@ -38,6 +38,10 @@ flowchart TD
     SDK -.-> Base[Candidate root • systemd, Mesa, audio and connectivity]
     SDK -.-> Apps[RetroArch, MPV, kiosk, KOReader and 35 cores]
     Compat[Hard-float SDK • RetroArch, 3 cores, Box86] -.-> Combined[Optional multilib SYSTEM]
+    Base -.-> Network[NetworkManager owns IP • IWD owns association]
+    Base -.-> BlueZ[BlueZ • persistent bonds and optional agent]
+    BlueZ -.-> Audio[PipeWire server • shared A2DP encoders]
+    Base -.-> Audio
     Base -.-> Combined
     Apps -.-> Combined
     Extras[Standalone clients, Box64 and pinned legacy binaries] -.-> Combined
@@ -63,6 +67,8 @@ flowchart TD
     D --> P[Verify selected provider pack on demand]
     R --> P
     P --> Settings[Game policy • cache or generate from overrides]
+    Settings -.-> Policy[Source fallback and direct runner share save policy]
+    Policy -.-> G
     Settings --> G[RetroArch • direct DRM and udev]
     Pad[H700 profile or full accessory and override scoring] --> G
     P --> M[MPV • bird-kiosk and bird-mpv-controls]

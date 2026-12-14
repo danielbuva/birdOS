@@ -119,7 +119,8 @@ installs and distinguish planned options from published support.
 ## Active workstreams
 
 **Start here — independent system composition and native emulation (1–2).**
-Use the [C handoff](docs/BOOT_TO_GAME_HANDOFF.md), [source recipes](tools/system/README.md)
+Resume from the [source handoff](docs/SOURCE_SYSTEM_HANDOFF.md),
+[C measurements](docs/BOOT_TO_GAME_HANDOFF.md), [source recipes](tools/system/README.md)
 and [ownership map](ROCKNIX_AUDIT.md). Source-built RetroArch with
 Gambatte and MPV with bird-kiosk ran in separate roots on C. Warm GB
 selection to buffers was 884 [878–906] ms vs 1020 [999–1026] ms for
@@ -132,9 +133,17 @@ KOReader page turns and the three hard-float core probes. Private
 configurator packs and the separate signed restart and repair rehearsal
 passed (212dfff, 015c30b). Lookup now opens one H700 profile instead of
 scanning 517 when there are no overrides. C headless 60-frame process
-lifetimes fell from 920 to 694 ms median, 12 each (ae087d9). Next verify
-the remaining service and provider contracts and measure the integrated
-launch from read-only storage. Keep the installed trust policy unchanged.
+lifetimes fell from 920 to 694 ms median, 12 each (ae087d9).
+
+The source fallback now shares save routing, preserves failure status and
+skips absent session deletes (13a17c9). C RAM misses fell from 72.8 to
+48.1 ms median, eight each. Source DHCP ownership, USB SSH, Bluetooth
+agent and bond path passed guest checks (433f9f6, 13a17c9). All 108 offline
+codec outputs matched on C (b5ed86e). Radio, audible timing and installed
+behavior remain open. Next challenge the need for persistent session
+flags, launch-time discovery and multiple settings producers together.
+Measure the surviving path on matched read-only roots through first frame,
+save and return. Keep the installed trust policy unchanged.
 
 **Input case study.** Compare the one-profile control with a built-in mapping
 generated from the board contract. Keep device opening, reconnect, custom
