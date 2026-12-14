@@ -1274,5 +1274,75 @@ class UbootTickTests(unittest.TestCase):
         self.assertEqual(parse({}), {})
 
 
+class BootReferenceTests(unittest.TestCase):
+    def setUp(self):
+        self.rows = []
+        for i in range(5):
+            identity = dict(boot_id=str(i), release_id="test", kernel_release="7",
+                            manifest_sha256="c" * 64)
+            clock = dict(identity, counter_minus_boottime_min_ns=1700000000,
+                         counter_minus_boottime_max_ns=1700000100)
+            self.rows.append(dict(identity, kind="boot", valid=True, systemd_state="running",
+                                  failed_units=[], failed_autostart_steps=[], boot_clock=clock,
+                                  metrics=dict.fromkeys(BENCH["BOOT_GATES"], 200)))
+
+    def test_compare_split_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "reference.json"
+            files = [Path(directory) / str(i) for i in range(5)]
+            def run(*args):
+                for file, row in zip(files, self.rows):
+                    file.write_text(json.dumps(row))
+                out = io.StringIO()
+                with patch.dict(BENCH["main"].__globals__, BOOT_REFERENCE=path), redirect_stdout(out):
+                    status = BENCH["main"]([*args, *map(str, files)])
+                return status, out.getvalue()
+
+            status, reference = run("baseline", "test", "--conditions", "test setup")
+            self.assertEqual(status, 0)
+            path.write_text(reference)
+            compare = ("report", "--compare", "test")
+            self.assertEqual(run(*compare)[0], 0)
+            for row in self.rows:
+                row["metrics"]["input_ready"] -= 3
+            status, output = run(*compare)
+            self.assertEqual(status, 0)
+            self.assertIn("faster", output)
+            self.rows[0]["metrics"]["usable"] += 1000
+            status, output = run(*compare)
+            self.assertEqual(status, 1)
+            self.assertIn("spike", output)
+            self.assertNotIn("slower", output)
+            for row in self.rows:
+                row["metrics"]["storage_ready"] += 10
+            self.assertIn("slower", run(*compare)[1])
+            self.assertEqual(path.read_text(), reference)
+
+    def test_reject_unmatched_or_unhealthy_samples(self):
+        for change in (dict(manifest_sha256="other"), dict(boot_id="1"), dict(valid=False),
+                       dict(failed_units=["audio"]), dict(failed_autostart_steps=None),
+                       dict(boot_clock=None), dict(boot_clock=self.rows[1]["boot_clock"])):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                BENCH["boot_stats"]([dict(self.rows[0], **change), *self.rows[1:]])
+        with self.assertRaises(ValueError):
+            BENCH["boot_stats"](self.rows[:4])
+
+    def test_live_comparison_enables_clock(self):
+        reference = json.loads(BENCH["BOOT_REFERENCE"].read_text())
+        self.assertEqual(set(reference["milliseconds"]), set(BENCH["BOOT_GATES"]))
+
+        def collect(args, selected):
+            self.assertTrue(args.clock)
+            self.assertEqual(selected, reference)
+            return 0
+
+        with patch.dict(BENCH["main"].__globals__, run_collection=collect):
+            self.assertEqual(BENCH["main"](["boot", "-n", "5", "--compare", reference["profile"]]), 0)
+
+    def test_profile_checked_before_collection(self):
+        with patch.dict(BENCH["main"].__globals__, run_collection=self.fail), redirect_stderr(io.StringIO()):
+            self.assertEqual(BENCH["main"](["boot", "-n", "5", "--compare", "wrong"]), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

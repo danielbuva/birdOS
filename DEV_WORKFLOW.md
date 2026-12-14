@@ -291,6 +291,16 @@ it with another series gathered under the same conditions.
 ./bird-bench.py report kernel/work/bench/baseline-warm/boot.jsonl
 ```
 
+For B with Card B, check the conditions in `kernel/uboot-fast/boot-baseline.json`
+first. Selecting `bb-warm` confirms them manually. Use `./bird-bench.py boot -n 20
+--compare bb-warm` to include the ARM clock proxy, or `./bird-bench.py report
+--compare bb-warm FILE...` to pool existing clocked captures of one build.
+Exit 1 signals bad samples or a median or maximum above its reference by
+more than twice the reference IQR (1 ms minimum margin). Investigate and
+repeat before attributing a change. To replace the reference after review,
+`./bird-bench.py baseline bb-warm --conditions "..." FILE...` prints JSON.
+Keep only the approved reference in Git and record decisions in commits.
+
 The boot report summarizes kernel-boot-relative launcher, input, usable-frame,
 and storage milestones. `application_ready` separately reports the time in
 `999-export`'s application contract, sampled from `/proc/uptime` at 10 ms

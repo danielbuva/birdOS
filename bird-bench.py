@@ -1122,7 +1122,69 @@ def read_samples(path):
         return [json.loads(line) for line in source if line.strip()]
 
 
-def run_collection(args):
+BOOT_REFERENCE = ROOT / "kernel/uboot-fast/boot-baseline.json"
+BOOT_GATES = ("counter_minus_boottime", "counter_to_usable", "input_ready", "usable",
+              "storage_ready", "application_ready", "boot_volume_applied")
+
+
+def boot_stats(rows):
+    """Pool split captures only when the same healthy build booted each time."""
+    if len(rows) < 5:
+        raise ValueError("comparison requires at least five boots")
+    build = {}
+    for key in ("release_id", "manifest_sha256", "kernel_release"):
+        build[key] = rows[0].get(key)
+        if not build[key] or any(row.get(key) != build[key] for row in rows):
+            raise ValueError(f"missing or mixed {key}")
+    seen = set()
+    for row in rows:
+        boot = row.get("boot_id")
+        if not boot or boot in seen:
+            raise ValueError("missing or duplicate boot_id")
+        seen.add(boot)
+        if (row.get("kind") != "boot" or row.get("valid") is not True or row.get("missing")
+                or row.get("systemd_state") != "running" or row.get("failed_units") != []
+                or row.get("failed_autostart_steps") != [] or row.get("diagnostic_request")):
+            raise ValueError(f"unhealthy, instrumented or incomplete boot {boot}")
+        # Recheck the pairing and derive the proxy from the original bounds.
+        if not row.get("boot_clock"):
+            raise ValueError("comparison requires boot --clock samples")
+        pair_boot_clock(row, row["boot_clock"])
+    stats = {}
+    for key in BOOT_GATES:
+        values = [row["metrics"][key] for row in rows]
+        if any(not math.isfinite(v) or v < 0 for v in values):
+            raise ValueError(f"invalid {key}")
+        result = summarize(values)
+        stats[key] = {k: round(result[k], 4) for k in ("median", "spread", "max")}
+    return dict(build, boots=len(rows), milliseconds=stats)
+
+
+def compare_boots(rows, reference):
+    candidate = boot_stats(rows)
+    print(f"Warm boot comparison ({reference['profile']}) {reference['conditions']}")
+    for run in (reference, candidate):
+        print(f"  {run['release_id']} {run['manifest_sha256']} Linux {run['kernel_release']} "
+              f"n={run['boots']}")
+    print("  ms, ARM counter is a proxy. Review threshold = max(1 ms, 2 × reference IQR)")
+    regression = False
+    for key in BOOT_GATES:
+        base = reference["milliseconds"][key]
+        now = candidate["milliseconds"][key]
+        margin = max(1, 2 * base["spread"])
+        delta = now["median"] - base["median"]
+        flags = []
+        if abs(delta) > margin:
+            flags.append("slower" if delta > 0 else "faster")
+        if now["max"] > base["max"] + margin:
+            flags.append("spike")
+        regression |= "slower" in flags or "spike" in flags
+        print(f"  {key} median {base['median']:.2f} -> {now['median']:.2f} ({delta:+.2f}) "
+              f"max {base['max']:.2f} -> {now['max']:.2f} {' '.join(flags)}".rstrip())
+    return regression
+
+
+def run_collection(args, reference=None):
     kind = args.command if args.command in ("mem", "shutdown") else "boot"
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
     directory = args.out if args.out is not None else ROOT / "kernel/work/bench" / stamp
@@ -1162,6 +1224,8 @@ def run_collection(args):
         print(f"bird-bench: {error}", file=sys.stderr)
         status = 1
     invalid = print_report([(path, samples)])
+    if reference and not status:
+        invalid |= compare_boots(samples, reference)
     return status or int(invalid)
 
 
@@ -1204,7 +1268,17 @@ def main(argv=None):
     report.add_argument("--navigate-ms", type=int, metavar="N",
                         help="estimate boot readiness waits for a selection N ms after the "
                              "usable menu (0 for immediate selection)")
+    baseline = commands.add_parser("baseline", help="print warm boot reference JSON for review")
+    baseline.add_argument("profile")
+    baseline.add_argument("--conditions", required=True, help="board/card, loader, power, lid, cache and OS layout")
+    baseline.add_argument("files", type=Path, nargs="+")
+    for command in (boot, report):
+        command.add_argument("--compare", metavar="PROFILE",
+                             help="confirm matching boot-baseline.json conditions and compare "
+                                  "5+ warm boots together (exit 1 on slowdown or spike)")
     args = parser.parse_args(argv)
+    if args.command == "report" and args.compare is not None and args.navigate_ms is not None:
+        report.error("--navigate-ms requires a normal report without --compare")
     if args.command == "report" and args.navigate_ms is not None and args.navigate_ms < 0:
         report.error("--navigate-ms must be nonnegative")
     if args.command == "boot" and (args.n < 1 or args.timeout == 0):
@@ -1212,13 +1286,31 @@ def main(argv=None):
     if args.command == "shutdown" and (args.n < 1 or args.timeout == 0):
         shutdown.error("-n and --timeout must be greater than zero")
     try:
-        if args.command == "report":
+        reference = None
+        if getattr(args, "compare", None) is not None:
+            reference = json.loads(BOOT_REFERENCE.read_text())
+            if args.compare != reference["profile"]:
+                raise ValueError(f"expected {reference['profile']} ({reference['conditions']})")
+            if args.command == "boot":
+                if args.n < 5:
+                    boot.error("--compare requires at least five boots")
+                args.clock = True
+        if args.command in ("report", "baseline"):
             datasets = [(path, read_samples(path)) for path in args.files]
+            if reference or args.command == "baseline":
+                if any(not samples for _, samples in datasets):
+                    raise ValueError("empty capture")
+                rows = [row for _, samples in datasets for row in samples]
+                if reference:
+                    return int(compare_boots(rows, reference))
+                print(json.dumps(dict(profile=args.profile, conditions=args.conditions,
+                                      **boot_stats(rows)), indent=2, allow_nan=False))
+                return 0
             return int(print_report(datasets, navigate_ms=args.navigate_ms))
         if args.command == "boot-clock":
             print(json.dumps(collect_boot_clock(), allow_nan=False))
             return 0
-        return run_collection(args)
+        return run_collection(args, reference)
     except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError) as error:
         print(f"bird-bench: {error}", file=sys.stderr)
         return 1
