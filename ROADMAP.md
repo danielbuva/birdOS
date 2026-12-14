@@ -4187,6 +4187,31 @@ return and power-off on the same hardware. Trial media remain outside
 production and development deployment. Integrate the new layout only
 with matched identity checks, signed artifacts and separate acceptance.
 
+## Stage 13 — Native emulation architecture (future)
+
+After the gaming baselines in §12.14, develop a birdOS runtime and replace
+emulator cores one system at a time. Keep RetroArch available while each
+replacement proves itself. No change to current provider defaults.
+
+1. **Isolate frontend costs.** Extend the headless Gambatte experiment to
+   a separate native Libretro host on the handheld. Compare the same core,
+   options, content and input trace against direct-KMS RetroArch. Measure
+   first and repeat launch, input to affected frame, pacing, audio and
+   return to the exact launcher selection.
+2. **Connect hardware research to gameplay.** Profile dispatch, graphics,
+   audio and memory traffic. Use representative hot loops in the A53
+   optimizer. Check equivalent output, final linked placement and sustained
+   gameplay before adopting a result. Feed reproducible findings and
+   counterexamples back into the hardware notes.
+3. **Pilot a native Game Boy core.** Hold the frontend fixed. Test CPU and
+   peripheral timing, graphics, audio and cartridge behavior against
+   independent tests and reference traces. Preserve accuracy across titles.
+4. **Migrate per system.** Verify saves, clocks, settings, suspend, resume,
+   recovery and signed upgrades using copies. Keep incompatible snapshots
+   with a working provider. Check memory and energy after latency. Retire
+   RetroArch only when every supported system and user workflow has a
+   validated replacement and migration path.
+
 ## Candidate report gate
 
 Before editing, inspect and state the active critical path. Acquire and seal a
