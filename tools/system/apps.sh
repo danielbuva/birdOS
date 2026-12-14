@@ -121,11 +121,70 @@ frontend() (
         install -Dm644 -t "$dest/usr/share/retroarch/filters/${bits}bit/$category" "$folder"/*.so "$folder"/*."$ext"
     done
 )
+bluetooth_audio() (
+    # These are loaded by the 64-bit server even for an armhf client.
+    # Do not expose codec headers to the general SDK or FFmpeg.
+    local stage=$work/codecs pw=/work/root/build/pipewire-1.2.8
+    mkdir -p "$stage"
+    cd "$stage"
+    unpack ldacbt ldac
+    unpack libldac ldac/libldac
+    unpack freeaptx aptx
+    unpack fdk-aac aac
+    cp ldac/LICENSE "$work/licenses/ldacBT"
+    cp ldac/libldac/LICENSE "$work/licenses/libldac"
+    cp ldac/libldac/NOTICE "$work/licenses/libldac.NOTICE"
+    cp aptx/COPYING "$work/licenses/libfreeaptx"
+    cp aac/NOTICE "$work/licenses/fdk-aac"
+    for src in aac ldac; do
+        cmake -G Ninja -S "$src" -B "$src/build" -DCMAKE_TOOLCHAIN_FILE="$host/share/buildroot/toolchainfile.cmake" \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+            -DCMAKE_C_FLAGS_RELEASE="-O3 -mcpu=cortex-a53 -DNDEBUG" -DCMAKE_CXX_FLAGS_RELEASE="-O3 -mcpu=cortex-a53 -DNDEBUG" \
+            -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=ON
+        ninja -C "$src/build" -j4
+        DESTDIR=$stage ninja -C "$src/build" install
+    done
+    cp -a usr/lib/lib{ldacBT_*,fdk-aac}.so.* "$dest/usr/lib/"
+    plugins="$dest/usr/lib/spa-0.2/bluez5"
+    mkdir -p "$plugins"
+    for codec in aac ldac aptx; do
+        case $codec in
+            aac) args=(-lfdk-aac) ;;
+            ldac) args=(-DENABLE_LDAC_ABR -Iusr/include/ldac -lldacBT_abr -lldacBT_enc) ;;
+            aptx) args=(-Iaptx aptx/freeaptx.c -lsbc) ;;
+        esac
+        "$cc" -mcpu=cortex-a53 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing \
+            -D_GNU_SOURCE -DCODEC_PLUGIN -DFASTPATH -I"$pw/buildroot-build" -I"$pw/spa/include" \
+            -I"$pw/spa/include-private" -Iusr/include -Lusr/lib -Wl,-z,defs,-z,now,-z,relro \
+            "$pw/spa/plugins/bluez5"/{a2dp-codec-"$codec",media-codecs}.c "${args[@]}" \
+            -o "$plugins/libspa-codec-bluez5-$codec.so"
+    done
+)
 if [[ $bits = 64 ]]; then
     media
     kiosk
+    bluetooth_audio
 fi
 frontend
 find "$dest/usr/bin" "$dest/usr/lib" "$dest/usr/share/retroarch/filters" -type f \
     \( -name '*.so*' -o -path "$dest/usr/bin/*" \) -exec "${prefix}strip" {} +
 (cd "$dest" && find . -type f -print0 | sort -z | xargs -0 sha256sum) >manifest.sha256
+if [[ $bits = 64 ]]; then
+    pw=/work/root/build/pipewire-1.2.8
+    "$cc" -std=gnu11 -mcpu=cortex-a53 -O2 -Wall -Werror -I"$pw/spa/include" -I"$pw/spa/plugins/bluez5" \
+        /tools/a53/bluez-probe.c -o bluez-probe -ldl
+    dir=/work/root/target/usr/lib
+    for codec in aac aptx ldac; do
+        "$dir/ld-linux-aarch64.so.1" --library-path "$dest/usr/lib:$dir" ./bluez-probe \
+            "$dest/usr/lib/spa-0.2/bluez5/libspa-codec-bluez5-$codec.so" "$codec"
+    done >bluez-results
+    # C/C reference vectors. Ignore the final wall-clock field only.
+    diff -u <(cut -d" " -f1-5 bluez-results) - <<"VECTORS"
+aac 48000 32768 27690 6563a7e5
+aac 44100 32768 30105 615d6d7b
+aptx 48000 32000 32000 d192b8e0
+aptx 44100 32000 32000 d192b8e0
+ldac 48000 12288 21536 a83623ad
+ldac 44100 12288 21536 e02623ed
+VECTORS
+fi

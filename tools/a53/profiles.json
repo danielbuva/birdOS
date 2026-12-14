@@ -102,5 +102,17 @@
     "recipe": "tools/system/console.sh, etc/profile.d/001-functions, scoped directory lock and noclobber",
     "scope": "C/C CPU0 480 MHz, isolated tmpfs settings edits on a reset copy. No card write or launch timing decision.",
     "evidence": "tools/a53/README.md#settings-publication"
+  },
+  "libfdk-aac.so.2": {
+    "sha256": "bf37077e12a9e92ba619ae96003945c52a2fca2260c26c4da34961039918859f",
+    "recipe": "tools/system/apps.sh bluetooth_audio, GCC 14.4 -O3 -mcpu=cortex-a53 -DNDEBUG",
+    "scope": "C/C CPU0 480 MHz, isolated stereo encode only. Keep server plugins at -O2. No radio or output timing decision.",
+    "evidence": "tools/a53/README.md#bluetooth-encoder-control"
+  },
+  "libldacBT_enc.so.2": {
+    "sha256": "b9ed2af00f980dcc7e7ec466809e1c52ae993a04b99fe22b99fefafa32676c81",
+    "recipe": "tools/system/apps.sh bluetooth_audio, GCC 14.4 -O3 -mcpu=cortex-a53 -DNDEBUG",
+    "scope": "C/C CPU0 480 MHz, isolated stereo encode only. Keep server plugins at -O2. No radio or output timing decision.",
+    "evidence": "tools/a53/README.md#bluetooth-encoder-control"
   }
 }

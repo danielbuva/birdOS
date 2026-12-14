@@ -156,6 +156,7 @@ docker run --platform linux/arm64 --rm --pull never --network "$network" --init 
     ${extra[@]+"${extra[@]}"} -v "$volume:/work" -v "$here:/recipe:ro" -v "$inputs:/inputs:ro" \
     -v "$repo/kernel/rocknix/stock-root:/bird:ro" \
     -v "$repo/kernel/rocknix:/integration:ro" -v "$repo/kernel/uboot-fast:/loader:ro" \
+    -v "$repo/tools/a53/bluez-probe.c:/tools/a53/bluez-probe.c:ro" \
     -v "$repo/tools/a53/core-probe.c:/tools/a53/core-probe.c:ro" \
     -v "$repo/tools/retroarch:/tools/retroarch:ro" -v "$here:/tools/system:ro" \
     -v "$repo/configurator/build-packs.py:/project/configurator/build-packs.py:ro" \

@@ -471,3 +471,12 @@ handoff guest verifies the bind, D-Bus registration and clean stop without
 an adapter. Keep the paired-device policy and never automatically unpack
 an older backup over live bonds. Check legacy archive recovery, accessory
 pairing, reconnect and transitions on hardware before promotion.
+
+The SDK already builds SBC, FastStream and Opus plugins. The 64-bit
+apps step adds the reference AAC, LDAC and aptX choices to the server
+using the same pinned PipeWire source. Both client ABIs share it. Keep
+codec headers out of the general sysroot and FFmpeg. Preserve notices
+in /work/apps/licenses. Distribution and license review remain open.
+The [offline probe](../a53/README.md#bluetooth-encoder-control) checks
+the stripped plugins and the guest loads them from the final image.
+This does not prove codec negotiation on a real Bluetooth link.

@@ -189,6 +189,12 @@ test -s /storage/.cache/systemd-machine-id
 test -S /run/seatd.sock
 test -S /run/pipewire/pipewire-0
 test -S /run/pulse/native
+python3 -B - <<'PYTHON'
+import ctypes
+for codec in ("sbc", "aac", "ldac", "aptx"):
+    plugin = ctypes.CDLL("/usr/lib/spa-0.2/bluez5/libspa-codec-bluez5-" + codec + ".so")
+    assert plugin.spa_handle_factory_enum
+PYTHON
 test -e /storage/.configured
 test -s /storage/.config/retroarch/retroarch.cfg
 test -f /run/bird/application-contract-ready

@@ -306,7 +306,7 @@ HOST_ONLY_SOURCE_TESTS: dict[str, tuple[str, ...]] = {
         "build.sh", "compile.sh", "sdk.sha256", "link.txt", "providers.sh", "runtime.py", "gb.cfg",
     )},
     **{f"tools/a53/{name}": ("test-a53.py",) for name in (
-        "core-check.sh", "core-probe.c", "copy-loop.c", "device.py", "journey.py", "layout.py", "pipeline.py", "profiles.json", "render.c",
+        "bluez-probe.c", "core-check.sh", "core-probe.c", "copy-loop.c", "device.py", "journey.py", "layout.py", "pipeline.py", "profiles.json", "render.c",
         "retroarch-probe.c", "tune.py",
     )},
     "bird-initcall-profile.py": ("test-bird-initcall-profile.py",),

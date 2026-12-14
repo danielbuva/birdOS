@@ -476,3 +476,33 @@ No major faults. Eight inode replacements became zero for absent deletes.
 The mktemp pilot improved misses but regressed both real sets to about
 103 ms. Keep shell noclobber and scoped cleanup in this private image.
 Recheck the need for persistent session edits before any more tuning.
+
+### Bluetooth encoder control
+
+The existing server plugins offered more codec choices than the base
+SDK. bluez-probe.c drives the pinned PipeWire private codec interface
+directly. Negotiate stereo at 48 and 44.1 kHz, MTU 1000. Repeat a fixed
+PCM block and time 32 packet encodes including FNV-1a over payloads.
+Check frame counts, total bytes including headers and payload hashes
+against C/C in tools/system/apps.sh. Recheck the ABI on upgrades.
+
+C/C closed, CPU0 480 MHz, blank 4 checked before and after each process.
+A used installed plugins, B source plugins in a RAM chroot with SDK
+library defaults, C the same with Cortex-A53 -O3 for FDK and LDAC only.
+ABC CBA BCA ACB CAB BAC, six observations per cell, median [range] ms.
+
+| Codec and kHz | A | B | C |
+| --- | --- | --- | --- |
+| AAC 48 | 124.264 [124.026–124.528] | 139.739 [139.323–140.326] | 122.048 [121.938–122.668] |
+| AAC 44.1 | 132.054 [131.809–132.267] | 148.628 [148.488–148.906] | 129.685 [129.484–129.817] |
+| LDAC 48 | 16.292 [15.787–16.641] | 17.703 [17.674–18.192] | 16.197 [16.114–16.263] |
+| LDAC 44.1 | 16.158 [16.063–16.393] | 17.932 [17.602–17.944] | 16.052 [15.996–16.352] |
+| aptX 48 | 99.939 [99.890–100.285] | 96.490 [96.442–96.831] | 96.658 [96.512–96.861] |
+| aptX 44.1 | 100.177 [99.830–102.609] | 96.367 [96.322–96.396] | 96.372 [96.298–96.631] |
+
+All 108 outputs matched their vectors. Keep C for further comparison.
+LDAC overlaps A. The aptX plugin stayed at -O2 in both source arms.
+The final staging path changed the LDAC bitrate helper's ELF string
+table size. Its text and rodata matched. Both encoders and all three
+plugins matched the trial binaries byte for byte. No congestion, radio,
+audible latency, adaptive bitrate, power or sustained pacing result.
