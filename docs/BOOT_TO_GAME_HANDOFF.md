@@ -417,3 +417,86 @@ These experiments overlap other launch work. Never sum their deltas.
   recovery, validate clean loader timing, interrupted updates, failed
   first boot, signed repair, early recovery controls and data migration.
   No loader freeze or public release.
+
+## Core loading and translated options
+
+The loader must resolve references before the frontend can start the
+core. Original source binaries at 2ba7e29, private tmpfs on C/C, CPU0
+480 MHz at both ends, panel blank 4, USB power. Six passes alternating
+forward and reverse. Time from before spawning chroot through exit after
+eager symbol checks and retro_get_system_info. Use the matching loader
+and libraries for each ABI, including libpcap for DeSmuME. Metadata was
+stable per binary with zero major faults. This ranks work for follow-up.
+It does not test BIOS, gameplay, saves, input, pacing or emulation accuracy.
+
+| Original provider | ABI | ms median [range] | Median minor faults |
+| --- | --- | ---: | ---: |
+| desmume | armhf | 27.32 [27.16–31.18] | 280.5 |
+| gpsp | armhf | 10.50 [10.11–10.78] | 113.5 |
+| pcsx_rearmed | armhf | 11.75 [11.24–11.79] | 146 |
+| a5200 | A64 | 10.84 [10.46–10.96] | 125 |
+| beetle_ngp | A64 | 21.77 [21.56–22.07] | 178 |
+| beetle_pce_fast | A64 | 39.01 [38.75–39.47] | 879 |
+| beetle_vb | A64 | 21.40 [21.22–21.58] | 175.5 |
+| beetle_wswan | A64 | 26.23 [26.20–26.60] | 378 |
+| cap32 | A64 | 10.61 [10.33–10.76] | 117.5 |
+| dosbox_pure | A64 | 24.56 [24.11–25.19] | 240.5 |
+| fake08 | A64 | 27.53 [27.30–28.26] | 217.5 |
+| fbneo | A64 | 138.23 [137.93–154.50] | 3857 |
+| flycast2021 | A64 | 78.42 [77.72–81.32] | 2316 |
+| fmsx | A64 | 10.06 [9.62–10.25] | 109 |
+| freeintv | A64 | 10.40 [10.00–10.49] | 115.5 |
+| fuse | A64 | 11.37 [11.25–11.61] | 138 |
+| gambatte | A64 | 40.17 [39.87–40.44] | 926 |
+| gearcoleco | A64 | 21.97 [21.48–22.20] | 176 |
+| gearsystem | A64 | 22.02 [21.81–22.61] | 186 |
+| genesis_plus_gx | A64 | 52.79 [52.54–56.36] | 1745 |
+| gw | A64 | 10.61 [10.25–10.72] | 118 |
+| handy | A64 | 23.41 [23.26–23.59] | 253 |
+| mame2003_plus | A64 | 97.89 [97.71–105.94] | 3234 |
+| mgba | A64 | 17.62 [17.49–18.24] | 395.5 |
+| mupen64plus_next | A64 | 85.06 [84.79–85.86] | 3893 |
+| neocd | A64 | 23.06 [22.53–23.28] | 195.5 |
+| nestopia | A64 | 45.51 [45.36–45.88] | 1296.5 |
+| pcsx_rearmed | A64 | 13.01 [12.86–13.31] | 186 |
+| picodrive | A64 | 12.98 [12.92–13.36] | 141.5 |
+| pokemini | A64 | 10.97 [10.60–11.24] | 132.5 |
+| prosystem | A64 | 10.53 [10.40–10.63] | 117 |
+| puae2021 | A64 | 17.18 [16.92–17.76] | 309.5 |
+| snes9x | A64 | 25.05 [24.74–25.48] | 260 |
+| stella | A64 | 41.99 [41.71–45.05] | 649 |
+| tic80 | A64 | 14.38 [14.22–14.69] | 128.5 |
+| vecx | A64 | 11.75 [11.50–11.80] | 141 |
+| vice_x64 | A64 | 24.93 [24.71–25.51] | 276 |
+| yabasanshiro | A64 | 25.45 [25.14–25.75] | 229 |
+
+Direct GB linkage saved about 4 ms here. [RELR varied by provider](../tools/a53/README.md#direct-linkage-control).
+A larger cost came from fixing thousands of pointers before language
+selection. [Generating the differences](../tools/system/README.md#core-option-ownership)
+keeps independent core replacement and cuts eager work. Repeat the process
+test ABBA BAAB three times per pair. Each artifact matched a second build.
+
+| A64 | Control ms | Generated ms | Relative relocations | Stripped bytes |
+| --- | --- | --- | --- | --- |
+| Gambatte | 40.101 [39.767–43.647] | 22.806 [22.295–23.101] | 41054 → 2280 | 4641208 → 759560 |
+| Beetle PCE Fast | 38.77 [38.43–42.19] | 23.15 [22.71–23.67] | 21315 → 876 | 4197392 → 971760 |
+| Nestopia | 45.15 [44.93–45.64] | 30.44 [30.10–30.93] | 19660 → 5913 | 5431656 → 2427064 |
+
+Count the later work too. In fresh processes call retro_set_environment,
+answer GET_LANGUAGE for each of 39 IDs, request v2 then v1, hash the
+ordered strings and NULLs supplied to each registration callback. All
+three matched both interfaces ABBA per ID. Median dlopen through v2
+digest over 78 samples per arm fell from 17.212 to 2.645 ms, 15.567 to
+2.569 and 20.530 to 7.915 respectively. The host comparison separately
+checks the source fields without relying on hashes.
+
+GB reset, continuous and all four state reader/writer combinations matched
+within their groups. At six per arm 240 unpaced calls after restore took
+588.638 [588.359–592.269] → 588.480 [588.032–589.209] ms. No speed claim.
+The same compiled-pad A64 frontend, real udev, null video, ALSA null,
+60 frames, autoload and autosave through exit, warm ABBA BAAB ×3 gave
+655.474 [645.607–689.567] → 622.927 [608.773–676.925] ms. Peak RSS was
+25958 [25736–26488] → 23488 [23348–23808] KiB, median minor faults
+3392 → 1936 and CPU 628.187 → 592.444 ms. Both arms opened zero profiles.
+The elapsed ranges overlap. Recheck matched read-only media, KMS, sound,
+non-English options and return before judging the user interaction.

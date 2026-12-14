@@ -63,6 +63,29 @@ checks here. Even a successful load says nothing about game accuracy, save
 formats, accessories or graphics contexts. Preserve the existing packs
 and per-core license restrictions until each replacement is reviewed.
 
+### Core option ownership
+
+Each upstream translation carried a full array of value pointers. The
+dynamic loader fixed up even languages the player never selected. For
+Gambatte, Beetle PCE Fast and Nestopia, cores.sh now builds the pinned
+declarations with the host compiler and matching feature switches. Keep
+the original English definitions. Generate just the differing fields as
+code. Each requested translation gets a stable static table on first use.
+The core still handles registration, localization fallback, changes to
+available options and v1 conversion. No language files, launcher work,
+new service or persistent cache. Static space for untouched languages
+still costs virtual address space. Recheck RSS after switching languages.
+
+core-options.sh checks the generated tables against the originals before
+editing the build copy. This includes NULL vs empty labels, every value
+slot, category order, missing languages, a second lookup and Nestopia's
+older overscan keys and shorter tables. Recheck host vs target defines,
+mutation of the English tables and the lifetime of pointers on upstream
+changes. Keep other providers independent. To revert, remove the opt-in
+case in cores.sh, rebuild the affected core directories from their locked
+inputs and regenerate the relevant images and packs. Never edit an
+installed pack. See [C measurements](../../docs/BOOT_TO_GAME_HANDOFF.md#core-loading-and-translated-options).
+
 ## Firmware, kernel and early userspace
 
 After base, run each build step once on the same volume.

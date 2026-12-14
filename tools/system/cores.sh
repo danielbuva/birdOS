@@ -80,6 +80,9 @@ one() (
             fi
         fi
     done
+    case "$core" in
+        gambatte|beetle_pce_fast|nestopia) bash /recipe/core-options.sh "$core" ;;
+    esac
     output=${core}_libretro
     metadata=$output
     args=()

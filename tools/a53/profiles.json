@@ -132,5 +132,23 @@
     "recipe": "tools/system/apps.sh bluetooth_audio, GCC 14.4 -O3 -mcpu=cortex-a53 -DNDEBUG",
     "scope": "C/C CPU0 480 MHz, isolated stereo encode only. Keep server plugins at -O2. No radio or output timing decision.",
     "evidence": "tools/a53/README.md#bluetooth-encoder-control"
+  },
+  "beetle_pce_fast-source-options": {
+    "sha256": "689c147d47455895c3e9bd68cacb4692b4580e906c18f98944540d09f37e41f9",
+    "recipe": "tools/system/build.sh cores beetle_pce_fast (GCC 14.4, core-options.sh)",
+    "scope": "C/C 480 MHz metadata and registration. Gameplay unverified.",
+    "evidence": "docs/BOOT_TO_GAME_HANDOFF.md#core-loading-and-translated-options"
+  },
+  "gambatte-source-options": {
+    "sha256": "b899800ae46456e9f1f6484e3857cd709c4ef1cf81893a2a75aaae31986d9337",
+    "recipe": "tools/system/build.sh cores gambatte (GCC 14.4, core-options.sh)",
+    "scope": "C/C 480 MHz metadata and registration. GB replay and headless process.",
+    "evidence": "docs/BOOT_TO_GAME_HANDOFF.md#core-loading-and-translated-options"
+  },
+  "nestopia-source-options": {
+    "sha256": "24466a194714660de903bcc439e44872113ba8621931a2b0ad0107bf090e89fa",
+    "recipe": "tools/system/build.sh cores nestopia (GCC 14.4, core-options.sh)",
+    "scope": "C/C 480 MHz metadata and registration. Gameplay unverified.",
+    "evidence": "docs/BOOT_TO_GAME_HANDOFF.md#core-loading-and-translated-options"
   }
 }
