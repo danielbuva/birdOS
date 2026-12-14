@@ -145,6 +145,16 @@ int main(int argc, char **argv) {
     slot_home();
     expect(view == VIEW_GAMES && catalog_system_entry_count(active_system) &&
            selection == 0U, "slot starts on a system shelf");
+    /* Settings shown only for lack of games gives way to a shelf as soon as
+     * a catalogue with games arrives; Settings the user opened stays. */
+    view = VIEW_TOOLS;
+    selection = 2U;
+    slot_settings_by_default = 1;
+    slot_home();
+    expect(view == VIEW_GAMES && !slot_settings_by_default, "default Settings yields to a shelf");
+    view = VIEW_TOOLS;
+    slot_home();
+    expect(view == VIEW_TOOLS, "opened Settings stays");
     /* Before storage is ready a shelf view keeps the list layout, opens
      * nothing, and a move there is an ordinary list move. */
     view = VIEW_GAMES;

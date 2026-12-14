@@ -6277,19 +6277,25 @@ static void slot_enter_shelf(u32 shelf) {
     selection = 0U;
 }
 
+/* Settings shown only because no shelf had games yet (e.g. the built-in
+ * catalogue is empty until the card's own catalogue is adopted). */
+static int slot_settings_by_default;
+
 /* Any view slot does not draw becomes the first system shelf (Settings when
  * the card has no games at all). Favorites still loading stays put. */
 static void slot_home(void) {
     u32 shelf;
-    if (view == VIEW_TOOLS) return;
+    if (view == VIEW_TOOLS && !slot_settings_by_default) return;
     if (view == VIEW_GAMES && slot_shelf_usable(active_system)) return;
     if (view == VIEW_FAVORITES && (!favorites_loaded || favorite_count)) return;
     shelf = slot_step_shelf(catalog.system_count, 1);
     if (shelf > catalog.system_count) {
+        if (view != VIEW_TOOLS) selection = 0U;
         view = VIEW_TOOLS;
-        selection = 0U;
+        slot_settings_by_default = 1;
         return;
     }
+    slot_settings_by_default = 0;
     slot_enter_shelf(shelf);
 }
 
@@ -6314,6 +6320,7 @@ static u32 slot_return_system;
 static u32 slot_return_selection;
 
 static void slot_open_settings(void) {
+    slot_settings_by_default = 0;
     slot_return_view = view;
     slot_return_system = active_system;
     slot_return_selection = selection;
