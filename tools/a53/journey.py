@@ -374,6 +374,43 @@ def reader_report(trace):
     return result
 
 
+def pad_report(trace):
+    """Separate frontend CPU demand from wall time and retain the slowest run."""
+    import json
+    rows = [json.loads(line) for line in trace.splitlines()]
+    order = "".join(r["arm"] for r in rows)
+    if len(order) != len(rows) or not re.fullmatch("(?:abba|baab)+", order):
+        raise ValueError("expected complete abba or baab controller blocks")
+    for row in rows:
+        for field in ("ns", "cpu", "maxrss", "minflt", "majflt", "opens", "h700", "khz", "end"):
+            value = row[field]
+            if type(value) is not int or value < int(field in ("ns", "cpu", "maxrss", "khz")):
+                raise ValueError(f"invalid controller {field}")
+        if row["khz"] != rows[0]["khz"] or row["khz"] != row["end"]:
+            raise ValueError("unmatched controller clock")
+        if row["opens"] != row["h700"] or row["opens"] != int(row["arm"] == "a"):
+            raise ValueError("unexpected profile lookup")
+    def spread(values):
+        return dict(median=median(values), low=min(values), high=max(values))
+
+    result = dict(order=order, khz=rows[0]["khz"])
+    for arm in "ab":
+        group = [r for r in rows if r["arm"] == arm]
+        slow = max(group, key=lambda r: r["ns"])
+        result[arm] = dict(n=len(group), slowest=slow,
+                           elapsed_ms=spread([r["ns"] / 1e6 for r in group]),
+                           cpu_ms=spread([r["cpu"] / 1e6 for r in group]),
+                           maxrss_kib=spread([r["maxrss"] for r in group]),
+                           minor_faults=spread([r["minflt"] for r in group]),
+                           major_faults=spread([r["majflt"] for r in group]))
+    # Matched differences protect against drift between warm blocks.
+    for field in ("ns", "cpu"):
+        result[field + "_delta_ms"] = spread([
+            sum(r[field] * (1 if r["arm"] == "b" else -1) for r in rows[i:i+4]) / 2e6
+            for i in range(0, len(rows), 4)])
+    return result
+
+
 def settings_report(trace):
     """Isolated GB setup. A miss and its hit must use the same effective inputs."""
     import json

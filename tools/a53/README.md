@@ -459,6 +459,45 @@ errors. Only ALSA null satisfied the audio check. This measures a
 headless process lifetime. Do not add it to the lookup result or
 predict KMS, physical input, battery use or concurrent startup from it.
 
+### Compiled controller bindings
+
+The single-profile control is ae087d9. Use the same headless workload
+with both upper directories empty. Confirm the custom overlay separately
+by editing through the merged mount. Writing underneath a mounted overlay
+gave stale results. Discard the initial save creation before timing restores.
+Check successful state load and save, ALSA null, configured port 1, no
+errors, CPU0 and blank panel before accepting a row.
+
+Run `python3 -B tools/a53/tune.py pad --trace pad.jsonl`. One object per
+successful 60-frame subprocess, arm a (one profile) or b (compiled).
+Record khz and end in kHz, monotonic ns, Linux wait4 cpu (user + system
+ns), maxrss KiB, minflt and majflt, merged directory IN_OPEN count opens
+and H700 count h700. The report checks balanced blocks, endpoint clocks
+and lookup counts, retaining the longest run with CPU cost. Differences
+are B minus A means within each block. Wall minus CPU includes scheduling
+and measurement overhead. It cannot attribute a wait to storage.
+
+For an independent binding check append pad-probe.c after a newline to a
+disposable copy of the patched tasks/task_autodetect.c and repeat the same
+frontend make step. Never put this probe in the image. Run in the same
+chroot with the correct ABI library paths. Its constructor compares the
+real parser with the generated data before main, resetting poisoned slots
+between trials. Check 48 successful rows per ABI. The comparison covers
+every key, axis, validity flag, absent labels and both names. It does not
+exercise physical hotplug, downstream remaps or frame presentation.
+
+C/C closed CPU0 480 MHz, 24 per arm, µs median [range], including first
+access. AArch64 751 [716–2666] → 79 [35–138], armhf 863 [853–3396] →
+69 [39–449]. Both agreed on 33 active of 96 slots. Ordinary AArch64
+frontend through exit, 24 each in six ABBA BAAB blocks, 679.797
+[648.643–755.577] → 678.374 [647.466–690.159] ms, 1 → 0 merged profile
+opens. Median matched block difference −3.832 [−29.428 to +7.767] ms.
+The 755.577 ms control used 662.185 ms CPU with zero major faults.
+RSS medians 26034 → 26044 KiB overlap. Both stripped files were 16664760
+bytes. Retain the simpler lookup in private builds. No demonstrated
+whole-session or physical gain. Recheck on a new driver, overlay,
+profile, frontend, toolchain or workload.
+
 ### Settings publication
 
 C/C closed, CPU0 at 480 MHz, blank 4. Reset the same 4787-byte system.cfg

@@ -414,12 +414,14 @@ after applying board mappings. A change to any of the 517 profiles requires
 rechecking the best match. The only H700 name and ID match scores 50.
 No other shipped profile ties it or has a more specific physical match.
 
-Both frontends try that one profile on the standard overlay only for
-H700 Gamepad 484b:14df, after confirming the user's upper directory is
-readable and empty. Keep upstream scoring for custom locations, other
-devices, any override, a missing upper directory or a failed match.
-Keep the normal RetroArch parser and remapping. See the
-[headless comparison](../a53/README.md#controller-lookup).
+Both ABIs compile the pinned H700 profile against RetroArch's own bind
+declarations via h700-pad.py. The udev driver must identify H700 Gamepad
+484b:14df on rocknix-singleadc-joypad/input0. Require the standard overlay
+and a readable empty user directory on every connect. Any other case keeps
+upstream scoring. Keep the shipped file for manual, accessory and shell
+hotkey consumers. The callback resets previous bindings before applying
+defaults and reloading user remaps. See the [one-file control and compiled
+comparison](../a53/README.md#compiled-controller-bindings).
 
 The service fixture carries SYSTEM inside initramfs. For the 1 GiB
 guest use ramfs for that transport. With the original archive still

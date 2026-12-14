@@ -7,7 +7,14 @@
 +#include <errno.h>
 
  #include <compat/strl.h>
-@@ -253,4 +255,32 @@
+@@ -46,4 +48,6 @@
+ #include "../runloop.h"
+
++#include "bird_h700.h"
++
+ enum autoconfig_handle_flags
+ {
+@@ -253,4 +257,35 @@
  }
 
 +/* birdOS mounts its reviewed profiles below the user's joypad directory.
@@ -19,8 +26,11 @@
 +   int error;
 +   if (!handle->dir_autoconfig ||
 +       strcmp(handle->dir_autoconfig, "/tmp/joypads") ||
-+       handle->device_info.vid != 0x484b || handle->device_info.pid != 0x14df ||
-+       strcmp(handle->device_info.name, "H700 Gamepad"))
++       handle->device_info.vid != BIRD_PAD_VID ||
++       handle->device_info.pid != BIRD_PAD_PID ||
++       strcmp(handle->device_info.joypad_driver, BIRD_PAD_DRIVER) ||
++       strcmp(handle->device_info.phys, "rocknix-singleadc-joypad/input0") ||
++       strcmp(handle->device_info.name, BIRD_PAD_NAME))
 +      return false;
 +
 +   upper = opendir("/storage/joypads");
@@ -40,23 +50,36 @@
 +
  /* Attempts to find an 'external' autoconfig file
   * (in the autoconfig directory) matching the connected
-@@ -268,4 +298,19 @@
+@@ -268,4 +303,13 @@
     unsigned num_dirs = 0;
     unsigned d;
 +
 +   if (bird_internal_pad(autoconfig_handle))
 +   {
-+      config_file_t *pad = config_file_new_from_path_to_string(
-+            "/tmp/joypads/H700 Gamepad.cfg");
-+      if (pad)
-+      {
-+         if (input_autoconfigure_get_config_file_affinity(autoconfig_handle, pad) == 50)
-+         {
-+            input_autoconfigure_set_config_file(autoconfig_handle, pad, 0);
-+            return true;
-+         }
-+         config_file_free(pad);
-+      }
++      input_device_info_t *info = &autoconfig_handle->device_info;
++      strlcpy(info->config_name, BIRD_PAD_NAME ".cfg", sizeof(info->config_name));
++      strlcpy(info->display_name, BIRD_PAD_DISPLAY, sizeof(info->display_name));
++      info->autoconfigured = true;
++      return true;
 +   }
 
     if (     (dir_autoconfig && *dir_autoconfig)
+@@ -663,9 +707,14 @@
+    input_config_reset_autoconfig_binds(port);
+
+-   /* If an autoconfig file is available, load its
+-    * bind mappings */
++   /* Only the compiled board profile is configured without a file.
++    * Publish it here, after reset and before per-controller remaps. */
+    if (autoconfig_handle->device_info.autoconfigured)
+-      input_config_set_autoconfig_binds(port,
+-            autoconfig_handle->autoconfig_file);
++   {
++      if (autoconfig_handle->autoconfig_file)
++         input_config_set_autoconfig_binds(port,
++               autoconfig_handle->autoconfig_file);
++      else
++         bird_bind_pad(port);
++   }
+
+ #ifdef HAVE_CONFIGFILE

@@ -37,17 +37,27 @@ trap 'rm -rf "$BIRD_SOURCE_DIR"' EXIT
 #include <sys/stat.h>
 typedef struct {
     const char *dir_autoconfig;
-    struct { unsigned vid, pid; const char *name; } device_info;
+    struct { unsigned vid, pid; const char *name, *phys, *joypad_driver; } device_info;
 } autoconfig_handle_t;
+#define BIRD_PAD_NAME "H700 Gamepad"
+#define BIRD_PAD_VID 0x484b
+#define BIRD_PAD_PID 0x14df
+#define BIRD_PAD_DRIVER "udev"
 EOF
     sed -n '/^+static bool bird_internal_pad/,/^+}/ { s/^+//; s|"/storage/joypads"|"upper"|; p; }' \
         "$OLDPWD/$dir/h700-pad.patch" >>check.c
     cat >>check.c <<'EOF'
 int main(void) {
-    autoconfig_handle_t pad = { "/tmp/joypads", { 0x484b, 0x14df, "H700 Gamepad" } };
+    autoconfig_handle_t pad = { "/tmp/joypads", { 0x484b, 0x14df, "H700 Gamepad", "rocknix-singleadc-joypad/input0", "udev" } };
     assert(!bird_internal_pad(&pad));
     assert(!mkdir("upper", 0700));
     assert(bird_internal_pad(&pad));
+    pad.device_info.phys = "usb/accessory";
+    assert(!bird_internal_pad(&pad));
+    pad.device_info.phys = "rocknix-singleadc-joypad/input0";
+    pad.device_info.joypad_driver = "sdl2";
+    assert(!bird_internal_pad(&pad));
+    pad.device_info.joypad_driver = "udev";
     pad.device_info.pid++;
     assert(!bird_internal_pad(&pad));
     pad.device_info.pid--;

@@ -136,6 +136,24 @@ class Journey(unittest.TestCase):
         with self.assertRaises(ValueError):
             report(runs[:-1])
 
+    def test_pad_work_and_outlier(self):
+        def report(rows):
+            return journey.pad_report("\n".join(map(json.dumps, rows)))
+        rows = [dict(arm=arm, khz=480000, end=480000, ns=ns * 1000000,
+                     cpu=1000000, maxrss=3, minflt=0, majflt=0,
+                     opens=int(arm == "a"), h700=int(arm == "a"))
+                for arm, ns in zip("abbabaab", (2, 1, 1, 4, 3, 4, 4, 3))]
+        result = report(rows)
+        self.assertEqual(result["ns_delta_ms"], dict(median=-1.5, low=-2, high=-1))
+        self.assertEqual(result["cpu_delta_ms"]["median"], 0)
+        self.assertEqual(result["a"]["slowest"]["ns"], 4000000)
+        for change in (dict(arm="b"), dict(opens=0), dict(h700=0), dict(cpu=-1),
+                       dict(maxrss=True), dict(end=720000), dict(khz=0), dict(ns=0)):
+            with self.assertRaises(ValueError):
+                report([dict(rows[0], **change), *rows[1:]])
+        with self.assertRaises(ValueError):
+            report(rows[:-1])
+
     def test_settings_pairs(self):
         def report(rows):
             return journey.settings_report("\n".join(map(json.dumps, rows)))

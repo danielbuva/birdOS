@@ -93,9 +93,21 @@
   },
   "h700-pad-source": {
     "sha256": "7a2d7122d08d43e917497ca5f2bb05be784941f6d198051e300ed30a7088dc6c",
-    "recipe": "tools/system/apps.sh with h700-pad.patch, 149-archive SDK, Gambatte 3fb00ad3, standard overlay with all 517 profiles",
+    "recipe": "ae087d9 tools/system/apps.sh with h700-pad.patch, 149-archive SDK, Gambatte 3fb00ad3, standard overlay with all 517 profiles",
     "scope": "C/C CPU0 480 MHz, tmpfs, udev, null video and ALSA null. Compare full scoring via .keep to empty upper. No physical timing decision.",
     "evidence": "tools/a53/README.md#controller-lookup"
+  },
+  "h700-compiled-source": {
+    "sha256": "0e48015b6264140cf6115856d740247c7feb5d65941d9fde0fe5de253721f222",
+    "recipe": "tools/system/apps.sh, h700-pad.py and h700-pad.patch, GCC 14.4 A53, 149 archives, default udev overlay",
+    "scope": "C/C CPU0 480 MHz GB headless. Zero merged profile opens. No physical or whole-launch decision.",
+    "evidence": "tools/a53/README.md#compiled-controller-bindings"
+  },
+  "h700-compiled-armhf": {
+    "sha256": "83abf255ffa0d272ec61f7f9076bfcfc6b43c3bdd594ead9953707370f3db42a",
+    "recipe": "tools/system/apps.sh armhf, h700-pad.py and h700-pad.patch, GCC 14.4 A53, 101 archives",
+    "scope": "Private frontend. Only the separate diagnostic build measured binding equivalence on C.",
+    "evidence": "tools/a53/README.md#compiled-controller-bindings"
   },
   "settings-writer-source": {
     "sha256": "617b429384ac4829e51fa8f569d731565e8cd78a79a1505b616997cc7bbcc2f2",
