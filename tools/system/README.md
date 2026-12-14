@@ -374,10 +374,16 @@ tools/system/build.sh system-full-test
 The list selects **availability**. English remains the offline fallback.
 It never sets a player's preferred UI or game language. Use en for
 English alone. Use all for the original multilingual repertoire, including
-languages unique to one provider. languages.py maps 28 shared choices to
-the pinned consumer identifiers. Spanish keeps both PPSSPP variants and
-Hebrew keeps both directions. Invalid tags, duplicates and missing source
-catalogs fail composition. Use existing verified input trees for offline
+languages unique to one provider. languages.py maps 52 private choices to
+the pinned identifiers. Each active reader menu choice and each PPSSPP INI
+has a route. A choice may have only one provider. Preserve an untranslated
+provider's English fallback. Use the internal key duri for the PPSSPP entry
+dr_ID. Spanish keeps both PPSSPP variants and Hebrew keeps both directions.
+Keep Belarusian, Danish, Indonesian and Malay catalogs for saved reader
+preferences without activating hidden menu items. Eight more reader
+catalogs without menu entries or a corresponding PPSSPP resource remain
+in all. Invalid tags, duplicates, unmapped menu choices and missing source
+catalogs fail composition. Recheck coverage when updating either provider. Use existing verified input trees for offline
 recomposition. Each variant must have a fresh output directory. Keep the
 languages record beside the manifest. No public Pages controls, downloads
 on boot, new processes at idle or changes to installed trust.
@@ -398,6 +404,11 @@ on boot, new processes at idle or changes to installed trust.
   the singular. After Arabic, 1 produced the plural. Restoring the existing
   default on reset fixed both explicit English and missing catalogs after
   Japanese, Arabic, French and Russian.
+  The pinned menu offers vi and vi_VN but only vi has a translation.
+  Hard-link the prepared file so either saved ID works offline. Selective
+  Vietnamese menus offer the primary ID. The full menu stays unchanged.
+  The full manifest gained one path, the same 185008-byte file, with
+  no change in compressed size or the ext4 seed.
 * PPSSPP enumerates its available INI files. Preserve the existing path in
   /usr/config. Generate a first-use template with hard-linked file bodies
   and a link for assets/lang. The existing cp now installs that link. The

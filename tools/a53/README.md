@@ -494,6 +494,16 @@ a translated result. Two independent preparations of all 52 catalogs
 matched by SHA-256. Recheck after changing translations, reader, loader,
 ABI, VM or fonts. Keep the [composition rules](../system/README.md#language-resources).
 
+Vietnamese has two menu IDs. The old vi_VN choice returned English in
+both attempts, 28.440 and 30.965 ms. A hard link to the vi data restored
+Ngôn ngữ, median 41.133 [41.003–42.926] ms, four attempts. The reduced
+es,fr root fell back to English. C/C 480 MHz, wait4 around a fresh RAM
+process through gettext and exit. Eight per arm with and without the
+alias on the same full inputs. The primary vi path took 41.072
+[40.787–41.271] → 41.250 [40.859–41.436] ms. English 28.367
+[28.283–28.723] → 28.268 [28.192–28.522]. No clear latency change on
+either working path. These observations exclude rendering and user input.
+
 With prepared catalogs in both arms, the separate plural reset check
 used the same C/C page protocol, eight per arm. Spanish 298.968
 [298.088–299.731] → 298.688 [297.862–298.941] ms and English 271.840

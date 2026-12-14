@@ -219,7 +219,7 @@ ExecStart=/flash/bird/check
 StandardOutput=journal+console
 StandardError=journal+console
 """
-CHECK = br"""#!/bin/bash
+CHECK = r"""#!/bin/bash
 set -ex
 cat /var/log/boot.log || :
 if [ -f /run/bird/boot-watchdog-disarmed ]; then
@@ -461,6 +461,11 @@ PORT_LIBS
         "$probe" de_DE "" Settings
     fi
     if [ -s "$lang/es_ES.ini" ]; then "$probe" es_ES es_ES Ajustes; fi
+    if [ -s "$lang/az_AZ.ini" ]; then
+        "$probe" az_AZ az_AZ Quruluşlar
+    else
+        "$probe" az_AZ "" Settings
+    fi
     ini=/storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini
     echo '# retained' >>"$ini"
     /usr/bin/userconfig-setup
@@ -483,7 +488,7 @@ assert HM_DEFAULT_PORTS_DIR.samefile("/storage/roms/ports")'
 fi
 echo BIRD-SYSTEM-PASS
 exec /usr/bin/busybox poweroff -f
-"""
+""".encode()
 
 
 # Keep the same boot inputs through both mount hooks. Only the exFAT

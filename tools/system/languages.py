@@ -22,7 +22,23 @@ CATALOGS = {
     "sv": ("sv", "sv_SE"), "tr": ("tr", "tr_TR"),
     "uk": ("uk", "uk_UA"), "vi": ("vi", "vi_VN"),
     "zh-Hans": ("zh_CN", "zh_CN"), "zh-Hant": ("zh_TW", "zh_TW"),
+    "bg": ("bg_BG", "bg_BG"), "el": ("el", "gr_EL"),
+    "gl": ("gl", "gl_ES"), "lt": ("lt_LT", "lt-LT"),
+    "nb": ("nb_NO", "no_NO"), "ro-MD": ("ro_MD", "ro_RO"),
+    # An empty side has no upstream resource. Always keep English there.
+    "eo": ("eo", ""), "eu": ("eu", ""),
+    "hi": ("hi", ""), "ka": ("ka", ""), "lv": ("lv", ""),
+    "sk": ("sk", ""), "sr": ("sr", ""),
+    "az": ("", "az_AZ"), "jv": ("", "jv_ID"), "lo": ("", "lo_LA"),
+    "duri": ("", "dr_ID"), "ku": ("", "ku_SO"),
+    "th": ("", "th_TH"), "tl": ("", "tg_PH"),
+    # Keep these reader catalogs for existing preferences. The upstream
+    # menu does not offer them, so do not synthesize menu entries.
+    "be": ("be", "be_BY"), "da": ("da", "da_DK"),
+    "id": ("id", "id_ID"), "ms": ("ms", "ms_MY"),
 }
+HIDDEN_READER = {"be", "da", "id", "ms"}
+MENU_ITEM = re.compile(r'^ +self:genLanguageSubItem\("([^"]+)"\),$', re.M)
 
 
 def selection(spec):
@@ -32,7 +48,20 @@ def selection(spec):
     if len(tags) != len(set(tags)) or not set(tags) <= CATALOGS.keys():
         raise ValueError("choose all or a list of distinct supported languages")
     pairs = [CATALOGS[tag] for tag in {"en", *tags}]
-    return {k for k, _ in pairs}, {p for _, codes in pairs for p in codes.split()}
+    return {k for k, _ in pairs if k}, {p for _, codes in pairs for p in codes.split()}
+
+
+def check_repertoire(usr):
+    # Check the actual pinned trees before pruning. A provider update
+    # should not silently make a language exclusive to the full image.
+    reader, psp = selection(",".join(CATALOGS))
+    ko = usr / "lib/koreader"
+    items = MENU_ITEM.findall((ko / "frontend/ui/language.lua").read_text())
+    files = {p.stem for p in (usr / "config/ppsspp/assets/lang").glob("*.ini")}
+    catalogs = {p.parent.name for p in (ko / "l10n").glob("*/koreader.po")}
+    if (files != psp or set(items) != (reader - HIDDEN_READER) | {"vi_VN"}
+            or not (reader - {"C"}) <= catalogs):
+        raise ValueError("review pinned language choices and regional aliases")
 
 
 def compose(usr, spec):
@@ -53,14 +82,13 @@ def compose(usr, spec):
 def filter_catalogs(usr, ko, reader, psp):
     lang = usr / "config/ppsspp/assets/lang"
     menu = ko / "frontend/ui/language.lua"
-    items = re.compile(r'^ +self:genLanguageSubItem\("([^"]+)"\),$', re.M)
     source = menu.read_text()
     catalogs = {f.parent.name: f for f in (ko / "l10n").glob("*/koreader.po")}
     ini = {f.stem: f for f in lang.glob("*.ini")}
-    if not (reader <= set(items.findall(source)) and reader - {"C"} <= catalogs.keys()
+    if not (reader - HIDDEN_READER <= set(MENU_ITEM.findall(source)) and reader - {"C"} <= catalogs.keys()
             and psp <= ini.keys()):
         raise ValueError("missing pinned translation or language menu entry")
-    menu.write_text(items.sub(lambda m: m[0] if m[1] in reader else "", source))
+    menu.write_text(MENU_ITEM.sub(lambda m: m[0] if m[1] in reader else "", source))
     for key, path in catalogs.items():
         if key not in reader:
             path.unlink()
@@ -82,6 +110,13 @@ def prepare(ko):
     compiled_reader(ko)
     for path in files:
         path.unlink()
+    # Two existing menu IDs, one translation. Also serve saved vi_VN
+    # preferences on selective builds that offer just the primary ID.
+    vietnamese = ko / "l10n/vi/koreader.lj"
+    if vietnamese.is_file():
+        alias = ko / "l10n/vi_VN/koreader.lj"
+        alias.parent.mkdir()
+        alias.hardlink_to(vietnamese)
 
 
 def compiled_reader(ko):
@@ -113,5 +148,6 @@ if __name__ == "__main__":
     # Limit pruning to the disposable Buildroot staging directory.
     if Path.cwd() != Path("/work/root/build/buildroot-fs/squashfs/target"):
         raise SystemExit("expected private SquashFS stage")
+    check_repertoire(Path("usr"))
     compose(Path("usr"), sys.argv[1])
     prepare(Path("usr/lib/koreader"))

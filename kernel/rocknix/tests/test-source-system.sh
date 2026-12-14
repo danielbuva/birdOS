@@ -192,6 +192,10 @@ langs = runpy.run_path(str(root / "languages.py"))
 assert langs["selection"]("all") is None
 assert langs["selection"]("en") == ({"C"}, {"en_US"})
 assert langs["selection"]("es,he") == ({"C", "es", "he"}, {"en_US", "es_ES", "es_LA", "he_IL", "he_IL_invert"})
+assert langs["selection"]("lt,el,gl,nb,bg") == (
+    {"C","lt_LT","el","gl","nb_NO","bg_BG"}, {"en_US","lt-LT","gr_EL","gl_ES","no_NO","bg_BG"})
+assert langs["selection"]("eo,az,da,ro-MD") == ({"C","eo","da","ro_MD"}, {"en_US","az_AZ","da_DK","ro_RO"})
+assert len(langs["CATALOGS"]) == 52
 for bad in ("", "en,", "es,es", "all,fr", "../es", "*", "ja/es"):
     try:
         langs["selection"](bad)
@@ -236,6 +240,29 @@ with tempfile.TemporaryDirectory() as folder:
     assert (rootfs / "preference").read_text() == "fr"
     assert not (ko / "l10n/fr").exists() and '"fr"' not in menu.read_text()
     assert '"C"' in menu.read_text() and '"es"' in menu.read_text() and "false" in main.read_text()
+    # Build the complete pair of menus and exercise the update guard.
+    reader, psp = langs["selection"](",".join(langs["CATALOGS"]))
+    visible = (reader - {"be", "da", "id", "ms"}) | {"vi_VN"}
+    menu.write_text("".join(f'    self:genLanguageSubItem("{k}"),\n' for k in sorted(visible)))
+    for k in reader - {"C"}:
+        path = ko / "l10n" / k
+        path.mkdir(exist_ok=True)
+        (path / "koreader.po").touch()
+    for k in psp:
+        (ini / (k + ".ini")).touch()
+    langs["check_repertoire"](usr)
+    (ini / "unmapped.ini").touch()
+    try:
+        langs["check_repertoire"](usr)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("silently pruned an unmapped provider language")
+    (ini / "unmapped.ini").unlink()
+    langs["filter_catalogs"](usr, ko, *langs["selection"]("be,az,eo"))
+    assert (ko / "l10n/be/koreader.po").is_file() and '"be"' not in menu.read_text()
+    assert '"eo"' in menu.read_text() and '"C"' in menu.read_text()
+    assert {f.stem for f in ini.glob("*.ini")} == {"en_US","az_AZ","be_BY"}
 guest = runpy.run_path(str(root / "check-system.py"))
 for name in ("PREPARE", "ENTER", "CHECK", "SETTINGS"):
     subprocess.run(["bash", "-n"], input=guest[name], check=True)

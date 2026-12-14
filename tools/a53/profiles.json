@@ -176,8 +176,8 @@
     "evidence": "docs/BOOT_TO_GAME_HANDOFF.md#cartridge-replay"
   },
   "reader-source-catalogs": {
-    "sha256": "ba585df5f7a330433dfba6894478ed4105cd43d1a2b95daebed73aa8bd83205c",
-    "recipe": "tools/system/build.sh system-full, languages=all. sha256sum l10n/*/koreader.lj in C locale, then sha256sum of the 52 lines. Target LuaJIT 2.1.1744318430, sd dump.",
+    "sha256": "ab56c5698b421a1bdc2706594896a68364d4c423a744e93d1a0eaa748ba79873",
+    "recipe": "tools/system/build.sh system-full, languages=all. sha256sum l10n/*/koreader.lj in C locale, then sha256sum of the 53 lines including vi_VN. Target LuaJIT 2.1.1744318430, sd dump.",
     "scope": "C/C KOReader locale startup and two page engines, temporary RAM root. Rebuild with reader, VM and translations.",
     "evidence": "tools/a53/README.md#prepared-language-catalogs"
   }

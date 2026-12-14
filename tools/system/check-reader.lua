@@ -4,6 +4,16 @@ if os.getenv("BIRD_READER_INPUT") then
     local language = require("ui/language")
     local choices = language:getLangMenuTable().sub_item_table
     assert(choices[1].text == language:getLanguageName("C"))
+    local vi = io.open("l10n/vi/koreader.lj", "rb")
+    if vi then
+        vi:close()
+        for _, id in ipairs({"vi", "vi_VN"}) do
+            gettext.changeLang(id)
+            assert(gettext.current_lang == id and gettext("Language") == "Ngôn ngữ")
+        end
+    else
+        assert(not io.open("l10n/vi_VN/koreader.lj", "rb"))
+    end
     local spanish = io.open("l10n/es/koreader.lj", "rb")
     if spanish then
         spanish:close()
