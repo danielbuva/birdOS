@@ -66,5 +66,17 @@
     "recipe": "tools/system/build.sh cores gambatte",
     "scope": "A53 GCC 14.4, isolated C unpaced replay only, no paced performance or migration decision",
     "evidence": "517fd99"
+  },
+  "retroarch-source": {
+    "sha256": "ebae83aea652aeca9549bab055c43c8ce73f931ac2571d8dbda4b4a5dde2f57a",
+    "recipe": "tools/system/build.sh apps (145-download SDK, seatd rebuilt, GB KMS lab preset)",
+    "scope": "A53 GCC 14.4, C/C isolated client and source Gambatte, tmpfs only",
+    "evidence": "79ab5bb, docs/BOOT_TO_GAME_HANDOFF.md"
+  },
+  "mpv-source": {
+    "sha256": "112f233aa0a8430282d16d007c2db5c063f10cc18cb1d42b14c873dcccdb5b1d",
+    "recipe": "tools/system/apps.sh (145-download SDK, seatd rebuilt, work=/work/validated, MPV rebuilt after Lua header fix)",
+    "scope": "A53 GCC 14.4, isolated C/C silent WAV with source kiosk, no installed or video decision",
+    "evidence": "79ab5bb, e477ed7, docs/BOOT_TO_GAME_HANDOFF.md"
   }
 }

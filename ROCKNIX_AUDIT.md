@@ -31,7 +31,15 @@ flowchart TD
     L --> E[Early initramfs • bird-early]
     E --> F[Launcher • framebuffer and H700 evdev]
     E --> V[Check release and storage]
-    V --> S[ROCKNIX SYSTEM • systemd and udev]
+    V --> S[Reference SYSTEM • systemd and udev]
+    Sources[Pinned sources and board patches] -.-> Boot[BL31, SPL, U-Boot, Linux, early tools]
+    Sources -.-> SDK[Buildroot • birdOS compiler, libc and sysroot]
+    SDK -.-> Boot
+    SDK -.-> Base[Candidate root • systemd, Mesa, audio and connectivity]
+    SDK -.-> Apps[Source clients and 35 cores]
+    Base -.-> Trial[Isolated hardware comparisons]
+    Apps -.-> Trial
+    S -->|live kernel services and sockets| Trial
     V --> D[Writable STORAGE and DATA]
     D --> C[Card catalog and settings]
     C --> F
@@ -59,7 +67,7 @@ flowchart TD
 | Silicon and firmware | H700 ROM is fixed. Keep board-specific SPL training, TF-A and U-Boot with their source and recovery evidence. C runs one-copy live detection. Firmware and card prefix are outside ordinary app updates. |
 | Kernel and board | birdOS controls kernel build, patch selection, early input and service ordering. ROCKNIX contributes Linux configuration, board patches, DT, driver and firmware inputs. Keep module ABI, display, analog, rumble and variable RAM coverage. |
 | Early menu | Freestanding birdOS launcher owns framebuffer, direct input and a single pending selection. It works before storage or app readiness. The final supervisor owns provider teardown and recovery. |
-| Runtime | Pruned SYSTEM supplies the loader, libc, systemd, D-Bus, udev, Mesa, audio server, interpreters, scripts, assets and compatibility libraries. The isolated root tests only one client boundary. See [source and runtime](tools/retroarch/README.md). |
+| Runtime | Pruned SYSTEM supplies the loader, libc, systemd, D-Bus, udev, Mesa, audio server, interpreters, scripts, assets and compatibility libraries. The [source builds](tools/system/README.md) replace both client library sets. Service startup and boot remain separate gates. |
 | Services | Fixed workers own power keys, brightness, charge cap and volume. ROCKNIX fake suspend parks secondary CPUs. Keep USB maintenance distinct from optional PortMaster Wi-Fi. Bluetooth and HDMI remain unverified options. Do not infer disuse from offline tests. |
 | Applications | C dispatches GB and Listen only. The installed packs supply Gambatte and MPV. Full configurations also need other cores, 32-bit libraries, standalone providers, Watch, Read and native ports. Preserve one kiosk path across ports. |
 | Persistent state | Retain [STORAGE](docs/STORAGE.md), owner identity, configuration, controller mappings, [save paths and content](docs/DATA_V1.md) independently of replaceable components. Keep migration copy-based. |

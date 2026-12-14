@@ -89,17 +89,16 @@ installs and distinguish planned options from published support.
 ## Active workstreams
 
 **Start here — independent system composition and native emulation (1–2).**
-Use the [C handoff](docs/BOOT_TO_GAME_HANDOFF.md) and [source build](tools/retroarch/README.md).
-A 43-file link set reproduced the control. On C the isolated frontend,
-Gambatte and zlib built from source passed state handoff and exact return.
-The remaining 75 runtime ELFs, data and toolchain still depend on inherited
-inputs. Native layers reached the buffer proxy in 901 [881–947] ms vs
-942 [927–946] cached on the same source core, four repeats each on one
-warm boot in tmpfs. Keep the existing installed provider. MPV shared
-54 mapped paths but used kiosk and native PipeWire. Next build the
-compiler, libc and common libraries from source. Compare ABI, assets,
-plugins and defaults before migrating either provider. See the
-[ownership map](ROCKNIX_AUDIT.md) and [results](docs/BOOT_TO_GAME_HANDOFF.md#stage-1-update--isolated-composition).
+Use the [C handoff](docs/BOOT_TO_GAME_HANDOFF.md), [source recipes](tools/system/README.md)
+and [ownership map](ROCKNIX_AUDIT.md). Source-built RetroArch with
+Gambatte and MPV with bird-kiosk ran in separate roots on C. Warm GB
+selection to buffers was 884 [878–906] ms vs 1020 [999–1026] ms for
+the reference, four each. The first corrected MPV run was slower at
+1745 ms. Storage placement, settings and cache state differ. Keep the
+installed paths. All 35 core candidates loaded, with gameplay and
+persistence evidence limited to GB. Next integrate the source root with
+the service graph and writable mounts, then compare immutable workloads,
+failure handling, recovery and upgrade compatibility.
 
 | Workstream | Next decision |
 | --- | --- |

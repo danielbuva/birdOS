@@ -297,12 +297,57 @@ late USB guard, charge service and idle state. Stock counter to usable was
 2016 before and 2048 ms after, Linux apps 5320 both (one each).
 No product boot change. No power measurement or physical verification.
 
+## Source SDK and client comparison
+
+79ab5bb, e477ed7 · C/C packs1 on one warm boot with the original
+kernel and services. The first SDK build used the earlier 145-download
+base with the seatd backend rebuilt. This experiment predates the expanded
+console configuration. The installed game executable ran from tmpfs
+with the original libraries and cached settings. The new root used tmpfs,
+source-built libraries and Gambatte with a fixed KMS profile. The media
+control used the installed pack. Keep these differences explicit.
+
+| Selection or return in ms, four repeats each | Installed stack median [range] | Source clients median [range] |
+| --- | --- | --- |
+| GB selection to audio and buffers | 1020 [999–1026] | 884 [878–906] |
+| GB exit request to menu marker | 492 [489–499] | 499 [489–552] |
+| Listen to advancing playback position and running PCM | 1067 [1049–1082] | 1000 [981–1745] |
+| Listen exit request to menu marker | 555 [552–558] | 496 [462–502] |
+
+The GB crossover used ABBA BAAB after setup. Selection to buffers on
+the first reference launch with computed settings took 2916 ms. Mesa
+could not cache shaders without account lookup. A first cache fill took
+1159 ms, a hit 898, removing passwd and group 1151 and restoring passwd
+alone 890. HOME by itself was insufficient. Median frontend RSS after
+buffers was 65,424 vs 50,162 KiB. The source process mapped 70 executable
+files, 13 beyond the recursive loader graph. Verified evdev, running
+PCM, state reload, frame logs, state write and exact return on repeats.
+Two separate disposable catalogue replacements intentionally returned
+home and tripped the unchanged-selection assertion. The original identity
+returned on restoration.
+
+Listen used a generated silent 45 s stereo WAV. Initial control took
+2450 ms. An early build reached playback in 992 ms but failed all Lua
+scripts. Forcing LuaJIT headers fixed the ABI mismatch. Keep the first
+corrected start at 1745 ms in the four trials. All four resumed, paused,
+sought five seconds and returned exactly. Median MPV RSS was 38,216 vs
+30,174 KiB and kiosk 28,930 vs 23,878 KiB. Do not sum RSS as private
+memory. The source pair mapped 89 distinct executable files including
+18 shared. The observer did not measure audible or visible onset, PSS,
+power or storage latency. The return tail and slow first resume need
+new matched samples before any promotion.
+
+Removed the temporary mounts and generated track resume records. All 22
+tracked ROM, save, state and configuration file digests matched. After
+software reboot the original prefix, USB guard and charge service matched.
+The warm counter to usable menu was 2059 ms, storage 2516 ms and app
+readiness 7083 ms (n=1, reference only).
+
 ## Next session
 
-1. Continue [Stage 1](../ROADMAP.md#engineering-stages) with a source
-   toolchain, libc and shared provider dependencies. Compare the declared
-   root against MPV and the C manifest. Preserve licensing, development
-   headers, ABI and loadable modules. Keep the compatibility route intact.
+1. Integrate the source-built services, firmware, console assets and
+   writable paths with the [source recipes](../tools/system/README.md).
+   Keep the reference and compare feature coverage before migration.
 2. Verify real controller remapping and preference migration, save
    overrides, SRAM changes, queued and cancelled launches, first uses,
    sustained cadence, wake and return on matched boots. Measure a
