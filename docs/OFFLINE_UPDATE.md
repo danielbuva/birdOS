@@ -369,12 +369,20 @@ pre-damage inventory.
 Reader reversion stops before and after rename. After retirement the
 test damages SYSTEM and removes the kernel and selector. Four more stops
 exercise restoration during SYSTEM copy, after its rename and during
-kernel and selector copies. Six pairs passed all 18 stops each. They
-covered full ↔ slab, packs1 ↔ slab and full ↔ lid1 on the control
-and the size fixture on all three wider loaders.
-The restored inventories included
-the settings fixture, save and Favorites. Process exit leaves filesystem
-caches intact.
+kernel and selector copies. Eight pairs passed all 18 stops each.
+They covered full ↔ slab, packs1 ↔ slab and full ↔ lid1, lid2 and
+lid3 on the control and the size fixture on all three wider loaders.
+The restored inventories included the settings fixture, save and
+Favorites. Process exit leaves filesystem caches intact.
+
+The lid3 pair also passed those stops again after private HTTPS
+delivery of the trial and local ZIP import of the return. With the
+previous pair retired on copies, each transport restored full from
+an external signed receipt after another root rotation, a torn
+selector, missing kernel and damaged SYSTEM. The original inventory
+matched, including STORAGE, game, save, state, Favorites, battery
+policy, save profile and custom labels. These were disposable keys
+and local assets. No public repository or on-device OTA was used.
 
 A separate Linux 6.12.76 ARM64 guest used a read-only tools disk and
 signed packs1 and slab inputs. Each run started with private copies

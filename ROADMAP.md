@@ -3807,8 +3807,9 @@ kept eight-byte alignment and passed all three guest maps. Stage
 intervals in bird-bench still need an instrumented hardware trial.
 These Linux CPU times cannot establish a boot gain. The
 [signed interruption tests](docs/OFFLINE_UPDATE.md#two-kernel-builds-on-layout-a)
-passed 108 worker exits across six signed pairs, including 24 during
-selector repair, 12 during reversion and 24 during accepted OS repair.
+passed 144 worker exits across eight signed pairs, including 32 during
+selector repair, 16 during reversion and 32 during accepted OS repair.
+The final pair passed all 18 again after private HTTPS and ZIP delivery.
 Actual power loss and physical selector repair remain open.
 
 The current kernel used about 382.2M guest decoder instructions on
@@ -3924,30 +3925,47 @@ while discharging above the charge cap. Its 900 s timer fits the
 shutdown. The original caller was not logged. This does not explain
 the earlier B/C restart.
 
-Signed lid1 (92d4155e) lets that early suspend use a verified RAM
-copy of the enabled policy. Selecting the helper took 29.83 vs
-10.27 ms in an isolated one-core shell check (20 each, 480 MHz).
-It runs after the menu on suspend only.
-Five warm lid1 boots then five restored
-full boots with both trees, all valid. Counter to usable medians
-1973.52 (1972.45–1979.22) vs 1972.60 (1967.92–1973.42) ms. Linux
-input 203 vs 202, usable 204 both, storage 663 vs 667, applications
-5250 vs 5280. No speed claim. Every trial used the protected helper.
-The fifth retained the same boot ID, closed lid, blank panel and
-70% policy through two checks past expiry at 967 and 1004 s. Software
-wake restored raw 250 in 620 ms and resuspend worked. The expired
-helper exited after the old flag cleared. Signed return, acceptance
-and cleanup left only full (fc7b9924) with verified prefix, input,
-user files and USB protection for this session. The original OS
-still has the early timeout gap on future boots. Darwin passed 108
-host tests and 12 focused checks, no skips.
+Signed lid1 (92d4155e) used the verified USB policy during early
+suspend. Five warm boots and five controls passed. The last trial
+retained its boot ID, closed lid, blank panel and 70% policy at 967
+and 1004 s. Both versions blocked in pactl before grabbing input.
+One control missed /var/run/lid-closed.flag during tmpfiles setup.
 
-Check the early suspend transaction separately. On both builds
-`pactl set-sink-mute` was still running at 18 s and timed out near
-34.7 s before blanking. One control could not create
-`/var/run/lid-closed.flag` at 2.12 s around tmpfiles setup. Recheck
-early open/close, mute and input ownership before moving CPU parking
-earlier as it could delay application readiness.
+On B/B, lid2 moved flags to /run, grabbed input and blanked before
+waiting for real audio. Deferring the client's randomness wait moved
+kernel readiness from 4552 to 5132 ms and apps from 5270 to 5660
+(five warm boots each). Lid3 (d179a403) overlapped that wait with
+blanking, targeted the user Pulse socket and bounded mute/unmute.
+Wake cancels the pending suspend. Keep the original late provider.
+
+Closed lid, same full OS, both trees present, warm bird-bench --clock.
+Medians in ms from Linux unless specified. The last input grab is
+the start time of the last evtest child, a proxy adjacent to blanking.
+
+| Milestone | Restored full (5) | Signed lid3 (20) |
+|---|---:|---:|
+| ARM counter to usable | 1972.45 | 1973.73 |
+| Input / usable / storage | 203 / 204 / 662 | 202 / 204 / 657 |
+| Kernel randomness / applications | 4559 / 5290 | 4545 / 5300 |
+| Volume applied | 5920 | 6095 |
+| Last input grab (s) | 34.66 (34.56–34.78) | 2.36 (2.34–2.39) |
+| Start of shutdown delay (s) | 34.96 | 6.45 |
+
+All controls timed out in pactl. All trials had three grabs, mute,
+panel off, one CPU online and a protected timer. Software wake
+restored level 250 in 620 ms and resuspend worked. Isolated provider
+checks covered wake during the wait and mute. With the same empty
+hwdb override and five cache hits each, applications reached 3740
+on both and volume 4290 vs 4470. Keep the later volume marker as a
+cost to check at first audible output. No menu speed claim. Retain
+boot 13 at 3393.75 ms counter to usable. Its counter offset was
+3188.75 vs 1769.86 median with a 5.5 µs sample window. Linux reached
+usable at 205, SD partitions at 243.23 and FAT check took 131.55.
+Investigate the pre-Linux interval with stage ticks. The restored
+full build retains its original early suspend behavior. Changing
+the canonical control-path check requires a new verified release
+before deriving dev-current. Darwin passed 108 host tests and 12
+focused checks after integration, no skips.
 
 **Review before provisioning users**
 
