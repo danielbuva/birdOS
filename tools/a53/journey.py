@@ -246,7 +246,25 @@ def pacing(trace, launch):
 
 
 def runtime(inventory, launch):
-    """Compare one isolated process's executable mappings to its declared ELF graph."""
+    """Compare executable mappings in a shared isolated root with the declared ELF graph."""
+    if not isinstance(launch, list):
+        return _process(inventory, launch)[0]
+    if not launch or any(row["root"] != launch[0]["root"] for row in launch):
+        raise ValueError("need contemporaneous processes from one root")
+    files = inventory["files"]
+    reports, seen, shared = [], set(), set()
+    for row in launch:
+        report, mapped = _process(inventory, row)
+        reports.append(report)
+        shared.update(seen & mapped)
+        seen.update(mapped)
+    total = sum(files[name]["size"] for name in seen)
+    return dict(processes=reports, mapped=len(seen), mapped_file_bytes=total,
+                shared=sorted(shared), unobserved=sorted(inventory["needed"].keys() - seen),
+                double_counted_bytes=sum(r["mapped_file_bytes"] for r in reports) - total)
+
+
+def _process(inventory, launch):
     root, exe, maps = launch["root"], launch["exe"], launch["maps"]
     if (not isinstance(root, str) or not root.startswith("/") or root.endswith("/")
             or ".." in Path(root).parts or str(Path(root)) != root
@@ -277,7 +295,7 @@ def runtime(inventory, launch):
                 mapped=len(mapped), outside_link_graph=sorted(extra),
                 unobserved=sorted(edges.keys() - mapped),
                 mapped_file_bytes=sum(files[path]["size"] for path in mapped),
-                outside_link_file_bytes=sum(files[path]["size"] for path in extra))
+                outside_link_file_bytes=sum(files[path]["size"] for path in extra)), mapped
 
 
 def core_report(trace):

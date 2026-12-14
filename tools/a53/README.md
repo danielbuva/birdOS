@@ -326,7 +326,11 @@ does not identify emulated content, audio delivery or response to a button.
 
 A direct library list misses modules loaded by the core, graphics and audio
 drivers. Use the [runtime inventory](../retroarch/README.md) with one
-private process snapshot after startup.
+private process snapshot after startup or an array of concurrent snapshots
+from the same isolated root (for example MPV and bird-kiosk). The latter
+also reports the union and which paths contribute to more than one process.
+Capture them in the same session and verify the files against the inventory
+first. Path identity alone cannot detect a replacement between samples.
 
 ```sh
 python3 -B tools/a53/tune.py runtime --trace root.json --launches session.json

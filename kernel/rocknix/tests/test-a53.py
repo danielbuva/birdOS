@@ -159,6 +159,16 @@ class Journey(unittest.TestCase):
         self.assertEqual((result["linked"], result["mapped_file_bytes"]), (3, 68))
         self.assertEqual(result["unobserved"], ["optional"])
         self.assertEqual(result["outside_link_graph"], ["core"])
+        helper = dict(row, exe="/lab/optional", maps=paths[1:3] + ["/lab/optional"])
+        combined = journey.runtime(inv, [row, helper])
+        self.assertEqual(combined["shared"], ["lib/a", "lib/b"])
+        self.assertEqual(combined["mapped_file_bytes"], 85)
+        self.assertEqual(combined["double_counted_bytes"], 34)
+        self.assertEqual(combined["unobserved"], [])
+        self.assertEqual(combined["processes"][0], result)
+        for bad in ([], [row, dict(helper, root="/elsewhere")], [row, dict(helper, maps=paths)]):
+            with self.assertRaises(ValueError):
+                journey.runtime(inv, bad)
         for bad in (paths[1:], paths + ["/lib/b"], paths + [paths[0]],
                     paths + ["/lab/unexpected"], paths[:2], paths + ["/lab2/core"]):
             with self.assertRaises(ValueError):
