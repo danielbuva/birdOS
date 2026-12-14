@@ -180,5 +180,17 @@
     "recipe": "tools/system/build.sh system-full, languages=all. sha256sum l10n/*/koreader.lj in C locale, then sha256sum of the 53 lines including vi_VN. Target LuaJIT 2.1.1744318430, sd dump.",
     "scope": "C/C KOReader locale startup and two page engines, temporary RAM root. Rebuild with reader, VM and translations.",
     "evidence": "tools/a53/README.md#prepared-language-catalogs"
+  },
+  "early-suspend-source": {
+    "sha256": "d8e946172d0a3d6d087216f708bface178111e539e8708fb196e1a6b76a0b5a4",
+    "recipe": "tools/system/console.sh render_early_suspend on pinned stock. Paired USB-guarded output 9d648e8adec3532d189a1dcdbc0e6b2b2b24e812e8322534b857002c436e8f02.",
+    "scope": "C/C 480 MHz, RAM, selection only. Retain runtime fallback and repeat on provider, shell, boot timing or storage changes.",
+    "evidence": "docs/BOOT_TO_GAME_HANDOFF.md#startup-suspend-provider"
+  },
+  "ppsspp-native": {
+    "sha256": "09e4c65b251d8af0127495561616a78bcc1959295c2523bb212f02c3ee91eda2",
+    "recipe": "tools/system/build.sh native-apps, GCC 14.4, PPSSPPSDL with the provider prefix map, target strip",
+    "scope": "Offline binary comparison to full. No timing decision. Recheck both builds when changing toolchains, directories, flags or providers.",
+    "evidence": "tools/system/README.md#native-applications-without-compatibility-imports"
   }
 }

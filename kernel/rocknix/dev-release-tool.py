@@ -311,7 +311,7 @@ HOST_ONLY_SOURCE_TESTS: dict[str, tuple[str, ...]] = {
     )},
     **{f"tools/a53/{name}": ("test-a53.py",) for name in (
         "bluez-probe.c", "core-check.sh", "core-probe.c", "copy-loop.c", "device.py", "journey.py", "layout.py", "pipeline.py", "profiles.json", "render.c",
-        "pad-probe.c", "retroarch-probe.c", "tune.py",
+        "pad-probe.c", "replay-fixtures.py", "retroarch-probe.c", "tune.py",
     )},
     "bird-initcall-profile.py": ("test-bird-initcall-profile.py",),
     "bird-nav-latency.py": ("test-bird-nav-latency.py",),
