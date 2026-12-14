@@ -350,3 +350,27 @@ require no initial mount, failure on missing and damaged packs, reuse
 of Gambatte through the cores overlay, denial of unselected Watch even
 with shared MPV and successful MPV playback to null outputs. Keep the
 reference split digest and signing policy separate.
+
+### Source update and reader repair
+
+After system-full, system-packs, firmware and early, run
+`tools/system/build.sh update-test` with the panel default. The tool
+specializes both launchers for layout A and an empty embedded catalog,
+removes the developer writer, checks the runemu save wrapper against
+the pinned script source and binds exact pack routes to the content runner.
+
+The test uses an ephemeral key and private schema, with a separate verifier
+instance restricted to the pinned kernel, panel tree and the two local
+root digests. The reference updater must reject this contract. No loader,
+card, persistent key, deployed selection or release configuration changes.
+A valid signature does not establish supply-chain trust in the initial
+local build. Both sides must already be trusted lab outputs.
+
+Rehearse full to GB and Listen on ordinary temporary directories. Reject
+tampered inventory. Interrupt at first file, runtime, boot, verification
+and activation. Revert, retry, restore a damaged pack, repair a missing
+selector and run the restored target through FAT to service and pack
+checks before simulated acceptance. Preserve a save-profile sentinel
+and the entire original seed. This checks software restart behavior only.
+Physical FAT/exFAT persistence, key management, actual loader compatibility,
+state migration and external repair remain separate gates.

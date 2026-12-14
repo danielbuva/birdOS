@@ -24,7 +24,7 @@ export BIRD_SOURCE_DIR
 BIRD_SOURCE_DIR=$(mktemp -d)
 trap 'rm -rf "$BIRD_SOURCE_DIR"' EXIT
 echo partial >"$BIRD_SOURCE_DIR/buildroot.tar.xz"
-for mode in check base apps clients system system-test system-packs system-packs-test boot-test armhf apps-armhf system-multilib system-multilib-test reader providers system-full system-full-test; do
+for mode in check base apps clients system system-test system-packs system-packs-test update-test boot-test armhf apps-armhf system-multilib system-multilib-test reader providers system-full system-full-test; do
     if "$dir/build.sh" "$mode" >"$BIRD_SOURCE_DIR/log" 2>&1; then exit 1; fi
     grep -q 'buildroot.tar.xz: FAILED' "$BIRD_SOURCE_DIR/log"
 done
@@ -118,6 +118,10 @@ for options in (["hdmi"], ["sys-unknown"]):
     except ValueError:
         continue
     raise AssertionError(options)
+import sys
+sys.path.insert(0, str(root))
+updates = runpy.run_path(str(root / "updates.py"))
+assert updates["KERNEL"] not in {row[0] for row in updates["offline"].PAIRINGS}
 fixture = runpy.run_path(str(root / "card.py"))
 import tempfile
 from unittest.mock import patch

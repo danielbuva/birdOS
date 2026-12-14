@@ -13,6 +13,7 @@ case "$cmd" in
         if [[ $# = 2 && -f "$2/deploy-manifest.tsv" ]]; then
             fixture=$(cd "$2" && pwd)
         elif [[ $# != 1 ]]; then exit 2; fi ;;
+    update-test) [[ $# = 1 && ${BIRD_HDMI:-off} = off ]] || exit 2 ;;
     select-packs) [[ $# -ge 2 ]] || exit 2 ;;
     cores|fetch-cores)
         for core in "${@:2}"; do
@@ -26,8 +27,8 @@ case "$cmd" in
     fetch-armhf|armhf|apps-armhf) volume=$volume-armhf ;;
     providers|reader|select-packs) ;;
     fetch-boot) mkdir -p "$inputs/boot" ;;
-    check|base|apps|clients|system|system-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|cores|kernel|firmware|early|boot-test) ;;
-    *) echo "usage: build.sh fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-providers|providers|fetch-reader|reader|apps|clients|system|system-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|boot-test [FIXTURE]" >&2; exit 2 ;;
+    check|base|apps|clients|system|system-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|cores|kernel|firmware|early|update-test|boot-test) ;;
+    *) echo "usage: build.sh fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-providers|providers|fetch-reader|reader|apps|clients|system|system-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|update-test|boot-test [FIXTURE]" >&2; exit 2 ;;
 esac
 cd "$inputs"
 archive() {
@@ -63,7 +64,7 @@ case $cmd in
         if [[ $cmd = fetch-reader ]]; then exit 0; fi ;;
 esac
 case "$cmd" in
-    fetch-boot|kernel|firmware|early|boot-test|system|system-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test)
+    fetch-boot|kernel|firmware|early|update-test|boot-test|system|system-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test)
         while read -r hash file url; do archive "$hash" "boot/$file" "$url"; done <"$here/boot.sources"
         if [[ $cmd != system && $cmd != system-full && $cmd != system-packs && $cmd != system-multilib ]]; then image=bird-source-boot:2025.02.20; fi
         if [[ $cmd = fetch-boot ]]; then
@@ -113,7 +114,7 @@ if [[ $cmd = system*-test ]]; then
     python3 -B "${check[@]}" "$guest" --overrides
     exit 0
 fi
-if [[ $cmd = boot-test ]]; then
+if [[ $cmd = boot-test || $cmd = update-test ]]; then
     guest=$(mktemp -d)
     trap 'rm -rf "$guest"' EXIT
     docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
@@ -134,6 +135,13 @@ if [[ $cmd = boot-test ]]; then
     [[ -n $release ]] || exit 1
     BIRD_RELEASE_ID="$release" sh "$repo/kernel/rocknix/build-stock-root-early-initramfs.sh" --source-overlay "$guest"
     if [[ $# = 1 ]]; then python3 -B "$here/card.py" "$guest" "${BIRD_HDMI:-off}"; fi
+    if [[ $cmd = update-test ]]; then
+        docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
+            "$image" tar cf - -C /work console-full/rocknix/sources/scripts/runemu.sh \
+            console-packs/SYSTEM console-packs/lab | tar xf - -C "$guest"
+        python3 -B "$here/updates.py" "$guest"
+        exit 0
+    fi
     for ram in 512 1024 2048; do
         python3 -B "$here/check-boot.py" "$guest" "$fixture" --system "$guest" --ram "$ram"
     done

@@ -257,18 +257,27 @@ exec "$B" switch_root /sysroot /usr/lib/systemd/systemd
 """
 
 
-def handoff_initrd(boot):
+def handoff_initrd(boot, packs=False):
     recipe = runpy.run_path(str(Path(__file__).with_name("check-boot.py")))
-    release, overlay = recipe["release_overlay"](boot, boot / "fixture", handoff=(PREPARE, ENTER))
-    if release != "source-test":
+    prepare = PREPARE
+    if packs:
+        prepare = prepare.replace(b"source-test", b"v6.23-source").replace(
+            b"MUOS/runtime/ROCKNIX-STORAGE", b"Bird/runtime/storage.ext4")
+    release, overlay = recipe["release_overlay"](boot, boot / "fixture", handoff=(prepare, ENTER))
+    if release != ("v6.23-source" if packs else "source-test"):
         raise ValueError("only the private source fixture can enter this guest")
-    root = boot / "console-full"
+    root = boot / ("console-packs" if packs else "console-full")
     base = (boot / "early/base.cpio.gz").read_bytes()
     buf = bytearray(base + bytes(-len(base) % 512) + overlay)
     buf.extend(record("check.service", UNIT.replace(b"/flash/bird/check", b"/run/bird/check")))
-    buf.extend(record("check", CHECK.replace(b"/flash/bird/probe.lua", b"/run/bird/probe.lua")
-                      .replace(b"/flash/bird/test.y4m", b"/run/bird/test.y4m"), 0o100755))
+    probe = CHECK.replace(b"/flash/bird/probe.lua", b"/run/bird/probe.lua").replace(
+        b"/flash/bird/test.y4m", b"/run/bird/test.y4m")
     buf.extend(record("media-check", mode=0o40755))
+    if packs:
+        add_selection(boot, buf, "media-check")
+        probe = probe.replace(b"/flash/bird/route.sh", b"/run/bird/route.sh").replace(
+            b"/flash/bird/*.birdpack", b"/run/bird/*.birdpack")
+    buf.extend(record("check", probe, 0o100755))
     media_probe(buf, "media-check")
     buf.extend(record("noop", b"#!/bin/sh\nexit 0\n", 0o100755))
     buf.extend(record("STORAGE.gz", gzip.compress((root / "STORAGE").read_bytes(), compresslevel=1, mtime=0)))
@@ -276,6 +285,13 @@ def handoff_initrd(boot):
     buf.extend(record("TRAILER!!!"))
     buf.extend(bytes(-len(buf) % 512))
     return buf
+
+
+def add_selection(boot, buf, directory):
+    buf.extend(record(directory + "/route.sh", (boot / "route.sh").read_bytes()))
+    for pack in ("core-gambatte", "mpv"):
+        leaf = pack + ".birdpack"
+        buf.extend(record(directory + "/" + leaf, (boot / "selection/packs" / leaf).read_bytes()))
 
 
 def media_probe(buf, directory):
@@ -303,10 +319,7 @@ def initrd(boot, overrides, providers=False, multilib=False, packs=False):
     buf.extend(record("check.service", UNIT))
     buf.extend(record("bird/check", CHECK, 0o100755))
     if packs:
-        buf.extend(record("bird/route.sh", (boot / "route.sh").read_bytes()))
-        for pack in ("core-gambatte", "mpv"):
-            leaf = pack + ".birdpack"
-            buf.extend(record("bird/" + leaf, (boot / "selection/packs" / leaf).read_bytes()))
+        add_selection(boot, buf, "bird")
     if multilib:
         buf.extend(record("bird/probe32", (boot / "probe32").read_bytes(), 0o100755))
     if providers:
@@ -334,13 +347,14 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.packs and (args.providers or args.multilib):
         parser.error("packs require the split source image")
-    if args.handoff and (args.overrides or args.providers or args.multilib or args.packs):
+    if args.handoff and (args.overrides or args.providers or args.multilib):
         parser.error("handoff requires the complete source fixture only")
     with tempfile.TemporaryDirectory() as folder:
         archive = Path(folder) / "test-initrd"
         if args.handoff:
-            archive.write_bytes(handoff_initrd(args.boot))
-            append = "rdinit=/bird-check boot=LABEL=BIRD disk=FILE=BIRD-STORAGE quiet bird_release=source-test"
+            archive.write_bytes(handoff_initrd(args.boot, args.packs))
+            append = "rdinit=/bird-check boot=LABEL=BIRD disk=FILE=BIRD-STORAGE quiet bird_release=" + (
+                "v6.23-source" if args.packs else "source-test")
         else:
             archive.write_bytes(initrd(args.boot, args.overrides, args.providers, args.multilib, args.packs))
             append = "rdinit=/init"

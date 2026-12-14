@@ -152,6 +152,7 @@ printf '%s\n' 'menu_driver = "rgui"' 'savestate_directory = "old"' >"$RETROARCH_
     with patch("payload.RUNEMU_SHA", digest(source)):
         profile_wrapper(card, rows, source)
     wrapper = card/"bird/runemu-profile.sh"
+    assert wrapper.stat().st_mode & 0o777 == int(rows[0][2], 8) == 0o755
     assert rows[0][-1] == digest(wrapper) and 'rm ${ROMNAME}' not in wrapper.read_text()
     wrapper.write_text(wrapper.read_text().replace("RAD_DATA=/storage", "RAD_DATA=$BIRD_RETROARCH_ROOT/storage"))
     data = root/"storage/bird-data"

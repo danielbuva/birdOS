@@ -50,6 +50,7 @@ def profile_wrapper(card, rows, source=TREE/"usr/bin/runemu.sh"):
     if wrapper.exists():
         raise ValueError("duplicate profile wrapper")
     shutil.copyfile(source, wrapper)
+    wrapper.chmod(0o755)
     # The local bash 3 syntax checker predates the combined append operator.
     change(wrapper, '&>>${OUTPUT_LOG}', '>>"$OUTPUT_LOG" 2>&1', 2)
     # The vendor wrapper discards adjacent NVRAM on one platform.
@@ -134,24 +135,12 @@ def prepare(build, system, seed, work, parts, *, alternate=False, providers=None
     if providers is not None:
         if "SYSTEM" in parts or "ROOTFS" in parts:
             raise ValueError("provider trial requires layout A")
-        from offline import inventory, SYSTEM
+        from offline import SYSTEM
         split = providers/"SYSTEM"
         if split.is_symlink() or digest(split) != components.SPLIT_SHA:
             raise ValueError("unverified split SYSTEM")
         selection = providers/"selection"
-        items = inventory(selection)
-        plan = json.loads((selection/"components.json").read_bytes())
-        options, packs = components.resolve(plan["options"])
-        if (plan != dict(schema=1, release=release, options=options, packs=packs)
-                or set(items) != {"components.json", *(f"packs/{p}.birdpack" for p in packs)}):
-            raise ValueError("incorrect provider selection")
-        route = components.render(release, options,
-                                  {p:items[f"packs/{p}.birdpack"][1] for p in packs})
-        runner = card/"bird/run-content.sh"
-        change(runner, "run_selected() {", route+"\nrun_selected() {")
-        change(runner, "&& start_display_and_services; then",
-               "&& bird_prepare_provider && start_display_and_services; then")
-        run("bash", "-n", runner)
+        bind_routes(card, selection, release)
         for row in rows:
             if row[:2] == ["input", SYSTEM]:
                 row[3:] = [str(split.stat().st_size), components.SPLIT_SHA,
@@ -160,6 +149,37 @@ def prepare(build, system, seed, work, parts, *, alternate=False, providers=None
     overlay.mkdir()
     gz = card/"bird-initramfs.cpio.gz"
     run("cpio", "-idm", cwd=overlay, input=subprocess.check_output(["gzip", "-dc", gz]))
+    finalize_layout(work, card, rows, parts, gz.stat().st_size, alternate=alternate)
+    (boot/"bird").mkdir()
+    for name in ("mount-storage.sh", "SYSTEM"):
+        (boot/name).touch()
+    shutil.copytree(card/"extlinux", boot/"extlinux")
+    loader = work/"uboot.bin"
+    run(sys.executable, ROOT/"kernel/uboot-fast/build-one-copy.py",
+        ROOT/"kernel/work/bird-fixed-xor-pair/fixed-xor-pair.bin", card/"KERNEL", loader)
+    return release
+
+
+def bind_routes(card, selection, release):
+    from offline import inventory
+    items = inventory(selection)
+    plan = json.loads((selection/"components.json").read_bytes())
+    options, packs = components.resolve(plan["options"])
+    if (plan != dict(schema=1, release=release, options=options, packs=packs)
+            or set(items) != {"components.json", *(f"packs/{p}.birdpack" for p in packs)}):
+        raise ValueError("incorrect provider selection")
+    route = components.render(release, options,
+                              {p:items[f"packs/{p}.birdpack"][1] for p in packs})
+    runner = card/"bird/run-content.sh"
+    change(runner, "run_selected() {", route+"\nrun_selected() {")
+    change(runner, "&& start_display_and_services; then",
+           "&& bird_prepare_provider && start_display_and_services; then")
+    run("bash", "-n", runner)
+
+
+def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""):
+    """Specialize both launchers and the verified hooks. Never touch a loader."""
+    overlay = work/"overlay"
     hook, mount = card/"post-flash.sh", card/"mount-storage.sh"
     device = "/dev/mmcblk0p" + str(parts["DATA"].index)
     contract = card/"bird/bird-device-contract.tsv"
@@ -203,9 +223,13 @@ def prepare(build, system, seed, work, parts, *, alternate=False, providers=None
         run("bash", "-n", path)
     archive = work/"overlay.cpio"
     pack_overlay(overlay, archive)
-    with gz.open("wb") as out:
+    gz = card/"bird-initramfs.cpio.gz"
+    with gz.open("wb", buffering=0) as out:
+        if base:
+            out.write(base)
+            out.write(bytes(-len(base) % 512))
         run("gzip", "-n", "-9", "-c", archive, stdout=out)
-    if gz.stat().st_size > (build/"card"/gz.name).stat().st_size:
+    if gz.stat().st_size > limit:
         raise ValueError("overlay grew past original")
     for row in rows:
         if row[0] == "file":
@@ -216,11 +240,3 @@ def prepare(build, system, seed, work, parts, *, alternate=False, providers=None
     manifest = card/"deploy-manifest.tsv"
     manifest.write_text("".join("\t".join(r)+"\n" for r in rows))
     (card/".complete").write_text(digest(manifest)+"\n")
-    (boot/"bird").mkdir()
-    for name in ("mount-storage.sh", "SYSTEM"):
-        (boot/name).touch()
-    shutil.copytree(card/"extlinux", boot/"extlinux")
-    loader = work/"uboot.bin"
-    run(sys.executable, ROOT/"kernel/uboot-fast/build-one-copy.py",
-        ROOT/"kernel/work/bird-fixed-xor-pair/fixed-xor-pair.bin", card/"KERNEL", loader)
-    return release
