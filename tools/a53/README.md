@@ -431,3 +431,30 @@ Hits 143.699 [139.244–151.510] to 144.607 [137.929–150.647] ms. No hit
 claim. Earlier candidate hit reached 292.871 ms and its duplicate scaling
 keys changed order. Keep that counterexample. Recheck real boot-to-content
 and persistence on matched immutable roots before promotion.
+
+### Controller lookup
+
+C/C closed, CPU0 480 MHz. First isolate
+input_autoconfigure_scan_config_files_external with the real udev
+identity, physical path and standard directory in RAM. Measure with
+CLOCK_MONOTONIC and getrusage around just the call. Six ABBA BAAB
+groups, 24 each. Full scoring took 172.991 [172.484–174.237] ms and
+37 median minor faults. The direct check took 0.858 [0.780–1.222] ms
+and 14. No major faults. All returned H700 Gamepad.cfg. Both selected
+a synthetic physical override when present.
+
+Then run the same source frontend in both arms under a private mount
+namespace with copied Test.gb, Gambatte, real udev, null video, ALSA
+null, RGUI, autosave and autoload. Mount the complete 517 profiles
+under /tmp/joypads with a tmpfs-backed /storage/joypads upper. Use
+a hidden .keep in the upper for A to force full scoring and remove
+it for B. Time the chroot subprocess through --max-frames=60 and
+exit. Require successful load, save, port 1, synchronous audio, no
+errors and one H700 open per run. Count IN_OPEN on the merged
+directory including its own open. Three warm ABBA BAAB groups, 12
+per arm, 518 → 1 opens, 919.777 [902.192–946.262] → 694.242
+[665.920–731.252] ms. Peak RSS medians 26068 → 26038 KiB overlap.
+No major faults. The disabled and null audio driver pilots emitted
+errors. Only ALSA null satisfied the audio check. This measures a
+headless process lifetime. Do not add it to the lookup result or
+predict KMS, physical input, battery use or concurrent startup from it.

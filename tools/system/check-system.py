@@ -174,6 +174,9 @@ if [ -e /flash/bird/route.sh ]; then
 fi
 test -s /tmp/cores/gambatte_libretro.so
 test -s '/tmp/joypads/H700 Gamepad.cfg'
+test "$(find /tmp/joypads -name '*.cfg' | wc -l)" -eq 517
+test -d /tmp/overlays/keyboards
+test -d /tmp/assets/ozone
 for unit in sshd NetworkManager iwd systemd-logind; do
     if systemctl -q is-active "$unit"; then exit 1; fi
 done
@@ -401,7 +404,10 @@ if __name__ == "__main__":
                 "v6.23-source" if args.packs else "source-test")
         else:
             archive.write_bytes(initrd(args.boot, args.overrides, args.providers, args.multilib, args.packs))
-            append = "rdinit=/init"
+            # This fixture carries the whole SquashFS in its cpio. With the
+            # initrd still reserved, default tmpfs truncated the multilib
+            # image at unpack time. Only the test transport needs ramfs.
+            append = "rdinit=/init rootfstype=ramfs"
         cmd = ["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
                "-m", "2048" if args.handoff else "1024", "-smp", "2", "-nodefaults", "-nographic", "-serial", "stdio",
                "-nic", "none", "-kernel", str(args.boot / "linux/Image"), "-initrd", str(archive),

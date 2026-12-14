@@ -193,6 +193,7 @@ mkdir -p usr/share/{libretro-database,retroarch-overlays,common-shaders,glsl-sha
 mkdir -p usr/share/libretro
 cp -a --no-preserve=ownership "$ra/sounds" usr/share/libretro/
 cp -a --no-preserve=ownership /work/apps/root/usr/. usr/
+bash /recipe/assets.sh "$vendor"
 for core in /work/cores/core-*; do cp -a --no-preserve=ownership "$core/usr/." usr/; done
 test "$(find usr/lib/libretro -name '*_libretro.so' | wc -l)" = "$(awk '$4=="."{n++} END{print n}' /recipe/cores.lock)"
 for file in usr/bin/{retroarch,mpv,bird-kiosk,evtest,nm-online,iwctl,pactl,wpctl} \

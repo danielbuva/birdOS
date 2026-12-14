@@ -1,0 +1,62 @@
+--- a/tasks/task_autodetect.c
++++ b/tasks/task_autodetect.c
+@@ -20,4 +20,6 @@
+ #include <stdlib.h>
+ #include <ctype.h>
++#include <dirent.h>
++#include <errno.h>
+
+ #include <compat/strl.h>
+@@ -253,4 +255,32 @@
+ }
+
++/* birdOS mounts its reviewed profiles below the user's joypad directory.
++ * Never skip scoring if there can be another user-defined match. */
++static bool bird_internal_pad(const autoconfig_handle_t *handle)
++{
++   struct dirent *entry;
++   DIR *upper;
++   int error;
++   if (!handle->dir_autoconfig ||
++       strcmp(handle->dir_autoconfig, "/tmp/joypads") ||
++       handle->device_info.vid != 0x484b || handle->device_info.pid != 0x14df ||
++       strcmp(handle->device_info.name, "H700 Gamepad"))
++      return false;
++
++   upper = opendir("/storage/joypads");
++   if (!upper)
++      return false;
++   errno = 0;
++   while ((entry = readdir(upper)))
++      if (strcmp(entry->d_name, ".") && strcmp(entry->d_name, ".."))
++      {
++         closedir(upper);
++         return false;
++      }
++   error = errno;
++   closedir(upper);
++   return error == 0;
++}
++
+ /* Attempts to find an 'external' autoconfig file
+  * (in the autoconfig directory) matching the connected
+@@ -268,4 +298,19 @@
+    unsigned num_dirs = 0;
+    unsigned d;
++
++   if (bird_internal_pad(autoconfig_handle))
++   {
++      config_file_t *pad = config_file_new_from_path_to_string(
++            "/tmp/joypads/H700 Gamepad.cfg");
++      if (pad)
++      {
++         if (input_autoconfigure_get_config_file_affinity(autoconfig_handle, pad) == 50)
++         {
++            input_autoconfigure_set_config_file(autoconfig_handle, pad, 0);
++            return true;
++         }
++         config_file_free(pad);
++      }
++   }
+
+    if (     (dir_autoconfig && *dir_autoconfig)

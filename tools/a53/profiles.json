@@ -90,5 +90,11 @@
     "recipe": "tools/system/console.sh, source setsettings.sh, indexed profile 4c52e1e7 and fixed model 445008e9",
     "scope": "C/C GB setup only, CPU0 480 MHz, blank 4, RAM and no frontend or global sync. No game or boot decision.",
     "evidence": "df7c5b4, tools/a53/README.md"
+  },
+  "h700-pad-source": {
+    "sha256": "7a2d7122d08d43e917497ca5f2bb05be784941f6d198051e300ed30a7088dc6c",
+    "recipe": "tools/system/apps.sh with h700-pad.patch, 149-archive SDK, Gambatte 3fb00ad3, standard overlay with all 517 profiles",
+    "scope": "C/C CPU0 480 MHz, tmpfs, udev, null video and ALSA null. Compare full scoring via .keep to empty upper. No physical timing decision.",
+    "evidence": "tools/a53/README.md#controller-lookup"
   }
 }

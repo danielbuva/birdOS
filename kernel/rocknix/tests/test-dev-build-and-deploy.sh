@@ -688,7 +688,7 @@ expected_host_only = {
     **{f"tools/system/{name}": ("test-source-system.sh",) for name in (
         "reader.sh", "reader.sources", "reader.patch", "check-reader.lua",
         "providers.sh", "providers.sources", "install-providers.sh", "armhf_defconfig", "armhf.sh", "armhf.sources", "armhf.mk", "start_portmaster.sh",
-        "image.sh", "console.sh", "retroarch-settings.sh", "settings.patch", "userconfig.sh", "overlay-base.sh", "check-system.py",
+        "image.sh", "console.sh", "assets.sh", "h700-pad.patch", "retroarch-settings.sh", "settings.patch", "userconfig.sh", "overlay-base.sh", "check-system.py",
         "apps.sh", "clients.py", "card.py", "packs.py", "updates.py", "check-boot.py", "Boot.Dockerfile", "boot.sources", "early.sh", "kernel.sh", "firmware.sh",
         "build.sh", "compose.sh", "cores.sh", "cores.lock", "check-config.sh", "Dockerfile", "sources", "buildroot.patch", "rg34xx_sp_defconfig", "busybox.fragment",
     )},

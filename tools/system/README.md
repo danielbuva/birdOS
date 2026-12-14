@@ -404,3 +404,23 @@ explicit configuration and publish via a sibling file. The packs guest
 checks hotkey overrides, first occurrence, per-title precedence, unrelated
 options and an inert command in a mapping. See tools/a53/README.md for
 the isolated miss and hit comparisons. No installed default changes.
+
+The original client test archive only needs RGUI and the built-in pad.
+SYSTEM needs alternate menus, hotplug profiles, keyboard and display
+overlays. assets.sh checks the C reference path and content inventories
+after applying board mappings. A change to any of the 517 profiles requires
+rechecking the best match. The only H700 name and ID match scores 50.
+No other shipped profile ties it or has a more specific physical match.
+
+Both frontends try that one profile on the standard overlay only for
+H700 Gamepad 484b:14df, after confirming the user's upper directory is
+readable and empty. Keep upstream scoring for custom locations, other
+devices, any override, a missing upper directory or a failed match.
+Keep the normal RetroArch parser and remapping. See the
+[headless comparison](../a53/README.md#controller-lookup).
+
+The service fixture carries SYSTEM inside initramfs. For the 1 GiB
+guest use ramfs for that transport. With the original archive still
+reserved, the default tmpfs truncated the 356,413,440-byte image
+during unpack. The kernel reported an invalid SquashFS index at mount.
+This is independent of card boot, where the image stays on storage.

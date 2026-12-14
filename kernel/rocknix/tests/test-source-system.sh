@@ -9,7 +9,7 @@ awk '
     $2 !~ /^[a-z][a-z0-9.-]+$/ || seen[$2]++ { exit 1 }
     $3 !~ /^https:\/\// { exit 1 }
     /codeload.github.com/ && (length($NF) < 40 || substr($NF,length($NF)-39) !~ /^[a-f0-9]+$/) { exit 1 }
-    END { if (!seen["buildroot.tar.xz"] || !seen["patches.tgz"] || !seen["luajit.tgz"] || !seen["vulkan-headers.tgz"]) exit 1 }
+    END { if (!seen["buildroot.tar.xz"] || !seen["patches.tgz"] || !seen["luajit.tgz"] || !seen["vulkan-headers.tgz"] || !seen["overlays.tgz"] || !seen["joypads.tgz"]) exit 1 }
 ' "$dir/sources"
 for option in PACKAGE_SEATD_DAEMON SYSTEM_BIN_SH_BASH PACKAGE_ALSA_UTILS_APLAY PACKAGE_JQ PACKAGE_XMLSTARLET PACKAGE_SDL2_X11 aarch64 cortex_a53 TOOLCHAIN_BUILDROOT_GLIBC TOOLCHAIN_BUILDROOT_CXX \
     DOWNLOAD_FORCE_CHECK_HASHES REPRODUCIBLE INIT_SYSTEMD PACKAGE_XKEYBOARD_CONFIG \
@@ -23,6 +23,46 @@ for applet in STAT UDHCPD; do grep -qx "CONFIG_$applet=y" "$dir/busybox.fragment
 export BIRD_SOURCE_DIR
 BIRD_SOURCE_DIR=$(mktemp -d)
 trap 'rm -rf "$BIRD_SOURCE_DIR"' EXIT
+# Compile the actual shortcut predicate against disposable user directories.
+# Even a hidden entry, missing upperdir or custom search path must keep scoring.
+(
+    cd "$BIRD_SOURCE_DIR"
+    cat >check.c <<'EOF'
+#include <assert.h>
+#include <dirent.h>
+#include <errno.h>
+#include <stdbool.h>
+#include <string.h>
+#include <sys/stat.h>
+typedef struct {
+    const char *dir_autoconfig;
+    struct { unsigned vid, pid; const char *name; } device_info;
+} autoconfig_handle_t;
+EOF
+    sed -n '/^+static bool bird_internal_pad/,/^+}/ { s/^+//; s|"/storage/joypads"|"upper"|; p; }' \
+        "$OLDPWD/$dir/h700-pad.patch" >>check.c
+    cat >>check.c <<'EOF'
+int main(void) {
+    autoconfig_handle_t pad = { "/tmp/joypads", { 0x484b, 0x14df, "H700 Gamepad" } };
+    assert(!bird_internal_pad(&pad));
+    assert(!mkdir("upper", 0700));
+    assert(bird_internal_pad(&pad));
+    pad.device_info.pid++;
+    assert(!bird_internal_pad(&pad));
+    pad.device_info.pid--;
+    pad.device_info.name = "other";
+    assert(!bird_internal_pad(&pad));
+    pad.device_info.name = "H700 Gamepad";
+    pad.dir_autoconfig = "/custom";
+    assert(!bird_internal_pad(&pad));
+    pad.dir_autoconfig = "/tmp/joypads";
+    assert(!mkdir("upper/.custom", 0700));
+    assert(!bird_internal_pad(&pad));
+}
+EOF
+    cc -std=c11 -Wall -Werror check.c -o check
+    ./check
+)
 echo partial >"$BIRD_SOURCE_DIR/buildroot.tar.xz"
 for mode in check base apps clients system system-test system-packs system-packs-test update-test boot-test armhf apps-armhf system-multilib system-multilib-test reader providers system-full system-full-test; do
     if "$dir/build.sh" "$mode" >"$BIRD_SOURCE_DIR/log" 2>&1; then exit 1; fi

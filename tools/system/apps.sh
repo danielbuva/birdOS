@@ -95,6 +95,7 @@ frontend() (
     cd retroarch
     sed -i 's/g_drm_connector->modes\[i\].vrefresh);/drm_calc_refresh_rate(\&g_drm_connector->modes[i]));/' ../patches/0004-*.patch
     for patch in ../patches/*.patch; do git apply "$patch"; done
+    git apply /recipe/h700-pad.patch
     grep -q '"/var/run/drmMode"' gfx/common/drm_common.c
     ./configure --prefix=/usr --host="${prefix%-}" --disable-qt --disable-x11 \
         --enable-alsa --enable-udev --enable-zlib --disable-builtinzlib --enable-freetype --enable-sdl2 \
