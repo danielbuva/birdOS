@@ -186,7 +186,8 @@ def prepare(build, system, seed, work, parts, *, alternate=False, providers=None
         change(mount, "MUOS/runtime/ROCKNIX-STORAGE", STORAGE)
     private = work/"launcher"
     private.mkdir()
-    for name in ("bird-launcher.c", "theme.generated.h"):
+    # A slot theme build (BIRD_CART_THEME) compiles slot-launcher.c instead.
+    for name in ("bird-launcher.c", "slot-launcher.c", "theme.generated.h"):
         shutil.copyfile(ROOT/"launcher"/name, private/name)
     run(sys.executable, ROOT/"generate-device-contract.py", contract, private/"bird-device-contract.h")
     empty = work/"empty"
