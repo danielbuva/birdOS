@@ -39,6 +39,15 @@ Keep raw trials private in ignored work space. Record reviewed choices in
 defaults without the analyzer. Keep isolated wins separate from device
 workload, whole-boot and physical acceptance.
 
+Develop the optimizer alongside birdOS performance work. Read the relevant
+item in `Hardware Optimization/Optimizer roadmap.md` beside the local index
+when available. Use the existing tools first. When a workload exposes a
+repeatable gap in measurement, search or reuse, extend `tools/a53` with a
+focused test and a correctness check. Validate the extension on that workload,
+document its limits in `tools/a53/README.md` and update the roadmap in place
+with evidence and the next question. Skip unrelated tooling changes. Keep
+the vault optional and private. Builds and tests must work without it.
+
 ## House rules
 
 - Priorities, in strict order: latency (boot, shutdown, game launch, exit to
