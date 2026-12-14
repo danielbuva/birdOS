@@ -241,12 +241,23 @@ or sign a loader. Keep this diagnostic outside every loader and update list.
 ```sh
 profile="$PWD/kernel/work/bird-uboot-profile-inline"
 OUT="$profile" kernel/uboot-fast/build-one-copy-dram.sh --profile-inline
+python3 -B kernel/uboot-fast/check-ticks.py "$profile" "$OUTPUT/card/dtb.img"
 for ram in 512 1024 2048; do
     python3 -B kernel/rocknix/trim/check-release-boot.py --count-lz4 \
         --headroom "$profile" --trial timed --ram-mib "$ram" "$image/Image" "$OUTPUT"
 done
 python3 -B tools/a53/tune.py probes --profile-dir "$profile" --lab "$lab" --pairs 4 --no-pmu
 ```
+
+The placement guest omits board hooks. The separate diskless
+`check-ticks.py` guest uses Clang and LLD to call the pinned FIT's actual
+pre-relocation recorder, ARM64 relocation routine, relocated read hooks
+and FDT exporter. It opens the verified handoff DTB with 0x3000 bytes
+of extra space. It reads back all three properties through the linked
+libfdt and checks them with bird-bench at the guest's own clock rate.
+The simulated command sequence includes reads between files. Only the
+commands inside each file request should count. This exercises the
+recorder ABI and retention, with no SD timing or board initialization.
 
 The last command requires the [verified B/B lab](../../tools/a53/README.md).
 It runs just the two extracted decoders in Linux, with no calls to firmware
@@ -289,6 +300,14 @@ subintervals. Nested times overlap the parent. The slowest column uses a
 single boot so it can be summed. Compare the clean and timed distributions
 before interpreting the breakdown. Match a clean return block too. A shift
 in total cost, file throughput or tail warrants a second control.
+
+The report subtracts measured MMC intervals from getfile within each
+boot. Both the all-payload and auxiliary-only overlap ceilings assume an
+independent transfer engine and zero startup cost. They share the same
+decoder, so do not add them. The gap to 25 MB/s holds actual read bytes
+fixed, including metadata. If the measured command spans are already
+shorter than that ideal transfer, check the clock and byte accounting.
+The gap does not represent a demonstrated speedup.
 
 #### What to try first
 
