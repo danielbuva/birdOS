@@ -34,7 +34,7 @@ class HardwareDatabase(unittest.TestCase):
         source = (STOCK / self.script.name).read_text()
         for path in ("/run", "/etc/udev", "/usr/local", "/storage"):
             source = source.replace("=" + path, '="$PWD"' + path)
-        self.script.write_text(source)
+        self.script.write_text(source.replace("/usr/bin/openssl", "./openssl"))
         self.env = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}")
         self.stub("systemd-hwdb", """
 [ "$1" = update ] || exit 2
@@ -149,6 +149,26 @@ printf 'compiled' >run/hwdb.bin
                 self.assertEqual((self.root / "calls").read_text(), "update\n" * (i + 2))
                 self.assertFalse(self.pending.exists())
                 self.db.unlink()
+
+    def test_accelerated_restore_and_fallback(self):
+        self.populate()
+        self.stub("openssl", """
+[ "$1 $2 $3" = "dgst -sha256 -r" ] || exit 2
+echo checked >>checks
+sha256sum "$4"
+""")
+        self.invoke()
+        self.assertEqual((self.root / "checks").read_text(), "checked\n")
+        self.assertFalse(self.pending.exists())
+        self.db.unlink()
+        self.stub("openssl", "exit 1")
+        self.invoke()
+        self.assertFalse(self.pending.exists())
+        self.db.unlink()
+        # A successful mismatch cannot be rescued by another digest tool.
+        self.stub("openssl", "printf '%064d *file\\n' 0")
+        self.invoke()
+        self.assertTrue(self.pending.exists())
 
     def test_corrupt_or_incomplete_transaction_rebuilds(self):
         self.populate()
