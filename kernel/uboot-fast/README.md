@@ -281,7 +281,7 @@ were 45,738,960 for decode and 64 for placement. On B/B at 480 MHz,
 eight samples per extracted layout without counters, clean 114.905
 (114.781–115.263) and timed 114.912 (114.718–115.016) ms. With counters
 116.086 vs 116.170 and 54.502 vs 54.493 M cycles. Good control for
-isolated layout. Tick overhead and board behavior remain open.
+isolated layout. The physical comparison below tests total cost.
 
 The extra big-endian `/chosen/bird,boot-detail` property has 19 64-bit cells.
 The first three record initr_mmc entry and exit and image_decomp entry.
@@ -309,31 +309,200 @@ fixed, including metadata. If the measured command spans are already
 shorter than that ideal transfer, check the clock and byte accounting.
 The gap does not represent a demonstrated speedup.
 
+#### Hardware attribution on spare C
+
+C/C, 2 GiB, packs1 b69dec7e alone, uncached hwdb, 70% policy,
+closed lid, USB warm reboot, Wi-Fi down, bird-bench --clock, 15 s settle.
+Ten valid boots with diagnostic 66eb69a4. All three properties survived
+relocation and handoff at 24 MHz. The reference **1,442.98 ms is B/B**
+with a different board, card and release. Never subtract a C interval
+from that total to infer B's ROM time. The first interval includes
+everything through board_init_f entry. It explains nearly all the
+variation on C. The rest took 1093.982 ms (1093.549–1094.625).
+Neither counter origin nor physical cold-start timing was calibrated.
+
+| Sequential interval | Median ms | Range ms | Slowest whole boot, ms |
+|---|---:|---:|---:|
+| Counter origin to proper | 431.283 | 403.819–449.177 | 449.177 |
+| board_init_f | 284.560 | 284.424–284.699 | 284.430 |
+| Relocation | 8.565 | 8.562–8.567 | 8.562 |
+| board_init_r to main_loop | 76.939 | 76.923–76.942 | 76.935 |
+| Dispatch and selector | 28.517 | 28.508–28.522 | 28.517 |
+| KERNEL | 432.980 | 432.978–432.982 | 432.979 |
+| initramfs | 27.407 | 27.404–27.409 | 27.409 |
+| DTB | 23.263 | 23.260–23.266 | 23.263 |
+| Enter booti | 0.005 | 0.004–0.005 | 0.005 |
+| booti through decode | 64.464 | 64.350–64.655 | 64.443 |
+| Finish placement | 8.380 | 8.378–8.381 | 8.380 |
+| Until board fixup | 12.144 | 12.142–12.145 | 12.142 |
+| Fixup through Linux clock origin | 126.700 | 126.319–127.110 | 126.483 |
+| **Total measured per boot** | **1525.272** | **1497.468–1542.726** | **1542.726** |
+
+Five clean inline boots on each side of the series gave offset medians
+1509.63 and 1510.58 ms, usable 1710.63 and 1711.58. Combined clean
+offset 1510.10 [1493.21–1541.56]. The 0106 median was 15.17 ms higher.
+Clean boots have no first tick. The variation ahead of that tick on
+the instrumented run could account for the gap, but this comparison
+cannot isolate absolute probe overhead. Use matched instrumentation
+for changes below, without subtracting an assumed correction.
+
+The last column is additive within rounding. The medians are independent.
+The 8.38 ms placement interval includes other work after decompression.
+Direct output already avoids a full Image move. The tail includes the
+export itself, final cache and handoff work and early kernel time.
+
+| Nested file work | File bytes | Read bytes | Reads | Read ms | getfile ms |
+|---|---:|---:|---:|---:|---:|
+| Selector | 318 | 10,240 | 8 | 1.968 | 23.430 |
+| KERNEL | 10,209,151 | 10,259,456 | 23 | 427.077 | 427.747 |
+| initramfs | 445,157 | 461,824 | 11 | 21.461 | 21.572 |
+| DTB | 49,090 | 62,464 | 10 | 4.606 | 4.678 |
+
+The selector spent 21.46 ms inside getfile outside recorded reads.
+initr_mmc took 5.47 ms, so charging all card setup to it would be
+misleading. The three payload intervals totaled 483.65 ms, including
+453.145 in successful reads and 0.853 inside getfile outside them.
+The remaining ~29.65 ms precedes the individual requests. It cannot
+all be called FAT, parsing or removable work. The compressed bytes alone
+understate traffic by 80,346 bytes across the three requests.
+
+#### Separating initialization from bypass
+
+Two more offline builds use the same clean comparator, file ABI and
+post-link checks. Give each an absent OUT directory. Repeat the guest
+commands above with its own profile directory. Do not mix diagnostic
+ABIs within a single input block.
+
+* `--profile-init` applies 0107 after 0106. FIT 83d0e15a appends
+  16 cells to boot-detail, eight for each init phase. The report splits
+  init_r around its original two MMC ticks. Unpack all 35 cells, check
+  each boundary against its neighbors and the enclosing phase and reject
+  partial or mixed instrumentation. These are intervals through the named
+  calls. Some include other work.
+* `--profile-icache` also applies 0108. FIT 64941ba4 is a fixed experiment.
+  ARM64 start.S assumes both caches and the MMU off. Call the linked
+  icache_enable after the entry tick. Disable and invalidate before
+  the completion tick. The ARM64 relocation routine skips invalidation
+  with D-cache off. Leave data caching, translation, stack setup and
+  relocation unchanged. check-ticks runs this pair of cache transitions
+  at EL2 in QEMU, checks that only SCTLR.I changed and verifies the
+  register was restored before relocating. It cannot validate the
+  physical start state or device drivers.
+
+The second probe adds 128 bytes of code before the hot file and decoder
+paths. The cache experiment adds 64 more including 13 padding instructions.
+Relative to the init probe, board_init_f stayed at 0xd798 and grew by
+64 bytes. board_init_r, dm_init_and_scan, serial_init, fdt_next_tag,
+fdt_getprop, sunxi_mmc_send_cmd and ulz4fn each moved by 64 bytes.
+Both FITs are 371,449 bytes. The linked decoder and copy routines
+still match clean bytes. Offsets control one confounder. The internal
+branches in the instrumented functions and absolute cache sets can change.
+
+Both init profiles reproduced byte for byte. The guest exercised the
+linked export and all three memory maps passed placement and release
+damage checks. On C, the first five 0107 boots took 1094.36 ms from
+proper entry to the Linux clock vs 1093.98 on 0106. The extra boundaries
+did not reproduce the large isolated decoder alignment effect.
+
+**Reliability event outside the boot series.** After those five 0107
+boots, a software lid wake and immediate resuspend at ~49 s uptime
+lost SSH. The boot ID changed without a requested reboot. exFAT reported
+an unclean unmount and ext4 replayed its journal. No panic record survived.
+A similar restart occurred on another loader in the earlier game return
+test. The cause is unknown. Paused the experiment. Verified the prefix,
+exported C via card mode, verified the signed original release and user
+hashes twice and ran non-repairing checks on the ext4 file and both
+partitions. All exited zero. The handheld clock led the Mac, so ext4
+reported future timestamps. Eject returned clean mounts. No further
+lid transitions during the comparison. Do not count that restart as a
+warm sample or infer production reliability from requested reboots.
+
+Five fresh matched boots per block after export. Same SPL, BL31, boot
+environment, control DTB and signed OS. Only the middle block enabled
+early I-cache. Medians in ms, with per-boot ranges for the primary endpoints.
+
+| Interval | 0107 | 0108 | Restored 0107 |
+|---|---:|---:|---:|
+| Counter to entry | 409.90 | 409.94 | 425.23 |
+| Early init | 284.58 | 157.91 | 284.59 |
+| ↳ initf_dm | 164.07 | 87.79 | 164.08 |
+| ↳ baud and serial_init | 104.28 | 55.41 | 104.28 |
+| ↳ after console_init_f through dram_init | 12.57 | 12.26 | 12.57 |
+| Late init | 76.94 | 76.94 | 76.93 |
+| ↳ heap complete through initr_dm | 50.20 | 50.20 | 50.19 |
+| Payload reads | 453.10 | 453.07 | 452.94 |
+| image_decomp | 64.43 | 64.39 | 64.46 |
+| Proper entry to Linux | 1094.39 [1094.16–1094.72] | 967.03 [966.75–967.81] | 1093.93 [1092.97–1094.55] |
+| Counter to Linux | 1504.61 | 1377.13 | 1519.16 |
+| Linux to input / usable | 198 / 200 | 203 / 205 | 199 / 201 |
+| Counter to usable | 1704.61 [1692.97–1718.09] | 1582.13 [1569.75–1617.77] | 1720.16 [1708.19–1734.86] |
+
+Early init fell by 126.67 ms. The two dominant calls together fell by
+125.15 ms. Even the slowest trial reached usable sooner than either
+control's fastest boot. The end-to-end median improved by 122.49 ms
+against the first control and 138.03 against the return. Count the
+Linux-side 5 ms regression against the first control. Preserve its
+three late storage observations too. The loop-to-ext4 interval grew
+to ~404 ms from ~23, well after usable. No storage win credited.
+These measurements support a scoped instruction-fetch change. They
+cannot establish exact stall counts, cold behavior or B performance.
+
+All 50 requested warm boots returned with distinct IDs, valid samples
+and no failed units or autostart steps. The 10 original one-copy boots
+(five before, five restored) gave 2039.55 ms median counter to usable
+vs 1711.10 on 10 clean inline boots. Both had Linux input 204 and usable
+205.5. Restored the original C boot area, verified the whole 16 MiB
+prefix against the retained backup and matched the OS and user hashes.
+B and the signed loader list were untouched. A final monitored software
+wake, 20 s pause, sync and resuspend on the restored loader kept the
+same boot and protected USB guard. This did not repeat the immediate
+resuspend condition.
+
 #### What to try first
 
-1. **Storage and pipelining.** In [Linux replay](../../tools/a53/README.md#parallel-kernel-loading)
-   on B/B the transfer interval dominates. Linux reported High Speed SDXC.
-   At [25 MB/s](https://www.sdcard.org/cms/wp-content/uploads/2022/01/GWSTaiwan2022-1.pdf#page=26),
-   the 10,703,395 payload bytes alone need at least 428.14 ms. Bulk reads
-   took 458.69 ms, leaving at most 30.55 ms in this replay. Overlap saved
-   77.88 ms. The actual U-Boot clock and read cost remain unknown.
-   The pinned driver cannot leave the FIFO unattended. First compare
-   command time with getfile time, then evaluate a bounded asynchronous
-   reader against unchanged PIO. Stop on a short transfer, wrong block,
-   bad checksum or timeout. Quiesce before reusing buffers or handing off.
-   Never run two reads concurrently on this host.
-2. **Compression.** Serial time adds transfer and decode. In a pipeline the
-   slower lane, first fill, final drain and contention set the cost. Measure
-   both. Keep the existing independent B7 frame. A faster-decoding frame
-   lost its advantage with overlap. Smaller blocks incurred more overhead.
-3. **Initialization and bypass.** Only independent work can move. Auxiliary
-   file setup alone saved about 19 ms in replay. Measure early init, MMC
-   and selector before changing them. Proper entry through selector is
-   gross time before replacing file selection and handoff duties. The
-   existing ~150 ms Falcon screen is a reason to investigate. Booting
-   straight from SPL must retain live RAM detection, BL31, recovery,
-   verified release selection, payload bounds, fixups and signed updates.
-   No current evidence ranks bypass ahead of storage or excludes it.
+1. **Initialization has the largest demonstrated gain.** Try the measured
+   I-cache change without probes in a separate review. Preserve serial
+   recovery and errors. Serial initialization includes device lookup and
+   probe activity. It cannot be interpreted as UART transmission time.
+   Investigate pre-relocation driver-model traversal and console discovery
+   before removing drivers. initr_dm discards the early device model and
+   scans again with different requirements. Confirm each necessary device
+   before narrowing either scan. No payload transfer is in flight during
+   the 285 ms early phase and the current driver depends on later setup.
+2. **Bypass has the largest identifiable gross budget inside proper.**
+   Startup through selector took 398.575 ms, still 271.891 ms with early
+   I-cache. Those are upper bounds on that portion only. Do not add the
+   cache win to the full bypass budget. Retain BL31, live RAM and card
+   negotiation, recovery, selection, signed updates, bounds, decode,
+   cache transitions and FDT fixups. Measure replacement cost and any
+   change to SPL loading separately. Neither the first interval nor the
+   final 126.7 ms can be credited wholesale to bypass.
+3. **Overlap beats the throughput-only ceiling in replay.** During decode
+   TF1 has no outstanding payload reads. A single async reader could
+   overlap the next independent LZ4 block and finally the auxiliary files.
+   At most 64.455 ms of decoder work or 26.068 ms with auxiliary reads
+   alone could overlap on this trace. Deduct fill, drain, contention,
+   synchronization and verification. The polling CPU is occupied during
+   reads. No second transfer can use the same controller simultaneously.
+   Validate bounds, block sizes, checksums and output before handoff.
+   Abort and drain on short I/O, timeout or error. Quiesce DMA and ensure
+   cache coherency before reusing memory. No DMA driver or secondary CPU
+   handoff has been validated in this loader.
+4. **Reads are long but close to the mode limit.** Payload commands moved
+   10,783,744 bytes at 23.80 MB/s. C reported High Speed SDXC under Linux.
+   Assuming the same [25 MB/s limit](https://www.sdcard.org/cms/wp-content/uploads/2022/01/GWSTaiwan2022-1.pdf#page=26),
+   the gap at fixed traffic is 21.795 ms, before protocol costs. This
+   calculation does not establish the firmware clock. A faster bus would
+   need separate hardware evidence.
+5. **Keep independent LZ4 B7.** Serial time adds transfer and decode.
+   With overlap, the slower lane, fill, drain and contention matter.
+   [Hardware replay](../../tools/a53/README.md#parallel-kernel-loading)
+   saved 77.88 ms on B/B and 90.47 ms on restored C/C using Linux direct
+   I/O at 480 MHz. In the B/B compression test a faster
+   isolated decoder lost the advantage with overlap. Smaller blocks were
+   slower. Those times cannot be transferred to firmware. The 17,637,384
+   byte Image costs at least 297 ms more to read uncompressed than the
+   10,209,151 byte frame at 25 MB/s, far above measured decode.
 
 A hardware attribution trial requires a separately authorized diagnostic
 target with verified reader recovery. Retain the original prefix off-card,
@@ -800,7 +969,8 @@ Restore the saved area including the original record after the trial.
 - **Card throughput.** The live full DTB declares 150 MHz max, a four-bit
   bus and no 1.8 V switching. Linux reports High Speed. The mode limits
   the theoretical rate to 25 MB/s. The sunxi U-Boot driver uses PIO.
-  Check its actual throughput before extrapolating Linux gains.
+  The [C hardware measurements](#hardware-attribution-on-spare-c)
+  include actual read time and byte counts. Recheck each pairing.
 - **Stay on independent LZ4 blocks.** The boot decoder requires them.
   With lz4 1.10.0 and `-T1 -BI`, the pinned Tier 1 kernel shrinks from
   11,336,758 bytes at level 9 to 11,301,539 at level 12. The number of
@@ -812,20 +982,13 @@ Restore the saved area including the original record after the trial.
   a 1 GHz A53, which likely costs as much. The `uboot_booti` to
   `uboot_decompressed` tick measures LZ4's real cost on the device; revisit
   zstd only if that interval is small and the trimmed kernel is still large.
-- **Falcon mode (SPL straight to Linux).** Feasible but not first. It would
-  skip U-Boot proper (`uboot_init_f` to `uboot_booti`: relocation, driver
-  model, FAT, extlinux). Costs: SPL has the data cache off, so LZ4 in SPL would
-  be slow unless SPL gains MMU setup, or the kernel ships uncompressed; SPL is
-  at 37 KB of a 48 KB limit; `spl_atf` passes the MPIDR rather than the DTB in
-  x0 to BL33, so it needs a patch for a Linux BL33; and the DTB must carry
-  bootargs, initrd range and memory baked in at build time. Decide with the
-  stage 1 ticks: `bird-bench.py boot` now reports `falcon_skippable`
-  (`uboot_init_f` to the first payload file: U-Boot proper's start-up plus
-  extlinux/FAT), split into `uboot_proper_startup` and `uboot_extlinux`. If
-  its median is under about 150 ms, falcon is not worth its risk. Falcon also
-  has to keep LZ4: the trimmed kernel is 21.3 MB raw against 11.4 MB LZ4, so
-  shipping it uncompressed would add about 450 ms of card reads at 21.8 MB/s,
-  which means SPL needs its data cache on before it decompresses.
+- **Falcon mode (SPL straight to Linux).** The [warm C screen](#what-to-try-first)
+  exceeds the 150 ms investigation threshold. SPL is at 37 KB of a
+  48 KB limit and runs without the data cache. Keep LZ4 and account
+  for MMU setup. spl_atf passes the MPIDR to BL33 in x0, so the Linux
+  entry and DTB handoff must change. Preserve dynamic bootargs, initrd
+  range and detected memory. Never charge all of FAT and extlinux to
+  bypass without measuring a compatible replacement.
 - **Kernel side.** Tier 1 already disables KASLR and relocation. The
   screened one-copy and direct variants retain the original 17,563,981-byte
   compressed limit. The failed combined build and the new

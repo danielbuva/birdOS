@@ -3867,15 +3867,69 @@ changing encoding. The polling U-Boot FIFO needs a different transfer
 mechanism for overlap. Storage is the largest measured replay interval.
 High Speed SDXC, four-bit bus. Payload-only floor 428.14 ms at 25 MB/s
 vs 458.69 serial read time. Overlap beat even the theoretical read-only
-saving in Linux. No corresponding U-Boot throughput sample.
-[Stage diagnostic and dependency map](kernel/uboot-fast/README.md#inline-stage-diagnostic)
-cover the unresolved comparison with initialization and bypass. Median
-offset across ten boots 1442.98 ms (1441.62–1444.87). No clean boot
-exported ticks. 34b1ffb and 26c1bdb preserved hot offsets modulo 64.
-The clean and diagnostic decoder replays took 114.905 and 114.912 ms,
-eight samples each. Guest checks passed on all three memory maps. Require a separate recoverable hardware
-trial, matched clean return, smaller-RAM and cold gates. Keep live probes,
-verified loader, original recovery prefix and signed update edges unchanged.
+saving in Linux. Median offset across ten B/B boots 1442.98 ms
+(1441.62–1444.87). Clean firmware exports no ticks. `34b1ffb` and
+`26c1bdb` preserved hot offsets modulo 64. The clean and diagnostic
+decoder replays took 114.905 and 114.912 ms, eight samples each.
+Guest checks passed on all three memory maps.
+
+**Spare C hardware attribution and early I-cache.** The normal ARM64
+startup leaves cache setup until after relocation. The original timing
+build lacked visibility inside the 285 ms early phase. `cc2b474`,
+`1407276` and `f4bce62` now split initialization and reads and test
+the exact relocated export. `78270fd` adds an offline I-cache experiment
+confined to board_init_f. Independent pinned builds matched. The
+linked decoder and copy routines retain identical bytes and line offsets.
+No change to the development loader, update contracts or installer.
+
+[Critical path and reversal](kernel/uboot-fast/README.md#hardware-attribution-on-spare-c)
+on 2 GiB C/C, packs1 b69dec7e, USB closed, Wi-Fi down, 70% policy,
+uncached hwdb, 15 s settle. Clean inline before/return n=5 each
+1509.63 / 1510.58 ms counter offset. Ten 0106 boots 1525.27 ms,
+including 431.28 before proper (403.82–449.18), 398.58 startup
+through selector, 483.65 in the three file intervals, 64.46 through
+decode, 8.38 placement, 12.14 before fixup and 126.70 to Linux.
+Proper entry through Linux varied by 1.08 ms. The absolute probe
+cost is unresolved. Do not transfer these subtotals to B/B or assume
+the counter starts at power-on.
+
+Five matched boots per block, 0107 → early I-cache → restored 0107.
+Early init 284.58 → 157.91 → 284.59, including driver discovery
+164.07 → 87.79 → 164.08 and serial setup 104.28 → 55.41 → 104.28.
+**Counter to usable 1704.61 → 1582.13 → 1720.16 ms** despite Linux
+usable 200 → 205 → 201. First control had three late storage boots
+(loop to ext4 ~404 vs ~23 ms). No storage saving credited.
+
+Initialization beats the conditional ceilings for read/decode overlap
+(64.45 ms) and for taking 23.80 MB/s to 25 at fixed bytes (21.80 ms).
+Bypass still covers 271.89 ms gross after early I-cache. Deduct all
+replacement work. Keep independent LZ4 B7, live probes and PIO.
+Next screen a clean I-cache-only build. Require matched cold, smaller
+RAM, recovery, boundary and signed return checks before promotion.
+
+Outside those samples C restarted unexpectedly during a software lid
+wake and immediate resuspend on 0107. No panic record. Read-only FAT,
+exFAT and ext4 checks passed after journal replay. Signed installation
+and user hashes matched across export. Reproduce with external logging
+before assuming reliability.
+
+All 50 requested warm boots returned with distinct IDs, valid samples
+and no failed units or autostart steps. The 10 original one-copy boots
+(five before, five restored) gave 2039.55 ms median counter to usable
+vs 1711.10 on 10 clean inline boots. Both had Linux input 204 and usable
+205.5. Restored the original C boot area, verified the whole 16 MiB
+prefix against the retained backup and matched the OS and user hashes.
+B and the signed loader list were untouched. A final monitored wake,
+20 s pause, sync and resuspend kept the same boot and USB guard.
+
+**Overlap replication on restored C/C.** Same Linux replay code as
+`dd2a38e` with the signed packs1 manifest and side-file hashes and
+no hwdb cache. One warm-up, six retained per policy in reversing order.
+CPU0 at 480 MHz, 40.6–42.0 °C. Load to ready ms bulk 589.02, auxiliary
+overlap 569.72, serial chunks 595.66, stream 508.88, both 498.55
+(495.31–503.72). Paired savings 85.55–93.51. Full oracle 849.30 →
+761.31. Process CPU increased 137.74 → 145.37. Read/decode intersection
+127.28 ms. The loader needs independent I/O to achieve any firmware overlap.
 
 | Evidence | Result | Limit or next check |
 |---|---|---|
