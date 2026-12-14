@@ -208,6 +208,7 @@ for name, path in [("stock_sha", stock), ("policy_sha", policy)]:
     assert len(bytes.fromhex(pin)) == 32
     script = script.replace(pin, hashlib.sha256(path.read_bytes()).hexdigest())
 script = (script.replace("/storage/.config", str(config))
+          .replace("/usr/lib/bird/early-suspend", str(temp / "prepared"))
           .replace("/run/bird/early-charge", str(early.parent))
           .replace("/run/bird-screen-off-charge", str(live.parent))
           .replace("/usr/bin/busybox", str(busybox))
@@ -293,6 +294,48 @@ for mode in ("cancel", "pending", "ready", "timeout"):
         expected.extend(["mute unix:/run/0-runtime-dir/pulse/native", "parked"])
     assert result[1:] == expected, result
 assert stock.read_bytes() == fake
+# Select each prepared startup script only for its verified input. Use the
+# same transformed bytes produced by the fallback, and never run real power
+# commands. Preserve cancellation coverage above for images without a cache.
+dynamic = temp / "early-suspend" / stock.name
+probe = script.replace('exec "$STOCK" "$@"', 'printf "%s\\n" "$STOCK"')
+def selected():
+    return Path(subprocess.check_output(["sh", "-c", probe],
+                                       env={"STOCK": str(stock)}, text=True).strip())
+
+def prepare(name, payload):
+    global probe
+    pin = probe.split('"$'+name+'") prepared=', 1)[1].split()[0]
+    assert len(bytes.fromhex(pin)) == 32
+    digest = hashlib.sha256(payload).hexdigest()
+    probe = probe.replace(pin, digest)
+    dest = temp / "prepared" / digest / stock.name
+    dest.parent.mkdir(parents=True)
+    dest.write_bytes(payload)
+    dest.chmod(0o755)
+    return dest
+
+ready.unlink(missing_ok=True)
+plain = prepare("stock_sha", dynamic.read_bytes())
+dynamic.unlink()
+assert selected() == plain and not dynamic.exists()
+plain.write_bytes(b"corrupt")
+assert selected() == dynamic and dynamic.read_bytes() != b"corrupt"
+plain.unlink()
+plain.symlink_to(dynamic)
+assert selected() == dynamic
+policy.write_text('#!/bin/sh\necho protected "${0##*/}" "$@"\n')
+early.unlink(missing_ok=True)
+enabled.symlink_to(unit)
+assert selected() == dynamic
+assert b"protected" in dynamic.read_bytes()
+usb = prepare("policy_sha", dynamic.read_bytes())
+dynamic.unlink()
+assert selected() == usb and not dynamic.exists()
+ready.touch()
+assert selected() == early
+enabled.unlink()
+assert selected() == stock
 print("ok - early suspend verifies USB policy, handles missing audio and cancels on wake")
 PY
 echo 'stock-root brightness tests: PASS'

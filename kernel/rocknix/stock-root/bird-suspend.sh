@@ -105,30 +105,13 @@ $policy_sha  $candidate
 EOF
 }
 
-# The stock client can select the system socket before PipeWire has a
-# sink, blocking the *rest* of suspend for 30 s. Only adapt the pinned
-# provider during startup. Leave its HDMI, timeout and resume rules intact.
-early_suspend_provider() {
-	[ ! -f /run/bird/application-contract-ready ] || return 1
-	if [ "$STOCK" = /usr/bin/rocknix-fake-suspend ]; then
-		digest=$("$bb" sha256sum "$STOCK") || return 1
-		case "${digest%% *}" in
-			"$stock_sha"|"$policy_sha") ;;
-			*) return 1 ;;
-		esac
-	fi
-
-	# /run exists before tmpfiles creates /var/run. An opener removes
-	# this session's delay flag. Never park the cores after that wake.
-	early=/run/bird/early-suspend
-	"$bb" mkdir -p "$early" || return 1
-	# pactl normally starts waiting on kernel randomness at this point.
-	# Deferring that wait too delays D-Bus and applications. Keep the
-	# read concurrent with blanking, without issuing a stale mute on wake.
+# The private image builder calls this same transform for both pinned
+# providers. Older images and damaged or stale variants use it here.
+render_early_suspend() {
 	"$bb" sed -e 's|/var/run/|/run/|g' \
 		-e 's/^  pactl set-sink-mute /  timeout 2 pactl set-sink-mute /' \
 		-e 's|^  mute_audio$|  timeout 5 head -c 1 /dev/random >/dev/null \& audio_wait=$!|' \
-		-e '/^  display_off$/r /dev/stdin' "$STOCK" >"$early/.$$.new" <<'END' || return 1
+		-e '/^  display_off$/r /dev/stdin' "$STOCK" <<'END' || return 1
   wait "$audio_wait" || :
   for ((i=0; i<50; i++)); do
     [[ -f "$DELAY_FLAG_FILE" ]] || exit 0
@@ -139,6 +122,47 @@ early_suspend_provider() {
   mute_audio
   [[ -f "$DELAY_FLAG_FILE" ]] || exit 0
 END
+}
+
+# The stock client can select the system socket before PipeWire has a
+# sink, blocking the *rest* of suspend for 30 s. Only adapt the pinned
+# provider during startup. Leave its HDMI, timeout and resume rules intact.
+early_suspend_provider() {
+	[ ! -f /run/bird/application-contract-ready ] || return 1
+	# Source images prepare both startup variants. Select only after
+	# validating the actual stock script or copied USB policy above.
+	if [ "$STOCK" = /usr/bin/rocknix-fake-suspend ]; then
+		digest=$("$bb" sha256sum "$STOCK") || return 1
+		input=${digest%% *}
+	else
+		# early_charge_provider already checked both hashes.
+		[ "$STOCK" = /run/bird/early-charge/rocknix-fake-suspend ] || return 1
+		input=$policy_sha
+	fi
+	case "$input" in
+		"$stock_sha") prepared=d8e946172d0a3d6d087216f708bface178111e539e8708fb196e1a6b76a0b5a4 ;;
+		"$policy_sha") prepared=9d648e8adec3532d189a1dcdbc0e6b2b2b24e812e8322534b857002c436e8f02 ;;
+		*) return 1 ;;
+	esac
+	built=/usr/lib/bird/early-suspend/$prepared/rocknix-fake-suspend
+	if [ -f "$built" ] && [ -x "$built" ] && [ ! -L "$built" ] &&
+		"$bb" sha256sum -cs <<EOF_HASH
+$prepared  $built
+EOF_HASH
+	then
+		STOCK=$built
+		export PULSE_SERVER=unix:/run/0-runtime-dir/pulse/native
+		return 0
+	fi
+
+	# /run exists before tmpfiles creates /var/run. An opener removes
+	# this session's delay flag. Never park the cores after that wake.
+	early=/run/bird/early-suspend
+	"$bb" mkdir -p "$early" || return 1
+	# pactl normally starts waiting on kernel randomness at this point.
+	# Deferring that wait too delays D-Bus and applications. Keep the
+	# read concurrent with blanking, without issuing a stale mute on wake.
+	render_early_suspend >"$early/.$$.new" || return 1
 	"$bb" chmod 700 "$early/.$$.new" &&
 		"$bb" mv -f "$early/.$$.new" "$early/rocknix-fake-suspend" || return 1
 	STOCK=$early/rocknix-fake-suspend
