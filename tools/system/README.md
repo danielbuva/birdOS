@@ -206,6 +206,8 @@ image and clients, run the following steps.
 ```sh
 tools/system/build.sh fetch-providers
 tools/system/build.sh providers
+tools/system/build.sh fetch-reader
+tools/system/build.sh reader
 tools/system/build.sh system-full
 tools/system/build.sh system-full-test
 ```
@@ -243,3 +245,28 @@ review. A digest establishes identity only.
 * For the separate hard-float SDK use fetch-armhf and armhf. These use a
   distinct volume suffix and download inventory. That SDK alone does not
   deliver the 32-bit applications or a tested multilib root.
+
+### Read without an imported port
+
+KOReader 8f71c0044 uses the upstream Linux build and 45 locked inputs,
+including its private LuaJIT, patched MuPDF, CoolReader, fonts and translations.
+The source rock supplies the pinned nested lua-Spore archive. Its upstream
+mirror failed during acquisition. Check licenses and security updates across
+that entire dependency set before promotion. The offline build checks a
+reference raster, lays out a second document and exercises SDL hotplug with
+the real KOReader event queue. The full guest repeats these on read-only
+SYSTEM. See tools/a53/README.md for comparable engine trials.
+
+The Read handler validates the selection before dispatch. On an intact
+storage view with no port script or data tree the full image uses the
+existing managed scope and Wayland kiosk directly. GNU env changes working
+directory only in the child. Writable settings live under
+/storage/.config/koreader and book metadata stays with the book. The H700
+raw joystick uses the existing port bindings. Generic controllers retain
+the upstream path. A keyboard-less kiosk may have no keyboard focus, so
+enable SDL background joystick handling only for this scoped client.
+
+Keep the verified port path for existing or partial installs and the
+reference image. Never retry a failed reader by launching another one.
+Test existing port data, migration, accessory input, sleep, visible layout
+and physical page turns before changing the default image or picker.

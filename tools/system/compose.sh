@@ -43,7 +43,7 @@ case $1 in
     fetch-providers|providers) exec bash /recipe/providers.sh "$1" ;;
     system|system-full) exec bash /recipe/image.sh "$1" ;;
     clients) exec python3 -B /tools/system/clients.py ;;
-    apps|kernel|firmware|early) exec bash "/recipe/$1.sh" ;;
+    apps|reader|kernel|firmware|early) exec bash "/recipe/$1.sh" ;;
     cores) shift; exec bash /recipe/cores.sh "$@" ;;
     base|armhf)
         make

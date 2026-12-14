@@ -3001,6 +3001,8 @@ SESSION_MODE=content
 KIND=7
 HOST_PATH='/storage/media/READ/Book With Space.EPUB'
 CONTENT="$CASE_DIR/Book's exact title.epub"
+KOREADER_NATIVE=$CASE_DIR/native
+KOREADER_PORT_SOURCE=$CASE_DIR/ports/KOReader.sh
 KOREADER_PORT_SCRIPT=$CASE_DIR/KOReader-session.sh
 KOREADER_PORT_TEMP=$KOREADER_PORT_SCRIPT.tmp
 PORT_PREP=$CASE_DIR/port-prep
@@ -3057,6 +3059,30 @@ fi
 [ ! -e "$KOREADER_PORT_SCRIPT" ]
 grep -q '^wrapper-remove$' "$CASE_DIR/events"
 
+mkdir -p "$CASE_DIR/ports" "$KOREADER_NATIVE"
+ln -s ports "$CASE_DIR/Ports"
+touch "$KOREADER_NATIVE/luajit"
+chmod 755 "$KOREADER_NATIVE/luajit"
+for LEGACY in "$KOREADER_PORT_SOURCE" "$CASE_DIR/ports/koreader"; do
+	ln -s missing "$LEGACY"
+	: >"$CASE_DIR/events"
+	BIRD_TEST_EVENTS=$CASE_DIR/events run_selected
+	grep -q '^wrapper-prepare$' "$CASE_DIR/events"
+	rm "$LEGACY"
+done
+for STATUS in 0 19; do
+	: >"$CASE_DIR/events"
+	RESULT=0
+	BIRD_TEST_EVENTS=$CASE_DIR/events BIRD_TEST_RUN_STATUS=$STATUS run_selected || RESULT=$?
+	[ "$RESULT" = "$STATUS" ]
+	[ "$(cat "$CASE_DIR/events")" = managed ]
+	[ "$(sed -n '2p' "$CASE_DIR/args")" = -C ]
+	[ "$(sed -n '3p' "$CASE_DIR/args")" = "$KOREADER_NATIVE" ]
+	grep -qx 'SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1' "$CASE_DIR/args"
+	grep -qx 'KO_HOME=/storage/.config/koreader' "$CASE_DIR/args"
+	[ "$(tail -3 "$CASE_DIR/args")" = "$(printf '%s\n' ./luajit reader.lua "$CONTENT")" ]
+done
+
 for INVALID_HOST in \
 	'/storage/media/READ/not-a-book.txt' \
 	'/storage/media/WATCH/not-a-book.epub'; do
@@ -3069,10 +3095,12 @@ for INVALID_HOST in \
 	[ ! -s "$CASE_DIR/events" ]
 done
 EOF
+sed 's|/storage/roms/|$CASE_DIR/|g' \
+	"$RUN_SELECTED_BODY" >"$TMP/reader-function.sh"
 chmod 0755 "$TMP/run-selected-koreader-harness.sh"
 RUN_SELECTED_KOREADER_CASE=$TMP/run-selected-koreader
 mkdir -p "$RUN_SELECTED_KOREADER_CASE"
-"$TMP/run-selected-koreader-harness.sh" "$RUN_SELECTED_BODY" \
+"$TMP/run-selected-koreader-harness.sh" "$TMP/reader-function.sh" \
 	"$RUN_SELECTED_KOREADER_CASE"
 
 # Foreground signal/exit cleanup removes a prepared wrapper after the managed

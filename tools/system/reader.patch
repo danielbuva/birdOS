@@ -1,0 +1,48 @@
+--- a/base/ffi/SDL2_0.lua
++++ b/base/ffi/SDL2_0.lua
+@@ -59,6 +59,18 @@
+     renderer = nil,
+     texture = nil,
+     SDL = SDL,
++}
++
++-- The H700 reports raw joystick buttons, not SDL controller ordinals.
++-- Match the installed reader's key bindings without a uinput translator.
++local builtin, builtin_id
++local keys = {
++    [1] = 13, [3] = 13, -- A/X
++    [4] = 1073741904, [6] = 1073741904, -- L1/L2
++    [5] = 1073741903, [7] = 1073741903, -- R1/R2
++    [8] = 27, [9] = 1073741882, -- Select/Start
++    [13] = 1073741906, [14] = 1073741905, -- Up/Down
++    [15] = 1073741887, [16] = 1073741888, -- F6/F7
+ }
+
+ local function openGameController()
+@@ -456,6 +468,26 @@
+             or event.type == SDL.SDL_CONTROLLERDEVICEREMOVED
+             or event.type == SDL.SDL_CONTROLLERDEVICEREMAPPED then
+         openGameController()
++    elseif event.type == SDL.SDL_JOYDEVICEADDED and not builtin then
++        local index = event.jdevice.which
++        local name = SDL.SDL_JoystickNameForIndex(index)
++        if name ~= nil and ffi.string(name) == "H700 Gamepad" then
++            builtin = SDL.SDL_JoystickOpen(index)
++            if builtin ~= nil then
++                builtin_id = SDL.SDL_JoystickInstanceID(builtin)
++            else
++                builtin = nil
++            end
++        end
++    elseif event.type == SDL.SDL_JOYDEVICEREMOVED and event.jdevice.which == builtin_id then
++        SDL.SDL_JoystickClose(builtin)
++        builtin, builtin_id = nil, nil
++    elseif (event.type == SDL.SDL_JOYBUTTONDOWN or event.type == SDL.SDL_JOYBUTTONUP)
++            and event.jbutton.which == builtin_id then
++        local key = keys[event.jbutton.button]
++        if key then
++            genEmuEvent(C.EV_KEY, key, event.type == SDL.SDL_JOYBUTTONDOWN and 1 or 0)
++        end
+     --- Sticks & triggers ---
+     elseif event.type == SDL.SDL_JOYAXISMOTION then
+         handleJoyAxisMotionEvent(event)

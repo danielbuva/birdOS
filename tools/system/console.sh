@@ -190,7 +190,8 @@ for file in usr/bin/{aplay,xmlstarlet,jq} usr/sbin/udhcpd; do
 done
 test "$(readlink usr/bin/sh)" = bash
 if [[ $2 == console-full ]]; then
-    cp -a --no-preserve=ownership /work/providers/root/. .
+    cp -a --no-preserve=ownership /work/providers/root/. /work/reader/root/. .
+    test -x usr/lib/koreader/luajit && test -s usr/lib/koreader/reader.lua || exit 1
     for file in usr/bin/{ppsspp,OpenBOR,box64,oga_controls,start_portmaster.sh} \
         usr/config/{drastic/drastic,PortMaster/release/PortMaster.zip}; do test -s "$file"; done
 fi

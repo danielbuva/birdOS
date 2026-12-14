@@ -407,6 +407,7 @@ NETWORK_OWNER=/run/bird/network-owner
 SCOPE_QUERY_RESULT=unknown
 SCOPE_QUERY_VALUE=
 PROCESS_PROC_ROOT=${BIRD_PROCESS_PROC_ROOT:-/proc}
+KOREADER_NATIVE=/usr/lib/koreader
 KOREADER_PORT_SOURCE=${BIRD_KOREADER_PORT_SOURCE:-/storage/roms/ports/KOReader.sh}
 KOREADER_PORT_SOURCE_SHA=af3f0850da81d5c3777588e597803195384d82eb3b298bab611d19aa0fb423b5
 KOREADER_ARCHIVE_SHA=be706d106d80063ec7471249011da6ee483ac18b77adb8d61571f272c88d3a57
@@ -2374,6 +2375,19 @@ run_selected() {
 				*) return 1 ;;
 			esac
 			[ -f "$CONTENT" ] || return 1
+			# Never shadow an installed port, its private settings or an
+			# interrupted install. An uncertain storage view needs repair.
+			if [ -x "$KOREADER_NATIVE/luajit" ] &&
+				[ /storage/roms/ports -ef /storage/roms/Ports ] &&
+				[ ! -e "$KOREADER_PORT_SOURCE" ] && [ ! -L "$KOREADER_PORT_SOURCE" ] &&
+				[ ! -e /storage/roms/ports/koreader ] && [ ! -L /storage/roms/ports/koreader ]; then
+				run_managed env -C "$KOREADER_NATIVE" \
+					KO_HOME=/storage/.config/koreader KO_MULTIUSER=1 \
+					XDG_RUNTIME_DIR=/var/run/0-runtime-dir WAYLAND_DISPLAY=wayland-1 \
+					SDL_VIDEODRIVER=wayland SDL_FULLSCREEN=1 SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1 \
+					./luajit reader.lua "$CONTENT"
+				return $?
+			fi
 			prepare_portmaster_python_cache || return 1
 			"$PORT_PREP" || return 1
 			prepare_koreader_port_script || return 1

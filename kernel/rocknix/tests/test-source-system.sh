@@ -24,7 +24,7 @@ export BIRD_SOURCE_DIR
 BIRD_SOURCE_DIR=$(mktemp -d)
 trap 'rm -rf "$BIRD_SOURCE_DIR"' EXIT
 echo partial >"$BIRD_SOURCE_DIR/buildroot.tar.xz"
-for mode in check base apps clients system system-test armhf providers system-full system-full-test; do
+for mode in check base apps clients system system-test armhf reader providers system-full system-full-test; do
     if "$dir/build.sh" "$mode" >"$BIRD_SOURCE_DIR/log" 2>&1; then exit 1; fi
     grep -q 'buildroot.tar.xz: FAILED' "$BIRD_SOURCE_DIR/log"
 done
@@ -190,3 +190,10 @@ done
 mv "$fixture/disabled" "$fixture/pugwash"
 if bash "$fixture/start"; then exit 1; else test "$?" = 19; fi
 test "$(cat "$fixture/seen")" = launched
+
+awk '
+    NF != 3 || length($1) != 64 || $1 !~ /^[a-f0-9]+$/ || seen[$2]++ { exit 1 }
+    $2 !~ /^[A-Za-z0-9][A-Za-z0-9._-]+$/ || $3 !~ /^https:\/\// { exit 1 }
+    END { if (NR != 45 || !seen["reader-luajit.tar"] || !seen["reader-mupdf.tar"] ||
+             !seen["crengine.tgz"] || !seen["reader-spore.rock"]) exit 1 }
+' "$dir/reader.sources"

@@ -5,6 +5,7 @@ profile=console
 if [[ $1 == system-full ]]; then
     profile=console-full
     (cd /work/providers && sha256sum -c --quiet manifest.sha256)
+    (cd /work/reader/root/usr/lib/koreader && sha256sum -c --quiet /work/reader/manifest.sha256)
 elif [[ -e /work/root/extensions.sha256 ]]; then
     echo "Build the base image before adding optional libraries" >&2
     exit 1

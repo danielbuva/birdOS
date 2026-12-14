@@ -19,12 +19,12 @@ case "$cmd" in
 esac
 case "$cmd" in
     fetch|fetch-cores) mkdir -p "$inputs/core" ;;
-    fetch-providers) mkdir -p "$inputs/providers" ;;
+    fetch-providers|fetch-reader) mkdir -p "$inputs/providers" ;;
     fetch-armhf|armhf) volume=$volume-armhf ;;
-    providers) ;;
+    providers|reader) ;;
     fetch-boot) mkdir -p "$inputs/boot" ;;
     check|base|apps|clients|system|system-test|system-full|system-full-test|cores|kernel|firmware|early|boot-test) ;;
-    *) echo "usage: build.sh fetch|check|base|fetch-armhf|armhf|fetch-providers|providers|apps|clients|system|system-test|system-full|system-full-test|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|boot-test FIXTURE" >&2; exit 2 ;;
+    *) echo "usage: build.sh fetch|check|base|fetch-armhf|armhf|fetch-providers|providers|fetch-reader|reader|apps|clients|system|system-test|system-full|system-full-test|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|boot-test FIXTURE" >&2; exit 2 ;;
 esac
 cd "$inputs"
 archive() {
@@ -47,9 +47,13 @@ if [[ $cmd = fetch-cores ]]; then
 fi
 while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/sources"
 [[ $cmd != check ]] || exit 0
-if [[ $cmd = fetch-providers || $cmd = providers ]]; then
-    while read -r hash file url; do archive "$hash" "providers/$file" "$url"; done <"$here/providers.sources"
-fi
+case $cmd in
+    fetch-providers|providers|fetch-reader|reader)
+        while read -r hash file url; do
+            archive "$hash" "providers/$file" "$url"
+        done <"$here/${cmd#fetch-}.sources"
+        if [[ $cmd = fetch-reader ]]; then exit 0; fi ;;
+esac
 case "$cmd" in
     fetch-boot|kernel|firmware|early|boot-test|system|system-test|system-full|system-full-test)
         while read -r hash file url; do archive "$hash" "boot/$file" "$url"; done <"$here/boot.sources"

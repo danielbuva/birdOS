@@ -686,6 +686,7 @@ expected_host_only = {
     "kernel/rocknix/storage-redundant.sha256": ("test-storage-seed.py",),
     "bird-bench.py": ("test-bird-bench.py",),
     **{f"tools/system/{name}": ("test-source-system.sh",) for name in (
+        "reader.sh", "reader.sources", "reader.patch", "check-reader.lua",
         "providers.sh", "providers.sources", "install-providers.sh", "armhf_defconfig", "start_portmaster.sh",
         "image.sh", "console.sh", "userconfig.sh", "overlay-base.sh", "check-system.py",
         "apps.sh", "clients.py", "check-boot.py", "Boot.Dockerfile", "boot.sources", "early.sh", "kernel.sh", "firmware.sh",

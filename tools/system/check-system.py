@@ -135,6 +135,11 @@ if [ -e /flash/bird/providers ]; then
         /usr/config/drastic/drastic; do
         /usr/lib/ld-linux-aarch64.so.1 --list "$file" >/dev/null
     done
+    echo hello >/tmp/book.txt
+    env -C /usr/lib/koreader KO_HOME=/storage/.config/koreader KO_MULTIUSER=1 \
+        BIRD_READER_INPUT=1 BIRD_READER_PIXELS=/tmp/page.raw \
+        ./luajit /flash/bird/check-reader.lua /tmp/book.txt
+    echo '394bb24cae063e6bdc7f66fb62f97b9ad548021935a0aee50742afe4cfba790f  /tmp/page.raw' | sha256sum -c -
     mkdir -p /storage/roms/ports
     cd /roms/ports
     test /system -ef /storage/.config/system
@@ -167,6 +172,7 @@ def initrd(boot, overrides, providers=False):
     buf.extend(record("bird/check", CHECK, 0o100755))
     if providers:
         buf.extend(record("bird/providers"))
+        buf.extend(record("bird/check-reader.lua", Path(__file__).with_name("check-reader.lua").read_bytes()))
     if overrides:
         buf.extend(record("overrides"))
         buf.extend(record("STORAGE.gz", gzip.compress((boot / "STORAGE").read_bytes(), compresslevel=1, mtime=0)))
