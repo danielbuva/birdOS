@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools/a53"))
 import device
 import layout
+import pipeline
 import tune
 
 
@@ -92,6 +93,31 @@ class Layout(unittest.TestCase):
                     tune.expected_prefix(lab)
 
 
+class Pipeline(unittest.TestCase):
+    def test_read_windows_and_output_bounds(self):
+        # One full B6 block, then a raw short block. The host verifies all
+        # checksums and the independent decode before planning these cuts.
+        header = bytes.fromhex("04224d18646000")
+        frame = header + struct.pack("<I", 510) + bytes(510)
+        frame += struct.pack("<I", 0x80000003) + b"abc" + bytes(8)
+        spans = pipeline.blocks(frame, (1 << 20) + 3)
+        self.assertEqual(spans, [[7, 521, 0, 1 << 20], [521, 528, 1 << 20, 3]])
+        self.assertEqual(pipeline.rounded(521 + 4), 1024)
+        for bad in (frame[:-1], frame+b"x", frame[:4]+b"@"+frame[5:],
+                    header+bytes(8), header+struct.pack("<I", 0x400001)+bytes(8)):
+            with self.assertRaises(ValueError):
+                pipeline.blocks(bad, (1 << 20) + 3)
+
+    def test_direct_short_read_and_overlap(self):
+        with patch.object(pipeline.os, "preadv", return_value=511, create=True):
+            pipeline.direct(3, bytearray(512), 512, 1023, 1023)
+            with self.assertRaises(ValueError):
+                pipeline.direct(3, bytearray(512), 512, 1024, 1024)
+        intervals = [(10, 20), (25, 31)]
+        self.assertEqual(pipeline.overlap(intervals, [(5, 11), (15, 26)]), 7)
+        self.assertEqual(pipeline.overlap(intervals, [(20, 25)]), 0)
+
+
 class Evidence(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -165,6 +191,19 @@ class Evidence(unittest.TestCase):
             usable=204, launcher_start=202))], boot_stats=lambda _: {})
         with patch.object(tune, "import_module", return_value=bench), redirect_stdout(io.StringIO()):
             self.assertEqual(tune.profile(None), ["decode", "restore", "hash", "render"])
+
+    def test_pipeline_ranks_pre_oracle_wall_and_bounds_intersections(self):
+        plan = dict(self.plan, kind="pipeline")
+        rows = [dict(r, ready_ns=500000, cpu_ns=123000, io_ns=410000, init_ns=50000,
+                     decode_ns=120000, overlap_ns=35000, init_overlap_ns=20000)
+                for r in self.rows]
+        tune.validate(plan, rows)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(tune.report(rows, plan)["a"]["median"], 0.5)
+        for change in (dict(ready_ns=1100000), dict(io_ns=520000), dict(overlap_ns=120001),
+                       dict(init_overlap_ns=50001), dict(cpu_ns=0)):
+            with self.assertRaises(ValueError):
+                tune.validate(plan, rows[:-1]+[dict(rows[-1], **change)])
 
     def test_decoder_and_subtiming_checks(self):
         copy = dict(self.plan, kind="copy", cases=[dict(c, pc=0x22e8) for c in self.cases])

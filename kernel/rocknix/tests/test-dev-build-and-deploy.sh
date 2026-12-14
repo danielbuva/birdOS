@@ -686,7 +686,7 @@ expected_host_only = {
     "kernel/rocknix/storage-redundant.sha256": ("test-storage-seed.py",),
     "bird-bench.py": ("test-bird-bench.py",),
     **{f"tools/a53/{name}": ("test-a53.py",) for name in (
-        "copy-loop.c", "device.py", "layout.py", "profiles.json", "render.c", "tune.py",
+        "copy-loop.c", "device.py", "layout.py", "pipeline.py", "profiles.json", "render.c", "tune.py",
     )},
     "bird-initcall-profile.py": ("test-bird-initcall-profile.py",),
     "bird-nav-latency.py": ("test-bird-nav-latency.py",),

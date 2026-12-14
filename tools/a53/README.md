@@ -152,3 +152,55 @@ L1D, 256 KiB unified L2 and 64-byte lines through Linux. Check the tested
 unit. [OpenTuner](https://dspace.mit.edu/entities/publication/22997d7b-f8bd-41a4-8c43-ec833e57bf96)
 motivates domain-specific choices and directing more trials to promising
 options. This implementation uses an explicit two-stage search.
+
+## Parallel kernel loading
+
+Run `python3 -B tools/a53/tune.py pipeline --lab "$lab" --pairs 3` separately
+or as part of `all`. Requires host lz4. The production sysboot path keeps
+reads and decode serial, which makes the buffer lifetime and error path
+simple. The first block measures these alternatives on the actual TF1
+kernel, initramfs and DTB with Linux direct reads and one online CPU.
+
+| Policy | Order |
+|---|---|
+| bulk | Kernel, auxiliary files and header checks, whole-frame decode |
+| aux | After the kernel read, overlap auxiliary work with whole-frame decode |
+| chunks | Serial read then decode for each independent block, then auxiliary work |
+| stream | Start the next read during decode, then do auxiliary work |
+| both | Also start auxiliary work after the final kernel read while decode drains |
+
+The host validates the frame, precomputes a block index and checks the
+exact Image. The worker requests sector-aligned ranges covering each block
+and the following length word. During expansion the consumer temporarily
+adds a frame header and end mark inside completed bytes. The next read
+starts beyond the touched sectors. Restore those bytes even on error.
+Require the exact output length for every block. Check side file hashes,
+gzip and FDT headers, all read bytes, original frame, Image and output
+guards before recording a trial. A precomputed index is a lab convenience.
+An actual loader must validate the stream as it arrives, bound both
+windows and drain or abort outstanding transfers on all exits.
+
+The main number is elapsed time from first read through ready buffers.
+`verified` includes the independent byte and digest checks. `cpu` is total
+process CPU time until ready. `io` includes auxiliary reads. `init` covers
+those reads, hashes and header setup. `overlap` and `init_overlap` intersect
+each interval with decode wall time. Do not sum them or infer DMA activity
+or physical CPU idle time. Warm-up is excluded, filesystem metadata can be
+warm and the SD controller may cache data. No regulator, DRAM or actual FDT
+initialization is simulated by a header check.
+
+The second block uses bulk and the most consistent fast overlap schedule.
+Compare the exact input with level 12, level 12 favoring decode and level
+9 with 1 MiB independent blocks. The alternatives are in RAM. For each,
+read the matching volume from the installed KERNEL, wrapping at its last
+whole sector if needed. This introduces an extra extent for longer inputs.
+It tests a traffic model and cannot rank real on-card encodings conclusively.
+No writes, new file formats, DT changes or cache drops.
+
+The pinned [sunxi driver](https://github.com/u-boot/u-boot/blob/v2026.01/drivers/mmc/sunxi_mmc.c)
+polls and drains the FIFO on the calling CPU. The Linux result depends on
+a sleeping reader and cannot transfer directly to that path. See the
+[inline stage diagnostic](../../kernel/uboot-fast/README.md#inline-stage-diagnostic)
+before considering driver changes. Independent blocks are a property of
+the [selected LZ4 frame](https://github.com/lz4/lz4/blob/v1.10.0/doc/lz4_Frame_format.md).
+Reject unsupported formats in this test. Preserve the normal frame contract.

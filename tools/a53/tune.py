@@ -154,6 +154,13 @@ def validate(plan, rows):
             raise ValueError("invalid trial")
         if plan["kind"] in ("restore", "copy"):
             continue
+        if plan["kind"] == "pipeline":
+            if not (0 < row["ready_ns"] <= row["ns"] and 0 < row["cpu_ns"] and
+                    all(0 < row[k] <= row["ready_ns"] for k in ("io_ns", "decode_ns", "init_ns")) and
+                    0 <= row["overlap_ns"] <= min(row["io_ns"], row["decode_ns"]) and
+                    0 <= row["init_overlap_ns"] <= min(row["init_ns"], row["decode_ns"])):
+                raise ValueError("invalid pipeline intervals")
+            continue
         field = dict(hash="single_ns", decode="copy_ns", render="full_ns")[plan["kind"]]
         if type(row[field]) is not int or row[field] < (1 if field != "copy_ns" else 0):
             raise ValueError("invalid submeasurement")
@@ -172,9 +179,13 @@ def report(rows, plan, prior=None):
     stats = {}
     for case in plan["cases"]:
         name = case["name"]
-        stats[name] = s = compare(rows, name)
+        metric = "ready_ns" if plan["kind"] == "pipeline" else "ns"
+        stats[name] = s = compare(rows, name, metric)
         extras = []
-        for key in ("single_ns", "copy_ns", "full_ns"):
+        if plan["kind"] == "pipeline":
+            extras.append(f"verified={compare(rows, name)['median']:.3f}")
+        for key in ("single_ns", "copy_ns", "full_ns", "cpu_ns", "io_ns",
+                    "decode_ns", "init_ns", "overlap_ns", "init_overlap_ns"):
             if key in rows[0]:
                 extras.append(f"{key[:-3]}={compare(rows, name, key)['median']:.3f}")
         sample = [r for r in rows if r["name"] == name and r["round"]]
@@ -182,7 +193,7 @@ def report(rows, plan, prior=None):
             if all(key in r["pmu"] for r in sample):
                 extras.append(f"{key}={median(r['pmu'][key] for r in sample)/1e6:.3f}M")
         if prior:
-            old = compare(prior, name)
+            old = compare(prior, name, metric)
             margin = max(0.1, 3 * old["mad"], 0.01 * old["median"])
             if abs(s["median"] - old["median"]) > margin or s["high"] > old["high"] + margin:
                 extras.append("ADVISORY: investigate shift/tail")
@@ -200,13 +211,22 @@ def profile(path, after=None):
     rows = bench.read_samples(path)
     stats = bench.boot_stats(rows)
     if after:
-        bench.compare_boots(bench.read_samples(after), dict(
+        candidate = bench.read_samples(after)
+        if {r["boot_id"] for r in candidate} & {r["boot_id"] for r in rows}:
+            raise ValueError("comparison reuses boot IDs")
+        bench.compare_boots(candidate, dict(
             stats, profile="local", conditions="operator-matched conditions"))
     # A counter offset includes firmware and SD. Never label it decoder time.
     signals = {"decode": ("counter_minus_boottime", "pre-Linux proxy"),
                "hash": ("release_hashes", "release hash batch"),
                "restore": ("systemd_hwdb", "hwdb service"),
                "render": ("usable", "launcher start to usable")}
+    if any(any((r.get("uboot_ticks") or {}).values()) for r in rows):
+        bench.stage_report(rows)
+        signals.update(decode=("uboot_booti_to_decompressed", "booti through decode"),
+                       pipeline=("uboot_kernel_load", "kernel file interval"))
+    if after and any(any((r.get("uboot_ticks") or {}).values()) for r in candidate):
+        bench.stage_report(candidate)
     costs = {}
     for name, (key, label) in signals.items():
         timings = []
@@ -301,6 +321,38 @@ class Search:
         for width in (8, 16):
             delta = stats[f"copy0-data1-n{width}"]["median"] - stats[f"copy4-data1-n{width}"]["median"]
             print(width, "bytes, unaligned +4 saved ns/call", round(delta * 1e6 / 2**20, 2))
+
+    def pipeline(self):
+        import headroom
+        import pipeline
+        dest = self.tmp/"decoder"
+        if not dest.exists():
+            decoder.prepare(self.args.lab/"placement-a", self.args.kernel, dest)
+        files = {"bench.so": (dest/"bench.so").read_bytes(),
+                 "pinned.py": (dest/"bench.py").read_bytes(),
+                 "pipeline.py": (HERE/"pipeline.py").read_bytes()}
+        frame = (dest/"frame").read_bytes()
+        cases = pipeline.trial("tf1", frame, decoder.IMAGE_SIZE,
+                               ["bulk", "aux", "chunks", "stream", "both"])
+        measured = self.block("pipeline", cases, files,
+            "Real TF1. Expect auxiliary reads during decode to save less than streaming "
+            "independent blocks. No net gain against bulk despite concurrent intervals "
+            "would indicate overhead or contention.")
+        best = min(("aux", "stream", "both"),
+                   key=lambda p: measured["tf1-"+p]["median"] + measured["tf1-"+p]["mad"])
+        parse = headroom.one.lz4.parse_lz4_frame
+        image = parse(frame, output_limit=decoder.HIGH).output
+        variants = pipeline.alternatives(image, frame)
+        cases = []
+        for name, data in variants.items():
+            if parse(data, output_limit=decoder.HIGH).output != image:
+                raise ValueError("replay input changed the Image")
+            print(name, len(data), "bytes")
+            cases.extend(pipeline.trial(name, data, len(image), ("bulk", best), replay=True))
+        self.block("pipeline", cases, dict(files, **variants),
+            "Traffic replay only. Hiding CPU time should favor fewer sectors over faster "
+            "decode. A persistent speed-first win or an advantage for shorter blocks "
+            "would challenge this. Same decoder and Image, alternate bytes in RAM.")
 
     def native(self, kind):
         # One factor per screen. Retest the most promising pair against both
@@ -532,7 +584,7 @@ def compile_case(tmp, kind, spec, options):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    workloads = ["decode", "copy", "hash", "restore", "render"]
+    workloads = ["decode", "copy", "hash", "restore", "render", "pipeline"]
     parser.add_argument("workload", choices=[*workloads, "all", "profile"])
     parser.add_argument("--boots", type=Path, help="matched clocked bird-bench JSONL for ranking")
     parser.add_argument("--after", type=Path, help="matched comparison JSONL for profile")

@@ -243,8 +243,12 @@ def main():
             "inputs changed")
     conditions()
     kind = plan["kind"]
-    run = dict(decode=decoder, copy=copies, render=rendering, restore=restore,
-               hash=lambda: hashing(manifest))[kind]()
+    if kind == "pipeline":
+        import pipeline
+        run = pipeline.worker(plan)
+    else:
+        run = dict(decode=decoder, copy=copies, render=rendering, restore=restore,
+                   hash=lambda: hashing(manifest))[kind]()
     counters = Counters() if plan["pmu"] else None
 
     def measure(fn, *args):
