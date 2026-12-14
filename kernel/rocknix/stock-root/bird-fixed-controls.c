@@ -82,7 +82,7 @@ typedef signed long s64;
 #define BRIGHTNESS_POWER BIRD_DEVICE_BACKLIGHT_DIRECTORY "/bl_power"
 #define SUSPEND_PROGRAM "/flash/bird/bird-suspend.sh"
 #define SUSPEND_RESUME_READY "/run/bird/bird-suspend-resume-ready"
-#define POWER_SUSPEND_ACTIVE "/var/run/power-fake-suspend-active.flag"
+#define POWER_SUSPEND_ACTIVE "/run/power-fake-suspend-active.flag"
 #define BOOT_ID_PATH "/proc/sys/kernel/random/boot_id"
 #define EXIT_HELPER "/flash/bird/bird-fixed-control-exit.sh"
 #define EMERGENCY_HELPER "/flash/bird/bird-emergency-recover.sh"

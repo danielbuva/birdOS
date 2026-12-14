@@ -165,8 +165,11 @@ import subprocess
 import sys
 
 wrapper, temp = map(Path, sys.argv[1:])
-script = wrapper.read_text().split("early_charge_provider() {", 1)[1]
-script = "early_charge_provider() {" + script
+source = wrapper.read_text()
+script = source[source.index("bb=/usr/bin/busybox"):source.index('mkdir -p "${LOG%/*}"')]
+script += 'exec "$STOCK" "$@"\n'
+ready = temp / "application-contract-ready"
+ready.touch()
 config = temp / ".config"
 unit = config / "system.d/bird-screen-off-charge.service"
 enabled = unit.parent / "input.service.wants" / unit.name
@@ -186,7 +189,12 @@ busybox = temp / "busybox"
 busybox.write_text("""#!/bin/sh
 case "$1" in
     install) mkdir -p "${6%/*}" && exec install -m "$4" "$5" "$6" ;;
-    sha256sum) if command -v sha256sum >/dev/null; then
+    mkdir|sed|chmod|mv) exec "$@" ;;
+    sha256sum) if [ "$2" != -cs ]; then
+        if command -v sha256sum >/dev/null; then exec sha256sum "$2"; fi
+        exec shasum -a 256 "$2"
+    fi
+    if command -v sha256sum >/dev/null; then
         exec sha256sum -c --status
     else
         exec shasum -a 256 -c --status
@@ -202,7 +210,9 @@ for name, path in [("stock_sha", stock), ("policy_sha", policy)]:
 script = (script.replace("/storage/.config", str(config))
           .replace("/run/bird/early-charge", str(early.parent))
           .replace("/run/bird-screen-off-charge", str(live.parent))
-          .replace("/usr/bin/busybox", str(busybox)))
+          .replace("/usr/bin/busybox", str(busybox))
+          .replace("/usr/bin/rocknix-fake-suspend", str(stock))
+          .replace("/run/bird/", str(temp)+"/"))
 
 def check(label):
     response = subprocess.check_output(["sh", "-c", script, "wrapper", "lid", "close"],
@@ -223,6 +233,66 @@ early.unlink()
 early.parent.rmdir()
 policy.write_text("#!/bin/sh\nexit 1\n")
 check("stock")
-print("ok - early suspend uses only the enabled, verified USB provider")
+# The stock or USB helper can arrive before tmpfiles and the audio sink.
+# Execute the exact startup transform, including wake during the wait.
+enabled.unlink()
+ready.unlink()
+original = stock.read_bytes()
+fake = b"""#!/bin/bash
+DELAY_FLAG_FILE=/var/run/shutdown-delay.flag.$$
+block_input() { echo blocked; }
+display_off() { echo blank; }
+timeout() {
+    case "$*" in
+        "5 head -c 1 /dev/random") touch "$FLAG.read" ;;
+        "2 pactl set-sink-mute @DEFAULT_SINK@ true") echo mute "$PULSE_SERVER" ;;
+        *) exit 1 ;;
+    esac
+}
+mute_audio() {
+  pactl set-sink-mute @DEFAULT_SINK@ true
+}
+sleep() {
+    echo waiting
+    if [[ $MODE = cancel ]]; then rm "$DELAY_FLAG_FILE"
+    elif [[ $MODE = timeout ]]; then :
+    elif [[ $MODE = pending && -f $READY ]]; then rm "${READY%/*}/boot-volume-pending"
+    else touch "$READY"; fi
+}
+do_suspend_actions() {
+  mute_audio
+  block_input
+  display_off
+  echo parked
+}
+echo "$DELAY_FLAG_FILE"
+DELAY_FLAG_FILE=$FLAG
+touch "$FLAG"
+do_suspend_actions
+"""
+script = script.replace(hashlib.sha256(original).hexdigest(), hashlib.sha256(fake).hexdigest())
+stock.write_bytes(fake)
+for mode in ("cancel", "pending", "ready", "timeout"):
+    flag = temp / mode
+    pending = temp / "boot-volume-pending"
+    if mode == "pending":
+        pending.touch()
+    ready.unlink(missing_ok=True)
+    result = subprocess.check_output(["sh", "-c", script], env={
+        "STOCK": str(stock), "READY": str(ready), "MODE": mode, "FLAG": str(flag)
+    }, text=True).splitlines()
+    assert Path(str(flag)+".read").is_file()
+    assert result[0].startswith("/run/shutdown-delay.flag."), result
+    expected = ["blocked", "blank", "waiting"]
+    if mode == "pending":
+        expected.append("waiting")
+        assert not pending.exists()
+    if mode == "timeout":
+        expected.extend(["waiting"] * 49)
+    if mode != "cancel":
+        expected.extend(["mute unix:/run/0-runtime-dir/pulse/native", "parked"])
+    assert result[1:] == expected, result
+assert stock.read_bytes() == fake
+print("ok - early suspend verifies USB policy, handles missing audio and cancels on wake")
 PY
 echo 'stock-root brightness tests: PASS'

@@ -1108,7 +1108,7 @@ grep -Fq 'poll_timeout(sources, &state, &suspend,' \
 	"$ROOT/kernel/rocknix/stock-root/bird-fixed-controls.c" || fail 'control polling fallback is not inotify-scoped'
 grep -Fq 'h700_input_contract_matches((int)fd)' \
 	"$ROOT/kernel/rocknix/stock-root/bird-fixed-controls.c" || fail 'fixed controls H700 contract validation missing'
-grep -Fq '#define POWER_SUSPEND_ACTIVE "/var/run/power-fake-suspend-active.flag"' \
+grep -Fq '#define POWER_SUSPEND_ACTIVE "/run/power-fake-suspend-active.flag"' \
 	"$ROOT/kernel/rocknix/stock-root/bird-fixed-controls.c" || fail 'power resume transaction detection missing'
 grep -Fq 'complete_resume_state(suspend)' \
 	"$ROOT/kernel/rocknix/stock-root/bird-fixed-controls.c" || fail 'persistent suspend completion coordinator missing'

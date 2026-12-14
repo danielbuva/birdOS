@@ -74,9 +74,83 @@ normalize_saved_lit_level() {
 is_resume() {
 	[ "${1:-}" = lid ] && [ "${2:-}" = open ] && return 0
 	[ "${1:-}" = power ] && \
-		[ -e /var/run/power-fake-suspend-active.flag ] && return 0
+		[ -e /run/power-fake-suspend-active.flag ] && return 0
 	return 1
 }
+
+bb=/usr/bin/busybox
+stock_sha=0cc0e6d9a64fb345ef8e905de1a126fed242bde1816c52b48144728add883142
+policy_sha=45fbcee6576a330df92c73a6f182dccf3f7182bd9bcc623130227d64e3c00eec
+
+# A closed lid can dispatch before the optional service binds its provider.
+# That open script keeps running through the 900 s timeout. Use the same
+# pinned derivative for this suspend only, without ordering input after it.
+early_charge_provider() {
+	! [ "$STOCK" -ef /run/bird-screen-off-charge/rocknix-fake-suspend ] || return 1
+	units=/storage/.config/system.d
+	unit=bird-screen-off-charge.service
+	[ "$units/input.service.wants/$unit" -ef "$units/$unit" ] || return 1
+	policy=/storage/.config/bird-screen-off-charge/rocknix-fake-suspend
+	[ -f "$policy" ] && [ ! -L "$policy" ] || return 1
+
+	# Keep the executable basename for the provider's killall on resume.
+	# Check the private copy, never execute a path from writable STORAGE.
+	candidate=/run/bird/early-charge/rocknix-fake-suspend
+	if [ ! -f "$candidate" ]; then
+		"$bb" install -D -m 700 "$policy" "$candidate" || return 1
+	fi
+	"$bb" sha256sum -cs <<EOF
+$stock_sha  $STOCK
+$policy_sha  $candidate
+EOF
+}
+
+# The stock client can select the system socket before PipeWire has a
+# sink, blocking the *rest* of suspend for 30 s. Only adapt the pinned
+# provider during startup. Leave its HDMI, timeout and resume rules intact.
+early_suspend_provider() {
+	[ ! -f /run/bird/application-contract-ready ] || return 1
+	if [ "$STOCK" = /usr/bin/rocknix-fake-suspend ]; then
+		digest=$("$bb" sha256sum "$STOCK") || return 1
+		case "${digest%% *}" in
+			"$stock_sha"|"$policy_sha") ;;
+			*) return 1 ;;
+		esac
+	fi
+
+	# /run exists before tmpfiles creates /var/run. An opener removes
+	# this session's delay flag. Never park the cores after that wake.
+	early=/run/bird/early-suspend
+	"$bb" mkdir -p "$early" || return 1
+	# pactl normally starts waiting on kernel randomness at this point.
+	# Deferring that wait too delays D-Bus and applications. Keep the
+	# read concurrent with blanking, without issuing a stale mute on wake.
+	"$bb" sed -e 's|/var/run/|/run/|g' \
+		-e 's/^  pactl set-sink-mute /  timeout 2 pactl set-sink-mute /' \
+		-e 's|^  mute_audio$|  timeout 5 head -c 1 /dev/random >/dev/null \& audio_wait=$!|' \
+		-e '/^  display_off$/r /dev/stdin' "$STOCK" >"$early/.$$.new" <<'END' || return 1
+  wait "$audio_wait" || :
+  for ((i=0; i<50; i++)); do
+    [[ -f "$DELAY_FLAG_FILE" ]] || exit 0
+    [[ -f /run/bird/application-contract-ready && ! -e /run/bird/boot-volume-pending ]] && break
+    sleep 0.1
+  done
+  [[ -f "$DELAY_FLAG_FILE" ]] || exit 0
+  mute_audio
+  [[ -f "$DELAY_FLAG_FILE" ]] || exit 0
+END
+	"$bb" chmod 700 "$early/.$$.new" &&
+		"$bb" mv -f "$early/.$$.new" "$early/rocknix-fake-suspend" || return 1
+	STOCK=$early/rocknix-fake-suspend
+	export PULSE_SERVER=unix:/run/0-runtime-dir/pulse/native
+}
+
+if [ -z "${BIRD_SUSPEND_PROVIDER:-}" ]; then
+	if early_charge_provider; then
+		STOCK=$candidate
+	fi
+	early_suspend_provider || :
+fi
 
 mkdir -p "${LOG%/*}" "${RESUME_READY%/*}"
 if is_resume "${1:-}" "${2:-}"; then
@@ -136,35 +210,4 @@ if [ -r "$BRIGHTNESS" ]; then
 	esac
 fi
 log_brightness saved
-
-# A closed lid can dispatch before the optional service binds its provider.
-# That open script keeps running through the 900 s timeout. Use the same
-# pinned derivative for this suspend only, without ordering input after it.
-early_charge_provider() {
-	[ -z "${BIRD_SUSPEND_PROVIDER:-}" ] || return 1
-	! [ "$STOCK" -ef /run/bird-screen-off-charge/rocknix-fake-suspend ] || return 1
-	units=/storage/.config/system.d
-	unit=bird-screen-off-charge.service
-	[ "$units/input.service.wants/$unit" -ef "$units/$unit" ] || return 1
-	policy=/storage/.config/bird-screen-off-charge/rocknix-fake-suspend
-	[ -f "$policy" ] && [ ! -L "$policy" ] || return 1
-
-	# Keep the executable basename for the provider's killall on resume.
-	# Check the private copy, never execute a path from writable STORAGE.
-	bb=/usr/bin/busybox
-	stock_sha=0cc0e6d9a64fb345ef8e905de1a126fed242bde1816c52b48144728add883142
-	policy_sha=45fbcee6576a330df92c73a6f182dccf3f7182bd9bcc623130227d64e3c00eec
-	candidate=/run/bird/early-charge/rocknix-fake-suspend
-	if [ ! -f "$candidate" ]; then
-		"$bb" install -D -m 700 "$policy" "$candidate" || return 1
-	fi
-	"$bb" sha256sum -cs <<EOF
-$stock_sha  $STOCK
-$policy_sha  $candidate
-EOF
-}
-
-if early_charge_provider; then
-	STOCK=$candidate
-fi
 exec "$STOCK" "$@"
