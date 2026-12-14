@@ -118,6 +118,7 @@ for SOURCE_PATH in \
 	generate-launcher-catalog.py \
 	generate-launcher-catalog.sh \
 	launcher/bird-launcher.c \
+	launcher/slot-launcher.c \
 	launcher/bird-input-tester.c \
 	launcher/bird-pidwait.c \
 	launcher/bird-card-keys.c \
