@@ -235,6 +235,7 @@ KNOWN_STANDALONE_HOST_TESTS = {
     "test-stock-root-compat-log-prune.py",
     "test-stock-root-content-scope.sh",
     "test-bird-bench.py",
+    "test-a53.py",
     "test-bird-card-sync.py",
     "test-bird-usb-host.sh",
     "test-stock-root-usb.sh",
@@ -292,6 +293,9 @@ HOST_ONLY_SOURCE_TESTS: dict[str, tuple[str, ...]] = {
     "kernel/rocknix/storage_migrate.py": ("test-storage-seed.py",),
     "kernel/rocknix/storage-redundant.sha256": ("test-storage-seed.py",),
     "bird-bench.py": ("test-bird-bench.py",),
+    **{f"tools/a53/{name}": ("test-a53.py",) for name in (
+        "device.py", "layout.py", "profiles.json", "render.c", "tune.py",
+    )},
     "bird-initcall-profile.py": ("test-bird-initcall-profile.py",),
     "bird-nav-latency.py": ("test-bird-nav-latency.py",),
     "bird-return-latency.py": ("test-bird-return-latency.py",),

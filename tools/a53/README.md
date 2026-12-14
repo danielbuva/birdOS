@@ -1,0 +1,147 @@
+# Measuring the RG34XX-SP Cortex-A53
+
+The original lab extracted four verified decoder images to isolate a placement
+regression without writing TF1. This search keeps that restriction. It adds
+comparisons of the actual hash worker, a cached hwdb restore and the launcher's
+drawing functions. Measurements run on the H700. No runtime search or
+performance database ships on the card.
+
+## Build and review
+
+The shared native builder reports the SHA-256 prefix, linked .text address and
+size, and backward branch targets by address modulo eight for both launchers
+and bird-sha256. The offline U-Boot `--headroom` builder reads symbols from
+the final link and checks those offsets against the authenticated FIT payloads.
+Use `BIRD_A53_ANALYZE=0` to skip the reports. Missing analysis cannot defeat
+compiler, size, signature or firmware checks. The release build still works
+with this directory absent.
+
+```sh
+python3 -B tools/a53/layout.py final-launcher /path/to/bird-launcher --detail
+./run-host-tests.sh a53 bird-local-binary launcher catalog hwdb
+```
+
+Detail uses llvm-objdump. Addresses are virtual link addresses. A stripped
+binary still has direct call sites and branch targets. Back edges can include
+error handling. Stack references include saved registers. Adjacent ALU
+instructions without an obvious destination dependency and adjacent load
+consumers are scheduling hints. None of these counts prove pairing, stalls,
+spills or execution frequency.
+
+[profiles.json](profiles.json) records reviewed defaults and scopes. Ordinary
+builds compare the **whole binary** to reviewed bytes. A match says nothing
+about clocks, cache, or the cost of a frame. Product choices live in the actual
+source or build recipe so offline builds can reproduce them without the tool.
+Never inject flags from a search result. Update the recipe, provenance,
+focused tests and profile together after review. Use a separate commit for
+each product decision. Roll back by reverting that decision. A new compiler,
+shifted function, changed neighbor, instrumentation or different target
+requires a new screen even when only the implementation details changed.
+
+## Before connecting
+
+Read the local device-lab README and Stage 12. Reserve B/B with other sessions.
+Only this enrolled board and card are supported. Check the saved 70% limit,
+USB power, lid, idle, verified cache and release. Use the lab's late suspend
+guard procedure after reboot series on this OS. Never substitute a lab for
+a different pairing. The tuner does not reboot, flash, write a release,
+change clocks, or relax perf policy.
+
+Take at least five matched warm samples with bird-bench, including the clock.
+Use a fresh ignored output directory. A cached hit cannot use the uncached
+bb-warm reference. Offline ranking and comparison need no device.
+
+```sh
+python3 -B tools/a53/tune.py profile --boots "$before/boot.jsonl"
+python3 -B tools/a53/tune.py profile --boots "$before/boot.jsonl" --after "$after/boot.jsonl"
+```
+
+The profile uses bird-bench validation. It ranks the relevant measured
+intervals to order the search. Firmware and SD reads share the pre-Linux
+interval. The launcher interval includes input. Don't sum overlapping
+intervals or treat these numbers as isolated CPU profiles.
+
+## Hardware search
+
+Use the Mac lab's existing LLVM, Clang, LLD, pinned build inputs and
+`kernel/work/device-lab/lab.py`. Set `lab` to the existing local readiness
+directory containing B/area.bin, B/prefix.bin and placement-a/{control,wide,
+direct,inline}.bin. Follow the local README to locate it. The prescan-a
+KERNEL.lz4 is the default. Override with `--kernel` only for the identical
+verified bytes.
+
+```sh
+python3 -B tools/a53/tune.py all --lab "$lab" --boots "$before/boot.jsonl"
+python3 -B tools/a53/tune.py decode --lab "$lab" --no-pmu
+python3 -B tools/a53/tune.py render --lab "$lab" --pairs 4 --repeat
+```
+
+- `decode` reuses bench-decoder.py. Match all firmware digests and the
+  reference Image, then check linked and runtime offsets of the extracted
+  functions. Compare shifts 0 through 28 by four for wide and inline. Repeat
+  the four native placements at equal ceilings including any final copy.
+  The measurement excludes validation, firmware I/O and Linux entry.
+- `hash` compiles the actual freestanding helper and checks the control
+  byte-for-byte against the product. Test read sizes, readahead and code
+  generation on the manifest-ordered runtime batch and the compressed hwdb.
+  Check errors and each digest. Warm reads cannot settle TF1 readahead policy.
+- `restore` runs the source restore function in scratch space. The fixture
+  supplies a matched key and tests rejection of a wrong digest before each
+  timed correct restore. Compare the entire output with the live database.
+  This excludes key generation, service scheduling and first-fill behavior.
+- `render` includes the actual launcher source with persistence disabled.
+  The real asset and a guarded RAM framebuffer exercise full redraws and
+  six down movements through wrap. Compare pixels to the control after each
+  prefix and timed batch. Inspect both linked production size budgets for
+  candidate flags. The shared object has different linkage and reachability
+  from the launcher. Retest the real executable and physical response before
+  promotion.
+
+Each block starts with a prediction, then one excluded warm-up and 1–10
+reverse/forward pairs (default 2). The host verifies recovery hashes, the
+card prefix, manifest, lab identity and protected idle state. Only a checked
+archive enters a temporary /run directory. Benchmarks drop privileges and
+pin CPU0. Guard pages, canaries, digest checks and frequency, lid, core,
+power and temperature checks surround work. Times are process CPU ms for
+decode/render and elapsed ms including child processes for hash/restore.
+PMU counts cover the calling thread in user mode and include call overhead.
+The decoder counters cover decode alone even when copy time is included.
+Unsupported or multiplexed events are omitted. Use `--no-pmu` as a separate
+condition to investigate probe effects.
+
+The native screen removes duplicate linked code at identical placement.
+It prioritizes compiler options by measured questions and static changes,
+then retests the best implementation and compiler by median plus median
+absolute deviation, with the maximum as a tie break. Measure their interaction
+against both parents and baseline. Compare another link layout with padding.
+Use observed addresses since alignment may absorb a pad. Consider maxima
+and code size separately. There is no automatic promotion.
+
+Completed blocks in ignored `kernel/work/a53-results` contain conditions,
+input and tool digests, exact options, per-round samples and the prediction.
+They contain no executables. Rerun the command to resume. A changed key
+starts fresh. The key includes the source and linked bytes, complete block,
+instrumentation, tool versions, board profile, release, cache bytes, start
+temperature band and frequency. A corrupt or incomplete block is never
+silently used. `--repeat` remeasures, retains the old distribution and flags
+a median shift or higher maximum beyond the largest of 0.1 ms, 1% of the
+old median and three old median absolute deviations. Investigate each flag
+and keep outliers. Earlier evidence remains descriptive outside its scope.
+
+For another workload, implement a bounded runner and independent oracle
+first. Add final code inspection, identity inputs, measurement windows,
+one-factor candidates, joint validation, tests and a documented production
+gate. Never specialize to a game.
+
+## Evidence and hypotheses
+
+The [Arm Cortex-A53 TRM](https://documentation-service.arm.com/static/5e9075f9c8052b1608761519)
+describes instruction fetch, branch prediction, the two-way instruction
+cache and implementation options. [LLVM's A53 scheduling model](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/AArch64/AArch64SchedA53.td)
+models in-order issue of up to two micro-ops and an optimistic three-cycle
+load latency. These inform placement and dependency experiments. They do
+not identify the cause of a timing delta. B exposes 32 KiB each L1I and
+L1D, 256 KiB unified L2 and 64-byte lines through Linux. Check the tested
+unit. [OpenTuner](https://dspace.mit.edu/entities/publication/22997d7b-f8bd-41a4-8c43-ec833e57bf96)
+motivates domain-specific choices and directing more trials to promising
+options. This implementation uses an explicit two-stage search.
