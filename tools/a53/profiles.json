@@ -163,6 +163,12 @@
     "scope": "C/C GB isolated legacy path, one CPU, no global sync or real frontend",
     "evidence": "tools/a53/README.md#retroarch-settings"
   },
+  "desmume-armhf-backup": {
+    "sha256": "6d6e7eecd7904a41bd6f1094b88f4e2e0b62a9411671574c6c025c313cab0f21",
+    "recipe": "tools/system/build.sh apps-armhf, cores.sh armhf desmume with empty backup seek correction",
+    "scope": "C/C 480 MHz. Two unpaced DS state controls in RAM, no external BIOS or user saves. Correctness change only.",
+    "evidence": "docs/BOOT_TO_GAME_HANDOFF.md#cartridge-replay"
+  },
   "reader-source-catalogs": {
     "sha256": "ba585df5f7a330433dfba6894478ed4105cd43d1a2b95daebed73aa8bd83205c",
     "recipe": "tools/system/build.sh system-full, languages=all. sha256sum l10n/*/koreader.lj in C locale, then sha256sum of the 52 lines. Target LuaJIT 2.1.1744318430, sd dump.",

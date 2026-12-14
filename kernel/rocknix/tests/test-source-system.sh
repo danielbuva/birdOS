@@ -29,6 +29,33 @@ for applet in STAT UDHCPD; do grep -qx "CONFIG_$applet=y" "$dir/busybox.fragment
 export BIRD_SOURCE_DIR
 BIRD_SOURCE_DIR=$(mktemp -d)
 trap 'rm -rf "$BIRD_SOURCE_DIR"' EXIT
+# Exercise the recipe's actual cursor expression with an unsigned DS address.
+(
+    cd "$BIRD_SOURCE_DIR"
+    transform=$(awk -F"'" '/sed -i .*fpMC->fseek/ {print $2}' "$OLDPWD/$dir/cores.sh")
+    test -n "$transform"
+    sed "$transform" >cursor.c <<'EOF'
+#include <assert.h>
+#include <stdio.h>
+static unsigned position;
+static void seek(unsigned addr, int origin) {
+    assert(origin == SEEK_SET);
+    position = addr;
+}
+static void ensure(unsigned addr) {
+    struct { void (*fseek)(unsigned, int); } memory = {seek}, *fpMC = &memory;
+    fpMC->fseek(addr-1, SEEK_SET);
+}
+int main(void) {
+    ensure(512); assert(position == 511);
+    ensure(0); assert(position == 0);
+    ensure(1); assert(position == 0);
+    ensure(65536); assert(position == 65535);
+}
+EOF
+    cc -Wall -Werror cursor.c -o cursor
+    ./cursor
+)
 # Compile the actual shortcut predicate against disposable user directories.
 # Even a hidden entry, missing upperdir or custom search path must keep scoring.
 (

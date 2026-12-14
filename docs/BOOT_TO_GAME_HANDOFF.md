@@ -549,7 +549,7 @@ Restoration differed from reset. Compare 240 calls after a save with
 | GBA gpSP armhf, arcade FBNeo | Both streams matched |
 | GBA mGBA | Video matched, audio differed. Capacity 528448 before execution, 397888 after backup type selection. |
 | Arcade MAME 2003-Plus | Two restores after one frame. Both streams matched on one. Neither matched on the other, which reported missing external audio samples. |
-| DS DeSmuME armhf | A 16 MiB title matched both streams with one initial frame. A separate homebrew title failed during backup restoration. |
+| DS DeSmuME armhf | A 16 MiB title matched both streams with one initial frame. A homebrew title exposed the empty-backup fault below. |
 
 MAME 2003-Plus logs during load. The small harness originally provided
 no logger. With that fixed, the legacy option reader still needed its
@@ -560,3 +560,21 @@ Do not infer support for automatic resume or disable the guard.
 DeSmuME also uses the logger. Its second title exceeded the original 35 s
 test CPU limit. A longer bounded run completed in interpreter mode with
 RAM-only backup. Neither observation measures normal device clocks.
+
+**Empty DS backup.** The original armhf core positions the cursor on the
+final byte for the next write. On the homebrew trial without a writable
+save directory, loading its own 12 MiB state aborted with std::length_error.
+Tracing the reader to chunk 61 showed a zero-length RAM backup. Subtracting
+one from the unsigned length wrapped. Use offset zero only for this case.
+Keep the footer and normal cursor behavior. The uninstrumented recipe
+reproduced the test binary byte for byte.
+
+One writer per build on C, CPU0 480 MHz, blank panel, separate unprivileged
+processes without external BIOS. In JIT mode the old reader failed on both
+states. The corrected reader ran 240 calls on each, 23592960 pixels and
+176913 stereo frames, identical across writers. Audio matched continuation,
+video differed. Unhandled backup commands remain. The 16 MiB interpreter
+control with legacy defaults and a one-frame prefix on read matched both
+streams across both directions and uninterrupted execution. These are
+RAM-only tests. Check file-backed saves, actual SRAM writes and a second
+session separately before migration.

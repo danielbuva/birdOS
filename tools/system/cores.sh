@@ -102,6 +102,12 @@ one() (
         nestopia|snes9x) args=(-C libretro) ;;
         gpsp) args=(platform=H700) ;;
         desmume)
+            # The backup helper positions the cursor on the last written
+            # byte. A fresh state can have no backup bytes yet. Seeking to
+            # -1 aborts the RAM-backed save on armhf during state restore.
+            file=desmume/src/mc.cpp
+            [[ $(grep -Fc 'fpMC->fseek(addr-1, SEEK_SET);' "$file") == 1 ]]
+            sed -i 's/fpMC->fseek(addr-1, SEEK_SET);/fpMC->fseek(addr ? addr - 1 : 0, SEEK_SET);/' "$file"
             patch -p1 --fuzz=0 <"$work/$package/patches/gles/000-enable-gles.patch"
             args=(-C desmume/src/frontend/libretro platform=armv-unix-hardfloat-cortex-a53) ;;
         pcsx_rearmed) args=(-f Makefile.libretro platform=H700 GIT_VERSION="$sha") ;;
