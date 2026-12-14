@@ -360,10 +360,35 @@ cache ran RetroArch 1.22.2 --version, eager gpSP, PCSX-ReARMed and DeSmuME
 metadata calls, four plugin loader checks and Box86 guest arithmetic. No
 gameplay, sound, hotplug or display inference. C remained on packs1.
 
+## Private source selections and interaction
+
+61f20e4, 212dfff, 015c30b, 499b8e8 · Both panel and HDMI fixtures
+reached the guest. The split build produces 36 packs directly from
+source installs. GB and Listen are the C selection. Verify missing
+and corrupt pack refusal, shared MPV and unselected Watch rejection.
+Both frontend ABIs use the mounted cores directory. The isolated
+layout A rehearsal used its own trust policy, five restart points,
+revert, pack and selector repair, a restored guest and simulated
+retirement. Never authorize these outputs with deployed keys.
+
+df7c5b4, b15db0e · H700 settings generation repeatedly scanned one
+profile, depended on an invalid grep flag and overwrote Gambatte
+preferences. On C/C at 480 MHz the corrected control and indexed
+candidate took 4258 and 1794 ms median respectively on misses, n=8
+each. Hit medians 144 and 145 ms. Stand-ins replaced the frontend
+and global sync. Recheck unusual settings, title and device overrides.
+
+ae087d9 · Source SYSTEM matches C on 517 controller mappings, 2,869 menu
+assets and 598 overlay files by path and hash. The real udev path on C
+selected the same H700 pad with 518 vs one directory and file opens.
+Twelve headless GB runs per arm, including auto-load and save through
+exit, took 920 vs 694 ms median. See [controls](../tools/a53/README.md#controller-lookup).
+These experiments overlap other launch work. Never sum their deltas.
+
 ## Next session
 
-1. Compare the selected source packs and service graph with the reference.
-   Check asset coverage before migration.
+1. Exercise source network, audio and provider lifecycle against the
+   installed contracts and compare complete GB and Watch journeys.
 2. Verify real controller remapping and preference migration, save
    overrides, SRAM changes, queued and cancelled launches, first uses,
    sustained cadence, wake and return on matched boots. Measure a

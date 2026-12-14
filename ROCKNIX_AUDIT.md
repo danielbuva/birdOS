@@ -44,6 +44,11 @@ flowchart TD
     Boot -.-> Guest[Private FAT to PID 1 test]
     Base -.-> Guest
     Apps -.-> Guest
+    Pages[Configurator selections] -.-> Split[35 core packs and shared MPV]
+    Apps -.-> Split
+    Split -.-> Lab[Private layout A • signed restart and repair]
+    Base -.-> Lab
+    Lab -.-> Guest
     Seed[Blank ext4 from board defaults] -.-> Guest
     Guest -.-> A
     Base -.-> Trial[Isolated hardware comparisons]
@@ -57,7 +62,9 @@ flowchart TD
     F -->|one selection| R
     D --> P[Verify selected provider pack on demand]
     R --> P
-    P --> G[RetroArch • direct DRM and udev]
+    P --> Settings[Game policy • cache or generate from overrides]
+    Settings --> G[RetroArch • direct DRM and udev]
+    Pad[H700 profile or full accessory and override scoring] --> G
     P --> M[MPV • bird-kiosk and bird-mpv-controls]
     R --> K[Full installs • shared kiosk for ports and KOReader]
     G -->|ALSA plugin| W[PipeWire • codec and jack routing]

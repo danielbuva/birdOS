@@ -98,9 +98,13 @@ the reference, four each. The first corrected MPV run was slower at
 installed paths. All 35 core candidates loaded, with gameplay and
 persistence evidence limited to GB. Source services now reach application
 readiness through the virtual FAT handoff (6a604d9). C ran isolated
-KOReader page turns and the three hard-float core probes. Next compare
-configurator-selected source packs, failure handling, signed migration and
-recovery. Keep hardware and boot acceptance separate from virtual startup.
+KOReader page turns and the three hard-float core probes. Private
+configurator packs and the separate signed restart and repair rehearsal
+passed (212dfff, 015c30b). Lookup now opens one H700 profile instead of
+scanning 517 when there are no overrides. C headless 60-frame process
+lifetimes fell from 920 to 694 ms median, 12 each (ae087d9). Next verify
+the remaining service and provider contracts and measure the integrated
+launch from read-only storage. Keep the installed trust policy unchanged.
 
 | Workstream | Next decision |
 | --- | --- |
