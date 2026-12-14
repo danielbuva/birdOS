@@ -36,9 +36,36 @@ needed. Workstreams can be at different stages simultaneously.
 | 7. Compilation and binary layout | What did the toolchain actually emit? | Compare compiler flags, linking, inlining and placement. |
 | 8. Microarchitecture | How does the H700 execute the hot path? | Test scheduling, instruction alignment, cache effects and stalls. |
 
-Example: before speeding up a settings parser, ask whether two layers are
-producing the same settings. If one owner can supply a validated result,
-the parser may disappear while user overrides still work.
+## Challenge the current design
+
+**What would we build if we controlled both sides?** A caller may need a
+file only because another component chose that interface. Trace the need
+back to the user. Separate genuine constraints from choices we can change.
+
+The early menu is the model. Browsing needs a catalog, working controls and
+a drawable screen. Opening a game needs the file. birdOS puts the launcher
+and a usable catalog in the early initramfs, accepts input while storage
+comes online, and allows one cancellable selection. Moving the menu earlier
+changed which work the user waits for. A static screenshot would fail the
+same test because it cannot respond.
+
+Use these examples to generate alternatives. Proposed experiments still
+need matched measurements before adoption.
+
+| Stage | Example answer that crosses a boundary |
+| --- | --- |
+| 1. Integration | RetroArch needs the right settings. Could the build supply board defaults and the frontend layer user overrides directly? Compare against the generator after changing a controller and a core option. |
+| 2. Composition | A handheld-only trace misses the TV user. Keep HDMI selectable. Test both profiles and switching back without losing settings. |
+| 3. Lifecycle | A queued game needs its core before play. Could we prepare the selected core while storage finishes, leaving display and input with the menu? Test cancellation, contention and time to playable content. |
+| 4. Hardware | SD reads and decoding share a CPU in the polling loader. Could independent transfers feed the decoder concurrently? Compare total load time including setup and error handling. Linux overlap alone cannot answer this. |
+| 5. Algorithms | The library must reflect changes. Could installation supply an index and a background pass reconcile later card edits? Test stale entries, missing files and offline browsing before requiring a boot scan. |
+| 6. Data movement | A new selection needs changed pixels. Can the renderer update the previous and next rows and reuse the rest? Compare pixels with a full redraw, including wrapping, view changes and recovery. |
+| 7. Compilation | A faster render loop may enlarge the early image. Compare both linked launchers, compressed bytes, load time and response before changing flags globally. |
+| 8. Microarchitecture | The wide decoder benefited from a four-byte shift in isolation. Inline barely changed. Compare final addresses and repeat across layouts before adopting padding or choosing a less sensitive implementation. |
+
+When keeping an expensive step, explain which constraint rules out the
+best alternative or what evidence is still missing. Count work moved onto
+another path, including a user who cancels or never opens the app.
 
 ## Feature policy
 

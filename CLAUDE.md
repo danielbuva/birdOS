@@ -20,6 +20,15 @@ and integration, then (2) minimal composition, (3) execution and lifecycle,
 and data movement, (7) compilation and binary layout, (8) microarchitecture.
 Stages describe the depth of a change. Performance priorities rank outcomes.
 
+Before accepting “required”, trace both sides of the boundary. Name the
+user outcome, first consumer, earliest safe start and latest safe finish.
+Identify what would break if the step disappeared. For a costly dependency,
+compare at least one design outside the current function, process or boot
+phase. Consider changing the producer and consumer together, preparing work
+earlier, overlapping it, deferring it or eliminating it. Test the whole
+interaction, including cancellation, failure and the cost to other users.
+See [worked examples](ROADMAP.md#challenge-the-current-design).
+
 Before removing anything, identify affected RG34XX-SP users, including
 accessory, accessibility, offline and recovery use. Personal preference
 and absence in a trace are insufficient evidence. Keep uncertain cases.
