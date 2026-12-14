@@ -1,0 +1,112 @@
+"""Join direct KMS launch observations to clocked bird-bench boots offline."""
+from collections import defaultdict
+import math
+import re
+from statistics import median
+
+# The content runner samples /proc/uptime (centiseconds). The observer uses
+# CLOCK_BOOTTIME in ms. Keep runner points on their original clock grid.
+STAGES = ("session-start", "guard-ready", "contract-ready", "kms-direct",
+          "services-start", "services-ready", "provider-start", "provider-returned",
+          "cleanup-start", "cleanup-complete")
+EVENTS = ("select", "registered", "core", "load", "kms", "joypad", "audio",
+          "buffers", "exit", "menu")
+
+
+def ordered(values):
+    return (all(type(x) in (int, float) and math.isfinite(x) and x >= 0 for x in values)
+            and all(a <= b for a, b in zip(values, values[1:])))
+
+
+def intervals(metrics, launch):
+    """One state-resume trace. No inference of photon, PCM onset or CPU use."""
+    e = launch["events"]
+    stages = launch["stages"]
+    # The later state-read message can follow the third FB. Require the
+    # successful auto-load in the final session log independently.
+    if (set(e) - {"state"} != set(EVENTS)
+            or ("state" in e and not ordered([e["load"], e["state"], e["exit"]]))
+            or not ordered([e[k] for k in EVENTS])
+            or tuple(k for k, _ in stages) != STAGES):
+        raise ValueError("incomplete or unordered launch")
+    s = {k: float(t)*1000 for k, t in stages}
+    if not ordered(list(s.values())):
+        raise ValueError("unordered runner stages")
+    offset, inp, usable, storage, app = (metrics[k] for k in (
+        "counter_minus_boottime", "input_ready", "usable", "storage_ready", "application_ready"))
+    ready = max(storage, app)
+    select = e["select"]
+    if not (ordered([offset]) and ordered([inp, usable, select])
+            and ordered([storage]) and ordered([app]) and select < s["session-start"] + 10
+            and ready < s["contract-ready"] + 10
+            and select <= s["provider-start"] <= e["core"]
+            and e["exit"] < s["provider-returned"] + 10 and s["cleanup-complete"] <= e["menu"]):
+        raise ValueError("runner and boot timelines disagree")
+    if launch.get("settings", []) not in ([], ["computed"], ["cached"]):
+        raise ValueError("ambiguous RetroArch settings provenance")
+    if not all(launch.get(k) is True for k in ("gamepad", "pcm", "restored", "saved", "loaded")):
+        raise ValueError("failed ownership, PCM, return or state check")
+    (frames,) = launch["frames"]
+    pushed, dropped = map(int, frames)
+    if pushed <= 0 or dropped < 0:
+        raise ValueError("invalid frame evidence")
+    # Independent clocks for readiness and selection converge at the gate.
+    # These delays can overlap runner startup. Never sum the ranked rows.
+    return {
+        "counter to usable": offset + usable,
+        "menu to selection": select - usable,
+        "modeled immediate gate": max(0, ready - usable),
+        "modeled 2s gate": max(0, ready - usable - 2000),
+        "outstanding at selection": max(0, ready - select),
+        "selection to runner": max(0, s["session-start"] - select),
+        "runner to contract": s["contract-ready"] - s["session-start"],
+        "contract to provider": s["provider-start"] - s["contract-ready"],
+        "selection to provider": s["provider-start"] - select,
+        "provider to core log": e["core"] - s["provider-start"],
+        "core to KMS log": e["kms"] - e["core"],
+        "KMS to audio log": e["audio"] - e["kms"],
+        "audio to buffers": e["buffers"] - e["audio"],
+        "selection to KMS log": e["kms"] - select,
+        "selection to buffers": e["buffers"] - select,
+        "counter to buffers": offset + e["buffers"],
+        "exit to provider return": max(0, s["provider-returned"] - e["exit"]),
+        "provider return to menu": e["menu"] - s["provider-returned"],
+        "exit to menu": e["menu"] - e["exit"],
+    }
+
+
+def join(boots, launches):
+    by_id = {row["boot_id"]: row["metrics"] for row in boots}
+    if len(by_id) != len(boots) or not launches:
+        raise ValueError("duplicate boot or empty launch capture")
+    groups = defaultdict(list)
+    seen = set()
+    previous = {}
+    for row in launches:
+        boot, token, index = row["boot_id"], row["session_token"], row["index"]
+        expected, last = previous.get(boot, (0, 0))
+        if (boot not in by_id or type(index) is not int or index != expected or token in seen
+                or not re.fullmatch("[0-9a-f]{8}-[0-9]+-[0-9]+", token)
+                or token[:8] != boot[:8]):
+            raise ValueError("unknown boot, duplicate session or missing launch")
+        result = intervals(by_id[boot], row)
+        if row["events"]["select"] <= last:
+            raise ValueError("overlapping sessions")
+        previous[boot] = index+1, row["events"]["menu"]
+        seen.add(token)
+        kind = "repeat" if index else "first"
+        timing = "pending" if result["outstanding at selection"] else "ready"
+        settings = (row.get("settings") or ["unknown"])[0]
+        groups[kind, timing, settings].append(result)
+    return groups
+
+
+def report(bench, boots, launches):
+    bench.boot_stats(boots)
+    groups = join(boots, launches)
+    print(f"{len(boots)} boots, {len(set(r['boot_id'] for r in launches))} with launch traces")
+    for (kind, timing, settings), rows in sorted(groups.items()):
+        print(f"{kind}, {timing}, settings={settings}, n={len(rows)}. Software observations, median [min, max] ms")
+        for key in rows[0]:
+            values = [r[key] for r in rows]
+            print(f"{key:29} {median(values):10.2f} [{min(values):.2f}, {max(values):.2f}]")

@@ -625,9 +625,10 @@ def compile_case(tmp, kind, spec, options):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     workloads = ["decode", "copy", "hash", "restore", "render", "pipeline"]
-    parser.add_argument("workload", choices=[*workloads, "all", "profile", "probes"])
+    parser.add_argument("workload", choices=[*workloads, "all", "profile", "probes", "journey"])
     parser.add_argument("--profile-dir", type=Path, help="offline --profile-inline output for probes")
     parser.add_argument("--boots", type=Path, help="matched clocked bird-bench JSONL for ranking")
+    parser.add_argument("--launches", type=Path, help="direct KMS launch traces for journey")
     parser.add_argument("--after", type=Path, help="matched comparison JSONL for profile")
     parser.add_argument("--lab", type=Path, help="verified recovery and placement parent")
     parser.add_argument("--kernel", type=Path, default=WORK/"rocknix-source-trim1-prescan-a/build/KERNEL.lz4")
@@ -638,6 +639,16 @@ def main():
     args = parser.parse_args()
     if (args.workload == "probes") != bool(args.profile_dir):
         parser.error("probes and --profile-dir must be used together")
+    if args.workload == "journey":
+        if not args.boots or not args.launches or args.after or args.lab:
+            parser.error("journey requires --boots and --launches only")
+        import journey
+        sys.path.insert(0, str(ROOT))
+        bench = import_module("bird-bench")
+        journey.report(bench, bench.read_samples(args.boots), bench.read_samples(args.launches))
+        return
+    if args.launches:
+        parser.error("--launches requires journey")
     if args.workload == "profile":
         if not args.boots:
             parser.error("profile requires --boots")

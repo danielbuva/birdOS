@@ -204,3 +204,53 @@ a sleeping reader and cannot transfer directly to that path. See the
 before considering driver changes. Independent blocks are a property of
 the [selected LZ4 frame](https://github.com/lz4/lz4/blob/v1.10.0/doc/lz4_Frame_format.md).
 Reject unsupported formats in this test. Preserve the normal frame contract.
+
+## Boot to direct KMS and back
+
+A KMS allocation can precede joypad and audio initialization. To compare
+a resumed RetroArch session, join the observed events on the device clock
+before calculating distributions. This offline command accepts a matched
+bird-bench series (at least five healthy clocked boots) and a nonempty
+subset with complete traces. It never opens a device or injects input.
+
+```sh
+python3 -B tools/a53/tune.py journey --boots boot.jsonl --launches launches.jsonl
+```
+
+Keep a separate capture for each pairing, loader, release, set of overrides,
+core, workload and probe configuration. The release ID alone cannot
+identify a bind mount. Start observing before the first launch of the boot.
+Each launch line is one JSON object with these fields.
+
+* Copy the full `boot_id` from the device and `session_token` from
+  bird-return-latency's current_session. Use its exact runner log. Count
+  `index` from zero per boot, in order. Record `settings` as a one-element
+  list containing the runner's computed or cached result. Missing settings
+  are reported separately.
+* Record `events` in CLOCK_BOOTTIME milliseconds. Timestamp the injected
+  selection immediately before writing the evdev event (`select`), first
+  observed session record (`registered`), then the first observations of
+  core loading, auto-load, KMS New FB, joypad and audio start in the new
+  exec.log (`core`, `load`, `kms`, `joypad`, `audio`). Check log rotation or
+  truncation before reading. The C experiment polled every 5 ms. Record
+  `buffers` on observing both audio start and three New FB messages. The
+  later state-read message (`state`) can fall outside the observation.
+  Record `exit` before the session-checked helper and `menu` from the fresh
+  first-frame marker using bird-return-latency's realtime conversion.
+* Preserve all `stages` as ordered [stage, uptime seconds] pairs from
+  the runner and `frames` as a list of [pushed, dropped] threaded video
+  counts. Require true `gamepad` (provider owns H700 evdev), `pcm` (running
+  playback), `loaded`, `saved` (success in that session) and `restored`
+  (exact launcher resume bytes and renewed evdev ownership). Use disposable
+  state. Preserve failed screens separately and investigate before comparing.
+
+See Journey in test-a53.py for a synthetic queued example. The report
+splits first and repeat, pending and ready, and settings cache status.
+It checks session identity, duplicates and ordering. Runner clock ticks
+are truncated to 10 ms. A gate still outstanding at selection can overlap
+runner setup. Modeled waits start at usable and usable + 2 s. Compare
+each endpoint directly. Buffer allocation, the PCM check and frame totals
+cannot identify a particular presented frame, audible sample or input
+response. Keep the actual navigation delay in counter totals. The spans
+include storage, scheduling and logging delays and cannot establish CPU
+utilization or critical dependencies by themselves.

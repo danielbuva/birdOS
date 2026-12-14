@@ -17,8 +17,49 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools/a53"))
 import device
 import layout
+import journey
 import pipeline
 import tune
+
+
+class Journey(unittest.TestCase):
+    def setUp(self):
+        self.boots = [dict(boot_id="abcde123-boot", metrics=dict(
+            counter_minus_boottime=1450, input_ready=198, usable=200,
+            storage_ready=650, application_ready=4000))]
+        self.launch = dict(boot_id="abcde123-boot", session_token="abcde123-1-2", index=0,
+            events=dict(zip(journey.EVENTS, (700, 4200, 4500, 4600, 4700, 4800, 5000,
+                                            5100, 9000, 9500))),
+            stages=list(zip(journey.STAGES, ("0.80", "0.95", "4.00", "4.01", "4.03",
+                                              "4.09", "4.10", "9.30", "9.31", "9.39"))),
+            frames=[["100", "1"]], gamepad=True, pcm=True, restored=True, loaded=True, saved=True)
+
+    def test_overlap_and_controlled_delay(self):
+        row = self.launch
+        result = journey.join(self.boots, [row])["first", "pending", "unknown"][0]
+        self.assertEqual(result["modeled 2s gate"], 1800)
+        self.assertEqual(result["outstanding at selection"], 3300)
+        self.assertEqual(result["selection to buffers"], 4400)
+        self.assertEqual(result["counter to buffers"], 6550)
+        self.assertEqual(result["exit to menu"], 500)
+        for name in journey.EVENTS[2:]:
+            row["events"][name] += 300
+        delayed = journey.join(self.boots, [row])["first", "pending", "unknown"][0]
+        self.assertEqual(delayed["provider to core log"] - result["provider to core log"], 300)
+        self.assertEqual(delayed["selection to buffers"], 4700)
+        self.assertEqual(delayed["exit to menu"], 500)
+
+    def test_reject_ambiguous_or_failed_trace(self):
+        row = self.launch
+        for change in (dict(index=1), dict(session_token="00000000-1-2"), dict(boot_id="other"),
+                       dict(stages=row["stages"][:-1]), dict(stages=row["stages"]*2),
+                       dict(events=dict(row["events"], audio=4560)), dict(pcm=False),
+                       dict(events=dict(row["events"], menu=float("nan"))), dict(restored=False)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                journey.join(self.boots, [dict(row, **change)])
+        for rows in ([], [row, row], [row, dict(row, index=1, session_token="abcde123-3-4")]):
+            with self.assertRaises(ValueError):
+                journey.join(self.boots, rows)
 
 
 class Layout(unittest.TestCase):
