@@ -150,5 +150,11 @@
     "recipe": "tools/system/build.sh cores nestopia (GCC 14.4, core-options.sh)",
     "scope": "C/C 480 MHz metadata and registration. Gameplay unverified.",
     "evidence": "docs/BOOT_TO_GAME_HANDOFF.md#core-loading-and-translated-options"
+  },
+  "bird-mpv-player.sh": {
+    "sha256": "83cb8e84fd2794e29ec6b4aecf9df559a1e7e79391ddec607d4ce100b7337350",
+    "recipe": "run-content.sh 03943a6024854ce12b9ed980315d0c146bf392d38c77168dbb2190319d6c3074 passes kiosk",
+    "scope": "C/C wrapper only, stand-ins for player and controls. Guest wlshm fullscreen checked separately.",
+    "evidence": "tools/system/README.md#fullscreen-media"
   }
 }

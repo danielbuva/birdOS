@@ -2366,7 +2366,7 @@ run_selected() {
 			;;
 		6)
 			install_mpv_input_policy || return 1
-			run_managed "$MPV_PLAYER" "$CONTENT"
+			run_managed "$MPV_PLAYER" "$CONTENT" "$DISPLAY_PATH"
 			;;
 		7)
 			case "$HOST_PATH" in

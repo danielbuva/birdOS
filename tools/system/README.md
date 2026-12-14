@@ -488,6 +488,25 @@ host and client argv, masking stale mode and a ROM named with --host.
 This excludes generator time from the device comparison. No multiplayer
 connection, spectator experience or ordinary direct startup gain established.
 
+### Fullscreen media
+
+The inherited player used fbwidth and fbheight to provide a landscape
+geometry hint. Both started fbset and awk. The runner already selected
+the display owner. Pass that choice to the player. bird-kiosk configures
+fullscreen toplevels from its active output, so omit the hint for kiosk
+only. Keep Sway and one-argument launches unchanged. The guest checks
+real MPV wlshm playback at 1280×720 on a headless output using generated
+Y4M, Lua playback-restart and no framebuffer or geometry flag.
+
+On C/C, original installed wrapper vs this one with the kiosk argument,
+CPU0 480 MHz, blank 4, private mount namespace, RAM /tmp. Source the real
+/etc/profile, substitute a log for set_kill and stand-ins for controls and
+MPV. Check every argument, status and cleanup. Exclude one warm-up pair.
+Three ABBA BAAB blocks, 12 each. Wrapper through exit took 167.325
+[166.477–169.974] → 123.987 [121.239–125.337] ms. First audio, first
+video, seek and return remain separate measurements. Check physical panel,
+rotation, HDMI and video overlays before promotion.
+
 ### On-demand networking and USB
 
 The reference mounts /var as tmpfs. OpenSSH needs its empty privilege

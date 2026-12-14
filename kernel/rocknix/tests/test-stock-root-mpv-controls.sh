@@ -34,7 +34,7 @@ if awk '$1 !~ /^#/ { print }' "$PLAYER" | \
 	printf '%s\n' 'fixed player still starts the retained mpv_sense reader' >&2
 	exit 1
 fi
-grep -Fq 'run_managed "$MPV_PLAYER" "$CONTENT"' "$RUNNER"
+grep -Fq 'run_managed "$MPV_PLAYER" "$CONTENT" "$DISPLAY_PATH"' "$RUNNER"
 
 # Fixed physical map from the accepted RG34XX-SP labels. X and
 # shoulder+Select cycle audio; a bumper tap changes player-relative volume,
@@ -140,12 +140,14 @@ grep -Fxq -- '--input-ipc-server=/tmp/mpvsocket' "$TMP/args"
 BIRD_MPV_TRACE=1 \
 BIRD_MPV_CONTROLS=$TMP/controls \
 BIRD_MPV_PROGRAM=$TMP/mpv \
-BIRD_FBWIDTH_PROGRAM=$TMP/fbwidth \
-BIRD_FBHEIGHT_PROGRAM=$TMP/fbheight \
+BIRD_FBWIDTH_PROGRAM=/nonexistent \
+BIRD_FBHEIGHT_PROGRAM=/nonexistent \
 BIRD_PROFILE_PATH=$TMP/profile \
 BIRD_TEST_EVENTS=$TMP/events \
 BIRD_TEST_ARGS=$TMP/args \
-	"$PLAYER" "$TMP/movie.mkv"
+	"$PLAYER" "$TMP/movie.mkv" kiosk
+grep -Fxq -- '--fullscreen' "$TMP/args"
+if grep -Eq '^--geometry=|^$' "$TMP/args"; then exit 1; fi
 if grep -Eq '^--(term-osd=no|msg-level=all=warn)$' "$TMP/args"; then
 	printf '%s\n' 'trace MPV invocation retained release output suppression' >&2
 	exit 1

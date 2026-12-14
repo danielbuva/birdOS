@@ -392,6 +392,15 @@ for ((i=0;i<100;i++)); do test ! -e /tmp/kiosk/ready || break; sleep .05; done
 set -x
 test -s /tmp/kiosk/ready
 test -S /tmp/kiosk/wayland-1
+# The guest has no panel framebuffer. Require a real fullscreen Wayland
+# surface at the compositor's output size with no geometry argument.
+rm /tmp/mpv-ready
+XDG_RUNTIME_DIR=/tmp/kiosk WAYLAND_DISPLAY=wayland-1 \
+    mpv --no-config --fullscreen --vo=wlshm --ao=null --msg-level=all=warn \
+    --script=/flash/bird/probe.lua /flash/bird/test.y4m >/tmp/mpv.log 2>&1 || { cat /tmp/mpv.log; exit 1; }
+cat /tmp/mpv.log
+cat /tmp/mpv-ready
+grep -qx '1280x720' /tmp/mpv-ready
 kill -TERM "$server"
 wait "$server"
 test ! -e /tmp/kiosk/ready
@@ -518,6 +527,8 @@ def add_selection(boot, buf, directory):
 def media_probe(buf, directory):
     buf.extend(record(directory + "/probe.lua", b"""mp.register_event("playback-restart", function()
     local f = assert(io.open("/tmp/mpv-ready", "w"))
+    local w, h = mp.get_osd_size()
+    f:write(string.format("%dx%d", w, h))
     f:close()
 end)
 """))

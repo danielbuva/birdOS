@@ -43,16 +43,21 @@ KILL_PUBLISHED=1
 "$CONTROLS" &
 CONTROLS_PID=$!
 
-FBWIDTH=$("$FBWIDTH_PROGRAM") || exit 1
-FBHEIGHT=$("$FBHEIGHT_PROGRAM") || exit 1
-if [ "$FBWIDTH" -ge "$FBHEIGHT" ]; then
-	RES=${FBWIDTH}x${FBHEIGHT}
-else
-	RES=${FBHEIGHT}x${FBWIDTH}
+# The kiosk configures every toplevel fullscreen at the output's actual
+# size. Only the legacy compositor needs a framebuffer geometry hint.
+RES=
+if [ "${2:-}" != kiosk ]; then
+	FBWIDTH=$("$FBWIDTH_PROGRAM") || exit 1
+	FBHEIGHT=$("$FBHEIGHT_PROGRAM") || exit 1
+	if [ "$FBWIDTH" -ge "$FBHEIGHT" ]; then
+		RES=${FBWIDTH}x${FBHEIGHT}
+	else
+		RES=${FBHEIGHT}x${FBWIDTH}
+	fi
 fi
 
 run_mpv() {
-	"$MPV" --fullscreen --geometry="$RES" --hwdec=auto-safe \
+	"$MPV" --fullscreen ${RES:+"--geometry=$RES"} --hwdec=auto-safe \
 		--input-gamepad=no --input-default-bindings=no "$@" \
 		--input-conf=/flash/bird/mpv-input.conf \
 		--input-ipc-server="$IPC_SOCKET" "$CONTENT"
