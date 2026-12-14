@@ -355,8 +355,13 @@ same German preference and PPSSPP profile through all → selected → all.
 The actual KOReader changeLang branch reported Sprache → Language → Sprache
 with 42 → 3 → 42 entries. PPSSPP's German file disappeared and returned
 through its existing link. Both settings and the link stayed byte-identical.
-This tests file availability for PPSSPP. Its interactive fallback, existing
-user translation directories and installed rollback remain separate gates.
+Linking PPSSPP's VFS and I18NRepo from the provider build on C gave
+Einstellungen → Settings → Einstellungen for the Dialog category. The
+full and multilib tests build check-ppsspp.cpp outside SYSTEM and also
+check a missing language and an explicit fallback. Use a fresh process
+each time. A failed reload inside a running process keeps its previous
+language. Interactive rendering, existing user translation directories
+and installed rollback remain separate gates.
 
 ### Read without an imported port
 

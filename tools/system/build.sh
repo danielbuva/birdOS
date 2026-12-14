@@ -113,6 +113,19 @@ if [[ $cmd = system*-test ]]; then
         ${extra[@]+"${extra[@]}"} "$image" tar cf - -C /work/boot linux/Image early/base.cpio.gz \
             -C "/work/$profile" "${members[@]}" |
         tar xf - -C "$guest"
+    if [[ $cmd = system-full-test || $cmd = system-multilib-test ]]; then
+        # Use the exact headers, feature defines and static libraries from
+        # the provider build. Keep the probe out of SYSTEM and the SDK.
+        docker run --rm --network none --platform linux/arm64 --pull never -v "$volume:/work:ro" \
+            -v "$here:/recipe:ro" "$image" bash -ec '
+                cd /work/providers/ppsspp/build
+                sed -n "/I18n.cpp.o:/,+4p" build.ninja |
+                    grep -E "^  (FLAGS|DEFINES|INCLUDES) =" | cut -d= -f2- >/tmp/flags
+                /work/root/host/bin/aarch64-linux-g++ @/tmp/flags /recipe/check-ppsspp.cpp \
+                    -o /tmp/probe -s -Llib -Wl,--start-group -lCommon -lnative -lcityhash \
+                    -lxxhash -llibzip -lz -Wl,--end-group -ldl -lpthread
+                cat /tmp/probe' >"$guest/check-ppsspp"
+    fi
     if [[ $cmd = system-multilib-test ]]; then
         docker run --rm --network none --platform linux/arm64 --pull never ${extra[@]+"${extra[@]}"} \
             "$image" cat /armhf/cores/probe32 >"$guest/probe32"

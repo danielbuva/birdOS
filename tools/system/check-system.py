@@ -437,6 +437,17 @@ if [ -e /flash/bird/providers ]; then
     lang=/storage/.config/ppsspp/assets/lang
     test -s "$lang/en_US.ini"
     test "$lang" -ef /usr/config/ppsspp/assets/lang
+    # Each startup gets an empty translation repository. A failed load
+    # inside a running process would preserve its previous translation.
+    probe=/flash/bird/check-ppsspp
+    "$probe" en_US en_US Settings
+    "$probe" birdOS_missing "" Settings
+    if [ -s "$lang/de_DE.ini" ]; then
+        "$probe" de_DE de_DE Einstellungen
+    else
+        "$probe" de_DE "" Settings
+    fi
+    if [ -s "$lang/es_ES.ini" ]; then "$probe" es_ES es_ES Ajustes; fi
     ini=/storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini
     echo '# retained' >>"$ini"
     /usr/bin/userconfig-setup
@@ -586,6 +597,7 @@ def initrd(boot, overrides, providers=False, multilib=False, packs=False):
         buf.extend(record("bird/probe32", (boot / "probe32").read_bytes(), 0o100755))
     if providers:
         buf.extend(record("bird/providers"))
+        buf.extend(record("bird/check-ppsspp", (boot / "check-ppsspp").read_bytes(), 0o100755))
         buf.extend(record("bird/check-reader.lua", Path(__file__).with_name("check-reader.lua").read_bytes()))
     if overrides:
         buf.extend(record("overrides"))
