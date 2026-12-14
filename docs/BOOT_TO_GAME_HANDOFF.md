@@ -1,0 +1,270 @@
+# Boot to game · Stage 14 handoff
+
+14 December 2026. Engineering evidence only. No release, installation,
+public artifact, loader selection or change to signed update policy.
+
+## Starting point
+
+- C with TF1 C, RG34XX-SP H700, 2048 MiB, 121561088 sectors, layout A
+  (DATA p2), USB slot 0, Linux 7.0.11, v6.23-packs1, manifest b69dec7e.
+  Live-probe one-copy loader e739931c. Match board SID, card CID and
+  partitions through the private device lab and separately verify the
+  full 16 MiB prefix against C's recovery copy before further work.
+  Keep per-unit backups private. A and B were outside this run. B's
+  experimental inline loader and its cache policy differ.
+- No dev-current or production deployment. Temporary user units, cache
+  fixture and volatile runner substitutions served only the isolated
+  comparisons. Preserve live DRAM and card negotiation. A bad boot may
+  still require a reader. No automatic rollback or independent SSH
+  recovery from a nonbooting loader.
+- Closed physical lid, USB powered, 70% policy, Wi-Fi down. Software
+  wake, injected input, boot-clock timestamps and normal token exit.
+  Use the lab's late USB timer guard after reboot on this release.
+  An early lid event can otherwise leave a 900 s shutdown timer.
+  Suspend verification includes blank panel, CPU0 only, three evtest
+  grabs, same boot, matching guarded script, power and charge service.
+
+**Restoration check.** Three valid reboots on the original control reached
+counter to usable 2016 [2010–2052], Linux apps 5250 [5240–5320] ms.
+Full prefix, selected manifest, stock runner and frontend matched.
+All compared files under ROMS, Saves, States and Bird/state matched.
+No temporary unit or hwdb cache remained. Charge service active, USB
+present, 72% reported with 70% policy, Wi-Fi down, late guard verified,
+no failed units or pstore records. Prior immediate wake restart unresolved.
+
+## What changed
+
+ROCKNIX rebuilds hwdb when it cannot validate override inputs. The missing
+override directory on C forced repeated rebuilds. Retain the existing
+verified hit path and carry the small initramfs hash worker through
+switch_root for hits (ab1a0e1). Only absence or unsupported operation
+permits BusyBox fallback. Errors or mismatches rebuild. Test staging used
+a temporary unit and the same worker. The real release handoff still needs
+a verified build. Restoring the original C setup means misses again.
+
+ROCKNIX's settings generator supports a wide range of platforms, options
+and accessories. Its literal GAMBATTECONF test rewrites the options file.
+RetroArch expands it again on exit. Reuse was repeatedly invalidated.
+305f803 recognizes a previously checked fingerprint only after an exact
+successful round trip. f8a3ff8 ignores only the temporary sleep governor
+lines alongside volume and brightness. Three wake cycles changed the
+unfiltered digest while the filtered snapshot stayed identical. Preserve
+invalidation for changed core options, hardware and settings.
+
+## Timings and limits
+
+All times in ms. Medians [min, max] unless specified. Warm ARM counter
+and Linux BOOTTIME have different origins. There are no physical cold
+power, audible onset, affected-pixel or genuinely playable frame timings.
+The early journey proxy is the third KMS framebuffer log after audio
+startup with separate gamepad, PCM, state and return checks. A later
+dispatch probe found stalls even after these markers.
+
+| Objective and software proxy | Reference | Isolated comparison |
+|---|---:|---:|
+| Counter to input-ready menu, quiet | 2040.49 [2008.77–2058.58], n=7 | 2017.03 [2007.72–2053.94], n=5, no attributable gain |
+| Counter to queued buffers | 13780 [13727–13964], n=5 degraded | 8268 [8218–8369], n=4 verified hits |
+| Queued selection to buffers | 9651 [9557–9799], n=5 degraded | 4104 [4044–4252], n=4 verified hits |
+| Queued token exit to exact interactive menu | 585 [536–609], n=5 | 576 [535–582], n=4, overlapping |
+
+Do not subtract these columns as a clean causal speedup. Three of five
+original queued boots timed out applying boot volume (124). The optimizer
+correctly refused this cohort. All five completed the launch and return.
+The early observer and closed-lid work coincided with late hwdb, D-Bus
+and app readiness (8240 vs quiet 5260). Causation is unresolved. C had
+no embedded test title before the card catalog. Selection occurred around
+2.1 s after usable, while apps were pending. Immediate selection remains
+modeled. Cancellation has host coverage, no new timed device result.
+
+- Quiet control n=7, counter offset 1833.49 [1804.58–1856.58].
+  Linux input 203, usable 205, storage 652, entropy 4535, D-Bus 4729,
+  apps 5260 [5200–5310], volume 5910. Loop to ext4 took 22.74 and
+  hwdb 2488.77. These intervals overlap. Keep release checks and entropy.
+- One fill reached apps at 5290. Five warm boots per hit recipe gave
+  hwdb/apps 625/3730 stock, 720/3760 OpenSSL, 585/3700 worker,
+  593/3710 staged worker. OpenSSL reversed an isolated B win with extra
+  reads. Staged hits reached storage 649, entropy 3089, D-Bus 3206,
+  apps 3710 [3620–3730], volume 4240. Modeled immediate gate from
+  usable 5053 → 3508. Most of the change is enabling verified hits.
+- Queued staged hwdb with original settings n=5 reached buffers in
+  4978 [4902–5217] from selection, 9218 [9134–9370] from counter.
+  Combined first computation 4966/9221 n=1. Four combined hits split
+  into selection to provider 1985, provider to core log 1023, core to
+  KMS 460, KMS to audio 551, then buffers. Compare whole rows, never
+  sum independent medians. Settings alone on uncached boots gave 8639
+  [8272–8699] n=4 under the slower service conditions.
+- Settled stock frontend n=3 first/repeat 3266 [3262–3273] /
+  1997 [1993–1998] to buffers. Exit 586 [546–590] / 502 [502–504].
+  Two verified reuse screens 2290–2310 / 986–987, exit 530–535 /
+  502–510. Small samples, service variants and copied state. No exit win.
+- A shell lookup experiment reduced warm misses roughly 1961 → 1532
+  (four each). Both versions emitted conflicting video_ctx_scaling keys
+  in variable order. Discard the duplicate parser. A silent audio wake
+  after idle moved first dispatch 992 → 1450 but sustained cadence
+  1665 → 1450 (three each). Avoid another player or permanent audio hold.
+  Three warmed ~20 s runs had 1189–1190 dispatches, p99 ≤16.695 ms,
+  no gap over 25 ms and 0/1/2 frontend drops. First uses showed pauses
+  near 640 ms. A log alone cannot establish gameplay.
+
+## Rebuilt frontend on the original system
+
+[Recipe, exact prerequisites, patch decisions and license boundaries](../tools/retroarch/README.md)
+at 4cfec4f. Run fetch once, then check, control and game offline.
+The source and 36 SDK package checks passed from a fresh fetch.
+Two clean control extractions produced identical stripped bytes. Stock
+and control matched version, all reported features, direct SONAMEs and
+eager symbol resolution on C. This is a functional reference with limited
+coverage. Byte identity to stock and full ABI equivalence remain open.
+
+| AArch64 ELF | SHA-256 prefix | Bytes | .text bytes | Direct libraries |
+|---|---|---:|---:|---:|
+| Installed | fb5993d3 | 15930256 | 6031392 | 27 |
+| Source control | 347f1400 | 16061360 | 6135872 | 27 |
+| Direct game experiment | e7040ab4 | 15993552 | 6079024 | 17 |
+
+The game build dropped 67808 bytes relative to the rebuilt control.
+It is still larger than stock. Wayland and FFmpeg were the only removed
+features visible to --features. SSA was disabled with FFmpeg. Keep the
+original for all general use. No evidence supports deleting capabilities
+from user installations.
+
+**Device screen.** One valid warm boot, both binaries verified in tmpfs
+with LD_BIND_NOW preflight, same generated card dispatch, same existing
+Gambatte core, disposable binds of saves, states, Bird/state, settings
+cache and RetroArch configuration. Use the existing --retroarch runner
+with only the frontend path switched and the [A53 probe](../tools/a53/README.md#retroarch-pacing-probe-isolated-lab-only)
+scoped to that process. Verify /proc/PID/exe, capture shared paths from
+maps during play, then exit by the matching token. Use the same auto-state
+across runs. Reject any mismatch in the exact five-word resume record,
+launcher evdev reacquisition, provider gamepad, PCM, state load or save.
+All seven passed, including both directions of state handoff. Core option
+digest returned unchanged. This does not establish SRAM writes, pixel
+accuracy, individual menu controls or in-game suspend compatibility.
+
+First control with settings generation reached ALSA write at 2469,
+dispatch 2575, then a 625 ms gap and short continuous cadence at 3233.
+Cached order control/game/game/control/game/control, last two ~20 s.
+One boot is below the five-boot comparison gate. Use the validated
+journey join and per-session pacing only. Do not pool with cold or queued
+groups. There was no matched first-use game build sample.
+
+| Warm repeat screen | Rebuilt control, n=3 | Game trial, n=3 |
+|---|---:|---:|
+| Selection to observer constructor | 473 [456–482] | 460 [456–463] |
+| Selection to first positive ALSA write | 900 [896–932] | 885 [878–914] |
+| Selection to start of 12 dispatches after audio, gaps ≤25 ms | 1004 [990–1033] | 987 [979–1011] |
+| Exit to menu | 499 [498–499] | 504 [494–540] |
+| Injected event to read, 10 events each | 8.31 [1.50–19.42] | 14.94 [1.25–16.53] |
+| Injection to next queued dispatch | 41.03 [34.23–52.33] | 46.08 [33.88–49.26] |
+| Sustained p50 / p99 / max interval, one each | 16.666 / 16.696 / 19.916 | 16.666 / 19.327 / 23.861 |
+| Sustained pushed / dropped, observed ALSA EPIPE | 1191 / 2, zero | 1189 / 3, zero |
+| Sampled median RSS KiB, shared pages included | 65432 | 61212 |
+| Distinct mapped .so paths including observer | 78 | 63 |
+
+No clear latency win. The slower game-build input median and pacing tail
+deserve replication before promotion. First submitted frame after a read
+can contain old pixels. No EPIPE does not rule out audible starvation.
+Observed mapping reduction is consistent across this screen. A snapshot
+misses short-lived modules and resources loaded on other paths.
+
+## Ownership and elimination order
+
+1. **Selection.** Freestanding launcher owns framebuffer, evdev, catalog,
+   single pending intent and resume location. Keep the storage/UI split,
+   cancellability and exclusive transfer. Runner owns identity, guard,
+   provider resolution, application contract, direct KMS, services,
+   performance policy, logging, token termination and cleanup. Leave the
+   kiosk and native ports separate.
+2. **Provider.** Ordinary 64-bit direct launches already skip runemu.sh.
+   The wrapper still covers exceptional systems, custom per-title
+   settings, controller, bezel, netplay and other policy. On a cache miss
+   the profile and setsettings.sh run, look up settings, rewrite options
+   and create append config, options and governor data. A hit still
+   fingerprints config, devices and mutable inputs. The save profile
+   validates the path and maps Saves by title and States by core/title.
+   Keep the legacy and 32-bit cases until independently covered.
+3. **Frontend.** retroarch.c processes arguments and initializes core
+   and drivers. configuration.c already layers --config, pipe-separated
+   --appendconfig files and then overrides. libretro-common/file/config_file.c
+   prioritizes the later layer. Test a board default layer plus validated
+   user settings and final save paths before writing any replacement
+   generator. Preserve core/content override precedence and failure on
+   invalid save paths. No native configuration bypass shipped here.
+4. **Runtime.** ELF loader → dynamic core under /tmp/cores (Gambatte
+   resolved to its birdOS pack) → content, options and auto-state →
+   udev input and GL core over DRM/GBM/EGL → threaded ALSA through a
+   PipeWire PCM plugin. Initialization overlaps. Logs do not order all
+   work. Actual maps included Mesa Gallium, DRI GBM, PipeWire modules,
+   SPA, Pulse, X11/XCB, SDL2 and libwayland-client even in the trial.
+   Losing direct Wayland support does not eliminate the client library.
+   FFmpeg's removal also removed mapped codecs, SSL/crypto, GLib and
+   HarfBuzz in this workload. Inspect dependencies before pruning.
+5. **Return.** Preserve state flush, process teardown, service and CPU
+   restoration, exact page/row, input reacquisition and recovery on
+   failed launch. Keep one process per game for isolation. No evidence
+   justifies resident core state, idle audio or a permanent frontend.
+   Starting executable or core work before the global contract remains
+   unproven. First demonstrate verified mounts, pack, save, input, display,
+   controller and audio prerequisites separately. Neither volume completion
+   nor optional networking should be assumed equivalent to playable audio.
+
+## Optimizer and loader boundaries
+
+5d2805d, 126c0bc, 8f8c11b and 06d5e31 extend tools/a53 with fresh log
+readers, boot-ID and token joins, chronology and health checks, disjoint
+slowest-path ranking, controlled delay tests and a lab-only DRM, input
+and audio observer. Use tune.py profile, journey and pacing as documented
+in the [optimizer guide](../tools/a53/README.md). Match clocks, source,
+ELF, power and cache conditions. Keep raw rows private. Tooling remains
+offline, optional and unable to install a candidate.
+
+Earlier C attribution (56c3307, 0106, n=10) found about 431 ms before
+proper entry, 399 startup including selection, 484 transfers, 64 decode,
+8 placement, 12 before fixup and 127 final. Separate instrumented runs
+showed early I-cache 284.58 → 157.91 → 284.59 in its initialization
+window, five per arm. e39c057 keeps the clean 0109 experiment isolated.
+Two builds matched, linked MMC movement corrected from 68 to 64 bytes,
+three guest RAM sizes passed. No new hardware or clean gain claimed.
+See [loader controls and recovery](../kernel/uboot-fast/README.md).
+Linux TF1/decode overlap saved about 90 ms in a separate experiment.
+The bootloader polls a FIFO. DMA, cache coherence, abort/drain guarantees
+and block independence must precede extrapolation. No evidence yet favors
+extra cores or a custom loader. Keep slow boots and the earlier immediate
+lid resuspend restart open. Repeated delayed software reclosure did not
+reproduce that restart. No destructive testing.
+
+## Next session
+
+1. Start Stage 14 with the control. Match the live signed manifest to
+   a declared source SDK and transitive runtime inventory. Replace
+   extracted multimedia link inputs incrementally. Track loader, libc,
+   firmware, GPU stack, assets, core info, profiles, plugins, permissions,
+   symlinks, licenses and updates. Prove an isolated root has no hidden
+   fallback to the original SYSTEM. Use [component sets](COMPONENTS.md).
+2. Validate the native config layering above on disposable state, including
+   user overrides, controllers and changed options. Compare MPV before
+   sharing application readiness. Repeat first, queued, cancelled, failed,
+   warmed and sustained launches, suspend/resume and exact return on
+   matched boots with and without probes. Then expand to other approved
+   cores as content permits. Keep emulator accuracy and data compatibility
+   as gates. No replacement or new core is required.
+3. Before changing defaults, review new-media capacity and kernel growth
+   (existing 17563981-byte limit vs experimental 62 MiB windows), reader
+   recovery versus independent recovery, signing, trust rotation, time,
+   kernel/module ABI and state migration. Do not resize existing cards.
+   Test [offline updates](OFFLINE_UPDATE.md) on isolated media.
+
+## Deferred physical checklist
+
+- On matched hardware measure actual power to responsive pixels, first
+  valid input, immediate queue and cancellation, normal navigation, first
+  moving content, audible sound, button to affected pixel, exact return,
+  sleep/wake and shutdown. Retain slow runs. Compare cold and warm separately.
+- Check display modes, overlays, brightness, volume, hotkeys, controller
+  disconnect, in-game lid cycles including rapid reclose, charging, saves,
+  state reload and provider failure. Repeat on smaller RAM and transferred
+  media. Verify standalone use and every provider class.
+- Only with separately authorized disposable media and verified external
+  recovery, validate clean loader timing, interrupted updates, failed
+  first boot, signed repair, early recovery controls and data migration.
+  No loader freeze or public release.

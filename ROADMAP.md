@@ -3729,15 +3729,20 @@ those four files removed. Repeat on the packaged image before promotion.
 
 ### 12.14 Gaming, playback and app performance
 
-**Start Stage 13 during application readiness.** Use the launch timeline
-to identify the first redundant RetroArch prerequisite. Change one shared
-step at a time and compare queued, first and repeat launches through exit.
+**C/C, 14 December · [boot to game handoff](docs/BOOT_TO_GAME_HANDOFF.md).**
+Original one-copy, packs1, USB warm. Seven quiet boots reached usable at
+counter 2040 ms and apps at Linux +5260. Five staged verified hwdb hits
+reached apps at +3710. Most of the difference comes from hitting the
+cache. Keep the small SHA worker (ab1a0e1) and verified settings reuse
+(305f803, f8a3ff8). The installed C control remains unchanged.
 
-**Next measurement.** Start with a repeatable RetroArch sequence on direct
-KMS and a local MPV clip. Separate first launch after boot (L3c), repeat
-launch (L3), steady use and return to the correct interactive row (L4).
-The existing KMS log is a proxy. Track actual presentation, first audible
-output and physical button response separately when measurable.
+With staged hits, queued Gambatte selection to audio log and three KMS
+buffers took 4978 ms (five settings generations) vs 4104 (four verified
+reuses). Three original uncached boots timed out applying volume. Keep
+that group separate. The A53 journey and pacing tools found pauses over
+600 ms after the first dispatches. Next compare real content, input,
+audio and exact return across the Stage 14 provider boundary and MPV.
+Cold start and physical response remain open.
 
 | Workload | Measure first | Experiments to prioritize |
 |---|---|---|
@@ -3930,7 +3935,8 @@ Initialization beats the conditional ceilings for read/decode overlap
 (64.45 ms) and for taking 23.80 MB/s to 25 at fixed bytes (21.80 ms).
 Bypass still covers 271.89 ms gross after early I-cache. Deduct all
 replacement work. Keep independent LZ4 B7, live probes and PIO.
-Next screen a clean I-cache-only build. Require matched cold, smaller
+Clean 0109 passed linked and guest checks (e39c057). Defer hardware
+until independent recovery is available. Require matched cold, smaller
 RAM, recovery, boundary and signed return checks before promotion.
 
 Outside those samples C restarted unexpectedly during a software lid
@@ -4275,6 +4281,15 @@ code and existing Libretro cores wherever they serve the device well.
 Success means faster, reliable play with compatible saves. RetroArch can
 remain the runtime indefinitely.
 
+**First source milestone · 4cfec4f.** The [H700 recipe](tools/retroarch/README.md)
+reproduced identical control bytes twice and matched installed features
+and 27 direct libraries. A KMS trial without Wayland, FFmpeg or SSA had
+17 direct libraries. On C all seven isolated Gambatte launches passed
+state, input, PCM and exact return checks. Three warm repeats each
+reached short continuous dispatch cadence in 1004 vs 987 ms. Ranges
+overlap and the trial had a worse pacing tail. No promotion. Test native
+config layers before replacing any part of the generator.
+
 1. **Shorten the launch path now.** Use direct-KMS RetroArch and Gambatte
    as the control. Trace queued selection through provider checks, scripts,
    settings, core load, first content, input and audio. Identify which
@@ -4312,6 +4327,13 @@ Independence means birdOS can select, reproduce, assemble, update and
 support its system without requiring an opaque prebuilt ROCKNIX SYSTEM.
 Retain valuable upstream code, hardware support and patches with provenance.
 Identify any unavoidable binary inputs and their redistribution constraints.
+
+**Start from the [measured provider boundary](docs/BOOT_TO_GAME_HANDOFF.md#ownership-and-elimination-order).**
+The rebuilt frontend still links against the extracted ROCKNIX SYSTEM.
+Declare a matching SDK and runtime closure, including the dynamically
+loaded core, Mesa and ALSA PipeWire modules. The game trial retained
+Wayland client and X11 mappings. Prove a clean isolated root can boot
+and launch without accidentally resolving files from the original image.
 
 1. **Trace one working path.** Follow a game from selection through the
    source-built RetroArch control, play, save, suspend and return. Identify
