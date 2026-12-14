@@ -89,6 +89,8 @@ typedef signed long s64;
 #define MUOS_BTN_TR 309
 #define H700_BTN_TL 310
 #define H700_BTN_TR 311
+#define BTN_START 315
+#define BTN_MODE 316
 #define BTN_DPAD_UP 544
 #define BTN_DPAD_DOWN 545
 #define BTN_DPAD_LEFT 546
@@ -602,13 +604,19 @@ struct selected_text_scroll_state {
 static struct selected_text_scroll_state selected_text_scroll;
 
 static void probe_storage(void);
+static void slot_home(void);
+static void slot_show_view(void);
 static const char *selected_status = "DIRECT FRAMEBUFFER READY";
 
 static const char *menu_item[6] = {
     "PLAY", "LISTEN", "READ", "WATCH", "TOOLS", "QUIT"
 };
 static const char *play_item[2] = {"SYSTEMS", "FAVORITES"};
-static const char *tools_item[3] = {"INPUT TESTER", "PORTMASTER", "BATTERY"};
+/* slot Settings: the Tools rows, then the Quit rows. */
+static const char *tools_item[6] = {"INPUT TESTER", "PORTMASTER", "BATTERY",
+                                    "RELOAD", "REBOOT", "SHUTDOWN"};
+#define SLOT_TOOL_COUNT 3U
+#define SLOT_SETTINGS_ROWS 6U
 static const char *quit_item[3] = {"RELOAD", "REBOOT", "SHUTDOWN"};
 
 /* Five-wide uppercase bitmap alphabet plus the exact punctuation this UI uses. */
@@ -2825,7 +2833,7 @@ static int load_ui_resume(void) {
     } else if (state.view == VIEW_PLAY) {
         if (state.selection >= 2U) goto invalid;
     } else if (state.view == VIEW_TOOLS) {
-        if (state.selection >= 3U) goto invalid;
+        if (state.selection >= SLOT_SETTINGS_ROWS) goto invalid;
     } else if (state.view == VIEW_QUIT) {
         if (state.selection >= 3U) goto invalid;
     } else if (state.view == VIEW_SYSTEMS) {
@@ -3684,7 +3692,7 @@ static const char *empty_media_text(void) {
 static u32 current_count(void) {
     if (view == VIEW_MAIN) return 6U;
     if (view == VIEW_PLAY) return 2U;
-    if (view == VIEW_TOOLS) return 3U;
+    if (view == VIEW_TOOLS) return SLOT_SETTINGS_ROWS;
     if (view == VIEW_QUIT) return 3U;
     if (view == VIEW_SYSTEMS) return catalog.system_count;
     if (view == VIEW_GAMES) return catalog_system_entry_count(active_system);
@@ -4751,9 +4759,10 @@ static int cart_pack_ready(void) {
     return cart_pack_open(0);
 }
 
-/* A shelf theme replaces every screen: the menus are shelves of carts too. */
+/* slot has no list screens: shelves of carts and the Settings panel. */
 static int cart_view(u32 current_view) {
-    return current_view <= VIEW_QUIT;
+    return current_view == VIEW_GAMES || current_view == VIEW_FAVORITES ||
+           current_view == VIEW_TOOLS;
 }
 
 /* Full-screen draws (view changes, startup) decide whether the screen is a
@@ -5219,14 +5228,93 @@ static void cart_draw_backdrop(void) {
     cart_screen_shown = CART_SCREEN_BACKDROP;
 }
 
+/* ---- slot home and Settings ----------------------------------------------
+ * The slot launcher has no main menu: it starts on a shelf of carts. L/R
+ * switch shelves (Favorites first when there are any, then each system with
+ * games), left/right pick a cart, A plays, Y marks a favourite. A paper tag
+ * at the top names the shelf. Start or Menu opens Settings, one paper panel
+ * with the Tools rows and the Quit rows; B, Start or Menu goes back. All of
+ * it is pack paper, pack font and rectangles: nothing new to load. */
+#define SLOT_TAG_X 210
+#define SLOT_TAG_Y 8
+#define SLOT_TAG_W 300
+#define SLOT_TAG_H 32
+#define SLOT_TAG_PX 16U
+#define SLOT_PANEL_X 180
+#define SLOT_PANEL_Y 56
+#define SLOT_PANEL_W 360
+#define SLOT_ROW_H 44
+#define SLOT_ROW_PX 18U
+#define SLOT_TEXT_INSET 8
+#define SLOT_PANEL_H (SLOT_ROW_H * ((int)SLOT_SETTINGS_ROWS + 1) + 2 * SLOT_TEXT_INSET)
+
+static __attribute__((noinline)) void slot_paper_text(int x, int y, int w, int h, u32 px,
+                                                     const char *text) {
+    struct cart_cell c;
+    rg34xx_rectangle(x, y, w, h, cart_header.paper);
+    c.x = c.clip_x = c.full_x = x;
+    c.y = c.clip_y = c.full_y = y;
+    c.w = c.clip_w = c.full_w = w;
+    c.h = c.clip_h = c.full_h = h;
+    c.pixels = 0U;
+    c.max_px_q6 = px * 64U;
+    c.max_h_q6 = 0U;
+    cart_draw_text(&c, text);
+}
+
+static const char *slot_shelf_name(void) {
+    return view == VIEW_FAVORITES ? "FAVORITES" : catalog_system_name(active_system);
+}
+
+static void slot_draw_tag(void) {
+    slot_paper_text(SLOT_TAG_X, SLOT_TAG_Y, SLOT_TAG_W, SLOT_TAG_H, SLOT_TAG_PX,
+                    slot_shelf_name());
+}
+
+static int slot_tag_overlaps(const struct cart_cell *c) {
+    return c->x < SLOT_TAG_X + SLOT_TAG_W && c->x + c->w > SLOT_TAG_X &&
+           c->y < SLOT_TAG_Y + SLOT_TAG_H && c->y + c->h > SLOT_TAG_Y;
+}
+
+static void slot_draw_settings_row(u32 row) {
+    char text[24];
+    const char *name = tools_item[row];
+    u32 n = 0U;
+    if (row == selection) { text[n++] = '>'; text[n++] = ' '; }
+    while (*name && n < 20U) text[n++] = *name++;
+    if (row == selection) { text[n++] = ' '; text[n++] = '<'; }
+    text[n] = 0;
+    slot_paper_text(SLOT_PANEL_X + SLOT_TEXT_INSET,
+                    SLOT_PANEL_Y + SLOT_TEXT_INSET + SLOT_ROW_H * ((int)row + 1),
+                    SLOT_PANEL_W - 2 * SLOT_TEXT_INSET, SLOT_ROW_H, SLOT_ROW_PX, text);
+}
+
+static __attribute__((noinline)) void slot_draw_settings(void) {
+    const u32 *lut = (const u32 *)(cart_pack + cart_header.lut);
+    u32 row;
+    rg34xx_rectangle(SLOT_PANEL_X - 3, SLOT_PANEL_Y - 3, SLOT_PANEL_W + 6, SLOT_PANEL_H + 6,
+                     lut[15]);
+    slot_paper_text(SLOT_PANEL_X, SLOT_PANEL_Y, SLOT_PANEL_W, SLOT_PANEL_H, SLOT_ROW_PX, "");
+    slot_paper_text(SLOT_PANEL_X + SLOT_TEXT_INSET, SLOT_PANEL_Y + SLOT_TEXT_INSET,
+                    SLOT_PANEL_W - 2 * SLOT_TEXT_INSET, SLOT_ROW_H, SLOT_ROW_PX, "SETTINGS");
+    rg34xx_rectangle(SLOT_PANEL_X + SLOT_TEXT_INSET, SLOT_PANEL_Y + SLOT_TEXT_INSET + SLOT_ROW_H - 2,
+                     SLOT_PANEL_W - 2 * SLOT_TEXT_INSET, 2, lut[15]);
+    for (row = 0U; row < SLOT_SETTINGS_ROWS; row++) slot_draw_settings_row(row);
+}
+
 /* Carts and battery over a backdrop that is already on screen. */
 static void cart_draw_overlay(void) {
     struct cart_slot slots[3];
     u32 shown, i;
     if (cart_screen_shown == CART_SCREEN_NONE) cart_draw_backdrop();
-    shown = cart_layout(selection, slots);
-    for (i = 0U; i < 3U; i++)
-        if (shown & (1U << i)) cart_draw_slot(&slots[i], 1);
+    if (view == VIEW_TOOLS) {
+        slot_draw_settings();
+    } else {
+        shown = cart_layout(selection, slots);
+        for (i = 0U; i < 3U; i++)
+            if (shown & (1U << i)) cart_draw_slot(&slots[i], 1);
+        slot_draw_tag();
+    }
     cart_draw_battery();
     cart_screen_shown = CART_SCREEN_SHELF;
 }
@@ -5253,8 +5341,15 @@ static void cart_note_list_screen(void) {
 static __attribute__((noinline)) void cart_draw_selection_update(u32 old_selection) {
     struct cart_slot before[3], after[3];
     u32 old_shown, new_shown, i;
+    int tag_hit = 0;
     if (cart_screen_shown != CART_SCREEN_SHELF) {
         cart_draw_full();
+        return;
+    }
+    if (view == VIEW_TOOLS) {
+        /* Only the two rows whose pointer changed. */
+        slot_draw_settings_row(old_selection);
+        if (selection != old_selection) slot_draw_settings_row(selection);
         return;
     }
     old_shown = cart_layout(old_selection, before);
@@ -5263,11 +5358,17 @@ static __attribute__((noinline)) void cart_draw_selection_update(u32 old_selecti
         int had = (old_shown >> i) & 1U, has = (new_shown >> i) & 1U;
         int same = had && has && before[i].shell == after[i].shell &&
                    before[i].position == after[i].position;
-        if (had && !same)
+        if (had && !same) {
             cart_restore_backdrop(before[i].cell.x, before[i].cell.y,
                                   before[i].cell.w, before[i].cell.h);
-        if (has) cart_draw_slot(&after[i], !same);
+            tag_hit |= slot_tag_overlaps(&before[i].cell);
+        }
+        if (has) {
+            cart_draw_slot(&after[i], !same);
+            tag_hit |= !same && slot_tag_overlaps(&after[i].cell);
+        }
     }
+    if (tag_hit) slot_draw_tag();
 }
 
 static void draw_screen(void) {
@@ -5881,6 +5982,11 @@ static void toggle_current_favorite(void) {
         cancel_help_was_visible != current_selection_matches_pending())
         pending_render_invalid |= RENDER_INVALID_HELP;
     BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
+    if (favorite_changed && view == VIEW_FAVORITES && !favorite_count) {
+        slot_home();
+        slot_show_view();
+        return;
+    }
     if (!favorite_changed)
         draw_status_update();
     else if (view == VIEW_GAMES)
@@ -5951,7 +6057,7 @@ static int select_current(void) {
             selection = 0U;
             selected_status = favorites_loaded ? "FAVORITES READY" : "FAVORITES LOAD WITH STORAGE";
         }
-    } else if (view == VIEW_TOOLS) {
+    } else if (view == VIEW_TOOLS && selection < SLOT_TOOL_COUNT) {
         /* Only this launcher can acknowledge the moved storage mounts.
          * Keep it alive and accepting input until that handoff completes. */
         if (current_selection_matches_pending()) {
@@ -5969,16 +6075,17 @@ static int select_current(void) {
             }
             action = launch_tool(selection);
         }
-    } else if (view == VIEW_QUIT) {
+    } else if (view == VIEW_QUIT || view == VIEW_TOOLS) {
+        u32 quit = view == VIEW_TOOLS ? selection - SLOT_TOOL_COUNT : selection;
         if (pending_launch.kind != PENDING_LAUNCH_NONE) {
             visibly_cancel_pending_launch("terminal-action");
             BIRD_PROFILE_CANCEL_SELECTION();
             rendered = 1;
         }
-        if (selection == 0U) {
+        if (quit == 0U) {
             selected_status = "RELOADING LAUNCHER";
             action = ACTION_RELOAD;
-        } else if (selection == 1U) {
+        } else if (quit == 1U) {
             selected_status = "REBOOTING";
             action = ACTION_REBOOT;
         } else {
@@ -6123,9 +6230,100 @@ static void move_selection(int direction, u32 steps) {
     commit_navigation_batch(&batch);
 }
 
+/* slot shelves. Shelf index catalog.system_count stands for Favorites, so
+ * stepping right from the last system wraps through Favorites to the first. */
+static int slot_shelf_usable(u32 shelf) {
+    if (shelf == catalog.system_count) return favorites_loaded && favorite_count;
+    return shelf < catalog.system_count && catalog_system_entry_count(shelf) != 0U;
+}
+
+static u32 slot_step_shelf(u32 shelf, int direction) {
+    u32 n = catalog.system_count + 1U;
+    u32 i;
+    for (i = 0U; i < n; i++) {
+        shelf = direction > 0 ? (shelf + 1U) % n : (shelf + n - 1U) % n;
+        if (slot_shelf_usable(shelf)) return shelf;
+    }
+    return n;
+}
+
+static void slot_enter_shelf(u32 shelf) {
+    if (shelf == catalog.system_count) {
+        view = VIEW_FAVORITES;
+    } else {
+        view = VIEW_GAMES;
+        active_system = shelf;
+    }
+    selection = 0U;
+}
+
+/* Any view slot does not draw becomes the first system shelf (Settings when
+ * the card has no games at all). Favorites still loading stays put. */
+static void slot_home(void) {
+    u32 shelf;
+    if (view == VIEW_TOOLS) return;
+    if (view == VIEW_GAMES && slot_shelf_usable(active_system)) return;
+    if (view == VIEW_FAVORITES && (!favorites_loaded || favorite_count)) return;
+    shelf = slot_step_shelf(catalog.system_count, 1);
+    if (shelf > catalog.system_count) {
+        view = VIEW_TOOLS;
+        selection = 0U;
+        return;
+    }
+    slot_enter_shelf(shelf);
+}
+
+static void slot_show_view(void) {
+    reset_selected_text_scroll();
+    BIRD_PROFILE_RENDER(PROFILE_RENDER_VIEW_CHANGE);
+    draw_interactive_screen();
+    preserve_early_handoff_state();
+}
+
+static void slot_switch_shelf(int direction) {
+    u32 current = view == VIEW_FAVORITES ? catalog.system_count : active_system;
+    u32 next = slot_step_shelf(current, direction);
+    if (next > catalog.system_count || next == current) return;
+    slot_enter_shelf(next);
+    selected_status = "SHELF READY";
+    slot_show_view();
+}
+
+static u32 slot_return_view = VIEW_MAIN;
+static u32 slot_return_system;
+static u32 slot_return_selection;
+
+static void slot_open_settings(void) {
+    slot_return_view = view;
+    slot_return_system = active_system;
+    slot_return_selection = selection;
+    view = VIEW_TOOLS;
+    selection = 0U;
+    selected_status = "SETTINGS READY";
+    slot_show_view();
+}
+
+static void slot_close_settings(void) {
+    view = slot_return_view == VIEW_TOOLS ? VIEW_MAIN : slot_return_view;
+    active_system = slot_return_system;
+    selection = slot_return_selection;
+    slot_home();
+    if (selection >= current_count()) selection = 0U;
+    selected_status = "SHELF READY";
+    slot_show_view();
+}
+
 static int handle_back(void) {
     if (pending_launch.kind == PENDING_LAUNCH_NONE)
         BIRD_PROFILE_CANCEL_SELECTION();
+    if (view == VIEW_TOOLS) {
+        slot_close_settings();
+        return 0;
+    }
+    if (view == VIEW_GAMES || view == VIEW_FAVORITES) {
+        /* The shelf is home: there is nothing behind it. */
+        return ACTION_NONE;
+    }
     if (view == VIEW_FAVORITES) {
         view = VIEW_PLAY;
         selection = 1U;
@@ -6239,6 +6437,9 @@ static int decode_navigation_event(const struct input_event *event,
         u16 page_up_button = h700_input ? H700_BTN_TL : MUOS_BTN_TL;
         u16 page_down_button = h700_input ? H700_BTN_TR : MUOS_BTN_TR;
 
+        if (h700_input && (view == VIEW_GAMES || view == VIEW_FAVORITES) &&
+            (event->code == H700_BTN_TL || event->code == H700_BTN_TR))
+            return NAVIGATION_EVENT_NONE; /* slot: L/R switch shelves */
         if (h700_input && (event->code == BTN_DPAD_UP ||
                            event->code == BTN_DPAD_LEFT)) {
             *direction = -1;
@@ -6296,8 +6497,11 @@ static int input_event_is_action_boundary(const struct input_event *event) {
     favorite_button = h700_input ? BTN_NORTH : BUTTON_Y;
     if (event->code == select_button || event->code == back_button)
         return 1;
+    if (h700_input && (event->code == BTN_START || event->code == BTN_MODE))
+        return 1;
     return (view == VIEW_GAMES || view == VIEW_FAVORITES) &&
-           event->code == favorite_button;
+           (event->code == favorite_button ||
+            (h700_input && (event->code == H700_BTN_TL || event->code == H700_BTN_TR)));
 }
 
 #ifdef BIRD_PROFILE
@@ -6355,6 +6559,18 @@ static int handle_event(const struct input_event *event) {
         if ((view == VIEW_GAMES || view == VIEW_FAVORITES) &&
             event->code == favorite_button) {
             toggle_current_favorite();
+            return 0;
+        }
+        if (h700_input && (view == VIEW_GAMES || view == VIEW_FAVORITES) &&
+            (event->code == H700_BTN_TL || event->code == H700_BTN_TR)) {
+            slot_switch_shelf(event->code == H700_BTN_TR ? 1 : -1);
+            return 0;
+        }
+        if (h700_input && (event->code == BTN_START || event->code == BTN_MODE)) {
+            if (view == VIEW_TOOLS)
+                slot_close_settings();
+            else
+                slot_open_settings();
             return 0;
         }
     }
@@ -6838,6 +7054,7 @@ static __attribute__((noinline, minsize)) void adopt_card_catalog_after_storage(
             selection = 0U;
         }
     }
+    slot_home();
     if (view == VIEW_SYSTEMS || view == VIEW_GAMES ||
         view == VIEW_MEDIA_CATEGORIES || view == VIEW_MEDIA_ENTRIES) {
         u32 count = current_count();
@@ -6948,6 +7165,10 @@ static void probe_storage(void) {
     log_text(view == VIEW_FAVORITES ? "favorites" : "deferred");
     log_text("\n");
     adopt_card_catalog_after_storage();
+    if (cart_view(view) && !cart_screen_shown && cart_pack_open(1)) {
+        BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
+        draw_screen();
+    }
 }
 
 static void load_favorites_and_update_view(void) {
@@ -6955,6 +7176,12 @@ static void load_favorites_and_update_view(void) {
     if (!storage_ready || favorites_loaded) return;
     was_loaded = favorites_loaded;
     load_favorites();
+    if (!was_loaded && favorites_loaded && view == VIEW_FAVORITES && !favorite_count) {
+        slot_home();
+        BIRD_PROFILE_RENDER(PROFILE_RENDER_FAVORITES_COMPLETION);
+        draw_interactive_screen();
+        return;
+    }
     if (!was_loaded && favorites_loaded && view == VIEW_FAVORITES) {
         if (!favorite_count)
             selection = 0U;
@@ -7776,6 +8003,7 @@ static int application(void) {
      * early launcher adopts it at storage readiness instead. */
     if (!STORAGE_READY_SIGNAL[0]) catalog_load_runtime_once();
     prepare_startup_resume(&startup_work, &frame_resume, STORAGE_READY_SIGNAL[0]);
+    slot_home();
     frame_resume_snapshot_ready =
         startup_work.frame_recovery == FRAME_RECOVERY_CANDIDATE;
     if (!retained_frame_can_wait_for_verification(

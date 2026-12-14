@@ -89,6 +89,12 @@ static void dump(const char *name) {
     fclose(f);
     snprintf(path, sizeof path, "%s/%s.slots", out_dir, name);
     f = fopen(path, "w");
+    if (view == VIEW_TOOLS) {
+        fprintf(f, "settings\t%u\n", selection);
+        fclose(f);
+        return;
+    }
+    fprintf(f, "title\t%s\n", slot_shelf_name());
     for (i = 0U; i < 3U; i++) {
         if (shown & (1U << i))
             fprintf(f, "%u\t%d\t%s\t%s\n", slots[i].shell, slots[i].favorite,
@@ -119,13 +125,11 @@ int main(int argc, char **argv) {
     expect(snes < catalog.system_count && gba < catalog.system_count &&
            md < catalog.system_count, "fixture catalogue has SNES, GBA and MD");
 
-    /* Before storage is ready the main menu is the list and opens nothing. */
+    /* Any other view lands on the first system shelf. */
     view = VIEW_MAIN;
-    selection = 0U;
-    draw_screen();
-    expect(pack_opens == 0U, "the main menu does not open the pack before storage");
-    expect(!cart_screen_shown, "main menu is the list layout before storage");
-
+    slot_home();
+    expect(view == VIEW_GAMES && catalog_system_entry_count(active_system) &&
+           selection == 0U, "slot starts on a system shelf");
     /* Before storage is ready a shelf view keeps the list layout, opens
      * nothing, and a move there is an ordinary list move. */
     view = VIEW_GAMES;
@@ -136,21 +140,6 @@ int main(int argc, char **argv) {
     move_to(6U);
     expect(!cart_screen_shown, "a list move stays a list move");
     storage_ready = 1;
-
-    /* With storage ready the main menu is a shelf of menu carts: Play,
-     * then Listen/Read/Watch in their media shells, Tools, Quit. */
-    view = VIEW_MAIN;
-    selection = 0U;
-    draw_interactive_screen();
-    expect(pack_opens == 1U && cart_screen_shown == CART_SCREEN_SHELF, "the main menu is a shelf");
-    dump("main-full");
-    move_to(1U);
-    dump("main-next");
-    view = VIEW_QUIT;
-    selection = 2U;
-    draw_interactive_screen();
-    dump("quit-full");
-
     /* A system's games: full frame, then moves within one shell. */
     view = VIEW_GAMES;
     active_system = snes;
@@ -197,30 +186,33 @@ int main(int argc, char **argv) {
     draw_interactive_screen();
     dump("games-heart");
 
-    /* Systems shelf: every system's own cart. */
-    view = VIEW_SYSTEMS;
-    selection = 3U;
-    draw_interactive_screen();
-    dump("systems-full");
+    /* L/R: Favorites sits before the first system shelf. */
+    favorites_loaded = 1;
+    view = VIEW_FAVORITES;
+    selection = 2U;
+    slot_switch_shelf(1);
+    expect(view == VIEW_GAMES && selection == 0U &&
+           active_system == slot_step_shelf(catalog.system_count, 1), "R goes to the first system");
+    dump("shelf-right");
+    slot_switch_shelf(-1);
+    expect(view == VIEW_FAVORITES, "L goes back to Favorites");
+    /* Settings: the Tools rows then the Quit rows, and back where it was. */
+    view = VIEW_GAMES;
+    active_system = gba;
+    selection = 1U;
+    slot_open_settings();
+    expect(view == VIEW_TOOLS && selection == 0U, "Start opens Settings");
+    dump("settings-full");
+    move_to(1U);
+    dump("settings-next");
     move_to(4U);
-    dump("systems-next");
-
-    /* Media entries (Listen). */
-    if (catalog.media_category_count) {
-        view = VIEW_MEDIA_ENTRIES;
-        active_media_category = 0U;
-        media_section = catalog_media_category_section(0U);
-        selection = 0U;
-        draw_interactive_screen();
-        dump("media-full");
-    }
-
-    /* Back to the main menu: still a shelf. */
-    view = VIEW_MAIN;
-    selection = 0U;
-    draw_interactive_screen();
-    expect(cart_screen_shown == CART_SCREEN_SHELF, "the main menu stays a shelf");
-    dump("main-back");
+    dump("settings-quit");
+    expect(current_count() == 6U, "Settings has six rows");
+    slot_close_settings();
+    expect(view == VIEW_GAMES && active_system == gba && selection == 1U,
+           "closing Settings returns to the same cart");
+    expect(cart_screen_shown == CART_SCREEN_SHELF, "the shelf is back");
+    dump("settings-closed");
     expect(pack_opens == 1U, "the pack is mapped once per process");
     return failures ? 1 : 0;
 }

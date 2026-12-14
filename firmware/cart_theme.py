@@ -893,11 +893,60 @@ def draw_heart(fb: bytearray, cell: dict) -> None:
                     struct.pack_into("<I", fb, (yy * SCREEN_W + xx) * 4, HEART_INK)
 
 
+# slot launcher chrome (launcher/slot-launcher.c SLOT_*): the shelf's paper
+# name tag and the Settings panel. Paper, ink and font all come from the pack.
+SLOT_TAG = (210, 8, 300, 32)
+SLOT_TAG_PX = 16
+SLOT_PANEL = (180, 56, 360)
+SLOT_ROW_H = 44
+SLOT_ROW_PX = 18
+SLOT_TEXT_INSET = 8
+SLOT_SETTINGS = ("INPUT TESTER", "PORTMASTER", "BATTERY", "RELOAD", "REBOOT", "SHUTDOWN")
+
+
+def fill_rect(fb: bytearray, x: int, y: int, w: int, h: int, colour: int) -> None:
+    row = struct.pack("<I", colour) * w
+    for yy in range(y, y + h):
+        fb[(yy * SCREEN_W + x) * 4 : (yy * SCREEN_W + x + w) * 4] = row
+
+
+def paper_text(fb: bytearray, pack: Pack, metrics: "PackMetrics", rect, px: int, text: str) -> None:
+    x, y, w, h = rect
+    fill_rect(fb, x, y, w, h, pack.paper)
+    cell = {"clip": rect, "full": rect, "max_px_q6": px * 64, "max_h_q6": 0}
+    draw_label_text(fb, pack, metrics, cell, text)
+
+
+def settings_row_rect(row: int) -> tuple[int, int, int, int]:
+    x, y, w = SLOT_PANEL
+    return (x + SLOT_TEXT_INSET, y + SLOT_TEXT_INSET + SLOT_ROW_H * (row + 1),
+            w - 2 * SLOT_TEXT_INSET, SLOT_ROW_H)
+
+
+def render_settings(pack: Pack, selection: int) -> bytearray:
+    """The slot Settings panel over the backdrop, one row pointed at."""
+    fb = pack.backdrop()
+    metrics = PackMetrics(pack)
+    x, y, w = SLOT_PANEL
+    h = SLOT_ROW_H * (len(SLOT_SETTINGS) + 1) + 2 * SLOT_TEXT_INSET
+    fill_rect(fb, x - 3, y - 3, w + 6, h + 6, pack.lut[15])
+    paper_text(fb, pack, metrics, (x, y, w, h), SLOT_ROW_PX, "")
+    paper_text(fb, pack, metrics, (x + SLOT_TEXT_INSET, y + SLOT_TEXT_INSET, w - 2 * SLOT_TEXT_INSET,
+                                   SLOT_ROW_H), SLOT_ROW_PX, "SETTINGS")
+    fill_rect(fb, x + SLOT_TEXT_INSET, y + SLOT_TEXT_INSET + SLOT_ROW_H - 2, w - 2 * SLOT_TEXT_INSET, 2,
+              pack.lut[15])
+    for row, name in enumerate(SLOT_SETTINGS):
+        text = f"> {name} <" if row == selection else name
+        paper_text(fb, pack, metrics, settings_row_rect(row), SLOT_ROW_PX, text)
+    return fb
+
+
 def render_slots(pack: Pack, centre: dict, left: dict | None, right: dict | None,
-                 labels=None) -> bytearray:
+                 labels=None, title: str | None = None) -> bytearray:
     """Full frame: each slot is {"shell", "name", "favorite", "path"?} or None.
 
-    labels (a cart_labels.Labels) swaps paper and name for a game's label image."""
+    labels (a cart_labels.Labels) swaps paper and name for a game's label image.
+    title, when given, is the slot launcher's shelf name tag."""
     fb = pack.backdrop()
     metrics = PackMetrics(pack)
     for offset, item in ((0, centre), (-1, left), (1, right)):
@@ -916,6 +965,8 @@ def render_slots(pack: Pack, centre: dict, left: dict | None, right: dict | None
             draw_label_text(fb, pack, metrics, cell, item["name"])
         if item.get("favorite"):
             draw_heart(fb, cell)
+    if title is not None:
+        paper_text(fb, pack, metrics, SLOT_TAG, SLOT_TAG_PX, title)
     return fb
 
 

@@ -200,7 +200,7 @@ class LauncherMatchesReference(unittest.TestCase):
             labels = None
             if with_labels:
                 paths = sorted({line.split("\t")[2] for f in out.glob("*.slots")
-                                for line in f.read_text().splitlines() if line != "-"} - {""})
+                                for line in f.read_text().splitlines() if line.count("\t") == 3} - {""})
                 self.assertGreater(len(paths), 6)
                 games = []
                 for i, path in enumerate(paths[::2]):
@@ -218,17 +218,22 @@ class LauncherMatchesReference(unittest.TestCase):
                 self.assertIn("cart_labels result=ready", run.stderr)
             pack = ct.Pack(pack_path.read_bytes())
             frames = sorted(out.glob("*.fb"))
-            self.assertEqual(len(frames), 17)
+            self.assertEqual(len(frames), 15)
             for frame in frames:
-                slots = []
-                for line in frame.with_suffix(".slots").read_text().splitlines():
-                    if line == "-":
-                        slots.append(None)
-                        continue
-                    shell, favorite, path, name = line.split("\t", 3)
-                    slots.append({"shell": int(shell), "favorite": favorite == "1", "name": name,
-                                  "path": path})
-                expected = ct.render_slots(pack, slots[0], slots[1], slots[2], labels)
+                lines = frame.with_suffix(".slots").read_text().splitlines()
+                if lines[0].startswith("settings\t"):
+                    expected = ct.render_settings(pack, int(lines[0].split("\t")[1]))
+                else:
+                    title = lines[0].split("\t", 1)[1]
+                    slots = []
+                    for line in lines[1:]:
+                        if line == "-":
+                            slots.append(None)
+                            continue
+                        shell, favorite, path, name = line.split("\t", 3)
+                        slots.append({"shell": int(shell), "favorite": favorite == "1", "name": name,
+                                      "path": path})
+                    expected = ct.render_slots(pack, slots[0], slots[1], slots[2], labels, title)
                 got = frame.read_bytes()
                 if got != bytes(expected):
                     diff = sum(1 for i in range(0, len(got), 4) if got[i:i + 3] != expected[i:i + 3])
@@ -236,13 +241,13 @@ class LauncherMatchesReference(unittest.TestCase):
                     self.fail(f"{theme} {frame.stem}: {diff} pixels differ from the reference")
             if labels is not None:
                 shown = [l.split("\t")[2] for f in frames for l in f.with_suffix(".slots").read_text().splitlines()
-                         if l != "-" and l.split("\t")[2]]
+                         if l.count("\t") == 3 and l.split("\t")[2]]
                 with_image = [p for p in shown if any(k[0] == cl.fnv1a(cl.game_key(p)) for k in labels.entries)]
                 self.assertTrue(with_image and len(with_image) < len(shown))
             names = {f.stem for f in frames}
             self.assertIn("favorites-next2", names)
             # Favourites mix shells; their slot file must show more than one.
-            shells = {line.split("\t")[0] for line in (out / "favorites-next.slots").read_text().splitlines()}
+            shells = {line.split("\t")[0] for line in (out / "favorites-next.slots").read_text().splitlines()[1:]}
             self.assertGreater(len(shells), 1)
 
 
