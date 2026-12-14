@@ -155,4 +155,74 @@ apply_suspend open
 [ "$(cat "$SETTLE_LOG")" = 50000:250 ]
 
 sh -n "$SOURCE"
-printf '%s\n' 'stock-root brightness tests: PASS'
+
+# Reproduce a lid dispatch before the optional USB policy's late bind.
+# The two fixture scripts have the same basename, as required by resume.
+python3 - "$SOURCE" "$TMP" <<'PY'
+import hashlib
+from pathlib import Path
+import subprocess
+import sys
+
+wrapper, temp = map(Path, sys.argv[1:])
+script = wrapper.read_text().split("early_charge_provider() {", 1)[1]
+script = "early_charge_provider() {" + script
+config = temp / ".config"
+unit = config / "system.d/bird-screen-off-charge.service"
+enabled = unit.parent / "input.service.wants" / unit.name
+enabled.parent.mkdir(parents=True)
+unit.touch()
+stock = temp / "rocknix-fake-suspend"
+policy = config / "bird-screen-off-charge" / stock.name
+policy.parent.mkdir()
+early = temp / "early-charge" / stock.name
+live = temp / "live" / stock.name
+live.parent.mkdir()
+for path, label in [(stock, "stock"), (policy, "protected")]:
+    path.write_text('#!/bin/sh\necho ' + label + ' "${0##*/}" "$@"\n')
+stock.chmod(0o700)
+policy.chmod(0o600)
+busybox = temp / "busybox"
+busybox.write_text("""#!/bin/sh
+case "$1" in
+    install) mkdir -p "${6%/*}" && exec install -m "$4" "$5" "$6" ;;
+    sha256sum) if command -v sha256sum >/dev/null; then
+        exec sha256sum -c --status
+    else
+        exec shasum -a 256 -c --status
+    fi ;;
+    *) exit 1 ;;
+esac
+""")
+busybox.chmod(0o700)
+for name, path in [("stock_sha", stock), ("policy_sha", policy)]:
+    pin = script.split(name+"=", 1)[1].splitlines()[0]
+    assert len(bytes.fromhex(pin)) == 32
+    script = script.replace(pin, hashlib.sha256(path.read_bytes()).hexdigest())
+script = (script.replace("/storage/.config", str(config))
+          .replace("/run/bird/early-charge", str(early.parent))
+          .replace("/run/bird-screen-off-charge", str(live.parent))
+          .replace("/usr/bin/busybox", str(busybox)))
+
+def check(label):
+    response = subprocess.check_output(["sh", "-c", script, "wrapper", "lid", "close"],
+                                       env={"STOCK": str(stock)}, text=True)
+    assert response.strip() == label + " rocknix-fake-suspend lid close", response
+
+check("stock")
+enabled.symlink_to(unit)
+live.hardlink_to(stock)
+check("stock")
+assert not early.exists()
+live.unlink()
+check("protected")
+check("protected")
+early.write_text("#!/bin/sh\nexit 1\n")
+check("stock")
+early.unlink()
+early.parent.rmdir()
+policy.write_text("#!/bin/sh\nexit 1\n")
+check("stock")
+print("ok - early suspend uses only the enabled, verified USB provider")
+PY
+echo 'stock-root brightness tests: PASS'

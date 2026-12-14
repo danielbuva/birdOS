@@ -221,7 +221,7 @@ runs before any release file is used and needs a working kernel and
 ### Screen-off charging
 
 The opt-in screen-off mode reuses the RG34XX-SP Power button and lid controls.
-With the 80% limiter running on the handheld, install the device-local suspend
+With the charge limiter running on the handheld, install the device-local suspend
 policy and reboot once.
 
 ```sh
@@ -238,8 +238,10 @@ power-off, where the PMIC manages charging independently.
 
 Setup generates the policy from the pinned ROCKNIX suspend helper. A
 low-priority service activates it under `/run` after normal boot and control
-startup, including when the lid is already closed. A suspend that started
-before activation retains its original timeout. To remove the device-local
+startup. When a closed lid dispatches before activation, bird-suspend.sh
+can use a private RAM copy of the enabled policy for that session. Both
+the stock and generated scripts must match their pinned hashes. Otherwise
+the stock timeout applies. To remove the device-local
 override for the next boot, disable
 `bird-screen-off-charge.service` and reboot. The charge limiter remains
 available in normal operation.
