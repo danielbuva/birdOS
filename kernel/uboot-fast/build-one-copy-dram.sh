@@ -10,6 +10,7 @@
 # --profile-init adds pre- and post-relocation initialization boundaries.
 # --profile-icache tests I-cache only during the measured board_init_f.
 # Supply the pinned TF-A archive via ATF_SOURCE for --quiet-set.
+# --clean-icache repeats the cache window without any timing probes.
 # Optional environment overrides: ONE_COPY, ROCKNIX_SOURCE, TOOLCHAIN, OUT,
 # DOCKER. TOOLCHAIN must be the accepted ROCKNIX H700 build toolchain.
 set -eu
@@ -33,13 +34,14 @@ require_hash() {
 
 MODE=${1:-}
 case "$#:$MODE" in
-1:--profile-control|1:--profile-inline|1:--profile-init|1:--profile-icache|2:--direct-lz4|2:--inline-lz4|2:--headroom)
+1:--profile-control|1:--profile-inline|1:--profile-init|1:--profile-icache|1:--clean-icache|2:--direct-lz4|2:--inline-lz4|2:--headroom)
     OUT=${OUT:-$ROOT/kernel/work/bird-uboot-${MODE#--}}
     if [ "$#" = 2 ]; then
         KERNEL=$2
         [ -f "$KERNEL" ] || fail "missing LZ4 kernel: $KERNEL"
     fi
     recipe=$MODE
+    if [ "$MODE" = --clean-icache ]; then recipe=--profile-inline; fi
     if [ "$MODE" = --profile-icache ]; then recipe=--profile-init; fi
     set -- --pull=never -e "BIRD_OUTPUT=$recipe" -e "BIRD_PROFILE=$MODE" -v "$ONE_COPY:/input/control.bin:ro" \
         -v "$ROOT/kernel/rocknix/patch-fit-root-timestamp.py:/input/time.py:ro" \
@@ -60,7 +62,7 @@ case "$#:$MODE" in
 0:)
     OUT=${OUT:-$ROOT/kernel/work/bird-uboot-one-copy-dram}
     ;;
-*) fail 'usage: build-one-copy-dram.sh [--profile-control | --profile-inline | --profile-init | --profile-icache | --quiet-set | --quiet-live | --direct-lz4 KERNEL | --inline-lz4 KERNEL | --headroom KERNEL]' ;;
+*) fail 'usage: build-one-copy-dram.sh [--profile-control | --profile-inline | --profile-init | --profile-icache | --clean-icache | --quiet-set | --quiet-live | --direct-lz4 KERNEL | --inline-lz4 KERNEL | --headroom KERNEL]' ;;
 esac
 [ ! -e "$OUT" ] && [ ! -L "$OUT" ] || fail "output exists: $OUT"
 require_hash "$ONE_COPY" e739931c5f1e17724c46da492ae0a33fefc1347c01695aa09ccffbd4ec1775f7
@@ -116,6 +118,7 @@ mkdir "$WORK/out"
                 sed -n "/^--- a\/lib\/lz4_wrapper.c/,\$p" /recipe/optional/0105-headroom.patch >/tmp/frame.patch
                 patch -p1 --fuzz=0 -s </tmp/frame.patch
                 modes="inline timed"
+                if [ "${BIRD_PROFILE:-}" = --clean-icache ]; then modes="inline early"; fi
             fi
             for mode in $modes; do
                 if [ "$mode" = ticks ]; then
@@ -129,6 +132,8 @@ mkdir "$WORK/out"
                         -e "/^static int booti_start(/,/^}/s/^\treturn 0;/\tbird_tick(BIRD_T_SETUP);\n\treturn 0;/" \
                         /tmp/booti.base >cmd/booti.c
                     test "$(grep -c "^[[:space:]]*bird_tick(" cmd/booti.c)" = 3
+                elif [ "$mode" = early ]; then
+                    patch -p1 --fuzz=0 -s </recipe/optional/0109-clean-icache.patch
                 elif [ "$mode" = timed ]; then
                     # Reuse the tick ABI, skip the historical placement change.
                     sed "/^diff --git a\/cmd\/booti.c /,/^diff --git a\/common\/board_f.c /{ /^diff --git a\/common\/board_f.c /!d; }" \
@@ -157,6 +162,9 @@ mkdir "$WORK/out"
                 fi
                 build BL31=/tmp/bl31.bin
                 cmp .config /recipe/base.config
+                if [ "${BIRD_PROFILE:-}" = --clean-icache ]; then
+                    "${CROSS_COMPILE}nm" -S u-boot | grep -E " (board_init_f|icache_enable|icache_disable|invalidate_icache_all|initcall_run_f|initf_dm|serial_init|dm_init_and_scan|board_init_r)$" >"/result/$mode.init"
+                fi
                 dd if=u-boot-sunxi-with-spl.bin of=/tmp/current.itb bs=40960 skip=1 status=none
                 python3 /input/time.py /tmp/current.itb 1782880730 1782880744
                 if [ "$mode" = control ]; then
@@ -208,7 +216,7 @@ mkdir "$WORK/out"
         fi
     '
 
-if [ "$MODE" = --profile-inline ] || [ "$MODE" = --profile-init ] || [ "$MODE" = --profile-icache ]; then
+if [ "$MODE" = --profile-inline ] || [ "$MODE" = --profile-init ] || [ "$MODE" = --profile-icache ] || [ "$MODE" = --clean-icache ]; then
     require_hash "$WORK/out/control-spl.bin" 0bef5378bc25e4597512fc302f90fa6afe994e3eff09a7a6d16fc3e95b95f26c
     python3 -B "$HERE/inline_profile.py" "$WORK/out" "$MODE"
     mv "$WORK/out" "$OUT"

@@ -317,9 +317,9 @@ def direct_loaders(build, image, work, *, inline=False, trial=None):
         import headroom
         if trial == "ticks":
             check_profile_fit(itb, entry.read_bytes())
-        elif trial == "timed":
+        elif trial in ("timed", "early"):
             import inline_profile
-            inline_profile.verify(build)
+            inline_profile.verify(build, early=trial == "early")
         else:
             firmware = headroom.assemble(build, (build/"control.bin").read_bytes(), trial)
             if (build/f"{trial}.bin").read_bytes() != firmware:
@@ -376,7 +376,7 @@ if __name__ == "__main__":
     decoder.add_argument("--inline-lz4", type=Path, metavar="BUILD",
                          help="run the same test with the inline decoder build")
     decoder.add_argument("--headroom", type=Path, metavar="BUILD")
-    parser.add_argument("--trial", choices=("control", "wide", "direct", "inline", "ticks", "timed"))
+    parser.add_argument("--trial", choices=("control", "wide", "direct", "inline", "ticks", "timed", "early"))
     parser.add_argument("--ram-mib", type=int, choices=(512, 1024, 2048), default=512)
     parser.add_argument("--count-lz4", action="store_true",
                         help="use QEMU's instruction clock to measure the linked decoder in the test guest")

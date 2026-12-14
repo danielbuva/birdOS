@@ -458,6 +458,36 @@ wake, 20 s pause, sync and resuspend on the restored loader kept the
 same boot and protected USB guard. This did not repeat the immediate
 resuspend condition.
 
+#### Clean cache window, offline
+
+The measured cache build also wrote stage properties. Separate those effects
+with the same pinned build inputs and a new OUT directory.
+
+```sh
+OUT="$profile" kernel/uboot-fast/build-one-copy-dram.sh --clean-icache
+for ram in 512 1024 2048; do
+    python3 -B kernel/rocknix/trim/check-release-boot.py --count-lz4 \
+        --headroom "$profile" --trial early --ram-mib "$ram" "$image/Image" "$OUTPUT"
+done
+```
+
+0109 wraps only board_init_f. Two builds matched (early FIT 0c1c9390,
+371,017 bytes, same size as clean inline). Check the direct calls around
+driver discovery and serial in the pinned link. The first experiment
+copied all 13 padding instructions from 0108. That moved MMC and FAT by
+68 bytes while the decoder moved by 64. With 12, board_init_f grew from
+1192 to 1256 bytes at 0xd4d0. Driver discovery, serial, MMC, FAT, LZ4
+and both copies all shifted by 64. The last five matched byte for byte.
+All three guest maps passed with packs1, including rejection of damaged
+release data. Approximate instruction counts were 45,738,960 for LZ4
+and 64 for placement.
+
+The guest skips board initialization. This establishes layout and downstream
+compatibility only. Keep this experiment separate from all combined images
+and signed loader lists. Before crediting any latency, compare clean inline
+and 0109 on a recoverable board with the same card. Check entry state,
+cold boots, smaller memory, held recovery, signed return and suspend.
+
 #### What to try first
 
 1. **Initialization has the largest demonstrated gain.** Try the measured

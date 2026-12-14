@@ -193,6 +193,24 @@ class InlineDiagnosticTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "copy"):
                 inline_profile.compare(baseline, dict(baseline, memcpy=(1024, b"oops")))
 
+    def test_uninstrumented_cache_call_order(self):
+        self.assertNotIn("early", headroom.DIGESTS)
+        symbols = {name: (i*256, b"") for i, name in enumerate(inline_profile.INIT_SYMBOLS)}
+
+        def linked(*targets):
+            code = b"".join(struct.pack("<I", 0x94000000 | (((t-1024)//4-i) & 0x3ffffff))
+                            for i, t in enumerate(targets))
+            return dict(symbols, board_init_f=(1024, code))
+
+        control = linked(1280, 1536)
+        early = linked(512, 1280, 1536, 768, 1024)
+        inline_profile.check_window(control, False)
+        inline_profile.check_window(early, True)
+        for bad in (control, linked(1280, 512, 1536, 768, 1024),
+                    linked(512, 1280, 1536, 768), linked(512, 1280, 768, 1536, 1024)):
+            with self.assertRaisesRegex(ValueError, "window"):
+                inline_profile.check_window(bad, True)
+
     def test_requires_pinned_diagnostic_and_real_map(self):
         self.assertNotIn("timed", headroom.DIGESTS)
         sha = direct.fit.sha256

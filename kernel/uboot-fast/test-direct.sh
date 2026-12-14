@@ -14,7 +14,7 @@ if [ "${BIRD_OUTPUT:-}" = --headroom ] || [ "${BIRD_OUTPUT:-}" = --profile-inlin
     case "$1" in
         control|ticks) flags=-DONE_COPY; copy=memmove ;;
         wide) flags="-DONE_COPY -DWIDE"; copy=memmove ;;
-        direct|inline|timed) flags=-DWIDE ;;
+        direct|inline|timed|early) flags=-DWIDE ;;
     esac
 fi
 for name in image_decomp_type ulz4fn booti_setup $copy; do

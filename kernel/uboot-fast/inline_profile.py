@@ -1,5 +1,6 @@
 """Check the offline inline diagnostic. No combined image or install authority."""
 from pathlib import Path
+import struct
 import sys
 
 import headroom
@@ -32,11 +33,11 @@ def check_pair(itb, entry):
     return mode
 
 
-def mapped(text, image):
+def mapped(text, image, names=HOT):
     symbols = {}
     for line in text.splitlines():
         start, length, kind, name = line.split()
-        if name not in HOT:
+        if name not in names:
             continue
         offset = int(start, 16) - 0x4a000000
         end = offset + int(length, 16)
@@ -44,7 +45,7 @@ def mapped(text, image):
                 or offset % 4 or end % 4 or name in symbols):
             raise ValueError(f"bad linked symbol {name}")
         symbols[name] = offset, image[offset:end]
-    if set(symbols) != set(HOT):
+    if set(symbols) != set(names):
         raise ValueError("missing linked symbols")
     return symbols
 
@@ -61,35 +62,77 @@ def compare(before, after):
             raise ValueError(f"changed decoder or copy routine {name}")
 
 
-def verify(directory):
+# The clean window has neither the tick ABI nor installation authority.
+EARLY_FIT = "0c1c939039e553d3b706e5db86e4216e45a1ca805be39b3859efc612c9c329f0"
+EARLY_GUEST = "3d311169d4cdd9701cafa828421725090a0cb6125f4d87bcabc755a83cacc689"
+EARLY_MAP = "6c24869978b88c4018541862479c468eebe0c4d4651152dbc41fa11fc8bc376f"
+INIT_SYMBOLS = ("board_init_f", "board_init_r", "icache_enable", "icache_disable",
+                "invalidate_icache_all", "dm_init_and_scan", "serial_init")
+
+
+def check_window(symbols, enabled):
+    """Check direct calls inside the linked board_init_f, in linked address order."""
+    start, body = symbols["board_init_f"]
+    targets = {symbols[name][0]: name for name in INIT_SYMBOLS[2:]}
+    calls = []
+    for i, (op,) in enumerate(struct.iter_unpack("<I", body)):
+        if op >> 26 == 0x25:  # A64 BL, signed imm26 in words
+            address = start + 4 * (i + (op & 0x1ffffff) - (op & 0x2000000))
+            if address in targets:
+                calls.append(targets[address])
+    expected = ["dm_init_and_scan", "serial_init"]
+    if enabled:
+        expected = ["icache_enable", *expected, "icache_disable", "invalidate_icache_all"]
+    if calls != expected:
+        raise ValueError(f"unexpected early cache window: {calls}")
+
+
+def verify(directory, *, early=False):
     fit = headroom.fit
+    variant = "early" if early else "timed"
     spl = (directory/"control-spl.bin").read_bytes()
     baseline = (directory/"inline.itb").read_bytes()
-    timed = (directory/"timed.itb").read_bytes()
+    trial = (directory/f"{variant}.itb").read_bytes()
     if fit.sha256(spl + baseline) != headroom.DIGESTS["inline"]:
         raise ValueError("clean inline rebuild mismatch")
-    mode = check_pair(timed, (directory/"test-timed.bin").read_bytes())
+    entry = (directory/f"test-{variant}.bin").read_bytes()
+    if early:
+        if fit.sha256(trial) != EARLY_FIT or fit.sha256(entry) != EARLY_GUEST:
+            raise ValueError("unexpected clean cache FIT or guest")
+        mode, digest = "clean-icache", EARLY_MAP
+    else:
+        mode = check_pair(trial, entry)
+        digest = {"inline": MAPS["timed"], "init": INIT_MAP, "icache": CACHE_MAP}[mode]
     control = fit.parse_fit(baseline)
     before = control["/images/uboot"]["data"]
-    after = fit.parse_fit(timed)["/images/uboot"]["data"]
-    fit.verify_fit(timed, after, control["/images/atf"]["data"], control["/images/fdt-1"]["data"])
+    after = fit.parse_fit(trial)["/images/uboot"]["data"]
+    fit.verify_fit(trial, after, control["/images/atf"]["data"], control["/images/fdt-1"]["data"])
     if headroom.one.lz4.parse_environment(before) != headroom.one.lz4.parse_environment(after):
         raise ValueError("diagnostic environment mismatch")
     for prop in (b"bird,boot-ticks", b"bird,boot-file-bytes", b"bird,boot-detail"):
-        if prop+b"\0" not in after or prop+b"\0" in before:
+        if (prop+b"\0" in after) == early or prop+b"\0" in before:
             raise ValueError("unexpected diagnostic properties")
     maps = {}
-    expected = dict(MAPS, timed={"inline": MAPS["timed"], "init": INIT_MAP, "icache": CACHE_MAP}[mode])
-    for name, digest in expected.items():
+    for name, expected in (("inline", MAPS["inline"]), (variant, digest)):
         data = (directory/(name+".map")).read_bytes()
-        if fit.sha256(data) != digest:
+        if fit.sha256(data) != expected:
             raise ValueError(f"changed {name} symbol map")
         maps[name] = data.decode()
-    compare(mapped(maps["inline"], before), mapped(maps["timed"], after))
+    compare(mapped(maps["inline"], before), mapped(maps[variant], after))
+    if early:
+        for name, image, expected in (
+            ("inline", before, "0f42be242c2c0bb0968b0017c2e5b35c7963dffa4c83ab6bdafd69171426747e"),
+            ("early", after, "ba201fa86db0398d5432c8e3f6b22e3ad8741bf287dc563711a83bd900586373"),
+        ):
+            data = (directory/(name+".init")).read_bytes()
+            if fit.sha256(data) != expected:
+                raise ValueError(f"changed {name} init map")
+            check_window(mapped(data.decode(), image, INIT_SYMBOLS), name == "early")
     return mode
 
 
 if __name__ == "__main__":
-    mode = verify(Path(sys.argv[1]))
-    if sys.argv[2:] and sys.argv[2:] != ["--profile-" + mode]:
+    early = sys.argv[2:] == ["--clean-icache"]
+    mode = verify(Path(sys.argv[1]), early=early)
+    if not early and sys.argv[2:] and sys.argv[2:] != ["--profile-" + mode]:
         raise ValueError("wrong diagnostic for requested build")
