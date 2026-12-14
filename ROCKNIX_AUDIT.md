@@ -20,68 +20,93 @@ workloads before retiring a dependency. Follow the [active roadmap](ROADMAP.md).
 ## Stage 1 ownership map
 
 C/C packs1 is a working development reference. The promoted stock-root
-release and the experimental roots are separate builds.
+release and the experimental roots are separate builds. Solid arrows
+trace the hardware and runtime contracts. Dotted arrows show build inputs,
+private compositions and experiments. Full, multilib, native and split are alternatives.
+The guest substitutes the physical launcher and hardware workers. Only
+the installed reference runs PID 1 on C.
 
 ```mermaid
 flowchart TD
-    ROM[H700 ROM] --> SPL[SPL • live RAM and SD]
+    ROM[H700 ROM] --> SPL[SPL • live DRAM training and SD]
     SPL --> ATF[Trusted Firmware-A • EL3]
-    ATF --> U[U-Boot • selected extlinux entry]
-    U --> L[Linux 7.0.11 • board DT and modules]
-    L --> E[Early initramfs • bird-early]
-    E --> F[Launcher • framebuffer and H700 evdev]
-    E --> V[Check release and storage]
-    V --> S[Reference SYSTEM • systemd and udev]
-    Sources[Pinned sources and board patches] -.-> Boot[BL31, SPL, U-Boot, Linux, early tools]
-    Sources -.-> SDK[Buildroot • birdOS compiler, libc and sysroot]
-    SDK -.-> Boot
-    SDK -.-> Base[Candidate root • systemd, Mesa, audio and connectivity]
-    SDK -.-> Apps[RetroArch, MPV, kiosk, KOReader and 35 cores]
-    Compat[Hard-float SDK • RetroArch, 3 cores, Box86] -.-> Combined[Optional multilib SYSTEM]
-    Base -.-> Network[NetworkManager owns IP • IWD owns association]
-    Base -.-> BlueZ[BlueZ • persistent bonds and optional agent]
-    BlueZ -.-> Audio[PipeWire server • shared A2DP encoders]
-    Base -.-> Audio
-    Base -.-> Combined
-    Apps -.-> Combined
-    Extras[Standalone clients, Box64 and pinned legacy binaries] -.-> Combined
-    Boot -.-> Guest[Private FAT to PID 1 test]
-    Base -.-> Guest
-    Apps -.-> Guest
-    Pages[Configurator selections] -.-> Split[35 core packs and shared MPV]
-    Apps -.-> Split
-    Split -.-> Lab[Private layout A • signed restart and repair]
-    Base -.-> Lab
-    Lab -.-> Guest
-    Seed[Blank ext4 from board defaults] -.-> Guest
-    Guest -.-> A
-    Base -.-> Trial[Isolated hardware comparisons]
-    Apps -.-> Trial
-    S -->|live kernel services and sockets| Trial
-    V --> D[Writable STORAGE and DATA]
-    D --> C[Card catalog and settings]
+    ATF --> U[U-Boot • selected entry and kernel load]
+    U --> L[Linux 7.0.11 • DTB and matched modules]
+    HW[RG34XX-SP • Cortex-A53, Mali, panel, codec, PMIC, keys, SDIO and USB] --- L
+    Blobs[Realtek firmware and signed radio data] --> L
+    L --> E[BusyBox initramfs • bird-early]
+    E --> F[Freestanding launcher • framebuffer and direct evdev]
+    E --> V[Verify release and mount storage]
+    V --> S[Installed pruned ROCKNIX SYSTEM • systemd and udev]
+    V --> D[Preserved STORAGE and DATA • settings, content and saves]
+    D --> C[Card catalog, favorites and resume position]
     C --> F
-    S --> A[Application contract • profiles and services]
+    H[Signed offline update or external repair] --> V
+    Sources[Pinned upstream sources and board patches] -.-> Boot[SPL, BL31, U-Boot, Linux and early tools]
+    Sources -.-> SDK[Buildroot • GCC and glibc for AArch64 and armhf]
+    SDK -.-> Base[Source systemd, udev, D-Bus, Mesa, seatd, audio and networking]
+    SDK -.-> Apps[Frontends, 35 A64 cores, 3 armhf, MPV and native apps]
+    Board[Board profile] -.-> Maps[Generated bindings in both RetroArch binaries]
+    Maps -.-> Apps
+    Opt[Core locale tables] -.-> Diff[Build-time differences for four cores]
+    Diff -.-> Apps
+    UI[Private language choices • all or selected with English] -.-> Cat[Prepared KOReader catalogs and PPSSPP INIs]
+    Cat -.-> Full[Full or multilib SquashFS]
+    Cat -.-> Native[Native SquashFS • no DS or managed ports]
+    Apps -.-> Native
+    Base -.-> Native
+    Native -.-> Lab
+    SDK -.-> PortsABI[Isolated port dependencies and four shared libraries]
+    PortsABI -.-> Full
+    Extras[Standalone providers, Box64 and optional Box86, proprietary imports] -.-> Full
+    Base -.-> Full
+    Apps -.-> Full
+    Pages[Existing configurator IDs] -.-> Split[Packs base plus 35 core packs and shared MPV]
+    Apps -.-> Split
+    Base -.-> Split
+    Split -.-> Lab[Private layout A • signed restart and repair]
+    Full -.-> Lab
+    Boot -.-> Guest[Private FAT handoff • virtual hardware]
+    Lab -.-> Guest
+    Seed[Fresh ext4 seed from defaults] -.-> Guest
+    Guest -.-> A
+    S --> A[Application readiness • profile and services]
+    S -->|installed kernel and sockets| Trial[Isolated C trials]
+    Apps -.-> Trial
     A --> R[Supervisor and scoped content runner]
-    F -->|one selection| R
-    D --> P[Verify selected provider pack on demand]
-    R --> P
-    P --> Settings[Game policy • cache or generate from overrides]
-    Settings -.-> Policy[Source fallback and direct runner share save policy]
-    Policy -.-> G
-    Settings --> G[RetroArch • direct DRM and udev]
-    Pad[H700 profile or full accessory and override scoring] --> G
-    P --> M[MPV • bird-kiosk and bird-mpv-controls]
-    R --> K[Full installs • shared kiosk for ports and KOReader]
-    G -->|ALSA plugin| W[PipeWire • codec and jack routing]
+    F -->|one cancellable intent| R
+    R --> P[Resolve provider and verify detached pack when needed]
+    P --> Settings[Game policy • cached settings or ordered generation]
+    D --> Settings
+    Settings --> G[RetroArch • direct DRM, udev, shared save policy]
+    Pad[Compiled H700 or scored override and accessory profiles] -.-> G
+    G -->|dynamic Libretro ABI| Core[Selected core • simulation and serialization]
+    Core --> G
+    P --> M[Listen and Watch • MPV and controls]
+    P --> Reader[Read • native KOReader or legacy import]
+    P --> Ports[Shared native ports and PortMaster]
+    P --> Standalone[PPSSPP, OpenBOR and closed DraStic]
+    Reader --> K[bird-kiosk • wlroots fullscreen]
+    Ports --> K
+    Standalone --> K
+    M --> K
+    K --> GPU[Mesa Panfrost and KMS • panel or optional HDMI]
+    G --> GPU
+    G -->|ALSA plugin| W[PipeWire and WirePlumber • codec and jack routing]
     M --> W
-    G --> X[Save, release resources, restore policy]
-    M --> X
-    K --> X
-    X -->|resume row and input| F
-    S --> B[Fixed controls • lid, charge and performance policy]
+    W --> Out[Speaker, headphones, HDMI or Bluetooth]
+    Base -.-> Pre[Two verified startup suspend variants plus runtime fallback]
+    Pre -.-> B
+    S --> B[Controls • lid, charge, volume and CPU policy]
     B --> W
-    H[Offline signed update or reader repair] --> V
+    Base -.-> Network[IWD association, NetworkManager IP, USB maintenance and SSH]
+    Base -.-> BlueZ[BlueZ • bonds and optional agent]
+    BlueZ -.-> W
+    Base -.-> W
+    G --> X[Save, release resources and restore policy]
+    K --> X
+    Standalone --> X
+    X -->|resume row and input| F
 ```
 
 | Boundary | Present supplier and decision |
@@ -91,7 +116,8 @@ flowchart TD
 | Early menu | Freestanding birdOS launcher owns framebuffer, direct input and a single pending selection. It works before storage or app readiness. The final supervisor owns provider teardown and recovery. |
 | Runtime | Pruned SYSTEM supplies the loader, libc, systemd, D-Bus, udev, Mesa, audio server, interpreters, scripts, assets and compatibility libraries. The [source builds](tools/system/README.md) replace both client library sets and assemble a separate systemd root. QEMU checks services and override precedence. C still runs the reference PID 1. |
 | Services | Fixed workers own power keys, brightness, charge cap and volume. ROCKNIX fake suspend parks secondary CPUs. Keep USB maintenance distinct from optional PortMaster Wi-Fi. Bluetooth and HDMI remain unverified options. Do not infer disuse from offline tests. |
-| Applications | C dispatches GB and Listen only. The installed packs supply Gambatte and MPV. Full configurations also need other cores, 32-bit libraries, standalone providers, Watch, Read and native ports. Preserve one kiosk path across ports. |
+| Applications | C dispatches GB and Listen only. The installed packs supply Gambatte and MPV. Full configurations also need other cores, 32-bit libraries, standalone providers, Watch, Read and native ports. Preserve one kiosk path across ports. The [native profile](tools/system/README.md#native-applications-without-compatibility-imports) retains PPSSPP, OpenBOR and native reading independently of the compatibility imports. |
+| UI and content | [Build-time availability](tools/system/README.md#language-resources) serves KOReader and PPSSPP. Keep book fonts, keyboards, game language and per-user choices independent. RetroArch and its cores still ship compiled translations. |
 | Persistent state | Retain [STORAGE](docs/STORAGE.md), owner identity, configuration, controller mappings, [save paths and content](docs/DATA_V1.md) independently of replaceable components. Keep migration copy-based. |
 | Failure and update | A failed provider must relinquish resources. Ordered shutdown remains with systemd. A failed verified boot stops for external repair. Preserve [signed transitions](docs/OFFLINE_UPDATE.md), selected inventory and recovery copies. No update of the raw prefix. |
 

@@ -154,31 +154,55 @@ Gambatte and MPV with bird-kiosk ran in separate roots on C. Warm GB
 selection to buffers was 884 [878–906] ms vs 1020 [999–1026] ms for
 the reference, four each. The first corrected MPV run was slower at
 1745 ms. Storage placement, settings and cache state differ. Keep the
-installed paths. All 35 core candidates loaded, with gameplay and
-persistence evidence limited to GB. Source services now reach application
+installed paths. All 38 ABI candidates loaded. See the
+[cartridge results](docs/BOOT_TO_GAME_HANDOFF.md#cartridge-replay)
+for state compatibility and its limits. Seven additional cores ran
+[synthetic controls](docs/BOOT_TO_GAME_HANDOFF.md#synthetic-core-controls).
+TIC-80 stores persistent words only. Preserve the distinction between
+save data and full execution state. Source services now reach application
 readiness through the virtual FAT handoff (6a604d9). C ran isolated
 KOReader page turns and the three hard-float core probes. Private
 configurator packs and the separate signed restart and repair rehearsal
-passed (212dfff, 015c30b). Lookup now opens one H700 profile instead of
-scanning 517 when there are no overrides. C headless 60-frame process
-lifetimes fell from 920 to 694 ms median, 12 each (ae087d9).
+passed (212dfff, 015c30b). Both HDMI variants passed the virtual boot
+checks. USB, DHCP ownership and Bluetooth agent checks used substitutes.
+All 108 offline codec outputs matched on C (b5ed86e).
 
-The source fallback now shares save routing, preserves failure status and
-skips absent session deletes (13a17c9). C RAM misses fell from 72.8 to
-48.1 ms median, eight each. Source DHCP ownership, USB SSH, Bluetooth
-agent and bond path passed guest checks (433f9f6, 13a17c9). All 108 offline
-codec outputs matched on C (b5ed86e). Radio, audible timing and installed
-behavior remain open. Next challenge the need for persistent session
-flags, launch-time discovery and multiple settings producers together.
-Measure the surviving path on matched read-only roots through first frame,
-save and return. Keep the installed trust policy unchanged.
+**Runtime ownership.** Both frontends compile the H700 profile and retain
+runtime override and accessory scoring. One → zero opens had overlapping
+GB lifetimes (0b70b36). Keep Libretro dynamic for replaceable packs.
+Direct linkage barely changed GB replay. [All 38 loader measurements](docs/BOOT_TO_GAME_HANDOFF.md#core-loading-and-translated-options)
+pointed to repeated translated data. Generating differences in four
+cores preserved option tables. Headless peak RSS fell 25958 → 23488
+KiB for GB and 16734 → 10876 for Mega Drive (da841d1, 532155d).
+Session mode moved to arguments, indexed
+settings stay in one shell and the kiosk supplies MPV geometry. Measure
+the next direct policy consumer through first frame, save and return on
+matched roots. Retain the one-profile and ordered settings controls.
 
-**Input case study.** Compare the one-profile control with a built-in mapping
-generated from the board contract. Keep device opening, reconnect, custom
-bindings, accessibility, external pads and guest-specific semantics correct.
-Trace through the core to the affected frame. Evaluate a thinner Libretro
-path or direct calls where useful. Keep the same emulation code for comparison.
-Check boot and menu latency independently. Avoid extra idle work or IPC.
+**Native ports.** Isolated dependencies now close all 59 legacy library
+paths on C. Ten old libraries use source implementations (e1609ff).
+Check remaining binary ABIs and codec behavior on real workloads.
+Preserve the common kiosk path and installed configurations.
+The [native profile](tools/system/README.md#native-applications-without-compatibility-imports)
+excludes seven compatibility inputs. All 10614 remaining regular files
+match full, 224980992 versus 317362176 bytes. The private update trial
+exercises full → native → full. Keep DS and managed ports explicit
+when selecting providers. Resolve remaining manifest inputs before
+promoting that choice.
+
+**Power.** Prepare the two pinned startup suspend scripts, verify at
+selection and retain the runtime transform. C selection in RAM took
+54.5 → 30.8 ms for stock and 54.8 → 31.1 ms when guarded (491a2d0).
+Recheck actual wake, mute, cancellation and USB races on hardware.
+
+**Localization.** [Private composition](tools/system/README.md#language-resources)
+offers all languages or 52 choices with English fallback (96150a1).
+Preparing KOReader tables cut the isolated Spanish page workload from
+855 to 299 ms. Removing other languages alone left menu time unchanged.
+KOReader and PPSSPP translation fallback passed a closed-lid omission
+and restore comparison (f06a104). Resolve UI versus game-language
+inheritance, legacy user directories, glyphs and RTL before propagating
+a system default. Keep ordinary user choices on device and defer Pages UI.
 
 | Workstream | Next decision |
 | --- | --- |

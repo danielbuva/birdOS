@@ -23,7 +23,7 @@ Read kernel/work/device-lab/README.md before SSH. Use the lab wrapper
 to verify SID, CID, layout and release. Separately compare the 16 MiB
 prefix to C's backup. After reboot on this reference verify the late
 USB guard per the lab guide. Keep the lid closed and 70% cap. Last check
-showed USB online, 52%, CPU0, blank 4, three evtest grabs, protected
+showed USB online, CPU0, blank 4, three evtest grabs, protected
 timer, no failed services or pstore files. No test mounts or active
 content remained. The runner, frontend, prefix and 22 compared state,
 ROM, cache and configuration digests matched. No card writes for testing
@@ -31,10 +31,14 @@ the new SYSTEM. Historical installed comparisons used disposable state.
 
 Two reference caveats remain. With no content, fake suspend line 235
 logged a missing /tmp/.process-kill-data when reading the optional
-freeze list. The final state checks passed. Also C read 16 Dec 14:15 UTC
-when the Mac read 14 Dec 21:00 UTC. Use monotonic measurements. Check
+freeze list. The final state checks passed. Also C read 16 Dec 16:47 UTC
+when the Mac read 14 Dec 23:32 UTC. Use monotonic measurements. Check
 time trust before testing expiry or chronology. The device clock was
-left untouched.
+left untouched. The last check showed 46% and charging, below the
+lab's >50% requirement for an interactive wake. Keep the device asleep.
+The same boot yielded about 2056 ms usable, 2513 storage and 7080 apps
+on both bird-bench reads. Calibration moved by 0.54 ms. This is one
+reference boot. No new SYSTEM ran as the installed OS.
 
 ## Reuse before rebuilding
 
@@ -48,7 +52,9 @@ kernel/work/retroarch for the older extracted control. The unlisted
 serial-Image is a PL011 guest diagnostic only. Never substitute it for
 the pinned H700 kernel. Raw trials stay private under
 kernel/work/a53-results/cc-journey, including
-composition/verification.txt, pad, settings, reader and codec. The lab
+composition/verification.txt, pad, settings, reader and codec. Under
+direct-map keep reference binaries, controlled measurements, policy,
+languages and games evidence. Keep private material outside Git. The lab
 scripts and testenv remain in kernel/work/retroarch/lab.
 
 ~~~sh
@@ -64,11 +70,10 @@ tools/system/build.sh update-test
 
 Use host Python 3, Homebrew LLVM and qemu-system-aarch64. For the host
 suite prepend "$PWD/kernel/work/retroarch/lab/testenv/bin" to PATH,
-unset WORK and run ./run-host-tests.sh. All 111 passed before the final
-wrapper and Bluetooth changes. Seven passed on the final implementation,
-covering a53, dev-build-and-deploy, launcher boot frame, catalog, launcher
-runtime, provisioning and source-system. The assembly steps refuse to
-overwrite finished trees. A repeat of the combined image uses
+unset WORK and run ./run-host-tests.sh. All 112 passed in 984 seconds
+during the provider comparison. Nine focused gates covered both launcher
+builds, catalog, power, A53, options, source and development transactions.
+The assembly steps refuse to overwrite finished trees. A repeat of the combined image uses
 system-multilib then system-multilib-test with the retained armhf volume.
 Keep only the two main test images after comparisons. Never deploy
 images/rootfs.squashfs or use a private test as production provenance.
@@ -83,7 +88,7 @@ and clean up redundant comparison outputs after verification.
 export BIRD_SOURCE_VOLUME=bird-source-replay
 for stage in fetch check base fetch-boot firmware kernel early \
              fetch-cores cores apps clients system system-test \
-             fetch-providers providers fetch-reader reader \
+             fetch-providers providers port-libs fetch-reader reader \
              system-full system-full-test system-packs system-packs-test \
              fetch-armhf armhf apps-armhf system-multilib system-multilib-test \
              boot-test update-test
@@ -93,10 +98,17 @@ done
 )
 ~~~
 
-## What exists at b5ed86e
+For the [native alternative](../tools/system/README.md#native-applications-without-compatibility-imports)
+use fetch-native-apps and native-apps instead of fetch-providers,
+providers and port-libs. Keep fetch-reader and reader. Use system-native
+and system-native-test. For an update rehearsal add the native stages
+alongside full, then native-update-test. On the retained volume only
+reassemble the native image. Both provider build trees are present.
+
+## Current source assemblies
 
 - Buildroot 2025.02.20, GCC 14.4, glibc 2.41, Linux 6.12 userspace
-  headers, 149 locked base downloads, seven extensions and a 101-archive
+  headers, 149 locked base downloads, seven extensions, 13 isolated port inputs and a 101-archive
   armhf SDK. TF-A 2.12, U-Boot 2026.01, SPL, Linux 7.0.11, modules,
   DTB, BusyBox and early archive build from declared inputs. Earlier
   independent builds matched kernel, LZ4, DTB and base archive hashes.
@@ -109,9 +121,12 @@ done
 
 | Private assembly | Bytes | SHA-256 prefix | Retention |
 | --- | ---: | --- | --- |
-| console-packs | 120868864 | 8f39bce89135 | Kept with 35 core packs and shared MPV |
-| console-full | 319868928 | be606068ea4c | Kept with optional providers |
-| console-multilib | 357457920 | 58b6076f951a | Verified, SDK and payload retained for reassembly |
+| console-packs | 120877056 | 031f7dcfbb3e | Kept with 35 core packs and shared MPV |
+| console-full | 317362176 | 4e1371b7204a | Kept with optional providers |
+| console-native | 224980992 | 888ab14116b9 | Reassemble from the retained native providers |
+| native en/es/fr | 220532736 | 55a3fe71519d | Private offline composition test |
+| console-multilib | 354955264 | d4ba88761bf4 | Verified, SDK and payload retained for reassembly |
+| multilib en/es/fr | 350507008 | f55f69387765 | Private offline composition test |
 
 - Source systemd, udev, D-Bus, Mesa Panfrost/KMSRO, seatd, wlroots,
   ALSA, PipeWire, WirePlumber, BlueZ, IWD, NetworkManager and OpenSSH.
@@ -129,7 +144,7 @@ done
   profiles, setup, power and compatibility scripts. Preserve upstream
   implementations as needed. Audit signed regulatory data, Realtek
   firmware and shared config, closed DraStic, sealed PortMaster and
-  legacy KOReader imports, 48 compatibility libraries and guest x86
+  legacy KOReader imports, 38 remaining compatibility binaries and guest x86
   shells/libraries. Keep licensing, redistribution and security review
   open, including codec notices. No replacement for silicon ROM.
 
@@ -154,7 +169,9 @@ counterexamples. Medians in ms below are separate experiments.
   fallback. The card wrapper remains necessary on the reference.
 - Kiosk teardown stopped aborting in four headless repetitions. Source
   KOReader turned pages and restored position with injected events.
-  All 35 candidates loaded. Only GB has game and state evidence. Eager
+  All 38 ABI candidates loaded. See
+  [cartridge replay](BOOT_TO_GAME_HANDOFF.md#cartridge-replay) for
+  content, cross-load limits and failure controls. Eager
   binding caught a missing Flycast2021 definition. The guest shells
   needed terminfo even though their version probes worked.
 - Three server-side Bluetooth codecs cost 966656 extra compressed bytes
@@ -167,7 +184,7 @@ counterexamples. Medians in ms below are separate experiments.
   equivalence and codec vectors. Retain exact profiles and outliers.
   Neither virtual instruction counts nor isolated deltas predict a
   whole interaction. Never add overlapping gains.
-- All three image modes passed QEMU defaults and overrides. Virtual
+- All four image modes passed QEMU defaults and overrides. Virtual
   512/1024/2048 MiB FAT and damage checks passed. The 2048 guest reached
   services through real mounts with substitute DATA, input and hardware
   workers. USB used veth, SSH owner keys and SFTP. Bluetooth agent and
@@ -176,14 +193,70 @@ counterexamples. Medians in ms below are separate experiments.
   selector repair and retirement. The reference rejects that schema.
   Never replace existing trust, provision a card or infer power safety.
 
+## Consolidation results
+
+- 0b70b36. C/C with the H700 profile compiled into each frontend opened
+  zero profiles on the known, unmodified board. Retain the one-profile
+  control. The 60-frame process times overlapped, 679.797 → 678.374 ms.
+  Accessory scoring and user overrides stay dynamic.
+- 1e69679 and da841d1. Direct linkage had overlapping GB replay times.
+  Keep replaceable cores. Generate translated option differences for
+  Gambatte, Nestopia and Beetle PCE Fast. GB headless through exit
+  655.474 → 622.927 ms, peak RSS 25958 → 23488 KiB, 12 per arm.
+- 532155d. The [Genesis Plus GX comparison](BOOT_TO_GAME_HANDOFF.md#genesis-plus-gx)
+  extends the option generator to C. One core pack changed from 1888256
+  to 1642496 bytes. The packs base stayed byte-identical. The full
+  manifest changed only for that core. Peak RSS 16734 → 10876 KiB over
+  a Mega Drive state load, 240 calls and exit.
+- 1e9ed72. DeSmuME on armhf restores empty RAM backup states without
+  wrapping the cursor. A separate interpreter title matched across
+  builds. Video divergence and file-backed saves still need checking.
+- 2ba7e29 and 627828c. Launch arguments carry netplay mode. Remove 25
+  forks and an executable scratch file on a settings miss. Restore 40
+  wrongly filtered keys. With corrected controls, miss 1764 → 1030 ms
+  and hit 151.9 → 152.1 ms. A stand-in frontend and sync isolate setup.
+- ebda3e0. Kiosk owns fullscreen geometry. The MPV wrapper with stand-ins
+  took 167.3 → 124.0 ms. Real guest playback tested the Wayland surface.
+- f6dfd82, f06a104 and 0cca28b. [Compose offline catalogs](../tools/system/README.md#language-resources)
+  and build KOReader tables with its own parser. Omitting languages
+  alone did not speed the Spanish menu. Preparing translations reduced
+  the Spanish page workload 855 → 299 ms. C verified German omission,
+  English fallback and restoration in KOReader and PPSSPP's translation
+  code. Keep content fonts and separate existing user preferences.
+- e1609ff. [Port dependencies](../tools/system/README.md#port-library-ownership)
+  use ten fewer imported libraries. Eager loads on C found 13 failures in
+  the initial source root. All 59 paths then loaded. The SDK and ordinary
+  client loader stay separate. The ext4 seed retained prefix 95763881326f.
+- 1bad847 and ea6bb8c. Replays negotiate AV, support a registered
+  unpaced frame interval and check for silence. See the separate
+  [synthetic diagnostics](BOOT_TO_GAME_HANDOFF.md#synthetic-core-controls)
+  for seven more core implementations, including a persistent-only
+  TIC-80 state. Keep diagnostic, game and frontend evidence separate.
+- 491a2d0. Build both verified startup suspend variants with the existing
+  transform. Stock and guarded shell selection took 54.5 → 30.8 and
+  54.8 → 31.1 ms. The real lid, power and audio gates remain open.
+- 87ec7ee. The native provider branch excludes seven inputs. All 228 common
+  provider files and 10614 regular files shared with full matched by
+  digest after compiler path normalization. The native update fixture
+  still uses the full PortMaster archive as a legacy manifest input.
+  It rejects missing provider routes before resource setup. Protect
+  installed reader profiles and alternate emulator saves. Both all and
+  en/es/fr passed full → native → signed full reinstallation. Modified
+  routes failed even after rebuilding the local inventory. Separate
+  extracted-profile checks preserved links and custom translations.
+  The signed fixture used the blank seed plus a sentinel.
+- Final image checks covered defaults and overrides, both panel and HDMI
+  virtual boot, five signed restart points, repair and independent hashes
+  of extracted regular files. No physical or battery acceptance follows.
+
 ## Resume with consolidation
 
-1. Stages 1–2. Trace one GB selection and one cancellation from button to
-   affected frame, save and exact return. Compare a generated board map
-   consumed directly by the frontend with the one-profile control. Keep
-   hotplug, remapping, accessibility and external scoring. Challenge the
-   shell generator, persistent session flags, cache and fallback together.
-   Their measured optimizations may disappear. Keep the launcher independent.
+1. Stages 1–2. Trace GB and cancellation from input through save and
+   exact return on matched roots. Compare direct frontend policy with the
+   ordered cache control. Check content-specific overrides, remaps,
+   reconnect, real display ownership and audio tails. Resolve UI default
+   inheritance across emulators before propagating a system preference.
+   Keep the launcher independent.
 2. Stages 1–4. Compare Watch and Listen against GB before sharing any
    more setup. Identify who must acquire input, sound, display and seat,
    when the first consumer needs each, and who restores them after failure.
