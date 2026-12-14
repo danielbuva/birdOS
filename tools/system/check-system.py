@@ -108,6 +108,19 @@ test -x /usr/lib/openssh/sftp-server
 export HOME=/storage XDG_RUNTIME_DIR=/var/run/0-runtime-dir
 pactl info
 LD_BIND_NOW=1 /usr/bin/retroarch --version
+if [ -x /flash/bird/probe32 ]; then
+    LD_BIND_NOW=1 /usr/bin/retroarch32 --version
+    for plugin in /usr/lib32/{dri/panfrost_dri,alsa-lib/libasound_module_pcm_pipewire,pipewire-0.3/libpipewire-module-protocol-native,spa-0.2/support/libspa-support}.so; do
+        /usr/lib32/ld-linux-armhf.so.3 --list "$plugin" >/dev/null
+    done
+    for core in gpsp pcsx_rearmed desmume; do
+        /flash/bird/probe32 "/usr/lib32/libretro/${core}_libretro.so"
+    done
+    LD_BIND_NOW=1 /usr/bin/box86 -v
+    test "$(BOX86_NOBANNER=1 BOX86_LOG=0 /usr/bin/box86 /usr/bin/bash-x86 --noprofile --norc -c 'echo $((21+21))')" = 42
+else
+    test ! -e /usr/bin/retroarch32
+fi
 LD_BIND_NOW=1 /usr/bin/mpv --version
 mpv --no-config --vo=null --ao=null --msg-level=all=warn --script=/flash/bird/probe.lua \
     /flash/bird/test.y4m >/tmp/mpv.log 2>&1 || { cat /tmp/mpv.log; exit 1; }
@@ -135,6 +148,7 @@ if [ -e /flash/bird/providers ]; then
         /usr/config/drastic/drastic; do
         /usr/lib/ld-linux-aarch64.so.1 --list "$file" >/dev/null
     done
+    test "$(BOX64_NOBANNER=1 BOX64_LOG=0 /usr/bin/box64 /usr/bin/bash-x64 --noprofile --norc -c 'echo $((21+21))')" = 42
     echo hello >/tmp/book.txt
     env -C /usr/lib/koreader KO_HOME=/storage/.config/koreader KO_MULTIUSER=1 \
         BIRD_READER_INPUT=1 BIRD_READER_PIXELS=/tmp/page.raw \
@@ -156,7 +170,7 @@ exec /usr/bin/busybox poweroff -f
 """
 
 
-def initrd(boot, overrides, providers=False):
+def initrd(boot, overrides, providers=False, multilib=False):
     base = (boot / "early/base.cpio.gz").read_bytes()
     buf = bytearray(base + bytes(-len(base) % 512))
     buf.extend(record("bird", mode=0o40755))
@@ -170,6 +184,8 @@ def initrd(boot, overrides, providers=False):
         buf.extend(record("bird/" + name, b"#!/bin/sh\nexit 0\n", 0o100755))
     buf.extend(record("check.service", UNIT))
     buf.extend(record("bird/check", CHECK, 0o100755))
+    if multilib:
+        buf.extend(record("bird/probe32", (boot / "probe32").read_bytes(), 0o100755))
     if providers:
         buf.extend(record("bird/providers"))
         buf.extend(record("bird/check-reader.lua", Path(__file__).with_name("check-reader.lua").read_bytes()))
@@ -195,10 +211,11 @@ if __name__ == "__main__":
     parser.add_argument("boot", type=Path)
     parser.add_argument("--overrides", action="store_true")
     parser.add_argument("--providers", action="store_true")
+    parser.add_argument("--multilib", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder:
         archive = Path(folder) / "test-initrd"
-        archive.write_bytes(initrd(args.boot, args.overrides, args.providers))
+        archive.write_bytes(initrd(args.boot, args.overrides, args.providers, args.multilib))
         cmd = ["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
                "-m", "1024", "-smp", "2", "-nodefaults", "-nographic", "-serial", "stdio",
                "-nic", "none", "-kernel", str(args.boot / "linux/Image"), "-initrd", str(archive),

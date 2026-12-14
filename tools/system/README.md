@@ -242,9 +242,9 @@ review. A digest establishes identity only.
 * Box64's guest bash and x64lib files and the 48 legacy port libraries in
   compat.tar.gz are upstream binaries. Keep these confined to the optional
   compatibility path. SDL comes from the source build.
-* For the separate hard-float SDK use fetch-armhf and armhf. These use a
-  distinct volume suffix and download inventory. That SDK alone does not
-  deliver the 32-bit applications or a tested multilib root.
+* Box86 also stages an i386 bash and five guest libraries from its pinned
+  source tree. Replace guest binaries after validating the same ABI and
+  license coverage. Neither emulator needs an executable host stack.
 
 ### Read without an imported port
 
@@ -270,3 +270,32 @@ Keep the verified port path for existing or partial installs and the
 reference image. Never retry a failed reader by launching another one.
 Test existing port data, migration, accessory input, sleep, visible layout
 and physical page turns before changing the default image or picker.
+
+### Hard-float compatibility
+
+After the full provider build, with the same BIRD_SOURCE_VOLUME, run
+
+```sh
+tools/system/build.sh fetch-armhf
+tools/system/build.sh armhf
+tools/system/build.sh apps-armhf
+tools/system/build.sh system-multilib
+tools/system/build.sh system-multilib-test
+```
+
+The first three commands use a separate volume ending in -armhf. The
+101-archive SDK targets the same Cortex-A53. Reuse the frontend and core
+recipes with NEON, the ARM versions of the H700 patches, the 32-bit filter
+directory and exactly gpSP, PCSX-ReARMed and DeSmuME. The last needs
+pcap headers even though its reference ELF lists no pcap dependency.
+Box86 and Box64 need ncurses' terminfo symbols when running their bundled
+shells. Checking only their versions missed that dependency.
+
+Only the combined image imports this tree. Generate a single ABI-aware
+loader cache offline with the native SDK's ldconfig. Mesa, PipeWire, SPA
+and ALSA need their plugin search paths compiled for /usr/lib32. Test
+those imports, both frontends, eager core metadata callbacks and both
+x86 shell interpreters in the guest. The retained binary exceptions
+remain private. This does not prove JIT correctness, rendering, physical
+input, audio or compatibility with saves. Keep the existing optional pack
+and signed installation until those comparisons pass.

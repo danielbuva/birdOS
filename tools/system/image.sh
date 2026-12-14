@@ -2,8 +2,11 @@
 # Build a private read-only candidate. Never repack a reference SYSTEM.
 set -euo pipefail
 profile=console
-if [[ $1 == system-full ]]; then
-    profile=console-full
+if [[ $1 == system-full || $1 == system-multilib ]]; then
+    profile=console-${1#system-}
+    if [[ $profile = console-multilib ]]; then
+        (cd /armhf/compat/root && sha256sum -c --quiet ../manifest.sha256)
+    fi
     (cd /work/providers && sha256sum -c --quiet manifest.sha256)
     (cd /work/reader/root/usr/lib/koreader && sha256sum -c --quiet /work/reader/manifest.sha256)
 elif [[ -e /work/root/extensions.sha256 ]]; then

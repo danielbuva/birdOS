@@ -5,6 +5,13 @@ set -eo pipefail
 host=/work/root/host
 export PATH=$host/bin:$host/sbin:$PATH SOURCE_DATE_EPOCH=1794939800
 prefix=aarch64-birdos-linux-gnu-
+bits=64
+neon=--disable-neon
+if [[ ${1:-} = armhf ]]; then
+    prefix=arm-birdos-linux-gnueabihf-
+    bits=32
+    neon=--enable-neon
+fi
 cc=${prefix}gcc
 cxx=${prefix}g++
 base=$("$cc" -print-sysroot)
@@ -74,6 +81,7 @@ frontend() (
     # GCC 14.4 needs more than the Docker default stack in cunrolli.
     ulimit -s 65536
     export CC=$cc CXX=$cxx CFLAGS="--sysroot=$sdk -mcpu=cortex-a53 -O2 -DUDEV_TOUCH_SUPPORT" LDFLAGS="--sysroot=$sdk"
+    if [[ $bits = 32 ]]; then LDFLAGS+=" -Wl,-z,noexecstack"; fi
     export CXXFLAGS="$CFLAGS" PKG_CONFIG=$host/bin/pkg-config PKG_CONF_PATH=$host/bin/pkg-config
     export PKG_CONFIG_SYSROOT_DIR=$sdk PKG_CONFIG_LIBDIR=$sdk/usr/lib/pkgconfig:$sdk/usr/share/pkgconfig
     unpack source retroarch
@@ -88,10 +96,10 @@ frontend() (
     sed -i 's/g_drm_connector->modes\[i\].vrefresh);/drm_calc_refresh_rate(\&g_drm_connector->modes[i]));/' ../patches/0004-*.patch
     for patch in ../patches/*.patch; do git apply "$patch"; done
     grep -q '"/var/run/drmMode"' gfx/common/drm_common.c
-    ./configure --prefix=/usr --host=aarch64-birdos-linux-gnu --disable-qt --disable-x11 \
+    ./configure --prefix=/usr --host="${prefix%-}" --disable-qt --disable-x11 \
         --enable-alsa --enable-udev --enable-zlib --disable-builtinzlib --enable-freetype --enable-sdl2 \
         --enable-kms --enable-ffmpeg --enable-wayland --disable-discord --disable-vg \
-        --disable-sdl --disable-neon --enable-opengles --enable-opengles3 --enable-opengles3_1 \
+        --disable-sdl "$neon" --enable-opengles --enable-opengles3 --enable-opengles3_1 \
         --disable-opengl --disable-opengl1 --disable-vulkan
     grep -qx "HAVE_BUILTINZLIB = 0" config.mk
     for flag in KMS UDEV ALSA PULSE PIPEWIRE SDL2 DYNAMIC OVERLAY OPENGLES3_1 FFMPEG SSA WAYLAND XKBCOMMON; do
@@ -99,16 +107,23 @@ frontend() (
     done
     make -j4 HAVE_UPDATE_ASSETS=0 HAVE_LIBRETRODB=1 HAVE_BLUETOOTH=0 HAVE_NETWORKING=1 \
         HAVE_ZARCH=1 HAVE_QT=0 HAVE_LANGEXTRA=1
-    cp retroarch "$dest/usr/bin/"
+    if [[ $bits = 32 ]]; then
+        grep -qx "HAVE_NEON = 1" config.mk
+        cp retroarch "$dest/usr/bin/retroarch32"
+    else
+        cp retroarch "$dest/usr/bin/"
+    fi
     cp COPYING "$work/licenses/RetroArch"
     for spec in gfx/video_filters:video:filt libretro-common/audio/dsp_filters:audio:dsp; do
         IFS=: read -r folder category ext <<<"$spec"
         make -C "$folder" -j4 compiler="$CC" extra_flags="$CFLAGS"
-        install -Dm644 -t "$dest/usr/share/retroarch/filters/64bit/$category" "$folder"/*.so "$folder"/*."$ext"
+        install -Dm644 -t "$dest/usr/share/retroarch/filters/${bits}bit/$category" "$folder"/*.so "$folder"/*."$ext"
     done
 )
-media
-kiosk
+if [[ $bits = 64 ]]; then
+    media
+    kiosk
+fi
 frontend
 find "$dest/usr/bin" "$dest/usr/lib" "$dest/usr/share/retroarch/filters" -type f \
     \( -name '*.so*' -o -path "$dest/usr/bin/*" \) -exec "${prefix}strip" {} +

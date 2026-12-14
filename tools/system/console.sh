@@ -2,7 +2,7 @@
 # Runs under Buildroot fakeroot on the disposable squashfs staging tree.
 set -euo pipefail
 [[ $# = 2 && $1 == /work/root/build/buildroot-fs/squashfs/target ]] || exit 2
-[[ $2 == console || $2 == console-full ]] || exit 2
+[[ $2 == console || $2 == console-full || $2 == console-multilib ]] || exit 2
 cd "$1"
 units=usr/lib/systemd/system
 vendor=/work/$2
@@ -189,10 +189,22 @@ for file in usr/bin/{aplay,xmlstarlet,jq} usr/sbin/udhcpd; do
     test -x "$file" || { echo "Missing console helper $file" >&2; exit 1; }
 done
 test "$(readlink usr/bin/sh)" = bash
-if [[ $2 == console-full ]]; then
+if [[ $2 != console ]]; then
     cp -a --no-preserve=ownership /work/providers/root/. /work/reader/root/. .
+    # The x86-64 shell asks Box64 for the split terminfo ABI.
+    test -e usr/lib/libncurses.so.6
+    ln -s libncurses.so.6 usr/lib/libtinfo.so.6
     test -x usr/lib/koreader/luajit && test -s usr/lib/koreader/reader.lua || exit 1
     for file in usr/bin/{ppsspp,OpenBOR,box64,oga_controls,start_portmaster.sh} \
         usr/config/{drastic/drastic,PortMaster/release/PortMaster.zip}; do test -s "$file"; done
+fi
+if [[ $2 == console-multilib ]]; then
+    cp -a --no-preserve=ownership /armhf/compat/root/. .
+    # One offline cache. The loader selects the matching ELF class.
+    printf '%s\n' /usr/lib32 /usr/lib32/pulseaudio >etc/ld.so.conf
+    "$sdk/sbin/ldconfig" -r "$PWD" -X
+    "$sdk/sbin/ldconfig" -r "$PWD" -p >"$vendor/loader.txt"
+    grep -q 'libc.so.6 (libc6,hard-float) => /usr/lib32/libc.so.6' "$vendor/loader.txt"
+    grep -q 'libc.so.6 (libc6,AArch64)' "$vendor/loader.txt"
 fi
 find . -type f -print0 | sort -z | xargs -0 sha256sum >"$vendor/manifest.sha256"

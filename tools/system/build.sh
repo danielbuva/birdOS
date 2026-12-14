@@ -20,11 +20,11 @@ esac
 case "$cmd" in
     fetch|fetch-cores) mkdir -p "$inputs/core" ;;
     fetch-providers|fetch-reader) mkdir -p "$inputs/providers" ;;
-    fetch-armhf|armhf) volume=$volume-armhf ;;
+    fetch-armhf|armhf|apps-armhf) volume=$volume-armhf ;;
     providers|reader) ;;
     fetch-boot) mkdir -p "$inputs/boot" ;;
-    check|base|apps|clients|system|system-test|system-full|system-full-test|cores|kernel|firmware|early|boot-test) ;;
-    *) echo "usage: build.sh fetch|check|base|fetch-armhf|armhf|fetch-providers|providers|fetch-reader|reader|apps|clients|system|system-test|system-full|system-full-test|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|boot-test FIXTURE" >&2; exit 2 ;;
+    check|base|apps|clients|system|system-test|system-full|system-full-test|system-multilib|system-multilib-test|cores|kernel|firmware|early|boot-test) ;;
+    *) echo "usage: build.sh fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-providers|providers|fetch-reader|reader|apps|clients|system|system-test|system-full|system-full-test|system-multilib|system-multilib-test|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|boot-test FIXTURE" >&2; exit 2 ;;
 esac
 cd "$inputs"
 archive() {
@@ -48,6 +48,11 @@ fi
 while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/sources"
 [[ $cmd != check ]] || exit 0
 case $cmd in
+    fetch-armhf|apps-armhf)
+        while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/armhf.sources"
+        mkdir -p core
+        read -r hash name _ _ repo_name revision < <(awk '$2=="pcsx_rearmed"' "$here/cores.lock")
+        archive "$hash" "core/$name.tgz" "https://codeload.github.com/$repo_name/tar.gz/$revision" ;;
     fetch-providers|providers|fetch-reader|reader)
         while read -r hash file url; do
             archive "$hash" "providers/$file" "$url"
@@ -55,23 +60,33 @@ case $cmd in
         if [[ $cmd = fetch-reader ]]; then exit 0; fi ;;
 esac
 case "$cmd" in
-    fetch-boot|kernel|firmware|early|boot-test|system|system-test|system-full|system-full-test)
+    fetch-boot|kernel|firmware|early|boot-test|system|system-test|system-full|system-full-test|system-multilib|system-multilib-test)
         while read -r hash file url; do archive "$hash" "boot/$file" "$url"; done <"$here/boot.sources"
-        if [[ $cmd != system && $cmd != system-full ]]; then image=bird-source-boot:2025.02.20; fi
+        if [[ $cmd != system && $cmd != system-full && $cmd != system-multilib ]]; then image=bird-source-boot:2025.02.20; fi
         if [[ $cmd = fetch-boot ]]; then
             docker build --platform linux/arm64 -f "$here/Boot.Dockerfile" -t "$image" "$here"
             exit
         fi ;;
 esac
-if [[ $cmd = system-test || $cmd = system-full-test ]]; then
+extra=()
+if [[ $cmd = system-multilib* ]]; then
+    docker volume inspect "$volume-armhf" >/dev/null
+    extra=(-v "$volume-armhf:/armhf:ro")
+fi
+if [[ $cmd = system*-test ]]; then
     profile=console
     check=("$here/check-system.py")
     if [[ $cmd = system-full-test ]]; then profile=console-full; check+=(--providers); fi
+    if [[ $cmd = system-multilib-test ]]; then profile=console-multilib; check+=(--providers --multilib); fi
     guest=$(mktemp -d)
     trap 'rm -rf "$guest"' EXIT
     docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
-        "$image" bash -ec 'tar cf - -C /work/boot linux/Image early/base.cpio.gz -C /work/'"$profile"' SYSTEM STORAGE' |
+        ${extra[@]+"${extra[@]}"} "$image" bash -ec 'tar cf - -C /work/boot linux/Image early/base.cpio.gz -C /work/'"$profile"' SYSTEM STORAGE' |
         tar xf - -C "$guest"
+    if [[ $cmd = system-multilib-test ]]; then
+        docker run --rm --network none --platform linux/arm64 --pull never ${extra[@]+"${extra[@]}"} \
+            "$image" cat /armhf/cores/probe32 >"$guest/probe32"
+    fi
     python3 -B "${check[@]}" "$guest"
     python3 -B "${check[@]}" "$guest" --overrides
     exit 0
@@ -98,7 +113,7 @@ if [[ $cmd = fetch* ]]; then
     network=bridge
 fi
 docker run --platform linux/arm64 --rm --pull never --network "$network" --init \
-    -v "$volume:/work" -v "$here:/recipe:ro" -v "$inputs:/inputs:ro" \
+    ${extra[@]+"${extra[@]}"} -v "$volume:/work" -v "$here:/recipe:ro" -v "$inputs:/inputs:ro" \
     -v "$repo/kernel/rocknix/stock-root:/bird:ro" \
     -v "$repo/kernel/rocknix:/integration:ro" -v "$repo/kernel/uboot-fast:/loader:ro" \
     -v "$repo/tools/a53/core-probe.c:/tools/a53/core-probe.c:ro" \

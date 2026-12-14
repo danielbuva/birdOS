@@ -24,7 +24,7 @@ export BIRD_SOURCE_DIR
 BIRD_SOURCE_DIR=$(mktemp -d)
 trap 'rm -rf "$BIRD_SOURCE_DIR"' EXIT
 echo partial >"$BIRD_SOURCE_DIR/buildroot.tar.xz"
-for mode in check base apps clients system system-test armhf reader providers system-full system-full-test; do
+for mode in check base apps clients system system-test armhf apps-armhf system-multilib system-multilib-test reader providers system-full system-full-test; do
     if "$dir/build.sh" "$mode" >"$BIRD_SOURCE_DIR/log" 2>&1; then exit 1; fi
     grep -q 'buildroot.tar.xz: FAILED' "$BIRD_SOURCE_DIR/log"
 done
@@ -155,7 +155,7 @@ if command -v rsync >/dev/null; then
     bash "$BIRD_SOURCE_DIR/seed"
     test ! -e "$BIRD_SOURCE_DIR/storage/.config/later"
 fi
-for option in arm ARM_EABIHF cortex_a53 PACKAGE_SDL2_KMSDRM PACKAGE_LIBXKBCOMMON DOWNLOAD_FORCE_CHECK_HASHES; do
+for option in arm ARM_EABIHF cortex_a53 PACKAGE_LIBPCAP PACKAGE_PIPEWIRE PACKAGE_SDL2_KMSDRM PACKAGE_LIBXKBCOMMON DOWNLOAD_FORCE_CHECK_HASHES; do
     grep -qx "BR2_$option=y" "$dir/armhf_defconfig"
 done
 awk '
@@ -197,3 +197,8 @@ awk '
     END { if (NR != 45 || !seen["reader-luajit.tar"] || !seen["reader-mupdf.tar"] ||
              !seen["crengine.tgz"] || !seen["reader-spore.rock"]) exit 1 }
 ' "$dir/reader.sources"
+awk '
+    NF != 3 || length($1) != 64 || $1 !~ /^[a-f0-9]+$/ || seen[$2]++ { exit 1 }
+    $3 !~ /^https:\/\/codeload.github.com\// || substr($3,length($3)-39) !~ /^[a-f0-9]+$/ { exit 1 }
+    END { if (NR != 3 || !seen["box86.tgz"] || !seen["gpsp.tgz"] || !seen["desmume.tgz"]) exit 1 }
+' "$dir/armhf.sources"

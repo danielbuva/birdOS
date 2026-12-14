@@ -2,7 +2,16 @@
 # One isolated build per selected core. No installed packs or ROMs.
 set -euo pipefail
 export PATH=/work/root/host/bin:$PATH SOURCE_DATE_EPOCH=1794939800
+arch=aarch64
+libdir=lib
 prefix=aarch64-birdos-linux-gnu-
+if [[ ${1:-} = armhf ]]; then
+    shift
+    arch=arm
+    libdir=lib32
+    prefix=arm-birdos-linux-gnueabihf-
+    export LDFLAGS="-Wl,-z,noexecstack"
+fi
 export CC=${prefix}gcc CXX=${prefix}g++ AR=${prefix}ar RANLIB=${prefix}ranlib STRIP=${prefix}strip
 export CFLAGS="-mcpu=cortex-a53 -O2" CXXFLAGS="-mcpu=cortex-a53 -O2"
 export BUILD_SYSROOT=$("$CC" -print-sysroot)
@@ -29,6 +38,15 @@ check_load() {
     ' "$work/imports"
     timeout 8 "${loader[@]}" "$work/probe" "$file"
 }
+# The arm64 builder cannot execute hard-float clients. Exercise their
+# metadata in the multilib guest under the actual COMPAT kernel.
+if [[ $arch = arm ]]; then
+    cp probe "$base/probe32"
+    awk '$2 == "pcsx_rearmed"' /recipe/cores.lock >selected
+    awk '$2 != "box86.tgz" {sub(/.tgz$/, "", $2); print $1, $2, $2 "-lr", ".", "-", "-"}' /recipe/armhf.sources >>selected
+else
+    cp /recipe/cores.lock selected
+fi
 one() (
     core=$1
     target="$base/core-${core//_/-}"
@@ -38,6 +56,7 @@ one() (
     while read -r hash owner pkg path repo revision; do
         [[ $owner = "$core" ]] || continue
         file=/inputs/core/$owner.tgz
+        if [[ $repo = - ]]; then file=/inputs/$owner.tgz; fi
         if [[ $path = . ]]; then
             package=$pkg
             sha=$revision
@@ -47,8 +66,8 @@ one() (
         fi
         echo "$hash  $file" | sha256sum -c -
         tar -xf "$file" --strip-components=1 -C "$path"
-    done </recipe/cores.lock
-    for patch in "$work/$package"/patches/{,aarch64/}*.patch; do
+    done <"$work/selected"
+    for patch in "$work/$package"/patches/{,"$arch"/}*.patch; do
         if [[ -f $patch ]]; then
             # PCSX renamed the option label and moved it. Match only the
             # GPU option block so another default cannot be changed.
@@ -78,6 +97,10 @@ one() (
             sed -i '/^else ifeq ($(platform), goadvance)/,/^else/s/-mcpu=cortex-a35/-mcpu=cortex-a53/g' Makefile.libretro
             args=(-f Makefile.libretro platform=goadvance) ;;
         nestopia|snes9x) args=(-C libretro) ;;
+        gpsp) args=(platform=H700) ;;
+        desmume)
+            patch -p1 --fuzz=0 <"$work/$package/patches/gles/000-enable-gles.patch"
+            args=(-C desmume/src/frontend/libretro platform=armv-unix-hardfloat-cortex-a53) ;;
         pcsx_rearmed) args=(-f Makefile.libretro platform=H700 GIT_VERSION="$sha") ;;
         picodrive)
             args=(-f Makefile.libretro)
@@ -121,24 +144,28 @@ one() (
     test -f "$so"
     info="$work/info/$metadata.info"
     if [[ $core = fake08 ]]; then info=platform/libretro/fake08_libretro.info; fi
-    dest="$work/pack/usr/lib/libretro"
+    dest="$work/pack/usr/$libdir/libretro"
     mkdir -p "$dest"
     "$STRIP" -o "$dest/${core}_libretro.so" "$so"
     install -m 644 "$info" "$dest/${core}_libretro.info"
     cd "$dest"
-    "${prefix}readelf" -h "$core"_libretro.so | grep -q 'Machine:.*AArch64'
+    if [[ $arch = arm ]]; then
+        "${prefix}readelf" -h "$core"_libretro.so | grep -q 'Flags:.*hard-float ABI'
+    else
+        "${prefix}readelf" -h "$core"_libretro.so | grep -q 'Machine:.*AArch64'
+    fi
     "${prefix}nm" -D --defined-only "$core"_libretro.so >"$work/exports"
     for symbol in api_version init deinit get_system_info load_game run serialize unserialize; do
         grep -q " retro_$symbol$" "$work/exports"
     done
-    check_load "$dest/${core}_libretro.so"
+    if [[ $arch = aarch64 ]]; then check_load "$dest/${core}_libretro.so"; fi
     sha256sum "$core"_libretro.*
     cd "$work"
     mv -T pack "$target"
     rm -rf "$work/src-$core"
 )
 if [[ $# = 0 ]]; then
-    set -- $(awk '$4 == "." {print $2}' /recipe/cores.lock)
+    set -- $(awk '$4 == "." {print $2}' selected)
 fi
 for name in "$@"; do
     [[ $name =~ ^[a-z0-9_]+$ ]] || exit 2

@@ -13,13 +13,18 @@ config=/recipe/rg34xx_sp_defconfig
 lock=4ef4d002c06fade3da3309d7b68d0fa8dadf222465108c495628803c91d8dbb3
 if [[ $1 = *armhf ]]; then
     config=/recipe/armhf_defconfig
-    lock=c15ecdf50a45105daba0b285ea7aa59645409dfaef28a6563894e1bb1bce5de0
+    lock=aa6326396a8ec74b56d7b571fc39d45efe21d16afdb6426d89713c70ce8d4cd1
 fi
 fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment} "$config" /inputs/buildroot.tar.xz)
+if [[ $1 = *armhf ]]; then fingerprint+=$(sha256sum /recipe/armhf.mk); fi
 if [[ ! -f prepared ]]; then
     mkdir fresh
     tar -xJf /inputs/buildroot.tar.xz --strip-components=1 -C fresh
     patch -d fresh -p1 --fuzz=0 </recipe/buildroot.patch
+    if [[ $1 = *armhf ]]; then
+        # Include after package definitions and before building targets.
+        echo 'include /recipe/armhf.mk' >>fresh/Makefile
+    fi
     make -s -C fresh O=/work/root BR2_DEFCONFIG="$config" defconfig
     echo "$fingerprint" >prepared
 fi
@@ -41,8 +46,9 @@ echo "$lock  archives.sha256" | sha256sum -c -
 case $1 in
     fetch|fetch-armhf) exit 0 ;;
     fetch-providers|providers) exec bash /recipe/providers.sh "$1" ;;
-    system|system-full) exec bash /recipe/image.sh "$1" ;;
+    system|system-full|system-multilib) exec bash /recipe/image.sh "$1" ;;
     clients) exec python3 -B /tools/system/clients.py ;;
+    apps-armhf) exec bash /recipe/armhf.sh ;;
     apps|reader|kernel|firmware|early) exec bash "/recipe/$1.sh" ;;
     cores) shift; exec bash /recipe/cores.sh "$@" ;;
     base|armhf)
