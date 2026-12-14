@@ -791,8 +791,17 @@ int main(void) {
 
 	unlink(kiosk.ready_path);
 	wl_display_destroy_clients(kiosk.display);
-	if (kiosk.xwayland)
+	/* Client teardown retires per-surface listeners. Detach the kiosk's
+	 * remaining listeners before their wlroots signal owners disappear. */
+	wl_list_remove(&kiosk.new_toplevel.link);
+	wl_list_remove(&kiosk.new_popup.link);
+	wl_list_remove(&kiosk.new_input.link);
+	wl_list_remove(&kiosk.new_output.link);
+	if (kiosk.xwayland) {
+		wl_list_remove(&kiosk.xwayland_ready.link);
+		wl_list_remove(&kiosk.new_xwayland_surface.link);
 		wlr_xwayland_destroy(kiosk.xwayland);
+	}
 	wlr_scene_node_destroy(&kiosk.scene->tree.node);
 	wlr_allocator_destroy(kiosk.allocator);
 	wlr_renderer_destroy(kiosk.renderer);

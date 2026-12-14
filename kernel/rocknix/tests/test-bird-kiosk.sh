@@ -32,6 +32,12 @@ s = open(sys.argv[1]).read()
 main = s[s.index("int main(void)"):]
 assert main.index("wlr_backend_start") < main.index("wl_display_add_socket") \
     < main.index("publish_ready(&kiosk)")
+for listener, owner in (
+        ("new_toplevel", "wl_display_destroy("), ("new_popup", "wl_display_destroy("),
+        ("new_input", "wlr_backend_destroy"), ("new_output", "wlr_backend_destroy"),
+        ("xwayland_ready", "wlr_xwayland_destroy"), ("new_xwayland_surface", "wlr_xwayland_destroy")):
+    assert main.index("wl_display_destroy_clients") < main.index(
+        f"wl_list_remove(&kiosk.{listener}.link)") < main.index(owner)
 PY
 
 # Prefer the Homebrew LLVM the canonical builder uses on the Mac.

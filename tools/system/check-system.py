@@ -114,6 +114,21 @@ mpv --no-config --vo=null --ao=null --msg-level=all=warn --script=/flash/bird/pr
 cat /tmp/mpv.log
 ! grep -E 'Could not load|Lua error|Failed to open' /tmp/mpv.log || exit 1
 test -e /tmp/mpv-ready
+# Exercise the target wlroots teardown with assertions enabled. Xwayland
+# may stay lazy, so check the compositor itself even on native clients.
+mkdir -m700 /tmp/kiosk
+XDG_RUNTIME_DIR=/tmp/kiosk WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_RENDERER=pixman \
+    BIRD_KIOSK_TEST_OUTPUT=HEADLESS-1 BIRD_KIOSK_TEST_READY=/tmp/kiosk/ready bird-kiosk &
+server=$!
+set +x
+for ((i=0;i<100;i++)); do test ! -e /tmp/kiosk/ready || break; sleep .05; done
+set -x
+test -s /tmp/kiosk/ready
+test -S /tmp/kiosk/wayland-1
+kill -TERM "$server"
+wait "$server"
+test ! -e /tmp/kiosk/ready
+test ! -S /tmp/kiosk/wayland-1
 test ! -e /storage/.config/PortMaster/release
 if [ -e /flash/bird/providers ]; then
     for file in /usr/bin/{ppsspp,box64,OpenBOR,oga_controls,gptokeyb,control-gen,list-guid} \
