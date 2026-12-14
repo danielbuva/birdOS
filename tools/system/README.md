@@ -374,3 +374,11 @@ checks before simulated acceptance. Preserve a save-profile sentinel
 and the entire original seed. This checks software restart behavior only.
 Physical FAT/exFAT persistence, key management, actual loader compatibility,
 state migration and external repair remain separate gates.
+
+Both frontends use /tmp/cores over /usr/lib/libretro. The armhf build
+stages its core pairs under lib32 to avoid an SDK collision. At final
+assembly move gpSP, DeSmuME and PCSX-ReARMed to the shared lower directory.
+Use the reference pcsx_rearmed32 alias for the hard-float pair. Verify
+through the mounted overlay alongside the AArch64 pcsx_rearmed binary.
+Loading a library directly from the intermediate lib32 tree misses this
+contract.

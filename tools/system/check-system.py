@@ -146,9 +146,11 @@ if [ -x /flash/bird/probe32 ]; then
     for plugin in /usr/lib32/{dri/panfrost_dri,alsa-lib/libasound_module_pcm_pipewire,pipewire-0.3/libpipewire-module-protocol-native,spa-0.2/support/libspa-support}.so; do
         /usr/lib32/ld-linux-armhf.so.3 --list "$plugin" >/dev/null
     done
-    for core in gpsp pcsx_rearmed desmume; do
-        /flash/bird/probe32 "/usr/lib32/libretro/${core}_libretro.so"
+    for core in gpsp pcsx_rearmed32 desmume; do
+        test -s "/tmp/cores/${core}_libretro.info"
+        /flash/bird/probe32 "/tmp/cores/${core}_libretro.so"
     done
+    /usr/lib/ld-linux-aarch64.so.1 --list /tmp/cores/pcsx_rearmed_libretro.so >/dev/null
     LD_BIND_NOW=1 /usr/bin/box86 -v
     test "$(BOX86_NOBANNER=1 BOX86_LOG=0 /usr/bin/box86 /usr/bin/bash-x86 --noprofile --norc -c 'echo $((21+21))')" = 42
 else

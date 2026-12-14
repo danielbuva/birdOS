@@ -206,6 +206,18 @@ elif [[ $2 != console ]]; then
 fi
 if [[ $2 == console-multilib ]]; then
     cp -a --no-preserve=ownership /armhf/compat/root/. .
+    # Both frontends and runemu use /tmp/cores over the same lowerdir.
+    # Keep PCSX's normal name for AArch64 and its existing 32-bit alias.
+    for core in gpsp desmume pcsx_rearmed; do
+        name=$core
+        if [[ $core == pcsx_rearmed ]]; then name=pcsx_rearmed32; fi
+        for ext in so info; do
+            dest=usr/lib/libretro/${name}_libretro.$ext
+            [[ ! -e $dest && ! -L $dest ]]
+            mv "usr/lib32/libretro/${core}_libretro.$ext" "$dest"
+        done
+    done
+    rmdir usr/lib32/libretro
     # One offline cache. The loader selects the matching ELF class.
     printf '%s\n' /usr/lib32 /usr/lib32/pulseaudio >etc/ld.so.conf
     "$sdk/sbin/ldconfig" -r "$PWD" -X
