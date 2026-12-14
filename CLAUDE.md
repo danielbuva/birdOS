@@ -15,6 +15,13 @@ Keep temporary output in ignored `kernel/work/` or a temporary directory.
 Use Git for history and keep the latest measured result and next gate in
 the roadmap. Avoid sibling project folders and per-run journals.
 
+For boot optimization, if available, open the local Obsidian index at
+`~/Documents/dani's obsidian/birdOS/Boot/Boot index.md` and read only the
+relevant phase and dependencies. After a measured decision, update that
+note in place with conditions, delta, disposition, evidence commit and
+when to revisit. Include useful regressions. Keep raw runs out of the vault.
+Git, Stage 12 and `kernel/uboot-fast/boot-baseline.json` remain authoritative.
+
 ## House rules
 
 - Priorities, in strict order: latency (boot, shutdown, game launch, exit to
