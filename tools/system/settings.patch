@@ -1,6 +1,68 @@
 --- a/setsettings.sh
 +++ b/setsettings.sh
-@@ -293,6 +293,5 @@
+@@ -235,11 +235,5 @@
+
+ ### Clean up temp files
+-for FILE in ${TMP_CONFIG} ${TMP_CONFIG}.sed
+-do
+-  if [ -f "${FILE}" ]
+-  then
+-    rm -f "${FILE}"
+-  fi
+-done
++rm -f "$TMP_CONFIG" || exit 1
+
+ ###
+@@ -269,19 +263,37 @@
+ }
+
++bird_remove=()
+ function clear_setting() {
+-      log "Remove setting [${1}]"
+-      if [ ! -f "${TMP_CONFIG}.sed" ]
+-      then
+-          echo -n 'sed -i "/^'${1}'/d;' >${TMP_CONFIG}.sed
+-      else
+-          echo -n ' /^'${1}'/d;' >>${TMP_CONFIG}.sed
+-      fi
++    [[ $1 =~ ^[a-zA-Z0-9_]+$ ]] || exit 1
++    bird_remove+=(-e "/^$1[[:blank:]]*=/d")
+ }
+
+ function flush_settings() {
+-    echo -n '" '${RETROARCH_CONFIG}' >/dev/null 2>&1' >>${TMP_CONFIG}.sed
+-    chmod 0755 ${TMP_CONFIG}.sed
+-    ${TMP_CONFIG}.sed >/dev/null 2>&1 ||:
+-    rm -f ${TMP_CONFIG}.sed
++    (( ${#bird_remove[@]} )) || return 0
++    sed -i "${bird_remove[@]}" "$RETROARCH_CONFIG" || exit 1
++    bird_remove=()
++}
++
++# The stock title-aware reader and any user replacement retain their
++# command substitution semantics. Fast assignments have literal names.
++bird_fast=
++if [[ -n ${bird_indexed_reader:-} && $bird_indexed_reader == "$(declare -f get_setting)" ]]; then
++    bird_fast=1
++fi
++function bird_read() {
++    local result
++    if [[ $bird_fast ]]; then
++        local bird_value
++        bird_lookup "$2" "$PLATFORM"
++        # The vendor echo splits whitespace and expands wildcard patterns.
++        # Defer unusual values to it so their interpretation stays unchanged.
++        if [[ $bird_value != *[[:space:]]* && $bird_value != *[\\*?\[]* && $bird_value != -* ]]; then
++            log "Fetch \"$2\" \"$PLATFORM\" \"$ROM\"] ($bird_value)"
++            printf -v "$1" '%s' "$bird_value"
++            return
++        fi
++    fi
++    result=$(game_setting "$2")
++    printf -v "$1" '%s' "$result"
+ }
+
+@@ -293,11 +305,10 @@
      local RETROARCH_KEY="${2}"
      local RETROARCH_VALUE="${3}"
 -    if [ -z "${RETROARCH_VALUE}" ]& \
@@ -8,7 +70,13 @@
 +    if [ ! "${1}" = "none" ]
      then
          RETROARCH_VALUE="${OS_SETTING}"
-@@ -350,13 +349,4 @@
+     fi
+     clear_setting "${RETROARCH_KEY}"
+-    echo "${RETROARCH_KEY} = \"${RETROARCH_VALUE}\"" >>${TMP_CONFIG}
++    echo "${RETROARCH_KEY} = \"${RETROARCH_VALUE}\"" >>"$TMP_CONFIG" || exit 1
+     log "Added setting: ${RETROARCH_KEY} = \"${RETROARCH_VALUE}\""
+ }
+@@ -350,23 +361,27 @@
      local MY_CONTROLLER
 
 -    if grep -q "Sony Interactive Entertainment DualSense Wireless Controller" /proc/bus/input/devices; then
@@ -21,15 +89,12 @@
 -    fi
 -
      ### Remove any input settings retroarch may have added.
-     sed -i '/input_player[0-9]/d' ${RETROARCH_CONFIG}
-@@ -364,9 +354,22 @@
+-    sed -i '/input_player[0-9]/d' ${RETROARCH_CONFIG}
++    sed -i '/^input_player[0-9]/d' "$RETROARCH_CONFIG" || exit 1
+
      if [ "$(get_setting system.autohotkeys)" == "1" ]
      then
 -        if [ -e "/tmp/joypads/${MY_CONTROLLER}.cfg" ]
--        then
--            cp /tmp/joypads/"${MY_CONTROLLER}.cfg" /tmp
--            sed -i "s# = #=#g" /tmp/"${MY_CONTROLLER}.cfg"
--            source /tmp/"${MY_CONTROLLER}.cfg"
 +        # Match an input record, not a fixed number of lines before js0.
 +        MY_CONTROLLER=$(awk -F'"' '
 +            /^N: Name=/ { name=$2; if (name == "Sony Interactive Entertainment DualSense Wireless Controller") pad=name }
@@ -39,7 +104,10 @@
 +        ' /proc/bus/input/devices)
 +        [[ -n $MY_CONTROLLER && $MY_CONTROLLER != */* ]] || return 0
 +        if [ -f "/tmp/joypads/${MY_CONTROLLER}.cfg" ]
-+        then
+         then
+-            cp /tmp/joypads/"${MY_CONTROLLER}.cfg" /tmp
+-            sed -i "s# = #=#g" /tmp/"${MY_CONTROLLER}.cfg"
+-            source /tmp/"${MY_CONTROLLER}.cfg"
 +            # A controller mapping is data. Only import button and axis values.
 +            local line field pattern='^[[:space:]]*(input_([lr]2_axis|([lr]2?|x|y|start|select|enable_hotkey)_btn))[[:space:]]*=[[:space:]]*"?([-+a-zA-Z0-9_]*)"?[[:space:]]*(#.*)?$'
 +            while IFS= read -r line || [[ -n $line ]]; do
@@ -50,13 +118,13 @@
 +            done <"/tmp/joypads/${MY_CONTROLLER}.cfg"
              for HKEYSETTING in input_enable_hotkey_btn input_bind_hold            \
                                 input_exit_emulator_btn input_fps_toggle_btn       \
-@@ -412,5 +415,4 @@
+@@ -412,5 +427,4 @@
  EOF
              fi
 -            rm -f /tmp/"${MY_CONTROLLER}.cfg"
          fi
      fi
-@@ -689,8 +691,4 @@
+@@ -689,8 +703,4 @@
  }
 
 -function set_rgascale() {
@@ -65,7 +133,7 @@
 -
  function set_shader() {
      local SHADER="$(game_setting shaderset)"
-@@ -712,8 +710,13 @@
+@@ -712,8 +722,13 @@
          0|false|none)
              add_setting "none" "video_filter" ""
 +            add_setting "rgascale" "video_ctx_scaling"
@@ -80,7 +148,14 @@
 +            fi
              local CHECK_BITNESS="$(match ${CORE} ${IS_32BIT[@]})"
              if [ "${CHECK_BITNESS}" = 1 ]
-@@ -1067,40 +1070,37 @@
+@@ -737,5 +752,5 @@
+         *)
+             write_bezel_config
+-            exit 0
++            return 0
+         ;;
+     esac
+@@ -1067,42 +1082,39 @@
      then
          GAMBATTECONF="${RETROARCH_PATH}/config/Gambatte/Gambatte.opt"
 -        if [ ! -f "GAMBATTECONF" ]
@@ -117,8 +192,6 @@
 -		            echo 'gambatte_gb_palette_pixelshift_1 = "'${PIXELSHIFT1_COLORIZATION}'"' >> ${GAMBATTECONF}
 -                ;;
 -            esac
--        fi
--    fi
 +        local COLORIZATION tmp
 +        COLORIZATION=$(game_setting renderer.colorization)
 +        if [[ -e $GAMBATTECONF && -z $COLORIZATION ]]; then return 0; fi
@@ -127,12 +200,12 @@
 +        tmp=$(mktemp "$GAMBATTECONF.XXXXXX") || return 1
 +        if write_gambatte >"$tmp" && mv -f "$tmp" "$GAMBATTECONF"; then
 +            return 0
-+        fi
+         fi
 +        rm -f "$tmp"
 +        return 1
-+    fi
-+}
-+
+     fi
+ }
+
 +function write_gambatte() {
 +    if [[ -f $GAMBATTECONF ]]; then
 +        sed -E '/^gambatte_gb_(colorization|internal_palette|palette_twb64_[123]|palette_pixelshift_1) =/d' "$GAMBATTECONF" || return 1
@@ -152,18 +225,36 @@
 +                "$(game_setting renderer.twb2_colorization)" "$(game_setting renderer.twb3_colorization)" \
 +                "$(game_setting renderer.pixelshift1_colorization)" ;;
 +    esac
- }
-
-@@ -1259,5 +1259,5 @@
++}
++
+ function setup_controllers() {
+     for i in $(seq 1 1 5)
+@@ -1259,11 +1271,10 @@
 
  set_atari &
 -set_gambatte &
 +set_gambatte || exit 1
 
- wait
-@@ -1276,5 +1276,4 @@
+-wait
+ flush_settings
+
+ ###
+-### Functions that can execute in parallel.
++### Emit policy in source order.
+ ###
+
+@@ -1276,5 +1287,4 @@
  set_filtering &
  set_integerscale &
 -set_rgascale &
  set_shader &
  set_filter &
+@@ -1294,8 +1304,5 @@
+ set_melondsdsopts &
+
+-### Sed operations are expensive, so they are staged and executed as
+-### a single process when all forks complete.
+-wait
+ flush_settings
+
+ cleanup

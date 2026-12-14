@@ -164,6 +164,14 @@ class Journey(unittest.TestCase):
                      ctx=['video_ctx_scaling = ""'] + ['video_ctx_scaling = "false"'] * (name == "old"))
                 for name in ("old", "new", "new", "old") for phase in ("computed", "cached")]
         assert report(rows)["new"]["cached"]["n"] == 2
+        exact = [dict(row, ctx=['video_ctx_scaling = ""'],
+                      digest="abc0b7430f8dd56903ccd5ad64efdecb55ec9052c0ae8b70c3a98f2ec61cb5ed")
+                 for row in rows]
+        assert report(exact)["old"]["computed"]["n"] == 2
+        with self.assertRaises(ValueError):
+            report([*exact[:2], *rows[2:]])
+        with self.assertRaises(ValueError):
+            report([dict(r, digest=exact[0]["digest"]) for r in rows])
         for change in (dict(phase="computed"), dict(variant="new"), dict(ctx=[]),
                        dict(ms=float("nan")), dict(after=["0", "720000", "4"]),
                        dict(digest="x"), dict(major=-1)):

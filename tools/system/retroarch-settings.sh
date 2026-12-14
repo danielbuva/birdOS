@@ -65,19 +65,26 @@ if [[ $0 == /usr/bin/setsettings.sh && -s $J_CONF && -r $J_CONF ]]; then
         if [[ ${BIRD_NETPLAY_MODE+present} ]]; then
             bird_values[netplay.mode]=$BIRD_NETPLAY_MODE
         fi
-        get_setting() {
+        bird_lookup() {
             local key value
+            bird_value=
             # The caller supplies platform and setting names, never a ROM
             # filename or configuration value as an array subscript.
             for key in ${2:+"$2.$1"} "system.$1" "$1" "global.$1"; do
                 value=${bird_values[$key]-}
                 if [[ -n $value ]]; then
-                    printf '%s\n' "$value"
+                    bird_value=$value
                     return
                 fi
             done
             return 0
         }
+        get_setting() {
+            local bird_value
+            bird_lookup "$1" "$2"
+            if [[ -n $bird_value ]]; then printf '%s\n' "$bird_value"; fi
+        }
+        bird_indexed_reader=$(declare -f get_setting)
     else
         unset bird_values
     fi

@@ -419,6 +419,11 @@ def settings_report(trace):
     if len(rows) % 2 or not re.fullmatch("(?:ABBA|BAAB)+", order):
         raise ValueError("incomplete settings blocks")
     digest = "6f22e5b7c5637310237f5563858c2633cb9f44565b791ecab9f0b719becdbd0a"
+    # The later, exact-key control already has one scaling producer. Its
+    # independently reviewed fixture includes all retained preference lines.
+    ordered = "abc0b7430f8dd56903ccd5ad64efdecb55ec9052c0ae8b70c3a98f2ec61cb5ed"
+    if rows[0]["digest"] == ordered:
+        digest = ordered
     empty, disabled = 'video_ctx_scaling = ""', 'video_ctx_scaling = "false"'
     conditions = rows[0]["before"][:3]
     if len(conditions) != 3 or conditions[0] != "0" or int(conditions[1]) <= 0 or conditions[2] != "4":
@@ -427,7 +432,7 @@ def settings_report(trace):
         if (miss["phase"], hit["phase"]) != ("computed", "cached") or any(
                 miss[k] != hit[k] for k in ("variant", "ctx")):
             raise ValueError("mismatched settings pair")
-        expected = [empty, disabled] if miss["variant"] == "old" else [empty]
+        expected = [empty, disabled] if digest != ordered and miss["variant"] == "old" else [empty]
         if sorted(miss["ctx"]) != expected:
             raise ValueError("unexpected default scaling policy")
     result = dict(order=order, digest=digest, khz=int(conditions[1]))

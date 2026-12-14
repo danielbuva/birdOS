@@ -5,6 +5,26 @@ import re
 import sys
 
 
+def ordered_settings(script):
+    """Specialize the pinned script after settings.patch, before argv routing."""
+    # The original parallel writers shared both the append file and a
+    # generated shell program. Keep the upstream decision functions in
+    # source order with one owner for managed keys and output.
+    # Only transform complete assignments. Leave compound expressions alone.
+    def assign(match):
+        indent, local, dest, key = match.groups()
+        prefix = f"local {dest}\n{indent}" if local else ""
+        return f'{indent}{prefix}bird_read {dest} "{key}"'
+
+    script, assignments = re.subn(
+        r'^( *)(local )?([A-Z0-9_]+)="?\$\(game_setting "?([a-zA-Z0-9_.]+|\$\{1\})"?\)"?$',
+        assign, script, flags=re.M)
+    script, jobs = re.subn(r'^(set_[a-z0-9_]+) &$', r'\1', script, flags=re.M)
+    if assignments != 35 or jobs != 25:
+        raise ValueError(f"review settings assignments {assignments} and jobs {jobs}")
+    return script
+
+
 def specialize(vendor, runner):
     if hashlib.sha256(vendor).hexdigest() != "9d654a46b310045788808700597e9c00d99ca5730ed0ca95e426e02c33fc30f5":
         raise ValueError("review upstream launch and cleanup policy")
@@ -87,7 +107,7 @@ if __name__ == "__main__":
     target, runner, settings = map(Path, sys.argv[1:])
     # Emit a complete argument per line for the wrapper. The direct path
     # still expects the original one-line cache format.
-    generator = settings.read_text()
+    generator = ordered_settings(settings.read_text())
     for flag, value, count in (("host", "", 4), ("connect", "${NETPLAY_HOST_IP}", 2),
                                ("set-shader", "/tmp/shaders/${SHADER}", 1)):
         original = f'echo -n " --{flag}' + (f' {value}' if value else '') + '"'

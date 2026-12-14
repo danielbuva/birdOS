@@ -64,16 +64,33 @@ echo 'gambatte_custom = "keep"' >"$opt"
 echo 'gambatte_gbc_color_correction = "enabled"' >>"$opt"
 echo 'input_enable_hotkey_btn = "12"' >>"/tmp/joypads/H700 Gamepad.cfg"
 echo 'touch /tmp/invalid-controller-command' >>"/tmp/joypads/H700 Gamepad.cfg"
+echo 'video_shader_user_setting = "keep"' >>"$base/retroarch.cfg"
+echo 'netplay_user_setting = "keep"' >>"$base/retroarch.cfg"
+echo 'video_smooth = "old"' >>"$base/retroarch.cfg"
+# A directory occupying the former program path must be immaterial.
+mkdir /tmp/.retroarch.cfg.sed
 generate() {
     /usr/bin/setsettings.sh gb /storage/roms/GB/Lab.gb gambatte --controllers= --autosave= --snapshot=
     grep -qx 'gambatte_custom = "keep"' "$opt"
     grep -qx 'gambatte_gbc_color_correction = "enabled"' "$opt"
     grep -qx 'input_enable_hotkey_btn = "12"' "$base/retroarch.cfg"
+    grep -qx 'video_shader_user_setting = "keep"' "$base/retroarch.cfg"
+    grep -qx 'netplay_user_setting = "keep"' "$base/retroarch.cfg"
+    grep -qx 'video_shader_dir = "/tmp/shaders"' "$base/retroarch.cfg"
+    if grep -q '^video_smooth =' "$base/retroarch.cfg"; then exit 1; fi
     test ! -e /tmp/invalid-controller-command
     test "$(grep -c '^video_ctx_scaling =' /tmp/.retroarch.cfg)" = 1
 }
 generate
 test "$(wc -l <"$opt")" = 2
+cp /tmp/.retroarch.cfg /tmp/generated
+generate
+cmp /tmp/generated /tmp/.retroarch.cfg
+mkdir -p /storage/.config/profile.d
+echo 'get_setting() { case "$1" in system.autohotkeys) echo 1 ;; smooth) echo custom ;; esac; }' >/storage/.config/profile.d/lab
+generate
+grep -qx 'video_smooth = "custom"' /tmp/.retroarch.cfg
+rm /storage/.config/profile.d/lab
 echo 'gb.renderer.colorization=SGB' >>"$cfg"
 echo 'gb.integerscale=1' >>"$cfg"
 echo 'gb.smooth=true' >>"$cfg"

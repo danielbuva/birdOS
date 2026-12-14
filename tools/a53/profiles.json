@@ -156,5 +156,11 @@
     "recipe": "run-content.sh 03943a6024854ce12b9ed980315d0c146bf392d38c77168dbb2190319d6c3074 passes kiosk",
     "scope": "C/C wrapper only, stand-ins for player and controls. Guest wlshm fullscreen checked separately.",
     "evidence": "tools/system/README.md#fullscreen-media"
+  },
+  "setsettings-source": {
+    "sha256": "9537cc5f8a410e75c3ad32fc040f1d0efb2c3f3c599e1adeaa5f2575c08ff947",
+    "recipe": "tools/system/console.sh settings.patch then wrapper.py. 001-functions 90251caf659624a459037eebf3f6532eb82ccdeded88340c02508b89917df4b7",
+    "scope": "C/C GB isolated legacy path, one CPU, no global sync or real frontend",
+    "evidence": "tools/a53/README.md#retroarch-settings"
   }
 }

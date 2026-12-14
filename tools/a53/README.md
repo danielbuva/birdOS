@@ -472,6 +472,29 @@ claim. Earlier candidate hit reached 292.871 ms and its duplicate scaling
 keys changed order. Keep that counterexample. Recheck real boot-to-content
 and persistence on matched immutable roots before promotion.
 
+The ordered settings fixture compares the same runner against the
+ebda3e0 generator with its two removal expressions corrected to match
+the key followed by optional blanks and an equals sign. The original
+prefix match discarded 35 netplay preferences, four shader preferences
+and even video_shader_dir. A first digest disagreement caught this.
+Check all 40 independently against the source template. The fixture uses
+the legacy save path, GB/Test.gb, a retained gambatte_custom option, the
+source Bash and coreutils, copied input records and zero-cost global sync
+and frontend stand-ins. Reset the profile for each miss. Hash json.dumps
+of the verbatim retroarch.cfg and Gambatte.opt strings, append lines
+stably sorted by key, governor, opts and captured frontend argv (last
+seven log lines). This reviewed digest requires a single empty scaling
+entry in **both** arms. Never mix the two controls.
+
+C/C blank 4 CPU0 480 MHz. Two ABBA BAAB repetitions, eight per arm.
+Computed 1764.035 [1752.688–1771.862] → 1030.065 [1022.828–1102.951] ms.
+Minor faults 41843.5 → 14830. Median peak RSS 15928 KiB in both.
+Cached 151.871 [147.868–156.169] → 152.074 [148.179–157.812] ms.
+An unmatched original comparison gave 149.821 → 155.414 ms hits with
+different config length. Keep the longer input and check cache and
+multicore costs separately on immutable roots. This experiment excludes
+the real frontend, storage flush, multiplayer and physical responsiveness.
+
 ### Controller lookup
 
 C/C closed, CPU0 480 MHz. First isolate

@@ -420,6 +420,16 @@ identity comes from the checked DTB. The generator still owns controller,
 filter, platform and per-core policy. Only the filter decision writes
 context scaling. Keep the wrapper for exceptional cases.
 
+The upstream generator parallelized individual choices. Twenty-five
+background functions wrote shared output, including a temporary executable
+script for editing the base config. Call them in order. Use literal Bash
+destinations for indexed values, keeping command substitution for title
+rules, unusual values and user profile overrides. Pass exact removal
+expressions directly to sed. This preserves unrelated netplay and shader
+keys and removes the temporary program. A failed edit stops generation.
+Retain the cache, the distinct exceptional launch path and upstream
+platform policy. See [settings comparisons](../a53/README.md#retroarch-settings).
+
 The H700 input record lacks a fixed line offset and the inherited grep
 flag failed on the installed BusyBox. Match the device record, read only
 mapping fields and never execute a controller profile as shell code.
