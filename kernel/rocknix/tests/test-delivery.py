@@ -218,6 +218,33 @@ class Delivery(fixture.UpdateFixture):
             self.fetch()
         self.assertFalse(self.out.exists())
 
+    def test_revoked_signers_and_lost_cache(self):
+        retired = self.repo.keys
+        current = self.repo.rotate(2)
+        self.repo.publish(2)
+        self.fetch()
+        self.out = self.out.with_name("next")
+
+        # Withhold the rotation and offer higher versions from retired roles.
+        # A previously enrolled client must remember the newer root.
+        (self.repo.directory/"2.root.json").unlink()
+        with patch.object(self.repo, "keys", retired):
+            self.repo.publish(3)
+        with self.assertRaises(exceptions.UnsignedMetadataError):
+            self.fetch(self.asset)
+        self.assertFalse(self.out.exists())
+
+        # Recover independently trusted current root bytes, never a root
+        # supplied by the same server or ZIP after losing local history.
+        shutil.rmtree(self.cache)
+        self.root.write_bytes(current)
+        with self.assertRaises(exceptions.UnsignedMetadataError):
+            self.fetch()
+        self.assertFalse(self.out.exists())
+        self.repo.publish(4)
+        self.assertEqual(u.inventory(self.fetch()), u.inventory(self.bundle))
+        self.assertEqual(u.current(self.flash, self.data), self.base)
+
 
 if __name__ == "__main__":
     unittest.main()

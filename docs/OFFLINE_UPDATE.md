@@ -107,10 +107,15 @@ rechecks both volumes before activation. Keep install, reboot, acceptance
 and reader recovery separate as above.
 
 Run test-delivery.py for a disposable loopback HTTPS repository with
-throwaway keys. Nothing is published. This is an on-demand client, with
-no boot service. The lab OS does not ship this client or a trusted clock
-source. Unattended device OTA, production key custody and recovery after
-loss of the cache or signing quorum remain open.
+throwaway keys. After rotation the server withheld the new root and
+offered higher versions from retired signers. Both the enrolled client
+and a clean client with an independently restored current root rejected
+them. The current signers succeeded. Losing the cache also loses metadata
+version history. An old bootstrap alone cannot establish which keys
+have since been revoked. Restore trusted current metadata independently
+before resuming. Nothing is published. The lab OS lacks this on-demand
+client and trusted UTC. Unattended device OTA, production key custody,
+secure re-enrollment and recovery after loss of quorum remain open.
 
 ## Before enabling public delivery
 
