@@ -3707,6 +3707,10 @@ those four files removed. Repeat on the packaged image before promotion.
 
 ### 12.14 Gaming, playback and app performance
 
+**Start Stage 13 during application readiness.** Use the launch timeline
+to identify the first redundant RetroArch prerequisite. Change one shared
+step at a time and compare queued, first and repeat launches through exit.
+
 **Next measurement.** Start with a repeatable RetroArch sequence on direct
 KMS and a local MPV clip. Separate first launch after boot (L3c), repeat
 launch (L3), steady use and return to the correct interactive row (L4).
@@ -4241,30 +4245,34 @@ return and power-off on the same hardware. Trial media remain outside
 production and development deployment. Integrate the new layout only
 with matched identity checks, signed artifacts and separate acceptance.
 
-## Stage 13 — Native emulation architecture (future)
+## Stage 13 — Native emulation architecture
 
-After the gaming baselines in §12.14, develop a birdOS runtime and replace
-emulator cores one system at a time. Keep RetroArch available while each
-replacement proves itself. No change to current provider defaults.
+Begin during Stage 12 application readiness work. Make emulation a native
+birdOS capability by progressively integrating RetroArch. Retain upstream
+code and existing Libretro cores wherever they serve the device well.
+Success means faster, reliable play with compatible saves. RetroArch can
+remain the runtime indefinitely.
 
-1. **Isolate frontend costs.** Extend the headless Gambatte experiment to
-   a separate native Libretro host on the handheld. Compare the same core,
-   options, content and input trace against direct-KMS RetroArch. Measure
-   first and repeat launch, input to affected frame, pacing, audio and
-   return to the exact launcher selection.
-2. **Connect hardware research to gameplay.** Profile dispatch, graphics,
-   audio and memory traffic. Use representative hot loops in the A53
-   optimizer. Check equivalent output, final linked placement and sustained
-   gameplay before adopting a result. Feed reproducible findings and
-   counterexamples back into the hardware notes.
-3. **Pilot a native Game Boy core.** Hold the frontend fixed. Test CPU and
-   peripheral timing, graphics, audio and cartridge behavior against
-   independent tests and reference traces. Preserve accuracy across titles.
-4. **Migrate per system.** Verify saves, clocks, settings, suspend, resume,
-   recovery and signed upgrades using copies. Keep incompatible snapshots
-   with a working provider. Check memory and energy after latency. Retire
-   RetroArch only when every supported system and user workflow has a
-   validated replacement and migration path.
+1. **Shorten the launch path now.** Use direct-KMS RetroArch and Gambatte
+   as the control. Trace queued selection through provider checks, scripts,
+   settings, core load, first content, input and audio. Identify which
+   dependencies must be ready at each step. Compare verified settings reuse
+   with first use and invalidation. Avoid moving waits into gameplay.
+2. **Simplify the handoff.** Let birdOS own launch intent, settings policy,
+   save locations and lifecycle. Keep emulation outside the launcher.
+   Reuse the existing provider contract. Replace duplicate discovery or
+   setup with explicit inputs where measured. Keep one owner for input,
+   display and audio at each transition. Preserve exact return and recovery.
+3. **Specialize incrementally.** Reproduce the current RetroArch build from
+   pinned sources before comparing build flags or small upstream-compatible
+   patches. Use the A53 optimizer on measured hot paths and validate on
+   the linked runtime. Test retained resources only if repeated setup costs
+   justify the memory, idle power, crash isolation and state reset risks.
+4. **Validate each change.** Use §12.14 and matched first and repeat
+   launches. Verify accuracy, controls, overlays, pacing, audio, saves,
+   states, suspend, reconnect, signed updates and rollback. Keep the prior
+   path available for incompatible state. Consider a new host, component
+   or core only when it solves a demonstrated limitation. Avoid title forks.
 
 ## Candidate report gate
 
