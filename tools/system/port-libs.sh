@@ -1,0 +1,79 @@
+#!/bin/bash
+# Legacy port ABIs only. No new headers or runtime search paths in the base.
+set -euo pipefail
+export SOURCE_DATE_EPOCH=1794939800 BR2_DL_DIR=/work/cache
+deps=(cairo pango libgpg-error libgcrypt xlib_libXfixes mpg123 libvdpau speex
+      libtheora lame libgsm openjpeg wavpack)
+opts=(BR2_PACKAGE_CAIRO_PNG=y BR2_PACKAGE_CAIRO_ZLIB=y)
+for p in "${deps[@]}"; do opts+=("BR2_PACKAGE_${p^^}=y"); done
+if [[ $1 == fetch-providers ]]; then
+    make -C /work/root "${opts[@]}" "${deps[@]/%/-source}"
+    cd /work/cache
+    exec sha256sum -c /recipe/ports.sha256
+fi
+
+# /base is the read-only SDK volume. Buildroot records absolute paths.
+# Copy its sysroot and reuse installed prerequisites from the same build.
+cd /work
+test ! -e /publish/port-libs
+ln -s /base/cache cache
+(cd cache && sha256sum -c /recipe/ports.sha256 && sha256sum --quiet -c /base/root/archives.sha256)
+(cd /base/providers && sha256sum --quiet -c manifest.sha256)
+mkdir -p root/build root/images
+cp -a /base/fresh .
+cp -a /base/root/{.config,.br2-external*,host,staging,Makefile,target} root/
+for t in /base/root/build/*; do
+    if [[ -e $t/.stamp_installed || ${t##*/} == buildroot-config ]]; then
+        ln -s "$t" root/build/
+    fi
+done
+make -C root "${opts[@]}" "${deps[@]}"
+make -C root "${opts[@]}" "${deps[@]/%/-legal-info}"
+# The legacy SoX resampler uses OpenMP. Build just its runtime with
+# the pinned compiler sources, without changing compiler defaults.
+export PATH=/work/root/host/bin:$PATH
+gcc=/base/root/build/gcc-final-14.4.0
+mkdir gomp
+(
+    cd gomp
+    CFLAGS="-O2 -mcpu=cortex-a53" "$gcc/libgomp/configure" --prefix=/usr \
+        --host=aarch64-birdos-linux-gnu --build=aarch64-linux-gnu \
+        --enable-shared --disable-static --disable-multilib --enable-tls
+    make -j4
+)
+mkdir -p out/lib out/licenses/gcc
+cp "$gcc"/COPYING{3,.RUNTIME} out/licenses/gcc
+cp -a root/legal-info/licenses/. out/licenses/
+lib=root/target/usr/lib
+old=/base/providers/root/usr/lib/compat
+# Fail closed on an ABI change, including older symbol versions or data size.
+exports() {
+    readelf -W --dyn-syms "$1" |
+        awk '$7 != "UND" && $5 ~ /^(GLOBAL|WEAK)$/ {print $8, $4, ($4 == "OBJECT" ? $3 : "-")}' | LC_ALL=C sort -u
+}
+for name in libcom_err.so.2 liblzma.so.5 libogg.so.0 libopus.so.0 \
+        libtheoradec.so.1 libtheoraenc.so.1 libgsm.so.1 libmp3lame.so.0 libopenjp2.so.7 libwavpack.so.1; do
+    exports "$old/$name" >old.exports
+    exports "$lib/$name" >new.exports
+    test -s old.exports
+    LC_ALL=C comm -23 old.exports new.exports >missing
+    if test -s missing; then echo "$name lost exports"; cat missing; exit 1; fi
+done
+for name in libcom_err.so.2 liblzma.so.5 libogg.so.0 libopus.so.0; do
+    ln -s "../$name" "out/lib/$name"
+done
+for name in libtheoradec.so.1 libtheoraenc.so.1 libgsm.so.1 libmp3lame.so.0 libopenjp2.so.7 libwavpack.so.1 \
+    libXfixes.so.3 libcairo.so.2 libgcrypt.so.20 libgpg-error.so.0 libmpg123.so.0 libpango-1.0.so.0 \
+    libpangocairo-1.0.so.0 libpangoft2-1.0.so.0 libspeex.so.1 libvdpau.so.1 libgomp.so.1; do
+    src=$lib/$name
+    if [[ $name = libgomp.so.1 ]]; then src=gomp/.libs/$name; fi
+    dest=out/lib/$name
+    cp -L "$src" "$dest"
+    patchelf --remove-rpath "$dest"
+    aarch64-linux-strip --strip-unneeded "$dest"
+    test "$(patchelf --print-soname "$dest")" = "$name"
+    test -z "$(patchelf --print-rpath "$dest")"
+done
+(cd out && find . -type f -print0 | sort -z | xargs -0 sha256sum >../manifest.sha256)
+mv manifest.sha256 out/
+cp -a out /publish/port-libs

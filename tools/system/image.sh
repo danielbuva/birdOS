@@ -9,6 +9,7 @@ elif [[ $1 == system-full || $1 == system-multilib ]]; then
     if [[ $profile = console-multilib ]]; then
         (cd /armhf/compat/root && sha256sum -c --quiet ../manifest.sha256)
     fi
+    (cd /work/port-libs && sha256sum -c --quiet manifest.sha256)
     (cd /work/providers && sha256sum -c --quiet manifest.sha256)
     (cd /work/reader/root/usr/lib/koreader && sha256sum -c --quiet /work/reader/manifest.sha256)
 elif [[ -e /work/root/extensions.sha256 ]]; then

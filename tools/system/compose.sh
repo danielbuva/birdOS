@@ -17,6 +17,11 @@ if [[ $1 = *armhf ]]; then
 fi
 fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment} "$config" /inputs/buildroot.tar.xz)
 if [[ $1 = *armhf ]]; then fingerprint+=$(sha256sum /recipe/armhf.mk); fi
+if [[ $1 == port-libs ]]; then
+    [[ $(cat /base/prepared) = "$fingerprint" ]]
+    bash /recipe/check-config.sh "$config" /base/root/.config
+    exec bash /recipe/port-libs.sh "$1"
+fi
 if [[ ! -f prepared ]]; then
     mkdir fresh
     tar -xJf /inputs/buildroot.tar.xz --strip-components=1 -C fresh

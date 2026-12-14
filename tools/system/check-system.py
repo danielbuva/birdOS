@@ -429,6 +429,19 @@ if [ -e /flash/bird/providers ]; then
         /usr/lib/ld-linux-aarch64.so.1 --list "$file" >/dev/null
     done
     test "$(BOX64_NOBANNER=1 BOX64_LOG=0 /usr/bin/box64 /usr/bin/bash-x64 --noprofile --norc -c 'echo $((21+21))')" = 42
+    # Exercise each legacy path from a clean child. An earlier decoder
+    # must not conceal unresolved symbols in a later encoder.
+    LD_LIBRARY_PATH=/usr/lib/compat python3 -B - <<'PORT_LIBS'
+import ctypes, glob, os
+paths = sorted(glob.glob('/usr/lib/compat/*.so.*'))
+assert len(paths) == 59
+for path in paths:
+    pid = os.fork()
+    if not pid:
+        ctypes.CDLL(path, mode=os.RTLD_NOW | os.RTLD_LOCAL)
+        os._exit(0)
+    assert os.waitpid(pid, 0)[1] == 0, path
+PORT_LIBS
     # The fresh seed omits PPSSPP until first use. The unconfigured guest
     # imports defaults during its existing rsync. Test both lifecycles.
     if [ ! -d /storage/.config/ppsspp ]; then

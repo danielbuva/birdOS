@@ -25,10 +25,10 @@ case "$cmd" in
     fetch|fetch-cores) mkdir -p "$inputs/core" ;;
     fetch-providers|fetch-reader) mkdir -p "$inputs/providers" ;;
     fetch-armhf|armhf|apps-armhf) volume=$volume-armhf ;;
-    providers|reader|select-packs) ;;
+    providers|port-libs|reader|select-packs) ;;
     fetch-boot) mkdir -p "$inputs/boot" ;;
     check|base|apps|clients|system|system-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|cores|kernel|firmware|early|update-test|boot-test) ;;
-    *) echo "usage: build.sh fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-providers|providers|fetch-reader|reader|apps|clients|system|system-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|update-test|boot-test [FIXTURE]" >&2; exit 2 ;;
+    *) echo "usage: build.sh fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-providers|providers|port-libs|fetch-reader|reader|apps|clients|system|system-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|update-test|boot-test [FIXTURE]" >&2; exit 2 ;;
 esac
 cd "$inputs"
 archive() {
@@ -166,6 +166,12 @@ if [[ $cmd = boot-test || $cmd = update-test ]]; then
     done
     if [[ $# = 1 ]]; then python3 -B "$here/check-system.py" "$guest" --handoff; fi
     exit 0
+fi
+if [[ $cmd = port-libs ]]; then
+    docker volume inspect "$volume" >/dev/null
+    exec docker run --rm --platform linux/arm64 --network none --pull never --init \
+        -v "$volume:/base:ro" -v "$volume:/publish" -v "$here:/recipe:ro" -v "$inputs:/inputs:ro" \
+        "$image" bash /recipe/compose.sh port-libs
 fi
 network=none
 if [[ $cmd = fetch* ]]; then

@@ -237,6 +237,13 @@ if [[ $2 == console-packs ]]; then
     PATH="$host:$PATH" python3 -B /project/tools/system/packs.py
 elif [[ $2 != console ]]; then
     cp -a --no-preserve=ownership /work/providers/root/. /work/reader/root/. .
+    # Only explicit legacy library users see these versions. Never add
+    # compat to the global loader cache or the base SDK.
+    cp -a --no-preserve=ownership /work/port-libs/lib/. usr/lib/compat/
+    for name in libcom_err.so.2 liblzma.so.5 libogg.so.0 libopus.so.0; do
+        test "$(readlink "usr/lib/compat/$name")" = "../$name"
+        test "usr/lib/compat/$name" -ef "usr/lib/$name"
+    done
     python3 -B /recipe/languages.py "$(<"$vendor/languages")"
     # First use still takes one cp. Hard links share file bodies in
     # SquashFS. Point only translations at their existing immutable path.

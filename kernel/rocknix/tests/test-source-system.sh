@@ -12,6 +12,11 @@ awk '
     END { if (!seen["freeaptx.tgz"] || !seen["ldacbt.tgz"] || !seen["libldac.tgz"] || !seen["fdk-aac.tgz"]) exit 1 }
     END { if (!seen["buildroot.tar.xz"] || !seen["patches.tgz"] || !seen["luajit.tgz"] || !seen["vulkan-headers.tgz"] || !seen["dbussy.tgz"] || !seen["overlays.tgz"] || !seen["joypads.tgz"]) exit 1 }
 ' "$dir/sources"
+awk '
+    NF != 2 || length($1) != 64 || $1 !~ /^[a-f0-9]+$/ { exit 1 }
+    $2 !~ /^[a-zA-Z0-9_-]+\/[a-zA-Z0-9_.-]+$/ || seen[$2]++ { exit 1 }
+    END { if (NR != 13) exit 1 }
+' "$dir/ports.sha256"
 for option in PACKAGE_SEATD_DAEMON SYSTEM_BIN_SH_BASH PACKAGE_ALSA_UTILS_APLAY PACKAGE_JQ PACKAGE_XMLSTARLET PACKAGE_SDL2_X11 aarch64 cortex_a53 TOOLCHAIN_BUILDROOT_GLIBC TOOLCHAIN_BUILDROOT_CXX \
     DOWNLOAD_FORCE_CHECK_HASHES REPRODUCIBLE INIT_SYSTEMD PACKAGE_XKEYBOARD_CONFIG \
     PACKAGE_MESA3D_GALLIUM_DRIVER_PANFROST PACKAGE_MESA3D_GALLIUM_DRIVER_KMSRO \
@@ -75,7 +80,7 @@ EOF
     ./check
 )
 echo partial >"$BIRD_SOURCE_DIR/buildroot.tar.xz"
-for mode in check base apps clients system system-test system-packs system-packs-test update-test boot-test armhf apps-armhf system-multilib system-multilib-test reader providers system-full system-full-test; do
+for mode in check base apps clients system system-test system-packs system-packs-test update-test boot-test armhf apps-armhf system-multilib system-multilib-test reader providers port-libs system-full system-full-test; do
     if "$dir/build.sh" "$mode" >"$BIRD_SOURCE_DIR/log" 2>&1; then exit 1; fi
     grep -q 'buildroot.tar.xz: FAILED' "$BIRD_SOURCE_DIR/log"
 done

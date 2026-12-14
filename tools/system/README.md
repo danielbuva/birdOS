@@ -252,6 +252,7 @@ image and clients, run the following steps.
 ```sh
 tools/system/build.sh fetch-providers
 tools/system/build.sh providers
+tools/system/build.sh port-libs
 tools/system/build.sh fetch-reader
 tools/system/build.sh reader
 tools/system/build.sh system-full
@@ -285,12 +286,54 @@ review. A digest establishes identity only.
   runtimes. The separate /work/providers/reader tree reproduces the selected
   KOReader port import, including HarbourMaster's signature line. Never copy
   this over books or installed settings.
-* Box64's guest bash and x64lib files and the 48 legacy port libraries in
-  compat.tar.gz are upstream binaries. Keep these confined to the optional
-  compatibility path. SDL comes from the source build.
+* Box64's guest bash and x64lib files and 38 of the original 48 legacy
+  port libraries still use upstream binaries from the compatibility
+  inputs. SDL comes from the source build.
 * Box86 also stages an i386 bash and five guest libraries from its pinned
   source tree. Replace guest binaries after validating the same ABI and
   license coverage. Neither emulator needs an executable host stack.
+
+### Port library ownership
+
+Legacy ports can opt into /usr/lib/compat. Do not add it to the global
+loader path. The reference also supplies dependencies outside this
+directory. Copying its upstream package alone left 11 SONAMEs missing
+in the independent root. On C/C with a disposable copy of the original
+private libraries the target loader reported 12 failures. Opening each
+file with RTLD_NOW in its own unprivileged process found 13. The old
+Theora encoder expected an already-loaded decoder to supply
+th_comment_query_count. The new encoder declares the decoder directly.
+
+Run fetch-providers to cache the extra 13 archives from the pinned
+Buildroot recipes. The offline port-libs step requires providers.
+It copies the cross environment into a disposable container, references
+the completed SDK build prerequisites read-only, checks ports.sha256 and
+builds the legacy dependencies separately. This keeps optional headers
+and plugins out of other consumers. Retain the package licenses in
+/work/port-libs/licenses and the matching GCC sources and runtime exception.
+The compatibility path uses the existing compiler's libgomp sources for
+SoX. An independent build without OpenMP loaded but changed its threading
+contract. Keep threaded operation pending a matched resampling test.
+
+* Reuse the source libogg, libopus, libcom_err and liblzma through four
+  relative links. Build Theora decoder and encoder, GSM, LAME, OpenJPEG
+  and WavPack. Check all ten against the older dynamic symbol names,
+  versions, types and object sizes. Remove SDK paths from the new objects.
+  ABI checks alone cannot establish behavioral compatibility.
+* Keep the old VA libraries together and retain Snappy. New versions
+  lacked older exports including va_FoolCreateBuffer and C++ symbols.
+  Revisit as groups with actual port clients. Keep input, audio, loader
+  overrides, offline use and settings common to all ports.
+* Add Xfixes, Cairo, Pango and its Cairo and FreeType bindings, libgcrypt,
+  libgpg-error, mpg123, Speex, VDPAU and libgomp. These support linking.
+  They do not establish hardware decode, radio or rendering capabilities.
+
+C/C loaded all 59 paths with the target loader and eager binding.
+The full and multilib guests fork a clean child per path. The sets add
+1,458,176 compressed bytes versus the incomplete images. Every regular
+file outside usr/lib/compat matched the respective control by SHA-256.
+The packs base stays separate. Recheck on any provider, SDK or ABI
+change. Real launch, codec output and license review remain necessary.
 
 ### Language resources
 
@@ -359,7 +402,9 @@ See the [reader measurements](../a53/README.md#prepared-language-catalogs).
 The multilingual full image took 319594496 bytes with PO catalogs and
 316018688 with 52 prepared catalogs. With PO, selecting English, Spanish
 and French reduced full to 311681024. In multilib, the same selection
-reduced the prepared build from 353611776 to 349163520 bytes. The blank
+reduced the prepared build from 353611776 to 349163520 bytes. These
+controls predate the port library repair. With the repaired set the same
+comparison was 355069952 → 350621696 bytes. The blank
 STORAGE hash matched throughout. On C in two disposable chroots, keep the
 same German preference and PPSSPP profile through all → selected → all.
 The actual KOReader changeLang branch reported Sprache → Language → Sprache

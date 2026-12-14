@@ -20,7 +20,7 @@ for name in sorted(extended.keys() - base.keys()):
         print(hashlib.sha256((Path("/work/cache") / path).read_bytes()).hexdigest(), path)
 PY
 echo '394135f005e3a982f36287c1bbbfdddfb6bf653c82ae085ce611586d84d38e7c  extensions.sha256' | sha256sum -c -
-[[ $1 != fetch-providers ]] || exit 0
+[[ $1 != fetch-providers ]] || exec bash /recipe/port-libs.sh "$1"
 make "${opts[@]}" "${deps[@]}"
 make "${opts[@]}" "${deps[@]/%/-legal-info}"
 # Autotools leaves SDK RPATHs on SDL extensions until Buildroot finalizes the target.
