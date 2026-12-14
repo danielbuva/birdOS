@@ -1,0 +1,13 @@
+--- a/common/board_f.c
++++ b/common/board_f.c
+@@ -1057,0 +1058,4 @@
++	/* ARM64 start.S entry contract has both caches off. No MMU or
++	 * data cache changes. Hold downstream code offsets modulo 64. */
++	icache_enable();
++	asm volatile (".rept 7; nop; .endr");
+@@ -1062,0 +1067,5 @@
++	/* Restore the entry state before relocating. relocate_64.S skips
++	 * invalidation when D-cache is off. */
++	icache_disable();
++	invalidate_icache_all();
++	asm volatile (".rept 6; nop; .endr");

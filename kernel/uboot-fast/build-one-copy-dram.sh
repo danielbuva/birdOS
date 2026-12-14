@@ -8,6 +8,7 @@
 # --profile-control adds counter readings to the control FIT for offline checks.
 # --profile-inline compares the live inline FIT and its offline diagnostic.
 # --profile-init adds pre- and post-relocation initialization boundaries.
+# --profile-icache tests I-cache only during the measured board_init_f.
 # Supply the pinned TF-A archive via ATF_SOURCE for --quiet-set.
 # Optional environment overrides: ONE_COPY, ROCKNIX_SOURCE, TOOLCHAIN, OUT,
 # DOCKER. TOOLCHAIN must be the accepted ROCKNIX H700 build toolchain.
@@ -32,13 +33,15 @@ require_hash() {
 
 MODE=${1:-}
 case "$#:$MODE" in
-1:--profile-control|1:--profile-inline|1:--profile-init|2:--direct-lz4|2:--inline-lz4|2:--headroom)
+1:--profile-control|1:--profile-inline|1:--profile-init|1:--profile-icache|2:--direct-lz4|2:--inline-lz4|2:--headroom)
     OUT=${OUT:-$ROOT/kernel/work/bird-uboot-${MODE#--}}
     if [ "$#" = 2 ]; then
         KERNEL=$2
         [ -f "$KERNEL" ] || fail "missing LZ4 kernel: $KERNEL"
     fi
-    set -- --pull=never -e "BIRD_OUTPUT=$MODE" -v "$ONE_COPY:/input/control.bin:ro" \
+    recipe=$MODE
+    if [ "$MODE" = --profile-icache ]; then recipe=--profile-init; fi
+    set -- --pull=never -e "BIRD_OUTPUT=$recipe" -e "BIRD_PROFILE=$MODE" -v "$ONE_COPY:/input/control.bin:ro" \
         -v "$ROOT/kernel/rocknix/patch-fit-root-timestamp.py:/input/time.py:ro" \
         -v "$ROOT/kernel/rocknix/transform-uboot-fixed-xor-kernel.py:/input/bound.py:ro"
     ;;
@@ -57,7 +60,7 @@ case "$#:$MODE" in
 0:)
     OUT=${OUT:-$ROOT/kernel/work/bird-uboot-one-copy-dram}
     ;;
-*) fail 'usage: build-one-copy-dram.sh [--profile-control | --profile-inline | --profile-init | --quiet-set | --quiet-live | --direct-lz4 KERNEL | --inline-lz4 KERNEL | --headroom KERNEL]' ;;
+*) fail 'usage: build-one-copy-dram.sh [--profile-control | --profile-inline | --profile-init | --profile-icache | --quiet-set | --quiet-live | --direct-lz4 KERNEL | --inline-lz4 KERNEL | --headroom KERNEL]' ;;
 esac
 [ ! -e "$OUT" ] && [ ! -L "$OUT" ] || fail "output exists: $OUT"
 require_hash "$ONE_COPY" e739931c5f1e17724c46da492ae0a33fefc1347c01695aa09ccffbd4ec1775f7
@@ -134,6 +137,9 @@ mkdir "$WORK/out"
                     patch -p1 --fuzz=0 -s </recipe/optional/0106-inline-detail.patch
                     if [ "$BIRD_OUTPUT" = --profile-init ]; then
                         patch -p1 --fuzz=0 -s </recipe/optional/0107-init-detail.patch
+                        if [ "$BIRD_PROFILE" = --profile-icache ]; then
+                            patch -p1 --fuzz=0 -s </recipe/optional/0108-early-icache.patch
+                        fi
                     fi
                 elif [ "$mode" = wide ]; then
                     grep -q "KERNEL_COMP_SIZE  __stringify(0x10c014d)" include/configs/sunxi-common.h
@@ -202,7 +208,7 @@ mkdir "$WORK/out"
         fi
     '
 
-if [ "$MODE" = --profile-inline ] || [ "$MODE" = --profile-init ]; then
+if [ "$MODE" = --profile-inline ] || [ "$MODE" = --profile-init ] || [ "$MODE" = --profile-icache ]; then
     require_hash "$WORK/out/control-spl.bin" 0bef5378bc25e4597512fc302f90fa6afe994e3eff09a7a6d16fc3e95b95f26c
     python3 -B "$HERE/inline_profile.py" "$WORK/out" "$MODE"
     mv "$WORK/out" "$OUT"

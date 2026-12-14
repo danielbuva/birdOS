@@ -197,11 +197,13 @@ class InlineDiagnosticTest(unittest.TestCase):
         self.assertNotIn("timed", headroom.DIGESTS)
         sha = direct.fit.sha256
         with patch.multiple(inline_profile, FIT_SHA=sha(b"fit"), GUEST_SHA=sha(b"entry"),
-                            INIT_FIT=sha(b"init"), INIT_GUEST=sha(b"extended")):
-            self.assertFalse(inline_profile.check_pair(b"fit", b"entry"))
-            self.assertTrue(inline_profile.check_pair(b"init", b"extended"))
+                            INIT_FIT=sha(b"init"), INIT_GUEST=sha(b"extended"),
+                            CACHE_FIT=sha(b"cache"), CACHE_GUEST=sha(b"cache-guest")):
+            self.assertEqual(inline_profile.check_pair(b"fit", b"entry"), "inline")
+            self.assertEqual(inline_profile.check_pair(b"init", b"extended"), "init")
+            self.assertEqual(inline_profile.check_pair(b"cache", b"cache-guest"), "icache")
             for pair in ((b"bad", b"entry"), (b"fit", b"bad"),
-                         (b"fit", b"extended"), (b"init", b"entry")):
+                         (b"fit", b"extended"), (b"init", b"entry"), (b"cache", b"extended")):
                 with self.assertRaises(ValueError):
                     inline_profile.check_pair(*pair)
         lines = [f"{0x4a000000+i*4:x} 4 T {name}" for i, name in enumerate(inline_profile.HOT)]

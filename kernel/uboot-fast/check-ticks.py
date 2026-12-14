@@ -32,6 +32,9 @@ OFFSETS = {
 }
 INIT_OFFSETS = dict(OFFSETS, early_detail=OFFSETS["bird_detail"], fdt_getprop=0x23ae0,
                     fdt_open_into=0x24ddc, fdt_path_offset=0x23d6c)
+CACHE_OFFSETS = dict(INIT_OFFSETS, icache_enable=0x19f0, icache_disable=0x1978,
+                     invalidate_icache_all=0x19dc, fdt_getprop=0x23b20,
+                     fdt_open_into=0x24e1c, fdt_path_offset=0x23dac)
 LENGTHS = [318, 10209151, 445154, 49090]
 FILES = ("selector", "kernel", "initramfs", "dtb")
 
@@ -59,7 +62,10 @@ def check(output, *, init=False):
 
 
 def run(directory, dtb):
-    init = inline_profile.verify(directory)
+    mode = inline_profile.verify(directory)
+    init = mode != "inline"
+    cache = mode == "icache"
+    offsets = {"inline": OFFSETS, "init": INIT_OFFSETS, "icache": CACHE_OFFSETS}[mode]
     tree = dtb.read_bytes()
     if fit.sha256(tree) != DTB_SHA:
         raise ValueError("unexpected handoff DTB")
@@ -69,8 +75,9 @@ def run(directory, dtb):
         (work/"proper").write_bytes(proper)
         (work/"tree").write_bytes(tree)
         symbols = []
-        for name, offset in (INIT_OFFSETS if init else OFFSETS).items():
-            base = 0x4a000000 if name in ("early_tick", "early_detail", "relocate_code") else 0x4b000000
+        for name, offset in offsets.items():
+            early = name.startswith("early_") or name == "relocate_code" or "icache" in name
+            base = 0x4a000000 if early else 0x4b000000
             symbols.append(f"{name} = {base + offset:#x};")
         (work/"entry.ld").write_text("\n".join(symbols) + """
 ENTRY(entry)
@@ -83,11 +90,13 @@ SECTIONS {
         subprocess.run(["clang", "--target=aarch64-none-elf", "-Os", "-ffreestanding",
                         "-mstrict-align", "-mgeneral-regs-only", "-fno-stack-protector",
                         *(["-DINIT_DETAIL"] if init else []),
+                        *(["-DEARLY_ICACHE"] if cache else []),
                         "-c", HERE/"test-ticks.c", "-o", "entry.o"], check=True, cwd=tmp)
         subprocess.run(["ld.lld", "--oformat=binary", "-T", "entry.ld", "entry.o",
                         "-o", "entry"], check=True, cwd=tmp)
+        machine = "virt,gic-version=3" + (",virtualization=on" if cache else "")
         result = subprocess.run([
-            "qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
+            "qemu-system-aarch64", "-machine", machine, "-cpu", "cortex-a53",
             "-m", "512", "-nodefaults", "-nic", "none", "-nographic", "-serial", "stdio",
             "-icount", "shift=3", "-kernel", "entry",
             "-device", "loader,file=proper,addr=0x4a000000,force-raw=on",

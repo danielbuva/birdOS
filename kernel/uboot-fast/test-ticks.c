@@ -5,6 +5,22 @@ typedef unsigned long ulong;
 typedef unsigned char u8;
 
 extern void early_tick(int);
+#ifdef EARLY_ICACHE
+extern void icache_enable(void);
+extern void icache_disable(void);
+extern void invalidate_icache_all(void);
+
+static ulong control(void)
+{
+    ulong el, value;
+    asm volatile ("mrs %0, CurrentEL" : "=r"(el));
+    if (el == 8)
+        asm volatile ("mrs %0, sctlr_el2" : "=r"(value));
+    else
+        asm volatile ("mrs %0, sctlr_el1" : "=r"(value));
+    return value;
+}
+#endif
 #ifdef INIT_DETAIL
 extern void early_detail(int);
 #endif
@@ -57,8 +73,19 @@ int check(void)
     void *tree = (void *)0x43000000;
 
     early_tick(0);
+#ifdef EARLY_ICACHE
+    ulong before = control();
+    if (before & 0x1005) return -1; // I, C and M must start clear
+    icache_enable();
+    if (control() != (before | 0x1000)) return -1;
+#endif
 #ifdef INIT_DETAIL
     for (int i = 19; i < 27; ++i) early_detail(i);
+#endif
+#ifdef EARLY_ICACHE
+    icache_disable();
+    invalidate_icache_all();
+    if (control() != before) return -1;
 #endif
     early_tick(1);
     relocate_code(0x4b000000);
@@ -103,5 +130,10 @@ asm(".section .text.entry, \"ax\"\n"
     ".global entry\nentry:\n"
     "mov x1, #0x40100000\n mov sp, x1\n"
     "bl check\n"
-    "movz x0, #0x8400, lsl #16\n movk x0, #8\n hvc #0\n"
+    "movz x0, #0x8400, lsl #16\n movk x0, #8\n"
+#ifdef EARLY_ICACHE
+    "smc #0\n" // virt with virtualization=on starts at EL2
+#else
+    "hvc #0\n"
+#endif
     "1: wfe\n b 1b\n .previous\n");
