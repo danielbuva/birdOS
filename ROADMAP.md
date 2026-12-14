@@ -4301,6 +4301,37 @@ remain the runtime indefinitely.
    path available for incompatible state. Consider a new host, component
    or core only when it solves a demonstrated limitation. Avoid title forks.
 
+## Stage 14 — Independent birdOS system architecture
+
+Start alongside Stages 12 and 13. Choose work by how well the whole
+RG34XX-SP experience fits together, from power-on through content, sleep,
+resume, updates and recovery. Keep the performance and promotion rules
+above. Track costs across the full journey when work moves between layers.
+
+Independence means birdOS can select, reproduce, assemble, update and
+support its system without requiring an opaque prebuilt ROCKNIX SYSTEM.
+Retain valuable upstream code, hardware support and patches with provenance.
+Identify any unavoidable binary inputs and their redistribution constraints.
+
+1. **Trace one working path.** Follow a game from selection through the
+   source-built RetroArch control, play, save, suspend and return. Identify
+   who builds, configures and runs each dependency. Verify the current build
+   against [the historical audit](ROCKNIX_AUDIT.md) and the live manifest.
+2. **Own one component end to end.** Reproduce its sources, patches, ABI,
+   assets and runtime loads. Integrate through [component sets](docs/COMPONENTS.md)
+   where applicable. Prove that a clean build can supply it independently.
+   Keep the known-good provider available during comparison.
+3. **Expand by shared dependency.** Define who controls device resources,
+   service readiness and lifecycle transitions. Assemble a test root from
+   declared inputs. Check it against the current system for Play, Listen,
+   Read, Watch, connectivity and recovery. Expose remaining dependencies.
+4. **Gate migration.** Prove signed upgrades, interrupted-update recovery
+   and data compatibility on isolated media before changing installations.
+   Keep the current layout and release process until separately accepted.
+
+Stage 12 owns performance evidence. Stage 13 owns emulation behavior.
+Stage 14 owns system composition and the interfaces between components.
+
 ## Candidate report gate
 
 Before editing, inspect and state the active critical path. Acquire and seal a
