@@ -7,15 +7,15 @@ import offline
 from trial_update import check_prefix
 
 
-def expected_trial(prefix, area, candidate, loader):
-    check_prefix(prefix, offline.CONTROL)
+def expected_trial(prefix, area, candidate, loader, *, sectors=121561088):
+    check_prefix(prefix, offline.CONTROL, sectors)
     offline.require(len(area) == 1 << 20 and prefix[8192:8192+len(area)] == area,
                     "loader backup differs from original prefix")
     offline.require(loader != offline.CONTROL and len(candidate) == 411977,
                     "expected a distinct trial image")
     # The final partial sector must retain the card's own tail bytes.
     trial = prefix[:8192] + candidate + prefix[8192+len(candidate):]
-    check_prefix(trial, loader)
+    check_prefix(trial, loader, sectors)
     return trial
 
 
@@ -32,7 +32,8 @@ def read(path, length):
 
 def check(args):
     prefix = read(args.prefix, 16 << 20)
-    trial = expected_trial(prefix, read(args.area, 1 << 20), read(args.image, 411977), args.loader)
+    trial = expected_trial(prefix, read(args.area, 1 << 20), read(args.image, 411977),
+                           args.loader, sectors=args.sectors)
     digest = check_capture(prefix, trial, read(args.capture, 16 << 20), args.state)
     # Compare the complete selected OS against the independently signed
     # inventory. Check that both the incoming and restored loader support it.
@@ -46,6 +47,8 @@ def check(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sectors", type=int, default=121561088,
+                        help="independently verified layout A card capacity in 512-byte sectors (default Card C)")
     parser.add_argument("state", choices=("original", "trial"))
     parser.add_argument("loader", choices=offline.LOADERS.keys() - {offline.CONTROL})
     for field in ("prefix", "area", "image", "capture", "flash", "data", "bundle", "public"):

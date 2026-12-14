@@ -454,6 +454,11 @@ python3 kernel/rocknix/provision/maintenance.py "$STATE" "$TRIAL_SHA256" \
   "$FLASH" "$DATA" "$CONTROL_BUNDLE" "$PUBLIC"
 ```
 
+For the 128 MiB layout A cards the default capacity is Card C's
+121561088 sectors. Supply `--sectors 123473920` for Card B after
+verifying the board, CID and capacity against the private inventory.
+Never infer this argument from the capture being checked.
+
 The helper requires an exact MBR, both loader pins, unchanged bytes
 outside the replacement including the final partial sector, an exact
 original backup and a selected OS eligible on both loaders. It checks

@@ -292,6 +292,14 @@ class Update(UpdateFixture):
         with patch.object(u, "CONTROL", control), patch.dict(u.LOADERS, {control: 1, new: 2}):
             trial = maintenance.expected_trial(prefix, area, image, new)
             self.assertEqual(trial[8192+len(image):], prefix[8192+len(image):])
+            sectors = 123473920
+            other = next(trial_update.tables(trial_update.geometry("A", sectors)))[1] + prefix[512:]
+            self.assertRaisesRegex(ValueError, "partition map", maintenance.expected_trial,
+                                   other, area, image, new)
+            self.assertRaisesRegex(ValueError, "partition map", maintenance.expected_trial,
+                                   prefix, area, image, new, sectors=sectors)
+            self.assertEqual(maintenance.expected_trial(other, area, image, new, sectors=sectors),
+                             other[:512] + trial[512:])
             self.assertRaisesRegex(ValueError, "backup", maintenance.expected_trial,
                                    prefix, area[:-1]+b"x", image, new)
             self.assertRaisesRegex(ValueError, "loader", maintenance.expected_trial,
