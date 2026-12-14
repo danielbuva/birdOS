@@ -321,6 +321,26 @@ ActiveEnterTimestampMonotonic=5760421"""
             output.side_effect = PermissionError
             self.assertIsNone(read())
 
+    def test_tf1_io_requires_two_distinct_complete_partitions(self):
+        device = {}
+        exec(BENCH["DEVICE_COLLECTOR"], device)
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = Path(tmp)
+            read = device["tf1_io"]
+            self.assertIsNone(read(proc))
+            (proc / "uptime").write_text("15.03 54.00\n")
+            p1 = "179 1 mmcblk0p1 10 2 300 40 5 6 70 8 9 10 11 12 13 14 15 16 17\n"
+            p2 = "179 2 mmcblk0p2 99 0 666 31 4 0 110 25 0 34 56\n"
+            stats = proc / "diskstats"
+            stats.write_text(p1.replace("mmcblk0p1", "private") + p2 + p1)
+            self.assertEqual(read(proc), dict(uptime_ms=15030,
+                p1=dict(reads=10, read_sectors=300, read_ms=40, writes=5, write_sectors=70, write_ms=8),
+                p2=dict(reads=99, read_sectors=666, read_ms=31, writes=4, write_sectors=110, write_ms=25)))
+            for bad in (p1, p2, p1+p2+p1, p1+p2.replace("666", "-1"),
+                        p1+p2.replace("mmcblk0p2", "mmcblk1p2"), p1+p2.split("666")[0]):
+                stats.write_text(bad)
+                self.assertIsNone(read(proc))
+
     def test_application_readiness_is_independent_of_launcher_and_storage(self):
         parse = BENCH["parse_boot"]
         self.assertEqual(parse(SAMPLE_LOG, CONTRACT)["metrics"],
@@ -1285,6 +1305,30 @@ class BootReferenceTests(unittest.TestCase):
             self.rows.append(dict(identity, kind="boot", valid=True, systemd_state="running",
                                   failed_units=[], failed_autostart_steps=[], boot_clock=clock,
                                   metrics=dict.fromkeys(BENCH["BOOT_GATES"], 200)))
+
+    def test_peak_context_preserves_boot_and_works_with_older_rows(self):
+        reference = dict(profile="test", conditions="test", **BENCH["boot_stats"](self.rows))
+        self.rows[1]["metrics"].update(usable=260, init_disk_check=90)
+        self.rows[2]["metrics"].update(storage_ready=880, init_disk_check=610)
+        counters = dict(reads=1, read_sectors=2, read_ms=3, writes=4, write_sectors=5, write_ms=6)
+        self.rows[2]["tf1_io"] = dict(uptime_ms=15120, p1=counters, p2=counters)
+        out = io.StringIO()
+        with redirect_stdout(out):
+            BENCH["compare_boots"](self.rows, reference)
+        menu, storage = out.getvalue().split("Peak ")[1:]
+        self.assertIn("counter_to_usable boot 1", menu)
+        self.assertIn("init_disk_check=90.00", menu)
+        self.assertNotIn("TF1 cumulative", menu)
+        self.assertIn("storage_ready boot 2", storage)
+        self.assertIn("init_disk_check=610.00", storage)
+        self.assertIn("TF1 cumulative at 15120 ms", storage)
+        self.assertIn("p1 read 1/2/3 write 4/5/6", storage)
+        self.rows[2]["metrics"]["usable"] = 280
+        out = io.StringIO()
+        with redirect_stdout(out):
+            BENCH["compare_boots"](self.rows, reference)
+        self.assertEqual(out.getvalue().count("Peak "), 1)
+        self.assertIn("Peak counter_to_usable, storage_ready boot 2", out.getvalue())
 
     def test_compare_split_files(self):
         with tempfile.TemporaryDirectory() as directory:

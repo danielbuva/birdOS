@@ -3741,6 +3741,11 @@ STORAGE and systemd startup, with apps at 9700 vs 7640. Preserve
 verification. Capture SD and loader stage evidence before attributing
 the delay. No physical cold measurement.
 
+Five more inline boots reached usable at 1646.20 ms median with no
+stall. At Linux +15 s, p1 read 9316 sectors in 166–171 requests
+(480–505 summed ms), FAT check 122.84–123.49 ms. On recurrence,
+compare counts and times on the same boot via `--compare`.
+
 **Inline and hwdb.** On the same B/B, a signed OS update for inline
 reproduced d87923d4. First fill reached apps at 5330 ms. Over 20 hits,
 hwdb took 635 vs 2485 ms, D-Bus was ready at 3205 vs 4829 and apps
@@ -3751,7 +3756,7 @@ Five signed return boots with both trees reached apps at 5290 and
 FAT check at 131 ms, matching the trial's check. Three missed both
 early lid flags on the original OS. Keep the startup fix below.
 
-47 distinct warm inline boots, all input-ready at usable, no failed
+52 distinct warm inline boots, all input-ready at usable, no failed
 units or autostart steps. On restored full, two GB sessions on one
 boot with volatile state reached the first KMS log in 1984 and
 1575 ms and returned to the same selection in 538 and 487 ms.

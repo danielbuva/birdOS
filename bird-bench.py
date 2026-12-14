@@ -321,6 +321,30 @@ def sd_milestones(log):
     return result if result == sorted(result) else None
 
 
+def tf1_io(proc):
+    # Linux diskstats are cumulative per partition. Keep them out of
+    # stage durations and never export unrelated devices or mount paths.
+    try:
+        uptime = (proc / "uptime").read_text().split()[0]
+        stats = {}
+        for line in (proc / "diskstats").read_text().splitlines():
+            fields = line.split()
+            if len(fields) < 3 or fields[2] not in ("mmcblk0p1", "mmcblk0p2"):
+                continue
+            part = fields[2][-2:]
+            counters = fields[3:14]
+            if part in stats or len(counters) < 11 or not all(n.isdecimal() for n in counters):
+                return None
+            stats[part] = dict(reads=int(counters[0]), read_sectors=int(counters[2]),
+                               read_ms=int(counters[3]), writes=int(counters[4]),
+                               write_sectors=int(counters[6]), write_ms=int(counters[7]))
+        if len(stats) == 2 and re.fullmatch(r"\d+\.\d{2}", uptime):
+            return dict(uptime_ms=int(uptime.replace(".", "")) * 10, **stats)
+    except (IndexError, OSError, ValueError):
+        pass
+    return None
+
+
 def diagnostic_request(root=Path("/storage/bird-data/Bird")):
     # Mirror capture-requested-diagnostics.sh precedence. This is a snapshot
     # of the marker at collection time, not proof that a capture succeeded.
@@ -363,6 +387,8 @@ def collect(proc):
                 break
             time.sleep(min(remaining, 1))
     sample = read_memory(proc) if KIND == "mem" else {}
+    if KIND == "boot":
+        io = tf1_io(proc)
     identity = boot_identity(proc, boot_id)
     try:
         log = Path(LOG_PATH).read_bytes().decode("utf-8", errors="replace")
@@ -398,6 +424,8 @@ def collect(proc):
             sample["failed_autostart_steps"] = None
         kernel_log = read_dmesg()
         sample["sd_milestones_us"] = sd_milestones(kernel_log)
+        if io and sample["sd_milestones_us"]:
+            sample["tf1_io"] = io
         sample["init_steps_ms"] = init_steps(kernel_log)
         sample["init_steps_ms"].update(init_boundaries(kernel_log, sample["init_steps_ms"]))
         if "check_disks" in sample["init_steps_ms"]:
@@ -1179,6 +1207,25 @@ def compare_boots(rows, reference):
             flags.append("spike")
         print(f"  {key} median {base['median']:.2f} -> {now['median']:.2f} ({delta:+.2f}) "
               f"max {base['max']:.2f} -> {now['max']:.2f} {' '.join(flags)}".rstrip())
+    # A previous extreme can mask recurrence in max-vs-max comparisons.
+    # Trace actual boots instead of combining unrelated stage maxima.
+    peaks = {}
+    for gate in ("counter_to_usable", "storage_ready"):
+        row = max(rows, key=lambda r: r["metrics"][gate])
+        peaks.setdefault(row["boot_id"], (row, []))[1].append(gate)
+    for row, gates in peaks.values():
+        metrics = row["metrics"]
+        stages = ("counter_minus_boottime", "usable", "counter_to_usable", "sd_partitions",
+                  "init_disk_check", "storage_ready", "application_ready")
+        print(f"  Peak {', '.join(gates)} boot {row['boot_id']} [ms] " +
+              " ".join(f"{key}={metrics[key]:.2f}" for key in stages if key in metrics))
+        io = row.get("tf1_io")
+        if io:
+            print(f"    TF1 cumulative at {io['uptime_ms']} ms (requests / sectors / summed request ms)")
+            for part in ("p1", "p2"):
+                stats = io[part]
+                print(f"    {part} read {stats['reads']}/{stats['read_sectors']}/{stats['read_ms']} "
+                      f"write {stats['writes']}/{stats['write_sectors']}/{stats['write_ms']}")
 
 
 def run_collection(args, reference=None):

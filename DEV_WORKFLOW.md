@@ -490,6 +490,13 @@ storage and application milestones alongside it. The USB collector reads
 out-of-order events suppress SD statistics for the entire series. Keep
 different cards in separate series.
 
+For a long warm boot, `--compare` groups the slowest counter-to-menu
+and storage observations by boot ID. Each includes its own FAT check
+and, when available, `tf1_io` from Linux `/proc/diskstats` after settle.
+Compare the same layout, uptime and workload. Partition counters cover
+all Linux I/O through the snapshot, including SSH startup. Request times
+can overlap. They cannot isolate fsck or measure firmware reads.
+
 Boot samples also record `failed_autostart_steps` from the current
 `/var/log/boot.log`. The report prints those failures and failed systemd
 units alongside the timings. Check both before accepting a run. These
