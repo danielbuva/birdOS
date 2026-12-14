@@ -1329,6 +1329,34 @@ class BootReferenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 report(self.rows[:-1]+[dict(row, **{attr: value})])
 
+    def test_stage_limits_use_the_same_boot_and_exclude_selector(self):
+        def cells(xs):
+            return "".join(f"{n:016x}" for n in xs)
+        for i, r in enumerate(self.rows):
+            r["sysboot_sizes"] = [318, 10209151, 445154, 49090]
+            r["boot_clock"]["cntfrq_hz"] = 24000000
+            points = [300, 400, 450, 510, 540, 1090, 1150, 1168, 0, 1170, 1400, 1410, 1600]
+            # 450 ms kernel, 25 ms initramfs and 5 ms DTB. One boot has
+            # a faster read but a shorter decode than the other four.
+            detail = [460*24000, 480*24000, (1200 + (100 if i == 2 else 0))*24000]
+            for start, ms, size in ((511, 20, 512), (550, 440 if i == 2 else 450, 10209280),
+                                    (1092, 25, 445440), (1155, 5, 49152)):
+                detail.extend([start*24000, ms*24000, size, 1])
+            r["uboot_ticks"] = {"bird,boot-ticks": cells([24000000]+[x*24000 for x in points]),
+                                "bird,boot-file-bytes": cells(r["sysboot_sizes"]+[0]),
+                                "bird,boot-detail": cells(detail)}
+        report = BENCH["stage_report"]
+        out = io.StringIO()
+        with redirect_stdout(out):
+            report(self.rows)
+        self.assertRegex(out.getvalue(), r"payload_mmc +480.000 ")
+        self.assertRegex(out.getvalue(), r"overlap_ceiling +200.000 \[100.000, 200.000\]")
+        self.assertRegex(out.getvalue(), r"aux_overlap_ceiling +30.000 ")
+        self.assertRegex(out.getvalue(), r"gap_to_25_MB_s +51.845 ")
+        self.rows[-1]["uboot_ticks"].pop("bird,boot-detail")
+        with self.assertRaisesRegex(ValueError, "mixed detail"):
+            report(self.rows)
+
     def test_nested_mmc_intervals(self):
         parse = BENCH["parse_uboot_detail"]
         stages = dict(uboot_init_r=10, uboot_main_loop=60, uboot_booti=340,

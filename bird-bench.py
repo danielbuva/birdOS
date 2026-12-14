@@ -1188,7 +1188,7 @@ def boot_stats(rows):
     return dict(build, boots=len(rows), milliseconds=stats)
 
 
-def parse_uboot_detail(raw, stages):
+def parse_uboot_detail(raw, stages, *, frequency=24_000_000):
     """Optional inline diagnostic. Nested costs must stay inside their own parent."""
     detail = raw.get("bird,boot-detail")
     if detail is None:
@@ -1196,22 +1196,26 @@ def parse_uboot_detail(raw, stages):
     if not isinstance(detail, str) or not re.fullmatch("[0-9a-fA-F]{304}", detail):
         raise ValueError("invalid boot-detail property")
     begin, end, decode, *files = struct.unpack(">19Q", bytes.fromhex(detail))
-    # stage_report already matched 24 MHz, file count, order and byte lengths.
-    if not (stages["uboot_init_r"] <= begin/24000 <= end/24000 <= stages["uboot_main_loop"]
-            and stages["uboot_booti"] <= decode/24000 < stages["uboot_decompressed"]):
+    # The physical report checks for 24 MHz. The diskless recorder test uses
+    # the guest's own CNTFRQ so it can check the exact exported cells.
+    if not 0 < frequency <= 0xffffffff:
+        raise ValueError("invalid detail frequency")
+    scale = frequency / 1000
+    if not (stages["uboot_init_r"] <= begin/scale <= end/scale <= stages["uboot_main_loop"]
+            and stages["uboot_booti"] <= decode/scale < stages["uboot_decompressed"]):
         raise ValueError("detail spans outside init or decode")
-    result = dict(initr_mmc=(end-begin)/24000,
-                  image_decomp=stages["uboot_decompressed"]-decode/24000)
+    result = dict(initr_mmc=(end-begin)/scale,
+                  image_decomp=stages["uboot_decompressed"]-decode/scale)
     previous = stages["uboot_main_loop"]
     for i, name in enumerate(("selector", "kernel", "initramfs", "dtb")):
         start, ticks, size, calls = files[i*4:i*4+4]
         finish = stages[f"uboot_file{i}"]
-        if not (previous <= start/24000 <= finish and
-                0 <= ticks <= round(finish*24000)-start and
+        if not (previous <= start/scale <= finish and
+                0 <= ticks <= round(finish*scale)-start and
                 size % 512 == 0 and calls <= size//512 and
                 bool(calls) == bool(ticks) == bool(size)):
             raise ValueError(f"inconsistent {name} read counters")
-        result.update({name+"_getfile": finish-start/24000, name+"_mmc": ticks/24000,
+        result.update({name+"_getfile": finish-start/scale, name+"_mmc": ticks/scale,
                        name+"_bytes": size, name+"_commands": calls})
         previous = finish
     return result
@@ -1274,10 +1278,28 @@ def stage_report(rows):
             values = [d[name] for d in details]
             print(f"  {name:22} {statistics.median(values):8.3f} "
                   f"[{min(values):.3f}, {max(values):.3f}] {values[peak]:.3f}")
-        hidden = [min(d["image_decomp"], sum(d[n+"_mmc"] for n in ("kernel", "initramfs", "dtb")))
-                  for d in details]
-        print(f"  Ideal read/decode overlap ceiling {statistics.median(hidden):.3f} ms "
-              "before fill, drain, polling and contention")
+        # Per-boot comparisons only. Summing marginal medians can overstate
+        # both the savings and the time eligible for overlap.
+        files = ("kernel", "initramfs", "dtb")
+        limits = []
+        for d in details:
+            reads = sum(d[n+"_mmc"] for n in files)
+            volume = sum(d[n+"_bytes"] for n in files)
+            limits.append(dict(
+                payload_mmc=reads,
+                getfile_outside_mmc=sum(d[n+"_getfile"] for n in files)-reads,
+                overlap_ceiling=min(d["image_decomp"], reads),
+                aux_overlap_ceiling=min(d["image_decomp"], d["initramfs_mmc"]+d["dtb_mmc"]),
+                gap_to_25_MB_s=reads-volume/25000))
+        print("  Payload intervals and conditional ceilings in ms, before contention or setup")
+        for name in limits[0]:
+            values = [v[name] for v in limits]
+            if name == "gap_to_25_MB_s" and (min(values) < 0 or
+                    any(d["kernel_bytes"] == 0 for d in details)):
+                print("  Check SD mode and read accounting before estimating throughput gains")
+                continue
+            print(f"  {name:22} {statistics.median(values):8.3f} "
+                  f"[{min(values):.3f}, {max(values):.3f}] {values[peak]:.3f}")
     return budgets
 
 
