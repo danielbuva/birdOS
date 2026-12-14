@@ -104,9 +104,16 @@ int main(int argc, char **argv)
         fputs("core-probe CORE [ROM write|read|time|reset STATE]\n", stderr);
         return 2;
     }
+#ifdef BIRD_DIRECT_CORE
+    /* Same callbacks and workload, fixed implementation at final link.
+     * Never pretend to test a path which this binary cannot load. */
+    CHECK(!strcmp(argv[1], "direct"));
+#define LOAD(fn) __typeof__(&retro_##fn) fn = retro_##fn
+#else
     void *lib = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!lib) { fprintf(stderr, "%s\n", dlerror()); return 1; }
 #define LOAD(fn) __typeof__(&retro_##fn) fn = dlsym(lib, "retro_" #fn); CHECK(fn)
+#endif
     LOAD(api_version); LOAD(get_system_info); LOAD(set_environment);
     LOAD(init); LOAD(deinit); LOAD(set_video_refresh); LOAD(set_audio_sample);
     LOAD(set_audio_sample_batch); LOAD(set_input_poll); LOAD(set_input_state);

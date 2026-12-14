@@ -61,6 +61,12 @@
     "scope": "H700 GCC 15.2, C/C isolated GB root only, no installed performance decision",
     "evidence": "ef92310"
   },
+  "gambatte-direct-probe": {
+    "sha256": "3128371aa726e6d234c9c5fa122e1ca5dc43522dcca52906031092bdbd2ae523",
+    "recipe": "2ba7e29 Gambatte PIC objects plus BIRD_DIRECT_CORE, GCC 14.4, RELR, stripped per tools/a53/README.md",
+    "scope": "C/C RAM probe only. Keep shared packs and default linker flags.",
+    "evidence": "tools/a53/README.md#direct-linkage-control"
+  },
   "gambatte-source": {
     "sha256": "3fb00ad36973ce8b960bb28b7492bddc524457a80e2fd4bbe0d41b3fcd346d4a",
     "recipe": "tools/system/build.sh cores gambatte",

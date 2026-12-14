@@ -384,6 +384,46 @@ and include callbacks, after loading the reference state. Endpoint clocks
 do not prove fixed frequency. Peak RSS includes the whole process. Use
 the full frontend for frame pacing, battery and interaction acceptance.
 
+#### Direct linkage control
+
+A shared object lets one frontend run selectable packs. To isolate the
+price of that choice use the same probe and core objects for both arms.
+For Gambatte at 2ba7e29 keep the A53 PIC objects from the core Makefile.
+Build a second shared object with `-Wl,-z,pack-relative-relocs` added at
+link only. Check BIND_NOW, RELR and GLIBC_ABI_DT_RELR before running
+against the source glibc 2.41. In the matching SDK with the core source
+under src, the core's libretro.h on the include path and a clean tree, run
+
+```sh
+aarch64-linux-gcc -I. -O2 -mcpu=cortex-a53 -DBIRD_DIRECT_CORE -c core-probe.c -o probe.o
+aarch64-linux-g++ -o direct -Wl,-z,pack-relative-relocs probe.o $(find src -name '*.o' | sort) -lm -lpthread
+aarch64-linux-objdump -d --disassemble=main direct
+aarch64-linux-strip direct
+```
+
+Use `/direct direct` in place of `/core-probe /source.so` in a fresh
+process for each case. The direct binary rejects library paths. Inspect
+for direct branches to retro_run, retro_load_game and retro_unserialize.
+Include process startup to count loader work done before main.
+
+C/C, CPU0 480 MHz endpoints, RAM root, blank 4. All six orders twice for
+metadata, once for 240 unpaced calls after restore. Medians [range] in ms.
+
+| Gambatte | Process to exit, n=12 | 240 calls, n=6 |
+| --- | --- | --- |
+| Shared | 40.145 [39.953–44.145] | 588.710 [588.601–590.726] |
+| Shared RELR | 40.794 [40.539–41.232] | 588.513 [588.167–591.778] |
+| Direct RELR | 37.002 [36.481–37.564] | 587.517 [586.908–592.518] |
+
+Direct branches survived linking. All nine 26,858-byte state exchanges
+matched by audio and video, as did each separate reset and continuous
+group. This measures a minimal consumer. Retain loadable packs pending
+a paced frontend and whole-session comparison. RELR alone cut the GB
+library from 4,641,208 to 3,682,816 bytes but slowed the median. At n=8
+per arm ABBA BAAB twice, metadata changed 137.27 → 127.23 ms for FBNeo,
+96.98 → 98.96 for MAME 2003 Plus, 41.68 → 37.75 for Stella and
+52.67 → 50.29 for Genesis Plus GX. No global linker flag change.
+
 ### Isolated reading engines
 
 Run `python3 -B tools/a53/tune.py reader --trace reader.jsonl` on complete
