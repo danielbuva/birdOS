@@ -1,4 +1,4 @@
-# Fixed-device kernel trim (Stage 12, L1a)
+# Fixed-device kernel trim (L1a)
 
 U-Boot reads the LZ4 kernel from the card at about 21.8 MB/s, so every
 megabyte of compressed kernel costs about 46 ms before Linux starts. The
@@ -225,7 +225,7 @@ and measures cold lookups of the SYSTEM, storage and library paths.
 The test reads back file contents through the original and bound paths.
 With 4, 32, 128 and 256 KiB clusters, 56, 448, 1,792 and 1,792 loop
 reads fell to 7, 7, 14 and 14. Sector totals stayed identical. These are
-request counts on a merge-capable loop queue. Use the [device timings](../../../ROADMAP.md#1213-current-latency-priorities)
+request counts on a merge-capable loop queue. Use the [device timings](../../../docs/history/ROADMAP_2026-12.md#1213-current-latency-priorities)
 for latency.
 
 ## Panel orientation before registration
@@ -277,7 +277,7 @@ Repair through the canonical workflow if verification fails.
 Check USB network and card mode, controls, games, audio, brightness,
 suspend and lid, charging, shutdown, Wi-Fi, Bluetooth and USB host.
 Compare at least 20 boots per build using `bird-bench.py boot -n 20`.
-See [Stage 12](../../../ROADMAP.md#stage-12--fastest-os-program-defined-2026-12-11)
+See [Stage 12](../../../docs/history/ROADMAP_2026-12.md#stage-12--fastest-os-program-defined-2026-12-11)
 for the launch and return matrix, prior screening and physical gate.
 
 ## Boot initcall profile (2026-12-11)
@@ -291,7 +291,7 @@ jitter entropy RNG and the default DRBG to modules: `jent_mod_init` was the
 slowest initcall at 69 ms and was built in only through ECDH and echainiv.
 The consolidated Tier 1 build boots with these drivers as modules, the
 fixed UART type and two preallocated loops. The combined device result is
-in ROADMAP Stage 12.9.
+in historical roadmap §12.9.
 
 The UART cost is found: the H700's DesignWare UARTs have no Component
 Parameter Register, so the port type is not fixed and serial8250 autoconfig
@@ -324,7 +324,7 @@ profile cannot establish readiness after a power cycle or a card swap.
 
 Host experiment only. The two output hashes match independent `fdtput`
 outputs. Neither is an authorized release DTB. Do not replace files in a
-verified release. See ROADMAP Stage 12.10 for the physical gate.
+verified release. See historical roadmap §12.10 for the physical gate.
 
 ## Smaller embedded initramfs
 
@@ -365,7 +365,7 @@ guest because it could not load `libm.so.6`. The hook now supplies
 larger BusyBox in SYSTEM. Release `081305` booted the same lean kernel
 on the handheld with the repaired hook. Three warm boots reached
 storage in 1786–1789 ms from Linux and all three published application
-readiness. See [Stage 12.13](../../../ROADMAP.md#1213-current-latency-priorities).
+readiness. See [Stage 12.13](../../../docs/history/ROADMAP_2026-12.md#1213-current-latency-priorities).
 
 ### Compressed embedded archive
 
@@ -438,7 +438,7 @@ Two clean builds reproduced the 10,209,151-byte frame (573 bytes
 smaller). Module ABI, modules, DTB, embedded archive and SYSTEM matched
 the control. Both linked decoders produced the exact Image in QEMU
 (382,165,520 direct and 48,399,728 inline guest instructions).
-The [device comparison](../../../ROADMAP.md#1213-current-latency-priorities)
+The [device comparison](../../../docs/history/ROADMAP_2026-12.md#1213-current-latency-priorities)
 found a faster interactive menu and later storage readiness. Keep
 the storage and physical checks open.
 

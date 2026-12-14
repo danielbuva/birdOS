@@ -1,10 +1,12 @@
+> Historical snapshot. Use the [active roadmap](../../ROADMAP.md) for current policy.
+
 # RG34XX-SP boot-process audit
 
 **Status:** this is the historical muOS/static-PID-1 boot audit. Its captures
 remain timing and hardware evidence, but its startup graph is not the active
-stock-root v6.23 implementation. See [`ACTIVE_PATH.md`](ACTIVE_PATH.md) for the
+stock-root v6.23 implementation. See [`ACTIVE_PATH.md`](../../ACTIVE_PATH.md) for the
 current sequence and
-[`docs/history/PROJECT_CHRONOLOGY.md`](docs/history/PROJECT_CHRONOLOGY.md) for
+[`docs/history/PROJECT_CHRONOLOGY.md`](../../docs/history/PROJECT_CHRONOLOGY.md) for
 the version timeline.
 
 This audit uses cold boot `723d4474-e6c2-4936-bd71-b123d5d97f0c`, after the

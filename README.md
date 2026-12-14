@@ -1,51 +1,17 @@
 # birdOS
 
-birdOS is a fixed-purpose operating system for the Anbernic RG34XX-SP. This
-repository contains its launcher, fixed-device integration, reproducible build
-inputs and the engineering record that began with muOS 2601.1. The accepted
-hardware baseline is **stock-root v6.23**: it retains the exact ROCKNIX
-20260701 DDR4 compatibility base and replaces its frontend and selected generic
-policy with birdOS. Its 2026-07-26 physical gate and host fault-injection suite
-established the historical stock-root baseline. The current accepted binding is
-clean source `557eb377fdc3b881fb8bf6221879875d834eac6c`, immutable release
-`v6.23-20260831-011812`, and canonical deploy-manifest digest
-`0083e85cfb803d72a79cb94e51265a38cf7d8fdc29c780303f47baf849de3fcb`.
-Its returned broad hardware screen passed. The canonical boot recorded a
-522 ms usable frame, 518 ms input readiness and 2,653 ms asynchronous storage
-readiness. The directly preceding Stage 11 canonical boot recorded
-672/660/2,824 ms. The broad application, media, controls, networking, storage,
-suspend/resume and shutdown screen passed, PortMaster established a working
-Wi-Fi connection, and no storage-watchdog or release-verification failure
-remained.
+birdOS is a Linux system for the Anbernic RG34XX-SP. It combines a custom
+launcher and device integration with a ROCKNIX compatibility base. We are
+progressively taking ownership of the system build and application paths.
 
-Stage 10 is complete. Stage 11 was an opportunistic extension created after
-the original numbered roadmap: returned traces exposed a roughly 510 ms generic
-RAID6 PQ benchmark even though this fixed RG34XX-SP always selected `neonx8`.
-The accepted kernel skips only that benchmark while retaining RAID6 PQ, Btrfs,
-the selected NEON implementation and the complete fixed-device behavior. Stage
-11 is complete in the canonical release above. The next accepted change
-defers the fixed Wi-Fi SDIO
-power sequence from blocking MMC prescan to its queued rescan. Its exact kernel
-and paired U-Boot are accepted in the canonical release above; the returned
-sample improved usable frame by 150 ms while preserving functional Wi-Fi.
-Stage 12 starts with the USB measurement harness and current-release baselines.
-See [the Stage 12 plan](ROADMAP.md#stage-12--fastest-os-program-defined-2026-12-11)
-and [the USB development workflow](DEV_WORKFLOW.md#over-usb).
+Start with the [active roadmap](ROADMAP.md). Its eight stages apply across
+boot, navigation, games, music, video, reading, suspend and updates. Optimize
+latency everywhere first, then memory, battery consumption and storage.
+Keep important user choices available through the [configurator](configurator/README.md).
 
-Why before: ROCKNIX's retained fake-suspend provider owns
-the accepted audio, input, governor, core-parking and LED transaction, while
-birdOS restores the fixed panel and records only rare edges. Why change: no
-suspend behavior is changed now because one canonical boot
-persisted suspend and resume dispatch but rebooted before resume completion or
-an orderly shutdown; the next boot completed three power/lid cycles normally,
-and no reset cause survived. This intermittent nonblocking issue is deferred to
-a focused provider/PMIC diagnostic cycle rather than changing accepted behavior
-during Stage 10.
-
-The governing priority is: boot latency, interaction latency, battery
-efficiency, memory efficiency, then exact user features. Generality is a cost,
-not a feature. Every persistent process, wake-up, probe, parser and loaded byte
-must serve this one device and this one experience.
+See [accepted hardware evidence](ACTIVE_PATH.md), the [development workflow](DEV_WORKFLOW.md)
+and the [engineering history](docs/history/README.md). Historical results
+and lab candidates do not establish the current device configuration.
 
 ## Start here
 

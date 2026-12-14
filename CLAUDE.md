@@ -3,9 +3,31 @@
 birdOS is a latency-first OS for exactly one device, the Anbernic RG34XX-SP,
 built on ROCKNIX. `AGENTS.md` is a symlink to this file.
 
-Start a session with `git pull`, then skim `ROADMAP.md` (Stage 12),
-`DEV_WORKFLOW.md` and `git log -30`. Several sessions push to main at once, so
-pull/rebase often.
+Start with `git pull`, the active `ROADMAP.md`, relevant `DEV_WORKFLOW.md`
+sections and `git log -30`. Pull before pushing. Multiple sessions share main.
+Use historical records only for the evidence needed by the current task.
+For local notes start with `~/Documents/dani's obsidian/birdOS/birdOS roadmap.md`.
+
+## Planning work
+
+Use the eight stages in [the roadmap](ROADMAP.md#engineering-stages) for
+every workstream. Start with system cohesion and ownership, then descend
+as far as the evidence warrants. Revisit earlier assumptions when useful.
+Boot remains active alongside gameplay, media, reading, power and updates.
+Follow the same order across boot and apps. Start with (1) system cohesion
+and integration, then (2) minimal composition, (3) execution and lifecycle,
+(4) hardware utilization, (5) algorithms and data structures, (6) memory
+and data movement, (7) compilation and binary layout, (8) microarchitecture.
+Stages describe the depth of a change. Performance priorities rank outcomes.
+
+Before removing anything, identify affected RG34XX-SP users, including
+accessory, accessibility, offline and recovery use. Personal preference
+and absence in a trace are insufficient evidence. Keep uncertain cases.
+For substantial optional capabilities such as HDMI or core profiles, use
+the GitHub Pages configurator with presets and reversible choices. Group
+related settings, retain everyday controls on device and keep implementation
+details out of the picker. Preserve existing selections, saves and settings.
+See [feature policy](ROADMAP.md#feature-policy) before changing defaults.
 
 Keep one visible checkout. Use the existing main checkout for serial work.
 For parallel edits on this Mac use `~/.codex/worktrees/<name>/birdOS`.
@@ -20,7 +42,7 @@ For boot optimization, if available, open the local Obsidian index at
 relevant phase and dependencies. After a measured decision, update that
 note in place with conditions, delta, disposition, evidence commit and
 when to revisit. Include useful regressions. Keep raw runs out of the vault.
-Use Git and Stage 12 for evidence and `kernel/uboot-fast/boot-baseline.json`
+Use the roadmap evidence links and `kernel/uboot-fast/boot-baseline.json`
 for matched comparisons. Timing flags prompt investigation. Never accept
 or reject a change solely on a flag or its absence.
 
@@ -70,9 +92,10 @@ execution. See the project-wide policy in `ROADMAP.md`.
 
 ## House rules
 
-- Priorities, in strict order: latency (boot, shutdown, game launch, exit to
-  menu), then memory, then battery. Memory and battery work must never cost
-  latency.
+- Optimize in strict order. First reduce latency everywhere, then memory
+  usage, then battery consumption, then storage usage. Never pay a
+  higher-priority cost for a lower-priority gain. Preserve behavior and
+  recovery throughout.
 - Solo prototype: commit and push straight to `main` in small commits. No PRs.
 - Work autonomously and batch anything that needs dani to the end. For sudo
   on the Mac, open Terminal with the command already running (osascript) so

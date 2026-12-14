@@ -512,14 +512,14 @@ diagnostics do not change which early milestones were measured.
 Each file must describe one build and one scenario.
 Samples carry the installed manifest digest where available, so two
 `dev-current` builds cannot be mistaken for one series. Boot summaries also
-require unique boot IDs. Apply the [Stage 12 gate](ROADMAP.md#stage-12--fastest-os-program-defined-2026-12-11)
+require unique boot IDs. Apply the [promotion gate](ROADMAP.md#promotion-and-evidence)
 before using the data to advance a candidate.
 
 Use `./bird-bench.py boot-clock` to capture the ARM counter frequency and
 bracket a `CLOCK_BOOTTIME` read with counter samples. The JSON includes the
 boot ID and release identity so warm and cold observations can be matched
 with independent power-on evidence. This is a check of the clock relationship.
-Reset origin remains unverified until the independent comparison in Stage 12.
+Reset origin remains unverified until the independent physical comparison.
 Add `--clock` to `boot` or `boot-sample` to do this after collection on
 each boot. The probe must match the boot ID, release ID, manifest and
 kernel. The report uses the midpoint of the captured bounds (maximum
@@ -812,7 +812,7 @@ Use the complete production workflow for changes involving:
   KOReader/imported provider bytes;
 - pinned external-input or toolchain identity;
 - deployment, archive, retirement, or complete-release schema behavior;
-- adding or removing a deployed manifest path, including the Stage 12
+- adding or removing a deployed manifest path, including the
   `bird/bird-hwdb.sh` helper;
 - changing the external-input record set;
 - any source path the development classifier cannot safely map.

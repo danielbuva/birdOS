@@ -40,7 +40,7 @@ requires a new screen even when only the implementation details changed.
 
 ## Before connecting
 
-Read the local device-lab README and Stage 12. Reserve B/B with other sessions.
+Read the local device-lab README and [active roadmap](../../ROADMAP.md). Reserve B/B with other sessions.
 Only this enrolled board and card are supported. Check the saved 70% limit,
 USB power, lid, idle, verified cache and release. Use the lab's late suspend
 guard procedure after reboot series on this OS. Never substitute a lab for

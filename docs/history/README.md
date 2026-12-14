@@ -5,6 +5,13 @@ they explain why the active fixed-device architecture exists. They are evidence,
 not supported deployment alternatives. The authoritative current path is
 [`ACTIVE_PATH.md`](../../ACTIVE_PATH.md).
 
+## December 2026 cutover
+
+The [numbered roadmap](ROADMAP_2026-12.md), [acceptance record](ACCEPTANCE.md),
+[device trials](DEVICE_PROFILE.md) and [ROCKNIX audit](ROCKNIX_AUDIT.md) preserve earlier trials, priorities
+and deployment history. Their numbering is historical. Use the
+[active roadmap](../../ROADMAP.md) for current stages and priorities.
+
 ## Major historical branches
 
 - [`PROJECT_CHRONOLOGY.md`](PROJECT_CHRONOLOGY.md) preserves the project-wide
@@ -21,7 +28,7 @@ not supported deployment alternatives. The authoritative current path is
 - [`POWER_BUTTON_DEFERRED.md`](POWER_BUTTON_DEFERRED.md) preserves the vendor
   PMIC-threshold and U-Boot LED proof; it does not describe the active ROCKNIX
   boot chain.
-- [`BOOT_PROCESS_AUDIT.md`](../../BOOT_PROCESS_AUDIT.md) is the measured
+- [`BOOT_PROCESS_AUDIT.md`](BOOT_PROCESS_AUDIT.md) is the measured
   muOS/static-PID-1 boot graph that preceded the active ROCKNIX stock-root path.
 - [`launcher/README.md`](../../launcher/README.md) records the launcher proofs,
   muOS handoffs, catalogue experiments and transition to the persistent

@@ -12,6 +12,19 @@ records this unit's configuration for reuse. Automating first setup for
 downloaded images still needs work. SD card power-up and identity checks
 remain live even with the [SD-only slot candidate](../kernel/rocknix/trim/README.md#sd-only-boot-slot-experiment).
 
+## Which choices belong here
+
+Follow the [feature policy](../ROADMAP.md#feature-policy). Use presets
+and a few recognizable capabilities. HDMI is an existing untested option.
+A core or settings profile that changes compatibility or behavior is a
+candidate for a grouped choice. Keep individual tuning flags and routine
+in-game preferences out of the picker. A maintainer's personal preset
+must never define what other RG34XX-SP owners can install.
+
+Before offering an option, test inclusion, omission, dependency resolution,
+upgrade and re-enabling with existing settings and saves. Removing software
+must leave user data intact. Label unverified support accurately.
+
 ## Files
 
 | File | Role |

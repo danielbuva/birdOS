@@ -1,4 +1,4 @@
-# Fast-handoff U-Boot (Stage 12, L1a)
+# Fast-handoff U-Boot (L1a)
 
 ## Layout A development baseline and isolated limits
 
@@ -1026,7 +1026,7 @@ Restore the saved area including the original record after the trial.
 
 ## Closed-lid checks on the live-probe builds
 
-For the [warm screen on B](../../ROADMAP.md#layout-a-bootloader-readiness-2026-12-12)
+For the [warm screen on B](../../docs/history/ROADMAP_2026-12.md#layout-a-bootloader-readiness-2026-12-12)
 the 62 MiB one-copy build isolated the limit change, direct omitted
 the final copy, and inline changed only decoder copy generation from
 direct. The original OS and kernel were selected for all speed tests.

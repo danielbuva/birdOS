@@ -1,4 +1,4 @@
-# Boot to game · Stage 14 handoff
+# Boot to game · system integration handoff
 
 14 December 2026. Engineering evidence only. No release, installation,
 public artifact, loader selection or change to signed update policy.
@@ -235,7 +235,7 @@ reproduce that restart. No destructive testing.
 
 ## Next session
 
-1. Start Stage 14 with the control. Match the live signed manifest to
+1. Start at [Stage 1](../ROADMAP.md#engineering-stages) with the control. Match the live signed manifest to
    a declared source SDK and transitive runtime inventory. Replace
    extracted multimedia link inputs incrementally. Track loader, libc,
    firmware, GPU stack, assets, core info, profiles, plugins, permissions,
