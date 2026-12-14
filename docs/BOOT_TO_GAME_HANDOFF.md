@@ -500,3 +500,63 @@ The same compiled-pad A64 frontend, real udev, null video, ALSA null,
 3392 → 1936 and CPU 628.187 → 592.444 ms. Both arms opened zero profiles.
 The elapsed ranges overlap. Recheck matched read-only media, KMS, sound,
 non-English options and return before judging the user interaction.
+
+## Cartridge replay
+
+Use only private local content. C/C on USB, blank 4, CPU0 at 480 MHz at
+both endpoints, unprivileged child in a disposable RAM root, no firmware
+files, real saves, user profile or UI. The [replay gate](../tools/a53/README.md#core-compatibility-and-unpaced-execution)
+compares both resets, both continuous writers and all four fresh reader
+and writer combinations within each cartridge. Six timed samples per arm,
+three ABBA groups, 240 calls after restoring the same state, callbacks
+without hashes. Times in ms median [range], peak process RSS in KiB.
+The four comparisons use the original and generated option tables from
+the same pinned cores. Unpaced intro sequences cannot establish sustained
+speed, real-time sound, display response or whole-game compatibility.
+
+| Provider | Original | Generated | Peak RSS medians |
+| --- | --- | --- | --- |
+| Gambatte GB | 588.606 [588.444–588.978] | 589.455 [589.062–592.094] | 9020 → 9020 |
+| Gambatte GBC | 651.563 [650.811–654.994] | 651.802 [651.148–654.197] | 10104 → 9072 |
+| Nestopia NES | 2286.744 [2284.921–2351.529] | 2286.124 [2282.833–2292.787] | 17528 → 14538 |
+| Beetle PCE Fast | 1144.391 [1143.873–1145.207] | 1140.999 [1140.186–1144.595] | 9582 → 9056 |
+
+All four passed within each group. Only NES matched continuous execution
+after a fresh reload in both audio and video. GB differed in both, PCE
+and GBC in audio. Both builds reproduced each difference. Keep snapshot
+fidelity open. First GB times separated. Repeating BAAB ABBA three
+times gave 588.794 [588.175–653.397] → 588.676 [588.540–589.273], 12
+each. The high control needs scheduler and frequency traces. Both
+retro_run symbols were 2100 bytes and started at offset 0x340 within a
+4 KiB page. No consistent execution improvement established.
+
+Nestopia initially reported 5069 bytes after 120 frames and 5078 at
+reset. The probe rejected every cross-load before calling the core.
+Querying capacity on load in both processes fixed the control. Retain
+the exact-size check. Game-specific state edits are unnecessary.
+
+### Other replay controls
+
+One initial write, read and reset per case on C/C. These are software
+callback observations, separate from the three changed cores above.
+Restoration differed from reset. Compare 240 calls after a save with
+240 after a fresh load. A matching digest does not establish playability.
+
+| Content and provider | Fresh reload versus continuation |
+| --- | --- |
+| SNES Snes9x, Mega Drive PicoDrive, Master System Gearsystem | Both streams matched |
+| Mega Drive Genesis Plus GX, Neo Geo Pocket Color Beetle NGP | Video matched, audio differed |
+| GBA gpSP armhf, arcade FBNeo | Both streams matched |
+| GBA mGBA | Video matched, audio differed. Capacity 528448 before execution, 397888 after backup type selection. |
+| Arcade MAME 2003-Plus | Two restores after one frame. Both streams matched on one. Neither matched on the other, which reported missing external audio samples. |
+| DS DeSmuME armhf | A 16 MiB title matched both streams with one initial frame. A separate homebrew title failed during backup restoration. |
+
+MAME 2003-Plus logs during load. The small harness originally provided
+no logger. With that fixed, the legacy option reader still needed its
+sample rate. Supply the default from the core's registration. Keep the
+original negative result for automatic load at frame zero. The core
+explicitly declines it. Use the same one-frame prefix on a reset control.
+Do not infer support for automatic resume or disable the guard.
+DeSmuME also uses the logger. Its second title exceeded the original 35 s
+test CPU limit. A longer bounded run completed in interpreter mode with
+RAM-only backup. Neither observation measures normal device clocks.

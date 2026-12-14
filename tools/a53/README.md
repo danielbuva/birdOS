@@ -376,7 +376,23 @@ input pattern and no external BIOS. It rejects empty output, malformed
 traces, indistinguishable reset/reload, different same-build or cross-load
 output and missing ABBA timings. Compare 240 calls after reset, after 120
 calls and a new save, and after loading either save into a **fresh**
-process. Compare those three groups separately. Some frontend audio and
+process. Compare those three groups separately. Query capacity immediately
+after loading content in every process. Nestopia caches its first snapshot
+size. mGBA can shrink once the save type is known. Allocate the initial
+capacity with zeroed padding, preserve the exact byte count and never feed
+a mismatched size to the core. A difference in allocation alone does not
+prove restoration. Require different callback hashes from reset. Supply
+the frontend logger even for quiet runs. MAME 2003-Plus calls it on the
+first path message without checking availability.
+
+Use BIRD_CORE_DEFAULTS=1 to answer v0 option queries with the first
+value registered by the core. Keep copies because registration data
+can be freed immediately. Use BIRD_CORE_PRIME=1 for a separate manual
+restore experiment when frame zero is unsupported. This runs one frame
+on the reader and reset control before the measured calls. Apply flags
+equally to both arms and record them outside the trace. Never count a
+primed restore as automatic load. See the [cartridge tests](../../docs/BOOT_TO_GAME_HANDOFF.md#cartridge-replay).
+Some frontend audio and
 frame duplication history may be absent from snapshots. FNV-1a signatures
 of visible pixel data and stereo samples screen for divergence. They
 cannot prove accuracy or validate arbitrary states. Timings omit hashing

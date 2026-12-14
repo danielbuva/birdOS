@@ -4,6 +4,7 @@
 #include <dlfcn.h>
 #include <inttypes.h>
 #include <stdio.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/resource.h>
@@ -24,9 +25,71 @@ static uint64_t mix(uint64_t h, const void *buf, size_t len)
     return h;
 }
 
+// MAME 2003-Plus and DeSmuME call the frontend logger unconditionally.
+// Keep diagnostics off the machine-readable stdout and out of normal timing.
+static void core_log(enum retro_log_level level, const char *fmt, ...)
+{
+    if (level < RETRO_LOG_WARN) return;
+    va_list args;
+    va_start(args, fmt);
+    vfprintf(stderr, fmt, args);
+    va_end(args);
+}
+
+// Optional v0 negotiation. Registration storage may be freed on return.
+static bool provide_defaults;
+static struct retro_variable *defaults;
+
+static void clear_defaults(void)
+{
+    for (struct retro_variable *v = defaults; v && v->key; ++v) {
+        free((void *)v->key);
+        free((void *)v->value);
+    }
+    free(defaults);
+    defaults = NULL;
+}
+
+static bool register_defaults(const struct retro_variable *vars)
+{
+    if (!vars) return true;
+    size_t count = 0;
+    while (vars[count].key) ++count;
+    struct retro_variable *copy = calloc(count + 1, sizeof(*copy));
+    CHECK(copy);
+    for (size_t i = 0; i < count; ++i) {
+        const char *start = vars[i].value ? strstr(vars[i].value, "; ") : NULL;
+        CHECK(start);
+        start += 2;
+        copy[i].key = strdup(vars[i].key);
+        copy[i].value = strndup(start, strcspn(start, "|"));
+        CHECK(copy[i].key && copy[i].value);
+    }
+    clear_defaults();
+    defaults = copy;
+    return true;
+}
+
 static bool environment(unsigned command, void *data)
 {
     switch (command) {
+    case RETRO_ENVIRONMENT_SET_VARIABLES:
+        return provide_defaults && register_defaults(data);
+    case RETRO_ENVIRONMENT_GET_VARIABLE: {
+        if (!provide_defaults) return false;
+        struct retro_variable *query = data;
+        if (!query) return true;
+        query->value = NULL;
+        for (struct retro_variable *v = defaults; v && v->key; ++v)
+            if (query->key && !strcmp(query->key, v->key)) {
+                query->value = v->value;
+                return true;
+            }
+        return false;
+    }
+    case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
+        ((struct retro_log_callback *)data)->log = core_log;
+        return true;
     case RETRO_ENVIRONMENT_GET_CAN_DUPE:
         *(bool *)data = true;
         return true;
@@ -128,6 +191,8 @@ int main(int argc, char **argv)
                info.valid_extensions, info.need_fullpath, info.block_extract);
         return 0;
     }
+    const char *policy = getenv("BIRD_CORE_DEFAULTS");
+    provide_defaults = policy && !strcmp(policy, "1");
     set_environment(environment);
     set_video_refresh(refresh);
     set_audio_sample(sample);
@@ -138,12 +203,22 @@ int main(int argc, char **argv)
     struct retro_game_info game = {.path = argv[2]};
     if (!info.need_fullpath) game.data = read_file(game.path, &game.size);
     CHECK(load_game(&game));
-    // A reader starts at reset. Replaying the writer's first 120 frames
+    // A reader starts independently. Replaying the writer's first 120 frames
     // would allow a no-op unserialize to appear to work.
-    bool writing = !strcmp(argv[3], "write");
-    if (writing) for (frame = 0; frame < 120; ++frame) run();
+    // Establish capacity at the same point in both fresh processes.
+    // Nestopia caches the size of its first snapshot. A later first query
+    // can produce a different capacity even for the same core and ROM.
     size_t size = serialize_size();
     CHECK(size && size <= 64 * 1024 * 1024);
+    bool writing = !strcmp(argv[3], "write");
+    // Some cores explicitly reject frame-zero loads. Compare those
+    // readers against a reset control with the same one-frame prefix.
+    const char *prime = getenv("BIRD_CORE_PRIME");
+    if (writing) {
+        for (frame = 0; frame < 120; ++frame) run();
+    } else if (prime && !strcmp(prime, "1")) {
+        run();
+    }
     if (writing) {
         void *state = calloc(1, size);
         CHECK(state && serialize(state, size));
@@ -172,6 +247,7 @@ int main(int argc, char **argv)
         printf(",\"run_ns\":%" PRIu64 ",\"maxrss_kib\":%ld}\n", elapsed, usage.ru_maxrss);
     unload_game();
     deinit();
+    clear_defaults();
     free((void *)game.data);
     return 0;
 }

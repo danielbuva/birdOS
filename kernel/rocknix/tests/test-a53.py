@@ -180,6 +180,38 @@ class Journey(unittest.TestCase):
         with self.assertRaises(ValueError):
             report(rows[:-1])
 
+    def test_core_registration_lifetime(self):
+        source = (ROOT / "tools/a53/core-probe.c").read_text()
+        start = source.index("static struct retro_variable *defaults;")
+        body = source[start:source.index("static bool environment(", start)]
+        test = r"""
+#define _POSIX_C_SOURCE 200809L
+#include <assert.h>
+#include <stdbool.h>
+#include <string.h>
+#include <stdlib.h>
+#define CHECK assert
+struct retro_variable { const char *key, *value; };
+""" + body + r"""
+int main(void) {
+    char key[] = "rate", values[] = "Rate; 48000|44100";
+    struct retro_variable vars[] = {{key, values}, {"single", "Mode; first"}, {0}};
+    assert(register_defaults(vars));
+    key[0] = values[6] = 'x';
+    assert(!strcmp(defaults[0].key, "rate") && !strcmp(defaults[0].value, "48000"));
+    assert(!strcmp(defaults[1].value, "first") && !defaults[2].key);
+    assert(register_defaults(vars + 1));
+    assert(!strcmp(defaults[0].key, "single") && !defaults[1].key);
+    clear_defaults();
+    assert(!defaults);
+}
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            exe = Path(folder) / "defaults"
+            subprocess.run(["cc", "-std=c11", "-Werror", "-x", "c", "-", "-o", exe],
+                           input=test, text=True, check=True)
+            subprocess.run([exe], check=True)
+
     def test_core_cross_load(self):
         rows = []
         def add(core, mode, owner, value):
@@ -203,6 +235,8 @@ class Journey(unittest.TestCase):
         self.assertEqual(result["source"]["run_ms"]["median"], 1)
         for bad in (rows[1:], rows[:-1], rows + rows[:1],
                     [row.replace("3"*16, "1"*16) for row in rows],
+                    [row.replace("1"*16, "3"*16).replace('"state_bytes": 12', '"state_bytes": 13')
+                     if "\treset\t" in row else row for row in rows],
                     [row.replace("3"*16, "5"*16) if i == 2 else row for i, row in enumerate(rows)],
                     rows[:-1] + [rows[-1].replace('"samples": 7', '"samples": 8')]):
             with self.assertRaises(ValueError):

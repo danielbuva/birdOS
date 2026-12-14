@@ -328,7 +328,8 @@ def core_report(trace):
     for (_, mode, _), signature in signatures.items():
         if groups.setdefault(mode, signature) != signature:
             raise ValueError(f"{mode} signature mismatch")
-    if groups["reset"] == groups["read"]:
+    # A different allocation or callback count alone cannot prove a restore.
+    if groups["reset"][1] == groups["read"][1]:
         raise ValueError("cannot distinguish load from reset")
     if [t[0] for t in timing] != ["reference", "source", "source", "reference"] * 3:
         raise ValueError("expected three complete ABBA groups")
