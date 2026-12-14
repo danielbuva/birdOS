@@ -296,6 +296,7 @@ HOST_ONLY_SOURCE_TESTS: dict[str, tuple[str, ...]] = {
     "kernel/rocknix/storage-redundant.sha256": ("test-storage-seed.py",),
     "bird-bench.py": ("test-bird-bench.py",),
     **{f"tools/system/{name}": ("test-source-system.sh",) for name in (
+        "check-boot.py", "Boot.Dockerfile", "boot.sources", "early.sh", "kernel.sh", "firmware.sh",
         "build.sh", "compose.sh", "cores.sh", "cores.lock", "check-config.sh", "Dockerfile", "sources", "buildroot.patch", "rg34xx_sp_defconfig", "busybox.fragment",
     )},
     **{f"tools/retroarch/{name}": ("test-retroarch-build.sh",) for name in (

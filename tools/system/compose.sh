@@ -4,7 +4,11 @@ set -euo pipefail
 export BR2_DL_DIR=/work/cache SOURCE_DATE_EPOCH=1794939800
 cd /work
 dpkg-query -W >host-packages
-echo 'cc381105c3e64a146b49c96e81d91121a1956372a1e489b96fefc98d415d82ca  host-packages' | sha256sum -c -
+case $1 in
+    kernel|firmware|early) hosthash=e7cd5331fffded55b49d33f1a81e27d78626e3cfa620d257c73ce56e94e4e19a ;;
+    *) hosthash=cc381105c3e64a146b49c96e81d91121a1956372a1e489b96fefc98d415d82ca ;;
+esac
+echo "$hosthash  host-packages" | sha256sum -c -
 config=/recipe/rg34xx_sp_defconfig
 fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,rg34xx_sp_defconfig} /inputs/buildroot.tar.xz)
 if [[ ! -f prepared ]]; then
@@ -31,6 +35,7 @@ PY
 echo 'a16352f045df68a711099a6f004ec7c617675b8441e1c3011572f4020ce65ab0  archives.sha256' | sha256sum -c -
 case $1 in
     fetch) exit 0 ;;
+    kernel|firmware|early) exec bash "/recipe/$1.sh" ;;
     cores) shift; exec bash /recipe/cores.sh "$@" ;;
     base)
         make

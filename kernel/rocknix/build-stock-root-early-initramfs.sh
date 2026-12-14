@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build a small external initramfs overlay. Linux unpacks it over the exact
-# embedded ROCKNIX archive, so only /init and Bird's fixed early payloads differ.
+# embedded ROCKNIX archive or the isolated source build's early archive.
 
 set -eu
 
@@ -47,18 +47,36 @@ else
 	BIRD_STATIC_BASE_SHA256=e6f9ca8ef4100cdf384bc2f8f3f7b902bc83cee6c4bc36e82fbc666328b382de
 fi
 
-case "${BIRD_KERNEL_AUTHORITY:-stock}" in
-	stock) JOYPAD_SHA=a8ac6cacfa89672fa08dec7fa02179bb108a4a2303fd5c1eb5834f916089b79b; EMBED_JOYPAD=1 ;;
-	source-parity) JOYPAD_SHA=fd2ceb95f0b3bdc1d68e7182a8ac5239b5286cc277a04980e53f65e0f73d3a05; EMBED_JOYPAD=1 ;;
-	source-builtin-input) JOYPAD_SHA=fd2ceb95f0b3bdc1d68e7182a8ac5239b5286cc277a04980e53f65e0f73d3a05; EMBED_JOYPAD=0 ;;
-	source-single-gpio-read) JOYPAD_SHA=fd2ceb95f0b3bdc1d68e7182a8ac5239b5286cc277a04980e53f65e0f73d3a05; EMBED_JOYPAD=0 ;;
-	source-single-input-sync) JOYPAD_SHA=fd2ceb95f0b3bdc1d68e7182a8ac5239b5286cc277a04980e53f65e0f73d3a05; EMBED_JOYPAD=0 ;;
-	source-changed-input-sync) JOYPAD_SHA=fd2ceb95f0b3bdc1d68e7182a8ac5239b5286cc277a04980e53f65e0f73d3a05; EMBED_JOYPAD=0 ;;
-	source-fixed-gpio-fastpath) JOYPAD_SHA=fd2ceb95f0b3bdc1d68e7182a8ac5239b5286cc277a04980e53f65e0f73d3a05; EMBED_JOYPAD=0 ;;
-	source-irq-buttons|source-irq-buttons-lz4|source-no-raid6-benchmark|source-deferred-wifi|source-fixed-xor) JOYPAD_SHA=fd2ceb95f0b3bdc1d68e7182a8ac5239b5286cc277a04980e53f65e0f73d3a05; EMBED_JOYPAD=0 ;;
-	source-trim1) JOYPAD_SHA=acae74c4b940616a05d76243eef128223a1a46da780fcb1ed1b11281555ab6ce; EMBED_JOYPAD=0 ;;
-	*) fail "unknown kernel authority: ${BIRD_KERNEL_AUTHORITY}" ;;
-esac
+# This explicit test entry writes only a new directory in the private
+# source tree. No environment flag can change the production input pins.
+SOURCE_OVERLAY=0
+if [ "$#" -ne 0 ]; then
+	[ "$#" -eq 2 ] && [ "$1" = --source-overlay ] && [ -d "$2" ] || fail 'invalid overlay arguments'
+	[ -z "${BIRD_KERNEL_AUTHORITY:-}" ] || fail 'source overlay cannot select a release kernel'
+	SOURCE_OVERLAY=1
+	OFFICIAL_INIT=$2/init.template
+	INIT_BUSYBOX=$2/early/busybox
+	INIT_BUSYBOX_SHA=5f5dec23d22243f02efc85aafd57836687b3d89af97d7b5c109fd111d35ed9c3
+	JOYPAD=$2/linux/rocknix-singleadc-joypad.c
+	JOYPAD_SHA=5c0b7c8c1e038ed13e9488fc0c85596b9b6fa5df2edc00345ac8b1c72d95ce7c
+	EMBED_JOYPAD=0
+	grep -Fxq kernel/drivers/input/joystick/rocknix-singleadc-joypad.ko "$2/linux/modules.builtin" || fail 'missing built-in joypad'
+	OUTPUT=$(cd "$2" && pwd)/overlay
+	mkdir "$OUTPUT" && mkdir "$OUTPUT/build" "$OUTPUT/card" || fail 'source overlay exists'
+else
+	case "${BIRD_KERNEL_AUTHORITY:-stock}" in
+		stock) JOYPAD_SHA=a8ac6cacfa89672fa08dec7fa02179bb108a4a2303fd5c1eb5834f916089b79b; EMBED_JOYPAD=1 ;;
+		source-parity) JOYPAD_SHA=fd2ceb95f0b3bdc1d68e7182a8ac5239b5286cc277a04980e53f65e0f73d3a05; EMBED_JOYPAD=1 ;;
+		source-builtin-input) JOYPAD_SHA=fd2ceb95f0b3bdc1d68e7182a8ac5239b5286cc277a04980e53f65e0f73d3a05; EMBED_JOYPAD=0 ;;
+		source-single-gpio-read) JOYPAD_SHA=fd2ceb95f0b3bdc1d68e7182a8ac5239b5286cc277a04980e53f65e0f73d3a05; EMBED_JOYPAD=0 ;;
+		source-single-input-sync) JOYPAD_SHA=fd2ceb95f0b3bdc1d68e7182a8ac5239b5286cc277a04980e53f65e0f73d3a05; EMBED_JOYPAD=0 ;;
+		source-changed-input-sync) JOYPAD_SHA=fd2ceb95f0b3bdc1d68e7182a8ac5239b5286cc277a04980e53f65e0f73d3a05; EMBED_JOYPAD=0 ;;
+		source-fixed-gpio-fastpath) JOYPAD_SHA=fd2ceb95f0b3bdc1d68e7182a8ac5239b5286cc277a04980e53f65e0f73d3a05; EMBED_JOYPAD=0 ;;
+		source-irq-buttons|source-irq-buttons-lz4|source-no-raid6-benchmark|source-deferred-wifi|source-fixed-xor) JOYPAD_SHA=fd2ceb95f0b3bdc1d68e7182a8ac5239b5286cc277a04980e53f65e0f73d3a05; EMBED_JOYPAD=0 ;;
+		source-trim1) JOYPAD_SHA=acae74c4b940616a05d76243eef128223a1a46da780fcb1ed1b11281555ab6ce; EMBED_JOYPAD=0 ;;
+		*) fail "unknown kernel authority: ${BIRD_KERNEL_AUTHORITY}" ;;
+	esac
+fi
 
 validate_early_launcher_static_assets() {
 	EARLY_BASE=$PAYLOAD/opt/bird/launcher-base.xrgb
@@ -188,9 +206,11 @@ esac
 [ -f "$JOYPAD" ] || fail 'exact H700 input module missing'
 [ "$(sha256 "$JOYPAD")" = "$JOYPAD_SHA" ] || \
 	fail 'exact H700 input module changed'
-strings "$JOYPAD" | grep -Fqx \
-	'vermagic=7.0.11 SMP preempt mod_unload modversions aarch64' || \
-	fail 'exact H700 input module ABI changed'
+if [ "$SOURCE_OVERLAY" = 0 ]; then
+	strings "$JOYPAD" | grep -Fqx \
+		'vermagic=7.0.11 SMP preempt mod_unload modversions aarch64' || \
+		fail 'exact H700 input module ABI changed'
+fi
 [ -f "$INIT_BUSYBOX" ] || fail 'exact initramfs BusyBox missing'
 [ "$(sha256 "$INIT_BUSYBOX")" = "$INIT_BUSYBOX_SHA" ] || \
 	fail 'exact initramfs BusyBox changed'

@@ -75,3 +75,22 @@ grep -q 'gambatte.tgz: FAILED' "$BIRD_SOURCE_DIR/log"
 for name in unsupported '../source' 'gambatte puae2021'; do
     if "$dir/build.sh" cores "$name"; then exit 1; else test "$?" = 2; fi
 done
+
+# Source guests exercise the same overlay generator without accepting
+# a release authority or any caller-provided module in its place.
+overlay=kernel/rocknix/build-stock-root-early-initramfs.sh
+mkdir "$BIRD_SOURCE_DIR/linux"
+touch "$BIRD_SOURCE_DIR/linux/modules.builtin"
+if sh "$overlay" --source-overlay "$BIRD_SOURCE_DIR" 2>"$BIRD_SOURCE_DIR/error"; then exit 1; fi
+grep -q 'missing built-in joypad' "$BIRD_SOURCE_DIR/error"
+echo kernel/drivers/input/joystick/rocknix-singleadc-joypad.ko >"$BIRD_SOURCE_DIR/linux/modules.builtin"
+if BIRD_KERNEL_AUTHORITY=source-trim1 sh "$overlay" --source-overlay "$BIRD_SOURCE_DIR" 2>"$BIRD_SOURCE_DIR/error"; then exit 1; fi
+grep -q 'cannot select a release kernel' "$BIRD_SOURCE_DIR/error"
+test ! -e "$BIRD_SOURCE_DIR/overlay"
+python3 -B "$dir/check-boot.py" --help >/dev/null
+awk '
+    NF != 3 || length($1) != 64 || $1 !~ /^[a-f0-9]+$/ || seen[$2]++ { exit 1 }
+    $2 !~ /^[A-Za-z0-9._-]+$/ || $3 !~ /^https:\/\// { exit 1 }
+    END { if (!seen["linux.tar.xz"] || !seen["uboot.tgz"] || !seen["atf.tgz"] ||
+             !seen["joypad.tgz"] || !seen["LICENCE.rtlwifi_firmware.txt"]) exit 1 }
+' "$dir/boot.sources"

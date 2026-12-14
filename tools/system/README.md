@@ -62,3 +62,40 @@ The loader probe in tools/a53 tests a stronger condition than the export
 checks here. Even a successful load says nothing about game accuracy, save
 formats, accessories or graphics contexts. Preserve the existing packs
 and per-core license restrictions until each replacement is reviewed.
+
+## Firmware, kernel and early userspace
+
+After base, run each build step once on the same volume.
+
+```sh
+tools/system/build.sh fetch-boot
+tools/system/build.sh firmware
+tools/system/build.sh kernel
+tools/system/build.sh early
+tools/system/build.sh boot-test /absolute/path/to/reference-build
+```
+
+The first four steps use source archives and the SDK. Only the last test
+needs a prior build with a deploy manifest and card directory, the existing
+host launcher toolchain and qemu-system-aarch64. It uses the release's
+selected files as disposable FAT test data. No disk is passed through.
+The shared overlay generator has an explicit source test entry with its
+own pinned BusyBox and built-in input checks. Default release invocations
+retain the original module, init and BusyBox checks.
+
+Inspect `/work/boot`. TF-A v2.12.0, U-Boot v2026.01 and the H700 patches
+produce BL31, an SPL with live DRAM detection and a separate inline FIT.
+Keep the combined compiler output out of installers. The recipe normalizes
+the FIT timestamp using the reference builder's rule. Linux 7.0.11 uses
+the tier-one config with the console in the built-in archive and the early
+tools in a separate compressed archive. The input IRQ transform replaces
+the polling region entirely. Its final source and the board DTB must
+match the reviewed digests. Boot sources also pin the Realtek Wi-Fi,
+Bluetooth and shared configuration blobs and their license.
+
+The guest verifies FIT selection, LZ4 placement, the linked decoder and
+Image, initial and configured storage, FAT, manifest binding and rejection
+of same-size damage. It replaces the panel, pad and launcher and stubs
+physical storage mounts. It cannot test SPL, EL3 startup, hardware, cold
+latency, switch_root into the service graph or power safety. Its instruction
+clock counts simulated instructions. Never install a guest artifact.

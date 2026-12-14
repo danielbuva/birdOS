@@ -9,6 +9,8 @@ volume=${BIRD_SOURCE_VOLUME:-bird-source-2025.02.20}
 cmd=${1:-}
 [[ $volume =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]+$ ]] || exit 2
 case "$cmd" in
+    boot-test) [[ $# = 2 && -f "$2/deploy-manifest.tsv" ]] || exit 2
+        fixture=$(cd "$2" && pwd) ;;
     cores|fetch-cores)
         for core in "${@:2}"; do
             [[ $core =~ ^[a-z0-9_]+$ ]] && grep -q " $core .* \. " "$here/cores.lock" || exit 2
@@ -17,8 +19,9 @@ case "$cmd" in
 esac
 case "$cmd" in
     fetch|fetch-cores) mkdir -p "$inputs/core" ;;
-    check|base|cores) ;;
-    *) echo "usage: build.sh fetch|check|base|fetch-cores|cores [id ...]" >&2; exit 2 ;;
+    fetch-boot) mkdir -p "$inputs/boot" ;;
+    check|base|cores|kernel|firmware|early|boot-test) ;;
+    *) echo "usage: build.sh fetch|check|base|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|boot-test FIXTURE" >&2; exit 2 ;;
 esac
 cd "$inputs"
 archive() {
@@ -41,6 +44,31 @@ if [[ $cmd = fetch-cores ]]; then
 fi
 while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/sources"
 [[ $cmd != check ]] || exit 0
+case "$cmd" in
+    fetch-boot|kernel|firmware|early|boot-test)
+        while read -r hash file url; do archive "$hash" "boot/$file" "$url"; done <"$here/boot.sources"
+        image=bird-source-boot:2025.02.20
+        if [[ $cmd = fetch-boot ]]; then
+            docker build --platform linux/arm64 -f "$here/Boot.Dockerfile" -t "$image" "$here"
+            exit
+        fi ;;
+esac
+if [[ $cmd = boot-test ]]; then
+    guest=$(mktemp -d)
+    trap 'rm -rf "$guest"' EXIT
+    docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
+        "$image" bash -ec 'cd /work
+        tar cf - -C root init.template -C /work/root/target usr/bin/busybox usr/lib/{libc.so.6,libm.so.6,libresolv.so.2} \
+            -C /work/boot firmware linux/{Image,Image.lz4,modules.builtin,rocknix-singleadc-joypad.c} early/{busybox,base.cpio.gz}' |
+        tar xf - -C "$guest"
+    release=$(awk -F '\t' '$1 == "release" {print $2}' "$fixture/deploy-manifest.tsv")
+    [[ -n $release ]] || exit 1
+    BIRD_RELEASE_ID="$release" sh "$repo/kernel/rocknix/build-stock-root-early-initramfs.sh" --source-overlay "$guest"
+    for ram in 512 1024 2048; do
+        python3 -B "$here/check-boot.py" "$guest" "$fixture" --system "$guest" --ram "$ram"
+    done
+    exit 0
+fi
 network=none
 if [[ $cmd = fetch ]]; then
     docker build --platform linux/arm64 -t "$image" "$here"
@@ -49,4 +77,5 @@ fi
 docker run --platform linux/arm64 --rm --pull never --network "$network" --init \
     -v "$volume:/work" -v "$here:/recipe:ro" -v "$inputs:/inputs:ro" \
     -v "$repo/kernel/rocknix/stock-root:/bird:ro" \
+    -v "$repo/kernel/rocknix:/integration:ro" -v "$repo/kernel/uboot-fast:/loader:ro" \
     "$image" bash /recipe/compose.sh "$@"
