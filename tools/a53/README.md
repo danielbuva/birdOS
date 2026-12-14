@@ -81,6 +81,13 @@ python3 -B tools/a53/tune.py render --lab "$lab" --pairs 4 --repeat
   functions. Compare shifts 0 through 28 by four for wide and inline. Repeat
   the four native placements at equal ceilings including any final copy.
   The measurement excludes validation, firmware I/O and Linux entry.
+- `copy` checks the exact 100-byte wide memcpy and a direct call from
+  ulz4fn. It links the unchanged, self-contained function at four offsets,
+  checks its final bytes and low address bits, and varies data alignment.
+  Each sample makes 1,048,576 calls over 128 slots. Eight-byte transfers
+  separate the aligned and byte loops. The 16-byte unaligned pair tests
+  whether the placement penalty scales with length. The driver is fixed
+  within each size. Its synthetic calls cannot assign a share of boot time.
 - `hash` compiles the actual freestanding helper and checks the control
   byte-for-byte against the product. Test read sizes, readahead and code
   generation on the manifest-ordered runtime batch and the compressed hwdb.
@@ -103,7 +110,7 @@ card prefix, manifest, lab identity and protected idle state. Only a checked
 archive enters a temporary /run directory. Benchmarks drop privileges and
 pin CPU0. Guard pages, canaries, digest checks and frequency, lid, core,
 power and temperature checks surround work. Times are process CPU ms for
-decode/render and elapsed ms including child processes for hash/restore.
+decode/copy/render and elapsed ms including child processes for hash/restore.
 PMU counts cover the calling thread in user mode and include call overhead.
 The decoder counters cover decode alone even when copy time is included.
 Unsupported or multiplexed events are omitted. Use `--no-pmu` as a separate

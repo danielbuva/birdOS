@@ -17,7 +17,7 @@ import tarfile
 import tempfile
 import time
 
-from layout import HERE, sha, inspect, hints
+from layout import HERE, sha, inspect, hints, elf, branches
 from device import MANIFEST
 
 ROOT = HERE.parents[1]
@@ -150,9 +150,9 @@ def validate(plan, rows):
                 or len(row["temp"]) != 2 or not all(0 < t < 65000 for t in row["temp"])
                 or not all(type(n) is int and n >= 0 for n in row["pmu"].values())
                 or (plan["kind"] == "decode" and case["pc"] % 65536 != row["pc"])
-                or (plan["kind"] == "render" and (case["pc"] - row["pc"]) % 4096)):
+                or (plan["kind"] in ("render", "copy") and (case["pc"] - row["pc"]) % 4096)):
             raise ValueError("invalid trial")
-        if plan["kind"] == "restore":
+        if plan["kind"] in ("restore", "copy"):
             continue
         field = dict(hash="single_ns", decode="copy_ns", render="full_ns")[plan["kind"]]
         if type(row[field]) is not int or row[field] < (1 if field != "copy_ns" else 0):
@@ -236,7 +236,7 @@ class Search:
 
     def block(self, kind, cases, files, prediction):
         plan = dict(kind=kind, cases=cases, pairs=self.args.pairs, hwdb=self.env["hwdb"],
-                    pmu=not self.args.no_pmu and kind in ("decode", "render"))
+                    pmu=not self.args.no_pmu and kind in ("decode", "copy", "render"))
         context = dict(**self.identity, plan=plan, files={k: sha(v) for k, v in files.items()})
         key = fingerprint(context)
         path = self.args.cache / (key + ".json")
@@ -291,6 +291,16 @@ class Search:
             "At equal ceilings inline plus direct placement should beat removing the copy alone. "
             "A faster direct or control total would contradict this.")
 
+
+    def copy(self):
+        image = decoder.proper("wide", (self.args.lab/"placement-a/wide.bin").read_bytes())
+        cases, files = copy_cases(self.tmp, image)
+        stats = self.block("copy", cases, files,
+                   "If the unaligned byte loop drives the +4 gain, doubling length should double "
+                   "savings. A fixed delta would favor call overhead. Expect flat aligned copies.")
+        for width in (8, 16):
+            delta = stats[f"copy0-data1-n{width}"]["median"] - stats[f"copy4-data1-n{width}"]["median"]
+            print(width, "bytes, unaligned +4 saved ns/call", round(delta * 1e6 / 2**20, 2))
 
     def native(self, kind):
         # One factor per screen. Retest the most promising pair against both
@@ -401,6 +411,44 @@ DB=scratch/db
                    "despite faster hashing would implicate other stages. Compare the whole output.")
 
 
+def copy_cases(tmp, image):
+    # Pinned wide map. The 100-byte routine contains only local branches,
+    # no PC-relative data, indirect calls or external references.
+    start = decoder.OFFSETS["wide"][0]
+    offset = 0x2f2e8
+    code = image[offset:offset+100]
+    if (sha(code) != "8453b49296e4df22d275430fc207342ca80c70c5d6e2efbaeb593750c0c2ed64"
+            or offset not in branches(image[start:start+1444], start)["calls"]):
+        raise ValueError("review wide memcpy and its callers")
+    shifts = (0, 4, 8, 12)
+    asm = [".text"]
+    for shift in shifts:
+        name = f"helper{shift}"
+        asm += [".balign 4096", f".zero {offset % 4096 + shift}",
+                f".globl {name}", f".type {name},%function", f"{name}:",
+                ".byte " + ",".join(map(str, code))]
+    cc = [CLANG, "--target=aarch64-linux-gnu", "-mcpu=cortex-a53", "-fPIC"]
+    subprocess.run([*cc, "-c", "-x", "assembler", "-", "-o", tmp/"copies.o"],
+                   text=True, input="\n".join(asm)+"\n", check=True)
+    subprocess.run([*cc, "-O2", "-ffreestanding", "-c", HERE/"copy-loop.c",
+                    "-o", tmp/"driver.o"], check=True)
+    out = tmp/"copies.so"
+    subprocess.run([LLD, "-shared", "-z", "noexecstack", "--no-undefined", tmp/"driver.o",
+                    tmp/"copies.o", "-o", out], check=True)
+    blob = out.read_bytes()
+    base, text, symbols = elf(blob)
+    cases = []
+    for shift in shifts:
+        pc = symbols[f"helper{shift}"][0]
+        if (pc - offset - shift) % 4096 or text[pc-base:pc-base+100] != code:
+            raise ValueError("unexpected final helper")
+        for data, width in ([(0, 8), (1, 8), (1, 16)] if shift < 8 else [(0, 8), (1, 8)]):
+            cases.append(dict(name=f"copy{shift}-data{data}-n{width}", shift=shift, pc=pc,
+                              offset=data, width=width,
+                              driver=sha((HERE/"copy-loop.c").read_bytes())))
+    return cases, {"copies.so": blob}
+
+
 def fits(tmp, flags):
     for variant, limit in (("final", 610000), ("early", 620000)):
         lines = subprocess.check_output(["sh", BUILDER, "--contract", variant], text=True).splitlines()
@@ -484,7 +532,7 @@ def compile_case(tmp, kind, spec, options):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    workloads = ["decode", "hash", "restore", "render"]
+    workloads = ["decode", "copy", "hash", "restore", "render"]
     parser.add_argument("workload", choices=[*workloads, "all", "profile"])
     parser.add_argument("--boots", type=Path, help="matched clocked bird-bench JSONL for ranking")
     parser.add_argument("--after", type=Path, help="matched comparison JSONL for profile")

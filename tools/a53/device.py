@@ -115,6 +115,29 @@ def decoder():
     return run
 
 
+def copies():
+    lib = c.CDLL("./copies.so")
+    lib.repeat_copy.argtypes = PTR, PTR, PTR, c.c_uint
+    src, dst = Buffer(2050), Buffer(2050)
+    data = bytes(range(256))*8
+
+    def run(case, measure):
+        fn = getattr(lib, "helper" + str(case["shift"]))
+        pc = c.cast(fn, PTR).value
+        require(pc % PAGE == case["pc"] % PAGE, "helper moved")
+        offset, width = case["offset"], case["width"]
+        src.view[offset:offset+2048] = data
+        dst.view[:] = b"\x5a" * dst.length
+        ns, pmu, status = measure(lib.repeat_copy, pc, dst.ptr + offset, src.ptr + offset, width)
+        size = width * 128
+        expected = b"\x5a"*offset + data[:size] + b"\x5a"*(dst.length-offset-size)
+        require(status == 0 and dst.view == expected and src.view[offset:offset+2048] == data,
+                "short copy mismatch")
+        dst.check()
+        return ns, pmu, dict(pc=pc % PAGE)
+    return run
+
+
 def rendering():
     base = (RELEASE / "bird/launcher-base.xrgb").read_bytes()
     require(len(base) == 852848 and digest(base) ==
@@ -220,7 +243,8 @@ def main():
             "inputs changed")
     conditions()
     kind = plan["kind"]
-    run = dict(decode=decoder, render=rendering, restore=restore, hash=lambda: hashing(manifest))[kind]()
+    run = dict(decode=decoder, copy=copies, render=rendering, restore=restore,
+               hash=lambda: hashing(manifest))[kind]()
     counters = Counters() if plan["pmu"] else None
 
     def measure(fn, *args):

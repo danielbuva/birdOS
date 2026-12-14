@@ -55,6 +55,8 @@ class Layout(unittest.TestCase):
             tune.decoder.proper("inline", bytes(411977))
         with self.assertRaises(ValueError):
             tune.decoder.layout(bytes(292168), 2)
+        with self.assertRaises(ValueError):
+            tune.copy_cases(None, bytes(292168))
         code = bytearray(292168)
         code[0x2c6e0] = 1
         code[0x32000] = 2
@@ -165,6 +167,10 @@ class Evidence(unittest.TestCase):
             self.assertEqual(tune.profile(None), ["decode", "restore", "hash", "render"])
 
     def test_decoder_and_subtiming_checks(self):
+        copy = dict(self.plan, kind="copy", cases=[dict(c, pc=0x22e8) for c in self.cases])
+        tune.validate(copy, [dict(r, pc=0x2e8) for r in self.rows])
+        with self.assertRaises(ValueError):
+            tune.validate(copy, [dict(r, pc=0x2ec) for r in self.rows])
         plan = dict(self.plan, kind="decode", cases=[dict(c, pc=0x10004, copy=True) for c in self.cases])
         rows = [dict(r, pc=4, copy_ns=1) for r in self.rows]
         tune.validate(plan, rows)
