@@ -994,6 +994,7 @@ cd "$1"
 . ./provider-functions
 DISPLAY_PATH=kiosk COMPOSITOR_UNIT=bird-kiosk.service OSD_TARGET=./osd
 PORT_PREP=provider_prep KOREADER_PORT_SCRIPT=./reader.sh
+KOREADER_NATIVE=./absent-native-reader
 HOST_PATH=/storage/media/READ/book.epub
 : >book.epub
 content_stage() { :; }
