@@ -5,6 +5,36 @@ whole interaction, from the user's action to the result they can see,
 hear or control. Use the stages to decide where to intervene and the
 performance priorities to judge the outcome.
 
+## Reuse the implementation. Reconsider the architecture.
+
+Treat firmware, Linux, services, applications and cores as parts of one
+console. Trace a user action across them. Where do we discover the same
+fact twice, translate a value back and forth, copy data or wait for a new
+owner? Change both sides together when that solves the real problem.
+
+| Decision | Example |
+| --- | --- |
+| Eliminate | Remove a profile lookup when a verified built-in mapping supplies the same answer. |
+| Simplify | Pass a validated selection once instead of reconstructing it in several scripts. |
+| Integrate | Compile the same device definitions into independent consumers without a resident broker. |
+| Relocate | Put fixed defaults in the build and leave the final user override with the consumer. |
+| Retain | Keep process isolation for crash recovery or an efficient callback for synchronization. |
+
+These are alternatives to evaluate. Preserve useful upstream implementations.
+Neither a rewrite nor a smaller interface count demonstrates progress on its
+own. Compare complete interactions, including users who never open the app.
+
+## Full-stack objective
+
+Build the complete supported system and selectable components from declared,
+pinned inputs without a preassembled ROCKNIX image or extracted SYSTEM.
+Own assembly, configuration, maintenance, updates and recovery. Pin and
+review unavoidable binary exceptions individually. Record why each remains.
+Prove the result with a clean build, isolated runtime checks and matched
+workloads. Distinguish automated evidence from pending physical acceptance.
+RetroArch is one integration milestone. Apply the stages to every supported
+component and core, including those whose existing interfaces we retain.
+
 ## Performance priorities
 
 1. **Decrease latency everywhere.** Boot to usable controls, navigation,
@@ -105,6 +135,13 @@ scanning 517 when there are no overrides. C headless 60-frame process
 lifetimes fell from 920 to 694 ms median, 12 each (ae087d9). Next verify
 the remaining service and provider contracts and measure the integrated
 launch from read-only storage. Keep the installed trust policy unchanged.
+
+**Input case study.** Compare the one-profile control with a built-in mapping
+generated from the board contract. Keep device opening, reconnect, custom
+bindings, accessibility, external pads and guest-specific semantics correct.
+Trace through the core to the affected frame. Evaluate a thinner Libretro
+path or direct calls where useful. Keep the same emulation code for comparison.
+Check boot and menu latency independently. Avoid extra idle work or IPC.
 
 | Workstream | Next decision |
 | --- | --- |

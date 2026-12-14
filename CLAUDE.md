@@ -20,6 +20,13 @@ and integration, then (2) minimal composition, (3) execution and lifecycle,
 and data movement, (7) compilation and binary layout, (8) microarchitecture.
 Stages describe the depth of a change. Performance priorities rank outcomes.
 
+**Reuse the implementation. Reconsider the architecture.** Treat both
+sides of an interface as changeable. Eliminate redundant work, simplify
+the exchange, integrate shared code, relocate ownership or retain the
+boundary for a demonstrated benefit. Shared source can compile into
+separate consumers. Avoid moving setup, IPC or polling onto the boot or
+menu path. Preserve useful isolation, synchronization and user control.
+
 Before accepting “required”, trace both sides of the boundary. Name the
 user outcome, first consumer, earliest safe start and latest safe finish.
 Identify what would break if the step disappeared. For a costly dependency,
@@ -88,11 +95,11 @@ Remove unused features, redundant work and generic paths for unsupported
 hardware. Prefer build-time choices for fixed facts. Preserve real unit
 variation, optional supported workflows and failure paths.
 
-Treat upstream defaults as choices. Reuse sound implementations and track
-their provenance, licenses and security fixes. Specialize or replace them
-when evidence justifies the maintenance cost. Upstream compatibility need
-not dictate the architecture. Review every supported emulator core for
-device-specific tuning over time. Preserve accuracy and save compatibility.
+Track upstream provenance, licenses and security fixes. For the full-stack
+goal, cover all supported components, including every emulator core. A
+single working provider or source build is an intermediate milestone.
+Verify clean composition without hidden ROCKNIX inputs and document any
+unavoidable binary exceptions. Retain accuracy and save compatibility.
 
 Check what ships and what executes. Prove removals safe with focused tests,
 including recovery and updates where affected. Measure the result against
