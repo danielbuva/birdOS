@@ -346,3 +346,36 @@ cannot distinguish two builds of a core. A probe changes this inventory.
 Journey accepts `settings=["native"]` for an explicitly controlled layered
 configuration trial. Keep its results separate from cached and computed
 settings. Retain the ordered session and five-boot requirements.
+
+### Core compatibility and unpaced execution
+
+The direct frontend probe cannot tell whether a new core restores the
+same machine state. Build `core-probe.c` with the selected target compiler,
+`-O2 -std=c11 -ldl` and the frontend's `libretro-common/include` directory.
+Calling it with one absolute core path reports its API identity and
+extension list after eager binding. No content is needed in this mode.
+
+Use trusted builds and a disposable RAM root under /run/bird. Place
+/core-probe, /reference.so, /source.so, their loader and libraries and a
+copy of an authorized test cartridge there. Keep real saves, states,
+settings and hardware mounts outside. No sandbox is implied. Run
+`sh core-check.sh ROOT /Test.gb` from the device's system shell. Capture
+stdout alone in a private TSV file. Discard the entire scratch root after
+every trial, including failures. Run the offline gate with
+
+```sh
+python3 -B tools/a53/tune.py core --trace cross.tsv
+```
+
+This software-rendered, audio-producing test uses default options, an A
+input pattern and no external BIOS. It rejects empty output, malformed
+traces, indistinguishable reset/reload, different same-build or cross-load
+output and missing ABBA timings. Compare 240 calls after reset, after 120
+calls and a new save, and after loading either save into a **fresh**
+process. Compare those three groups separately. Some frontend audio and
+frame duplication history may be absent from snapshots. FNV-1a signatures
+of visible pixel data and stereo samples screen for divergence. They
+cannot prove accuracy or validate arbitrary states. Timings omit hashing
+and include callbacks, after loading the reference state. Endpoint clocks
+do not prove fixed frequency. Peak RSS includes the whole process. Use
+the full frontend for frame pacing, battery and interaction acceptance.

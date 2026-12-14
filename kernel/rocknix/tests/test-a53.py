@@ -121,6 +121,34 @@ class Journey(unittest.TestCase):
                 journey.join(self.boots, rows)
 
 
+    def test_core_cross_load(self):
+        rows = []
+        def add(core, mode, owner, value):
+            data = dict(frames=240, state_bytes=12, pixels=100, samples=7, format=2)
+            if mode == "time":
+                data.update(run_ns=1000000, maxrss_kib=80)
+            else:
+                data.update(video=value * 16, audio="a" * 16)
+            rows.append(f"{core}\t{mode}\t{owner}\t480000\t480000\t{json.dumps(data)}")
+        for core in ("reference", "source"):
+            add(core, "reset", "none", "1")
+            add(core, "write", core, "2")
+            for owner in ("source", "reference"):
+                add(core, "read", owner, "3")
+        for core in ("reference", "source", "source", "reference") * 3:
+            add(core, "time", "reference", "")
+        trace = "\n".join(rows)
+        result = journey.core_report(trace)
+        self.assertFalse(result["continuous_equals_reload"])
+        self.assertEqual(result["source"]["n"], 6)
+        self.assertEqual(result["source"]["run_ms"]["median"], 1)
+        for bad in (rows[1:], rows[:-1], rows + rows[:1],
+                    [row.replace("3"*16, "1"*16) for row in rows],
+                    [row.replace("3"*16, "5"*16) if i == 2 else row for i, row in enumerate(rows)],
+                    rows[:-1] + [rows[-1].replace('"samples": 7', '"samples": 8')]):
+            with self.assertRaises(ValueError):
+                journey.core_report("\n".join(bad))
+
     def test_runtime_mapping_closure(self):
         edges = {"bin/app": ["lib/a"], "lib/a": ["lib/b"], "lib/b": ["lib/a"],
                  "core": ["lib/a"], "optional": []}

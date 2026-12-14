@@ -278,3 +278,50 @@ def runtime(inventory, launch):
                 unobserved=sorted(edges.keys() - mapped),
                 mapped_file_bytes=sum(files[path]["size"] for path in mapped),
                 outside_link_file_bytes=sum(files[path]["size"] for path in extra))
+
+
+def core_report(trace):
+    """Require same-build and cross-build replay before comparing isolated runs."""
+    import json
+    signatures = {}
+    timing = []
+    for line in trace.splitlines():
+        core, mode, owner, before, after, raw = line.split("\t")
+        row = json.loads(raw)
+        counts = tuple(row[k] for k in ("frames", "state_bytes", "format", "pixels", "samples"))
+        if counts[0] != 240 or counts[2] not in (0, 1, 2) or min(counts[1], *counts[3:]) <= 0:
+            raise ValueError("invalid callback counts")
+        if mode == "time":
+            if owner != "reference" or min(int(before), int(after), row["run_ns"], row["maxrss_kib"]) <= 0:
+                raise ValueError("invalid timing control")
+            timing.append((core, counts, int(before), int(after), row["run_ns"], row["maxrss_kib"]))
+            continue
+        key = (core, mode, owner)
+        hashes = row["video"], row["audio"]
+        if key in signatures or not all(re.fullmatch("[0-9a-f]{16}", h) for h in hashes):
+            raise ValueError("invalid or repeated signature")
+        signatures[key] = counts, hashes
+    cores = ("reference", "source")
+    expected = {(c, "reset", "none") for c in cores} | {(c, "write", c) for c in cores}
+    expected |= {(c, "read", s) for c in cores for s in cores}
+    if set(signatures) != expected:
+        raise ValueError("incomplete cross-load controls")
+    groups = {}
+    for (_, mode, _), signature in signatures.items():
+        if groups.setdefault(mode, signature) != signature:
+            raise ValueError(f"{mode} signature mismatch")
+    if groups["reset"] == groups["read"]:
+        raise ValueError("cannot distinguish load from reset")
+    if [t[0] for t in timing] != ["reference", "source", "source", "reference"] * 3:
+        raise ValueError("expected three complete ABBA groups")
+    if any(t[1] != groups["read"][0] for t in timing):
+        raise ValueError("timed output counts differ from replay")
+    result = {"signatures": groups, "continuous_equals_reload": groups["write"] == groups["read"],
+              "endpoint_khz": sorted({f for t in timing for f in t[2:4]})}
+    for core in cores:
+        rows = [r for r in timing if r[0] == core]
+        result[core] = {"n": len(rows)}
+        for name, column, scale in (("run_ms", 4, 1000000), ("maxrss_kib", 5, 1)):
+            values = [r[column] / scale for r in rows]
+            result[core][name] = dict(median=median(values), low=min(values), high=max(values))
+    return result
