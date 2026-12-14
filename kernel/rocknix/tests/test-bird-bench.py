@@ -1306,6 +1306,50 @@ class BootReferenceTests(unittest.TestCase):
                                   failed_units=[], failed_autostart_steps=[], boot_clock=clock,
                                   metrics=dict.fromkeys(BENCH["BOOT_GATES"], 200)))
 
+    def test_stage_budget_closes_per_boot_and_rejects_mixed_ticks(self):
+        def encode(xs):
+            return "".join(f"{n:016x}" for n in xs)
+        for i, r in enumerate(self.rows):
+            r["sysboot_sizes"] = [300, 10209151, 445154, 49090]
+            r["boot_clock"]["cntfrq_hz"] = 24_000_000
+            points = [400, 500, 550, 610, 640, 1130+i, 1160, 1168, 0, 1170, 1400, 1410, 1600]
+            r["uboot_ticks"] = {"bird,boot-ticks": encode([24000000]+[x*24000 for x in points]),
+                                "bird,boot-file-bytes": encode(r["sysboot_sizes"]+[0])}
+        report = BENCH["stage_report"]
+        with redirect_stdout(io.StringIO()):
+            for i, budget in enumerate(report(self.rows)):
+                self.assertAlmostEqual(sum(budget.values()), 1700.00005)
+                self.assertEqual(budget["kernel"], 490+i)
+                self.assertEqual(budget["booti_decode"], 230)
+        row = self.rows[-1]
+        for attr, value in (("uboot_ticks", None), ("sysboot_sizes", [1]*4),
+                            ("boot_clock", dict(row["boot_clock"], cntfrq_hz=1000)),
+                            ("boot_clock", dict(row["boot_clock"], counter_minus_boottime_min_ns=1,
+                                               counter_minus_boottime_max_ns=2))):
+            with self.assertRaises(ValueError):
+                report(self.rows[:-1]+[dict(row, **{attr: value})])
+
+    def test_nested_mmc_intervals(self):
+        parse = BENCH["parse_uboot_detail"]
+        stages = dict(uboot_init_r=10, uboot_main_loop=60, uboot_booti=340,
+                      uboot_decompressed=390, uboot_file0=120, uboot_file1=230,
+                      uboot_file2=300, uboot_file3=339)
+        cells = [24000*x for x in (12, 51, 341)]
+        for ms in (100, 122, 270, 312):
+            cells.extend((ms*24000, 10*24000, 1024, 2))
+        def read(xs):
+            return parse({"bird,boot-detail": "".join(f"{x:016x}" for x in xs)}, stages)
+        self.assertEqual(read(cells)["image_decomp"], 49)
+        self.assertEqual(read(cells)["kernel_mmc"], 10)
+        self.assertEqual(read(cells)["initr_mmc"], 39)
+        self.assertEqual(parse({}, stages), {})
+        for index, wrong in ((0, 0), (2, 391*24000), (3, 50*24000), (4, 21*24000),
+                             (5, 1023), (6, 3), (7, 119*24000)):
+            with self.assertRaises(ValueError):
+                read(cells[:index]+[wrong]+cells[index+1:])
+        with self.assertRaises(ValueError):
+            read(cells[:-1])
+
     def test_peak_context_preserves_boot_and_works_with_older_rows(self):
         reference = dict(profile="test", conditions="test", **BENCH["boot_stats"](self.rows))
         self.rows[1]["metrics"].update(usable=260, init_disk_check=90)

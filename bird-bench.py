@@ -443,7 +443,7 @@ def collect(proc):
         text=True,
     )
     uboot = {}
-    for name in ("bird,boot-ticks", "bird,boot-file-bytes"):
+    for name in ("bird,boot-ticks", "bird,boot-file-bytes", "bird,boot-detail"):
         try:
             uboot[name] = (proc / "device-tree/chosen" / name).read_bytes().hex()
         except FileNotFoundError:
@@ -1186,6 +1186,99 @@ def boot_stats(rows):
         result = summarize(values)
         stats[key] = {k: round(result[k], 4) for k in ("median", "spread", "max")}
     return dict(build, boots=len(rows), milliseconds=stats)
+
+
+def parse_uboot_detail(raw, stages):
+    """Optional inline diagnostic. Nested costs must stay inside their own parent."""
+    detail = raw.get("bird,boot-detail")
+    if detail is None:
+        return {}
+    if not isinstance(detail, str) or not re.fullmatch("[0-9a-fA-F]{304}", detail):
+        raise ValueError("invalid boot-detail property")
+    begin, end, decode, *files = struct.unpack(">19Q", bytes.fromhex(detail))
+    # stage_report already matched 24 MHz, file count, order and byte lengths.
+    if not (stages["uboot_init_r"] <= begin/24000 <= end/24000 <= stages["uboot_main_loop"]
+            and stages["uboot_booti"] <= decode/24000 < stages["uboot_decompressed"]):
+        raise ValueError("detail spans outside init or decode")
+    result = dict(initr_mmc=(end-begin)/24000,
+                  image_decomp=stages["uboot_decompressed"]-decode/24000)
+    previous = stages["uboot_main_loop"]
+    for i, name in enumerate(("selector", "kernel", "initramfs", "dtb")):
+        start, ticks, size, calls = files[i*4:i*4+4]
+        finish = stages[f"uboot_file{i}"]
+        if not (previous <= start/24000 <= finish and
+                0 <= ticks <= round(finish*24000)-start and
+                size % 512 == 0 and calls <= size//512 and
+                bool(calls) == bool(ticks) == bool(size)):
+            raise ValueError(f"inconsistent {name} read counters")
+        result.update({name+"_getfile": finish-start/24000, name+"_mmc": ticks/24000,
+                       name+"_bytes": size, name+"_commands": calls})
+        previous = finish
+    return result
+
+
+def stage_report(rows):
+    """Close the inline sysboot budget on each boot before taking medians."""
+    boot_stats(rows)
+    budgets, details = [], []
+    sizes = rows[0].get("sysboot_sizes")
+    for row in rows:
+        raw = row.get("uboot_ticks") or {}
+        measured = parse_uboot_ticks(raw, row.get("sysboot_sizes"))
+        required = set(UBOOT_TICK_SLOTS) - {"uboot_file4"}
+        if (not required <= measured.keys() or "uboot_kernel_load" not in measured
+                or row["sysboot_sizes"] != sizes or not all(type(x) is int for x in sizes)
+                or int(raw["bird,boot-ticks"][:16], 16) != 24_000_000
+                or row["boot_clock"].get("cntfrq_hz") != 24_000_000):
+            raise ValueError("incomplete or incompatible sysboot stage evidence")
+        m = row["metrics"]
+        # The final interval includes fixup, jump and early Linux timekeeping.
+        # The virtual and physical counters must share the same origin.
+        tail = m["counter_minus_boottime"] - measured["uboot_fdt_fixup"]
+        if not math.isfinite(tail) or tail < 0 or measured["uboot_kernel_load"] <= 0:
+            raise ValueError("counter mismatch or empty kernel interval")
+        details.append(parse_uboot_detail(raw, measured))
+        m.update(measured)
+        budget = dict(
+            counter_to_init_f=m["uboot_init_f"],
+            init_f=m["uboot_init_f_to_init_f_done"],
+            relocation=m["uboot_init_f_done_to_init_r"],
+            init_r=m["uboot_init_r_to_main_loop"],
+            selector=m["uboot_extlinux"],
+            kernel=m["uboot_kernel_load"],
+            initramfs=m["uboot_initramfs_load"],
+            dtb=m["uboot_dtb_load"],
+            dispatch=m["uboot_dtb_to_booti"],
+            booti_decode=m["uboot_booti_to_decompressed"],
+            placement=m["uboot_decompressed_to_kernel_placed"],
+            before_fixup=m["uboot_kernel_placed_to_fdt_fixup"],
+            fixup_to_linux=tail)
+        budgets.append(budget)
+    if any(details) and not all(details):
+        raise ValueError("mixed detail instrumentation")
+    print(f"Sysboot intervals in ms, n={len(rows)}. Counter origin uncalibrated.")
+    # Also display one additive column from the same boot, including its tail.
+    peak = max(range(len(rows)), key=lambda i: rows[i]["metrics"]["counter_minus_boottime"])
+    print(f"  median [min, max] and slowest-offset boot {rows[peak]['boot_id']}")
+    for name in budgets[0]:
+        values = [b[name] for b in budgets]
+        print(f"  {name:22} {statistics.median(values):8.3f} "
+              f"[{min(values):.3f}, {max(values):.3f}] {values[peak]:.3f}")
+    speed = statistics.median(sizes[1] * 1000 / (b["kernel"] * 2**20) for b in budgets)
+    startup = statistics.median(r["metrics"]["falcon_skippable"] for r in rows)
+    print(f"  Kernel interval {speed:.2f} MiB/s including parser and FAT")
+    print(f"  Proper entry through selector {startup:.3f} ms before replacement costs")
+    if all(details):
+        print("  Nested within the intervals above, medians [min, max]")
+        for name in details[0]:
+            values = [d[name] for d in details]
+            print(f"  {name:22} {statistics.median(values):8.3f} "
+                  f"[{min(values):.3f}, {max(values):.3f}] {values[peak]:.3f}")
+        hidden = [min(d["image_decomp"], sum(d[n+"_mmc"] for n in ("kernel", "initramfs", "dtb")))
+                  for d in details]
+        print(f"  Ideal read/decode overlap ceiling {statistics.median(hidden):.3f} ms "
+              "before fill, drain, polling and contention")
+    return budgets
 
 
 def compare_boots(rows, reference):
