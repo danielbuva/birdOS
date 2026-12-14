@@ -16,6 +16,28 @@ The historical version narrative remains in
 [`docs/history/LEGACY_ROADMAP.md`](docs/history/LEGACY_ROADMAP.md). It explains
 how birdOS arrived here but does not define current work.
 
+## Minimal by default across birdOS
+
+Build for the RG34XX-SP from the capabilities users need. Apply the same
+test to upstream and birdOS code. What requires this component, when must
+it run, and can we serve that need with less work? Review each path as it
+comes up for development. Keep this work within the priorities below.
+
+| Layer | Questions to investigate |
+|---|---|
+| Firmware, U-Boot and Linux | Which probes, drivers, boot policies and diagnostics are needed on supported units or during recovery? |
+| ROCKNIX, services and updates | Which processes, libraries, scripts and waits have a real consumer? Can we assign one owner or defer work safely? |
+| Launcher and apps | Can fixed data be generated at build time? Which scans, copies, conversions and backend choices survive in the shipped path? |
+| RetroArch and every supported core | Which frontend duties duplicate birdOS? Where do H700-specific execution paths improve real workloads? |
+| Build and tuning tools | Can we reuse existing checks, remove obsolete steps and keep development overhead off the device? |
+
+Trace dependencies through normal use, optional features, upgrades and
+failure paths. Prefer excluding unused components at build time. Specialize
+or replace shared code when the benefit warrants maintaining the difference.
+Track upstream security fixes, licensing and reproducibility. Validate
+behavior and data integrity, then report measured latency, memory, storage
+and energy effects separately. Avoid trading away functionality for size.
+
 ## Immutable priority and promotion policy
 
 Optimize in this lexicographic order:
@@ -4264,11 +4286,16 @@ remain the runtime indefinitely.
    setup with explicit inputs where measured. Keep one owner for input,
    display and audio at each transition. Preserve exact return and recovery.
 3. **Specialize incrementally.** Reproduce the current RetroArch build from
-   pinned sources before comparing build flags or small upstream-compatible
-   patches. Use the A53 optimizer on measured hot paths and validate on
+   pinned sources. Challenge inherited menus, assets, backends, discovery
+   and dependencies. Compare configuration, patches and deeper changes.
+   Use the A53 optimizer on measured hot paths and validate on
    the linked runtime. Test retained resources only if repeated setup costs
    justify the memory, idle power, crash isolation and state reset risks.
-4. **Validate each change.** Use §12.14 and matched first and repeat
+4. **Review every supported core.** Prioritize by measured cost. Investigate
+   instruction dispatch, code generation, memory layout, NEON, rendering
+   and audio. Keep a proven generic implementation where specialization
+   offers no benefit. Record results per core and share findings across systems.
+5. **Validate each change.** Use §12.14 and matched first and repeat
    launches. Verify accuracy, controls, overlays, pacing, audio, saves,
    states, suspend, reconnect, signed updates and rollback. Keep the prior
    path available for incompatible state. Consider a new host, component

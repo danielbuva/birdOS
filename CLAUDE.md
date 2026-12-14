@@ -48,6 +48,26 @@ document its limits in `tools/a53/README.md` and update the roadmap in place
 with evidence and the next question. Skip unrelated tooling changes. Keep
 the vault optional and private. Builds and tests must work without it.
 
+## Minimal by default
+
+Apply this to every layer of birdOS, including our own code and tools.
+Start from what the RG34XX-SP and its users need. For the path you touch,
+identify what each dependency, abstraction, process and startup step does.
+Remove unused features, redundant work and generic paths for unsupported
+hardware. Prefer build-time choices for fixed facts. Preserve real unit
+variation, optional supported workflows and failure paths.
+
+Treat upstream defaults as choices. Reuse sound implementations and track
+their provenance, licenses and security fixes. Specialize or replace them
+when evidence justifies the maintenance cost. Upstream compatibility need
+not dictate the architecture. Review every supported emulator core for
+device-specific tuning over time. Preserve accuracy and save compatibility.
+
+Check what ships and what executes. Prove removals safe with focused tests,
+including recovery and updates where affected. Measure the result against
+the existing priorities. Smaller binaries alone do not establish faster
+execution. See the project-wide policy in `ROADMAP.md`.
+
 ## House rules
 
 - Priorities, in strict order: latency (boot, shutdown, game launch, exit to
