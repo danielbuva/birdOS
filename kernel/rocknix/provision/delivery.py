@@ -37,7 +37,7 @@ def pack(bundle, public, directory):
     return path
 
 
-def unpack(stream, public, base, dest):
+def unpack(stream, public, base, dest, receipt=None):
     # Read only independently expected names. Never restore archive paths, modes or links.
     with ZipFile(stream) as archive:
         def copy(name, limit):
@@ -55,6 +55,7 @@ def unpack(stream, public, base, dest):
         copy("update.sig", 8192)
         meta = u.signed_transition(dest, public)
         u.require(meta["base"] == base, "wrong installed base")
+        u.require(receipt is None or meta == receipt, "different recovery transition")
         files = dict(members(meta["target"]))
         u.require(sorted(archive.namelist()) == sorted(["update.json", "update.sig", *files]),
                   "unexpected update archive members")
@@ -63,7 +64,7 @@ def unpack(stream, public, base, dest):
     u.require(u.verify(dest, public) == meta, "update changed during import")
 
 
-def receive(flash, data, public, root, cache, repository, output, *, asset=None):
+def receive(flash, data, public, root, cache, repository, output, *, asset=None, receipt=None):
     """Use a private persistent cache on a trusted filesystem with symlinks."""
     from tuf.api.metadata import Metadata
     from tuf.ngclient import Updater, UpdaterConfig
@@ -73,12 +74,21 @@ def receive(flash, data, public, root, cache, repository, output, *, asset=None)
     u.require(url.scheme == "https" and url.hostname and not url.username
               and not url.query and not url.fragment, "expected an HTTPS release directory")
     u.require(not os.path.lexists(output), "output already exists")
+    u.require(not cache.resolve().is_relative_to(data.resolve()), "keep trust cache off the card")
     for path in (cache, output):
         u.require(not path.resolve().is_relative_to(flash.resolve()), "never download onto BIRD")
         for protected in ("Bird/runtime", "Bird/state", "Saves", "States", "ROMS", "MEDIA"):
             u.require(not path.resolve().is_relative_to((data/protected).resolve()),
                       "use a private download directory")
-    base = u.current(flash, data)
+    # A corrupt OS cannot pass current(). For recovery, the separately kept
+    # signed receipt identifies the original asset and pins its entire target.
+    transition = None
+    if receipt is None:
+        base = u.current(flash, data)
+    else:
+        transition = u.signed_transition(receipt, public)
+        u.check_restore_target(flash, data, transition["target"])
+        base = transition["base"]
     name = asset_name(base)
     cache.mkdir(mode=0o700, exist_ok=True)
     u.require(cache.is_dir() and not cache.is_symlink(), "invalid trust cache")
@@ -107,7 +117,7 @@ def receive(flash, data, public, root, cache, repository, output, *, asset=None)
                 stream.seek(0)
                 info.verify_length_and_hashes(stream)
                 stream.seek(0)
-                unpack(stream, public, base, dest)
+                unpack(stream, public, base, dest, transition)
             os.rename(dest, output)
             u.sync_dir(output.parent)
     return output
@@ -127,5 +137,6 @@ if __name__ == "__main__":
         fetch.add_argument(arg, type=Path)
     fetch.add_argument("repository", help="HTTPS release asset directory including TUF metadata")
     fetch.add_argument("--asset", type=Path, help="use a browser download after refreshing metadata")
+    fetch.add_argument("--receipt", type=Path, help="recover the same OS using its saved update.json and update.sig directory")
     args = vars(parser.parse_args())
     print(args.pop("run")(**args))

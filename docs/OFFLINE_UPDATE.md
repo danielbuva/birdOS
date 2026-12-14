@@ -51,14 +51,18 @@ base. This does not provide anti-rollback against access to the card.
 2. Stage and reread DATA first, then BIRD. Only identical files may
    resume in the reserved .<id>.installing tree. Reserve .bird-write
    there and in extlinux for a single interrupted copy. Flush files
-   and directories. The active release stays intact.
+   and directories. Linux also flushes the containing volume with
+   [syncfs](https://man7.org/linux/man-pages/man2/sync.2.html) before
+   and after moving each completed file and tree. Stop on flush failure.
+   The active release stays intact.
 3. Revalidate both sets and replace the one selector last. A repeated
-   install of the active target verifies it and does nothing.
+   install of the active target verifies it and retries both flushes.
 4. Check reboot, input, storage, application readiness, settings,
    content, saves and return. Explicit accept rechecks the target
    and deletes only matching old inventory entries. Re-run accept
    after interrupted cleanup. Never delete user state or a modified
-   artifact. Preserve the signed bundle through acceptance.
+   artifact. Preserve the signed bundle through acceptance. Keep the
+   two signed inventory files off-card for subsequent recovery.
 
 An exception at a boundary exercises restart logic. FAT and exFAT
 power cuts can also tear directory entries or allocation metadata.
@@ -239,6 +243,35 @@ checks both retirement trees for changes before deleting from either one.
 The start of retirement ends the recovery window. This limited exception
 to single-release operation adds no startup check or automatic retry.
 
+### Repairing an accepted OS
+
+When the old pair is gone, an intact filesystem can still contain
+damaged files. Use the exact accepted update bundle on an exclusive
+Linux reader after the checks and backup above. If the download is gone,
+use its independently kept receipt directory (update.json and update.sig)
+to retrieve the same transition. Both transports still require current
+metadata from a trusted channel carrying that asset. A different signed
+update from the same base cannot substitute.
+
+```sh
+tools=kernel/rocknix/provision
+# Skip retrieval if the verified accepted bundle is already available.
+python3 "$tools/delivery.py" receive FLASH DATA TRUSTED_PUBLIC ROOT CACHE BUNDLE HTTPS_DIRECTORY --receipt RECEIPT
+# Add --asset DOWNLOAD.zip to receive for a browser download.
+python3 "$tools/offline.py" restore FLASH DATA BUNDLE TRUSTED_PUBLIC --release ACCEPTED_ID
+```
+
+The release's deploy-manifest.tsv or .complete must still match. Restore
+rejects a different selected release, extra files, links and unexpected
+directories. It budgets replacement space on both volumes before writing,
+including space for a full SYSTEM when that file is damaged. Only missing
+or mismatched OS files are replaced, using .bird-write inside each release
+root as reserved scratch. After validating the entire pair it repairs a
+torn selector last. Repeat the same command after interruption. Check
+the filesystems, short names, readback and boot again. This cannot undo
+a faulty signed build, reinstall an unidentified variant or repair DATA
+filesystem damage. Keep a verified copy if the channel retires old assets.
+
 ## Two kernel builds on layout A
 
 The earlier signed change replaced SYSTEM while keeping one kernel.
@@ -328,13 +361,33 @@ the selector absent. The next repair reuses the same directory with
 its stale scratch file. A final idempotent repair must match the full
 pre-damage inventory.
 
-The added reader reversion test interrupts the switch back to the
-verified base before and after rename, then retries the update.
-Five signed round trips (control with slab and with hwdb, wide/direct/inline
-with size) passed 14 stops each. The 40 installation and cleanup exits,
-20 repair exits and 10 reversion exits preserved the original files,
-synthetic settings, save and Favorites after return. Process exit leaves
-filesystem caches intact. Physical media power cuts remain untested.
+Reader reversion stops before and after rename. After retirement the
+test damages SYSTEM and removes the kernel and selector. Four more stops
+exercise restoration during SYSTEM copy, after its rename and during
+kernel and selector copies. The control with slab and wide/direct/inline
+with size passed all 18 stops each. The restored inventories included
+the settings fixture, save and Favorites. Process exit leaves filesystem
+caches intact.
+
+A separate Linux 6.12.76 ARM64 guest used a read-only tools disk and
+signed packs1 and slab inputs. Each run started with private copies
+of a 128 MiB FAT32 BIRD and 2 GiB exFAT DATA containing the 256 MiB
+ext4 seed and synthetic user files. Terminate QEMU without unmounting
+at the checkpoint. With file and directory fsync alone, a reset at
+activation left an invalid FAT chain and exFAT directory checksum.
+Flushing only at tree boundaries still lost staged clusters when the
+temporary name was reused.
+
+With volume flushes, 12 resets passed. Stops covered a partial SYSTEM,
+file fsync on SYSTEM, kernel and both selector copies, both tree renames,
+active selector rename, activation, retirement and both OS file
+replacement renames during restoration. Read-only fsck showed 12 dirty
+FAT flags and three stale free counts, zero lost chains and clean exFAT.
+Run the early boot check (`fsck.fat -p -a` on the **unmounted copy**),
+then recheck both images, remount in a new guest, retry, return and
+compare files. Both filesystems passed final checks in every case.
+This exercises loss of guest caches. Physical power cuts, controller
+write reordering and torn sectors remain unverified.
 
 On a separate FAT32 copy of B, one changed byte in the selected hwdb
 kernel passed fsck but failed release verification. With only the signed

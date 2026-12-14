@@ -6,6 +6,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import importlib
 import os
+import shutil
 from pathlib import Path
 import ssl
 import subprocess
@@ -109,9 +110,9 @@ class Delivery(fixture.UpdateFixture):
         self.cache = self.data.parent/"client"
         self.url = self.enterContext(https(directory))
 
-    def fetch(self, asset=None):
+    def fetch(self, asset=None, *, receipt=None):
         return delivery.receive(self.flash, self.data, self.pub, self.root,
-                                self.cache, self.url, self.out, asset=asset)
+                                self.cache, self.url, self.out, asset=asset, receipt=receipt)
 
     def test_both_transports_and_rotation(self):
         self.assertEqual(u.inventory(self.fetch()), u.inventory(self.bundle))
@@ -142,7 +143,46 @@ class Delivery(fixture.UpdateFixture):
             self.fetch(self.asset)
         self.assertFalse(self.out.exists())
 
+    def test_recover_lost_download_after_retirement(self):
+        other = self.data.parent/"other"
+        fixture.fixture(other/"boot", other/"runtime", "v2", ["music"])
+        u.sign(self.flash, self.data, other, self.key)
+        u.install(*self.args)
+        u.install(*self.args, accept=True)
+        target = u.current(self.flash, self.data)
+        boot, runtime = u.paths(self.flash, self.data, "v2")
+        for name in ("boot", "runtime"):
+            shutil.rmtree(self.bundle/name)
+        (runtime/u.SYSTEM).unlink()
+        (boot/"KERNEL").write_bytes(b"bad")
+        first = u.inventory(self.flash), u.inventory(self.data)
+        with self.assertRaises(ValueError):
+            self.fetch()
+        self.repo.rotate(2)
+        self.repo.publish(2)
+        for asset in (None, self.asset):
+            recovered = self.fetch(asset, receipt=self.bundle)
+            self.assertEqual(u.verify(recovered, self.pub)["target"], target)
+            self.assertEqual((u.inventory(self.flash), u.inventory(self.data)), first)
+            self.out = self.out.with_name(self.out.name+"-next")
+        # A different, signed pack selection for the same release is not a repair source.
+        self.asset.unlink()
+        delivery.pack(other, self.pub, self.asset.parent)
+        self.repo.publish(3)
+        with self.assertRaisesRegex(ValueError, "different recovery"):
+            self.fetch(receipt=self.bundle)
+        self.assertFalse(self.out.exists())
+        (self.bundle/"update.sig").write_bytes(b"bad")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.fetch(receipt=self.bundle)
+        u.restore(self.flash, self.data, recovered, self.pub, "v2")
+        self.assertEqual(u.current(self.flash, self.data), target)
+
     def test_refuse_transport_and_capacity_before_payload(self):
+        with patch.object(self, "cache", self.data/"client"):
+            with self.assertRaisesRegex(ValueError, "off the card"):
+                self.fetch()
+            self.assertFalse(self.cache.exists())
         with patch("delivery.shutil.disk_usage") as usage:
             usage.return_value.free = 1
             with self.assertRaisesRegex(ValueError, "insufficient"):
