@@ -12,6 +12,13 @@ console. Trace a user action across them. Where do we discover the same
 fact twice, translate a value back and forth, copy data or wait for a new
 owner? Change both sides together when that solves the real problem.
 
+**Keeping a capability leaves its placement open.** For every valuable
+part of the path, ask who should own it, what form it should take, when
+it should run and how its consumers should get the result. Where is the
+answer first known? What can invalidate it? Who must react when it changes?
+Revisit those questions even when keeping the same code or interface.
+See [value and placement examples](#value-and-placement-examples).
+
 | Decision | Example |
 | --- | --- |
 | Eliminate | Remove a profile lookup when a verified built-in mapping supplies the same answer. |
@@ -20,7 +27,7 @@ owner? Change both sides together when that solves the real problem.
 | Relocate | Put fixed defaults in the build and leave the final user override with the consumer. |
 | Retain | Keep process isolation for crash recovery or an efficient callback for synchronization. |
 
-These are alternatives to evaluate. Preserve useful upstream implementations.
+Combine these choices as needed. Preserve useful upstream implementations.
 Neither a rewrite nor a smaller interface count demonstrates progress on its
 own. Compare complete interactions, including users who never open the app.
 
@@ -65,6 +72,27 @@ needed. Workstreams can be at different stages simultaneously.
 | 6. Memory and data movement | Which transfers or allocations can we avoid? | Improve locality, buffer reuse, copies and working sets. |
 | 7. Compilation and binary layout | What did the toolchain actually emit? | Compare compiler flags, linking, inlining and placement. |
 | 8. Microarchitecture | How does the H700 execute the hot path? | Test scheduling, instruction alignment, cache effects and stalls. |
+
+## Value and placement examples
+
+Read each row across. Identify the outcome worth keeping, challenge how
+we deliver it, then redesign the division of work. These are experiments
+unless identified as existing behavior.
+
+| Value to preserve | Assumption to challenge | Where the work could go | What would expose a bad move? |
+| --- | --- | --- | --- |
+| Correct controls and remaps | Each consumer must identify the built-in pad and parse a profile. | Compile one verified board definition into each consumer. Let the core consume button bits directly where possible. Apply remaps when they change and discover external pads on connection. | Lost overrides, stuck buttons after reconnect, slower navigation or gameplay input. |
+| Accurate emulation and responsive audio | The frontend must receive and convert every audio block. | Let a core write into a bounded buffer owned by the audio backend. Keep proven pacing logic and perform any necessary conversion once at the output. | Underruns, drift, excess buffering, stale audio after pause or broken fast-forward. |
+| Fast movie playback and reliable return | Each player must set the display mode again. | Test keeping the mode across handoff while transferring exclusive drawing rights. Let the next owner reconfigure on HDMI changes or invalid state. | A blank frame, delayed first input on return, or failure to recover after a player crash. |
+| A current offline library | The device must discover every title during startup. | Let the installer generate catalog entries while it already handles files. Reconcile manual card edits in the background. Keep launch-time checks for missing content. | Stale games, missed offline additions, slower browsing or excessive writes. |
+| Safe updates | Every boot must repeat all package preparation. | Build the file manifest during packaging and check staged bytes while writing them. Keep mandatory boot verification and activation safeguards. | Corruption after staging goes undetected, interrupted activation strands the device, or user data changes. |
+
+Compare against the current path under matched conditions. Adopt a move
+only with a measured gain in at least one [priority](#performance-priorities)
+and no regression in a higher priority or another interaction's latency.
+Report tradeoffs across all four and mark unmeasured effects explicitly.
+Reject any design that breaks a required behavior. A surprising location
+deserves the same test as a conventional one.
 
 ## Challenge the current design
 

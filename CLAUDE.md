@@ -27,6 +27,13 @@ boundary for a demonstrated benefit. Shared source can compile into
 separate consumers. Avoid moving setup, IPC or polling onto the boot or
 menu path. Preserve useful isolation, synchronization and user control.
 
+**Preserve the outcome. Reconsider where the work belongs.** For every
+capability you keep on the path under review, independently justify its
+owner, form, timing and connections. Even a useful interface can stay
+while work moves across it. Ask where each fact first becomes known and
+where it must still be current. Consider splitting the work across phases
+or folding it into an existing operation. See [placement examples](ROADMAP.md#value-and-placement-examples).
+
 Before accepting “required”, trace both sides of the boundary. Name the
 user outcome, first consumer, earliest safe start and latest safe finish.
 Identify what would break if the step disappeared. For a costly dependency,
