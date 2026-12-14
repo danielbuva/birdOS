@@ -7,6 +7,7 @@
 # --headroom KERNEL builds the live-detection control and three 62 MiB trials.
 # --profile-control adds counter readings to the control FIT for offline checks.
 # --profile-inline compares the live inline FIT and its offline diagnostic.
+# --profile-init adds pre- and post-relocation initialization boundaries.
 # Supply the pinned TF-A archive via ATF_SOURCE for --quiet-set.
 # Optional environment overrides: ONE_COPY, ROCKNIX_SOURCE, TOOLCHAIN, OUT,
 # DOCKER. TOOLCHAIN must be the accepted ROCKNIX H700 build toolchain.
@@ -31,7 +32,7 @@ require_hash() {
 
 MODE=${1:-}
 case "$#:$MODE" in
-1:--profile-control|1:--profile-inline|2:--direct-lz4|2:--inline-lz4|2:--headroom)
+1:--profile-control|1:--profile-inline|1:--profile-init|2:--direct-lz4|2:--inline-lz4|2:--headroom)
     OUT=${OUT:-$ROOT/kernel/work/bird-uboot-${MODE#--}}
     if [ "$#" = 2 ]; then
         KERNEL=$2
@@ -56,7 +57,7 @@ case "$#:$MODE" in
 0:)
     OUT=${OUT:-$ROOT/kernel/work/bird-uboot-one-copy-dram}
     ;;
-*) fail 'usage: build-one-copy-dram.sh [--profile-control | --profile-inline | --quiet-set | --quiet-live | --direct-lz4 KERNEL | --inline-lz4 KERNEL | --headroom KERNEL]' ;;
+*) fail 'usage: build-one-copy-dram.sh [--profile-control | --profile-inline | --profile-init | --quiet-set | --quiet-live | --direct-lz4 KERNEL | --inline-lz4 KERNEL | --headroom KERNEL]' ;;
 esac
 [ ! -e "$OUT" ] && [ ! -L "$OUT" ] || fail "output exists: $OUT"
 require_hash "$ONE_COPY" e739931c5f1e17724c46da492ae0a33fefc1347c01695aa09ccffbd4ec1775f7
@@ -104,7 +105,7 @@ mkdir "$WORK/out"
             if [ "$BIRD_OUTPUT" = --inline-lz4 ]; then modes="$modes inline"; fi
             if [ "$BIRD_OUTPUT" = --headroom ]; then modes="control wide direct inline"; fi
             if [ "$BIRD_OUTPUT" = --profile-control ]; then modes="control ticks"; fi
-            if [ "$BIRD_OUTPUT" = --profile-inline ]; then
+            if [ "$BIRD_OUTPUT" = --profile-inline ] || [ "$BIRD_OUTPUT" = --profile-init ]; then
                 sed -i "s/__stringify(0x10c014d)/__stringify(0x3e00000)/" include/configs/sunxi-common.h
                 patch -p1 --fuzz=0 -s < /recipe/optional/0104-direct-lz4.patch
                 # Headroom retained the 0105 frame bounds check through direct
@@ -131,6 +132,9 @@ mkdir "$WORK/out"
                         /recipe/patches/0002-bird-direct-booti-and-boot-ticks.patch >/tmp/timing.patch
                     patch -p1 --fuzz=0 -s </tmp/timing.patch
                     patch -p1 --fuzz=0 -s </recipe/optional/0106-inline-detail.patch
+                    if [ "$BIRD_OUTPUT" = --profile-init ]; then
+                        patch -p1 --fuzz=0 -s </recipe/optional/0107-init-detail.patch
+                    fi
                 elif [ "$mode" = wide ]; then
                     grep -q "KERNEL_COMP_SIZE  __stringify(0x10c014d)" include/configs/sunxi-common.h
                     sed -i "s/__stringify(0x10c014d)/__stringify(0x3e00000)/" include/configs/sunxi-common.h
@@ -155,7 +159,7 @@ mkdir "$WORK/out"
                 fi
                 if [ "$BIRD_OUTPUT" = --profile-control ]; then
                     "${CROSS_COMPILE}nm" u-boot | grep -E " (ulz4fn|memmove|memcpy|bird_tick.*)$" >"/result/$mode.map"
-                elif [ "$BIRD_OUTPUT" = --profile-inline ]; then
+                elif [ "$BIRD_OUTPUT" = --profile-inline ] || [ "$BIRD_OUTPUT" = --profile-init ]; then
                     "${CROSS_COMPILE}nm" -S u-boot | grep -E " (ulz4fn|memmove|memcpy|sunxi_mmc_.*|mmc_read.*|fat_read.*|booti_setup|bird_tick.*)$" >"/result/$mode.map"
                 elif [ "$BIRD_OUTPUT" = --headroom ]; then
                     "${CROSS_COMPILE}nm" -S u-boot | grep -E " (ulz4fn|memmove|memcpy)$" >"/result/$mode.map" || :
@@ -168,7 +172,7 @@ mkdir "$WORK/out"
         fi
         build spl/sunxi-spl.bin
         cp spl/sunxi-spl.bin /result/control-spl.bin
-        case "${BIRD_OUTPUT:-}" in --headroom|--profile-control|--profile-inline) exit 0 ;; esac
+        case "${BIRD_OUTPUT:-}" in --headroom|--profile-control|--profile-inline|--profile-init) exit 0 ;; esac
         if [ "${BIRD_OUTPUT:-}" != --quiet-live ]; then
             patch -p1 --fuzz=0 -s < /recipe/optional/0102-bird-dram-probe-once-cache.patch
             build spl/sunxi-spl.bin
@@ -198,9 +202,9 @@ mkdir "$WORK/out"
         fi
     '
 
-if [ "$MODE" = --profile-inline ]; then
+if [ "$MODE" = --profile-inline ] || [ "$MODE" = --profile-init ]; then
     require_hash "$WORK/out/control-spl.bin" 0bef5378bc25e4597512fc302f90fa6afe994e3eff09a7a6d16fc3e95b95f26c
-    python3 -B "$HERE/inline_profile.py" "$WORK/out"
+    python3 -B "$HERE/inline_profile.py" "$WORK/out" "$MODE"
     mv "$WORK/out" "$OUT"
     exit 0
 fi

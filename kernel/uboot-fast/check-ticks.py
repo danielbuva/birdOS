@@ -30,11 +30,13 @@ OFFSETS = {
     "relocate_code": 0x2740,
     "early_tick": 0x31d4,
 }
+INIT_OFFSETS = dict(OFFSETS, early_detail=OFFSETS["bird_detail"], fdt_getprop=0x23ae0,
+                    fdt_open_into=0x24ddc, fdt_path_offset=0x23d6c)
 LENGTHS = [318, 10209151, 445154, 49090]
 FILES = ("selector", "kernel", "initramfs", "dtb")
 
 
-def check(output):
+def check(output, *, init=False):
     raw = {}
     for name in ("bird,boot-ticks", "bird,boot-file-bytes", "bird,boot-detail"):
         lines = re.findall("^" + name + " ([0-9a-f]+)$", output, re.M)
@@ -47,6 +49,8 @@ def check(output):
         raise ValueError("lost pre-relocation ticks or wrong file records")
     rate = int(raw["bird,boot-ticks"][:16], 16)
     detail = bench.parse_uboot_detail(raw, stages, frequency=rate)
+    if ("f_dm" in detail) != init:
+        raise ValueError("wrong initialization probe set")
     for i, name in enumerate(FILES):
         if (detail[name+"_commands"] != i+1 or
                 detail[name+"_bytes"] != ((LENGTHS[i]+511)//512+i)*512 or
@@ -55,7 +59,7 @@ def check(output):
 
 
 def run(directory, dtb):
-    inline_profile.verify(directory)
+    init = inline_profile.verify(directory)
     tree = dtb.read_bytes()
     if fit.sha256(tree) != DTB_SHA:
         raise ValueError("unexpected handoff DTB")
@@ -65,8 +69,8 @@ def run(directory, dtb):
         (work/"proper").write_bytes(proper)
         (work/"tree").write_bytes(tree)
         symbols = []
-        for name, offset in OFFSETS.items():
-            base = 0x4a000000 if name in ("early_tick", "relocate_code") else 0x4b000000
+        for name, offset in (INIT_OFFSETS if init else OFFSETS).items():
+            base = 0x4a000000 if name in ("early_tick", "early_detail", "relocate_code") else 0x4b000000
             symbols.append(f"{name} = {base + offset:#x};")
         (work/"entry.ld").write_text("\n".join(symbols) + """
 ENTRY(entry)
@@ -78,6 +82,7 @@ SECTIONS {
 """)
         subprocess.run(["clang", "--target=aarch64-none-elf", "-Os", "-ffreestanding",
                         "-mstrict-align", "-mgeneral-regs-only", "-fno-stack-protector",
+                        *(["-DINIT_DETAIL"] if init else []),
                         "-c", HERE/"test-ticks.c", "-o", "entry.o"], check=True, cwd=tmp)
         subprocess.run(["ld.lld", "--oformat=binary", "-T", "entry.ld", "entry.o",
                         "-o", "entry"], check=True, cwd=tmp)
@@ -89,7 +94,7 @@ SECTIONS {
             "-device", "loader,file=tree,addr=0x42000000,force-raw=on"],
             check=True, cwd=tmp, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
             text=True, timeout=10)
-        check(result.stdout)
+        check(result.stdout, init=init)
     print("ok - linked ticks survived relocation, FDT export and per-file read accounting")
 
 

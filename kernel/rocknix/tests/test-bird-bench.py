@@ -1353,6 +1353,10 @@ class BootReferenceTests(unittest.TestCase):
         self.assertRegex(out.getvalue(), r"overlap_ceiling +200.000 \[100.000, 200.000\]")
         self.assertRegex(out.getvalue(), r"aux_overlap_ceiling +30.000 ")
         self.assertRegex(out.getvalue(), r"gap_to_25_MB_s +51.845 ")
+        more = cells([i*24000 for i in (*range(310, 390, 10), *range(451, 457), 485, 500)])
+        self.rows[-1]["uboot_ticks"]["bird,boot-detail"] += more
+        with self.assertRaisesRegex(ValueError, "mixed detail"):
+            report(self.rows)
         self.rows[-1]["uboot_ticks"].pop("bird,boot-detail")
         with self.assertRaisesRegex(ValueError, "mixed detail"):
             report(self.rows)
@@ -1371,6 +1375,17 @@ class BootReferenceTests(unittest.TestCase):
         self.assertEqual(read(cells)["kernel_mmc"], 10)
         self.assertEqual(read(cells)["initr_mmc"], 39)
         self.assertEqual(parse({}, stages), {})
+        stages.update(uboot_init_f=0, uboot_init_f_done=9)
+        extended = cells + [x*24000 for x in range(1, 9)] + [10*24000+i for i in range(6)]
+        extended.extend([53*24000, 58*24000])
+        init = read(extended)
+        self.assertEqual(init["f_dm"], 1)
+        self.assertEqual(init["r_finish"], 2)
+        self.assertEqual(sum(v for k, v in init.items() if k.startswith("f_")), 9)
+        self.assertAlmostEqual(sum(v for k, v in init.items() if k.startswith("r_"))+init["initr_mmc"], 50)
+        for i, ms in ((2, 1), (7, 10), (13, 13), (14, 50), (15, 61)):
+            with self.assertRaisesRegex(ValueError, "init boundary"):
+                read(extended[:19+i]+[ms*24000]+extended[20+i:])
         for index, wrong in ((0, 0), (2, 391*24000), (3, 50*24000), (4, 21*24000),
                              (5, 1023), (6, 3), (7, 119*24000)):
             with self.assertRaises(ValueError):

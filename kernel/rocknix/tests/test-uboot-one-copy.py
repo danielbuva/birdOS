@@ -163,6 +163,13 @@ class InlineDiagnosticTest(unittest.TestCase):
         sizes = prop("file-bytes", recorder.LENGTHS+[0])
         extra = prop("detail", detail)
         recorder.check(ticks+sizes+extra)
+        bounds = (*range(410, 490, 10), *range(551, 557), 580, 590)
+        extended = prop("detail", detail+[t*unit for t in bounds])
+        recorder.check(ticks+sizes+extended, init=True)
+        with self.assertRaises(ValueError):
+            recorder.check(ticks+sizes+extended)
+        with self.assertRaises(ValueError):
+            recorder.check(ticks+sizes+extra, init=True)
         for bad in (ticks+sizes, ticks+sizes+extra*2,
                     prop("ticks", [hz, 0]+[t*unit for t in points[1:]])+sizes+extra,
                     ticks+sizes+prop("detail", detail[:-1]+[3]),
@@ -189,9 +196,12 @@ class InlineDiagnosticTest(unittest.TestCase):
     def test_requires_pinned_diagnostic_and_real_map(self):
         self.assertNotIn("timed", headroom.DIGESTS)
         sha = direct.fit.sha256
-        with patch.multiple(inline_profile, FIT_SHA=sha(b"fit"), GUEST_SHA=sha(b"entry")):
-            inline_profile.check_pair(b"fit", b"entry")
-            for pair in ((b"bad", b"entry"), (b"fit", b"bad")):
+        with patch.multiple(inline_profile, FIT_SHA=sha(b"fit"), GUEST_SHA=sha(b"entry"),
+                            INIT_FIT=sha(b"init"), INIT_GUEST=sha(b"extended")):
+            self.assertFalse(inline_profile.check_pair(b"fit", b"entry"))
+            self.assertTrue(inline_profile.check_pair(b"init", b"extended"))
+            for pair in ((b"bad", b"entry"), (b"fit", b"bad"),
+                         (b"fit", b"extended"), (b"init", b"entry")):
                 with self.assertRaises(ValueError):
                     inline_profile.check_pair(*pair)
         lines = [f"{0x4a000000+i*4:x} 4 T {name}" for i, name in enumerate(inline_profile.HOT)]

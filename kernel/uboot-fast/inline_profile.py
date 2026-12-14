@@ -8,6 +8,9 @@ import headroom
 HOT = ("booti_setup", "sunxi_mmc_send_cmd", "fat_read_file", "ulz4fn", "memcpy", "memmove")
 FIT_SHA = "66eb69a4e409b8c2e9031108c05a31a8258bcd3dd81a868ff4078ed6950c7f49"
 GUEST_SHA = "ad8411eae9dbac3d17b8fc34789c241db493061b207857946e6b10620cad1864"
+INIT_FIT = "83d0e15a1ece0583c9de624a5f639204fc75627d885356c1b4b4d069f306312e"
+INIT_GUEST = "e9cbcffcfede81bcec55c308ed198d9ae3cab62742efa8034bb2ce6f6b30e07f"
+INIT_MAP = "aa60534acbc43cbef1ee557a1c6cf716ab95ce352339ceff7865edfa9521391d"
 MAPS = {
     "inline": "20214c3f3bafb75096096f2bf12716d7528397db67a0fda8d5de4bbba57d7d8b",
     "timed": "7dd920db204ab1ca027ff6ddcefa5215e179117bcd0ef4b9af580bef4a8598f7",
@@ -15,10 +18,13 @@ MAPS = {
 
 
 def check_pair(itb, entry):
-    if headroom.fit.sha256(itb) != FIT_SHA:
+    digest = headroom.fit.sha256(itb)
+    if digest not in (FIT_SHA, INIT_FIT):
         raise ValueError("unexpected inline counter FIT")
-    if headroom.fit.sha256(entry) != GUEST_SHA:
+    init = digest == INIT_FIT
+    if headroom.fit.sha256(entry) != (INIT_GUEST if init else GUEST_SHA):
         raise ValueError("unexpected inline counter guest")
+    return init
 
 
 def mapped(text, image):
@@ -57,7 +63,7 @@ def verify(directory):
     timed = (directory/"timed.itb").read_bytes()
     if fit.sha256(spl + baseline) != headroom.DIGESTS["inline"]:
         raise ValueError("clean inline rebuild mismatch")
-    check_pair(timed, (directory/"test-timed.bin").read_bytes())
+    init = check_pair(timed, (directory/"test-timed.bin").read_bytes())
     control = fit.parse_fit(baseline)
     before = control["/images/uboot"]["data"]
     after = fit.parse_fit(timed)["/images/uboot"]["data"]
@@ -68,13 +74,17 @@ def verify(directory):
         if prop+b"\0" not in after or prop+b"\0" in before:
             raise ValueError("unexpected diagnostic properties")
     maps = {}
-    for name, digest in MAPS.items():
+    expected = dict(MAPS, timed=INIT_MAP) if init else MAPS
+    for name, digest in expected.items():
         data = (directory/(name+".map")).read_bytes()
         if fit.sha256(data) != digest:
             raise ValueError(f"changed {name} symbol map")
         maps[name] = data.decode()
     compare(mapped(maps["inline"], before), mapped(maps["timed"], after))
+    return init
 
 
 if __name__ == "__main__":
-    verify(Path(sys.argv[1]))
+    init = verify(Path(sys.argv[1]))
+    if sys.argv[2:] and sys.argv[2:] != ["--profile-init" if init else "--profile-inline"]:
+        raise ValueError("wrong diagnostic for requested build")

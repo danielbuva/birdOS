@@ -9,7 +9,8 @@ grep -q 'booti_setup(ld,' /tmp/placement.inc
 "$CROSS_COMPILE"nm u-boot >/tmp/uboot.nm
 flags=
 copy=
-if [ "${BIRD_OUTPUT:-}" = --headroom ] || [ "${BIRD_OUTPUT:-}" = --profile-inline ] || [ "$1" = ticks ]; then
+if [ "${BIRD_OUTPUT:-}" = --headroom ] || [ "${BIRD_OUTPUT:-}" = --profile-inline ] ||
+   [ "${BIRD_OUTPUT:-}" = --profile-init ] || [ "$1" = ticks ]; then
     case "$1" in
         control|ticks) flags=-DONE_COPY; copy=memmove ;;
         wide) flags="-DONE_COPY -DWIDE"; copy=memmove ;;

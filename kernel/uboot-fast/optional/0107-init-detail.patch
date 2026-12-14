@@ -1,0 +1,46 @@
+--- a/common/board_f.c
++++ b/common/board_f.c
+@@ -901,0 +902 @@
++	bird_detail(BIRD_F_SETUP);
+@@ -918,0 +920 @@
++	bird_detail(BIRD_F_DM_START);
+@@ -919,0 +922 @@
++	bird_detail(BIRD_F_DM_END);
+@@ -933,0 +937 @@
++	bird_detail(BIRD_F_ENV);
+@@ -935,0 +940 @@
++	bird_detail(BIRD_F_SERIAL);
+@@ -936,0 +942 @@
++	bird_detail(BIRD_F_CONSOLE);
+@@ -960,0 +967 @@
++	bird_detail(BIRD_F_DRAM);
+@@ -1011,0 +1019 @@
++	bird_detail(BIRD_F_RESERVE);
+--- a/common/board_r.c
++++ b/common/board_r.c
+@@ -613,0 +614 @@
++	bird_detail(BIRD_R_CACHE);
+@@ -626,0 +628 @@
++	bird_detail(BIRD_R_HEAP);
+@@ -637,0 +640 @@
++	bird_detail(BIRD_R_DM);
+@@ -654,0 +658 @@
++	bird_detail(BIRD_R_LMB);
+@@ -664,0 +669 @@
++	bird_detail(BIRD_R_DEVICES);
+@@ -666,0 +672 @@
++	bird_detail(BIRD_R_SERIAL);
+@@ -721,0 +728 @@
++	bird_detail(BIRD_R_ENV);
+@@ -743,0 +751 @@
++	bird_detail(BIRD_R_CONSOLE);
+--- a/include/bird_boot_ticks.h
++++ b/include/bird_boot_ticks.h
+@@ -33 +33,6 @@
+-	BIRD_DETAIL_END = BIRD_FILE_BEGIN + 4 * 4
++	BIRD_F_SETUP = BIRD_FILE_BEGIN + 4 * 4,
++	BIRD_F_DM_START, BIRD_F_DM_END, BIRD_F_ENV, BIRD_F_SERIAL,
++	BIRD_F_CONSOLE, BIRD_F_DRAM, BIRD_F_RESERVE,
++	BIRD_R_CACHE, BIRD_R_HEAP, BIRD_R_DM, BIRD_R_LMB,
++	BIRD_R_DEVICES, BIRD_R_SERIAL, BIRD_R_ENV, BIRD_R_CONSOLE,
++	BIRD_DETAIL_END

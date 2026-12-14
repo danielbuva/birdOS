@@ -5,6 +5,9 @@ typedef unsigned long ulong;
 typedef unsigned char u8;
 
 extern void early_tick(int);
+#ifdef INIT_DETAIL
+extern void early_detail(int);
+#endif
 extern void relocate_code(ulong);
 extern void bird_tick(int);
 extern void bird_detail(int);
@@ -54,13 +57,23 @@ int check(void)
     void *tree = (void *)0x43000000;
 
     early_tick(0);
+#ifdef INIT_DETAIL
+    for (int i = 19; i < 27; ++i) early_detail(i);
+#endif
     early_tick(1);
     relocate_code(0x4b000000);
     asm volatile ("dsb sy; ic iallu; dsb sy; isb" ::: "memory");
     bird_tick(2);
+#ifdef INIT_DETAIL
+    for (int i = 27; i < 33; ++i) bird_detail(i);
+#endif
     bird_detail(0);
     read_blocks(512); // enumeration outside getfile must be excluded
     bird_detail(1);
+#ifdef INIT_DETAIL
+    bird_detail(33);
+    bird_detail(34);
+#endif
     bird_tick(3);
     for (int i = 0; i < 4; ++i) {
         bird_detail(3);
@@ -79,7 +92,11 @@ int check(void)
     return chosen < 0 ||
            dump(tree, chosen, "bird,boot-ticks", 112) ||
            dump(tree, chosen, "bird,boot-file-bytes", 40) ||
+#ifdef INIT_DETAIL
+           dump(tree, chosen, "bird,boot-detail", 280);
+#else
            dump(tree, chosen, "bird,boot-detail", 152);
+#endif
 }
 
 asm(".section .text.entry, \"ax\"\n"

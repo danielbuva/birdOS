@@ -1193,9 +1193,10 @@ def parse_uboot_detail(raw, stages, *, frequency=24_000_000):
     detail = raw.get("bird,boot-detail")
     if detail is None:
         return {}
-    if not isinstance(detail, str) or not re.fullmatch("[0-9a-fA-F]{304}", detail):
+    if not isinstance(detail, str) or len(detail) not in (304, 560) or not re.fullmatch("[0-9a-fA-F]+", detail):
         raise ValueError("invalid boot-detail property")
-    begin, end, decode, *files = struct.unpack(">19Q", bytes.fromhex(detail))
+    cells = bytes.fromhex(detail)
+    begin, end, decode, *files = struct.unpack_from(">19Q", cells)
     # The physical report checks for 24 MHz. The diskless recorder test uses
     # the guest's own CNTFRQ so it can check the exact exported cells.
     if not 0 < frequency <= 0xffffffff:
@@ -1218,6 +1219,22 @@ def parse_uboot_detail(raw, stages, *, frequency=24_000_000):
         result.update({name+"_getfile": finish-start/scale, name+"_mmc": ticks/scale,
                        name+"_bytes": size, name+"_commands": calls})
         previous = finish
+    if len(cells) == 35*8:
+        # 0107 appends eight boundaries per init phase. Split the post-reloc
+        # sequence around the existing MMC markers, counting that call once.
+        extra = struct.unpack_from(">16Q", cells, 19*8)
+        def split(first, last, ticks, names):
+            points = [stages[first], *(x/scale for x in ticks), stages[last]]
+            for name, a, b in zip(names, points, points[1:]):
+                if b < a:
+                    raise ValueError(f"out-of-order init boundary at {name}")
+                result[name] = b-a
+        split("uboot_init_f", "uboot_init_f_done", extra[:8],
+              ("f_setup", "f_to_dm", "f_dm", "f_to_env", "f_serial", "f_console",
+               "f_to_dram", "f_to_stacks", "f_finish"))
+        split("uboot_init_r", "uboot_main_loop", (*extra[8:14], begin, end, *extra[14:]),
+              ("r_to_caches", "r_to_heap", "r_to_dm", "r_to_lmb", "r_to_devices",
+               "r_to_serial", "r_to_mmc", "initr_mmc", "r_to_env", "r_to_console", "r_finish"))
     return result
 
 
@@ -1258,7 +1275,7 @@ def stage_report(rows):
             before_fixup=m["uboot_kernel_placed_to_fdt_fixup"],
             fixup_to_linux=tail)
         budgets.append(budget)
-    if any(details) and not all(details):
+    if any(d.keys() != details[0].keys() for d in details):
         raise ValueError("mixed detail instrumentation")
     print(f"Sysboot intervals in ms, n={len(rows)}. Counter origin uncalibrated.")
     # Also display one additive column from the same boot, including its tail.
@@ -1272,6 +1289,10 @@ def stage_report(rows):
     startup = statistics.median(r["metrics"]["falcon_skippable"] for r in rows)
     print(f"  Kernel interval {speed:.2f} MiB/s including parser and FAT")
     print(f"  Proper entry through selector {startup:.3f} ms before replacement costs")
+    after_entry = [r["metrics"]["counter_minus_boottime"] - b["counter_to_init_f"]
+                   for r, b in zip(rows, budgets)]
+    print(f"  Proper entry to Linux clock {statistics.median(after_entry):.3f} ms "
+          f"[{min(after_entry):.3f}, {max(after_entry):.3f}]")
     if all(details):
         print("  Nested within the intervals above, medians [min, max]")
         for name in details[0]:
