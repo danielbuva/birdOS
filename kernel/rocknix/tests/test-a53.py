@@ -170,6 +170,23 @@ class Evidence(unittest.TestCase):
                      for i, names in enumerate(("ab", "ba", "ab")) for n in names]
         self.plan = dict(cases=self.cases, pairs=1, kind="restore")
 
+    def test_restore_screen_keeps_hash_implementations_distinct(self):
+        job = SimpleNamespace(tmp=self.cache, block=unittest.mock.Mock())
+        with patch.object(tune, "compile_case", side_effect=[
+                (dict(name="base"), b"base"), (dict(name="chunk64"), b"chunk64")]):
+            tune.Search.restore(job)
+        _, cases, files, _ = job.block.call_args.args
+        self.assertEqual(len(cases), 4)
+        self.assertIn(b"worker=absent", files["stock.sh"])
+        self.assertIn(b'"$worker" dgst -sha256 -r ', files["openssl.sh"])
+        for key in ("base", "chunk64"):
+            code = files[key + ".sh"]
+            self.assertIn(b"worker=./" + key.encode(), code)
+            self.assertNotIn(b"eq 77", code)
+            subprocess.run(["bash", "-n"], input=code, check=True)
+            result = subprocess.run(["bash"], input=code, cwd=self.cache)
+            self.assertEqual(result.returncode, 2)
+
     def test_warmup_order_partial_and_tails(self):
         tune.validate(self.plan, self.rows)
         self.assertEqual(tune.compare(self.rows, "a")["median"], 1)

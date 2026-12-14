@@ -337,6 +337,12 @@ if [ ! -e "$IWD_USER" ] && [ ! -e "$IWD_USER.d" ]; then
 fi
 if [ -x /flash/bird/bird-hwdb.sh ] && [ ! -e "$HWDB_USER" ] &&
 	[ ! -e "$HWDB_USER.d" ]; then
+	# switch_root discards /opt. Carry just the verified overlay's tiny
+	# AF_ALG worker through /run on potential hits. Never stage from DATA.
+	if [ -f /storage/.cache/bird-hwdb.sha256 ] && [ -x /opt/bird/bird-sha256 ]; then
+		/usr/bin/busybox cp /opt/bird/bird-sha256 /run/bird/hwdb-sha256.tmp &&
+			mv -f /run/bird/hwdb-sha256.tmp /run/bird/hwdb-sha256 || :
+	fi
 	printf '%s\n' '[Service]' 'ExecStart=' \
 		"ExecStart=/flash/bird/bird-hwdb.sh update /flash/bird-releases/$BIRD_RELEASE/deploy-manifest.tsv" \
 		>"$HWDB_DIR/bird.tmp" &&

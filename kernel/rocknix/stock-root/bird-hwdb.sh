@@ -50,7 +50,7 @@ fingerprint() {
 }
 
 restore() {
-	local input digest size actual
+	local input digest size actual worker=$RUN/bird/hwdb-sha256
 	[ -f "$RECORD" ] && [ -f "$CACHE" ] || return 1
 	read -r input digest <"$RECORD" && [ "$input" = "$1" ] &&
 		[[ "$digest" =~ ^[0-9a-f]{64}$ ]] || return 1
@@ -58,9 +58,14 @@ restore() {
 	# before decoding any BIRD-DATA bytes. zstd also checks its frame checksum.
 	size=$(stat -c %s "$CACHE") && [ "$size" -le 8388608 ] || return 1
 	cp "$CACHE" "$TMP.zst" || return 1
-	# SYSTEM's OpenSSL is faster on the H700. The initramfs AF_ALG helper
-	# is gone after switch_root. Only retry an unavailable digest command.
-	if ! actual=$(/usr/bin/openssl dgst -sha256 -r "$TMP.zst" 2>/dev/null); then
+	# Reuse the immutable early worker if the release hook staged it.
+	# As in bird-release-loader, only an unavailable AF_ALG permits retry.
+	if [ -x "$worker" ]; then
+		actual=$("$worker" "$TMP.zst") || {
+			[ "$?" -eq 77 ] || return 1
+			actual=$(sha256sum "$TMP.zst") || return 1
+		}
+	else
 		actual=$(sha256sum "$TMP.zst") || return 1
 	fi
 	[ "${actual%% *}" = "$digest" ] || return 1

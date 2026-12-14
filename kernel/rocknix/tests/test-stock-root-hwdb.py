@@ -34,7 +34,7 @@ class HardwareDatabase(unittest.TestCase):
         source = (STOCK / self.script.name).read_text()
         for path in ("/run", "/etc/udev", "/usr/local", "/storage"):
             source = source.replace("=" + path, '="$PWD"' + path)
-        self.script.write_text(source.replace("/usr/bin/openssl", "./openssl"))
+        self.script.write_text(source)
         self.env = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}")
         self.stub("systemd-hwdb", """
 [ "$1" = update ] || exit 2
@@ -152,23 +152,26 @@ printf 'compiled' >run/hwdb.bin
 
     def test_accelerated_restore_and_fallback(self):
         self.populate()
-        self.stub("openssl", """
-[ "$1 $2 $3" = "dgst -sha256 -r" ] || exit 2
+        worker = "run/bird/hwdb-sha256"
+        self.stub(worker, """
+[ "$#" -eq 1 ] || exit 2
 echo checked >>checks
-sha256sum "$4"
+sha256sum "$1" | cut -c1-64
 """)
         self.invoke()
         self.assertEqual((self.root / "checks").read_text(), "checked\n")
         self.assertFalse(self.pending.exists())
         self.db.unlink()
-        self.stub("openssl", "exit 1")
+        self.stub(worker, "exit 77")
         self.invoke()
         self.assertFalse(self.pending.exists())
         self.db.unlink()
-        # A successful mismatch cannot be rescued by another digest tool.
-        self.stub("openssl", "printf '%064d *file\\n' 0")
-        self.invoke()
-        self.assertTrue(self.pending.exists())
+        for failure in ("exit 1", "printf '%064d' 0"):
+            self.stub(worker, failure)
+            self.invoke()
+            self.assertTrue(self.pending.exists())
+            self.invoke("store")
+            self.db.unlink()
 
     def test_corrupt_or_incomplete_transaction_rebuilds(self):
         self.populate()
@@ -211,6 +214,7 @@ sha256sum "$4"
         hook = text[text.index("HWDB_UNIT="):].replace("/flash/", "./flash/")
         hook = hook.replace(">/dev/kmsg", ">./kmsg")
         hook = hook.replace("/sysroot/", "./sysroot/")
+        hook = hook.replace("/opt/bird/", "./opt/bird/").replace("/usr/bin/busybox cp", "cp")
         hook = hook.replace("/storage/", "./storage/").replace("/run/", "./run/")
         subprocess.run(["sh", "-ec", "BIRD_RELEASE=v6.test\n" + hook],
                        check=True, cwd=self.root)
@@ -323,6 +327,22 @@ sha256sum "$4"
         self.assertIn("After=userconfig.service powerstate.service\n", body)
         self.assertIn("ExecStart=./flash/bird/bird-autostart --prepare\n", body)
         self.assertNotIn("graphical.target", body)
+
+    def test_stage_only_the_overlay_worker_for_a_possible_hit(self):
+        worker = self.root / "opt/bird/bird-sha256"
+        worker.parent.mkdir(parents=True)
+        worker.write_bytes(b"worker")
+        worker.chmod(0o755)
+        script = self.root / "flash/bird/bird-hwdb.sh"
+        script.parent.mkdir(parents=True)
+        script.touch(mode=0o755)
+        target = self.run / "bird/hwdb-sha256"
+        self.run_release_hook()
+        self.assertFalse(target.exists())
+        self.record.touch()
+        self.run_release_hook()
+        self.assertEqual(target.read_bytes(), b"worker")
+        self.assertTrue(os.access(target, os.X_OK))
 
     def test_release_hook_preserves_user_units(self):
         script = self.root / "flash/bird/bird-hwdb.sh"

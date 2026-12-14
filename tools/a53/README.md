@@ -96,6 +96,11 @@ python3 -B tools/a53/tune.py render --lab "$lab" --pairs 4 --repeat
   supplies a matched key and tests rejection of a wrong digest before each
   timed correct restore. Compare the entire output with the live database.
   This excludes key generation, service scheduling and first-fill behavior.
+  Screen stock sha256sum, SYSTEM OpenSSL and two AF_ALG builds separately.
+  A missing accelerator or a fallback must fail that trial. Cold dependencies
+  can reverse a warm result. On C, OpenSSL lost to stock during actual
+  startup despite the earlier B replay. Repeat with clocked whole boots
+  including first activation and a pending launch before choosing a worker.
 - `render` includes the actual launcher source with persistence disabled.
   The real asset and a guarded RAM framebuffer exercise full redraws and
   six down movements through wrap. Compare pixels to the control after each

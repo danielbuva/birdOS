@@ -479,7 +479,7 @@ class Search:
     def restore(self):
         source = (SOURCE.parent/"bird-hwdb.sh").read_text()
         body = source[source.index("restore() {"):source.index("update() {")]
-        if body.count('/usr/bin/openssl dgst -sha256 -r "$TMP.zst"') != 1:
+        if body.count('worker=$RUN/bird/hwdb-sha256') != 1:
             raise ValueError("review changed restore path")
         setup = """set -uo pipefail
 CACHE=/storage/bird-data/Bird/state/hwdb.bin.zst
@@ -495,8 +495,15 @@ DB=scratch/db
             cases.append(case)
         for case in cases:
             name = case["name"]
-            cmd = "sha256sum" if name == "stock" else "./" + name
-            code = body if name == "openssl" else body.replace("/usr/bin/openssl dgst -sha256 -r", cmd)
+            worker = {"stock": "absent", "openssl": "/usr/bin/openssl"}.get(name, "./" + name)
+            code = body.replace("worker=$RUN/bird/hwdb-sha256", "worker=" + worker)
+            if name == "openssl":
+                code = code.replace('actual=$("$worker" ', 'actual=$("$worker" dgst -sha256 -r ')
+            # A fallback would report a different digest implementation
+            # under the trial's name. Fail that screen, not the product.
+            if name != "stock":
+                code = code.replace('[ "$?" -eq 77 ] || return 1', 'return 2')
+                code = f'test -x {worker} || exit 2\n' + code
             files[name+".sh"] = (setup + code + "\nrestore fixture\n").encode()
         self.block("restore", cases, files,
                    "Replacing the checksum should shorten verified cache restore. A flat total "
