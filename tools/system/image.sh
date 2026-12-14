@@ -15,9 +15,11 @@ elif [[ -e /work/root/extensions.sha256 ]]; then
     echo "Build the base image before adding optional libraries" >&2
     exit 1
 fi
+PYTHONPATH=/recipe python3 -B -c 'import languages, sys; languages.selection(sys.argv[1])' "${BIRD_LANGUAGES:-all}"
 dest=/work/$profile
 mkdir "$dest"
 cd "$dest"
+printf '%s\n' "${BIRD_LANGUAGES:-all}" >languages
 # Install only the selected board contracts. Never execute package.mk.
 tar -xf /inputs/patches.tgz --strip-components=4 --wildcards \
     '*/projects/ROCKNIX/packages/rocknix/*' \

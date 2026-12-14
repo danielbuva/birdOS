@@ -73,6 +73,13 @@ case "$cmd" in
         fi ;;
 esac
 extra=()
+if [[ ${BIRD_LANGUAGES:-all} != all ]]; then
+    case "$cmd" in
+        system-full|system-multilib)
+            extra+=(-e "BIRD_LANGUAGES=$BIRD_LANGUAGES") ;;
+        *) echo "Set BIRD_LANGUAGES only when composing full or multilib" >&2; exit 2 ;;
+    esac
+fi
 if [[ $cmd = system-packs || $cmd = select-packs ]]; then
     extra=(-v "$repo/site/catalog.json:/project/site/catalog.json:ro"
            -v "$repo/kernel/rocknix/provision:/project/kernel/rocknix/provision:ro"
@@ -87,7 +94,7 @@ if [[ $cmd = system-packs || $cmd = select-packs ]]; then
 fi
 if [[ $cmd = system-multilib* ]]; then
     docker volume inspect "$volume-armhf" >/dev/null
-    extra=(-v "$volume-armhf:/armhf:ro")
+    extra+=(-v "$volume-armhf:/armhf:ro")
 fi
 if [[ $cmd = system*-test ]]; then
     profile=console

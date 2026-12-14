@@ -162,5 +162,11 @@
     "recipe": "tools/system/console.sh settings.patch then wrapper.py. 001-functions 90251caf659624a459037eebf3f6532eb82ccdeded88340c02508b89917df4b7",
     "scope": "C/C GB isolated legacy path, one CPU, no global sync or real frontend",
     "evidence": "tools/a53/README.md#retroarch-settings"
+  },
+  "reader-source-catalogs": {
+    "sha256": "ba585df5f7a330433dfba6894478ed4105cd43d1a2b95daebed73aa8bd83205c",
+    "recipe": "tools/system/build.sh system-full, languages=all. sha256sum l10n/*/koreader.lj in C locale, then sha256sum of the 52 lines. Target LuaJIT 2.1.1744318430, sd dump.",
+    "scope": "C/C KOReader locale startup and two page engines, temporary RAM root. Rebuild with reader, VM and translations.",
+    "evidence": "tools/a53/README.md#prepared-language-catalogs"
   }
 }

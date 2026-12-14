@@ -156,6 +156,50 @@ import runpy
 import subprocess
 from pathlib import Path
 root = Path("tools/system")
+langs = runpy.run_path(str(root / "languages.py"))
+assert langs["selection"]("all") is None
+assert langs["selection"]("en") == ({"C"}, {"en_US"})
+assert langs["selection"]("es,he") == ({"C", "es", "he"}, {"en_US", "es_ES", "es_LA", "he_IL", "he_IL_invert"})
+for bad in ("", "en,", "es,es", "all,fr", "../es", "*", "ja/es"):
+    try:
+        langs["selection"](bad)
+    except ValueError:
+        continue
+    raise AssertionError(bad)
+import tempfile
+with tempfile.TemporaryDirectory() as folder:
+    rootfs = Path(folder)
+    usr = rootfs / "usr"
+    ko = usr / "lib/koreader"
+    ini = usr / "config/ppsspp/assets/lang"
+    ini.mkdir(parents=True)
+    (ko / "frontend/ui").mkdir(parents=True)
+    main = ko / "reader.lua"
+    main.write_text("    _.changeLang(lang_locale)")
+    menu = ko / "frontend/ui/language.lua"
+    menu.write_text("".join(f'    self:genLanguageSubItem("{k}"),\n' for k in ["C","es","fr"]))
+    for k in ("es", "fr"):
+        path = ko / "l10n" / k
+        path.mkdir(parents=True)
+        (path / "koreader.po").write_text(k)
+    for code in ("es_ES", "es_LA", "fr_FR", "en_US"):
+        (ini / (code + ".ini")).write_text(code)
+    (ini / "README.md").write_text("retain")
+    (rootfs / "preference").write_text("fr")
+    langs["compose"](usr, "all")
+    assert len(list(ini.glob("*.ini"))) == 4
+    try:
+        langs["compose"](usr, "ja")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("accepted missing pinned catalog")
+    langs["compose"](usr, "es")
+    assert {f.stem for f in ini.glob("*.ini")} == {"es_ES", "es_LA", "en_US"}
+    assert (ini / "README.md").read_text() == "retain"
+    assert (rootfs / "preference").read_text() == "fr"
+    assert not (ko / "l10n/fr").exists() and '"fr"' not in menu.read_text()
+    assert '"C"' in menu.read_text() and '"es"' in menu.read_text() and "false" in main.read_text()
 guest = runpy.run_path(str(root / "check-system.py"))
 for name in ("PREPARE", "ENTER", "CHECK", "SETTINGS"):
     subprocess.run(["bash", "-n"], input=guest[name], check=True)

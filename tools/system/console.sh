@@ -237,6 +237,14 @@ if [[ $2 == console-packs ]]; then
     PATH="$host:$PATH" python3 -B /project/tools/system/packs.py
 elif [[ $2 != console ]]; then
     cp -a --no-preserve=ownership /work/providers/root/. /work/reader/root/. .
+    python3 -B /recipe/languages.py "$(<"$vendor/languages")"
+    # First use still takes one cp. Hard links share file bodies in
+    # SquashFS. Point only translations at their existing immutable path.
+    cp -al usr/config/ppsspp usr/share/ppsspp-defaults
+    rm -r usr/share/ppsspp-defaults/assets/lang
+    ln -s /usr/config/ppsspp/assets/lang usr/share/ppsspp-defaults/assets/lang
+    sed -i 's|^SOURCE_DIR="/usr/config/ppsspp"$|SOURCE_DIR="/usr/share/ppsspp-defaults"|' usr/bin/start_ppsspp.sh
+    grep -Fxq 'SOURCE_DIR="/usr/share/ppsspp-defaults"' usr/bin/start_ppsspp.sh
     # The x86-64 shell asks Box64 for the split terminfo ABI.
     test -e usr/lib/libncurses.so.6
     ln -s libncurses.so.6 usr/lib/libtinfo.so.6

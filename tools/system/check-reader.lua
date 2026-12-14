@@ -1,4 +1,20 @@
 require("setupkoenv")
+if os.getenv("BIRD_READER_INPUT") then
+    local gettext = require("gettext")
+    local language = require("ui/language")
+    local choices = language:getLangMenuTable().sub_item_table
+    assert(choices[1].text == language:getLanguageName("C"))
+    local spanish = io.open("l10n/es/koreader.lj", "rb")
+    if spanish then
+        spanish:close()
+        gettext.changeLang("es")
+        assert(gettext.current_lang == "es" and gettext("Language") == "Idioma")
+        assert(gettext.getPlural(1) == 0 and gettext.getPlural(2) == 1)
+    end
+    assert(gettext.changeLang("../koreader") == false)
+    assert(gettext.changeLang("missing") == false)
+    assert(gettext.current_lang == "C" and gettext("Language") == "Language")
+end
 local ffi = require("ffi")
 local mupdf = require("ffi/mupdf")
 local dc = require("ffi/drawcontext").new()

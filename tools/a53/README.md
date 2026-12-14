@@ -441,6 +441,41 @@ The hash covers MuPDF. CoolReader must also lay out text. A start frequency
 cannot establish a continuous clock and this probe excludes the kiosk, user
 interface, book restoration and physical presentation.
 
+#### Prepared language catalogs
+
+C/C RAM root, CPU0 480 MHz endpoints, USB, panel blank 4. One warm-up
+pair then ABBA BAAB twice per UI language. Eight fresh processes per arm,
+median [range] ms. Keep reader, LuaJIT, UI strings and book identical.
+Measure chroot through exit. Require actual gettext locale and translation
+before timing claims. The one-page run requires the original raster and
+CoolReader completion as above. These comparisons exclude the actual
+window, storage, input, content fonts beyond the fixture and menu return.
+
+| Work | Control | Candidate |
+| --- | --- | --- |
+| Spanish language menu, all PO → three UI languages with PO | 592.994 [589.062–666.180] | 593.104 [587.482–602.577] |
+| Spanish menu, PO → prepared, same 42 items | 594.129 [588.479–602.456] | 50.613 [49.989–50.906] |
+| English menu, same 42 items | 24.743 [24.468–24.882] | 24.551 [24.225–24.829] |
+| Spanish gettext plus both page engines | 854.996 [849.004–860.834] | 298.511 [297.900–302.694] |
+| English gettext plus both page engines | 271.920 [271.395–272.522] | 271.519 [271.158–272.201] |
+
+Peak RSS medians through page exit were 17678 → 17408 KiB in Spanish
+and 16386 → 16148 KiB in English. Spanish minor faults rose 1829 → 1864.
+No major faults. Separate ABBA checks covered French, German and Arabic
+and the English fallback for omitted languages. A fast fallback is not
+a translated result. Two independent preparations of all 52 catalogs
+matched by SHA-256. Recheck after changing translations, reader, loader,
+ABI, VM or fonts. Keep the [composition rules](../system/README.md#language-resources).
+
+PPSSPP used to copy every INI into a fresh profile. Six isolated RAM
+installs per arm in all orders after warm-up. Original cp 230.511
+[229.057–231.650], staged rsync 1664.744 [1662.538–1724.068], split
+copy 265.014 [263.902–266.863] ms. Discard both alternatives. On a
+separate matched ABBA BAAB ×2 compare original cp 230.313
+[228.968–233.916] with a prepared template 209.726 [208.530–210.547].
+Validate config bytes and the catalog link. These exclude the emulator.
+Recheck first and repeat launch on actual media.
+
 ### RetroArch settings
 
 `python3 -B tools/a53/tune.py settings --trace gb.jsonl` checks the private

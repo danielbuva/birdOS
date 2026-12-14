@@ -429,6 +429,18 @@ if [ -e /flash/bird/providers ]; then
         /usr/lib/ld-linux-aarch64.so.1 --list "$file" >/dev/null
     done
     test "$(BOX64_NOBANNER=1 BOX64_LOG=0 /usr/bin/box64 /usr/bin/bash-x64 --noprofile --norc -c 'echo $((21+21))')" = 42
+    # The fresh seed omits PPSSPP until first use. The unconfigured guest
+    # imports defaults during its existing rsync. Test both lifecycles.
+    if [ ! -d /storage/.config/ppsspp ]; then
+        cp -rf /usr/share/ppsspp-defaults /storage/.config/ppsspp
+    fi
+    lang=/storage/.config/ppsspp/assets/lang
+    test -s "$lang/en_US.ini"
+    test "$lang" -ef /usr/config/ppsspp/assets/lang
+    ini=/storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini
+    echo '# retained' >>"$ini"
+    /usr/bin/userconfig-setup
+    grep -qx '# retained' "$ini"
     echo hello >/tmp/book.txt
     env -C /usr/lib/koreader KO_HOME=/storage/.config/koreader KO_MULTIUSER=1 \
         BIRD_READER_INPUT=1 BIRD_READER_PIXELS=/tmp/page.raw \

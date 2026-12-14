@@ -292,6 +292,72 @@ review. A digest establishes identity only.
   source tree. Replace guest binaries after validating the same ABI and
   license coverage. Neither emulator needs an executable host stack.
 
+### Language resources
+
+Compose the UI resources in a private full or multilib image before
+SquashFS. Unset BIRD_LANGUAGES keeps all languages. For an isolated
+English, Spanish and French installation use the following on a volume
+ready for system-full, without an existing console-full.
+
+```sh
+BIRD_LANGUAGES=es,fr tools/system/build.sh system-full
+tools/system/build.sh system-full-test
+```
+
+The list selects **availability**. English remains the offline fallback.
+It never sets a player's preferred UI or game language. Use en for
+English alone. Use all for the original multilingual repertoire, including
+languages unique to one provider. languages.py maps 28 shared choices to
+the pinned consumer identifiers. Spanish keeps both PPSSPP variants and
+Hebrew keeps both directions. Invalid tags, duplicates and missing source
+catalogs fail composition. Use existing verified input trees for offline
+recomposition. Each variant must have a fresh output directory. Keep the
+languages record beside the manifest. No public Pages controls, downloads
+on boot, new processes at idle or changes to installed trust.
+
+* KOReader normally parses PO text into tables when changing language.
+  reader-catalogs.lua runs the pinned target LuaJIT and original gettext
+  on the AArch64 builder. Serialize sorted tables and its existing plural
+  function using that exact VM. Check every string and context in both
+  directions plus 1,005 plural inputs per language before dropping the
+  build copy of the PO files. Retain the upstream license and pinned PO
+  sources. Regenerate on any reader, ABI, LuaJIT or locale change. Never
+  accept independently supplied bytecode. Load only from fixed read-only
+  SYSTEM paths with restricted names. Other domains retain their parser.
+  On selective builds omit missing menu entries and use English direction
+  if the saved language is unavailable. Preserve the saved preference.
+* PPSSPP enumerates its available INI files. Preserve the existing path in
+  /usr/config. Generate a first-use template with hard-linked file bodies
+  and a link for assets/lang. The existing cp now installs that link. The
+  empty-profile rsync also links missing dictionaries. Older real language
+  directories, user overrides and game-language settings stay untouched.
+  Those directories can still contain the old set. Re-enabling a language
+  in SYSTEM restores its availability for linked profiles. Do not replace
+  arbitrary user-managed directories on upgrade.
+* RetroArch and the cores retain their compiled languages, including
+  option fallback independent of catalog selection. The launcher still
+  uses its own embedded labels. Preserve C.UTF-8, numeric locale, keyboard
+  layouts, content fonts, subtitle and audio tracks, game languages,
+  dictionaries and accessibility. One book can need several scripts. The
+  empty test root without URW Nimbus Roman failed to render even the HTML
+  fixture. Among the original 76 regular TTF, TTC, OTF and CFF files in
+  full, no two had the same SHA-256. Compare coverage and shaping before
+  sharing fonts. Desktop translation, active preference propagation and
+  physical glyph coverage are separate acceptance work.
+
+See the [reader measurements](../a53/README.md#prepared-language-catalogs).
+The multilingual full image took 319594496 bytes with PO catalogs and
+316018688 with 52 prepared catalogs. With PO, selecting English, Spanish
+and French reduced full to 311681024. In multilib, the same selection
+reduced the prepared build from 353611776 to 349163520 bytes. The blank
+STORAGE hash matched throughout. On C in two disposable chroots, keep the
+same German preference and PPSSPP profile through all → selected → all.
+The actual KOReader changeLang branch reported Sprache → Language → Sprache
+with 42 → 3 → 42 entries. PPSSPP's German file disappeared and returned
+through its existing link. Both settings and the link stayed byte-identical.
+This tests file availability for PPSSPP. Its interactive fallback, existing
+user translation directories and installed rollback remain separate gates.
+
 ### Read without an imported port
 
 KOReader 8f71c0044 uses the upstream Linux build and 45 locked inputs,
