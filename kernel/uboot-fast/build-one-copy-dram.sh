@@ -139,6 +139,8 @@ mkdir "$WORK/out"
                 fi
                 if [ "$BIRD_OUTPUT" = --profile-control ]; then
                     "${CROSS_COMPILE}nm" u-boot | grep -E " (ulz4fn|memmove|memcpy|bird_tick.*)$" >"/result/$mode.map"
+                elif [ "$BIRD_OUTPUT" = --headroom ]; then
+                    "${CROSS_COMPILE}nm" -S u-boot | grep -E " (ulz4fn|memmove|memcpy)$" >"/result/$mode.map" || :
                 fi
                 if [ "$mode" != control ] || [ "$BIRD_OUTPUT" = --headroom ]; then
                     cp /tmp/current.itb "/result/$mode.itb"
@@ -187,6 +189,11 @@ if [ "$MODE" = --profile-control ]; then
 fi
 if [ "$MODE" = --headroom ]; then
     python3 -B "$HERE/headroom.py" "$WORK/out" "$ONE_COPY" "$KERNEL"
+    if [ "${BIRD_A53_ANALYZE:-1}" != 0 ] && [ -f "$ROOT/tools/a53/layout.py" ]; then
+        python3 -B "$ROOT/tools/a53/layout.py" headroom "$WORK/out" >&2 ||
+            printf 'warning: A53 loader analysis unavailable\n' >&2
+    fi
+    rm -f "$WORK/out/"*.map
     mv "$WORK/out" "$OUT"
     exit 0
 fi

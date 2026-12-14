@@ -1,0 +1,31 @@
+{
+  "inline/ulz4fn": {
+    "sha256": "250f2996c801ab470a0b7c45c35d0f2ec8cbbfc83b908ee17d724af33afbb3cd",
+    "recipe": "build-one-copy-dram.sh --headroom / inline",
+    "scope": "B/B development only, live probes, GCC 15.2.0. No automatic installation.",
+    "offset": 181920,
+    "evidence": "0a1dd9b"
+  },
+  "bird-sha256": {
+    "sha256": "04e3d299aeb5a342d5f1e324b8aa46ee640c56119d0dc4bef55d49998edb417a",
+    "recipe": "-mcpu=cortex-a53 -Os",
+    "scope": "LLVM 22.1.8, retain 32768 bytes and one-file readahead"
+  },
+  "early-launcher": {
+    "sha256": "4ddcc3edf1558b1a305607abd473b11fb70a7bce1981a3688b0301985fc08f8d",
+    "recipe": "-mcpu=cortex-a53 -O2",
+    "scope": "LLVM 22.1.8, default visual and boot flags"
+  },
+  "final-launcher": {
+    "sha256": "39bf87aa4a4f5f1e42367d1554f31d7429f17927538c46e47872584c6daa5a9e",
+    "recipe": "-mcpu=cortex-a53 -O2",
+    "scope": "LLVM 22.1.8, default visual flags",
+    "trial_only": ["-O3", "-fno-unroll-loops"]
+  },
+  "bird-hwdb.sh": {
+    "sha256": "a12293c12c37bfe03ae801fa39603a9028d1a3f8236320f05e353b66ab9ea632",
+    "recipe": "/usr/bin/openssl dgst -sha256 -r",
+    "scope": "cached restore only, B/B Linux 7.0.11, verified warm replay",
+    "openssl_sha256": "fff01495b887aa73037cd00aa4eb8634e0fc1ce2f2c60131363965d2c3b54458"
+  }
+}

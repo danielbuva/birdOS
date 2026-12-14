@@ -351,3 +351,14 @@ case "$COMPONENT" in
 	final-launcher|early-launcher) compile_launcher "$COMPONENT" "$OBJECT" "$OUTPUT" ;;
 	*) compile_worker "$COMPONENT" "$OBJECT" "$OUTPUT" ;;
 esac
+
+# Advisory only. Never feed lab state or analyzer output back into the linker.
+ANALYZER=$ROOT/tools/a53/layout.py
+case "$COMPONENT" in
+	final-launcher|early-launcher|bird-sha256)
+		if [ "${BIRD_A53_ANALYZE:-1}" != 0 ] && [ -f "$ANALYZER" ]; then
+			python3 -BS "$ANALYZER" "$COMPONENT" "$OUTPUT" >&2 ||
+				printf 'warning: A53 analysis unavailable\n' >&2
+		fi
+		;;
+esac
