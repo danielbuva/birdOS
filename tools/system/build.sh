@@ -20,8 +20,8 @@ esac
 case "$cmd" in
     fetch|fetch-cores) mkdir -p "$inputs/core" ;;
     fetch-boot) mkdir -p "$inputs/boot" ;;
-    check|base|cores|kernel|firmware|early|boot-test) ;;
-    *) echo "usage: build.sh fetch|check|base|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|boot-test FIXTURE" >&2; exit 2 ;;
+    check|base|apps|clients|cores|kernel|firmware|early|boot-test) ;;
+    *) echo "usage: build.sh fetch|check|base|apps|clients|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|boot-test FIXTURE" >&2; exit 2 ;;
 esac
 cd "$inputs"
 archive() {

@@ -35,7 +35,8 @@ PY
 echo '4ef4d002c06fade3da3309d7b68d0fa8dadf222465108c495628803c91d8dbb3  archives.sha256' | sha256sum -c -
 case $1 in
     fetch) exit 0 ;;
-    kernel|firmware|early) exec bash "/recipe/$1.sh" ;;
+    clients) exec python3 -B /tools/system/clients.py ;;
+    apps|kernel|firmware|early) exec bash "/recipe/$1.sh" ;;
     cores) shift; exec bash /recipe/cores.sh "$@" ;;
     base)
         make

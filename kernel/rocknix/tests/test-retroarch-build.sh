@@ -34,6 +34,7 @@ test ! -e "$WORK/reference"
 
 PYTHONPATH="$dir" python3 -B - "$WORK" <<'PY'
 from pathlib import Path
+import json
 import sys
 import tarfile
 from unittest.mock import patch
@@ -76,6 +77,25 @@ assert (base / "one.tar").read_bytes() == (base / "two.tar").read_bytes()
 with tarfile.open(base / "one.tar") as tar:
     assert tar.getmember("usr/lib/other").linkname == "shared"
     assert tar.extractfile("usr/lib/a").read() == b"a"
+isolated = runtime.Bundle(base)
+isolated.add("usr/bin/mpv", lib / "a")
+isolated.add("usr/lib/a")
+isolated.write(base / "source")
+with tarfile.open(base / "source.tar") as tar:
+    assert tar.getmember("usr/bin/mpv").mode == 0o755
+    assert tar.getmember("usr/lib/a").mode == 0o644
+assert {x["owner"] for x in json.loads((base / "source.json").read_text())["files"].values()} == {"source"}
+binary = base / "elf"
+binary.write_bytes(b"\x7fELF\x02\x01" + b"\0" * 12 + b"\xb7\0")
+with patch.object(runtime.subprocess, "check_output", return_value="(RUNPATH) Library runpath: []"):
+    assert runtime.inspect(binary) == ([], [], [])
+with patch.object(runtime.subprocess, "check_output", return_value="(RUNPATH) Library runpath: [.]"):
+    try:
+        runtime.inspect(binary)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("relative RUNPATH accepted")
 PY
 # Board layer is title-independent. Only the existing checked save helper
 # may assign per-content paths.

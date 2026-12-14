@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tarfile
 
@@ -27,11 +28,14 @@ def inspect(path):
         header = stream.read(20)
     if header[:6] != b"\x7fELF\x02\x01" or header[18:] != b"\xb7\0":
         raise ValueError(f"expected AArch64 ELF64: {path}")
-    output = subprocess.check_output(["llvm-readelf", "-d", "-l", path], text=True)
+    output = subprocess.check_output([shutil.which("llvm-readelf") or "readelf", "-d", "-l", path], text=True)
     needed = re.findall(r"\(NEEDED\).*?\[(.*?)\]", output)
     if any(not re.fullmatch(r"[a-zA-Z0-9+._-]+", name) or name in (".", "..") for name in needed):
         raise ValueError("invalid dependency")
     paths = re.findall(r"\(R(?:UN)?PATH\).*?\[(.*?)\]", output)
+    # Buildroot leaves an empty DT_RUNPATH tag after stripping build paths.
+    if paths == [""]:
+        paths = []
     if any(p not in ("/usr/lib/pulseaudio", "/usr/lib/pipewire-0.3",
                      "/home/runner/work/distribution/distribution/build.ROCKNIX-H700.aarch64/"
                      "toolchain/aarch64-rocknix-linux-gnu/sysroot/usr/lib") for p in paths):
@@ -41,9 +45,10 @@ def inspect(path):
 
 
 class Bundle:
-    def __init__(self, reference, providers):
+    def __init__(self, reference, providers=None):
         self.reference = reference
-        self.sources = {ZLIB: providers / "libz.so.1.3.1", CORE: providers / "gambatte_libretro.so"}
+        self.owner = "source" if providers is None else "ROCKNIX"
+        self.sources = {} if providers is None else {ZLIB: providers / "libz.so.1.3.1", CORE: providers / "gambatte_libretro.so"}
         self.files = {}
         self.links = {}
         self.edges = {}
@@ -124,11 +129,11 @@ class Bundle:
                     continue
                 path = self.files[name]
                 info.size = path.stat().st_size
-                info.mode = 0o755 if name in (FRONTEND, LIB + LOADER) else 0o644
+                info.mode = 0o755 if name.startswith("usr/bin/") or name == LIB + LOADER else 0o644
                 with path.open("rb") as stream:
                     archive.addfile(info, stream)
                 files[name] = dict(size=info.size, sha256=sha256(path.read_bytes()).hexdigest(),
-                                   owner="source" if name in self.sources else "ROCKNIX")
+                                   owner="source" if name in self.sources else self.owner)
         manifest = dict(files=files, links=self.links, needed=self.edges, search=self.rpath)
         out.with_suffix(".json").write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n")
         print(len(self.edges), "ELFs,", sum(x["size"] for x in files.values()), "payload bytes")

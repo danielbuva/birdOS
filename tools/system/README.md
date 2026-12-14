@@ -114,3 +114,36 @@ The console configuration also enables aplay for codec preparation, Bash
 for the profile and suspend scripts, jq and xmlstarlet for bezel and input
 settings, and SDL2 Wayland, X11, Pulse and HID support for kiosk clients.
 The dependency lock now covers 149 downloads.
+
+## Source-built applications
+
+After base, build Gambatte as above and run the following once.
+
+```sh
+tools/system/build.sh apps
+tools/system/build.sh clients
+```
+
+The first builds /work/apps/root and records payload hashes and upstream
+license files alongside it. It uses a private SDK copy so the two Lua ABIs
+remain separate. MPV requires the LuaJIT headers as well as the library.
+The build checks the included headers because playback can work with
+every built-in Lua script failing. libplacebo needs Vulkan headers even
+for OpenGL-only builds. No Vulkan runtime is selected. Keep seatd's socket
+backend enabled alongside logind support. The console masks logind.
+
+The second emits separate /work/clients/{retroarch,mpv}.tar roots with
+adjacent JSON inventories. Use the [lab protocol](../retroarch/README.md#session-boundary).
+The GB comparison uses the source Gambatte build and the fixed KMS preset.
+Provide a writable disposable /storage and a matching passwd entry for
+Mesa's shader cache. For MPV expose the existing seat socket, runtime
+directory, a private IPC namespace shared with the controls, the input
+config and disposable media and state, including .local/state/mpv.
+Start the bundled kiosk as a separate supervised process. The private
+roots are limited to these workloads. They omit general port, Xwayland,
+font and optional output data. Keep the full base for compatibility work.
+
+These clients use the source loader, libc, Mesa and audio libraries. C
+still supplied the kernel, seatd, PipeWire server, udev, settings and
+session supervision. The executable mapping audit is described in the
+[optimizer guide](../a53/README.md#isolated-application-dependencies).
