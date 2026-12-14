@@ -293,6 +293,9 @@ HOST_ONLY_SOURCE_TESTS: dict[str, tuple[str, ...]] = {
     "kernel/rocknix/storage_migrate.py": ("test-storage-seed.py",),
     "kernel/rocknix/storage-redundant.sha256": ("test-storage-seed.py",),
     "bird-bench.py": ("test-bird-bench.py",),
+    **{f"tools/retroarch/{name}": ("test-retroarch-build.sh",) for name in (
+        "build.sh", "compile.sh", "sdk.sha256",
+    )},
     **{f"tools/a53/{name}": ("test-a53.py",) for name in (
         "copy-loop.c", "device.py", "journey.py", "layout.py", "pipeline.py", "profiles.json", "render.c",
         "retroarch-probe.c", "tune.py",
