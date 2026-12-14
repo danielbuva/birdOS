@@ -424,14 +424,23 @@ test ! -e /tmp/kiosk/ready
 test ! -S /tmp/kiosk/wayland-1
 test ! -e /storage/.config/PortMaster/release
 if [ -e /flash/bird/providers ]; then
-    for file in /usr/bin/{ppsspp,box64,OpenBOR,oga_controls,gptokeyb,control-gen,list-guid} \
-        /usr/config/drastic/drastic; do
+    for file in /usr/bin/{ppsspp,OpenBOR,oga_controls,gptokeyb,control-gen,list-guid} /usr/lib/inputfilter.so; do
         /usr/lib/ld-linux-aarch64.so.1 --list "$file" >/dev/null
     done
-    test "$(BOX64_NOBANNER=1 BOX64_LOG=0 /usr/bin/box64 /usr/bin/bash-x64 --noprofile --norc -c 'echo $((21+21))')" = 42
-    # Exercise each legacy path from a clean child. An earlier decoder
-    # must not conceal unresolved symbols in a later encoder.
-    LD_LIBRARY_PATH=/usr/lib/compat python3 -B - <<'PORT_LIBS'
+    if [ -e /flash/bird/native ]; then
+        for path in /usr/bin/{box64,bash-x64,start_drastic.sh,start_portmaster.sh} \
+            /usr/lib/{compat,libdrastouch.so} /usr/config/{drastic,PortMaster,box64.box64rc} \
+            /usr/share/box64 /etc/{box64.box64rc,binfmt.d/box64.conf}; do
+            test ! -e "$path" && test ! -L "$path" || exit 1
+        done
+    else
+        for file in /usr/bin/box64 /usr/config/drastic/drastic; do
+            /usr/lib/ld-linux-aarch64.so.1 --list "$file" >/dev/null
+        done
+        test "$(BOX64_NOBANNER=1 BOX64_LOG=0 /usr/bin/box64 /usr/bin/bash-x64 --noprofile --norc -c 'echo $((21+21))')" = 42
+        # Exercise each legacy path from a clean child. An earlier decoder
+        # must not conceal unresolved symbols in a later encoder.
+        LD_LIBRARY_PATH=/usr/lib/compat python3 -B - <<'PORT_LIBS'
 import ctypes, glob, os
 paths = sorted(glob.glob('/usr/lib/compat/*.so.*'))
 assert len(paths) == 59
@@ -442,6 +451,7 @@ for path in paths:
         os._exit(0)
     assert os.waitpid(pid, 0)[1] == 0, path
 PORT_LIBS
+    fi
     # The fresh seed omits PPSSPP until first use. The unconfigured guest
     # imports defaults during its existing rsync. Test both lifecycles.
     if [ ! -d /storage/.config/ppsspp ]; then
@@ -479,6 +489,8 @@ PORT_LIBS
     cd /roms/ports
     test /system -ef /storage/.config/system
     grep -qx 'OS_NAME="ROCKNIX"' /etc/os-release
+fi
+if [ -e /flash/bird/providers ] && [ ! -e /flash/bird/native ]; then
     unzip -q /usr/config/PortMaster/release/PortMaster.zip 'PortMaster/exlibs/*' 'PortMaster/pylibs/*'
     cd PortMaster
     PYSDL2_DLL_PATH=/usr/lib PYTHONPATH=pylibs:exlibs python3 -B -c \
@@ -545,22 +557,34 @@ exec "$B" switch_root /sysroot /usr/lib/systemd/systemd
 """
 
 
-def handoff_initrd(boot, packs=False):
+def handoff_initrd(boot, expected):
     recipe = runpy.run_path(str(Path(__file__).with_name("check-boot.py")))
+    packs = expected == "v6.23-source"
+    native = expected == "v6.23-native"
     prepare = PREPARE
-    if packs:
-        prepare = prepare.replace(b"source-test", b"v6.23-source").replace(
+    if packs or native:
+        prepare = prepare.replace(b"source-test", expected.encode()).replace(
             b"MUOS/runtime/ROCKNIX-STORAGE", b"Bird/runtime/storage.ext4")
     release, overlay = recipe["release_overlay"](boot, boot / "fixture", handoff=(prepare, ENTER))
-    if release != ("v6.23-source" if packs else "source-test"):
+    if release != expected:
         raise ValueError("only the private source fixture can enter this guest")
-    root = boot / ("console-packs" if packs else "console-full")
+    root = boot / ("console-packs" if packs else "console-native" if native else "console-full")
     base = (boot / "early/base.cpio.gz").read_bytes()
     buf = bytearray(base + bytes(-len(base) % 512) + overlay)
     buf.extend(record("check.service", UNIT.replace(b"/flash/bird/check", b"/run/bird/check")))
     probe = CHECK.replace(b"/flash/bird/probe.lua", b"/run/bird/probe.lua").replace(
         b"/flash/bird/test.y4m", b"/run/bird/test.y4m")
     buf.extend(record("media-check", mode=0o40755))
+    if native:
+        probe = probe.replace(b"set -ex\n", br"""set -ex
+test -x /usr/bin/ppsspp
+test -x /usr/bin/OpenBOR
+test -x /usr/lib/koreader/luajit
+test ! -e /usr/config/PortMaster
+test ! -e /usr/bin/start_drastic.sh
+test ! -e /usr/bin/box64
+grep -q '&& bird_prepare_provider && start_display_and_services' /flash/bird/run-content.sh
+""", 1)
     if packs:
         add_selection(boot, buf, "media-check")
         probe = probe.replace(b"/flash/bird/route.sh", b"/run/bird/route.sh").replace(
@@ -594,7 +618,7 @@ end)
     buf.extend(record(directory + "/test.y4m", b"YUV4MPEG2 W32 H32 F25:1 Ip A1:1 C420jpeg\n" + frame * 5))
 
 
-def initrd(boot, overrides, providers=False, multilib=False, packs=False):
+def initrd(boot, overrides, providers=False, multilib=False, packs=False, native=False):
     base = (boot / "early/base.cpio.gz").read_bytes()
     buf = bytearray(base + bytes(-len(base) % 512))
     buf.extend(record("bird", mode=0o40755))
@@ -613,6 +637,8 @@ def initrd(boot, overrides, providers=False, multilib=False, packs=False):
         buf.extend(record("bird/check-settings", SETTINGS))
     if multilib:
         buf.extend(record("bird/probe32", (boot / "probe32").read_bytes(), 0o100755))
+    if native:
+        buf.extend(record("bird/native"))
     if providers:
         buf.extend(record("bird/providers"))
         buf.extend(record("bird/check-ppsspp", (boot / "check-ppsspp").read_bytes(), 0o100755))
@@ -633,10 +659,13 @@ if __name__ == "__main__":
     parser.add_argument("boot", type=Path)
     parser.add_argument("--overrides", action="store_true")
     parser.add_argument("--providers", action="store_true")
+    parser.add_argument("--native", action="store_true")
     parser.add_argument("--multilib", action="store_true")
     parser.add_argument("--packs", action="store_true")
     parser.add_argument("--handoff", action="store_true")
     args = parser.parse_args()
+    if args.native and (not (args.providers or args.handoff) or args.multilib or args.packs):
+        parser.error("native requires the native provider set")
     if args.packs and (args.providers or args.multilib):
         parser.error("packs require the split source image")
     if args.handoff and (args.overrides or args.providers or args.multilib):
@@ -644,11 +673,11 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         archive = Path(folder) / "test-initrd"
         if args.handoff:
-            archive.write_bytes(handoff_initrd(args.boot, args.packs))
-            append = "rdinit=/bird-check boot=LABEL=BIRD disk=FILE=BIRD-STORAGE quiet bird_release=" + (
-                "v6.23-source" if args.packs else "source-test")
+            expected = "v6.23-source" if args.packs else "v6.23-native" if args.native else "source-test"
+            archive.write_bytes(handoff_initrd(args.boot, expected))
+            append = "rdinit=/bird-check boot=LABEL=BIRD disk=FILE=BIRD-STORAGE quiet bird_release=" + expected
         else:
-            archive.write_bytes(initrd(args.boot, args.overrides, args.providers, args.multilib, args.packs))
+            archive.write_bytes(initrd(args.boot, args.overrides, args.providers, args.multilib, args.packs, args.native))
             # This fixture carries the whole SquashFS in its cpio. With the
             # initrd still reserved, default tmpfs truncated the multilib
             # image at unpack time. Only the test transport needs ramfs.

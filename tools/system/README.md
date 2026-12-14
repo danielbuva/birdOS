@@ -221,6 +221,16 @@ board hardware database into the image. Only nonempty user rules trigger
 a writable rebuild. The compiler sees /run as /etc/udev within that unit
 so it writes the same /run/hwdb.bin as the birdOS cache helper.
 
+The early lid handler adapts the stock suspend script while the audio
+server is coming up. Both the stock and USB-guarded derivatives are
+fixed for the pinned inputs. Generate them with the same transform at
+image time. Before application readiness, validate the active input
+and the matching regular executable by digest. On missing, stale or
+symlinked output keep the temporary transform. Preserve the USB guard,
+cancellation checks and normal post-startup path. This cost 4096
+compressed bytes per tested root. See the
+[isolated timings](../../docs/BOOT_TO_GAME_HANDOFF.md#startup-suspend-provider).
+
 The diskless QEMU test uses the linked kernel, early BusyBox, a loop-mounted
 read-only SYSTEM and memory-backed FLASH and STORAGE. It checks PID 1,
 D-Bus, udev data, the user service namespace, storage aliases, six overlays,
@@ -296,6 +306,66 @@ review. A digest establishes identity only.
   source tree. Replace guest binaries after validating the same ABI and
   license coverage. Neither emulator needs an executable host stack.
 
+### Native applications without compatibility imports
+
+The full profile combines standalone emulators, an imported reader port,
+managed ports and x86 compatibility. PPSSPP and OpenBOR also work as
+separate build targets. After the common SDK, boot, cores, apps and
+clients, run the following alternative in a private build volume.
+
+```sh
+tools/system/build.sh fetch-native-apps
+tools/system/build.sh native-apps
+tools/system/build.sh fetch-reader
+tools/system/build.sh reader
+tools/system/build.sh system-native
+tools/system/build.sh system-native-test
+```
+
+The native stage selects 21 of the 28 provider inputs before download
+and builds the same seven SDL and codec extensions. It skips the Box
+trees, x86 guests, legacy library bundle, proprietary DraStic, PortMaster
+archive and GUI source, and old KOReader import. Keep the native reader,
+PPSSPP data, OpenBOR and the common controls. Check the separate
+/work/native-apps/manifest.sha256. The image and provider guest checks
+do not need the full product. The independent reader fetch still needs
+its own archives. Build it once per SDK.
+
+With both full and native images present, run
+`tools/system/build.sh native-update-test`. The **private** layout A
+fixture still needs the full PortMaster input to satisfy the inherited
+manifest checks. It starts from full and signs a native target. Specialize
+the content runner before signing. Reject DS, managed ports and an
+ambiguous or imported reader before display and audio setup. Recheck
+reader ownership at dispatch. Never silently move a save to another
+emulator or a book to a different profile. Test damage, interruption,
+revert, repair, guest handoff, retirement and signed reinstallation of
+full with the original runner and SYSTEM. Keep existing storage intact.
+No public picker, production pairing or default provider changes.
+
+In the comparison the native stage ran offline on the existing SDK
+with the full providers, imported libraries and old trial directories
+hidden. Only the 21 selected provider inputs were present alongside
+the common archives. PPSSPP was the sole difference among 228 common
+regular files. Its binary embedded 347 build paths. Buildroot ignored
+the environment CFLAGS. Set the file prefix map in PPSSPP's own build
+and check the generated compiler rule. All 228 files then matched the
+full stage and every one of the 10614 installed native regular files
+matched full. Full held 94 more regular files. SYSTEM was 317362176 →
+224980992 bytes, or 220532736 with en/es/fr. No whole-device launch,
+memory or battery result follows.
+
+On disposable extractions exercise the image's userconfig-setup with
+a fresh ext4 seed, empty profile, then pre-existing language directory.
+Use separate storage for each case. Copy missing PPSSPP defaults with
+the start script's cp. Preserve the linked or custom directory. Add
+sample preferences for the reader, PPSSPP and legacy providers plus a save.
+Switch only the read-only tree from full to native en/es/fr and back.
+All 195, 207 and 207 file digests and link targets respectively stayed
+fixed. German followed SYSTEM through the link. The custom directory
+remained independent. These are host controls with paths redirected
+into scratch space. No installed media was exercised.
+
 ### Port library ownership
 
 Legacy ports can opt into /usr/lib/compat. Do not add it to the global
@@ -361,7 +431,7 @@ promotion.
 
 ### Language resources
 
-Compose the UI resources in a private full or multilib image before
+Compose the UI resources in a private native, full or multilib image before
 SquashFS. Unset BIRD_LANGUAGES keeps all languages. For an isolated
 English, Spanish and French installation use the following on a volume
 ready for system-full, without an existing console-full.
@@ -447,7 +517,7 @@ with 42 → 3 → 42 entries. PPSSPP's German file disappeared and returned
 through its existing link. Both settings and the link stayed byte-identical.
 Linking PPSSPP's VFS and I18NRepo from the provider build on C gave
 Einstellungen → Settings → Einstellungen for the Dialog category. The
-full and multilib tests build check-ppsspp.cpp outside SYSTEM and also
+native, full and multilib tests build check-ppsspp.cpp outside SYSTEM and also
 check a missing language and an explicit fallback. Use a fresh process
 each time. A failed reload inside a running process keeps its previous
 language. Interactive rendering, existing user translation directories

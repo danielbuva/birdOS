@@ -2,7 +2,7 @@
 # Runs under Buildroot fakeroot on the disposable squashfs staging tree.
 set -euo pipefail
 [[ $# = 2 && $1 == /work/root/build/buildroot-fs/squashfs/target ]] || exit 2
-[[ $2 == console || $2 == console-packs || $2 == console-full || $2 == console-multilib ]] || exit 2
+[[ $2 == console || $2 == console-packs || $2 == console-native || $2 == console-full || $2 == console-multilib ]] || exit 2
 cd "$1"
 units=usr/lib/systemd/system
 vendor=/work/$2
@@ -260,14 +260,26 @@ test "$(readlink usr/bin/sh)" = bash
 if [[ $2 == console-packs ]]; then
     PATH="$host:$PATH" python3 -B /project/tools/system/packs.py
 elif [[ $2 != console ]]; then
-    cp -a --no-preserve=ownership /work/providers/root/. /work/reader/root/. .
-    # Only explicit legacy library users see these versions. Never add
-    # compat to the global loader cache or the base SDK.
-    cp -a --no-preserve=ownership /work/port-libs/lib/. usr/lib/compat/
-    for name in libcom_err.so.2 liblzma.so.5 libogg.so.0 libopus.so.0; do
-        test "$(readlink "usr/lib/compat/$name")" = "../$name"
-        test "usr/lib/compat/$name" -ef "usr/lib/$name"
-    done
+    if [[ $2 = console-native ]]; then
+        cp -a --no-preserve=ownership /work/native-apps/root/. .
+    else
+        cp -a --no-preserve=ownership /work/providers/root/. .
+        # Only explicit legacy library users see these versions. Never add
+        # compat to the global loader cache or the base SDK.
+        cp -a --no-preserve=ownership /work/port-libs/lib/. usr/lib/compat/
+        for name in libcom_err.so.2 liblzma.so.5 libogg.so.0 libopus.so.0; do
+            test "$(readlink "usr/lib/compat/$name")" = "../$name"
+            test "usr/lib/compat/$name" -ef "usr/lib/$name"
+        done
+        # The x86-64 shell asks Box64 for the split terminfo ABI.
+        test -e usr/lib/libncurses.so.6
+        ln -s libncurses.so.6 usr/lib/libtinfo.so.6
+        for file in usr/bin/{box64,start_portmaster.sh} \
+            usr/config/{drastic/drastic,PortMaster/release/PortMaster.zip}; do test -s "$file"; done
+    fi
+    cp -a --no-preserve=ownership /work/reader/root/. .
+    for file in usr/bin/{ppsspp,OpenBOR,oga_controls}; do test -s "$file"; done
+    test -x usr/lib/koreader/luajit && test -s usr/lib/koreader/reader.lua || exit 1
     python3 -B /recipe/languages.py "$(<"$vendor/languages")"
     # First use still takes one cp. Hard links share file bodies in
     # SquashFS. Point only translations at their existing immutable path.
@@ -276,12 +288,6 @@ elif [[ $2 != console ]]; then
     ln -s /usr/config/ppsspp/assets/lang usr/share/ppsspp-defaults/assets/lang
     sed -i 's|^SOURCE_DIR="/usr/config/ppsspp"$|SOURCE_DIR="/usr/share/ppsspp-defaults"|' usr/bin/start_ppsspp.sh
     grep -Fxq 'SOURCE_DIR="/usr/share/ppsspp-defaults"' usr/bin/start_ppsspp.sh
-    # The x86-64 shell asks Box64 for the split terminfo ABI.
-    test -e usr/lib/libncurses.so.6
-    ln -s libncurses.so.6 usr/lib/libtinfo.so.6
-    test -x usr/lib/koreader/luajit && test -s usr/lib/koreader/reader.lua || exit 1
-    for file in usr/bin/{ppsspp,OpenBOR,box64,oga_controls,start_portmaster.sh} \
-        usr/config/{drastic/drastic,PortMaster/release/PortMaster.zip}; do test -s "$file"; done
 fi
 if [[ $2 == console-multilib ]]; then
     cp -a --no-preserve=ownership /armhf/compat/root/. .

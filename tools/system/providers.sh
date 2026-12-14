@@ -20,6 +20,7 @@ for name in sorted(extended.keys() - base.keys()):
         print(hashlib.sha256((Path("/work/cache") / path).read_bytes()).hexdigest(), path)
 PY
 echo '394135f005e3a982f36287c1bbbfdddfb6bf653c82ae085ce611586d84d38e7c  extensions.sha256' | sha256sum -c -
+[[ $1 != fetch-native-apps ]] || exit 0
 [[ $1 != fetch-providers ]] || exec bash /recipe/port-libs.sh "$1"
 make "${opts[@]}" "${deps[@]}"
 make "${opts[@]}" "${deps[@]/%/-legal-info}"
@@ -31,21 +32,28 @@ inputs=/inputs/providers
 prefix=aarch64-birdos-linux-gnu
 export CC=$prefix-gcc CXX=$prefix-g++
 sdk=$("$CC" -print-sysroot)
-mkdir /work/providers
-cd /work/providers
+mkdir "/work/$1"
+cd "/work/$1"
 dest=$PWD/root/usr
 board=$PWD/emulators/standalone
 mkdir -p "$dest"/{bin,lib,config}
-tar -xf /inputs/patches.tgz --strip-components=4 --wildcards \
-    '*/projects/ROCKNIX/packages/emulators/standalone/'{ppsspp-sa,drastic-sa,openbor}'/*' \
-    '*/projects/ROCKNIX/packages/apps/'{portmaster,control-gen,list-guid,oga_controls}'/*' \
-    '*/projects/ROCKNIX/packages/compat/box64/*'
+packages=('*/projects/ROCKNIX/packages/emulators/standalone/'{ppsspp-sa,openbor}'/*'
+          '*/projects/ROCKNIX/packages/apps/'{control-gen,list-guid,oga_controls}'/*')
+if [[ $1 == providers ]]; then
+    packages+=('*/projects/ROCKNIX/packages/emulators/standalone/drastic-sa/*'
+               '*/projects/ROCKNIX/packages/apps/portmaster/*'
+               '*/projects/ROCKNIX/packages/compat/box64/*')
+fi
+tar -xf /inputs/patches.tgz --strip-components=4 --wildcards "${packages[@]}"
 unpack() {
     mkdir -p "$2"
     tar -xf "$1" -C "$2" --strip-components=1
 }
-for name in ppsspp openbor oga box64; do unpack "$inputs/$name.tgz" "$name"; done
-unpack "$inputs/drastic.tar.gz" drastic
+for name in ppsspp openbor oga; do unpack "$inputs/$name.tgz" "$name"; done
+if [[ $1 == providers ]]; then
+    unpack "$inputs/box64.tgz" box64
+    unpack "$inputs/drastic.tar.gz" drastic
+fi
 unpack /inputs/hotkey.tgz hotkey
 cmake_opts=(-G Ninja -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5)
@@ -69,21 +77,25 @@ cmake_opts=(-G Ninja -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/tool
         esac
     done
     sed -i 's/set(GIT_VERSION "unknown")/set(GIT_VERSION "v1.20.2")/' git-version.cmake
-    export CFLAGS="-O2 -mcpu=cortex-a53 -DEGL_NO_X11=1 -DMESA_EGL_NO_X11_HEADERS=1"
-    export CXXFLAGS="$CFLAGS"
+    # The Buildroot toolchain supplies A53 and fortify flags and ignores
+    # environment CFLAGS. Normalize only __FILE__ in the native build.
+    if [[ $1 == native-apps ]]; then
+        sed -i '1iadd_compile_options(-ffile-prefix-map=/work/native-apps/ppsspp=/work/providers/ppsspp)' CMakeLists.txt
+    fi
     # The autotools SDL_ttf CMake file resolves /usr on the builder. Select the cross pkg-config fallback.
     cmake -S . -B build "${cmake_opts[@]}" -DCMAKE_DISABLE_FIND_PACKAGE_SDL2_ttf=ON -DUSE_SYSTEM_FFMPEG=ON -DBUILD_SHARED_LIBS=OFF \
         -DUSING_QT_UI=OFF -DUNITTEST=OFF -DSIMULATOR=OFF -DHEADLESS=OFF -DUSE_DISCORD=OFF \
         -DUSING_FBDEV=ON -DUSING_EGL=OFF -DUSING_GLES2=ON -DARM_NO_VULKAN=ON -DVULKAN=OFF \
         -DUSE_VULKAN_DISPLAY_KHR=OFF -DUSING_X11_VULKAN=OFF -DUSE_WAYLAND_WSI=ON -DUSE_SYSTEM_LIBPNG=ON
+    if [[ $1 == native-apps ]]; then
+        grep -qF -- '-ffile-prefix-map=/work/native-apps/ppsspp=/work/providers/ppsspp' build/build.ninja
+    fi
     ninja -C build -j3 PPSSPPSDL
 )
 for app in control-gen list-guid; do
     "$CXX" -O2 -mcpu=cortex-a53 $(pkg-config --cflags sdl2) apps/$app/$app.cpp \
         -o "$dest/bin/$app" $(pkg-config --libs sdl2)
 done
-"$CC" -shared -fPIC -mcpu=cortex-a53 -O2 -o "$dest/lib/libdrastouch.so" \
-    "$board/drastic-sa/sources/libdrastouch.c" -ldl
 (
     cd hotkey
     make -j2 INCLUDES="-O2 -mcpu=cortex-a53"
@@ -105,6 +117,10 @@ done
     make -j2 BUILD_LINUX_aarch64=1 RPATH_LIBS= SDKPATH="$sdk" PREFIX="$prefix" CC="$CC"
     cp OpenBOR "$dest/bin/"
 )
-cmake -S box64 -B box64/build "${cmake_opts[@]}" -DARM_DYNAREC=ON -DARM64=ON -DCMAKE_C_FLAGS=-mcpu=cortex-a53
-ninja -C box64/build -j3 box64
-bash /recipe/install-providers.sh
+if [[ $1 == providers ]]; then
+    "$CC" -shared -fPIC -mcpu=cortex-a53 -O2 -o "$dest/lib/libdrastouch.so" \
+        "$board/drastic-sa/sources/libdrastouch.c" -ldl
+    cmake -S box64 -B box64/build "${cmake_opts[@]}" -DARM_DYNAREC=ON -DARM64=ON -DCMAKE_C_FLAGS=-mcpu=cortex-a53
+    ninja -C box64/build -j3 box64
+fi
+bash /recipe/install-providers.sh "$1"

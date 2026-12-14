@@ -1,15 +1,14 @@
 #!/bin/bash
 set -euo pipefail
-cd /work/providers
+cd "/work/$1"
 dest=$PWD/root/usr
 board=$PWD/emulators/standalone
 inputs=/inputs/providers
 strip=aarch64-birdos-linux-gnu-strip
 
-install -m755 "$board"/{ppsspp-sa,drastic-sa}/scripts/* "$board/openbor/sources/start_OpenBOR.sh" \
-    apps/control-gen/scripts/* /recipe/start_portmaster.sh "$dest/bin/"
+install -m755 "$board"/ppsspp-sa/scripts/* "$board/openbor/sources/start_OpenBOR.sh" \
+    apps/control-gen/scripts/* "$dest/bin/"
 sed -i 's/@GRENDERER@/0 (OPENGL)/g' "$dest/bin/start_ppsspp.sh"
-sed -i 's/@HOTKEY@//g' "$dest/bin/start_drastic.sh"
 install -Dm644 "$board/openbor/config/master.cfg" "$dest/config/openbor/master.cfg"
 install -m644 oga/oga_controls_settings.txt "$dest/bin/"
 psp=$dest/config/ppsspp
@@ -24,28 +23,35 @@ test -s "$psp/assets/NotoSansJP-Regular.ttf"
 ln -sf NotoSansJP-Regular.ttf "$psp/assets/Roboto-Condensed.ttf"
 ln -s /storage/.config/ppsspp/assets "$dest/bin/assets"
 
-nds=$dest/config/drastic
-mkdir -p "$nds"/{config,microphone}
-cp -r drastic/drastic_aarch64/. "$nds/"
-cp "$board"/drastic-sa/config/H700/* "$nds/config/"
-cp "$board/drastic-sa/config/drastic.gptk" "$nds/"
-cp "$board/drastic-sa/sources/microphone.wav" "$nds/microphone/"
-"$strip" "$nds/drastic"
-echo "d54980a36c5e0b5cc46868bf25acd5d33b4c5337334fd0c417255a36942feb95  $nds/drastic" | sha256sum -c -
+optional=()
+if [[ $1 == providers ]]; then
+    install -m755 "$board"/drastic-sa/scripts/* /recipe/start_portmaster.sh "$dest/bin/"
+    sed -i 's/@HOTKEY@//g' "$dest/bin/start_drastic.sh"
+    nds=$dest/config/drastic
+    mkdir -p "$nds"/{config,microphone}
+    cp -r drastic/drastic_aarch64/. "$nds/"
+    cp "$board"/drastic-sa/config/H700/* "$nds/config/"
+    cp "$board/drastic-sa/config/drastic.gptk" "$nds/"
+    cp "$board/drastic-sa/sources/microphone.wav" "$nds/microphone/"
+    "$strip" "$nds/drastic"
+    echo "d54980a36c5e0b5cc46868bf25acd5d33b4c5337334fd0c417255a36942feb95  $nds/drastic" | sha256sum -c -
 
-mkdir -p "$dest/share/box64/lib" root/etc/binfmt.d
-cp box64/x64lib/* "$dest/share/box64/lib/"
-cp box64/build/box64 "$dest/bin/"
-cp box64/tests/box64-bash "$dest/bin/bash-x64"
-cp box64/system/box64.box64rc "$dest/config/"
-ln -s /storage/.config/box64.box64rc root/etc/box64.box64rc
-cp compat/box64/config/box64.conf root/etc/binfmt.d/
-tar -xf "$inputs/compat.tar.gz" --exclude='compat/libSDL2-2.0.so.0*' -C "$dest/lib"
+    mkdir -p "$dest/share/box64/lib" root/etc/binfmt.d
+    cp box64/x64lib/* "$dest/share/box64/lib/"
+    cp box64/build/box64 "$dest/bin/"
+    cp box64/tests/box64-bash "$dest/bin/bash-x64"
+    cp box64/system/box64.box64rc "$dest/config/"
+    ln -s /storage/.config/box64.box64rc root/etc/box64.box64rc
+    cp compat/box64/config/box64.conf root/etc/binfmt.d/
+    tar -xf "$inputs/compat.tar.gz" --exclude='compat/libSDL2-2.0.so.0*' -C "$dest/lib"
+
+    optional=("$dest/bin/box64" "$dest/lib/libdrastouch.so" "$nds/drastic")
+fi
 
 # Refuse a successful link that still needs the builder's libraries.
 lib=/work/root/target/usr/lib
-for file in "$dest"/bin/{ppsspp,OpenBOR,box64,gptokeyb,control-gen,list-guid,oga_controls} \
-    "$dest"/lib/{inputfilter,libdrastouch}.so "$nds/drastic"; do
+for file in "$dest"/bin/{ppsspp,OpenBOR,gptokeyb,control-gen,list-guid,oga_controls} \
+    "$dest/lib/inputfilter.so" "${optional[@]}"; do
     "$strip" --strip-unneeded "$file"
     "$lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$lib" --list "$file" >imports
     awk -v dir="$lib/" '
@@ -53,6 +59,11 @@ for file in "$dest"/bin/{ppsspp,OpenBOR,box64,gptokeyb,control-gen,list-guid,oga
         $2 != "=>" || index($3,dir) != 1 { print; exit 1 }
     ' imports
 done
+
+if [[ $1 == native-apps ]]; then
+    find root -type f -print0 | sort -z | xargs -0 sha256sum >manifest.sha256
+    exit 0
+fi
 
 # The upstream release includes a nested archive. The one-unzip
 # bootstrap and exact manifest are shared with the configurator.

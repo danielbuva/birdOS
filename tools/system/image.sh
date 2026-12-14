@@ -4,13 +4,17 @@ set -euo pipefail
 profile=console
 if [[ $1 == system-packs ]]; then
     profile=console-packs
-elif [[ $1 == system-full || $1 == system-multilib ]]; then
+elif [[ $1 == system-native || $1 == system-full || $1 == system-multilib ]]; then
     profile=console-${1#system-}
     if [[ $profile = console-multilib ]]; then
         (cd /armhf/compat/root && sha256sum -c --quiet ../manifest.sha256)
     fi
-    (cd /work/port-libs && sha256sum -c --quiet manifest.sha256)
-    (cd /work/providers && sha256sum -c --quiet manifest.sha256)
+    if [[ $profile = console-native ]]; then
+        (cd /work/native-apps && sha256sum -c --quiet manifest.sha256)
+    else
+        (cd /work/port-libs && sha256sum -c --quiet manifest.sha256)
+        (cd /work/providers && sha256sum -c --quiet manifest.sha256)
+    fi
     (cd /work/reader/root/usr/lib/koreader && sha256sum -c --quiet /work/reader/manifest.sha256)
 elif [[ -e /work/root/extensions.sha256 ]]; then
     echo "Build the base image before adding optional libraries" >&2

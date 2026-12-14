@@ -1,4 +1,5 @@
 """Rehearse a source-only transition on temporary layout A directories."""
+import argparse
 import importlib.util
 from pathlib import Path
 import runpy
@@ -16,23 +17,55 @@ import payload
 
 FULL = "v6.23-fullsource"
 SPLIT = "v6.23-source"
+NATIVE = "v6.23-native"
 KERNEL = "1f2a41dcb38eefebf7bf51fbb7d4b8721fadf98c35e7b4f5e8c25dfaae8a42c6"
 SEED = "95763881326f21b34cec3d6f500049f6c10ab10fec7113272dd9d92c0b69aa6b"
 
 
-def laboratory(source):
+def laboratory(source, target):
     # Keep this local trust domain separate, including the signed contract.
     # No release tool or installed verifier accepts these lab pairings.
     spec = importlib.util.spec_from_file_location("source_lab", offline.__file__)
     lab = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(lab)
     lab.CONTRACT["schema"] = "bird-source-rehearsal-v1"
-    lab.SPLIT_SHA = digest(source / "console-packs/SYSTEM")
+    candidate = digest(source / ("console-packs" if target == SPLIT else "console-native") / "SYSTEM")
+    if target == SPLIT:
+        lab.SPLIT_SHA = candidate
     lab.FULL_SHA = digest(source / "console-full/SYSTEM")
-    if lab.SPLIT_SHA == lab.FULL_SHA:
+    if candidate == lab.FULL_SHA:
         raise ValueError("expected two separate source builds")
-    lab.PAIRINGS = {(KERNEL, lab.HDMI_OFF, root) for root in (lab.SPLIT_SHA, lab.FULL_SHA)}
+    lab.PAIRINGS = {(KERNEL, lab.HDMI_OFF, root) for root in (candidate, lab.FULL_SHA)}
     return lab
+
+
+def bind_native(runner):
+    # Use the already resolved emulator and the existing ownership checks.
+    # Fail before taking the display. Recheck mutable reader paths at launch.
+    script = runner.read_text()
+    start = script.index('if [ -x "$KOREADER_NATIVE/luajit" ]')
+    end = script.index('; then', start)
+    guard = script[start + 3:end]
+    fallback = script.index("prepare_portmaster_python_cache", end)
+    stop = script.index('return "$KOREADER_RUN_STATUS"', fallback) + len('return "$KOREADER_RUN_STATUS"')
+    payload.change(runner, script[fallback:stop], "return 1")
+    payload.change(runner, script[start:end], "if bird_reader_available")
+    policy = '''bird_reader_available() {
+    ''' + guard + '''
+}
+bird_prepare_provider() {
+    case "$SESSION_MODE:${KIND:-}:$BIRD_EMULATOR" in
+        content:7:*) bird_reader_available ;;
+        content:6:*) return 0 ;;
+        content:[1245]:retroarch|content:[1245]:ppsspp|content:[1245]:OpenBOR) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+'''
+    payload.change(runner, 'run_selected() {', policy + 'run_selected() {')
+    payload.change(runner, "&& start_display_and_services; then",
+                   "&& bird_prepare_provider && start_display_and_services; then")
+    subprocess.run(["bash", "-n", runner], check=True)
 
 
 def specialize(source, scratch, release, boot, runtime):
@@ -56,6 +89,9 @@ def specialize(source, scratch, release, boot, runtime):
         payload.bind_routes(boot, runtime, release)
     else:
         runtime.mkdir(parents=True)
+        if release == NATIVE:
+            root = source / "console-native"
+            bind_native(boot / "bird/run-content.sh")
     system = runtime / offline.SYSTEM
     shutil.copyfile(root / "SYSTEM", system)
     row, = [r for r in rows if r[:2] == ["input", offline.SYSTEM]]
@@ -66,23 +102,30 @@ def specialize(source, scratch, release, boot, runtime):
     dev["verify_release"](boot, release, False)
 
 
-def boot_target(source, work, card, providers, storage):
+def boot_target(source, work, card, providers, storage, release):
     """Use only the installed release, with the matched kernel and disposable disks."""
     fixture = work / "fixture"
     fixture.mkdir(parents=True)
     (fixture / "card").symlink_to(card)
     (fixture / "deploy-manifest.tsv").symlink_to(card / "deploy-manifest.tsv")
-    (work / "selection").symlink_to(providers)
     (work / "early").symlink_to(source / "early")
     (work / "linux").symlink_to(source / "linux")
-    root = work / "console-packs"
+    root = work / ("console-packs" if release == SPLIT else "console-native")
     root.mkdir()
     (root / "SYSTEM").symlink_to(providers / offline.SYSTEM)
     (root / "STORAGE").symlink_to(storage)
-    route = (source / "console-packs/lab/route.sh").read_bytes()
-    if (card / "bird/run-content.sh").read_bytes().count(route) != 1:
-        raise ValueError("installed runner differs from source selection")
-    (work / "route.sh").write_bytes(route)
+    if release == SPLIT:
+        (work / "selection").symlink_to(providers)
+        route = (source / "console-packs/lab/route.sh").read_bytes()
+        if (card / "bird/run-content.sh").read_bytes().count(route) != 1:
+            raise ValueError("installed runner differs from source selection")
+        (work / "route.sh").write_bytes(route)
+    else:
+        expected = work / "runner"
+        shutil.copyfile(source / "fixture/card/bird/run-content.sh", expected)
+        bind_native(expected)
+        if digest(card / "bird/run-content.sh") != digest(expected):
+            raise ValueError("native routing mismatch")
     # The guest appends its hardware substitutions after the signed archives.
     archive = (card / "bird-initramfs.cpio.gz").read_bytes()
     base = (source / "early/base.cpio.gz").read_bytes()
@@ -93,16 +136,16 @@ def boot_target(source, work, card, providers, storage):
     overlay.mkdir(parents=True)
     (overlay / "bird-initramfs.cpio.gz").write_bytes(archive[len(prefix):])
     subprocess.run([sys.executable, "-B", Path(__file__).with_name("check-system.py"),
-                    work, "--handoff", "--packs"], check=True)
+                    work, "--handoff", "--packs" if release == SPLIT else "--native"], check=True)
 
 
-def rehearse(source, tmp):
+def rehearse(source, tmp, release):
     runpy.run_path(str(Path(__file__).with_name("check-boot.py")))["validate"](source)
-    lab = laboratory(source)
+    lab = laboratory(source, release)
     flash, data, bundle = (tmp / n for n in ("flash", "data", "bundle"))
     old, runtime = lab.paths(flash, data, FULL)
     specialize(source, tmp / "first", FULL, old, runtime)
-    specialize(source, tmp / "second", SPLIT, bundle / "boot", bundle / "runtime")
+    specialize(source, tmp / "second", release, bundle / "boot", bundle / "runtime")
     shutil.copytree(old / "extlinux", flash / "extlinux")
     (data / "Bird/layout").write_text(lab.CONTRACT["layout"] + "\n")
     shutil.copyfile(source / "console-full/STORAGE", data / layout.STORAGE)
@@ -115,9 +158,28 @@ def rehearse(source, tmp):
     lab.sign(flash, data, bundle, key)
     lab.verify(bundle, pub)
     # Force a signed-content mismatch before staging anything.
-    choice = bundle / "runtime/components.json"
+    choice = bundle / ("runtime/components.json" if release == SPLIT else "boot/bird/run-content.sh")
     plan = choice.read_bytes()
     choice.write_bytes(plan + b" ")
+    if release == NATIVE:
+        try:
+            lab.verify(bundle, pub)
+        except ValueError as exc:
+            if str(exc) != "payload inventory mismatch":
+                raise
+        else:
+            raise ValueError("damaged runner accepted")
+        # Even a consistent local file inventory cannot authorize a change
+        # to the signed provider policy.
+        manifest = bundle / "boot/deploy-manifest.tsv"
+        original = manifest.read_bytes()
+        rows = [line.split("\t") for line in original.decode().splitlines()]
+        row, = [r for r in rows if r[:2] == ["file", "bird/run-content.sh"]]
+        row[3:] = [str(choice.stat().st_size), digest(choice)]
+        manifest.write_text("".join("\t".join(r) + "\n" for r in rows))
+        marker = bundle / "boot/.complete"
+        before = marker.read_bytes()
+        marker.write_text(digest(manifest) + "\n")
     try:
         lab.install(flash, data, bundle, pub)
     except ValueError as exc:
@@ -126,6 +188,9 @@ def rehearse(source, tmp):
     else:
         raise ValueError("changed provider selection accepted")
     choice.write_bytes(plan)
+    if release == NATIVE:
+        manifest.write_bytes(original)
+        marker.write_bytes(before)
     try:
         offline.signed_transition(bundle, pub)
     except ValueError as exc:
@@ -145,7 +210,7 @@ def rehearse(source, tmp):
         try:
             lab.install(*args, checkpoint=stop)
         except Stop:
-            expected = SPLIT if label == "activated" else FULL
+            expected = release if label == "activated" else FULL
             if lab.current(flash, data)["release"] != expected:
                 raise ValueError("unexpected active selector")
         else:
@@ -153,19 +218,35 @@ def rehearse(source, tmp):
 
     lab.revert(*args)
     lab.install(*args)
-    target, providers = lab.paths(flash, data, SPLIT)
-    (providers / "packs/mpv.birdpack").write_bytes(b"damaged")
-    lab.restore(*args, SPLIT)
+    target, providers = lab.paths(flash, data, release)
+    (providers / ("packs/mpv.birdpack" if release == SPLIT else offline.SYSTEM)).write_bytes(b"damaged")
+    lab.restore(*args, release)
     (flash / lab.SELECTOR).unlink()
-    lab.repair(*args, SPLIT)
-    boot_target(source, tmp / "guest", target, providers, data / layout.STORAGE)
+    lab.repair(*args, release)
+    boot_target(source, tmp / "guest", target, providers, data / layout.STORAGE, release)
     lab.install(*args, accept=True)
-    if (old.exists() or runtime.exists() or lab.current(flash, data)["options"] != ["music", "sys-gb"]
+    options = ["music", "sys-gb"] if release == SPLIT else []
+    if (old.exists() or runtime.exists() or lab.current(flash, data)["options"] != options
             or sentinel.read_bytes() != b"preserve me\n" or digest(data / layout.STORAGE) != SEED):
         raise ValueError("acceptance or preservation failure")
-    print("PASS signed source transition, five restart points, revert, pack restore, selector repair and retirement")
+    if release == NATIVE:
+        back = tmp / "restore-full"
+        specialize(source, tmp / "third", FULL, back / "boot", back / "runtime")
+        lab.sign(flash, data, back, key)
+        lab.install(flash, data, back, pub)
+        if (lab.current(flash, data)["release"] != FULL
+                or digest(old / "bird/run-content.sh") != digest(source / "fixture/card/bird/run-content.sh")
+                or digest(runtime / offline.SYSTEM) != lab.FULL_SHA
+                or sentinel.read_bytes() != b"preserve me\n" or digest(data / layout.STORAGE) != SEED):
+            raise ValueError("failed to restore full providers")
+        print("PASS signed reinstallation of full providers")
+    print("PASS signed source transition, five restart points, revert, restore, selector repair and retirement")
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("--native", action="store_true")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory() as work:
-        rehearse(Path(sys.argv[1]), Path(work))
+        rehearse(args.source, Path(work), NATIVE if args.native else SPLIT)

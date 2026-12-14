@@ -13,7 +13,7 @@ case "$cmd" in
         if [[ $# = 2 && -f "$2/deploy-manifest.tsv" ]]; then
             fixture=$(cd "$2" && pwd)
         elif [[ $# != 1 ]]; then exit 2; fi ;;
-    update-test) [[ $# = 1 && ${BIRD_HDMI:-off} = off ]] || exit 2 ;;
+    update-test|native-update-test) [[ $# = 1 && ${BIRD_HDMI:-off} = off ]] || exit 2 ;;
     select-packs) [[ $# -ge 2 ]] || exit 2 ;;
     cores|fetch-cores)
         for core in "${@:2}"; do
@@ -23,12 +23,12 @@ case "$cmd" in
 esac
 case "$cmd" in
     fetch|fetch-cores) mkdir -p "$inputs/core" ;;
-    fetch-providers|fetch-reader) mkdir -p "$inputs/providers" ;;
+    fetch-native-apps|fetch-providers|fetch-reader) mkdir -p "$inputs/providers" ;;
     fetch-armhf|armhf|apps-armhf) volume=$volume-armhf ;;
-    providers|port-libs|reader|select-packs) ;;
+    native-apps|providers|port-libs|reader|select-packs) ;;
     fetch-boot) mkdir -p "$inputs/boot" ;;
-    check|base|apps|clients|system|system-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|cores|kernel|firmware|early|update-test|boot-test) ;;
-    *) echo "usage: build.sh fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-providers|providers|port-libs|fetch-reader|reader|apps|clients|system|system-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|update-test|boot-test [FIXTURE]" >&2; exit 2 ;;
+    check|base|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|cores|kernel|firmware|early|update-test|native-update-test|boot-test) ;;
+    *) echo "usage: build.sh fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-native-apps|native-apps|fetch-providers|providers|port-libs|fetch-reader|reader|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|update-test|native-update-test|boot-test [FIXTURE]" >&2; exit 2 ;;
 esac
 cd "$inputs"
 archive() {
@@ -57,16 +57,24 @@ case $cmd in
         mkdir -p core
         read -r hash name _ _ repo_name revision < <(awk '$2=="pcsx_rearmed"' "$here/cores.lock")
         archive "$hash" "core/$name.tgz" "https://codeload.github.com/$repo_name/tar.gz/$revision" ;;
-    fetch-providers|providers|fetch-reader|reader)
+    fetch-native-apps|native-apps|fetch-providers|providers|fetch-reader|reader)
+        list=${cmd#fetch-}
+        if [[ $list == native-apps ]]; then list=providers; fi
         while read -r hash file url; do
+            if [[ $cmd == *native-apps ]]; then
+                case "$file" in
+                    ppsspp.tgz|openbor.tgz|oga.tgz|psp-*.tgz|cheat.db) ;;
+                    *) continue ;;
+                esac
+            fi
             archive "$hash" "providers/$file" "$url"
-        done <"$here/${cmd#fetch-}.sources"
+        done <"$here/$list.sources"
         if [[ $cmd = fetch-reader ]]; then exit 0; fi ;;
 esac
 case "$cmd" in
-    fetch-boot|kernel|firmware|early|update-test|boot-test|system|system-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test)
+    fetch-boot|kernel|firmware|early|update-test|native-update-test|boot-test|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test)
         while read -r hash file url; do archive "$hash" "boot/$file" "$url"; done <"$here/boot.sources"
-        if [[ $cmd != system && $cmd != system-full && $cmd != system-packs && $cmd != system-multilib ]]; then image=bird-source-boot:2025.02.20; fi
+        if [[ $cmd != system && $cmd != system-native && $cmd != system-full && $cmd != system-packs && $cmd != system-multilib ]]; then image=bird-source-boot:2025.02.20; fi
         if [[ $cmd = fetch-boot ]]; then
             docker build --platform linux/arm64 -f "$here/Boot.Dockerfile" -t "$image" "$here"
             exit
@@ -75,9 +83,9 @@ esac
 extra=()
 if [[ ${BIRD_LANGUAGES:-all} != all ]]; then
     case "$cmd" in
-        system-full|system-multilib)
+        system-native|system-full|system-multilib)
             extra+=(-e "BIRD_LANGUAGES=$BIRD_LANGUAGES") ;;
-        *) echo "Set BIRD_LANGUAGES only when composing full or multilib" >&2; exit 2 ;;
+        *) echo "Set BIRD_LANGUAGES only when composing native, full or multilib" >&2; exit 2 ;;
     esac
 fi
 if [[ $cmd = system-packs || $cmd = select-packs ]]; then
@@ -105,6 +113,12 @@ if [[ $cmd = system*-test ]]; then
         check+=(--packs)
         members+=(-C lab selection route.sh)
     fi
+    provider_dir=providers
+    if [[ $cmd = system-native-test ]]; then
+        profile=console-native
+        provider_dir=native-apps
+        check+=(--providers --native)
+    fi
     if [[ $cmd = system-full-test ]]; then profile=console-full; check+=(--providers); fi
     if [[ $cmd = system-multilib-test ]]; then profile=console-multilib; check+=(--providers --multilib); fi
     guest=$(mktemp -d)
@@ -113,12 +127,12 @@ if [[ $cmd = system*-test ]]; then
         ${extra[@]+"${extra[@]}"} "$image" tar cf - -C /work/boot linux/Image early/base.cpio.gz \
             -C "/work/$profile" "${members[@]}" |
         tar xf - -C "$guest"
-    if [[ $cmd = system-full-test || $cmd = system-multilib-test ]]; then
+    if [[ $cmd = system-native-test || $cmd = system-full-test || $cmd = system-multilib-test ]]; then
         # Use the exact headers, feature defines and static libraries from
         # the provider build. Keep the probe out of SYSTEM and the SDK.
         docker run --rm --network none --platform linux/arm64 --pull never -v "$volume:/work:ro" \
-            -v "$here:/recipe:ro" "$image" bash -ec '
-                cd /work/providers/ppsspp/build
+            -v "$here:/recipe:ro" -e "provider_dir=$provider_dir" "$image" bash -ec '
+                cd "/work/$provider_dir/ppsspp/build"
                 sed -n "/I18n.cpp.o:/,+4p" build.ninja |
                     grep -E "^  (FLAGS|DEFINES|INCLUDES) =" | cut -d= -f2- >/tmp/flags
                 /work/root/host/bin/aarch64-linux-g++ @/tmp/flags /recipe/check-ppsspp.cpp \
@@ -134,7 +148,7 @@ if [[ $cmd = system*-test ]]; then
     python3 -B "${check[@]}" "$guest" --overrides
     exit 0
 fi
-if [[ $cmd = boot-test || $cmd = update-test ]]; then
+if [[ $cmd = boot-test || $cmd = update-test || $cmd = native-update-test ]]; then
     guest=$(mktemp -d)
     trap 'rm -rf "$guest"' EXIT
     docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
@@ -155,6 +169,12 @@ if [[ $cmd = boot-test || $cmd = update-test ]]; then
     [[ -n $release ]] || exit 1
     BIRD_RELEASE_ID="$release" sh "$repo/kernel/rocknix/build-stock-root-early-initramfs.sh" --source-overlay "$guest"
     if [[ $# = 1 ]]; then python3 -B "$here/card.py" "$guest" "${BIRD_HDMI:-off}"; fi
+    if [[ $cmd = native-update-test ]]; then
+        docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
+            "$image" tar cf - -C /work console-native/SYSTEM | tar xf - -C "$guest"
+        python3 -B "$here/updates.py" "$guest" --native
+        exit 0
+    fi
     if [[ $cmd = update-test ]]; then
         docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
             "$image" tar cf - -C /work console-packs/SYSTEM console-packs/lab | tar xf - -C "$guest"

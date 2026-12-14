@@ -107,10 +107,25 @@ EOF
     ./check
 )
 echo partial >"$BIRD_SOURCE_DIR/buildroot.tar.xz"
-for mode in check base apps clients system system-test system-packs system-packs-test update-test boot-test armhf apps-armhf system-multilib system-multilib-test reader providers port-libs system-full system-full-test; do
+for mode in check base apps clients system system-test system-packs system-packs-test update-test native-update-test boot-test armhf apps-armhf system-multilib system-multilib-test reader providers port-libs system-full system-full-test native-apps system-native system-native-test; do
     if "$dir/build.sh" "$mode" >"$BIRD_SOURCE_DIR/log" 2>&1; then exit 1; fi
     grep -q 'buildroot.tar.xz: FAILED' "$BIRD_SOURCE_DIR/log"
 done
+# Record the requested archives without a builder, network or local caches.
+# The reduced build must still check every source for PPSSPP and OpenBOR.
+(
+    stub=$BIRD_SOURCE_DIR/stub
+    mkdir "$stub"
+    printf '#!/bin/sh\ncat\n' >"$stub/shasum"
+    printf '#!/bin/sh\nexit 0\n' >"$stub/docker"
+    chmod +x "$stub/"*
+    for mode in native-apps providers; do
+        PATH="$stub:$PATH" "$dir/build.sh" "$mode" | awk '$2 ~ /^providers\// {print $2}' >"$stub/$mode"
+    done
+    awk '{print "providers/" $2}' "$dir/providers.sources" | cmp - "$stub/providers"
+    grep -Ev '/(PortMaster.zip|PortMaster-GUI.tgz|drastic.tar.gz|box64.tgz|box86.tgz|compat.tar.gz|koreader.zip)$' \
+        "$stub/providers" | cmp - "$stub/native-apps"
+)
 # A defconfig request silently ignored by Kconfig is not a build.
 cp "$dir/rg34xx_sp_defconfig" "$BIRD_SOURCE_DIR/config"
 sed '/BR2_PACKAGE_XKEYBOARD_CONFIG/d' "$BIRD_SOURCE_DIR/config" >"$BIRD_SOURCE_DIR/resolved"
@@ -286,6 +301,39 @@ from unittest.mock import patch
 with tempfile.TemporaryDirectory() as work:
     card = Path(work)
     (card / "bird").mkdir()
+    runner = card / "bird/run-content.sh"
+    runner.write_bytes((fixture["STOCK"] / runner.name).read_bytes())
+    updates["bind_native"](runner)
+    script = runner.read_text()
+    assert script.count("&& bird_prepare_provider && start_display_and_services") == 1
+    assert 'prepare_koreader_port_script || return 1' not in script
+    policy = script[script.index("bird_reader_available() {"):script.index("run_selected() {")]
+    # Make the reader's alias check deterministic on case-sensitive hosts.
+    policy = policy.replace("/storage/roms/Ports", "./ports").replace("/storage/roms/ports", "./ports")
+    subprocess.run(["bash", "-eu"], cwd=card, check=True, input=(policy + """
+    SESSION_MODE=portmaster BIRD_EMULATOR=
+    if bird_prepare_provider; then exit 1; fi
+    SESSION_MODE=content KIND=1
+    for BIRD_EMULATOR in retroarch ppsspp OpenBOR; do bird_prepare_provider; done
+    for BIRD_EMULATOR in drastic portmaster ''; do
+        if bird_prepare_provider; then exit 1; fi
+    done
+    KIND=3
+    if bird_prepare_provider; then exit 1; fi
+    KIND=6
+    bird_prepare_provider
+    KIND=7 KOREADER_NATIVE=. KOREADER_PORT_SOURCE=./ports/KOReader.sh
+    mkdir ports
+    if bird_prepare_provider; then exit 1; fi
+    touch luajit
+    chmod +x luajit
+    bird_prepare_provider
+    ln -s absent ports/KOReader.sh
+    if bird_prepare_provider; then exit 1; fi
+    unlink ports/KOReader.sh
+    mkdir ports/koreader
+    if bird_prepare_provider; then exit 1; fi
+    """).encode())
     volume = card / "bird/bird-volume.sh"
     dtb = card / "original"
     dtb.write_bytes(b"board")
@@ -351,6 +399,9 @@ if bash "$BIRD_SOURCE_DIR/seed" 2>/dev/null; then exit 1; fi
 test ! -e "$BIRD_SOURCE_DIR/storage/.configured"
 if command -v rsync >/dev/null; then
     mkdir -p "$BIRD_SOURCE_DIR/defaults/PortMaster/release"
+    lang=ppsspp/assets/lang
+    mkdir -p "$BIRD_SOURCE_DIR/defaults/$lang"
+    echo Einstellungen >"$BIRD_SOURCE_DIR/defaults/$lang/de_DE.ini"
     echo data >"$BIRD_SOURCE_DIR/defaults/PortMaster/release/PortMaster.zip"
     echo stock >"$BIRD_SOURCE_DIR/defaults/settings"
     echo new >"$BIRD_SOURCE_DIR/defaults/missing"
@@ -359,9 +410,32 @@ if command -v rsync >/dev/null; then
     test ! -e "$BIRD_SOURCE_DIR/storage/.config/PortMaster/release"
     grep -qx retained "$BIRD_SOURCE_DIR/storage/.config/settings"
     grep -qx new "$BIRD_SOURCE_DIR/storage/.config/missing"
+    # Compose the available resources independently of the preferences.
+    cfg=$BIRD_SOURCE_DIR/storage/.config
+    test -L "$cfg/$lang"
+    grep -qx Einstellungen "$cfg/$lang/de_DE.ini"
+    echo de_DE >"$cfg/ppsspp/language"
+    echo saved >"$cfg/PortMaster/user-setting"
+    mv "$BIRD_SOURCE_DIR/defaults" "$BIRD_SOURCE_DIR/all"
+    mkdir -p "$BIRD_SOURCE_DIR/defaults/$lang"
+    echo Settings >"$BIRD_SOURCE_DIR/defaults/$lang/en_US.ini"
+    bash "$BIRD_SOURCE_DIR/seed"
+    test ! -e "$cfg/$lang/de_DE.ini"
+    grep -qx Settings "$cfg/$lang/en_US.ini"
+    mv "$BIRD_SOURCE_DIR/defaults" "$BIRD_SOURCE_DIR/limited"
+    mv "$BIRD_SOURCE_DIR/all" "$BIRD_SOURCE_DIR/defaults"
     echo later >"$BIRD_SOURCE_DIR/defaults/later"
     bash "$BIRD_SOURCE_DIR/seed"
+    grep -qx Einstellungen "$cfg/$lang/de_DE.ini"
+    grep -qx de_DE "$cfg/ppsspp/language"
+    grep -qx saved "$cfg/PortMaster/user-setting"
     test ! -e "$BIRD_SOURCE_DIR/storage/.config/later"
+    mv "$BIRD_SOURCE_DIR/storage" "$BIRD_SOURCE_DIR/linked"
+    mkdir -p "$cfg/$lang"
+    echo custom >"$cfg/$lang/de_DE.ini"
+    bash "$BIRD_SOURCE_DIR/seed"
+    test ! -L "$cfg/$lang"
+    grep -qx custom "$cfg/$lang/de_DE.ini"
 fi
 for option in arm ARM_EABIHF cortex_a53 PACKAGE_LIBPCAP PACKAGE_PIPEWIRE PACKAGE_SDL2_KMSDRM PACKAGE_LIBXKBCOMMON DOWNLOAD_FORCE_CHECK_HASHES; do
     grep -qx "BR2_$option=y" "$dir/armhf_defconfig"
