@@ -180,6 +180,17 @@ class Evidence(unittest.TestCase):
             with self.assertRaises(ValueError):
                 screen()
 
+    def test_probe_rejects_unpinned_loader_before_execution(self):
+        args = SimpleNamespace(profile_dir=self.cache)
+        for name in ("control-spl.bin", "inline.itb", "timed.itb"):
+            (self.cache/name).write_bytes(b"untrusted")
+        with patch.object(tune.subprocess, "check_output", return_value="test"):
+            search = tune.Search(args, self.cache, "boot", {})
+        with patch.object(tune, "execute") as run:
+            with self.assertRaisesRegex(ValueError, "clean inline"):
+                search.probes()
+            run.assert_not_called()
+
     def test_noise_aware_parent_selection(self):
         s = {"fast": dict(median=5, mad=2, high=11),
              "steady": dict(median=6, mad=0, high=7), "cc": dict(median=6, mad=1, high=7)}

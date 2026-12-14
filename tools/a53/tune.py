@@ -322,6 +322,46 @@ class Search:
             delta = stats[f"copy0-data1-n{width}"]["median"] - stats[f"copy4-data1-n{width}"]["median"]
             print(width, "bytes, unaligned +4 saved ns/call", round(delta * 1e6 / 2**20, 2))
 
+    def probes(self):
+        """Replay only the two linked decoder regions. No loader entry points."""
+        import inline_profile
+        import headroom
+        build = self.args.profile_dir
+        inline_profile.verify(build)
+        frame = self.args.kernel.read_bytes()
+        if sha(frame) != decoder.FRAME_SHA:
+            raise ValueError("unexpected diagnostic frame")
+        cases, asm = [], [".text"]
+        for mode in ("inline", "timed"):
+            fit = (build/(mode+".itb")).read_bytes()
+            proper = headroom.fit.parse_fit(fit)["/images/uboot"]["data"]
+            symbols = inline_profile.mapped((build/(mode+".map")).read_text(), proper)
+            address, code = symbols["ulz4fn"]
+            # These two pinned links keep the relative calls and literal
+            # pages within this range. Recheck those bounds after relinking.
+            start, end = 0x2c000, 0x35000
+            if not all(start <= dest < end for dest in branches(code, address)["calls"]):
+                raise ValueError("decoder helper outside pinned region")
+            (self.tmp/mode).write_bytes(proper[start:end])
+            fn = mode+"0_decode"
+            asm.extend([".balign 65536", f"{mode}:", f'.incbin "{mode}"',
+                        f".globl {fn}", f".type {fn},%function",
+                        f".set {fn},{mode}+{address-start}"])
+            cases.append(dict(name=mode, mode=mode, pc=address-start, shift=0, copy=False))
+        subprocess.run(["clang", "--target=aarch64-linux-gnu", "-c", "-x", "assembler",
+                        "-o", "probe.o", "-"], input="\n".join(asm)+"\n", text=True,
+                       cwd=self.tmp, check=True)
+        obj = self.tmp/"probe.so"
+        subprocess.run(["ld.lld", "-shared", "-o", obj, "probe.o"], cwd=self.tmp, check=True)
+        linked = inspect(obj)["functions"]
+        for case in cases:
+            if linked[case["mode"]+"0_decode"][0] % 65536 != case["pc"]:
+                raise ValueError("unexpected linked probe offset")
+        self.block("decode", cases, {"frame": frame, "bench.so": obj.read_bytes(),
+                                     "pinned.py": Path(decoder.__file__).read_bytes()},
+            "Keep decoder and helper line offsets. A repeatable shift beyond inline's "
+            "prior placement spread would challenge this control. Excludes tick calls.")
+
     def pipeline(self):
         import headroom
         import pipeline
@@ -585,7 +625,8 @@ def compile_case(tmp, kind, spec, options):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     workloads = ["decode", "copy", "hash", "restore", "render", "pipeline"]
-    parser.add_argument("workload", choices=[*workloads, "all", "profile"])
+    parser.add_argument("workload", choices=[*workloads, "all", "profile", "probes"])
+    parser.add_argument("--profile-dir", type=Path, help="offline --profile-inline output for probes")
     parser.add_argument("--boots", type=Path, help="matched clocked bird-bench JSONL for ranking")
     parser.add_argument("--after", type=Path, help="matched comparison JSONL for profile")
     parser.add_argument("--lab", type=Path, help="verified recovery and placement parent")
@@ -595,6 +636,8 @@ def main():
     parser.add_argument("--repeat", action="store_true")
     parser.add_argument("--no-pmu", action="store_true", help="separate uninstrumented screen")
     args = parser.parse_args()
+    if (args.workload == "probes") != bool(args.profile_dir):
+        parser.error("probes and --profile-dir must be used together")
     if args.workload == "profile":
         if not args.boots:
             parser.error("profile requires --boots")
