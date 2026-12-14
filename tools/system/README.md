@@ -99,3 +99,18 @@ of same-size damage. It replaces the panel, pad and launcher and stubs
 physical storage mounts. It cannot test SPL, EL3 startup, hardware, cold
 latency, switch_root into the service graph or power safety. Its instruction
 clock counts simulated instructions. Never install a guest artifact.
+
+Before publishing each directory, run the A53 probe with the new dynamic
+loader in the offline arm64 builder. Reject dependencies outside the target
+and require immediate symbol binding. Flycast2021's GLES path demonstrated
+why this matters. The pinned tree comments out the postprocessing bodies
+and the definition of Render itself. Even the reference .so had the
+unresolved symbol. The candidate restores all four bodies and requires
+a fully resolved link. Exercise the optional PVR2 filter on hardware before
+accepting it. All 35 candidates passed the metadata check on C in temporary
+roots with the source libraries. This includes no game or GL context test.
+
+The console configuration also enables aplay for codec preparation, Bash
+for the profile and suspend scripts, jq and xmlstarlet for bezel and input
+settings, and SDL2 Wayland, X11, Pulse and HID support for kiosk clients.
+The dependency lock now covers 149 downloads.

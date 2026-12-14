@@ -29,3 +29,19 @@ diff -rU0 src/package/wayland-protocols/wayland-protocols.mk fresh/package/wayla
 @@ -7 +7 @@
 -WAYLAND_PROTOCOLS_VERSION = 1.39
 +WAYLAND_PROTOCOLS_VERSION = 1.41
+--- a/package/sdl2/sdl2.mk
++++ b/package/sdl2/sdl2.mk
+@@ -22 +22 @@
+-	--disable-pulseaudio \
++	--enable-pulseaudio \
+@@ -26 +26 @@
+-	--disable-video-wayland \
++	--enable-video-wayland \
+@@ -38,3 +37,0 @@
+-	--disable-hidapi-joystick \
+-	--disable-hidapi-libusb \
+-	--disable-joystick-virtual \
+@@ -167,0 +165,3 @@
++
++SDL2_DEPENDENCIES += pulseaudio wayland host-wayland libxkbcommon libusb
++SDL2_MAKE_OPTS += WAYLAND_SCANNER=$(HOST_DIR)/bin/wayland-scanner

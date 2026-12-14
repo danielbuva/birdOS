@@ -32,7 +32,7 @@ with open("packages.json") as f:
 print(*sorted(paths), sep="\n")
 PY
 (cd "$BR2_DL_DIR" && xargs sha256sum </work/root/archives) >archives.sha256
-echo 'a16352f045df68a711099a6f004ec7c617675b8441e1c3011572f4020ce65ab0  archives.sha256' | sha256sum -c -
+echo '4ef4d002c06fade3da3309d7b68d0fa8dadf222465108c495628803c91d8dbb3  archives.sha256' | sha256sum -c -
 case $1 in
     fetch) exit 0 ;;
     kernel|firmware|early) exec bash "/recipe/$1.sh" ;;

@@ -14,6 +14,21 @@ cd "$work"
 tar --strip-components=6 -xf /inputs/patches.tgz --wildcards '*/projects/ROCKNIX/packages/emulators/libretro/*/patches/*'
 mkdir info
 tar --strip-components=1 -xf /inputs/info.tgz -C info
+# The ELF export list cannot detect an unresolved call inside the core.
+# Reuse the optimizer's metadata probe with only the new target libraries.
+tar -xf /inputs/source.tgz --strip-components=3 --wildcards '*/libretro-common/include/libretro.h'
+"$CC" -I. -O2 /tools/a53/core-probe.c -ldl -o probe
+lib=/work/root/target/usr/lib
+loader=("$lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$lib")
+check_load() {
+    local file=$1
+    "${loader[@]}" --list "$file" >"$work/imports"
+    awk -v dir="$lib/" '
+        $1 == "linux-vdso.so.1" || index($1,dir) == 1 { next }
+        $2 != "=>" || index($3,dir) != 1 { print; exit 1 }
+    ' "$work/imports"
+    timeout 8 "${loader[@]}" "$work/probe" "$file"
+}
 one() (
     core=$1
     target="$base/core-${core//_/-}"
@@ -77,7 +92,11 @@ one() (
             output=flycast_libretro
             metadata=$output
             sed -i 's/define CORE_OPTION_NAME "reicast"/define CORE_OPTION_NAME "flycast2021"/g' core/libretro/libretro_core_option_defines.h
-            args=(platform=H700 ARCH=aarch64 HAVE_OPENMP=0 HAVE_LTCG=0 FORCE_GLES=1 GIT_VERSION="${sha:0:7}") ;;
+            # A block comment in SelectFramebuffer also swallows Render.
+            # Restore the matching allocation, draw and deletion methods.
+            sed -i '/^void PostProcessor::Init()/,$ {s|/\*||g; s|\*/||g;}' core/rend/gles/postprocess.cpp
+            echo '53c6c56a7374f323a7085f73faf7ff12935b039e060a1ec4087160bc27aeb547  core/rend/gles/postprocess.cpp' | sha256sum -c -
+            args=(platform=H700 LDFLAGS_END=-Wl,--no-undefined ARCH=aarch64 HAVE_OPENMP=0 HAVE_LTCG=0 FORCE_GLES=1 GIT_VERSION="${sha:0:7}") ;;
         mupen64plus_next)
             export CFLAGS="$CFLAGS -DHAVE_UNISTD_H -Wno-error=incompatible-pointer-types"
             sed -i '/include <string>/a #include <cstdint>' mupen64plus-rsp-paraLLEl/rsp_disasm.{cpp,hpp}
@@ -112,6 +131,7 @@ one() (
     for symbol in api_version init deinit get_system_info load_game run serialize unserialize; do
         grep -q " retro_$symbol$" "$work/exports"
     done
+    check_load "$dest/${core}_libretro.so"
     sha256sum "$core"_libretro.*
     cd "$work"
     mv -T pack "$target"
