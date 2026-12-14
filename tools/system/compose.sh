@@ -31,6 +31,7 @@ PY
 echo 'a16352f045df68a711099a6f004ec7c617675b8441e1c3011572f4020ce65ab0  archives.sha256' | sha256sum -c -
 case $1 in
     fetch) exit 0 ;;
+    cores) shift; exec bash /recipe/cores.sh "$@" ;;
     base)
         make
         make legal-info

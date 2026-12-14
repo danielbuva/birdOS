@@ -36,3 +36,42 @@ if bash "$dir/check-config.sh" "$BIRD_SOURCE_DIR/config" "$BIRD_SOURCE_DIR/resol
     exit 1
 fi
 grep -q BR2_PACKAGE_XKEYBOARD_CONFIG "$BIRD_SOURCE_DIR/log"
+
+# The reviewed install surface is also the source build surface.
+python3 -B - <<'PY'
+from pathlib import Path
+import re
+base = Path("tools/system")
+entries = set()
+sources = set()
+for row in (base/"cores.lock").read_text().splitlines():
+    sha, name, package, path, repo, revision = row.split()
+    assert re.fullmatch("[0-9a-f]{64}", sha)
+    assert re.fullmatch("[0-9a-f]{40}", revision)
+    assert re.fullmatch("[A-Za-z0-9._-]+/[A-Za-z0-9._-]+", repo)
+    assert re.fullmatch("[a-z0-9_]+", name)
+    assert re.fullmatch("[a-z0-9_-]+", package)
+    if path == ".":
+        assert name not in entries
+        entries.add(name)
+        source = name
+    else:
+        assert name in entries and re.fullmatch("[a-z0-9_/-]+", path)
+        assert not path.startswith("/")
+        source = name + "-" + Path(path).name
+    assert source not in sources
+    sources.add(source)
+policy = Path("kernel/rocknix/system-prune.tsv").read_text().splitlines()
+assert entries == {line.split()[1] for line in policy if line.startswith("keep-core\t")}
+sizes = Path("configurator/pack-sizes.tsv").read_text().splitlines()
+assert {f"core-{name.replace('_', '-')}" for name in entries} == {
+    line.split()[0] for line in sizes if line.startswith("core-")
+}
+PY
+mkdir -p "$BIRD_SOURCE_DIR/core"
+echo damaged >"$BIRD_SOURCE_DIR/core/gambatte.tgz"
+if "$dir/build.sh" fetch-cores gambatte >"$BIRD_SOURCE_DIR/log" 2>&1; then exit 1; fi
+grep -q 'gambatte.tgz: FAILED' "$BIRD_SOURCE_DIR/log"
+for name in unsupported '../source' 'gambatte puae2021'; do
+    if "$dir/build.sh" cores "$name"; then exit 1; else test "$?" = 2; fi
+done

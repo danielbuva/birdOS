@@ -45,3 +45,20 @@ Treat `images/rootfs.squashfs` as an unprovisioned test artifact only.
 Never boot or distribute the generic service defaults. USB-only SSH policy,
 signed selection, hardware firmware, writable mounts, application providers,
 failure handling and recovery all require integration before installation.
+
+## Libretro providers
+
+After base, use `tools/system/build.sh fetch-cores gambatte` then
+`tools/system/build.sh cores gambatte`. Omit the ID for the complete
+catalogue or pass several IDs. Each row of cores.lock pins a tarball
+digest, core, patch package, relative source directory, repository and
+revision. The dot rows select the main sources. Additional rows populate
+only the gitlinks needed for the selected builds.
+
+Inspect `/work/cores/core-*/usr/lib/libretro`. Each finished directory
+contains one stripped AArch64 core and its matching info file. A rebuild
+refuses to overwrite a finished directory. These are candidate payloads.
+The loader probe in tools/a53 tests a stronger condition than the export
+checks here. Even a successful load says nothing about game accuracy, save
+formats, accessories or graphics contexts. Preserve the existing packs
+and per-core license restrictions until each replacement is reviewed.
