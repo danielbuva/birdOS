@@ -233,21 +233,80 @@ extra cores or a custom loader. Keep slow boots and the earlier immediate
 lid resuspend restart open. Repeated delayed software reclosure did not
 reproduce that restart. No destructive testing.
 
+## Stage 1 update · isolated composition
+
+ef92310 and 4d64643. The 43-ELF SDK reproduced the complete control without
+a SYSTEM mount during compilation. The [recipe](../tools/retroarch/README.md#isolated-gb-root-and-smaller-link-sdk)
+still imports 42 SDK libraries and 75 of the 78 runtime ELFs. The other
+three runtime files are source-built RetroArch, Gambatte and shared zlib.
+Runtime data includes keyboard tables, an H700 profile, core info, RGUI
+assets, GLVND, ALSA and PipeWire client settings. Removing libz.so.1
+prevented eager binding and a real supervised launch. The runner recorded
+failure and cleanup. Restoring it allowed the next launch and exact return.
+
+**One warm boot, C/C packs1, USB, lid physically closed, software wake,
+no preload observer.** A temporary runner retained the installed dispatch,
+pack checks and token exit, using the current source's direct function.
+All sessions used the same frontend bytes and disposable auto-state chain.
+The control used installed libraries and the installed core. The isolated
+groups used tmpfs including content, the controlled root and rebuilt zlib.
+This comparison changes both placement and composition. Keep it out of
+installed latency and total memory claims. Setup, transfer and hash costs
+were outside the clock. Each row has four interleaved repeats.
+
+| Path | Selection → audio log and three buffers, ms | Token → menu, ms | Process RSS KiB |
+| --- | ---: | ---: | ---: |
+| Control, cached settings | 1016 [1009–1030] | 521 [485–545] | 65402 [65396–65416] |
+| Isolated, installed core, cached | 921 [908–962] | 503 [488–505] | 54024 [54008–54024] |
+| Isolated, source core, cached | 942 [927–946] | 500 [451–535] | 54080 [54080–54084] |
+| Isolated, source core, native layers | 901 [881–947] | 495 [445–501] | 54070 [53968–54080] |
+
+All 16 passed PCM running, gamepad descriptor identity, state reload/save,
+threaded video counters and exact five-word return with reacquired input.
+There were 0–3 dropped frames per short session. No SRAM banks in this
+fixture. The native preset skipped settings generation and tuple I/O.
+Selection to core log moved 505 → 478 ms (ranges 501–512 and 465–505).
+A separate override of 80 ms over 64 ms changed the logged ALSA buffer
+from 2822 to 3528 frames. The changed colorization option survived exit.
+A controller display-name edit retained input ownership. Neither mapping
+semantics nor the visible palette was verified. Keep the production path.
+
+Retain the negative screen. The first 24 repeats lacked XKB and the
+screenshot folder. Gamepad, sound and states passed despite the keyboard
+error. Adding XKB and full RGUI assets increased the payload by 6,214,187
+bytes and eliminated that error. All 512 regular files matched on C.
+The executable graph reached 46 files recursively, including the entry
+point. The rebuilt process mapped 31 more (33,962,056 bytes of files),
+all within the root. SPA journal was packaged but absent in that sample.
+No claim of sandboxing, all-feature coverage or total working-set savings.
+
+**Listen control.** Three launches of a temporary silent 44.1 kHz stereo
+WAV after an initial observer error. MPV used bird-kiosk and native PipeWire.
+It mapped 62 executable files, 54 paths shared with the isolated game
+after removing the root prefix. Equal paths do not imply equal bytes.
+The original IPC observer mistook events for replies. Match the request
+ID. Selection to IPC was 952 [936–971] ms, advancing position with
+running PCM 1096 [1094–1835], exit 554 [554–558]. Pause, five-second seek,
+resume, position persistence and exact return passed. Token termination
+reported 143. A separate natural end reported 0. Switching the disposable
+catalog identity in either direction correctly returned to Home.
+
+After removing fixtures and rebooting, all 22 compared user and cache
+files matched. Verified the original manifest, prefix, runner, frontend,
+late USB guard, charge service and idle state. Stock counter to usable was
+2016 before and 2048 ms after, Linux apps 5320 both (one each).
+No product boot change. No power measurement or physical verification.
+
 ## Next session
 
-1. Start at [Stage 1](../ROADMAP.md#engineering-stages) with the control. Match the live signed manifest to
-   a declared source SDK and transitive runtime inventory. Replace
-   extracted multimedia link inputs incrementally. Track loader, libc,
-   firmware, GPU stack, assets, core info, profiles, plugins, permissions,
-   symlinks, licenses and updates. Prove an isolated root has no hidden
-   fallback to the original SYSTEM. Use [component sets](COMPONENTS.md).
-2. Validate the native config layering above on disposable state, including
-   user overrides, controllers and changed options. Compare MPV before
-   sharing application readiness. Repeat first, queued, cancelled, failed,
-   warmed and sustained launches, suspend/resume and exact return on
-   matched boots with and without probes. Then expand to other approved
-   cores as content permits. Keep emulator accuracy and data compatibility
-   as gates. No replacement or new core is required.
+1. Continue [Stage 1](../ROADMAP.md#engineering-stages) with a source
+   toolchain, libc and shared provider dependencies. Compare the declared
+   root against MPV and the C manifest. Preserve licensing, development
+   headers, ABI and loadable modules. Keep the compatibility route intact.
+2. Verify real controller remapping and preference migration, save
+   overrides, SRAM changes, queued and cancelled launches, first uses,
+   sustained cadence, wake and return on matched boots. Measure a
+   read-only installation separately from the tmpfs screen.
 3. Before changing defaults, review new-media capacity and kernel growth
    (existing 17563981-byte limit vs experimental 62 MiB windows), reader
    recovery versus independent recovery, signing, trust rotation, time,

@@ -90,13 +90,16 @@ installs and distinguish planned options from published support.
 
 **Start here — independent system composition and native emulation (1–2).**
 Use the [C handoff](docs/BOOT_TO_GAME_HANDOFF.md) and [source build](tools/retroarch/README.md).
-The rebuilt RetroArch control still uses extracted ROCKNIX libraries.
-The KMS trial reduced direct libraries from 27 to 17, with overlapping
-launch ranges and a worse pacing tail. Keep the control. Declare the SDK,
-runtime-loaded modules, assets and firmware. Demonstrate an isolated
-launch without hidden SYSTEM fallback, then compare MPV before generalizing.
-Keep useful upstream code, licenses and security fixes. Independence means
-birdOS controls composition. RetroArch may remain the runtime indefinitely.
+A 43-file link set reproduced the control. On C the isolated frontend,
+Gambatte and zlib built from source passed state handoff and exact return.
+The remaining 75 runtime ELFs, data and toolchain still depend on inherited
+inputs. Native layers reached the buffer proxy in 901 [881–947] ms vs
+942 [927–946] cached on the same source core, four repeats each on one
+warm boot in tmpfs. Keep the existing installed provider. MPV shared
+54 mapped paths but used kiosk and native PipeWire. Next build the
+compiler, libc and common libraries from source. Compare ABI, assets,
+plugins and defaults before migrating either provider. See the
+[ownership map](ROCKNIX_AUDIT.md) and [results](docs/BOOT_TO_GAME_HANDOFF.md#stage-1-update--isolated-composition).
 
 | Workstream | Next decision |
 | --- | --- |
