@@ -46,6 +46,24 @@ for sectors in (8*1024*MIB, 121561088, 1000144896, 2**32-1):
         assert parts["DATA"].index == dict(A=2, B=4, C=6)[layout]
         if layout != "A":
             assert entries[1][3] == 512*MIB and entries[-2][3] == (1024 if layout=="C" else 256)*MIB
+    trial = geometry("A", sectors, boot_mib=192)
+    assert list(decode(dict(tables(trial)))) == [
+        (128, 12, 32768, 393216), (0, 7, 425984, sectors-425984)]
+    assert trial["DATA"].length == geometry("A", sectors)["DATA"].length - 64*MIB
+for layout, size in [("A", 0), ("A", 191), ("A", 192.0), ("B", 192), ("C", 192), ("control", 192)]:
+    try:
+        geometry(layout, 121561088, boot_mib=size)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("unexpected BIRD geometry accepted")
+assert geometry("A", 425984+2048*MIB, boot_mib=192)["DATA"].length == 2048*MIB
+try:
+    geometry("A", 425984+2048*MIB-1, boot_mib=192)
+except ValueError:
+    pass
+else:
+    raise AssertionError("larger BIRD consumed the minimum DATA staging space")
 for sectors in (121561088, 1000144896):
     parts = geometry("control", sectors)
     records = dict(tables(parts))

@@ -46,6 +46,27 @@ space before staging. A can use additional free space on DATA as
 software grows. On C, even an empty DATA partition cannot increase
 the 512 MiB ceiling on each compressed SYSTEM.
 
+### Larger boot volume on fresh media
+
+The 128 MiB default cannot stage a second maximum-size diagnostic
+beside the first with the [installer's allowance](OFFLINE_UPDATE.md#two-kernel-builds-on-layout-a).
+For a **new layout A file image** only, pass `--boot-mib 192` to
+`image.py`. This moves DATA from sector 294912 to 425984, costs
+64 MiB of content space and retains the 2 GiB staging floor. Never
+resize an installed card during an OS update. For a later hardware
+trial the private identity file must also pin `"boot_mib": 192`.
+The updater checks p2, the entire MBR and prefix against those independent
+pins. The default fixture and legacy production guards are unchanged.
+
+On two 8 GiB images, all boot files and the live-probe loader matched.
+An ARM64 Linux guest mounted the actual partitions and ran the same
+signed full → slab → full transition on both, including retirement and
+readback in new guests. Separate resets immediately after activation
+also passed with the normal FAT preen. Prefix, STORAGE, test content,
+settings and saves matched on return. This exercises Linux partition
+and update handling. Hardware startup, card mode, reader compatibility
+and physical power loss on the wider layout still need validation.
+
 ## Local build
 
 Use a private temporary directory for OUT. A Tier 1 example with verified

@@ -12,7 +12,7 @@ import tempfile
 
 from FATtools import Volume, mkfat
 
-from layout import geometry, tables, STORAGE, LEGACY_STORAGE
+from layout import geometry, tables, STORAGE, LEGACY_STORAGE, BOOT_MIB, TRIAL_BOOT_MIB
 from payload import prepare, ROOT, run, ENV, digest
 
 MB = 1 << 20
@@ -120,7 +120,8 @@ def transfer(image, sector, src, size):
 
 
 def assemble(args, work):
-    parts = geometry(args.layout, args.sectors)
+    parts = geometry(args.layout, args.sectors, boot_mib=args.boot_mib)
+    bird = parts["BIRD"]
     seed = args.storage
     system = args.system
     release = prepare(args.build, system, seed, work, parts, providers=args.providers, usb_slot=args.usb_slot)
@@ -175,8 +176,8 @@ def assemble(args, work):
             run("resize2fs", seed, env=ENV)
             run("e2fsck", "-fn", seed, env=ENV)
     end = exfat(work, parts["DATA"])
-    linux(work, """
-        mformat -i boot.img -C -T 262144 -F -c 2 -H 32768 -v BIRD ::
+    linux(work, f"""
+        mformat -i boot.img -C -T {bird.length} -F -c 2 -H {bird.start} -v BIRD ::
         mcopy -i boot.img -s boot/* ::
         fsck.fat -n boot.img
         mkdir verify
@@ -192,7 +193,7 @@ def assemble(args, work):
             image.write(block)
         loader = work/"uboot.bin"
         transfer(image, 16, loader, loader.stat().st_size)
-        transfer(image, parts["BIRD"].start, work/"boot.img", 128*MB)
+        transfer(image, bird.start, work/"boot.img", bird.length*512)
         if "SYSTEM" in parts:
             transfer(image, parts["SYSTEM"].start, system, system.stat().st_size)
             transfer(image, parts["STORAGE"].start, seed, seed.stat().st_size)
@@ -217,6 +218,8 @@ if __name__ == "__main__":
     p.add_argument("--providers", type=Path, help="verified split.py output for layout A")
     p.add_argument("--game", type=Path)
     p.add_argument("--usb-slot", type=int, choices=range(10), default=0)
+    p.add_argument("--boot-mib", type=int, choices=(BOOT_MIB, TRIAL_BOOT_MIB), default=BOOT_MIB,
+                   help="FAT32 capacity for a new image (larger trial is layout A only)")
     args = p.parse_args()
     if args.usb_slot and not args.usb_public_key:
         p.error("--usb-slot requires --usb-public-key")

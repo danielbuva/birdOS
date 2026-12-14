@@ -267,6 +267,19 @@ class Update(UpdateFixture):
             pin["prefix"] = sha(disk)
             self.assertRaisesRegex(ValueError, "partition map", trial_update.identify, root,
                                    self.data, pin)
+            # The wider image needs an independent geometry pin, the kernel's
+            # matching p2 start, a matching MBR and the complete prefix digest.
+            disk[:512] = next(trial_update.tables(trial_update.geometry("A", sectors, boot_mib=192)))[1]
+            put(root, "dev/mmcblk0", disk)
+            pin["prefix"] = sha(disk)
+            self.assertRaisesRegex(ValueError, "partition map", trial_update.identify, root, self.data, pin)
+            pin["boot_mib"] = 192
+            self.assertRaisesRegex(ValueError, "wrong p2", trial_update.identify, root, self.data, pin)
+            put(root, "sys/block/mmcblk0/mmcblk0p2/start", b"425984")
+            self.assertEqual(trial_update.identify(root, self.data, pin).hex(), pin["prefix"])
+            disk[-1] ^= 1
+            put(root, "dev/mmcblk0", disk)
+            self.assertRaisesRegex(ValueError, "boot prefix", trial_update.identify, root, self.data, pin)
 
     def test_maintenance_requires_exact_image_and_untouched_surroundings(self):
         prefix = bytearray(16 << 20)

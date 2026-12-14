@@ -7,12 +7,12 @@ from pathlib import Path
 import runpy
 
 import offline
-from layout import geometry, tables
+from layout import BOOT_MIB, geometry, tables
 
 
-def check_prefix(prefix, expected, sectors=121561088):
+def check_prefix(prefix, expected, sectors=121561088, *, boot_mib=BOOT_MIB):
     offline.require(len(prefix) == 16 << 20 and
-                    prefix[:512] == next(tables(geometry("A", sectors)))[1],
+                    prefix[:512] == next(tables(geometry("A", sectors, boot_mib=boot_mib)))[1],
                     "wrong layout A partition map")
     digest = hashlib.sha256(prefix[8192:8192+411977]).hexdigest()
     offline.require(expected in offline.LOADERS and digest == expected,
@@ -40,10 +40,12 @@ def identify(sysroot, data, identity=None):
         for name, value in (("card", cid), ("board", sid)):
             check(len(value) == 16 and len(set(value)) > 1 and
                   hashlib.sha256(value).hexdigest() == identity[name], "wrong " + name)
-    check((sysroot/"sys/block/mmcblk0/mmcblk0p2/start").read_text().strip() == "294912", "wrong p2")
+    boot_mib = BOOT_MIB if identity is None else identity.get("boot_mib", BOOT_MIB)
+    start = geometry("A", sectors, boot_mib=boot_mib)["DATA"].start
+    check((disk/"mmcblk0p2/start").read_text().strip() == str(start), "wrong p2")
     with (sysroot/"dev/mmcblk0").open("rb") as f:
         prefix = f.read(16 << 20)
-    digest = check_prefix(prefix, offline.CONTRACT["bootloader"], sectors)
+    digest = check_prefix(prefix, offline.CONTRACT["bootloader"], sectors, boot_mib=boot_mib)
     if identity is not None:
         check(digest.hex() == identity["prefix"], "wrong boot prefix")
     return digest

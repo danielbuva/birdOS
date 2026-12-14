@@ -3,6 +3,8 @@ from dataclasses import dataclass
 import struct
 
 MIB = 2048
+BOOT_MIB = 128
+TRIAL_BOOT_MIB = 192
 STORAGE = "Bird/runtime/storage.ext4"
 LEGACY_STORAGE = "MUOS/runtime/ROCKNIX-STORAGE"
 
@@ -21,11 +23,15 @@ class Partition:
                            self.start-base, self.length)
 
 
-def geometry(layout, sectors):
+def geometry(layout, sectors, *, boot_mib=BOOT_MIB):
     if not 0 < sectors < 2**32:
         raise ValueError("outside MBR range")
-    parts = {"BIRD": Partition(1, 16*MIB, 128*MIB, 0x0c)}
-    cursor = 144*MIB
+    if type(boot_mib) is not int or (boot_mib != BOOT_MIB and
+                                    (layout != "A" or boot_mib != TRIAL_BOOT_MIB)):
+        raise ValueError("unsupported BIRD size for layout")
+    boot = Partition(1, 16*MIB, boot_mib*MIB, 0x0c)
+    parts = {"BIRD": boot}
+    cursor = boot.start + boot.length
     number = 2
     if layout in ("B", "C"):
         parts["SYSTEM"] = Partition(2, cursor, 512*MIB, 0x83)
