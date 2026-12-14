@@ -95,7 +95,7 @@ def intervals(metrics, launch):
             and select <= s["provider-start"] <= e["core"]
             and e["exit"] < s["provider-returned"] + 10 and s["cleanup-complete"] <= e["menu"]):
         raise ValueError("runner and boot timelines disagree")
-    if launch.get("settings", []) not in ([], ["computed"], ["cached"]):
+    if launch.get("settings", []) not in ([], ["computed"], ["cached"], ["native"]):
         raise ValueError("ambiguous RetroArch settings provenance")
     if not all(launch.get(k) is True for k in ("gamepad", "pcm", "restored", "saved", "loaded")):
         raise ValueError("failed ownership, PCM, return or state check")
@@ -243,3 +243,38 @@ def pacing(trace, launch):
         "intervals_over_25ms": sum(g > 25 for g in gaps),
         "injection_to_read_ms": reads, "injection_to_next_queued_dispatch_ms": following,
     }
+
+
+def runtime(inventory, launch):
+    """Compare one isolated process's executable mappings to its declared ELF graph."""
+    root, exe, maps = launch["root"], launch["exe"], launch["maps"]
+    if (not isinstance(root, str) or not root.startswith("/") or root.endswith("/")
+            or ".." in Path(root).parts or str(Path(root)) != root
+            or not isinstance(maps, list) or not maps or len(set(maps)) != len(maps)
+            or exe not in maps or any(not path.startswith(root + "/") for path in maps)):
+        raise ValueError("ambiguous process root or external executable mapping")
+    edges = inventory["needed"]
+    files = inventory["files"]
+    mapped = {path[len(root)+1:] for path in maps}
+    entry = exe[len(root)+1:]
+    if (not mapped <= edges.keys() or not edges.keys() <= files.keys()
+            or any(Path(path).is_absolute() or ".." in Path(path).parts or str(Path(path)) != path
+                   for path in edges)):
+        raise ValueError("undeclared ELF or invalid path")
+    for name, deps in edges.items():
+        if (not isinstance(deps, list) or not set(deps) <= edges.keys()
+                or (name in mapped and not set(deps) <= mapped)):
+            raise ValueError("incomplete dependency graph or mapping")
+    # Avoid double counting shared leaves, including cycles through libc.
+    linked, stack = set(), [entry]
+    while stack:
+        name = stack.pop()
+        if name not in linked:
+            linked.add(name)
+            stack.extend(edges[name])
+    extra = mapped - linked
+    return dict(entry=entry, direct=len(set(edges[entry])), linked=len(linked),
+                mapped=len(mapped), outside_link_graph=sorted(extra),
+                unobserved=sorted(edges.keys() - mapped),
+                mapped_file_bytes=sum(files[path]["size"] for path in mapped),
+                outside_link_file_bytes=sum(files[path]["size"] for path in extra))

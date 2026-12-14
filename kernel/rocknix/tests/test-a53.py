@@ -121,6 +121,24 @@ class Journey(unittest.TestCase):
                 journey.join(self.boots, rows)
 
 
+    def test_runtime_mapping_closure(self):
+        edges = {"bin/app": ["lib/a"], "lib/a": ["lib/b"], "lib/b": ["lib/a"],
+                 "core": ["lib/a"], "optional": []}
+        inv = dict(needed=edges, files={name: dict(size=17) for name in edges})
+        paths = ["/lab/bin/app", "/lab/lib/a", "/lab/lib/b", "/lab/core"]
+        row = dict(root="/lab", exe=paths[0], maps=paths)
+        result = journey.runtime(inv, row)
+        self.assertEqual((result["linked"], result["mapped_file_bytes"]), (3, 68))
+        self.assertEqual(result["unobserved"], ["optional"])
+        self.assertEqual(result["outside_link_graph"], ["core"])
+        for bad in (paths[1:], paths + ["/lib/b"], paths + [paths[0]],
+                    paths + ["/lab/unexpected"], paths[:2], paths + ["/lab2/core"]):
+            with self.assertRaises(ValueError):
+                journey.runtime(inv, dict(row, maps=bad))
+        self.launch["settings"] = ["native"]
+        self.assertIn(("first", "pending", "native"), journey.join(self.boots, [self.launch]))
+
+
 class Layout(unittest.TestCase):
     def test_signed_offsets_and_calls(self):
         # B +8, BL +4, CBNZ -8, B.eq -4, TBZ -8

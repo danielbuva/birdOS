@@ -321,3 +321,28 @@ flips had begun. The cadence proxy starts at the first of twelve dispatches
 after the first audio write, all gaps at most 25 ms before exit. Missing
 runs remain null. Check raw intervals and tails. This retrospective screen
 does not identify emulated content, audio delivery or response to a button.
+
+### Isolated application dependencies
+
+A direct library list misses modules loaded by the core, graphics and audio
+drivers. Use the [runtime inventory](../retroarch/README.md) with one
+private process snapshot after startup.
+
+```sh
+python3 -B tools/a53/tune.py runtime --trace root.json --launches session.json
+```
+
+Capture absolute `root` and `exe` via the supervisor's /proc/PID/root and
+/proc/PID/exe links. Collect `maps` as distinct absolute file paths from
+executable mappings in /proc/PID/maps, including the frontend. Use the host
+mount view. Require a separate root, complete mapped dependency chains and
+no unknown paths. The report partitions the sample into the executable's
+recursive NEEDED set and additional mappings, counting each file once.
+File lengths measure payload, not residency. A single snapshot misses
+transient loads, JIT memory and non-executable data. Independently verify
+the archive, mounted inputs and running bytes. A matching path alone
+cannot distinguish two builds of a core. A probe changes this inventory.
+
+Journey accepts `settings=["native"]` for an explicitly controlled layered
+configuration trial. Keep its results separate from cached and computed
+settings. Retain the ordered session and five-boot requirements.
