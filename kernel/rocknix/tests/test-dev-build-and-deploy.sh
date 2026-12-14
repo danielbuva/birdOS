@@ -688,16 +688,19 @@ expected_host_only = {
     **{f"tools/system/{name}": ("test-source-system.sh",) for name in (
         "reader.sh", "reader.sources", "reader.patch", "check-reader.lua",
         "providers.sh", "providers.sources", "install-providers.sh", "armhf_defconfig", "armhf.sh", "armhf.sources", "armhf.mk", "start_portmaster.sh",
-        "image.sh", "console.sh", "assets.sh", "h700-pad.patch", "retroarch-settings.sh", "settings.patch", "wrapper.py", "userconfig.sh", "overlay-base.sh", "check-system.py",
+        "image.sh", "console.sh", "assets.sh", "h700-pad.patch", "h700-pad.py", "netplay.patch", "retroarch-settings.sh", "settings.patch", "wrapper.py", "userconfig.sh", "overlay-base.sh", "check-system.py",
         "apps.sh", "clients.py", "card.py", "packs.py", "updates.py", "check-boot.py", "Boot.Dockerfile", "boot.sources", "early.sh", "kernel.sh", "firmware.sh",
-        "build.sh", "compose.sh", "cores.sh", "cores.lock", "check-config.sh", "Dockerfile", "sources", "buildroot.patch", "rg34xx_sp_defconfig", "busybox.fragment",
+        "build.sh", "compose.sh", "check-config.sh", "Dockerfile", "sources", "buildroot.patch", "rg34xx_sp_defconfig", "busybox.fragment",
+    )},
+    **{f"tools/system/{name}": ("test-source-system.sh", "test-core-options.sh") for name in (
+        "cores.sh", "cores.lock", "core-options.cpp", "core-options.sh",
     )},
     **{f"tools/retroarch/{name}": ("test-retroarch-build.sh",) for name in (
         "build.sh", "compile.sh", "sdk.sha256", "link.txt", "providers.sh", "runtime.py", "gb.cfg",
     )},
     **{f"tools/a53/{name}": ("test-a53.py",) for name in (
         "bluez-probe.c", "core-check.sh", "core-probe.c", "copy-loop.c", "device.py", "journey.py", "layout.py", "pipeline.py", "profiles.json", "render.c",
-        "retroarch-probe.c", "tune.py",
+        "pad-probe.c", "retroarch-probe.c", "tune.py",
     )},
     "bird-initcall-profile.py": ("test-bird-initcall-profile.py",),
     "bird-nav-latency.py": ("test-bird-nav-latency.py",),
