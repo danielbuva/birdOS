@@ -136,6 +136,24 @@ class Journey(unittest.TestCase):
         with self.assertRaises(ValueError):
             report(runs[:-1])
 
+    def test_settings_pairs(self):
+        def report(rows):
+            return journey.settings_report("\n".join(map(json.dumps, rows)))
+        state = ["0", "480000", "4", "60"]
+        digest = "6f22e5b7c5637310237f5563858c2633cb9f44565b791ecab9f0b719becdbd0a"
+        rows = [dict(variant=name, phase=phase, before=state, after=state,
+                     digest=digest, ms=12, minor=1, major=0,
+                     ctx=['video_ctx_scaling = ""'] + ['video_ctx_scaling = "false"'] * (name == "old"))
+                for name in ("old", "new", "new", "old") for phase in ("computed", "cached")]
+        assert report(rows)["new"]["cached"]["n"] == 2
+        for change in (dict(phase="computed"), dict(variant="new"), dict(ctx=[]),
+                       dict(ms=float("nan")), dict(after=["0", "720000", "4"]),
+                       dict(digest="x"), dict(major=-1)):
+            with self.assertRaises(ValueError):
+                report([rows[0], dict(rows[1], **change), *rows[2:]])
+        with self.assertRaises(ValueError):
+            report(rows[:-1])
+
     def test_core_cross_load(self):
         rows = []
         def add(core, mode, owner, value):

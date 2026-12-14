@@ -372,3 +372,41 @@ def reader_report(trace):
                 values = [v / 1e6 for v in values]
             result[variant][name] = dict(median=median(values), low=min(values), high=max(values))
     return result
+
+
+def settings_report(trace):
+    """Isolated GB setup. A miss and its hit must use the same effective inputs."""
+    import json
+    rows = [json.loads(line) for line in trace.splitlines()]
+    order = "".join({"old": "A", "new": "B"}.get(r["variant"], "?") for r in rows[::2])
+    if len(rows) % 2 or not re.fullmatch("(?:ABBA|BAAB)+", order):
+        raise ValueError("incomplete settings blocks")
+    digest = "6f22e5b7c5637310237f5563858c2633cb9f44565b791ecab9f0b719becdbd0a"
+    empty, disabled = 'video_ctx_scaling = ""', 'video_ctx_scaling = "false"'
+    conditions = rows[0]["before"][:3]
+    if len(conditions) != 3 or conditions[0] != "0" or int(conditions[1]) <= 0 or conditions[2] != "4":
+        raise ValueError("expected closed CPU0 settings screen")
+    for miss, hit in zip(rows[::2], rows[1::2]):
+        if (miss["phase"], hit["phase"]) != ("computed", "cached") or any(
+                miss[k] != hit[k] for k in ("variant", "ctx")):
+            raise ValueError("mismatched settings pair")
+        expected = [empty, disabled] if miss["variant"] == "old" else [empty]
+        if sorted(miss["ctx"]) != expected:
+            raise ValueError("unexpected default scaling policy")
+    result = dict(order=order, digest=digest, khz=int(conditions[1]))
+    for row in rows:
+        if row["digest"] != digest or any(row[k][:3] != conditions for k in ("before", "after")):
+            raise ValueError("changed settings or unmatched clock, cores or display")
+        if (type(row["ms"]) not in (float, int) or not math.isfinite(row["ms"]) or row["ms"] <= 0
+                or any(type(row[k]) is not int or row[k] < 0 for k in ("minor", "major"))):
+            raise ValueError("invalid settings counters")
+    for variant in ("old", "new"):
+        result[variant] = {}
+        for phase in ("computed", "cached"):
+            group = [r for r in rows if r["variant"] == variant and r["phase"] == phase]
+            stats = {"n": len(group), "scaling_orders": len({tuple(r["ctx"]) for r in group})}
+            for key in ("ms", "minor", "major"):
+                values = [r[key] for r in group]
+                stats[key] = dict(median=median(values), low=min(values), high=max(values))
+            result[variant][phase] = stats
+    return result

@@ -400,3 +400,34 @@ Keep outliers. Reject a different raster even if both sides changed together.
 The hash covers MuPDF. CoolReader must also lay out text. A start frequency
 cannot establish a continuous clock and this probe excludes the kiosk, user
 interface, book restoration and physical presentation.
+
+### RetroArch settings
+
+`python3 -B tools/a53/tune.py settings --trace gb.jsonl` checks the private
+GB setup screen. Each ABBA or BAAB block pairs a computed invocation with
+its cache hit. Use one JSON line per invocation with variant old/new,
+phase computed/cached, elapsed ms, minor and major child faults, before
+and after lists of string CPU mask, kHz, blank state and charge. Reject
+changed clocks, cores, display, incomplete blocks or mismatched output.
+Keep every sample. This screen does not model concurrent multicore work.
+
+C/C CPU0 480 MHz blank 4, copied input records, H700 defaults and the
+bird-saves-v1 layout for GB/Lab.gb. Time from host-on-device invocation
+of chroot through run-content.sh --retroarch and return. Both roots used
+the new SDK in RAM, a zero-exit frontend and a stand-in for global sync.
+The control corrected BusyBox grep context to compare working hotkeys.
+Reset config, option file and cache key before each pair. Compute digest
+as SHA-256 of Python json.dumps on the list of append, base and Gambatte
+option line lists, then raw .opts and .governor strings as two more members.
+Sort lines stably by text before the first equals. Store the append lines
+for video_ctx_scaling separately as ctx in original order. For this default
+only, accept an empty entry and false in either order in the control, and
+one empty entry in the candidate. The pinned frontend defaults to false.
+Never generalize that equivalence to custom profiles.
+
+df7c5b4, eight pairs each. Miss 4258.043 [4241.459–4335.659] to 1793.543
+[1784.264–1804.683] ms. Median minor faults 107466.5 to 43381, zero major.
+Hits 143.699 [139.244–151.510] to 144.607 [137.929–150.647] ms. No hit
+claim. Earlier candidate hit reached 292.871 ms and its duplicate scaling
+keys changed order. Keep that counterexample. Recheck real boot-to-content
+and persistence on matched immutable roots before promotion.

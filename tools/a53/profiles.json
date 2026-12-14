@@ -84,5 +84,11 @@
     "recipe": "tools/system/reader.sh, libs/libwrap-mupdf.so, GCC 14.4, 145 and 149 SDK builds",
     "scope": "Isolated 720x480 page and text layout on C/C. No interactive or physical timing decision.",
     "evidence": "19d3418, tools/a53/README.md"
+  },
+  "settings-source": {
+    "sha256": "3e1f21a4c84d63ccf622a9aca18074bda8b25742a92588f1bbc0ca2b76ab7ee8",
+    "recipe": "tools/system/console.sh, source setsettings.sh, indexed profile 4c52e1e7 and fixed model 445008e9",
+    "scope": "C/C GB setup only, CPU0 480 MHz, blank 4, RAM and no frontend or global sync. No game or boot decision.",
+    "evidence": "df7c5b4, tools/a53/README.md"
   }
 }
