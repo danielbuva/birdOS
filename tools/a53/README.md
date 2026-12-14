@@ -396,6 +396,21 @@ offline. A matching hash is weak audio evidence. A different hash alone
 cannot establish audible sound or synchronization. See the [replay
 controls](../../docs/BOOT_TO_GAME_HANDOFF.md#frontend-negotiation).
 
+If a core registers a frame-time callback, the probe copies the
+registration and sends its reference interval immediately before each
+call, including warm-up and prime. This models unpaced execution. It
+cannot reproduce missed deadlines or a real display clock. Retain the
+negotiation mode when comparing against older runs.
+
+Generate eight small diagnostic inputs in a new directory with
+`python3 -B tools/a53/replay-fixtures.py DIR`. See the
+[observed controls](../../docs/BOOT_TO_GAME_HANDOFF.md#synthetic-core-controls).
+Use separate folders for each write and the corresponding reads.
+Test.tic and Test.saved.tic draw the same frames, using volatile and
+persistent counters. The first should fail the reset distinction on
+the pinned TIC-80. The second tests only persistent memory. Matching
+hashes there cannot establish that an entire VM was restored.
+
 Use BIRD_CORE_DEFAULTS=1 to answer v0 option queries with the first
 value registered by the core. Keep copies because registration data
 can be freed immediately. Use BIRD_CORE_PRIME=1 for a separate manual

@@ -180,9 +180,26 @@ class Journey(unittest.TestCase):
         with self.assertRaises(ValueError):
             report(rows[:-1])
 
+    def test_core_fixtures(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "fixtures"
+            command = [sys.executable, "-B", ROOT / "tools/a53/replay-fixtures.py", root]
+            subprocess.run(command, check=True)
+            # Preserve the eight exact programs used in the C/C comparison.
+            files = sorted(root.iterdir())
+            self.assertEqual(len(files), 8)
+            self.assertEqual(hashlib.sha256(b"".join(f.read_bytes() for f in files)).hexdigest(),
+                             "f2f0976c628eedb9f1ef79f76e51acb4b3ab72529e573de6603f2361bd63eed3")
+            for name in ("Test.tic", "Test.saved.tic"):
+                data = (root / name).read_bytes()
+                self.assertEqual(struct.unpack_from("<BHB", data), (5, len(data) - 4, 0))
+                self.assertEqual(b"pmem" in data, name == "Test.saved.tic")
+            self.assertNotEqual(subprocess.run(command, stderr=subprocess.PIPE).returncode, 0)
+
     def test_core_registration_lifetime(self):
         source = (ROOT / "tools/a53/core-probe.c").read_text()
-        start = source.index("static struct retro_variable *defaults;")
+        start = source.index("static struct retro_frame_time_callback frame_time;")
         body = source[start:source.index("static bool environment(", start)]
         test = r"""
 #define _POSIX_C_SOURCE 200809L
@@ -192,8 +209,23 @@ class Journey(unittest.TestCase):
 #include <stdlib.h>
 #define CHECK assert
 struct retro_variable { const char *key, *value; };
+struct retro_frame_time_callback { void (*callback)(long); long reference; };
 """ + body + r"""
+static long elapsed, runs;
+static void advance(long us) { elapsed += us; }
+static void tick(void) { ++runs; assert(elapsed == runs * 16666); }
+static void stopped(void) { assert(elapsed == 33332); }
 int main(void) {
+    struct retro_frame_time_callback registration = {advance, 16666};
+    assert(register_frame_time(&registration));
+    registration.reference = 0;
+    assert(!register_frame_time(&registration));
+    assert(!register_frame_time(NULL));
+    run_frame(tick);
+    run_frame(tick);
+    registration.callback = NULL;
+    assert(register_frame_time(&registration));
+    run_frame(stopped);
     char key[] = "rate", values[] = "Rate; 48000|44100";
     struct retro_variable vars[] = {{key, values}, {"single", "Mode; first"}, {0}};
     assert(register_defaults(vars));

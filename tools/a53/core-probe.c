@@ -38,6 +38,23 @@ static void core_log(enum retro_log_level level, const char *fmt, ...)
     va_end(args);
 }
 
+// Unpaced runs advance by the registered reference interval. Copy the
+// registration because the core may pass a stack object during load.
+static struct retro_frame_time_callback frame_time;
+
+static bool register_frame_time(const struct retro_frame_time_callback *info)
+{
+    if (!info || (info->callback && info->reference <= 0)) return false;
+    frame_time = *info;
+    return true;
+}
+
+static inline void run_frame(void (*run)(void))
+{
+    if (frame_time.callback) frame_time.callback(frame_time.reference);
+    run();
+}
+
 // Optional v0 negotiation. Registration storage may be freed on return.
 static bool provide_defaults;
 static struct retro_variable *defaults;
@@ -75,6 +92,8 @@ static bool register_defaults(const struct retro_variable *vars)
 static bool environment(unsigned command, void *data)
 {
     switch (command) {
+    case RETRO_ENVIRONMENT_SET_FRAME_TIME_CALLBACK:
+        return register_frame_time(data);
     case RETRO_ENVIRONMENT_SET_VARIABLES:
         return provide_defaults && register_defaults(data);
     case RETRO_ENVIRONMENT_GET_VARIABLE: {
@@ -222,9 +241,9 @@ int main(int argc, char **argv)
     // readers against a reset control with the same one-frame prefix.
     const char *prime = getenv("BIRD_CORE_PRIME");
     if (writing) {
-        for (frame = 0; frame < 120; ++frame) run();
+        for (frame = 0; frame < 120; ++frame) run_frame(run);
     } else if (prime && !strcmp(prime, "1")) {
-        run();
+        run_frame(run);
     }
     if (writing) {
         void *state = calloc(1, size);
@@ -241,7 +260,7 @@ int main(int argc, char **argv)
     digest = strcmp(argv[3], "time") != 0;
     samples = pixels = 0;
     uint64_t start = now();
-    for (frame = 120; frame < 360; ++frame) run();
+    for (frame = 120; frame < 360; ++frame) run_frame(run);
     uint64_t elapsed = now() - start;
     struct rusage usage;
     CHECK(!getrusage(RUSAGE_SELF, &usage));

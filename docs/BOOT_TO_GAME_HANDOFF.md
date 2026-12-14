@@ -678,3 +678,59 @@ Second cartridge 2311.003 [2308.886–2374.231] → 2309.361
 [2307.891–2318.071] ms, 17758 → 14782 KiB. A stream digest can agree
 because neither run produced a signal. Check the sample count and
 silence signature before choosing an audio fixture.
+
+### Startup suspend provider
+
+The early lid path originally rewrote the provider in RAM to let the
+display blank while audio was still initializing. The image builder now
+prepares both known cases, preserving the runtime transform for old
+images. C/C closed, blank, CPU0 480 MHz, RAM, ABBA BAAB ×3, 12 per arm.
+Shell start through selection and exit, ms median [range]. No suspend
+command was executed.
+
+| Input | Runtime transform | Checked image derivative |
+| --- | --- | --- |
+| Stock | 54.466 [54.082–58.302] | 30.834 [30.522–31.595] |
+| USB guard already applied | 54.765 [54.522–55.591] | 31.072 [30.836–31.772] |
+
+Each host derivative matched its device output, 13099 and 13831 bytes.
+Forked observer memory is unsuitable for an RSS comparison. Recheck
+cold storage, input changes and immediate wake during audio setup.
+Neither lid-to-blank latency nor energy was measured. The installed
+provider's missing optional freeze-list diagnostic remains separate.
+
+### Synthetic core controls
+
+Seven more AArch64 cores ran eight [original diagnostics](../tools/a53/replay-fixtures.py)
+on C. Closed, blank, CPU0 480 MHz, same RAM chroot and guarded
+unprivileged children. No external BIOS or user data. Legacy first
+options, 120 calls before write, one priming call on fresh read and
+reset, then 240 calls in each process. Compare continuation with reload
+and separately distinguish reload from reset. These are callback
+observations. Some software may still be in its boot sequence.
+
+| Probe | State bytes | Continuation compared with fresh load | Reset control |
+| --- | ---: | --- | --- |
+| Stella, 262-line TIA color and tone | 1228 | Same video, different audio, 125760 stereo frames each | Distinct |
+| Fuse, 48K SNA border and speaker | 49391 | Same video, 211404 versus 211405 stereo frames | Distinct |
+| ProSystem, MARIA blank lists and cycling background | 49221 | Both match, silent | Distinct |
+| Fake-08, Lua counter | 1114644 | Different video, silent | Distinct |
+| TIC-80, Lua counter | 1024 | Different video, silent | Identical to load |
+| TIC-80, persistent counter | 1024 | Both match, silent | Distinct |
+| fMSX, VDP cartridge | 5242880 | Different video and pixel count, silent | Identical to load |
+| VICE x64, PRG | 230364 | Different video and audio, 229888 versus 229760 frames | Reset varied between runs |
+
+The first 7800 test enabled DMA before supplying a display list and timed
+out. Initialize the list first. The two TIC-80 programs draw the same
+sequence, using a Lua variable or persistent word zero. Its pinned
+libretro implementation serializes the 256 persistent words only. The
+second writer stored 120 in the first word. The revised probe supplies
+the registered reference interval before every call. Without it, this
+core rejected the cartridge. Both versions of the diagnostic now run.
+
+Of the final 24 observations, 23 matched the corresponding previous
+successful control. The VICE reset varied. Earlier runs used an
+instrumented 7800 probe and the previous negotiation on several cores.
+Do not infer a frontend regression, compatibility with commercial
+software or timing from this comparison. Revisit VICE startup, fMSX
+progress and audio buffering with paced input and non-silent controls.
