@@ -7,8 +7,11 @@ The earlier combined experiment changed more than that bound and failed
 on hardware. Keep live RAM detection, card negotiation, diagnostics, BL31,
 the selector and the clock unchanged for the next screen. Control remains
 `e739931c5f1e17724c46da492ae0a33fefc1347c01695aa09ccffbd4ec1775f7`.
-The other three images below are experiments only. Full SHA-256 pins
+Use experimental inline on **B with Card B** for development. Keep
+control on the other pairs and for B recovery. Full SHA-256 pins
 are in [headroom.py](headroom.py). Each file is 411,977 bytes.
+The [warm reference](boot-baseline.json) uses one full release on B/B.
+No loader is frozen or approved for production.
 
 | Build | Change from previous row | Input ceiling (bytes) | Guest decoder instructions, prescan |
 |---|---|---:|---:|
@@ -461,6 +464,16 @@ Rebuild with `kernel/uboot-fast/build.sh` (see its header; Docker on macOS).
 Two builds from the same inputs are byte-identical.
 
 ## Install on the device (no Mac card writes)
+
+For layout A, verify board and card against the private inventory.
+Check the selected signed OS on both loaders and compare the complete
+16 MiB prefix with [the maintenance check](../../docs/OFFLINE_UPDATE.md#separate-reader-comparison).
+Keep the original card-specific backup off-device. The live B/B
+development pin is
+`250f2996c801ab470a0b7c45c35d0f2ec8cbbfc83b908ee17d724af33afbb3cd`.
+Ordinary updates on that card require an edge signed for this loader.
+Check the loader pin again after reboot. The older fixed-XOR recovery
+example below applies only to its original matching pair.
 
 U-Boot lives in raw sectors from byte 8192 up to the first partition (16 MiB),
 outside every filesystem. The device can rewrite it itself:

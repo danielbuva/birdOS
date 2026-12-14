@@ -1,45 +1,45 @@
 {
   "profile": "bb-warm",
-  "conditions": "B with Card B, 2 GiB, e739931c loader, warm USB reboot, lid closed, Wi-Fi down, both release trees, uncached hwdb",
+  "conditions": "B with Card B, 2 GiB, inline 250f2996, warm USB reboot, lid closed, Wi-Fi down, single full release, uncached hwdb, 15 s settle",
   "release_id": "v6.23-full",
   "manifest_sha256": "fc7b99245dcc58d4a06919658edc99961c769402d9d7192a888f404de0e1d259",
   "kernel_release": "7.0.11",
-  "boots": 5,
+  "boots": 20,
   "milliseconds": {
     "counter_minus_boottime": {
-      "median": 1768.4456,
-      "spread": 1.1928,
-      "max": 1769.324
+      "median": 1443.1487,
+      "spread": 0.9364,
+      "max": 3117.3156
     },
     "counter_to_usable": {
-      "median": 1972.4456,
-      "spread": 4.0598,
-      "max": 1973.8588
+      "median": 1647.2962,
+      "spread": 1.3635,
+      "max": 3322.3156
     },
     "input_ready": {
-      "median": 203,
-      "spread": 5.0,
-      "max": 204
+      "median": 202.0,
+      "spread": 1.0,
+      "max": 205
     },
     "usable": {
-      "median": 204,
-      "spread": 5.0,
-      "max": 206
+      "median": 204.0,
+      "spread": 1.0,
+      "max": 207
     },
     "storage_ready": {
-      "median": 662,
-      "spread": 5.0,
-      "max": 667
+      "median": 657.5,
+      "spread": 10.0,
+      "max": 3155
     },
     "application_ready": {
-      "median": 5290,
-      "spread": 50.0,
-      "max": 5370
+      "median": 5275.0,
+      "spread": 62.5,
+      "max": 7640
     },
     "boot_volume_applied": {
-      "median": 5920,
-      "spread": 120.0,
-      "max": 6000
+      "median": 5935.0,
+      "spread": 102.5,
+      "max": 8440
     }
   }
 }

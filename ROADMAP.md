@@ -3707,11 +3707,39 @@ those four files removed. Repeat on the packaged image before promotion.
 
 ### Layout A bootloader readiness (2026-12-12)
 
+Use experimental **inline 250f2996 on B/B for development**.
 Keep the [live-probe one-copy control](kernel/uboot-fast/README.md#layout-a-development-baseline-and-isolated-limits)
 `e739931c5f1e17724c46da492ae0a33fefc1347c01695aa09ccffbd4ec1775f7`
-for development. The earlier combined image failed on hardware. Isolating
-the limit, placement and decoder changes yielded a faster warm candidate.
-Cold performance is unresolved.
+on the other pairs and as B's recovery loader. The earlier combined
+image failed on hardware. Isolating the limit, placement and decoder
+changes yielded a faster warm candidate. Cold performance is unresolved.
+
+**B/B, 2026-12-13.** The exact inline image matched two builds and
+passed the installed kernel in all three guest maps. Verified both
+loaders against the signed installed OS. The writer and restore
+matched all 16 MiB on a RAM copy. The real USB write preserved every
+byte outside the image, with both live backups matching B's saved
+1 MiB area. Live RAM and SD negotiation stay. No production change.
+
+Twenty valid warm boots each, full fc7b9924 alone, USB, lid closed,
+Wi-Fi down, 70% policy, 15 s settle, no hwdb cache. Medians in ms.
+
+| Milestone | Control | [Inline](kernel/uboot-fast/boot-baseline.json) |
+|---|---:|---:|
+| ARM counter minus Linux | 1768.59 | 1443.15 |
+| Counter to usable, p25–p75 | 1971.63 (1968.36–1973.65) | 1647.30 (1646.60–1647.97) |
+| Linux launcher / input / usable | 201 / 202 / 204 | 201 / 202 / 204 |
+| FAT check / storage ready | 123.37 / 656 | 123.45 / 657.5 |
+| Linux apps / counter to apps | 5245 / 7014.02 | 5275 / 6718.73 |
+
+Keep the 324.33 ms warm gain and investigate both outliers in ordinary
+development. Control and inline each had one long counter offset
+(3448.77 / 3117.32) and late FAT check on the same boot (743 / 2573).
+Counter to usable peaked at 3653.77 / 3322.32. The storage flag
+(2426 / 3155) coincided with that check. Control also stalled in
+STORAGE and systemd startup, with apps at 9700 vs 7640. Preserve
+verification. Capture SD and loader stage evidence before attributing
+the delay. No physical cold measurement.
 
 | Evidence | Result | Limit or next check |
 |---|---|---|
