@@ -163,6 +163,12 @@
     "scope": "C/C GB isolated legacy path, one CPU, no global sync or real frontend",
     "evidence": "tools/a53/README.md#retroarch-settings"
   },
+  "genesis_plus_gx-source-options": {
+    "sha256": "1613f6e5e6f22b5d48b1a79a853e9f48c8deaa9671eede44d2f6631b11b38857",
+    "recipe": "tools/system/build.sh cores genesis_plus_gx (GCC 14.4, core-options.sh C tables)",
+    "scope": "C/C 480 MHz registration, Mega Drive, Game Gear and Master System cross-loads. Unpaced software callbacks.",
+    "evidence": "docs/BOOT_TO_GAME_HANDOFF.md#genesis-plus-gx"
+  },
   "desmume-armhf-backup": {
     "sha256": "6d6e7eecd7904a41bd6f1094b88f4e2e0b62a9411671574c6c025c313cab0f21",
     "recipe": "tools/system/build.sh apps-armhf, cores.sh armhf desmume with empty backup seek correction",

@@ -578,3 +578,35 @@ control with legacy defaults and a one-frame prefix on read matched both
 streams across both directions and uninterrupted execution. These are
 RAM-only tests. Check file-backed saves, actual SRAM writes and a second
 session separately before migration.
+
+### Genesis Plus GX
+
+The C core also carries whole tables for each language. Generate the
+differences with the exact equalizer, clock, chip and per-channel switches.
+Keep a stable table per requested language with glibc pthread_once. Retain
+C++ static initialization for C++ cores. Relative relocations fell from
+165423 to 134101 and stripped bytes from 12373680 to 6455664. Two isolated
+builds and the regular recipe produced the same binary.
+
+On C/C CPU0 480 MHz, panel blank, RAM root, compare original 04b86a25
+with 1613f6e5. Repeat ABBA for 39 IDs in fresh processes. All v2 and v1
+registrations matched. Through the v2 digest 37.643 [37.115–41.472] →
+13.420 [12.167–15.544] ms, 78 per arm. Cross-load both ways with one
+Mega Drive, Game Gear and Master System cartridge each, legacy defaults
+and one frame before reading. All four restores per system matched each
+other and differed from reset. Video matched continuation. Audio differed
+from continuation for both builds on all three cartridges.
+
+Use wait4, 12 per arm. Metadata ABBA BAAB ×3, then Mega Drive BAAB ABBA ×3.
+Include unprivileged process setup and exit in the first two rows. The
+last row is a subset. Do not add the times.
+
+| Interval | Original ms median [range] | Generated ms median [range] |
+| --- | --- | --- |
+| Metadata | 61.263 [60.787–68.014] | 31.604 [31.446–34.666] |
+| Restore and 240 calls through exit | 2001.797 [1999.632–2067.814] | 1955.915 [1952.865–2021.243] |
+| 240 unpaced calls | 1889.561 [1887.173–1955.808] | 1873.505 [1869.709–1939.087] |
+
+Peak process RSS 16734 [16576–16908] → 10876 [10748–10992] KiB.
+One long observation on each side warrants scheduling traces. No paced
+frame, audio, battery or visible transition conclusion.

@@ -105,6 +105,35 @@ int main()
     retro_core_options_v2 *seed = &options_us;
 #endif
     if (!seed) return 1;
+#ifdef BIRD_C_OPTIONS
+    // C cores lack C++ local static initialization. Share glibc's
+    // one-time guard and keep each translation stable after publication.
+    puts("#include <pthread.h>");
+    for (unsigned i = 1; i < RETRO_LANGUAGE_LAST; ++i) {
+        if (!options_intl[i]) continue;
+        printf(R"(
+static struct retro_core_options_v2 bird_table_%u;
+static void bird_init_%u(void)
+{
+    static struct retro_core_option_v2_definition defs[sizeof(option_defs_us)/sizeof(*option_defs_us)];
+    static struct retro_core_option_v2_category cats[sizeof(option_cats_us)/sizeof(*option_cats_us)];
+    memcpy(cats, option_cats_us, sizeof(cats));
+    memcpy(defs, option_defs_us, sizeof(defs));
+)", i, i);
+        compare(seed, options_intl[i]);
+        printf("    bird_table_%u.categories = cats;\n    bird_table_%u.definitions = defs;\n}\n", i, i);
+    }
+    puts(R"(static struct retro_core_options_v2 *bird_options(unsigned language)
+{
+   if (language == RETRO_LANGUAGE_ENGLISH) return &options_us;
+   switch (language) {)");
+    for (unsigned i = 1; i < RETRO_LANGUAGE_LAST; ++i) {
+        if (!options_intl[i]) continue;
+        printf("   case %u: {\n      static pthread_once_t once = PTHREAD_ONCE_INIT;\n"
+               "      pthread_once(&once, bird_init_%u);\n      return &bird_table_%u;\n   }\n", i, i, i);
+    }
+    puts("   default: return NULL;\n   }\n}");
+#else
     puts(R"(
 struct bird_translation
 {
@@ -135,5 +164,6 @@ static retro_core_options_v2 *bird_options(unsigned language)
         puts("      } };\n      static translation local;\n      return &local.options;\n   }");
     }
     puts("   default: return NULL;\n   }\n}");
+#endif
 #endif
 }

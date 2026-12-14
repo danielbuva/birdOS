@@ -81,7 +81,7 @@ one() (
         fi
     done
     case "$core" in
-        gambatte|beetle_pce_fast|nestopia) bash /recipe/core-options.sh "$core" ;;
+        gambatte|beetle_pce_fast|nestopia|genesis_plus_gx) bash /recipe/core-options.sh "$core" ;;
     esac
     output=${core}_libretro
     metadata=$output

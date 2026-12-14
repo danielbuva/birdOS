@@ -67,7 +67,7 @@ and per-core license restrictions until each replacement is reviewed.
 
 Each upstream translation carried a full array of value pointers. The
 dynamic loader fixed up even languages the player never selected. For
-Gambatte, Beetle PCE Fast and Nestopia, cores.sh now builds the pinned
+Gambatte, Beetle PCE Fast, Nestopia and Genesis Plus GX, cores.sh now builds the pinned
 declarations with the host compiler and matching feature switches. Keep
 the original English definitions. Generate just the differing fields as
 code. Each requested translation gets a stable static table on first use.
@@ -77,11 +77,14 @@ new service or persistent cache. Static space for untouched languages
 still costs virtual address space. Recheck RSS after switching languages.
 
 core-options.sh checks the generated tables against the originals before
-editing the build copy. This includes NULL vs empty labels, every value
+editing the build copy. C uses pthread_once in the existing glibc. C++
+uses local static initialization. This includes NULL vs empty labels, every value
 slot, category order, missing languages, a second lookup and Nestopia's
 older overscan keys and shorter tables. Recheck host vs target defines,
 mutation of the English tables and the lifetime of pointers on upstream
-changes. Keep other providers independent. To revert, remove the opt-in
+changes. In particular mGBA populates English color presets before
+registration. Copying that runtime table into a translation can change
+the original values. Keep other providers independent. To revert, remove the opt-in
 case in cores.sh, rebuild the affected core directories from their locked
 inputs and regenerate the relevant images and packs. Never edit an
 installed pack. See [C measurements](../../docs/BOOT_TO_GAME_HANDOFF.md#core-loading-and-translated-options).
@@ -335,6 +338,27 @@ file outside usr/lib/compat matched the respective control by SHA-256.
 The packs base stays separate. Recheck on any provider, SDK or ABI
 change. Real launch, codec output and license review remain necessary.
 
+For seven previously loadable paths a separate C/C RAM trial timed
+fresh unprivileged process creation through eager load, close and exit.
+USB, blank 4 and CPU0 at 480 MHz at both endpoints. Use wait4 directly,
+BAAB ABBA ×4, 16 per arm. A first timeout-based harness polled for exit
+and inflated WavPack to 19.57 → 20.14 ms medians. Keep the direct wait
+results below, in ms median [range]. Three long candidate observations
+were consecutive across different libraries, calls 194–196 of 224.
+Endpoint checks cannot distinguish contention from loader work. No
+latency or memory win established. Measure inside an actual port before
+promotion.
+
+| Library | Imported | New composition |
+| --- | --- | --- |
+| Ogg | 16.448 [15.999–16.975] | 16.453 [15.912–17.837] |
+| Opus | 17.225 [16.654–17.771] | 17.100 [16.649–17.742] |
+| FLAC with Ogg | 17.833 [17.351–18.481] | 18.032 [17.338–18.317] |
+| LAME | 17.208 [16.649–17.987] | 17.382 [16.712–17.943] |
+| GSM | 16.427 [15.869–16.928] | 16.326 [15.887–33.014] |
+| WavPack | 16.635 [16.153–17.289] | 16.904 [16.633–39.810] |
+| OpenJPEG | 17.655 [16.990–18.027] | 17.708 [17.105–27.704] |
+
 ### Language resources
 
 Compose the UI resources in a private full or multilib image before
@@ -460,6 +484,11 @@ The first three commands use a separate volume ending in -armhf. The
 recipes with NEON, the ARM versions of the H700 patches, the 32-bit filter
 directory and exactly gpSP, PCSX-ReARMed and DeSmuME. The last needs
 pcap headers even though its reference ELF lists no pcap dependency.
+The pinned DeSmuME backup helper leaves its cursor on the last byte
+for subsequent writes. Restore an empty backup at offset zero so that
+the unsigned subtraction cannot wrap. Keep the original offset for all
+nonempty saves, footer and snapshot format. See the [cartridge
+controls](../../docs/BOOT_TO_GAME_HANDOFF.md#cartridge-replay).
 Box86 and Box64 need ncurses' terminfo symbols when running their bundled
 shells. Checking only their versions missed that dependency.
 
