@@ -147,3 +147,46 @@ These clients use the source loader, libc, Mesa and audio libraries. C
 still supplied the kernel, seatd, PipeWire server, udev, settings and
 session supervision. The executable mapping audit is described in the
 [optimizer guide](../a53/README.md#isolated-application-dependencies).
+
+## Read-only system and guest
+
+After base, apps, cores (all), kernel and early, run
+`tools/system/build.sh system` then `tools/system/build.sh system-test`.
+The first runs the board hook on Buildroot's disposable fakeroot tree.
+Inspect /work/console/SYSTEM and manifest.sha256. This development image
+includes all core candidates to test loading and overlay paths. It does
+not replace signed selections, installable packs or the reference SYSTEM.
+Keep it off physical cards.
+
+The hook selects the existing 14 reviewed policy files and 16 masks,
+the seatd and audio services, board drivers, radio firmware, H700 defaults
+and compatibility scripts. The USB gadget rename stays in udev. Only
+birdOS may start developer SSH. Ignore first-boot presets because PID 1
+can otherwise write unrelated service wants into user overrides. Copy
+missing defaults on first use and publish the sentinel after a successful
+copy. Existing configurations and library contents live outside the image.
+
+A single link exposes base modules and firmware when no additions exist.
+Keep the upstream merge and depmod path for overrides. Precompile the
+board hardware database into the image. Only nonempty user rules trigger
+a writable rebuild. The compiler sees /run as /etc/udev within that unit
+so it writes the same /run/hwdb.bin as the birdOS cache helper.
+
+The diskless QEMU test uses the linked kernel, early BusyBox, a loop-mounted
+read-only SYSTEM and memory-backed FLASH and STORAGE. It checks PID 1,
+D-Bus, udev data, the user service namespace, storage aliases, six overlays,
+first configuration, the application contract, socket ownership, a Pulse
+connection and eager frontend loading. Generated video must trigger a Lua
+playback callback with null outputs. A second boot tests user firmware,
+hardware rules and preservation of existing configuration. No network
+interface, host disk, external card image or reference release is required.
+Only a successful test powers off. Failures time out on the production
+kernel because it lacks the virtual UART. To diagnose locally enable only
+SERIAL_AMBA_PL011 and SERIAL_AMBA_PL011_CONSOLE in a separate kernel copy.
+Never install that kernel.
+
+This test substitutes for the screen, input daemon, power worker and
+hardware-specific setup steps. It bypasses the bootloader, release selection,
+physical storage setup, real ROMs and signed update. Run the separate boot
+fixture for verification and damage tests. Hardware and provider parity,
+including optional assets, remain independent gates.

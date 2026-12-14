@@ -1,0 +1,177 @@
+#!/bin/bash
+# Runs under Buildroot fakeroot on the disposable squashfs staging tree.
+set -euo pipefail
+[[ $1 == /work/root/build/buildroot-fs/squashfs/target ]]
+cd "$1"
+units=usr/lib/systemd/system
+vendor=/work/console
+systemd=$vendor/sysutils/systemd
+busy=$vendor/sysutils/busybox
+scripts=$vendor/rocknix/sources/scripts
+ra=$vendor/emulators/libretro/retroarch
+sdk=/work/root/host/aarch64-birdos-linux-gnu/sysroot
+host=/work/root/host/bin
+want() {
+    test -f "$units/$2"
+    mkdir -p "$units/$1.wants"
+    ln -sfn "../$2" "$units/$1.wants/$2"
+}
+
+# Early init moves real mounts onto these paths. Do not remount / rw.
+mkdir -p flash storage usr/lib/openssh usr/config/retroarch etc/alsa/conf.d
+: >etc/fstab
+sed -i -E '/^root:/s|:/root:/bin/(ba)?sh$|:/storage:/bin/bash|' etc/passwd
+grep -q '^root:x:0:0:.*:/storage:/bin/bash$' etc/passwd
+grep -q '^root:[!*]' etc/shadow
+cat >usr/lib/os-release <<'EOF'
+NAME=birdOS
+ID=birdos
+OS_NAME=birdOS
+OS_VERSION=source
+OS_BUILD=development
+HW_DEVICE=H700
+HW_ARCH=aarch64
+HW_CPU="Allwinner H700"
+DISTRO_DEVICE=H700
+EOF
+ln -sfn /storage/.cache/systemd-machine-id etc/machine-id
+# PID 1 may apply presets when machine-id is absent. Never populate or
+# disable the user's wants through the writable system.d link.
+# The reference carries no serial login generator. Keep recovery on
+# the verified media and USB paths without creating a console login.
+ln -sfn /dev/null usr/lib/systemd/system-generators/systemd-getty-generator
+echo 'ignore *' >usr/lib/systemd/system-preset/00-bird.preset
+for dir in logind resolved sleep timesyncd; do
+    ln -s "/storage/.config/$dir.conf.d" "etc/systemd/$dir.conf.d"
+done
+ln -s /storage/.config/modprobe.d etc/modprobe.d
+ln -s ../libexec/iwd usr/lib/iwd
+ln -s ../../libexec/sftp-server usr/lib/openssh/sftp-server
+install -m644 "$vendor/network/networkmanager/config/NetworkManager.conf" etc/NetworkManager/
+# Only the rename belongs to udev. USB creation and key policy belong to birdOS.
+grep '^ACTION=.*NAME="gadget"$' "$vendor/rocknix/udev.d/80-usbgadget.rules" >usr/lib/udev/rules.d/80-usbgadget.rules
+
+# Keep preset links out of writable storage. Select the wants below instead.
+find etc/systemd/system -type l -delete
+find etc/systemd/system -depth -type d -empty -delete
+ln -sT /storage/.config/system.d etc/systemd/system
+while IFS=$'\t' read -r kind source path mode hash; do
+    [[ $kind == file ]]
+    echo "$hash  /bird/$source" | sha256sum -c -
+    install -m "$mode" "/bird/$source" "$path"
+done </integration/hermetic-system-overrides.tsv
+while IFS=$'\t' read -r kind path rest; do
+    [[ $kind == mask ]]
+    ln -sfn /dev/null "$path"
+done </integration/hermetic-system-masks.tsv
+ln -sfn rocknix.target "$units/default.target"
+install -m644 "$vendor/rocknix/system.d/hdmi-hotplug.path" "$vendor/sysutils/system-utils/system.d/video.service" \
+    "$vendor/network/sixaxis/system.d/sixaxis@.service" "$busy/system.d/var.mount" \
+    "$systemd"/system.d/{userconfig,machine-id}.service "$units/"
+install -m755 /recipe/userconfig.sh usr/bin/userconfig-setup
+install -m644 "$systemd/tmpfiles.d/z_01_rocknix.conf" usr/lib/tmpfiles.d/
+want local-fs.target var.mount
+want sysinit.target machine-id.service
+want sysinit.target userconfig.service
+want rocknix.target rocknix-autostart.service
+ln -sfn NetworkManager.service "$units/dbus-org.freedesktop.NetworkManager.service"
+ln -sfn systemd-resolved.service "$units/dbus-org.freedesktop.resolve1.service"
+
+# On the ordinary path libudev can read the immutable database directly.
+# Keep user rule compilation in a private mount namespace. During that
+# oneshot /etc/udev is /run, matching the cache helper's destination.
+cp -a --no-preserve=ownership /work/root/target/usr/lib/udev/hwdb.d usr/lib/udev/
+install -m644 "$systemd"/hwdb.d/{10-adc-keys,20-joypad,70-local-keyboard}.hwdb usr/lib/udev/hwdb.d/
+"$host/systemd-hwdb" update --strict --usr --root="$PWD"
+ln -sT /storage/.config/hwdb.d etc/udev/hwdb.d
+ln -s /run/hwdb.bin etc/udev/hwdb.bin
+install -m755 "$sdk/usr/bin/systemd-hwdb" usr/bin/
+sed -e '/^ConditionNeedsUpdate=/d' -e '/^ConditionPathExists=/d' \
+    -e '/^\[Service\]/a BindPaths=/run:/etc/udev\nExecStartPre=/bin/ln -sfn /storage/.config/hwdb.d /run/hwdb.d' \
+    "$sdk/$units/systemd-hwdb-update.service" >"$units/systemd-hwdb-update.service"
+want sysinit.target systemd-hwdb-update.service
+rmdir etc/udev/rules.d
+ln -s /storage/.config/udev.rules.d etc/udev/rules.d
+
+base=usr/lib/kernel-overlays/base/lib
+mkdir -p "$base"/{modules,firmware/{rtl_bt,rtw88}}
+rsync -a --no-owner --no-group --exclude=build /work/boot/linux/lib/modules/ "$base/modules/"
+test -s "$base/modules/7.0.11/modules.dep.bin"
+install -m644 /inputs/boot/rtl8821cs_fw.bin "$base/firmware/rtl_bt/"
+install -m644 /inputs/boot/rtl8761b_config.bin "$base/firmware/rtl_bt/rtl8821cs_config.bin"
+install -m644 /inputs/boot/rtw8821c_fw.bin "$base/firmware/rtw88/"
+install -m644 /inputs/boot/LICENCE.rtlwifi_firmware.txt "$base/firmware/"
+for item in modules firmware; do ln -s "/run/kernel-overlays/$item" "usr/lib/$item"; done
+sed '/^USER_FIRMWARE_DIR=/r /recipe/overlay-base.sh' "$busy/scripts/kernel-overlays-setup" >usr/sbin/kernel-overlays-setup
+grep -q '^base=' usr/sbin/kernel-overlays-setup
+chmod 755 usr/sbin/kernel-overlays-setup
+
+# Socket activation and the same root session as the fixed volume worker.
+sed -i 's/^ExecStart=seatd -g seat$/ExecStart=\/usr\/bin\/seatd -u root/' "$units/seatd.service"
+grep -qx 'ExecStart=/usr/bin/seatd -u root' "$units/seatd.service"
+want multi-user.target seatd.service
+install -m644 "$vendor"/audio/pipewire/system.d/pipewire-pulse.* "$units/"
+for name in pipewire wireplumber; do
+    sed -i -e 's/^User=pipewire$/User=root/' -e '/^\[Service\]/a Environment=HOME=/storage XDG_RUNTIME_DIR=/var/run/0-runtime-dir DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket' "$units/$name.service"
+done
+for name in pipewire pipewire-pulse pipewire-manager; do
+    sed -i 's/^SocketUser=pipewire$/SocketUser=root/;s/^SocketGroup=pipewire$/SocketGroup=root/' "$units/$name.socket"
+    want sockets.target "$name.socket"
+done
+want multi-user.target pipewire.service
+want multi-user.target pipewire-pulse.service
+want pipewire.service wireplumber.service
+for conf in 50-pipewire.conf 99-pipewire-default.conf; do
+    ln -s "/usr/share/alsa/alsa.conf.d/$conf" etc/alsa/conf.d/
+done
+ln -s /storage/.config/wireplumber etc/wireplumber
+wp=usr/share/wireplumber/wireplumber.conf.d
+awk -v dir="$wp" '
+    /^  cat >.*\/89-.*\.conf << *EOF$/ {
+        split($0, parts, "/"); split(parts[length(parts)], dest, " ")
+        path=dir "/" dest[1]; next
+    }
+    path && /^EOF$/ { close(path); path=""; count++; next }
+    path { print >path }
+    END { if (path || count != 5) exit 1 }
+' "$vendor/audio/wireplumber/package.mk"
+
+install -m644 "$busy/config/profile" etc/profile
+install -m644 "$vendor"/rocknix/profile.d/* "$busy/profile.d/098-busybox" \
+    "$vendor"/sysutils/autostart/profile.d/002-autostart "$systemd/profile.d/090-systemd.conf" \
+    "$vendor"/wayland/compositor/sway/profile.d/050-sway.conf "$vendor"/wayland/util/wlr-randr/profile.d/010-wlr-randr \
+    "$vendor/hardware/quirks/profile.d/999-export" etc/profile.d/
+install -m755 "$scripts"/{run,runemu.sh,setsettings.sh,setemu.sh,volume,chksysconfig,brightness,rocknix-fake-suspend,rocknix-memory-manager,amionline,bezels.sh} \
+    "$vendor/hardware/quirks/platforms/H700/bin/ledcontrol" usr/bin/
+install -m644 "$ra"/sources/H700/* usr/config/retroarch/
+install -Dm644 "$vendor/multimedia/mpv/config/input.conf" usr/config/mpv/input.conf
+cp -a --no-preserve=ownership "$vendor/rocknix/config/system" usr/config/
+install -m644 "$ra/tmpfiles.d/retroarch-userdirs.conf" usr/lib/tmpfiles.d/
+for mount in "$ra"/system.d/tmp-*.mount "$ra"/retroarch-joypads/system.d/tmp-*.mount; do
+    install -m644 "$mount" "$units/"
+    want rocknix.target "$(basename "$mount")"
+done
+sed -i 's/@DEVICENAME@/H700/g' usr/config/system/configs/system.cfg
+sha256sum -c - <<'EOF'
+5ce139195e1ccfc1819488dbdd04ce304fd0a9af5eed06c38204a5097e7bb38a  usr/config/system/configs/system.cfg
+87f04079223553c25e12cd805e556c796c0ba7ada4e386f85d5e19063a3dc193  usr/config/retroarch/retroarch.cfg
+9fcd61793158e0468cfbfc2a000fc5673b8289b4bd57c66e8818ecbb90021b78  usr/config/retroarch/retroarch-core-options.cfg
+0cc0e6d9a64fb345ef8e905de1a126fed242bde1816c52b48144728add883142  usr/bin/rocknix-fake-suspend
+EOF
+mkdir -p usr/share/{libretro-database,retroarch-overlays,common-shaders,glsl-shaders,slang-shaders}
+mkdir -p usr/share/libretro
+cp -a --no-preserve=ownership "$ra/sounds" usr/share/libretro/
+cp -a --no-preserve=ownership /work/apps/root/usr/. usr/
+for core in /work/cores/core-*; do cp -a --no-preserve=ownership "$core/usr/." usr/; done
+test "$(find usr/lib/libretro -name '*_libretro.so' | wc -l)" = "$(awk '$4=="."{n++} END{print n}' /recipe/cores.lock)"
+for file in usr/bin/{retroarch,mpv,bird-kiosk,evtest,nm-online,iwctl,pactl,wpctl} \
+    usr/lib/{openssh/sftp-server,iwd,systemd/systemd} usr/sbin/{ip,sshd,rfkill,NetworkManager}; do
+    test -x "$file" || { echo "Missing console dependency $file" >&2; exit 1; }
+done
+test "$(readlink "$units/sshd.service")" = /dev/null
+if [ ! -e usr/bin/xmlstarlet ] && [ -x usr/bin/xml ]; then ln -s xml usr/bin/xmlstarlet; fi
+for file in usr/bin/{aplay,xmlstarlet,jq} usr/sbin/udhcpd; do
+    test -x "$file" || { echo "Missing console helper $file" >&2; exit 1; }
+done
+test "$(readlink usr/bin/sh)" = bash
+find . -type f -print0 | sort -z | xargs -0 sha256sum >/work/console/manifest.sha256

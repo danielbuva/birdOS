@@ -20,8 +20,8 @@ esac
 case "$cmd" in
     fetch|fetch-cores) mkdir -p "$inputs/core" ;;
     fetch-boot) mkdir -p "$inputs/boot" ;;
-    check|base|apps|clients|cores|kernel|firmware|early|boot-test) ;;
-    *) echo "usage: build.sh fetch|check|base|apps|clients|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|boot-test FIXTURE" >&2; exit 2 ;;
+    check|base|apps|clients|system|system-test|cores|kernel|firmware|early|boot-test) ;;
+    *) echo "usage: build.sh fetch|check|base|apps|clients|system|system-test|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|boot-test FIXTURE" >&2; exit 2 ;;
 esac
 cd "$inputs"
 archive() {
@@ -45,14 +45,24 @@ fi
 while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/sources"
 [[ $cmd != check ]] || exit 0
 case "$cmd" in
-    fetch-boot|kernel|firmware|early|boot-test)
+    fetch-boot|kernel|firmware|early|boot-test|system|system-test)
         while read -r hash file url; do archive "$hash" "boot/$file" "$url"; done <"$here/boot.sources"
-        image=bird-source-boot:2025.02.20
+        if [[ $cmd != system ]]; then image=bird-source-boot:2025.02.20; fi
         if [[ $cmd = fetch-boot ]]; then
             docker build --platform linux/arm64 -f "$here/Boot.Dockerfile" -t "$image" "$here"
             exit
         fi ;;
 esac
+if [[ $cmd = system-test ]]; then
+    guest=$(mktemp -d)
+    trap 'rm -rf "$guest"' EXIT
+    docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
+        "$image" bash -ec 'tar cf - -C /work/boot linux/Image early/base.cpio.gz -C /work/console SYSTEM' |
+        tar xf - -C "$guest"
+    python3 -B "$here/check-system.py" "$guest"
+    python3 -B "$here/check-system.py" "$guest" --overrides
+    exit 0
+fi
 if [[ $cmd = boot-test ]]; then
     guest=$(mktemp -d)
     trap 'rm -rf "$guest"' EXIT

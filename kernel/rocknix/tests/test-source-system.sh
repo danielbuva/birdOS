@@ -24,7 +24,7 @@ export BIRD_SOURCE_DIR
 BIRD_SOURCE_DIR=$(mktemp -d)
 trap 'rm -rf "$BIRD_SOURCE_DIR"' EXIT
 echo partial >"$BIRD_SOURCE_DIR/buildroot.tar.xz"
-for mode in check base apps clients; do
+for mode in check base apps clients system system-test; do
     if "$dir/build.sh" "$mode" >"$BIRD_SOURCE_DIR/log" 2>&1; then exit 1; fi
     grep -q 'buildroot.tar.xz: FAILED' "$BIRD_SOURCE_DIR/log"
 done
@@ -97,3 +97,56 @@ awk '
 for flag in video-wayland pulseaudio; do
     grep -q "^+.*--enable-$flag" "$dir/buildroot.patch"
 done
+python3 -B "$dir/check-system.py" --help >/dev/null
+# Exercise the inserted fast path as the early shell does, including a
+# pre-existing runtime and the original builder's two override mechanisms.
+for mode in empty module firmware other existing missing; do
+    (
+        root="$BIRD_SOURCE_DIR/$mode"
+        SYSTEM_OVERLAYS_DIR=$root/system
+        RUNTIME_DIR=$root/runtime
+        OVERLAY_CONFIG_DIR=$root/overlay
+        USER_FIRMWARE_DIR=$root/firmware
+        KVER=7.0.11
+        mkdir -p "$SYSTEM_OVERLAYS_DIR/base/lib/modules/$KVER" \
+            "$SYSTEM_OVERLAYS_DIR/base/lib/firmware" "$OVERLAY_CONFIG_DIR" "$USER_FIRMWARE_DIR"
+        case $mode in
+            module) echo /test >"$OVERLAY_CONFIG_DIR/test.conf" ;;
+            firmware) echo override >"$USER_FIRMWARE_DIR/test.bin" ;;
+            other) echo ignored >"$OVERLAY_CONFIG_DIR/README" ;;
+            existing) mkdir "$RUNTIME_DIR" ;;
+            missing) KVER=unknown ;;
+        esac
+        . "$dir/overlay-base.sh"
+        touch "$root/fallback"
+    )
+    case $mode in
+        empty|other)
+            test -d "$BIRD_SOURCE_DIR/$mode/runtime/modules/7.0.11"
+            test ! -e "$BIRD_SOURCE_DIR/$mode/fallback" ;;
+        *)
+            test -e "$BIRD_SOURCE_DIR/$mode/fallback"
+            test ! -L "$BIRD_SOURCE_DIR/$mode/runtime" ;;
+    esac
+done
+# No touching real /storage or running the image hook from the host.
+if bash "$dir/console.sh" "$BIRD_SOURCE_DIR"; then exit 1; fi
+# A failed seed must not mark the profile configured or replace existing files.
+sed -e "s|/storage|$BIRD_SOURCE_DIR/storage|g" -e "s|/usr/config|$BIRD_SOURCE_DIR/defaults|g" \
+    -e 's/^sync$/:/' "$dir/userconfig.sh" >"$BIRD_SOURCE_DIR/seed"
+mkdir -p "$BIRD_SOURCE_DIR/storage/.config"
+echo retained >"$BIRD_SOURCE_DIR/storage/.config/settings"
+if bash "$BIRD_SOURCE_DIR/seed" 2>/dev/null; then exit 1; fi
+test ! -e "$BIRD_SOURCE_DIR/storage/.configured"
+if command -v rsync >/dev/null; then
+    mkdir "$BIRD_SOURCE_DIR/defaults"
+    echo stock >"$BIRD_SOURCE_DIR/defaults/settings"
+    echo new >"$BIRD_SOURCE_DIR/defaults/missing"
+    bash "$BIRD_SOURCE_DIR/seed"
+    test -e "$BIRD_SOURCE_DIR/storage/.configured"
+    grep -qx retained "$BIRD_SOURCE_DIR/storage/.config/settings"
+    grep -qx new "$BIRD_SOURCE_DIR/storage/.config/missing"
+    echo later >"$BIRD_SOURCE_DIR/defaults/later"
+    bash "$BIRD_SOURCE_DIR/seed"
+    test ! -e "$BIRD_SOURCE_DIR/storage/.config/later"
+fi
