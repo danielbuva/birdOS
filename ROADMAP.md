@@ -3705,6 +3705,29 @@ those four files removed. Repeat on the packaged image before promotion.
   actual power loss separately from the last USB reply.
 - **Input.** Screen leading-edge debounce for false presses and releases.
 
+### 12.14 Gaming, playback and app performance
+
+**Next measurement.** Start with a repeatable RetroArch sequence on direct
+KMS and a local MPV clip. Separate first launch after boot (L3c), repeat
+launch (L3), steady use and return to the correct interactive row (L4).
+The existing KMS log is a proxy. Track actual presentation, first audible
+output and physical button response separately when measurable.
+
+| Workload | Measure first | Experiments to prioritize |
+|---|---|---|
+| Play | Input event to affected frame, frame intervals (median, p95, p99), missed deadlines, audio underruns and emulation speed | Compare input polling and video queues, then audio buffering and core CPU hotspots across light and demanding systems. Check save/load and suspend. |
+| Listen | Selection to sound, pause and seek response, track gaps and dropouts | Separate decoder startup from audio wake. Vary buffering and resampling. Compare sustained playback with display on and off. |
+| Watch | First moving frame, seek to stable playback, dropped frames and A/V drift | Identify the actual decode path. Compare supported codecs, scaling, subtitles, copies and presentation cadence at fixed quality. |
+| Read | Open to readable page, page-turn latency, resume position and memory growth | Compare reflow, rasterization and bounded caching on small and complex documents when a reader is available. |
+| Ports and other apps | First usable interaction, input to present, idle wakeups and return | Trace shared bird-kiosk startup, frame queues and resource cleanup. Keep changes generic across ports. |
+
+Use the same build, device, card, content, settings and power conditions
+for controls. Record sample counts and stalls. Compare short runs with
+sustained sessions to expose thermal throttling, memory pressure (M2)
+and background interference. Tune latency first, then memory and energy
+while preserving output quality, user state and responsive controls.
+Investigate timing flags before deciding. Keep representative content local.
+
 ### Layout A bootloader readiness (2026-12-12)
 
 Use experimental **inline 250f2996 on B/B for development**.
