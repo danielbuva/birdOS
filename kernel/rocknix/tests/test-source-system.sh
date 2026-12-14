@@ -109,6 +109,28 @@ guest = runpy.run_path(str(root / "check-system.py"))
 for name in ("PREPARE", "ENTER", "CHECK"):
     subprocess.run(["bash", "-n"], input=guest[name], check=True)
 fixture = runpy.run_path(str(root / "card.py"))
+import tempfile
+from unittest.mock import patch
+with tempfile.TemporaryDirectory() as work:
+    card = Path(work)
+    (card / "bird").mkdir()
+    volume = card / "bird/bird-volume.sh"
+    dtb = card / "original"
+    dtb.write_bytes(b"board")
+    for mode in ("off", "on", "invalid"):
+        volume.write_bytes((fixture["STOCK"] / volume.name).read_bytes())
+        with patch("subprocess.run") as transform:
+            transform.side_effect = lambda cmd, check: cmd[-1].write_bytes(b"panel")
+            if mode == "invalid":
+                try:
+                    fixture["display"](card, dtb, mode)
+                except ValueError:
+                    assert not transform.called
+                    continue
+                raise AssertionError(mode)
+            fixture["display"](card, dtb, mode)
+            assert (card / "dtb.img").read_bytes() == (b"board" if mode == "on" else b"panel")
+            assert ("/usr/bin/hdmi_sense || exit 1" in volume.read_text()) == (mode == "on")
 for name in fixture["dev"]["RUNTIME_FILES"]:
     assert (fixture["STOCK"] / name).is_file(), name
 PY

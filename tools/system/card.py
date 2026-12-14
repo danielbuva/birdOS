@@ -20,7 +20,24 @@ def install(src, dest, executable=False):
     dest.chmod(0o755 if executable else 0o644)
 
 
-def compose(work, release):
+def display(card, dtb, hdmi):
+    if hdmi not in ("on", "off"):
+        raise ValueError("expected HDMI on or off")
+    target = card / "dtb.img"
+    # The existing transform checks both input and panel-only hashes.
+    subprocess.run([sys.executable, INTEGRATION / "trim/make-hdmi-off-dtb.py", dtb, target], check=True)
+    volume = card / "bird/bird-volume.sh"
+    marker = "# BIRD_HDMI_ROUTE"
+    route = "/usr/bin/hdmi_sense || exit 1"
+    script = volume.read_text()
+    if script.count(marker) != 1 or route in script:
+        raise ValueError("unexpected volume script")
+    if hdmi == "on":
+        install(dtb, target)
+        volume.write_text(script.replace(marker, route))
+
+
+def compose(work, release, hdmi):
     identity = dev["capture_source_identity"](ROOT)
     card = work / "fixture/card"
     card.mkdir(parents=True)
@@ -53,8 +70,7 @@ def compose(work, release):
     install(work / "overlay/build/boot-frame/launcher-base.xrgb", bird / "launcher-base.xrgb")
     dev["verify_boot_frame_static_asset"](bird / "boot-frame.contract", bird / "launcher-base.xrgb")
     install(work / "linux/Image.lz4", card / "KERNEL", True)
-    subprocess.run([sys.executable, INTEGRATION / "trim/make-hdmi-off-dtb.py",
-                    work / "linux/sun50i-h700-anbernic-rg34xx-sp.dtb", card / "dtb.img"], check=True)
+    display(card, work / "linux/sun50i-h700-anbernic-rg34xx-sp.dtb", hdmi)
     (card / "SYSTEM").touch()
     base = (work / "early/base.cpio.gz").read_bytes()
     overlay = (work / "overlay/card/bird-initramfs.cpio.gz").read_bytes()
@@ -98,4 +114,4 @@ def compose(work, release):
 
 
 if __name__ == "__main__":
-    compose(Path(sys.argv[1]), "source-test")
+    compose(Path(sys.argv[1]), "source-test", sys.argv[2])

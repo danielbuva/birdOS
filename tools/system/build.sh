@@ -113,7 +113,7 @@ if [[ $cmd = boot-test ]]; then
     fi
     [[ -n $release ]] || exit 1
     BIRD_RELEASE_ID="$release" sh "$repo/kernel/rocknix/build-stock-root-early-initramfs.sh" --source-overlay "$guest"
-    if [[ $# = 1 ]]; then python3 -B "$here/card.py" "$guest"; fi
+    if [[ $# = 1 ]]; then python3 -B "$here/card.py" "$guest" "${BIRD_HDMI:-off}"; fi
     for ram in 512 1024 2048; do
         python3 -B "$here/check-boot.py" "$guest" "$fixture" --system "$guest" --ram "$ram"
     done

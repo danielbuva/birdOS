@@ -85,6 +85,12 @@ and source identities in the origin column. This fixture has no production
 authority. An explicit prior build directory is still accepted for FAT
 comparison only. No test mounts a real card.
 
+By default the panel-only DTB skips HDMI probing and route discovery.
+For the alternate private fixture run `BIRD_HDMI=on tools/system/build.sh boot-test`.
+This pairs the original verified board tree with the existing audio route
+and checks the installed helper before stubbing volume in the guest. Keep
+the configurator status untested pending physical hotplug and audio tests.
+
 The private fixture additionally runs a 2048 MiB handoff from verified FAT
 through mount-storage, post-flash, the source SYSTEM, blank ext4 and real
 PID 1. Check suspend policy and reject autostart step failures even if the

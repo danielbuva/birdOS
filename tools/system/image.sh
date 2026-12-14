@@ -21,6 +21,7 @@ tar -xf /inputs/patches.tgz --strip-components=4 --wildcards \
     '*/projects/ROCKNIX/packages/rocknix/*' \
     '*/projects/ROCKNIX/packages/sysutils/busybox/*' \
     '*/projects/ROCKNIX/packages/sysutils/systemd/*' \
+    '*/projects/ROCKNIX/packages/sysutils/system-utils/sources/scripts/hdmi_sense' \
     '*/projects/ROCKNIX/packages/sysutils/system-utils/system.d/video.service' \
     '*/projects/ROCKNIX/packages/sysutils/autostart/profile.d/002-autostart' \
     '*/projects/ROCKNIX/packages/hardware/quirks/profile.d/999-export' \

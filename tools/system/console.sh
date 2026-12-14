@@ -75,6 +75,8 @@ ln -sfn rocknix.target "$units/default.target"
 install -m644 "$vendor/rocknix/system.d/hdmi-hotplug.path" "$vendor/sysutils/system-utils/system.d/video.service" \
     "$vendor/network/sixaxis/system.d/sixaxis@.service" "$busy/system.d/var.mount" \
     "$systemd"/system.d/{userconfig,machine-id}.service "$units/"
+# The selected DTB and verified volume script decide whether to use this.
+install -m755 "$vendor/sysutils/system-utils/sources/scripts/hdmi_sense" usr/bin/
 install -m755 /recipe/userconfig.sh usr/bin/userconfig-setup
 install -m644 "$systemd/tmpfiles.d/z_01_rocknix.conf" usr/lib/tmpfiles.d/
 want local-fs.target var.mount
@@ -171,6 +173,7 @@ sha256sum -c - <<'EOF'
 5ce139195e1ccfc1819488dbdd04ce304fd0a9af5eed06c38204a5097e7bb38a  usr/config/system/configs/system.cfg
 87f04079223553c25e12cd805e556c796c0ba7ada4e386f85d5e19063a3dc193  usr/config/retroarch/retroarch.cfg
 9fcd61793158e0468cfbfc2a000fc5673b8289b4bd57c66e8818ecbb90021b78  usr/config/retroarch/retroarch-core-options.cfg
+f6567c3582fad2fdfa10cb39c5a97eb3d00492fce77db92cbb5f176915c9fb98  usr/bin/hdmi_sense
 3abe51174cb25a874428bafaa0ca91f23704a19c841e85db29369ab280d11763  usr/bin/suspendmode
 0cc0e6d9a64fb345ef8e905de1a126fed242bde1816c52b48144728add883142  usr/bin/rocknix-fake-suspend
 EOF

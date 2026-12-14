@@ -208,6 +208,12 @@ echo '# retained' >/storage/.config/system.d/fixture.conf
 prepare_sysroot
 /bird-early.sh root-ready
 test -s /run/bird/boot-watchdog-disarmed
+if "$B" grep -q '/usr/bin/hdmi_sense' /sysroot/flash/bird/bird-volume.sh; then
+    test -x /sysroot/usr/bin/hdmi_sense
+    "$B" chroot /sysroot /usr/bin/bash -n /usr/bin/hdmi_sense
+else
+    "$B" grep -q '# BIRD_HDMI_ROUTE' /sysroot/flash/bird/bird-volume.sh
+fi
 for script in bird-fixed-gpu-overclock bird-fixed-performance bird-fixed-rumble bird-fixed-turbo bird-volume; do
     "$B" mount --bind /noop "/sysroot/flash/bird/$script.sh"
 done
