@@ -295,9 +295,10 @@ For B with Card B, check the conditions in `kernel/uboot-fast/boot-baseline.json
 first. Selecting `bb-warm` confirms them manually. Use `./bird-bench.py boot -n 20
 --compare bb-warm` to include the ARM clock proxy, or `./bird-bench.py report
 --compare bb-warm FILE...` to pool existing clocked captures of one build.
-Exit 1 signals bad samples or a median or maximum above its reference by
-more than twice the reference IQR (1 ms minimum margin). Investigate and
-repeat before attributing a change. To replace the reference after review,
+Timing flags are advisory and leave the exit status unchanged. A median
+shift or increase in maximum exceeding twice the reference IQR (1 ms
+minimum margin) warrants investigation. Repeat under matched conditions
+and weigh end-to-end effects before deciding. Invalid samples still fail. To replace the reference after review,
 `./bird-bench.py baseline bb-warm --conditions "..." FILE...` prints JSON.
 Keep only the approved reference in Git and record decisions in commits.
 

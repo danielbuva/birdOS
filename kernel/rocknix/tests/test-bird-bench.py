@@ -1310,12 +1310,17 @@ class BootReferenceTests(unittest.TestCase):
             self.assertIn("faster", output)
             self.rows[0]["metrics"]["usable"] += 1000
             status, output = run(*compare)
-            self.assertEqual(status, 1)
+            self.assertEqual(status, 0)
             self.assertIn("spike", output)
             self.assertNotIn("slower", output)
             for row in self.rows:
                 row["metrics"]["storage_ready"] += 10
-            self.assertIn("slower", run(*compare)[1])
+            status, output = run(*compare)
+            self.assertEqual(status, 0)
+            self.assertIn("slower", output)
+            self.rows[0]["failed_units"] = ["audio"]
+            with redirect_stderr(io.StringIO()):
+                self.assertEqual(run(*compare)[0], 1)
             self.assertEqual(path.read_text(), reference)
 
     def test_reject_unmatched_or_unhealthy_samples(self):

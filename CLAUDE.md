@@ -20,7 +20,9 @@ For boot optimization, if available, open the local Obsidian index at
 relevant phase and dependencies. After a measured decision, update that
 note in place with conditions, delta, disposition, evidence commit and
 when to revisit. Include useful regressions. Keep raw runs out of the vault.
-Git, Stage 12 and `kernel/uboot-fast/boot-baseline.json` remain authoritative.
+Use Git and Stage 12 for evidence and `kernel/uboot-fast/boot-baseline.json`
+for matched comparisons. Timing flags prompt investigation. Never accept
+or reject a change solely on a flag or its absence.
 
 ## House rules
 

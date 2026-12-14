@@ -1166,8 +1166,7 @@ def compare_boots(rows, reference):
     for run in (reference, candidate):
         print(f"  {run['release_id']} {run['manifest_sha256']} Linux {run['kernel_release']} "
               f"n={run['boots']}")
-    print("  ms, ARM counter is a proxy. Review threshold = max(1 ms, 2 × reference IQR)")
-    regression = False
+    print("  ms, ARM counter is a proxy. Advisory threshold = max(1 ms, 2 × reference IQR)")
     for key in BOOT_GATES:
         base = reference["milliseconds"][key]
         now = candidate["milliseconds"][key]
@@ -1178,10 +1177,8 @@ def compare_boots(rows, reference):
             flags.append("slower" if delta > 0 else "faster")
         if now["max"] > base["max"] + margin:
             flags.append("spike")
-        regression |= "slower" in flags or "spike" in flags
         print(f"  {key} median {base['median']:.2f} -> {now['median']:.2f} ({delta:+.2f}) "
               f"max {base['max']:.2f} -> {now['max']:.2f} {' '.join(flags)}".rstrip())
-    return regression
 
 
 def run_collection(args, reference=None):
@@ -1225,7 +1222,7 @@ def run_collection(args, reference=None):
         status = 1
     invalid = print_report([(path, samples)])
     if reference and not status:
-        invalid |= compare_boots(samples, reference)
+        compare_boots(samples, reference)
     return status or int(invalid)
 
 
@@ -1275,7 +1272,7 @@ def main(argv=None):
     for command in (boot, report):
         command.add_argument("--compare", metavar="PROFILE",
                              help="confirm matching boot-baseline.json conditions and compare "
-                                  "5+ warm boots together (exit 1 on slowdown or spike)")
+                                  "5+ warm boots together (timing flags are advisory)")
     args = parser.parse_args(argv)
     if args.command == "report" and args.compare is not None and args.navigate_ms is not None:
         report.error("--navigate-ms requires a normal report without --compare")
@@ -1302,7 +1299,8 @@ def main(argv=None):
                     raise ValueError("empty capture")
                 rows = [row for _, samples in datasets for row in samples]
                 if reference:
-                    return int(compare_boots(rows, reference))
+                    compare_boots(rows, reference)
+                    return 0
                 print(json.dumps(dict(profile=args.profile, conditions=args.conditions,
                                       **boot_stats(rows)), indent=2, allow_nan=False))
                 return 0
