@@ -108,12 +108,18 @@ retroarch_direct() {
 	RAD_CPU=$RAD_ROOT/sys/devices/system/cpu/cpufreq/policy0/scaling_governor
 	[ -w "$RAD_CPU" ] && printf 'performance\n' >"$RAD_CPU" || return 64
 	RAD_KEY=$RAD_CACHE/$RAD_PLATFORM-$RAD_CORE
+	local RAD_BEFORE= RAD_AFTER
+	RAD_SUM=
 	if [ -s "$RAD_KEY.cfg" ] && [ -f "$RAD_KEY.opts" ] && [ -f "$RAD_KEY.governor" ] && \
 		[ -f "$RAD_KEY.sha256" ] && RAD_SUM=$(retroarch_fingerprint) && \
 		[ "$RAD_SUM" = "$(<"$RAD_KEY.sha256")" ]; then
 		printf '%s\n' 'Bird RetroArch settings=cached'
 	else
 		printf '%s\n' 'Bird RetroArch settings=computed'
+		# setsettings replaces Gambatte.opt with a few options. RetroArch
+		# expands them back to a full file on a normal exit. Remember the
+		# original fingerprint only when we actually checked this tuple.
+		if [ "$RAD_CORE" = gambatte ]; then RAD_BEFORE=$RAD_SUM; fi
 		# Only a miss needs the shell function get_setting.
 		. "$RAD_ROOT/etc/profile"
 		mkdir -p "$RAD_CACHE" || return 64
@@ -186,6 +192,16 @@ retroarch_direct() {
 	fi
 	printf 'performance\n' >"$RAD_CPU" || :
 	[ "$RAD_RESULT" -eq 0 ] || return 1
+	# A changed option, input device, config or platform must still miss.
+	# Never learn arbitrary exit-time edits. Only recognize an exact round
+	# trip, and keep the normal post-setsettings key on any failure.
+	if [ -n "$RAD_BEFORE" ] && [ "$RAD_BEFORE" != "$RAD_SUM" ] &&
+		[ "$RAD_SUM" = "$(<"$RAD_KEY.sha256")" ] &&
+		RAD_AFTER=$(retroarch_fingerprint) && [ "$RAD_BEFORE" = "$RAD_AFTER" ]; then
+		printf '%s\n' "$RAD_AFTER" >"$RAD_KEY.new" &&
+			mv -f "$RAD_KEY.new" "$RAD_KEY.sha256" || rm -f "$RAD_KEY.new"
+	fi
+	return 0
 }
 
 if [ "${1:-}" = --retroarch ]; then

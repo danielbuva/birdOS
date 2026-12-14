@@ -3631,6 +3631,9 @@ EOF_PROFILE
 cat >"$RA_ROOT/usr/bin/setsettings.sh" <<EOF_SETTINGS
 #!/bin/sh
 printf x >>"$RA_ROOT/setsettings.calls"
+if [ -n "\${BIRD_TEST_EXPAND:-}" ]; then
+	printf '%s\n' minimal >"$RA_ROOT/storage/.config/retroarch/config/Gambatte/Gambatte.opt"
+fi
 printf '%s\n' 'video_filter = "/usr/share/retroarch/filters/64bit/video/"' 'menu_driver = "ozone"' \
 	'savestate_auto_load = "true"' \
 	'fps_show = ""' >"$RA_ROOT/tmp/.retroarch.cfg"
@@ -3649,6 +3652,9 @@ if [ -n "\${BIRD_TEST_GOVERNOR:-}" ]; then
 fi
 for ARG in "\$@"; do printf '%s\n' "\$ARG"; done >"$RA_ROOT/args"
 printf '%s\n' started
+if [ -n "\${BIRD_TEST_EXPAND:-}" ]; then
+	printf '%s\n' "\$BIRD_TEST_EXPAND" >"$RA_ROOT/storage/.config/retroarch/config/Gambatte/Gambatte.opt"
+fi
 exit \${BIRD_TEST_RA_STATUS:-0}
 EOF_RETROARCH
 chmod 0755 "$RA_ROOT/usr/bin/"*
@@ -3707,6 +3713,21 @@ ra_direct gb gambatte /storage/roms/GB/a.gb >/dev/null
 printf '%s\n' 'gbc options' >"$RA_GAMBATTE/Gambatte.opt"
 [ "$(ra_direct gb gambatte /storage/roms/GB/a.gb)" = 'Bird RetroArch settings=computed' ]
 [ "$(ra_direct gb gambatte /storage/roms/GB/a.gb)" = 'Bird RetroArch settings=cached' ]
+# Real Gambatte writes expanded options at exit. A successful round trip
+# may be reused, but an exit-time edit or unsuccessful run cannot be learned.
+printf '%s\n' expanded >"$RA_GAMBATTE/Gambatte.opt"
+gb_expand() {
+	BIRD_TEST_EXPAND=$1 ra_direct gb gambatte /storage/roms/GB/a.gb
+}
+[ "$(gb_expand expanded)" = 'Bird RetroArch settings=computed' ]
+[ "$(gb_expand expanded)" = 'Bird RetroArch settings=cached' ]
+[ "$(gb_expand edited)" = 'Bird RetroArch settings=cached' ]
+[ "$(gb_expand different)" = 'Bird RetroArch settings=computed' ]
+[ "$(gb_expand different)" = 'Bird RetroArch settings=computed' ]
+[ "$(gb_expand different)" = 'Bird RetroArch settings=cached' ]
+printf '%s\n' failed >"$RA_GAMBATTE/Gambatte.opt"
+if BIRD_TEST_RA_STATUS=3 gb_expand failed >/dev/null; then exit 1; fi
+[ "$(gb_expand failed)" = 'Bird RetroArch settings=computed' ]
 RA_REMAP="$RA_ROOT/storage/remappings/MAME 2003-Plus"
 mkdir -p "$RA_REMAP"
 ra_direct mame mame2003_plus /storage/roms/MAME/a.zip >/dev/null
