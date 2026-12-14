@@ -13,7 +13,7 @@
 #define STORAGE_ANCHOR_MARKER "/run/bird/bird-storage-anchor-ready"
 #define STORAGE_READY_SIGNAL "/run/bird/bird-storage-ready"
 #define HANDOFF_ACTION_PATH "/run/bird/bird-launch-action"
-#include "../../../launcher/bird-launcher.c"
+#include "../../../launcher/slot-launcher.c"
 
 /* POSIX calls declared by hand: the launcher defines its own Linux constants. */
 extern int open(const char *path, int flags, ...);

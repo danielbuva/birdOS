@@ -254,20 +254,28 @@ class DefaultLauncherUnchanged(unittest.TestCase):
              '-DFAVORITES_PATH="/f"', '-DFAVORITES_TEMP="/f.tmp"', '-DRECENT_PATH="/r"', '-DRECENT_TEMP="/r.tmp"',
              '-DBIRD_STATIC_BASE_PATH="/flash/bird/launcher-base.xrgb"', "-DPERSIST_UI_STATE"]
 
-    def build(self, extra):
+    def build(self, source, extra=()):
         with tempfile.TemporaryDirectory() as tmp:
             obj = pathlib.Path(tmp) / "l.o"
-            subprocess.run(["clang", *self.FLAGS, *extra, "-c", str(ROOT / "launcher/bird-launcher.c"),
+            subprocess.run(["clang", *self.FLAGS, *extra, "-c", str(ROOT / "launcher" / source),
                             "-o", str(obj)], check=True)
             return obj.read_bytes()
 
-    def test_cart_code_exists_only_with_the_flag(self):
-        default = self.build([])
+    def test_default_launcher_has_no_cart_code(self):
+        source = (ROOT / "launcher/bird-launcher.c").read_text()
+        self.assertNotIn("cart_", source)
+        self.assertNotIn("BIRD_CART", source)
+        default = self.build("bird-launcher.c")
         self.assertNotIn(b"cart_theme", default)
-        carts = self.build(['-DBIRD_CART_THEME_PATH="/flash/bird/cart.birdtheme"'])
-        self.assertIn(b"/flash/bird/cart.birdtheme", carts)
-        self.assertIn(b"cart_theme result=ready", carts)
+        # The flag means nothing to the default launcher: same object.
+        self.assertEqual(default, self.build("bird-launcher.c", ['-DBIRD_CART_THEME_PATH="/x"']))
 
+    def test_slot_launcher_always_has_the_shelf(self):
+        carts = self.build("slot-launcher.c")
+        self.assertIn(b"/storage/bird-data/Bird/themes/cart.birdtheme", carts)
+        self.assertIn(b"cart_theme result=ready", carts)
+        carts = self.build("slot-launcher.c", ['-DBIRD_CART_THEME_PATH="/flash/bird/cart.birdtheme"'])
+        self.assertIn(b"/flash/bird/cart.birdtheme", carts)
 
 if __name__ == "__main__":
     unittest.main()

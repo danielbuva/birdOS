@@ -2079,7 +2079,7 @@ def classify_path(path: str) -> tuple[str, set[str]]:
         return ("workflow", set())
     if path == "kernel/rocknix/build-stock-root-compat.sh":
         return ("reviewed-workflow-extraction", set())
-    if path == "launcher/bird-launcher.c":
+    if path in {"launcher/bird-launcher.c", "launcher/slot-launcher.c"}:
         return ("supported", {"launcher", "early-initramfs"})
     if path in {"launcher/catalog.generated.h", "launcher/library.inventory.tsv", "generate-launcher-catalog.py"}:
         return ("supported", {"catalog", "launcher", "early-initramfs"})
@@ -2400,6 +2400,8 @@ def prepare_outputs(
     shutil.copyfile(contract_header, overlay / "bird-device-contract.h")
     if groups & {"launcher", "early-initramfs"}:
         shutil.copyfile(root / "launcher/bird-launcher.c", overlay / "bird-launcher.c")
+        if (root / "launcher/slot-launcher.c").is_file():
+            shutil.copyfile(root / "launcher/slot-launcher.c", overlay / "slot-launcher.c")
         shutil.copyfile(catalog_header, overlay / "catalog.generated.h")
         shutil.copyfile(root / "launcher/theme.generated.h", overlay / "theme.generated.h")
 
@@ -4203,9 +4205,9 @@ class Workflow:
             # sources because themes can share inputs (e.g. the pixel font).
             recipe = [fingerprints["launcher"], self.cart]
             if self.cart == "1":
-                fingerprints["launcher"] = source_hash(self.root, [], recipe)
+                fingerprints["launcher"] = source_hash(self.root, ["launcher/slot-launcher.c"], recipe)
             else:
-                paths = ["firmware/cart_theme.py", "firmware/cart_deploy.py"]
+                paths = ["launcher/slot-launcher.c", "firmware/cart_theme.py", "firmware/cart_deploy.py"]
                 paths.extend(p for p, entry in identity.inventory.items()
                              if p.startswith("themes/") and p.count("/") >= 2 and entry[0] != "missing")
                 for path in paths:
