@@ -218,7 +218,7 @@ class LauncherMatchesReference(unittest.TestCase):
                 self.assertIn("cart_labels result=ready", run.stderr)
             pack = ct.Pack(pack_path.read_bytes())
             frames = sorted(out.glob("*.fb"))
-            self.assertEqual(len(frames), 13)
+            self.assertEqual(len(frames), 17)
             for frame in frames:
                 slots = []
                 for line in frame.with_suffix(".slots").read_text().splitlines():

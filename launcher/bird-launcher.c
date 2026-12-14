@@ -4744,11 +4744,9 @@ static int cart_pack_ready(void) {
     return cart_pack_open(0);
 }
 
+/* A shelf theme replaces every screen: the menus are shelves of carts too. */
 static int cart_view(u32 current_view) {
-    return current_view == VIEW_SYSTEMS || current_view == VIEW_GAMES ||
-           current_view == VIEW_FAVORITES ||
-           current_view == VIEW_MEDIA_CATEGORIES ||
-           current_view == VIEW_MEDIA_ENTRIES;
+    return current_view <= VIEW_QUIT;
 }
 
 /* Full-screen draws (view changes, startup) decide whether the screen is a
@@ -4813,6 +4811,13 @@ static __attribute__((noinline)) u32 cart_item(u32 index, const char **name, int
         *favorite = 1;
         *path = catalog_entry_path(catalog_index);
         return cart_shell_for_system(catalog_entry_system(catalog_index));
+    }
+    if (view == VIEW_MAIN || view == VIEW_PLAY || view == VIEW_TOOLS || view == VIEW_QUIT) {
+        /* Menu carts: Listen, Read and Watch wear their media shells. */
+        *name = view == VIEW_MAIN ? menu_item[index] : view == VIEW_PLAY ? play_item[index] :
+                view == VIEW_TOOLS ? tools_item[index] : quit_item[index];
+        if (view == VIEW_MAIN && index >= 1U && index <= 3U) return cart_header.media[index - 1U];
+        return cart_header.fallback;
     }
     if (view == VIEW_MEDIA_CATEGORIES)
         *name = catalog_media_category_name(media_category_first() + index);

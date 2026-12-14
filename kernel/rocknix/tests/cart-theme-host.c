@@ -119,12 +119,12 @@ int main(int argc, char **argv) {
     expect(snes < catalog.system_count && gba < catalog.system_count &&
            md < catalog.system_count, "fixture catalogue has SNES, GBA and MD");
 
-    /* Main menu stays the list layout and never opens the pack. */
+    /* Before storage is ready the main menu is the list and opens nothing. */
     view = VIEW_MAIN;
     selection = 0U;
     draw_screen();
-    expect(pack_opens == 0U, "the main menu does not open the pack");
-    expect(!cart_screen_shown, "main menu is the list layout");
+    expect(pack_opens == 0U, "the main menu does not open the pack before storage");
+    expect(!cart_screen_shown, "main menu is the list layout before storage");
 
     /* Before storage is ready a shelf view keeps the list layout, opens
      * nothing, and a move there is an ordinary list move. */
@@ -136,8 +136,20 @@ int main(int argc, char **argv) {
     move_to(6U);
     expect(!cart_screen_shown, "a list move stays a list move");
     storage_ready = 1;
+
+    /* With storage ready the main menu is a shelf of menu carts: Play,
+     * then Listen/Read/Watch in their media shells, Tools, Quit. */
     view = VIEW_MAIN;
+    selection = 0U;
     draw_interactive_screen();
+    expect(pack_opens == 1U && cart_screen_shown == CART_SCREEN_SHELF, "the main menu is a shelf");
+    dump("main-full");
+    move_to(1U);
+    dump("main-next");
+    view = VIEW_QUIT;
+    selection = 2U;
+    draw_interactive_screen();
+    dump("quit-full");
 
     /* A system's games: full frame, then moves within one shell. */
     view = VIEW_GAMES;
@@ -203,11 +215,12 @@ int main(int argc, char **argv) {
         dump("media-full");
     }
 
-    /* Back to the list layout repaints the whole list screen. */
+    /* Back to the main menu: still a shelf. */
     view = VIEW_MAIN;
     selection = 0U;
     draw_interactive_screen();
-    expect(!cart_screen_shown, "leaving the shelf restores the list layout");
+    expect(cart_screen_shown == CART_SCREEN_SHELF, "the main menu stays a shelf");
+    dump("main-back");
     expect(pack_opens == 1U, "the pack is mapped once per process");
     return failures ? 1 : 0;
 }
