@@ -28,6 +28,9 @@ tar -xf /inputs/patches.tgz --strip-components=4 --wildcards \
     '*/projects/ROCKNIX/packages/hardware/quirks/profile.d/999-export' \
     '*/projects/ROCKNIX/packages/hardware/quirks/platforms/H700/bin/ledcontrol' \
     '*/projects/ROCKNIX/packages/network/networkmanager/config/NetworkManager.conf' \
+    '*/projects/ROCKNIX/packages/network/iwd/sources/main.conf' \
+    '*/projects/ROCKNIX/packages/network/iwd/tmpfiles.d/z_03_iwd.conf' \
+    '*/projects/ROCKNIX/packages/network/openssh/tmpfiles.d/z_04_openssh.conf' \
     '*/projects/ROCKNIX/packages/network/sixaxis/system.d/sixaxis@.service' \
     '*/projects/ROCKNIX/packages/multimedia/mpv/config/input.conf' \
     '*/projects/ROCKNIX/packages/wayland/compositor/sway/profile.d/050-sway.conf' \
@@ -37,6 +40,9 @@ tar -xf /inputs/patches.tgz --strip-components=4 --wildcards \
     '*/projects/ROCKNIX/packages/emulators/libretro/retroarch/*' \
     '*/projects/ROCKNIX/packages/audio/pipewire/system.d/*' \
     '*/projects/ROCKNIX/packages/audio/wireplumber/package.mk'
+mkdir regdb
+tar -xf /inputs/boot/regdb.tar.xz --strip-components=1 -C regdb
+echo '678b0df753c86198fc496d1f1033429bbd57f101472132ee7eaaf9f5e0a7fae1  regdb/LICENSE' | sha256sum -c -
 make -C /work/root BR2_ROOTFS_POST_FAKEROOT_SCRIPT=/recipe/console.sh BR2_ROOTFS_POST_FAKEROOT_SCRIPT_ARGS="$profile" rootfs-squashfs
 cp /work/root/images/rootfs.squashfs SYSTEM
 # Build a blank writable volume from the actual installed defaults.

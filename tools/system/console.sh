@@ -55,6 +55,12 @@ ln -s /storage/.config/modprobe.d etc/modprobe.d
 ln -s ../libexec/iwd usr/lib/iwd
 ln -s ../../libexec/sftp-server usr/lib/openssh/sftp-server
 install -m644 "$vendor/network/networkmanager/config/NetworkManager.conf" etc/NetworkManager/
+# Only NetworkManager assigns addresses. Buildroot's IWD defaults start
+# a second DHCP client. Preserve the reference profile and state locations.
+install -m644 "$vendor/network/iwd/sources/main.conf" etc/iwd/
+grep -qx EnableNetworkConfiguration=false etc/iwd/main.conf
+install -m644 "$vendor/network/iwd/tmpfiles.d/z_03_iwd.conf" \
+    "$vendor/network/openssh/tmpfiles.d/z_04_openssh.conf" usr/lib/tmpfiles.d/
 # Only the rename belongs to udev. USB creation and key policy belong to birdOS.
 grep '^ACTION=.*NAME="gadget"$' "$vendor/rocknix/udev.d/80-usbgadget.rules" >usr/lib/udev/rules.d/80-usbgadget.rules
 
@@ -110,6 +116,8 @@ install -m644 /inputs/boot/rtl8821cs_fw.bin "$base/firmware/rtl_bt/"
 install -m644 /inputs/boot/rtl8761b_config.bin "$base/firmware/rtl_bt/rtl8821cs_config.bin"
 install -m644 /inputs/boot/rtw8821c_fw.bin "$base/firmware/rtw88/"
 install -m644 /inputs/boot/LICENCE.rtlwifi_firmware.txt "$base/firmware/"
+install -m644 "$vendor"/regdb/regulatory.db{,.p7s} "$base/firmware/"
+install -m644 "$vendor/regdb/LICENSE" "$base/firmware/LICENSE.wireless-regdb"
 for item in modules firmware; do ln -s "/run/kernel-overlays/$item" "usr/lib/$item"; done
 sed '/^USER_FIRMWARE_DIR=/r /recipe/overlay-base.sh' "$busy/scripts/kernel-overlays-setup" >usr/sbin/kernel-overlays-setup
 grep -q '^base=' usr/sbin/kernel-overlays-setup

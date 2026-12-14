@@ -424,3 +424,22 @@ guest use ramfs for that transport. With the original archive still
 reserved, the default tmpfs truncated the 356,413,440-byte image
 during unpack. The kernel reported an invalid SquashFS index at mount.
 This is independent of card boot, where the image stays on storage.
+
+### On-demand networking and USB
+
+The reference mounts /var as tmpfs. OpenSSH needs its empty privilege
+separation directory after that mount. Keep the board tmpfiles rules
+and the IWD policy that assigns DHCP and IP configuration exclusively to
+NetworkManager. Preserve the early storage hook's 2 s IWD stop limit.
+IWD 3.0 schedules a 1 s shutdown callback, so a 1 s service deadline
+races it. The guest that bypassed mount-storage reproduced this timeout.
+
+Use the signed wireless-regdb 2026.09.03 and license from the pinned
+SDK recipe. The H700 kernel still requires its own trusted signature.
+The boot and restored-update guests use no external network. Check
+a keyless start and a throwaway owner key, USB DHCP service and SSH over
+a private veth pair, degraded Wi-Fi without a radio, teardown with an
+unbound SDIO fixture and SFTP afterwards. An unmanaged gadget must stay
+outside NetworkManager. Require no failed units. This tests neither a USB
+controller nor radio association, country selection, DHCP on a physical
+link, DNS, time synchronization or actual file durability on the card.

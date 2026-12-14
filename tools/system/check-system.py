@@ -182,6 +182,52 @@ for unit in sshd NetworkManager iwd systemd-logind; do
 done
 test "$(systemctl is-enabled sshd || :)" = masked
 test -x /usr/lib/openssh/sftp-server
+# Only the verified handoff runs mount-storage's service overrides. The
+# guest has -nic none. Substitute the USB hardware, keep the actual link,
+# DHCP, keys, service scopes, addressing, SSH and SFTP.
+if [ -f /run/bird/boot-watchdog-disarmed ]; then
+    test "$(systemctl show iwd -p TimeoutStopUSec --value)" = 2s
+    test -d /storage/.cache/iwd
+    grep -qx EnableNetworkConfiguration=false /etc/iwd/main.conf
+    /flash/bird/bird-usb-link.sh start
+    test ! -e /run/bird/usb
+    modprobe veth
+    ip link add gadget type veth peer name mac
+    ip addr add 10.55.0.2/30 dev mac
+    ip link set mac up
+    mkdir -p /tmp/config/usb_gadget /tmp/udc /storage/bird-data/Bird/dev
+    touch /tmp/udc/fixture
+    ssh-keygen -t ed25519 -N '' -q -f /tmp/owner
+    cp /tmp/owner.pub /storage/bird-data/Bird/dev/authorized_keys
+    BIRD_USB_CONFIGFS=/tmp/config BIRD_USB_UDC_ROOT=/tmp/udc /flash/bird/bird-usb-link.sh up
+    { printf '10.55.0.1 '; cat /storage/.cache/bird-usb/ssh_host_ed25519_key.pub; } >/tmp/known
+    opts=(-o BindAddress=10.55.0.2 -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=yes
+          -o UserKnownHostsFile=/tmp/known -i /tmp/owner)
+    for ((i=0;i<50;i++)); do test ! -s /run/bird/usb/sshd.pid || break; sleep .05; done
+    test "$(ssh -n "${opts[@]}" root@10.55.0.1 'id -u')" = 0
+    modprobe cfg80211
+    test -s /usr/lib/firmware/regulatory.db.p7s
+    # No Wi-Fi adapter. Start the services, require degraded readiness
+    # and supply the known unbound SDIO identity only during teardown.
+    rc=0
+    /flash/bird/bird-network.sh start-interactive || rc=$?
+    test "$rc" = 1
+    grep -q 'request readiness=degraded' /storage/bird-data/Bird/log/network-latest.log
+    for ((i=0;i<60;i++)); do systemctl -q is-active NetworkManager && break; sleep .1; done
+    for unit in NetworkManager iwd systemd-resolved systemd-timesyncd; do systemctl is-active "$unit"; done
+    timeout 3 iwctl device list
+    nmcli -t -f DEVICE,STATE device | grep -qx 'gadget:unmanaged'
+    mkdir -p /tmp/sdio/{drivers/rtw88_8821cs,devices/mmc2:0001:1}
+    echo sdio:c07v024CdC821 >/tmp/sdio/devices/mmc2:0001:1/modalias
+    BIRD_SDIO_BUS=/tmp/sdio /flash/bird/bird-network.sh stop
+    test ! -e /run/bird/network-request
+    if dmesg | grep -E 'failed to load regulatory.db|regulatory.db is malformed'; then exit 1; fi
+    systemctl is-active bird-usb-dhcp
+    sftp -b - "${opts[@]}" root@10.55.0.1 <<<'get /etc/os-release /tmp/received'
+    cmp /etc/os-release /tmp/received
+    systemctl stop bird-usb-sshd bird-usb-dhcp
+    test -z "$(systemctl --failed --no-legend --plain)"
+fi
 export HOME=/storage XDG_RUNTIME_DIR=/var/run/0-runtime-dir
 pactl info
 LD_BIND_NOW=1 /usr/bin/retroarch --version

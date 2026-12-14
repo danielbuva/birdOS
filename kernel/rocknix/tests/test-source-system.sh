@@ -132,7 +132,7 @@ awk '
     NF != 3 || length($1) != 64 || $1 !~ /^[a-f0-9]+$/ || seen[$2]++ { exit 1 }
     $2 !~ /^[A-Za-z0-9._-]+$/ || $3 !~ /^https:\/\// { exit 1 }
     END { if (!seen["linux.tar.xz"] || !seen["uboot.tgz"] || !seen["atf.tgz"] ||
-             !seen["joypad.tgz"] || !seen["LICENCE.rtlwifi_firmware.txt"]) exit 1 }
+             !seen["joypad.tgz"] || !seen["regdb.tar.xz"] || !seen["LICENCE.rtlwifi_firmware.txt"]) exit 1 }
 ' "$dir/boot.sources"
 for flag in video-wayland pulseaudio; do
     grep -q "^+.*--enable-$flag" "$dir/buildroot.patch"
