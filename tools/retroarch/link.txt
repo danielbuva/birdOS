@@ -1,0 +1,1 @@
+lzma ass asound pulse pipewire-0.3 freetype fontconfig wayland-egl wayland-client wayland-cursor xkbcommon udev gbm drm GLESv2 EGL SDL2 avcodec avdevice avformat avutil swscale swresample z
