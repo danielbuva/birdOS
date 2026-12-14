@@ -106,7 +106,7 @@ import subprocess
 from pathlib import Path
 root = Path("tools/system")
 guest = runpy.run_path(str(root / "check-system.py"))
-for name in ("PREPARE", "ENTER", "CHECK"):
+for name in ("PREPARE", "ENTER", "CHECK", "SETTINGS"):
     subprocess.run(["bash", "-n"], input=guest[name], check=True)
 packs = runpy.run_path(str(root / "packs.py"))
 providers = packs["split"].providers()

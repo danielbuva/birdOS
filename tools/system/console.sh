@@ -147,11 +147,23 @@ awk -v dir="$wp" '
 
 install -m644 "$busy/config/profile" etc/profile
 install -m644 "$vendor"/rocknix/profile.d/* "$busy/profile.d/098-busybox" \
-    "$vendor"/sysutils/autostart/profile.d/002-autostart "$systemd/profile.d/090-systemd.conf" \
+    "$systemd/profile.d/090-systemd.conf" \
     "$vendor"/wayland/compositor/sway/profile.d/050-sway.conf "$vendor"/wayland/util/wlr-randr/profile.d/010-wlr-randr \
     "$vendor/hardware/quirks/profile.d/999-export" etc/profile.d/
 install -m755 "$scripts"/{run,runemu.sh,suspendmode,setsettings.sh,setemu.sh,volume,chksysconfig,brightness,rocknix-fake-suspend,rocknix-memory-manager,amionline,bezels.sh} \
     "$vendor/hardware/quirks/platforms/H700/bin/ledcontrol" usr/bin/
+# Model identity is fixed by this DTB. Avoid reading and filtering it on
+# every login, standalone emulator start and settings cache miss.
+sha256sum -c - <<'EOF'
+f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31  /work/boot/linux/sun50i-h700-anbernic-rg34xx-sp.dtb
+dfad070cd8c9b3cff3064354241b6901b9aa144c429439a63a1a5f63a398e8fd  usr/bin/setsettings.sh
+e259844cb4f70f615fd96530380a602bf52dca64c9ce3447879439b4069f0fce  etc/profile.d/001-functions
+EOF
+printf "%s\n" "export QUIRK_DEVICE='Anbernic RG34XX-SP'" >etc/profile.d/002-autostart
+cat /recipe/retroarch-settings.sh >>etc/profile.d/001-functions
+patch -d usr/bin -p1 --fuzz=0 </recipe/settings.patch
+bash -n usr/bin/setsettings.sh
+bash -n etc/profile.d/001-functions
 install -m644 "$ra"/sources/H700/* usr/config/retroarch/
 install -m644 "$vendor"/emulators/libretro/{beetle-supafaust,flycast,parallel-n64}-lr/config/*.opt usr/config/retroarch/
 install -Dm644 /inputs/hiscore.dat usr/config/retroarch/savefiles/mame/hi/hiscore.dat

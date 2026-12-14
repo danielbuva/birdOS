@@ -55,6 +55,39 @@ for dir in dev sys proc run; do /usr/bin/busybox mount --move /$dir /sysroot/$di
 /usr/bin/busybox chroot /sysroot /usr/bin/busybox sh /usr/sbin/kernel-overlays-setup
 exec /usr/bin/busybox switch_root /sysroot /usr/lib/systemd/systemd
 """
+SETTINGS = br"""set -eu
+cfg=/storage/.config/system/configs/system.cfg
+base=/storage/.config/retroarch
+opt=$base/config/Gambatte/Gambatte.opt
+mkdir -p "$base/config/Gambatte" /storage/roms/savestates
+echo 'gambatte_custom = "keep"' >"$opt"
+echo 'gambatte_gbc_color_correction = "enabled"' >>"$opt"
+echo 'input_enable_hotkey_btn = "12"' >>"/tmp/joypads/H700 Gamepad.cfg"
+echo 'touch /tmp/invalid-controller-command' >>"/tmp/joypads/H700 Gamepad.cfg"
+generate() {
+    /usr/bin/setsettings.sh gb /storage/roms/GB/Lab.gb gambatte --controllers= --autosave= --snapshot=
+    grep -qx 'gambatte_custom = "keep"' "$opt"
+    grep -qx 'gambatte_gbc_color_correction = "enabled"' "$opt"
+    grep -qx 'input_enable_hotkey_btn = "12"' "$base/retroarch.cfg"
+    test ! -e /tmp/invalid-controller-command
+    test "$(grep -c '^video_ctx_scaling =' /tmp/.retroarch.cfg)" = 1
+}
+generate
+test "$(wc -l <"$opt")" = 2
+echo 'gb.renderer.colorization=SGB' >>"$cfg"
+echo 'gb.integerscale=1' >>"$cfg"
+echo 'gb.smooth=true' >>"$cfg"
+generate
+grep -qx 'gambatte_gb_colorization = "SGB"' "$opt"
+grep -qx 'video_scale_integer = "0"' /tmp/.retroarch.cfg
+grep -qx 'video_smooth = "true"' /tmp/.retroarch.cfg
+echo 'gb["Lab.gb"].renderer.colorization=GBC' >>"$cfg"
+generate
+test "$(wc -l <"$opt")" = 3
+grep -qx 'gambatte_gb_colorization = "GBC"' "$opt"
+echo 'PASS hotkeys, settings, overrides and preservation'
+"""
+
 UNIT = b"""[Unit]
 Description=Verify birdOS service handoff
 Requires=rocknix-automount.service
@@ -130,6 +163,14 @@ if [ -e /flash/bird/route.sh ]; then
     CONTENT=/storage/media/LISTEN/test.mp3
     bird_prepare_provider
     test "$(grep -c ' /run/bird/packs/' /proc/mounts)" = 2
+    if [ ! -e /storage/.config/firmware/test.bin ]; then
+        echo 'N: Name="H700 Gamepad"' >/tmp/inputs
+        echo 'P: Phys=rocknix-singleadc-joypad/input0' >>/tmp/inputs
+        echo 'H: Handlers=js0 event4' >>/tmp/inputs
+        mount --bind /tmp/inputs /proc/bus/input/devices
+        bash /flash/bird/check-settings
+        umount /proc/bus/input/devices
+    fi
 fi
 test -s /tmp/cores/gambatte_libretro.so
 test -s '/tmp/joypads/H700 Gamepad.cfg'
@@ -322,6 +363,7 @@ def initrd(boot, overrides, providers=False, multilib=False, packs=False):
     buf.extend(record("bird/check", CHECK, 0o100755))
     if packs:
         add_selection(boot, buf, "bird")
+        buf.extend(record("bird/check-settings", SETTINGS))
     if multilib:
         buf.extend(record("bird/probe32", (boot / "probe32").read_bytes(), 0o100755))
     if providers:

@@ -382,3 +382,25 @@ Use the reference pcsx_rearmed32 alias for the hard-float pair. Verify
 through the mounted overlay alongside the AArch64 pcsx_rearmed binary.
 Loading a library directly from the intermediate lib32 tree misses this
 contract.
+
+### Settings and controls
+
+The direct launcher cache avoids the upstream settings generator on a
+hit. On a miss, the upstream profile repeatedly started awk and sed to
+resolve one key from the same input. The source profile indexes ordinary
+settings once per generator, before loading user profiles. Keep the first
+occurrence and the platform, system, bare, global lookup order. Title
+rules and nonstandard keys retain the upstream path. The fixed board
+identity comes from the checked DTB. The generator still owns controller,
+filter, platform and per-core policy. Only the filter decision writes
+context scaling. Keep the wrapper for exceptional cases.
+
+The H700 input record lacks a fixed line offset and the inherited grep
+flag failed on the installed BusyBox. Match the device record, read only
+mapping fields and never execute a controller profile as shell code.
+Gambatte used to test a literal filename and truncate the actual options
+file. Preserve existing options, only replace selected palette fields on
+explicit configuration and publish via a sibling file. The packs guest
+checks hotkey overrides, first occurrence, per-title precedence, unrelated
+options and an inert command in a mapping. See tools/a53/README.md for
+the isolated miss and hit comparisons. No installed default changes.

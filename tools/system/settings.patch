@@ -1,0 +1,169 @@
+--- a/setsettings.sh
++++ b/setsettings.sh
+@@ -293,6 +293,5 @@
+     local RETROARCH_KEY="${2}"
+     local RETROARCH_VALUE="${3}"
+-    if [ -z "${RETROARCH_VALUE}" ]& \
+-       [ ! "${1}" = "none" ]
++    if [ ! "${1}" = "none" ]
+     then
+         RETROARCH_VALUE="${OS_SETTING}"
+@@ -350,13 +349,4 @@
+     local MY_CONTROLLER
+
+-    if grep -q "Sony Interactive Entertainment DualSense Wireless Controller" /proc/bus/input/devices; then
+-        # InputPlumber virtual DS5
+-        MY_CONTROLLER="Sony Interactive Entertainment DualSense Wireless Controller"
+-    elif grep -q "js0" /proc/bus/input/devices; then
+-        MY_CONTROLLER=$(grep -b4 js0 /proc/bus/input/devices | awk 'BEGIN {FS="\""}; /Name/ {printf $2}')
+-    else
+-        MY_CONTROLLER=$(grep -b4 joypad /proc/bus/input/devices | awk 'BEGIN {FS="\""}; /Name/ {printf $2}')
+-    fi
+-
+     ### Remove any input settings retroarch may have added.
+     sed -i '/input_player[0-9]/d' ${RETROARCH_CONFIG}
+@@ -364,9 +354,22 @@
+     if [ "$(get_setting system.autohotkeys)" == "1" ]
+     then
+-        if [ -e "/tmp/joypads/${MY_CONTROLLER}.cfg" ]
+-        then
+-            cp /tmp/joypads/"${MY_CONTROLLER}.cfg" /tmp
+-            sed -i "s# = #=#g" /tmp/"${MY_CONTROLLER}.cfg"
+-            source /tmp/"${MY_CONTROLLER}.cfg"
++        # Match an input record, not a fixed number of lines before js0.
++        MY_CONTROLLER=$(awk -F'"' '
++            /^N: Name=/ { name=$2; if (name == "Sony Interactive Entertainment DualSense Wireless Controller") pad=name }
++            /^P: .*joypad/ && !fallback { fallback=name }
++            /^H: / && /[ =]js0( |$)/ { first=name }
++            END { print pad ? pad : (first ? first : fallback) }
++        ' /proc/bus/input/devices)
++        [[ -n $MY_CONTROLLER && $MY_CONTROLLER != */* ]] || return 0
++        if [ -f "/tmp/joypads/${MY_CONTROLLER}.cfg" ]
++        then
++            # A controller mapping is data. Only import button and axis values.
++            local line field pattern='^[[:space:]]*(input_([lr]2_axis|([lr]2?|x|y|start|select|enable_hotkey)_btn))[[:space:]]*=[[:space:]]*"?([-+a-zA-Z0-9_]*)"?[[:space:]]*(#.*)?$'
++            while IFS= read -r line || [[ -n $line ]]; do
++                if [[ $line =~ $pattern ]]; then
++                    field=${BASH_REMATCH[1]}
++                    local "$field=${BASH_REMATCH[4]}"
++                fi
++            done <"/tmp/joypads/${MY_CONTROLLER}.cfg"
+             for HKEYSETTING in input_enable_hotkey_btn input_bind_hold            \
+                                input_exit_emulator_btn input_fps_toggle_btn       \
+@@ -412,5 +415,4 @@
+ EOF
+             fi
+-            rm -f /tmp/"${MY_CONTROLLER}.cfg"
+         fi
+     fi
+@@ -689,8 +691,4 @@
+ }
+
+-function set_rgascale() {
+-    add_setting "rgascale" "video_ctx_scaling"
+-}
+-
+ function set_shader() {
+     local SHADER="$(game_setting shaderset)"
+@@ -712,8 +710,13 @@
+         0|false|none)
+             add_setting "none" "video_filter" ""
++            add_setting "rgascale" "video_ctx_scaling"
+         ;;
+         *)
+             local FILTER_PATH="/usr/share/retroarch/filters"
+-            add_setting "none" "video_ctx_scaling" "false"
++            if [ -n "$FILTER" ]; then
++                add_setting "none" "video_ctx_scaling" "false"
++            else
++                add_setting "rgascale" "video_ctx_scaling"
++            fi
+             local CHECK_BITNESS="$(match ${CORE} ${IS_32BIT[@]})"
+             if [ "${CHECK_BITNESS}" = 1 ]
+@@ -1067,40 +1070,37 @@
+     then
+         GAMBATTECONF="${RETROARCH_PATH}/config/Gambatte/Gambatte.opt"
+-        if [ ! -f "GAMBATTECONF" ]
+-        then
+-            echo 'gambatte_gbc_color_correction = "disabled"' > ${GAMBATTECONF}
+-        else
+-            sed -i "/gambatte_gb_colorization =/d" ${GAMBATTECONF}
+-            sed -i "/gambatte_gb_internal_palette =/d" ${GAMBATTECONF}
+-        fi
+-        local COLORIZATION=$(game_setting renderer.colorization)
+-        local TWB1_COLORIZATION=$(game_setting renderer.twb1_colorization)
+-        local TWB2_COLORIZATION=$(game_setting renderer.twb2_colorization)
+-        local TWB3_COLORIZATION=$(game_setting renderer.twb3_colorization)
+-        local PIXELSHIFT1_COLORIZATION=$(game_setting renderer.pixelshift1_colorization)
+-
+-	if [ -n "${COLORIZATION}" ]
+-        then
+-            case ${COLORIZATION} in
+-                0|false|none)
+-                    echo 'gambatte_gb_colorization = "disabled"' >> ${GAMBATTECONF}
+-                ;;
+-                "Best Guess")
+-                    echo 'gambatte_gb_colorization = "auto"' >> ${GAMBATTECONF}
+-                ;;
+-                GBC|SGB)
+-                    echo 'gambatte_gb_colorization = "'${COLORIZATION}'"' >> ${GAMBATTECONF}
+-                ;;
+-                *)
+-                    echo 'gambatte_gb_colorization = "internal"' >> ${GAMBATTECONF}
+-                    echo 'gambatte_gb_internal_palette = "'${COLORIZATION}'"' >> ${GAMBATTECONF}
+-                    echo 'gambatte_gb_palette_twb64_1 = "'${TWB1_COLORIZATION}'"' >> ${GAMBATTECONF}
+-                    echo 'gambatte_gb_palette_twb64_2 = "'${TWB2_COLORIZATION}'"' >> ${GAMBATTECONF}
+-                    echo 'gambatte_gb_palette_twb64_3 = "'${TWB3_COLORIZATION}'"' >> ${GAMBATTECONF}
+-		            echo 'gambatte_gb_palette_pixelshift_1 = "'${PIXELSHIFT1_COLORIZATION}'"' >> ${GAMBATTECONF}
+-                ;;
+-            esac
+-        fi
+-    fi
++        local COLORIZATION tmp
++        COLORIZATION=$(game_setting renderer.colorization)
++        if [[ -e $GAMBATTECONF && -z $COLORIZATION ]]; then return 0; fi
++        [[ ! -L $GAMBATTECONF ]] || return 1
++        mkdir -p "${GAMBATTECONF%/*}" || return 1
++        tmp=$(mktemp "$GAMBATTECONF.XXXXXX") || return 1
++        if write_gambatte >"$tmp" && mv -f "$tmp" "$GAMBATTECONF"; then
++            return 0
++        fi
++        rm -f "$tmp"
++        return 1
++    fi
++}
++
++function write_gambatte() {
++    if [[ -f $GAMBATTECONF ]]; then
++        sed -E '/^gambatte_gb_(colorization|internal_palette|palette_twb64_[123]|palette_pixelshift_1) =/d' "$GAMBATTECONF" || return 1
++    elif [[ ! -e $GAMBATTECONF ]]; then
++        echo 'gambatte_gbc_color_correction = "disabled"' || return 1
++    else
++        return 1
++    fi
++    case $COLORIZATION in
++        '') return 0 ;;
++        0|false|none) echo 'gambatte_gb_colorization = "disabled"' ;;
++        "Best Guess") echo 'gambatte_gb_colorization = "auto"' ;;
++        GBC|SGB) printf 'gambatte_gb_colorization = "%s"\n' "$COLORIZATION" ;;
++        *)
++            printf 'gambatte_gb_colorization = "internal"\ngambatte_gb_internal_palette = "%s"\ngambatte_gb_palette_twb64_1 = "%s"\ngambatte_gb_palette_twb64_2 = "%s"\ngambatte_gb_palette_twb64_3 = "%s"\ngambatte_gb_palette_pixelshift_1 = "%s"\n' \
++                "$COLORIZATION" "$(game_setting renderer.twb1_colorization)" \
++                "$(game_setting renderer.twb2_colorization)" "$(game_setting renderer.twb3_colorization)" \
++                "$(game_setting renderer.pixelshift1_colorization)" ;;
++    esac
+ }
+
+@@ -1259,5 +1259,5 @@
+
+ set_atari &
+-set_gambatte &
++set_gambatte || exit 1
+
+ wait
+@@ -1276,5 +1276,4 @@
+ set_filtering &
+ set_integerscale &
+-set_rgascale &
+ set_shader &
+ set_filter &
