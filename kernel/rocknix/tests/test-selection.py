@@ -154,7 +154,8 @@ class NativeReadback(unittest.TestCase):
         require_readback()
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        # Mirror the real replay's canonical sysroot, including /var on macOS.
+        self.root = Path(temp.name).resolve(strict=True)
         self.image = self.root / "console-native"
 
     def test_actual_repertoire_and_abi(self):
