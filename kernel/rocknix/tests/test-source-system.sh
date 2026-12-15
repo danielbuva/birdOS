@@ -305,6 +305,7 @@ EOF
     cat >standby.c <<'EOF'
 #include <assert.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <limits.h>
