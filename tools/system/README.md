@@ -19,6 +19,18 @@ settings and the aggregate SHA-256 of the sorted package download manifest,
 then builds. Use a fresh volume after input changes and for repeatability
 checks. A volume is a trusted local build tree, never a release input.
 
+To verify a copy of those two source caches before starting a builder, use
+a Linux host with GNU make, a C compiler, tar, xz, patch, shasum and Python 3:
+
+```sh
+python3 -B kernel/rocknix/tests/test-source-archives.py --inputs /copy/composition --cache /copy/cache
+```
+
+This runs the top-level check, recreates the patched arm64 configuration in
+a temporary directory and hashes only the selected downloads. It never
+fetches packages or trusts a previous build's inventory. Passing confirms
+the source set, not the builder image, host packages or generated binaries.
+
 The pinned [Buildroot](https://buildroot.org/download.html) archive digest
 matched the checksum signed by 18C7DF2819C1733D822D599EA500D6EE9CB0E540.
 This identifies the key used in the check. The checked-in digest pins our
