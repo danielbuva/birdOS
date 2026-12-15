@@ -38,6 +38,37 @@ check_load() {
     ' "$work/imports"
     timeout 8 "${loader[@]}" "$work/probe" "$file"
 }
+# Link the recipe's checks to the same objects as the core.
+check_flash() {
+    local probe="$work/flash-$1" saves="$work/saves-$1" before
+    local -a objects flags
+    mapfile -t objects < <(find . -name '*.o' -type f | sort)
+    run() { timeout 60 "${loader[@]}" "$probe" "$@"; }
+    if [[ $1 = mgba ]]; then
+        mapfile -t flags < <(make -n -B -f Makefile.libretro platform=goadvance CC="$CC" CXX="$CXX" V=1 |
+            grep -m1 'src/gba/savedata' | tr ' ' '\n' | grep -E '^-[DI]')
+        "$CC" -O1 -std=gnu11 "${flags[@]}" -Iinclude -Isrc /recipe/check-mgba.c "${objects[@]}" -lm -lpthread -o "$probe"
+        run >/dev/null
+        return
+    fi
+    "$CC" -O1 -Ilibretro-common/include -c /recipe/check-ngp.c -o "$probe.o"
+    "$CXX" "$probe.o" "${objects[@]}" -lm -o "$probe"
+    mkdir "$saves"
+    size() { [[ $(stat -c %s "$saves/test.flash") = "$1" ]]; }
+    run "$saves" w201000=34 w201100=66 w201200=79; size 784
+    run "$saves" s w201100=87 s; size 784
+    run "$saves" w201100=88; size 784
+    run "$saves" e201000=34 e201100=88 e201200=79
+    before=$(stat -c %i.%y "$saves/test.flash")
+    run "$saves"; [[ $(stat -c %i.%y "$saves/test.flash") = "$before" ]]
+    run "$saves" w201100=99 f; size 784
+    run "$saves" e201100=88 w203000=12 c
+    run "$saves" e203000=12 R210000+180=5a s; run "$saves" e210000=5a e21ff00=5a e227f00=5a
+    head -c 100 "$saves/test.flash" >"$saves/cut"; cp "$saves/cut" "$saves/test.flash"
+    run "$saves" w201000=34
+    cmp "$saves/cut" "$saves/test.flash.damaged0"
+    run "$saves" e201000=34
+}
 # The arm64 builder cannot execute hard-float clients. Exercise their
 # metadata in the multilib guest under the actual COMPAT kernel.
 if [[ $arch = arm ]]; then
@@ -82,6 +113,11 @@ one() (
     done
     case "$core" in
         gambatte|beetle_pce_fast|nestopia|genesis_plus_gx) bash /recipe/core-options.sh "$core" ;;
+    esac
+    # Preserve cartridge flash through reopening, snapshots and remaps.
+    case "$core" in
+        beetle_ngp) patch -p1 --fuzz=0 </recipe/ngp-flash.patch ;;
+        mgba) patch -p1 --fuzz=0 </recipe/mgba-bank.patch ;;
     esac
     output=${core}_libretro
     metadata=$output
@@ -149,6 +185,7 @@ one() (
         *) exit 2 ;;
     esac
     make -j4 CC="$CC" CXX="$CXX" AR="$AR" RANLIB="$RANLIB" "${args[@]}"
+    case "$core" in beetle_ngp|mgba) check_flash "$core" ;; esac
     so=$(find . -name "$output.so" -type f)
     test -f "$so"
     info="$work/info/$metadata.info"

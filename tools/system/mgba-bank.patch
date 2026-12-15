@@ -1,0 +1,47 @@
+--- a/src/gba/savedata.c
++++ b/src/gba/savedata.c
+@@ -104,8 +104,22 @@
+ 	savedata->type = GBA_SAVEDATA_AUTODETECT;
+ }
+ 
++// The selected bank belongs to the cartridge. Keep it when only the memory
++// behind the save is replaced.
++static int _flashBank(const struct GBASavedata* savedata) {
++	return savedata->type == GBA_SAVEDATA_FLASH1M && savedata->data &&
++	       savedata->currentBank == &savedata->data[GBA_SIZE_FLASH512];
++}
++
++static void _flashRestoreBank(struct GBASavedata* savedata, int bank) {
++	if (savedata->type == GBA_SAVEDATA_FLASH1M && savedata->data) {
++		savedata->currentBank = &savedata->data[bank * GBA_SIZE_FLASH512];
++	}
++}
++
+ void GBASavedataMask(struct GBASavedata* savedata, struct VFile* vf, bool writeback) {
+ 	enum GBASavedataType type = savedata->type;
++	int bank = _flashBank(savedata);
+ 	struct VFile* oldVf = savedata->vf;
+ 	GBASavedataDeinit(savedata);
+ 	if (oldVf && oldVf != savedata->realVf) {
+@@ -115,6 +129,7 @@
+ 	savedata->mapMode = MAP_READ;
+ 	savedata->maskWriteback = writeback;
+ 	GBASavedataForceType(savedata, type);
++	_flashRestoreBank(savedata, bank);
+ }
+ 
+ void GBASavedataUnmask(struct GBASavedata* savedata) {
+@@ -122,11 +137,13 @@
+ 		return;
+ 	}
+ 	enum GBASavedataType type = savedata->type;
++	int bank = _flashBank(savedata);
+ 	struct VFile* vf = savedata->vf;
+ 	GBASavedataDeinit(savedata);
+ 	savedata->vf = savedata->realVf;
+ 	savedata->mapMode = MAP_WRITE;
+ 	GBASavedataForceType(savedata, type);
++	_flashRestoreBank(savedata, bank);
+ 	if (savedata->maskWriteback) {
+ 		GBASavedataLoad(savedata, vf);
+ 		savedata->maskWriteback = false;

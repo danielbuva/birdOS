@@ -1,0 +1,553 @@
+--- a/mednafen/ngp/flash.c
++++ b/mednafen/ngp/flash.c
+@@ -30,10 +30,13 @@
+ 
+ #define FLASH_VALID_ID		0x0053
+ 
+-//Number of different flash blocks, this should be enough.
++//Every page of the largest (4 MiB) cartridge can be a separate block.
+ 
+-#define FLASH_MAX_BLOCKS	256
++#define FLASH_MAX_BLOCKS	16384
+ 
++//Keep file blocks page aligned and representable by their 16 bit length.
++#define FLASH_MAX_LENGTH	0xFF00
++
+ typedef struct
+ {
+    //Flash Id
+@@ -54,14 +57,23 @@
+ 
+ } FlashFileBlockHeader;
+ 
++typedef struct
++{
++   uint32_t start_address;
++   uint32_t data_length;   // can exceed one file block after joining
++} FlashBlock;
++
+ /* Local Data */
+-static FlashFileBlockHeader	blocks[256];
+-static uint16_t block_count;
++static FlashBlock	blocks[FLASH_MAX_BLOCKS];
++static uint32_t block_count;
+ 
+ void flash_optimise_blocks(void)
+ {
+-   int i, j;
++   uint32_t i, j;
+ 
++   if (block_count < 2)
++      return;
++
+    // Bubble Sort by address
+    for (i = 0; i < block_count - 1; i++)
+    {
+@@ -70,15 +82,15 @@
+          //Swap?
+          if (blocks[i].start_address > blocks[j].start_address)
+          {
+-            uint16_t temp16;
++            uint32_t temp_length;
+             uint32_t temp32 = blocks[i].start_address;
+ 
+             blocks[i].start_address = blocks[j].start_address;
+             blocks[j].start_address = temp32;
+ 
+-            temp16 = blocks[i].data_length;
++            temp_length = blocks[i].data_length;
+             blocks[i].data_length = blocks[j].data_length;
+-            blocks[j].data_length = temp16;
++            blocks[j].data_length = temp_length;
+          }
+       }
+    }
+@@ -92,11 +104,12 @@
+       if (blocks[i+1].start_address <=
+             (blocks[i].start_address + blocks[i].data_length))
+       {
+-         //Extend the first block
+-         blocks[i].data_length = 
+-            (uint16_t)((blocks[i+1].start_address + blocks[i+1].data_length) - 
+-                  blocks[i].start_address);
+-         //FIXME: std::max
++         //Keep the larger end. A rewritten inner page must not drop
++         //the pages after it.
++         uint32_t end  = blocks[i].start_address + blocks[i].data_length;
++         uint32_t next = blocks[i+1].start_address + blocks[i+1].data_length;
++         if (next > end)
++            blocks[i].data_length = next - blocks[i].start_address;
+ 
+          //Remove the next one.
+          for (j = i+2; j < block_count; j++)
+@@ -113,14 +126,41 @@
+    }
+ }
+ 
+-void do_flash_read(uint8_t *flashdata)
++/* Check every block before changing the cartridge or the page table. */
++static bool flash_valid(const uint8_t *flashdata, uint32_t size)
+ {
+    FlashFileHeader header;
+-   uint8_t *fileptr;
+-   uint16_t i;
+-   uint32_t j;
++   uint32_t i, pos = sizeof(header);
++
++   if (size < sizeof(header))
++      return false;
++   memcpy(&header, flashdata, sizeof(header));
++   if (header.valid_flash_id != FLASH_VALID_ID ||
++         header.total_file_length != size || header.block_count > FLASH_MAX_BLOCKS)
++      return false;
++   for (i = 0; i < header.block_count; i++)
++   {
++      FlashFileBlockHeader block;
++      if (size - pos < sizeof(block))
++         return false;
++      memcpy(&block, flashdata + pos, sizeof(block));
++      pos += sizeof(block);
++      if (block.data_length > size - pos)
++         return false;
++      pos += block.data_length;
++   }
++   return pos == size;
++}
++
++bool do_flash_read(const uint8_t *flashdata, uint32_t size)
++{
++   FlashFileHeader header;
++   const uint8_t *fileptr;
++   uint32_t i, j;
+    bool PREV_memory_unlock_flash_write = memory_unlock_flash_write; // kludge, hack, FIXME
+ 
++   if (!flash_valid(flashdata, size))
++      return false;
+    memcpy(&header, flashdata, sizeof(header));
+ 
+    //Read header
+@@ -131,11 +171,12 @@
+    memory_unlock_flash_write = 1;
+    for (i = 0; i < block_count; i++)
+    {
+-      FlashFileBlockHeader* current = (FlashFileBlockHeader*)fileptr;
++      FlashFileBlockHeader current;
++      memcpy(&current, fileptr, sizeof(current));
+       fileptr += sizeof(FlashFileBlockHeader);
+ 
+-      blocks[i].start_address = current->start_address;
+-      blocks[i].data_length = current->data_length;
++      blocks[i].start_address = current.start_address;
++      blocks[i].data_length = current.data_length;
+ 
+       //Copy data
+       for (j = 0; j < blocks[i].data_length; j++)
+@@ -147,40 +188,30 @@
+    memory_unlock_flash_write = PREV_memory_unlock_flash_write;
+ 
+    flash_optimise_blocks();		//Optimise
++   return true;
+ }
+ 
+ void flash_read(void)
+ {
+-   FlashFileHeader header;
+-   uint8_t* flashdata;
++   uint32_t size      = 0;
++   uint8_t *flashdata = NULL;
+ 
+    //Initialise the internal flash configuration
+-   block_count              = 0;
++   block_count = 0;
+ 
+-   header.valid_flash_id    = 0;
+-   header.block_count       = 0;
+-   header.total_file_length = 0;
+-
+-   //Read flash buffer header
+-   if (system_io_flash_read((uint8_t*)&header, sizeof(FlashFileHeader)) == 0)
+-      return; //Silent failure - no flash data yet.
+-
+-   //Verify correct flash id
+-   if (header.valid_flash_id != FLASH_VALID_ID)
++   //A missing file is a new cartridge. Keep a file that cannot be read
++   //or parsed out of the way of the next commit.
++   if (!system_io_flash_read(&flashdata, &size))
+       return;
++   if (!do_flash_read(flashdata, size))
++      system_io_flash_damaged();
+ 
+-   //Read the flash data
+-   flashdata = (uint8_t*)malloc(header.total_file_length * sizeof(uint8_t));
+-   system_io_flash_read(flashdata, header.total_file_length);
+-
+-   do_flash_read(flashdata);
+-
+    free(flashdata);
+ }
+ 
+-void flash_write(uint32_t start_address, uint16_t length)
++void flash_write(uint32_t start_address, uint32_t length)
+ {
+-   uint16_t i;
++   uint32_t i;
+ 
+    //Now we need a new flash command before the next flash write will work!
+    memory_flash_command = false;
+@@ -201,7 +232,12 @@
+       }
+    }
+ 
+-   // New block needs to be added
++   // New block needs to be added. Distinct pages always fit, so joining
++   // overlapping ranges makes room in a full table.
++   if (block_count == FLASH_MAX_BLOCKS)
++      flash_optimise_blocks();
++   if (block_count == FLASH_MAX_BLOCKS)
++      return;
+    blocks[block_count].start_address = start_address;
+    blocks[block_count].data_length = length;
+    block_count++;
+@@ -209,7 +245,7 @@
+ 
+ uint8_t *make_flash_commit(int32_t *length)
+ {
+-   int i;
++   uint32_t i, j, count = 0;
+    FlashFileHeader header;
+    uint8_t *flashdata, *fileptr;
+ 
+@@ -220,19 +256,23 @@
+    /* Optimize before writing */
+    flash_optimise_blocks();
+ 
+-   /* Build a header */
++   /* Build a header. Split ranges too long for one file block. */
+    header.valid_flash_id    = FLASH_VALID_ID;
+-   header.block_count       = block_count;
+    header.total_file_length = sizeof(FlashFileHeader);
+ 
+    for (i = 0; i < block_count; i++)
+    {
+-      header.total_file_length += sizeof(FlashFileBlockHeader);
++      uint32_t parts = (blocks[i].data_length + FLASH_MAX_LENGTH - 1) / FLASH_MAX_LENGTH;
++      count += parts;
++      header.total_file_length += parts * sizeof(FlashFileBlockHeader);
+       header.total_file_length += blocks[i].data_length;
+    }
++   header.block_count       = (uint16_t)count;
+ 
+    /* Write the flash data */
+-   flashdata = (uint8_t*)malloc(header.total_file_length * sizeof(uint8_t));
++   flashdata = (uint8_t*)calloc(1, header.total_file_length);
++   if (!flashdata)
++      return NULL;
+ 
+    /* Copy header */
+    memcpy(flashdata, &header, sizeof(FlashFileHeader));
+@@ -241,16 +281,23 @@
+    /* Copy blocks */
+    for (i = 0; i < block_count; i++)
+    {
+-      uint32_t j;
+-
+-      memcpy(fileptr, &blocks[i], sizeof(FlashFileBlockHeader));
+-      fileptr += sizeof(FlashFileBlockHeader);
+-
+-      /* Copy data */
+-      for (j = 0; j < blocks[i].data_length; j++)
++      uint32_t offset = 0;
++      while (offset < blocks[i].data_length)
+       {
+-         *fileptr = loadB(blocks[i].start_address + j);
+-         fileptr++;
++         FlashFileBlockHeader block;
++         uint32_t part = blocks[i].data_length - offset;
++         if (part > FLASH_MAX_LENGTH)
++            part = FLASH_MAX_LENGTH;
++         memset(&block, 0, sizeof(block));
++         block.start_address = blocks[i].start_address + offset;
++         block.data_length   = (uint16_t)part;
++         memcpy(fileptr, &block, sizeof(block));
++         fileptr += sizeof(block);
++
++         /* Copy data */
++         for (j = 0; j < part; j++)
++            *fileptr++ = loadB(block.start_address + j);
++         offset += part;
+       }
+    }
+ 
+--- a/mednafen/ngp/flash.h
++++ b/mednafen/ngp/flash.h
+@@ -16,6 +16,7 @@
+ #define __FLASH__
+ 
+ #include <stdint.h>
++#include <boolean.h>
+ 
+ #ifdef __cplusplus
+ extern "C" {
+@@ -26,7 +27,7 @@
+ uint8_t *make_flash_commit(int32_t *length);
+ 
+ /* Marks flash blocks for saving. */
+-void flash_write(uint32_t start_address, uint16_t length);
++void flash_write(uint32_t start_address, uint32_t length);
+ void flash_optimise_blocks(void);
+ 
+ /* Stores the flash data */
+@@ -34,7 +35,8 @@
+ 
+ int FLASH_StateAction(void *data, int load, int data_only);
+ 
+-void do_flash_read(uint8_t *flashdata);
++/* Leaves the cartridge unchanged and returns false on malformed data. */
++bool do_flash_read(const uint8_t *flashdata, uint32_t size);
+ 
+ #ifdef __cplusplus
+ }
+--- a/mednafen/ngp/system.c
++++ b/mednafen/ngp/system.c
+@@ -8,47 +8,147 @@
+ #include "../general.h"
+ #include "../state.h"
+ 
+-#include <streams/file_stream.h>
++#include <errno.h>
++#include <fcntl.h>
++#include <stdio.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#include <libretro.h>
+ 
++extern retro_log_printf_t log_cb;
++
+ bool system_comms_read(uint8_t* buffer) { return 0; }
+ bool system_comms_poll(uint8_t* buffer) { return 0; }
+ void system_comms_write(uint8_t data) { }
+ 
+-bool system_io_flash_read(uint8_t *s, uint32_t len)
++static bool flash_is_damaged;
++
++static void flash_path(char *path, size_t size)
+ {
+-   char path_str[1024];
+-   RFILE *flash_fp = NULL;
++   MDFN_MakeFName(MDFNMKF_SAV, path, size, 0, "flash");
++}
+ 
+-   MDFN_MakeFName(MDFNMKF_SAV, path_str, sizeof(path_str), 0, "flash");
+-   flash_fp = filestream_open(path_str,
+-         RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE);
++/* False only when there is no file. An unreadable or empty one comes back
++ * with no bytes, so the caller treats it as damaged. */
++bool system_io_flash_read(uint8_t **data, uint32_t *size)
++{
++   char path[1024];
++   struct stat st;
++   uint8_t *buf;
++   size_t done = 0;
++   int fd;
+ 
+-   if (!flash_fp)
+-      return 0;
++   *data            = NULL;
++   *size            = 0;
++   flash_is_damaged = false;
++   flash_path(path, sizeof(path));
++   if ((fd = open(path, O_RDONLY | O_CLOEXEC)) < 0)
++      return errno != ENOENT;
++   if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size <= 0 ||
++         st.st_size > 0x1000000 || !(buf = (uint8_t*)malloc(st.st_size)))
++   {
++      close(fd);
++      return true;
++   }
++   while (done < (size_t)st.st_size)
++   {
++      ssize_t n = read(fd, buf + done, st.st_size - done);
++      if (n < 0 && errno == EINTR)
++         continue;
++      if (n <= 0)
++         break;
++      done += n;
++   }
++   close(fd);
++   *data = buf;
++   *size = (uint32_t)done;
++   return true;
++}
+ 
+-   filestream_read(flash_fp, s, len);
+-   filestream_close(flash_fp);
++void system_io_flash_damaged(void)
++{
++   flash_is_damaged = true;
++   if (log_cb)
++      log_cb(RETRO_LOG_ERROR, "Flash save is damaged. It will be kept.\n");
++}
+ 
+-   return 1;
++static bool flash_sync_dir(const char *path)
++{
++   char dir[1024];
++   char *slash;
++   bool ok;
++   int fd;
++   strcpy(dir, path);
++   if (!(slash = strrchr(dir, '/')))
++      strcpy(dir, ".");
++   else
++      slash[slash == dir] = 0;
++   if ((fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC)) < 0)
++      return false;
++   ok = !fsync(fd) || errno == EINVAL;
++   return !close(fd) && ok;
+ }
+ 
++/* Publish a complete file or keep the previous one. An unchanged
++ * cartridge is never rewritten. */
+ bool system_io_flash_write(uint8_t *s, uint32_t len)
+ {
+-   char path_str[1024];
+-   RFILE *flash_fp = NULL;
++   char path[1024], next[1040];
++   uint8_t *old  = NULL;
++   uint32_t size = 0, done = 0;
++   bool damaged  = flash_is_damaged, same, ok = true;
++   int fd;
+ 
+-   MDFN_MakeFName(MDFNMKF_SAV, path_str, sizeof(path_str), 0, "flash");
+-   flash_fp = filestream_open(path_str,
+-         RETRO_VFS_FILE_ACCESS_WRITE,
+-         RETRO_VFS_FILE_ACCESS_HINT_NONE);
+-
+-   if (!flash_fp)
+-      return 0;
+-
+-   filestream_write(flash_fp, s, len);
+-   filestream_close(flash_fp);
+-
+-   return 1;
++   flash_path(path, sizeof(path));
++   if (!damaged && system_io_flash_read(&old, &size))
++   {
++      same = size == len && !memcmp(old, s, len);
++      free(old);
++      if (same)
++         return true;
++   }
++   snprintf(next, sizeof(next), "%s.new", path);
++   if ((fd = open(next, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644)) < 0)
++      goto error;
++   while (done < len)
++   {
++      ssize_t n = write(fd, s + done, len - done);
++      if (n < 0 && errno == EINTR)
++         continue;
++      if (n <= 0)
++      {
++         ok = false;
++         break;
++      }
++      done += n;
++   }
++   ok = ok && !fsync(fd);
++   ok = !close(fd) && ok;
++   if (ok && damaged)
++   {
++      /* Never replace bytes that could still be recovered. */
++      char keep[1048];
++      unsigned i;
++      for (i = 0; i < 1000; i++)
++      {
++         snprintf(keep, sizeof(keep), "%s.damaged%u", path, i);
++         if (access(keep, F_OK))
++            break;
++      }
++      ok = i < 1000 && errno == ENOENT && !rename(path, keep);
++   }
++   if (ok && !rename(next, path))
++   {
++      flash_is_damaged = false;
++      if (flash_sync_dir(path))
++         return true;
++   }
++   else
++      unlink(next);
++error:
++   if (log_cb)
++      log_cb(RETRO_LOG_ERROR, "Failed to save flash data.\n");
++   return false;
+ }
+ 
+ int FLASH_StateAction(void *data, int load, int data_only)
+@@ -84,7 +184,13 @@
+    }
+ 
+    if(load)
++   {
++      if(FlashLength < 0 || FlashLength > 0x1000000)
++         return 0;
+       flashdata = (uint8_t *)malloc(FlashLength);
++      if(!flashdata)
++         return 0;
++   }
+ 
+    (*FLSH_StateRegs).v = flashdata;
+    (*FLSH_StateRegs).size = FlashLength;
+@@ -97,10 +203,19 @@
+ 
+    if(load)
+    {
+-      memcpy(ngpc_rom.data, ngpc_rom.orig_data, ngpc_rom.length);
+-      do_flash_read(flashdata);
++      uint8_t *previous = (uint8_t *)malloc(ngpc_rom.length);
++      if(previous)
++      {
++         memcpy(previous, ngpc_rom.data, ngpc_rom.length);
++         memcpy(ngpc_rom.data, ngpc_rom.orig_data, ngpc_rom.length);
++         if(do_flash_read(flashdata, FlashLength))
++            load = 0;
++         else
++            memcpy(ngpc_rom.data, previous, ngpc_rom.length);
++         free(previous);
++      }
+    }
+ 
+    free(flashdata);
+-   return 1;
++   return !load;
+ }
+--- a/mednafen/ngp/system.h
++++ b/mednafen/ngp/system.h
+@@ -48,7 +48,8 @@
+ 
+ /*! Reads the "appropriate" (system specific) flash data into the given
+ 	preallocated buffer. The emulation core doesn't care where from. */
+-bool system_io_flash_read(uint8_t* buffer, uint32_t bufferLength);
++bool system_io_flash_read(uint8_t **buffer, uint32_t *bufferLength);
++void system_io_flash_damaged(void);
+ 
+ /*! Writes the given flash data into an "appropriate" (system specific)
+ 	place. The emulation core doesn't care where to. */
+--- a/libretro.c
++++ b/libretro.c
+@@ -754,7 +754,15 @@
+ 
+    ret = MDFNSS_SaveSM(&st, 0, 0, NULL, NULL, NULL);
+ 
+-   memcpy(data, st.data, size);
++   /* The state grows with each newly written flash page. Never report a
++    * shortened snapshot as complete. */
++   if (ret && st.len <= size)
++   {
++      memcpy(data, st.data, st.len);
++      memset((uint8_t*)data + st.len, 0, size - st.len);
++   }
++   else
++      ret = false;
+    free(st.data);
+ 
+    return ret;
