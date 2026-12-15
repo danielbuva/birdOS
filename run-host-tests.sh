@@ -7,15 +7,22 @@
 # A test exits 77 to skip itself with a "SKIP:" reason, when the host truly
 # lacks what it needs (Docker, the Mac-only kernel/work ROCKNIX trees). Tests
 # that run but skip a section print "skip - ..."; those lines are listed too.
-# Logs for failures land in $BIRD_TEST_LOGS (default: a temporary directory).
+# Keep $BIRD_TEST_LOGS on every run. Remove only our temporary logs on success.
 
 set -u
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 cd "$ROOT" || exit 1
 
-LOGS=${BIRD_TEST_LOGS:-$(mktemp -d "${TMPDIR:-/tmp}/bird-host-tests.XXXXXX")}
-mkdir -p "$LOGS"
+# Record ownership before clearing BIRD_* from the test environment.
+temporary_logs=0
+if [ -n "${BIRD_TEST_LOGS:-}" ]; then
+	LOGS=$BIRD_TEST_LOGS
+	mkdir -p -- "$LOGS" || exit 1
+else
+	LOGS=$(mktemp -d "${TMPDIR:-/tmp}/bird-host-tests.XXXXXX") || exit 1
+	temporary_logs=1
+fi
 
 # Same hermetic environment the dev gate uses (dev-release-tool.py).
 for name in DATA OUTPUT CLANG LLD READELF CC CFLAGS CPPFLAGS LDFLAGS; do
@@ -102,5 +109,5 @@ if [ "$fail" -gt 0 ]; then
 	done
 	exit 1
 fi
-[ -n "${BIRD_TEST_LOGS:-}" ] || rm -rf "$LOGS"
+if [ "$temporary_logs" = 1 ]; then rm -rf -- "$LOGS"; fi
 exit 0
