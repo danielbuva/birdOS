@@ -773,6 +773,19 @@ reset. The probe rejected every cross-load before calling the core.
 Querying capacity on load in both processes fixed the control. Retain
 the exact-size check. Game-specific state edits are unnecessary.
 
+For Nestopia, compare a held turbo button across all pulse phases and
+check the first 64 left samples separately. The [pinned reader](https://github.com/libretro/nestopia/blob/5deada54077fae87e2873f5ad9ef77e3ab7af5e1/libretro/libretro.cpp#L1726-L1788)
+skips the tracked input footer on an equal-capacity load. The
+[upstream fix](https://github.com/libretro/nestopia/commit/60a325237ce3df3a42f8f58cec5ebf0d6be412eb)
+locates it after the machine stream. It does not restore the separate
+[stereo history](https://github.com/libretro/nestopia/blob/5deada54077fae87e2873f5ad9ef77e3ab7af5e1/source/core/NstSoundRenderer.inl#L117-L137).
+
+For Beetle NGP, make the first cartridge flash write after querying
+capacity. The [pinned wrapper](https://github.com/libretro/beetle-ngp-libretro/blob/139fe34c8dfc5585d6ee1793a7902bca79d544de/libretro.c#L721-L776)
+can report success while copying only the earlier capacity. Compare
+the declared length, guest RAM and flash independently. Test a freshly
+sized save too, then [unload and reopen](DATA_V1.md#managed-core-ownership).
+
 ### Other replay controls
 
 One initial write, read and reset per case on C/C. These are software

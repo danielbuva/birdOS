@@ -53,6 +53,14 @@ managed directory is never permission to delete an older one. A return
 to a reader which ignores these namespaces can fork progress. Keep such
 transitions outside the automatic recovery window.
 
+Preserve core-owned files too. The pinned Beetle NGP
+[commits cartridge flash on unload](https://github.com/libretro/beetle-ngp-libretro/blob/139fe34c8dfc5585d6ee1793a7902bca79d544de/mednafen/ngp/rom.c#L78-L89).
+Its [`.flash` writer](https://github.com/libretro/beetle-ngp-libretro/blob/139fe34c8dfc5585d6ee1793a7902bca79d544de/mednafen/ngp/system.c#L35-L51)
+ignores short writes and close errors. Frontend SRAM checks alone miss
+this file. Test unchanged exit, a changed page, failed publication and
+reopen on disposable copies. Verify the last complete save survives.
+Keep unknown sidecars out of automatic conversion.
+
 ## Removal, restore and migration boundaries
 
 Removing a component is not a request to delete its data. Preserve
