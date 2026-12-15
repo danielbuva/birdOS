@@ -26,9 +26,11 @@ page in the same commit as any change to a contract it describes.
 
 * The raw loader area runs from byte 8192 to the first partition at
   16 MiB, outside every filesystem. The Allwinner boot ROM reads SPL
-  (eGON header) at 8 KiB. On current images the FIT with BL31, U-Boot
-  proper and its control FDT follows at 40 KiB. The live images use
-  about 412 KB, so the remaining space up to 16 MiB is spare.
+  (eGON header) at 8 KiB. The FIT with BL31, U-Boot proper and its
+  control FDT starts [40 KiB into the loader image](../kernel/uboot-fast/bird-dram-cache.py),
+  at **48 KiB on the card** (byte 49,152, LBA 96). The four images
+  below occupy card bytes [8192, 420169). Reserve the whole loader
+  area even where no image bytes are present.
 * The first partition is BIRD (FAT32, 512-byte sectors, 1 KiB clusters).
   U-Boot reads `/extlinux/extlinux.conf` from it, then the kernel,
   initramfs and DTB that the selector names, in that order.
@@ -42,11 +44,14 @@ page in the same commit as any change to a contract it describes.
 * KERNEL is one LZ4 frame. The frame used today is lz4 level 9 with
   4 MiB blocks (the "B7" frame, 10,209,151 bytes for
   the 17,637,384-byte Image).
-* The live development loaders stage the frame at 0x44000000 and decode
-  it straight to 0x40200000, where Linux runs. The compressed limit is
-  65,011,712 bytes on 7b7ddd64, c87e6cbd and 250f2996 and 17,563,981 on
-  the e739931c control. The decoded Image must also fit below
-  0x44000000, so it can be at most 62 MiB.
+* Match the [loader digest](../kernel/uboot-fast/headroom.py) before
+  assigning buffers. Control e739931c and wide 7b7ddd64 stage at
+  0x40200000, decode at 0x44000000 and copy back once. Direct c87e6cbd
+  and inline 250f2996 stage at 0x44000000 and decode straight to
+  0x40200000. All four enter Linux at 0x40200000. The compressed limit
+  is 17,563,981 bytes on control and 65,011,712 on the other three.
+  The decoded Image and its ARM64 reservation must fit the 62 MiB
+  low window.
 * The loader does not verify signatures. Integrity comes from the signed
   manifest that the OS checks, plus exact-length and end-marker checks
   done before installation. A size cap is not an integrity check.
@@ -57,10 +62,10 @@ page in the same commit as any change to a contract it describes.
 |---|---|
 | 40000000–40040000 | Secure firmware (BL31) |
 | 40200000–44000000 | Decoded kernel |
-| 44000000–47e00000 | Staged LZ4 frame |
+| 44000000–47e00000 | Decode scratch on control and wide, staged LZ4 frame on direct and inline |
 | 47fff000 | Reserved page |
 | 4a000000 | Initial U-Boot proper image |
-| 4fa00000, 4fc00000–4ff00000 | DTB plus 3000 bytes, script, PXE file, overlay, ramdisk |
+| 4fa00000, 4fc00000–4ff00000 | DTB plus 0x3000 bytes, script, PXE file, overlay, ramdisk |
 | top 96 MiB of RAM | U-Boot relocation, malloc, stack, tables |
 
 RAM size is detected at boot by SPL and must stay that way, because
@@ -68,10 +73,10 @@ units differ.
 
 ### Boot report ABI (Verified)
 
-U-Boot writes ARM counter readings and file sizes into `/chosen`:
-`bird,boot-ticks`, `bird,boot-file-bytes` and `bird,boot-detail`.
-`bird-bench.py boot` reads them. These properties are diagnostic only.
-The OS must not change behavior because of them.
+Instrumented U-Boot builds can publish ARM counter readings and file
+sizes in `/chosen` via `bird,boot-ticks`, `bird,boot-file-bytes` and
+`bird,boot-detail`. `bird-bench.py boot` reads them when present.
+These properties are optional. The OS must behave the same without them.
 
 ## Measured on B, not installed (Experimental)
 
@@ -168,8 +173,11 @@ options keep users from ever reflashing:
   `SUNXI_BOOTED_FROM_MMC0_HIGH`). Nobody has checked this on the H700 ROM
   yet, and checking it needs a card write. If it holds, an update can
   write the inactive copy, verify it, and switch only by invalidating the
-  old one. The live FIT starts at 40 KiB and already runs past 256 KiB,
-  so this option also needs the FIT moved, or one FIT per SPL copy.
+  old one. The current FIT overlaps both the proposed 256 KiB SPL
+  and its [expected high FIT location](https://github.com/u-boot/u-boot/blob/127a42c7257a6ffbbd1575ed1cbaa8f5408a44b3/arch/arm/mach-sunxi/board.c#L343-L370)
+  at 296 KiB for a 40 KiB SPL. Prove both complete layouts disjoint
+  before considering any write. SPL's sector calculation cannot
+  establish ROM fallback behavior.
 * Keeping SPL and BL31 fixed and replacing only the FIT. This would need
   SPL to choose between two FIT copies, which is new SPL code.
 
@@ -186,6 +194,13 @@ proper's remaining 400+ ms of non-read work, but it moves selection,
 fallback and the boot report into SPL, and it requires card writes and
 a physical recovery path to test. It fits well with P3 (prepared offsets)
 and P4 (safe loader updates). It is not started.
+
+The [pinned SPL configuration](../kernel/uboot-fast/base.config) selects
+tiny FIT, which [excludes the generic SPL_ATF path](https://github.com/u-boot/u-boot/blob/127a42c7257a6ffbbd1575ed1cbaa8f5408a44b3/common/spl/Kconfig#L1628-L1636).
+Allwinner [BL31](https://github.com/TrustedFirmware-A/trusted-firmware-a/blob/4ec2948fe3f65dba2f19e691e702f7de2949179c/plat/allwinner/common/sunxi_bl31_setup.c#L41-L104)
+uses a fixed BL33 entry and searches the image header for the attached
+control FDT used in PMIC setup. Any replacement needs to preserve or
+replace that contract as well as pass Linux its final DTB in x0.
 
 ## Open decisions
 
