@@ -154,7 +154,26 @@ static int __init birdjump_init(void)
 		while (nbad)
 			free_pages((unsigned long)bad[--nbad], order);
 	}
-	tramp = (void *)get_zeroed_page(GFP_KERNEL);
+	{
+		/* The same for the trampoline page. */
+		void *bad[64];
+		int nbad = 0;
+
+		for (;;) {
+			phys_addr_t p;
+
+			tramp = (void *)get_zeroed_page(GFP_KERNEL);
+			if (!tramp || nbad == ARRAY_SIZE(bad))
+				break;
+			p = virt_to_phys(tramp);
+			if (!(p < load + size && p + PAGE_SIZE > load) &&
+			    !(crumbs && p <= crumbs && crumbs < p + PAGE_SIZE))
+				break;
+			bad[nbad++] = tramp;
+		}
+		while (nbad)
+			free_page((unsigned long)bad[--nbad]);
+	}
 	ret = -ENOMEM;
 	if (!buf || !tramp)
 		goto fail;

@@ -1,5 +1,5 @@
 diff --git a/board/sunxi/bird-stream.c b/board/sunxi/bird-stream.c
-index 959774bf..8d289534 100644
+index 27b72ad3..885210b4 100644
 --- a/board/sunxi/bird-stream.c
 +++ b/board/sunxi/bird-stream.c
 @@ -9,6 +9,11 @@
@@ -14,7 +14,7 @@ index 959774bf..8d289534 100644
  #ifdef CONFIG_BIRD_STREAM_VERIFY
  #include <u-boot/crc.h>
  #endif
-@@ -44,10 +49,74 @@ static u64 counter(void)
+@@ -47,6 +52,62 @@ static u64 counter(void)
  	return v;
  }
  
@@ -74,32 +74,37 @@ index 959774bf..8d289534 100644
 +	return ulz4_stream_step(&st, avail);
 +}
 +
- static void run(ulong avail, ulong budget_kb, int slot)
+ /*
+  * Decode whole blocks from the first avail bytes. With left_kb, the bytes
+  * that still have to arrive in the open command, start a block only if it
+@@ -56,6 +117,13 @@ static void run(ulong avail, ulong left_kb, int slot)
  {
- 	u64 t0 = counter();
--	ulong cost = (st.block_max >> 10) * BIRD_DECODE_TICKS_PER_KB;
+ 	u64 t0 = counter(), now = t0;
+ 	u64 deadline = t0 + left_kb * BIRD_READ_TICKS_PER_KB;
 +	ulong rate = BIRD_DECODE_TICKS_PER_KB;
-+	ulong cost;
 +
 +#ifdef CONFIG_ZSTD
 +	st_err = st_err ? st_err : zstd_probe();
 +	if (zs)
 +		rate = BIRD_ZSTD_TICKS_PER_KB;
 +#endif
-+	cost = (st.block_max >> 10) * rate;
  
  	while (!st_err && !st.done) {
  		size_t in = st.in;
-@@ -57,7 +126,7 @@ static void run(ulong avail, ulong budget_kb, int slot)
- 		if (budget_kb != ~0UL &&
- 		    budget_kb * BIRD_READ_TICKS_PER_KB <= cost)
+@@ -63,10 +131,10 @@ static void run(ulong avail, ulong left_kb, int slot)
+ 		int ret;
+ 
+ 		if (left_kb != ~0UL && st.block_max &&
+-		    now + (st.block_max >> 10) * BIRD_DECODE_TICKS_PER_KB >
++		    now + (st.block_max >> 10) * rate >
+ 		    deadline)
  			break;
 -		ret = ulz4_stream_step(&st, avail);
 +		ret = step(avail);
  		if (ret < 0) {
  			st_err = ret;
  			break;
-@@ -87,6 +156,9 @@ void bird_stream_begin(ulong src, ulong dst, ulong cap)
+@@ -91,6 +159,9 @@ void bird_stream_begin(ulong src, ulong dst, ulong cap)
  	st_src = src;
  	st_avail = 0;
  	st_err = 0;
@@ -146,15 +151,28 @@ index 07702cef..537236de 100644
  obj-$(CONFIG_PHYSMEM) += physmem.o
  obj-y += rc4.o
 diff --git a/lib/zstd/Makefile b/lib/zstd/Makefile
-index 2003e184..e6dcce18 100644
+index 2003e184..707101ef 100644
 --- a/lib/zstd/Makefile
 +++ b/lib/zstd/Makefile
-@@ -11,6 +11,9 @@
+@@ -11,6 +11,22 @@
  obj-y += zstd_decompress.o
  obj-y += zstd_common.o
  
 +# birdOS: decoding has to keep up with the card. Caches and MMU are on.
-+ccflags-y += -O2 -mno-strict-align -Dmemcpy=__builtin_memcpy -Dmemset=__builtin_memset
++# Per file: -mstrict-align still wins over ccflags-y here.
++BIRD_ZSTD_FLAGS := -O2 -mno-strict-align -Dmemcpy=__builtin_memcpy -Dmemset=__builtin_memset
++CFLAGS_huf_decompress.o += $(BIRD_ZSTD_FLAGS)
++CFLAGS_zstd_ddict.o += $(BIRD_ZSTD_FLAGS)
++CFLAGS_zstd_decompress.o += $(BIRD_ZSTD_FLAGS)
++CFLAGS_zstd_decompress_block.o += $(BIRD_ZSTD_FLAGS)
++CFLAGS_zstd.o += $(BIRD_ZSTD_FLAGS)
++CFLAGS_entropy_common.o += $(BIRD_ZSTD_FLAGS)
++CFLAGS_fse_decompress.o += $(BIRD_ZSTD_FLAGS)
++CFLAGS_zstd_common.o += $(BIRD_ZSTD_FLAGS)
++CFLAGS_error_private.o += $(BIRD_ZSTD_FLAGS)
++CFLAGS_debug.o += $(BIRD_ZSTD_FLAGS)
++CFLAGS_zstd_decompress_module.o += $(BIRD_ZSTD_FLAGS)
++CFLAGS_zstd_common_module.o += $(BIRD_ZSTD_FLAGS)
 +
  ifeq ($(CONFIG_ZSTD_LIB_MINIFY),y)
  ccflags-y += -DHUF_FORCE_DECOMPRESS_X1

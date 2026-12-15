@@ -27,9 +27,11 @@ for spec in "$@"; do [ ! -e "$OUT/${spec%%=*}" ] || fail "variant exists: $OUT/$
 [ "$(sha "$SOURCE")" = 03bb43c58d2343ee48dd191e0f181f0108425b179d84519add3a977071c3f654 ] || fail 'u-boot source'
 [ "$(sha "$TOOLCHAIN/bin/aarch64-rocknix-linux-gnu-gcc-15.2.0")" = 088e5129e588d3491ee72d26c57e10637c6ebaeae083b6c4c50004401bd9996a ] || fail toolchain
 mkdir -p "$OUT"
+# A long build must not pick up patches edited meanwhile.
+rm -rf "$OUT/.patches"; cp -R "$HERE/patches" "$OUT/.patches"
 docker run --rm --init --name "claude-boot-jump-$$" --platform linux/amd64 --network none \
     --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp:rw,exec,nosuid,size=3g \
-    -v "$RECIPE:/recipe:ro" -v "$SOURCE:/input/u-boot.tar.gz:ro" -v "$ONE_COPY:/input/control.bin:ro" \
+    -v "$RECIPE:/recipe:ro" -v "$OUT/.patches:/jump-patches:ro" -v "$SOURCE:/input/u-boot.tar.gz:ro" -v "$ONE_COPY:/input/control.bin:ro" \
     -v "$ROOT/kernel/rocknix/patch-fit-root-timestamp.py:/input/time.py:ro" \
     -v "$ROOT/kernel/rocknix/transform-uboot-fixed-xor-kernel.py:/input/bound.py:ro" \
     -v "$TOOLCHAIN:/work/build.ROCKNIX-H700.aarch64/toolchain:ro" \
@@ -68,7 +70,7 @@ docker run --rm --init --name "claude-boot-jump-$$" --platform linux/amd64 --net
         tools/dumpimage -T flat_dt -p 1 -o /tmp/bl31.bin /tmp/control.itb >/dev/null
         echo "431009313966f9a6579ae5741976c15082071b387a3da82a8dee985383e97673  /tmp/bl31.bin" | sha256sum -c - >/dev/null
         cfg=0
-        patch -p1 --fuzz=0 -s </recipe/jump/patches/harness-watchdog.patch
+        patch -p1 --fuzz=0 -s </jump-patches/harness-watchdog.patch
         for item in $(echo "$items" | tr , " "); do
             case $item in
             clean) ;;
@@ -81,7 +83,7 @@ docker run --rm --init --name "claude-boot-jump-$$" --platform linux/amd64 --net
             env:*) printf "%s\n" "${item#env:}" >>board/sunxi/bird-rg34xx-sp-handoff.env ;;
             cfg:*) kv=${item#cfg:}; cfg=1
                 case $kv in *=n) scripts/config --disable "${kv%=n}" ;; *) scripts/config --set-val "${kv%%=*}" "${kv#*=}" ;; esac ;;
-            *) patch -p1 --fuzz=0 -s </recipe/jump/patches/$item.patch ;;
+            *) patch -p1 --fuzz=0 -s </jump-patches/$item.patch ;;
             esac
         done
         [ "$cfg" = 0 ] || build olddefconfig

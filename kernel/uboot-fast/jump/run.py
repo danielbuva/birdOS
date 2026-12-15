@@ -106,10 +106,12 @@ def main():
             t = time.time()
             cur = settle(prev)
             extra = {}
-            for prop in ('jump', 'jump-detail', 'stream', 'soak', 'place'):
+            for prop in ('jump', 'jump-detail', 'stream', 'soak', 'place', 'cmds', 'fail'):
                 v = ssh(f'od -v -An -tx1 /proc/device-tree/chosen/bird,boot-{prop} 2>/dev/null | tr -d " \\n"',
                         check=False).strip()
                 extra[prop] = v or None
+            # Where Linux itself says it runs, independent of the loader's record.
+            extra['kernel_phys'] = ssh("awk '/Kernel code/ {print $1}' /proc/iomem", check=False).strip()
             # Diagnostic string property (patches/rdm-detail.patch), if present.
             extra['rdm'] = ssh('cat /proc/device-tree/chosen/bird,boot-rdm 2>/dev/null | tr -d "\\0"',
                                check=False).strip() or None

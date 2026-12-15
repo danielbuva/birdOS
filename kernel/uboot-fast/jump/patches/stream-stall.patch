@@ -1,0 +1,51 @@
+diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
+index 1b890271..3d818940 100644
+--- a/drivers/mmc/sunxi_mmc.c
++++ b/drivers/mmc/sunxi_mmc.c
+@@ -13,6 +13,8 @@
+  * proper DM_MMC implementation at the end.
+  */
+ 
++/* Test build: a large DMA read whose data stops arriving. */
++#define CONFIG_BIRD_DMA_STALL 1
+ #include <dm.h>
+ #include <errno.h>
+ #include <log.h>
+@@ -383,6 +385,9 @@ static int bird_trans_data_by_dma(struct sunxi_mmc_priv *priv,
+ 	ulong start;
+ 	u32 rint, idst;
+ 	int ret = 0;
++#ifdef CONFIG_BIRD_DMA_STALL
++	u32 stalled = 0;
++#endif
+ 
+ 	for (i = 0; i < n; i++) {
+ 		ulong len = min(bytes - i * BIRD_IDMA_LEN, (ulong)BIRD_IDMA_LEN);
+@@ -440,6 +445,14 @@ static int bird_trans_data_by_dma(struct sunxi_mmc_priv *priv,
+ 			seen = now;
+ 			bird_mmc_dma_progress(buf, seen, bytes);
+ 		}
++#ifdef CONFIG_BIRD_DMA_STALL
++		/* Test only: stop the card clock until the stall limit. */
++		if (seen >= 0x100000 && !stalled) {
++			stalled = readl(&priv->reg->clkcr);
++			writel(stalled & ~SUNXI_MMC_CLK_ENABLE, &priv->reg->clkcr);
++			mmc_update_clk(priv);
++		}
++#endif
+ #ifdef CONFIG_BIRD_DMA_FAULT
+ 		/* Test only: abandon a large read with its transfer open. */
+ 		if (seen >= 0x100000) {
+@@ -452,6 +465,12 @@ static int bird_trans_data_by_dma(struct sunxi_mmc_priv *priv,
+ 			break;
+ 		}
+ 	}
++#ifdef CONFIG_BIRD_DMA_STALL
++	if (stalled) {
++		writel(stalled, &priv->reg->clkcr);
++		mmc_update_clk(priv);
++	}
++#endif
+ 	idst = readl(&priv->reg->idst);
+ 	writel(idst, &priv->reg->idst);
+ 	if (!ret && (idst & BIRD_IDST_ERRORS))

@@ -85,20 +85,42 @@ and module signing is off on this kernel.
 * `stream.patch`: IDMA card reads in proper (SPL unchanged) and LZ4 kernel
   decode overlapped with the kernel's own read. booti falls back to the
   normal full decode unless the stream finished cleanly for the same
-  source and destination. `stream-off.patch` keeps DMA and disables the
-  overlap; `stream-verify.patch` adds CRC32 of the staged frame and the
-  decoded Image to `bird,boot-stream` for validation runs. After a failed
-  DMA read the card is initialised again and the read repeated with PIO;
-  `stream-fault.patch` forces that path. It recovered in 5 of 5 boots on B.
-  It needs a manual CMD12 before the controller reset. Two earlier
-  versions without it failed.
+  source and destination. A block starts during a read only if it should
+  finish before the bytes still to come. `stream-off.patch` keeps DMA and
+  disables the overlap; `stream-verify.patch` adds CRC32 of the staged
+  frame and the decoded Image to `bird,boot-stream`.
+  Card faults are bounded: 1.5 s without new data (2 s with PIO), one
+  controller stop, card restart, identity check and PIO reread per boot,
+  then no more card reads, and 10 s for all card work in proper. When
+  bootcmd returns, `bird_boot_failed()` blinks the power light until a
+  serial key instead of sitting at a silent prompt. The light itself has
+  not been watched on a unit.
+* `stream-faults.patch`: tests that path with `env:bird_fault=N`: 1 dead
+  card, 2 data never arrives, 3 another card answers, 4 late controller
+  error, 5 a lost small read. It notes that the stop was reached, ends the
+  simulated fault and boots, so the result is in `bird,boot-fail`.
+  `stream-stall.patch` and `stream-fault.patch` are the earlier single
+  faults. The version before the 10 s limit recovered from a stalled clock
+  in only 1 of 2 boots.
+* `stream-defer.patch` (after `stream-zstd` when both are used): the last
+  blocks decode behind the initramfs read instead of holding it back.
+* `blkcache-keep.patch`: keeps cached sectors between file opens. Every
+  open used to drop them and read the partition table, FAT and directory
+  again.
+* `cmd-trace.patch`: every card read of a boot, with begin and end, in
+  `bird,boot-cmds`.
 * `stream-soak.patch`: diagnostic. Rereads the kernel with DMA and with
   PIO, and copies it in RAM without the card, comparing CRCs, so a wrong
   transfer is told apart from a RAM fault. Result in `bird,boot-soak`.
 * `stream-zstd.patch` (with `cfg:CONFIG_ZSTD=y` and
   `cfg:CONFIG_ZSTD_LIB_MINIFY=n`, after `stream`): the same overlap for a
-  zstd kernel. Its first timings are withdrawn: they included a copy back
-  to 0x44000000 and a high Linux entry that the LZ4 arm did not have.
+  zstd kernel, at the same final address as LZ4. Its flags are set per
+  object: U-Boot adds `-mstrict-align` after `ccflags-y`, so a directory
+  flag leaves byte loads in the Huffman loops and decoding three times
+  slower. Check `DW_AT_producer` after any change.
+* `stream-place.patch`: records the entry address, copies, reservation and
+  decoded size booti used. `run.py` also records where Linux says its code
+  is (`kernel_phys`), which does not depend on the loader.
 * `raw-kernel.patch`: experiment only. Reads the kernel from one known
   extent given by `env:bird_raw_lba` and `env:bird_raw_size`, so a kernel
   format can be tested without changing BIRD.

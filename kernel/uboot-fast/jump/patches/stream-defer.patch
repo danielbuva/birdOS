@@ -1,0 +1,91 @@
+diff --git a/board/sunxi/bird-stream.c b/board/sunxi/bird-stream.c
+index 27b72ad3..ae8d5405 100644
+--- a/board/sunxi/bird-stream.c
++++ b/board/sunxi/bird-stream.c
+@@ -36,6 +36,7 @@ static struct ulz4_stream st __section(".data");
+ static ulong st_src __section(".data");
+ static ulong st_avail __section(".data");
+ static int st_err __section(".data");
++static bool st_sealed __section(".data");
+ static u64 stats[BS_COUNT] __section(".data");
+ 
+ static u64 counter(void)
+@@ -88,6 +89,7 @@ void bird_stream_begin(ulong src, ulong dst, ulong cap)
+ 	st.src = (const u8 *)src;
+ 	st.dst = (u8 *)dst;
+ 	st.cap = cap;
++	st_sealed = false;
+ 	st_src = src;
+ 	st_avail = 0;
+ 	st_err = 0;
+@@ -102,7 +104,20 @@ void bird_mmc_dma_progress(ulong buf, ulong done, ulong closed, ulong total)
+ {
+ 	ulong end;
+ 
+-	if (!stats[BS_ACTIVE] || st_err || st.done)
++	if (st_err || st.done)
++		return;
++	/*
++	 * The whole frame is in RAM and another file is loading elsewhere:
++	 * finish the last blocks behind that read.
++	 */
++	if (st_sealed) {
++		if (buf < st_src + st_avail && buf + total > (ulong)st.dst)
++			st_err = -EBUSY;	/* overlap: booti decodes */
++		else
++			run(st_avail, (total - closed) >> 10, BS_DMA_BLOCKS);
++		return;
++	}
++	if (!stats[BS_ACTIVE])
+ 		return;
+ 	/* Only a transfer that continues the staged prefix counts. */
+ 	if (buf < st_src || buf > st_src + st_avail)
+@@ -134,12 +149,24 @@ void bird_stream_end(ulong size)
+ 	stats[BS_AVAIL_AT_END] = st_avail;
+ 	stats[BS_SIZE] = size;
+ 	st_avail = size;
+-	run(size, ~0UL, BS_END_BLOCKS);
++	stats[BS_ACTIVE] = 0;
++	st_sealed = !st_err && size;
++	if (!size)
++		st_err = -EIO;
++}
++
++/* Finish what the later reads left over. Runs once, before the first use. */
++static void finish(void)
++{
++	ulong size = st_avail;
++
++	if (st_sealed)
++		run(size, ~0UL, BS_END_BLOCKS);
++	st_sealed = false;
+ 	if (!st_err && !st.done)
+ 		st_err = -EINVAL;	/* truncated frame */
+ 	stats[BS_STATE] = st_err ? (u64)(long)st_err : 1;
+ 	stats[BS_OUT] = st.out;
+-	stats[BS_ACTIVE] = 0;
+ #ifdef CONFIG_BIRD_STREAM_VERIFY
+ 	stats[BS_CRC_IN] = crc32(0, (const u8 *)st_src, size);
+ 	stats[BS_CRC_OUT] = crc32(0, st.dst, st.out);
+@@ -148,6 +175,8 @@ void bird_stream_end(ulong size)
+ 
+ bool bird_stream_ready(ulong src, ulong dst, ulong *len)
+ {
++	if (stats[BS_SIZE] && !stats[BS_STATE])
++		finish();
+ 	if (stats[BS_STATE] != 1 || src != st_src || dst != (ulong)st.dst)
+ 		return false;
+ 	*len = st.out;
+diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
+index 96e7443c..9e9f979e 100644
+--- a/drivers/mmc/sunxi_mmc.c
++++ b/drivers/mmc/sunxi_mmc.c
+@@ -430,6 +430,8 @@ static int bird_trans_data_by_dma(struct sunxi_mmc_priv *priv,
+ 	writel(SUNXI_MMC_IDMAC_FIXBURST | SUNXI_MMC_IDMAC_ENABLE,
+ 	       &priv->reg->dmac);
+ 	writel(cmd, &priv->reg->cmd);
++	/* Sealed work can start with the command, before any data. */
++	bird_mmc_dma_progress(buf, 0, 0, bytes);
+ 
+ 	start = get_timer(0);
+ 	for (;;) {

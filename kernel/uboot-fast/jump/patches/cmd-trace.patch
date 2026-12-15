@@ -1,0 +1,72 @@
+diff --git a/board/sunxi/bird-stream.c b/board/sunxi/bird-stream.c
+index 27b72ad3..cab667d0 100644
+--- a/board/sunxi/bird-stream.c
++++ b/board/sunxi/bird-stream.c
+@@ -155,11 +155,33 @@ bool bird_stream_ready(ulong src, ulong dst, ulong *len)
+ 	return true;
+ }
+ 
++/* Diagnostic: every card read of this boot. Cells: blocks<<40|LBA, begin, end. */
++#define BIRD_TRACE_MAX	128
++static u64 cmd_trace[BIRD_TRACE_MAX][3] __section(".data");
++static unsigned int cmd_n __section(".data");
++
++void bird_cmd_trace(u64 lba, u32 blocks, bool begin)
++{
++	if (begin) {
++		if (cmd_n < BIRD_TRACE_MAX)
++			cmd_trace[cmd_n][0] = (u64)blocks << 40 | lba;
++		cmd_n++;
++	}
++	if (cmd_n && cmd_n <= BIRD_TRACE_MAX)
++		cmd_trace[cmd_n - 1][begin ? 1 : 2] = counter();
++}
++
+ int bird_stream_fdt(void *blob, int chosen)
+ {
++	static fdt64_t trace[BIRD_TRACE_MAX * 3];
+ 	fdt64_t cells[BS_COUNT];
++	unsigned int n = min(cmd_n, (unsigned int)BIRD_TRACE_MAX) * 3;
+ 	int i;
+ 
++	for (i = 0; i < n; i++)
++		trace[i] = cpu_to_fdt64(cmd_trace[i / 3][i % 3]);
++	fdt_setprop(blob, chosen, "bird,boot-cmds", trace, n * 8);
++
+ 	if (!stats[BS_SIZE])
+ 		return 0;
+ 	for (i = 0; i < BS_COUNT; i++)
+diff --git a/drivers/mmc/mmc.c b/drivers/mmc/mmc.c
+index 0bfb2cee..7e1c697f 100644
+--- a/drivers/mmc/mmc.c
++++ b/drivers/mmc/mmc.c
+@@ -485,8 +485,10 @@ static int mmc_read_blocks(struct mmc *mmc, void *dst, lbaint_t start,
+ 	data.flags = MMC_DATA_READ;
+ 
+ 	bird_read_begin();
++	bird_cmd_trace(start, blkcnt, true);
+ 	if (mmc_send_cmd(mmc, &cmd, &data))
+ 		return 0;
++	bird_cmd_trace(start, blkcnt, false);
+ 
+ 	if (blkcnt > 1) {
+ 		if (mmc_send_stop_transmission(mmc, false)) {
+diff --git a/include/bird_stream.h b/include/bird_stream.h
+index 53338322..24e6e642 100644
+--- a/include/bird_stream.h
++++ b/include/bird_stream.h
+@@ -37,12 +37,14 @@ void bird_mmc_dma_progress(ulong buf, ulong done, ulong closed, ulong total);
+ void bird_stream_begin(ulong src, ulong dst, ulong cap);
+ void bird_stream_end(ulong size);
+ void bird_stream_abort(int err);
++void bird_cmd_trace(u64 lba, u32 blocks, bool begin);
+ void bird_stream_note(u64 v);	/* recovery trace */
+ struct mmc;
+ bool bird_mmc_dma_failed(struct mmc *mmc);
+ bool bird_stream_ready(ulong src, ulong dst, ulong *len);
+ int bird_stream_fdt(void *blob, int chosen);
+ #else
++static inline void bird_cmd_trace(u64 lba, u32 blocks, bool begin) {}
+ static inline void bird_mmc_dma_progress(ulong buf, ulong done, ulong closed, ulong total) {}
+ static inline void bird_stream_begin(ulong src, ulong dst, ulong cap) {}
+ static inline void bird_stream_end(ulong size) {}

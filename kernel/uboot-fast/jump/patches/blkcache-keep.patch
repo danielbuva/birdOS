@@ -1,0 +1,19 @@
+diff --git a/disk/part.c b/disk/part.c
+index be2b45d5..136fb55e 100644
+--- a/disk/part.c
++++ b/disk/part.c
+@@ -266,7 +266,13 @@ void part_init(struct blk_desc *desc)
+ 	const int n_ents = ll_entry_count(struct part_driver, part_driver);
+ 	struct part_driver *entry;
+ 
+-	blkcache_invalidate(desc->uclass_id, desc->devnum);
++	/*
++	 * birdOS: every file open lands here. Nothing has written to the card
++	 * or switched its hardware partition since the last one, so cached
++	 * sectors still hold. mmc_select_hwpart() invalidates on a switch.
++	 */
++	if (desc->part_type == PART_TYPE_UNKNOWN)
++		blkcache_invalidate(desc->uclass_id, desc->devnum);
+ 
+ 	if (desc->part_type != PART_TYPE_UNKNOWN) {
+ 		for (entry = drv; entry != drv + n_ents; entry++) {

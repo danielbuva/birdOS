@@ -31,10 +31,10 @@ index 4dd4a331..9adba34b 100644
  
 diff --git a/board/sunxi/bird-stream.c b/board/sunxi/bird-stream.c
 new file mode 100644
-index 00000000..959774bf
+index 00000000..27b72ad3
 --- /dev/null
 +++ b/board/sunxi/bird-stream.c
-@@ -0,0 +1,161 @@
+@@ -0,0 +1,187 @@
 +// SPDX-License-Identifier: GPL-2.0+
 +/*
 + * birdOS: overlap the LZ4 kernel decode with its card read. See
@@ -49,6 +49,9 @@ index 00000000..959774bf
 +#ifdef CONFIG_BIRD_STREAM_VERIFY
 +#include <u-boot/crc.h>
 +#endif
++#include <stdio.h>
++#include <status_led.h>
++#include <linux/delay.h>
 +
 +/*
 + * Pacing: the card delivers ~23.6 MB/s and LZ4 writes ~270 MB/s here.
@@ -81,18 +84,24 @@ index 00000000..959774bf
 +	return v;
 +}
 +
-+static void run(ulong avail, ulong budget_kb, int slot)
++/*
++ * Decode whole blocks from the first avail bytes. With left_kb, the bytes
++ * that still have to arrive in the open command, start a block only if it
++ * should finish before them. left_kb ~0 runs to the end.
++ */
++static void run(ulong avail, ulong left_kb, int slot)
 +{
-+	u64 t0 = counter();
-+	ulong cost = (st.block_max >> 10) * BIRD_DECODE_TICKS_PER_KB;
++	u64 t0 = counter(), now = t0;
++	u64 deadline = t0 + left_kb * BIRD_READ_TICKS_PER_KB;
 +
 +	while (!st_err && !st.done) {
 +		size_t in = st.in;
 +		size_t out = st.out;
 +		int ret;
 +
-+		if (budget_kb != ~0UL &&
-+		    budget_kb * BIRD_READ_TICKS_PER_KB <= cost)
++		if (left_kb != ~0UL && st.block_max &&
++		    now + (st.block_max >> 10) * BIRD_DECODE_TICKS_PER_KB >
++		    deadline)
 +			break;
 +		ret = ulz4_stream_step(&st, avail);
 +		if (ret < 0) {
@@ -103,12 +112,7 @@ index 00000000..959774bf
 +			break;	/* waiting for input */
 +		if (st.out != out)
 +			stats[slot]++;
-+		if (budget_kb != ~0UL) {
-+			ulong spent = (counter() - t0) /
-+				      BIRD_READ_TICKS_PER_KB;
-+
-+			budget_kb = spent >= budget_kb ? 0 : budget_kb - spent;
-+		}
++		now = counter();
 +	}
 +	stats[slot == BS_DMA_BLOCKS ? BS_DMA_TICKS : BS_END_TICKS] +=
 +		counter() - t0;
@@ -127,7 +131,11 @@ index 00000000..959774bf
 +	stats[BS_ACTIVE] = 1;
 +}
 +
-+void bird_mmc_dma_progress(ulong buf, ulong done, ulong total)
++/*
++ * done: bytes that may be read. closed: bytes the controller has finished,
++ * one descriptor more than done. Only total - closed is still to come.
++ */
++void bird_mmc_dma_progress(ulong buf, ulong done, ulong closed, ulong total)
 +{
 +	ulong end;
 +
@@ -140,7 +148,7 @@ index 00000000..959774bf
 +	if (end <= st_avail)
 +		return;
 +	st_avail = end;
-+	run(st_avail, (total - done) >> 10, BS_DMA_BLOCKS);
++	run(st_avail, (total - closed) >> 10, BS_DMA_BLOCKS);
 +}
 +
 +/* A failed transfer: drop the overlapped decode, booti decodes in full. */
@@ -195,6 +203,24 @@ index 00000000..959774bf
 +		cells[i] = cpu_to_fdt64(stats[i]);
 +	return fdt_setprop(blob, chosen, "bird,boot-stream", cells,
 +			   sizeof(cells));
++}
++
++/*
++ * bootcmd came back: there is no kernel to start. Nothing is written and
++ * nothing is tried again. Blink the power light so the stop is visible,
++ * until a key arrives on the serial console.
++ */
++void bird_boot_failed(void)
++{
++	bool on = false;
++
++	puts("birdOS: boot files could not be read\n");
++	while (!tstc()) {
++		status_led_set(0, on ? CONFIG_LED_STATUS_ON :
++				       CONFIG_LED_STATUS_OFF);
++		on = !on;
++		mdelay(250);
++	}
 +}
 diff --git a/boot/pxe_utils.c b/boot/pxe_utils.c
 index 4c61bc20..69f232eb 100644
@@ -259,42 +285,88 @@ index 6d0397d7..35483a3d 100644
  		if (ret)
  			return ret;
  		bird_tick(BIRD_T_DECOMP);
+diff --git a/common/main.c b/common/main.c
+index 41909250..c32d5432 100644
+--- a/common/main.c
++++ b/common/main.c
+@@ -8,6 +8,7 @@
+ 
+ #include <autoboot.h>
+ #include <bird_boot_ticks.h>
++#include <bird_stream.h>
+ #include <button.h>
+ #include <bootstage.h>
+ #include <bootstd.h>
+@@ -71,6 +72,7 @@ void main_loop(void)
+ 		cli_secure_boot_cmd(s);
+ 
+ 	autoboot_command(s);
++	bird_boot_failed();
+ 
+ 	/* if standard boot if enabled, assume that it will be able to boot */
+ 	if (IS_ENABLED(CONFIG_BOOTSTD_PROG)) {
 diff --git a/drivers/mmc/mmc.c b/drivers/mmc/mmc.c
-index 3297be85..5c74b751 100644
+index 3297be85..0bfb2cee 100644
 --- a/drivers/mmc/mmc.c
 +++ b/drivers/mmc/mmc.c
-@@ -16,6 +16,7 @@
+@@ -16,6 +16,11 @@
  #include <errno.h>
  #include <mmc.h>
  #include <bird_boot_ticks.h>
 +#include <bird_stream.h>
++
++#if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD)
++static bool bird_card_dead;
++#endif
  #include <part.h>
  #include <time.h>
  #include <linux/bitops.h>
-@@ -554,6 +555,21 @@ ulong mmc_bread(struct blk_desc *block_dev, lbaint_t start, lbaint_t blkcnt,
+@@ -523,6 +528,10 @@ ulong mmc_bread(struct blk_desc *block_dev, lbaint_t start, lbaint_t blkcnt,
+ 
+ 	if (blkcnt == 0)
+ 		return 0;
++#if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD)
++	if (bird_card_dead)
++		return 0;
++#endif
+ 
+ 	struct mmc *mmc = find_mmc_device(dev_num);
+ 	if (!mmc)
+@@ -554,6 +563,32 @@ ulong mmc_bread(struct blk_desc *block_dev, lbaint_t start, lbaint_t blkcnt,
  	do {
  		cur = (blocks_todo > b_max) ? b_max : blocks_todo;
  		if (mmc_read_blocks(mmc, dst, start, cur) != cur) {
 +#if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD)
 +			/*
-+			 * The first DMA failure turns DMA off, so this
++			 * The first failed read turns DMA off, so this
 +			 * restarts the card and repeats the read once.
++			 * A second failure ends all card reads: no caller
++			 * can add more waits.
 +			 */
 +			if (bird_mmc_dma_failed(mmc)) {
++				u32 cid[4];
++				u64 capacity = mmc->capacity;
++
++				memcpy(cid, mmc->cid, sizeof(cid));
 +				mmc->has_init = 0;
 +				mmc->init_in_progress = 0;
 +				err = mmc_init(mmc);
++				/* Never continue an old read on another card. */
++				if (!err && (memcmp(cid, mmc->cid, sizeof(cid)) ||
++					     capacity != mmc->capacity))
++					err = -ENOMEDIUM;
 +				bird_stream_note(0x100000000ULL | (u32)err);
 +				if (!err &&
 +				    !mmc_set_blocklen(mmc, mmc->read_bl_len))
 +					continue;
 +			}
++			bird_card_dead = true;
 +#endif
  			pr_debug("%s: Failed to read blocks\n", __func__);
  			return 0;
  		}
 diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
-index e28c81af..7b97570a 100644
+index e28c81af..96e7443c 100644
 --- a/drivers/mmc/sunxi_mmc.c
 +++ b/drivers/mmc/sunxi_mmc.c
 @@ -32,6 +32,7 @@
@@ -305,7 +377,7 @@ index e28c81af..7b97570a 100644
  #ifndef CCM_MMC_CTRL_MODE_SEL_NEW
  #define CCM_MMC_CTRL_MODE_SEL_NEW	0
  #endif
-@@ -262,6 +263,202 @@ static int sunxi_mmc_set_ios_common(struct sunxi_mmc_priv *priv,
+@@ -262,22 +263,248 @@ static int sunxi_mmc_set_ios_common(struct sunxi_mmc_priv *priv,
  	return 0;
  }
  
@@ -338,9 +410,34 @@ index e28c81af..7b97570a 100644
 +
 +static struct bird_idma_des bird_des[BIRD_IDMA_DES]
 +	__aligned(ARCH_DMA_MINALIGN);
-+/* Set by the first failed DMA read: the rest of this boot uses PIO. */
++/* Set by the first failed block read: the rest of this boot uses PIO. */
 +static bool bird_dma_off;
-+static bool bird_dma_failed;
++/* That read was stopped and may be repeated once. */
++static bool bird_stopped;
++static bool bird_recovered;
++/*
++ * All card work in proper ends within this time of its first command,
++ * whatever the card does. Each wait below has its own shorter limit; the
++ * budget stops them, and slow trickles, from adding up.
++ */
++#define BIRD_CARD_BUDGET_MS	10000
++static ulong bird_card_start;
++static bool bird_card_started;
++
++static bool bird_card_late(void)
++{
++	if (!bird_card_started) {
++		bird_card_started = true;
++		bird_card_start = get_timer(0);
++	}
++	return get_timer(bird_card_start) > BIRD_CARD_BUDGET_MS;
++}
++/*
++ * Longest wait without new data. Cards pause for about 250 ms at times.
++ * The limit restarts whenever data arrives, so a dead transfer ends long
++ * before the 16 s watchdog however large the read is.
++ */
++#define BIRD_STALL_MS		1500
 +
 +/*
 + * End an abandoned transfer the way the Linux driver does: a manual
@@ -372,9 +469,9 @@ index e28c81af..7b97570a 100644
 +}
 +
 +/*
-+ * True once, after the read that turned DMA off. The card may still be
-+ * sending and the host is half reset, so the caller runs the whole card
-+ * initialisation again before it repeats the read with PIO.
++ * True for the first failed block read of this boot only. The card may
++ * still be sending and the host is half reset, so the caller runs the
++ * whole card initialisation again before it repeats the read with PIO.
 + */
 +static void sunxi_mmc_reset(void *regs);
 +
@@ -382,9 +479,9 @@ index e28c81af..7b97570a 100644
 +{
 +	struct sunxi_mmc_priv *priv = dev_get_priv(mmc->dev);
 +
-+	if (!bird_dma_failed)
++	if (!bird_stopped || bird_recovered)
 +		return false;
-+	bird_dma_failed = false;
++	bird_recovered = true;
 +	priv->fatal_err = 0;
 +	/* Also restores the FIFO thresholds the error path may clear. */
 +	sunxi_mmc_reset(priv->reg);
@@ -419,7 +516,7 @@ index e28c81af..7b97570a 100644
 +	unsigned int closed = 0, i;
 +	u32 done_bit = data->blocks > 1 ? SUNXI_MMC_RINT_AUTO_COMMAND_DONE :
 +					  SUNXI_MMC_RINT_DATA_OVER;
-+	ulong seen = 0, timeout_msecs = max(2000UL, bytes >> 8);
++	ulong seen = 0;
 +	ulong start;
 +	u32 rint, idst;
 +	int ret = 0;
@@ -468,6 +565,7 @@ index e28c81af..7b97570a 100644
 +			if (readl(&bird_des[closed].config) & BIRD_DES0_OWN)
 +				break;
 +			closed++;
++			start = get_timer(0);
 +		}
 +		if (closed == n && (rint & done_bit))
 +			break;
@@ -477,7 +575,9 @@ index e28c81af..7b97570a 100644
 +
 +			invalidate_dcache_range(buf + seen, buf + now);
 +			seen = now;
-+			bird_mmc_dma_progress(buf, seen, bytes);
++			bird_mmc_dma_progress(buf, seen,
++					      min(closed * (ulong)BIRD_IDMA_LEN,
++						  bytes), bytes);
 +		}
 +#ifdef CONFIG_BIRD_DMA_FAULT
 +		/* Test only: abandon a large read with its transfer open. */
@@ -486,7 +586,7 @@ index e28c81af..7b97570a 100644
 +			break;
 +		}
 +#endif
-+		if (get_timer(start) > timeout_msecs) {
++		if (get_timer(start) > BIRD_STALL_MS || bird_card_late()) {
 +			ret = -ETIMEDOUT;
 +			break;
 +		}
@@ -495,12 +595,17 @@ index e28c81af..7b97570a 100644
 +	writel(idst, &priv->reg->idst);
 +	if (!ret && (idst & BIRD_IDST_ERRORS))
 +		ret = -EIO;
-+	invalidate_dcache_range(buf + seen, buf + bytes);
 +	writel(0, &priv->reg->dmac);
 +	setbits_le32(&priv->reg->gctrl, SUNXI_MMC_GCTRL_DMA_RESET);
++	start = get_timer(0);
++	while ((readl(&priv->reg->gctrl) & SUNXI_MMC_GCTRL_DMA_RESET) &&
++	       get_timer(start) < 10)
++		;
 +	clrbits_le32(&priv->reg->gctrl, SUNXI_MMC_GCTRL_DMA_ENABLE);
++	/* Only after the engine has stopped writing. */
++	invalidate_dcache_range(buf + seen, buf + bytes);
 +	if (!ret)
-+		bird_mmc_dma_progress(buf, bytes, bytes);
++		bird_mmc_dma_progress(buf, bytes, bytes, bytes);
 +	return ret;
 +}
 +#endif
@@ -508,22 +613,66 @@ index e28c81af..7b97570a 100644
  static int mmc_trans_data_by_cpu(struct sunxi_mmc_priv *priv, struct mmc *mmc,
  				 struct mmc_data *data)
  {
-@@ -401,8 +598,22 @@ static int sunxi_mmc_send_cmd_common(struct sunxi_mmc_priv *priv,
+ 	const int reading = !!(data->flags & MMC_DATA_READ);
+ 	const uint32_t status_bit = reading ? SUNXI_MMC_STATUS_FIFO_EMPTY :
+ 					      SUNXI_MMC_STATUS_FIFO_FULL;
+-	unsigned i;
++	unsigned i, last = 0;
+ 	unsigned *buff = (unsigned int *)(reading ? data->dest : data->src);
+ 	unsigned word_cnt = (data->blocksize * data->blocks) >> 2;
+-	unsigned timeout_msecs = word_cnt >> 6;
++	const unsigned int timeout_msecs = 2000;
+ 	uint32_t status;
+ 	unsigned long  start;
+ 
+-	if (timeout_msecs < 2000)
+-		timeout_msecs = 2000;
+-
+ 	/* Always read / write data through the CPU */
+ 	setbits_le32(&priv->reg->gctrl, SUNXI_MMC_GCTRL_ACCESS_BY_AHB);
+ 
+@@ -289,6 +516,15 @@ static int mmc_trans_data_by_cpu(struct sunxi_mmc_priv *priv, struct mmc *mmc,
+ 		while ((status = readl(&priv->reg->status)) & status_bit) {
+ 			if (get_timer(start) > timeout_msecs)
+ 				return -1;
++#if !defined(CONFIG_XPL_BUILD)
++			if (bird_card_late())
++				return -1;
++#endif
++		}
++		/* Without data, not in total: see BIRD_STALL_MS. */
++		if (!(i & 0x3fff) || i - last > 0x4000) {
++			last = i;
++			start = get_timer(0);
+ 		}
+ 
+ 		/*
+@@ -352,9 +588,14 @@ static int sunxi_mmc_send_cmd_common(struct sunxi_mmc_priv *priv,
+ 	int error = 0;
+ 	unsigned int status = 0;
+ 	unsigned int bytecnt = 0;
++	bool dma = false;
+ 
+ 	if (priv->fatal_err)
+ 		return -1;
++#if !defined(CONFIG_XPL_BUILD)
++	if (bird_card_late())
++		return -ETIMEDOUT;
++#endif
+ 	if (cmd->resp_type & MMC_RSP_BUSY)
+ 		debug("mmc cmd %d check rsp busy\n", cmd->cmdidx);
+ 	if (cmd->cmdidx == 12)
+@@ -401,8 +642,17 @@ static int sunxi_mmc_send_cmd_common(struct sunxi_mmc_priv *priv,
  
  		bytecnt = data->blocksize * data->blocks;
  		debug("trans data %d bytes\n", bytecnt);
 -		writel(cmdval | cmd->cmdidx, &priv->reg->cmd);
 -		ret = mmc_trans_data_by_cpu(priv, mmc, data);
 +#if !defined(CONFIG_XPL_BUILD)
-+		if (bird_dma_ok(data)) {
++		dma = bird_dma_ok(data);
++		if (dma) {
 +			ret = bird_trans_data_by_dma(priv, data,
 +						     cmdval | cmd->cmdidx);
-+			if (ret) {
-+				bird_dma_off = true;
-+				bird_dma_failed = true;
-+				bird_manual_stop(priv);
-+				bird_stream_abort(ret);
-+			}
 +		} else
 +#endif
 +		{
@@ -533,12 +682,28 @@ index e28c81af..7b97570a 100644
  		if (ret) {
  			error = readl(&priv->reg->rint) &
  				SUNXI_MMC_RINT_INTERRUPT_ERROR_BIT;
+@@ -455,6 +705,15 @@ static int sunxi_mmc_send_cmd_common(struct sunxi_mmc_priv *priv,
+ 		debug("mmc resp 0x%08x\n", cmd->response[0]);
+ 	}
+ out:
++#if !defined(CONFIG_XPL_BUILD)
++	/* Any failed block read, early or in its final checks. */
++	if (error < 0 && data && data->blocksize == 512) {
++		bird_dma_off = true;
++		bird_stopped = true;
++		bird_manual_stop(priv);
++		bird_stream_abort(error);
++	}
++#endif
+ 	if (error < 0) {
+ 		writel(SUNXI_MMC_GCTRL_RESET, &priv->reg->gctrl);
+ 		mmc_update_clk(priv);
 diff --git a/include/bird_stream.h b/include/bird_stream.h
 new file mode 100644
-index 00000000..1808d165
+index 00000000..53338322
 --- /dev/null
 +++ b/include/bird_stream.h
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,59 @@
 +/* SPDX-License-Identifier: GPL-2.0+ */
 +/*
 + * birdOS: decode the staged LZ4 kernel while the card is still reading it.
@@ -574,7 +739,7 @@ index 00000000..1808d165
 +int ulz4_stream_step(struct ulz4_stream *s, size_t avail);
 +
 +#if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD)
-+void bird_mmc_dma_progress(ulong buf, ulong done, ulong total);
++void bird_mmc_dma_progress(ulong buf, ulong done, ulong closed, ulong total);
 +void bird_stream_begin(ulong src, ulong dst, ulong cap);
 +void bird_stream_end(ulong size);
 +void bird_stream_abort(int err);
@@ -584,11 +749,17 @@ index 00000000..1808d165
 +bool bird_stream_ready(ulong src, ulong dst, ulong *len);
 +int bird_stream_fdt(void *blob, int chosen);
 +#else
-+static inline void bird_mmc_dma_progress(ulong buf, ulong done, ulong total) {}
++static inline void bird_mmc_dma_progress(ulong buf, ulong done, ulong closed, ulong total) {}
 +static inline void bird_stream_begin(ulong src, ulong dst, ulong cap) {}
 +static inline void bird_stream_end(ulong size) {}
 +static inline bool bird_stream_ready(ulong src, ulong dst, ulong *len) { return false; }
 +static inline int bird_stream_fdt(void *blob, int chosen) { return 0; }
++#endif
++
++#if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD)
++void bird_boot_failed(void);
++#else
++static inline void bird_boot_failed(void) {}
 +#endif
 +
 +#endif

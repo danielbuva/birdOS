@@ -1,8 +1,8 @@
 diff --git a/board/sunxi/bird-stream.c b/board/sunxi/bird-stream.c
-index 959774bf..d0c70bb2 100644
+index 27b72ad3..d0860ff0 100644
 --- a/board/sunxi/bird-stream.c
 +++ b/board/sunxi/bird-stream.c
-@@ -147,11 +147,19 @@ bool bird_stream_ready(ulong src, ulong dst, ulong *len)
+@@ -155,11 +155,19 @@ bool bird_stream_ready(ulong src, ulong dst, ulong *len)
  	return true;
  }
  
@@ -97,23 +97,23 @@ index 69f232eb..46293e67 100644
  	if (filesizep)
  		*filesizep = size;
 diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
-index 7b97570a..148f1dbf 100644
+index 96e7443c..3bf295ed 100644
 --- a/drivers/mmc/sunxi_mmc.c
 +++ b/drivers/mmc/sunxi_mmc.c
-@@ -296,6 +296,11 @@ static struct bird_idma_des bird_des[BIRD_IDMA_DES]
- static bool bird_dma_off;
- static bool bird_dma_failed;
+@@ -370,6 +370,11 @@ bool bird_mmc_dma_failed(struct mmc *mmc)
+ 	return true;
+ }
  
 +void bird_mmc_set_pio(bool pio)
 +{
 +	bird_dma_off = pio;
 +}
 +
- /*
-  * End an abandoned transfer the way the Linux driver does: a manual
-  * CMD12 marked as an abort, while the card clock still runs and before
+ static bool bird_dma_ok(struct mmc_data *data)
+ {
+ 	ulong buf = (ulong)data->dest;
 diff --git a/include/bird_stream.h b/include/bird_stream.h
-index 1808d165..cd86001c 100644
+index 53338322..fb77f468 100644
 --- a/include/bird_stream.h
 +++ b/include/bird_stream.h
 @@ -39,6 +39,12 @@ void bird_stream_end(ulong size);

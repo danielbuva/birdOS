@@ -1,0 +1,264 @@
+diff --git a/board/sunxi/bird-stream.c b/board/sunxi/bird-stream.c
+index 27b72ad3..f9c77344 100644
+--- a/board/sunxi/bird-stream.c
++++ b/board/sunxi/bird-stream.c
+@@ -14,6 +14,8 @@
+ #endif
+ #include <stdio.h>
+ #include <status_led.h>
++#include <command.h>
++#include <env.h>
+ #include <linux/delay.h>
+ 
+ /*
+@@ -121,6 +123,15 @@ void bird_stream_abort(int err)
+ 		st_err = err;
+ }
+ 
++/* mode, fault, first failed read, card given up, stop reached, notes */
++static u64 fail[10] __section(".data");
++
++void bird_boot_fault_tick(int i)
++{
++	if (!fail[1 + i])
++		fail[1 + i] = counter();
++}
++
+ void bird_stream_note(u64 v)
+ {
+ 	if (stats[BS_NOTES] < 4)
+@@ -162,6 +173,10 @@ int bird_stream_fdt(void *blob, int chosen)
+ 
+ 	if (!stats[BS_SIZE])
+ 		return 0;
++	for (i = 0; i < ARRAY_SIZE(fail); i++)
++		cells[i] = cpu_to_fdt64(fail[i]);
++	fdt_setprop(blob, chosen, "bird,boot-fail", cells,
++		    ARRAY_SIZE(fail) * sizeof(cells[0]));
+ 	for (i = 0; i < BS_COUNT; i++)
+ 		cells[i] = cpu_to_fdt64(stats[i]);
+ 	return fdt_setprop(blob, chosen, "bird,boot-stream", cells,
+@@ -177,6 +192,14 @@ void bird_boot_failed(void)
+ {
+ 	bool on = false;
+ 
++	/* Test only: note that the stop was reached, then boot normally. */
++	if (bird_fault > 0) {
++		fail[0] = bird_fault;
++		bird_boot_fault_tick(3);
++		memcpy(&fail[5], &stats[BS_NOTES], 5 * sizeof(u64));
++		bird_card_revive();
++		run_command(env_get("bootcmd"), 0);
++	}
+ 	puts("birdOS: boot files could not be read\n");
+ 	while (!tstc()) {
+ 		status_led_set(0, on ? CONFIG_LED_STATUS_ON :
+diff --git a/drivers/mmc/mmc.c b/drivers/mmc/mmc.c
+index 0bfb2cee..e995de44 100644
+--- a/drivers/mmc/mmc.c
++++ b/drivers/mmc/mmc.c
+@@ -570,6 +570,7 @@ ulong mmc_bread(struct blk_desc *block_dev, lbaint_t start, lbaint_t blkcnt,
+ 			 * A second failure ends all card reads: no caller
+ 			 * can add more waits.
+ 			 */
++			bird_boot_fault_tick(1);
+ 			if (bird_mmc_dma_failed(mmc)) {
+ 				u32 cid[4];
+ 				u64 capacity = mmc->capacity;
+@@ -578,6 +579,8 @@ ulong mmc_bread(struct blk_desc *block_dev, lbaint_t start, lbaint_t blkcnt,
+ 				mmc->has_init = 0;
+ 				mmc->init_in_progress = 0;
+ 				err = mmc_init(mmc);
++				if (bird_fault == 3)
++					cid[0] ^= 1;
+ 				/* Never continue an old read on another card. */
+ 				if (!err && (memcmp(cid, mmc->cid, sizeof(cid)) ||
+ 					     capacity != mmc->capacity))
+@@ -587,6 +590,7 @@ ulong mmc_bread(struct blk_desc *block_dev, lbaint_t start, lbaint_t blkcnt,
+ 				    !mmc_set_blocklen(mmc, mmc->read_bl_len))
+ 					continue;
+ 			}
++			bird_boot_fault_tick(2);
+ 			bird_card_dead = true;
+ #endif
+ 			pr_debug("%s: Failed to read blocks\n", __func__);
+@@ -3378,3 +3382,17 @@ __weak int mmc_get_env_dev(void)
+ 	return 0;
+ #endif
+ }
++
++#if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD)
++/* Test only: end the simulated fault and bring the card back. */
++void bird_card_revive(void)
++{
++	struct mmc *mmc = find_mmc_device(0);
++
++	bird_fault_clear(mmc);
++	bird_card_dead = false;
++	mmc->has_init = 0;
++	mmc->init_in_progress = 0;
++	mmc_init(mmc);
++}
++#endif
+diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
+index 96e7443c..8a38646c 100644
+--- a/drivers/mmc/sunxi_mmc.c
++++ b/drivers/mmc/sunxi_mmc.c
+@@ -14,6 +14,7 @@
+  */
+ 
+ #include <dm.h>
++#include <env.h>
+ #include <errno.h>
+ #include <log.h>
+ #include <malloc.h>
+@@ -306,6 +307,50 @@ static bool bird_recovered;
+ static ulong bird_card_start;
+ static bool bird_card_started;
+ 
++/*
++ * Test only, env bird_fault: 1 the card dies at 1 MiB of the kernel,
++ * 2 bulk data never arrives but commands work, 3 another card answers
++ * after the failure, 4 the controller reports an error after all data,
++ * 5 the first small read never delivers data. 1 to 3 and 5 last until
++ * bird_boot_failed() has been reached.
++ */
++static void sunxi_mmc_reset(void *regs);
++int bird_fault = -1;
++static bool bird_fault_on;
++
++static int bird_fault_mode(void)
++{
++	if (bird_fault < 0)
++		bird_fault = env_get_ulong("bird_fault", 10, 0);
++	return bird_fault;
++}
++
++static void bird_fault_gate(struct sunxi_mmc_priv *priv)
++{
++	writel(readl(&priv->reg->clkcr) & ~SUNXI_MMC_CLK_ENABLE,
++	       &priv->reg->clkcr);
++	mmc_update_clk(priv);
++}
++
++static void bird_fault_ungate(struct sunxi_mmc_priv *priv)
++{
++	writel(readl(&priv->reg->clkcr) | SUNXI_MMC_CLK_ENABLE,
++	       &priv->reg->clkcr);
++	mmc_update_clk(priv);
++}
++
++void bird_fault_clear(struct mmc *mmc)
++{
++	bird_fault = 0;
++	bird_fault_on = false;
++	bird_dma_off = false;
++	bird_stopped = false;
++	bird_recovered = false;
++	bird_card_started = false;
++	sunxi_mmc_reset(((struct sunxi_mmc_priv *)dev_get_priv(mmc->dev))->reg);
++	((struct sunxi_mmc_priv *)dev_get_priv(mmc->dev))->fatal_err = 0;
++}
++
+ static bool bird_card_late(void)
+ {
+ 	if (!bird_card_started) {
+@@ -355,8 +400,6 @@ static void bird_manual_stop(struct sunxi_mmc_priv *priv)
+  * still be sending and the host is half reset, so the caller runs the
+  * whole card initialisation again before it repeats the read with PIO.
+  */
+-static void sunxi_mmc_reset(void *regs);
+-
+ bool bird_mmc_dma_failed(struct mmc *mmc)
+ {
+ 	struct sunxi_mmc_priv *priv = dev_get_priv(mmc->dev);
+@@ -468,11 +511,24 @@ static int bird_trans_data_by_dma(struct sunxi_mmc_priv *priv,
+ 			break;
+ 		}
+ #endif
++		if (seen >= 0x100000 && !bird_fault_on && bird_fault_mode() &&
++		    bird_fault < 4) {
++			bird_fault_on = true;
++			bird_boot_fault_tick(0);
++			bird_fault_gate(priv);
++		}
+ 		if (get_timer(start) > BIRD_STALL_MS || bird_card_late()) {
+ 			ret = -ETIMEDOUT;
+ 			break;
+ 		}
+ 	}
++	if (bird_fault_on && bird_fault >= 2)
++		bird_fault_ungate(priv);
++	if (!ret && bytes > 0x100000 && bird_fault_mode() == 4) {
++		bird_fault = 0;
++		ret = -EIO;
++		bird_boot_fault_tick(0);
++	}
+ 	idst = readl(&priv->reg->idst);
+ 	writel(idst, &priv->reg->idst);
+ 	if (!ret && (idst & BIRD_IDST_ERRORS))
+@@ -490,6 +546,13 @@ static int bird_trans_data_by_dma(struct sunxi_mmc_priv *priv,
+ 		bird_mmc_dma_progress(buf, bytes, bytes, bytes);
+ 	return ret;
+ }
++#else
++#define bird_fault_on		false
++#define bird_fault		0
++#define bird_fault_mode()	0
++#define bird_fault_gate(p)	do { } while (0)
++#define bird_fault_ungate(p)	do { } while (0)
++#define bird_boot_fault_tick(i)	do { } while (0)
+ #endif
+ 
+ static int mmc_trans_data_by_cpu(struct sunxi_mmc_priv *priv, struct mmc *mmc,
+@@ -596,6 +659,9 @@ static int sunxi_mmc_send_cmd_common(struct sunxi_mmc_priv *priv,
+ 	if (bird_card_late())
+ 		return -ETIMEDOUT;
+ #endif
++	/* Dead card: no clock ever again, whatever set_ios switched on. */
++	if (bird_fault_on && bird_fault == 1)
++		bird_fault_gate(priv);
+ 	if (cmd->resp_type & MMC_RSP_BUSY)
+ 		debug("mmc cmd %d check rsp busy\n", cmd->cmdidx);
+ 	if (cmd->cmdidx == 12)
+@@ -650,8 +716,25 @@ static int sunxi_mmc_send_cmd_common(struct sunxi_mmc_priv *priv,
+ 		} else
+ #endif
+ 		{
++			bool stop = data->blocksize == 512 &&
++				((bird_fault_on && bird_fault == 2 &&
++				  data->blocks >= 8) ||
++				 bird_fault_mode() == 5);
++
++#if !defined(CONFIG_XPL_BUILD)
++			if (stop && !bird_fault_on) {
++				bird_fault_on = true;
++				bird_boot_fault_tick(0);
++			}
++#endif
+ 			writel(cmdval | cmd->cmdidx, &priv->reg->cmd);
++			if (stop)
++				bird_fault_gate(priv);
+ 			ret = mmc_trans_data_by_cpu(priv, mmc, data);
++			if (stop) {
++				bird_fault_ungate(priv);
++				ret = -1;
++			}
+ 		}
+ 		if (ret) {
+ 			error = readl(&priv->reg->rint) &
+diff --git a/include/bird_stream.h b/include/bird_stream.h
+index 53338322..d7d2208a 100644
+--- a/include/bird_stream.h
++++ b/include/bird_stream.h
+@@ -42,6 +42,10 @@ struct mmc;
+ bool bird_mmc_dma_failed(struct mmc *mmc);
+ bool bird_stream_ready(ulong src, ulong dst, ulong *len);
+ int bird_stream_fdt(void *blob, int chosen);
++extern int bird_fault;
++void bird_fault_clear(struct mmc *mmc);
++void bird_card_revive(void);
++void bird_boot_fault_tick(int i);
+ #else
+ static inline void bird_mmc_dma_progress(ulong buf, ulong done, ulong closed, ulong total) {}
+ static inline void bird_stream_begin(ulong src, ulong dst, ulong cap) {}
