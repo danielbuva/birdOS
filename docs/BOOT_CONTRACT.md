@@ -108,6 +108,21 @@ current frame) and add only a few KB. This is a packaging choice for the update 
 OS workstreams. The loader accepts any block size up to 4 MiB. Nobody
 should change it before the streaming loader is accepted on hardware.
 
+### P1b. A zstd kernel decoded while it is read (Proposed, Coordinate)
+
+The card bus is the bottleneck. With decoding overlapped, compressed
+size matters more than decode speed, as long as decoding keeps up with
+the 23.8 MB/s read. zstd -19 makes the kernel 7,931,849 bytes instead of
+10,209,151, which is about 96 ms less reading. Decoding it on B took 329
+ms at -O2 (CPU0 at 1008 MHz). That is about the same as the 333 ms the
+smaller file takes to read, so a streaming decoder should roughly keep
+pace. The estimate is about 340 ms for read plus decode, against 442 ms
+for the current streaming LZ4. It is not built or measured yet. It needs a
+streaming zstd path in U-Boot built at -O2 and a KERNEL format change,
+which belongs to the OS and update workstreams. Run without overlap, zstd
+is much slower than LZ4 (329 vs 65 ms of decoding), so it only makes sense
+together with a streaming loader.
+
 ### P2. Contiguous, aligned boot files (Proposed, Coordinate)
 
 The card bus limits reads to about 23.8 MB/s. Today U-Boot walks the FAT
@@ -173,7 +188,7 @@ and P4 (safe loader updates). It is not started.
 | Decision | Label | Notes |
 |---|---|---|
 | Adopt the experimental proper candidate on a card | Owner review | Needs a cold card-write gate and recovery on B |
-| LZ4 block size of the kernel frame | Coordinate | P1, after the streaming loader is accepted |
+| LZ4 block size or a zstd kernel | Coordinate | P1, P1b, after the streaming loader is accepted |
 | Contiguous boot files and a boot record | Coordinate, Owner review | P2, P3 |
 | Spare SPL copy at 256 KiB | Owner review | P4, H700 ROM behavior unverified |
 | Falcon mode | Owner review | P5 |
