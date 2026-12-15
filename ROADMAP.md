@@ -149,7 +149,7 @@ installs and distinguish planned options from published support.
 | State | What it is |
 | --- | --- |
 | Installed reference | C runs `v6.23-packs1` with the one-copy loader. A and B are recorded as `v6.23-full`. B carries an experimental inline loader. The promoted release is in [ACTIVE_PATH.md](ACTIVE_PATH.md). |
-| Integrated development build | The independent system in the [source handoff](docs/SOURCE_SYSTEM_HANDOFF.md). The retained images are older than the current source. A rebuild of everything together is in progress. Never installed. |
+| Integrated development build | The independent system, `239f7e24c6d0-multilib-a5c3eea0d1f6`. It passes host tests and virtual boots. Incremental, never installed or booted on a handheld. [State, limits and measurements](docs/SOURCE_SYSTEM_HANDOFF.md#state-on-15-december-2026). |
 | Experiments | The loader candidate in the [boot contract](docs/BOOT_CONTRACT.md#measured-on-b-not-installed-experimental) and single-core trials in the [runtime evidence](docs/BOOT_TO_GAME_HANDOFF.md). |
 
 Stage 1 is open. The system has one owner per resource in source, but no
@@ -164,11 +164,11 @@ except where the last column says otherwise.
 | # | Work | Why now | Next step | Needs |
 | --- | --- | --- | --- | --- |
 | 1 | **Save integrity** | [Mixed generations](docs/BOOT_TO_GAME_HANDOFF.md#mixed-save-generations) can still silently restore older progress. The [NGP and GBA flash losses](docs/DATA_V1.md#managed-core-ownership), nested managed saves and stale rewind records are fixed in source, not installed. | Finish a resume policy that survives interruption at every write, keeps every file and recovers the last complete pair. Test the fixed cores with real flash saves on C. | dani for the user-facing recovery policy |
-| 2 | **One integrated build** | The kernel, MPV and managed saves changed after the last complete images. | Rebuild both ABIs, roots and packs from one commit. Run the full host suite, guests and [signed update rehearsal](tools/system/README.md#source-update-and-reader-repair). | dani before any installed trial |
+| 2 | **Integrated build** | One current build exists and passes its guests. A one-frame game start is 51 ms slower than installed because of [eager symbol binding](docs/SOURCE_SYSTEM_HANDOFF.md#measured-on-c). | Apply partial RELRO if approved, then do one clean replay from empty volumes, repeat C's comparison and add a multilib update rehearsal. Test moving existing NGP and mGBA managed saves. | dani for partial RELRO and any installed trial |
 | 3 | **Loader** | The [packaged candidate](docs/BOOT_CONTRACT.md#measured-on-b-not-installed-experimental) cuts U-Boot entry to usable menu from 1299 to 839 ms on B with today's files, 739 ms with zstd. Its faults are bounded. Every run started from Linux, so a cold start is unproven. | One cold start on a unit with a recovery card: rails, card init, larger image. Then other units. The cause of rare slow card reads stays open. | dani to write a loader or change RAM training. Physical |
 | 4 | **Readiness by selected action** | The menu is usable at about 2.1 s and apps at 7.2 s from the counter. A game waits for services it may not use. | Trace one queued game through adoption, its real prerequisites and first frame. Then narrow one gate at a time, with cancellation and return. | Autonomous on C |
 | 5 | **Restore and core correctness** | Several cores report a successful load that lost state. Others fail only in one mode. | Fix by [evidence](docs/BOOT_TO_GAME_HANDOFF.md#other-replay-controls), starting with refused loads, Nestopia input and PUAE timeouts. Require progress the program itself produces. | Autonomous |
-| 6 | **Update and recovery** | Signed updates, repair and five restart points pass in guests with lab keys. | Keep source transitions current with item 2. Test real stops and full media. | dani for public trust, kernel-size limits, data migration and automatic rollback |
+| 6 | **Update and recovery** | Signed updates, repair and five restart points pass in guests with lab keys. | Add the multilib profile to the rehearsals. Test real stops and full media. | dani for public trust, kernel-size limits, data migration and automatic rollback |
 | 7 | **Independent construction** | The source build still imports compatibility binaries and closed components. | Retire or justify each [named import](docs/SOURCE_SYSTEM_HANDOFF.md#remaining-imports). | dani for licensing |
 | 8 | **Graphics and audio as one path** | The first game sound can stall about 640 ms. MPV waits without display feedback. A callback does not prove a frame or sample reached the user. | Identify each frame and sample through birdArch, then the kiosk. Split the first-sound stall. | Physical light and sound |
 | 9 | **Power** | Standby is fast in software. Deep sleep is unproven and C reset once for an unknown reason. | Simulate lifecycle and charge faults. Keep C's CPU mask fixed. | Natural 68% restart, real interrupts and any deep sleep trial are physical |
@@ -183,17 +183,20 @@ measurements are in the linked evidence. Reopen one only with a new reason.
 
 ## Decisions for dani
 
-1. **Loader on a card.** Whether to try the packaged candidate in a physical
+1. **Library binding.** Whether the independent system resolves library
+   functions on first use. Recommended: yes. Starts are about 42 ms faster, and
+   hardening matches the installed system instead of exceeding it.
+2. **Loader on a card.** Whether to try the packaged candidate in a physical
    session with a recovery card at hand.
-2. **RAM training.** Only read calibration trains today. Full training needs
+3. **RAM training.** Only read calibration trains today. Full training needs
    a new SPL and checks on every unit.
-3. **Save recovery policy.** What the user sees when the automatic state and
+4. **Save recovery policy.** What the user sees when the automatic state and
    battery save disagree.
-4. **X and Y.** Three components disagree on which raw key is X. One labelled
+5. **X and Y.** Three components disagree on which raw key is X. One labelled
    press on a device settles it. Favorites stay on Y.
-5. **Boot files and records.** Contiguous boot files, a versioned boot record
+6. **Boot files and records.** Contiguous boot files, a versioned boot record
    and SPL-to-Linux boot are [proposals](docs/BOOT_CONTRACT.md#open-decisions).
-6. **Going public.** Trust root and rotation, redistribution of cores and
+7. **Going public.** Trust root and rotation, redistribution of cores and
    firmware with mixed terms, and kernel room in the 128 MiB partition.
 
 ## Needs a person at the device

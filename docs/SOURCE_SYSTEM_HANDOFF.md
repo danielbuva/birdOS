@@ -11,17 +11,48 @@ the [recipes and contracts](../tools/system/README.md) and the
 ## State on 15 December 2026
 
 - **Source.** All components, both ABIs, the kernel, SPL, BL31, U-Boot,
-  early userspace and four system profiles build from declared inputs.
-- **Images.** The retained images below predate the current kernel
-  (`e3d5c1acd266`), the final MPV changes and the managed frontend (428f237).
-  Use them as history. Rebuild both ABIs, modules, roots and packs together,
-  repeat the clean build, then repeat the signed guest tests.
-- **Evidence.** Guests reach services, update, interrupt, revert and repair.
-  C has run single parts from RAM under its installed kernel. No independent
-  SYSTEM has booted on a handheld.
-- **Blocking an installed trial.** [Save integrity](BOOT_TO_GAME_HANDOFF.md#mixed-save-generations),
-  matched immutable roots, the kernel size window, signed trust and data
-  migration.
+  early userspace and five system profiles build from declared inputs.
+- **Integrated build.** `239f7e24c6d0-multilib-a5c3eea0d1f6`, profile
+  console-multilib, with all 38 cores and both ABIs. Images come from badc7e8;
+  239f7e2 adds only virtual boot test changes. Identity, hashes and limits are
+  in the ignored `kernel/work/integration/candidate`. It is incremental: the
+  base, providers, port libraries, native apps, reader and 36 cores were
+  reused. A clean replay at this revision has not been run.
+- **Tests.** Mac host suite at 239f7e2: 117 passed, 0 failed, 3 skipped. Two of
+  the skipped tests then passed with local tools. The configurator browser test
+  did not run. Linux CI at 9d26576: 114 passed, 6 skipped. Multilib and full
+  boot virtually at 512, 1024 and 2048 MiB with panel and HDMI device trees,
+  and native boots too. Signed and native updates, interruption, revert,
+  repair and reinstall passed. **Multilib has no update rehearsal.**
+- **Device.** Never installed or booted on a handheld. On C the SYSTEM mounts
+  from memory and all 38 cores load under the installed kernel.
+- **Left out on purpose.** The automatic save generation prototype (stash
+  `74dddfc31af9e0f143cfd276a543fca860383dad`), the [loader candidate](BOOT_CONTRACT.md#measured-on-b-not-installed-experimental)
+  and unfinished recovery and trust proposals.
+- **Blocking an installed trial.** [Mixed save generations](BOOT_TO_GAME_HANDOFF.md#mixed-save-generations),
+  moving existing NGP and mGBA managed saves to the namespace of the rebuilt
+  cores (untested), matched immutable roots, the kernel size window, signed
+  trust and data migration.
+
+### Measured on C
+
+Installed programs against the integrated ones, from memory on the installed
+kernel. CPU 480 MHz, null audio and video, n=8, medians. These are process
+workloads, not launches to light or sound. The last column is a separate
+experiment with partial RELRO.
+
+| Workload | Installed | Integrated | With partial RELRO |
+| --- | ---: | ---: | ---: |
+| GB, one frame (ms) | 235.0 | 285.6 | 243.7 |
+| GB, 600 frames (ms) | 1907.8 | 1848.9 | 1802.2 |
+| MPV, five frames (ms) | 627.6 | 583.1 | 522.1 |
+| MPV, peak RSS (KiB) | 42112 | 35684 | 35698 |
+
+**Known regression:** a one-frame start is 51 ms slower. Full RELRO resolves
+about 15,000 library symbols at every start, against about 2,500 on the
+installed system. Partial RELRO resolves them on first use and recovers 42 ms.
+It leaves the function pointer table writable, as on the installed system. It
+is recommended, not applied, and needs dani's decision and a base rebuild.
 
 ## Device references
 
@@ -107,8 +138,7 @@ tools/system/build.sh update-test
 ~~~
 
 For the host suite put `kernel/work/retroarch/lab/testenv/bin` first in PATH,
-unset WORK and run `./run-host-tests.sh`. The last full run passed 112 tests
-in 984 s. Assembly steps refuse to overwrite finished trees. Never deploy
+unset WORK and run `./run-host-tests.sh`. Assembly steps refuse to overwrite finished trees. Never deploy
 `images/rootfs.squashfs` or use a private test as production provenance.
 
 For a full replay use an unused volume pair and the same checked cache. Only
@@ -149,11 +179,11 @@ H700 clocks, so those need the device. Earlier pins are in Git.
 
 | Private assembly | Bytes | SHA-256 prefix | Retention |
 | --- | ---: | --- | --- |
-| console | 162824192 | 288b2749db76 | Common runtime and cores |
-| console-packs | 119697408 | 094034ec7af7 | Kept with 35 core packs and shared MPV |
-| console-full | 317382656 | 446a32f9a3d8 | Kept with optional providers |
-| console-native | 224731136 | 7d3aee14c881 | Native providers only |
-| console-multilib | 354983936 | ea3657a458c2 | Kept with both ABIs |
+| console | 162824192 | f598cd0dcd8e | Common runtime and cores |
+| console-packs | 119693312 | 2bc39bca2e56 | Kept with 35 core packs and shared MPV |
+| console-full | 317382656 | 4716b72f826d | Kept with optional providers |
+| console-native | 224731136 | 124516099165 | Native providers only |
+| console-multilib | 354983936 | a5c3eea0d1f6 | Kept with both ABIs |
 | native en/es/fr | 220532736 | 55a3fe71519d | Earlier offline composition test |
 | multilib en/es/fr | 350507008 | f55f69387765 | Earlier offline composition test |
 

@@ -57,7 +57,9 @@ Preserve core-owned files too. The independent build now patches both known
 losses (106c8d5). Beetle NGP keeps the larger page range, refuses short
 snapshots, replaces its file atomically and keeps damaged ones. mGBA keeps
 the selected flash bank when a state load replaces the backing. Both run
-their checks against the real core objects during the build. The installed
+their checks against the real core objects during the build. The
+rebuilt cores use a new managed-save namespace. Moving existing managed
+saves there is untested. The installed
 system still has the old cores, and no real save has been tested on a
 handheld. Unpatched, the pinned Beetle NGP
 [commits cartridge flash on unload](https://github.com/libretro/beetle-ngp-libretro/blob/139fe34c8dfc5585d6ee1793a7902bca79d544de/mednafen/ngp/rom.c#L78-L89).
