@@ -19,7 +19,8 @@ DETAIL = ['mmc_begin', 'mmc_end', 'decode_begin'] + [f'{k}{i}' for i in range(4)
           'r_cache', 'r_heap', 'r_dm', 'r_lmb', 'r_devices', 'r_serial', 'r_env', 'r_console']
 
 def cells(hexstr):
-    raw = bytes.fromhex(hexstr)
+    # Early runs used od without -v, which folds repeated zero lines.
+    raw = bytes.fromhex(hexstr.split('*')[0])
     return struct.unpack('>%dQ' % (len(raw) // 8), raw)
 
 def literal(v):

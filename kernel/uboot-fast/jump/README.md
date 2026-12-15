@@ -89,9 +89,16 @@ and module signing is off on this kernel.
   overlap; `stream-verify.patch` adds CRC32 of the staged frame and the
   decoded Image to `bird,boot-stream` for validation runs. After a failed
   DMA read the card is initialised again and the read repeated with PIO;
-  `stream-fault.patch` forces that path. Not yet proven on hardware.
-* `stream-zstd.patch` (with `cfg:CONFIG_ZSTD=y`, after `stream`): the same
-  overlap for a zstd kernel. Not yet measured.
+  `stream-fault.patch` forces that path. It recovered in 5 of 5 boots on B.
+  It needs a manual CMD12 before the controller reset. Two earlier
+  versions without it failed.
+* `stream-soak.patch`: diagnostic. Rereads the kernel with DMA and with
+  PIO, and copies it in RAM without the card, comparing CRCs, so a wrong
+  transfer is told apart from a RAM fault. Result in `bird,boot-soak`.
+* `stream-zstd.patch` (with `cfg:CONFIG_ZSTD=y` and
+  `cfg:CONFIG_ZSTD_LIB_MINIFY=n`, after `stream`): the same overlap for a
+  zstd kernel. Its first timings are withdrawn: they included a copy back
+  to 0x44000000 and a high Linux entry that the LZ4 arm did not have.
 * `raw-kernel.patch`: experiment only. Reads the kernel from one known
   extent given by `env:bird_raw_lba` and `env:bird_raw_size`, so a kernel
   format can be tested without changing BIRD.

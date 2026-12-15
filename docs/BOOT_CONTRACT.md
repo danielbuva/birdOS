@@ -31,6 +31,10 @@ page in the same commit as any change to a contract it describes.
   at **48 KiB on the card** (byte 49,152, LBA 96). The four images
   below occupy card bytes [8192, 420169). Reserve the whole loader
   area even where no image bytes are present.
+* **The raw prefix is immutable.** Updates, installers and the running OS
+  do not write it. A second SPL at 256 KiB would land inside today's
+  image. KNULLI uses a different layout, so it is no proof that the H700
+  ROM falls back to that offset.
 * The first partition is BIRD (FAT32, 512-byte sectors, 1 KiB clusters).
   U-Boot reads `/extlinux/extlinux.conf` from it, then the kernel,
   initramfs and DTB that the selector names, in that order.
@@ -68,8 +72,46 @@ page in the same commit as any change to a contract it describes.
 | 4fa00000, 4fc00000–4ff00000 | DTB plus 0x3000 bytes, script, PXE file, overlay, ramdisk |
 | top 96 MiB of RAM | U-Boot relocation, malloc, stack, tables |
 
-RAM size is detected at boot by SPL and must stay that way, because
-units differ.
+### RAM geometry and RAM timing (Verified, Owner review)
+
+These are two different facts and must never share a cache entry.
+
+* **Geometry** is ranks, bus width, columns and rows. SPL detects it live
+  on every boot because units differ. Keep that. The optional, uninstalled
+  `BIRDDRAM` record caches geometry only, bound to the SoC ID.
+* **Timing** is the electrical delay of each data lane. It depends on the
+  unit. birdOS stores no timing and must not start to without per-unit
+  training and a check on every cache hit.
+
+The live SPL trains less than its name suggests. `TPR10 = 0x402f6633`
+enables read calibration, and it leaves write leveling, read training and
+write training off. The per-lane delays are build-time presets (`TPR11`,
+`TPR12`, `ODT_EN`). On B the installed SPL contains these values and the
+live PHY registers hold exactly the presets on all lanes
+(`kernel/uboot-fast/check/dram-training.py`). This is the inherited
+H700 default. [BaseOS #48](https://github.com/pvaibhav/BaseOS/pull/48)
+fixed silent corruption on some RG35XX Plus units that came from relying
+on presets. No such fault has been seen on an RG34XX-SP. Enabling the
+missing training steps needs a new SPL, so it is dani's decision.
+
+### Power rails across boot (Verified on B)
+
+| Rail | SPL sets | U-Boot device tree | Linux device tree | Linux live |
+|---|---:|---:|---:|---:|
+| vdd-dram (dcdc3) | 1.10 V | 1.10 V | 1.10 V | 1.10 V |
+| vdd-gpu-sys (dcdc2) | 0.94 V | 0.94 V | 0.90–0.96 V | 0.90 V |
+| vdd-cpu (dcdc1) | not set | 0.90–1.16 V | 0.90–1.16 V | follows CPU speed |
+
+RAM is initialized with vdd-gpu-sys at 0.94 V and Linux then runs it at
+0.90 V. That happens with every loader. The GPU's 648 MHz step would ask
+for 0.96 V, but the OS caps the GPU at 600 MHz on B.
+
+**Gate for any cache or rail change:** compare the full training record
+and both later device trees, then pass sustained memory, GPU and card
+load with data checks (`kernel/uboot-fast/check/load.sh`). Before a
+transfer error is blamed on DMA, repeat the card hashes and check RAM
+copies on their own (`stream-soak.patch` in the loader, `integrity.c` in
+Linux).
 
 ### Boot report ABI (Verified)
 
@@ -93,15 +135,26 @@ Alternating runs, n=6 each, median ms:
 The candidate combines caches during early setup, a silent U-Boot
 console, a reordered cache cleanup before the jump, and DMA card reads
 with LZ4 decoding that overlaps the kernel read. It also leaves the PMIC
-rails alone, because Linux sets them up itself; rail states in Linux were
-identical. The decoded kernel matched bit for bit. Two of 13 boots of
-earlier versions hung before the kernel read and one read the card about
-3× slower. The current version has not hung or slowed down in 18 boots;
-the cause of the early hangs is still open. A failed DMA read does not
-recover yet. None of
-this changes the files on BIRD, the selector or the memory map, except
-that early setup puts temporary page tables at 0x48000000. They are
-gone before relocation.
+rails as SPL set them, because Linux sets them itself; rail states in
+Linux were identical. The decoded kernel matched bit for bit. The cache
+and rail parts stay unaccepted until the gate above passes.
+
+* Trimming U-Boot's own device tree from 36 to 12 KB saves about 20 ms
+  more. It is not part of the table. Linux gets its own device tree, which
+  does not change.
+* If a DMA read fails, the loader stops the transfer, restarts the card
+  and repeats the read without DMA. Forced failures recovered in 5 of 5
+  boots and added about 180 ms.
+* Two of 13 boots of earlier versions hung before the kernel read. The
+  cause is open.
+* Two candidate boots read the card about 3× slower. Card setup took its
+  normal time and the delay came in bursts (246 ms for the first 10 KB,
+  while a later file could be at full speed), which looks like the card
+  stalling. No control boot has shown it yet, so it is not closed.
+
+None of this changes the files on BIRD, the selector or the memory map,
+except that early setup puts temporary page tables at 0x48000000. They
+are gone before relocation.
 
 ## Proposals for build, install and update time
 
@@ -117,20 +170,15 @@ current frame) and add only a few KB. This is a packaging choice for the update 
 OS workstreams. The loader accepts any block size up to 4 MiB. Nobody
 should change it before the streaming loader is accepted on hardware.
 
-### P1b. A zstd kernel decoded while it is read (Proposed, Coordinate)
+### P1b. A zstd kernel decoded while it is read (Experimental, no valid comparison yet)
 
-The card bus is the bottleneck. With decoding overlapped, compressed
-size matters more than decode speed, as long as decoding keeps up with
-the 23.8 MB/s read. zstd -19 makes the kernel 7,931,849 bytes instead of
-10,209,151, which is about 96 ms less reading. Decoding it on B took 329
-ms at -O2 (CPU0 at 1008 MHz). That is about the same as the 333 ms the
-smaller file takes to read, so a streaming decoder should roughly keep
-pace. The estimate is about 340 ms for read plus decode, against 442 ms
-for the current streaming LZ4. It is not built or measured yet. It needs a
-streaming zstd path in U-Boot built at -O2 and a KERNEL format change,
-which belongs to the OS and update workstreams. Run without overlap, zstd
-is much slower than LZ4 (329 vs 65 ms of decoding), so it only makes sense
-together with a streaming loader.
+zstd -19 saves 2.3 MB, about 96 ms of reading. The first zstd and LZ4
+totals are withdrawn. 0104 selects direct placement only for LZ4, so the
+zstd builds copied the decoded Image back to 0x44000000 after the
+decompression tick and entered Linux there, while LZ4 entered at
+0x40200000 without a copy. A comparison counts only when the final Linux
+address, copy count, reservation and decoded bytes match in both the clean
+and the retry path (`stream-place.patch` records them). Keep LZ4 until then.
 
 ### P2. Contiguous, aligned boot files (Proposed, Coordinate)
 
@@ -140,8 +188,7 @@ chain in 1 KiB clusters and alternates file reads with FAT-table reads
 and the DTB as contiguous runs aligned to the card's erase or allocation
 unit, the loader could read each file with one or two large DMA
 transfers. The FAT filesystem would stay valid for every other reader.
-Expected gain: small (FAT and command overhead, roughly 5 to 10 ms),
-still to be measured. Needs: an installer that preallocates contiguous
+Measured gain on B: 7 ms (442.6 to 435.2 ms for the kernel, n=3 and 4). Needs: an installer that preallocates contiguous
 files, plus a check in the verifier.
 
 ### P3. A versioned boot record (Proposed, Owner review)
@@ -158,33 +205,21 @@ names still matches the FAT entry. Otherwise it would follow today's
 extlinux path. The signed manifest would stay authoritative. The record
 would only be a cache that update preparation computes.
 
-### P4. Loader updates without reflashing (Proposed, Owner review)
+### P4. Loader changes (Owner review)
 
-Today a loader change means rewriting raw sectors in place
-(`firmware/bird-uboot-flash.sh` saves the old 1 MiB area first). An
-interrupted write can leave a card that needs a host to repair it. Two
-options keep users from ever reflashing:
+The raw prefix is immutable, so ordinary updates must work with the loader
+that is already on the card. Kernel format, size and placement changes
+have to stay inside the limits of every loader still in use. A spare SPL
+at 256 KiB is not available: it overlaps the current image, and fallback
+on the H700 ROM is unproven. If a loader ever has to change, that is a
+separate, deliberate operation with its own recovery path.
 
-* A second SPL copy. Allwinner ARM64 boot ROMs also look for an eGON
-  header at a high offset when the copy at 8 KiB is missing or fails its
-  checksum. For the H616 family that offset is 256 KiB, not the 128 KiB
-  used on older SoCs. U-Boot already handles both when SPL reports that it
-  booted from the high copy (`arch/arm/mach-sunxi/board.c`,
-  `SUNXI_BOOTED_FROM_MMC0_HIGH`). Nobody has checked this on the H700 ROM
-  yet, and checking it needs a card write. If it holds, an update can
-  write the inactive copy, verify it, and switch only by invalidating the
-  old one. The current FIT overlaps both the proposed 256 KiB SPL
-  and its [expected high FIT location](https://github.com/u-boot/u-boot/blob/127a42c7257a6ffbbd1575ed1cbaa8f5408a44b3/arch/arm/mach-sunxi/board.c#L343-L370)
-  at 296 KiB for a 40 KiB SPL. Prove both complete layouts disjoint
-  before considering any write. SPL's sector calculation cannot
-  establish ROM fallback behavior.
-* Keeping SPL and BL31 fixed and replacing only the FIT. This would need
-  SPL to choose between two FIT copies, which is new SPL code.
-
-Either way the update workstream should reserve the 8 KiB–16 MiB area for
-the loader and never put filesystem data there. Loader images should
-carry a version and the OS should report the running loader's prefix
-hash. Both already exist as release bindings.
+U-Boot's [expected high FIT location](https://github.com/u-boot/u-boot/blob/127a42c7257a6ffbbd1575ed1cbaa8f5408a44b3/arch/arm/mach-sunxi/board.c#L343-L370)
+at 296 KiB for a 40 KiB SPL overlaps the current FIT too. SPL's sector
+calculation cannot establish ROM fallback behavior. The update workstream
+should reserve 8 KiB–16 MiB for the loader and never put filesystem data
+there. Loader images should carry a version, and the OS should report the
+running loader's prefix hash. Both already exist as release bindings.
 
 ### P5. Direct SPL-to-Linux boot (Proposed, Owner review)
 
@@ -192,8 +227,7 @@ Falcon mode would skip U-Boot proper entirely. SPL would load a prepared
 kernel, DTB and initramfs at fixed offsets. That would remove most of
 proper's remaining 400+ ms of non-read work, but it moves selection,
 fallback and the boot report into SPL, and it requires card writes and
-a physical recovery path to test. It fits well with P3 (prepared offsets)
-and P4 (safe loader updates). It is not started.
+a physical recovery path to test. It fits well with P3 (prepared offsets). It is not started.
 
 The [pinned SPL configuration](../kernel/uboot-fast/base.config) selects
 tiny FIT, which [excludes the generic SPL_ATF path](https://github.com/u-boot/u-boot/blob/127a42c7257a6ffbbd1575ed1cbaa8f5408a44b3/common/spl/Kconfig#L1628-L1636).
@@ -207,7 +241,7 @@ replace that contract as well as pass Linux its final DTB in x0.
 | Decision | Label | Notes |
 |---|---|---|
 | Adopt the experimental proper candidate on a card | Owner review | Needs a cold card-write gate and recovery on B |
-| LZ4 block size or a zstd kernel | Coordinate | P1, P1b, after the streaming loader is accepted |
+| LZ4 block size | Coordinate | P1, after the streaming loader is accepted |
+| Full per-unit RAM timing training | Owner review | Needs a new SPL. Today only read calibration runs live |
 | Contiguous boot files and a boot record | Coordinate, Owner review | P2, P3 |
-| Spare SPL copy at 256 KiB | Owner review | P4, H700 ROM behavior unverified |
 | Falcon mode | Owner review | P5 |
