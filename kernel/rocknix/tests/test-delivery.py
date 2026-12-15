@@ -216,6 +216,33 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.assertFalse(rejected.exists())
         self.assertEqual(u.current(self.flash, self.data), self.base)
 
+        # A saved plan alone cannot identify a previously installed target.
+        # Recover this exact signed split set after its predecessor is gone.
+        plan["options"] = options
+        request.write_bytes(u.encode(plan))
+        self.repo.asset = asset
+        self.repo.publish(6)
+        pair = (self.flash, self.data)
+        args = (*pair, self.out, self.pub)
+        u.main(["install", *map(str, (*args, *flags))])
+        installed = u.current(*pair)
+        self.assertEqual(installed["options"], options)
+        u.main(["accept", *map(str, args), "--loader", trial])
+        self.assertFalse(any(path.exists() for path in u.paths(*pair, self.base["release"])))
+        receipt = self.data.parent/"receipt"
+        receipt.mkdir()
+        for name in ("update.json", "update.sig"):
+            shutil.copyfile(self.out/name, receipt/name)
+        _, runtime = u.paths(*pair, installed["release"])
+        (runtime/"packs/core-gambatte.birdpack").write_bytes(b"damaged")
+        (self.flash/u.SELECTOR).unlink()
+        recovered = self.data.parent/"recovered"
+        self.cli(*cmd, recovered, self.url, *flags, "--receipt", receipt)
+        self.assertFalse((self.flash/u.SELECTOR).exists())
+        u.main(["restore", *map(str, (*pair, recovered, self.pub)), "--release",
+                installed["release"], "--loader", trial])
+        self.assertEqual(u.current(*pair), installed)
+
     def test_atomic_pack_and_identical_retry(self):
         new = self.data.parent/"rebuilt"
         new.mkdir()
