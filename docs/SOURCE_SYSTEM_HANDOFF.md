@@ -145,22 +145,30 @@ reassemble the native image. Both provider build trees are present.
   CONFIG_KEYBOARD_ADC are gone. Rebuild the modules metadata, SYSTEM
   and manifest together. The v1 paths are stable. Keep the generated
   launcher contract current before building the kernel and frontends.
+  The [USB cable detector](../tools/system/README.md#usb-host-power)
+  replaces vendor patch 0151. Two new builds matched across all 114
+  Linux files. LZ4 is `52b78b673002` (8,533,358 bytes, +206).
+  Only Image, Image.lz4, System.map and the vendor patch list changed.
+  PHY object text grew by 696 bytes. Image length and linked kernel
+  boundaries stayed fixed. No measured boot delta.
   These tests have no PMIC. The installed kernel remains the control.
   The latest apps tree was updated incrementally. Reproduce the entire
   final graph twice before claiming deterministic images.
 - Board hook → SquashFS SYSTEM, separate blank 256 MiB ext4 STORAGE
   seed from 13 defaults, existing user DATA outside both. Keep /storage
-  and its settings on updates. The seed used 21,872,640 bytes. Private
+  and its settings on updates. The seed used 22,003,712 bytes
+  (`6d3953bc2eec`). Private
   SYSTEM sizes exclude the seed and detached packs.
 
 | Private assembly | Bytes | SHA-256 prefix | Retention |
 | --- | ---: | --- | --- |
-| console-packs | 120877056 | 031f7dcfbb3e | Kept with 35 core packs and shared MPV |
-| console-full | 317362176 | 4e1371b7204a | Kept with optional providers |
-| console-native | 224980992 | 888ab14116b9 | Reassemble from the retained native providers |
-| native en/es/fr | 220532736 | 55a3fe71519d | Private offline composition test |
-| console-multilib | 354955264 | d4ba88761bf4 | Verified, SDK and payload retained for reassembly |
-| multilib en/es/fr | 350507008 | f55f69387765 | Private offline composition test |
+| console | 162824192 | 39dfe3a83190 | Common runtime and cores |
+| console-packs | 119697408 | 094034ec7af7 | Kept with 35 core packs and shared MPV |
+| console-full | 317382656 | 3cc33aba8eca | Kept with optional providers |
+| console-native | 224731136 | 7b2f415576f7 | All 10612 regular files match full |
+| console-multilib | 354983936 | a6456e6cc8f4 | Kept with both ABIs |
+| native en/es/fr | 220532736 | 55a3fe71519d | Earlier offline composition test |
+| multilib en/es/fr | 350507008 | f55f69387765 | Earlier offline composition test |
 
 - Source systemd, udev, D-Bus, Mesa Panfrost/KMSRO, seatd, wlroots,
   ALSA, PipeWire, WirePlumber, BlueZ, IWD, NetworkManager and OpenSSH.

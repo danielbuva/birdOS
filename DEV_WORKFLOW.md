@@ -234,6 +234,10 @@ On this kernel the battery current ADC has an unknown offset. Keep the raw
 reading for diagnostics only. Compare capacity and voltage across time in
 the same power state. A `Charging` label can accompany falling capacity.
 In particular, inspect the USB input limit after a reboot or limiter restart.
+The board tree disables the cell thermistor. SoC temperatures and a
+`Good` supply report do not measure cell temperature. Check peripheral
+mode and the USB0 regulator state separately from input. Do not toggle
+host power to diagnose charging. See [USB host power](tools/system/README.md#usb-host-power).
 
 On C, 22 one-point drops over 35,088 seconds all showed `Charging`.
 The input limit was 100 mA at inspection. A powered data connection is

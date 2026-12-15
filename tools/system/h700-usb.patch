@@ -1,0 +1,116 @@
+Based on ROCKNIX 0151-phy-fix-OTG-host-mode.patch by Philippe Simons,
+914fa33237bafdea2281e410b0cd363a3b49e781, on the pinned Linux tree.
+Keep one role owner, validate external power and balance the regulator.
+--- a/drivers/phy/allwinner/phy-sun4i-usb.c
++++ b/drivers/phy/allwinner/phy-sun4i-usb.c
+@@ -367,0 +368,15 @@
++/* On the H700, MUSB and EHCI/OHCI share PHY0. Only its cable
++ * detector may enable VBUS. Release it on errors, exit and removal. */
++static int sun4i_usb_phy0_drive_off(struct sun4i_usb_phy *phy)
++{
++	int ret;
++
++	if (!phy->regulator_on)
++		return 0;
++
++	ret = regulator_disable(phy->vbus);
++	if (!ret)
++		phy->regulator_on = false;
++	return ret;
++}
++
+@@ -371,0 +387,7 @@
++
++	if (phy->index == 0 && data->cfg->phy0_dual_route) {
++		int ret = sun4i_usb_phy0_drive_off(phy);
++
++		if (ret)
++			return ret;
++	}
+@@ -430,0 +453,2 @@
++		if (data->cfg->phy0_dual_route)
++			return r;
+@@ -466,0 +491,3 @@
++	if (!phy->index && data->cfg->phy0_dual_route)
++		return 0;
++
+@@ -493,0 +521,3 @@
++
++	if (!phy->index && data->cfg->phy0_dual_route)
++		return 0;
+@@ -537,0 +568,4 @@
++	/* The cable decides which of the two controllers owns PHY0. */
++	if (data->cfg->phy0_dual_route)
++		return 0;
++
+@@ -581,0 +616,42 @@
++/* The AXP717's PRESENT reports a qualified supply. An unqualified
++ * voltage can still be on the wire. Require both a low reading and
++ * a fresh host ID before enabling. Never infer permission to drive
++ * from a falling VBUS edge alone, including after our own cutoff.
++ */
++static int sun4i_usb_phy0_drive(struct sun4i_usb_phy_data *data,
++				int id, int vbus)
++{
++	struct sun4i_usb_phy *phy = &data->phys[0];
++	union power_supply_propval uv;
++	int ret;
++
++	if (id || vbus) {
++		ret = sun4i_usb_phy0_drive_off(phy);
++		if (ret)
++			return ret;
++		if ((id != 0 && id != 1) || (vbus != 0 && vbus != 1))
++			return -EIO;
++		return 0;
++	}
++
++	if (phy->regulator_on || data->id_det == 0 || !phy->vbus)
++		return 0;
++
++	if (!data->vbus_power_supply)
++		return -ENODEV;
++	ret = power_supply_get_property(data->vbus_power_supply,
++					POWER_SUPPLY_PROP_VOLTAGE_NOW, &uv);
++	if (ret)
++		return ret;
++
++	if (uv.intval < 0 || uv.intval >= 800000 ||
++	    sun4i_usb_phy0_get_vbus_det(data) != 0 ||
++	    sun4i_usb_phy0_get_id_det(data) != 0)
++		return -EAGAIN;
++
++	ret = regulator_enable(phy->vbus);
++	if (!ret)
++		phy->regulator_on = true;
++	return ret;
++}
++
+@@ -604,0 +681,12 @@
++	if (data->cfg->phy0_dual_route) {
++		int ret = sun4i_usb_phy0_drive(data, id_det, vbus_det);
++
++		if (ret) {
++			mutex_unlock(&phy0->mutex);
++			if (ret != -EAGAIN)
++				dev_err_ratelimited(&phy0->dev, "VBUS transition: %d\n", ret);
++			queue_delayed_work(system_percpu_wq, &data->detect, POLL_TIME);
++			return;
++		}
++	}
++
+@@ -620,0 +709,3 @@
++		sun4i_usb_phy_passby(phy, !id_det);
++		if (data->cfg->phy0_dual_route)
++			sun4i_usb_phy0_reroute(data, id_det);
+@@ -644,7 +734,0 @@
+-
+-		/* Enable PHY0 passby for host mode only. */
+-		sun4i_usb_phy_passby(phy, !id_det);
+-
+-		/* Re-route PHY0 if necessary */
+-		if (data->cfg->phy0_dual_route)
+-			sun4i_usb_phy0_reroute(data, id_det);
+@@ -710,0 +795,2 @@
++	if (data->cfg->phy0_dual_route && sun4i_usb_phy0_drive_off(&data->phys[0]))
++		dev_err(dev, "failed to release PHY0 VBUS\n");

@@ -152,6 +152,29 @@ The DT, protection thresholds, charging current, voltage and fuel gauge
 calibration are unchanged. Reconcile these fixes at the next Linux update.
 Host tests model the registers. Do not induce a hardware fault to test them.
 
+### USB host power
+
+The two host controllers and MUSB share PHY0. ROCKNIX 0151 moved
+VBUS control from individual power requests to cable routing. It
+could enable an already powered port during a host ID change and
+record a regulator vote even when enable failed. The independent
+Linux recipe applies [our revision](h700-usb.patch) directly to the
+pinned [Allwinner PHY](https://github.com/torvalds/linux/blob/v7.0/drivers/phy/allwinner/phy-sun4i-usb.c).
+The detector owns the vote and the mux under the PHY lock. Notify
+extcon after unlocking. Count only [successful regulator calls](https://docs.kernel.org/power/regulator/consumer.html)
+and release on external power, peripheral ID, uncertain input or exit.
+
+Require a new host ID, two negative supply checks, low VBUS and an
+ID recheck before sourcing. The [AXP717](https://dl.100ask.net/Hardware/MPU/R818-DshanPI-ROSx/AXP717_Datasheet_V1.0_en.pdf#page=20)
+can report no qualified input with voltage still on the wire. Use
+less than [0.8 V](https://www.usb.org/sites/default/files/documents/usb-port_controller_specification_rev2.0_v1.0_0.pdf#page=75)
+as a conservative additional check. Retry ambiguous reads and errors.
+A falling voltage alone cannot rearm host power after cutoff.
+Host tests exercise the actual decisions with substituted I/O. Check
+accessory power, externally powered hubs, role changes and return to
+charging on physical hardware before promotion. On C during SSH the
+reference driver already reported peripheral mode with no VBUS vote.
+
 ### H700 gamepad
 
 The original [GPL driver](https://github.com/ROCKNIX/rocknix-joypad/tree/7647fdb0fc89cd69b284903bf7707e861df5dc7e)
@@ -517,9 +540,10 @@ the common archives. PPSSPP was the sole difference among 228 common
 regular files. Its binary embedded 347 build paths. Buildroot ignored
 the environment CFLAGS. Set the file prefix map in PPSSPP's own build
 and check the generated compiler rule. All 228 files then matched the
-full stage and every one of the 10614 installed native regular files
-matched full. Full held 94 more regular files. SYSTEM was 317362176 →
-224980992 bytes, or 220532736 with en/es/fr. No whole-device launch,
+full stage. At 87ec7ee the native SYSTEM was 224980992 bytes, or
+220532736 with en/es/fr. In the [current assemblies](../../docs/SOURCE_SYSTEM_HANDOFF.md#current-source-assemblies)
+all 10612 native regular files still match full. Full holds 98 more
+regular files. SYSTEM is 317382656 → 224731136 bytes. No whole-device launch,
 memory or battery result follows.
 
 On disposable extractions exercise the image's userconfig-setup with

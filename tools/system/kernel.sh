@@ -20,23 +20,27 @@ tar xf /inputs/patches.tgz --strip-components=3 -C vendor --wildcards \
 for file in vendor/packages/linux/patches/{mainline,7.0}/*.patch vendor/devices/H700/patches/linux/*.patch; do
     # Native descriptors, input-core polling and PWM. BTN_MODE is a
     # dedicated GPIO here, so there is no ADC keyboard to redirect.
+    # Keep dual routing with the checked H700 power transitions below.
     case "$file" in
         */mainline/0001-gpiolib-of-revert-api-changes-needed-for-joypad-driv.patch|\
         */mainline/0002-input-add-input-polldev-driver.patch|\
         */mainline/0003-pwm-add-pwm_set_period.patch|\
-        */mainline/0004-input-adc-keys-redirect-keycode-316-to-rocknix-joypa.patch) continue ;;
+        */mainline/0004-input-adc-keys-redirect-keycode-316-to-rocknix-joypa.patch|\
+        */H700/patches/linux/0151-phy-fix-OTG-host-mode.patch) continue ;;
     esac
     sha256sum "$file" >>"$out/patches"
     sed 's/@TARGET_CPU@/cortex-a53/g; s/@DEVICE@/H700/g' "$file" | patch -s -p1
 done
-test "$(wc -l <"$out/patches")" = 26
+test "$(wc -l <"$out/patches")" = 25
 # Pin the post-vendor inputs. Recheck the shared W1C register on upgrades.
 sha256sum -c - <<'EOF'
 b495655e586772b4032a53e24e4081b95db7d8b610ad8a59b63fee43154e7a0f  drivers/mfd/axp20x.c
 b5ef8f486a36d205fba7856597147f41e7adc79d3f6529d726cd2d2d489a9716  drivers/power/supply/axp20x_battery.c
 d2aed27b7d840743170a86d60616bdc0a54261bfbf4701c2d9f8c12aa6466185  drivers/power/supply/axp20x_usb_power.c
+39d04e1f6da95165b9f196af2c83991e4fde15ab7513b121b117e536a5021cdb  drivers/phy/allwinner/phy-sun4i-usb.c
 EOF
 patch -p1 --fuzz=0 </recipe/axp717.patch
+patch -p1 --fuzz=0 </recipe/h700-usb.patch
 rsync -a vendor/devices/H700/linux/dts/ arch/arm64/boot/dts/
 for patch in exfat-dir-plug sun4i-panel-orientation omit-slab-sysfs; do
     patch -p1 --fuzz=0 <"/integration/trim/$patch.patch"

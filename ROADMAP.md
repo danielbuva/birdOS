@@ -200,8 +200,8 @@ paths on C. Ten old libraries use source implementations (e1609ff).
 Check remaining binary ABIs and codec behavior on real workloads.
 Preserve the common kiosk path and installed configurations.
 The [native profile](tools/system/README.md#native-applications-without-compatibility-imports)
-excludes seven compatibility inputs. All 10614 remaining regular files
-match full, 224980992 versus 317362176 bytes. The private update trial
+excludes seven compatibility inputs. All 10612 remaining regular files
+match full, 224731136 versus 317382656 bytes. The private update trial
 exercises full → native → full. Keep DS and managed ports explicit
 when selecting providers. Resolve remaining manifest inputs before
 promoting that choice.
@@ -226,7 +226,10 @@ with the menu awake and 51 → 54% during GB play. It reached the 70%
 cutoff. A new boot had a 2 A limit despite the same data host. Bound
 configured input in both power owners. The source worker shares the
 warning and charge samples, and the independent kernel exposes the
-enable bit. Verify natural restart at 68% and heavier loads.
+enable bit. The [dual-route PHY](tools/system/README.md#usb-host-power)
+now checks both supply presence and voltage before driving USB. C had
+no host regulator vote during SSH. Verify accessory transitions,
+natural restart at 68% and heavier loads.
 See [lab conditions](DEV_WORKFLOW.md#screen-off-charging)
 and the [power observer](tools/a53/README.md).
 

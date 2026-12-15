@@ -205,6 +205,98 @@ EOF
     cc -std=c11 -Wall -Werror pmic.c -o pmic
     ./pmic
 )
+# Exercise the actual dual-route decisions with simulated ID, power
+# and ADC reads. A refcount imbalance must fail even on error paths.
+(
+    cd "$BIRD_SOURCE_DIR"
+    patch="$OLDPWD/$dir/h700-usb.patch"
+    cat >vbus.c <<'EOF'
+#include <assert.h>
+#include <errno.h>
+#include <stdbool.h>
+#include <stddef.h>
+#define POWER_SUPPLY_PROP_VOLTAGE_NOW 1
+union power_supply_propval { int intval; };
+struct sun4i_usb_phy { int *vbus; bool regulator_on; };
+struct sun4i_usb_phy_data {
+    struct sun4i_usb_phy phys[1];
+    int id_det;
+    int *vbus_power_supply;
+};
+static int uv, voltage_error, id_after, vbus_after, fail, changes, votes, reads;
+static int power_supply_get_property(int *supply, int prop, union power_supply_propval *v) {
+    assert(supply == &uv && prop == POWER_SUPPLY_PROP_VOLTAGE_NOW);
+    reads++;
+    v->intval = *supply;
+    return voltage_error;
+}
+static int regulator_enable(int *v) {
+    assert(v == &votes && !*v);
+    changes++;
+    if (!fail) (*v)++;
+    return fail;
+}
+static int regulator_disable(int *v) {
+    assert(v == &votes && *v == 1);
+    changes++;
+    if (!fail) (*v)--;
+    return fail;
+}
+#define sun4i_usb_phy0_get_id_det(d) (id_after)
+#define sun4i_usb_phy0_get_vbus_det(d) (vbus_after)
+EOF
+    sed -n '/^+static int sun4i_usb_phy0_drive/,/^+}/s/^+//p' "$patch" >>vbus.c
+    cat >>vbus.c <<'EOF'
+int main(void) {
+    struct sun4i_usb_phy_data d = { .phys[0].vbus = &votes, .id_det = -1 };
+    assert(sun4i_usb_phy0_drive(&d, 0, 0) == -ENODEV);
+    d.vbus_power_supply = &uv;
+    for (int id = -1; id <= 2; ++id)
+        for (int v = -1; v <= 2; ++v) {
+            if (!id && !v) continue;
+            int ok = (id == 0 || id == 1) && (v == 0 || v == 1);
+            assert((sun4i_usb_phy0_drive(&d, id, v) == 0) == ok);
+        }
+    assert(!reads && !changes);
+    voltage_error = -EIO;
+    assert(sun4i_usb_phy0_drive(&d, 0, 0) == -EIO);
+    voltage_error = 0;
+    int unsafe[] = { -1, 800000, 4800000, 5250000 };
+    for (unsigned i = 0; i < sizeof(unsafe) / sizeof(*unsafe); i++) {
+        uv = unsafe[i];
+        assert(sun4i_usb_phy0_drive(&d, 0, 0) == -EAGAIN);
+    }
+    uv = 0;
+    for (int level = -1; level <= 1; level += 2) {
+        id_after = level;
+        assert(sun4i_usb_phy0_drive(&d, 0, 0) == -EAGAIN);
+        id_after = 0;
+        vbus_after = level;
+        assert(sun4i_usb_phy0_drive(&d, 0, 0) == -EAGAIN);
+        vbus_after = 0;
+    }
+    assert(!changes && !votes && !d.phys[0].regulator_on);
+    fail = -EIO;
+    assert(sun4i_usb_phy0_drive(&d, 0, 0) == -EIO && !d.phys[0].regulator_on);
+    fail = 0;
+    assert(!sun4i_usb_phy0_drive(&d, 0, 0) && d.phys[0].regulator_on);
+    d.id_det = 0;
+    assert(!sun4i_usb_phy0_drive(&d, 0, 0) && changes == 2);
+    fail = -EIO;
+    assert(sun4i_usb_phy0_drive(&d, 1, 0) == -EIO && d.phys[0].regulator_on);
+    fail = 0;
+    assert(!sun4i_usb_phy0_drive(&d, 0, 1) && !d.phys[0].regulator_on);
+    assert(!sun4i_usb_phy0_drive(&d, 0, 0) && !votes && changes == 4);
+    d.id_det = 1;
+    assert(!sun4i_usb_phy0_drive(&d, 0, 0) && votes);
+    assert(sun4i_usb_phy0_drive(&d, -EIO, 0) == -EIO && !votes);
+    assert(!sun4i_usb_phy0_drive(&d, 0, 0) && votes);
+    assert(!sun4i_usb_phy0_drive_off(&d.phys[0]) && !votes);
+}
+EOF
+    cc -std=c11 -Wall -Wextra -Werror vbus.c -o vbus
+    ./vbus
+)
 # Exercise the same settings and timeout decisions on both host platforms.
 # Real chroot tests also execute the entire AArch64 worker in the guest.
 (
