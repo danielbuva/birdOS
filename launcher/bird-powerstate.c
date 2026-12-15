@@ -403,6 +403,7 @@ static void refresh_power_state(int log_mode) {
 #define UDC_ROOT "/sys/class/udc/"
 #define INPUT_LIMIT USB "input_current_limit"
 #define CHARGE_BEHAVIOUR BATTERY "charge_behaviour"
+#define CHARGE_FAULTS BATTERY "charge_faults"
 #define MIN_INPUT 100000
 #define LINK_INPUT 500000
 #define POWERED_SECONDS 10
@@ -416,6 +417,7 @@ struct charger {
     int saved_input;
     int check_initial;
     int behaviour;
+    int faults;
     s64 configured_ns;
 };
 
@@ -504,16 +506,17 @@ static void disconnected(void) {
     charge.configured_ns = -1;
 }
 
-static int set_input(int target) {
-    char value[10];
+static int write_number(const char *path, int target) {
+    char value[12];
     int i = sizeof(value) - 1;
+    if (target <= 0) return 0;
     value[i--] = 0;
     value[i] = '\n';
     while (target > 0) {
         value[--i] = (char)('0' + target % 10);
         target /= 10;
     }
-    return write_text(INPUT_LIMIT, value + i) == 0;
+    return write_text(path, value + i) == 0;
 }
 
 /* Restore only this attachment's observed budget. A boot or service
@@ -570,7 +573,7 @@ static int apply_input(enum input_mode mode) {
         return 0;
     }
     if (!value_is(USB "online", "1") || read_integer(INPUT_LIMIT) != current ||
-        !set_input(target)) return 0;
+        !write_number(INPUT_LIMIT, target)) return 0;
     charge.saved_input = saved;
     charge.check_initial = 0;
     int actual = read_integer(INPUT_LIMIT);
@@ -611,6 +614,19 @@ static int update_charger(int gauge_event) {
     int observed = charge.behaviour > 0 ? charger_control() : -1;
     int prior = charge.enabled >= 0 ? charge.enabled : observed;
     int enabled = charge_enabled(charge.settings, capacity, prior);
+    /* Never gate a cutoff on telemetry. When charging is requested,
+     * check the driver's latch even on a timer tick with no event. */
+    int faults = charge.behaviour > 0 && enabled > 0 ? read_integer(CHARGE_FAULTS) : 0;
+    if (faults) {
+        enabled = 0;
+        if (faults != charge.faults) {
+            log_text("charge_faults=");
+            if (faults > 0) log_number((u64)faults);
+            else log_text("unavailable");
+            log_text("\n");
+        }
+    }
+    charge.faults = faults;
     int changed = !gauge_event && charge.last_capacity >= 0 && charge.last_capacity != capacity;
     int apply = charge.behaviour > 0 ? enabled != observed :
         (!charge.online || enabled != charge.enabled ||
@@ -618,7 +634,9 @@ static int update_charger(int gauge_event) {
     if (enabled >= 0 && apply) {
         /* A failed control read may never authorize enabling. Still
          * attempt the independent cutoff on an invalid observation. */
-        if (enabled && ((charge.behaviour > 0 && observed < 0) || !healthy_supplies())) {
+        /* The independent gate rechecks presence, VBUS and both health
+         * fields under its lock. Only STATUS needs three separate reads. */
+        if (enabled && (charge.behaviour > 0 ? observed < 0 : !healthy_supplies())) {
             apply_input(LIMIT_ONLY);
             return 0;
         }
@@ -636,7 +654,12 @@ static int update_charger(int gauge_event) {
     charge.enabled = enabled;
     charge.online = 1;
     charge.last_capacity = capacity;
-    changed |= apply_input(!charge.settings.passthrough && capacity > charge.settings.limit ?
+    /* Only submit the exact observation after seeing a live inhibit.
+     * The driver decides whether to acknowledge it. Even success needs
+     * another sample before we can enable or raise input. */
+    if (faults > 0 && observed == 0) write_number(CHARGE_FAULTS, faults);
+    changed |= apply_input(faults ? LIMIT_ONLY :
+                           !charge.settings.passthrough && capacity > charge.settings.limit ?
                            PREFER_BATTERY : NORMAL_INPUT);
     if (changed) write_text(BATTERY "uevent", "change\n");
     return 1;
@@ -709,7 +732,7 @@ static void charge_tick(int fd, int gauge_event) {
     }
 }
 
-enum { SUPPLY = 1, USB_EVENT = 2, REMOVAL = 4, BATTERY_EVENT = 8 };
+enum { SUPPLY = 1, USB_EVENT = 2, REMOVAL = 4, BATTERY_EVENT = 8, HEALTH_ALERT = 16 };
 
 static int power_event(const char *event, u64 length) {
     u64 offset = 0;
@@ -727,16 +750,23 @@ static int power_event(const char *event, u64 length) {
             flags |= BATTERY_EVENT;
         else if (string_equal_bounded(field, field_length, "POWER_SUPPLY_ONLINE=0"))
             flags |= REMOVAL;
+        else if (field_length >= sizeof("POWER_SUPPLY_HEALTH=") - 1 &&
+                 string_equal_bounded(field, sizeof("POWER_SUPPLY_HEALTH=") - 1,
+                                      "POWER_SUPPLY_HEALTH=") &&
+                 !string_equal_bounded(field, field_length, "POWER_SUPPLY_HEALTH=Good"))
+            flags |= HEALTH_ALERT;
         offset += field_length + 1U;
     }
     if (!(flags & SUPPLY)) return 0;
-    return flags & USB_EVENT ? flags : flags & (SUPPLY | BATTERY_EVENT);
+    if (flags & USB_EVENT) return flags;
+    return flags & BATTERY_EVENT ? flags & ~REMOVAL : SUPPLY;
 }
 
 /* Reuse the warning sample. Our own status notification has the same
  * percentage and must not start another charge cycle. */
 static int gauge_changed(int changes, int sample, int previous) {
-    return (changes & BATTERY_EVENT) && sample >= 0 && sample <= 100 && sample != previous;
+    return (changes & BATTERY_EVENT) && sample >= 0 && sample <= 100 &&
+           (sample != previous || (changes & HEALTH_ALERT));
 }
 
 static int receive_events(void) {

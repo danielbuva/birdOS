@@ -175,8 +175,11 @@ reassemble the native image. Both provider build trees are present.
   16,064,520 bytes. These tests have no PMIC. The installed kernel
   remains the control. Correcting clock ownership changed only Image,
   Image.lz4 and System.map out of 114 files. The compressed private
-  kernel is now `d7c5d3699ae4` (8,534,443 bytes, +1). The clean build
+  kernel was `d7c5d3699ae4` (8,534,443 bytes, +1). The clean build
   matched the isolated link. The DTB and config did not change.
+  [Non-consuming health reads and guarded fault recovery](../tools/system/README.md#fault-ownership)
+  move the private pin to `e3d5c1acd266` (8,535,415 bytes, +972).
+  Two clean builds matched across all 114 files. Raw Image size is unchanged.
   The latest apps tree was updated incrementally. Reproduce the entire
   final graph twice before claiming deterministic images.
 - Board hook → SquashFS SYSTEM, separate blank 256 MiB ext4 STORAGE

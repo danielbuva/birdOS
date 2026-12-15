@@ -34,6 +34,7 @@ done
 test "$(wc -l <"$out/patches")" = 25
 # Pin the post-vendor inputs. Recheck the shared W1C register on upgrades.
 sha256sum -c - <<'EOF'
+7c85440aafc2f67a7fe9acc3a430bac61000363ee851f7c4e6c97b1a4be96da7  include/linux/mfd/axp20x.h
 b495655e586772b4032a53e24e4081b95db7d8b610ad8a59b63fee43154e7a0f  drivers/mfd/axp20x.c
 b5ef8f486a36d205fba7856597147f41e7adc79d3f6529d726cd2d2d489a9716  drivers/power/supply/axp20x_battery.c
 d2aed27b7d840743170a86d60616bdc0a54261bfbf4701c2d9f8c12aa6466185  drivers/power/supply/axp20x_usb_power.c
@@ -42,6 +43,7 @@ d2aed27b7d840743170a86d60616bdc0a54261bfbf4701c2d9f8c12aa6466185  drivers/power/
 EOF
 patch -p1 --fuzz=0 </recipe/axp717.patch
 patch -p1 --fuzz=0 </recipe/h700-power.patch
+cp /recipe/axp717-charge.h drivers/power/supply/
 patch -p1 --fuzz=0 </recipe/h700-usb.patch
 patch -p1 --fuzz=0 </recipe/h700-pll.patch
 # Run the resource paths from the actual patched driver.

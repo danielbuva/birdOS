@@ -232,8 +232,10 @@ enable bit. The [dual-route PHY](tools/system/README.md#usb-host-power)
 now checks both supply presence and voltage before driving USB. C had
 no host regulator vote during SSH. The [AXP717 driver](tools/system/README.md#battery-and-usb-current)
 keeps the battery ceiling separate from USB detection and reports
-gauge changes. The isolated worker reacted in under 2 ms at both
-thresholds with injected events. Verify real IRQs, accessory transitions,
+gauge changes. The [driver owns fault recovery](tools/system/README.md#fault-ownership).
+Health reads preserve the same evidence across uevents and polling.
+The isolated worker reacted in under 2 ms at both thresholds with
+injected events. Verify real IRQs, accessory transitions,
 natural restart at 68% and heavier loads.
 See [lab conditions](DEV_WORKFLOW.md#screen-off-charging)
 and the [power observer](tools/a53/README.md).

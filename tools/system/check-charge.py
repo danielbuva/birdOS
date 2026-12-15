@@ -222,6 +222,8 @@ with tempfile.TemporaryDirectory(prefix="bird-power.") as directory:
     # Standby alone must not cause an enable write. A lost enable bit must
     # be repaired even with a misleading "Charging" status.
     control = battery / "charge_behaviour"
+    latch = battery / "charge_faults"
+    latch.write_text("0\n")
     auto, paused = "[auto] inhibit-charge\n", "auto [inhibit-charge]\n"
     status.write_text("Not charging\n")
     control.write_text(auto)
@@ -245,9 +247,30 @@ with tempfile.TemporaryDirectory(prefix="bird-power.") as directory:
             setting()
             expect(battery / "uevent", "change")
             expect(control, paused.strip())
+            # Simulate an already-consumed notification at 68%. The live
+            # latch must still prevent a restart even with Good strings.
+            latch.write_text("8\n")
+            os.utime(latch, (1, 1))
             capacity.write_text("68\n")
             setting()
+            wait_for(lambda: latch.stat().st_mtime > 1, "driver review")
+            expect(latch, "8")
+            expect(control, paused.strip())
+            latch.write_text("0\n")
+            setting()
             expect(control, "auto")
+            control.write_text(auto)
+            latch.write_text("2\n")
+            setting()
+            expect(control, "inhibit-charge")
+            # A failed fault read still allows an independent cutoff.
+            latch.unlink()
+            control.write_text(auto)
+            capacity.write_text("70\n")
+            setting()
+            expect(control, "inhibit-charge")
+            latch.write_text("0\n")
+            capacity.write_text("68\n")
             control.write_text(auto)
             setting(70, 1)
             expect(control, "inhibit-charge")

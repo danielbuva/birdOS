@@ -31,6 +31,7 @@ LEGACY_HELPERS = (
     "bf36ffadb07afb4b63546834a3e952c93a58284608a3abccdb8da8f5a4934776",
     "9081edea251af30e0441268a88dd3c5d92c89842ee276670d37cfd78a53735c0",
     "2f5a1966c5092edaa3da8160416dcb65634aec16431a254176a2286e89d3fe3e",
+    "6ce37af16f80fb439bb96251dd58188a4f4c5a8a0d242e037b4c3f972a786a59",
 )
 LEGACY_UNIT = "6192c6175ea9b054b2ff3f6e1f6db03089f465316e007a6c8b777020edbf383b"
 UNIT = b"""\
@@ -89,6 +90,7 @@ class UsbInput:
 
     def disconnect(self):
         self.saved = None
+        self.faults = 0
         self.capacity = None
         self.check_initial = True
         self.configured_since = None
@@ -240,7 +242,21 @@ def update_charger(supplies, policy, previous, was_online, usb, notified=None):
     # Stop charging before asking the battery to carry the system load.
     # Restore the negotiated input at the target, without cycling below it.
     prefer_battery = not passthrough and capacity > charge_limit
-    blocked = False
+    # As in the native worker, a cutoff never depends on fault reads.
+    # Submit the exact latch only to the driver that owns recovery.
+    faults = 0
+    if control is not None and enabled:
+        latch = battery / "charge_faults"
+        try:
+            faults = int(latch.read_text())
+        except (OSError, ValueError):
+            faults = -1
+        if faults:
+            enabled = False
+            if faults != usb.faults:
+                print(f"charge_faults={faults if faults > 0 else 'unavailable'}", flush=True)
+    usb.faults = faults
+    blocked = bool(faults)
     wrote = False
     if control is None:
         status = battery / "status"
@@ -249,18 +265,31 @@ def update_charger(supplies, policy, previous, was_online, usb, notified=None):
     else:
         apply = enabled != observed
     if enabled is not None and apply:
-        if enabled and ((control is not None and observed is None) or not usb.healthy()):
+        if enabled and (observed is None if control is not None else not usb.healthy()):
             blocked = True
             enabled = previous if control is not None else None
         else:
-            if control is not None:
-                mode = "auto" if enabled else "inhibit-charge"
-                control.write_text(mode + "\n")
+            try:
+                if control is not None:
+                    mode = "auto" if enabled else "inhibit-charge"
+                    control.write_text(mode + "\n")
+                else:
+                    mode = "Charging" if enabled else "Not charging"
+                    status.write_text(mode + "\n")
+            except OSError as error:
+                if not enabled or control is None or error.errno != errno.EBUSY:
+                    raise
+                # The kernel saw a fault after our sample. Keep monitoring.
+                blocked, enabled = True, False
             else:
-                mode = "Charging" if enabled else "Not charging"
-                status.write_text(mode + "\n")
-            wrote = True
-            print(f"capacity={capacity} threshold={charge_limit} passthrough={int(passthrough)} charger={mode}", flush=True)
+                wrote = True
+                print(f"capacity={capacity} threshold={charge_limit} passthrough={int(passthrough)} charger={mode}", flush=True)
+    if faults > 0 and observed is False:
+        try:
+            latch.write_text(f"{faults}\n")
+        except OSError as error:
+            if error.errno not in (errno.EAGAIN, errno.EINVAL, errno.EBUSY):
+                print(f"charger review unavailable: {error}", file=sys.stderr, flush=True)
     try:
         changed = usb.apply(prefer_battery, allow_raise=not blocked)
     except (OSError, ValueError) as error:
@@ -286,6 +315,13 @@ def gauge_sample(packet):
     if value[1] and len(value[0]) <= 3 and value[0].isdigit() and int(value[0]) <= 100:
         return int(value[0])
     return None
+
+
+def health_alert(packet):
+    if b"\x00POWER_SUPPLY_NAME=battery\x00" not in packet:
+        return False
+    health = packet.partition(b"\x00POWER_SUPPLY_HEALTH=")
+    return bool(health[1]) and health[2].partition(b"\x00")[0] != b"Good"
 
 
 def open_config_watch(directory):
@@ -363,7 +399,7 @@ def run():
                             update = True
                         elif online:
                             notified = gauge_sample(packet)
-                            if notified is not None and notified != usb.capacity:
+                            if (notified is not None and notified != usb.capacity) or health_alert(packet):
                                 update = True
                 if update or (online and time.monotonic() >= deadline):
                     enabled, online = update_charger(SUPPLIES, policy, enabled, online, usb, notified)

@@ -60,149 +60,35 @@ trap 'rm -rf "$BIRD_SOURCE_DIR"' EXIT
     : >cache/cairo/.lock
     test ! -e sdk/cache/cairo/.lock
 )
-# Exercise the patched kernel cases without ever touching a real PMIC.
+# Exercise the patched getters, gates, recovery and the actual policy
+# together. No real PMIC, sysfs, netlink or platform kernel needed.
 (
     cd "$BIRD_SOURCE_DIR"
     patch="$OLDPWD/$dir/axp717.patch"
+    worker="$OLDPWD/launcher/bird-powerstate.c"
     grep -Fqx $'+\tregmap_reg_range(AXP717_INPUT_CUR_LIMIT_CTRL, AXP717_INPUT_CUR_LIMIT_CTRL),' "$patch"
     grep -Fqx $'+\tregmap_reg_range(AXP717_MODULE_EN_CONTROL_2, AXP717_MODULE_EN_CONTROL_2),' "$patch"
-    cat >pmic.c <<'EOF'
-#include <assert.h>
-#include <errno.h>
-#include <limits.h>
-#define AXP717_ON_INDICATE 0
-#define AXP717_PMU_FAULT 8
-#define AXP717_MODULE_EN_CONTROL_2 0x19
-#define AXP717_CHRG_ENABLE 2
-#define AXP717_VSYS_V_POWEROFF 0x24
-#define AXP717_PWR_STATUS_VBUS_GOOD 32
-#define AXP717_PMU_FAULT_VBUS 32
-#define AXP717_PMU_FAULT_VSYS 8
-#define AXP717_BATT_PMU_FAULT_MASK 7
-#define AXP717_BATT_UVLO_2_5V 4
-#define AXP717_BATT_OVER_TEMP 2
-#define AXP717_BATT_UNDER_TEMP 1
-#define AXP717_BAT_VMIN_MIN_UV 2600000
-#define AXP717_BAT_VMIN_MAX_UV 3300000
-#define AXP717_BAT_VMIN_STEP 100000
-#define AXP717_V_OFF_MASK 0x70
-#define FIELD_GET(mask,x) (((x) & (mask)) >> 4)
-#define FIELD_PREP(mask,x) (((x) << 4) & (mask))
-enum { POWER_SUPPLY_PROP_HEALTH, POWER_SUPPLY_PROP_VOLTAGE_MIN, POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR };
-enum { POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO, POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE };
-enum { POWER_SUPPLY_HEALTH_GOOD, POWER_SUPPLY_HEALTH_UNKNOWN, POWER_SUPPLY_HEALTH_DEAD,
-       POWER_SUPPLY_HEALTH_HOT, POWER_SUPPLY_HEALTH_COLD, POWER_SUPPLY_HEALTH_OVERVOLTAGE };
-static int fault, vbus, cutoff, module, fail;
-struct axp20x_batt_ps { int regmap; };
-struct value { int intval; };
-#define regmap_read(map,addr,to) (fail == 1 ? -EIO : (*(to) = read_reg(addr), 0))
-static int read_reg(int addr) {
-    if (addr == 0x19) return module;
-    assert(addr == 0 || addr == 8 || addr == 0x24);
-    return addr == 8 ? fault : addr == 0 ? vbus : cutoff;
-}
-static int regmap_write(int map, int addr, int v) {
-    assert(addr == 8 && v && !(v & ~fault));
-    if (fail == 2) return -EIO;
-    fault &= ~v;
-    return 0;
-}
-static int regmap_update_bits(int map, int addr, int mask, int v) {
-    if (addr == 0x19) {
-        assert(mask == 2);
-        if (fail == 2) return -EIO;
-        module = (module & ~mask) | (v & mask);
-        return 0;
-    }
-    assert(addr == 0x24 && mask == 0x70);
-    cutoff = (cutoff & ~mask) | (v & mask);
-    return 0;
-}
-static int usb(struct axp20x_batt_ps *power, struct value *val) {
-    int ret, v;
-    switch (POWER_SUPPLY_PROP_HEALTH) {
-EOF
-    sed -n '/^+++ b.*usb_power.c$/,/^--- / { /^+[^+]/ { s/^+//; p; }; }' "$patch" >>pmic.c
-    cat >>pmic.c <<'EOF'
-    }
-    return -EINVAL;
-}
-static int battery(struct axp20x_batt_ps *axp20x_batt, struct value *val, int prop) {
-    int ret, reg;
-    switch (prop) {
-EOF
-    sed -n '/^+++ b.*battery.c$/,/^+static int/ { /^+.*case POWER_SUPPLY_PROP_STATUS:/d; /^+[^+s]/ { s/^+//; p; }; }' "$patch" >>pmic.c
-    printf '    }\n    return -EINVAL;\n}\n' >>pmic.c
-    sed -n '/^+static int axp717_set_voltage_min_design/,/^+}/ { s/^+//; p; }' "$patch" >>pmic.c
-    cat >>pmic.c <<'EOF'
-static int set_behaviour(struct axp20x_batt_ps *axp20x_batt, struct value *val) {
-    switch (POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR) {
-EOF
+    grep -Fqx $'+\tregmap_reg_range(AXP717_ADC_CH_EN_CONTROL, AXP717_ADC_CH_EN_CONTROL),' "$patch"
+    sed -n '/^+#define AXP717_CHARGE_FAULTS/s/^+//p' "$patch" >mask.inc
+    sed -n '/^+++ b.*usb_power.c$/,/^--- / { /^+[^+]/s/^+//p; }' "$patch" >usb.inc
+    sed -n '/^+ATTRIBUTE_GROUPS/,/^+static int/ {
+        /^+.*case POWER_SUPPLY_PROP_STATUS:/d
+        /^+[[:space:]]/s/^+//p
+    }' "$patch" >battery.inc
+    sed -n '/^+static int axp717_set_voltage_min_design/,/^+}/s/^+//p' "$patch" >cutoff.inc
     sed -n '/^+static int axp717_set_voltage_min_design/,$ {
-        /^+.*case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:/,/^+.*case POWER_SUPPLY_PROP_STATUS:/ {
-            /case POWER_SUPPLY_PROP_STATUS:/d; /^+/ { s/^+//; p; }
-        }
-    }' "$patch" >>pmic.c
-    cat >>pmic.c <<'EOF'
-    }
-    return -EINVAL;
-}
-int main(void) {
-    struct axp20x_batt_ps ps = {0};
-    struct value v;
-    for (int bits = 0; bits < 256; ++bits) {
-        module = bits;
-        assert(!battery(&ps, &v, POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR));
-        assert(v.intval == !(bits & 2));
-        v.intval = 0;
-        assert(!set_behaviour(&ps, &v) && module == (bits | 2));
-        v.intval = 1;
-        assert(!set_behaviour(&ps, &v) && module == (bits & ~2));
-        for (v.intval = 2; v.intval < 5; ++v.intval)
-            assert(set_behaviour(&ps, &v) == -EINVAL && module == (bits & ~2));
-        fault = bits;
-        for (int expected = bits;;) {
-            assert(!battery(&ps, &v, POWER_SUPPLY_PROP_HEALTH));
-            assert(v.intval == (expected & 4 ? POWER_SUPPLY_HEALTH_DEAD :
-                expected & 2 ? POWER_SUPPLY_HEALTH_HOT :
-                expected & 1 ? POWER_SUPPLY_HEALTH_COLD : POWER_SUPPLY_HEALTH_GOOD));
-            if (!(expected & 7)) break;
-            expected &= ~(expected & 4 ? 4 : expected & 2 ? 2 : 1);
-            assert(fault == expected);
-        }
-        for (vbus = 0; vbus <= 32; vbus += 32) {
-            fault = bits;
-            assert(!usb(&ps, &v));
-            assert(v.intval == (bits & 40 ? POWER_SUPPLY_HEALTH_OVERVOLTAGE :
-                vbus ? POWER_SUPPLY_HEALTH_GOOD : POWER_SUPPLY_HEALTH_UNKNOWN));
-            assert(fault == (bits & ~40));
-        }
-        for (int n = 0; n <= 7; ++n) {
-            cutoff = bits;
-            int voltage = 2600000 + n * 100000;
-            assert(!axp717_set_voltage_min_design(&ps, voltage));
-            assert(cutoff == ((bits & ~0x70) | (n << 4)));
-            assert(!battery(&ps, &v, POWER_SUPPLY_PROP_VOLTAGE_MIN) && v.intval == voltage);
-        }
-    }
-    const int invalid[] = {INT_MIN, 2599999, 2600001, 2750000, 3300001, INT_MAX};
-    cutoff = 0x63;
-    for (unsigned i = 0; i < sizeof(invalid)/sizeof(*invalid); ++i) {
-        assert(axp717_set_voltage_min_design(&ps, invalid[i]) == -EINVAL && cutoff == 0x63);
-    }
-    fail = 1;
-    assert(battery(&ps, &v, POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR) == -EIO);
-    fail = 2;
-    v.intval = 0;
-    assert(set_behaviour(&ps, &v) == -EIO);
-    fault = 0xff;
-    for (fail = 1; fail <= 2; ++fail) {
-        assert(usb(&ps, &v) == -EIO && battery(&ps, &v, POWER_SUPPLY_PROP_HEALTH) == -EIO);
-        assert(fault == 0xff);
-    }
-}
-EOF
-    cc -std=c11 -Wall -Werror pmic.c -o pmic
+        /^+.*case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:/,/^@@/s/^+//p
+    }' "$patch" >gate.inc
+    sed -n '/^+.*mutex_lock(&power->input_lock)/,/^+.*return ret;/ {
+        /^+.*target = (intval/,/^+.*return ret;/s/^+//p
+    }' "$OLDPWD/$dir/h700-power.patch" >input.inc
+    sed -n '/^static int string_equal_bounded/,/^}/p
+            /^static int healthy_supplies/,/^}/p
+            /^static int write_number/,/^}/p
+            /^static int update_charger/,/^}/p
+            /^enum { SUPPLY/,/^static int receive_events/ { /^static int receive_events/!p; }' "$worker" >worker.inc
+    cc -std=c11 -Wall -Wextra -Wno-unused-parameter -Werror -I. -I"$OLDPWD/$dir" -I"$OLDPWD/launcher" \
+        "$OLDPWD/kernel/rocknix/tests/axp717-host.c" -o pmic
     ./pmic
 )
 # Use the new IRQ and limit paths against register fields. Include the

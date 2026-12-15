@@ -150,11 +150,11 @@ tools in a separate compressed archive. The independent build uses the
 Boot sources also pin the Realtek Wi-Fi,
 Bluetooth and shared configuration blobs and their license.
 
-The private Linux recipe pins the three post-vendor AXP717 driver inputs.
+The private Linux recipe pins the post-vendor AXP717 drivers and register header.
 In 7.0.11 the USB health path used bit 5 as an address, reading power-on
 status at 0x20. Battery health missed combined faults and its read-modify-write
-could acknowledge unrelated events. Both drivers now share register 0x08
-using only the reported write-one-to-clear bits. Read the input limit live.
+could acknowledge unrelated events. Both drivers read 0x08 without
+acknowledging it. Read the input limit live.
 The standard [charge_behaviour](https://github.com/torvalds/linux/blob/master/Documentation/ABI/testing/sysfs-class-power#L471-L484)
 attribute exposes the live enable bit (0x19 bit 1) as auto or inhibit-charge.
 This separates the requested mode from the direction reported by status.
@@ -188,6 +188,44 @@ to 0.69 ms at 68% (four per arm, held at 69%). The isolated fixture
 substituted the event socket and supplies. Separate starts of the
 actual binaries took 18.64 → 18.58 ms at 24 KiB PSS (16 per arm).
 Verify IRQ delivery, physical current and a natural restart separately.
+
+#### Fault ownership
+
+Linux [reads HEALTH while preparing a uevent](https://github.com/gregkh/linux/blob/bb532bfaf7919c7c98caab81864e9ce2646e11e3/drivers/power/supply/power_supply_sysfs.c#L528-L594).
+The old getters consumed the evidence before policy ran. At 68% the
+simulated worker enabled after all five single faults, both with and
+without packet delivery. Keep the PMIC latch as the shared record.
+An adverse battery event prompts a check even at unchanged capacity.
+The powered tick covers lost notifications. Health reads never clear it.
+
+Only the [battery driver](axp717-charge.h) may acknowledge a charge
+fault. Its battery attribute `charge_faults` reports decimal bits 0–3
+and 5. On a charging request the active worker inhibits on a nonzero
+or unreadable latch. After observing inhibit it can submit the exact
+positive mask for review. A write cannot enable charging. A subsequent
+sample must authorize that separately. Neither cutoff nor a USB limit
+reduction depends on a successful fault read. Both charge commands
+check presence, VBUS, thermal regulation and faults at the gate. A
+USB increase also checks the latch. Keep STATUS-only kernels on their
+existing checks. Pair the new control and fault interfaces on updates.
+
+Review voltage faults only. Require two matching inhibited samples
+10–30 seconds apart, active ADC channels, valid power and conservative
+recovery ranges of 3.40–4.20 V cell, 4.75–5.25 V USB and 3.40–4.80 V
+system. These ranges do not change normal charging or PMIC thresholds.
+Discard the sample on failed validation, gate writes or suspend. Write
+only the reviewed bits to clear. Never clear DCDC or temperature bits.
+The board declares no battery thermistor. SoC temperature cannot qualify
+a cell temperature fault. Keep fault injection confined to fixtures.
+
+On closed C at 480 MHz with a socket pair and RAM supplies, adding
+a latch read on top of three redundant property reads cost about
+0.06 ms at 68% (12 per arm). With qualification at the driver, the
+old → final medians were 0.617 → 0.575 ms at 68% and 0.682 → 0.670 ms
+at 70% (24 per arm). Same-level hot notification to inhibit took
+0.546 ms. A dropped notification waited for the fallback. Separate
+unmodified worker starts took 18.89 → 18.82 ms at 24 KiB median PSS
+(16 per arm). These tests exclude I²C, kernel IRQ and physical charging.
 
 ### USB host power
 

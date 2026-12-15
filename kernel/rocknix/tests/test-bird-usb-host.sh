@@ -583,6 +583,10 @@ assert limit.read_text() == "1500000\n"
 sample = helper["gauge_sample"]
 packet = b"change@\0POWER_SUPPLY_NAME=battery\0POWER_SUPPLY_CAPACITY="
 assert sample(packet + b"69\0") == 69
+alert = helper["health_alert"]
+assert alert(packet + b"69\0POWER_SUPPLY_HEALTH=Hot\0")
+assert not alert(packet + b"69\0POWER_SUPPLY_HEALTH=Good\0")
+assert not alert(packet.replace(b"battery", b"pad") + b"69\0POWER_SUPPLY_HEALTH=Hot\0")
 for bad in (b"69", b"\0", b"101\0", b"99999999999\0", b"-1\0", b"9a\0"):
     assert sample(packet + bad) is None
 assert sample(packet.replace(b"battery", b"pad") + b"69\0") is None
@@ -736,6 +740,8 @@ with patch.dict(update.__globals__, GADGET=gadget, UDC=udc.parent), \
     # Standby alone never restarts the charger. An actual lost enable
     # must recover below threshold, including after a failed control read.
     control = battery / "charge_behaviour"
+    latch = battery / "charge_faults"
+    latch.write_text("0\n")
     auto, paused = "[auto] inhibit-charge\n", "auto [inhibit-charge]\n"
     control.write_text(auto)
     status.write_text("Not charging\n")
@@ -752,6 +758,30 @@ with patch.dict(update.__globals__, GADGET=gadget, UDC=udc.parent), \
     assert control.read_text() == "inhibit-charge\n"
     control.write_text(paused)
     assert simulate(69, (70, False), None) == (False, True)
+    assert control.read_text() == paused
+    latch.write_text("40\n")
+    assert simulate(68, (70, False), False) == (False, True)
+    assert control.read_text() == paused and latch.read_text() == "40\n"
+    control.write_text(auto)
+    assert simulate(68, (70, False), True) == (False, True)
+    assert control.read_text() == "inhibit-charge\n"
+    latch.write_text("0\n")
+    control.write_text(paused)
+    import errno
+    from unittest.mock import patch
+    write = Path.write_text
+    def racing_fault(path, data, *args, **kwargs):
+        if path == control and data == "auto\n":
+            raise OSError(errno.EBUSY, "simulated latch")
+        return write(path, data, *args, **kwargs)
+    with patch.object(Path, "write_text", racing_fault):
+        assert simulate(68, (70, False), False) == (False, True)
+        assert control.read_text() == paused
+    assert simulate(68, (70, False), False) == (True, True)
+    assert control.read_text() == "auto\n"
+    latch.unlink()
+    control.write_text(paused)
+    assert simulate(68, (70, False), False) == (False, True)
     assert control.read_text() == paused
     control.write_text("unknown\n")
     assert simulate(70, (70, False), None) == (False, True)

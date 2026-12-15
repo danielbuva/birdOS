@@ -1,15 +1,23 @@
+--- a/include/linux/mfd/axp20x.h
++++ b/include/linux/mfd/axp20x.h
+@@ -122,1 +122,3 @@
+-#define AXP717_PMU_FAULT		0x08
++#define AXP717_PMU_FAULT		0x08
++/* VBUS, VSYS, cell undervoltage and temperature. Exclude DCDC. */
++#define AXP717_CHARGE_FAULTS		(BIT(5) | BIT(3) | GENMASK(2, 0))
 --- a/drivers/mfd/axp20x.c
 +++ b/drivers/mfd/axp20x.c
-@@ -237,1 +237,5 @@
+@@ -237,1 +237,6 @@
 -	regmap_reg_range(AXP717_ON_INDICATE, AXP717_PMU_FAULT),
 +	regmap_reg_range(AXP717_ON_INDICATE, AXP717_PMU_FAULT),
 +	/* The input limit can be changed by charger detection. */
 +	regmap_reg_range(AXP717_INPUT_CUR_LIMIT_CTRL, AXP717_INPUT_CUR_LIMIT_CTRL),
 +	/* Report the live charger enable bit, including after PMIC reset. */
 +	regmap_reg_range(AXP717_MODULE_EN_CONTROL_2, AXP717_MODULE_EN_CONTROL_2),
++	regmap_reg_range(AXP717_ADC_CH_EN_CONTROL, AXP717_ADC_CH_EN_CONTROL),
 --- a/drivers/power/supply/axp20x_usb_power.c
 +++ b/drivers/power/supply/axp20x_usb_power.c
-@@ -326,20 +326,19 @@
+@@ -326,20 +326,16 @@
 -	case POWER_SUPPLY_PROP_HEALTH:
 -		val->intval = POWER_SUPPLY_HEALTH_GOOD;
 -		ret = regmap_read(power->regmap, AXP717_ON_INDICATE, &v);
@@ -42,16 +50,62 @@
 +		if (ret)
 +			return ret;
 +
-+		/* W1C. Leave battery and regulator events for their owners. */
-+		v &= AXP717_PMU_FAULT_VBUS | AXP717_PMU_FAULT_VSYS;
-+		if (!v)
-+			return 0;
-+
-+		val->intval = POWER_SUPPLY_HEALTH_OVERVOLTAGE;
-+		return regmap_write(power->regmap, AXP717_PMU_FAULT, v);
++		/* Sysfs, uevents and charger policy all read this property. */
++		if (v & (AXP717_PMU_FAULT_VBUS | AXP717_PMU_FAULT_VSYS))
++			val->intval = POWER_SUPPLY_HEALTH_OVERVOLTAGE;
++		return 0;
 --- a/drivers/power/supply/axp20x_battery.c
 +++ b/drivers/power/supply/axp20x_battery.c
-@@ -446,1 +446,12 @@
+@@ -24,1 +24,3 @@
+-#include <linux/module.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/unaligned.h>
+@@ -122,2 +124,41 @@
+-	bool ts_disable;
+-};
++	bool ts_disable;
++	struct mutex charge_lock;
++	unsigned int review_mask;
++	u64 review_ns;
++};
++
++#include "axp717-charge.h"
++
++static ssize_t charge_faults_show(struct device *dev,
++				  struct device_attribute *attr, char *buf)
++{
++	struct axp20x_batt_ps *batt = power_supply_get_drvdata(dev_get_drvdata(dev));
++	int mask = axp717_charge_faults(batt);
++
++	if (mask < 0)
++		return mask;
++	return sysfs_emit(buf, "%d\n", mask);
++}
++
++static ssize_t charge_faults_store(struct device *dev, struct device_attribute *attr,
++				   const char *buf, size_t len)
++{
++	struct axp20x_batt_ps *batt = power_supply_get_drvdata(dev_get_drvdata(dev));
++	unsigned int mask;
++	int ret;
++
++	ret = kstrtouint(buf, 10, &mask);
++	if (!ret)
++		ret = axp717_review_faults(batt, mask);
++	if (ret)
++		return ret;
++	power_supply_changed(dev_get_drvdata(dev));
++	return len;
++}
++static DEVICE_ATTR_RW(charge_faults);
++
++static struct attribute *axp717_charge_attrs[] = {
++	&dev_attr_charge_faults.attr,
++	NULL,
++};
++ATTRIBUTE_GROUPS(axp717_charge);
+@@ -446,1 +487,12 @@
 -	case POWER_SUPPLY_PROP_STATUS:
 +	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
 +		ret = regmap_read(axp20x_batt->regmap,
@@ -65,7 +119,7 @@
 +		return 0;
 +
 +	case POWER_SUPPLY_PROP_STATUS:
-@@ -476,36 +487,24 @@
+@@ -476,36 +528,16 @@
 -	case POWER_SUPPLY_PROP_HEALTH:
 -		ret = regmap_read(axp20x_batt->regmap, AXP717_PMU_FAULT,
 -				  &reg);
@@ -108,25 +162,17 @@
 +		if (ret)
 +			return ret;
 +
-+		/* Report one latched fault at a time. W1C forbids RMW here. */
-+		reg &= AXP717_BATT_PMU_FAULT_MASK;
-+		if (!reg) {
-+			val->intval = POWER_SUPPLY_HEALTH_GOOD;
-+			return 0;
-+		}
-+		if (reg & AXP717_BATT_UVLO_2_5V) {
++		if (reg & AXP717_BATT_UVLO_2_5V)
 +			val->intval = POWER_SUPPLY_HEALTH_DEAD;
-+			reg = AXP717_BATT_UVLO_2_5V;
-+		} else if (reg & AXP717_BATT_OVER_TEMP) {
++		else if (reg & AXP717_BATT_OVER_TEMP)
 +			val->intval = POWER_SUPPLY_HEALTH_HOT;
-+			reg = AXP717_BATT_OVER_TEMP;
-+		} else {
++		else if (reg & AXP717_BATT_UNDER_TEMP)
 +			val->intval = POWER_SUPPLY_HEALTH_COLD;
-+			reg = AXP717_BATT_UNDER_TEMP;
-+		}
-+		return regmap_write(axp20x_batt->regmap, AXP717_PMU_FAULT, reg);
++		else
++			val->intval = POWER_SUPPLY_HEALTH_GOOD;
++		return 0;
 +
-@@ -560,10 +559,10 @@
+@@ -560,10 +592,10 @@
 -	case POWER_SUPPLY_PROP_VOLTAGE_MIN:
 -		ret = regmap_read(axp20x_batt->regmap,
 -				  AXP717_VSYS_V_POWEROFF, &reg);
@@ -147,7 +193,7 @@
 +			FIELD_GET(AXP717_V_OFF_MASK, reg);
 +		return 0;
 +
-@@ -756,12 +755,17 @@
+@@ -756,12 +788,17 @@
 -static int axp717_set_voltage_min_design(struct axp20x_batt_ps *axp_batt,
 -					 int min_voltage)
 -{
@@ -177,30 +223,56 @@
 +				  AXP717_V_OFF_MASK, FIELD_PREP(AXP717_V_OFF_MASK,
 +				  offset / AXP717_BAT_VMIN_STEP));
 +}
-@@ -821,1 +825,12 @@
+@@ -821,15 +858,17 @@
 -	case POWER_SUPPLY_PROP_STATUS:
+-		switch (val->intval) {
+-		case POWER_SUPPLY_STATUS_CHARGING:
+-			return regmap_update_bits(axp20x_batt->regmap,
+-						  AXP717_MODULE_EN_CONTROL_2,
+-						  AXP717_CHRG_ENABLE,
+-						  AXP717_CHRG_ENABLE);
+-
+-		case POWER_SUPPLY_STATUS_DISCHARGING:
+-		case POWER_SUPPLY_STATUS_NOT_CHARGING:
+-			return regmap_update_bits(axp20x_batt->regmap,
+-						  AXP717_MODULE_EN_CONTROL_2,
+-						  AXP717_CHRG_ENABLE, 0);
+-		}
+-		return -EINVAL;
 +	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
 +		if (val->intval != POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO &&
 +		    val->intval != POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE)
 +			return -EINVAL;
 +
-+		return regmap_update_bits(axp20x_batt->regmap,
-+					  AXP717_MODULE_EN_CONTROL_2,
-+					  AXP717_CHRG_ENABLE,
-+					  val->intval == POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO ?
-+					  AXP717_CHRG_ENABLE : 0);
++		return axp717_charge(axp20x_batt,
++			val->intval == POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO);
 +
 +	case POWER_SUPPLY_PROP_STATUS:
-@@ -858,1 +873,2 @@
++		switch (val->intval) {
++		case POWER_SUPPLY_STATUS_CHARGING:
++			return axp717_charge(axp20x_batt, true);
++		case POWER_SUPPLY_STATUS_DISCHARGING:
++		case POWER_SUPPLY_STATUS_NOT_CHARGING:
++			return axp717_charge(axp20x_batt, false);
++		}
++		return -EINVAL;
+@@ -858,1 +897,2 @@
 -	POWER_SUPPLY_PROP_STATUS,
 +	POWER_SUPPLY_PROP_STATUS,
 +	POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR,
-@@ -882,1 +898,2 @@
+@@ -882,1 +922,2 @@
 -	return psp == POWER_SUPPLY_PROP_STATUS ||
 +	return psp == POWER_SUPPLY_PROP_STATUS ||
 +	       psp == POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR ||
-@@ -901,1 +918,3 @@
+@@ -901,1 +942,3 @@
 -	.properties = axp717_battery_props,
 +	.properties = axp717_battery_props,
 +	.charge_behaviours = BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO) |
 +			     BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE),
+@@ -1116,1 +1159,5 @@
+-	axp20x_batt->data = (struct axp_data *)of_device_get_match_data(dev);
++	axp20x_batt->data = (struct axp_data *)of_device_get_match_data(dev);
++	if (axp20x_batt->data == &axp717_data) {
++		mutex_init(&axp20x_batt->charge_lock);
++		psy_cfg.attr_grp = axp717_charge_groups;
++	}

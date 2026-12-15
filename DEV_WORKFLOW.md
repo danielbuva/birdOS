@@ -272,7 +272,12 @@ after detection and publishes gauge changes. Keep the battery charge
 target, USB input limit and measured net energy separate in reports.
 At a 70% cutoff a falling gauge holds at 69% and permits charging
 again at 68% when healthy. Check the retained interval timer on older
-kernels before trusting a long screen-off session.
+kernels before trusting a long screen-off session. On the independent
+kernel, read `battery/charge_faults` alongside both health fields.
+Leave [fault recovery](tools/system/README.md#fault-ownership) to the
+driver and the active worker. Do not clear bits by hand or induce faults.
+The installed reference driver can consume evidence on a health read.
+An isolated 68% restart is still separate from a natural gauge crossing.
 
 The opt-in screen-off mode reuses the RG34XX-SP Power button and lid controls.
 With the charge limiter running on the handheld, install the device-local suspend
