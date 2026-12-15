@@ -67,6 +67,38 @@ class Contract(unittest.TestCase):
             self.assertEqual(ids, sorted({p for o in CATALOG["options"] if o["id"] in pair for p in o["packs"]}))
             self.assertEqual(len(components.routes(options, {p: "a"*64 for p in ids}).splitlines()), len(pair))
 
+    def test_exact_private_pack_inventories(self):
+        import updates
+        supported = CATALOG["source"]["options"]
+        # The expected binary leaves come directly from the reviewed rows,
+        # independently of resolve(). Sharing a file does not share a route.
+        routes = {row["id"]: row["packs"] for row in CATALOG["options"]}
+        plans = [choice([name]) for name in supported] + [
+            choice(), choice(supported), choice(["movies", "music"]), choice(["sys-gb", "sys-gbc"])]
+        with tempfile.TemporaryDirectory() as work:
+            source = Path(work)
+            fixture.put(source, "console-full/SYSTEM", b"synthetic baseline")
+            fixture.put(source, "console-packs/SYSTEM", b"synthetic private split")
+            lab = updates.laboratory(source, updates.SPLIT)
+            system = update.record(source / "console-packs/SYSTEM")
+        for plan in plans:
+            options = plan["options"]
+            names = {f"packs/{pack}.birdpack" for name in options for pack in routes[name]}
+            runtime = {path: [1, "1" * 64] for path in names | {"components.json"}}
+            runtime[lab.SYSTEM] = system
+            target = dict(runtime=runtime, options=options)
+            lab.match_selection(plan, target)
+            self.assertRaises(ValueError, selection.match, plan, target)
+            for missing in runtime:
+                incomplete = runtime.copy()
+                del incomplete[missing]
+                self.assertRaises(ValueError, lab.match_selection, plan, dict(target, runtime=incomplete))
+            extra = {**runtime, "packs/other.birdpack": [1, "2" * 64]}
+            self.assertRaises(ValueError, lab.match_selection, plan, dict(target, runtime=extra))
+            for other in plans:
+                if other != plan:
+                    self.assertRaises(ValueError, lab.match_selection, other, target)
+
     def test_language_cross_product(self):
         for profile, tag in itertools.product(("native", "full", "multilib"), languages.CATALOGS):
             tags = ",".join(sorted({"en", tag}))

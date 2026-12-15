@@ -308,7 +308,7 @@ def match_selection(plan, target):
     managed = target["runtime"]
     # Neither a legacy full SYSTEM nor a release name identifies a fixed
     # source build profile or its languages.
-    require(plan["profile"] == "packs" and managed[SYSTEM][1] == SPLIT_SHA
+    require(plan["profile"] == "packs" and SYSTEM in managed and managed[SYSTEM][1] == SPLIT_SHA
             and "components.json" in managed, "no verified selection binding for this SYSTEM profile")
     options, packs = resolve(plan["options"])
     require(target["options"] == options
