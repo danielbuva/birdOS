@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 
-from card import INTEGRATION, dev, digest
+from card import INPUT_PATHS, INTEGRATION, dev, digest
 
 sys.path.insert(0, str(INTEGRATION / "provision"))
 import layout
@@ -28,6 +28,7 @@ def laboratory(source, target):
     spec = importlib.util.spec_from_file_location("source_lab", offline.__file__)
     lab = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(lab)
+    lab.INPUT_SETS = (frozenset(INPUT_PATHS),)
     lab.CONTRACT["schema"] = "bird-source-rehearsal-v1"
     candidate = digest(source / ("console-packs" if target == SPLIT else "console-native") / "SYSTEM")
     if target == SPLIT:
@@ -139,6 +140,18 @@ def boot_target(source, work, card, providers, storage, release):
                     work, "--handoff", "--packs" if release == SPLIT else "--native"], check=True)
 
 
+def native_boot(source, tmp):
+    """Exercise the layout and PID 1 without even constructing full providers."""
+    runpy.run_path(str(Path(__file__).with_name("check-boot.py")))["validate"](source)
+    boot, runtime = tmp / "boot", tmp / "runtime"
+    seed = source / "console-native/STORAGE"
+    if digest(seed) != SEED:
+        raise ValueError("native storage seed changed")
+    specialize(source, tmp / "layout", NATIVE, boot, runtime)
+    boot_target(source, tmp / "guest", boot, runtime, seed, NATIVE)
+    print("PASS standalone native layout and service handoff")
+
+
 def rehearse(source, tmp, release):
     runpy.run_path(str(Path(__file__).with_name("check-boot.py")))["validate"](source)
     lab = laboratory(source, release)
@@ -246,7 +259,12 @@ def rehearse(source, tmp, release):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
-    parser.add_argument("--native", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--native", action="store_true")
+    modes.add_argument("--native-boot", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as work:
-        rehearse(args.source, Path(work), NATIVE if args.native else SPLIT)
+        if args.native_boot:
+            native_boot(args.source, Path(work))
+        else:
+            rehearse(args.source, Path(work), NATIVE if args.native else SPLIT)

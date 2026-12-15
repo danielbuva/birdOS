@@ -1,17 +1,54 @@
 """Private source test fixture. No signing authority, card access or deployment."""
-from hashlib import sha256
 from pathlib import Path
 import runpy
 import shutil
 import subprocess
 import sys
-import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 INTEGRATION = ROOT / "kernel/rocknix"
 STOCK = INTEGRATION / "stock-root"
+# Same v1 transport, separate trust domain. Only SYSTEM and its selection
+# decide which providers ship. The early hook has no PortMaster consumer.
+# Keep the storage field names used by the offline layout validator.
+INPUT_PATHS = {
+    "KERNEL": "fixture/card/KERNEL",
+    "dtb.img": "fixture/card/dtb.img",
+    "ROCKNIX-SYSTEM": "{profile}/SYSTEM",
+    "ROCKNIX-STORAGE": "{profile}/STORAGE",
+    "bird/bird-autostart": "fixture/card/bird/bird-autostart",
+    "initramfs/init": "overlay/build/early-initramfs/payload/init",
+    "initramfs/busybox": "early/busybox",
+    "linux/config": "linux/config",
+    "linux/modules.builtin": "linux/modules.builtin",
+    "linux/rocknix-singleadc-joypad.c": "linux/rocknix-singleadc-joypad.c",
+}
+# Only this isolated module instance knows the private inputs. Never relax
+# the installed release verifier or admit a trial kernel authority here.
 dev = runpy.run_path(str(INTEGRATION / "dev-release-tool.py"))
+dev["EXPECTED_INPUTS"].clear()
+dev["EXPECTED_INPUTS"].update(INPUT_PATHS)
+dev["OPTIONAL_SOURCE_KERNEL_INPUTS"].clear()
 digest = dev["sha256_file"]
+
+
+def bind_inputs(hook):
+    """Compile the same closed set into the source-only boot hook."""
+    text = hook.read_text()
+    start = text.index('\t\t\trequired_input["KERNEL"]')
+    end = text.index('\n\t\t}', start)
+    required = '\n'.join(f'\t\t\trequired_input["{name}"] = 1' for name in sorted(INPUT_PATHS))
+    text = text[:start] + required + text[end:]
+    for before, after in (
+        (' && !($2 in optional_input)', ''),
+        ('\t\t\tif ($2 in optional_input) optional_inputs++\n', ''),
+        ('inputs != 14 + optional_inputs || optional_inputs > 1', f'inputs != {len(INPUT_PATHS)}'),
+    ):
+        if text.count(before) != 1:
+            raise ValueError("unexpected post-flash inventory check")
+        text = text.replace(before, after)
+    hook.write_text(text)
+    subprocess.run(["bash", "-n", hook], check=True)
 
 
 def install(src, dest, executable=False):
@@ -37,7 +74,9 @@ def display(card, dtb, hdmi):
         volume.write_text(script.replace(marker, route))
 
 
-def compose(work, release, hdmi):
+def compose(work, release, hdmi, profile="console-full"):
+    if profile not in ("console-full", "console-native"):
+        raise ValueError("unknown boot fixture")
     identity = dev["capture_source_identity"](ROOT)
     card = work / "fixture/card"
     card.mkdir(parents=True)
@@ -47,6 +86,7 @@ def compose(work, release, hdmi):
         install(STOCK / name, bird / name, name in dev["SCRIPT_RUNTIME_FILES"] or name == "bird-hwdb.sh")
     for name in ("mount-storage.sh", "post-flash.sh"):
         install(STOCK / name, card / name, True)
+    bind_inputs(card / "post-flash.sh")
     for name in ("bird-log-prune.py", "bird-library-index.py", "generate-launcher-catalog.py",
                  "bird-device-contract.tsv"):
         install(ROOT / name, bird / name, name.startswith("bird-") and name.endswith(".py"))
@@ -76,31 +116,16 @@ def compose(work, release, hdmi):
     overlay = (work / "overlay/card/bird-initramfs.cpio.gz").read_bytes()
     (card / "bird-initramfs.cpio.gz").write_bytes(base + bytes(-len(base) % 512) + overlay)
 
-    # Keep the legacy verifier's field names. The final column identifies
-    # the actual producer, including the built-in driver and new autostart.
-    inputs = {
-        "KERNEL": card / "KERNEL", "dtb.img": card / "dtb.img",
-        "ROCKNIX-SYSTEM": work / "console-full/SYSTEM", "ROCKNIX-STORAGE": work / "console-full/STORAGE",
-        "usr/bin/autostart": bird / "bird-autostart", "initramfs/init": work / "init.template",
-        "initramfs/busybox": work / "early/busybox",
-        "rocknix-singleadc-joypad.ko": work / "linux/rocknix-singleadc-joypad.c",
-        "PortMaster.zip": work / "PortMaster.zip",
-    }
     lines = ["schema\tbird-deploy-v1", f"release\t{release}", "target-mode-policy\tfat-capability",
              f"source-commit\t{identity.commit}\t{identity.state}",
              "artifact\tdevice-contract\tbird/bird-device-contract.tsv\t" + digest(bird / "bird-device-contract.tsv"),
              "artifact\tcatalog\tlauncher/catalog.generated.h\t" + digest(ROOT / "launcher/catalog.generated.h")]
-    with zipfile.ZipFile(inputs["PortMaster.zip"]) as archive:
-        for name in sorted(dev["EXPECTED_INPUTS"]):
-            if name.startswith("PortMaster/"):
-                data = archive.read(name)
-                mode = "644" if name.endswith(".txt") else "755"
-                fields = [mode, str(len(data)), sha256(data).hexdigest(), "PortMaster.zip/" + name]
-            else:
-                path = inputs[name]
-                fields = [f"{path.stat().st_mode & 0o777:o}", str(path.stat().st_size), digest(path),
-                          "source-test/" + str(path.relative_to(work))]
-            lines.append("\t".join(["input", name, *fields]))
+    for name, template in sorted(INPUT_PATHS.items()):
+        path = work / template.format(profile=profile)
+        dev["require_regular"](path, name)
+        fields = [f"{path.stat().st_mode & 0o777:o}", str(path.stat().st_size), digest(path),
+                  "source-test/" + str(path.relative_to(work))]
+        lines.append("\t".join(["input", name, *fields]))
     for path in sorted(card.rglob("*")):
         if path.is_file():
             lines.append("\t".join(["file", str(path.relative_to(card)), f"{path.stat().st_mode & 0o777:o}",
@@ -114,4 +139,4 @@ def compose(work, release, hdmi):
 
 
 if __name__ == "__main__":
-    compose(Path(sys.argv[1]), "source-test", sys.argv[2])
+    compose(Path(sys.argv[1]), "source-test", *sys.argv[2:])

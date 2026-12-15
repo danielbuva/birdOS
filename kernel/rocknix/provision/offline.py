@@ -40,6 +40,7 @@ PAIRINGS = {(PRESCAN, HDMI_OFF, FULL_SHA), (PRESCAN, HDMI_OFF, SPLIT_SHA),
 REQUIRED_INPUTS = set("""KERNEL dtb.img ROCKNIX-SYSTEM ROCKNIX-STORAGE usr/bin/autostart
 initramfs/init rocknix-singleadc-joypad.ko initramfs/busybox PortMaster.zip PortMaster/pugwash
 PortMaster/PortMaster.sh PortMaster/mod_ROCKNIX.txt PortMaster/funcs.txt PortMaster/harbourmaster""".split())
+INPUT_SETS = (REQUIRED_INPUTS, REQUIRED_INPUTS | {"source-kernel-trim1-lz4.tsv"})
 
 
 def compatible(files, managed, loader, *, release=None):
@@ -139,7 +140,7 @@ def validate(boot, runtime, *, slot=None):
             require(len(r) == 5 and r[1] not in expected, "duplicate payload")
             expected[r[1]] = [int(r[3]), r[4]]
     # The trial kernels use just one of post-flash.sh's optional authorities.
-    require(inputs in (REQUIRED_INPUTS, REQUIRED_INPUTS | {"source-kernel-trim1-lz4.tsv"}),
+    require(inputs in INPUT_SETS,
             "manifest inputs incompatible with boot hook")
     require({"KERNEL", "dtb.img", "bird-initramfs.cpio.gz", "post-flash.sh", "mount-storage.sh",
              "bird/bird-launcher", "bird/bird-device-contract.tsv", SELECTOR} <= expected.keys()

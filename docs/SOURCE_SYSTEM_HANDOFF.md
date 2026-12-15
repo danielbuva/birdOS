@@ -102,7 +102,8 @@ done
 For the [native alternative](../tools/system/README.md#native-applications-without-compatibility-imports)
 use fetch-native-apps and native-apps instead of fetch-providers,
 providers and port-libs. Keep fetch-reader and reader. Use system-native
-and system-native-test. For an update rehearsal add the native stages
+and system-native-test, then native-boot-test to reach PID 1 directly
+from the private layout A fixture. For an update rehearsal add the native stages
 alongside full, then native-update-test. On the retained volume only
 reassemble the native image. Both provider build trees are present.
 
@@ -244,9 +245,13 @@ counterexamples. Medians in ms below are separate experiments.
   54.8 → 31.1 ms. The real lid, power and audio gates remain open.
 - 87ec7ee. The native provider branch excludes seven inputs. All 228 common
   provider files and 10614 regular files shared with full matched by
-  digest after compiler path normalization. The native update fixture
-  still uses the full PortMaster archive as a legacy manifest input.
-  It rejects missing provider routes before resource setup. Protect
+  digest after compiler path normalization. The former manifest was
+  the last reason to open PortMaster for this profile. The private
+  [source inventory](../tools/system/README.md#firmware-kernel-and-early-userspace)
+  now covers ten actual inputs. A clean native build reached the verified
+  FAT handoff and PID 1 before full providers or port libraries existed.
+  Existing installed release and recovery contracts are unchanged.
+  The native provider rejects missing routes before resource setup. Protect
   installed reader profiles and alternate emulator saves. Both all and
   en/es/fr passed full → native → signed full reinstallation. Modified
   routes failed even after rebuilding the local inventory. Separate

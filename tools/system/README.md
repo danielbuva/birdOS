@@ -102,13 +102,16 @@ tools/system/build.sh early
 
 After `system-full` run `tools/system/build.sh boot-test`. It builds a
 temporary runtime from the checkout, source kiosk, kernel, BusyBox, root
-images and PortMaster bootstrap. Use the existing launcher toolchain,
+images and generated early overlay. Use the existing launcher toolchain,
 qemu-system-aarch64 and the pinned overlay generator. The source test
-entry checks the built-in joypad and the independent BusyBox. It leaves
-the release generator's accepted input checks intact. Legacy manifest
-labels for autostart and the built-in joystick carry the actual script
-and source identities in the origin column. This fixture has no production
-authority. An explicit prior build directory is still accepted for FAT
+entry checks the built-in joypad and the independent BusyBox. The v1
+manifest uses the closed source input set in `card.py`. The host parser,
+specialized FAT verifier and offline rehearsal require that same set.
+It covers the kernel configuration, built-ins list, transformed joypad
+source, actual autostart and init, kernel, DTB, BusyBox and both images.
+The production verifier keeps its own exact set. Only the provider recipe
+needs the PortMaster archive. This fixture has no production authority.
+An explicit prior build directory is still accepted for FAT
 comparison only. No test mounts a real card.
 
 By default the panel-only DTB skips HDMI probing and route discovery.
@@ -340,12 +343,14 @@ archive and GUI source, and old KOReader import. Keep the native reader,
 PPSSPP data, OpenBOR and the common controls. Check the separate
 /work/native-apps/manifest.sha256. The image and provider guest checks
 do not need the full product. The independent reader fetch still needs
-its own archives. Build it once per SDK.
+its own archives. Build it once per SDK. After `system-native` run
+`tools/system/build.sh native-boot-test` for the layout A panel fixture,
+specialized provider policy, checked default seed and PID 1 handoff.
+This path needs neither the full SYSTEM nor the port compatibility tree.
 
 With both full and native images present, run
 `tools/system/build.sh native-update-test`. The **private** layout A
-fixture still needs the full PortMaster input to satisfy the inherited
-manifest checks. It starts from full and signs a native target. Specialize
+fixture starts from full and signs a native target. Specialize
 the content runner before signing. Reject DS, managed ports and an
 ambiguous or imported reader before display and audio setup. Recheck
 reader ownership at dispatch. Never silently move a save to another

@@ -13,7 +13,7 @@ case "$cmd" in
         if [[ $# = 2 && -f "$2/deploy-manifest.tsv" ]]; then
             fixture=$(cd "$2" && pwd)
         elif [[ $# != 1 ]]; then exit 2; fi ;;
-    update-test|native-update-test) [[ $# = 1 && ${BIRD_HDMI:-off} = off ]] || exit 2 ;;
+    update-test|native-update-test|native-boot-test) [[ $# = 1 && ${BIRD_HDMI:-off} = off ]] || exit 2 ;;
     select-packs) [[ $# -ge 2 ]] || exit 2 ;;
     cores|fetch-cores)
         for core in "${@:2}"; do
@@ -27,8 +27,8 @@ case "$cmd" in
     fetch-armhf|armhf|apps-armhf) volume=$volume-armhf ;;
     native-apps|providers|port-libs|reader|select-packs) ;;
     fetch-boot) mkdir -p "$inputs/boot" ;;
-    check|base|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|cores|kernel|firmware|early|update-test|native-update-test|boot-test) ;;
-    *) echo "usage: build.sh fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-native-apps|native-apps|fetch-providers|providers|port-libs|fetch-reader|reader|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|update-test|native-update-test|boot-test [FIXTURE]" >&2; exit 2 ;;
+    check|base|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|cores|kernel|firmware|early|update-test|native-update-test|native-boot-test|boot-test) ;;
+    *) echo "usage: build.sh fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-native-apps|native-apps|fetch-providers|providers|port-libs|fetch-reader|reader|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|update-test|native-update-test|native-boot-test|boot-test [FIXTURE]" >&2; exit 2 ;;
 esac
 cd "$inputs"
 archive() {
@@ -72,7 +72,7 @@ case $cmd in
         if [[ $cmd = fetch-reader ]]; then exit 0; fi ;;
 esac
 case "$cmd" in
-    fetch-boot|kernel|firmware|early|update-test|native-update-test|boot-test|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test)
+    fetch-boot|kernel|firmware|early|update-test|native-update-test|native-boot-test|boot-test|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test)
         while read -r hash file url; do archive "$hash" "boot/$file" "$url"; done <"$here/boot.sources"
         if [[ $cmd != system && $cmd != system-native && $cmd != system-full && $cmd != system-packs && $cmd != system-multilib ]]; then image=bird-source-boot:2025.02.20; fi
         if [[ $cmd = fetch-boot ]]; then
@@ -148,19 +148,20 @@ if [[ $cmd = system*-test ]]; then
     python3 -B "${check[@]}" "$guest" --overrides
     exit 0
 fi
-if [[ $cmd = boot-test || $cmd = update-test || $cmd = native-update-test ]]; then
+if [[ $cmd = boot-test || $cmd = update-test || $cmd = native-update-test || $cmd = native-boot-test ]]; then
     guest=$(mktemp -d)
     trap 'rm -rf "$guest"' EXIT
     docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
         "$image" bash -ec 'cd /work
         tar cf - -C root init.template -C /work/root/target usr/bin/busybox usr/lib/{libc.so.6,libm.so.6,libresolv.so.2} \
-            -C /work/boot firmware linux/{Image,Image.lz4,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} early/{busybox,base.cpio.gz}' |
+            -C /work/boot firmware linux/{Image,Image.lz4,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} early/{busybox,base.cpio.gz}' |
         tar xf - -C "$guest"
     if [[ $# = 1 ]]; then
+        profile=console-full
+        if [[ $cmd = native-boot-test ]]; then profile=console-native; fi
         docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
-            "$image" bash -ec 'cd /work
-            tar cf - console-full/{SYSTEM,STORAGE} -C apps/root/usr/bin bird-kiosk \
-                -C /work/providers/root/usr/config/PortMaster/release PortMaster.zip' | tar xf - -C "$guest"
+            "$image" tar cf - -C /work "$profile/SYSTEM" "$profile/STORAGE" \
+                -C apps/root/usr/bin bird-kiosk | tar xf - -C "$guest"
         fixture=$guest/fixture
         release=source-test
     else
@@ -168,7 +169,11 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = native-update-test ]]; th
     fi
     [[ -n $release ]] || exit 1
     BIRD_RELEASE_ID="$release" sh "$repo/kernel/rocknix/build-stock-root-early-initramfs.sh" --source-overlay "$guest"
-    if [[ $# = 1 ]]; then python3 -B "$here/card.py" "$guest" "${BIRD_HDMI:-off}"; fi
+    if [[ $# = 1 ]]; then python3 -B "$here/card.py" "$guest" "${BIRD_HDMI:-off}" "$profile"; fi
+    if [[ $cmd = native-boot-test ]]; then
+        python3 -B "$here/updates.py" "$guest" --native-boot
+        exit 0
+    fi
     if [[ $cmd = native-update-test ]]; then
         docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
             "$image" tar cf - -C /work console-native/SYSTEM | tar xf - -C "$guest"

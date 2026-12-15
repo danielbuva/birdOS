@@ -668,3 +668,73 @@ awk '
     $3 !~ /^https:\/\/codeload.github.com\// || substr($3,length($3)-39) !~ /^[a-f0-9]+$/ { exit 1 }
     END { if (NR != 3 || !seen["box86.tgz"] || !seen["gpsp.tgz"] || !seen["desmume.tgz"]) exit 1 }
 ' "$dir/armhf.sources"
+# Check both sides of the private manifest without a compiled system.
+python3 -B - "$dir" "$BIRD_SOURCE_DIR" <<'PY'
+from pathlib import Path
+import hashlib
+import runpy
+import shutil
+import subprocess
+import sys
+
+sys.path.insert(0, sys.argv[1])
+import card
+import updates
+
+stock = runpy.run_path(str(card.INTEGRATION / "dev-release-tool.py"))
+source = card.dev
+names = list(card.INPUT_PATHS)
+assert "linux/config" in names and "linux/rocknix-singleadc-joypad.c" in names
+assert not any("PortMaster" in key for key in names)
+assert source["EXPECTED_INPUTS"] == set(names)
+assert "PortMaster.zip" in stock["EXPECTED_INPUTS"] == updates.offline.REQUIRED_INPUTS
+assert updates.offline.INPUT_SETS[0] == stock["EXPECTED_INPUTS"]
+root = Path(sys.argv[2]) / "source-test"
+(root / "bird").mkdir(parents=True)
+hook = root / "post-flash.sh"
+shutil.copyfile(card.STOCK / hook.name, hook)
+card.bind_inputs(hook)
+text = hook.read_text()
+check = text[text.index("split_runtime_batch() {"):text.index("# The immutable release loader")]
+script = r'''
+set -eu
+bird_release_step() { :; }
+sha256_file() { shasum -a256 "$@" | awk '{print $1}'; }
+bytes_file() { for path in "$@"; do wc -c <"$path" | tr -d ' '; done; }
+BIRD_RELEASES_ROOT=$1 BIRD_RELEASE=source-test
+BIRD_LOADER_MANIFEST=$1/source-test/deploy-manifest.tsv
+BIRD_LOADER_HOOK=$1/source-test/post-flash.sh
+BIRD_LOADER_HOOK_ACTUAL_BYTES=$(bytes_file "$BIRD_LOADER_HOOK")
+BIRD_LOADER_HOOK_ACTUAL_SHA=$(sha256_file "$BIRD_LOADER_HOOK")
+''' + check + '\nverify_release_runtime\n'
+manifest = root / "deploy-manifest.tsv"
+contract = "bird/bird-device-contract.tsv"
+for name in ["mount-storage.sh", contract]:
+    (root / name).write_text("test\n")
+def digest(name):
+    return hashlib.sha256((root / name).read_bytes()).hexdigest()
+def check_keys(keys, wanted, reference=False):
+    rows = ["schema\tbird-deploy-v1", "release\tsource-test", "target-mode-policy\tfat-capability",
+            f"source-commit\t{'b'*40}\tclean", f"artifact\tdevice-contract\t{contract}\t{digest(contract)}",
+            f"artifact\tcatalog\tlauncher/catalog.generated.h\t{'c'*64}"]
+    rows += [f"input\t{key}\t644\t1\t{'a'*64}\tstage" for key in keys]
+    rows += [f"file\t{f}\t644\t{(root/f).stat().st_size}\t{digest(f)}"
+             for f in [hook.name, "mount-storage.sh", contract]]
+    manifest.write_text("\n".join(rows) + "\n")
+    for module, ok in [(source, wanted), (stock, reference)]:
+        try:
+            module["parse_manifest"](manifest, "source-test")
+        except module["DevError"]:
+            assert not ok, keys
+        else:
+            assert ok, keys
+    result = subprocess.run(["bash", "-c", script, "_", root.parent])
+    assert (result.returncode == 0) == wanted, keys
+check_keys(names, True)
+for i in range(len(names)):
+    check_keys(names[:i] + names[i+1:], False)
+check_keys(names + ["source-kernel-trim1-lz4.tsv"], False)
+check_keys(names + ["PortMaster.zip"], False)
+check_keys(names + names[:1], False)
+check_keys(sorted(stock["EXPECTED_INPUTS"]), False, True)
+PY
