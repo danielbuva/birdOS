@@ -8,7 +8,7 @@ and open decisions. This page holds builds, trials and recovery.
 | One-copy control `e739931c` | Installed on C and the recovery build for B |
 | Inline `250f2996` | Experimental, on B only |
 | Wide and direct | Isolated comparisons, not installed |
-| [Jump candidate](jump/README.md) with DMA and overlapped decoding | Run from memory on B. Blocked on stalled-read recovery |
+| [Jump candidate](jump/README.md) with DMA and overlapped decoding | [Packaged privately](jump/README.md#the-private-package), run from memory on B, never installed. Needs a cold start with a recovery card |
 | [Original combined candidate](#original-combined-candidate) | Failed on hardware. Do not install it |
 
 ## Layout A development baseline and isolated limits

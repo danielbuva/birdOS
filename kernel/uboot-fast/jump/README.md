@@ -37,7 +37,8 @@ matched between arms but not identical to a cold boot.
 * `build.sh`: `OUT=DIR build.sh NAME=ITEM[,ITEM]...` builds variants on top
   of the live inline recipe in the pinned ROCKNIX container. Items: `clean`,
   `ticks` (0002 counters + 0106 + 0107), `0108`/`0109`, `cfg:SYM=VAL`, or
-  `patches/ITEM.patch`.
+  `patches/ITEM.patch`. `package` leaves the harness watchdog out and also
+  writes `loader.bin` (see [the package](#the-private-package)).
 * `device.sh` (on B): refuses unless Linux started at EL2 and only CPU0 is
   online, pins CPU0 at 1008 MHz, loads the module with the payload, arms it
   and requests a normal reboot.
@@ -121,9 +122,122 @@ and module signing is off on this kernel.
 * `stream-place.patch`: records the entry address, copies, reservation and
   decoded size booti used. `run.py` also records where Linux says its code
   is (`kernel_phys`), which does not depend on the loader.
+* `trial-once.patch`: one try of a second system without a card write, see
+  [one-use trial](#one-use-trial). Not in the package.
 * `raw-kernel.patch`: experiment only. Reads the kernel from one known
   extent given by `env:bird_raw_lba` and `env:bird_raw_size`, so a kernel
   format can be tested without changing BIRD.
+
+## The private package
+
+Experimental, never installed. `build.sh` with the item list below and
+`package` writes `loader.bin`: the first 40 KiB (SPL) of the installed
+one-copy image unchanged, then a new FIT with the same BL31 and the
+candidate proper.
+
+    ticks,early-caches-ticks,early-bisect-b,early-window-console,jump-tick,
+    jump-detail,cleanup-order,stream,stream-zstd,stream-defer,blkcache-keep,
+    package,cfg:CONFIG_SILENT_CONSOLE=y,cfg:CONFIG_SILENT_U_BOOT_ONLY=y,
+    env:silent=1,cfg:CONFIG_REGULATOR_AXP=n,cfg:CONFIG_ZSTD=y,
+    cfg:CONFIG_ZSTD_LIB_MINIFY=n
+
+* `loader.bin` SHA-256
+  `64155294f73f25b9423a4688f15e2dd5882bd7821483bd7351048954864d804a`,
+  466,433 bytes, the same from two clean builds. It would occupy card bytes
+  [8192, 474625), 54,456 more than the installed image.
+* It reads LZ4 and zstd kernels. It needs no change to the card's files.
+* The harness cannot run `loader.bin` itself. Its twin is the same source
+  plus `harness-watchdog.patch`.
+
+Harness results on B, proper entry to usable menu, ABBA, n=8 each, median
+[min–max] ms, no hang or slow read in the 24 boots:
+
+| | Entry to Linux | Entry to menu |
+|---|---:|---:|
+| Original loader code, LZ4 | 1106.70 [1105.25–1108.04] | 1299.64 [1295.46–1301.50] |
+| Candidate, LZ4 | 642.34 [641.83–643.04] | 832.47 [830.83–836.43] |
+| Candidate, zstd | 546.12 [545.67–547.04] | 738.92 [736.43–741.09] |
+
+Both candidate rows read the kernel from one prepared extent
+(`raw-kernel.patch`), which saves about 7 ms against FAT. The package's twin on
+today's card files through FAT, LZ4, took 839.34 [835.35–840.13] against
+1299.30 [1295.32–1300.77] for the original, n=5 each. A zstd kernel read
+through FAT was not measured with this exact build.
+
+What only a cold start on a unit with a recovery card can show, in order:
+
+1. Power rails in Linux after a cold start. `CONFIG_REGULATOR_AXP=n` relies
+   on SPL and BL31 having set them. The harness starts after Linux did.
+2. Cold card init, SPL loading the larger FIT, and time from power-on.
+3. The blinking light after a permanent card fault, and that the recovery
+   card still starts.
+4. The same on units other than B, with the RAM, rail and panel gates.
+
+U-Boot's own device tree stays complete. `trim-dtb.py` saves about 20 ms
+more, but BL31 may use the PMIC nodes it removes.
+
+### Critical path
+
+Candidate with zstd, median ms of the 8 boots above. Work in one row must
+finish before the next row starts unless the last column says otherwise.
+
+| Stage | ms | Owner | Waits for | Overlap |
+|---|---:|---|---|---|
+| ROM, SPL, DRAM, BL31, proper load | about 336, inferred | SPL, BL31 | power | none. Inferred from other boots (installed loader's counter at Linux minus proper's time), never timed directly |
+| Early setup, relocation | 34.4 | proper | DRAM | none |
+| Drivers and card init | 22.2 | proper | relocation | none |
+| Selector | 25.3 | proper, card | card init | none |
+| Kernel read and decode | 329.3 | card bus | selector | decoding runs inside the read and adds about nothing |
+| Initramfs, DTB | 22.0 | card bus | kernel read | leftover LZ4 blocks decode here |
+| Placement and final DTB | 6.9 | proper | all files | none |
+| Handoff | 9.4 | proper | final DTB | none |
+| First kernel instructions to its clock | 96.7 | kernel | handoff | not loader work |
+| Linux to usable menu | 193 | OS | kernel | not loader work |
+
+The kernel read is now limited by the card bus (about 23.8 MB/s), so the next
+large gains are a smaller kernel and the 290 ms after handoff.
+
+## One-use trial
+
+An ordinary boot cannot count attempts without a card write, and proper has
+no FAT write support. `trial-once.patch` uses an RTC scratch word instead
+(`0x0700011c`, Linux `nvmem0` offset 28). Linux arms it after it has
+verified the second system. Proper marks the word used and reads it back
+before it opens `/extlinux/trial.conf`, starts the 16 s watchdog, and resets
+if the trial selector fails. So one arming gives at most one try, and every
+failure ends in the normal selector. A boot without a trial costs one
+register read.
+
+Checked on B with the harness, once each:
+
+| Case | Result |
+|---|---|
+| Not armed | normal boot, word untouched |
+| Armed, selector good | booted through the trial path, word used |
+| Word already used | normal boot, word still used |
+| Armed, trial selector missing | reset, installed loader started the normal system, word used |
+| Armed word across a plain restart, and across a watchdog reset | word kept |
+
+The good case pointed at the normal selector, because B's card holds no
+second system.
+
+Limits: the word is not authenticated and says nothing about the system.
+Whether it survives power-off is unknown; losing it only cancels the trial.
+Linux's watchdog driver stops the timer, so a trial that hangs later needs
+its own userspace watchdog. It needs an adopted loader.
+
+## Slow card reads
+
+8 of the first 179 recorded boots on B were slow in the same way: selector,
+initramfs or DTB reads took about 245 ms longer each, with correct data. Two
+of them were ordinary boots through the installed loader, so it is not a
+candidate fault. None of the
+108 boots after the last one showed it. Writes (64 MiB plus 2,000 small sync
+writes), an 8 GB read (3 boots) and the 10-minute RAM, GPU and card load
+(2 boots) did not bring it back, although all three boots after that load had
+been slow earlier the same day. The cause is still open. The
+1.5 s no-data limit is far above these delays, so they slow a boot but do not
+trigger recovery.
 
 ## Faults found in the harness itself
 

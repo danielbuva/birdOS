@@ -4,8 +4,11 @@
 # (250f2996): ticks = counter ABI with 0106 and 0107, 0108/0109 = optional
 # patches, any other ITEM = patches/ITEM.patch, cfg:NAME=VALUE edits .config,
 # env:NAME=VALUE adds a default environment line.
+# The item `package` leaves out harness-watchdog.patch and also writes
+# loader.bin: the control image's SPL and the new FIT, for the card gate in
+# README.md. run.py refuses its payload.
 # Outputs payload.bin, the linked ELF and nm map per variant. No raw area,
-# selector, SPL or installer is produced. Every variant also gets
+# selector, rebuilt SPL or installer is produced. Every other variant gets
 # harness-watchdog.patch, which run.py requires.
 set -eu
 
@@ -70,10 +73,14 @@ docker run --rm --init --name "claude-boot-jump-$$" --platform linux/amd64 --net
         tools/dumpimage -T flat_dt -p 1 -o /tmp/bl31.bin /tmp/control.itb >/dev/null
         echo "431009313966f9a6579ae5741976c15082071b387a3da82a8dee985383e97673  /tmp/bl31.bin" | sha256sum -c - >/dev/null
         cfg=0
-        patch -p1 --fuzz=0 -s </jump-patches/harness-watchdog.patch
+        package=0
+        case ",$items," in
+        *,package,*) package=1 ;;
+        *) patch -p1 --fuzz=0 -s </jump-patches/harness-watchdog.patch ;;
+        esac
         for item in $(echo "$items" | tr , " "); do
             case $item in
-            clean) ;;
+            clean|package) ;;
             ticks)
                 sed "/^diff --git a\/cmd\/booti.c /,/^diff --git a\/common\/board_f.c /{ /^diff --git a\/common\/board_f.c /!d; }" \
                     /recipe/patches/0002-bird-direct-booti-and-boot-ticks.patch | patch -p1 --fuzz=0 -s
@@ -92,6 +99,10 @@ docker run --rm --init --name "claude-boot-jump-$$" --platform linux/amd64 --net
         mkdir /result/$name
         dd if=u-boot-sunxi-with-spl.bin of=/result/$name/u-boot.itb bs=40960 skip=1 status=none
         python3 /input/time.py /result/$name/u-boot.itb 1782880730 1782880744
+        if [ "$package" = 1 ]; then
+            head -c 40960 /input/control.bin >/result/$name/loader.bin
+            cat /result/$name/u-boot.itb >>/result/$name/loader.bin
+        fi
         cp u-boot /result/$name/u-boot.elf
         "${CROSS_COMPILE}nm" -S -n u-boot >/result/$name/u-boot.nm
         cp .config /result/$name/config

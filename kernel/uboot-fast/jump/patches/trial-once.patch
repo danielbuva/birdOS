@@ -1,0 +1,61 @@
+diff --git a/common/main.c b/common/main.c
+index c32d5432..2794334e 100644
+--- a/common/main.c
++++ b/common/main.c
+@@ -21,6 +21,9 @@
+ #include <net.h>
+ #include <version_string.h>
+ #include <efi_loader.h>
++#include <dm.h>
++#include <wdt.h>
++#include <asm/io.h>
+ 
+ static void run_preboot_environment_command(void)
+ {
+@@ -40,6 +43,37 @@ static void run_preboot_environment_command(void)
+ 	}
+ }
+ 
++/*
++ * One-use system trial, no card write. Linux arms it by writing
++ * BIRD_TRIAL_ARMED to an RTC scratch word. The word is marked used, and read
++ * back, before the trial selector is opened, so one arming gives at most one
++ * try. Whatever goes wrong after that ends in a reset and the normal system.
++ * Losing the word only means that no trial happens. It proves nothing about
++ * the system it names: Linux must have verified that before arming.
++ */
++#define BIRD_TRIAL_WORD		0x0700011cUL
++#define BIRD_TRIAL_ARMED	0x42545231
++#define BIRD_TRIAL_USED		0x42545530
++
++static void bird_trial_once(void)
++{
++	struct udevice *wdt;
++
++	if (readl(BIRD_TRIAL_WORD) != BIRD_TRIAL_ARMED)
++		return;
++	writel(BIRD_TRIAL_USED, BIRD_TRIAL_WORD);
++	if (readl(BIRD_TRIAL_WORD) != BIRD_TRIAL_USED)
++		return;
++	/* A trial that hangs must not wait for a person. */
++	if (uclass_first_device_err(UCLASS_WDT, &wdt) ||
++	    wdt_start(wdt, 16000, 0))
++		return;
++	if (!env_get("bird_trial_conf"))
++		env_set("bird_trial_conf", "/extlinux/trial.conf");
++	env_set("bootcmd", "sysboot mmc 0:1 fat ${scriptaddr} "
++		"${bird_trial_conf}; reset");
++}
++
+ /* We come here after U-Boot is initialised and ready to process commands */
+ void main_loop(void)
+ {
+@@ -67,6 +101,8 @@ void main_loop(void)
+ 
+ 	process_button_cmds();
+ 
++	bird_trial_once();
++
+ 	s = bootdelay_process();
+ 	if (cli_process_fdt(&s))
+ 		cli_secure_boot_cmd(s);
