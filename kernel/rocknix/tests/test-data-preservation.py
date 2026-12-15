@@ -1,16 +1,25 @@
 #!/usr/bin/env python3
 """Follow owner data through signed offline transitions on a disposable layout A."""
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
+import copy
+import os
 from pathlib import Path
 import runpy
+import shlex
 import shutil
+import sqlite3
 import subprocess
 import sys
+import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 fixtures = runpy.run_path(str(HERE/"test-offline.py"))
 u, put = fixtures["u"], fixtures["put"]
+import trial_data
+from trial_fixture import save_script, seed_data
 
 
 # Synthetic bytes only. These are preservation sentinels, not working games,
@@ -59,13 +68,14 @@ STORAGE = {
 
 class Preservation(fixtures["UpdateFixture"]):
     @contextmanager
-    def user_storage(self):
+    def user_storage(self, expected=None):
         # Replace only the fixture's sparse sentinel while the test is running.
         # No vendor defaults, device mount or previously booted STORAGE needed.
         if not all(shutil.which(name) for name in ("e2fsck", "mke2fs", "debugfs")):
             print("skip - ext4 migration needs e2fsprogs; using sparse STORAGE sentinel")
             yield
             return
+        expected = STORAGE if expected is None else expected
         root = self.data.parent
         tree, source, output = root/"profile", root/"source.ext4", root/"new.ext4"
         for name, value in STORAGE.items():
@@ -82,15 +92,190 @@ class Preservation(fixtures["UpdateFixture"]):
         installed.rename(spare)
         try:
             output.rename(installed)
-            yield
+            yield tree
             # A whole-image digest catches changes outside this list. Read
             # back each original value to test the migration itself too.
-            for name, value in STORAGE.items():
+            for name, value in expected.items():
                 data = subprocess.check_output(["debugfs", "-R", "cat /"+name, installed],
                                                stderr=subprocess.DEVNULL)
                 self.assertEqual(data, value, name)
         finally:
             spare.replace(installed)
+
+    def test_review_pin_and_common_writable_profile(self):
+        seed_data(self.data)
+        meta = u.verify(self.bundle, self.pub)
+        approved = trial_data.approval(meta)
+        self.assertEqual(trial_data.check(self.data, meta), approved)
+        # The same release name and epoch cannot transfer approval to new bytes.
+        for side in ("base", "target"):
+            for part, path in (("boot", "bird/run-content.sh"), ("runtime", u.SYSTEM)):
+                altered = copy.deepcopy(meta)
+                altered[side][part][path][1] = "a"*64
+                self.assertNotEqual(trial_data.approval(altered), approved)
+        for field, value in (("state", 2), ("state", True), ("packs", 1.0),
+                             ("layout", "bird-layout-v1-control")):
+            with patch.dict(meta["contract"], {field: value}), self.assertRaises(ValueError):
+                trial_data.check(self.data, meta)
+        for name in ("ROMS", "MEDIA", "Saves", "States", "Bird/state", u.STORAGE):
+            path, absent = self.data/name, self.data.parent/"absent"
+            path.rename(absent)
+            with self.assertRaises((OSError, ValueError)):
+                trial_data.check(self.data, meta)
+            self.assertFalse(path.exists())
+            absent.rename(path)
+        for name in ("Bird/layout", "Bird/state/save-profile", "Bird/namespace-v1.tsv"):
+            path = self.data/name
+            original = path.read_bytes()
+            path.write_bytes(original + b"future")
+            with self.assertRaisesRegex(ValueError, "marker"):
+                trial_data.check(self.data, meta)
+            self.assertEqual(path.read_bytes(), original + b"future")
+            path.write_bytes(original)
+        with patch.object(os, "access", return_value=False), self.assertRaises(ValueError):
+            trial_data.check(self.data, meta)
+
+    def test_profile_requires_the_actual_mounted_image(self):
+        with tempfile.TemporaryDirectory() as root:
+            storage = Path(root).resolve()
+            settings = ".config/system/configs/system.cfg"
+            for name in (settings, ".config/retroarch/retroarch.cfg",
+                         ".config/retroarch/retroarch-core-options.cfg"):
+                put(storage, name, b"setting")
+            put(storage, ".configured", b"")
+            put(storage, ".bird-storage", b"bird-storage-v1\n")
+            trial_data._profile_health(storage)
+            # A directory with all the files is not the mounted exFAT +
+            # loop-backed ext4 pair. Check real mounts separately in QEMU.
+            with self.assertRaises((OSError, ValueError)):
+                trial_data.check_mounted(storage, data=self.data)
+            dev = storage.stat().st_dev
+            number = f"{os.major(dev)}:{os.minor(dev)}"
+            row = ["5", "2", number, "/", str(storage), "rw", "-", "ext4", "/dev/loop1", "rw"]
+            self.assertEqual(trial_data._mount(storage, "ext4", [row]), number)
+            with self.assertRaises(ValueError):
+                trial_data._mount(storage, "ext4", [row, row])
+            for index, invalid in ((2, "wrong"), (3, "/dir"), (5, "ro"), (7, "tmpfs"), (9, "ro")):
+                changed = row.copy()
+                changed[index] = invalid
+                with self.assertRaises(ValueError):
+                    trial_data._mount(storage, "ext4", [changed])
+            for blocks, inodes in ((0, 1), (1, 0)):
+                space = SimpleNamespace(f_bavail=blocks, f_favail=inodes)
+                with patch.object(os, "statvfs", return_value=space), self.assertRaisesRegex(
+                        ValueError, "exhausted"):
+                    trial_data._profile_health(storage)
+            put(storage, ".bird-storage", b"bird-storage-v2\n")
+            with self.assertRaisesRegex(ValueError, "schema"):
+                trial_data._profile_health(storage)
+            put(storage, ".bird-storage", b"bird-storage-v1\n")
+            put(storage, settings, b"")
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                trial_data._profile_health(storage)
+
+    def test_edits_survive_failed_activation_and_retry(self):
+        # A second signed edge changes routes, retaining the very same
+        # Gambatte pack. This is not an assertion about a different core.
+        seed_data(self.data)
+        u.install(*self.args)
+        u.install(*self.args, accept=True)
+        old = u.paths(self.flash, self.data, "v2")
+        bundle = self.data.parent/"v3"
+        boot, runtime = bundle/"boot", bundle/"runtime"
+        fixtures["fixture"](boot, runtime, "v3", ["sys-gb", "sys-gbc"])
+        core = "packs/core-gambatte.birdpack"
+        shutil.copyfile(old[1]/core, runtime/core)
+        u.PAIRINGS.add(tuple(u.record(f)[1] for f in (boot/"KERNEL", boot/"dtb.img", runtime/u.SYSTEM)))
+        u.sign(self.flash, self.data, bundle, self.key)
+        args = self.flash, self.data, bundle, self.pub
+        meta = u.verify(bundle, self.pub)
+        self.assertEqual(meta["base"]["runtime"][core], meta["target"]["runtime"][core])
+        approved = trial_data.approval(meta)
+        self.assertEqual(trial_data.check(self.data, meta), approved)
+        profile = dict(STORAGE)
+
+        def connect():
+            return closing(sqlite3.connect(self.data/"book.db"))
+
+        with self.user_storage(profile) as tree:
+            # Exercise a real transaction with a shared schema. The database
+            # is a disposable compatibility case, not an application ABI.
+            with connect() as db, db:
+                db.execute("CREATE TABLE book(page INTEGER, owner TEXT)")
+                db.execute("INSERT INTO book VALUES (1,'preserve')")
+                db.execute("PRAGMA user_version=1")
+            u.install(*args)
+            self.assertEqual(u.current(self.flash, self.data), meta["target"])
+            if tree:
+                self.edit_settings(tree, profile)
+            storage = u.record(self.data/u.STORAGE)
+            subprocess.run(["bash", "-ec", save_script(), "fixture", self.data, "trial", "snapshot"],
+                           check=True)
+            expected = {
+                "Saves/GB/Trial.gb/Trial.srm": b"trial",
+                "States/gambatte/GB/Trial.gb/Trial.state.auto": b"snapshot",
+                "Bird/state/favorites.txt": b"/storage/roms/GB/Trial.gb\n",
+                "Unknown/.bird-write": b"owner file created during trial",
+            }
+            for name in ("Bird/state/favorites.txt", "Unknown/.bird-write"):
+                put(self.data, name, expected[name])
+            with connect() as db, db:
+                db.execute("UPDATE book SET page=16")
+
+            def preserved(side, page):
+                self.assertEqual(trial_data.check(self.data, meta), approved)
+                self.assertEqual(u.current(self.flash, self.data), meta[side])
+                self.assertEqual(u.record(self.data/u.STORAGE), storage)
+                for name, value in expected.items():
+                    self.assertEqual((self.data/name).read_bytes(), value)
+                with connect() as db:
+                    self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (1,))
+                    self.assertEqual(db.execute("SELECT * FROM book").fetchall(), [(page, "preserve")])
+
+            u.revert(*args)
+            preserved("base", 16)
+            # More owner edits while back on the old OS. A snapshot restore
+            # in either direction would be wrong.
+            name = "Saves/GB/Trial.gb/Trial.srm"
+            expected[name] = b"further progress"
+            put(self.data, name, expected[name])
+            with connect() as db, db:
+                db.execute("UPDATE book SET page=42")
+            with self.assertRaisesRegex(ValueError, "capacity"):
+                u.install(*args, capacity=lambda root: 0)
+            preserved("base", 42)
+            u.install(*args)
+            preserved("target", 42)
+
+            def cut(step):
+                if step == "cleanup":
+                    raise InterruptedError
+
+            with self.assertRaises(InterruptedError):
+                u.install(*args, accept=True, checkpoint=cut)
+            preserved("target", 42)
+            u.install(*args, accept=True)
+            self.assertFalse(any(p.exists() for p in old))
+            preserved("target", 42)
+
+    def edit_settings(self, tree, expected):
+        # Run the actual shutdown checkpoint against private directory
+        # substitutions, then put both edited records in the ext4 profile.
+        config = ".config/system/configs/system.cfg"
+        put(tree, config, b"unknown.option=keep\naudio.volume=61\n")
+        script = (HERE.parent/"stock-root/bird-save-config.sh").read_text()
+        script = script.replace("=/storage/", "="+shlex.quote(str(tree))+"/")
+        subprocess.run(["sh", "-c", script], check=True)
+        self.assertEqual((tree/config).read_bytes(), (tree/(config+".backup")).read_bytes())
+        commands = []
+        for name in (config, config+".backup"):
+            expected[name] = (tree/name).read_bytes()
+            commands.extend([f"rm /{name}", f"write {name} /{name}"])
+        image = self.data/u.STORAGE
+        result = subprocess.run(["debugfs", "-w", "-f", "-", image], check=True,
+                                cwd=tree, text=True, input="\n".join(commands)+"\n", capture_output=True)
+        self.assertFalse(result.stderr.splitlines()[1:], result.stderr)
+        subprocess.run(["e2fsck", "-fn", image], check=True, stdout=subprocess.DEVNULL)
 
     def test_user_data_through_removal_and_restoration(self):
         expected = dict(DATA)

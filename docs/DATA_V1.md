@@ -83,6 +83,38 @@ only recognized legacy records and retain verified originals separately.
 A fixture-only comparison preserved three owner files and both resume
 positions. The runtime is unchanged; playback validation remains open.
 
+### Trial writes and automatic recovery (experiment only)
+
+Rollback changes the OS selection, not the owner's progress. Both releases
+share the **current** DATA and STORAGE. Do not replace them with a snapshot.
+Before a trial, review *both* readers and writers for the exact base and
+target, including selected packs, core versions and options, overrides,
+databases, save states and settings. They must accept each other's edits
+without discarding unfamiliar fields. A matching state epoch is not enough.
+If the review fails or is missing, do not arm the trial.
+
+[trial_data.py](../kernel/rocknix/provision/trial_data.py) binds that decision
+to the full verified transition and writer policy. Provision the expected
+pin independently, never from an update or a card. The hash identifies what
+was reviewed; it cannot prove compatibility. Preflight checks the committed
+layout A namespace, save profile and STORAGE image without traversing the
+library. Before acknowledgement, require writable exFAT and ext4 mounts,
+the expected loop backing file (not just a matching seed UUID), profile
+markers, settings, free blocks and inodes. This is one health gate, not a
+replacement for application checks. It never blocks returning to the base.
+
+Keep incompatible writes out of the rollback window. Only after explicit
+success and retirement of the old trees, use a separately versioned copy
+with sufficient space, verify it and keep the source intact. On interruption,
+reconcile the copy with the latest source; never overwrite newer edits.
+
+The host data-preservation test follows two signed fixture transitions,
+keeping the same Gambatte pack across the second edge. It exercises the
+actual save-path and settings checkpoint helpers, a shared SQLite schema,
+edits before and after rollback, a low-space refusal and interrupted cleanup.
+The save bytes are sentinels, not emulator interoperability evidence. No
+production loader, application or ordinary boot path enables this experiment.
+
 ## Offline rename repair
 
 Use the exact old and new relative paths on an exclusively mounted DATA
