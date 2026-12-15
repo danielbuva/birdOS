@@ -1,0 +1,665 @@
+--- a/content.h
++++ b/content.h
+@@ -77,6 +77,12 @@
+
+ /* Save an automatic savestate to disk. */
+ bool content_auto_save_state(const char *path);
++bool bird_exit_save(const char *path);
++void bird_exit_wait(void);
++
++struct screenshot_task_state;
++struct screenshot_task_state *bird_thumbnail_capture(const char *path);
++bool bird_thumbnail_finish(struct screenshot_task_state *shot, bool save);
+
+ /* Check a ram state write to disk. */
+ bool content_ram_state_pending(void);
+--- a/command.h
++++ b/command.h
+@@ -370,7 +370,7 @@
+ bool command_event_resize_windowed_scale(settings_t *settings,
+       unsigned window_scale);
+
+-size_t command_event_save_auto_state(void);
++size_t command_event_save_auto_state(bool exiting);
+
+ /**
+  * event_set_volume:
+--- a/command.c
++++ b/command.c
+@@ -1539,7 +1539,16 @@
+    return true;
+ }
+
+-size_t command_event_save_auto_state(void)
++static size_t auto_state_path(char *path, size_t capacity, const char *base)
++{
++   size_t n = strlcpy(path, base, capacity);
++   if (!n || n > capacity - sizeof(".auto"))
++      return 0;
++   memcpy(path + n, ".auto", sizeof(".auto"));
++   return n + sizeof(".auto") - 1;
++}
++
++size_t command_event_save_auto_state(bool exiting)
+ {
+    size_t _len;
+    runloop_state_t *runloop_st = runloop_state_get_ptr();
+@@ -1557,8 +1566,10 @@
+    a = path_basename(path_get(RARCH_PATH_BASENAME));
+    if (!a || !*a)
+       return 0;
+-   _len = strlcpy(savestate_name_auto, name_savestate,
+-         sizeof(savestate_name_auto));
+-   _len += strlcpy(savestate_name_auto + _len, ".auto",
+-           sizeof(savestate_name_auto) - _len);
++   _len = auto_state_path(savestate_name_auto, sizeof(savestate_name_auto), name_savestate);
++   if (!_len)
++      return 0;
++   if (exiting && (runloop_st->flags & RUNLOOP_FLAG_IS_INITED)
++         && bird_exit_save(savestate_name_auto))
++      return _len;
+    if (content_auto_save_state((const char*)savestate_name_auto))
+@@ -1667,11 +1678,9 @@
+       return false;
+ #endif
+
+-   _len = strlcpy(savestate_name_auto, name_savestate,
+-         sizeof(savestate_name_auto));
+-   strlcpy(savestate_name_auto + _len, ".auto",
+-         sizeof(savestate_name_auto) - _len);
+-
++   _len = auto_state_path(savestate_name_auto, sizeof(savestate_name_auto), name_savestate);
++   if (!_len)
++      return false;
+    if (!path_is_valid(savestate_name_auto))
+       return false;
+
+--- a/retroarch.c
++++ b/retroarch.c
+@@ -3783,7 +3783,7 @@
+             /* Save auto state */
+             if (     settings->bools.savestate_auto_save
+                   && runloop_st->current_core_type != CORE_TYPE_DUMMY)
+-               command_event_save_auto_state();
++               command_event_save_auto_state(false);
+
+             /* Save last selected disk index, if required */
+             if (sys_info)
+@@ -4416,7 +4416,7 @@
+                   && !(runloop_st->flags & RUNLOOP_FLAG_SHUTDOWN_INITIATED)
+                   && settings->bools.savestate_auto_save)
+             {
+-               command_event_save_auto_state();
++               command_event_save_auto_state(false);
+                content_wait_for_save_state_task();
+             }
+
+@@ -8633,6 +8633,7 @@
+
+             runloop_path_deinit_subsystem();
+             path_deinit_savefile();
++            bird_exit_wait();
+
+             runloop_st->flags &= ~RUNLOOP_FLAG_IS_INITED;
+
+@@ -9023,14 +9024,12 @@
+
+    if (!(runloop_st->flags & RUNLOOP_FLAG_SHUTDOWN_INITIATED))
+    {
++      /* Settle any manual replacement before snapshotting the final
++       * state. No two writers may publish the same slot out of order. */
++      content_wait_for_save_state_task();
+       if (   settings->bools.savestate_auto_save
+           && runloop_st->current_core_type != CORE_TYPE_DUMMY)
+-         command_event_save_auto_state();
+-
+-      /* If any save states are in progress, wait
+-       * until all tasks are complete (otherwise
+-       * save state file may be truncated) */
+-      content_wait_for_save_state_task();
++         command_event_save_auto_state(true);
+
+       runloop_runtime_log_deinit(runloop_st,
+             settings->bools.content_runtime_log,
+--- a/tasks/task_save.c
++++ b/tasks/task_save.c
+@@ -499,6 +499,86 @@
+    return data;
+ }
+
++/* Only final quit may let the writer outlive the core. It receives
++ * owned state and pixels. The main thread still owns serialization,
++ * GPU readback, driver shutdown and reporting the completed result. */
++struct bird_exit_job
++{
++   sthread_t *thread;
++   struct screenshot_task_state *thumbnail;
++   void *data;
++   size_t size;
++   bool compress, written, thumbnail_error;
++   char path[];
++};
++static struct bird_exit_job *exit_save;
++
++static void bird_exit_write(void *data)
++{
++   struct bird_exit_job *job = (struct bird_exit_job*)data;
++   job->written = bird_save_buffer(job->path, job->data, job->size, job->compress);
++   free(job->data);
++   if (job->thumbnail)
++      job->thumbnail_error = !bird_thumbnail_finish(job->thumbnail, job->written);
++}
++
++void bird_exit_wait(void)
++{
++   struct bird_exit_job *job = exit_save;
++   if (!job)
++      return;
++   if (job->thread)
++      sthread_join(job->thread);
++   RARCH_LOG("[State] %s \"%s\" %s.\n", msg_hash_to_str(MSG_AUTO_SAVE_STATE_TO),
++         job->path, job->written ? "succeeded" : "failed");
++   if (job->thumbnail_error)
++      RARCH_WARN("[State] Unable to save thumbnail for \"%s\".\n", job->path);
++   free(job);
++   exit_save = NULL;
++}
++
++bool bird_exit_save(const char *path)
++{
++   struct bird_exit_job *job;
++   settings_t *settings = config_get_ptr();
++   size_t length = strlen(path) + 1;
++   if (exit_save)
++      return true;
++   job = (struct bird_exit_job*)calloc(1, sizeof(*job) + length);
++   if (!job)
++      return false;
++   memcpy(job->path, path, length);
++   exit_save = job;
++   /* Serialization already queries the size. Never retry the core if
++    * it refused or failed to produce this snapshot. Report on join. */
++   job->data = content_get_serialized_data(&job->size);
++   if (!job->data)
++      return true;
++   job->compress = settings->bools.savestate_file_compression;
++   if (settings->bools.savestate_thumbnail_enable)
++   {
++      job->thumbnail = bird_thumbnail_capture(job->path);
++      job->thumbnail_error = !job->thumbnail;
++   }
++   job->thread = sthread_create(bird_exit_write, job);
++   if (!job->thread)
++      bird_exit_write(job);
++   return true;
++}
++
++/* Keep the 16 KiB Undo buffer off ordinary save stacks. */
++enum { UNDO_WINDOW = 16384 };
++static __attribute__((noinline)) bool restore_chunk(save_task_state_t *state,
++      size_t length)
++{
++   unsigned char block[UNDO_WINDOW];
++   ssize_t n;
++   do
++      n = pread(state->previous.fd, block, length, state->written);
++   while (n < 0 && errno == EINTR);
++   return n == (ssize_t)length && bird_save_chunk(state->writer, block, length);
++}
++
+ /**
+  * task_save_handler:
+  * @task : the task being worked on
+@@ -531,10 +611,8 @@
+       size_t n = MIN(state->size - state->written, SAVE_STATE_CHUNK);
+       if (undo)
+       {
+-         unsigned char block[16384];
+-         n = MIN(n, sizeof(block));
+-         success = pread(state->previous.fd, block, n, state->written) == (ssize_t)n &&
+-               bird_save_chunk(state->writer, block, n);
++         n = MIN(n, UNDO_WINDOW);
++         success = restore_chunk(state, n);
+       }
+       else
+          success = bird_save_chunk(state->writer,
+--- a/tasks/task_screenshot.c
++++ b/tasks/task_screenshot.c
+@@ -27,6 +27,7 @@
+ #endif
+
+ #include <file/file_path.h>
++#include <limits.h>
+ #include <compat/strl.h>
+ #include <gfx/video_frame.h>
+
+@@ -48,6 +49,11 @@
+ #include "../defaults.h"
+ #include "../command.h"
+ #include "../configuration.h"
++#include <streams/interface_stream.h>
++#include <streams/rzip_stream.h>
++
++#include "../bird-save.h"
++#include "../content.h"
+ #include "../core.h"
+ #include "../gfx/video_driver.h"
+ #include "../paths.h"
+@@ -88,13 +94,13 @@
+    char shotname[NAME_MAX_LENGTH];
+ };
+
+-static bool screenshot_dump_direct(screenshot_task_state_t *state)
++static bool screenshot_encode(screenshot_task_state_t *state, const char *destination)
+ {
+    struct scaler_ctx *scaler     = (struct scaler_ctx*)&state->scaler;
+    bool ret                      = false;
+
+ #if defined(HAVE_RPNG)
+-   const uint8_t* input          = (const uint8_t*)state->frame + ((int)state->height - 1) * state->pitch;
++   const uint8_t* input          = (const uint8_t*)state->frame + ((ptrdiff_t)state->height - 1) * state->pitch;
+
+    if (!input)
+       return ret;
+@@ -115,16 +121,27 @@
+          &&  state->out_height == state->height)
+    {
+       ret = rpng_save_image_bgr24(
+-            state->filename,
++            destination,
+             input,
+             state->out_width,
+             state->out_height,
+             (unsigned)(-state->pitch)
+             );
+-      /* state->out_buffer is NULL in this path (see screenshot_dump);
++      /* state->out_buffer is NULL in this path;
+        * nothing to free. */
+       return ret;
+    }
++
++   /* Allocate only for actual conversion. When saving on exit the
++    * writer has already freed the serialized payload by this point. */
++   if (!state->out_width || !state->out_height ||
++         state->out_width > INT_MAX / 3 ||
++         state->out_height > SIZE_MAX / (state->out_width * 3))
++      return false;
++   state->out_buffer = (uint8_t*)malloc(
++         (size_t)state->out_width * state->out_height * 3);
++   if (!state->out_buffer)
++      return false;
+
+    if (state->flags & SS_TASK_FLAG_BGR24)
+       scaler->in_fmt             = SCALER_FMT_BGR24;
+@@ -148,7 +165,7 @@
+    scaler_ctx_gen_reset(&state->scaler);
+
+    ret = rpng_save_image_bgr24(
+-         state->filename,
++         destination,
+          state->out_buffer,
+          state->out_width,
+          state->out_height,
+@@ -164,7 +181,7 @@
+       else if (state->pixel_format_type == RETRO_PIXEL_FORMAT_XRGB8888)
+          bmp_type = RBMP_SOURCE_TYPE_XRGB888;
+
+-      ret = rbmp_save_image(state->filename,
++      ret = rbmp_save_image(destination,
+             state->frame,
+             state->width,
+             state->height,
+@@ -174,6 +191,23 @@
+ #endif
+
+    return ret;
++}
++
++static bool screenshot_dump_direct(screenshot_task_state_t *state)
++{
++   struct bird_save *out;
++   char destination[48];
++
++   if (!(state->flags & SS_TASK_FLAG_SILENCE))
++      return screenshot_encode(state, state->filename);
++
++   /* A thumbnail belongs to a successfully published state. Use the
++    * same checked publication without buffering a second PNG. */
++   out = bird_save_begin(state->filename, false);
++   if (!out)
++      return false;
++   snprintf(destination, sizeof(destination), "/proc/self/fd/%d", out->fd);
++   return bird_save_end(out, screenshot_encode(state, destination), NULL);
+ }
+
+ /**
+@@ -251,7 +285,7 @@
+    if (task->title)
+       task_free_title(task);
+
+-   if (state && state->userbuf)
++   if (state)
+       free(state->userbuf);
+
+ #if defined(HAVE_GFX_WIDGETS)
+@@ -309,9 +343,8 @@
+       uint32_t runloop_flags,
+       bool fullpath,
+       bool use_thread,
+-      unsigned pixel_format_type)
+-{
+-   uint8_t *buf                   = NULL;
++      unsigned pixel_format_type, screenshot_task_state_t **capture)
++{
+    settings_t *settings           = config_get_ptr();
+    bool history_list_enable       = settings->bools.history_list_enable;
+    screenshot_task_state_t *state = (screenshot_task_state_t*)
+@@ -378,6 +411,11 @@
+       {
+          size_t _len             = strlcpy(state->filename,
+                name_base, sizeof(state->filename));
++         if (_len > sizeof(state->filename) - sizeof(".png"))
++         {
++            free(state);
++            return false;
++         }
+          strlcpy(state->filename       + _len,
+                ".png",
+                sizeof(state->filename) - _len);
+@@ -452,35 +490,29 @@
+                state->shotname, sizeof(state->filename));
+
+          /* Create screenshot directory, if required */
+-         if (!path_is_directory(new_screenshot_dir))
+-            if (!path_mkdir(new_screenshot_dir))
+-               return false;
++         if (!path_is_directory(new_screenshot_dir) &&
++               !path_mkdir(new_screenshot_dir))
++         {
++            free(state);
++            return false;
++         }
+       }
+    }
+
+-#if defined(HAVE_RPNG)
+-   /* Only allocate the BGR24 output buffer when screenshot_dump_direct
+-    * will actually use the scaler. When the source is already BGR24 at
+-    * the output dimensions (typical of the viewport read-back path,
+-    * take_screenshot_viewport), the encoder walks the source directly
+-    * with negative pitch and no intermediate buffer is needed. */
+-   if (  !(state->flags & SS_TASK_FLAG_BGR24)
+-       || state->out_width  != width
+-       || state->out_height != height)
+-   {
+-      if (!(buf = (uint8_t*)malloc(state->out_width * state->out_height * 3)))
++   if (capture)
++   {
++      *capture = state;
++      return true;
++   }
++   if (use_thread)
++   {
++      retro_task_t *task = task_init();
++
++      if (!task)
+       {
+          free(state);
+          return false;
+       }
+-      state->out_buffer  = buf;
+-   }
+-#endif
+-
+-   if (use_thread)
+-   {
+-      retro_task_t *task = task_init();
+-
+       task->type         = TASK_TYPE_BLOCKING;
+       task->state        = state;
+       task->handler      = task_screenshot_handler;
+@@ -512,15 +544,19 @@
+
+       free(task);
+
+-      if (state->out_buffer)
+-         free(state->out_buffer);
+-
+       free(state);
+
+       return false;
+    }
+
+-   return screenshot_dump_direct(state);
++   /* The synchronous caller relinquishes the frame only on success. */
++   {
++      bool ok = screenshot_dump_direct(state);
++      if (ok)
++         free(state->userbuf);
++      free(state);
++      return ok;
++   }
+ }
+
+ static bool take_screenshot_viewport(
+@@ -530,7 +566,7 @@
+       uint32_t runloop_flags,
+       bool fullpath,
+       bool use_thread,
+-      unsigned pixel_format_type)
++      unsigned pixel_format_type, screenshot_task_state_t **capture)
+ {
+    struct video_viewport vp;
+    video_driver_state_t *video_st = video_state_get_ptr();
+@@ -545,9 +581,10 @@
+
+    video_driver_get_viewport_info(&vp);
+
+-   if (!vp.width || !vp.height)
++   if (!vp.width || !vp.height || vp.width > INT_MAX / 3 ||
++         vp.height > PTRDIFF_MAX / (vp.width * 3))
+       return false;
+-   if (!(buffer = (uint8_t*)malloc(vp.width * vp.height * 3)))
++   if (!(buffer = (uint8_t*)malloc((size_t)vp.width * vp.height * 3)))
+       return false;
+
+    if ((   video_st->current_video->read_viewport
+@@ -566,7 +603,7 @@
+                buffer, vp.width, vp.height,
+                vp.width * 3, true, buffer,
+                savestate, runloop_flags, fullpath, use_thread,
+-               pixel_format_type))
++               pixel_format_type, capture))
+          return true;
+    }
+
+@@ -596,7 +633,7 @@
+    struct ss_raw_copy *out = (struct ss_raw_copy*)userdata;
+    size_t             size;
+
+-   if (!data || !width || !height || !pitch)
++   if (!data || !width || !height || !pitch || pitch > INT_MAX || height > PTRDIFF_MAX / pitch)
+       return;
+
+    size = (size_t)height * pitch;
+@@ -612,10 +649,10 @@
+ static bool take_screenshot_raw(
+       video_driver_state_t *video_st,
+       const char *screenshot_dir,
+-      const char *name_base, void *userbuf,
++      const char *name_base,
+       bool savestate, uint32_t runloop_flags,
+       bool fullpath, bool use_thread,
+-      unsigned pixel_format_type)
++      unsigned pixel_format_type, screenshot_task_state_t **capture)
+ {
+    const void        *frame_ptr  = NULL;
+    void              *owned      = NULL;   /* heap copy owned by us */
+@@ -623,23 +660,6 @@
+    unsigned           height     = 0;
+    size_t             pitch      = 0;
+
+-   if (userbuf)
+-   {
+-      /* The supports_read_frame_raw caller path mallocs a fresh
+-       * BGR24 buffer via video_driver_read_frame_raw and passes
+-       * it here, having also updated frame_cache_* to match.  The
+-       * buffer is already an owned snapshot -- no need to re-copy;
+-       * just use it.  Ownership transfers to the screenshot task
+-       * via the userbuf passthrough (existing cleanup at
+-       * task_finished frees state->userbuf). */
+-      bool has_pixels = false;
+-      if (   !video_driver_cached_frame_info(&width, &height, &pitch,
+-                  &has_pixels)
+-          || !has_pixels)
+-         return false;
+-      frame_ptr = userbuf;
+-   }
+-   else
+    {
+       /* Standard CPU-path screenshot: pull a heap-owned copy of
+        * the cached frame's pixels via the lifetime-safe callback
+@@ -672,17 +692,14 @@
+             height,
+             (int)(-pitch),
+             false,
+-            owned ? owned : userbuf, /* userbuf: cleanup frees it */
++            owned,
+             savestate,
+             runloop_flags,
+             fullpath,
+             use_thread,
+-            pixel_format_type))
++            pixel_format_type, capture))
+       return true;
+
+-   /* screenshot_dump only takes ownership on success; on failure
+-    * we have to free our copy.  The caller-owned userbuf isn't
+-    * ours to free here. */
+    free(owned);
+    return false;
+ }
+@@ -698,7 +715,7 @@
+       bool use_thread,
+       bool supports_vp_read,
+       bool supports_read_frame_raw,
+-      unsigned pixel_format_type
++      unsigned pixel_format_type, screenshot_task_state_t **capture
+       )
+ {
+    if (supports_vp_read)
+@@ -711,25 +728,17 @@
+          video_driver_cached_frame();
+       return take_screenshot_viewport(screenshot_dir,
+             name_base, savestate, runloop_flags, fullpath, use_thread,
+-            pixel_format_type);
++            pixel_format_type, capture);
+    }
+
+    if (!has_valid_framebuffer)
+       return take_screenshot_raw(video_st, screenshot_dir,
+-            name_base, NULL, savestate, runloop_flags, fullpath, use_thread,
+-            pixel_format_type);
++            name_base, savestate, runloop_flags, fullpath, use_thread,
++            pixel_format_type, capture);
+
+    if (supports_read_frame_raw)
+    {
+-      /* video_driver_read_frame_raw's w/h/p are pure out-params --
+-       * the driver writes the dimensions of the buffer it
+-       * returns.  On success we publish (frame_data, dims) into
+-       * the cache before invoking take_screenshot_raw, which then
+-       * pulls dims via cached_frame_info() and uses frame_data
+-       * directly as a caller-owned snapshot.  On failure
+-       * (frame_data == NULL) we leave the existing cache state
+-       * untouched -- cleaner than the previous save-and-restore
+-       * dance that mixed old data with new dims. */
++      /* Keep this driver snapshot private to the encoder. */
+       unsigned w   = 0;
+       unsigned h   = 0;
+       size_t   p   = 0;
+@@ -737,21 +746,24 @@
+
+       if (frame_data)
+       {
+-         video_driver_cached_frame_publish(frame_data, w, h, p);
+-         return take_screenshot_raw(video_st, screenshot_dir,
+-               name_base, frame_data, savestate, runloop_flags, fullpath, use_thread,
+-               pixel_format_type);
++         if (w && h && p && p <= INT_MAX && h <= PTRDIFF_MAX / p &&
++               screenshot_dump(screenshot_dir, name_base,
++                  (const uint8_t*)frame_data + (h - 1) * p,
++                  w, h, -(int)p, false, frame_data, savestate, runloop_flags,
++                  fullpath, use_thread, pixel_format_type, capture))
++            return true;
++         free(frame_data);
+       }
+    }
+
+    return false;
+ }
+
+-bool take_screenshot(
++static bool screenshot_prepare(
+       const char *screenshot_dir,
+       const char *name_base,
+       bool savestate, bool has_valid_framebuffer,
+-      bool fullpath, bool use_thread)
++      bool fullpath, bool use_thread, screenshot_task_state_t **capture)
+ {
+    bool ret                       = false;
+    uint32_t runloop_flags         = runloop_get_flags();
+@@ -787,7 +799,7 @@
+          use_thread,
+          prefer_vp_read,
+          (video_st->current_video->read_frame_raw != NULL),
+-         video_st->pix_fmt
++         video_st->pix_fmt, capture
+          );
+    if (       (runloop_flags & RUNLOOP_FLAG_PAUSED)
+          && (!(runloop_flags & RUNLOOP_FLAG_IDLE)))
+@@ -795,3 +807,26 @@
+    return ret;
+ }
+
++
++bool take_screenshot(const char *directory, const char *path, bool savestate,
++      bool framebuffer, bool fullpath, bool use_thread)
++{
++   return screenshot_prepare(directory, path, savestate,
++         framebuffer, fullpath, use_thread, NULL);
++}
++
++struct screenshot_task_state *bird_thumbnail_capture(const char *path)
++{
++   screenshot_task_state_t *state = NULL;
++   screenshot_prepare(config_get_ptr()->paths.directory_screenshot, path, true,
++         video_driver_cached_frame_is_hw_render(), false, false, &state);
++   return state;
++}
++
++bool bird_thumbnail_finish(struct screenshot_task_state *state, bool save)
++{
++   bool ok = !save || screenshot_dump_direct(state);
++   free(state->userbuf);
++   free(state);
++   return ok;
++}
+--- a/libretro-common/formats/png/rpng_encode.c
++++ b/libretro-common/formats/png/rpng_encode.c
+@@ -466,9 +466,14 @@
+    intf_s = intfstream_open_file(path,
+          RETRO_VFS_FILE_ACCESS_WRITE,
+          RETRO_VFS_FILE_ACCESS_HINT_NONE);
++   if (!intf_s)
++      return false;
+    ret = rpng_save_image_stream(data, intf_s, width, height,
+                                 (signed) pitch, 3);
+-   intfstream_close(intf_s);
++   if (intfstream_flush(intf_s))
++      ret = false;
++   if (intfstream_close(intf_s))
++      ret = false;
+    free(intf_s);
+    return ret;
+ }

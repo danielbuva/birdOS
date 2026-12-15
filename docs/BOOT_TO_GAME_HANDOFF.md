@@ -484,8 +484,39 @@ On the card instead, CPU0 at 480 MHz and null drivers, the compressed
 slot command to publication took 21.2 → 26.6 ms and raw 8.4 → 12.6 ms
 (12 each). Exit request to automatic publication took 9.6 → 14.3 and
 2.3 → 12.8 ms respectively (four each). The old endpoint was close,
-the new one rename after sync. These runs excluded thumbnails. Look
-for overlap with teardown before judging ordinary return.
+the new one rename after sync. These runs excluded thumbnails.
+
+### Final quit and thumbnail
+
+Synchronous autosave kept the core and its last frame alive for the
+encoder. On final quit an initialized frontend now settles outstanding
+slot writes, serializes once and captures owned pixels on the video
+thread. A single writer publishes the state, releases its payload,
+then converts and publishes the thumbnail during shutdown. Join before
+leaving content deinit. A thread creation failure runs the same writer
+inline. In-process changes of game retain synchronous ownership.
+State and PNG each have a checked replacement. A thumbnail failure can
+leave the old picture beside a new state. The two files are not atomic
+as a pair. A failed state must leave both old files in place.
+
+C/C, one new boot, real Gambatte, KMS, PCM, temporary exFAT state
+directory with other writes redirected to RAM. Two priming launches,
+then 16 alternating pairs against 1848cf0. Timings in ms use
+[matched events](../tools/a53/README.md#boot-to-direct-kms-and-back).
+
+| Span | Synchronous median | Joined median | Paired difference [range] |
+|---|---:|---:|---:|
+| Selection to buffers | 890.0 | 887.2 | +1.6 [−27.8, +27.2] |
+| Exit request to state publication | 112.8 | 115.1 | +1.6 [−15.7, +15.3] |
+| State to thumbnail | 38.1 | 44.0 | +6.2 [+2.1, +11.8] |
+| Thumbnail to frontend exit | 186.7 | 139.4 | −44.9 [−81.6, −21.8] |
+| Exit request to menu | 505.3 | 465.2 | −42.9 [−100.1, +9.3] |
+
+Every run reloaded and saved, reacquired input and restored the exact
+row. Scope PSS 46747 → 46765 KiB during play, anonymous 17768 in both.
+The 64 and 32 bit binaries grew by 4096 bytes each. Keep the checked
+worker for return. No selection, peak memory or physical timing claim.
+Verify larger cores, GPU readback, a full card and exit during suspend.
 
 ## Next session
 

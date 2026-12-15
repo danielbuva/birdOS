@@ -165,7 +165,7 @@ static bool bird_save_chunk(struct bird_save *out, const void *data, size_t leng
    return true;
 }
 
-static bool bird_save_buffer(const char *path, const void *data, size_t length,
+static inline bool bird_save_buffer(const char *path, const void *data, size_t length,
       bool compress)
 {
    struct bird_save *out;

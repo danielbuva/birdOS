@@ -198,6 +198,12 @@ every built-in Lua script failing. libplacebo needs Vulkan headers even
 for OpenGL-only builds. No Vulkan runtime is selected. Keep seatd's socket
 backend enabled alongside logind support. The console masks logind.
 
+Both source frontends use the [same resume and publication rules](../../docs/BOOT_TO_GAME_HANDOFF.md#resume-and-early-exit).
+Apply the exit patch after the state writer. It expects Linux threads,
+screenshots, PNG and procfs. The native default guest runs the built
+frontend with a generated cartridge. Require raw and RZIP state, SRAM,
+PNG, rejected input and failed-write checks before changing those inputs.
+
 The second emits separate /work/clients/{retroarch,mpv}.tar roots with
 adjacent JSON inventories. Use the [lab protocol](../retroarch/README.md#session-boundary).
 The GB comparison uses the source Gambatte build and the fixed KMS preset.

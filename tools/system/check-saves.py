@@ -33,7 +33,7 @@ def check(frontend, core):
                     savefile_directory=folder, sort_savefiles_enable=False,
                     sort_savestates_enable=False, savefiles_in_content_dir=False,
                     savestates_in_content_dir=False, savestate_auto_save=True,
-                    savestate_auto_load=True, savestate_thumbnail_enable=False,
+                    savestate_auto_load=True, savestate_thumbnail_enable=True,
                     savestate_file_compression=zip_files, save_file_compression=zip_files,
                     auto_overrides_enable=False, auto_remaps_enable=False)
         cfg.write_text("".join(f'{k} = "{str(v).lower() if isinstance(v, bool) else v}"\n'
@@ -62,23 +62,32 @@ def check(frontend, core):
         cfg = folder / "test.cfg"
         rom.write_bytes(cartridge())
         state, sram = folder / "Save.state.auto", folder / "Save.srm"
+        thumb = folder / "Save.state.auto.png"
         for compressed in (False, True):
             existed = state.exists()
             log = run(compressed)
             assert ("Resume applied." in log) == existed, log[-900:]
-            good = state.read_bytes(), sram.read_bytes()
+            good = state.read_bytes(), sram.read_bytes(), thumb.read_bytes()
+            assert good[2].startswith(b"\x89PNG\r\n\x1a\n") and good[2][-8:-4] == b"IEND"
             print("Published state and SRAM", compressed, *map(len, good), flush=True)
             assert good[0].startswith(b"#RZIP" if compressed else b"RASTATE")
             assert (good[1].startswith(b"#RZIP") if compressed else len(good[1]) == 8192)
             log = run(compressed, limited=True)
             assert "Resume applied." in log and "failed." in log, log[-900:]
-            assert (state.read_bytes(), sram.read_bytes()) == good
+            assert (state.read_bytes(), sram.read_bytes(), thumb.read_bytes()) == good
+        # A bad thumbnail destination must not crash the encoder or lose
+        # a successful state. The next run must still resume and save.
+        thumb.unlink()
+        thumb.mkdir()
+        log = run(True)
+        assert "Resume applied." in log and "Unable to save thumbnail" in log
+        thumb.rmdir()
         assert "Resume applied." in run(False)
         state.write_bytes(b"RASTATE\x01MEM \xff\xff\xff\xff")
-        before = state.read_bytes()
+        before = state.read_bytes(), thumb.read_bytes()
         log = run(True)
-        assert "Resume rejected" in log and state.read_bytes() == before, log[-900:]
-        print("PASS raw and RZIP states, SRAM, failed writes and rejected input")
+        assert "Resume rejected" in log and (state.read_bytes(), thumb.read_bytes()) == before, log[-900:]
+        print("PASS raw and RZIP states, SRAM, thumbnails, failed writes and rejected input")
 
 
 if __name__ == "__main__":

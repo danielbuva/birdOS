@@ -101,6 +101,7 @@ frontend() (
     git apply /recipe/bird-session.patch
     git apply /recipe/bird-resume.patch
     git apply /recipe/bird-publish.patch
+    git apply /recipe/bird-exit.patch
     cp /recipe/bird-session.h /recipe/bird-resume.h /recipe/bird-save.h .
     python3 -B /recipe/h700-pad.py "../retroarch-joypads/gamepads/H700 Gamepad.cfg" ../setsettings.sh >tasks/bird_h700.h
     # Exercise the generated table against scoped settings on the builder.

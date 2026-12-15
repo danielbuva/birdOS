@@ -182,6 +182,11 @@ markers in RAM took 1259 ms on misses, 910 ms on hits and 882 ms direct,
 The [resume handoff](docs/BOOT_TO_GAME_HANDOFF.md#resume-and-early-exit)
 now protects pending loads against premature autosave. Check application
 separately from a queued request. Preserve the early exit counterexample.
+Both ABIs now publish checked saves and pin the old encoded file for
+Undo. [Final quit](docs/BOOT_TO_GAME_HANDOFF.md#final-quit-and-thumbnail)
+overlaps publication with teardown. C/C GB return to menu on a scratch
+exFAT slot took 505 → 465 ms in 16 pairs. Keep the manual sync cost
+visible and check larger states, cancellation and GPU-backed cores.
 Verify hardware pacing, exceptional paths and cold storage separately.
 
 **Native ports.** Isolated dependencies now close all 59 legacy library
