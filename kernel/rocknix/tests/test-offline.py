@@ -27,7 +27,7 @@ def put(root, name, data):
     path.write_bytes(data)
 
 
-def fixture(boot, runtime, version, options, *, kernel=None):
+def fixture(boot, runtime, version, options, *, kernel=None, inputs=u.REQUIRED_INPUTS):
     root = f"/bird-releases/{version}"
     selector = (f"LABEL BIRD\n  LINUX {root}/KERNEL\n  INITRD {root}/bird-initramfs.cpio.gz\n"
                 f"  FDT {root}/dtb.img\n  APPEND bird_release={version}\n")
@@ -50,7 +50,7 @@ def fixture(boot, runtime, version, options, *, kernel=None):
         put(runtime, "packs/"+name+".birdpack", (name+version).encode())
     size, sha = u.record(runtime/u.SYSTEM)
     manifest = f"schema\tbird-deploy-v1\nrelease\t{version}\ninput\t{u.SYSTEM}\t644\t{size}\t{sha}\tfixture\n"
-    for name in sorted(u.REQUIRED_INPUTS - {u.SYSTEM, "KERNEL", "dtb.img"}):
+    for name in sorted(set(inputs) - {u.SYSTEM, "KERNEL", "dtb.img"}):
         manifest += f"input\t{name}\t644\t{size}\t{sha}\tfixture\n"
     for path, (size, sha) in u.inventory(boot).items():
         if path in ("KERNEL", "dtb.img"):

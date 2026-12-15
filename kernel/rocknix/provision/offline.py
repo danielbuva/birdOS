@@ -300,14 +300,29 @@ def signed_transition(bundle, public):
     return meta
 
 
+def match_selection(plan, target):
+    """The verifying trust domain owns the SYSTEM pin, never the plan or ZIP."""
+    import selection
+
+    selection.validate(plan)
+    managed = target["runtime"]
+    # Neither a legacy full SYSTEM nor a release name identifies a fixed
+    # source build profile or its languages.
+    require(plan["profile"] == "packs" and managed[SYSTEM][1] == SPLIT_SHA
+            and "components.json" in managed, "no verified selection binding for this SYSTEM profile")
+    options, packs = resolve(plan["options"])
+    require(target["options"] == options
+            and set(managed) == {SYSTEM, "components.json", *(f"packs/{p}.birdpack" for p in packs)},
+            "signed update differs from requested provider selection")
+
+
 def verify(bundle, public, *, plan=None):
     bundle_entries(bundle, True)
     meta = signed_transition(bundle, public)
     target = meta["target"]
     require(validate(bundle/"boot", bundle/"runtime", expected=target) == target, "altered bundle")
     if plan is not None:
-        import selection
-        selection.match(plan, meta["target"])
+        match_selection(plan, target)
     return meta
 
 

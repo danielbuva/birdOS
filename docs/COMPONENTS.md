@@ -77,8 +77,12 @@ names for the legacy full SYSTEM. They require empty options and either
 `all` because it has no selectable reader or PSP catalogs. Do not infer
 a fixed profile or language set from a release ID: the installed verifier
 refuses those requests until a trusted, matching SYSTEM binding exists.
-The source rehearsal, layout A and any future release policy remain
-separate trust domains. These tests do not authorize redistribution.
+The source rehearsal, reference layout A and any future release policy remain
+separate trust domains. The source update driver keeps its own split
+SYSTEM pin through ZIP packing, extraction, plan checks, installation
+and repair. Neither verifier accepts the other's signed transition,
+even with the same test key. No CLI can supply a replacement pin.
+These tests do not authorize redistribution.
 
 **Cloud integration check (2b2e830).** Chromium exported GB + GBC,
 GBC only, neither, then both. The [source-built Gambatte pack](../configurator/README.md)

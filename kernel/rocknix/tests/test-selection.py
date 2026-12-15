@@ -167,6 +167,17 @@ class SourceRehearsal(unittest.TestCase):
                 updates.rehearse(source, work, target)
                 boot.assert_called_once()
                 self.assertEqual(update.PAIRINGS, reference)
+                signed = work/"bundle", work/"pub"
+                self.assertRaisesRegex(ValueError, "incompatible update", update.verify, *signed)
+                if target == updates.SPLIT:
+                    wanted = choice(["music", "sys-gb"])
+                    self.assertNotEqual(update.SPLIT_SHA, lab.SPLIT_SHA)
+                    meta = lab.verify(*signed, plan=wanted)
+                    self.assertEqual(meta["target"]["runtime"][lab.SYSTEM][1], lab.SPLIT_SHA)
+                    self.assertRaisesRegex(ValueError, "requested provider", lab.verify,
+                                           *signed, plan=choice(["movies", "sys-gb"]))
+                    self.assertRaisesRegex(ValueError, "no verified selection", selection.match,
+                                           wanted, meta["target"])
 
 
 class Transition(fixture.UpdateFixture):

@@ -243,6 +243,72 @@ runpy.run_path(sys.argv[0], run_name="__main__")
                 installed["release"], "--loader", trial])
         self.assertEqual(u.current(*pair), installed)
 
+    def test_private_source_selection_keeps_its_verifier(self):
+        from selection_fixture import split_fixture
+        import selection
+        directory = Path(__file__).resolve().parents[3]/"tools/system"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            import updates
+
+        temp = self.data.parent
+        options = ["music", "sys-gb"]
+        wanted = dict(schema=selection.SCHEMA, profile="packs", options=options, languages="all")
+        request = temp/"selection.json"
+        request.write_bytes(u.encode(wanted))
+        source = temp/"source"
+        for profile, name in (("full", updates.FULL), ("packs", updates.SPLIT)):
+            fixture.put(source, f"console-{profile}/SYSTEM", name.encode())
+        lab = updates.laboratory(source, updates.SPLIT)
+        private = updates.laboratory_delivery(lab)
+        self.assertIs(delivery.u, u)
+        self.assertIs(private.u, lab)
+        self.assertRaisesRegex(ValueError, "incompatible update",
+                               private.pack, self.bundle, self.pub, self.asset.parent)
+
+        boot, runtime = lab.paths(self.flash, self.data, updates.FULL)
+        fixture.fixture(boot, runtime, updates.FULL, [], inputs=updates.INPUT_PATHS)
+        (runtime/"components.json").unlink()
+        fixture.put(self.flash, u.SELECTOR, (boot/u.SELECTOR).read_bytes())
+        bundle = temp/"split"
+        pins = split_fixture(bundle, options, release=updates.SPLIT, inputs=updates.INPUT_PATHS)
+        # Only kernel/DTB fixture triples replace the lab pins. The schema,
+        # input set, split SYSTEM digest and provider checks are unmodified.
+        lab.PAIRINGS = {pins, (u.record(boot/"KERNEL")[1], u.record(boot/"dtb.img")[1], lab.FULL_SHA)}
+        lab.sign(self.flash, self.data, bundle, self.key)
+        self.assertRaisesRegex(ValueError, "incompatible update",
+                               delivery.pack, bundle, self.pub, self.asset.parent, selection=request)
+        base = lab.current(self.flash, self.data)
+        asset = private.pack(bundle, self.pub, self.asset.parent, selection=request)
+        self.assertNotEqual(asset.name, delivery.asset_name(base, wanted))
+        self.repo.asset = asset
+        self.repo.publish(2)
+        client = self.flash, self.data, self.pub, self.root, self.cache, self.url
+        private.receive(*client, self.out, selection=request)
+        args = self.flash, self.data, self.out, self.pub
+        lab.install(*args, plan=wanted)
+        lab.install(*args, accept=True)
+        installed = lab.current(self.flash, self.data)
+        self.assertEqual(installed["options"], options)
+
+        receipt = temp/"receipt"
+        receipt.mkdir()
+        for name in ("update.json", "update.sig"):
+            shutil.copyfile(self.out/name, receipt/name)
+        _, runtime = lab.paths(self.flash, self.data, updates.SPLIT)
+        (runtime/"packs/mpv.birdpack").write_bytes(b"damaged")
+        (self.flash/u.SELECTOR).unlink()
+        recovered = temp/"recovered"
+        request.write_bytes(u.encode(dict(wanted, options=["movies", "sys-gb"])))
+        with self.assertRaisesRegex(ValueError, "requested provider"):
+            private.receive(*client, recovered, receipt=receipt, selection=request, asset=asset)
+        self.assertFalse(recovered.exists())
+        request.write_bytes(u.encode(wanted))
+        private.receive(*client, recovered, receipt=receipt, selection=request, asset=asset)
+        lab.restore(self.flash, self.data, recovered, self.pub, updates.SPLIT)
+        self.assertEqual(lab.current(self.flash, self.data), installed)
+        self.assertIs(delivery.u, u)
+        self.assertNotEqual(u.SPLIT_SHA, lab.SPLIT_SHA)
+
     def test_atomic_pack_and_identical_retry(self):
         new = self.data.parent/"rebuilt"
         new.mkdir()

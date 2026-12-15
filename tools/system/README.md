@@ -905,8 +905,12 @@ card, persistent key, deployed selection or release configuration changes.
 A valid signature does not establish supply-chain trust in the initial
 local build. Both sides must already be trusted lab outputs.
 
-Rehearse full to GB and Listen on ordinary temporary directories. Reject
-tampered inventory. Interrupt at first file, runtime, boot, verification
+Rehearse full to GB and Listen on ordinary temporary directories. Both
+source rehearsals pack the signed target, verify and extract the local ZIP
+and install those extracted files. The GB and Listen selection is checked
+against the source split SYSTEM, not the reference digest. No website or
+TUF server is used by these local build tests. Reject tampered inventory.
+Interrupt at first file, runtime, boot, verification
 and activation. Revert, retry, restore a damaged pack, repair a missing
 selector and run the restored target through FAT to service and pack
 checks before simulated acceptance. Preserve a save-profile sentinel

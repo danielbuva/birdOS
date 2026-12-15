@@ -246,8 +246,7 @@ def unpack(stream, public, base, dest, present, receipt=None, plan=None):
         u.require(u.encode(meta["base"]) == u.encode(base), "wrong installed base")
         u.require(receipt is None or u.encode(meta) == u.encode(receipt), "different recovery transition")
         if plan is not None:
-            import selection
-            selection.match(plan, meta["target"])
+            u.match_selection(plan, meta["target"])
         files = dict(members(meta["target"]))
         u.require(set(names) == {"update.json", "update.sig", *files},
                   "unexpected update archive members")
@@ -373,7 +372,7 @@ def receive(flash, data, public, root, cache, repository, output, *,
         import selection as chooser
         plan = chooser.read(selection)
         if transition is not None:
-            chooser.match(plan, transition["target"])
+            u.match_selection(plan, transition["target"])
     name = asset_name(base, plan)
     if not os.path.lexists(cache):
         cache.mkdir(mode=0o700)

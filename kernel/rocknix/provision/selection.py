@@ -72,17 +72,6 @@ def digest(plan):
 
 
 def match(plan, target):
-    """Further constrain a signed transition, without trusting a name or a plan hash."""
+    """Reference policy only. Private source verifiers own their own SYSTEM pins."""
     import offline
-
-    validate(plan)
-    managed = target["runtime"]
-    # Fixed source profiles (including the language variants) are not
-    # identified by the existing ROCKNIX full SYSTEM digest. Do not guess.
-    if (plan["profile"] != "packs" or managed[offline.SYSTEM][1] != offline.SPLIT_SHA
-            or "components.json" not in managed):
-        raise ValueError("no verified selection binding for this SYSTEM profile")
-    options, packs = components.resolve(plan["options"])
-    if (target["options"] != options
-            or set(managed) != {offline.SYSTEM, "components.json", *(f"packs/{p}.birdpack" for p in packs)}):
-        raise ValueError("signed update differs from requested provider selection")
+    offline.match_selection(plan, target)

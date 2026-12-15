@@ -22,12 +22,24 @@ KERNEL = "52b78b6730027009ff8fdf11a7f1bf42c3811406fa3338b31eaba2ba050a084b"
 SEED = "6d3953bc2eecb859a550129cd797e7b8ba9144f949375742631ffe8d1a093d6e"
 
 
+def _isolated(name):
+    spec = importlib.util.spec_from_file_location("source_" + name, INTEGRATION / "provision" / (name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def laboratory_delivery(lab):
+    """Use one private policy through delivery and activation. No global rebinding."""
+    transport = _isolated("delivery")
+    transport.u = lab
+    return transport
+
+
 def laboratory(source, target):
     # Keep this local trust domain separate, including the signed contract.
     # No release tool or installed verifier accepts these lab pairings.
-    spec = importlib.util.spec_from_file_location("source_lab", offline.__file__)
-    lab = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(lab)
+    lab = _isolated("offline")
     lab.INPUT_SETS = (frozenset(INPUT_PATHS),)
     lab.CONTRACT["schema"] = "bird-source-rehearsal-v1"
     candidate = digest(source / ("console-packs" if target == SPLIT else "console-native") / "SYSTEM")
@@ -169,7 +181,23 @@ def rehearse(source, tmp, release):
     subprocess.run(["openssl", "genrsa", "-out", key, "2048"], check=True, stderr=subprocess.PIPE)
     subprocess.run(["openssl", "rsa", "-in", key, "-pubout", "-out", pub], check=True, stderr=subprocess.PIPE)
     lab.sign(flash, data, bundle, key)
-    lab.verify(bundle, pub)
+    # Carry the independent GB + Listen request through actual ZIP assembly,
+    # verified extraction and activation. Never derive it from the received ZIP.
+    options = ["music", "sys-gb"] if release == SPLIT else []
+    request = wanted = None
+    if release == SPLIT:
+        import selection
+        wanted = dict(schema=selection.SCHEMA, profile="packs", options=options, languages="all")
+        request = tmp / "bird-selection.json"
+        request.write_bytes(lab.encode(wanted))
+    transport = laboratory_delivery(lab)
+    with tempfile.TemporaryDirectory(dir=tmp) as assets:
+        asset = transport.pack(bundle, pub, Path(assets), selection=request)
+        bundle = tmp / "received"
+        with asset.open("rb") as stream:
+            transport.unpack(stream, pub, lab.current(flash, data), bundle, {}, plan=wanted)
+    # This local round trip verifies the OS signature. Remote and removable
+    # delivery additionally authenticate the ZIP itself with TUF.
     # Force a signed-content mismatch before staging anything.
     choice = bundle / ("runtime/components.json" if release == SPLIT else "boot/bird/run-content.sh")
     plan = choice.read_bytes()
@@ -230,7 +258,7 @@ def rehearse(source, tmp, release):
             if step == label:
                 raise Stop
         try:
-            lab.install(*args, checkpoint=stop)
+            lab.install(*args, plan=wanted, checkpoint=stop)
         except Stop:
             expected = release if label == "activated" else FULL
             if lab.current(flash, data)["release"] != expected:
@@ -239,7 +267,7 @@ def rehearse(source, tmp, release):
             raise ValueError(f"missing interruption point {label}")
 
     lab.revert(*args)
-    lab.install(*args)
+    lab.install(*args, plan=wanted)
     target, providers = lab.paths(flash, data, release)
     (providers / ("packs/mpv.birdpack" if release == SPLIT else offline.SYSTEM)).write_bytes(b"damaged")
     lab.restore(*args, release)
@@ -247,7 +275,6 @@ def rehearse(source, tmp, release):
     lab.repair(*args, release)
     boot_target(source, tmp / "guest", target, providers, data / layout.STORAGE, release)
     lab.install(*args, accept=True)
-    options = ["music", "sys-gb"] if release == SPLIT else []
     if (old.exists() or runtime.exists() or lab.current(flash, data)["options"] != options
             or sentinel.read_bytes() != b"preserve me\n" or digest(data / layout.STORAGE) != SEED):
         raise ValueError("acceptance or preservation failure")
