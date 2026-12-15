@@ -505,6 +505,48 @@ int main(void) {
 
 
 class Layout(unittest.TestCase):
+    @staticmethod
+    def linked(bits, end=4097):
+        # Two mappings of one file page, an unmapped gap and zero-fill.
+        b = bytearray(8192)
+        header, stride = (64, 56) if bits == 64 else (52, 32)
+        b[:7] = b"\x7fELF" + bytes([bits // 32, 1, 1])
+        struct.pack_into("<HHI", b, 16, 3, 183 if bits == 64 else 40, 1)
+        struct.pack_into("<Q" if bits == 64 else "<I", b, 32 if bits == 64 else 28, header)
+        struct.pack_into("<HHH", b, header - 12, header, stride, 2)
+        for i, (off, va, size, mem, flags) in enumerate((
+                (0, 0x10000, end, end, 5), (4096, 0x13000, 15, 8193, 6))):
+            pos = header + i * stride
+            if bits == 64:
+                struct.pack_into("<IIQQQQQQ", b, pos, 1, flags, off, va, 0, size, mem, 4096)
+            else:
+                struct.pack_into("<8I", b, pos, 1, off, va, 0, size, mem, flags, 4096)
+        return b
+
+    def test_load_pages(self):
+        for bits in (32, 64):
+            report = layout.page_comparison(self.linked(bits, 4096), self.linked(bits))
+            self.assertEqual(report["before"]["file_pages"], 2)
+            self.assertEqual(report["before"]["mapped_pages"], 5)
+            self.assertEqual(report["before"]["loads"][0]["tail_bytes"], 4095)
+            self.assertEqual(report["after"]["loads"][0]["tail_bytes"], 0)
+            self.assertEqual(report["after"]["writable_pages"], 3)
+            self.assertEqual(report["delta"], dict(file_bytes=0, file_pages=0,
+                             mapped_pages=-1, executable_pages=-1, writable_pages=0))
+        with self.assertRaises(ValueError):
+            layout.page_comparison(self.linked(32), self.linked(64))
+
+    def test_invalid_loads(self):
+        for cut in (0, 52, 63, 175, 4096):
+            with self.assertRaises(ValueError):
+                layout.load_pages(self.linked(64)[:cut])
+        for offset, word in ((64 + 8, 1), (64 + 32, 5000), (64 + 48, 1023),
+                             (64 + 16, (1 << 64) - 4096)):
+            b = self.linked(64)
+            struct.pack_into("<Q", b, offset, word)
+            with self.assertRaises(ValueError):
+                layout.load_pages(b)
+
     def test_signed_offsets_and_calls(self):
         # B +8, BL +4, CBNZ -8, B.eq -4, TBZ -8
         edges = layout.branches(struct.pack("<5I", 0x14000002, 0x94000001,

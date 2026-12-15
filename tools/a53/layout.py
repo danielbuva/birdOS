@@ -1,4 +1,4 @@
-"""Read-only final A64 layout. All addresses are link addresses (or FIT offsets)."""
+"""Read-only A64 layout and ARM user ELF mappings. Addresses are link addresses or FIT offsets."""
 import argparse
 import hashlib
 from importlib import import_module
@@ -15,6 +15,78 @@ HERE = Path(__file__).resolve().parent
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def load_pages(blob):
+    """Union of 4 KiB PT_LOAD ranges. No section table or target execution."""
+    if len(blob) < 52 or blob[:4] != b'\x7fELF' or blob[5:7] != b'\1\1':
+        raise ValueError("need little-endian ARM ELF")
+    kind, machine = struct.unpack_from("<HH", blob, 16)
+    if kind not in (2, 3):
+        raise ValueError("need a linked executable or shared object")
+    if (blob[4], machine) == (2, 183) and len(blob) >= 64:
+        bits, entry = 64, struct.Struct("<IIQQQQQQ")
+        table, = struct.unpack_from("<Q", blob, 32)
+        header, stride, count = struct.unpack_from("<HHH", blob, 52)
+    elif (blob[4], machine) == (1, 40):
+        bits, entry = 32, struct.Struct("<8I")
+        table, = struct.unpack_from("<I", blob, 28)
+        header, stride, count = struct.unpack_from("<HHH", blob, 40)
+    else:
+        raise ValueError("need AArch64 or ARM ELF")
+    if (header != (64 if bits == 64 else 52) or table < header or
+            stride != entry.size or not 0 < count < 0xffff or table + stride * count > len(blob)):
+        raise ValueError("bad ELF program headers")
+
+    def union(ranges):
+        total = end = 0
+        for start, stop in sorted(ranges):
+            total += max(0, stop - max(start, end))
+            end = max(end, stop)
+        return total
+
+    spans = {key: [] for key in ("mapped", "file", "executable", "writable")}
+    loads = []
+    for i in range(count):
+        fields = entry.unpack_from(blob, table + i * stride)
+        if fields[0] != 1:
+            continue
+        if bits == 64:
+            _, flags, offset, pc, _, size, mem, align = fields
+        else:
+            _, offset, pc, _, size, mem, flags, align = fields
+        if (size > mem or offset + size > len(blob) or pc + mem > 1 << bits or
+                align & (align - 1) or (pc - offset) % max(4096, align)):
+            raise ValueError("invalid PT_LOAD extent or alignment")
+        if not mem:
+            continue
+        span = pc // 4096, (pc + mem + 4095) // 4096
+        spans["mapped"].append(span)
+        if size:
+            spans["file"].append((offset // 4096, (offset + size + 4095) // 4096))
+        if flags & 1:
+            spans["executable"].append(span)
+        if flags & 2:
+            spans["writable"].append(span)
+        loads.append(dict(offset=offset, address=pc, flags=flags, file_bytes=size,
+                          memory_bytes=mem, pages=span[1] - span[0],
+                          tail_bytes=span[1] * 4096 - pc - mem))
+    if not loads:
+        raise ValueError("no nonempty PT_LOAD ranges")
+    return dict(sha256=sha(blob), bits=bits, file_bytes=len(blob), loads=loads,
+                **{key + "_pages": union(ranges) for key, ranges in spans.items()})
+
+
+def page_comparison(blob, before=None):
+    current = load_pages(blob)
+    if before is None:
+        return current
+    baseline = load_pages(before)
+    if baseline["bits"] != current["bits"]:
+        raise ValueError("compare the same ABI")
+    return dict(before=baseline, after=current,
+                delta={key: current[key] - baseline[key] for key in current
+                       if key == "file_bytes" or key.endswith("_pages")})
 
 
 def elf(blob):
@@ -146,7 +218,18 @@ if __name__ == "__main__":
     parser.add_argument("name")
     parser.add_argument("binary", type=Path)
     parser.add_argument("--detail", action="store_true")
+    parser.add_argument("--against", type=Path, help="control binary for pages")
     args = parser.parse_args()
+    if args.name == "pages":
+        try:
+            print(json.dumps(page_comparison(args.binary.read_bytes(),
+                                             args.against.read_bytes() if args.against else None),
+                             sort_keys=True, indent=2))
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+        sys.exit()
+    if args.against:
+        parser.error("--against requires pages")
     profiles = json.loads((HERE / "profiles.json").read_text())
     if args.name == "headroom":
         headroom(args.binary, profiles)

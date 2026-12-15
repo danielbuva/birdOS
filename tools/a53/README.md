@@ -28,6 +28,23 @@ instructions without an obvious destination dependency and adjacent load
 consumers are scheduling hints. None of these counts prove pairing, stalls,
 spills or execution frequency.
 
+Use `python3 -B tools/a53/layout.py pages CANDIDATE --against CONTROL`
+for linked AArch64 or armhf userspace, including stripped cores. This
+reads ELF program headers only. It counts the union of 4 KiB virtual
+pages, executable and initially writable ranges, and distinct file
+pages. A shared file page can map twice. Zero-fill can reserve address
+space without reading a file. Segment tail bytes include padding the
+linker may move. Hold the ABI constant. Omit `--against` for one file.
+These are static spans. Check live `smaps`, faults and workload timings
+before acting. The kernel image uses its own mapping rules.
+
+The [standby worker](../../docs/BOOT_TO_GAME_HANDOFF.md#software-standby)
+kept 26928 file bytes while its executable range fell from six to five
+pages. C's isolated executable PSS also fell from 24 to 20 KiB in 16
+pairs. Program headers matched readelf on both birdArch builds and all
+38 cores. In particular, Mupen64Plus-Next reserves 38574 writable pages
+and armhf DeSmuME 34774. Check which are touched before changing either.
+
 [profiles.json](profiles.json) records reviewed defaults and scopes. Ordinary
 builds compare the **whole binary** to reviewed bytes. A match says nothing
 about clocks, cache, or the cost of a frame. Product choices live in the actual
