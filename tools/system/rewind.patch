@@ -1,0 +1,83 @@
+--- a/state_manager.c
++++ b/state_manager.c
+@@ -528,12 +528,34 @@
+    state->entries++;
+ }
+ 
++/* Record the current frame. A refused capture leaves a stale or partial
++ * block, so it must not enter the history. Movies step back once for each
++ * record, so there the newest good frame is repeated instead. */
++static void state_manager_capture(struct state_manager_rewind_state *rewind_st)
++{
++   void *block            = NULL;
++   state_manager_t *state = rewind_st->state;
++
++   state_manager_push_where(state, &block);
++   if (!content_serialize_state_rewind(block, rewind_st->size))
++   {
++#ifdef HAVE_BSV_MOVIE
++      if (     !state->thisblock_valid
++            || !retroarch_ctl(RARCH_CTL_BSV_MOVIE_IS_INITED, NULL))
++         return;
++      memcpy(block, state->thisblock, state->blocksize);
++#else
++      return;
++#endif
++   }
++   state_manager_push_do(state);
++}
++
+ void state_manager_event_init(
+       struct state_manager_rewind_state *rewind_st,
+       unsigned rewind_buffer_size)
+ {
+    core_info_t *core_info = NULL;
+-   void *state            = NULL;
+ 
+    if (  !rewind_st
+        || (rewind_st->flags & STATE_MGR_REWIND_ST_FLAG_INIT_ATTEMPTED)
+@@ -588,14 +610,13 @@
+          rewind_buffer_size);
+ 
+    if (!rewind_st->state)
++   {
+       RARCH_WARN("[Rewind] %s.\n",
+             msg_hash_to_str(MSG_REWIND_INIT_FAILED));
++      return;
++   }
+ 
+-   state_manager_push_where(rewind_st->state, &state);
+-
+-   content_serialize_state_rewind(state, rewind_st->size);
+-
+-   state_manager_push_do(rewind_st->state);
++   state_manager_capture(rewind_st);
+ }
+ 
+ void state_manager_event_deinit(
+@@ -735,6 +756,9 @@
+          }
+          else
+ #endif
++         /* Before the first good capture this block is still zeroed, which
++          * would otherwise reach the core as an old headerless state. */
++         if (!memcmp(buf, "RASTATE", 7))
+             content_deserialize_state(buf, rewind_st->size);
+ 
+ #ifdef HAVE_NETWORKING
+@@ -766,14 +790,7 @@
+ 
+       if (     !is_paused
+             && ((cnt == 0) || retroarch_ctl(RARCH_CTL_BSV_MOVIE_IS_INITED, NULL)))
+-      {
+-         void *state = NULL;
+-         state_manager_push_where(rewind_st->state, &state);
+-
+-         content_serialize_state_rewind(state, rewind_st->size);
+-
+-         state_manager_push_do(rewind_st->state);
+-      }
++         state_manager_capture(rewind_st);
+    }
+ 
+    /* Update core audio callbacks */

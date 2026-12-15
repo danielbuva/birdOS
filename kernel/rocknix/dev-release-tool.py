@@ -309,7 +309,7 @@ HOST_ONLY_SOURCE_TESTS: dict[str, tuple[str, ...]] = {
         "providers.sh", "providers.sources", "port-libs.sh", "ports.sha256", "install-providers.sh", "armhf_defconfig", "armhf.sh", "armhf.sources", "armhf.mk", "start_portmaster.sh",
         "bird-session.h", "bird-session.patch", "check-session.c",
         "bird-resume.h", "bird-resume.patch", "check-resume.c",
-        "bird-save.h", "bird-publish.patch", "bird-exit.patch", "check-save.c", "check-saves.py",
+        "bird-save.h", "bird-publish.patch", "bird-exit.patch", "rewind.patch", "check-rewind.c", "check-save.c", "check-saves.py",
         "bird-mpv.h", "bird-mpv.patch", "check-mpv.py",
         "bird-scope.c", "check-scope.py", "bird-standby.c", "check-standby.py",
         "image.sh", "languages.py", "console.sh", "assets.sh", "h700-pad.patch", "h700-pad.py", "netplay.patch", "retroarch-settings.sh", "settings.patch", "wrapper.py", "userconfig.sh", "overlay-base.sh", "check-system.py", "check-ppsspp.cpp",

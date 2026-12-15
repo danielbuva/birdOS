@@ -108,12 +108,15 @@ frontend() (
     git apply /recipe/bird-resume.patch
     git apply /recipe/bird-publish.patch
     git apply /recipe/bird-exit.patch
+    git apply /recipe/rewind.patch
     cp /recipe/bird-session.h /recipe/bird-resume.h /recipe/bird-save.h .
     python3 -B /recipe/h700-pad.py "../retroarch-joypads/gamepads/H700 Gamepad.cfg" ../setsettings.sh \
         /contract/bird-device-contract.h >tasks/bird_h700.h
     # Exercise the generated table against scoped settings on the builder.
     /usr/bin/cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -I. /recipe/check-session.c -o ../check-session
     ../check-session
+    /usr/bin/cc -std=gnu11 -DHAVE_REWIND -I. -Ilibretro-common/include /recipe/check-rewind.c -o ../check-rewind
+    ../check-rewind
     grep -q '"/var/run/drmMode"' gfx/common/drm_common.c
     ./configure --prefix=/usr --host="${prefix%-}" --disable-qt --disable-x11 \
         --enable-alsa --enable-udev --enable-zlib --disable-builtinzlib --enable-freetype --enable-sdl2 \
