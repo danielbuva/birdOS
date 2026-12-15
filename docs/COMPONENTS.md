@@ -185,16 +185,16 @@ a failed request without starting the emulator. A separate user-facing
 missing-provider message remains open. Never retire a mounted release
 before reboot into the new one.
 
-**Effective provider is a separate gate.** The immutable links in
-`/usr/lib/libretro` are not the final lookup. birdArch, Bash and the
-ROCKNIX fallback use `/tmp/cores`, where a retained `/storage/cores`
-upper may replace the binary, its metadata or just the core-info cache.
-Never erase or rewrite a user override to make a managed selection win.
-Require the managed executable and metadata in the actual foreground
-process, including re-entry and resume. A pack release name or a common
-basename is not a save-compatibility grant. Keep legacy or different
-provider data separate until an explicit compatibility decision. The
-assembly check alone cannot prove this runtime property.
+**Effective provider is a separate gate.** Earlier runners validated the
+immutable links in `/usr/lib/libretro` but opened `/tmp/cores`. The latter
+can retain an overriding executable, metadata or basename-only cache under
+`/storage/cores`. Managed launches now pass the verified directory directly
+to birdArch and both shell routes, including re-entry. The two SHA-256
+fields in pack.tsv identify the [save owner](DATA_V1.md#managed-core-ownership).
+Keep the exact matching .info beside each binary and preserve user overrides
+separately. The assembly check cannot prove which files the frontend consumes.
+Require [foreground replay](BOOT_TO_GAME_HANDOFF.md#managed-provider-replay)
+on each new runner and SYSTEM pair. No pack format change is needed.
 
 Two unpersonalized 8 GiB images passed readback. In an offline directory
 fixture, a signed update switched from the complete lab2 SYSTEM to

@@ -47,6 +47,10 @@ def specialize(vendor, runner):
     if hashlib.sha256(vendor).hexdigest() != "9d654a46b310045788808700597e9c00d99ca5730ed0ca95e426e02c33fc30f5":
         raise ValueError("review upstream launch and cleanup policy")
     script = vendor.decode()
+    core = '-L /tmp/cores/${CORE}_libretro.so'
+    if script.count(core) != 1:
+        raise ValueError("review compatibility core lookup")
+    script = script.replace(core, '-L "${BIRD_PROVIDER_DIR:-/tmp/cores}/${CORE}_libretro.so"')
 
     def replace(start, end, replacement=""):
         nonlocal script
@@ -104,7 +108,7 @@ fi
 
 ''' + policy + '''
     RAD_DATA=/storage/bird-data
-    if [[ -f $RAD_DATA/Bird/state/save-profile ]]; then
+    if [[ -n ${BIRD_PROVIDER_DIR:-} || -f $RAD_DATA/Bird/state/save-profile ]]; then
         RAD_ROM=$ROMNAME
         RAD_CORE=$CORE
         RAD_SOURCE=$RETROARCH_APPEND_CONFIG

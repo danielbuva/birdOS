@@ -358,6 +358,15 @@ screenshots, PNG and procfs. The native default guest runs the built
 frontend with a generated cartridge. Require raw and RZIP state, SRAM,
 PNG, rejected input and failed-write checks before changing those inputs.
 
+The runtime binds [managed core pairs](../../docs/COMPONENTS.md) after
+application readiness. Fixed roots prepare the two digests once under
+`/usr/lib/bird/core-id`. Split roots read them from the verified pack.
+The runner exports the selected directory, basename and identity and
+prepares provider-specific save and state paths. Scope both libretro
+paths and disable the basename cache after override loading. Never persist
+those session values. Check both overlay shadow cases through application
+launch and resume on the [actual frontend](../../docs/BOOT_TO_GAME_HANDOFF.md#managed-provider-replay).
+
 Listen and Watch share one [position format](../../docs/DATA_V1.md#playback-positions).
 The previous shell migration tried to keep saved mixer and stream choices
 out of subsequent playback. MPV 0.38's `watch-later-options` only restricts

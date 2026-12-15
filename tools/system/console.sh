@@ -344,7 +344,7 @@ fi
 if [[ $2 == console-multilib ]]; then
     cp -a --no-preserve=ownership /armhf/compat/root/. .
     check_session usr/bin/retroarch32
-    # Both frontends and runemu use /tmp/cores over the same lowerdir.
+    # Both frontends and runemu use the same provider directory.
     # Keep PCSX's normal name for AArch64 and its existing 32-bit alias.
     for core in gpsp desmume pcsx_rearmed; do
         name=$core
@@ -362,5 +362,18 @@ if [[ $2 == console-multilib ]]; then
     "$sdk/sbin/ldconfig" -r "$PWD" -p >"$vendor/loader.txt"
     grep -q 'libc.so.6 (libc6,hard-float) => /usr/lib32/libc.so.6' "$vendor/loader.txt"
     grep -q 'libc.so.6 (libc6,AArch64)' "$vendor/loader.txt"
+fi
+if [[ $2 != console-packs ]]; then
+    # Split roots already have both identities in the verified pack.tsv.
+    # Fixed roots need only one small read for the selected game.
+    mkdir -p usr/lib/bird/core-id
+    for binary in usr/lib/libretro/*_libretro.so; do
+        name=${binary##*/}
+        metadata=${binary%.so}.info
+        [[ -s $binary && ! -L $binary && -s $metadata && ! -L $metadata ]]
+        first=$(sha256sum <"$binary")
+        second=$(sha256sum <"$metadata")
+        printf '%s_%s\n' "${first%% *}" "${second%% *}" >"usr/lib/bird/core-id/${name%_libretro.so}"
+    done
 fi
 find . -type f -print0 | sort -z | xargs -0 sha256sum >"$vendor/manifest.sha256"

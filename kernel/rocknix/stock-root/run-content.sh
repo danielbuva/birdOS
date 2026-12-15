@@ -56,6 +56,27 @@ retroarch_save_profile() {
 	esac
 	RAD_SAVE=$RAD_DATA/Saves/$RAD_TITLE
 	RAD_STATE=$RAD_DATA/States/$RAD_CORE/$RAD_TITLE
+	if [ -n "${BIRD_PROVIDER_DIR:-}" ]; then
+		# A standalone .info override can change state support. Keep this
+		# pair together even after loading settings and per-game overrides.
+		[[ $RAD_CORE == "${BIRD_PROVIDER_CORE:-}" &&
+			${BIRD_PROVIDER_ID:-} =~ ^[0-9a-f]{64}_[0-9a-f]{64}$ ]] || return 1
+		local LC_ALL=C owner=${RAD_CORE}_p1_$BIRD_PROVIDER_ID parent
+		# Battery saves stay useful without states. Sharing their format
+		# between different providers still needs explicit review.
+		RAD_SAVE=$RAD_DATA/Saves/$owner/$RAD_TITLE
+		RAD_STATE=$RAD_DATA/States/$owner/$RAD_TITLE
+		# Reject truncation and directory aliases into another provider.
+		[ "${#RAD_STATE}" -lt 1024 ] || return 1
+		for parent in "$RAD_STATE" "$RAD_SAVE"; do
+			while [ "$parent" != "$RAD_DATA" ]; do
+				[ ! -L "$parent" ] || return 1
+				parent=${parent%/*}
+			done
+		done
+		export BIRD_PROVIDER_STATES=$RAD_STATE BIRD_PROVIDER_SAVES=$RAD_SAVE
+		export LIBRETRO_DIRECTORY=$BIRD_PROVIDER_DIR
+	fi
 	if [ ! -d "$RAD_SAVE" ] || [ ! -d "$RAD_STATE" ]; then
 		mkdir -p "$RAD_SAVE" "$RAD_STATE" || return 1
 	fi
@@ -70,7 +91,10 @@ retroarch_save_profile() {
 			printf '%s\n' "$RAD_LINE" || return 1
 		done <"$RAD_SOURCE" || return 1
 		printf '%s\n' 'savefiles_in_content_dir = "false"' 'savestates_in_content_dir = "false"' &&
-			printf 'savefile_directory = "%s"\nsavestate_directory = "%s"\n' "$RAD_SAVE" "$RAD_STATE"
+			printf 'savefile_directory = "%s"\nsavestate_directory = "%s"\n' "$RAD_SAVE" "$RAD_STATE" || return 1
+		if [ -n "${BIRD_PROVIDER_DIR:-}" ]; then
+			printf '%s\n' 'core_info_cache_enable = "false"' || return 1
+		fi
 	} >"$RAD_APPEND" || return 1
 }
 
@@ -164,7 +188,7 @@ retroarch_direct() {
 	# library can lack it and RetroArch silently falls back to STORAGE.
 	# Keep title paths out of the shared tuple cache and legacy profiles.
 	RAD_DATA=$RAD_ROOT/storage/bird-data
-	if [ -f "$RAD_DATA/Bird/state/save-profile" ]; then
+	if [ -n "${BIRD_PROVIDER_DIR:-}" ] || [ -f "$RAD_DATA/Bird/state/save-profile" ]; then
 		RAD_SOURCE=$RAD_KEY.cfg
 		retroarch_save_profile || return 1
 	else
@@ -189,7 +213,7 @@ retroarch_direct() {
 			RAD_GOVERNOR_PID=$!
 			;;
 	esac
-	"$RAD_ROOT/usr/bin/$RAD_BINARY" -L "/tmp/cores/${RAD_CORE}_libretro.so" \
+	"$RAD_ROOT/usr/bin/$RAD_BINARY" -L "${BIRD_PROVIDER_DIR:-/tmp/cores}/${RAD_CORE}_libretro.so" \
 		${RAD_OPTIONS[@]+"${RAD_OPTIONS[@]}"} --config "$RAD_CONFIG" \
 		--appendconfig "$RAD_APPEND" "$RAD_ROM" >>"$RAD_OUTPUT" 2>&1
 	RAD_RESULT=$?
@@ -214,6 +238,9 @@ retroarch_direct() {
 }
 
 if [ "${1:-}" = --retroarch ]; then
+	if [ -n "${BIRD_PROVIDER_DIR:-}" ]; then
+		[ -f "${BIRD_RETROARCH_ROOT:-}/storage/bird-data/Bird/state/save-profile" ] || exit 1
+	fi
 	set +u
 	retroarch_direct "$2" "$3" "$4"
 	RESULT=$?
@@ -733,6 +760,7 @@ select_display_path() {
 	# The immutable request determines both display ownership and the later
 	# provider command. Resolve it once, even when joining a live compositor.
 	BIRD_PLATFORM= BIRD_EMULATOR= BIRD_CORE= BIRD_ARCH_READER= BIRD_ARCH_READY=
+	unset BIRD_PROVIDER_ID BIRD_PROVIDER_CORE BIRD_PROVIDER_DIR BIRD_PROVIDER_STATES BIRD_PROVIDER_SAVES
 	case "$SESSION_MODE:${KIND:-}" in
 		content:1|content:2|content:4|content:5)
 			read -r BIRD_PLATFORM BIRD_EMULATOR BIRD_CORE < <(rocknix_tuple) ||
@@ -852,6 +880,21 @@ prepare_port_launch() {
 }
 
 start_display_and_services() {
+	# Split images already bound their verified pair. Fixed source images
+	# provide the same identity at construction. Leave legacy cards alone.
+	if [ "${BIRD_EMULATOR:-}" = retroarch ]; then
+		if [[ -d /usr/lib/bird/core-id && ( -e /storage/bird-data/Bird/state/save-profile ||
+			-L /storage/bird-data/Bird/state/save-profile ) ]]; then
+			[[ $BIRD_CORE =~ ^[a-zA-Z0-9_]+$ && -z ${BIRD_PROVIDER_DIR:-} ]] || return 1
+			IFS= read -r BIRD_PROVIDER_ID <"/usr/lib/bird/core-id/$BIRD_CORE" || return 1
+			export BIRD_PROVIDER_ID BIRD_PROVIDER_DIR=/usr/lib/libretro BIRD_PROVIDER_CORE=$BIRD_CORE
+		fi
+		if [ -n "${BIRD_PROVIDER_DIR:-}" ]; then
+			[ -s "$BIRD_PROVIDER_DIR/${BIRD_CORE}_libretro.so" ] &&
+				[ -s "$BIRD_PROVIDER_DIR/${BIRD_CORE}_libretro.info" ] &&
+				[ -f /storage/bird-data/Bird/state/save-profile ] || return 1
+		fi
+	fi
 	PORTS_PREPARED=0
 	if [ "$DISPLAY_PATH" = kms ]; then
 		content_stage kms-direct

@@ -9,13 +9,17 @@ from relocate import (check, copy_file, digest, profile, publish_copy, safe, sav
 
 
 def import_save(root, title, source, rom_sha, file_sha, *, core_file=None, core_sha=None,
-                apply=False, checkpoint=lambda: None):
+                info_sha=None, apply=False, checkpoint=lambda: None):
     base = save_kind(source.name, Path(title).stem)
-    if base == "States":
-        check(core_file is not None, "state requires the target core")
+    if base == "States" or info_sha is not None:
+        check(core_file is not None, "expected the target core")
         match = re.fullmatch(r"([a-zA-Z0-9_]+)_libretro\.so", core_file.name)
         check(match, "unexpected core name")
         base += "/"+match.group(1)
+        if info_sha is not None:
+            check(all(re.fullmatch("[0-9a-f]{64}", key or "") for key in (core_sha, info_sha)),
+                  "expected the reviewed core and metadata digests")
+            base += f"_p1_{core_sha}_{info_sha}"
     else:
         check(core_file is None and core_sha is None, "unexpected core for sidecar")
 
@@ -28,6 +32,11 @@ def import_save(root, title, source, rom_sha, file_sha, *, core_file=None, core_
               and digest(source).hex() == file_sha, "missing or changed backup")
         if core_file is not None:
             check(core_file.is_file() and digest(core_file).hex() == core_sha, "different core build")
+            if info_sha is not None:
+                info = core_file.with_suffix(".info")
+                check(not core_file.is_symlink() and core_file.stat().st_size and not info.is_symlink()
+                      and info.is_file() and info.stat().st_size and digest(info).hex() == info_sha,
+                      "different provider metadata")
         return safe(root, f"{base}/{title}/{source.name}")
 
     dest = verify_inputs()
@@ -58,8 +67,9 @@ if __name__ == "__main__":
     p.add_argument("source", type=Path, help="one verified backup file")
     p.add_argument("rom_sha", help="SHA-256 of the game at the source")
     p.add_argument("file_sha", help="SHA-256 of the save at the source")
-    p.add_argument("--core-file", type=Path, help="installed target core for snapshots")
-    p.add_argument("--core-sha", help="SHA-256 of the source core for snapshots")
+    p.add_argument("--core-file", type=Path, help="target core for snapshots or a managed import")
+    p.add_argument("--core-sha", help="SHA-256 of the reviewed core (must match the writer for snapshots)")
+    p.add_argument("--info-sha", help="also require this .info SHA-256 to target the managed pair")
     p.add_argument("--apply", action="store_true")
     try:
         print(import_save(**vars(p.parse_args())))

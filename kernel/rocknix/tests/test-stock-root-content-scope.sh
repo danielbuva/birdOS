@@ -3776,6 +3776,7 @@ if [ -n "\${BIRD_TEST_GOVERNOR:-}" ]; then
 	[ "\$(cat '$RA_CPU')" = "\$BIRD_TEST_GOVERNOR" ] || exit 89
 fi
 for ARG in "\$@"; do printf '%s\n' "\$ARG"; done >"$RA_ROOT/args"
+printf '%s\n' "\${LIBRETRO_DIRECTORY:-}" "\${BIRD_PROVIDER_STATES:-}" "\${BIRD_PROVIDER_SAVES:-}" >"$RA_ROOT/locations"
 printf '%s\n' started
 if [ -n "\${BIRD_TEST_EXPAND:-}" ]; then
 	printf '%s\n' "\$BIRD_TEST_EXPAND" >"$RA_ROOT/storage/.config/retroarch/config/Gambatte/Gambatte.opt"
@@ -3882,6 +3883,22 @@ done
 for path in '/storage/roms/GBA/../Other.gba' '/storage/roms/GBA/a".gba'; do
 	if ra_direct gba mgba "$path" >/dev/null 2>&1; then exit 1; fi
 done
+(
+	export BIRD_PROVIDER_DIR=/verified BIRD_PROVIDER_CORE=mgba
+	BIRD_PROVIDER_ID=$(printf '%064d_%064d' 1 2)
+	export BIRD_PROVIDER_ID
+	ra_direct gba mgba /storage/roms/GBA/Other.gba >/dev/null
+	grep -Fqx /verified/mgba_libretro.so "$RA_ROOT/args"
+	state="$RA_DATA/States/mgba_p1_$BIRD_PROVIDER_ID/GBA/Other.gba"
+	printf '%s\n' /verified "$state" "$RA_DATA/Saves/mgba_p1_$BIRD_PROVIDER_ID/GBA/Other.gba" | cmp - "$RA_ROOT/locations"
+	grep -Fqx "savestate_directory = \"$state\"" "$RA_ROOT/tmp/.retroarch.cfg"
+	: >"$RA_ROOT/args"
+	if ra_direct gb gambatte /storage/roms/GB/Other.gb >/dev/null 2>&1; then exit 1; fi
+	if BIRD_PROVIDER_ID=invalid ra_direct gba mgba /storage/roms/GBA/Other.gba >/dev/null 2>&1; then exit 1; fi
+	rm "$RA_DATA/Bird/state/save-profile"
+	if ra_direct gba mgba /storage/roms/GBA/Other.gba >/dev/null 2>&1; then exit 1; fi
+	[ ! -s "$RA_ROOT/args" ]
+)
 printf 'bird-saves-v2\n' >"$RA_DATA/Bird/state/save-profile"
 if ra_direct gba mgba /storage/roms/GBA/Other.gba >/dev/null 2>&1; then exit 1; fi
 rm "$RA_DATA/Bird/state/save-profile"

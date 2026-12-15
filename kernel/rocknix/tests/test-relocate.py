@@ -75,6 +75,32 @@ class Relocation(unittest.TestCase):
         self.assertRaises(ValueError, relocate, *self.args, apply=True)
         self.assertFalse(self.dest.exists())
 
+    def test_managed_pair(self):
+        core = self.root/"gambatte_libretro.so"
+        info = core.with_suffix(".info")
+        put(core, b"provider")
+        put(info, b"metadata")
+        pins = dict(core_file=core, core_sha=digest(core).hex(), info_sha=digest(info).hex())
+        owner = "gambatte_p1_" + pins["core_sha"] + "_" + pins["info_sha"]
+        source = self.root/"legacy/鳥 & #2's.srm"
+        put(source, b"battery")
+        rom = self.root/"ROMS"/self.new
+        args = self.root, self.new, source, digest(rom).hex(), digest(source).hex()
+        target = import_save(*args, **pins)
+        self.assertEqual(target, self.root/"Saves"/owner/self.new/source.name)
+        self.assertRaises(ValueError, import_save, *args, **pins, apply=True,
+                          checkpoint=lambda: put(info, b"other"))
+        self.assertFalse(target.exists())
+        put(info, b"metadata")
+        self.assertEqual(import_save(*args, **pins, apply=True).read_bytes(), b"battery")
+        self.assertRaises(ValueError, relocate, *self.args, apply=True)
+        put(self.root/"Saves"/owner/self.old/"Before.srm", b"battery")
+        put(self.root/"States"/owner/self.old/"Before.state1", b"manual")
+        relocate(*self.args, apply=True)
+        self.assertEqual((self.root/"States"/owner/self.new/"鳥 & #2's.state1").read_bytes(), b"manual")
+        self.assertEqual(self.dest.read_bytes(), b"save")
+        self.assertEqual(target.read_bytes(), b"battery")
+
     def test_import_snapshot(self):
         old = self.root/"legacy/鳥 & #2's.state.auto"
         core = self.root/"gambatte_libretro.so"

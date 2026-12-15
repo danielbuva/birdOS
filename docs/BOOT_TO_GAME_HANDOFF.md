@@ -388,6 +388,30 @@ Twelve headless GB runs per arm, including auto-load and save through
 exit, took 920 vs 694 ms median. See [controls](../tools/a53/README.md#controller-lookup).
 These experiments overlap other launch work. Never sum their deltas.
 
+## Managed provider replay
+
+The writable overlay allows user cores and metadata. The old launch
+checked the lower filesystem but used overlay paths at execution.
+The new runner carries the selected pair through direct and fallback
+launch, state lookup and return. Verified selections bypass the overlay.
+Keep the user's configuration on disk, even with save-on-exit enabled.
+See [managed core ownership](DATA_V1.md#managed-core-ownership).
+
+On C/C, closed CPU0 at 480 MHz, an unprivileged RAM fixture with a
+substitute governor file ran source Gambatte via explicit -L and
+--bird-session. A retained same-name binary, retained .info denying
+state support and both together all left automatic saves and second
+launch resume working. Direct sessions used SIGTERM for normal exit.
+In the AArch64 build guest, changing only the provider's metadata to
+deny states suppressed saving and loading. Both full and minimal config
+saves preserved user paths. No observations of actual user files.
+
+At fixed paths without shadows, eight alternating pairs per encoding
+on C measured process start through 32 calls and exit with null drivers.
+Raw fresh/resume medians were 376.45/377.39 → 377.12/378.02 ms.
+RZIP was 389.94/392.21 → 389.26/394.11 ms. Ranges overlap. This isolates
+the frontend, excluding pack mount, directory creation and menu latency.
+
 ## Direct source sessions
 
 bdd7d38 · The old cache amortized repeated configuration lookups and

@@ -187,6 +187,12 @@ Undo. [Final quit](docs/BOOT_TO_GAME_HANDOFF.md#final-quit-and-thumbnail)
 overlaps publication with teardown. C/C GB return to menu on a scratch
 exFAT slot took 505 → 465 ms in 16 pairs. Keep the manual sync cost
 visible and check larger states, cancellation and GPU-backed cores.
+The [managed runner](docs/BOOT_TO_GAME_HANDOFF.md#managed-provider-replay)
+binds both core leaves through resume. Preserve unowned files and require
+review before transferring progress. **Hold automatic recovery** until
+the battery and state writers agree on a generation. On C a failed
+automatic state write left valid older CPU progress that rolled back
+newer battery progress on the next load, including with SRAM protection.
 The [foreground client](docs/BOOT_TO_GAME_HANDOFF.md#foreground-scope-identity)
 uses the actual invocation for registration and exit. In a separate
 16-pair run on C the active record took 232 → 130 ms and return took

@@ -55,6 +55,8 @@ def profile_wrapper(card, rows, source=TREE/"usr/bin/runemu.sh"):
     change(wrapper, '&>>${OUTPUT_LOG}', '>>"$OUTPUT_LOG" 2>&1', 2)
     # The vendor wrapper discards adjacent NVRAM on one platform.
     change(wrapper, "rm ${ROMNAME}.nvmem*", ": # retain existing NVRAM")
+    change(wrapper, '-L /tmp/cores/${CORE}_libretro.so',
+           '-L "${BIRD_PROVIDER_DIR:-/tmp/cores}/${CORE}_libretro.so"')
     change(wrapper, '>${SET_SETTINGS_TMP})', '>${SET_SETTINGS_TMP}) || exit 1')
     marker = "    ### Enable RetroArch Network Control"
     change(wrapper, marker, policy + """

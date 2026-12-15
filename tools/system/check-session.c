@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 #define CONF_FILE_FLG_GUARANTEED_NO_DUPLICATES 2
+#define CONF_FILE_FLG_MODIFIED 1
 struct config_entry_list { char key[80], data[512], *value; };
 typedef struct {
    uint8_t flags;
@@ -92,6 +93,37 @@ int main(int argc, char **argv)
    assert(!internal(PAD "N: Name=\"Sony DualSense\"\n"));
    assert(!internal(PAD "N: Name=\"other\"\nH: Handlers=js1 event5 \n"));
    assert(bird_session_apply(&cfg) && !cfg.n);
+   assert(!setenv("BIRD_PROVIDER_DIR", "/verified", 1));
+   assert(!bird_provider_settings(&cfg));
+   assert(!setenv("BIRD_PROVIDER_STATES", "/isolated", 1));
+   assert(!bird_provider_settings(&cfg));
+   assert(!setenv("BIRD_PROVIDER_SAVES", "/shared", 1));
+   config_set_string(&cfg, "libretro_info_path", "/storage/cores");
+   config_set_string(&cfg, "core_info_cache_enable", "true");
+   assert(bird_session_apply(&cfg) && bird_provider_settings(&cfg));
+   EXPECT("libretro_directory", "/verified");
+   EXPECT("libretro_info_path", "/verified");
+   EXPECT("core_info_cache_enable", "false");
+   EXPECT("savestate_directory", "/isolated");
+   EXPECT("savefile_directory", "/shared");
+   assert(!unsetenv("BIRD_PROVIDER_DIR") && !unsetenv("BIRD_PROVIDER_STATES") &&
+          !unsetenv("BIRD_PROVIDER_SAVES"));
+   {
+      config_file_t old = {0};
+      config_set_string(&old, "savestate_directory", "/previous");
+      config_set_string(&old, "savestates_in_content_dir", "true");
+      config_set_string(&old, "video_smooth", "do not copy");
+      cfg = (config_file_t){0};
+      assert(bird_provider_key("savestate_directory") && !bird_provider_key("video_smooth"));
+      assert(!bird_keep_override(&cfg, NULL));
+      fail_write = true;
+      assert(!bird_keep_override(&cfg, &old));
+      fail_write = false;
+      assert(bird_keep_override(&cfg, &old) && cfg.n == 2 && cfg.flags == CONF_FILE_FLG_MODIFIED);
+      EXPECT("savestate_directory", "/previous");
+      EXPECT("savestates_in_content_dir", "true");
+   }
+   cfg = (config_file_t){0};
    config_set_string(&cfg, "video_smooth", "old");
    config_set_string(&cfg, "user_override", "keep");
    cfg.flags = 0;
@@ -119,6 +151,16 @@ int main(int argc, char **argv)
    EXPECT("input_player1_analog_dpad_mode", "1");
    unsigned count = cfg.n;
    assert(bird_session_apply(&cfg) && cfg.n == count);
+   assert(!setenv("BIRD_PROVIDER_DIR", "/pack", 1));
+   assert(!setenv("BIRD_PROVIDER_STATES", "/current", 1));
+   assert(!setenv("BIRD_PROVIDER_SAVES", "/shared", 1));
+   assert(bird_session_apply(&cfg) && bird_provider_settings(&cfg));
+   EXPECT("libretro_directory", "/pack");
+   EXPECT("libretro_info_path", "/pack");
+   EXPECT("savestate_directory", "/current");
+   EXPECT("user_override", "keep");
+   assert(!unsetenv("BIRD_PROVIDER_DIR") && !unsetenv("BIRD_PROVIDER_STATES") &&
+          !unsetenv("BIRD_PROVIDER_SAVES"));
    assert(accepted("n64.runahead=1\nn64.rewind=1\nn64.analogue=1\n", "n64", "mupen64plus_next"));
    cfg = (config_file_t){0};
    assert(bird_session_apply(&cfg));

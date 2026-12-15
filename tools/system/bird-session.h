@@ -208,6 +208,64 @@ static bool bird_assign(config_file_t *conf, const char *key, const char *value)
    return stored && stored->value && !strcmp(stored->value, value);
 }
 
+/* The session owns these values only for the duration of the launch.
+ * Do not persist a mounted path, a title's save directory or a cache
+ * decision over a preference in the base file or an override. */
+static const char *const bird_scoped[] = {
+   "libretro_directory", "libretro_info_path", "core_info_cache_enable",
+   "savestates_in_content_dir", "savestate_directory",
+   "savefiles_in_content_dir", "savefile_directory"
+};
+
+static bool bird_provider_key(const char *name)
+{
+   size_t i;
+   for (i = 0; i < sizeof(bird_scoped) / sizeof(*bird_scoped); i++)
+      if (!strcmp(name, bird_scoped[i]))
+         return true;
+   return false;
+}
+
+/* Unlike a base config save, saving overrides builds a new file. Retain
+ * explicit values even if these were the only keys in that file. */
+static bool bird_keep_override(config_file_t *conf, config_file_t *old)
+{
+   size_t i;
+   if (!old)
+      return false;
+   for (i = 0; i < sizeof(bird_scoped) / sizeof(*bird_scoped); i++)
+   {
+      const char *name = bird_scoped[i];
+      const struct config_entry_list *entry = config_get_entry(old, name);
+      if (entry)
+      {
+         if (!entry->value || !bird_assign(conf, name, entry->value))
+            return false;
+         conf->flags |= CONF_FILE_FLG_MODIFIED;
+      }
+   }
+   return true;
+}
+
+/* Apply after append and override files, including on reloads. */
+static bool bird_provider_settings(config_file_t *conf)
+{
+   const char *dir = getenv("BIRD_PROVIDER_DIR");
+   const char *states, *saves;
+   if (!dir)
+      return true;
+   states = getenv("BIRD_PROVIDER_STATES");
+   saves = getenv("BIRD_PROVIDER_SAVES");
+   return *dir && states && *states && saves && *saves &&
+          bird_assign(conf, "libretro_directory", dir) &&
+          bird_assign(conf, "libretro_info_path", dir) &&
+          bird_assign(conf, "core_info_cache_enable", "false") &&
+          bird_assign(conf, "savefiles_in_content_dir", "false") &&
+          bird_assign(conf, "savefile_directory", saves) &&
+          bird_assign(conf, "savestates_in_content_dir", "false") &&
+          bird_assign(conf, "savestate_directory", states);
+}
+
 /* The generated arrays preserve the pinned script's substring matches,
  * including short platform names. Keep config priority and the first
  * duplicate exactly as in the direct wrapper. */
@@ -330,15 +388,25 @@ int bird_prepare_session(char **args)
    static char core_path[256];
    struct bird_session *g = &bird_game;
    const char *config = BIRD_RA_CONFIG;
+   const char *dir = getenv("BIRD_PROVIDER_DIR");
+   const char *provider = getenv("BIRD_PROVIDER_CORE");
    int fd;
    g->platform = args[2];
    g->core = args[3];
    g->saves = args[5];
    g->states = args[6];
+   if (dir && (!*dir || !provider || strcmp(provider, g->core) ||
+         !getenv("BIRD_PROVIDER_SAVES") || strcmp(getenv("BIRD_PROVIDER_SAVES"), g->saves) ||
+         !getenv("BIRD_PROVIDER_STATES") || strcmp(getenv("BIRD_PROVIDER_STATES"), g->states)))
+      return -1;
    if (!*g->platform || strspn(g->platform, "abcdefghijklmnopqrstuvwxyz0123456789_-") != strlen(g->platform) ||
        !*g->core || strspn(g->core, "abcdefghijklmnopqrstuvwxyz0123456789_") != strlen(g->core) ||
        strlen(g->core) > 128 || !bird_settings_ready(g))
       goto compatibility;
+   fd = snprintf(core_path, sizeof(core_path), "%s/%s_libretro.so",
+         dir ? dir : "/tmp/cores", g->core);
+   if (fd < 0 || (size_t)fd >= sizeof(core_path))
+      return -1;
    fd = open("/sys/devices/system/cpu/cpufreq/policy0/scaling_governor", O_WRONLY | O_CLOEXEC);
    if (fd < 0)
       goto compatibility;
@@ -355,7 +423,6 @@ int bird_prepare_session(char **args)
       return -1;
    if (fd > STDERR_FILENO)
       close(fd);
-   snprintf(core_path, sizeof(core_path), "/tmp/cores/%s_libretro.so", g->core);
    args[1] = (char *)"-L";
    args[2] = core_path;
    args[3] = (char *)"--config";

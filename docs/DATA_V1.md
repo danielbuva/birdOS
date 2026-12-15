@@ -11,8 +11,8 @@ configuration parser is involved.
 | --- | --- |
 | ROMS/<system>/, ROMS/bios/, ROMS/Ports/ | User content. Preserve exact filenames and sidecars. Use the existing [library aliases](LIBRARY_INDEX.md) only on import. No MUOS folder required on new media. |
 | MEDIA/LISTEN, MEDIA/READ, MEDIA/WATCH | User music, books and video. Keep book sidecars with the book, KOReader settings under STORAGE .config/koreader, both MPV watch_later trees and the private bird-positions tree. |
-| Saves/<ROM-relative path>/ | User SRAM and related files. The final directory includes the ROM extension. Share only across providers with a compatible format. |
-| States/<core>/<ROM-relative path>/ | User snapshots. Never implicitly import into another core or an incompatible serialization version. Keep old files on core removal. |
+| Saves/[owner/]<ROM-relative path>/ | User SRAM and related files. The final directory includes the ROM extension. Share only across providers with a compatible format. |
+| States/<owner or legacy core>/<ROM-relative path>/ | User snapshots. Never implicitly import into another core or an incompatible serialization version. Keep old files on core removal. |
 | ROMS/screenshots/ | User captures. The fixed RetroArch default points here. |
 | Bird/state/save-profile | The bird-saves-v1 line on new media opts RetroArch into Saves and States. Absent means preserve the legacy path, unknown version stops that launch. |
 | Bird/state/favorites.txt and recent.txt | UTF-8 absolute application paths, one per line. Recent is one entry. Match the full path. Preserve unavailable Favorites when editing. |
@@ -34,6 +34,24 @@ verified free space and a separately tested rollback before activation.
 Keep controller mappings portable by input identity. Bind any analog
 calibration to its specific controller. Never use a card serial or an
 SD speed result as a handheld identity.
+
+### Managed core ownership
+
+Managed v1 sessions use the same directory component under Saves and
+States, `<core>_p1_<binary-sha256>_<info-sha256>`. Both digests are
+lowercase hex over the exact files in the verified provider. A changed
+pair gets a separate namespace even if the basename stays the same.
+Keep both old trees across removal, repair and rollback. No automatic
+copy, relink, deletion or fallback to a different provider. A battery
+file is useful by itself. A snapshot has additional compatibility
+requirements, including the actual frontend and core settings.
+
+Legacy v1 paths stay in place. A fixed image without a save-profile keeps
+the legacy launch. A split selection requires v1. Use an explicit reviewed
+copy before switching to managed paths when retaining progress. An empty
+managed directory is never permission to delete an older one. A return
+to a reader which ignores these namespaces can fork progress. Keep such
+transitions outside the automatic recovery window.
 
 ## Removal, restore and migration boundaries
 
@@ -192,8 +210,12 @@ python3 kernel/rocknix/provision/import_save.py "$DATA" GB/Test.gb \
   --core-file "$CORES/gambatte_libretro.so" --core-sha "$CORE_SHA"
 ```
 
-For .srm and .rtc sidecars omit the core arguments and establish save
-format compatibility separately. Import numbered, manual or automatic
+For an unmanaged .srm or .rtc omit the core arguments. For a **managed**
+destination give both core arguments and `--info-sha "$INFO_SHA"` for
+the reviewed sibling .info. Supply the regular pair from verified storage.
+For battery files explicitly establish format compatibility first. The
+hashes choose a destination and cannot prove the game can use the data.
+Import numbered, manual or automatic
 states only with the matching core. The helper rechecks the game, backup
 and any core against their hashes before publishing the verified copy.
 An identical destination is reusable on retry; a conflict stops import.

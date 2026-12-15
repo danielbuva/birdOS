@@ -31,6 +31,15 @@ cd /sysroot/storage
 /usr/bin/busybox mkdir -p bird-data/ROMS bird-data/MEDIA bird-data/Bird/log roms media .config/system.d
 /usr/bin/busybox mount --bind bird-data/ROMS roms
 /usr/bin/busybox mount --bind bird-data/MEDIA media
+if [ -f /sysroot/flash/bird/route.sh ]; then
+    # Populate the writable upper layer before systemd mounts the overlay.
+    /usr/bin/busybox mkdir -p cores
+    if [ -e /overrides ]; then
+        echo 'savestate = "false"' >cores/gambatte_libretro.info
+    else
+        echo retained >cores/gambatte_libretro.so
+    fi
+fi
 if [ -e /overrides ]; then
     /usr/bin/busybox mkdir -p .config/hwdb.d .config/firmware .config/retroarch
     echo fixture >.config/firmware/test.bin
@@ -156,6 +165,7 @@ test -e /tmp/caller-trap
 cat >/tmp/frontend <<'END'
 #!/bin/bash
 printf '%s\n' "$@" >/tmp/argv
+printf '%s\n' "${LIBRETRO_DIRECTORY:-}" "${BIRD_PROVIDER_STATES:-}" "${BIRD_PROVIDER_SAVES:-}" >/tmp/locations
 END
 chmod +x /tmp/frontend
 mount --bind /tmp/frontend /usr/bin/retroarch
@@ -169,6 +179,15 @@ rom='/storage/roms/GB/A & B.gb'
 touch "$rom" "${rom%.*}.txt"
 echo 'gb.shaderset=My filters/Paper.slangp' >>"$cfg"
 echo bird-saves-v1 >"$marker"
+if [ -n "${CHECK_PROVIDER:-}" ]; then
+    (
+        export BIRD_PROVIDER_DIR=$CHECK_PROVIDER BIRD_PROVIDER_ID=$CHECK_PAIR BIRD_PROVIDER_CORE=gambatte
+        launch gb
+        grep -Fxq "$CHECK_PROVIDER/gambatte_libretro.so" /tmp/argv
+        printf '%s\n' "$CHECK_PROVIDER" "$data/States/gambatte_p1_$CHECK_PAIR/GB/A & B.gb" \
+            "$data/Saves/gambatte_p1_$CHECK_PAIR/GB/A & B.gb" | cmp - /tmp/locations
+    )
+fi
 launch gb
 grep -Fxq -- '--set-shader=/tmp/shaders/My filters/Paper.slangp' /tmp/argv
 test "$(tail -1 /tmp/argv)" = "$rom"
@@ -267,7 +286,10 @@ test -s /usr/lib/udev/hwdb.bin
 for mount in assets cores joypads database overlays shaders; do mountpoint "/tmp/$mount"; done
 if [ -e /flash/bird/route.sh ]; then
     . /flash/bird/route.sh
-    test ! -e /tmp/cores/gambatte_libretro.so
+    retained=gambatte_libretro.so
+    if [ -f /storage/cores/gambatte_libretro.info ]; then retained=gambatte_libretro.info; fi
+    cmp "/storage/cores/$retained" "/tmp/cores/$retained"
+    before=$(sha256sum "/storage/cores/$retained")
     test ! -e /usr/bin/mpv
     test ! -d /run/bird/packs
     runtime=/storage/bird-data/Bird/runtime/v6.23-source
@@ -281,21 +303,35 @@ if [ -e /flash/bird/route.sh ]; then
     cp /flash/bird/*.birdpack "$runtime/packs/"
     bird_prepare_provider
     bird_prepare_provider
-    test /tmp/cores/gambatte_libretro.so -ef /usr/lib/libretro/gambatte_libretro.so
-    test -s /tmp/cores/gambatte_libretro.info
+    test ! "/tmp/cores/$retained" -ef "$BIRD_PROVIDER_DIR/$retained"
+    CHECK_PROVIDER=$BIRD_PROVIDER_DIR CHECK_PAIR=$BIRD_PROVIDER_ID
+    test "$BIRD_PROVIDER_DIR/gambatte_libretro.so" -ef /usr/lib/libretro/gambatte_libretro.so
+    test "$BIRD_PROVIDER_DIR/gambatte_libretro.info" -ef /usr/lib/libretro/gambatte_libretro.info
+    (
+        . /flash/bird/check-profile
+        RAD_DATA=/run/bird/fixture
+        mkdir -p "$RAD_DATA/Bird/state"
+        echo bird-saves-v1 >"$RAD_DATA/Bird/state/save-profile"
+        RAD_ROM=/storage/roms/GB/Save.gb RAD_CORE=gambatte
+        retroarch_save_profile paths
+        TMPDIR=/run/bird python3 -I -B /flash/bird/check-pair.py
+    )
+    test "$(sha256sum "/storage/cores/$retained")" = "$before"
+    cmp "/storage/cores/$retained" "/tmp/cores/$retained"
     test ! -e /usr/bin/mpv
     KIND=6 CONTENT=/storage/media/WATCH/test.mp4
     if bird_prepare_provider; then exit 1; fi
     test ! -e /usr/bin/mpv
     CONTENT=/storage/media/LISTEN/test.mp3
     bird_prepare_provider
+    test -z "${BIRD_PROVIDER_DIR:-}${BIRD_PROVIDER_ID:-}"
     test "$(grep -c ' /run/bird/packs/' /proc/mounts)" = 2
     if [ ! -e /storage/.config/firmware/test.bin ]; then
         echo 'N: Name="H700 Gamepad"' >/tmp/inputs
         echo 'P: Phys=rocknix-singleadc-joypad/input0' >>/tmp/inputs
         echo 'H: Handlers=js0 event4' >>/tmp/inputs
         mount --bind /tmp/inputs /proc/bus/input/devices
-        bash /flash/bird/check-settings
+        CHECK_PROVIDER=$CHECK_PROVIDER CHECK_PAIR=$CHECK_PAIR bash /flash/bird/check-settings
         umount /proc/bus/input/devices
     fi
 fi
@@ -534,6 +570,10 @@ mount() {
 ENTER = br"""
 mount_sysroot
 mount_storage
+if [ -f /media-check/route.sh ]; then
+    "$B" mkdir -p /storage/cores
+    echo 'savestate = "false"' >/storage/cores/gambatte_libretro.info
+fi
 test -s /storage/.config/swap.conf
 test -s /storage/.config/sleep.conf.d/sleep.conf
 "$B" mkdir -p /storage/.config/hwdb.d /storage/.config/firmware /storage/.config/system.d
@@ -605,6 +645,8 @@ grep -q '&& bird_prepare_provider && start_display_and_services' /flash/bird/run
         add_selection(boot, buf, "media-check")
         probe = probe.replace(b"/flash/bird/route.sh", b"/run/bird/route.sh").replace(
             b"/flash/bird/*.birdpack", b"/run/bird/*.birdpack")
+        for leaf in (b"check-profile", b"check-pair.py"):
+            probe = probe.replace(b"/flash/bird/" + leaf, b"/run/bird/" + leaf)
     buf.extend(record("check", probe, 0o100755))
     media_probe(buf, "media-check")
     buf.extend(record("noop", b"#!/bin/sh\nexit 0\n", 0o100755))
@@ -617,6 +659,10 @@ grep -q '&& bird_prepare_provider && start_display_and_services' /flash/bird/run
 
 def add_selection(boot, buf, directory):
     buf.extend(record(directory + "/route.sh", (boot / "route.sh").read_bytes()))
+    script = (STOCK / "run-content.sh").read_bytes()
+    start = script.index(b"retroarch_save_profile() {")
+    buf.extend(record(directory + "/check-profile", script[start:script.index(b"\n}", start)+2] + b"\n"))
+    buf.extend(record(directory + "/check-pair.py", Path(__file__).with_name("check-saves.py").read_bytes()))
     for pack in ("core-gambatte", "mpv"):
         leaf = pack + ".birdpack"
         buf.extend(record(directory + "/" + leaf, (boot / "selection/packs" / leaf).read_bytes()))

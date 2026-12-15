@@ -141,6 +141,7 @@ fi
 printf '%s\n' 'menu_driver = "rgui"' 'savestate_directory = "old"' >"$RETROARCH_APPEND_CONFIG"
 (true >${SET_SETTINGS_TMP})
     ### Enable RetroArch Network Control
+printf '%s\n' -L /tmp/cores/${CORE}_libretro.so "${LIBRETRO_DIRECTORY:-}" >"$BIRD_RETROARCH_ROOT/args"
 ''')
     rows = []
     try:
@@ -168,6 +169,35 @@ printf '%s\n' 'menu_driver = "rgui"' 'savestate_directory = "old"' >"$RETROARCH_
     assert 'menu_driver = "rgui"' in cfg and '"old"' not in cfg
     for key, path in (("savefile", data/"Saves"/game), ("savestate", data/"States/gambatte"/game)):
         assert path.is_dir() and f'{key}_directory = "{path}"' in cfg
+    legacy = data/"States/gambatte"/game/"Name.state.auto"
+    legacy.write_bytes(b"unattributed")
+    battery = data/"Saves"/game/"Name.srm"
+    battery.write_bytes(b"independent")
+    providers = {}
+    for binary, metadata in ("ab", "cb", "ad", "ab"):
+        key = binary*64 + "_" + metadata*64
+        managed = dict(env, BIRD_PROVIDER_ID=key, BIRD_PROVIDER_DIR="/verified",
+                       BIRD_PROVIDER_CORE="gambatte")
+        subprocess.run(cmd, env=managed, check=True)
+        state = data/("States/gambatte_p1_" + key)/game
+        assert state.is_dir() and f'savestate_directory = "{state}"' in (root/"append").read_text()
+        saved = data/("Saves/gambatte_p1_" + key)/game
+        assert saved.is_dir() and f'savefile_directory = "{saved}"' in (root/"append").read_text()
+        assert (root/"args").read_text().splitlines() == ["-L", "/verified/gambatte_libretro.so", "/verified"]
+        slot = state/"Name.state.auto"
+        if key in providers:
+            assert slot.read_bytes() == providers[key]
+            assert (saved/"Name.srm").read_bytes() == b"ram" + providers[key]
+        else:
+            assert not slot.exists() and not (saved/"Name.srm").exists()
+            providers[key] = key.encode()
+            slot.write_bytes(providers[key])
+            (saved/"Name.srm").write_bytes(b"ram" + providers[key])
+    assert legacy.read_bytes() == b"unattributed"
+    assert battery.read_bytes() == b"independent"
+    (state.parent/"Linked.gb").symlink_to(legacy.parent, target_is_directory=True)
+    assert subprocess.run(cmd[:-1]+[cmd[-1].replace("Name.gb", "Linked.gb")], env=managed).returncode != 0
+    assert subprocess.run(cmd, env=dict(managed, BIRD_PROVIDER_CORE="mgba")).returncode != 0
     marker.write_text("future\n")
     assert subprocess.run(cmd, env=env).returncode != 0
 
@@ -202,6 +232,11 @@ mount() {
     printf 'birdpack\t1\nid\t%s\nrelease\tv6.23-test\n' "$pack" >"$dir/pack.tsv"
     touch "$dir/$leaf"
     ln -s "$dir/$leaf" "$root/$leaf"
+    if [[ $leaf == *.so ]]; then
+        printf '%s\t123\t%064d\n%s\t45\t%064d\n' "$leaf" 1 "${leaf%.so}.info" 2 >>"$dir/pack.tsv"
+        touch "$dir/${leaf%.so}.info"
+        ln -s "$dir/${leaf%.so}.info" "$root/${leaf%.so}.info"
+    fi
 }
 ''' + runner + r'''
 [ ! -e "$root/calls" ]
@@ -215,9 +250,24 @@ echo broken >"$image"
 if bird_prepare_provider; then exit 1; fi
 [ ! -e "$root/calls" ]
 mv "$image.bak" "$image"
+mkdir "$root/retained"
+echo retained >"$root/retained/gambatte_libretro.so"
 bird_prepare_provider
+test "$BIRD_PROVIDER_CORE" = gambatte
+test "$BIRD_PROVIDER_ID" = "$(printf '%064d_%064d' 1 2)"
+test "$BIRD_PROVIDER_DIR" = "$root/run/bird/packs/core-gambatte/usr/lib/libretro"
+echo metadata >"$root/retained/gambatte_libretro.info"
 bird_prepare_provider
 [ "$(cat "$root/calls")" = core-gambatte ]
+info=$root/usr/lib/libretro/gambatte_libretro.info
+mv "$info" "$info.verified"
+cp "$root/retained/gambatte_libretro.info" "$info"
+if bird_prepare_provider; then exit 1; fi
+test -z "${BIRD_PROVIDER_DIR:-}${BIRD_PROVIDER_CORE:-}${BIRD_PROVIDER_ID:-}"
+mv "$info.verified" "$info"
+bird_prepare_provider
+grep -qx retained "$root/retained/gambatte_libretro.so"
+grep -qx metadata "$root/retained/gambatte_libretro.info"
 echo stale >"$root/run/bird/packs/core-gambatte/pack.tsv"
 if bird_prepare_provider; then exit 1; fi
 KIND=6
