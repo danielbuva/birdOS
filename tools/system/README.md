@@ -727,6 +727,22 @@ and coordinate schema or ownership changes here before changing a reader.
   16064520-byte Image. Changing the block size would require new
   signed hashes, loader compatibility checks and measured first-input
   readiness. The Linux runner consumes no timing hints from the loader.
+  For P1b, the same raw Image (`22d527033618`) through the SDK's zstd
+  1.5.7 `--single-thread -19` gave 6267395 bytes twice, one frame,
+  8 MiB window, no dictionary, SHA prefix `bd357fb15bfd`. Decompression
+  matched the Image byte for byte. This is a packaging comparison.
+  Keep LZ4 until the loader, size and integrity checks, manifest
+  consumers and recovery path all support a coordinated transition.
+
+The signed selection round trip passed with real SquashFS on arm64
+Linux and the Mac. For the configurator owner, reselecting media
+immediately after importing another card can act on the previous
+selection. In Chromium the cartridge-menu assertion failed twice in
+the full browser suite at ecb2785. Waiting for the new card's release
+in `#addon-status` before each selection passed all 11 cases and five
+repeats in an isolated test. Check this boundary in
+`test_published_pack_size_checksum_and_release`. Keep launch permission
+based on the loaded plan, independent of the shared MPV bytes.
 
 Before SquashFS compression, the source staging tree supplies all 35 core pairs
 and MPV directly to the configurator's LZ4 writer. Read back each payload
