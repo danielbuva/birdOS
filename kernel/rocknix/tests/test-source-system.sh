@@ -947,6 +947,20 @@ from unittest.mock import patch
 with tempfile.TemporaryDirectory() as work:
     card = Path(work)
     (card / "bird").mkdir()
+    player = card / "bird/bird-mpv-player.sh"
+    player.write_bytes((fixture["STOCK"] / player.name).read_bytes())
+    fixture["native_player"](player)
+    installed = player.read_text()
+    assert installed.count("--bird-positions") == 1
+    assert "--input-conf=/flash/bird/mpv-input.conf" in installed
+    assert "mpv-pos.so" not in installed and "--watch-later-dir=" not in installed
+    subprocess.run(["bash", "-n", player], check=True)
+    try:
+        fixture["native_player"](player)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("stale player wrapper accepted")
     runner = card / "bird/run-content.sh"
     runner.write_bytes((fixture["STOCK"] / runner.name).read_bytes())
     updates["bind_native"](runner)

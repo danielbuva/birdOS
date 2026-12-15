@@ -30,6 +30,8 @@ grep -Fq "input tester exceeded its binary budget" "$HELPER"
 	printf '%s\n' 'bird-input-tester-compile\trelease\t--target=aarch64-linux-gnu -mcpu=cortex-a53 -Os -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -I launcher -c launcher/bird-input-tester.c'
 	printf '%s\n' 'bird-powerstate-compile\trelease\t--target=aarch64-linux-gnu -mcpu=cortex-a53 -Os -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -c launcher/bird-powerstate.c'
 	printf '%s\n' 'small-worker-link\trelease\t-static --gc-sections --build-id=none -z noexecstack -s -e _start'
+	printf '%s\n' 'mpv-position-compile\trelease\t--target=aarch64-linux-gnu -mcpu=cortex-a53 -Os -ffreestanding -fPIC -fstack-protector-strong -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -c kernel/rocknix/stock-root/mpv-stock.c'
+	printf '%s\n' 'mpv-position-link\trelease\t-shared -s --build-id=none -z now -z relro -z noexecstack -z max-page-size=4096'
 } | sed 's/\\t/'"$(printf '\t')"'/g' >"$TMP/final.expected"
 cmp "$TMP/final.expected" "$TMP/final.actual" || \
 	fail 'final command contract changed during extraction'
@@ -185,6 +187,13 @@ legacy_worker() {
 	"$CLANG" "$@" -c "$SOURCE" -o "$OBJECT"
 	legacy_link "$OBJECT" "$OUTPUT"
 }
+
+for COPY in first second; do
+	CLANG="$CLANG" LLD="$LLD" READELF="$READELF" sh "$HELPER" \
+		--build mpv-position --object "$TMP/shared/$COPY.o" --output "$TMP/shared/$COPY.so"
+	"$READELF" -h "$TMP/shared/$COPY.so" | grep -q 'Type:.*DYN'
+done
+cmp "$TMP/shared/first.so" "$TMP/shared/second.so"
 
 for COMPONENT in final-launcher early-launcher; do
 	legacy_launcher "$COMPONENT" "$TMP/legacy/$COMPONENT.o" \

@@ -1,0 +1,48 @@
+--- a/options/options.h
++++ b/options/options.h
+@@ -271,0 +272 @@
++    bool bird_positions;
+--- a/options/options.c
++++ b/options/options.c
+@@ -797,0 +798 @@
++    {"bird-positions", OPT_BOOL(bird_positions), .flags = M_OPT_NOCFG | M_OPT_NOPROP},
+--- a/player/core.h
++++ b/player/core.h
+@@ -236,0 +237 @@
++    struct bird_position *bird_position;
+@@ -500,0 +502 @@
++void mp_bird_end(struct MPContext *mpctx);
+--- a/player/configfiles.c
++++ b/player/configfiles.c
+@@ -304,0 +305,2 @@
++#include "bird-mpv.h"
++
+@@ -306,0 +309,4 @@
++    if (mpctx->opts->bird_positions) {
++        bird_save(mpctx, get_current_time(mpctx));
++        return;
++    }
+@@ -393,0 +400,5 @@
++    if (mpctx->opts->bird_positions) {
++        if (!file || (mpctx->filename && !strcmp(file, mpctx->filename)))
++            bird_save(mpctx, 0);
++        return;
++    }
+@@ -434,0 +446,4 @@
++    if (mpctx->opts->bird_positions) {
++        bird_begin(mpctx, file);
++        return false; // keep the last durable position until a clean end
++    }
+@@ -464,0 +480,2 @@
++    if (mpctx->opts->bird_positions)
++        return bird_playlist(mpctx, playlist);
+--- a/player/loadfile.c
++++ b/player/loadfile.c
+@@ -1838,0 +1839,2 @@
++    if (mpctx->bird_position)
++        mp_bird_end(mpctx);
+--- a/player/command.c
++++ b/player/command.c
+@@ -5411 +5411 @@
+-    if (write_watch_later || mpctx->opts->position_save_on_quit)
++    if (write_watch_later || (mpctx->opts->position_save_on_quit && !mpctx->opts->bird_positions))

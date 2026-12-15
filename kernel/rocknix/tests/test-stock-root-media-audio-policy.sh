@@ -326,43 +326,60 @@ grep -Fq 'route=inspect-failed' "$TMP/audio-result"
 [ "$(sed -n '2p' "$BIRD_TEST_EVENTS")" = \
 	'pactl -- set-sink-mute @DEFAULT_SINK@ 0' ]
 
-# Exercise the exact active MPV migration function in a redirected fixture.
-MPV_FUNCTION=$TMP/install-mpv-policy.sh
-awk '
-	/^install_mpv_input_policy\(\) \{/ { copy=1 }
-	/^prepare_fmsx_bios\(\) \{/ { exit }
-	copy { print }
-' "$RUNNER" | sed \
-	-e "s#/flash/bird#$TMP/flash/bird#g" \
-	-e "s#/storage#$TMP/storage#g" >"$MPV_FUNCTION"
-mkdir -p "$TMP/flash/bird"
-printf '%s\n' 'VOLUME_UP ignore' >"$TMP/flash/bird/mpv-input.conf"
-cat >"$TMP/storage/.config/mpv/watch_later/AUDIO" <<'EOF'
-# audio state
-start=12.500000
-aid=no
-volume=27.000000
-speed=1.250000
-EOF
-cat >"$TMP/storage/.local/state/mpv/watch_later/VIDEO" <<'EOF'
-# video state
-start=33.000000
-sid=2
-mute=yes
-EOF
+# Exercise the real media dispatch on success, cancellation and failure.
+# Even a file resembling an old bookmark need not belong to the player.
+python3 -B - "$RUNNER" "$TMP/storage" <<'PY'
+from pathlib import Path
+import os
+import subprocess
+import sys
 
-. "$MPV_FUNCTION"
-install_mpv_input_policy
-grep -Eq '^save-position-on-quit=yes$' "$TMP/storage/.config/mpv/mpv.conf"
-grep -Eq '^watch-later-options=start$' "$TMP/storage/.config/mpv/mpv.conf"
-grep -Eq '^start=12\.500000$' "$TMP/storage/.config/mpv/watch_later/AUDIO"
-grep -Eq '^start=33\.000000$' "$TMP/storage/.local/state/mpv/watch_later/VIDEO"
-if grep -Eq '^(aid|vid|sid|volume|mute|speed)=' \
-	"$TMP/storage/.config/mpv/watch_later/AUDIO" \
-	"$TMP/storage/.local/state/mpv/watch_later/VIDEO"; then
-	printf '%s\n' 'legacy non-position MPV state survived migration' >&2
-	exit 1
-fi
-[ -e "$TMP/storage/.config/mpv/.bird-watch-later-start-only-v1" ]
+runner = Path(sys.argv[1]).read_text()
+for obsolete in ("install_mpv_input_policy", "/storage/.config/mpv",
+                 "/storage/.local/state/mpv", ".bird-watch-later"):
+    assert obsolete not in runner
+start = runner.index("run_selected() {")
+run = runner[start:runner.index("\n}", start) + 2]
+root = Path(sys.argv[2])
+cfg = root / ".config/mpv"
+(cfg / "mpv.conf").write_bytes(b"volume=73\n[custom]\nsave-position-on-quit=no")
+(cfg / "custom").write_text("SPACE seek 66\n")
+(cfg / "input.conf").symlink_to("custom")
+for directory in (cfg, root / ".local/state/mpv"):
+    later = directory / "watch_later"
+    (later / ("C" * 32)).write_bytes(b"# audio\nstart=12.500000\naid=no\nfuture=keep\n")
+    (later / "unrelated").write_bytes(b"personal notes\n")
+    (later / "manual").write_bytes(b"start=3\nmute=yes\n")
+    (later / "alias").symlink_to("manual")
+
+def snapshot():
+    def content(p):
+        if p.is_symlink():
+            return os.readlink(p)
+        if p.is_file():
+            return p.read_bytes()
+    return {p: (p.lstat().st_ino, p.lstat().st_mtime_ns, content(p))
+            for p in root.rglob("*")}
+
+before = snapshot()
+for status in (0, 130, 1, 0):
+    result = subprocess.run(["bash", "-eu", "-c", run.replace("/storage", str(root)) + """
+SESSION_MODE=content KIND=6 DISPLAY_PATH=kiosk MPV_PLAYER='player path'
+CONTENT='My movie.mp4'
+run_managed() {
+    [[ "$#" = 3 && $1 = "$MPV_PLAYER" && $2 = "$CONTENT" && $3 = kiosk ]] || exit 99
+    echo launch
+    return "$CODE"
+}
+run_selected
+"""], env=dict(os.environ, CODE=str(status)), stdout=subprocess.PIPE)
+    assert result.returncode == status and result.stdout == b"launch\n"
+    assert snapshot() == before
+PY
+
+cc -std=c11 -Wall -Wextra -Werror "$ROOT/kernel/rocknix/tests/mpv-position-host.c" \
+	-o "$TMP/mpv-position-test"
+mkdir "$TMP/bookmarks"
+(cd "$TMP/bookmarks" && "$TMP/mpv-position-test")
 
 printf '%s\n' 'stock-root media/audio policy tests passed'

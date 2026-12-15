@@ -401,7 +401,7 @@ path.write_text(text)
 PY
 	cp -p "$REPO/kernel/rocknix/stock-root/post-flash.sh" "$RELEASE_ROOT/post-flash.sh"
 	cp -p "$REPO/kernel/rocknix/stock-root/mount-storage.sh" "$RELEASE_ROOT/mount-storage.sh"
-	for NAME in bird-launcher bird-input-tester bird-policy-check bird-pidwait bird-powerstate bird-fixed-controls bird-mpv-controls; do
+	for NAME in bird-launcher bird-input-tester bird-policy-check bird-pidwait bird-powerstate bird-fixed-controls bird-mpv-controls mpv-pos.so; do
 		printf '%s %s\n' "$NAME" "$RELEASE_ID" >"$RELEASE_ROOT/bird/$NAME"
 		chmod 0755 "$RELEASE_ROOT/bird/$NAME"
 	done
@@ -412,7 +412,7 @@ PY
 		"$RELEASE_ROOT/bird/bird-launcher" "$RELEASE_ROOT/bird/bird-policy-check" "$RELEASE_ROOT/bird/bird-pidwait" \
 		"$RELEASE_ROOT/bird/bird-input-tester" \
 		"$RELEASE_ROOT/bird/bird-powerstate" "$RELEASE_ROOT/bird/bird-fixed-controls" \
-		"$RELEASE_ROOT/bird/bird-mpv-controls"
+		"$RELEASE_ROOT/bird/bird-mpv-controls" "$RELEASE_ROOT/bird/mpv-pos.so"
 	for NAME in $(runtime_files); do
 		[ -x "$REPO/kernel/rocknix/stock-root/$NAME" ] && chmod 0755 "$RELEASE_ROOT/bird/$NAME"
 	done
@@ -422,7 +422,7 @@ PY
 create_build_fixture() {
 	VERSION=${1:-one}
 	mkdir -p "$BUILD_FIXTURE/bird"
-	for NAME in bird-launcher bird-input-tester bird-policy-check bird-pidwait bird-powerstate bird-fixed-controls bird-mpv-controls; do
+	for NAME in bird-launcher bird-input-tester bird-policy-check bird-pidwait bird-powerstate bird-fixed-controls bird-mpv-controls mpv-pos.so; do
 		printf 'fixture %s %s\n' "$NAME" "$VERSION" >"$BUILD_FIXTURE/bird/$NAME"
 	done
 	python3 "$REPO/firmware/generate-launcher-bootlogo.py" \
@@ -693,6 +693,7 @@ expected_host_only = {
         "bird-session.h", "bird-session.patch", "check-session.c",
         "bird-resume.h", "bird-resume.patch", "check-resume.c",
         "bird-save.h", "bird-publish.patch", "bird-exit.patch", "check-save.c", "check-saves.py",
+        "bird-mpv.h", "bird-mpv.patch", "check-mpv.py",
         "bird-scope.c", "check-scope.py", "bird-standby.c", "check-standby.py",
         "image.sh", "languages.py", "console.sh", "assets.sh", "h700-pad.patch", "h700-pad.py", "netplay.patch", "retroarch-settings.sh", "settings.patch", "wrapper.py", "userconfig.sh", "overlay-base.sh", "check-system.py", "check-ppsspp.cpp",
         "apps.sh", "clients.py", "card.py", "packs.py", "updates.py", "check-boot.py", "Boot.Dockerfile", "boot.sources", "early.sh", "kernel.sh", "axp717.patch", "h700-power.patch", "h700-usb.patch", "h700-gamepad.c", "check-gamepad.c", "firmware.sh",

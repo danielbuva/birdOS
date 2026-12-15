@@ -503,6 +503,7 @@ build_bird_local_binary bird-policy-check bird-policy-check
 build_bird_local_binary bird-pidwait bird-pidwait
 build_bird_local_binary bird-fixed-controls bird-fixed-controls
 build_bird_local_binary bird-mpv-controls bird-mpv-controls
+build_bird_local_binary mpv-position mpv-pos.so
 build_bird_local_binary bird-input-tester bird-input-tester
 build_bird_local_binary bird-powerstate bird-powerstate
 CLANG="$CLANG" LLD="$LLD" READELF="$READELF" SYSTEM_TREE="$SYSTEM_TREE" \
@@ -750,10 +751,10 @@ grep -Fq 'set_kill stop' "$OUTPUT/card/bird/bird-mpv-player.sh" || \
 grep -Fq 'run_managed "$MPV_PLAYER" "$CONTENT"' \
 	"$OUTPUT/card/bird/run-content.sh" || \
 	fail 'content runner does not use the fixed MPV player'
-grep -q "RESUME='save-position-on-quit=yes'" \
-	"$OUTPUT/card/bird/run-content.sh" || fail 'MPV resume policy missing'
-grep -q "RESUME_OPTIONS='watch-later-options=start'" \
-	"$OUTPUT/card/bird/run-content.sh" || fail 'MPV position-only resume policy missing'
+grep -Fq -- '--input-conf=/flash/bird/mpv-input.conf' \
+	"$OUTPUT/card/bird/bird-mpv-player.sh" || fail 'MPV input policy missing'
+grep -Fq -- '--watch-later-dir=/dev/null --script=/flash/bird/mpv-pos.so' \
+	"$OUTPUT/card/bird/bird-mpv-player.sh" || fail 'MPV isolated resume policy missing'
 grep -q "s#/mnt/mmc/MUOS/PortMaster#/storage/roms/ports/PortMaster#g" \
 	"$OUTPUT/card/bird/run-content.sh" || fail 'legacy PortMaster path translation missing'
 grep -q 'ExecStart=/flash/bird/fixed-storage.sh' \

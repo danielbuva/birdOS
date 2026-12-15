@@ -10,7 +10,7 @@ configuration parser is involved.
 | Location | Owner and compatibility |
 | --- | --- |
 | ROMS/<system>/, ROMS/bios/, ROMS/Ports/ | User content. Preserve exact filenames and sidecars. Use the existing [library aliases](LIBRARY_INDEX.md) only on import. No MUOS folder required on new media. |
-| MEDIA/LISTEN, MEDIA/READ, MEDIA/WATCH | User music, books and video. Keep book sidecars with the book, KOReader settings under STORAGE .config/koreader and MPV positions in both provider watch_later locations. |
+| MEDIA/LISTEN, MEDIA/READ, MEDIA/WATCH | User music, books and video. Keep book sidecars with the book, KOReader settings under STORAGE .config/koreader, both MPV watch_later trees and the private bird-positions tree. |
 | Saves/<ROM-relative path>/ | User SRAM and related files. The final directory includes the ROM extension. Share only across providers with a compatible format. |
 | States/<core>/<ROM-relative path>/ | User snapshots. Never implicitly import into another core or an incompatible serialization version. Keep old files on core removal. |
 | ROMS/screenshots/ | User captures. The fixed RetroArch default points here. |
@@ -75,13 +75,35 @@ directories. Only the unpublished import left a scratch copy. Each case
 passed read-only filesystem checks and replay. This is not evidence of
 physical SD durability, application compatibility or successful boot.
 
-**Application handoff:** The updater preserves MPV files, but first
-play in `run-content.sh` can replace a custom input.conf and strip
-unknown watch_later data. A host fixture reproduced both. Before
-promotion, rely on the fixed player's existing `--input-conf`, convert
-only recognized legacy records and retain verified originals separately.
-A fixture-only comparison preserved three owner files and both resume
-positions. The runtime is unchanged; playback validation remains open.
+### Playback positions
+
+The old first-play migration tried to prevent saved track choices from
+silencing unrelated playback. It could replace user controls, modify
+profiles and rewrite unrelated files. Even a filtered migration leaves
+MPV free to execute and delete unrecognized records. Keep the explicit
+`--input-conf` on the player. Never copy it into an existing configuration.
+
+Preserve `.config/mpv` and `.local/state/mpv` on STORAGE across media
+removal, updates and recovery. Neither `watch_later` directory is scratch.
+The player looks up the selected MPV key in `.local/state/mpv/bird-positions`
+first. In its absence it reads a single decimal `start` from the state or
+older config tree, in that order. Other options never enter the parser.
+No directory walk, migration marker, original-file replacement or deletion
+is needed.
+
+The private record is one ASCII line, `bird-mpv-1 SECONDS MTIME`, with six
+fractional digits, integer media mtime (zero when unchecked) and LF. The
+filename is MPV's uppercase path MD5, a lookup key only. A zero position
+prevents stale legacy data from resuming a completed or skipped title.
+Preserve unfamiliar entries and interrupted temporary files. Only the
+foreground player publishes a new position, with a synced temporary file,
+rename and directory sync. Readers must leave the last durable position
+intact until successful playback and a deliberate save or completion.
+
+The old destructive reader cannot safely share a trial or rollback with
+this writer. Require review in both directions, including the media
+wrapper and the actual player in the selected SYSTEM or pack. Existing
+installations remain unchanged.
 
 ### Trial writes and automatic recovery (experiment only)
 

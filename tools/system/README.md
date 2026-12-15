@@ -295,6 +295,26 @@ screenshots, PNG and procfs. The native default guest runs the built
 frontend with a generated cartridge. Require raw and RZIP state, SRAM,
 PNG, rejected input and failed-write checks before changing those inputs.
 
+Listen and Watch share one [position format](../../docs/DATA_V1.md#playback-positions).
+The previous shell migration tried to keep saved mixer and stream choices
+out of subsequent playback. MPV 0.38's `watch-later-options` only restricts
+what it writes. The normal read path still interprets the whole file and
+deletes it before a successful exit. Source MPV now owns selection, file-local
+start, explicit saves and completion in its existing load and unload path.
+`card.py` binds `--bird-positions` at construction. Keep that wrapper and
+MPV together in every source profile, including split media packs.
+
+The retained provider instead needs `mpv-pos.so`, an MPV client hook,
+and an inaccessible watch-later directory even if the hook fails. Its
+client API cannot distinguish a default false save setting from a global
+opt-out. On quit it conservatively defers to false for ambiguous overrides,
+including an include directive. The SDK build checks the adapter against
+the locked MPV and FFmpeg headers. The source profile ships no adapter.
+The native default guest checks actual audio decode, seek, clean exit,
+interruption, completion, opt-out and untouched originals in a private
+mount namespace. Keep the old input file in the shared fresh STORAGE seed
+for compatibility. Neither launch path writes it.
+
 The second emits separate /work/clients/{retroarch,mpv}.tar roots with
 adjacent JSON inventories. Use the [lab protocol](../retroarch/README.md#session-boundary).
 The GB comparison uses the source Gambatte build and the fixed KMS preset.

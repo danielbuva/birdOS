@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Run the retained ROCKNIX MPV provider with exactly one RG34XX-SP input owner.
+# Run MPV with exactly one RG34XX-SP input owner.
 # The stock start_mplayer.sh also starts mpv_sense while enabling MPV's SDL
 # gamepad path; bird-mpv-controls replaces both overlapping translations.
 
@@ -57,9 +57,12 @@ if [ "${2:-}" != kiosk ]; then
 fi
 
 run_mpv() {
+	# Select exactly one position reader. Keep legacy state out of
+	# MPV's configuration parser even if a compatibility hook fails.
 	"$MPV" --fullscreen ${RES:+"--geometry=$RES"} --hwdec=auto-safe \
 		--input-gamepad=no --input-default-bindings=no "$@" \
 		--input-conf=/flash/bird/mpv-input.conf \
+		--watch-later-dir=/dev/null --script=/flash/bird/mpv-pos.so \
 		--input-ipc-server="$IPC_SOCKET" "$CONTENT"
 }
 

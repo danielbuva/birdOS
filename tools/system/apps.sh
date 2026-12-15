@@ -52,6 +52,12 @@ media() {
     cp placebo/3rdparty/glad/LICENSE licenses/glad
     cp placebo/3rdparty/Vulkan-Headers/LICENSE.txt licenses/Vulkan-Headers
     unpack mpv mpv
+    patch -d mpv -p1 --fuzz=0 </recipe/bird-mpv.patch
+    cp /recipe/bird-mpv.h /bird/bird-position.h mpv/player/
+    # Check the retained adapter against the pinned public headers.
+    # The independent player handles the same records in its own load path.
+    "$cc" --sysroot="$sdk" -D_GNU_SOURCE -DBIRD_MPV_SDK -I"$work/mpv" \
+        -fsyntax-only -Wall -Wextra -Werror /bird/mpv-stock.c
     # The SDK's top-level lua.h belongs to WirePlumber's Lua 5.4. Meson
     # puts that directory before LuaJIT's even with -Dlua=luajit.
     sed -i -E 's@^#include <(lua|lualib|lauxlib)\.h>@#include <luajit-2.1/\1.h>@' mpv/player/lua.c

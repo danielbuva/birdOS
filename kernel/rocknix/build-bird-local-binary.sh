@@ -24,7 +24,7 @@ usage:
 
 COMPONENT is one of:
   final-launcher early-launcher bird-pidwait bird-powerstate
-  bird-fixed-controls bird-mpv-controls bird-input-tester
+  bird-fixed-controls bird-mpv-controls mpv-position bird-input-tester
   bird-early-fifo bird-wait-tf1 bird-sha256 bird-card-keys bird-fat-check bird-policy-check
 EOF
 }
@@ -108,6 +108,8 @@ EARLY_LAUNCHER_COMPILE="--target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffreest
 LAUNCHER_LINK='-static --gc-sections --build-id=none -z noexecstack -s -e _start'
 SMALL_COMPILE='--target=aarch64-linux-gnu -mcpu=cortex-a53 -Os -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror'
 SMALL_LINK='-static --gc-sections --build-id=none -z noexecstack -s -e _start'
+MPV_COMPILE='--target=aarch64-linux-gnu -mcpu=cortex-a53 -Os -ffreestanding -fPIC -fstack-protector-strong -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror'
+MPV_LINK='-shared -s --build-id=none -z now -z relro -z noexecstack -z max-page-size=4096'
 
 print_contract() {
 	case "$1" in
@@ -129,6 +131,8 @@ print_contract() {
 			printf 'bird-powerstate-compile\trelease\t%s -c launcher/bird-powerstate.c\n' \
 				"$SMALL_COMPILE"
 			printf 'small-worker-link\trelease\t%s\n' "$SMALL_LINK"
+			printf 'mpv-position-compile\trelease\t%s -c kernel/rocknix/stock-root/mpv-stock.c\n' "$MPV_COMPILE"
+			printf 'mpv-position-link\trelease\t%s\n' "$MPV_LINK"
 			;;
 		early)
 			printf 'early-launcher-compile\t%s\t%s\n' \
@@ -337,6 +341,7 @@ case "$1" in
 esac
 
 case "$COMPONENT" in
+	mpv-position) ;;
 	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-early-fifo|bird-wait-tf1|bird-sha256|bird-card-keys|bird-fat-check|bird-policy-check) ;;
 	*) fail "unknown Bird local binary component: $COMPONENT" ;;
 esac
@@ -349,6 +354,19 @@ esac
 
 case "$COMPONENT" in
 	final-launcher|early-launcher) compile_launcher "$COMPONENT" "$OBJECT" "$OUTPUT" ;;
+	mpv-position)
+		# Existing MPV and libavutil exports supply the client and MD5
+		# symbols. No host sysroot, SONAME dependency or interpreter.
+		"$CLANG" $MPV_COMPILE -c "$ROOT/kernel/rocknix/stock-root/mpv-stock.c" -o "$OBJECT"
+		"$LLD" $MPV_LINK -o "$OUTPUT" "$OBJECT"
+		chmod 0755 "$OUTPUT"
+		"$READELF" -h "$OUTPUT" | grep -q 'Machine:.*AArch64' || fail 'MPV plugin machine'
+		"$READELF" -W --dyn-syms "$OUTPUT" | grep -q 'GLOBAL.*DEFAULT.*[0-9] mpv_open_cplugin$' ||
+			fail 'MPV plugin entry point'
+		if "$READELF" -l -d "$OUTPUT" | grep -Eq ' INTERP |NEEDED|TEXTREL'; then
+			fail 'unexpected MPV plugin dependency'
+		fi
+		;;
 	*) compile_worker "$COMPONENT" "$OBJECT" "$OUTPUT" ;;
 esac
 

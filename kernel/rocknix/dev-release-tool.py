@@ -307,6 +307,7 @@ HOST_ONLY_SOURCE_TESTS: dict[str, tuple[str, ...]] = {
         "bird-session.h", "bird-session.patch", "check-session.c",
         "bird-resume.h", "bird-resume.patch", "check-resume.c",
         "bird-save.h", "bird-publish.patch", "bird-exit.patch", "check-save.c", "check-saves.py",
+        "bird-mpv.h", "bird-mpv.patch", "check-mpv.py",
         "bird-scope.c", "check-scope.py", "bird-standby.c", "check-standby.py",
         "image.sh", "languages.py", "console.sh", "assets.sh", "h700-pad.patch", "h700-pad.py", "netplay.patch", "retroarch-settings.sh", "settings.patch", "wrapper.py", "userconfig.sh", "overlay-base.sh", "check-system.py", "check-ppsspp.cpp",
         "apps.sh", "clients.py", "card.py", "packs.py", "updates.py", "check-boot.py", "Boot.Dockerfile", "boot.sources", "early.sh", "kernel.sh", "axp717.patch", "h700-power.patch", "h700-usb.patch", "h700-gamepad.c", "check-gamepad.c", "firmware.sh",
@@ -521,8 +522,16 @@ HOST_HARNESS_RUNNERS = {
     "input-tester-host.c": "test-input-tester-c.sh",
     "launcher-runtime-host.c": "test-launcher-runtime-c.sh",
     "mpv-controls-host.c": "test-mpv-controls-c.sh",
+    "mpv-position-host.c": "test-stock-root-media-audio-policy.sh",
     "kiosk-client.c": "test-bird-kiosk.sh",
 }
+
+MPV_SOURCES = (
+    "kernel/rocknix/stock-root/bird-mpv-controls.c",
+    "kernel/rocknix/stock-root/mpv-stock.c",
+    "kernel/rocknix/stock-root/bird-mpv-abi.h",
+    "kernel/rocknix/stock-root/bird-position.h",
+)
 
 COMPONENT_HOST_TESTS: dict[str, tuple[str, ...]] = {
     "launcher": ("test-bird-local-binary.sh", "test-launcher-runtime-c.sh"),
@@ -536,6 +545,7 @@ COMPONENT_HOST_TESTS: dict[str, tuple[str, ...]] = {
     "mpv-controls": (
         "test-bird-local-binary.sh",
         "test-mpv-controls-c.sh",
+        "test-stock-root-media-audio-policy.sh",
         "test-stock-root-mpv-controls.sh",
     ),
     "input-tester": (
@@ -1924,13 +1934,8 @@ def validate_component_sources(root: pathlib.Path, groups: set[str]) -> None:
             }
         )
     if "mpv-controls" in groups:
-        paths.update(
-            {
-                "kernel/rocknix/build-bird-local-binary.sh",
-                "kernel/rocknix/stock-root/bird-mpv-controls.c",
-                "launcher/bird-device-contract.h",
-            }
-        )
+        paths.update({"kernel/rocknix/build-bird-local-binary.sh", *MPV_SOURCES,
+                      "launcher/bird-device-contract.h"})
     if "input-tester" in groups:
         paths.update(
             {
@@ -2007,7 +2012,7 @@ def component_fingerprints(
         ),
         "mpv-controls": source_hash(
             root,
-            [helper, "kernel/rocknix/stock-root/bird-mpv-controls.c", "launcher/bird-device-contract.h"],
+            [helper, *MPV_SOURCES, "launcher/bird-device-contract.h"],
         ),
         "input-tester": source_hash(
             root,
@@ -2140,7 +2145,7 @@ def classify_path(path: str) -> tuple[str, set[str]]:
         return ("supported", {"powerstate"})
     if path == "kernel/rocknix/stock-root/bird-fixed-controls.c":
         return ("supported", {"fixed-controls"})
-    if path == "kernel/rocknix/stock-root/bird-mpv-controls.c":
+    if path in MPV_SOURCES:
         return ("supported", {"mpv-controls"})
     if path == "launcher/bird-input-tester.c":
         return ("supported", {"input-tester"})
@@ -2476,7 +2481,8 @@ def prepare_outputs(
                 cwd=root,
                 env=build_env,
             )
-        tests.append(f"static AArch64/PT_INTERP: {relative}")
+        kind = "AArch64 MPV plugin" if component == "mpv-position" else "static AArch64/PT_INTERP"
+        tests.append(f"{kind}: {relative}")
 
     if "launcher" in groups:
         build_binary("final-launcher", "bird/bird-launcher")
@@ -2486,6 +2492,7 @@ def prepare_outputs(
         ("powerstate", "bird-powerstate", "bird/bird-powerstate"),
         ("fixed-controls", "bird-fixed-controls", "bird/bird-fixed-controls"),
         ("mpv-controls", "bird-mpv-controls", "bird/bird-mpv-controls"),
+        ("mpv-controls", "mpv-position", "bird/mpv-pos.so"),
         ("input-tester", "bird-input-tester", "bird/bird-input-tester"),
     ):
         if group in groups:

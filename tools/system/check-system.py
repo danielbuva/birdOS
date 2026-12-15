@@ -382,6 +382,7 @@ test -x /usr/bin/bird-scope
 test -x /usr/bin/bird-standby
 if [ -e /flash/bird/check-saves.py ]; then
     TMPDIR=/run/bird python3 -I -B /flash/bird/check-saves.py
+    TMPDIR=/run/bird python3 -I -B /flash/bird/check-mpv.py
     TMPDIR=/run/bird python3 -I -B /flash/bird/check-scope.py \
         /usr/bin/bird-scope /flash/bird/bird-fixed-control-exit.sh
     TMPDIR=/run/bird python3 -I -B /flash/bird/check-standby.py \
@@ -656,6 +657,8 @@ def initrd(boot, overrides, providers=False, multilib=False, packs=False, native
         buf.extend(record("bird/native"))
         if not overrides:
             buf.extend(record("bird/check-saves.py", Path(__file__).with_name("check-saves.py").read_bytes()))
+            buf.extend(record("bird/check-mpv.py", Path(__file__).with_name("check-mpv.py").read_bytes()))
+            buf.extend(record("bird/mpv-input.conf", (STOCK / "mpv-input.conf").read_bytes()))
             buf.extend(record("bird/check-scope.py", Path(__file__).with_name("check-scope.py").read_bytes()))
             buf.extend(record("bird/check-standby.py", Path(__file__).with_name("check-standby.py").read_bytes()))
             buf.extend(record("bird/bird-suspend.sh", (STOCK / "bird-suspend.sh").read_bytes(), 0o100755))

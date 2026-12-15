@@ -74,6 +74,15 @@ def display(card, dtb, hdmi):
         volume.write_text(script.replace(marker, route))
 
 
+def native_player(path):
+    """The independent MPV owns position handling in its existing player loop."""
+    script = path.read_text()
+    adapter = "--watch-later-dir=/dev/null --script=/flash/bird/mpv-pos.so"
+    if script.count(adapter) != 1:
+        raise ValueError("unexpected MPV player wrapper")
+    path.write_text(script.replace(adapter, "--bird-positions"))
+
+
 def compose(work, release, hdmi, profile="console-full"):
     if profile not in ("console-full", "console-native"):
         raise ValueError("unknown boot fixture")
@@ -84,6 +93,7 @@ def compose(work, release, hdmi, profile="console-full"):
     bird.mkdir()
     for name in (*dev["RUNTIME_FILES"], "bird-hwdb.sh", "portmaster-provider.manifest.tsv"):
         install(STOCK / name, bird / name, name in dev["SCRIPT_RUNTIME_FILES"] or name == "bird-hwdb.sh")
+    native_player(bird / "bird-mpv-player.sh")
     for name in ("mount-storage.sh", "post-flash.sh"):
         install(STOCK / name, card / name, True)
     bind_inputs(card / "post-flash.sh")
