@@ -1046,8 +1046,18 @@ observations. Some software may still be in its boot sequence.
 | Fake-08, Lua counter | 1114644 | Different video, silent | Distinct |
 | TIC-80, Lua counter | 1024 | Different video, silent | Identical to load |
 | TIC-80, persistent counter | 1024 | Both match, silent | Distinct |
-| fMSX, VDP cartridge | 5242880 | Different video and pixel count, silent | Identical to load |
+| fMSX, no BIOS | 5242880 | Inconclusive for cartridge restore | Identical to load |
 | VICE x64, PRG | 230364 | Different video and audio, 229888 versus 229760 frames | Reset varied between runs |
+
+The fMSX control never established cartridge execution. With the first
+MSX2+ option and neither MSX2P.ROM nor MSX2PEXT.ROM, the pinned
+`StartMSX` can return before loading the cartridge. The wrapper ignores
+that return. Different video and pixel counts and silence describe that
+startup path only. This does not test the normal runner's BIOS preparation.
+Require the authored entry at 0x4010 and a program-driven VDP change.
+For every core, establish a program-specific progress signal before
+comparing continuation, fresh reload and reset. A nonempty callback or
+successful API return alone cannot qualify a restore.
 
 The first 7800 test enabled DMA before supplying a display list and timed
 out. Initialize the list first. The two TIC-80 programs draw the same
