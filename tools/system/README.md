@@ -143,6 +143,9 @@ In 7.0.11 the USB health path used bit 5 as an address, reading power-on
 status at 0x20. Battery health missed combined faults and its read-modify-write
 could acknowledge unrelated events. Both drivers now share register 0x08
 using only the reported write-one-to-clear bits. Read the input limit live.
+The standard [charge_behaviour](https://github.com/torvalds/linux/blob/master/Documentation/ABI/testing/sysfs-class-power#L471-L484)
+attribute exposes the live enable bit (0x19 bit 1) as auto or inhibit-charge.
+This separates the requested mode from the direction reported by status.
 Encode and decode the poweroff threshold in bits 6–4 of 0x24 and reject
 unrepresentable requests. See the [AXP717 register tables](https://dl.100ask.net/Hardware/MPU/R818-DshanPI-ROSx/AXP717_Datasheet_V1.0_en.pdf#page=36).
 The DT, protection thresholds, charging current, voltage and fuel gauge
@@ -241,7 +244,12 @@ Tools and the optional screen-off guard. A user-installed or masked
 charge-limit unit retains precedence. The same uevent subscription
 and capacity sample serve charging and the low-battery warning.
 Inotify handles saved edits. The powered timer is disarmed on
-disconnect and the warning retains its own cadence. See the
+disconnect and the warning retains its own cadence. An unreadable
+connection discards the saved USB budget and keeps the retry timer.
+Reconcile the enable bit only on divergence. Preserve the previous
+decision at 69% for a saved 70% ceiling. Never enable on a failed
+control read or unhealthy supplies. Older kernels retain the status
+interface. See the
 [lab policy](../../DEV_WORKFLOW.md#screen-off-charging).
 
 The native handoff runs `check-charge.py` on the exact card binary
@@ -249,7 +257,7 @@ with regular files in a second isolated root. No device mounts enter
 it. The same check on suspended C passed at 480 MHz. With twenty
 interleaved starts per arm the older worker, new default and combined
 owner used median 20, 24 and 24 KiB PSS. Child CPU including Python
-chroot setup was 10.26, 10.39 and 11.43 ms. C's separate installed
+chroot setup was 10.26, 10.51 and 11.44 ms. C's separate installed
 Python limiter used 11177 KiB PSS in one idle snapshot. Keep these
 measurements distinct from installed boot or energy savings.
 

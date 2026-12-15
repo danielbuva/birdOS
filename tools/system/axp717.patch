@@ -1,10 +1,12 @@
 --- a/drivers/mfd/axp20x.c
 +++ b/drivers/mfd/axp20x.c
-@@ -237,1 +237,3 @@
+@@ -237,1 +237,5 @@
 -	regmap_reg_range(AXP717_ON_INDICATE, AXP717_PMU_FAULT),
 +	regmap_reg_range(AXP717_ON_INDICATE, AXP717_PMU_FAULT),
 +	/* The input limit can be changed by charger detection. */
 +	regmap_reg_range(AXP717_INPUT_CUR_LIMIT_CTRL, AXP717_INPUT_CUR_LIMIT_CTRL),
++	/* Report the live charger enable bit, including after PMIC reset. */
++	regmap_reg_range(AXP717_MODULE_EN_CONTROL_2, AXP717_MODULE_EN_CONTROL_2),
 --- a/drivers/power/supply/axp20x_usb_power.c
 +++ b/drivers/power/supply/axp20x_usb_power.c
 @@ -326,20 +326,19 @@
@@ -49,7 +51,21 @@
 +		return regmap_write(power->regmap, AXP717_PMU_FAULT, v);
 --- a/drivers/power/supply/axp20x_battery.c
 +++ b/drivers/power/supply/axp20x_battery.c
-@@ -476,36 +476,24 @@
+@@ -446,1 +446,12 @@
+-	case POWER_SUPPLY_PROP_STATUS:
++	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
++		ret = regmap_read(axp20x_batt->regmap,
++				  AXP717_MODULE_EN_CONTROL_2, &reg);
++		if (ret)
++			return ret;
++
++		val->intval = reg & AXP717_CHRG_ENABLE ?
++			POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO :
++			POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE;
++		return 0;
++
++	case POWER_SUPPLY_PROP_STATUS:
+@@ -476,36 +487,24 @@
 -	case POWER_SUPPLY_PROP_HEALTH:
 -		ret = regmap_read(axp20x_batt->regmap, AXP717_PMU_FAULT,
 -				  &reg);
@@ -110,7 +126,7 @@
 +		}
 +		return regmap_write(axp20x_batt->regmap, AXP717_PMU_FAULT, reg);
 +
-@@ -560,10 +548,10 @@
+@@ -560,10 +559,10 @@
 -	case POWER_SUPPLY_PROP_VOLTAGE_MIN:
 -		ret = regmap_read(axp20x_batt->regmap,
 -				  AXP717_VSYS_V_POWEROFF, &reg);
@@ -131,7 +147,7 @@
 +			FIELD_GET(AXP717_V_OFF_MASK, reg);
 +		return 0;
 +
-@@ -756,12 +744,17 @@
+@@ -756,12 +755,17 @@
 -static int axp717_set_voltage_min_design(struct axp20x_batt_ps *axp_batt,
 -					 int min_voltage)
 -{
@@ -157,7 +173,34 @@
 +	if (offset % AXP717_BAT_VMIN_STEP)
 +		return -EINVAL;
 +
-+	offset /= AXP717_BAT_VMIN_STEP;
 +	return regmap_update_bits(axp_batt->regmap, AXP717_VSYS_V_POWEROFF,
-+				  AXP717_V_OFF_MASK, FIELD_PREP(AXP717_V_OFF_MASK, offset));
++				  AXP717_V_OFF_MASK, FIELD_PREP(AXP717_V_OFF_MASK,
++				  offset / AXP717_BAT_VMIN_STEP));
 +}
+@@ -821,1 +825,12 @@
+-	case POWER_SUPPLY_PROP_STATUS:
++	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
++		if (val->intval != POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO &&
++		    val->intval != POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE)
++			return -EINVAL;
++
++		return regmap_update_bits(axp20x_batt->regmap,
++					  AXP717_MODULE_EN_CONTROL_2,
++					  AXP717_CHRG_ENABLE,
++					  val->intval == POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO ?
++					  AXP717_CHRG_ENABLE : 0);
++
++	case POWER_SUPPLY_PROP_STATUS:
+@@ -858,1 +873,2 @@
+-	POWER_SUPPLY_PROP_STATUS,
++	POWER_SUPPLY_PROP_STATUS,
++	POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR,
+@@ -882,1 +898,2 @@
+-	return psp == POWER_SUPPLY_PROP_STATUS ||
++	return psp == POWER_SUPPLY_PROP_STATUS ||
++	       psp == POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR ||
+@@ -901,1 +918,3 @@
+-	.properties = axp717_battery_props,
++	.properties = axp717_battery_props,
++	.charge_behaviours = BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO) |
++			     BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE),

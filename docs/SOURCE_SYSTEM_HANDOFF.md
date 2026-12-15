@@ -115,10 +115,13 @@ reassemble the native image. Both provider build trees are present.
   DTB, BusyBox and early archive build from declared inputs. Earlier
   independent builds matched kernel, LZ4, DTB and base archive hashes.
   The [AXP717 fixes](../tools/system/README.md#firmware-kernel-and-early-userspace)
-  move the private kernel pin from 1f2a41dcb38e to bcc888279d88.
-  Image remains 16,064,520 bytes, LZ4 8,539,601 → 8,539,722. DTB, config,
-  built-in module list and exported symbol versions match. Both update
-  rehearsals and three virtual RAM layouts passed against the new image.
+  moved the private kernel pin from 1f2a41dcb38e to bcc888279d88.
+  Live charger control readback now pins ab74674eeeb6. Two fresh
+  compilations matched across all 114 Linux outputs. Image remains
+  16,064,520 bytes, LZ4 8,539,601 → 8,539,722 → 8,539,817. DTB, config,
+  built-in module list and exported symbol versions match. Both signed
+  update rehearsals, the standalone native handoff and three virtual
+  RAM layouts passed against the new image.
   These tests have no PMIC. The installed kernel remains the control.
   The latest apps tree was updated incrementally. Reproduce the entire
   final graph twice before claiming deterministic images.

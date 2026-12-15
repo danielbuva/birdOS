@@ -50,12 +50,15 @@ trap 'rm -rf "$BIRD_SOURCE_DIR"' EXIT
     cd "$BIRD_SOURCE_DIR"
     patch="$OLDPWD/$dir/axp717.patch"
     grep -Fqx $'+\tregmap_reg_range(AXP717_INPUT_CUR_LIMIT_CTRL, AXP717_INPUT_CUR_LIMIT_CTRL),' "$patch"
+    grep -Fqx $'+\tregmap_reg_range(AXP717_MODULE_EN_CONTROL_2, AXP717_MODULE_EN_CONTROL_2),' "$patch"
     cat >pmic.c <<'EOF'
 #include <assert.h>
 #include <errno.h>
 #include <limits.h>
 #define AXP717_ON_INDICATE 0
 #define AXP717_PMU_FAULT 8
+#define AXP717_MODULE_EN_CONTROL_2 0x19
+#define AXP717_CHRG_ENABLE 2
 #define AXP717_VSYS_V_POWEROFF 0x24
 #define AXP717_PWR_STATUS_VBUS_GOOD 32
 #define AXP717_PMU_FAULT_VBUS 32
@@ -70,14 +73,16 @@ trap 'rm -rf "$BIRD_SOURCE_DIR"' EXIT
 #define AXP717_V_OFF_MASK 0x70
 #define FIELD_GET(mask,x) (((x) & (mask)) >> 4)
 #define FIELD_PREP(mask,x) (((x) << 4) & (mask))
-enum { POWER_SUPPLY_PROP_HEALTH, POWER_SUPPLY_PROP_VOLTAGE_MIN };
+enum { POWER_SUPPLY_PROP_HEALTH, POWER_SUPPLY_PROP_VOLTAGE_MIN, POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR };
+enum { POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO, POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE };
 enum { POWER_SUPPLY_HEALTH_GOOD, POWER_SUPPLY_HEALTH_UNKNOWN, POWER_SUPPLY_HEALTH_DEAD,
        POWER_SUPPLY_HEALTH_HOT, POWER_SUPPLY_HEALTH_COLD, POWER_SUPPLY_HEALTH_OVERVOLTAGE };
-static int fault, vbus, cutoff, fail;
+static int fault, vbus, cutoff, module, fail;
 struct axp20x_batt_ps { int regmap; };
 struct value { int intval; };
 #define regmap_read(map,addr,to) (fail == 1 ? -EIO : (*(to) = read_reg(addr), 0))
 static int read_reg(int addr) {
+    if (addr == 0x19) return module;
     assert(addr == 0 || addr == 8 || addr == 0x24);
     return addr == 8 ? fault : addr == 0 ? vbus : cutoff;
 }
@@ -88,6 +93,12 @@ static int regmap_write(int map, int addr, int v) {
     return 0;
 }
 static int regmap_update_bits(int map, int addr, int mask, int v) {
+    if (addr == 0x19) {
+        assert(mask == 2);
+        if (fail == 2) return -EIO;
+        module = (module & ~mask) | (v & mask);
+        return 0;
+    }
     assert(addr == 0x24 && mask == 0x70);
     cutoff = (cutoff & ~mask) | (v & mask);
     return 0;
@@ -105,14 +116,35 @@ static int battery(struct axp20x_batt_ps *axp20x_batt, struct value *val, int pr
     int ret, reg;
     switch (prop) {
 EOF
-    sed -n '/^+++ b.*battery.c$/,/^+static int/ { /^+[^+s]/ { s/^+//; p; }; }' "$patch" >>pmic.c
+    sed -n '/^+++ b.*battery.c$/,/^+static int/ { /^+.*case POWER_SUPPLY_PROP_STATUS:/d; /^+[^+s]/ { s/^+//; p; }; }' "$patch" >>pmic.c
     printf '    }\n    return -EINVAL;\n}\n' >>pmic.c
     sed -n '/^+static int axp717_set_voltage_min_design/,/^+}/ { s/^+//; p; }' "$patch" >>pmic.c
     cat >>pmic.c <<'EOF'
+static int set_behaviour(struct axp20x_batt_ps *axp20x_batt, struct value *val) {
+    switch (POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR) {
+EOF
+    sed -n '/^+static int axp717_set_voltage_min_design/,$ {
+        /^+.*case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:/,/^+.*case POWER_SUPPLY_PROP_STATUS:/ {
+            /case POWER_SUPPLY_PROP_STATUS:/d; /^+/ { s/^+//; p; }
+        }
+    }' "$patch" >>pmic.c
+    cat >>pmic.c <<'EOF'
+    }
+    return -EINVAL;
+}
 int main(void) {
     struct axp20x_batt_ps ps = {0};
     struct value v;
     for (int bits = 0; bits < 256; ++bits) {
+        module = bits;
+        assert(!battery(&ps, &v, POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR));
+        assert(v.intval == !(bits & 2));
+        v.intval = 0;
+        assert(!set_behaviour(&ps, &v) && module == (bits | 2));
+        v.intval = 1;
+        assert(!set_behaviour(&ps, &v) && module == (bits & ~2));
+        for (v.intval = 2; v.intval < 5; ++v.intval)
+            assert(set_behaviour(&ps, &v) == -EINVAL && module == (bits & ~2));
         fault = bits;
         for (int expected = bits;;) {
             assert(!battery(&ps, &v, POWER_SUPPLY_PROP_HEALTH));
@@ -143,6 +175,11 @@ int main(void) {
     for (unsigned i = 0; i < sizeof(invalid)/sizeof(*invalid); ++i) {
         assert(axp717_set_voltage_min_design(&ps, invalid[i]) == -EINVAL && cutoff == 0x63);
     }
+    fail = 1;
+    assert(battery(&ps, &v, POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR) == -EIO);
+    fail = 2;
+    v.intval = 0;
+    assert(set_behaviour(&ps, &v) == -EIO);
     fault = 0xff;
     for (fail = 1; fail <= 2; ++fail) {
         assert(usb(&ps, &v) == -EIO && battery(&ps, &v, POWER_SUPPLY_PROP_HEALTH) == -EIO);

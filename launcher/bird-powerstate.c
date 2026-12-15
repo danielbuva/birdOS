@@ -403,6 +403,7 @@ static void refresh_power_state(int log_mode) {
 #define GADGET "/sys/kernel/config/usb_gadget/birdlink/"
 #define UDC_ROOT "/sys/class/udc/"
 #define INPUT_LIMIT USB "input_current_limit"
+#define CHARGE_BEHAVIOUR BATTERY "charge_behaviour"
 #define MIN_INPUT 100000
 #define LINK_INPUT 500000
 #define POWERED_SECONDS 10
@@ -415,6 +416,7 @@ struct charger {
     int last_capacity;
     int saved_input;
     int check_initial;
+    int behaviour;
     s64 configured_ns;
 };
 
@@ -423,18 +425,19 @@ static struct charger charge = {
     .check_initial = 1, .configured_ns = -1
 };
 
-static int no_owner_at(const char *path) {
+static int path_absent(const char *path) {
     long fd = sys_open(path, O_PATH | O_NOFOLLOW, 0);
     if (fd >= 0) sys_close((int)fd);
-    return fd == -2; /* ENOENT only. A masked, disabled or unknown unit wins. */
+    return fd == -2; /* ENOENT only. */
 }
 
 static int local_policy_absent(void) {
-    return no_owner_at("/storage/.config/system.d" CHARGE_UNIT) &&
-           no_owner_at("/etc/systemd/system" CHARGE_UNIT) &&
-           no_owner_at("/run/systemd/system" CHARGE_UNIT) &&
-           no_owner_at("/usr/lib/systemd/system" CHARGE_UNIT) &&
-           no_owner_at(BATTERY_POLICY_READY);
+    /* A masked, disabled or unknown unit wins. */
+    return path_absent("/storage/.config/system.d" CHARGE_UNIT) &&
+           path_absent("/etc/systemd/system" CHARGE_UNIT) &&
+           path_absent("/run/systemd/system" CHARGE_UNIT) &&
+           path_absent("/usr/lib/systemd/system" CHARGE_UNIT) &&
+           path_absent(BATTERY_POLICY_READY);
 }
 
 static int reload_settings(void) {
@@ -551,32 +554,56 @@ static int apply_input(int prefer_battery) {
     return 1;
 }
 
+/* STATUS reports current direction. Only the independent driver's
+ * CHARGE_BEHAVIOUR reflects the live charger enable bit. A standby
+ * battery can have that bit set. Never cycle it to treat a heavy load. */
+static int charger_control(void) {
+    char value[64];
+    long n = read_text(CHARGE_BEHAVIOUR, value, sizeof(value));
+    if (n > 0 && string_equal_bounded(value, (u64)n, "[auto] inhibit-charge")) return 1;
+    if (n > 0 && string_equal_bounded(value, (u64)n, "auto [inhibit-charge]")) return 0;
+    return -1;
+}
+
 /* capacity comes from the same sample as the low-battery warning.
  * A charger status string describes mode, never measured net charge. */
 static int update_charger(void) {
     int online = read_integer(USB "online");
-    if (!online) {
+    if (online != 1) {
+        /* An unreadable connection may conceal a detach. Discard its
+         * saved input limit and keep retrying until the state is known. */
+        if (online < 0 && charge.saved_input) log_text("usb_input=forgotten\n");
         disconnected();
-        return 1;
+        return online == 0;
     }
-    if (online != 1 || capacity < 0 || capacity > 100) {
+    if (capacity < 0 || capacity > 100) {
         charge.configured_ns = -1;
         return 0;
     }
-    int enabled = charge_enabled(charge.settings, capacity, charge.enabled);
+    if (!charge.behaviour) charge.behaviour = path_absent(CHARGE_BEHAVIOUR) ? -1 : 1;
+    int observed = charge.behaviour > 0 ? charger_control() : -1;
+    int prior = charge.enabled >= 0 ? charge.enabled : observed;
+    int enabled = charge_enabled(charge.settings, capacity, prior);
     int changed = charge.last_capacity >= 0 && charge.last_capacity != capacity;
-    if (enabled >= 0 && (!charge.online || enabled != charge.enabled ||
-                        (!enabled && value_is(BATTERY_STATUS, "Charging")))) {
-        if (enabled && !healthy_supplies()) {
+    int apply = charge.behaviour > 0 ? enabled != observed :
+        (!charge.online || enabled != charge.enabled ||
+         (!enabled && value_is(BATTERY_STATUS, "Charging")));
+    if (enabled >= 0 && apply) {
+        /* A failed control read may never authorize enabling. Still
+         * attempt the independent cutoff on an invalid observation. */
+        if (enabled && ((charge.behaviour > 0 && observed < 0) || !healthy_supplies())) {
             charge.configured_ns = -1;
             return 0;
         }
-        if (write_text(BATTERY_STATUS, enabled ? "Charging\n" : "Not charging\n") < 0)
-            return 0;
-        changed |= enabled != charge.enabled;
-        charge.enabled = enabled;
+        const char *path = charge.behaviour > 0 ? CHARGE_BEHAVIOUR : BATTERY_STATUS;
+        const char *mode = charge.behaviour > 0 ?
+            (enabled ? "auto\n" : "inhibit-charge\n") :
+            (enabled ? "Charging\n" : "Not charging\n");
+        if (write_text(path, mode) < 0) return 0;
+        changed = 1;
         log_text(enabled ? "charger=enabled\n" : "charger=paused\n");
     }
+    charge.enabled = enabled;
     charge.online = 1;
     charge.last_capacity = capacity;
     changed |= apply_input(!charge.settings.passthrough && capacity > charge.settings.limit);

@@ -259,7 +259,7 @@ done
 printf '\nLive battery\n'
 for field in axp20x-usb/online axp20x-usb/present axp20x-usb/health \
 		axp20x-usb/voltage_now axp20x-usb/input_current_limit axp20x-usb/usb_type \
-		battery/present battery/health battery/capacity battery/status \
+		battery/present battery/health battery/capacity battery/status battery/charge_behaviour \
 		battery/voltage_now battery/current_now battery/constant_charge_current_max; do
 	value=$(cat "/sys/class/power_supply/$field" 2>/dev/null) || value=unavailable
 	printf '%s=%s\n' "$field" "$value"
