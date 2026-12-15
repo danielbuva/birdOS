@@ -275,7 +275,7 @@ static void event_race(int bit, int delivered) {
                      bat ? "battery" : "axp20x-usb", 0, names[health], 0);
     assert(n > 0 && (size_t)n < sizeof msg);
     int flags = delivered ? power_event(msg, n+1) : 0;
-    assert(!!((flags & USB_EVENT) || gauge_changed(flags, 68, 68)) == delivered);
+    assert((!!((flags & USB_EVENT) || gauge_changed(flags, 68, 68))) == delivered);
     assert(get_health(bat) == health && !healthy_supplies());
     assert(update_charger(gauge_changed(flags, capacity, 68)));
     assert(!charger_control() && mode_seen == LIMIT_ONLY && reviews == 1);
