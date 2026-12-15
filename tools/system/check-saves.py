@@ -1,0 +1,87 @@
+"""Run the real source frontend in the disposable guest, without any devices."""
+import os
+from pathlib import Path
+import resource
+import signal
+import subprocess
+import tempfile
+
+
+def cartridge():
+    # Original MBC1 fixture. No boot ROM or graphics. Enable cartridge RAM
+    # and keep incrementing one byte so every run exercises persistence.
+    rom = bytearray(32768)
+    rom[0x100:0x104] = bytes.fromhex("00 c3 50 01")
+    rom[0x134:0x13c] = b"BIRDSAVE"
+    rom[0x147:0x14a] = bytes((3, 0, 2))
+    rom[0x14d] = -sum(rom[0x134:0x14d]) - 25 & 255
+    program = bytes.fromhex("f3 3e 0a ea 00 00 21 00 a0 34 18 fd")
+    rom[0x150:0x150 + len(program)] = program
+    rom[0x14e:0x150] = (sum(rom) & 65535).to_bytes(2, "big")
+    return rom
+
+
+def check(frontend, core):
+    def run(zip_files, limited=False):
+        opts = dict(video_driver="null", audio_driver="null",
+                    input_driver="null", input_joypad_driver="null",
+                    video_threaded=False, video_vsync=False, config_save_on_exit=False,
+                    menu_driver="rgui", menu_show_start_screen=False,
+                    history_list_enable=False, content_runtime_log=False,
+                    content_runtime_log_aggregate=False, libretro_info_path=core.parent,
+                    system_directory=folder, savestate_directory=folder,
+                    savefile_directory=folder, sort_savefiles_enable=False,
+                    sort_savestates_enable=False, savefiles_in_content_dir=False,
+                    savestates_in_content_dir=False, savestate_auto_save=True,
+                    savestate_auto_load=True, savestate_thumbnail_enable=False,
+                    savestate_file_compression=zip_files, save_file_compression=zip_files,
+                    auto_overrides_enable=False, auto_remaps_enable=False)
+        cfg.write_text("".join(f'{k} = "{str(v).lower() if isinstance(v, bool) else v}"\n'
+                               for k, v in opts.items()))
+
+        def constrain():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (32, 32))
+
+        p = subprocess.run([*frontend, "-v", "--max-frames=32", "--config", cfg,
+                            "-L", core, rom], cwd=folder, timeout=35,
+                           env=dict(PATH="/usr/bin:/bin", HOME=str(folder), LANG="C",
+                                    XDG_CONFIG_HOME=str(folder)),
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           preexec_fn=constrain if limited else None)
+        log = p.stdout.decode(errors="replace")
+        if p.returncode or not ("Auto save state to" in log or
+                                "Preserving previous automatic state" in log):
+            raise ValueError((p.returncode, log[-2000:]))
+        assert not list(folder.glob(".bird-save-*"))
+        return log
+
+    with tempfile.TemporaryDirectory(prefix="bird-saves.") as tmp:
+        folder = Path(tmp)
+        rom = folder / "Save.gb"
+        cfg = folder / "test.cfg"
+        rom.write_bytes(cartridge())
+        state, sram = folder / "Save.state.auto", folder / "Save.srm"
+        for compressed in (False, True):
+            existed = state.exists()
+            log = run(compressed)
+            assert ("Resume applied." in log) == existed, log[-900:]
+            good = state.read_bytes(), sram.read_bytes()
+            print("Published state and SRAM", compressed, *map(len, good), flush=True)
+            assert good[0].startswith(b"#RZIP" if compressed else b"RASTATE")
+            assert (good[1].startswith(b"#RZIP") if compressed else len(good[1]) == 8192)
+            log = run(compressed, limited=True)
+            assert "Resume applied." in log and "failed." in log, log[-900:]
+            assert (state.read_bytes(), sram.read_bytes()) == good
+        assert "Resume applied." in run(False)
+        state.write_bytes(b"RASTATE\x01MEM \xff\xff\xff\xff")
+        before = state.read_bytes()
+        log = run(True)
+        assert "Resume rejected" in log and state.read_bytes() == before, log[-900:]
+        print("PASS raw and RZIP states, SRAM, failed writes and rejected input")
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise SystemExit("enable Python checks")
+    check(["/usr/bin/retroarch"], Path("/tmp/cores/gambatte_libretro.so"))

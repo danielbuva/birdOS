@@ -464,6 +464,29 @@ KiB. Neither stripped ELF grew. Keep the data protection. No demonstrated
 overall speedup. Investigate the repeated KMS-to-audio difference
 (paired +6.8 and +7.2 ms) and exercise late reads on other cores.
 
+### Save publication
+
+The frontend used to truncate the destination on open and read the
+entire old state for Undo. With a 512-byte process limit C wrote 512
+bytes over a 3817-byte RZIP state and reported success. The source
+frontend now checks the stream, sync and close before replacing the
+file from the same directory. Undo pins the prior encoded file until
+needed. Failed SRAM autosaves retry even without another change. No
+guarantee against power loss on exFAT. A second copy must fit while
+writing. Preserve explicit symlinks and fail closed on ambiguous links.
+
+C/C, real Gambatte, disposable data. Both raw and compressed failures
+retained the original bytes. Both manual replacements and Undo worked.
+Same KMS journey in RAM, 16 pairs, selection 872.3 → 867.7 ms and
+return 501.7 → 496.6 ms, overlapping ranges. Scope PSS 46819 → 46643
+KiB. The stripped binaries grew by 4112 and 4120 bytes (64 and 32 bit).
+On the card instead, CPU0 at 480 MHz and null drivers, the compressed
+slot command to publication took 21.2 → 26.6 ms and raw 8.4 → 12.6 ms
+(12 each). Exit request to automatic publication took 9.6 → 14.3 and
+2.3 → 12.8 ms respectively (four each). The old endpoint was close,
+the new one rename after sync. These runs excluded thumbnails. Look
+for overlap with teardown before judging ordinary return.
+
 ## Next session
 
 1. Follow the [consolidation priorities](SOURCE_SYSTEM_HANDOFF.md#resume-with-consolidation).

@@ -1,0 +1,1074 @@
+--- a/content.h
++++ b/content.h
+@@ -67,7 +67,7 @@
+ }
+
+ /* Load a state from disk to memory. */
+-bool content_load_state(const char* path, bool load_to_backup_buffer, bool autoload);
++bool content_load_state(const char* path, bool autoload);
+
+ /* Save a state from memory to disk. */
+ bool content_save_state(const char *path, bool save_to_disk);
+--- a/command.c
++++ b/command.c
+@@ -841,7 +841,7 @@
+    }
+    if (savestates_enabled)
+    {
+-      if ((ret = content_load_state(state_path, false, false)))
++      if ((ret = content_load_state(state_path, false)))
+          command_post_state_loaded();
+    }
+    else
+@@ -1634,7 +1634,7 @@
+    if (!path_is_valid(entry_state_path))
+       return false;
+
+-   ret = content_load_state(entry_state_path, false, true);
++   ret = content_load_state(entry_state_path, true);
+
+    RARCH_LOG("[State] %s \"%s\".\n",
+          msg_hash_to_str(MSG_FOUND_ENTRY_STATE_IN),
+@@ -1675,7 +1675,7 @@
+    if (!path_is_valid(savestate_name_auto))
+       return false;
+
+-   ret = content_load_state(savestate_name_auto, false, true);
++   ret = content_load_state(savestate_name_auto, true);
+
+    RARCH_LOG("[State] %s \"%s\".\n",
+          msg_hash_to_str(MSG_FOUND_AUTO_SAVESTATE_IN),
+@@ -2450,7 +2450,7 @@
+             {
+                bool res = false;
+                if (cmd == CMD_EVENT_LOAD_STATE)
+-                  res = content_load_state(state_path, false, false);
++                  res = content_load_state(state_path, false);
+                else
+                   res = content_load_state_from_ram();
+
+--- a/libretro-common/streams/rzip_stream.c
++++ b/libretro-common/streams/rzip_stream.c
+@@ -194,8 +194,9 @@
+    header_bytes[13]   = (stream->size >>  8) & 0xFF;
+    header_bytes[12]   =  stream->size        & 0xFF;
+
+-   /* Reset file to start */
+-   filestream_seek(stream->file, 0, SEEK_SET);
++   /* A failed seek can leave a zero-length header on a full card. */
++   if (filestream_seek(stream->file, 0, SEEK_SET) != 0)
++      return false;
+
+    /* Write header bytes */
+    return (filestream_write(stream->file,
+@@ -1073,7 +1074,8 @@
+    {
+       if (    ((stream->in_buf_ptr > 0)
+             && !rzipstream_write_chunk(stream))
+-            || !rzipstream_write_file_header(stream))
++            || !rzipstream_write_file_header(stream)
++            || filestream_flush(stream->file) != 0)
+       {
+          /* Stream must be free()'d regardless */
+          rzipstream_free_stream(stream);
+--- a/save.c
++++ b/save.c
+@@ -33,6 +33,7 @@
+ #endif
+
+ #include "content.h"
++#include "bird-save.h"
+ #include "core.h"
+ #include "core_info.h"
+ #include "file_path_special.h"
+@@ -61,13 +62,6 @@
+    unsigned num;
+ };
+
+-enum autosave_flags
+-{
+-   AUTOSAVE_FLAG_QUIT           = (1 << 0),
+-   AUTOSAVE_FLAG_COMPRESS_FILES = (1 << 1),
+-   AUTOSAVE_FLAG_DIRTY          = (1 << 2)
+-};
+-
+ struct autosave
+ {
+    void *buffer;
+@@ -79,7 +73,9 @@
+    sthread_t *thread;
+    size_t bufsize;
+    unsigned interval;
+-   uint8_t flags;
++   bool dirty;      /* buffer lock */
++   bool quit;       /* condition lock */
++   bool compress;   /* immutable */
+ };
+
+ static struct autosave_st autosave_state;
+@@ -104,6 +100,7 @@
+ static void autosave_thread(void *data)
+ {
+    autosave_t *save = (autosave_t*)data;
++   bool retry = false;
+
+    for (;;)
+    {
+@@ -115,7 +112,7 @@
+        * since our last check, skip the expensive memcmp.
+        * Falls back to full comparison if the dirty flag
+        * was never set (conservative default). */
+-      if (save->flags & AUTOSAVE_FLAG_DIRTY)
++      if (save->dirty)
+       {
+          const size_t word_size = sizeof(size_t);
+          const size_t aligned   = save->bufsize / word_size;
+@@ -159,34 +156,24 @@
+                    save->bufsize - offset);
+
+          /* Clear dirty flag regardless — we've checked */
+-         save->flags &= ~AUTOSAVE_FLAG_DIRTY;
++         save->dirty = false;
+       }
+
+       slock_unlock(save->lock);
+
+-      if (differ)
+-      {
+-         intfstream_t *file = NULL;
+-
+-         if (save->flags & AUTOSAVE_FLAG_COMPRESS_FILES)
+-            file = intfstream_open_rzip_file(save->path,
+-                  RETRO_VFS_FILE_ACCESS_WRITE);
+-         else
+-            file = intfstream_open_file(save->path,
+-                  RETRO_VFS_FILE_ACCESS_WRITE, RETRO_VFS_FILE_ACCESS_HINT_NONE);
+-
+-         if (file)
+-         {
+-            intfstream_write(file, save->buffer, save->bufsize);
+-            intfstream_flush(file);
+-            intfstream_close(file);
+-            free(file);
+-         }
++      /* The snapshot already contains the changed bytes. Retry a failed
++       * publication even when there is no new difference next interval. */
++      if (differ || retry)
++      {
++         retry = !bird_save_buffer(save->path, save->buffer,
++               save->bufsize, save->compress);
++         if (retry)
++            RARCH_ERR("[SRAM] Autosave failed. Will retry.\n");
+       }
+
+       slock_lock(save->cond_lock);
+
+-      if (save->flags & AUTOSAVE_FLAG_QUIT)
++      if (save->quit)
+       {
+          slock_unlock(save->cond_lock);
+          break;
+@@ -226,7 +213,9 @@
+    if (!handle)
+       return NULL;
+
+-   handle->flags                 = bird_resume_waiting() ? 0 : AUTOSAVE_FLAG_DIRTY;
++   handle->dirty                 = !bird_resume_waiting();
++   handle->quit                  = false;
++   handle->compress              = compress;
+    handle->bufsize               = len;
+    handle->interval              = interval;
+    handle->buffer                = NULL;
+@@ -235,8 +224,6 @@
+    handle->cond                  = NULL;
+    handle->thread                = NULL;
+
+-   if (compress)
+-      handle->flags             |= AUTOSAVE_FLAG_COMPRESS_FILES;
+    handle->retro_buffer          = data;
+    /* Own the path string rather than borrowing it. The caller's
+     * path comes from task_save_files->elems[i].data, freed by
+@@ -307,7 +294,7 @@
+ static void autosave_free(autosave_t *handle)
+ {
+    slock_lock(handle->cond_lock);
+-   handle->flags |= AUTOSAVE_FLAG_QUIT;
++   handle->quit = true;
+    slock_unlock(handle->cond_lock);
+    scond_signal(handle->cond);
+    sthread_join(handle->thread);
+@@ -425,7 +412,7 @@
+       if (handle)
+       {
+          if (!bird_resume_waiting())
+-            handle->flags |= AUTOSAVE_FLAG_DIRTY;
++            handle->dirty = true;
+          slock_unlock(handle->lock);
+       }
+    }
+@@ -449,7 +436,7 @@
+       if (handle)
+       {
+          slock_lock(handle->lock);
+-         handle->flags |= AUTOSAVE_FLAG_DIRTY;
++         handle->dirty = true;
+          slock_unlock(handle->lock);
+       }
+    }
+@@ -629,20 +616,8 @@
+          msg_hash_to_str(MSG_TO),
+          ram.path);
+
+-#if defined(HAVE_ZLIB)
+-   if (compress)
+-   {
+-      if (!rzipstream_write_file(
+-            ram.path, mem_info.data, mem_info.size))
+-         goto fail;
+-   }
+-   else
+-#endif
+-   {
+-      if (!filestream_write_file(
+-            ram.path, mem_info.data, mem_info.size))
+-         goto fail;
+-   }
++   if (!bird_save_buffer(ram.path, mem_info.data, mem_info.size, compress))
++      goto fail;
+
+    RARCH_LOG("[SRAM] %s \"%s\".\n",
+          msg_hash_to_str(MSG_SAVED_SUCCESSFULLY_TO),
+--- a/tasks/task_save.c
++++ b/tasks/task_save.c
+@@ -39,6 +39,7 @@
+ #endif
+
+ #include "../content.h"
++#include "../bird-save.h"
+ #include "../core.h"
+ #include "../core_info.h"
+ #include "../file_path_special.h"
+@@ -95,9 +96,9 @@
+
+ enum save_task_state_flags
+ {
+-   SAVE_TASK_FLAG_LOAD_TO_BACKUP_BUFF   = (1 << 0),
++   SAVE_TASK_FLAG_KEEP_PREVIOUS         = (1 << 0),
+    SAVE_TASK_FLAG_AUTOLOAD              = (1 << 1),
+-   SAVE_TASK_FLAG_AUTOSAVE              = (1 << 2),
++   SAVE_TASK_FLAG_PUBLISHED             = (1 << 2),
+    SAVE_TASK_FLAG_UNDO_SAVE             = (1 << 3),
+    SAVE_TASK_FLAG_MUTE                  = (1 << 4),
+    SAVE_TASK_FLAG_THUMBNAIL_ENABLE      = (1 << 5),
+@@ -107,11 +108,13 @@
+
+ typedef struct
+ {
+-   intfstream_t *file;
++   union {
++      intfstream_t *file;
++      struct bird_save *writer;
++   };
++   struct bird_previous previous;
+    void *data;
+-   void *undo_data;
+    ssize_t size;
+-   ssize_t undo_size;
+    ssize_t written;
+    ssize_t bytes_read;
+    int state_slot;
+@@ -123,9 +126,18 @@
+
+ #include "../bird-resume.h"
+
+-/* Holds the previous saved state
+- * Can be restored to disk with undo_save_state(). */
+-static struct save_state_buf undo_save_buf;
++/* The descriptor pins the previous encoded state, even after rename. */
++static struct bird_previous undo_file = {-1, 0};
++static char undo_path[PATH_MAX_LENGTH];
++
++static void forget_previous(void)
++{
++   if (undo_file.fd >= 0)
++      close(undo_file.fd);
++   undo_file.fd = -1;
++   undo_file.length = 0;
++   undo_path[0] = '\0';
++}
+
+ /* Holds the data from before a load_state() operation
+  * Can be restored with undo_load_state(). */
+@@ -300,71 +312,15 @@
+    return true;
+ }
+
+-static void undo_save_state_cb(retro_task_t *task,
+-      void *task_data,
+-      void *user_data, const char *error)
+-{
+-   save_task_state_t *state = (save_task_state_t*)task_data;
+-
+-   /* Wipe the save file buffer as it's intended to be one use only */
+-   undo_save_buf.path[0] = '\0';
+-   undo_save_buf.size    = 0;
+-   if (undo_save_buf.data)
+-   {
+-      free(undo_save_buf.data);
+-      undo_save_buf.data = NULL;
+-   }
+-
+-   free(state);
+-}
+-
+-/**
+- * task_save_handler_finished:
+- * @task : the task to finish
+- * @state : the state associated with this task
+- *
+- * Close the save state file and finish the task.
+- **/
+ static void task_save_handler_finished(retro_task_t *task,
+       save_task_state_t *state)
+ {
+-   uint8_t flg;
+-   save_task_state_t *task_data = NULL;
+-
++   free(state->data);
++   state->data = NULL;
++   /* Transfer the record to the callback. Do not allocate a second
++    * path-sized copy after a successful publication. */
++   task_set_data(task, state);
+    task_set_flags(task, RETRO_TASK_FLG_FINISHED, true);
+-
+-   intfstream_close(state->file);
+-   free(state->file);
+-
+-   flg = task_get_flags(task);
+-
+-   if (!task_get_error(task) && ((flg & RETRO_TASK_FLG_CANCELLED) > 0))
+-      task_set_error(task, strdup("Task canceled"));
+-
+-   task_data = (save_task_state_t*)calloc(1, sizeof(*task_data));
+-   /* NULL-check: the memcpy below NULL-derefs on OOM.  The
+-    * completion callbacks save_state_cb / undo_save_state_cb
+-    * used to assume task_data is non-NULL - both have been made
+-    * NULL-tolerant to match this code path.  On OOM we leave
+-    * task_data unset (NULL); task_set_data is skipped and the
+-    * completion callback receives NULL for its task_data
+-    * parameter. */
+-   if (task_data)
+-   {
+-      memcpy(task_data, state, sizeof(*state));
+-      task_set_data(task, task_data);
+-   }
+-
+-   if (state->data)
+-   {
+-      if (     (state->flags & SAVE_TASK_FLAG_UNDO_SAVE)
+-            && (state->data == undo_save_buf.data))
+-         undo_save_buf.data = NULL;
+-      free(state->data);
+-      state->data = NULL;
+-   }
+-
+-   free(state);
+ }
+
+ /* Align to 8-byte boundary */
+@@ -551,46 +507,54 @@
+  **/
+ static void task_save_handler(retro_task_t *task)
+ {
+-   uint8_t flg;
+-   ssize_t remaining;
+-   int written              = 0;
++   uint8_t flg = task_get_flags(task);
+    save_task_state_t *state = (save_task_state_t*)task->state;
+-
+-   if (!state->file)
+-   {
+-      if (state->flags & SAVE_TASK_FLAG_COMPRESS_FILES)
+-         state->file   = intfstream_open_rzip_file(
+-               state->path, RETRO_VFS_FILE_ACCESS_WRITE);
++   bool undo = (state->flags & SAVE_TASK_FLAG_UNDO_SAVE) != 0;
++   bool success = !(flg & RETRO_TASK_FLG_CANCELLED);
++
++   if (success && !undo && !state->data)
++   {
++      size_t len = 0;
++      state->data = content_get_serialized_data(&len);
++      state->size = (ssize_t)len;
++   }
++   if (state->size <= 0 || (!undo && !state->data))
++      success = false;
++   if (success && !state->writer)
++   {
++      state->writer = bird_save_begin(state->path,
++            !undo && (state->flags & SAVE_TASK_FLAG_COMPRESS_FILES));
++      success = state->writer != NULL;
++   }
++   if (success)
++   {
++      size_t n = MIN(state->size - state->written, SAVE_STATE_CHUNK);
++      if (undo)
++      {
++         unsigned char block[16384];
++         n = MIN(n, sizeof(block));
++         success = pread(state->previous.fd, block, n, state->written) == (ssize_t)n &&
++               bird_save_chunk(state->writer, block, n);
++      }
+       else
+-         state->file   = intfstream_open_file(
+-               state->path, RETRO_VFS_FILE_ACCESS_WRITE,
+-               RETRO_VFS_FILE_ACCESS_HINT_NONE);
+-
+-      if (!state->file)
+-         return;
+-   }
+-
+-   if (!state->data)
+-   {
+-      size_t _len = 0;
+-      state->data = content_get_serialized_data(&_len);
+-      state->size = (ssize_t)_len;
+-   }
+-
+-   remaining       = MIN(state->size - state->written, SAVE_STATE_CHUNK);
+-
+-   if (state->data)
+-   {
+-      written         = (int)intfstream_write(state->file,
+-         (uint8_t*)state->data + state->written, remaining);
+-      state->written += written;
+-   }
+-
+-   task_set_progress(task, (state->written / (float)state->size) * 100);
+-
++         success = bird_save_chunk(state->writer,
++               (unsigned char*)state->data + state->written, n);
++      if (success)
++      {
++         state->written += n;
++         task_set_progress(task, (state->written / (float)state->size) * 100);
++      }
++   }
+    flg = task_get_flags(task);
+-
+-   if (((flg & RETRO_TASK_FLG_CANCELLED) > 0) || written != remaining)
++   if (flg & RETRO_TASK_FLG_CANCELLED)
++      success = false;
++   if (success && state->written < state->size)
++      return;
++
++   success = bird_save_end(state->writer, success,
++         (state->flags & SAVE_TASK_FLAG_KEEP_PREVIOUS) ? &state->previous : NULL);
++   state->writer = NULL;
++   if (!success)
+    {
+       char msg[128];
+
+@@ -599,7 +563,7 @@
+          const char *failed_undo_str = msg_hash_to_str(
+                MSG_FAILED_TO_UNDO_SAVE_STATE);
+          RARCH_ERR("[State] %s \"%s\".\n", failed_undo_str,
+-               undo_save_buf.path);
++               state->path);
+          snprintf(msg, sizeof(msg), "%s \"RAM\".", failed_undo_str);
+       }
+       else
+@@ -615,9 +579,10 @@
+       task_set_error(task, strdup(msg));
+       task_save_handler_finished(task, state);
+    }
+-   else if (state->written == state->size)
+-   {
+-      char       *msg      = NULL;
++   else
++   {
++      char *msg = NULL;
++      state->flags |= SAVE_TASK_FLAG_PUBLISHED;
+
+       task_free_title(task);
+
+@@ -647,81 +612,13 @@
+    }
+ }
+
+-/**
+- * task_push_undo_save_state:
+- * @path : file path of the save state
+- * @data : the save state data to write
+- * @size : the total size of the save state
+- *
+- * Create a new task to undo the last save of the content state.
+- **/
+-static bool task_push_undo_save_state(const char *path, void *data, size_t len)
+-{
+-   retro_task_t       *task      = task_init();
+-   save_task_state_t *state      = (save_task_state_t*)
+-      calloc(1, sizeof(*state));
+-
+-   if (task && state)
+-   {
+-      settings_t *settings  = config_get_ptr();
+-      video_driver_state_t *video_st = video_state_get_ptr();
+-
+-      strlcpy(state->path, path, sizeof(state->path));
+-      state->data           = data;
+-      state->size           = len;
+-      state->flags         |= SAVE_TASK_FLAG_UNDO_SAVE;
+-      state->state_slot     = settings->ints.state_slot;
+-      if (video_driver_cached_frame_is_hw_render())
+-         state->flags      |= SAVE_TASK_FLAG_HAS_VALID_FB;
+-#if defined(HAVE_ZLIB)
+-      if (settings->bools.savestate_file_compression)
+-         state->flags      |= SAVE_TASK_FLAG_COMPRESS_FILES;
+-#endif
+-      if (!settings->bools.notification_show_save_state)
+-         state->flags      |= SAVE_TASK_FLAG_MUTE;
+-
+-      task->type            = TASK_TYPE_BLOCKING;
+-      task->state           = state;
+-      task->handler         = task_save_handler;
+-      task->callback        = undo_save_state_cb;
+-      task->title           = strdup(msg_hash_to_str(MSG_UNDOING_SAVE_STATE));
+-
+-      if (state->flags & SAVE_TASK_FLAG_MUTE)
+-         task->flags       |=  RETRO_TASK_FLG_MUTE;
+-      else
+-         task->flags       &= ~RETRO_TASK_FLG_MUTE;
+-
+-      task_queue_push(task);
+-
+-      return true;
+-   }
+-
+-   if (data)
+-      free(data);
+-   if (state)
+-      free(state);
+-   if (task)
+-      free(task);
+-
+-   return false;
+-}
+-
+-/**
+- * undo_save_state:
+- * Reverts the last save operation
+- *
+- * Returns: true if successful, false otherwise.
+- **/
++static bool task_push_save_state(const char *path, void *data, size_t len, bool undo);
++
+ bool content_undo_save_state(void)
+ {
+-   if (core_info_current_supports_savestate())
+-      return task_push_undo_save_state(
+-            undo_save_buf.path,
+-            undo_save_buf.data,
+-            undo_save_buf.size);
+-   RARCH_LOG("[State] %s\n",
+-         msg_hash_to_str(MSG_CORE_DOES_NOT_SUPPORT_SAVESTATES));
+-   return false;
++   if (!core_info_current_supports_savestate() || undo_file.fd < 0)
++      return false;
++   return task_push_save_state(undo_path, NULL, undo_file.length, true);
+ }
+
+ /**
+@@ -735,42 +632,19 @@
+       save_task_state_t *state)
+ {
+    uint8_t flg;
+-   load_task_data_t *task_data = NULL;
+-
+-   task_set_flags(task, RETRO_TASK_FLG_FINISHED, true);
+
+    if (state->file)
+    {
+       intfstream_close(state->file);
+       free(state->file);
++      state->file = NULL;
+    }
+
+    flg = task_get_flags(task);
+-
+-   if (!task_get_error(task) && ((flg & RETRO_TASK_FLG_CANCELLED) > 0))
++   if (!task_get_error(task) && (flg & RETRO_TASK_FLG_CANCELLED))
+       task_set_error(task, strdup("Task canceled"));
+-
+-   if (!(task_data = (load_task_data_t*)calloc(1, sizeof(*task_data))))
+-   {
+-      /* Pre-existing leak: old code early-returned without
+-       * freeing state.  On OOM set a task error (so the user
+-       * sees 'load state failed' rather than silent failure),
+-       * free state properly, and return.  The completion
+-       * callbacks handle NULL task_data via their own NULL-
+-       * checks. */
+-      if (!task_get_error(task))
+-         task_set_error(task, strdup("Out of memory"));
+-      if (state->data)
+-         free(state->data);
+-      free(state);
+-      return;
+-   }
+-
+-   memcpy(task_data, state, sizeof(*task_data));
+-
+-   task_set_data(task, task_data);
+-
+-   free(state);
++   task_set_data(task, state);
++   task_set_flags(task, RETRO_TASK_FLG_FINISHED, true);
+ }
+
+ /**
+@@ -1054,11 +928,6 @@
+    struct sram_block *blocks   = NULL;
+    struct string_list *savefile_list = (struct string_list*)savefile_ptr_get();
+
+-   /* NULL-check load_data: task_load_handler_finished may fail
+-    * to allocate the task_data copy on OOM and leave it NULL.
+-    * Skip all processing - the emulator state is unchanged and
+-    * the task error (set by the handler) surfaces the failure
+-    * to the user. */
+    if (!load_data)
+       return;
+
+@@ -1076,25 +945,8 @@
+          (unsigned)_len,
+          msg_hash_to_str(MSG_BYTES));
+
+-   if (_len < 0 || !buf)
++   if (error || _len <= 0 || !buf || load_data->bytes_read != _len)
+       goto error;
+-
+-   /* This means we're backing up the file in memory,
+-    * so content_undo_save_state()
+-    * can restore it */
+-   if (load_data->flags & SAVE_TASK_FLAG_LOAD_TO_BACKUP_BUFF)
+-   {
+-      /* If we were previously backing up a file, let go of it first */
+-      if (undo_save_buf.data)
+-         free(undo_save_buf.data);
+-
+-      undo_save_buf.data = buf;
+-      undo_save_buf.size = _len;
+-      strlcpy(undo_save_buf.path, load_data->path, sizeof(undo_save_buf.path));
+-
+-      free(load_data);
+-      return;
+-   }
+
+    if (     savefile_list
+          && savefile_list->size
+@@ -1212,23 +1064,26 @@
+       void *user_data, const char *error)
+ {
+    save_task_state_t *state   = (save_task_state_t*)task_data;
+-   /* NULL-check: task_save_handler_finished may fail to alloc
+-    * the task_data copy on OOM and leave it NULL.  Skip the
+-    * screenshot hook and free(state) on NULL - free(NULL) is a
+-    * no-op but we can't read state->path / state->flags. */
+-   if (!state)
+-      return;
++   bool published = (state->flags & SAVE_TASK_FLAG_PUBLISHED) != 0;
++   if (state->flags & SAVE_TASK_FLAG_UNDO_SAVE)
++   {
++      close(state->previous.fd);
++      if (published)
++         forget_previous();
++   }
++   else if (published && state->previous.fd >= 0)
++   {
++      forget_previous();
++      undo_file = state->previous;
++      strlcpy(undo_path, state->path, sizeof(undo_path));
++   }
++   else if (published && !strcmp(state->path, undo_path))
++      forget_previous();
+ #ifdef HAVE_SCREENSHOTS
+-   {
+-      char               *path   = strdup(state->path);
+-      if (state->flags & SAVE_TASK_FLAG_THUMBNAIL_ENABLE)
+-         take_screenshot(config_get_ptr()->paths.directory_screenshot,
+-               path, true,
+-               state->flags & SAVE_TASK_FLAG_HAS_VALID_FB, false, true);
+-      free(path);
+-   }
+-#endif
+-
++   if (published && (state->flags & SAVE_TASK_FLAG_THUMBNAIL_ENABLE))
++      take_screenshot(config_get_ptr()->paths.directory_screenshot,
++            state->path, true, state->flags & SAVE_TASK_FLAG_HAS_VALID_FB, false, true);
++#endif
+    free(state);
+ }
+
+@@ -1240,24 +1095,30 @@
+  *
+  * Create a new task to save the content state.
+  **/
+-static void task_push_save_state(const char *path, void *data, size_t len, bool autosave)
++static bool task_push_save_state(const char *path, void *data, size_t len, bool undo)
+ {
+    settings_t     *settings        = config_get_ptr();
+    retro_task_t       *task        = task_init();
+    video_driver_state_t *video_st  = video_state_get_ptr();
+    save_task_state_t *state        = (save_task_state_t*)calloc(1, sizeof(*state));
+
+-   if (!task || !state)
++   if (state)
++      state->previous.fd = -1;
++   if (!task || !state || !path || !*path || !len || (ssize_t)len < 0 ||
++         strlcpy(state->path, path, sizeof(state->path)) >= sizeof(state->path))
+       goto error;
+-
+-   strlcpy(state->path, path, sizeof(state->path));
+-   state->data                   = data;
+-   state->size                   = len;
+-   /* Don't show OSD messages if we are auto-saving */
+-   if (autosave)
+-      state->flags              |= (  SAVE_TASK_FLAG_AUTOSAVE
+-                                    | SAVE_TASK_FLAG_MUTE);
+-   if (settings->bools.savestate_thumbnail_enable)
++   state->data = data;
++   state->size = len;
++   if (undo)
++   {
++      state->flags |= SAVE_TASK_FLAG_UNDO_SAVE;
++      state->previous.fd = fcntl(undo_file.fd, F_DUPFD_CLOEXEC, 0);
++      if (state->previous.fd < 0)
++         goto error;
++   }
++   else if (!save_state_disable_undo)
++      state->flags |= SAVE_TASK_FLAG_KEEP_PREVIOUS;
++   if (!undo && settings->bools.savestate_thumbnail_enable)
+    {
+       /* Delay OSD messages and widgets for a few frames
+        * to prevent GPU screenshots from having notifications */
+@@ -1279,149 +1140,27 @@
+    task->state                   = state;
+    task->handler                 = task_save_handler;
+    task->callback                = save_state_cb;
+-   task->title                   = strdup(msg_hash_to_str(MSG_SAVING_STATE));
++   task->title                   = strdup(msg_hash_to_str(undo ?
++         MSG_UNDOING_SAVE_STATE : MSG_SAVING_STATE));
+
+    if (state->flags & SAVE_TASK_FLAG_MUTE)
+       task->flags               |=  RETRO_TASK_FLG_MUTE;
+    else
+       task->flags               &= ~RETRO_TASK_FLG_MUTE;
+
+-   if (!task_queue_push(task))
+-   {
+-      /* Another blocking task is already active. */
+-      if (data)
+-         free(data);
+-      if (task->title)
+-         task_free_title(task);
++   if (task_queue_push(task))
++      return true;
++error:
++   free(data);
++   if (state && state->previous.fd >= 0)
++      close(state->previous.fd);
++   free(state);
++   if (task)
++   {
++      task_free_title(task);
+       free(task);
+-      free(state);
+-   }
+-
+-   return;
+-
+-error:
+-   if (data)
+-      free(data);
+-   if (state)
+-      free(state);
+-   if (task)
+-   {
+-      if (task->title)
+-         task_free_title(task);
+-      free(task);
+-   }
+-}
+-
+-/**
+- * content_load_and_save_state_cb:
+- * @path      : path that state will be loaded from.
+- * Load then save a state.
+- *
+- **/
+-static void content_load_and_save_state_cb(retro_task_t *task,
+-      void *task_data,
+-      void *user_data, const char *error)
+-{
+-   load_task_data_t *load_data = (load_task_data_t*)task_data;
+-   char                  *path;
+-   void                  *data;
+-   size_t                 size;
+-   bool               autosave;
+-
+-   /* NULL-check load_data: task_load_handler_finished may have
+-    * failed to allocate the task_data copy on OOM.  Delegate the
+-    * NULL-safe no-op to content_load_state_cb (which already
+-    * handles NULL via its own guard) and skip the subsequent
+-    * save push which would NULL-deref ->path / ->undo_data. */
+-   if (!load_data)
+-   {
+-      content_load_state_cb(task, task_data, user_data, error);
+-      return;
+-   }
+-
+-   path     = strdup(load_data->path);
+-   data     = load_data->undo_data;
+-   size     = load_data->undo_size;
+-   autosave = (load_data->flags & SAVE_TASK_FLAG_AUTOSAVE) ? true : false;
+-
+-   content_load_state_cb(task, task_data, user_data, error);
+-
+-   task_push_save_state(path, data, size, autosave);
+-
+-   free(path);
+-}
+-
+-/**
+- * task_push_load_and_save_state:
+- * @path : file path of the save state
+- * @data : the save state data to write
+- * @size : the total size of the save state
+- * @load_to_backup_buffer : If true, the state will be loaded into undo_save_buf.
+- *
+- * Create a new task to load current state first into a backup buffer (for undo)
+- * and then save the content state.
+- **/
+-static void task_push_load_and_save_state(const char *path, void *data,
+-      size_t len, bool load_to_backup_buffer, bool autosave)
+-{
+-   retro_task_t      *task        = NULL;
+-   settings_t        *settings    = config_get_ptr();
+-   video_driver_state_t *video_st = video_state_get_ptr();
+-   save_task_state_t *state       = (save_task_state_t*)
+-      calloc(1, sizeof(*state));
+-
+-   if (!state)
+-      return;
+-
+-   if (!(task = task_init()))
+-   {
+-      free(state);
+-      return;
+-   }
+-
+-
+-   strlcpy(state->path, path, sizeof(state->path));
+-   if (load_to_backup_buffer)
+-      state->flags             |= SAVE_TASK_FLAG_LOAD_TO_BACKUP_BUFF;
+-   state->undo_size             = len;
+-   state->undo_data             = data;
+-   /* Don't show OSD messages if we are auto-saving */
+-   if (autosave)
+-      state->flags             |= ( SAVE_TASK_FLAG_AUTOSAVE
+-                                  | SAVE_TASK_FLAG_MUTE);
+-   if (load_to_backup_buffer)
+-      state->flags             |= SAVE_TASK_FLAG_MUTE;
+-   state->state_slot            = settings->ints.state_slot;
+-   if (video_driver_cached_frame_is_hw_render())
+-      state->flags             |= SAVE_TASK_FLAG_HAS_VALID_FB;
+-#if defined(HAVE_ZLIB)
+-   if (settings->bools.savestate_file_compression)
+-      state->flags             |= SAVE_TASK_FLAG_COMPRESS_FILES;
+-#endif
+-   if (!settings->bools.notification_show_save_state)
+-      state->flags             |= SAVE_TASK_FLAG_MUTE;
+-
+-   task->state                  = state;
+-   task->type                   = TASK_TYPE_BLOCKING;
+-   task->handler                = task_load_handler;
+-   task->callback               = content_load_and_save_state_cb;
+-   task->title                  = strdup(msg_hash_to_str(MSG_LOADING_STATE));
+-
+-   if (state->flags & SAVE_TASK_FLAG_MUTE)
+-      task->flags              |=  RETRO_TASK_FLG_MUTE;
+-   else
+-      task->flags              &= ~RETRO_TASK_FLG_MUTE;
+-
+-   if (!task_queue_push(task))
+-   {
+-      /* Another blocking task is already active. */
+-      if (data)
+-         free(data);
+-      if (task->title)
+-         task_free_title(task);
+-      free(task);
+-      free(state);
+-   }
++   }
++   return false;
+ }
+
+ /**
+@@ -1438,7 +1177,7 @@
+    size_t _len;
+    settings_t *settings = config_get_ptr();
+    void *serial_data    = NULL;
+-   intfstream_t *file   = NULL;
++   bool written;
+
+    if (bird_resume != BIRD_RESUME_IDLE)
+       return false;
+@@ -1458,31 +1197,11 @@
+    if (!serial_data)
+       return false;
+
+-#if defined(HAVE_ZLIB)
+-   if (settings->bools.savestate_file_compression)
+-      file = intfstream_open_rzip_file(path, RETRO_VFS_FILE_ACCESS_WRITE);
+-   else
+-#endif
+-      file = intfstream_open_file(path, RETRO_VFS_FILE_ACCESS_WRITE,
+-                                  RETRO_VFS_FILE_ACCESS_HINT_NONE);
+-
+-   if (!file)
+-   {
+-      free(serial_data);
+-      return false;
+-   }
+-
+-   if (_len != (size_t)intfstream_write(file, serial_data, _len))
+-   {
+-      intfstream_close(file);
+-      free(serial_data);
+-      free(file);
+-      return false;
+-   }
+-
+-   intfstream_close(file);
++   written = bird_save_buffer(path, serial_data, _len,
++         settings->bools.savestate_file_compression);
+    free(serial_data);
+-   free(file);
++   if (!written)
++      return false;
+
+ #ifdef HAVE_SCREENSHOTS
+    if (settings->bools.savestate_thumbnail_enable)
+@@ -1501,7 +1220,7 @@
+  * content_save_state:
+  * @path      : path of saved state that shall be written to.
+  * @save_to_disk: If false, saves the state onto undo_load_buf.
+- * @autosave: If the save is triggered automatically (ie. at core unload).
++ * @undo: Copy the previous encoded state back to disk.
+  * Save a state from memory to disk.
+  *
+  * Returns: true if successful, false otherwise.
+@@ -1543,19 +1262,7 @@
+    }
+
+    if (save_to_disk)
+-   {
+-      if (!save_state_disable_undo && path_is_valid(path))
+-      {
+-         /* Before overwriting the savestate file, load it into a buffer
+-         to allow undo_save_state() to work */
+-         /* TODO/FIXME - Use msg_hash_to_str here */
+-         RARCH_LOG("[State] %s...\n",
+-               msg_hash_to_str(MSG_FILE_ALREADY_EXISTS_SAVING_TO_BACKUP_BUFFER));
+-         task_push_load_and_save_state(path, data, _len, true, false);
+-      }
+-      else
+-         task_push_save_state(path, data, _len, false);
+-   }
++      return task_push_save_state(path, data, _len, false);
+    else
+    {
+       if (!data)
+@@ -1641,13 +1348,11 @@
+ /**
+  * content_load_state:
+  * @path                  : path that state will be loaded from.
+- * @load_to_backup_buffer : If true, state will be loaded into undo_save_buf.
+  * Load a state from disk to memory.
+  *
+  * @return true if successful, false otherwise.
+  **/
+-bool content_load_state(const char *path,
+-      bool load_to_backup_buffer, bool autoload)
++bool content_load_state(const char *path, bool autoload)
+ {
+    retro_task_t       *task        = NULL;
+    save_task_state_t *state        = NULL;
+@@ -1674,8 +1379,6 @@
+       goto error;
+
+    strlcpy(state->path, path, sizeof(state->path));
+-   if (load_to_backup_buffer)
+-      state->flags             |= SAVE_TASK_FLAG_LOAD_TO_BACKUP_BUFF;
+    if (autoload)
+       state->flags             |= SAVE_TASK_FLAG_AUTOLOAD;
+    state->state_slot            = settings->ints.state_slot;
+@@ -1742,14 +1445,7 @@
+ void content_reset_savestate_backups(void)
+ {
+    bird_resume_reset();
+-   if (undo_save_buf.data)
+-   {
+-      free(undo_save_buf.data);
+-      undo_save_buf.data = NULL;
+-   }
+-
+-   undo_save_buf.path[0] = '\0';
+-   undo_save_buf.size    = 0;
++   forget_previous();
+
+    if (undo_load_buf.data)
+    {
+@@ -1778,7 +1474,7 @@
+
+ bool content_undo_save_buf_is_empty(void)
+ {
+-   return undo_save_buf.data == NULL || undo_save_buf.size == 0;
++   return undo_file.fd < 0;
+ }
+
+ bool content_undo_save_disabled(void)
+@@ -1886,30 +1582,10 @@
+  **/
+ bool content_ram_state_to_file(const char *path)
+ {
+-   if (     path
+-         && ram_buf.state_buf.data
+-         && ram_buf.to_write_file)
+-   {
+-#if defined(HAVE_ZLIB)
+-      settings_t *settings = config_get_ptr();
+-      if (settings->bools.save_file_compression)
+-      {
+-         if (rzipstream_write_file(
+-               path, ram_buf.state_buf.data, ram_buf.state_buf.size))
+-            goto success;
+-      }
+-      else
+-#endif
+-      {
+-         if (filestream_write_file(
+-               path, ram_buf.state_buf.data, ram_buf.state_buf.size))
+-            goto success;
+-      }
+-   }
+-
+-   return false;
+-
+-success:
++   if (!path || !ram_buf.to_write_file ||
++         !bird_save_buffer(path, ram_buf.state_buf.data, ram_buf.state_buf.size,
++               config_get_ptr()->bools.save_file_compression))
++      return false;
+    ram_buf.to_write_file = false;
+    return true;
+ }

@@ -1,0 +1,176 @@
+/* Commit in the save's directory on Linux. A failed command leaves
+ * the old file usable. This cannot guarantee power-loss recovery on
+ * unjournaled media. Both frontend ABIs use the upstream RZIP format. */
+#include <errno.h>
+#include <fcntl.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+struct bird_previous {
+   int fd;
+   off_t length;
+};
+
+struct bird_save {
+   int fd;
+   rzipstream_t *zip;
+   const char *target;
+   char *resolved;
+   dev_t device;
+   ino_t inode;
+   char stage[];
+};
+
+static bool bird_save_end(struct bird_save *out, bool complete,
+      struct bird_previous *undo)
+{
+   struct stat file, entry;
+   struct bird_previous prior = {-1, 0};
+   bool own;
+   bool ok = false;
+   if (!out)
+      return false;
+   if (out->zip && rzipstream_close(out->zip) != 0)
+      complete = false;
+   own = !fstat(out->fd, &file) && !lstat(out->stage, &entry) &&
+         file.st_dev == entry.st_dev && file.st_ino == entry.st_ino;
+   if (own && complete && file.st_size > 0 && !fsync(out->fd))
+   {
+      /* Don't overwrite a different save published during the write. */
+      if (lstat(out->target, &entry) == 0)
+      {
+         ok = out->inode && out->inode == entry.st_ino && out->device == entry.st_dev;
+         if (ok && undo && entry.st_size > 0)
+         {
+            /* The old inode survives rename until Undo or the next
+             * replacement. Keep the exact encoded bytes without reading
+             * and expanding an entire state on every manual save. */
+            prior.fd = open(out->target, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
+            ok = prior.fd >= 0 && !fstat(prior.fd, &file) &&
+                  file.st_dev == entry.st_dev && file.st_ino == entry.st_ino;
+            prior.length = entry.st_size;
+         }
+      }
+      else
+         ok = !out->inode && errno == ENOENT;
+   }
+   if (close(out->fd) || (ok && rename(out->stage, out->target)))
+      ok = false;
+   if (ok && undo)
+      *undo = prior;
+   else if (prior.fd >= 0)
+      close(prior.fd);
+   if (own && !ok)
+      unlink(out->stage);
+   free(out->resolved);
+   free(out);
+   return ok;
+}
+
+static struct bird_save *bird_save_begin(const char *path, bool compress)
+{
+   const char suffix[] = ".bird-save-XXXXXX";
+   struct stat info;
+   struct bird_save *out;
+   const char *leaf;
+   size_t prefix;
+   char *resolved = NULL;
+   bool found;
+
+   if (!path || !*path)
+      return NULL;
+   found = !lstat(path, &info);
+   if (found && S_ISLNK(info.st_mode))
+   {
+      /* Retain explicit save links. Never replace a dangling link. */
+      resolved = realpath(path, NULL);
+      if (!resolved || lstat(resolved, &info))
+         goto error;
+      path = resolved;
+   }
+   if (found ? (!S_ISREG(info.st_mode) || info.st_nlink != 1 ||
+                !(info.st_mode & 0222)) : errno != ENOENT)
+      goto error;
+   leaf = strrchr(path, '/');
+   prefix = leaf ? (size_t)(leaf - path) + 1 : 0;
+   out = (struct bird_save*)malloc(sizeof(*out) + prefix + sizeof(suffix));
+   if (!out)
+      goto error;
+   memcpy(out->stage, path, prefix);
+   memcpy(out->stage + prefix, suffix, sizeof(suffix));
+   out->target = path;
+   out->resolved = resolved;
+   out->device = found ? info.st_dev : 0;
+   out->inode = found ? info.st_ino : 0;
+   out->zip = NULL;
+   out->fd = mkstemp(out->stage);
+   if (out->fd < 0)
+   {
+      free(out);
+      goto error;
+   }
+   if (fcntl(out->fd, F_SETFD, FD_CLOEXEC))
+      goto abort;
+   if (found)
+   {
+      struct stat created;
+      if (fstat(out->fd, &created) ||
+          ((created.st_uid != info.st_uid || created.st_gid != info.st_gid) &&
+           fchown(out->fd, info.st_uid, info.st_gid)) ||
+          ((created.st_mode & 0777) != (info.st_mode & 0777) &&
+           fchmod(out->fd, info.st_mode & 0777)))
+         goto abort;
+   }
+   if (compress)
+   {
+      /* Open the descriptor we created, never a second name lookup
+       * for a writable file on a user-accessible partition. */
+      char proc[48];
+      snprintf(proc, sizeof(proc), "/proc/self/fd/%d", out->fd);
+      out->zip = rzipstream_open(proc, RETRO_VFS_FILE_ACCESS_WRITE);
+      if (!out->zip)
+         goto abort;
+   }
+   return out;
+abort:
+   bird_save_end(out, false, NULL);
+   return NULL;
+error:
+   free(resolved);
+   return NULL;
+}
+
+static bool bird_save_chunk(struct bird_save *out, const void *data, size_t length)
+{
+   const unsigned char *p = (const unsigned char*)data;
+   if (!out || !p || !length || (uint64_t)length > INT64_MAX)
+      return false;
+   if (out->zip)
+      return rzipstream_write(out->zip, p, length) == (int64_t)length;
+   do
+   {
+      ssize_t n = write(out->fd, p, length);
+      if (n < 0 && errno == EINTR)
+         continue;
+      if (n <= 0)
+         return false;
+      p += n;
+      length -= n;
+   } while (length);
+   return true;
+}
+
+static bool bird_save_buffer(const char *path, const void *data, size_t length,
+      bool compress)
+{
+   struct bird_save *out;
+   if (!data || !length)
+      return false;
+   out = bird_save_begin(path, compress);
+   return bird_save_end(out, bird_save_chunk(out, data, length), NULL);
+}
