@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Fault injection on two disposable directories with a throwaway signer."""
+import contextlib
+import errno
+import io
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -132,6 +136,134 @@ class Update(UpdateFixture):
                 u.install(*self.args, capacity=lambda p: 0 if volume in p.parents else 2**32)
         self.assertEqual(self.base, u.current(self.flash, self.data))
 
+    def test_read_only_plan_and_revalidation(self):
+        boot, runtime = u.paths(self.flash, self.data, "v2")
+        target = u.verify(self.bundle, self.pub)["target"]
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            u.main(["verify", str(self.bundle), str(self.pub)])
+            u.main(["plan", *map(str, self.args)])
+        verified, report = map(json.loads, output.getvalue().splitlines())
+        self.assertEqual(verified["options"], target["options"])
+        self.assertEqual(report["action"], "install")
+        self.assertEqual(report["active"], "v1")
+        for key in ("runtime", "boot"):
+            self.assertEqual(report[key]["payload_bytes"], sum(v[0] for v in target[key].values()))
+            self.assertEqual(report[key]["files_to_copy"], len(target[key]))
+        # Both fixture roots draw on the same filesystem, not two free-space pools.
+        total = sum(report[key]["required_bytes"] for key in ("runtime", "boot"))
+        self.assertRaisesRegex(ValueError, "capacity", u.install, *self.args, capacity=lambda _: total-1)
+        (self.bundle/"runtime"/u.SYSTEM).write_bytes(b"changed after inspection")
+        self.assertRaises(ValueError, u.install, *self.args)
+        self.assertFalse(any(p.exists() for p in (runtime, boot, u.staging(runtime), u.staging(boot))))
+        self.assertEqual(u.current(self.flash, self.data), self.base)
+
+    def test_resume_counts_only_missing_payload_not_interrupted_scratch(self):
+        boot, runtime = u.paths(self.flash, self.data, "v2")
+        partial = u.staging(runtime)
+        partial.mkdir()
+        with (partial/u.SCRATCH).open("wb") as scratch:
+            scratch.truncate(128 << 20)
+        shutil.copyfile(self.bundle/"runtime"/u.SYSTEM, partial/u.SYSTEM)
+        with patch.object(u, "record", wraps=u.record) as reads:
+            report = u.preflight(*self.args)
+        self.assertNotIn(partial/u.SCRATCH, [c.args[0] for c in reads.call_args_list])
+        files = u.verify(self.bundle, self.pub)["target"]["runtime"]
+        self.assertEqual(report["runtime"]["files_to_copy"], len(files)-1)
+        self.assertEqual(report["runtime"]["payload_bytes"], sum(v[0] for k, v in files.items() if k != u.SYSTEM))
+        self.assertGreaterEqual(u.remaining(runtime, files), (len(files)-1)*u.PER_FILE)
+        def stop(step):
+            if step == "runtime":
+                raise InterruptedError
+        self.assertRaises(InterruptedError, u.install, *self.args, checkpoint=stop)
+        capacity = lambda parent: 0 if parent == runtime.parent else 2**32
+        self.assertEqual(u.preflight(*self.args, capacity=capacity)["runtime"]["required_bytes"], 0)
+        u.install(*self.args, capacity=capacity)
+        self.assertEqual(u.preflight(*self.args, capacity=lambda _: 0)["action"], "already-active")
+        self.assertFalse(u.staging(boot).exists())
+
+    def test_ambiguous_scratch_and_directories_never_become_owned(self):
+        boot, runtime = u.paths(self.flash, self.data, "v2")
+        selector_dir = self.flash/"extlinux"
+        for alias in (u.SCRATCH.upper(), u.SCRATCH+"."):
+            put(selector_dir, alias, b"keep")
+            self.assertRaisesRegex(ValueError, "ambiguous", u.install, *self.args)
+            self.assertFalse(u.staging(runtime).exists())
+            self.assertEqual((selector_dir/alias).read_bytes(), b"keep")
+            (selector_dir/alias).unlink()
+        (selector_dir/u.SCRATCH).symlink_to(self.data/"ROMS/GB/Test.sav")
+        self.assertRaises(ValueError, u.install, *self.args)
+        (selector_dir/u.SCRATCH).unlink()
+        for dest in (u.staging(boot)/"BIRD", u.staging(runtime)/"unmanaged"):
+            dest.mkdir(parents=True)
+            self.assertRaisesRegex(ValueError, "directory", u.install, *self.args)
+            self.assertTrue(dest.is_dir())
+            dest.rmdir()
+        self.assertFalse(runtime.exists())
+        u.install(*self.args)
+        old_boot, old_runtime = u.paths(self.flash, self.data, "v1")
+        orphan = old_runtime/"unmanaged"
+        orphan.mkdir()
+        self.assertRaisesRegex(ValueError, "directory", u.install, *self.args, accept=True)
+        self.assertTrue(orphan.is_dir())
+        self.assertEqual(u.validate(old_boot, old_runtime), self.base)
+
+    def test_ambiguous_staged_and_partial_after_revert(self):
+        u.install(*self.args)
+        u.revert(*self.args)
+        boot, _ = u.paths(self.flash, self.data, "v2")
+        put(u.staging(boot), "unknown", b"preserve")
+        self.assertRaisesRegex(ValueError, "both staged and partial", u.install, *self.args)
+        self.assertEqual((u.staging(boot)/"unknown").read_bytes(), b"preserve")
+        self.assertEqual(u.current(self.flash, self.data), self.base)
+
+    def test_directory_aliases_are_not_release_or_retirement_authority(self):
+        boot, runtime = u.paths(self.flash, self.data, "v2")
+        for dest in (boot, runtime, u.staging(boot), u.staging(runtime)):
+            alias = dest.with_name(dest.name.upper())
+            put(alias, "notes", b"preserve")
+            self.assertRaisesRegex(ValueError, "ambiguous", u.install, *self.args)
+            self.assertEqual((alias/"notes").read_bytes(), b"preserve")
+            (alias/"notes").unlink()
+            alias.rmdir()
+        u.install(*self.args)
+        old, data_root = u.paths(self.flash, self.data, "v1")
+        alias = data_root.with_name("V1")
+        data_root.rename(alias)
+        self.assertRaisesRegex(ValueError, "ambiguous", u.install, *self.args, accept=True)
+        self.assertEqual(u.validate(old, alias), self.base)
+
+    def test_copy_errors_read_only_and_stale_source(self):
+        boot, runtime = u.paths(self.flash, self.data, "v2")
+        if os.geteuid() != 0:
+            mode = boot.parent.stat().st_mode
+            boot.parent.chmod(0o555)
+            try:
+                self.assertRaisesRegex(ValueError, "read-only", u.install, *self.args)
+                self.assertFalse(u.staging(runtime).exists())
+            finally:
+                boot.parent.chmod(mode)
+        def failed_copy(src, dst):
+            dst.write(src.read(1))
+            raise OSError(errno.ENOSPC, "volume filled during copy")
+        with patch.object(shutil, "copyfileobj", failed_copy):
+            for _ in range(2):
+                with self.assertRaises(OSError) as error:
+                    u.install(*self.args)
+                self.assertEqual(error.exception.errno, errno.ENOSPC)
+                self.assertFalse((u.staging(runtime)/u.SCRATCH).exists())
+                self.assertEqual(u.current(self.flash, self.data), self.base)
+        path = self.bundle/"runtime"/u.SYSTEM
+        original = path.read_bytes()
+        def replace_after_check(step):
+            if step == "preflight":
+                path.write_bytes(original+b"more")
+        self.assertRaisesRegex(ValueError, "source length", u.install, *self.args, checkpoint=replace_after_check)
+        self.assertEqual(u.current(self.flash, self.data), self.base)
+        path.write_bytes(original)
+        u.install(*self.args)
+        self.assertEqual(u.current(self.flash, self.data)["release"], "v2")
+
     def test_integrity(self):
         for name in ("update.json", "update.sig", "boot/deploy-manifest.tsv", "boot/KERNEL",
                      "runtime/ROCKNIX-SYSTEM", "runtime/packs/wifi.birdpack"):
@@ -145,6 +277,47 @@ class Update(UpdateFixture):
         with self.assertRaises(ValueError):
             u.install(*self.args)
         self.assertEqual(self.base, u.current(self.flash, self.data))
+
+    def test_signed_metadata_types_and_payload_before_decompression(self):
+        body = (self.bundle/"update.json").read_bytes()
+        signature = (self.bundle/"update.sig").read_bytes()
+        for value in (True, 1.0):
+            for key in ("contract", "inventory"):
+                meta = json.loads(body)
+                if key == "contract":
+                    meta["contract"]["state"] = value
+                else:
+                    meta["base"]["boot"]["KERNEL"][0] = value
+                altered = u.encode(meta)
+                put(self.bundle, "update.json", altered)
+                put(self.bundle, "update.sig", subprocess.check_output(
+                    ["openssl", "dgst", "-sha256", "-sign", self.key], input=altered))
+                self.assertRaisesRegex(ValueError, "incompatible|inventory", u.signed_transition,
+                                       self.bundle, self.pub)
+        put(self.bundle, "update.json", body)
+        put(self.bundle, "update.sig", signature)
+        put(self.bundle, "boot/bird-initramfs.cpio.gz", b"corrupt")
+        with patch.object(u.gzip, "open") as decompress:
+            self.assertRaisesRegex(ValueError, "altered bundle", u.verify, self.bundle, self.pub)
+            decompress.assert_not_called()
+        self.assertEqual(u.current(self.flash, self.data), self.base)
+
+    def test_unsigned_empty_directories_cannot_travel_in_an_update(self):
+        for name in ("boot/bird/unmanaged", "runtime/packs/unmanaged"):
+            extra = self.bundle/name
+            extra.mkdir()
+            self.assertRaisesRegex(ValueError, "directory", u.verify, self.bundle, self.pub)
+            self.assertTrue(extra.is_dir())
+            extra.rmdir()
+        empty = self.bundle.parent/"minimal"
+        fixture(empty/"boot", empty/"runtime", "v2", [])
+        extra = empty/"runtime/unmanaged"
+        extra.mkdir()
+        self.assertRaisesRegex(ValueError, "directory", u.sign, self.flash, self.data, empty, self.key)
+        self.assertFalse((empty/"update.json").exists())
+        extra.rename(empty/"runtime/packs")
+        u.sign(self.flash, self.data, empty, self.key)
+        self.assertEqual(u.verify(empty, self.pub)["target"]["options"], [])
 
     def test_compatibility(self):
         for key in u.CONTRACT:
@@ -430,6 +603,31 @@ class Update(UpdateFixture):
         u.restore(*self.args, "v2")
         self.assertEqual((u.inventory(self.flash), u.inventory(self.data)), first)
 
+    def test_restore_is_not_reconfiguration_with_an_identical_boot_tree(self):
+        other = self.bundle.parent/"minimal"
+        for name in ("boot", "runtime"):
+            shutil.copytree(self.bundle/name, other/name)
+        options, packs = u.resolve(["sys-gb"])
+        put(other, "runtime/components.json", u.encode(dict(schema=1, release="v2", options=options, packs=packs)))
+        for path in (other/"runtime/packs").iterdir():
+            if path.stem not in packs:
+                path.unlink()
+        u.sign(self.flash, self.data, other, self.key)
+        minimal = self.flash, self.data, other, self.pub
+        u.install(*minimal)
+        installed = u.current(self.flash, self.data)
+        self.assertEqual(installed["boot"], u.verify(self.bundle, self.pub)["target"]["boot"])
+        _, runtime = u.paths(self.flash, self.data, "v2")
+        for damaged in (False, True):
+            if damaged:
+                (runtime/u.SYSTEM).unlink()
+            with patch.object(u, "publish") as writes:
+                self.assertRaisesRegex(ValueError, "different installed component", u.restore, *self.args, "v2")
+                writes.assert_not_called()
+        (runtime/"components.json").write_bytes(b"torn")
+        u.restore(*minimal, "v2")
+        self.assertEqual(u.current(self.flash, self.data), installed)
+
     def test_restore_refuses_other_installations_and_damage_outside_the_os(self):
         initial = (self.flash/u.SELECTOR).read_bytes()
         u.install(*self.args)
@@ -493,6 +691,42 @@ class Update(UpdateFixture):
         put(old, "extra", b"preserve")
         self.assertRaises(ValueError, u.install, *self.args, accept=True)
         self.assertEqual((old/"extra").read_bytes(), b"preserve")
+
+    def test_retirement_requires_write_access_to_both_trees(self):
+        u.install(*self.args)
+        old, runtime = u.paths(self.flash, self.data, "v1")
+        for directory in (runtime, runtime/"packs"):
+            mode = directory.stat().st_mode
+            try:
+                directory.chmod(0o555)
+                # A privileged test runner can bypass the mode bit.
+                if os.access(directory, os.W_OK):
+                    guard = patch.object(os, "access", side_effect=lambda p, mode: p != directory)
+                else:
+                    guard = contextlib.nullcontext()
+                with guard:
+                    self.assertRaisesRegex(ValueError, "read-only", u.install, *self.args, accept=True)
+                self.assertEqual(u.validate(old, runtime), self.base)
+            finally:
+                directory.chmod(mode)
+        u.install(*self.args, accept=True)
+
+    def test_replaced_retirement_candidate_survives_late_change(self):
+        u.install(*self.args)
+        _, runtime = u.paths(self.flash, self.data, "v1")
+        candidate = runtime/u.SYSTEM
+        def replace_during_boot_cleanup(step):
+            if step == "cleanup" and not (runtime/"notes").exists():
+                put(runtime, "notes", b"keep")
+                # Same byte length, different file, after the DATA precheck.
+                put(runtime, "replacement", b"XX")
+                (runtime/"replacement").replace(candidate)
+        with self.assertRaisesRegex(ValueError, "changed after verification"):
+            u.install(*self.args, accept=True, checkpoint=replace_during_boot_cleanup)
+        self.assertEqual(candidate.read_bytes(), b"XX")
+        self.assertEqual((runtime/"notes").read_bytes(), b"keep")
+        self.assertEqual(u.current(self.flash, self.data)["release"], "v2")
+        self.assertRaises(ValueError, u.install, *self.args, accept=True)
 
     def test_restart(self):
         def stop(point):

@@ -21,6 +21,8 @@ model, loader hash, kernel, device tree and SYSTEM as one tested set.
 
 ```sh
 python3 kernel/rocknix/provision/offline.py sign FLASH DATA BUNDLE PRIVATE
+python3 kernel/rocknix/provision/offline.py verify BUNDLE TRUSTED_PUBLIC
+python3 kernel/rocknix/provision/offline.py plan FLASH DATA BUNDLE TRUSTED_PUBLIC
 python3 kernel/rocknix/provision/offline.py install FLASH DATA BUNDLE TRUSTED_PUBLIC
 # Separately boot and accept the new version on target before running this.
 python3 kernel/rocknix/provision/offline.py accept FLASH DATA BUNDLE TRUSTED_PUBLIC
@@ -40,9 +42,34 @@ The signed, canonical JSON pins the base and target release IDs, every
 artifact's byte length and SHA-256, device and layout, loader digest,
 kernel and modules ABI, state, pack and signing epochs. The SYSTEM
 digest covers its modules. Updates within this ABI can replace all
-components together. Unsupported epochs and state migrations stop
-before any writes. A signed edge can be replayed only from its exact
-base. This does not provide anti-rollback against access to the card.
+components together. Epochs and payload lengths must be integers, not
+booleans or floating-point values. Unsupported epochs and state
+migrations stop before any writes. A signed edge can be replayed only
+from its exact base. This does not provide anti-rollback against access
+to the card.
+
+The optional read-only commands print JSON. `verify` checks the signed
+download without a card. `plan` also checks the installed base and both
+staging trees. It reports the target options, missing file and byte
+counts, and required additional bytes by volume, or `already-active`.
+Space includes 128 KiB per missing file and a 4 MiB margin for each
+volume still needing writes. A regular scratch file can offset payload
+bytes only to the extent of its own allocation. Rehearsal roots sharing
+one filesystem use one free-space pool. A plan neither reserves space
+nor authorizes installation. Install repeats the checks. An already-active
+plan is not evidence of a durable flush, boot, or operator acceptance.
+
+Add `--selection PATH` to verify, plan or install to require the signed
+target to match a configurator selection. The selection never chooses
+the trust key, adds package contents or relaxes compatibility checks.
+
+In seven alternating host pairs, resuming a 16 MiB target with an
+8 MiB interrupted scratch file read 100,685,327 rather than 109,073,935
+bytes for hashing and attempted one unlink rather than 20. Published
+bytes were identical. Keep the second check of already staged DATA:
+eliding it saved about 12 ms on a separate warm 16 MiB case but wrote
+12 BIRD files before detecting a change that previously stopped all
+boot writes. Neither result predicts card latency.
 
 ## Commit and repair
 
@@ -50,7 +77,10 @@ base. This does not provide anti-rollback against access to the card.
    targets, compatibility, space for each missing tree plus overhead.
 2. Stage and reread DATA first, then BIRD. Only identical files may
    resume in the reserved .<id>.installing tree. Reserve .bird-write
-   there and in extlinux for a single interrupted copy. Flush files
+   there and in extlinux for a single interrupted copy. Never reuse
+   scratch as payload. Inspect ambiguous release or scratch names,
+   unexpected directories, or a partial and a published tree for
+   the same ID instead of deleting them automatically. Flush files
    and directories. Linux also flushes the containing volume with
    [syncfs](https://man7.org/linux/man-pages/man2/sync.2.html) before
    and after moving each completed file and tree. Stop on flush failure.
@@ -59,12 +89,24 @@ base. This does not provide anti-rollback against access to the card.
    install of the active target verifies it and retries both flushes.
 4. Check reboot, input, storage, application readiness, settings,
    content, saves and return. Explicit accept rechecks the target
-   and deletes only matching old inventory entries. Re-run accept
-   after interrupted cleanup. Never delete user state or a modified
-   artifact. Preserve the signed bundle through acceptance. Keep the
-   two signed inventory files off-card for subsequent recovery.
+   and deletes only matching old inventory entries and their managed
+   directories (including an empty builder-created packs directory).
+   Both trees must be writable before cleanup starts. Recheck file
+   identity and timestamps before each deletion. This catches late
+   replacements but cannot detect every concurrent edit on FAT; keep
+   exclusive access. Re-run accept after interrupted cleanup. Never
+   delete user state or a modified artifact.
+   Preserve the signed bundle through acceptance. Keep the
+   two signed inventory files off-card for subsequent recovery. Two
+   installations can share a boot manifest but differ in selected
+   components. Restore stops on a surviving conflicting selection.
+   If that metadata is lost, use the receipt for this exact installation,
+   not just a download with the same release name.
 
-An exception at a boundary exercises restart logic. FAT and exFAT
+Run `./run-host-tests.sh offline` for signed synthetic fixtures and real
+process exits during publication of each staged file and tree, selector
+change, reversion, repair, file and directory retirement, and restoration.
+These exits do not discard filesystem or device caches. FAT and exFAT
 power cuts can also tear directory entries or allocation metadata.
 Physical power-cut validation remains open. If the selector is
 damaged, stop. Back up DATA, check both filesystems unmounted, verify

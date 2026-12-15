@@ -21,6 +21,8 @@ CONTRACT = dict(schema="bird-offline-v1", model="anbernic,rg34xx-sp", soc="H700"
 SELECTOR = "extlinux/extlinux.conf"
 SYSTEM = "ROCKNIX-SYSTEM"
 SCRATCH = ".bird-write"
+MARGIN = 4 << 20  # Also covers selector publication (<1 MiB).
+PER_FILE = 128 << 10  # Allocation and directory allowance on removable media.
 # Local trials only. The operator, not a bundle, selects the installed loader.
 CONTROL = CONTRACT["bootloader"]
 LOADERS = {
@@ -87,22 +89,44 @@ def record(path):
     return [path.stat().st_size, h.hexdigest()]
 
 
-def inventory(root):
+def owned_directories(files):
+    directories = {parent.as_posix() for k in files for parent in Path(k).parents}
+    if "components.json" in files:
+        directories.add("packs")  # The builder also creates this for an empty selection.
+    return directories
+
+
+def inventory_paths(root, *, managed=None, interrupted=False):
     require(root.is_dir() and not root.is_symlink(), "missing component tree")
-    files = {}
     folded = set()
-    for p in root.rglob("*"):
-        name = p.relative_to(root).as_posix()
-        require(not p.is_symlink() and re.fullmatch(r"[a-zA-Z0-9_./-]+", name)
-                and not p.name.endswith(".") and name.lower() not in folded, "unsafe path")
-        folded.add(name.lower())
-        if not p.is_dir():
-            files[name] = record(p)
-    return files
+    allowed = owned_directories(managed) if managed is not None else None
+    # Unlike glob, propagate directory read errors. Never retire or publish
+    # an unknown directory, even when it contains no files to hash.
+    pending = [root]
+    while pending:
+        with os.scandir(pending.pop()) as entries:
+            for entry in entries:
+                p = Path(entry.path)
+                name = p.relative_to(root).as_posix()
+                require(not entry.is_symlink() and re.fullmatch(r"[a-zA-Z0-9_./-]+", name)
+                        and not p.name.endswith(".") and name.lower() not in folded, "unsafe path")
+                folded.add(name.lower())
+                if entry.is_dir():
+                    require(allowed is None or name in allowed, "unexpected installed directory")
+                    pending.append(p)
+                elif interrupted and name == SCRATCH:
+                    regular(p)  # Always discarded, never reusable payload.
+                else:
+                    yield name, p
+
+
+def inventory(root, *, managed=None, interrupted=False):
+    entries = inventory_paths(root, managed=managed, interrupted=interrupted)
+    return {name: record(path) for name, path in entries}
 
 
 def release_id(value):
-    require(re.fullmatch(r"v[0-9][a-zA-Z0-9_.-]{0,62}", value) and ".." not in value
+    require(isinstance(value, str) and re.fullmatch(r"v[0-9][a-zA-Z0-9_.-]{0,62}", value) and ".." not in value
             and not value.endswith("."),
             "bad release ID")
     return value
@@ -119,10 +143,13 @@ def selected(selector):
     return name
 
 
-def validate(boot, runtime, *, slot=None):
+def validate(boot, runtime, *, slot=None, expected=None):
+    files = inventory(boot, managed=expected["boot"] if expected is not None else None)
+    managed = inventory(runtime, managed=expected["runtime"] if expected is not None else None)
+    if expected is not None:
+        # Don't interpret or decompress a download whose bytes aren't signed.
+        require(files == expected["boot"] and managed == expected["runtime"], "altered bundle")
     release = selected(boot/SELECTOR)
-    files = inventory(boot)
-    managed = inventory(runtime)
     manifest = "deploy-manifest.tsv"
     require((boot/".complete").read_text().strip() == files[manifest][1], "damaged completion marker")
     rows = [line.split("\t") for line in (boot/manifest).read_text().splitlines()]
@@ -179,7 +206,7 @@ def validate(boot, runtime, *, slot=None):
     if "components.json" in managed:
         plan = json.loads((runtime/"components.json").read_bytes())
         options, packs = resolve(plan["options"])
-        require(plan == dict(schema=1, release=release, options=options, packs=packs),
+        require(encode(plan) == encode(dict(schema=1, release=release, options=options, packs=packs)),
                 "incompatible pack set")
         require(set(managed) == {SYSTEM, "components.json", *(f"packs/{p}.birdpack" for p in packs)},
                 "missing or unexpected pack")
@@ -232,6 +259,11 @@ def sign(flash, data, bundle, key):
     old = current(flash, data)
     new = validate(bundle/"boot", bundle/"runtime")
     require(old["release"].lower() != new["release"].lower(), "release ID reused")
+    # Empty directories have no digest. Reject an unowned one before signing,
+    # without reading the payload a second time.
+    for tree in ("boot", "runtime"):
+        names = {name for name, _ in inventory_paths(bundle/tree, managed=new[tree])}
+        require(names == new[tree].keys(), "bundle changed before signing")
     body = encode(dict(contract=CONTRACT, base=old, target=new))
     signature = subprocess.check_output(["openssl", "dgst", "-sha256", "-sign", key], input=body)
     for name, buf in (("update.json", body), ("update.sig", signature)):
@@ -248,16 +280,34 @@ def signed_transition(bundle, public):
                     "-signature", regular(bundle/"update.sig")], input=body,
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     meta = json.loads(body)
-    require(meta["contract"] == CONTRACT and body == encode(meta), "incompatible update")
+    # JSON true and 1.0 compare equal to Python's 1 but are not valid epochs.
+    require(isinstance(meta, dict) and meta.keys() == {"contract", "base", "target"}
+            and encode(meta["contract"]) == encode(CONTRACT) and body == encode(meta),
+            "incompatible update")
+    for side in ("base", "target"):
+        release = meta[side]
+        require(isinstance(release, dict) and release.keys() == {"release", "boot", "runtime", "options"}
+                and isinstance(release["options"], list)
+                and all(isinstance(k, str) for k in release["options"]), "invalid signed release")
+        for key in ("boot", "runtime"):
+            files = release[key]
+            require(isinstance(files, dict) and all(
+                isinstance(v, list) and len(v) == 2 and type(v[0]) is int and v[0] >= 0
+                and isinstance(v[1], str) and re.fullmatch("[0-9a-f]{64}", v[1])
+                for v in files.values()), "invalid signed inventory")
     require(release_id(meta["base"]["release"]).lower() !=
             release_id(meta["target"]["release"]).lower(), "same release")
     return meta
 
 
-def verify(bundle, public):
+def verify(bundle, public, *, plan=None):
     bundle_entries(bundle, True)
     meta = signed_transition(bundle, public)
-    require(validate(bundle/"boot", bundle/"runtime") == meta["target"], "altered bundle")
+    target = meta["target"]
+    require(validate(bundle/"boot", bundle/"runtime", expected=target) == target, "altered bundle")
+    if plan is not None:
+        import selection
+        selection.match(plan, meta["target"])
     return meta
 
 
@@ -292,9 +342,11 @@ def publish(source, target, expected, path):
         sync_volume(target.parent)
     if os.path.lexists(path):
         regular(path).unlink()
+    temp = path.open("xb")
     try:
-        with path.open("xb") as temp:
+        with temp:
             with regular(source).open("rb") as f:
+                require(os.fstat(f.fileno()).st_size == expected[0], "source length changed")
                 shutil.copyfileobj(f, temp)
             temp.flush()
             os.fsync(temp.fileno())
@@ -303,39 +355,112 @@ def publish(source, target, expected, path):
         # renamed file before reusing the same scratch entry for another file.
         sync_volume(path.parent)
         os.replace(path, target)
-        sync_dir(target.parent)
-        if path.parent != target.parent:
-            sync_dir(path.parent)
-        sync_volume(target.parent)
-    finally:
+    except BaseException:
         path.unlink(missing_ok=True)
+        raise
+    sync_dir(target.parent)
+    if path.parent != target.parent:
+        sync_dir(path.parent)
+    sync_volume(target.parent)
 
 
 def staging(dest):
     return dest.with_name("."+dest.name+".installing")
 
 
-def remaining(dest, files):
-    require(all(k.split("/")[0].lower() != SCRATCH for k in files), "reserved name")
-    if os.path.lexists(dest):
-        require(inventory(dest) == files, "release collision")
-        return 0
-    partial = staging(dest)
-    present = inventory(partial) if os.path.lexists(partial) else {}
-    scratch = 0
-    if present.pop(SCRATCH, None):
-        info = (partial/SCRATCH).stat()
+def exact_names(parent, *names):
+    # A FAT lookup may also succeed through a case variant or an 8.3 alias.
+    # Require a matching directory entry before claiming any existing path.
+    folded = {name.casefold() for name in names}
+    seen = set()
+    for entry in parent.iterdir():
+        if entry.name.rstrip(". ").casefold() in folded:
+            require(entry.name in names and entry.name not in seen, "ambiguous managed path")
+            seen.add(entry.name)
+    for name in names:
+        require(name in seen or not os.path.lexists(parent/name), "unexpected short-name alias")
+
+
+def write_budget(root, files, names):
+    # Never credit a sparse file's logical size or another hard link's blocks.
+    payload = sum(files[k][0] for k in names)
+    reclaim = 0
+    if os.path.lexists(root/SCRATCH):
+        info = regular(root/SCRATCH).stat()
         if info.st_nlink == 1:
-            scratch = min(info.st_size, info.st_blocks*512)
-    require(all(files.get(k) == v for k, v in present.items()), "unexpected partial file")
-    needed = sum(size+131072 for k, (size, _) in files.items() if k not in present)
-    return max(0, needed - min(scratch, max(size for size, _ in files.values())))
+            reclaim = min(payload, info.st_size, info.st_blocks*512)
+    return payload + len(names)*PER_FILE - reclaim
+
+
+def remaining(dest, files, *, details=False):
+    require(all(k.split("/")[0].lower() != SCRATCH for k in files), "reserved name")
+    partial = staging(dest)
+    exact_names(dest.parent, dest.name, partial.name)
+    complete = os.path.lexists(dest)
+    if complete:
+        require(not os.path.lexists(partial), "both staged and partial releases present")
+        present = inventory(dest, managed=files)
+        require(present == files, "release collision")
+    else:
+        present = inventory(partial, managed=files, interrupted=True) if os.path.lexists(partial) else {}
+        require(all(files.get(k) == v for k, v in present.items()), "unexpected partial file")
+    missing = files.keys() - present.keys()
+    needed = write_budget(partial, files, missing) if not complete else 0
+    if details:
+        return dict(complete=complete, files_to_copy=len(missing), payload_bytes=sum(files[k][0] for k in missing),
+                    staging_bytes=needed)
+    return needed
+
+
+def reserve(parent, key, needed, charged, capacity, operation):
+    if not needed:
+        return
+    # Directory rehearsals (unlike the two physical volumes) may share a disk.
+    device = parent.stat().st_dev
+    charged[device] = charged.get(device, 0) + needed
+    free = capacity(parent)
+    require(free >= charged[device], f"insufficient {key} {operation} capacity: "
+            f"need {charged[device]} bytes on filesystem, {free} free")
+    require(os.access(parent, os.W_OK), f"{key} {operation} directory is read-only")
+
+
+def check_selector_scratch(flash):
+    directory = flash/"extlinux"
+    exact_names(directory, SCRATCH, Path(SELECTOR).name)
+    if os.path.lexists(directory/SCRATCH):
+        regular(directory/SCRATCH)
+    require(os.access(directory, os.W_OK), "selector directory is read-only")
+
+
+def prepare(flash, data, meta, active, capacity):
+    old, new = meta["base"], meta["target"]
+    report = dict(active=active["release"], target=new["release"], options=new["options"])
+    if active == new:
+        return dict(report, action="already-active")
+    require(active == old, "wrong installed base")
+    check_selector_scratch(flash)
+    boot, runtime = paths(flash, data, new["release"])
+    charged = {}
+    for dest, key in ((runtime, "runtime"), (boot, "boot")):
+        tree = remaining(dest, new[key], details=True)
+        # An already-published DATA tree only needs verification and a flush.
+        margin = MARGIN if key == "boot" or not tree["complete"] else 0
+        tree["required_bytes"] = tree["staging_bytes"] + margin
+        reserve(dest.parent, key, tree["required_bytes"], charged, capacity, "staging")
+        report[key] = tree
+    return dict(report, action="install")
+
+
+def preflight(flash, data, bundle, public, *, plan=None, capacity=lambda path: shutil.disk_usage(path).free):
+    """Read-only snapshot. Install always checks the actual card and bundle again."""
+    meta = verify(bundle, public, plan=plan)
+    return prepare(flash, data, meta, current(flash, data), capacity)
 
 
 def stage(source, dest, files, checkpoint):
     # Each release ID is immutable. A restart may reuse only identical files.
     if dest.exists():
-        require(inventory(dest) == files, "release collision")
+        require(inventory(dest, managed=files) == files, "release collision")
         sync_volume(dest.parent)
         return
     partial = staging(dest)
@@ -349,7 +474,7 @@ def stage(source, dest, files, checkpoint):
         if not path.exists():
             publish(source/name, path, files[name], partial/SCRATCH)
             checkpoint("file")
-    require(inventory(partial) == files, "incomplete stage")
+    require(inventory(partial, managed=files) == files, "incomplete stage")
     for directory in sorted(partial.rglob("*"), reverse=True):
         if directory.is_dir():
             sync_dir(directory)
@@ -360,30 +485,50 @@ def stage(source, dest, files, checkpoint):
     sync_volume(dest.parent)
 
 
+def identity(path):
+    info = path.lstat()
+    return info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
 def retirement_files(root, files):
+    exact_names(root.parent, root.name)
     if not os.path.lexists(root):
         return None
-    present = inventory(root)
-    require(all(files.get(k) == v for k, v in present.items()), "changed retirement candidate")
+    present = {}
+    directories = {root.parent, root}
+    for name, path in inventory_paths(root, managed=files):
+        directories.add(path.parent)
+        present[name] = identity(path)
+        require(name in files and record(path) == files[name], "changed retirement candidate")
+    require(all(os.access(p, os.W_OK | os.X_OK) for p in directories),
+            "retirement directory is read-only")
     return present
 
 
-def retire(root, present, checkpoint):
+def retire(root, present, checkpoint, files):
     if present is None:
         return
-    for name in present:
-        (root/name).unlink()
+    require(root.is_dir() and not root.is_symlink(), "changed retirement tree")
+    for name, original in present.items():
+        # Catch a replaced/edited entry between verification of both volumes
+        # and its unlink. Not a substitute for exclusive card access (FAT times
+        # can be coarse). No second read of the entire retiring SYSTEM.
+        path = root/name
+        require(identity(path) == original, "retirement candidate changed after verification")
+        path.unlink()
         checkpoint("cleanup")
+    allowed = owned_directories(files)
     for directory in sorted(root.rglob("*"), reverse=True):
+        require(directory.relative_to(root).as_posix() in allowed, "changed retirement directory")
         directory.rmdir()
     root.rmdir()
     sync_dir(root.parent)
     sync_volume(root.parent)
 
 
-def install(flash, data, bundle, public, *, accept=False, checkpoint=lambda step: None,
+def install(flash, data, bundle, public, *, accept=False, plan=None, checkpoint=lambda step: None,
             capacity=lambda path: shutil.disk_usage(path).free):
-    meta = verify(bundle, public)
+    meta = verify(bundle, public, plan=plan)
     old, new = meta["base"], meta["target"]
     active = current(flash, data)
     if active == new:
@@ -394,18 +539,15 @@ def install(flash, data, bundle, public, *, accept=False, checkpoint=lambda step
         require(active == new, "new release not active")
         # Check both filesystems before dismantling either half of the base.
         roots = paths(flash, data, old["release"])
-        plan = [retirement_files(root, old[key]) for root, key in zip(roots, ("boot", "runtime"))]
-        for root, present in zip(roots, plan):
-            retire(root, present, checkpoint)
+        candidates = [(root, retirement_files(root, old[key]), old[key])
+                      for root, key in zip(roots, ("boot", "runtime"))]
+        for root, present, files in candidates:
+            retire(root, present, checkpoint, files)
         return
     if active == new:
         return
-    require(active == old, "wrong installed base")
+    prepare(flash, data, meta, active, capacity)
     boot, runtime = paths(flash, data, new["release"])
-    for dest, key in ((boot, "boot"), (runtime, "runtime")):
-        # Allow for directory and cluster overhead on separate filesystems.
-        needed = remaining(dest, new[key]) + 4*1024**2
-        require(capacity(dest.parent) >= needed, f"insufficient {key} staging capacity")
     checkpoint("preflight")
     stage(bundle/"runtime", runtime, new["runtime"], checkpoint)
     checkpoint("runtime")
@@ -413,6 +555,7 @@ def install(flash, data, bundle, public, *, accept=False, checkpoint=lambda step
     checkpoint("boot")
     require(validate(boot, runtime) == new and current(flash, data) == old, "stage or base changed")
     checkpoint("verified")
+    check_selector_scratch(flash)
     publish(boot/SELECTOR, flash/SELECTOR, new["boot"][SELECTOR], flash/"extlinux"/SCRATCH)
     checkpoint("activated")
     require(current(flash, data) == new, "activation failed")
@@ -431,6 +574,7 @@ def revert(flash, data, bundle, public):
         sync_volume(flash)
         return
     require(active == target["boot"][SELECTOR], "expected signed target selector")
+    check_selector_scratch(flash)
     publish(boot/SELECTOR, selector, base["boot"][SELECTOR], selector.parent/SCRATCH)
     require(current(flash, data) == base, "reversion failed")
 
@@ -439,10 +583,27 @@ def check_restore_target(flash, data, target):
     """Identify the installed variant even when the kernel or SYSTEM is damaged."""
     check_layout(flash, data)
     boot, runtime = paths(flash, data, target["release"])
+    for root in (boot, runtime):
+        exact_names(root.parent, root.name)
     require(boot.is_dir() and not boot.is_symlink(), "missing installed boot tree")
     # A release name alone can match a different USB profile or provider set.
     require(any(os.path.lexists(boot/name) and record(boot/name) == target["boot"][name]
                 for name in ("deploy-manifest.tsv", ".complete")), "wrong installed manifest")
+    # Two valid provider selections can have byte-identical boot trees.
+    # A missing/torn plan can be recovered from the operator's signed receipt,
+    # but a surviving different selection is not a request to reconfigure.
+    if os.path.lexists(runtime):
+        require(runtime.is_dir() and not runtime.is_symlink(), "unsafe runtime tree")
+        path = runtime/"components.json"
+        if os.path.lexists(path):
+            require(regular(path).stat().st_size <= 1 << 20, "oversized installed selection")
+            try:
+                plan = json.loads(path.read_bytes())
+            except ValueError:
+                plan = None
+            if isinstance(plan, dict) and {"release", "options"} <= plan.keys():
+                require(plan["release"] == target["release"] and plan["options"] == target["options"],
+                        "different installed component selection")
     selector = flash/SELECTOR
     if os.path.lexists(selector):
         require(b"dev-current" not in regular(selector).read_bytes().lower(), "development selector")
@@ -461,27 +622,21 @@ def restore(flash, data, bundle, public, release, *, capacity=lambda path: shuti
     boot, runtime = check_restore_target(flash, data, target)
     selector = flash/SELECTOR
     fix_selector = not os.path.lexists(selector) or record(selector) != target["boot"][SELECTOR]
+    if fix_selector:
+        check_selector_scratch(flash)
     plans = []
+    charged = {}
     for root, key in ((runtime, "runtime"), (boot, "boot")):
         files = target[key]
-        present = inventory(root) if os.path.lexists(root) else {}
+        present = inventory(root, managed=files, interrupted=True) if os.path.lexists(root) else {}
         require(not any(name.split("/")[0].lower() == SCRATCH for name in files)
-                and present.keys() <= files.keys() | {SCRATCH},
+                and present.keys() <= files.keys(),
                 "unexpected installed file")
-        # Check directory names too. A FAT case alias must never become a write path.
-        directories = {parent for name in files for parent in Path(name).parents}
-        require(all(path.relative_to(root) in directories for path in root.rglob("*")
-                    if path.is_dir()), "unexpected installed directory")
         changes = [name for name in files if present.get(name) != files[name]]
-        needed = sum(files[name][0] + 131072 for name in changes)
-        if SCRATCH in present:
-            info = (root/SCRATCH).stat()
-            if info.st_nlink == 1:
-                needed -= min(info.st_size, info.st_blocks*512)
         if changes or (key == "boot" and fix_selector):
-            require(capacity(root.parent) >= max(0, needed) + (4 << 20),
-                    f"insufficient {key} restoration capacity")
-        plans.append((root, key, changes, SCRATCH in present))
+            needed = write_budget(root, files, changes) + MARGIN
+            reserve(root.parent, key, needed, charged, capacity, "restoration")
+        plans.append((root, key, changes, os.path.lexists(root/SCRATCH)))
 
     for root, key, changes, interrupted in plans:
         if interrupted:
@@ -520,29 +675,54 @@ def repair(flash, data, bundle, public, release):
                 require(name == release, "refusing to switch an intact selector")
                 sync_volume(flash)
                 return
+    check_selector_scratch(flash)
     publish(boot/SELECTOR, selector, expected["boot"][SELECTOR], selector.parent/SCRATCH)
     require(current(flash, data) == expected, "selector repair failed")
 
 
-if __name__ == "__main__":
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["sign", "install", "accept", "repair", "revert", "restore"])
+    parser.add_argument("action", choices=["sign", "verify", "plan", "install", "accept", "repair", "revert", "restore"])
     parser.add_argument("--loader", choices=LOADERS, default=CONTROL,
                         help="independently verified trial loader SHA-256")
     parser.add_argument("--release", help="explicit signed release for external repair")
+    parser.add_argument("--selection", type=Path, help="restrict verify, plan or install to this selection")
     parser.add_argument("--boundary-trial", action="store_true")
-    for field in ("flash", "data", "bundle", "key"):
+    for field in ("flash", "data"):
+        parser.add_argument(field, type=Path, nargs="?", help="required except for verify")
+    for field in ("bundle", "key"):
         parser.add_argument(field, type=Path)
-    a = parser.parse_args()
+    a = parser.parse_args(argv)
+    if a.action == "verify":
+        if a.flash or a.data:
+            parser.error("verify takes only BUNDLE TRUSTED_PUBLIC")
+    elif not a.flash or not a.data:
+        parser.error("provide FLASH DATA BUNDLE KEY")
+    if a.selection and a.action not in ("verify", "plan", "install"):
+        parser.error("--selection is only for verify, plan and install")
     CONTRACT["bootloader"] = a.loader
     if a.boundary_trial:
         CONTRACT["boundary_trial"] = True
     if (a.action in ("repair", "restore")) != bool(a.release):
         parser.error("repair and restore require --release")
-    if a.action == "sign":
-        sign(a.flash, a.data, a.bundle, a.key)
-    else:
-        if sys.platform == "darwin" and (a.flash.is_mount() or str(a.flash.resolve()).startswith("/Volumes/")):
+    try:
+        plan = None
+        if a.selection:
+            import selection
+            plan = selection.read(a.selection)
+        if a.action == "verify":
+            meta = verify(a.bundle, a.key, plan=plan)
+            print(encode(dict(base=meta["base"]["release"], target=meta["target"]["release"],
+                              options=meta["target"]["options"])).decode())
+            return
+        if a.action == "plan":
+            print(encode(preflight(a.flash, a.data, a.bundle, a.key, plan=plan)).decode())
+            return
+        if a.action == "sign":
+            sign(a.flash, a.data, a.bundle, a.key)
+            return
+        if sys.platform == "darwin" and any(p.is_mount() or str(p.resolve()).startswith("/Volumes/")
+                                            for p in (a.flash, a.data)):
             parser.error("use disposable directories on macOS, never write BIRD with macOS FAT")
         if a.action == "revert":
             revert(a.flash, a.data, a.bundle, a.key)
@@ -551,4 +731,13 @@ if __name__ == "__main__":
         elif a.action == "repair":
             repair(a.flash, a.data, a.bundle, a.key, a.release)
         else:
-            install(a.flash, a.data, a.bundle, a.key, accept=a.action=="accept")
+            install(a.flash, a.data, a.bundle, a.key, accept=a.action=="accept", plan=plan)
+    except subprocess.CalledProcessError:
+        reason = "signing failed" if a.action == "sign" else "signature verification failed"
+        parser.exit(1, f"offline.py: {a.action} stopped: {reason}\n")
+    except (OSError, ValueError, KeyError, EOFError) as error:
+        parser.exit(1, f"offline.py: {a.action} stopped: {error}\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -176,6 +176,8 @@ GENERATED_DEVICE_PATHS = {
 
 KNOWN_STANDALONE_HOST_TESTS = {
     "test-host-runner.sh",
+    "test-offline-transaction.py",
+    "test-selection.py",
     "test-delivery.py",
     "test-offline.py",
     "test-provision.py",
@@ -509,6 +511,7 @@ BROAD_PRODUCT_HOST_TESTS = frozenset(
     }
 )
 HOST_HARNESS_RUNNERS = {
+    "selection_fixture.py": "test-selection.py",
     "fixed-controls-host.c": "test-fixed-controls-c.sh",
     "input-tester-host.c": "test-input-tester-c.sh",
     "launcher-runtime-host.c": "test-launcher-runtime-c.sh",
