@@ -1,0 +1,389 @@
+#!/usr/bin/env python3
+"""Exercise the real Pages picker and downloads in an offline browser, without a server."""
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from urllib.parse import urlsplit
+from zipfile import ZipFile
+
+try:
+    from playwright.sync_api import Error as PlaywrightError, expect, sync_playwright
+except ImportError:
+    if __name__ == "__main__":
+        print("SKIP: install Python Playwright and Chromium for the offline picker check")
+        sys.exit(77)
+    raise unittest.SkipTest("Python Playwright unavailable")
+
+ROOT = Path(__file__).resolve().parent.parent
+SITE = ROOT / "site"
+CHECK = ROOT / "tools/system/build.sh"
+ASSEMBLE = ROOT / "kernel/rocknix/provision/components.py"
+BASE = "http://localhost/"
+VECTORS = {v["name"]: v["plan"] for v in json.loads((ROOT / "configurator/selection-vectors.json").read_bytes())}
+# Pre-menu schema 1: options, not a diff against today's preset, are authoritative.
+OLD = dict(schema=1, release="v1", preset="minimal", options=["sys-gb"], packs=["core-gambatte"])
+
+
+def asset(name, data):
+    return dict(file=name, bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+
+
+class Chooser(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        engine = sync_playwright().start()
+        cls.addClassCleanup(engine.stop)
+        exe = os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH") or shutil.which("chromium-headless-shell")
+        try:
+            cls.browser = engine.chromium.launch(headless=True, executable_path=exe)
+        except PlaywrightError as error:
+            if not exe and "Executable doesn't exist" in str(error):
+                raise unittest.SkipTest("Chromium is not installed") from error
+            raise
+        cls.addClassCleanup(cls.browser.close)
+
+    def setUp(self):
+        self.page = self.browser.new_page(viewport={"width": 390, "height": 844}, service_workers="block")
+        self.page.set_default_timeout(4000)
+        self.addCleanup(self.page.context.close)
+        self.errors, self.files, self.requests, self.downloads = [], {}, [], []
+        self.page.on("pageerror", lambda e: self.errors.append(str(e)))
+        self.page.on("download", lambda d: self.downloads.append(d))
+        self.page.route("**/*", self.route)
+
+    def tearDown(self):
+        self.assertEqual(self.errors, [])
+
+    def route(self, route):
+        # Fulfill only named, local fixtures. Even release metadata never leaves the browser.
+        u = urlsplit(route.request.url)
+        if u.hostname == "localhost":
+            path = u.path.lstrip("/") or "index.html"
+            self.requests.append(path)
+            if path in ("index.html", "plans.js", "catalog.json", "themes.json"):
+                return route.fulfill(path=SITE / path)
+            if path == "default-background.png" or path == "shelves/demo.png":
+                return route.fulfill(path=ROOT / "firmware/assets/bird-launcher-backdrop.png")
+            if path in self.files:
+                data = self.files[path]
+                if data is None:
+                    return route.abort("failed")
+                if isinstance(data, bytes):
+                    return route.fulfill(body=data, content_type="application/octet-stream")
+                return route.fulfill(json=data)
+        return route.fulfill(status=404)
+
+    def open(self, fragment=""):
+        self.page.goto(BASE + fragment)
+        self.page.locator(".preset:visible, #addon-load:visible").first.wait_for()
+        self.assertFalse(self.page.evaluate("document.documentElement.scrollWidth > innerWidth"))
+
+    def option(self, name):
+        return self.page.locator(f'#groups input[value="{name}"]')
+
+    def upload(self, obj, selector="#plan-file"):
+        data = obj if isinstance(obj, bytes) else json.dumps(obj).encode()
+        self.page.locator(selector).set_input_files({"name": "plan.json", "mimeType": "application/json", "buffer": data})
+
+    def download(self, suffix=".zip"):
+        with self.page.expect_download() as event:
+            self.page.locator("#download").click()
+        self.assertTrue(event.value.suggested_filename.endswith(suffix))
+        return event.value.path().read_bytes()
+
+    def source(self):
+        return json.loads(self.download("bird-selection.json"))
+
+    def test_languages_and_profiles(self):
+        self.open()
+        self.page.locator("#mode-source").click()
+        self.assertEqual(self.source(), dict(VECTORS["fixed"], profile="native"))
+        self.page.locator('input[name=languages][value="chosen"]').check()
+        languages = self.page.locator("#language-choices input")
+        self.assertEqual(languages.count(), len(json.loads((SITE / "catalog.json").read_text())["source"]["languages"]))
+        en = self.page.locator('#language-choices input[value="en"]')
+        expect(en).to_be_disabled()
+        expect(en).to_be_checked()
+        for tag in ("ar", "en-GB", "es", "zh-Hant"):
+            self.page.locator(f'#language-choices input[value="{tag}"]').check()
+        self.assertEqual(self.source(), VECTORS["regional"])
+        self.page.locator('[data-profile="multilib"]').click()
+        self.assertEqual(self.source(), dict(VECTORS["regional"], profile="multilib"))
+        self.upload(VECTORS["regional"])
+        expect(self.page.locator("#plan-status")).to_contain_text("Loaded")
+        self.page.locator('[data-profile="full"]').click()
+        expect(self.page.locator("#plan-diff")).to_contain_text("App sets differ")
+        self.page.locator("#reset-plan").click()
+        self.assertEqual(self.source(), VECTORS["regional"])
+        self.page.reload()
+        expect(self.page.locator("#mode-source")).to_have_attribute("aria-pressed", "true")
+        self.assertEqual(self.source(), VECTORS["regional"])
+
+    def test_shared_packs_and_invalid_imports(self):
+        self.open("#source=packs&languages=all&options=")
+        self.assertEqual(self.source(), VECTORS["bare"])
+        self.upload(VECTORS["shared"])
+        expect(self.page.locator("#plan-status")).to_contain_text("Loaded")
+        self.assertEqual(self.source(), VECTORS["shared"])
+        expect(self.page.locator("#sum-detail")).to_contain_text("2 packs")
+        expect(self.option("wifi")).to_have_count(0)
+        expect(self.option("sys-ps")).to_have_count(0)
+        self.option("music").uncheck()
+        self.option("sys-gbc").uncheck()
+        expect(self.page.locator("#plan-diff")).to_contain_text("Same packs")
+        self.option("music").check()
+        self.option("sys-gbc").check()
+        self.assertEqual(self.source(), VECTORS["shared"])
+        duplicate = json.dumps(VECTORS["shared"]).replace("{", '{"profile":"full",', 1).encode()
+        self.upload(duplicate)
+        expect(self.page.locator("#plan-status")).to_contain_text("Duplicate")
+        self.upload(VECTORS["legacy-addon"])
+        expect(self.page.locator("#plan-status")).to_contain_text("supported packs")
+        self.upload(json.dumps(VECTORS["shared"]).encode() + b" " * 8192)
+        expect(self.page.locator("#plan-status")).to_contain_text("too large")
+        self.assertEqual(self.source(), VECTORS["shared"])
+        feedback = self.page.locator('a[data-template="bug.yml"]')
+        feedback.focus()
+        self.assertNotIn("config=", feedback.get_attribute("href"))
+        self.page.locator("#mode-new").click()
+        self.page.locator("#mode-source").click()
+        self.assertEqual(self.source(), VECTORS["shared"])
+        self.assertFalse(any(p.endswith(".birdpack") for p in self.requests))
+
+    @unittest.skipUnless(shutil.which("mksquashfs") and shutil.which("unsquashfs"), "squashfs-tools missing")
+    def test_browser_plan_to_real_source_checker_and_squashfs_assembly(self):
+        self.open("#source=packs&languages=all&options=")
+        for oid in ("music", "sys-gbc", "sys-gb", "movies"):
+            self.option(oid).check()
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            saved, packs, system, output = (work / name for name in ("plan.json", "packs", "system", "chosen"))
+            saved.write_bytes(self.download("bird-selection.json"))
+            checked = json.loads(subprocess.check_output([CHECK, "check-selection", saved]))
+            self.assertEqual(checked["plan"], VECTORS["shared"])
+            self.assertEqual(checked["packs"], ["core-gambatte", "mpv"])
+            # Real LZ4/squashfs tooling, disposable bytes, no firmware or ROMs.
+            for name in ("usr/bin/mpv", "usr/lib/libretro/gambatte_libretro.so", "usr/lib/libretro/gambatte_libretro.info"):
+                leaf = system / name
+                leaf.parent.mkdir(parents=True, exist_ok=True)
+                leaf.write_bytes(name.encode())
+            subprocess.run([sys.executable, "-B", ROOT / "configurator/build-packs.py", "--system-root",
+                            system, "--out", packs, "--release", "v6.23-cloud", "--only", *checked["packs"]],
+                           stdout=subprocess.PIPE, check=True)
+            def assemble(release):
+                return subprocess.run([sys.executable, "-B", ASSEMBLE, packs, output, release, "--selection", saved],
+                                      capture_output=True)
+            self.assertNotEqual(assemble("v6.23-other").returncode, 0)
+            self.assertFalse(output.exists())
+            result = assemble("v6.23-cloud")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            staged = json.loads((output / "components.json").read_bytes())
+            self.assertEqual(staged["options"], checked["plan"]["options"])
+            self.assertEqual(staged["packs"], checked["packs"])
+            self.assertEqual(len(list((output / "packs").glob("*.birdpack"))), 2)
+            self.page.locator('[data-profile="native"]').click()
+            self.upload(VECTORS["regional"])
+            expect(self.page.locator("#plan-status")).to_contain_text("Loaded")
+            saved.write_bytes(self.download("bird-selection.json"))
+            fixed = json.loads(subprocess.check_output([CHECK, "check-selection", saved]))
+            self.assertEqual(fixed["plan"], VECTORS["regional"])
+            self.assertEqual(fixed["packs"], [])
+            saved.write_text(json.dumps(VECTORS["legacy-addon"]))
+            self.assertNotEqual(subprocess.run([CHECK, "check-selection", saved], capture_output=True).returncode, 0)
+
+    def test_settings_without_a_zip_and_keyboard_focus(self):
+        self.open()
+        self.page.locator("#omit-untested").click()
+        expect(self.page.locator("#preview-only")).to_be_hidden()
+        self.option("music").focus()
+        self.page.keyboard.press("Space")
+        expect(self.option("music")).to_be_focused()
+        with self.page.expect_download() as event:
+            self.page.locator("#save-settings").click()
+        self.assertEqual(event.value.suggested_filename, "bird-config.json")
+        cfg = json.loads(event.value.path().read_bytes())
+        self.assertIsNone(cfg["release"])
+        self.assertNotIn("music", cfg["options"])
+        self.assertIn("movies", cfg["options"])
+        self.assertEqual(cfg["packs"].count("mpv"), 1)
+        self.page.locator('[data-preset="full"]').click()
+        self.upload(cfg)
+        expect(self.option("music")).not_to_be_checked()
+        expect(self.option("movies")).to_be_checked()
+        expect(self.page.locator("#preview-only")).to_be_hidden()
+
+    def test_revise_add_and_reopen_an_old_card(self):
+        self.open("#add")
+        self.upload(OLD, "#addon-file")
+        expect(self.option("sys-gb")).to_be_disabled()
+        self.option("sys-gbc").check()
+        expect(self.page.locator("#sum-size")).to_contain_text("0 B")
+        self.page.locator("#edit-card").click()
+        expect(self.option("sys-gb")).to_be_enabled()
+        self.option("sys-gb").uncheck()
+        expect(self.page.locator("#plan-diff")).to_contain_text("Same packs")
+        with ZipFile(io.BytesIO(self.download())) as z:
+            plan = json.loads(z.read("BIRD/bird-config.json"))
+            self.assertEqual(plan["options"], ["sys-gbc"])
+            self.assertEqual(plan["packs"], OLD["packs"])
+            self.assertIsNone(plan["release"])
+            self.assertIn("sys-gb", plan["remove"])
+            self.assertNotIn("sys-gbc", plan["remove"])
+            self.assertIn(b"Not an installer", z.read("README.txt"))
+            self.assertFalse(any(f.endswith(".birdpack") for f in z.namelist()))
+        self.page.locator("#reset-plan").click()
+        feedback = self.page.locator('a[data-template="bug.yml"]')
+        feedback.focus()
+        self.assertNotIn("config=", feedback.get_attribute("href"))
+        expect(self.option("sys-gb")).to_be_checked()
+        expect(self.option("sys-gbc")).not_to_be_checked()
+        self.upload(dict(OLD, packs=[]))
+        expect(self.page.locator("#plan-status")).to_contain_text("does not match")
+        expect(self.option("sys-gb")).to_be_checked()
+        self.upload(plan)
+        expect(self.option("sys-gbc")).to_be_checked()
+        self.option("portmaster").check()
+        expect(self.option("wifi")).to_be_checked()
+        self.option("wifi").uncheck()
+        expect(self.option("portmaster")).not_to_be_checked()
+        self.page.locator("#mode-add").click()
+        expect(self.option("sys-gbc")).to_be_checked()
+        expect(self.option("sys-gb")).to_be_disabled()
+
+    def test_published_pack_size_checksum_and_release(self):
+        body = b"synthetic provider"
+        entry = asset("mpv.birdpack", body)
+        self.files["packs/packs-manifest.json"] = dict(schema=1, release="v1", packs={"mpv":entry})
+        self.files["packs/mpv.birdpack"] = body
+        self.open("#add")
+        for wrong in ("v2", None):
+            self.upload(dict(OLD, release=wrong), "#addon-file")
+            self.option("movies").check()
+            expect(self.page.locator("#download")).to_be_disabled()
+            expect(self.page.locator("#status")).to_contain_text("require birdOS v1")
+        self.assertNotIn("packs/mpv.birdpack", self.requests)
+        self.upload(dict(OLD, menu="cart-bird"), "#addon-file")
+        self.option("movies").check()
+        expect(self.page.locator("#status")).to_contain_text("only shows games")
+        expect(self.page.locator("#download")).to_be_disabled()
+        self.upload(OLD, "#addon-file")
+        expect(self.page.locator("#addon-status")).to_contain_text("from v1")
+        self.option("music").check()
+        self.option("movies").check()
+        with ZipFile(io.BytesIO(self.download())) as z:
+            self.assertEqual(z.read("BIRD-DATA/Bird/packs/mpv.birdpack"), body)
+            self.assertEqual(z.getinfo("BIRD-DATA/Bird/packs/mpv.birdpack").date_time, (1980, 1, 1, 0, 0, 0))
+            cfg = json.loads(z.read("BIRD/bird-config.json"))
+            self.assertEqual(set(cfg["options"]), {"sys-gb", "music", "movies"})
+            self.assertEqual(cfg["packs"], ["core-gambatte", "mpv"])
+            self.assertIn(b"not a signed update", z.read("README.txt"))
+        self.assertEqual(self.requests.count("packs/mpv.birdpack"), 1)
+        for tampered, reason in [(body[:-1], "wrong size"), (body.upper(), "checksum")]:
+            self.files["packs/mpv.birdpack"] = tampered
+            self.page.locator("#download").click()
+            expect(self.page.locator("#status")).to_contain_text(reason)
+        self.assertEqual(len(self.downloads), 1)
+
+    def test_interrupted_download_retry_and_no_buffer_transfer(self):
+        body = b"test pack"
+        self.page.add_init_script("ArrayBuffer.prototype.transfer = undefined")
+        self.files["packs/packs-manifest.json"] = dict(schema=1, release="v1", packs={
+            "mpv": asset("mpv.birdpack", body), "core-mgba": asset("core-mgba.birdpack", body)})
+        self.files["packs/core-mgba.birdpack"] = body
+        self.files["packs/mpv.birdpack"] = None
+        self.open("#add")
+        self.upload(OLD, "#addon-file")
+        self.option("music").check()
+        self.option("sys-gba").check()
+        self.page.locator("#download").click()
+        expect(self.page.locator("#status")).to_contain_text("Download failed")
+        self.assertFalse(self.downloads)
+        expect(self.option("music")).to_be_checked()
+        self.files["packs/mpv.birdpack"] = body
+        with ZipFile(io.BytesIO(self.download())) as z:
+            self.assertIsNone(z.testzip())
+            self.assertEqual(z.read("BIRD-DATA/Bird/packs/core-mgba.birdpack"), body)
+            self.assertEqual(z.read("BIRD-DATA/Bird/packs/mpv.birdpack"), body)
+
+    def test_incompatible_choices_are_plan_only(self):
+        entry = asset("dtb-hdmi-on.birdpack", b"synthetic tree")
+        self.files["packs/packs-manifest.json"] = dict(schema=1, release="v1", packs={"dtb-hdmi-on":entry})
+        self.open("#add")
+        self.upload(OLD, "#addon-file")
+        self.option("hdmi").check()
+        expect(self.page.locator("#download")).to_be_disabled()
+        expect(self.page.locator("#status")).to_contain_text("Untested")
+        self.assertNotIn("packs/dtb-hdmi-on.birdpack", self.requests)
+
+    def test_same_selection_produces_a_repeatable_archive(self):
+        self.open("#p=ultra-minimal")
+        first = self.download()
+        with ZipFile(io.BytesIO(first)) as z:
+            self.assertEqual({f.date_time for f in z.infolist()}, {(1980, 1, 1, 0, 0, 0)})
+            plan = json.loads(z.read("BIRD/bird-config.json"))
+        self.page.locator('[data-preset="full"]').click()
+        self.upload(plan)
+        expect(self.page.locator("#plan-status")).to_contain_text("Loaded")
+        self.assertEqual(self.download(), first)
+
+    def test_invalid_manifest_is_plan_only(self):
+        entry = asset("not-mpv.birdpack", b"demo")
+        self.files["packs/packs-manifest.json"] = dict(schema=1, release="v1", packs={"mpv":entry})
+        self.open()
+        expect(self.page.locator("#status")).to_contain_text("Plans only")
+        with ZipFile(io.BytesIO(self.download())) as z:
+            self.assertIsNone(json.loads(z.read("BIRD/bird-config.json"))["release"])
+        self.assertFalse(any(p.endswith(".birdpack") for p in self.requests))
+
+    def test_color_and_shelf_round_trip(self):
+        data = b"synthetic shelf"
+        variant = dict(id="gameboy", label="classic", name="Variant", preview="demo.png",
+                       **asset("demo-gameboy.birdtheme", data))
+        self.files["shelves/index.json"] = dict(schema=1, shelves=[dict(id="demo", name="Demo",
+            licence="fixture only", variants=[variant], preview="demo.png", **asset("demo.birdtheme", data))])
+        self.files["shelves/demo-gameboy.birdtheme"] = data
+        self.open()
+        self.page.locator('input[name=shelf][value="demo"]').check()
+        self.page.locator('input[name=shelf-shape][value="gameboy"]').check()
+        self.page.locator('input[name=bg][value="color"]').check()
+        with ZipFile(io.BytesIO(self.download())) as z:
+            self.assertEqual(z.read("BIRD-DATA/Bird/themes/cart.birdtheme"), data)
+            cfg = json.loads(z.read("BIRD/bird-config.json"))
+            self.assertEqual(cfg["backgroundColor"], "#1f3a5f")
+            self.assertIn(b"color #1f3a5f", z.read("BIRD/bird-theme/theme.tsv"))
+            self.assertEqual(cfg["menu"], "demo-gameboy")
+        self.page.locator('input[name=bg][value="none"]').check()
+        self.page.locator('input[name=shelf][value="list"]').check()
+        self.upload(cfg)
+        expect(self.page.locator('input[name=bg][value="color"]')).to_be_checked()
+        expect(self.page.locator('input[name=shelf-shape][value="gameboy"]')).to_be_checked()
+        self.upload(dict(OLD, menu="gameboy"))
+        expect(self.page.locator("#status")).to_contain_text("cartridge shape")
+        expect(self.page.locator("#download")).to_be_disabled()
+        self.page.locator('input[name=shelf][value="list"]').check()
+        expect(self.page.locator("#download")).to_be_enabled()
+        self.upload(dict(OLD, background="bird-theme"))
+        expect(self.page.locator("#download")).to_be_disabled()
+        self.page.locator('input[name=bg][value="default"]').check()
+        expect(self.page.locator("#download")).to_be_enabled()
+        self.page.locator("#bg-file").set_input_files(ROOT / "firmware/assets/bird-launcher-backdrop.png")
+        expect(self.page.locator('input[name=bg][value="custom"]')).to_be_checked()
+        with ZipFile(io.BytesIO(self.download())) as z:
+            self.assertIsNone(z.testzip())
+            self.assertIn(b"background-kind\tpicture", z.read("BIRD/bird-theme/theme.tsv"))
+            self.assertEqual(len(z.read("BIRD/bird-theme/launcher-base.xrgb")), 852848)
+
+
+if __name__ == "__main__":
+    result = unittest.main(exit=False).result
+    if not result.testsRun and result.skipped:
+        print("SKIP: " + result.skipped[0][1])
+        sys.exit(77)
+    sys.exit(0 if result.wasSuccessful() else 1)

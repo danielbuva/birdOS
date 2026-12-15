@@ -1,10 +1,11 @@
 # birdOS release configurator
 
-The [release page](https://danielbuva.github.io/birdOS/) offers four presets
-and individual options. Without a published pack manifest it exports a
-**plan** with a null release ID. With a manifest it downloads the selected
-packs and their dependencies, verifies them and writes a zip in the browser.
-A bootable fresh-card image and device-side pack activation are still pending.
+The [configurator](../site/index.html) has three independent drafts:
+**New card**, **Add to my card** and **Source plan**. No choice writes
+to a device. A settings file, same-origin checksum or ZIP is **not** a
+signed installer. The [public page](https://danielbuva.github.io/birdOS/)
+can differ from this checkout. See the separate private build and
+[offline update contract](../docs/OFFLINE_UPDATE.md).
 
 The RG34XX-SP panel, controls and boot slot are fixed build inputs. Keep
 per-unit variation out of the picker. The [DRAM cache prototype](../kernel/uboot-fast/README.md)
@@ -35,12 +36,56 @@ must leave user data intact. Label unverified support accurately.
 | `pack-sizes.tsv` | Measured uncompressed sizes; regenerate with `--measure <SYSTEM output-inventory.tsv>` |
 | `pack-downloads.tsv` | Measured pack downloads and additional first-use storage |
 | `build-packs.py` | Builds `*.birdpack` files and `packs-manifest.json` from an unpacked SYSTEM tree |
-| `test_configurator.py` | Host tests (catalog current, every dispatched folder has an option, presets nested and closed under requirements, pack build round trip) |
+| `../site/plans.js` | Boundaries between old card settings and source recipes |
+| `selection-vectors.json` | Shared browser and source-checker acceptance cases |
+| `test_configurator.py` | Catalog, route parity, parser, download and pack build checks |
+| `test_chooser.py` | Offline Chromium interaction, ZIP and browser-to-source checks |
 
-Regenerate after changing options or the dispatcher:
+Regenerate after changing options, the dispatcher or the language recipe:
 
     python3 configurator/build-catalog.py
     python3 configurator/test_configurator.py
+    python3 configurator/test_chooser.py
+
+The last check uses Python Playwright with Chromium. Set
+`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` for a separate headless shell.
+The harness intercepts all requests, uses repository files and synthetic
+pack fixtures, and needs no server. The SquashFS round trip also needs
+`mksquashfs` and `unsquashfs`. Missing browser coverage is a skip, not a pass.
+
+## Source plans
+
+**Save source plan** writes `bird-selection.json`. Open it again in the
+same mode, switch profiles or change features and compare with the
+imported choices. The link reproduces the chosen profile and options.
+Use the file, not the URL, at the private builder boundary:
+
+    tools/system/build.sh check-selection bird-selection.json
+
+The four fields are `schema` (`bird-selection-v1`), `profile`, `options` and
+`languages`. Reject unknown fields, duplicate keys, unsorted or repeated
+choices and incompatible profiles. The browser, builder and update verifier
+must use the same catalog revision. The JSON is an untrusted request.
+It can narrow eligible signed updates, never authorize a payload.
+
+* **Pick systems** (`packs`): sorted supported RetroArch and media IDs.
+  Empty means no optional routes. The 25 routes share providers, including
+  Gambatte and MPV. A shared download does not authorize both routes.
+  No selectable app catalogs here: `languages` must be `"all"`. The estimates
+  use the reference pack table, not source-build measurements.
+* **Native apps**, **Compatibility** and **Extra 32-bit support** map to
+  `native`, `full` and `multilib`. Each has a fixed app set (`options: []`).
+  The latter two need private compatibility inputs. Their historical
+  compressed SYSTEM sizes are not a new measurement or a guarantee.
+  These profiles are composition requests, not aliases for the old signed
+  full SYSTEM. See the [source profiles](../tools/system/README.md#native-applications-without-compatibility-imports).
+* Keep all resources, including extra legacy catalogs, or supply a sorted
+  comma-separated UI language list with `en`. The catalog derives provider
+  coverage and saved-only reader support from
+  [the language recipe](../tools/system/languages.py). The 52 choices
+  control availability in KOReader and PPSSPP, not preferred language,
+  game locale, launcher labels, keyboards, fonts or user content. Re-enable
+  resources by recomposing the read-only system, not by replacing profiles.
 
 ## Options and dependencies
 
@@ -51,7 +96,7 @@ a pack (music and movies both use `mpv`; Game Boy and Game Boy Color both use
 `core-gambatte`), so sizes are counted per pack, once.
 
 Status: `supported` (device-tested in birdOS), `untested` (ships in ROCKNIX but
-birdOS has not tested it; shown with a pill), `planned` (shown, not selectable),
+birdOS has not tested it; planning only), `planned` (shown, not selectable),
 `included` (always on, shown ticked and locked).
 
 USB host (OTG gamepads, drives, USB audio) is a pack of 16 kernel modules
@@ -90,7 +135,10 @@ The next base trim needs an ELF dependency walk. Candidates include
 `usr/lib/compat` (41 MB), RetroArch assets (34 MB), ICU data (31 MB),
 apitrace, glmark2 and GTK. Keep gdb and perf for debugging.
 The page uses an LZ4 ratio of 0.42 only where no published or measured
-download size is available.
+download size is available. A file budget combines the unpacked base,
+selected packs and known first-use expansion. It is neither a measured
+installed image nor a free-space check. Themes, personal files and update
+staging space are separate.
 
 ## Systems added from ROCKNIX's H700 build (2026-12-11)
 
@@ -177,8 +225,10 @@ as well; they aren't packs because birdOS has nothing that would use them.
 * A pack only works with the release it was built for (`release` must match).
 
 `packs-manifest.json` (a release asset) lists every pack's file, bytes and
-SHA-256, and optionally the base image. The page verifies each pack's SHA-256
-before putting it in the zip.
+SHA-256, and optionally the base image. The page checks file names,
+lengths and SHA-256 before putting packs in the ZIP. A same-origin manifest is not an
+independent authentication channel. Only the trusted installer can
+check a signed transition and real card contents.
 
 In two clean cloud roots, the locked Gambatte source (`6924c76ba0`),
 birdOS option generator and Debian AArch64 GCC 14.2 produced the same
@@ -236,7 +286,11 @@ precedence. Local measurements never make a pack available for download.
 
 ## The download
 
-A store-only zip, made in the browser:
+Without a valid manifest, only a plan is available (null release and no
+packs). With one, **Download packs** checks the supported selection and
+prepares files. Untested routes, unavailable packs or a games-only shelf
+paired with media block the pack download. **Save choices** always writes
+a plan, not an inventory. The browser makes a store-only ZIP:
 
     README.txt                      what to do, what's included
     BIRD/bird-config.json           preset, add/remove diff, options, packs
@@ -244,12 +298,20 @@ A store-only zip, made in the browser:
     BIRD-DATA/ROMS/<FOLDER>/        empty folder per system (if picked)
     BIRD-DATA/ROMS/bios/README.txt   BIOS files the picked systems need (if picked)
 
-plus a link to the release's base image. Browsers can't fetch GitHub release
+plus a link to the base image if the manifest names one. Browsers can't fetch GitHub release
 assets cross-origin, so the Pages workflow copies the latest release's packs onto
 the site (Pages caps files at 100 MB and sites at about 1 GB; today's largest
 pack, FBNeo, is 72 MB before compression).
 
-The share link encodes the choice as `#p=<preset>&add=a,b&del=c`.
+The share link encodes options as `#p=<preset>&add=a,b&del=c`, not
+pictures or menu style. For exact choices across preset changes, reopen
+the JSON. New settings retain solid colors and the full shelf variant.
+Old shape-only IDs need an explicit menu choice. Pictures remain separate:
+keep the ZIP and reselect the image or choose another background.
+ZIP dates use 1980-01-01 instead of the computer clock. A repeated
+Ultra minimal export after reopening its JSON matched byte-for-byte
+in the same browser. Different inputs, page links or image encoders
+can still change the archive.
 
 ## Menu background (theme schema 1)
 
@@ -295,7 +357,7 @@ Themes: the visible regions are no longer hard-coded. Each theme in
 regions, the launcher's copy table and the page's packing from it (see
 `themes/README.md`). `theme.tsv` names the theme the picture was packed for.
 
-## Add-ons: adding what you skipped
+## Add-ons and removals
 
 Open the card's `BIRD/bird-config.json` under **Add to my card**. Existing
 options are locked. Selecting a new option includes its dependencies
@@ -307,7 +369,36 @@ with a missing or different release ID before fetching any packs. A plan
 cannot serve as proof of installed packs. Keep the original config until
 a matching release and its installation instructions are available.
 
-## Device contract (not implemented yet)
+**Edit as a plan** or open the file in **New card** to remove choices.
+The page checks the complete saved option set, its dependency closure,
+the pack list and display-tree choice before replacing the draft. Old
+add/remove hints do not override the saved options. Unknown formats and
+mismatched lists fail without changing the draft. Compare added and omitted
+packs, then restore or save. No user files are deleted. Actual removal or
+reinstallation needs a new compatible set and the
+[verified update path](../docs/COMPONENTS.md).
+
+## Browser measurements
+
+On cloud Chromium 156, five alternating page pairs against `027e9ec`,
+20 warmups then 100 Wi-Fi checkbox clicks per page: synchronous median
+1.8 → 0.5 ms, p95 2.8 → 0.7 ms. Reusing controls preserves focus and
+avoids replacing each row. Median JS heap after collection rose from
+2.124 to 2.182 MB. This excludes paint, network and device timing.
+
+For three alternating pairs of six synthetic 4 MB packs, sampling JS heap
+after each response and at object-URL creation gave a median sampled high
+of 26.35 → 6.52 MB. Checksum and ZIP CRC now run on the same response
+before moving the bytes into an immutable Blob and releasing its buffer
+where supported. Blob storage still exists outside JS; this is not total
+browser memory. All archives passed CRC readback. Failed downloads
+produce no partial ZIP; retry refetches the selected files.
+
+## Original device contract (partial implementation)
+
+The [split experiment](../docs/COMPONENTS.md#local-split-experiment)
+implements the core and MPV subset. The full contract below is not a claim
+that all listed providers or public card workflows are available.
 
 Latency first: a pack must cost nothing at boot whether present or absent.
 
@@ -334,14 +425,14 @@ Latency first: a pack must cost nothing at boot whether present or absent.
 
 ## Still needed before a real release
 
-* **Fresh-card image builder.** Deploys only target the existing 512 GB card
-  layout today. The updated Tier 1 pack build produced 262,668,288 bytes of LZ4
+* **Public fresh-card image.** Private layout fixtures are distinct from a
+  supported distribution. The updated Tier 1 pack build produced 262,668,288 bytes of LZ4
   squashfs packs before KOReader. A fresh Full image needs room for those
   packs plus the boot files and staging space. The installed 128 MiB BIRD
   partition cannot hold them. The fresh image also needs a SYSTEM with the
   optional payloads moved into packs.
-* **Device side of the contract above** (run-content.sh lazy mount, missing-pack
-  message), device-tested for game-load latency with and without packs.
+* **Complete device contract** beyond the private split experiment. Validate
+  missing-pack messages and game-load latency with and without packs.
 * **Kernel**: done in the trim profile (Wi-Fi and Bluetooth modules, firmware
   out of the Image, loop/squashfs/LZ4 built in). The image builder must keep
   those modules and firmware out of the base SYSTEM.
@@ -365,4 +456,5 @@ The page links to GitHub issue forms in `.github/ISSUE_TEMPLATE/` (theme
 request, feature, problem, general feedback). Links prefill the `config` field
 with the page's share link and `release` with the latest release tag (GitHub
 issue forms prefill a field from a query parameter named after its `id`).
-Filing one needs a GitHub account.
+Imported settings, add-on cards and source plans omit the configuration
+from feedback links. Filing an issue needs a GitHub account.
