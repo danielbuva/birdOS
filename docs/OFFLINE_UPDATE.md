@@ -318,6 +318,57 @@ two loopback HTTPS metadata requests versus zero offline. The unpacked
 8,395,608 bytes were identical. Shared-host medians of 151 and 175 ms
 (ranges 81–279 and 88–237) do not establish a latency difference.
 
+### Before copying a signed channel
+
+Use `kernel/rocknix/provision/retention.py` on a **frozen local directory**.
+It never signs, uploads, activates, or deletes old files. The inputs are a
+flat, already signed TUF repository, a separately pinned root and OS public
+key, and an independently maintained list of promises to existing owners.
+A release listing cannot define that list: a missing archive could otherwise
+erase its own obligation. Use one reviewed installed loader per channel and
+the same `--loader SHA256` on both commands if not the control loader.
+
+```sh
+tool=kernel/rocknix/provision/retention.py
+# Optional --selection applies only to an approved, configured split build.
+python3 "$tool" entry RECEIPT PUBLIC REPAIR.zip --selection PLAN.json >row.json
+python3 "$tool" review APPROVED.json PUBLIC ROOT CACHE STAGED \
+  --previous LAST_APPROVED.json --export NEW_MIRROR
+```
+
+Pass the actual immutable ZIP path to `entry`. It checks the signed receipt
+and reopens the whole archive. Preserve each approved row without editing it.
+Alongside the ledger, keep `<transition>/update.json` and `update.sig` for
+each supported row. The ledger is canonical JSON (use `offline.encode`):
+`{"schema":"bird-repair-retention-v1","supported":[...],"withdrawn":[]}`.
+Both arrays are sorted by transition digest and contain no duplicates.
+For a deliberate withdrawal, replace the supported row with
+`{"transition":"<digest>","reason":"<reviewed reason>"}` in `withdrawn`.
+Keep earlier withdrawal decisions. Remove that repair name from the next
+signed targets. Ending support does not revoke previously signed bytes.
+
+Use a private persistent POSIX cache, independent of source, receipts
+and output. Enroll a nonempty initial list without `--previous`; keep
+each approved ledger independently. Two separately replaced local support
+records protect against losing one file. If either is missing, or the first
+review stopped after TUF refresh, supply the **latest independently verified**
+approval. Every surviving copy still constrains the next review. Neither
+copy protects against losing the whole cache or restoring a stale backup.
+Signed metadata history alone cannot reconstruct support. Never clear
+history to make a review pass.
+
+A fresh verifier and the historical verifier must agree. The check covers
+current signed targets, retained ZIP bytes and each complete signed repair,
+including exact receipt signature and requested selection. Legacy discovery
+alone is insufficient. Only flat birdOS update ZIPs are accepted. Optional
+export copies the current metadata, root chain and all advertised archives
+to a new directory, verifies the copy independently, then makes it visible.
+Old debris stays out of the copy. Keep the source until that copy passes.
+Budget room for the copy and one unpacked bundle at a time.
+This does not measure a physical loader or authorize restoring a different
+card. The receiving operator still checks the installed loader, layout,
+variant and accepted transition using the independent receipt.
+
 ## Before enabling public delivery
 
 **On-demand handoff, not an installed OTA service.** The maintenance client
