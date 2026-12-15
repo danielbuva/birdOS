@@ -45,7 +45,10 @@ never reinstall the [fresh STORAGE seed](STORAGE.md) over a profile.
 On legacy Stage 6 media, stop other writers. Retry the interrupted
 `prepare` or `commit` in [the host migration](../firmware/migrate-bird-namespace.py).
 Changed favorites, recents, BIOS or sealed copies require reconciliation.
-Preserve both trees and do not deploy on a mismatch.
+Preserve both trees and do not deploy on a mismatch. If status shows
+`rolling-back-…`, retry `rollback` with the current host tool. It checks the
+named archive and remaining files against one sealed inventory. An older
+split without an intent requires manual reconciliation, not a guessed archive.
 
 Run `./run-host-tests.sh data-preservation relocate canonical-namespace`. The layout A
 test uses disposable signed transitions and synthetic provider triples.

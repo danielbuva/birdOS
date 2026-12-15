@@ -73,11 +73,22 @@ def publish(source, target):
     replace(source, target)
     if (cut == "after-marker" and target == marker) or (cut == "after-seal" and target == control / "inventory.tsv"):
         os._exit(73)
+    if cut == "after-intent" and target == control / "state.tsv":
+        os._exit(73)
+    if target.parent.parent == control / "rollback":
+        if cut == "after-Bird" and target.name == "Bird":
+            os._exit(73)
+        if cut == "archive-edit" and target.name == "bios":
+            (target / "late.txt").write_bytes(b"new owner file")
     if cut == "late-source" and target == marker.parent:
         (pathlib.Path(data) / ".config/bird/favorites.txt").write_bytes(b"late")
 
 pathlib.Path.rmdir, os.replace, os.scandir = remove, publish, scan
-action = {"before-archive": "rollback", "before-seal": "prepare", "after-seal": "prepare"}.get(cut, "commit")
+action = "commit"
+if cut in ("before-archive", "after-intent", "after-Bird", "archive-edit"):
+    action = "rollback"
+elif cut in ("before-seal", "after-seal"):
+    action = "prepare"
 sys.argv = [script, action, "--bird", bird, "--data", data, "--device-info", fixture]
 try:
     runpy.run_path(script, run_name="__main__")
@@ -86,7 +97,8 @@ except PermissionError as error:
         raise
     os._exit(73)
 except SystemExit as error:
-    if cut != "late-source" or "legacy persistence or BIOS changed" not in str(error):
+    failures = {"late-source": "legacy persistence or BIOS changed", "archive-edit": "rollback data changed"}
+    if cut not in failures or failures[cut] not in str(error):
         raise
     os._exit(73)
 PY
@@ -209,5 +221,63 @@ interrupt before-archive
 run commit | grep -q 'already committed'
 cmp "$FAVORITES" "$DATA/Bird/state/favorites.txt"
 cmp "$DATA/MUOS/bios/a.bin" "$DATA/ROMS/bios/a.bin"
+
+# One identified rollback, interrupted twice. A newer-looking directory
+# must never be selected, and an old split without intent cannot be inferred.
+mv "$DATA" "$TMP/prior-rollback"
+cp -R "$TMP/original" "$DATA"
+run prepare >/dev/null
+run commit >/dev/null
+printf 'mine' >"$DATA/Bird/state/favorites.txt"
+printf 'custom' >"$DATA/ROMS/bios/owner.bin"
+DECOY=$CONTROL/rollback/9999999999999999999
+mkdir -p "$DECOY"
+printf 'keep' >"$DECOY/notes"
+interrupt after-intent
+run status | grep -q $'^state\trolling-back-'
+STATE=$CONTROL/state.tsv
+ARCHIVE=$CONTROL/rollback/$(awk -F- '/^state/ { print $3 }' "$STATE")
+cp "$STATE" "$TMP/intent"
+printf 'revision\tbird-canonical-namespace-v1\nstate\trolling-back-../other\n' >"$STATE"
+reject rollback 'invalid namespace transaction state'
+cp "$TMP/intent" "$STATE"
+cp "$ARCHIVE/inventory.tsv" "$TMP/archive-seal"
+printf 'changed' >>"$ARCHIVE/inventory.tsv"
+reject rollback 'inventory disagrees with transaction'
+mv "$TMP/archive-seal" "$ARCHIVE/inventory.tsv"
+[ -e "$MARKER" ]
+interrupt after-Bird
+[ ! -e "$DATA/Bird" ]
+[ "$(cat "$ARCHIVE/Bird/state/favorites.txt")" = mine ]
+[ "$(cat "$DATA/ROMS/bios/owner.bin")" = custom ]
+cp "$ARCHIVE/Bird/namespace-v1.tsv" "$STATE"
+reject rollback 'committed marker disagrees'
+mv "$TMP/intent" "$STATE"
+mkdir "$DATA/Bird"
+reject rollback 'ambiguous or missing rollback tree'
+rmdir "$DATA/Bird"
+printf 'edit' >"$DATA/ROMS/bios/owner.bin"
+reject rollback 'rollback data changed'
+printf 'custom' >"$DATA/ROMS/bios/owner.bin"
+printf 'edit' >"$ARCHIVE/Bird/state/favorites.txt"
+reject rollback 'rollback data changed'
+printf 'mine' >"$ARCHIVE/Bird/state/favorites.txt"
+interrupt archive-edit
+[ ! -e "$DATA/ROMS/bios" ]
+[ "$(cat "$ARCHIVE/bios/late.txt")" = 'new owner file' ]
+reject prepare 'rollback in progress'
+reject commit 'rollback in progress'
+reject rollback 'rollback data changed'
+mv "$ARCHIVE/bios/late.txt" "$TMP/owner-reconciled"
+run rollback | grep -q 'legacy fallback is unchanged'
+run status | grep -Fxq $'state\trolled-back'
+reject rollback 'not committed'
+[ "$(cat "$ARCHIVE/Bird/state/favorites.txt")" = mine ]
+[ "$(cat "$ARCHIVE/bios/owner.bin")" = custom ]
+[ "$(cat "$DECOY/notes")" = keep ]
+[ "$(cat "$FAVORITES")" = fav ]
+cmp "$DATA/MUOS/bios/a.bin" "$ARCHIVE/bios/a.bin"
+set -- "$CONTROL"/rollback/*
+[ "$#" -eq 2 ]
 
 printf '%s\n' 'canonical namespace tests passed'

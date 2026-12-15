@@ -8,6 +8,7 @@ import fcntl
 import hashlib
 import os
 import pathlib
+import re
 import stat
 import subprocess
 import time
@@ -16,6 +17,7 @@ from collections.abc import Iterator
 
 REVISION = "bird-canonical-namespace-v1"
 COMMITTED = [f"revision\t{REVISION}", "state\tcommitted"]
+ROLLBACK_STATE = re.compile(r"rolling-back-([1-9][0-9]{0,18})-([0-9a-f]{64})")
 STATE_FILES = ("favorites.txt", "recent.txt")
 FRESH_DIRS = ("apps", "boot-state", "home", "log", "migrations", "recovery", "state")
 
@@ -280,8 +282,10 @@ class Migration:
         raw = read_record(self.state_path)
         if raw is None:
             return "none"
-        for value in ("prepared", "committed", "rolled-back"):
-            if raw == record_bytes([f"revision\t{REVISION}", f"state\t{value}"]):
+        prefix = f"revision\t{REVISION}\nstate\t".encode("ascii")
+        if raw.startswith(prefix) and raw.endswith(b"\n") and raw.isascii():
+            value = raw[len(prefix):-1].decode("ascii")
+            if value in ("prepared", "committed", "rolled-back") or ROLLBACK_STATE.fullmatch(value):
                 return value
         fail("invalid namespace transaction state")
 
@@ -344,6 +348,8 @@ class Migration:
     def prepare_payload(self) -> None:
         self.validate_roots()
         state = self.state()
+        if ROLLBACK_STATE.fullmatch(state):
+            fail("rollback in progress; retry rollback")
         if state == "committed":
             self.verify_committed()
             print("Canonical namespace is already committed.")
@@ -398,6 +404,8 @@ class Migration:
     def commit(self) -> None:
         self.validate_roots()
         state = self.state()
+        if ROLLBACK_STATE.fullmatch(state):
+            fail("rollback in progress; retry rollback")
         if state == "committed":
             self.verify_committed()
             fsync_dir(self.control)
@@ -429,27 +437,75 @@ class Migration:
         self.set_state("committed")
         print("Canonical namespace committed; legacy fallback data retained.")
 
+    def verify_rollback(self, archive: pathlib.Path, digest: str) -> set[str]:
+        # No lookup by newest timestamp. There must be exactly one copy of
+        # each tree, in a layout reachable by the ordered renames below.
+        reject_link(archive, "rollback transaction")
+        moved = {path.name for path in archive.iterdir()} - {"inventory.tsv"}
+        if self.prepare.exists() or moved not in (set(), {"Bird"}, {"Bird", "bios"}):
+            fail("unexpected rollback archive layout")
+        if ("Bird" in moved) == self.canonical_bird.exists() or ("bios" in moved) == self.canonical_bios.exists():
+            fail("ambiguous or missing rollback tree")
+        bird = archive / "Bird" if "Bird" in moved else self.canonical_bird
+        bios = archive / "bios" if "bios" in moved else self.canonical_bios
+        reject_link(bird, "rollback Bird tree")
+        reject_link(bios, "rollback BIOS tree")
+        if read_record(bird / self.marker.name) != record_bytes(COMMITTED):
+            fail("invalid rollback namespace marker")
+        seal = read_record(archive / "inventory.tsv")
+        if seal is None or hashlib.sha256(seal).hexdigest() != digest:
+            fail("rollback inventory disagrees with transaction")
+        if seal != record_bytes([f"revision\t{REVISION}", *payload_inventory(bird, bios)]):
+            fail("rollback data changed; preserve both trees and reconcile")
+        return moved
+
     def rollback(self) -> None:
         self.validate_roots()
-        if self.state() != "committed":
+        state = self.state()
+        parent = self.control / "rollback"
+        reject_link(parent, "rollback archive", missing_ok=True)
+        if state == "committed":
+            # Old interrupted transactions have no intent. Never infer one
+            # from leftover archives when either active tree is missing.
+            self.verify_committed()
+            timestamp = int(time.time())
+            if not 0 < timestamp < 10**19:
+                fail("invalid rollback timestamp")
+            archive = parent / str(timestamp)
+            if archive.exists() or archive.is_symlink():
+                fail("rollback timestamp occupied; retry after the clock advances")
+            seal = [f"revision\t{REVISION}", *payload_inventory(self.canonical_bird, self.canonical_bios)]
+            archive.mkdir(parents=True)
+            write_record(archive / "inventory.tsv", seal)
+            fsync_dir(parent)
+            digest = hashlib.sha256(record_bytes(seal)).hexdigest()
+            if self.state() != state:
+                fail("namespace state changed during rollback preparation")
+            state = f"rolling-back-{archive.name}-{digest}"
+            self.set_state(state)
+
+        intent = ROLLBACK_STATE.fullmatch(state)
+        if not intent:
             fail("canonical namespace is not committed")
-        self.verify_committed()
-        rollback = self.control / "rollback" / str(int(time.time()))
-        reject_link(rollback.parent, "rollback archive", missing_ok=True)
-        # Refuse unarchivable content or a failed inventory write before
-        # displacing either live tree, including post-activation user edits.
-        payload = payload_inventory(self.canonical_bird, self.canonical_bios)
-        rollback.mkdir(parents=True)
-        write_record(rollback / "inventory.tsv", [f"revision\t{REVISION}", *payload])
-        fsync_dir(rollback.parent)
-        fsync_dir(self.control)
-        os.replace(self.canonical_bird, rollback / "Bird")
-        os.replace(self.canonical_bios, rollback / "bios")
-        fsync_dir(rollback)
-        fsync_dir(self.data)
-        fsync_dir(self.canonical_bios.parent)
+        stamp, digest = intent.groups()
+        archive = parent / stamp
+        moved = self.verify_rollback(archive, digest)
+        fsync_dir(self.control)  # also retry an interrupted intent flush
+        for name, source in (("Bird", self.canonical_bird), ("bios", self.canonical_bios)):
+            if name not in moved:
+                if self.state() != state:
+                    fail("rollback intent changed")
+                if os.path.lexists(archive / name):
+                    fail("rollback destination appeared during the transaction")
+                os.replace(source, archive / name)
+            fsync_dir(archive)
+            fsync_dir(source.parent)
+        if self.verify_rollback(archive, digest) != {"Bird", "bios"}:
+            fail("rollback archive incomplete")
+        if self.state() != state:
+            fail("rollback intent changed")
         self.set_state("rolled-back")
-        print(f"Canonical trees retained at {rollback}; legacy fallback is unchanged.")
+        print(f"Canonical trees retained at {archive}; legacy fallback is unchanged.")
 
     def status(self) -> None:
         self.validate_roots()
