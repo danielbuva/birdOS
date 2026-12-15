@@ -16,9 +16,6 @@ elif [[ $1 == system-native || $1 == system-full || $1 == system-multilib ]]; th
         (cd /work/providers && sha256sum -c --quiet manifest.sha256)
     fi
     (cd /work/reader/root/usr/lib/koreader && sha256sum -c --quiet /work/reader/manifest.sha256)
-elif [[ -e /work/root/extensions.sha256 ]]; then
-    echo "Build the base image before adding optional libraries" >&2
-    exit 1
 fi
 PYTHONPATH=/recipe python3 -B -c 'import languages, sys; languages.selection(sys.argv[1])' "${BIRD_LANGUAGES:-all}"
 dest=/work/$profile

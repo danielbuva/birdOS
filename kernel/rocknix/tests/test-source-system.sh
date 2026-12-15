@@ -632,6 +632,35 @@ done
 for profile in console console-full; do
     if bash "$dir/console.sh" "$BIRD_SOURCE_DIR" "$profile"; then exit 1; else test "$?" = 2; fi
 done
+(
+    mkdir -p "$BIRD_SOURCE_DIR/sdk/usr/lib" "$BIRD_SOURCE_DIR/sdk/usr/bin"
+    sed -n '/^select_provider_libs() {/,/^}/p' "$dir/console.sh" >"$BIRD_SOURCE_DIR/sdk/select"
+    cd "$BIRD_SOURCE_DIR/sdk"
+    . ./select
+    touch usr/lib/{libvpx.so.12,libSDL2_mixer-2.0.so.0.600.3,libSDL2_ttf.so,libvorbisenc.so,libogg.so.0,liboggextra.so}
+    ln -s libSDL2_mixer-2.0.so.0.600.3 usr/lib/libSDL2_mixer.so
+    for p in console-full console-multilib; do
+        select_provider_libs "$p"
+        test -f usr/lib/libSDL2_mixer.so && test -f usr/lib/libvorbisenc.so
+    done
+    select_provider_libs console-native
+    test ! -L usr/lib/libSDL2_mixer.so
+    test ! -e usr/lib/libSDL2_mixer-2.0.so.0.600.3
+    test ! -e usr/lib/libvorbisenc.so
+    test -f usr/lib/libvpx.so.12
+    test -f usr/lib/libogg.so.0
+    test -f usr/lib/libSDL2_ttf.so
+    printf 'ELF\000libvpx.so.12\000more' >usr/bin/consumer
+    if select_provider_libs console-packs >/dev/null 2>&1; then exit 1; fi
+    rm usr/bin/consumer
+    for p in console console-packs; do
+        select_provider_libs "$p"
+        test ! -e usr/lib/libvpx.so.12
+        test ! -e usr/lib/libogg.so.0
+        test ! -e usr/lib/libSDL2_ttf.so
+        test -f usr/lib/liboggextra.so
+    done
+)
 test ! -e "$BIRD_SOURCE_DIR/storage"
 # A failed seed must not mark the profile configured or replace existing files.
 sed -e "s|/storage|$BIRD_SOURCE_DIR/storage|g" -e "s|/usr/config|$BIRD_SOURCE_DIR/defaults|g" \

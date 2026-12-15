@@ -638,8 +638,52 @@ tools/system/build.sh select-packs empty
 tools/system/build.sh select-packs again sys-gb music
 ```
 
-Use the same optional SDK extensions for matched size comparisons. Before
-SquashFS compression, the source staging tree supplies all 35 core pairs
+Build the base clients and cores with the base SDK. Adding provider
+headers can affect feature detection. The subsequent **image** order
+is independent. Buildroot keeps optional packages installed in its
+target, so the fakeroot hook now chooses which runtime libraries go
+with each provider set. The base and packs roots need none of the
+seven extra packages. Native keeps SDL2_ttf for PPSSPP and the Ogg,
+Vorbis decoder and VPX libraries for OpenBOR. Full and multilib keep
+every extension for ports, including dynamic lookup. Check literal
+library references before splitting the packs. Revisit the choices on
+provider changes, especially runtime construction of library names.
+
+With the 1848cf0 frontends, reassembling base after all extensions
+matched the 9210 unchanged regular files from the early build. Only
+the reviewed frontend, charger drop-in and suspend variant differed.
+Packs fell from 120885248 to 119685120 bytes. Native fell from
+224989184 to 224722944. All 36 pack files, pack manifest and writable
+seeds stayed byte-identical. Both guest profiles passed with defaults
+and overrides. This is storage and construction evidence only.
+
+### Source provider contract
+
+Runtime producers own the fixed board policy, built-in providers,
+their ABI and their immutable resources. Configurator, distribution
+and update work consumes these outputs. Keep these interfaces compatible
+and coordinate schema or ownership changes here before changing a reader.
+
+* The private profiles emit SYSTEM, a **blank** STORAGE seed and
+  `manifest.sha256` for regular files. Keep the seed separate from
+  existing data. The file inventory alone does not authenticate an
+  update or describe symlinks. The private fixture IDs and keys have
+  no standing in a deployed release.
+* Core and media selections use the existing `components.resolve`
+  option IDs, `split.providers` ownership and `build_pack` payload
+  writer. Keep `packs-manifest.json` schema 1 and release binding.
+  A core's ELF and info belong together. Listen and Watch share MPV
+  bytes but have separate launch permission. Materialize routes only
+  for selected options and verify hashes before mounting.
+* UI resources currently compose through `BIRD_LANGUAGES` and the
+  tags in `languages.CATALOGS`. Preserve English fallback, independent
+  user preferences, fonts and content language. Full compatibility
+  includes proprietary inputs. Keep this a distinct choice from native.
+* Linux consumes the board DTB and a matching kernel and module set.
+  Coordinate size, load address, DTB or storage handoff changes with
+  the pre-Linux owner. HDMI selection still needs the matching DTB.
+
+Before SquashFS compression, the source staging tree supplies all 35 core pairs
 and MPV directly to the configurator's LZ4 writer. Read back each payload
 before replacing its leaves with the existing on-demand links. See
 /work/console-packs for the base SYSTEM, STORAGE and private packs.

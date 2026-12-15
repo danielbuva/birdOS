@@ -282,9 +282,7 @@ for file in usr/bin/{aplay,xmlstarlet,jq} usr/sbin/udhcpd; do
     test -x "$file" || { echo "Missing console helper $file" >&2; exit 1; }
 done
 test "$(readlink usr/bin/sh)" = bash
-if [[ $2 == console-packs ]]; then
-    PATH="$host:$PATH" python3 -B /project/tools/system/packs.py
-elif [[ $2 != console ]]; then
+if [[ $2 != console && $2 != console-packs ]]; then
     if [[ $2 = console-native ]]; then
         cp -a --no-preserve=ownership /work/native-apps/root/. .
     else
@@ -313,6 +311,37 @@ elif [[ $2 != console ]]; then
     ln -s /usr/config/ppsspp/assets/lang usr/share/ppsspp-defaults/assets/lang
     sed -i 's|^SOURCE_DIR="/usr/config/ppsspp"$|SOURCE_DIR="/usr/share/ppsspp-defaults"|' usr/bin/start_ppsspp.sh
     grep -Fxq 'SOURCE_DIR="/usr/share/ppsspp-defaults"' usr/bin/start_ppsspp.sh
+fi
+
+# Buildroot installs optional SDL and codec libraries into the shared
+# target. Project just the selected providers onto this fakeroot copy.
+# Full port environments need all the extension ABIs, including dlopen.
+select_provider_libs() {
+    local stem removed=
+    local omit=(SDL2_image SDL2_mixer SDL2_net vorbisenc)
+    case $1 in
+        console-full|console-multilib) return 0 ;;
+        console-native) ;; # PPSSPP uses SDL_ttf. OpenBOR uses Ogg, Vorbis and VPX.
+        console|console-packs) omit+=(SDL2_ttf ogg vorbis vorbisfile vpx) ;;
+        *) return 1 ;;
+    esac
+    for stem in "${omit[@]}"; do
+        rm -f "usr/lib/lib$stem.so" "usr/lib/lib$stem.so."* \
+            "usr/lib/lib$stem-2.0.so" "usr/lib/lib$stem-2.0.so."*
+        removed+=${removed:+|}$stem
+    done
+    # Check before packing, including literal dlopen names in scripts.
+    # Keep grep errors distinct from a clean scan.
+    if LC_ALL=C grep -ralE "lib($removed)(-2[.]0)?[.]so([.]|[^[:alnum:]_]|$)" usr; then
+        echo "A selected provider still references an excluded extension ABI" >&2
+        return 1
+    else
+        [[ $? = 1 ]]
+    fi
+}
+select_provider_libs "$2"
+if [[ $2 == console-packs ]]; then
+    PATH="$host:$PATH" python3 -B /project/tools/system/packs.py
 fi
 if [[ $2 == console-multilib ]]; then
     cp -a --no-preserve=ownership /armhf/compat/root/. .
