@@ -149,8 +149,12 @@ and rail parts stay unaccepted until the gate above passes.
   cause is open.
 * Two candidate boots read the card about 3× slower. Card setup took its
   normal time and the delay came in bursts (246 ms for the first 10 KB,
-  while a later file could be at full speed), which looks like the card
-  stalling. No control boot has shown it yet, so it is not closed.
+  while a later file could be at full speed). A third slow boot, with
+  reads of both kinds, stalled the same way with DMA (1,258 ms worst) and
+  without it (1,158 ms worst) and returned correct data, so DMA is not the
+  cause there. No control boot has shown it yet, so it is not closed.
+* In-loader soak on 4 boots: 20 DMA rereads, 20 rereads without DMA and
+  96 RAM round trips of the kernel, no wrong CRC.
 
 None of this changes the files on BIRD, the selector or the memory map,
 except that early setup puts temporary page tables at 0x48000000. They
