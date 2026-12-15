@@ -257,11 +257,14 @@ for name in bird-first-frame-ready bird-storage-anchor-ready application-contrac
 	fi
 done
 printf '\nLive battery\n'
-for field in axp20x-usb/online axp20x-usb/input_current_limit battery/capacity \
-		battery/status battery/voltage_now battery/current_now; do
+for field in axp20x-usb/online axp20x-usb/present axp20x-usb/health \
+		axp20x-usb/voltage_now axp20x-usb/input_current_limit axp20x-usb/usb_type \
+		battery/present battery/health battery/capacity battery/status \
+		battery/voltage_now battery/current_now battery/constant_charge_current_max; do
 	value=$(cat "/sys/class/power_supply/$field" 2>/dev/null) || value=unavailable
 	printf '%s=%s\n' "$field" "$value"
 done
+printf 'battery/current_now_calibration=unknown\n'
 service=$(systemctl is-active bird-charge-limit.service 2>/dev/null) || :
 ready=no
 [ ! -f /run/bird-battery-policy/ready ] || ready=yes

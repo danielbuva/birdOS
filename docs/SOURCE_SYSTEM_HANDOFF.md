@@ -34,8 +34,9 @@ logged a missing /tmp/.process-kill-data when reading the optional
 freeze list. The final state checks passed. Also C read 16 Dec 16:47 UTC
 when the Mac read 14 Dec 23:32 UTC. Use monotonic measurements. Check
 time trust before testing expiry or chronology. The device clock was
-left untouched. The last check showed 46% and charging, below the
-lab's >50% requirement for an interactive wake. Keep the device asleep.
+left untouched. The prior 46% reading with a charging label was part of
+a falling trend. Check [live power](../DEV_WORKFLOW.md#screen-off-charging)
+before interactive work. The supervised minimum on stable USB is 20%.
 The same boot yielded about 2056 ms usable, 2513 storage and 7080 apps
 on both bird-bench reads. Calibration moved by 0.54 ms. This is one
 reference boot. No new SYSTEM ran as the installed OS.

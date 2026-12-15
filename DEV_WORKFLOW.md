@@ -220,6 +220,21 @@ runs before any release file is used and needs a working kernel and
 
 ### Screen-off charging
 
+Ordinary supervised SSH and interactive tests may proceed at **20% or
+above** with stable external power. Verify the enrolled device and card,
+USB online and present, healthy supplies, plausible live voltages, normal
+temperatures and the active 70% development policy before wake. Repeat
+the check and monitor the trend during work. Reclose after the test and
+verify the protected timer, blank panel, CPU0 and input grabs. Stop work
+on lost power or declining safety margin. Keep stricter requirements for
+firmware, writes, recovery and interruption-sensitive operations. The
+lab threshold does not change the settings range or hardware protections.
+
+On this kernel the battery current ADC has an unknown offset. Keep the raw
+reading for diagnostics only. Compare capacity and voltage across time in
+the same power state. A `Charging` label can accompany falling capacity.
+In particular, inspect the USB input limit after a reboot or limiter restart.
+
 The opt-in screen-off mode reuses the RG34XX-SP Power button and lid controls.
 With the charge limiter running on the handheld, install the device-local suspend
 policy and reboot once.

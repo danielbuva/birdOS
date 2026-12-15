@@ -302,6 +302,11 @@ POLICY=$STORAGE/bird-data/Bird/state/battery-policy
 mkdir -p "$SUPPLIES/battery" "$SUPPLIES/axp20x-usb" "$RUN/bird-battery-policy" "${POLICY%/*}"
 touch "$RUN/bird-battery-policy/ready"
 printf '1\n' >"$SUPPLIES/axp20x-usb/online"
+printf '1\n' >"$SUPPLIES/axp20x-usb/present"
+printf 'Good\n' >"$SUPPLIES/axp20x-usb/health"
+printf '5100000\n' >"$SUPPLIES/axp20x-usb/voltage_now"
+printf 'Good\n' >"$SUPPLIES/battery/health"
+printf '1024000\n' >"$SUPPLIES/battery/constant_charge_current_max"
 printf '100000\n' >"$SUPPLIES/axp20x-usb/input_current_limit"
 printf '100\n' >"$SUPPLIES/battery/capacity"
 printf 'Not charging\n' >"$SUPPLIES/battery/status"
@@ -316,6 +321,9 @@ sh "$TMP/snapshot.sh" >"$OUT"
 for entry in 'boot_id=boot-fixture' 'uptime_seconds=12.34' 'release=dev-current' \
 	'axp20x-usb/online=1' 'battery/status=Not charging' 'battery/capacity=100' \
 	'axp20x-usb/input_current_limit=100000' \
+	'axp20x-usb/voltage_now=5100000' 'axp20x-usb/present=1' 'axp20x-usb/health=Good' \
+	'battery/health=Good' 'battery/current_now_calibration=unknown' \
+	'battery/constant_charge_current_max=1024000' \
 	'battery/current_now=unavailable' 'limiter=active ready=yes' 'saved_limit=70 passthrough=0' \
 	'bird-first-frame-ready=present' 'bird-storage-anchor-ready=present' \
 	'application-contract-ready=absent' 'fixture.service' '/bird/live/fix.sh /flash/bird/fix.sh' \

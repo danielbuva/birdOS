@@ -131,6 +131,11 @@ execution. See the project-wide policy in `ROADMAP.md`.
   paths) stay fixed.
 - Verify every change on the device with before and after timings
   (`bird-bench.py`). Don't trust or claim untested results.
+- For supervised SSH work and ordinary interactive trials on stable
+  external power use a 20% minimum. Check live voltage, health, heat,
+  the 70% development cap and the battery trend. Stop on lost margin.
+  Keep operation-specific safety margins for writes and recovery.
+  See [screen-off charging](DEV_WORKFLOW.md#screen-off-charging).
 
 ## Commands
 
