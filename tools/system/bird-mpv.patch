@@ -46,3 +46,19 @@
 @@ -5411 +5411 @@
 -    if (write_watch_later || mpctx->opts->position_save_on_quit)
 +    if (write_watch_later || (mpctx->opts->position_save_on_quit && !mpctx->opts->bird_positions))
+@@ -5662 +5662 @@
+-        if (mpctx->opts->position_save_on_quit) // requested in issue #1148
++        if (mpctx->opts->position_save_on_quit && !mpctx->opts->bird_positions)
+--- a/player/main.c
++++ b/player/main.c
+@@ -364 +364,9 @@
+-    m_config_backup_watch_later_opts(mpctx->mconfig);
++    if (opts->bird_positions) {
++        // No option deltas are saved. Resolve the default once, leaving user
++        // config, command-line, per-file and subsequent live changes intact.
++        if (m_config_set_option_cli(mpctx->mconfig, bstr0("save-position-on-quit"),
++                                    bstr0("yes"), M_SETOPT_NO_OVERWRITE) < 0)
++            return -1;
++    } else {
++        m_config_backup_watch_later_opts(mpctx->mconfig);
++    }

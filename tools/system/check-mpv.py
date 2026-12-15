@@ -37,6 +37,8 @@ def play(folder, track, expected, action):
                 while True:
                     reply = json.loads(stream.readline())
                     if reply.get("request_id") == 1:
+                        if args[0] != "get_property":
+                            assert reply["error"] == "success", (args, reply)
                         return reply.get("data")
 
             def prop(name):
@@ -53,8 +55,20 @@ def play(folder, track, expected, action):
             at(expected)
             assert prop("audio-codec-name") == "pcm_s16le" and prop("volume") == 73
             assert prop("pause") and not prop("mute")
+            assert prop("save-position-on-quit") is (action not in ("opt-out", "manual"))
             command("seek", 18.25, "absolute+exact")
             at(18.25)
+            if action == "replace":
+                command("loadfile", str(track.with_name("Next.wav")), "replace")
+                at(0)
+                assert prop("filename") == "Next.wav" and prop("audio-codec-name") == "pcm_s16le"
+            elif action == "disable":
+                command("set_property", "save-position-on-quit", False)
+                assert prop("save-position-on-quit") is False
+            elif action == "manual":
+                command("write-watch-later-config")
+                command("seek", 20, "absolute+exact")
+                at(20)
             if action == "interrupt":
                 child.kill()
                 assert child.wait(timeout=4) < 0
@@ -87,6 +101,7 @@ def check(folder):
     track.write_bytes(struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", len(data) + 36,
                                   b"WAVE", b"fmt ", 16, 1, 1, 8000, 16000, 2, 16,
                                   b"data", len(data)) + data)
+    track.with_name("Next.wav").write_bytes(track.read_bytes())
     key = hashlib.md5(os.fsencode(track)).hexdigest().upper()
     saved = state / "bird-positions" / key
     conf = cfg / "mpv.conf"
@@ -97,18 +112,22 @@ def check(folder):
                 state / "watch_later/notes": b"start=3\nmute=yes\n"}
     for path, data in original.items():
         path.write_bytes(data)
-    for expected, action in ((12.5, "quit"), (18.25, "interrupt"), (18.25, "finish"),
-                             (0, "opt-out")):
+    for expected, action in ((12.5, "disable"), (12.5, "quit"), (18.25, "interrupt"),
+                             (18.25, "finish"), (0, "replace"), (18.25, "finish"),
+                             (0, "opt-out"), (0, "manual")):
         before = saved.read_bytes() if saved.exists() else None
         if action == "opt-out":
             original[conf] = b"volume=73\nsave-position-on-quit=no\n"
             conf.write_bytes(original[conf])
         play(folder, track, expected, action)
         assert all(path.read_bytes() == data for path, data in original.items())
+        if action == "disable":
+            assert not saved.exists()
+            continue
         header, value, mtime = saved.read_text().split()
         pos = float(value)
         assert (header, mtime) == ("bird-mpv-1", "0")
-        if action == "quit":
+        if action in ("quit", "replace", "manual"):
             # Audio can land one decoded sample before the requested time.
             assert abs(pos - 18.25) <= 1 / 8000 + 1e-6, pos
         elif action == "finish":

@@ -1,4 +1,4 @@
-/* Reuse the existing owner, playlist expansion and option backup.
+/* Reuse the existing player, playlist expansion and file-local start.
  * Nothing is imported into the configuration parser. */
 #include "bird-position.h"
 
@@ -11,10 +11,18 @@ static bool bird_item(struct MPContext *mpctx, struct bird_dirs *dirs,
     struct stat st;
     if (check && stat(file, &st))
         return false;
-    char *path = !url && opts->ignore_path_in_watch_later_config
-        ? talloc_strdup(NULL, mp_basename(file)) : mp_normalize_path(NULL, file);
-    bool ok = path && bird_lookup(dirs, item, path, check ? st.st_mtime : 0, check);
-    talloc_free(path);
+    const char *name = file;
+    char *cwd = NULL;
+    if (!url && opts->ignore_path_in_watch_later_config) {
+        name = mp_basename(file);
+    } else if (!url && file[0] != '/') {
+        cwd = mp_getcwd(NULL);
+        if (!cwd)
+            return false;
+        name = mp_path_join(cwd, cwd, file);
+    }
+    bool ok = name && bird_lookup(dirs, item, name, check ? st.st_mtime : 0, check);
+    talloc_free(cwd);
     return ok;
 }
 
@@ -59,10 +67,11 @@ void mp_bird_end(struct MPContext *mpctx)
     struct bird_position *item = mpctx->bird_position;
     if (!item)
         return;
-    struct m_config_option *opt = m_config_get_co(mpctx->mconfig, bstr0("save-position-on-quit"));
-    if (mpctx->stop_play == PT_QUIT) {
-        if (mpctx->opts->position_save_on_quit ||
-            (opt && !opt->is_set_from_config && !opt->is_set_from_cmdline && !opt->is_set_locally))
+    // Replacing the playlist removes the old entry. A next/previous
+    // command leaves it in the playlist and deliberately skips it.
+    if (mpctx->stop_play == PT_QUIT || (mpctx->stop_play == PT_CURRENT_ENTRY &&
+                                       mpctx->playing && mpctx->playing->removed)) {
+        if (mpctx->opts->position_save_on_quit)
             bird_save(mpctx, get_current_time(mpctx));
     } else if (item->start > 0 && (mpctx->stop_play == AT_END_OF_FILE ||
                mpctx->stop_play == PT_NEXT_ENTRY || mpctx->stop_play == PT_CURRENT_ENTRY)) {
