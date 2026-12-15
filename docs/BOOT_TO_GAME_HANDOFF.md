@@ -1,39 +1,25 @@
-# Boot to game · system integration handoff
+# Runtime evidence on C
 
-14 December 2026. Engineering evidence only. No release, installation,
-public artifact, loader selection or change to signed update policy.
+Measurements from 13 to 15 December 2026 of launching, playing, saving,
+standing by and returning. These are isolated trials on C under its installed
+kernel, not results from an installed independent system. State, builds and
+next steps are in the [source handoff](SOURCE_SYSTEM_HANDOFF.md) and the
+[roadmap](../ROADMAP.md).
 
-For the latest private image identities, source build order, lab cleanup
-and outstanding integration work see the [continuation handoff](SOURCE_SYSTEM_HANDOFF.md).
+| Question | Answer so far | Section |
+| --- | --- | --- |
+| What can lose progress? | Mixed save generations, core-owned flash, refused loads | [Mixed saves](#mixed-save-generations), [publication](#save-publication), [early exit](#resume-and-early-exit) |
+| Where does launch and return time go? | Settings, ownership records and save teardown, now reduced in source | [Sessions](#direct-source-sessions), [scope](#foreground-scope-identity), [gate](#gated-launch), [quit](#final-quit-and-thumbnail) |
+| Which cores restore faithfully? | Several differ in audio or input. See conditions | [Cartridges](#cartridge-replay), [other cores](#other-replay-controls), [synthetic](#synthetic-core-controls) |
+| What do cores cost to load? | Pointer tables and unused memory | [Loading](#core-loading-and-translated-options), [pages](#resident-core-pages) |
+| How fast is standby? | 23 ms to blank, 287 ms to ready in software | [Standby](#software-standby) |
 
-## Starting point
-
-- C with TF1 C, RG34XX-SP H700, 2048 MiB, 121561088 sectors, layout A
-  (DATA p2), USB slot 0, Linux 7.0.11, v6.23-packs1, manifest b69dec7e.
-  Live-probe one-copy loader e739931c. Match board SID, card CID and
-  partitions through the private device lab and separately verify the
-  full 16 MiB prefix against C's recovery copy before further work.
-  Keep per-unit backups private. A and B were outside this run. B's
-  experimental inline loader and its cache policy differ.
-- No dev-current or production deployment. Temporary user units, cache
-  fixture and volatile runner substitutions served only the isolated
-  comparisons. Preserve live DRAM and card negotiation. A bad boot may
-  still require a reader. No automatic rollback or independent SSH
-  recovery from a nonbooting loader.
-- Closed physical lid, USB powered, 70% policy, Wi-Fi down. Software
-  wake, injected input, boot-clock timestamps and normal token exit.
-  Use the lab's late USB timer guard after reboot on this release.
-  An early lid event can otherwise leave a 900 s shutdown timer.
-  Suspend verification includes blank panel, CPU0 only, three evtest
-  grabs, same boot, matching guarded script, power and charge service.
-
-**Restoration check.** Three valid reboots on the original control reached
-counter to usable 2016 [2010–2052], Linux apps 5250 [5240–5320] ms.
-Full prefix, selected manifest, stock runner and frontend matched.
-All compared files under ROMS, Saves, States and Bird/state matched.
-No temporary unit or hwdb cache remained. Charge service active, USB
-present, 72% reported with 70% policy, Wi-Fi down, late guard verified,
-no failed units or pstore records. Prior immediate wake restart unresolved.
+**Conditions.** C with card C, RG34XX-SP, 2048 MiB, layout A, Linux 7.0.11,
+v6.23-packs1 (b69dec7e), loader e739931c. Lid closed, USB power, 70% cap,
+software wake and injected input. C/C means device C with card C. Values are
+medians [min, max] in ms unless stated. No section measures physical cold
+power, light, sound or button to pixel. Fixtures and temporary binds were
+removed and user file digests matched after the runs.
 
 ## What changed
 
@@ -670,22 +656,7 @@ a duplicate unit, surviving children and TERM resistance. Check other
 providers and storage readiness separately. Discarded an earlier trial
 that picked the wrong frontend and missed the rename marker.
 
-## Next session
-
-1. Follow the [consolidation priorities](SOURCE_SYSTEM_HANDOFF.md#resume-with-consolidation).
-   Compare GB, Listen and Watch journeys across input, settings, audio and
-   return. Keep virtual USB and pairing checks distinct from physical I/O.
-2. Verify real controller remapping and preference migration, save
-   overrides, SRAM changes, queued and cancelled launches, first uses,
-   sustained cadence, wake and return on matched boots. Measure a
-   read-only installation separately from the tmpfs screen.
-3. Before changing defaults, review new-media capacity and kernel growth
-   (existing 17563981-byte limit vs experimental 62 MiB windows), reader
-   recovery versus independent recovery, signing, trust rotation, time,
-   kernel/module ABI and state migration. Do not resize existing cards.
-   Test [offline updates](OFFLINE_UPDATE.md) on isolated media.
-
-### Disposable provider checks before retained data
+## Provider checks before retained data
 
 - The selected OpenBOR launcher removed unrelated entries under Paks
   and the full DraStic launcher removed real backup and savestates trees
