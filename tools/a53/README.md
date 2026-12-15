@@ -335,6 +335,18 @@ governors, display state, storage and content. The paired field reports
 the distribution of differences from each block's control. Compare it
 with raw ranges, frame totals and repeat boots. No automatic selection.
 
+To locate return costs, optionally observe three more CLOCK_BOOTTIME
+marks on **every** compared launch. Arm inotify on the disposable save
+directory and a pidfd on the verified frontend before exit. Record
+`published` for the target automatic state's close or move into place,
+`thumbnail` for the corresponding PNG and `reaped` when the pidfd
+becomes readable. The last mark observes exit, before or after the parent
+waits. Ignore staging filenames. Check final bytes and the next load.
+Document the event used for each build. A close alone cannot establish
+durability. The observer can wake for several events together. The four
+adjacent spans use a single clock and add up to exit to menu. They can
+overlap runner cleanup and cannot be added to those separate intervals.
+
 Journey ranks the **slowest selection** within each group using one
 disjoint path. Split at the later of selection and application/storage
 readiness. A pending gate can cover nearly the entire wait to start the

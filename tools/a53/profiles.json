@@ -109,6 +109,18 @@
     "scope": "C/C one warm boot, real KMS, ALSA and controller in disposable GB sessions. No installed or physical decision.",
     "evidence": "docs/BOOT_TO_GAME_HANDOFF.md#direct-source-sessions"
   },
+  "birdarch-resume": {
+    "sha256": "64f2ec2bf15a4398590c2296c8f359b744812c8467ea4269e871d86c0366c908",
+    "recipe": "f0cc321 tools/system/apps.sh, AArch64 GCC 14.4 A53, main-thread apply after warmup, Gambatte",
+    "scope": "C/C disposable GB states, early cancellation and warm KMS. Preserved state on early exits. No general speed claim.",
+    "evidence": "docs/BOOT_TO_GAME_HANDOFF.md#resume-and-early-exit"
+  },
+  "birdarch-publication": {
+    "sha256": "59090f66b0ffc14f598e564e83dae7791bfcaeb63859c1a42d88ab091286f00d",
+    "recipe": "1848cf0 tools/system/build.sh apps, AArch64 GCC 14.4 A53, checked publication, encoded Undo and Gambatte",
+    "scope": "C/C RAM KMS and exFAT test directory. Failed saves retained prior bytes. Compare sync costs separately from full menu return.",
+    "evidence": "docs/BOOT_TO_GAME_HANDOFF.md#save-publication"
+  },
   "h700-compiled-source": {
     "sha256": "0e48015b6264140cf6115856d740247c7feb5d65941d9fde0fe5de253721f222",
     "recipe": "tools/system/apps.sh, h700-pad.py and h700-pad.patch, GCC 14.4 A53, 149 archives, default udev overlay",

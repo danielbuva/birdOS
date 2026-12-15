@@ -12,6 +12,9 @@ STAGES = ("session-start", "guard-ready", "contract-ready", "kms-direct",
           "cleanup-start", "cleanup-complete")
 EVENTS = ("select", "registered", "core", "load", "kms", "joypad", "audio",
           "buffers", "exit", "menu")
+EXIT_EVENTS = ("published", "thumbnail", "reaped")
+RETURN_PATH = ("exit to state publication", "state to thumbnail",
+               "thumbnail to frontend exit", "frontend exit to menu")
 PATH = ("outstanding at selection", "gate to provider",
         "provider to core log", "core to KMS log", "KMS to audio log", "audio to buffers")
 
@@ -94,11 +97,15 @@ def intervals(metrics, launch):
     stages = launch["stages"]
     # The later state-read message can follow the third FB. Require the
     # completed load evidence in the final session log independently.
-    if (set(e) - {"state"} != set(EVENTS)
+    marked = any(k in e for k in EXIT_EVENTS)
+    required = EVENTS + EXIT_EVENTS if marked else EVENTS
+    if (set(e) - {"state"} != set(required)
             or ("state" in e and not ordered([e["load"], e["state"], e["exit"]]))
             or not ordered([e[k] for k in EVENTS])
             or tuple(k for k, _ in stages) != STAGES):
         raise ValueError("incomplete or unordered launch")
+    if marked and not ordered([e["exit"], *(e[k] for k in EXIT_EVENTS), e["menu"]]):
+        raise ValueError("incomplete or unordered return")
     s = {k: float(t)*1000 for k, t in stages}
     if not ordered(list(s.values())):
         raise ValueError("unordered runner stages")
@@ -130,7 +137,7 @@ def intervals(metrics, launch):
     provider = max(gate, s["provider-start"])
     if provider > e["core"]:
         raise ValueError("core observed before readiness")
-    return {
+    spans = {
         "counter to usable": offset + usable,
         "menu to selection": select - usable,
         "modeled immediate gate": max(0, ready - usable),
@@ -158,6 +165,12 @@ def intervals(metrics, launch):
         "provider return to menu": e["menu"] - s["provider-returned"],
         "exit to menu": e["menu"] - e["exit"],
     }
+    if marked:
+        # Use only the observer's clock. Directory events and pidfd
+        # readiness can be delivered together after the underlying work.
+        points = [e["exit"], *(e[k] for k in EXIT_EVENTS), e["menu"]]
+        spans.update(zip(RETURN_PATH, (b - a for a, b in zip(points, points[1:]))))
+    return spans
 
 
 def join(boots, launches):
@@ -197,6 +210,8 @@ def report(bench, boots, launches):
             kind = "first observed"
         print(f"{kind}, {timing}, settings={settings}, n={len(rows)}. Software observations, median [min, max] ms")
         for key in rows[0]:
+            if not all(key in r for r in rows):
+                continue
             values = [r[key] for r in rows]
             print(f"{key:29} {median(values):10.2f} [{min(values):.2f}, {max(values):.2f}]")
         worst = max(rows, key=lambda row: row["selection to buffers"])
@@ -234,6 +249,7 @@ def matched_report(bench, boots, launches, design):
     settings = {}
     frames = {m: [0, 0] for m in modes}
     memory = any("totals" in r.get("mem", {}) for r in rows)
+    marked = any("published" in r["events"] for r in rows)
     for row in rows:
         mode = row["mode"]
         spans = intervals(metrics, row)
@@ -245,6 +261,10 @@ def matched_report(bench, boots, launches, design):
             "selection to buffers", "exit to menu", "selection to provider", "service setup",
             "provider to core log", "core to KMS log", "KMS to audio log", "audio to buffers",
             "exit to provider return", "cleanup", "cleanup to menu")}
+        if marked:
+            if "published" not in row["events"]:
+                raise ValueError("mixed return instrumentation")
+            sample.update((key, spans[key]) for key in RETURN_PATH)
         if memory:
             mem = row.get("mem", {})
             for field in ("Pss", "Anonymous"):

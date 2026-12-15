@@ -69,6 +69,16 @@ class Journey(unittest.TestCase):
                          dict(median=25, low=20, high=30))
         self.assertEqual(trial["paired"]["Pss KiB"]["median"], -10)
         self.assertEqual(trial["pushed"], 200)
+        marked = [rows[0]]
+        for row in rows[1:]:
+            t = row["events"]["exit"]
+            marked.append(dict(row, events=dict(row["events"], published=t+100,
+                                                 thumbnail=t+150, reaped=t+280)))
+        measured = report(marked)["modes"]["a"]["measured"]
+        self.assertEqual([measured[k]["median"] for k in journey.RETURN_PATH],
+                         [100, 50, 130, 220])
+        with self.assertRaises(ValueError):
+            report(marked[:-1] + [rows[-1]])
         for change in [dict(start=0), dict(control="x"), dict(boot_id="other"),
                        dict(blocks=[["a", "b"], ["a", "b"]]),
                        dict(blocks=[["b", "a"], ["a", "b"]]),
@@ -81,6 +91,22 @@ class Journey(unittest.TestCase):
                 report(rows[:-1] + [dict(rows[-1], **change)])
         with self.assertRaises(ValueError):
             report([dict(rows[0], saved=False)] + rows[1:])
+
+    def test_save_publication_and_return_observer(self):
+        sample = dict(self.launch["events"], published=9110, thumbnail=9110, reaped=9230)
+
+        def observe(events):
+            return journey.intervals(self.boots[0]["metrics"], dict(self.launch, events=events))
+
+        data = observe(sample)
+        self.assertEqual(sum(data[k] for k in journey.RETURN_PATH), data["exit to menu"])
+        for key in journey.EXIT_EVENTS:
+            with self.assertRaises(ValueError):
+                observe({k: v for k, v in sample.items() if k != key})
+        for change in (dict(published=8900), dict(thumbnail=9100), dict(thumbnail=None),
+                       dict(reaped=9501), dict(reaped=float("nan"))):
+            with self.assertRaises(ValueError):
+                observe(dict(sample, **change))
 
     def test_observe_only_new_log_and_require_audio(self):
         with tempfile.TemporaryDirectory() as tmp:
