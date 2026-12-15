@@ -226,7 +226,17 @@ Preparing KOReader tables cut the isolated Spanish page workload from
 KOReader and PPSSPP translation fallback passed a closed-lid omission
 and restore comparison (f06a104). Resolve UI versus game-language
 inheritance, legacy user directories, glyphs and RTL before propagating
-a system default. Keep ordinary user choices on device and defer Pages UI.
+a system default. Keep ordinary user choices on device. The
+[picker](configurator/README.md#source-plans) now selects packaged
+resources, not the active language (e285e20).
+
+**Distribution.** One [saved plan](docs/COMPONENTS.md#saved-plans-and-updates)
+narrows source assembly and signed split updates (57523c7, 66f006e).
+[Resuming a download](docs/OFFLINE_UPDATE.md#private-delivery-rehearsal)
+saved 4,199,032 bytes on a halfway disconnect without a timing win (19fba5b).
+Keep the receipt for [reader repair](docs/OFFLINE_UPDATE.md#repairing-an-accepted-os)
+after acceptance (2b2e830). Establish public trust, signed fixed-profile
+identities and physical card recovery before enabling distribution.
 
 | Workstream | Next decision |
 | --- | --- |

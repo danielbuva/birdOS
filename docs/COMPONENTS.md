@@ -80,6 +80,16 @@ refuses those requests until a trusted, matching SYSTEM binding exists.
 The source rehearsal, layout A and any future release policy remain
 separate trust domains. These tests do not authorize redistribution.
 
+**Cloud integration check (2b2e830).** Chromium exported GB + GBC,
+GBC only, neither, then both. The [source-built Gambatte pack](../configurator/README.md)
+went through the component assembler, ephemeral OS signing, loopback
+HTTPS or browser ZIP import, and read-only planning. Each set installed,
+reverted, reinstalled and retired the previous set. A different plan was
+rejected before staging. After retirement the signed receipt recovered a
+damaged pack and missing selector. The save and customized 256 MiB ext4
+image stayed byte-identical. The kernel, DTB and SYSTEM identities were
+synthetic. No boot, gameplay or public trust claim.
+
 ## Runtime boundary
 
 An empty selection still needs the verified kernel, panel and input

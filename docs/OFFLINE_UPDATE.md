@@ -125,14 +125,19 @@ and matching modules. Run as a regular user. No host mount, physical
 drive, KVM, external image, network or existing key is used.
 
 ```sh
-python3 -B kernel/rocknix/tests/offline-vm.py   --kernel "/boot/vmlinuz-$version" --modules "/usr/lib/modules/$version"   --all-ram --jobs 3
+python3 -B kernel/rocknix/tests/offline-vm.py \
+  --kernel "/boot/vmlinuz-$version" --modules "/usr/lib/modules/$version" \
+  --all-ram --jobs 3
 ```
 
 Set `version` to the installed guest kernel. Omit `--all-ram` to sample
 each cut at one size or use `--cut activated` to focus on one boundary.
 Each case starts from fresh copies of 128 MiB FAT32 and 384 MiB exFAT
-images. The guest uses the real updater, synthetic OS pairings, a sparse
-STORAGE sentinel and a new test signature. The host kills the emulator
+images. Match the [boot contract](BOOT_CONTRACT.md#current-contract)
+with 512-byte sectors, 1 KiB FAT clusters and 10,209,151-byte KERNEL
+fixtures. These inert patterns are not bootable LZ4 frames. The guest uses
+the real updater, synthetic OS pairings, a sparse STORAGE sentinel and a
+new test signature. The host kills the emulator
 without unmounting. Reject FAT short-name collisions or any exFAT error.
 Allow only an isolated FAT dirty bit: run repair on a **second throwaway
 copy**, verify exactly that one byte changed, then restart in another VM.
@@ -149,6 +154,16 @@ dirty-bit repair. Repeated install and acceptance, save, unknown file,
 settings sentinel and both final read-only filesystem checks passed.
 Pre-flush visibility is not guaranteed. This tests neither booting
 birdOS nor controller power loss, torn sectors or a physical card.
+
+**Free bytes do not imply contiguous files.** Two more 128 MiB FAT32
+guests each had 20,972,544 bytes free for the same signed fixture.
+Create 320 × 128 KiB fillers and free the first 160 or every other one.
+The v2 kernel occupied 9,970 clusters in one run versus 78 runs. Both
+started at volume sector 22,086, neither 4 KiB aligned. The fragmented
+case had at most 128 KiB contiguous while preserving v1 and existing
+directories. Both installs verified. Treat [P2](BOOT_CONTRACT.md#p2-contiguous-aligned-boot-files-proposed-coordinate)
+as an optional optimization, not an admission rule. This measured file
+placement, not DMA performance, physical alignment or boot time.
 
 ## Private delivery rehearsal
 

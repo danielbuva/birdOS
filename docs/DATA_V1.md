@@ -50,6 +50,13 @@ Preserve both trees and do not deploy on a mismatch. If status shows
 named archive and remaining files against one sealed inventory. An older
 split without an intent requires manual reconciliation, not a guessed archive.
 
+At 2a3d73c, interrupting the host tool before and after replacements,
+directory removal and flushes covered 22 prepare, 28 commit and 34 rollback
+boundaries, each by process exit and I/O error. All 168 cases recovered
+or recognized completion. Eleven separate exFAT guest stops (five commit,
+six rollback) retained originals and the expected user edits. This did not
+exercise macOS disk discovery, actual media or simultaneous writers.
+
 Run `./run-host-tests.sh data-preservation relocate canonical-namespace`. The layout A
 test uses disposable signed transitions and synthetic provider triples.
 It checks 21 DATA files across missing storage, interrupted installs
