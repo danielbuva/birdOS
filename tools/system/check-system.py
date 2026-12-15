@@ -608,7 +608,7 @@ exec "$B" switch_root /sysroot /usr/lib/systemd/systemd
 """
 
 
-def handoff_initrd(boot, expected):
+def handoff_initrd(boot, expected, multilib=False):
     recipe = runpy.run_path(str(Path(__file__).with_name("check-boot.py")))
     packs = expected == "v6.23-source"
     native = expected == "v6.23-native"
@@ -619,7 +619,8 @@ def handoff_initrd(boot, expected):
     release, overlay = recipe["release_overlay"](boot, boot / "fixture", handoff=(prepare, ENTER))
     if release != expected:
         raise ValueError("only the private source fixture can enter this guest")
-    root = boot / ("console-packs" if packs else "console-native" if native else "console-full")
+    root = boot / ("console-packs" if packs else "console-native" if native else
+                   "console-multilib" if multilib else "console-full")
     base = (boot / "early/base.cpio.gz").read_bytes()
     buf = bytearray(base + bytes(-len(base) % 512) + overlay)
     buf.extend(record("check.service", UNIT.replace(b"/flash/bird/check", b"/run/bird/check")))
@@ -647,6 +648,10 @@ grep -q '&& bird_prepare_provider && start_display_and_services' /flash/bird/run
             b"/flash/bird/*.birdpack", b"/run/bird/*.birdpack")
         for leaf in (b"check-profile", b"check-pair.py"):
             probe = probe.replace(b"/flash/bird/" + leaf, b"/run/bird/" + leaf)
+    if multilib:
+        # The same check requires the 32-bit clients exactly when it gets this.
+        probe = probe.replace(b"/flash/bird/probe32", b"/run/bird/probe32")
+        buf.extend(record("media-check/probe32", (boot / "probe32").read_bytes(), 0o100755))
     buf.extend(record("check", probe, 0o100755))
     media_probe(buf, "media-check")
     buf.extend(record("noop", b"#!/bin/sh\nexit 0\n", 0o100755))
@@ -738,13 +743,13 @@ if __name__ == "__main__":
         parser.error("native requires the native provider set")
     if args.packs and (args.providers or args.multilib):
         parser.error("packs require the split source image")
-    if args.handoff and (args.overrides or args.providers or args.multilib):
+    if args.handoff and (args.overrides or args.providers):
         parser.error("handoff requires the complete source fixture only")
     with tempfile.TemporaryDirectory() as folder:
         archive = Path(folder) / "test-initrd"
         if args.handoff:
             expected = "v6.23-source" if args.packs else "v6.23-native" if args.native else "source-test"
-            archive.write_bytes(handoff_initrd(args.boot, expected))
+            archive.write_bytes(handoff_initrd(args.boot, expected, args.multilib))
             append = "rdinit=/bird-check boot=LABEL=BIRD disk=FILE=BIRD-STORAGE quiet bird_release=" + expected
         else:
             archive.write_bytes(initrd(args.boot, args.overrides, args.providers, args.multilib, args.packs, args.native))

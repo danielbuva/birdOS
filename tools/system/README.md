@@ -131,6 +131,8 @@ For the alternate private fixture run `BIRD_HDMI=on tools/system/build.sh boot-t
 This pairs the original verified board tree with the existing audio route
 and checks the installed helper before stubbing volume in the guest. Keep
 the configurator status untested pending physical hotplug and audio tests.
+`BIRD_PROFILE=console-multilib` boots the image with both ABIs instead of
+`console-full`, in either display mode.
 
 The private fixture additionally runs a 2048 MiB handoff from verified FAT
 through mount-storage, post-flash, the source SYSTEM, blank ext4 and real

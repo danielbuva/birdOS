@@ -84,7 +84,7 @@ def native_player(path):
 
 
 def compose(work, release, hdmi, profile="console-full"):
-    if profile not in ("console-full", "console-native"):
+    if profile not in ("console-full", "console-native", "console-multilib"):
         raise ValueError("unknown boot fixture")
     identity = dev["capture_source_identity"](ROOT)
     card = work / "fixture/card"

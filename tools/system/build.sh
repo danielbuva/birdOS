@@ -16,7 +16,8 @@ case "$cmd" in
     boot-test)
         if [[ $# = 2 && -f "$2/deploy-manifest.tsv" ]]; then
             fixture=$(cd "$2" && pwd)
-        elif [[ $# != 1 ]]; then exit 2; fi ;;
+        elif [[ $# != 1 ]]; then exit 2; fi
+        case "${BIRD_PROFILE:-console-full}" in console-full|console-multilib) ;; *) exit 2 ;; esac ;;
     native-update-test|native-boot-test)
         [[ $# -le 2 && ${BIRD_HDMI:-off} = off ]] || exit 2
         native_plan=
@@ -200,10 +201,15 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = native-update-test || $cm
         extract_guest
     if [[ $# = 1 ]]; then
         profile=console-full
+        if [[ $cmd = boot-test ]]; then profile=${BIRD_PROFILE:-console-full}; fi
         if [[ $cmd = native-boot-test ]]; then profile=console-native; fi
         docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
             "$image" tar cf - -C /work "$profile/SYSTEM" "$profile/STORAGE" \
                 -C apps/root/usr/bin bird-kiosk | extract_guest
+        if [[ $profile = console-multilib ]]; then
+            docker run --rm --platform linux/arm64 --network none --pull never -v "$volume-armhf:/armhf:ro" \
+                "$image" cat /armhf/cores/probe32 >"$guest/probe32"
+        fi
         fixture=$guest/fixture
         release=source-test
     else
@@ -248,7 +254,11 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = native-update-test || $cm
     for ram in 512 1024 2048; do
         python3 -B "$here/check-boot.py" "$guest" "$fixture" --system "$guest" --ram "$ram"
     done
-    if [[ $# = 1 ]]; then python3 -B "$here/check-system.py" "$guest" --handoff; fi
+    if [[ $# = 1 ]]; then
+        handoff=(--handoff)
+        if [[ $profile = console-multilib ]]; then handoff+=(--multilib); fi
+        python3 -B "$here/check-system.py" "$guest" "${handoff[@]}"
+    fi
     exit 0
 fi
 if [[ $cmd = port-libs ]]; then
