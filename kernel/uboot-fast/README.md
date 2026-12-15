@@ -754,6 +754,11 @@ This packer produces no bootloader, selector or deployment manifest.
 
 > Superseded. This build failed on hardware. Its estimates were replaced by
 > the isolated trials above. Kept for the tick names, recovery and tooling.
+>
+> Likely cause: it also enabled the arm64 `memcpy` and `memmove`. In a QEMU
+> A53 the early baud rate lookup copies seven bytes through them before the
+> MMU is on and takes an alignment abort (ESR `0x96000021`). Generic copies
+> got past it. The configuration now keeps them generic. Never traced on hardware.
 
 This directory builds a faster birdOS U-Boot from upstream v2026.01, the ROCKNIX
 H616 DRAM patch and two small birdOS patches. It replaces the hash-chained
@@ -766,7 +771,7 @@ line in [`bird.config`](bird.config).
 | Change | Why | Expected effect (estimate until measured) |
 |---|---|---|
 | booti runs the kernel where LZ4 decompressed it (0x44000000) | Stock booti decompressed to 0x44000000, copied the 31 MB Image back to 0x40080000, then relocated it again to 0x40200000 with U-Boot's generic overlapping `memmove`, which copies **one byte at a time** | Two 31 MB copies gone, roughly −50 to −150 ms |
-| Optimized arm64 `memcpy`/`memmove`/`memset` in U-Boot proper | Generic C versions were in use (arm64 defaults them off) | Faster relocation and buffer copies |
+| Optimized arm64 `memset` in U-Boot proper | The generic C version was in use | Faster fills after cache enable |
 | Silent U-Boot console | 115200 baud costs about 87 µs per character and U-Boot printed about 1 KB per boot | Roughly −90 ms |
 | `kernel_comp_size` fixed at 0x3f80000 | LZ4 stops at the frame end mark, so the bound only has to be large enough. The kernel sits at 0x40080000 and the output at 0x44000000, so any frame up to 63.5 MB fits | **Kernels no longer need a paired U-Boot.** The kernel-trim work can ship any size without touching the bootloader |
 | `/chosen/bird,boot-ticks` | ARM counter values at each pre-kernel step, handed to Linux | Every boot reports its own pre-kernel breakdown in `bird-bench boot` (`uboot_*` metrics, ms from counter zero) |

@@ -88,7 +88,8 @@ export ARCH=arm CROSS_COMPILE SOURCE_DATE_EPOCH=1782880730 LC_ALL=C TZ=UTC
 cp "$HERE/base.config" .config
 cat "$HERE/bird.config" >> .config
 make -s olddefconfig
-for line in CONFIG_USE_ARCH_MEMMOVE=y CONFIG_SILENT_CONSOLE=y CONFIG_SILENT_U_BOOT_ONLY=y \
+! grep -Eq '^CONFIG_USE_ARCH_MEM(CPY|MOVE)=y$' .config || fail "arm64 copies fault before the MMU is on"
+for line in CONFIG_USE_ARCH_MEMSET=y CONFIG_SILENT_CONSOLE=y CONFIG_SILENT_U_BOOT_ONLY=y \
 	CONFIG_LZ4=y CONFIG_CMD_BOOTI=y CONFIG_OF_BOARD_SETUP=y \
 	'CONFIG_ENV_SOURCE_FILE="bird-rg34xx-sp-handoff"' \
 	'CONFIG_BOOTCOMMAND="sysboot mmc 0:1 fat ${scriptaddr} /extlinux/extlinux.conf"'; do

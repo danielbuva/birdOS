@@ -26,8 +26,8 @@ the [recipes and contracts](../tools/system/README.md) and the
   repair and reinstall passed. **Multilib has no update rehearsal.**
 - **Device.** Never installed or booted on a handheld. On C the SYSTEM mounts
   from memory and all 38 cores load under the installed kernel.
-- **Left out on purpose.** The automatic save generation prototype (stash
-  `74dddfc31af9e0f143cfd276a543fca860383dad`), the [loader candidate](BOOT_CONTRACT.md#measured-on-b-not-installed-experimental)
+- **Left out on purpose.** The automatic save generation prototype (base 428f237,
+  `kernel/work/save-generation-prototype.patch`), the [loader candidate](BOOT_CONTRACT.md#measured-on-b-not-installed-experimental)
   and unfinished recovery and trust proposals.
 - **Blocking an installed trial.** [Mixed save generations](BOOT_TO_GAME_HANDOFF.md#mixed-save-generations),
   moving existing NGP and mGBA managed saves to the namespace of the rebuilt

@@ -112,6 +112,9 @@ HDMI is a DTB choice. Only Full selects it by default. The page records
 `./build-and-deploy.sh --hdmi` to include the HDMI tree and boot audio
 routing. Panel builds omit the HDMI route and disable those DTB nodes.
 The future installer must pair the tree with the matching verified runtime.
+To switch an installed card, pin both trees in the release and let the device
+rewrite the one FDT line in `extlinux.conf` after startup, for the next boot.
+Never probe HDMI on a panel boot. Not implemented.
 Copying a DTB pack alone cannot change an immutable release.
 
 ## Sizes (ROCKNIX 20260701 SYSTEM)
@@ -179,13 +182,17 @@ libraries.
   and needs a custom muOS build. Reported results on the RG34XX-SP: a handful of
   light games at 35 to 60 fps, most at 10 to 25 fps, some at 0 to 5 fps in busy
   scenes. Not shippable, and not a good experience on this chip.
-* **ScummVM.** The libretro core is 102 MB and ROCKNIX's game list depends on
-  the pruned standalone ScummVM to generate `.scummvm` files. Worth a pack once
-  someone wires and tests libretro-style `.scummvm` launch files.
-* **EasyRPG.** ROCKNIX's wrapper downloads the RPG Maker runtime over the
-  internet on first launch. Needs an offline answer first.
-* **Doom (prboom).** The core needs `prboom.wad`, which ROCKNIX doesn't ship;
-  ROCKNIX uses standalone GZDoom (compositor path, candidate below).
+* **ScummVM.** 190 MB with engine data. Direct launch is possible: one folder
+  per game with a `Name.scummvm` file beside the data holding the game ID. The
+  core rejects an empty file, so pass its folder to autodetect. Seed
+  `bios/scummvm.ini` with the theme and extra paths. Never run on a device.
+* **EasyRPG.** 6 MB. Launch the core directly with `RPG2K_RTP_PATH` and
+  `RPG2K3_RTP_PATH` set to card folders, so nothing downloads. One `.zip` or
+  `.easyrpg` per game. Never fall back to `runemu.sh`. Never run on a device.
+* **Doom (prboom).** 1.7 MB with `prboom.wad` from
+  [libretro-prboom](https://github.com/libretro/libretro-prboom/tree/535b8315e42f22887f36715de3ffc72b34d2dad5),
+  which ROCKNIX omits. The core finds it in `bios/prboom/`. IWADs only, PWAD
+  mods are unsupported. Never run on a device.
 * **3DO, Jaguar, PC-FX, other computers.** In the SYSTEM, but slow on the H700
   (3DO, Jaguar) or niche. Easy to add the same way if wanted.
 
