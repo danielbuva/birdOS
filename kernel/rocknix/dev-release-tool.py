@@ -179,6 +179,7 @@ KNOWN_STANDALONE_HOST_TESTS = {
     "test-host-runner.sh",
     "test-offline-transaction.py",
     "test-selection.py",
+    "test-source-archives.py",
     "test-delivery.py",
     "test-offline.py",
     "test-provision.py",

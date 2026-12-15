@@ -58,7 +58,12 @@ STORAGE = {
     ".config/koreader/settings.reader.lua": b"reader settings",
     ".config/ppsspp/assets/lang/owner.ini": b"custom dictionary",
     "playlists/owner-history.lpl": b"history",
+    ".config/mpv/input.conf": b"SPACE seek 66\n",
+    ".config/mpv/mpv.conf": b"[owner]\nvolume=73",
+    ".config/mpv/watch_later/" + "A" * 32: b"start=33\naid=no\nfuture=keep\n",
     ".local/state/mpv/watch_later/bookmark": b"start=42\n",
+    ".local/state/mpv/bird-positions/" + "A" * 32: b"bird-mpv-1 17.500000 0\n",
+    ".local/state/mpv/bird-positions/" + "B" * 32: b"bird-mpv-1 0.000000 0\n",
     ".cache/iwd/fixture": b"synthetic network",
     ".cache/bluetooth/fixture": b"synthetic pairing",
     ".cache/bird-usb/fixture": b"synthetic identity",
@@ -265,6 +270,10 @@ class Preservation(fixtures["UpdateFixture"]):
         put(tree, config, b"unknown.option=keep\naudio.volume=61\n")
         script = (HERE.parent/"stock-root/bird-save-config.sh").read_text()
         script = script.replace("=/storage/", "="+shlex.quote(str(tree))+"/")
+        # Match the shutdown fixture on hosts without a Linux /proc.
+        clock = tree.parent / "uptime"
+        clock.write_text("12.34 5.67\n")
+        script = script.replace("/proc/uptime", shlex.quote(str(clock)))
         subprocess.run(["sh", "-c", script], check=True)
         self.assertEqual((tree/config).read_bytes(), (tree/(config+".backup")).read_bytes())
         commands = []
