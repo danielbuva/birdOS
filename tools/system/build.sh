@@ -15,7 +15,23 @@ case "$cmd" in
         if [[ $# = 2 && -f "$2/deploy-manifest.tsv" ]]; then
             fixture=$(cd "$2" && pwd)
         elif [[ $# != 1 ]]; then exit 2; fi ;;
-    update-test|native-update-test|native-boot-test) [[ $# = 1 && ${BIRD_HDMI:-off} = off ]] || exit 2 ;;
+    native-update-test|native-boot-test)
+        [[ $# -le 2 && ${BIRD_HDMI:-off} = off ]] || exit 2
+        native_plan=
+        if [[ $# = 2 ]]; then
+            native_plan=$2
+            if [[ $native_plan != /* ]]; then native_plan=$PWD/$native_plan; fi
+            python3 -B - "$repo/kernel/rocknix/provision" "$native_plan" <<'PY'
+from pathlib import Path
+import sys
+sys.path.insert(0, sys.argv[1])
+import selection
+if selection.read(Path(sys.argv[2]))["profile"] != "native":
+    raise SystemExit("expected a native selection")
+PY
+            set -- "$cmd"
+        fi ;;
+    update-test) [[ $# = 1 && ${BIRD_HDMI:-off} = off ]] || exit 2 ;;
     select-packs) [[ $# -ge 2 ]] || exit 2 ;;
     cores|fetch-cores)
         for core in "${@:2}"; do
@@ -32,7 +48,7 @@ case "$cmd" in
     native-apps|providers|port-libs|reader|select-packs) ;;
     fetch-boot) mkdir -p "$inputs/boot" ;;
     check|base|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|cores|kernel|firmware|early|update-test|native-update-test|native-boot-test|boot-test) ;;
-    *) echo "usage: build.sh check-selection PLAN|compose-selection PLAN [NAME]|fetch-seed|check-seed|fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-native-apps|native-apps|fetch-providers|providers|port-libs|fetch-reader|reader|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|update-test|native-update-test|native-boot-test|boot-test [FIXTURE]" >&2; exit 2 ;;
+    *) echo "usage: build.sh check-selection PLAN|compose-selection PLAN [NAME]|fetch-seed|check-seed|fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-native-apps|native-apps|fetch-providers|providers|port-libs|fetch-reader|reader|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|update-test|native-update-test [PLAN]|native-boot-test [PLAN]|boot-test [FIXTURE]" >&2; exit 2 ;;
 esac
 cd "$inputs"
 archive() {
@@ -194,14 +210,31 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = native-update-test || $cm
     [[ -n $release ]] || exit 1
     BIRD_RELEASE_ID="$release" sh "$repo/kernel/rocknix/build-stock-root-early-initramfs.sh" --source-overlay "$guest"
     if [[ $# = 1 ]]; then python3 -B "$here/card.py" "$guest" "${BIRD_HDMI:-off}" "$profile"; fi
-    if [[ $cmd = native-boot-test ]]; then
-        python3 -B "$here/updates.py" "$guest" --native-boot
-        exit 0
-    fi
-    if [[ $cmd = native-update-test ]]; then
-        docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
-            "$image" tar cf - -C /work console-native/SYSTEM | extract_guest
-        python3 -B "$here/updates.py" "$guest" --native
+    if [[ $cmd = native-boot-test || $cmd = native-update-test ]]; then
+        set -- "$guest" --native-boot
+        if [[ $cmd = native-update-test ]]; then
+            docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
+                "$image" tar cf - -C /work console-native/SYSTEM | extract_guest
+            set -- "$guest" --native
+        fi
+        if [[ -n $native_plan ]]; then
+            # Independently identify each provider at its build origin. Never
+            # construct this receipt from a staged tree or a downloaded ZIP.
+            docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
+                "$image" bash -euc '
+                cd /work
+                export LC_ALL=C
+                mkdir /tmp/console-native
+                sha256sum apps/root/usr/bin/{retroarch,mpv,bird-kiosk} \
+                    cores/core-*/usr/lib/libretro/*_libretro.{so,info} \
+                    native-apps/root/usr/bin/{ppsspp,OpenBOR,oga_controls,control-gen,gptokeyb,list-guid,start_ppsspp.sh,start_OpenBOR.sh} \
+                    native-apps/root/usr/lib/inputfilter.so native-apps/root/usr/config/ppsspp/assets/lang/*.ini \
+                    reader/root/usr/lib/koreader/luajit >/tmp/console-native/provider-inputs.sha256
+                tar cf - console-native/{manifest.sha256,languages} -C /tmp console-native/provider-inputs.sha256' |
+                extract_guest
+            set -- "$@" --selection "$native_plan"
+        fi
+        python3 -B "$here/updates.py" "$@"
         exit 0
     fi
     if [[ $cmd = update-test ]]; then

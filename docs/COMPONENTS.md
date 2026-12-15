@@ -84,6 +84,30 @@ and repair. Neither verifier accepts the other's signed transition,
 even with the same test key. No CLI can supply a replacement pin.
 These tests do not authorize redistribution.
 
+**Measured native source only.** The optional
+[`native-update-test PLAN`](../tools/system/README.md) requires a trusted
+local producer and the independent chooser plan. Before admitting a new
+private contract it reads back the SquashFS: the complete expected core
+and info inventory, AArch64 load segments and libretro exports, provider
+executability, defaults link and fallback, language menus, regional INIs,
+hidden catalogs and saved Vietnamese alias. It checks projected hashes
+against the builder manifest and separately checks 128 provider inputs
+at their original build paths, including the 35 core pairs, wrappers and
+the unpruned PSP resource set. Unchosen INIs must not be in the image.
+The project catalog, provider map, source locks, language rules, plan,
+exact SYSTEM, independently rebuilt native runner and release identity
+are bound into the same signed source
+transition, under the usual kernel, DTB, layout and state checks.
+A changed graph requires remeasurement, even if only catalog text changed.
+
+This is **local laboratory trust**, not a certificate supplied by a ZIP.
+The authorizing lab must trust the producer, compiler, sidecars and input
+volume; the same authority cannot independently vouch for its own build
+pipeline. Byte and ABI checks do not prove that every game, application
+or language works. Use the guest checks separately. A complete native
+source build still needs qualification. No full or multilib assertion,
+new split choice, on-device database, boot work or production pin is added.
+
 **Cloud integration check (2b2e830).** Chromium exported GB + GBC,
 GBC only, neither, then both. The [source-built Gambatte pack](../configurator/README.md)
 went through the component assembler, ephemeral OS signing, loopback

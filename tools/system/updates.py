@@ -36,13 +36,25 @@ def laboratory_delivery(lab):
     return transport
 
 
-def laboratory(source, target):
+def laboratory(source, target, *, plan=None):
     # Keep this local trust domain separate, including the signed contract.
     # No release tool or installed verifier accepts these lab pairings.
     lab = _isolated("offline")
     lab.INPUT_SETS = (frozenset(INPUT_PATHS),)
     lab.CONTRACT["schema"] = "bird-source-rehearsal-v1"
-    candidate = digest(source / ("console-packs" if target == SPLIT else "console-native") / "SYSTEM")
+    if plan is not None:
+        if target != NATIVE:
+            raise ValueError("a measured image needs the native source rehearsal")
+        import admission
+        # Recreate the private runner from this trusted checkout, not from
+        # the card, staged release or chooser. Bind it before any OS signing.
+        with tempfile.TemporaryDirectory() as work:
+            runner = Path(work) / "run-content.sh"
+            shutil.copyfile(INTEGRATION / "stock-root/run-content.sh", runner)
+            bind_native(runner)
+            candidate = admission.bind(lab, source / "console-native", NATIVE, plan, offline.record(runner))
+    else:
+        candidate = digest(source / ("console-packs" if target == SPLIT else "console-native") / "SYSTEM")
     if target == SPLIT:
         lab.SPLIT_SHA = candidate
     lab.FULL_SHA = digest(source / "console-full/SYSTEM")
@@ -152,21 +164,30 @@ def boot_target(source, work, card, providers, storage, release):
                     work, "--handoff", "--packs" if release == SPLIT else "--native"], check=True)
 
 
-def native_boot(source, tmp):
+def native_boot(source, tmp, *, request=None):
     """Exercise the layout and PID 1 without even constructing full providers."""
     runpy.run_path(str(Path(__file__).with_name("check-boot.py")))["validate"](source)
+    measured = None
+    if request is not None:
+        import admission
+        import selection
+        measured = admission.measure(source / "console-native", selection.read(request))
     boot, runtime = tmp / "boot", tmp / "runtime"
     seed = source / "console-native/STORAGE"
     if digest(seed) != SEED:
         raise ValueError("native storage seed changed")
     specialize(source, tmp / "layout", NATIVE, boot, runtime)
+    if measured is not None and offline.record(runtime / offline.SYSTEM) != measured["system"]:
+        raise ValueError("native boot SYSTEM differs from measured selection")
     boot_target(source, tmp / "guest", boot, runtime, seed, NATIVE)
     print("PASS standalone native layout and service handoff")
 
 
-def rehearse(source, tmp, release):
+def rehearse(source, tmp, release, *, request=None):
+    import selection
+    wanted = selection.read(request) if request is not None else None
     runpy.run_path(str(Path(__file__).with_name("check-boot.py")))["validate"](source)
-    lab = laboratory(source, release)
+    lab = laboratory(source, release, plan=wanted)
     flash, data, bundle = (tmp / n for n in ("flash", "data", "bundle"))
     old, runtime = lab.paths(flash, data, FULL)
     specialize(source, tmp / "first", FULL, old, runtime)
@@ -181,12 +202,10 @@ def rehearse(source, tmp, release):
     subprocess.run(["openssl", "genrsa", "-out", key, "2048"], check=True, stderr=subprocess.PIPE)
     subprocess.run(["openssl", "rsa", "-in", key, "-pubout", "-out", pub], check=True, stderr=subprocess.PIPE)
     lab.sign(flash, data, bundle, key)
-    # Carry the independent GB + Listen request through actual ZIP assembly,
+    # Carry the independent chooser request through actual ZIP assembly,
     # verified extraction and activation. Never derive it from the received ZIP.
     options = ["music", "sys-gb"] if release == SPLIT else []
-    request = wanted = None
     if release == SPLIT:
-        import selection
         wanted = dict(schema=selection.SCHEMA, profile="packs", options=options, languages="all")
         request = tmp / "bird-selection.json"
         request.write_bytes(lab.encode(wanted))
@@ -298,9 +317,12 @@ if __name__ == "__main__":
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--native", action="store_true")
     modes.add_argument("--native-boot", action="store_true")
+    parser.add_argument("--selection", type=Path, help="independent plan for native image readback")
     args = parser.parse_args()
+    if args.selection is not None and not (args.native or args.native_boot):
+        parser.error("--selection requires --native or --native-boot")
     with tempfile.TemporaryDirectory() as work:
         if args.native_boot:
-            native_boot(args.source, Path(work))
+            native_boot(args.source, Path(work), request=args.selection)
         else:
-            rehearse(args.source, Path(work), NATIVE if args.native else SPLIT)
+            rehearse(args.source, Path(work), NATIVE if args.native else SPLIT, request=args.selection)

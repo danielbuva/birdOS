@@ -570,6 +570,26 @@ revert, repair, guest handoff, retirement and signed reinstallation of
 full with the original runner and SYSTEM. Keep existing storage intact.
 No public picker, production pairing or default provider changes.
 
+For a **measured native selection**, pass the same independent plan used
+with `compose-selection`. Keep its complete provider build roots in the
+same private volume. The boot check needs no proprietary compatibility
+environment; run the second command only when an authorized full baseline
+is already available.
+
+```sh
+tools/system/build.sh native-boot-test native.json
+tools/system/build.sh native-update-test native.json
+```
+
+The opt-in host readback needs squashfs-tools and GNU-compatible `nm`
+with ELF support, plus temporary space for the extracted provider subset.
+It independently hashes the original app, per-core and reader outputs
+from the read-only build volume, checks the projected files against
+`manifest.sha256`, and ties them to the actual compressed image. These
+are trusted local inputs, **never** download-side receipts. See
+[component bindings](../../docs/COMPONENTS.md) for the trust boundary.
+Without a plan the original guest tests do not assert language identity.
+
 In the comparison the native stage ran offline on the existing SDK
 with the full providers, imported libraries and old trial directories
 hidden. Only the 21 selected provider inputs were present alongside
@@ -734,6 +754,26 @@ on boot, new processes at idle or changes to installed trust.
   Trace these consumers before separating UI defaults from emulated state.
 
 See the [reader measurements](../a53/README.md#prepared-language-catalogs).
+
+Optional offline host reproduction, with the four existing SHA-pinned
+archives `providers/{ko.tgz,koreader-translations.tgz,ppsspp.tgz,reader-luajit.tar}`
+under the local source directory (no automatic fetch):
+
+```sh
+python3 -B kernel/rocknix/tests/test-selection.py --language-inputs "$BIRD_SOURCE_DIR"
+```
+
+This requires Python with the tar data filter, make, a host C compiler,
+Clang/LLD, SquashFS tools and ELF nm. It compiles the **reader** VM
+(not the common app VM), runs the real catalog generator twice with
+a no-op logger, checks the application UI files and reads the resulting
+SquashFS back alongside inert ARM test stubs. Two clean x86-64 builds
+matched. For `all`, 52 PO bodies (36,475,655 bytes) yielded 12,084,390
+compiled bytes and 45 PSP INIs. For `be,en,es,he,tl,vi`, four PO bodies
+(2,860,154 bytes) yielded 1,003,999 compiled bytes and eight INIs; the
+saved Vietnamese alias shares the compiled body. English kept no external
+reader catalog and one INI. These are uncompressed host catalog sizes,
+not a target VM, entire image, boot or application test.
 The multilingual full image took 319594496 bytes with PO catalogs and
 316018688 with 52 prepared catalogs. With PO, selecting English, Spanish
 and French reduced full to 311681024. In multilib, the same selection

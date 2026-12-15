@@ -300,6 +300,7 @@ HOST_ONLY_SOURCE_TESTS: dict[str, tuple[str, ...]] = {
     "kernel/rocknix/storage_migrate.py": ("test-storage-seed.py",),
     "kernel/rocknix/storage-redundant.sha256": ("test-storage-seed.py",),
     "bird-bench.py": ("test-bird-bench.py",),
+    "tools/system/admission.py": ("test-selection.py",),
     **{f"tools/system/{name}": ("test-source-system.sh",) for name in (
         "reader.sh", "reader.sources", "reader.patch", "check-reader.lua", "reader-catalogs.lua",
         "providers.sh", "providers.sources", "port-libs.sh", "ports.sha256", "install-providers.sh", "armhf_defconfig", "armhf.sh", "armhf.sources", "armhf.mk", "start_portmaster.sh",

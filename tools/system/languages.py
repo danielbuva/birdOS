@@ -38,6 +38,9 @@ CATALOGS = {
     "id": ("id", "id_ID"), "ms": ("ms", "ms_MY"),
 }
 HIDDEN_READER = {"be", "da", "id", "ms"}
+# Pinned koreader-translations f00869ff: no picker or visible menu entry.
+# The unpruned multilingual image still serves these saved preferences.
+LEGACY_READER = {"af_ZA", "bn", "cy", "et", "ia", "ie", "or", "si"}
 MENU_ITEM = re.compile(r'^ +self:genLanguageSubItem\("([^"]+)"\),$', re.M)
 
 

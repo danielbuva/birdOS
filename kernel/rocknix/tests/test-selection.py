@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host contract and signed selection round-trip; no downloaded or device data."""
+"""Host selection contract; optional offline replay of hash-verified language sources."""
 import hashlib
 import itertools
 import json
@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from selection_fixture import fixture, split_fixture
+from selection_fixture import fixture, native_image, native_stage, require_readback, shared_object, split_fixture
 import components
 import offline as update
 import selection
@@ -97,6 +97,12 @@ class Contract(unittest.TestCase):
                     packs.from_plan(["--compose-selection", str(path), *names])
                     run.assert_called_once_with([SYSTEM/"build.sh", *command], check=True,
                                                 env={"BIRD_LANGUAGES": plan["languages"]})
+            for mode in ("native-update-test", "native-boot-test"):
+                path.write_bytes(update.encode(choice(profile="full")))
+                result = subprocess.run([SYSTEM/"build.sh", mode, path], stderr=subprocess.PIPE, text=True,
+                                        env={"PATH": os.defpath})
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("expected a native selection", result.stderr)
             for name in ("../old", "--providers", "a;false", ""):
                 path.write_bytes(update.encode(choice()))
                 result = subprocess.run([SYSTEM/"build.sh", "compose-selection", path, name],
@@ -104,8 +110,103 @@ class Contract(unittest.TestCase):
                 self.assertEqual(result.returncode, 2)
 
 
+class NativeReadback(unittest.TestCase):
+    def setUp(self):
+        require_readback()
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.image = self.root / "console-native"
+
+    def test_actual_repertoire_and_abi(self):
+        import admission
+        plan = choice(profile="native", tags="be,en,es,he,tl,vi")
+        tree = native_stage(self.root, plan)
+        native_image(tree, self.image, plan)
+        original = admission.measure(self.image, plan)
+        self.assertEqual(original["selection"], selection.digest(plan))
+        self.assertEqual(original["system"], update.record(self.image / "SYSTEM"))
+        self.assertEqual(original["abi"], "aarch64")
+        for unsupported in ("full", "multilib", "packs"):
+            self.assertRaises(ValueError, admission.measure, self.image, choice(profile=unsupported))
+        manifest = self.image / "manifest.sha256"
+        manifest.write_bytes(manifest.read_bytes() + manifest.read_bytes().splitlines()[0] + b"\n")
+        self.assertRaisesRegex(ValueError, "manifest differs", admission.measure, self.image, plan)
+        for path in ("usr/bin/start_ppsspp.sh", "usr/bin/start_OpenBOR.sh"):
+            (tree / path).chmod(0o644)
+            native_image(tree, self.image, plan)
+            self.assertRaisesRegex(ValueError, "non-executable", admission.measure, self.image, plan)
+            (tree / path).chmod(0o755)
+        cores = "usr/lib/libretro/"
+        ini = "usr/config/ppsspp/assets/lang/"
+        for one, other in ((cores + "gambatte_libretro.so", cores + "a5200_libretro.so"),
+                           (cores + "gambatte_libretro.info", cores + "a5200_libretro.info"),
+                           (ini + "es_ES.ini", ini + "tg_PH.ini"),
+                           ("usr/bin/ppsspp", cores + "gambatte_libretro.so")):
+            with self.subTest(one=one):
+                first, second = tree / one, tree / other
+                left, right = first.read_bytes(), second.read_bytes()
+                first.write_bytes(right)
+                second.write_bytes(left)
+                native_image(tree, self.image, plan)
+                self.assertRaisesRegex(ValueError, "origin|libretro", admission.measure, self.image, plan)
+                first.write_bytes(left)
+                second.write_bytes(right)
+        armhf = self.root / "armhf.so"
+        shared_object(armhf, "arm-linux-gnueabihf")
+        # Recreate the build sidecars as well: a consistent recipe, manifest
+        # and image are insufficient without the independent readback rules.
+        for path, replacement, error in (
+                ("usr/bin/mpv", armhf.read_bytes(), "AArch64"),
+                ("usr/lib/libretro/gambatte_libretro.so",
+                 (tree / "usr/lib/libretro/a5200_libretro.so").read_bytes(), "duplicated core"),
+                ("usr/lib/libretro/a5200_libretro.info", b"", "native providers"),
+                ("usr/bin/box86", armhf.read_bytes(), "incompatible provider"),
+                ("usr/config/ppsspp/assets/lang/en_US.ini", None, "PPSSPP"),
+                ("usr/config/ppsspp/assets/lang/es_LA.ini", None, "PPSSPP"),
+                ("usr/config/ppsspp/assets/lang/he_IL_invert.ini", None, "PPSSPP"),
+                ("usr/config/ppsspp/assets/lang/tg_PH.ini", None, "PPSSPP"),
+                ("usr/lib/koreader/l10n/be/koreader.lj", None, "repertoire"),
+                ("usr/lib/koreader/l10n/vi_VN/koreader.lj", b"\x1bLJ\x02different", "alias"),
+                ("usr/lib/koreader/frontend/ui/language.lua", b'    self:genLanguageSubItem("be"),\n', "visible"),
+                ("usr/lib/koreader/reader.lua", b"    _.changeLang(lang_locale)\n", "fallback")):
+            with self.subTest(path=path):
+                file = tree / path
+                previous = file.read_bytes() if file.exists() else None
+                if replacement is None:
+                    file.rename(self.root / "withheld")
+                else:
+                    file.write_bytes(replacement)
+                native_image(tree, self.image, plan)
+                self.assertRaisesRegex(ValueError, error, admission.measure, self.image, plan)
+                if replacement is None:
+                    (self.root / "withheld").rename(file)
+                elif previous is None:
+                    file.unlink()
+                else:
+                    file.write_bytes(previous)
+
+    def test_all_retains_hidden_catalogs(self):
+        import admission
+        plan = choice(profile="native")
+        tree = native_stage(self.root, plan)
+        native_image(tree, self.image, plan)
+        self.assertEqual(admission.measure(self.image, plan)["selection"], selection.digest(plan))
+        lost = tree / "usr/lib/koreader/l10n/af_ZA/koreader.lj"
+        lost.unlink()
+        native_image(tree, self.image, plan)
+        self.assertRaisesRegex(ValueError, "repertoire", admission.measure, self.image, plan)
+
+
 class SourceRehearsal(unittest.TestCase):
     def test_source_update_driver_with_synthetic_build_inputs(self):
+        self.drive()
+
+    def test_signed_readback_round_trip(self):
+        require_readback()
+        self.drive(choice(profile="native", tags="en"))
+
+    def drive(self, measured=None):
         # Run the actual source update/recovery driver, including its negative
         # checks. Substitute fixture builds, kernel checks and guest boot.
         # Never change the reference pins.
@@ -116,6 +217,11 @@ class SourceRehearsal(unittest.TestCase):
         source = Path(temp.name)
         for profile, name in (("full", updates.FULL), ("native", updates.NATIVE), ("packs", updates.SPLIT)):
             fixture.put(source, f"console-{profile}/SYSTEM", name.encode())
+        request = None
+        if measured is not None:
+            request = source/"bird-selection.json"
+            request.write_bytes(update.encode(measured))
+            native_image(native_stage(source, measured), source/"console-native", measured)
         fixture.put(source, "fixture/card/bird/run-content.sh", runner.read_bytes())
         seed = source/"console-full/STORAGE"
         with seed.open("xb") as out:
@@ -138,6 +244,7 @@ class SourceRehearsal(unittest.TestCase):
                 (runtime/"components.json").unlink()
                 if release == updates.NATIVE:
                     updates.bind_native(dest)
+                    shutil.copyfile(root/"console-native/SYSTEM", runtime/update.SYSTEM)
             system = runtime/update.SYSTEM
             manifest = boot/"deploy-manifest.tsv"
             rows = ["schema\tbird-deploy-v1", "release\t" + release]
@@ -150,13 +257,14 @@ class SourceRehearsal(unittest.TestCase):
             manifest.write_text("\n".join(rows)+"\n")
             (boot/".complete").write_text(update.record(manifest)[1])
 
-        for target in (updates.NATIVE, updates.SPLIT):
-            lab = updates.laboratory(source, target)
+        for target in ((updates.NATIVE,) if measured else (updates.NATIVE, updates.SPLIT)):
+            lab = updates.laboratory(source, target, plan=measured)
             # Pin the two fixture versions independently of the installed trees.
             lab.PAIRINGS = {
-                tuple(hashlib.sha256((part + version).encode()).hexdigest()
-                      for part in ("KERNEL", "dtb.img", ""))
-                for version in (updates.FULL, target)
+                (hashlib.sha256(("KERNEL" + version).encode()).hexdigest(),
+                 hashlib.sha256(("dtb.img" + version).encode()).hexdigest(),
+                 update.record(source/("console-" + profile)/"SYSTEM")[1])
+                for version, profile in ((updates.FULL, "full"), (target, "native" if target == updates.NATIVE else "packs"))
             }
             work = source/target
             work.mkdir()
@@ -164,7 +272,14 @@ class SourceRehearsal(unittest.TestCase):
                     patch.object(updates, "specialize", compose), patch.object(updates, "boot_target") as boot, \
                     patch.object(updates, "SEED", update.record(seed)[1]), \
                     patch.object(updates, "laboratory", return_value=lab):
-                updates.rehearse(source, work, target)
+                if measured:
+                    (source / "console-native/STORAGE").hardlink_to(seed)
+                    guest = source / "standalone"
+                    guest.mkdir()
+                    updates.native_boot(source, guest, request=request)
+                    boot.assert_called_once()
+                    boot.reset_mock()
+                updates.rehearse(source, work, target, request=request)
                 boot.assert_called_once()
                 self.assertEqual(update.PAIRINGS, reference)
                 signed = work/"bundle", work/"pub"
@@ -178,6 +293,33 @@ class SourceRehearsal(unittest.TestCase):
                                            *signed, plan=choice(["movies", "sys-gb"]))
                     self.assertRaisesRegex(ValueError, "no verified selection", selection.match,
                                            wanted, meta["target"])
+
+            if measured:
+                # Independent verifier: recompute from local inputs before
+                # seeing the delivery ZIP. A recipe or signer alone is not enough.
+                checked = updates.laboratory(source, target, plan=measured)
+                checked.PAIRINGS = lab.PAIRINGS.copy()  # test fixture KERNEL/DTB
+                meta = checked.verify(*signed, plan=measured)
+                self.assertEqual(meta["contract"]["measured"]["selection"], selection.digest(measured))
+                for other in (choice(profile="native"), choice(profile="native", tags="en,es"),
+                              choice(profile="full"), choice(["music"])):
+                    self.assertRaisesRegex(ValueError, "different measured", checked.verify, *signed, plan=other)
+                self.assertRaisesRegex(ValueError, "no verified selection", selection.match, measured, meta["target"])
+                self.assertRaisesRegex(ValueError, "incompatible update",
+                                       updates.laboratory(source, target).signed_transition, *signed)
+                self.assertRaisesRegex(ValueError, "wrong measured source release", checked.compatible,
+                                       meta["target"]["boot"], meta["target"]["runtime"],
+                                       checked.CONTRACT["bootloader"], release=updates.FULL)
+                wrong = dict(meta["target"]["boot"])
+                wrong["bird/run-content.sh"] = update.record(runner)
+                self.assertRaisesRegex(ValueError, "wrong native provider policy", checked.compatible,
+                                       wrong, meta["target"]["runtime"], checked.CONTRACT["bootloader"],
+                                       release=updates.NATIVE)
+                drift = source/"changed-graph.json"
+                drift.write_bytes(components.CATALOG.read_bytes() + b"\n")
+                with patch.object(components, "CATALOG", drift):
+                    other = updates.laboratory(source, target, plan=measured)
+                    self.assertRaisesRegex(ValueError, "incompatible update", other.signed_transition, *signed)
 
 
 class Transition(fixture.UpdateFixture):
@@ -260,4 +402,8 @@ class Transition(fixture.UpdateFixture):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    if len(sys.argv) == 3 and sys.argv[1] == "--language-inputs":
+        from selection_fixture import check_pinned_languages
+        check_pinned_languages(Path(sys.argv[2]))
+    else:
+        unittest.main()
