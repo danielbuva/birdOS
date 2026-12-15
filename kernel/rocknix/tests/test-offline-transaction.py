@@ -4,6 +4,7 @@ import importlib
 import multiprocessing
 import os
 from pathlib import Path
+import runpy
 import shutil
 import unittest
 from unittest.mock import patch
@@ -38,6 +39,22 @@ def worker(pairs, argv, operation, stop):
 
 
 class Transaction(fixture.UpdateFixture):
+    def test_vm_fixture_and_user_sentinels(self):
+        # Also exercise the optional QEMU helpers on hosts without QEMU.
+        # Redirect only the guest's absolute fixture paths. No mount commands.
+        here = Path(__file__).resolve().parent
+        host = runpy.run_path(str(here/"offline-vm.py"))
+        run = runpy.run_path(str(here/"offline-vm-guest.py"))["run"]
+        tmp = self.bundle.parent/"vm"
+        root = tmp/"guest"
+        root.mkdir(parents=True)
+        host["fixtures"](root, tmp)
+        self.assertFalse((root/"private").exists())
+        with patch.dict(run.__globals__, Path=lambda path: root/Path(path).relative_to("/")):
+            run("seed")
+            run("recover-file")
+        self.assertEqual(u.current(root/"flash", root/"data")["release"], "v2")
+
     def test_process_death_and_resume(self):
         old = u.paths(self.flash, self.data, "v1")
         boot, runtime = u.paths(self.flash, self.data, "v2")

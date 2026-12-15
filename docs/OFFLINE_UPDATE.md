@@ -117,6 +117,39 @@ may also require a reader. See kernel/uboot-fast/README.md. No retries,
 fallback selector or attempt journal. A reader is necessary if the
 kernel cannot reach card mode.
 
+## Replaying guest-cache loss without a card
+
+The optional amd64 Debian lab uses Python 3, OpenSSL, static BusyBox,
+cpio, QEMU x86 (TCG), dosfstools, exfatprogs, a readable Debian kernel
+and matching modules. Run as a regular user. No host mount, physical
+drive, KVM, external image, network or existing key is used.
+
+```sh
+python3 -B kernel/rocknix/tests/offline-vm.py   --kernel "/boot/vmlinuz-$version" --modules "/usr/lib/modules/$version"   --all-ram --jobs 3
+```
+
+Set `version` to the installed guest kernel. Omit `--all-ram` to sample
+each cut at one size or use `--cut activated` to focus on one boundary.
+Each case starts from fresh copies of 128 MiB FAT32 and 384 MiB exFAT
+images. The guest uses the real updater, synthetic OS pairings, a sparse
+STORAGE sentinel and a new test signature. The host kills the emulator
+without unmounting. Reject FAT short-name collisions or any exFAT error.
+Allow only an isolated FAT dirty bit: run repair on a **second throwaway
+copy**, verify exactly that one byte changed, then restart in another VM.
+Never generalize this repair procedure to owner media.
+
+Linux 6.12.117 and QEMU 10.0.13 passed nine cases at each of 512, 1024
+and 2048 MiB: 27 recoveries, 30 abrupt stops including a second cut
+during three retries. File, runtime, boot and pre-flush selector cuts
+retained v1 here. After activation, retirement or a pre-flush revert,
+v2 remained selected. Interrupted repair and restoration resumed.
+Both read-only volume checks refused staging. A read-only DATA volume
+at acceptance preserved the prior pair. All stops needed only the
+dirty-bit repair. Repeated install and acceptance, save, unknown file,
+settings sentinel and both final read-only filesystem checks passed.
+Pre-flush visibility is not guaranteed. This tests neither booting
+birdOS nor controller power loss, torn sectors or a physical card.
+
 ## Private delivery rehearsal
 
 The lab can now consume a release directory over HTTPS, or check a ZIP

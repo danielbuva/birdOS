@@ -513,6 +513,8 @@ BROAD_PRODUCT_HOST_TESTS = frozenset(
 )
 HOST_HARNESS_RUNNERS = {
     "selection_fixture.py": "test-selection.py",
+    "offline-vm.py": "test-offline-transaction.py",
+    "offline-vm-guest.py": "test-offline-transaction.py",
     "fixed-controls-host.c": "test-fixed-controls-c.sh",
     "input-tester-host.c": "test-input-tester-c.sh",
     "launcher-runtime-host.c": "test-launcher-runtime-c.sh",
