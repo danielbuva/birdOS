@@ -206,10 +206,12 @@ exercises full → native → full. Keep DS and managed ports explicit
 when selecting providers. Resolve remaining manifest inputs before
 promoting that choice.
 
-**Power.** Prepare the two pinned startup suspend scripts, verify at
-selection and retain the runtime transform. C selection in RAM took
-54.5 → 30.8 ms for stock and 54.8 → 31.1 ms when guarded (491a2d0).
-Recheck actual wake, mute, cancellation and USB races on hardware.
+**Power.** The [standby worker](tools/system/README.md#software-standby)
+replaces profile setup, persistent settings writes, broad signals
+and per-input processes on source roots. The exact foreground scope
+pauses and thaws before TERM (26d6bd1). In eight [live C/C pairs](docs/BOOT_TO_GAME_HANDOFF.md#software-standby)
+blanking took 328 → 23 ms and wake readiness 827 → 287 ms.
+Check input release, analog polling, early close and wake in play.
 C reported `Charging` through 22 one-point drops. The input limit at
 inspection was 100 mA. After configuring both the host link and the
 PMIC for 500 mA the gauge rose 45 → 47% in closed idle, 47 → 49%

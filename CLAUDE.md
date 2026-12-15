@@ -8,6 +8,14 @@ sections and `git log -30`. Pull before pushing. Multiple sessions share main.
 Use historical records only for the evidence needed by the current task.
 For local notes start with `~/Documents/dani's obsidian/birdOS/birdOS roadmap.md`.
 
+During parallel development reserve Device B/Card B and pre-Linux work
+for Claude. The runtime session uses C/C for Linux, the independent
+system, apps and power. Select the assigned unit explicitly. Dot owns
+installation, update, distribution and configurator work in the cloud.
+Keep source capability contracts in [the system guide](tools/system/README.md)
+and [component documentation](docs/COMPONENTS.md). Check others' edits
+before changing shared optimizer files, notes or the roadmap.
+
 ## Planning work
 
 Use the eight stages in [the roadmap](ROADMAP.md#engineering-stages) for

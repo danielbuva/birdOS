@@ -1,7 +1,6 @@
 #!/bin/sh
-# Preserve Bird's exact fixed-panel level around ROCKNIX's retained fake
-# suspend transaction. The provider owns audio, input, governors and LEDs;
-# this wrapper narrows the display contract to one RG34XX-SP backlight.
+# Source roots own software standby directly. Keep the exact fixed-panel
+# wrapper for older roots, custom providers and unknown policy revisions.
 
 BACKLIGHT=${BIRD_BACKLIGHT:-/sys/class/backlight/backlight}
 BRIGHTNESS=$BACKLIGHT/brightness
@@ -180,6 +179,30 @@ EOF_HASH
 if [ -z "${BIRD_SUSPEND_PROVIDER:-}" ]; then
 	if early_charge_provider; then
 		STOCK=$candidate
+	fi
+	# A policy bind can arrive between close and open. Finish the
+	# transaction with its original owner. Never interpret an unknown
+	# provider or take over a shell timer that already owns the inputs.
+	if [ -x /usr/bin/bird-standby ]; then
+		if [ -e /run/bird/standby.state ]; then
+			exec /usr/bin/bird-standby stock "$@"
+		fi
+		native_policy=
+		if [ "$STOCK" = /usr/bin/rocknix-fake-suspend ]; then
+			digest=$("$bb" sha256sum "$STOCK") || digest=
+			selected_sha=${digest%% *}
+		fi
+		case "$selected_sha" in
+			"$stock_sha") native_policy=stock ;;
+			"$policy_sha") native_policy=guard ;;
+			"$native_sha") native_policy=native ;;
+		esac
+		for flag in /run/shutdown-delay.flag.*; do
+			[ ! -e "$flag" ] || native_policy=
+		done
+		if [ -n "$native_policy" ]; then
+			exec /usr/bin/bird-standby "$native_policy" "$@"
+		fi
 	fi
 	early_suspend_provider || :
 fi

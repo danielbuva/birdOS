@@ -204,6 +204,7 @@ case "$1" in
 esac
 """)
 busybox.chmod(0o700)
+worker = temp / "bird-standby"
 for name, path in [("stock_sha", stock), ("policy_sha", policy)]:
     pin = script.split(name+"=", 1)[1].splitlines()[0]
     assert len(bytes.fromhex(pin)) == 32
@@ -213,6 +214,8 @@ script = (script.replace("/storage/.config", str(config))
           .replace("/run/bird/early-charge", str(early.parent))
           .replace("/run/bird-screen-off-charge", str(live.parent))
           .replace("/usr/bin/busybox", str(busybox))
+          .replace("/usr/bin/bird-standby", str(worker))
+          .replace("/run/shutdown-delay.flag.", str(temp / "shutdown-delay.flag."))
           .replace("/usr/bin/rocknix-fake-suspend", str(stock))
           .replace("/run/bird/", str(temp)+"/"))
 
@@ -346,6 +349,30 @@ ready.touch()
 assert selected() == early
 enabled.unlink()
 assert selected() == stock
+
+# Source worker selection must preserve all three policies, a provider
+# override, and an in-flight transaction from either generation.
+worker.write_text('#!/bin/sh\necho "worker $*"\n')
+worker.chmod(0o700)
+def dispatch(*args, **env):
+    return subprocess.check_output(["sh", "-c", probe, "wrapper", *args],
+                                   env=dict(STOCK=str(stock), **env), text=True).strip()
+
+assert dispatch("power") == "worker stock power"
+assert dispatch("lid", "open", BIRD_SUSPEND_PROVIDER=str(stock)) == str(stock)
+enabled.symlink_to(unit)
+assert dispatch("lid", "close") == "worker native lid close"
+early.unlink()
+policy.write_text('#!/bin/sh\necho protected "${0##*/}" "$@"\n')
+assert dispatch("lid", "close") == "worker guard lid close"
+old = temp / "shutdown-delay.flag.123"
+old.touch()
+assert dispatch("lid", "open") == str(early)
+old.unlink()
+stock.write_text("unknown\n")
+assert dispatch("lid", "close") == str(stock)
+(temp / "standby.state").touch()
+assert dispatch("lid", "open") == "worker stock lid open"
 print("ok - early suspend verifies USB policy, handles missing audio and cancels on wake")
 PY
 echo 'stock-root brightness tests: PASS'

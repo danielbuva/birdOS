@@ -231,32 +231,21 @@ f6567c3582fad2fdfa10cb39c5a97eb3d00492fce77db92cbb5f176915c9fb98  usr/bin/hdmi_s
 0cc0e6d9a64fb345ef8e905de1a126fed242bde1816c52b48144728add883142  usr/bin/rocknix-fake-suspend
 EOF
 mkdir -p usr/share/{libretro-database,retroarch-overlays,common-shaders,glsl-shaders,slang-shaders}
-# The installed screen-off charging option still selects the active provider.
-# Ship the pinned startup transforms in the verified read-only image.
-(
-    wrapper=/bird/bird-suspend.sh
-    source <(sed -n '/^render_early_suspend() {$/,/^}$/p' "$wrapper")
-    bb=/usr/bin/env
-    scratch=$(mktemp -d)
-    trap 'rm -rf "$scratch"' EXIT
-    stock=usr/bin/rocknix-fake-suspend
-    python3 -B - "$stock" "$scratch/guard" "$scratch/native" <<'PY'
+# The worker consumes the active policy, including a private guarded
+# copy selected before the user's mount. Validate all three inputs,
+# without shipping a second set of scripts for the old startup path.
+python3 -B - <<'PY_CHECK'
+from hashlib import sha256
 from pathlib import Path
-import runpy, sys
-guard = runpy.run_path("/integration/usb-screen-off-charge.py")
-source = Path(sys.argv[1]).read_bytes()
-for path, native in zip(sys.argv[2:], [False, True], strict=True):
-    Path(path).write_bytes(guard["transform_policy"](source, native))
-PY
-    for STOCK in "$stock" "$scratch/guard" "$scratch/native"; do
-        render_early_suspend >"$scratch/early"
-        bash -n "$scratch/early"
-        sum=$(sha256sum "$scratch/early")
-        hash=${sum%% *}
-        grep -Fq "prepared=$hash ;;" "$wrapper"
-        install -Dm755 "$scratch/early" "usr/lib/bird/early-suspend/$hash/rocknix-fake-suspend"
-    done
-)
+import runpy
+
+source = Path("usr/bin/rocknix-fake-suspend").read_bytes()
+guard = runpy.run_path("/integration/usb-screen-off-charge.py")["transform_policy"]
+pins = Path("/bird/bird-suspend.sh").read_text().splitlines()
+for key, data in (("stock", source), ("policy", guard(source)), ("native", guard(source, True))):
+    if pins.count(f"{key}_sha={sha256(data).hexdigest()}") != 1:
+        raise SystemExit(f"unreviewed standby input: {key}")
+PY_CHECK
 mkdir -p usr/share/libretro
 cp -a --no-preserve=ownership "$ra/sounds" usr/share/libretro/
 cp -a --no-preserve=ownership /work/apps/root/usr/. usr/
@@ -265,6 +254,9 @@ cp -a --no-preserve=ownership /work/apps/root/usr/. usr/
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -o usr/bin/bird-scope /recipe/bird-scope.c -lsystemd
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -o usr/bin/bird-standby /recipe/bird-standby.c
 # Never advertise the profile shortcut with a pre-integration SDK volume.
 # Check before moving the frontend into an optional pack.
 check_session() {

@@ -379,10 +379,13 @@ export HOME=/storage XDG_RUNTIME_DIR=/var/run/0-runtime-dir
 pactl info
 LD_BIND_NOW=1 /usr/bin/retroarch --version
 test -x /usr/bin/bird-scope
+test -x /usr/bin/bird-standby
 if [ -e /flash/bird/check-saves.py ]; then
     TMPDIR=/run/bird python3 -I -B /flash/bird/check-saves.py
     TMPDIR=/run/bird python3 -I -B /flash/bird/check-scope.py \
         /usr/bin/bird-scope /flash/bird/bird-fixed-control-exit.sh
+    TMPDIR=/run/bird python3 -I -B /flash/bird/check-standby.py \
+        /usr/bin/bird-standby /flash/bird/bird-suspend.sh
 fi
 if [ -x /flash/bird/probe32 ]; then
     LD_BIND_NOW=1 /usr/bin/retroarch32 --version
@@ -654,6 +657,8 @@ def initrd(boot, overrides, providers=False, multilib=False, packs=False, native
         if not overrides:
             buf.extend(record("bird/check-saves.py", Path(__file__).with_name("check-saves.py").read_bytes()))
             buf.extend(record("bird/check-scope.py", Path(__file__).with_name("check-scope.py").read_bytes()))
+            buf.extend(record("bird/check-standby.py", Path(__file__).with_name("check-standby.py").read_bytes()))
+            buf.extend(record("bird/bird-suspend.sh", (STOCK / "bird-suspend.sh").read_bytes(), 0o100755))
             buf.extend(record("bird/bird-fixed-control-exit.sh", (STOCK / "bird-fixed-control-exit.sh").read_bytes(), 0o100755))
     if providers:
         buf.extend(record("bird/providers"))

@@ -1,0 +1,258 @@
+"""Exercise the built standby worker in an empty, disposable chroot.
+
+Never expose the real manager, power supplies, panel, proc or input devices
+to timer and cancellation tests. The parent observes ordinary files only.
+"""
+from contextlib import contextmanager
+from pathlib import Path
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+
+def check(root, binary, wrapper):
+    run = root / "run"
+    bird = run / "bird"
+    ready = bird / "bird-suspend-resume-ready"
+    state = bird / "standby.state"
+    lid = run / "lid-closed.flag"
+    power = run / "power-fake-suspend-active.flag"
+    session = bird / "content-session.pid"
+    app = bird / "application-contract-ready"
+    pending = bird / "boot-volume-pending"
+    supply = root / "sys/class/power_supply"
+    usb = supply / "axp20x-usb/online"
+    status = supply / "battery/status"
+    native = run / "bird-powerstate/charge-ready"
+    panel = root / "sys/class/backlight/backlight"
+    light = panel / "bl_power"
+    level = panel / "brightness"
+    hdmi = root / "sys/class/drm/card1-HDMI-A-1/status"
+    cpu = root / "sys/devices/system/cpu"
+    cpu_gov = cpu / "cpufreq/policy0/scaling_governor"
+    gpu_gov = root / "sys/devices/platform/soc/1800000.gpu/devfreq/1800000.gpu/governor"
+    cores = [cpu / f"cpu{i}/online" for i in (1, 2, 3)]
+    led = root / "sys/class/leds/green:power/brightness"
+    config = root / "storage/.config/system/configs/system.cfg"
+    log = root / "storage/bird-data/Bird/log/suspend-latest.log"
+    calls = run / "calls"
+    boot_config = ("system.suspendmode=off\nsystem.suspend.enable=1\n"
+                   "system.suspend.park_cores=1\nsystem.suspend.enable_timed_shutdown=1\n"
+                   "system.shutdown_delay=900\nsystem.shutdown_delay_running_game=900\n"
+                   "other.settings=keep\n")
+
+    def put(path, value):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"{value}\n")
+
+    def read(path):
+        return path.read_text().strip()
+
+    def install(source, target):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+        target.chmod(0o755)
+
+    for lib in ("ld-linux-aarch64.so.1", "libc.so.6", "libm.so.6", "libresolv.so.2"):
+        for parent in (Path("/lib"), Path("/usr/lib")):
+            if (parent / lib).exists():
+                install(parent / lib, root / "lib" / lib)
+                break
+    install("/usr/bin/busybox", root / "usr/bin/busybox")
+    (root / "usr/lib").symlink_to("../lib")
+    # The independent glibc searches the lib64 aliases, the installed
+    # reference uses lib. Neither has its normal cache inside the test.
+    (root / "lib64").symlink_to("lib")
+    (root / "usr/lib64").symlink_to("lib")
+    (root / "bin").mkdir()
+    (root / "bin/sh").symlink_to("../usr/bin/busybox")
+    install(binary, root / "usr/bin/bird-standby")
+    install(wrapper, root / "flash/bird/bird-suspend.sh")
+    install("/usr/bin/rocknix-fake-suspend", root / "usr/bin/rocknix-fake-suspend")
+    # Use shell builtins throughout. Even the stalled command has no
+    # grandchildren to outlive cancellation.
+    for cmd in ("pactl", "swaymsg", "systemctl", "bird-scope", "bird-fixed-control-exit.sh"):
+        stub = root / ("flash/bird" if cmd.endswith(".sh") else "usr/bin") / cmd
+        stub.write_text("""#!/bin/sh
+echo "${0##*/} $*" >>/run/calls
+case "$1" in
+    get-sink-mute)
+        if [ -p /run/stall ]; then read -r line </run/stall; fi
+        if [ -f /run/muted ]; then echo 'Mute: yes'; else echo 'Mute: no'; fi ;;
+    is-active) [ -f /run/legacy ] || exit 3 ;;
+    pause) : >/run/bird/standby.scope ;;
+    resume) /usr/bin/busybox rm -f /run/bird/standby.scope ;;
+esac
+if [ "$0" = /flash/bird/bird-fixed-control-exit.sh ] && [ ! -e /run/failed ]; then
+    /usr/bin/busybox rm -f /run/bird/content-session.pid
+fi
+""")
+        stub.chmod(0o755)
+
+    (root / "dev/input").mkdir(parents=True)
+    log.parent.mkdir(parents=True)
+    put(root / "dev/random", "X")
+    put(panel / "max_brightness", 2499)
+    put(light, 0)
+    put(level, 25)
+    put(led, 1)
+    put(cpu_gov, "performance")
+    put(gpu_gov, "simple_ondemand")
+    for core, on in zip(cores, (1, 0, 1)):
+        put(core, on)
+    put(usb, 1)
+    put(status, "Not charging")
+    put(hdmi, "disconnected")
+    put(app, "")
+    put(calls, "")
+    put(config, boot_config)
+    put(run / "legacy", "")
+
+    def isolate():
+        os.chroot(".")
+        os.chdir("/")
+
+    @contextmanager
+    def action(policy, *args):
+        program = (["/flash/bird/bird-suspend.sh"] if policy == "wrapper"
+                   else ["/usr/bin/bird-standby", policy])
+        with subprocess.Popen([*program, *args], cwd=root, preexec_fn=isolate,
+                              env={"PATH": "/usr/bin:/bin"}, stdin=subprocess.DEVNULL) as child:
+            try:
+                yield child
+            finally:
+                if child.poll() is None:
+                    child.kill()
+
+    def run_action(*args):
+        with action(*args) as child:
+            assert child.wait(timeout=6) == 0, args
+
+    def until(fn):
+        deadline = time.monotonic() + 6
+        while not fn():
+            if time.monotonic() >= deadline:
+                raise AssertionError((read(light), read(cpu_gov), read(calls), list(bird.iterdir())))
+            time.sleep(.01)
+
+    def asleep():
+        until(lambda: state.exists() and read(light) == "4" and read(cores[2]) == "0")
+        assert read(cpu_gov) == read(gpu_gov) == "powersave" and read(led) == "0"
+        assert not ready.exists()
+
+    def awake(child):
+        assert child.wait(timeout=6) == 0 and ready.is_file()
+        assert read(light) == "0" and read(level) == "25" and read(led) == "1"
+        assert read(cpu_gov) == "performance" and read(gpu_gov) == "simple_ondemand"
+        assert list(map(read, cores)) == ["1", "0", "1"]
+        assert not any(p.exists() for p in (state, power, lid, bird / "standby.wake"))
+        assert "poweroff.target" not in read(calls)
+        assert "wake-strike raw=250" in read(log) and "restored raw=25" in read(log)
+        assert not (bird / "standby.scope").exists()
+        calls.write_text("")
+
+    before = config.read_bytes()
+    with action("wrapper", "lid", "close") as child:
+        asleep()
+        assert lid.exists() and not power.exists()
+        run_action("wrapper", "lid", "close")
+        run_action("wrapper", "power")
+        assert child.poll() is None
+        run_action("wrapper", "lid", "open")
+        assert " true" in read(calls) and " false" in read(calls)
+        awake(child)
+    assert config.read_bytes() == before
+    put(level, 0)
+    put(run / "muted", "")
+    with action("guard", "power") as child:
+        asleep()
+        assert power.exists()
+        run_action("guard", "lid", "close")
+        run_action("guard", "power")
+        assert power.exists() and lid.exists() and child.poll() is None
+        run_action("guard", "lid", "open")
+        assert "set-sink-mute" not in read(calls)
+        awake(child)
+    (run / "muted").unlink()
+    put(hdmi, "connected")
+    run_action("guard", "power")
+    run_action("guard", "lid", "close")
+    assert lid.exists() and not state.exists() and not power.exists()
+    run_action("guard", "lid", "open")
+    assert not lid.exists() and ready.exists() and read(light) == "0"
+    put(hdmi, "disconnected")
+    print("PASS panel, audio, power toggle, HDMI, duplicate and mixed lid actions", flush=True)
+
+    # Reopen before the volume marker and during a stuck client. Ensure
+    # a late mute cannot outlive the sleeper and affect the awake panel.
+    for slow in (False, True):
+        if slow:
+            os.mkfifo(run / "stall")
+        else:
+            pending.touch()
+        with action("stock", "lid", "close") as child:
+            until(lambda: read(light) == "4" and (not slow or "get-sink-mute" in read(calls)))
+            run_action("stock", "lid", "open")
+            assert "set-sink-mute" not in read(calls)
+            awake(child)
+        (run / "stall" if slow else pending).unlink()
+
+    with action("native", "power") as child:
+        asleep()
+        put(session, "active")
+        until(lambda: (bird / "standby.scope").exists())
+        child.kill()
+        assert child.wait(timeout=3) < 0
+        run_action("wrapper", "power")
+        assert ready.is_file() and not state.exists() and not power.exists()
+        assert read(light) == "0" and read(level) == "25" and read(cpu_gov) == "performance"
+        assert "bird-scope resume" in read(calls) and " false" in read(calls)
+        session.unlink()
+    print("PASS boot race, stalled audio, delayed session and worker loss", flush=True)
+
+    immediate = boot_config.replace("=900", "=0")
+    put(config, immediate)
+    put(native, "")
+    for policy, battery, online in (("stock", "Charging", "1"), ("guard", "Not charging", "1"),
+                                    ("native", "Not charging", "1"), ("native", "Unknown", "0"),
+                                    ("native", "Discharging", "invalid")):
+        put(status, battery)
+        put(usb, online)
+        calls.write_text("")
+        with action(policy, "lid", "close") as child:
+            asleep()
+            if policy == "guard":
+                until(lambda: "is-active --quiet bird-charge-limit.service" in read(calls))
+            time.sleep(.08)
+            assert child.poll() is None
+            run_action(policy, "lid", "open")
+            awake(child)
+    put(usb, 0)
+    put(status, "Discharging")
+    put(session, "active")
+    put(config, boot_config.replace("_running_game=900", "_running_game=0"))
+    put(run / "failed", "")
+    with action("native", "lid", "close") as child:
+        until(lambda: "bird-fixed-control-exit.sh" in read(calls))
+        asleep()
+        run_action("native", "lid", "open")
+        awake(child)
+    (run / "failed").unlink()
+    assert session.exists()
+    run_action("native", "lid", "close")
+    steps = read(calls)
+    order = ["bird-scope pause", "bird-scope resume", "bird-fixed-control-exit.sh",
+             "set-sink-mute @DEFAULT_SINK@ false", "systemctl --no-block start poweroff.target"]
+    positions = [steps.index(name) for name in order]
+    assert sorted(positions) == positions and not session.exists()
+    print("PASS powered delay, uncertain telemetry, failed save and ordered mock shutdown", flush=True)
+
+
+if __name__ == "__main__":
+    if not __debug__ or os.geteuid() or len(sys.argv) != 3:
+        raise SystemExit("use the disposable AArch64 guest with the worker and wrapper")
+    with tempfile.TemporaryDirectory(prefix="standby-") as directory:
+        check(Path(directory), *map(Path, sys.argv[1:]))

@@ -896,9 +896,10 @@ silence signature before choosing an audio fixture.
 ### Startup suspend provider
 
 The early lid path originally rewrote the provider in RAM to let the
-display blank while audio was still initializing. The image builder now
-prepares both known cases, preserving the runtime transform for old
-images. C/C closed, blank, CPU0 480 MHz, RAM, ABBA BAAB ×3, 12 per arm.
+display blank while audio was still initializing. The earlier image
+builder prepared both known cases (491a2d0). Keep selection of these
+files and the runtime transform on older images. C/C closed, blank,
+CPU0 480 MHz, RAM, ABBA BAAB ×3, 12 per arm.
 Shell start through selection and exit, ms median [range]. No suspend
 command was executed.
 
@@ -912,6 +913,40 @@ Forked observer memory is unsuitable for an RSS comparison. Recheck
 cold storage, input changes and immediate wake during audio setup.
 Neither lid-to-blank latency nor energy was measured. The installed
 provider's missing optional freeze-list diagnostic remains separate.
+
+### Software standby
+
+The stock timer could outlive wake. The optional process list was
+absent even for direct content and global CONT could resume unrelated
+jobs. Use [one owner](../tools/system/README.md#software-standby) and
+the exact foreground lease. Remove three unused startup derivatives
+from the source image. With the updated scope and worker, native
+SYSTEM grew by 4096 bytes versus 9d7e4fc. STORAGE was identical.
+
+C/C packs1, one boot, software lid dispatch with the physical lid closed,
+menu, USB 500 mA, 70% cap. Private PID and mount namespaces, disposable
+settings, shutdown disconnected. Live panel sysfs, headphones, volume
+and gamepad grabs, Pulse mute, clocks and CPU mask. Two warmups then
+ABBA BAAB twice with ≥24 s awake. Medians [ranges] from dispatch in
+ms, polling at 2 ms plus observation costs. PSS sums cover the sleeping
+workers only.
+
+| Observation | Installed helper | Source worker |
+| --- | ---: | ---: |
+| Backlight blank | 328 [326–331] | 23 [21–24] |
+| CPU0 and GPU powersave | 588 [570–608] | 214 [190–241] |
+| Backlight on | 725 [712–736] | 262 [244–284] |
+| Resume ready | 827 [814–837] | 287 [271–311] |
+| Sleeping PSS, KiB | 1632 [1624–1636] | 163 [159–164] |
+
+Both restored raw 250, both governors, four CPUs, unmuted audio,
+ungrabbed inputs and the same launcher row. Five processes became
+one. After 350 ms the old helper still had two processes, the new one
+none. Only the old helper changed the settings copy. With *simulated*
+devices at 480 MHz, 16 separate pairs gave 945 → 42 ms to blank and
+982 → 40 ms to resume. Those timings omit input release and hotplug
+waits. Neither trial measured physical luminance, audible output, a
+real shutdown or energy.
 
 ### Synthetic core controls
 

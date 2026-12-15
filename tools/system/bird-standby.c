@@ -1,0 +1,705 @@
+/* Fixed H700 software standby. Started by the existing control action,
+ * with one process only while asleep. No PID lists, boot service, shell
+ * settings transactions or per-input readers. The kernel releases all
+ * our input grabs even if the worker is killed. */
+#define _GNU_SOURCE
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <glob.h>
+#include <limits.h>
+#include <linux/input.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/file.h>
+#include <sys/inotify.h>
+#include <sys/ioctl.h>
+#include <sys/pidfd.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+#define RUN "/run/bird"
+#define LID "/run/lid-closed.flag"
+#define BUTTON "/run/power-fake-suspend-active.flag"
+#define READY RUN "/bird-suspend-resume-ready"
+#define WAKE RUN "/standby.wake"
+#define STATE RUN "/standby.state"
+#define SESSION RUN "/content-session.pid"
+#define SCOPE "/usr/bin/bird-scope"
+#define PACTL "/usr/bin/pactl"
+#define SYSTEMCTL "/usr/bin/systemctl"
+#define SWAY "/usr/bin/swaymsg"
+#define SWAY_SOCKET "/run/0-runtime-dir/sway-ipc.0.sock"
+#define LOG "/storage/bird-data/Bird/log/suspend-latest.log"
+#define CONFIG "/storage/.config/system/configs/system.cfg"
+#define POWER "/sys/class/power_supply"
+#define PANEL "/sys/class/backlight/backlight"
+#define CPU "/sys/devices/system/cpu"
+#define CPU_GOV CPU "/cpufreq/policy0/scaling_governor"
+#define GPU_GOV "/sys/devices/platform/soc/1800000.gpu/devfreq/1800000.gpu/governor"
+#define GREEN "/sys/class/leds/green:power/brightness"
+#define RED "/sys/class/leds/red:status/brightness"
+#define INPUT "/dev/input"
+#define VERSION 0x424c5301
+
+enum policy { STOCK, GUARD, NATIVE };
+struct settings {
+    bool enabled, timed, park, dpms;
+    int delay, running;
+};
+struct snapshot {
+    uint32_t version;
+    enum policy policy;
+    int brightness, maximum, green, red;
+    unsigned parked;
+    bool sway, unmute;
+    char cpu[32], gpu[32];
+};
+static const char *online[] = { CPU "/cpu1/online", CPU "/cpu2/online", CPU "/cpu3/online" };
+static volatile sig_atomic_t wake = -1;
+static int events = -1, inputs = -1, sessions = -1;
+static int grabs[64];
+static bool paused;
+static volatile sig_atomic_t interrupted;
+static struct snapshot saved;
+
+static int64_t now(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_BOOTTIME, &ts);
+    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+static int remaining(int64_t end)
+{
+    int64_t left = end - now();
+    return left <= 0 ? 0 : left < INT_MAX ? (int)left : INT_MAX;
+}
+
+static bool exists(const char *path)
+{
+    return access(path, F_OK) == 0;
+}
+
+static bool get(const char *path, char *buf, size_t size)
+{
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0)
+        return false;
+    ssize_t n = read(fd, buf, size);
+    close(fd);
+    if (n <= 0 || (size_t)n >= size)
+        return false;
+    if (buf[n - 1] == '\n')
+        n--;
+    buf[n] = 0;
+    return n > 0;
+}
+
+static int number(const char *s, int fallback)
+{
+    char *end;
+    long n = strtol(s, &end, 10);
+    return *s && !*end && n >= 0 && n <= INT_MAX ? (int)n : fallback;
+}
+
+static int value(const char *path)
+{
+    char buf[32];
+    return get(path, buf, sizeof(buf)) ? number(buf, -1) : -1;
+}
+
+static bool put(const char *path, const char *s)
+{
+    int fd = open(path, O_WRONLY | O_TRUNC | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0)
+        return false;
+    ssize_t n = write(fd, s, strlen(s));
+    close(fd);
+    return n == (ssize_t)strlen(s);
+}
+
+static bool set_level(const char *path, int level)
+{
+    if (level < 0)
+        return false;
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%d\n", level);
+    return put(path, buf);
+}
+
+static bool touch(const char *path)
+{
+    int fd = open(path, O_CREAT | O_WRONLY | O_CLOEXEC | O_NOFOLLOW, 0600);
+    return fd >= 0 && !close(fd);
+}
+
+static int lock(const char *path, int flags)
+{
+    int fd = open(path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd >= 0 && flock(fd, LOCK_EX | flags)) {
+        close(fd);
+        fd = -1;
+    }
+    return fd;
+}
+
+/* Only the two user delays vary normally. Honor explicit provider
+ * settings, including when storage has just been recovered. */
+static struct settings settings(void)
+{
+    struct settings s = { true, true, true, true, 900, 900 };
+    FILE *file = fopen(CONFIG, "re");
+    char *line = NULL;
+    size_t cap = 0;
+    if (!file)
+        return s;
+    while (getline(&line, &cap, file) > 0) {
+        char *v = strchr(line, '=');
+        if (!v)
+            continue;
+        *v++ = 0;
+        v[strcspn(v, "\r\n")] = 0;
+        if (!*v)
+            continue;
+        if (!strcmp(line, "system.suspendmode"))
+            s.enabled &= !strcmp(v, "off");
+        else if (!strcmp(line, "system.suspend.enable"))
+            s.enabled &= !strcmp(v, "1");
+        else if (!strcmp(line, "system.suspend.enable_timed_shutdown"))
+            s.timed = !strcmp(v, "1");
+        else if (!strcmp(line, "system.suspend.park_cores"))
+            s.park = !strcmp(v, "1");
+        else if (!strcmp(line, "system.suspend.dpms"))
+            s.dpms = !strcmp(v, "1");
+        else if (!strcmp(line, "system.shutdown_delay"))
+            s.delay = number(v, 900);
+        else if (!strcmp(line, "system.shutdown_delay_running_game"))
+            s.running = number(v, 900);
+    }
+    free(line);
+    fclose(file);
+    return s;
+}
+
+static bool hdmi(void)
+{
+    glob_t matches = {0};
+    char status[32];
+    bool connected = false;
+    if (!glob("/sys/class/drm/card*-HDMI-A-[0-9]/status", 0, NULL, &matches)) {
+        for (size_t i = 0; i < matches.gl_pathc; i++)
+            if (get(matches.gl_pathv[i], status, sizeof(status)) && !strcmp(status, "connected"))
+                connected = true;
+    }
+    globfree(&matches);
+    return connected;
+}
+
+/* A private RAM record precedes any hardware change. A killed worker
+ * therefore cannot strand the panel, governors or a scope on next open. */
+static bool remember(void)
+{
+    int fd = open(STATE ".new", O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd < 0)
+        return false;
+    bool ok = write(fd, &saved, sizeof(saved)) == sizeof(saved);
+    return !close(fd) && ok && !rename(STATE ".new", STATE);
+}
+
+static bool recall(void)
+{
+    int fd = open(STATE, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0)
+        return false;
+    struct stat st;
+    bool ok = !fstat(fd, &st) && S_ISREG(st.st_mode) && !st.st_uid &&
+              !(st.st_mode & 077) && st.st_size == sizeof(saved) &&
+              read(fd, &saved, sizeof(saved)) == sizeof(saved);
+    close(fd);
+    return ok && saved.version == VERSION && saved.policy <= NATIVE &&
+           saved.maximum > 0 && saved.maximum <= 65535 &&
+           saved.brightness > 0 && saved.brightness <= saved.maximum &&
+           !saved.cpu[sizeof(saved.cpu) - 1] && !saved.gpu[sizeof(saved.gpu) - 1];
+}
+
+static bool capture(struct settings s, enum policy policy)
+{
+    saved = (struct snapshot){ .version = VERSION, .policy = policy,
+        .brightness = value(PANEL "/brightness"), .maximum = value(PANEL "/max_brightness"),
+        .green = value(GREEN), .red = value(RED), .sway = s.dpms && exists(SWAY_SOCKET) };
+    if (saved.maximum < 1 || saved.maximum > 65535 || saved.brightness < 0)
+        return false;
+    if (!saved.brightness) {
+        saved.brightness = (saved.maximum + 50) / 100;
+        if (!saved.brightness)
+            saved.brightness = 1;
+    }
+    if (saved.brightness > saved.maximum)
+        saved.brightness = saved.maximum;
+    if (!get(CPU_GOV, saved.cpu, sizeof(saved.cpu)))
+        saved.cpu[0] = 0;
+    if (!get(GPU_GOV, saved.gpu, sizeof(saved.gpu)))
+        saved.gpu[0] = 0;
+    for (unsigned i = 0; s.park && i < 3; i++)
+        if (value(online[i]) == 1)
+            saved.parked |= 1u << i;
+    return remember();
+}
+
+static void interrupt(int sig)
+{
+    (void)sig;
+    interrupted = 1;
+    if (wake >= 0)
+        (void)!write(wake, "x", 1);
+}
+
+static bool waking(void)
+{
+    struct pollfd p = { .fd = wake, .events = POLLIN };
+    return interrupted || (wake >= 0 && poll(&p, 1, 0) != 0);
+}
+
+/* Only fixed executables and arguments. Bound a late audio service,
+ * manager or registration, and let a lid open cancel setup immediately.
+ * Never signal a PID read from a file or reaped through another path. */
+static int command(int ms, bool cancel, char *out, char *const args[])
+{
+    int fds[2] = { -1, -1 }, status, result = -1;
+    if ((cancel && waking()) || (out && pipe2(fds, O_CLOEXEC | O_NONBLOCK) < 0))
+        return -1;
+    pid_t pid = fork();
+    if (!pid) {
+        if (out && dup2(fds[1], STDOUT_FILENO) < 0)
+            _exit(126);
+        execv(args[0], args);
+        _exit(127);
+    }
+    if (out)
+        close(fds[1]);
+    if (pid > 0) {
+        int fd = pidfd_open(pid, 0);
+        struct pollfd wait[] = { { fd, POLLIN, 0 }, { cancel ? wake : -1, POLLIN, 0 } };
+        if (fd < 0 || poll(wait, 2, ms) <= 0 || !(wait[0].revents & POLLIN))
+            kill(pid, SIGKILL);
+        if (fd >= 0)
+            close(fd);
+        int rc;
+        do {
+            rc = waitpid(pid, &status, 0);
+        } while (rc == -1 && errno == EINTR);
+        if (rc == pid && WIFEXITED(status))
+            result = WEXITSTATUS(status);
+    }
+    if (out) {
+        char buf[64];
+        ssize_t n = read(fds[0], buf, sizeof(buf));
+        close(fds[0]);
+        if (n <= 0 || n >= (ssize_t)sizeof(buf))
+            return -1;
+        memcpy(out, buf, n);
+        out[n] = 0;
+    }
+    return result;
+}
+
+#define run(ms, cancel, ...) command(ms, cancel, NULL, (char *const[]){ __VA_ARGS__, NULL })
+
+static void pause_app(void)
+{
+    if (exists(SESSION) && !waking()) {
+        int result = run(2000, true, SCOPE, "pause");
+        paused = result == 0;
+        if (result == 2)
+            fputs("bird-standby: foreground identity or freezer unavailable\n", stderr);
+    }
+}
+
+static bool resume_app(void)
+{
+    paused = false;
+    return !exists(RUN "/standby.scope") || !run(2000, false, SCOPE, "resume");
+}
+
+static void mute(void)
+{
+    char reply[64];
+    if (command(1500, true, reply,
+                (char *const[]){ PACTL, "get-sink-mute", "@DEFAULT_SINK@", NULL }) ||
+        strcmp(reply, "Mute: no\n") || waking())
+        return;
+    saved.unmute = true;
+    if (remember())
+        run(1500, true, PACTL, "set-sink-mute", "@DEFAULT_SINK@", "true");
+}
+
+static void unmute(void)
+{
+    if (saved.unmute)
+        run(1500, false, PACTL, "set-sink-mute", "@DEFAULT_SINK@", "false");
+}
+
+static void drop_grabs(void)
+{
+    for (unsigned i = 0; i < sizeof(grabs) / sizeof(*grabs); i++) {
+        if (grabs[i])
+            close(grabs[i] - 1);
+        grabs[i] = 0;
+    }
+}
+
+static void grab_inputs(void)
+{
+    DIR *dir = opendir(INPUT);
+    if (!dir)
+        return;
+    struct dirent *entry;
+    while ((entry = readdir(dir))) {
+        if (strncmp(entry->d_name, "event", 5))
+            continue;
+        unsigned index = number(entry->d_name + 5, -1);
+        if (index >= sizeof(grabs) / sizeof(*grabs))
+            continue;
+        if (grabs[index]) {
+            struct stat old, current;
+            if (!fstat(grabs[index] - 1, &old) &&
+                !fstatat(dirfd(dir), entry->d_name, &current, AT_SYMLINK_NOFOLLOW) &&
+                old.st_ino == current.st_ino && old.st_dev == current.st_dev)
+                continue;
+            close(grabs[index] - 1);
+            grabs[index] = 0;
+        }
+        int fd = openat(dirfd(dir), entry->d_name, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
+        if (fd < 0)
+            continue;
+        char name[256] = {0};
+        if (ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name) > 0 &&
+            strcmp(name, "axp20x-pek") && strcmp(name, "gpio-keys-lid") &&
+            !ioctl(fd, EVIOCGRAB, 1))
+            grabs[index] = fd + 1;
+        else
+            close(fd);
+    }
+    closedir(dir);
+}
+
+/* Watch before the first read. A pending selection can publish its
+ * active scope while the lid is closed. Existing jobs remain stopped
+ * across input hotplug. Never poll the general service or process list. */
+static void watch(void)
+{
+    events = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
+    if (events >= 0) {
+        inputs = inotify_add_watch(events, INPUT, IN_CREATE | IN_MOVED_TO | IN_ATTRIB);
+        sessions = inotify_add_watch(events, RUN, IN_MOVED_TO | IN_DELETE | IN_CREATE);
+    }
+    grab_inputs();
+    pause_app();
+}
+
+static void changes(void)
+{
+    char data[4096] __attribute__((aligned(__alignof__(struct inotify_event))));
+    ssize_t n = read(events, data, sizeof(data));
+    bool input = false, session = false;
+    for (ssize_t i = 0; i < n;) {
+        struct inotify_event *e = (struct inotify_event *)(data + i);
+        input |= e->wd == inputs || (e->mask & IN_Q_OVERFLOW);
+        session |= (e->mask & IN_Q_OVERFLOW) || (e->wd == sessions && e->len &&
+                   !strcmp(e->name, "content-session.pid"));
+        i += sizeof(*e) + e->len;
+    }
+    if (input)
+        grab_inputs();
+    if (session)
+        pause_app();
+}
+
+/* On early close keep the kernel randomness wait concurrent with
+ * blanking. The application-ready and volume markers also wake us. */
+static void boot_audio(void)
+{
+    if (exists(RUN "/application-contract-ready") && !exists(RUN "/boot-volume-pending"))
+        return;
+    int64_t end = now() + 5000;
+    int random = open("/dev/random", O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    while (remaining(end) && !waking()) {
+        struct pollfd p[] = { { wake, POLLIN, 0 }, { events, POLLIN, 0 }, { random, POLLIN, 0 } };
+        if (random < 0 && exists(RUN "/application-contract-ready") && !exists(RUN "/boot-volume-pending"))
+            break;
+        if (poll(p, 3, remaining(end)) <= 0 || p[0].revents)
+            break;
+        if (p[1].revents & POLLIN)
+            changes();
+        if (p[2].revents) {
+            char byte;
+            (void)!read(random, &byte, 1);
+            close(random);
+            random = -1;
+        }
+    }
+    if (random >= 0)
+        close(random);
+}
+
+/* Keep the existing diagnostic format. Store observations in RAM until
+ * the operation has finished, including dim-panel settle and readiness. */
+struct sample {
+    const char *stage;
+    int raw, power;
+    int64_t time;
+};
+static struct sample samples[5];
+static unsigned count;
+
+static void record(const char *stage)
+{
+    if (count < sizeof(samples) / sizeof(*samples))
+        samples[count++] = (struct sample){ stage, value(PANEL "/brightness"),
+                                            value(PANEL "/bl_power"), now() };
+}
+
+static void report(void)
+{
+    FILE *f = fopen(LOG, "we");
+    if (!f)
+        return;
+    for (unsigned i = 0; i < count; i++) {
+        struct sample *s = &samples[i];
+        fprintf(f, "bird-suspend stage=%s raw=%d bl_power=%d boottime_s=%lld.%03lld\n",
+                s->stage, s->raw, s->power, (long long)s->time / 1000, (long long)s->time % 1000);
+    }
+    fclose(f);
+}
+
+static void park(void)
+{
+    if (*saved.cpu)
+        put(CPU_GOV, "powersave\n");
+    if (*saved.gpu)
+        put(GPU_GOV, "powersave\n");
+    for (unsigned i = 0; i < 3 && !waking(); i++)
+        if (saved.parked & (1u << i))
+            set_level(online[i], 0);
+}
+
+static void unpark(void)
+{
+    if (*saved.cpu)
+        put(CPU_GOV, saved.cpu);
+    if (*saved.gpu)
+        put(GPU_GOV, saved.gpu);
+    for (unsigned i = 0; i < 3; i++)
+        if ((saved.parked & (1u << i)) && value(online[i]) == 0)
+            set_level(online[i], 1);
+}
+
+static bool restore(void)
+{
+    record("resume-request");
+    unpark();
+    bool ok = resume_app();
+    drop_grabs();
+    if (saved.sway)
+        run(1000, false, SWAY, "-s", SWAY_SOCKET, "output * power on");
+    record("provider-return");
+    int strike = (saved.maximum * 10 + 50) / 100;
+    /* Existing H700 physical gate. Raw zero is never a lit level.
+     * Dim levels need a 10% strike for 50 ms after panel blanking. */
+    bool panel = set_level(PANEL "/bl_power", 0);
+    if (saved.brightness < strike) {
+        set_level(PANEL "/brightness", strike);
+        record("wake-strike");
+        struct timespec left = { 0, 50000000 };
+        while (nanosleep(&left, &left) && errno == EINTR) {}
+    }
+    panel &= set_level(PANEL "/brightness", saved.brightness);
+    record("restored");
+    set_level(GREEN, saved.green);
+    set_level(RED, saved.red);
+    unmute();
+    if (!panel || !ok)
+        return false;
+    unlink(STATE);
+    return true;
+}
+
+/* A powered session can outlast its timer at the 70% cap. Preserve the
+ * installed service and native readiness contracts separately. Unknown
+ * power information is not permission to initiate a shutdown. */
+static bool protected(enum policy policy)
+{
+    char status[32];
+    int usb = value(POWER "/axp20x-usb/online");
+    if ((usb != 0 && usb != 1) || !get(POWER "/battery/status", status, sizeof(status)) ||
+        (strcmp(status, "Discharging") && strcmp(status, "Not charging") && strcmp(status, "Full")))
+        return true;
+    if (usb && policy == NATIVE)
+        return exists("/run/bird-powerstate/charge-ready");
+    if (usb && policy == GUARD)
+        return run(1500, true, SYSTEMCTL, "is-active", "--quiet", "bird-charge-limit.service") != 3;
+    return false;
+}
+
+static bool poweroff(enum policy policy)
+{
+    if (hdmi() || protected(policy) || waking())
+        return false;
+    /* Give the normal foreground exit its full save grace before the
+     * ordered shutdown. Never force power off on an ambiguous exit. */
+    unpark();
+    bool ok = resume_app();
+    if (ok && exists(SESSION) && !waking())
+        ok = !run(8000, false, "/flash/bird/bird-fixed-control-exit.sh") && !exists(SESSION);
+    if (ok && !waking()) {
+        unmute();
+        if (!hdmi() && !protected(policy) && !waking() &&
+            !run(2000, true, SYSTEMCTL, "--no-block", "start", "poweroff.target"))
+            return true;
+        if (saved.unmute)
+            run(1500, true, PACTL, "set-sink-mute", "@DEFAULT_SINK@", "true");
+    }
+    if (!waking()) {
+        pause_app();
+        park();
+    }
+    return false;
+}
+
+static bool standby(enum policy policy, struct settings s)
+{
+    record("saved");
+    set_level(PANEL "/bl_power", 4);
+    set_level(GREEN, 0);
+    set_level(RED, 0);
+    watch();
+    if (saved.sway)
+        run(1000, true, SWAY, "-s", SWAY_SOCKET, "output * power off");
+    boot_audio();
+    mute();
+    if (!waking())
+        park();
+    int64_t end = now() + 1000LL * (paused || exists(SESSION) ? s.running : s.delay);
+    while (!waking()) {
+        if (s.timed && !remaining(end)) {
+            if (poweroff(policy))
+                return true;
+            end = now() + 30000;
+        }
+        struct pollfd p[] = { { wake, POLLIN, 0 }, { events, POLLIN, 0 } };
+        if (poll(p, 2, s.timed ? remaining(end) : -1) < 0 || p[0].revents)
+            break;
+        if (p[1].revents & POLLIN)
+            changes();
+    }
+    return false;
+}
+
+static void clear_flags(void)
+{
+    unlink(LID);
+    unlink(BUTTON);
+    unlink(WAKE);
+}
+
+/* Dispatchers serialize only the short transition. The sleeper holds
+ * the owner lock, never the dispatch lock, and waits on a private FIFO.
+ * A wake opens no other process's files and never relies on a PID. */
+static int resume(int owner)
+{
+    unlink(READY);
+    if (owner < 0) {
+        int fd = open(WAKE, O_WRONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
+        if (fd >= 0) {
+            (void)!write(fd, "w", 1);
+            close(fd);
+        }
+        owner = lock(RUN "/standby.owner", 0);
+        if (owner < 0)
+            return 1;
+    }
+    /* Missing worker or incomplete restore. This includes a crash
+     * after a successful freeze but before parking the last core. */
+    bool recovered = exists(STATE);
+    if (recovered && (!recall() || !restore()))
+        return 1;
+    clear_flags();
+    if (!touch(READY))
+        return 1;
+    if (recovered)
+        report();
+    return 0;
+}
+
+int main(int argc, char **argv)
+{
+    enum policy policy;
+    if (argc < 3 || getuid() != 0)
+        return 2;
+    if (!strcmp(argv[1], "stock"))
+        policy = STOCK;
+    else if (!strcmp(argv[1], "guard"))
+        policy = GUARD;
+    else if (!strcmp(argv[1], "native"))
+        policy = NATIVE;
+    else
+        return 2;
+    bool button = argc == 3 && !strcmp(argv[2], "power");
+    bool lid = argc == 4 && !strcmp(argv[2], "lid");
+    if (!button && !(lid && (!strcmp(argv[3], "close") || !strcmp(argv[3], "open"))))
+        return 2;
+
+    umask(077);
+    signal(SIGPIPE, SIG_IGN);
+    signal(SIGCHLD, SIG_DFL);
+    setenv("LC_ALL", "C", 1);
+    setenv("PULSE_SERVER", "unix:/run/0-runtime-dir/pulse/native", 1);
+    if (mkdir(RUN, 0700) && errno != EEXIST)
+        return 1;
+    int dispatch = lock(RUN "/standby.lock", 0);
+    if (dispatch < 0)
+        return 1;
+    if (button && exists(LID))
+        return 0;
+    int owner = lock(RUN "/standby.owner", LOCK_NB);
+    if (owner < 0 && errno != EWOULDBLOCK)
+        return 1;
+    if ((button && exists(BUTTON)) || (lid && !strcmp(argv[3], "open")))
+        return resume(owner);
+    struct settings s = settings();
+    if (!s.enabled)
+        return 0;
+    if (lid && !touch(LID))
+        return 1;
+    if (owner < 0 || hdmi())
+        return 0;
+    if (button && !touch(BUTTON))
+        return 1;
+    unlink(READY);
+    unlink(WAKE);
+    if (mkfifo(WAKE, 0600) || (wake = open(WAKE, O_RDWR | O_CLOEXEC | O_NONBLOCK)) < 0 ||
+        (exists(STATE) ? !recall() : !capture(s, policy))) {
+        clear_flags();
+        return 1;
+    }
+    signal(SIGTERM, interrupt);
+    signal(SIGHUP, interrupt);
+    signal(SIGINT, interrupt);
+    close(dispatch);
+    if (standby(saved.policy, s))
+        return 0;
+    if (!restore())
+        return 1;
+    clear_flags();
+    close(owner);
+    report();
+    return 0;
+}

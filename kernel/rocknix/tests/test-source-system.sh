@@ -190,6 +190,83 @@ EOF
     cc -std=c11 -Wall -Werror pmic.c -o pmic
     ./pmic
 )
+# Exercise the same settings and timeout decisions on both host platforms.
+# Real chroot tests also execute the entire AArch64 worker in the guest.
+(
+    cd "$BIRD_SOURCE_DIR"
+    worker="$OLDPWD/$dir/bird-standby.c"
+    cat >standby.c <<'EOF'
+#include <assert.h>
+#include <stdbool.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <limits.h>
+#include <string.h>
+#define CONFIG "./system.cfg"
+#define POWER "/mock"
+#define SYSTEMCTL "systemctl"
+static const char *status;
+static int online, service;
+static bool native;
+static bool exists(const char *path) {
+    assert(!strcmp(path, "/run/bird-powerstate/charge-ready"));
+    return native;
+}
+static int value(const char *path) {
+    assert(!strcmp(path, "/mock/axp20x-usb/online"));
+    return online;
+}
+static bool get(const char *path, char *out, size_t size) {
+    assert(!strcmp(path, "/mock/battery/status"));
+    return status && (size_t)snprintf(out, size, "%s", status) < size;
+}
+#define run(ms,cancel,cmd,action,quiet,unit) \
+    (assert(cancel && ms > 0 && !strcmp(cmd, "systemctl") && !strcmp(action, "is-active") && \
+            !strcmp(quiet, "--quiet") && !strcmp(unit, "bird-charge-limit.service")), service)
+EOF
+    sed -n -e '/^enum policy /,/^};/p' -e '/^static int number(/,/^}/p' \
+        -e '/^static struct settings settings(/,/^}/p' -e '/^static bool protected(/,/^}/p' \
+        "$worker" >>standby.c
+    cat >>standby.c <<'EOF'
+int main(void) {
+    struct settings s = settings();
+    assert(s.enabled && s.timed && s.park && s.dpms && s.delay == 900 && s.running == 900);
+    FILE *f = fopen(CONFIG, "w");
+    assert(f);
+    fputs("system.suspendmode=off\nsystem.suspend.enable_timed_shutdown=0\n"
+          "system.suspend.park_cores=0\nsystem.suspend.dpms=0\nsystem.shutdown_delay=-1\n"
+          "system.shutdown_delay_running_game=27\nextra.key=value=more\n", f);
+    assert(!fclose(f));
+    s = settings();
+    assert(s.enabled && !s.timed && !s.park && !s.dpms && s.delay == 900 && s.running == 27);
+    f = fopen(CONFIG, "a");
+    assert(f);
+    fputs("system.suspendmode=mem\nsystem.shutdown_delay=0\n", f);
+    assert(!fclose(f));
+    s = settings();
+    assert(!s.enabled && s.delay == 0 && s.running == 27);
+    for (online = -1; online < 3; online++) {
+        for (int p = STOCK; p <= NATIVE; p++) {
+            status = NULL; assert(protected(p));
+            status = "Charging"; assert(protected(p));
+            status = "Unknown"; assert(protected(p));
+            status = "truncated"; assert(protected(p));
+            status = "Not charging";
+            native = true;
+            service = 0;
+            assert(protected(p) == (online < 0 || online > 1 || (online && p != STOCK)));
+            service = -1;
+            assert(protected(p) == (online < 0 || online > 1 || (online && p != STOCK)));
+            service = 3;
+            native = false;
+            assert(protected(p) == (online < 0 || online > 1));
+        }
+    }
+}
+EOF
+    cc -std=gnu11 -Wall -Wextra -Werror standby.c -o standby
+    ./standby
+)
 # Exercise the recipe's actual cursor expression with an unsigned DS address.
 (
     cd "$BIRD_SOURCE_DIR"

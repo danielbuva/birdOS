@@ -289,6 +289,14 @@ override for the next boot, disable
 `bird-screen-off-charge.service` and reboot. The charge limiter remains
 available in normal operation.
 
+Independent systems select `bird-standby` for a verified provider. The
+sleeping worker holds its own input descriptors and timer. Check the
+live backlight, CPU mask, mute, input ownership and charge guard. The
+three `evtest` processes and shell delay flag are specific to the
+reference provider. Do not weaken the reference lab checks when
+testing a native worker in isolation. Observe an actual wake and
+restore the original timer before leaving a reference device closed.
+
 On reference images install or upgrade the device-local battery service
 with `./bird-usb.sh setup-battery-settings`. On independent systems
 `powerstate.service` owns the same settings unless a local charge-limit

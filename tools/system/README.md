@@ -272,15 +272,33 @@ chroot setup was 10.26, 10.51 and 11.44 ms. C's separate installed
 Python limiter used 11177 KiB PSS in one idle snapshot. Keep these
 measurements distinct from installed boot or energy savings.
 
-The early lid handler adapts the stock suspend script while the audio
-server is coming up. The stock and both USB-guarded derivatives are
-fixed for the pinned inputs. Generate them with the same transform at
-image time. Before application readiness, validate the active input
-and the matching regular executable by digest. On missing, stale or
-symlinked output keep the temporary transform. Preserve the USB guard,
-cancellation checks and normal post-startup path. The first two
-variants cost 4096 compressed bytes per tested root. See the
-[isolated timings](../../docs/BOOT_TO_GAME_HANDOFF.md#startup-suspend-provider).
+### Software standby
+
+The reference helper loads the full profile to find governors, input
+devices, the audio server and a shutdown deadline. Its process list
+misses direct sessions and its timer can outlive wake. The independent
+image verifies all three policy hashes during construction and ships
+one `bird-standby` worker. Keep the original script for the optional
+policy installer, custom providers and older wrappers. Only the old
+path uses the [startup transform](../../docs/BOOT_TO_GAME_HANDOFF.md#startup-suspend-provider).
+
+Use the verified policy at close. A legacy guard requires the active
+local limiter, a native guard its own charge-ready marker. Both keep
+waiting with USB power at the cap. The worker reads the two delays once
+and uses the actual foreground publication. It owns its timer, input
+grabs and private wake FIFO only while asleep. Monitor hotplug and
+session publication while the lid is closed, including early boot.
+Power and lid remain available. No change to the launcher's event loop.
+
+Blank before waiting for audio and cancel stale setup on wake. Keep
+exact panel, governor, LED, online CPU and mute recovery state in RAM.
+Retain the dim-panel strike and publish readiness after restore. For
+timed shutdown, thaw the application and require foreground exit before
+requesting ordered poweroff. The guest tests run the built worker in a
+separate chroot with no real manager, sysfs, panel or input devices.
+Exercise timer expiry only there. Check live controls separately.
+
+### Virtual service checks
 
 The diskless QEMU test uses the linked kernel, early BusyBox, a loop-mounted
 read-only SYSTEM and memory-backed FLASH and STORAGE. It checks PID 1,
