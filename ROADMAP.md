@@ -190,9 +190,14 @@ visible and check larger states, cancellation and GPU-backed cores.
 The [managed runner](docs/BOOT_TO_GAME_HANDOFF.md#managed-provider-replay)
 binds both core leaves through resume. Preserve unowned files and require
 review before transferring progress. **Hold automatic recovery** until
-the battery and state writers agree on a generation. On C a failed
-automatic state write left valid older CPU progress that rolled back
-newer battery progress on the next load, including with SRAM protection.
+the battery and state writers agree on a [recoverable generation](docs/BOOT_TO_GAME_HANDOFF.md#mixed-save-generations).
+Blocking SRAM overwrite still let an older state restore stale CPU progress.
+Check core-owned flash coverage on unload independently of file publication.
+For latency, trace one pending intent through adoption, the selected
+provider's prerequisites and first useful output. The latest installed
+control reached usable menu, storage and global application readiness at
+2060, 2592 and 7203 ms from the ARM counter. Measure each action before
+changing that gate. Preserve cancellation, exact return and idle behavior.
 The [foreground client](docs/BOOT_TO_GAME_HANDOFF.md#foreground-scope-identity)
 uses the actual invocation for registration and exit. In a separate
 16-pair run on C the active record took 232 → 130 ms and return took

@@ -1,4 +1,4 @@
-# Independent system handoff · 14 December 2026
+# Independent system handoff · 15 December 2026
 
 Resume on main at Stage 1. Read [the active roadmap](../ROADMAP.md),
 [the ownership diagram](../ROCKNIX_AUDIT.md#stage-1-ownership-map),
@@ -21,13 +21,14 @@ keys and known-good release inputs. Do not deploy from this checkpoint.
 
 Read kernel/work/device-lab/README.md before SSH. Use the lab wrapper
 to verify SID, CID, layout and release. Separately compare the 16 MiB
-prefix to C's backup. After reboot on this reference verify the late
-USB guard per the lab guide. Keep the lid closed and 70% cap. Last check
-showed USB online, CPU0, blank 4, three evtest grabs, protected
-timer, no failed services or pstore files. No test mounts or active
-content remained. The runner, frontend, prefix and 22 compared state,
-ROM, cache and configuration digests matched. No card writes for testing
-the new SYSTEM. Historical installed comparisons used disposable state.
+prefix to C's backup. Recheck the live USB limits and protected timer
+after any reconnect. Keep the lid closed and 70% cap. At pause the lid
+switch was closed, CPU0 at 480 MHz, blank 4, three grabs, one protected
+timer and no failed units, test roots, active content or pstore files.
+Both boot ranges, manifest, all 77 release files and the 22 existing
+data checks matched. USB and PMIC retained the volatile 500 mA setup.
+In 1,005 samples over 4 h 11 min the gauge stayed at 70%, 4098–4102 mV,
+charging paused. Natural restart at 68% remains unobserved.
 
 Two reference caveats remain. With no content, fake suspend line 235
 logged a missing /tmp/.process-kill-data when reading the optional
@@ -37,9 +38,10 @@ time trust before testing expiry or chronology. The device clock was
 left untouched. The prior 46% reading with a charging label was part of
 a falling trend. Check [live power](../DEV_WORKFLOW.md#screen-off-charging)
 before interactive work. The supervised minimum on stable USB is 20%.
-The same boot yielded about 2056 ms usable, 2513 storage and 7080 apps
-on both bird-bench reads. Calibration moved by 0.54 ms. This is one
-reference boot. No new SYSTEM ran as the installed OS.
+Before the restart one boot yielded 2056 ms usable, 2513 storage and
+7080 apps. The later installed boot yielded 2060, 2592 and 7203 ms
+from the ARM counter (207, 739 and 5350 from Linux). Separate single
+observations, no controlled delta. No new SYSTEM ran as the installed OS.
 
 ### Reset evidence
 
@@ -67,6 +69,10 @@ Separate the following checks. None identifies a cause for C's reset.
   changing the DTB. Confirm firmware pin handling with the loader owner.
 - Wake. The installed DT marks the lid switch as a wake source. Verify
   lid, power button, USB and PMIC wake independently from standby grabs.
+- Before moving display probes, inject a DE33 planes device with no
+  driver data, then bind, unbind and retry. Balance clocks, reset and
+  device references on every exit. Establish supplier readiness and
+  lifetime before the mixer retains a pointer. No reset attribution.
 
 Coordinate reset reason capture and any future ramoops window with
 the firmware owner. A window would have to survive DRAM initialization,
@@ -180,8 +186,10 @@ reassemble the native image. Both provider build trees are present.
   [Non-consuming health reads and guarded fault recovery](../tools/system/README.md#fault-ownership)
   move the private pin to `e3d5c1acd266` (8,535,415 bytes, +972).
   Two clean builds matched across all 114 files. Raw Image size is unchanged.
-  The latest apps tree was updated incrementally. Reproduce the entire
-  final graph twice before claiming deterministic images.
+  The retained replay images below predate this kernel, the final MPV
+  changes and the managed frontend in 428f237. Treat the incremental
+  apps tree as build input only. Rebuild both ABIs, modules, roots and
+  packs together, repeat the clean graph, then repeat signed guest tests.
 - Board hook → SquashFS SYSTEM, separate blank 256 MiB ext4 STORAGE
   seed from 13 defaults, existing user DATA outside both. Keep /storage
   and its settings on updates. The seed used 22,003,712 bytes
@@ -190,11 +198,11 @@ reassemble the native image. Both provider build trees are present.
 
 | Private assembly | Bytes | SHA-256 prefix | Retention |
 | --- | ---: | --- | --- |
-| console | 162824192 | 39dfe3a83190 | Common runtime and cores |
+| console | 162824192 | 288b2749db76 | Common runtime and cores |
 | console-packs | 119697408 | 094034ec7af7 | Kept with 35 core packs and shared MPV |
-| console-full | 317382656 | 3cc33aba8eca | Kept with optional providers |
-| console-native | 224731136 | 7b2f415576f7 | All 10612 regular files match full |
-| console-multilib | 354983936 | a6456e6cc8f4 | Kept with both ABIs |
+| console-full | 317382656 | 446a32f9a3d8 | Kept with optional providers |
+| console-native | 224731136 | 7d3aee14c881 | Native providers only |
+| console-multilib | 354983936 | ea3657a458c2 | Kept with both ABIs |
 | native en/es/fr | 220532736 | 55a3fe71519d | Earlier offline composition test |
 | multilib en/es/fr | 350507008 | f55f69387765 | Earlier offline composition test |
 
@@ -205,8 +213,10 @@ reassemble the native image. Both provider build trees are present.
   cancellation and return. RetroArch owns direct DRM. MPV, native
   KOReader and ports use bird-kiosk. Clients share the audio server.
 - RetroArch 1.22.2, 35 AArch64 core pairs, both filter sets, matched
-  assets and mappings. Three armhf cores share /tmp/cores with the
-  64-bit set. Source MPV, KOReader, PPSSPP, OpenBOR, Box64/86 and port
+  assets and mappings. Three armhf cores share the library. Managed
+  [core and metadata selection](BOOT_TO_GAME_HANDOFF.md#managed-provider-replay)
+  bypasses user shadows in /tmp/cores. Source MPV, KOReader, PPSSPP,
+  OpenBOR, Box64/86 and port
   helpers. Existing Pages IDs drive private core and media packs.
   Keep old installed choices, mappings, imported reader and saves.
 - The installed runtime still depends on pruned ROCKNIX SYSTEM. The
@@ -325,16 +335,18 @@ counterexamples. Medians in ms below are separate experiments.
 
 ## Resume with consolidation
 
-1. Stages 1–2. Trace GB and cancellation from input through save and
-   exact return on matched roots. Compare direct frontend policy with the
-   ordered cache control. Check content-specific overrides, remaps,
+1. Stages 1–2. Separate early intent adoption from readiness of the
+   selected provider. Trace first accepted input, useful frame, first
+   audio, cancellation, save and exact return on matched roots. Keep
+   [mixed saves](BOOT_TO_GAME_HANDOFF.md#mixed-save-generations) out of
+   recovery trials. Check content-specific overrides, remaps,
    reconnect, real display ownership and audio tails. Resolve UI default
    inheritance across emulators before propagating a system preference.
    Keep the launcher independent.
 2. Stages 1–4. Compare Watch and Listen against GB before sharing any
    more setup. Identify who must acquire input, sound, display and seat,
    when the first consumer needs each, and who restores them after failure.
-   Cover first-use sound stalls, return tails, lid and rapid resuspend,
+   Cover first-use sound stalls, return tails, simulated lid transitions,
    guide reader and cloud backup dependencies, real controllers and bonds.
    Keep the clean early instruction-cache and SD timing questions active.
 3. Verify matched immutable roots, all supported core and provider paths,

@@ -144,6 +144,9 @@ execution. See the project-wide policy in `ROADMAP.md`.
   the 70% development cap and the battery trend. Stop on lost margin.
   Keep operation-specific safety margins for writes and recovery.
   See [screen-off charging](DEV_WORKFLOW.md#screen-off-charging).
+- Keep C's CPU mask fixed after the [unexplained restart](docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence).
+  Avoid wake scripts that cycle CPUs, real hotplug and system sleep on C.
+  Use disposable workloads at the existing mask and simulate transitions.
 
 ## Commands
 

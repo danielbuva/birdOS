@@ -412,6 +412,24 @@ Raw fresh/resume medians were 376.45/377.39 → 377.12/378.02 ms.
 RZIP was 389.94/392.21 → 389.26/394.11 ms. Ranges overlap. This isolates
 the frontend, excluding pack mount, directory creation and menu latency.
 
+## Playback position ownership
+
+The old MPV launch scrubbed saved track choices to prevent silent playback.
+Even a filtered migration changed unrelated files. Both players already
+receive explicit controls. Leave input.conf, preferences and both legacy
+trees intact. The [position reader](DATA_V1.md#playback-positions) needs
+only the selected title. Test the retained hook separately from source
+MPV, including explicit live saves when automatic saving is disabled.
+That last case remains open for the retained provider.
+
+808266c · C/C, closed, CPU0 480 MHz, RAM, generated media, stub controls
+and null sinks. Eight pairs per case, process start to advancing playback
+observed over IPC. Source audio with an existing bookmark took 1087 → 778
+ms, warm audio 822 → 785, warm video 739 → 690. Retained player with
+the hook took 875 → 704, 743 → 709 and 668 → 629 respectively. No
+measurement of visible video, audible output or selection through kiosk.
+Keep the earlier 1745 ms first corrected Listen run as a separate control.
+
 ## Direct source sessions
 
 bdd7d38 · The old cache amortized repeated configuration lookups and
@@ -509,6 +527,32 @@ slot command to publication took 21.2 → 26.6 ms and raw 8.4 → 12.6 ms
 (12 each). Exit request to automatic publication took 9.6 → 14.3 and
 2.3 → 12.8 ms respectively (four each). The old endpoint was close,
 the new one rename after sync. These runs excluded thumbnails.
+
+### Mixed save generations
+
+Per-file replacement keeps a failed write from truncating an old file.
+It also leaves a valid older automatic state when only battery progress
+commits. Reproduced with Gambatte on C/C and in an AArch64 container
+using a disposable MBC1 program. Advance one counter in SRAM and mirror
+a CPU register into a second. Run 32 calls, resume for 96, permit SRAM
+and fail state publication, then reopen separate copies for 32 calls.
+Test raw and RZIP. Both counters reached 7951. Ordinary resume dropped
+both to 3909. Blocking SRAM overwrite gave 9967 and 3909. A battery-only
+copy advanced both to 9967 in this diagnostic. Never infer that choice
+for an unfamiliar game.
+
+An unmerged prototype bound state, battery bytes, content, core pair
+and effective options before core restore. Eight mixed reads on C
+refused the stale state and kept both files. The raw state grew from
+35080 to 43360 bytes. Eight paired RAM launches per encoding, CPU0
+480 MHz, null drivers, process through 32 calls and exit. Raw fresh and
+resume medians were 376.7 → 382.7 and 378.3 → 383.8 ms. RZIP was
+386.5 → 392.9 and 393.0 → 403.3 ms. Avoid a new full content scan.
+Refusal alone cannot recover the previous complete pair. Prove recovery
+through interruption at each write, sync, rename and retry, including
+periodic saves, opt-out, manual slots, RTC, sidecars and older readers.
+Keep the [trial gate](DATA_V1.md#trial-writes-and-automatic-recovery-experiment-only)
+closed for unqualified pairs.
 
 ### Final quit and thumbnail
 
@@ -640,6 +684,23 @@ that picked the wrong frontend and missed the rename marker.
    recovery versus independent recovery, signing, trust rotation, time,
    kernel/module ABI and state migration. Do not resize existing cards.
    Test [offline updates](OFFLINE_UPDATE.md) on isolated media.
+
+### Disposable provider checks before retained data
+
+- The selected OpenBOR launcher removed unrelated entries under Paks
+  and the full DraStic launcher removed real backup and savestates trees
+  in disposable fixtures. No inference about a user's card. Require a
+  checked short single-game path with the original save identity. Preserve
+  real directories and conflicting links through failure, cancel and exit.
+- Check PPSSPP same-stem titles in different folders, ambiguous legacy
+  ownership, failed buffered close and final rename, cross-game Undo
+  and interruption. Inspect the effective H700 frame skip first. A seed
+  of 3 with automatic skipping off can select fixed skipping.
+- Exercise mGBA 128 KiB flash with bank 1 through mask, write, deferred
+  unmask and a second write. Check both halves after close and reopen,
+  including immediate exit. Keep run-ahead off. Compare asymmetric raw
+  inputs across consumers before resolving conflicting X/Y labels.
+  Preserve Y Favorites.
 
 ## Deferred physical checklist
 
@@ -1052,10 +1113,17 @@ fault-ahead. Zero counts refer to whole pages past the file extent.
 | Flycast 2021 | 13188 [13172–13284] | 2510 [2509–2540] | 568 / 5596 |
 | DeSmuME armhf | 4320 [4308–4340] | 347 [328–383] | 64 / 34737 |
 
-In the Mupen64Plus process the anonymous mappings alone accounted
-for 14440 KiB in the first detailed observation. Trace constructors
-before changing the large reserved machine state. FBNeo and MAME had
-808807 and 428441 relative relocations. Revisit table ownership there.
+In the Mupen64Plus process anonymous mappings accounted for 14440 KiB.
+The linked GLideN64 constructors touched a 10 MiB ring and two 2 MiB
+attribute buffers. A private demand-backed candidate kept emulated RAM
+intact. C/C metadata took 98.219 [97.643–99.443] → 44.818 [44.529–45.445]
+ms, 16 pairs. Process PSS was 18846 → 4444 KiB in four observations
+per arm. No first-play result. Keep rendering mode and early polling
+fixed through init, first useful frame and verified restore. Include
+a render-ready control for YabaSanshiro. A successful early load can
+leave the reset output. FBNeo and MAME had 808807 and 428441 relative
+relocations. Test FBNeo lazy names with the multi-title fix, aliases,
+localization, re-init and states on the locked driver set.
 
 Repeat the eight diagnostics below as fresh writers, ordinary → observed
 → observed → ordinary. The four callback digests per input agreed for
@@ -1083,7 +1151,7 @@ observations. Some software may still be in its boot sequence.
 | Fake-08, Lua counter | 1114644 | Different video, silent | Distinct |
 | TIC-80, Lua counter | 1024 | Different video, silent | Identical to load |
 | TIC-80, persistent counter | 1024 | Both match, silent | Distinct |
-| fMSX, no BIOS | 5242880 | Inconclusive for cartridge restore | Identical to load |
+| fMSX, no BIOS | 5242880 | Failed-start control only | Identical to load |
 | VICE x64, PRG | 230364 | Different video and audio, 229888 versus 229760 frames | Reset varied between runs |
 
 The fMSX control never established cartridge execution. With the first
@@ -1092,6 +1160,9 @@ MSX2+ option and neither MSX2P.ROM nor MSX2PEXT.ROM, the pinned
 that return. Different video and pixel counts and silence describe that
 startup path only. This does not test the normal runner's BIOS preparation.
 Require the authored entry at 0x4010 and a program-driven VDP change.
+Compare the reader's first pending picture separately from the rest of
+replay. Repeat with the writer's pending picture as a diagnostic. Do
+not discard a generic warm-up frame or change the state format.
 For every core, establish a program-specific progress signal before
 comparing continuation, fresh reload and reset. A nonempty callback or
 successful API return alone cannot qualify a restore.

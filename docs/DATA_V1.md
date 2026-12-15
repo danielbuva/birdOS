@@ -58,7 +58,11 @@ Preserve core-owned files too. The pinned Beetle NGP
 Its [`.flash` writer](https://github.com/libretro/beetle-ngp-libretro/blob/139fe34c8dfc5585d6ee1793a7902bca79d544de/mednafen/ngp/system.c#L35-L51)
 ignores short writes and close errors. Frontend SRAM checks alone miss
 this file. Test unchanged exit, a changed page, failed publication and
-reopen on disposable copies. Verify the last complete save survives.
+reopen on disposable copies. Check the actual VFS, short writes and close,
+skip identical commits and report failure independently. Also write three
+adjacent pages, unload, reopen, change only the middle page and reopen
+again without calling any state API. Verify the last page survives.
+A checked rename cannot repair an incomplete encoded range.
 Keep unknown sidecars out of automatic conversion.
 
 ## Removal, restore and migration boundaries
@@ -140,6 +144,14 @@ target, including selected packs, core versions and options, overrides,
 databases, save states and settings. They must accept each other's edits
 without discarding unfamiliar fields. A matching state epoch is not enough.
 If the review fails or is missing, do not arm the trial.
+
+Include the [mixed save counterexample](BOOT_TO_GAME_HANDOFF.md#mixed-save-generations).
+Preserve independent battery saves, manual slots and the last recoverable
+set. A successful core load cannot establish that the state belongs with
+the current battery file. Never choose or discard progress by timestamp.
+Bind input, required drivers, writable mounts and real provider startup
+to the same supervisor invocation before accepting a trial. Quiesce
+database owners and recheck the latest edits before any conversion.
 
 [trial_data.py](../kernel/rocknix/provision/trial_data.py) binds that decision
 to the full verified transition and writer policy. Provision the expected
