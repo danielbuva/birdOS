@@ -25,6 +25,7 @@ if os.getenv("BIRD_READER_INPUT") then
         -- Even an English-only image must discard a previous plural rule.
         gettext.getPlural = function() return 0 end
         local japanese = io.open("l10n/ja/koreader.lj", "rb")
+            or io.open("l10n/ja/koreader.po", "rb")
         if japanese then
             japanese:close()
             gettext.changeLang("ja")

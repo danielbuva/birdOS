@@ -46,3 +46,9 @@
      --- Sticks & triggers ---
      elseif event.type == SDL.SDL_JOYAXISMOTION then
          handleJoyAxisMotionEvent(event)
+--- a/frontend/gettext.lua
++++ b/frontend/gettext.lua
+@@ -172,2 +172,3 @@
+     GetText.translation = {}
++    GetText.getPlural = nil
+     GetText.current_lang = "C"

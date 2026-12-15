@@ -122,12 +122,14 @@ def prepare(ko):
 def compiled_reader(ko):
     path = ko / "frontend/gettext.lua"
     source = path.read_text()
-    # changeLang clears the tables, but leaves the last catalog's rule
-    # active on early return. Restore the metatable default for English.
+    # reader.patch now resets the plural rule before every early return.
+    # Retain the same correction for verified older base reader trees.
     reset = '    GetText.current_lang = "C"'
     if source.count(reset) != 1:
         raise ValueError("review reader language fallback")
-    source = source.replace(reset, reset + "\n    GetText.getPlural = nil")
+    corrected = "    GetText.getPlural = nil\n" + reset
+    if corrected not in source:
+        source = source.replace(reset, corrected)
     marker = '    local file = GetText.dirname .. "/" .. new_lang .. "/" .. GetText.textdomain .. ".po"'
     if source.count(marker) != 1:
         raise ValueError("review reader catalog lookup")
