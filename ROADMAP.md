@@ -201,9 +201,13 @@ selection and retain the runtime transform. C selection in RAM took
 Recheck actual wake, mute, cancellation and USB races on hardware.
 C reported `Charging` through 22 one-point drops. The input limit at
 inspection was 100 mA. After configuring both the host link and the
-PMIC for 500 mA the gauge rose 45 → 47% in
-closed idle and 47 → 49% with the menu awake. Match both power states
-and gauge trends. See [lab conditions](DEV_WORKFLOW.md#screen-off-charging)
+PMIC for 500 mA the gauge rose 45 → 47% in closed idle, 47 → 49%
+with the menu awake and 51 → 54% during GB play. It reached the 70%
+cutoff. A new boot had a 2 A limit despite the same data host. Bound
+configured input in both power owners. The source worker shares the
+warning and charge samples, and the independent kernel exposes the
+enable bit. Verify natural restart at 68% and heavier loads.
+See [lab conditions](DEV_WORKFLOW.md#screen-off-charging)
 and the [power observer](tools/a53/README.md).
 
 **Localization.** [Private composition](tools/system/README.md#language-resources)

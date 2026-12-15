@@ -24,6 +24,7 @@ UNIT_NAME = "bird-charge-limit.service"
 UNIT_PATH = Path("/storage/.config/system.d") / UNIT_NAME
 HELPER = Path("/storage/.config/bird-charge-limit/charge-limit.py")
 LEGACY_HELPERS = (
+    "fc8f16bdc837fc040096d841ac09b0d2eb6e2b1543c11a7fbe3ee7f05a237a80",
     "cf87054f4c569ea96b7d0e30a5fca8520bca21028272e5c3c467bec25585ebd4",
     "a74eaa03105170a0d97021e3c15ec98acfcb846c88b56a4f72d79bf4e11f9320",
     "bf36ffadb07afb4b63546834a3e952c93a58284608a3abccdb8da8f5a4934776",
@@ -72,12 +73,12 @@ def read_policy(path, previous):
     except FileNotFoundError:
         return DEFAULT
     except ValueError as error:
-        print(f"battery policy: {error}", file=sys.stderr, flush=True)
+        print(f"Invalid battery policy ({error})", file=sys.stderr, flush=True)
         return previous
 
 
 class UsbInput:
-    """Own only the temporary restriction for the current USB attachment."""
+    """Limit the active data link and remember only this attachment's budget."""
 
     def __init__(self, supplies):
         self.usb = supplies / "axp20x-usb"
@@ -90,43 +91,86 @@ class UsbInput:
         self.check_initial = True
         self.configured_since = None
 
-    def configured_link(self):
-        # A service restart or warm reboot can lose our saved limit while
-        # the PMIC retains 100 mA. Only a fresh, configured data link can
-        # supply a replacement budget. C reports DCP even during SSH.
+    def data_budget(self):
+        """Return 0 without a data link, None during transitions or errors."""
         try:
             controller = (GADGET / "UDC").read_text().strip()
-            if not controller or "/" in controller or controller in (".", ".."):
-                return False
-            udc = UDC / controller
-            return ((GADGET / "configs/c.1/MaxPower").read_text().strip() == str(LINK_INPUT_UA // 1000)
-                    and (udc / "function").read_text().strip() == "birdlink"
-                    and (self.usb / "health").read_text().strip() == "Good"
-                    and (self.usb.parent / "battery/health").read_text().strip() == "Good"
-                    and 4750000 <= int((self.usb / "voltage_now").read_text()) <= 5250000
-                    and (self.usb / "online").read_text().strip() == "1"
-                    and (udc / "state").read_text().strip() == "configured")
+        except FileNotFoundError:
+            return None if GADGET.exists() else 0
+        except OSError:
+            return None
+        if not controller:
+            return 0
+        if "/" in controller or controller.startswith("."):
+            return None
+        udc = UDC / controller
+        try:
+            if (udc / "function").read_text().strip() != "birdlink":
+                return None
+            state = (udc / "state").read_text().strip()
+            if state == "not attached":
+                return 0
+            if (state == "configured"
+                    and (GADGET / "configs/c.1/MaxPower").read_text().strip() == str(LINK_INPUT_UA // 1000)):
+                return LINK_INPUT_UA
+        except OSError:
+            pass
+        return None
+
+    def healthy(self):
+        battery = self.usb.parent / "battery"
+        try:
+            return ((battery / "present").read_text().strip() == "1"
+                    and (battery / "health").read_text().strip() == "Good"
+                    and (self.usb / "health").read_text().strip() == "Good")
+        except OSError:
+            return False
+
+    def healthy_input(self):
+        try:
+            return 4750000 <= int((self.usb / "voltage_now").read_text()) <= 5250000 and self.healthy()
         except (OSError, ValueError):
             return False
 
-    def apply(self, restrict):
-        if not restrict and self.saved is None and not self.check_initial:
-            return False
-        current = int(self.limit.read_text())
+    def apply(self, restrict, allow_raise=True):
+        try:
+            current = int(self.limit.read_text())
+            if not MIN_INPUT_UA <= current <= 3250000 or current % 50000:
+                raise ValueError("invalid AXP717 input current limit")
+        except (OSError, ValueError):
+            self.configured_since = None
+            raise
         if current != MIN_INPUT_UA:
             # The PMIC or a new negotiation replaced our setting. Never
             # restore an older value over a different source's limit.
             self.saved = None
             self.check_initial = False
-        if restrict:
+        # The AXP717 can report DCP even during SSH and start at 2 A.
+        # Bound both live and saved budgets, independent of charge state.
+        budget = None
+        if (current > LINK_INPUT_UA or self.saved is not None
+                or (not restrict and self.check_initial)):
+            budget = self.data_budget()
+        if budget and self.saved is not None:
+            self.saved = min(self.saved, budget)
+        if restrict or not allow_raise:
             self.configured_since = None
-        if restrict and current > MIN_INPUT_UA:
-            self.saved = current
+        saved = None
+        if restrict:
+            if current == MIN_INPUT_UA:
+                return False
+            saved = min(current, budget) if budget else current
             target = MIN_INPUT_UA
-        elif not restrict and self.saved is not None:
+        elif budget and current > budget:
+            target = budget
+        elif not allow_raise:
+            return False
+        elif self.saved is not None:
+            if budget is None or not self.healthy_input():
+                return False
             target = self.saved
-        elif not restrict and self.check_initial:
-            if not self.configured_link():
+        elif self.check_initial:
+            if not budget or not self.healthy_input():
                 self.configured_since = None
                 return False
             # Use two observations on the existing powered timer. Never
@@ -136,17 +180,16 @@ class UsbInput:
                 self.configured_since = now
             if now - self.configured_since < POWERED_INTERVAL:
                 return False
-            if int(self.limit.read_text()) != MIN_INPUT_UA:
-                self.check_initial = False
-                return False
-            target = LINK_INPUT_UA
+            target = budget
         else:
             return False
+        if (self.usb / "online").read_text().strip() != "1" or int(self.limit.read_text()) != current:
+            self.configured_since = None
+            return False
         self.limit.write_text(f"{target}\n")
+        self.saved = saved
+        self.check_initial = False
         actual = int(self.limit.read_text())
-        if not restrict:
-            self.saved = None
-            self.check_initial = False
         # The DT maximum also applies when returning to normal input.
         print(f"usb_input_ua={actual} battery_preferred={int(restrict)}", flush=True)
         return True
@@ -157,11 +200,16 @@ class UsbInput:
 
 
 def update_charger(supplies, policy, previous, was_online, usb):
-    online = (supplies / "axp20x-usb/online").read_text().strip()
+    try:
+        online = (supplies / "axp20x-usb/online").read_text().strip()
+    except OSError:
+        usb.disconnect()
+        raise
     if online == "0":
         usb.disconnect()
         return previous, False
     if online != "1":
+        usb.disconnect()
         raise ValueError("unexpected USB power state")
 
     battery = supplies / "battery"
@@ -170,22 +218,49 @@ def update_charger(supplies, policy, previous, was_online, usb):
     if not 0 <= capacity <= 100:
         raise ValueError("battery percentage out of range")
 
-    enabled = previous
+    # A local service can survive a change of SYSTEM. Prefer the actual
+    # enable bit where available. Standby alone never implies a lost bit.
+    control = battery / "charge_behaviour"
+    observed = None
+    try:
+        mode = control.read_text().strip()
+    except FileNotFoundError:
+        control = None
+    except OSError:
+        pass
+    else:
+        observed = {"[auto] inhibit-charge": True, "auto [inhibit-charge]": False}.get(mode)
+    enabled = previous if previous is not None else observed
     if passthrough or (charge_limit < 100 and capacity >= charge_limit):
         enabled = False
     elif charge_limit == 100 or capacity <= charge_limit - 2:
         enabled = True
-    status = battery / "status"
     # Stop charging before asking the battery to carry the system load.
     # Restore the negotiated input at the target, without cycling below it.
     prefer_battery = not passthrough and capacity > charge_limit
-    if enabled is not None and (not was_online or enabled != previous
-            or (not enabled and status.read_text().strip() == "Charging")):
-        mode = "Charging" if enabled else "Not charging"
-        status.write_text(mode + "\n")
-        print(f"capacity={capacity} threshold={charge_limit} passthrough={int(passthrough)} charger={mode}", flush=True)
+    blocked = False
+    wrote = False
+    if control is None:
+        status = battery / "status"
+        apply = not was_online or enabled != previous or (
+            enabled is False and status.read_text().strip() == "Charging")
+    else:
+        apply = enabled != observed
+    if enabled is not None and apply:
+        if enabled and ((control is not None and observed is None) or not usb.healthy()):
+            blocked = True
+            enabled = previous if control is not None else None
+        else:
+            if control is not None:
+                mode = "auto" if enabled else "inhibit-charge"
+                control.write_text(mode + "\n")
+            else:
+                mode = "Charging" if enabled else "Not charging"
+                status.write_text(mode + "\n")
+            wrote = True
+            print(f"capacity={capacity} threshold={charge_limit} passthrough={int(passthrough)} charger={mode}", flush=True)
     try:
-        changed = usb.apply(prefer_battery)
+        changed = usb.apply(prefer_battery, allow_raise=not blocked)
     except (OSError, ValueError) as error:
         # A missing or transiently unavailable input control must never
         # prevent the independent charger cutoff from running.
@@ -193,7 +268,7 @@ def update_charger(supplies, policy, previous, was_online, usb):
         changed = False
     # The AXP717 supplies no capacity-change interrupt. Reuse this sample
     # to wake the event-driven launcher only on changes, never on a timer.
-    if changed or (usb.capacity is not None and capacity != usb.capacity) or enabled != previous:
+    if changed or wrote or (usb.capacity is not None and capacity != usb.capacity):
         try:
             (battery / "uevent").write_text("change\n")
         except OSError as error:
@@ -244,7 +319,9 @@ def run():
             events.bind((0, 1))
             selector.register(events, selectors.EVENT_READ)
             selector.register(watch, selectors.EVENT_READ)
-            policy = read_policy(STATE, DEFAULT)
+            # Missing means defaults. A corrupt first record cannot
+            # safely authorize charging above an unknown saved ceiling.
+            policy = read_policy(STATE, (DEFAULT[0], True))
             enabled, online = update_charger(SUPPLIES, policy, None, False, usb)
             READY.touch()
             deadline = time.monotonic() + POWERED_INTERVAL

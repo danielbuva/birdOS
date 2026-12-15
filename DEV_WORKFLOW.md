@@ -240,8 +240,13 @@ The input limit was 100 mA at inspection. A powered data connection is
 not itself permission to raise it. The USB 2.0 link declares 500 mA
 before binding. The limiter can recover an initial 100 mA setting only
 after observing that configured link, good supply health and 4.75–5.25 V
-twice at least ten seconds apart. It uses the existing timer, forgets
-the observations on disconnect and respects later limit changes. A
+twice at least ten seconds apart. It forgets the observations on
+disconnect and respects later reductions. Check the other direction
+too. C restarted with a 2 A input limit while the host saw a 2 mA
+descriptor. A limit does not measure actual draw. The limiter bounds
+live and saved input to 500 mA for the configured 500 mA birdlink,
+including changes after startup. It keeps standalone charger budgets
+separate and defers restoration on suspended or uncertain links. A
 charger label such as DCP, the board ceiling or a host controller's
 rating cannot substitute for host configuration. Older links with the
 2 mA default need the link change as well as the service update. Do
@@ -251,7 +256,10 @@ C/C, one boot, verified 500 mA at both ends and a saved 70% cap. The
 gauge rose 45 → 47% in 31 minutes of closed-lid fake suspend, 47 → 49%
 in 22 minutes with the menu awake and 51 → 54% in 22 minutes of GB
 playback from RAM. In the latter interval, 88 samples 15 seconds apart
-spanned 3937 → 3983 mV and 5.064–5.072 V on USB. These are trends for
+spanned 3937 → 3983 mV and 5.064–5.072 V on USB. The same boot reached
+70% after about 162 minutes of mixed work and the limiter paused
+charging there. The stock image needed a supervised, volatile adjustment
+to both the link and the PMIC. Verify them after every reboot. These are trends for
 three specific loads. They do not calibrate current or bound heavier
 workloads. Never force a discharge to exercise the restart threshold.
 

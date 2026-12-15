@@ -249,7 +249,12 @@ connection discards the saved USB budget and keeps the retry timer.
 Reconcile the enable bit only on divergence. Preserve the previous
 decision at 69% for a saved 70% ceiling. Never enable on a failed
 control read or unhealthy supplies. Older kernels retain the status
-interface. See the
+interface. A retained local service can use the new control as well.
+On H700 the MUSB gadget forwards its power request to the generic USB
+PHY, which has no AXP717 setter. The limiter checks the live PMIC
+ceiling on its powered tick. It bounds a configured 500 mA birdlink
+even with a DCP label or a later increase. It defers restoration during
+enumeration or suspension. See the
 [lab policy](../../DEV_WORKFLOW.md#screen-off-charging).
 
 The native handoff runs `check-charge.py` on the exact card binary

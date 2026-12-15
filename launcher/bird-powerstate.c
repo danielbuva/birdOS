@@ -465,24 +465,36 @@ static int healthy_supplies(void) {
            value_is(USB "health", "Good");
 }
 
-static int configured_link(void) {
+/* The USB PHY doesn't program the AXP717 input limit. A configured
+ * birdlink has a known budget even if the PMIC calls it a DCP. Never
+ * raise the input on a suspended, enumerating or unreadable link. */
+enum link_state { LINK_UNKNOWN, LINK_ABSENT, LINK_CONFIGURED };
+
+static enum link_state data_link(void) {
     char name[64], path[sizeof(UDC_ROOT) + sizeof(name) + 12];
     long n = read_text(GADGET "UDC", name, sizeof(name));
-    int voltage = read_integer(USB "voltage_now");
-    if (n <= 0 || n == sizeof(name) - 1 || name[0] == '.' ||
-        voltage < 4750000 || voltage > 5250000 ||
-        !value_is(GADGET "configs/c.1/MaxPower", "500") || !healthy_supplies())
-        return 0;
+    if (n < 0) return path_absent(GADGET) ? LINK_ABSENT : LINK_UNKNOWN;
+    if (!n) return LINK_ABSENT;
+    if (n == sizeof(name) - 1 || name[0] == '.') return LINK_UNKNOWN;
     char *p = path;
     for (const char *q = UDC_ROOT; *q; q++) *p++ = *q;
     for (int i = 0; i < n; i++) {
-        if (!name[i] || name[i] == '/') return 0;
+        if (!name[i] || name[i] == '/') return LINK_UNKNOWN;
         *p++ = name[i];
     }
     __builtin_memcpy(p, "/function", sizeof("/function"));
-    if (!value_is(path, "birdlink")) return 0;
+    if (!value_is(path, "birdlink")) return LINK_UNKNOWN;
     __builtin_memcpy(p, "/state", sizeof("/state"));
-    return value_is(USB "online", "1") && value_is(path, "configured");
+    n = read_text(path, name, sizeof(name));
+    if (n > 0 && string_equal_bounded(name, n, "not attached")) return LINK_ABSENT;
+    if (n > 0 && string_equal_bounded(name, n, "configured") &&
+        value_is(GADGET "configs/c.1/MaxPower", "500")) return LINK_CONFIGURED;
+    return LINK_UNKNOWN;
+}
+
+static int healthy_input(void) {
+    int voltage = read_integer(USB "voltage_now");
+    return voltage >= 4750000 && voltage <= 5250000 && healthy_supplies();
 }
 
 static void disconnected(void) {
@@ -508,12 +520,13 @@ static int set_input(int target) {
 /* Restore only this attachment's observed budget. A boot or service
  * restart can leave the PMIC at its minimum with no saved value. In
  * that case wait for two healthy configured observations ten seconds
- * apart. A later renegotiation always supersedes this initial check. */
-static int apply_input(int prefer_battery) {
-    int target, current;
-    if (!prefer_battery && !charge.saved_input && !charge.check_initial)
-        return 0;
-    current = read_integer(INPUT_LIMIT);
+ * apart. Respect later reductions. Check the upper bound independently
+ * on the powered tick, even if the battery or charger can't be read. */
+enum input_mode { LIMIT_ONLY, NORMAL_INPUT, PREFER_BATTERY };
+
+static int apply_input(enum input_mode mode) {
+    int target, saved = 0;
+    int current = read_integer(INPUT_LIMIT);
     if (current < MIN_INPUT || current > 3250000 || current % 50000) {
         charge.configured_ns = -1;
         return 0;
@@ -522,16 +535,30 @@ static int apply_input(int prefer_battery) {
         charge.saved_input = 0;
         charge.check_initial = 0;
     }
-    if (prefer_battery) {
+    enum link_state link = LINK_UNKNOWN;
+    if (current > LINK_INPUT || charge.saved_input > LINK_INPUT ||
+        (mode == NORMAL_INPUT && (charge.saved_input || charge.check_initial)))
+        link = data_link();
+    if (link == LINK_CONFIGURED && charge.saved_input > LINK_INPUT)
+        charge.saved_input = LINK_INPUT;
+    int over = current > LINK_INPUT && link == LINK_CONFIGURED;
+    if (mode == PREFER_BATTERY) {
         charge.configured_ns = -1;
         if (current == MIN_INPUT) return 0;
+        saved = over ? LINK_INPUT : current;
         target = MIN_INPUT;
+    } else if (over) {
+        target = LINK_INPUT;
+    } else if (mode == LIMIT_ONLY) {
+        charge.configured_ns = -1;
+        return 0;
     } else if (charge.saved_input) {
-        if (!healthy_supplies() || !value_is(USB "online", "1")) return 0;
+        if (link == LINK_UNKNOWN || !healthy_input()) return 0;
         target = charge.saved_input;
     } else if (charge.check_initial) {
         struct timespec now;
-        if (!configured_link() || syscall6(113, 1, (long)&now, 0, 0, 0, 0) < 0) {
+        if (link != LINK_CONFIGURED || !healthy_input() ||
+            syscall6(113, 1, (long)&now, 0, 0, 0, 0) < 0) {
             charge.configured_ns = -1;
             return 0;
         }
@@ -543,8 +570,9 @@ static int apply_input(int prefer_battery) {
     } else {
         return 0;
     }
-    if (read_integer(INPUT_LIMIT) != current || !set_input(target)) return 0;
-    charge.saved_input = prefer_battery ? current : 0;
+    if (!value_is(USB "online", "1") || read_integer(INPUT_LIMIT) != current ||
+        !set_input(target)) return 0;
+    charge.saved_input = saved;
     charge.check_initial = 0;
     int actual = read_integer(INPUT_LIMIT);
     log_text("usb_input_ua=");
@@ -577,7 +605,7 @@ static int update_charger(void) {
         return online == 0;
     }
     if (capacity < 0 || capacity > 100) {
-        charge.configured_ns = -1;
+        apply_input(LIMIT_ONLY);
         return 0;
     }
     if (!charge.behaviour) charge.behaviour = path_absent(CHARGE_BEHAVIOUR) ? -1 : 1;
@@ -592,21 +620,25 @@ static int update_charger(void) {
         /* A failed control read may never authorize enabling. Still
          * attempt the independent cutoff on an invalid observation. */
         if (enabled && ((charge.behaviour > 0 && observed < 0) || !healthy_supplies())) {
-            charge.configured_ns = -1;
+            apply_input(LIMIT_ONLY);
             return 0;
         }
         const char *path = charge.behaviour > 0 ? CHARGE_BEHAVIOUR : BATTERY_STATUS;
         const char *mode = charge.behaviour > 0 ?
             (enabled ? "auto\n" : "inhibit-charge\n") :
             (enabled ? "Charging\n" : "Not charging\n");
-        if (write_text(path, mode) < 0) return 0;
+        if (write_text(path, mode) < 0) {
+            apply_input(LIMIT_ONLY);
+            return 0;
+        }
         changed = 1;
         log_text(enabled ? "charger=enabled\n" : "charger=paused\n");
     }
     charge.enabled = enabled;
     charge.online = 1;
     charge.last_capacity = capacity;
-    changed |= apply_input(!charge.settings.passthrough && capacity > charge.settings.limit);
+    changed |= apply_input(!charge.settings.passthrough && capacity > charge.settings.limit ?
+                           PREFER_BATTERY : NORMAL_INPUT);
     if (changed) write_text(BATTERY "uevent", "change\n");
     return 1;
 }
@@ -655,7 +687,7 @@ static void charge_stop(int status) __attribute__((noreturn));
 static void charge_stop(int status) {
     syscall6(35, AT_FDCWD, (long)BATTERY_NATIVE_READY, 0, 0, 0, 0);
     if (charge.saved_input && value_is(USB "online", "1"))
-        apply_input(0);
+        apply_input(NORMAL_INPUT);
     if (flash_phase) restore_leds();
     sys_exit(status);
 }

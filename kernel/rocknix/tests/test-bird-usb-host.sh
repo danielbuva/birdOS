@@ -555,6 +555,10 @@ source = helper["UsbInput"](supplies)
 limit = usb / "input_current_limit"
 notice = battery / "uevent"
 limit.write_text("1500000\n")
+(battery / "present").write_text("1\n")
+(battery / "health").write_text("Good\n")
+(usb / "health").write_text("Good\n")
+(usb / "voltage_now").write_text("5100000\n")
 
 def simulate(level, policy, previous, was_online=True):
     capacity.write_text(str(level))
@@ -622,10 +626,7 @@ power = gadget / "configs/c.1/MaxPower"
 power.write_text("500\n")
 (udc / "state").write_text("configured\n")
 (udc / "function").write_text("birdlink\n")
-(usb / "voltage_now").write_text("5100000\n")
 (usb / "usb_type").write_text("Unknown SDP [DCP] CDP\n")
-(usb / "health").write_text("Good\n")
-(battery / "health").write_text("Good\n")
 with patch.dict(update.__globals__, GADGET=gadget, UDC=udc.parent), \
         patch("time.monotonic") as clock:
     source = helper["UsbInput"](supplies)
@@ -679,6 +680,71 @@ with patch.dict(update.__globals__, GADGET=gadget, UDC=udc.parent), \
     assert limit.read_text() == "500000\n" and status.read_text() == "Not charging\n"
     assert simulate(68, (70, False), False) == (True, True)
     assert status.read_text() == "Charging\n"
+    # Booting with a DCP label and a 2 A PMIC limit was also observed on
+    # C. Limit an enumerated link regardless of health or charger mode.
+    source = helper["UsbInput"](supplies)
+    limit.write_text("2000000\n")
+    assert simulate(70, (70, False), None, was_online=False) == (False, True)
+    assert limit.read_text() == "500000\n"
+    limit.write_text("1500000\n")
+    (battery / "health").write_text("Overheat\n")
+    assert simulate(46, (70, False), False) == (None, True)
+    assert status.read_text() == "Not charging\n" and limit.read_text() == "500000\n"
+    (battery / "health").write_text("Good\n")
+    assert simulate(46, (70, False), None) == (True, True)
+    (udc / "state").write_text("not attached\n")
+    limit.write_text("1500000\n")
+    simulate(46, (70, False), True)
+    assert limit.read_text() == "1500000\n"
+    simulate(71, (70, False), True)
+    assert limit.read_text() == "100000\n" and source.saved == 1500000
+    (udc / "state").write_text("suspended\n")
+    simulate(70, (70, False), False)
+    assert limit.read_text() == "100000\n"
+    (udc / "state").write_text("configured\n")
+    simulate(70, (70, False), False)
+    assert limit.read_text() == "500000\n" and source.saved is None
+    limit.write_text("2000000\n")
+    simulate(71, (70, False), False)
+    assert source.saved == 500000 and limit.read_text() == "100000\n"
+    source.restore()
+    assert limit.read_text() == "500000\n"
+    simulate(71, (70, False), False)
+    input_power.write_text("?")
+    try:
+        simulate(70, (70, False), False)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("unreadable source")
+    input_power.write_text("1")
+    source.restore()
+    assert source.saved is None and limit.read_text() == "100000\n"
+    # A retained local service sees the enable bit after a kernel update.
+    # Standby alone never restarts the charger. An actual lost enable
+    # must recover below threshold, including after a failed control read.
+    control = battery / "charge_behaviour"
+    auto, paused = "[auto] inhibit-charge\n", "auto [inhibit-charge]\n"
+    control.write_text(auto)
+    status.write_text("Not charging\n")
+    assert simulate(69, (70, False), None, was_online=False) == (True, True)
+    assert control.read_text() == auto and status.read_text() == "Not charging\n"
+    control.write_text("unknown\n")
+    assert simulate(46, (70, False), False) == (False, True)
+    assert control.read_text() == "unknown\n"
+    control.write_text(paused)
+    assert simulate(46, (70, False), True) == (True, True)
+    assert control.read_text() == "auto\n"
+    control.write_text(auto)
+    assert simulate(70, (70, False), True) == (False, True)
+    assert control.read_text() == "inhibit-charge\n"
+    control.write_text(paused)
+    assert simulate(69, (70, False), None) == (False, True)
+    assert control.read_text() == paused
+    control.write_text("unknown\n")
+    assert simulate(70, (70, False), None) == (False, True)
+    assert control.read_text() == "inhibit-charge\n"
+    control.unlink()
 limit.unlink()
 status.write_text("Charging\n")
 assert simulate(99, (70, False), True) == (False, True)
