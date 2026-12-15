@@ -19,6 +19,7 @@ typedef signed int s32;
 typedef signed long s64;
 
 #include "bird-device-contract.h"
+#include "bird-battery-policy.h"
 
 #define AT_FDCWD (-100)
 #define O_RDONLY 0
@@ -102,9 +103,8 @@ typedef signed long s64;
 #define RESET_HOLD_NS 1000000000UL
 #define RUMBLE_LENGTH_MS 300U
 #define LOG_PATH "/storage/bird-data/Bird/log/input-tester-latest.log"
-#define BATTERY_POLICY_PATH "/storage/bird-data/Bird/state/battery-policy"
+#define O_NOFOLLOW 0100000
 #define BATTERY_POLICY_TEMP BATTERY_POLICY_PATH ".tmp"
-#define BATTERY_POLICY_READY "/run/bird-battery-policy/ready"
 #define TEST_TOTAL (BUTTON_COUNT + AUXILIARY_COUNT + 8 + 1)
 
 #define COLOR_BACKGROUND 0x0010151cU
@@ -1307,18 +1307,15 @@ static int process_auxiliary(int fd, struct tester_state *state, int first,
     }
 }
 
-struct battery_settings {
-    u8 limit;
-    u8 passthrough;
-};
-
 static int read_battery_settings(struct battery_settings *settings) {
     u8 record[5];
-    long fd = sys_open(BATTERY_POLICY_READY, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    long fd = sys_open(BATTERY_NATIVE_READY, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     long count;
+    if (fd == -ENOENT)
+        fd = sys_open(BATTERY_POLICY_READY, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) return 0;
     sys_close((int)fd);
-    fd = sys_open(BATTERY_POLICY_PATH, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    fd = sys_open(BATTERY_POLICY_PATH, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
     if (fd == -ENOENT) {
         settings->limit = 80U;
         settings->passthrough = 0U;
@@ -1327,12 +1324,7 @@ static int read_battery_settings(struct battery_settings *settings) {
     if (fd < 0) return 0;
     count = sys_read((int)fd, record, sizeof(record));
     sys_close((int)fd);
-    if (count != 4 || record[0] != 'B' || record[1] != '1' ||
-        record[2] < 50U || record[2] > 100U || record[2] % 5U || record[3] > 1U)
-        return 0;
-    settings->limit = record[2];
-    settings->passthrough = record[3];
-    return 1;
+    return decode_battery_settings(settings, record, count);
 }
 
 static void edit_battery_settings(struct battery_settings *settings,
@@ -1348,7 +1340,7 @@ static void edit_battery_settings(struct battery_settings *settings,
 static int save_battery_settings(const struct battery_settings *settings) {
     const u8 record[] = {'B', '1', settings->limit, settings->passthrough};
     long fd = sys_open_mode(BATTERY_POLICY_TEMP,
-                            O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_DSYNC, 0600);
+                            O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_DSYNC | O_NOFOLLOW, 0600);
     long count;
     long closed;
     if (fd < 0) return 0;

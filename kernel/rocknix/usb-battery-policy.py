@@ -24,6 +24,7 @@ UNIT_NAME = "bird-charge-limit.service"
 UNIT_PATH = Path("/storage/.config/system.d") / UNIT_NAME
 HELPER = Path("/storage/.config/bird-charge-limit/charge-limit.py")
 LEGACY_HELPERS = (
+    "cf87054f4c569ea96b7d0e30a5fca8520bca21028272e5c3c467bec25585ebd4",
     "a74eaa03105170a0d97021e3c15ec98acfcb846c88b56a4f72d79bf4e11f9320",
     "bf36ffadb07afb4b63546834a3e952c93a58284608a3abccdb8da8f5a4934776",
     "9081edea251af30e0441268a88dd3c5d92c89842ee276670d37cfd78a53735c0",
@@ -292,6 +293,12 @@ def install():
     if (os.geteuid() != 0 or
             Path("/proc/device-tree/model").read_bytes().removesuffix(b"\0") != b"Anbernic RG34XX-SP"):
         raise ValueError("battery policy installation requires root on the RG34XX-SP")
+    if Path("/run/bird-powerstate/charge-ready").is_file():
+        print("The native power monitor already owns Tools > Battery.")
+        return
+    if (Path("/usr/lib/systemd/system/powerstate.service.d/charge.conf").exists()
+            and not UNIT_PATH.exists()):
+        raise ValueError("native power monitor not ready, inspect powerstate.service")
     upload = Path(__file__).absolute()
     if (upload.name != "policy.py" or upload.parent.parent != Path("/run")
             or not upload.parent.name.startswith("bird-battery-install.")):

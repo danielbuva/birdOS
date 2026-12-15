@@ -191,8 +191,9 @@ case "$1" in
     install) mkdir -p "${6%/*}" && exec install -m "$4" "$5" "$6" ;;
     mkdir|sed|chmod|mv) exec "$@" ;;
     sha256sum) if [ "$2" != -cs ]; then
-        if command -v sha256sum >/dev/null; then exec sha256sum "$2"; fi
-        exec shasum -a 256 "$2"
+        shift
+        if command -v sha256sum >/dev/null; then exec sha256sum "$@"; fi
+        exec shasum -a 256 "$@"
     fi
     if command -v sha256sum >/dev/null; then
         exec sha256sum -c --status
@@ -332,6 +333,15 @@ assert b"protected" in dynamic.read_bytes()
 usb = prepare("policy_sha", dynamic.read_bytes())
 dynamic.unlink()
 assert selected() == usb and not dynamic.exists()
+early.unlink()
+policy.write_text("#!/bin/sh\necho native\n")
+pin = probe.split("native_sha=", 1)[1].splitlines()[0]
+assert len(bytes.fromhex(pin)) == 32
+probe = probe.replace(pin, hashlib.sha256(policy.read_bytes()).hexdigest())
+assert selected() == dynamic and b"echo native" in dynamic.read_bytes()
+native = prepare("native_sha", dynamic.read_bytes())
+dynamic.unlink()
+assert selected() == native and not dynamic.exists()
 ready.touch()
 assert selected() == early
 enabled.unlink()

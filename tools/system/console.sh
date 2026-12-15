@@ -73,6 +73,16 @@ while IFS=$'\t' read -r kind source path mode hash; do
     echo "$hash  /bird/$source" | sha256sum -c -
     install -m "$mode" "/bird/$source" "$path"
 done </integration/hermetic-system-overrides.tsv
+# Source cards build the matching worker. Preserve existing user units
+# and keep the stock image's command line and verified base unit intact.
+mkdir -p "$units/powerstate.service.d"
+cat >"$units/powerstate.service.d/charge.conf" <<'EOF'
+[Service]
+ExecStart=
+ExecStart=/flash/bird/bird-powerstate --charge-policy
+RuntimeDirectory=bird-powerstate
+RuntimeDirectoryMode=0700
+EOF
 while IFS=$'\t' read -r kind path rest; do
     [[ $kind == mask ]]
     ln -sfn /dev/null "$path"
@@ -222,7 +232,7 @@ f6567c3582fad2fdfa10cb39c5a97eb3d00492fce77db92cbb5f176915c9fb98  usr/bin/hdmi_s
 EOF
 mkdir -p usr/share/{libretro-database,retroarch-overlays,common-shaders,glsl-shaders,slang-shaders}
 # The installed screen-off charging option still selects the active provider.
-# Ship its two possible startup transforms in the verified read-only image.
+# Ship the pinned startup transforms in the verified read-only image.
 (
     wrapper=/bird/bird-suspend.sh
     source <(sed -n '/^render_early_suspend() {$/,/^}$/p' "$wrapper")
@@ -230,13 +240,15 @@ mkdir -p usr/share/{libretro-database,retroarch-overlays,common-shaders,glsl-sha
     scratch=$(mktemp -d)
     trap 'rm -rf "$scratch"' EXIT
     stock=usr/bin/rocknix-fake-suspend
-    python3 -B - "$stock" "$scratch/guard" <<'PY'
+    python3 -B - "$stock" "$scratch/guard" "$scratch/native" <<'PY'
 from pathlib import Path
 import runpy, sys
 guard = runpy.run_path("/integration/usb-screen-off-charge.py")
-Path(sys.argv[2]).write_bytes(guard["transform_policy"](Path(sys.argv[1]).read_bytes()))
+source = Path(sys.argv[1]).read_bytes()
+for path, native in zip(sys.argv[2:], [False, True], strict=True):
+    Path(path).write_bytes(guard["transform_policy"](source, native))
 PY
-    for STOCK in "$stock" "$scratch/guard"; do
+    for STOCK in "$stock" "$scratch/guard" "$scratch/native"; do
         render_early_suspend >"$scratch/early"
         bash -n "$scratch/early"
         sum=$(sha256sum "$scratch/early")

@@ -1902,7 +1902,8 @@ def validate_component_sources(root: pathlib.Path, groups: set[str]) -> None:
     if "pidwait" in groups:
         paths.update({"kernel/rocknix/build-bird-local-binary.sh", "launcher/bird-pidwait.c"})
     if "powerstate" in groups:
-        paths.update({"kernel/rocknix/build-bird-local-binary.sh", "launcher/bird-powerstate.c"})
+        paths.update({"kernel/rocknix/build-bird-local-binary.sh", "launcher/bird-powerstate.c",
+                      "launcher/bird-battery-policy.h"})
     if "fixed-controls" in groups:
         paths.update(
             {
@@ -1924,6 +1925,7 @@ def validate_component_sources(root: pathlib.Path, groups: set[str]) -> None:
             {
                 "kernel/rocknix/build-bird-local-binary.sh",
                 "launcher/bird-input-tester.c",
+                "launcher/bird-battery-policy.h",
                 "launcher/bird-device-contract.h",
             }
         )
@@ -1987,7 +1989,7 @@ def component_fingerprints(
         "authority:toolchain": build_toolchain_fingerprint(host_test),
         "launcher": source_hash(root, launcher_common, [profile]),
         "pidwait": source_hash(root, [helper, "launcher/bird-pidwait.c"]),
-        "powerstate": source_hash(root, [helper, "launcher/bird-powerstate.c"]),
+        "powerstate": source_hash(root, [helper, "launcher/bird-powerstate.c", "launcher/bird-battery-policy.h"]),
         "fixed-controls": source_hash(
             root,
             [helper, "kernel/rocknix/stock-root/bird-fixed-controls.c", "launcher/bird-device-contract.h"],
@@ -1998,7 +2000,8 @@ def component_fingerprints(
         ),
         "input-tester": source_hash(
             root,
-            [helper, "launcher/bird-input-tester.c", "launcher/bird-device-contract.h"],
+            [helper, "launcher/bird-input-tester.c", "launcher/bird-device-contract.h",
+             "launcher/bird-battery-policy.h"],
         ),
         "device-contract": source_hash(
             root,
@@ -2120,6 +2123,8 @@ def classify_path(path: str) -> tuple[str, set[str]]:
         return ("supported", {"launcher", "mount-storage", "pidwait", "powerstate", "fixed-controls", "mpv-controls", "input-tester", "early-initramfs"})
     if path == "launcher/bird-pidwait.c":
         return ("supported", {"pidwait"})
+    if path == "launcher/bird-battery-policy.h":
+        return ("supported", {"powerstate", "input-tester"})
     if path == "launcher/bird-powerstate.c":
         return ("supported", {"powerstate"})
     if path == "kernel/rocknix/stock-root/bird-fixed-controls.c":

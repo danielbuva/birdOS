@@ -247,6 +247,14 @@ rating cannot substitute for host configuration. Older links with the
 2 mA default need the link change as well as the service update. Do
 not interrupt an active SSH session to reconfigure a gadget.
 
+C/C, one boot, verified 500 mA at both ends and a saved 70% cap. The
+gauge rose 45 → 47% in 31 minutes of closed-lid fake suspend, 47 → 49%
+in 22 minutes with the menu awake and 51 → 54% in 22 minutes of GB
+playback from RAM. In the latter interval, 88 samples 15 seconds apart
+spanned 3937 → 3983 mV and 5.064–5.072 V on USB. These are trends for
+three specific loads. They do not calibrate current or bound heavier
+workloads. Never force a discharge to exercise the restart threshold.
+
 The opt-in screen-off mode reuses the RG34XX-SP Power button and lid controls.
 With the charge limiter running on the handheld, install the device-local suspend
 policy and reboot once.
@@ -273,8 +281,12 @@ override for the next boot, disable
 `bird-screen-off-charge.service` and reboot. The charge limiter remains
 available in normal operation.
 
-Install or upgrade the device-local battery service with
-`./bird-usb.sh setup-battery-settings`. **Tools > Battery** adjusts the charge
+On reference images install or upgrade the device-local battery service
+with `./bird-usb.sh setup-battery-settings`. On independent systems
+`powerstate.service` owns the same settings unless a local charge-limit
+unit already exists, including a mask. Check `limiter_unit` in the
+snapshot. The installer leaves an active native owner alone.
+**Tools > Battery** adjusts the charge
 limit in 5% steps and can inhibit charging whenever USB power is connected.
 Switching USB passthrough off resumes the saved limit. A 100% limit leaves
 charging under the normal hardware policy. Battery assist is automatic in
@@ -297,6 +309,7 @@ expect `axp20x-usb/input_current_limit=100000` (µA). Use the live status
 to distinguish discharge from standby. The launcher log groups both as
 `not-charging`. If the status still says `Charging` above the limit or the
 input restriction is missing after the next 10-second check, inspect
+the unit named by the snapshot, for example with
 `./bird-usb.sh ssh 'journalctl -b -u bird-charge-limit --no-pager'`.
 
 ### Boot and memory measurements

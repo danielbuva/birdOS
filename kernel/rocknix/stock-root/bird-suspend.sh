@@ -81,6 +81,7 @@ is_resume() {
 bb=/usr/bin/busybox
 stock_sha=0cc0e6d9a64fb345ef8e905de1a126fed242bde1816c52b48144728add883142
 policy_sha=45fbcee6576a330df92c73a6f182dccf3f7182bd9bcc623130227d64e3c00eec
+native_sha=50957ff2949ff04e720b3a2652d35b16cd34ed39ceb7108a028389950b0f8349
 
 # A closed lid can dispatch before the optional service binds its provider.
 # That open script keeps running through the 900 s timeout. Use the same
@@ -99,10 +100,16 @@ early_charge_provider() {
 	if [ ! -f "$candidate" ]; then
 		"$bb" install -D -m 700 "$policy" "$candidate" || return 1
 	fi
-	"$bb" sha256sum -cs <<EOF
-$stock_sha  $STOCK
-$policy_sha  $candidate
-EOF
+	# Select only a pinned derivative, including the previously installed
+	# USB helper. Keep the chosen digest for the prepared startup check.
+	digest=$("$bb" sha256sum "$STOCK" "$candidate") || return 1
+	case "$digest" in
+		"$stock_sha  $STOCK
+$policy_sha  $candidate") selected_sha=$policy_sha ;;
+		"$stock_sha  $STOCK
+$native_sha  $candidate") selected_sha=$native_sha ;;
+		*) return 1 ;;
+	esac
 }
 
 # The private image builder calls this same transform for both pinned
@@ -137,10 +144,11 @@ early_suspend_provider() {
 	else
 		# early_charge_provider already checked both hashes.
 		[ "$STOCK" = /run/bird/early-charge/rocknix-fake-suspend ] || return 1
-		input=$policy_sha
+		input=$selected_sha
 	fi
 	case "$input" in
 		"$stock_sha") prepared=d8e946172d0a3d6d087216f708bface178111e539e8708fb196e1a6b76a0b5a4 ;;
+		"$native_sha") prepared=bb19f845dce92d35f71dd297c2fae6cd1c227d6935843e6fcaf710e892bd7622 ;;
 		"$policy_sha") prepared=9d648e8adec3532d189a1dcdbc0e6b2b2b24e812e8322534b857002c436e8f02 ;;
 		*) return 1 ;;
 	esac

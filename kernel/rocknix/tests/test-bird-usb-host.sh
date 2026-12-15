@@ -111,7 +111,7 @@ case "$program" in
 		fi
 		;;
 	systemctl)
-		if [ "$*" = 'is-active bird-charge-limit.service' ]; then
+		if [ "$*" = 'is-active bird-charge-limit.service' ] || [ "$*" = 'is-active powerstate.service' ]; then
 			printf '%s\n' "${LIMITER_STATE:-active}"
 			[ "${LIMITER_STATE:-active}" = active ] || exit 3
 			exit 0
@@ -313,6 +313,7 @@ printf 'Not charging\n' >"$SUPPLIES/battery/status"
 printf 'B1\106\000' >"$POLICY"
 sed -e "s|/proc/|$PROC/|g" \
 	-e "s|/sys/class/power_supply/|$SUPPLIES/|g" \
+	-e "s|/run/bird-powerstate/|$RUN/bird-powerstate/|g" \
 	-e "s|/run/bird-battery-policy/|$RUN/bird-battery-policy/|g" \
 	-e "s|/var/log/boot.log|$TMP/boot.log|g" \
 	-e "s|/run/bird/|$RUN/bird/|g" -e "s|/storage/bird-data/|$STORAGE/bird-data/|g" \
@@ -337,6 +338,11 @@ rm "$RUN/bird-battery-policy/ready"
 LIMITER_STATE=inactive sh "$TMP/snapshot.sh" >"$OUT"
 contains "$OUT" 'policy=invalid-or-unreadable'
 contains "$OUT" 'limiter=inactive ready=no'
+mkdir -p "$RUN/bird-powerstate"
+touch "$RUN/bird-powerstate/charge-ready"
+sh "$TMP/snapshot.sh" >"$OUT"
+contains "$OUT" 'limiter_unit=powerstate.service'
+contains "$OUT" 'limiter=active ready=yes'
 contains "$OUT" 'Bird USB link ready'
 expect_failure 255 env SSH_RESULT=255 "$TOOL" snapshot
 printf '%s\n' 'ok - snapshot reports release, readiness, runtime file mounts, and live logs'
@@ -722,6 +728,10 @@ do_shutdown() {
 }
 """
 modified = transform(original)
+native = transform(original, native=True)
+assert b"[[ -f /run/bird-powerstate/charge-ready ]]" in native
+assert b"bird-charge-limit.service" not in native
+assert b"bird-charge-limit.service" in modified and b"bird-powerstate" not in modified
 for invalid in (original + helper["CHARGING_HEADER"],
                 original.replace(helper["SHUTDOWN_CHARGING"], b"")):
     try:

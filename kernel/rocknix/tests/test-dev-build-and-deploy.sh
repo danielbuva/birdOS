@@ -123,6 +123,7 @@ for SOURCE_PATH in \
 	launcher/bird-pidwait.c \
 	launcher/bird-card-keys.c \
 	launcher/bird-fat-check.c \
+	launcher/bird-battery-policy.h \
 	launcher/bird-powerstate.c \
 	launcher/bird-device-contract.h \
 	launcher/catalog.generated.h \

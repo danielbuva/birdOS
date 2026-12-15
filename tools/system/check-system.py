@@ -577,7 +577,12 @@ def handoff_initrd(boot, expected):
         b"/flash/bird/test.y4m", b"/run/bird/test.y4m")
     buf.extend(record("media-check", mode=0o40755))
     if native:
+        buf.extend(record("media-check/check-charge.py",
+                          Path(__file__).with_name("check-charge.py").read_bytes()))
         probe = probe.replace(b"set -ex\n", br"""set -ex
+grep -Fxq 'ExecStart=/flash/bird/bird-powerstate --charge-policy' \
+    /usr/lib/systemd/system/powerstate.service.d/charge.conf
+TMPDIR=/run/bird python3 -I -B /run/bird/check-charge.py /flash/bird/bird-powerstate
 test -x /usr/bin/ppsspp
 test -x /usr/bin/OpenBOR
 test -x /usr/lib/koreader/luajit
@@ -689,6 +694,8 @@ if __name__ == "__main__":
                "-append", append + " panic=0 console=tty0 console=ttyAMA0 systemd.log_target=console systemd.show_status=1"]
         # The production kernel has no PL011 console. Only the last successful
         # assertion powers off. A panic or service failure must time out.
-        subprocess.run(cmd, check=True, timeout=90, stdin=subprocess.DEVNULL)
+        # Only the native handoff exercises the two real 10 s charge timers.
+        bound = 120 if args.handoff and args.native else 90
+        subprocess.run(cmd, check=True, timeout=bound, stdin=subprocess.DEVNULL)
         print("PASS verified FAT to source services" if args.handoff else
               "PASS source service handoff " + ("with overrides" if args.overrides else "with defaults"))

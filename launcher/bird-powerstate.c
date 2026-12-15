@@ -6,14 +6,17 @@
  * then sleeps in ppoll(2) until the kernel reports a power-supply event.  The
  * AXP717 driver has no capacity-change interrupt or delayed work, so one
  * 40-second capacity check remains while discharging.  That check both detects
- * the 25-percent crossing and preserves ROCKNIX's warning cadence; it is
- * completely disarmed on external power.
+ * the 41-percent crossing and preserves ROCKNIX's warning cadence; it is
+ * disarmed when not discharging. Source systems also sample the
+ * charger every ten seconds on USB using the same event loop.
  *
  * ROCKNIX's H700 profile disables charging LED changes, and both its charger
  * branch and default battery branch resolve to simple_ondemand.  Therefore a
  * power event never rewrites GPU policy here: runemu remains the sole owner of
  * application-scoped performance changes.
  */
+
+#include "bird-battery-policy.h"
 
 typedef unsigned short u16;
 typedef unsigned int u32;
@@ -26,6 +29,8 @@ typedef signed long s64;
 #define O_CREAT 0100
 #define O_TRUNC 01000
 #define O_NONBLOCK 04000
+#define O_NOFOLLOW 0100000
+#define O_PATH 010000000
 
 #define POLLIN 0x0001
 #define POLLERR 0x0008
@@ -211,7 +216,7 @@ static long read_text(const char *path, char *buffer, u64 size) {
 }
 
 static int write_text(const char *path, const char *value) {
-    long fd = sys_open(path, O_WRONLY | O_NONBLOCK, 0);
+    long fd = sys_open(path, O_WRONLY | O_NONBLOCK | O_TRUNC, 0);
     u64 length = string_length(value);
     long written;
     if (fd < 0) return -1;
@@ -237,11 +242,12 @@ static int read_integer(const char *path) {
     while (offset < count && (value[offset] == ' ' || value[offset] == '\t'))
         offset++;
     while (offset < count && value[offset] >= '0' && value[offset] <= '9') {
-        result = result * 10 + value[offset] - '0';
+        if (result > (2147483647 - (value[offset] - '0')) / 10) return -1;
+        result = result * 10 + (value[offset] - '0');
         offset++;
         digits++;
     }
-    return digits ? result : -1;
+    return digits && offset == count && count < (long)sizeof(value) - 1 ? result : -1;
 }
 
 static void log_file_value(const char *name, const char *path) {
@@ -259,7 +265,9 @@ static void apply_initial_policy(void) {
 
     /* A service restart must not overwrite runemu/player policy.  The exact
      * content wrappers publish at least one marker while they own it. */
-    if (path_exists(CONTENT_KILL_DATA) || path_exists(GPU_PERFORMANCE_LEVEL)) {
+    if (path_exists(CONTENT_KILL_DATA) || path_exists(GPU_PERFORMANCE_LEVEL) ||
+        path_exists("/run/bird/content-session.pid") ||
+        path_exists("/run/power-fake-suspend-active.flag") || path_exists("/run/lid-closed.flag")) {
         log_text("policy write=skipped-active-content ");
         log_file_value("cpu_governor=", CPU_GOVERNOR);
         log_text(" ");
@@ -388,18 +396,297 @@ static void refresh_power_state(int log_mode) {
         log_power_state(log_mode == 2 ? "initial" : "event");
 }
 
-static int event_is_power_supply(const char *event, u64 length) {
+/* The independent image enables this owner explicitly. Existing images
+ * and cards with a local charge-limit unit keep their original provider. */
+#define USB "/sys/class/power_supply/axp20x-usb/"
+#define BATTERY "/sys/class/power_supply/battery/"
+#define GADGET "/sys/kernel/config/usb_gadget/birdlink/"
+#define UDC_ROOT "/sys/class/udc/"
+#define INPUT_LIMIT USB "input_current_limit"
+#define MIN_INPUT 100000
+#define LINK_INPUT 500000
+#define POWERED_SECONDS 10
+#define CHARGE_UNIT "/bird-charge-limit.service"
+
+struct charger {
+    struct battery_settings settings;
+    int online;
+    int enabled;
+    int last_capacity;
+    int saved_input;
+    int check_initial;
+    s64 configured_ns;
+};
+
+static struct charger charge = {
+    .settings = {80, 0}, .enabled = -1, .last_capacity = -1,
+    .check_initial = 1, .configured_ns = -1
+};
+
+static int no_owner_at(const char *path) {
+    long fd = sys_open(path, O_PATH | O_NOFOLLOW, 0);
+    if (fd >= 0) sys_close((int)fd);
+    return fd == -2; /* ENOENT only. A masked, disabled or unknown unit wins. */
+}
+
+static int local_policy_absent(void) {
+    return no_owner_at("/storage/.config/system.d" CHARGE_UNIT) &&
+           no_owner_at("/etc/systemd/system" CHARGE_UNIT) &&
+           no_owner_at("/run/systemd/system" CHARGE_UNIT) &&
+           no_owner_at("/usr/lib/systemd/system" CHARGE_UNIT) &&
+           no_owner_at(BATTERY_POLICY_READY);
+}
+
+static int reload_settings(void) {
+    unsigned char record[5];
+    long fd = sys_open(BATTERY_POLICY_PATH, O_RDONLY | O_NONBLOCK | O_NOFOLLOW, 0);
+    long n;
+    if (fd == -2) {
+        charge.settings = (struct battery_settings){80, 0};
+        return 1;
+    }
+    if (fd < 0) return 0;
+    n = sys_read((int)fd, record, sizeof(record));
+    sys_close((int)fd);
+    return decode_battery_settings(&charge.settings, record, n);
+}
+
+static int value_is(const char *path, const char *expected) {
+    char value[64];
+    long n = read_text(path, value, sizeof(value));
+    return n > 0 && string_equal_bounded(value, (u64)n, expected);
+}
+
+static int healthy_supplies(void) {
+    return value_is(BATTERY "present", "1") && value_is(BATTERY "health", "Good") &&
+           value_is(USB "health", "Good");
+}
+
+static int configured_link(void) {
+    char name[64], path[sizeof(UDC_ROOT) + sizeof(name) + 12];
+    long n = read_text(GADGET "UDC", name, sizeof(name));
+    int voltage = read_integer(USB "voltage_now");
+    if (n <= 0 || n == sizeof(name) - 1 || name[0] == '.' ||
+        voltage < 4750000 || voltage > 5250000 ||
+        !value_is(GADGET "configs/c.1/MaxPower", "500") || !healthy_supplies())
+        return 0;
+    char *p = path;
+    for (const char *q = UDC_ROOT; *q; q++) *p++ = *q;
+    for (int i = 0; i < n; i++) {
+        if (!name[i] || name[i] == '/') return 0;
+        *p++ = name[i];
+    }
+    __builtin_memcpy(p, "/function", sizeof("/function"));
+    if (!value_is(path, "birdlink")) return 0;
+    __builtin_memcpy(p, "/state", sizeof("/state"));
+    return value_is(USB "online", "1") && value_is(path, "configured");
+}
+
+static void disconnected(void) {
+    charge.online = 0;
+    charge.last_capacity = -1;
+    charge.saved_input = 0;
+    charge.check_initial = 1;
+    charge.configured_ns = -1;
+}
+
+static int set_input(int target) {
+    char value[10];
+    int i = sizeof(value) - 1;
+    value[i--] = 0;
+    value[i] = '\n';
+    while (target > 0) {
+        value[--i] = (char)('0' + target % 10);
+        target /= 10;
+    }
+    return write_text(INPUT_LIMIT, value + i) == 0;
+}
+
+/* Restore only this attachment's observed budget. A boot or service
+ * restart can leave the PMIC at its minimum with no saved value. In
+ * that case wait for two healthy configured observations ten seconds
+ * apart. A later renegotiation always supersedes this initial check. */
+static int apply_input(int prefer_battery) {
+    int target, current;
+    if (!prefer_battery && !charge.saved_input && !charge.check_initial)
+        return 0;
+    current = read_integer(INPUT_LIMIT);
+    if (current < MIN_INPUT || current > 3250000 || current % 50000) {
+        charge.configured_ns = -1;
+        return 0;
+    }
+    if (current != MIN_INPUT) {
+        charge.saved_input = 0;
+        charge.check_initial = 0;
+    }
+    if (prefer_battery) {
+        charge.configured_ns = -1;
+        if (current == MIN_INPUT) return 0;
+        target = MIN_INPUT;
+    } else if (charge.saved_input) {
+        if (!healthy_supplies() || !value_is(USB "online", "1")) return 0;
+        target = charge.saved_input;
+    } else if (charge.check_initial) {
+        struct timespec now;
+        if (!configured_link() || syscall6(113, 1, (long)&now, 0, 0, 0, 0) < 0) {
+            charge.configured_ns = -1;
+            return 0;
+        }
+        s64 ns = now.sec * 1000000000L + now.nsec;
+        if (charge.configured_ns < 0) charge.configured_ns = ns;
+        if (ns - charge.configured_ns < POWERED_SECONDS * 1000000000L)
+            return 0;
+        target = LINK_INPUT;
+    } else {
+        return 0;
+    }
+    if (read_integer(INPUT_LIMIT) != current || !set_input(target)) return 0;
+    charge.saved_input = prefer_battery ? current : 0;
+    charge.check_initial = 0;
+    int actual = read_integer(INPUT_LIMIT);
+    log_text("usb_input_ua=");
+    if (actual > 0) log_number((u64)actual);
+    else log_text("unavailable");
+    log_text("\n");
+    return 1;
+}
+
+/* capacity comes from the same sample as the low-battery warning.
+ * A charger status string describes mode, never measured net charge. */
+static int update_charger(void) {
+    int online = read_integer(USB "online");
+    if (!online) {
+        disconnected();
+        return 1;
+    }
+    if (online != 1 || capacity < 0 || capacity > 100) {
+        charge.configured_ns = -1;
+        return 0;
+    }
+    int enabled = charge_enabled(charge.settings, capacity, charge.enabled);
+    int changed = charge.last_capacity >= 0 && charge.last_capacity != capacity;
+    if (enabled >= 0 && (!charge.online || enabled != charge.enabled ||
+                        (!enabled && value_is(BATTERY_STATUS, "Charging")))) {
+        if (enabled && !healthy_supplies()) {
+            charge.configured_ns = -1;
+            return 0;
+        }
+        if (write_text(BATTERY_STATUS, enabled ? "Charging\n" : "Not charging\n") < 0)
+            return 0;
+        changed |= enabled != charge.enabled;
+        charge.enabled = enabled;
+        log_text(enabled ? "charger=enabled\n" : "charger=paused\n");
+    }
+    charge.online = 1;
+    charge.last_capacity = capacity;
+    changed |= apply_input(!charge.settings.passthrough && capacity > charge.settings.limit);
+    if (changed) write_text(BATTERY "uevent", "change\n");
+    return 1;
+}
+
+struct watch_record {
+    int wd;
+    u32 mask;
+    u32 cookie;
+    u32 length;
+    char name[];
+};
+
+static int watch_settings(int fd) {
+    /* Require a directory. Watch CLOSE_WRITE, MOVED_FROM/TO, DELETE,
+     * DELETE_SELF and MOVE_SELF. A fresh data partition can lack state. */
+    const u32 mask = 0x03000ec8; /* IN_ONLYDIR | IN_DONT_FOLLOW | events */
+    long result = syscall6(27, fd, (long)BATTERY_STATE, mask, 0, 0, 0);
+    if (result == -2) {
+        syscall6(34, AT_FDCWD, (long)BATTERY_STATE, 0700, 0, 0, 0);
+        result = syscall6(27, fd, (long)BATTERY_STATE, mask, 0, 0, 0);
+    }
+    return result >= 0;
+}
+
+static int settings_changed(int fd) {
+    union { u32 align; char bytes[1024]; } data;
+    long count = sys_read(fd, data.bytes, sizeof(data.bytes));
+    int changed = 0;
+    if (count < 0) return count == -11 ? 0 : -1;
+    for (u64 i = 0; i + sizeof(struct watch_record) <= (u64)count;) {
+        const struct watch_record *event = (const void *)(data.bytes + i);
+        i += sizeof(*event);
+        if (event->length > (u64)count - i || (event->mask & 0x8c00)) return -1;
+        if ((event->mask & 0x4000) ||
+            (event->length >= sizeof(BATTERY_POLICY_NAME) &&
+             string_equal_bounded(event->name, sizeof(BATTERY_POLICY_NAME) - 1,
+                                  BATTERY_POLICY_NAME) &&
+             !event->name[sizeof(BATTERY_POLICY_NAME) - 1]))
+            changed = 1;
+        i += event->length;
+    }
+    return changed;
+}
+
+static void charge_stop(int status) __attribute__((noreturn));
+static void charge_stop(int status) {
+    syscall6(35, AT_FDCWD, (long)BATTERY_NATIVE_READY, 0, 0, 0, 0);
+    if (charge.saved_input && value_is(USB "online", "1"))
+        apply_input(0);
+    if (flash_phase) restore_leds();
+    sys_exit(status);
+}
+
+static void charge_tick(int fd) {
+    static int armed, ready;
+    int ok = update_charger();
+    int monitor = !ok || charge.online;
+    if (monitor != armed) {
+        int seconds = monitor ? POWERED_SECONDS : 0;
+        struct itimerspec timer = {{seconds, 0}, {seconds, 0}};
+        if (sys_timerfd_settime(fd, &timer) < 0) charge_stop(5);
+        armed = monitor;
+    }
+    if (ok && !ready) {
+        long marker = sys_open(BATTERY_NATIVE_READY, O_WRONLY | O_CREAT | O_NOFOLLOW, 0600);
+        if (marker < 0) charge_stop(5);
+        sys_close((int)marker);
+        ready = 1;
+    }
+}
+
+enum { SUPPLY = 1, USB_EVENT = 2, REMOVAL = 4 };
+
+static int power_event(const char *event, u64 length) {
     u64 offset = 0;
+    int flags = 0;
     while (offset < length) {
         u64 field_length = 0;
-        while (offset + field_length < length && event[offset + field_length])
+        const char *field = event + offset;
+        while (offset + field_length < length && field[field_length])
             field_length++;
-        if (string_equal_bounded(event + offset, field_length,
-                                 "SUBSYSTEM=power_supply"))
-            return 1;
+        if (string_equal_bounded(field, field_length, "SUBSYSTEM=power_supply"))
+            flags |= SUPPLY;
+        else if (string_equal_bounded(field, field_length, "POWER_SUPPLY_NAME=axp20x-usb"))
+            flags |= USB_EVENT;
+        else if (string_equal_bounded(field, field_length, "POWER_SUPPLY_ONLINE=0"))
+            flags |= REMOVAL;
         offset += field_length + 1U;
     }
-    return 0;
+    if (!(flags & SUPPLY)) return 0;
+    return flags & USB_EVENT ? flags : SUPPLY;
+}
+
+static int receive_events(void) {
+    char event[2048];
+    struct sockaddr_nl sender;
+    int flags = 0;
+    for (;;) {
+        u32 len = sizeof(sender);
+        long n = syscall6(207, event_fd, (long)event, sizeof(event), 0,
+                          (long)&sender, (long)&len);
+        if (n == -4) continue;
+        if (n == -105) return SUPPLY | USB_EVENT | REMOVAL; /* ENOBUFS */
+        if (n <= 0) return flags;
+        if (len == sizeof(sender) && sender.family == AF_NETLINK && !sender.pid)
+            flags |= power_event(event, (u64)n);
+    }
 }
 
 static int open_power_events(void) {
@@ -418,87 +705,95 @@ static int open_power_events(void) {
     return (int)fd;
 }
 
-static void run(void) __attribute__((used, noinline, noreturn));
-static void run(void) {
-    struct pollfd events[2];
+static void run(u64 *stack) __attribute__((used, noinline, noreturn));
+static void run(u64 *stack) {
+    enum { UEVENT, WARNING, SETTINGS, CHARGE, STOP, COUNT };
+    struct pollfd events[COUNT];
+    int native = stack[0] == 2 &&
+        string_equal_bounded((const char *)stack[2], string_length((const char *)stack[2]),
+                             "--charge-policy") && local_policy_absent();
+    int nfds = native ? COUNT : SETTINGS;
 
-    log_fd = (int)sys_open(POWER_LOG, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    log_fd = (int)sys_open(POWER_LOG, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
     log_text("Bird fixed powerstate start capacity_check_s=40 threshold=41\n");
 
-    event_fd = open_power_events();
+    event_fd = (int)open_power_events();
     timer_fd = (int)sys_timerfd_create(CLOCK_BOOTTIME, O_NONBLOCK);
     if (event_fd < 0 || timer_fd < 0) {
         log_text("fatal power-event or timerfd unavailable\n");
         sys_exit(2);
     }
+    events[UEVENT].fd = event_fd;
+    events[WARNING].fd = timer_fd;
+    if (native) {
+        u64 stop = 1UL << (15 - 1); /* SIGTERM */
+        int watch = (int)syscall6(26, O_NONBLOCK, 0, 0, 0, 0, 0);
+        events[SETTINGS].fd = watch;
+        events[CHARGE].fd = (int)sys_timerfd_create(CLOCK_BOOTTIME, O_NONBLOCK);
+        events[STOP].fd = (int)syscall6(74, -1, (long)&stop, sizeof(stop), O_NONBLOCK, 0, 0);
+        if (watch < 0 || !watch_settings(watch) ||
+            events[CHARGE].fd < 0 || events[STOP].fd < 0 ||
+            syscall6(135, 0, (long)&stop, 0, sizeof(stop), 0, 0) < 0)
+            sys_exit(5);
+        /* Subscribe first. An invalid boot record must not silently raise a
+         * saved ceiling. Leave the charger paused until a valid edit. */
+        if (!reload_settings()) charge.settings.passthrough = 1;
+        log_text("charge policy=native\n");
+    }
 
     apply_initial_policy();
     refresh_power_state(2);
     if (discharging == 1) arm_timer(LOW_REMINDER_SECONDS, 0);
-
-    events[0].fd = event_fd;
-    events[0].events = POLLIN;
-    events[1].fd = timer_fd;
-    events[1].events = POLLIN;
+    if (native) charge_tick(events[CHARGE].fd);
+    for (int i = 0; i < nfds; i++) events[i].events = POLLIN;
 
     for (;;) {
+        u64 expirations;
         long result;
-        events[0].revents = 0;
-        events[1].revents = 0;
+        int changes = 0, tick = 0, warning = 0;
         do {
-            result = sys_ppoll(events, 2);
-        } while (result == -4); /* EINTR */
-        if (result < 0) {
-            log_text("fatal ppoll failed\n");
-            sys_exit(3);
+            result = sys_ppoll(events, nfds);
+        } while (result == -4);
+        if (result < 0) sys_exit(3);
+        if (native && events[STOP].revents & POLLIN) charge_stop(0);
+        for (int i = 0; i < nfds; i++) {
+            int error = events[i].revents & (POLLERR | POLLHUP | 0x20);
+            if (error && !(i == UEVENT && error == POLLERR)) sys_exit(4);
         }
-        if ((events[0].revents | events[1].revents) &
-            (POLLERR | POLLHUP)) {
-            log_text("fatal power descriptor closed\n");
-            sys_exit(4);
-        }
-
-        if (events[0].revents & POLLIN) {
-            char event[2048];
-            long count;
-            int power_changed = 0;
-            while ((count = sys_read(event_fd, event, sizeof(event))) > 0) {
-                if (event_is_power_supply(event, (u64)count))
-                    power_changed = 1;
+        if (events[UEVENT].revents) changes = receive_events();
+        if (native) {
+            if (changes & REMOVAL) disconnected();
+            tick = changes & USB_EVENT;
+            if (events[SETTINGS].revents) {
+                int changed = settings_changed(events[SETTINGS].fd);
+                if (changed < 0) charge_stop(5);
+                if (changed && reload_settings()) tick = 1;
             }
-            if (power_changed) {
-                refresh_power_state(1);
-                if (discharging == 1) {
-                    if (!flash_phase) arm_timer(LOW_REMINDER_SECONDS, 0);
-                } else {
-                    if (flash_phase) restore_leds();
-                    disarm_timer();
-                }
-            }
+            if (events[CHARGE].revents &&
+                sys_read(events[CHARGE].fd, &expirations, sizeof(expirations)) > 0)
+                tick = 1;
         }
-
-        if (events[1].revents & POLLIN) {
-            u64 expirations;
-            if (sys_read(timer_fd, &expirations, sizeof(expirations)) > 0) {
-                if (flash_phase) {
-                    advance_flash();
-                } else {
-                    /* Capacity is a raw PMIC register read.  The exact AXP717
-                     * driver emits no event as it falls, so this is a safety
-                     * policy timer rather than a status-polling loop. */
-                    refresh_power_state(0);
-                    if (discharging != 1)
-                        disarm_timer();
-                    else if (low_state)
-                        start_flash();
-                    else
-                        arm_timer(LOW_REMINDER_SECONDS, 0);
-                }
+        if (events[WARNING].revents &&
+            sys_read(timer_fd, &expirations, sizeof(expirations)) > 0) {
+            if (flash_phase) advance_flash();
+            else warning = 1;
+        }
+        if (changes || warning || tick) {
+            int was_discharging = discharging;
+            refresh_power_state(changes != 0);
+            if (tick) charge_tick(events[CHARGE].fd);
+            if (discharging != 1) {
+                if (flash_phase) restore_leds();
+                if (was_discharging == 1) disarm_timer();
+            } else if (warning && low_state) {
+                start_flash();
+            } else if (warning || was_discharging != 1) {
+                arm_timer(LOW_REMINDER_SECONDS, 0);
             }
         }
     }
 }
 
 __attribute__((naked, noreturn)) void _start(void) {
-    __asm__ volatile("b run\n");
+    __asm__ volatile("mov x0, sp\nb run\n");
 }

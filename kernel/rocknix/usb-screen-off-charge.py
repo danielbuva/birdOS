@@ -19,6 +19,7 @@ PERSISTENT_HELPER = Path("/storage/.config/bird-screen-off-charge/activate.sh")
 PERSISTENT_PROVIDER = PERSISTENT_HELPER.with_name(PROVIDER.name)
 PERSISTENT_UNIT = Path("/storage/.config/system.d/bird-screen-off-charge.service")
 CHARGE_LIMIT_UNIT = "bird-charge-limit.service"
+NATIVE_READY = Path("/run/bird-powerstate/charge-ready")
 PREVIOUS_ACTIVATOR_SHA256 = "f9ccd365b3877a89aac42800cec3439abb45b62ecfb921c5db605dbb0b0c98ae"
 UNIT = b"""\
 [Unit]
@@ -168,7 +169,7 @@ KEEP_SCREEN_OFF = b"""\
 """
 
 
-def transform_policy(source: bytes) -> bytes:
+def transform_policy(source: bytes, native=False) -> bytes:
     anchors = (CHARGING_HEADER, SHUTDOWN_HEADER, SHUTDOWN_CHARGING, SHUTDOWN_ACTIONS)
     if any(source.count(anchor) != 1 for anchor in anchors):
         raise ValueError("unexpected fake-suspend policy anchors")
@@ -176,9 +177,15 @@ def transform_policy(source: bytes) -> bytes:
     if positions != sorted(positions) or b"charge_guard_online" in source:
         raise ValueError("unexpected fake-suspend policy structure")
 
+    guard = CHARGE_GUARD
+    if native:
+        # The runtime marker belongs to systemd's private powerstate
+        # directory. Keep the old derivative byte-identical for saved units.
+        guard = guard.replace(b"systemctl is-active --quiet bird-charge-limit.service",
+                              b"[[ -f /run/bird-powerstate/charge-ready ]]")
     source = source.replace(
         CHARGING_HEADER,
-        CHARGE_GUARD + CHARGING_HEADER + b"  charge_guard_online && return 0\n\n",
+        guard + CHARGING_HEADER + b"  charge_guard_online && return 0\n\n",
     )
     source = source.replace(SHUTDOWN_CHARGING, KEEP_SCREEN_OFF + SHUTDOWN_CHARGING)
     return source.replace(
@@ -253,11 +260,11 @@ def provider_mount_count() -> int:
     )
 
 
-def verified_derivative() -> bytes:
+def verified_derivative(native=False) -> bytes:
     source = read_owned_file(PROVIDER)
     if hashlib.sha256(source).hexdigest() != PROVIDER_SHA256:
         raise ValueError(f"unexpected stock provider digest for {PROVIDER}")
-    derivative = transform_policy(source)
+    derivative = transform_policy(source, native)
     subprocess.run(["/bin/bash", "-n"], input=derivative, check=True)
     return derivative
 
@@ -272,9 +279,12 @@ def render_activator(derivative: bytes) -> bytes:
 
 def install() -> None:
     require_device()
-    for query in ("is-active", "is-enabled"):
-        if subprocess.run(["systemctl", query, "--quiet", CHARGE_LIMIT_UNIT]).returncode:
-            raise ValueError(f"{CHARGE_LIMIT_UNIT} must be active and enabled")
+    native = NATIVE_READY.is_file()
+    unit = "powerstate.service" if native else CHARGE_LIMIT_UNIT
+    # The fixed unit is wanted directly by rocknix.target.
+    for query in (("is-active",) if native else ("is-active", "is-enabled")):
+        if subprocess.run(["systemctl", query, "--quiet", unit]).returncode:
+            raise ValueError(f"{unit} failed {query}")
 
     for directory in (Path("/storage"), PERSISTENT_HELPER.parent.parent, PERSISTENT_UNIT.parent):
         require_owned_directory(directory)
@@ -290,7 +300,7 @@ def install() -> None:
     read_owned_file(upload)
     if provider_mount_count():
         raise ValueError(f"refusing to install over an active mount on {PROVIDER}")
-    derivative = verified_derivative()
+    derivative = verified_derivative(native)
     helper = render_activator(derivative)
     policy_state(PERSISTENT_HELPER, helper, PREVIOUS_ACTIVATOR_SHA256)
     policy_state(PERSISTENT_PROVIDER, derivative)

@@ -42,7 +42,8 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     if (fake_battery) {
         if (number == 56) {
             const char *path = (const char *)a1;
-            if (strings_equal(path, BATTERY_POLICY_READY)) return 30;
+            if (strings_equal(path, BATTERY_NATIVE_READY)) return fake_battery == 2 ? 30 : -ENOENT;
+            if (strings_equal(path, BATTERY_POLICY_READY)) return fake_battery == 1 ? 30 : -ENOENT;
             if (strings_equal(path, BATTERY_POLICY_PATH)) return 31;
             if (strings_equal(path, BATTERY_POLICY_TEMP)) return 32;
         }
@@ -399,11 +400,29 @@ int main(void) {
 
     {
         struct battery_settings settings;
+        for (int limit = 50; limit <= 100; limit += 5) {
+            settings.limit = (u8)limit;
+            for (int level = 0; level <= 100; level++) {
+                for (int last = -1; last <= 1; last++) {
+                    settings.passthrough = 1;
+                    ok &= check(charge_enabled(settings, level, last) == 0,
+                                "passthrough enabled charging");
+                    settings.passthrough = 0;
+                    int expected = limit == 100 ? 1 :
+                        (level == limit - 1 ? last : level < limit);
+                    ok &= check(charge_enabled(settings, level, last) == expected,
+                                "charge hysteresis changed");
+                }
+            }
+        }
         fake_battery = 1;
         memcpy(fake_battery_record, (u8[]){'B', '1', 85U, 1U}, 4U);
         ok &= check(read_battery_settings(&settings) && settings.limit == 85U &&
                         settings.passthrough == 1U,
                     "battery tool did not load saved settings");
+        fake_battery = 2;
+        ok &= check(read_battery_settings(&settings) && settings.limit == 85U &&
+                    settings.passthrough, "native power owner not available");
         edit_battery_settings(&settings, 0, -1);
         edit_battery_settings(&settings, 1, 1);
         ok &= check(save_battery_settings(&settings) &&

@@ -265,9 +265,16 @@ for field in axp20x-usb/online axp20x-usb/present axp20x-usb/health \
 	printf '%s=%s\n' "$field" "$value"
 done
 printf 'battery/current_now_calibration=unknown\n'
-service=$(systemctl is-active bird-charge-limit.service 2>/dev/null) || :
+unit=bird-charge-limit.service
 ready=no
-[ ! -f /run/bird-battery-policy/ready ] || ready=yes
+if [ -f /run/bird-powerstate/charge-ready ]; then
+	unit=powerstate.service
+	ready=yes
+elif [ -f /run/bird-battery-policy/ready ]; then
+	ready=yes
+fi
+service=$(systemctl is-active "$unit" 2>/dev/null) || :
+printf 'limiter_unit=%s\n' "$unit"
 printf 'limiter=%s ready=%s\n' "${service:-unknown}" "$ready"
 policy=/storage/bird-data/Bird/state/battery-policy
 if [ -f "$policy" ] && [ ! -L "$policy" ]; then

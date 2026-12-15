@@ -1,0 +1,188 @@
+"""Exercise the static power worker with fake endpoints. No device mounts."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+
+def wait_for(check, label, timeout=4):
+    start = time.monotonic()
+    while not check():
+        if worker.poll() is not None or time.monotonic() - start > timeout:
+            raise RuntimeError(f"power worker failed at {label}, exit {worker.poll()}")
+        time.sleep(.01)
+
+
+def setting(limit=70, passthrough=0):
+    stage = state.with_suffix(".tmp")
+    stage.write_bytes(bytes([66, 49, limit, passthrough]))
+    stage.rename(state)
+
+
+def expect(path, value, timeout=4):
+    wait_for(lambda: path.read_text().strip() == str(value), (path, value), timeout)
+
+
+def launch(*args):
+    def enter():
+        os.chroot(root)
+        os.chdir("/")
+
+    return subprocess.Popen(["/power", *args], preexec_fn=enter, cwd=root)
+
+
+def stop():
+    worker.terminate()
+    if worker.wait(timeout=3):
+        raise RuntimeError("unclean charger exit")
+    assert not ready.exists()
+
+
+def usage():
+    info = Path(f"/proc/{worker.pid}/smaps_rollup")
+    if info.is_file():
+        for line in info.read_text().splitlines():
+            if line.split()[0] in ("Pss:", "Anonymous:", "Private_Dirty:"):
+                print(line)
+
+
+if len(sys.argv) != 2 or os.geteuid() != 0 or not __debug__:
+    raise SystemExit("run as root with a bird-powerstate binary and Python checks enabled")
+with tempfile.TemporaryDirectory(prefix="bird-power.") as directory:
+    root = Path(directory)
+    shutil.copyfile(sys.argv[1], root / "power").chmod(0o700)
+    state = root / "storage/bird-data/Bird/state/battery-policy"
+    ready = root / "run/bird-powerstate/charge-ready"
+    unit = root / "storage/.config/system.d/bird-charge-limit.service"
+    active = root / "run/bird/content-session.pid"
+    log = root / "storage/bird-data/Bird/log/powerstate-latest.log"
+    cpu = root / "sys/devices/system/cpu/cpufreq/policy0/scaling_governor"
+    battery = root / "sys/class/power_supply/battery"
+    usb = battery.parent / "axp20x-usb"
+    gadget = root / "sys/kernel/config/usb_gadget/birdlink"
+    udc = root / "sys/class/udc/musb-hdrc.2.auto"
+    for parent in (state, ready, unit, active, log, cpu, gadget / "configs/c.1/MaxPower"):
+        parent.parent.mkdir(parents=True, exist_ok=True)
+    for path in (battery, usb, udc):
+        path.mkdir(parents=True)
+    status = battery / "status"
+    capacity = battery / "capacity"
+    budget = usb / "input_current_limit"
+    online = usb / "online"
+    for path, value in ((cpu, "performance"), (active, 123), (status, "Not charging"),
+                        (capacity, 46), (budget, 100000), (online, 1),
+                        (battery / "present", 1), (battery / "health", "Good"),
+                        (battery / "uevent", ""), (usb / "health", "Good"),
+                        (usb / "voltage_now", 5100000), (gadget / "UDC", udc.name),
+                        (gadget / "configs/c.1/MaxPower", 500), (udc / "function", "birdlink"),
+                        (udc / "state", "configured")):
+        path.write_text(f"{value}\n")
+    setting()
+    # Both absence of opt-in and a preexisting local owner forbid writes.
+    for mode in ([], ["--charge-policy"]):
+        if mode:
+            unit.symlink_to("/dev/null")
+        with launch(*mode) as worker:
+            try:
+                wait_for(lambda: log.exists() and "initial status=" in log.read_text(), "legacy")
+                assert not ready.exists() and status.read_text().strip() == "Not charging"
+                expect(cpu, "performance")
+            finally:
+                worker.terminate()
+        log.unlink()
+    unit.unlink()
+    with launch("--charge-policy") as worker:
+        try:
+            wait_for(ready.exists, "first sample")
+            expect(status, "Charging")
+            expect(budget, 100000)
+            expect(budget, 500000, 24)
+            usage()
+            # Later negotiation must survive a settings event and the timer.
+            budget.write_text("100000\n")
+            capacity.write_text("70\n")
+            setting()
+            expect(status, "Not charging")
+            capacity.write_text("69\n")
+            (battery / "uevent").write_text("")
+            setting()
+            expect(battery / "uevent", "change")
+            expect(status, "Not charging")
+            capacity.write_text("68\n")
+            setting()
+            expect(status, "Charging")
+            setting(70, 1)
+            expect(status, "Not charging")
+            setting(70, 0)
+            expect(status, "Charging")
+            expect(budget, 100000)
+            budget.write_text("1500000\n")
+            capacity.write_text("71\n")
+            setting()
+            expect(budget, 100000)
+            expect(status, "Not charging")
+            setting(70, 1)
+            expect(budget, 1500000)
+            setting(70, 0)
+            expect(budget, 100000)
+            budget.write_text("900000\n")
+            capacity.write_text("70\n")
+            setting()
+            expect(budget, 900000)
+            # Invalid replacements must preserve the saved 70% ceiling.
+            state.write_bytes(b"B1\x50\x00!")
+            capacity.write_text("72\n")
+            status.write_text("Charging\n")
+            expect(status, "Not charging", 13)
+            expect(budget, 100000)
+            # A disconnect must never restore an earlier attachment.
+            online.write_text("0\n")
+            setting()
+            time.sleep(.2)
+            online.write_text("1\n")
+            capacity.write_text("50\n")
+            (battery / "health").write_text("Overheat\n")
+            setting()
+            time.sleep(.2)
+            expect(status, "Not charging")
+            (battery / "health").write_text("Good\n")
+            setting()
+            expect(status, "Charging")
+            expect(budget, 100000)
+            budget.write_text("500000\n")
+            capacity.write_text("71\n")
+            setting()
+            expect(budget, 100000)
+        finally:
+            stop()
+    expect(budget, 500000)
+    state.write_bytes(b"bad")
+    capacity.write_text("46\n")
+    status.write_text("Charging\n")
+    with launch("--charge-policy") as worker:
+        try:
+            wait_for(ready.exists, "invalid record")
+            expect(status, "Not charging")
+            state.unlink()
+            expect(status, "Charging")
+            (battery / "uevent").write_text("")
+            budget.unlink()
+            setting(50)
+            capacity.write_text("50\n")
+            setting(50)
+            expect(status, "Not charging")
+        finally:
+            stop()
+    state.unlink()
+    state.parent.rmdir()
+    with launch("--charge-policy") as worker:
+        try:
+            wait_for(ready.exists, "new data partition")
+            assert state.parent.is_dir() and not state.exists()
+            expect(status, "Charging")
+        finally:
+            stop()
+print("PASS isolated power worker")

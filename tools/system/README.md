@@ -235,14 +235,32 @@ board hardware database into the image. Only nonempty user rules trigger
 a writable rebuild. The compiler sees /run as /etc/udev within that unit
 so it writes the same /run/hwdb.bin as the birdOS cache helper.
 
+The independent root enables `--charge-policy` on the existing
+powerstate worker. The runtime directory marks an active owner for
+Tools and the optional screen-off guard. A user-installed or masked
+charge-limit unit retains precedence. The same uevent subscription
+and capacity sample serve charging and the low-battery warning.
+Inotify handles saved edits. The powered timer is disarmed on
+disconnect and the warning retains its own cadence. See the
+[lab policy](../../DEV_WORKFLOW.md#screen-off-charging).
+
+The native handoff runs `check-charge.py` on the exact card binary
+with regular files in a second isolated root. No device mounts enter
+it. The same check on suspended C passed at 480 MHz. With twenty
+interleaved starts per arm the older worker, new default and combined
+owner used median 20, 24 and 24 KiB PSS. Child CPU including Python
+chroot setup was 10.26, 10.39 and 11.43 ms. C's separate installed
+Python limiter used 11177 KiB PSS in one idle snapshot. Keep these
+measurements distinct from installed boot or energy savings.
+
 The early lid handler adapts the stock suspend script while the audio
-server is coming up. Both the stock and USB-guarded derivatives are
+server is coming up. The stock and both USB-guarded derivatives are
 fixed for the pinned inputs. Generate them with the same transform at
 image time. Before application readiness, validate the active input
 and the matching regular executable by digest. On missing, stale or
 symlinked output keep the temporary transform. Preserve the USB guard,
-cancellation checks and normal post-startup path. This cost 4096
-compressed bytes per tested root. See the
+cancellation checks and normal post-startup path. The first two
+variants cost 4096 compressed bytes per tested root. See the
 [isolated timings](../../docs/BOOT_TO_GAME_HANDOFF.md#startup-suspend-provider).
 
 The diskless QEMU test uses the linked kernel, early BusyBox, a loop-mounted
