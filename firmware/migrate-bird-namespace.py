@@ -11,9 +11,11 @@ import pathlib
 import stat
 import subprocess
 import time
+from collections.abc import Iterator
 
 
 REVISION = "bird-canonical-namespace-v1"
+COMMITTED = [f"revision\t{REVISION}", "state\tcommitted"]
 STATE_FILES = ("favorites.txt", "recent.txt")
 FRESH_DIRS = ("apps", "boot-state", "home", "log", "migrations", "recovery", "state")
 
@@ -172,23 +174,23 @@ def copy_file_bytes(source: pathlib.Path, destination: pathlib.Path) -> None:
         os.fsync(output_stream.fileno())
 
 
-def copy_tree_bytes(source: pathlib.Path, destination: pathlib.Path) -> None:
-    """Copy regular file bytes and directory names, never macOS metadata."""
+def tree_entries(source: pathlib.Path, relative: pathlib.Path, *,
+                 legacy_bios: bool = False) -> Iterator[tuple[pathlib.Path, pathlib.Path, bool]]:
+    """Walk strictly: rglob can silently omit unreadable directories."""
 
-    destination.mkdir()
     for entry in sorted(os.scandir(source), key=lambda item: os.fsencode(item.name)):
-        if entry.name == ".DS_Store" or entry.name.startswith("._"):
+        if legacy_bios and (entry.name == ".DS_Store" or entry.name.startswith("._")):
             continue
-        source_entry = pathlib.Path(entry.path)
-        destination_entry = destination / entry.name
+        path = pathlib.Path(entry.path)
+        name = relative / entry.name
         if entry.is_symlink():
-            fail(f"symlink rejected in BIOS source: {source_entry}")
-        if entry.is_dir(follow_symlinks=False):
-            copy_tree_bytes(source_entry, destination_entry)
-        elif entry.is_file(follow_symlinks=False):
-            copy_file_bytes(source_entry, destination_entry)
-        else:
-            fail(f"unsupported BIOS source entry: {source_entry}")
+            fail(f"symlink rejected in migration tree: {path}")
+        directory = entry.is_dir(follow_symlinks=False)
+        if not directory and not entry.is_file(follow_symlinks=False):
+            fail(f"unsupported migration entry: {path}")
+        yield path, name, directory
+        if directory:
+            yield from tree_entries(path, name, legacy_bios=legacy_bios)
 
 
 def purge_macos_metadata(root: pathlib.Path) -> None:
@@ -201,22 +203,6 @@ def purge_macos_metadata(root: pathlib.Path) -> None:
             path.unlink()
 
 
-def inventory(root: pathlib.Path) -> list[str]:
-    result: list[str] = []
-    for path in sorted(root.rglob("*"), key=lambda item: item.relative_to(root).as_posix().encode()):
-        relative = path.relative_to(root).as_posix()
-        mode = path.lstat().st_mode
-        if stat.S_ISLNK(mode):
-            fail(f"symlink rejected in prepared payload: {relative}")
-        if stat.S_ISDIR(mode):
-            result.append(f"d\t{stat.S_IMODE(mode):04o}\t0\t-\t{relative}")
-        elif stat.S_ISREG(mode):
-            result.append(f"f\t{stat.S_IMODE(mode):04o}\t{path.stat().st_size}\t{hash_file(path)}\t{relative}")
-        else:
-            fail(f"unsupported prepared payload entry: {relative}")
-    return result
-
-
 def payload_inventory(bird: pathlib.Path, bios: pathlib.Path) -> list[str]:
     result: list[str] = []
     for name, root in (("Bird", bird), ("bios", bios)):
@@ -224,28 +210,42 @@ def payload_inventory(bird: pathlib.Path, bios: pathlib.Path) -> list[str]:
         if not stat.S_ISDIR(mode) or stat.S_ISLNK(mode):
             fail(f"prepared {name} root is not a real directory")
         result.append(f"d\t{stat.S_IMODE(mode):04o}\t0\t-\t{name}")
-        for line in inventory(root):
-            fields = line.split("\t", 4)
-            fields[4] = f"{name}/{fields[4]}"
-            result.append("\t".join(fields))
+        for path, relative, directory in tree_entries(root, pathlib.Path(name)):
+            info = path.lstat()
+            permissions = stat.S_IMODE(info.st_mode)
+            if directory and stat.S_ISDIR(info.st_mode):
+                result.append(f"d\t{permissions:04o}\t0\t-\t{relative.as_posix()}")
+            elif not directory and stat.S_ISREG(info.st_mode):
+                result.append(f"f\t{permissions:04o}\t{info.st_size}\t{hash_file(path)}\t{relative.as_posix()}")
+            else:
+                fail(f"entry changed while reading migration tree: {path}")
     return sorted(result, key=lambda line: line.split("\t", 4)[4].encode())
 
 
-def write_record(path: pathlib.Path, lines: list[str]) -> None:
-    temporary = path.with_name(path.name + f".new-{os.getpid()}")
-    with temporary.open("x", encoding="utf-8", newline="\n") as stream:
-        stream.write("\n".join(lines) + "\n")
+def record_bytes(lines: list[str]) -> bytes:
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+def write_record(path: pathlib.Path, lines: list[str], *, stage: pathlib.Path | None = None) -> None:
+    # A lost rename must not leave an unsealed scratch file inside Bird.
+    temporary = (stage or path.parent) / f"{path.name}.new-{os.getpid()}-{time.time_ns()}"
+    with temporary.open("xb") as stream:
+        stream.write(record_bytes(lines))
         stream.flush()
         os.fsync(stream.fileno())
     os.replace(temporary, path)
     fsync_dir(path.parent)
+    if temporary.parent != path.parent:
+        fsync_dir(temporary.parent)
 
 
-def read_record(path: pathlib.Path) -> list[str]:
+def read_record(path: pathlib.Path) -> bytes | None:
     try:
-        return path.read_text(encoding="utf-8").splitlines()
+        if not stat.S_ISREG(path.lstat().st_mode):
+            fail(f"not a regular migration record: {path}")
+        return path.read_bytes()
     except FileNotFoundError:
-        return []
+        return None
 
 
 class Migration:
@@ -256,6 +256,7 @@ class Migration:
         self.inventory_path = self.control / "inventory.tsv"
         self.state_path = self.control / "state.tsv"
         self.canonical_bird = data / "Bird"
+        self.marker = self.canonical_bird / "namespace-v1.tsv"
         self.canonical_bios = data / "ROMS" / "bios"
         self.legacy_bird = data / "MUOS" / "Bird"
         self.legacy_bios = data / "MUOS" / "bios"
@@ -266,37 +267,85 @@ class Migration:
         reject_link(self.data / "ROMS", "canonical ROM root")
         reject_link(self.legacy_bios, "legacy BIOS root")
         reject_link(self.legacy_bird, "legacy Bird fallback", missing_ok=True)
+        reject_link(self.legacy_state.parent, "legacy configuration", missing_ok=True)
         reject_link(self.legacy_state, "legacy persistence", missing_ok=True)
         reject_link(self.control, "migration control", missing_ok=True)
+        reject_link(self.prepare, "prepared payload", missing_ok=True)
         reject_link(self.canonical_bird, "canonical Bird state", missing_ok=True)
         reject_link(self.canonical_bios, "canonical BIOS root", missing_ok=True)
         if self.legacy_bios.stat().st_dev != self.data.stat().st_dev:
             fail("legacy BIOS is not on p6")
 
     def state(self) -> str:
-        lines = read_record(self.state_path)
-        if lines[:1] == [f"revision\t{REVISION}"] and len(lines) == 2 and lines[1].startswith("state\t"):
-            return lines[1].split("\t", 1)[1]
-        return "none"
+        raw = read_record(self.state_path)
+        if raw is None:
+            return "none"
+        for value in ("prepared", "committed", "rolled-back"):
+            if raw == record_bytes([f"revision\t{REVISION}", f"state\t{value}"]):
+                return value
+        fail("invalid namespace transaction state")
 
     def set_state(self, value: str) -> None:
         write_record(self.state_path, [f"revision\t{REVISION}", f"state\t{value}"])
 
-    def prepared_valid(self) -> bool:
-        expected = read_record(self.inventory_path)
-        bird = self.prepare / "Bird"
-        bios = self.prepare / "bios"
-        if not bird.is_dir() and self.canonical_bird.is_dir():
-            bird = self.canonical_bird
-        if not bios.is_dir() and self.canonical_bios.is_dir():
-            bios = self.canonical_bios
-        return bool(expected) and bird.is_dir() and bios.is_dir() and expected == [
-            f"revision\t{REVISION}", *payload_inventory(bird, bios)
-        ]
+    def live_entries(self) -> Iterator[tuple[pathlib.Path, pathlib.Path, bool]]:
+        for name in STATE_FILES:
+            source = self.legacy_state / name
+            try:
+                mode = source.lstat().st_mode
+            except FileNotFoundError:
+                continue
+            if not stat.S_ISREG(mode):
+                fail(f"not a regular legacy persistence file: {source}")
+            yield source, pathlib.Path("Bird/state") / name, False
+        yield from tree_entries(self.legacy_bios, pathlib.Path("bios"), legacy_bios=True)
+
+    def verify_sources(self, payload: list[str]) -> None:
+        # The copy deliberately strips host metadata. Compare names, types
+        # and content, not legacy permissions or unrelated MUOS history.
+        current = {"Bird": "-", "bios": "-", **{f"Bird/{name}": "-" for name in FRESH_DIRS}}
+        for source, name, directory in self.live_entries():
+            current[name.as_posix()] = "-" if directory else hash_file(source)
+        expected = {name: digest for _, _, _, digest, name in (line.split("\t", 4) for line in payload)}
+        if current != expected:
+            fail("legacy persistence or BIOS changed; preserve both copies and reconcile before commit")
+
+    def verify_prepared(self) -> set[str]:
+        # Publish Bird, then bios. After rmdir only the sealed canonical
+        # trees and possibly the exact activation record may be present.
+        staged = {path.name for path in self.prepare.iterdir()} if self.prepare.exists() else set()
+        if staged not in ({"Bird", "bios"}, {"bios"}, set()):
+            fail("unexpected prepared namespace layout")
+        if "Bird" in staged and self.canonical_bird.exists():
+            fail("mixed state: both prepared and canonical Bird trees exist")
+        if "bios" in staged and self.canonical_bios.exists() and any(self.canonical_bios.iterdir()):
+            fail("mixed state: both prepared and canonical BIOS trees exist")
+        bird = self.prepare / "Bird" if "Bird" in staged else self.canonical_bird
+        bios = self.prepare / "bios" if "bios" in staged else self.canonical_bios
+        if not bird.is_dir() or not bios.is_dir():
+            fail("missing prepared or canonical tree")
+        payload = payload_inventory(bird, bios)
+        marker = read_record(self.marker) if not self.prepare.exists() else None
+        if marker is not None:
+            if marker != record_bytes(COMMITTED):
+                fail("unexpected canonical namespace marker")
+            payload = [line for line in payload if line.split("\t", 4)[4] != "Bird/namespace-v1.tsv"]
+        if read_record(self.inventory_path) != record_bytes([f"revision\t{REVISION}", *payload]):
+            fail("prepared payload differs from its sealed inventory")
+        self.verify_sources(payload)
+        return staged
+
+    def verify_committed(self) -> None:
+        # Canonical content may legitimately have changed since activation.
+        if (self.prepare.exists() or not self.canonical_bios.is_dir()
+                or read_record(self.marker) != record_bytes(COMMITTED)):
+            fail("committed marker disagrees with canonical trees")
 
     def prepare_payload(self) -> None:
         self.validate_roots()
-        if self.state() == "committed":
+        state = self.state()
+        if state == "committed":
+            self.verify_committed()
             print("Canonical namespace is already committed.")
             return
         if self.canonical_bird.exists():
@@ -305,64 +354,78 @@ class Migration:
             fail("mixed state: canonical BIOS tree is not empty")
         self.control.mkdir(mode=0o700, exist_ok=True)
         if self.prepare.exists():
-            if self.prepared_valid():
-                self.set_state("prepared")
-                print("Canonical namespace is already prepared and verified.")
-                return
-            fail("prepared payload differs from its sealed inventory")
-        temporary = self.control / f"prepare-new-{os.getpid()}"
+            self.verify_prepared()
+            self.set_state("prepared")
+            print("Canonical namespace is already prepared and verified.")
+            return
+        if state == "prepared":
+            fail("prepared transaction is missing its staged data")
+        previous = read_record(self.inventory_path)
+        if previous is not None and not previous.startswith(record_bytes([f"revision\t{REVISION}"])):
+            fail("unrecognized namespace inventory")
+        temporary = self.control / f"prepare-new-{os.getpid()}-{time.time_ns()}"
+        temporary.mkdir()
         bird = temporary / "Bird"
         bios = temporary / "bios"
         for directory in FRESH_DIRS:
-            (bird / directory).mkdir(parents=True, exist_ok=True)
-        if self.legacy_state.exists():
-            for name in STATE_FILES:
-                source = self.legacy_state / name
-                if source.is_symlink():
-                    fail(f"legacy persistence file is a symlink: {source}")
-                if source.is_file():
-                    copy_file_bytes(source, bird / "state" / name)
+            (bird / directory).mkdir(parents=True)
         # Only file bytes are part of the fixed BIOS authority. copy2() asks
         # macOS to preserve xattrs on exFAT, which materializes one AppleDouble
         # `._` sidecar per file and can nearly double the tree. Do not copy
         # host metadata into the device's canonical content namespace.
-        copy_tree_bytes(self.legacy_bios, bios)
+        bios.mkdir()
+        for source, name, directory in self.live_entries():
+            if directory:
+                (temporary / name).mkdir()
+            else:
+                copy_file_bytes(source, temporary / name)
         purge_macos_metadata(temporary)
-        bios_file_count = sum(1 for path in bios.rglob("*") if path.is_file())
+        payload = payload_inventory(bird, bios)
+        bios_file_count = sum(line.startswith("f\t") and line.split("\t", 4)[4].startswith("bios/") for line in payload)
+        self.verify_sources(payload)
+        # Seal first so a failed inventory write cannot strand prepare/.
+        # A retry may reuse an exact orphan seal, never overwrite a mystery.
+        seal = [f"revision\t{REVISION}", *payload]
+        if previous is None or state == "rolled-back":
+            write_record(self.inventory_path, seal)
+        elif previous != record_bytes(seal):
+            fail("orphan namespace inventory differs from verified data")
         os.replace(temporary, self.prepare)
-        write_record(self.inventory_path, [f"revision\t{REVISION}", *payload_inventory(self.prepare / "Bird", self.prepare / "bios")])
+        fsync_dir(self.control)
         self.set_state("prepared")
         print(f"Prepared and verified {bios_file_count} BIOS files.")
 
     def commit(self) -> None:
         self.validate_roots()
-        if self.state() == "committed":
-            if not self.canonical_bird.is_dir() or not self.canonical_bios.is_dir():
-                fail("committed marker disagrees with canonical trees")
+        state = self.state()
+        if state == "committed":
+            self.verify_committed()
+            fsync_dir(self.control)
             print("Canonical namespace is already committed.")
             return
-        if not self.prepare.exists() or not self.prepared_valid():
-            fail("no verified prepared payload")
-        prepared_bird = self.prepare / "Bird"
-        prepared_bios = self.prepare / "bios"
-        if not self.canonical_bird.exists():
-            os.replace(prepared_bird, self.canonical_bird)
-            fsync_dir(self.data)
-        elif prepared_bird.exists():
-            fail("mixed state: both prepared and canonical Bird trees exist")
-        if not self.canonical_bios.exists():
-            os.replace(prepared_bios, self.canonical_bios)
-            fsync_dir(self.canonical_bios.parent)
-        elif prepared_bios.exists():
-            if any(self.canonical_bios.iterdir()):
-                fail("mixed state: both prepared and canonical BIOS trees exist")
-            self.canonical_bios.rmdir()
-            os.replace(prepared_bios, self.canonical_bios)
-            fsync_dir(self.canonical_bios.parent)
-        if prepared_bird.exists() or prepared_bios.exists():
-            fail("commit did not consume the complete prepared payload")
-        self.prepare.rmdir()
-        write_record(self.canonical_bird / "namespace-v1.tsv", [f"revision\t{REVISION}", "state\tcommitted"])
+        if state != "prepared":
+            fail("no verified prepared transaction")
+        staged = self.verify_prepared()
+        if "Bird" in staged:
+            os.replace(self.prepare / "Bird", self.canonical_bird)
+        fsync_dir(self.data)
+        if "bios" in staged:
+            if self.canonical_bios.exists():
+                self.canonical_bios.rmdir()  # only an empty placeholder
+            os.replace(self.prepare / "bios", self.canonical_bios)
+        fsync_dir(self.canonical_bios.parent)
+        if self.prepare.exists():
+            self.prepare.rmdir()
+        fsync_dir(self.control)
+        if staged:
+            self.verify_prepared()  # recheck moved copies and live inputs before activation
+        marker = read_record(self.marker)
+        if marker is None:
+            write_record(self.marker, COMMITTED, stage=self.control)
+        elif marker == record_bytes(COMMITTED):
+            fsync_dir(self.canonical_bird)
+        else:
+            fail("unexpected canonical namespace marker")
         self.set_state("committed")
         print("Canonical namespace committed; legacy fallback data retained.")
 
@@ -370,20 +433,28 @@ class Migration:
         self.validate_roots()
         if self.state() != "committed":
             fail("canonical namespace is not committed")
+        self.verify_committed()
         rollback = self.control / "rollback" / str(int(time.time()))
+        reject_link(rollback.parent, "rollback archive", missing_ok=True)
+        # Refuse unarchivable content or a failed inventory write before
+        # displacing either live tree, including post-activation user edits.
+        payload = payload_inventory(self.canonical_bird, self.canonical_bios)
         rollback.mkdir(parents=True)
-        if not self.canonical_bird.is_dir() or not self.canonical_bios.is_dir():
-            fail("canonical trees missing; refusing incomplete rollback")
+        write_record(rollback / "inventory.tsv", [f"revision\t{REVISION}", *payload])
+        fsync_dir(rollback.parent)
+        fsync_dir(self.control)
         os.replace(self.canonical_bird, rollback / "Bird")
         os.replace(self.canonical_bios, rollback / "bios")
-        write_record(rollback / "inventory.tsv", [f"revision\t{REVISION}", *inventory(rollback)])
+        fsync_dir(rollback)
+        fsync_dir(self.data)
+        fsync_dir(self.canonical_bios.parent)
         self.set_state("rolled-back")
         print(f"Canonical trees retained at {rollback}; legacy fallback is unchanged.")
 
     def status(self) -> None:
         self.validate_roots()
         state_value = self.state()
-        partial = self.prepare.exists() and (self.canonical_bird.exists() or (self.canonical_bios.exists() and any(self.canonical_bios.iterdir())))
+        partial = state_value == "prepared" and self.canonical_bird.exists()
         print(f"revision\t{REVISION}")
         print(f"state\t{state_value}")
         print(f"prepared\t{int(self.prepare.exists())}")

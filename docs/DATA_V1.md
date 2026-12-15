@@ -42,7 +42,12 @@ unknown files, including old layouts and downloaded ports. Re-select
 the provider in a compatible signed set. Repair only the managed OS;
 never reinstall the [fresh STORAGE seed](STORAGE.md) over a profile.
 
-Run `./run-host-tests.sh data-preservation relocate`. The layout A
+On legacy Stage 6 media, stop other writers. Retry the interrupted
+`prepare` or `commit` in [the host migration](../firmware/migrate-bird-namespace.py).
+Changed favorites, recents, BIOS or sealed copies require reconciliation.
+Preserve both trees and do not deploy on a mismatch.
+
+Run `./run-host-tests.sh data-preservation relocate canonical-namespace`. The layout A
 test uses disposable signed transitions and synthetic provider triples.
 It checks 21 DATA files across missing storage, interrupted installs
 with a changing reading position, rollback, same-release repair, removal
