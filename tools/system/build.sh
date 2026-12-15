@@ -9,6 +9,8 @@ volume=${BIRD_SOURCE_VOLUME:-bird-source-2025.02.20}
 cmd=${1:-}
 [[ $volume =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]+$ ]] || exit 2
 case "$cmd" in
+    release-inputs)
+        exec python3 -B "$here/release_inputs.py" "${@:2}" ;;
     check-selection|compose-selection)
         exec python3 -B "$here/packs.py" "--$cmd" "${@:2}" ;;
     boot-test)
@@ -48,7 +50,7 @@ case "$cmd" in
     native-apps|providers|port-libs|reader|select-packs) ;;
     fetch-boot) mkdir -p "$inputs/boot" ;;
     check|base|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|cores|kernel|firmware|early|update-test|native-update-test|native-boot-test|boot-test) ;;
-    *) echo "usage: build.sh check-selection PLAN|compose-selection PLAN [NAME]|fetch-seed|check-seed|fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-native-apps|native-apps|fetch-providers|providers|port-libs|fetch-reader|reader|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|update-test|native-update-test [PLAN]|native-boot-test [PLAN]|boot-test [FIXTURE]" >&2; exit 2 ;;
+    *) echo "usage: build.sh release-inputs PLAN|check-selection PLAN|compose-selection PLAN [NAME]|fetch-seed|check-seed|fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-native-apps|native-apps|fetch-providers|providers|port-libs|fetch-reader|reader|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|update-test|native-update-test [PLAN]|native-boot-test [PLAN]|boot-test [FIXTURE]" >&2; exit 2 ;;
 esac
 cd "$inputs"
 archive() {

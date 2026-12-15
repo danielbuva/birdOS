@@ -121,6 +121,43 @@ damaged pack and missing selector. The save and customized 256 MiB ext4
 image stayed byte-identical. The kernel, DTB and SYSTEM identities were
 synthetic. No boot, gameplay or public trust claim.
 
+### Review release inputs before composing
+
+The fixed builds keep every core so their existing paths work. To inspect
+the smaller set requested by a source plan without building or installing it:
+
+```sh
+tools/system/build.sh release-inputs bird-selection.json
+tools/system/build.sh release-inputs bird-selection.json --check-inputs "$CACHE"
+# Optional: cross-check a trusted, local select-packs result on Linux.
+tools/system/build.sh release-inputs bird-selection.json --stage "$SELECTED" --release "$RELEASE"
+```
+
+The first command emits the exact request, separate routes and shared build
+owners, expected binary interfaces, resources, optional outputs and fallback
+catalogs. The graph digest identifies these input facts, not trust or build
+provenance. `--check-inputs` hashes **top-level locks only**. It accepts
+multiple caches by repeating the flag, never downloads replacements and
+exits nonzero on missing or different bytes. Keep the separate Buildroot,
+provider-extension, port-library, license and rights checks. The fixed
+profiles still build all 35 cores. The current `system-packs` path also
+builds everything before splitting; the smaller projection is not an
+instruction to skip dependencies. An empty core request means skip that
+step, **not** invoke `cores` with no arguments (which builds all).
+
+For split plans, `--stage` takes the parent with `route.sh` and
+`selection/`, not a signed ZIP or a mounted card. It needs `unsquashfs`
+and a GNU `nm` capable of reading AArch64. It checks the actual staged
+script against the selected pack hashes, exact provider and metadata
+leaves, executable ELF segments and required core exports. It does not
+run those binaries or prove loader closure, API behavior, compatibility
+or publisher identity. Recompose a fresh stage after runner changes.
+
+Owner files are not release inputs. For example, the current fMSX runner
+requires all six BIOS files, including `KANJI.ROM`, even though the option's
+catalog list is empty. Upstream model-specific requirements are separate.
+The projection neither reads owner settings nor merges saved progress.
+
 ## Runtime boundary
 
 An empty selection still needs the verified kernel, panel and input

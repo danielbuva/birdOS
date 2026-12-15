@@ -44,6 +44,23 @@ def resolve(options, *, catalog=None):
     return sorted(selected), sorted(packs)
 
 
+def provider_route(option):
+    """Use one route definition for the source projection and installed script."""
+    name = option["id"]
+    if name in ("music", "movies"):
+        folder = "LISTEN" if name == "music" else "WATCH"
+        core, leaf = "mpv", "usr/bin/mpv"
+    elif option.get("core"):
+        folder, core = option["folder"], option["core"]
+        leaf = "usr/lib/libretro/"+core+"_libretro.so"
+    else:
+        raise ValueError(f"unsupported split provider {name}")
+    pack, = option["packs"]
+    if not all(re.fullmatch("[a-zA-Z0-9_-]+", token) for token in (folder, core, pack)):
+        raise ValueError("invalid provider routing data")
+    return f"{folder}:{core}", pack, leaf
+
+
 def routes(options, hashes):
     """Emit only constant arguments from the fixed catalog, never user filenames."""
     catalog = json.loads(CATALOG.read_bytes())
@@ -55,20 +72,11 @@ def routes(options, hashes):
         name = option["id"]
         if name not in selected:
             continue
-        if name in ("music", "movies"):
-            folder = "LISTEN" if name == "music" else "WATCH"
-            core, leaf = "mpv", "usr/bin/mpv"
-        elif option.get("core"):
-            folder, core = option["folder"], option["core"]
-            leaf = "usr/lib/libretro/"+core+"_libretro.so"
-        else:
-            raise ValueError(f"unsupported split provider {name}")
-        pack, = option["packs"]
+        selector, pack, leaf = provider_route(option)
         sha = hashes[pack]
-        if not (all(re.fullmatch("[a-zA-Z0-9_-]+", token) for token in (folder, core, pack))
-                and re.fullmatch("[a-f0-9]{64}", sha)):
+        if not re.fullmatch("[a-f0-9]{64}", sha):
             raise ValueError("invalid provider routing data")
-        rows.append(f"\t\t{folder}:{core}) bird_mount_provider {pack} {sha} {leaf} ;;")
+        rows.append(f"\t\t{selector}) bird_mount_provider {pack} {sha} {leaf} ;;")
     return "\n".join(sorted(rows))
 
 
@@ -83,24 +91,35 @@ def read_core_pack(target, name):
     """Check the copied SquashFS itself: -cat can follow an alias to another leaf."""
     stem = name.removeprefix("core-").replace("-", "_")
     pair = {f"usr/lib/libretro/{stem}_libretro.{ext}" for ext in ("so", "info")}
+    return read_provider_pack(target, name, pair)
+
+
+def read_provider_pack(target, name, leaves, *, measure=None):
+    """Read a fixed producer-defined leaf set, optionally measuring its ABI."""
+    kind = "core" if name.startswith("core-") else "provider"
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)/"readback"
         subprocess.run(["unsquashfs", "-quiet", "-no-progress", "-no-xattrs", "-strict-errors",
                         "-processors", "1", "-d", root, target], check=True)
         # A retained core_info.cache can supersede .info by basename. It must
         # not appear in the managed view, even if omitted from pack.tsv.
-        folders = {"usr", "usr/lib", "usr/lib/libretro"}
-        if {p.relative_to(root).as_posix() for p in root.rglob("*")} != folders | pair | {"pack.tsv"}:
-            raise ValueError(f"unexpected core contents in {name}")
+        folders = {p.as_posix() for path in leaves for p in Path(path).parents if p.as_posix() != "."}
+        if ({p.relative_to(root).as_posix() for p in root.rglob("*")} != folders | leaves | {"pack.tsv"}
+                or any(not (root/p).is_dir() or (root/p).is_symlink() for p in folders)):
+            raise ValueError(f"unexpected {kind} contents in {name}")
         checked = {}
-        for path in pair | {"pack.tsv"}:
+        for path in leaves | {"pack.tsv"}:
             leaf = root/path
             info = leaf.lstat()
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not info.st_size:
-                raise ValueError(f"expected distinct nonempty core files: {path}")
-            if path in pair:
-                with leaf.open("rb") as src:
-                    checked[path] = (str(info.st_size), hashlib.file_digest(src, "sha256").hexdigest())
+                raise ValueError(f"expected distinct nonempty {kind} files: {path}")
+            if path in leaves:
+                if measure is not None:
+                    digest = measure(path, leaf)
+                else:
+                    with leaf.open("rb") as src:
+                        digest = hashlib.file_digest(src, "sha256").hexdigest()
+                checked[path] = (str(info.st_size), digest)
         return (root/"pack.tsv").read_text().splitlines(), checked
 
 
