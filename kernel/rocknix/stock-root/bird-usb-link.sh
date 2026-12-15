@@ -60,6 +60,9 @@ link_up() {
 	[ ! -d "$GADGET" ] || step_fail already-configured
 	mkdir -p "$GADGET/strings/0x409" "$GADGET/configs/c.1/strings/0x409" \
 		"$GADGET/functions/ncm.usb0" || step_fail gadget
+	# configfs inherits a 2 mA default. Declare the USB 2.0 development
+	# budget before enumeration. The limiter checks for host configuration
+	# separately before recovering a stranded minimum on the AXP717.
 	{
 		printf '%s\n' 0x1d6b >"$GADGET/idVendor" &&
 		printf '%s\n' 0x0103 >"$GADGET/idProduct" &&
@@ -68,6 +71,7 @@ link_up() {
 		printf '%s\n' 'birdOS link' >"$GADGET/strings/0x409/product" &&
 		printf '%s\n' birdos-link-0001 >"$GADGET/strings/0x409/serialnumber" &&
 		printf '%s\n' link >"$GADGET/configs/c.1/strings/0x409/configuration" &&
+		printf '%s\n' 500 >"$GADGET/configs/c.1/MaxPower" &&
 		printf '%s\n' 82:ba:1c:92:78:b1 >"$GADGET/functions/ncm.usb0/dev_addr" &&
 		printf '%s\n' 82:ba:1c:92:78:b2 >"$GADGET/functions/ncm.usb0/host_addr" &&
 		ln -s "$GADGET/functions/ncm.usb0" "$GADGET/configs/c.1/ncm.usb0" &&

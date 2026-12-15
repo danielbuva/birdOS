@@ -467,6 +467,7 @@ grep -Fxq 'managed=0' "$CASE/nm/91-bird-usb.conf"
 grep -Fxq 'end 10.55.0.2' "$CASE/run/udhcpd.conf"
 ! grep -Eq 'router|dns' "$CASE/run/udhcpd.conf" || die 'link claims a route'
 grep -q 'ready interface=gadget udc=musb' "$CASE/log/link.log"
+grep -Fxq 500 "$CASE/configfs/usb_gadget/birdlink/configs/c.1/MaxPower"
 
 # Nothing listens when the private address could not be set.
 link_case link-no-address

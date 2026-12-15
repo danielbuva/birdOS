@@ -24,6 +24,7 @@ UNIT_NAME = "bird-charge-limit.service"
 UNIT_PATH = Path("/storage/.config/system.d") / UNIT_NAME
 HELPER = Path("/storage/.config/bird-charge-limit/charge-limit.py")
 LEGACY_HELPERS = (
+    "a74eaa03105170a0d97021e3c15ec98acfcb846c88b56a4f72d79bf4e11f9320",
     "bf36ffadb07afb4b63546834a3e952c93a58284608a3abccdb8da8f5a4934776",
     "9081edea251af30e0441268a88dd3c5d92c89842ee276670d37cfd78a53735c0",
 )
@@ -51,6 +52,9 @@ IN_IGNORED = 0x00008000
 INOTIFY_EVENT = struct.Struct("=iIII")
 POWERED_INTERVAL = 10
 MIN_INPUT_UA = 100000  # AXP717 has no USB-off setting in Linux.
+LINK_INPUT_UA = 500000  # Configured birdlink USB 2.0 budget, not the DT ceiling.
+GADGET = Path("/sys/kernel/config/usb_gadget/birdlink")
+UDC = Path("/sys/class/udc")
 
 
 def decode_policy(record):
@@ -77,32 +81,71 @@ class UsbInput:
     def __init__(self, supplies):
         self.usb = supplies / "axp20x-usb"
         self.limit = self.usb / "input_current_limit"
-        self.saved = None
-        self.capacity = None
+        self.disconnect()
 
     def disconnect(self):
         self.saved = None
         self.capacity = None
+        self.check_initial = True
+        self.configured_since = None
+
+    def configured_link(self):
+        # A service restart or warm reboot can lose our saved limit while
+        # the PMIC retains 100 mA. Only a fresh, configured data link can
+        # supply a replacement budget. C reports DCP even during SSH.
+        try:
+            controller = (GADGET / "UDC").read_text().strip()
+            if not controller or "/" in controller or controller in (".", ".."):
+                return False
+            udc = UDC / controller
+            return ((GADGET / "configs/c.1/MaxPower").read_text().strip() == str(LINK_INPUT_UA // 1000)
+                    and (udc / "function").read_text().strip() == "birdlink"
+                    and (self.usb / "health").read_text().strip() == "Good"
+                    and (self.usb.parent / "battery/health").read_text().strip() == "Good"
+                    and 4750000 <= int((self.usb / "voltage_now").read_text()) <= 5250000
+                    and (self.usb / "online").read_text().strip() == "1"
+                    and (udc / "state").read_text().strip() == "configured")
+        except (OSError, ValueError):
+            return False
 
     def apply(self, restrict):
-        if not restrict and self.saved is None:
+        if not restrict and self.saved is None and not self.check_initial:
             return False
         current = int(self.limit.read_text())
         if current != MIN_INPUT_UA:
             # The PMIC or a new negotiation replaced our setting. Never
             # restore an older value over a different source's limit.
             self.saved = None
+            self.check_initial = False
+        if restrict:
+            self.configured_since = None
         if restrict and current > MIN_INPUT_UA:
             self.saved = current
             target = MIN_INPUT_UA
         elif not restrict and self.saved is not None:
             target = self.saved
+        elif not restrict and self.check_initial:
+            if not self.configured_link():
+                self.configured_since = None
+                return False
+            # Use two observations on the existing powered timer. Never
+            # reassert a limit that changed after this attachment settled.
+            now = time.monotonic()
+            if self.configured_since is None:
+                self.configured_since = now
+            if now - self.configured_since < POWERED_INTERVAL:
+                return False
+            if int(self.limit.read_text()) != MIN_INPUT_UA:
+                self.check_initial = False
+                return False
+            target = LINK_INPUT_UA
         else:
             return False
         self.limit.write_text(f"{target}\n")
         actual = int(self.limit.read_text())
         if not restrict:
             self.saved = None
+            self.check_initial = False
         # The DT maximum also applies when returning to normal input.
         print(f"usb_input_ua={actual} battery_preferred={int(restrict)}", flush=True)
         return True

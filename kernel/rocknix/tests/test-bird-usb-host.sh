@@ -603,6 +603,76 @@ assert simulate(91, (70, False), False) == (False, False)
 input_power.write_text("1")
 assert simulate(91, (70, True), False, was_online=False) == (False, True)
 assert limit.read_text() == "100000\n" and source.saved is None
+
+# A reboot may retain the 100 mA setting but lose the in-memory owner.
+# Never infer a budget from the charger label or the board maximum.
+from unittest.mock import patch
+gadget = supplies / "birdlink"
+udc = supplies / "udc/musb"
+udc.mkdir(parents=True)
+(gadget / "configs/c.1").mkdir(parents=True)
+power = gadget / "configs/c.1/MaxPower"
+(gadget / "UDC").write_text("musb\n")
+power.write_text("500\n")
+(udc / "state").write_text("configured\n")
+(udc / "function").write_text("birdlink\n")
+(usb / "voltage_now").write_text("5100000\n")
+(usb / "usb_type").write_text("Unknown SDP [DCP] CDP\n")
+(usb / "health").write_text("Good\n")
+(battery / "health").write_text("Good\n")
+with patch.dict(update.__globals__, GADGET=gadget, UDC=udc.parent), \
+        patch("time.monotonic") as clock:
+    source = helper["UsbInput"](supplies)
+    clock.return_value = 0
+    assert simulate(46, (70, False), None, was_online=False) == (True, True)
+    assert status.read_text() == "Charging\n" and limit.read_text() == "100000\n"
+    for path, bad in ((power, "2"), (power, "1500"), (gadget / "UDC", ""),
+                      (udc / "state", "suspended"), (udc / "function", "card"),
+                      (usb / "health", "Unknown"), (battery / "health", "Hot"),
+                      (usb / "voltage_now", "4200000"), (usb / "voltage_now", "?")):
+        good = path.read_text()
+        path.write_text(bad)
+        clock.return_value += 10
+        simulate(46, (70, False), True)
+        path.write_text(good)
+        simulate(46, (70, False), True)
+        assert limit.read_text() == "100000\n"
+    input_power.write_text("0")
+    assert simulate(46, (70, False), True) == (True, False)
+    input_power.write_text("1")
+    clock.return_value += 10
+    simulate(46, (70, False), True, was_online=False)
+    clock.return_value += 9
+    simulate(46, (70, False), True)
+    assert limit.read_text() == "100000\n"
+    clock.return_value += 1
+    notice.write_text("")
+    simulate(46, (70, False), True)
+    assert limit.read_text() == "500000\n" and notice.read_text() == "change\n"
+    # Preserve a new negotiation or a deliberate reduction later in the session.
+    limit.write_text("100000\n")
+    for _ in range(3):
+        clock.return_value += 10
+        simulate(47, (70, False), True)
+    assert limit.read_text() == "100000\n"
+    source = helper["UsbInput"](supplies)
+    simulate(47, (70, False), None, was_online=False)
+    limit.write_text("250000\n")
+    clock.return_value += 10
+    simulate(47, (70, False), True)
+    assert limit.read_text() == "250000\n"
+    # Keep the charge cap and two-point dead band through a restart.
+    limit.write_text("100000\n")
+    source = helper["UsbInput"](supplies)
+    assert simulate(71, (70, False), None, was_online=False) == (False, True)
+    clock.return_value += 10
+    assert simulate(70, (70, False), False) == (False, True)
+    assert limit.read_text() == "100000\n"
+    clock.return_value += 10
+    assert simulate(69, (70, False), False) == (False, True)
+    assert limit.read_text() == "500000\n" and status.read_text() == "Not charging\n"
+    assert simulate(68, (70, False), False) == (True, True)
+    assert status.read_text() == "Charging\n"
 limit.unlink()
 status.write_text("Charging\n")
 assert simulate(99, (70, False), True) == (False, True)

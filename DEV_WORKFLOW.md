@@ -235,6 +235,18 @@ reading for diagnostics only. Compare capacity and voltage across time in
 the same power state. A `Charging` label can accompany falling capacity.
 In particular, inspect the USB input limit after a reboot or limiter restart.
 
+On C, 22 one-point drops over 35,088 seconds all showed `Charging`.
+The input limit was 100 mA at inspection. A powered data connection is
+not itself permission to raise it. The USB 2.0 link declares 500 mA
+before binding. The limiter can recover an initial 100 mA setting only
+after observing that configured link, good supply health and 4.75–5.25 V
+twice at least ten seconds apart. It uses the existing timer, forgets
+the observations on disconnect and respects later limit changes. A
+charger label such as DCP, the board ceiling or a host controller's
+rating cannot substitute for host configuration. Older links with the
+2 mA default need the link change as well as the service update. Do
+not interrupt an active SSH session to reconfigure a gadget.
+
 The opt-in screen-off mode reuses the RG34XX-SP Power button and lid controls.
 With the charge limiter running on the handheld, install the device-local suspend
 policy and reboot once.

@@ -210,7 +210,7 @@ a system default. Keep ordinary user choices on device and defer Pages UI.
 | Gaming | Compare pacing, input response, audio and sustained speed. Review each supported core for specialization. Preserve accuracy, states and saves. Avoid per-title fixes. |
 | Listen, Watch, Read and ports | Measure first sound, seek, sync, readable page, resume, shared kiosk ownership and idle costs. Keep changes common across ports. |
 | Boot and firmware | Continue clean early I-cache validation after the instrumented C result. Investigate SD stalls, overlap and handoff without weakening verification. Compare full journeys. |
-| Power and controls | Investigate the unexplained rapid resuspend restart. Verify reconnect, charge policy, wake and shutdown across providers. |
+| Power and controls | C fell 67 → 45% while reporting charging. [Recover an initial 100 mA limit](DEV_WORKFLOW.md#screen-off-charging) only on a configured link. Verify sustained charge, wake, rapid resuspend and shutdown across providers. |
 | Configurator, updates and recovery | Verify [component sets](docs/COMPONENTS.md), [persistent state](docs/DATA_V1.md), signed migration, interruption and [repair](docs/OFFLINE_UPDATE.md). Resolve capacity, trust and recovery before provisioning. |
 
 Use and improve the [A53 optimizer](tools/a53/README.md) across all stages.

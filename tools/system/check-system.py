@@ -328,6 +328,7 @@ if [ -f /run/bird/boot-watchdog-disarmed ]; then
     ssh-keygen -t ed25519 -N '' -q -f /tmp/owner
     cp /tmp/owner.pub /storage/bird-data/Bird/dev/authorized_keys
     BIRD_USB_CONFIGFS=/tmp/config BIRD_USB_UDC_ROOT=/tmp/udc /flash/bird/bird-usb-link.sh up
+    grep -qx 500 /tmp/config/usb_gadget/birdlink/configs/c.1/MaxPower
     { printf '10.55.0.1 '; cat /storage/.cache/bird-usb/ssh_host_ed25519_key.pub; } >/tmp/known
     opts=(-o BindAddress=10.55.0.2 -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=yes
           -o UserKnownHostsFile=/tmp/known -i /tmp/owner)
