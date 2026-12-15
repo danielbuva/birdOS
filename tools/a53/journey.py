@@ -58,12 +58,29 @@ class LogObserver:
 
 def runner_evidence(log):
     """Use the completed log from bird-return-latency's exact session."""
+    # The old "succeeded" line means that the request was made. It can
+    # precede both a destructive premature autosave and a failed read.
+    requests = list(re.finditer(r'Auto-loading save state from "(.+)" (queued|succeeded)\.', log))
+    reads = list(re.finditer(r'\[State\] Loading state "(.+)", (\d+) bytes\.', log))
+    saves = list(re.finditer(r'Auto save state to "(.+)" (succeeded|failed)\.', log))
+    applied = list(re.finditer(r'\[State\] Resume applied\.', log))
+    proof = None
+    saved = len(saves) == 1 and saves[0][2] == "succeeded"
+    if (len(requests) == len(reads) == 1 and saved
+            and requests[0][1] == reads[0][1] == saves[0][1]
+            and requests[0].end() <= reads[0].start() < saves[0].start()
+            and int(reads[0][2]) > 0
+            and not re.search(r'Failed to load state|Resume rejected|Preserving previous automatic state', log)):
+        if requests[0][2] == "succeeded" and not applied:
+            proof = "legacy-read"
+        elif (requests[0][2] == "queued" and len(applied) == 1 and
+              reads[0].end() <= applied[0].start() < saves[0].start()):
+            proof = "applied"
     return dict(
         stages=re.findall(r"Bird content stage=([\w-]+) uptime=([.0-9]+)", log),
         frames=re.findall(r"Frames pushed: (\d+), Frames dropped: (\d+)", log),
         settings=re.findall(r"Bird RetroArch settings=(\w+)", log),
-        saved=bool(re.search("Auto save state to .* succeeded", log)),
-        loaded=bool(re.search("Auto-loading save state .* succeeded", log)))
+        saved=saved, loaded=proof is not None, load_proof=proof)
 
 
 def ordered(values):
@@ -76,7 +93,7 @@ def intervals(metrics, launch):
     e = launch["events"]
     stages = launch["stages"]
     # The later state-read message can follow the third FB. Require the
-    # successful auto-load in the final session log independently.
+    # completed load evidence in the final session log independently.
     if (set(e) - {"state"} != set(EVENTS)
             or ("state" in e and not ordered([e["load"], e["state"], e["exit"]]))
             or not ordered([e[k] for k in EVENTS])
@@ -99,6 +116,8 @@ def intervals(metrics, launch):
         raise ValueError("ambiguous RetroArch settings provenance")
     if not all(launch.get(k) is True for k in ("gamepad", "pcm", "restored", "saved", "loaded")):
         raise ValueError("failed ownership, PCM, return or state check")
+    if "load_proof" in launch and launch["load_proof"] not in ("legacy-read", "applied"):
+        raise ValueError("missing state load evidence")
     (frames,) = launch["frames"]
     pushed, dropped = map(int, frames)
     if pushed <= 0 or dropped < 0:

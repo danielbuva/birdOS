@@ -103,7 +103,27 @@ class Journey(unittest.TestCase):
                "Auto-loading save state a succeeded\nAuto save state to a failed")
         self.assertEqual(journey.runner_evidence(log),
                          dict(stages=[("guard-ready", "3.48")], settings=["computed"],
-                              frames=[("20", "1")], loaded=True, saved=False))
+                              frames=[("20", "1")], loaded=False, saved=False, load_proof=None))
+
+    def test_resume_request_is_not_completion(self):
+        request = '[State] Auto-loading save state from "A & B.auto" succeeded.\n'
+        queued = request.replace("succeeded", "queued")
+        read = '[State] Loading state "A & B.auto", 26888 bytes.\n'
+        applied = "[State] Resume applied.\n"
+        saved = '[State] Auto save state to "A & B.auto" succeeded.\n'
+        self.assertEqual(journey.runner_evidence(request + read + saved)["load_proof"], "legacy-read")
+        self.assertEqual(journey.runner_evidence(queued + read + applied + saved)["load_proof"], "applied")
+        for log in (request + saved, request + saved + read,
+                    request + read.replace("26888", "0") + saved,
+                    request + read + "Failed to load state\n" + saved,
+                    request + read + saved.replace("A & B", "X"),
+                    queued + read + saved, queued + applied + read + saved,
+                    queued + read + saved + applied, queued + read + applied * 2 + saved,
+                    queued + read + applied + "Resume rejected\n" + saved):
+            with self.subTest(log=log):
+                self.assertFalse(journey.runner_evidence(log)["loaded"])
+        with self.assertRaises(ValueError):
+            journey.join(self.boots, [dict(self.launch, load_proof=None)])
 
     def test_display_dispatch_and_teardown(self):
         launch = dict(self.launch, buttons=[5032])

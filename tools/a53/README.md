@@ -266,7 +266,7 @@ Each launch line is one JSON object with these fields.
 * Record `events` in CLOCK_BOOTTIME milliseconds. Timestamp the injected
   selection immediately before writing the evdev event (`select`), first
   observed session record (`registered`), then the first observations of
-  core loading, auto-load, KMS New FB, joypad and audio start in the new
+  core loading, auto-load request, KMS New FB, joypad and audio start in the new
   exec.log (`core`, `load`, `kms`, `joypad`, `audio`). Check log rotation or
   truncation before reading. The C experiment polled every 5 ms. Record
   `buffers` on observing both audio start and three New FB messages. The
@@ -276,9 +276,20 @@ Each launch line is one JSON object with these fields.
 * Preserve all `stages` as ordered [stage, uptime seconds] pairs from
   the runner and `frames` as a list of [pushed, dropped] threaded video
   counts. Require true `gamepad` (provider owns H700 evdev), `pcm` (running
-  playback), `loaded`, `saved` (success in that session) and `restored`
+  playback), `loaded`, `saved` (see below) and `restored`
   (exact launcher resume bytes and renewed evdev ownership). Use disposable
   state. Preserve failed screens separately and investigate before comparing.
+
+The original frontend announced success when queuing a load. On C, eight
+exits just after registration saved before reading, including four explicit
+load failures. All eight now fail the evidence check. Require one request,
+one positive-length read and one successful later save of the same path.
+Record `load_proof=legacy-read` for that limited older evidence. The source
+frontend reports `queued` and must confirm application before saving
+(`load_proof=applied`). A failure, duplicate or preservation marker rejects
+the row. Earlier JSONL without this field remains readable. Do not upgrade
+its claims without the corresponding logs. Test cancellation separately
+against the original state bytes and thumbnail.
 
 The standalone standard-library helpers in journey.py can also be used
 in a disposable device probe. Create `watch = LogObserver()` **before**
