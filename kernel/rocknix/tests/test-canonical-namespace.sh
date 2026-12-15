@@ -194,7 +194,8 @@ for cut in after-rmdir before-marker late-source after-marker; do
 	elif [ "$cut" = before-marker ]; then
 		[ ! -e "$MARKER" ]
 	elif [ "$cut" = late-source ]; then
-		[ ! -e "$MARKER" ] && [ "$(cat "$FAVORITES")" = late ]
+		[ ! -e "$MARKER" ]
+		[ "$(cat "$FAVORITES")" = late ]
 		reject commit 'legacy persistence or BIOS changed'
 		cp "$TMP/original/.config/bird/favorites.txt" "$FAVORITES"
 	else

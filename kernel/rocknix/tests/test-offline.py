@@ -27,7 +27,7 @@ def put(root, name, data):
     path.write_bytes(data)
 
 
-def fixture(boot, runtime, version, options):
+def fixture(boot, runtime, version, options, *, kernel=None):
     root = f"/bird-releases/{version}"
     selector = (f"LABEL BIRD\n  LINUX {root}/KERNEL\n  INITRD {root}/bird-initramfs.cpio.gz\n"
                 f"  FDT {root}/dtb.img\n  APPEND bird_release={version}\n")
@@ -35,6 +35,8 @@ def fixture(boot, runtime, version, options):
     for path in ("KERNEL", "dtb.img", "bird-initramfs.cpio.gz", "post-flash.sh", "mount-storage.sh",
                  "bird/bird-launcher", "bird/run-content.sh"):
         put(boot, path, (path+version).encode())
+    if kernel is not None:
+        put(boot, "KERNEL", kernel)
     put(boot, "bird-initramfs.cpio.gz", u.gzip.compress(f"BIRD_LOADER_RELEASE={version}\n".encode()))
     put(boot, "bird/supervisor.sh", f"RELEASE_ID={version}\n".encode())
     put(boot, "bird/bird-device-contract.tsv",

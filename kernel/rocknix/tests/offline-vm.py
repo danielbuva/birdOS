@@ -27,7 +27,10 @@ def fixtures(root, tmp):
     fixture = runpy.run_path(str(HERE/"test-offline.py"))["fixture"]
     flash, data, bundle = root/"base/flash", root/"base/data", root/"edge"
     old, runtime = update.paths(flash, data, "v1")
-    fixture(old, runtime, "v1", ["music"])
+    # Match the current boot contract's file length and allocation geometry.
+    # These are inert patterns, not LZ4 frames; no loader executes them.
+    kernel_bytes = 10_209_151
+    fixture(old, runtime, "v1", ["music"], kernel=b"A" * kernel_bytes)
     (flash/"extlinux").mkdir()
     shutil.copyfile(old/update.SELECTOR, flash/update.SELECTOR)
     (data/"Bird/layout").write_text(update.CONTRACT["layout"] + "\n")
@@ -39,7 +42,7 @@ def fixtures(root, tmp):
         f.truncate(256 << 20)
         f.seek(1080)
         f.write(b"\x53\xefsettings")
-    fixture(bundle/"boot", bundle/"runtime", "v2", ["sys-gb", "sys-gbc"])
+    fixture(bundle/"boot", bundle/"runtime", "v2", ["sys-gb", "sys-gbc"], kernel=b"B" * kernel_bytes)
     # Synthetic, isolated pairings, never a production policy or a trusted asset.
     update.PAIRINGS = {(update.record(b/"KERNEL")[1], update.record(b/"dtb.img")[1],
                         update.record(r/update.SYSTEM)[1])
@@ -173,10 +176,14 @@ def check_cut(disks):
 def run(config, tmp):
     initramfs(config, tmp)
     originals = tmp/"flash.img", tmp/"data.img"
-    for disk, size, fmt in zip(originals, (128, 384), (["mkfs.fat", "-F", "32"], ["mkfs.exfat"])):
+    fat = ["mkfs.fat", "-F", "32", "-S", "512", "-s", "2"]
+    for disk, size, fmt in zip(originals, (128, 384), (fat, ["mkfs.exfat"])):
         with disk.open("xb") as f:
             f.truncate(size << 20)
         subprocess.run([*fmt, disk], check=True, stdout=subprocess.DEVNULL)
+    with originals[0].open("rb") as f:
+        f.seek(11)
+        update.require(f.read(3) == b"\x00\x02\x02", "unexpected FAT sector or cluster size")
     boot(config, tmp, originals, "seed", 512)
     boot(config, tmp, originals, "readonly", 512)
     print("PASS initialized FAT32 + exFAT; both read-only checks", flush=True)
