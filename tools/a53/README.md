@@ -88,6 +88,33 @@ Inspect repeated gauge steps and settled voltage under the same load.
 The AXP717 current offset is unknown. A positive raw reading or a
 charging label cannot establish net gain. No watts or joules are inferred.
 
+### Short menu standby transitions
+
+Use `python3 -B tools/a53/tune.py standby --trace "$out/standby.jsonl"`
+for a supervised, externally powered RG34XX-SP menu comparison. The
+15-second power samples cannot resolve close, park and wake. Supply one
+JSON object per cycle in chronological `abba` or `baab` blocks, excluding
+warmups. Each adjacent pair compares two workers on the same boot.
+
+* Record `arm` (a or b), worker `sha256`, `boot` UUID, USB `online` boolean
+  and input limit `usb_ua`. Hold the wrapper, workload, settings, sample
+  methods, warmup and rest times constant. Use the same powered guard.
+* `before`, `asleep` and `after` each contain the CPU mask, CPU and GPU
+  governors, bl_power, raw brightness, mute boolean, sorted exclusively
+  held event numbers and H700 pad poll interval in ms. Check actual
+  grab contention, mute and restoration. Record the parked CPU `khz`.
+* `boottime_ns` contains close dispatch, blank, parked, start and end of
+  a settled observation of at least two seconds, open dispatch, lit
+  panel and wake-ready marker, all on CLOCK_BOOTTIME. Supply `adc` totals
+  at the two window edges, summing the 5070000.adc interrupt across CPUs.
+* Include sleeping worker tree `pss_kib` as a list, post-wake `survivors`
+  count and `settings_changed` boolean. Inspect these even on a timing win.
+
+The report gives medians, ranges and paired B minus A values. It rejects
+incomplete transitions and mismatched restoration. Interrupts per second
+measure driver activity. Neither those counts nor software backlight
+events establish battery savings or physical button-to-photon latency.
+
 ## Hardware search
 
 Use the Mac lab's existing LLVM, Clang, LLD, pinned build inputs and

@@ -691,3 +691,83 @@ def power_report(trace):
                               median=median(values), high=max(values))
         spans.append(span)
     return dict(samples=len(lines) - 1, spans=spans)
+
+
+def standby_report(trace):
+    """One powered menu, complete transitions, balanced chronological pairs.
+
+    The 15 s gauge trace deliberately splits on CPU or panel changes.
+    Short transitions need their own proof of both states and a separate
+    ADC interrupt count between them. IRQs are not an energy estimate.
+    """
+    import json
+    rows = [json.loads(line) for line in trace.splitlines()]
+    for row in rows:
+        if (not isinstance(row, dict) or row.get("arm") not in ("a", "b")
+                or any(type(row.get(k)) is not int for k in ("khz", "usb_ua", "survivors"))
+                or any(type(row.get(k)) is not bool for k in ("online", "settings_changed"))
+                or any(not isinstance(row.get(k), str) for k in ("boot", "sha256"))
+                or any(not isinstance(row.get(k), list) for k in ("adc", "pss_kib", "boottime_ns"))):
+            raise ValueError("incomplete standby observation")
+        for name in ("before", "asleep", "after"):
+            state = row.get(name)
+            if (not isinstance(state, list) or len(state) != 8
+                    or any(type(state[i]) is not int for i in (3, 4, 7))
+                    or type(state[5]) is not bool or not isinstance(state[6], list)
+                    or any(type(n) is not int for n in state[6])):
+                raise ValueError("incomplete standby state")
+    order = "".join(row["arm"] for row in rows)
+    if not re.fullmatch("(?:abba|baab)+", order):
+        raise ValueError("expected complete standby abba or baab blocks")
+    boot = rows[0]["boot"]
+    baseline = rows[0]["before"]
+    limit = rows[0]["usb_ua"]
+    if (not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", boot)
+            or not 100000 <= limit <= 3250000 or limit % 50000
+            or baseline[0] != "0-3" or baseline[1] not in ("ondemand", "performance")
+            or baseline[2] not in ("simple_ondemand", "performance") or baseline[3] != 0
+            or not 1 <= baseline[4] <= 2499
+            or baseline[5:] != [False, [], 10]):
+        raise ValueError("unexpected active H700 menu")
+    values = {"a": [], "b": []}
+    digests = {}
+    previous = 0
+    for row in rows:
+        arm = row["arm"]
+        if (row["boot"] != boot or row["usb_ua"] != limit or row["online"] is not True
+                or row["before"] != baseline or row["after"] != baseline or row["khz"] != 480000
+                or row["asleep"] not in [["0", "powersave", "powersave", 4, baseline[4],
+                                          True, [1, 2, 4], poll] for poll in (0, 10)]):
+            raise ValueError("mismatched standby hardware or failed restore")
+        if (not re.fullmatch("[0-9a-f]{64}", row["sha256"]) or
+                digests.setdefault(arm, row["sha256"]) != row["sha256"]):
+            raise ValueError("changed standby worker")
+        points = row["boottime_ns"]
+        if (len(points) != 8 or any(type(p) is not int for p in points)
+                or any(a >= b for a, b in zip([previous, *points], points))):
+            raise ValueError("overlapping or unordered standby observations")
+        close, blank, parked, start, end, wake, lit, ready = points
+        previous = ready
+        irq = row["adc"]
+        pss = row["pss_kib"]
+        if (end - start < 2_000_000_000 or len(irq) != 2 or
+                any(type(n) is not int or n < 0 for n in irq) or irq[0] > irq[1] or
+                not pss or any(type(n) is not int or n <= 0 for n in pss) or
+                row["survivors"] < 0):
+            raise ValueError("incomplete standby resource observations")
+        values[arm].append(dict(blank_ms=(blank-close)/1e6, parked_ms=(parked-close)/1e6,
+                                lit_ms=(lit-wake)/1e6, ready_ms=(ready-wake)/1e6,
+                                pss_kib=sum(pss), processes=len(pss), survivors=row["survivors"],
+                                settings_changed=int(row["settings_changed"]),
+                                poll_ms=row["asleep"][-1], adc_per_s=(irq[1]-irq[0])*1e9/(end-start)))
+
+    def spread(sample):
+        return dict(median=median(sample), low=min(sample), high=max(sample))
+
+    result = dict(order=order, boot=boot, usb_ua=limit, before=baseline,
+                  sha256=digests, pairs=len(rows)//2, metrics={})
+    for key in values["a"][0]:
+        a, b = ([r[key] for r in values[arm]] for arm in "ab")
+        result["metrics"][key] = dict(a=spread(a), b=spread(b),
+                                      paired_delta=spread([y-x for x, y in zip(a, b)]))
+    return result

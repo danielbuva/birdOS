@@ -293,6 +293,40 @@ class Journey(unittest.TestCase):
         with self.assertRaises(ValueError):
             report(runs[:-1])
 
+    def test_standby_compares_confirmed_transitions_only(self):
+        before = ["0-3", "ondemand", "simple_ondemand", 0, 250, False, [], 10]
+        asleep = ["0", "powersave", "powersave", 4, 250, True, [1, 2, 4]]
+        rows = [dict(arm=arm, sha256=arm*64, boot="00112233-4455-6677-8899-aabbccddeeff",
+                     usb_ua=500000, online=True, khz=480000, before=before, after=before,
+                     asleep=asleep + [10 if arm == "a" else 0],
+                     boottime_ns=[(10_000*i+t)*1_000_000 for t in
+                                  (1, 9, 41, 96, 3096, 3100, 3200 if arm == "a" else 3112, 3250)],
+                     adc=[10, 910 if arm == "a" else 10], pss_kib=[190, 23],
+                     survivors=0, settings_changed=False) for i, arm in enumerate("abba")]
+
+        def report(records):
+            return journey.standby_report("\n".join(map(json.dumps, records)))
+
+        data = report(rows)
+        self.assertEqual(data["pairs"], 2)
+        self.assertEqual(data["metrics"]["lit_ms"]["paired_delta"]["median"], -88)
+        self.assertEqual(data["metrics"]["adc_per_s"]["paired_delta"]["high"], -300)
+        self.assertEqual(data["metrics"]["pss_kib"]["b"]["median"], 213)
+        self.assertEqual(data["metrics"]["ready_ms"]["a"]["median"], 150)
+        for bad in (dict(boot="1"*36), dict(arm="a"), dict(sha256="a"*64), dict(online=False),
+                    dict(usb_ua=100000), dict(khz=720000), dict(after=before[:-1]+[0]),
+                    dict(asleep=asleep[:-1]+[[2, 4], 10]), dict(adc=[7, 1]), dict(pss_kib=[]),
+                    dict(before=before[:5]+[0, [], 10]), dict(arm=None), dict(khz=480000.0),
+                    dict(after=before[:3]+[False]+before[4:]), dict(pss_kib=[True]),
+                    dict(asleep=asleep[:-1]+[[True, 2, 4], 0]), dict(sha256=None),
+                    dict(boottime_ns=rows[0]["boottime_ns"]), dict(settings_changed=0)):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                report([rows[0], dict(rows[1], **bad), *rows[2:]])
+        with self.assertRaises(ValueError):
+            report(rows[:-1])
+        with self.assertRaises(ValueError):
+            report([{}, *rows[1:]])
+
     def test_pad_work_and_outlier(self):
         def report(rows):
             return journey.pad_report("\n".join(map(json.dumps, rows)))
