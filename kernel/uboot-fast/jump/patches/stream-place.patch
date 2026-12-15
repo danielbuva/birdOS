@@ -1,0 +1,98 @@
+diff --git a/board/sunxi/bird-stream.c b/board/sunxi/bird-stream.c
+index 8d289534..446a04fd 100644
+--- a/board/sunxi/bird-stream.c
++++ b/board/sunxi/bird-stream.c
+@@ -219,11 +219,38 @@ bool bird_stream_ready(ulong src, ulong dst, ulong *len)
+ 	return true;
+ }
+ 
++/*
++ * Diagnostic: where booti really put the Image, taken from the variables it
++ * enters Linux with. Two arms are comparable only when these match.
++ */
++static u64 place[8] __section(".data");
++
++void bird_stream_place(ulong ep, int copies, ulong lmb, ulong lmb_size,
++		       ulong out, int ctype)
++{
++	place[0] = ep;
++	place[1] = copies;
++	place[2] = lmb;
++	place[3] = lmb_size;
++	place[4] = out;
++	place[5] = stats[BS_STATE] == 2;	/* 1 overlapped, 0 retry */
++	place[6] = ctype;
++#ifdef CONFIG_BIRD_STREAM_VERIFY
++	place[7] = crc32(0, (const u8 *)ep, out);
++#endif
++}
++
+ int bird_stream_fdt(void *blob, int chosen)
+ {
+ 	fdt64_t cells[BS_COUNT];
+ 	int i;
+ 
++	for (i = 0; i < ARRAY_SIZE(place); i++)
++		cells[i] = cpu_to_fdt64(place[i]);
++	if (place[0])
++		fdt_setprop(blob, chosen, "bird,boot-place", cells,
++			    ARRAY_SIZE(place) * sizeof(cells[0]));
++
+ 	if (!stats[BS_SIZE])
+ 		return 0;
+ 	for (i = 0; i < BS_COUNT; i++)
+diff --git a/cmd/booti.c b/cmd/booti.c
+index b96a9d4f..a3635ab4 100644
+--- a/cmd/booti.c
++++ b/cmd/booti.c
+@@ -35,6 +35,8 @@ static int booti_start(struct bootm_info *bmi)
+ 	phys_addr_t ep_addr;
+ 	unsigned long comp_len;
+ 	unsigned long decomp_len;
++	ulong bird_out = 0;
++	int bird_copies = 0;
+ 	int ctype;
+ 
+ 	bird_tick(BIRD_T_BOOTI);
+@@ -94,6 +96,10 @@ static int booti_start(struct bootm_info *bmi)
+ 		else
+ 			memmove((void *)ld, (void *)dest, dest_end);
+ 	}
++	if (ctype > 0) {
++		bird_out = dest_end;
++		bird_copies = ld != dest;
++	}
+ 	unmap_sysmem(temp);
+ 
+ 	ret = booti_setup(ld, &relocated_addr, &image_size, false);
+@@ -105,6 +111,7 @@ static int booti_start(struct bootm_info *bmi)
+ 		printf("Moving Image from 0x%lx to 0x%lx, end=0x%lx\n", ld,
+ 		       relocated_addr, relocated_addr + image_size);
+ 		memmove((void *)relocated_addr, (void *)ld, image_size);
++		bird_copies++;
+ 	}
+ 
+ 	images->ep = relocated_addr;
+@@ -120,6 +127,9 @@ static int booti_start(struct bootm_info *bmi)
+ 		return 1;
+ 	}
+ 
++	bird_stream_place(images->ep, bird_copies, ep_addr, image_size,
++			  bird_out, ctype);
++
+ 	/*
+ 	 * Handle the BOOTM_STATE_FINDOTHER state ourselves as we do not
+ 	 * have a header that provide this informaiton.
+diff --git a/include/bird_stream.h b/include/bird_stream.h
+index 1808d165..fb41da3c 100644
+--- a/include/bird_stream.h
++++ b/include/bird_stream.h
+@@ -37,6 +37,8 @@ void bird_mmc_dma_progress(ulong buf, ulong done, ulong total);
+ void bird_stream_begin(ulong src, ulong dst, ulong cap);
+ void bird_stream_end(ulong size);
+ void bird_stream_abort(int err);
++void bird_stream_place(ulong ep, int copies, ulong lmb, ulong lmb_size,
++		       ulong out, int ctype);
+ void bird_stream_note(u64 v);	/* recovery trace */
+ struct mmc;
+ bool bird_mmc_dma_failed(struct mmc *mmc);
