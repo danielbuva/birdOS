@@ -87,6 +87,11 @@ def check_budget(stats):
 
 def build(output, tree=TREE):
     files = defaults(tree)
+    # A parent build epoch takes precedence over E2FSPROGS_FAKE_TIME.
+    # Use explicit zero writes: host fallocate changes the superblocks'
+    # lifetime write counters even when the filesystem contents match.
+    env = dict(ENV, SOURCE_DATE_EPOCH=EPOCH, UNIX_IO_NOZEROOUT="1")
+    stamp = "@" + EPOCH  # Bare digits can be parsed as a calendar date by debugfs.
     dirs = set(".cache .config/profile.d .config/modprobe.d .config/system.d .local "
                ".ssh .update backup bird-data games-external games-internal media "
                "playlists remappings roms".split())
@@ -100,10 +105,13 @@ def build(output, tree=TREE):
     with tempfile.TemporaryDirectory(dir=output.parent) as d:
         tmp = Path(d)
         image = tmp / "seed"
+        # Ubuntu Noble omits both features from its ext4 defaults. They
+        # are already part of the pinned, fresh STORAGE v1 image.
         subprocess.run(["mke2fs", "-q", "-t", "ext4", "-b", "4096", "-I", "256",
+                        "-O", "metadata_csum_seed,orphan_file",
                         "-N", "16384", "-m", "0", "-L", "STORAGE", "-U", UUID,
                         "-E", f"hash_seed={UUID},root_owner=0:0,lazy_itable_init=0,lazy_journal_init=0",
-                        str(image), str(SIZE // 4096)], env=ENV, check=True)
+                        str(image), str(SIZE // 4096)], env=env, check=True)
         commands = []
         for name in sorted(dirs):
             commands.append(f"mkdir /{name}")
@@ -116,15 +124,15 @@ def build(output, tree=TREE):
             commands.append(f'write {i} "/{name}"')
             mode = "0100000" if name == ".cache/shadow" else "0100644"
             for field, value in (("uid", 0), ("gid", 0), ("mode", mode),
-                                 ("atime", EPOCH), ("ctime", EPOCH), ("mtime", EPOCH)):
+                                 ("atime", stamp), ("ctime", stamp), ("mtime", stamp)):
                 commands.append(f'set_inode_field "/{name}" {field} {value}')
         # debugfs can return success after a failed individual command.
         result = subprocess.run(["debugfs", "-w", "-f", "-", "seed"], cwd=tmp,
-                                env=ENV, check=True, input="\n".join(commands)+"\n",
+                                env=env, check=True, input="\n".join(commands)+"\n",
                                 capture_output=True, text=True)
         if result.stderr.splitlines()[1:]:
             raise ValueError(result.stderr)
-        subprocess.run(["e2fsck", "-fn", str(image)], check=True, env=ENV,
+        subprocess.run(["e2fsck", "-fn", str(image)], check=True, env=env,
                        stdout=subprocess.DEVNULL)
         check_budget(usage(image))
         image.chmod(0o644)

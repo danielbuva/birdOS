@@ -10,8 +10,35 @@ key on DATA and creates the host key locally.
 The canonical build creates `kernel/work/bird-storage-v1-locked.ext4` if absent.
 To build separately use `python3 kernel/rocknix/storage_seed.py OUTPUT` with
 e2fsprogs 1.47.4 and the pinned extracted SYSTEM. The compatibility builder
-checks the output digest. A different toolchain or changed defaults require
-review and a new pin. Never replace an installed filesystem with this seed.
+checks the output digest. Investigate any mismatch rather than updating the
+pin to match the host. Never replace an installed filesystem with this seed.
+
+To verify construction without a card, Docker or a preassembled SYSTEM:
+
+```sh
+export BIRD_SOURCE_DIR="$(mktemp -d)"
+tools/system/build.sh fetch-seed  # online: curl, shasum; three locked sources
+tools/system/build.sh check-seed  # offline: Python 3, mke2fs, debugfs, e2fsck
+```
+
+The check reads only the required files from the ROCKNIX board and hotkey
+archives plus MAME high-score metadata. It verifies all 13 input defaults,
+builds two temporary images with and without a parent build epoch, checks
+both against `STORAGE_SHA`, reads the generated files back and checks that
+identity, keys and optional app data are absent. It then separately exhausts
+blocks and inodes, verifies allocation and budget failures, and rechecks
+the marker and filesystem integrity. The sources stay in `BIRD_SOURCE_DIR`.
+This is not a redistribution review or the installed-provider capacity test.
+
+On Linux, bare numeric dates could become year 2463 in debugfs, and fast
+zeroing changed ext4 lifetime-write counters. Explicit Unix timestamps, a
+fixed child build epoch and ordinary zero writes reproduced the existing
+`6d3953bc` image with e2fsprogs 1.47.4 and 1.47.2. Ubuntu Noble also omits
+`metadata_csum_seed` and `orphan_file` from its default features. The latter
+explains the older source image's 32 fewer blocks and one fewer inode.
+Requesting both features explicitly also reproduced the pin with upstream
+1.47.0 under Noble's configuration. The second test build exercises those
+reduced defaults. No installed filesystem is changed.
 
 | 256 MiB image | Allocated including metadata | Inodes |
 | --- | ---: | ---: |

@@ -1,19 +1,45 @@
 #!/usr/bin/env python3
 """Prove the fixed H700 profile matches pinned ROCKNIX mkcontroller output."""
 
+import argparse
+import hashlib
 from pathlib import Path
+import tarfile
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[3]
 XML = ROOT / "kernel/work/rocknix-system-exact-20260701/usr/config/emulationstation/es_input.cfg"
 PROFILE = ROOT / "kernel/rocknix/stock-root/bird-controller-profile"
 
-if not XML.is_file():
-    # kernel/work holds the pinned ROCKNIX trees and only exists on the Mac.
-    print(f"SKIP: missing pinned ROCKNIX input {XML}")
-    raise SystemExit(77)
-
-root = ET.parse(XML).getroot()
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--sources", type=Path, help="compare the locked upstream config, not an installed SYSTEM")
+args = parser.parse_args()
+if not __debug__:
+    parser.error("run with Python assertions enabled")
+if args.sources:
+    archive = args.sources / "patches.tgz"
+    if archive.is_symlink() or not archive.is_file():
+        parser.error("missing locked patches.tgz")
+    rows = (ROOT / "tools/system/sources").read_text().splitlines()
+    expected, = (digest for digest, name, url in map(str.split, rows) if name == "patches.tgz")
+    with archive.open("rb") as stream:
+        sha = hashlib.sha256()
+        for chunk in iter(lambda: stream.read(1 << 20), b""):
+            sha.update(chunk)
+        if sha.hexdigest() != expected:
+            parser.error("changed patches.tgz")
+        stream.seek(0)
+        path = "projects/ROCKNIX/packages/ui/emulationstation/config/common/es_input.cfg"
+        with tarfile.open(fileobj=stream, mode="r|gz") as bundle:
+            data, = (bundle.extractfile(f).read() for f in bundle
+                     if f.isfile() and f.name.partition("/")[2] == path)
+    root = ET.fromstring(data)
+    print("Comparing locked upstream XML, not the extracted SYSTEM")
+else:
+    if not XML.is_file():
+        print(f"SKIP: missing pinned ROCKNIX input {XML}")
+        raise SystemExit(77)
+    root = ET.parse(XML).getroot()
 configs = [node for node in root.findall("inputConfig") if node.get("deviceName") == "H700 Gamepad"]
 assert len(configs) == 1
 

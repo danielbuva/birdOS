@@ -22,13 +22,15 @@ case "$cmd" in
     *) [[ $# = 1 ]] || exit 2 ;;
 esac
 case "$cmd" in
+    fetch-seed) mkdir -p "$inputs" ;;
+    check-seed) exec python3 -B "$repo/kernel/rocknix/tests/test-storage-seed.py" --sources "$inputs" ;;
     fetch|fetch-cores) mkdir -p "$inputs/core" ;;
     fetch-native-apps|fetch-providers|fetch-reader) mkdir -p "$inputs/providers" ;;
     fetch-armhf|armhf|apps-armhf) volume=$volume-armhf ;;
     native-apps|providers|port-libs|reader|select-packs) ;;
     fetch-boot) mkdir -p "$inputs/boot" ;;
     check|base|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|cores|kernel|firmware|early|update-test|native-update-test|native-boot-test|boot-test) ;;
-    *) echo "usage: build.sh fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-native-apps|native-apps|fetch-providers|providers|port-libs|fetch-reader|reader|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|update-test|native-update-test|native-boot-test|boot-test [FIXTURE]" >&2; exit 2 ;;
+    *) echo "usage: build.sh fetch-seed|check-seed|fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-native-apps|native-apps|fetch-providers|providers|port-libs|fetch-reader|reader|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|update-test|native-update-test|native-boot-test|boot-test [FIXTURE]" >&2; exit 2 ;;
 esac
 cd "$inputs"
 archive() {
@@ -40,6 +42,14 @@ archive() {
     fi
     echo "$hash  $file" | shasum -a 256 -c -
 }
+if [[ $cmd = fetch-seed ]]; then
+    while read -r hash file url; do
+        case $file in
+            patches.tgz|hotkey.tgz|hiscore.dat) archive "$hash" "$file" "$url" ;;
+        esac
+    done <"$here/sources"
+    exit 0
+fi
 if [[ $cmd = fetch-cores ]]; then
     while read -r hash owner package path repo_name revision; do
         if [[ $# -gt 1 && " ${*:2} " != *" $owner "* ]]; then continue; fi

@@ -782,6 +782,12 @@ after applying board mappings. A change to any of the 517 profiles requires
 rechecking the best match. The only H700 name and ID match scores 50.
 No other shipped profile ties it or has a more specific physical match.
 
+After [fetching the seed sources](../../docs/STORAGE.md), compare the
+fixed shell mapping with the same locked distribution archive using
+`python3 kernel/rocknix/tests/test-fixed-controller-profile.py --sources "$BIRD_SOURCE_DIR"`.
+This checks the upstream XML independently. It does not replace testing
+the installed XML, user remaps or the physical controller.
+
 Both ABIs compile the pinned H700 profile against RetroArch's own bind
 declarations via h700-pad.py. The udev driver must identify H700 Gamepad
 484b:14df on rocknix-singleadc-joypad/input0. Require the standard overlay
