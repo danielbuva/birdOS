@@ -103,6 +103,12 @@
     "scope": "C/C CPU0 480 MHz, tmpfs, udev, null video and ALSA null. Compare full scoring via .keep to empty upper. No physical timing decision.",
     "evidence": "tools/a53/README.md#controller-lookup"
   },
+  "birdarch-session": {
+    "sha256": "0a77c0564080069f8709ff78fcb0fba4a1dd1c4c436999bf0f1e4630a963d70a",
+    "recipe": "bdd7d38 tools/system/build.sh apps, AArch64 GCC 14.4 A53, 149 archives, compiled H700 session policy and source Gambatte",
+    "scope": "C/C one warm boot, real KMS, ALSA and controller in disposable GB sessions. No installed or physical decision.",
+    "evidence": "docs/BOOT_TO_GAME_HANDOFF.md#direct-source-sessions"
+  },
   "h700-compiled-source": {
     "sha256": "0e48015b6264140cf6115856d740247c7feb5d65941d9fde0fe5de253721f222",
     "recipe": "tools/system/apps.sh, h700-pad.py and h700-pad.patch, GCC 14.4 A53, 149 archives, default udev overlay",

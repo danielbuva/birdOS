@@ -185,14 +185,14 @@ misses short-lived modules and resources loaded on other paths.
    and create append config, options and governor data. A hit still
    fingerprints config, devices and mutable inputs. The save profile
    validates the path and maps Saves by title and States by core/title.
-   Keep the legacy and 32-bit cases until independently covered.
+   [Source sessions](#direct-source-sessions) now skip this cache on
+   the common H700 route. Installed images keep their existing provider.
 3. **Frontend.** retroarch.c processes arguments and initializes core
    and drivers. configuration.c already layers --config, pipe-separated
    --appendconfig files and then overrides. libretro-common/file/config_file.c
-   prioritizes the later layer. Test a board default layer plus validated
-   user settings and final save paths before writing any replacement
-   generator. Preserve core/content override precedence and failure on
-   invalid save paths. No native configuration bypass shipped here.
+   prioritizes the later layer. The private frontend now consumes the
+   board layer and validated paths directly before loading overrides.
+   Keep the general file reader for the user's base and extra layers.
 4. **Runtime.** ELF loader → dynamic core under /tmp/cores (Gambatte
    resolved to its birdOS pack) → content, options and auto-state →
    udev input and GL core over DRM/GBM/EGL → threaded ALSA through a
@@ -387,6 +387,53 @@ selected the same H700 pad with 518 vs one directory and file opens.
 Twelve headless GB runs per arm, including auto-load and save through
 exit, took 920 vs 694 ms median. See [controls](../tools/a53/README.md#controller-lookup).
 These experiments overlap other launch work. Never sum their deltas.
+
+## Direct source sessions
+
+bdd7d38 · The old cache amortized repeated configuration lookups and
+provider side effects. It also required a child shell, fingerprint,
+per-launch append file and sometimes a global sync. For the private
+frontend `run-content.sh` owns the checked title paths and scope.
+`--bird-session` applies the fixed defaults, H700 hotkeys and scoped
+user settings to the normal in-memory configuration. Core options,
+user overrides, saves and independent core selection stay with their
+existing owners. Fresh roots seed Gambatte's missing correction default.
+
+Custom readers or paths, layered base files, explicit player binds,
+legacy saves and a missing first-use option stay on the shell route.
+Before touching the core or display the frontend can exec that same
+route for device changes, title settings, shader, filter, network,
+achievement or core-specific work. No second launch after a runtime
+failure. Both frontends and the compatibility wrappers agree on the
+filter ABI, including the two PCSX names and DeSmuME.
+
+On C both ELF classes ran the configuration checker. The 50 tuples
+from 38 cores agreed with the corrected provider on 48 ordinary
+configurations. MAME 2003 Plus and Atomiswave deliberately fell back.
+This covers settings only. Both stripped binaries grew 12,288 bytes.
+
+One C/C packs1 boot, four CPUs, raw 250, GB test fixture, source SDK and
+Gambatte in tmpfs, disposable state. The installed runner used temporary
+binds for both arms, identical chroot and real managed scopes. After a
+three-launch pilot, repeat all six orderings twice. Values are median
+[min, max], n=12 each. Time runs from injected selection to observing
+audio startup and the third KMS buffer, or from the token-checked exit
+request to the fresh interactive marker. PSS sums the foreground scope
+at the same 900 ms offset after observing buffers.
+
+| Settings | Selection to buffers ms | Exit to menu ms | Scope PSS KiB |
+| --- | --- | --- | --- |
+| Forced miss | 1259.0 [1226.8–1287.2] | 502.4 [485.7–538.9] | 48407 [47787–48719] |
+| Cache hit | 909.8 [871.2–937.4] | 500.7 [485.4–545.7] | 48389 [47987–48795] |
+| Direct | 881.8 [856.1–915.4] | 499.0 [489.0–549.0] | 46909 [46639–47035] |
+
+The direct provider-to-core span was 243.8 [234.2–250.5] ms vs
+282.8 [263.0–291.7] for a hit. All 36 sessions acquired the pad, ran
+ALSA, loaded and saved the auto-state and restored identical UI bytes.
+Direct left the base and tuple cache untouched and needed no append
+file. Pushed/dropped counts were 1654/4, 1696/7 and 1695/7. Return
+and short-run pacing remain unresolved. Keep this separate from the
+480 MHz stub, installed-image, first-use, photon and audio onset tests.
 
 ## Next session
 

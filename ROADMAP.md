@@ -174,10 +174,12 @@ Direct linkage barely changed GB replay. [All 38 loader measurements](docs/BOOT_
 pointed to repeated translated data. Generating differences in four
 cores preserved option tables. Headless peak RSS fell 25958 → 23488
 KiB for GB and 16734 → 10876 for Mega Drive (da841d1, 532155d).
-Session mode moved to arguments, indexed
-settings stay in one shell and the kiosk supplies MPV geometry. Measure
-the next direct policy consumer through first frame, save and return on
-matched roots. Retain the one-profile and ordered settings controls.
+The kiosk supplies MPV geometry. [Direct source sessions](docs/BOOT_TO_GAME_HANDOFF.md#direct-source-sessions)
+consume scoped preferences in birdArch and preserve the ordered shell
+provider for exceptions (bdd7d38). Warm C/C GB selection to buffer
+markers in RAM took 1259 ms on misses, 910 ms on hits and 882 ms direct,
+12 each. Direct scope PSS fell 1480 KiB versus hits. Return overlapped.
+Verify hardware pacing, exceptional paths and cold storage separately.
 
 **Native ports.** Isolated dependencies now close all 59 legacy library
 paths on C. Ten old libraries use source implementations (e1609ff).
@@ -194,6 +196,12 @@ promoting that choice.
 selection and retain the runtime transform. C selection in RAM took
 54.5 → 30.8 ms for stock and 54.8 → 31.1 ms when guarded (491a2d0).
 Recheck actual wake, mute, cancellation and USB races on hardware.
+C reported `Charging` through 22 one-point drops. The input limit at
+inspection was 100 mA. After configuring both the host link and the
+PMIC for 500 mA the gauge rose 45 → 47% in
+closed idle and 47 → 49% with the menu awake. Match both power states
+and gauge trends. See [lab conditions](DEV_WORKFLOW.md#screen-off-charging)
+and the [power observer](tools/a53/README.md).
 
 **Localization.** [Private composition](tools/system/README.md#language-resources)
 offers all languages or 52 choices with English fallback (96150a1).
@@ -210,7 +218,7 @@ a system default. Keep ordinary user choices on device and defer Pages UI.
 | Gaming | Compare pacing, input response, audio and sustained speed. Review each supported core for specialization. Preserve accuracy, states and saves. Avoid per-title fixes. |
 | Listen, Watch, Read and ports | Measure first sound, seek, sync, readable page, resume, shared kiosk ownership and idle costs. Keep changes common across ports. |
 | Boot and firmware | Continue clean early I-cache validation after the instrumented C result. Investigate SD stalls, overlap and handoff without weakening verification. Compare full journeys. |
-| Power and controls | C fell 67 → 45% while reporting charging. [Recover an initial 100 mA limit](DEV_WORKFLOW.md#screen-off-charging) only on a configured link. Verify sustained charge, wake, rapid resuspend and shutdown across providers. |
+| Power and controls | Measure sustained charge, natural cap and restart, wake, rapid resuspend and shutdown across providers. Keep the 70% development ceiling. |
 | Configurator, updates and recovery | Verify [component sets](docs/COMPONENTS.md), [persistent state](docs/DATA_V1.md), signed migration, interruption and [repair](docs/OFFLINE_UPDATE.md). Resolve capacity, trust and recovery before provisioning. |
 
 Use and improve the [A53 optimizer](tools/a53/README.md) across all stages.
