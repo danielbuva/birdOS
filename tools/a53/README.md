@@ -242,8 +242,10 @@ Reject unsupported formats in this test. Preserve the normal frame contract.
 A KMS allocation can precede joypad and audio initialization. To compare
 a resumed RetroArch session, join the observed events on the device clock
 before calculating distributions. This offline command accepts a matched
-bird-bench series (at least five healthy clocked boots) and a nonempty
-subset with complete traces. It never opens a device or injects input.
+bird-bench series and a nonempty subset with complete traces. A same-boot
+session comparison needs one healthy clocked sample from that boot.
+Boot distributions and regression reports still need at least five boots.
+The command never opens a device or injects input.
 
 ```sh
 python3 -B tools/a53/tune.py journey --boots boot.jsonl --launches launches.jsonl
@@ -251,13 +253,15 @@ python3 -B tools/a53/tune.py journey --boots boot.jsonl --launches launches.json
 
 Keep a separate capture for each pairing, loader, release, set of overrides,
 core, workload and probe configuration. The release ID alone cannot
-identify a bind mount. Start observing before the first launch of the boot.
+identify a bind mount. “First observed” means the start of this capture.
+Start before the first launch of the boot for a cold launch observation.
 Each launch line is one JSON object with these fields.
 
 * Copy the full `boot_id` from the device and `session_token` from
   bird-return-latency's current_session. Use its exact runner log. Count
   `index` from zero per boot, in order. Record `settings` as a one-element
-  list containing the runner's computed or cached result. Missing settings
+  list containing computed, cached, native (legacy trial) or direct.
+  Use the route actually taken, including on fallback. Missing settings
   are reported separately.
 * Record `events` in CLOCK_BOOTTIME milliseconds. Timestamp the injected
   selection immediately before writing the evdev event (`select`), first

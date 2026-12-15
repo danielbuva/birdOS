@@ -34,6 +34,16 @@ class Journey(unittest.TestCase):
                                               "4.09", "4.10", "9.30", "9.31", "9.39"))),
             frames=[["100", "1"]], gamepad=True, pcm=True, restored=True, loaded=True, saved=True)
 
+    def test_single_runtime_anchor(self):
+        seen = []
+        bench = SimpleNamespace(validate_boot_samples=seen.append)
+        out = io.StringIO()
+        with redirect_stdout(out):
+            journey.report(bench, self.boots, [dict(self.launch, settings=["direct"])])
+        self.assertEqual(seen, [self.boots])
+        self.assertIn("first observed, pending, settings=direct, n=1", out.getvalue())
+        self.assertIn("selection to buffers", out.getvalue())
+
     def test_observe_only_new_log_and_require_audio(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "exec.log"
@@ -346,8 +356,9 @@ int main(void) {
                     paths + ["/lab/unexpected"], paths[:2], paths + ["/lab2/core"]):
             with self.assertRaises(ValueError):
                 journey.runtime(inv, dict(row, maps=bad))
-        self.launch["settings"] = ["native"]
-        self.assertIn(("first", "pending", "native"), journey.join(self.boots, [self.launch]))
+        for mode in ("native", "direct"):
+            self.launch["settings"] = [mode]
+            self.assertIn(("first", "pending", mode), journey.join(self.boots, [self.launch]))
 
 
 class Layout(unittest.TestCase):

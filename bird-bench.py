@@ -1155,10 +1155,10 @@ BOOT_GATES = ("counter_minus_boottime", "counter_to_usable", "input_ready", "usa
               "storage_ready", "application_ready", "boot_volume_applied")
 
 
-def boot_stats(rows):
-    """Pool split captures only when the same healthy build booted each time."""
-    if len(rows) < 5:
-        raise ValueError("comparison requires at least five boots")
+def validate_boot_samples(rows):
+    """Check clock anchors and common build, including for one runtime trace."""
+    if not rows:
+        raise ValueError("missing boot samples")
     build = {}
     for key in ("release_id", "manifest_sha256", "kernel_release"):
         build[key] = rows[0].get(key)
@@ -1178,11 +1178,20 @@ def boot_stats(rows):
         if not row.get("boot_clock"):
             raise ValueError("comparison requires boot --clock samples")
         pair_boot_clock(row, row["boot_clock"])
+    for key in BOOT_GATES:
+        if any(not math.isfinite(v) or v < 0 for v in (row["metrics"][key] for row in rows)):
+            raise ValueError(f"invalid {key}")
+    return build
+
+
+def boot_stats(rows):
+    """Pool split captures only when the same healthy build booted each time."""
+    if len(rows) < 5:
+        raise ValueError("comparison requires at least five boots")
+    build = validate_boot_samples(rows)
     stats = {}
     for key in BOOT_GATES:
         values = [row["metrics"][key] for row in rows]
-        if any(not math.isfinite(v) or v < 0 for v in values):
-            raise ValueError(f"invalid {key}")
         result = summarize(values)
         stats[key] = {k: round(result[k], 4) for k in ("median", "spread", "max")}
     return dict(build, boots=len(rows), milliseconds=stats)

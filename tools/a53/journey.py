@@ -95,7 +95,7 @@ def intervals(metrics, launch):
             and select <= s["provider-start"] <= e["core"]
             and e["exit"] < s["provider-returned"] + 10 and s["cleanup-complete"] <= e["menu"]):
         raise ValueError("runner and boot timelines disagree")
-    if launch.get("settings", []) not in ([], ["computed"], ["cached"], ["native"]):
+    if launch.get("settings", []) not in ([], ["computed"], ["cached"], ["native"], ["direct"]):
         raise ValueError("ambiguous RetroArch settings provenance")
     if not all(launch.get(k) is True for k in ("gamepad", "pcm", "restored", "saved", "loaded")):
         raise ValueError("failed ownership, PCM, return or state check")
@@ -168,10 +168,14 @@ def join(boots, launches):
 
 
 def report(bench, boots, launches):
-    bench.boot_stats(boots)
+    # A runtime sample needs one verified clock anchor per boot. It
+    # cannot establish a boot distribution, even with many launches.
+    bench.validate_boot_samples(boots)
     groups = join(boots, launches)
-    print(f"{len(boots)} boots, {len(set(r['boot_id'] for r in launches))} with launch traces")
+    print(f"{len(boots)} clock anchors, {len(set(r['boot_id'] for r in launches))} boots with launch traces")
     for (kind, timing, settings), rows in sorted(groups.items()):
+        if kind == "first":
+            kind = "first observed"
         print(f"{kind}, {timing}, settings={settings}, n={len(rows)}. Software observations, median [min, max] ms")
         for key in rows[0]:
             values = [r[key] for r in rows]

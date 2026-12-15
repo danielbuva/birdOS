@@ -1455,6 +1455,14 @@ class BootReferenceTests(unittest.TestCase):
             self.assertEqual(path.read_text(), reference)
 
     def test_reject_unmatched_or_unhealthy_samples(self):
+        self.assertEqual(BENCH["validate_boot_samples"](self.rows[:1])["release_id"],
+                         self.rows[0]["release_id"])
+        with self.assertRaises(ValueError):
+            BENCH["validate_boot_samples"]([])
+        with self.assertRaises(ValueError):
+            BENCH["validate_boot_samples"]([dict(self.rows[0], failed_units=["audio"])])
+        with self.assertRaises(ValueError):
+            BENCH["validate_boot_samples"]([dict(self.rows[0], boot_clock=self.rows[1]["boot_clock"])])
         for change in (dict(manifest_sha256="other"), dict(boot_id="1"), dict(valid=False),
                        dict(failed_units=["audio"]), dict(failed_autostart_steps=None),
                        dict(boot_clock=None), dict(boot_clock=self.rows[1]["boot_clock"])):
