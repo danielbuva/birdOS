@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Exercise a confirmed move with duplicate basenames and unavailable content."""
+import errno
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
+PROVISION = Path(__file__).resolve().parents[1]/"provision"
+sys.path.insert(0, str(PROVISION))
 from relocate import relocate, digest
 from import_save import import_save
 
@@ -43,7 +47,7 @@ class Relocation(unittest.TestCase):
         def interrupt(step):
             if step == stop:
                 raise InterruptedError
-        for stop in ("copy","reference"):
+        for stop in ("copy", "copy", "reference", "reference"):
             self.assertRaises(InterruptedError, relocate, *self.args, apply=True, checkpoint=interrupt)
             self.assertEqual(self.save.read_bytes(), b"save")
         relocate(*self.args, apply=True)
@@ -111,6 +115,198 @@ class Relocation(unittest.TestCase):
         put(old, b"sram")
         self.assertEqual(import_save(*args, apply=True), self.dest)
         self.assertEqual(self.dest.read_bytes(), b"sram")
+
+    def test_unknown_or_misplaced_save_is_never_reclassified(self):
+        for leaf in ("Before.cloud", "Before.state", "Before.srm.bak", "Other.srm"):
+            with self.subTest(leaf=leaf):
+                unknown = self.save.parent/leaf
+                put(unknown, b"keep")
+                self.assertRaises(ValueError, relocate, *self.args, apply=True)
+                self.assertEqual(unknown.read_bytes(), b"keep")
+                self.assertFalse(self.dest.exists())
+                unknown.unlink()
+
+    def test_unrelated_destination_and_missing_storage(self):
+        orphan = self.root/"States/other"/self.new/"鳥 & #2's.state"
+        put(orphan, b"independent progress")
+        self.assertRaisesRegex(ValueError, "conflict", relocate, *self.args, apply=True)
+        self.assertEqual(orphan.read_bytes(), b"independent progress")
+        for name in ("States", "Saves", "ROMS"):
+            path = self.root/name
+            unavailable = self.root/"offline"
+            path.rename(unavailable)
+            self.assertRaises(ValueError, relocate, *self.args, apply=True)
+            self.assertFalse(path.exists())
+            unavailable.rename(path)
+        self.assertFalse(self.dest.exists())
+        self.assertEqual((self.state/"recent.txt").read_bytes(), self.before+b"\n")
+
+    def test_user_changed_favorites_during_copy(self):
+        favorite = self.state/"favorites.txt"
+        edited = self.before+b"\n"+self.missing+b"newest\n"
+        def edit(stage):
+            if stage == "copy":
+                put(favorite, edited)
+        self.assertRaises(ValueError, relocate, *self.args, apply=True, checkpoint=edit)
+        self.assertEqual(favorite.read_bytes(), edited)
+        self.assertEqual((self.state/"recent.txt").read_bytes(), self.before+b"\n")
+        relocate(*self.args, apply=True)
+        self.assertEqual(favorite.read_bytes(), self.after+b"\n"+self.missing+b"newest\n")
+
+    def test_user_changed_recent_between_publications(self):
+        recent = self.state/"recent.txt"
+        def edit(stage):
+            if stage == "reference":
+                put(recent, self.missing)
+        self.assertRaises(ValueError, relocate, *self.args, apply=True, checkpoint=edit)
+        self.assertEqual(recent.read_bytes(), self.missing)
+        self.assertEqual(relocate(*self.args, apply=True), [])
+
+    def test_source_changed_after_copy(self):
+        def play(stage):
+            if stage == "copy":
+                put(self.save, b"newer save")
+        self.assertRaisesRegex(ValueError, "conflict", relocate, *self.args, apply=True, checkpoint=play)
+        self.assertRaises(ValueError, relocate, *self.args, apply=True)
+        self.assertEqual(self.dest.read_bytes(), b"save")
+        self.assertEqual(self.save.read_bytes(), b"newer save")
+        self.assertEqual((self.state/"favorites.txt").read_bytes(), self.before+b"\r\n"+self.missing)
+
+    def test_game_replaced_between_copies(self):
+        def replace(stage):
+            if stage == "copy":
+                put(self.root/"ROMS"/self.new, b"unrelated game")
+        self.assertRaisesRegex(ValueError, "game changed", relocate, *self.args,
+                               apply=True, checkpoint=replace)
+        self.assertFalse((self.root/"States/gambatte"/self.new).exists())
+        self.assertEqual((self.state/"recent.txt").read_bytes(), self.before+b"\n")
+
+    def test_repeated_write_failures(self):
+        for operation, error in (("shutil.copyfileobj", errno.ENOSPC), ("os.replace", errno.EROFS)):
+            with patch("relocate."+operation, side_effect=OSError(error, "write failure")):
+                for _ in range(2):
+                    with self.assertRaises(OSError) as caught:
+                        relocate(*self.args, apply=True)
+                    self.assertEqual(caught.exception.errno, error)
+                    self.assertEqual(self.save.read_bytes(), b"save")
+                    self.assertEqual((self.state/"recent.txt").read_bytes(), self.before+b"\n")
+                    self.assertEqual(list(self.root.rglob(".bird-*")), [])
+        relocate(*self.args, apply=True)
+        self.assertEqual(self.dest.read_bytes(), b"save")
+
+    def test_failed_copy_and_list_flush_must_retry(self):
+        def fail(directory):
+            if directory == pending:
+                raise OSError(errno.EIO, "flush")
+        for pending in (self.dest.parent.parent, self.state):
+            with patch("relocate.sync", side_effect=fail):
+                # First publication can already be visible after a failed
+                # sync; the next attempt must not mistake this for durability.
+                for _ in range(3):
+                    self.assertRaisesRegex(OSError, "flush", relocate, *self.args, apply=True)
+                    relocate(*self.args)  # preview needs no write or flush
+                    self.assertEqual(self.dest.read_bytes(), b"save")
+        self.assertEqual(relocate(*self.args, apply=True), [])
+
+    def test_import_flush_must_retry(self):
+        backup = self.root/"legacy/鳥 & #2's.rtc"
+        put(backup, b"clock")
+        args = self.root, self.new, backup, digest(self.root/"ROMS"/self.new).hex(), digest(backup).hex()
+        with patch("relocate.sync", side_effect=OSError(errno.EIO, "flush")):
+            for _ in range(2):
+                self.assertRaisesRegex(OSError, "flush", import_save, *args, apply=True)
+                self.assertEqual(import_save(*args).read_bytes(), b"clock")
+        self.assertEqual(import_save(*args, apply=True).read_bytes(), b"clock")
+
+    def test_inputs_change_during_import(self):
+        backup = self.root/"legacy/鳥 & #2's.state3"
+        core = self.root/"gambatte_libretro.so"
+        rom = self.root/"ROMS"/self.new
+        put(backup, b"state")
+        put(core, b"provider")
+        args = self.root, self.new, backup, digest(rom).hex(), digest(backup).hex()
+        extra = dict(core_file=core, core_sha=digest(core).hex())
+        target = import_save(*args, **extra)
+        for path in (backup, core, rom, self.state/"save-profile"):
+            with self.subTest(path=path):
+                original = path.read_bytes()
+                self.assertRaises(ValueError, import_save, *args, **extra, apply=True,
+                                  checkpoint=lambda: put(path, b"changed"))
+                self.assertFalse(target.exists())
+                self.assertEqual(path.read_bytes(), b"changed")
+                put(path, original)
+        def damage_copy():
+            staged, = self.root.rglob(".bird-import-*")
+            staged.write_bytes(b"damaged")
+        self.assertRaisesRegex(ValueError, "copy failed", import_save, *args, **extra,
+                               apply=True, checkpoint=damage_copy)
+        self.assertFalse(target.exists())
+        self.assertRaises(ValueError, import_save, *args, **extra, apply=True,
+                          checkpoint=lambda: put(target, b"other progress"))
+        self.assertEqual(target.read_bytes(), b"other progress")
+
+    def test_exit_at_rename_does_not_leave_a_second_scratch_entry(self):
+        # Stop the worker between rename and the first directory fsync,
+        # before a Python cleanup handler could remove a staging wrapper.
+        def stop_after_publish(command, *args):
+            script = ("import os,sys,runpy,pathlib; rename=pathlib.Path.rename; "
+                      "pathlib.Path.rename=lambda *a: (rename(*a),os._exit(92)); "
+                      "sys.argv=sys.argv[1:]; runpy.run_path(sys.argv[0],run_name='__main__')")
+            result = subprocess.run([sys.executable, "-B", "-c", script, command, *args, "--apply"],
+                                    cwd=PROVISION)
+            self.assertEqual(result.returncode, 92)
+            self.assertEqual(list(self.root.rglob(".bird-*")), [])
+            subprocess.check_output([sys.executable, "-B", PROVISION/command, *args, "--apply"])
+
+        stop_after_publish("relocate.py", *self.args)
+        self.assertEqual(self.dest.read_bytes(), self.save.read_bytes())
+        backup = self.root/"legacy/鳥 & #2's.rtc"
+        put(backup, b"clock")
+        stop_after_publish("import_save.py", self.root, self.new, backup,
+                           digest(self.root/"ROMS"/self.new).hex(), digest(backup).hex())
+        self.assertEqual((self.dest.parent/backup.name).read_bytes(), b"clock")
+
+    def test_legacy_import_and_rename_cli(self):
+        current, previous = (self.root/"ROMS"/title for title in (self.new, self.old))
+        previous.parent.mkdir(parents=True)
+        current.rename(previous)
+        core = self.root/"gambatte_libretro.so"
+        put(core, b"provider")
+        for suffix in (".rtc", ".state", ".state03"):
+            backup = self.root/"legacy"/("Before"+suffix)
+            put(backup, suffix.encode())
+            cmd = [sys.executable, "-B", PROVISION/"import_save.py", self.root, self.old,
+                   backup, digest(previous).hex(), digest(backup).hex()]
+            group = "Saves"
+            if suffix.startswith(".state"):
+                group = "States/gambatte"
+                cmd += ["--core-file", core, "--core-sha", digest(core).hex()]
+            target = self.root/group/self.old/backup.name
+            self.assertEqual(subprocess.check_output(cmd).decode().strip(), str(target))
+            self.assertFalse(target.exists())
+            if suffix == ".rtc":
+                # Real process exit after a complete copy but before publication.
+                script = ("from import_save import import_save; import os,sys; from pathlib import Path; "
+                          "import_save(Path(sys.argv[1]),sys.argv[2],Path(sys.argv[3]),*sys.argv[4:],"
+                          "apply=True,checkpoint=lambda:os._exit(91))")
+                result = subprocess.run([sys.executable, "-B", "-c", script, *cmd[3:]], cwd=PROVISION)
+                self.assertEqual(result.returncode, 91)
+                self.assertFalse(target.exists())
+            for _ in range(2):
+                subprocess.check_output(cmd+["--apply"])
+                self.assertEqual(target.read_bytes(), backup.read_bytes())
+        previous.rename(current)
+        cmd = [sys.executable, "-B", PROVISION/"relocate.py", *self.args]
+        preview = subprocess.check_output(cmd)
+        self.assertFalse(self.dest.exists())
+        self.assertEqual(subprocess.check_output(cmd+["--apply"]), preview)
+        self.assertEqual(subprocess.check_output(cmd+["--apply"]), b"")
+        for suffix in (".rtc", ".state", ".state03"):
+            group = "Saves" if suffix == ".rtc" else "States/gambatte"
+            before = self.root/group/self.old/("Before"+suffix)
+            after = self.root/group/self.new/("鳥 & #2's"+suffix)
+            self.assertEqual(before.read_bytes(), suffix.encode())
+            self.assertEqual(after.read_bytes(), before.read_bytes())
 
 
 if __name__ == "__main__":

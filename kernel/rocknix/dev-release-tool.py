@@ -175,6 +175,7 @@ GENERATED_DEVICE_PATHS = {
 }
 
 KNOWN_STANDALONE_HOST_TESTS = {
+    "test-data-preservation.py",
     "test-host-runner.sh",
     "test-offline-transaction.py",
     "test-selection.py",

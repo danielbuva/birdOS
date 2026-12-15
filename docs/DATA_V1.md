@@ -10,7 +10,7 @@ configuration parser is involved.
 | Location | Owner and compatibility |
 | --- | --- |
 | ROMS/<system>/, ROMS/bios/, ROMS/Ports/ | User content. Preserve exact filenames and sidecars. Use the existing [library aliases](LIBRARY_INDEX.md) only on import. No MUOS folder required on new media. |
-| MEDIA/LISTEN, MEDIA/READ, MEDIA/WATCH | User music, books and video. Preserve position metadata with the profile. |
+| MEDIA/LISTEN, MEDIA/READ, MEDIA/WATCH | User music, books and video. Keep book sidecars with the book, KOReader settings under STORAGE .config/koreader and MPV positions in both provider watch_later locations. |
 | Saves/<ROM-relative path>/ | User SRAM and related files. The final directory includes the ROM extension. Share only across providers with a compatible format. |
 | States/<core>/<ROM-relative path>/ | User snapshots. Never implicitly import into another core or an incompatible serialization version. Keep old files on core removal. |
 | ROMS/screenshots/ | User captures. The fixed RetroArch default points here. |
@@ -18,10 +18,11 @@ configuration parser is involved.
 | Bird/state/favorites.txt and recent.txt | UTF-8 absolute application paths, one per line. Recent is one entry. Match the full path. Preserve unavailable Favorites when editing. |
 | Bird/state/battery-policy | User power preferences in their existing provider format. Keep separate from live capacity and unit calibration. |
 | Bird/state/library.catalog and Bird/library/ | Derived catalog v1 and index-state.json v1. A schema, generator or identity mismatch triggers rebuild in the background. Preserve moves.tsv and keep-layout. |
-| Bird/runtime/<release>/ | Replaceable SYSTEM and optional pack inventory v1. Only reclaim verified, accepted predecessors. The sibling storage.ext4 on A is irreplaceable. |
-| Bird/Themes/ and Bird/Config/ | Reserved user sources and portable exports. Never modify during an update. Runtime themes remain built into each launcher. No dynamic theme or config loading. |
-| STORAGE .config/, remappings/, .local/ | User settings, controller overrides, application data, system.cfg and its backup. Retain unknown keys and files. Fixed suspend and swap policy is managed. No user-editable second settings authority. |
-| STORAGE .cache/ | Classify by producer. Regenerate shader and tuple caches on incompatibility. Preserve USB host identity separately on backup. Never discard the entire tree. |
+| Bird/runtime/<release>/ | Immutable per release. Signed components.json, when present, records the installed option closure. Replace SYSTEM and packs as a set; retire only verified, accepted predecessors. The sibling storage.ext4 on A is irreplaceable. |
+| Bird/Themes/ and Bird/Config/ | Reserved user assets and exports, including personal presets. Preserve them independently of installed selections. Runtime themes remain built in; no dynamic theme or config loading. |
+| STORAGE .config/, remappings/, playlists/, .local/ | User preferences, accessibility, core options, controller overrides, play history, application data, system.cfg and its backup. Keep unknown keys and files. Fixed suspend and swap policy is managed. |
+| STORAGE .config/ppsspp/assets/lang | A first-use link follows immutable provider dictionaries. Never replace a real directory of custom translations with that link. Missing languages must not reset user choices. |
+| STORAGE .cache/ | Regenerate incompatible shader and tuple caches only. Preserve private network profiles (including iwd), Bluetooth bonds (bluetooth) and USB host identity (bird-usb). Exclude sensitive and device-bound state from portable exports. |
 | Bird/dev/, Bird/log/, /run/bird/ | Owner-authorized development access, diagnostics and temporary launch state respectively. UI and frame resume are session-only and rejected on mismatch. |
 | Raw SPL and unit calibration | Device-owned. Keep out of user exports. Check SID and record version before use. Run full detection on a miss or transfer. |
 
@@ -33,6 +34,39 @@ verified free space and a separately tested rollback before activation.
 Keep controller mappings portable by input identity. Bind any analog
 calibration to its specific controller. Never use a card serial or an
 SD speed result as a handheld identity.
+
+## Removal, restore and migration boundaries
+
+Removing a component is not a request to delete its data. Preserve
+unknown files, including old layouts and downloaded ports. Re-select
+the provider in a compatible signed set. Repair only the managed OS;
+never reinstall the [fresh STORAGE seed](STORAGE.md) over a profile.
+
+Run `./run-host-tests.sh data-preservation relocate`. The layout A
+test uses disposable signed transitions and synthetic provider triples.
+It checks 21 DATA files across missing storage, interrupted installs
+with a changing reading position, rollback, same-release repair, removal
+of all packs and restoration. With e2fsprogs it also migrates a synthetic
+256 MiB ext4 profile, compares the entire image and reads back 14
+settings and application files. Otherwise only the sparse STORAGE
+sentinel runs.
+
+In a disk-image guest, exFAT and FAT32 each passed 17 migration cases,
+read-only remount, case collision, actual space exhaustion and retry.
+Neither supported the host-only symlink test. Six exFAT VM stops covered
+both directory publications, both list replacements and either side of
+import publication. Renaming the staged item itself removed stale wrapper
+directories. Only the unpublished import left a scratch copy. Each case
+passed read-only filesystem checks and replay. This is not evidence of
+physical SD durability, application compatibility or successful boot.
+
+**Application handoff:** The updater preserves MPV files, but first
+play in `run-content.sh` can replace a custom input.conf and strip
+unknown watch_later data. A host fixture reproduced both. Before
+promotion, rely on the fixed player's existing `--input-conf`, convert
+only recognized legacy records and retain verified originals separately.
+A fixture-only comparison preserved three owner files and both resume
+positions. The runtime is unchanged; playback validation remains open.
 
 ## Offline rename repair
 
@@ -47,13 +81,29 @@ python3 kernel/rocknix/provision/relocate.py "$DATA" GB/Old.gb GB/Folder/New.gb 
 python3 bird-library-index.py --no-normalize --force "$DATA"
 ```
 
-The first invocation previews changes. The second copies recognized
-save and state files, checks hashes, then atomically replaces each
-affected list. A repeat continues after interruption. Both source and
-destination present, wrong schema, cross-system moves, a conflicting
-save or an unrecognized layout stop the operation. Keep originals
-until actual load and save are proven. Recover from the backup after
-filesystem damage. Never infer moves from an absent second card.
+The first invocation previews changes. Both tools require the v1 marker
+and the provisioned Saves and States roots. A missing root is not an
+empty library. Restore availability before retrying. Never infer a move
+from an absent second card.
+
+Repair keeps the old files. It copies only nonempty .srm and .rtc files
+in Saves and manual, numbered and .state.auto snapshots under their
+original core. Unknown sidecars, a target-only save, differing copies,
+both ROM paths present or a cross-system move stop the repair. Resolve
+conflicts from verified backups; never discard the newer progress.
+
+After copying, repair compares this title’s source and destination
+hashes again, then checks each list against its original bytes before
+replacement. Previously an edit made during copying could be lost.
+On a fresh move this doubles the save bytes hashed (2× to 4×), only
+during offline repair. The ROM check detects file identity, size and
+timestamp changes, not content equivalence. Keep other writers stopped:
+these checks are not a lock. Publication is atomic per list, not across
+the whole move. Repeat after interruption or a flush error; matching
+copies are reused and directories flushed again. A killed process can
+leave .bird-import-, .bird-rename- or .bird-reference- scratch names.
+Do not delete by prefix. Verify ownership and recover from backup after
+filesystem damage. Keep originals until load and save are proven.
 
 ### Importing an existing save
 
@@ -75,10 +125,11 @@ python3 kernel/rocknix/provision/import_save.py "$DATA" GB/Test.gb \
 
 For .srm and .rtc sidecars omit the core arguments and establish save
 format compatibility separately. Import numbered, manual or automatic
-states only with the matching core. The helper verifies the input and
-new copy, accepts an identical destination on retry and refuses a
-conflict. It never enables a profile, deletes a source or guesses a
-mapping. Keep the backup until successful load, play, save and reload.
+states only with the matching core. The helper rechecks the game, backup
+and any core against their hashes before publishing the verified copy.
+An identical destination is reusable on retry; a conflict stops import.
+The helper never enables a profile, deletes a source or guesses a mapping.
+Keep the backup until successful load, play, save and reload.
 
 On the spare the full-build control wrote ROMS/savestates/gb/Test.state.auto.
 The 3,471-byte backup matched the mounted card after eject. The import
