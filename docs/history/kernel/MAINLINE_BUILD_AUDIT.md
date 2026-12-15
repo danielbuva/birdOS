@@ -57,7 +57,7 @@ initramfs and launcher remain byte-identical.
 - DTB working capacity: 141,856 bytes; DTB: 35,197 bytes
 
 The known vendor DT mutations also pass the offline simulation described in
-[`UBOOT_HANDOFF_AUDIT.md`](UBOOT_HANDOFF_AUDIT.md).
+[`UBOOT_HANDOFF_AUDIT.md`](MAINLINE_UBOOT_HANDOFF.md).
 
 On 2026-07-21 the exact candidate, one-shot installer, first-boot collector and
 external recovery helper were byte-verified after staging on the test card.
@@ -65,7 +65,7 @@ The installer successfully backed up, wrote and reread the candidate. On the
 following cold boot the device remained indefinitely on the U-Boot logo and no
 collector directory was created. The guarded external restore then rewrote and
 reread all 64 MiB as accepted image `872a3d0d...7764f`. See
-[`FIRST_BOOT_RESULT.md`](FIRST_BOOT_RESULT.md).
+[`FIRST_BOOT_RESULT.md`](MAINLINE_FIRST_BOOT.md).
 
 ## Remaining gates before trimming
 

@@ -3,7 +3,7 @@
 **Status:** this is the historical vendor-4.9 source-gap audit that preceded the
 ROCKNIX stock-root decision. Its source evidence remains useful, but statements
 about the active kernel apply only to the dated muOS stage. The current boot
-path is defined by [`ACTIVE_PATH.md`](../ACTIVE_PATH.md).
+path is defined by [`ACTIVE_PATH.md`](../../../ACTIVE_PATH.md).
 
 Audit date: 2026-07-21.
 
@@ -82,9 +82,9 @@ is exactly `7.0.11-bird-compat` and its `Image` SHA-256 is
 Both attempts to boot it through the vendor U-Boot/Android handoff stopped
 before Linux left any capture. This closes only the source-build gate and is
 negative evidence against that hybrid handoff. The exact shipping chain is now
-pinned under [`rocknix/`](rocknix/); its unmodified hardware proof precedes a
+pinned under [`rocknix/`](../../../kernel/rocknix); its unmodified hardware proof precedes a
 new source rebuild. The full first-build result remains in
-[`mainline/BUILD_AUDIT.md`](mainline/BUILD_AUDIT.md).
+[`mainline/BUILD_AUDIT.md`](MAINLINE_BUILD_AUDIT.md).
 
 ## Why clean 4.9.170 remains a fallback
 

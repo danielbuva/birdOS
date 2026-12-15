@@ -30,28 +30,26 @@ and deployment history. Their numbering is historical. Use the
   boot chain.
 - [`BOOT_PROCESS_AUDIT.md`](BOOT_PROCESS_AUDIT.md) is the measured
   muOS/static-PID-1 boot graph that preceded the active ROCKNIX stock-root path.
-- [`launcher/README.md`](../../launcher/README.md) records the launcher proofs,
-  muOS handoffs, catalogue experiments and transition to the persistent
-  initramfs process. The launcher source remains active; most staged delivery
-  descriptions in that document are historical.
+- [`LAUNCHER.md`](LAUNCHER.md) records the launcher proofs, muOS handoffs,
+  catalogue experiments and transition to the persistent initramfs process.
 - [`MUOS_USERSPACE.md`](MUOS_USERSPACE.md) records checksum-gated muOS
   service experiments. These card-side installers are not the active ROCKNIX
   stock-root integration.
 - [`MUOS_STORAGE.md`](MUOS_STORAGE.md) records the corresponding muOS
   mount, bind and card-installer experiments.
-- [`firmware/README.md`](../../firmware/README.md) records muOS firmware,
+- [`FIRMWARE.md`](FIRMWARE.md) records muOS firmware,
   bootloader, brightness, power-key and clean-root investigations. Its measured
   hardware evidence remains useful, but its old deployment paths are not
   current.
-- [`kernel/mainline/README.md`](../../kernel/mainline/README.md) records the
+- [`kernel/MAINLINE.md`](kernel/MAINLINE.md) records the
   rejected Android-handoff/mainline attempt.
-- [`kernel/SOURCE_AUDIT.md`](../../kernel/SOURCE_AUDIT.md) records the dated
+- [`kernel/VENDOR_SOURCE_AUDIT.md`](kernel/VENDOR_SOURCE_AUDIT.md) records the dated
   vendor-4.9 source gap that motivated the source-complete ROCKNIX route.
 - [`CLEAN_ROOT.md`](CLEAN_ROOT.md)
-  and the v5 sections of [`kernel/rocknix/README.md`](../../kernel/rocknix/README.md)
+  and the v5 sections of [`kernel/ROCKNIX.md`](kernel/ROCKNIX.md)
   record the permanent-initramfs clean-root experiment, retained only as
   architecture evidence.
-- [`kernel/rocknix/README.md`](../../kernel/rocknix/README.md) is the long
+- [`kernel/ROCKNIX.md`](kernel/ROCKNIX.md) is the long
   chronological ROCKNIX source-kernel, clean-root and stock-root record. Its
   stock-root v6.22 result is the immediate physical predecessor of the current
   v6.23 repository candidate.
@@ -73,3 +71,11 @@ them was used by `build-and-deploy.sh`, `dev-build-and-deploy.sh`,
 `bird-usb.sh` or the host tests. The records above still name them; read them
 at commit `977a864` (the last commit that contained them), for example
 `git show 977a864:rebuild-library.command`.
+
+## Host work archive
+
+Useful files from retired sibling directories are in the private
+[host-work archive](https://github.com/danielbuva/birdOS-release-archive/releases/tag/host-work-20261008)
+(48 verified files). `ARCHIVE-INDEX.json` has the source base and checksums.
+`baseline-recovery.json` identifies how to recover the original SYSTEM from
+the pinned ROCKNIX 20260701 DDR4 image.

@@ -3,8 +3,8 @@
 **Status:** this is the historical, rejected source-kernel challenger. The active
 stock-root v6.23 candidate retains the exact ROCKNIX 20260701 Linux 7.0.11
 release kernel and DTB; future trimming starts only after userspace contracts
-stabilize. See [`ACTIVE_PATH.md`](../../ACTIVE_PATH.md) for the current boot
-path and [`docs/history/README.md`](../../docs/history/README.md) for context.
+stabilize. See [`ACTIVE_PATH.md`](../../../ACTIVE_PATH.md) for the current boot
+path and [`docs/history/README.md`](../README.md) for context.
 
 This was the first source-level kernel workstream. At that stage it did **not**
 replace the accepted vendor 4.9.170 boot image.
@@ -89,13 +89,13 @@ fixed board description, and verifies every artifact checksum. Passing it
 means the source baseline is internally coherent; it does not claim hardware
 compatibility until a rollback-safe card test passes.
 
-[`BUILD_AUDIT.md`](BUILD_AUDIT.md) records the passing two-build
+[`BUILD_AUDIT.md`](MAINLINE_BUILD_AUDIT.md) records the passing two-build
 reproducibility result, artifact identities, deliberate compatibility excess
 and the remaining pre-trim hardware gates.
-[`UBOOT_HANDOFF_AUDIT.md`](UBOOT_HANDOFF_AUDIT.md) records the padded FDT
+[`UBOOT_HANDOFF_AUDIT.md`](MAINLINE_UBOOT_HANDOFF.md) records the padded FDT
 capacity, Android-DTB copy path and simulated MMC/DRAM mutations required while
 the accepted vendor U-Boot remains in place.
-[`FIRST_BOOT_RESULT.md`](FIRST_BOOT_RESULT.md) records the rejected first boot,
+[`FIRST_BOOT_RESULT.md`](MAINLINE_FIRST_BOOT.md) records the rejected first boot,
 verified recovery and the staged red-LED boot-boundary derivative.
 
 ## DTB v1 result that led here

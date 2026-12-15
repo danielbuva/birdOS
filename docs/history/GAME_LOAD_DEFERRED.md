@@ -69,6 +69,6 @@ cold I/O and relocation work, not a fixed sleep that can simply be deleted.
    launcher return path.
 
 The then-installed fixed bridge source is retained at
-[`launcher/lr-fixed.sh`](../../launcher/lr-fixed.sh); its behavior-preserving
+`launcher/lr-fixed.sh`; its behavior-preserving
 measurement wrapper remains at
-[`launcher/lr-profiled.sh`](../../launcher/lr-profiled.sh).
+`launcher/lr-profiled.sh`.

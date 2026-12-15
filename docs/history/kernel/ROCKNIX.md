@@ -1,9 +1,9 @@
 # ROCKNIX integration record
 
 **Active path:** stock-root v6.23 is built by
-[`build-stock-root-compat.sh`](build-stock-root-compat.sh), deployed by
-[`firmware/mac-update-rocknix-stock-root-v6.sh`](../../firmware/mac-update-rocknix-stock-root-v6.sh),
-and defined end to end in [`ACTIVE_PATH.md`](../../ACTIVE_PATH.md). Immutable
+[`build-stock-root-compat.sh`](../../../kernel/rocknix/build-stock-root-compat.sh), deployed by
+[`firmware/mac-update-rocknix-stock-root-v6.sh`](../../../firmware/mac-update-rocknix-stock-root-v6.sh),
+and defined end to end in [`ACTIVE_PATH.md`](../../../ACTIVE_PATH.md). Immutable
 release `v6.23-20260814-201218`, built from clean source
 `5373c644b9c91ac21a17e145375747a8196a3337`, is the current broad physical
 acceptance result. Its canonical deploy-manifest digest is
@@ -122,7 +122,7 @@ The chronological source-kernel, clean-root and stock-root investigation below
 is preserved as evidence. It is not a menu of supported deployment paths. In
 particular, the source-kernel challenger and clean-root builders are historical;
 the old clean-root v5.4 kernel is historical and is no longer installed as an
-automatic boot fallback. See [`docs/history/README.md`](../../docs/history/README.md) for the
+automatic boot fallback. See [`docs/history/README.md`](../README.md) for the
 repository-wide history index.
 
 ## Historical source-kernel challenger: exact ROCKNIX chain
