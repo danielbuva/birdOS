@@ -1,14 +1,18 @@
 """Generate lab packs from the source staging tree before root compression."""
+import argparse
 import json
 import os
+import re
 from pathlib import Path
 import runpy
 import subprocess
 import sys
+import tempfile
 
 PROJECT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT / "kernel/rocknix/provision"))
 import components
+import selection
 import split
 
 
@@ -17,8 +21,6 @@ def build(root, output, release):
     writer = runpy.run_path(str(PROJECT / "configurator/build-packs.py"))["build_pack"]
     output.mkdir()
     records = {}
-    # The configurator sets all pack timestamps explicitly.
-    os.environ.pop("SOURCE_DATE_EPOCH", None)
     for pack in sorted(set(files.values())):
         paths = sorted(p for p, owner in files.items() if owner == pack)
         for path in paths:
@@ -38,25 +40,63 @@ def build(root, output, release):
 
 
 def select(source, dest, release, options):
-    selected, packs = components.resolve(options)
-    hashes = json.loads((source / "packs-manifest.json").read_text())["packs"]
-    if not set(packs) <= hashes.keys():
-        raise ValueError("selection needs providers outside the core and MPV set")
-    route = components.render(release, selected, {p: hashes[p]["sha256"] for p in packs})
-    dest.mkdir()
-    components.assemble(source, dest / "selection", release, selected)
-    (dest / "route.sh").write_text(route)
-    subprocess.run(["bash", "-n", dest / "route.sh"], check=True)
+    if dest.exists() or dest.is_symlink():
+        raise ValueError("use a new selection directory")
+    # Publish the whole selection, not an empty destination that blocks retry.
+    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+        stage = Path(tmp) / "result"
+        stage.mkdir()
+        plan, hashes = components.assemble(source, stage / "selection", release, options, with_hashes=True)
+        # Bind to the verified copies, not a second read of a replaceable manifest.
+        route = components.render(release, plan["options"], hashes)
+        (stage / "route.sh").write_text(route)
+        subprocess.run(["bash", "-n", stage / "route.sh"], check=True)
+        stage.rename(dest)
+
+
+def from_plan(argv):
+    parser = argparse.ArgumentParser(description="Check or compose one chooser plan in the private builder")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--check-selection", action="store_true")
+    mode.add_argument("--compose-selection", action="store_true")
+    parser.add_argument("plan", type=Path)
+    parser.add_argument("name", nargs="?")
+    args = parser.parse_args(argv)
+    plan = selection.read(args.plan)
+    languages = plan["languages"]
+    if args.check_selection:
+        if args.name is not None:
+            parser.error("check-selection needs only the plan")
+        _, packs = components.resolve(plan["options"])
+        print(json.dumps(dict(plan=plan, sha256=selection.digest(plan), packs=packs), sort_keys=True))
+        return
+    if os.environ.get("BIRD_LANGUAGES", languages) != languages:
+        parser.error("conflicting BIRD_LANGUAGES and saved selection")
+    if plan["profile"] == "packs":
+        if not args.name or not re.fullmatch("[a-z][a-z0-9-]{0,31}", args.name):
+            parser.error("supply a new selection name for the split profile")
+        command = ["select-packs", args.name, *plan["options"]]
+    else:
+        if args.name is not None:
+            parser.error("fixed profiles do not take a selection name")
+        import languages as recipe
+        recipe.selection(languages)
+        command = ["system-" + plan["profile"]]
+    # Consume a validated snapshot. No second read, shell interpolation, or
+    # user-supplied argument can replace the subcommand or choose a mount.
+    subprocess.run([PROJECT / "tools/system/build.sh", *command], check=True,
+                   env=dict(os.environ, BIRD_LANGUAGES=languages))
 
 
 if __name__ == "__main__":
     profile = Path("/work/console-packs")
     release = "v6.23-source"
-    if len(sys.argv) == 1:
+    if sys.argv[1:2] in (["--check-selection"], ["--compose-selection"]):
+        from_plan(sys.argv[1:])
+    elif len(sys.argv) == 1:
         build(Path.cwd(), profile / "packs", release)
         select(profile / "packs", profile / "lab", release, ["sys-gb", "music"])
     else:
-        import re
         if not re.fullmatch("[a-z][a-z0-9-]{0,31}", sys.argv[1]):
             raise ValueError("expected a new local selection name")
         select(profile / "packs", profile / sys.argv[1], release, sys.argv[2:])

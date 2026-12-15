@@ -12,7 +12,7 @@
   ],
   "options": [
     {"id": "wifi", "group": "hardware", "name": "Wi-Fi",
-     "desc": "RTL8821CS Wi-Fi. birdOS only brings the radio up while PortMaster is open, so it never costs boot time or idle battery.",
+     "desc": "Wireless networking for PortMaster downloads. Connection settings stay on the device.",
      "packs": ["wifi"], "status": "supported"},
     {"id": "bluetooth", "group": "hardware", "name": "Bluetooth",
      "desc": "Bluetooth controllers and headphones. birdOS has no pairing screen yet.",
@@ -79,13 +79,13 @@
      "desc": "Nintendo and Sega 8 and 16-bit only. No radios, no media.",
      "options": ["sys-gb", "sys-gbc", "sys-gba", "sys-fc", "sys-snes", "sys-md", "sys-gg", "rom-folders"]},
     {"id": "minimal", "name": "Minimal",
-     "desc": "Every classic console and handheld plus the music player.",
+     "desc": "Classic consoles and handhelds plus the music player.",
      "options": ["sys-gb", "sys-gbc", "sys-gba", "sys-fc", "sys-snes", "sys-md", "sys-gg", "sys-a2600", "sys-pce", "sys-msx", "sys-gw", "sys-pico", "music", "rom-folders"]},
     {"id": "standard", "name": "Standard",
      "desc": "All consoles, arcade, PSP and DS, media and PortMaster.",
      "options": ["@consoles", "@arcade", "psp", "nds", "music", "movies", "books", "wifi", "portmaster", "rom-folders", "bios-guide"]},
     {"id": "full", "name": "Full",
-     "desc": "Everything birdOS supports.",
+     "desc": "All selectable features, including untested options.",
      "options": ["@all"]}
   ]
 }

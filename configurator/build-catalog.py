@@ -52,7 +52,7 @@ BIOS = {
 UNTESTED = {"32X", "A5200", "A7800", "AMIGA", "C64", "COLECO", "CPC", "INTV", "LYNX", "MS", "NEOCD", "NEOGEO", "NGP", "PCECD", "POKEMINI", "PS", "SATURN", "SEGACD", "SG1000", "TIC80", "VB", "VECTREX", "WS", "ZXS"}
 # Honest per-system notes, shown instead of the generic core line.
 NOTES = {
-    "PS": "PCSX ReARMed with its ARM64 dynarec: the H700 runs nearly every PlayStation game at full speed. A real BIOS (scph1001.bin) is optional.",
+    "PS": "PCSX ReARMed with its ARM64 dynarec. A real BIOS (scph1001.bin) is optional.",
     "SATURN": "YabaSanshiro. Honest warning: the H700 is too slow for most Saturn games; some 2D games are playable, 3D ones mostly are not.",
     "NEOCD": "NeoCD. Needs the Neo Geo CD BIOS in bios/neocd/.",
     "AMIGA": "PUAE 2021. Most games need a Kickstart ROM (kick34005.A500).",
@@ -276,6 +276,29 @@ def pack_catalog(model: dict, sizes: dict) -> dict:
     return packs
 
 
+def source_choices(model: dict) -> dict:
+    """The lab profiles are separate from the release pack inventory."""
+    # Only the Pages generator needs the source recipe. Some pack builders
+    # mount just this module, not the rest of tools/system.
+    import runpy
+    language = runpy.run_path(str(ROOT / "tools/system/languages.py"))
+    resources = {}
+    for tag, (reader, psp) in sorted(language["CATALOGS"].items()):
+        resources[tag] = {
+            "reader": "saved" if reader in language["HIDDEN_READER"] else "menu" if reader else "",
+            "psp": bool(psp),
+        }
+    # Only the routes supported by provision/components.py. The host tests
+    # check the complete set against the actual route emitter.
+    options = sorted(o["id"] for o in model["options"] if o["status"] == "supported"
+                     and (o.get("core") or o["packs"] == ["mpv"]))
+    for option in model["options"]:
+        if option["id"] in options and not set(option["requires"]).issubset(options):
+            raise SystemExit(f"unsupported source dependency for {option['id']}")
+    return {"schema": "bird-selection-v1", "profiles": ["packs", "native", "full", "multilib"],
+            "options": options, "languages": resources}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--measure", type=pathlib.Path, help="SYSTEM output-inventory.tsv to measure pack sizes from")
@@ -300,6 +323,7 @@ def main() -> int:
         "options": model["options"],
         "packs": pack_catalog(model, sizes),
         "presets": model["presets"],
+        "source": source_choices(model),
     }
     text = json.dumps(catalog, indent=1, sort_keys=False) + "\n"
     if args.check:

@@ -15,12 +15,15 @@ if not CATALOG.is_file():
     CATALOG = HERE.parent.parent.parent / "site/catalog.json"
 
 
-def resolve(options):
-    catalog = json.loads(CATALOG.read_text())
-    if catalog["schema"] != 1:
+def resolve(options, *, catalog=None):
+    if catalog is None:
+        catalog = json.loads(CATALOG.read_text())
+    if type(catalog["schema"]) is not int or catalog["schema"] != 1:
         raise ValueError("unknown catalog schema")
     known = {o["id"]: o for o in catalog["options"]}
     pending = list(options)
+    if not all(isinstance(name, str) for name in pending):
+        raise ValueError("invalid option ID")
     selected = set()
     packs = set()
     while pending:
@@ -42,11 +45,12 @@ def resolve(options):
 
 def routes(options, hashes):
     """Emit only constant arguments from the fixed catalog, never user filenames."""
-    selected, packs = resolve(options)
+    catalog = json.loads(CATALOG.read_bytes())
+    selected, packs = resolve(options, catalog=catalog)
     if selected != options or set(packs) != set(hashes):
         raise ValueError("noncanonical selection")
     rows = []
-    for option in json.loads(CATALOG.read_bytes())["options"]:
+    for option in catalog["options"]:
         name = option["id"]
         if name not in selected:
             continue
@@ -74,10 +78,11 @@ def render(release, options, hashes):
     return template.replace("@RELEASE@", release).replace("# @ROUTES@", routes(options, hashes))
 
 
-def assemble(source, output, release, options):
+def assemble(source, output, release, options, *, with_hashes=False):
     """Build a new immutable selection from a trusted local builder manifest."""
     manifest = json.loads((source/"packs-manifest.json").read_bytes())
-    if manifest["schema"] != 1 or manifest["release"] != release:
+    if (type(manifest["schema"]) is not int or manifest["schema"] != 1
+            or manifest["release"] != release or not isinstance(manifest["packs"], dict)):
         raise ValueError("pack build does not match release")
     selected, packs = resolve(options)
     missing = set(packs) - manifest["packs"].keys()
@@ -88,13 +93,14 @@ def assemble(source, output, release, options):
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         tree = Path(tmp)/"selection"
         (tree/"packs").mkdir(parents=True)
-        owners = {}
+        owners, hashes = {}, {}
         for name in packs:
             entry = manifest["packs"][name]
             filename = name+".birdpack"
             file = source/filename
             if (entry["file"] != filename or file.is_symlink() or not file.is_file()
-                    or file.stat().st_size != entry["bytes"]):
+                    or type(entry["files"]) is not int or entry["files"] < 1
+                    or type(entry["bytes"]) is not int or file.stat().st_size != entry["bytes"]):
                 raise ValueError(f"missing or truncated {name}")
             target = tree/"packs"/filename
             shutil.copyfile(file, target)
@@ -102,23 +108,28 @@ def assemble(source, output, release, options):
             with target.open("rb") as f:
                 for block in iter(lambda: f.read(1 << 20), b""):
                     h.update(block)
-            if h.hexdigest() != entry["sha256"]:
+            hashes[name] = h.hexdigest()
+            if hashes[name] != entry["sha256"]:
                 raise ValueError(f"damaged pack {name}")
             rows = subprocess.check_output(["unsquashfs", "-cat", target, "pack.tsv"],
                                            text=True).splitlines()
             if (rows[:3] != ["birdpack\t1", "id\t"+name, "release\t"+release]
                     or len(rows) != 3 + entry["files"]):
                 raise ValueError("incompatible pack header")
+            seen = set()
             for row in rows[3:]:
                 path, size, digest = row.split("\t")
-                if path.startswith("/") or set(path.split("/")) & {"", ".", ".."}:
-                    raise ValueError("invalid component path")
+                valid = bool(digest) if size == "link" else (
+                    re.fullmatch(r"0|[1-9][0-9]*", size) and re.fullmatch("[0-9a-f]{64}", digest))
+                if path in seen or set(path.split("/")) & {"", ".", ".."} or not valid:
+                    raise ValueError("invalid component inventory")
+                seen.add(path)
                 if owners.setdefault(path, (size, digest)) != (size, digest):
                     raise ValueError(f"conflicting providers for {path}")
         plan = dict(schema=1, release=release, options=selected, packs=packs)
         (tree/"components.json").write_text(json.dumps(plan, sort_keys=True)+"\n")
         tree.rename(output)
-        return plan
+        return (plan, hashes) if with_hashes else plan
 
 
 if __name__ == "__main__":
@@ -127,5 +138,11 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("release")
     parser.add_argument("options", nargs="*")
+    parser.add_argument("--selection", type=Path, help="saved bird-selection-v1 split plan")
     args = parser.parse_args()
+    if args.selection is not None:
+        import selection
+        if args.options:
+            parser.error("choose options or a selection, not both")
+        args.options = selection.split_options(selection.read(args.selection))
     print(json.dumps(assemble(args.source, args.output, args.release, args.options)))

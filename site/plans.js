@@ -1,0 +1,91 @@
+// A plan describes choices, never authorization to install or proof of a card's contents.
+var birdPlans = (function () {
+  "use strict";
+
+  function requirePlan(ok, message) {
+    if (!ok) throw new Error(message);
+  }
+
+  function parse(text) {
+    var plan;
+    try { plan = JSON.parse(text); }
+    catch (e) { throw new Error("Expected a JSON settings file"); }
+    requirePlan(plan && typeof plan === "object" && !Array.isArray(plan), "Expected a settings object");
+    // Both formats are flat with string arrays. Count separators outside
+    // string literals: JSON.parse alone would silently keep the last key.
+    var keys = text.replace(/"(?:[^"\\]|\\.)*"/g, "").split(":").length - 1;
+    requirePlan(keys === Object.keys(plan).length, "Duplicate or nested settings");
+    return plan;
+  }
+
+  function choices(ids, allowed, ordered) {
+    return Array.isArray(ids) && ids.length === new Set(ids).size &&
+      ids.every(function (id, i) {
+        return allowed.includes(id) && (!ordered || !i || ids[i - 1] < id);
+      });
+  }
+
+  function checkDependencies(ids, catalog) {
+    catalog.options.forEach(function (o) {
+      if (ids.includes(o.id)) requirePlan(o.requires.every(function (id) { return ids.includes(id); }),
+        o.name + " is missing a required option");
+    });
+  }
+
+  function source(plan, catalog) {
+    var schema = catalog.source;
+    requirePlan(schema && schema.schema === "bird-selection-v1" && plan.schema === schema.schema &&
+      Object.keys(plan).length === 4 && schema.profiles.includes(plan.profile), "Unknown source build plan");
+    requirePlan(choices(plan.options, schema.options, true), "Expected distinct supported packs in sorted order");
+    checkDependencies(plan.options, catalog);
+    if (plan.profile === "packs") {
+      requirePlan(plan.languages === "all", "The pack build has no selectable language resources");
+    } else {
+      requirePlan(!plan.options.length, "This build has a fixed set of apps");
+      if (plan.languages !== "all") {
+        var tags = typeof plan.languages === "string" ? plan.languages.split(",") : [];
+        requirePlan(tags.includes("en") && choices(tags, Object.keys(schema.languages), true),
+          "Expected distinct supported languages in sorted order, including English");
+      }
+    }
+    return plan;
+  }
+
+  function validRelease(id) {
+    return typeof id === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(id);
+  }
+
+  function card(plan, catalog) {
+    var fields = ["schema", "release", "preset", "add", "remove", "options", "packs",
+      "dtb", "background", "backgroundColor", "menu"];
+    requirePlan(plan.schema === 1 && Object.keys(plan).every(function (k) { return fields.includes(k); }) &&
+      (plan.release === null || validRelease(plan.release)) &&
+      catalog.presets.some(function (p) { return p.id === plan.preset; }), "Unknown bird-config.json format or preset");
+    var allowed = catalog.options.filter(function (o) {
+      return o.status === "supported" || o.status === "untested";
+    }).map(function (o) { return o.id; });
+    requirePlan(choices(plan.options, allowed) &&
+      (plan.add === undefined || choices(plan.add, allowed)) &&
+      (plan.remove === undefined || choices(plan.remove, allowed)), "Unknown, duplicate or unavailable option");
+    checkDependencies(plan.options, catalog);
+    var packs = new Set(), dtb = "hdmi-off";
+    catalog.options.forEach(function (o) {
+      if (!plan.options.includes(o.id)) return;
+      o.packs.forEach(function (p) { packs.add(p); });
+      if (o.dtb) dtb = o.dtb;
+    });
+    requirePlan(choices(plan.packs, Array.from(packs)) && plan.packs.length === packs.size,
+      "Pack list does not match the selected options");
+    requirePlan(plan.dtb === undefined || plan.dtb === dtb, "HDMI setting does not match the selection");
+    requirePlan(plan.background === undefined || ["default", "bird-theme"].includes(plan.background),
+      "Unknown background");
+    if (plan.backgroundColor !== undefined)
+      requirePlan(plan.background === "bird-theme" && typeof plan.backgroundColor === "string" &&
+        /^(none|#[a-fA-F0-9]{6})$/.test(plan.backgroundColor), "Invalid background color");
+    requirePlan(plan.menu === undefined ||
+      (typeof plan.menu === "string" && /^[a-z0-9][a-z0-9-]{0,95}$/.test(plan.menu)), "Invalid menu");
+    return plan;
+  }
+
+  return { parse: parse, source: source, card: card, validRelease: validRelease };
+})();

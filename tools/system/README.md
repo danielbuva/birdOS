@@ -709,6 +709,25 @@ of Gambatte through the cores overlay, denial of unselected Watch even
 with shared MPV and successful MPV playback to null outputs. Keep the
 reference split digest and signing policy separate.
 
+Use a saved [source selection](../../docs/COMPONENTS.md) instead of
+retyping provider IDs. The first command is read-only and needs no Docker
+volume. Only invoke the second or third with the matching prerequisites
+above. Split selections reuse the existing `system-packs` output; a fixed
+profile invokes the existing native, full or multilib image recipe.
+
+```sh
+tools/system/build.sh check-selection bird-selection.json
+tools/system/build.sh compose-selection split.json travel
+tools/system/build.sh compose-selection fixed.json
+```
+
+Pick a fresh name for a split selection. A fixed profile takes no name;
+its recipe owns the output path. A conflicting `BIRD_LANGUAGES` stops
+before composition. The request only selects packaged UI resources, not
+an application preference. It cannot change game language, fonts, input,
+subtitles, book resources or writable profiles. Keep the recipe and its
+catalog revision with the build; a plan alone does not pin its inputs.
+
 ### Source update and reader repair
 
 After system-full, system-packs, firmware and early, run

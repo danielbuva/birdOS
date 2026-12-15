@@ -588,7 +588,7 @@
    "id": "sys-ps",
    "group": "consoles",
    "name": "PlayStation",
-   "desc": "PCSX ReARMed with its ARM64 dynarec: the H700 runs nearly every PlayStation game at full speed. A real BIOS (scph1001.bin) is optional.",
+   "desc": "PCSX ReARMed with its ARM64 dynarec. A real BIOS (scph1001.bin) is optional.",
    "packs": [
     "core-pcsx-rearmed"
    ],
@@ -730,7 +730,7 @@
    "id": "wifi",
    "group": "hardware",
    "name": "Wi-Fi",
-   "desc": "RTL8821CS Wi-Fi. birdOS only brings the radio up while PortMaster is open, so it never costs boot time or idle battery.",
+   "desc": "Wireless networking for PortMaster downloads. Connection settings stay on the device.",
    "packs": [
     "wifi"
    ],
@@ -1135,7 +1135,7 @@
   {
    "id": "minimal",
    "name": "Minimal",
-   "desc": "Every classic console and handheld plus the music player.",
+   "desc": "Classic consoles and handhelds plus the music player.",
    "options": [
     "sys-a2600",
     "sys-fc",
@@ -1214,7 +1214,7 @@
   {
    "id": "full",
    "name": "Full",
-   "desc": "Everything birdOS supports.",
+   "desc": "All selectable features, including untested options.",
    "options": [
     "sys-32x",
     "sys-a2600",
@@ -1279,5 +1279,251 @@
     "bios-guide"
    ]
   }
- ]
+ ],
+ "source": {
+  "schema": "bird-selection-v1",
+  "profiles": [
+   "packs",
+   "native",
+   "full",
+   "multilib"
+  ],
+  "options": [
+   "movies",
+   "music",
+   "sys-a2600",
+   "sys-atomiswave",
+   "sys-cps1",
+   "sys-cps2",
+   "sys-cps3",
+   "sys-dos",
+   "sys-dreamcast",
+   "sys-fbneo",
+   "sys-fc",
+   "sys-gb",
+   "sys-gba",
+   "sys-gbc",
+   "sys-gg",
+   "sys-gw",
+   "sys-hbmame",
+   "sys-mame",
+   "sys-md",
+   "sys-msx",
+   "sys-n64",
+   "sys-naomi",
+   "sys-pce",
+   "sys-pico",
+   "sys-snes"
+  ],
+  "languages": {
+   "ar": {
+    "reader": "menu",
+    "psp": true
+   },
+   "az": {
+    "reader": "",
+    "psp": true
+   },
+   "be": {
+    "reader": "saved",
+    "psp": true
+   },
+   "bg": {
+    "reader": "menu",
+    "psp": true
+   },
+   "ca": {
+    "reader": "menu",
+    "psp": true
+   },
+   "cs": {
+    "reader": "menu",
+    "psp": true
+   },
+   "da": {
+    "reader": "saved",
+    "psp": true
+   },
+   "de": {
+    "reader": "menu",
+    "psp": true
+   },
+   "duri": {
+    "reader": "",
+    "psp": true
+   },
+   "el": {
+    "reader": "menu",
+    "psp": true
+   },
+   "en": {
+    "reader": "menu",
+    "psp": true
+   },
+   "en-GB": {
+    "reader": "menu",
+    "psp": true
+   },
+   "eo": {
+    "reader": "menu",
+    "psp": false
+   },
+   "es": {
+    "reader": "menu",
+    "psp": true
+   },
+   "eu": {
+    "reader": "menu",
+    "psp": false
+   },
+   "fa": {
+    "reader": "menu",
+    "psp": true
+   },
+   "fi": {
+    "reader": "menu",
+    "psp": true
+   },
+   "fr": {
+    "reader": "menu",
+    "psp": true
+   },
+   "gl": {
+    "reader": "menu",
+    "psp": true
+   },
+   "he": {
+    "reader": "menu",
+    "psp": true
+   },
+   "hi": {
+    "reader": "menu",
+    "psp": false
+   },
+   "hr": {
+    "reader": "menu",
+    "psp": true
+   },
+   "hu": {
+    "reader": "menu",
+    "psp": true
+   },
+   "id": {
+    "reader": "saved",
+    "psp": true
+   },
+   "it": {
+    "reader": "menu",
+    "psp": true
+   },
+   "ja": {
+    "reader": "menu",
+    "psp": true
+   },
+   "jv": {
+    "reader": "",
+    "psp": true
+   },
+   "ka": {
+    "reader": "menu",
+    "psp": false
+   },
+   "ko": {
+    "reader": "menu",
+    "psp": true
+   },
+   "ku": {
+    "reader": "",
+    "psp": true
+   },
+   "lo": {
+    "reader": "",
+    "psp": true
+   },
+   "lt": {
+    "reader": "menu",
+    "psp": true
+   },
+   "lv": {
+    "reader": "menu",
+    "psp": false
+   },
+   "ms": {
+    "reader": "saved",
+    "psp": true
+   },
+   "nb": {
+    "reader": "menu",
+    "psp": true
+   },
+   "nl": {
+    "reader": "menu",
+    "psp": true
+   },
+   "pl": {
+    "reader": "menu",
+    "psp": true
+   },
+   "pt-BR": {
+    "reader": "menu",
+    "psp": true
+   },
+   "pt-PT": {
+    "reader": "menu",
+    "psp": true
+   },
+   "ro": {
+    "reader": "menu",
+    "psp": true
+   },
+   "ro-MD": {
+    "reader": "menu",
+    "psp": true
+   },
+   "ru": {
+    "reader": "menu",
+    "psp": true
+   },
+   "sk": {
+    "reader": "menu",
+    "psp": false
+   },
+   "sr": {
+    "reader": "menu",
+    "psp": false
+   },
+   "sv": {
+    "reader": "menu",
+    "psp": true
+   },
+   "th": {
+    "reader": "",
+    "psp": true
+   },
+   "tl": {
+    "reader": "",
+    "psp": true
+   },
+   "tr": {
+    "reader": "menu",
+    "psp": true
+   },
+   "uk": {
+    "reader": "menu",
+    "psp": true
+   },
+   "vi": {
+    "reader": "menu",
+    "psp": true
+   },
+   "zh-Hans": {
+    "reader": "menu",
+    "psp": true
+   },
+   "zh-Hant": {
+    "reader": "menu",
+    "psp": true
+   }
+  }
+ }
 }

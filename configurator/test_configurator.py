@@ -26,6 +26,62 @@ class Catalog(unittest.TestCase):
         r = subprocess.run([sys.executable, str(HERE / "build-catalog.py"), "--check"])
         self.assertEqual(r.returncode, 0)
 
+    def test_source_choices_match_provider_routes_and_resources(self):
+        import runpy
+        source = bc.source_choices(self.model)
+        provider = runpy.run_path(str(ROOT / "kernel/rocknix/provision/components.py"))
+        supported = []
+        for oid in self.by_id:
+            try:
+                options, packs = provider["resolve"]([oid])
+                provider["routes"](options, {p: "a" * 64 for p in packs})
+            except ValueError:
+                continue
+            supported.append(oid)
+        self.assertEqual(source["options"], sorted(supported))
+        self.assertTrue({"music", "movies", "sys-gb"} <= set(supported))
+        languages = runpy.run_path(str(ROOT / "tools/system/languages.py"))
+        self.assertEqual(source["languages"].keys(), languages["CATALOGS"].keys())
+        for tag, entry in source["languages"].items():
+            reader, psp = languages["CATALOGS"][tag]
+            self.assertEqual(entry["reader"], "saved" if reader in languages["HIDDEN_READER"]
+                             else "menu" if reader else "")
+            self.assertEqual(entry["psp"], bool(psp))
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js needed for the plan parser tests")
+    def test_page_and_source_builder_share_selection_vectors(self):
+        script = (ROOT / "site/plans.js").read_text()
+        scenario = r"""
+const assert = require('node:assert/strict');
+const catalog = require('./site/catalog.json');
+const vectors = require('./configurator/selection-vectors.json');
+const parse = raw => birdPlans.source(birdPlans.parse(raw), catalog);
+for (const {name, valid, plan} of vectors) {
+  const input = JSON.stringify(plan);
+  if (valid) assert.deepEqual(parse(input), plan, name);
+  else assert.throws(() => parse(input), name);
+}
+const shared = vectors.find(v => v.name === "shared").plan;
+const dup = JSON.stringify(shared).replace('{','{"profile":"native",');
+assert.throws(() => parse(dup), /Duplicate/);
+assert.throws(() => parse(dup.replace('"profile"', '"profi\\u006ce"')), /Duplicate/);
+for (const tag of Object.keys(catalog.source.languages)) {
+  const langs = Array.from(new Set([tag, 'en'])).sort().join(',');
+  const plan = {schema:shared.schema, profile:'native', options:[], languages:langs};
+  assert.deepEqual(parse(JSON.stringify(plan)), plan);
+}
+const card = {schema:1, release:null, preset:'minimal', options:['wifi','portmaster'],
+  packs:['portmaster-runtime','python','wifi']};
+assert.deepEqual(birdPlans.card(card,catalog), card);
+for (const diff of [
+  {options:['portmaster']}, {options:['wifi','wifi']}, {options:['constructor']},
+  {options:['homebrew']}, {packs:['wifi']}, {packs:[...card.packs,'other']},
+  {dtb:'hdmi-on'}, {schema:2}, {release:'v1/2'}, {menu:'../menu'},
+  {preset:'unknown'}, {backgroundColor:'#111111'}, {other:1}
+]) assert.throws(() => birdPlans.card({...card,...diff},catalog));
+"""
+        subprocess.run(["node", "-"], cwd=ROOT, input=script + scenario, text=True, check=True)
+
     def test_portmaster_pack_cannot_fall_back_to_system_zip(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = pathlib.Path(tmp) / "out"
