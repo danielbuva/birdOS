@@ -794,6 +794,39 @@ compiled bytes and 45 PSP INIs. For `be,en,es,he,tl,vi`, four PO bodies
 saved Vietnamese alias shares the compiled body. English kept no external
 reader catalog and one INI. These are uncompressed host catalog sizes,
 not a target VM, entire image, boot or application test.
+
+To replay with **AArch64 user-mode emulation**, supply a trusted matching
+glibc sysroot on an isolated Linux host with `aarch64-linux-gnu-gcc`, its
+binutils, host GCC and `qemu-aarch64`. For example:
+
+```sh
+python3 -B kernel/rocknix/tests/test-selection.py --language-inputs "$BIRD_SOURCE_DIR" --aarch64 /usr/aarch64-linux-gnu
+```
+
+The fixture compiles the pinned reader LuaJIT for Cortex-A53, runs the
+catalog generator in two processes, places the actual VM and translations
+in the test SquashFS, then rechecks every extracted reader file before
+running gettext. With GCC 14 and QEMU 10 the three locale fingerprints
+matched the host. The readback loaded 53, five and zero reader IDs
+respectively. KOReader's pinned menu names both `vi` and `vi_VN`; its
+translation archive contains only `vi`, so the saved-language alias
+must resolve to the same body. Belarusian is retained but hidden.
+PPSSPP's `assets/langregion.ini` identifies `tg_PH` as Tagalog; the reader
+has no corresponding PO. After each catalog, both the missing choice
+and explicit English cleared the old text and plural rule. This exercises
+the reader language path only, not the full frontend or H700 hardware.
+
+For an independent replay with project libraries, use a fresh directory
+containing `lib -> usr/lib` and only the corresponding `usr/lib` files
+from a trusted local SYSTEM: `ld-linux-aarch64.so.1`, `libm.so.6`,
+`libc.so.6`, and (for a normal GCC 14 build) `libgcc_s.so.1`. The test
+checks the AArch64 ELF mappings, invokes that loader with its cache
+disabled and requires its exact dependency paths before running scripts.
+The minimal base without libgcc correctly refused the normal VM. For
+that **test only**, setting `TARGET_LDFLAGS=-static-libgcc` linked the
+compiler support into the VM and reproduced the same three fingerprints.
+This does not add a reader or make that base a complete native image.
+
 The multilingual full image took 319594496 bytes with PO catalogs and
 316018688 with 52 prepared catalogs. With PO, selecting English, Spanish
 and French reduced full to 311681024. In multilib, the same selection

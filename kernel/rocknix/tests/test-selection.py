@@ -99,6 +99,13 @@ class Contract(unittest.TestCase):
                 if other != plan:
                     self.assertRaises(ValueError, lab.match_selection, other, target)
 
+    def test_language_replay_rejects_wrong_vm_before_build(self):
+        from selection_fixture import check_pinned_languages
+        with tempfile.TemporaryDirectory() as work, patch.object(subprocess, "run") as run:
+            fixture.put(Path(work), "providers/reader-luajit.tar", b"not the pinned reader VM")
+            self.assertRaisesRegex(ValueError, "incorrect pinned source", check_pinned_languages, Path(work))
+            run.assert_not_called()
+
     def test_language_cross_product(self):
         for profile, tag in itertools.product(("native", "full", "multilib"), languages.CATALOGS):
             tags = ",".join(sorted({"en", tag}))
@@ -217,6 +224,40 @@ class NativeReadback(unittest.TestCase):
                     file.unlink()
                 else:
                     file.write_bytes(previous)
+
+    def test_reader_replay_checks_guest_loader_and_abi(self):
+        from selection_fixture import reader_command
+        lib = self.root / "lib"
+        lib.mkdir()
+        vm = self.root / "vm"
+        shared_object(vm)
+        loader = "ld-linux-aarch64.so.1"
+        names = ["/lib/" + loader, "libm.so.6", "libc.so.6"]
+        for name in names:
+            shutil.copyfile(vm, lib / Path(name).name)
+        listed = "".join(f"{name} => {lib / Path(name).name} (0x0001)\n" for name in names)
+        args = (["qemu-aarch64"], self.root, self.root, vm)
+        with patch.object(subprocess, "check_output", return_value=listed) as resolve:
+            self.assertEqual(reader_command(*args)[-5:],
+                             [lib / loader, "--inhibit-cache", "--library-path", lib, vm])
+            resolve.return_value = listed.replace(str(lib / "libm.so.6"), "/other/libm.so.6")
+            self.assertRaisesRegex(ValueError, "outside expected", reader_command, *args)
+            shared_object(lib / loader, "arm-linux-gnueabihf")
+            self.assertRaisesRegex(ValueError, "AArch64", reader_command, *args)
+            self.assertEqual(resolve.call_count, 2)
+
+    def test_reader_replay_refuses_changed_payload_before_execution(self):
+        from selection_fixture import reader_runtime
+        plan = choice(profile="native", tags="en,es")
+        tree = native_stage(self.root, plan)
+        native_image(tree, self.image, plan)
+        ko = tree/"usr/lib/koreader"
+        (ko/"l10n/es/koreader.lj").write_bytes(b"changed after packing")
+        with patch.object(subprocess, "run", wraps=subprocess.run) as run:
+            self.assertRaisesRegex(ValueError, "differs from the verified local build",
+                                   reader_runtime, self.root, ko/"luajit", [], self.root)
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0][0], "unsquashfs")
 
     def test_all_retains_hidden_catalogs(self):
         import admission
@@ -434,8 +475,13 @@ class Transition(fixture.UpdateFixture):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 3 and sys.argv[1] == "--language-inputs":
+    if sys.argv[1:2] == ["--language-inputs"]:
+        import argparse
         from selection_fixture import check_pinned_languages
-        check_pinned_languages(Path(sys.argv[2]))
+        parser = argparse.ArgumentParser(description="Offline pinned UI replay")
+        parser.add_argument("--language-inputs", type=Path, required=True)
+        parser.add_argument("--aarch64", type=Path, metavar="SYSROOT")
+        args = parser.parse_args()
+        check_pinned_languages(args.language_inputs, sysroot=args.aarch64)
     else:
         unittest.main()

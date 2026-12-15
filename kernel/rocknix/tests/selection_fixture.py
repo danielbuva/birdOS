@@ -146,7 +146,85 @@ def native_image(tree, folder, plan):
                     "-quiet", "-comp", "lz4", "-processors", "1"], check=True)
 
 
-def check_pinned_languages(directory):
+def reader_command(machine, prefix, sysroot, binary):
+    """Use only the requested glibc runtime, even if the host has ARM libraries."""
+    import runpy
+    import subprocess
+    lib = (sysroot / "lib").resolve(strict=True)
+    if not lib.is_relative_to(sysroot) or any(c in str(lib) for c in ":;$"):
+        raise ValueError("expected an isolated guest library directory")
+    loader = lib / "ld-linux-aarch64.so.1"
+    names = {"/lib/" + loader.name, "libm.so.6", "libc.so.6"}
+    if (lib / "libgcc_s.so.1").exists():
+        names.add("libgcc_s.so.1")
+    layout = Path(__file__).resolve().parents[3] / "tools/a53/layout.py"
+    load_pages = runpy.run_path(str(layout))["load_pages"]
+    for path in [binary, *(lib / Path(name).name for name in names)]:
+        pages = load_pages(u.regular(path).read_bytes())
+        if pages["bits"] != 64 or not pages["executable_pages"]:
+            raise ValueError("expected AArch64 reader runtime")
+    # -L alone permits host fallback. Check the exact guest loader's
+    # resolution before passing the freshly compiled VM a script.
+    command = [*machine, "-L", prefix, loader, "--inhibit-cache", "--library-path", lib]
+    listed = subprocess.check_output([*command, "--list", binary], text=True, env={"LANG": "C", "LC_ALL": "C"})
+    actual = {line.strip().split(" (0x")[0] for line in listed.splitlines()} - {"linux-vdso.so.1"}
+    expected = {f"{name} => {lib / Path(name).name}" for name in names}
+    gcc = f"libgcc_s.so.1 => {lib}/libgcc_s.so.1"
+    if actual != expected and actual != expected - {gcc}:
+        raise ValueError("reader dependency resolved outside expected guest libraries")
+    return [*command, binary]
+
+
+def reader_runtime(guest, binary, machine, sysroot):
+    """Execute only our freshly built, verified VM and measured catalogs."""
+    import subprocess
+    import admission
+    stage = guest / "tree"
+    image = guest / "console-native/SYSTEM"
+    subprocess.run(["unsquashfs", "-quiet", "-no-progress", "-no-xattrs", "-strict-errors", "-processors", "1",
+                    "-d", stage, image, admission.KO], check=True)
+    ko = stage / admission.KO
+    trusted = guest / "stage" / admission.KO
+    if u.inventory(ko) != u.inventory(trusted) or u.record(ko/"luajit") != u.record(binary):
+        raise ValueError("reader payload differs from the verified local build")
+    # QEMU's prefix supplies the absolute immutable catalog paths used by
+    # the real patched gettext implementation, not a host installation.
+    check = guest / "verify.lua"
+    check.write_text('''assert(jit.arch == "arm64")
+package.path = "frontend/?.lua"
+package.preload.logger = function() return {dbg=function()end} end
+local g = require("gettext")
+local function english()
+    assert(g.current_lang=="C" and rawget(g,"getPlural")==nil)
+    assert(not next(g.translation) and not next(g.context))
+    assert(g.ngettext("card","cards",1)=="card" and g.ngettext("card","cards",2)=="cards")
+end
+for _, id in ipairs(arg) do
+    assert(g.changeLang(id)~=false and g.current_lang==id, id)
+    assert(type(rawget(g,"getPlural"))=="function")
+    -- Tagalog is PSP-only in this pin. A missing ID must clear the
+    -- preceding language's plural rule, including after an alias.
+    assert(g.changeLang("tl")==false)
+    english()
+    assert(g.changeLang(id)~=false)
+    g.changeLang("en_US")
+    english()
+end
+if #arg==0 then
+    for _, id in ipairs({"be", "es", "he", "vi", "vi_VN"}) do
+        assert(g.changeLang(id)==false)
+        english()
+    end
+end
+print("ARM64 readback:", #arg, "catalog IDs, missing and English fallback OK")
+''')
+    actual = sorted(p.parent.name for p in (ko/"l10n").glob("*/koreader.lj"))
+    command = reader_command(machine, stage, sysroot, ko/"luajit")
+    subprocess.run([*command, check, *actual],
+                   cwd=ko, env={"LANG": "C", "LC_ALL": "C"}, check=True)
+
+
+def check_pinned_languages(directory, *, sysroot=None):
     """Opt-in, offline host replay. No image comes from the optional archives."""
     import hashlib
     import io
@@ -156,6 +234,7 @@ def check_pinned_languages(directory):
     import languages
     import selection
     here = Path(__file__).resolve().parents[3] / "tools/system"
+    region = None
     locked = {}
     for name in ("reader.sources", "providers.sources"):
         for line in (here / name).read_text().splitlines():
@@ -176,7 +255,22 @@ def check_pinned_languages(directory):
         with archive("reader-luajit.tar") as tar:
             tar.extractall(vm, filter="data")
         build, = vm.iterdir()
-        subprocess.run(["make", "-j2", "BUILDMODE=static"], cwd=build, stdout=subprocess.DEVNULL, check=True)
+        make = ["make", "-j2", "BUILDMODE=static"]
+        machine = []
+        if sysroot is not None:
+            sysroot = sysroot.resolve(strict=True)
+            # QEMU user mode can fall through to absolute host paths
+            # when a prefixed file is absent. Never load a host catalog.
+            import os
+            if os.path.lexists("/usr/lib/koreader/l10n"):
+                raise ValueError("use an isolated host without installed KOReader catalogs")
+            qemu = shutil.which("qemu-aarch64")
+            if not qemu or not (sysroot / "lib/ld-linux-aarch64.so.1").is_file():
+                raise ValueError("need qemu-aarch64 and the trusted AArch64 libc sysroot")
+            machine = [str(Path(qemu).resolve()), "-cpu", "cortex-a53"]
+            make.extend(["HOST_CC=gcc", "CROSS=aarch64-linux-gnu-", "TARGET_SYS=Linux", "TARGET_FLAGS=-mcpu=cortex-a53"])
+        subprocess.run(make, cwd=build, stdout=subprocess.DEVNULL, check=True)
+        binary = build / "src/luajit"
         for name in ("ko.tgz", "koreader-translations.tgz", "ppsspp.tgz"):
             with archive(name) as tar:
                 for item in tar:
@@ -187,11 +281,16 @@ def check_pinned_languages(directory):
                         target = "lib/koreader/" + path
                     elif name == "koreader-translations.tgz" and path.count("/") == 1 and path.endswith("/koreader.po"):
                         target = "lib/koreader/l10n/" + path
+                    elif name == "ppsspp.tgz" and path == "assets/langregion.ini":
+                        region = tar.extractfile(item).read().decode("utf-8-sig").splitlines()
+                        continue
                     elif name == "ppsspp.tgz" and path.startswith("assets/lang/") and path.endswith(".ini"):
                         target = "config/ppsspp/" + path
                     else:
                         continue
                     fixture.put(root / "usr", target, tar.extractfile(item).read())
+        if not region or 'tg_PH = "Tagalog"' not in region:
+            raise ValueError("review the pinned Tagalog resource ID")
         languages.check_repertoire(root / "usr")
         # Match reader.patch before catalog preparation (the main recipe
         # patches gettext in the independent reader build).
@@ -202,10 +301,15 @@ def check_pinned_languages(directory):
             raise ValueError("review pinned reader fallback")
         gettext.write_text(text.replace(marker, marker.replace("}\n", "}\n    GetText.getPlural = nil\n")))
 
+        if machine:
+            shutil.copy2(binary, root / "usr/lib/koreader/luajit")
+            print(f"AArch64 VM SHA-256: {u.record(binary)[1]}", flush=True)
+
         def compiler(ko, catalogs):
             if catalogs:
                 # The pinned pure-Lua gettext parser; no GUI or device logger.
-                command = [build / "src/luajit", "-e", "package.preload.logger=function() return {dbg=function()end} end",
+                prefix = reader_command(machine, sysroot, sysroot, binary) if machine else [binary]
+                command = [*prefix, "-e", "package.preload.logger=function() return {dbg=function()end} end",
                            here / "reader-catalogs.lua", *(p.parent.name for p in catalogs)]
 
                 def run():
@@ -224,4 +328,6 @@ def check_pinned_languages(directory):
                 native_image(tree, folder, plan)
                 checked = admission.measure(folder, plan)
                 psp = list((tree / admission.PSP).glob("*.ini"))
-                print(f"{tags}: {len(psp)} PSP INIs; locale fingerprint {checked['locales']}")
+                print(f"{tags}: {len(psp)} PSP INIs; locale fingerprint {checked['locales']}", flush=True)
+                if machine:
+                    reader_runtime(Path(stage), binary, machine, sysroot)
