@@ -1306,7 +1306,7 @@ remove_scope_metadata() {
 		# Allow the exact pending pointer left by a failed active write
 		# only after confirming that the adopted invocation is gone.
 		SCOPE_GONE_INVOCATION=$SCOPE_INVOCATION
-	else
+	elif [ "${1:-}" != unlaunched ]; then
 		scope_query_property InvocationID "$SCOPE_UNIT"
 		if [ "$SCOPE_QUERY_RESULT" != not-found ]; then
 			[ "$METADATA_LOCK_LOCAL" -eq 0 ] || session_unlock
@@ -1452,32 +1452,9 @@ terminate_scope() {
 }
 
 wait_for_scope_registration() {
-	# Fast path for a live systemd-run child. A short-lived provider
-	# can exit before the query, leaving descendants in a valid scope.
-	# Retain the named registration and recovery path for that case.
-	if [ -x "${SCOPE_CLIENT:-}" ] && \
-		SCOPE_REPLY=$("$SCOPE_CLIENT" register "$SCOPE_UNIT" "$SCOPE_RUNNER_PID" 8>&- 9>&-); then
-		SCOPE_CANDIDATE=${SCOPE_REPLY%% *}
-		SCOPE_GROUP=${SCOPE_REPLY#* }
-		case "$SCOPE_CANDIDATE" in
-			''|*[!0-9a-f]*|00000000000000000000000000000000) ;;
-			*)
-				if [ "${#SCOPE_CANDIDATE}" -eq 32 ] && \
-					[ "$SCOPE_GROUP" = "/system.slice/$SCOPE_UNIT" ]; then
-					SCOPE_INVOCATION=$SCOPE_CANDIDATE
-					# A partial publication can leave one pointer pending.
-					# Retry the same invocation, never adopt a reused name.
-					COUNT=0
-					while [ "$COUNT" -lt 100 ]; do
-						write_scope_metadata active "$SCOPE_GROUP" && return 0
-						COUNT=$((COUNT + 1))
-						usleep 10000
-					done
-					return 2
-				fi
-				;;
-		esac
-	fi
+	# A gated provider cannot reach exec until its record is active.
+	[ -z "$SCOPE_INVOCATION" ] || return 0
+
 	COUNT=0
 	while [ "$COUNT" -lt 100 ]; do
 		scope_query_property InvocationID "$SCOPE_UNIT"
@@ -1682,6 +1659,66 @@ release_owned_resources_until_done() {
 	return 0
 }
 
+accept_gated_scope() {
+	IFS= read -r -t 4 SCOPE_REPLY <&7 || return 1
+	SCOPE_CANDIDATE=${SCOPE_REPLY%% *}
+	SCOPE_GROUP=${SCOPE_REPLY#* }
+	case "$SCOPE_CANDIDATE" in
+		''|*[!0-9a-f]*|00000000000000000000000000000000) return 1 ;;
+	esac
+	[ "${#SCOPE_CANDIDATE}" -eq 32 ] && \
+		[ "$SCOPE_GROUP" = "/system.slice/$SCOPE_UNIT" ] || return 1
+	SCOPE_INVOCATION=$SCOPE_CANDIDATE
+	# A partial write can leave one pointer pending. Retry the
+	# same invocation, never adopt a reused unit name.
+	COUNT=0
+	while [ "$COUNT" -lt 100 ]; do
+		if write_scope_metadata active "$SCOPE_GROUP"; then
+			printf A >&6 || return 1
+			return 0
+		fi
+		COUNT=$((COUNT + 1))
+		usleep 10000
+	done
+	return 1
+}
+
+# The first byte permits scope creation after the crash guard has
+# the exact PID/starttime. The second permits the provider to exec.
+# Open both ends to avoid a blocking open if either process dies.
+start_gated_scope() {
+	mkfifo -m 600 "$SCOPE_START_GATE" "$SCOPE_START_READY" || return 1
+	exec 6<>"$SCOPE_START_GATE" 7<>"$SCOPE_START_READY" || return 1
+	"$SCOPE_CLIENT" launch "$SCOPE_UNIT" "$@" 3>&7 4<&6 6>&- 7>&- 8>&- 9>&- &
+	SCOPE_RUNNER_PID=$!
+	SCOPE_RUNNER_START_TICKS=
+	if ! IFS= read -r -t 2 SCOPE_READY_LINE <&7 || [ "$SCOPE_READY_LINE" != ready ]; then
+		stop_and_reap_direct_child "$SCOPE_RUNNER_PID"
+		SCOPE_RUNNER_PID=
+		SCOPE_RUNNER_START_TICKS=
+		return 1
+	fi
+	SCOPE_RUNNER_START_TICKS=$(process_start_ticks "$SCOPE_RUNNER_PID")
+	case "$SCOPE_RUNNER_START_TICKS" in
+		''|*[!0-9]*)
+			stop_and_reap_direct_child "$SCOPE_RUNNER_PID"
+			SCOPE_RUNNER_PID=
+			SCOPE_RUNNER_START_TICKS=
+			return 1 ;;
+	esac
+	if ! process_identity_alive "$SCOPE_RUNNER_PID" "$SCOPE_RUNNER_START_TICKS" || \
+		! publish_runner_state 1 || ! printf G >&6 || ! accept_gated_scope; then
+		printf X >&6 || :
+		stop_and_reap_scope_runner "$SCOPE_RUNNER_PID" "$SCOPE_RUNNER_START_TICKS"
+		SCOPE_RUNNER_PID=
+		SCOPE_RUNNER_START_TICKS=
+		publish_runner_state 1 || :
+		return 1
+	fi
+	exec 6>&- 7>&-
+	return 0
+}
+
 start_scope_runner() {
 	# These paths are initialized once with the session token. Keeping them as
 	# injected state also lets host fault tests exercise this exact function
@@ -1690,6 +1727,15 @@ start_scope_runner() {
 		[ -n "$SCOPE_START_CANCEL" ] || return 1
 	rm -f "$SCOPE_START_GATE" "$SCOPE_START_READY" \
 		"$SCOPE_START_CANCEL" "$SCOPE_START_READY".tmp.* || return 1
+
+	if [ -x "${SCOPE_CLIENT:-}" ]; then
+		start_gated_scope "$@" && return 0
+		exec 6>&- 7>&-
+		# No final permission was sent, and the only child has been
+		# reaped. A pre-existing unit with this name is not ours.
+		SCOPE_START_FAILURE=unlaunched
+		return 1
+	fi
 
 	# The bootstrap may not contact systemd until its exact PID/starttime has
 	# been committed to the armed crash-recovery lease. If this runner dies in
@@ -1817,9 +1863,17 @@ run_managed() {
 	# A transient scope is a kernel-enforced cgroup boundary while retaining
 	# the provider command's normal parent, environment and terminal contract.
 	# Descendants remain in it across forks, reparenting and setsid(2).
+	SCOPE_START_FAILURE=
 	if ! start_scope_runner "$@"; then
-		session_unlock
-		while ! remove_scope_metadata; do usleep 250000; done
+		if [ "$SCOPE_START_FAILURE" = unlaunched ] && [ -z "$SCOPE_INVOCATION" ]; then
+			# Retire a rejected bootstrap before an exit can observe the
+			# pending record and try to adopt an unrelated invocation.
+			while ! remove_scope_metadata unlaunched; do usleep 250000; done
+			session_unlock
+		else
+			session_unlock
+			while ! remove_scope_metadata; do usleep 250000; done
+		fi
 		SCOPE_UNIT=
 		SCOPE_INVOCATION=
 		SCOPE_CONTROL_GROUP=

@@ -549,6 +549,45 @@ return 480.1 → 376.9, paired −116.2 [−149.1, −66.5]. Every trial loaded
 and saved, restored the exact row and returned input. These are warm
 observations with temporary bindings, without physical acceptance.
 
+### Gated launch
+
+The prior `systemd-run` child moved itself into the scope. Another
+process then asked the manager about the same child. Keep one child
+from the guard's lease through exec. The runner releases it once to
+create the scope and again to run the provider, after publishing its
+invocation. Preserve the old control on reference systems.
+
+On C/C, CPU0 480 MHz with a blank panel, 12 fresh `true` launches per
+arm in balanced triples. Launch through wait4 took 84.865 [81.130–89.461]
+ms with systemd-run, 71.228 [68.258–74.825] with a self-registering child,
+70.720 [67.257–75.317] over the manager's private socket. Child CPU
+medians 33.545, 19.143, 19.362 ms. No major faults. These initial probes
+exclude the runner handshake. Keep the normal bus. The private socket
+did not justify special connection or peer handling.
+
+With KMS and the same scratch exFAT protocol, a self-registering child
+still polling for the gate gave paired +2.6 ms to buffers in eight
+pairs. Blocking channels brought the first record to active down
+130.8 → 95.5 ms. That trial lacked confirmation that both records
+were published before exec. With confirmation, 16 fresh pairs against
+a5fb61d on the same boot gave the following ms.
+
+| Span | Prior median | Gated median | Paired difference [range] |
+|---|---:|---:|---:|
+| First record to active | 128.5 | 93.0 | −33.1 [−50.5, −20.9] |
+| Provider to core log | 223.5 | 206.7 | −18.6 [−27.0, −1.9] |
+| Selection to buffers | 861.6 | 837.9 | −27.0 [−58.7, +13.7] |
+| Exit to menu | 362.0 | 366.5 | +0.1 [−16.8, +45.8] |
+
+All reloaded, saved and returned to the same row. PSS 46851 → 46797
+KiB, anonymous 17768 in both. Short sessions dropped 8/2208 vs 7/2207.
+Native SYSTEM stayed 224727040 bytes. The only changed file in its
+regular-file inventory was the 14224-byte client. C and guest cancellation
+tests include rejected releases, an immediate exit, literal arguments,
+a duplicate unit, surviving children and TERM resistance. Check other
+providers and storage readiness separately. Discarded an earlier trial
+that picked the wrong frontend and missed the rename marker.
+
 ## Next session
 
 1. Follow the [consolidation priorities](SOURCE_SYSTEM_HANDOFF.md#resume-with-consolidation).

@@ -310,15 +310,24 @@ boot work, new library dependency or idle process. With the same apps
 and kernel, the native SYSTEM grew by 4096 bytes for a 14224-byte client.
 Keep this in the base across pack choices.
 
-Use the [systemd manager](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.systemd1.html)
-to identify the gated child by pidfd and require its expected scope and
-system slice. After adoption use the invocation object, even for Kill.
-Observe UnitRemoved and recheck. The client returns 0 for active, 1 for
+The child waits on two short-lived FIFOs. Only after the runner has
+published the exact PID and start time to its crash guard can the child
+ask the [systemd manager](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.systemd1.html)
+to start the scope with its own pidfd. Require the matching successful
+job, invocation and system slice. Only after the runner publishes that
+identity under lock can the same child exec the app. Close both channels,
+preserve literal arguments and pass INVOCATION_ID. A missing confirmation
+fails closed. Never retry an ambiguous launch with another provider.
+
+After adoption use the invocation object, even for Kill.
+Observe UnitRemoved and recheck. Queries return 0 for active, 1 for
 confirmed gone and 2 for unknown, including mismatched identity. Only
 confirmed absence releases ownership. Allow over four seconds after TERM
 before escalating a still-active invocation. The global pointer remains
-locked through final revalidation. Keep the named query for unregistered
-children and retain the shell provider on older systems.
+locked through final revalidation. A rejected bootstrap before the
+second permission has no application children. Reap it and retire its
+own pending record without adopting an existing same-name scope.
+Retain named recovery for the older shell provider.
 
 The native guest exercises an ordinary app, surviving descendants, a
 pending record, name reuse, manager failure and a TERM-resistant child.

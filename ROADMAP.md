@@ -190,7 +190,9 @@ visible and check larger states, cancellation and GPU-backed cores.
 The [foreground client](docs/BOOT_TO_GAME_HANDOFF.md#foreground-scope-identity)
 uses the actual invocation for registration and exit. In a separate
 16-pair run on C the active record took 232 → 130 ms and return took
-501 → 353 ms. Check whether the gated child can own scope creation.
+501 → 353 ms. The [gated child](docs/BOOT_TO_GAME_HANDOFF.md#gated-launch)
+now owns creation. With confirmation before exec, 16 further pairs
+took 129 → 93 ms for the record and 862 → 838 ms to game buffers.
 Verify hardware pacing, exceptional paths and cold storage separately.
 
 **Native ports.** Isolated dependencies now close all 59 legacy library

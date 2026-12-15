@@ -1,7 +1,7 @@
 /* Linux foreground scope operations. The manager's invocation object
  * expires with one run of a unit, even when the name is reused. */
 #define _GNU_SOURCE
-#include <errno.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/pidfd.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 #include <systemd/sd-bus.h>
@@ -29,6 +30,8 @@ struct scope {
     char *path;
     sd_id128_t id;
     bool notified;
+    const char *job;
+    bool started;
 };
 
 static bool scope_name(const char *s)
@@ -62,6 +65,16 @@ static int notified(sd_bus_message *message, void *data, sd_bus_error *error)
     struct scope *s = data;
     const char *name;
     (void)error;
+    if (s->job) {
+        const char *path, *outcome;
+        uint32_t id;
+        if (sd_bus_message_read(message, "uoss", &id, &path, &name, &outcome) == 1 &&
+            !strcmp(path, s->job) && !strcmp(s->name, name)) {
+            s->notified = true;
+            s->started = !strcmp(outcome, "done");
+        }
+        return 0;
+    }
     if (sd_bus_message_read(message, "s", &name) == 1 && !strcmp(s->name, name))
         s->notified = true;
     return 0;
@@ -197,8 +210,8 @@ static int complete(struct scope *s, bool stop)
     return wait_scope(s, SECOND);
 }
 
-/* Ask about the exact child. While systemd-run is starting it still
- * belongs to its parent's unit, so never adopt a different name. */
+/* Only the gated process can report its own identity. A scope
+ * name or a queued job by itself is insufficient authority to exec. */
 static int registration(struct scope *s, int fd)
 {
     sd_bus_message *reply = NULL;
@@ -212,11 +225,8 @@ static int registration(struct scope *s, int fd)
                            NULL, &reply, "h", fd) < 0 ||
         sd_bus_message_read(reply, "os", &path, &unit) != 1)
         goto out;
-    if (strcmp(unit, s->name)) {
-        result = GONE;
-        goto out;
-    }
-    if (sd_bus_message_read_array(reply, 'y', &bytes, &length) <= 0 ||
+    if (strcmp(unit, s->name) ||
+        sd_bus_message_read_array(reply, 'y', &bytes, &length) <= 0 ||
         length != sizeof(s->id.bytes))
         goto out;
     memcpy(s->id.bytes, bytes, length);
@@ -227,7 +237,8 @@ static int registration(struct scope *s, int fd)
         strncmp(group, "/system.slice/", sizeof("/system.slice/") - 1) ||
         strcmp(group + sizeof("/system.slice/") - 1, s->name))
         goto out;
-    if (printf("%s %s\n", hex, group) > 0 && !fflush(stdout))
+    if (!setenv("INVOCATION_ID", hex, 1) &&
+        dprintf(3, "%s %s\n", hex, group) > 0)
         result = ACTIVE;
 out:
     free(group);
@@ -235,28 +246,48 @@ out:
     return result;
 }
 
-static int register_scope(struct scope *s, const char *arg)
+/* The runner holds both channels open. Its death before either
+ * authorization cannot release a child, even before the guard starts. */
+static bool permission(char expected)
 {
-    if (!*arg || arg[strspn(arg, "0123456789")] || strlen(arg) > 8)
-        return UNKNOWN;
-    pid_t pid = (pid_t)strtol(arg, NULL, 10);
-    int fd = pid > 1 ? pidfd_open(pid, 0) : -1;
+    struct pollfd p = { .fd = 4, .events = POLLIN };
+    char byte;
+    return poll(&p, 1, 5000) == 1 && (p.revents & POLLIN) &&
+           read(4, &byte, 1) == 1 && byte == expected;
+}
+
+static bool handshake(void)
+{
+    struct stat reply, gate;
+    return !fstat(3, &reply) && S_ISFIFO(reply.st_mode) &&
+           !fstat(4, &gate) && S_ISFIFO(gate.st_mode) &&
+           reply.st_ino != gate.st_ino && write(3, "ready\n", 6) == 6 &&
+           permission('G');
+}
+
+/* Only start after the runner has published its crash lease. Bind this
+ * process by pidfd. A queued job, ambiguous reply or reused name must
+ * never authorize exec. Keep the environment, cwd, log and direct PID. */
+static int launch(struct scope *s)
+{
+    sd_bus_message *reply = NULL;
     int result = UNKNOWN;
+    int fd = pidfd_open(getpid(), 0);
     if (fd < 0)
         return UNKNOWN;
-    if (subscribe(s, "UnitNew")) {
-        int64_t start = now_us();
-        while (start >= 0) {
-            result = registration(s, fd);
-            if (result != GONE)
-                break;
-            result = UNKNOWN;
-            int64_t now = now_us();
-            if (now < start || now - start >= SECOND / 2 ||
-                !wait_change(s, now + 20000))
-                break;
-        }
-    }
+    if (!subscribe(s, "JobRemoved") ||
+        sd_bus_call_method(s->bus, SERVICE, ROOT, MANAGER, "StartTransientUnit",
+                           NULL, &reply, "ssa(sv)a(sa(sv))", s->name, "fail", 4,
+                           "Description", "s", "birdOS foreground content",
+                           "CollectMode", "s", "inactive-or-failed",
+                           "AddRef", "b", 1, "PIDFDs", "ah", 1, fd, 0) < 0 ||
+        sd_bus_message_read(reply, "o", &s->job) != 1)
+        goto out;
+    int64_t start = now_us();
+    if (start >= 0 && wait_change(s, start + 3 * SECOND) && s->started)
+        result = registration(s, fd);
+out:
+    sd_bus_message_unref(reply);
     close(fd);
     return result;
 }
@@ -265,13 +296,16 @@ int main(int argc, char **argv)
 {
     struct scope s = {0};
     int result = UNKNOWN;
-    if (argc != 4 || !scope_name(argv[2]))
+    bool run = argc >= 4 && !strcmp(argv[1], "launch");
+    if ((!run && argc != 4) || !scope_name(argv[2]))
         return UNKNOWN;
     s.name = argv[2];
+    if (run && !handshake())
+        return 125;
     if (sd_bus_open_system(&s.bus) < 0 || sd_bus_set_method_call_timeout(s.bus, SECOND) < 0)
         goto out;
-    if (!strcmp(argv[1], "register"))
-        result = register_scope(&s, argv[3]);
+    if (run)
+        result = launch(&s);
     else if (strlen(argv[3]) == 32 && strspn(argv[3], "0123456789abcdef") == 32 &&
              sd_id128_from_string(argv[3], &s.id) >= 0 && !sd_id128_is_null(s.id) &&
              sd_bus_path_encode(ROOT "/unit", argv[3], &s.path) >= 0) {
@@ -285,5 +319,18 @@ int main(int argc, char **argv)
 out:
     sd_bus_flush_close_unref(s.bus);
     free(s.path);
+    if (run) {
+        if (result != ACTIVE) {
+            (void)!write(3, "failed\n", 7);
+            return 125;
+        }
+        /* Releasing the control lock and executing the provider both
+         * require the runner to have published the exact invocation. */
+        if (close(3) < 0 || !permission('A') || close(4) < 0)
+            return 125;
+        execvp(argv[3], argv + 3);
+        perror(argv[3]);
+        return 1;
+    }
     return result;
 }

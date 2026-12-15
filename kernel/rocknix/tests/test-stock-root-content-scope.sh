@@ -3425,11 +3425,17 @@ sh "$TMP/scope-snapshot-test.sh" "$SNAPSHOT_FUNCTIONS" "$TMP/scope-snapshot-even
 # A source client must supply both the invocation and the exact cgroup.
 # Exercise the real shell boundary without getting a live system bus.
 cat >"$TMP/source-scope" <<'EOF'
-#!/bin/sh
+#!/bin/bash
 case "$1" in
-    register)
-        [ "$3" = 2345 ] || exit 2
-        printf '%s\n' "$REPLY" ;;
+    launch)
+        printf 'ready\n' >&3
+        IFS= read -r -n 1 -t 2 gate <&4 && [ "$gate" = G ] || exit 125
+        [ -f "$EVENTS.lease" ] || exit 9
+        printf '%s\n' "$REPLY" >&3
+        IFS= read -r -n 1 -t 2 gate <&4 && [ "$gate" = A ] || exit 125
+        [ -f "$EVENTS.active" ] || exit 10
+        printf 'exec\n' >>"$EVENTS"
+        exit 41 ;;
     active|wait)
         [ "$3" = "$INVOCATION" ] || exit 2
         printf '%s\n' "$1" >>"$EVENTS" ;;
@@ -3438,33 +3444,48 @@ esac
 exit "$CLIENT_RC"
 EOF
 chmod +x "$TMP/source-scope"
-sh -eu - "$RECONCILE_BODY" "$SNAPSHOT_FUNCTIONS" "$TMP/source-scope" "$TMP/source-events" <<'EOF'
+sed -n '/^scope_metadata_matches() {/,/^}/p; /^remove_scope_metadata() {/,/^}/p' \
+    "$RUNNER" >"$TMP/retire-scope"
+bash -eu - "$RECONCILE_BODY" "$SNAPSHOT_FUNCTIONS" "$TMP/source-scope" "$TMP/source-events" "$TMP/retire-scope" <<'EOF'
 . "$1"
 . "$2"
 SCOPE_CLIENT=$3
 export EVENTS=$4
 export INVOCATION=abcdef0123456789abcdef0123456789 CLIENT_RC=0
-SCOPE_RUNNER_PID=2345
+SCOPE_START_GATE=$EVENTS.gate
+SCOPE_START_READY=$EVENTS.ready
+SCOPE_START_CANCEL=$EVENTS.cancel
+SCOPE_INVOCATION=
 SCOPE_UNIT=bird-content-01234567-23-456.scope
 GROUP_PATH=/system.slice/$SCOPE_UNIT
 export REPLY="$INVOCATION $GROUP_PATH"
 scope_query_property() {
-    printf 'fallback\n' >>"$EVENTS"
-    SCOPE_QUERY_RESULT=present
-    SCOPE_QUERY_VALUE=0123456789abcdef0123456789abcdef
+    echo 'A gated launch must not authorize exec by reusable name' >&2
+    exit 1
 }
+process_start_ticks() { echo 456; }
+process_identity_alive() { kill -0 "$1" 2>/dev/null; }
+publish_runner_state() { [ "${LEASE_FAIL:-0}" = 0 ] && : >"$EVENTS.lease"; }
 write_scope_metadata() {
     [ "$1" = active ] || exit 1
     printf '%s %s\n' "$SCOPE_INVOCATION" "${2:-fallback}" >>"$EVENTS"
     if [ "$FAILURES" -gt 0 ]; then FAILURES=$((FAILURES - 1)); return 1; fi
+    : >"$EVENTS.active"
 }
 usleep() { :; }
 FAILURES=1
+start_scope_runner provider
 wait_for_scope_registration
+if wait "$SCOPE_RUNNER_PID"; then exit 1; else [ "$?" -eq 41 ]; fi
 [ "$SCOPE_INVOCATION" = "$INVOCATION" ]
 [ "$(grep -cFx "$REPLY" "$EVENTS")" = 2 ]
+grep -qx exec "$EVENTS"
+rm -f "$EVENTS.active" "$EVENTS.lease"
+LEASE_FAIL=1
+if start_scope_runner provider; then exit 1; fi
+LEASE_FAIL=0
 FAILURES=100
-if wait_for_scope_registration; then exit 1; else [ "$?" -eq 2 ]; fi
+if start_scope_runner provider; then exit 1; fi
 ! grep -q fallback "$EVENTS"
 for CLIENT_RC in 0 1 2 127; do
     if scope_activity_status wait; then rc=0; else rc=$?; fi
@@ -3475,9 +3496,22 @@ CLIENT_RC=0
 for REPLY in "" "00000000000000000000000000000000 $GROUP_PATH" "bad $GROUP_PATH" \
     "$INVOCATION" "$INVOCATION $GROUP_PATH extra" "$INVOCATION /system.slice/other.scope"; do
     SCOPE_INVOCATION=
-    wait_for_scope_registration
-    [ "$SCOPE_INVOCATION" = 0123456789abcdef0123456789abcdef ]
+    if start_scope_runner provider; then exit 1; fi
+    [ -z "$SCOPE_INVOCATION" ]
 done
+[ ! -e "$EVENTS.active" ] && [ "$(grep -cx exec "$EVENTS")" = 1 ]
+# A rejected name has no children to join. Retire only our pending
+# token, without querying or signalling an existing same-name scope.
+. "$5"
+[ "$SCOPE_START_FAILURE" = unlaunched ]
+SESSION_LOCK_HELD=1
+SESSION_TOKEN=01234567-23-1
+SESSION_RECORD=$EVENTS.record
+SESSION_PID=$EVENTS.global
+printf 'session_token=%s\nunit=%s\ninvocation_id=pending\n' "$SESSION_TOKEN" "$SCOPE_UNIT" >"$SESSION_RECORD"
+printf 'session_token=other\nunit=%s\ninvocation_id=%s\n' "$SCOPE_UNIT" "$INVOCATION" >"$SESSION_PID"
+remove_scope_metadata "$SCOPE_START_FAILURE"
+[ ! -e "$SESSION_RECORD" ] && grep -qx 'session_token=other' "$SESSION_PID"
 EOF
 
 # RetroArch sessions drive KMS directly; every other provider, an opt-out
