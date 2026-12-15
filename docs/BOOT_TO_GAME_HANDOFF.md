@@ -948,6 +948,53 @@ devices at 480 MHz, 16 separate pairs gave 945 → 42 ms to blank and
 waits. Neither trial measured physical luminance, audible output, a
 real shutdown or energy.
 
+**Input and wake.** The kernel waits for evdev readers on detach,
+even for a client that didn't grab. Check the two wake names before
+opening, and verify every descriptor again before a grab. Same C/C
+boot, same 500 mA menu conditions, two priming cycles then ABBA BAAB,
+four pairs each. Use the [standby trace checks](../tools/a53/README.md#short-menu-standby-transitions).
+
+* Dispatch to parked fell from 215.88 [187.93–235.06] to 171.66
+  [163.21–187.47] ms. Paired change −39.84 [−62.63 to −18.44].
+  The planned threaded release never ran. The 64 KiB stack was below
+  this runtime's 128 KiB minimum. Both arms released serially.
+* The H700 analog poll kept running behind the exclusive grab.
+  A second comparison kept the open shortcut in both arms. Pausing
+  this poll reduced 5070000.adc interrupts/s from 300.20
+  [299.82–300.85] to zero in every settled four-second window. It
+  restored 10 ms polling, the same audio and all three releases. No
+  leftover worker or settings write. Paired parked +4.31 [−9.72 to
+  +37.52] ms, ready −1.50 [−31.40 to +15.62] ms, PSS +4.5 [0–8] KiB.
+  No latency or battery saving established for this step.
+
+The corrected parallel release ran twice during warmup. C restarted
+during the next serial control after parking. The last sample had
+healthy supplies, 70%, 4.10 V battery, 5.19 V USB and 42.3 °C SoC.
+No retained crash record. No attribution to power, threads or CPU
+hotplug. Reject the incomplete comparison. C reconnected. The prefix
+and 22 file digests matched. The exFAT dirty-mount warning was followed
+by a clean read-only check on the settled mounted volume (42 directories,
+322 files, no writes counted). Leave offline acceptance separate.
+See [reset evidence](SOURCE_SYSTEM_HANDOFF.md#reset-evidence).
+
+Subsequent C tests held CPU0 at 480 MHz and the real panel blank.
+Three temporary SYN-only virtual inputs with independent clients
+showed exclusive grabs and released serially in 0.385 [0.382–0.760]
+ms total (16 repeats). Release before unpark, with the game still frozen.
+In a separate RAM root with these inputs and simulated power, clocks,
+audio and panel, 16 ABBA/BAAB pairs after two warmups, direct native
+open to ready took 28.34 [26.55–32.87] vs 37.42 [35.54–45.09] ms via
+the wrapper, paired −9.65 [−12.42 to −4.49]. Moving release alone
+changed that simulated path by −0.08 ms. No real CPU transition here.
+
+For the final C worker, removing unused unwind tables reduced the
+executable mapping from 24 to 20 KiB PSS in all 16 further pairs
+with the same virtual inputs. The file stayed 26928 bytes. Wake to
+ready 27.55 [26.75–33.53] → 27.79 [26.85–34.14] ms, paired +0.14
+[−6.10 to +5.21]. Keep the page reduction. Both LTO and avoiding the
+PLT enlarged text. Recheck on toolchain or worker changes. All the
+mock recovery cases passed on C, including killing the sleeper.
+
 ### Synthetic core controls
 
 Seven more AArch64 cores ran eight [original diagnostics](../tools/a53/replay-fixtures.py)

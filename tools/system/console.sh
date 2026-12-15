@@ -256,7 +256,8 @@ cp -a --no-preserve=ownership /work/apps/root/usr/. usr/
     -o usr/bin/bird-scope /recipe/bird-scope.c -lsystemd
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    -o usr/bin/bird-standby /recipe/bird-standby.c
+    -fno-asynchronous-unwind-tables -fno-unwind-tables \
+    -I/contract -o usr/bin/bird-standby /recipe/bird-standby.c
 # Never advertise the profile shortcut with a pre-integration SDK volume.
 # Check before moving the frontend into an optional pack.
 check_session() {

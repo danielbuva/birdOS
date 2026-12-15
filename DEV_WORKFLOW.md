@@ -296,6 +296,10 @@ three `evtest` processes and shell delay flag are specific to the
 reference provider. Do not weaken the reference lab checks when
 testing a native worker in isolation. Observe an actual wake and
 restore the original timer before leaving a reference device closed.
+After an [unexplained C restart](docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence),
+stop repeated real CPU parking and wake trials on that unit. Keep
+ordinary powered work available. Hold the CPU mask constant during
+repeated tests and use virtual inputs and mocked hotplug for recovery.
 
 On reference images install or upgrade the device-local battery service
 with `./bird-usb.sh setup-battery-settings`. On independent systems

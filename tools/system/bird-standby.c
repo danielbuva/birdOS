@@ -24,6 +24,7 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include "bird-device-contract.h"
 
 #define RUN "/run/bird"
 #define LID "/run/lid-closed.flag"
@@ -47,7 +48,7 @@
 #define GREEN "/sys/class/leds/green:power/brightness"
 #define RED "/sys/class/leds/red:status/brightness"
 #define INPUT "/dev/input"
-#define VERSION 0x424c5301
+#define VERSION 0x424c5302
 
 enum policy { STOCK, GUARD, NATIVE };
 struct settings {
@@ -59,13 +60,17 @@ struct snapshot {
     enum policy policy;
     int brightness, maximum, green, red;
     unsigned parked;
+    unsigned event;
+    int interval;
+    dev_t dev;
+    ino_t ino;
     bool sway, unmute;
     char cpu[32], gpu[32];
 };
 static const char *online[] = { CPU "/cpu1/online", CPU "/cpu2/online", CPU "/cpu3/online" };
 static volatile sig_atomic_t wake = -1;
 static int events = -1, inputs = -1, sessions = -1;
-static int grabs[64];
+static int grabs[64], pad_index = -1;
 static bool paused;
 static volatile sig_atomic_t interrupted;
 static struct snapshot saved;
@@ -225,6 +230,7 @@ static bool recall(void)
               read(fd, &saved, sizeof(saved)) == sizeof(saved);
     close(fd);
     return ok && saved.version == VERSION && saved.policy <= NATIVE &&
+           saved.interval >= 0 && saved.interval <= 10 && saved.event < 64 &&
            saved.maximum > 0 && saved.maximum <= 65535 &&
            saved.brightness > 0 && saved.brightness <= saved.maximum &&
            !saved.cpu[sizeof(saved.cpu) - 1] && !saved.gpu[sizeof(saved.gpu) - 1];
@@ -356,6 +362,102 @@ static void drop_grabs(void)
     }
 }
 
+/* The H700 pad's GPIO buttons remain IRQ-driven. Inhibiting or
+ * closing the input device would recalibrate the sticks on wake.
+ * Pause only a poller we can both identify and exclusively grab. */
+static bool internal_pad(int fd)
+{
+    struct input_id id;
+    char phys[96] = {0};
+    return !ioctl(fd, EVIOCGID, &id) &&
+           id.bustype == BIRD_DEVICE_INPUT_BUS && id.vendor == BIRD_DEVICE_INPUT_VENDOR &&
+           id.product == BIRD_DEVICE_INPUT_PRODUCT && id.version == BIRD_DEVICE_INPUT_VERSION &&
+           ioctl(fd, EVIOCGPHYS(sizeof(phys) - 1), phys) > 0 &&
+           !strcmp(phys, BIRD_DEVICE_INPUT_MODULE "/input0");
+}
+
+static int poll_value(int fd)
+{
+    char buf[16];
+    ssize_t n = pread(fd, buf, sizeof(buf) - 1, 0);
+    if (n <= 0)
+        return -1;
+    buf[n] = 0;
+    buf[strcspn(buf, "\n")] = 0;
+    return number(buf, -1);
+}
+
+static bool sticks(bool resume)
+{
+    if (resume ? !saved.interval : (pad_index < 0 || !grabs[pad_index]))
+        return true;
+    unsigned event = saved.interval ? saved.event : (unsigned)pad_index;
+    char path[96];
+    snprintf(path, sizeof(path), "/sys/class/input/event%u/device/poll", event);
+    int fd = open(path, O_RDWR | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0)
+        return errno == ENOENT || errno == ENODEV;
+    struct stat st;
+    bool ok = false;
+    if (fstat(fd, &st))
+        goto out;
+    if (saved.interval) {
+        /* Never restore over a replacement device or a later nonzero
+         * user choice. A disconnected device has no worker to restart. */
+        if (st.st_dev != saved.dev || st.st_ino != saved.ino) {
+            ok = true;
+            goto out;
+        }
+    } else {
+        /* A replacement may have reused the index after the grab. */
+        if (!internal_pad(grabs[event] - 1))
+            goto out;
+        int interval = poll_value(fd);
+        if (interval <= 0 || interval > 10) {
+            ok = interval == 0;
+            goto out;
+        }
+        saved.event = event;
+        saved.interval = interval;
+        saved.dev = st.st_dev;
+        saved.ino = st.st_ino;
+        if (!remember()) {
+            saved.interval = 0;
+            goto out;
+        }
+    }
+    int target = resume ? saved.interval : 0;
+    char text[16];
+    int len = snprintf(text, sizeof(text), "%d\n", target);
+    /* The reference callback can race the store and put 10 back.
+     * The source driver leaves interval ownership with input-core. */
+    for (unsigned tries = 0; tries < 3; tries++) {
+        int current = poll_value(fd);
+        if (current == target || (resume && current > 0)) {
+            ok = true;
+            goto out;
+        }
+        if (current != (resume ? 0 : saved.interval) ||
+            pwrite(fd, text, len, 0) != len)
+            break;
+    }
+    ok = poll_value(fd) == target;
+out:
+    close(fd);
+    return ok;
+}
+
+static void pause_sticks(void)
+{
+    if (!waking() && !sticks(false))
+        fputs("bird-standby: analog poll unchanged\n", stderr);
+}
+
+static bool wake_input(const char *name)
+{
+    return !strcmp(name, "axp20x-pek") || !strcmp(name, "gpio-keys-lid");
+}
+
 static void grab_inputs(void)
 {
     DIR *dir = opendir(INPUT);
@@ -376,16 +478,26 @@ static void grab_inputs(void)
                 continue;
             close(grabs[index] - 1);
             grabs[index] = 0;
+            if ((int)index == pad_index)
+                pad_index = -1;
         }
+        /* Opening and immediately closing a wake input also
+         * waits for readers. Avoid that open, still check the actual
+         * name from the descriptor before taking an exclusive grab. */
+        char sys[96], reported[256];
+        snprintf(sys, sizeof(sys), "/sys/class/input/event%u/device/name", index);
+        if (get(sys, reported, sizeof(reported)) && wake_input(reported))
+            continue;
         int fd = openat(dirfd(dir), entry->d_name, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
         if (fd < 0)
             continue;
         char name[256] = {0};
         if (ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name) > 0 &&
-            strcmp(name, "axp20x-pek") && strcmp(name, "gpio-keys-lid") &&
-            !ioctl(fd, EVIOCGRAB, 1))
+            !wake_input(name) && !ioctl(fd, EVIOCGRAB, 1)) {
             grabs[index] = fd + 1;
-        else
+            if (!strcmp(name, BIRD_DEVICE_INPUT_NAME) && internal_pad(fd))
+                pad_index = index;
+        } else
             close(fd);
     }
     closedir(dir);
@@ -417,8 +529,10 @@ static void changes(void)
                    !strcmp(e->name, "content-session.pid"));
         i += sizeof(*e) + e->len;
     }
-    if (input)
+    if (input) {
         grab_inputs();
+        pause_sticks();
+    }
     if (session)
         pause_app();
 }
@@ -505,9 +619,12 @@ static void unpark(void)
 static bool restore(void)
 {
     record("resume-request");
-    unpark();
-    bool ok = resume_app();
+    /* Complete evdev reader waits on the retained CPU before bringing
+     * back the others. Keep the foreground frozen until input is ready. */
     drop_grabs();
+    unpark();
+    bool ok = sticks(true);
+    ok &= resume_app();
     if (saved.sway)
         run(1000, false, SWAY, "-s", SWAY_SOCKET, "output * power on");
     record("provider-return");
@@ -556,7 +673,8 @@ static bool poweroff(enum policy policy)
     /* Give the normal foreground exit its full save grace before the
      * ordered shutdown. Never force power off on an ambiguous exit. */
     unpark();
-    bool ok = resume_app();
+    bool ok = sticks(true);
+    ok &= resume_app();
     if (ok && exists(SESSION) && !waking())
         ok = !run(8000, false, "/flash/bird/bird-fixed-control-exit.sh") && !exists(SESSION);
     if (ok && !waking()) {
@@ -570,6 +688,7 @@ static bool poweroff(enum policy policy)
     if (!waking()) {
         pause_app();
         park();
+        pause_sticks();
     }
     return false;
 }
@@ -587,6 +706,7 @@ static bool standby(enum policy policy, struct settings s)
     mute();
     if (!waking())
         park();
+    pause_sticks();
     int64_t end = now() + 1000LL * (paused || exists(SESSION) ? s.running : s.delay);
     while (!waking()) {
         if (s.timed && !remaining(end)) {

@@ -22,6 +22,8 @@
 static pid_t test_parent;
 static int inject_wait_eintr;
 static int inject_read_eintr;
+static int fake_standby_state;
+static int fake_standby_attempted;
 static int fake_input_read;
 static long fake_input_result;
 static int fake_poll_recovery;
@@ -83,6 +85,8 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         fake_inotify_add_calls++;
         return fake_inotify_add_result;
     }
+    if (number == 56 && !strcmp((const char *)a1, STANDBY_STATE))
+        return fake_standby_state ? open("/dev/null", O_RDONLY) : -ENOENT_LINUX;
     if (number == 56 && fake_discovery) {
         int index = -1;
         fake_discovery_open_calls++;
@@ -199,6 +203,24 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     if (number == 220) {
         pid_t child = fork();
         return child < 0 ? -1 : (long)child;
+    }
+    if (number == 221 && !strcmp((const char *)a0, STANDBY_PROGRAM)) {
+        char *const *args = (char *const *)a1;
+        fake_standby_attempted = 1;
+        if (fake_standby_state == 2 || !args[0] || strcmp(args[0], STANDBY_PROGRAM) ||
+            !args[1] || strcmp(args[1], "stock") || !args[2] ||
+            !((!strcmp(args[2], "power") && !args[3]) ||
+              (!strcmp(args[2], "lid") && args[3] &&
+               !strcmp(args[3], "open") && !args[4])))
+            return -ENOENT_LINUX;
+        return (long)execve("/usr/bin/true", args, (char *const *)a2);
+    }
+    if (number == 221 && !strcmp((const char *)a0, SUSPEND_PROGRAM)) {
+        char *const *args = (char *const *)a1;
+        if (!fake_standby_attempted || !args[1] || strcmp(args[1], "lid") ||
+            !args[2] || strcmp(args[2], "open") || args[3])
+            return -ENOENT_LINUX;
+        return (long)execve("/usr/bin/true", args, (char *const *)a2);
     }
     if (number == 221)
         return (long)execve((const char *)a0, (char *const *)a1,
@@ -379,6 +401,19 @@ int main(int argc, char **argv) {
                 "missing executable did not fail the exec handshake");
     ok &= check(spawn_action(argv[1], 0, 0) == SPAWN_EXEC_FAILED,
                 "non-executable helper did not fail the exec handshake");
+    ok &= check(dispatch_action(argv[1], "lid", "open", 1) == SPAWN_EXEC_FAILED,
+                "absent state bypassed the regular provider");
+    fake_standby_state = 1;
+    ok &= check(dispatch_action(argv[1], "lid", "open", 1) == SPAWN_DISPATCHED &&
+                    dispatch_action(argv[1], "power", 0, 1) == SPAWN_DISPATCHED,
+                "native worker did not receive the wake arguments");
+    ok &= check(dispatch_action(argv[1], "power", 0, 0) == SPAWN_EXEC_FAILED,
+                "new suspend skipped provider selection");
+    fake_standby_state = 2;
+    ok &= check(dispatch_action(SUSPEND_PROGRAM, "lid", "open", 1) == SPAWN_DISPATCHED &&
+                    dispatch_action(argv[1], "lid", "open", 1) == SPAWN_EXEC_FAILED,
+                "failed wake exec lost fallback or handshake");
+    fake_standby_state = 0;
     inject_wait_eintr = 1;
     inject_read_eintr = 1;
     ok &= check(spawn_action("/usr/bin/true", "argument", 0) == SPAWN_DISPATCHED &&

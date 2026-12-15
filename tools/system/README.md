@@ -321,6 +321,16 @@ grabs and private wake FIFO only while asleep. Monitor hotplug and
 session publication while the lid is closed, including early boot.
 Power and lid remain available. No change to the launcher's event loop.
 
+Skip opening the two wake inputs and recheck names on the descriptors
+we grab. Stop analog polling only on the exclusively held H700 identity
+and physical path. Save the interval and sysfs inode before mutation.
+Leave a disabled, replaced or reconfigured poller alone. Restore the
+recorded value on wake, worker recovery and ordered foreground exit.
+Release serially before CPU bring-up. The fixed controls can exec the
+existing native resume entry when a snapshot is present. A failed exec
+falls through to the wrapper. New closes still verify the provider.
+See [C controls and limits](../../docs/BOOT_TO_GAME_HANDOFF.md#software-standby).
+
 Blank before waiting for audio and cancel stale setup on wake. Keep
 exact panel, governor, LED, online CPU and mute recovery state in RAM.
 Retain the dim-panel strike and publish readiness after restore. For

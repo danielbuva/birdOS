@@ -202,6 +202,10 @@ EOF
 #include <stdio.h>
 #include <limits.h>
 #include <string.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #define CONFIG "./system.cfg"
 #define POWER "/mock"
 #define SYSTEMCTL "systemctl"
@@ -225,10 +229,76 @@ static bool get(const char *path, char *out, size_t size) {
             !strcmp(quiet, "--quiet") && !strcmp(unit, "bird-charge-limit.service")), service)
 EOF
     sed -n -e '/^enum policy /,/^};/p' -e '/^static int number(/,/^}/p' \
+        -e '/^struct snapshot {/,/^};/p' -e '/^static bool wake_input(/,/^}/p' \
         -e '/^static struct settings settings(/,/^}/p' -e '/^static bool protected(/,/^}/p' \
         "$worker" >>standby.c
     cat >>standby.c <<'EOF'
+static struct snapshot saved, disk;
+static int pad_index = -1, grabs[64], retries;
+static bool verified, writable;
+static bool internal_pad(int fd) {
+    assert(fd == 9);
+    return verified;
+}
+static bool remember(void) {
+    if (!writable) return false;
+    disk = saved;
+    return true;
+}
+static ssize_t store(int fd, const char *text, size_t len, off_t offset) {
+    assert(disk.interval && disk.event == 4);
+    if (retries) { retries--; return len; }
+    return pwrite(fd, text, len, offset);
+}
+#define pwrite store
+EOF
+    sed -n -e '/^static int poll_value(/,/^}/p' -e '/^static bool sticks(/,/^}/p' "$worker" |
+        sed 's|/sys/class/input/event%u/device/poll|./event%u|' >>standby.c
+    cat >>standby.c <<'EOF'
+static void interval(int expected, const char *replace) {
+    int fd = open("event4", O_RDWR | O_CREAT, 0600);
+    assert(fd >= 0 && poll_value(fd) == expected);
+    if (replace) {
+        assert(!ftruncate(fd, 0));
+        assert(write(fd, replace, strlen(replace)) == (ssize_t)strlen(replace));
+    }
+    close(fd);
+}
+static void check_sticks(void) {
+    assert(wake_input("axp20x-pek") && wake_input("gpio-keys-lid"));
+    assert(!wake_input("H700 Gamepad") && !wake_input("external"));
+    interval(-1, "10\n");
+    assert(sticks(false) && !saved.interval);
+    pad_index = 4;
+    assert(sticks(false) && !saved.interval);
+    grabs[4] = 10;
+    assert(!sticks(false) && !saved.interval);
+    verified = true;
+    assert(!sticks(false) && !saved.interval); /* snapshot failed */
+    writable = true;
+    interval(10, "0\n");
+    assert(sticks(false) && !saved.interval);
+    interval(0, "11\n");
+    assert(!sticks(false) && !saved.interval);
+    interval(11, "10\n");
+    retries = 2; /* installed callback rewrote the old interval */
+    assert(sticks(false) && !retries && disk.interval == 10);
+    interval(0, NULL);
+    pad_index = -1;
+    grabs[4] = 0;
+    saved = disk; /* a fresh worker recovers after a crash */
+    assert(sticks(true));
+    interval(10, "6\n");
+    assert(sticks(true));
+    interval(6, NULL);
+    assert(!rename("event4", "disconnected"));
+    assert(sticks(true));
+    interval(-1, "0\n");
+    assert(sticks(true));
+    interval(0, NULL); /* a different controller at the same index */
+}
 int main(void) {
+    check_sticks();
     struct settings s = settings();
     assert(s.enabled && s.timed && s.park && s.dpms && s.delay == 900 && s.running == 900);
     FILE *f = fopen(CONFIG, "w");

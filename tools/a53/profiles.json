@@ -205,6 +205,12 @@
     "scope": "Linked kernel and simulated callbacks. C/C verified the reference identity and activity only. Recheck mux, keys and FF with the source kernel.",
     "evidence": "tools/system/README.md#h700-gamepad"
   },
+  "standby-worker": {
+    "sha256": "53a17c74dac6311f37b76827b886057caa486899b354d97a1bec2500fe972dba",
+    "recipe": "tools/system/console.sh bird-standby, A53 GCC 14.4 -Os PIE, no C unwind tables",
+    "scope": "C/C 480 MHz, virtual evdev and mocked hotplug, 16 pairs, executable mapping only. Verify live handoff separately. Repeat on SDK or worker changes.",
+    "evidence": "docs/BOOT_TO_GAME_HANDOFF.md#software-standby"
+  },
   "early-suspend-source": {
     "sha256": "d8e946172d0a3d6d087216f708bface178111e539e8708fb196e1a6b76a0b5a4",
     "recipe": "tools/system/console.sh render_early_suspend on pinned stock. Paired USB-guarded output 9d648e8adec3532d189a1dcdbc0e6b2b2b24e812e8322534b857002c436e8f02.",

@@ -165,6 +165,13 @@ fi
         assert " true" in read(calls) and " false" in read(calls)
         awake(child)
     assert config.read_bytes() == before
+    # Fixed controls can enter the native recovery path directly.
+    # A late provider change must not create a second sleeper.
+    for close, wake in ((("power",), ("power",)), (("lid", "close"), ("lid", "open"))):
+        with action("native", *close) as child:
+            asleep()
+            run_action("stock", *wake)
+            awake(child)
     put(level, 0)
     put(run / "muted", "")
     with action("guard", "power") as child:

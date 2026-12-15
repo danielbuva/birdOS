@@ -41,6 +41,23 @@ The same boot yielded about 2056 ms usable, 2513 storage and 7080 apps
 on both bird-bench reads. Calibration moved by 0.54 ms. This is one
 reference boot. No new SYSTEM ran as the installed OS.
 
+### Reset evidence
+
+C restarted during repeated [standby trials](BOOT_TO_GAME_HANDOFF.md#software-standby).
+The fresh Linux log has PSCI 1.1, CPU_IDLE with the menu governor but
+no registered idle driver, a 16 s sunxi watchdog and panic=5. Neither
+the current log nor an empty pstore distinguishes a reset, a panic or
+a supply event. There is no RAM or block pstore backend. Preserve the
+existing recovery media. Do not reproduce by cycling CPUs on C.
+
+Coordinate reset reason capture and any future ramoops window with
+the firmware owner. A window would have to survive DRAM initialization,
+avoid the loader, decompression, DTB, initrd and active Linux ranges
+on both memory sizes, and be reserved consistently in the final DTB.
+Do not assume DRAM retention or repurpose an address. A firmware
+observation of reset status before clearing it could avoid a RAM
+reservation. The current ABI, boot layout and release pins are unchanged.
+
 ## Reuse before rebuilding
 
 On this Mac the ignored kernel/work/composition holds the six checked

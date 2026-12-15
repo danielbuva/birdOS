@@ -81,6 +81,8 @@ typedef signed long s64;
 #define BRIGHTNESS_MAX BIRD_DEVICE_BACKLIGHT_DIRECTORY "/max_brightness"
 #define BRIGHTNESS_POWER BIRD_DEVICE_BACKLIGHT_DIRECTORY "/bl_power"
 #define SUSPEND_PROGRAM "/flash/bird/bird-suspend.sh"
+#define STANDBY_PROGRAM "/usr/bin/bird-standby"
+#define STANDBY_STATE "/run/bird/standby.state"
 #define SUSPEND_RESUME_READY "/run/bird/bird-suspend-resume-ready"
 #define POWER_SUSPEND_ACTIVE "/run/power-fake-suspend-active.flag"
 #define BOOT_ID_PATH "/proc/sys/kernel/random/boot_id"
@@ -583,8 +585,8 @@ static int report_exec_failure(int fd) {
  * soon as exec completes rather than waiting for the action to finish.  An
  * exec failure writes one marker before the detached child exits.
  */
-static int spawn_action(const char *path, const char *first,
-                        const char *second) {
+static int dispatch_action(const char *path, const char *first,
+                           const char *second, int resume) {
     int handshake[2];
     long child;
     int status = 0;
@@ -608,16 +610,17 @@ static int spawn_action(const char *path, const char *first,
             sys_exit(127);
         }
         if (action == 0) {
-            char *const argv0[] = {(char *)path, 0};
-            char *const argv1[] = {(char *)path, (char *)first, 0};
-            char *const argv2[] = {
+            char *const argv[] = {
                 (char *)path, (char *)first, (char *)second, 0};
-            if (second)
-                sys_execve(path, argv2);
-            else if (first)
-                sys_execve(path, argv1);
-            else
-                sys_execve(path, argv0);
+            /* The sleeping worker already recorded the provider. Match
+             * bird-suspend.sh's recovery entry, including the original
+             * arguments, and retain its route on older roots. */
+            if (resume && path_exists(STANDBY_STATE)) {
+                char *const wake[] = {STANDBY_PROGRAM, "stock",
+                                      (char *)first, (char *)second, 0};
+                sys_execve(STANDBY_PROGRAM, wake);
+            }
+            sys_execve(path, argv);
             report_exec_failure(handshake[1]);
             sys_close(handshake[1]);
             sys_exit(127);
@@ -640,6 +643,11 @@ static int spawn_action(const char *path, const char *first,
     if (result == 0) return SPAWN_DISPATCHED;
     if (result == 1 && marker == 'E') return SPAWN_EXEC_FAILED;
     return SPAWN_INTERNAL_FAILED;
+}
+
+static int spawn_action(const char *path, const char *first,
+                        const char *second) {
+    return dispatch_action(path, first, second, 0);
 }
 
 static void run_volume(int direction) {
@@ -714,7 +722,8 @@ static int run_suspend(const char *source, const char *action,
                        const struct suspend_trace_snapshot *snapshot) {
     int result;
 
-    result = spawn_action(SUSPEND_PROGRAM, source, action);
+    result = dispatch_action(SUSPEND_PROGRAM, source, action,
+                             strings_equal(decision, "resume"));
 
     if (result == SPAWN_DISPATCHED) {
         trace_suspend(source, action, "dispatched", decision, snapshot);
