@@ -995,6 +995,39 @@ ready 27.55 [26.75–33.53] → 27.79 [26.85–34.14] ms, paired +0.14
 PLT enlarged text. Recheck on toolchain or worker changes. All the
 mock recovery cases passed on C, including killing the sleeper.
 
+### Resident core pages
+
+The ELF lengths alone gave a misleading order. On C/C with the lid
+closed, panel blank, CPU0 480 MHz, powered, isolated RAM root, run
+six ordinary eager metadata probes and two series of three separate
+[page observations](../tools/a53/README.md#core-page-residency)
+per source core, alternating order. All 35 A64 and three armhf
+implementations reached v0 registration. No major faults in the first
+series or controls. The second series also broke down anonymous memory.
+These are metadata medians and ranges from that series. Present includes
+fault-ahead. Zero counts refer to whole pages past the file extent.
+
+| Core | Process PSS KiB | Present core pages | Present zero / reserved zero |
+| --- | --- | --- | --- |
+| FBNeo | 35824 [35748–35872] | 8196 [8179–8208] | 32 / 22525 |
+| MAME 2003 Plus | 23252 [23240–23260] | 5488 [5479–5493] | 0 / 2564 |
+| Mupen64Plus Next | 18848 [18804–18880] | 206 [205–225] | 11 / 38411 |
+| Flycast 2021 | 13188 [13172–13284] | 2510 [2509–2540] | 568 / 5596 |
+| DeSmuME armhf | 4320 [4308–4340] | 347 [328–383] | 64 / 34737 |
+
+In the Mupen64Plus process the anonymous mappings alone accounted
+for 14440 KiB in the first detailed observation. Trace constructors
+before changing the large reserved machine state. FBNeo and MAME had
+808807 and 428441 relative relocations. Revisit table ownership there.
+
+Repeat the eight diagnostics below as fresh writers, ordinary → observed
+→ observed → ordinary. The four callback digests per input agreed for
+both video and audio. State bytes can differ. Median process PSS at
+metadata → initialization → load → after play was 3682 → 4654 → 12908
+→ 34068 KiB for VICE, 8398 → 8402 → 12986 → 12994 for Stella. Include
+the snapshot and its allocator effects when interpreting this final
+point. These controls exclude real games, the frontend and physical I/O.
+
 ### Synthetic core controls
 
 Seven more AArch64 cores ran eight [original diagnostics](../tools/a53/replay-fixtures.py)

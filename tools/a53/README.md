@@ -598,6 +598,46 @@ per arm ABBA BAAB twice, metadata changed 137.27 → 127.23 ms for FBNeo,
 96.98 → 98.96 for MAME 2003 Plus, 41.68 → 37.75 for Stella and
 52.67 → 50.29 for Genesis Plus GX. No global linker flag change.
 
+### Core page residency
+
+PT_LOAD lengths overstate some costs and miss allocations outside the
+object. Build a separate `core-probe.c` with `-DBIRD_CORE_PAGES` for
+supervised memory snapshots only. The normal build has no stops. Never
+use a stopped process to time a workload. Use the disposable root and
+unprivileged child described above. Pin every input and run a separate
+uninterrupted control with the same callback digest. No deployed code
+or optimizer command needs access to a running process.
+
+The observer writes `bird-pages STAGE` to stderr and stops itself.
+Use wait4 with WUNTRACED on that child only, verify SIGSTOP, record
+the matching snapshot and continue it. Bound the run and reap on error.
+With no game the stages are metadata and defaults (v0 registration).
+For a replay they are metadata, init, loaded (including AV query) and
+played (after the measured interval in the control). Retain the launch
+mode and input hash. Separate write, read and reset series.
+
+Use `plan = layout.load_pages(binary)`. For a private loader mapping
+with 4 KiB pages and matching inode, file and offset, subtract the
+first aligned link address from the mapped base. Supply
+`layout.observed_loads(plan, read_flags)` with a callback taking the
+link page and page count. Add the load bias in pages. Read that span of
+[pagemap](https://docs.kernel.org/admin-guide/mm/pagemap.html) for the
+stopped child. Return only each little-endian entry shifted right by
+61. Never record page numbers. The file flag includes shared anonymous
+memory. A present page can be shared or faulted ahead. Count completely
+zero-filled pages separately from mixed data tails. Process totals include
+libraries, stack and heap. Writable ELF flags precede RELRO.
+
+Run `python3 -B tools/a53/layout.py pages CORE.so --resident rows.jsonl`.
+One object per repetition carries boot, core, hash (binary SHA-256),
+iteration, mode (`observe`), text (probe answer) and stages. Replays
+also carry workload (input SHA-256). Each stage has stage, regions
+(the observed_loads result) and process (Rss, Pss, Anonymous,
+Private_Dirty and Swap in KiB from smaps_rollup). Results are median,
+minimum and maximum. Keep the sample count. Reject mismatched builds,
+outputs, boots, incomplete stages, overlapping load pages and timings.
+See the [38-core screen](../../docs/BOOT_TO_GAME_HANDOFF.md#resident-core-pages).
+
 ### Isolated reading engines
 
 Run `python3 -B tools/a53/tune.py reader --trace reader.jsonl` on complete

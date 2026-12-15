@@ -89,6 +89,96 @@ def page_comparison(blob, before=None):
                        if key == "file_bytes" or key.endswith("_pages")})
 
 
+def zero_pages(load):
+    # A mixed data/BSS page still has file bytes. Count only whole pages
+    # past the file extent, excluding the unmapped end of the last page.
+    data = load["file_bytes"]
+    backed = ((load["address"] % 4096 + data + 4095) // 4096) if data else 0
+    return load["pages"] - backed
+
+
+def observed_loads(plan, read_flags):
+    """Read masked pagemap flags from a caller-owned snapshot, never PFNs."""
+    if sum(seg["pages"] for seg in plan["loads"]) != plan["mapped_pages"]:
+        raise ValueError("overlapping virtual pages")
+    result = []
+    for seg in plan["loads"]:
+        n = seg["pages"]
+        values = list(read_flags(seg["address"] // 4096, n))
+        if len(values) != n or any(type(x) != int or not 0 <= x < 6 for x in values):
+            raise ValueError("bad masked page flags")
+        zero = zero_pages(seg)
+        result.append(dict(pages=n, flags=seg["flags"], zerofill=zero,
+                           present=sum(x >= 4 for x in values),
+                           file_present=values.count(5), swap=sum(bool(x & 2) for x in values),
+                           zerofill_present=sum(x >= 4 for x in values[n - zero:])))
+    return result
+
+
+def resident_stages(plan, rows):
+    """Summarize one repeated stopped probe, separately from elapsed trials."""
+    from statistics import median
+
+    def count(row, field):
+        value = row[field]
+        if type(value) != int or value < 0:
+            raise ValueError(f"bad {field}")
+        return value
+
+    if not rows or not plan["loads"] or sum(s["pages"] for s in plan["loads"]) != plan["mapped_pages"]:
+        raise ValueError("need observations and disjoint virtual load ranges")
+    series = {}
+    identity = None
+    seen = set()
+    for row in rows:
+        trial = count(row, "iteration")
+        stages = tuple(s["stage"] for s in row["stages"])
+        if stages not in (("metadata", "defaults"), ("metadata", "init", "loaded", "played")):
+            raise ValueError("incomplete page observations")
+        current = (row["boot"], row["core"], row["text"], stages, row.get("workload", "metadata"))
+        if (row["mode"] != "observe" or row["hash"] != plan["sha256"] or
+                "ns" in row or "cpu_ns" in row or
+                trial in seen or (identity is not None and current != identity) or
+                not all(isinstance(x, str) and x for x in current[:3]) or
+                (len(stages) == 4 and not re.fullmatch("[a-f0-9]{64}", current[4]))):
+            raise ValueError("mixed, timed or duplicate page observations")
+        identity = current
+        seen.add(trial)
+        for stage in row["stages"]:
+            proc = stage["process"]
+            data = {key + "_KiB": count(proc, key) for key in
+                    ("Rss", "Pss", "Anonymous", "Private_Dirty", "Swap")}
+            if (len(stage["regions"]) != len(plan["loads"]) or
+                    any(proc[k] > proc["Rss"] for k in ("Pss", "Anonymous", "Private_Dirty"))):
+                raise ValueError("inconsistent process totals")
+            data.update(present=0, executable=0, writable=0, file_or_shared=0,
+                        zero_present=0, swapped=0)
+            for seg, r in zip(plan["loads"], stage["regions"]):
+                n, zero = seg["pages"], zero_pages(seg)
+                present = count(r, "present")
+                zpresent = count(r, "zerofill_present")
+                swapped = count(r, "swap")
+                file_present = count(r, "file_present")
+                if (count(r, "pages") != n or count(r, "flags") != seg["flags"] or
+                        count(r, "zerofill") != zero or zpresent > min(zero, present) or
+                        present - zpresent > n - zero or present + swapped > n or file_present > present):
+                    raise ValueError("page counts disagree with ELF")
+                data["present"] += present
+                data["zero_present"] += zpresent
+                data["swapped"] += swapped
+                data["file_or_shared"] += file_present
+                if seg["flags"] & 1:
+                    data["executable"] += present
+                if seg["flags"] & 2:
+                    data["writable"] += present
+            for key, value in data.items():
+                series.setdefault(stage["stage"], {}).setdefault(key, []).append(value)
+    return dict(n=len(seen), boot=identity[0], core=identity[1], workload=identity[4],
+                zero_pages=sum(map(zero_pages, plan["loads"])),
+                stages={stage: {key: [median(values), min(values), max(values)]
+                                for key, values in groups.items()} for stage, groups in series.items()})
+
+
 def elf(blob):
     if blob[:6] != b'\x7fELF\x02\x01' or blob[18:20] != b'\xb7\0':
         raise ValueError("need little-endian ELF64 AArch64")
@@ -219,17 +309,23 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     parser.add_argument("--detail", action="store_true")
     parser.add_argument("--against", type=Path, help="control binary for pages")
+    parser.add_argument("--resident", type=Path, help="one stopped core series (JSON lines)")
     args = parser.parse_args()
     if args.name == "pages":
         try:
-            print(json.dumps(page_comparison(args.binary.read_bytes(),
-                                             args.against.read_bytes() if args.against else None),
-                             sort_keys=True, indent=2))
-        except (OSError, ValueError) as error:
+            if args.resident and args.against:
+                parser.error("observe one binary at a time")
+            report = page_comparison(args.binary.read_bytes(),
+                                     args.against.read_bytes() if args.against else None)
+            if args.resident:
+                rows = [json.loads(line) for line in args.resident.read_text().splitlines()]
+                report["resident"] = resident_stages(report, rows)
+            print(json.dumps(report, sort_keys=True, indent=2))
+        except (OSError, ValueError, KeyError, TypeError) as error:
             parser.error(str(error))
         sys.exit()
-    if args.against:
-        parser.error("--against requires pages")
+    if args.against or args.resident:
+        parser.error("--against and --resident require pages")
     profiles = json.loads((HERE / "profiles.json").read_text())
     if args.name == "headroom":
         headroom(args.binary, profiles)

@@ -14,6 +14,19 @@
 // A worker may still hold a lock needed by the core's exit handlers. On
 // fatal errors in this disposable child, report the first failure directly.
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "failed: %s\n", #x); fflush(stderr); _Exit(1); } } while (0)
+#ifdef BIRD_CORE_PAGES
+#include <signal.h>
+/* Observer build only. A supervisor waits for these stops in a private
+ * lab child. Do not time a process containing memory observations. */
+static void observe_pages(const char *stage)
+{
+    fprintf(stderr, "bird-pages %s\n", stage);
+    fflush(stderr);
+    CHECK(raise(SIGSTOP) == 0);
+}
+#else
+#define observe_pages(stage) ((void)0)
+#endif
 static uint64_t video = 14695981039346656037ULL, audio = 14695981039346656037ULL;
 static uint64_t samples, pixels;
 static enum retro_pixel_format format;
@@ -188,6 +201,9 @@ int main(int argc, char **argv)
         fputs("core-probe CORE [ROM write|read|time|reset STATE]\n", stderr);
         return 2;
     }
+#ifdef BIRD_CORE_PAGES
+    CHECK(argc == 2 || strcmp(argv[3], "time"));
+#endif
 #ifdef BIRD_DIRECT_CORE
     /* Same callbacks and workload, fixed implementation at final link.
      * Never pretend to test a path which this binary cannot load. */
@@ -207,9 +223,16 @@ int main(int argc, char **argv)
     struct retro_system_info info = {0};
     get_system_info(&info);
     CHECK(info.library_name && info.library_version && info.valid_extensions);
+    observe_pages("metadata");
     if (argc == 2) {
         printf("%s\t%s\t%s\t%d\t%d\n", info.library_name, info.library_version,
                info.valid_extensions, info.need_fullpath, info.block_extract);
+#ifdef BIRD_CORE_PAGES
+        provide_defaults = true;
+        set_environment(environment);
+        observe_pages("defaults");
+        clear_defaults();
+#endif
         return 0;
     }
     const char *policy = getenv("BIRD_CORE_DEFAULTS");
@@ -221,6 +244,7 @@ int main(int argc, char **argv)
     set_input_poll(poll_input);
     set_input_state(input);
     init();
+    observe_pages("init");
     struct retro_game_info game = {.path = argv[2]};
     if (!info.need_fullpath) game.data = read_file(game.path, &game.size);
     CHECK(load_game(&game));
@@ -229,6 +253,7 @@ int main(int argc, char **argv)
     LOAD(get_system_av_info);
     struct retro_system_av_info av = {0};
     get_system_av_info(&av);
+    observe_pages("loaded");
     // A reader starts independently. Replaying the writer's first 120 frames
     // would allow a no-op unserialize to appear to work.
     // Establish capacity at the same point in both fresh processes.
@@ -262,6 +287,7 @@ int main(int argc, char **argv)
     uint64_t start = now();
     for (frame = 120; frame < 360; ++frame) run_frame(run);
     uint64_t elapsed = now() - start;
+    observe_pages("played");
     struct rusage usage;
     CHECK(!getrusage(RUSAGE_SELF, &usage));
     if (!samples || !pixels) {

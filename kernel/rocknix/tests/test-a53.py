@@ -536,6 +536,53 @@ class Layout(unittest.TestCase):
         with self.assertRaises(ValueError):
             layout.page_comparison(self.linked(32), self.linked(64))
 
+    def test_page_observations(self):
+        for bits in (32, 64):
+            plan = layout.load_pages(self.linked(bits))
+            flags = {0x10: [5, 5], 0x13: [4, 4, 2]}
+            def collect(pc, pages):
+                self.assertEqual(len(flags[pc]), pages)
+                return flags[pc]
+            regions = layout.observed_loads(plan, collect)
+            self.assertEqual([r["zerofill"] for r in regions], [0, 2])
+            self.assertEqual(regions[1]["zerofill_present"], 1)
+            self.assertEqual(layout.zero_pages(dict(address=1, file_bytes=0, pages=1)), 1)
+            proc = dict(Pss=300, Rss=500, Anonymous=48, Private_Dirty=64, Swap=4)
+            first = dict(stage="metadata", process=proc, regions=regions)
+            last = dict(first, stage="defaults", process=dict(proc, Pss=340))
+            a = dict(boot="same", core="probe", mode="observe", iteration=0,
+                     text="answer", hash=plan["sha256"], stages=[first, last])
+            b = dict(a, iteration=1, stages=[first, dict(last, process=proc)])
+            data = layout.resident_stages(plan, [a, b])
+            self.assertEqual(data["n"], 2)
+            self.assertEqual(data["stages"]["defaults"]["Pss_KiB"], [320, 300, 340])
+            for key, count in dict(present=4, zero_present=1, swapped=1, executable=2,
+                                   writable=2, file_or_shared=2).items():
+                self.assertEqual(data["stages"]["metadata"][key], [count] * 3)
+            replay = dict(a, workload="a" * 64, stages=[first] + [
+                dict(first, stage=stage) for stage in ("init", "loaded", "played")])
+            self.assertIn("played", layout.resident_stages(plan, [replay])["stages"])
+            for bad in (a, dict(b, hash=""), dict(b, mode="probe"), dict(b, ns=3),
+                        dict(b, iteration=-1), dict(b, text="different"), dict(b, boot="other"),
+                        dict(b, stages=[last, first]), dict(b, stages=[first]), dict(b, core="x")):
+                with self.assertRaises(ValueError):
+                    layout.resident_stages(plan, [a, bad])
+            for bad in (dict(first, process=dict(proc, Pss=501)), dict(first, regions=[]),
+                        dict(first, regions=regions[::-1]), *(
+                            dict(first, regions=[regions[0], dict(regions[1], **bad)])
+                            for bad in [dict(zerofill=3), dict(present=3), dict(pages=4),
+                                        dict(file_present=4), dict(zerofill_present=0),
+                                        dict(swap=True), dict(zerofill_present=-1)])):
+                with self.assertRaises(ValueError):
+                    layout.resident_stages(plan, [dict(a, stages=[bad, last])])
+            for bad in ([], [4, 6], [4, 8], [4, -1]):
+                with self.assertRaises(ValueError):
+                    layout.observed_loads(plan, lambda pc, n: bad)
+            with self.assertRaises(ValueError):
+                layout.observed_loads(dict(plan, mapped_pages=4), collect)
+            with self.assertRaises(ValueError):
+                layout.resident_stages(plan, [dict(replay, workload="")])
+
     def test_invalid_loads(self):
         for cut in (0, 52, 63, 175, 4096):
             with self.assertRaises(ValueError):
