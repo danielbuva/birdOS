@@ -108,7 +108,11 @@ for 0.96 V, but the OS caps the GPU at 600 MHz on B.
 
 **Gate for any cache or rail change:** compare the full training record
 and both later device trees, then pass sustained memory, GPU and card
-load with data checks (`kernel/uboot-fast/check/load.sh`). Before a
+load with data checks (`kernel/uboot-fast/check/load.sh`). On B the load
+part passed: two 10-minute runs after the candidate and two after a
+normal boot, about 2.3 TiB of RAM copies, 7,200 GPU frames and 56 GB of
+card reads in total without a wrong value. Other units are untested, and
+the preset RAM delays above limit what one unit can show. Before a
 transfer error is blamed on DMA, repeat the card hashes and check RAM
 copies on their own (`stream-soak.patch` in the loader, `integrity.c` in
 Linux).
@@ -147,12 +151,14 @@ and rail parts stay unaccepted until the gate above passes.
   boots and added about 180 ms.
 * Two of 13 boots of earlier versions hung before the kernel read. The
   cause is open.
-* Two candidate boots read the card about 3× slower. Card setup took its
-  normal time and the delay came in bursts (246 ms for the first 10 KB,
-  while a later file could be at full speed). A third slow boot, with
-  reads of both kinds, stalled the same way with DMA (1,258 ms worst) and
-  without it (1,158 ms worst) and returned correct data, so DMA is not the
-  cause there. No control boot has shown it yet, so it is not closed.
+* Slow card reads hit every loader, **including the installed one**. Two
+  normal card boots reached Linux at 3,121 and 3,124 ms on the counter
+  against about 1,443 ms for the rest, and four harness boots had the same
+  pattern. Card setup takes its normal time, then single reads take
+  about 245 ms longer and the kernel read about 830 ms longer. DMA and
+  non-DMA reads stall alike and the data is correct. All three boots that
+  followed 10 minutes of heavy card reads were slow. The cause is open;
+  the leading idea is internal work in the card after heavy use.
 * In-loader soak on 4 boots: 20 DMA rereads, 20 rereads without DMA and
   96 RAM round trips of the kernel, no wrong CRC.
 
