@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 import os
 import select
+import signal
 from pathlib import Path
 import subprocess
 import sys
@@ -154,6 +155,106 @@ def check(client, helper, folder):
             query("wait", invocation, 1)
             stale = invocation
             print("PASS", kind, round(elapsed, 3), flush=True)
+
+    # On this disposable root use the actual publication and lock names.
+    # A paused child must remain scoped even after setsid. A process
+    # independently stopped outside the scope stays stopped across wake.
+    runtime = Path("/run/bird")
+    active = runtime / "content-session.pid"
+    lease = runtime / "standby.scope"
+    lock = runtime / "content-session.lock"
+    assert not active.exists() and not lease.exists()
+    lock.touch(mode=0o600, exist_ok=True)
+
+    def standby(action, expected=0, **extra):
+        p = subprocess.run([client, action], timeout=5, env=dict(os.environ, **extra))
+        assert p.returncode == expected, (p, expected)
+
+    def until(condition):
+        deadline = time.monotonic() + 3
+        while not condition():
+            assert time.monotonic() < deadline, "scope transition timed out"
+            time.sleep(.01)
+
+    saved = folder / "saved"
+    worker = """
+import os, signal, sys, time
+def save(*args):
+    with open(sys.argv[1], "w") as f:
+        f.write("finished")
+    os._exit(0)
+if os.fork():
+    signal.signal(signal.SIGTERM, save)
+    while True:
+        signal.pause()
+os.setsid()
+while True:
+    print("tick", flush=True)
+    time.sleep(.03)
+"""
+    with subprocess.Popen(["sleep", "25"]) as other:
+        try:
+            other.send_signal(signal.SIGSTOP)
+            stopped = lambda: Path(f"/proc/{other.pid}/stat").read_text().split(") ")[1][0] == "T"
+            until(stopped)
+            with launch([sys.executable, "-I", "-B", "-c", worker, saved]) as (job, fields):
+                invocation, group = fields
+                assert select.select([job.stdout], [], [], 5)[0]
+                assert os.read(job.stdout.fileno(), 5) == b"tick\n"
+                root = next(Path(d + group) for d in ("/sys/fs/cgroup", "/sys/fs/cgroup/unified")
+                            if Path(d + group + "/cgroup.freeze").exists())
+                frozen = root / "cgroup.freeze"
+                events = root / "cgroup.events"
+                def check_frozen(value):
+                    until(lambda: f"frozen {value}" in events.read_text().splitlines())
+                record = ("version=2\nboundary=systemd-scope\nstate=active\n"
+                          f"session_token={token}\nboot_id={boot}\nunit={name}\n"
+                          f"invocation_id={invocation}\ncontrol_group={group}\n")
+                try:
+                    for bad in (record + "extra\n", record.replace(group, "/wrong"),
+                                record.replace(token, "deadbeef-1-1"),
+                                record.replace(invocation, stale)):
+                        active.write_text(bad)
+                        assert subprocess.run([client, "pause"], timeout=5).returncode in (1, 2)
+                        assert frozen.read_text().strip() == "0" and not lease.exists()
+                    active.write_text(record)
+                    # An existing freeze must never become our lease.
+                    frozen.write_text("1")
+                    check_frozen(1)
+                    standby("pause")
+                    standby("resume")
+                    assert not lease.exists() and frozen.read_text().strip() == "1"
+                    frozen.write_text("0")
+                    check_frozen(0)
+                    standby("pause", 2, DBUS_SYSTEM_BUS_ADDRESS=f"unix:path={folder}/absent")
+                    assert frozen.read_text().strip() == "0" and not lease.exists()
+                    standby("pause")
+                    standby("pause")
+                    check_frozen(1)
+                    assert lease.is_file() and len((root / "cgroup.procs").read_text().split()) == 2
+                    while select.select([job.stdout], [], [], 0)[0]:
+                        assert os.read(job.stdout.fileno(), 4096)
+                    assert not select.select([job.stdout], [], [], .15)[0]
+                    query("stop", stale, 1)
+                    assert frozen.read_text().strip() == "1" and lease.is_file()
+                    standby("resume", DBUS_SYSTEM_BUS_ADDRESS=f"unix:path={folder}/absent")
+                    check_frozen(0)
+                    assert not lease.exists() and stopped()
+                    assert select.select([job.stdout], [], [], 2)[0]
+                    assert os.read(job.stdout.fileno(), 5) == b"tick\n"
+                    standby("pause")
+                    check_frozen(1)
+                    assert "action=kill" not in query("stop", invocation, 1)
+                    assert job.wait(timeout=2) == 0 and saved.read_text() == "finished"
+                    assert stopped() and not lease.exists()
+                finally:
+                    if frozen.exists():
+                        frozen.write_text("0")
+                        query("stop", invocation, 1)
+                    active.unlink(missing_ok=True)
+        finally:
+            other.kill()
+    print("PASS standby, independent stop, existing freeze, manager loss and save on exit", flush=True)
 
 
 if __name__ == "__main__":

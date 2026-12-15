@@ -333,6 +333,24 @@ The native guest exercises an ordinary app, surviving descendants, a
 pending record, name reuse, manager failure and a TERM-resistant child.
 The same disposable check ran on C. See the [matched return measurements](../../docs/BOOT_TO_GAME_HANDOFF.md#foreground-scope-identity).
 
+The pinned manager resolves the 128-bit suffix on the first Unit
+property read. Require the same Id, LoadState and ActiveState. Only
+the exact missing-invocation error or confirmed inactivity proves exit.
+Keep the shared bus. Building the manager's private connection for each
+short request cost more on C.
+
+For standby, take the runner's publication lock, validate the complete
+active record, pin its v2 freezer file and check the invocation and
+group against the manager before writing. The reference hybrid layout
+also exposes v2 under `unified`. Its manager declined FreezeUnit.
+An already frozen group stays under its original owner's control.
+A private RAM lease records the invocation, device and kernfs inode
+before freezing so wake can recover without D-Bus. Serialize this with
+stop through the final manager reply. Thaw only the leased group before
+TERM so its save gets the normal grace. The disposable guest and C tests
+include a detached descendant, a separately stopped process, a pre-frozen
+scope, a stale invocation, manager loss and a completed save while exiting.
+
 ## Storage and optional compatibility providers
 
 The system step also runs the existing seed builder against the actual image's

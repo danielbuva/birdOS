@@ -1,6 +1,11 @@
 /* Linux foreground scope operations. The manager's invocation object
  * expires with one run of a unit, even when the name is reused. */
 #define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/magic.h>
+#include <sys/file.h>
+#include <sys/vfs.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
@@ -104,40 +109,22 @@ static bool wait_change(struct scope *s, int64_t until)
     }
 }
 
-/* A missing invocation is the only negative manager lookup which
- * proves disappearance. Never send a signal via a reusable unit name. */
-static int lookup(struct scope *s)
-{
-    sd_bus_message *request = NULL, *reply = NULL;
-    sd_bus_error error = SD_BUS_ERROR_NULL;
-    const char *path;
-    int result = UNKNOWN;
-    if (sd_bus_message_new_method_call(s->bus, &request, SERVICE, ROOT, MANAGER,
-                                      "GetUnitByInvocationID") >= 0 &&
-        sd_bus_message_append_array(request, 'y', s->id.bytes, sizeof(s->id.bytes)) >= 0 &&
-        sd_bus_call(s->bus, request, 0, &error, &reply) >= 0 &&
-        sd_bus_message_read(reply, "o", &path) == 1 && !strcmp(path, s->path))
-        result = ACTIVE;
-    else if (sd_bus_error_has_name(&error, NO_INVOCATION))
-        result = GONE;
-    sd_bus_error_free(&error);
-    sd_bus_message_unref(reply);
-    sd_bus_message_unref(request);
-    return result;
-}
+static bool thaw(const struct scope *exiting);
 
+/* The Unit path ends in the 128-bit invocation, never a reusable
+ * unit name. In the pinned manager the first property read already
+ * resolves that ID, including NoUnitForInvocationID on disappearance.
+ * A missing property, timeout or other error is not evidence of exit. */
 static int inspect(struct scope *s, int sig)
 {
     char *name = NULL, *load = NULL, *state = NULL;
-    int result = lookup(s);
-    if (result != ACTIVE)
-        return result;
-    result = UNKNOWN;
-    if (sd_bus_get_property_string(s->bus, SERVICE, s->path, UNIT, "Id", NULL, &name) < 0 ||
+    sd_bus_error error = SD_BUS_ERROR_NULL;
+    int result = UNKNOWN;
+    if (sd_bus_get_property_string(s->bus, SERVICE, s->path, UNIT, "Id", &error, &name) < 0 ||
         strcmp(name, s->name) ||
-        sd_bus_get_property_string(s->bus, SERVICE, s->path, UNIT, "LoadState", NULL, &load) < 0 ||
+        sd_bus_get_property_string(s->bus, SERVICE, s->path, UNIT, "LoadState", &error, &load) < 0 ||
         strcmp(load, "loaded") ||
-        sd_bus_get_property_string(s->bus, SERVICE, s->path, UNIT, "ActiveState", NULL, &state) < 0)
+        sd_bus_get_property_string(s->bus, SERVICE, s->path, UNIT, "ActiveState", &error, &state) < 0)
         goto out;
     if (!strcmp(state, "inactive")) {
         result = GONE;
@@ -147,7 +134,9 @@ static int inspect(struct scope *s, int sig)
         strcmp(state, "deactivating") && strcmp(state, "reloading"))
         goto out;
     if (sig) {
-        if (sd_bus_call_method(s->bus, SERVICE, s->path, UNIT, "Kill", NULL, NULL,
+        if (sig == SIGTERM && !thaw(s))
+            goto out;
+        if (sd_bus_call_method(s->bus, SERVICE, s->path, UNIT, "Kill", &error, NULL,
                                "si", "all", sig) < 0)
             goto out;
         printf("content_scope=%s invocation=" SD_ID128_FORMAT_STR " action=%s\n",
@@ -159,8 +148,190 @@ out:
     free(state);
     free(load);
     free(name);
-    if (result == UNKNOWN && lookup(s) == GONE)
+    if (sd_bus_error_has_name(&error, NO_INVOCATION))
         result = GONE;
+    sd_bus_error_free(&error);
+    return result;
+}
+
+/* One foreground owner, including descendants that change session or
+ * outlive the original process. The v2 freezer also works on the hybrid
+ * kernel where the manager declines FreezeUnit. Never use a process
+ * name, the leader PID, or SIGCONT (which cancels unrelated stops).
+ *
+ * Serialize standby with emergency exit. The runner holds the existing
+ * session lock until the provider's final authorization is committed. */
+#ifndef BIRD_RUN
+#define BIRD_RUN "/run/bird"
+#endif
+#define LEASE BIRD_RUN "/standby.scope"
+#define SLICE "/system.slice/"
+struct lease {
+    char unit[64], invocation[33];
+    dev_t dev;
+    ino_t ino;
+};
+
+static bool matches_group(const char *name, const char *group)
+{
+    return !strncmp(group, SLICE, sizeof(SLICE) - 1) && !strcmp(group + sizeof(SLICE) - 1, name);
+}
+
+static bool scope_group(struct scope *s, char **group)
+{
+    return sd_bus_get_property_string(s->bus, SERVICE, s->path, SERVICE ".Scope",
+                                      "ControlGroup", NULL, group) >= 0 &&
+           matches_group(s->name, *group);
+}
+
+static int standby_lock(void)
+{
+    int fd = open(BIRD_RUN, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd >= 0 && !flock(fd, LOCK_EX))
+        return fd;
+    if (fd >= 0)
+        close(fd);
+    return -1;
+}
+
+static bool identity(struct scope *s, const char *unit, const char *id)
+{
+    s->name = unit;
+    return scope_name(unit) && strlen(id) == 32 && strspn(id, "0123456789abcdef") == 32 &&
+           sd_id128_from_string(id, &s->id) >= 0 && !sd_id128_is_null(s->id) &&
+           sd_bus_path_encode(ROOT "/unit", id, &s->path) >= 0;
+}
+
+/* The published record is one atomic rename. Match all eight fields,
+ * including the unit's boot prefix, runner and exact control group. */
+static bool foreground(struct scope *s, struct lease *l)
+{
+    char text[512], boot[37], group[96], prefix[9], pid[11], tick[13], start[13];
+    char expected[64];
+    sd_id128_t current, recorded;
+    int used = 0;
+    int fd = open(BIRD_RUN "/content-session.pid", O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0)
+        return false;
+    ssize_t n = read(fd, text, sizeof(text) - 1);
+    close(fd);
+    if (n <= 0 || n == sizeof(text) - 1 || text[n - 1] != '\n')
+        return false;
+    text[n] = 0;
+    if (sscanf(text, "version=2%*1[\n]boundary=systemd-scope%*1[\n]state=active%*1[\n]"
+                     "session_token=%8[0-9a-f]-%10[0-9]-%12[0-9]%*1[\n]"
+                     "boot_id=%36[0-9a-f-]%*1[\n]unit=%63[^\n]%*1[\n]"
+                     "invocation_id=%32[0-9a-f]%*1[\n]control_group=%95[^\n]%*1[\n]%n",
+               prefix, pid, start, boot, l->unit, l->invocation, group, &used) != 7 ||
+        used != n || strlen(boot) != 36 || strncmp(boot, prefix, 8) ||
+        sd_id128_from_string(boot, &recorded) < 0 || sd_id128_get_boot(&current) < 0 ||
+        !sd_id128_equal(current, recorded) || !matches_group(l->unit, group))
+        return false;
+    if (sscanf(l->unit, "bird-content-%*8[0-9a-f]-%*10[0-9]-%12[0-9]", tick) != 1)
+        return false;
+    snprintf(expected, sizeof(expected), "bird-content-%s-%s-%s.scope", prefix, pid, tick);
+    return !strcmp(expected, l->unit) && identity(s, l->unit, l->invocation);
+}
+
+static int freezer(const char *unit, struct stat *st)
+{
+    const char *roots[] = { "/sys/fs/cgroup", "/sys/fs/cgroup/unified" };
+    char path[128];
+    struct statfs fs;
+    for (size_t i = 0; i < sizeof(roots) / sizeof(*roots); i++) {
+        snprintf(path, sizeof(path), "%s/system.slice/%s/cgroup.freeze", roots[i], unit);
+        int fd = open(path, O_RDWR | O_NOFOLLOW | O_CLOEXEC);
+        if (fd < 0) {
+            if (errno == ENOENT)
+                continue;
+            return -1;
+        }
+        if (!fstat(fd, st) && !fstatfs(fd, &fs) && fs.f_type == CGROUP2_SUPER_MAGIC)
+            return fd;
+        close(fd);
+        errno = EINVAL;
+        return -1;
+    }
+    errno = ENOENT;
+    return -1;
+}
+
+/* Recover even if the sleeping worker was killed or D-Bus is down.
+ * A reused name never authorizes thawing a different kernfs object.
+ * An exit request can only release its own exact invocation. */
+static bool thaw(const struct scope *exiting)
+{
+    struct lease l;
+    struct stat st;
+    sd_id128_t id;
+    int fd = open(LEASE, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0)
+        return errno == ENOENT;
+    bool valid = !fstat(fd, &st) && S_ISREG(st.st_mode) && !st.st_uid &&
+                 !(st.st_mode & 077) && st.st_size == sizeof(l) &&
+                 read(fd, &l, sizeof(l)) == sizeof(l);
+    close(fd);
+    if (!valid || l.unit[sizeof(l.unit) - 1] || !scope_name(l.unit) ||
+        l.invocation[32] || sd_id128_from_string(l.invocation, &id) < 0 || sd_id128_is_null(id))
+        return false;
+    if (exiting && (strcmp(l.unit, exiting->name) || !sd_id128_equal(exiting->id, id)))
+        return true;
+    fd = freezer(l.unit, &st);
+    if (fd < 0 && errno != ENOENT)
+        return false;
+    if (fd >= 0) {
+        bool ok = st.st_dev != l.dev || st.st_ino != l.ino || write(fd, "0", 1) == 1;
+        close(fd);
+        if (!ok)
+            return false;
+    }
+    return !unlink(LEASE);
+}
+
+static int pause_foreground(struct scope *s)
+{
+    struct lease l = {0};
+    struct stat st;
+    char initial, *group = NULL;
+    int result = UNKNOWN;
+    /* This client is single use. Keep both locks until it exits. */
+    int gate = open(BIRD_RUN "/content-session.lock", O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (gate < 0 || flock(gate, LOCK_SH) || standby_lock() < 0)
+        return UNKNOWN;
+    if (!foreground(s, &l))
+        return GONE;
+    /* Pin first. If the unit disappears during validation the write
+     * through the old fd will fail, never target its replacement. */
+    int fd = freezer(s->name, &st);
+    if (fd < 0)
+        return UNKNOWN;
+    if (inspect(s, 0) != ACTIVE || !scope_group(s, &group) ||
+        pread(fd, &initial, 1, 0) != 1)
+        goto out;
+    if (initial == '1') {
+        /* Already frozen by another owner. Do not claim a lease. */
+        result = ACTIVE;
+        goto out;
+    }
+    if (initial != '0' || !thaw(NULL))
+        goto out;
+    l.dev = st.st_dev;
+    l.ino = st.st_ino;
+    int tmp = open(LEASE ".new", O_WRONLY | O_TRUNC | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (tmp < 0)
+        goto out;
+    bool saved = write(tmp, &l, sizeof(l)) == sizeof(l);
+    if (close(tmp) || !saved || rename(LEASE ".new", LEASE)) {
+        unlink(LEASE ".new");
+        goto out;
+    }
+    if (write(fd, "1", 1) == 1)
+        result = ACTIVE;
+    else
+        unlink(LEASE);
+out:
+    close(fd);
+    free(group);
     return result;
 }
 
@@ -194,6 +365,12 @@ static int complete(struct scope *s, bool stop)
         return result;
     if (!subscribe(s, "UnitRemoved"))
         return UNKNOWN;
+    if (stop) {
+        /* Serialize until the manager confirms exit, so a concurrent
+         * lid close cannot freeze a game partway through its save. */
+        if (standby_lock() < 0)
+            return UNKNOWN;
+    }
     result = inspect(s, stop ? SIGTERM : 0);
     if (result != ACTIVE)
         return result;
@@ -232,10 +409,7 @@ static int registration(struct scope *s, int fd)
     memcpy(s->id.bytes, bytes, length);
     if (sd_id128_is_null(s->id) ||
         sd_bus_path_encode(ROOT "/unit", sd_id128_to_string(s->id, hex), &s->path) < 0 ||
-        sd_bus_get_property_string(s->bus, SERVICE, s->path, SERVICE ".Scope",
-                                   "ControlGroup", NULL, &group) < 0 ||
-        strncmp(group, "/system.slice/", sizeof("/system.slice/") - 1) ||
-        strcmp(group + sizeof("/system.slice/") - 1, s->name))
+        !scope_group(s, &group))
         goto out;
     if (!setenv("INVOCATION_ID", hex, 1) &&
         dprintf(3, "%s %s\n", hex, group) > 0)
@@ -297,18 +471,21 @@ int main(int argc, char **argv)
     struct scope s = {0};
     int result = UNKNOWN;
     bool run = argc >= 4 && !strcmp(argv[1], "launch");
-    if ((!run && argc != 4) || !scope_name(argv[2]))
+    bool pause = argc == 2 && !strcmp(argv[1], "pause");
+    if (argc == 2 && !strcmp(argv[1], "resume"))
+        return standby_lock() >= 0 && thaw(NULL) ? ACTIVE : UNKNOWN;
+    if (!pause && ((!run && argc != 4) || !scope_name(argv[2])))
         return UNKNOWN;
     s.name = argv[2];
     if (run && !handshake())
         return 125;
     if (sd_bus_open_system(&s.bus) < 0 || sd_bus_set_method_call_timeout(s.bus, SECOND) < 0)
         goto out;
-    if (run)
+    if (pause)
+        result = pause_foreground(&s);
+    else if (run)
         result = launch(&s);
-    else if (strlen(argv[3]) == 32 && strspn(argv[3], "0123456789abcdef") == 32 &&
-             sd_id128_from_string(argv[3], &s.id) >= 0 && !sd_id128_is_null(s.id) &&
-             sd_bus_path_encode(ROOT "/unit", argv[3], &s.path) >= 0) {
+    else if (identity(&s, argv[2], argv[3])) {
         if (!strcmp(argv[1], "active"))
             result = inspect(&s, 0);
         else if (!strcmp(argv[1], "wait"))

@@ -549,6 +549,20 @@ return 480.1 → 376.9, paired −116.2 [−149.1, −66.5]. Every trial loaded
 and saved, restored the exact row and returned input. These are warm
 observations with temporary bindings, without physical acceptance.
 
+The launch child now supplies a second use of the same ownership proof
+for [standby](../tools/system/README.md#foreground-owner). A blank-panel
+C/C probe used CPU0 at 480 MHz, two warmups then 64 balanced pairs.
+Each fresh scope acknowledged launch, answered an active check and
+exited on TERM. Against the gated client, using the invocation property
+resolver directly gave median paired launch +0.03, active −1.29 and
+exit −0.87 ms, including the standby coordination. Exit medians
+41.44 → 40.46 ms. This is an isolated operation, with no game or saves.
+Asking for three properties before confirming presence cost +3.09 ms
+on exit when the invocation had already gone. Checking first then
+batching gave −0.11 ms. A private PID 1 connection per action took
++4.21, +13.87 and +7.86 ms respectively. Retain the simpler shared
+connection and recheck missing-invocation handling on manager updates.
+
 ### Gated launch
 
 The prior `systemd-run` child moved itself into the scope. Another
