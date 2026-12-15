@@ -1,5 +1,4 @@
 e56c8356dda01136a6041c6ef832bd0ec99bd2d35dff97832aa5ec10ed014304 linux.tar.xz https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.0.11.tar.xz
-1731d93242e58452361b69aa25216b834c4d057a3b93af2f82fff613c0bd37d8 joypad.tgz https://codeload.github.com/ROCKNIX/rocknix-joypad/tar.gz/7647fdb0fc89cd69b284903bf7707e861df5dc7e
 30abf4da07418ad0f840369c3e64dc6a0bc6a936d53a213ce10783f3d1a3430f atf.tgz https://codeload.github.com/ARM-software/arm-trusted-firmware/tar.gz/refs/tags/v2.12.0
 03bb43c58d2343ee48dd191e0f181f0108425b179d84519add3a977071c3f654 uboot.tgz https://codeload.github.com/u-boot/u-boot/tar.gz/refs/tags/v2026.01
 6ddeb15f23588053e00cb08d25588bd7cf98d60fa93d9478efcef4ae8064a7ac rtl8761b_config.bin https://gitlab.com/kernel-firmware/linux-firmware/-/raw/20260309/rtl_bt/rtl8761b_config.bin

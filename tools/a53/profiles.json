@@ -199,10 +199,16 @@
     "scope": "C/C KOReader locale startup and two page engines, temporary RAM root. Rebuild with reader, VM and translations.",
     "evidence": "tools/a53/README.md#prepared-language-catalogs"
   },
+  "h700-gamepad": {
+    "sha256": "93336fce7cfb652a25397cd66714e0d8c907a1d4d8eaf9c8bb07e877b2329be4",
+    "recipe": "tools/system/build.sh kernel, Linux 7.0.11, GCC 14.4, drivers/input/joystick/rocknix-singleadc-joypad.o with the generated launcher header",
+    "scope": "Linked kernel and simulated callbacks. C/C verified the reference identity and activity only. Recheck mux, keys and FF with the source kernel.",
+    "evidence": "tools/system/README.md#h700-gamepad"
+  },
   "early-suspend-source": {
     "sha256": "d8e946172d0a3d6d087216f708bface178111e539e8708fb196e1a6b76a0b5a4",
     "recipe": "tools/system/console.sh render_early_suspend on pinned stock. Paired USB-guarded output 9d648e8adec3532d189a1dcdbc0e6b2b2b24e812e8322534b857002c436e8f02.",
-    "scope": "C/C 480 MHz, RAM, selection only. Retain runtime fallback and repeat on provider, shell, boot timing or storage changes.",
+    "scope": "Historical C/C 480 MHz, RAM, selection only. Superseded on independent roots by bird-standby. Retain the older root fallback.",
     "evidence": "docs/BOOT_TO_GAME_HANDOFF.md#startup-suspend-provider"
   },
   "ppsspp-native": {

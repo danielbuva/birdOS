@@ -116,12 +116,18 @@ reassemble the native image. Both provider build trees are present.
   independent builds matched kernel, LZ4, DTB and base archive hashes.
   The [AXP717 fixes](../tools/system/README.md#firmware-kernel-and-early-userspace)
   moved the private kernel pin from 1f2a41dcb38e to bcc888279d88.
-  Live charger control readback now pins ab74674eeeb6. Two fresh
+  Live charger control readback moved it to ab74674eeeb6. Two fresh
   compilations matched across all 114 Linux outputs. Image remains
   16,064,520 bytes, LZ4 8,539,601 → 8,539,722 → 8,539,817. DTB, config,
   built-in module list and exported symbol versions match. Both signed
   update rehearsals, the standalone native handoff and three virtual
   RAM layouts passed against the new image.
+  The [fixed input driver](../tools/system/README.md#h700-gamepad)
+  moves the private LZ4 pin to `2de2b96285da` (8,533,152 bytes).
+  Image size and DTB are unchanged. CONFIG_INPUT_POLLDEV and
+  CONFIG_KEYBOARD_ADC are gone. Rebuild the modules metadata, SYSTEM
+  and manifest together. The v1 paths are stable. Keep the generated
+  launcher contract current before building the kernel and frontends.
   These tests have no PMIC. The installed kernel remains the control.
   The latest apps tree was updated incrementally. Reproduce the entire
   final graph twice before claiming deterministic images.

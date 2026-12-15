@@ -107,7 +107,7 @@ qemu-system-aarch64 and the pinned overlay generator. The source test
 entry checks the built-in joypad and the independent BusyBox. The v1
 manifest uses the closed source input set in `card.py`. The host parser,
 specialized FAT verifier and offline rehearsal require that same set.
-It covers the kernel configuration, built-ins list, transformed joypad
+It covers the kernel configuration, built-ins list, built-in gamepad
 source, actual autostart and init, kernel, DTB, BusyBox and both images.
 The production verifier keeps its own exact set. Only the provider recipe
 needs the PortMaster archive. This fixture has no production authority.
@@ -133,9 +133,9 @@ produce BL31, an SPL with live DRAM detection and a separate inline FIT.
 Keep the combined compiler output out of installers. The recipe normalizes
 the FIT timestamp using the reference builder's rule. Linux 7.0.11 uses
 the tier-one config with the console in the built-in archive and the early
-tools in a separate compressed archive. The input IRQ transform replaces
-the polling region entirely. Its final source and the board DTB must
-match the reviewed digests. Boot sources also pin the Realtek Wi-Fi,
+tools in a separate compressed archive. The independent build uses the
+[board gamepad driver](#h700-gamepad) and the pinned DTB.
+Boot sources also pin the Realtek Wi-Fi,
 Bluetooth and shared configuration blobs and their license.
 
 The private Linux recipe pins the three post-vendor AXP717 driver inputs.
@@ -151,6 +151,37 @@ unrepresentable requests. See the [AXP717 register tables](https://dl.100ask.net
 The DT, protection thresholds, charging current, voltage and fuel gauge
 calibration are unchanged. Reconcile these fixes at the next Linux update.
 Host tests model the registers. Do not induce a hardware fault to test them.
+
+### H700 gamepad
+
+The original [GPL driver](https://github.com/ROCKNIX/rocknix-joypad/tree/7647fdb0fc89cd69b284903bf7707e861df5dc7e)
+supported both multiplexed ADC and serial controllers. Its callback
+could undo a change to the polling interval. The separate ADC keyboard
+also forwarded BTN_MODE through a global input pointer. On this board
+BTN_MODE is already GPIO button 11. Keep the IRQ implementation and
+analog math in `h700-gamepad.c` with the existing late registration,
+17 debounced keys, center calibration and coherent four-axis frames.
+No serial polling, global redirect or legacy GPIO, PWM or polldev
+backports. External controllers still use their own drivers.
+
+Build the driver with the launcher's generated device contract. Check
+the compiled DTB and birdArch's udev profile against that identity.
+The mux uses raw address bits in order 0, 2, 1, 3. The buttons use
+[logical levels](https://docs.kernel.org/driver-api/gpio/consumer.html).
+Linux input-core owns the 10 ms interval, including pause at zero.
+Keep the memless FF callback atomic. The worker alone starts PWM.
+Block new effects before cancelling work and never pass the managed
+pad as private storage to FF, which frees that argument on teardown.
+
+The v1 manifest still carries `linux/rocknix-singleadc-joypad.c`.
+The source overlay checks the actual driver against the checkout.
+Keep the separate release-authority pins unchanged. The host callback
+test exercises the driver with simulated hardware, including stale
+work, error reads and close during suspend. C's installed evdev identity
+and axis limits match. Electrical mux selection, button timing, rumble,
+resume and recovery input still require the new kernel on hardware.
+
+### Handoff checks
 
 The 512, 1024 and 2048 MiB guests check FIT selection, LZ4 placement,
 the linked decoder, Image, FAT, initial and configured policy and
@@ -768,13 +799,13 @@ and coordinate schema or ownership changes here before changing a reader.
   the pre-Linux owner. HDMI selection still needs the matching DTB.
   Keep the [boot contract](../../docs/BOOT_CONTRACT.md), including
   existing frame limits, until a reviewed transition. The source
-  kernel currently supplies an 8539817-byte LZ4 frame and a
+  kernel currently supplies an 8533152-byte LZ4 frame and a
   16064520-byte Image. Changing the block size would require new
   signed hashes, loader compatibility checks and measured first-input
   readiness. The Linux runner consumes no timing hints from the loader.
-  For P1b, the same raw Image (`22d527033618`) through the SDK's zstd
-  1.5.7 `--single-thread -19` gave 6267395 bytes twice, one frame,
-  8 MiB window, no dictionary, SHA prefix `bd357fb15bfd`. Decompression
+  For P1b, the new raw Image (`f46f996b3b39`) through the SDK's zstd
+  1.5.7 `--single-thread -19` gave 6262637 bytes twice, one frame,
+  8 MiB window, no dictionary, SHA prefix `b294a64c6351`. Decompression
   matched the Image byte for byte. This is a packaging comparison.
   Keep LZ4 until the loader, size and integrity checks, manifest
   consumers and recovery path all support a coordinated transition.

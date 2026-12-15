@@ -58,7 +58,6 @@ if [ "$#" -ne 0 ]; then
 	INIT_BUSYBOX=$2/early/busybox
 	INIT_BUSYBOX_SHA=5f5dec23d22243f02efc85aafd57836687b3d89af97d7b5c109fd111d35ed9c3
 	JOYPAD=$2/linux/rocknix-singleadc-joypad.c
-	JOYPAD_SHA=5c0b7c8c1e038ed13e9488fc0c85596b9b6fa5df2edc00345ac8b1c72d95ce7c
 	EMBED_JOYPAD=0
 	grep -Fxq kernel/drivers/input/joystick/rocknix-singleadc-joypad.ko "$2/linux/modules.builtin" || fail 'missing built-in joypad'
 	OUTPUT=$(cd "$2" && pwd)/overlay
@@ -204,6 +203,9 @@ esac
 [ "$(sha256 "$OFFICIAL_INIT")" = "$OFFICIAL_INIT_SHA" ] || \
 	fail 'exact ROCKNIX init changed'
 [ -f "$JOYPAD" ] || fail 'exact H700 input module missing'
+if [ "$SOURCE_OVERLAY" = 1 ]; then
+	JOYPAD_SHA=$(sha256 "$ROOT/tools/system/h700-gamepad.c")
+fi
 [ "$(sha256 "$JOYPAD")" = "$JOYPAD_SHA" ] || \
 	fail 'exact H700 input module changed'
 if [ "$SOURCE_OVERLAY" = 0 ]; then

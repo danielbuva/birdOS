@@ -211,7 +211,10 @@ replaces profile setup, persistent settings writes, broad signals
 and per-input processes on source roots. The exact foreground scope
 pauses and thaws before TERM (26d6bd1). In eight [live C/C pairs](docs/BOOT_TO_GAME_HANDOFF.md#software-standby)
 blanking took 328 → 23 ms and wake readiness 827 → 287 ms.
-Check input release, analog polling, early close and wake in play.
+The [board driver](tools/system/README.md#h700-gamepad) uses Linux
+input-core polling and the launcher's identity. Four vendor patches
+and the separate driver archive left the independent build. Check the
+physical sticks, recovery chord, rumble, early close and wake in play.
 C reported `Charging` through 22 one-point drops. The input limit at
 inspection was 100 mA. After configuring both the host link and the
 PMIC for 500 mA the gauge rose 45 → 47% in closed idle, 47 → 49%

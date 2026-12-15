@@ -510,8 +510,56 @@ awk '
     NF != 3 || length($1) != 64 || $1 !~ /^[a-f0-9]+$/ || seen[$2]++ { exit 1 }
     $2 !~ /^[A-Za-z0-9._-]+$/ || $3 !~ /^https:\/\// { exit 1 }
     END { if (!seen["linux.tar.xz"] || !seen["uboot.tgz"] || !seen["atf.tgz"] ||
-             !seen["joypad.tgz"] || !seen["regdb.tar.xz"] || !seen["LICENCE.rtlwifi_firmware.txt"]) exit 1 }
+             seen["joypad.tgz"] || !seen["regdb.tar.xz"] || !seen["LICENCE.rtlwifi_firmware.txt"]) exit 1 }
 ' "$dir/boot.sources"
+# Compile the same callbacks as the built-in driver without kernel headers.
+sed '/^#include <linux/d; /^static int setup_buttons/,$d' "$dir/h700-gamepad.c" >"$BIRD_SOURCE_DIR/pad-under-test.c"
+cc -std=gnu11 -O2 -Wall -Werror -Ilauncher -I"$BIRD_SOURCE_DIR" "$dir/check-gamepad.c" -lm -o "$BIRD_SOURCE_DIR/check-gamepad"
+"$BIRD_SOURCE_DIR/check-gamepad"
+grep -Fq 'input_ff_create_memless(input, NULL, play_effect)' "$dir/h700-gamepad.c"
+grep -Fq 'input_set_poll_interval(pad->input, 10);' "$dir/h700-gamepad.c"
+grep -Fq 'input_setup_polling(pad->input, poll_sticks);' "$dir/h700-gamepad.c"
+grep -Fq 'cp /recipe/h700-gamepad.c "$driver"' "$dir/kernel.sh"
+! grep -Eq 'input-polldev.h|joypad_input_g|miyoo' "$dir/h700-gamepad.c" || exit 1
+python3 -B - <<'PY'
+import runpy
+from pathlib import Path
+api = runpy.run_path("tools/system/h700-pad.py")
+board = api["identity"](Path("launcher/bird-device-contract.h").read_text())
+assert (board["NAME"], board["BUS"], board["VENDOR"], board["PRODUCT"],
+        board["VERSION"], board["EV_BITMAP"], board["ABS_BITMAP"]) == (
+            "H700 Gamepad", 25, 18507, 5343, 256, 0x20000b, 0x1b)
+profile = b'input_device = "H700 Gamepad"\ninput_driver = "udev"\ninput_vendor_id = "18507"\ninput_product_id = "5343"\n'
+api["check_profile"](profile, board)
+try:
+    api["check_profile"](profile.replace(b'18507', b'18508'), board)
+except ValueError:
+    pass
+else:
+    raise AssertionError("mismatched birdArch profile accepted")
+# Pinned H700 wiring and live evdev observations. The full kernel build
+# checks the actual dtc result, including every button, against this ABI.
+codes = (304, 305, 307, 308, 310, 311, 312, 313, 314, 315, 316, 317, 318, 544, 545, 546, 547)
+props = {"joypad-product": 5343, "joypad-vendor": 18507, "joypad-revision": 256,
+         "poll-interval": 10, "amux-count": 4, "button-adc-scale": 2, "button-adc-fuzz": 32,
+         "button-adc-flat": 32, "button-adc-deadzone": 128, "rumble-boost-strong": 0,
+         "rumble-boost-weak": 0, "amux-channel-mapping": "0 2 1 3"}
+axes = ("x", "y", "rx", "ry")
+props.update({f"abs_{axis}-{sign}-tuning": 70 for axis in axes for sign in "pn"})
+dts = '\tjoypad: rocknix-singleadc-joypad {\n\t\tjoypad-name = "H700 Gamepad";\n'
+dts += ''.join(f"\t\t{k} = <{v}>;\n" for k, v in props.items())
+dts += ''.join(f"\t\tinvert-abs{axis};\n" for axis in axes)
+dts += ''.join(f"\t\t\tlinux,code = <{key}>;\n" for key in codes) + '\t};\n'
+api["check_board"](dts, board)
+for a, b in (("5343", "0"), ("0 2 1 3", "0 1 2 3"), ("316", "317"), ("547", "548"),
+             ("invert-absrx;", ""), ("<70>", "<80>"), ("<32>", "<31>"), ("<10>", "<1>")):
+    try:
+        api["check_board"](dts.replace(a, b), board)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(f"board drift accepted {a} -> {b}")
+PY
 for flag in video-wayland pulseaudio; do
     grep -q "^+.*--enable-$flag" "$dir/buildroot.patch"
 done

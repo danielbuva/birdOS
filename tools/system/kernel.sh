@@ -18,10 +18,18 @@ tar xf /inputs/patches.tgz --strip-components=3 -C vendor --wildcards \
     '*/projects/ROCKNIX/devices/H700/linux/dts/*' \
     '*/projects/ROCKNIX/packages/linux-firmware/kernel-firmware/extra-firmware/panels/*'
 for file in vendor/packages/linux/patches/{mainline,7.0}/*.patch vendor/devices/H700/patches/linux/*.patch; do
+    # Native descriptors, input-core polling and PWM. BTN_MODE is a
+    # dedicated GPIO here, so there is no ADC keyboard to redirect.
+    case "$file" in
+        */mainline/0001-gpiolib-of-revert-api-changes-needed-for-joypad-driv.patch|\
+        */mainline/0002-input-add-input-polldev-driver.patch|\
+        */mainline/0003-pwm-add-pwm_set_period.patch|\
+        */mainline/0004-input-adc-keys-redirect-keycode-316-to-rocknix-joypa.patch) continue ;;
+    esac
     sha256sum "$file" >>"$out/patches"
     sed 's/@TARGET_CPU@/cortex-a53/g; s/@DEVICE@/H700/g' "$file" | patch -s -p1
 done
-test "$(wc -l <"$out/patches")" = 30
+test "$(wc -l <"$out/patches")" = 26
 # Pin the post-vendor inputs. Recheck the shared W1C register on upgrades.
 sha256sum -c - <<'EOF'
 b495655e586772b4032a53e24e4081b95db7d8b610ad8a59b63fee43154e7a0f  drivers/mfd/axp20x.c
@@ -37,26 +45,26 @@ python3 /integration/transform-sunxi-mmc-deferred-wifi.py drivers/mmc/host/sunxi
 python3 /integration/transform-arm64-fixed-xor.py arch/arm64/include/asm/xor.h
 python3 /integration/transform-dw-uart-fixed-type.py drivers/tty/serial/8250/8250_dw.c
 joy=drivers/input/joystick
-tar xf /inputs/boot/joypad.tgz -C "$joy" --strip-components=1 --wildcards \
-    '*/rocknix-singleadc-joypad.c' '*/rocknix-joypad.h'
+# Keep the v1 manifest name and built-in identity. The independent
+# source is reviewed alongside the polling and button consumers.
 driver=$joy/rocknix-singleadc-joypad.c
-# The IRQ transform replaces the entire old poller. Normalize its anchor
-# instead of first optimizing four versions of that discarded region.
-sed -i 's/^static void joypad_gpio_check(/static bool joypad_gpio_check(/' "$driver"
-python3 /integration/transform-joypad-irq.py --expected-buttons 17 "$driver"
-echo "5c0b7c8c1e038ed13e9488fc0c85596b9b6fa5df2edc00345ac8b1c72d95ce7c  $driver" | sha256sum -c -
+cp /recipe/h700-gamepad.c "$driver"
+cp /contract/bird-device-contract.h "$joy"
 echo 'obj-y += rocknix-singleadc-joypad.o' >>"$joy/Makefile"
 mkdir external-firmware
 cp -a vendor/packages/linux-firmware/kernel-firmware/extra-firmware/panels external-firmware/
 # Layout trial: all early userspace goes into the external archive.
 cp /integration/trim/expected/tier1-none.config .config
-scripts/config --set-str INITRAMFS_SOURCE ""
+scripts/config --set-str INITRAMFS_SOURCE "" --disable KEYBOARD_ADC --undefine INPUT_POLLDEV
 make olddefconfig
+! grep -Eq '^CONFIG_(KEYBOARD_ADC|INPUT_POLLDEV)=' .config || exit 1
 cp .config "$out/config"
 dt=allwinner/sun50i-h700-anbernic-rg34xx-sp.dtb
 make -j4 DTC_FLAGS=-@ "$dt"
 cp "arch/arm64/boot/dts/$dt" "$out/"
 echo "f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31  $out/${dt##*/}" | sha256sum -c -
+scripts/dtc/dtc -q -I dtb -O dts "$out/${dt##*/}" |
+    python3 -B /recipe/h700-pad.py --check-board /contract/bird-device-contract.h
 make -j4 DTC_FLAGS=-@ Image modules
 cp arch/arm64/boot/Image System.map Module.symvers "$out/"
 make INSTALL_MOD_PATH="$out" INSTALL_MOD_STRIP=1 modules_install

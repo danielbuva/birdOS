@@ -84,8 +84,63 @@ def session_defaults(profile, vendor):
     return "\n".join(lines) + "\n"
 
 
+def identity(header):
+    """Read only the shared launcher's generated integer and string literals."""
+    defines = dict(re.findall(r'^#define BIRD_DEVICE_INPUT_(\w+) (.*)$', header, re.M))
+    fields = {k: int(defines[k].rstrip("UL"), 0) for k in
+              ("BUS", "VENDOR", "PRODUCT", "VERSION", "ABS_BITMAP", "EV_BITMAP")}
+    for k in ("NAME", "MODULE"):
+        fields[k] = defines[k].strip('"')
+    words = re.findall(r'0x[0-9a-f]+', defines["KEY_BITMAP_WORDS"])
+    fields["KEYS"] = sum(int(word, 16) << (64*i) for i, word in enumerate(words))
+    return fields
+
+
+def check_profile(profile, board):
+    expected = {"device": board["NAME"], "vendor_id": str(board["VENDOR"]),
+                "product_id": str(board["PRODUCT"]), "driver": "udev"}
+    actual = dict(re.findall(r'^input_(\w+) = "([^"]+)"$', profile.decode(), re.M))
+    for name, value in expected.items():
+        if actual.get(name) != value:
+            raise ValueError(f"profile disagrees with birdOS input {name}")
+
+
+def check_board(dts, board):
+    """Use only canonical output of the kernel's dtc on the pinned DTB."""
+    node, = re.findall(r'^\tjoypad: ([^{}]+\{.*?)^\t\};$', dts, re.M | re.S)
+    if (not node.startswith(board["MODULE"] + " {") or
+            f'joypad-name = "{board["NAME"]}";' not in node or
+            'compatible = "adc-keys";' in dts or "autorepeat;" in node or
+            "amux-en-gpios" in node or "linux,input-type" in node):
+        raise ValueError("review H700 gamepad wiring")
+    props = dict(re.findall(r'^\t\t([\w-]+) = <([^>]+)>;', node, re.M))
+    expected = {"joypad-product": board["PRODUCT"], "joypad-vendor": board["VENDOR"],
+                "joypad-revision": board["VERSION"], "poll-interval": 10, "amux-count": 4,
+                "button-adc-scale": 2, "button-adc-deadzone": 128, "button-adc-flat": 32,
+                "button-adc-fuzz": 32, "rumble-boost-weak": 0, "rumble-boost-strong": 0}
+    for axis in ("x", "y", "rx", "ry"):
+        if f"invert-abs{axis};" not in node:
+            raise ValueError(f"review H700 {axis} direction")
+        for sign in ("n", "p"):
+            expected[f"abs_{axis}-{sign}-tuning"] = 70
+    for name, value in expected.items():
+        if int(props[name], 0) != value:
+            raise ValueError(f"review H700 {name}")
+    if [int(v, 0) for v in props["amux-channel-mapping"].split()] != [0, 2, 1, 3]:
+        raise ValueError("review H700 mux order")
+    codes = [int(v, 0) for v in re.findall(r'linux,code = <(\w+)>;', node)]
+    if (len(codes) != 17 or len(set(codes)) != 17 or max(codes) >= 768 or
+            sum(1 << code for code in codes) != board["KEYS"]):
+        raise ValueError("H700 keys disagree with the launcher")
+
+
 if __name__ == '__main__':
+    if sys.argv[1] == "--check-board":
+        check_board(sys.stdin.read(), identity(Path(sys.argv[2]).read_text()))
+        sys.exit(0)
     profile = Path(sys.argv[1]).read_bytes()
+    if len(sys.argv) == 4:
+        check_profile(profile, identity(Path(sys.argv[3]).read_text()))
     print(generate(profile, Path('configuration.c').read_text()), end='')
     if len(sys.argv) > 2:
         Path('bird_defaults.h').write_text(session_defaults(profile, Path(sys.argv[2]).read_bytes()))

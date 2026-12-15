@@ -93,6 +93,12 @@ case "$cmd" in
         fi ;;
 esac
 extra=()
+case "$cmd" in
+    kernel|apps|apps-armhf|system|system-native|system-full|system-multilib|system-packs)
+        contract="$repo/launcher/bird-device-contract.h"
+        python3 -B "$repo/generate-device-contract.py" "$repo/bird-device-contract.tsv" "$contract" --check
+        extra+=(-v "$contract:/contract/bird-device-contract.h:ro") ;;
+esac
 if [[ ${BIRD_LANGUAGES:-all} != all ]]; then
     case "$cmd" in
         system-native|system-full|system-multilib)
@@ -101,7 +107,7 @@ if [[ ${BIRD_LANGUAGES:-all} != all ]]; then
     esac
 fi
 if [[ $cmd = system-packs || $cmd = select-packs ]]; then
-    extra=(-v "$repo/site/catalog.json:/project/site/catalog.json:ro"
+    extra+=(-v "$repo/site/catalog.json:/project/site/catalog.json:ro"
            -v "$repo/kernel/rocknix/provision:/project/kernel/rocknix/provision:ro"
            -v "$here:/project/tools/system:ro")
     if [[ $cmd = select-packs ]]; then
