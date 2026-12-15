@@ -580,8 +580,20 @@ assert simulate(71, (70, False), False) == (False, True)
 assert limit.read_text() == "100000\n"
 assert simulate(70, (70, False), False) == (False, True)
 assert limit.read_text() == "1500000\n"
+sample = helper["gauge_sample"]
+packet = b"change@\0POWER_SUPPLY_NAME=battery\0POWER_SUPPLY_CAPACITY="
+assert sample(packet + b"69\0") == 69
+for bad in (b"69", b"\0", b"101\0", b"99999999999\0", b"-1\0", b"9a\0"):
+    assert sample(packet + bad) is None
+assert sample(packet.replace(b"battery", b"pad") + b"69\0") is None
+notice.write_text("")
+capacity.write_text("69")
+assert update(supplies, (70, False), False, True, source, 69) == (False, True)
+assert notice.read_text() == "" and source.capacity == 69
 assert simulate(69, (70, False), False) == (False, True)
-assert simulate(68, (70, False), False) == (True, True)
+capacity.write_text("68")
+assert update(supplies, (70, False), False, True, source, 68) == (True, True)
+assert notice.read_text() == "change\n"
 assert status.read_text() == "Charging\n"
 assert simulate(80, (80, False), True) == (False, True)
 assert status.read_text() == "Not charging\n"

@@ -2,6 +2,7 @@
 """Own the RG34XX-SP charger and apply settings from Tools > Battery."""
 
 import ctypes
+import errno
 import hashlib
 import os
 from pathlib import Path
@@ -29,6 +30,7 @@ LEGACY_HELPERS = (
     "a74eaa03105170a0d97021e3c15ec98acfcb846c88b56a4f72d79bf4e11f9320",
     "bf36ffadb07afb4b63546834a3e952c93a58284608a3abccdb8da8f5a4934776",
     "9081edea251af30e0441268a88dd3c5d92c89842ee276670d37cfd78a53735c0",
+    "2f5a1966c5092edaa3da8160416dcb65634aec16431a254176a2286e89d3fe3e",
 )
 LEGACY_UNIT = "6192c6175ea9b054b2ff3f6e1f6db03089f465316e007a6c8b777020edbf383b"
 UNIT = b"""\
@@ -199,7 +201,7 @@ class UsbInput:
             self.apply(False)
 
 
-def update_charger(supplies, policy, previous, was_online, usb):
+def update_charger(supplies, policy, previous, was_online, usb, notified=None):
     try:
         online = (supplies / "axp20x-usb/online").read_text().strip()
     except OSError:
@@ -266,15 +268,24 @@ def update_charger(supplies, policy, previous, was_online, usb):
         # prevent the independent charger cutoff from running.
         print(f"USB input control unavailable: {error}", file=sys.stderr, flush=True)
         changed = False
-    # The AXP717 supplies no capacity-change interrupt. Reuse this sample
-    # to wake the event-driven launcher only on changes, never on a timer.
-    if changed or wrote or (usb.capacity is not None and capacity != usb.capacity):
+    # The reference driver needs a notification from this sample. The
+    # independent driver already sent one when the gauge changed.
+    if changed or wrote or (capacity != notified and usb.capacity is not None and capacity != usb.capacity):
         try:
             (battery / "uevent").write_text("change\n")
         except OSError as error:
             print(f"battery notification unavailable: {error}", file=sys.stderr, flush=True)
     usb.capacity = capacity
     return enabled, True
+
+
+def gauge_sample(packet):
+    if b"\x00POWER_SUPPLY_NAME=battery\x00" not in packet:
+        return None
+    value = packet.partition(b"\x00POWER_SUPPLY_CAPACITY=")[2].partition(b"\x00")
+    if value[1] and len(value[0]) <= 3 and value[0].isdigit() and int(value[0]) <= 100:
+        return int(value[0])
+    return None
 
 
 def open_config_watch(directory):
@@ -328,20 +339,34 @@ def run():
             while True:
                 timeout = max(0, deadline - time.monotonic()) if online else None
                 update = False
+                notified = None
                 for key, _ in selector.select(timeout):
                     if key.fileobj == watch:
                         if settings_changed(os.read(watch, 8192), os.fsencode(STATE.name)):
                             policy = read_policy(STATE, policy)
                             update = True
                     else:
-                        packet, (sender, _) = events.recvfrom(8192)
-                        if sender == 0 and b"\x00POWER_SUPPLY_NAME=axp20x-usb\x00" in packet:
+                        try:
+                            packet, (sender, _) = events.recvfrom(8192)
+                        except OSError as error:
+                            if error.errno != errno.ENOBUFS:
+                                raise
+                            usb.disconnect()
+                            online, update = False, True
+                            continue
+                        if sender != 0:
+                            continue
+                        if b"\x00POWER_SUPPLY_NAME=axp20x-usb\x00" in packet:
                             if b"\x00POWER_SUPPLY_ONLINE=0\x00" in packet:
                                 usb.disconnect()
                                 online = False
                             update = True
+                        elif online:
+                            notified = gauge_sample(packet)
+                            if notified is not None and notified != usb.capacity:
+                                update = True
                 if update or (online and time.monotonic() >= deadline):
-                    enabled, online = update_charger(SUPPLIES, policy, enabled, online, usb)
+                    enabled, online = update_charger(SUPPLIES, policy, enabled, online, usb, notified)
                     deadline = time.monotonic() + POWERED_INTERVAL
     finally:
         READY.unlink(missing_ok=True)

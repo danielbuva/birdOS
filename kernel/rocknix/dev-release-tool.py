@@ -308,7 +308,7 @@ HOST_ONLY_SOURCE_TESTS: dict[str, tuple[str, ...]] = {
         "bird-save.h", "bird-publish.patch", "bird-exit.patch", "check-save.c", "check-saves.py",
         "bird-scope.c", "check-scope.py", "bird-standby.c", "check-standby.py",
         "image.sh", "languages.py", "console.sh", "assets.sh", "h700-pad.patch", "h700-pad.py", "netplay.patch", "retroarch-settings.sh", "settings.patch", "wrapper.py", "userconfig.sh", "overlay-base.sh", "check-system.py", "check-ppsspp.cpp",
-        "apps.sh", "clients.py", "card.py", "packs.py", "updates.py", "check-boot.py", "Boot.Dockerfile", "boot.sources", "early.sh", "kernel.sh", "axp717.patch", "h700-usb.patch", "h700-gamepad.c", "check-gamepad.c", "firmware.sh",
+        "apps.sh", "clients.py", "card.py", "packs.py", "updates.py", "check-boot.py", "Boot.Dockerfile", "boot.sources", "early.sh", "kernel.sh", "axp717.patch", "h700-power.patch", "h700-usb.patch", "h700-gamepad.c", "check-gamepad.c", "firmware.sh",
         "build.sh", "compose.sh", "check-config.sh", "Dockerfile", "sources", "buildroot.patch", "rg34xx_sp_defconfig", "busybox.fragment",
     )},
     **{f"tools/system/{name}": ("test-source-system.sh", "test-core-options.sh") for name in (

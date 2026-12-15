@@ -1,0 +1,274 @@
+RG34XX-SP AXP717. Apply after axp717.patch to pinned 7.0.11 sources.
+--- a/drivers/mfd/axp20x.c
++++ b/drivers/mfd/axp20x.c
+@@ -239,0 +240 @@
++	regmap_reg_range(AXP717_ICC_CHG_SET, AXP717_ICC_CHG_SET),
+@@ -342,0 +344,6 @@
++	DEFINE_RES_IRQ_NAMED(AXP717_IRQ_BC_USB_DONE, "BC_USB_DONE"),
++	DEFINE_RES_IRQ_NAMED(AXP717_IRQ_BC_USB_CHNG, "BC_USB_CHNG"),
++};
++
++static const struct resource axp717_battery_resources[] = {
++	DEFINE_RES_IRQ_NAMED(AXP717_IRQ_GAUGE_NEW_SOC, "GAUGE_NEW_SOC"),
+@@ -1077 +1084,2 @@
+-		    NULL, NULL, 0, 0, "x-powers,axp717-battery-power-supply"),
++		    axp717_battery_resources, NULL, 0, 0,
++		    "x-powers,axp717-battery-power-supply"),
+--- a/drivers/power/supply/axp20x_battery.c
++++ b/drivers/power/supply/axp20x_battery.c
+@@ -26,0 +27 @@
++#include <linux/pm.h>
+@@ -122,0 +124 @@
++	int soc_irq, last_soc;
+@@ -247,0 +250 @@
++	unsigned int raw;
+@@ -250 +253,4 @@
+-	ret = regmap_read(axp->regmap, AXP20X_CHRG_CTRL1, val);
++	/* Both fields start at bit zero. The AXP717 has six bits at
++	 * 0x62, not the four-bit AXP20x field at 0x33.
++	 */
++	ret = regmap_read(axp->regmap, axp->data->ccc_reg, &raw);
+@@ -253,20 +259,2 @@
+-
+-	*val &= AXP20X_CHRG_CTRL1_TGT_CURR;
+-
+-	*val = *val * axp->data->ccc_scale + axp->data->ccc_offset;
+-
+-	return 0;
+-}
+-
+-static int axp717_get_constant_charge_current(struct axp20x_batt_ps *axp,
+-					      int *val)
+-{
+-	int ret;
+-
+-	ret = regmap_read(axp->regmap, AXP717_ICC_CHG_SET, val);
+-	if (ret)
+-		return ret;
+-
+-	*val = FIELD_GET(AXP717_ICC_CHARGER_LIM_MASK, *val) *
+-		axp->data->ccc_scale;
+-
++	*val = (raw & axp->data->ccc_mask) * axp->data->ccc_scale +
++		axp->data->ccc_offset;
+@@ -512 +500 @@
+-		ret = axp717_get_constant_charge_current(axp20x_batt,
++		ret = axp20x_get_constant_charge_current(axp20x_batt,
+@@ -547,6 +535,3 @@
+-
+-		/*
+-		 * Fuel Gauge data takes 7 bits but the stored value seems to be
+-		 * directly the raw percentage without any scaling to 7 bits.
+-		 */
+-		val->intval = reg & AXP209_FG_PERCENT;
++		if (reg > 100)
++			return -ENODATA;
++		val->intval = reg;
+@@ -1007 +991,0 @@
+-	int val;
+@@ -1035 +1019,4 @@
+-	axp717_get_constant_charge_current(axp_batt, &val);
++	if (ccc <= 0) {
++		axp20x_get_constant_charge_current(axp_batt, &axp_batt->max_ccc);
++		return;
++	}
+@@ -1037,4 +1024,4 @@
+-	if (ccc <= 0 || axp717_set_constant_charge_current(axp_batt, ccc)) {
+-		dev_err(&pdev->dev,
+-			"couldn't set ccc from DT: current ccc is %d\n",
+-			val);
++	if (axp717_set_constant_charge_current(axp_batt, ccc)) {
++		dev_err(&pdev->dev, "couldn't set ccc from DT\n");
++		/* A failed setup must not authorize a later increase. */
++		axp_batt->max_ccc = 0;
+@@ -1110,0 +1098,63 @@
++/* The MFD owns interrupt masking and acknowledgement. Avoid an event
++ * for fractional gauge updates that leave the visible percentage alone.
++ */
++static irqreturn_t axp717_soc_irq(int irq, void *data)
++{
++	struct axp20x_batt_ps *batt = data;
++	unsigned int soc;
++	int ret;
++
++	ret = regmap_read(batt->regmap, AXP717_BATT_PERCENT_DATA, &soc);
++	if (ret || soc > 100) {
++		batt->last_soc = -1;
++	} else if (batt->last_soc != (int)soc) {
++		batt->last_soc = soc;
++		power_supply_changed(batt->batt);
++	}
++	return IRQ_HANDLED;
++}
++
++static int axp717_watch_soc(struct platform_device *pdev,
++			    struct axp20x_batt_ps *batt)
++{
++	struct axp20x_dev *pmic = dev_get_drvdata(pdev->dev.parent);
++	int irq, ret;
++
++	irq = platform_get_irq_byname(pdev, "GAUGE_NEW_SOC");
++	if (irq < 0)
++		return irq;
++	irq = regmap_irq_get_virq(pmic->regmap_irqc, irq);
++	if (irq <= 0)
++		return irq ?: -EINVAL;
++	batt->last_soc = -1;
++	ret = devm_request_threaded_irq(&pdev->dev, irq, NULL, axp717_soc_irq,
++					IRQF_ONESHOT, "axp717-soc", batt);
++	if (!ret)
++		batt->soc_irq = irq;
++	return ret;
++}
++
++static int axp20x_batt_suspend(struct device *dev)
++{
++	struct axp20x_batt_ps *batt = dev_get_drvdata(dev);
++
++	if (batt->soc_irq)
++		disable_irq(batt->soc_irq);
++	return 0;
++}
++
++static int axp20x_batt_resume(struct device *dev)
++{
++	struct axp20x_batt_ps *batt = dev_get_drvdata(dev);
++
++	if (batt->soc_irq) {
++		batt->last_soc = -1;
++		enable_irq(batt->soc_irq);
++		power_supply_changed(batt->batt);
++	}
++	return 0;
++}
++
++static DEFINE_SIMPLE_DEV_PM_OPS(axp20x_batt_pm, axp20x_batt_suspend,
++				axp20x_batt_resume);
++
+@@ -1150 +1200,2 @@
+-	if (!power_supply_get_battery_info(axp20x_batt->batt, &info)) {
++	ret = power_supply_get_battery_info(axp20x_batt->batt, &info);
++	if (!ret) {
+@@ -1155,5 +1206,14 @@
+-	/*
+-	 * Update max CCC to a valid value if battery info is present or set it
+-	 * to current register value by default.
+-	 */
+-	axp20x_get_constant_charge_current(axp20x_batt, &axp20x_batt->max_ccc);
++	if (axp20x_batt->data == &axp717_data) {
++		/* Keep the explicit board ceiling. Never substitute the legacy
++		 * charge register, or a higher fallback after failed setup.
++		 */
++		if (ret)
++			axp20x_get_constant_charge_current(axp20x_batt,
++							&axp20x_batt->max_ccc);
++		ret = axp717_watch_soc(pdev, axp20x_batt);
++		if (ret)
++			dev_warn(dev, "no gauge notifications: %d\n", ret);
++	} else {
++		axp20x_get_constant_charge_current(axp20x_batt,
++						&axp20x_batt->max_ccc);
++	}
+@@ -1167,0 +1228 @@
++		.pm = pm_sleep_ptr(&axp20x_batt_pm),
+--- a/drivers/power/supply/axp20x_usb_power.c
++++ b/drivers/power/supply/axp20x_usb_power.c
+@@ -16,0 +17 @@
++#include <linux/mutex.h>
+@@ -93,0 +95 @@
++	struct mutex input_lock;
+@@ -156,0 +159,24 @@
++/* Clamp only. Never restore the board ceiling over a smaller budget
++ * set by detection, a connected data host or the charge policy.
++ */
++static int axp717_bound_input(struct axp20x_usb_power *power)
++{
++	unsigned int ceiling, observed;
++	int ret;
++
++	if (!power->max_input_cur)
++		return 0;
++	if (power->max_input_cur < 100000 || power->max_input_cur > 3250000)
++		return -EINVAL;
++	ceiling = (power->max_input_cur - 100000) / 50000;
++	mutex_lock(&power->input_lock);
++	ret = regmap_field_read(power->curr_lim_fld, &observed);
++	if (!ret && observed > ceiling) {
++		ret = regmap_field_write(power->curr_lim_fld, ceiling);
++		if (!ret)
++			ret = 1;
++	}
++	mutex_unlock(&power->input_lock);
++	return ret;
++}
++
+@@ -162,2 +188,8 @@
+-	int ret;
+-
++	int ret, bound;
++
++	bound = axp717_bound_input(power);
++
++	if (bound < 0) {
++		dev_err_ratelimited(power->dev, "input limit check: %d\n", bound);
++		mod_delayed_work(system_power_efficient_wq, &power->vbus_detect, HZ);
++	}
+@@ -169 +201 @@
+-	if (val != power->old_status)
++	if (bound > 0 || val != power->old_status)
+@@ -486,3 +518,2 @@
+-	int tmp;
+-
+-	/* Minimum value of 100mA and maximum value of 3.25A*/
++	int ret;
++
+@@ -491,5 +522 @@
+-
+-	if (power->max_input_cur && (intval > power->max_input_cur)) {
+-		dev_warn(power->dev,
+-			 "requested current %d clamped to max current %d\n",
+-			 intval, power->max_input_cur);
++	if (power->max_input_cur && intval > power->max_input_cur)
+@@ -497,7 +524,5 @@
+-	}
+-
+-	/* Minimum value of 100mA with step size of 50mA. */
+-	tmp = (intval - 100000) / 50000;
+-	return regmap_update_bits(power->regmap,
+-				  AXP717_INPUT_CUR_LIMIT_CTRL,
+-				  AXP717_INPUT_CUR_LIMIT_MASK, tmp);
++
++	mutex_lock(&power->input_lock);
++	ret = regmap_field_write(power->curr_lim_fld, (intval - 100000) / 50000);
++	mutex_unlock(&power->input_lock);
++	return ret;
+@@ -727,0 +753,2 @@
++	"BC_USB_DONE",
++	"BC_USB_CHNG",
+@@ -862,0 +890 @@
++	cancel_delayed_work_sync(&power->vbus_detect);
+@@ -954,0 +983,8 @@
++	if (axp_data == &axp717_data) {
++		mutex_init(&power->input_lock);
++		ret = axp717_bound_input(power);
++		if (ret == -EINVAL)
++			return dev_err_probe(&pdev->dev, ret, "invalid input limit\n");
++		if (ret < 0)
++			dev_warn(&pdev->dev, "retrying input limit: %d\n", ret);
++	}
+@@ -986,5 +1021,0 @@
+-	ret = devm_delayed_work_autocancel(&pdev->dev, &power->vbus_detect,
+-					   axp_data->axp20x_read_vbus);
+-	if (ret)
+-		return ret;
+-
+@@ -1020,0 +1052,5 @@
++
++	ret = devm_delayed_work_autocancel(&pdev->dev, &power->vbus_detect,
++					   axp_data->axp20x_read_vbus);
++	if (ret)
++		return ret;
+@@ -1039 +1075,2 @@
+-	if (axp20x_usb_vbus_needs_polling(power))
++	/* Detection may have finished before the IRQs were unmasked. */
++	if (axp_data == &axp717_data || axp20x_usb_vbus_needs_polling(power))

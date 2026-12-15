@@ -152,6 +152,31 @@ The DT, protection thresholds, charging current, voltage and fuel gauge
 calibration are unchanged. Reconcile these fixes at the next Linux update.
 Host tests model the registers. Do not induce a hardware fault to test them.
 
+### Battery and USB current
+
+The old probe wrote the 1,024 mA board ceiling to battery register
+0x62, then derived its software maximum from a different chip's
+four-bit register 0x33. That could reject a valid request. It says
+nothing about the current that actually flowed. Keep a successful DT
+ceiling, read the live six-bit value and fail closed on setup errors.
+USB detection can separately set a limit above the board's 1,500 mA.
+Check at probe, after detection and on BC change, serializing with
+the setter. Only lower an excessive value. The [AXP717 register table](https://dl.100ask.net/Hardware/MPU/R818-DshanPI-ROSx/AXP717_Datasheet_V1.0_en.pdf#page=38)
+gives 100 + 50 × code in mA for 0x17. Leave the narrower configured
+USB budget and the user's cutoff to the active power worker.
+
+The gauge IRQ publishes a change only for a new valid percentage.
+Disable that IRQ in system sleep and resample on resume. Software
+standby keeps the worker live. Both workers check a new sample on
+notification without echoing the same percentage. Keep the ten-second
+powered fallback for missed events, input drift and reference kernels.
+On suspended C at 480 MHz, simulated changes just after a tick cut
+median event-to-control time from 9,994 to 0.73 ms at 70% and 9,966
+to 0.69 ms at 68% (four per arm, held at 69%). The isolated fixture
+substituted the event socket and supplies. Separate starts of the
+actual binaries took 18.64 → 18.58 ms at 24 KiB PSS (16 per arm).
+Verify IRQ delivery, physical current and a natural restart separately.
+
 ### USB host power
 
 The two host controllers and MUSB share PHY0. ROCKNIX 0151 moved

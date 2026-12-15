@@ -267,6 +267,13 @@ to both the link and the PMIC. Verify them after every reboot. These are trends 
 three specific loads. They do not calibrate current or bound heavier
 workloads. Never force a discharge to exercise the restart threshold.
 
+The source kernel [checks the input ceiling](tools/system/README.md#battery-and-usb-current)
+after detection and publishes gauge changes. Keep the battery charge
+target, USB input limit and measured net energy separate in reports.
+At a 70% cutoff a falling gauge holds at 69% and permits charging
+again at 68% when healthy. Check the retained interval timer on older
+kernels before trusting a long screen-off session.
+
 The opt-in screen-off mode reuses the RG34XX-SP Power button and lid controls.
 With the charge limiter running on the handheld, install the device-local suspend
 policy and reboot once.

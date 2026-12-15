@@ -1136,7 +1136,7 @@ volume repeat, Menu+volume brightness, H700 fake suspend and the release's
 Select+Start process-kill chord. A 5,528-byte static power process applies
 the fixed CPU/GPU policy once, consumes plug/status uevents and performs one
 capacity read every 40 seconds only while discharging; this is required because
-the exact AXP717 driver has no capacity-change event. The fixed 2 GiB memory
+the v6.14 AXP717 driver has no capacity-change event. The fixed 2 GiB memory
 configuration also leaves KSM off while preserving the release's other
 one-shot VM values. Two independent v6.14 builds reproduce every card payload
 byte-for-byte; the normal launcher is 633,528 bytes and the compressed external

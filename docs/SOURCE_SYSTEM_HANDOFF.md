@@ -147,11 +147,15 @@ reassemble the native image. Both provider build trees are present.
   launcher contract current before building the kernel and frontends.
   The [USB cable detector](../tools/system/README.md#usb-host-power)
   replaces vendor patch 0151. Two new builds matched across all 114
-  Linux files. LZ4 is `52b78b673002` (8,533,358 bytes, +206).
+  Linux files. LZ4 was `52b78b673002` (8,533,358 bytes, +206).
   Only Image, Image.lz4, System.map and the vendor patch list changed.
   PHY object text grew by 696 bytes. Image length and linked kernel
   boundaries stayed fixed. No measured boot delta.
-  These tests have no PMIC. The installed kernel remains the control.
+  The [current limits and gauge IRQ](../tools/system/README.md#battery-and-usb-current)
+  move the pin to `2521d5c17023` (8,534,442 bytes, +1,084).
+  Both clean Linux builds matched on all 114 files. Image is still
+  16,064,520 bytes. These tests have no PMIC. The installed kernel
+  remains the control.
   The latest apps tree was updated incrementally. Reproduce the entire
   final graph twice before claiming deterministic images.
 - Board hook → SquashFS SYSTEM, separate blank 256 MiB ext4 STORAGE

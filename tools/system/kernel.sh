@@ -40,6 +40,7 @@ d2aed27b7d840743170a86d60616bdc0a54261bfbf4701c2d9f8c12aa6466185  drivers/power/
 39d04e1f6da95165b9f196af2c83991e4fde15ab7513b121b117e536a5021cdb  drivers/phy/allwinner/phy-sun4i-usb.c
 EOF
 patch -p1 --fuzz=0 </recipe/axp717.patch
+patch -p1 --fuzz=0 </recipe/h700-power.patch
 patch -p1 --fuzz=0 </recipe/h700-usb.patch
 rsync -a vendor/devices/H700/linux/dts/ arch/arm64/boot/dts/
 for patch in exfat-dir-plug sun4i-panel-orientation omit-slab-sysfs; do

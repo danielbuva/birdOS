@@ -205,6 +205,104 @@ EOF
     cc -std=c11 -Wall -Werror pmic.c -o pmic
     ./pmic
 )
+# Use the new IRQ and limit paths against register fields. Include the
+# consumer's own notification in the event stream to exercise coalescing.
+(
+    cd "$BIRD_SOURCE_DIR"
+    patch="$OLDPWD/$dir/h700-power.patch"
+    worker="$OLDPWD/launcher/bird-powerstate.c"
+    cat >gauge.c <<'EOF'
+#include <assert.h>
+#include <errno.h>
+#include <stddef.h>
+typedef unsigned long u64;
+typedef int irqreturn_t;
+#define IRQ_HANDLED 1
+#define AXP717_BATT_PERCENT_DATA 0xa4
+struct axp20x_usb_power { int max_input_cur, input_lock, curr_lim_fld; };
+struct axp20x_batt_ps { int regmap, batt, last_soc; };
+static int err, notifications, locks, writes;
+static unsigned input, soc;
+static void mutex_lock(int *lock) { assert(!*lock && !locks); *lock = ++locks; }
+static void mutex_unlock(int *lock) { assert(*lock && locks == 1); *lock = --locks; }
+static int regmap_field_read(int field, unsigned *value) {
+    assert(field == 0x17 && locks == 1);
+    if (err == 1) return -EIO;
+    *value = input;
+    return 0;
+}
+static int regmap_field_write(int field, unsigned value) {
+    assert(field == 0x17 && locks == 1 && input > value);
+    if (err == 2) return -EIO;
+    input = value;
+    ++writes;
+    return 0;
+}
+static int regmap_read(int map, int reg, unsigned *value) {
+    assert(map == 1 && reg == 0xa4);
+    if (err == 1) return -EIO;
+    *value = soc;
+    return 0;
+}
+static void power_supply_changed(int supply) { assert(supply == 2); ++notifications; }
+EOF
+    sed -n '/^+static int axp717_bound_input/,/^+}/s/^+//p
+            /^+static irqreturn_t axp717_soc_irq/,/^+}/s/^+//p' "$patch" >>gauge.c
+    sed -n '/^static int string_equal_bounded/,/^}/p
+            /^enum { SUPPLY/,/^static int receive_events/ { /^static int receive_events/!p; }' "$worker" >>gauge.c
+    cat >>gauge.c <<'EOF'
+int main(void) {
+    struct axp20x_usb_power usb = {1500000, 0, 0x17};
+    struct axp20x_batt_ps batt = {1, 2, -1};
+    for (unsigned code = 0; code < 64; ++code) {
+        input = code;
+        writes = 0;
+        assert(axp717_bound_input(&usb) == (code > 28));
+        assert(input == (code > 28 ? 28 : code));
+        assert(!axp717_bound_input(&usb) && !locks && writes == (code > 28));
+    }
+    input = 38;
+    for (err = 1; err <= 2; ++err) {
+        assert(axp717_bound_input(&usb) == -EIO && input == 38 && !locks);
+    }
+    err = 0;
+    usb.max_input_cur = 0;
+    assert(!axp717_bound_input(&usb) && input == 38);
+    usb.max_input_cur = 99999;
+    assert(axp717_bound_input(&usb) == -EINVAL && input == 38);
+    usb.max_input_cur = 524999;
+    assert(axp717_bound_input(&usb) == 1 && input == 8);
+    for (soc = 0; soc <= 100; ++soc) {
+        assert(axp717_soc_irq(1, &batt) == IRQ_HANDLED);
+        assert(axp717_soc_irq(1, &batt) == IRQ_HANDLED);
+        assert(notifications == (int)soc + 1);
+    }
+    for (; soc < 256; ++soc) axp717_soc_irq(1, &batt);
+    err = 1;
+    soc = 68;
+    axp717_soc_irq(1, &batt);
+    assert(notifications == 101);
+    err = 0;
+    axp717_soc_irq(1, &batt);
+    assert(notifications == 102);
+
+    const char event[] = "change@\0SUBSYSTEM=power_supply\0POWER_SUPPLY_NAME=battery\0"
+                         "POWER_SUPPLY_ONLINE=0\0POWER_SUPPLY_CAPACITY=68";
+    const char fake[] = "SUBSYSTEM=input\0POWER_SUPPLY_NAME=battery";
+    const char usb_event[] = "SUBSYSTEM=power_supply\0POWER_SUPPLY_NAME=axp20x-usb\0"
+                             "POWER_SUPPLY_ONLINE=0";
+    int flags = power_event(event, sizeof(event));
+    assert(flags == (SUPPLY | BATTERY_EVENT));
+    assert(!power_event(fake, sizeof(fake)));
+    assert(power_event(usb_event, sizeof(usb_event)) == (SUPPLY | USB_EVENT | REMOVAL));
+    assert(gauge_changed(flags, 68, 69) && gauge_changed(flags, 70, 69));
+    assert(!gauge_changed(flags, 70, 70) && !gauge_changed(SUPPLY, 68, 69));
+    assert(!gauge_changed(flags, -1, 68) && !gauge_changed(flags, 101, 68));
+}
+EOF
+    cc -std=c11 -Wall -Wextra -Wno-unused-parameter -Werror gauge.c -o gauge
+    ./gauge
+)
 # Exercise the actual dual-route decisions with simulated ID, power
 # and ADC reads. A refcount imbalance must fail even on error paths.
 (

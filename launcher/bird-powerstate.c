@@ -4,11 +4,10 @@
  * Freestanding AArch64 Linux: no libc, shell, configuration parser or
  * two-second status polling.  The process applies the one known idle policy,
  * then sleeps in ppoll(2) until the kernel reports a power-supply event.  The
- * AXP717 driver has no capacity-change interrupt or delayed work, so one
- * 40-second capacity check remains while discharging.  That check both detects
- * the 41-percent crossing and preserves ROCKNIX's warning cadence; it is
- * disarmed when not discharging. Source systems also sample the
- * charger every ten seconds on USB using the same event loop.
+ * reference driver has no capacity-change event. Keep its 40-second
+ * discharging check for the 41-percent warning and reminders. The source
+ * driver also notifies on gauge changes. Reconcile the charger on those
+ * events and retain the powered ten-second fallback in the same loop.
  *
  * ROCKNIX's H700 profile disables charging LED changes, and both its charger
  * branch and default battery branch resolve to simple_ondemand.  Therefore a
@@ -595,7 +594,7 @@ static int charger_control(void) {
 
 /* capacity comes from the same sample as the low-battery warning.
  * A charger status string describes mode, never measured net charge. */
-static int update_charger(void) {
+static int update_charger(int gauge_event) {
     int online = read_integer(USB "online");
     if (online != 1) {
         /* An unreadable connection may conceal a detach. Discard its
@@ -612,7 +611,7 @@ static int update_charger(void) {
     int observed = charge.behaviour > 0 ? charger_control() : -1;
     int prior = charge.enabled >= 0 ? charge.enabled : observed;
     int enabled = charge_enabled(charge.settings, capacity, prior);
-    int changed = charge.last_capacity >= 0 && charge.last_capacity != capacity;
+    int changed = !gauge_event && charge.last_capacity >= 0 && charge.last_capacity != capacity;
     int apply = charge.behaviour > 0 ? enabled != observed :
         (!charge.online || enabled != charge.enabled ||
          (!enabled && value_is(BATTERY_STATUS, "Charging")));
@@ -692,9 +691,9 @@ static void charge_stop(int status) {
     sys_exit(status);
 }
 
-static void charge_tick(int fd) {
+static void charge_tick(int fd, int gauge_event) {
     static int armed, ready;
-    int ok = update_charger();
+    int ok = update_charger(gauge_event);
     int monitor = !ok || charge.online;
     if (monitor != armed) {
         int seconds = monitor ? POWERED_SECONDS : 0;
@@ -710,7 +709,7 @@ static void charge_tick(int fd) {
     }
 }
 
-enum { SUPPLY = 1, USB_EVENT = 2, REMOVAL = 4 };
+enum { SUPPLY = 1, USB_EVENT = 2, REMOVAL = 4, BATTERY_EVENT = 8 };
 
 static int power_event(const char *event, u64 length) {
     u64 offset = 0;
@@ -724,12 +723,20 @@ static int power_event(const char *event, u64 length) {
             flags |= SUPPLY;
         else if (string_equal_bounded(field, field_length, "POWER_SUPPLY_NAME=axp20x-usb"))
             flags |= USB_EVENT;
+        else if (string_equal_bounded(field, field_length, "POWER_SUPPLY_NAME=battery"))
+            flags |= BATTERY_EVENT;
         else if (string_equal_bounded(field, field_length, "POWER_SUPPLY_ONLINE=0"))
             flags |= REMOVAL;
         offset += field_length + 1U;
     }
     if (!(flags & SUPPLY)) return 0;
-    return flags & USB_EVENT ? flags : SUPPLY;
+    return flags & USB_EVENT ? flags : flags & (SUPPLY | BATTERY_EVENT);
+}
+
+/* Reuse the warning sample. Our own status notification has the same
+ * percentage and must not start another charge cycle. */
+static int gauge_changed(int changes, int sample, int previous) {
+    return (changes & BATTERY_EVENT) && sample >= 0 && sample <= 100 && sample != previous;
 }
 
 static int receive_events(void) {
@@ -803,7 +810,7 @@ static void run(u64 *stack) {
     apply_initial_policy();
     refresh_power_state(2);
     if (discharging == 1) arm_timer(LOW_REMINDER_SECONDS, 0);
-    if (native) charge_tick(events[CHARGE].fd);
+    if (native) charge_tick(events[CHARGE].fd, 0);
     for (int i = 0; i < nfds; i++) events[i].events = POLLIN;
 
     for (;;) {
@@ -840,7 +847,10 @@ static void run(u64 *stack) {
         if (changes || warning || tick) {
             int was_discharging = discharging;
             refresh_power_state(changes != 0);
-            if (tick) charge_tick(events[CHARGE].fd);
+            if (native) {
+                int gauge = charge.online && gauge_changed(changes, capacity, charge.last_capacity);
+                if (tick || gauge) charge_tick(events[CHARGE].fd, gauge);
+            }
             if (discharging != 1) {
                 if (flash_phase) restore_leds();
                 if (was_discharging == 1) disarm_timer();
