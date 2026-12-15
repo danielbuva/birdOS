@@ -229,8 +229,111 @@ class Backdrop(unittest.TestCase):
             self.assertIn(f"backdrop-sha256\t{digest}", (tmp / "c").read_text())
 
 
+class PackInputs(unittest.TestCase):
+    def test_explicit_requests_never_omit_a_pack_or_use_metadata_as_code(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            so = root / "system/usr/lib/libretro/gambatte_libretro.so"
+            so.parent.mkdir(parents=True)
+            so.with_suffix(".info").write_text("metadata only")
+            out = root / "result"
+            command = [sys.executable, HERE / "build-packs.py", "--system-root", root / "system",
+                       "--release", "test-1", "--out", out, "--only", "core-gambatte"]
+            for extra, error in [("unknown", "unknown pack"), ("koreader", "--koreader-archive"),
+                                 ("dtb-hdmi-on", "--hdmi-dtb"), (None, "missing regular core"),
+                                 ("linked", "missing regular core")]:
+                if extra == "linked":
+                    so.symlink_to(so.with_suffix(".info").name)
+                args = [extra] if extra and extra != "linked" else []
+                result = subprocess.run(command + args, capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(error, result.stderr)
+                self.assertFalse(out.exists())
+
+    def test_inventory_keeps_shared_owners_and_sorted_directory_order(self):
+        import runpy
+        inventory = runpy.run_path(str(HERE / "build-packs.py"))["pack_files"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "lib/sub").mkdir(parents=True)
+            names = ["lib/shared.so.1", "lib/shared.so.2", "lib/sub/data"]
+            for name in reversed(names):
+                (root / name).touch()
+            groups = {"all": ["lib"], "versioned": ["lib/shared.so"], "external": []}
+            self.assertEqual(inventory(root, groups), {"all": names, "versioned": names[:2], "external": []})
+            with self.assertRaises(FileNotFoundError):
+                inventory(root / "missing", groups)
+
+
 @unittest.skipUnless(shutil.which("mksquashfs") and shutil.which("unsquashfs"), "squashfs-tools missing")
 class Packs(unittest.TestCase):
+    def test_failed_second_pack_is_private_and_rerun_preserves_finished_set(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            out = root / "packs"
+            lib = root / "system/usr/lib/libretro"
+            lib.mkdir(parents=True)
+            for name in ("gambatte", "snes9x"):
+                (lib / f"{name}_libretro.so").write_bytes(b"test core")
+            fail = root / "fail-second"
+            fail.write_text('#!/bin/sh\ncase "$2" in */core-snes9x.birdpack) echo partial >"$2"; exit 1;; esac\n'
+                            'exec mksquashfs "$@"\n')
+            fail.chmod(0o755)
+            command = [sys.executable, HERE / "build-packs.py", "--system-root", root / "system",
+                       "--release", "test-1", "--out", out, "--only", "core-gambatte", "core-snes9x"]
+            result = subprocess.run(command + ["--mksquashfs", fail], capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("core-gambatte:", result.stdout)
+            self.assertFalse(out.exists())
+            out.mkdir()
+            subprocess.run(command, check=True, capture_output=True)
+            before = {p.name: p.read_bytes() for p in out.iterdir()}
+            self.assertEqual(set(before), {"core-gambatte.birdpack", "core-snes9x.birdpack", "packs-manifest.json"})
+            result = subprocess.run(command, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("new or empty", result.stderr)
+            self.assertEqual({p.name: p.read_bytes() for p in out.iterdir()}, before)
+
+    def test_same_pack_across_build_roots_and_private_umasks(self):
+        import errno
+        import os
+        with tempfile.TemporaryDirectory() as tmp:
+            results = []
+            for i, mask in enumerate((0o022, 0o077)):
+                root = pathlib.Path(tmp) / str(i)
+                core = root / "system/usr/lib/libretro/gambatte_libretro.so"
+                core.parent.mkdir(parents=True)
+                core.write_bytes(b"test core")
+                core.chmod(0o755)
+                info = core.with_suffix(".info")
+                info.write_bytes(b"test description")
+                info.chmod(0o644)
+                os.utime(info, (i, i))
+                env = os.environ.copy()
+                env.pop("SOURCE_DATE_EPOCH", None)
+                if i:
+                    env["SOURCE_DATE_EPOCH"] = "1794939800"
+                    if hasattr(os, "setxattr"):
+                        try:
+                            os.setxattr(info, "user.bird-test", b"builder only")
+                        except OSError as e:
+                            if e.errno not in (errno.ENOTSUP, errno.EPERM):
+                                raise
+                out = root / "packs"
+                subprocess.run([sys.executable, str(HERE / "build-packs.py"),
+                                "--system-root", root / "system", "--release", "test-1",
+                                "--out", out, "--only", "core-gambatte"],
+                               check=True, env=env, umask=mask, capture_output=True)
+                results.append({p.name: p.read_bytes() for p in out.iterdir()})
+            self.assertEqual(results[0], results[1])
+            unpacked = pathlib.Path(tmp) / "unpacked"
+            subprocess.run(["unsquashfs", "-d", unpacked, out / "core-gambatte.birdpack"],
+                           check=True, capture_output=True)
+            for path, mode in [("usr/lib/libretro", 0o755), ("pack.tsv", 0o644),
+                               ("usr/lib/libretro/gambatte_libretro.so", 0o755),
+                               ("usr/lib/libretro/gambatte_libretro.info", 0o644)]:
+                self.assertEqual((unpacked / path).stat().st_mode & 0o777, mode, path)
+
     def test_build_core_pack(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = pathlib.Path(tmp)

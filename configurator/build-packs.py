@@ -86,14 +86,31 @@ def sha256(path: pathlib.Path) -> str:
     return h.hexdigest()
 
 
-def pack_files(root: pathlib.Path, prefixes: list[str]) -> list[str]:
-    found = []
-    for dirpath, dirnames, filenames in os.walk(root):
+def pack_files(root: pathlib.Path, packs: dict[str, list[str]]) -> dict[str, list[str]]:
+    """Inventory once, retaining the original traversal order and shared owners."""
+    found = {pid: [] for pid in packs}
+    if not any(packs.values()):
+        return found
+
+    def unreadable(error):
+        raise error
+
+    for dirpath, dirnames, filenames in os.walk(root, onerror=unreadable):
+        parent = os.path.relpath(dirpath, root)
+        # A match is below a declared directory or on the way to a prefix.
+        candidates = packs if parent == "." else {
+            pid: rules for pid, rules in packs.items()
+            if any(p.startswith(parent + "/") or catalog.matches(parent, p) for p in rules)
+        }
+        if not candidates:
+            dirnames.clear()
+            continue
         dirnames.sort()
         for name in sorted(filenames):
-            rel = os.path.relpath(os.path.join(dirpath, name), root)
-            if any(catalog.matches(rel, p) for p in prefixes):
-                found.append(rel)
+            rel = name if parent == "." else os.path.join(parent, name)
+            for pid, prefixes in candidates.items():
+                if any(catalog.matches(rel, p) for p in prefixes):
+                    found[pid].append(rel)
     return found
 
 
@@ -112,19 +129,31 @@ def build_pack(pid: str, files: list[str], root: pathlib.Path, extra: dict[str, 
                 if not portmaster_archive:
                     raise ValueError("missing pinned PortMaster archive")
                 expanded = portmaster_bootstrap(portmaster_archive, dst)
+                dst.chmod(0o644)
             elif src.is_symlink():
                 os.symlink(os.readlink(src), dst)
                 rows.append(f"{rel}\tlink\t{os.readlink(src)}")
                 continue
             else:
-                shutil.copy2(src, dst)
+                # Keep SYSTEM executable modes, not the builder's xattrs.
+                shutil.copy(src, dst)
+                if rel in extra:  # Standalone data archives and board trees.
+                    dst.chmod(0o644)
             rows.append(f"{rel}\t{dst.stat().st_size}\t{sha256(dst)}")
-        (stage / "pack.tsv").write_text(f"birdpack\t1\nid\t{pid}\nrelease\t{release}\n" + "".join(r + "\n" for r in rows))
+        header = stage / "pack.tsv"
+        header.write_text(f"birdpack\t1\nid\t{pid}\nrelease\t{release}\n" + "".join(r + "\n" for r in rows))
+        # A private host umask must not make the root-owned pack inaccessible.
+        header.chmod(0o644)
+        for directory, _, _ in os.walk(stage):
+            os.chmod(directory, 0o755)
         target = out / f"{pid}.birdpack"
-        target.unlink(missing_ok=True)
+        if target.exists() or target.is_symlink():
+            raise FileExistsError(target)
+        env = os.environ.copy()
+        env.pop("SOURCE_DATE_EPOCH", None)  # Conflicts with explicit SquashFS timestamps.
         subprocess.run([mksquashfs, str(stage), str(target), "-comp", "lz4", "-Xhc", "-noappend",
                         "-all-root", "-no-progress", "-quiet", "-mkfs-time", "0", "-all-time", "0"],
-                       check=True)
+                       check=True, env=env)
     record = {"file": target.name, "bytes": target.stat().st_size, "sha256": sha256(target), "files": len(rows)}
     if expanded:
         record["expanded_bytes"] = expanded
@@ -135,49 +164,72 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--system-root", type=pathlib.Path, required=True)
     ap.add_argument("--release", required=True)
-    ap.add_argument("--out", type=pathlib.Path, required=True)
+    ap.add_argument("--out", type=pathlib.Path, required=True, help="new or empty pack directory")
     ap.add_argument("--koreader-archive", type=pathlib.Path)
     ap.add_argument("--portmaster-archive", type=pathlib.Path, help="official PortMaster.zip pinned by birdOS")
     ap.add_argument("--hdmi-dtb", type=pathlib.Path, help="HDMI-on DTB for the dtb-hdmi-on add-on pack")
     ap.add_argument("--base-image", type=pathlib.Path, help="base card image to record in the manifest")
     ap.add_argument("--mksquashfs", default=shutil.which("mksquashfs") or "mksquashfs")
-    ap.add_argument("--only", nargs="*", help="build only these pack ids")
+    ap.add_argument("--only", nargs="+", action="extend", help="require exactly these pack ids")
     args = ap.parse_args()
 
-    model = catalog.build_model()
-    args.out.mkdir(parents=True, exist_ok=True)
+    packs = catalog.build_model()["packs"]
+    selected = set(args.only or packs)
+    unknown = selected - packs.keys()
+    if unknown:
+        ap.error("unknown pack: " + ", ".join(sorted(unknown)))
+    for pid, flag, source in (
+            ("portmaster-runtime", "--portmaster-archive", args.portmaster_archive),
+            ("koreader", "--koreader-archive", args.koreader_archive),
+            ("dtb-hdmi-on", "--hdmi-dtb", args.hdmi_dtb)):
+        if pid not in selected:
+            continue
+        if source is None:
+            if args.only:
+                ap.error(f"{pid} requires {flag}")
+            selected.remove(pid)
+            print(f"skip {pid}: no {flag}", file=sys.stderr)
+        elif source.is_symlink() or not source.is_file():
+            ap.error(f"{flag} requires a regular file")
+    if args.out.is_symlink() or (args.out.exists() and
+                                 (not args.out.is_dir() or any(args.out.iterdir()))):
+        ap.error("use a new or empty output directory")
+
+    inventory = pack_files(args.system_root, {pid: packs[pid] for pid in sorted(selected)})
+    for pid, files in inventory.items():
+        if pid == "portmaster-runtime" and BOOTSTRAP not in files:
+            ap.error(f"pack {pid}: missing SYSTEM bootstrap path {BOOTSTRAP}")
+        if packs[pid] and not files:
+            ap.error(f"pack {pid}: nothing in {args.system_root} matches {packs[pid]}")
+        if pid.startswith("core-"):
+            binary, = (p for p in packs[pid] if p.endswith(".so"))
+            core = args.system_root / binary
+            if binary not in files or core.is_symlink() or not core.is_file():
+                ap.error(f"pack {pid}: missing regular core {binary}")
+
     manifest = {"schema": 1, "release": args.release, "packs": {}}
     if args.base_image:
         manifest["base"] = {"file": args.base_image.name, "bytes": args.base_image.stat().st_size,
                             "sha256": sha256(args.base_image)}
-    for pid, prefixes in sorted(model["packs"].items()):
-        if args.only and pid not in args.only:
-            continue
-        extra: dict[str, pathlib.Path] = {}
-        if pid == "portmaster-runtime" and not args.portmaster_archive:
-            if args.only:
-                ap.error("portmaster-runtime requires --portmaster-archive")
-            print("skip portmaster-runtime: no --portmaster-archive", file=sys.stderr)
-            continue
-        if pid == "koreader":
-            if not args.koreader_archive:
-                print("skip koreader: no --koreader-archive", file=sys.stderr)
-                continue
-            extra["storage/bird-packs/koreader/" + args.koreader_archive.name] = args.koreader_archive
-        if pid == "dtb-hdmi-on":
-            if not args.hdmi_dtb:
-                print("skip dtb-hdmi-on: no --hdmi-dtb", file=sys.stderr)
-                continue
-            extra["boot/dtb-hdmi-on.dtb"] = args.hdmi_dtb
-        files = pack_files(args.system_root, prefixes) if prefixes else []
-        if pid == "portmaster-runtime" and BOOTSTRAP not in files:
-            raise SystemExit(f"pack {pid}: missing SYSTEM bootstrap path {BOOTSTRAP}")
-        if prefixes and not files:
-            raise SystemExit(f"pack {pid}: nothing in {args.system_root} matches {prefixes}")
-        manifest["packs"][pid] = build_pack(pid, files, args.system_root, extra, args.release,
-                                            args.out, args.mksquashfs, args.portmaster_archive)
-        print(f"{pid}: {manifest['packs'][pid]['bytes']} bytes, {manifest['packs'][pid]['files']} files")
-    (args.out / "packs-manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+    # Do not expose a partial set or replace a prior pack beneath its manifest.
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=args.out.parent) as tmp:
+        stage = pathlib.Path(tmp) / "packs"
+        stage.mkdir()
+        if args.out.exists():
+            stage.chmod(stat.S_IMODE(args.out.stat().st_mode))
+        for pid, files in inventory.items():
+            extra: dict[str, pathlib.Path] = {}
+            if pid == "koreader":
+                extra["storage/bird-packs/koreader/" + args.koreader_archive.name] = args.koreader_archive
+            if pid == "dtb-hdmi-on":
+                extra["boot/dtb-hdmi-on.dtb"] = args.hdmi_dtb
+            record = build_pack(pid, files, args.system_root, extra, args.release,
+                                stage, args.mksquashfs, args.portmaster_archive)
+            manifest["packs"][pid] = record
+            print(f"{pid}: {record['bytes']} bytes, {record['files']} files")
+        (stage / "packs-manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+        stage.rename(args.out)
     return 0
 
 

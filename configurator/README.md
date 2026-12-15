@@ -167,8 +167,10 @@ as well; they aren't packs because birdOS has nothing that would use them.
 
 ## Pack format (`*.birdpack`, schema 1)
 
-* A read-only squashfs, LZ4 (`-Xhc`), root and timestamps zeroed, so builds
-  are reproducible.
+* A read-only SquashFS, LZ4 (`-Xhc`), root ownership and zero timestamps.
+  Keep SYSTEM file modes, not host extended attributes. Generated directories
+  use 0755 and headers, bootstrap and extra data files use 0644 regardless of
+  the build umask. Use matching SquashFS tooling for byte comparisons.
 * Its root mirrors SYSTEM paths (`usr/lib/libretro/snes9x_libretro.so`, ...).
 * `pack.tsv` at the root: `birdpack 1`, `id`, `release`, then one row per file:
   `path  bytes  sha256` (or `path  link  target`).
@@ -177,6 +179,28 @@ as well; they aren't packs because birdOS has nothing that would use them.
 `packs-manifest.json` (a release asset) lists every pack's file, bytes and
 SHA-256, and optionally the base image. The page verifies each pack's SHA-256
 before putting it in the zip.
+
+In two clean cloud roots, the locked Gambatte source (`6924c76ba0`),
+birdOS option generator and Debian AArch64 GCC 14.2 produced the same
+793,256-byte stripped core (`b712479c7052`). QEMU user mode loaded its
+metadata. Previously umask 077 made the pack root 0700 and changed the
+hash versus 022. Both now give the same 323,584-byte `v6.23-source` pack
+(`e12c60864403`, squashfs-tools 4.6.1), including a replay with
+`SOURCE_DATE_EPOCH`. This checks one GPLv2 provider and the pack path, not
+the pinned Buildroot SDK, full images, gameplay or redistribution approval.
+Keep corresponding source and notices with release evidence.
+
+Build into a new or empty `--out`. The CLI stages the whole set beside it
+and renames only after writing the manifest. Rebuild into another folder;
+never replace a pack beneath an existing manifest. `--only` requires every
+requested ID and its external inputs. Metadata alone cannot supply a core.
+Keep the input tree immutable during assembly.
+
+The 47-pack catalog needed 45 SYSTEM walks; it now needs one. In a warm
+cloud-host fixture (10,002 files, 5,002 selected), inventory alone took
+3,300 → 19 ms median across six runs each. Ordered matches, the two
+generated packs and their manifest matched byte for byte. This excludes
+compression, installation and any device timing.
 
 ### PortMaster on fresh cards
 
