@@ -48,7 +48,25 @@ The fresh Linux log has PSCI 1.1, CPU_IDLE with the menu governor but
 no registered idle driver, a 16 s sunxi watchdog and panic=5. Neither
 the current log nor an empty pstore distinguishes a reset, a panic or
 a supply event. There is no RAM or block pstore backend. Preserve the
-existing recovery media. Do not reproduce by cycling CPUs on C.
+existing recovery media. Keep C's CPU mask fixed. No hotplug or
+system sleep cycles on that unit.
+
+Separate the following checks. None identifies a cause for C's reset.
+
+- [Linux clock order](../tools/system/README.md#clock-transitions).
+  In the linked 7.0.11 control both muxes returned before the PLL
+  callbacks. Test the ordered kernel on a separate disposable system
+  before considering real transitions. Leave the wider gate policy
+  separate. The PHY2 vote leak also reproduces independently.
+- PSCI. C advertises PSCI 1.1 via SMC. Only s2idle was exposed under
+  mem_sleep. A successful CPU-off entry in the log says nothing about
+  subsequent CPU-on, reset reason or deep sleep support.
+- TF2. The second slot uses a separate PE4 supply. The live regulator
+  was disabled. The keep-power property belongs to SDIO Wi-Fi. Reconcile
+  ROCKNIX 0159 with card-present, card-absent and rail measurements before
+  changing the DTB. Confirm firmware pin handling with the loader owner.
+- Wake. The installed DT marks the lid switch as a wake source. Verify
+  lid, power button, USB and PMIC wake independently from standby grabs.
 
 Coordinate reset reason capture and any future ramoops window with
 the firmware owner. A window would have to survive DRAM initialization,
@@ -155,7 +173,10 @@ reassemble the native image. Both provider build trees are present.
   move the pin to `2521d5c17023` (8,534,442 bytes, +1,084).
   Both clean Linux builds matched on all 114 files. Image is still
   16,064,520 bytes. These tests have no PMIC. The installed kernel
-  remains the control.
+  remains the control. Correcting clock ownership changed only Image,
+  Image.lz4 and System.map out of 114 files. The compressed private
+  kernel is now `d7c5d3699ae4` (8,534,443 bytes, +1). The clean build
+  matched the isolated link. The DTB and config did not change.
   The latest apps tree was updated incrementally. Reproduce the entire
   final graph twice before claiming deterministic images.
 - Board hook → SquashFS SYSTEM, separate blank 256 MiB ext4 STORAGE

@@ -214,7 +214,9 @@ blanking took 328 → 23 ms and wake readiness 827 → 287 ms.
 Skipping two evdev opens cut paired parking by 39.84 ms. Pausing
 the stick poll stopped ~300 ADC interrupts/s behind the grab.
 After a [reset during a later trial](docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence)
-hold CPU masks fixed for repeated tests on C.
+hold C's CPU mask fixed. Linux now [relocks before restoring either
+mux](tools/system/README.md#clock-transitions) and balances the PHY2
+clock separately. Keep the twelve-PLL gate change isolated.
 The [board driver](tools/system/README.md#h700-gamepad) uses Linux
 input-core polling and the launcher's identity. Four vendor patches
 and the separate driver archive left the independent build. Check the

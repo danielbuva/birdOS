@@ -38,10 +38,22 @@ b495655e586772b4032a53e24e4081b95db7d8b610ad8a59b63fee43154e7a0f  drivers/mfd/ax
 b5ef8f486a36d205fba7856597147f41e7adc79d3f6529d726cd2d2d489a9716  drivers/power/supply/axp20x_battery.c
 d2aed27b7d840743170a86d60616bdc0a54261bfbf4701c2d9f8c12aa6466185  drivers/power/supply/axp20x_usb_power.c
 39d04e1f6da95165b9f196af2c83991e4fde15ab7513b121b117e536a5021cdb  drivers/phy/allwinner/phy-sun4i-usb.c
+569f057d214352d9bb566b694d7272f4d1ed87adace2ba4e11e11ac1014e7a0f  drivers/clk/sunxi-ng/ccu-sun50i-h616.c
 EOF
 patch -p1 --fuzz=0 </recipe/axp717.patch
 patch -p1 --fuzz=0 </recipe/h700-power.patch
 patch -p1 --fuzz=0 </recipe/h700-usb.patch
+patch -p1 --fuzz=0 </recipe/h700-pll.patch
+# Run the resource paths from the actual patched driver.
+phy=drivers/phy/allwinner/phy-sun4i-usb.c
+sed -n '/ret = clk_prepare_enable(phy->clk);/,/if (phy->pmu && data->cfg->hci_phy_ctl_clear)/{
+    /if (phy->pmu && data->cfg->hci_phy_ctl_clear)/!p
+}' "$phy" >/tmp/phy-start.inc
+sed -n '/^static int sun4i_usb_phy_exit(/,/^}/{
+    /if (data->cfg->needs_phy2_siddq/,/clk_disable_unprepare(phy->clk);/p
+}' "$phy" >/tmp/phy-stop.inc
+cc -std=c11 -Wall -Wextra -Werror -I/tmp /recipe/check-phy.c -o /tmp/check-phy
+/tmp/check-phy
 rsync -a vendor/devices/H700/linux/dts/ arch/arm64/boot/dts/
 for patch in exfat-dir-plug sun4i-panel-orientation omit-slab-sysfs; do
     patch -p1 --fuzz=0 <"/integration/trim/$patch.patch"
@@ -71,6 +83,11 @@ echo "f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31  $out/${d
 scripts/dtc/dtc -q -I dtb -O dts "$out/${dt##*/}" |
     python3 -B /recipe/h700-pad.py --check-board /contract/bird-device-contract.h
 make -j4 DTC_FLAGS=-@ Image modules
+# Equal-priority clock callbacks run in registration order. Inspect the
+# linked probe too, since the virtual machine has no H700 clock controller.
+order=$("${CROSS_COMPILE}objdump" --disassemble=sun50i_h616_ccu_probe vmlinux |
+    sed -n 's/.*<ccu_\(pll\|mux\)_notifier_register>$/\1/p' | paste -sd ' ' -)
+test "$order" = 'pll mux pll mux' || { echo "check H616 notifier order ($order)" >&2; exit 1; }
 cp arch/arm64/boot/Image System.map Module.symvers "$out/"
 make INSTALL_MOD_PATH="$out" INSTALL_MOD_STRIP=1 modules_install
 cp "$driver" "$out/"

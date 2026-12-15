@@ -212,6 +212,31 @@ accessory power, externally powered hubs, role changes and return to
 charging on physical hardware before promotion. On C during SSH the
 reference driver already reported peripheral mode with no VBUS vote.
 
+### Clock transitions
+
+The locked vendor snapshot predates [H700 0160 and 0164–0166](https://github.com/ROCKNIX/distribution/tree/197692608a91c4c474266384ce7f198554867858/projects/ROCKNIX/devices/H700/patches/linux).
+In 7.0.11 equal-priority callbacks run in registration order. With CPU
+and GPU running from their bypass parents, each PLL must toggle lock
+enable and wait for lock before the mux restores the original parent.
+Keep [0164 and 0166](h700-pll.patch) together. Check the linked probe.
+Separate CPU-only and GPU-only links changed just the respective pair.
+The gate-only 0165 link kept both original callback orders. It changes
+the enable bit on twelve PLLs and powers them at probe. Keep that out
+until the firmware handoff, unused outputs and rail effects are tested.
+The PLL notifier still toggles bit 29. Its lock helper warns on timeout.
+The mux has no ABORT handler. Simulated abort left it on bypass in both
+versions. Check for a real veto path before relying on abort recovery.
+
+The PHY needs an extra bus clock only for a PHY2 register access.
+H700 supplies `pmu2_clk` but no `pmu0_clk`. The old release of the
+optional PHY0 clock left 64 extra PHY2 references after 64 simulated
+init and exit cycles. The [0160 correction](h700-usb.patch) left zero,
+independent of CPU and GPU notifier order and USB role policy.
+The kernel build [tests the patched clock paths](check-phy.c) including
+each acquisition failure. These are host models and linked AArch64
+checks. C's installed kernel lacks debugfs clock counters. No reset,
+latency or energy inference. See [current limits on testing](../../docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence).
+
 ### H700 gamepad
 
 The original [GPL driver](https://github.com/ROCKNIX/rocknix-joypad/tree/7647fdb0fc89cd69b284903bf7707e861df5dc7e)

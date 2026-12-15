@@ -1,8 +1,14 @@
 Based on ROCKNIX 0151-phy-fix-OTG-host-mode.patch by Philippe Simons,
 914fa33237bafdea2281e410b0cd363a3b49e781, on the pinned Linux tree.
 Keep one role owner, validate external power and balance the regulator.
+Also include Jacob Cook's PHY2 clock fix (ROCKNIX H700 0160 at
+197692608a91c4c474266384ce7f198554867858). The optional pmu2_clk
+is a temporary register access, independent of VBUS and cable routing.
 --- a/drivers/phy/allwinner/phy-sun4i-usb.c
 +++ b/drivers/phy/allwinner/phy-sun4i-usb.c
+@@ -321 +321 @@
+-		clk_disable_unprepare(phy->clk2);
++		clk_disable_unprepare(phy2->clk2);
 @@ -367,0 +368,15 @@
 +/* On the H700, MUSB and EHCI/OHCI share PHY0. Only its cable
 + * detector may enable VBUS. Release it on errors, exit and removal. */

@@ -308,9 +308,10 @@ reference provider. Do not weaken the reference lab checks when
 testing a native worker in isolation. Observe an actual wake and
 restore the original timer before leaving a reference device closed.
 After an [unexplained C restart](docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence),
-stop repeated real CPU parking and wake trials on that unit. Keep
-ordinary powered work available. Hold the CPU mask constant during
-repeated tests and use virtual inputs and mocked hotplug for recovery.
+keep C's CPU mask fixed and avoid system sleep. Ordinary supervised
+powered work remains available. Use virtual inputs and mocked hotplug
+for recovery. Check PLL ordering separately from clock gating, the
+USB PHY, PSCI, TF2 power and wake sources before any physical trial.
 
 On reference images install or upgrade the device-local battery service
 with `./bird-usb.sh setup-battery-settings`. On independent systems

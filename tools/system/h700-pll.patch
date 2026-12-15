@@ -1,0 +1,25 @@
+Linux 7.0.11. Reorder the two notifier pairs without changing gate bits.
+ROCKNIX 197692608a91c4c474266384ce7f198554867858 H700 0164 and 0166.
+CPU by Ilya Titov, 0ec5e7572ddcb2b3c111cea8850585f1ec82b3db.
+GPU by Arun Iyengar, 3f8438336a3b340ffbda9e89480630436423782d.
+--- a/drivers/clk/sunxi-ng/ccu-sun50i-h616.c
++++ b/drivers/clk/sunxi-ng/ccu-sun50i-h616.c
+@@ -1237,0 +1238,6 @@
++	/*
++	 * Re-lock the CPU PLL after any rate changes. Must be registered
++	 * before the mux notifier, so CPU goes back to a locked PLL.
++	 */
++	ccu_pll_notifier_register(&sun50i_h616_pll_cpu_nb);
++
+@@ -1242,2 +1248,5 @@
+-	/* Re-lock the CPU PLL after any rate changes */
+-	ccu_pll_notifier_register(&sun50i_h616_pll_cpu_nb);
++	/*
++	 * Re-lock the GPU PLL after any rate changes. Must be registered
++	 * before the mux notifier, so GPU goes back to a locked PLL.
++	 */
++	ccu_pll_notifier_register(&sun50i_h616_pll_gpu_nb);
+@@ -1248,3 +1256,0 @@
+-
+-	/* Re-lock the GPU PLL after any rate changes */
+-	ccu_pll_notifier_register(&sun50i_h616_pll_gpu_nb);
