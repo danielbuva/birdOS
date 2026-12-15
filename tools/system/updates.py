@@ -175,13 +175,22 @@ def rehearse(source, tmp, release):
     plan = choice.read_bytes()
     choice.write_bytes(plan + b" ")
     if release == NATIVE:
+        # Test the local deploy manifest on our own deliberately damaged
+        # build. The download verifier must reject unsigned bytes earlier.
         try:
-            lab.verify(bundle, pub)
+            lab.validate(bundle / "boot", bundle / "runtime")
         except ValueError as exc:
             if str(exc) != "payload inventory mismatch":
                 raise
         else:
             raise ValueError("damaged runner accepted")
+        try:
+            lab.verify(bundle, pub)
+        except ValueError as exc:
+            if str(exc) != "altered bundle":
+                raise
+        else:
+            raise ValueError("changed runner matched signature")
         # Even a consistent local file inventory cannot authorize a change
         # to the signed provider policy.
         manifest = bundle / "boot/deploy-manifest.tsv"

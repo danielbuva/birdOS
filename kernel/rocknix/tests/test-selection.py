@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Host contract and signed selection round-trip; no downloaded or device data."""
+import hashlib
 import itertools
 import json
 import os
@@ -101,6 +102,71 @@ class Contract(unittest.TestCase):
                 result = subprocess.run([SYSTEM/"build.sh", "compose-selection", path, name],
                                         stderr=subprocess.PIPE, env={"PATH": os.defpath})
                 self.assertEqual(result.returncode, 2)
+
+
+class SourceRehearsal(unittest.TestCase):
+    def test_source_update_driver_with_synthetic_build_inputs(self):
+        # Run the actual source update/recovery driver, including its negative
+        # checks. Substitute fixture builds, kernel checks and guest boot.
+        # Never change the reference pins.
+        import updates
+        runner = ROOT/"kernel/rocknix/stock-root/run-content.sh"
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        source = Path(temp.name)
+        for profile, name in (("full", updates.FULL), ("native", updates.NATIVE), ("packs", updates.SPLIT)):
+            fixture.put(source, f"console-{profile}/SYSTEM", name.encode())
+        fixture.put(source, "fixture/card/bird/run-content.sh", runner.read_bytes())
+        seed = source/"console-full/STORAGE"
+        with seed.open("xb") as out:
+            out.truncate(256 << 20)
+            out.seek(1080)
+            out.write(b"\x53\xef")
+        reference = update.PAIRINGS.copy()
+
+        def compose(root, scratch, release, boot, runtime):
+            options = ["music", "sys-gb"] if release == updates.SPLIT else []
+            fixture.fixture(boot, runtime, release, options)
+            dest = boot/"bird/run-content.sh"
+            shutil.copyfile(root/"fixture/card/bird/run-content.sh", dest)
+            if release == updates.SPLIT:
+                # As in specialize(), bind routes before adding the base SYSTEM.
+                (runtime/update.SYSTEM).rename(scratch)
+                updates.payload.bind_routes(boot, runtime, release)
+                scratch.rename(runtime/update.SYSTEM)
+            else:
+                (runtime/"components.json").unlink()
+                if release == updates.NATIVE:
+                    updates.bind_native(dest)
+            system = runtime/update.SYSTEM
+            manifest = boot/"deploy-manifest.tsv"
+            rows = ["schema\tbird-deploy-v1", "release\t" + release]
+            for name in updates.INPUT_PATHS:
+                size, digest = update.record(boot/name if name in ("KERNEL", "dtb.img") else system)
+                rows.append(f"input\t{name}\t644\t{size}\t{digest}\tfixture")
+            for name, (size, digest) in update.inventory(boot).items():
+                if name not in (manifest.name, ".complete"):
+                    rows.append(f"file\t{name}\t644\t{size}\t{digest}")
+            manifest.write_text("\n".join(rows)+"\n")
+            (boot/".complete").write_text(update.record(manifest)[1])
+
+        for target in (updates.NATIVE, updates.SPLIT):
+            lab = updates.laboratory(source, target)
+            # Pin the two fixture versions independently of the installed trees.
+            lab.PAIRINGS = {
+                tuple(hashlib.sha256((part + version).encode()).hexdigest()
+                      for part in ("KERNEL", "dtb.img", ""))
+                for version in (updates.FULL, target)
+            }
+            work = source/target
+            work.mkdir()
+            with self.subTest(target=target), patch.object(updates, "runpy"), \
+                    patch.object(updates, "specialize", compose), patch.object(updates, "boot_target") as boot, \
+                    patch.object(updates, "SEED", update.record(seed)[1]), \
+                    patch.object(updates, "laboratory", return_value=lab):
+                updates.rehearse(source, work, target)
+                boot.assert_called_once()
+                self.assertEqual(update.PAIRINGS, reference)
 
 
 class Transition(fixture.UpdateFixture):
