@@ -121,10 +121,19 @@ class Update(UpdateFixture):
             components.assemble(src, out, "v2", ["music"])
         self.assertRaises(ValueError, components.assemble, src, out, "v1", ["sys-gb"])
         header = "birdpack\t1\nid\tcore-gambatte\nrelease\tv2\nusr/a\t2\t" + "a"*64
-        with patch("components.subprocess.check_output", return_value=header.replace("v2", "v1")):
+        leaves = {f"usr/lib/libretro/gambatte_libretro.{ext}": ("2", c*64)
+                  for ext, c in (("so", "a"), ("info", "b"))}
+        # Keep the host-only inventory double; test-selection reads real images.
+        with patch("components.read_core_pack", return_value=(header.replace("v2", "v1").splitlines(), leaves)):
             self.assertRaises(ValueError, components.assemble, src, out, "v2", ["sys-gb"])
         self.assertFalse(out.exists())
-        with patch("components.subprocess.check_output", return_value=header):
+        with patch("components.read_core_pack", return_value=(header.splitlines(), leaves)):
+            self.assertRaisesRegex(ValueError, "core readback", components.assemble, src, out, "v2", ["sys-gb"])
+        self.assertFalse(out.exists())
+        entry["files"] = 2
+        put(src, "packs-manifest.json", u.encode(manifest))
+        rows = header.splitlines()[:3] + ["\t".join((leaf, *pair)) for leaf, pair in leaves.items()]
+        with patch("components.read_core_pack", return_value=(rows, leaves)):
             plan = components.assemble(src, out, "v2", ["sys-gb", "sys-gb"])
         self.assertEqual(plan["packs"], ["core-gambatte"])
         self.assertEqual(json.loads((out/"components.json").read_bytes()), plan)

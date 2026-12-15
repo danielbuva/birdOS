@@ -397,6 +397,56 @@ class SourceRehearsal(unittest.TestCase):
 
 
 class Transition(fixture.UpdateFixture):
+    @unittest.skipUnless(shutil.which("mksquashfs") and shutil.which("unsquashfs"),
+                         "requires squashfs-tools")
+    def test_split_core_requires_exact_metadata_and_no_cache(self):
+        root = self.bundle.parent
+        name, release = "core-gambatte", "v6.23-cloud"
+        so = "usr/lib/libretro/gambatte_libretro.so"
+        info = "usr/lib/libretro/gambatte_libretro.info"
+        for case in ("valid", "missing-so", "missing-info", "other-info", "zero", "cache",
+                     "wrong-body", "link-so", "link-info", "hardlink"):
+            with self.subTest(case=case):
+                source, tree, dest = root/case, root/("tree-"+case), root/("selected-"+case)
+                source.mkdir()
+                lines = ["birdpack\t1", "id\t"+name, "release\t"+release]
+                for path in (so, info):
+                    if case == "missing-"+path.rsplit(".", 1)[-1]:
+                        continue
+                    if path == info and case == "other-info":
+                        path = info.replace("gambatte", "mgba")
+                    body = b"" if path == info and case == "zero" else path.encode()
+                    if case in ("link-so", "link-info", "hardlink"):
+                        body = b"shared"  # Matching bytes do not legitimize an alias.
+                    lines.append(f"{path}\t{len(body)}\t{hashlib.sha256(body).hexdigest()}")
+                    if case == "wrong-body" and path == info:
+                        body = b"x"*len(body)
+                    fixture.put(tree, path, body)
+                if case in ("link-so", "link-info", "hardlink"):
+                    alias, original = (so, info) if case == "link-so" else (info, so)
+                    (tree/alias).unlink()
+                    if case == "hardlink":
+                        (tree/alias).hardlink_to(tree/original)
+                    else:
+                        (tree/alias).symlink_to(Path(original).name)
+                if case == "cache":
+                    fixture.put(tree, "usr/lib/libretro/core_info.cache", b"stale")
+                fixture.put(tree, "pack.tsv", ("\n".join(lines)+"\n").encode())
+                target = source/(name+".birdpack")
+                subprocess.run(["mksquashfs", tree, target, "-noappend", "-no-progress", "-processors", "1"],
+                               check=True, stdout=subprocess.DEVNULL)
+                length, sha = update.record(target)
+                entry = dict(file=target.name, files=len(lines)-3, bytes=length, sha256=sha)
+                (source/"packs-manifest.json").write_bytes(update.encode(
+                    dict(schema=1, release=release, packs={name: entry})))
+                if case == "valid":
+                    components.assemble(source, dest, release, ["sys-gbc"])
+                    self.assertEqual(update.record(dest/"packs"/target.name), [length, sha])
+                else:
+                    with self.assertRaisesRegex(ValueError, "core"):
+                        components.assemble(source, dest, release, ["sys-gbc"])
+                    self.assertFalse(dest.exists())
+
     def test_pack_plan_through_real_signed_install(self):
         if not (shutil.which("mksquashfs") and shutil.which("unsquashfs")):
             print("skip - install squashfs-tools for the signed source selection round trip")

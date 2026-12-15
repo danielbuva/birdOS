@@ -60,8 +60,11 @@ The example has four routes but only two packs (Gambatte and MPV).
 Reconfigure by saving another plan. Removing just GB or Music must
 remove that route even if GBC or Movies keeps the binary. An empty list
 means no split providers. The build verifies the copied pack hashes and
-headers before publishing a new directory. Generate the release-specific
-runner from those same bytes. Never edit an active runtime in place.
+headers before publishing a new directory. For a split core it also
+requires exactly the canonical executable and matching metadata. It
+reads both back against the inventory, refusing extra files such as a
+basename-only `core_info.cache`. Generate the release-specific runner
+from those same bytes. Never edit an active runtime in place.
 
 For a signed layout-A lab transition pass the same `--selection PATH` to
 `delivery.py pack` and `receive` and to `offline.py verify`, `plan` and
@@ -166,7 +169,8 @@ The split builder verifies the input, gathers the requested packs from
 it, and compares each selected provider leaf to the original. The new
 SYSTEM replaces 35 core binaries, their 35 information files and the MPV
 executable with fixed links into /run/bird/packs. The existing core
-overlay and full ROCKNIX wrapper resolve the same paths. Shared defaults
+overlay and full ROCKNIX wrapper use those paths **only in the absence
+of a shadowing upper**. Shared defaults
 remain installed. The provider password default is disabled. The builder
 checks every changed inventory entry and compares a full extraction
 after compression. Two builds produced the same 372,379,648-byte SYSTEM
@@ -180,6 +184,17 @@ and ID, then reuses that mount until reboot. A missing provider returns
 a failed request without starting the emulator. A separate user-facing
 missing-provider message remains open. Never retire a mounted release
 before reboot into the new one.
+
+**Effective provider is a separate gate.** The immutable links in
+`/usr/lib/libretro` are not the final lookup. birdArch, Bash and the
+ROCKNIX fallback use `/tmp/cores`, where a retained `/storage/cores`
+upper may replace the binary, its metadata or just the core-info cache.
+Never erase or rewrite a user override to make a managed selection win.
+Require the managed executable and metadata in the actual foreground
+process, including re-entry and resume. A pack release name or a common
+basename is not a save-compatibility grant. Keep legacy or different
+provider data separate until an explicit compatibility decision. The
+assembly check alone cannot prove this runtime property.
 
 Two unpersonalized 8 GiB images passed readback. In an offline directory
 fixture, a signed update switched from the complete lab2 SYSTEM to

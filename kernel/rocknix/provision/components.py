@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 
@@ -78,6 +79,31 @@ def render(release, options, hashes):
     return template.replace("@RELEASE@", release).replace("# @ROUTES@", routes(options, hashes))
 
 
+def read_core_pack(target, name):
+    """Check the copied SquashFS itself: -cat can follow an alias to another leaf."""
+    stem = name.removeprefix("core-").replace("-", "_")
+    pair = {f"usr/lib/libretro/{stem}_libretro.{ext}" for ext in ("so", "info")}
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)/"readback"
+        subprocess.run(["unsquashfs", "-quiet", "-no-progress", "-no-xattrs", "-strict-errors",
+                        "-processors", "1", "-d", root, target], check=True)
+        # A retained core_info.cache can supersede .info by basename. It must
+        # not appear in the managed view, even if omitted from pack.tsv.
+        folders = {"usr", "usr/lib", "usr/lib/libretro"}
+        if {p.relative_to(root).as_posix() for p in root.rglob("*")} != folders | pair | {"pack.tsv"}:
+            raise ValueError(f"unexpected core contents in {name}")
+        checked = {}
+        for path in pair | {"pack.tsv"}:
+            leaf = root/path
+            info = leaf.lstat()
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not info.st_size:
+                raise ValueError(f"expected distinct nonempty core files: {path}")
+            if path in pair:
+                with leaf.open("rb") as src:
+                    checked[path] = (str(info.st_size), hashlib.file_digest(src, "sha256").hexdigest())
+        return (root/"pack.tsv").read_text().splitlines(), checked
+
+
 def assemble(source, output, release, options, *, with_hashes=False):
     """Build a new immutable selection from a trusted local builder manifest."""
     manifest = json.loads((source/"packs-manifest.json").read_bytes())
@@ -111,8 +137,12 @@ def assemble(source, output, release, options, *, with_hashes=False):
             hashes[name] = h.hexdigest()
             if hashes[name] != entry["sha256"]:
                 raise ValueError(f"damaged pack {name}")
-            rows = subprocess.check_output(["unsquashfs", "-cat", target, "pack.tsv"],
-                                           text=True).splitlines()
+            checked = None
+            if name.startswith("core-"):
+                rows, checked = read_core_pack(target, name)
+            else:
+                rows = subprocess.check_output(["unsquashfs", "-cat", target, "pack.tsv"],
+                                               text=True).splitlines()
             if (rows[:3] != ["birdpack\t1", "id\t"+name, "release\t"+release]
                     or len(rows) != 3 + entry["files"]):
                 raise ValueError("incompatible pack header")
@@ -126,6 +156,9 @@ def assemble(source, output, release, options, *, with_hashes=False):
                 seen.add(path)
                 if owners.setdefault(path, (size, digest)) != (size, digest):
                     raise ValueError(f"conflicting providers for {path}")
+            if checked is not None and (seen != checked.keys() or
+                                        any(owners[path] != value for path, value in checked.items())):
+                raise ValueError(f"core readback mismatch in {name}")
         plan = dict(schema=1, release=release, options=selected, packs=packs)
         (tree/"components.json").write_text(json.dumps(plan, sort_keys=True)+"\n")
         tree.rename(output)
