@@ -40,8 +40,10 @@ requires a new screen even when only the implementation details changed.
 
 ## Before connecting
 
-Read the local device-lab README and [active roadmap](../../ROADMAP.md). Reserve B/B with other sessions.
-Only this enrolled board and card are supported. Check the saved 70% limit,
+Read the local device-lab README and [active roadmap](../../ROADMAP.md).
+The hardware search below is enrolled only on B/B. Reserve that pairing
+before using it. Offline analysis also accepts supervised C/C traces.
+Check the saved 70% limit,
 USB power, lid, idle, verified cache and release. Use the lab's late suspend
 guard procedure after reboot series on this OS. Never substitute a lab for
 a different pairing. The tuner does not reboot, flash, write a release,
@@ -60,6 +62,28 @@ The profile uses bird-bench validation. It ranks the relevant measured
 intervals to order the search. Firmware and SD reads share the pre-Linux
 interval. The launcher interval includes input. Don't sum overlapping
 intervals or treat these numbers as isolated CPU profiles.
+
+### Charge and workload observations
+
+After verifying the enrolled pair and the [lab conditions](../../DEV_WORKFLOW.md#screen-off-charging),
+capture one workload at a time. Keep the private boot identifier off Git.
+The optional collector only reads live values. An example for a ten-minute
+observation on C/C follows. The local wrapper prints identification first.
+
+```sh
+python3 -B kernel/work/device-lab/lab.py C run "set -- 41; $(cat tools/a53/power.sh)" >"$out/power.raw"
+sed '1d' "$out/power.raw" >"$out/power.tsv"
+python3 -B tools/a53/tune.py power --trace "$out/power.tsv"
+```
+
+The analyzer rejects mixed boots and out-of-order samples. It splits at
+gaps over 30 seconds and changes in power source, limits, health, panel
+blanking or CPU mask. Record the useful work and thermal conditions
+separately. The 15-second observer adds wakeups. Match its cadence in
+both arms. An unchanged percentage over a short span is inconclusive.
+Inspect repeated gauge steps and settled voltage under the same load.
+The AXP717 current offset is unknown. A positive raw reading or a
+charging label cannot establish net gain. No watts or joules are inferred.
 
 ## Hardware search
 

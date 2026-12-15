@@ -121,6 +121,38 @@ class Journey(unittest.TestCase):
                 journey.join(self.boots, rows)
 
 
+    def test_power_cap_is_distinct_from_current_and_status(self):
+        def sample(t, percent, mode="Charging", limit=100000, blank=4, cpus="0", health="Good"):
+            fields = [t, percent, mode, 3716000, 454000, 1, 5210000, limit, "Good", health,
+                      1024000, blank, cpus, 480000, 42587, "12345678-abcd-4321-abcd-123456789abc"]
+            return "\t".join(map(str, fields))
+
+        def report(*samples):
+            return journey.power_report("\n".join(("\t".join(journey.POWER_FIELDS), *samples)))
+
+        rows = [sample(10, 46), sample(25, 45), sample(40, 45, limit=500000),
+                sample(55, 46, limit=500000), sample(70, 46, limit=500000, blank=0, cpus="0-3"),
+                sample(85, 46, "Not charging", limit=500000, blank=0, cpus="0-3"),
+                sample(130, 45, limit=500000, blank=0, cpus="0-3"),
+                sample(145, 44, limit=500000, blank=0, cpus="0-3", health="Unknown")]
+        result = report(*rows)
+        a, b, c, d, e = result["spans"]
+        self.assertEqual([x["n"] for x in result["spans"]], [2, 2, 2, 1, 1])
+        self.assertEqual(a["raw_bat_ua"]["median"], 454000)
+        self.assertTrue(a["charging_while_falling"])
+        self.assertEqual((a["down"], b["up"], c["percentage_points"]), (1, 1, 0))
+        self.assertEqual(c["modes"], ["Charging", "Not charging"])
+        self.assertFalse(d["charging_while_falling"])
+        self.assertEqual(e["usb_health"], "Unknown")
+        for bad in (rows[0], sample(5, 45), sample(float("nan"), 45), sample(25, 101),
+                    rows[1].replace("789abc", "789abd"), rows[1] + "\textra", rows[1][:-1],
+                    sample(25, 45, limit=550001), sample(25, 45, cpus="0-4")):
+            with self.assertRaises(ValueError):
+                report(rows[0], bad)
+        sampler = ROOT / "tools/a53/power.sh"
+        subprocess.run(["sh", "-n", sampler], check=True)
+        self.assertIn("\\t".join(journey.POWER_FIELDS), sampler.read_text())
+
     def test_reader_output_before_latency(self):
         row = dict(khz="480000", maxrss=32, minflt=7, majflt=0,
                    pixels="394bb24cae063e6bdc7f66fb62f97b9ad548021935a0aee50742afe4cfba790f")

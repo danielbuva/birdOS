@@ -465,3 +465,65 @@ def settings_report(trace):
                 stats[key] = dict(median=median(values), low=min(values), high=max(values))
             result[variant][phase] = stats
     return result
+
+
+POWER_FIELDS = ("uptime_s capacity status bat_uv bat_ua usb_online usb_uv usb_limit_ua "
+                "battery_health usb_health charge_max_ua blank cpus freq_khz temp_mc boot").split()
+
+
+def power_report(trace):
+    """Keep gauge movement separate from charge mode and the uncalibrated ADC."""
+    lines = trace.splitlines()
+    if not lines or lines[0].split("\t") != POWER_FIELDS or len(lines) < 3:
+        raise ValueError("expected power.sh header and at least two samples")
+    groups = []
+    previous = None
+    for line in lines[1:]:
+        values = line.split("\t")
+        if len(values) != len(POWER_FIELDS):
+            raise ValueError("malformed power sample")
+        row = dict(zip(POWER_FIELDS, values))
+        row["uptime_s"] = float(row["uptime_s"])
+        for key in ("capacity", "bat_uv", "bat_ua", "usb_online", "usb_uv", "usb_limit_ua",
+                    "charge_max_ua", "blank", "freq_khz", "temp_mc"):
+            row[key] = int(row[key])
+        if (not math.isfinite(row["uptime_s"]) or row["uptime_s"] < 0
+                or not 0 <= row["capacity"] <= 100 or row["usb_online"] not in (0, 1)
+                or not 0 < row["bat_uv"] <= 5000000 or row["usb_uv"] < 0
+                or not 100000 <= row["usb_limit_ua"] <= 3250000 or row["usb_limit_ua"] % 50000
+                or row["charge_max_ua"] <= 0 or not 0 <= row["blank"] <= 4
+                or row["cpus"] not in ("0", "0-1", "0-2", "0-3", "0,2", "0,3", "0,2-3", "0-1,3")
+                or row["freq_khz"] <= 0
+                or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", row["boot"])
+                or row["status"] not in ("Charging", "Discharging", "Not charging", "Full", "Unknown")
+                or not row["battery_health"] or not row["usb_health"]):
+            raise ValueError("invalid power sample")
+        if previous and (row["boot"] != previous["boot"] or row["uptime_s"] <= previous["uptime_s"]):
+            raise ValueError("changed boot or unordered power sample")
+        # A workload may use dynamic CPU clocks. Record their range without
+        # splicing across a suspend, attachment, supply or health transition.
+        conditions = {k: row[k] for k in ("usb_online", "usb_limit_ua", "charge_max_ua",
+                                           "battery_health", "usb_health", "blank", "cpus")}
+        if (not previous or conditions != groups[-1][0]
+                or row["uptime_s"] - previous["uptime_s"] > 30):
+            groups.append((conditions, []))
+        groups[-1][1].append(row)
+        previous = row
+
+    spans = []
+    for conditions, rows in groups:
+        first, last = rows[0], rows[-1]
+        change = last["capacity"] - first["capacity"]
+        modes = sorted({r["status"] for r in rows})
+        steps = [b["capacity"] - a["capacity"] for a, b in zip(rows, rows[1:])]
+        span = dict(conditions, n=len(rows), start_s=first["uptime_s"], end_s=last["uptime_s"],
+                    capacity=[first["capacity"], last["capacity"]], percentage_points=change,
+                    up=sum(max(step, 0) for step in steps), down=sum(max(-step, 0) for step in steps),
+                    modes=modes, charging_while_falling=modes == ["Charging"] and change < 0)
+        for key in ("bat_uv", "usb_uv", "freq_khz", "temp_mc", "bat_ua"):
+            values = [r[key] for r in rows]
+            name = "raw_bat_ua" if key == "bat_ua" else key
+            span[name] = dict(first=values[0], last=values[-1], low=min(values),
+                              median=median(values), high=max(values))
+        spans.append(span)
+    return dict(samples=len(lines) - 1, spans=spans)

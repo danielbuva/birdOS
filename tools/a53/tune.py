@@ -632,10 +632,10 @@ def compile_case(tmp, kind, spec, options):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     workloads = ["decode", "copy", "hash", "restore", "render", "pipeline"]
-    parser.add_argument("workload", choices=[*workloads, "all", "profile", "probes", "journey", "pacing", "runtime", "core", "reader", "pad", "settings"])
+    parser.add_argument("workload", choices=[*workloads, "all", "profile", "probes", "journey", "pacing", "runtime", "core", "reader", "pad", "settings", "power"])
     parser.add_argument("--profile-dir", type=Path, help="offline --profile-inline output for probes")
     parser.add_argument("--boots", type=Path, help="matched clocked bird-bench JSONL for ranking")
-    parser.add_argument("--trace", type=Path, help="one pacing, core, reader, pad, settings or runtime inventory trace")
+    parser.add_argument("--trace", type=Path, help="one pacing, core, reader, pad, settings, power or runtime inventory trace")
     parser.add_argument("--launches", type=Path, help="direct KMS launch traces for journey")
     parser.add_argument("--after", type=Path, help="matched comparison JSONL for profile")
     parser.add_argument("--lab", type=Path, help="verified recovery and placement parent")
@@ -647,7 +647,7 @@ def main():
     args = parser.parse_args()
     if (args.workload == "probes") != bool(args.profile_dir):
         parser.error("probes and --profile-dir must be used together")
-    if args.workload in ("core", "reader", "pad", "settings"):
+    if args.workload in ("core", "reader", "pad", "settings", "power"):
         if not args.trace or args.launches or args.after or args.lab or args.boots:
             parser.error(f"{args.workload} requires only --trace")
         import journey
@@ -669,7 +669,7 @@ def main():
                          indent=2))
         return
     if args.trace:
-        parser.error("--trace requires pacing, core, reader, pad, settings or runtime")
+        parser.error("--trace requires pacing, core, reader, pad, settings, power or runtime")
     if args.workload == "journey":
         if not args.boots or not args.launches or args.after or args.lab:
             parser.error("journey requires --boots and --launches only")
