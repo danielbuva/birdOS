@@ -309,6 +309,11 @@ decompresses and mounts a disposable copy of this ext4 image. Never replace
 a configured volume. The first guest separately exercises the empty-profile
 case. The compatibility fields in os-release and the /roms and /system links
 allow the existing ports to identify their paths. NAME and ID identify birdOS.
+All profiles and the private layout rehearsal use the same
+[fresh STORAGE v1 pin](../../docs/STORAGE.md) as the compatibility build.
+After changing the seed recipe, reconstruct it from scratch on both hosts.
+The former arm64 source-only digest `95763881` predates the explicit ext4
+feature set and signed directory hashes. It carries no upgrade authority.
 
 For a broader guest comparison on the same volume, **after** the basic
 image and clients, run the following steps.

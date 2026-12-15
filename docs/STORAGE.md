@@ -38,7 +38,15 @@ fixed child build epoch and ordinary zero writes reproduced the existing
 explains the older source image's 32 fewer blocks and one fewer inode.
 Requesting both features explicitly also reproduced the pin with upstream
 1.47.0 under Noble's configuration. The second test build exercises those
-reduced defaults. No installed filesystem is changed.
+reduced defaults.
+
+The arm64 Noble builder still produced `0bdfc442`. Only ten bytes differed
+from the pin, the [directory hash flags](https://www.kernel.org/doc/html/latest/filesystems/ext4/super.html)
+and checksums of the primary and backup superblocks. On a fresh empty
+image, set signed hashing and [close with backups](https://man7.org/linux/man-pages/man8/debugfs.8.html)
+before creating the files. The actual Noble 1.47.0 and Mac 1.47.4
+builders now agree on `6d3953bc`, including readback and allocation tests.
+Never apply this step to an existing filesystem.
 
 | 256 MiB image | Allocated including metadata | Inodes |
 | --- | ---: | ---: |

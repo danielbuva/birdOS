@@ -112,7 +112,10 @@ def build(output, tree=TREE):
                         "-N", "16384", "-m", "0", "-L", "STORAGE", "-U", UUID,
                         "-E", f"hash_seed={UUID},root_owner=0:0,lazy_itable_init=0,lazy_journal_init=0",
                         str(image), str(SIZE // 4096)], env=env, check=True)
-        commands = []
+        # mkfs inherits the host's char signedness. Pin signed directory
+        # hashes on this new image before adding anything. Write the backup
+        # at the same point as mkfs, then populate only the primary as usual.
+        commands = ["set_super_value flags 1", "close -a", "open -w seed"]
         for name in sorted(dirs):
             commands.append(f"mkdir /{name}")
             if name in (".ssh", ".local", ".cache"):

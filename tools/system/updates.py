@@ -19,7 +19,7 @@ FULL = "v6.23-fullsource"
 SPLIT = "v6.23-source"
 NATIVE = "v6.23-native"
 KERNEL = "ab74674eeeb675966341fbfa7c33b66a0e378ea4db1aef24853bc433904fbd2e"
-SEED = "95763881326f21b34cec3d6f500049f6c10ab10fec7113272dd9d92c0b69aa6b"
+SEED = "6d3953bc2eecb859a550129cd797e7b8ba9144f949375742631ffe8d1a093d6e"
 
 
 def laboratory(source, target):

@@ -538,6 +538,8 @@ import sys
 sys.path.insert(0, str(root))
 updates = runpy.run_path(str(root / "updates.py"))
 assert updates["KERNEL"] not in {row[0] for row in updates["offline"].PAIRINGS}
+builder = updates["INTEGRATION"] / "build-stock-root-compat.sh"
+assert "STORAGE_SHA=" + updates["SEED"] in builder.read_text().splitlines()
 fixture = runpy.run_path(str(root / "card.py"))
 import tempfile
 from unittest.mock import patch
