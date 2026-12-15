@@ -44,6 +44,44 @@ class Journey(unittest.TestCase):
         self.assertIn("first observed, pending, settings=direct, n=1", out.getvalue())
         self.assertIn("selection to buffers", out.getvalue())
 
+    def test_journey_comparison_checks_design_and_scope(self):
+        rows = [self.launch]
+        for i, name in enumerate("abba", start=1):
+            events = {k: v + i * 10000 for k, v in self.launch["events"].items()}
+            stages = [(k, str(float(v) + i * 10)) for k, v in self.launch["stages"]]
+            if name == "b":
+                events["buffers"] += i * 10
+            totals = dict(Pss=100 if name == "a" else 90, Anonymous=50)
+            rows.append(dict(self.launch, mode=name, settings=["direct"], index=i,
+                             events=events, stages=stages, session_token=f"abcde123-{i+1}-2",
+                             mem=dict(totals=totals, processes={"9": dict(totals)})))
+        design = dict(boot_id="abcde123-boot", start=1,
+                      control="a", blocks=[["a", "b"], ["b", "a"]])
+
+        def report(capture, **kwargs):
+            return journey.matched_report(SimpleNamespace(validate_boot_samples=lambda x: None),
+                                          self.boots, capture, dict(design, **kwargs))
+
+        data = report(rows)
+        self.assertEqual(data["n_per_mode"], 2)
+        trial = data["modes"]["b"]
+        self.assertEqual(trial["paired"]["selection to buffers"],
+                         dict(median=25, low=20, high=30))
+        self.assertEqual(trial["paired"]["Pss KiB"]["median"], -10)
+        self.assertEqual(trial["pushed"], 200)
+        for change in [dict(start=0), dict(control="x"), dict(boot_id="other"),
+                       dict(blocks=[["a", "b"], ["a", "b"]]),
+                       dict(blocks=[["b", "a"], ["a", "b"]]),
+                       dict(blocks=[["a", "b"], ["b", "b"]])]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                report(rows, **change)
+        for change in [dict(restored=False), dict(mem={}), dict(mode="c"),
+                       dict(settings=["computed"]), dict(mem=dict(totals={}, processes={}))]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                report(rows[:-1] + [dict(rows[-1], **change)])
+        with self.assertRaises(ValueError):
+            report([dict(rows[0], saved=False)] + rows[1:])
+
     def test_observe_only_new_log_and_require_audio(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "exec.log"

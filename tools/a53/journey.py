@@ -186,6 +186,75 @@ def report(bench, boots, launches):
             print(f"{key:29} {worst[key]:10.2f}")
 
 
+def matched_report(bench, boots, launches, design):
+    """Check a planned block comparison within one boot, including its lead-in."""
+    bench.validate_boot_samples(boots)
+    join(boots, launches)  # Reject overlaps, gaps and failed sessions before slicing.
+    start, boot = design["start"], design["boot_id"]
+    blocks, control = design["blocks"], design["control"]
+    if (type(start) is not int or start < 1 or not isinstance(blocks, list) or not blocks
+            or not isinstance(control, str) or not isinstance(blocks[0], list)):
+        raise ValueError("expected repeat launches and a control")
+    modes = blocks[0]
+    if (len(modes) < 2 or control not in modes or
+            any(not isinstance(m, str) or not re.fullmatch(r"[\w.-]+", m) for m in modes) or
+            len(set(modes)) != len(modes)):
+        raise ValueError("invalid launch modes")
+    for block in blocks:
+        if (not isinstance(block, list) or len(block) != len(modes) or
+                any(m not in block for m in modes)):
+            raise ValueError("each block must contain every mode exactly once")
+    for column in zip(*blocks):
+        if len({column.count(m) for m in modes}) != 1:
+            raise ValueError("unbalanced launch positions")
+    rows = [r for r in launches if r["boot_id"] == boot][start:start+len(blocks)*len(modes)]
+    if [r.get("mode") for r in rows] != [m for b in blocks for m in b]:
+        raise ValueError("recorded launches do not match the planned order")
+    metrics = next(b["metrics"] for b in boots if b["boot_id"] == boot)
+    series = {m: [] for m in modes}
+    settings = {}
+    frames = {m: [0, 0] for m in modes}
+    memory = any("totals" in r.get("mem", {}) for r in rows)
+    for row in rows:
+        mode = row["mode"]
+        spans = intervals(metrics, row)
+        provider = row.get("settings") or []
+        if (spans["outstanding at selection"] or not provider or
+                provider[0] != settings.setdefault(mode, provider[0])):
+            raise ValueError("pending or mixed settings in a repeat comparison")
+        sample = {k: spans[k] for k in (
+            "selection to buffers", "exit to menu", "selection to provider", "service setup",
+            "provider to core log", "core to KMS log", "KMS to audio log", "audio to buffers",
+            "exit to provider return", "cleanup", "cleanup to menu")}
+        if memory:
+            mem = row.get("mem", {})
+            for field in ("Pss", "Anonymous"):
+                total = mem.get("totals", {}).get(field)
+                members = mem.get("processes") or {}
+                if (type(total) is not int or total < 0 or not members or
+                        total != sum(int(p[field]) for p in members.values())):
+                    raise ValueError("incomplete scope memory evidence")
+                sample[field + " KiB"] = total
+        series[mode].append(sample)
+        for i, value in enumerate(row["frames"][0]):
+            frames[mode][i] += int(value)
+
+    def summary(values):
+        return dict(median=median(values), low=min(values), high=max(values))
+
+    result = {}
+    for mode, samples in series.items():
+        measured, paired = {}, {}
+        for key in samples[0]:
+            measured[key] = summary([s[key] for s in samples])
+            if mode != control:
+                paired[key] = summary([s[key] - ref[key] for s, ref in zip(samples, series[control])])
+        result[mode] = dict(settings=settings[mode], pushed=frames[mode][0],
+                            dropped=frames[mode][1], measured=measured, paired=paired)
+    return dict(boot_id=boot, start=start, n_per_mode=len(blocks), control=control,
+                units="ms unless marked, paired is mode minus same-block control", modes=result)
+
+
 def pacing(trace, launch):
     """Direct KMS lab trace. Pair with one already checked launch by time."""
     from bisect import bisect_left

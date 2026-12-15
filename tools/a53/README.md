@@ -302,6 +302,28 @@ response. Keep the actual navigation delay in counter totals. The spans
 include storage, scheduling and logging delays and cannot establish CPU
 utilization or critical dependencies by themselves.
 
+Several frontend binaries can use the same settings path. To compare
+them, record a short `mode` label on each launch and pass the complete
+capture with `journey --boots FILE --launches FILE --trace DESIGN.json`.
+Keep the warm-up in the capture. A design for two repeats per mode is
+
+```json
+{"boot_id":"<same boot UUID>","start":1,"control":"base",
+ "blocks":[["base","trial"],["trial","base"]]}
+```
+
+`start` is the first zero-based repeat index. Every block contains each
+mode once, balanced by position over the run. The check covers the
+whole session chronology, including the lead-in. Selected rows must
+match the planned order, be ready at selection and keep one settings
+path per mode. For optional memory comparisons record `mem.processes`
+keyed by PID and `mem.totals`, with `Pss` and `Anonymous` in KiB from
+smaps_rollup. Read every scope member at a fixed delay. The check
+recomputes sums. Independently verify membership, binary hashes,
+governors, display state, storage and content. The paired field reports
+the distribution of differences from each block's control. Compare it
+with raw ranges, frame totals and repeat boots. No automatic selection.
+
 Journey ranks the **slowest selection** within each group using one
 disjoint path. Split at the later of selection and application/storage
 readiness. A pending gate can cover nearly the entire wait to start the

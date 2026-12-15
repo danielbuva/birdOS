@@ -635,7 +635,7 @@ def main():
     parser.add_argument("workload", choices=[*workloads, "all", "profile", "probes", "journey", "pacing", "runtime", "core", "reader", "pad", "settings", "power"])
     parser.add_argument("--profile-dir", type=Path, help="offline --profile-inline output for probes")
     parser.add_argument("--boots", type=Path, help="matched clocked bird-bench JSONL for ranking")
-    parser.add_argument("--trace", type=Path, help="one pacing, core, reader, pad, settings, power or runtime inventory trace")
+    parser.add_argument("--trace", type=Path, help="one journey design or pacing, core, reader, pad, settings, power or runtime trace")
     parser.add_argument("--launches", type=Path, help="direct KMS launch traces for journey")
     parser.add_argument("--after", type=Path, help="matched comparison JSONL for profile")
     parser.add_argument("--lab", type=Path, help="verified recovery and placement parent")
@@ -668,16 +668,21 @@ def main():
         print(json.dumps(journey.pacing(args.trace.read_text(), json.loads(args.launches.read_text())),
                          indent=2))
         return
-    if args.trace:
-        parser.error("--trace requires pacing, core, reader, pad, settings, power or runtime")
     if args.workload == "journey":
         if not args.boots or not args.launches or args.after or args.lab:
-            parser.error("journey requires --boots and --launches only")
+            parser.error("journey requires --boots and --launches, with optional --trace block design")
         import journey
         sys.path.insert(0, str(ROOT))
         bench = import_module("bird-bench")
-        journey.report(bench, bench.read_samples(args.boots), bench.read_samples(args.launches))
+        boots, launches = bench.read_samples(args.boots), bench.read_samples(args.launches)
+        if args.trace:
+            print(json.dumps(journey.matched_report(
+                bench, boots, launches, json.loads(args.trace.read_text())), indent=2))
+        else:
+            journey.report(bench, boots, launches)
         return
+    if args.trace:
+        parser.error("--trace requires journey, pacing, core, reader, pad, settings, power or runtime")
     if args.launches:
         parser.error("--launches requires journey")
     if args.workload == "profile":
