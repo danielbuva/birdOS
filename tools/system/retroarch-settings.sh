@@ -39,6 +39,13 @@ set_setting() { bird_edit_settings set "$@"; }
 del_setting() { bird_edit_settings delete "$@"; }
 sort_settings() { bird_edit_settings sort; }
 
+# Both ABIs in this root understand --bird-session. Only the direct
+# provider needs to compare the reader after user profiles are sourced.
+if [[ ${BIRD_EMULATOR:-} == retroarch && ${DISPLAY_PATH:-} == kms &&
+      $0 == /flash/bird/run-content.sh ]]; then
+    BIRD_ARCH_READER=$(declare -f get_setting)
+fi
+
 # Insert after the profile's get_setting definition and before user profiles.
 # Give each one-shot generator one consistent snapshot.
 # Keep the full upstream lookup for title overrides and nonstandard files.

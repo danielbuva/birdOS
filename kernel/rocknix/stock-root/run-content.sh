@@ -59,6 +59,7 @@ retroarch_save_profile() {
 	if [ ! -d "$RAD_SAVE" ] || [ ! -d "$RAD_STATE" ]; then
 		mkdir -p "$RAD_SAVE" "$RAD_STATE" || return 1
 	fi
+	[ "${1:-}" != paths ] || return 0
 	# Reuse the existing per-launch copy. Exclude conflicting provider
 	# keys even on a cache hit from an earlier version.
 	{
@@ -71,6 +72,15 @@ retroarch_save_profile() {
 		printf '%s\n' 'savefiles_in_content_dir = "false"' 'savestates_in_content_dir = "false"' &&
 			printf 'savefile_directory = "%s"\nsavestate_directory = "%s"\n' "$RAD_SAVE" "$RAD_STATE"
 	} >"$RAD_APPEND" || return 1
+}
+
+# The private source recipes copy this decision into the compatibility
+# wrapper and filter selector. Both providers must load the same ELF class.
+retroarch_binary() {
+	case "$1" in
+		*pcsx_rearmed32*|*gpsp*|*desmume*) RAD_BINARY=retroarch32 ;;
+		*) RAD_BINARY=retroarch ;;
+	esac
 }
 
 # Run one RetroArch game without ROCKNIX's runemu.sh. That wrapper spends about
@@ -165,10 +175,7 @@ retroarch_direct() {
 	[ "${RAD_OPTIONS[*]:-}" != '--set-shader /tmp/shaders/' ] || RAD_OPTIONS=()
 	RAD_GOVERNOR=$(<"$RAD_KEY.governor")
 
-	RAD_BINARY=retroarch
-	case "$RAD_CORE" in
-		*pcsx_rearmed32*|*gpsp*|*desmume*) RAD_BINARY=retroarch32 ;;
-	esac
+	retroarch_binary "$RAD_CORE"
 	# The exit chord terminates the whole scope. Outlive RetroArch's own save and
 	# exit so its status is reported and the governor is restored.
 	trap : TERM
@@ -724,7 +731,7 @@ ensure_content_services() {
 select_display_path() {
 	# The immutable request determines both display ownership and the later
 	# provider command. Resolve it once, even when joining a live compositor.
-	BIRD_PLATFORM= BIRD_EMULATOR= BIRD_CORE=
+	BIRD_PLATFORM= BIRD_EMULATOR= BIRD_CORE= BIRD_ARCH_READER= BIRD_ARCH_READY=
 	case "$SESSION_MODE:${KIND:-}" in
 		content:1|content:2|content:4|content:5)
 			read -r BIRD_PLATFORM BIRD_EMULATOR BIRD_CORE < <(rocknix_tuple) ||
@@ -791,12 +798,23 @@ prepare_retroarch_osd() {
 	# One read for four distinct keys. A repair only touches that key, so
 	# the snapshot remains valid for the rest of this launch.
 	local RA_CURRENT
+	BIRD_ARCH_READY=
 	if [ ! -f "$RETROARCH_CONFIG" ] || ! RA_CURRENT=$(<"$RETROARCH_CONFIG"); then
 		printf '%s\n' 'Bird RetroArch config unavailable'
 		rm -f "$OSD_TARGET" 2>/dev/null || :
 		return 0
 	fi
 	RA_CURRENT=$'\n'$RA_CURRENT$'\n'
+	# The stock root never advertises this source-frontend contract.
+	# Keep explicit player binds, save-on-exit and layered configs on
+	# the original path. Reuse the KMS snapshot for this decision.
+	if [[ -n ${BIRD_ARCH_READER:-} && ${J_CONF:-} == /storage/.config/system/configs/system.cfg &&
+		$BIRD_ARCH_READER == "$(declare -f get_setting)" &&
+		$RA_CURRENT == *$'\nconfig_save_on_exit = "false"\n'* &&
+		$RA_CURRENT != *'#include'* && $RA_CURRENT != *'#reference'* &&
+		! ${RA_CURRENT/$'\nconfig_save_on_exit = "false"\n'/$'\n'} =~ $'\n'[[:blank:]]*(config_save_on_exit|input_player[0-9]) ]]; then
+		BIRD_ARCH_READY=1
+	fi
 	# ROCKNIX's 640x480 request has no matching KMS mode on this 720x480 panel,
 	# so RetroArch aborts; zero selects the panel's preferred mode.
 	set_retroarch_key video_fullscreen_x 0 &&
@@ -2334,7 +2352,17 @@ run_selected() {
 		1|2|4|5)
 			[ -n "$BIRD_EMULATOR" ] || return 1
 			[ "$BIRD_CORE" != fmsx ] || prepare_fmsx_bios || return 1
-			if [ "$BIRD_EMULATOR" = retroarch ]; then
+			if [[ $BIRD_EMULATOR == retroarch && ${BIRD_ARCH_READY:-} == 1 &&
+				$CONTENT != *.sh && ! -e /storage/roms/bezels &&
+				-f /storage/bird-data/Bird/state/save-profile &&
+				( $BIRD_CORE != gambatte || -f /storage/.config/retroarch/config/Gambatte/Gambatte.opt ) ]]; then
+				local RAD_CORE=$BIRD_CORE RAD_ROM=$CONTENT RAD_DATA=/storage/bird-data
+				local RAD_SAVE RAD_STATE RAD_TITLE RAD_BINARY
+				retroarch_save_profile paths || return 1
+				retroarch_binary "$RAD_CORE"
+				run_managed "/usr/bin/$RAD_BINARY" --bird-session "$BIRD_PLATFORM" \
+					"$RAD_CORE" "$CONTENT" "$RAD_SAVE" "$RAD_STATE"
+			elif [ "$BIRD_EMULATOR" = retroarch ]; then
 				run_managed /bin/bash "$RUN_CONTENT" --retroarch \
 					"$BIRD_PLATFORM" "$BIRD_CORE" "$CONTENT"
 			else

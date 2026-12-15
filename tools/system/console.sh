@@ -192,6 +192,10 @@ bash -n usr/bin/runemu.sh
 bash -n usr/bin/setsettings.sh
 bash -n etc/profile.d/001-functions
 install -m644 "$ra"/sources/H700/* usr/config/retroarch/
+# Seed the same first-use choice as set_gambatte during the existing
+# missing-defaults copy. An older card can still create it on first launch.
+mkdir -p usr/config/retroarch/config/Gambatte
+printf '%s\n' 'gambatte_gbc_color_correction = "disabled"' >usr/config/retroarch/config/Gambatte/Gambatte.opt
 install -m644 "$vendor"/emulators/libretro/{beetle-supafaust,flycast,parallel-n64}-lr/config/*.opt usr/config/retroarch/
 install -Dm644 /inputs/hiscore.dat usr/config/retroarch/savefiles/mame/hi/hiscore.dat
 mkdir -p usr/config/{gptokeyb,SDL-GameControllerDB}
@@ -244,6 +248,15 @@ PY
 mkdir -p usr/share/libretro
 cp -a --no-preserve=ownership "$ra/sounds" usr/share/libretro/
 cp -a --no-preserve=ownership /work/apps/root/usr/. usr/
+# Never advertise the profile shortcut with a pre-integration SDK volume.
+# Check before moving the frontend into an optional pack.
+check_session() {
+    LC_ALL=C grep -aFq -- '--bird-session' "$1" || {
+        echo "Rebuild $1 with the source session protocol" >&2
+        exit 1
+    }
+}
+check_session usr/bin/retroarch
 bash /recipe/assets.sh "$vendor"
 for core in /work/cores/core-*; do cp -a --no-preserve=ownership "$core/usr/." usr/; done
 test "$(find usr/lib/libretro -name '*_libretro.so' | wc -l)" = "$(awk '$4=="."{n++} END{print n}' /recipe/cores.lock)"
@@ -291,6 +304,7 @@ elif [[ $2 != console ]]; then
 fi
 if [[ $2 == console-multilib ]]; then
     cp -a --no-preserve=ownership /armhf/compat/root/. .
+    check_session usr/bin/retroarch32
     # Both frontends and runemu use /tmp/cores over the same lowerdir.
     # Keep PCSX's normal name for AArch64 and its existing 32-bit alias.
     for core in gpsp desmume pcsx_rearmed; do

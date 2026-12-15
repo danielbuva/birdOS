@@ -25,6 +25,24 @@ def ordered_settings(script):
     return script
 
 
+def binary_selector(runner):
+    body, = re.findall(r"^retroarch_binary\(\) \{\n.*?^\}", runner, re.M | re.S)
+    return body
+
+
+def filter_selector(script, runner):
+    # AArch64 PCSX and its armhf alias need opposite plugin trees.
+    start = script.index("declare -a IS_32BIT=(")
+    end = script.index("\n)", start) + 2
+    script = script[:start] + binary_selector(runner) + script[end:]
+    start = script.index("            local CHECK_BITNESS=")
+    end = script.index('                add_setting "none" "video_filter"', start)
+    return script[:start] + '''            local RAD_BINARY BITS=64
+            retroarch_binary "$CORE"
+            if [[ $RAD_BINARY == retroarch32 ]]; then BITS=32; fi
+''' + script[end:]
+
+
 def specialize(vendor, runner):
     if hashlib.sha256(vendor).hexdigest() != "9d654a46b310045788808700597e9c00d99ca5730ed0ca95e426e02c33fc30f5":
         raise ValueError("review upstream launch and cleanup policy")
@@ -35,6 +53,9 @@ def specialize(vendor, runner):
         a = script.index(start)
         b = script.index(end, a + len(start))
         script = script[:a] + replacement + script[b:]
+
+    replace("    ### Assume we're running 64bit Retroarch", "    ### Configure specific emulator requirements",
+            binary_selector(runner) + '\n    retroarch_binary "$CORE"\n    export RABIN=$RAD_BINARY\n\n')
 
     # The vendor writes a path for a separate guide reader. Do that here
     # without another shell, login profile or rm error on every miss.
@@ -107,7 +128,8 @@ if __name__ == "__main__":
     target, runner, settings = map(Path, sys.argv[1:])
     # Emit a complete argument per line for the wrapper. The direct path
     # still expects the original one-line cache format.
-    generator = ordered_settings(settings.read_text())
+    source = runner.read_text()
+    generator = filter_selector(ordered_settings(settings.read_text()), source)
     for flag, value, count in (("host", "", 4), ("connect", "${NETPLAY_HOST_IP}", 2),
                                ("set-shader", "/tmp/shaders/${SHADER}", 1)):
         original = f'echo -n " --{flag}' + (f' {value}' if value else '') + '"'
@@ -119,4 +141,4 @@ if __name__ == "__main__":
             emit = f'[[ -z $SHADER ]] || {emit}'
         generator = generator.replace(original, f"if [[ $BIRD_ARGV == 1 ]]; then {emit}; else {original}; fi")
     settings.write_text(generator)
-    target.write_text(specialize(target.read_bytes(), runner.read_text()))
+    target.write_text(specialize(target.read_bytes(), source))

@@ -88,6 +88,8 @@ frontend() (
     tar --strip-components=7 -xf /inputs/patches.tgz --wildcards \
         '*/projects/ROCKNIX/packages/emulators/libretro/retroarch/patches/*.patch' \
         '*/projects/ROCKNIX/packages/emulators/libretro/retroarch/retroarch-joypads/gamepads/H700 Gamepad.cfg'
+    tar -xOf /inputs/patches.tgz --wildcards \
+        '*/projects/ROCKNIX/packages/rocknix/sources/scripts/setsettings.sh' >setsettings.sh
     install -Dm644 'retroarch-joypads/gamepads/H700 Gamepad.cfg' "$dest/usr/share/libretro/autoconfig/H700 Gamepad.cfg"
     tar --strip-components=1 -xf /inputs/assets.tgz -C "$dest/usr/share" --wildcards '*/rgui/*'
     mkdir "$dest/usr/share/retroarch-assets"
@@ -96,7 +98,12 @@ frontend() (
     sed -i 's/g_drm_connector->modes\[i\].vrefresh);/drm_calc_refresh_rate(\&g_drm_connector->modes[i]));/' ../patches/0004-*.patch
     for patch in ../patches/*.patch; do git apply "$patch"; done
     git apply /recipe/h700-pad.patch
-    python3 -B /recipe/h700-pad.py "../retroarch-joypads/gamepads/H700 Gamepad.cfg" >tasks/bird_h700.h
+    git apply /recipe/bird-session.patch
+    cp /recipe/bird-session.h .
+    python3 -B /recipe/h700-pad.py "../retroarch-joypads/gamepads/H700 Gamepad.cfg" ../setsettings.sh >tasks/bird_h700.h
+    # Exercise the generated table against scoped settings on the builder.
+    /usr/bin/cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -I. /recipe/check-session.c -o ../check-session
+    ../check-session
     grep -q '"/var/run/drmMode"' gfx/common/drm_common.c
     ./configure --prefix=/usr --host="${prefix%-}" --disable-qt --disable-x11 \
         --enable-alsa --enable-udev --enable-zlib --disable-builtinzlib --enable-freetype --enable-sdl2 \

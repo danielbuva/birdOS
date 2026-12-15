@@ -1,0 +1,371 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* Compiled into the two birdOS frontends. Keep this in configuration.c so
+ * the normal libretro config/override/core option readers remain authoritative.
+ * The pinned JELOS/ROCKNIX setsettings.sh is the compatibility oracle. */
+#include <stdio.h>
+#include <dirent.h>
+#include <errno.h>
+#include <unistd.h>
+#include "bird_defaults.h"
+
+#define BIRD_RA_CONFIG "/storage/.config/retroarch/retroarch.cfg"
+#define BIRD_SYSTEM_CONFIG "/storage/.config/system/configs/system.cfg"
+
+static const char *const bird_keys[] = {
+   "system.autohotkeys", "system.loglevel", "cpugovernor",
+   "retroarch.menu_driver", "showFPS", "retroachievements",
+   "ai_service_enabled", "ai_target_lang", "ai_service_url",
+   "ratio", "rotation", "smooth", "integerscale", "integerscaleoverscale",
+   "shaderset", "videofilter", "rgascale", "bezel", "overlayset",
+   "rewind", "incrementalsavestates", "maxincrementalsaves", "autosave",
+   "netplay", "runahead", "secondinstance", "audiolatency", "analogue",
+   "renderer.colorization"
+};
+#define BIRD_KEY_COUNT (sizeof(bird_keys) / sizeof(bird_keys[0]))
+
+struct bird_session {
+   const char *platform, *core, *saves, *states;
+   char value[BIRD_KEY_COUNT][64];
+   bool hotkeys;
+};
+
+static struct bird_session bird_game;
+
+static bool bird_off(const char *value)
+{
+   return !strcmp(value, "0") || !strcmp(value, "false") || !strcmp(value, "none");
+}
+
+static const char *bird_value(const struct bird_session *game, const char *key)
+{
+   size_t i;
+   for (i = 0; i < BIRD_KEY_COUNT; i++)
+      if (!strcmp(key, bird_keys[i]))
+         return game->value[i];
+   return "";
+}
+
+/* Match bird_lookup. A duplicate never replaces the first value, even
+ * when that value was empty. Empty values fall through to the next scope. */
+static bool bird_read_settings(FILE *file, struct bird_session *game)
+{
+   unsigned char seen[BIRD_KEY_COUNT] = {0};
+   unsigned char best[BIRD_KEY_COUNT] = {0};
+   size_t prefix = strlen(game->platform), i, n;
+   char line[4096];
+   bool any = false;
+   while (fgets(line, sizeof(line), file))
+   {
+      const char *value, *tail;
+      n = strlen(line);
+      if (!n || (line[n-1] != '\n' && !feof(file)))
+         return false;
+      if (line[n-1] == '\n')
+         line[--n] = '\0';
+      if (!n || line[0] == '#')
+         continue;
+      n = strspn(line, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-");
+      if (!n || line[n] != '=')
+         return false;
+      any = true;
+      line[n] = '\0';
+      value = line + n + 1;
+      tail = strrchr(line, '.');
+      tail = tail ? tail + 1 : line;
+      if ((*value && (!strcmp(tail, "gpuperf") || !strcmp(tail, "cores") ||
+                      !strcmp(tail, "threads") || !strcmp(tail, "display_mode") ||
+                      !strcmp(tail, "forcepack") || !strcmp(line, "mangohud.enabled") ||
+                      strstr(line, ".mangohud.enabled"))) ||
+          (!strcmp(value, "1") && (!strcmp(line, "global.netplay") ||
+                                   !strcmp(line, "cloud.backup") ||
+                                   !strcmp(line, "controllers.bluetooth.enabled"))))
+         return false;
+      for (i = 0; i < BIRD_KEY_COUNT; i++)
+      {
+         unsigned rank;
+         const char *key = bird_keys[i];
+         /* The first two records are global get_setting calls. */
+         if (i >= 2 && n > prefix && line[prefix] == '.' &&
+             !strncmp(line, game->platform, prefix) && !strcmp(line + prefix + 1, key))
+            rank = 4;
+         else if (!strncmp(line, "system.", 7) && !strcmp(line + 7, key))
+            rank = 3;
+         else if (!strcmp(line, key))
+            rank = 2;
+         else if (!strncmp(line, "global.", 7) && !strcmp(line + 7, key))
+            rank = 1;
+         else
+            continue;
+         if (seen[i] & (1u << rank))
+            break;
+         seen[i] |= 1u << rank;
+         if (*value && best[i] < rank)
+         {
+            if (*value == '-' || strpbrk(value, " \t\r\v\f*?[\"\\") ||
+                strlen(value) >= sizeof(game->value[i]))
+               return false;
+            strcpy(game->value[i], value);
+            best[i] = rank;
+         }
+         break;
+      }
+   }
+   return any && feof(file) && !ferror(file);
+}
+
+/* The stock generator picks the DualSense, then js0, then the first
+ * joypad. Use the pinned mapping only for the unambiguous internal pad. */
+static bool bird_only_internal(FILE *devices)
+{
+   char line[1024];
+   bool internal = false, phys = false, found = false;
+   while (fgets(line, sizeof(line), devices))
+   {
+      if (!strchr(line, '\n'))
+         return false;
+      if (!strncmp(line, "N: ", 3))
+      {
+         if (strstr(line, "DualSense"))
+            return false;
+         internal = !strcmp(line, "N: Name=\"H700 Gamepad\"\n");
+         phys = false;
+      }
+      else if (!strncmp(line, "P: ", 3))
+         phys = !strcmp(line, "P: Phys=rocknix-singleadc-joypad/input0\n");
+      else if (!strncmp(line, "H: ", 3) && strstr(line, "js"))
+      {
+         if (found || !internal || !phys || !strstr(line, "js0 "))
+            return false;
+         found = true;
+      }
+   }
+   return found && feof(devices) && !ferror(devices);
+}
+
+static bool bird_hotkeys_ready(void)
+{
+   FILE *devices;
+   bool matched;
+   struct dirent *entry;
+   DIR *upper = opendir("/storage/joypads");
+   if (!upper)
+      return false;
+   errno = 0;
+   while ((entry = readdir(upper)))
+      if (strcmp(entry->d_name, ".") && strcmp(entry->d_name, ".."))
+         break;
+   matched = !entry && !errno;
+   closedir(upper);
+   if (!matched || !(devices = fopen("/proc/bus/input/devices", "r")))
+      return false;
+   matched = bird_only_internal(devices);
+   fclose(devices);
+   return matched;
+}
+
+static bool bird_supported(const struct bird_session *game)
+{
+   const char *core = game->core;
+   const char *ahead = bird_value(game, "runahead");
+   const char *ai = bird_value(game, "ai_service_enabled");
+   const char *filter = bird_value(game, "videofilter");
+   const char *shader = bird_value(game, "shaderset");
+   const char *bezel = bird_value(game, "bezel");
+   const char *overlay = bird_value(game, "overlayset");
+   /* Keep the provider for core option, remap, logging, networking,
+    * delayed governor and file-dependent policy. */
+   if (!strncmp(core, "freej2me", 8) || !strncmp(core, "easyrpg", 7) ||
+       !strcmp(core, "atari800") || !strcmp(core, "mame2003_plus") ||
+       !strcmp(core, "parallel_n64") || !strcmp(core, "kronos") ||
+       !strcmp(core, "beetle_supafaust") || !strcmp(core, "flycast") ||
+       !strcmp(core, "melondsds") || !strcmp(game->platform, "atomiswave") ||
+       !strcmp(game->platform, "scummvm"))
+      return false;
+   if (!strcmp(core, "gambatte") && *bird_value(game, "renderer.colorization"))
+      return false;
+   return !*bird_value(game, "cpugovernor") &&
+          strcmp(bird_value(game, "system.loglevel"), "verbose") &&
+          strcmp(bird_value(game, "retroachievements"), "1") &&
+          strcmp(bird_value(game, "netplay"), "1") &&
+          (bird_off(ai) || (!*ai && !*bird_value(game, "ai_service_url") &&
+                            !*bird_value(game, "ai_target_lang"))) &&
+          (!*filter || bird_off(filter)) && (!*shader || bird_off(shader)) &&
+          (!*bezel || !strcmp(bezel, "thebezelproject") ||
+           (bird_off(bezel) && bird_off(overlay))) &&
+          (!*ahead || (ahead[0] >= '0' && ahead[0] <= '9' && !ahead[1]));
+}
+
+/* Insert in the in-memory layer before RetroArch applies user overrides.
+ * The session must not mark the base file as needing a rewrite. */
+static bool bird_assign(config_file_t *conf, const char *key, const char *value)
+{
+   const struct config_entry_list *stored;
+   uint8_t flags = conf->flags;
+   conf->flags &= ~CONF_FILE_FLG_GUARANTEED_NO_DUPLICATES;
+   config_set_string(conf, key, value);
+   conf->flags = flags;
+   stored = config_get_entry(conf, key);
+   return stored && stored->value && !strcmp(stored->value, value);
+}
+
+/* The generated arrays preserve the pinned script's substring matches,
+ * including short platform names. Keep config priority and the first
+ * duplicate exactly as in the direct wrapper. */
+static bool bird_session_apply(config_file_t *conf)
+{
+   const struct bird_session *g = &bird_game;
+   const char *ratio, *filter, *ahead, *autosave;
+   bool auto_state, rewind, run_ahead, use_32;
+   char index[12];
+   unsigned i;
+   if (!g->platform)
+      return true;
+#define BIRD_PUT(key, v) do { if (!bird_assign(conf, key, v)) return false; } while (0)
+#define BIRD_VALUE(name) bird_value(g, name)
+   for (i = 0; i < sizeof(bird_paths) / sizeof(*bird_paths); i++)
+      BIRD_PUT(bird_paths[i][0], bird_paths[i][1]);
+   if (g->hotkeys)
+      for (i = 0; i < sizeof(bird_hotkeys) / sizeof(*bird_hotkeys); i++)
+         BIRD_PUT(bird_hotkeys[i][0], bird_hotkeys[i][1]);
+
+   BIRD_PUT("menu_driver", "rgui");
+   if (!strcmp(BIRD_VALUE("retroarch.menu_driver"), "rgui"))
+      BIRD_PUT("menu_linear_filter", "true");
+   BIRD_PUT("fps_show", BIRD_VALUE("showFPS"));
+   BIRD_PUT("cheevos_enable", "false");
+   if (bird_off(BIRD_VALUE("ai_service_enabled")))
+      BIRD_PUT("ai_service_enable", "false");
+   else
+   {
+      BIRD_PUT("ai_service_enable", "true");
+      BIRD_PUT("ai_service_url", "&mode=Fast&output=png&target_lang=");
+   }
+   ratio = BIRD_VALUE("ratio");
+   if (bird_off(ratio))
+      ratio = "core";
+   for (i = 0; i < sizeof(bird_ratios) / sizeof(*bird_ratios); i++)
+      if (!strcmp(ratio, bird_ratios[i]))
+      {
+         snprintf(index, sizeof(index), "%u", i);
+         BIRD_PUT("aspect_ratio_index", index);
+         break;
+      }
+   BIRD_PUT("video_rotation", BIRD_VALUE("rotation"));
+   BIRD_PUT("video_smooth", BIRD_VALUE("smooth"));
+   BIRD_PUT("video_scale_integer", BIRD_VALUE("integerscale"));
+   BIRD_PUT("video_scale_integer_overscale", BIRD_VALUE("integerscaleoverscale"));
+   if (bird_off(BIRD_VALUE("shaderset")))
+      BIRD_PUT("video_shader_enable", "false");
+   else
+   {
+      BIRD_PUT("video_shader_enable", "true");
+      BIRD_PUT("video_shader", "");
+   }
+   filter = BIRD_VALUE("videofilter");
+   BIRD_PUT("video_filter", "");
+   BIRD_PUT("video_ctx_scaling", BIRD_VALUE("rgascale"));
+   if (!*filter)
+   {
+      use_32 = sizeof(void *) == 4;
+      BIRD_PUT("video_filter_dir", use_32 ? "/usr/share/retroarch/filters/32bit/video/" :
+                                             "/usr/share/retroarch/filters/64bit/video/");
+      BIRD_PUT("audio_filter_dir", use_32 ? "/usr/share/retroarch/filters/32bit/audio" :
+                                             "/usr/share/retroarch/filters/64bit/audio");
+   }
+   if (bird_off(BIRD_VALUE("bezel")))
+   {
+      BIRD_PUT("input_overlay_enable", "false");
+      BIRD_PUT("input_overlay", "");
+   }
+   rewind = !strcmp(BIRD_VALUE("rewind"), "1") && !strstr(bird_no_rewind, g->platform);
+   BIRD_PUT("rewind_enable", rewind ? "true" : "false");
+   BIRD_PUT("savestate_auto_index", bird_off(BIRD_VALUE("incrementalsavestates")) ? "false" : "true");
+   BIRD_PUT("savestate_max_keep", BIRD_VALUE("maxincrementalsaves"));
+   autosave = BIRD_VALUE("autosave");
+   auto_state = autosave[0] >= '1' && autosave[0] <= '3' && !autosave[1] &&
+                strcmp(g->core, "dosbox_pure");
+   BIRD_PUT("savestate_auto_load", auto_state ? "true" : "false");
+   BIRD_PUT("savestate_auto_save", auto_state ? "true" : "false");
+   BIRD_PUT("netplay", "false");
+   ahead = BIRD_VALUE("runahead");
+   run_ahead = *ahead && *ahead != '0' && !strstr(bird_no_runahead, g->platform);
+   BIRD_PUT("run_ahead_enabled", run_ahead ? "true" : "false");
+   BIRD_PUT("run_ahead_frames", run_ahead ? ahead : "0");
+   if (run_ahead)
+      BIRD_PUT("run_ahead_secondary_instance", BIRD_VALUE("secondinstance"));
+   BIRD_PUT("audio_latency", BIRD_VALUE("audiolatency"));
+   BIRD_PUT("input_player1_analog_dpad_mode",
+            strstr(bird_no_analog, g->platform) ? "0" : BIRD_VALUE("analogue"));
+   BIRD_PUT("savefiles_in_content_dir", "false");
+   BIRD_PUT("savestates_in_content_dir", "false");
+   BIRD_PUT("savefile_directory", g->saves);
+   BIRD_PUT("savestate_directory", g->states);
+#undef BIRD_VALUE
+#undef BIRD_PUT
+   return true;
+}
+
+#include <fcntl.h>
+
+static bool bird_settings_ready(struct bird_session *g)
+{
+   bool accepted;
+   FILE *file = fopen(BIRD_SYSTEM_CONFIG, "r");
+   if (!file)
+      return false;
+   accepted = bird_read_settings(file, g);
+   fclose(file);
+   if (!accepted || !bird_supported(g))
+      return false;
+   g->hotkeys = !strcmp(bird_value(g, "system.autohotkeys"), "1");
+   return !g->hotkeys || bird_hotkeys_ready();
+}
+
+/* The ordinary run-content entry still owns profiles, user state, cgroup
+ * admission, cancellation, ABI selection and the handoff back to the menu.
+ * Re-enter only the compatibility branch, before opening a core or display.
+ * No runtime error after that point can cause another launch. */
+int bird_prepare_session(char **args)
+{
+   static char core_path[256];
+   struct bird_session *g = &bird_game;
+   const char *config = BIRD_RA_CONFIG;
+   int fd;
+   g->platform = args[2];
+   g->core = args[3];
+   g->saves = args[5];
+   g->states = args[6];
+   if (!*g->platform || strspn(g->platform, "abcdefghijklmnopqrstuvwxyz0123456789_-") != strlen(g->platform) ||
+       !*g->core || strspn(g->core, "abcdefghijklmnopqrstuvwxyz0123456789_") != strlen(g->core) ||
+       strlen(g->core) > 128 || !bird_settings_ready(g))
+      goto compatibility;
+   fd = open("/sys/devices/system/cpu/cpufreq/policy0/scaling_governor", O_WRONLY | O_CLOEXEC);
+   if (fd < 0)
+      goto compatibility;
+   if (write(fd, "performance\n", 12) != 12)
+   {
+      close(fd);
+      goto compatibility;
+   }
+   close(fd);
+   puts("Bird RetroArch settings=direct");
+   fflush(stdout);
+   fd = open("/var/log/exec.log", O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0644);
+   if (fd < 0 || dup2(fd, STDOUT_FILENO) < 0 || dup2(fd, STDERR_FILENO) < 0)
+      return -1;
+   if (fd > STDERR_FILENO)
+      close(fd);
+   snprintf(core_path, sizeof(core_path), "/tmp/cores/%s_libretro.so", g->core);
+   args[1] = (char *)"-L";
+   args[2] = core_path;
+   args[3] = (char *)"--config";
+   args[5] = args[4];
+   args[4] = (char *)config;
+   args[6] = NULL;
+   return 6;
+
+compatibility:
+   execl("/bin/bash", "/bin/bash", "/flash/bird/run-content.sh", "--retroarch",
+         args[2], args[3], args[4], (char *)NULL);
+   return -1;
+}

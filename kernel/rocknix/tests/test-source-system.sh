@@ -164,6 +164,82 @@ EOF
     cc -Wall -Werror cursor.c -o cursor
     ./cursor
 )
+# The real generated tables are tested inside apps.sh. Keep a small stand-in
+# so the direct reader and handoff can also run without any source archives.
+(
+    cd "$BIRD_SOURCE_DIR"
+    cat >bird_defaults.h <<'EOF'
+static const char *const bird_hotkeys[][2] = {{"input_enable_hotkey_btn", "10"}};
+static const char *const bird_paths[][2] = {{"libretro_directory", "/tmp/cores"}};
+static const char bird_no_analog[] = "n64", bird_no_runahead[] = "n64", bird_no_rewind[] = "n64";
+static const char *const bird_ratios[] = {"4/3", "16/9", "", "", "", "", "", "", "", "", "",
+                                           "", "", "", "", "", "", "", "", "", "", "", "core"};
+EOF
+    cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -I. "$OLDPWD/$dir/check-session.c" -o session
+    ./session
+    runner=$OLDPWD/kernel/rocknix/stock-root/run-content.sh
+    sed -n -e '/^retroarch_save_profile() {$/,/^}$/p' -e '/^retroarch_binary() {$/,/^}$/p' \
+        -e '/^set_retroarch_key() {$/,/^}$/p' -e '/^prepare_retroarch_osd() {$/,/^}$/p' \
+        -e '/^run_selected() {$/,/^}$/p' "$runner" |
+        sed -e 's|/storage/bird-data|data|g' -e 's|/storage/roms/bezels|bezels|g' \
+            -e 's|/storage/\.config/retroarch|retroarch|g' >direct.sh
+    source ./direct.sh
+    SESSION_MODE=content KIND=1 BIRD_EMULATOR=retroarch BIRD_PLATFORM=gb BIRD_CORE=gambatte
+    CONTENT='/storage/roms/GB/A & B.gb' RUN_CONTENT=/flash/bird/run-content.sh
+    RETROARCH_CONFIG=base.cfg OSD_TARGET=osd
+    get_setting() { :; }
+    run_managed() { printf '%s\n' "$@" >launched; }
+    mkdir -p data/Bird/state retroarch/config/Gambatte
+    echo bird-saves-v1 >data/Bird/state/save-profile
+    echo 'config_save_on_exit = "false"' >base.cfg
+    prepare_retroarch_osd
+    run_selected
+    grep -Fxq -- --retroarch launched
+    BIRD_ARCH_READER=$(declare -f get_setting)
+    J_CONF=/storage/.config/system/configs/system.cfg
+    prepare_retroarch_osd
+    run_selected
+    grep -Fxq -- --retroarch launched
+    touch retroarch/config/Gambatte/Gambatte.opt
+    J_CONF=/storage/custom/profile.cfg prepare_retroarch_osd
+    run_selected
+    grep -Fxq -- --retroarch launched
+    prepare_retroarch_osd
+    run_selected
+    printf '%s\n' /usr/bin/retroarch --bird-session gb gambatte "$CONTENT" \
+        'data/Saves/GB/A & B.gb' 'data/States/gambatte/GB/A & B.gb' >expected
+    cmp launched expected
+    test -d 'data/Saves/GB/A & B.gb' && test -d 'data/States/gambatte/GB/A & B.gb'
+    test ! -e .retroarch.cfg
+    for BIRD_CORE in gpsp desmume pcsx_rearmed32; do
+        run_selected
+        grep -Fxq /usr/bin/retroarch32 launched
+    done
+    BIRD_CORE=pcsx_rearmed
+    run_selected
+    grep -Fxq /usr/bin/retroarch launched
+    rm launched
+    echo future >data/Bird/state/save-profile
+    if run_selected; then exit 1; fi
+    test ! -e launched
+    echo bird-saves-v1 >data/Bird/state/save-profile
+    touch bezels
+    run_selected
+    grep -Fxq -- --retroarch launched
+    rm bezels
+    get_setting() { echo custom; }
+    prepare_retroarch_osd
+    run_selected
+    grep -Fxq -- --retroarch launched
+    BIRD_ARCH_READER=$(declare -f get_setting)
+    for extra in 'input_player2_joypad_index = "0"' '  input_player1_b_btn = "1"' \
+        ' config_save_on_exit = "true"' $'#include\t"extra.cfg"' '#reference "user.cfg"'; do
+        printf '%s\n' 'config_save_on_exit = "false"' "$extra" >base.cfg
+        prepare_retroarch_osd
+        run_selected
+        grep -Fxq -- --retroarch launched
+    done
+)
 # Compile the actual shortcut predicate against disposable user directories.
 # Even a hidden entry, missing upperdir or custom search path must keep scoring.
 (

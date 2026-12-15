@@ -1,0 +1,49 @@
+--- a/configuration.c
++++ b/configuration.c
+@@ -3877,6 +3877,8 @@
+    }
+ }
+
++#include "bird-session.h"
++
+ /**
+  * config_load:
+  * @path                : path to be read from.
+@@ -3951,6 +3953,12 @@
+       return false;
+    }
+
++   if (!bird_session_apply(conf))
++   {
++      config_file_free(conf);
++      return false;
++   }
++
+    bool_settings    = populate_settings_bool  (settings, &bool_settings_size);
+    float_settings   = populate_settings_float (settings, &float_settings_size);
+    int_settings     = populate_settings_int   (settings, &int_settings_size);
+@@ -4806,7 +4814,7 @@
+          sizeof(core_path));
+
+    /* Prevent "--appendconfig" from being ignored */
+-   if (!path_is_empty(RARCH_PATH_CONFIG_APPEND))
++   if (bird_game.platform || !path_is_empty(RARCH_PATH_CONFIG_APPEND))
+       should_append = true;
+
+    /* per-core overrides */
+--- a/retroarch.c
++++ b/retroarch.c
+@@ -6491,6 +6491,13 @@
+ #endif
+ int main(int argc, char *argv[])
+ {
++   if (argc == 7 && !strcmp(argv[1], "--bird-session"))
++   {
++      extern int bird_prepare_session(char **args);
++      argc = bird_prepare_session(argv);
++      if (argc < 0)
++         return 1;
++   }
+    return rarch_main(argc, argv, NULL);
+ }
+ #endif
