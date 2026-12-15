@@ -214,7 +214,9 @@ static bool bird_assign(config_file_t *conf, const char *key, const char *value)
 static const char *const bird_scoped[] = {
    "libretro_directory", "libretro_info_path", "core_info_cache_enable",
    "savestates_in_content_dir", "savestate_directory",
-   "savefiles_in_content_dir", "savefile_directory"
+   "savefiles_in_content_dir", "savefile_directory",
+   "sort_savefiles_enable", "sort_savefiles_by_content_enable",
+   "sort_savestates_enable", "sort_savestates_by_content_enable"
 };
 
 static bool bird_provider_key(const char *name)
@@ -262,6 +264,11 @@ static bool bird_provider_settings(config_file_t *conf)
           bird_assign(conf, "core_info_cache_enable", "false") &&
           bird_assign(conf, "savefiles_in_content_dir", "false") &&
           bird_assign(conf, "savefile_directory", saves) &&
+          /* The managed path is already bound to one provider/title. */
+          bird_assign(conf, "sort_savefiles_enable", "false") &&
+          bird_assign(conf, "sort_savefiles_by_content_enable", "false") &&
+          bird_assign(conf, "sort_savestates_enable", "false") &&
+          bird_assign(conf, "sort_savestates_by_content_enable", "false") &&
           bird_assign(conf, "savestates_in_content_dir", "false") &&
           bird_assign(conf, "savestate_directory", states);
 }

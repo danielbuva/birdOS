@@ -100,7 +100,13 @@ int main(int argc, char **argv)
    assert(!setenv("BIRD_PROVIDER_SAVES", "/shared", 1));
    config_set_string(&cfg, "libretro_info_path", "/storage/cores");
    config_set_string(&cfg, "core_info_cache_enable", "true");
+   config_set_string(&cfg, "sort_savefiles_enable", "true");
+   config_set_string(&cfg, "sort_savestates_by_content_enable", "true");
    assert(bird_session_apply(&cfg) && bird_provider_settings(&cfg));
+   EXPECT("sort_savefiles_enable", "false");
+   EXPECT("sort_savefiles_by_content_enable", "false");
+   EXPECT("sort_savestates_enable", "false");
+   EXPECT("sort_savestates_by_content_enable", "false");
    EXPECT("libretro_directory", "/verified");
    EXPECT("libretro_info_path", "/verified");
    EXPECT("core_info_cache_enable", "false");
@@ -114,14 +120,17 @@ int main(int argc, char **argv)
       config_set_string(&old, "savestates_in_content_dir", "true");
       config_set_string(&old, "video_smooth", "do not copy");
       cfg = (config_file_t){0};
+      config_set_string(&old, "sort_savefiles_enable", "true");
       assert(bird_provider_key("savestate_directory") && !bird_provider_key("video_smooth"));
+      assert(bird_provider_key("sort_savefiles_enable"));
       assert(!bird_keep_override(&cfg, NULL));
       fail_write = true;
       assert(!bird_keep_override(&cfg, &old));
       fail_write = false;
-      assert(bird_keep_override(&cfg, &old) && cfg.n == 2 && cfg.flags == CONF_FILE_FLG_MODIFIED);
+      assert(bird_keep_override(&cfg, &old) && cfg.n == 3 && cfg.flags == CONF_FILE_FLG_MODIFIED);
       EXPECT("savestate_directory", "/previous");
       EXPECT("savestates_in_content_dir", "true");
+      EXPECT("sort_savefiles_enable", "true");
    }
    cfg = (config_file_t){0};
    config_set_string(&cfg, "video_smooth", "old");
