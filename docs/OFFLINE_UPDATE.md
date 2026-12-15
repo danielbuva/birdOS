@@ -124,9 +124,9 @@ saved by a browser from the same GitHub release. Both modes refresh
 [TUF metadata](https://theupdateframework.readthedocs.io/en/latest/api/tuf.ngclient.updater.html)
 online. Run on a trusted maintenance system with synchronized UTC,
 Python 3.11+, python-tuf 7 (tested with 7.0.1), cryptography and OpenSSL.
-Use one private persistent POSIX cache per channel outside the removable
-volumes. Keep its version history across upgrades. Provision the initial
-root and independent OS public key out of band. Neither comes from a ZIP.
+Use one private persistent POSIX cache per channel. Keep the cache and
+output off both card volumes. Provision the initial root and independent
+OS public key out of band, outside the cache. Neither comes from a ZIP.
 
 ```sh
 tool=kernel/rocknix/provision/delivery.py
@@ -136,28 +136,74 @@ python3 "$tool" receive FLASH DATA TRUSTED_PUBLIC ROOT CACHE NEW_BUNDLE HTTPS_DI
 python3 "$tool" receive FLASH DATA TRUSTED_PUBLIC ROOT CACHE NEW_BUNDLE HTTPS_DIRECTORY --asset DOWNLOAD.zip
 ```
 
-Use a fresh output path on a private working volume. The flat directory
-contains timestamp.json, versioned snapshot, targets and successive root
-files, and birdOS-<installed manifest SHA256>.zip. The local test uses
+For a configured split build, give **both** commands the same
+`--selection PLAN.json`. Configured names use
+`birdOS-<edge>-<plan>.zip`: SHA-256 of the canonical JSON object
+containing `base` and `contract`, then SHA-256 of the canonical plan.
+Boot manifests alone can collide across installed providers and loaders.
+These hashes only route a request. The OS signature must bind the
+approved split SYSTEM, options, components and provider files.
+Fixed source profiles are not identified by the lab full SYSTEM digest.
+Use the same plan to recover this variant with `--receipt`. For another
+approved loader, pass the independently measured `--loader SHA256` at
+each step. A ZIP, plan or release name cannot authorize a loader change.
+
+Use a fresh output path on a private POSIX working volume. The asset
+directory contains timestamp.json, versioned snapshot, targets and
+successive root files, plus the configured ZIPs or a legacy
+`birdOS-<installed manifest SHA256>.zip` per manifest. The local test uses
 two of three offline root keys and distinct keys for targets, snapshot
 and timestamp. Rotation requires both quorums. The client checks target
 length and hashes before reading the archive, reads only signed names
 and verifies the exact base and complete target before exposing the
-bundle. Budget two asset lengths plus 32 MiB during automatic retrieval,
+bundle. The reader must have exclusive access. File identities catch
+changes during transfer but do not replace full installer verification.
+Budget two asset lengths plus 32 MiB during automatic retrieval,
 one plus 32 MiB for import in addition to the existing ZIP. The installer
 rechecks both volumes before activation. Keep install, reboot, acceptance
 and reader recovery separate as above.
+
+Retry the same command after interruption. A private `.bird-receive-*`
+sibling belongs to one output name and TUF ZIP digest. Each retry
+refreshes metadata, resumes only an exact HTTPS range (or restarts on
+a full response), checks the **whole** ZIP and reuses matching staged
+files. Only uncompressed regular members are accepted. A completed
+transfer failing TUF hash checks is discarded, never a supplied
+browser file. Pack publishes the flushed ZIP by hard link; receive
+renames the verified tree last.
+Neither overwrites completed output. If a late stop leaves the bundle
+visible, use `offline.py verify NEW_BUNDLE TRUSTED_PUBLIC` and check
+applicability with `offline.py plan` before installing. Inspect abandoned
+scratch separately after a changed target or interrupted cleanup.
+
+The cloud loopback comparison used the same verifier, ephemeral keys
+and an 8 MiB synthetic pack. With a halfway disconnect, the server sent
+12,597,096 ZIP bytes on the `027e9ec` client versus 8,398,064 with
+Range. The ZIP and 8,395,608 unpacked bytes were identical. Twelve
+alternating pairs gave median normal/retry times of 68/87 versus
+69/92 ms. The byte saving is repeatable; this is not a host speedup
+or a device measurement. Separate process exits just after metadata
+replacement and after 4 MiB of transfer preserved rollback checks and
+resumed at the exact byte. Stops during extraction and before rename
+reverified and reused the complete ZIP without a second request for it.
+These stops did not simulate power loss.
 
 Run test-delivery.py for a disposable loopback HTTPS repository with
 throwaway keys. After rotation the server withheld the new root and
 offered higher versions from retired signers. Both the enrolled client
 and a clean client with an independently restored current root rejected
-them. The current signers succeeded. Losing the cache also loses metadata
-version history. An old bootstrap alone cannot establish which keys
-have since been revoked. Restore trusted current metadata independently
-before resuming. Nothing is published. The lab OS lacks this on-demand
-client and trusted UTC. Unattended device OTA, production key custody,
-secure re-enrollment and recovery after loss of quorum remain open.
+them. The current signers succeeded. Keep the original pin for this
+cache. Every intermediate root must retain a quorum. A flushed
+accepted.json records each successful refresh before any payload:
+losing individual TUF files previously allowed version 2 after 4. The
+client now rejects lower versions or changed content at the same version,
+even across role rotations. Do not edit or reset the cache; losing all
+of it also loses version history. An old bootstrap alone cannot establish
+which keys have since been revoked. Restore trusted current metadata
+independently before resuming. Nothing is published. The lab OS lacks
+this on-demand client and trusted UTC. Unattended device OTA,
+production key custody, secure re-enrollment and recovery after loss of
+quorum remain open.
 
 ## Before enabling public delivery
 

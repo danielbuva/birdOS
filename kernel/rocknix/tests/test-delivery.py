@@ -4,7 +4,9 @@ import contextlib
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
 import importlib
+import json
 import os
 import shutil
 from pathlib import Path
@@ -12,8 +14,10 @@ import ssl
 import subprocess
 import sys
 import threading
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+from zipfile import BadZipFile, ZipFile, ZIP_DEFLATED
 
 try:
     from tuf.api import exceptions
@@ -33,9 +37,13 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def do_GET(self):
+        if not self.server.intercept or not self.server.intercept(self):
+            super().do_GET()
+
 
 @contextlib.contextmanager
-def https(directory):
+def https(directory, intercept=None):
     cert, key = directory.parent/"server.crt", directory.parent/"server.key"
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
                     "-keyout", key, "-out", cert, "-days", "1", "-subj", "/CN=localhost",
@@ -43,6 +51,7 @@ def https(directory):
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(cert, key)
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(directory))) as server:
+        server.intercept = intercept
         server.socket = context.wrap_socket(server.socket, server_side=True)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -69,13 +78,13 @@ class Repository:
         self.root = []
         self.rotate(1)
 
-    def rotate(self, version, *, previous=True):
+    def rotate(self, version, *, previous=True, threshold=2):
         old = self.root
         self.root = [CryptoSigner.generate_ed25519() for _ in range(3)]
         self.keys = {role: CryptoSigner.generate_ed25519()
                      for role in ("targets", "timestamp", "snapshot")}
         root = Root(version=version, expires=self.expiry)
-        root.roles["root"].threshold = 2
+        root.roles["root"].threshold = threshold
         for key in self.root:
             root.add_key(key.public_key, "root")
         for role, key in self.keys.items():
@@ -108,11 +117,379 @@ class Delivery(fixture.UpdateFixture):
         self.repo.publish(1)
         self.out = self.data.parent/"download"
         self.cache = self.data.parent/"client"
-        self.url = self.enterContext(https(directory))
+        self.requests = []
+        self.respond = None
+        self.url = self.enterContext(https(directory, self.intercept))
+
+    def intercept(self, handler):
+        if handler.path.endswith(".zip"):
+            self.requests.append(handler.headers.get("Range"))
+            if self.respond:
+                self.respond(handler)
+                return True
+        return False
+
+    def workspace(self):
+        return delivery.workspace(self.out, TargetFile.from_file(self.asset.name, str(self.asset), ["sha256"]))
 
     def fetch(self, asset=None, *, receipt=None):
         return delivery.receive(self.flash, self.data, self.pub, self.root,
                                 self.cache, self.url, self.out, asset=asset, receipt=receipt)
+
+    def cli(self, *args, setup="", status=0):
+        # Exercise the actual entry point in a new interpreter. Only the
+        # test's isolated synthetic OS fingerprints replace hardware pins.
+        code = f"""
+import os, runpy, sys
+sys.argv.pop(0)
+sys.path.insert(0, os.path.dirname(sys.argv[0]))
+import offline as u
+u.PAIRINGS = {u.PAIRINGS!r}
+u.SPLIT_SHA = {u.SPLIT_SHA!r}
+{setup}
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+        r = subprocess.run([sys.executable, "-c", code, delivery.__file__, *args],
+                           capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, status, r.stderr)
+        return r
+
+    def test_selected_release_cli(self):
+        import selection
+        from selection_fixture import split_fixture
+        options = ["movies", "music", "sys-gb"]
+        plan = dict(schema=selection.SCHEMA, profile="packs", options=options, languages="all")
+        request = self.data.parent/"plan.json"
+        request.write_bytes(u.encode(plan))
+        bundle = self.data.parent/"providers"
+        pins = split_fixture(bundle, options)
+        trial = next(k for k in u.LOADERS if k != u.CONTROL)
+        self.enterContext(patch.object(u, "PAIRINGS", u.PAIRINGS | {pins}))
+        self.enterContext(patch.object(u, "SPLIT_SHA", pins[-1]))
+        self.enterContext(patch.dict(u.CONTRACT, bootloader=trial))
+        u.sign(self.flash, self.data, bundle, self.key)
+        flags = ("--selection", request, "--loader", trial)
+        packed = self.cli("pack", bundle, self.pub, self.asset.parent, *flags)
+        asset = Path(packed.stdout.strip())
+        self.assertEqual(asset.name, delivery.asset_name(self.base, plan))
+        self.assertTrue(asset.name.endswith("-"+selection.digest(plan)+".zip"))
+        with patch.dict(u.CONTRACT, bootloader=u.CONTROL):
+            control = self.asset.parent/delivery.asset_name(self.base, plan)
+            self.assertNotEqual(asset.name, control.name)
+        # A full SYSTEM can share boot files with a different runtime set.
+        other_base = self.data.parent/"other-base"
+        fixture.fixture(other_base/"boot", other_base/"runtime", "v1", ["sys-gb"])
+        installed, _ = u.paths(self.flash, self.data, "v1")
+        different = u.validate(installed, other_base/"runtime")
+        self.assertNotEqual(self.base["runtime"], different["runtime"])
+        self.assertNotEqual(asset.name, delivery.asset_name(different, plan))
+        self.assertEqual(self.asset.name, delivery.asset_name(different))
+        self.repo.asset = asset
+        self.repo.publish(2)
+        cmd = ("receive", self.flash, self.data, self.pub, self.root, self.cache)
+        self.assertIn("no update", self.cli(*cmd, self.out, self.url, "--selection",
+                                            request, status=1).stderr)
+        shutil.copyfile(asset, control)
+        self.repo.asset = control
+        self.repo.publish(3)
+        self.assertIn("incompatible update", self.cli(*cmd, self.out, self.url, "--selection",
+                                                     request, status=1).stderr)
+        self.assertFalse(self.out.exists())
+        self.repo.asset = asset
+        self.repo.publish(4)
+        for output, extra in ((self.out, ()), (self.out.with_name("from-file"), ("--asset", asset))):
+            self.cli(*cmd, output, self.url, *flags, *extra)
+            self.assertEqual(u.inventory(output), u.inventory(bundle))
+        # A valid signed ZIP placed under a different valid plan's filename
+        # is still the wrong selection. Neither its name nor TUF authorizes it.
+        plan["options"] = ["music"]
+        request.write_bytes(u.encode(plan))
+        other = self.asset.parent/delivery.asset_name(self.base, plan)
+        self.assertIn("differs", self.cli("pack", bundle, self.pub, self.asset.parent,
+                                          *flags, status=1).stderr)
+        self.assertFalse(other.exists())
+        shutil.copyfile(asset, other)
+        self.repo.asset = other
+        self.repo.publish(5)
+        rejected = self.out.with_name("mismatched")
+        self.assertIn("differs", self.cli(*cmd, rejected, self.url, *flags, status=1).stderr)
+        self.assertFalse(rejected.exists())
+        self.assertEqual(u.current(self.flash, self.data), self.base)
+
+    def test_atomic_pack_and_identical_retry(self):
+        new = self.data.parent/"rebuilt"
+        new.mkdir()
+        with patch("delivery.os.fsync", side_effect=OSError("flush failed")):
+            with self.assertRaisesRegex(OSError, "flush failed"):
+                delivery.pack(self.bundle, self.pub, new)
+        self.assertFalse(list(new.iterdir()))
+        self.cli("pack", self.bundle, self.pub, new, status=71,
+                 setup="os.link = lambda *args, **kwargs: os._exit(71)")
+        self.assertFalse((new/self.asset.name).exists())
+        rebuilt = delivery.pack(self.bundle, self.pub, new)
+        self.assertEqual(list(new.iterdir()), [rebuilt])
+        self.assertEqual(u.record(self.asset), u.record(rebuilt))
+        with self.assertRaisesRegex(ValueError, "asset already exists"):
+            delivery.pack(self.bundle, self.pub, new)
+        self.assertEqual(u.record(self.asset), u.record(rebuilt))
+
+    def test_zip_change_during_import(self):
+        unpack = delivery.unpack
+        def change(*args):
+            unpack(*args)
+            with self.asset.open("ab") as stream:
+                stream.write(b"changed")
+        with patch("delivery.unpack", change):
+            with self.assertRaisesRegex(ValueError, "ZIP changed"):
+                self.fetch(self.asset)
+        self.assertFalse(self.out.exists())
+        self.assertTrue(self.asset.read_bytes().endswith(b"changed"))
+        self.assertEqual(u.current(self.flash, self.data), self.base)
+
+    def test_corrupt_version_floor(self):
+        self.fetch()
+        self.out = self.out.with_name("again")
+        floor = self.cache/"accepted.json"
+        old = json.loads(floor.read_bytes())
+        for version in (True, 0, "1", -1):
+            old["root"][0] = version
+            floor.write_bytes(u.encode(old))
+            with self.assertRaisesRegex(ValueError, "invalid metadata history"):
+                self.fetch()
+        self.assertFalse(self.out.exists())
+
+    def test_two_interruptions_wrong_range_then_resume(self):
+        raw = self.asset.read_bytes()
+        n = len(raw)
+        cut = n//3
+        responses = iter(((0, cut), (cut, 2*cut), (2*cut+1, 2*cut+1), (2*cut, n)))
+
+        def reply(h):
+            start, end = next(responses)
+            h.send_response(206 if start else 200)
+            if start:
+                h.send_header("Content-Range", f"bytes {start}-{n-1}/{n}")
+            h.send_header("Content-Length", str(n-start))
+            h.end_headers()
+            h.wfile.write(raw[start:end])
+            h.close_connection = True
+
+        self.respond = reply
+        work = self.workspace()
+        for size, reason in ((cut, "interrupted"), (2*cut, "interrupted"), (2*cut, "byte range")):
+            with self.assertRaisesRegex(ValueError, reason):
+                self.fetch()
+            self.assertEqual((work/"asset.part").read_bytes(), raw[:size])
+            self.assertFalse(self.out.exists())
+            self.assertEqual(u.current(self.flash, self.data), self.base)
+        self.assertEqual(u.inventory(self.fetch()), u.inventory(self.bundle))
+        self.assertEqual(self.requests, [None, f"bytes={cut}-", f"bytes={2*cut}-", f"bytes={2*cut}-"])
+        self.assertFalse(work.exists())
+
+    def test_corrupt_prefix_and_range_ignored(self):
+        raw = self.asset.read_bytes()
+        work = self.workspace()
+        work.mkdir(mode=0o700)
+        partial = work/"asset.part"
+        partial.write_bytes(b"bad")
+
+        def reply(h):
+            h.send_response(206)
+            h.send_header("Content-Range", f"bytes 3-{len(raw)-1}/{len(raw)}")
+            h.end_headers()
+            h.wfile.write(raw[3:])
+        self.respond = reply
+        with self.assertRaises(exceptions.LengthOrHashMismatchError):
+            self.fetch()
+        self.assertFalse(self.out.exists())
+        self.assertFalse(partial.exists())
+        partial.write_bytes(raw[:3])
+        self.respond = None  # SimpleHTTPRequestHandler sends 200, even for Range.
+        self.assertEqual(u.inventory(self.fetch()), u.inventory(self.bundle))
+        self.assertEqual(self.requests, ["bytes=3-", "bytes=3-"])
+        self.assertFalse(work.exists())
+
+    def test_unpack_death_and_authenticated_retry(self):
+        work = self.workspace()
+        cmd = ("receive", self.flash, self.data, self.pub, self.root, self.cache, self.out, self.url)
+        self.cli(*cmd, setup="""
+import shutil
+copy = shutil.copyfileobj
+def crash(src, dst, size):
+    if getattr(src, "name", "") == "runtime/ROCKNIX-SYSTEM":
+        dst.write(src.read(1))
+        dst.flush()
+        os._exit(73)
+    return copy(src, dst, size)
+shutil.copyfileobj = crash
+""", status=73)
+        self.assertFalse(self.out.exists())
+        self.assertEqual((work/"member.part").stat().st_size, 1)
+        kernel = work/"bundle/boot/KERNEL"
+        identity = kernel.stat().st_ino
+        self.repo.publish(2, expiry=datetime.now(timezone.utc)-timedelta(days=1))
+        with self.assertRaises(exceptions.ExpiredMetadataError):
+            self.fetch()
+        self.assertFalse(self.out.exists())
+        self.repo.publish(3)
+        self.cli(*cmd, setup="""
+rename = os.rename
+def crash(src, dst, *a, **kw):
+    if os.path.basename(src) == "bundle":
+        os._exit(74)
+    return rename(src, dst, *a, **kw)
+os.rename = crash
+""", status=74)
+        self.assertFalse(self.out.exists())
+        self.assertEqual(u.current(self.flash, self.data), self.base)
+        self.cli(*cmd)
+        self.assertEqual(self.requests, [None])
+        self.assertEqual((self.out/"boot/KERNEL").stat().st_ino, identity)
+        self.assertEqual(u.inventory(self.out), u.inventory(self.bundle))
+        self.assertFalse(work.exists())
+
+    def test_metadata_and_download_process_death(self):
+        for name in ("update.json", "update.sig"):
+            (self.bundle/name).unlink()
+        (self.bundle/"runtime/packs/wifi.birdpack").write_bytes(b"resource" * (1 << 20))
+        u.sign(self.flash, self.data, self.bundle, self.key)
+        self.asset.unlink()
+        delivery.pack(self.bundle, self.pub, self.asset.parent)
+        self.repo.publish(2)
+        cmd = ("receive", self.flash, self.data, self.pub, self.root, self.cache, self.out, self.url)
+        self.cli(*cmd, status=76, setup="""
+replace = os.replace
+def crash(src, dst, *args, **kw):
+    replace(src, dst, *args, **kw)
+    if os.path.basename(dst) == "accepted.json":
+        os._exit(76)
+os.replace = crash
+""")
+        self.assertFalse(self.requests)
+        self.assertFalse(self.out.exists())
+        self.repo.publish(1)
+        with self.assertRaises(exceptions.BadVersionNumberError):
+            self.fetch()
+        self.repo.publish(3)
+        n = self.asset.stat().st_size
+        cut = 4 << 20
+        sent = []
+        def reply(h):
+            start, end = (cut, n) if sent else (0, cut)
+            h.send_response(206 if start else 200)
+            if start:
+                h.send_header("Content-Range", f"bytes {start}-{n-1}/{n}")
+            h.send_header("Content-Length", str(n-start))
+            h.end_headers()
+            sent.append(end-start)
+            with self.asset.open("rb") as f:
+                f.seek(start)
+                h.wfile.write(f.read(end-start))
+            h.close_connection = True
+        self.respond = reply
+        self.cli(*cmd, status=77, setup="""
+import http.client
+read = http.client.HTTPResponse.read
+def crash(self, amt=None):
+    if amt == 1 << 20 and getattr(self, "received", 0) == 4 << 20:
+        os._exit(77)
+    data = read(self, amt)
+    self.received = getattr(self, "received", 0) + len(data)
+    return data
+http.client.HTTPResponse.read = crash
+""")
+        self.assertEqual((self.workspace()/"asset.part").stat().st_size, cut)
+        self.assertFalse(self.out.exists())
+        self.assertEqual(u.current(self.flash, self.data), self.base)
+        self.cli(*cmd)
+        self.assertEqual(self.requests, [None, f"bytes={cut}-"])
+        self.assertEqual(sum(sent), n)
+        self.assertEqual(u.inventory(self.out), u.inventory(self.bundle))
+        self.assertFalse(self.workspace().exists())
+
+    def test_recheck_base_and_never_replace_a_completed_import(self):
+        selector = self.flash/u.SELECTOR
+        original = selector.read_bytes()
+        unpack = delivery.unpack
+        def interrupted(*args):
+            unpack(*args)
+            selector.write_bytes(b"unavailable")
+        with patch("delivery.unpack", interrupted):
+            with self.assertRaises(ValueError):
+                self.fetch()
+        self.assertFalse(self.out.exists())
+        selector.write_bytes(original)
+        # Fail immediately after publication, before any cleanup/parent sync.
+        self.cli("receive", self.flash, self.data, self.pub, self.root, self.cache, self.out, self.url,
+                 status=75, setup="""
+rename = os.rename
+def crash(src, dst, *a, **kw):
+    rename(src, dst, *a, **kw)
+    if os.path.basename(src) == "bundle":
+        os._exit(75)
+os.rename = crash
+""")
+        self.assertEqual(u.verify(self.out, self.pub), u.verify(self.bundle, self.pub))
+        with self.assertRaisesRegex(ValueError, "output already exists"):
+            self.fetch(self.asset)
+        self.assertEqual(self.requests, [None])
+        self.assertEqual(u.inventory(self.out), u.inventory(self.bundle))
+
+    def test_refuse_downgraded_redirect(self):
+        def redirect(h):
+            h.send_response(302)
+            h.send_header("Location", self.url.replace("https:", "http:")+"/download")
+            h.end_headers()
+        self.respond = redirect
+        with self.assertRaisesRegex(ValueError, "HTTPS release redirect"):
+            self.fetch()
+        self.assertFalse(self.out.exists())
+
+    def test_space_loss_during_import_and_stale_state(self):
+        work = self.workspace()
+        with patch("delivery.shutil.disk_usage", side_effect=[SimpleNamespace(free=1 << 35),
+                                                              SimpleNamespace(free=0)]):
+            with self.assertRaisesRegex(ValueError, "extraction space"):
+                self.fetch(self.asset)
+        self.assertFalse(self.out.exists())
+        unknown = work/"bundle/notes"
+        unknown.write_bytes(b"preserve")
+        with self.assertRaisesRegex(ValueError, "stale update"):
+            self.fetch(self.asset)
+        self.assertEqual(unknown.read_bytes(), b"preserve")
+        unknown.unlink()
+        other = self.data/"ROMS/GB/Test.sav"
+        (work/"member.part").symlink_to(other)
+        with self.assertRaisesRegex(ValueError, "regular file"):
+            self.fetch(self.asset)
+        (work/"member.part").unlink()
+        self.assertEqual(u.inventory(self.fetch(self.asset)), u.inventory(self.bundle))
+        self.assertFalse(work.exists())
+        self.assertFalse(self.requests)
+
+    def test_reject_signed_nonstandard_archives(self):
+        raw = self.asset.read_bytes()
+        for version, change in enumerate(("compressed", "link", "truncated", "crc"), 2):
+            with self.subTest(change=change):
+                with ZipFile(BytesIO(raw)) as original, ZipFile(self.asset, "w") as modified:
+                    for entry in original.infolist():
+                        data = original.read(entry)
+                        if entry.filename == "boot/KERNEL":
+                            if change == "link":
+                                entry.external_attr = 0o120777 << 16
+                            elif change == "compressed":
+                                entry.compress_type = ZIP_DEFLATED
+                            elif change == "truncated":
+                                data = data[:-1]
+                        modified.writestr(entry, data)
+                if change == "crc":
+                    data = self.asset.read_bytes()
+                    self.asset.write_bytes(data.replace(b"KERNELv2", b"KERNELXX"))
+                self.repo.publish(version)
+                with self.assertRaises((ValueError, BadZipFile)):
+                    self.fetch()
+                self.assertFalse(self.out.exists())
+                self.assertEqual(u.current(self.flash, self.data), self.base)
 
     def test_both_transports_and_rotation(self):
         self.assertEqual(u.inventory(self.fetch()), u.inventory(self.bundle))
@@ -244,6 +621,80 @@ class Delivery(fixture.UpdateFixture):
         self.repo.publish(4)
         self.assertEqual(u.inventory(self.fetch()), u.inventory(self.bundle))
         self.assertEqual(u.current(self.flash, self.data), self.base)
+
+    def test_history_survives_partial_metadata_loss(self):
+        self.repo.publish(4)
+        self.fetch()
+        self.out = self.out.with_name("next")
+        for name in ("timestamp", "snapshot", "targets"):
+            (self.cache/(name+".json")).unlink()
+        self.repo.publish(2)
+        with self.assertRaisesRegex(ValueError, "accepted metadata"):
+            self.fetch(self.asset)
+        self.assertFalse(self.out.exists())
+        self.repo.publish(5)
+        self.assertEqual(u.inventory(self.fetch()), u.inventory(self.bundle))
+        self.out = self.out.with_name("again")
+        (self.cache/"accepted.json").unlink()
+        with self.assertRaisesRegex(ValueError, "accepted.json"):
+            self.fetch()
+        self.assertFalse(self.out.exists())
+
+    def test_every_root_requires_quorum_and_the_original_pin(self):
+        self.fetch()
+        self.out = self.out.with_name("next")
+        self.repo.rotate(2, threshold=1)
+        valid = self.repo.rotate(3)
+        self.repo.publish(3)
+        with self.assertRaisesRegex(ValueError, "multiple independent"):
+            self.fetch()
+        self.assertFalse((self.cache/"root_history/2.root.json").exists())
+        self.root.write_bytes(valid)
+        with self.assertRaisesRegex(ValueError, "different pinned root"):
+            self.fetch(self.asset)
+        self.assertFalse(self.out.exists())
+
+    def test_download_stays_outside_user_storage_and_cache(self):
+        books = self.data/"Books"
+        books.mkdir()
+        alias = self.data.parent/"alias"
+        alias.symlink_to(books)
+        for parent in (self.flash, self.data, books, alias, self.cache):
+            with self.subTest(parent=parent), patch.object(self, "out", parent/"bundle"):
+                with self.assertRaises(ValueError):
+                    self.fetch()
+                self.assertFalse(self.out.exists())
+        self.assertFalse(self.cache.exists())
+
+    def test_cache_links_are_not_scratch_files(self):
+        self.cache.mkdir(mode=0o700)
+        other = self.data/"ROMS/GB/Test.sav"
+        for name in ("client.lock", "accepted.json", "root_history", "targets.json"):
+            link = self.cache/name
+            link.symlink_to(other)
+            with self.assertRaises(ValueError):
+                self.fetch()
+            self.assertTrue(link.is_symlink())
+            link.unlink()
+        self.assertFalse(self.out.exists())
+
+    def test_interrupted_cache_replacement(self):
+        self.fetch()
+        self.out = self.out.with_name("after")
+        self.repo.publish(2)
+        replace = os.replace
+        for role in ("timestamp", "snapshot", "targets", "accepted"):
+            def interrupted(src, dst):
+                if Path(dst) == self.cache/(role+".json"):
+                    raise OSError("cache write interrupted")
+                replace(src, dst)
+            with self.subTest(role=role), patch("os.replace", interrupted):
+                with self.assertRaisesRegex(OSError, "cache write interrupted"):
+                    self.fetch()
+                self.assertFalse(self.out.exists())
+                self.assertEqual(u.current(self.flash, self.data), self.base)
+        self.assertEqual(u.inventory(self.fetch()), u.inventory(self.bundle))
+        self.assertFalse((self.cache/".accepted.new").exists())
 
 
 if __name__ == "__main__":

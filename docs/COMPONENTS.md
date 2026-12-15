@@ -33,6 +33,53 @@ and keep old packs through explicit acceptance. Removal retires only
 old release inventory. Preserve user config, game files, downloaded
 ports and saves even when no installed provider can open them.
 
+## Saved plans and updates
+
+The configurator generates two different documents. Keep the older
+`bird-config.json` for the release chooser, shelves and add-ons. The
+separate `bird-selection.json` is a small, **untrusted request**, not a
+signature or proof that an installation is available. For example:
+
+```json
+{"schema":"bird-selection-v1","profile":"packs","options":["movies","music","sys-gb","sys-gbc"],"languages":"all"}
+```
+
+The catalog generator derives the 25 selectable split routes and the
+52 interface tags from the existing graph and source recipe. The build
+and update tools reject extra fields, unknown IDs and noncanonical lists.
+Both sides use `configurator/selection-vectors.json`. Check with:
+
+```sh
+tools/system/build.sh check-selection bird-selection.json
+# To assemble from an existing trusted, release-matched pack set:
+python3 kernel/rocknix/provision/components.py "$PACKS" "$NEW" "$RELEASE" \
+  --selection bird-selection.json
+```
+
+The example has four routes but only two packs (Gambatte and MPV).
+Reconfigure by saving another plan. Removing just GB or Music must
+remove that route even if GBC or Movies keeps the binary. An empty list
+means no split providers. The build verifies the copied pack hashes and
+headers before publishing a new directory. Generate the release-specific
+runner from those same bytes. Never edit an active runtime in place.
+
+For a signed layout-A lab transition pass the same `--selection PATH` to
+`delivery.py pack` and `receive` and to `offline.py verify`, `plan` and
+`install` (see [offline procedure](OFFLINE_UPDATE.md)). A plan restricts
+the exact signed options, provider inventory and known split SYSTEM.
+The legacy unscoped route still works. Neither a browser hash nor a file
+name replaces TUF, the signed transition, independent loader choice or
+verified base. No runtime planner, account, or per-boot dependency scan.
+
+`native`, `full` and `multilib` are **fixed source build profiles**, not
+names for the legacy full SYSTEM. They require empty options and either
+`all` or sorted unique UI tags including `en`. The split profile requires
+`all` because it has no selectable reader or PSP catalogs. Do not infer
+a fixed profile or language set from a release ID: the installed verifier
+refuses those requests until a trusted, matching SYSTEM binding exists.
+The source rehearsal, layout A and any future release policy remain
+separate trust domains. These tests do not authorize redistribution.
+
 ## Runtime boundary
 
 An empty selection still needs the verified kernel, panel and input
