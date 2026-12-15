@@ -1,0 +1,13 @@
+diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
+index ff0fa6f1..e9488f46 100644
+--- a/drivers/mmc/sunxi_mmc.c
++++ b/drivers/mmc/sunxi_mmc.c
+@@ -13,6 +13,8 @@
+  * proper DM_MMC implementation at the end.
+  */
+ 
++/* Test build: abandon the first large DMA read part way through. */
++#define CONFIG_BIRD_DMA_FAULT 1
+ #include <dm.h>
+ #include <errno.h>
+ #include <log.h>

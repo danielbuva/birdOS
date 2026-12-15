@@ -79,6 +79,11 @@ def main():
     module = Path(os.environ.get('BIRDJUMP_KO', HERE / 'birdjump.ko'))
     if not module.is_file():
         raise SystemExit(f'no module: {module} (set BIRDJUMP_KO)')
+    for label, payload in arms:
+        # Stock U-Boot stops the watchdog half way through init_r. Without
+        # this patch a failed candidate waits at its prompt for ever.
+        if payload != 'normal' and b'bird-harness-watchdog-kept' not in Path(payload).read_bytes():
+            raise SystemExit(f'{label}: payload built without harness-watchdog.patch')
     log = (a.out / 'trials.jsonl'); a.out.mkdir(parents=True, exist_ok=True)
     prev = boot_id()
     if not prev:

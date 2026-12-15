@@ -31,10 +31,10 @@ index 4dd4a331..9adba34b 100644
  
 diff --git a/board/sunxi/bird-stream.c b/board/sunxi/bird-stream.c
 new file mode 100644
-index 00000000..85e56fd2
+index 00000000..4e13bfad
 --- /dev/null
 +++ b/board/sunxi/bird-stream.c
-@@ -0,0 +1,147 @@
+@@ -0,0 +1,154 @@
 +// SPDX-License-Identifier: GPL-2.0+
 +/*
 + * birdOS: overlap the LZ4 kernel decode with its card read. See
@@ -142,6 +142,13 @@ index 00000000..85e56fd2
 +	run(st_avail, (total - done) >> 10, BS_DMA_BLOCKS);
 +}
 +
++/* A failed transfer: drop the overlapped decode, booti decodes in full. */
++void bird_stream_abort(int err)
++{
++	if (stats[BS_ACTIVE] && !st_err)
++		st_err = err;
++}
++
 +void bird_stream_end(ulong size)
 +{
 +	if (!stats[BS_ACTIVE])
@@ -245,8 +252,40 @@ index 6d0397d7..35483a3d 100644
  		if (ret)
  			return ret;
  		bird_tick(BIRD_T_DECOMP);
+diff --git a/drivers/mmc/mmc.c b/drivers/mmc/mmc.c
+index 3297be85..51a21c3c 100644
+--- a/drivers/mmc/mmc.c
++++ b/drivers/mmc/mmc.c
+@@ -16,6 +16,7 @@
+ #include <errno.h>
+ #include <mmc.h>
+ #include <bird_boot_ticks.h>
++#include <bird_stream.h>
+ #include <part.h>
+ #include <time.h>
+ #include <linux/bitops.h>
+@@ -554,6 +555,19 @@ ulong mmc_bread(struct blk_desc *block_dev, lbaint_t start, lbaint_t blkcnt,
+ 	do {
+ 		cur = (blocks_todo > b_max) ? b_max : blocks_todo;
+ 		if (mmc_read_blocks(mmc, dst, start, cur) != cur) {
++#if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD)
++			/*
++			 * The first DMA failure turns DMA off, so this
++			 * restarts the card and repeats the read once.
++			 */
++			if (bird_mmc_dma_failed(mmc)) {
++				mmc->has_init = 0;
++				mmc->init_in_progress = 0;
++				if (!mmc_init(mmc) &&
++				    !mmc_set_blocklen(mmc, mmc->read_bl_len))
++					continue;
++			}
++#endif
+ 			pr_debug("%s: Failed to read blocks\n", __func__);
+ 			return 0;
+ 		}
 diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
-index e28c81af..1abf7be7 100644
+index e28c81af..ff0fa6f1 100644
 --- a/drivers/mmc/sunxi_mmc.c
 +++ b/drivers/mmc/sunxi_mmc.c
 @@ -32,6 +32,7 @@
@@ -257,7 +296,7 @@ index e28c81af..1abf7be7 100644
  #ifndef CCM_MMC_CTRL_MODE_SEL_NEW
  #define CCM_MMC_CTRL_MODE_SEL_NEW	0
  #endif
-@@ -262,6 +263,143 @@ static int sunxi_mmc_set_ios_common(struct sunxi_mmc_priv *priv,
+@@ -262,6 +263,172 @@ static int sunxi_mmc_set_ios_common(struct sunxi_mmc_priv *priv,
  	return 0;
  }
  
@@ -290,6 +329,28 @@ index e28c81af..1abf7be7 100644
 +
 +static struct bird_idma_des bird_des[BIRD_IDMA_DES]
 +	__aligned(ARCH_DMA_MINALIGN);
++/* Set by the first failed DMA read: the rest of this boot uses PIO. */
++static bool bird_dma_off;
++static bool bird_dma_failed;
++
++/*
++ * True once, after the read that turned DMA off. The card may still be
++ * sending and the host is half reset, so the caller runs the whole card
++ * initialisation again before it repeats the read with PIO.
++ */
++static void sunxi_mmc_reset(void *regs);
++
++bool bird_mmc_dma_failed(struct mmc *mmc)
++{
++	struct sunxi_mmc_priv *priv = dev_get_priv(mmc->dev);
++
++	if (!bird_dma_failed)
++		return false;
++	bird_dma_failed = false;
++	/* Also restores the FIFO thresholds the error path may clear. */
++	sunxi_mmc_reset(priv->reg);
++	return true;
++}
 +
 +static bool bird_dma_ok(struct mmc_data *data)
 +{
@@ -302,7 +363,7 @@ index e28c81af..1abf7be7 100644
 +	 * the original PIO path, so a DMA fault cannot push the card into
 +	 * a slower bus mode.
 +	 */
-+	return (data->flags & MMC_DATA_READ) &&
++	return !bird_dma_off && (data->flags & MMC_DATA_READ) &&
 +	       data->blocksize == 512 && data->blocks >= 8 &&
 +	       !(buf & (ARCH_DMA_MINALIGN - 1)) &&
 +	       !(bytes & (ARCH_DMA_MINALIGN - 1)) &&
@@ -379,6 +440,13 @@ index e28c81af..1abf7be7 100644
 +			seen = now;
 +			bird_mmc_dma_progress(buf, seen, bytes);
 +		}
++#ifdef CONFIG_BIRD_DMA_FAULT
++		/* Test only: abandon a large read with its transfer open. */
++		if (seen >= 0x100000) {
++			ret = -EIO;
++			break;
++		}
++#endif
 +		if (get_timer(start) > timeout_msecs) {
 +			ret = -ETIMEDOUT;
 +			break;
@@ -401,7 +469,7 @@ index e28c81af..1abf7be7 100644
  static int mmc_trans_data_by_cpu(struct sunxi_mmc_priv *priv, struct mmc *mmc,
  				 struct mmc_data *data)
  {
-@@ -401,8 +539,16 @@ static int sunxi_mmc_send_cmd_common(struct sunxi_mmc_priv *priv,
+@@ -401,8 +568,21 @@ static int sunxi_mmc_send_cmd_common(struct sunxi_mmc_priv *priv,
  
  		bytecnt = data->blocksize * data->blocks;
  		debug("trans data %d bytes\n", bytecnt);
@@ -411,6 +479,11 @@ index e28c81af..1abf7be7 100644
 +		if (bird_dma_ok(data)) {
 +			ret = bird_trans_data_by_dma(priv, data,
 +						     cmdval | cmd->cmdidx);
++			if (ret) {
++				bird_dma_off = true;
++				bird_dma_failed = true;
++				bird_stream_abort(ret);
++			}
 +		} else
 +#endif
 +		{
@@ -422,10 +495,10 @@ index e28c81af..1abf7be7 100644
  				SUNXI_MMC_RINT_INTERRUPT_ERROR_BIT;
 diff --git a/include/bird_stream.h b/include/bird_stream.h
 new file mode 100644
-index 00000000..8b32da50
+index 00000000..f82e93b9
 --- /dev/null
 +++ b/include/bird_stream.h
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,52 @@
 +/* SPDX-License-Identifier: GPL-2.0+ */
 +/*
 + * birdOS: decode the staged LZ4 kernel while the card is still reading it.
@@ -464,6 +537,9 @@ index 00000000..8b32da50
 +void bird_mmc_dma_progress(ulong buf, ulong done, ulong total);
 +void bird_stream_begin(ulong src, ulong dst, ulong cap);
 +void bird_stream_end(ulong size);
++void bird_stream_abort(int err);
++struct mmc;
++bool bird_mmc_dma_failed(struct mmc *mmc);
 +bool bird_stream_ready(ulong src, ulong dst, ulong *len);
 +int bird_stream_fdt(void *blob, int chosen);
 +#else

@@ -1,0 +1,19 @@
+diff --git a/drivers/watchdog/sunxi_wdt.c b/drivers/watchdog/sunxi_wdt.c
+index 467db5fe..9f21afcd 100644
+--- a/drivers/watchdog/sunxi_wdt.c
++++ b/drivers/watchdog/sunxi_wdt.c
+@@ -183,7 +183,13 @@ static int sunxi_wdt_probe(struct udevice *dev)
+ 	if (!priv->regs)
+ 		return -EINVAL;
+ 
+-	sunxi_wdt_stop(dev);
++	/*
++	 * birdjump harness: Linux armed the 16 s watchdog before the jump.
++	 * Leave it running, so a candidate that stops at the prompt or in
++	 * early Linux still resets into the card's own loader. The Linux
++	 * driver stops it. run.py refuses payloads without this marker.
++	 */
++	printf("bird-harness-watchdog-kept\n");
+ 
+ 	return 0;
+ }

@@ -1,0 +1,150 @@
+diff --git a/board/sunxi/bird-stream.c b/board/sunxi/bird-stream.c
+index 4e13bfad..8259b76d 100644
+--- a/board/sunxi/bird-stream.c
++++ b/board/sunxi/bird-stream.c
+@@ -9,6 +9,11 @@
+ #include <linux/libfdt.h>
+ #include <linux/errno.h>
+ #include <linux/kernel.h>
++#ifdef CONFIG_ZSTD
++#include <malloc.h>
++#define ZSTD_STATIC_LINKING_ONLY
++#include <linux/zstd_lib.h>
++#endif
+ #ifdef CONFIG_BIRD_STREAM_VERIFY
+ #include <u-boot/crc.h>
+ #endif
+@@ -43,10 +48,74 @@ static u64 counter(void)
+ 	return v;
+ }
+ 
++#ifdef CONFIG_ZSTD
++/*
++ * The same overlap for a zstd frame. ZSTD_decompressContinue() takes one
++ * block at a time and writes straight to the final Image address, so the
++ * already decoded Image is the window and no extra buffer is needed. The
++ * frame's XXH64, when present, is checked by the last step.
++ */
++#define BIRD_ZSTD_TICKS_PER_KB	460
++static ZSTD_DCtx *zs __section(".data");
++
++static int zstd_step(struct ulz4_stream *s, size_t avail)
++{
++	size_t need = ZSTD_nextSrcSizeToDecompress(zs);
++	size_t got;
++
++	if (!need) {
++		s->done = 1;
++		return 1;
++	}
++	if (avail < s->in || avail - s->in < need)
++		return 0;
++	got = ZSTD_decompressContinue(zs, s->dst + s->out, s->cap - s->out,
++				      s->src + s->in, need);
++	if (ZSTD_isError(got))
++		return -EINVAL;
++	s->in += need;
++	s->out += got;
++	return 0;
++}
++
++static int zstd_probe(void)
++{
++	size_t size;
++	void *work;
++
++	if (st.in || zs || st_avail < 4 || *(const u32 *)st_src != 0xfd2fb528)
++		return 0;
++	size = ZSTD_estimateDCtxSize();
++	work = memalign(64, size);
++	zs = work ? ZSTD_initStaticDCtx(work, size) : NULL;
++	if (!zs)
++		return -ENOMEM;
++	st.block_max = ZSTD_BLOCKSIZE_MAX;
++	return ZSTD_isError(ZSTD_decompressBegin(zs)) ? -EINVAL : 0;
++}
++#endif
++
++static int step(size_t avail)
++{
++#ifdef CONFIG_ZSTD
++	if (zs)
++		return zstd_step(&st, avail);
++#endif
++	return ulz4_stream_step(&st, avail);
++}
++
+ static void run(ulong avail, ulong budget_kb, int slot)
+ {
+ 	u64 t0 = counter();
+-	ulong cost = (st.block_max >> 10) * BIRD_DECODE_TICKS_PER_KB;
++	ulong rate = BIRD_DECODE_TICKS_PER_KB;
++	ulong cost;
++
++#ifdef CONFIG_ZSTD
++	st_err = st_err ? st_err : zstd_probe();
++	if (zs)
++		rate = BIRD_ZSTD_TICKS_PER_KB;
++#endif
++	cost = (st.block_max >> 10) * rate;
+ 
+ 	while (!st_err && !st.done) {
+ 		size_t in = st.in;
+@@ -56,7 +125,7 @@ static void run(ulong avail, ulong budget_kb, int slot)
+ 		if (budget_kb != ~0UL &&
+ 		    budget_kb * BIRD_READ_TICKS_PER_KB <= cost)
+ 			break;
+-		ret = ulz4_stream_step(&st, avail);
++		ret = step(avail);
+ 		if (ret < 0) {
+ 			st_err = ret;
+ 			break;
+@@ -86,6 +155,9 @@ void bird_stream_begin(ulong src, ulong dst, ulong cap)
+ 	st_src = src;
+ 	st_avail = 0;
+ 	st_err = 0;
++#ifdef CONFIG_ZSTD
++	zs = NULL;
++#endif
+ 	stats[BS_ACTIVE] = 1;
+ }
+ 
+diff --git a/cmd/booti.c b/cmd/booti.c
+index 35483a3d..3553e356 100644
+--- a/cmd/booti.c
++++ b/cmd/booti.c
+@@ -74,7 +74,7 @@ static int booti_start(struct bootm_info *bmi)
+ 		bird_detail(BIRD_DECODE_BEGIN);
+ 		/* A clean overlapped decode of this exact frame already
+ 		 * produced the Image; anything else decodes here. */
+-		if (ctype == IH_COMP_LZ4 &&
++		if ((ctype == IH_COMP_LZ4 || ctype == IH_COMP_ZSTD) &&
+ 		    bird_stream_ready(ld, dest, &dest_end) &&
+ 		    dest_end <= decomp_len) {
+ 			ret = 0;
+diff --git a/lib/Makefile b/lib/Makefile
+index 07702cef..537236de 100644
+--- a/lib/Makefile
++++ b/lib/Makefile
+@@ -47,6 +47,7 @@ obj-$(CONFIG_SMBIOS_PARSER) += smbios-parser.o
+ obj-$(CONFIG_IMAGE_SPARSE) += image-sparse.o
+ obj-y += ldiv.o
+ obj-$(CONFIG_XXHASH) += xxhash.o
++CFLAGS_xxhash.o += -O2 -mno-strict-align
+ obj-y += net_utils.o
+ obj-$(CONFIG_PHYSMEM) += physmem.o
+ obj-y += rc4.o
+diff --git a/lib/zstd/Makefile b/lib/zstd/Makefile
+index 2003e184..e6dcce18 100644
+--- a/lib/zstd/Makefile
++++ b/lib/zstd/Makefile
+@@ -11,6 +11,9 @@
+ obj-y += zstd_decompress.o
+ obj-y += zstd_common.o
+ 
++# birdOS: decoding has to keep up with the card. Caches and MMU are on.
++ccflags-y += -O2 -mno-strict-align -Dmemcpy=__builtin_memcpy -Dmemset=__builtin_memset
++
+ ifeq ($(CONFIG_ZSTD_LIB_MINIFY),y)
+ ccflags-y += -DHUF_FORCE_DECOMPRESS_X1
+ ccflags-y += -DZSTD_FORCE_DECOMPRESS_SEQUENCES_SHORT

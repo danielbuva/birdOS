@@ -1,0 +1,66 @@
+diff --git a/boot/pxe_utils.c b/boot/pxe_utils.c
+index 69f232eb..4e682625 100644
+--- a/boot/pxe_utils.c
++++ b/boot/pxe_utils.c
+@@ -9,6 +9,8 @@
+ #include <bootflow.h>
+ #include <bird_boot_ticks.h>
+ #include <bird_stream.h>
++#include <blk.h>
++#include <part.h>
+ #include <command.h>
+ #include <dm.h>
+ #include <env.h>
+@@ -100,6 +102,8 @@ int format_mac_pxe(char *outbuf, size_t outbuf_len)
+  * @filesizep: If not NULL, returns the file size in bytes
+  * Returns 1 for success, or < 0 on error
+  */
++static int bird_raw_kernel(ulong addr, ulong *sizep);
++
+ static int get_relfile(struct pxe_context *ctx, const char *file_path,
+ 		       unsigned long file_addr, enum bootflow_img_t type,
+ 		       ulong *filesizep)
+@@ -133,7 +137,10 @@ static int get_relfile(struct pxe_context *ctx, const char *file_path,
+ 	if (file_addr == BIRD_STREAM_SRC)
+ 		bird_stream_begin(file_addr, BIRD_STREAM_DST,
+ 				  BIRD_STREAM_SRC - BIRD_STREAM_DST);
+-	ret = ctx->getfile(ctx, relfile, addr_buf, type, &size);
++	if (file_addr == BIRD_STREAM_SRC && env_get("bird_raw_lba"))
++		ret = bird_raw_kernel(file_addr, &size);
++	else
++		ret = ctx->getfile(ctx, relfile, addr_buf, type, &size);
+ 	if (ret < 0) {
+ 		bird_stream_end(0);
+ 		return log_msg_ret("get", ret);
+@@ -147,6 +154,31 @@ static int get_relfile(struct pxe_context *ctx, const char *file_path,
+ 	return 1;
+ }
+ 
++/*
++ * Experiment only: read the kernel from one known contiguous extent, as a
++ * boot record would describe it, instead of walking FAT. The build fixes
++ * bird_raw_lba and bird_raw_size (hex) for one prepared test card, and the
++ * frame magic must match. Never part of a shipping loader.
++ */
++static int bird_raw_kernel(ulong addr, ulong *sizep)
++{
++	ulong lba = env_get_hex("bird_raw_lba", 0);
++	ulong size = env_get_hex("bird_raw_size", 0);
++	struct blk_desc *desc = blk_get_dev("mmc", 0);
++	ulong blocks = DIV_ROUND_UP(size, 512);
++	u32 magic;
++
++	if (!desc || !lba || !size || addr + size > 0x4a000000)
++		return -EINVAL;
++	if (blk_dread(desc, lba, blocks, (void *)addr) != blocks)
++		return -EIO;
++	magic = *(u32 *)addr;
++	if (magic != 0x184d2204 && magic != 0xfd2fb528)
++		return -ENOENT;
++	*sizep = size;
++	return 1;
++}
++
+ int get_pxe_file(struct pxe_context *ctx, const char *file_path,
+ 		 ulong file_addr)
+ {

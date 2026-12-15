@@ -78,18 +78,22 @@ The OS must not change behavior because of them.
 These numbers come from running a candidate U-Boot proper from memory on
 B (birdjump harness). The card was never written. They cover proper's
 entry to the usable menu only, not ROM, SPL, DRAM training or BL31.
-Alternating runs, n=4 each, median ms:
+Alternating runs, n=6 each, median ms:
 
 | | Control | Candidate |
 |---|---:|---:|
-| Proper entry to Linux | 1107.0 | 698.3 |
-| Proper entry to usable menu | 1300.7 | 891.2 |
+| Proper entry to Linux | 1106.8 | 659.9 |
+| Proper entry to usable menu | 1299.8 | 849.3 |
 
 The candidate combines caches during early setup, a silent U-Boot
 console, a reordered cache cleanup before the jump, and DMA card reads
-with LZ4 decoding that overlaps the kernel read. The decoded kernel
-matched bit for bit. One candidate boot read the card about 3× slower.
-DMA is now limited to bulk reads and is being measured again. None of
+with LZ4 decoding that overlaps the kernel read. It also leaves the PMIC
+rails alone, because Linux sets them up itself; rail states in Linux were
+identical. The decoded kernel matched bit for bit. Two of 13 boots of
+earlier versions hung before the kernel read and one read the card about
+3× slower. The current version has not hung or slowed down in 18 boots;
+the cause of the early hangs is still open. A failed DMA read does not
+recover yet. None of
 this changes the files on BIRD, the selector or the memory map, except
 that early setup puts temporary page tables at 0x48000000. They are
 gone before relocation.

@@ -87,7 +87,14 @@ and module signing is off on this kernel.
   normal full decode unless the stream finished cleanly for the same
   source and destination. `stream-off.patch` keeps DMA and disables the
   overlap; `stream-verify.patch` adds CRC32 of the staged frame and the
-  decoded Image to `bird,boot-stream` for validation runs.
+  decoded Image to `bird,boot-stream` for validation runs. After a failed
+  DMA read the card is initialised again and the read repeated with PIO;
+  `stream-fault.patch` forces that path. Not yet proven on hardware.
+* `stream-zstd.patch` (with `cfg:CONFIG_ZSTD=y`, after `stream`): the same
+  overlap for a zstd kernel. Not yet measured.
+* `raw-kernel.patch`: experiment only. Reads the kernel from one known
+  extent given by `env:bird_raw_lba` and `env:bird_raw_size`, so a kernel
+  format can be tested without changing BIRD.
 
 ## Faults found in the harness itself
 
@@ -104,6 +111,11 @@ and module signing is off on this kernel.
 
 The module never writes storage. It refuses to arm with secondary CPUs
 online. A hang or a bad candidate ends in a watchdog reset into the card's
-own loader. Remove the module (`rmmod birdjump`) and `/run/birdjump` after a
+own loader. This needs `harness-watchdog.patch`: the stock `sunxi_wdt` probe
+stops the watchdog in `init_r`, so a candidate that failed later (a kernel
+read error, then the U-Boot prompt) left B waiting for a manual power cycle
+once, in r23. `build.sh` always applies the patch and `run.py` refuses a
+payload without it. The 16 s cover U-Boot and Linux up to its own watchdog
+driver, which stops the timer. Remove the module (`rmmod birdjump`) and `/run/birdjump` after a
 series. On B, reapply the closed-lid timer guard after every series
 (device-lab README).

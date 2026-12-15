@@ -5,7 +5,8 @@
 # patches, any other ITEM = patches/ITEM.patch, cfg:NAME=VALUE edits .config,
 # env:NAME=VALUE adds a default environment line.
 # Outputs payload.bin, the linked ELF and nm map per variant. No raw area,
-# selector, SPL or installer is produced.
+# selector, SPL or installer is produced. Every variant also gets
+# harness-watchdog.patch, which run.py requires.
 set -eu
 
 HERE=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
@@ -67,6 +68,7 @@ docker run --rm --init --name "claude-boot-jump-$$" --platform linux/amd64 --net
         tools/dumpimage -T flat_dt -p 1 -o /tmp/bl31.bin /tmp/control.itb >/dev/null
         echo "431009313966f9a6579ae5741976c15082071b387a3da82a8dee985383e97673  /tmp/bl31.bin" | sha256sum -c - >/dev/null
         cfg=0
+        patch -p1 --fuzz=0 -s </recipe/jump/patches/harness-watchdog.patch
         for item in $(echo "$items" | tr , " "); do
             case $item in
             clean) ;;
