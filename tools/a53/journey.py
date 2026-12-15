@@ -468,21 +468,31 @@ def settings_report(trace):
 
 
 POWER_FIELDS = ("uptime_s capacity status bat_uv bat_ua usb_online usb_uv usb_limit_ua "
-                "battery_health usb_health charge_max_ua blank cpus freq_khz temp_mc boot").split()
+                "battery_health usb_health charge_max_ua blank bl_power brightness dpms cpus freq_khz temp_mc boot").split()
 
 
 def power_report(trace):
     """Keep gauge movement separate from charge mode and the uncalibrated ADC."""
     lines = trace.splitlines()
-    if not lines or lines[0].split("\t") != POWER_FIELDS or len(lines) < 3:
+    fields = lines[0].split("\t") if lines else []
+    legacy = [name for name in POWER_FIELDS if name not in ("bl_power", "brightness", "dpms")]
+    if fields not in (POWER_FIELDS, legacy) or len(lines) < 3:
         raise ValueError("expected power.sh header and at least two samples")
     groups = []
     previous = None
     for line in lines[1:]:
         values = line.split("\t")
-        if len(values) != len(POWER_FIELDS):
+        if len(values) != len(fields):
             raise ValueError("malformed power sample")
-        row = dict(zip(POWER_FIELDS, values))
+        row = dict(zip(fields, values))
+        if fields == legacy:
+            row.update(bl_power=None, brightness=None, dpms=None)
+        else:
+            row["bl_power"] = int(row["bl_power"])
+            row["brightness"] = int(row["brightness"])
+            if (row["bl_power"] not in range(5) or row["brightness"] < 0 or
+                    row["dpms"] not in ("On", "Off", "Standby", "Suspend")):
+                raise ValueError("invalid display sample")
         row["uptime_s"] = float(row["uptime_s"])
         for key in ("capacity", "bat_uv", "bat_ua", "usb_online", "usb_uv", "usb_limit_ua",
                     "charge_max_ua", "blank", "freq_khz", "temp_mc"):
@@ -503,7 +513,8 @@ def power_report(trace):
         # A workload may use dynamic CPU clocks. Record their range without
         # splicing across a suspend, attachment, supply or health transition.
         conditions = {k: row[k] for k in ("usb_online", "usb_limit_ua", "charge_max_ua",
-                                           "battery_health", "usb_health", "blank", "cpus")}
+                                           "battery_health", "usb_health", "blank", "bl_power",
+                                           "brightness", "dpms", "cpus")}
         if (not previous or conditions != groups[-1][0]
                 or row["uptime_s"] - previous["uptime_s"] > 30):
             groups.append((conditions, []))

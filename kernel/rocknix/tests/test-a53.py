@@ -124,7 +124,7 @@ class Journey(unittest.TestCase):
     def test_power_cap_is_distinct_from_current_and_status(self):
         def sample(t, percent, mode="Charging", limit=100000, blank=4, cpus="0", health="Good"):
             fields = [t, percent, mode, 3716000, 454000, 1, 5210000, limit, "Good", health,
-                      1024000, blank, cpus, 480000, 42587, "12345678-abcd-4321-abcd-123456789abc"]
+                      1024000, 4, blank, 250, "On", cpus, 480000, 42587, "12345678-abcd-4321-abcd-123456789abc"]
             return "\t".join(map(str, fields))
 
         def report(*samples):
@@ -139,6 +139,12 @@ class Journey(unittest.TestCase):
         a, b, c, d, e = result["spans"]
         self.assertEqual([x["n"] for x in result["spans"]], [2, 2, 2, 1, 1])
         self.assertEqual(a["raw_bat_ua"]["median"], 454000)
+        # FB blank can remain 4 and DSI On through a backlight-only resume.
+        self.assertEqual((a["blank"], c["blank"], c["bl_power"], c["dpms"]), (4, 4, 0, "On"))
+        self.assertEqual(len(report(rows[0], sample(25, 45, blank=0))["spans"]), 2)
+        prior = ["\t".join(journey.POWER_FIELDS), *rows[:2]]
+        prior = ["\t".join(line.split("\t")[:12] + line.split("\t")[15:]) for line in prior]
+        self.assertIsNone(journey.power_report("\n".join(prior))["spans"][0]["bl_power"])
         self.assertTrue(a["charging_while_falling"])
         self.assertEqual((a["down"], b["up"], c["percentage_points"]), (1, 1, 0))
         self.assertEqual(c["modes"], ["Charging", "Not charging"])

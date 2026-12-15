@@ -77,8 +77,11 @@ python3 -B tools/a53/tune.py power --trace "$out/power.tsv"
 ```
 
 The analyzer rejects mixed boots and out-of-order samples. It splits at
-gaps over 30 seconds and changes in power source, limits, health, panel
-blanking or CPU mask. Record the useful work and thermal conditions
+gaps over 30 seconds and changes in power source, limits, health, CPU
+mask or display signals. In fake suspend C retained an enabled DSI
+connector and fb0 blank 4 even as backlight power changed from 4 to 0.
+Use the backlight, brightness and DSI fields together. Older traces lack
+those observations and report null for them. Record the useful work and thermal conditions
 separately. The 15-second observer adds wakeups. Match its cadence in
 both arms. An unchanged percentage over a short span is inconclusive.
 Inspect repeated gauge steps and settled voltage under the same load.
