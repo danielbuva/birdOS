@@ -126,44 +126,51 @@ These properties are optional. The OS must behave the same without them.
 
 ## Measured on B, not installed (Experimental)
 
-These numbers come from running a candidate U-Boot proper from memory on
-B (birdjump harness). The card was never written. They cover proper's
-entry to the usable menu only, not ROM, SPL, DRAM training or BL31.
-Alternating runs, n=6 each, median ms:
+The candidate is packaged privately and installed nowhere:
+`loader.bin`, SHA-256 `64155294…`, 466,433 bytes. It keeps the installed SPL
+and BL31 and changes U-Boot proper only. Identity, build items and the
+physical test list are in [the package record](../kernel/uboot-fast/jump/README.md#the-private-package).
+It is not part of the integrated build or of any update.
 
-| | Control | Candidate |
-|---|---:|---:|
-| Proper entry to Linux | 1106.8 | 659.9 |
-| Proper entry to usable menu | 1299.8 | 849.3 |
+These numbers come from running proper from memory on B (birdjump harness).
+The card was never written. They cover proper's entry to the usable menu
+only, not ROM, SPL, DRAM training or BL31. Alternating runs, median ms:
 
-The candidate combines caches during early setup, a silent U-Boot
-console, a reordered cache cleanup before the jump, and DMA card reads
-with LZ4 decoding that overlaps the kernel read. It also leaves the PMIC
-rails as SPL set them, because Linux sets them itself; rail states in
-Linux were identical. The decoded kernel matched bit for bit. The cache
-and rail parts stay unaccepted until the gate above passes.
+| Kernel source | Loader and codec | Entry to Linux | Entry to usable menu | n |
+|---|---|---:|---:|---:|
+| Prepared extent for the candidates | Original, LZ4 | 1106.7 | 1299.6 | 8 |
+| | Candidate, LZ4 | 642.3 | 832.5 | 8 |
+| | Candidate, zstd | 546.1 | 738.9 | 8 |
+| Today's files through FAT | Original, LZ4 | | 1299.3 | 5 |
+| | Candidate, LZ4 | | 839.3 | 5 |
+
+zstd through FAT was not measured with this exact build. The candidate
+combines caches during early setup, a silent U-Boot console, a reordered
+cache cleanup before the jump, cached sectors between file opens, and DMA
+card reads with decoding that overlaps the reads. It also leaves the PMIC
+rails as SPL set them. Rail states in Linux were identical, but the harness
+starts after Linux has already set them, so a cold start has to confirm it.
+The cache and rail parts stay unaccepted until the gate above passes.
+
+**Not proven:** a cold start, rails after it, SPL loading the larger image,
+the fault light, other units, and RAM, rail and panel qualification.
 
 * Trimming U-Boot's own device tree from 36 to 12 KB saves about 20 ms
   more. It is not part of the table. Linux gets its own device tree, which
   does not change.
-* If a DMA read fails, the loader stops the transfer, restarts the card
-  and repeats the read without DMA. Forced failures recovered in 5 of 5
-  boots and added about 180 ms.
-* A stalled read is different from a failed one. The first recovery for a
-  stalled card worked in 1 of 2 tries. In the other, Linux never started and
-  the watchdog returned B to its installed loader. A 10 s total limit with
-  five fault tests is being built. **No candidate is ready to package until
-  those pass.**
+* Card faults are bounded: 1.5 s without new data (2 s with PIO), one
+  controller stop, restart, identity check and reread per boot, and 10 s for
+  all card work. 15 of 15 runs over five simulated faults ended as designed,
+  in a normal boot or a visible stop at most 4.4 s after the fault. The
+  version before this limit recovered from a stall in only 1 of 2 tries.
 * Two of 13 boots of earlier versions hung before the kernel read. The
   cause is open.
-* Slow card reads hit every loader, **including the installed one**. Two
-  normal card boots reached Linux at 3,121 and 3,124 ms on the counter
-  against about 1,443 ms for the rest, and four harness boots had the same
-  pattern. Card setup takes its normal time, then single reads take
-  about 245 ms longer and the kernel read about 830 ms longer. DMA and
-  non-DMA reads stall alike and the data is correct. All three boots that
-  followed 10 minutes of heavy card reads were slow. The cause is open;
-  the leading idea is internal work in the card after heavy use.
+* Slow card reads are **unexplained and not a candidate fault**. 8 of the
+  first 179 recorded boots on B were slow, two of them through the installed
+  loader, and none of the next 108. Reads took about 245 ms longer each with
+  correct data. All three boots after one 10-minute heavy load were slow, but
+  two later boots after the same load and three after an 8 GB read were
+  normal, so heavy use alone does not explain it.
 * In-loader soak on 4 boots: 20 DMA rereads, 20 rereads without DMA and
   96 RAM round trips of the kernel, no wrong CRC.
 
@@ -187,16 +194,14 @@ should change it before the streaming loader is accepted on hardware.
 
 ### P1b. A zstd kernel decoded while it is read (Experimental, measured on B)
 
-zstd -19 saves 2.3 MB of reading. From U-Boot's start to the usable menu the
-candidate took a median 747 ms with zstd (n=6) against 848 ms with LZ4 (n=5).
-A sixth LZ4 boot is excluded because the test loader never started. Linux's
-own memory map showed the kernel at 0x40200000 in all 12 boots. Earlier totals
-are withdrawn: one set copied the zstd Image back and entered at another
-address, and one build left strict alignment on for the zstd files. A
-comparison counts only when the final address, copy count, reservation and
-decoded bytes match in the clean and the retry path (`stream-place.patch`
-records them). Installed loaders cannot read zstd, so keep LZ4 until a
-zstd loader passes the fault tests and is adopted.
+zstd -19 saves 2.3 MB of reading. With equal placement it reached the menu
+about 94 ms sooner than LZ4 in the table above (n=8 each). Linux's own memory
+map confirmed the kernel at 0x40200000. Earlier slower totals are void: one
+set copied the Image back and entered elsewhere, another was built with
+strict alignment. A comparison counts only when final address, copies,
+reservation and decoded bytes match in the clean and retry paths.
+Installed loaders cannot read zstd, so keep LZ4 until a loader that reads it
+is adopted on every unit that receives the kernel.
 
 ### P2. Contiguous, aligned boot files (Proposed, Coordinate)
 
@@ -258,7 +263,8 @@ replace that contract as well as pass Linux its final DTB in x0.
 
 | Decision | Label | Notes |
 |---|---|---|
-| Adopt the experimental proper candidate on a card | Owner review | Needs passing fault tests, then a cold card-write gate and recovery on B |
+| Try the packaged candidate on a card | Owner review | One cold start in a physical session with a recovery card. [Test order](../kernel/uboot-fast/jump/README.md#the-private-package) |
+| One-use boot trial | Owner review | Separate patch, not packaged. One register word, no card write. 4 of 4 harness cases correct, but no second system was tried and power-off is unknown. [Design](../kernel/uboot-fast/jump/README.md#one-use-trial) |
 | zstd or LZ4 kernel | Coordinate | P1b, only with an adopted loader that reads zstd |
 | LZ4 block size | Coordinate | P1, after the streaming loader is accepted |
 | Full per-unit RAM timing training | Owner review | Needs a new SPL. Today only read calibration runs live |

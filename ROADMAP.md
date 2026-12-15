@@ -163,9 +163,9 @@ except where the last column says otherwise.
 
 | # | Work | Why now | Next step | Needs |
 | --- | --- | --- | --- | --- |
-| 1 | **Save integrity** | [Mixed generations](docs/BOOT_TO_GAME_HANDOFF.md#mixed-save-generations) can silently restore older progress. [NGP flash](docs/DATA_V1.md#managed-core-ownership) loses pages on an ordinary rewrite. mGBA can write to the wrong flash bank after a state load. | Reproduce each on disposable files. Fix and test through interruption and reopen. Refuse a doubtful automatic resume and keep every file. | dani for the user-facing recovery policy |
+| 1 | **Save integrity** | [Mixed generations](docs/BOOT_TO_GAME_HANDOFF.md#mixed-save-generations) can still silently restore older progress. The [NGP and GBA flash losses](docs/DATA_V1.md#managed-core-ownership), nested managed saves and stale rewind records are fixed in source, not installed. | Finish a resume policy that survives interruption at every write, keeps every file and recovers the last complete pair. Test the fixed cores with real flash saves on C. | dani for the user-facing recovery policy |
 | 2 | **One integrated build** | The kernel, MPV and managed saves changed after the last complete images. | Rebuild both ABIs, roots and packs from one commit. Run the full host suite, guests and [signed update rehearsal](tools/system/README.md#source-update-and-reader-repair). | dani before any installed trial |
-| 3 | **Loader reliability, then speed** | The candidate cuts U-Boot entry to usable menu from 1300 to 849 ms on B, but a stalled card read does not always recover and slow card reads are unexplained on every loader. | Pass the fault tests with a hard read limit. Compare a slow and a normal boot by command. Then choose zstd or LZ4 at equal placement. | dani to write a loader or change RAM training. Cold boots and other units are physical |
+| 3 | **Loader** | The [packaged candidate](docs/BOOT_CONTRACT.md#measured-on-b-not-installed-experimental) cuts U-Boot entry to usable menu from 1299 to 839 ms on B with today's files, 739 ms with zstd. Its faults are bounded. Every run started from Linux, so a cold start is unproven. | One cold start on a unit with a recovery card: rails, card init, larger image. Then other units. The cause of rare slow card reads stays open. | dani to write a loader or change RAM training. Physical |
 | 4 | **Readiness by selected action** | The menu is usable at about 2.1 s and apps at 7.2 s from the counter. A game waits for services it may not use. | Trace one queued game through adoption, its real prerequisites and first frame. Then narrow one gate at a time, with cancellation and return. | Autonomous on C |
 | 5 | **Restore and core correctness** | Several cores report a successful load that lost state. Others fail only in one mode. | Fix by [evidence](docs/BOOT_TO_GAME_HANDOFF.md#other-replay-controls), starting with refused loads, Nestopia input and PUAE timeouts. Require progress the program itself produces. | Autonomous |
 | 6 | **Update and recovery** | Signed updates, repair and five restart points pass in guests with lab keys. | Keep source transitions current with item 2. Test real stops and full media. | dani for public trust, kernel-size limits, data migration and automatic rollback |
@@ -183,8 +183,8 @@ measurements are in the linked evidence. Reopen one only with a new reason.
 
 ## Decisions for dani
 
-1. **Loader on a card.** Whether to write the candidate to B once its fault
-   tests pass, with a reader available for recovery.
+1. **Loader on a card.** Whether to try the packaged candidate in a physical
+   session with a recovery card at hand.
 2. **RAM training.** Only read calibration trains today. Full training needs
    a new SPL and checks on every unit.
 3. **Save recovery policy.** What the user sees when the automatic state and

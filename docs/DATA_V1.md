@@ -53,7 +53,13 @@ managed directory is never permission to delete an older one. A return
 to a reader which ignores these namespaces can fork progress. Keep such
 transitions outside the automatic recovery window.
 
-Preserve core-owned files too. The pinned Beetle NGP
+Preserve core-owned files too. The independent build now patches both known
+losses (106c8d5). Beetle NGP keeps the larger page range, refuses short
+snapshots, replaces its file atomically and keeps damaged ones. mGBA keeps
+the selected flash bank when a state load replaces the backing. Both run
+their checks against the real core objects during the build. The installed
+system still has the old cores, and no real save has been tested on a
+handheld. Unpatched, the pinned Beetle NGP
 [commits cartridge flash on unload](https://github.com/libretro/beetle-ngp-libretro/blob/139fe34c8dfc5585d6ee1793a7902bca79d544de/mednafen/ngp/rom.c#L78-L89).
 Its [`.flash` writer](https://github.com/libretro/beetle-ngp-libretro/blob/139fe34c8dfc5585d6ee1793a7902bca79d544de/mednafen/ngp/system.c#L35-L51)
 ignores short writes and close errors. Frontend SRAM checks alone miss

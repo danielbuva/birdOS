@@ -667,7 +667,8 @@ that picked the wrong frontend and missed the rename marker.
   ownership, failed buffered close and final rename, cross-game Undo
   and interruption. Inspect the effective H700 frame skip first. A seed
   of 3 with automatic skipping off can select fixed skipping.
-- Exercise mGBA 128 KiB flash with bank 1 through mask, write, deferred
+- The [bank fix](DATA_V1.md#managed-core-ownership) passes its build check.
+  Still exercise mGBA 128 KiB flash with bank 1 through mask, write, deferred
   unmask and a second write. Check both halves after close and reopen,
   including immediate exit. Keep run-ahead off. Compare asymmetric raw
   inputs across consumers before resolving conflicting X/Y labels.
