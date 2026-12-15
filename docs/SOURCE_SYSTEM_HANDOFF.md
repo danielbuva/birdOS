@@ -113,6 +113,12 @@ reassemble the native image. Both provider build trees are present.
   armhf SDK. TF-A 2.12, U-Boot 2026.01, SPL, Linux 7.0.11, modules,
   DTB, BusyBox and early archive build from declared inputs. Earlier
   independent builds matched kernel, LZ4, DTB and base archive hashes.
+  The [AXP717 fixes](../tools/system/README.md#firmware-kernel-and-early-userspace)
+  move the private kernel pin from 1f2a41dcb38e to bcc888279d88.
+  Image remains 16,064,520 bytes, LZ4 8,539,601 → 8,539,722. DTB, config,
+  built-in module list and exported symbol versions match. Both update
+  rehearsals and three virtual RAM layouts passed against the new image.
+  These tests have no PMIC. The installed kernel remains the control.
   The latest apps tree was updated incrementally. Reproduce the entire
   final graph twice before claiming deterministic images.
 - Board hook → SquashFS SYSTEM, separate blank 256 MiB ext4 STORAGE

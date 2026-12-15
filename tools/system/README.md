@@ -135,6 +135,17 @@ the polling region entirely. Its final source and the board DTB must
 match the reviewed digests. Boot sources also pin the Realtek Wi-Fi,
 Bluetooth and shared configuration blobs and their license.
 
+The private Linux recipe pins the three post-vendor AXP717 driver inputs.
+In 7.0.11 the USB health path used bit 5 as an address, reading power-on
+status at 0x20. Battery health missed combined faults and its read-modify-write
+could acknowledge unrelated events. Both drivers now share register 0x08
+using only the reported write-one-to-clear bits. Read the input limit live.
+Encode and decode the poweroff threshold in bits 6–4 of 0x24 and reject
+unrepresentable requests. See the [AXP717 register tables](https://dl.100ask.net/Hardware/MPU/R818-DshanPI-ROSx/AXP717_Datasheet_V1.0_en.pdf#page=36).
+The DT, protection thresholds, charging current, voltage and fuel gauge
+calibration are unchanged. Reconcile these fixes at the next Linux update.
+Host tests model the registers. Do not induce a hardware fault to test them.
+
 The 512, 1024 and 2048 MiB guests check FIT selection, LZ4 placement,
 the linked decoder, Image, FAT, initial and configured policy and
 rejection of same-size corruption. The instruction clock counts simulated

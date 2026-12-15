@@ -22,6 +22,13 @@ for file in vendor/packages/linux/patches/{mainline,7.0}/*.patch vendor/devices/
     sed 's/@TARGET_CPU@/cortex-a53/g; s/@DEVICE@/H700/g' "$file" | patch -s -p1
 done
 test "$(wc -l <"$out/patches")" = 30
+# Pin the post-vendor inputs. Recheck the shared W1C register on upgrades.
+sha256sum -c - <<'EOF'
+b495655e586772b4032a53e24e4081b95db7d8b610ad8a59b63fee43154e7a0f  drivers/mfd/axp20x.c
+b5ef8f486a36d205fba7856597147f41e7adc79d3f6529d726cd2d2d489a9716  drivers/power/supply/axp20x_battery.c
+d2aed27b7d840743170a86d60616bdc0a54261bfbf4701c2d9f8c12aa6466185  drivers/power/supply/axp20x_usb_power.c
+EOF
+patch -p1 --fuzz=0 </recipe/axp717.patch
 rsync -a vendor/devices/H700/linux/dts/ arch/arm64/boot/dts/
 for patch in exfat-dir-plug sun4i-panel-orientation omit-slab-sysfs; do
     patch -p1 --fuzz=0 <"/integration/trim/$patch.patch"

@@ -29,6 +29,114 @@ for applet in STAT UDHCPD; do grep -qx "CONFIG_$applet=y" "$dir/busybox.fragment
 export BIRD_SOURCE_DIR
 BIRD_SOURCE_DIR=$(mktemp -d)
 trap 'rm -rf "$BIRD_SOURCE_DIR"' EXIT
+# Exercise the patched kernel cases without ever touching a real PMIC.
+(
+    cd "$BIRD_SOURCE_DIR"
+    patch="$OLDPWD/$dir/axp717.patch"
+    grep -Fqx $'+\tregmap_reg_range(AXP717_INPUT_CUR_LIMIT_CTRL, AXP717_INPUT_CUR_LIMIT_CTRL),' "$patch"
+    cat >pmic.c <<'EOF'
+#include <assert.h>
+#include <errno.h>
+#include <limits.h>
+#define AXP717_ON_INDICATE 0
+#define AXP717_PMU_FAULT 8
+#define AXP717_VSYS_V_POWEROFF 0x24
+#define AXP717_PWR_STATUS_VBUS_GOOD 32
+#define AXP717_PMU_FAULT_VBUS 32
+#define AXP717_PMU_FAULT_VSYS 8
+#define AXP717_BATT_PMU_FAULT_MASK 7
+#define AXP717_BATT_UVLO_2_5V 4
+#define AXP717_BATT_OVER_TEMP 2
+#define AXP717_BATT_UNDER_TEMP 1
+#define AXP717_BAT_VMIN_MIN_UV 2600000
+#define AXP717_BAT_VMIN_MAX_UV 3300000
+#define AXP717_BAT_VMIN_STEP 100000
+#define AXP717_V_OFF_MASK 0x70
+#define FIELD_GET(mask,x) (((x) & (mask)) >> 4)
+#define FIELD_PREP(mask,x) (((x) << 4) & (mask))
+enum { POWER_SUPPLY_PROP_HEALTH, POWER_SUPPLY_PROP_VOLTAGE_MIN };
+enum { POWER_SUPPLY_HEALTH_GOOD, POWER_SUPPLY_HEALTH_UNKNOWN, POWER_SUPPLY_HEALTH_DEAD,
+       POWER_SUPPLY_HEALTH_HOT, POWER_SUPPLY_HEALTH_COLD, POWER_SUPPLY_HEALTH_OVERVOLTAGE };
+static int fault, vbus, cutoff, fail;
+struct axp20x_batt_ps { int regmap; };
+struct value { int intval; };
+#define regmap_read(map,addr,to) (fail == 1 ? -EIO : (*(to) = read_reg(addr), 0))
+static int read_reg(int addr) {
+    assert(addr == 0 || addr == 8 || addr == 0x24);
+    return addr == 8 ? fault : addr == 0 ? vbus : cutoff;
+}
+static int regmap_write(int map, int addr, int v) {
+    assert(addr == 8 && v && !(v & ~fault));
+    if (fail == 2) return -EIO;
+    fault &= ~v;
+    return 0;
+}
+static int regmap_update_bits(int map, int addr, int mask, int v) {
+    assert(addr == 0x24 && mask == 0x70);
+    cutoff = (cutoff & ~mask) | (v & mask);
+    return 0;
+}
+static int usb(struct axp20x_batt_ps *power, struct value *val) {
+    int ret, v;
+    switch (POWER_SUPPLY_PROP_HEALTH) {
+EOF
+    sed -n '/^+++ b.*usb_power.c$/,/^--- / { /^+[^+]/ { s/^+//; p; }; }' "$patch" >>pmic.c
+    cat >>pmic.c <<'EOF'
+    }
+    return -EINVAL;
+}
+static int battery(struct axp20x_batt_ps *axp20x_batt, struct value *val, int prop) {
+    int ret, reg;
+    switch (prop) {
+EOF
+    sed -n '/^+++ b.*battery.c$/,/^+static int/ { /^+[^+s]/ { s/^+//; p; }; }' "$patch" >>pmic.c
+    printf '    }\n    return -EINVAL;\n}\n' >>pmic.c
+    sed -n '/^+static int axp717_set_voltage_min_design/,/^+}/ { s/^+//; p; }' "$patch" >>pmic.c
+    cat >>pmic.c <<'EOF'
+int main(void) {
+    struct axp20x_batt_ps ps = {0};
+    struct value v;
+    for (int bits = 0; bits < 256; ++bits) {
+        fault = bits;
+        for (int expected = bits;;) {
+            assert(!battery(&ps, &v, POWER_SUPPLY_PROP_HEALTH));
+            assert(v.intval == (expected & 4 ? POWER_SUPPLY_HEALTH_DEAD :
+                expected & 2 ? POWER_SUPPLY_HEALTH_HOT :
+                expected & 1 ? POWER_SUPPLY_HEALTH_COLD : POWER_SUPPLY_HEALTH_GOOD));
+            if (!(expected & 7)) break;
+            expected &= ~(expected & 4 ? 4 : expected & 2 ? 2 : 1);
+            assert(fault == expected);
+        }
+        for (vbus = 0; vbus <= 32; vbus += 32) {
+            fault = bits;
+            assert(!usb(&ps, &v));
+            assert(v.intval == (bits & 40 ? POWER_SUPPLY_HEALTH_OVERVOLTAGE :
+                vbus ? POWER_SUPPLY_HEALTH_GOOD : POWER_SUPPLY_HEALTH_UNKNOWN));
+            assert(fault == (bits & ~40));
+        }
+        for (int n = 0; n <= 7; ++n) {
+            cutoff = bits;
+            int voltage = 2600000 + n * 100000;
+            assert(!axp717_set_voltage_min_design(&ps, voltage));
+            assert(cutoff == ((bits & ~0x70) | (n << 4)));
+            assert(!battery(&ps, &v, POWER_SUPPLY_PROP_VOLTAGE_MIN) && v.intval == voltage);
+        }
+    }
+    const int invalid[] = {INT_MIN, 2599999, 2600001, 2750000, 3300001, INT_MAX};
+    cutoff = 0x63;
+    for (unsigned i = 0; i < sizeof(invalid)/sizeof(*invalid); ++i) {
+        assert(axp717_set_voltage_min_design(&ps, invalid[i]) == -EINVAL && cutoff == 0x63);
+    }
+    fault = 0xff;
+    for (fail = 1; fail <= 2; ++fail) {
+        assert(usb(&ps, &v) == -EIO && battery(&ps, &v, POWER_SUPPLY_PROP_HEALTH) == -EIO);
+        assert(fault == 0xff);
+    }
+}
+EOF
+    cc -std=c11 -Wall -Werror pmic.c -o pmic
+    ./pmic
+)
 # Exercise the recipe's actual cursor expression with an unsigned DS address.
 (
     cd "$BIRD_SOURCE_DIR"

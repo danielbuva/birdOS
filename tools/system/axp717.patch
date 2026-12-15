@@ -1,0 +1,163 @@
+--- a/drivers/mfd/axp20x.c
++++ b/drivers/mfd/axp20x.c
+@@ -237,1 +237,3 @@
+-	regmap_reg_range(AXP717_ON_INDICATE, AXP717_PMU_FAULT),
++	regmap_reg_range(AXP717_ON_INDICATE, AXP717_PMU_FAULT),
++	/* The input limit can be changed by charger detection. */
++	regmap_reg_range(AXP717_INPUT_CUR_LIMIT_CTRL, AXP717_INPUT_CUR_LIMIT_CTRL),
+--- a/drivers/power/supply/axp20x_usb_power.c
++++ b/drivers/power/supply/axp20x_usb_power.c
+@@ -326,20 +326,19 @@
+-	case POWER_SUPPLY_PROP_HEALTH:
+-		val->intval = POWER_SUPPLY_HEALTH_GOOD;
+-		ret = regmap_read(power->regmap, AXP717_ON_INDICATE, &v);
+-		if (ret)
+-			return ret;
+-
+-		if (!(v & AXP717_PWR_STATUS_VBUS_GOOD))
+-			val->intval = POWER_SUPPLY_HEALTH_UNKNOWN;
+-
+-		ret = regmap_read(power->regmap, AXP717_PMU_FAULT_VBUS, &v);
+-		if (ret)
+-			return ret;
+-
+-		v &= (AXP717_PMU_FAULT_VBUS | AXP717_PMU_FAULT_VSYS);
+-		if (v) {
+-			val->intval = POWER_SUPPLY_HEALTH_OVERVOLTAGE;
+-			regmap_write(power->regmap, AXP717_PMU_FAULT_VBUS, v);
+-		}
+-
+-		break;
++	case POWER_SUPPLY_PROP_HEALTH:
++		ret = regmap_read(power->regmap, AXP717_ON_INDICATE, &v);
++		if (ret)
++			return ret;
++
++		val->intval = (v & AXP717_PWR_STATUS_VBUS_GOOD) ?
++			POWER_SUPPLY_HEALTH_GOOD : POWER_SUPPLY_HEALTH_UNKNOWN;
++
++		ret = regmap_read(power->regmap, AXP717_PMU_FAULT, &v);
++		if (ret)
++			return ret;
++
++		/* W1C. Leave battery and regulator events for their owners. */
++		v &= AXP717_PMU_FAULT_VBUS | AXP717_PMU_FAULT_VSYS;
++		if (!v)
++			return 0;
++
++		val->intval = POWER_SUPPLY_HEALTH_OVERVOLTAGE;
++		return regmap_write(power->regmap, AXP717_PMU_FAULT, v);
+--- a/drivers/power/supply/axp20x_battery.c
++++ b/drivers/power/supply/axp20x_battery.c
+@@ -476,36 +476,24 @@
+-	case POWER_SUPPLY_PROP_HEALTH:
+-		ret = regmap_read(axp20x_batt->regmap, AXP717_PMU_FAULT,
+-				  &reg);
+-		if (ret)
+-			return ret;
+-
+-		switch (reg & AXP717_BATT_PMU_FAULT_MASK) {
+-		case AXP717_BATT_UVLO_2_5V:
+-			val->intval = POWER_SUPPLY_HEALTH_DEAD;
+-			regmap_write_bits(axp20x_batt->regmap,
+-					  AXP717_PMU_FAULT,
+-					  AXP717_BATT_UVLO_2_5V,
+-					  AXP717_BATT_UVLO_2_5V);
+-			return 0;
+-
+-		case AXP717_BATT_OVER_TEMP:
+-			val->intval = POWER_SUPPLY_HEALTH_HOT;
+-			regmap_write_bits(axp20x_batt->regmap,
+-					  AXP717_PMU_FAULT,
+-					  AXP717_BATT_OVER_TEMP,
+-					  AXP717_BATT_OVER_TEMP);
+-			return 0;
+-
+-		case AXP717_BATT_UNDER_TEMP:
+-			val->intval = POWER_SUPPLY_HEALTH_COLD;
+-			regmap_write_bits(axp20x_batt->regmap,
+-					  AXP717_PMU_FAULT,
+-					  AXP717_BATT_UNDER_TEMP,
+-					  AXP717_BATT_UNDER_TEMP);
+-			return 0;
+-
+-		default:
+-			val->intval = POWER_SUPPLY_HEALTH_GOOD;
+-			return 0;
+-		}
+-
++	case POWER_SUPPLY_PROP_HEALTH:
++		ret = regmap_read(axp20x_batt->regmap, AXP717_PMU_FAULT,
++				  &reg);
++		if (ret)
++			return ret;
++
++		/* Report one latched fault at a time. W1C forbids RMW here. */
++		reg &= AXP717_BATT_PMU_FAULT_MASK;
++		if (!reg) {
++			val->intval = POWER_SUPPLY_HEALTH_GOOD;
++			return 0;
++		}
++		if (reg & AXP717_BATT_UVLO_2_5V) {
++			val->intval = POWER_SUPPLY_HEALTH_DEAD;
++			reg = AXP717_BATT_UVLO_2_5V;
++		} else if (reg & AXP717_BATT_OVER_TEMP) {
++			val->intval = POWER_SUPPLY_HEALTH_HOT;
++			reg = AXP717_BATT_OVER_TEMP;
++		} else {
++			val->intval = POWER_SUPPLY_HEALTH_COLD;
++			reg = AXP717_BATT_UNDER_TEMP;
++		}
++		return regmap_write(axp20x_batt->regmap, AXP717_PMU_FAULT, reg);
++
+@@ -560,10 +548,10 @@
+-	case POWER_SUPPLY_PROP_VOLTAGE_MIN:
+-		ret = regmap_read(axp20x_batt->regmap,
+-				  AXP717_VSYS_V_POWEROFF, &reg);
+-		if (ret)
+-			return ret;
+-
+-		val->intval = AXP717_BAT_VMIN_MIN_UV + AXP717_BAT_VMIN_STEP *
+-			(reg & AXP717_V_OFF_MASK);
+-		return 0;
+-
++	case POWER_SUPPLY_PROP_VOLTAGE_MIN:
++		ret = regmap_read(axp20x_batt->regmap,
++				  AXP717_VSYS_V_POWEROFF, &reg);
++		if (ret)
++			return ret;
++
++		val->intval = AXP717_BAT_VMIN_MIN_UV + AXP717_BAT_VMIN_STEP *
++			FIELD_GET(AXP717_V_OFF_MASK, reg);
++		return 0;
++
+@@ -756,12 +744,17 @@
+-static int axp717_set_voltage_min_design(struct axp20x_batt_ps *axp_batt,
+-					 int min_voltage)
+-{
+-	int val1 = (min_voltage - AXP717_BAT_VMIN_MIN_UV) / AXP717_BAT_VMIN_STEP;
+-
+-	if (val1 < 0 || val1 > AXP717_V_OFF_MASK)
+-		return -EINVAL;
+-
+-	return regmap_update_bits(axp_batt->regmap,
+-				  AXP717_VSYS_V_POWEROFF,
+-				  AXP717_V_OFF_MASK, val1);
+-}
++static int axp717_set_voltage_min_design(struct axp20x_batt_ps *axp_batt,
++					 int min_voltage)
++{
++	unsigned int offset;
++
++	if (min_voltage < AXP717_BAT_VMIN_MIN_UV ||
++	    min_voltage > AXP717_BAT_VMIN_MAX_UV)
++		return -EINVAL;
++
++	offset = min_voltage - AXP717_BAT_VMIN_MIN_UV;
++	if (offset % AXP717_BAT_VMIN_STEP)
++		return -EINVAL;
++
++	offset /= AXP717_BAT_VMIN_STEP;
++	return regmap_update_bits(axp_batt->regmap, AXP717_VSYS_V_POWEROFF,
++				  AXP717_V_OFF_MASK, FIELD_PREP(AXP717_V_OFF_MASK, offset));
++}
