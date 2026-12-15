@@ -429,11 +429,40 @@ at the same 900 ms offset after observing buffers.
 
 The direct provider-to-core span was 243.8 [234.2–250.5] ms vs
 282.8 [263.0–291.7] for a hit. All 36 sessions acquired the pad, ran
-ALSA, loaded and saved the auto-state and restored identical UI bytes.
+ALSA, reported auto-load and save success and restored identical UI bytes.
+The original auto-load marker only proved a request (11cae47).
 Direct left the base and tuple cache untouched and needed no append
 file. Pushed/dropped counts were 1654/4, 1696/7 and 1695/7. Return
 and short-run pacing remain unresolved. Keep this separate from the
 480 MHz stub, installed-image, first-use, photon and audio onset tests.
+
+## Resume and early exit
+
+The frontend deferred a file read until two video frames to give the
+core time to initialize. It could then overwrite the file on exit
+before the worker even opened it. Both runner handoffs reproduced this
+on C/C. The source frontend overlaps the read with initialization.
+Only a live core iteration after warmup applies the buffer under the
+SRAM lock. The exit path preserves the old state and thumbnail while
+waiting. A failed load keeps automatic replacement disabled. Explicit
+successful loads can recover. Preserve ordinary saves when no load
+was requested. See the [evidence rules](../tools/a53/README.md#boot-to-direct-kms-and-back).
+
+Same GB setup, copied state, exit within 1 ms of observing registration.
+The original saved before reading in 8/8 with four explicit load
+failures. Repeating from identical input bytes, the original replaced
+all eight states, the candidate preserved all eight and their thumbnails.
+Both returned to the exact row. A malformed block length also preserved
+the old bytes. Exiting after successful play saved and reloaded.
+
+The first build, 12 per arm, moved selection to buffers from 857.5 to
+877.6 ms. The final build moved the success notification to actual
+application. Across 16 pairs the control took 860.7 [816.7–910.7] ms
+and the candidate 864.3 [830.0–883.3]. Paired difference +1.8
+[−53.2, +59.2] ms. Exit 501.5 → 496.4 ms. Scope PSS 46725 → 46701
+KiB. Neither stripped ELF grew. Keep the data protection. No demonstrated
+overall speedup. Investigate the repeated KMS-to-audio difference
+(paired +6.8 and +7.2 ms) and exercise late reads on other cores.
 
 ## Next session
 

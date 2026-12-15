@@ -230,6 +230,9 @@ static const char *const bird_ratios[] = {"4/3", "16/9", "", "", "", "", "", "",
 EOF
     cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -I. "$OLDPWD/$dir/check-session.c" -o session
     ./session
+    sed -n '/^+enum bird_resume_phase$/,/^+}$/s/^+//p' "$OLDPWD/$dir/bird-resume.patch" >resume-api.h
+    cc -std=c11 -Wall -Wextra -Werror -I. "$OLDPWD/$dir/check-resume.c" -o resume
+    ./resume
     runner=$OLDPWD/kernel/rocknix/stock-root/run-content.sh
     sed -n -e '/^retroarch_save_profile() {$/,/^}$/p' -e '/^retroarch_binary() {$/,/^}$/p' \
         -e '/^set_retroarch_key() {$/,/^}$/p' -e '/^prepare_retroarch_osd() {$/,/^}$/p' \

@@ -1,0 +1,271 @@
+--- a/content.h
++++ b/content.h
+@@ -47,6 +47,24 @@
+
+ /* Save a ram state from memory to disk. */
+ bool content_ram_state_to_file(const char *path);
++
++/* The task worker owns file I/O. Only the main thread changes this
++ * state, applies a resume and grants permission to replace it. */
++enum bird_resume_phase
++{
++   BIRD_RESUME_IDLE,
++   BIRD_RESUME_READING,
++   BIRD_RESUME_READY,
++   BIRD_RESUME_FAILED
++};
++
++extern enum bird_resume_phase bird_resume;
++void bird_resume_apply(void);
++
++static inline bool bird_resume_waiting(void)
++{
++   return bird_resume == BIRD_RESUME_READING || bird_resume == BIRD_RESUME_READY;
++}
+
+ /* Load a state from disk to memory. */
+ bool content_load_state(const char* path, bool load_to_backup_buffer, bool autoload);
+--- a/tasks/task_save.c
++++ b/tasks/task_save.c
+@@ -121,6 +121,8 @@
+
+ typedef save_task_state_t load_task_data_t;
+
++#include "../bird-resume.h"
++
+ /* Holds the previous saved state
+  * Can be restored to disk with undo_save_state(). */
+ static struct save_state_buf undo_save_buf;
+@@ -782,11 +784,6 @@
+    uint8_t flg;
+    ssize_t remaining, bytes_read;
+    save_task_state_t *state = (save_task_state_t*)task->state;
+-   video_driver_state_t *video_st  = video_state_get_ptr();
+-
+-   /* Ensure the core is ready for loading states (Dolphin CLI) */
+-   while (video_st->frame_count < 2)
+-      retro_sleep(1);
+
+    if (!state->file)
+    {
+@@ -849,25 +846,18 @@
+    {
+       task_free_title(task);
+
+-      if (!((flg & RETRO_TASK_FLG_MUTE) > 0))
++      if (!(flg & RETRO_TASK_FLG_MUTE) && !(state->flags & SAVE_TASK_FLAG_AUTOLOAD))
+       {
+          char msg[128];
+
+-         if (state->flags & SAVE_TASK_FLAG_AUTOLOAD)
++         if (state->state_slot < 0)
++            strlcpy(msg,
++                  msg_hash_to_str(MSG_LOADED_STATE_FROM_SLOT_AUTO),
++                  sizeof(msg));
++         else
+             snprintf(msg, sizeof(msg),
+-                  msg_hash_to_str(MSG_AUTOLOADING_SAVESTATE_SUCCEEDED),
+-                  path_basename(state->path));
+-         else
+-         {
+-            if (state->state_slot < 0)
+-               strlcpy(msg,
+-                     msg_hash_to_str(MSG_LOADED_STATE_FROM_SLOT_AUTO),
+-                     sizeof(msg));
+-            else
+-               snprintf(msg, sizeof(msg),
+-                     msg_hash_to_str(MSG_LOADED_STATE_FROM_SLOT),
+-                     state->state_slot);
+-         }
++                  msg_hash_to_str(MSG_LOADED_STATE_FROM_SLOT),
++                  state->state_slot);
+
+          task_set_title(task, strdup(msg));
+       }
+@@ -905,11 +895,16 @@
+
+    while (input < stop)
+    {
+-      size_t     block_size = ( input[7] << 24
+-            | input[6] << 16 |  input[5] << 8 | input[4]);
++      size_t block_size;
+       unsigned char *marker = input;
+-
++      if (stop - input < 8)
++         return false;
++      block_size = ((size_t)input[7] << 24)
++            | (input[6] << 16) | (input[5] << 8) | input[4];
+       input += 8;
++      if (block_size > (size_t)(stop - input) ||
++          CONTENT_ALIGN_SIZE(block_size) > (size_t)(stop - input))
++         return false;
+
+       if (memcmp(marker, RASTATE_MEM_BLOCK, 4) == 0)
+       {
+@@ -997,7 +992,9 @@
+
+ bool content_deserialize_state(const void *s, size_t len)
+ {
+-   if (memcmp(s, "RASTATE", 7) != 0)
++   if (!s || !len)
++      return false;
++   if (len < 7 || memcmp(s, "RASTATE", 7) != 0)
+    {
+       /* old format is just core data, load it directly */
+       retro_ctx_serialize_info_t serial_info;
+@@ -1023,6 +1020,8 @@
+    else
+    {
+       unsigned char* input = (unsigned char*)s;
++      if (len < 8)
++         return false;
+       switch (input[7]) /* version */
+       {
+          case 1:
+@@ -1174,6 +1173,21 @@
+    if (!ret)
+       goto error;
+
++   if (load_data->flags & SAVE_TASK_FLAG_AUTOLOAD)
++   {
++      RARCH_LOG("[State] Resume applied.\n");
++      if (!(load_data->flags & SAVE_TASK_FLAG_MUTE))
++      {
++         char msg[128];
++         snprintf(msg, sizeof(msg),
++               msg_hash_to_str(MSG_AUTOLOADING_SAVESTATE_SUCCEEDED),
++               path_basename(load_data->path));
++         runloop_msg_queue_push(msg, strlen(msg), 1, 60, false, NULL,
++               MESSAGE_QUEUE_ICON_DEFAULT, MESSAGE_QUEUE_CATEGORY_INFO);
++      }
++   }
++   /* A successful explicit load also supersedes a pending resume. */
++   bird_resume_reset();
+    free(buf);
+    free(load_data);
+
+@@ -1426,6 +1440,9 @@
+    void *serial_data    = NULL;
+    intfstream_t *file   = NULL;
+
++   if (bird_resume != BIRD_RESUME_IDLE)
++      return false;
++
+    if (!core_info_current_supports_savestate())
+    {
+       RARCH_LOG("[State] %s\n",
+@@ -1637,6 +1654,12 @@
+    video_driver_state_t *video_st  = video_state_get_ptr();
+    settings_t *settings            = config_get_ptr();
+
++   if (autoload)
++   {
++      if (bird_resume_waiting())
++         return false;
++      bird_resume = BIRD_RESUME_FAILED;
++   }
+    if (!core_info_current_supports_savestate())
+    {
+       RARCH_LOG("[State] %s\n",
+@@ -1668,7 +1691,7 @@
+    task->type                   = TASK_TYPE_BLOCKING;
+    task->state                  = state;
+    task->handler                = task_load_handler;
+-   task->callback               = content_load_state_cb;
++   task->callback               = autoload ? bird_resume_read : content_load_state_cb;
+    task->title                  = strdup(msg_hash_to_str(MSG_LOADING_STATE));
+
+    if (state->flags & SAVE_TASK_FLAG_MUTE)
+@@ -1676,7 +1699,16 @@
+    else
+       task->flags               &= ~RETRO_TASK_FLG_MUTE;
+
+-   task_queue_push(task);
++   if (!task_queue_push(task))
++   {
++      task_free_title(task);
++      goto error;
++   }
++   if (autoload)
++   {
++      resume_task = task;
++      bird_resume = BIRD_RESUME_READING;
++   }
+
+    return true;
+
+@@ -1709,6 +1741,7 @@
+ */
+ void content_reset_savestate_backups(void)
+ {
++   bird_resume_reset();
+    if (undo_save_buf.data)
+    {
+       free(undo_save_buf.data);
+--- a/runloop.c
++++ b/runloop.c
+@@ -7673,6 +7673,11 @@
+             camera_st->cb.frame_raw_framebuffer,
+             camera_st->cb.frame_opengl_texture);
+
++   /* File I/O can overlap initialization. Only the core needs the
++    * two-frame warmup. A cancelled launch never enters this step. */
++   if (bird_resume == BIRD_RESUME_READY && video_st->frame_count >= 2)
++      bird_resume_apply();
++
+    /* Measure the time between core_run() and video_driver_frame() */
+    runloop_st->core_run_time = cpu_features_get_time_usec();
+
+--- a/save.c
++++ b/save.c
+@@ -226,7 +226,7 @@
+    if (!handle)
+       return NULL;
+
+-   handle->flags                 = AUTOSAVE_FLAG_DIRTY;
++   handle->flags                 = bird_resume_waiting() ? 0 : AUTOSAVE_FLAG_DIRTY;
+    handle->bufsize               = len;
+    handle->interval              = interval;
+    handle->buffer                = NULL;
+@@ -424,7 +424,8 @@
+       autosave_t *handle = autosave_state.list[i];
+       if (handle)
+       {
+-         handle->flags |= AUTOSAVE_FLAG_DIRTY;
++         if (!bird_resume_waiting())
++            handle->flags |= AUTOSAVE_FLAG_DIRTY;
+          slock_unlock(handle->lock);
+       }
+    }
+@@ -670,7 +671,7 @@
+ #ifdef HAVE_CHEATS
+    cheat_manager_save_game_specific_cheats(path_cheat_database);
+ #endif
+-   if (!task_save_files || !is_sram_used)
++   if (!task_save_files || !is_sram_used || bird_resume_waiting())
+       return false;
+    for (i = 0; i < task_save_files->size; i++)
+       content_save_ram_file(i, compress_files);
+--- a/command.c
++++ b/command.c
+@@ -1547,6 +1547,11 @@
+    char savestate_name_auto[PATH_MAX_LENGTH];
+    const char *a = NULL;
+
++   if (bird_resume != BIRD_RESUME_IDLE)
++   {
++      RARCH_LOG("[State] Preserving previous automatic state.\n");
++      return 0;
++   }
+    if (!core_info_current_supports_savestate())
+       return 0;
+    a = path_basename(path_get(RARCH_PATH_BASENAME));
+@@ -1678,7 +1683,7 @@
+    RARCH_LOG("[State] %s \"%s\" %s.\n",
+          msg_hash_to_str(MSG_AUTOLOADING_SAVESTATE_FROM),
+          savestate_name_auto,
+-         ret ? "succeeded" : "failed");
++         ret ? "queued" : "failed");
+
+    return ret;
+ }

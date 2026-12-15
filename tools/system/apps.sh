@@ -99,7 +99,8 @@ frontend() (
     for patch in ../patches/*.patch; do git apply "$patch"; done
     git apply /recipe/h700-pad.patch
     git apply /recipe/bird-session.patch
-    cp /recipe/bird-session.h .
+    git apply /recipe/bird-resume.patch
+    cp /recipe/bird-session.h /recipe/bird-resume.h .
     python3 -B /recipe/h700-pad.py "../retroarch-joypads/gamepads/H700 Gamepad.cfg" ../setsettings.sh >tasks/bird_h700.h
     # Exercise the generated table against scoped settings on the builder.
     /usr/bin/cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -I. /recipe/check-session.c -o ../check-session

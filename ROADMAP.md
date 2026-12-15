@@ -179,6 +179,9 @@ consume scoped preferences in birdArch and preserve the ordered shell
 provider for exceptions (bdd7d38). Warm C/C GB selection to buffer
 markers in RAM took 1259 ms on misses, 910 ms on hits and 882 ms direct,
 12 each. Direct scope PSS fell 1480 KiB versus hits. Return overlapped.
+The [resume handoff](docs/BOOT_TO_GAME_HANDOFF.md#resume-and-early-exit)
+now protects pending loads against premature autosave. Check application
+separately from a queued request. Preserve the early exit counterexample.
 Verify hardware pacing, exceptional paths and cold storage separately.
 
 **Native ports.** Isolated dependencies now close all 59 legacy library
