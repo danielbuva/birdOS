@@ -16,8 +16,16 @@ fi
 # Copy its sysroot and reuse installed prerequisites from the same build.
 cd /work
 test ! -e /publish/port-libs
-ln -s /base/cache cache
-(cd cache && sha256sum -c /recipe/ports.sha256 && sha256sum --quiet -c /base/root/archives.sha256)
+# Buildroot opens a per-package .lock even for a verified offline hit.
+# Keep those locks private. A cache populated by copying just the pinned
+# archives has no lock files, and the SDK must remain read-only.
+(cd /base/cache && sha256sum --quiet -c /base/root/archives.sha256)
+mkdir cache
+while read -r digest file; do
+    mkdir -p "cache/${file%/*}"
+    ln -s "/base/cache/$file" "cache/$file"
+done </recipe/ports.sha256
+(cd cache && sha256sum -c /recipe/ports.sha256)
 (cd /base/providers && sha256sum --quiet -c manifest.sha256)
 mkdir -p root/build root/images
 cp -a /base/fresh .

@@ -29,6 +29,22 @@ for applet in STAT UDHCPD; do grep -qx "CONFIG_$applet=y" "$dir/busybox.fragment
 export BIRD_SOURCE_DIR
 BIRD_SOURCE_DIR=$(mktemp -d)
 trap 'rm -rf "$BIRD_SOURCE_DIR"' EXIT
+# Source-only replay carries archives, never pre-existing Buildroot locks.
+(
+    mkdir -p "$BIRD_SOURCE_DIR/sdk/cache/cairo"
+    printf sample >"$BIRD_SOURCE_DIR/sdk/cache/cairo/input.tar"
+    printf extra >"$BIRD_SOURCE_DIR/sdk/cache/cairo/undeclared"
+    printf '%064d  cairo/input.tar\n' 0 >"$BIRD_SOURCE_DIR/ports.sha256"
+    sed -n '/^mkdir cache$/,/^done <\/recipe\/ports.sha256$/p' "$dir/port-libs.sh" |
+        sed -e 's|/base/cache|$PWD/sdk/cache|g' -e 's|/recipe/ports.sha256|ports.sha256|' \
+        >"$BIRD_SOURCE_DIR/stage-cache"
+    cd "$BIRD_SOURCE_DIR"
+    bash -eu stage-cache
+    test cache/cairo/input.tar -ef sdk/cache/cairo/input.tar
+    test ! -e cache/cairo/undeclared
+    : >cache/cairo/.lock
+    test ! -e sdk/cache/cairo/.lock
+)
 # Exercise the patched kernel cases without ever touching a real PMIC.
 (
     cd "$BIRD_SOURCE_DIR"

@@ -414,8 +414,10 @@ th_comment_query_count. The new encoder declares the decoder directly.
 Run fetch-providers to cache the extra 13 archives from the pinned
 Buildroot recipes. The offline port-libs step requires providers.
 It copies the cross environment into a disposable container, references
-the completed SDK build prerequisites read-only, checks ports.sha256 and
-builds the legacy dependencies separately. This keeps optional headers
+the completed SDK build prerequisites read-only and links just the 13
+verified archives into private download directories. Buildroot locks
+each package even on a cache hit. Preserve no lock files between builds.
+All 36 compatibility manifest entries matched the earlier build. This keeps optional headers
 and plugins out of other consumers. Retain the package licenses in
 /work/port-libs/licenses and the matching GCC sources and runtime exception.
 The compatibility path uses the existing compiler's libgomp sources for
