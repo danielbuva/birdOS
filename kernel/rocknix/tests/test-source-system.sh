@@ -29,6 +29,21 @@ for applet in STAT UDHCPD; do grep -qx "CONFIG_$applet=y" "$dir/busybox.fragment
 export BIRD_SOURCE_DIR
 BIRD_SOURCE_DIR=$(mktemp -d)
 trap 'rm -rf "$BIRD_SOURCE_DIR"' EXIT
+# Keep the reader alive through trailing record padding without hiding
+# a truncated member or an unsuccessful producer.
+(
+    sed -n '/^extract_guest() {$/,/^}$/p' "$dir/build.sh" >"$BIRD_SOURCE_DIR/extract"
+    cd "$BIRD_SOURCE_DIR"
+    source ./extract
+    guest=$PWD/guest
+    mkdir "$guest"
+    dd if=/dev/zero of=sample bs=4096 count=2 2>/dev/null
+    COPYFILE_DISABLE=1 tar cf stream.tar sample
+    { cat stream.tar; dd if=/dev/zero bs=65536 count=64 2>/dev/null; } | extract_guest
+    cmp sample "$guest/sample"
+    if { cat stream.tar; exit 13; } | extract_guest; then exit 1; fi
+    if head -c 1024 stream.tar | extract_guest 2>/dev/null; then exit 1; fi
+)
 # Source-only replay carries archives, never pre-existing Buildroot locks.
 (
     mkdir -p "$BIRD_SOURCE_DIR/sdk/cache/cairo"

@@ -122,6 +122,12 @@ if [[ $cmd = system-multilib* ]]; then
     docker volume inspect "$volume-armhf" >/dev/null
     extra+=(-v "$volume-armhf:/armhf:ro")
 fi
+# The host can see both tar end blocks before Docker forwards the last
+# zero padding. Read these private streams to EOF. Keep pipefail for a
+# real producer failure or incomplete member.
+extract_guest() {
+    tar --ignore-zeros -xf - -C "$guest"
+}
 if [[ $cmd = system*-test ]]; then
     profile=console
     check=("$here/check-system.py")
@@ -144,7 +150,7 @@ if [[ $cmd = system*-test ]]; then
     docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
         ${extra[@]+"${extra[@]}"} "$image" tar cf - -C /work/boot linux/Image early/base.cpio.gz \
             -C "/work/$profile" "${members[@]}" |
-        tar xf - -C "$guest"
+        extract_guest
     if [[ $cmd = system-native-test || $cmd = system-full-test || $cmd = system-multilib-test ]]; then
         # Use the exact headers, feature defines and static libraries from
         # the provider build. Keep the probe out of SYSTEM and the SDK.
@@ -173,13 +179,13 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = native-update-test || $cm
         "$image" bash -ec 'cd /work
         tar cf - -C root init.template -C /work/root/target usr/bin/busybox usr/lib/{libc.so.6,libm.so.6,libresolv.so.2} \
             -C /work/boot firmware linux/{Image,Image.lz4,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} early/{busybox,base.cpio.gz}' |
-        tar xf - -C "$guest"
+        extract_guest
     if [[ $# = 1 ]]; then
         profile=console-full
         if [[ $cmd = native-boot-test ]]; then profile=console-native; fi
         docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
             "$image" tar cf - -C /work "$profile/SYSTEM" "$profile/STORAGE" \
-                -C apps/root/usr/bin bird-kiosk | tar xf - -C "$guest"
+                -C apps/root/usr/bin bird-kiosk | extract_guest
         fixture=$guest/fixture
         release=source-test
     else
@@ -194,13 +200,13 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = native-update-test || $cm
     fi
     if [[ $cmd = native-update-test ]]; then
         docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
-            "$image" tar cf - -C /work console-native/SYSTEM | tar xf - -C "$guest"
+            "$image" tar cf - -C /work console-native/SYSTEM | extract_guest
         python3 -B "$here/updates.py" "$guest" --native
         exit 0
     fi
     if [[ $cmd = update-test ]]; then
         docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
-            "$image" tar cf - -C /work console-packs/SYSTEM console-packs/lab | tar xf - -C "$guest"
+            "$image" tar cf - -C /work console-packs/SYSTEM console-packs/lab | extract_guest
         python3 -B "$here/updates.py" "$guest"
         exit 0
     fi
