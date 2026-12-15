@@ -1,0 +1,42 @@
+--- a/board/sunxi/bird-boot-ticks.c
++++ b/board/sunxi/bird-boot-ticks.c
+@@ -25,6 +25,23 @@
+ 	return cntpct;
+ }
+ 
++/*
++ * Diagnostic breadcrumbs: every tick and detail stamp is also written to a
++ * fixed DRAM page and cleaned to memory, so a hang leaves a trail that the
++ * next boot can read (birdjump peek=1).
++ */
++#define BIRD_CRUMBS	0x48ff0000UL
++
++static void bird_crumb(unsigned int i, u64 v)
++{
++	volatile u64 *c = (volatile u64 *)BIRD_CRUMBS;
++
++	c[0] = 0x6269726463727562ULL;
++	c[1 + i] = v;
++	asm volatile("dc civac, %0" :: "r" (&c[0]) : "memory");
++	asm volatile("dc civac, %0\n dsb sy" :: "r" (&c[1 + i]) : "memory");
++}
++
+ /* One synchronous MMC reader. Charge only reads within getfile. */
+ static u64 detail[BIRD_DETAIL_END] __section(".data");
+ static u64 read_start;
+@@ -37,6 +54,7 @@
+ 		field += 4 * bird_files;
+ 	}
+ 	detail[field] = bird_counter();
++	bird_crumb(16 + field, detail[field]);
+ }
+ 
+ void bird_read_begin(void)
+@@ -60,6 +78,7 @@
+ {
+ 	if (slot < BIRD_T_COUNT)
+ 		bird_ticks[slot] = bird_counter();
++	bird_crumb(slot, bird_counter());
+ }
+ 
+ void bird_tick_file(unsigned long bytes)

@@ -1,0 +1,14 @@
+diff --git a/boot/pxe_utils.c b/boot/pxe_utils.c
+index 69f232eb..b33f5285 100644
+--- a/boot/pxe_utils.c
++++ b/boot/pxe_utils.c
+@@ -130,7 +130,8 @@ static int get_relfile(struct pxe_context *ctx, const char *file_path,
+ 	sprintf(addr_buf, "%lx", file_addr);
+ 
+ 	bird_detail(BIRD_FILE_BEGIN);
+-	if (file_addr == BIRD_STREAM_SRC)
++	/* DMA-only control: no overlapped decode. */
++	if (0 && file_addr == BIRD_STREAM_SRC)
+ 		bird_stream_begin(file_addr, BIRD_STREAM_DST,
+ 				  BIRD_STREAM_SRC - BIRD_STREAM_DST);
+ 	ret = ctx->getfile(ctx, relfile, addr_buf, type, &size);

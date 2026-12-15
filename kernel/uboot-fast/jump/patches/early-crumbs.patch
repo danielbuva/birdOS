@@ -1,0 +1,43 @@
+diff --git a/common/board_f.c b/common/board_f.c
+index e7117ee2..b3012d2c 100644
+--- a/common/board_f.c
++++ b/common/board_f.c
+@@ -1065,21 +1065,38 @@ static void initcall_run_f(void)
+  */
+ #define BIRD_EARLY_TLB	0x48000000UL
+ 
++/* Diagnostic breadcrumbs in the birdjump crumb page (crumbs.patch layout). */
++static void bird_ec_crumb(unsigned int i)
++{
++	volatile u64 *c = (volatile u64 *)0x48ff0000UL;
++	u64 now;
++
++	asm volatile("isb; mrs %0, cntpct_el0" : "=r" (now));
++	c[1 + i] = now;
++	asm volatile("dc civac, %0\n dsb sy" :: "r" (&c[1 + i]) : "memory");
++}
++
+ static void bird_early_caches_on(void)
+ {
+ 	gd->arch.tlb_addr = BIRD_EARLY_TLB;
+ 	gd->arch.tlb_size = PGTABLE_SIZE;
+ 	gd->arch.tlb_fillptr = 0;
++	bird_ec_crumb(40);
+ 	icache_enable();
++	bird_ec_crumb(41);
+ 	dcache_enable();
++	bird_ec_crumb(42);
+ }
+ 
+ static void bird_early_caches_off(void)
+ {
++	bird_ec_crumb(43);
+ 	dcache_disable();
++	bird_ec_crumb(44);
+ 	icache_disable();
+ 	invalidate_icache_all();
+ 	gd->arch.tlb_fillptr = 0;
++	bird_ec_crumb(45);
+ }
+ #else
+ static inline void bird_early_caches_on(void) {}

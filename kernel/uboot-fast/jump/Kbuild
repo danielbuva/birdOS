@@ -1,0 +1,2 @@
+obj-m += birdjump.o
+birdjump-y := main.o tramp.o

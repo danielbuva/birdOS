@@ -1,0 +1,36 @@
+diff --git a/arch/arm/cpu/armv8/cpu.c b/arch/arm/cpu/armv8/cpu.c
+index 82ecf02f..38e8d04c 100644
+--- a/arch/arm/cpu/armv8/cpu.c
++++ b/arch/arm/cpu/armv8/cpu.c
+@@ -53,19 +53,25 @@ int cleanup_before_linux(void)
+ 		 */
+ 		dcache_disable();
+ 	} else {
+-		/*
+-		 * Turn off I-cache and invalidate it
+-		 */
+-		icache_disable();
+-		invalidate_icache_all();
+-
+ 		/*
+ 		 * turn off D-cache
+ 		 * dcache_disable() in turn flushes the d-cache and disables
+ 		 * MMU
++		 *
++		 * birdOS: keep the I-cache on while the set/way loops run.
++		 * Disabling it first made every instruction of both loops an
++		 * uncached DRAM fetch (about 22 ms on the H700).  The code is
++		 * not modified here, so the I-cache stays coherent; it is
++		 * turned off and invalidated before returning, as before.
+ 		 */
+ 		dcache_disable();
+ 		invalidate_dcache_all();
++
++		/*
++		 * Turn off I-cache and invalidate it
++		 */
++		icache_disable();
++		invalidate_icache_all();
+ 	}
+ 
+ 	return 0;

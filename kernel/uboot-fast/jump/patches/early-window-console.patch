@@ -1,0 +1,24 @@
+diff --git a/common/board_f.c b/common/board_f.c
+index e65098cd..3a2519b8 100644
+--- a/common/board_f.c
++++ b/common/board_f.c
+@@ -954,10 +954,9 @@ static void initcall_run_f(void)
+ 	INITCALL(arch_cpu_init);	/* basic arch cpu dependent setup */
+ 	INITCALL(mach_cpu_init);	/* SoC/machine dependent CPU setup */
+ 	bird_detail(BIRD_F_DM_START);
+-	/* bisect b: caches on for initf_dm only */
++	/* window: caches on from initf_dm through console_init_f */
+ 	bird_early_caches_on();
+ 	INITCALL(initf_dm);
+-	bird_early_caches_off();
+ 	bird_detail(BIRD_F_DM_END);
+ #if CONFIG_IS_ENABLED(BOARD_EARLY_INIT_F)
+ 	INITCALL(board_early_init_f);
+@@ -978,6 +977,7 @@ static void initcall_run_f(void)
+ 	INITCALL(serial_init);		/* serial communications setup */
+ 	bird_detail(BIRD_F_SERIAL);
+ 	INITCALL(console_init_f);	/* stage 1 init of console */
++	bird_early_caches_off();
+ 	bird_detail(BIRD_F_CONSOLE);
+ 	INITCALL(display_options);	/* say that we are here */
+ 	INITCALL(display_text_info);	/* show debugging info if required */

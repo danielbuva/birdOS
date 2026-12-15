@@ -1,0 +1,84 @@
+diff --git a/arch/arm/lib/bootm.c b/arch/arm/lib/bootm.c
+index 3b1d2fa1..7f98a9cb 100644
+--- a/arch/arm/lib/bootm.c
++++ b/arch/arm/lib/bootm.c
+@@ -52,6 +52,26 @@ __weak void board_quiesce_devices(void)
+  *
+  * @fake: non-zero to do everything except actually boot
+  */
++/* birdOS diagnostic: split the handoff into /chosen/bird,boot-jump-detail. */
++/*
++ * The property address is resolved once while the MMU is on.  Later stamps
++ * run after cleanup_before_linux, when every access is Device memory and
++ * must be naturally aligned: FDT properties are only 4-byte aligned, so
++ * each 64-bit cell is written as two 32-bit halves.
++ */
++static fdt32_t *bird_jd_cells;
++
++static void bird_jd(int cell)
++{
++	u64 now;
++
++	if (!bird_jd_cells)
++		return;
++	asm volatile("isb; mrs %0, cntpct_el0" : "=r" (now));
++	bird_jd_cells[2 * cell] = cpu_to_fdt32(now >> 32);
++	bird_jd_cells[2 * cell + 1] = cpu_to_fdt32(now);
++}
++
+ static void announce_and_cleanup(int fake)
+ {
+ 	bootstage_mark_name(BOOTSTAGE_ID_BOOTM_HANDOFF, "start_kernel");
+@@ -63,10 +83,13 @@ static void announce_and_cleanup(int fake)
+ 	bootstage_report();
+ #endif
+ 
++	bird_jd(0);
+ 	board_quiesce_devices();
++	bird_jd(1);
+ 
+ 	printf("\nStarting kernel ...%s\n\n", fake ?
+ 		"(fake run for tracing)" : "");
++	bird_jd(2);
+ 	/*
+ 	 * Call remove function of all devices with a removal flag set.
+ 	 * This may be useful for last-stage operations, like cancelling
+@@ -75,8 +98,10 @@ static void announce_and_cleanup(int fake)
+ 	 * a second round.
+ 	 */
+ 	dm_remove_devices_active();
++	bird_jd(3);
+ 
+ 	cleanup_before_linux();
++	bird_jd(4);
+ }
+ 
+ static void setup_start_tag (struct bd_info *bd)
+@@ -305,6 +330,19 @@ static void boot_jump_linux(struct bootm_headers *images, int flag)
+ 	bootstage_mark(BOOTSTAGE_ID_RUN_OS);
+ 
+ 	bird_tick_jump(images->ft_addr, 0);
++	{
++		static const fdt64_t zero[6];
++		int chosen = fdt_path_offset(images->ft_addr, "/chosen");
++		int len;
++
++		if (chosen >= 0 && !fdt_setprop(images->ft_addr, chosen,
++						"bird,boot-jump-detail", zero,
++						sizeof(zero)))
++			bird_jd_cells = fdt_getprop_w(images->ft_addr, chosen,
++						      "bird,boot-jump-detail", &len);
++		/* bird,boot-jump may have moved: refresh its cached cell. */
++		bird_tick_jump(images->ft_addr, 0);
++	}
+ 	announce_and_cleanup(fake);
+ 
+ 	if (!fake) {
+@@ -314,6 +352,7 @@ static void boot_jump_linux(struct bootm_headers *images, int flag)
+ 		do_nonsec_virt_switch();
+ 
+ 		update_os_arch_secondary_cores(images->os.arch);
++		bird_jd(5);
+ 		bird_tick_jump(images->ft_addr, 1);
+ 
+ #ifdef CONFIG_ARMV8_SWITCH_TO_EL1

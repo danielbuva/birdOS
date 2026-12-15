@@ -1,0 +1,108 @@
+--- a/common/board_f.c
++++ b/common/board_f.c
+@@ -890,7 +890,42 @@
+ 
+ 	return 0;
+ }
++
++#if IS_ENABLED(CONFIG_ARM64)
++/*
++ * birdOS: run pre-relocation init with the MMU, D-cache and I-cache on.
++ * The ARM64 entry contract has both caches and the MMU off, which makes
++ * every instruction fetch and every data access (FDT walk, driver model)
++ * an uncached DRAM transaction. Build the normal sunxi identity map in an
++ * otherwise unused DRAM window below the initial image and enable caches
++ * for initcall_run_f() only. Clean, invalidate and disable everything
++ * again before returning, so relocation, board_init_r's enable_caches()
++ * and the Linux handoff see exactly the original state and rebuild their
++ * tables at the reserved address.
++ */
++#define BIRD_EARLY_TLB	0x48000000UL
+ 
++static void bird_early_caches_on(void)
++{
++	gd->arch.tlb_addr = BIRD_EARLY_TLB;
++	gd->arch.tlb_size = PGTABLE_SIZE;
++	gd->arch.tlb_fillptr = 0;
++	icache_enable();
++	dcache_enable();
++}
++
++static void bird_early_caches_off(void)
++{
++	dcache_disable();
++	icache_disable();
++	invalidate_icache_all();
++	gd->arch.tlb_fillptr = 0;
++}
++#else
++static inline void bird_early_caches_on(void) {}
++static inline void bird_early_caches_off(void) {}
++#endif
++
+ static void initcall_run_f(void)
+ {
+ 	/*
+@@ -919,7 +954,10 @@
+ 	INITCALL(arch_cpu_init);	/* basic arch cpu dependent setup */
+ 	INITCALL(mach_cpu_init);	/* SoC/machine dependent CPU setup */
+ 	bird_detail(BIRD_F_DM_START);
++	/* bisect b: caches on for initf_dm only */
++	bird_early_caches_on();
+ 	INITCALL(initf_dm);
++	bird_early_caches_off();
+ 	bird_detail(BIRD_F_DM_END);
+ #if CONFIG_IS_ENABLED(BOARD_EARLY_INIT_F)
+ 	INITCALL(board_early_init_f);
+@@ -1051,41 +1089,7 @@
+ #endif
+ }
+ 
+-#if IS_ENABLED(CONFIG_ARM64)
+-/*
+- * birdOS: run pre-relocation init with the MMU, D-cache and I-cache on.
+- * The ARM64 entry contract has both caches and the MMU off, which makes
+- * every instruction fetch and every data access (FDT walk, driver model)
+- * an uncached DRAM transaction. Build the normal sunxi identity map in an
+- * otherwise unused DRAM window below the initial image and enable caches
+- * for initcall_run_f() only. Clean, invalidate and disable everything
+- * again before returning, so relocation, board_init_r's enable_caches()
+- * and the Linux handoff see exactly the original state and rebuild their
+- * tables at the reserved address.
+- */
+-#define BIRD_EARLY_TLB	0x48000000UL
+ 
+-static void bird_early_caches_on(void)
+-{
+-	gd->arch.tlb_addr = BIRD_EARLY_TLB;
+-	gd->arch.tlb_size = PGTABLE_SIZE;
+-	gd->arch.tlb_fillptr = 0;
+-	icache_enable();
+-	dcache_enable();
+-}
+-
+-static void bird_early_caches_off(void)
+-{
+-	dcache_disable();
+-	icache_disable();
+-	invalidate_icache_all();
+-	gd->arch.tlb_fillptr = 0;
+-}
+-#else
+-static inline void bird_early_caches_on(void) {}
+-static inline void bird_early_caches_off(void) {}
+-#endif
+-
+ void board_init_f(ulong boot_flags)
+ {
+ 	struct board_f boardf;
+@@ -1095,9 +1099,7 @@
+ 	gd->flags &= ~GD_FLG_HAVE_CONSOLE;
+ 	gd->boardf = &boardf;
+ 
+-	bird_early_caches_on();
+ 	initcall_run_f();
+-	bird_early_caches_off();
+ 	bird_tick(BIRD_T_INIT_F_DONE);
+ 
+ #if !defined(CONFIG_ARM) && !defined(CONFIG_SANDBOX) && \

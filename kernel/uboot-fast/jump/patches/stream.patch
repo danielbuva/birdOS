@@ -1,0 +1,564 @@
+diff --git a/board/sunxi/Makefile b/board/sunxi/Makefile
+index d8d235d8..41b11769 100644
+--- a/board/sunxi/Makefile
++++ b/board/sunxi/Makefile
+@@ -14,4 +14,5 @@ obj-$(CONFIG_MACH_SUN7I)	+= dram_sun5i_auto.o
+ obj-$(CONFIG_$(PHASE_)CHIP_DIP_SCAN)	+= chip.o
+ ifndef CONFIG_XPL_BUILD
+ obj-y	+= bird-boot-ticks.o
++obj-$(if $(CONFIG_XPL_BUILD),,y) += bird-stream.o
+ endif
+diff --git a/board/sunxi/bird-boot-ticks.c b/board/sunxi/bird-boot-ticks.c
+index 4dd4a331..9adba34b 100644
+--- a/board/sunxi/bird-boot-ticks.c
++++ b/board/sunxi/bird-boot-ticks.c
+@@ -6,6 +6,7 @@
+  * copied with the image, while .bss is cleared after relocation.
+  */
+ #include <bird_boot_ticks.h>
++#include <bird_stream.h>
+ #include <fdt_support.h>
+ #include <time.h>
+ #include <asm/system.h>
+@@ -104,6 +105,8 @@ int bird_ticks_fdt(void *blob)
+ 	memset(extra, 0, 16);
+ 	if (!ret)
+ 		ret = fdt_setprop(blob, chosen, "bird,boot-jump", extra, 16);
++	if (!ret)
++		ret = bird_stream_fdt(blob, chosen);
+ 	return ret;
+ }
+ 
+diff --git a/board/sunxi/bird-stream.c b/board/sunxi/bird-stream.c
+new file mode 100644
+index 00000000..85e56fd2
+--- /dev/null
++++ b/board/sunxi/bird-stream.c
+@@ -0,0 +1,147 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * birdOS: overlap the LZ4 kernel decode with its card read. See
++ * include/bird_stream.h. Statistics go to /chosen/bird,boot-stream.
++ */
++#include <bird_stream.h>
++#include <fdt_support.h>
++#include <asm/system.h>
++#include <linux/libfdt.h>
++#include <linux/errno.h>
++#include <linux/kernel.h>
++#ifdef CONFIG_BIRD_STREAM_VERIFY
++#include <u-boot/crc.h>
++#endif
++
++/*
++ * Pacing: the card delivers ~23.6 MB/s and LZ4 writes ~270 MB/s here.
++ * Start a block during a transfer only while the bytes still in flight
++ * take longer than decoding the largest block, so the next card command
++ * is never held back.
++ */
++#define BIRD_READ_TICKS_PER_KB	1041	/* 24 MHz counter ticks */
++#define BIRD_DECODE_TICKS_PER_KB 91
++
++enum {
++	BS_ACTIVE, BS_STATE, BS_DMA_BLOCKS, BS_END_BLOCKS, BS_DMA_TICKS,
++	BS_END_TICKS, BS_AVAIL_AT_END, BS_SIZE, BS_OUT, BS_CRC_IN, BS_CRC_OUT,
++	BS_COUNT
++};
++
++static struct ulz4_stream st __section(".data");
++static ulong st_src __section(".data");
++static ulong st_avail __section(".data");
++static int st_err __section(".data");
++static u64 stats[BS_COUNT] __section(".data");
++
++static u64 counter(void)
++{
++	u64 v;
++
++	isb();
++	asm volatile("mrs %0, cntpct_el0" : "=r" (v));
++	return v;
++}
++
++static void run(ulong avail, ulong budget_kb, int slot)
++{
++	u64 t0 = counter();
++	ulong cost = (st.block_max >> 10) * BIRD_DECODE_TICKS_PER_KB;
++
++	while (!st_err && !st.done) {
++		size_t in = st.in;
++		size_t out = st.out;
++		int ret;
++
++		if (budget_kb != ~0UL &&
++		    budget_kb * BIRD_READ_TICKS_PER_KB <= cost)
++			break;
++		ret = ulz4_stream_step(&st, avail);
++		if (ret < 0) {
++			st_err = ret;
++			break;
++		}
++		if (st.in == in && st.out == out && !st.done)
++			break;	/* waiting for input */
++		if (st.out != out)
++			stats[slot]++;
++		if (budget_kb != ~0UL) {
++			ulong spent = (counter() - t0) /
++				      BIRD_READ_TICKS_PER_KB;
++
++			budget_kb = spent >= budget_kb ? 0 : budget_kb - spent;
++		}
++	}
++	stats[slot == BS_DMA_BLOCKS ? BS_DMA_TICKS : BS_END_TICKS] +=
++		counter() - t0;
++}
++
++void bird_stream_begin(ulong src, ulong dst, ulong cap)
++{
++	memset(&st, 0, sizeof(st));
++	memset(stats, 0, sizeof(stats));
++	st.src = (const u8 *)src;
++	st.dst = (u8 *)dst;
++	st.cap = cap;
++	st_src = src;
++	st_avail = 0;
++	st_err = 0;
++	stats[BS_ACTIVE] = 1;
++}
++
++void bird_mmc_dma_progress(ulong buf, ulong done, ulong total)
++{
++	ulong end;
++
++	if (!stats[BS_ACTIVE] || st_err || st.done)
++		return;
++	/* Only a transfer that continues the staged prefix counts. */
++	if (buf < st_src || buf > st_src + st_avail)
++		return;
++	end = buf - st_src + done;
++	if (end <= st_avail)
++		return;
++	st_avail = end;
++	run(st_avail, (total - done) >> 10, BS_DMA_BLOCKS);
++}
++
++void bird_stream_end(ulong size)
++{
++	if (!stats[BS_ACTIVE])
++		return;
++	stats[BS_AVAIL_AT_END] = st_avail;
++	stats[BS_SIZE] = size;
++	st_avail = size;
++	run(size, ~0UL, BS_END_BLOCKS);
++	if (!st_err && !st.done)
++		st_err = -EINVAL;	/* truncated frame */
++	stats[BS_STATE] = st_err ? (u64)(long)st_err : 1;
++	stats[BS_OUT] = st.out;
++	stats[BS_ACTIVE] = 0;
++#ifdef CONFIG_BIRD_STREAM_VERIFY
++	stats[BS_CRC_IN] = crc32(0, (const u8 *)st_src, size);
++	stats[BS_CRC_OUT] = crc32(0, st.dst, st.out);
++#endif
++}
++
++bool bird_stream_ready(ulong src, ulong dst, ulong *len)
++{
++	if (stats[BS_STATE] != 1 || src != st_src || dst != (ulong)st.dst)
++		return false;
++	*len = st.out;
++	stats[BS_STATE] = 2;	/* consumed */
++	return true;
++}
++
++int bird_stream_fdt(void *blob, int chosen)
++{
++	fdt64_t cells[BS_COUNT];
++	int i;
++
++	if (!stats[BS_SIZE])
++		return 0;
++	for (i = 0; i < BS_COUNT; i++)
++		cells[i] = cpu_to_fdt64(stats[i]);
++	return fdt_setprop(blob, chosen, "bird,boot-stream", cells,
++			   sizeof(cells));
++}
+diff --git a/boot/pxe_utils.c b/boot/pxe_utils.c
+index 4c61bc20..69f232eb 100644
+--- a/boot/pxe_utils.c
++++ b/boot/pxe_utils.c
+@@ -8,6 +8,7 @@
+ 
+ #include <bootflow.h>
+ #include <bird_boot_ticks.h>
++#include <bird_stream.h>
+ #include <command.h>
+ #include <dm.h>
+ #include <env.h>
+@@ -129,9 +130,16 @@ static int get_relfile(struct pxe_context *ctx, const char *file_path,
+ 	sprintf(addr_buf, "%lx", file_addr);
+ 
+ 	bird_detail(BIRD_FILE_BEGIN);
++	if (file_addr == BIRD_STREAM_SRC)
++		bird_stream_begin(file_addr, BIRD_STREAM_DST,
++				  BIRD_STREAM_SRC - BIRD_STREAM_DST);
+ 	ret = ctx->getfile(ctx, relfile, addr_buf, type, &size);
+-	if (ret < 0)
++	if (ret < 0) {
++		bird_stream_end(0);
+ 		return log_msg_ret("get", ret);
++	}
++	if (file_addr == BIRD_STREAM_SRC)
++		bird_stream_end(size);
+ 	bird_tick_file(size);
+ 	if (filesizep)
+ 		*filesizep = size;
+diff --git a/cmd/booti.c b/cmd/booti.c
+index 6d0397d7..35483a3d 100644
+--- a/cmd/booti.c
++++ b/cmd/booti.c
+@@ -6,6 +6,7 @@
+ 
+ #include <bootm.h>
+ #include <bird_boot_ticks.h>
++#include <bird_stream.h>
+ #include <command.h>
+ #include <env.h>
+ #include <image.h>
+@@ -71,9 +72,17 @@ static int booti_start(struct bootm_info *bmi)
+ 		if (dest < ld && decomp_len > ld - dest)
+ 			decomp_len = ld - dest;
+ 		bird_detail(BIRD_DECODE_BEGIN);
+-		ret = image_decomp(ctype, 0, ld, IH_TYPE_KERNEL,
+-				 (void *)dest, (void *)ld, comp_len,
+-				 decomp_len, &dest_end);
++		/* A clean overlapped decode of this exact frame already
++		 * produced the Image; anything else decodes here. */
++		if (ctype == IH_COMP_LZ4 &&
++		    bird_stream_ready(ld, dest, &dest_end) &&
++		    dest_end <= decomp_len) {
++			ret = 0;
++		} else {
++			ret = image_decomp(ctype, 0, ld, IH_TYPE_KERNEL,
++					   (void *)dest, (void *)ld, comp_len,
++					   decomp_len, &dest_end);
++		}
+ 		if (ret)
+ 			return ret;
+ 		bird_tick(BIRD_T_DECOMP);
+diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
+index e28c81af..1abf7be7 100644
+--- a/drivers/mmc/sunxi_mmc.c
++++ b/drivers/mmc/sunxi_mmc.c
+@@ -32,6 +32,7 @@
+ 
+ #include "sunxi_mmc.h"
+ 
++
+ #ifndef CCM_MMC_CTRL_MODE_SEL_NEW
+ #define CCM_MMC_CTRL_MODE_SEL_NEW	0
+ #endif
+@@ -262,6 +263,143 @@ static int sunxi_mmc_set_ios_common(struct sunxi_mmc_priv *priv,
+ 	return 0;
+ }
+ 
++#if !defined(CONFIG_XPL_BUILD)
++#include <cpu_func.h>
++#include <asm/cache.h>
++#include <bird_stream.h>
++/*
++ * birdOS: read through the internal DMA controller in U-Boot proper so the
++ * CPU is free while the card transfers. Descriptors close in order; each
++ * completed range is invalidated before bird_mmc_dma_progress() may read
++ * it. SPL keeps the CPU path. Writes keep the CPU path.
++ */
++#define BIRD_IDMA_LEN		0x10000
++#define BIRD_IDMA_DES		512	/* 32 MiB, the largest mmc_bread chunk */
++#define BIRD_DES0_DIC		BIT(1)
++#define BIRD_DES0_LD		BIT(2)
++#define BIRD_DES0_FD		BIT(3)
++#define BIRD_DES0_CH		BIT(4)
++#define BIRD_DES0_ER		BIT(5)
++#define BIRD_DES0_OWN		BIT(31)
++#define BIRD_IDST_ERRORS	(BIT(2) | BIT(4) | BIT(5) | BIT(9))
++
++struct bird_idma_des {
++	u32 config;
++	u32 buf_size;
++	u32 buf_addr;
++	u32 next;
++};
++
++static struct bird_idma_des bird_des[BIRD_IDMA_DES]
++	__aligned(ARCH_DMA_MINALIGN);
++
++static bool bird_dma_ok(struct mmc_data *data)
++{
++	ulong buf = (ulong)data->dest;
++	ulong bytes = data->blocksize * data->blocks;
++
++	/*
++	 * Only bulk 512-byte block reads (4 KiB or more) use IDMA.  Card
++	 * identification and mode switching (SCR, switch status) stay on
++	 * the original PIO path, so a DMA fault cannot push the card into
++	 * a slower bus mode.
++	 */
++	return (data->flags & MMC_DATA_READ) &&
++	       data->blocksize == 512 && data->blocks >= 8 &&
++	       !(buf & (ARCH_DMA_MINALIGN - 1)) &&
++	       !(bytes & (ARCH_DMA_MINALIGN - 1)) &&
++	       bytes <= BIRD_IDMA_LEN * BIRD_IDMA_DES &&
++	       buf + bytes <= 0x100000000UL;
++}
++
++static int bird_trans_data_by_dma(struct sunxi_mmc_priv *priv,
++				  struct mmc_data *data, unsigned int cmd)
++{
++	ulong buf = (ulong)data->dest;
++	ulong bytes = data->blocksize * data->blocks;
++	unsigned int n = DIV_ROUND_UP(bytes, BIRD_IDMA_LEN);
++	unsigned int closed = 0, i;
++	u32 done_bit = data->blocks > 1 ? SUNXI_MMC_RINT_AUTO_COMMAND_DONE :
++					  SUNXI_MMC_RINT_DATA_OVER;
++	ulong seen = 0, timeout_msecs = max(2000UL, bytes >> 8);
++	ulong start;
++	u32 rint, idst;
++	int ret = 0;
++
++	for (i = 0; i < n; i++) {
++		ulong len = min(bytes - i * BIRD_IDMA_LEN, (ulong)BIRD_IDMA_LEN);
++
++		bird_des[i].config = BIRD_DES0_CH | BIRD_DES0_OWN |
++				     BIRD_DES0_DIC;
++		bird_des[i].buf_size = len == BIRD_IDMA_LEN ? 0 : len;
++		bird_des[i].buf_addr = (buf + i * BIRD_IDMA_LEN) >> 2;
++		bird_des[i].next = (ulong)&bird_des[i + 1] >> 2;
++	}
++	bird_des[0].config |= BIRD_DES0_FD;
++	bird_des[n - 1].config |= BIRD_DES0_LD | BIRD_DES0_ER;
++	bird_des[n - 1].config &= ~BIRD_DES0_DIC;
++	bird_des[n - 1].next = 0;
++	flush_dcache_range((ulong)bird_des,
++			   ALIGN((ulong)&bird_des[n], ARCH_DMA_MINALIGN));
++	invalidate_dcache_range(buf, buf + bytes);
++
++	clrbits_le32(&priv->reg->gctrl, SUNXI_MMC_GCTRL_ACCESS_BY_AHB);
++	setbits_le32(&priv->reg->gctrl, SUNXI_MMC_GCTRL_DMA_ENABLE);
++	setbits_le32(&priv->reg->gctrl, SUNXI_MMC_GCTRL_DMA_RESET);
++	writel(SUNXI_MMC_IDMAC_RESET, &priv->reg->dmac);
++	writel(0, &priv->reg->idie);
++	writel(readl(&priv->reg->idst), &priv->reg->idst);
++	writel((ulong)bird_des >> 2, &priv->reg->dlba);
++	writel(SUNXI_MMC_IDMAC_FIXBURST | SUNXI_MMC_IDMAC_ENABLE,
++	       &priv->reg->dmac);
++	writel(cmd, &priv->reg->cmd);
++
++	start = get_timer(0);
++	for (;;) {
++		rint = readl(&priv->reg->rint);
++		if (rint & SUNXI_MMC_RINT_INTERRUPT_ERROR_BIT) {
++			ret = -EIO;
++			break;
++		}
++		while (closed < n) {
++			ulong d = (ulong)&bird_des[closed];
++
++			invalidate_dcache_range(ALIGN_DOWN(d, ARCH_DMA_MINALIGN),
++						ALIGN_DOWN(d, ARCH_DMA_MINALIGN) +
++						ARCH_DMA_MINALIGN);
++			if (readl(&bird_des[closed].config) & BIRD_DES0_OWN)
++				break;
++			closed++;
++		}
++		if (closed == n && (rint & done_bit))
++			break;
++		/* Trust a descriptor's data once the next one has closed. */
++		if (closed > 1 && (closed - 1) * BIRD_IDMA_LEN > seen) {
++			ulong now = (closed - 1) * BIRD_IDMA_LEN;
++
++			invalidate_dcache_range(buf + seen, buf + now);
++			seen = now;
++			bird_mmc_dma_progress(buf, seen, bytes);
++		}
++		if (get_timer(start) > timeout_msecs) {
++			ret = -ETIMEDOUT;
++			break;
++		}
++	}
++	idst = readl(&priv->reg->idst);
++	writel(idst, &priv->reg->idst);
++	if (!ret && (idst & BIRD_IDST_ERRORS))
++		ret = -EIO;
++	invalidate_dcache_range(buf + seen, buf + bytes);
++	writel(0, &priv->reg->dmac);
++	setbits_le32(&priv->reg->gctrl, SUNXI_MMC_GCTRL_DMA_RESET);
++	clrbits_le32(&priv->reg->gctrl, SUNXI_MMC_GCTRL_DMA_ENABLE);
++	if (!ret)
++		bird_mmc_dma_progress(buf, bytes, bytes);
++	return ret;
++}
++#endif
++
+ static int mmc_trans_data_by_cpu(struct sunxi_mmc_priv *priv, struct mmc *mmc,
+ 				 struct mmc_data *data)
+ {
+@@ -401,8 +539,16 @@ static int sunxi_mmc_send_cmd_common(struct sunxi_mmc_priv *priv,
+ 
+ 		bytecnt = data->blocksize * data->blocks;
+ 		debug("trans data %d bytes\n", bytecnt);
+-		writel(cmdval | cmd->cmdidx, &priv->reg->cmd);
+-		ret = mmc_trans_data_by_cpu(priv, mmc, data);
++#if !defined(CONFIG_XPL_BUILD)
++		if (bird_dma_ok(data)) {
++			ret = bird_trans_data_by_dma(priv, data,
++						     cmdval | cmd->cmdidx);
++		} else
++#endif
++		{
++			writel(cmdval | cmd->cmdidx, &priv->reg->cmd);
++			ret = mmc_trans_data_by_cpu(priv, mmc, data);
++		}
+ 		if (ret) {
+ 			error = readl(&priv->reg->rint) &
+ 				SUNXI_MMC_RINT_INTERRUPT_ERROR_BIT;
+diff --git a/include/bird_stream.h b/include/bird_stream.h
+new file mode 100644
+index 00000000..8b32da50
+--- /dev/null
++++ b/include/bird_stream.h
+@@ -0,0 +1,49 @@
++/* SPDX-License-Identifier: GPL-2.0+ */
++/*
++ * birdOS: decode the staged LZ4 kernel while the card is still reading it.
++ *
++ * get_relfile() opens a stream when the kernel lands at its fixed staging
++ * address. The MMC DMA path reports completed bytes; whole LZ4 blocks are
++ * decoded into the final Image address while later blocks transfer.
++ * booti skips its own decode only for a stream that finished cleanly for
++ * the same source and destination; anything else falls back to the
++ * unchanged full decode.
++ */
++#ifndef _BIRD_STREAM_H
++#define _BIRD_STREAM_H
++
++#include <linux/types.h>
++
++#define BIRD_STREAM_SRC		0x44000000UL
++#define BIRD_STREAM_DST		0x40200000UL
++
++struct ulz4_stream {
++	const u8 *src;
++	size_t in;		/* next unread input offset */
++	u8 *dst;
++	size_t out;		/* decoded bytes */
++	size_t cap;		/* output limit */
++	u32 block_max;		/* largest block the frame may hold */
++	u8 header;		/* frame header parsed */
++	u8 block_checksum;
++	u8 done;
++};
++
++/* 1 = frame complete, 0 = needs more input, < 0 = error. */
++int ulz4_stream_step(struct ulz4_stream *s, size_t avail);
++
++#if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD)
++void bird_mmc_dma_progress(ulong buf, ulong done, ulong total);
++void bird_stream_begin(ulong src, ulong dst, ulong cap);
++void bird_stream_end(ulong size);
++bool bird_stream_ready(ulong src, ulong dst, ulong *len);
++int bird_stream_fdt(void *blob, int chosen);
++#else
++static inline void bird_mmc_dma_progress(ulong buf, ulong done, ulong total) {}
++static inline void bird_stream_begin(ulong src, ulong dst, ulong cap) {}
++static inline void bird_stream_end(ulong size) {}
++static inline bool bird_stream_ready(ulong src, ulong dst, ulong *len) { return false; }
++static inline int bird_stream_fdt(void *blob, int chosen) { return 0; }
++#endif
++
++#endif
+diff --git a/lib/lz4_wrapper.c b/lib/lz4_wrapper.c
+index 64473164..97dada3b 100644
+--- a/lib/lz4_wrapper.c
++++ b/lib/lz4_wrapper.c
+@@ -9,6 +9,7 @@
+ #include <linux/types.h>
+ #include <asm/unaligned.h>
+ #include <u-boot/lz4.h>
++#include <bird_stream.h>
+ 
+ /* lz4.c is unaltered (except removing unrelated code) from github.com/Cyan4973/lz4. */
+ #include "lz4.c"	/* #include for inlining, do not link! */
+@@ -110,3 +111,74 @@ __rcode int ulz4fn(const void *src, size_t srcn, void *dst, size_t *dstn)
+ 	*dstn = out - dst;
+ 	return ret;
+ }
++
++/*
++ * birdOS: the same frame rules as ulz4fn(), one block per call, consuming
++ * only input below @avail. Output and checks match a full ulz4fn() decode
++ * of the same frame.
++ */
++__rcode int ulz4_stream_step(struct ulz4_stream *s, size_t avail)
++{
++	const u8 *in = s->src + s->in;
++	u32 block_header, block_size;
++	size_t need;
++	int ret;
++
++	if (s->done)
++		return 1;
++	if (!s->header) {
++		u32 magic;
++		u8 flags, block_desc;
++		size_t hdr = sizeof(u32) + 3 * sizeof(u8);
++
++		if (avail < hdr)
++			return 0;
++		magic = get_unaligned_le32(in);
++		flags = in[4];
++		block_desc = in[5];
++		if (magic != LZ4F_MAGIC || ((flags >> 6) & 0x3) != 1)
++			return -EPROTONOSUPPORT;
++		if ((flags & 0x03) || (block_desc & 0x8f))
++			return -EINVAL;
++		if (!((flags >> 5) & 0x1))
++			return -EPROTONOSUPPORT;
++		if ((flags >> 3) & 0x1)
++			hdr += sizeof(u64);
++		if (avail < hdr)
++			return 0;
++		s->block_checksum = (flags >> 4) & 0x1;
++		s->block_max = 1U << (8 + 2 * ((block_desc >> 4) & 0x7));
++		s->in = hdr;
++		s->header = 1;
++		return 0;
++	}
++	if (avail < s->in || avail - s->in < sizeof(u32))
++		return 0;
++	block_header = get_unaligned_le32(in);
++	block_size = block_header & ~LZ4F_BLOCKUNCOMPRESSED_FLAG;
++	if (!block_size) {
++		s->in += sizeof(u32);
++		s->done = 1;
++		return 1;
++	}
++	need = sizeof(u32) + block_size + (s->block_checksum ? sizeof(u32) : 0);
++	if (avail - s->in < need)
++		return 0;
++	in += sizeof(u32);
++	if (block_header & LZ4F_BLOCKUNCOMPRESSED_FLAG) {
++		if (block_size > s->cap - s->out)
++			return -ENOBUFS;
++		memcpy(s->dst + s->out, in, block_size);
++		ret = block_size;
++	} else {
++		ret = LZ4_decompress_generic(in, s->dst + s->out, block_size,
++				s->cap - s->out, endOnInputSize,
++				decode_full_block, noDict, s->dst + s->out,
++				NULL, 0);
++		if (ret < 0)
++			return -EPROTO;
++	}
++	s->out += ret;
++	s->in += need;
++	return 0;
++}

@@ -1,0 +1,24 @@
+diff --git a/common/board_f.c b/common/board_f.c
+index e65098cd..4f0f8fb9 100644
+--- a/common/board_f.c
++++ b/common/board_f.c
+@@ -954,10 +954,9 @@ static void initcall_run_f(void)
+ 	INITCALL(arch_cpu_init);	/* basic arch cpu dependent setup */
+ 	INITCALL(mach_cpu_init);	/* SoC/machine dependent CPU setup */
+ 	bird_detail(BIRD_F_DM_START);
+-	/* bisect b: caches on for initf_dm only */
++	/* window: caches on from initf_dm through dram_init */
+ 	bird_early_caches_on();
+ 	INITCALL(initf_dm);
+-	bird_early_caches_off();
+ 	bird_detail(BIRD_F_DM_END);
+ #if CONFIG_IS_ENABLED(BOARD_EARLY_INIT_F)
+ 	INITCALL(board_early_init_f);
+@@ -1003,6 +1002,7 @@ static void initcall_run_f(void)
+ #endif
+ 	INITCALL(announce_dram_init);
+ 	INITCALL(dram_init);		/* configure available RAM banks */
++	bird_early_caches_off();
+ 	bird_detail(BIRD_F_DRAM);
+ #if CONFIG_IS_ENABLED(POST)
+ 	INITCALL(post_init_f);

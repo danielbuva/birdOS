@@ -1,0 +1,13 @@
+diff --git a/board/sunxi/bird-stream.c b/board/sunxi/bird-stream.c
+index 7201e0c7..e9a9727b 100644
+--- a/board/sunxi/bird-stream.c
++++ b/board/sunxi/bird-stream.c
+@@ -3,6 +3,8 @@
+  * birdOS: overlap the LZ4 kernel decode with its card read. See
+  * include/bird_stream.h. Statistics go to /chosen/bird,boot-stream.
+  */
++/* Validation build: CRC32 of the staged frame and decoded Image. */
++#define CONFIG_BIRD_STREAM_VERIFY 1
+ #include <bird_stream.h>
+ #include <fdt_support.h>
+ #include <asm/system.h>

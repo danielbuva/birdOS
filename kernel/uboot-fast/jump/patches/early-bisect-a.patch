@@ -1,0 +1,14 @@
+--- a/common/board_f.c
++++ b/common/board_f.c
+@@ -1095,9 +1095,10 @@
+ 	gd->flags &= ~GD_FLG_HAVE_CONSOLE;
+ 	gd->boardf = &boardf;
+ 
++	/* bisect a: enable and disable only */
+ 	bird_early_caches_on();
+-	initcall_run_f();
+ 	bird_early_caches_off();
++	initcall_run_f();
+ 	bird_tick(BIRD_T_INIT_F_DONE);
+ 
+ #if !defined(CONFIG_ARM) && !defined(CONFIG_SANDBOX) && \

@@ -1,0 +1,137 @@
+diff --git a/board/sunxi/bird-boot-ticks.c b/board/sunxi/bird-boot-ticks.c
+index 9adba34b..5b0237f4 100644
+--- a/board/sunxi/bird-boot-ticks.c
++++ b/board/sunxi/bird-boot-ticks.c
+@@ -107,6 +107,22 @@ int bird_ticks_fdt(void *blob)
+ 		ret = fdt_setprop(blob, chosen, "bird,boot-jump", extra, 16);
+ 	if (!ret)
+ 		ret = bird_stream_fdt(blob, chosen);
++	{
++		/* Diagnostic: post-relocation DM split and slowest probes. */
++		extern u64 bird_rdm[4];
++		extern struct bird_slow { const char *name; u64 ticks; } bird_slow[8];
++		char buf[512];
++		int n, i;
++
++		n = snprintf(buf, sizeof(buf), "init=%llu scan=%llu evt=%llu auto=%llu",
++			     bird_rdm[0] / 24, bird_rdm[1] / 24, bird_rdm[2] / 24,
++			     bird_rdm[3] / 24);
++		for (i = 0; i < 8 && bird_slow[i].name && n < (int)sizeof(buf) - 40; i++)
++			n += snprintf(buf + n, sizeof(buf) - n, " %.24s=%llu",
++				      bird_slow[i].name, bird_slow[i].ticks / 24);
++		if (!ret)
++			ret = fdt_setprop_string(blob, chosen, "bird,boot-rdm", buf);
++	}
+ 	return ret;
+ }
+ 
+diff --git a/drivers/core/device.c b/drivers/core/device.c
+index 779f371b..cf71cca1 100644
+--- a/drivers/core/device.c
++++ b/drivers/core/device.c
+@@ -478,7 +478,35 @@ static int device_get_dma_constraints(struct udevice *dev)
+ 	return 0;
+ }
+ 
++/* birdOS diagnostic: the slowest post-relocation probes (self time incl. children). */
++struct bird_slow { const char *name; u64 ticks; } bird_slow[8];
++
++static int device_probe_inner(struct udevice *dev);
++
+ int device_probe(struct udevice *dev)
++{
++	u64 t0, t1;
++	int ret, i, j;
++
++	if (!dev || (dev_get_flags(dev) & DM_FLAG_ACTIVATED) ||
++	    !(gd->flags & GD_FLG_RELOC))
++		return device_probe_inner(dev);
++	asm volatile("isb; mrs %0, cntpct_el0" : "=r" (t0));
++	ret = device_probe_inner(dev);
++	asm volatile("isb; mrs %0, cntpct_el0" : "=r" (t1));
++	t1 -= t0;
++	for (i = 0; i < 8 && bird_slow[i].ticks >= t1; i++)
++		;
++	if (i < 8) {
++		for (j = 7; j > i; j--)
++			bird_slow[j] = bird_slow[j - 1];
++		bird_slow[i].name = dev->name;
++		bird_slow[i].ticks = t1;
++	}
++	return ret;
++}
++
++static int device_probe_inner(struct udevice *dev)
+ {
+ 	const struct driver *drv;
+ 	int ret;
+diff --git a/drivers/core/root.c b/drivers/core/root.c
+index d43645f3..a0d33b61 100644
+--- a/drivers/core/root.c
++++ b/drivers/core/root.c
+@@ -288,6 +288,17 @@ void *dm_priv_to_rw(void *priv)
+ }
+ #endif
+ 
++/* birdOS diagnostic: split post-relocation driver model setup. */
++u64 bird_rdm[4];
++
++static u64 bird_rdm_now(void)
++{
++	u64 v;
++
++	asm volatile("isb; mrs %0, cntpct_el0" : "=r" (v));
++	return v;
++}
++
+ /**
+  * dm_probe_devices() - Check whether to probe a device and all children
+  *
+@@ -325,8 +336,11 @@ probe_children:
+ int dm_autoprobe(void)
+ {
+ 	int ret;
++	u64 t0 = bird_rdm_now();
+ 
+ 	ret = dm_probe_devices(gd->dm_root, !(gd->flags & GD_FLG_RELOC));
++	if (gd->flags & GD_FLG_RELOC)
++		bird_rdm[3] = bird_rdm_now() - t0;
+ 	if (ret)
+ 		return log_msg_ret("pro", ret);
+ 
+@@ -371,19 +385,26 @@ static int dm_scan(bool pre_reloc_only)
+ int dm_init_and_scan(bool pre_reloc_only)
+ {
+ 	int ret;
++	u64 t0 = bird_rdm_now();
+ 
+ 	ret = dm_init(CONFIG_IS_ENABLED(OF_LIVE));
++	if (!pre_reloc_only)
++		bird_rdm[0] = bird_rdm_now() - t0;
+ 	if (ret) {
+ 		dm_warn("dm_init() failed: %d\n", ret);
+ 		return ret;
+ 	}
+ 	if (!CONFIG_IS_ENABLED(OF_PLATDATA_INST)) {
++		t0 = bird_rdm_now();
+ 		ret = dm_scan(pre_reloc_only);
++		if (!pre_reloc_only)
++			bird_rdm[1] = bird_rdm_now() - t0;
+ 		if (ret) {
+ 			log_debug("dm_scan() failed: %d\n", ret);
+ 			return ret;
+ 		}
+ 	}
++	t0 = bird_rdm_now();
+ 	if (CONFIG_IS_ENABLED(DM_EVENT)) {
+ 		ret = event_notify_null(gd->flags & GD_FLG_RELOC ?
+ 					EVT_DM_POST_INIT_R :
+@@ -391,6 +412,8 @@ int dm_init_and_scan(bool pre_reloc_only)
+ 		if (ret)
+ 			return log_msg_ret("ev", ret);
+ 	}
++	if (!pre_reloc_only)
++		bird_rdm[2] = bird_rdm_now() - t0;
+ 
+ 	return 0;
+ }
