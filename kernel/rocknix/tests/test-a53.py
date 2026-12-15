@@ -69,6 +69,31 @@ class Journey(unittest.TestCase):
                          dict(median=25, low=20, high=30))
         self.assertEqual(trial["paired"]["Pss KiB"]["median"], -10)
         self.assertEqual(trial["pushed"], 200)
+        scoped = [rows[0]]
+        for i, row in enumerate(rows[1:], 1):
+            unit = f"bird-content-abcde123-{i+1}-40.scope"
+            record = ("version=2\nboundary=systemd-scope\nstate=active\n"
+                      f"session_token={row['session_token']}\nboot_id=abcde123-boot\n"
+                      f"unit={unit}\ninvocation_id={i:032x}\ncontrol_group=/system.slice/{unit}\n")
+            scope = dict(record=record, observed=row["events"]["core"] + (20 if i < 3 else -10))
+            scoped.append(dict(row, scope=scope))
+        observed = report(scoped)["modes"]["a"]["measured"]
+        self.assertEqual(observed["active scope lead over core log"],
+                         dict(median=-5, low=-20, high=10))
+        self.assertEqual(observed["session record to active scope"]["median"], 305)
+        with self.assertRaises(ValueError):
+            report(scoped[:-1] + [rows[-1]])
+        for change in (dict(observed=0), dict(observed=float("nan")),
+                       dict(record=record[:-1]), dict(record=record+"state=active\n"),
+                       dict(record=record.replace("active", "starting")),
+                       dict(record=record.replace("123-boot", "123-other")),
+                       dict(record=record.replace("123-5-2", "123-6-2")),
+                       dict(record=record.replace("123-5-40", "123-1-40")),
+                       dict(record=record.replace("system.slice", "other.slice")),
+                       dict(record=record.replace(f"{4:032x}", f"{0:032x}")),
+                       dict(record=record.replace(f"{4:032x}", f"{1:032x}"))):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                report(scoped[:-1] + [dict(scoped[-1], scope=dict(scope, **change))])
         marked = [rows[0]]
         for row in rows[1:]:
             t = row["events"]["exit"]

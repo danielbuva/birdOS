@@ -335,6 +335,18 @@ governors, display state, storage and content. The paired field reports
 the distribution of differences from each block's control. Compare it
 with raw ranges, frame totals and repeat boots. No automatic selection.
 
+The first session record (`registered`) may still say `starting`.
+To measure when the runner publishes the actual invocation, sample
+`/run/bird/content-session.pid` in the observer loop. On the first
+active record, add `scope.record` with the complete eight-line contents
+including the final newline, and `scope.observed` with the same
+CLOCK_BOOTTIME ms clock as the other observations. Require identical
+sampling in each arm. The report verifies the boot, runner, token,
+system slice, unit and unique invocation. A negative lead over the
+core log is possible because the child runs while registration finishes.
+These spans overlap the launch path. They describe when the record was
+seen and cannot date the manager's own internal transition.
+
 To locate return costs, optionally observe three more CLOCK_BOOTTIME
 marks on **every** compared launch. Arm inotify on the disposable save
 directory and a pidfd on the verified frontend before exit. Record

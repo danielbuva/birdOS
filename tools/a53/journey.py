@@ -15,6 +15,8 @@ EVENTS = ("select", "registered", "core", "load", "kms", "joypad", "audio",
 EXIT_EVENTS = ("published", "thumbnail", "reaped")
 RETURN_PATH = ("exit to state publication", "state to thumbnail",
                "thumbnail to frontend exit", "frontend exit to menu")
+SCOPE_TIMES = ("selection to active scope", "session record to active scope",
+               "active scope lead over core log")
 PATH = ("outstanding at selection", "gate to provider",
         "provider to core log", "core to KMS log", "KMS to audio log", "audio to buffers")
 
@@ -91,7 +93,26 @@ def ordered(values):
             and all(a <= b for a, b in zip(values, values[1:])))
 
 
-def intervals(metrics, launch):
+def active_scope(record, token, boot):
+    """Decode one atomic read of an active session, independent of the log."""
+    if not isinstance(record, str) or not record.endswith("\n"):
+        raise ValueError("incomplete scope record")
+    lines = record[:-1].split("\n")
+    fields = dict(line.split("=", 1) for line in lines)
+    prefix = token.rpartition("-")[0]
+    unit = fields.get("unit", "")
+    invocation = fields.get("invocation_id", "")
+    if (len(lines) != 8 or len(fields) != 8 or fields.get("version") != "2"
+            or fields.get("boundary") != "systemd-scope" or fields.get("state") != "active"
+            or fields.get("session_token") != token or fields.get("boot_id") != boot
+            or not re.fullmatch(r"bird-content-" + re.escape(prefix) + r"-[0-9]+\.scope", unit)
+            or not re.fullmatch(r"[0-9a-f]{32}", invocation) or invocation == "0"*32
+            or fields.get("control_group") != "/system.slice/" + unit):
+        raise ValueError("wrong foreground invocation")
+    return invocation
+
+
+def intervals(metrics, launch, invocations=None):
     """One state-resume trace. No inference of photon, PCM onset or CPU use."""
     e = launch["events"]
     stages = launch["stages"]
@@ -170,6 +191,20 @@ def intervals(metrics, launch):
         # readiness can be delivered together after the underlying work.
         points = [e["exit"], *(e[k] for k in EXIT_EVENTS), e["menu"]]
         spans.update(zip(RETURN_PATH, (b - a for a, b in zip(points, points[1:]))))
+    if "scope" in launch:
+        scope = launch["scope"]
+        if (not isinstance(scope, dict) or
+                not ordered([e["registered"], scope.get("observed"), e["exit"]])):
+            raise ValueError("invalid active scope observation")
+        invocation = active_scope(scope.get("record"), launch["session_token"], launch["boot_id"])
+        if invocations is not None:
+            identity = launch["boot_id"], invocation
+            if identity in invocations:
+                raise ValueError("duplicate foreground invocation")
+            invocations.add(identity)
+        active = scope["observed"]
+        # Registration and execution overlap. A negative lead is valid.
+        spans.update(zip(SCOPE_TIMES, (active - select, active - e["registered"], e["core"] - active)))
     return spans
 
 
@@ -179,6 +214,7 @@ def join(boots, launches):
         raise ValueError("duplicate boot or empty launch capture")
     groups = defaultdict(list)
     seen = set()
+    invocations = set()
     previous = {}
     for row in launches:
         boot, token, index = row["boot_id"], row["session_token"], row["index"]
@@ -187,7 +223,7 @@ def join(boots, launches):
                 or not re.fullmatch("[0-9a-f]{8}-[0-9]+-[0-9]+", token)
                 or token[:8] != boot[:8]):
             raise ValueError("unknown boot, duplicate session or missing launch")
-        result = intervals(by_id[boot], row)
+        result = intervals(by_id[boot], row, invocations)
         if row["events"]["select"] <= last:
             raise ValueError("overlapping sessions")
         previous[boot] = index+1, row["events"]["menu"]
@@ -250,6 +286,7 @@ def matched_report(bench, boots, launches, design):
     frames = {m: [0, 0] for m in modes}
     memory = any("totals" in r.get("mem", {}) for r in rows)
     marked = any("published" in r["events"] for r in rows)
+    scoped = any("scope" in r for r in rows)
     for row in rows:
         mode = row["mode"]
         spans = intervals(metrics, row)
@@ -265,6 +302,10 @@ def matched_report(bench, boots, launches, design):
             if "published" not in row["events"]:
                 raise ValueError("mixed return instrumentation")
             sample.update((key, spans[key]) for key in RETURN_PATH)
+        if scoped:
+            if "scope" not in row:
+                raise ValueError("mixed registration instrumentation")
+            sample.update((key, spans[key]) for key in SCOPE_TIMES)
         if memory:
             mem = row.get("mem", {})
             for field in ("Pss", "Anonymous"):
