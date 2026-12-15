@@ -301,6 +301,29 @@ physical storage setup, real ROMs and signed update. Run the separate boot
 fixture for verification and damage tests. Hardware and provider parity,
 including optional assets, remain independent gates.
 
+## Foreground owner
+
+The existing per-app scope keeps descendants under the same lifetime as
+the foreground. Its shell owner publishes a pending token before launch.
+The common source root provides `bird-scope` on demand. No service,
+boot work, new library dependency or idle process. With the same apps
+and kernel, the native SYSTEM grew by 4096 bytes for a 14224-byte client.
+Keep this in the base across pack choices.
+
+Use the [systemd manager](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.systemd1.html)
+to identify the gated child by pidfd and require its expected scope and
+system slice. After adoption use the invocation object, even for Kill.
+Observe UnitRemoved and recheck. The client returns 0 for active, 1 for
+confirmed gone and 2 for unknown, including mismatched identity. Only
+confirmed absence releases ownership. Allow over four seconds after TERM
+before escalating a still-active invocation. The global pointer remains
+locked through final revalidation. Keep the named query for unregistered
+children and retain the shell provider on older systems.
+
+The native guest exercises an ordinary app, surviving descendants, a
+pending record, name reuse, manager failure and a TERM-resistant child.
+The same disposable check ran on C. See the [matched return measurements](../../docs/BOOT_TO_GAME_HANDOFF.md#foreground-scope-identity).
+
 ## Storage and optional compatibility providers
 
 The system step also runs the existing seed builder against the actual image's
@@ -698,6 +721,12 @@ and coordinate schema or ownership changes here before changing a reader.
 * Linux consumes the board DTB and a matching kernel and module set.
   Coordinate size, load address, DTB or storage handoff changes with
   the pre-Linux owner. HDMI selection still needs the matching DTB.
+  Keep the [boot contract](../../docs/BOOT_CONTRACT.md), including
+  existing frame limits, until a reviewed transition. The source
+  kernel currently supplies an 8539817-byte LZ4 frame and a
+  16064520-byte Image. Changing the block size would require new
+  signed hashes, loader compatibility checks and measured first-input
+  readiness. The Linux runner consumes no timing hints from the loader.
 
 Before SquashFS compression, the source staging tree supplies all 35 core pairs
 and MPV directly to the configurator's LZ4 writer. Read back each payload

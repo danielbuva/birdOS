@@ -11,6 +11,7 @@ LOG=${BIRD_EXIT_LOG:-/storage/bird-data/Bird/log/content-exit-latest.log}
 BOOT_ID_PATH=${BIRD_BOOT_ID_PATH:-/proc/sys/kernel/random/boot_id}
 UPTIME_PATH=${BIRD_UPTIME_PATH:-/proc/uptime}
 SESSION_LOCK=${BIRD_SESSION_LOCK:-/run/bird/content-session.lock}
+SCOPE_CLIENT=/usr/bin/bird-scope
 
 case "$STABLE_NOT_FOUND_COUNT" in
 	''|*[!0-9]*) STABLE_NOT_FOUND_COUNT=1 ;;
@@ -248,6 +249,10 @@ EOF
 
 # Return 0 active, 1 confirmed inactive/gone/replaced, 2 query unknown.
 scope_activity_status() {
+	if [ "$INVOCATION" != pending ] && [ -x "$SCOPE_CLIENT" ]; then
+		"$SCOPE_CLIENT" active "$UNIT" "$INVOCATION" 8>&- 9>&-
+		case $? in 0) return 0 ;; 1) return 1 ;; *) return 2 ;; esac
+	fi
 	scope_identity_status
 	IDENTITY_STATUS=$?
 	[ "$IDENTITY_STATUS" -eq 0 ] || return "$IDENTITY_STATUS"
@@ -329,6 +334,40 @@ if [ -w "$CPU_GOVERNOR" ]; then
 	printf 'performance\n' >"$CPU_GOVERNOR" 2>/dev/null || :
 fi
 
+# Active records already carry the exact invocation. The source helper
+# revalidates and signals it directly, then waits for manager confirmation.
+# Keep the locked final check. Pending records still need the registration
+# race handling below, including stable absence after a bootstrap crash.
+stop_invocation() {
+	case "$UNIT" in
+		"bird-content-${RECORDED_SESSION_TOKEN%-*}-"*.scope) ;;
+		*) exit 2 ;;
+	esac
+	if [ "$RECORDED_STATE" = active ] && [ "$CONTROL_GROUP" != "/system.slice/$UNIT" ]; then
+		exit 2
+	fi
+	"$SCOPE_CLIENT" stop "$UNIT" "$INVOCATION" 8>&- 9>&- >>"$LOG"
+	case $? in
+		1)
+			if remove_our_metadata; then
+				printf 'content_scope=%s invocation=%s state=empty\n' "$UNIT" "$INVOCATION" >>"$LOG"
+				exit 0
+			fi
+			;;
+		0)
+			printf 'content_scope=%s invocation=%s state=not-empty\n' "$UNIT" "$INVOCATION" >>"$LOG"
+			exit 1
+			;;
+	esac
+	printf 'content_scope=%s state=query-unknown metadata=preserved\n' "$UNIT" >>"$LOG"
+	exit 2
+}
+
+if [ "$INVOCATION" != pending ] && [ "$STABLE_NOT_FOUND_COUNT" -eq 1 ] && \
+	[ -x "$SCOPE_CLIENT" ]; then
+	stop_invocation
+fi
+
 # Cover the exact launch/exit registration race. Unknown after the bounded
 # foreground wait is retryable status 2 and never removes the record.
 COUNT=0
@@ -375,6 +414,7 @@ case "$IDENTITY_STATUS" in
 		;;
 esac
 
+[ ! -x "$SCOPE_CLIENT" ] || stop_invocation
 printf 'content_scope=%s invocation=%s action=term\n' \
 	"$UNIT" "$INVOCATION" >>"$LOG"
 scope_identity_status

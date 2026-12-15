@@ -187,6 +187,10 @@ Undo. [Final quit](docs/BOOT_TO_GAME_HANDOFF.md#final-quit-and-thumbnail)
 overlaps publication with teardown. C/C GB return to menu on a scratch
 exFAT slot took 505 → 465 ms in 16 pairs. Keep the manual sync cost
 visible and check larger states, cancellation and GPU-backed cores.
+The [foreground client](docs/BOOT_TO_GAME_HANDOFF.md#foreground-scope-identity)
+uses the actual invocation for registration and exit. In a separate
+16-pair run on C the active record took 232 → 130 ms and return took
+501 → 353 ms. Check whether the gated child can own scope creation.
 Verify hardware pacing, exceptional paths and cold storage separately.
 
 **Native ports.** Isolated dependencies now close all 59 legacy library

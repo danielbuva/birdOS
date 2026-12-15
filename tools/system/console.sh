@@ -260,6 +260,11 @@ PY
 mkdir -p usr/share/libretro
 cp -a --no-preserve=ownership "$ra/sounds" usr/share/libretro/
 cp -a --no-preserve=ownership /work/apps/root/usr/. usr/
+# Scope ownership is common to every provider. Keep the client next to
+# the exact systemd ABI, outside the early launcher and selectable packs.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -o usr/bin/bird-scope /recipe/bird-scope.c -lsystemd
 # Never advertise the profile shortcut with a pre-integration SDK volume.
 # Check before moving the frontend into an optional pack.
 check_session() {

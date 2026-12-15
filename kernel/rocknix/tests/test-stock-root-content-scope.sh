@@ -2149,6 +2149,11 @@ printf '%s\n' \
 	session_token="$SESSION_TOKEN" \
 	unit="$SCOPE_UNIT" \
 	invocation_id=pending >"$METADATA_RECORD"
+SCOPE_GONE_INVOCATION=wrong
+if scope_metadata_matches "$METADATA_RECORD"; then exit 1; fi
+SCOPE_GONE_INVOCATION=$SCOPE_INVOCATION
+scope_metadata_matches "$METADATA_RECORD"
+unset SCOPE_GONE_INVOCATION
 SCOPE_INVOCATION=
 scope_metadata_matches "$METADATA_RECORD"
 rm -f "$METADATA_RECORD"
@@ -3416,6 +3421,64 @@ if signal_scope TERM; then STATUS=0; else STATUS=$?; fi
 printf '%s\n' 'scope activity snapshot: healthy observations 2 -> 1 manager command; identity/error cases PASS'
 EOF_TEST
 sh "$TMP/scope-snapshot-test.sh" "$SNAPSHOT_FUNCTIONS" "$TMP/scope-snapshot-events"
+
+# A source client must supply both the invocation and the exact cgroup.
+# Exercise the real shell boundary without getting a live system bus.
+cat >"$TMP/source-scope" <<'EOF'
+#!/bin/sh
+case "$1" in
+    register)
+        [ "$3" = 2345 ] || exit 2
+        printf '%s\n' "$REPLY" ;;
+    active|wait)
+        [ "$3" = "$INVOCATION" ] || exit 2
+        printf '%s\n' "$1" >>"$EVENTS" ;;
+    *) exit 2 ;;
+esac
+exit "$CLIENT_RC"
+EOF
+chmod +x "$TMP/source-scope"
+sh -eu - "$RECONCILE_BODY" "$SNAPSHOT_FUNCTIONS" "$TMP/source-scope" "$TMP/source-events" <<'EOF'
+. "$1"
+. "$2"
+SCOPE_CLIENT=$3
+export EVENTS=$4
+export INVOCATION=abcdef0123456789abcdef0123456789 CLIENT_RC=0
+SCOPE_RUNNER_PID=2345
+SCOPE_UNIT=bird-content-01234567-23-456.scope
+GROUP_PATH=/system.slice/$SCOPE_UNIT
+export REPLY="$INVOCATION $GROUP_PATH"
+scope_query_property() {
+    printf 'fallback\n' >>"$EVENTS"
+    SCOPE_QUERY_RESULT=present
+    SCOPE_QUERY_VALUE=0123456789abcdef0123456789abcdef
+}
+write_scope_metadata() {
+    [ "$1" = active ] || exit 1
+    printf '%s %s\n' "$SCOPE_INVOCATION" "${2:-fallback}" >>"$EVENTS"
+    if [ "$FAILURES" -gt 0 ]; then FAILURES=$((FAILURES - 1)); return 1; fi
+}
+usleep() { :; }
+FAILURES=1
+wait_for_scope_registration
+[ "$SCOPE_INVOCATION" = "$INVOCATION" ]
+[ "$(grep -cFx "$REPLY" "$EVENTS")" = 2 ]
+FAILURES=100
+if wait_for_scope_registration; then exit 1; else [ "$?" -eq 2 ]; fi
+! grep -q fallback "$EVENTS"
+for CLIENT_RC in 0 1 2 127; do
+    if scope_activity_status wait; then rc=0; else rc=$?; fi
+    case "$CLIENT_RC" in 0|1) [ "$rc" = "$CLIENT_RC" ] ;; *) [ "$rc" = 2 ] ;; esac
+done
+[ "$(grep -cx wait "$EVENTS")" = 4 ]
+CLIENT_RC=0
+for REPLY in "" "00000000000000000000000000000000 $GROUP_PATH" "bad $GROUP_PATH" \
+    "$INVOCATION" "$INVOCATION $GROUP_PATH extra" "$INVOCATION /system.slice/other.scope"; do
+    SCOPE_INVOCATION=
+    wait_for_scope_registration
+    [ "$SCOPE_INVOCATION" = 0123456789abcdef0123456789abcdef ]
+done
+EOF
 
 # RetroArch sessions drive KMS directly; every other provider, an opt-out
 # flag, or a compositor still owned by another session keeps the Sway path.

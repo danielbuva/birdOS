@@ -377,6 +377,7 @@ SESSION_DIR=/run/bird/content-sessions
 SCOPE_UNIT=
 SCOPE_INVOCATION=
 SCOPE_CONTROL_GROUP=
+SCOPE_CLIENT=/usr/bin/bird-scope
 SCOPE_RUNNER_PID=
 SCOPE_RUNNER_START_TICKS=
 SCOPE_START_GATE=
@@ -1093,6 +1094,10 @@ scope_identity_status() {
 # without retrying the failed identity request. Return 3 before adoption only.
 scope_activity_snapshot() {
     [ -n "$SCOPE_UNIT" ] && [ -n "$SCOPE_INVOCATION" ] || return 3
+    if [ -x "${SCOPE_CLIENT:-}" ]; then
+        "$SCOPE_CLIENT" "${1:-active}" "$SCOPE_UNIT" "$SCOPE_INVOCATION" 8>&- 9>&-
+        case $? in 0) return 0 ;; 1) return 1 ;; *) return 2 ;; esac
+    fi
     SCOPE_SNAPSHOT=
     if ! SCOPE_SNAPSHOT=$(systemctl show --property=InvocationID \
         --property=ActiveState --property=LoadState --all "$SCOPE_UNIT" \
@@ -1151,7 +1156,7 @@ EOF
 
 # Return 0 active, 1 confirmed inactive/gone/replaced, 2 query unknown.
 scope_activity_status() {
-    if scope_activity_snapshot; then
+    if scope_activity_snapshot "$@"; then
         return 0
     else
         SNAPSHOT_STATUS=$?
@@ -1175,9 +1180,13 @@ scope_activity_status() {
 write_scope_metadata() {
 	STATE=$1
 	if [ "$STATE" = active ]; then
-		scope_query_property ControlGroup "$SCOPE_UNIT"
-		[ "$SCOPE_QUERY_RESULT" = present ] || return 1
-		SCOPE_CONTROL_GROUP=$SCOPE_QUERY_VALUE
+		if [ -n "${2:-}" ]; then
+			SCOPE_CONTROL_GROUP=$2
+		else
+			scope_query_property ControlGroup "$SCOPE_UNIT"
+			[ "$SCOPE_QUERY_RESULT" = present ] || return 1
+			SCOPE_CONTROL_GROUP=$SCOPE_QUERY_VALUE
+		fi
 		case "$SCOPE_CONTROL_GROUP" in
 			/*) ;;
 			*) return 1 ;;
@@ -1249,7 +1258,8 @@ scope_metadata_matches() {
 		[ "$RECORDED_UNIT" = "$SCOPE_UNIT" ] && \
 		{ [ "$RECORDED_INVOCATION" = "$SCOPE_INVOCATION" ] || \
 			{ [ "$RECORDED_INVOCATION" = pending ] && \
-				[ -z "$SCOPE_INVOCATION" ]; }; }
+				{ [ -z "$SCOPE_INVOCATION" ] || \
+				  [ "${SCOPE_GONE_INVOCATION:-}" = "$SCOPE_INVOCATION" ]; }; }; }
 }
 
 discard_unlaunched_metadata() {
@@ -1293,6 +1303,9 @@ remove_scope_metadata() {
 			[ "$METADATA_LOCK_LOCAL" -eq 0 ] || session_unlock
 			return 1
 		fi
+		# Allow the exact pending pointer left by a failed active write
+		# only after confirming that the adopted invocation is gone.
+		SCOPE_GONE_INVOCATION=$SCOPE_INVOCATION
 	else
 		scope_query_property InvocationID "$SCOPE_UNIT"
 		if [ "$SCOPE_QUERY_RESULT" != not-found ]; then
@@ -1385,6 +1398,18 @@ terminate_scope() {
 	TERMINATE_STATUS=0
 	scope_activity_status
 	ACTIVITY_STATUS=$?
+	if [ "$ACTIVITY_STATUS" -eq 0 ] && [ -n "$SCOPE_INVOCATION" ] && \
+		[ -x "${SCOPE_CLIENT:-}" ]; then
+		# Even abnormal cleanup must preserve the save grace and target
+		# the verified invocation if a unit name has been reused.
+		"$SCOPE_CLIENT" stop "$SCOPE_UNIT" "$SCOPE_INVOCATION" 8>&- 9>&-
+		ACTIVITY_STATUS=$?
+		if [ "$ACTIVITY_STATUS" -eq 1 ]; then
+			SCOPE_GONE_INVOCATION=$SCOPE_INVOCATION
+		else
+			ACTIVITY_STATUS=2
+		fi
+	fi
 	case "$ACTIVITY_STATUS" in
 		0)
 			printf 'Bird content scope=%s action=term\n' "$SCOPE_UNIT"
@@ -1427,6 +1452,32 @@ terminate_scope() {
 }
 
 wait_for_scope_registration() {
+	# Fast path for a live systemd-run child. A short-lived provider
+	# can exit before the query, leaving descendants in a valid scope.
+	# Retain the named registration and recovery path for that case.
+	if [ -x "${SCOPE_CLIENT:-}" ] && \
+		SCOPE_REPLY=$("$SCOPE_CLIENT" register "$SCOPE_UNIT" "$SCOPE_RUNNER_PID" 8>&- 9>&-); then
+		SCOPE_CANDIDATE=${SCOPE_REPLY%% *}
+		SCOPE_GROUP=${SCOPE_REPLY#* }
+		case "$SCOPE_CANDIDATE" in
+			''|*[!0-9a-f]*|00000000000000000000000000000000) ;;
+			*)
+				if [ "${#SCOPE_CANDIDATE}" -eq 32 ] && \
+					[ "$SCOPE_GROUP" = "/system.slice/$SCOPE_UNIT" ]; then
+					SCOPE_INVOCATION=$SCOPE_CANDIDATE
+					# A partial publication can leave one pointer pending.
+					# Retry the same invocation, never adopt a reused name.
+					COUNT=0
+					while [ "$COUNT" -lt 100 ]; do
+						write_scope_metadata active "$SCOPE_GROUP" && return 0
+						COUNT=$((COUNT + 1))
+						usleep 10000
+					done
+					return 2
+				fi
+				;;
+		esac
+	fi
 	COUNT=0
 	while [ "$COUNT" -lt 100 ]; do
 		scope_query_property InvocationID "$SCOPE_UNIT"
@@ -1727,6 +1778,7 @@ run_managed() {
 	[ -n "$SCOPE_TICK" ] || SCOPE_TICK=0
 	SCOPE_UNIT=bird-content-${BOOT_ID}-$$-${SCOPE_TICK}.scope
 	SCOPE_INVOCATION=
+	SCOPE_GONE_INVOCATION=
 	SCOPE_CONTROL_GROUP=
 	if ! write_scope_metadata starting; then
 		discard_unlaunched_metadata || :
@@ -1831,7 +1883,7 @@ run_managed() {
 	SCOPE_QUERY_WARNING=0
 	SCOPE_POLL_COUNT=0
 	while :; do
-		scope_activity_status
+		scope_activity_status wait
 		ACTIVITY_STATUS=$?
 		case "$ACTIVITY_STATUS" in
 			0)

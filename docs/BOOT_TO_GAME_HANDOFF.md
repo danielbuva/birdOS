@@ -518,6 +518,37 @@ The 64 and 32 bit binaries grew by 4096 bytes each. Keep the checked
 worker for return. No selection, peak memory or physical timing claim.
 Verify larger cores, GPU readback, a full card and exit during suspend.
 
+### Foreground scope identity
+
+The runner used separate systemctl queries to publish the manager's
+invocation and group. Exit repeatedly queried the unit name to avoid
+signalling a replacement or releasing the display with live descendants.
+The source image now uses [bird-scope](../tools/system/README.md#foreground-owner)
+for that observation and exit. Keep the crash guard, final locked check
+and the fallback for a child which exits before registration.
+
+C/C on the same boot as the joined writer, KMS, GB, PCM and scratch
+exFAT. Two priming launches then 16 balanced pairs with the same
+observer in both arms. All times in ms. The active record and core
+startup overlap. Positive lead means the record appeared first.
+
+| Span | Prior median | Client median | Paired difference [range] |
+|---|---:|---:|---:|
+| First record to active | 232.2 | 130.3 | −101.6 [−119.1, −92.8] |
+| Active lead over core log | −26.8 | 59.9 | +87.1 [+74.3, +93.6] |
+| Selection to buffers | 889.5 | 864.8 | −26.5 [−63.9, +7.1] |
+| Exit to state publication | 118.8 | 49.3 | −67.7 [−86.7, +64.5] |
+| Frontend exit to menu | 181.1 | 136.5 | −44.2 [−60.8, −8.3] |
+| Exit to menu | 501.3 | 353.1 | −113.7 [−176.5, −63.6] |
+
+Scope PSS 46749 → 46803 KiB in play, median paired +2. Anonymous
+17768 KiB both. Dropped frames 2/2273 and 5/2209 in short sessions,
+insufficient to infer a pacing change. Repeated after fixing a partial
+publication retry, eight new pairs. First record to active 237.1 → 128.0,
+return 480.1 → 376.9, paired −116.2 [−149.1, −66.5]. Every trial loaded
+and saved, restored the exact row and returned input. These are warm
+observations with temporary bindings, without physical acceptance.
+
 ## Next session
 
 1. Follow the [consolidation priorities](SOURCE_SYSTEM_HANDOFF.md#resume-with-consolidation).
