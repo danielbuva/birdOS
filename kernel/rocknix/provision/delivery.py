@@ -76,7 +76,28 @@ def quorum(root):
               "need multiple independent root signatures")
 
 
-def refresh(root, cache, repository, lock, opener):
+def offline_metadata(directory, url):
+    """TUF asks for top-level metadata by URL. Read only those local files."""
+    from tuf.api.exceptions import DownloadHTTPError
+
+    name = url.removeprefix("file:///")
+    u.require(url == "file:///" + name and re.fullmatch(
+        r"(?:[1-9][0-9]*\.root|timestamp|(?:[1-9][0-9]*\.)?(?:snapshot|targets))\.json", name),
+        "invalid offline metadata name")
+    path = directory/name
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        # A genuinely absent next root ends a rotation chain. Unreadable,
+        # malformed or dangling root entries are not a normal end marker.
+        raise DownloadHTTPError("offline metadata missing: " + name, 404) from None
+    u.require(stat.S_ISREG(info.st_mode), "expected regular offline metadata")
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+        u.require(identity(os.fstat(stream.fileno())) == identity(info), "offline metadata changed")
+        yield from iter(lambda: stream.read(1 << 16), b"")
+
+
+def refresh(root, cache, repository, lock, opener, *, offline=None):
     """Keep TUF's signatures, expiry and rotation rules. Add a durable channel floor."""
     from tuf.api.metadata import Metadata
     from tuf.ngclient import Updater, UpdaterConfig
@@ -84,6 +105,9 @@ def refresh(root, cache, repository, lock, opener):
 
     class Fetcher(FetcherInterface):
         def _fetch(self, url):
+            if offline is not None:
+                yield from offline_metadata(offline, url)
+                return
             with remote(opener, url) as response:
                 u.require(response.status == 200, "incomplete metadata response")
                 yield from iter(lambda: response.read(1 << 16), b"")
@@ -344,16 +368,25 @@ def installed(flash, data, base):
 
 
 def receive(flash, data, public, root, cache, repository, output, *,
-            asset=None, receipt=None, selection=None):
+            asset=None, receipt=None, selection=None, offline=None):
     """Use a private persistent cache on a trusted filesystem with symlinks."""
-    url = urlsplit(repository)
-    u.require(url.scheme == "https" and url.hostname and url.username is None
-              and not url.query and not url.fragment, "expected an HTTPS release directory")
+    if offline is None:
+        url = urlsplit(repository)
+        u.require(url.scheme == "https" and url.hostname and url.username is None
+                  and not url.query and not url.fragment, "expected an HTTPS release directory")
+    else:
+        u.require(repository is None and offline.is_dir() and not offline.is_symlink(),
+                  "choose a local offline directory instead of an HTTPS repository")
+        for path in (root, public, receipt, cache, output):
+            if path is not None:
+                u.require(not path.resolve().is_relative_to(offline.resolve()),
+                          "keep independent trust, receipts and output off the offline media")
+        repository = "file:///"  # Only used for in-process TUF metadata names.
     u.require(not os.path.lexists(output), "output already exists")
     for path in (cache, output):
         u.require(not path.resolve().is_relative_to(flash.resolve()), "never download onto BIRD")
         u.require(not path.resolve().is_relative_to(data.resolve()), "keep downloads off the card")
-    for path in (output, root, public, asset, receipt, selection):
+    for path in (output, root, public, asset, receipt, selection, offline):
         if path is not None:
             u.require(not path.resolve().is_relative_to(cache.resolve()),
                       "keep downloads and independent inputs outside trust cache")
@@ -374,6 +407,8 @@ def receive(flash, data, public, root, cache, repository, output, *,
         if transition is not None:
             u.match_selection(plan, transition["target"])
     name = asset_name(base, plan)
+    if offline is not None and asset is None:
+        asset = offline/name
     if not os.path.lexists(cache):
         cache.mkdir(mode=0o700)
         u.sync_dir(cache.parent)
@@ -383,8 +418,9 @@ def receive(flash, data, public, root, cache, repository, output, *,
         u.require(u.regular(cache/"client.lock").stat().st_nlink == 1, "invalid cache lock")
     with (cache/"client.lock").open("ab") as lock, exclusive(output.parent):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        opener = build_opener(HTTPSOnly(), HTTPSHandler(context=ssl.create_default_context()))
-        updater = refresh(root, cache, repository, lock, opener)
+        opener = None if offline is not None else build_opener(
+            HTTPSOnly(), HTTPSHandler(context=ssl.create_default_context()))
+        updater = refresh(root, cache, repository, lock, opener, offline=offline)
         info = updater.get_targetinfo(name)
         u.require(info is not None and info.path == name and type(info.length) is int and info.length > 0
                   and re.fullmatch("[0-9a-f]{64}", info.hashes.get("sha256", "")),
@@ -431,8 +467,10 @@ if __name__ == "__main__":
     fetch.set_defaults(run=receive)
     for arg in ("flash", "data", "public", "root", "cache", "output"):
         fetch.add_argument(arg, type=Path)
-    fetch.add_argument("repository", help="HTTPS release asset directory including TUF metadata")
-    fetch.add_argument("--asset", type=Path, help="use a browser download after refreshing metadata")
+    source = fetch.add_mutually_exclusive_group(required=True)
+    source.add_argument("repository", nargs="?", help="HTTPS release asset directory including TUF metadata")
+    source.add_argument("--offline", type=Path, help="local release directory with fresh TUF metadata; no network")
+    fetch.add_argument("--asset", type=Path, help="use a separately saved ZIP with the refreshed metadata")
     fetch.add_argument("--receipt", type=Path, help="recover the same OS using its saved update.json and update.sig directory")
     for command in (build, fetch):
         command.add_argument("--loader", choices=u.LOADERS, default=u.CONTROL,

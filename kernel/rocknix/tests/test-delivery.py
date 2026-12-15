@@ -298,16 +298,130 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         (runtime/"packs/mpv.birdpack").write_bytes(b"damaged")
         (self.flash/u.SELECTOR).unlink()
         recovered = temp/"recovered"
+        media = (*client[:-1], None, recovered)
         request.write_bytes(u.encode(dict(wanted, options=["movies", "sys-gb"])))
         with self.assertRaisesRegex(ValueError, "requested provider"):
-            private.receive(*client, recovered, receipt=receipt, selection=request, asset=asset)
+            private.receive(*media, receipt=receipt, selection=request,
+                            offline=self.repo.directory, asset=asset)
         self.assertFalse(recovered.exists())
         request.write_bytes(u.encode(wanted))
-        private.receive(*client, recovered, receipt=receipt, selection=request, asset=asset)
+        private.receive(*media, receipt=receipt, selection=request, offline=self.repo.directory, asset=asset)
         lab.restore(self.flash, self.data, recovered, self.pub, updates.SPLIT)
         self.assertEqual(lab.current(self.flash, self.data), installed)
         self.assertIs(delivery.u, u)
         self.assertNotEqual(u.SPLIT_SHA, lab.SPLIT_SHA)
+
+    def offline(self, **kwargs):
+        return delivery.receive(self.flash, self.data, self.pub, self.root, self.cache, None,
+                                self.out, offline=self.repo.directory, **kwargs)
+
+    def test_offline_directory_and_separate_zip_without_network(self):
+        command = ("receive", self.flash, self.data, self.pub, self.root, self.cache)
+        directory = self.repo.directory
+        before = u.inventory(directory)
+        # Deny socket creation (urllib3 probes IPv6 loopback on import),
+        # then fail hard on any DNS, connect or other networking operation.
+        guard = """
+import errno
+def guard(event, args):
+    if event == "socket.__new__":
+        raise OSError(errno.EAFNOSUPPORT, "network unavailable")
+    if event.startswith("socket."):
+        os._exit(80)
+sys.addaudithook(guard)
+"""
+        self.cli(*command, self.out, "--offline", directory, setup=guard)
+        self.assertEqual(u.inventory(self.out), u.inventory(self.bundle))
+        self.assertEqual(u.inventory(directory), before)
+        other = self.data.parent/"duplicate.zip"
+        self.asset.rename(other)
+        received = self.out.with_name("manual")
+        self.cli(*command, received, "--offline", directory, "--asset", other, setup=guard)
+        self.assertEqual(u.inventory(received), u.inventory(self.bundle))
+        self.assertEqual(u.current(self.flash, self.data), self.base)
+        # The offline cache floor protects later HTTPS attempts as well.
+        self.out = self.out.with_name("next")
+        other.rename(self.asset)
+        self.repo.publish(4)
+        self.offline()
+        self.out = self.out.with_name("older")
+        self.repo.publish(2)
+        with self.assertRaises(exceptions.BadVersionNumberError):
+            self.fetch()
+        self.assertFalse(self.out.exists())
+        self.assertFalse(self.requests)
+        self.cli(*command, self.out, self.url, "--offline", directory, setup=guard, status=2)
+
+    def test_offline_rechecks_freshness_and_signed_asset_on_retry(self):
+        work = self.workspace()
+        command = ("receive", self.flash, self.data, self.pub, self.root, self.cache, self.out,
+                   "--offline", self.repo.directory)
+        self.cli(*command, status=78, setup="""
+rename = os.rename
+def crash(src, dst, *a, **kw):
+    if os.path.basename(dst) == "KERNEL":
+        os._exit(78)
+    return rename(src, dst, *a, **kw)
+os.rename = crash
+""")
+        self.assertTrue((work/"member.part").is_file())
+        self.repo.publish(2, expiry=datetime.now(timezone.utc)-timedelta(hours=1))
+        with self.assertRaises(exceptions.ExpiredMetadataError):
+            self.offline()
+        self.repo.publish(3)
+        original = self.asset.read_bytes()
+        self.asset.write_bytes(original[:-1])
+        with self.assertRaises(exceptions.LengthOrHashMismatchError):
+            self.offline()
+        self.assertEqual(self.asset.read_bytes(), original[:-1])
+        self.assertFalse(self.out.exists())
+        self.asset.write_bytes(original)
+        self.assertEqual(u.inventory(self.offline()), u.inventory(self.bundle))
+        self.assertFalse(work.exists())
+        self.assertFalse(self.requests)
+        self.assertEqual(u.current(self.flash, self.data), self.base)
+
+    def test_offline_rotation_and_retired_signers(self):
+        self.fetch()
+        self.out = self.out.with_name("rotated")
+        retired = self.repo.keys
+        self.repo.rotate(2)
+        self.repo.publish(2)
+        with patch("delivery.build_opener", side_effect=AssertionError("unexpected network")):
+            self.offline()
+            self.assertEqual(Metadata.from_file(str(self.cache/"root.json")).signed.version, 2)
+            self.out = self.out.with_name("stale")
+            (self.repo.directory/"2.root.json").unlink()
+            with patch.object(self.repo, "keys", retired):
+                self.repo.publish(3)
+            with self.assertRaises(exceptions.UnsignedMetadataError):
+                self.offline()
+            self.assertFalse(self.out.exists())
+            self.repo.publish(4)
+            self.assertEqual(u.inventory(self.offline()), u.inventory(self.bundle))
+
+    def test_offline_metadata_stays_untrusted_and_read_only(self):
+        directory = self.repo.directory
+        with patch.object(self, "root", directory/"1.root.json"):
+            self.assertRaisesRegex(ValueError, "independent trust", self.offline)
+        with patch.object(self, "out", directory/"output"):
+            self.assertRaisesRegex(ValueError, "independent trust", self.offline)
+        self.assertFalse(self.cache.exists())
+        # An unreadable next root is not a normal end of the rotation chain.
+        next_root = directory/"2.root.json"
+        next_root.symlink_to("missing")
+        self.assertRaisesRegex(ValueError, "regular offline metadata", self.offline)
+        next_root.unlink()
+        timestamp = directory/"timestamp.json"
+        timestamp.unlink()
+        with patch("delivery.build_opener", side_effect=AssertionError("unexpected network")):
+            with self.assertRaises(exceptions.DownloadHTTPError):
+                self.offline()
+        self.repo.rotate(2, threshold=1)
+        self.repo.publish(2)
+        self.assertRaisesRegex(ValueError, "multiple independent", self.offline)
+        self.assertFalse(self.out.exists())
+        self.assertFalse(self.requests)
 
     def test_atomic_pack_and_identical_retry(self):
         new = self.data.parent/"rebuilt"

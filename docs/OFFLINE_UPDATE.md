@@ -167,10 +167,10 @@ placement, not DMA performance, physical alignment or boot time.
 
 ## Private delivery rehearsal
 
-The lab can now consume a release directory over HTTPS, or check a ZIP
-saved by a browser from the same GitHub release. Both modes refresh
-[TUF metadata](https://theupdateframework.readthedocs.io/en/latest/api/tuf.ngclient.updater.html)
-online. Run on a trusted maintenance system with synchronized UTC,
+The lab accepts an HTTPS release directory, a browser ZIP with HTTPS
+metadata, or a disconnected copy of the same repository. All three
+refresh [TUF metadata](https://theupdateframework.readthedocs.io/en/latest/api/tuf.ngclient.updater.html)
+before import. Run on a trusted maintenance system with synchronized UTC,
 Python 3.11+, python-tuf 7 (tested with 7.0.1), cryptography and OpenSSL.
 Use one private persistent POSIX cache per channel. Keep the cache and
 output off both card volumes. Provision the initial root and independent
@@ -182,7 +182,20 @@ python3 "$tool" pack BUNDLE TRUSTED_PUBLIC PRIVATE_ASSET_DIRECTORY
 python3 "$tool" receive FLASH DATA TRUSTED_PUBLIC ROOT CACHE NEW_BUNDLE HTTPS_DIRECTORY
 # Use this form instead when the asset has already been downloaded.
 python3 "$tool" receive FLASH DATA TRUSTED_PUBLIC ROOT CACHE NEW_BUNDLE HTTPS_DIRECTORY --asset DOWNLOAD.zip
+# Disconnected: bring the release directory instead of supplying a URL.
+python3 "$tool" receive FLASH DATA TRUSTED_PUBLIC ROOT CACHE NEW_BUNDLE --offline MEDIA
 ```
+
+Copy the ZIP and current timestamp, snapshot, targets and consecutive
+root rotations into MEDIA. Add `--asset PATH` if the ZIP was renamed or
+stored separately. Keep the public key, independently provisioned root,
+signed recovery receipt, cache and output outside that directory. The
+new mode never falls back to networking. Both sources use the **same**
+channel cache, root quorums, expiry, version floors and complete ZIP and
+OS signature checks, including on retry. An expired timestamp needs fresh
+signed metadata, not an expiration override. Offline media cannot reveal
+a revocation newer than its metadata. A trustworthy clock and independent
+enrollment still matter; a newly cleared cache is not a recovery method.
 
 For a configured split build, give **both** commands the same
 `--selection PLAN.json`. Configured names use
@@ -253,7 +266,27 @@ this on-demand client and trusted UTC. Unattended device OTA,
 production key custody, secure re-enrollment and recovery after loss of
 quorum remain open.
 
+**Disconnected check.** The CLI imported both a cold directory and a
+renamed ZIP with socket creation denied. Interrupted extraction resumed
+only after fresh metadata and an intact ZIP. Tests also covered role
+rotation, withheld updates from retired signers, cross-transport rollback
+and repair of the exact signed source selection after acceptance. Ten
+alternating warm-cache pairs for the same 8,398,064-byte local ZIP made
+two loopback HTTPS metadata requests versus zero offline. The unpacked
+8,395,608 bytes were identical. Shared-host medians of 151 and 175 ms
+(ranges 81–279 and 88–237) do not establish a latency difference.
+
 ## Before enabling public delivery
+
+**On-demand handoff, not an installed OTA service.** The maintenance client
+does no work at boot. A future device action should run the same receive
+step, show a verified plan and separately enter exclusive maintenance.
+Keep the durable channel history on protected POSIX storage. The current
+client requires file locking, atomic rename and symlinks, and refuses to
+download into either card volume. Do not put the trust cache on exFAT or
+shorten verification to fit the device. An already received bundle can
+be installed offline against its exact signed base; the OS signature alone
+does not recheck channel freshness or provide hardware anti-rollback.
 
 Provision a separate pinned root, an offline threshold of root keys
 and delegated release signers. Require each consecutive root rotation
