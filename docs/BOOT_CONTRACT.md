@@ -149,6 +149,11 @@ and rail parts stay unaccepted until the gate above passes.
 * If a DMA read fails, the loader stops the transfer, restarts the card
   and repeats the read without DMA. Forced failures recovered in 5 of 5
   boots and added about 180 ms.
+* A stalled read is different from a failed one. The first recovery for a
+  stalled card worked in 1 of 2 tries. In the other, Linux never started and
+  the watchdog returned B to its installed loader. A 10 s total limit with
+  five fault tests is being built. **No candidate is ready to package until
+  those pass.**
 * Two of 13 boots of earlier versions hung before the kernel read. The
   cause is open.
 * Slow card reads hit every loader, **including the installed one**. Two
@@ -180,15 +185,18 @@ current frame) and add only a few KB. This is a packaging choice for the update 
 OS workstreams. The loader accepts any block size up to 4 MiB. Nobody
 should change it before the streaming loader is accepted on hardware.
 
-### P1b. A zstd kernel decoded while it is read (Experimental, no valid comparison yet)
+### P1b. A zstd kernel decoded while it is read (Experimental, measured on B)
 
-zstd -19 saves 2.3 MB, about 96 ms of reading. The first zstd and LZ4
-totals are withdrawn. 0104 selects direct placement only for LZ4, so the
-zstd builds copied the decoded Image back to 0x44000000 after the
-decompression tick and entered Linux there, while LZ4 entered at
-0x40200000 without a copy. A comparison counts only when the final Linux
-address, copy count, reservation and decoded bytes match in both the clean
-and the retry path (`stream-place.patch` records them). Keep LZ4 until then.
+zstd -19 saves 2.3 MB of reading. From U-Boot's start to the usable menu the
+candidate took a median 747 ms with zstd (n=6) against 848 ms with LZ4 (n=5).
+A sixth LZ4 boot is excluded because the test loader never started. Linux's
+own memory map showed the kernel at 0x40200000 in all 12 boots. Earlier totals
+are withdrawn: one set copied the zstd Image back and entered at another
+address, and one build left strict alignment on for the zstd files. A
+comparison counts only when the final address, copy count, reservation and
+decoded bytes match in the clean and the retry path (`stream-place.patch`
+records them). Installed loaders cannot read zstd, so keep LZ4 until a
+zstd loader passes the fault tests and is adopted.
 
 ### P2. Contiguous, aligned boot files (Proposed, Coordinate)
 
@@ -250,7 +258,8 @@ replace that contract as well as pass Linux its final DTB in x0.
 
 | Decision | Label | Notes |
 |---|---|---|
-| Adopt the experimental proper candidate on a card | Owner review | Needs a cold card-write gate and recovery on B |
+| Adopt the experimental proper candidate on a card | Owner review | Needs passing fault tests, then a cold card-write gate and recovery on B |
+| zstd or LZ4 kernel | Coordinate | P1b, only with an adopted loader that reads zstd |
 | LZ4 block size | Coordinate | P1, after the streaming loader is accepted |
 | Full per-unit RAM timing training | Owner review | Needs a new SPL. Today only read calibration runs live |
 | Contiguous boot files and a boot record | Coordinate, Owner review | P2, P3 |

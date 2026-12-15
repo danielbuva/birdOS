@@ -1016,20 +1016,11 @@ gate passed.
 
 ## Stabilization policy
 
-The workflow is now exercised rather than expanded. Use `--changed` during
-ordinary development and record real duration, rebuild scope, output clarity,
-rollback/cleanup friction and observed failures. Add fast-path hardening only
-for a recurring observed problem, an ordinary misleading result, or a direct
-production/data-loss risk. Rare recoverable residue remains documented unless
-real use shows that another state transition is justified. Do not add mandatory
-promotion-record enforcement, duplicate cleanup authorities or another state
-schema merely for theoretical completeness.
-
-The first real `--all-local` run supplied that evidence: its 716.01-second host
-gate completed, its exact capacity refusal was truthful, and it performed no
-card mutation. The aborted resize likewise performed no raw write. The next
-workflow exercise uses the rotating canonical-base plus `dev-current` layout
-on the unchanged 128 MiB partition, not another speculative transaction state.
+Exercise the workflow rather than expand it. Add hardening only for a
+recurring observed problem, an ordinary misleading result or a direct
+production or data-loss risk. Rare recoverable residue stays documented.
+The first real `--all-local` host gate took 716 s and its capacity refusal
+was truthful.
 
 ## Production promotion
 
@@ -1078,27 +1069,3 @@ FAT files; later filesystem writers must independently check their mount.
 The canonical guard is a full-release-only tooling change. It does not change
 kernel, U-Boot or SYSTEM artifact identities and does not waive the normal
 canonical provenance or separate physical acceptance boundary.
-
-## Host workspace consolidation — 2026-10-08
-
-Use `/Users/dani/birdOS` as the single local checkout. Useful work from the
-retired sibling directories is preserved in the private
-[host-work archive](https://github.com/danielbuva/birdOS-release-archive/releases/tag/host-work-20261008).
-Its downloaded archive and all 48 retained files were independently verified.
-`ARCHIVE-INDEX.json` records the source base, checksums and recovery guidance.
-
-Main retains the uncommitted runtime and development-FAT fixes. The archive
-also preserves the separate canonical FAT writer patch, fixed-XOR candidate,
-remaining interaction changes and BDF reproduction sources. Candidate patches
-overlap; review them against current main before integration. Fixed-XOR and BDF
-remain separate offline proposals without production or physical acceptance.
-
-Next device gate: verify storage readiness beyond the former 30-second watchdog
-boundary, Input Tester and a game, exact menu return, repeated PortMaster
-close/reopen at 1/2/3/5/10/15/30 seconds, weak/unavailable Wi-Fi, saved volume,
-suspend/resume and orderly shutdown. Preserve the canonical promotion boundary.
-
-The discarded original SYSTEM copy is recoverable from the pinned ROCKNIX
-20260701 DDR4 image on GitHub. The retained download matches the upstream asset
-digest and its SYSTEM payload matches the original input. Exact recovery
-identities are in `baseline-recovery.json` in the private archive.

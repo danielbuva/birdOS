@@ -1,5 +1,16 @@
 # Fast-handoff U-Boot (L1a)
 
+Use the [boot contract](../../docs/BOOT_CONTRACT.md) for addresses, limits
+and open decisions. This page holds builds, trials and recovery.
+
+| Build | State |
+| --- | --- |
+| One-copy control `e739931c` | Installed on C and the recovery build for B |
+| Inline `250f2996` | Experimental, on B only |
+| Wide and direct | Isolated comparisons, not installed |
+| [Jump candidate](jump/README.md) with DMA and overlapped decoding | Run from memory on B. Blocked on stalled-read recovery |
+| [Original combined candidate](#original-combined-candidate) | Failed on hardware. Do not install it |
+
 ## Layout A development baseline and isolated limits
 
 The one-copy build inherited a compressed bound matching an older file.
@@ -741,6 +752,9 @@ This packer produces no bootloader, selector or deployment manifest.
 
 ## Original combined candidate
 
+> Superseded. This build failed on hardware. Its estimates were replaced by
+> the isolated trials above. Kept for the tick names, recovery and tooling.
+
 This directory builds a faster birdOS U-Boot from upstream v2026.01, the ROCKNIX
 H616 DRAM patch and two small birdOS patches. It replaces the hash-chained
 transform scripts for new work: the accepted resolved config is
@@ -1001,17 +1015,12 @@ Restore the saved area including the original record after the trial.
   the theoretical rate to 25 MB/s. The sunxi U-Boot driver uses PIO.
   The [C hardware measurements](#hardware-attribution-on-spare-c)
   include actual read time and byte counts. Recheck each pairing.
-- **Stay on independent LZ4 blocks.** The boot decoder requires them.
-  With lz4 1.10.0 and `-T1 -BI`, the pinned Tier 1 kernel shrinks from
-  11,336,758 bytes at level 9 to 11,301,539 at level 12. The number of
-  match sequences rises from 1,701,437 to 1,772,040. A smaller frame
-  alone cannot establish faster loading plus decoding. Keep level 9
-  until a paired hardware comparison. On the larger pre-trim kernel,
-  zstd -19 was 23% smaller (13.48 MB vs 17.56 MB), saving
-  about 190 ms of load, but zstd decompresses several times slower than LZ4 on
-  a 1 GHz A53, which likely costs as much. The `uboot_booti` to
-  `uboot_decompressed` tick measures LZ4's real cost on the device; revisit
-  zstd only if that interval is small and the trimmed kernel is still large.
+- **Kernel compression is open again.** With equal placement, a zstd kernel
+  beat LZ4 on B with the jump candidate. See
+  [P1b](../../docs/BOOT_CONTRACT.md#p1b-a-zstd-kernel-decoded-while-it-is-read-experimental-measured-on-b).
+  Installed loaders need independent LZ4 blocks. For them keep level 9:
+  level 12 saves 35 KB and adds 71,000 match sequences, with no paired
+  hardware timing.
 - **Falcon mode (SPL straight to Linux).** The [warm C screen](#what-to-try-first)
   exceeds the 150 ms investigation threshold. SPL is at 37 KB of a
   48 KB limit and runs without the data cache. Keep LZ4 and account

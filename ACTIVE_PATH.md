@@ -1,35 +1,32 @@
 # Active birdOS path
 
 This document is the authority for the code that builds, installs and runs the
-current birdOS system. The active implementation path is **stock-root v6.23**.
-The current human promotion record binds clean source
-`557eb377fdc3b881fb8bf6221879875d834eac6c`,
-immutable release `v6.23-20260831-011812`, deploy-manifest digest
-`0083e85cfb803d72a79cb94e51265a38cf7d8fdc29c780303f47baf849de3fcb`,
-device-contract digest
-`1664a3778abcd3687865a82fd28bba5b468f6c3c7e9a46bf90f7c3acb1e08162`
-and generated-catalog digest
-`9795aae6baddc292f5d9954a444656e303db305c639284f16eb10288c41f1f93`.
-The complete host gate and broad RG34XX-SP behavior gate passed on 2026-08-30.
-This release includes IRQ buttons, the U-Boot boundary, fixed RAID6 PQ
-selection and Wi-Fi deferral. All 17
-digital controls, including L3/R3, use independent 5 ms GPIO
-edge debounce; only four analog axes retain the 10 ms ADC poll. Broad behavior
-passed, and Input Test completed all 29 digital, analog, auxiliary and rumble
-checks. Its kernel LZ4 SHA-256 is
-`05f3b40c4d1c2b4255745b9814052b9e1d091f22f9bd1499a5841b41b24771bc`.
-The returned canonical boot recorded usable frame at 522 ms, input readiness at
-518 ms and storage readiness at 2,653 ms. Its directly preceding boot
-recorded 672/660/2,824 ms. The broad functional screen, PortMaster Wi-Fi,
-suspend/resume and orderly shutdown passed with no watchdog failure. The
-previously accepted immutable release `v6.23-20260830-233244` is verified in
-the private archive at manifest digest
-`4e56439f170dd15507bc594ae0a3bf6272dd82738bdff85e0c2efd66d67081d6`.
-That release was built from clean source
-`017a69334936228a52973c9130ddd3e19215174d`; it remains verified external
-history, not an on-card production rollback requirement. A successor becomes
-the optimization baseline only when its exact clean source, release, manifest,
-contract and catalogue tuple passes the host and physical gates.
+installed birdOS system, **stock-root v6.23**. The independent system has its
+own [handoff](docs/SOURCE_SYSTEM_HANDOFF.md) and is not installed.
+
+| Accepted release | Value |
+| --- | --- |
+| Release | `v6.23-20260831-011812` |
+| Source | `557eb377fdc3b881fb8bf6221879875d834eac6c` |
+| Deploy manifest | `0083e85cfb803d72a79cb94e51265a38cf7d8fdc29c780303f47baf849de3fcb` |
+| Device contract | `1664a3778abcd3687865a82fd28bba5b468f6c3c7e9a46bf90f7c3acb1e08162` |
+| Catalogue | `9795aae6baddc292f5d9954a444656e303db305c639284f16eb10288c41f1f93` |
+| Kernel LZ4 | `05f3b40c4d1c2b4255745b9814052b9e1d091f22f9bd1499a5841b41b24771bc` |
+
+The complete host gate and the broad RG34XX-SP gate passed on 2026-08-30,
+including all 29 Input Test checks, PortMaster Wi-Fi, suspend and shutdown.
+The accepted boot recorded input, usable frame and storage at 518, 522 and
+2,653 ms, and the boot before it 660, 672 and 2,824 ms. The development
+units now run later layout A builds, listed in the
+[source handoff](docs/SOURCE_SYSTEM_HANDOFF.md#device-references). Those are
+not promoted releases.
+
+The previous accepted release, `v6.23-20260830-233244`, is verified in the
+private archive at manifest digest
+`4e56439f170dd15507bc594ae0a3bf6272dd82738bdff85e0c2efd66d67081d6`. It is not
+an on-card rollback. A successor becomes the baseline only when its exact
+source, release, manifest, contract and catalogue pass the host and physical
+gates.
 
 birdOS targets one device: the Anbernic RG34XX-SP. Fixed paths, device names,
 display geometry and hardware policy are deliberate. Older muOS stages,
@@ -45,13 +42,8 @@ RetroArch, Flycast, PPSSPP, DraStic, OpenBOR, Ports, media, networking,
 persistence and hardware gate passed. Legacy fallback boot bytes and the old UI
 are no longer installed; remaining historical source is not active-path
 compatibility or ordinary production history.
-The immutable-dispatcher, immutable-supervisor, first-frame-preparation and
-boot-snapshot, complete-toolset, content-shell, fixed-autostart, fixed-session,
-fixed-housekeeping, fixed-application-profile, fixed-performance and warm-
-manager batches passed their RG34XX-SP gates. The manager experiments proved
-that on-demand seatd and post-coldplug udevd exit move work into content launch,
-so both remain warm. Current builds default to the panel-only DTB. Use
-`--hdmi` to include HDMI.
+Seatd and udevd stay warm. Exiting them on demand moved work into content
+launch. Builds default to the panel-only DTB. Use `--hdmi` to include HDMI.
 
 Use [the active roadmap](ROADMAP.md) for engineering priorities and
 feature policy. This record describes accepted behavior. Numbered stages
@@ -140,13 +132,6 @@ production invariants verify. Production refuses that authority, interrupted
 workflow and its supported/full-release boundary are authoritative in
 [`DEV_WORKFLOW.md`](DEV_WORKFLOW.md).
 
-The fast path is now in stabilization. Do not add recovery states or safety
-machinery for hypothetical residue. Use `--changed` and `--all-local`, record
-actual duration, rebuild scope, output clarity, rollback/cleanup friction and
-observed failures, and change hardening only from that evidence or a direct
-production/data-loss risk. The current bounded exceptions are ordinary-path
-truthfulness and false-rebuild fixes.
-
 Committed changes to the production builder or updater cannot be validated by
 deriving `dev-current` from an older production manifest: the first development
 build intentionally stops before card writes until a clean canonical release
@@ -228,17 +213,6 @@ claim that arbitrary power loss during a FAT metadata update is boot-atomic.
 The selected policy handles an unbootable result by returning the card to the
 host; it does not add a U-Boot A/B state machine.
 
-### Development-workflow scope record
-
-Commit `036c0423a8f4b491f273eee051289af197c51f6a` introduced the mutable
-`dev-current` lifecycle. Its subject mentions host-only transaction tests, but
-its actual scope also added the operator entry point and 2,342-line deployment
-engine, extracted the shared local binary compiler contract, modified both
-canonical final-root and early-initramfs builders, documented the workflow and
-added its compiler and transaction suites. This note records that already
-published scope without rewriting shared history. The commit did not make
-`dev-current` a production or acceptance authority.
-
 ## Boot and runtime sequence
 
 1. **Bootloader:** extlinux selects the active release's versioned unchanged
@@ -247,8 +221,7 @@ published scope without rewriting shared history. The commit did not make
    production entry maps fbcon away from the fixed panel and disables the VT
    cursor without enabling the serial console, so Sway teardown
    cannot clear the launcher-owned framebuffer or expose a console cursor before
-   the replacement launcher takes ownership. The previous release selector and
-   fixed fallback retain `console=ttyS0,115200` for diagnostics and recovery.
+   the replacement launcher takes ownership.
 2. **Early overlay:** the overlaid ROCKNIX init calls `bird-early.sh start`
    after the special filesystems exist. It creates the storage event channel,
    loads the exact H700 input module and starts the static framebuffer launcher.
@@ -424,16 +397,6 @@ published scope without rewriting shared history. The commit did not make
     filesystem cycle. The next boot archives the prior shutdown trace before a
     later request can overwrite it.
 
-The two returned cold boots for the current framebuffer candidate recorded
-launcher-start/input-ready/usable-frame values of 1221/1221/1224 ms and
-1222/1223/1227 ms. The preceding release's three usable-frame observations
-were 1226, 1229 and 1227 ms. The functional screen passed and no framebuffer
-error appeared, but the late-registration inotify branch was not explicitly
-instrumented on those boots. These values establish behavioral
-non-regression, not a measured boot improvement. One lid-suspend attempt ended
-in a reboot with an incomplete retained suspend trace; its cause is unproven
-and remains deferred.
-
 Previous media, launcher and supervisor trials are preserved in the
 [historical acceptance record](docs/history/ACCEPTANCE.md#deployed-stage-3a-and-stage-4-media-candidate).
 
@@ -497,13 +460,6 @@ that verified mode the early payload omits the duplicate XRGB page and returns
 to the retained 262,144-byte compressed-overlay ceiling. The final-root asset
 remains present in either mode for recovery after content. No mode introduces
 a runtime PNG or BMP decoder.
-Why before: the full 1,382,400-byte native page directly mirrored framebuffer
-coordinates and minimized the initial implementation's source-address logic.
-Why change: its opaque chrome regions were never read. Packing the same nine
-fixed copy regions removes 529,552 raw initramfs/final-root bytes and 16,616
-standalone gzip bytes while preserving every framebuffer write and the full
-fallback. This is a host-side byte and decompressor-output reduction until the
-RG34XX-SP gate supplies device timing.
 Current enforced budgets are 600,000 release / 660,000 profile bytes for the
 final launcher, 610,000 / 670,000 bytes for the early launcher, 786,432
 compressed early-overlay bytes with the native fallback or 262,144 bytes with

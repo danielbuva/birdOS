@@ -42,8 +42,9 @@ Protect responsiveness through the entire transition, including regaining
 input on return. Defer unrelated cleanup. Measure the launch benefit,
 memory and idle energy of warm services before changing their lifetime.
 
-- Language: English only.
-- Startup destination: the custom launcher's four-item main menu.
+- Launcher language: English only. Applications can ship other languages as
+  a build choice.
+- Startup destination: the custom launcher's main menu.
 - Network: completely off at boot; loaded only for the explicit PortMaster
   network task.
 - Game discovery: a generated cache, never a boot-time directory scan.
