@@ -182,6 +182,8 @@ KNOWN_STANDALONE_HOST_TESTS = {
     "test-source-archives.py",
     "test-delivery.py",
     "test-offline.py",
+    "test-retention.py",
+    "test-release-inputs.py",
     "test-provision.py",
     "test-relocate.py",
     "test-storage-seed.py",
