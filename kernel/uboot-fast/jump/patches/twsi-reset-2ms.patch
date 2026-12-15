@@ -1,0 +1,13 @@
+--- a/drivers/i2c/mvtwsi.c
++++ b/drivers/i2c/mvtwsi.c
+@@ -448,8 +448,8 @@
+ {
+ 	/* Reset controller */
+ 	writel(0, &twsi->soft_reset);
+-	/* Wait 2 ms -- this is what the Marvell LSP does */
+-	udelay(20000);
++	/* Wait 2 ms -- this is what the Marvell LSP does (was 20 ms) */
++	udelay(2000);
+ }
+ 
+ /*

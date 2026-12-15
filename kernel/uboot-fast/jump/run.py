@@ -105,6 +105,9 @@ def main():
                 v = ssh(f'od -An -tx1 /proc/device-tree/chosen/bird,boot-{prop} 2>/dev/null | tr -d " \\n"',
                         check=False).strip()
                 extra[prop] = v or None
+            # Diagnostic string property (patches/rdm-detail.patch), if present.
+            extra['rdm'] = ssh('cat /proc/device-tree/chosen/bird,boot-rdm 2>/dev/null | tr -d "\\0"',
+                               check=False).strip() or None
             sample(a.out / label)
             rec = dict(round=r, label=label, payload=payload, previous=prev, boot_id=cur, host_time=t,
                        **extra, **h)
