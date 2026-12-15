@@ -10,11 +10,12 @@ import offline as u
 import payload
 
 
-def split_fixture(bundle, options, *, providers=None, release="v6.23-cloud", inputs=u.REQUIRED_INPUTS):
+def split_fixture(bundle, options, *, providers=None, release="v6.23-cloud", system=None,
+                  inputs=u.REQUIRED_INPUTS):
     """Return this fixture's three test-only pins. The caller signs it separately."""
     bundle.mkdir()
     boot, runtime = bundle/"boot", bundle/"runtime"
-    fixture.fixture(boot, runtime, release, options, inputs=inputs)
+    fixture.fixture(boot, runtime, release, options, system=system, inputs=inputs)
     runner = boot/"bird/run-content.sh"
     shutil.copyfile(Path(__file__).resolve().parents[1]/"stock-root/run-content.sh", runner)
     with tempfile.TemporaryDirectory(dir=bundle) as tmp:

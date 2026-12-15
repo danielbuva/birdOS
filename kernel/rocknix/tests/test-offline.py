@@ -27,7 +27,7 @@ def put(root, name, data):
     path.write_bytes(data)
 
 
-def fixture(boot, runtime, version, options, *, kernel=None, inputs=u.REQUIRED_INPUTS):
+def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs=u.REQUIRED_INPUTS):
     root = f"/bird-releases/{version}"
     selector = (f"LABEL BIRD\n  LINUX {root}/KERNEL\n  INITRD {root}/bird-initramfs.cpio.gz\n"
                 f"  FDT {root}/dtb.img\n  APPEND bird_release={version}\n")
@@ -43,7 +43,7 @@ def fixture(boot, runtime, version, options, *, kernel=None, inputs=u.REQUIRED_I
         b"dtb.compatible\tstring\tanbernic,rg34xx-sp\nkernel.release\tstring\t7.0.11\n"
         b"storage.content_device\tstring\t/dev/mmcblk0p2\n"
         b"storage.root_device\tstring\t/birddata/Bird/runtime/storage.ext4\n")
-    put(runtime, u.SYSTEM, version.encode())
+    put(runtime, u.SYSTEM, version.encode() if system is None else system)
     selected, packs = u.resolve(options)
     put(runtime, "components.json", u.encode(dict(schema=1, release=version, options=selected, packs=packs)))
     for name in packs:

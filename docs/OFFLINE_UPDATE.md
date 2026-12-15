@@ -230,6 +230,27 @@ Use the same plan to recover this variant with `--receipt`. For another
 approved loader, pass the independently measured `--loader SHA256` at
 each step. A ZIP, plan or release name cannot authorize a loader change.
 
+**Retain the exact repair route.** Discovery is a moving name: two
+different successors of one base and plan use the same ZIP name. For
+each supported transition, run the same `pack` command again with
+`--repair`. It verifies the bundle and writes identical ZIP bytes under
+`birdOS-repair-<SHA256 of canonical update.json>.zip`. The digest covers
+both inventories and the contract, not the ZIP or signature file.
+Keep that name immutable. Include it in current signed TUF targets and
+retain its bytes in the HTTPS or offline directory when the moving name
+changes. Separate prepared directories avoid overwrites. Never append
+a successor to an already signed publication.
+
+Only `--receipt` requests this second name. Both `check` and `receive`
+authenticate the saved OS signature and check the installed variant
+before lookup. If fresh metadata lacks the repair entry, legacy channels
+can still supply the moving name. A legacy listing alone does **not**
+identify the accepted OS. A listed repair that is missing, damaged or
+invalid never falls through to another name. Import always requires
+the channel's ZIP length and hash, the OS signature and the **same
+complete signed transition** as the receipt, including for `--asset`.
+An unlisted retained file alone is not a trust source.
+
 Use a fresh output path on a private POSIX working volume. The asset
 directory contains timestamp.json, versioned snapshot, targets and
 successive root files, plus the configured ZIPs or a legacy
@@ -456,7 +477,8 @@ update from the same base cannot substitute.
 tools=kernel/rocknix/provision
 # Skip retrieval if the verified accepted bundle is already available.
 python3 "$tools/delivery.py" receive FLASH DATA TRUSTED_PUBLIC ROOT CACHE BUNDLE HTTPS_DIRECTORY --receipt RECEIPT
-# Add --asset DOWNLOAD.zip to receive for a browser download.
+# Or use --offline MEDIA instead of HTTPS_DIRECTORY. Add --asset DOWNLOAD.zip
+# for a separately saved ZIP. Include --selection PLAN.json for a split plan.
 python3 "$tools/offline.py" restore FLASH DATA BUNDLE TRUSTED_PUBLIC --release ACCEPTED_ID
 ```
 

@@ -60,6 +60,11 @@ def asset_name(base, plan=None):
     return "birdOS-" + manifest + suffix + ".zip"
 
 
+def repair_name(transition):
+    """Route only on a previously verified canonical OS transition, never a release ID."""
+    return "birdOS-repair-" + hashlib.sha256(u.encode(transition)).hexdigest() + ".zip"
+
+
 def members(target):
     for tree in ("boot", "runtime"):
         for name, record in sorted(target[tree].items()):
@@ -193,7 +198,7 @@ def exclusive(directory):
         os.close(fd)
 
 
-def pack(bundle, public, directory, *, selection=None):
+def pack(bundle, public, directory, *, selection=None, repair=False):
     u.require(not directory.resolve().is_relative_to(bundle.resolve()), "keep ZIP outside bundle")
     pins = {p: identity(u.regular(p).stat()) for p in (bundle/"update.json", bundle/"update.sig")}
     plan = None
@@ -201,7 +206,8 @@ def pack(bundle, public, directory, *, selection=None):
         import selection as chooser
         plan = chooser.read(selection)
     meta = u.verify(bundle, public, plan=plan)
-    path = directory/asset_name(meta["base"], plan)
+    name = repair_name(meta) if repair else asset_name(meta["base"], plan)
+    path = directory/name
     pending = path.with_name("."+path.name+".packing")
     files = {name: u.record(bundle/name) for name in ("update.json", "update.sig")}
     files.update(members(meta["target"]))
@@ -439,9 +445,7 @@ def _request(flash, data, public, root, cache, repository, output, *,
         else:
             u.check_restore_target(flash, data, transition["target"])
 
-    name = asset_name(base, plan)
-    if output is not None and offline is not None and asset is None:
-        asset = offline/name
+    name = repair_name(transition) if transition is not None else asset_name(base, plan)
     if not os.path.lexists(cache):
         cache.mkdir(mode=0o700)
         u.sync_dir(cache.parent)
@@ -456,6 +460,11 @@ def _request(flash, data, public, root, cache, repository, output, *,
             HTTPSOnly(), HTTPSHandler(context=ssl.create_default_context()))
         updater = refresh(root, cache, repository, lock, opener, offline=offline)
         info = updater.get_targetinfo(name)
+        if info is None and transition is not None:
+            # Legacy channels have only a moving target. Require the same
+            # signed transition on import. Never retry another name on error.
+            name = asset_name(base, plan)
+            info = updater.get_targetinfo(name)
         if info is not None:
             u.require(info.path == name and type(info.length) is int and info.length > 0
                       and isinstance(info.hashes.get("sha256"), str)
@@ -471,6 +480,8 @@ def _request(flash, data, public, root, cache, repository, output, *,
         u.require(info is not None, "no update for installed manifest")
         u.require(expect_sha256 is None or expect_sha256 == info.hashes["sha256"],
                   "update changed since check; review the new listing")
+        if offline is not None and asset is None:
+            asset = offline/name
         dest, partial, present = prepare(output, info, asset)
         if asset is None:
             download(opener, repository.rstrip("/") + "/" + name, partial, info.length)
@@ -503,6 +514,7 @@ if __name__ == "__main__":
     commands = parser.add_subparsers(required=True)
     build = commands.add_parser("pack")
     build.set_defaults(run=pack)
+    build.add_argument("--repair", action="store_true", help="pack under the verified transition digest")
     for arg in ("bundle", "public", "directory"):
         build.add_argument(arg, type=Path)
     probe = commands.add_parser("check", help="refresh trusted metadata only; do not download or stage an OS")

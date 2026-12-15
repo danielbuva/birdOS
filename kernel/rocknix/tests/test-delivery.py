@@ -93,14 +93,14 @@ class Repository:
         (self.directory/f"{version}.root.json").write_bytes(encoded)
         return encoded
 
-    def publish(self, version, *, expiry=None):
-        target = TargetFile.from_file(self.asset.name, str(self.asset), ["sha256"])
+    def publish(self, version, *, expiry=None, extra=()):
+        files = {p.name: TargetFile.from_file(p.name, str(p), ["sha256"]) for p in (self.asset, *extra)}
         def write(role, payload):
             buf = signed(payload, [self.keys[role]])
             name = role+".json" if role == "timestamp" else f"{version}.{role}.json"
             (self.directory/name).write_bytes(buf)
             return MetaFile.from_data(version, buf, ["sha256"])
-        targets = write("targets", Targets(version, expires=self.expiry, targets={target.path:target}))
+        targets = write("targets", Targets(version, expires=self.expiry, targets=files))
         snapshot = write("snapshot", Snapshot(version, expires=self.expiry, meta={"targets.json":targets}))
         write("timestamp", Timestamp(version, expires=expiry or self.expiry, snapshot_meta=snapshot))
 
@@ -848,6 +848,132 @@ os.rename = crash
         with self.assertRaises(subprocess.CalledProcessError):
             self.fetch(self.asset)
         self.assertFalse(self.out.exists())
+
+    def test_repair_after_same_base_and_plan_advance(self):
+        import selection
+        from selection_fixture import split_fixture
+
+        options = ["sys-gbc"]
+        plan = dict(schema=selection.SCHEMA, profile="packs", options=options, languages="all")
+        request = self.data.parent/"plan.json"
+        request.write_bytes(u.encode(plan))
+        first, second = (self.data.parent/name for name in ("first", "second"))
+        pairs = {split_fixture(bundle, options, release=release, system=b"shared split profile")
+                 for bundle, release in ((first, "v6.23-first"), (second, "v6.23-next"))}
+        self.assertEqual(len(pairs), 2)
+        self.enterContext(patch.object(u, "PAIRINGS", u.PAIRINGS | pairs))
+        self.enterContext(patch.object(u, "SPLIT_SHA", next(iter(pairs))[-1]))
+        for bundle in (first, second):
+            u.sign(self.flash, self.data, bundle, self.key)
+        root = self.repo.directory
+        moving = delivery.pack(first, self.pub, root, selection=request)
+        saved = self.data.parent/"saved"
+        saved.mkdir()
+        for name in ("update.json", "update.sig"):
+            shutil.copyfile(first/name, saved/name)
+        expected = "birdOS-repair-" + u.record(saved/"update.json")[1] + ".zip"
+        repair = Path(self.cli("pack", first, self.pub, root, "--selection", request, "--repair").stdout.strip())
+        self.assertEqual(repair, root/expected)
+        self.assertEqual(u.record(moving), u.record(repair))
+        args = self.flash, self.data, self.pub, self.root, self.cache
+        flags = "--selection", request
+        self.repo.asset = repair
+        self.repo.publish(1)
+        self.assertEqual(json.loads(self.cli("check", *args, self.url, *flags).stdout)["status"], "unavailable")
+        self.repo.asset = moving
+        self.repo.publish(2, extra=(repair,))
+        self.cli("receive", *args, self.out, self.url, *flags)
+        self.assertEqual(u.inventory(self.out), u.inventory(first))
+        moving.unlink()
+        self.assertEqual(delivery.pack(second, self.pub, root, selection=request), moving)
+        self.assertNotEqual(u.record(moving), u.record(repair))
+        self.repo.rotate(2)
+        self.repo.publish(3)
+        current = json.loads(self.cli("check", *args, self.url, *flags).stdout)
+        self.assertEqual(current["archive_sha256"], u.record(moving)[1])
+        u.install(self.flash, self.data, self.out, self.pub)
+        u.install(self.flash, self.data, self.out, self.pub, accept=True)
+        active = u.current(self.flash, self.data)
+        self.assertFalse(any(p.exists() for p in u.paths(self.flash, self.data, self.base["release"])))
+        shutil.rmtree(self.out)
+        (self.flash/u.SELECTOR).unlink()
+        pack = u.paths(self.flash, self.data, active["release"])[1]/"packs/core-gambatte.birdpack"
+        pack.write_bytes(b"torn")
+        flags += ("--receipt", saved)
+        # A legacy listing now leads to a perfectly signed, wrong successor.
+        result = self.cli("receive", *args, self.out, self.url, *flags, status=1)
+        self.assertIn("different recovery transition", result.stderr)
+        self.assertFalse(self.out.exists())
+        self.repo.publish(4, extra=(repair,))
+        self.requests.clear()
+        for source in ((self.url,), ("--offline", root)):
+            exact = json.loads(self.cli("check", *args, *source, *flags).stdout)
+            self.assertEqual(exact["archive_sha256"], u.record(repair)[1])
+        self.assertFalse(self.requests)
+        self.assertIn("changed since check", self.cli(
+            "receive", *args, self.out, self.url, *flags, "--expect-sha256",
+            current["archive_sha256"], status=1).stderr)
+        self.assertFalse(self.requests)
+        for i, source in enumerate(((self.url,), ("--offline", root), ("--offline", root, "--asset", repair))):
+            dest = self.out.with_name(f"repair-{i}")
+            self.cli("receive", *args, dest, *source, *flags, "--expect-sha256", exact["archive_sha256"])
+            self.assertEqual(u.inventory(dest), u.inventory(first))
+            self.assertEqual(pack.read_bytes(), b"torn")
+            self.assertFalse((self.flash/u.SELECTOR).exists())
+        self.assertEqual(self.requests, [None])
+        # Repair is still discoverable when the ordinary update is no longer listed.
+        self.repo.asset = repair
+        self.repo.publish(5)
+        listing = self.cli("check", *args, "--offline", root, "--receipt", saved)
+        self.assertEqual(json.loads(listing.stdout), exact)
+        u.restore(self.flash, self.data, dest, self.pub, active["release"])
+        self.assertEqual(u.current(self.flash, self.data), active)
+        self.assertEqual((self.data/"ROMS/GB/Test.sav").read_bytes(), b"saved")
+
+    def test_repair_route_requires_both_signatures_and_never_fails_over_on_error(self):
+        root = self.repo.directory
+        repair = delivery.pack(self.bundle, self.pub, root, repair=True)
+        self.assertEqual(repair.name, delivery.repair_name(u.signed_transition(self.bundle, self.pub)))
+        self.assertEqual(u.record(self.asset), u.record(repair))
+        with self.assertRaisesRegex(ValueError, "asset already exists"):
+            delivery.pack(self.bundle, self.pub, root, repair=True)
+        other = self.data.parent/"other"
+        fixture.fixture(other/"boot", other/"runtime", "v2", ["music"])
+        u.sign(self.flash, self.data, other, self.key)
+        different = delivery.pack(other, self.pub, root, repair=True)
+        self.assertNotEqual(different.name, repair.name)
+        self.repo.publish(2, extra=(repair, different))
+        u.install(*self.args)
+        u.install(*self.args, accept=True)
+        (self.flash/u.SELECTOR).unlink()
+        # Even though the old moving entry still points to the correct
+        # bytes, a listed immutable entry must be used or fail closed.
+        repair.unlink()
+        with self.assertRaises(exceptions.DownloadHTTPError):
+            self.fetch(receipt=self.bundle)
+        self.assertEqual(self.requests, [None])
+        repair.write_bytes(self.asset.read_bytes()[::-1])
+        with self.assertRaises(exceptions.LengthOrHashMismatchError):
+            self.fetch(receipt=self.bundle)
+        shutil.copyfile(different, repair)
+        self.repo.publish(3, extra=(repair,))
+        with self.assertRaisesRegex(ValueError, "different recovery transition"):
+            self.fetch(receipt=self.bundle)
+        with ZipFile(self.asset) as source, ZipFile(repair, "w") as target:
+            for item in source.infolist():
+                raw = source.read(item)
+                target.writestr(item, bytes(len(raw)) if item.filename == "update.sig" else raw)
+        self.repo.publish(4, extra=(repair,))
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.fetch(receipt=self.bundle)
+        # Do not route on an unverified local receipt, even if the channel is good.
+        requests = list(self.requests)
+        (self.bundle/"update.sig").write_bytes(b"bad")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.fetch(receipt=self.bundle)
+        self.assertEqual(self.requests, requests)
+        self.assertFalse(self.out.exists())
+        self.assertFalse((self.flash/u.SELECTOR).exists())
 
     def test_recover_lost_download_after_retirement(self):
         other = self.data.parent/"other"
