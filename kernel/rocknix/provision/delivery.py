@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prepare or receive one layout A lab update. Never activate it or publish anything."""
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import fcntl
 import hashlib
 from http.client import HTTPException
@@ -21,6 +21,7 @@ from zipfile import BadZipFile, ZipFile, ZipInfo, ZIP_STORED
 import offline as u
 
 MARGIN = 32 << 20
+WORK_PREFIX = ".bird-receive-"
 
 
 class HTTPSOnly(HTTPRedirectHandler):
@@ -317,7 +318,7 @@ def download(opener, url, path, length):
 def workspace(output, info):
     # This namespace on the private output volume belongs to one exact ZIP.
     digest = hashlib.sha256(os.fsencode(output.name) + bytes.fromhex(info.hashes["sha256"]))
-    return output.with_name(".bird-receive-" + digest.hexdigest())
+    return output.with_name(WORK_PREFIX + digest.hexdigest())
 
 
 def prepare(output, info, asset):
@@ -367,9 +368,24 @@ def installed(flash, data, base):
     return {path: identity(path.lstat()) for path in files}
 
 
+def check(flash, data, public, root, cache, repository, *, receipt=None, selection=None, offline=None):
+    """Refresh channel history only. A listing never authorizes installation."""
+    return _request(flash, data, public, root, cache, repository, None,
+                    receipt=receipt, selection=selection, offline=offline)
+
+
 def receive(flash, data, public, root, cache, repository, output, *,
-            asset=None, receipt=None, selection=None, offline=None):
+            asset=None, receipt=None, selection=None, offline=None, expect_sha256=None):
     """Use a private persistent cache on a trusted filesystem with symlinks."""
+    u.require(output is not None, "expected a new output directory")
+    if expect_sha256 is not None:
+        u.require(re.fullmatch("[0-9a-f]{64}", expect_sha256), "invalid expected ZIP digest")
+    return _request(flash, data, public, root, cache, repository, output, asset=asset, receipt=receipt,
+                    selection=selection, offline=offline, expect_sha256=expect_sha256)
+
+
+def _request(flash, data, public, root, cache, repository, output, *,
+             asset=None, receipt=None, selection=None, offline=None, expect_sha256=None):
     if offline is None:
         url = urlsplit(repository)
         u.require(url.scheme == "https" and url.hostname and url.username is None
@@ -382,10 +398,18 @@ def receive(flash, data, public, root, cache, repository, output, *,
                 u.require(not path.resolve().is_relative_to(offline.resolve()),
                           "keep independent trust, receipts and output off the offline media")
         repository = "file:///"  # Only used for in-process TUF metadata names.
-    u.require(not os.path.lexists(output), "output already exists")
+    if output is not None:
+        u.require(not os.path.lexists(output), "output already exists")
     for path in (cache, output):
+        if path is None:
+            continue
+        if receipt is not None:
+            u.require(not path.resolve().is_relative_to(receipt.resolve()), "keep writes outside the receipt")
         u.require(not path.resolve().is_relative_to(flash.resolve()), "never download onto BIRD")
         u.require(not path.resolve().is_relative_to(data.resolve()), "keep downloads off the card")
+    u.require(not any(re.fullmatch(re.escape(WORK_PREFIX) + "[0-9a-f]{64}", part)
+                      for part in cache.resolve().parts),
+              "keep trust cache outside download workspaces")
     for path in (output, root, public, asset, receipt, selection, offline):
         if path is not None:
             u.require(not path.resolve().is_relative_to(cache.resolve()),
@@ -406,8 +430,17 @@ def receive(flash, data, public, root, cache, repository, output, *,
         plan = chooser.read(selection)
         if transition is not None:
             u.match_selection(plan, transition["target"])
+
+    def recheck():
+        if transition is None:
+            u.check_layout(flash, data)
+            u.require(installed(flash, data, base) == before, "installed base changed during download"
+                      if output is not None else "installed base changed during check")
+        else:
+            u.check_restore_target(flash, data, transition["target"])
+
     name = asset_name(base, plan)
-    if offline is not None and asset is None:
+    if output is not None and offline is not None and asset is None:
         asset = offline/name
     if not os.path.lexists(cache):
         cache.mkdir(mode=0o700)
@@ -416,15 +449,28 @@ def receive(flash, data, public, root, cache, repository, output, *,
               and not cache.stat().st_mode & 0o022, "invalid trust cache")
     if os.path.lexists(cache/"client.lock"):
         u.require(u.regular(cache/"client.lock").stat().st_nlink == 1, "invalid cache lock")
-    with (cache/"client.lock").open("ab") as lock, exclusive(output.parent):
+    staging = exclusive(output.parent) if output is not None else nullcontext()
+    with (cache/"client.lock").open("ab") as lock, staging:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         opener = None if offline is not None else build_opener(
             HTTPSOnly(), HTTPSHandler(context=ssl.create_default_context()))
         updater = refresh(root, cache, repository, lock, opener, offline=offline)
         info = updater.get_targetinfo(name)
-        u.require(info is not None and info.path == name and type(info.length) is int and info.length > 0
-                  and re.fullmatch("[0-9a-f]{64}", info.hashes.get("sha256", "")),
-                  "no update for installed manifest")
+        if info is not None:
+            u.require(info.path == name and type(info.length) is int and info.length > 0
+                      and isinstance(info.hashes.get("sha256"), str)
+                      and re.fullmatch("[0-9a-f]{64}", info.hashes["sha256"]),
+                      "invalid signed update listing")
+        if output is None:
+            recheck()
+            return dict(schema="bird-update-check-v1", base_release=base["release"],
+                        status="listed" if info is not None else "unavailable",
+                        archive_bytes=info.length if info is not None else None,
+                        archive_sha256=info.hashes["sha256"] if info is not None else None,
+                        verified="channel-metadata-only", install_eligibility="unverified")
+        u.require(info is not None, "no update for installed manifest")
+        u.require(expect_sha256 is None or expect_sha256 == info.hashes["sha256"],
+                  "update changed since check; review the new listing")
         dest, partial, present = prepare(output, info, asset)
         if asset is None:
             download(opener, repository.rstrip("/") + "/" + name, partial, info.length)
@@ -440,11 +486,7 @@ def receive(flash, data, public, root, cache, repository, output, *,
             stream.seek(0)
             unpack(stream, public, base, dest, present, transition, plan)
             u.require(identity(os.fstat(stream.fileno())) == source, "ZIP changed during import")
-        if transition is None:
-            u.check_layout(flash, data)
-            u.require(installed(flash, data, base) == before, "installed base changed during download")
-        else:
-            u.check_restore_target(flash, data, transition["target"])
+        recheck()
         u.require(not os.path.lexists(output), "output already exists")
         os.rename(dest, output)
         u.sync_dir(output.parent)
@@ -463,30 +505,37 @@ if __name__ == "__main__":
     build.set_defaults(run=pack)
     for arg in ("bundle", "public", "directory"):
         build.add_argument(arg, type=Path)
+    probe = commands.add_parser("check", help="refresh trusted metadata only; do not download or stage an OS")
+    probe.set_defaults(run=check)
     fetch = commands.add_parser("receive", help="requires trusted UTC, persistent cache and python-tuf")
     fetch.set_defaults(run=receive)
-    for arg in ("flash", "data", "public", "root", "cache", "output"):
-        fetch.add_argument(arg, type=Path)
-    source = fetch.add_mutually_exclusive_group(required=True)
-    source.add_argument("repository", nargs="?", help="HTTPS release asset directory including TUF metadata")
-    source.add_argument("--offline", type=Path, help="local release directory with fresh TUF metadata; no network")
+    for command in (probe, fetch):
+        for arg in ("flash", "data", "public", "root", "cache"):
+            command.add_argument(arg, type=Path)
+        if command is fetch:
+            command.add_argument("output", type=Path)
+        source = command.add_mutually_exclusive_group(required=True)
+        source.add_argument("repository", nargs="?", help="HTTPS release asset directory including TUF metadata")
+        source.add_argument("--offline", type=Path, help="local release directory with fresh TUF metadata; no network")
+        command.add_argument("--receipt", type=Path, help="identify the same OS from saved update.json and update.sig")
     fetch.add_argument("--asset", type=Path, help="use a separately saved ZIP with the refreshed metadata")
-    fetch.add_argument("--receipt", type=Path, help="recover the same OS using its saved update.json and update.sig directory")
-    for command in (build, fetch):
+    fetch.add_argument("--expect-sha256", help="also require this ZIP digest from an earlier check")
+    for command in (build, probe, fetch):
         command.add_argument("--loader", choices=u.LOADERS, default=u.CONTROL,
                              help="independently verified trial loader SHA-256")
         command.add_argument("--selection", type=Path, help="also require this exact signed provider selection")
     args = vars(parser.parse_args())
     u.CONTRACT["bootloader"] = args.pop("loader")
     errors = (OSError, ValueError, KeyError, BadZipFile, EOFError, HTTPException)
-    if args["run"] == receive:
+    if args["run"] in (check, receive):
         try:
             from tuf.api.exceptions import DownloadError, RepositoryError
         except ImportError:
-            parser.exit(1, "delivery.py: receive requires python-tuf 7 and cryptography\n")
+            parser.exit(1, "delivery.py: check and receive require python-tuf 7 and cryptography\n")
         errors += (DownloadError, RepositoryError)
     try:
-        print(args.pop("run")(**args))
+        result = args.pop("run")(**args)
+        print(u.encode(result).decode() if isinstance(result, dict) else result)
     except subprocess.CalledProcessError:
         parser.exit(1, "delivery.py: OS signature verification failed\n")
     except errors as error:

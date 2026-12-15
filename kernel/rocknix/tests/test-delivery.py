@@ -154,6 +154,122 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.assertEqual(r.returncode, status, r.stderr)
         return r
 
+    def test_check_cli_lists_only_signed_archive_metadata(self):
+        args = self.flash, self.data, self.pub, self.root, self.cache
+        workspace = self.workspace()
+        workspace.mkdir(mode=0o700)
+        (workspace/"member.part").write_bytes(b"partial from earlier receive")
+        # The media itself need not have the payload yet. A listing neither
+        # opens nor verifies a ZIP, including when the ZIP is unavailable.
+        asset = self.asset.with_name("withheld")
+        self.asset.rename(asset)
+
+        def identities():
+            return {p: delivery.identity(p.lstat()) for tree in (self.flash, self.data, workspace)
+                    for p in [tree, *tree.rglob("*")]}
+        before = identities()
+        result = json.loads(self.cli("check", *args, self.url).stdout)
+        size, sha = u.record(asset)
+        self.assertEqual(result, dict(schema="bird-update-check-v1", base_release=self.base["release"],
+                                      status="listed", archive_bytes=size, archive_sha256=sha,
+                                      verified="channel-metadata-only", install_eligibility="unverified"))
+        self.assertEqual(json.loads(self.cli("check", *args, "--offline", self.repo.directory).stdout), result)
+        with self.assertRaisesRegex(ValueError, "outside download workspaces"):
+            delivery.check(*args[:-1], workspace, self.url)
+        # A private cache with a similar human name is not a resumable workspace.
+        named = self.cache.with_name(".bird-receive-history")
+        self.assertEqual(delivery.check(*args[:-1], named, self.url), result)
+        self.assertEqual(identities(), before)
+        self.assertTrue((self.cache/"accepted.json").is_file())
+        self.assertEqual(self.requests, [])
+        self.assertFalse(self.out.exists())
+
+    def test_check_refuses_a_changed_base(self):
+        refresh = delivery.refresh
+
+        def changed(*args, **kwargs):
+            updater = refresh(*args, **kwargs)
+            selector = self.flash/u.SELECTOR
+            when = selector.stat().st_mtime - 2
+            os.utime(selector, (when, when))
+            return updater
+
+        with patch.object(delivery, "refresh", changed), self.assertRaisesRegex(ValueError, "base changed"):
+            delivery.check(self.flash, self.data, self.pub, self.root, self.cache, self.url)
+        self.assertEqual(self.requests, [])
+        self.assertFalse(self.workspace().exists())
+
+    def test_check_unavailable_is_not_invalid_or_expired(self):
+        args = self.flash, self.data, self.pub, self.root, self.cache
+        other = self.asset.with_name("different.zip")
+        self.asset.rename(other)
+        self.repo.asset = other
+        self.repo.publish(2)
+        for location in ((self.url,), ("--offline", self.repo.directory)):
+            result = json.loads(self.cli("check", *args, *location).stdout)
+            self.assertEqual(result["status"], "unavailable")
+            self.assertIsNone(result["archive_bytes"])
+            self.assertIsNone(result["archive_sha256"])
+        self.repo.publish(3, expiry=datetime.now(timezone.utc)-timedelta(days=1))
+        with self.assertRaises(exceptions.ExpiredMetadataError):
+            delivery.check(*args, self.url)
+        self.assertEqual(self.cli("check", *args, "--offline", self.repo.directory, status=1).stdout, "")
+        (self.repo.directory/"timestamp.json").write_bytes(b"unfinished")
+        self.assertEqual(self.cli("check", *args, self.url, status=1).stdout, "")
+        self.asset.write_bytes(b"")
+        self.repo.asset = self.asset
+        self.repo.publish(4)
+        with self.assertRaisesRegex(ValueError, "invalid signed update listing"):
+            delivery.check(*args, None, offline=self.repo.directory)
+        self.assertEqual(self.requests, [])
+
+    def test_receive_rechecks_reviewed_listing_before_transfer(self):
+        args = self.flash, self.data, self.pub, self.root, self.cache
+        self.repo.publish(4)
+        listing = delivery.check(*args, None, offline=self.repo.directory)
+        digest = listing["archive_sha256"]
+        # A metadata-only check advances the same rollback floor as receive.
+        for role in ("timestamp", "snapshot", "targets"):
+            (self.cache/(role+".json")).unlink()
+        self.repo.publish(2)
+        with self.assertRaisesRegex(ValueError, "accepted metadata"):
+            self.fetch()
+        original = self.asset.read_bytes()
+        self.asset.write_bytes(original + b"changed")
+        self.repo.publish(5)
+        result = self.cli("receive", *args, self.out, self.url, "--expect-sha256", digest, status=1)
+        self.assertIn("changed since check", result.stderr)
+        self.assertEqual(self.requests, [])
+        self.assertFalse(self.out.exists())
+        self.assertEqual(list(self.out.parent.glob(".bird-receive-*")), [])
+        self.asset.write_bytes(original)
+        self.repo.publish(6)
+        self.cli("receive", *args, self.out, self.url, "--expect-sha256", digest)
+        self.assertEqual(self.requests, [None])
+        self.assertEqual(u.inventory(self.out), u.inventory(self.bundle))
+
+    def test_check_receipt_cannot_stage_or_repair(self):
+        u.install(*self.args)
+        u.install(*self.args, accept=True)
+        (self.flash/u.SELECTOR).unlink()
+        receipt = self.out.with_name("saved-receipt")
+        receipt.mkdir()
+        for name in ("update.json", "update.sig"):
+            shutil.copyfile(self.bundle/name, receipt/name)
+        before = u.inventory(receipt)
+        args = self.flash, self.data, self.pub, self.root
+        result = delivery.check(*args, self.cache, self.url, receipt=receipt)
+        self.assertEqual(result["status"], "listed")
+        with self.assertRaisesRegex(ValueError, "outside the receipt"):
+            delivery.check(*args, receipt/"history", self.url, receipt=receipt)
+        with self.assertRaisesRegex(ValueError, "off the card"):
+            delivery.check(*args, self.data/"history", self.url, receipt=receipt)
+        self.assertFalse((self.flash/u.SELECTOR).exists())
+        self.assertEqual(u.inventory(receipt), before)
+        self.assertFalse(self.out.exists())
+        self.assertFalse(self.workspace().exists())
+        self.assertEqual(self.requests, [])
+
     def test_selected_release_cli(self):
         import selection
         from selection_fixture import split_fixture
@@ -187,6 +303,10 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.repo.asset = asset
         self.repo.publish(2)
         cmd = ("receive", self.flash, self.data, self.pub, self.root, self.cache)
+        listing = self.cli("check", *cmd[1:], self.url, *flags)
+        self.assertEqual(json.loads(listing.stdout)["archive_sha256"], u.record(asset)[1])
+        mismatch = self.cli("check", *cmd[1:], self.url, "--selection", request)
+        self.assertEqual(json.loads(mismatch.stdout)["status"], "unavailable")
         self.assertIn("no update", self.cli(*cmd, self.out, self.url, "--selection",
                                             request, status=1).stderr)
         shutil.copyfile(asset, control)
@@ -330,6 +450,8 @@ def guard(event, args):
         os._exit(80)
 sys.addaudithook(guard)
 """
+        result = self.cli("check", *command[1:], "--offline", directory, setup=guard)
+        self.assertEqual(json.loads(result.stdout)["archive_bytes"], self.asset.stat().st_size)
         self.cli(*command, self.out, "--offline", directory, setup=guard)
         self.assertEqual(u.inventory(self.out), u.inventory(self.bundle))
         self.assertEqual(u.inventory(directory), before)

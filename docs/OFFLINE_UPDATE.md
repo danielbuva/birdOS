@@ -179,6 +179,8 @@ OS public key out of band, outside the cache. Neither comes from a ZIP.
 ```sh
 tool=kernel/rocknix/provision/delivery.py
 python3 "$tool" pack BUNDLE TRUSTED_PUBLIC PRIVATE_ASSET_DIRECTORY
+python3 "$tool" check FLASH DATA TRUSTED_PUBLIC ROOT CACHE HTTPS_DIRECTORY
+python3 "$tool" check FLASH DATA TRUSTED_PUBLIC ROOT CACHE --offline MEDIA
 python3 "$tool" receive FLASH DATA TRUSTED_PUBLIC ROOT CACHE NEW_BUNDLE HTTPS_DIRECTORY
 # Use this form instead when the asset has already been downloaded.
 python3 "$tool" receive FLASH DATA TRUSTED_PUBLIC ROOT CACHE NEW_BUNDLE HTTPS_DIRECTORY --asset DOWNLOAD.zip
@@ -197,7 +199,26 @@ signed metadata, not an expiration override. Offline media cannot reveal
 a revocation newer than its metadata. A trustworthy clock and independent
 enrollment still matter; a newly cleared cache is not a recovery method.
 
-For a configured split build, give **both** commands the same
+**Check before transferring.** `check` is a one-shot metadata request,
+not an installed service. It verifies the installed base (or the saved
+signed `--receipt`), refreshes the same persistent channel history as
+`receive` and rechecks the base before returning. It never downloads
+or opens a ZIP, prepares an output directory, repairs a card, or consumes
+a partial transfer. Only the private trust cache advances. This is not
+a cheap boot probe: a normal check reads the installed OS inventory.
+
+In `bird-update-check-v1` JSON, `listed` gives the channel-signed
+`archive_bytes` and `archive_sha256` of the exact routed ZIP. The size
+excludes metadata and does not estimate remaining bytes on retry.
+`unavailable` means there is no matching signed entry, not a network
+failure. Both statuses exit successfully. Expired, malformed or stale
+metadata and changed installations stop with an error. Neither status
+verifies ZIP availability, OS eligibility, free space or permission
+to activate. A caller can pass `--expect-sha256 DIGEST` to `receive`
+to require the reviewed ZIP. It still refreshes and checks both layers;
+a changed listing stops before transferring the replacement.
+
+For a configured split build, give all three commands the same
 `--selection PLAN.json`. Configured names use
 `birdOS-<edge>-<plan>.zip`: SHA-256 of the canonical JSON object
 containing `base` and `contract`, then SHA-256 of the canonical plan.
@@ -279,8 +300,12 @@ two loopback HTTPS metadata requests versus zero offline. The unpacked
 ## Before enabling public delivery
 
 **On-demand handoff, not an installed OTA service.** The maintenance client
-does no work at boot. A future device action should run the same receive
-step, show a verified plan and separately enter exclusive maintenance.
+does no work at boot. In ten alternating warm-cache host trials on an
+8,398,064-byte test ZIP, HTTPS check made two metadata requests and no
+ZIP request; disconnected check made zero network requests. HTTPS receive
+made three requests, including one ZIP, and extracted 8,395,608 bytes.
+A future device action can show the checked transfer size, receive and
+verify the exact payload, then separately enter exclusive maintenance.
 Keep the durable channel history on protected POSIX storage. The current
 client requires file locking, atomic rename and symlinks, and refuses to
 download into either card volume. Do not put the trust cache on exFAT or
