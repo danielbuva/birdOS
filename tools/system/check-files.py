@@ -1,0 +1,112 @@
+"""An automatic state must not replace newer files a core writes itself.
+
+check-files.py EARLY_CORE LATE_CORE FRONTEND... with check-stop.c preloaded"""
+from importlib import import_module
+from pathlib import Path
+import struct
+import sys
+import tempfile
+
+pairs = import_module("check-pairs")
+MIXED, RESUMED = pairs.MIXED, pairs.RESUMED
+
+
+class Game(pairs.Game):
+    def __init__(self, folder, command, core, name, owned):
+        super().__init__(folder, command, core, None, False, False)
+        self.rom = folder / "Pair.tst"
+        self.rom.write_bytes(b"test")
+        if owned:
+            # The session layout, one folder for each game.
+            self.save = folder / "saves" / self.rom.name
+            self.save.mkdir(parents=True)
+            self.auto = self.save / "Pair.state.auto"
+        self.own = self.save / name
+
+    def files(self):
+        return {str(p.relative_to(self.save)): p.read_bytes()
+                for p in self.save.rglob("*") if p.is_file()}
+
+    def put(self, files):
+        for name in files:
+            (self.save / name).parent.mkdir(exist_ok=True)
+        for p in self.save.rglob("*"):
+            if p.is_file():
+                p.unlink()
+        for name, data in files.items():
+            (self.save / name).write_bytes(data)
+
+    def saved(self):
+        # A core's own write can stop after creating an empty file.
+        data = self.own.read_bytes() if self.own.exists() else b""
+        return struct.unpack_from("<I", data)[0] if data else 0
+
+
+def check(game):
+    assert RESUMED not in game.run() and game.saved() == 1
+    first = game.files()
+    for n in range(2, 5):
+        assert RESUMED in game.run() and game.saved() == n, game.log[-3000:]
+    game.put(first)
+    game.run()
+    second = game.files()
+    steps = game.steps.read_text().splitlines()
+    for start in ({}, first):
+        for n in range(1, len(steps) + 1):
+            game.put(start)
+            try:
+                game.run(stop=n)
+            except AssertionError:
+                if start or "Auto save state" not in game.log:
+                    raise
+                continue  # the first session takes fewer steps
+            before = game.saved()
+            log = game.run()
+            assert game.saved() == before + 1, (steps[n - 1], before, game.saved(), log[-2000:])
+            assert RESUMED in game.run() and game.saved() == before + 2
+            if game.slots():
+                assert first["Pair.state.auto"] in game.files().values()
+    own = str(game.own.relative_to(game.save))
+
+    # The file is newer, or a state from before this format can't say.
+    for state in (first["Pair.state.auto"], pairs.without_pair(second["Pair.state.auto"])):
+        game.put({own: second[own], "Pair.state.auto": state})
+        assert MIXED in game.run() and game.saved() == 3
+        kept, = game.slots()
+        assert (game.save / kept).read_bytes() == state
+        assert RESUMED in game.run() and game.slots() == [kept]
+
+    # No file holds no progress.
+    game.put({"Pair.state.auto": second["Pair.state.auto"]})
+    assert RESUMED in game.run() and game.saved() == 3
+
+    # States saved during play name the file as it is then.
+    game.put(first)
+    game.run(commands="30 SAVE_STATE", frames=60)
+    assert game.saved() == 2 and RESUMED in game.run() and game.saved() == 3
+    # Closing a game without leaving the frontend takes the other path.
+    game.put(first)
+    assert "Resume applied" in game.run(commands="30 CLOSE_CONTENT", frames=60)
+    assert game.saved() == 2, game.log[-2000:]
+    assert RESUMED in game.run() and game.saved() == 3 and not game.slots(), game.log[-2000:]
+    return len(steps)
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise SystemExit("enable Python checks")
+    early, late, *command = sys.argv[1:]
+    for core, name in ((early, "Pair.dsv"), (late, "fbneo/Pair.fs")):
+        for owned in (False, True):
+            with tempfile.TemporaryDirectory(prefix="bird-files.") as tmp:
+                game = Game(Path(tmp), command, Path(core), name, owned)
+                if not owned:
+                    # Another game's file in a shared folder says nothing.
+                    other = game.save / f"Other{game.own.suffix}"
+                    steps = check(game)
+                    other.write_bytes(b"one")
+                    assert RESUMED in game.run()
+                else:
+                    steps = check(game)
+                print("PASS", Path(name).suffix, "own folder" if owned else "shared folder",
+                      steps, "stops", flush=True)

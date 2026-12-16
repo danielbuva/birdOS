@@ -601,7 +601,40 @@ unless a chosen slot is still unsaved. An old PokeMini state carries a
 different clock from its file, so its first launch starts from the file and
 keeps the state in a slot.
 
-Other cores with private files were not surveyed. Keep the
+**Files a core writes itself.** Reading the pinned sources found more cores
+that put the same progress in a private file and in a state:
+
+| Core | Files | Written | Effect of loading an older state |
+| --- | --- | --- | --- |
+| DeSmuME | `.dsv` | During play | `load_state` in `mc.cpp` rewrites the whole file at once |
+| Flycast | VMU `.bin`, Naomi `.eeprom` | During play | Old card in memory, newer blocks on the card, then mixed writes |
+| FBNeo, MAME 2003-Plus | `.fs`, `.hi`, `.memcard`, `.nv`, `.mem` | On close | Replaced on close |
+| Nestopia disk games | `.sav`, `.ups`, `.ips` | On close | Replaced on close |
+| fake-08 | `cdata/*.p8d.txt` | On close | Replaced on close |
+
+DeSmuME is the worst case. Save in the game, lose power before quitting,
+and the next automatic resume replaced that save with the previous
+session. For these cores an automatic state now also carries one SHA-256
+over the names and contents of those files. The state reader compares it
+on its worker. A difference, or a state without the hash, starts from the
+files and keeps the state in a slot. Cores that write on close commit the
+state after they close. If such a core crashes while closing, that
+session's state is lost and the previous one remains. Other cores skip all
+of this. In a folder shared by several games only files named after the
+content count, so fake-08 and shared VMUs rely on the per-game session
+folder.
+
+`build.sh saves` proves the rule with stand-in cores for both kinds,
+stopped before every write. The frontend without it failed that test after
+an in-game save. The real fake-08 resumed its own pairs and refused an old
+state. The others were only read, not run. Not covered: choosing an older
+slot by hand in these cores still replaces their files, Naomi `.nvmem`, and
+torn writes by the cores themselves.
+
+Genesis Plus GX (Sega CD), YabaSanshiro and the second PCSX ReARMed card
+keep their files out of states. NeoCD duplicates its `.srm`, which the pair
+covers. PUAE, VICE, Caprice32 and DOSBox Pure write disk images or archives
+and were not judged. Keep the
 [trial gate](DATA_V1.md#trial-writes-and-automatic-recovery-experiment-only)
 closed for unqualified pairs.
 

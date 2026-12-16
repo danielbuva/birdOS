@@ -4,6 +4,7 @@
  * first, then the state. Each part also names the file it replaced, so a
  * later launch can tell unfinished publication from newer progress without
  * timestamps. Manual slots keep the original encoder. */
+#include <dirent.h>
 #include <zlib.h>
 #include <dynamic/dylib.h>
 #include <lrc_hash.h>
@@ -18,6 +19,7 @@ struct bird_head
    char writer[72];     /* core name, version and provider */
 };
 
+enum { BIRD_FILES = 0x100 }; /* a part type no core uses */
 enum { BIRD_HELD = 1 }; /* from a slot the user loaded, not saved since */
 
 struct bird_part
@@ -142,12 +144,182 @@ static bool bird_ram_write(const char *path, const void *data, size_t size,
    return bird_save_buffer(path, data, size, compress);
 }
 
+/* These cores write files of their own and put the same progress in a
+ * state, so an older state would replace them. A state names the files it
+ * belongs with by hash. The late ones write while they close. */
+static const struct bird_files_core
+{
+   const char *name, *files[5];
+   bool late;
+} bird_files_cores[] = {
+   { "DeSmuME",        { ".dsv" }, false },
+   { "Flycast",        { ".bin", ".eeprom" }, false },
+   { "FinalBurn Neo",  { ".fs", ".hi", ".memcard" }, true },
+   { "MAME 2003-Plus", { ".nv", ".hi", ".mem" }, true },
+   { "Nestopia",       { ".sav", ".ups", ".ips" }, true },
+   { "fake-08",        { ".p8d.txt" }, true },
+};
+
+struct bird_files
+{
+   const struct bird_files_core *core;
+   bool owned;          /* the folder belongs to this game alone */
+   size_t dir;          /* length of the folder in path */
+   char *stem, path[];
+};
+
+static const struct bird_files_core *bird_files_core(void)
+{
+   size_t i;
+   struct retro_system_info info;
+   memset(&info, 0, sizeof(info));
+   core_get_system_info(&info);
+   for (i = 0; info.library_name && i < ARRAY_SIZE(bird_files_cores); i++)
+      if (!strcmp(info.library_name, bird_files_cores[i].name))
+         return &bird_files_cores[i];
+   return NULL;
+}
+
+bool bird_files_late(void)
+{
+   const struct bird_files_core *core = bird_files_core();
+   return core && core->late;
+}
+
+static struct bird_files *bird_files_new(const struct bird_files_core *core)
+{
+   const char *dir = runloop_state_get_ptr()->savefile_dir;
+   const char *content = path_get(RARCH_PATH_CONTENT), *dot;
+   size_t n = strlen(dir), m;
+   struct bird_files *files;
+   content = content ? path_basename(content) : "";
+   m = strlen(content);
+   while (n > 1 && dir[n - 1] == '/')
+      n--;
+   if (!n || !m || !(files = (struct bird_files*)calloc(1, sizeof(*files) + n + m + 2)))
+      return NULL;
+   files->core  = core;
+   files->dir   = n;
+   files->owned = n > m && dir[n - m - 1] == '/' && !strncmp(dir + n - m, content, m);
+   memcpy(files->path, dir, n);
+   files->stem  = files->path + n + 1;
+   dot = strrchr(content, '.');
+   memcpy(files->stem, content, dot && dot > content ? (size_t)(dot - content) : m);
+   return files;
+}
+
+struct bird_file { char hash[72]; char name[]; };
+
+static int bird_file_order(const void *a, const void *b)
+{
+   return strcmp((*(struct bird_file*const*)a)->name, (*(struct bird_file*const*)b)->name);
+}
+
+static bool bird_files_scan(const struct bird_files *files, const char *sub,
+      struct bird_file ***list, size_t *count)
+{
+   char path[PATH_MAX_LENGTH];
+   size_t stem = strlen(files->stem);
+   struct dirent *entry;
+   bool ok = true;
+   DIR *dir;
+   if ((size_t)snprintf(path, sizeof(path), "%.*s/%s", (int)files->dir, files->path, sub) >= sizeof(path))
+      return false;
+   if (!(dir = opendir(path)))
+      return errno == ENOENT;
+   while (ok && (errno = 0, entry = readdir(dir)))
+   {
+      struct stat st;
+      struct bird_file **grown, *file;
+      char name[PATH_MAX_LENGTH];
+      size_t i, n = strlen(entry->d_name);
+      void *data = NULL;
+      int64_t length = 0;
+      if (*entry->d_name == '.')
+         continue;
+      if ((size_t)snprintf(name, sizeof(name), "%s%s", sub, entry->d_name) >= sizeof(name) ||
+            (size_t)snprintf(path, sizeof(path), "%.*s/%s", (int)files->dir, files->path, name) >= sizeof(path) ||
+            stat(path, &st))
+      {
+         ok = false;
+         break;
+      }
+      if (S_ISDIR(st.st_mode))
+      {
+         /* Cores use one folder below, such as nvram. */
+         if (!*sub)
+         {
+            strlcat(name, "/", sizeof(name));
+            ok = bird_files_scan(files, name, list, count);
+         }
+         continue;
+      }
+      for (i = 0; i < ARRAY_SIZE(files->core->files) && files->core->files[i]; i++)
+      {
+         size_t m = strlen(files->core->files[i]);
+         if (n > m && !strcmp(entry->d_name + n - m, files->core->files[i]))
+            break;
+      }
+      if (i == ARRAY_SIZE(files->core->files) || !files->core->files[i] || !S_ISREG(st.st_mode) ||
+            (!files->owned && (strncmp(entry->d_name, files->stem, stem) || entry->d_name[stem] != '.')))
+         continue;
+      if (!st.st_size)
+         continue;
+      ok = false;
+      if (!filestream_read_file(path, &data, &length) || length != st.st_size ||
+            !(file = (struct bird_file*)calloc(1, sizeof(*file) + strlen(name) + 1)))
+      {
+         free(data);
+         break;
+      }
+      strcpy(file->name, name);
+      sha256_hash(file->hash, (const uint8_t*)data, (size_t)length);
+      free(data);
+      if (!(grown = (struct bird_file**)realloc(*list, (*count + 1) * sizeof(**list))))
+      {
+         free(file);
+         break;
+      }
+      *list = grown;
+      grown[(*count)++] = file;
+      ok = true;
+   }
+   ok = ok && !errno;
+   closedir(dir);
+   return ok;
+}
+
+/* One hash for all of them. Empty when there are none. */
+static bool bird_files_hash(const struct bird_files *files, char *hash)
+{
+   struct bird_file **list = NULL;
+   size_t i, count = 0, length = 0;
+   char *text = NULL, *p;
+   bool ok = files && bird_files_scan(files, "", &list, &count);
+   *hash = '\0';
+   for (i = 0; i < count; i++)
+      length += strlen(list[i]->name) + sizeof(list[i]->hash) + 2;
+   if (ok && count && (ok = (text = p = (char*)malloc(length)) != NULL))
+   {
+      qsort(list, count, sizeof(*list), bird_file_order);
+      for (i = 0; i < count; i++)
+         p += sprintf(p, "%s\n%s\n", list[i]->name, list[i]->hash);
+      sha256_hash(hash, (const uint8_t*)text, p - text);
+   }
+   for (i = 0; i < count; i++)
+      free(list[i]);
+   free(list);
+   free(text);
+   return ok;
+}
+
 /* Everything the writer needs, owned and immutable. The worker never
  * calls the core or consults live settings. */
 struct bird_record
 {
    char *state;         /* keep this older automatic state, then replace it */
    char **paths;        /* one for each part */
+   struct bird_files *files; /* hashed into the last part on commit */
    int slot;            /* for bird_state_keep */
    bool compress;
    size_t length;
@@ -163,6 +335,7 @@ void bird_record_free(struct bird_record *record)
       for (i = 0; i < ((struct bird_head*)record->block)->parts; i++)
          free(record->paths[i]);
    free(record->paths);
+   free(record->files);
    free(record->state);
    free(record);
 }
@@ -203,8 +376,11 @@ struct bird_record *bird_record_capture(void)
    struct bird_head *head;
    uint8_t *p;
    size_t count = task_save_files ? task_save_files->size : 0;
+   const struct bird_files_core *core = bird_files_core();
    size_t i, length = sizeof(*head) + sizeof(struct bird_tail);
 
+   if (core)
+      length += sizeof(struct bird_part) + sizeof(((struct bird_part*)0)->old);
    if (bird_blocked)
       return NULL;
    if (!(runloop_state_get_ptr()->flags & RUNLOOP_FLAG_USE_SRAM))
@@ -224,7 +400,7 @@ struct bird_record *bird_record_capture(void)
    record->length = length;
    record->compress = config_get_ptr()->bools.save_file_compression;
    head = (struct bird_head*)record->block;
-   if (count && !(record->paths = (char**)calloc(count, sizeof(char*))))
+   if (!(record->paths = (char**)calloc(count + 1, sizeof(char*))))
       goto error;
    memcpy(head->tag, "BIRD", 4);
    head->length  = (uint32_t)(length - 8 - 8);
@@ -252,6 +428,16 @@ struct bird_record *bird_record_capture(void)
       head->parts++;
       p += sizeof(*part) + BIRD_PAD(mem.size);
    }
+   if (core)
+   {
+      struct bird_part *part = (struct bird_part*)p;
+      part->type = BIRD_FILES;
+      part->size = sizeof(part->old);
+      head->parts++;
+      p += sizeof(*part) + part->size;
+      if (!(record->files = bird_files_new(core)))
+         goto error;
+   }
    if (p != record->block + length - sizeof(struct bird_tail))
       goto error;
    return record;
@@ -272,6 +458,8 @@ bool bird_record_publish(struct bird_record *record)
    {
       struct bird_part *part = (struct bird_part*)p;
       const char *path = record->paths[i];
+      if (!path)
+         continue; /* the core's own files, always last */
       if (part->flags & BIRD_HELD)
       {
          void *disk;
@@ -345,6 +533,13 @@ bool bird_record_commit(const char *path, const void *state, size_t size,
       return false;
    size -= 8;
    tail = (struct bird_tail*)(record->block + record->length - sizeof(*tail));
+   /* An unreadable file leaves a hash nothing can match. */
+   if (record->files)
+   {
+      char *hash = (char*)tail - sizeof(((struct bird_part*)0)->old);
+      if (!bird_files_hash(record->files, hash))
+         strcpy(hash, "unknown");
+   }
    crc = crc32_z(0, (const Bytef*)state, size);
    crc = crc32_z(crc, record->block, record->length - sizeof(*tail));
    tail->crc = (uint32_t)crc;
@@ -400,6 +595,7 @@ struct bird_pair
    enum bird_pair_result result;
    const struct bird_head *head; /* inside the loaded state */
    char writer[72];
+   struct bird_files *files;
    size_t count;
    struct { int type; bool held; char *path; } file[];
 };
@@ -411,6 +607,7 @@ void bird_pair_free(struct bird_pair *pair)
       return;
    for (i = 0; i < pair->count; i++)
       free(pair->file[i].path);
+   free(pair->files);
    free(pair);
 }
 
@@ -423,6 +620,11 @@ struct bird_pair *bird_pair_new(void)
       return NULL;
    pair->count = count;
    bird_writer(pair->writer);
+   if (bird_files_core() && !(pair->files = bird_files_new(bird_files_core())))
+   {
+      bird_pair_free(pair);
+      return NULL;
+   }
    for (i = 0; i < count; i++)
    {
       pair->file[i].type = task_save_files->elems[i].attr.i;
@@ -493,6 +695,28 @@ bad:
    return NULL;
 }
 
+static const struct bird_part *bird_part_find(const struct bird_head *head, uint32_t type)
+{
+   const struct bird_part *part = (const struct bird_part*)(head + 1);
+   uint32_t k;
+   for (k = head ? head->parts : 0; k; k--, part = bird_part_next(part))
+      if (part->type == type)
+         return part;
+   return NULL;
+}
+
+/* Nothing on the card means nothing to lose. Without a hash there is no
+ * telling which is newer, so the files win. */
+static bool bird_files_match(const struct bird_pair *pair)
+{
+   char now[72];
+   const struct bird_part *part = bird_part_find(pair->head, BIRD_FILES);
+   if (!bird_files_hash(pair->files, now))
+      return false;
+   return !*now || (part && part->size == sizeof(now) && !part->data[sizeof(now) - 1] &&
+         !strcmp(now, (const char*)part->data));
+}
+
 void bird_pair_check(struct bird_pair *pair, const void *state, size_t size)
 {
    bool bad;
@@ -505,19 +729,10 @@ void bird_pair_check(struct bird_pair *pair, const void *state, size_t size)
          BIRD_PAIR_MATCH : BIRD_PAIR_OTHER_WRITER;
    for (i = 0; i < pair->count; i++)
    {
-      const struct bird_part *part = NULL;
+      const struct bird_part *part = bird_part_find(pair->head, pair->file[i].type);
       void *disk;
       size_t length;
       bool ok;
-      if (pair->head)
-      {
-         uint32_t k = pair->head->parts;
-         for (part = (const struct bird_part*)(pair->head + 1); k; k--, part = bird_part_next(part))
-            if (part->type == (uint32_t)pair->file[i].type)
-               break;
-         if (!k)
-            part = NULL;
-      }
       if (!bird_ram_read(pair->file[i].path, &disk, &length))
          ok = false;
       else if (part && length == part->size && !memcmp(disk, part->data, length))
@@ -554,6 +769,8 @@ void bird_pair_check(struct bird_pair *pair, const void *state, size_t size)
          return;
       }
    }
+   if (pair->files && !bird_files_match(pair))
+      pair->result = BIRD_PAIR_BATTERY_NEWER;
 }
 
 enum bird_pair_result bird_pair_result(const struct bird_pair *pair)
@@ -568,6 +785,8 @@ static void bird_parts_load(const struct bird_head *head)
    for (i = 0; i < head->parts; i++, part = bird_part_next(part))
    {
       retro_ctx_memory_info_t mem;
+      if (part->type == BIRD_FILES)
+         continue;
       mem.id = part->type;
       core_get_memory(&mem);
       if (mem.data && mem.size >= part->size)

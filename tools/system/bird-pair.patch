@@ -1,7 +1,16 @@
 diff --git a/command.c b/command.c
-index c70d8cf..dc01fff 100644
+index c70d8cf..df9df80 100644
 --- a/command.c
 +++ b/command.c
+@@ -1569,7 +1569,7 @@ size_t command_event_save_auto_state(bool exiting)
+    _len = auto_state_path(savestate_name_auto, sizeof(savestate_name_auto), name_savestate);
+    if (!_len)
+       return 0;
+-   if (exiting && (runloop_st->flags & RUNLOOP_FLAG_IS_INITED)
++   if ((exiting || bird_files_late()) && (runloop_st->flags & RUNLOOP_FLAG_IS_INITED)
+          && bird_exit_save(savestate_name_auto))
+       return _len;
+    if (content_auto_save_state((const char*)savestate_name_auto))
 @@ -1684,7 +1684,7 @@ bool command_event_load_auto_state(void)
     if (!path_is_valid(savestate_name_auto))
        return false;
@@ -23,7 +32,7 @@ index c70d8cf..dc01fff 100644
        if (idx > max_idx)
           max_idx = idx;
 diff --git a/content.h b/content.h
-index c7973ba..f22cf64 100644
+index c7973ba..8379bb4 100644
 --- a/content.h
 +++ b/content.h
 @@ -68,6 +68,7 @@ static inline bool bird_resume_waiting(void)
@@ -34,7 +43,15 @@ index c7973ba..f22cf64 100644
  
  /* Save a state from memory to disk. */
  bool content_save_state(const char *path, bool save_to_disk);
-@@ -84,6 +85,42 @@ struct screenshot_task_state;
+@@ -78,12 +79,50 @@ bool content_save_state_automatic(void);
+ /* Save an automatic savestate to disk. */
+ bool content_auto_save_state(const char *path);
+ bool bird_exit_save(const char *path);
++void bird_exit_closed(void);
+ void bird_exit_wait(void);
++bool bird_files_late(void);
+ 
+ struct screenshot_task_state;
  struct screenshot_task_state *bird_thumbnail_capture(const char *path);
  bool bird_thumbnail_finish(struct screenshot_task_state *shot, bool save);
  
@@ -78,10 +95,18 @@ index c7973ba..f22cf64 100644
  bool content_ram_state_pending(void);
  
 diff --git a/retroarch.c b/retroarch.c
-index fb4b972..b68bdcf 100644
+index fb4b972..60e3f18 100644
 --- a/retroarch.c
 +++ b/retroarch.c
-@@ -8616,6 +8616,7 @@ bool retroarch_ctl(enum rarch_ctl_state state, void *data)
+@@ -4453,6 +4453,7 @@ bool command_event(enum event_command cmd, void *data)
+             rcheevos_unload();
+ #endif
+             runloop_event_deinit_core();
++            bird_exit_closed();
+ 
+             /* Clear turbo and hold button state on core unload */
+             {
+@@ -8616,6 +8617,7 @@ bool retroarch_ctl(enum rarch_ctl_state state, void *data)
  
              command_event(CMD_EVENT_RECORD_DEINIT, NULL);
  
@@ -139,10 +164,18 @@ index 784bd96..8ed1e99 100644
     runloop_st->core_run_time = cpu_features_get_time_usec();
  
 diff --git a/save.c b/save.c
-index dffc2c8..e14080d 100644
+index dffc2c8..affc586 100644
 --- a/save.c
 +++ b/save.c
-@@ -75,6 +75,7 @@ struct autosave
+@@ -38,6 +38,7 @@
+ #include "core_info.h"
+ #include "file_path_special.h"
+ #include "msg_hash.h"
++#include "paths.h"
+ #include "runloop.h"
+ #include "verbosity.h"
+ #ifdef HAVE_CHEATS
+@@ -75,6 +76,7 @@ struct autosave
     unsigned interval;
     bool dirty;      /* buffer lock */
     bool quit;       /* condition lock */
@@ -150,7 +183,7 @@ index dffc2c8..e14080d 100644
     bool compress;   /* immutable */
  };
  
-@@ -97,6 +98,9 @@ static struct autosave_st autosave_state;
+@@ -97,6 +99,9 @@ static struct autosave_st autosave_state;
   *  - The file write happens entirely outside the lock,
   *    so the core is never stalled on disk I/O.
   **/
@@ -160,7 +193,7 @@ index dffc2c8..e14080d 100644
  static void autosave_thread(void *data)
  {
     autosave_t *save = (autosave_t*)data;
-@@ -165,8 +169,8 @@ static void autosave_thread(void *data)
+@@ -165,8 +170,8 @@ static void autosave_thread(void *data)
         * publication even when there is no new difference next interval. */
        if (differ || retry)
        {
@@ -171,7 +204,7 @@ index dffc2c8..e14080d 100644
           if (retry)
              RARCH_ERR("[SRAM] Autosave failed. Will retry.\n");
        }
-@@ -188,6 +192,11 @@ static void autosave_thread(void *data)
+@@ -188,6 +193,11 @@ static void autosave_thread(void *data)
  #endif
              );
  
@@ -183,7 +216,7 @@ index dffc2c8..e14080d 100644
        slock_unlock(save->cond_lock);
     }
  }
-@@ -215,6 +224,7 @@ static autosave_t *autosave_new(const char *path,
+@@ -215,6 +225,7 @@ static autosave_t *autosave_new(const char *path,
  
     handle->dirty                 = !bird_resume_waiting();
     handle->quit                  = false;
@@ -191,7 +224,7 @@ index dffc2c8..e14080d 100644
     handle->compress              = compress;
     handle->bufsize               = len;
     handle->interval              = interval;
-@@ -291,10 +301,11 @@ static autosave_t *autosave_new(const char *path,
+@@ -291,10 +302,11 @@ static autosave_t *autosave_new(const char *path,
   *
   * Frees autosave object and all associated resources.
   **/
@@ -204,7 +237,7 @@ index dffc2c8..e14080d 100644
     slock_unlock(handle->cond_lock);
     scond_signal(handle->cond);
     sthread_join(handle->thread);
-@@ -360,7 +371,7 @@ bool autosave_init(bool compress_files, unsigned autosave_interval)
+@@ -360,7 +372,7 @@ bool autosave_init(bool compress_files, unsigned autosave_interval)
     return true;
  }
  
@@ -213,7 +246,7 @@ index dffc2c8..e14080d 100644
  {
     unsigned i;
  
-@@ -368,7 +379,7 @@ void autosave_deinit(void)
+@@ -368,7 +380,7 @@ void autosave_deinit(void)
     {
        autosave_t *handle = autosave_state.list[i];
        if (handle)
@@ -222,7 +255,7 @@ index dffc2c8..e14080d 100644
        autosave_state.list[i] = NULL;
     }
  
-@@ -378,6 +389,11 @@ void autosave_deinit(void)
+@@ -378,6 +390,11 @@ void autosave_deinit(void)
     autosave_state.num      = 0;
  }
  
@@ -234,7 +267,7 @@ index dffc2c8..e14080d 100644
  /**
   * autosave_lock:
   *
-@@ -458,6 +474,9 @@ static bool content_get_memory(retro_ctx_memory_info_t *mem_info,
+@@ -458,6 +475,9 @@ static bool content_get_memory(retro_ctx_memory_info_t *mem_info,
     return true;
  }
  
@@ -244,7 +277,7 @@ index dffc2c8..e14080d 100644
  /**
   * content_load_ram_file:
   * @slot             : index into task_save_files
-@@ -491,7 +510,24 @@ static bool content_load_ram_file(unsigned slot)
+@@ -491,7 +511,24 @@ static bool content_load_ram_file(unsigned slot)
  #else
     if (!filestream_read_file(ram.path, &buf, &rc))
  #endif
@@ -269,7 +302,7 @@ index dffc2c8..e14080d 100644
  
     if (rc > 0)
     {
-@@ -563,94 +599,23 @@ static bool dump_to_file_desperate(const void *data,
+@@ -563,94 +600,23 @@ static bool dump_to_file_desperate(const void *data,
     return false;
  }
  
@@ -373,7 +406,7 @@ index dffc2c8..e14080d 100644
  }
  
  bool event_load_save_files(bool is_sram_load_disabled)
-@@ -676,7 +641,9 @@ void path_init_savefile_rtc(const char *savefile_path)
+@@ -676,7 +642,9 @@ void path_init_savefile_rtc(const char *savefile_path)
     char savefile_name_rtc[PATH_MAX_LENGTH];
  
     attr.i = RETRO_MEMORY_SAVE_RAM;
@@ -384,7 +417,7 @@ index dffc2c8..e14080d 100644
  
     /* Infer .rtc save path from save RAM path. */
     attr.i = RETRO_MEMORY_RTC;
-@@ -695,6 +662,7 @@ void path_deinit_savefile(void)
+@@ -695,6 +663,7 @@ void path_deinit_savefile(void)
  
  void path_init_savefile_new(void)
  {
@@ -393,7 +426,7 @@ index dffc2c8..e14080d 100644
  }
  
 diff --git a/tasks/task_save.c b/tasks/task_save.c
-index 429c34e..df09df0 100644
+index 429c34e..f4abdc0 100644
 --- a/tasks/task_save.c
 +++ b/tasks/task_save.c
 @@ -117,6 +117,7 @@ typedef struct
@@ -434,15 +467,17 @@ index 429c34e..df09df0 100644
  
     if (!ret)
     {
-@@ -508,6 +516,7 @@ struct bird_exit_job
+@@ -508,7 +516,8 @@ struct bird_exit_job
     struct screenshot_task_state *thumbnail;
     void *data;
     size_t size;
+-   bool compress, written, thumbnail_error;
 +   struct bird_record *record;
-    bool compress, written, thumbnail_error;
++   bool compress, written, thumbnail_error, late;
     char path[];
  };
-@@ -516,7 +525,14 @@ static struct bird_exit_job *exit_save;
+ static struct bird_exit_job *exit_save;
+@@ -516,17 +525,37 @@ static struct bird_exit_job *exit_save;
  static void bird_exit_write(void *data)
  {
     struct bird_exit_job *job = (struct bird_exit_job*)data;
@@ -458,7 +493,30 @@ index 429c34e..df09df0 100644
     free(job->data);
     if (job->thumbnail)
        job->thumbnail_error = !bird_thumbnail_finish(job->thumbnail, job->written);
-@@ -552,10 +568,17 @@ bool bird_exit_save(const char *path)
+ }
+ 
++/* Some cores write their own files while they close. The state names those
++ * files, so it can only follow them. */
++void bird_exit_closed(void)
++{
++   if (!exit_save || !exit_save->late)
++      return;
++   exit_save->late   = false;
++   exit_save->thread = sthread_create(bird_exit_write, exit_save);
++   if (!exit_save->thread)
++      bird_exit_write(exit_save);
++}
++
+ void bird_exit_wait(void)
+ {
+    struct bird_exit_job *job = exit_save;
+    if (!job)
+       return;
++   bird_exit_closed();
+    if (job->thread)
+       sthread_join(job->thread);
+    RARCH_LOG("[State] %s \"%s\" %s.\n", msg_hash_to_str(MSG_AUTO_SAVE_STATE_TO),
+@@ -552,14 +581,24 @@ bool bird_exit_save(const char *path)
     /* Serialization already queries the size. Never retry the core if
      * it refused or failed to produce this snapshot. Report on join. */
     job->data = content_get_serialized_data(&job->size);
@@ -478,7 +536,14 @@ index 429c34e..df09df0 100644
     {
        job->thumbnail = bird_thumbnail_capture(job->path);
        job->thumbnail_error = !job->thumbnail;
-@@ -796,6 +819,8 @@ static void task_load_handler(retro_task_t *task)
+    }
++   job->late = job->data && bird_files_late();
++   if (job->late)
++      return true;
+    job->thread = sthread_create(bird_exit_write, job);
+    if (!job->thread)
+       bird_exit_write(job);
+@@ -796,6 +835,8 @@ static void task_load_handler(retro_task_t *task)
  
     if (state->bytes_read == state->size)
     {
@@ -487,7 +552,7 @@ index 429c34e..df09df0 100644
        task_free_title(task);
  
        if (!(flg & RETRO_TASK_FLG_MUTE) && !(state->flags & SAVE_TASK_FLAG_AUTOLOAD))
-@@ -998,11 +1023,12 @@ static void content_load_state_cb(retro_task_t *task,
+@@ -998,11 +1039,12 @@ static void content_load_state_cb(retro_task_t *task,
        void *user_data, const char *error)
  {
     unsigned i;
@@ -501,7 +566,7 @@ index 429c34e..df09df0 100644
     struct sram_block *blocks   = NULL;
     struct string_list *savefile_list = (struct string_list*)savefile_ptr_get();
  
-@@ -1026,6 +1052,10 @@ static void content_load_state_cb(retro_task_t *task,
+@@ -1026,6 +1068,10 @@ static void content_load_state_cb(retro_task_t *task,
     if (error || _len <= 0 || !buf || load_data->bytes_read != _len)
        goto error;
  
@@ -512,7 +577,7 @@ index 429c34e..df09df0 100644
     if (     savefile_list
           && savefile_list->size
           && config_get_ptr()->bools.block_sram_overwrite
-@@ -1075,9 +1105,14 @@ static void content_load_state_cb(retro_task_t *task,
+@@ -1075,9 +1121,14 @@ static void content_load_state_cb(retro_task_t *task,
     }
  
     /* Backup the current state so we can undo this load */
@@ -528,7 +593,7 @@ index 429c34e..df09df0 100644
  
     /* Flush back. */
     for (i = 0; i < num_blocks; i++)
-@@ -1099,6 +1134,8 @@ static void content_load_state_cb(retro_task_t *task,
+@@ -1099,6 +1150,8 @@ static void content_load_state_cb(retro_task_t *task,
     for (i = 0; i < num_blocks; i++)
        free(blocks[i].data);
     free(blocks);
@@ -537,7 +602,7 @@ index 429c34e..df09df0 100644
  
     if (!ret)
        goto error;
-@@ -1250,7 +1287,7 @@ error:
+@@ -1250,7 +1303,7 @@ error:
   *
   * Returns: true if successful, false otherwise.
   **/
@@ -546,7 +611,7 @@ index 429c34e..df09df0 100644
  {
     size_t _len;
     settings_t *settings = config_get_ptr();
-@@ -1275,8 +1312,22 @@ bool content_auto_save_state(const char *path)
+@@ -1275,8 +1328,22 @@ bool content_auto_save_state(const char *path)
     if (!serial_data)
        return false;
  
@@ -571,7 +636,7 @@ index 429c34e..df09df0 100644
     free(serial_data);
     if (!written)
        return false;
-@@ -1294,6 +1345,12 @@ bool content_auto_save_state(const char *path)
+@@ -1294,6 +1361,12 @@ bool content_auto_save_state(const char *path)
     return true;
  }
  
@@ -584,7 +649,7 @@ index 429c34e..df09df0 100644
  /**
   * content_save_state:
   * @path      : path of saved state that shall be written to.
-@@ -1430,7 +1487,7 @@ void content_wait_for_load_state_task(void)
+@@ -1430,7 +1503,7 @@ void content_wait_for_load_state_task(void)
   *
   * @return true if successful, false otherwise.
   **/
@@ -593,7 +658,7 @@ index 429c34e..df09df0 100644
  {
     retro_task_t       *task        = NULL;
     save_task_state_t *state        = NULL;
-@@ -1442,6 +1499,8 @@ bool content_load_state(const char *path, bool autoload)
+@@ -1442,6 +1515,8 @@ bool content_load_state(const char *path, bool autoload)
        if (bird_resume_waiting())
           return false;
        bird_resume = BIRD_RESUME_FAILED;
@@ -602,7 +667,7 @@ index 429c34e..df09df0 100644
     }
     if (!core_info_current_supports_savestate())
     {
-@@ -1453,7 +1512,7 @@ bool content_load_state(const char *path, bool autoload)
+@@ -1453,7 +1528,7 @@ bool content_load_state(const char *path, bool autoload)
     task  = task_init();
     state = (save_task_state_t*)calloc(1, sizeof(*state));
  
@@ -611,7 +676,7 @@ index 429c34e..df09df0 100644
        goto error;
  
     strlcpy(state->path, path, sizeof(state->path));
-@@ -1488,6 +1547,7 @@ bool content_load_state(const char *path, bool autoload)
+@@ -1488,6 +1563,7 @@ bool content_load_state(const char *path, bool autoload)
     if (autoload)
     {
        resume_task = task;
@@ -619,7 +684,7 @@ index 429c34e..df09df0 100644
        bird_resume = BIRD_RESUME_READING;
     }
  
-@@ -1495,13 +1555,27 @@ bool content_load_state(const char *path, bool autoload)
+@@ -1495,13 +1571,27 @@ bool content_load_state(const char *path, bool autoload)
  
  error:
     if (state)
@@ -647,7 +712,7 @@ index 429c34e..df09df0 100644
  bool content_rename_state(const char *origin, const char *dest)
  {
     if (filestream_exists(dest))
-@@ -1569,6 +1643,7 @@ bool content_undo_save_disabled(void)
+@@ -1569,6 +1659,7 @@ bool content_undo_save_disabled(void)
  bool content_load_state_from_ram(void)
  {
     bool ret        = false;
@@ -655,7 +720,7 @@ index 429c34e..df09df0 100644
  
     if (!core_info_current_supports_savestate())
     {
-@@ -1588,7 +1663,11 @@ bool content_load_state_from_ram(void)
+@@ -1588,7 +1679,11 @@ bool content_load_state_from_ram(void)
     /* Backup the current state so we can undo this load */
     content_save_state("RAM", false);
  
@@ -668,7 +733,7 @@ index 429c34e..df09df0 100644
     if (!ret)
     {
        RARCH_ERR("[State] %s.\n",
-@@ -1715,5 +1794,5 @@ bool content_save_state_automatic(void)
+@@ -1715,5 +1810,5 @@ bool content_save_state_automatic(void)
     /* Update the last savestate time, rinse/repeat */
     last_savestate_automatic_time = current_time;
     

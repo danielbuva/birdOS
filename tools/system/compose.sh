@@ -59,10 +59,20 @@ case $1 in
     saves)
         # The built frontend and core, stopped before every file change.
         lib=/work/root/target/usr/lib
-        /work/root/host/bin/aarch64-birdos-linux-gnu-gcc -shared -fPIC -O1 -Wall -Werror /recipe/check-stop.c -o /tmp/stop.so -ldl
-        exec python3 -B /recipe/check-pairs.py /tmp/stop.so /work/cores/core-gambatte/usr/lib/libretro/gambatte_libretro.so \
-            "$lib/ld-linux-aarch64.so.1" --library-path "/work/apps/root/usr/lib:$lib:$lib/pulseaudio:/work/apps/sdk/usr/lib" \
-            --preload /tmp/stop.so /work/apps/root/usr/bin/retroarch ;;
+        build=(/work/root/host/bin/aarch64-birdos-linux-gnu-gcc -shared -fPIC -O1 -Wall -Werror)
+        run=("$lib/ld-linux-aarch64.so.1" --library-path "/work/apps/root/usr/lib:$lib:$lib/pulseaudio:/work/apps/sdk/usr/lib"
+            --preload /tmp/stop.so /work/apps/root/usr/bin/retroarch)
+        "${build[@]}" /recipe/check-stop.c -o /tmp/stop.so -ldl
+        python3 -B /recipe/check-pairs.py /tmp/stop.so /work/cores/core-gambatte/usr/lib/libretro/gambatte_libretro.so "${run[@]}"
+        # Stand-ins for cores which write files of their own.
+        build+=(-I/work/apps/retroarch/libretro-common/include /recipe/check-files.c)
+        "${build[@]}" -DNAME='"DeSmuME"' -DFILE_NAME='"Pair.dsv"' -DLATE=0 -o /tmp/early_libretro.so
+        "${build[@]}" -DNAME='"FinalBurn Neo"' -DFILE_NAME='"fbneo/Pair.fs"' -DLATE=1 -o /tmp/late_libretro.so
+        for core in early late; do
+            printf '%s = "%s"\n' display_name "$core" supported_extensions tst savestate true \
+                savestate_features deterministic >"/tmp/${core}_libretro.info"
+        done
+        exec python3 -B /recipe/check-files.py /tmp/early_libretro.so /tmp/late_libretro.so "${run[@]}" ;;
     base|armhf)
         make
         make legal-info
