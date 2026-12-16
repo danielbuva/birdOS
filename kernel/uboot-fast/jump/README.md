@@ -129,6 +129,11 @@ and module signing is off on this kernel.
   later. It uses polled register access, reads the voltage back, never selects
   an unlocked PLL, and stays at 1008 MHz on any doubt. Status, voltages and
   PLL are in `bird,boot-cpu`. Not in the package.
+* `card-quick.patch`: the first card setup skips power-up waits of 1 to 2 ms
+  each, because the supply never switches and SPL just read the card. A short
+  setup that fails is repeated with the full waits, and so is everything
+  after it. Built only, never booted. It could save about 6 ms by adding up
+  the waits.
 * `lab-fat.patch`: bench only. `env:bird_fat_lba` makes the FAT code read a
   copy of BIRD kept in one contiguous file on the data partition, and
   `env:bird_lab_conf` names the selector. Card file changes can then be tested
@@ -209,6 +214,14 @@ Harness on B, ABBA, n=4 each, 20 boots, no hang or slow read, median
 * The clock saves 24 ms before Linux and 28 ms after it, because Linux stays
   at the loader's clock until its own frequency driver starts. Only a few
   boots on one unit: run at least 60, and other units, before adopting it.
+* **The CPU rail was at 0.90 V at loader entry in all 9 boots that read it**
+  (DCDC1 register 0xa8), with the CPU at 1008 MHz. Linux had left it there,
+  and nothing before U-Boot proper is known to raise it on a restart. This
+  patch reads it, sets 1.10 V and checks that before touching the clock. The
+  boots without the patch ran at 1008 MHz without reading or raising the rail.
+  Whether 0.90 V is too low for some units is open. It is one candidate cause
+  for the two unexplained hangs of earlier versions, with no evidence for it
+  yet. SPL runs before this patch and stays exposed on a restart.
 * `rodata=noalias` lets the kernel map RAM with large blocks. It weakens the
   write protection of the kernel's read-only data through its second mapping,
   so it is a measurement, not part of any build. dani decides.

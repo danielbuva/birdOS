@@ -1,0 +1,120 @@
+Drop power-up waits on the first card setup (README.md). The card is already
+powered and was just read by SPL. A failed short setup repeats in full.
+
+diff --git a/drivers/mmc/mmc.c b/drivers/mmc/mmc.c
+index 0bfb2cee..e7460feb 100644
+--- a/drivers/mmc/mmc.c
++++ b/drivers/mmc/mmc.c
+@@ -600,12 +600,24 @@ ulong mmc_bread(struct blk_desc *block_dev, lbaint_t start, lbaint_t blkcnt,
+ 	return blkcnt;
+ }
+ 
++#if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD)
++/*
++ * The card has been powered since before SPL read this program from it, and
++ * its supply is never switched, so the power-up waits below protect nothing.
++ * Only the first init is short. Anything after a failure waits in full.
++ */
++bool bird_card_quick = true;
++#define bird_wait(us)	udelay(bird_card_quick ? 50 : (us))
++#else
++#define bird_wait(us)	udelay(us)
++#endif
++
+ static int mmc_go_idle(struct mmc *mmc)
+ {
+ 	struct mmc_cmd cmd;
+ 	int err;
+ 
+-	udelay(1000);
++	bird_wait(1000);
+ 
+ 	cmd.cmdidx = MMC_CMD_GO_IDLE_STATE;
+ 	cmd.cmdarg = 0;
+@@ -616,7 +628,7 @@ static int mmc_go_idle(struct mmc *mmc)
+ 	if (err)
+ 		return err;
+ 
+-	udelay(2000);
++	bird_wait(2000);
+ 
+ 	return 0;
+ }
+@@ -698,7 +710,7 @@ static bool mmc_sd_card_using_v18(struct mmc *mmc)
+ 
+ static int sd_send_op_cond(struct mmc *mmc, bool uhs_en)
+ {
+-	int timeout = 1000;
++	ulong begin = get_timer(0);
+ 	int err;
+ 	struct mmc_cmd cmd;
+ 
+@@ -739,10 +751,10 @@ static int sd_send_op_cond(struct mmc *mmc, bool uhs_en)
+ 		if (cmd.response[0] & OCR_BUSY)
+ 			break;
+ 
+-		if (timeout-- <= 0)
++		if (get_timer(begin) > 1000)
+ 			return -EOPNOTSUPP;
+ 
+-		udelay(1000);
++		bird_wait(1000);
+ 	}
+ 
+ 	if (mmc->version != SD_VERSION_2)
+@@ -2974,11 +2986,11 @@ static int mmc_power_cycle(struct mmc *mmc)
+ 	 * SD spec recommends at least 1ms of delay. Let's wait for 2ms
+ 	 * to be on the safer side.
+ 	 */
+-	udelay(2000);
++	bird_wait(2000);
+ 	return mmc_power_on(mmc);
+ }
+ 
+-int mmc_get_op_cond(struct mmc *mmc, bool quiet)
++static int __mmc_get_op_cond(struct mmc *mmc, bool quiet)
+ {
+ 	bool uhs_en = supports_uhs(mmc->cfg->host_caps);
+ 	int err;
+@@ -3067,6 +3079,20 @@ retry:
+ 	return err;
+ }
+ 
++int mmc_get_op_cond(struct mmc *mmc, bool quiet)
++{
++	int err = __mmc_get_op_cond(mmc, quiet);
++
++#if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD)
++	if (bird_card_quick) {
++		bird_card_quick = false;
++		if (err)
++			err = __mmc_get_op_cond(mmc, quiet);
++	}
++#endif
++	return err;
++}
++
+ int mmc_start_init(struct mmc *mmc)
+ {
+ 	bool no_card;
+diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
+index 9e9f979e..f84b6e9c 100644
+--- a/drivers/mmc/sunxi_mmc.c
++++ b/drivers/mmc/sunxi_mmc.c
+@@ -731,7 +731,16 @@ static void sunxi_mmc_reset(void *regs)
+ {
+ 	/* Reset controller */
+ 	writel(SUNXI_MMC_GCTRL_RESET, regs + SUNXI_MMC_GCTRL);
++#if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD)
++	/* The reset bits clear themselves when the controller is ready. */
++	for (int i = 0; i < 1000; i++) {
++		udelay(1);
++		if (!(readl(regs + SUNXI_MMC_GCTRL) & SUNXI_MMC_GCTRL_RESET))
++			break;
++	}
++#else
+ 	udelay(1000);
++#endif
+ 
+ 	if (IS_ENABLED(CONFIG_SUN50I_GEN_H6) || IS_ENABLED(CONFIG_SUNXI_GEN_NCAT2)) {
+ 		/* Reset card */

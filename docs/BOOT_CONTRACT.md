@@ -173,6 +173,10 @@ the fault light, other units, and RAM, rail and panel qualification.
   version before this limit recovered from a stall in only 1 of 2 tries.
 * Two of 13 boots of earlier versions hung before the kernel read. The
   cause is open.
+* The CPU rail was at 0.90 V at 1008 MHz on loader entry in all 9 harness
+  boots that read it, left there by Linux. By their build settings no loader in use sets this rail. A loader
+  should set the voltage before it relies on any clock. The CPU clock patch
+  does, but only from U-Boot proper on; SPL is earlier.
 * Slow card reads are **unexplained and not a candidate fault**. 8 of the
   first 179 recorded boots on B were slow, two of them through the installed
   loader, and none of the next 108. Reads took about 245 ms longer each with
