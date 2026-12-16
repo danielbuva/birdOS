@@ -18,7 +18,7 @@ import payload
 FULL = "v6.23-fullsource"
 SPLIT = "v6.23-source"
 NATIVE = "v6.23-native"
-KERNEL = "e3d5c1acd2664e0eb32d2e4ce66c7a8c17ca03ce8c6e14c07fe7d637a5bcd174"
+KERNEL = "c7de2e407ddd764d1d3dd53aef87ca931b15eba9f1cecf25e0b6c853a41152d2"
 SEED = "6d3953bc2eecb859a550129cd797e7b8ba9144f949375742631ffe8d1a093d6e"
 
 
