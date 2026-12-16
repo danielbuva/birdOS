@@ -75,9 +75,10 @@ checks here. Even a successful load says nothing about game accuracy, save
 formats, accessories or graphics contexts. Preserve the existing packs
 and per-core license restrictions until each replacement is reviewed.
 
-After the frontend and Gambatte are built, run `tools/system/build.sh saves`.
+After the frontend, Gambatte and PUAE are built, run `tools/system/build.sh saves`.
 It stops them before every save write and checks what they resume, then
-does the same with two small cores that write files of their own. See
+does the same with two small cores that write files of their own. It also
+feeds Gambatte and PUAE damaged states. See
 [mixed saves](../../docs/BOOT_TO_GAME_HANDOFF.md#mixed-save-generations).
 
 ### Core option ownership

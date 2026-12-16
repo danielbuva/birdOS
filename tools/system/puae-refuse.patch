@@ -1,0 +1,67 @@
+diff --git a/libretro/libretro-core.c b/libretro/libretro-core.c
+index 3b8464b..cc0138b 100644
+--- a/libretro/libretro-core.c
++++ b/libretro/libretro-core.c
+@@ -8868,6 +8868,7 @@ bool retro_unserialize(const void *data_, size_t size)
+ 
+             zfile_fseek(retro_deserialize_file, 0, SEEK_SET);
+             savestate_state = STATE_DORESTORE;
++            savestate_refused = false;
+ 
+             /* For correct operation of the frontend,
+              * the save state restore must be completed
+@@ -8895,12 +8896,17 @@ bool retro_unserialize(const void *data_, size_t size)
+             }
+             libretro_runloop_active = true;
+ 
+-            /* If the above while loop times out, then
+-             * everything is completely broken. We cannot
+-             * handle this here, so just assume the restore
+-             * completed successfully... */
++            /* Refused, or still pending after the timeout. Drop the
++             * request so that it can't complete during later play. */
++            success               = !savestate_state && !savestate_refused;
++            if (savestate_state)
++            {
++               savestate_state = 0;
++               if (retro_deserialize_file)
++                  zfile_fclose(retro_deserialize_file);
++               retro_deserialize_file = NULL;
++            }
+             request_reset_drawing = true;
+-            success               = true;
+          }
+          else
+          {
+diff --git a/sources/src/include/savestate.h b/sources/src/include/savestate.h
+index 7a6f337..da07f3f 100644
+--- a/sources/src/include/savestate.h
++++ b/sources/src/include/savestate.h
+@@ -236,6 +236,7 @@ extern bool savestate_check (void);
+ #define STATE_DOREWIND 32
+ 
+ extern int savestate_state;
++extern bool savestate_refused;
+ extern TCHAR savestate_fname[MAX_DPATH];
+ extern struct zfile *savestate_file;
+ 
+diff --git a/sources/src/savestate.c b/sources/src/savestate.c
+index ac65096..9475d98 100644
+--- a/sources/src/savestate.c
++++ b/sources/src/savestate.c
+@@ -72,6 +72,7 @@ extern struct zfile *retro_deserialize_file;
+ #endif
+ 
+ int savestate_state = 0;
++bool savestate_refused;
+ static int savestate_first_capture;
+ 
+ static bool new_blitter = false;
+@@ -776,6 +777,7 @@ void restore_state (const TCHAR *filename)
+ 	return;
+ 
+ error:
++	savestate_refused = true;
+ 	savestate_state = 0;
+ 	savestate_file = 0;
+ 	if (chunk)

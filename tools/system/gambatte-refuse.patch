@@ -1,0 +1,108 @@
+diff --git a/libgambatte/include/gambatte.h b/libgambatte/include/gambatte.h
+index 5f67921..07f4ef9 100644
+--- a/libgambatte/include/gambatte.h
++++ b/libgambatte/include/gambatte.h
+@@ -112,7 +112,8 @@ public:
+ 	bool isLoaded() const;
+ 	
+    void saveState(void *data);
+-   void loadState(const void *data);
++   /** Returns false and changes nothing unless the whole state fits. */
++   bool loadState(const void *data, size_t size);
+    size_t stateSize() const;
+ 
+    void setColorCorrection(bool enable);
+diff --git a/libgambatte/libretro/libretro.cpp b/libgambatte/libretro/libretro.cpp
+index 1c4471c..41dcbce 100644
+--- a/libgambatte/libretro/libretro.cpp
++++ b/libgambatte/libretro/libretro.cpp
+@@ -1774,8 +1774,7 @@ bool retro_unserialize(const void *data, size_t size)
+    if (size != serialize_size)
+       return false;
+ 
+-   gb.loadState(data);
+-   return true;
++   return gb.loadState(data, size);
+ }
+ 
+ void retro_cheat_reset()
+diff --git a/libgambatte/src/gambatte.cpp b/libgambatte/src/gambatte.cpp
+index bef0bf2..e539465 100644
+--- a/libgambatte/src/gambatte.cpp
++++ b/libgambatte/src/gambatte.cpp
+@@ -126,14 +126,15 @@ void GB::setDmgPaletteColor(unsigned palNum, unsigned colorNum, unsigned rgb32)
+ 	p_->cpu.setDmgPaletteColor(palNum, colorNum, rgb32);
+ }
+ 
+-void GB::loadState(const void *data) {
++bool GB::loadState(const void *data, size_t size) {
+    SaveState state;
+    p_->cpu.setStatePtrs(state);
+    
+-   if (StateSaver::loadState(state, data)) {
+-      p_->cpu.loadState(state);
+-      p_->cpu.mem_.bootloader.choosebank(state.mem.ioamhram.get()[0x150] != 0xFF);
+-   }
++   if (!StateSaver::complete(data, size) || !StateSaver::loadState(state, data))
++      return false;
++   p_->cpu.loadState(state);
++   p_->cpu.mem_.bootloader.choosebank(state.mem.ioamhram.get()[0x150] != 0xFF);
++   return true;
+ }
+ 
+ void GB::saveState(void *data) {
+diff --git a/libgambatte/src/statesaver.cpp b/libgambatte/src/statesaver.cpp
+index d4aad63..a2d8462 100644
+--- a/libgambatte/src/statesaver.cpp
++++ b/libgambatte/src/statesaver.cpp
+@@ -483,6 +483,38 @@ void StateSaver::saveState(const SaveState &state, void *data) {
+ 	}
+ }
+ 
++/* Reading writes straight into the machine's memory and has no bounds.
++ * Walk the fields first and require each one this build knows. */
++bool StateSaver::complete(const void *data, size_t size) {
++   const uint8_t *p = static_cast<const uint8_t*>(data), *const end = p + size;
++
++   if (size < 5 || p[0] != 0)
++      return false;
++   p += 2;
++
++   size_t length = p[0] << 16 | p[1] << 8 | p[2];
++   p += 3;
++   if (length > size_t(end - p))
++      return false;
++   p += length;
++
++   SaverList::const_iterator next = list.begin();
++   while (p != end) {
++      const uint8_t *const label = p;
++      p = static_cast<const uint8_t*>(std::memchr(p, 0, end - p));
++      if (!p || end - ++p < 3)
++         return false;
++      length = p[0] << 16 | p[1] << 8 | p[2];
++      p += 3;
++      if (length > size_t(end - p))
++         return false;
++      p += length;
++      if (next != list.end() && !std::strcmp(reinterpret_cast<const char*>(label), next->label))
++         ++next;
++   }
++   return next == list.end();
++}
++
+ bool StateSaver::loadState(SaveState &state, const void *data) {
+    imemstream file(data);
+ 
+diff --git a/libgambatte/src/statesaver.h b/libgambatte/src/statesaver.h
+index 0526449..15bfc0b 100644
+--- a/libgambatte/src/statesaver.h
++++ b/libgambatte/src/statesaver.h
+@@ -38,6 +38,7 @@ public:
+ 	
+    static void saveState(const SaveState &state, void *data);
+    static bool loadState(SaveState &state, const void *data);
++   static bool complete(const void *data, size_t size);
+    static size_t stateSize(const SaveState &state);
+ };
+ 

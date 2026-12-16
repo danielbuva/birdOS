@@ -631,6 +631,16 @@ state. The others were only read, not run. Not covered: choosing an older
 slot by hand in these cores still replaces their files, Naomi `.nvmem`, and
 torn writes by the cores themselves.
 
+**Refused states.** Gambatte and PUAE reported success after refusing a
+state, so the frontend announced a resume and then replaced the automatic
+state. Gambatte now walks every field and its length before it changes the
+machine, and fails unless all are there. PUAE fails when its reader
+refuses the header or the restore is still pending after 50 frames, and
+cancels the pending request. `build.sh saves` checks both real cores with
+damaged automatic states. The older builds fail it. The PUAE timeout itself
+was not forced, and PUAE still accepts a file that goes bad after a valid
+start, which the checksum on new automatic states catches first.
+
 Genesis Plus GX (Sega CD), YabaSanshiro and the second PCSX ReARMed card
 keep their files out of states. NeoCD duplicates its `.srm`, which the pair
 covers. PUAE, VICE, Caprice32 and DOSBox Pure write disk images or archives

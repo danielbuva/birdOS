@@ -72,7 +72,8 @@ case $1 in
             printf '%s = "%s"\n' display_name "$core" supported_extensions tst savestate true \
                 savestate_features deterministic >"/tmp/${core}_libretro.info"
         done
-        exec python3 -B /recipe/check-files.py /tmp/early_libretro.so /tmp/late_libretro.so "${run[@]}" ;;
+        python3 -B /recipe/check-files.py /tmp/early_libretro.so /tmp/late_libretro.so "${run[@]}"
+        exec python3 -B /recipe/check-refuse.py /work/cores "${run[@]}" ;;
     base|armhf)
         make
         make legal-info

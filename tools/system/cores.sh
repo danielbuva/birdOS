@@ -146,6 +146,9 @@ one() (
         beetle_ngp) patch -p1 --fuzz=0 </recipe/ngp-flash.patch; patch -p1 --fuzz=0 </recipe/ngp-lineage.patch ;;
         mgba) patch -p1 --fuzz=0 </recipe/mgba-bank.patch; patch -p1 --fuzz=0 </recipe/mgba-settle.patch ;;
         pokemini|handy) patch -p1 --fuzz=0 </recipe/$core-battery.patch ;;
+        # Say so when a state was refused.
+        gambatte) patch -p1 --fuzz=0 </recipe/gambatte-refuse.patch ;;
+        puae2021) patch -p1 --fuzz=0 </recipe/puae-refuse.patch ;;
     esac
     output=${core}_libretro
     metadata=$output
