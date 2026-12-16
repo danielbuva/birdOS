@@ -20,6 +20,9 @@ MKFS_TIME=1782889443
 # Keep the original recipe for the reference images. The small-block
 # candidate targets cold reads of libraries and daemon configuration.
 BLOCK_BYTES=${SYSTEM_BLOCK_BYTES:-1048576}
+# Compile the vendor hwdb into the image, so boots without user rules have
+# nothing to build. Off by default to keep the reference images reproducible.
+PREBUILT_HWDB=${SYSTEM_PREBUILT_HWDB:-0}
 OUTPUT=
 
 fail() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -27,7 +30,7 @@ sha256() { shasum -a 256 "$1" | awk '{print $1}'; }
 file_bytes() { stat -c '%s' "$1" 2>/dev/null || stat -f '%z' "$1"; }
 
 usage() {
-	printf '%s\n' 'Usage: [SYSTEM_BLOCK_BYTES=1048576|131072] build-source-kernel-system.sh --build OUTPUT'
+	printf '%s\n' 'Usage: [SYSTEM_BLOCK_BYTES=1048576|131072] [SYSTEM_PREBUILT_HWDB=0|1] build-source-kernel-system.sh --build OUTPUT'
 }
 
 [ "$#" -gt 0 ] || { usage >&2; exit 2; }
@@ -48,6 +51,10 @@ done
 case "$BLOCK_BYTES" in
 	1048576|131072) ;;
 	*) fail 'unsupported SYSTEM block size' ;;
+esac
+case "$PREBUILT_HWDB" in
+	0|1) ;;
+	*) fail 'SYSTEM_PREBUILT_HWDB must be 0 or 1' ;;
 esac
 case "$OUTPUT" in /*) ;; *) fail 'OUTPUT must be absolute' ;; esac
 [ ! -e "$OUTPUT" ] && [ ! -L "$OUTPUT" ] || fail 'OUTPUT already exists'
@@ -95,6 +102,7 @@ run_build() {
 		-v "$VERIFY:/usr/local/libexec/verify-source-kernel-system-delta.py:ro" \
 		-v "$RUN:/output" -e BIRD_SYSTEM_MKFS_TIME="$MKFS_TIME" \
 		-e BIRD_SYSTEM_BLOCK_BYTES="$BLOCK_BYTES" \
+		-e BIRD_SYSTEM_PREBUILT_HWDB="$PREBUILT_HWDB" \
 		"$IMAGE" '
 rm -rf /work && mkdir -p /work/source /work/repacked /work/source-modules
 unsquashfs -no-progress -d /work/source /input/SYSTEM >/output/unsquashfs-input.log
@@ -134,10 +142,22 @@ mkdir -p /work/source-modules/lib/modules
 cp -a "$module_tree" /work/source-modules/lib/modules/7.0.11
 touch -d @1784617200 /work/source-modules/lib /work/source-modules/lib/modules
 /usr/local/libexec/inventory-rootfs.py /work/source-modules >/output/source-modules-inventory.tsv
+if [ "$BIRD_SYSTEM_PREBUILT_HWDB" = 1 ]; then
+  udev=/work/source/usr/lib/udev
+  test ! -e "$udev/hwdb.bin" && test ! -L "$udev/hwdb.bin"
+  touch -r "$udev" /work/udev.timestamp
+  # The image compiler, the image rules, and no writable source.
+  chroot /work/source /usr/bin/systemd-hwdb update --usr --strict
+  chown 0:0 "$udev/hwdb.bin"
+  chmod 0444 "$udev/hwdb.bin"
+  touch -d "@$BIRD_SYSTEM_MKFS_TIME" "$udev/hwdb.bin"
+  touch -r /work/udev.timestamp "$udev"
+fi
 /usr/local/libexec/inventory-rootfs.py /work/source >/output/policy-inventory.tsv
 python3 /usr/local/libexec/verify-source-kernel-system-delta.py \
   /output/input-inventory.tsv /output/policy-inventory.tsv \
-  /output/source-modules-inventory.tsv >/output/policy-verification.tsv
+  /output/source-modules-inventory.tsv "$BIRD_SYSTEM_PREBUILT_HWDB" \
+  >/output/policy-verification.tsv
 mksquashfs /work/source /output/SYSTEM -noappend -no-progress -processors 1 \
   -no-xattrs -comp zstd -Xcompression-level 19 -b "$BIRD_SYSTEM_BLOCK_BYTES" \
   -mkfs-time "$BIRD_SYSTEM_MKFS_TIME" >/output/mksquashfs.log
@@ -174,6 +194,7 @@ printf '%s\n' "$TOOLCHAIN" >"$STAGE/final/toolchain.tsv"
 	printf 'source-joypad-sha256\t%s\n' "$JOYPAD_SHA"
 	printf 'toolchain-recipe-sha256\t%s\n' "$RECIPE_SHA"
 	printf 'system-block-bytes\t%s\n' "$BLOCK_BYTES"
+	[ "$PREBUILT_HWDB" = 0 ] || printf 'prebuilt-hwdb\t1\n'
 	printf 'container-image-id\t%s\n' "$(docker image inspect --format '{{.Id}}' "$IMAGE")"
 	printf 'output-system-sha256\t%s\n' "$(sha256 "$STAGE/final/SYSTEM")"
 	printf 'output-system-bytes\t%s\n' "$(file_bytes "$STAGE/final/SYSTEM")"

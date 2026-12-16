@@ -75,6 +75,32 @@ modeled. Cancellation has host coverage, no new timed device result.
   reads. Staged hits reached storage 649, entropy 3089, D-Bus 3206,
   apps 3710 [3620–3730], volume 4240. Modeled immediate gate from
   usable 5053 → 3508. Most of the change is enabling verified hits.
+- Prebuilt hwdb, 2026-12-15, n=5 per arm, warm reboots. The closed-lid
+  script was overridden, all four CPUs stayed online. Medians from Linux:
+
+  | Arm | hwdb | entropy | D-Bus | apps |
+  |---|---:|---:|---:|---:|
+  | Installed, before | 2395 | 4985 | 5119 | 5480 [5420–5530] |
+  | Prebuilt hwdb | 54 | 3145 | 3268 | 3680 [3630–3700] |
+  | RNG read at 1.55 s | 2482 | 4145 | 4669 | 5220 [5160–5400] |
+  | Both | 67 | 2895 | 3066 | 3580 [3500–3640] |
+  | Installed, after | 2429 | 5015 | 5140 | 5570 [5480–5860] |
+
+  Menu stayed at 204–206 and storage at 648–657. The database was staged
+  on STORAGE, not built into an installed SYSTEM. A repacked SYSTEM with
+  it is built twice identically, adds only that file and 1.2 MB, and has
+  not booted. The verified cache hits
+  above already reach 3700–3710, so against current source the gain is
+  the first boot and each boot after an update, and no cache to verify.
+  Entropy is now the limit. A read behind the menu is untested.
+- On the installed release an earlier entropy completion also releases the
+  closed-lid script. In one traced boot it took CPU1–3 offline at 3.5 s,
+  autostart-era work brought them back at 7.9 s and apps took 8250. Five
+  untraced boots with the same arm took 8390 [7900–8490]. This is a likely
+  cause of the late 8240 boots above. Source waits for the application
+  contract before parking (11f21c5). On C, override the lid helper
+  for boot trials, since each closed-lid boot otherwise parks CPUs and can
+  leave the stock 900 s power-off timer unprotected.
 - Queued staged hwdb with original settings n=5 reached buffers in
   4978 [4902–5217] from selection, 9218 [9134–9370] from counter.
   Combined first computation 4966/9221 n=1. Four combined hits split

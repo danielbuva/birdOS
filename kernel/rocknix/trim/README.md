@@ -188,6 +188,10 @@ The two kernels have identical module and joypad hashes. The trial
 SYSTEM is 414871552 bytes, SHA-256
 `5a9a8c8f47bbfe3ac768a61352311c8577aedc1736ee12bcae9a73236f79ef90`.
 
+Add `SYSTEM_PREBUILT_HWDB=1` to compile the vendor hwdb into the image
+with the image's own compiler. The verifier then requires exactly that
+one added file. It needs a new SYSTEM pin, so it is off by default.
+
 With `TRIM_TIER` set, the config-drift gate compares the result with
 [`expected/tier<N>-<gzip|none>.config`](expected/) instead of the shipping
 config, so every trimmed symbol stays pinned. Those files were produced in

@@ -4,6 +4,7 @@
 set -uo pipefail
 export LC_ALL=C
 RUN=/run
+PREBUILT=/usr/lib/udev/hwdb.bin
 RULES=/etc/udev/hwdb.d
 OVERRIDES=/storage/.config/hwdb.d
 LOCAL=/usr/local/lib/udev/hwdb.d
@@ -49,6 +50,21 @@ fingerprint() {
 	printf '%s\n' "${key%% *}"
 }
 
+# A SYSTEM that carries its own database was compiled from exactly its vendor
+# rules. libudev looks there when /run/hwdb.bin is absent, so with nothing to
+# merge there is nothing to do. Any other source still compiles below.
+prebuilt() {
+	[ -f "$PREBUILT" ] && [ -s "$PREBUILT" ] && [ ! -e "$DB" ] && [ ! -L "$DB" ] &&
+		[ ! -e "$LOCAL" ] && [ ! -e "$RUN/udev/hwdb.d" ] || return 1
+	if [ ! -d "$RULES" ]; then
+		[ -L "$RULES" ] && [ "$(readlink "$RULES")" = "$OVERRIDES" ] && [ ! -e "$RULES" ]
+		return
+	fi
+	shopt -s nullglob dotglob
+	local -a sources=("$RULES"/*)
+	[ "${#sources[@]}" -eq 0 ]
+}
+
 restore() {
 	local input digest size actual worker=$RUN/bird/hwdb-sha256
 	[ -f "$RECORD" ] && [ -f "$CACHE" ] || return 1
@@ -75,6 +91,7 @@ restore() {
 
 update() {
 	local key
+	prebuilt && return 0
 	[ ! -e "$DB" ] && [ ! -L "$DB" ] && key=$(fingerprint "$1") ||
 		exec systemd-hwdb update
 	if restore "$key"; then

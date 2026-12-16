@@ -32,7 +32,7 @@ class HardwareDatabase(unittest.TestCase):
         (self.run / "bird/application-contract-ready").write_text("ready")
         self.script = self.root / "bird-hwdb.sh"
         source = (STOCK / self.script.name).read_text()
-        for path in ("/run", "/etc/udev", "/usr/local", "/storage"):
+        for path in ("/run", "/etc/udev", "/usr/local", "/usr/lib/udev", "/storage"):
             source = source.replace("=" + path, '="$PWD"' + path)
         self.script.write_text(source)
         self.env = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}")
@@ -83,6 +83,43 @@ printf 'compiled' >run/hwdb.bin
             self.invoke()
             self.assertTrue(self.pending.exists())
             self.invoke("store")
+
+    def test_prebuilt_database_needs_no_work_without_overrides(self):
+        vendor = self.root / "usr/lib/udev/hwdb.bin"
+        vendor.parent.mkdir(parents=True)
+        vendor.write_bytes(b"vendor")
+        calls = self.root / "calls"
+        self.rule.unlink()
+        self.invoke()
+        self.assertFalse(calls.exists() or self.db.exists() or self.pending.exists())
+        # Clean STORAGE leaves the stock link dangling. Do not create its target.
+        self.rules.rmdir()
+        target = self.root / "storage/.config/hwdb.d"
+        target.parent.mkdir()
+        self.rules.symlink_to(target.resolve())
+        self.invoke()
+        self.assertFalse(calls.exists() or self.db.exists() or target.exists())
+        # Every possible extra source, or an empty database, compiles as before.
+        target.mkdir()
+        extras = (target / "90-user.hwdb", target / ".hidden.hwdb",
+                  self.run / "udev/hwdb.d", self.root / "usr/local/lib/udev/hwdb.d")
+        for count, extra in enumerate(extras, 1):
+            with self.subTest(extra=extra):
+                extra.parent.mkdir(parents=True, exist_ok=True)
+                extra.write_text("user")
+                self.invoke()
+                self.assertEqual(calls.read_text(), "update\n" * count)
+                self.assertEqual(self.db.read_bytes(), b"compiled")
+                extra.unlink()
+                for left in (self.db, self.pending):
+                    left.unlink(missing_ok=True)
+        (target / "gone.hwdb").symlink_to("/nowhere")
+        self.invoke()
+        (target / "gone.hwdb").unlink()
+        self.db.unlink()
+        vendor.write_bytes(b"")
+        self.invoke()
+        self.assertEqual(calls.read_text(), "update\n" * 6)
 
     def test_identical_system_across_releases(self):
         self.populate()

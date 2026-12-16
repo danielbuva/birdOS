@@ -321,6 +321,9 @@ host; it does not add a U-Boot A/B state machine.
    configuration alone.
 
    The stock hwdb service ordering stays in place.
+   A SYSTEM repacked with `SYSTEM_PREBUILT_HWDB=1` carries the compiled
+   vendor database, and the helper then has no work unless another rule
+   source exists. No accepted SYSTEM has it yet.
    `mount-storage.sh` stages a boot-local drop-in for `bird-hwdb.sh` unless
    a user unit or drop-in directory exists. A cache hit requires the same
    unique verified ROCKNIX-SYSTEM byte count and digest from the release

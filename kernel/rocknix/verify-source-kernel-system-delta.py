@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Prove that a SYSTEM candidate changes only the pinned kernel module tree."""
+"""Prove that a SYSTEM candidate changes only the pinned kernel module tree.
+
+With PREBUILT_HWDB=1 it must also add exactly one compiled vendor hwdb.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +12,7 @@ from pathlib import Path
 
 
 PREFIX = "usr/lib/kernel-overlays/base/"
+HWDB = "usr/lib/udev/hwdb.bin"
 
 
 def fail(message: str) -> None:
@@ -32,11 +36,19 @@ def read_inventory(path: Path) -> dict[str, tuple[str, ...]]:
 
 
 def main() -> int:
-    if len(sys.argv) != 4:
-        fail("usage: verify-source-kernel-system-delta.py INPUT POLICY MODULES")
+    if len(sys.argv) not in (4, 5) or sys.argv[4:] not in ([], ["0"], ["1"]):
+        fail("usage: verify-source-kernel-system-delta.py INPUT POLICY MODULES [PREBUILT_HWDB]")
     before = read_inventory(Path(sys.argv[1]))
     after = read_inventory(Path(sys.argv[2]))
     modules = read_inventory(Path(sys.argv[3]))
+
+    if sys.argv[4:] == ["1"]:
+        added = after.pop(HWDB, None)
+        if HWDB in before or added is None:
+            fail("prebuilt hwdb was not added exactly once")
+        kind, mode, uid, gid, _, size = added[:6]
+        if (kind, mode, uid, gid) != ("file", "0444", "0", "0") or int(size) < 1 << 20:
+            fail("prebuilt hwdb has an unexpected type, owner, mode or size")
 
     expected_modules = {
         PREFIX + path: record for path, record in modules.items()

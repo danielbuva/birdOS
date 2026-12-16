@@ -46,6 +46,23 @@ fi
 grep -Fq 'installed source module inventory mismatch' "$TMP/missing.out" || \
 	fail 'module inventory diagnostic missing'
 
+HWDB='usr/lib/udev/hwdb.bin\tfile\t0444\t0\t0\t1\t9000000\tdb\t-\t-'
+{ cat "$TMP/after.tsv"; printf '%b\n' "$HWDB"; } >"$TMP/hwdb.tsv"
+python3 "$VERIFY" "$TMP/before.tsv" "$TMP/hwdb.tsv" "$TMP/modules.tsv" 1 >/dev/null ||
+	fail 'declared prebuilt hwdb was rejected'
+sed 's/\t0444\t/\t0644\t/' "$TMP/hwdb.tsv" >"$TMP/hwdb-mode.tsv"
+sed 's/\t9000000\t/\t12\t/' "$TMP/hwdb.tsv" >"$TMP/hwdb-short.tsv"
+for attempt in 'hwdb 0' 'after 1' 'hwdb-mode 1' 'hwdb-short 1' 'hwdb 2'; do
+	if python3 "$VERIFY" "$TMP/before.tsv" "$TMP/${attempt% *}.tsv" \
+		"$TMP/modules.tsv" "${attempt#* }" >/dev/null 2>&1; then
+		fail "unexpected prebuilt hwdb state was accepted: $attempt"
+	fi
+done
+if SYSTEM_PREBUILT_HWDB=yes sh "$BUILDER" --build "$TMP/image" >"$TMP/block" 2>&1 ||
+	! grep -Fq 'SYSTEM_PREBUILT_HWDB must be 0 or 1' "$TMP/block"; then
+	fail 'source SYSTEM accepted an unknown hwdb choice'
+fi
+
 sh -n "$BUILDER" || fail 'source SYSTEM builder shell syntax failed'
 for size in 0 65536 131073 '131072 -no-fragments'; do
 	if SYSTEM_BLOCK_BYTES="$size" sh "$BUILDER" --build "$TMP/image" >"$TMP/block" 2>&1 ||
