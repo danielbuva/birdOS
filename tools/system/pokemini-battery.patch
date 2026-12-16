@@ -1,0 +1,88 @@
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index 1f8b3c2..094312d 100644
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -896,6 +896,8 @@ void *retro_get_memory_data(unsigned type)
+ {
+ 	if (type == RETRO_MEMORY_SYSTEM_RAM)
+ 		return PM_RAM;
++	if (type == RETRO_MEMORY_SAVE_RAM)
++		return EEPROM;
+    return NULL;
+ }
+ 
+@@ -905,6 +907,8 @@ size_t retro_get_memory_size(unsigned type)
+ {
+ 	if (type == RETRO_MEMORY_SYSTEM_RAM)
+ 		return 0x2000;
++	if (type == RETRO_MEMORY_SAVE_RAM)
++		return 0x2000;
+    return 0;
+ }
+ 
+@@ -1043,9 +1047,16 @@ void retro_reset (void)
+ 
+ ///////////////////////////////////////////////////////////
+ 
++// Set the cartridge clock once the frontend has loaded the saved EEPROM.
++static bool sync_clock;
++
+ void retro_run (void)
+ {
+ 	size_t audio_samples_per_frame;
++
++	if (sync_clock)
++		PokeMini_SyncHostTime();
++	sync_clock = false;
+ 	
+ 	// Check for core options updates
+ 	bool options_updated = false;
+@@ -1279,17 +1290,12 @@ bool retro_load_game(const struct retro_game_info *game)
+ 	if (!(passed = PokeMini_LoadMINFileXPLATFORM(game->size, (uint8_t*)game->data))) // returns 1 on completion,0 on error
+ 		abort();
+ 	
+-	// Load EEPROM
++	// The frontend loads and saves the EEPROM as battery RAM.
+ 	MinxIO_FormatEEPROM();
+-	if (FileExist(CommandLine.eeprom_file))
+-	{
+-		PokeMini_LoadEEPROMFile(CommandLine.eeprom_file);
+-		if (log_cb)
+-			log_cb(RETRO_LOG_INFO, "Read EEPROM file: %s\n", CommandLine.eeprom_file);
+-	}
+ 	
+ 	// Soft reset
+ 	PokeMini_Reset(0);
++	sync_clock = true;
+ 	
+ 	return true;
+ }
+@@ -1303,7 +1309,8 @@ bool retro_load_game_special(unsigned game_type, const struct retro_game_info *i
+ 
+ ///////////////////////////////////////////////////////////
+ 
+-static void SimulatePowerOff(void)
++// Called by birdArch just before it takes the last copy of the EEPROM.
++void retro_bird_power_off(void)
+ {
+ 	// In order for some games to correctly update
+ 	// their EEPROM data, the virtual PokemonMini
+@@ -1338,18 +1345,6 @@ static void SimulatePowerOff(void)
+ 
+ void retro_unload_game(void)
+ {
+-	// Power off console
+-	SimulatePowerOff();
+-	
+-	// Save EEPROM
+-	if (PokeMini_EEPROMWritten && StringIsSet(CommandLine.eeprom_file))
+-	{
+-		PokeMini_EEPROMWritten = 0;
+-		PokeMini_SaveEEPROMFile(CommandLine.eeprom_file);
+-		if (log_cb)
+-			log_cb(RETRO_LOG_INFO, "Wrote EEPROM file: %s\n", CommandLine.eeprom_file);
+-	}
+-	
+ 	// Terminate emulator
+ 	PokeMini_VideoPalette_Free();
+ 	PokeMini_Destroy();

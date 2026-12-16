@@ -1,0 +1,116 @@
+/* Preload for check-pairs.py. Stop the real frontend just before the Nth
+ * file change under one directory, as a power cut would. */
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/types.h>
+#include <unistd.h>
+
+static int seen;
+
+static void step(const char *name, const char *path)
+{
+   const char *root = getenv("CHECK_ROOT"), *log = getenv("CHECK_LOG");
+   const char *stop = getenv("CHECK_STOP");
+   char line[4200];
+   int n, fd;
+   static int (*real_open)(const char*, int, ...);
+   if (!root || !path || strncmp(path, root, strlen(root)))
+      return;
+   n = __atomic_add_fetch(&seen, 1, __ATOMIC_SEQ_CST);
+   if (!real_open)
+      real_open = (int(*)(const char*, int, ...))dlsym(RTLD_NEXT, "open");
+   if (log && (fd = real_open(log, O_WRONLY | O_CREAT | O_APPEND, 0600)) >= 0)
+   {
+      ssize_t ignored = syscall(64, fd, line, snprintf(line, sizeof(line), "%d %s %s\n", n, name, path));
+      (void)ignored;
+      close(fd);
+   }
+   if (stop && n == atoi(stop))
+      kill(getpid(), SIGKILL);
+}
+
+static void step_fd(const char *name, int fd)
+{
+   char proc[48], path[4096];
+   ssize_t n;
+   snprintf(proc, sizeof(proc), "/proc/self/fd/%d", fd);
+   if ((n = readlink(proc, path, sizeof(path) - 1)) <= 0)
+      return;
+   path[n] = '\0';
+   step(name, path);
+}
+
+#define NEXT(type, name) static type real; if (!real) real = (type)dlsym(RTLD_NEXT, name)
+
+ssize_t write(int fd, const void *data, size_t size)
+{
+   typedef ssize_t (*call)(int, const void*, size_t);
+   NEXT(call, "write");
+   step_fd("write", fd);
+   return real(fd, data, size);
+}
+
+/* Commands by frame, "20 LOAD_STATE_SLOT 1;40 RESET". */
+ssize_t read(int fd, void *data, size_t size)
+{
+   typedef ssize_t (*call)(int, void*, size_t);
+   static const char *next;
+   static int frame;
+   int length, due;
+   NEXT(call, "read");
+   if (fd || !getenv("CHECK_COMMANDS"))
+      return real(fd, data, size);
+   if (!next)
+      next = getenv("CHECK_COMMANDS");
+   frame++;
+   if (sscanf(next, "%d %n", &due, &length) < 1 || frame < due)
+      return 0;
+   next += length;
+   length = strcspn(next, ";");
+   if ((size_t)length + 1 > size)
+      return 0;
+   memcpy(data, next, length);
+   ((char*)data)[length] = '\n';
+   next += length + (next[length] == ';');
+   return length + 1;
+}
+
+int fsync(int fd)
+{
+   typedef int (*call)(int);
+   NEXT(call, "fsync");
+   step_fd("fsync", fd);
+   return real(fd);
+}
+
+int rename(const char *from, const char *to)
+{
+   typedef int (*call)(const char*, const char*);
+   NEXT(call, "rename");
+   step("rename", to);
+   return real(from, to);
+}
+
+int unlink(const char *path)
+{
+   typedef int (*call)(const char*);
+   NEXT(call, "unlink");
+   step("unlink", path);
+   return real(path);
+}
+
+int mkstemp(char *path)
+{
+   typedef int (*call)(char*);
+   NEXT(call, "mkstemp");
+   step("create", path);
+   return real(path);
+}
+int mkstemp64(char *path) { return mkstemp(path); }

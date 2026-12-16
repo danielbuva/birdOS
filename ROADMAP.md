@@ -163,8 +163,8 @@ except where the last column says otherwise.
 
 | # | Work | Why now | Next step | Needs |
 | --- | --- | --- | --- | --- |
-| 1 | **Save integrity** | [Mixed generations](docs/BOOT_TO_GAME_HANDOFF.md#mixed-save-generations) can still silently restore older progress. The [NGP and GBA flash losses](docs/DATA_V1.md#managed-core-ownership), nested managed saves and stale rewind records are fixed in source, not installed. | Finish a resume policy that survives interruption at every write, keeps every file and recovers the last complete pair. Test the fixed cores with real flash saves on C. | dani for the user-facing recovery policy |
-| 2 | **Integrated build** | One current build exists and passes its guests. A one-frame game start is 51 ms slower than installed because of [eager symbol binding](docs/SOURCE_SYSTEM_HANDOFF.md#measured-on-c). | Apply partial RELRO if approved, then do one clean replay from empty volumes, repeat C's comparison and add a multilib update rehearsal. Test moving existing NGP and mGBA managed saves. | dani for partial RELRO and any installed trial |
+| 1 | **Save integrity** | [Mixed generations](docs/BOOT_TO_GAME_HANDOFF.md#mixed-save-generations), the [NGP and GBA flash losses](docs/DATA_V1.md#managed-core-ownership), nested managed saves and stale rewind records are fixed in source, not installed. The resume policy survived a kill before every file change in a container. PokeMini and Handy now use the same writer. | Time coherent launches and exits on C and test real flash saves and power cuts on exFAT. Survey other cores with private save files. | Autonomous on C |
+| 2 | **Integrated build** | One current build exists and passes its guests. A one-frame game start is 51 ms slower than installed because of [eager symbol binding](docs/SOURCE_SYSTEM_HANDOFF.md#measured-on-c). | Apply partial RELRO if approved, then do one clean replay from empty volumes, repeat C's comparison and add a multilib update rehearsal. | dani for partial RELRO and any installed trial |
 | 3 | **Loader** | The [packaged candidate](docs/BOOT_CONTRACT.md#measured-on-b-not-installed-experimental) cuts U-Boot entry to usable menu from 1299 to 839 ms on B with today's files, 739 ms with zstd. A later, unpackaged build with a faster CPU clock reaches 690 ms. Its faults are bounded. Every run started from Linux, so a cold start is unproven. | One cold start on a unit with a recovery card: rails, card init, larger image. Then other units. The cause of rare slow card reads stays open. | dani to write a loader or change RAM training. Physical |
 | 4 | **Readiness by selected action** | The menu is usable at about 2.1 s and apps at 7.2 s from the counter. A game waits for services it may not use. | A prebuilt hwdb staged on C brought apps to 3.7 s from Linux, against 5.5 s installed. Entropy is the next limit, so try its read behind the menu. Trace one queued game to first frame, then narrow one gate at a time, with cancellation and return. | Autonomous on C |
 | 5 | **Restore and core correctness** | Several cores report a successful load that lost state. Others fail only in one mode. | Fix by [evidence](docs/BOOT_TO_GAME_HANDOFF.md#other-replay-controls), starting with refused loads, Nestopia input and PUAE timeouts. Require progress the program itself produces. | Autonomous |
@@ -190,8 +190,9 @@ measurements are in the linked evidence. Reopen one only with a new reason.
    session with a recovery card at hand.
 3. **RAM training.** Only read calibration trains today. Full training needs
    a new SPL and checks on every unit.
-4. **Save recovery policy.** What the user sees when the automatic state and
-   battery save disagree.
+4. **Save recovery wording.** The newer in-game save wins and the resume point
+   moves to a numbered slot, as dani asked on 2026-12-15. Only the two on-screen
+   messages still need a look.
 5. **X and Y.** Three components disagree on which raw key is X. One labelled
    press on a device settles it. Favorites stay on Y.
 6. **Boot files and records.** Contiguous boot files, a versioned boot record

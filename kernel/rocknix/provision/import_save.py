@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 import re
 
-from relocate import (check, copy_file, digest, profile, publish_copy, safe, save_kind,
+from relocate import (CORE_FILES, check, copy_file, digest, profile, publish_copy, safe, save_kind,
                       staged_file, sync_parents)
 
 
@@ -15,6 +15,8 @@ def import_save(root, title, source, rom_sha, file_sha, *, core_file=None, core_
         check(core_file is not None, "expected the target core")
         match = re.fullmatch(r"([a-zA-Z0-9_]+)_libretro\.so", core_file.name)
         check(match, "unexpected core name")
+        check(CORE_FILES.get(source.suffix, match.group(1)) == match.group(1),
+              "unexpected core for this save")
         base += "/"+match.group(1)
         if info_sha is not None:
             check(all(re.fullmatch("[0-9a-f]{64}", key or "") for key in (core_sha, info_sha)),

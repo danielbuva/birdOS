@@ -38,12 +38,16 @@ def profile(root):
     return marker.parent
 
 
+# Cartridge saves with a name of their own, and the one core that uses it.
+CORE_FILES = {".flash": "beetle_ngp", ".eep": "pokemini", ".eeprom": "handy"}
+
+
 def save_kind(name, stem):
     check(name.startswith(stem+"."), "different title stem")
     suffix = name[len(stem):]
     if re.fullmatch(r"\.state([0-9]+|\.auto)?", suffix):
         return "States"
-    check(suffix in (".srm", ".rtc"), "unrecognized save format")
+    check(suffix in (".srm", ".rtc", *CORE_FILES), "unrecognized save format")
     return "Saves"
 
 

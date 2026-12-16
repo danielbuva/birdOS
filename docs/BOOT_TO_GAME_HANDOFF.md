@@ -553,18 +553,60 @@ both to 3909. Blocking SRAM overwrite gave 9967 and 3909. A battery-only
 copy advanced both to 9967 in this diagnostic. Never infer that choice
 for an unfamiliar game.
 
-An unmerged prototype bound state, battery bytes, content, core pair
-and effective options before core restore. Eight mixed reads on C
-refused the stale state and kept both files. The raw state grew from
-35080 to 43360 bytes. Eight paired RAM launches per encoding, CPU0
-480 MHz, null drivers, process through 32 calls and exit. Raw fresh and
-resume medians were 376.7 → 382.7 and 378.3 → 383.8 ms. RZIP was
-386.5 → 392.9 and 393.0 → 403.3 ms. Avoid a new full content scan.
-Refusal alone cannot recover the previous complete pair. Prove recovery
-through interruption at each write, sync, rename and retry, including
-periodic saves, opt-out, manual slots, RTC, sidecars and older readers.
-Keep the [trial gate](DATA_V1.md#trial-writes-and-automatic-recovery-experiment-only)
+**In source since 2026-12-15, not installed.** [bird-pair.h](../tools/system/bird-pair.h)
+resolves this. The battery file is published first, then one automatic
+state that also carries the exact battery bytes, the hash of the battery
+file they replaced and a checksum of the whole container. The worker that
+reads the state compares them while the core starts. A coherent launch
+adds one small file read, a compare and a checksum. No content or core is
+hashed and nothing extra is written. Ordinary readers skip the new block.
+
+| What the next launch finds | What it does |
+|---|---|
+| State and battery match | Resume. |
+| Battery is the file the state was replacing, or is missing or blank | Publication stopped halfway. Resume. The battery is written again at exit. |
+| Any other battery | It is newer. Start from it, move the state to a numbered slot and say so once. |
+| State damaged or refused by the core | Same, with its own message. |
+| State without the block, battery bytes found inside it | Resume, and keep the original in a slot when a new state replaces it. |
+| Battery unreadable | Rename it aside as `.bird-N`. Resume from the verified copy in the state. |
+
+Nothing is deleted. Kept states take the next slot, or count down from 999
+when slots are fixed or limited, so quick saves and rotation do not reach
+them. Loading a slot first publishes the current battery and refuses if
+that fails. The slot's older battery does not replace the newer file until
+the game saves again, including across later resumes. Undo restores both.
+An RTC base alone is not treated as progress. Core options and content are
+deliberately not part of the decision. A core that keeps its own save file
+can export `retro_bird_resume` and refuse an automatic state older than
+that file. Beetle NGP does.
+
+Host evidence only: `tools/system/build.sh saves` runs the built frontend
+and Gambatte in the arm64 container with authored MBC1 and MBC3 clock
+cartridges, raw and RZIP. It kills the process before every write, sync,
+rename and unlink of a first session, a second one, a session with
+periodic battery writes (every other step) and the recovery itself. Total
+progress never fell below the battery on disk and a state that conflicted
+always survived byte for byte. It also covers rolled back, missing,
+damaged and unreplaceable files, refused and chosen slots and limited slot
+ranges. Undo was checked once in a frontend with a hotkey rebuilt for it.
+The 32-bit frontend compiles and was not run. These are process kills, not
+power cuts on exFAT. No device timing exists yet.
+
+PokeMini and Handy used to write the cartridge themselves on close, so an
+older state followed by a quit replaced newer progress. Their patches hand
+the EEPROM to the same writer under the existing `.eep` and `.eeprom`
+names. PokeMini games that only save when switched off still do. The
+frontend asks for that after taking the state and before taking the battery,
+unless a chosen slot is still unsaved. An old PokeMini state carries a
+different clock from its file, so its first launch starts from the file and
+keeps the state in a slot.
+
+Other cores with private files were not surveyed. Keep the
+[trial gate](DATA_V1.md#trial-writes-and-automatic-recovery-experiment-only)
 closed for unqualified pairs.
+
+An earlier prototype also hashed content, core and options and only
+refused. On C it cost 5 to 10 ms per 32-call launch. It is superseded.
 
 ### Final quit and thumbnail
 

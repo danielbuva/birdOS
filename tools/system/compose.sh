@@ -56,6 +56,13 @@ case $1 in
     apps-armhf) exec bash /recipe/armhf.sh ;;
     apps|reader|kernel|firmware|early) exec bash "/recipe/$1.sh" ;;
     cores) shift; exec bash /recipe/cores.sh "$@" ;;
+    saves)
+        # The built frontend and core, stopped before every file change.
+        lib=/work/root/target/usr/lib
+        /work/root/host/bin/aarch64-birdos-linux-gnu-gcc -shared -fPIC -O1 -Wall -Werror /recipe/check-stop.c -o /tmp/stop.so -ldl
+        exec python3 -B /recipe/check-pairs.py /tmp/stop.so /work/cores/core-gambatte/usr/lib/libretro/gambatte_libretro.so \
+            "$lib/ld-linux-aarch64.so.1" --library-path "/work/apps/root/usr/lib:$lib:$lib/pulseaudio:/work/apps/sdk/usr/lib" \
+            --preload /tmp/stop.so /work/apps/root/usr/bin/retroarch ;;
     base|armhf)
         make
         make legal-info

@@ -1,0 +1,415 @@
+diff --git a/libretro.c b/libretro.c
+index a19b292..6d3e811 100644
+--- a/libretro.c
++++ b/libretro.c
+@@ -291,8 +291,9 @@ static int Load(const char *path,
+    return 1;
+ }
+ 
+-void StateAction(StateMem *sm, int load, int data_only)
++int StateAction(StateMem *sm, int load, int data_only)
+ {
++   int ok;
+    SFORMAT StateRegs[] =
+    {
+       SFVARN(z80_runtime, "z80_runtime"),
+@@ -314,21 +315,22 @@ void StateAction(StateMem *sm, int load, int data_only)
+       { 0, 0, 0, 0 }
+    };
+ 
+-   MDFNSS_StateAction(sm, load, data_only, StateRegs, "MAIN", false);
+-   MDFNSS_StateAction(sm, load, data_only, TLCS_StateRegs, "TLCS", false);
++   ok = MDFNSS_StateAction(sm, load, data_only, StateRegs, "MAIN", false) &&
++        MDFNSS_StateAction(sm, load, data_only, TLCS_StateRegs, "TLCS", false);
+    MDFNNGPCDMA_StateAction(sm, load, data_only);
+    MDFNNGPCSOUND_StateAction(sm, load, data_only);
+    ngpgfx_StateAction(NGPGfx, sm, load, data_only);
+    MDFNNGPCZ80_StateAction(sm, load, data_only);
+    int_timer_StateAction(sm, load, data_only);
+    BIOSHLE_StateAction(sm, load, data_only);
+-   FLASH_StateAction(sm, load, data_only);
++   ok = FLASH_StateAction(sm, load, data_only) && ok;
+ 
+    if(load)
+    {
+       RecacheFRM();
+       changedSP();
+    }
++   return ok;
+ }
+ 
+ static bool update_video = false;
+@@ -778,9 +780,7 @@ bool retro_unserialize(const void *data, size_t size)
+    st.malloced       = 0;
+    st.initial_malloc = 0;
+ 
+-   MDFNSS_LoadSM(&st, 0, 0);
+-
+-   return true;
++   return MDFNSS_LoadSM(&st, 0, 0);
+ }
+ 
+ void *retro_get_memory_data(unsigned type)
+diff --git a/mednafen/git.h b/mednafen/git.h
+index 8134cf1..3cac96d 100644
+--- a/mednafen/git.h
++++ b/mednafen/git.h
+@@ -49,7 +49,7 @@ typedef struct
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
+-void StateAction(StateMem *sm, int load, int data_only);
++int StateAction(StateMem *sm, int load, int data_only);
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/mednafen/ngp/flash.c b/mednafen/ngp/flash.c
+index 2fadff2..9815a7b 100644
+--- a/mednafen/ngp/flash.c
++++ b/mednafen/ngp/flash.c
+@@ -67,6 +67,25 @@ typedef struct
+ static FlashBlock	blocks[FLASH_MAX_BLOCKS];
+ static uint32_t block_count;
+ 
++/* Which file does the cartridge descend from, and has the game written
++ * anything the file lacks? A state records both. Only then can a later
++ * restore tell unsaved progress from an old slot. */
++static uint64_t flash_parent;
++static bool flash_unsaved;
++/* Pages written before another state was loaded over them. */
++static uint8_t *flash_pending;
++static int32_t flash_pending_length;
++/* birdArch sets this around the automatic state it loads at startup. */
++int retro_bird_resume;
++
++static uint64_t flash_identity(const uint8_t *p, uint32_t size)
++{
++   uint64_t hash = 14695981039346656037ULL;
++   while (size--)
++      hash = (hash ^ *p++) * 1099511628211ULL;
++   return hash;
++}
++
+ void flash_optimise_blocks(void)
+ {
+    uint32_t i, j;
+@@ -197,7 +216,11 @@ void flash_read(void)
+    uint8_t *flashdata = NULL;
+ 
+    //Initialise the internal flash configuration
+-   block_count = 0;
++   block_count   = 0;
++   flash_parent  = 0;
++   flash_unsaved = false;
++   free(flash_pending);
++   flash_pending = NULL;
+ 
+    //A missing file is a new cartridge. Keep a file that cannot be read
+    //or parsed out of the way of the next commit.
+@@ -205,6 +228,8 @@ void flash_read(void)
+       return;
+    if (!do_flash_read(flashdata, size))
+       system_io_flash_damaged();
++   else
++      flash_parent = flash_identity(flashdata, size);
+ 
+    free(flashdata);
+ }
+@@ -215,6 +240,7 @@ void flash_write(uint32_t start_address, uint32_t length)
+ 
+    //Now we need a new flash command before the next flash write will work!
+    memory_flash_command = false;
++   flash_unsaved = true;
+ 
+    for (i = 0; i < block_count; i++)
+    {
+@@ -305,11 +331,64 @@ uint8_t *make_flash_commit(int32_t *length)
+    return flashdata;
+ }
+ 
++void flash_lineage(uint8_t *unsaved, uint64_t *parent)
++{
++   *unsaved = flash_unsaved;
++   *parent  = flash_parent;
++}
++
++/* The automatic state must hold the file on the card or extend it. Any
++ * other file is newer. A slot the player picks is always allowed. */
++bool flash_follows(const uint8_t *state, int32_t length, uint64_t parent)
++{
++   return !retro_bird_resume || !flash_parent || parent == flash_parent ||
++         (length && flash_identity(state, length) == flash_parent);
++}
++
++/* The caller has replaced the cartridge with a state's image. Keep pages
++ * the game wrote before that. The state's own pages count as progress
++ * only when they extend the very file on the card, or that file is gone. */
++void flash_restored(uint8_t *before, int32_t length, const uint8_t *state,
++      int32_t state_length, uint8_t unsaved, uint64_t parent)
++{
++   if (flash_unsaved && before)
++   {
++      /* Run-ahead returns to the same pages. They are still unsaved. */
++      if (length == state_length && !memcmp(before, state, length))
++      {
++         free(before);
++         return;
++      }
++      free(flash_pending);
++      flash_pending        = before;
++      flash_pending_length = length;
++   }
++   else
++      free(before);
++   if (parent != flash_parent)
++      unsaved = retro_bird_resume && !flash_parent && state_length;
++   flash_unsaved = unsaved && !flash_pending;
++}
++
++/* Leaves the cartridge as loaded, with no pages recorded. */
++void flash_clear(void)
++{
++   rom_reset();
++   block_count = 0;
++}
++
+ void flash_commit(void)
+ {
+-   int32_t length = 0;
+-   uint8_t *flashdata = make_flash_commit(&length);
++   int32_t length = flash_pending_length;
++   uint8_t *flashdata = flash_pending;
+ 
++   flash_pending = NULL;
++   if (flash_unsaved)
++   {
++      free(flashdata);
++      flashdata = make_flash_commit(&length);
++   }
++   flash_unsaved = false;
+    if (!flashdata)
+       return;
+ 
+diff --git a/mednafen/ngp/flash.h b/mednafen/ngp/flash.h
+index a269563..6b25e3f 100644
+--- a/mednafen/ngp/flash.h
++++ b/mednafen/ngp/flash.h
+@@ -29,6 +29,11 @@ uint8_t *make_flash_commit(int32_t *length);
+ /* Marks flash blocks for saving. */
+ void flash_write(uint32_t start_address, uint32_t length);
+ void flash_optimise_blocks(void);
++void flash_clear(void);
++void flash_lineage(uint8_t *unsaved, uint64_t *parent);
++bool flash_follows(const uint8_t *state, int32_t length, uint64_t parent);
++void flash_restored(uint8_t *before, int32_t length, const uint8_t *state,
++      int32_t state_length, uint8_t unsaved, uint64_t parent);
+ 
+ /* Stores the flash data */
+ void flash_commit(void);
+diff --git a/mednafen/ngp/rom.c b/mednafen/ngp/rom.c
+index f7ef010..11e7556 100644
+--- a/mednafen/ngp/rom.c
++++ b/mednafen/ngp/rom.c
+@@ -78,6 +78,14 @@ void rom_loaded(uint8_t *buf, size_t len)
+    flash_read();
+ }
+ 
++/* The cartridge as loaded, before any flash page. A restored state starts
++ * here too, so the corrections above must survive it. */
++void rom_reset(void)
++{
++   memcpy(ngpc_rom.data, ngpc_rom.orig_data, ngpc_rom.length);
++   rom_hack();
++}
++
+ void rom_unload(bool is_persistent)
+ {
+    if (ngpc_rom.data)
+diff --git a/mednafen/ngp/rom.h b/mednafen/ngp/rom.h
+index 6511dc5..d447d55 100644
+--- a/mednafen/ngp/rom.h
++++ b/mednafen/ngp/rom.h
+@@ -65,6 +65,7 @@ extern RomHeader *rom_header;
+ void rom_loaded(uint8_t *buf, size_t len);
+ 
+ /*!	Tidy up the rom and free the resources used. */
++void rom_reset(void);
+ void rom_unload(bool is_persistent);
+ 
+ #ifdef __cplusplus
+diff --git a/mednafen/ngp/system.c b/mednafen/ngp/system.c
+index 962fc8e..9f7c82a 100644
+--- a/mednafen/ngp/system.c
++++ b/mednafen/ngp/system.c
+@@ -153,69 +153,71 @@ error:
+ 
+ int FLASH_StateAction(void *data, int load, int data_only)
+ {
+-   int32_t FlashLength = 0;
+-   uint8_t *flashdata = NULL;
++   int32_t length     = 0;
++   uint8_t unsaved    = 0;
++   uint64_t parent    = 0;
++   uint8_t *flashdata = NULL, *before = NULL, *previous = NULL;
++   int32_t before_length = 0;
++   int ok = 0;
++   /* Older readers skip the last two. Older states lack them, which
++    * leaves the file alone until the game saves again. */
+    SFORMAT FINF_StateRegs[] =
+    {
+-      { &FlashLength, sizeof(FlashLength), 0x80000000, "FlashLength" },
++      { &length, sizeof(length), 0x80000000, "FlashLength" },
++      { &unsaved, sizeof(unsaved), 0, "FlashUnsaved" },
++      { &parent, sizeof(parent), 0x80000000, "FlashParent" },
+       { 0, 0, 0, 0 }
+    };
+    SFORMAT FLSH_StateRegs[] =
+    {
+-      { flashdata, (uint32_t)FlashLength, 0, "flashdata" },
++      { NULL, 0, 0, "flashdata" },
+       { 0, 0, 0, 0 }
+    };
+ 
+    if(!load)
+-      flashdata = make_flash_commit(&FlashLength);
+-
+-   if(!MDFNSS_StateAction(data, load, data_only, FINF_StateRegs, "FINF", false))
+-   {
+-      if(flashdata)
+-         free(flashdata);
+-      return 0;
+-   }
+-
+-   if(!FlashLength) // No flash data to save, OR no flash data to load.
+-   {
+-      if(flashdata)
+-         free(flashdata);
+-      return 1;
+-   }
+-
+-   if(load)
+    {
+-      if(FlashLength < 0 || FlashLength > 0x1000000)
+-         return 0;
+-      flashdata = (uint8_t *)malloc(FlashLength);
+-      if(!flashdata)
+-         return 0;
++      flashdata = make_flash_commit(&length);
++      flash_lineage(&unsaved, &parent);
+    }
+-
+-   (*FLSH_StateRegs).v = flashdata;
+-   (*FLSH_StateRegs).size = FlashLength;
+-
+-   if(!MDFNSS_StateAction(data, load, data_only, FLSH_StateRegs, "FLSH", false))
++   if(!MDFNSS_StateAction(data, load, data_only, FINF_StateRegs, "FINF", false))
++      goto done;
++   if(load && (length < 0 || length > 0x1000000 ||
++         (length && !(flashdata = (uint8_t *)malloc(length)))))
++      goto done;
++   if(length)
+    {
+-      free(flashdata);
+-      return 0;
++      FLSH_StateRegs[0].v    = flashdata;
++      FLSH_StateRegs[0].size = length;
++      if(!MDFNSS_StateAction(data, load, data_only, FLSH_StateRegs, "FLSH", false))
++         goto done;
+    }
+-
+    if(load)
+    {
+-      uint8_t *previous = (uint8_t *)malloc(ngpc_rom.length);
+-      if(previous)
++      if(!flash_follows(flashdata, length, parent))
++         goto done;
++      before = make_flash_commit(&before_length);
++      if(!(previous = (uint8_t *)malloc(ngpc_rom.length)))
++         goto done;
++      memcpy(previous, ngpc_rom.data, ngpc_rom.length);
++      /* A state without pages means an unwritten cartridge. */
++      if(length)
+       {
+-         memcpy(previous, ngpc_rom.data, ngpc_rom.length);
+-         memcpy(ngpc_rom.data, ngpc_rom.orig_data, ngpc_rom.length);
+-         if(do_flash_read(flashdata, FlashLength))
+-            load = 0;
+-         else
++         rom_reset();
++         if(!do_flash_read(flashdata, length))
++         {
+             memcpy(ngpc_rom.data, previous, ngpc_rom.length);
+-         free(previous);
++            goto done;
++         }
+       }
++      else
++         flash_clear();
++      flash_restored(before, before_length, flashdata, length, unsaved, parent);
++      before = NULL;
+    }
+-
++   ok = 1;
++done:
++   free(before);
++   free(previous);
+    free(flashdata);
+-   return !load;
++   return ok;
+ }
+diff --git a/mednafen/state.c b/mednafen/state.c
+index 38e8bcd..13970db 100644
+--- a/mednafen/state.c
++++ b/mednafen/state.c
+@@ -31,7 +31,7 @@
+ #define RLSB 		MDFNSTATE_RLSB	/* 0x80000000 */
+ 
+ /* Forward declaration */
+-void StateAction(StateMem *sm, int load, int data_only);
++int StateAction(StateMem *sm, int load, int data_only);
+ 
+ static INLINE void MDFN_en32lsb(uint8_t *buf, uint32_t morp)
+ {
+@@ -482,18 +482,24 @@ int MDFNSS_SaveSM(void *st_p, int a, int b, const void *c, const void *d, const
+    return 1;
+ }
+ 
+-void MDFNSS_LoadSM(void *st_p, int a, int b)
++int MDFNSS_LoadSM(void *st_p, int a, int b)
+ {
+    uint8_t header[32];
+-   uint32_t stateversion;
++   uint32_t stateversion, length;
+    StateMem *st = (StateMem*)st_p;
+ 
+-   smem_read(st, header, 32);
++   /* Refuse a foreign or shortened state before the core changes. */
++   if(smem_read(st, header, 32) != 32)
++      return 0;
+ 
+    if(memcmp(header, "MEDNAFENSVESTATE", 16) && memcmp(header, "MDFNSVST", 8))
+-      return;
++      return 0;
++
++   length = MDFN_de32lsb(header + 20);
++   if(length < 32 || length > st->len)
++      return 0;
+ 
+    stateversion = MDFN_de32lsb(header + 16);
+ 
+-   StateAction(st, stateversion, 0);
++   return StateAction(st, stateversion, 0);
+ }
+diff --git a/mednafen/state.h b/mednafen/state.h
+index bd00507..fe12bec 100644
+--- a/mednafen/state.h
++++ b/mednafen/state.h
+@@ -49,7 +49,7 @@ extern "C" {
+ #endif
+ 
+ int MDFNSS_SaveSM(void *st, int a, int b, const void *c, const void *d, const void *e);
+-void MDFNSS_LoadSM(void *st, int a, int b);
++int MDFNSS_LoadSM(void *st, int a, int b);
+ 
+ int MDFNSS_StateAction(void *st, int load, int data_only, SFORMAT *sf, const char *name, bool optional);
+ 

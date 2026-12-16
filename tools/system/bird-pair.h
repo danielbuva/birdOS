@@ -1,0 +1,713 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Included by save.c. An automatic state carries the battery bytes it was
+ * made with, in a block ordinary readers skip. Battery files are published
+ * first, then the state. Each part also names the file it replaced, so a
+ * later launch can tell unfinished publication from newer progress without
+ * timestamps. Manual slots keep the original encoder. */
+#include <zlib.h>
+#include <dynamic/dylib.h>
+#include <lrc_hash.h>
+#include "configuration.h"
+#include "core_option_manager.h"
+
+struct bird_head
+{
+   char tag[4];
+   uint32_t length;     /* of the block after these eight bytes */
+   uint32_t version, parts;
+   char writer[72];     /* core name, version and provider */
+};
+
+enum { BIRD_HELD = 1 }; /* from a slot the user loaded, not saved since */
+
+struct bird_part
+{
+   uint32_t type, size, flags, reserved;
+   char old[72];        /* file this replaced, empty when unchanged */
+   uint8_t data[];      /* padded to eight bytes */
+};
+
+struct bird_tail
+{
+   uint32_t crc, reserved; /* the whole container up to here */
+   uint8_t end[8];
+};
+
+typedef char bird_layout[sizeof(struct bird_head) == 88 && sizeof(struct bird_part) == 88 &&
+      sizeof(struct bird_tail) == 16 ? 1 : -1];
+
+#define BIRD_PAD(n) (((size_t)(n) + 7) & ~(size_t)7)
+
+/* Main thread only. The bytes left by a state the user chose to load.
+ * Loading a slot is no reason to replace the battery file. */
+static struct { void *data; size_t size; } *bird_held;
+static size_t bird_held_count;
+static struct bird_record *bird_undo_ram;
+static bool bird_flushed, bird_blocked, bird_keep_auto, bird_off;
+
+static void bird_held_clear(void)
+{
+   size_t i;
+   for (i = 0; i < bird_held_count; i++)
+      free(bird_held[i].data);
+   free(bird_held);
+   bird_held       = NULL;
+   bird_held_count = 0;
+}
+
+static bool bird_blank(const void *data, size_t size)
+{
+   const uint8_t *p = (const uint8_t*)data;
+   return !size || ((!*p || *p == 0xff) && !memcmp(p, p + 1, size - 1));
+}
+
+/* A missing or empty file has no progress. False means it exists but
+ * cannot be read. */
+static bool bird_ram_read(const char *path, void **data, size_t *size)
+{
+   struct stat st;
+   int64_t length = 0;
+   *data = NULL;
+   *size = 0;
+   if (stat(path, &st))
+      return errno == ENOENT && lstat(path, &st) && errno == ENOENT;
+   if (!S_ISREG(st.st_mode))
+      return false;
+   if (!st.st_size)
+      return true;
+   if (!rzipstream_read_file(path, data, &length) || !*data || length < 0)
+   {
+      free(*data);
+      *data = NULL;
+      return false;
+   }
+   *size = (size_t)length;
+   return true;
+}
+
+static void bird_sync_parent(const char *path)
+{
+   char dir[PATH_MAX_LENGTH];
+   const char *leaf = strrchr(path, '/');
+   int fd;
+   if (!leaf || (size_t)(leaf - path) >= sizeof(dir) - 1)
+      return;
+   memcpy(dir, path, leaf - path + 1);
+   dir[leaf - path + 1] = '\0';
+   if ((fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC)) < 0)
+      return;
+   fsync(fd);
+   close(fd);
+}
+
+/* Rare path. Nothing is ever deleted or replaced to make room. */
+static bool bird_set_aside(const char *path)
+{
+   char name[PATH_MAX_LENGTH];
+   struct stat st;
+   unsigned i;
+   for (i = 1; i < 1000; i++)
+   {
+      if ((size_t)snprintf(name, sizeof(name), "%s.bird-%u", path, i) >= sizeof(name))
+         return false;
+      if (!lstat(name, &st))
+         continue;
+      if (errno != ENOENT || rename(path, name))
+         return false;
+      bird_sync_parent(path);
+      RARCH_WARN("[SRAM] Kept the previous file as \"%s\".\n", name);
+      return true;
+   }
+   return false;
+}
+
+/* Every battery write passes here. Skip identical bytes. Keep a file which
+ * can't be read, or which holds more than this core would write back. */
+static bool bird_ram_write(const char *path, const void *data, size_t size,
+      bool compress, char *old)
+{
+   void *disk = NULL;
+   size_t length = 0;
+   bool readable = bird_ram_read(path, &disk, &length);
+   bool same = readable && length == size && !memcmp(disk, data, size);
+   bool keep = !readable || (length > size &&
+         !bird_blank((uint8_t*)disk + size, length - size));
+   if (old && !same && readable)
+      sha256_hash(old, (const uint8_t*)(disk ? disk : ""), length);
+   free(disk);
+   if (same)
+      return true;
+   if (keep && !bird_set_aside(path))
+      return false;
+   return bird_save_buffer(path, data, size, compress);
+}
+
+/* Everything the writer needs, owned and immutable. The worker never
+ * calls the core or consults live settings. */
+struct bird_record
+{
+   char *state;         /* keep this older automatic state, then replace it */
+   char **paths;        /* one for each part */
+   int slot;            /* for bird_state_keep */
+   bool compress;
+   size_t length;
+   uint8_t block[];
+};
+
+void bird_record_free(struct bird_record *record)
+{
+   size_t i;
+   if (!record)
+      return;
+   if (record->paths)
+      for (i = 0; i < ((struct bird_head*)record->block)->parts; i++)
+         free(record->paths[i]);
+   free(record->paths);
+   free(record->state);
+   free(record);
+}
+
+/* These cores used to write the cartridge themselves at close. The same
+ * bytes now come from here, so keep the names people already have. */
+static const char *bird_ram_extension(void)
+{
+   struct retro_system_info info;
+   memset(&info, 0, sizeof(info));
+   core_get_system_info(&info);
+   if (info.library_name && !strcmp(info.library_name, "PokeMini"))
+      return ".eep";
+   if (info.library_name && !strcmp(info.library_name, "Handy"))
+      return ".eeprom";
+   return ".srm";
+}
+
+static void bird_writer(char *out)
+{
+   char text[512];
+   struct retro_system_info info;
+   const char *provider = getenv("BIRD_PROVIDER_ID");
+   int n;
+   memset(&info, 0, sizeof(info));
+   core_get_system_info(&info);
+   n = snprintf(text, sizeof(text), "%s\n%s\n%s", provider ? provider : "",
+         info.library_name ? info.library_name : "",
+         info.library_version ? info.library_version : "");
+   if (n >= (int)sizeof(text))
+      n = sizeof(text) - 1;
+   sha256_hash(out, (const uint8_t*)text, n > 0 ? n : 0);
+}
+
+struct bird_record *bird_record_capture(void)
+{
+   struct bird_record *record;
+   struct bird_head *head;
+   uint8_t *p;
+   size_t count = task_save_files ? task_save_files->size : 0;
+   size_t i, length = sizeof(*head) + sizeof(struct bird_tail);
+
+   if (bird_blocked)
+      return NULL;
+   if (!(runloop_state_get_ptr()->flags & RUNLOOP_FLAG_USE_SRAM))
+      count = 0;
+   for (i = 0; i < count; i++)
+   {
+      struct ram_type ram;
+      retro_ctx_memory_info_t mem;
+      if (!content_get_memory(&mem, &ram, i) || !ram.path || !*ram.path)
+         continue;
+      if (mem.size > INT32_MAX / 2 || length > INT32_MAX / 2)
+         return NULL;
+      length += sizeof(struct bird_part) + BIRD_PAD(mem.size);
+   }
+   if (!(record = (struct bird_record*)calloc(1, sizeof(*record) + length)))
+      return NULL;
+   record->length = length;
+   record->compress = config_get_ptr()->bools.save_file_compression;
+   head = (struct bird_head*)record->block;
+   if (count && !(record->paths = (char**)calloc(count, sizeof(char*))))
+      goto error;
+   memcpy(head->tag, "BIRD", 4);
+   head->length  = (uint32_t)(length - 8 - 8);
+   head->version = 1;
+   bird_writer(head->writer);
+   p = (uint8_t*)(head + 1);
+   for (i = 0; i < count; i++)
+   {
+      struct ram_type ram;
+      retro_ctx_memory_info_t mem;
+      struct bird_part *part = (struct bird_part*)p;
+      size_t room = record->block + length - sizeof(struct bird_tail) - p;
+      if (!content_get_memory(&mem, &ram, i) || !ram.path || !*ram.path)
+         continue;
+      if (room < sizeof(*part) || room - sizeof(*part) < BIRD_PAD(mem.size))
+         goto error;
+      part->type = ram.type;
+      part->size = (uint32_t)mem.size;
+      memcpy(part->data, mem.data, mem.size);
+      if (i < bird_held_count && bird_held[i].size >= mem.size &&
+            !memcmp(bird_held[i].data, mem.data, mem.size))
+         part->flags = BIRD_HELD;
+      if (!(record->paths[head->parts] = strdup(ram.path)))
+         goto error;
+      head->parts++;
+      p += sizeof(*part) + BIRD_PAD(mem.size);
+   }
+   if (p != record->block + length - sizeof(struct bird_tail))
+      goto error;
+   return record;
+error:
+   bird_record_free(record);
+   return NULL;
+}
+
+/* A failed battery write is not fatal to the state. It names the file
+ * still on the card, so the next launch finishes the job. */
+bool bird_record_publish(struct bird_record *record)
+{
+   struct bird_head *head = (struct bird_head*)record->block;
+   uint8_t *p = (uint8_t*)(head + 1);
+   bool ok = true;
+   uint32_t i;
+   for (i = 0; i < head->parts; i++)
+   {
+      struct bird_part *part = (struct bird_part*)p;
+      const char *path = record->paths[i];
+      if (part->flags & BIRD_HELD)
+      {
+         void *disk;
+         size_t size;
+         if (!bird_ram_read(path, &disk, &size))
+            ok = false;
+         else if (size != part->size || memcmp(disk, part->data, size))
+            sha256_hash(part->old, (const uint8_t*)(disk ? disk : ""), size);
+         free(disk);
+      }
+      else if (!bird_ram_write(path, part->data, part->size, record->compress, part->old))
+      {
+         RARCH_ERR("[SRAM] %s \"%s\".\n", msg_hash_to_str(MSG_FAILED_TO_SAVE_SRAM), path);
+         if (!dump_to_file_desperate(part->data, part->size, part->type))
+            ok = false;
+      }
+      else
+         RARCH_LOG("[SRAM] %s \"%s\"%s.\n", msg_hash_to_str(MSG_SAVED_SUCCESSFULLY_TO), path,
+               *part->old ? "" : " (unchanged, skipping write)");
+      p += sizeof(*part) + BIRD_PAD(part->size);
+   }
+   return ok;
+}
+
+/* Move an automatic state and its thumbnail to a free numbered slot. Both
+ * names are in one directory, so it exists under one of them throughout.
+ * Count up from a positive slot or down from a negative one. */
+int bird_state_keep(const char *path, int slot)
+{
+   char name[PATH_MAX_LENGTH + 16], image[PATH_MAX_LENGTH + 16];
+   size_t n = strlen(path);
+   struct stat st;
+   if (n < 6 || n >= PATH_MAX_LENGTH || strcmp(path + n - 5, ".auto"))
+      return -1;
+   for (; slot && slot < 10000; slot++)
+   {
+      snprintf(name, sizeof(name), "%.*s%d", (int)(n - 5), path, abs(slot));
+      if (!lstat(name, &st))
+         continue;
+      if (errno != ENOENT || rename(path, name))
+         return -1;
+      snprintf(image, sizeof(image), "%s.png", path);
+      strlcat(name, ".png", sizeof(name));
+      if (lstat(name, &st) && errno == ENOENT)
+         rename(image, name);
+      bird_sync_parent(path);
+      return abs(slot);
+   }
+   return -1;
+}
+
+int bird_keep_slot(void)
+{
+   settings_t *settings = config_get_ptr();
+   /* A fixed slot is reused by the next quick save and a limited range
+    * deletes its oldest. Start at the far end, left of slot 0 in the menu. */
+   if (!settings->bools.savestate_auto_index || settings->uints.savestate_max_keep)
+      return -999;
+   return settings->ints.state_slot > 0 ? settings->ints.state_slot + 1 : 1;
+}
+
+bool bird_record_commit(const char *path, const void *state, size_t size,
+      struct bird_record *record, bool compress)
+{
+   struct bird_save *save;
+   struct bird_tail *tail;
+   uLong crc;
+   bool ok;
+   if (!state || size < 24 || (size & 7) || memcmp(state, "RASTATE\1", 8) ||
+         memcmp((const uint8_t*)state + size - 8, "END \0\0\0", 8))
+      return false;
+   size -= 8;
+   tail = (struct bird_tail*)(record->block + record->length - sizeof(*tail));
+   crc = crc32_z(0, (const Bytef*)state, size);
+   crc = crc32_z(crc, record->block, record->length - sizeof(*tail));
+   tail->crc = (uint32_t)crc;
+   memcpy(tail->end, "END \0\0\0", 8);
+   if (record->state)
+   {
+      int slot = bird_state_keep(record->state, record->slot);
+      if (slot < 0 && path_is_valid(record->state))
+         return false;
+      RARCH_LOG("[State] Kept the earlier automatic state in slot %d.\n", slot);
+   }
+   save = bird_save_begin(path, compress);
+   ok = bird_save_chunk(save, state, size) &&
+         bird_save_chunk(save, record->block, record->length);
+   return bird_save_end(save, ok, NULL);
+}
+
+void bird_record_replace(struct bird_record *record, const char *path)
+{
+   if (!bird_keep_auto)
+      return;
+   record->state = strdup(path);
+   record->slot  = bird_keep_slot();
+   bird_keep_auto = false;
+}
+
+/* Only one writer at a time. The caller publishes the current bytes. */
+void bird_autosave_pause(void)
+{
+#ifdef HAVE_THREADS
+   autosave_stop(false);
+#endif
+}
+
+void bird_autosave_resume(void)
+{
+   if (runloop_state_get_ptr()->flags & RUNLOOP_FLAG_USE_SRAM)
+      command_event(CMD_EVENT_AUTOSAVE_INIT, NULL);
+}
+
+/* Final exit. The job has its own copy, so stop the periodic writer
+ * without another pass over the same file. */
+void bird_exit_owns_ram(void)
+{
+   bird_autosave_pause();
+   bird_flushed = true;
+}
+
+/* A resume in progress. The main thread names the files. The worker that
+ * reads the state also compares them, overlapped with core startup. */
+struct bird_pair
+{
+   enum bird_pair_result result;
+   const struct bird_head *head; /* inside the loaded state */
+   char writer[72];
+   size_t count;
+   struct { int type; bool held; char *path; } file[];
+};
+
+void bird_pair_free(struct bird_pair *pair)
+{
+   size_t i;
+   if (!pair)
+      return;
+   for (i = 0; i < pair->count; i++)
+      free(pair->file[i].path);
+   free(pair);
+}
+
+struct bird_pair *bird_pair_new(void)
+{
+   size_t i, count = task_save_files ? task_save_files->size : 0;
+   struct bird_pair *pair = (struct bird_pair*)calloc(1, sizeof(*pair) +
+         count * sizeof(pair->file[0]));
+   if (!pair)
+      return NULL;
+   pair->count = count;
+   bird_writer(pair->writer);
+   for (i = 0; i < count; i++)
+   {
+      pair->file[i].type = task_save_files->elems[i].attr.i;
+      if (!(pair->file[i].path = strdup(task_save_files->elems[i].data)))
+      {
+         bird_pair_free(pair);
+         return NULL;
+      }
+   }
+   return pair;
+}
+
+static const struct bird_part *bird_part_next(const struct bird_part *part)
+{
+   return (const struct bird_part*)(part->data + BIRD_PAD(part->size));
+}
+
+/* Find and bound the block before anything trusts it. A state without one
+ * is older, not damaged. */
+static const struct bird_head *bird_head_find(const void *state, size_t size, bool *bad)
+{
+   const uint8_t *p = (const uint8_t*)state, *end = p + size;
+   const struct bird_head *head;
+   const struct bird_tail *tail;
+   const struct bird_part *part;
+   uint32_t i;
+   *bad = false;
+   if (size < 8 || memcmp(p, "RASTATE\1", 8))
+      return NULL;
+   for (p += 8;;)
+   {
+      uint32_t n;
+      if (end - p < 8)
+         goto bad;
+      if (!memcmp(p, "END ", 4))
+         return NULL;
+      if (!memcmp(p, "BIRD", 4))
+         break;
+      memcpy(&n, p + 4, 4);
+      p += 8;
+      if (BIRD_PAD(n) > (size_t)(end - p))
+         goto bad;
+      p += BIRD_PAD(n);
+   }
+   head = (const struct bird_head*)p;
+   if ((size_t)(end - p) < sizeof(*head) + sizeof(*tail))
+      goto bad;
+   if (head->version != 1)
+      return NULL;
+   tail = (const struct bird_tail*)(end - sizeof(*tail));
+   if (head->length != (size_t)(end - p) - 16 || tail->reserved || memcmp(tail->end, "END \0\0\0", 8) ||
+         head->writer[sizeof(head->writer) - 1] ||
+         (uint32_t)crc32_z(0, (const Bytef*)state, (const uint8_t*)tail - (const uint8_t*)state) != tail->crc)
+      goto bad;
+   part = (const struct bird_part*)(head + 1);
+   for (i = 0; i < head->parts; i++)
+   {
+      size_t room = (const uint8_t*)tail - (const uint8_t*)part;
+      if (room < sizeof(*part) || !part->size || part->old[sizeof(part->old) - 1] ||
+            BIRD_PAD(part->size) > room - sizeof(*part))
+         goto bad;
+      part = bird_part_next(part);
+   }
+   if ((const uint8_t*)part == (const uint8_t*)tail)
+      return head;
+bad:
+   *bad = true;
+   return NULL;
+}
+
+void bird_pair_check(struct bird_pair *pair, const void *state, size_t size)
+{
+   bool bad;
+   size_t i;
+   pair->head   = bird_head_find(state, size, &bad);
+   pair->result = BIRD_PAIR_DAMAGED;
+   if (bad)
+      return;
+   pair->result = pair->head && !strcmp(pair->head->writer, pair->writer) ?
+         BIRD_PAIR_MATCH : BIRD_PAIR_OTHER_WRITER;
+   for (i = 0; i < pair->count; i++)
+   {
+      const struct bird_part *part = NULL;
+      void *disk;
+      size_t length;
+      bool ok;
+      if (pair->head)
+      {
+         uint32_t k = pair->head->parts;
+         for (part = (const struct bird_part*)(pair->head + 1); k; k--, part = bird_part_next(part))
+            if (part->type == (uint32_t)pair->file[i].type)
+               break;
+         if (!k)
+            part = NULL;
+      }
+      if (!bird_ram_read(pair->file[i].path, &disk, &length))
+         ok = false;
+      else if (part && length == part->size && !memcmp(disk, part->data, length))
+         ok = true;
+      else if (part && (part->flags & BIRD_HELD))
+      {
+         /* The user went back to a slot and hasn't saved since. The
+          * newer battery file stays untouched until the game writes. */
+         char now[72];
+         sha256_hash(now, (const uint8_t*)(disk ? disk : ""), length);
+         ok = pair->file[i].held = !strcmp(now, part->old);
+      }
+      else if (bird_blank(disk, length))
+         ok = true;  /* no progress in the file */
+      else if (part)
+      {
+         /* The state names the very file it was about to replace, so
+          * publication stopped halfway and the state is newer. */
+         char now[72];
+         sha256_hash(now, (const uint8_t*)disk, length);
+         ok = !strcmp(now, part->old);
+      }
+      else if (pair->head)
+         ok = false;
+      else
+         /* Older states carry no copy. Most cores store the cartridge
+          * RAM whole, which proves the match. An RTC base isn't progress. */
+         ok = pair->file[i].type != RETRO_MEMORY_SAVE_RAM ||
+               memmem(state, size, disk, length) != NULL;
+      free(disk);
+      if (!ok)
+      {
+         pair->result = BIRD_PAIR_BATTERY_NEWER;
+         return;
+      }
+   }
+}
+
+enum bird_pair_result bird_pair_result(const struct bird_pair *pair)
+{
+   return pair->result;
+}
+
+static void bird_parts_load(const struct bird_head *head)
+{
+   const struct bird_part *part = (const struct bird_part*)(head + 1);
+   uint32_t i;
+   for (i = 0; i < head->parts; i++, part = bird_part_next(part))
+   {
+      retro_ctx_memory_info_t mem;
+      mem.id = part->type;
+      core_get_memory(&mem);
+      if (mem.data && mem.size >= part->size)
+         memcpy(mem.data, part->data, part->size);
+   }
+}
+
+/* Once, just before the last battery snapshot. Some games only save when
+ * the console is switched off. The state was taken first, so it resumes
+ * the session. Don't let switching off a slot the user chose replace the
+ * newer battery while that state can still resume it. */
+void bird_power_off(bool state_saved)
+{
+#ifdef HAVE_DYNAMIC
+   size_t i;
+   void (*off)(void);
+   if (bird_off)
+      return;
+   bird_off = true;
+   for (i = 0; state_saved && i < bird_held_count; i++)
+   {
+      struct ram_type ram;
+      retro_ctx_memory_info_t mem;
+      if (bird_held[i].size && content_get_memory(&mem, &ram, i) &&
+            mem.size == bird_held[i].size && !memcmp(mem.data, bird_held[i].data, mem.size))
+         return;
+   }
+   off = (void(*)(void))dylib_proc(runloop_state_get_ptr()->lib_handle, "retro_bird_power_off");
+   if (off)
+      off();
+#endif
+}
+
+/* A core which keeps its own save file can export this flag. It then
+ * refuses an automatic state older than that file. */
+void bird_resume_core(bool loading)
+{
+#ifdef HAVE_DYNAMIC
+   int *flag = (int*)dylib_proc(runloop_state_get_ptr()->lib_handle, "retro_bird_resume");
+   if (flag)
+      *flag = loading;
+#endif
+}
+
+/* Put the matching battery in the core before the state. */
+void bird_pair_load(const struct bird_pair *pair)
+{
+   if (pair->head)
+      bird_parts_load(pair->head);
+}
+
+void bird_record_restore(const struct bird_record *record)
+{
+   if (record)
+      bird_parts_load((const struct bird_head*)record->block);
+}
+
+/* Remember the present bytes as a chosen older battery. */
+static void bird_held_take(const struct bird_pair *pair)
+{
+   size_t i, count = task_save_files ? task_save_files->size : 0;
+   bird_held_clear();
+   if (!count)
+      return;
+   if (!(bird_held = calloc(count, sizeof(*bird_held))))
+      return;
+   bird_held_count = count;
+   for (i = 0; i < count; i++)
+   {
+      struct ram_type ram;
+      retro_ctx_memory_info_t mem;
+      if ((pair && (i >= pair->count || !pair->file[i].held)) ||
+            !content_get_memory(&mem, &ram, i) || !(bird_held[i].data = malloc(mem.size)))
+         continue;
+      memcpy(bird_held[i].data, mem.data, mem.size);
+      bird_held[i].size = mem.size;
+   }
+}
+
+void bird_pair_loaded(const struct bird_pair *pair)
+{
+   bird_held_take(pair);
+   bird_keep_auto = pair->result == BIRD_PAIR_OTHER_WRITER;
+}
+
+/* The user picked a state. Publish what the game has saved so far before
+ * it can be replaced, and refuse the load if that fails. */
+struct bird_record *bird_slot_begin(void)
+{
+   struct bird_record *before = bird_record_capture();
+   if (before)
+      bird_autosave_pause();
+   if (before && bird_record_publish(before))
+      return before;
+   bird_record_free(before);
+   bird_autosave_resume();
+   return NULL;
+}
+
+/* A kept automatic state restores its own battery too, since some cores
+ * leave that out of a state. Call after the undo copy was taken. */
+void bird_slot_battery(const void *state, size_t size)
+{
+   bool bad;
+   const struct bird_head *head = bird_head_find(state, size, &bad);
+   if (head && !config_get_ptr()->bools.block_sram_overwrite)
+      bird_parts_load(head);
+}
+
+void bird_slot_undo_battery(void)
+{
+   bird_record_restore(bird_undo_ram);
+}
+
+void bird_slot_end(struct bird_record *before, bool loaded)
+{
+   if (loaded)
+   {
+      bird_record_free(bird_undo_ram);
+      bird_undo_ram = before;
+      bird_held_take(NULL);
+   }
+   else
+   {
+      bird_record_restore(before);
+      bird_record_free(before);
+   }
+   bird_autosave_resume();
+}
+
+/* New content. Nothing carries over from the last session. */
+static void bird_pair_reset(void)
+{
+   bird_held_clear();
+   bird_record_free(bird_undo_ram);
+   bird_undo_ram = NULL;
+   bird_flushed = bird_blocked = bird_keep_auto = bird_off = false;
+}
+
+bool bird_ram_blocked(void)
+{
+   return bird_blocked;
+}

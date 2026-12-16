@@ -1,0 +1,362 @@
+"""Stop the source frontend at every save write, then check what it resumes."""
+import os
+from pathlib import Path
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+import tempfile
+import zlib
+
+
+def cartridge(clock=False, finite=False):
+    # Count in cartridge RAM for the battery save. Count in work RAM for the
+    # live session and copy it beside the first, so both show in the .srm.
+    rom = bytearray(32768)
+    rom[0x100:0x104] = bytes.fromhex("00 c3 50 01")
+    rom[0x134:0x13c] = b"BIRDPAIR"
+    rom[0x147:0x14a] = bytes((0x10 if clock else 3, 0, 2))
+    rom[0x14d] = -sum(rom[0x134:0x14d]) - 25 & 255
+    count = bytes.fromhex("34 20 06 23 34 20 02 23 34")
+    start = bytes.fromhex("f3 3e 0a ea 00 00 af ea 00 c0 ea 01 c0 ea 02 c0")
+    loop = b"\x21\x00\xa0" + count + b"\x21\x00\xc0" + count
+    for i in range(3):
+        loop += bytes((0xfa, i, 0xc0, 0xea, 4 + i, 0xa0))
+    if finite:
+        # Save 4096 times in a session, then leave the cartridge alone.
+        loop += bytes.fromhex("fa 01 c0 fe 10 38 02 18 fe")
+    program = start + loop + bytes((0x18, 256 - len(loop) - 2))
+    rom[0x150:0x150 + len(program)] = program
+    rom[0x14e:0x150] = (sum(rom) & 65535).to_bytes(2, "big")
+    return rom
+
+
+def plain(path):
+    data = path.read_bytes()
+    if not data.startswith(b"#RZIPv"):
+        return data
+    chunk, total = struct.unpack_from("<IQ", data, 8)
+    out, at = b"", 20
+    while len(out) < total:
+        size, = struct.unpack_from("<I", data, at)
+        out += zlib.decompress(data[at + 4:at + 4 + size])
+        at += 4 + size
+    return out
+
+
+def counters(data):
+    """(all progress ever saved in the cartridge, progress of this session)"""
+    # Fresh cartridge RAM is all ones, so the first increment makes zero.
+    return int.from_bytes(data[:3], "little") + 1, int.from_bytes(data[4:7], "little")
+
+
+def same(pair):
+    # A snapshot can land between the two increments of one loop.
+    return abs(pair[0] - pair[1]) < 2
+
+
+def battery(state):
+    """The cartridge RAM a new automatic state says it belongs with."""
+    at = state.index(b"BIRD", 24)
+    kind, size = struct.unpack_from("<II", state, at + 88)
+    assert kind == 0 and size == 8192
+    return state[at + 176:at + 176 + size]
+
+
+def without_pair(state):
+    return state[:state.index(b"BIRD", 24)] + b"END \0\0\0\0"
+
+
+class Game:
+    def __init__(self, folder, command, core, stop, clock, zipped):
+        self.folder, self.command, self.core, self.stop = folder, command, core, stop
+        self.zipped = zipped
+        self.rom = folder / "Pair.gb"
+        self.save = folder / "save"
+        self.save.mkdir()
+        self.clock = clock
+        self.rom.write_bytes(cartridge(clock))
+        self.srm, self.auto = self.save / "Pair.srm", self.save / "Pair.state.auto"
+        self.steps = folder / "steps"
+
+    def run(self, stop=None, commands="", interval=0, index=True, keep=0, frames=32,
+            auto=True, extra=()):
+        options = dict(video_driver="null", audio_driver="null", input_driver="null",
+                       input_joypad_driver="null", video_threaded=False, video_vsync=False,
+                       config_save_on_exit=False, menu_driver="rgui", history_list_enable=False,
+                       menu_show_start_screen=False, content_runtime_log=False,
+                       content_runtime_log_aggregate=False, libretro_info_path=self.core.parent,
+                       system_directory=self.folder, savestate_directory=self.save,
+                       savefile_directory=self.save, sort_savefiles_enable=False,
+                       sort_savestates_enable=False, savefiles_in_content_dir=False,
+                       savestates_in_content_dir=False, savestate_auto_save=auto,
+                       savestate_auto_load=auto, savestate_thumbnail_enable=True,
+                       savestate_auto_index=index, savestate_max_keep=keep, autosave_interval=interval,
+                       savestate_file_compression=self.zipped, save_file_compression=self.zipped,
+                       auto_overrides_enable=False, auto_remaps_enable=False,
+                       stdin_cmd_enable=bool(commands), network_cmd_enable=False)
+        config = self.folder / "test.cfg"
+        config.write_text("".join(f'{k} = "{str(v).lower() if isinstance(v, bool) else v}"\n'
+                                  for k, v in options.items()))
+        self.steps.unlink(missing_ok=True)
+        env = dict(PATH="/usr/bin:/bin", HOME=str(self.folder), LANG="C",
+                   XDG_CONFIG_HOME=str(self.folder), CHECK_ROOT=str(self.save),
+                   CHECK_LOG=str(self.steps))
+        if stop:
+            env["CHECK_STOP"] = str(stop)
+        if commands:
+            env["CHECK_COMMANDS"] = commands
+        p = subprocess.run([*self.command, "-v", f"--max-frames={frames}", "--config", config,
+                            *extra, "-L", self.core, self.rom], cwd=self.folder, env=env,
+                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, timeout=60)
+        self.log = p.stdout.decode(errors="replace")
+        assert p.returncode == (-signal.SIGKILL if stop else 0), (p.returncode, self.log[-3000:])
+        return self.log
+
+    def files(self):
+        return {p.name: p.read_bytes() for p in self.save.iterdir() if p.is_file()}
+
+    def put(self, files):
+        shutil.rmtree(self.save)
+        self.save.mkdir()
+        for name, data in files.items():
+            (self.save / name).write_bytes(data)
+
+    def count(self):
+        return counters(plain(self.srm))
+
+    def coherent(self):
+        assert battery(plain(self.auto)) == plain(self.srm), self.log[-2000:]
+        assert not [p for p in self.save.iterdir() if ".bird-" in p.name], list(self.save.iterdir())
+
+    def slots(self):
+        return sorted(p.name for p in self.save.iterdir()
+                      if p.name.startswith("Pair.state") and p.name[10:].isdigit())
+
+
+MIXED = "Started from your in-game save"
+RESUMED = "Resume applied."
+# Set with a frontend whose VRR hotkey was rebuilt as undo.
+UNDO = "CHECK_UNDO" in os.environ
+
+
+def check(game):
+    # One coherent session after another.
+    assert RESUMED not in game.run()
+    game.coherent()
+    first, one = game.files(), game.count()
+    assert same(one) and one[0] > 1000
+    assert RESUMED in game.run()
+    game.coherent()
+    second, two = game.files(), game.count()
+    assert same(two) and two[0] > one[0] * 1.8 and not game.slots()
+    steps = game.steps.read_text().splitlines()
+
+    # Stop before each write, sync and rename of that second session.
+    for n in range(1, len(steps) + 1):
+        game.put(first)
+        game.run(stop=n)
+        left = game.files()
+        saved = counters(plain(game.srm))
+        state = plain(game.auto)
+        assert saved in (one, two), steps[n - 1]
+        paired = counters(battery(state))
+        assert paired in (one, two) and paired[0] <= saved[0], steps[n - 1]
+        log = game.run()
+        after = game.count()
+        assert after[0] > saved[0], (steps[n - 1], saved, after)
+        if paired == saved:
+            assert RESUMED in log and same(after) and not game.slots()
+        else:
+            # Only the battery arrived. Start from it and keep the state.
+            assert MIXED in log and after[1] < saved[1]
+            kept, = game.slots()
+            assert (game.save / kept).read_bytes() == left["Pair.state.auto"]
+            assert battery(plain(game.auto)) == plain(game.srm)
+            # The decision is not repeated.
+            assert RESUMED in game.run() and game.slots() == [kept]
+        assert battery(plain(game.auto)) == plain(game.srm)
+    print("PASS", len(steps), "stops during publication", flush=True)
+
+    # Stop inside the recovery itself. No arrival may vanish.
+    mixed = dict(first, **{"Pair.srm": second["Pair.srm"]})
+    game.put(mixed)
+    assert MIXED in game.run()
+    steps = game.steps.read_text().splitlines()
+    for n in range(1, len(steps) + 1):
+        game.put(mixed)
+        game.run(stop=n)
+        assert first["Pair.state.auto"] in game.files().values(), steps[n - 1]
+        saved = counters(plain(game.srm))
+        assert saved[0] >= two[0]
+        game.run()
+        assert first["Pair.state.auto"] in game.files().values(), steps[n - 1]
+        assert game.count()[0] > saved[0]
+    print("PASS", len(steps), "stops during recovery", flush=True)
+
+    # The rename of a battery file was lost but the later state survived.
+    game.put(dict(second, **{"Pair.srm": first["Pair.srm"]}))
+    assert RESUMED in game.run() and game.count()[0] > two[0] and not game.slots()
+    game.coherent()
+
+    # The battery can't be replaced. The state still carries it forward.
+    game.put(first)
+    link = game.folder / "link"
+    os.link(game.srm, link)
+    game.run()
+    assert plain(game.srm) == plain(link) and battery(plain(game.auto)) != plain(link)
+    link.unlink()
+    assert RESUMED in game.run() and game.count()[0] > two[0] and not game.slots()
+    game.coherent()
+
+    # The battery file is gone.
+    game.put({k: v for k, v in second.items() if k != "Pair.srm"})
+    assert RESUMED in game.run() and game.count()[0] > two[0]
+    game.coherent()
+
+    # States from before this format. Resume when the battery is inside,
+    # and keep the original when a new state takes its place.
+    legacy = without_pair(plain_bytes(game, second["Pair.state.auto"]))
+    game.put({"Pair.state.auto": legacy, "Pair.srm": second["Pair.srm"]})
+    assert RESUMED in game.run() and game.count()[0] > two[0]
+    kept, = game.slots()
+    assert (game.save / kept).read_bytes() == legacy
+    game.coherent()
+    assert RESUMED in game.run() and game.slots() == [kept]
+    legacy = without_pair(plain_bytes(game, first["Pair.state.auto"]))
+    game.put({"Pair.state.auto": legacy, "Pair.srm": second["Pair.srm"]})
+    assert MIXED in game.run()
+    kept, = game.slots()
+    assert (game.save / kept).read_bytes() == legacy and game.count()[0] > two[0]
+
+    # Damage anywhere never reaches the core or disappears.
+    good = plain_bytes(game, second["Pair.state.auto"])
+    for at in (4, 9, 40, len(good) // 2, good.index(b"BIRD", 24) + 5, len(good) - 12):
+        bad = bytearray(good)
+        bad[at] ^= 0x40
+        game.put(dict(second, **{"Pair.state.auto": bytes(bad)}))
+        log = game.run()
+        assert RESUMED not in log, at
+        kept, = game.slots()
+        assert (game.save / kept).read_bytes() == bad and game.count()[0] > two[0]
+    for size in (0, 7, 16, len(good) // 2, len(good) - 8):
+        game.put(dict(second, **{"Pair.state.auto": good[:size]}))
+        assert RESUMED not in game.run(), size
+        kept, = game.slots()
+        assert (game.save / kept).read_bytes() == good[:size] and game.count()[0] > two[0]
+
+    # A damaged battery is set aside. The state has a verified copy.
+    broken = b"#RZIPv\x01#" + bytes(40)
+    game.put(dict(second, **{"Pair.srm": broken}))
+    log = game.run()
+    assert "couldn't be read" in log and RESUMED in log and game.count()[0] > two[0]
+    assert (game.save / "Pair.srm.bird-1").read_bytes() == broken
+
+    # A fixed slot range keeps recovery away from the quick save slot.
+    game.put(mixed)
+    assert MIXED in game.run(index=False) and game.slots() == ["Pair.state999"]
+    print("PASS mixed, legacy, damaged and missing files", flush=True)
+
+    # Loading an older slot alone doesn't replace the newer battery, now or
+    # on the next resume. A new save in the game does.
+    game.put({})
+    game.rom.write_bytes(cartridge(game.clock, finite=True))
+    game.run()
+    old = game.files()["Pair.state.auto"]
+    game.auto.unlink()
+    game.run()
+    assert game.count() == (8192, 4096)
+    game.auto.unlink()
+    (game.save / "Pair.state1").write_bytes(old)
+    assert RESUMED in game.run(extra=("-e", "1"))
+    # Two frames ran, and saved, before the slot loaded.
+    newer, total = game.srm.read_bytes(), game.count()[0]
+    assert 8192 < total < 9500
+    for _ in range(2):
+        assert game.srm.read_bytes() == newer
+        assert counters(battery(plain(game.auto))) == (4096, 4096)
+        assert RESUMED in game.run() and game.slots() == ["Pair.state1"]
+    game.rom.write_bytes(cartridge(game.clock))
+    assert (game.save / "Pair.state1").read_bytes() == old
+    # A later battery still wins over the state held back above.
+    held = game.auto.read_bytes()
+    game.run(auto=False)
+    later = game.count()[0]
+    assert later > total and game.auto.read_bytes() == held
+    assert MIXED in game.run() and game.count()[0] > later
+    print("PASS chosen slot", flush=True)
+
+    # During play. A refused state must leave the session as it was, and a
+    # chosen one must not lose the battery that was there.
+    bad = bytearray(without_pair(plain_bytes(game, first["Pair.state.auto"])))
+    struct.pack_into("<I", bad, 12, struct.unpack_from("<I", bad, 12)[0] // 16 * 8)
+    size, = struct.unpack_from("<I", bad, 12)
+    play = dict(second, **{"Pair.state1": first["Pair.state.auto"],
+                           "Pair.state2": bytes(bad[:16 + size]) + b"END \0\0\0\0"})
+    game.put(play)
+    log = game.run(commands="20 LOAD_STATE_SLOT 2", frames=60)
+    assert "Failed to load state" in log, log[-3000:]
+    assert game.count()[0] > two[0] and same(game.count())
+    game.coherent()
+    game.put(play)
+    game.run(commands="20 LOAD_STATE_SLOT 1", frames=60)
+    assert one[0] < game.count()[0] and same(game.count())
+    game.coherent()
+    if UNDO:
+        game.put(play)
+        game.run(commands="20 LOAD_STATE_SLOT 1;40 VRR_RUNLOOP_TOGGLE", frames=60)
+        assert game.count()[0] > two[0] and same(game.count())
+        game.coherent()
+    # A limited slot range rotates without reaching a state set aside.
+    game.put(mixed)
+    assert MIXED in game.run(keep=3, frames=90, commands=";".join(
+        f"{n} SAVE_STATE" for n in range(10, 80, 10)))
+    assert (game.save / "Pair.state999").read_bytes() == first["Pair.state.auto"]
+    assert len(game.slots()) <= 5, game.slots()
+    print("PASS slots during play", flush=True)
+
+    # Stop anywhere in the very first session. Whatever arrived is kept.
+    game.put({})
+    game.run()
+    steps = game.steps.read_text().splitlines()
+    for n in range(1, len(steps) + 1):
+        game.put({})
+        game.run(stop=n)
+        saved = game.count()[0] if game.srm.exists() else 0
+        game.run()
+        assert game.count()[0] > saved and battery(plain(game.auto)) == plain(game.srm)
+    print("PASS", len(steps), "stops in a first session", flush=True)
+
+    # Periodic battery writes during play, with a power cut after each one.
+    game.put(first)
+    game.run(interval=1, frames=1500)
+    game.coherent()
+    steps = game.steps.read_text().splitlines()
+    for n in range(1, len(steps) + 1, 2):
+        game.put(first)
+        game.run(interval=1, frames=1500, stop=n)
+        saved = counters(plain(game.srm))[0]
+        assert saved >= one[0]
+        game.run()
+        assert game.count()[0] > saved and battery(plain(game.auto)) == plain(game.srm)
+        assert first["Pair.state.auto"] in game.files().values() or not game.slots()
+    print("PASS", len(steps), "stops with periodic battery writes", flush=True)
+
+
+def plain_bytes(game, data):
+    path = game.folder / "decode"
+    path.write_bytes(data)
+    return plain(path)
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise SystemExit("enable Python checks")
+    stop, core, *command = sys.argv[1:]
+    for clock in (False, True):
+        for zipped in (False, True):
+            with tempfile.TemporaryDirectory(prefix="bird-pairs.") as tmp:
+                print("clock", clock, "compressed", zipped, flush=True)
+                check(Game(Path(tmp), command, Path(core), stop, clock, zipped))

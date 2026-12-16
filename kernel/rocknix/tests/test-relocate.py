@@ -94,6 +94,10 @@ class Relocation(unittest.TestCase):
         put(info, b"metadata")
         self.assertEqual(import_save(*args, **pins, apply=True).read_bytes(), b"battery")
         self.assertRaises(ValueError, relocate, *self.args, apply=True)
+        flash = source.with_suffix(".flash")
+        put(flash, b"cartridge")
+        self.assertRaisesRegex(ValueError, "core for this save", import_save, self.root, self.new, flash,
+                               digest(rom).hex(), digest(flash).hex(), **pins, apply=True)
         put(self.root/"Saves"/owner/self.old/"Before.srm", b"battery")
         put(self.root/"States"/owner/self.old/"Before.state1", b"manual")
         relocate(*self.args, apply=True)

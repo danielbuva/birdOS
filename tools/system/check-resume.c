@@ -1,24 +1,52 @@
 /* Exercise the real main-thread handoff with a synthetic core. */
 #include <assert.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "resume-api.h"
+#include "pair-api.h"
 
 typedef int retro_task_t;
 typedef struct {
    void *data;
    int size;
    int bytes_read;
+   struct bird_pair *pair;
 } load_task_data_t;
 
-static struct {
+typedef struct {
    struct { bool notification_show_save_state; } bools;
-} settings;
+   struct { int state_slot; } ints;
+} settings_t;
+static settings_t config;
 static int notifications, consumed;
 static bool accept;
-#define config_get_ptr() (&settings)
+static enum bird_pair_result verdict;
+static int loaded, restored, kept, resets, free_slot, pairs;
+/* Stand in for save.c. Its own checks run the real frontend. */
+enum bird_pair_result bird_pair_result(const struct bird_pair *pair) { assert(pair); return verdict; }
+void bird_pair_load(const struct bird_pair *pair) { assert(pair && !loaded); loaded = 1; }
+void bird_pair_loaded(const struct bird_pair *pair) { assert(pair && loaded == 1); loaded = 2; }
+void bird_pair_free(struct bird_pair *pair) { pairs -= pair != NULL; }
+struct bird_record *bird_record_capture(void) { assert(loaded == 1); return (struct bird_record*)&config; }
+void bird_record_restore(const struct bird_record *record) { assert(record && resets); restored++; }
+void bird_record_free(struct bird_record *record) { (void)record; }
+static int flagged;
+void bird_resume_core(bool loading) { assert(flagged != loading); flagged = loading; }
+static void core_reset(void) { resets++; }
+int bird_keep_slot(void) { return free_slot; }
+int bird_state_keep(const char *path, int slot)
+{
+   assert(!strcmp(path, "Game.state.auto") && slot == free_slot);
+   kept++;
+   return slot ? abs(slot) : -1;
+}
+#define config_get_ptr() (&config)
+#define configuration_set_int(s, var, value) ((void)(s), (var) = (value))
 #define RARCH_ERR(...) ((void)0)
+#define RARCH_WARN(...) ((void)0)
+#define PATH_MAX_LENGTH 4096
 #define msg_hash_to_str(id) "failed"
 #define runloop_msg_queue_push(msg, ...) do { assert(*(msg)); notifications++; } while (0)
 #include "bird-resume.h"
@@ -69,7 +97,7 @@ int main(void)
 
    for (int i = 0; i < 4; i++)
    {
-      settings.bools.notification_show_save_state = i != 1;
+      config.bools.notification_show_save_state = i != 1;
       request(&next);
       bird_resume_read(&next, i == 0 ? NULL : sample(i == 1 ? 7 : 8),
             NULL, i == 2 ? "cancelled" : NULL);
@@ -84,5 +112,33 @@ int main(void)
    bird_resume_read(&next, sample(8), NULL, NULL);
    bird_resume_apply();
    assert(bird_resume == BIRD_RESUME_IDLE && consumed == 2 && notifications == 3);
+   bird_resume_reset();
+
+   /* An automatic state with a battery verdict. */
+   for (int i = 0; i < 16; i++)
+   {
+      bool fits = (verdict = i & 3) <= BIRD_PAIR_OTHER_WRITER;
+      int before = consumed;
+      accept = i < 8;
+      free_slot = i == 12 ? 0 : i & 4 ? 7 : -999;
+      config.ints.state_slot = loaded = restored = kept = resets = notifications = 0;
+      strcpy(resume_path, "Game.state.auto");
+      request(&next);
+      bird_resume_read(&next, sample(8), NULL, NULL);
+      resume_data->pair = (struct bird_pair*)&old;
+      pairs = 1;
+      bird_resume_apply();
+      assert(!flagged && consumed - before == fits && !pairs && !resume_data);
+      if (fits && accept)
+         assert(loaded == 2 && !kept && !resets && bird_resume == BIRD_RESUME_IDLE);
+      else
+      {
+         assert(kept == 1 && resets == fits && restored == fits && notifications == 1);
+         /* Without a free name the state stays and nothing replaces it. */
+         assert(bird_resume == (free_slot ? BIRD_RESUME_IDLE : BIRD_RESUME_FAILED));
+         assert(config.ints.state_slot == (free_slot > 0 ? 7 : 0));
+      }
+      bird_resume_reset();
+   }
    return 0;
 }

@@ -57,9 +57,17 @@ Preserve core-owned files too. The independent build now patches both known
 losses (106c8d5). Beetle NGP keeps the larger page range, refuses short
 snapshots, replaces its file atomically and keeps damaged ones. mGBA keeps
 the selected flash bank when a state load replaces the backing. Both run
-their checks against the real core objects during the build. The
-rebuilt cores use a new managed-save namespace. Moving existing managed
-saves there is untested. The installed
+their checks against the real core objects during the build.
+A further pair of patches covers states. In Beetle NGP a chosen older state
+no longer replaces the newer `.flash` file until the game writes again, an
+automatic state older than that file is refused, and damaged states report
+failure. mGBA delivers a save the game just made before a quit or another
+load, and a state from another game no longer replaces the battery. The
+rebuilt cores use a new managed-save namespace.
+[check-migrate.py](../tools/system/check-migrate.py) moved authored saves and
+states there with the import helper below, from two older builds each of
+these cores, PokeMini and Handy. It resumed them and kept every original.
+Mixed pairs started from the newer save. That ran in the arm64 container, not on a handheld. The installed
 system still has the old cores, and no real save has been tested on a
 handheld. Unpatched, the pinned Beetle NGP
 [commits cartridge flash on unload](https://github.com/libretro/beetle-ngp-libretro/blob/139fe34c8dfc5585d6ee1793a7902bca79d544de/mednafen/ngp/rom.c#L78-L89).
@@ -238,6 +246,8 @@ python3 kernel/rocknix/provision/import_save.py "$DATA" GB/Test.gb \
   --core-file "$CORES/gambatte_libretro.so" --core-sha "$CORE_SHA"
 ```
 
+The helper takes .srm and .rtc files, the private .flash (Beetle NGP),
+.eep (PokeMini) and .eeprom (Handy) files, and states.
 For an unmanaged .srm or .rtc omit the core arguments. For a **managed**
 destination give both core arguments and `--info-sha "$INFO_SHA"` for
 the reviewed sibling .info. Supply the regular pair from verified storage.

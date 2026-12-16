@@ -470,6 +470,7 @@ EOF
     cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -I. "$OLDPWD/$dir/check-session.c" -o session
     ./session
     sed -n '/^+enum bird_resume_phase$/,/^+}$/s/^+//p' "$OLDPWD/$dir/bird-resume.patch" >resume-api.h
+    sed -n '/^+enum bird_pair_result$/,/^+void bird_slot_end/s/^+//p' "$OLDPWD/$dir/bird-pair.patch" >pair-api.h
     cc -std=c11 -Wall -Wextra -Werror -I. "$OLDPWD/$dir/check-resume.c" -o resume
     ./resume
     cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror "$OLDPWD/$dir/check-save.c" -o save

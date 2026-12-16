@@ -692,7 +692,7 @@ expected_host_only = {
         "providers.sh", "providers.sources", "port-libs.sh", "ports.sha256", "install-providers.sh", "armhf_defconfig", "armhf.sh", "armhf.sources", "armhf.mk", "start_portmaster.sh",
         "bird-session.h", "bird-session.patch", "check-session.c",
         "bird-resume.h", "bird-resume.patch", "check-resume.c",
-        "bird-save.h", "bird-publish.patch", "bird-exit.patch", "bird-media.patch", "rewind.patch", "check-rewind.c", "check-save.c", "check-saves.py",
+        "bird-save.h", "bird-publish.patch", "bird-exit.patch", "bird-media.patch", "rewind.patch", "check-rewind.c", "check-save.c", "check-saves.py", "bird-pair.h", "bird-pair.patch", "check-stop.c", "check-pairs.py", "check-migrate.py",
         "bird-mpv.h", "bird-mpv.patch", "check-mpv.py",
         "bird-scope.c", "check-scope.py", "bird-standby.c", "check-standby.py",
         "image.sh", "languages.py", "console.sh", "assets.sh", "h700-pad.patch", "h700-pad.py", "netplay.patch", "retroarch-settings.sh", "settings.patch", "wrapper.py", "userconfig.sh", "overlay-base.sh", "check-system.py", "check-ppsspp.cpp",
@@ -700,7 +700,7 @@ expected_host_only = {
         "build.sh", "compose.sh", "check-config.sh", "Dockerfile", "sources", "buildroot.patch", "rg34xx_sp_defconfig", "busybox.fragment",
     )},
     **{f"tools/system/{name}": ("test-source-system.sh", "test-core-options.sh") for name in (
-        "cores.sh", "cores.lock", "core-options.cpp", "core-options.sh", "ngp-flash.patch", "check-ngp.c", "mgba-bank.patch", "check-mgba.c",
+        "cores.sh", "cores.lock", "core-options.cpp", "core-options.sh", "ngp-flash.patch", "check-ngp.c", "mgba-bank.patch", "check-mgba.c", "ngp-lineage.patch", "mgba-settle.patch", "check-mgba-state.c", "pokemini-battery.patch", "handy-battery.patch",
     )},
     **{f"tools/retroarch/{name}": ("test-retroarch-build.sh",) for name in (
         "build.sh", "compile.sh", "sdk.sha256", "link.txt", "providers.sh", "runtime.py", "gb.cfg",

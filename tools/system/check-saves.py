@@ -136,7 +136,12 @@ def check(frontend, core, provider=None):
         state.write_bytes(b"RASTATE\x01MEM \xff\xff\xff\xff")
         before = state.read_bytes(), thumb.read_bytes()
         log = run(True)
-        assert "Resume rejected" in log and (state.read_bytes(), thumb.read_bytes()) == before, log[-900:]
+        # The damaged state moves to a slot with its thumbnail. Play and
+        # saving continue from the battery.
+        kept = folder / "Save.state999"
+        assert "is kept in state slot 999" in log, log[-900:]
+        assert (kept.read_bytes(), (folder / "Save.state999.png").read_bytes()) == before
+        assert "Resume applied." in run(True)
         print("PASS raw and RZIP states, SRAM, thumbnails, failed writes and rejected input")
 
 

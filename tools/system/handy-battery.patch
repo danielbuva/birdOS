@@ -1,0 +1,70 @@
+diff --git a/libretro/libretro.cpp b/libretro/libretro.cpp
+index ad4efd7..73a54ea 100644
+--- a/libretro/libretro.cpp
++++ b/libretro/libretro.cpp
+@@ -880,7 +880,6 @@ void retro_reset(void)
+ {
+    if(lynx)
+    {
+-      lynx->SaveEEPROM();
+       lynx->Reset();
+    }
+ }
+@@ -889,7 +888,6 @@ void retro_deinit(void)
+ {
+    if(lynx)
+    {
+-      lynx->SaveEEPROM();
+       delete lynx;
+       lynx=0;
+    }
+@@ -1249,7 +1247,6 @@ bool retro_load_game(const struct retro_game_info *info)
+ 
+    if (lynx)
+    {
+-      lynx->SaveEEPROM();
+       delete lynx;
+       lynx=0;
+    }
+@@ -1296,6 +1293,9 @@ void *retro_get_memory_data(unsigned type)
+ {
+    if (lynx && type == RETRO_MEMORY_SYSTEM_RAM)
+       return lynx->GetRamPointer();
++   /* The frontend loads and saves the cartridge EEPROM. */
++   if (lynx && type == RETRO_MEMORY_SAVE_RAM && lynx->mEEPROM->Available())
++      return lynx->mEEPROM->Data();
+    return NULL;
+ }
+ 
+@@ -1303,5 +1303,7 @@ size_t retro_get_memory_size(unsigned type)
+ {
+    if (type == RETRO_MEMORY_SYSTEM_RAM)
+       return 1024 * 64;
++   if (lynx && type == RETRO_MEMORY_SAVE_RAM && lynx->mEEPROM->Available())
++      return lynx->mEEPROM->Size();
+    return 0;
+ }
+diff --git a/lynx/eeprom.h b/lynx/eeprom.h
+index 8966e51..e6cdf64 100644
+--- a/lynx/eeprom.h
++++ b/lynx/eeprom.h
+@@ -48,6 +48,7 @@ public:
+    };
+    void SetEEPROMType(UBYTE b);
+    int Size(void);
++   void *Data(void) { return romdata; };
+    void InitFrom(char *data,int count){ memcpy(romdata,data,__min(count,Size()));};
+ 
+    void Poke(ULONG addr,UBYTE data) { };
+diff --git a/lynx/system.cpp b/lynx/system.cpp
+index 522c990..db4ffdd 100644
+--- a/lynx/system.cpp
++++ b/lynx/system.cpp
+@@ -278,7 +278,6 @@ CSystem::CSystem(const char *gamefile,
+ 
+    mEEPROM->SetEEPROMType(mCart->mEEPROMType);
+    mEEPROM->SetFilename(eepromfile);
+-   mEEPROM->Load();
+ }
+ 
+ void CSystem::SaveEEPROM(void)

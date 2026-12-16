@@ -1,0 +1,677 @@
+diff --git a/command.c b/command.c
+index c70d8cf..dc01fff 100644
+--- a/command.c
++++ b/command.c
+@@ -1684,7 +1684,7 @@ bool command_event_load_auto_state(void)
+    if (!path_is_valid(savestate_name_auto))
+       return false;
+ 
+-   ret = content_load_state(savestate_name_auto, true);
++   ret = bird_resume_state(savestate_name_auto);
+ 
+    RARCH_LOG("[State] %s \"%s\".\n",
+          msg_hash_to_str(MSG_FOUND_AUTO_SAVESTATE_IN),
+@@ -1788,6 +1788,10 @@ static void command_scan_states(
+       }
+       idx = string_to_unsigned(end);
+ 
++      /* States set aside by recovery are not part of the range. */
++      if (savestate_max_keep && savestate_max_keep < 900 && idx >= 900)
++         continue;
++
+       /* Simple administration: max, total. */
+       if (idx > max_idx)
+          max_idx = idx;
+diff --git a/content.h b/content.h
+index c7973ba..f22cf64 100644
+--- a/content.h
++++ b/content.h
+@@ -68,6 +68,7 @@ static inline bool bird_resume_waiting(void)
+ 
+ /* Load a state from disk to memory. */
+ bool content_load_state(const char* path, bool autoload);
++bool bird_resume_state(const char *path);
+ 
+ /* Save a state from memory to disk. */
+ bool content_save_state(const char *path, bool save_to_disk);
+@@ -84,6 +85,42 @@ struct screenshot_task_state;
+ struct screenshot_task_state *bird_thumbnail_capture(const char *path);
+ bool bird_thumbnail_finish(struct screenshot_task_state *shot, bool save);
+ 
++/* An automatic state and the battery files it belongs with. */
++enum bird_pair_result
++{
++   BIRD_PAIR_MATCH,
++   BIRD_PAIR_OTHER_WRITER,    /* battery fits, core unknown or changed */
++   BIRD_PAIR_BATTERY_NEWER,
++   BIRD_PAIR_DAMAGED
++};
++struct bird_record;
++struct bird_pair;
++struct bird_record *bird_record_capture(void);
++bool bird_record_publish(struct bird_record *record);
++bool bird_record_commit(const char *path, const void *state, size_t size,
++      struct bird_record *record, bool compress);
++void bird_record_replace(struct bird_record *record, const char *path);
++void bird_record_restore(const struct bird_record *record);
++void bird_record_free(struct bird_record *record);
++void bird_exit_owns_ram(void);
++void bird_autosave_pause(void);
++void bird_autosave_resume(void);
++bool bird_ram_blocked(void);
++struct bird_pair *bird_pair_new(void);
++void bird_pair_check(struct bird_pair *pair, const void *state, size_t size);
++enum bird_pair_result bird_pair_result(const struct bird_pair *pair);
++void bird_resume_core(bool loading);
++void bird_power_off(bool state_saved);
++void bird_pair_load(const struct bird_pair *pair);
++void bird_pair_loaded(const struct bird_pair *pair);
++void bird_pair_free(struct bird_pair *pair);
++int bird_keep_slot(void);
++int bird_state_keep(const char *path, int slot);
++struct bird_record *bird_slot_begin(void);
++void bird_slot_battery(const void *state, size_t size);
++void bird_slot_undo_battery(void);
++void bird_slot_end(struct bird_record *before, bool loaded);
++
+ /* Check a ram state write to disk. */
+ bool content_ram_state_pending(void);
+ 
+diff --git a/retroarch.c b/retroarch.c
+index fb4b972..b68bdcf 100644
+--- a/retroarch.c
++++ b/retroarch.c
+@@ -8616,6 +8616,7 @@ bool retroarch_ctl(enum rarch_ctl_state state, void *data)
+ 
+             command_event(CMD_EVENT_RECORD_DEINIT, NULL);
+ 
++            bird_power_off(false);
+             command_event(CMD_EVENT_SAVE_FILES, NULL);
+ 
+ #ifdef HAVE_REWIND
+diff --git a/runloop.c b/runloop.c
+index 784bd96..8ed1e99 100644
+--- a/runloop.c
++++ b/runloop.c
+@@ -4296,8 +4296,6 @@ static void runloop_path_init_savefile(runloop_state_t *runloop_st)
+             msg_hash_to_str(MSG_SRAM_WILL_NOT_BE_SAVED));
+       return;
+    }
+-
+-   command_event(CMD_EVENT_AUTOSAVE_INIT, NULL);
+ }
+ 
+ static bool event_init_content(
+@@ -4430,6 +4428,10 @@ static bool event_init_content(
+       }
+    }
+ 
++   /* Never let the battery writer see the bytes before the file loads. */
++   if ((runloop_st->flags & RUNLOOP_FLAG_USE_SRAM) && !bird_ram_blocked())
++      command_event(CMD_EVENT_AUTOSAVE_INIT, NULL);
++
+ #ifdef HAVE_BSV_MOVIE
+    movie_stop(input_st);
+    if (input_st->bsv_movie_state.flags & BSV_FLAG_MOVIE_START_RECORDING)
+@@ -7659,6 +7661,12 @@ int runloop_iterate(void)
+          break;
+    }
+ 
++   /* File I/O can overlap initialization. Only the core needs the
++    * two-frame warmup. A cancelled launch never enters this step.
++    * Outside the battery lock, since it may restart that writer. */
++   if (bird_resume == BIRD_RESUME_READY && video_st->frame_count >= 2)
++      bird_resume_apply();
++
+ #ifdef HAVE_THREADS
+    if (runloop_st->flags & RUNLOOP_FLAG_AUTOSAVE)
+       autosave_lock();
+@@ -7673,11 +7681,6 @@ int runloop_iterate(void)
+             camera_st->cb.frame_raw_framebuffer,
+             camera_st->cb.frame_opengl_texture);
+ 
+-   /* File I/O can overlap initialization. Only the core needs the
+-    * two-frame warmup. A cancelled launch never enters this step. */
+-   if (bird_resume == BIRD_RESUME_READY && video_st->frame_count >= 2)
+-      bird_resume_apply();
+-
+    /* Measure the time between core_run() and video_driver_frame() */
+    runloop_st->core_run_time = cpu_features_get_time_usec();
+ 
+diff --git a/save.c b/save.c
+index dffc2c8..e14080d 100644
+--- a/save.c
++++ b/save.c
+@@ -75,6 +75,7 @@ struct autosave
+    unsigned interval;
+    bool dirty;      /* buffer lock */
+    bool quit;       /* condition lock */
++   bool discard;    /* condition lock. The caller owns the final write. */
+    bool compress;   /* immutable */
+ };
+ 
+@@ -97,6 +98,9 @@ static struct autosave_st autosave_state;
+  *  - The file write happens entirely outside the lock,
+  *    so the core is never stalled on disk I/O.
+  **/
++static bool bird_ram_write(const char *path, const void *data, size_t size,
++      bool compress, char *old);
++
+ static void autosave_thread(void *data)
+ {
+    autosave_t *save = (autosave_t*)data;
+@@ -165,8 +169,8 @@ static void autosave_thread(void *data)
+        * publication even when there is no new difference next interval. */
+       if (differ || retry)
+       {
+-         retry = !bird_save_buffer(save->path, save->buffer,
+-               save->bufsize, save->compress);
++         retry = !bird_ram_write(save->path, save->buffer,
++               save->bufsize, save->compress, NULL);
+          if (retry)
+             RARCH_ERR("[SRAM] Autosave failed. Will retry.\n");
+       }
+@@ -188,6 +192,11 @@ static void autosave_thread(void *data)
+ #endif
+             );
+ 
++      if (save->discard)
++      {
++         slock_unlock(save->cond_lock);
++         break;
++      }
+       slock_unlock(save->cond_lock);
+    }
+ }
+@@ -215,6 +224,7 @@ static autosave_t *autosave_new(const char *path,
+ 
+    handle->dirty                 = !bird_resume_waiting();
+    handle->quit                  = false;
++   handle->discard               = false;
+    handle->compress              = compress;
+    handle->bufsize               = len;
+    handle->interval              = interval;
+@@ -291,10 +301,11 @@ static autosave_t *autosave_new(const char *path,
+  *
+  * Frees autosave object and all associated resources.
+  **/
+-static void autosave_free(autosave_t *handle)
++static void autosave_free(autosave_t *handle, bool flush)
+ {
+    slock_lock(handle->cond_lock);
+    handle->quit = true;
++   handle->discard = !flush;
+    slock_unlock(handle->cond_lock);
+    scond_signal(handle->cond);
+    sthread_join(handle->thread);
+@@ -360,7 +371,7 @@ bool autosave_init(bool compress_files, unsigned autosave_interval)
+    return true;
+ }
+ 
+-void autosave_deinit(void)
++static void autosave_stop(bool flush)
+ {
+    unsigned i;
+ 
+@@ -368,7 +379,7 @@ void autosave_deinit(void)
+    {
+       autosave_t *handle = autosave_state.list[i];
+       if (handle)
+-         autosave_free(handle);
++         autosave_free(handle, flush);
+       autosave_state.list[i] = NULL;
+    }
+ 
+@@ -378,6 +389,11 @@ void autosave_deinit(void)
+    autosave_state.num      = 0;
+ }
+ 
++void autosave_deinit(void)
++{
++   autosave_stop(true);
++}
++
+ /**
+  * autosave_lock:
+  *
+@@ -458,6 +474,9 @@ static bool content_get_memory(retro_ctx_memory_info_t *mem_info,
+    return true;
+ }
+ 
++static bool dump_to_file_desperate(const void *data, size_t len, unsigned type);
++#include "bird-pair.h"
++
+ /**
+  * content_load_ram_file:
+  * @slot             : index into task_save_files
+@@ -491,7 +510,24 @@ static bool content_load_ram_file(unsigned slot)
+ #else
+    if (!filestream_read_file(ram.path, &buf, &rc))
+ #endif
++   {
++      struct stat st;
++      const char *msg = "The battery save couldn't be read. It is kept next to the new one.";
++      free(buf);
++      if (!stat(ram.path, &st) && !st.st_size)
++         return false;
++      /* Keep it out of the way of the next write. Failing that, write
++       * nothing at all during this session. */
++      if (!bird_set_aside(ram.path))
++      {
++         bird_blocked = true;
++         msg = "The battery save couldn't be read. This session won't be saved.";
++      }
++      RARCH_ERR("[SRAM] %s\n", msg);
++      runloop_msg_queue_push(msg, strlen(msg), 1, 360, true, NULL,
++            MESSAGE_QUEUE_ICON_DEFAULT, MESSAGE_QUEUE_CATEGORY_ERROR);
+       return false;
++   }
+ 
+    if (rc > 0)
+    {
+@@ -563,94 +599,23 @@ static bool dump_to_file_desperate(const void *data,
+    return false;
+ }
+ 
+-/**
+- * content_save_ram_file:
+- * @slot             : index into task_save_files
+- * @compress         : whether to use rzip compression
+- *
+- * Save a RAM state from memory to disk.
+- * Skips the write if the on-disk content already
+- * matches memory (common when autosave has been active).
+- */
+-static bool content_save_ram_file(unsigned slot, bool compress)
+-{
+-   struct ram_type ram;
+-   retro_ctx_memory_info_t mem_info;
+-   int64_t disk_rc;
+-   void *disk_buf = NULL;
+-
+-   if (!content_get_memory(&mem_info, &ram, slot))
+-      return false;
+-
+-   /* Quick check: if the file already exists and matches
+-    * current memory contents, skip the write entirely.
+-    * This is the common case when autosave has been running. */
+-   if (   ram.path && *ram.path
+-       &&  path_is_valid(ram.path))
+-   {
+-#if defined(HAVE_ZLIB)
+-      bool read_ok = rzipstream_read_file(ram.path, &disk_buf, &disk_rc);
+-#else
+-      bool read_ok = filestream_read_file(ram.path, &disk_buf, &disk_rc);
+-#endif
+-      if (read_ok && disk_buf)
+-      {
+-         bool matches = (disk_rc == (int64_t)mem_info.size)
+-            && (memcmp(disk_buf, mem_info.data, mem_info.size) == 0);
+-         free(disk_buf);
+-         if (matches)
+-         {
+-            RARCH_LOG("[SRAM] %s \"%s\" (unchanged, skipping write).\n",
+-                  msg_hash_to_str(MSG_SAVED_SUCCESSFULLY_TO),
+-                  ram.path);
+-            return true;
+-         }
+-      }
+-      else if (disk_buf)
+-         free(disk_buf);
+-   }
+-
+-   RARCH_LOG("[SRAM] %s #%u %s \"%s\".\n",
+-         msg_hash_to_str(MSG_SAVING_RAM_TYPE),
+-         ram.type,
+-         msg_hash_to_str(MSG_TO),
+-         ram.path);
+-
+-   if (!bird_save_buffer(ram.path, mem_info.data, mem_info.size, compress))
+-      goto fail;
+-
+-   RARCH_LOG("[SRAM] %s \"%s\".\n",
+-         msg_hash_to_str(MSG_SAVED_SUCCESSFULLY_TO),
+-         ram.path);
+-
+-   return true;
+-
+-fail:
+-   RARCH_ERR("[SRAM] %s.\n",
+-         msg_hash_to_str(MSG_FAILED_TO_SAVE_SRAM));
+-   RARCH_WARN("[SRAM] Attempting to recover...\n");
+-
+-   /* In case the file could not be written to,
+-    * the fallback function 'dump_to_file_desperate'
+-    * will be called. */
+-   if (!dump_to_file_desperate(
+-            mem_info.data, mem_info.size, ram.type))
+-      RARCH_WARN("[SRAM] Failed. Cannot recover save file.\n");
+-   return false;
+-}
+-
+ bool event_save_files(bool is_sram_used, bool compress_files,
+       const char *path_cheat_database)
+ {
+-   unsigned i;
++   struct bird_record *record;
++   bool ok;
+ #ifdef HAVE_CHEATS
+    cheat_manager_save_game_specific_cheats(path_cheat_database);
+ #endif
+    if (!task_save_files || !is_sram_used || bird_resume_waiting())
+       return false;
+-   for (i = 0; i < task_save_files->size; i++)
+-      content_save_ram_file(i, compress_files);
+-   return true;
++   if (bird_flushed)
++      return true; /* the exit writer has its own copy */
++   if (!(record = bird_record_capture()))
++      return false;
++   ok = bird_record_publish(record);
++   bird_record_free(record);
++   return ok;
+ }
+ 
+ bool event_load_save_files(bool is_sram_load_disabled)
+@@ -676,7 +641,9 @@ void path_init_savefile_rtc(const char *savefile_path)
+    char savefile_name_rtc[PATH_MAX_LENGTH];
+ 
+    attr.i = RETRO_MEMORY_SAVE_RAM;
+-   string_list_append(task_save_files, savefile_path, attr);
++   fill_pathname(savefile_name_rtc, savefile_path, bird_ram_extension(),
++         sizeof(savefile_name_rtc));
++   string_list_append(task_save_files, savefile_name_rtc, attr);
+ 
+    /* Infer .rtc save path from save RAM path. */
+    attr.i = RETRO_MEMORY_RTC;
+@@ -695,6 +662,7 @@ void path_deinit_savefile(void)
+ 
+ void path_init_savefile_new(void)
+ {
++   bird_pair_reset();
+    task_save_files = string_list_new();
+ }
+ 
+diff --git a/tasks/task_save.c b/tasks/task_save.c
+index 429c34e..df09df0 100644
+--- a/tasks/task_save.c
++++ b/tasks/task_save.c
+@@ -117,6 +117,7 @@ typedef struct
+    ssize_t size;
+    ssize_t written;
+    ssize_t bytes_read;
++   struct bird_pair *pair; /* automatic resume only */
+    int state_slot;
+    uint8_t flags;
+    char path[PATH_MAX_LENGTH];
+@@ -180,6 +181,7 @@ bool content_undo_load_state(void)
+    unsigned num_blocks       = 0;
+    void *temp_data           = NULL;
+    struct sram_block *blocks = NULL;
++   struct bird_record *before;
+    struct string_list *savefile_list = (struct string_list*)savefile_ptr_get();
+ 
+    if (!core_info_current_supports_savestate())
+@@ -271,7 +273,11 @@ bool content_undo_load_state(void)
+    what we're undoing */
+    content_save_state("RAM", false);
+ 
+-   ret = content_deserialize_state(temp_data, temp_data_size);
++   if ((before = bird_slot_begin()))
++   {
++      bird_slot_undo_battery();
++      ret = content_deserialize_state(temp_data, temp_data_size);
++   }
+ 
+    /* Clean up the temporary copy */
+    free(temp_data);
+@@ -300,6 +306,8 @@ bool content_undo_load_state(void)
+       blocks[i].data = NULL;
+    }
+    free(blocks);
++   if (before)
++      bird_slot_end(before, ret);
+ 
+    if (!ret)
+    {
+@@ -508,6 +516,7 @@ struct bird_exit_job
+    struct screenshot_task_state *thumbnail;
+    void *data;
+    size_t size;
++   struct bird_record *record;
+    bool compress, written, thumbnail_error;
+    char path[];
+ };
+@@ -516,7 +525,14 @@ static struct bird_exit_job *exit_save;
+ static void bird_exit_write(void *data)
+ {
+    struct bird_exit_job *job = (struct bird_exit_job*)data;
+-   job->written = bird_save_buffer(job->path, job->data, job->size, job->compress);
++   /* Battery first. If this stops halfway the game's own save is safe. */
++   if (job->record)
++   {
++      bird_record_publish(job->record);
++      job->written = job->data && bird_record_commit(job->path, job->data,
++            job->size, job->record, job->compress);
++      bird_record_free(job->record);
++   }
+    free(job->data);
+    if (job->thumbnail)
+       job->thumbnail_error = !bird_thumbnail_finish(job->thumbnail, job->written);
+@@ -552,10 +568,17 @@ bool bird_exit_save(const char *path)
+    /* Serialization already queries the size. Never retry the core if
+     * it refused or failed to produce this snapshot. Report on join. */
+    job->data = content_get_serialized_data(&job->size);
+-   if (!job->data)
++   bird_power_off(job->data != NULL);
++   if ((job->record = bird_record_capture()))
++   {
++      bird_exit_owns_ram();
++      if (job->data)
++         bird_record_replace(job->record, job->path);
++   }
++   if (!job->record && !job->data)
+       return true;
+    job->compress = settings->bools.savestate_file_compression;
+-   if (settings->bools.savestate_thumbnail_enable)
++   if (job->data && settings->bools.savestate_thumbnail_enable)
+    {
+       job->thumbnail = bird_thumbnail_capture(job->path);
+       job->thumbnail_error = !job->thumbnail;
+@@ -796,6 +819,8 @@ static void task_load_handler(retro_task_t *task)
+ 
+    if (state->bytes_read == state->size)
+    {
++      if (state->pair)
++         bird_pair_check(state->pair, state->data, state->size);
+       task_free_title(task);
+ 
+       if (!(flg & RETRO_TASK_FLG_MUTE) && !(state->flags & SAVE_TASK_FLAG_AUTOLOAD))
+@@ -998,11 +1023,12 @@ static void content_load_state_cb(retro_task_t *task,
+       void *user_data, const char *error)
+ {
+    unsigned i;
+-   bool ret;
++   bool ret, undo;
+    load_task_data_t *load_data = (load_task_data_t*)task_data;
+    ssize_t _len;
+    unsigned num_blocks         = 0;
+    void *buf;
++   struct bird_record *before  = NULL;
+    struct sram_block *blocks   = NULL;
+    struct string_list *savefile_list = (struct string_list*)savefile_ptr_get();
+ 
+@@ -1026,6 +1052,10 @@ static void content_load_state_cb(retro_task_t *task,
+    if (error || _len <= 0 || !buf || load_data->bytes_read != _len)
+       goto error;
+ 
++   /* Automatic resumes were checked against the battery already. */
++   if (!bird_resume_applying && !(before = bird_slot_begin()))
++      goto error;
++
+    if (     savefile_list
+          && savefile_list->size
+          && config_get_ptr()->bools.block_sram_overwrite
+@@ -1075,9 +1105,14 @@ static void content_load_state_cb(retro_task_t *task,
+    }
+ 
+    /* Backup the current state so we can undo this load */
+-   content_save_state("RAM", false);
++   undo = content_save_state("RAM", false);
+ 
++   if (before)
++      bird_slot_battery(buf, _len);
+    ret = content_deserialize_state(buf, _len);
++   /* Some cores change before they refuse. Go back to the copy above. */
++   if (!ret && before && undo)
++      content_deserialize_state(undo_load_buf.data, undo_load_buf.size);
+ 
+    /* Flush back. */
+    for (i = 0; i < num_blocks; i++)
+@@ -1099,6 +1134,8 @@ static void content_load_state_cb(retro_task_t *task,
+    for (i = 0; i < num_blocks; i++)
+       free(blocks[i].data);
+    free(blocks);
++   if (before)
++      bird_slot_end(before, ret);
+ 
+    if (!ret)
+       goto error;
+@@ -1250,7 +1287,7 @@ error:
+  *
+  * Returns: true if successful, false otherwise.
+  **/
+-bool content_auto_save_state(const char *path)
++static bool bird_auto_save(const char *path, bool closing)
+ {
+    size_t _len;
+    settings_t *settings = config_get_ptr();
+@@ -1275,8 +1312,22 @@ bool content_auto_save_state(const char *path)
+    if (!serial_data)
+       return false;
+ 
+-   written = bird_save_buffer(path, serial_data, _len,
+-         settings->bools.savestate_file_compression);
++   /* No other writer may touch the battery between the two files. */
++   bird_autosave_pause();
++   if (closing)
++      bird_power_off(true);
++   {
++      struct bird_record *record = bird_record_capture();
++      if (record)
++      {
++         bird_record_replace(record, path);
++         bird_record_publish(record);
++      }
++      written = record && bird_record_commit(path, serial_data, _len, record,
++            settings->bools.savestate_file_compression);
++      bird_record_free(record);
++   }
++   bird_autosave_resume();
+    free(serial_data);
+    if (!written)
+       return false;
+@@ -1294,6 +1345,12 @@ bool content_auto_save_state(const char *path)
+    return true;
+ }
+ 
++/* The content is closing. */
++bool content_auto_save_state(const char *path)
++{
++   return bird_auto_save(path, true);
++}
++
+ /**
+  * content_save_state:
+  * @path      : path of saved state that shall be written to.
+@@ -1430,7 +1487,7 @@ void content_wait_for_load_state_task(void)
+  *
+  * @return true if successful, false otherwise.
+  **/
+-bool content_load_state(const char *path, bool autoload)
++static bool content_queue_load(const char *path, bool autoload, bool paired)
+ {
+    retro_task_t       *task        = NULL;
+    save_task_state_t *state        = NULL;
+@@ -1442,6 +1499,8 @@ bool content_load_state(const char *path, bool autoload)
+       if (bird_resume_waiting())
+          return false;
+       bird_resume = BIRD_RESUME_FAILED;
++      if (bird_ram_blocked())
++         return false;
+    }
+    if (!core_info_current_supports_savestate())
+    {
+@@ -1453,7 +1512,7 @@ bool content_load_state(const char *path, bool autoload)
+    task  = task_init();
+    state = (save_task_state_t*)calloc(1, sizeof(*state));
+ 
+-   if (!task || !state)
++   if (!task || !state || (paired && !(state->pair = bird_pair_new())))
+       goto error;
+ 
+    strlcpy(state->path, path, sizeof(state->path));
+@@ -1488,6 +1547,7 @@ bool content_load_state(const char *path, bool autoload)
+    if (autoload)
+    {
+       resume_task = task;
++      strlcpy(resume_path, paired ? path : "", sizeof(resume_path));
+       bird_resume = BIRD_RESUME_READING;
+    }
+ 
+@@ -1495,13 +1555,27 @@ bool content_load_state(const char *path, bool autoload)
+ 
+ error:
+    if (state)
++   {
++      bird_pair_free(state->pair);
+       free(state);
++   }
+    if (task)
+       free(task);
+ 
+    return false;
+ }
+ 
++bool content_load_state(const char *path, bool autoload)
++{
++   return content_queue_load(path, autoload, false);
++}
++
++/* The state saved on exit. Compare it with the battery before loading. */
++bool bird_resume_state(const char *path)
++{
++   return content_queue_load(path, true, true);
++}
++
+ bool content_rename_state(const char *origin, const char *dest)
+ {
+    if (filestream_exists(dest))
+@@ -1569,6 +1643,7 @@ bool content_undo_save_disabled(void)
+ bool content_load_state_from_ram(void)
+ {
+    bool ret        = false;
++   struct bird_record *before;
+ 
+    if (!core_info_current_supports_savestate())
+    {
+@@ -1588,7 +1663,11 @@ bool content_load_state_from_ram(void)
+    /* Backup the current state so we can undo this load */
+    content_save_state("RAM", false);
+ 
+-   ret = content_deserialize_state(ram_buf.state_buf.data, ram_buf.state_buf.size);
++   if ((before = bird_slot_begin()))
++   {
++      ret = content_deserialize_state(ram_buf.state_buf.data, ram_buf.state_buf.size);
++      bird_slot_end(before, ret);
++   }
+    if (!ret)
+    {
+       RARCH_ERR("[State] %s.\n",
+@@ -1715,5 +1794,5 @@ bool content_save_state_automatic(void)
+    /* Update the last savestate time, rinse/repeat */
+    last_savestate_automatic_time = current_time;
+    
+-   return content_auto_save_state(savestate_path);
++   return bird_auto_save(savestate_path, false);
+ }

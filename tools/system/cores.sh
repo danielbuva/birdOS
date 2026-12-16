@@ -49,6 +49,10 @@ check_flash() {
             grep -m1 'src/gba/savedata' | tr ' ' '\n' | grep -E '^-[DI]')
         "$CC" -O1 -std=gnu11 "${flags[@]}" -Iinclude -Isrc /recipe/check-mgba.c "${objects[@]}" -lm -lpthread -o "$probe"
         run >/dev/null
+        # This one includes the frontend interface to reach its battery.
+        mapfile -t objects < <(printf '%s\n' "${objects[@]}" | grep -v '/platform/libretro/libretro\.o$')
+        "$CC" -O1 -std=gnu11 "${flags[@]}" -Iinclude -Isrc -I. /recipe/check-mgba-state.c "${objects[@]}" -lm -lpthread -o "$probe"
+        run
         return
     fi
     "$CC" -O1 -Ilibretro-common/include -c /recipe/check-ngp.c -o "$probe.o"
@@ -68,6 +72,29 @@ check_flash() {
     run "$saves" w201000=34
     cmp "$saves/cut" "$saves/test.flash.damaged0"
     run "$saves" e201000=34
+    # A chosen older state alone leaves the newer file. A save after it wins.
+    rm "$saves"/*
+    run "$saves" pempty w201000=34 pold w201000=35
+    run "$saves" lempty e201000=0; run "$saves" e201000=35
+    run "$saves" lold e201000=34; run "$saves" e201000=35
+    run "$saves" w201000=38 lold; run "$saves" e201000=38
+    run "$saves" lold w201100=44; run "$saves" e201000=34 e201100=44
+    # Run-ahead loads the state it just saved. The page still needs saving.
+    run "$saves" w201000=45 s s; run "$saves" e201000=45
+    # Automatic states. The normal exit, then each half arriving alone.
+    run "$saves" w201000=50 pauto; cp "$saves/test.flash" "$saves/before"
+    run "$saves" rauto e201000=50 w201000=51 pnext; run "$saves" e201000=51
+    run "$saves" xauto e201000=51 rnext e201000=51; run "$saves" e201000=51
+    cp "$saves/before" "$saves/test.flash"
+    run "$saves" e201000=50 rnext e201000=51; run "$saves" e201000=51
+    rm "$saves/test.flash"
+    run "$saves" rnext e201000=51; run "$saves" e201000=51
+    # An older slot, resumed later without another save in the game.
+    run "$saves" lauto e201000=50 pheld k; run "$saves" rheld e201000=50 pheld
+    run "$saves" e201000=51 rheld e201000=50
+    # Refused input leaves the cartridge alone.
+    head -c 64 /dev/zero >"$saves/zero"; head -c 4000 "$saves/auto" >"$saves/short"
+    run "$saves" xzero xshort e201000=51; run "$saves" e201000=51
 }
 # The arm64 builder cannot execute hard-float clients. Exercise their
 # metadata in the multilib guest under the actual COMPAT kernel.
@@ -116,8 +143,9 @@ one() (
     esac
     # Preserve cartridge flash through reopening, snapshots and remaps.
     case "$core" in
-        beetle_ngp) patch -p1 --fuzz=0 </recipe/ngp-flash.patch ;;
-        mgba) patch -p1 --fuzz=0 </recipe/mgba-bank.patch ;;
+        beetle_ngp) patch -p1 --fuzz=0 </recipe/ngp-flash.patch; patch -p1 --fuzz=0 </recipe/ngp-lineage.patch ;;
+        mgba) patch -p1 --fuzz=0 </recipe/mgba-bank.patch; patch -p1 --fuzz=0 </recipe/mgba-settle.patch ;;
+        pokemini|handy) patch -p1 --fuzz=0 </recipe/$core-battery.patch ;;
     esac
     output=${core}_libretro
     metadata=$output

@@ -1,0 +1,71 @@
+diff --git a/include/mgba/internal/gba/savedata.h b/include/mgba/internal/gba/savedata.h
+index 7fec242..830f655 100644
+--- a/include/mgba/internal/gba/savedata.h
++++ b/include/mgba/internal/gba/savedata.h
+@@ -100,6 +100,7 @@ void GBASavedataDeinit(struct GBASavedata* savedata);
+ 
+ void GBASavedataMask(struct GBASavedata* savedata, struct VFile* vf, bool writeback);
+ void GBASavedataUnmask(struct GBASavedata* savedata);
++void GBASavedataSettle(struct GBASavedata* savedata);
+ size_t GBASavedataSize(const struct GBASavedata* savedata);
+ bool GBASavedataClone(struct GBASavedata* savedata, struct VFile* out);
+ bool GBASavedataLoad(struct GBASavedata* savedata, struct VFile* in);
+diff --git a/src/core/core-serialize.c b/src/core/core-serialize.c
+index 6f70d07..381294e 100644
+--- a/src/core/core-serialize.c
++++ b/src/core/core-serialize.c
+@@ -538,6 +538,11 @@ bool mCoreLoadStateNamed(struct mCore* core, struct VFile* vf, int flags) {
+ 	}
+ 	bool success = core->loadState(core, state);
+ 	mappedMemoryFree(state, core->stateSize(core));
++	// A refused state must not replace the battery, clock or cheats.
++	if (!success) {
++		mStateExtdataDeinit(&extdata);
++		return false;
++	}
+ 
+ 	core->loadExtraState(core, &extdata);
+ 
+diff --git a/src/gba/savedata.c b/src/gba/savedata.c
+index 90ef1c0..465c03d 100644
+--- a/src/gba/savedata.c
++++ b/src/gba/savedata.c
+@@ -117,7 +117,21 @@ static void _flashRestoreBank(struct GBASavedata* savedata, int bank) {
+ 	}
+ }
+ 
++// Deliver writes the game already made. The caller may be about to replace
++// the image, or to copy the original.
++void GBASavedataSettle(struct GBASavedata* savedata) {
++	if (savedata->dirty && savedata->maskWriteback) {
++		GBASavedataUnmask(savedata);
++	}
++}
++
+ void GBASavedataMask(struct GBASavedata* savedata, struct VFile* vf, bool writeback) {
++	GBASavedataSettle(savedata);
++	if (savedata->dirty && savedata->vf && savedata->vf == savedata->realVf && savedata->data) {
++		savedata->vf->sync(savedata->vf, savedata->data, GBASavedataSize(savedata));
++	}
++	// Only a write made after this point may replace the original.
++	savedata->dirty = 0;
+ 	enum GBASavedataType type = savedata->type;
+ 	int bank = _flashBank(savedata);
+ 	struct VFile* oldVf = savedata->vf;
+diff --git a/src/platform/libretro/libretro.c b/src/platform/libretro/libretro.c
+index 4b05a42..fccb822 100644
+--- a/src/platform/libretro/libretro.c
++++ b/src/platform/libretro/libretro.c
+@@ -2284,6 +2284,12 @@ bool retro_load_game_special(unsigned game_type, const struct retro_game_info* i
+ void* retro_get_memory_data(unsigned id) {
+ 	switch (id) {
+ 	case RETRO_MEMORY_SAVE_RAM:
++#ifdef M_CORE_GBA
++		// The frontend is about to copy the battery.
++		if (core && core->platform(core) == mPLATFORM_GBA) {
++			GBASavedataSettle(&((struct GBA*) core->board)->memory.savedata);
++		}
++#endif
+ 		return savedata;
+ 	case RETRO_MEMORY_RTC:
+ 		switch (core->platform(core)) {

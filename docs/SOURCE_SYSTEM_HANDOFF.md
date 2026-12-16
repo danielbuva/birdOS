@@ -30,9 +30,8 @@ the [recipes and contracts](../tools/system/README.md) and the
   `kernel/work/save-generation-prototype.patch`), the [loader candidate](BOOT_CONTRACT.md#measured-on-b-not-installed-experimental)
   and unfinished recovery and trust proposals.
 - **Blocking an installed trial.** [Mixed save generations](BOOT_TO_GAME_HANDOFF.md#mixed-save-generations),
-  moving existing NGP and mGBA managed saves to the namespace of the rebuilt
-  cores (untested), matched immutable roots, the kernel size window, signed
-  trust and data migration.
+  fixed in later source but not in this build, matched immutable
+  roots, the kernel size window, signed trust and data migration.
 
 ### Measured on C
 

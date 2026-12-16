@@ -1,7 +1,10 @@
 /* Build check against the exact core objects. Each call is one session:
- * check-ngp DIR [wADDR=VAL | RADDR+PAGES=VAL | eADDR=VAL | s | c | f]...
+ * check-ngp DIR [wADDR=VAL | RADDR+PAGES=VAL | eADDR=VAL | s | c | f
+ *                | pNAME | lNAME | rNAME | xNAME | k]...
  * w and R program flash pages, e expects a byte, s requires a state round
- * trip, c requires a short snapshot to fail, f blocks the final write. */
+ * trip, c requires a short snapshot to fail, f blocks the final write.
+ * p publishes a state, l loads one, r resumes one as the frontend does at
+ * startup and x requires that resume to fail. k is a power cut. */
 #include <assert.h>
 #include <signal.h>
 #include <stdbool.h>
@@ -10,7 +13,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/resource.h>
+#include <unistd.h>
 #include <libretro.h>
+
+extern int retro_bird_resume;
 
 uint8_t loadB(uint32_t address);
 void storeB(uint32_t address, uint8_t data);
@@ -84,6 +90,37 @@ int main(int argc, char **argv)
             return 3;
          free(state);
       }
+      else if (strchr("plrx", *a))
+      {
+         static uint8_t state[1 << 20];
+         char path[4096];
+         size_t size = retro_serialize_size();
+         FILE *file;
+         snprintf(path, sizeof(path), "%s/%s", dir, a + 1);
+         if (!(file = fopen(path, *a == 'p' ? "wb" : "rb")))
+            return 6;
+         if (*a == 'p')
+         {
+            if (size > sizeof(state) || !retro_serialize(state, size) || fwrite(state, 1, size, file) != size)
+               return 7;
+         }
+         else
+         {
+            bool ok;
+            size = fread(state, 1, sizeof(state), file);
+            retro_bird_resume = *a != 'l';
+            ok = retro_unserialize(state, size);
+            retro_bird_resume = 0;
+            if (ok != (*a != 'x'))
+            {
+               fprintf(stderr, "%s: loaded %d\n", a, ok);
+               return 8;
+            }
+         }
+         fclose(file);
+      }
+      else if (*a == 'k')
+         _exit(0);
       else if (*a == 'c')
       {
          void *state = malloc(first);

@@ -2,11 +2,14 @@
 enum bird_resume_phase bird_resume;
 static retro_task_t *resume_task;
 static load_task_data_t *resume_data;
+static bool bird_resume_applying;
+static char resume_path[PATH_MAX_LENGTH]; /* empty for an entry state */
 
 static void bird_resume_discard(load_task_data_t *data)
 {
    if (data)
    {
+      bird_pair_free(data->pair);
       free(data->data);
       free(data);
    }
@@ -49,19 +52,73 @@ static void bird_resume_read(retro_task_t *task, void *task_data,
  * the payload only from a live core iteration after the warmup. */
 static void content_load_state_cb(retro_task_t*, void*, void*, const char*);
 
+static void bird_resume_notice(const char *msg)
+{
+   runloop_msg_queue_push(msg, strlen(msg), 1, 360, true, NULL,
+         MESSAGE_QUEUE_ICON_DEFAULT, MESSAGE_QUEUE_CATEGORY_WARNING);
+}
+
+/* Play continues from the battery save already in the core. Move the
+ * state to a slot first, so this decision happens once. */
+static void bird_resume_keep(enum bird_pair_result why)
+{
+   char msg[160];
+   settings_t *settings = config_get_ptr();
+   int first = bird_keep_slot(), slot = bird_state_keep(resume_path, first);
+   if (slot < 0)
+      return;
+   if (first > 0)
+      configuration_set_int(settings, settings->ints.state_slot, slot);
+   snprintf(msg, sizeof(msg), why == BIRD_PAIR_BATTERY_NEWER ?
+         "Started from your in-game save. The resume point didn't match and is in state slot %d." :
+         "The resume point couldn't be loaded. It is kept in state slot %d.", slot);
+   RARCH_WARN("[State] %s\n", msg);
+   bird_resume_reset();
+   bird_resume_notice(msg);
+}
+
 void bird_resume_apply(void)
 {
    load_task_data_t *data = resume_data;
+   struct bird_pair *pair = data ? data->pair : NULL;
+   enum bird_pair_result why = pair ? bird_pair_result(pair) : BIRD_PAIR_DAMAGED;
    resume_data = NULL;
    bird_resume = BIRD_RESUME_FAILED;
-   if (data)
+   if (data && !pair)
       content_load_state_cb(NULL, data, NULL, NULL);
+   else if (data && why <= BIRD_PAIR_OTHER_WRITER)
+   {
+      struct bird_record *before;
+      data->pair = NULL;
+      bird_pair_load(pair);
+      before = bird_record_capture();
+      bird_resume_applying = true;
+      bird_resume_core(true);
+      content_load_state_cb(NULL, data, NULL, NULL);
+      bird_resume_core(false);
+      bird_resume_applying = false;
+      if (bird_resume == BIRD_RESUME_IDLE)
+         bird_pair_loaded(pair);
+      else
+      {
+         /* A core can change before it refuses. Start it again with the
+          * battery it had, not whatever the refused state left there. */
+         core_reset();
+         bird_record_restore(before);
+         why = BIRD_PAIR_DAMAGED;
+      }
+      bird_record_free(before);
+      bird_pair_free(pair);
+   }
+   else
+      bird_resume_discard(data);
+   if (bird_resume == BIRD_RESUME_FAILED && *resume_path)
+      bird_resume_keep(why);
    if (bird_resume == BIRD_RESUME_FAILED)
    {
       const char *msg = msg_hash_to_str(MSG_FAILED_TO_LOAD_STATE);
       RARCH_ERR("[State] Resume rejected. Preserving the automatic state.\n");
       if (config_get_ptr()->bools.notification_show_save_state)
-         runloop_msg_queue_push(msg, strlen(msg), 1, 60, true, NULL,
-               MESSAGE_QUEUE_ICON_DEFAULT, MESSAGE_QUEUE_CATEGORY_ERROR);
+         bird_resume_notice(msg);
    }
 }
