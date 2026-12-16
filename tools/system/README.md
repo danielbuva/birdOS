@@ -1145,9 +1145,8 @@ services before acceptance, except GB only, because the pack guest plays
 media. A legacy Game Boy save is copied to its managed owner first. After
 every step the real runner must find the latest progress, the originals and
 owner files must be unchanged and the installed STORAGE must be identical.
-The saves are synthetic bytes. A core does not load them here. The import
-tool takes `.srm` and `.rtc` only, so Neo Geo Pocket `.flash` files have no
-migration yet.
+The saves are synthetic bytes and no core loads them here. check-migrate.py
+covers real cores reading moved saves.
 
 Both frontends use /tmp/cores over /usr/lib/libretro. The armhf build
 stages its core pairs under lib32 to avoid an SDK collision. At final
