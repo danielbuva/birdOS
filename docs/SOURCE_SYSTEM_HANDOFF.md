@@ -51,7 +51,40 @@ experiment with partial RELRO.
 about 15,000 library symbols at every start, against about 2,500 on the
 installed system. Partial RELRO resolves them on first use and recovers 42 ms.
 It leaves the function pointer table writable, as on the installed system. It
-is recommended, not applied, and needs dani's decision and a base rebuild.
+stays an experiment. The rebuild below removes most of the lookups instead
+and keeps full RELRO.
+
+### Clean rebuild, 16 December
+
+Every stage ran from empty volumes with the network off outside the fetch
+stages, so the declared inputs are complete. RetroArch loads FFmpeg's
+recorder and player only on use, libraries bind their own calls at link time,
+FFmpeg uses OpenSSL and the kernel drops unused drivers. Host only, one
+pinned CPU in an arm64 container, alternated runs, median (p95) ms:
+
+| Workload | n | 15 December candidate | Rebuilt |
+| --- | ---: | ---: | ---: |
+| `retroarch --version` | 150 | 4.57 (5.91) | 1.69 (2.20) |
+| GB, one frame | 150 | 7.31 (7.89) | 4.31 (4.78) |
+| GB, 600 frames | 60 | 64.74 (67.07) | 60.66 (64.09) |
+| MPV, five frames | 60 | 68.61 (72.55) | 66.37 (69.93) |
+
+RetroArch resolves 5,031 symbols before main instead of 14,899. The rebuild
+also contains the save fixes up to fd6314b, so this is not the linking change
+alone. **C has not run it.** It becomes the one candidate after C's
+comparison. Until then the earlier candidate is kept.
+
+Differences from the candidate, 330 of 11,076 files in the multilib image:
+
+- Shared libraries and programs in both ABIs: the link option and FFmpeg's
+  inputs. `ld.so.cache` follows them.
+- Two new files: `libretroarch-media.so`, one per ABI.
+- Six cores: save fixes in beetle_ngp, gambatte, handy, mgba, pokemini and
+  puae2021. TIC-80 is the only core whose build takes Buildroot's link flags.
+  The other 28 AArch64 and all three armhf cores are identical.
+- Those seven cores have new save owners.
+- Kernel built-in module lists, and Python's record of the build flags.
+- The device tree, boot firmware and STORAGE seed are identical.
 
 ## Device references
 
@@ -119,8 +152,10 @@ reservation. The current ABI, boot layout and release pins are unchanged.
 
 On this Mac the ignored `kernel/work/composition` holds the six checked
 archive sets. Docker images `bird-source` and `bird-source-boot` use tag
-2025.02.20, linux/arm64. Volumes `bird-source-stage1` and
-`bird-source-stage1-armhf` hold the caches, build trees and inventories.
+2025.02.20, linux/arm64. Volumes `bird-source-clean` and
+`bird-source-clean-armhf` hold the caches, build trees and inventories of the
+16 December replay. `bird-source-replay` and `-armhf` hold the earlier
+candidate and only build with the recipe at 956bb39.
 Raw trials stay private under `kernel/work/a53-results/cc-journey`. The lab
 scripts and test environment are in `kernel/work/retroarch/lab`. The
 serial-Image is a guest diagnostic. Never substitute it for the H700 kernel.
@@ -128,7 +163,7 @@ serial-Image is a guest diagnostic. Never substitute it for the H700 kernel.
 ~~~sh
 git pull --ff-only
 export PATH="/opt/homebrew/opt/llvm/bin:$PATH"
-export BIRD_SOURCE_VOLUME=bird-source-stage1
+export BIRD_SOURCE_VOLUME=bird-source-clean
 tools/system/build.sh check
 tools/system/build.sh system-packs-test
 tools/system/build.sh system-full-test
@@ -145,7 +180,7 @@ the fetch stages need network access.
 
 ~~~sh
 (
-export BIRD_SOURCE_VOLUME=bird-source-replay
+export BIRD_SOURCE_VOLUME=bird-source-new
 for stage in fetch check base fetch-boot firmware kernel early \
              fetch-cores cores apps clients system system-test \
              fetch-providers providers port-libs fetch-reader reader \
@@ -168,8 +203,8 @@ native-update-test.
 
 Buildroot 2025.02.20, GCC 14.4, glibc 2.41, Linux 6.12 userspace headers.
 TF-A 2.12, U-Boot 2026.01 and Linux 7.0.11. The private kernel pin is
-`e3d5c1acd266` (LZ4, 8,535,415 bytes). Two clean builds matched on all 114
-Linux outputs. The raw Image is 16,064,520 bytes. It includes the
+`c7de2e407ddd` (LZ4, 8,437,560 bytes, 97,855 fewer than before the unused
+drivers were dropped). The raw Image is 15,990,792 bytes. It includes the
 [charging, fault](../tools/system/README.md#battery-and-usb-current),
 [USB host](../tools/system/README.md#usb-host-power),
 [clock](../tools/system/README.md#clock-transitions) and
@@ -178,13 +213,13 @@ H700 clocks, so those need the device. Earlier pins are in Git.
 
 | Private assembly | Bytes | SHA-256 prefix | Retention |
 | --- | ---: | --- | --- |
-| console | 162824192 | f598cd0dcd8e | Common runtime and cores |
-| console-packs | 119693312 | 2bc39bca2e56 | Kept with 35 core packs and shared MPV |
-| console-full | 317382656 | 4716b72f826d | Kept with optional providers |
-| console-native | 224731136 | 124516099165 | Native providers only |
-| console-multilib | 354983936 | a5c3eea0d1f6 | Kept with both ABIs |
+| console | 162742272 | 0348061bf4a2 | Common runtime and cores |
+| console-packs | 119615488 | 6ee906c9cc6b | Kept with 35 core packs and shared MPV |
+| console-full | 317284352 | 32f29b6bfd34 | Kept with optional providers |
+| console-native | 224636928 | 9c1cde622f2b | Native providers only |
+| console-multilib | 354856960 | ade635988af4 | Kept with both ABIs |
 | native en/es/fr | 220532736 | 55a3fe71519d | Earlier offline composition test |
-| multilib en/es/fr | 350507008 | f55f69387765 | Earlier offline composition test |
+| multilib en/es/fr | 350408704 | 788d879f24d8 | Used by the multilib update rehearsal |
 
 
 SYSTEM sizes exclude the packs and the separate 256 MiB STORAGE seed
