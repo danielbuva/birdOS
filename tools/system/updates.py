@@ -93,7 +93,7 @@ bird_prepare_provider() {
     subprocess.run(["bash", "-n", runner], check=True)
 
 
-def specialize(source, scratch, release, boot, runtime):
+def specialize(source, scratch, release, boot, runtime, *, image=None, selection=None):
     original = source / "fixture/card"
     dev["verify_release"](original, "source-test", False)
     scratch.mkdir()
@@ -106,11 +106,11 @@ def specialize(source, scratch, release, boot, runtime):
     payload.change(boot / "bird/supervisor.sh", "RELEASE_ID=source-test\n", f"RELEASE_ID={release}\n")
     rows = [s.split("\t") for s in (boot / "deploy-manifest.tsv").read_text().splitlines()]
     rows[1] = ["release", release]
-    full = source / "console-full"
-    root = full
+    root = source / (image or "console-full")
     if release == SPLIT:
-        root = source / "console-packs"
-        shutil.copytree(root / "lab/selection", runtime)
+        root, selection = source / "console-packs", source / "console-packs/lab/selection"
+    if selection is not None:
+        shutil.copytree(selection, runtime)
         payload.bind_routes(boot, runtime, release)
     else:
         runtime.mkdir(parents=True)

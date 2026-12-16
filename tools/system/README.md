@@ -1122,6 +1122,29 @@ and the entire original seed. This checks software restart behavior only.
 Physical FAT/exFAT persistence, key management, actual loader compatibility,
 state migration and external repair remain separate gates.
 
+`tools/system/build.sh multilib-update-test` covers the profile with both
+ABIs. Build system-full, system-multilib and system-packs first, then a
+second multilib image with fewer languages:
+
+```sh
+BIRD_LANGUAGES=en,es,fr BIRD_IMAGE_SUFFIX=regional tools/system/build.sh system-multilib
+tools/system/build.sh multilib-update-test
+```
+
+It moves one disposable layout A through six signed updates: full to
+multilib, fewer languages, GB and Listen packs, GB only, GB and Listen
+again, then multilib reinstalled under its first name. Each step refuses a
+different selection, a damaged file and the reference trust domain, stops
+at six points, reverts, installs again, restores a damaged kernel, SYSTEM
+and pack and repairs a missing selector. The restored release boots to its
+services before acceptance, except GB only, because the pack guest plays
+media. A legacy Game Boy save is copied to its managed owner first. After
+every step the real runner must find the latest progress, the originals and
+owner files must be unchanged and the installed STORAGE must be identical.
+The saves are synthetic bytes. A core does not load them here. The import
+tool takes `.srm` and `.rtc` only, so Neo Geo Pocket `.flash` files have no
+migration yet.
+
 Both frontends use /tmp/cores over /usr/lib/libretro. The armhf build
 stages its core pairs under lib32 to avoid an SDK collision. At final
 assembly move gpSP, DeSmuME and PCSX-ReARMed to the shared lower directory.

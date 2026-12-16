@@ -18,7 +18,9 @@ elif [[ $1 == system-native || $1 == system-full || $1 == system-multilib ]]; th
     (cd /work/reader/root/usr/lib/koreader && sha256sum -c --quiet /work/reader/manifest.sha256)
 fi
 PYTHONPATH=/recipe python3 -B -c 'import languages, sys; languages.selection(sys.argv[1])' "${BIRD_LANGUAGES:-all}"
-dest=/work/$profile
+# A suffix keeps a languages-limited image next to the complete one.
+dest=/work/$profile${BIRD_IMAGE_SUFFIX:+-$BIRD_IMAGE_SUFFIX}
+export BIRD_IMAGE_DIR=$dest
 mkdir "$dest"
 cd "$dest"
 printf '%s\n' "${BIRD_LANGUAGES:-all}" >languages

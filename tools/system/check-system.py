@@ -608,12 +608,11 @@ exec "$B" switch_root /sysroot /usr/lib/systemd/systemd
 """
 
 
-def handoff_initrd(boot, expected, multilib=False):
+def handoff_initrd(boot, expected, multilib=False, packs=False):
     recipe = runpy.run_path(str(Path(__file__).with_name("check-boot.py")))
-    packs = expected == "v6.23-source"
     native = expected == "v6.23-native"
     prepare = PREPARE
-    if packs or native:
+    if expected != "source-test":  # an installed layout A release
         prepare = prepare.replace(b"source-test", expected.encode()).replace(
             b"MUOS/runtime/ROCKNIX-STORAGE", b"Bird/runtime/storage.ext4")
     release, overlay = recipe["release_overlay"](boot, boot / "fixture", handoff=(prepare, ENTER))
@@ -644,6 +643,7 @@ grep -q '&& bird_prepare_provider && start_display_and_services' /flash/bird/run
 """, 1)
     if packs:
         add_selection(boot, buf, "media-check")
+        probe = probe.replace(b"runtime/v6.23-source\n", b"runtime/" + expected.encode() + b"\n")
         probe = probe.replace(b"/flash/bird/route.sh", b"/run/bird/route.sh").replace(
             b"/flash/bird/*.birdpack", b"/run/bird/*.birdpack")
         for leaf in (b"check-profile", b"check-pair.py"):
@@ -738,6 +738,7 @@ if __name__ == "__main__":
     parser.add_argument("--multilib", action="store_true")
     parser.add_argument("--packs", action="store_true")
     parser.add_argument("--handoff", action="store_true")
+    parser.add_argument("--release", help="installed layout A release, for handoff only")
     args = parser.parse_args()
     if args.native and (not (args.providers or args.handoff) or args.multilib or args.packs):
         parser.error("native requires the native provider set")
@@ -748,8 +749,9 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         archive = Path(folder) / "test-initrd"
         if args.handoff:
-            expected = "v6.23-source" if args.packs else "v6.23-native" if args.native else "source-test"
-            archive.write_bytes(handoff_initrd(args.boot, expected, args.multilib))
+            expected = args.release or (
+                "v6.23-source" if args.packs else "v6.23-native" if args.native else "source-test")
+            archive.write_bytes(handoff_initrd(args.boot, expected, args.multilib, args.packs))
             append = "rdinit=/bird-check boot=LABEL=BIRD disk=FILE=BIRD-STORAGE quiet bird_release=" + expected
         else:
             archive.write_bytes(initrd(args.boot, args.overrides, args.providers, args.multilib, args.packs, args.native))

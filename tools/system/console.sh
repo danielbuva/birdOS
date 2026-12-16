@@ -5,7 +5,7 @@ set -euo pipefail
 [[ $2 == console || $2 == console-packs || $2 == console-native || $2 == console-full || $2 == console-multilib ]] || exit 2
 cd "$1"
 units=usr/lib/systemd/system
-vendor=/work/$2
+vendor=$BIRD_IMAGE_DIR
 systemd=$vendor/sysutils/systemd
 busy=$vendor/sysutils/busybox
 scripts=$vendor/rocknix/sources/scripts

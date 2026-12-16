@@ -34,7 +34,7 @@ if selection.read(Path(sys.argv[2]))["profile"] != "native":
 PY
             set -- "$cmd"
         fi ;;
-    update-test) [[ $# = 1 && ${BIRD_HDMI:-off} = off ]] || exit 2 ;;
+    update-test|multilib-update-test) [[ $# = 1 && ${BIRD_HDMI:-off} = off ]] || exit 2 ;;
     select-packs) [[ $# -ge 2 ]] || exit 2 ;;
     cores|fetch-cores)
         for core in "${@:2}"; do
@@ -50,8 +50,8 @@ case "$cmd" in
     fetch-armhf|armhf|apps-armhf) volume=$volume-armhf ;;
     native-apps|providers|port-libs|reader|select-packs) ;;
     fetch-boot) mkdir -p "$inputs/boot" ;;
-    check|base|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|cores|kernel|firmware|early|update-test|native-update-test|native-boot-test|boot-test) ;;
-    *) echo "usage: build.sh release-inputs PLAN|check-selection PLAN|compose-selection PLAN [NAME]|fetch-seed|check-seed|fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-native-apps|native-apps|fetch-providers|providers|port-libs|fetch-reader|reader|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|update-test|native-update-test [PLAN]|native-boot-test [PLAN]|boot-test [FIXTURE]" >&2; exit 2 ;;
+    check|base|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|cores|kernel|firmware|early|update-test|multilib-update-test|native-update-test|native-boot-test|boot-test) ;;
+    *) echo "usage: build.sh release-inputs PLAN|check-selection PLAN|compose-selection PLAN [NAME]|fetch-seed|check-seed|fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-native-apps|native-apps|fetch-providers|providers|port-libs|fetch-reader|reader|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|fetch-boot|kernel|firmware|early|update-test|multilib-update-test|native-update-test [PLAN]|native-boot-test [PLAN]|boot-test [FIXTURE]" >&2; exit 2 ;;
 esac
 cd "$inputs"
 archive() {
@@ -103,7 +103,7 @@ case $cmd in
         if [[ $cmd = fetch-reader ]]; then exit 0; fi ;;
 esac
 case "$cmd" in
-    fetch-boot|kernel|firmware|early|update-test|native-update-test|native-boot-test|boot-test|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test)
+    fetch-boot|kernel|firmware|early|update-test|multilib-update-test|native-update-test|native-boot-test|boot-test|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test)
         while read -r hash file url; do archive "$hash" "boot/$file" "$url"; done <"$here/boot.sources"
         if [[ $cmd != system && $cmd != system-native && $cmd != system-full && $cmd != system-packs && $cmd != system-multilib ]]; then image=bird-source-boot:2025.02.20; fi
         if [[ $cmd = fetch-boot ]]; then
@@ -121,7 +121,11 @@ esac
 if [[ ${BIRD_LANGUAGES:-all} != all ]]; then
     case "$cmd" in
         system-native|system-full|system-multilib)
-            extra+=(-e "BIRD_LANGUAGES=$BIRD_LANGUAGES") ;;
+            extra+=(-e "BIRD_LANGUAGES=$BIRD_LANGUAGES")
+            if [[ -n ${BIRD_IMAGE_SUFFIX:-} ]]; then
+                [[ $BIRD_IMAGE_SUFFIX =~ ^[a-z][a-z0-9]{0,15}$ ]] || exit 2
+                extra+=(-e "BIRD_IMAGE_SUFFIX=$BIRD_IMAGE_SUFFIX")
+            fi ;;
         *) echo "Set BIRD_LANGUAGES only when composing native, full or multilib" >&2; exit 2 ;;
     esac
 fi
@@ -191,7 +195,7 @@ if [[ $cmd = system*-test ]]; then
     python3 -B "${check[@]}" "$guest" --overrides
     exit 0
 fi
-if [[ $cmd = boot-test || $cmd = update-test || $cmd = native-update-test || $cmd = native-boot-test ]]; then
+if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $cmd = native-update-test || $cmd = native-boot-test ]]; then
     guest=$(mktemp -d)
     trap 'rm -rf "$guest"' EXIT
     docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
@@ -243,6 +247,26 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = native-update-test || $cm
             set -- "$@" --selection "$native_plan"
         fi
         python3 -B "$here/updates.py" "$@"
+        exit 0
+    fi
+    if [[ $cmd = multilib-update-test ]]; then
+        docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
+            "$image" bash -ec 'grep -qx all /work/console-multilib/languages
+                tar cf - -C /work console-multilib/SYSTEM console-multilib-regional/{SYSTEM,languages} console-packs/{SYSTEM,packs,lab/route.sh}' |
+            extract_guest
+        docker run --rm --platform linux/arm64 --network none --pull never -v "$volume-armhf:/armhf:ro" \
+            "$image" cat /armhf/cores/probe32 >"$guest/probe32"
+        # Packs carry their release. Make the same providers for later ones.
+        docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
+            -v "$repo/site/catalog.json:/project/site/catalog.json:ro" -v "$here:/project/tools/system:ro" \
+            -v "$repo/kernel/rocknix/provision:/project/kernel/rocknix/provision:ro" \
+            -v "$repo/configurator/build-packs.py:/project/configurator/build-packs.py:ro" \
+            -v "$repo/configurator/build-catalog.py:/project/configurator/build-catalog.py:ro" \
+            -v "$repo/generate-portmaster-provider-manifest.py:/project/generate-portmaster-provider-manifest.py:ro" \
+            "$image" bash -ec 'export PATH=/work/root/host/bin:$PATH
+                python3 -B /project/tools/system/profile_updates.py --selections /tmp/selections >&2
+                tar cf - -C /tmp selections' | extract_guest
+        python3 -B "$here/profile_updates.py" "$guest"
         exit 0
     fi
     if [[ $cmd = update-test ]]; then
