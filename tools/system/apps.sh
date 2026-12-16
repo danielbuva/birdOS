@@ -109,6 +109,7 @@ frontend() (
     git apply /recipe/bird-publish.patch
     git apply /recipe/bird-exit.patch
     git apply /recipe/rewind.patch
+    git apply /recipe/bird-media.patch
     cp /recipe/bird-session.h /recipe/bird-resume.h /recipe/bird-save.h .
     python3 -B /recipe/h700-pad.py "../retroarch-joypads/gamepads/H700 Gamepad.cfg" ../setsettings.sh \
         /contract/bird-device-contract.h >tasks/bird_h700.h
@@ -128,7 +129,8 @@ frontend() (
         grep -qx "HAVE_$flag = 1" config.mk || { echo "Missing $flag"; exit 1; }
     done
     make -j4 HAVE_UPDATE_ASSETS=0 HAVE_LIBRETRODB=1 HAVE_BLUETOOTH=0 HAVE_NETWORKING=1 \
-        HAVE_ZARCH=1 HAVE_QT=0 HAVE_LANGEXTRA=1
+        HAVE_ZARCH=1 HAVE_QT=0 HAVE_LANGEXTRA=1 retroarch libretroarch-media.so
+    cp libretroarch-media.so "$dest/usr/lib/"
     if [[ $bits = 32 ]]; then
         grep -qx "HAVE_NEON = 1" config.mk
         cp retroarch "$dest/usr/bin/retroarch32"
@@ -141,6 +143,32 @@ frontend() (
         make -C "$folder" -j4 compiler="$CC" extra_flags="$CFLAGS"
         install -Dm644 -t "$dest/usr/share/retroarch/filters/${bits}bit/$category" "$folder"/*.so "$folder"/*."$ext"
     done
+)
+# Full RELRO resolves every symbol before main, so a library added to the
+# frontend is paid for at each game start. Bound that, and play a file through
+# the module to prove that it loads from the stripped output.
+check_frontend() (
+    lib=/work/root/target/usr/lib
+    path=$dest/usr/lib:$lib:$lib/pulseaudio
+    name=retroarch loader=$lib/ld-linux-aarch64.so.1
+    if [[ $bits = 32 ]]; then name=retroarch32 loader=$lib/ld-linux-armhf.so.3; fi
+    mkdir "$work/media-check"
+    cd "$work/media-check"
+    run() { HOME=$PWD timeout 60 "$loader" --library-path "$path" "$dest/usr/bin/$name" "$@"; }
+    "$loader" --library-path "$path" --list "$dest/usr/bin/$name" >libraries
+    ! grep -E 'not found|lib(av|sw)[a-z]+\.so|libgnutls|libxml2|libass' libraries || exit 1
+    "${prefix}readelf" -dW "$dest/usr/bin/$name" "$dest/usr/lib/libretroarch-media.so" >dynamic
+    [[ $(grep -c 'FLAGS_1.*NOW' dynamic) = 2 ]]
+    LD_DEBUG=statistics run --version >statistics 2>&1
+    count=$(awk '/ number of relocations:/ { print $NF; exit }' statistics)
+    echo "$name symbol relocations: $count"
+    ((count > 0 && count < 8000))
+    python3 -c 'import sys; sys.stdout.buffer.write(b"YUV4MPEG2 W32 H32 F25:1 Ip A1:1 C420jpeg\n" + (b"FRAME\n" + bytes(1536)) * 5)' >test.y4m
+    printf '%s = "null"\n' video_driver audio_driver input_driver input_joypad_driver >null.cfg
+    # There is no display here. The player starts before video setup fails.
+    run -v --max-frames=3 -c null.cfg -L ffmpeg test.y4m >play 2>&1 || true
+    grep -F '[FFMPEG] Configured worker threads' play || { cat play; exit 1; }
+    ! grep -F '[Media]' play || exit 1
 )
 bluetooth_audio() (
     # These are loaded by the 64-bit server even for an armhf client.
@@ -189,6 +217,7 @@ fi
 frontend
 find "$dest/usr/bin" "$dest/usr/lib" "$dest/usr/share/retroarch/filters" -type f \
     \( -name '*.so*' -o -path "$dest/usr/bin/*" \) -exec "${prefix}strip" {} +
+check_frontend
 (cd "$dest" && find . -type f -print0 | sort -z | xargs -0 sha256sum) >manifest.sha256
 if [[ $bits = 64 ]]; then
     pw=/work/root/build/pipewire-1.2.8

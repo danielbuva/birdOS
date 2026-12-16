@@ -1,0 +1,252 @@
+--- a/Makefile
++++ b/Makefile
+@@ -143,6 +143,7 @@
+ endif
+ 
+ RARCH_OBJ := $(addprefix $(OBJDIR)/,$(OBJ))
++MEDIA_OBJ := $(addprefix $(OBJDIR)/,$(MEDIA_OBJ))
+ 
+ ifneq ($(X86),)
+    CFLAGS += -m32
+@@ -230,9 +231,17 @@
+ 
+ SYMBOL_MAP := -Wl,-Map=output.map
+ 
+-$(TARGET): $(RARCH_OBJ)
++# Export only what the media module takes from the frontend.
++media.list: $(MEDIA_OBJ)
++	$(Q)$(CC:gcc=nm) -u $^ | awk 'NF==2 {print $$2";"}' | sort -u | (echo "{"; cat; echo "};") > $@
++
++$(TARGET): $(RARCH_OBJ) media.list
++	@$(if $(Q), $(shell echo echo LD $@),)
++	$(Q)$(LINK) -o $@ $(RARCH_OBJ) -Wl,--as-needed,--dynamic-list=media.list $(LIBS) $(LDFLAGS) $(LIBRARY_DIRS)
++
++libretroarch-media.so: $(MEDIA_OBJ)
+ 	@$(if $(Q), $(shell echo echo LD $@),)
+-	$(Q)$(LINK) -o $@ $(RARCH_OBJ) $(LIBS) $(LDFLAGS) $(LIBRARY_DIRS)
++	$(Q)$(CC) -shared -Wl,-soname,$@,-z,now,-z,relro,--as-needed -o $@ $(MEDIA_OBJ) $(MEDIA_LIBS) -lGLESv2 -lm $(LDFLAGS) $(LIBRARY_DIRS)
+ 
+ # Compile the Metal shader library used by gfx/drivers/metal.m via
+ # [device newDefaultLibrary]. Xcode produces this automatically for the
+--- a/Makefile.common
++++ b/Makefile.common
+@@ -551,7 +551,7 @@
+ endif
+ 
+ ifeq ($(HAVE_SSA),1)
+-   LIBS += $(SSA_LIBS)
++   MEDIA_LIBS += $(SSA_LIBS)
+ endif
+ 
+ ifeq ($(HAVE_SSE),1)
+@@ -2285,42 +2285,42 @@
+    DEFINES += -DHAVE_FFMPEG
+    INCLUDE_DIRS += -Iffmpeg
+    DEF_FLAGS += $(FFMPEG_CFLAGS) -Wno-deprecated-declarations
+-   LIBS += $(FFMPEG_LIBS)
++   MEDIA_LIBS += $(FFMPEG_LIBS)
+ 
+    ifeq ($(HAVE_AVCODEC), 1)
+       DEFINES += -DHAVE_AVCODEC
+       DEF_FLAGS += $(AVCODEC_CFLAGS)
+-      LIBS += $(AVCODEC_LIBS)
++      MEDIA_LIBS += $(AVCODEC_LIBS)
+    endif
+ 
+    ifeq ($(HAVE_AVDEVICE), 1)
+       DEFINES += -DHAVE_AVDEVICE
+       DEF_FLAGS += $(AVDEVICE_CFLAGS)
+-      LIBS += $(AVDEVICE_LIBS)
++      MEDIA_LIBS += $(AVDEVICE_LIBS)
+    endif
+ 
+    ifeq ($(HAVE_AVFORMAT), 1)
+       DEFINES += -DHAVE_AVFORMAT
+       DEF_FLAGS += $(AVFORMAT_CFLAGS)
+-      LIBS += $(AVFORMAT_LIBS)
++      MEDIA_LIBS += $(AVFORMAT_LIBS)
+    endif
+ 
+    ifeq ($(HAVE_AVUTIL), 1)
+       DEFINES += -DHAVE_AVUTIL
+       DEF_FLAGS += $(AVUTIL_CFLAGS)
+-      LIBS += $(AVUTIL_LIBS)
++      MEDIA_LIBS += $(AVUTIL_LIBS)
+    endif
+ 
+    ifeq ($(HAVE_SWSCALE), 1)
+       DEFINES += -DHAVE_SWSCALE
+       DEF_FLAGS += $(SWSCALE_CFLAGS)
+-      LIBS += $(SWSCALE_LIBS)
++      MEDIA_LIBS += $(SWSCALE_LIBS)
+    endif
+ 
+    ifeq ($(HAVE_SWRESAMPLE), 1)
+       DEFINES += -DHAVE_SWRESAMPLE
+       DEF_FLAGS += $(SWRESAMPLE_CFLAGS)
+-      LIBS += $(SWRESAMPLE_LIBS)
++      MEDIA_LIBS += $(SWRESAMPLE_LIBS)
+    endif
+ endif
+ 
+@@ -2330,7 +2330,7 @@
+ ifeq ($(HAVE_AVCODEC), 1)
+ ifeq ($(HAVE_AVUTIL), 1)
+ ifeq ($(HAVE_SWSCALE), 1)
+-   OBJ += camera/drivers/ffmpeg.o
++   MEDIA_OBJ += camera/drivers/ffmpeg.o
+ endif
+ endif
+ endif
+@@ -2572,11 +2572,12 @@
+ # Record
+ 
+ ifeq ($(HAVE_FFMPEG), 1)
+-   OBJ += record/drivers/record_ffmpeg.o \
++   # birdOS: the recorder, media player and camera load as one module.
++   OBJ += bird-media.o
++   MEDIA_OBJ += record/drivers/record_ffmpeg.o \
+           cores/libretro-ffmpeg/ffmpeg_core.o \
+           $(LIBRETRO_COMM_DIR)/rthreads/tpool.o
+ 
+-   LIBS += $(AVCODEC_LIBS) $(AVFORMAT_LIBS) $(AVUTIL_LIBS) $(SWSCALE_LIBS) $(SWRESAMPLE_LIBS) $(FFMPEG_LIBS) $(AVDEVICE_LIBS)
+    DEFINES += -DHAVE_FFMPEG
+    DEF_FLAGS += $(AVCODEC_CFLAGS) $(AVFORMAT_CFLAGS) $(AVUTIL_CFLAGS) $(SWSCALE_CFLAGS) $(SWRESAMPLE_CFLAGS) \
+                 -Wno-deprecated-declarations
+--- /dev/null
++++ b/bird-media.c
+@@ -0,0 +1,69 @@
++#include <dlfcn.h>
++#include <stdbool.h>
++#include <stddef.h>
++
++#include "bird-media.h"
++#include "camera/camera_driver.h"
++#include "record/record_driver.h"
++#include "verbosity.h"
++
++void *bird_media_symbol(const char *name)
++{
++   static void *module;
++   void *symbol;
++   /* Resolve everything here, so no lookup lands in a frame. */
++   if (!module && !(module = dlopen("libretroarch-media.so", RTLD_NOW | RTLD_LOCAL)))
++   {
++      RARCH_ERR("[Media] %s\n", dlerror());
++      return NULL;
++   }
++   if (!(symbol = dlsym(module, name)))
++      RARCH_ERR("[Media] %s\n", dlerror());
++   return symbol;
++}
++
++void libretro_ffmpeg_retro_get_system_info(struct retro_system_info *info)
++{
++   bird_media_info(info);
++}
++
++/* Only init can run before the module exists. The frontend calls the rest
++ * with the handle that init returned. */
++static const record_driver_t *record;
++static const camera_driver_t *camera;
++
++static void *record_init(const struct record_params *params)
++{
++   return (record = bird_media_symbol("record_ffmpeg")) ? record->init(params) : NULL;
++}
++static void record_free(void *data) { if (record) record->free(data); }
++static bool record_video(void *data, const struct record_video_data *frame)
++{
++   return record && record->push_video(data, frame);
++}
++static bool record_audio(void *data, const struct record_audio_data *audio)
++{
++   return record && record->push_audio(data, audio);
++}
++static bool record_finalize(void *data) { return record && record->finalize(data); }
++
++const record_driver_t record_ffmpeg = {
++   record_init, record_free, record_video, record_audio, record_finalize, "ffmpeg"
++};
++
++static void *camera_init(const char *device, uint64_t buffers, unsigned width, unsigned height)
++{
++   return (camera = bird_media_symbol("camera_ffmpeg")) ? camera->init(device, buffers, width, height) : NULL;
++}
++static void camera_free(void *data) { if (camera) camera->free(data); }
++static bool camera_start(void *data) { return camera && camera->start(data); }
++static void camera_stop(void *data) { if (camera) camera->stop(data); }
++static bool camera_poll(void *data, retro_camera_frame_raw_framebuffer_t raw,
++      retro_camera_frame_opengl_texture_t texture)
++{
++   return camera && camera->poll(data, raw, texture);
++}
++
++camera_driver_t camera_ffmpeg = {
++   camera_init, camera_free, camera_start, camera_stop, camera_poll, "ffmpeg"
++};
+--- /dev/null
++++ b/bird-media.h
+@@ -0,0 +1,18 @@
++/* Load FFmpeg's recorder, media player and camera on first use. Games need
++ * none of them, and their libraries cost thousands of symbol lookups. */
++#ifndef BIRD_MEDIA_H
++#define BIRD_MEDIA_H
++#include <string.h>
++#include <libretro.h>
++void *bird_media_symbol(const char *name);
++
++/* The file browser asks for these types without opening the player. */
++static inline void bird_media_info(struct retro_system_info *info)
++{
++   memset(info, 0, sizeof(*info));
++   info->library_name     = "FFmpeg";
++   info->library_version  = "v1";
++   info->need_fullpath    = true;
++   info->valid_extensions = "mkv|avi|f4v|f4f|3gp|ogm|flv|mp4|mp3|flac|ogg|m4a|webm|3g2|mov|wmv|mpg|mpeg|vob|asf|divx|m2p|m2ts|ps|ts|mxf|wma|wav";
++}
++#endif
+--- a/cores/libretro-ffmpeg/ffmpeg_core.c
++++ b/cores/libretro-ffmpeg/ffmpeg_core.c
+@@ -53,6 +53,7 @@
+ #include <queues/fifo_queue.h>
+ 
+ #include <libretro.h>
++#include "../../bird-media.h"
+ #ifdef RARCH_INTERNAL
+ #include "internal_cores.h"
+ #define CORE_PREFIX(s) libretro_ffmpeg_##s
+@@ -1771,11 +1772,7 @@
+ 
+ void CORE_PREFIX(retro_get_system_info)(struct retro_system_info *info)
+ {
+-   memset(info, 0, sizeof(*info));
+-   info->library_name     = "FFmpeg";
+-   info->library_version  = "v1";
+-   info->need_fullpath    = true;
+-   info->valid_extensions = "mkv|avi|f4v|f4f|3gp|ogm|flv|mp4|mp3|flac|ogg|m4a|webm|3g2|mov|wmv|mpg|mpeg|vob|asf|divx|m2p|m2ts|ps|ts|mxf|wma|wav";
++   bird_media_info(info);
+ }
+ 
+ void CORE_PREFIX(retro_get_system_av_info)(struct retro_system_av_info *info)
+--- a/runloop.c
++++ b/runloop.c
+@@ -295,7 +295,8 @@
+ #define SYMBOL_DUMMY(x) current_core->x = libretro_dummy_##x
+ 
+ #ifdef HAVE_FFMPEG
+-#define SYMBOL_FFMPEG(x) current_core->x = libretro_ffmpeg_##x
++#include "bird-media.h"
++#define SYMBOL_FFMPEG(x) *(void**)&current_core->x = bird_media_symbol("libretro_ffmpeg_" #x)
+ #endif
+ 
+ #ifdef HAVE_MPV
+@@ -3769,6 +3770,8 @@
+          break;
+       case CORE_TYPE_FFMPEG:
+ #ifdef HAVE_FFMPEG
++         if (!bird_media_symbol("record_ffmpeg"))
++            return false;
+          CORE_SYMBOLS(SYMBOL_FFMPEG);
+ #endif
+          break;

@@ -75,8 +75,18 @@ cp -a vendor/packages/linux-firmware/kernel-firmware/extra-firmware/panels exter
 # Layout trial: all early userspace goes into the external archive.
 cp /integration/trim/expected/tier1-none.config .config
 scripts/config --set-str INITRAMFS_SOURCE "" --disable KEYBOARD_ADC --undefine INPUT_POLLDEV
+# Controllers this board does not have, and initramfs formats we never pack.
+# The external archive is gzip. Keep both RG34XX-SP panel revisions.
+absent='RD_BZIP2 RD_LZMA RD_XZ RD_LZO RD_LZ4 RD_ZSTD MMC_ARMMMCI USB_SNP_UDC_PLAT USB_BDC_UDC
+    PL330_DMA PL320_MBOX ARM_PL172_MPMC ARM_MHU ARM_MHU_V2 ARM_SCPI_PROTOCOL
+    ARM_CORESIGHT_PMU_ARCH_SYSTEM_PMU PINCTRL_SINGLE IOMMU_IO_PGTABLE_DART'
+for option in $absent; do scripts/config --disable "$option"; done
+scripts/config --set-str EXTRA_FIRMWARE \
+    "panels/anbernic,rg34xx-sp-panel.panel panels/anbernic,rg34xx-sp-v2-panel.panel"
 make olddefconfig
-! grep -Eq '^CONFIG_(KEYBOARD_ADC|INPUT_POLLDEV)=' .config || exit 1
+for option in KEYBOARD_ADC INPUT_POLLDEV $absent; do
+    ! grep -q "^CONFIG_$option=" .config || { echo "$option is still enabled" >&2; exit 1; }
+done
 cp .config "$out/config"
 dt=allwinner/sun50i-h700-anbernic-rg34xx-sp.dtb
 make -j4 DTC_FLAGS=-@ "$dt"

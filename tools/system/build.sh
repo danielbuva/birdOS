@@ -233,7 +233,7 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = native-update-test || $cm
                 cd /work
                 export LC_ALL=C
                 mkdir /tmp/console-native
-                sha256sum apps/root/usr/bin/{retroarch,mpv,bird-kiosk} \
+                sha256sum apps/root/usr/bin/{retroarch,mpv,bird-kiosk} apps/root/usr/lib/libretroarch-media.so \
                     cores/core-*/usr/lib/libretro/*_libretro.{so,info} \
                     native-apps/root/usr/bin/{ppsspp,OpenBOR,oga_controls,control-gen,gptokeyb,list-guid,start_ppsspp.sh,start_OpenBOR.sh} \
                     native-apps/root/usr/lib/inputfilter.so native-apps/root/usr/config/ppsspp/assets/lang/*.ini \

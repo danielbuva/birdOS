@@ -27,7 +27,7 @@ GETTEXT = KO + "/frontend/gettext.lua"
 MAIN = KO + "/reader.lua"
 START = "usr/bin/start_ppsspp.sh"
 OPENBOR = "usr/bin/start_OpenBOR.sh"
-APPS = {"usr/bin/retroarch", "usr/bin/mpv", "usr/bin/bird-kiosk"}
+APPS = {"usr/bin/retroarch", "usr/lib/libretroarch-media.so", "usr/bin/mpv", "usr/bin/bird-kiosk"}
 STANDALONE = {f"usr/bin/{name}" for name in (
     "ppsspp", "OpenBOR", "oga_controls", "control-gen", "gptokeyb", "list-guid",
 )} | {"usr/lib/inputfilter.so"}

@@ -45,3 +45,43 @@ diff -rU0 src/package/wayland-protocols/wayland-protocols.mk fresh/package/wayla
 +
 +SDL2_DEPENDENCIES += pulseaudio wayland host-wayland libxkbcommon libusb
 +SDL2_MAKE_OPTS += WAYLAND_SCANNER=$(HOST_DIR)/bin/wayland-scanner
+--- a/package/ffmpeg/ffmpeg.mk
++++ b/package/ffmpeg/ffmpeg.mk
+@@ -233 +233 @@
+-ifeq ($(BR2_PACKAGE_GNUTLS),y)
++ifeq ($(BR2_PACKAGE_GNUTLS)x$(BR2_PACKAGE_OPENSSL),yx)
+@@ -403,6 +403 @@
+-ifeq ($(BR2_PACKAGE_LIBXML2),y)
+-FFMPEG_CONF_OPTS += --enable-libxml2
+-FFMPEG_DEPENDENCIES += libxml2
+-else
+ FFMPEG_CONF_OPTS += --disable-libxml2
+-endif
+--- a/package/glibc/glibc.mk
++++ b/package/glibc/glibc.mk
+@@ -198 +198 @@
+-		CXXFLAGS="$(GLIBC_CFLAGS) $(GLIBC_EXTRA_CFLAGS)" \
++		CXXFLAGS="$(GLIBC_CFLAGS) $(GLIBC_EXTRA_CFLAGS)" LDFLAGS="" \
+--- /dev/null
++++ b/package/gcc/14.4.0/0004-libstdcxx-local-calls.patch
+@@ -0,0 +1,20 @@
++Bind libstdc++'s own calls at link time
++
++Every C++ program resolves these symbols before main. Keep what a program may
++replace or share: operator new and delete, data used through copy relocations
++and type information.
++
++--- a/libstdc++-v3/src/Makefile.am
+++++ b/libstdc++-v3/src/Makefile.am
++@@ -163,3 +163,4 @@
++ libstdc___la_LDFLAGS = \
+++	-Wl,-z,now -Wl,-Bsymbolic-functions -Wl,--dynamic-list-data -Wl,--dynamic-list-cpp-new -Wl,--dynamic-list-cpp-typeinfo \
++ 	-version-info $(libtool_VERSION) ${version_arg} -lm $(libstdc___darwin_rpath)
++ 
++--- a/libstdc++-v3/src/Makefile.in
+++++ b/libstdc++-v3/src/Makefile.in
++@@ -568,3 +568,4 @@
++ libstdc___la_LDFLAGS = \
+++	-Wl,-z,now -Wl,-Bsymbolic-functions -Wl,--dynamic-list-data -Wl,--dynamic-list-cpp-new -Wl,--dynamic-list-cpp-typeinfo \
++ 	-version-info $(libtool_VERSION) ${version_arg} -lm $(libstdc___darwin_rpath)
++ 

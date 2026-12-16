@@ -21,6 +21,7 @@ lib=$usr/lib32
 sdk=/work/root/target/usr/lib
 mkdir -p "$usr"/{bin,config,lib,share/box86/lib} "$lib"/{pulseaudio,dri} "$dest/etc/binfmt.d"
 cp -a apps/root/usr/bin/retroarch32 "$usr/bin/"
+cp apps/root/usr/lib/libretroarch-media.so "$lib/"
 cp -a apps/root/usr/share/retroarch "$usr/share/"
 for core in cores/core-*; do cp -a "$core/usr/lib32/." "$lib/"; done
 arm-linux-strip -o "$usr/bin/box86" box86/build/box86
