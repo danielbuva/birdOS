@@ -161,7 +161,8 @@ check_frontend() (
     "${prefix}readelf" -dW "$dest/usr/bin/$name" "$dest/usr/lib/libretroarch-media.so" >dynamic
     [[ $(grep -c 'FLAGS_1.*NOW' dynamic) = 2 ]]
     LD_DEBUG=statistics run --version >statistics 2>&1
-    count=$(awk '/ number of relocations:/ { print $NF; exit }' statistics)
+    # The last record is the frontend's. timeout prints its own first.
+    count=$(awk '/ number of relocations:/ { n=$NF } END { print n+0 }' statistics)
     echo "$name symbol relocations: $count"
     ((count > 0 && count < 8000))
     python3 -c 'import sys; sys.stdout.buffer.write(b"YUV4MPEG2 W32 H32 F25:1 Ip A1:1 C420jpeg\n" + (b"FRAME\n" + bytes(1536)) * 5)' >test.y4m
