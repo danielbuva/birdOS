@@ -144,8 +144,12 @@ only, not ROM, SPL, DRAM training or BL31. Alternating runs, median ms:
 | Today's files through FAT | Original, LZ4 | | 1299.3 | 5 |
 | | Candidate, LZ4 | | 839.3 | 5 |
 
-zstd through FAT was not measured with this exact build. The candidate
-combines caches during early setup, a silent U-Boot console, a reordered
+A later build adds a faster CPU clock and reads every file through FAT, from
+a contiguous copy of BIRD on the data partition (n=4 each, LZ4 and zstd at the
+old clock as controls): LZ4 839.0, zstd 742.6, zstd at 1416 MHz 689.8 ms to the
+usable menu. It is [not packaged](../kernel/uboot-fast/jump/README.md#zstd-through-fat-and-a-faster-cpu-clock).
+
+The packaged candidate combines caches during early setup, a silent U-Boot console, a reordered
 cache cleanup before the jump, cached sectors between file opens, and DMA
 card reads with decoding that overlaps the reads. It also leaves the PMIC
 rails as SPL set them. Rail states in Linux were identical, but the harness
@@ -155,9 +159,13 @@ The cache and rail parts stay unaccepted until the gate above passes.
 **Not proven:** a cold start, rails after it, SPL loading the larger image,
 the fault light, other units, and RAM, rail and panel qualification.
 
-* Trimming U-Boot's own device tree from 36 to 12 KB saves about 20 ms
-  more. It is not part of the table. Linux gets its own device tree, which
+* Trimming U-Boot's own device tree saved about 20 ms more in an earlier
+  trial. It is not part of the table. Linux gets its own device tree, which
   does not change.
+* **U-Boot's device tree must keep the PMIC node** (`x-powers,axp717` with its
+  `reg`, under its I2C bus). BL31 looks it up there, and without it power-off
+  does not cut power. The earlier trial had removed it. Any loader build that
+  trims this tree has to keep it.
 * Card faults are bounded: 1.5 s without new data (2 s with PIO), one
   controller stop, restart, identity check and reread per boot, and 10 s for
   all card work. 15 of 15 runs over five simulated faults ended as designed,
@@ -200,7 +208,8 @@ map confirmed the kernel at 0x40200000. Earlier slower totals are void: one
 set copied the Image back and entered elsewhere, another was built with
 strict alignment. A comparison counts only when final address, copies,
 reservation and decoded bytes match in the clean and retry paths.
-Installed loaders cannot read zstd, so keep LZ4 until a loader that reads it
+Reading the same file through FAT took 742.6 ms against 738.9 from a raw extent
+in the earlier build. Installed loaders cannot read zstd, so keep LZ4 until a loader that reads it
 is adopted on every unit that receives the kernel.
 
 ### P2. Contiguous, aligned boot files (Proposed, Coordinate)

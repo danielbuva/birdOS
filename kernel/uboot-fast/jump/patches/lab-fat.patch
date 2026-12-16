@@ -1,0 +1,40 @@
+diff --git a/common/main.c b/common/main.c
+index c32d5432..315e51ef 100644
+--- a/common/main.c
++++ b/common/main.c
+@@ -67,6 +67,11 @@ void main_loop(void)
+ 
+ 	process_button_cmds();
+ 
++	/* birdjump bench only: name the selector, fixed width, see lab-fat. */
++	if (env_get("bird_lab_conf"))
++		env_set("bootcmd", "sysboot mmc 0:1 fat ${scriptaddr} "
++			"${bird_lab_conf}");
++
+ 	s = bootdelay_process();
+ 	if (cli_process_fdt(&s))
+ 		cli_secure_boot_cmd(s);
+diff --git a/disk/part.c b/disk/part.c
+index 136fb55e..97376d55 100644
+--- a/disk/part.c
++++ b/disk/part.c
+@@ -362,7 +362,18 @@ int part_get_info_by_type(struct blk_desc *desc, int part, int part_type,
+ int part_get_info(struct blk_desc *desc, int part,
+ 		  struct disk_partition *info)
+ {
+-	return part_get_info_by_type(desc, part, PART_TYPE_UNKNOWN, info);
++	int ret = part_get_info_by_type(desc, part, PART_TYPE_UNKNOWN, info);
++
++	/*
++	 * birdjump bench only: partition 1 of the test card is a byte copy of
++	 * BIRD inside one contiguous file on the data partition. The normal FAT
++	 * code runs unchanged and the real BIRD is never written.
++	 */
++#ifndef CONFIG_XPL_BUILD
++	if (!ret && part == 1 && env_get("bird_fat_lba"))
++		info->start = env_get_hex("bird_fat_lba", 0);
++#endif
++	return ret;
+ }
+ 
+ int part_get_info_whole_disk(struct blk_desc *desc,

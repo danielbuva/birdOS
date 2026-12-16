@@ -124,6 +124,15 @@ and module signing is off on this kernel.
   is (`kernel_phys`), which does not depend on the loader.
 * `trial-once.patch`: one try of a second system without a card write, see
   [one-use trial](#one-use-trial). Not in the package.
+* `cpu-clock.patch`: raises the CPU rail to 1.10 V and then its clock from
+  1008 to 1416 MHz at the start of proper, the operating point Linux picks
+  later. It uses polled register access, reads the voltage back, never selects
+  an unlocked PLL, and stays at 1008 MHz on any doubt. Status, voltages and
+  PLL are in `bird,boot-cpu`. Not in the package.
+* `lab-fat.patch`: bench only. `env:bird_fat_lba` makes the FAT code read a
+  copy of BIRD kept in one contiguous file on the data partition, and
+  `env:bird_lab_conf` names the selector. Card file changes can then be tested
+  through the real FAT path without writing BIRD.
 * `raw-kernel.patch`: experiment only. Reads the kernel from one known
   extent given by `env:bird_raw_lba` and `env:bird_raw_size`, so a kernel
   format can be tested without changing BIRD.
@@ -162,7 +171,7 @@ Both candidate rows read the kernel from one prepared extent
 (`raw-kernel.patch`), which saves about 7 ms against FAT. The package's twin on
 today's card files through FAT, LZ4, took 839.34 [835.35–840.13] against
 1299.30 [1295.32–1300.77] for the original, n=5 each. A zstd kernel read
-through FAT was not measured with this exact build.
+through FAT was first measured on the [next build](#zstd-through-fat-and-a-faster-cpu-clock).
 
 What only a cold start on a unit with a recovery card can show, in order:
 
@@ -173,8 +182,42 @@ What only a cold start on a unit with a recovery card can show, in order:
    card still starts.
 4. The same on units other than B, with the RAM, rail and panel gates.
 
-U-Boot's own device tree stays complete. `trim-dtb.py` saves about 20 ms
-more, but BL31 may use the PMIC nodes it removes.
+U-Boot's own device tree stays complete. An earlier `trim-dtb.py` saved about
+20 ms more, but it removed the PMIC node. BL31 2.12.0 finds the PMIC there
+(`x-powers,axp717`, `reg` and the parent bus) and without it PSCI power-off
+does not cut power. The script now keeps that bus and node and drops only the
+regulators and supplies, which BL31 does not read for this PMIC. The tree goes
+from 35,784 to 6,309 bytes. This version is checked on the host only: not
+booted, and power-off with it needs a cold start from a card, because the
+harness reuses the BL31 that is already running.
+
+### zstd through FAT and a faster CPU clock
+
+The same source plus `cpu-clock` and `lab-fat`, not packaged. All files,
+including the kernel, go through U-Boot's FAT code from the contiguous copy.
+Harness on B, ABBA, n=4 each, 20 boots, no hang or slow read, median
+[min–max] ms:
+
+| | Entry to Linux | Entry to menu |
+|---|---:|---:|
+| LZ4 | 646.64 [646.39–647.27] | 839.01 [836.66–841.27] |
+| zstd | 549.64 [548.34–550.19] | 742.64 [741.34–745.19] |
+| zstd, 1416 MHz | 525.31 [525.24–525.40] | 689.82 [689.35–691.26] |
+| zstd, `rodata=noalias` | 537.61 [537.05–537.77] | 730.79 [726.77–731.68] |
+| zstd, both | 515.51 [515.21–515.83] | 681.01 [678.21–682.83] |
+
+* The clock saves 24 ms before Linux and 28 ms after it, because Linux stays
+  at the loader's clock until its own frequency driver starts. Only a few
+  boots on one unit: run at least 60, and other units, before adopting it.
+* `rodata=noalias` lets the kernel map RAM with large blocks. It weakens the
+  write protection of the kernel's read-only data through its second mapping,
+  so it is a measurement, not part of any build. dani decides.
+* Each megabyte of compressed kernel costs about 42 ms of reading.
+
+Considered and not pursued: 1.8 V (UHS) card mode. The card slot's supply is
+shared and always on, so the card cannot be power-cycled. After a switch to
+1.8 V a warm reset could leave the boot ROM unable to read it. The vendor and
+Linux device trees both forbid the switch on this slot.
 
 ### Critical path
 

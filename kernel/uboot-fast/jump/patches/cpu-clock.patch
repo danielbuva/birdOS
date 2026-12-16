@@ -1,0 +1,269 @@
+diff --git a/board/sunxi/Makefile b/board/sunxi/Makefile
+index 41b11769..03586b44 100644
+--- a/board/sunxi/Makefile
++++ b/board/sunxi/Makefile
+@@ -15,4 +15,5 @@ obj-$(CONFIG_$(PHASE_)CHIP_DIP_SCAN)	+= chip.o
+ ifndef CONFIG_XPL_BUILD
+ obj-y	+= bird-boot-ticks.o
+ obj-$(if $(CONFIG_XPL_BUILD),,y) += bird-stream.o
++obj-$(if $(CONFIG_XPL_BUILD),,y) += bird-cpu-clock.o
+ endif
+diff --git a/board/sunxi/bird-boot-ticks.c b/board/sunxi/bird-boot-ticks.c
+index d9673247..b49ee4c1 100644
+--- a/board/sunxi/bird-boot-ticks.c
++++ b/board/sunxi/bird-boot-ticks.c
+@@ -7,6 +7,7 @@
+  */
+ #include <bird_boot_ticks.h>
+ #include <bird_stream.h>
++#include <bird_cpu_clock.h>
+ #include <fdt_support.h>
+ #include <time.h>
+ #include <asm/system.h>
+@@ -107,6 +108,8 @@ int bird_ticks_fdt(void *blob)
+ 		ret = fdt_setprop(blob, chosen, "bird,boot-jump", extra, 16);
+ 	if (!ret)
+ 		ret = bird_stream_fdt(blob, chosen);
++	if (!ret)
++		ret = bird_cpu_fdt(blob, chosen);
+ 	return ret;
+ }
+ 
+diff --git a/board/sunxi/bird-cpu-clock.c b/board/sunxi/bird-cpu-clock.c
+new file mode 100644
+index 00000000..d15e9e81
+--- /dev/null
++++ b/board/sunxi/bird-cpu-clock.c
+@@ -0,0 +1,194 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * birdOS: run U-Boot proper and early Linux at the CPU clock Linux itself
++ * selects later. SPL leaves the CPU at 1008 MHz and Linux stays there until
++ * cpufreq starts. 1416 MHz at 1.10 V is the one fast operating point that the
++ * H700 table gives without a speed bin, so no fuse is needed.
++ *
++ * Voltage first, then clock. Any doubt (bus error, unexpected voltage,
++ * failed read back) leaves the clock as SPL set it.
++ */
++#include <bird_cpu_clock.h>
++#include <fdt_support.h>
++#include <asm/io.h>
++#include <asm/arch/clock.h>
++#include <asm/arch/cpu.h>
++#include <asm/system.h>
++#include <linux/bitops.h>
++#include <linux/delay.h>
++#include <linux/libfdt.h>
++
++#define TWI			SUNXI_R_TWI_BASE
++#define TWI_DATA		(TWI + 0x08)
++#define TWI_CTL			(TWI + 0x0c)
++#define TWI_STAT		(TWI + 0x10)	/* write: clock divider */
++#define TWI_CLK			(TWI + 0x14)
++#define R_TWI_GATE		(SUNXI_PRCM_BASE + 0x19c)
++
++#define CTL_ACK			BIT(2)
++#define CTL_IFLG		BIT(3)		/* write 1 to clear */
++#define CTL_STOP		BIT(4)
++#define CTL_START		BIT(5)
++#define CTL_EN			BIT(6)
++
++#define PMIC			0x34
++#define DCDC1_VOLTAGE		0x83		/* 500 mV + 10 mV steps */
++#define STEP_900MV		40
++#define STEP_1100MV		60
++#define PLL_N			59		/* 24 MHz * 59 = 1416 MHz */
++#define RAMP_US			700		/* 20 steps at 31 us, rounded up */
++
++/* The bench turns the change off in the same binary: last digit 0. */
++static volatile const char mode[] = "bird-cpu-1416=1";
++
++/* status, voltage before, voltage after, PLL after; ticks voltage, clock */
++static u32 result[4] __section(".data") = { 0xffffffff };
++static u64 ticks[4] __section(".data");
++
++static u64 counter(void)
++{
++	u64 v;
++
++	isb();
++	asm volatile("mrs %0, cntpct_el0" : "=r" (v));
++	return v;
++}
++
++static int twi(u32 ctl, u32 want)
++{
++	int n;
++
++	writel(CTL_EN | CTL_IFLG | ctl, TWI_CTL);
++	for (n = 0; n < 500; n++) {		/* 25 us is one byte */
++		if (readl(TWI_CTL) & CTL_IFLG)
++			return readl(TWI_STAT) == want ? 0 : -1;
++		udelay(1);
++	}
++	return -1;
++}
++
++static int twi_put(u32 byte, u32 want)
++{
++	writel(byte, TWI_DATA);
++	return twi(0, want);
++}
++
++static void twi_stop(void)
++{
++	int n;
++
++	writel(CTL_EN | CTL_IFLG | CTL_STOP, TWI_CTL);
++	for (n = 0; n < 100 && readl(TWI_STAT) != 0xf8; n++)
++		udelay(1);
++}
++
++static int pmic_read(u32 reg, u32 *val)
++{
++	int ret = twi(CTL_START, 0x08) || twi_put(PMIC << 1, 0x18) ||
++		  twi_put(reg, 0x28) || twi(CTL_START, 0x10) ||
++		  twi_put(PMIC << 1 | 1, 0x40) || twi(0, 0x58);
++
++	if (!ret)
++		*val = readl(TWI_DATA) & 0xff;
++	twi_stop();
++	return ret;
++}
++
++static int pmic_write(u32 reg, u32 val)
++{
++	int ret = twi(CTL_START, 0x08) || twi_put(PMIC << 1, 0x18) ||
++		  twi_put(reg, 0x28) || twi_put(val, 0x28);
++
++	twi_stop();
++	return ret;
++}
++
++/* Raise the CPU rail. The clock follows in bird_cpu_clock(). */
++void bird_cpu_voltage(void)
++{
++	u32 now, back = 0;
++
++	result[0] = 1;
++	if (mode[sizeof(mode) - 2] != '1')
++		return;
++	ticks[0] = counter();
++	result[0] = 2;
++	setbits_le32(R_TWI_GATE, BIT(0) | BIT(16));
++	udelay(2);
++	writel(5 << 3, TWI_CLK);		/* 24 MHz / 60 = 400 kHz */
++	writel(CTL_EN, TWI_CTL);
++	if (pmic_read(DCDC1_VOLTAGE, &now))
++		return;
++	result[1] = now;
++	result[0] = 3;
++	if ((now & 0x7f) < STEP_900MV || (now & 0x7f) > STEP_1100MV + 6)
++		return;
++	result[0] = 4;
++	if ((now & 0x7f) < STEP_1100MV &&
++	    (pmic_write(DCDC1_VOLTAGE, (now & 0x80) | STEP_1100MV)))
++		return;
++	result[0] = 5;
++	if (pmic_read(DCDC1_VOLTAGE, &back) || (back & 0x7f) < STEP_1100MV)
++		return;
++	result[2] = back;
++	result[0] = 6;
++	ticks[1] = counter();
++}
++
++/* Called later, so that the rail settles while other setup runs. */
++void bird_cpu_clock(void)
++{
++	void *const ccm = (void *)SUNXI_CCM_BASE;
++	u32 val;
++	int n;
++
++	if (result[0] != 6)
++		return;
++	while (counter() - ticks[1] < RAMP_US * 24)
++		;
++	ticks[2] = counter();
++	/* Same order as SPL's clock_h6_set_cpu_pll(). */
++	clrsetbits_le32(ccm + CCU_H6_CPU_AXI_CFG, CCM_CPU_AXI_MUX_MASK,
++			CCM_CPU_AXI_MUX_OSC24M);
++	udelay(1);
++	val = readl(ccm + CCU_H6_PLL1_CFG) & ~CCM_PLL_LOCK_EN;
++	writel(val, ccm + CCU_H6_PLL1_CFG);
++	val &= ~CCM_PLL_OUT_EN;
++	writel(val, ccm + CCU_H6_PLL1_CFG);
++	val &= ~(CCM_PLL1_CTRL_N_MASK | GENMASK(3, 0) | GENMASK(21, 16));
++	val |= CCM_PLL1_CTRL_N(PLL_N) | CCM_PLL_CTRL_EN;
++	writel(val, ccm + CCU_H6_PLL1_CFG);
++	val |= CCM_PLL_LOCK_EN;
++	writel(val, ccm + CCU_H6_PLL1_CFG);
++	for (n = 0; n < 5000; n++) {
++		if (readl(ccm + CCU_H6_PLL1_CFG) & CCM_PLL_LOCK)
++			break;
++		udelay(1);
++	}
++	udelay(20);
++	result[3] = readl(ccm + CCU_H6_PLL1_CFG);
++	if (n == 5000) {
++		/* 24 MHz still boots. Never select an unlocked PLL. */
++		result[0] = 7;
++		return;
++	}
++	writel(val | CCM_PLL_OUT_EN, ccm + CCU_H6_PLL1_CFG);
++	clrsetbits_le32(ccm + CCU_H6_CPU_AXI_CFG, CCM_CPU_AXI_MUX_MASK,
++			CCM_CPU_AXI_MUX_PLL_CPUX);
++	result[0] = 0;
++	ticks[3] = counter();
++}
++
++int bird_cpu_fdt(void *blob, int chosen)
++{
++	fdt32_t cells[12];
++	int i;
++
++	for (i = 0; i < 4; i++)
++		cells[i] = cpu_to_fdt32(result[i]);
++	for (i = 0; i < 4; i++) {
++		cells[4 + 2 * i] = cpu_to_fdt32(ticks[i] >> 32);
++		cells[5 + 2 * i] = cpu_to_fdt32((u32)ticks[i]);
++	}
++	return fdt_setprop(blob, chosen, "bird,boot-cpu", cells, sizeof(cells));
++}
+diff --git a/common/board_f.c b/common/board_f.c
+index 3a2519b8..1981a7df 100644
+--- a/common/board_f.c
++++ b/common/board_f.c
+@@ -50,6 +50,7 @@
+ #include <asm/sections.h>
+ #include <asm/system.h>
+ #include <bird_boot_ticks.h>
++#include <bird_cpu_clock.h>
+ #include <dm/root.h>
+ #include <linux/errno.h>
+ #include <linux/log2.h>
+@@ -956,7 +957,9 @@ static void initcall_run_f(void)
+ 	bird_detail(BIRD_F_DM_START);
+ 	/* window: caches on from initf_dm through console_init_f */
+ 	bird_early_caches_on();
++	bird_cpu_voltage();
+ 	INITCALL(initf_dm);
++	bird_cpu_clock();
+ 	bird_detail(BIRD_F_DM_END);
+ #if CONFIG_IS_ENABLED(BOARD_EARLY_INIT_F)
+ 	INITCALL(board_early_init_f);
+diff --git a/include/bird_cpu_clock.h b/include/bird_cpu_clock.h
+new file mode 100644
+index 00000000..3288f3e9
+--- /dev/null
++++ b/include/bird_cpu_clock.h
+@@ -0,0 +1,10 @@
++/* SPDX-License-Identifier: GPL-2.0+ */
++#ifndef __BIRD_CPU_CLOCK_H
++#define __BIRD_CPU_CLOCK_H
++
++/* birdOS: see board/sunxi/bird-cpu-clock.c. Proper only. */
++void bird_cpu_voltage(void);
++void bird_cpu_clock(void);
++int bird_cpu_fdt(void *blob, int chosen);
++
++#endif

@@ -106,7 +106,7 @@ def main():
             t = time.time()
             cur = settle(prev)
             extra = {}
-            for prop in ('jump', 'jump-detail', 'stream', 'soak', 'place', 'cmds', 'fail'):
+            for prop in ('jump', 'jump-detail', 'stream', 'soak', 'place', 'cmds', 'fail', 'cpu'):
                 v = ssh(f'od -v -An -tx1 /proc/device-tree/chosen/bird,boot-{prop} 2>/dev/null | tr -d " \\n"',
                         check=False).strip()
                 extra[prop] = v or None
