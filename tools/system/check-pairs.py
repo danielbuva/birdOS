@@ -59,8 +59,11 @@ def same(pair):
 def battery(state):
     """The cartridge RAM a new automatic state says it belongs with."""
     at = state.index(b"BIRD", 24)
-    kind, size = struct.unpack_from("<II", state, at + 88)
+    kind, size, _, inside = struct.unpack_from("<4I", state, at + 88)
     assert kind == 0 and size == 8192
+    if inside:
+        assert 24 <= inside and inside + size <= at
+        return state[inside:inside + size]
     return state[at + 176:at + 176 + size]
 
 

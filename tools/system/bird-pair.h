@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Included by save.c. An automatic state carries the battery bytes it was
- * made with, in a block ordinary readers skip. Battery files are published
+/* Included by save.c. An automatic state names the battery bytes it was
+ * made with, in a block ordinary readers skip. Most cores already store
+ * those bytes whole, so the block only points at them. Otherwise it carries
+ * a copy. Battery files are published
  * first, then the state. Each part also names the file it replaced, so a
  * later launch can tell unfinished publication from newer progress without
  * timestamps. Manual slots keep the original encoder. */
@@ -24,9 +26,10 @@ enum { BIRD_HELD = 1 }; /* from a slot the user loaded, not saved since */
 
 struct bird_part
 {
-   uint32_t type, size, flags, reserved;
+   uint32_t type, size, flags;
+   uint32_t inside;     /* offset of the bytes in the state, or 0 */
    char old[72];        /* file this replaced, empty when unchanged */
-   uint8_t data[];      /* padded to eight bytes */
+   uint8_t data[];      /* padded to eight bytes, absent when inside */
 };
 
 struct bird_tail
@@ -37,6 +40,8 @@ struct bird_tail
 
 typedef char bird_layout[sizeof(struct bird_head) == 88 && sizeof(struct bird_part) == 88 &&
       sizeof(struct bird_tail) == 16 ? 1 : -1];
+
+enum { BIRD_VERSION = 2 };
 
 #define BIRD_PAD(n) (((size_t)(n) + 7) & ~(size_t)7)
 
@@ -404,7 +409,7 @@ struct bird_record *bird_record_capture(void)
       goto error;
    memcpy(head->tag, "BIRD", 4);
    head->length  = (uint32_t)(length - 8 - 8);
-   head->version = 1;
+   head->version = BIRD_VERSION;
    bird_writer(head->writer);
    p = (uint8_t*)(head + 1);
    for (i = 0; i < count; i++)
@@ -521,6 +526,32 @@ int bird_keep_slot(void)
    return settings->ints.state_slot > 0 ? settings->ints.state_slot + 1 : 1;
 }
 
+/* Drop the copies the state already has. */
+static void bird_record_shrink(struct bird_record *record, const uint8_t *state, size_t size)
+{
+   struct bird_head *head = (struct bird_head*)record->block;
+   uint8_t *from = (uint8_t*)(head + 1), *to = from;
+   uint32_t i;
+   for (i = 0; i < head->parts; i++)
+   {
+      struct bird_part *part = (struct bird_part*)from;
+      size_t length = sizeof(*part) + BIRD_PAD(part->size), keep = length;
+      const uint8_t *found = part->type == BIRD_FILES || size > UINT32_MAX ? NULL :
+            (const uint8_t*)memmem(state, size, part->data, part->size);
+      if (found)
+      {
+         part->inside = (uint32_t)(found - state);
+         keep = sizeof(*part);
+      }
+      memmove(to, from, keep);
+      from += length;
+      to   += keep;
+   }
+   record->length = to - record->block + sizeof(struct bird_tail);
+   head->length   = (uint32_t)(record->length - 8 - 8);
+   memset(to, 0, sizeof(struct bird_tail));
+}
+
 bool bird_record_commit(const char *path, const void *state, size_t size,
       struct bird_record *record, bool compress)
 {
@@ -532,6 +563,7 @@ bool bird_record_commit(const char *path, const void *state, size_t size,
          memcmp((const uint8_t*)state + size - 8, "END \0\0\0", 8))
       return false;
    size -= 8;
+   bird_record_shrink(record, (const uint8_t*)state, size);
    tail = (struct bird_tail*)(record->block + record->length - sizeof(*tail));
    /* An unreadable file leaves a hash nothing can match. */
    if (record->files)
@@ -593,7 +625,8 @@ void bird_exit_owns_ram(void)
 struct bird_pair
 {
    enum bird_pair_result result;
-   const struct bird_head *head; /* inside the loaded state */
+   const void *state;            /* as loaded */
+   const struct bird_head *head; /* inside it */
    char writer[72];
    struct bird_files *files;
    size_t count;
@@ -639,7 +672,12 @@ struct bird_pair *bird_pair_new(void)
 
 static const struct bird_part *bird_part_next(const struct bird_part *part)
 {
-   return (const struct bird_part*)(part->data + BIRD_PAD(part->size));
+   return (const struct bird_part*)(part->data + (part->inside ? 0 : BIRD_PAD(part->size)));
+}
+
+static const uint8_t *bird_part_data(const struct bird_part *part, const void *state)
+{
+   return part->inside ? (const uint8_t*)state + part->inside : part->data;
 }
 
 /* Find and bound the block before anything trusts it. A state without one
@@ -672,7 +710,7 @@ static const struct bird_head *bird_head_find(const void *state, size_t size, bo
    head = (const struct bird_head*)p;
    if ((size_t)(end - p) < sizeof(*head) + sizeof(*tail))
       goto bad;
-   if (head->version != 1)
+   if (head->version != BIRD_VERSION)
       return NULL;
    tail = (const struct bird_tail*)(end - sizeof(*tail));
    if (head->length != (size_t)(end - p) - 16 || tail->reserved || memcmp(tail->end, "END \0\0\0", 8) ||
@@ -684,7 +722,8 @@ static const struct bird_head *bird_head_find(const void *state, size_t size, bo
    {
       size_t room = (const uint8_t*)tail - (const uint8_t*)part;
       if (room < sizeof(*part) || !part->size || part->old[sizeof(part->old) - 1] ||
-            BIRD_PAD(part->size) > room - sizeof(*part))
+            (part->inside ? (size_t)part->inside + part->size > (size_t)((const uint8_t*)head - (const uint8_t*)state) :
+             BIRD_PAD(part->size) > room - sizeof(*part)))
          goto bad;
       part = bird_part_next(part);
    }
@@ -713,7 +752,7 @@ static bool bird_files_match(const struct bird_pair *pair)
    const struct bird_part *part = bird_part_find(pair->head, BIRD_FILES);
    if (!bird_files_hash(pair->files, now))
       return false;
-   return !*now || (part && part->size == sizeof(now) && !part->data[sizeof(now) - 1] &&
+   return !*now || (part && !part->inside && part->size == sizeof(now) && !part->data[sizeof(now) - 1] &&
          !strcmp(now, (const char*)part->data));
 }
 
@@ -721,6 +760,7 @@ void bird_pair_check(struct bird_pair *pair, const void *state, size_t size)
 {
    bool bad;
    size_t i;
+   pair->state  = state;
    pair->head   = bird_head_find(state, size, &bad);
    pair->result = BIRD_PAIR_DAMAGED;
    if (bad)
@@ -735,7 +775,7 @@ void bird_pair_check(struct bird_pair *pair, const void *state, size_t size)
       bool ok;
       if (!bird_ram_read(pair->file[i].path, &disk, &length))
          ok = false;
-      else if (part && length == part->size && !memcmp(disk, part->data, length))
+      else if (part && length == part->size && !memcmp(disk, bird_part_data(part, state), length))
          ok = true;
       else if (part && (part->flags & BIRD_HELD))
       {
@@ -778,7 +818,7 @@ enum bird_pair_result bird_pair_result(const struct bird_pair *pair)
    return pair->result;
 }
 
-static void bird_parts_load(const struct bird_head *head)
+static void bird_parts_load(const struct bird_head *head, const void *state)
 {
    const struct bird_part *part = (const struct bird_part*)(head + 1);
    uint32_t i;
@@ -790,7 +830,7 @@ static void bird_parts_load(const struct bird_head *head)
       mem.id = part->type;
       core_get_memory(&mem);
       if (mem.data && mem.size >= part->size)
-         memcpy(mem.data, part->data, part->size);
+         memcpy(mem.data, bird_part_data(part, state), part->size);
    }
 }
 
@@ -835,13 +875,13 @@ void bird_resume_core(bool loading)
 void bird_pair_load(const struct bird_pair *pair)
 {
    if (pair->head)
-      bird_parts_load(pair->head);
+      bird_parts_load(pair->head, pair->state);
 }
 
 void bird_record_restore(const struct bird_record *record)
 {
    if (record)
-      bird_parts_load((const struct bird_head*)record->block);
+      bird_parts_load((const struct bird_head*)record->block, NULL);
 }
 
 /* Remember the present bytes as a chosen older battery. */
@@ -893,7 +933,7 @@ void bird_slot_battery(const void *state, size_t size)
    bool bad;
    const struct bird_head *head = bird_head_find(state, size, &bad);
    if (head && !config_get_ptr()->bools.block_sram_overwrite)
-      bird_parts_load(head);
+      bird_parts_load(head, state);
 }
 
 void bird_slot_undo_battery(void)

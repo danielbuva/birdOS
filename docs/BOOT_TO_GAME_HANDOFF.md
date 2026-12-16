@@ -555,8 +555,10 @@ for an unfamiliar game.
 
 **In source since 2026-12-15, not installed.** [bird-pair.h](../tools/system/bird-pair.h)
 resolves this. The battery file is published first, then one automatic
-state that also carries the exact battery bytes, the hash of the battery
-file they replaced and a checksum of the whole container. The worker that
+state that also identifies the exact battery bytes, the hash of the battery
+file they replaced and a checksum of the whole container. Most cores
+already store the battery whole in a state, so the block points at those
+bytes and carries a copy only when they are not there. The worker that
 reads the state compares them while the core starts. A coherent launch
 adds one small file read, a compare and a checksum. No content or core is
 hashed and nothing extra is written. Ordinary readers skip the new block.
@@ -590,7 +592,28 @@ always survived byte for byte. It also covers rolled back, missing,
 damaged and unreplaceable files, refused and chosen slots and limited slot
 ranges. Undo was checked once in a frontend with a hotkey rebuilt for it.
 The 32-bit frontend compiles and was not run. These are process kills, not
-power cuts on exFAT. No device timing exists yet.
+power cuts on exFAT.
+
+**Cost of the first version, isolated on C.** 784659b's layout, which always
+carried a copy, against the frontend before it. Both were the merged source
+build in tmpfs with null drivers, Gambatte, an authored cartridge, 32 calls
+through exit by wait4, and scratch saves on the card. Balanced pairs, ondemand,
+44 to 45% charge, one boot. Wall time in ms, paired median [range].
+
+| Case | Difference |
+|---|---|
+| Launch, 8 KiB, n=32 | −0.5 [−22.8, +37.7] |
+| Launch and exit, 8 KiB changed, n=32 then 64 | +6.5 [−16.7, +28.4], then +2.5 [−14.3, +231.7] |
+| Launch and exit, 8 KiB unchanged, n=64 | +1.3 [−158.8, +24.0] |
+| Launch and exit, 128 KiB changed, n=64 | +21.3 [−6.7, +264.6] |
+| Launch and exit, 128 KiB unchanged, n=64 | +14.1 [−18.3, +188.3] |
+
+The copy made that state 289,216 bytes instead of 157,960, so a coherent
+exit paid for it every time. Pointing at the bytes instead removes it for
+such cores. The interruption checks pass both with the pointer and with the
+copy forced, and the migration checks pass. **The new layout has not been
+timed yet.** Null drivers also leave out display and audio teardown, which
+overlaps the writer in a real exit.
 
 PokeMini and Handy used to write the cartridge themselves on close, so an
 older state followed by a quit replaced newer progress. Their patches hand
