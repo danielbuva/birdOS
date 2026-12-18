@@ -67,6 +67,8 @@ def native_inputs(tree):
     paths = {f"cores/{pack}/{p}": p for p, pack in split.providers().items() if pack.startswith("core-")}
     for name in ("retroarch", "mpv", "bird-kiosk"):
         paths["apps/root/usr/bin/" + name] = "usr/bin/" + name
+    media = "usr/lib/libretroarch-media.so"
+    paths["apps/root/" + media] = media
     native = ["usr/bin/" + name for name in (
         "ppsspp", "OpenBOR", "oga_controls", "control-gen", "gptokeyb", "list-guid",
         "start_ppsspp.sh", "start_OpenBOR.sh")] + ["usr/lib/inputfilter.so"]
@@ -93,7 +95,7 @@ def native_stage(root, plan, *, source=None, compile_po=None):
     for name in (["bin/" + app for app in (
             "retroarch", "ppsspp", "OpenBOR", "control-gen", "list-guid", "gptokeyb",
             "bird-kiosk", "bird-scope", "bird-standby", "oga_controls")] +
-            ["lib/inputfilter.so", "lib/koreader/luajit", "lib/ld-linux-aarch64.so.1", "lib/libc.so.6"]):
+            ["lib/libretroarch-media.so", "lib/inputfilter.so", "lib/koreader/luajit", "lib/ld-linux-aarch64.so.1", "lib/libc.so.6"]):
         fixture.put(tree / "usr", name, elf)
         (tree / "usr" / name).chmod(0o755)
     fixture.put(tree, "usr/bin/start_OpenBOR.sh", b"exit 1\n")

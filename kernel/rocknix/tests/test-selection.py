@@ -198,6 +198,8 @@ class NativeReadback(unittest.TestCase):
         # and image are insufficient without the independent readback rules.
         for path, replacement, error in (
                 ("usr/bin/mpv", armhf.read_bytes(), "AArch64"),
+                ("usr/lib/libretroarch-media.so", None, "native providers"),
+                ("usr/lib/libretroarch-media.so", armhf.read_bytes(), "AArch64"),
                 ("usr/lib/libretro/gambatte_libretro.so",
                  (tree / "usr/lib/libretro/a5200_libretro.so").read_bytes(), "duplicated core"),
                 ("usr/lib/libretro/a5200_libretro.info", b"", "native providers"),
