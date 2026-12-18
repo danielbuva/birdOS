@@ -117,6 +117,16 @@ transfer error is blamed on DMA, repeat the card hashes and check RAM
 copies on their own (`stream-soak.patch` in the loader, `integrity.c` in
 Linux).
 
+### Cold start of the installed system (Verified on C)
+
+Five power-ons by hand on 2026-12-18, installed `v6.23-packs1` and its
+one-copy loader, lid open, at least four on USB power. ARM counter start to
+usable menu: median 2022.8 ms [2010.4–2053.0]. Restarts of C measured 2034 to
+2059 ms [earlier](CARD_LAB.md), so a cold start costs no extra time after the
+counter starts. Linux to usable was 201 to 207 ms every time, so the whole
+43 ms spread comes before Linux. No failed unit or startup step. The time from
+the power button to the counter's start is not in any log and is unmeasured.
+
 ### Boot report ABI (Verified)
 
 Instrumented U-Boot builds can publish ARM counter readings and file
