@@ -45,6 +45,7 @@
 #include <wlr/types/wlr_scene.h>
 #include <wlr/types/wlr_seat.h>
 #include <wlr/types/wlr_subcompositor.h>
+#include <wlr/types/wlr_presentation_time.h>
 #include <wlr/types/wlr_viewporter.h>
 #include <wlr/types/wlr_xdg_shell.h>
 #include <wlr/util/log.h>
@@ -733,6 +734,8 @@ int main(void) {
 	wlr_subcompositor_create(kiosk.display);
 	wlr_data_device_manager_create(kiosk.display);
 	wlr_viewporter_create(kiosk.display);
+	// Lets clients learn when a frame reached the panel (scene sends feedback).
+	wlr_presentation_create(kiosk.display, kiosk.backend, 1);
 
 	kiosk.output_layout = wlr_output_layout_create(kiosk.display);
 	kiosk.scene = wlr_scene_create();

@@ -1,6 +1,9 @@
 // Minimal xdg-shell client for the bird-kiosk smoke test. Connects, creates
 // one toplevel, and prints the first configure: "configure W H fullscreen=N".
-// It then attaches a buffer of that size, commits, and waits for the frame.
+// It then attaches a buffer of that size, commits, and waits for the frame
+// and for wp_presentation feedback: "frame-done", then "presented" or
+// "discarded". The two presentation-time interfaces are written out here
+// because the sysroot carries no wayland-scanner output for them.
 #define _POSIX_C_SOURCE 200809L
 #include <fcntl.h>
 #include <stdio.h>
@@ -14,7 +17,48 @@
 static struct wl_compositor *compositor;
 static struct wl_shm *shm;
 static struct xdg_wm_base *wm_base;
-static int width, height, fullscreen, configured, framed;
+static struct wl_proxy *presentation;
+static int width, height, fullscreen, configured, framed, presented, discarded;
+
+extern const struct wl_interface wp_presentation_feedback_interface;
+static const struct wl_interface *feedback_types[] = {
+	&wl_surface_interface, &wp_presentation_feedback_interface};
+static const struct wl_interface *sync_output_types[] = {&wl_output_interface};
+static const struct wl_message presentation_requests[] = {
+	{"destroy", "", NULL}, {"feedback", "on", feedback_types}};
+static const struct wl_message presentation_events[] = {{"clock_id", "u", NULL}};
+static const struct wl_interface wp_presentation_interface = {
+	"wp_presentation", 1, 2, presentation_requests, 1, presentation_events};
+static const struct wl_message feedback_events[] = {
+	{"sync_output", "o", sync_output_types},
+	{"presented", "uuuuuuu", NULL}, {"discarded", "", NULL}};
+const struct wl_interface wp_presentation_feedback_interface = {
+	"wp_presentation_feedback", 1, 0, NULL, 3, feedback_events};
+
+static void presentation_clock(void *d, struct wl_proxy *p, uint32_t clock) {
+	(void)d; (void)p; (void)clock;
+}
+static void (*presentation_listener[])(void) = {
+	(void (*)(void))presentation_clock};
+static void feedback_sync_output(void *d, struct wl_proxy *f, struct wl_proxy *o) {
+	(void)d; (void)f; (void)o;
+}
+static void feedback_presented(void *d, struct wl_proxy *f, uint32_t sec_hi,
+		uint32_t sec_lo, uint32_t nsec, uint32_t refresh, uint32_t seq_hi,
+		uint32_t seq_lo, uint32_t flags) {
+	(void)d; (void)sec_hi; (void)sec_lo; (void)nsec; (void)refresh;
+	(void)seq_hi; (void)seq_lo; (void)flags;
+	wl_proxy_destroy(f);
+	presented = 1;
+}
+static void feedback_discarded(void *d, struct wl_proxy *f) {
+	(void)d;
+	wl_proxy_destroy(f);
+	discarded = 1;
+}
+static void (*feedback_listener[])(void) = {
+	(void (*)(void))feedback_sync_output, (void (*)(void))feedback_presented,
+	(void (*)(void))feedback_discarded};
 
 static void registry_global(void *data, struct wl_registry *registry,
 		uint32_t name, const char *interface, uint32_t version) {
@@ -25,6 +69,10 @@ static void registry_global(void *data, struct wl_registry *registry,
 		shm = wl_registry_bind(registry, name, &wl_shm_interface, 1);
 	else if (strcmp(interface, xdg_wm_base_interface.name) == 0)
 		wm_base = wl_registry_bind(registry, name, &xdg_wm_base_interface, 1);
+	else if (strcmp(interface, wp_presentation_interface.name) == 0) {
+		presentation = wl_registry_bind(registry, name, &wp_presentation_interface, 1);
+		wl_proxy_add_listener(presentation, presentation_listener, NULL);
+	}
 }
 static void registry_remove(void *d, struct wl_registry *r, uint32_t n) {
 	(void)d; (void)r; (void)n;
@@ -79,7 +127,10 @@ int main(void) {
 	struct wl_registry *registry = wl_display_get_registry(display);
 	wl_registry_add_listener(registry, &registry_listener, NULL);
 	wl_display_roundtrip(display);
-	if (!compositor || !shm || !wm_base) { puts("globals-missing"); return 1; }
+	if (!compositor || !shm || !wm_base || !presentation) {
+		puts("globals-missing");
+		return 1;
+	}
 	xdg_wm_base_add_listener(wm_base, &wm_listener, NULL);
 	struct wl_surface *surface = wl_compositor_create_surface(compositor);
 	struct xdg_surface *xdg_surface = xdg_wm_base_get_xdg_surface(wm_base, surface);
@@ -105,9 +156,14 @@ int main(void) {
 	wl_surface_attach(surface, buffer, 0, 0);
 	struct wl_callback *callback = wl_surface_frame(surface);
 	wl_callback_add_listener(callback, &frame_listener, NULL);
+	struct wl_proxy *feedback = wl_proxy_marshal_flags(presentation, 1,
+		&wp_presentation_feedback_interface, 1, 0, surface, NULL);
+	wl_proxy_add_listener(feedback, feedback_listener, NULL);
 	wl_surface_commit(surface);
-	while (!framed && wl_display_dispatch(display) != -1) {}
+	while ((!framed || !(presented || discarded)) &&
+			wl_display_dispatch(display) != -1) {}
 	puts(framed ? "frame-done" : "frame-missing");
+	puts(presented ? "presented" : discarded ? "discarded" : "feedback-missing");
 	wl_display_disconnect(display);
-	return framed ? 0 : 1;
+	return framed && presented ? 0 : 1;
 }

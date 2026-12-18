@@ -5,7 +5,8 @@
 # ROCKNIX SYSTEM tree present: build the exact release binary. With
 # qemu-aarch64 also present (Linux hosts): run it on wlroots' headless
 # backend against the pinned ROCKNIX libraries, connect a real xdg-shell
-# client, and check readiness, fullscreen sizing, first frame, the OSD
+# client, and check readiness, fullscreen sizing, first frame, presentation
+# feedback, the OSD
 # datagram and SIGTERM cleanup.
 
 set -eu
@@ -25,6 +26,7 @@ grep -Fq '#define WAYLAND_SOCKET "wayland-1"' "$SOURCE"
 grep -Fq '#define READY_PATH "/run/bird/kiosk-ready"' "$SOURCE"
 grep -Fq '#define OSD_SOCKET_NAME "bird-kiosk-osd"' "$SOURCE"
 grep -Fq 'wlr_xwayland_create(kiosk.display, kiosk.compositor, true)' "$SOURCE"
+grep -Fq 'wlr_presentation_create(kiosk.display, kiosk.backend, 1)' "$SOURCE"
 # Clients may connect only after the panel exists.
 python3 - "$SOURCE" <<'PY'
 import sys
@@ -114,6 +116,11 @@ XDG_RUNTIME_DIR=$TMP/xdg WAYLAND_DISPLAY=wayland-1 \
 	exit 1
 }
 [ "$(sed -n 2p "$TMP/client.log")" = frame-done ]
+# wp_presentation reports that the frame reached the output.
+[ "$(sed -n 3p "$TMP/client.log")" = presented ] || {
+	cat "$TMP/client.log" >&2
+	exit 1
+}
 
 python3 - <<'PY'
 import socket
