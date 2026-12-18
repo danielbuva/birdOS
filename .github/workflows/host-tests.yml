@@ -49,16 +49,33 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Install toolchain
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install toolchain and test dependencies
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q clang lld llvm libclang-rt-18-dev
+          sudo apt-get install -y -q clang lld llvm libclang-rt-18-dev squashfs-tools e2fsprogs
+          python3 -m pip install 'tuf==7.0.1' 'securesystemslib[crypto]==1.3.1' 'playwright==1.62.0'
+          python3 -m playwright install --with-deps chromium
       # The hermetic-system test builds a linux/arm64 container.
       - uses: docker/setup-qemu-action@v3
         with:
           platforms: arm64
       - name: Run host tests
-        run: BIRD_TEST_LOGS="$RUNNER_TEMP/test-logs" ./run-host-tests.sh
+        run: |
+          BIRD_TEST_LOGS="$RUNNER_TEMP/test-logs" ./run-host-tests.sh
+          # These suites have no device or externally supplied fixtures.
+          # Missing dependencies must not turn distribution CI green.
+          for suite in test-add-to-card.py test_chooser.py test-data-preservation.py test-delivery.py test-retention.py; do
+            log="$RUNNER_TEMP/test-logs/$suite.log"
+            test -s "$log"
+            if grep -Eq '^SKIP:|^skip -|^OK .*skipped=' "$log"; then
+              echo "::error::Required suite skipped coverage: $suite"
+              cat "$log"
+              exit 1
+            fi
+          done
       - name: Keep logs
         if: always()
         uses: actions/upload-artifact@v4
