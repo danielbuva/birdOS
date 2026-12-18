@@ -424,6 +424,28 @@ class Update(UpdateFixture):
             with self.assertRaisesRegex(ValueError, "card"):
                 trial_update.identify(root, self.data)
 
+    def test_card_b_loader_recognition_does_not_authorize_an_update(self):
+        readonly = bytearray(16 << 20)
+        sectors = 123473920
+        readonly[:512] = next(trial_update.tables(trial_update.geometry("A", sectors)))[1]
+        size, actual = trial_update.B_CANDIDATE
+        self.assertNotIn(actual, u.LOADERS)
+        with self.assertRaisesRegex(ValueError, "unsupported loader"):
+            u.compatible(self.base["boot"], self.base["runtime"], actual)
+
+        # The real image is not a test dependency. Distinguish the old slice
+        # from the full candidate and make matching the latter error-only.
+        start = 8192
+        readonly[start+411977:start+size] = b"B" * (size - 411977)
+        digest = u.hashlib.sha256(readonly[start:start+size]).hexdigest()
+        with patch.object(trial_update, "B_CANDIDATE", (size, digest)):
+            with self.assertRaisesRegex(ValueError, "64155294 has no signed OS update"):
+                trial_update.check_prefix(readonly, u.CONTROL, sectors)
+            readonly[start+size-1] ^= 1
+            with self.assertRaisesRegex(ValueError, "unsupported loader"):
+                trial_update.check_prefix(readonly, u.CONTROL, sectors)
+        self.assertEqual(u.current(self.flash, self.data), self.base)
+
     def test_independently_pinned_trial_card(self):
         root = self.data.parent/"root"
         put(root, "proc/device-tree/compatible", b"anbernic,rg34xx-sp\0")

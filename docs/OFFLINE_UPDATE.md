@@ -21,6 +21,7 @@ and [data ownership](DATA_V1.md); these are not partitioning instructions.
 | Case | Allowed changes | Rollback / recovery |
 | --- | --- | --- |
 | Signed Layout A update, exact base and approved loader/kernel/DTB/SYSTEM combination | Stage new boot and runtime trees; switch the selector last. Never write the raw prefix or partition map. | Before accept, explicitly revert to the verified previous trees. After retirement, repair needs the exact retained signed inventory and bytes; this is not automatic fallback. |
+| Device B's experimental `64155294` loader | No signed OTA or trial activation yet. Its 466,433-byte image differs from the 411,977-byte lab allowlist images; matching the complete candidate only reports this block. | Leave the prefix and OS unchanged; an edge signed for an older loader does not apply. The next safe-mode package tested in the harness is a different, uninstalled identity. |
 | Same supported STORAGE and pack epochs | Keep the existing ext4 image and user DATA, including saves and settings. A new provider may use a distinct save namespace. | Keep edits made under either release; never restore a STORAGE snapshot as part of OS rollback. Provider save import requires explicit compatibility and copies, not an implicit merge. |
 | Add-on plan, same release | The browser exports missing advertised packs and merged `BIRD/bird-config.json`. The export describes intent, not signed installed state or proof of live pack bytes. | The OTA does not rewrite the plan. Keep it byte-for-byte through update, reversion, and repair. Accepted signed selection remains authoritative. Do not reuse an old plan as proof of compatibility on a newer release. |
 | Unknown STORAGE schema, pack epoch, loader, geometry, or base | Refuse unknown combinations before writing. The maintenance path cannot repartition, install another loader or reseed `/storage`. | Stop and keep the original. A future epoch migration needs a separate copy, free-space and rollback proof, and review before activation. |
@@ -41,6 +42,19 @@ automatic fallback, or public trust enrollment. Still needs a disposable
 handheld/card: cold first boot and return, real card power cuts, legacy
 save import on the matching provider, and recovery with actual SD media.
 No new boot-time checks or work are introduced by this contract.
+
+**Needs-owner-review (B).** Before adding the candidate to the signed
+matrix, pin the exact candidate image length and digest and the independent
+board, CID, MBR and complete 16 MiB prefix. On a disposable matched image,
+prove the base and target run with their exact LZ4 kernel, DTB and SYSTEM,
+both old-first and new-first FAT entry orders, contiguous and fragmented
+files, and interruptions before and after the selector switch. Verify
+explicit rollback and external selector repair, late save/settings edits
+and the untouched prefix. Repeat the physical SD cut and cold start on
+a spare before promoting. The boot team's
+[existing cold-start record](BOOT_CONTRACT.md#cold-start-of-the-candidate-on-b-experimental)
+only covers the installed original OS on B; this update handoff has no
+new hardware evidence.
 
 ## Inputs
 
