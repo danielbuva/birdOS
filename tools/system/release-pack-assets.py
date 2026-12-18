@@ -81,19 +81,32 @@ def upload_draft(tag, assets, run=subprocess.run):
         rows = data.get("assets")
         if not isinstance(rows, list):
             raise ValueError("draft response has no asset inventory")
-        return {row["name"] for row in rows}
+        by_name = {}
+        for row in rows:
+            if not isinstance(row, dict) or not isinstance(row.get("name"), str) or row["name"] in by_name:
+                raise ValueError("invalid draft asset inventory")
+            by_name[row["name"]] = row
+        return by_name
 
-    names = {p.name for p in assets}
-    if names & draft():
+    def verify_uploaded(actual, expected):
+        for name, (size, digest) in expected.items():
+            row = actual.get(name, {})
+            if (row.get("state") != "uploaded" or type(row.get("size")) is not int
+                    or row["size"] != size or row.get("digest") != digest):
+                raise ValueError(f"{name}: GitHub asset state, size or SHA-256 does not match")
+
+    expected = {p.name: (p.stat().st_size, "sha256:"+sha256(p)) for p in assets}
+    names = set(expected)
+    if names & draft().keys():
         raise ValueError("draft already contains these assets; no overwrite attempted")
     prefix = ["gh", "release", "upload", tag, "--repo", REPO]
     run(prefix + [str(p.resolve()) for p in assets[:-1]], check=True)
     present = draft()
-    if assets[-1].name in present or not (names - {assets[-1].name}) <= present:
+    if assets[-1].name in present or not (names - {assets[-1].name}) <= present.keys():
         raise ValueError("draft pack inventory changed; manifest was not uploaded")
+    verify_uploaded(present, {p.name:expected[p.name] for p in assets[:-1]})
     run(prefix + [str(assets[-1].resolve())], check=True)
-    if not names <= draft():
-        raise ValueError("draft does not report the complete pack set")
+    verify_uploaded(draft(), expected)
 
 
 def main():

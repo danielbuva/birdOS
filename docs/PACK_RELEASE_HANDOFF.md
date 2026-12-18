@@ -21,9 +21,12 @@ its assets are licensed for distribution.
 
 **Experimental (mock upload):** For the separately authorized distribution
 step, add `--upload` to the second command. It only targets the matching
-existing draft in `danielbuva/birdOS`, uploads the packs before their
-manifest and never creates, overwrites or publishes a release. Keep the
-draft unpublished and under one operator while running the command.
+existing draft in `danielbuva/birdOS` and never creates, overwrites or
+publishes a release. It checks GitHub's uploaded state, size and SHA-256
+for each pack before uploading the manifest, then checks the complete
+draft again. Missing digest metadata stops the command; use a GitHub CLI
+that exposes it, and inspect the draft before continuing. Keep the draft
+unpublished and under one operator while running the command.
 A partial upload or pre-existing name stops rather than replacing a remote
 asset; review the draft inventory before an explicit retry.
 

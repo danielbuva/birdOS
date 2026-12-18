@@ -89,6 +89,11 @@ class Assets(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unexpected asset name"):
             self.check()
 
+    def asset_row(self, name):
+        path = self.root/name
+        return {"name": name, "state": "uploaded", "size": path.stat().st_size,
+                "digest": "sha256:"+helper["sha256"](path)}
+
     def test_upload_gates_on_draft_and_puts_manifest_last(self):
         assets = self.check()
         seen = []
@@ -103,7 +108,7 @@ class Assets(unittest.TestCase):
             if cmd[2] == "view":
                 return SimpleNamespace(stdout=json.dumps({
                     "isDraft": is_draft, "tagName": TAG,
-                    "assets": [{"name": name} for name in sorted(known)]}))
+                    "assets": [self.asset_row(name) for name in sorted(known)]}))
             self.assertEqual(cmd[2], "upload")
             self.assertNotIn("--clobber", cmd)
             if MANIFEST in {Path(a).name for a in cmd[6:]}:
@@ -120,6 +125,37 @@ class Assets(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "existing draft"):
             helper["upload_draft"](TAG, assets, run=fake_run)
         self.assertEqual(seen.count("upload"), 2)
+
+    def test_bad_server_metadata_blocks_the_manifest_or_reports_failure(self):
+        assets = self.check()
+        for filename, field, bad, count in (
+            (self.file.name, "digest", "sha256:" + "0"*64, 1),
+            (self.file.name, "digest", None, 1),
+            (self.file.name, "state", "starter", 1),
+            (self.file.name, "size", self.info["bytes"] + 1, 1),
+            (MANIFEST, "digest", "sha256:" + "0"*64, 2),
+        ):
+            uploaded = set()
+            uploads = []
+
+            def fake_run(cmd, **kwargs):
+                if cmd[2] == "upload":
+                    names = {Path(a).name for a in cmd[6:]}
+                    uploaded.update(names)
+                    uploads.append(names)
+                    return
+                rows = [self.asset_row(name) for name in sorted(uploaded)]
+                for row in rows:
+                    if row["name"] == filename:
+                        row[field] = bad
+                return SimpleNamespace(stdout=json.dumps(
+                    {"isDraft": True, "tagName": TAG, "assets": rows}))
+
+            with self.subTest(filename=filename, field=field, value=bad):
+                with self.assertRaisesRegex(ValueError, "asset state, size or SHA-256"):
+                    helper["upload_draft"](TAG, assets, run=fake_run)
+                self.assertEqual(len(uploads), count)
+                self.assertEqual(MANIFEST in uploaded, count == 2)
 
     def test_partial_upload_never_offers_manifest(self):
         assets = self.check()

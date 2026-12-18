@@ -23,7 +23,11 @@ the [recipes and contracts](../tools/system/README.md) and the
   did not run. Linux CI at 9d26576: 114 passed, 6 skipped. Multilib and full
   boot virtually at 512, 1024 and 2048 MiB with panel and HDMI device trees,
   and native boots too. Signed and native updates, interruption, revert,
-  repair and reinstall passed. **Multilib has no update rehearsal.**
+  repair and reinstall passed. **Verified (later host rehearsal):**
+  [be4a5a7](https://github.com/danielbuva/birdOS/commit/be4a5a7bc58f9300dafc571d9239d105ef8e1202)
+  subsequently passed six signed transitions around this December 15
+  multilib candidate using real images and synthetic save data. This
+  does not cover the December 16 rebuild or physical SD behavior.
 - **Device.** Never installed or booted on a handheld. On C the SYSTEM mounts
   from memory and all 38 cores load under the installed kernel.
 - **Left out on purpose.** The automatic save generation prototype (base 428f237,
