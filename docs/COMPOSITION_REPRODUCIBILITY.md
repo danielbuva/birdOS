@@ -169,3 +169,15 @@ order, filesystem time or compression version can invalidate naive
 comparison; use the first differing artifact to localize drift. Keep
 production signatures, card prefixes and real-device results outside
 this host reproducibility claim.
+
+## Experimental — independent native ARM64 CI
+
+The [native replay workflow](../.github/workflows/native-replay.yml) runs
+the existing native profile recipe on two fresh GitHub ARM64 VMs and
+compares the build/input hashes and exact kernel, SYSTEM and STORAGE
+hashes. Both must also pass the source-system and virtual boot checks.
+A dependency, disk or timeout failure is a failed replay, not an equality
+result. The run publishes only checksums and the source commit as CI
+evidence. It never publishes a release, OS image, signing key or card
+artifact. The compatibility profiles and B's current experimental loader
+are deliberately outside this comparison.

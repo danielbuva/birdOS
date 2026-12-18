@@ -1,0 +1,86 @@
+name: Native source replay
+
+# Deliberate reruns only; advancing main does not rebuild two full systems.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/native-replay.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ARM64 clean build ${{ matrix.copy }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [one, two]
+    env:
+      BIRD_SOURCE_VOLUME: bird-native-replay-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.copy }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check the clean builder
+        run: |
+          test "$(uname -m)" = aarch64
+          docker info --format 'Docker server: {{.Architecture}}'
+          if docker volume inspect "$BIRD_SOURCE_VOLUME" >/dev/null 2>&1; then
+            echo "::error::Refusing to reuse a build volume"
+            exit 1
+          fi
+          test ! -e "$RUNNER_TEMP/bird-source"
+          sudo df -h "$RUNNER_TEMP" "$(docker info --format '{{.DockerRootDir}}')"
+          sudo apt-get update -q
+          sudo apt-get install -y -q clang lld llvm qemu-system-arm device-tree-compiler lz4 cpio squashfs-tools e2fsprogs dosfstools exfatprogs
+      - name: Build the native profile
+        env:
+          BIRD_SOURCE_DIR: ${{ runner.temp }}/bird-source
+        run: |
+          for stage in fetch check base fetch-boot firmware kernel early fetch-cores cores apps clients \
+                       fetch-native-apps native-apps fetch-reader reader system-native; do
+            echo "::group::$stage"
+            tools/system/build.sh "$stage"
+            df -h "$RUNNER_TEMP"
+            echo "::endgroup::"
+          done
+          tools/system/build.sh system-native-test
+          tools/system/build.sh native-boot-test
+      - name: Export only SHA-256 evidence
+        run: |
+          git rev-parse HEAD >"$RUNNER_TEMP/source.sha"
+          docker run --rm --platform linux/arm64 --pull never --network none \
+            -v "$BIRD_SOURCE_VOLUME:/work:ro" bird-source:2025.02.20 bash -ec '
+              sha256sum host-packages root/archives.sha256 root/extensions.sha256 \
+                native-apps/manifest.sha256 reader/manifest.sha256 \
+                boot/firmware/{sunxi-spl.bin,u-boot.itb} \
+                boot/linux/{Image,Image.lz4,sun50i-h700-anbernic-rg34xx-sp.dtb} \
+                boot/early/base.cpio.gz console-native/{SYSTEM,STORAGE}
+            ' >"$RUNNER_TEMP/native.sha256"
+          test "$(wc -l <"$RUNNER_TEMP/native.sha256")" = 13
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-replay-${{ matrix.copy }}
+          path: |
+            ${{ runner.temp }}/source.sha
+            ${{ runner.temp }}/native.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  compare:
+    runs-on: ubuntu-24.04
+    needs: build
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-replay-*
+      - name: Compare evidence across the two fresh VMs
+        run: |
+          diff -u native-replay-one/source.sha native-replay-two/source.sha
+          grep -Fx "$GITHUB_SHA" native-replay-one/source.sha
+          diff -u native-replay-one/native.sha256 native-replay-two/native.sha256
+          cat native-replay-one/native.sha256
