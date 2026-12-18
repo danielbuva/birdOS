@@ -155,6 +155,28 @@ class Graph(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"symlink"):
                 r.cache_matches(graph,[root])
 
+    def test_source_cache_conflict_is_not_hidden_by_a_good_copy(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            empty, good, stale = (root/name for name in ("empty", "good", "stale"))
+            for cache in (empty, good, stale):
+                (cache/"core").mkdir(parents=True)
+            name = "core/source.tgz"
+            valid = b"locked bytes"
+            old = b"older bytes"
+            (good/name).write_bytes(valid)
+            (stale/name).write_bytes(old)
+            expected = r.hashlib.sha256(valid).hexdigest()
+            graph = {"top_level_archives": [dict(file=name, sha256=expected)]}
+
+            self.assertEqual(r.cache_matches(graph, [empty, good]), {name: "verified"})
+            for roots in ([empty, good, stale], [stale, good, empty]):
+                with self.subTest(roots=[cache.name for cache in roots]):
+                    self.assertEqual(r.cache_matches(graph, roots), {name: "mismatch"})
+            self.assertFalse((empty/name).exists())
+            self.assertEqual((good/name).read_bytes(), valid)
+            self.assertEqual((stale/name).read_bytes(), old)
+
     def test_stage_routes_add_omit_restore_and_ownership(self):
         from selection_fixture import require_readback, shared_object
         require_readback()
