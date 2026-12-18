@@ -2,6 +2,7 @@
 """Follow owner data through signed offline transitions on a disposable layout A."""
 from contextlib import closing, contextmanager
 import copy
+import json
 import os
 from pathlib import Path
 import runpy
@@ -198,6 +199,19 @@ class Preservation(fixtures["UpdateFixture"]):
         approved = trial_data.approval(meta)
         self.assertEqual(trial_data.check(self.data, meta), approved)
         profile = dict(STORAGE)
+        # The visible export belongs to the user, not to the signed release
+        # inventory. An OTA must not regenerate or roll it back.
+        card_config = self.flash/"bird-config.json"
+        plan = {"schema": 1, "release": "v2", "preset": "ultra-minimal",
+                "options": ["sys-gb"], "packs": ["core-gambatte"],
+                "background": "bird-theme", "backgroundColor": "#123456", "menu": "list"}
+
+        def save_card_plan():
+            raw = (json.dumps(plan, indent=2) + "\n").encode()
+            card_config.write_bytes(raw)
+            return raw
+
+        config_bytes = save_card_plan()
 
         def connect():
             return closing(sqlite3.connect(self.data/"book.db"))
@@ -211,6 +225,9 @@ class Preservation(fixtures["UpdateFixture"]):
                 db.execute("PRAGMA user_version=1")
             u.install(*args)
             self.assertEqual(u.current(self.flash, self.data), meta["target"])
+            self.assertEqual(card_config.read_bytes(), config_bytes)
+            plan.update(options=["sys-gb", "sys-gbc"], backgroundColor="#654321")
+            config_bytes = save_card_plan()
             if tree:
                 self.edit_settings(tree, profile)
             storage = u.record(self.data/u.STORAGE)
@@ -230,6 +247,7 @@ class Preservation(fixtures["UpdateFixture"]):
             def preserved(side, page):
                 self.assertEqual(trial_data.check(self.data, meta), approved)
                 self.assertEqual(u.current(self.flash, self.data), meta[side])
+                self.assertEqual(card_config.read_bytes(), config_bytes)
                 self.assertEqual(u.record(self.data/u.STORAGE), storage)
                 for name, value in expected.items():
                     self.assertEqual((self.data/name).read_bytes(), value)
