@@ -550,6 +550,17 @@ HDMI and USB sound cards still use the general search. With Bluetooth on, the
 two instances together use about 2 MB more than one did. A real Bluetooth
 headset has not been tried with the split.
 
+### Startup units
+
+[units.sh](units.sh) edits the finished unit directory. It stops pulling in
+work with no consumer here: credential and password-prompt units, varlink
+sockets, huge pages, message queues and the update marker. First-use helpers
+no longer start a process to learn they are done. One process mounts
+RetroArch's six writable views. The supervisor waits for its storage instead
+of for the sound server and the bus. `seatd` loses its sandbox because its
+only clients are root processes. Every other service keeps its own. Removing
+those too gained nothing measurable.
+
 ### Isolated trial on a handheld
 
 [trial.sh](trial.sh) starts a complete SYSTEM with its own PID 1 on real

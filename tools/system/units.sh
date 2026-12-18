@@ -1,0 +1,68 @@
+#!/bin/sh
+# Drop startup work that has no consumer on this device.
+# Usage: units.sh UNITS, a complete systemd unit directory.
+set -eu
+units=$1
+
+# Leave the unit files in place and stop pulling them in at boot:
+# credentials, password prompts and varlink sockets serve servers and
+# containers. There is no /usr version marker, root fstab entry, huge page or
+# message queue user. FUSE does not need its control filesystem. The full
+# device-node pass covers what the early one creates.
+for unit in systemd-udev-load-credentials.service systemd-update-done.service \
+    systemd-ask-password-console.path systemd-ask-password-wall.path \
+    systemd-creds.socket systemd-hostnamed.socket systemd-remount-fs.service \
+    systemd-tmpfiles-setup-dev-early.service sys-fs-fuse-connections.mount \
+    dev-hugepages.mount dev-mqueue.mount; do
+    test -f "$units/$unit"
+    rm -f "$units"/*.wants/"$unit"
+done
+sed -i '/^Wants=systemd-udev-load-credentials.service$/d' "$units/systemd-udevd.service"
+
+# The fstab generator asks for this one at run time. The table is empty.
+rm "$units/systemd-remount-fs.service"
+ln -s /dev/null "$units/systemd-remount-fs.service"
+
+# First use only. The second boot does not need a process to find that out.
+for pair in machine-id:/storage/.cache/systemd-machine-id userconfig:/storage/.configured; do
+    unit=${pair%%:*} done=${pair#*:} test=ConditionPathExists
+    [ "$unit" = userconfig ] || test=ConditionFileNotEmpty
+    mkdir -p "$units/$unit.service.d"
+    printf '[Unit]\n%s=!%s\n' "$test" "$done" >"$units/$unit.service.d/once.conf"
+done
+
+# seatd only serves root processes, so its sandbox separates nothing, and
+# building it costs ten times what the daemon does. Keep the sandboxes of
+# services that parse untrusted data.
+sed -i -E '/^(SystemCall|MemoryDeny|Restrict(Namespaces|Realtime|SUIDSGID|Address)|LockPers|NoNewPriv|IPAddress|DevicePolicy|DeviceAllow|Protect|Private|ProcSubset|CapabilityBounding)/d' "$units/seatd.service"
+grep -q '^ExecStart=' "$units/seatd.service"
+
+# The supervisor needs its storage, not the sound server and the bus. A game
+# chosen before this point starts services itself.
+sed -i 's/^After=rocknix-automount.service graphical.target$/After=rocknix-automount.service sysinit.target/' "$units/essway.service"
+grep -qx 'After=rocknix-automount.service sysinit.target' "$units/essway.service"
+
+# One process mounts RetroArch's six writable views instead of six.
+table=$units/bird-mounts.fstab
+: >"$table"
+for name in joypads overlays cores assets database shaders; do
+    unit=$units/tmp-$name.mount
+    grep -qx "Where=/tmp/$name" "$unit"
+    grep -qx 'Type=overlay' "$unit"
+    printf 'none /tmp/%s overlay X-mount.mkdir,%s 0 0\n' "$name" "$(sed -n 's/^Options=//p' "$unit")" >>"$table"
+    rm "$unit" "$units/rocknix.target.wants/tmp-$name.mount"
+done
+cat >"$units/bird-mounts.service" <<'EOF'
+[Unit]
+Description=Writable views of the RetroArch data
+DefaultDependencies=no
+After=systemd-tmpfiles-setup.service tmp.mount
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/mount -a -T /usr/lib/systemd/system/bird-mounts.fstab
+EOF
+ln -sfn ../bird-mounts.service "$units/rocknix.target.wants/bird-mounts.service"

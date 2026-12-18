@@ -225,7 +225,7 @@ H700 clocks, so those need the device. Earlier pins are in Git.
 | console-packs | 119615488 | 6ee906c9cc6b | Kept with 35 core packs and shared MPV |
 | console-full | 317284352 | 32f29b6bfd34 | Kept with optional providers |
 | console-native | 224636928 | 9c1cde622f2b | Native providers only |
-| console-multilib | 354856960 | 62b47df0776d | Kept with both ABIs. Adds the [two-step device replay](../tools/system/README.md#device-replay) and [split audio session](../tools/system/README.md#audio-session) |
+| console-multilib | 354856960 | 1bceb020935e | Kept with both ABIs. Adds the [two-step device replay](../tools/system/README.md#device-replay), [split audio session](../tools/system/README.md#audio-session) and [trimmed startup](../tools/system/README.md#startup-units). Run [on C](BOOT_TO_GAME_HANDOFF.md#trimmed-startup-units) |
 | native en/es/fr | 220532736 | 55a3fe71519d | Earlier offline composition test |
 | multilib en/es/fr | 350408704 | 788d879f24d8 | Used by the multilib update rehearsal |
 

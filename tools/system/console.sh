@@ -378,4 +378,5 @@ if [[ $2 != console-packs ]]; then
         printf '%s_%s\n' "${first%% *}" "${second%% *}" >"usr/lib/bird/core-id/${name%_libretro.so}"
     done
 fi
+sh /recipe/units.sh "$units"
 find . -type f -print0 | sort -z | xargs -0 sha256sum >"$vendor/manifest.sha256"

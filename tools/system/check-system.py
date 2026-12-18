@@ -231,7 +231,7 @@ echo 'PASS hotkeys, settings, overrides and preservation'
 UNIT = b"""[Unit]
 Description=Verify birdOS service handoff
 Requires=rocknix-automount.service
-After=rocknix-autostart.service rocknix-automount.service wireplumber.service pipewire-pulse.service seatd.service tmp-cores.mount tmp-assets.mount tmp-joypads.mount tmp-shaders.mount tmp-database.mount tmp-overlays.mount
+After=rocknix-autostart.service rocknix-automount.service wireplumber.service pipewire-pulse.service seatd.service bird-mounts.service
 [Service]
 Type=oneshot
 ExecStart=/flash/bird/check
@@ -254,6 +254,9 @@ for unit in dbus seatd pipewire pipewire-pulse wireplumber rocknix-autostart roc
     systemctl is-active "$unit"
 done
 test -z "$(find /storage/.config/system.d -type l -print -quit)"
+for name in joypads overlays cores assets database shaders; do mountpoint -q "/tmp/$name"; done
+# Nodes whose drivers load on first use still come from one tmpfiles pass.
+for node in fuse net/tun uinput; do test -c "/dev/$node"; done
 test -s /storage/.cache/systemd-machine-id
 test -S /run/seatd.sock
 test -S /run/pipewire/pipewire-0

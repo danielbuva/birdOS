@@ -13,7 +13,7 @@ next steps are in the [source handoff](SOURCE_SYSTEM_HANDOFF.md) and the
 | Which cores restore faithfully? | Several differ in audio or input. See conditions | [Cartridges](#cartridge-replay), [other cores](#other-replay-controls), [synthetic](#synthetic-core-controls) |
 | What do cores cost to load? | Pointer tables and unused memory | [Loading](#core-loading-and-translated-options), [pages](#resident-core-pages) |
 | What does a complete boot of our system cost on C? | 5.7 s to apps against 8.1 s installed, on one CPU | [Whole system](#whole-source-system-on-c) |
-| What does a queued game gain from starting earlier? | 9.28 to 7.48 s on one CPU, source only | [Earlier start](#two-step-replay-and-an-earlier-game-start) |
+| What does a queued game gain from starting earlier? | 9.28 to 7.48 s on one CPU, source only, then 6.41 s with the [audio](#smaller-audio-session) and [unit](#trimmed-startup-units) changes | [Earlier start](#two-step-replay-and-an-earlier-game-start) |
 | Why does the first sound stall? | The codec driver slept 700 ms. Fixed in source | [First sound](#first-sound) |
 | How fast is standby? | 23 ms to blank, 287 ms to ready in software | [Standby](#software-standby) |
 
@@ -189,6 +189,25 @@ The total includes the shell that reads it, so compare it only within this
 table. Card, port and sink listings match before and after except for the
 profile-set name. Two earlier rounds are discarded: a test setting had
 reached the "before" runs through the seeded storage.
+
+### Trimmed startup units
+
+Same method, n=5 each, on top of both changes above. The change is
+[units.sh](../tools/system/README.md#startup-units). The "after" arm is the
+composed SYSTEM `1bceb020935e` itself, with no fragments.
+
+| | Before | After |
+| --- | ---: | ---: |
+| Replacement launcher's first frame, ms | 3226 [3174–3273] | 2366 [2319–2387] |
+| Application contract, at the menu, ms | 4320 [4307–4360] | 3628 [3592–3637] |
+| Queued Gambatte game: PCM running, ms | 7147 [7078–7163] | 6257 [6203–6302] |
+| Queued Gambatte game: second page flip, ms | 7296 [7227–7304] | 6411 [6353–6451] |
+| All processes PSS at the menu, KiB | 43158 [42853–43225] | 42852 [42724–43022] |
+
+In single screening runs the seatd sandbox accounted for about 0.2 s and the
+unused units for about 0.35 s. A higher priority for the profile producer did
+nothing. All of this is CPU work on one core. On four cores the units on the
+longest chain matter most and the gain will be smaller.
 
 ### First sound
 
