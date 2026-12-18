@@ -95,18 +95,26 @@ def upload_draft(tag, assets, run=subprocess.run):
                     or row["size"] != size or row.get("digest") != digest):
                 raise ValueError(f"{name}: GitHub asset state, size or SHA-256 does not match")
 
+    def pages_assets(rows):
+        # Match the filenames downloaded by the Pages workflow. Ordinary
+        # release artifacts (OS images, checksums, etc.) are independent.
+        return {name for name in rows if name == MANIFEST or name.endswith(".birdpack")}
+
     expected = {p.name: (p.stat().st_size, "sha256:"+sha256(p)) for p in assets}
     names = set(expected)
-    if names & draft().keys():
-        raise ValueError("draft already contains these assets; no overwrite attempted")
+    if pages_assets(draft()):
+        raise ValueError("draft already contains Pages pack assets; no overwrite attempted")
     prefix = ["gh", "release", "upload", tag, "--repo", REPO]
     run(prefix + [str(p.resolve()) for p in assets[:-1]], check=True)
     present = draft()
-    if assets[-1].name in present or not (names - {assets[-1].name}) <= present.keys():
+    if pages_assets(present) != names - {MANIFEST}:
         raise ValueError("draft pack inventory changed; manifest was not uploaded")
     verify_uploaded(present, {p.name:expected[p.name] for p in assets[:-1]})
     run(prefix + [str(assets[-1].resolve())], check=True)
-    verify_uploaded(draft(), expected)
+    final = draft()
+    if pages_assets(final) != names:
+        raise ValueError("final draft Pages pack inventory does not match approved assets")
+    verify_uploaded(final, expected)
 
 
 def main():

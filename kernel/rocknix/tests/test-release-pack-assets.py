@@ -157,6 +157,37 @@ class Assets(unittest.TestCase):
                 self.assertEqual(len(uploads), count)
                 self.assertEqual(MANIFEST in uploaded, count == 2)
 
+    def test_unapproved_pages_asset_is_rejected_at_every_check(self):
+        assets = self.check()
+        for inject_on_check in (None, 1, 2, 3):
+            uploaded = set()
+            checks = 0
+            uploads = []
+
+            def fake_run(cmd, **kwargs):
+                nonlocal checks
+                if cmd[2] == "upload":
+                    names = {Path(a).name for a in cmd[6:]}
+                    uploaded.update(names)
+                    uploads.append(names)
+                    return
+                checks += 1
+                rows = [{"name": "birdOS.img.gz"}]
+                rows.extend(self.asset_row(name) for name in sorted(uploaded))
+                if checks == inject_on_check:
+                    rows.append({"name": "unapproved.birdpack"})
+                return SimpleNamespace(stdout=json.dumps(
+                    {"isDraft": True, "tagName": TAG, "assets": rows}))
+
+            with self.subTest(inject_on_check=inject_on_check):
+                if inject_on_check is None:
+                    helper["upload_draft"](TAG, assets, run=fake_run)
+                    self.assertEqual(uploads, [{self.file.name}, {MANIFEST}])
+                else:
+                    with self.assertRaisesRegex(ValueError, "Pages pack|pack inventory"):
+                        helper["upload_draft"](TAG, assets, run=fake_run)
+                    self.assertEqual(len(uploads), inject_on_check - 1)
+
     def test_partial_upload_never_offers_manifest(self):
         assets = self.check()
         uploads = []

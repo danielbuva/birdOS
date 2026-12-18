@@ -24,7 +24,10 @@ step, add `--upload` to the second command. It only targets the matching
 existing draft in `danielbuva/birdOS` and never creates, overwrites or
 publishes a release. It checks GitHub's uploaded state, size and SHA-256
 for each pack before uploading the manifest, then checks the complete
-draft again. Missing digest metadata stops the command; use a GitHub CLI
+draft again. Each inventory check also excludes unapproved `*.birdpack`
+assets, because Pages downloads all assets with that suffix, not just the
+ones named in the manifest. Other release assets may coexist.
+Missing digest metadata stops the command; use a GitHub CLI
 that exposes it, and inspect the draft before continuing. Keep the draft
 unpublished and under one operator while running the command.
 A partial upload or pre-existing name stops rather than replacing a remote
