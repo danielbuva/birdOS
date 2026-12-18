@@ -608,12 +608,27 @@ through exit by wait4, and scratch saves on the card. Balanced pairs, ondemand,
 | Launch and exit, 128 KiB changed, n=64 | +21.3 [−6.7, +264.6] |
 | Launch and exit, 128 KiB unchanged, n=64 | +14.1 [−18.3, +188.3] |
 
-The copy made that state 289,216 bytes instead of 157,960, so a coherent
-exit paid for it every time. Pointing at the bytes instead removes it for
-such cores. The interruption checks pass both with the pointer and with the
-copy forced, and the migration checks pass. **The new layout has not been
-timed yet.** Null drivers also leave out display and audio teardown, which
-overlaps the writer in a real exit.
+The copy made that state 289,216 bytes instead of 157,960. Pointing at the
+bytes instead (fd6314b) was not enough. `memmem` took 6 to 10 ms to find
+128 KiB and the generic SHA-256 took 9 ms. The frontend now tries the place
+the resumed state had the battery, then looks for a short piece, and hashes
+with the SHA-2 instructions (2 ms, same digest).
+
+**C with its lid closed: one core, powersave, 480 MHz.** The stock lid script had
+parked the others, so compare rows only with each other. Same method, n=64
+each, 50 to 60% charge. Wall paired median in ms, then CPU.
+
+| Case, 128 KiB | fd6314b | Faster search and hash |
+|---|---|---|
+| Launch and exit, unchanged | +17.4, CPU +12.6 | +5.6, CPU +2.9 |
+| Launch and exit, changed | +29.5, CPU +19.0 | +11.1, CPU +3.7 |
+| Launch, exit without a state, changed | +11.4, CPU +11.4 | +4.3, CPU +4.9 |
+
+With an 8 KiB battery fd6314b was −0.7 ms on four cores, with a range of −260 to
++25. The final build has not been timed on four cores. What remains on a changed battery
+is mostly the second write waiting for the first, which the recovery rule
+needs. Null drivers leave out display and audio teardown, which overlaps
+the writer in a real exit.
 
 PokeMini and Handy used to write the cartridge themselves on close, so an
 older state followed by a quit replaced newer progress. Their patches hand

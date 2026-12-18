@@ -45,12 +45,71 @@ enum { BIRD_VERSION = 2 };
 
 #define BIRD_PAD(n) (((size_t)(n) + 7) & ~(size_t)7)
 
+/* The hex digest of sha256_hash. Every H700 core has the SHA-2
+ * instructions, and the generic code takes milliseconds for 128 KiB. */
+#ifdef __aarch64__
+#include <arm_neon.h>
+__attribute__((target("arch=armv8-a+crypto")))
+static void bird_sha256(char *out, const uint8_t *data, size_t size)
+{
+   static const uint32_t k[64] = {
+   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1,
+   0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
+   0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
+   0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+   0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
+   0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+   0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+   0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+   0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
+   0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+   0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+   };
+   uint32x4_t a = { 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a };
+   uint32x4_t e = { 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19 };
+   uint8_t last[128] = {0};
+   size_t whole = size / 64, rest = size % 64, tail = rest < 56 ? 1 : 2, n;
+   uint64_t bits = __builtin_bswap64((uint64_t)size * 8);
+   uint32_t sum[8];
+   unsigned i;
+   if (rest)
+      memcpy(last, data + whole * 64, rest);
+   last[rest] = 0x80;
+   memcpy(last + tail * 64 - 8, &bits, 8);
+   for (n = 0; n < whole + tail; n++)
+   {
+      const uint8_t *p = n < whole ? data + n * 64 : last + (n - whole) * 64;
+      uint32x4_t w[4], a0 = a, e0 = e;
+      for (i = 0; i < 4; i++)
+         w[i] = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(p + i * 16)));
+      for (i = 0; i < 16; i++)
+      {
+         uint32x4_t t = vaddq_u32(w[i & 3], vld1q_u32(k + i * 4)), old = a;
+         a = vsha256hq_u32(a, e, t);
+         e = vsha256h2q_u32(e, old, t);
+         if (i < 12)
+            w[i & 3] = vsha256su1q_u32(vsha256su0q_u32(w[i & 3], w[(i + 1) & 3]),
+                  w[(i + 2) & 3], w[(i + 3) & 3]);
+      }
+      a = vaddq_u32(a, a0);
+      e = vaddq_u32(e, e0);
+   }
+   vst1q_u32(sum, a);
+   vst1q_u32(sum + 4, e);
+   for (i = 0; i < 8; i++)
+      sprintf(out + i * 8, "%08x", (unsigned)sum[i]);
+}
+#else
+#define bird_sha256 sha256_hash
+#endif
+
 /* Main thread only. The bytes left by a state the user chose to load.
  * Loading a slot is no reason to replace the battery file. */
 static struct { void *data; size_t size; } *bird_held;
 static size_t bird_held_count;
 static struct bird_record *bird_undo_ram;
 static bool bird_flushed, bird_blocked, bird_keep_auto, bird_off;
+static uint32_t bird_inside[2]; /* where the resumed state had each type */
 
 static void bird_held_clear(void)
 {
@@ -66,6 +125,45 @@ static bool bird_blank(const void *data, size_t size)
 {
    const uint8_t *p = (const uint8_t*)data;
    return !size || ((!*p || *p == 0xff) && !memcmp(p, p + 1, size - 1));
+}
+
+/* memmem takes 6 to 10 ms on device C for a 128 KiB battery. Try the place
+ * the last state had it, then look for a short piece which isn't blank.
+ * Giving up is safe, since the caller then keeps a copy. */
+static const uint8_t *bird_find(const uint8_t *state, size_t size,
+      const uint8_t *data, size_t length, size_t near)
+{
+   const uint8_t *end = state + size, *p;
+   size_t piece = length < 32 ? length : 32, at = 0;
+   unsigned tries;
+   if (!length || length > size)
+      return NULL;
+   if (near && near <= size - length && !memcmp(state + near, data, length))
+      return state + near;
+   if (bird_blank(data, length))
+   {
+      /* Scan back from the end of each candidate, past any other byte. */
+      for (p = state; (size_t)(end - p) >= length; p += at + 1)
+      {
+         for (at = length; at && p[at - 1] == *data; at--);
+         if (!at--)
+            return p;
+      }
+      return NULL;
+   }
+   while (at + piece < length && bird_blank(data + at, piece))
+      at += piece;
+   if (at + piece > length)
+      at = length - piece;
+   for (p = state + at, tries = 0; tries < 64; tries++, p++)
+   {
+      if ((size_t)(end - p) < length - at ||
+            !(p = (const uint8_t*)memmem(p, end - p - (length - at - piece), data + at, piece)))
+         return NULL;
+      if (!memcmp(p - at, data, length))
+         return p - at;
+   }
+   return NULL;
 }
 
 /* A missing or empty file has no progress. False means it exists but
@@ -140,7 +238,7 @@ static bool bird_ram_write(const char *path, const void *data, size_t size,
    bool keep = !readable || (length > size &&
          !bird_blank((uint8_t*)disk + size, length - size));
    if (old && !same && readable)
-      sha256_hash(old, (const uint8_t*)(disk ? disk : ""), length);
+      bird_sha256(old, (const uint8_t*)(disk ? disk : ""), length);
    free(disk);
    if (same)
       return true;
@@ -278,7 +376,7 @@ static bool bird_files_scan(const struct bird_files *files, const char *sub,
          break;
       }
       strcpy(file->name, name);
-      sha256_hash(file->hash, (const uint8_t*)data, (size_t)length);
+      bird_sha256(file->hash, (const uint8_t*)data, (size_t)length);
       free(data);
       if (!(grown = (struct bird_file**)realloc(*list, (*count + 1) * sizeof(**list))))
       {
@@ -309,7 +407,7 @@ static bool bird_files_hash(const struct bird_files *files, char *hash)
       qsort(list, count, sizeof(*list), bird_file_order);
       for (i = 0; i < count; i++)
          p += sprintf(p, "%s\n%s\n", list[i]->name, list[i]->hash);
-      sha256_hash(hash, (const uint8_t*)text, p - text);
+      bird_sha256(hash, (const uint8_t*)text, p - text);
    }
    for (i = 0; i < count; i++)
       free(list[i]);
@@ -326,6 +424,7 @@ struct bird_record
    char **paths;        /* one for each part */
    struct bird_files *files; /* hashed into the last part on commit */
    int slot;            /* for bird_state_keep */
+   uint32_t near[2];    /* bird_inside when captured */
    bool compress;
    size_t length;
    uint8_t block[];
@@ -372,7 +471,7 @@ static void bird_writer(char *out)
          info.library_version ? info.library_version : "");
    if (n >= (int)sizeof(text))
       n = sizeof(text) - 1;
-   sha256_hash(out, (const uint8_t*)text, n > 0 ? n : 0);
+   bird_sha256(out, (const uint8_t*)text, n > 0 ? n : 0);
 }
 
 struct bird_record *bird_record_capture(void)
@@ -403,6 +502,7 @@ struct bird_record *bird_record_capture(void)
    if (!(record = (struct bird_record*)calloc(1, sizeof(*record) + length)))
       return NULL;
    record->length = length;
+   memcpy(record->near, bird_inside, sizeof(record->near));
    record->compress = config_get_ptr()->bools.save_file_compression;
    head = (struct bird_head*)record->block;
    if (!(record->paths = (char**)calloc(count + 1, sizeof(char*))))
@@ -472,7 +572,7 @@ bool bird_record_publish(struct bird_record *record)
          if (!bird_ram_read(path, &disk, &size))
             ok = false;
          else if (size != part->size || memcmp(disk, part->data, size))
-            sha256_hash(part->old, (const uint8_t*)(disk ? disk : ""), size);
+            bird_sha256(part->old, (const uint8_t*)(disk ? disk : ""), size);
          free(disk);
       }
       else if (!bird_ram_write(path, part->data, part->size, record->compress, part->old))
@@ -537,7 +637,8 @@ static void bird_record_shrink(struct bird_record *record, const uint8_t *state,
       struct bird_part *part = (struct bird_part*)from;
       size_t length = sizeof(*part) + BIRD_PAD(part->size), keep = length;
       const uint8_t *found = part->type == BIRD_FILES || size > UINT32_MAX ? NULL :
-            (const uint8_t*)memmem(state, size, part->data, part->size);
+            bird_find(state, size, part->data, part->size,
+                  part->type < ARRAY_SIZE(record->near) ? record->near[part->type] : 0);
       if (found)
       {
          part->inside = (uint32_t)(found - state);
@@ -627,6 +728,7 @@ struct bird_pair
    enum bird_pair_result result;
    const void *state;            /* as loaded */
    const struct bird_head *head; /* inside it */
+   uint32_t inside[2];           /* for bird_inside */
    char writer[72];
    struct bird_files *files;
    size_t count;
@@ -762,6 +864,11 @@ void bird_pair_check(struct bird_pair *pair, const void *state, size_t size)
    size_t i;
    pair->state  = state;
    pair->head   = bird_head_find(state, size, &bad);
+   for (i = 0; i < ARRAY_SIZE(pair->inside); i++)
+   {
+      const struct bird_part *part = bird_part_find(pair->head, (uint32_t)i);
+      pair->inside[i] = part ? part->inside : 0;
+   }
    pair->result = BIRD_PAIR_DAMAGED;
    if (bad)
       return;
@@ -782,7 +889,7 @@ void bird_pair_check(struct bird_pair *pair, const void *state, size_t size)
          /* The user went back to a slot and hasn't saved since. The
           * newer battery file stays untouched until the game writes. */
          char now[72];
-         sha256_hash(now, (const uint8_t*)(disk ? disk : ""), length);
+         bird_sha256(now, (const uint8_t*)(disk ? disk : ""), length);
          ok = pair->file[i].held = !strcmp(now, part->old);
       }
       else if (bird_blank(disk, length))
@@ -792,7 +899,7 @@ void bird_pair_check(struct bird_pair *pair, const void *state, size_t size)
          /* The state names the very file it was about to replace, so
           * publication stopped halfway and the state is newer. */
          char now[72];
-         sha256_hash(now, (const uint8_t*)disk, length);
+         bird_sha256(now, (const uint8_t*)disk, length);
          ok = !strcmp(now, part->old);
       }
       else if (pair->head)
@@ -908,6 +1015,8 @@ static void bird_held_take(const struct bird_pair *pair)
 
 void bird_pair_loaded(const struct bird_pair *pair)
 {
+   /* The state itself is gone by now. */
+   memcpy(bird_inside, pair->inside, sizeof(bird_inside));
    bird_held_take(pair);
    bird_keep_auto = pair->result == BIRD_PAIR_OTHER_WRITER;
 }
@@ -963,6 +1072,7 @@ static void bird_pair_reset(void)
    bird_held_clear();
    bird_record_free(bird_undo_ram);
    bird_undo_ram = NULL;
+   memset(bird_inside, 0, sizeof(bird_inside));
    bird_flushed = bird_blocked = bird_keep_auto = bird_off = false;
 }
 
