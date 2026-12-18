@@ -132,8 +132,8 @@ and module signing is off on this kernel.
 * `card-quick.patch`: the first card setup skips power-up waits of 1 to 2 ms
   each, because the supply never switches and SPL just read the card. A short
   setup that fails is repeated with the full waits, and so is everything
-  after it. Built only, never booted. It could save about 6 ms by adding up
-  the waits.
+  after it. One harness boot: 684.6 ms against 690.7 for the same build without
+  it. Card recovery with it is untested.
 * `lab-fat.patch`: bench only. `env:bird_fat_lba` makes the FAT code read a
   copy of BIRD kept in one contiguous file on the data partition, and
   `env:bird_lab_conf` names the selector. Card file changes can then be tested
@@ -144,7 +144,8 @@ and module signing is off on this kernel.
 
 ## The private package
 
-Experimental, never installed. `build.sh` with the item list below and
+Experimental, in no release. It [cold-started from card B](../../../docs/BOOT_CONTRACT.md#cold-start-of-the-candidate-on-b-experimental)
+on 2026-12-18. `build.sh` with the item list below and
 `package` writes `loader.bin`: the first 40 KiB (SPL) of the installed
 one-copy image unchanged, then a new FIT with the same BL31 and the
 candidate proper.
@@ -192,9 +193,9 @@ U-Boot's own device tree stays complete. An earlier `trim-dtb.py` saved about
 (`x-powers,axp717`, `reg` and the parent bus) and without it PSCI power-off
 does not cut power. The script now keeps that bus and node and drops only the
 regulators and supplies, which BL31 does not read for this PMIC. The tree goes
-from 35,784 to 6,309 bytes. This version is checked on the host only: not
-booted, and power-off with it needs a cold start from a card, because the
-harness reuses the BL31 that is already running.
+from 35,784 to 6,309 bytes. **This version does not boot**: its one harness run
+fell back to the card's loader through the watchdog (2026-12-18). Which of the
+newly dropped nodes matters is open. Do not use it.
 
 ### zstd through FAT and a faster CPU clock
 
@@ -226,6 +227,24 @@ Harness on B, ABBA, n=4 each, 20 boots, no hang or slow read, median
   write protection of the kernel's read-only data through its second mapping,
   so it is a measurement, not part of any build. dani decides.
 * Each megabyte of compressed kernel costs about 42 ms of reading.
+
+### The kernel before its clock starts
+
+An instrumented lab kernel (same config, counter readings in `start_kernel`,
+collected by `run.py` as `early`), one harness boot each at 1416 MHz:
+
+| ms | Today | `DEFERRED_STRUCT_PAGE_INIT` |
+|---|---:|---:|
+| `mm_core_init` | 53.4 | 6.4 |
+| `mm_core_init_early` | 9.9 | 1.1 |
+| `paging_init` | 9.4 | 9.4 |
+| Handoff to `time_init`, total | 84.1 | 28.3 |
+| Linux clock to usable menu | 166 | 181 |
+| Entry to usable menu | 691.6 | 651.1 |
+
+Most of this time sets up the records for 2 GiB of RAM pages. Deferring it
+moves part of the work behind other boot steps and saved about 40 ms net.
+n=1, so repeat it, and check memory and first game start, before using it.
 
 Considered and not pursued: 1.8 V (UHS) card mode. The card slot's supply is
 shared and always on, so the card cannot be power-cycled. After a switch to

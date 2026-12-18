@@ -112,6 +112,8 @@ def main():
                 extra[prop] = v or None
             # Where Linux itself says it runs, independent of the loader's record.
             extra['kernel_phys'] = ssh("awk '/Kernel code/ {print $1}' /proc/iomem", check=False).strip()
+            # Counter readings from an instrumented lab kernel, if it printed them.
+            extra['early'] = ssh("dmesg | sed -n 's/.*bird-early: *//p'", check=False).strip() or None
             # Diagnostic string property (patches/rdm-detail.patch), if present.
             extra['rdm'] = ssh('cat /proc/device-tree/chosen/bird,boot-rdm 2>/dev/null | tr -d "\\0"',
                                check=False).strip() or None

@@ -149,9 +149,34 @@ sizes in `/chosen` via `bird,boot-ticks`, `bird,boot-file-bytes` and
 `bird,boot-detail`. `bird-bench.py boot` reads them when present.
 These properties are optional. The OS must behave the same without them.
 
-## Measured on B, not installed (Experimental)
+## Cold start of the candidate on B (Experimental)
 
-The candidate is packaged privately and installed nowhere:
+On 2026-12-18, with dani's approval and dani at the device, the packaged
+loader `64155294…` was written to card B's raw loader area (bytes 49,152 to
+475,136 changed, SPL untouched, whole 16 MiB prefix read back as
+`e13d807f…`). Same card files, LZ4 kernel, USB power, lid open. Median
+[min–max] ms from the ARM counter's start to the usable menu:
+
+| | Original inline loader | Candidate |
+|---|---:|---:|
+| Power-on by hand | 1765.8 [1762.8–1784.3], n=5 | 1355.7 [1354.2–1363.0], n=5 |
+| Restart | 1645.2 [1642.9–1647.8], n=5 | 1232.1 [1231.0–1233.1], n=3 |
+
+* All 8 boots were clean. Power-off worked after the cold starts. The rails
+  in Linux match the original loader's once Linux has switched off unused
+  ones (about 30 s after boot). One read of them, on one boot.
+* Proper is entered 506 ms after the counter starts on a power-on and 382 ms
+  on a restart. The extra cold time of 124 ms is therefore **before U-Boot
+  proper**, in the boot ROM, SPL or BL31. No change to proper can remove it.
+* Still not shown: other units, the fault light, rare hangs.
+* Release bindings expect the original prefix `5af4815c…`, so B cannot take
+  a signed update with this loader. The original prefix, the guarded writer
+  and a Mac restore script are kept beside the package in
+  `kernel/work/boot-candidate-64155294`.
+
+## Harness measurements on B (Experimental)
+
+The candidate is packaged privately and part of no release:
 `loader.bin`, SHA-256 `64155294…`, 466,433 bytes. It keeps the installed SPL
 and BL31 and changes U-Boot proper only. Identity, build items and the
 physical test list are in [the package record](../kernel/uboot-fast/jump/README.md#the-private-package).
@@ -181,8 +206,8 @@ rails as SPL set them. Rail states in Linux were identical, but the harness
 starts after Linux has already set them, so a cold start has to confirm it.
 The cache and rail parts stay unaccepted until the gate above passes.
 
-**Not proven:** a cold start, rails after it, SPL loading the larger image,
-the fault light, other units, and RAM, rail and panel qualification.
+**Not proven:** the fault light, other units, and RAM, rail and panel
+qualification. A cold start on B is covered above.
 
 * Trimming U-Boot's own device tree saved about 20 ms more in an earlier
   trial. It is not part of the table. Linux gets its own device tree, which
@@ -301,7 +326,7 @@ replace that contract as well as pass Linux its final DTB in x0.
 
 | Decision | Label | Notes |
 |---|---|---|
-| Try the packaged candidate on a card | Owner review | One cold start in a physical session with a recovery card. [Test order](../kernel/uboot-fast/jump/README.md#the-private-package) |
+| Keep the packaged candidate on B's card | Owner review | Cold start passed on B, 5 of 5. [Result](#cold-start-of-the-candidate-on-b-experimental) |
 | One-use boot trial | Owner review | Separate patch, not packaged. One register word, no card write. 4 of 4 harness cases correct, but no second system was tried and power-off is unknown. [Design](../kernel/uboot-fast/jump/README.md#one-use-trial) |
 | zstd or LZ4 kernel | Coordinate | P1b, only with an adopted loader that reads zstd |
 | LZ4 block size | Coordinate | P1, after the streaming loader is accepted |
