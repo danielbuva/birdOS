@@ -162,6 +162,7 @@ loader `64155294…` was written to card B's raw loader area (bytes 49,152 to
 | Power-on by hand | 1765.8 [1762.8–1784.3], n=5 | 1355.7 [1354.2–1363.0], n=5 |
 | Restart | 1645.2 [1642.9–1647.8], n=5 | 1232.1 [1231.0–1233.1], n=3 |
 
+* dani chose to keep it on B. A and C keep their loaders.
 * All 8 boots were clean. Power-off worked after the cold starts. The rails
   in Linux match the original loader's once Linux has switched off unused
   ones (about 30 s after boot). One read of them, on one boot.
@@ -326,7 +327,7 @@ replace that contract as well as pass Linux its final DTB in x0.
 
 | Decision | Label | Notes |
 |---|---|---|
-| Keep the packaged candidate on B's card | Owner review | Cold start passed on B, 5 of 5. [Result](#cold-start-of-the-candidate-on-b-experimental) |
+| Put the packaged candidate on another unit | Owner review | It stays on B's card, per dani on 2026-12-18. [Result](#cold-start-of-the-candidate-on-b-experimental) |
 | One-use boot trial | Owner review | Separate patch, not packaged. One register word, no card write. 4 of 4 harness cases correct, but no second system was tried and power-off is unknown. [Design](../kernel/uboot-fast/jump/README.md#one-use-trial) |
 | zstd or LZ4 kernel | Coordinate | P1b, only with an adopted loader that reads zstd |
 | LZ4 block size | Coordinate | P1, after the streaming loader is accepted |

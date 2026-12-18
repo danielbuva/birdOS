@@ -148,7 +148,7 @@ installs and distinguish planned options from published support.
 
 | State | What it is |
 | --- | --- |
-| Installed reference | C runs `v6.23-packs1` with the one-copy loader. A and B are recorded as `v6.23-full`. B carries an experimental inline loader. The promoted release is in [ACTIVE_PATH.md](ACTIVE_PATH.md). |
+| Installed reference | C runs `v6.23-packs1` with the one-copy loader. A and B are recorded as `v6.23-full`. B carries the experimental packaged loader `64155294…` since 2026-12-18. The promoted release is in [ACTIVE_PATH.md](ACTIVE_PATH.md). |
 | Integrated development build | The independent system, `239f7e24c6d0-multilib-a5c3eea0d1f6`. It passes host tests and virtual boots. Incremental, never installed or booted on a handheld. [State, limits and measurements](docs/SOURCE_SYSTEM_HANDOFF.md#state-on-15-december-2026). |
 | Experiments | The loader candidate in the [boot contract](docs/BOOT_CONTRACT.md#cold-start-of-the-candidate-on-b-experimental) and single-core trials in the [runtime evidence](docs/BOOT_TO_GAME_HANDOFF.md). |
 
