@@ -40,12 +40,14 @@ b5ef8f486a36d205fba7856597147f41e7adc79d3f6529d726cd2d2d489a9716  drivers/power/
 d2aed27b7d840743170a86d60616bdc0a54261bfbf4701c2d9f8c12aa6466185  drivers/power/supply/axp20x_usb_power.c
 39d04e1f6da95165b9f196af2c83991e4fde15ab7513b121b117e536a5021cdb  drivers/phy/allwinner/phy-sun4i-usb.c
 569f057d214352d9bb566b694d7272f4d1ed87adace2ba4e11e11ac1014e7a0f  drivers/clk/sunxi-ng/ccu-sun50i-h616.c
+b351031ca4c506bc9a0b054d2686302d07075ad05e76d1bea18929a9c3c608bb  sound/soc/sunxi/sun4i-codec.c
 EOF
 patch -p1 --fuzz=0 </recipe/axp717.patch
 patch -p1 --fuzz=0 </recipe/h700-power.patch
 cp /recipe/axp717-charge.h drivers/power/supply/
 patch -p1 --fuzz=0 </recipe/h700-usb.patch
 patch -p1 --fuzz=0 </recipe/h700-pll.patch
+patch -p1 --fuzz=0 </recipe/h700-codec.patch
 # Run the resource paths from the actual patched driver.
 phy=drivers/phy/allwinner/phy-sun4i-usb.c
 sed -n '/ret = clk_prepare_enable(phy->clk);/,/if (phy->pmu && data->cfg->hci_phy_ctl_clear)/{
@@ -56,6 +58,11 @@ sed -n '/^static int sun4i_usb_phy_exit(/,/^}/{
 }' "$phy" >/tmp/phy-stop.inc
 cc -std=c11 -Wall -Wextra -Werror -I/tmp /recipe/check-phy.c -o /tmp/check-phy
 /tmp/check-phy
+codec=sound/soc/sunxi/sun4i-codec.c
+sed -n '/if (scodec->clk_request != clk_freq/,/^\t}$/p' "$codec" >/tmp/codec-rate.inc
+cc -std=c11 -Wall -Wextra -Werror -I/tmp /recipe/check-codec.c -o /tmp/check-codec
+/tmp/check-codec
+! grep -Eq '[mu]sleep|[mu]delay' "$codec"
 rsync -a vendor/devices/H700/linux/dts/ arch/arm64/boot/dts/
 for patch in exfat-dir-plug sun4i-panel-orientation omit-slab-sysfs; do
     patch -p1 --fuzz=0 <"/integration/trim/$patch.patch"

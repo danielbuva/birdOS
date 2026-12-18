@@ -12,6 +12,9 @@ next steps are in the [source handoff](SOURCE_SYSTEM_HANDOFF.md) and the
 | Where does launch and return time go? | Settings, ownership records and save teardown, now reduced in source | [Sessions](#direct-source-sessions), [scope](#foreground-scope-identity), [gate](#gated-launch), [quit](#final-quit-and-thumbnail) |
 | Which cores restore faithfully? | Several differ in audio or input. See conditions | [Cartridges](#cartridge-replay), [other cores](#other-replay-controls), [synthetic](#synthetic-core-controls) |
 | What do cores cost to load? | Pointer tables and unused memory | [Loading](#core-loading-and-translated-options), [pages](#resident-core-pages) |
+| What does a complete boot of our system cost on C? | 5.7 s to apps against 8.1 s installed, on one CPU | [Whole system](#whole-source-system-on-c) |
+| What does a queued game gain from starting earlier? | 9.28 to 7.48 s on one CPU, source only | [Earlier start](#two-step-replay-and-an-earlier-game-start) |
+| Why does the first sound stall? | The codec driver slept 700 ms. Fixed in source | [First sound](#first-sound) |
 | How fast is standby? | 23 ms to blank, 287 ms to ready in software | [Standby](#software-standby) |
 
 **Conditions.** C with card C, RG34XX-SP, 2048 MiB, layout A, Linux 7.0.11,
@@ -120,6 +123,76 @@ modeled. Cancellation has host coverage, no new timed device result.
   Three warmed ~20 s runs had 1189–1190 dispatches, p99 ≤16.695 ms,
   no gap over 25 ms and 0/1/2 frontend drops. First uses showed pauses
   near 640 ms. A log alone cannot establish gameplay.
+
+## Whole source system on C
+
+18 December 2026. [trial.sh](../tools/system/README.md#isolated-trial-on-a-handheld)
+runs a complete SYSTEM with its own PID 1 on C's real panel, GPU, input and
+codec, beside the paused installed services. Both arms start from the same
+fresh configured seed in RAM, on CPU0 only at full clock, under the
+**installed** kernel. Alternated runs, n=5 each, ms from PID 1.
+
+| | Installed | Source rebuild |
+| --- | ---: | ---: |
+| Pulse socket | 6093 [6024–6239] | 3783 [3525–3915] |
+| Replacement launcher's first frame | 6586 [6517–6652] | 4089 [3757–4336] |
+| Application contract | 8064 [8036–8118] | 5746 [5693–6055] |
+| PSS after six idle seconds, KiB, n=1 | 39778 | 43194 |
+
+The installed arm spends 2.27 s rebuilding hwdb, which explains most of the
+difference. **Known regression:** the source system holds about 3.4 MB more.
+WirePlumber (12.2 MB), systemd (6.9) and PipeWire (5.9) are the largest.
+In the source arm the CPU went to PID 1 (1.2–1.5 s), udevd (1.0), WirePlumber
+(0.6), bird-autostart (0.5), the udev trigger (0.4), profiles (0.2) and
+seatd (0.2). C must keep one CPU online, so this measures work, not the
+parallel critical path. There is no loader, firmware, real restart, entropy
+wait, powerstate or USB link in it. Do not compare with the boot times above.
+
+### Two-step replay and an earlier game start
+
+Same method, source arm only, alternated, n=5 each. The change is the
+[two-step device replay](../tools/system/README.md#device-replay) plus a
+[profile contract](../ACTIVE_PATH.md#readiness-contracts) that lets a direct
+RetroArch game start before the full application contract.
+
+| From PID 1, ms | Before | After |
+| --- | ---: | ---: |
+| Pulse socket | 3772 [3540–3805] | 3067 [3046–3073] |
+| Replacement launcher's first frame | 4076 [3965–4107] | 3236 [3220–3253] |
+| Application contract, at the menu | 5856 [5728–5957] | 4542 [4529–4567] |
+| Queued Gambatte game: PCM running | 9140 [9074–9177] | 7331 [7309–7381] |
+| Queued Gambatte game: second page flip | 9283 [9228–9320] | 7479 [7463–7542] |
+
+The game is queued before PID 1 and runs through the real supervisor, scope
+and birdArch. The second flip is the first game frame handed to the display,
+not light. No unit failed. A single run of each step alone suggests about
+1.4 s from the replay and 0.4 s from the contract. C loaded the replay units
+as a runtime fragment. The SYSTEM that has them built in passes its guests
+and has not run on C. Until the game starts, PID 1 (0.8 s), WirePlumber
+(0.6), the supervisor script (0.5) and bird-autostart (0.4) use the most CPU.
+
+### First sound
+
+`sun4i_codec_spk_event` in Linux calls `msleep(700)` whenever the speaker
+widget powers up. DAPM runs it inside prepare, so the player, and any game
+synchronized to audio, waits. Silent playback on C's `hw:0,0`, n=3, with the
+blocked stack sampled:
+
+| Codec state | hw_params and prepare |
+| --- | ---: |
+| Cold, speaker on | 751–759 ms, 478 of 478 blocked samples in the sleep |
+| Warm | 47–49 ms |
+| Cold, speaker switched on 120 ms later by another process | 59 ms |
+
+In the last row DMA kept its 10 ms cadence while the other process slept, so
+the stream does not need the wait. The remaining 47 ms is mostly the common
+clock framework searching every PLL and divider for a rate that is already
+set. [h700-codec.patch](../tools/system/h700-codec.patch) removes the sleep and
+skips the search while the clock still holds the rate it was last given.
+Built and booted virtually, where no codec exists. **C has not run it.** How
+fast the amplifier becomes audible, and any pop, need a person listening.
+bird-codec.service hides one such wait behind the menu. It can go once the
+patched kernel is confirmed on a device.
 
 ## Rebuilt frontend on the original system
 

@@ -8,6 +8,8 @@ set -u
 CATALOG_PATH_MAX_BYTES=4095
 APPLICATION_CONTRACT_REVISION=bird-application-v1
 APPLICATION_READY=${BIRD_APPLICATION_READY:-/run/bird/application-contract-ready}
+PROFILE_CONTRACT_REVISION=bird-profiles-v1
+PROFILE_READY=${BIRD_PROFILE_READY:-/run/bird/profile-contract-ready}
 SYSTEMCTL_PROGRAM=${BIRD_SYSTEMCTL_PROGRAM:-/usr/bin/systemctl}
 TIMEOUT_PROGRAM=${BIRD_TIMEOUT_PROGRAM:-/usr/bin/timeout}
 NETWORK_DIRECT_BOUND=90s
@@ -291,7 +293,11 @@ content_stage() {
 }
 
 application_contract_valid() {
-	[ -f "$APPLICATION_READY" ] || return 1
+	contract_valid "$APPLICATION_READY" "$APPLICATION_CONTRACT_REVISION"
+}
+
+contract_valid() {
+	[ -f "$1" ] || return 1
 	CONTRACT_EXTRA_LINE=0
 	CONTRACT_TRAILING_LINE=
 	{
@@ -303,10 +309,10 @@ application_contract_valid() {
 			[ -n "$CONTRACT_TRAILING_LINE" ]; then
 			CONTRACT_EXTRA_LINE=1
 		fi
-	} <"$APPLICATION_READY"
+	} <"$1"
 	[ "$CONTRACT_EXTRA_LINE" -eq 0 ] && \
 		[ "$CONTRACT_REVISION_LINE" = \
-			"contract_revision=$APPLICATION_CONTRACT_REVISION" ] || return 1
+			"contract_revision=$2" ] || return 1
 	case "$CONTRACT_UPTIME_LINE" in
 		published_uptime=*) CONTRACT_UPTIME=${CONTRACT_UPTIME_LINE#published_uptime=} ;;
 		*) return 1 ;;
@@ -323,14 +329,24 @@ application_contract_valid() {
 	return 0
 }
 
-wait_application_contract() {
+# RetroArch on the panel uses the prepared profiles and settings but none of
+# the compositor, audio route or platform work that follows them.
+session_contract_valid() {
+	CONTRACT_READY=$APPLICATION_CONTRACT_REVISION
 	application_contract_valid && return 0
+	[ "${SESSION_MODE:-}:${DISPLAY_PATH:-}" = content:kms ] || return 1
+	CONTRACT_READY=$PROFILE_CONTRACT_REVISION
+	contract_valid "$PROFILE_READY" "$PROFILE_CONTRACT_REVISION"
+}
+
+wait_application_contract() {
+	session_contract_valid && return 0
 	# A selection may arrive from initramfs before ROCKNIX has generated the
 	# exact Sway/application configuration. Request that existing job and join
 	# only its first usable milestone; the launcher remains independent.
 	systemctl start --no-block rocknix-autostart.service 8>&- 9>&- || return 1
 	for _ in $(seq 1 1200); do
-		application_contract_valid && return 0
+		session_contract_valid && return 0
 		usleep 25000
 	done
 	return 1
@@ -2956,7 +2972,7 @@ trap 'signal_exit 129' HUP
 	# exact outputs; otherwise this shell retains stale DEVICE_*/Sway values.
 	if [ "$STATUS" -eq 0 ] && wait_application_contract && . /etc/profile; then
 		printf 'Bird application contract ready revision=%s uptime=' \
-			"$APPLICATION_CONTRACT_REVISION"
+			"$CONTRACT_READY"
 		uptime_now
 		content_stage contract-ready
 		if [ "$SESSION_MODE" = content ] && ! rm -f "$REQUEST"; then

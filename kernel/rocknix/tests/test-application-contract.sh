@@ -138,6 +138,25 @@ if BIRD_TEST_WAIT_APPLICATION_CONTRACT=1 BIRD_APPLICATION_READY="$READY" \
 	exit 1
 fi
 
+# A RetroArch game on the panel may start from the prepared profiles. A
+# compositor session, PortMaster or a damaged marker waits for the rest.
+PROFILE_READY=$TMP/profile-contract-ready
+early() {
+	SESSION_MODE=$1 DISPLAY_PATH=$2 BIRD_PROFILE_READY="$PROFILE_READY" \
+		BIRD_TEST_WAIT_APPLICATION_CONTRACT=1 BIRD_APPLICATION_READY="$TMP/absent" \
+		PATH="$HOST_BIN:$PATH" /bin/bash "$RUNNER"
+}
+if early content kms; then exit 1; fi
+printf 'contract_revision=bird-profiles-v1\npublished_uptime=4.10\n' >"$PROFILE_READY"
+early content kms
+for session in 'content kiosk' 'content sway' 'portmaster kiosk' 'portmaster kms'; do
+	if early $session; then exit 1; fi
+done
+printf 'contract_revision=bird-application-v1\npublished_uptime=4.10\n' >"$PROFILE_READY"
+if early content kms; then exit 1; fi
+printf 'contract_revision=bird-profiles-v1\n' >"$PROFILE_READY"
+if early content kms; then exit 1; fi
+
 mv "$PROFILE_DIR" "$TMP/profile.saved"
 printf '%s\n' blocker >"$PROFILE_DIR"
 if "$UNDER_TEST"; then

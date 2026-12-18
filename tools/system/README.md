@@ -283,6 +283,16 @@ each acquisition failure. These are host models and linked AArch64
 checks. C's installed kernel lacks debugfs clock counters. No reset,
 latency or energy inference. See [current limits on testing](../../docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence).
 
+### Codec power-up
+
+[h700-codec.patch](h700-codec.patch) removes Linux's fixed 700 ms sleep when
+the speaker powers up and skips a repeated clock search. Upstream put the
+sleep there so samples reach the DAC before it is heard, which a low-latency
+console cannot afford. [check-codec.c](check-codec.c) runs the patched clock
+request through a moved shared PLL and a failed request. The
+[measurements](../../docs/BOOT_TO_GAME_HANDOFF.md#first-sound) are from the
+installed kernel. Confirm onset and pops by ear before relying on it.
+
 ### H700 gamepad
 
 The original [GPL driver](https://github.com/ROCKNIX/rocknix-joypad/tree/7647fdb0fc89cd69b284903bf7707e861df5dc7e)
@@ -519,6 +529,42 @@ hardware-specific setup steps. It bypasses the bootloader, release selection,
 physical storage setup, real ROMs and signed update. Run the separate boot
 fixture for verification and damage tests. Hardware and provider parity,
 including optional assets, remain independent gates.
+
+### Device replay
+
+[coldplug.sh](coldplug.sh) splits udev's boot replay in two. Linux finds
+about 830 devices before udev starts and a game uses some twenty. Input,
+display, sound, GPU, battery and the USB hosts are replayed first. Everything
+else follows the application contract, or four seconds later when a game was
+queued. Network, Bluetooth and rfkill services pull the second step in when
+they start sooner. Nothing is dropped.
+
+### Isolated trial on a handheld
+
+[trial.sh](trial.sh) starts a complete SYSTEM with its own PID 1 on real
+hardware, from RAM, without a restart or a card write:
+
+```sh
+mkdir kernel/work/trial
+BIRD_SOURCE_VOLUME=<volume> tools/system/trial.sh compose kernel/work/trial
+BIRD_TRIAL_RUN="<identity-checked runner>" tools/system/trial.sh send kernel/work/trial Replay.gb
+BIRD_TRIAL_RUN="<identity-checked runner>" tools/system/trial.sh run source 20 'systemctl --failed'
+```
+
+[trial.py](trial.py) pauses the launcher and the installed audio, input and
+power services, gives the new system its own cgroup, mount, PID, UTS, IPC and
+network namespaces, and restores every changed knob, sysctl, mixer and
+service afterwards. [trial-early.sh](trial-early.sh) takes the place of
+initramfs `/init` and sources the release's real mount-storage.sh. Card,
+watchdog and memory devices are null nodes, CPU online files are ordinary
+files, the charger is read-only, and power and SysRq writes go nowhere. The
+gate needs USB power, 20% battery, good health and CPU0 alone. A trial ends
+after ten minutes at most.
+
+It uses the installed kernel and that kernel's modules. It cannot show a
+loader, our kernel, a real restart, entropy, several CPUs or a person's view
+of light and sound. It needs about 800 MB of free RAM, so a 1 GB unit cannot
+run both arms. Remove `/tmp/bird-pid1` when done.
 
 ## Foreground owner
 

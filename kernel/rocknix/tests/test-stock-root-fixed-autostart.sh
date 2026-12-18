@@ -175,6 +175,42 @@ grep -Fxq performance "$BIRD_CPU_POLICY/scaling_governor"
 coordinator
 cmp "$TMP/direct" "$EVENTS"
 
+# The early game contract needs a configured card whose later steps have
+# nothing left to rewrite. A failed preparation must withdraw it.
+export BIRD_PROFILE_CONTRACT=$TMP/profile-contract BIRD_PROFILE_DIR=$TMP/profile.d
+export BIRD_SYSTEM_CONFIG=$TMP/system.cfg BIRD_RUNNER_STATES=$TMP/content-runner-
+mkdir "$BIRD_PROFILE_DIR"
+: >"$BIRD_PROFILE_DIR/999-export"
+: >"$BIRD_PROFILE_DIR/095-sway"
+printf 'DEVICE_HAS_DUAL_SCREEN=false\n' >"$BIRD_PROFILE_DIR/080-dual_screen_mode"
+sed "s|/proc/uptime|$TMP/contract-uptime|g" "$SCRIPT" >"$TMP/contract-script"
+printf '4.10 0.00\n' >"$TMP/contract-uptime"
+chmod +x "$TMP/contract-script"
+published() {
+	printf '%b' "$1" >"$BIRD_SYSTEM_CONFIG"
+	(SCRIPT=$TMP/contract-script; coordinator --prepare)
+	[ -f "$BIRD_PROFILE_CONTRACT" ]
+}
+published 'audio.volume=60\nsystem.suspendmode=off\n'
+printf 'contract_revision=bird-profiles-v1\npublished_uptime=4.10\n' | cmp - "$BIRD_PROFILE_CONTRACT"
+for config in '' 'audio.volume=60\n' 'system.suspendmode=off\n' 'audio.volume=\nsystem.suspendmode=off\n' \
+	'audio.volume=60\nsystem.suspendmode=mem\n' 'audio.volume=60\nsystem.suspendmode=off\nsystem.suspendmode=off\n'; do
+	if published "$config"; then
+		printf 'early game contract accepted: %s\n' "$config" >&2
+		exit 1
+	fi
+done
+published 'audio.volume=60\nsystem.suspendmode=off\n'
+make_step "$FLASH/bird-fixed-setup.sh" setup 7
+if published 'audio.volume=60\nsystem.suspendmode=off\n'; then exit 1; fi
+make_step "$FLASH/bird-fixed-setup.sh" setup
+# The governor belongs to a running session until it returns.
+: >"$BIRD_RUNNER_STATES"token.state
+: >"$EVENTS"
+coordinator
+[ "$(grep -c performance-governor "$EVENTS")" = 0 ]
+rm "$BIRD_RUNNER_STATES"token.state
+
 # Prove overlap in both directions. The connector needs the performance
 # step to start, and the latter waits for the connector. The audio step
 # cannot finish until rumble has run and the connector has exited.

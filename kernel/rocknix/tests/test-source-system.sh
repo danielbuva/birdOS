@@ -189,6 +189,18 @@ EOF
     cc -std=c11 -Wall -Wextra -Wno-unused-parameter -Werror gauge.c -o gauge
     ./gauge
 )
+# The codec must never hold a stream for its amplifier, and must search
+# for a clock only when the rate moved.
+(
+    cd "$BIRD_SOURCE_DIR"
+    patch="$OLDPWD/$dir/h700-codec.patch"
+    grep -q '^-.*msleep(700);$' "$patch"
+    ! grep -Eq '^\+.*[mu](sleep|delay)\(' "$patch"
+    sed -n '/^+	if (scodec->clk_request != clk_freq/,/^+	}$/s/^+//p' "$patch" >codec-rate.inc
+    test -s codec-rate.inc
+    cc -std=c11 -Wall -Wextra -Werror -I. "$OLDPWD/$dir/check-codec.c" -o check-codec
+    ./check-codec
+)
 # Exercise the actual dual-route decisions with simulated ID, power
 # and ADC reads. A refcount imbalance must fail even on error paths.
 (

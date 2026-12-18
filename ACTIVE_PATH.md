@@ -320,6 +320,12 @@ host; it does not add a U-Boot A/B state machine.
    with a two-second timeout. Retries leave mute, modules and the saved
    configuration alone.
 
+   Source, not installed: that early handoff also publishes
+   `/run/bird/profile-contract-ready` when no later step would rewrite a
+   file a game reads. A RetroArch game on the panel starts from it.
+   Compositor sessions, media and PortMaster still wait for the full
+   contract, as does every game on a card without that marker.
+
    The stock hwdb service ordering stays in place.
    A SYSTEM repacked with `SYSTEM_PREBUILT_HWDB=1` carries the compiled
    vendor database, and the helper then has no work unless another rule
@@ -447,6 +453,9 @@ different boundaries:
 - **Application contract ready** means the retained ROCKNIX profiles and links
   required to launch content have all been validated for the expected contract
   revision.
+- **Profile contract ready** (source only) means the profiles and settings a
+  direct RetroArch game reads are final. It says nothing about audio routing,
+  the compositor or the application contract.
 - **Content session active** means one selected provider owns its supervised
   process boundary. It must become empty before birdOS resumes the menu.
 

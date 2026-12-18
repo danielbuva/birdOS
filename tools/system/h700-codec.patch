@@ -1,0 +1,43 @@
+Do not hold playback while the RG34XX-SP speaker amplifier settles, and
+do not search for a clock rate the codec already has. Measured on C with
+docs/BOOT_TO_GAME_HANDOFF.md, "First sound". Applies to Linux 7.0.11.
+--- a/sound/soc/sunxi/sun4i-codec.c
++++ b/sound/soc/sunxi/sun4i-codec.c
+@@ -17 +16,0 @@
+-#include <linux/delay.h>
+@@ -334,0 +334,3 @@
++	/* Last module clock request and the rate it produced */
++	unsigned long clk_request;
++	unsigned long clk_rate;
+@@ -664,3 +666,13 @@
+-	ret = clk_set_rate(scodec->clk_module, clk_freq);
+-	if (ret)
+-		return ret;
++	/*
++	 * Rounding this request searches every PLL and divider setting, even
++	 * when nothing changes. Skip it while the clock still runs as asked.
++	 */
++	if (scodec->clk_request != clk_freq ||
++	    clk_get_rate(scodec->clk_module) != scodec->clk_rate) {
++		scodec->clk_request = 0;
++		ret = clk_set_rate(scodec->clk_module, clk_freq);
++		if (ret)
++			return ret;
++		scodec->clk_rate = clk_get_rate(scodec->clk_module);
++		scodec->clk_request = clk_freq;
++	}
+@@ -1672,9 +1684,5 @@
+-	if (SND_SOC_DAPM_EVENT_ON(event)) {
+-		/*
+-		 * Need a delay to wait for DAC to push the data. 700ms seems
+-		 * to be the best compromise not to feel this delay while
+-		 * playing a sound.
+-		 */
+-		msleep(700);
+-	}
+-
++	/*
++	 * The generic driver sleeps 700 ms here. That holds up the stream, and
++	 * with it the whole game, on every cold start. The amplifier is already
++	 * switched on. Let samples flow while it settles.
++	 */

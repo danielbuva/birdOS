@@ -28,8 +28,9 @@ the [recipes and contracts](../tools/system/README.md) and the
   subsequently passed six signed transitions around this December 15
   multilib candidate using real images and synthetic save data. This
   does not cover the December 16 rebuild or physical SD behavior.
-- **Device.** Never installed or booted on a handheld. On C the SYSTEM mounts
-  from memory and all 38 cores load under the installed kernel.
+- **Device.** Never installed or booted on a handheld. On C the rebuild below
+  runs [as a whole system](BOOT_TO_GAME_HANDOFF.md#whole-source-system-on-c)
+  with its own PID 1 from memory, under the installed kernel.
 - **Left out on purpose.** The automatic save generation prototype (base 428f237,
   `kernel/work/save-generation-prototype.patch`), the [loader candidate](BOOT_CONTRACT.md#measured-on-b-not-installed-experimental)
   and unfinished recovery and trust proposals.
@@ -75,8 +76,9 @@ pinned CPU in an arm64 container, alternated runs, median (p95) ms:
 
 RetroArch resolves 5,031 symbols before main instead of 14,899. The rebuild
 also contains the save fixes up to fd6314b, so this is not the linking change
-alone. **C has not run it.** It becomes the one candidate after C's
-comparison. Until then the earlier candidate is kept.
+alone. C has since [run it from memory](BOOT_TO_GAME_HANDOFF.md#whole-source-system-on-c)
+under the installed kernel. It becomes the one candidate after C repeats the
+process comparison above. Until then the earlier candidate is kept.
 
 Differences from the candidate, 330 of 11,076 files in the multilib image:
 
@@ -207,8 +209,10 @@ native-update-test.
 
 Buildroot 2025.02.20, GCC 14.4, glibc 2.41, Linux 6.12 userspace headers.
 TF-A 2.12, U-Boot 2026.01 and Linux 7.0.11. The private kernel pin is
-`c7de2e407ddd` (LZ4, 8,437,560 bytes, 97,855 fewer than before the unused
-drivers were dropped). The raw Image is 15,990,792 bytes. It includes the
+`4c78a4e500b3` (LZ4, 8,437,606 bytes). Its config, symbol versions and modules
+match the previous `c7de2e407ddd`, so every SYSTEM below stays valid. The raw
+Image is 15,990,792 bytes. It includes the
+[codec](../tools/system/README.md#codec-power-up),
 [charging, fault](../tools/system/README.md#battery-and-usb-current),
 [USB host](../tools/system/README.md#usb-host-power),
 [clock](../tools/system/README.md#clock-transitions) and
@@ -221,7 +225,7 @@ H700 clocks, so those need the device. Earlier pins are in Git.
 | console-packs | 119615488 | 6ee906c9cc6b | Kept with 35 core packs and shared MPV |
 | console-full | 317284352 | 32f29b6bfd34 | Kept with optional providers |
 | console-native | 224636928 | 9c1cde622f2b | Native providers only |
-| console-multilib | 354856960 | ade635988af4 | Kept with both ABIs |
+| console-multilib | 354856960 | 2b8e82b15cfb | Kept with both ABIs. Adds the [two-step device replay](../tools/system/README.md#device-replay) |
 | native en/es/fr | 220532736 | 55a3fe71519d | Earlier offline composition test |
 | multilib en/es/fr | 350408704 | 788d879f24d8 | Used by the multilib update rehearsal |
 

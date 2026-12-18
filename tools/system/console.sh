@@ -99,6 +99,7 @@ want local-fs.target var.mount
 want sysinit.target machine-id.service
 want sysinit.target userconfig.service
 want rocknix.target rocknix-autostart.service
+sh /recipe/coldplug.sh "$units"
 ln -sfn NetworkManager.service "$units/dbus-org.freedesktop.NetworkManager.service"
 ln -sfn systemd-resolved.service "$units/dbus-org.freedesktop.resolve1.service"
 

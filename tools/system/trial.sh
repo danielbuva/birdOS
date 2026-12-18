@@ -1,0 +1,51 @@
+#!/bin/bash
+# Start a composed source system with its own PID 1 in RAM, on a handheld
+# that keeps running its installed system. No card write and no restart.
+#   trial.sh compose DIR           keep the private runtime of build.sh boot-test
+#   trial.sh send DIR ROM.gb       prepare /tmp/bird-pid1 on the handheld
+#   trial.sh run [-x FILE]... ARM SECONDS [COMMAND]...
+# ARM is "source" or "installed". Each -x FILE is sourced just before PID 1,
+# so it can plant a queued action or a unit drop-in in this trial's /run.
+# BIRD_TRIAL_RUN is the command that runs one shell string on the handheld
+# with our standard input. Check the unit's identity there.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../.." && pwd)
+read -r -a on <<<"${BIRD_TRIAL_RUN:-$repo/bird-usb.sh run}"
+root=/tmp/bird-pid1
+cmd=${1:-}; shift || :
+case "$cmd" in
+compose)
+    [[ $# = 1 && -d $1 ]] || exit 2
+    guest=$(cd "$1" && pwd) volume=${BIRD_SOURCE_VOLUME:-bird-source-2025.02.20} profile=console-multilib
+    from() { docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" bird-source:2025.02.20 tar cf - "$@" | tar xf - -C "$guest"; }
+    from -C /work/root init.template -C /work/root/target usr/bin/busybox usr/lib/{libc.so.6,libm.so.6,libresolv.so.2} \
+        -C /work/boot firmware linux/{Image,Image.lz4,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} \
+        early/{busybox,base.cpio.gz}
+    from -C /work "$profile"/{SYSTEM,STORAGE} -C apps/root/usr/bin bird-kiosk
+    BIRD_RELEASE_ID=source-test sh "$repo/kernel/rocknix/build-stock-root-early-initramfs.sh" --source-overlay "$guest"
+    python3 -B "$here/card.py" "$guest" off "$profile" ;;
+send)
+    [[ $# = 2 && -f $1/fixture/card/SYSTEM && -f $2 ]] || exit 2
+    out=$(mktemp -d)
+    trap 'rm -rf "$out"' EXIT
+    mkdir -p "$out/source/flash/bird-releases/source-test"
+    cp "$2" "$out/Replay.gb"
+    gunzip -c "$1/early/base.cpio.gz" >"$out/early.cpio"
+    zstd -q "$1/console-multilib/STORAGE" -o "$out/STORAGE.zst"
+    ln "$1/console-multilib/SYSTEM" "$out/source/SYSTEM" 2>/dev/null || cp "$1/console-multilib/SYSTEM" "$out/source/SYSTEM"
+    cp -R "$1"/fixture/card/{.complete,bird,deploy-manifest.tsv,dtb.img,extlinux,mount-storage.sh,post-flash.sh} "$out/source/flash/"
+    cp "$1/fixture/card/deploy-manifest.tsv" "$out/source/flash/bird-releases/source-test/"
+    : >"$out/source/flash/SYSTEM"
+    COPYFILE_DISABLE=1 tar cf - -C "$out" . | "${on[@]}" "mkdir $root && tar xf - -C $root"
+    "${on[@]}" 'sh -s' <"$here/trial-setup.sh" ;;
+run)
+    extra=()
+    while [[ ${1:-} = -x ]]; do extra+=("$2"); shift 2; done
+    [[ $# -ge 2 && ( $1 = source || $1 = installed ) ]] || exit 2
+    cat ${extra[@]+"${extra[@]}"} </dev/null | "${on[@]}" "cat >$root/extra.sh && chmod 755 $root/extra.sh"
+    COPYFILE_DISABLE=1 tar cf - -C "$here" trial.py trial-early.sh | "${on[@]}" "tar xf - -C $root"
+    quoted=$(printf ' %q' "$@")
+    exec "${on[@]}" "systemd-run --quiet --collect --wait --pipe --unit=bird-pid1-trial --property=RuntimeMaxSec=600 python3 -I -B $root/trial.py$quoted" </dev/null ;;
+*) exit 2 ;;
+esac

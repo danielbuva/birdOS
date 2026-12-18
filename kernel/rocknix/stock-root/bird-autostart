@@ -11,6 +11,10 @@ BOOTLOG=${BIRD_BOOTLOG:-/var/log/boot.log}
 USB_LINK_KEYS=${BIRD_USB_KEYS:-/storage/bird-data/Bird/dev/authorized_keys}
 PREWARM_FLAG=${BIRD_PREWARM_FLAG:-/storage/bird-data/Bird/dev/prewarm-retroarch}
 PREPARED=${BIRD_PREPARED:-/run/bird/profiles-prepared}
+PROFILE_CONTRACT=${BIRD_PROFILE_CONTRACT:-/run/bird/profile-contract-ready}
+PROFILE_DIR=${BIRD_PROFILE_DIR:-/storage/.config/profile.d}
+SYSTEM_CONFIG=${BIRD_SYSTEM_CONFIG:-/storage/.config/system/configs/system.cfg}
+RUNNER_STATES=${BIRD_RUNNER_STATES:-/run/bird/content-runner-}
 CPU_POLICY=${BIRD_CPU_POLICY:-/sys/devices/system/cpu/cpufreq/policy0}
 TRACE=0
 [ ! -e "${BIRD_AUTOSTART_TRACE_FLAG:-/storage/bird-data/Bird/dev/trace-autostart}" ] || TRACE=1
@@ -55,13 +59,33 @@ prepare_profiles() {
 	run_step logging "$FLASH_ROOT/bird-fixed-logging.sh"
 }
 
+# A RetroArch game on the panel reads only the profiles and settings above.
+# Let it start before audio routing, the compositor's files and the other
+# steps below. Publish only when those later steps have nothing left to write
+# to a file the game reads. Every other card waits for 999-export.
+publish_profile_contract() {
+	local CONFIG PANEL UPTIME
+	[ -r "$PROFILE_DIR/999-export" ] && [ -r "$PROFILE_DIR/095-sway" ] &&
+		PANEL=$(<"$PROFILE_DIR/080-dual_screen_mode") &&
+		[ "$PANEL" = DEVICE_HAS_DUAL_SCREEN=false ] &&
+		CONFIG=$(<"$SYSTEM_CONFIG") || return 0
+	CONFIG=$'\n'$CONFIG$'\n'
+	[[ $CONFIG == *$'\nsystem.suspendmode=off\n'* &&
+		$CONFIG =~ $'\n'(system\.|global\.)?audio\.volume=[0-9]+$'\n' ]] || return 0
+	[[ ${CONFIG/$'\nsystem.suspendmode='/} != *$'\nsystem.suspendmode='* ]] || return 0
+	IFS=' ' read -r UPTIME _ </proc/uptime || return 0
+	printf 'contract_revision=bird-profiles-v1\npublished_uptime=%s\n' "$UPTIME" \
+		>"$PROFILE_CONTRACT.tmp" && mv -f "$PROFILE_CONTRACT.tmp" "$PROFILE_CONTRACT" || :
+}
+
 # On configured cards a oneshot runs alongside D-Bus. It cannot publish
 # application readiness, start audio, park cores or execute user hooks.
 if [ "${1:-}" = --prepare ]; then
-	[ ! -e "$PREPARED" ] || rm -f "$PREPARED"
+	rm -f "$PREPARED" "$PROFILE_CONTRACT"
 	prepare_profiles
 	if [ "$PREP_OK" -eq 1 ]; then
 		printf '%s\n' "$BIRD_AUTOSTART_REVISION" >"$PREPARED"
+		publish_profile_contract
 	fi
 	exit 0
 fi
@@ -118,7 +142,10 @@ if [ -d "$CUSTOM_ROOT" ]; then
 	done
 fi
 
-run_step cpu-governor "$FLASH_ROOT/bird-fixed-performance.sh" governor
+# A running session holds full speed. The supervisor settles the governor
+# after it returns to the menu.
+set -- "$RUNNER_STATES"*.state
+[ -e "$1" ] || run_step cpu-governor "$FLASH_ROOT/bird-fixed-performance.sh" governor
 
 # Only a stock rebuild leaves a pinned database to compress. Defer that
 # one-off write until after the contract and skip it during content.

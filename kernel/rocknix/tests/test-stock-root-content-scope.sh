@@ -2046,7 +2046,7 @@ if grep -Fq "sed -n 's/^session_token=//p'" "$RUNNER" || \
 	printf '%s\n' 'content metadata or owner logging still forks parsers' >&2
 	exit 1
 fi
-grep -Fq 'contract_revision=$APPLICATION_CONTRACT_REVISION' "$RUNNER"
+grep -Fq 'contract_valid "$APPLICATION_READY" "$APPLICATION_CONTRACT_REVISION"' "$RUNNER"
 grep -Fq 'systemctl kill --kill-whom=all --signal=KILL' "$EXIT_HELPER"
 grep -Fq 'for TARGET in "$SESSION_RECORD" "$GLOBAL_SESSION"' "$RUNNER"
 grep -Fq 'owner_relation "$SWAY_OWNER"' "$RUNNER"
