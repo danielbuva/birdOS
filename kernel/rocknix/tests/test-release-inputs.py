@@ -126,6 +126,27 @@ class Graph(unittest.TestCase):
         all_lang = r.compile_plan(choice(profile="native"))
         self.assertTrue(r.languages.LEGACY_READER <= set(all_lang["languages"]["reader"]["catalog_ids"]))
 
+    def test_fixed_profiles_report_binary_inputs_even_in_source_archives(self):
+        def inputs(profile):
+            return {row["file"]: row["kind"] for row in
+                    r.compile_plan(choice(profile=profile))["top_level_archives"]}
+
+        opaque = {"providers/" + name for name in (
+            "drastic.tar.gz", "koreader.zip", "compat.tar.gz", "PortMaster.zip", "box64.tgz"
+        )}
+        for profile in ("native", "full", "multilib"):
+            with self.subTest(profile=profile):
+                files = inputs(profile)
+                self.assertEqual(files["boot/regdb.tar.xz"], "signed-data")
+                self.assertEqual(files["boot/rtl8821cs_fw.bin"], "vendor-firmware")
+                expected = set() if profile == "native" else opaque
+                if profile == "multilib":
+                    expected = expected | {"box86.tgz", "providers/box86.tgz"}
+                elif profile == "full":
+                    expected = expected | {"providers/box86.tgz"}
+                self.assertEqual({name for name, kind in files.items() if kind == "mixed-or-prebuilt"},
+                                 expected)
+
     def test_policy_refuses_custom_local_guesses(self):
         base = choice("sys-gb")
         cases = [dict(base, options=["sys-gb","sys-ms"]), dict(base, options=["sys-ngp"]),

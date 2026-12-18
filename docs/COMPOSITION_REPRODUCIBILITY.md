@@ -83,3 +83,89 @@ acceptance was verified here. Do not promote host outputs. The device follow-up
 is separate: compare matched launch and input latency first, then memory and
 battery, and confirm card update/recovery and saved data on the supported
 layout before accepting a candidate.
+
+## Verified — ARM64 component, cloud host and virtual, db378562
+
+Two fresh Gambatte source extractions used the same archive locks
+and source patches above, but cross-compiled for Cortex-A53 with Debian
+snapshot `20261215T000000Z`, GCC/G++ 14.2.0-19cross1, binutils 2.44,
+and glibc 2.41-11cross1. Paths, make parallelism (3 vs 2), umask
+(022 vs 077) and Python hash seed differed. This is not the canonical
+Buildroot SDK and no target filesystem was reused.
+
+In each fresh root, verify Gambatte and core-info archives, run
+`tools/system/core-options.sh gambatte`, apply
+`tools/system/gambatte-refuse.patch`, and use
+`make -f Makefile.libretro platform=unix` with the Debian AArch64
+cross compiler and explicit sysroot, `-mcpu=cortex-a53 -O2`,
+`SOURCE_DATE_EPOCH=1794939800 LC_ALL=C TZ=UTC`, and the locked
+`GIT_VERSION` short revision. Strip and stage the ELF and locked
+`.info` under `usr/lib/libretro`. Build with
+`configurator/build-packs.py --only core-gambatte --release v6.23-repro-arm64`
+using Debian SquashFS Tools 4.6.1 (LZ4). Read the actual packs back
+with `unsquashfs` and compare the core and metadata to their inputs.
+Both verified with the release gate in dry-run; nothing was uploaded.
+
+| Compared output | Bytes | SHA-256 |
+| --- | ---: | --- |
+| Unstripped ARM64 ELF | 928544 | `0e831eec8e8f6f876a3507d760c4dd710b6fea618e1f3f8b1256e95e1b3c7757` |
+| Stripped ARM64 ELF | 793264 | `2b0b651e93214a5a1157804ed0bb43238e00e267b43502e6f7135d3380b3d257` |
+| `core-gambatte.birdpack` | 323584 | `486f05704c72bdc03ef9ea66179b62f48c088333a63beca14342230ccac3055b` |
+| `packs-manifest.json` | 243 | `95aefdd0f5d782becf00a0f02c3b5d86b6072f7f3bf113dc8360b1b4660effc1` |
+
+The generated options and metadata also matched the earlier host-only
+digests. Both packed cores ran the repository's `core-probe.c`
+with QEMU user mode (`-cpu cortex-a53`), the locked RetroArch header,
+the Debian ARM64 loader, and the generated `check-saves.py` cartridge.
+Both produced the same 240-frame video/audio fingerprints
+(`83ea65d52aec819d`, `07853865c9072255`). This is isolated virtual
+core execution, not installed birdOS, performance or device acceptance.
+
+## Verified — current input boundaries, cloud host source inspection
+
+At `db378562` the declared **native** recipe does not reference a private Git
+repository, an installed card, Mac-only tools or a ROCKNIX SYSTEM/SDK.
+Its inputs are the tracked birdOS source, digest-pinned Ubuntu ARM64
+builder and dated apt snapshot, public locks in `tools/system`, and
+Buildroot's selected download inventory. The Debian package inventory
+hashes in `compose.sh` are checked separately for the base and boot
+builders. ROCKNIX's locked distribution archive provides source patches,
+board scripts, configuration and data, not a prebuilt OS. The native
+profile substitutes a source-built KOReader and uses source-built
+PPSSPP, OpenBOR, MPV and Libretro. It intentionally omits closed DraStic,
+managed ports and the x86 compatibility environment; that is not a
+behavior-identical replacement for the installed profile.
+
+Pinned public bytes are not the same as source-built outputs:
+
+| Boundary | Bytes still taken as given |
+| --- | --- |
+| All source profiles | Realtek Bluetooth/Wi-Fi firmware and configuration; upstream signed wireless-regdb payload and detached signature. Keep the vendor rights and signed regulatory data explicit. |
+| Full and multilib compatibility | ROCKNIX's `drastic.tar.gz` and `compat.tar.gz`; PortMaster release payload and old KOReader import. The native profile does not consume these. |
+| Guest compatibility | Box64 is built from source but imports a guest Bash and libraries from that archive. Multilib also builds Box86 but copies its i386 Bash and guest libraries. A Box86 archive present in the full lock is not proof that the full image installs it. |
+| Production, separately | The installed stock-derived image and its extracted compatibility inputs are control/deployment artifacts, not inputs to native SYSTEM. Production signing keys, per-card loader backups and lab identities are private and excluded from clean builders. ROMs, BIOS files, saves and owner settings are not build inputs. |
+
+The read-only `build.sh release-inputs PLAN` inventory distinguishes
+signed regulatory data, firmware, and mixed archives. Keep present but
+unused archive locks distinct from bytes that actually ship. The native
+image is the smallest existing profile that tests source-build closure
+without those compatibility imports; keep full and multilib as separate
+replays, not silent replacements.
+
+## Needs-owner-review — current replay gate
+
+The December 16 report covers one clean build compared with different
+earlier inputs. Main now includes newer service, audio and readiness
+changes. This audit did not rebuild either current SYSTEM image: the
+available Linux VM has an x86-64 userspace and no Docker or native ARM64 runner.
+Use two clean native ARM64 builders with sufficient scratch space and
+the same checked-out commit. Do not substitute an earlier mounted volume
+or call two repacks of one root separate source builds. Compare the
+following as separate outputs: Buildroot `archives.sha256` and host
+package IDs; native and optional guest payloads; unpacked SYSTEM files,
+links, modes and metadata; SYSTEM and STORAGE bytes; exact unsigned
+kernel/update payloads. A different host kernel, CPU/parallelism, input
+order, filesystem time or compression version can invalidate naive
+comparison; use the first differing artifact to localize drift. Keep
+production signatures, card prefixes and real-device results outside
+this host reproducibility claim.
