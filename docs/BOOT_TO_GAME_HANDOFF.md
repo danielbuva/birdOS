@@ -624,8 +624,19 @@ each, 50 to 60% charge. Wall paired median in ms, then CPU.
 | Launch and exit, changed | +29.5, CPU +19.0 | +11.1, CPU +3.7 |
 | Launch, exit without a state, changed | +11.4, CPU +11.4 | +4.3, CPU +4.9 |
 
-With an 8 KiB battery fd6314b was −0.7 ms on four cores, with a range of −260 to
-+25. The final build has not been timed on four cores. What remains on a changed battery
+**C awake, four cores, ondemand.** The final build, same method, n=64 each, 61 to
+62% charge. The last column counts pairs where the new build was slower.
+
+| Case | Wall paired median [range] | CPU | Slower |
+|---|---|---|---|
+| Launch and exit, 8 KiB unchanged | +1.3 [−36.5, +109.1] | −0.1 | 35 |
+| Launch and exit, 8 KiB changed | +3.7 [−42.5, +44.7] | −1.5 | 42 |
+| Launch and exit, 128 KiB unchanged | +3.2 [−146.8, +199.8] | +1.7 | 35 |
+| Launch and exit, 128 KiB changed | +5.0 [−264.8, +32.6] | +0.3 | 44 |
+| Launch, exit without a state, 8 KiB changed | +2.5 [−41.1, +41.7] | +0.4 | 33 |
+| Launch, exit without a state, 128 KiB changed | −0.3 [−37.5, +108.8] | +2.2 | 30 |
+
+Unchanged batteries are within noise. What remains on a changed battery
 is mostly the second write waiting for the first, which the recovery rule
 needs. Null drivers leave out display and audio teardown, which overlaps
 the writer in a real exit.
