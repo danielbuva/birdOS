@@ -117,7 +117,7 @@ transfer error is blamed on DMA, repeat the card hashes and check RAM
 copies on their own (`stream-soak.patch` in the loader, `integrity.c` in
 Linux).
 
-### Cold start of the installed system (Verified on C)
+### Cold start of the installed systems (Verified on B and C)
 
 Five power-ons by hand on 2026-12-18, installed `v6.23-packs1` and its
 one-copy loader, lid open, at least four on USB power. ARM counter start to
@@ -126,6 +126,21 @@ usable menu: median 2022.8 ms [2010.4–2053.0]. Restarts of C measured 2034 to
 counter starts. Linux to usable was 201 to 207 ms every time, so the whole
 43 ms spread comes before Linux. No failed unit or startup step. The time from
 the power button to the counter's start is not in any log and is unmeasured.
+
+B, same day, installed `v6.23-full` and its inline loader, on USB power, lid
+open, n=5 each, median [min–max] ms:
+
+| | Counter start to Linux | Counter start to usable menu |
+|---|---:|---:|
+| Power-on by hand | 1563.0 [1562.8–1582.3] | 1765.8 [1762.8–1784.3] |
+| Restart | 1443.9 [1442.8–1444.3] | 1645.2 [1642.9–1647.8] |
+
+A cold start of B costs about **119 ms more**, all before Linux. C shows no
+such cost. B and C differ in card, handheld and loader, so the cause is open.
+One possible cause is the card's own power-up time, which a restart skips
+because the card keeps its power. The birdjump harness starts from a running
+Linux and cannot see this cost. Never present its totals, or restart totals,
+as cold start times.
 
 ### Boot report ABI (Verified)
 
