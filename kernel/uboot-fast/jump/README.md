@@ -247,7 +247,8 @@ collected by `run.py` as `early`), one harness boot each at 1416 MHz:
 
 Most of this time sets up the records for 2 GiB of RAM pages. Deferring it
 moves part of the work behind other boot steps and saved about 40 ms net.
-n=1, so repeat it, and check memory and first game start, before using it.
+Five more boots each gave the same 39 ms ([table](#the-next-package)). Check
+memory use and first game start before using it.
 
 Considered and not pursued: 1.8 V (UHS) card mode. The card slot's supply is
 shared and always on, so the card cannot be power-cycled. After a switch to
@@ -334,6 +335,28 @@ retry in one sequence still need this build on a card. It also needs the
 `harness-watchdog` change, because the stock driver stops the watchdog. Not
 covered: SPL, BL31, and a hang in Linux after the word is cleared (the
 watchdog still resets it, into a fast start).
+
+## The next package
+
+`7b370b2a2bdb219bb90ab6a7870e94a90a6de09a2876b8361fdedc2999557a7a`, 474,169
+bytes, the same from two builds, on no card. Items: those of `64155294` without
+`cfg:CONFIG_REGULATOR_AXP=n`, plus `harness-watchdog,cpu-clock,card-quick,safe`.
+Its SPL and BL31 are unchanged. Same source through the harness on B
+(2026-12-18, five rounds in changing order, one boot per row and round), with a
+normal restart through `64155294` on the card as the last row. Median [min–max]
+ms, all 20 harness starts on the fast path, no hang or slow read:
+
+| n=5 each | Entry to Linux | Linux to usable | Entry to usable |
+|---|---:|---:|---:|
+| LZ4, as on BIRD today | 616.2 [615.9–616.3] | 164 | 780.2 [778.9–781.2] |
+| zstd | 518.9 [518.4–519.1] | 165 | 683.4 [679.9–685.0] |
+| zstd, instrumented kernel | 519.0 [518.9–519.3] | 164 | 683.3 [681.9–686.0] |
+| zstd, instrumented, deferred page init | 463.1 [462.7–463.5] | 182 | 644.7 [642.3–648.1] |
+| `64155294` from the card, LZ4 | 646.4 [645.5–647.6] | 204 | 850.3 [846.6–850.5] |
+
+The harness rows read a contiguous copy of BIRD, the last row reads BIRD
+itself. The deferred kernel refuses `birdjump.ko`, so follow it with a normal
+boot.
 
 ## Slow card reads
 

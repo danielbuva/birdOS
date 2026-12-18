@@ -327,6 +327,8 @@ replace that contract as well as pass Linux its final DTB in x0.
 
 | Decision | Label | Notes |
 |---|---|---|
+| Put the next package `7b370b2a…` on B | Owner review | Adds [safe mode](../kernel/uboot-fast/jump/README.md#safe-mode) and a faster CPU clock. Harness only so far. 780 ms against 850 from U-Boot entry to menu with today's files. [Result](../kernel/uboot-fast/jump/README.md#the-next-package) |
+| RAM type | Owner review | Our SPL supports LPDDR4 only. A report of an RG34XX-SP with LPDDR3 is unconfirmed. Such a unit would not start with any of our loaders. |
 | Put the packaged candidate on another unit | Owner review | It stays on B's card, per dani on 2026-12-18. [Result](#cold-start-of-the-candidate-on-b-experimental) |
 | One-use boot trial | Owner review | Separate patch, not packaged. One register word, no card write. 4 of 4 harness cases correct, but no second system was tried and power-off is unknown. [Design](../kernel/uboot-fast/jump/README.md#one-use-trial) |
 | zstd or LZ4 kernel | Coordinate | P1b, only with an adopted loader that reads zstd |
