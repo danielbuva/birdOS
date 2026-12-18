@@ -134,6 +134,9 @@ and module signing is off on this kernel.
   setup that fails is repeated with the full waits, and so is everything
   after it. One harness boot: 684.6 ms against 690.7 for the same build without
   it. Card recovery with it is untested.
+* `safe.patch` (after `card-quick`; needs `REGULATOR_AXP` left on): see
+  [safe mode](#safe-mode). `safe-hang.patch` is bench only and hangs at a
+  point chosen by one byte.
 * `lab-fat.patch`: bench only. `env:bird_fat_lba` makes the FAT code read a
   copy of BIRD kept in one contiguous file on the data partition, and
   `env:bird_lab_conf` names the selector. Card file changes can then be tested
@@ -300,6 +303,37 @@ Limits: the word is not authenticated and says nothing about the system.
 Whether it survives power-off is unknown; losing it only cancels the trial.
 Linux's watchdog driver stops the timer, so a trial that hangs later needs
 its own userspace watchdog. It needs an adopted loader.
+
+## Safe mode
+
+Experimental, not in the loader on B's card. A start that hangs in U-Boot
+proper restarts by itself, and the next one takes the original path: no early
+caches, SPL's CPU clock, card reads without DMA, full waits, sectors reread at
+every open and the power rails set up again.
+
+An RTC scratch word (`0x07000118`) counts starts that did not finish. Proper
+raises it and starts the 16 s watchdog before anything else, and clears it
+right before Linux. No card write. The first unfinished start is followed by a
+safe start with the watchdog, the second by a safe start without it, so a
+lasting fault stops and shows instead of looping. Switching off in the middle
+of a start costs one slow start. `/chosen/bird,boot-safe` reports the count
+and whether the watchdog was armed.
+
+Harness on B, once each, all as designed:
+
+| Case | Result |
+|---|---|
+| Clean start | fast path, 683 ms to usable with zstd, word cleared |
+| One unfinished start before | safe path, 1187 ms with LZ4, 1353 with zstd, word cleared |
+| Two before | safe path, watchdog off, word cleared |
+| Hang at entry, in the main loop, or at the kernel read | watchdog reset, count 1 |
+| Hang in a safe start | watchdog reset, count 2 |
+
+The harness returns to the card's own loader after a reset, so hang and safe
+retry in one sequence still need this build on a card. It also needs the
+`harness-watchdog` change, because the stock driver stops the watchdog. Not
+covered: SPL, BL31, and a hang in Linux after the word is cleared (the
+watchdog still resets it, into a fast start).
 
 ## Slow card reads
 

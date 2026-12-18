@@ -1,0 +1,81 @@
+Bench only: simulated hangs for safe.patch, chosen by one byte (README.md).
+
+diff --git a/board/sunxi/bird-safe.c b/board/sunxi/bird-safe.c
+index f851fd31..19d7b00d 100644
+--- a/board/sunxi/bird-safe.c
++++ b/board/sunxi/bird-safe.c
+@@ -82,6 +82,18 @@ void bird_safe_failed(void)
+ 	mdelay(3000);
+ }
+ 
++/* Bench: hang at one point. 1-3 only in a fast start, 5-7 in any. */
++static volatile const char hang_at[] = "bird-hang=0";
++
++void bird_hang_at(char where)
++{
++	char c = hang_at[10];
++
++	if ((c == where && !bird_safe) || c == where + 4)
++		while (1)
++			;
++}
++
+ int bird_safe_fdt(void *blob, int chosen)
+ {
+ 	fdt32_t cells[2] = { cpu_to_fdt32(state[0]), cpu_to_fdt32(state[1]) };
+diff --git a/board/sunxi/bird-stream.c b/board/sunxi/bird-stream.c
+index 40f6adf7..d4f7dbc1 100644
+--- a/board/sunxi/bird-stream.c
++++ b/board/sunxi/bird-stream.c
+@@ -155,6 +155,7 @@ void bird_stream_begin(ulong src, ulong dst, ulong cap)
+ {
+ 	if (bird_safe)
+ 		return;
++	bird_hang_at('3');
+ 	memset(&st, 0, sizeof(st));
+ 	memset(stats, 0, sizeof(stats));
+ 	st.src = (const u8 *)src;
+diff --git a/common/board_f.c b/common/board_f.c
+index 302bb2e4..9582dd7f 100644
+--- a/common/board_f.c
++++ b/common/board_f.c
+@@ -1103,6 +1103,7 @@ void board_init_f(ulong boot_flags)
+ 	struct board_f boardf;
+ 
+ 	bird_safe_begin();
++	bird_hang_at('1');
+ 	bird_tick(BIRD_T_INIT_F);
+ 	gd->flags = boot_flags;
+ 	gd->flags &= ~GD_FLG_HAVE_CONSOLE;
+diff --git a/common/main.c b/common/main.c
+index c32d5432..8879f697 100644
+--- a/common/main.c
++++ b/common/main.c
+@@ -6,6 +6,7 @@
+ 
+ /* #define	DEBUG	*/
+ 
++#include <bird_safe.h>
+ #include <autoboot.h>
+ #include <bird_boot_ticks.h>
+ #include <bird_stream.h>
+@@ -46,6 +47,7 @@ void main_loop(void)
+ 	const char *s;
+ 
+ 	bootstage_mark_name(BOOTSTAGE_ID_MAIN_LOOP, "main_loop");
++	bird_hang_at('2');
+ 	bird_tick(BIRD_T_MAIN_LOOP);
+ 
+ 	if (IS_ENABLED(CONFIG_VERSION_VARIABLE))
+diff --git a/include/bird_safe.h b/include/bird_safe.h
+index a82e48b0..fcac5c3e 100644
+--- a/include/bird_safe.h
++++ b/include/bird_safe.h
+@@ -11,6 +11,7 @@ void bird_safe_begin(void);
+ void bird_safe_done(void);
+ void bird_safe_failed(void);
+ int bird_safe_fdt(void *blob, int chosen);
++void bird_hang_at(char where);
+ #else
+ #define bird_safe false
+ static inline void bird_safe_begin(void) {}

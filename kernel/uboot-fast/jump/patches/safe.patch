@@ -1,0 +1,335 @@
+Restart a start that hangs, and take the original path on the next (README.md).
+
+diff --git a/arch/arm/lib/bootm.c b/arch/arm/lib/bootm.c
+index 7f98a9cb..a7daacfb 100644
+--- a/arch/arm/lib/bootm.c
++++ b/arch/arm/lib/bootm.c
+@@ -11,6 +11,7 @@
+  * Copyright (C) 2001  Erik Mouw (J.A.K.Mouw@its.tudelft.nl)
+  */
+ 
++#include <bird_safe.h>
+ #include <bootm.h>
+ #include <bird_boot_ticks.h>
+ #include <bootstage.h>
+@@ -353,6 +354,7 @@ static void boot_jump_linux(struct bootm_headers *images, int flag)
+ 
+ 		update_os_arch_secondary_cores(images->os.arch);
+ 		bird_jd(5);
++		bird_safe_done();
+ 		bird_tick_jump(images->ft_addr, 1);
+ 
+ #ifdef CONFIG_ARMV8_SWITCH_TO_EL1
+diff --git a/board/sunxi/Makefile b/board/sunxi/Makefile
+index 03586b44..f958dfea 100644
+--- a/board/sunxi/Makefile
++++ b/board/sunxi/Makefile
+@@ -16,4 +16,5 @@ ifndef CONFIG_XPL_BUILD
+ obj-y	+= bird-boot-ticks.o
+ obj-$(if $(CONFIG_XPL_BUILD),,y) += bird-stream.o
+ obj-$(if $(CONFIG_XPL_BUILD),,y) += bird-cpu-clock.o
++obj-y	+= bird-safe.o
+ endif
+diff --git a/board/sunxi/bird-boot-ticks.c b/board/sunxi/bird-boot-ticks.c
+index b49ee4c1..a810fa12 100644
+--- a/board/sunxi/bird-boot-ticks.c
++++ b/board/sunxi/bird-boot-ticks.c
+@@ -8,6 +8,7 @@
+ #include <bird_boot_ticks.h>
+ #include <bird_stream.h>
+ #include <bird_cpu_clock.h>
++#include <bird_safe.h>
+ #include <fdt_support.h>
+ #include <time.h>
+ #include <asm/system.h>
+@@ -110,6 +111,8 @@ int bird_ticks_fdt(void *blob)
+ 		ret = bird_stream_fdt(blob, chosen);
+ 	if (!ret)
+ 		ret = bird_cpu_fdt(blob, chosen);
++	if (!ret)
++		ret = bird_safe_fdt(blob, chosen);
+ 	return ret;
+ }
+ 
+diff --git a/board/sunxi/bird-safe.c b/board/sunxi/bird-safe.c
+new file mode 100644
+index 00000000..f851fd31
+--- /dev/null
++++ b/board/sunxi/bird-safe.c
+@@ -0,0 +1,90 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * birdOS: a start that does not reach Linux restarts by itself, and the next
++ * one takes the original, slower path.
++ *
++ * An RTC scratch word counts starts that began and did not finish. It is
++ * raised before anything new runs and cleared right before Linux. Nothing is
++ * written to the card. The word survives a watchdog reset. Losing it, or
++ * switching off in the middle of a start, costs at most one slow start.
++ *
++ *   unfinished starts   this start
++ *   0                   fast, watchdog
++ *   1                   safe, watchdog
++ *   2 or more           safe, no watchdog, so a real fault stops and shows
++ *
++ * SPL and BL31 run earlier and are not covered.
++ */
++#include <bird_safe.h>
++#include <fdt_support.h>
++#include <asm/io.h>
++#include <asm/system.h>
++#include <linux/delay.h>
++
++#define WORD		0x07000118UL	/* RTC general purpose word 6 */
++#define MAGIC		0x42534600	/* "BSF", low byte is the count */
++#define COUNT_MAX	3
++
++#define WDT		0x030090a0UL
++#define WDT_CTRL	(WDT + 0x10)
++#define WDT_CFG		(WDT + 0x14)
++#define WDT_MODE	(WDT + 0x18)
++#define WDT_RELOAD	((0x0a57 << 1) | 1)
++#define WDT_16S		((0xb << 4) | 1)
++#define WDT_HALF_S	1
++
++bool bird_safe __section(".data");
++/* unfinished starts before this one; watchdog armed */
++static u32 state[2] __section(".data");
++
++static void watchdog(u32 mode)
++{
++	writel(1, WDT_CFG);		/* reset the whole system */
++	writel(mode, WDT_MODE);
++	writel(WDT_RELOAD, WDT_CTRL);
++}
++
++/* First thing in board_init_f(): MMU and caches are off. */
++void bird_safe_begin(void)
++{
++	u32 word = readl(WORD), n = 0;
++
++	if ((word & 0xffffff00) == MAGIC)
++		n = word & 0xff;
++	if (n > COUNT_MAX)
++		n = COUNT_MAX;
++	state[0] = n;
++	bird_safe = n;
++
++	word = MAGIC | min(n + 1, (u32)COUNT_MAX);
++	writel(word, WORD);
++	/* Without a working count a restart could loop for ever. */
++	if (n < 2 && readl(WORD) == word) {
++		watchdog(WDT_16S);
++		state[1] = 1;
++	} else {
++		writel(0, WDT_MODE);
++	}
++}
++
++/* Right before Linux. The watchdog runs on until Linux's driver stops it. */
++void bird_safe_done(void)
++{
++	writel(0, WORD);
++}
++
++/* Boot files could not be read. Restart now if a safer try is left. */
++void bird_safe_failed(void)
++{
++	if (!state[1])
++		return;
++	watchdog(WDT_HALF_S);
++	mdelay(3000);
++}
++
++int bird_safe_fdt(void *blob, int chosen)
++{
++	fdt32_t cells[2] = { cpu_to_fdt32(state[0]), cpu_to_fdt32(state[1]) };
++
++	return fdt_setprop(blob, chosen, "bird,boot-safe", cells, sizeof(cells));
++}
+diff --git a/board/sunxi/bird-stream.c b/board/sunxi/bird-stream.c
+index 16af24f0..40f6adf7 100644
+--- a/board/sunxi/bird-stream.c
++++ b/board/sunxi/bird-stream.c
+@@ -3,6 +3,7 @@
+  * birdOS: overlap the LZ4 kernel decode with its card read. See
+  * include/bird_stream.h. Statistics go to /chosen/bird,boot-stream.
+  */
++#include <bird_safe.h>
+ #include <bird_stream.h>
+ #include <fdt_support.h>
+ #include <asm/system.h>
+@@ -152,6 +153,8 @@ static void run(ulong avail, ulong left_kb, int slot)
+ 
+ void bird_stream_begin(ulong src, ulong dst, ulong cap)
+ {
++	if (bird_safe)
++		return;
+ 	memset(&st, 0, sizeof(st));
+ 	memset(stats, 0, sizeof(stats));
+ 	st.src = (const u8 *)src;
+@@ -278,6 +281,7 @@ void bird_boot_failed(void)
+ 	bool on = false;
+ 
+ 	puts("birdOS: boot files could not be read\n");
++	bird_safe_failed();
+ 	while (!tstc()) {
+ 		status_led_set(0, on ? CONFIG_LED_STATUS_ON :
+ 				       CONFIG_LED_STATUS_OFF);
+diff --git a/common/board_f.c b/common/board_f.c
+index 1981a7df..302bb2e4 100644
+--- a/common/board_f.c
++++ b/common/board_f.c
+@@ -51,6 +51,7 @@
+ #include <asm/system.h>
+ #include <bird_boot_ticks.h>
+ #include <bird_cpu_clock.h>
++#include <bird_safe.h>
+ #include <dm/root.h>
+ #include <linux/errno.h>
+ #include <linux/log2.h>
+@@ -956,10 +957,13 @@ static void initcall_run_f(void)
+ 	INITCALL(mach_cpu_init);	/* SoC/machine dependent CPU setup */
+ 	bird_detail(BIRD_F_DM_START);
+ 	/* window: caches on from initf_dm through console_init_f */
+-	bird_early_caches_on();
+-	bird_cpu_voltage();
++	if (!bird_safe) {
++		bird_early_caches_on();
++		bird_cpu_voltage();
++	}
+ 	INITCALL(initf_dm);
+-	bird_cpu_clock();
++	if (!bird_safe)
++		bird_cpu_clock();
+ 	bird_detail(BIRD_F_DM_END);
+ #if CONFIG_IS_ENABLED(BOARD_EARLY_INIT_F)
+ 	INITCALL(board_early_init_f);
+@@ -980,7 +984,8 @@ static void initcall_run_f(void)
+ 	INITCALL(serial_init);		/* serial communications setup */
+ 	bird_detail(BIRD_F_SERIAL);
+ 	INITCALL(console_init_f);	/* stage 1 init of console */
+-	bird_early_caches_off();
++	if (!bird_safe)
++		bird_early_caches_off();
+ 	bird_detail(BIRD_F_CONSOLE);
+ 	INITCALL(display_options);	/* say that we are here */
+ 	INITCALL(display_text_info);	/* show debugging info if required */
+@@ -1097,6 +1102,7 @@ void board_init_f(ulong boot_flags)
+ {
+ 	struct board_f boardf;
+ 
++	bird_safe_begin();
+ 	bird_tick(BIRD_T_INIT_F);
+ 	gd->flags = boot_flags;
+ 	gd->flags &= ~GD_FLG_HAVE_CONSOLE;
+diff --git a/disk/part.c b/disk/part.c
+index 136fb55e..b89a2d15 100644
+--- a/disk/part.c
++++ b/disk/part.c
+@@ -4,6 +4,7 @@
+  * Wolfgang Denk, DENX Software Engineering, wd@denx.de.
+  */
+ 
++#include <bird_safe.h>
+ #include <blk.h>
+ #include <command.h>
+ #include <env.h>
+@@ -271,7 +272,7 @@ void part_init(struct blk_desc *desc)
+ 	 * or switched its hardware partition since the last one, so cached
+ 	 * sectors still hold. mmc_select_hwpart() invalidates on a switch.
+ 	 */
+-	if (desc->part_type == PART_TYPE_UNKNOWN)
++	if (bird_safe || desc->part_type == PART_TYPE_UNKNOWN)
+ 		blkcache_invalidate(desc->uclass_id, desc->devnum);
+ 
+ 	if (desc->part_type != PART_TYPE_UNKNOWN) {
+diff --git a/drivers/mmc/mmc.c b/drivers/mmc/mmc.c
+index e7460feb..d2af1595 100644
+--- a/drivers/mmc/mmc.c
++++ b/drivers/mmc/mmc.c
+@@ -17,6 +17,7 @@
+ #include <mmc.h>
+ #include <bird_boot_ticks.h>
+ #include <bird_stream.h>
++#include <bird_safe.h>
+ 
+ #if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD)
+ static bool bird_card_dead;
+@@ -607,7 +608,7 @@ ulong mmc_bread(struct blk_desc *block_dev, lbaint_t start, lbaint_t blkcnt,
+  * Only the first init is short. Anything after a failure waits in full.
+  */
+ bool bird_card_quick = true;
+-#define bird_wait(us)	udelay(bird_card_quick ? 50 : (us))
++#define bird_wait(us)	udelay(bird_card_quick && !bird_safe ? 50 : (us))
+ #else
+ #define bird_wait(us)	udelay(us)
+ #endif
+diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
+index f84b6e9c..cb54be57 100644
+--- a/drivers/mmc/sunxi_mmc.c
++++ b/drivers/mmc/sunxi_mmc.c
+@@ -267,6 +267,7 @@ static int sunxi_mmc_set_ios_common(struct sunxi_mmc_priv *priv,
+ #include <cpu_func.h>
+ #include <asm/cache.h>
+ #include <bird_stream.h>
++#include <bird_safe.h>
+ /*
+  * birdOS: read through the internal DMA controller in U-Boot proper so the
+  * CPU is free while the card transfers. Descriptors close in order; each
+@@ -381,7 +382,7 @@ static bool bird_dma_ok(struct mmc_data *data)
+ 	 * the original PIO path, so a DMA fault cannot push the card into
+ 	 * a slower bus mode.
+ 	 */
+-	return !bird_dma_off && (data->flags & MMC_DATA_READ) &&
++	return !bird_safe && !bird_dma_off && (data->flags & MMC_DATA_READ) &&
+ 	       data->blocksize == 512 && data->blocks >= 8 &&
+ 	       !(buf & (ARCH_DMA_MINALIGN - 1)) &&
+ 	       !(bytes & (ARCH_DMA_MINALIGN - 1)) &&
+diff --git a/drivers/power/pmic/axp.c b/drivers/power/pmic/axp.c
+index 1204ec00..02bdf2c2 100644
+--- a/drivers/power/pmic/axp.c
++++ b/drivers/power/pmic/axp.c
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: GPL-2.0+
+ 
++#include <bird_safe.h>
+ #include <axp_pmic.h>
+ #include <dm.h>
+ #include <dm/lists.h>
+@@ -69,7 +70,8 @@ static int axp_pmic_bind(struct udevice *dev)
+ 		return ret;
+ 
+ 	regulators_node = dev_read_subnode(dev, "regulators");
+-	if (ofnode_valid(regulators_node))
++	/* birdOS: SPL set the rails. Only a safe start sets them up again. */
++	if (bird_safe && ofnode_valid(regulators_node))
+ 		pmic_bind_children(dev, regulators_node, axp_pmic_child_info);
+ 
+ 	if (CONFIG_IS_ENABLED(SYSRESET)) {
+diff --git a/include/bird_safe.h b/include/bird_safe.h
+new file mode 100644
+index 00000000..a82e48b0
+--- /dev/null
++++ b/include/bird_safe.h
+@@ -0,0 +1,20 @@
++/* SPDX-License-Identifier: GPL-2.0+ */
++#ifndef __BIRD_SAFE_H
++#define __BIRD_SAFE_H
++
++#include <linux/types.h>
++
++/* birdOS: see board/sunxi/bird-safe.c. U-Boot proper only. */
++#if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD)
++extern bool bird_safe;
++void bird_safe_begin(void);
++void bird_safe_done(void);
++void bird_safe_failed(void);
++int bird_safe_fdt(void *blob, int chosen);
++#else
++#define bird_safe false
++static inline void bird_safe_begin(void) {}
++static inline void bird_safe_done(void) {}
++#endif
++
++#endif

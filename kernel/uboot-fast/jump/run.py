@@ -106,10 +106,12 @@ def main():
             t = time.time()
             cur = settle(prev)
             extra = {}
-            for prop in ('jump', 'jump-detail', 'stream', 'soak', 'place', 'cmds', 'fail', 'cpu'):
+            for prop in ('jump', 'jump-detail', 'stream', 'soak', 'place', 'cmds', 'fail', 'cpu', 'safe'):
                 v = ssh(f'od -v -An -tx1 /proc/device-tree/chosen/bird,boot-{prop} 2>/dev/null | tr -d " \\n"',
                         check=False).strip()
                 extra[prop] = v or None
+            # Unfinished-start count left by patches/safe.patch, 0 after a good start.
+            extra['safe_word'] = ssh('devmem 0x07000118', check=False).strip()
             # Where Linux itself says it runs, independent of the loader's record.
             extra['kernel_phys'] = ssh("awk '/Kernel code/ {print $1}' /proc/iomem", check=False).strip()
             # Counter readings from an instrumented lab kernel, if it printed them.
