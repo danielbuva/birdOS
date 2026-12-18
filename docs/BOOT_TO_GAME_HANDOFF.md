@@ -171,6 +171,25 @@ as a runtime fragment. The SYSTEM that has them built in passes its guests
 and has not run on C. Until the game starts, PID 1 (0.8 s), WirePlumber
 (0.6), the supervisor script (0.5) and bird-autostart (0.4) use the most CPU.
 
+### Smaller audio session
+
+Same method, n=5 each, on top of the replay and the early contract. The
+change is the [split audio session](../tools/system/README.md#audio-session).
+
+| | Before | After |
+| --- | ---: | ---: |
+| Application contract, at the menu, ms | 4587 [4553–4595] | 4312 [4306–4339] |
+| Queued Gambatte game: PCM running, ms | 7363 [7335–7426] | 7151 [7091–7164] |
+| Queued Gambatte game: second page flip, ms | 7513 [7491–7582] | 7299 [7251–7326] |
+| WirePlumber CPU, ms | 605 [601–609] | 429 [420–430] |
+| WirePlumber PSS, KiB | 11820 [11772–11909] | 7618 [7557–7630] |
+| All processes PSS, KiB | 44447 [43817–45226] | 41808 [38241–42713] |
+
+The total includes the shell that reads it, so compare it only within this
+table. Card, port and sink listings match before and after except for the
+profile-set name. Two earlier rounds are discarded: a test setting had
+reached the "before" runs through the seeded storage.
+
 ### First sound
 
 `sun4i_codec_spk_event` in Linux calls `msleep(700)` whenever the speaker

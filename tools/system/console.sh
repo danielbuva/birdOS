@@ -139,7 +139,7 @@ sed -i 's/^ExecStart=seatd -g seat$/ExecStart=\/usr\/bin\/seatd -u root/' "$unit
 grep -qx 'ExecStart=/usr/bin/seatd -u root' "$units/seatd.service"
 want multi-user.target seatd.service
 install -m644 "$vendor"/audio/pipewire/system.d/pipewire-pulse.* "$units/"
-for name in pipewire wireplumber; do
+for name in pipewire wireplumber wireplumber@; do
     sed -i -e 's/^User=pipewire$/User=root/' -e '/^\[Service\]/a Environment=HOME=/storage XDG_RUNTIME_DIR=/var/run/0-runtime-dir DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket' "$units/$name.service"
 done
 for name in pipewire pipewire-pulse pipewire-manager; do
@@ -163,6 +163,7 @@ awk -v dir="$wp" '
     path { print >path }
     END { if (path || count != 5) exit 1 }
 ' "$vendor/audio/wireplumber/package.mk"
+sh /recipe/audio.sh "$units" "$wp" usr/share/alsa-card-profile/mixer/profile-sets
 
 install -m644 "$busy/config/profile" etc/profile
 install -m644 "$vendor"/rocknix/profile.d/* "$busy/profile.d/098-busybox" \

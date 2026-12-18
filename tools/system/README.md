@@ -539,6 +539,17 @@ else follows the application contract, or four seconds later when a game was
 queued. Network, Bluetooth and rfkill services pull the second step in when
 they start sooner. Nothing is dropped.
 
+### Audio session
+
+[audio.sh](audio.sh) fits WirePlumber to this device. Bluetooth audio moves to
+a second instance, `wireplumber@bluetooth`, that lives exactly as long as
+`bluetoothd`. The main instance keeps routing, volume and defaults. The
+speaker codec gets a fixed profile instead of a search through surround,
+digital and capture layouts. Its sink, ports and volume names are unchanged.
+HDMI and USB sound cards still use the general search. With Bluetooth on, the
+two instances together use about 2 MB more than one did. A real Bluetooth
+headset has not been tried with the split.
+
 ### Isolated trial on a handheld
 
 [trial.sh](trial.sh) starts a complete SYSTEM with its own PID 1 on real

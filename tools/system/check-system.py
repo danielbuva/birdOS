@@ -398,6 +398,11 @@ if [ -f /run/bird/boot-watchdog-disarmed ]; then
     done
     modprobe bluetooth
     systemctl start bluetooth
+    # Its audio instance follows the daemon and leaves routing to the other one.
+    for ((i=0;i<80;i++)); do systemctl -q is-active wireplumber@bluetooth && break; sleep .1; done
+    sleep 1
+    systemctl is-active wireplumber@bluetooth wireplumber
+    if journalctl -b -u wireplumber@bluetooth --no-pager | grep 'BlueZ system service is not available'; then exit 1; fi
     pid=$(systemctl show bluetooth --value -p MainPID)
     test /proc/"$pid"/root/var/lib/bluetooth -ef /storage/.cache/bluetooth
     systemctl start bluetooth-agent
@@ -406,7 +411,7 @@ if [ -f /run/bird/boot-watchdog-disarmed ]; then
     test "$(cat /run/bt_agent_status)" = "$(systemctl show bluetooth-agent --value -p MainPID)"
     grep -q 'Agent registered' /var/log/bluetooth-agent.log
     systemctl stop bluetooth
-    for unit in bluetooth bluetooth-agent; do
+    for unit in bluetooth bluetooth-agent wireplumber@bluetooth; do
         test "$(systemctl show "$unit" --value -p ActiveState)" = inactive
     done
     test -z "$(systemctl --failed --no-legend --plain)"
