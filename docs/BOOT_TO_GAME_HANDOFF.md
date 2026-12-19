@@ -310,6 +310,16 @@ power. [Composition](../tools/system/README.md#startup-units) now drops
 the eight system generators. The old getty generator was already masked.
 Only a local SSH socket and a skipped remount had been generated.
 
+The same source trial without generators still repeated first-boot
+presets. The service now [persists the local machine ID](../tools/system/README.md#startup-units).
+One missing file and five pending first boots matched the generated ID
+underneath the mount. Seven starts with an existing ID preserved its bytes
+and skipped the writer. With the pending marker, unit load finished at 338
+[338–341] ms and applications at 1746 [1739–1772]. With the persisted ID
+these were 219 [219–221] and 1618 [1595–1633]. The profile marker moved
+from 1048 [1043–1061] to 910 [901–939]. This is a repeated-start result
+with the same RAM image and installed codec.
+
 [BaseOS](https://github.com/pvaibhav/BaseOS) (MIT) is a useful comparison for
 the same chip. One static C program runs fixed steps and joins the parallel
 ones, and a small helper writes the udev records for input devices only. D-Bus

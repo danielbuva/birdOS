@@ -34,6 +34,28 @@ sed -i '/^Wants=systemd-udev-load-credentials.service$/d' "$units/systemd-udevd.
 rm "$units/systemd-remount-fs.service"
 ln -s /dev/null "$units/systemd-remount-fs.service"
 
+# PID 1 overlays the uninitialized file with /run/machine-id on first
+# boot. The stock commit checks the read-only /etc and the symlink there.
+# Expose the backing directory without its submount inside this service
+# only. Never copy a shared seed ID or replace an existing installation ID.
+commit=systemd-machine-id-commit.service
+test -L "$units/sysinit.target.wants/$commit"
+grep -qx 'Type=oneshot' "$units/$commit"
+mkdir -p "$units/$commit.d"
+cat >"$units/$commit.d/bird.conf" <<'EOF'
+[Unit]
+ConditionPathIsReadWrite=
+ConditionPathIsReadWrite=/storage/.cache
+ConditionPathIsMountPoint=/storage/.cache/systemd-machine-id
+ConditionPathExists=/run/machine-id
+
+[Service]
+BindPaths=/storage/.cache:/storage/.cache:norbind
+ExecStart=
+ExecStart=/usr/bin/grep -qx uninitialized /storage/.cache/systemd-machine-id
+ExecStart=/usr/bin/dd if=/run/machine-id of=/storage/.cache/systemd-machine-id conv=notrunc,nocreat,fsync status=none
+EOF
+
 # First use only. The second boot does not need a process to find that out.
 for pair in machine-id:/storage/.cache/systemd-machine-id userconfig:/storage/.configured; do
     unit=${pair%%:*} done=${pair#*:} test=ConditionPathExists

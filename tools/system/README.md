@@ -577,6 +577,15 @@ of for the sound server and the bus. `seatd` loses its sandbox because its
 only clients are root processes. Every other service keeps its own. Removing
 those too gained nothing measurable.
 
+The storage seed contains no machine ID. PID 1 writes `uninitialized` to
+the writable cache file on first boot and mounts its local ID over it.
+The stock commit service checks the read-only `/etc` and a symlink, so
+the next boot repeated first-use work. The source service checks the real
+mount and uses a non-recursive bind in its private namespace to see the
+backing file. Only the first-boot marker can be replaced by the locally
+generated ID. Flush just that file. An existing ID starts no writer. The
+guest checks the underlying bytes independently of the visible mount.
+
 ### Isolated trial on a handheld
 
 [trial.sh](trial.sh) starts a complete SYSTEM with its own PID 1 on real

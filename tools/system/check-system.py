@@ -52,6 +52,8 @@ if [ -e /overrides ]; then
     echo ' BIRD_TEST=present' >>.config/hwdb.d/90-test.hwdb
     echo '# keep' >.config/retroarch/retroarch.cfg
     echo '# retained' >.config/system.d/fixture.conf
+    echo 00112233445546778899aabbccddeeff >/run/bird/check-existing-id
+    /usr/bin/busybox cp /run/bird/check-existing-id .cache/systemd-machine-id
 fi
 cd /
 # Same pre-systemd hardware masks as mount-storage.sh.
@@ -268,7 +270,19 @@ test -z "$(find /storage/.config/system.d -type l -print -quit)"
 for name in joypads overlays cores assets database shaders; do mountpoint -q "/tmp/$name"; done
 # Nodes whose drivers load on first use still come from one tmpfiles pass.
 for node in fuse net/tun uinput; do test -c "/dev/$node"; done
-test -s /storage/.cache/systemd-machine-id
+# A normal read can return the transient mount even when the backing
+# file still says uninitialized. A non-recursive bind exposes the latter.
+mkdir /run/check-id
+mount --bind /storage/.cache /run/check-id
+test "$(wc -c </run/check-id/systemd-machine-id)" = 33
+grep -Eq '^[0-9a-f]{32}$' /run/check-id/systemd-machine-id
+cmp /run/check-id/systemd-machine-id /etc/machine-id
+if test -f /run/bird/check-existing-id; then
+    cmp /run/bird/check-existing-id /run/check-id/systemd-machine-id
+    test "$(systemctl show -p ExecMainStartTimestampMonotonic --value systemd-machine-id-commit)" = 0
+fi
+umount /run/check-id
+rmdir /run/check-id
 test -S /run/seatd.sock
 test -S /run/pipewire/pipewire-0
 test -S /run/pulse/native
@@ -622,6 +636,8 @@ echo 'birdos:fixture' >/storage/.config/hwdb.d/90-test.hwdb
 echo ' BIRD_TEST=present' >>/storage/.config/hwdb.d/90-test.hwdb
 echo '# keep' >/storage/.config/retroarch/retroarch.cfg
 echo '# retained' >/storage/.config/system.d/fixture.conf
+# A previous transient boot left this systemd marker underneath its bind.
+echo uninitialized >/storage/.cache/systemd-machine-id
 prepare_sysroot
 /bird-early.sh root-ready
 test -s /run/bird/boot-watchdog-disarmed
