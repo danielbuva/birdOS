@@ -258,21 +258,37 @@ and image pass the system guest. Module symbol checksums change, so this Image
 needs the SYSTEM built with it. It has not booted on a handheld and first game
 start is not measured.
 
-### Smaller files for the source kernel (Proposal, sizes only)
+### Smaller files for the source kernel (Experimental)
 
-Sizes on the Mac, zstd 1.5.7 level 19, source kernel of 2026-12-18. Nothing
-here has booted:
+Sizes on the Mac, zstd 1.5.7 level 19, source kernel of 2026-12-18:
 
 | Bytes | Today | zstd |
 |---|---:|---:|
 | Kernel | 8,439,040 (LZ4) | 6,190,547 |
 | Early archive, both parts as one | 2,170,235 (gzip) | 1,804,386 |
 
-That is 2.6 MB less to read, about 110 ms at the 42 ms per megabyte above, if
-decoding keeps up as it did for the installed kernel. A zstd archive needs
-`RD_ZSTD`, which `kernel.sh` turns off, so compare its decode time and added
-kernel size as well. The kernel also needs a loader that
-reads zstd, which only card B has. Linux decodes the archive itself.
+The smaller kernel saves 2.2 MB of reading, about 95 ms at the 42 ms per
+megabyte above, not measured. It needs a loader that reads zstd, which only
+card B has.
+
+The archive was measured through the harness on B (2026-12-19, n=5 each,
+installed zstd kernel). Linux decodes it, so any loader works. The test adds the
+source archive's files, unused, to the installed one, 5.9 MB in all. Median
+[min–max] ms:
+
+| | Stored bytes | Read | Linux to usable | Entry to usable |
+|---|---:|---:|---:|---:|
+| Installed archive alone | 445,154 | 19.0 | 166 | 684.9 [679.2–686.2] |
+| Both, gzip | 2,616,034 | 110.3 | 223 | 833.2 [831.5–837.0] |
+| Both, zstd | 1,807,507 | 76.8 | 217 | 793.9 [791.6–794.4] |
+
+zstd saves 39 ms here, of 809 KB. The source archive saves 366 KB, so expect
+less. `kernel.sh` turns `RD_ZSTD` off today. Carrying the files at all costs
+more, 148 ms with gzip. The installed kernel holds its own copy of such files
+inside the Image, so this is not the source system's loss against it. In the
+source archive the C library, its loader, libmount and libblkid are 2.6 of
+3.3 MB unpacked and serve only BusyBox, blkid and the file system check. Small
+static builds of those are the next thing to try.
 
 Considered and not pursued: 1.8 V (UHS) card mode. The card slot's supply is
 shared and always on, so the card cannot be power-cycled. After a switch to
