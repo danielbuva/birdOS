@@ -251,12 +251,25 @@ Five more boots each gave the same 39 ms ([table](#the-safe-mode-package)). It
 costs no memory on B: 50 s after boot with caches dropped, `MemAvailable` is
 1,888,808 kB [1,888,044–1,891,504] with it and 1,881,528 kB
 [1,881,196–1,884,032] without (n=3 each, alternating). Linux sets up the rest
-in 20 ms before init. Check first game start before using it.
+in 20 ms before init.
+
+First game start, request to running sound device, 45 s after boot on B, lid
+closed, installed system with the instrumented kernel:
+
+| Run | With | Without |
+|---|---:|---:|
+| Unbalanced, n=5 each | 7119 [7010–7146] | 6958 [6953–7036] |
+| Balanced, normal boot before each, n=4 each | 7105 [7040–7135] | 7075 [7025–7088] |
+
+In the first run the kernel with it always booted after the other one, with no
+normal boot between. The balanced run shows no clear difference, and CPU, process
+start, page touch, copy and random read workloads agree within about 1.5%. A cost
+of a few tens of ms is not ruled out.
 
 [kernel.sh](../../../tools/system/kernel.sh) now enables it. The resulting kernel
 and image pass the system guest. Module symbol checksums change, so this Image
-needs the SYSTEM built with it. It has not booted on a handheld and first game
-start is not measured.
+needs the SYSTEM built with it. The source kernel's own
+game start is not measured here.
 
 ### Smaller files for the source kernel (Experimental)
 
