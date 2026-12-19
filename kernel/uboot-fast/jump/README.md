@@ -280,7 +280,7 @@ source archive's files, unused, to the installed one, 5.9 MB in all. Median
 |---|---:|---:|---:|---:|
 | Installed archive alone | 445,154 | 19.0 | 166 | 684.9 [679.2–686.2] |
 | Both, gzip | 2,616,034 | 110.3 | 223 | 833.2 [831.5–837.0] |
-| Both, zstd | 1,807,507 | 76.8 | 217 | 793.9 [791.6–794.4] |
+| Both, zstd (void) | 1,807,507 | 76.8 | 217 | 793.9 [791.6–794.4] |
 
 Carrying the files at all costs 148 ms with gzip. The installed kernel holds
 its own copy of such files inside the Image, so this is not the source system's
@@ -293,12 +293,18 @@ layout. A second run the same day, n=5 each, same method:
 |---|---:|---:|---:|---:|
 | Both, gzip, as before | 2,616,034 | 110.5 | 222 | 833.0 [832.3–835.1] |
 | Small tools, gzip | 2,151,138 | 91.1 | 210 | 800.8 [796.7–803.5] |
-| Small tools, zstd | 1,507,212 | 64.3 | 200 | 764.7 [763.3–767.6] |
+| Small tools, zstd (void) | 1,507,212 | 64.3 | 200 | 764.7 [763.3–767.6] |
+
+The zstd rows overstate zstd. The installed archive repeats the source
+archive's files, and one zstd frame stored that second copy in 3 KB, which no
+real archive has. The source files alone are 1,705,505 bytes with gzip and
+1,503,988 with zstd, a saving of 201 KB. A fair run is pending.
 
 The new tools' files were carried, not run. They match util-linux on labelled
 FAT32 volumes in a container and pass `test-early-volume.sh`. The
 source system's guest boot passes with them at 512, 1024 and 2048 MiB, from the
-real `/init` and its FAT check through to services. Not booted on a device. A static BusyBox and checker would save only 70 KB more with gzip.
+real `/init` and its FAT check through to services. Not booted on a device. A
+static BusyBox and checker would save only 70 KB more with gzip.
 `kernel.sh` turns `RD_ZSTD` off, and the archive's name and checks assume gzip,
 so zstd still needs both changed.
 
