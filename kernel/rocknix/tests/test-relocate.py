@@ -94,16 +94,35 @@ class Relocation(unittest.TestCase):
         put(info, b"metadata")
         self.assertEqual(import_save(*args, **pins, apply=True).read_bytes(), b"battery")
         self.assertRaises(ValueError, relocate, *self.args, apply=True)
-        flash = source.with_suffix(".flash")
-        put(flash, b"cartridge")
-        self.assertRaisesRegex(ValueError, "core for this save", import_save, self.root, self.new, flash,
-                               digest(rom).hex(), digest(flash).hex(), **pins, apply=True)
+        for suffix in (".flash", ".dsv"):
+            private = source.with_suffix(suffix)
+            put(private, b"cartridge")
+            self.assertRaisesRegex(ValueError, "core for this save", import_save, self.root, self.new, private,
+                                   digest(rom).hex(), digest(private).hex(), **pins, apply=True)
         put(self.root/"Saves"/owner/self.old/"Before.srm", b"battery")
         put(self.root/"States"/owner/self.old/"Before.state1", b"manual")
         relocate(*self.args, apply=True)
         self.assertEqual((self.root/"States"/owner/self.new/"鳥 & #2's.state1").read_bytes(), b"manual")
         self.assertEqual(self.dest.read_bytes(), b"save")
         self.assertEqual(target.read_bytes(), b"battery")
+
+    def test_desmume_backup(self):
+        title = "NDS/Shelf/Move.nds"
+        rom = self.root/"ROMS"/title
+        source = self.root/"legacy/Move.dsv"
+        core = self.root/"desmume_libretro.so"
+        info = core.with_suffix(".info")
+        for path, contents in ((rom, b"game"), (source, b"backup"), (core, b"provider"), (info, b"info")):
+            put(path, contents)
+        args = self.root, title, source, digest(rom).hex(), digest(source).hex()
+        pins = dict(core_file=core, core_sha=digest(core).hex(), info_sha=digest(info).hex())
+        target = import_save(*args, **pins, apply=True)
+        owner = "desmume_p1_" + pins["core_sha"] + "_" + pins["info_sha"]
+        self.assertEqual(target, self.root/"Saves"/owner/title/source.name)
+        self.assertEqual(target.read_bytes(), b"backup")
+        put(target, b"later")
+        self.assertRaisesRegex(ValueError, "conflict", import_save, *args, **pins, apply=True)
+        self.assertEqual((source.read_bytes(), target.read_bytes()), (b"backup", b"later"))
 
     def test_import_snapshot(self):
         old = self.root/"legacy/鳥 & #2's.state.auto"

@@ -81,6 +81,14 @@ again without calling any state API. Verify the last page survives.
 A checked rename cannot repair an incomplete encoded range.
 Keep unknown sidecars out of automatic conversion.
 
+The independent armhf DeSmuME build keeps a live cartridge in memory.
+Restoring a snapshot changes the cartridge the program sees. It cannot
+publish an older `.dsv` over an existing file. A subsequent write by the
+program can. A successful automatic restore can regenerate a missing
+backup. An invalid file stays in place and publication fails visibly.
+The format and name stay unchanged. See the [DS
+checks](BOOT_TO_GAME_HANDOFF.md#ds-cartridge-saves).
+
 ## Removal, restore and migration boundaries
 
 Removing a component is not a request to delete its data. Preserve
@@ -247,7 +255,7 @@ python3 kernel/rocknix/provision/import_save.py "$DATA" GB/Test.gb \
 ```
 
 The helper takes .srm and .rtc files, the private .flash (Beetle NGP),
-.eep (PokeMini) and .eeprom (Handy) files, and states.
+.eep (PokeMini), .eeprom (Handy) and .dsv (DeSmuME) files, and states.
 For an unmanaged .srm or .rtc omit the core arguments. For a **managed**
 destination give both core arguments and `--info-sha "$INFO_SHA"` for
 the reviewed sibling .info. Supply the regular pair from verified storage.

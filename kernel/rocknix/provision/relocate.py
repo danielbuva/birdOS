@@ -39,7 +39,7 @@ def profile(root):
 
 
 # Cartridge saves with a name of their own, and the one core that uses it.
-CORE_FILES = {".flash": "beetle_ngp", ".eep": "pokemini", ".eeprom": "handy"}
+CORE_FILES = {".flash": "beetle_ngp", ".eep": "pokemini", ".eeprom": "handy", ".dsv": "desmume"}
 
 
 def save_kind(name, stem):
