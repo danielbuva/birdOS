@@ -140,12 +140,14 @@ fresh configured seed in RAM, on CPU0 only at full clock, under the
 | PSS after six idle seconds, KiB, n=1 | 39778 | 43194 |
 
 The installed arm spends 2.27 s rebuilding hwdb, which explains most of the
-difference. **Known regression:** the source system holds about 3.4 MB more.
+difference. That one sample put the early source system about 3.4 MB above
+the reference. See the [settled comparison](#what-start-up-still-waits-for)
+on a later system with four CPUs.
 WirePlumber (12.2 MB), systemd (6.9) and PipeWire (5.9) are the largest.
 In the source arm the CPU went to PID 1 (1.2–1.5 s), udevd (1.0), WirePlumber
 (0.6), bird-autostart (0.5), the udev trigger (0.4), profiles (0.2) and
-seatd (0.2). C must keep one CPU online, so this measures work, not the
-parallel critical path. There is no loader, firmware, real restart, entropy
+seatd (0.2). C had one CPU online for this test, so it measures work,
+not the parallel critical path. There is no loader, firmware, real restart, entropy
 wait, powerstate or USB link in it. Do not compare with the boot times above.
 
 ### Two-step replay and an earlier game start
@@ -286,11 +288,27 @@ waits about 0.5 s for `bird-codec.service`, which sits out the speaker's
 such sleep, but it has not run on a device. A small supervisor can only win
 the first wait and part of the second row.
 
-Hiding systemd's eight unit generators, alternating n=5 each, saved 36 ms
-before units load (383 to 347), 28 ms to the replacement launcher's first frame
-(932 to 904) and 36 ms to the application contract (1798 to 1762). No unit
-failed. They only produce a local SSH socket and a skipped remount. **Not
-applied yet.** The next step is to remove them in `tools/system/units.sh`.
+Repeated on C with private device nodes, fixed CPUs 0–3, expedited
+grace periods and the installed kernel. RAM-backed launches in alternating
+order, n=5 each. Source SYSTEM `573c7cac297c` is a later experiment.
+The reference column runs the installed userspace in the same isolation.
+Times are ms from observed PID 1, except systemd's own unit-load timestamp.
+
+| Median [range] | Reference | Source | Source without generators |
+| --- | ---: | ---: | ---: |
+| Unit load complete from systemd | 301 [300–303] | 374 [374–379] | 340 [338–341] |
+| Replacement menu frame | 3359 [3326–3401] | 933 [928–964] | 898 [892–922] |
+| Profiles | absent | 1065 [1047–1085] | 1030 [1018–1044] |
+| Application contract | 3898 [3843–3998] | 1777 [1752–1825] | 1740 [1724–1759] |
+| Process PSS at 17 s after readiness, KiB | 39108 [39048–39367] | 35144 [34852–35308] | 35013 [34969–35164] |
+
+No failed units. WirePlumber and PipeWire account for most of the memory
+difference. The observer stayed out of the guest until after sampling.
+The guest cgroup charged 0.52–0.71 ms of CPU over five seconds on the
+reference and zero on both source arms. This excludes kernel and hardware
+power. [Composition](../tools/system/README.md#startup-units) now drops
+the eight system generators. The old getty generator was already masked.
+Only a local SSH socket and a skipped remount had been generated.
 
 [BaseOS](https://github.com/pvaibhav/BaseOS) (MIT) is a useful comparison for
 the same chip. One static C program runs fixed steps and joins the parallel

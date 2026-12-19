@@ -944,6 +944,21 @@ for mode in empty module firmware other existing missing; do
             test ! -L "$BIRD_SOURCE_DIR/$mode/runtime" ;;
     esac
 done
+# The final root omits the reviewed system generators only. A new one
+# needs a decision even if it would have done nothing in a headless VM.
+(
+    sed -n '/^drop_generators() {$/,/^}$/p' "$dir/units.sh" >"$BIRD_SOURCE_DIR/generators"
+    cd "$BIRD_SOURCE_DIR"
+    . ./generators
+    mkdir known
+    touch known/systemd-{debug,fstab,getty,gpt-auto,run,ssh,system-update,tpm2}-generator
+    cp -R known changed
+    touch changed/new-generator
+    if drop_generators changed 2>/dev/null; then exit 1; fi
+    test -f changed/new-generator
+    drop_generators known
+    test ! -e known
+)
 # No touching real /storage or running the image hook from the host.
 for profile in console console-full; do
     if bash "$dir/console.sh" "$BIRD_SOURCE_DIR" "$profile"; then exit 1; else test "$?" = 2; fi

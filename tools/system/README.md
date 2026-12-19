@@ -561,8 +561,15 @@ headset has not been tried with the split.
 
 ### Startup units
 
-[units.sh](units.sh) edits the finished unit directory. It stops pulling in
-work with no consumer here: credential and password-prompt units, varlink
+[units.sh](units.sh) removes the eight reviewed system generators from the
+finished root. Early init already mounts the fixed layout, `/etc/fstab` is
+empty and the signed updater owns offline changes. The board uses no GPT
+auto-discovery, TPM, generic command-line jobs or console login. Developer
+SSH still requires the USB owner key and explicit opt-in. User unit links,
+accessory discovery and recovery from verified media are unchanged.
+An unexpected generator stops composition for review.
+
+It also stops pulling in credential and password-prompt units, varlink
 sockets, huge pages, message queues and the update marker. First-use helpers
 no longer start a process to learn they are done. One process mounts
 RetroArch's six writable views. The supervisor waits for its storage instead

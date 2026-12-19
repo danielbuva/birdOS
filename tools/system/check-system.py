@@ -359,6 +359,10 @@ for unit in sshd NetworkManager iwd systemd-logind; do
 done
 test "$(systemctl is-enabled sshd || :)" = masked
 test -x /usr/lib/openssh/sftp-server
+test ! -s /etc/fstab
+test ! -e /usr/lib/systemd/system-generators
+test ! -e /run/ssh-unix-local/socket
+test ! -e /run/systemd/generator/sshd-unix-local.socket
 # Only the verified handoff runs mount-storage's service overrides. The
 # guest has -nic none. Substitute the USB hardware, keep the actual link,
 # DHCP, keys, service scopes, addressing, SSH and SFTP.

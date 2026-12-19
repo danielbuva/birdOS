@@ -4,6 +4,17 @@
 set -eu
 units=$1
 
+# Initramfs supplies the mounts. The card has no GPT auto-discovery, TPM,
+# console login, generic update target or kernel-command-line jobs. Only
+# bird-usb-link starts developer SSH. Require review of new generators.
+drop_generators() {
+    for name in debug fstab getty gpt-auto run ssh system-update tpm2; do
+        rm "$1/systemd-$name-generator" || return 1
+    done
+    rmdir "$1"
+}
+drop_generators "$units/../system-generators"
+
 # Leave the unit files in place and stop pulling them in at boot:
 # credentials, password prompts and varlink sockets serve servers and
 # containers. There is no /usr version marker, root fstab entry, huge page or
@@ -19,7 +30,7 @@ for unit in systemd-udev-load-credentials.service systemd-update-done.service \
 done
 sed -i '/^Wants=systemd-udev-load-credentials.service$/d' "$units/systemd-udevd.service"
 
-# The fstab generator asks for this one at run time. The table is empty.
+# Keep the immutable root protected even from an explicit dependency.
 rm "$units/systemd-remount-fs.service"
 ln -s /dev/null "$units/systemd-remount-fs.service"
 

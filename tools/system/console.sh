@@ -44,9 +44,6 @@ ln -s /var/media media
 ln -sfn /storage/.cache/systemd-machine-id etc/machine-id
 # PID 1 may apply presets when machine-id is absent. Never populate or
 # disable the user's wants through the writable system.d link.
-# The reference carries no serial login generator. Keep recovery on
-# the verified media and USB paths without creating a console login.
-ln -sfn /dev/null usr/lib/systemd/system-generators/systemd-getty-generator
 echo 'ignore *' >usr/lib/systemd/system-preset/00-bird.preset
 for dir in logind resolved sleep timesyncd; do
     ln -s "/storage/.config/$dir.conf.d" "etc/systemd/$dir.conf.d"
