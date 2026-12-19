@@ -33,10 +33,26 @@ SDK or a gameplay test. The catalog writer emitted a 598,016-byte v20 pack
 (`12341d777a73866ff9a858364d990c1641649ee18f2791e64eafec3b9d060341`).
 The actual pack bytes passed signed host staging, interrupted retry, activate,
 revert, accept and exact-byte repair. Accepted removal kept the save and
-ext4 image; a separately built v22 pack restored the route without changing
+ext4 image; a separately emitted v22 pack restored the route without changing
 either. Boot and SYSTEM were stand-ins with throwaway keys and host
 directories for the signed paths. No target boot or physical durability
 is implied by this result.
+
+**Verified (virtual media, separate test):** QEMU 10.0.13 TCG with Debian
+Linux 6.12.121 staged the same ARM64 pack as opaque bytes on 128 MiB FAT32
+and 384 MiB exFAT images, with a real 256 MiB ext4 file on DATA. It repeated
+the cases independently with the x86-64 pack. For each pack: a post-runtime
+cut (plus a second cut during retry) returned to v1; a post-activation cut
+left v20 selected; and interrupted selector repair recovered v20. The
+512, 1,024 and 2,048 MiB guest cases retried and retired cleanly after
+verifying only a FAT dirty-bit change. Read-only checks and final FAT/exFAT
+checks passed. The full ext4 file, a save and an unknown user file stayed
+byte-identical. The Debian guest did not boot birdOS or mount the pack for
+gameplay. A separate ARM64-pack case filled the exFAT volume to at most
+128 KiB free: preflight left the base selected and published no complete or
+partial release tree. Deleting only the expendable filler let the same
+bundle activate, with the pack and user files verified. This is not
+SD-controller power-loss evidence or proof for fragmented modern SYSTEM.
 
 ## Proposed recovery comparison
 

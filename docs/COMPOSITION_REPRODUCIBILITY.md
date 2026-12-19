@@ -195,3 +195,27 @@ wall time and runner/Docker free space in the job summary before stopping.
 Only **compare** starts two independent builders and compares their outputs at
 the same revision. Neither mode uploads images or publishes a release.
 A diagnostic pass is not reproducibility evidence.
+
+
+## Verified — PCE Fast component and seed on a Linux cloud worker
+
+Two empty Beetle PCE Fast build directories on the same x86-64 cloud VM
+cross-built the locked source as ARM64, ran the generated BirdOS option
+table, and packed v20 and v22 through the catalog writer. With the same
+Debian GCC 14.2.0-19cross1, binutils 2.44 and locked metadata, `cmp` matched
+six files: stripped ELF, .info, both packs and their manifests. Both ARM
+ELFs loaded in Cortex-A53 QEMU user mode. No game or complete OS was started.
+See the [component experiment](DISTRIBUTION_READINESS.md#verified--current-component-and-selection-evidence).
+
+One practical drift input: the upstream Makefile can inherit the Git
+revision of an enclosing checkout when source was extracted from an archive
+with no .git. This lab matched that observed `da32cd5` version string
+explicitly on replay. Do not change the canonical recipe or publish
+different bytes under the same pack identity on the strength of this test.
+
+The current public-input STORAGE recipe also produced the locked 256 MiB
+seed twice with Debian e2fsprogs 1.47.2 under the explicit mkfs configuration:
+`6d3953bc2eecb859a550129cd797e7b8ba9144f949375742631ffe8d1a093d6e`.
+Readback and block/inode exhaustion passed. This confirms the earlier
+1.47.4 result for these inputs, not interchangeability of arbitrary ext4
+toolchains or a reason to replace existing STORAGE.
