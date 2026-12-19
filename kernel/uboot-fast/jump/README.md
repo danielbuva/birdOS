@@ -247,7 +247,7 @@ collected by `run.py` as `early`), one harness boot each at 1416 MHz:
 
 Most of this time sets up the records for 2 GiB of RAM pages. Deferring it
 moves part of the work behind other boot steps and saved about 40 ms net.
-Five more boots each gave the same 39 ms ([table](#the-next-package)). It
+Five more boots each gave the same 39 ms ([table](#the-safe-mode-package)). It
 costs no memory on B: 50 s after boot with caches dropped, `MemAvailable` is
 1,888,808 kB [1,888,044–1,891,504] with it and 1,881,528 kB
 [1,881,196–1,884,032] without (n=3 each, alternating). Linux sets up the rest
@@ -315,7 +315,7 @@ its own userspace watchdog. It needs an adopted loader.
 
 ## Safe mode
 
-Experimental, not in the loader on B's card. A start that hangs in U-Boot
+Experimental, in the loader on B's card since 2026-12-19. A start that hangs in U-Boot
 proper restarts by itself, and the next one takes the original path: no early
 caches, SPL's CPU clock, card reads without DMA, full waits, sectors reread at
 every open and the power rails set up again.
@@ -344,10 +344,11 @@ retry in one sequence still need this build on a card. It also needs the
 covered: SPL, BL31, and a hang in Linux after the word is cleared (the
 watchdog still resets it, into a fast start).
 
-## The next package
+## The safe-mode package
 
 `7b370b2a2bdb219bb90ab6a7870e94a90a6de09a2876b8361fdedc2999557a7a`, 474,169
-bytes, the same from two builds, on no card. Items: those of `64155294` without
+bytes, the same from two builds. On card B since 2026-12-19
+([cold starts](../../../docs/BOOT_CONTRACT.md#the-safe-mode-loader-on-b-experimental)). Items: those of `64155294` without
 `cfg:CONFIG_REGULATOR_AXP=n`, plus `harness-watchdog,cpu-clock,card-quick,safe`.
 Its SPL and BL31 are unchanged. Same source through the harness on B
 (2026-12-18, five rounds in changing order, one boot per row and round), with a

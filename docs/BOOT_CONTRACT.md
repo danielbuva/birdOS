@@ -165,7 +165,8 @@ loader `64155294…` was written to card B's raw loader area (bytes 49,152 to
 The 60 restarts ran back to back on 2026-12-18 (lid closed, on USB power) with
 no hang and no slow read. Three earlier restarts gave 1232.1 [1231.0–1233.1].
 
-* dani chose to keep it on B. A and C keep their loaders.
+* dani chose to keep it on B. It was replaced on 2026-12-19, see below. A and
+  C keep their loaders.
 * All 8 boots were clean. Power-off worked after the cold starts. The rails
   in Linux match the original loader's once Linux has switched off unused
   ones (about 30 s after boot). One read of them, on one boot.
@@ -177,6 +178,32 @@ no hang and no slow read. Three earlier restarts gave 1232.1 [1231.0–1233.1].
   a signed update with this loader. The original prefix, the guarded writer
   and a Mac restore script are kept beside the package in
   `kernel/work/boot-candidate-64155294`.
+
+## The safe-mode loader on B (Experimental)
+
+On 2026-12-19, with dani at the device, `7b370b2a…` replaced `64155294…` on
+card B (bytes 49,152 to 483,328 changed, SPL untouched, prefix read back as
+`895237b1…`, BIRD unchanged). It adds
+[safe mode](../kernel/uboot-fast/jump/README.md#safe-mode), the 1416 MHz CPU
+clock and shorter first card waits. Same card files, LZ4 kernel, USB power, lid
+open. Median [min–max] ms from the ARM counter's start to the usable menu:
+
+| | `64155294…` | `7b370b2a…` |
+|---|---:|---:|
+| Power-on by hand | 1355.7 [1354.2–1363.0], n=5 | 1311.6 [1310.0–1314.0], n=5 |
+| Restart | 1231.7 [1226.4–1236.2], n=60 | 1177.4 [1172.4–1182.1], n=60 |
+| Safe start, count preset to 1 | | 1587.3, n=1 |
+| Safe start, count preset to 2, watchdog off | | 1579.4, n=1 |
+
+* No hang and no slow read in the 60 restarts in a row. All stayed on the fast
+  path, judging by their times.
+* The count was cleared and the watchdog off in Linux in each boot checked.
+* A real hang with this loader on the card is untested. Simulated hangs ran
+  through the harness only.
+* The lid was closed for the 60 restarts of `64155294…` and not for these.
+* Package, writer, both earlier prefixes and the Mac restore script:
+  `kernel/work/boot-candidate-7b370b2a`.
+
 
 ## Harness measurements on B (Experimental)
 
@@ -330,7 +357,6 @@ replace that contract as well as pass Linux its final DTB in x0.
 
 | Decision | Label | Notes |
 |---|---|---|
-| Put the next package `7b370b2a…` on B | Owner review | Adds [safe mode](../kernel/uboot-fast/jump/README.md#safe-mode) and a faster CPU clock. Harness only so far. 780 ms against 850 from U-Boot entry to menu with today's files. [Result](../kernel/uboot-fast/jump/README.md#the-next-package) |
 | RAM type | Owner review | Our SPL supports LPDDR4 only. A report of an RG34XX-SP with LPDDR3 is unconfirmed. Such a unit would not start with any of our loaders. |
 | Put the packaged candidate on another unit | Owner review | It stays on B's card, per dani on 2026-12-18. [Result](#cold-start-of-the-candidate-on-b-experimental) |
 | One-use boot trial | Owner review | Separate patch, not packaged. One register word, no card write. 4 of 4 harness cases correct, but no second system was tried and power-off is unknown. [Design](../kernel/uboot-fast/jump/README.md#one-use-trial) |
