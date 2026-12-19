@@ -29,7 +29,12 @@ enum bird_pair_result bird_pair_result(const struct bird_pair *pair) { assert(pa
 void bird_pair_load(const struct bird_pair *pair) { assert(pair && !loaded); loaded = 1; }
 void bird_pair_loaded(const struct bird_pair *pair) { assert(pair && loaded == 1); loaded = 2; }
 void bird_pair_free(struct bird_pair *pair) { pairs -= pair != NULL; }
-struct bird_record *bird_record_capture(void) { assert(loaded == 1); return (struct bird_record*)&config; }
+static bool no_copy;
+struct bird_record *bird_record_capture(void)
+{
+   assert(!loaded);
+   return no_copy ? NULL : (struct bird_record*)&config;
+}
 void bird_record_restore(const struct bird_record *record) { assert(record && resets); restored++; }
 void bird_record_free(struct bird_record *record) { (void)record; }
 static int flagged;
@@ -143,5 +148,16 @@ int main(void)
       }
       bird_resume_reset();
    }
+   /* With no rollback copy the core and automatic state stay untouched. */
+   no_copy = true;
+   verdict = BIRD_PAIR_MATCH;
+   loaded = restored = kept = resets = consumed = 0;
+   request(&next);
+   bird_resume_read(&next, sample(8), NULL, NULL);
+   resume_data->pair = (struct bird_pair*)&old;
+   pairs = 1;
+   bird_resume_apply();
+   assert(bird_resume == BIRD_RESUME_FAILED && !resume_data && !pairs);
+   assert(!loaded && !restored && !kept && !resets && !consumed);
    return 0;
 }

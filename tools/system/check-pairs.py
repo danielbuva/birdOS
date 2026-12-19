@@ -99,7 +99,7 @@ class Game:
                        savestate_auto_index=index, savestate_max_keep=keep, autosave_interval=interval,
                        savestate_file_compression=self.zipped, save_file_compression=self.zipped,
                        auto_overrides_enable=False, auto_remaps_enable=False,
-                       stdin_cmd_enable=bool(commands), network_cmd_enable=False)
+                       vrr_runloop_enable=bool(interval), stdin_cmd_enable=bool(commands), network_cmd_enable=False)
         config = self.folder / "test.cfg"
         config.write_text("".join(f'{k} = "{str(v).lower() if isinstance(v, bool) else v}"\n'
                                   for k, v in options.items()))
@@ -298,6 +298,24 @@ def check(game):
         assert game.srm.read_bytes() == newer
         assert counters(battery(plain(game.auto))) == (4096, 4096)
         assert RESUMED in game.run() and game.slots() == ["Pair.state1"]
+    # A periodic writer must start with the selected slot's bytes as its
+    # comparison point. Restoring them isn't an in-game save.
+    saved = game.files()
+    assert RESUMED in game.run(interval=1, frames=88)
+    assert game.srm.read_bytes() == newer, (total, game.count())
+    assert counters(battery(plain(game.auto))) == (4096, 4096)
+
+    # Same held state, valid envelope, but the core refuses its payload.
+    # Restart from the player's newer cartridge, never the slot's battery.
+    bad = bytearray(plain(game.auto))
+    assert bad[8:12] == b"MEM "
+    bad[16] = 0xff
+    struct.pack_into("<I", bad, len(bad) - 16, zlib.crc32(bad[:-16]))
+    game.auto.write_bytes(bad)
+    assert DAMAGED in game.run() and game.count()[0] > total + 4000, (total, game.count())
+    assert (game.save / "Pair.state2").read_bytes() == bad
+    game.put(saved)
+
     game.rom.write_bytes(cartridge(game.clock))
     assert (game.save / "Pair.state1").read_bytes() == old
     # A later battery still wins over the state held back above.
@@ -351,12 +369,14 @@ def check(game):
 
     # Periodic battery writes during play, with a power cut after each one.
     game.put(first)
-    game.run(interval=1, frames=1500)
+    game.run(interval=1, frames=88)
     game.coherent()
     steps = game.steps.read_text().splitlines()
+    # One publication during play and a later one at exit.
+    assert sum(line.endswith("/Pair.srm") and " rename " in line for line in steps) == 2, steps
     for n in range(1, len(steps) + 1, 2):
         game.put(first)
-        game.run(interval=1, frames=1500, stop=n)
+        game.run(interval=1, frames=88, stop=n)
         saved = counters(plain(game.srm))[0]
         assert saved >= one[0]
         game.run()

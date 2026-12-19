@@ -105,10 +105,16 @@ void bird_resume_apply(void)
       content_load_state_cb(NULL, data, NULL, NULL);
    else if (data && why <= BIRD_PAIR_OTHER_WRITER)
    {
-      struct bird_record *before;
+      /* A chosen slot can hold older bytes than the cartridge on disk.
+       * If the core refuses it, reset with the cartridge we started from. */
+      struct bird_record *before = bird_record_capture();
+      if (!before)
+      {
+         bird_resume_discard(data);
+         goto failed;
+      }
       data->pair = NULL;
       bird_pair_load(pair);
-      before = bird_record_capture();
       bird_resume_applying = true;
       bird_resume_core(true);
       content_load_state_cb(NULL, data, NULL, NULL);
@@ -131,6 +137,7 @@ void bird_resume_apply(void)
       bird_resume_discard(data);
    if (bird_resume == BIRD_RESUME_FAILED && *resume_path)
       bird_resume_keep(why);
+failed:
    if (bird_resume == BIRD_RESUME_FAILED)
    {
       const char *msg = msg_hash_to_str(MSG_FAILED_TO_LOAD_STATE);

@@ -750,8 +750,12 @@ void bird_autosave_pause(void)
 
 void bird_autosave_resume(void)
 {
-   if (runloop_state_get_ptr()->flags & RUNLOOP_FLAG_USE_SRAM)
+#ifdef HAVE_THREADS
+   /* An entry slot may already have started the writer. */
+   if (!bird_blocked && !autosave_state.list &&
+         (runloop_state_get_ptr()->flags & RUNLOOP_FLAG_USE_SRAM))
       command_event(CMD_EVENT_AUTOSAVE_INIT, NULL);
+#endif
 }
 
 /* Final exit. The job has its own copy, so stop the periodic writer

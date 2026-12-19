@@ -115,10 +115,10 @@ index fb4b972..60e3f18 100644
  
  #ifdef HAVE_REWIND
 diff --git a/runloop.c b/runloop.c
-index 784bd96..8ed1e99 100644
+index c34ff32..1c9d763 100644
 --- a/runloop.c
 +++ b/runloop.c
-@@ -4296,8 +4296,6 @@ static void runloop_path_init_savefile(runloop_state_t *runloop_st)
+@@ -4299,8 +4299,6 @@ static void runloop_path_init_savefile(runloop_state_t *runloop_st)
              msg_hash_to_str(MSG_SRAM_WILL_NOT_BE_SAVED));
        return;
     }
@@ -127,18 +127,19 @@ index 784bd96..8ed1e99 100644
  }
  
  static bool event_init_content(
-@@ -4430,6 +4428,10 @@ static bool event_init_content(
+@@ -4433,6 +4431,11 @@ static bool event_init_content(
        }
     }
  
-+   /* Never let the battery writer see the bytes before the file loads. */
-+   if ((runloop_st->flags & RUNLOOP_FLAG_USE_SRAM) && !bird_ram_blocked())
-+      command_event(CMD_EVENT_AUTOSAVE_INIT, NULL);
++   /* A pending load can change both the address and the initial bytes
++    * of save RAM. Start its periodic writer after that decision. */
++   if (!bird_resume_waiting())
++      bird_autosave_resume();
 +
  #ifdef HAVE_BSV_MOVIE
     movie_stop(input_st);
     if (input_st->bsv_movie_state.flags & BSV_FLAG_MOVIE_START_RECORDING)
-@@ -7659,6 +7661,12 @@ int runloop_iterate(void)
+@@ -7662,6 +7665,15 @@ int runloop_iterate(void)
           break;
     }
  
@@ -146,12 +147,15 @@ index 784bd96..8ed1e99 100644
 +    * two-frame warmup. A cancelled launch never enters this step.
 +    * Outside the battery lock, since it may restart that writer. */
 +   if (bird_resume == BIRD_RESUME_READY && video_st->frame_count >= 2)
++   {
 +      bird_resume_apply();
++      bird_autosave_resume();
++   }
 +
  #ifdef HAVE_THREADS
     if (runloop_st->flags & RUNLOOP_FLAG_AUTOSAVE)
        autosave_lock();
-@@ -7673,11 +7681,6 @@ int runloop_iterate(void)
+@@ -7676,11 +7688,6 @@ int runloop_iterate(void)
              camera_st->cb.frame_raw_framebuffer,
              camera_st->cb.frame_opengl_texture);
  
@@ -164,7 +168,7 @@ index 784bd96..8ed1e99 100644
     runloop_st->core_run_time = cpu_features_get_time_usec();
  
 diff --git a/save.c b/save.c
-index dffc2c8..affc586 100644
+index dffc2c8..57b813c 100644
 --- a/save.c
 +++ b/save.c
 @@ -38,6 +38,7 @@
@@ -193,7 +197,31 @@ index dffc2c8..affc586 100644
  static void autosave_thread(void *data)
  {
     autosave_t *save = (autosave_t*)data;
-@@ -165,8 +170,8 @@ static void autosave_thread(void *data)
+@@ -104,7 +109,22 @@ static void autosave_thread(void *data)
+
+    for (;;)
+    {
+-      bool differ = false;
++      bool differ = false, last;
++
++      /* The initial copy is already current. Starting with a comparison
++       * races the first frame and can write during launch. A final flush
++       * must still run if shutdown wins the race with thread creation. */
++      slock_lock(save->cond_lock);
++      if (!save->quit)
++         scond_wait_timeout(save->cond, save->cond_lock,
++               save->interval * 1000000LL);
++      last = save->quit;
++      if (save->discard)
++      {
++         slock_unlock(save->cond_lock);
++         break;
++      }
++      slock_unlock(save->cond_lock);
+
+       slock_lock(save->lock);
+
+@@ -165,30 +185,14 @@ static void autosave_thread(void *data)
         * publication even when there is no new difference next interval. */
        if (differ || retry)
        {
@@ -204,19 +232,30 @@ index dffc2c8..affc586 100644
           if (retry)
              RARCH_ERR("[SRAM] Autosave failed. Will retry.\n");
        }
-@@ -188,6 +193,11 @@ static void autosave_thread(void *data)
- #endif
-             );
  
-+      if (save->discard)
-+      {
-+         slock_unlock(save->cond_lock);
-+         break;
-+      }
-       slock_unlock(save->cond_lock);
+-      slock_lock(save->cond_lock);
+-
+-      if (save->quit)
+-      {
+-         slock_unlock(save->cond_lock);
++      if (last)
+          break;
+-      }
+-
+-      scond_wait_timeout(save->cond,
+-            save->cond_lock,
+-#if defined(_MSC_VER) && _MSC_VER <= 1200
+-            save->interval * 1000000
+-#else
+-            save->interval * 1000000LL
+-#endif
+-            );
+-
+-      slock_unlock(save->cond_lock);
     }
  }
-@@ -215,6 +225,7 @@ static autosave_t *autosave_new(const char *path,
+
+@@ -215,6 +219,7 @@ static autosave_t *autosave_new(const char *path,
  
     handle->dirty                 = !bird_resume_waiting();
     handle->quit                  = false;
@@ -224,7 +263,7 @@ index dffc2c8..affc586 100644
     handle->compress              = compress;
     handle->bufsize               = len;
     handle->interval              = interval;
-@@ -291,10 +302,11 @@ static autosave_t *autosave_new(const char *path,
+@@ -291,10 +296,11 @@ static autosave_t *autosave_new(const char *path,
   *
   * Frees autosave object and all associated resources.
   **/
@@ -237,7 +276,16 @@ index dffc2c8..affc586 100644
     slock_unlock(handle->cond_lock);
     scond_signal(handle->cond);
     sthread_join(handle->thread);
-@@ -360,7 +372,7 @@ bool autosave_init(bool compress_files, unsigned autosave_interval)
+@@ -341,7 +347,7 @@ bool autosave_init(bool compress_files, unsigned autosave_interval)
+
+       core_get_memory(&mem_info);
+
+-      if (mem_info.size == 0)
++      if (!mem_info.size || !mem_info.data)
+          continue;
+
+       if (!(auto_st = autosave_new(path,
+@@ -360,7 +366,7 @@ bool autosave_init(bool compress_files, unsigned autosave_interval)
     return true;
  }
  
@@ -246,7 +294,7 @@ index dffc2c8..affc586 100644
  {
     unsigned i;
  
-@@ -368,7 +380,7 @@ void autosave_deinit(void)
+@@ -368,7 +374,7 @@ void autosave_deinit(void)
     {
        autosave_t *handle = autosave_state.list[i];
        if (handle)
@@ -255,7 +303,7 @@ index dffc2c8..affc586 100644
        autosave_state.list[i] = NULL;
     }
  
-@@ -378,6 +390,11 @@ void autosave_deinit(void)
+@@ -378,6 +384,11 @@ void autosave_deinit(void)
     autosave_state.num      = 0;
  }
  
@@ -267,7 +315,7 @@ index dffc2c8..affc586 100644
  /**
   * autosave_lock:
   *
-@@ -458,6 +475,9 @@ static bool content_get_memory(retro_ctx_memory_info_t *mem_info,
+@@ -458,6 +469,9 @@ static bool content_get_memory(retro_ctx_memory_info_t *mem_info,
     return true;
  }
  
@@ -277,7 +325,7 @@ index dffc2c8..affc586 100644
  /**
   * content_load_ram_file:
   * @slot             : index into task_save_files
-@@ -491,7 +511,24 @@ static bool content_load_ram_file(unsigned slot)
+@@ -491,7 +505,24 @@ static bool content_load_ram_file(unsigned slot)
  #else
     if (!filestream_read_file(ram.path, &buf, &rc))
  #endif
@@ -302,7 +350,7 @@ index dffc2c8..affc586 100644
  
     if (rc > 0)
     {
-@@ -563,94 +600,23 @@ static bool dump_to_file_desperate(const void *data,
+@@ -563,94 +594,23 @@ static bool dump_to_file_desperate(const void *data,
     return false;
  }
  
@@ -406,7 +454,7 @@ index dffc2c8..affc586 100644
  }
  
  bool event_load_save_files(bool is_sram_load_disabled)
-@@ -676,7 +642,9 @@ void path_init_savefile_rtc(const char *savefile_path)
+@@ -676,7 +636,9 @@ void path_init_savefile_rtc(const char *savefile_path)
     char savefile_name_rtc[PATH_MAX_LENGTH];
  
     attr.i = RETRO_MEMORY_SAVE_RAM;
@@ -417,7 +465,7 @@ index dffc2c8..affc586 100644
  
     /* Infer .rtc save path from save RAM path. */
     attr.i = RETRO_MEMORY_RTC;
-@@ -695,6 +663,7 @@ void path_deinit_savefile(void)
+@@ -695,6 +657,7 @@ void path_deinit_savefile(void)
  
  void path_init_savefile_new(void)
  {

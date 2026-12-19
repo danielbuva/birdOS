@@ -870,8 +870,25 @@ progress never fell below the battery on disk and a state that conflicted
 always survived byte for byte. It also covers rolled back, missing,
 damaged and unreplaceable files, refused and chosen slots and limited slot
 ranges. Undo was checked once in a frontend with a hotkey rebuilt for it.
-The 32-bit frontend compiles and was not run. These are process kills, not
-power cuts on exFAT.
+These are process kills. Power loss on exFAT remains a device test.
+
+**Periodic saves and refused restores, host, 2026-12-19.** The writer
+used to copy its baseline before the automatic state supplied the
+cartridge. A held slot could then look like a new in-game save. Start
+the writer after the decision and compare only after the first interval.
+Take the rollback copy before installing the state's battery. With an
+MBC1 counter at 8821 and a held state at 4096, 88 paced frames with no
+in-game writes left 4096 before the fix and 8821 after it. Refusing that
+same state and restarting advanced the disk counter to 8192 before and
+13546 after. The test checks both MBC1 and MBC3, raw and RZIP, and
+requires distinct periodic and exit publications when play advances.
+
+Both rebuilt ABIs passed 66 interruption points with private-file test
+cores. On armhf two DS controls each resumed three times per encoding
+with a seeded 256 KiB backup. A changed backup survived and the displaced
+state was byte-identical. This checks automatic reconciliation. An
+authored DS program also found a separate failure on explicit slot load.
+DeSmuME wrote the old backup back to disk without a game write.
 
 **Cost of the first version, isolated on C.** 784659b's layout, which always
 carried a copy, against the frontend before it. Both were the merged source
