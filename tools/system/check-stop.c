@@ -13,7 +13,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-static int seen;
+static int seen, quitting;
 
 static void step(const char *name, const char *path)
 {
@@ -64,6 +64,18 @@ FILE *fopen(const char *path, const char *mode)
    typedef FILE *(*call)(const char*, const char*);
    const char *other = getenv("CHECK_CMDLINE");
    NEXT(call, "fopen");
+   if (*mode == 'r' && getenv("CHECK_DELAY") && strstr(path, "/Pair.state.auto"))
+   {
+      fprintf(stderr, "Delaying state read\n");
+      if (getenv("CHECK_COMMANDS"))
+      {
+         /* Keep the worker late even with a translated armhf startup. */
+         for (int i = 0; i < 2000 && !__atomic_load_n(&quitting, __ATOMIC_ACQUIRE); i++)
+            usleep(2000);
+      }
+      else
+         usleep(120000);
+   }
    return real(other && !strcmp(path, "/proc/cmdline") ? other : path, mode);
 }
 FILE *fopen64(const char *path, const char *mode) { return fopen(path, mode); }
@@ -89,6 +101,8 @@ ssize_t read(int fd, void *data, size_t size)
       return 0;
    memcpy(data, next, length);
    ((char*)data)[length] = '\n';
+   if (length == 4 && !memcmp(next, "QUIT", length))
+      __atomic_store_n(&quitting, 1, __ATOMIC_RELEASE);
    next += length + (next[length] == ';');
    return length + 1;
 }

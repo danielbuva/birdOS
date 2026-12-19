@@ -809,8 +809,8 @@ The frontend deferred a file read until two video frames to give the
 core time to initialize. It could then overwrite the file on exit
 before the worker even opened it. Both runner handoffs reproduced this
 on C/C. The source frontend overlaps the read with initialization.
-Only a live core iteration after warmup applies the buffer under the
-SRAM lock. The exit path preserves the old state and thumbnail while
+Only a live core iteration after two video frames applies the buffer
+before starting the periodic writer. The exit path preserves the old state and thumbnail while
 waiting. A failed load keeps automatic replacement disabled. Explicit
 successful loads can recover. Preserve ordinary saves when no load
 was requested. See the [evidence rules](../tools/a53/README.md#boot-to-direct-kms-and-back).
@@ -829,7 +829,18 @@ and the candidate 864.3 [830.0–883.3]. Paired difference +1.8
 [−53.2, +59.2] ms. Exit 501.5 → 496.4 ms. Scope PSS 46725 → 46701
 KiB. Neither stripped ELF grew. Keep the data protection. No demonstrated
 overall speedup. Investigate the repeated KMS-to-audio difference
-(paired +6.8 and +7.2 ms) and exercise late reads on other cores.
+(paired +6.8 and +7.2 ms).
+
+**Late reads in the source build.** Overlap used to allow arbitrary
+play before the read finished. With a 72 ms injected delay, a test core
+that saves on close lost its next save. A core that writes during play
+could instead cause a false conflict. After warmup the main thread now
+waits for the worker's finished queue, with a 16 ms timeout to service
+input. Synchronous tasks advance through the ordinary main loop.
+No extra wait when the result is ready. On both ABIs, in the container,
+the two test cores reached frame 62 with save 2 and then 92 with save 3.
+Quitting during the read preserved all files. Repeat on C with a large
+compressed state, checking exit, the first resumed frame and sound.
 
 ### Save publication
 

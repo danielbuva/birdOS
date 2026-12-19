@@ -66,6 +66,28 @@ class CardGame(Game):
                 (self.folder / name).write_bytes(data)
 
 
+def late_read(game):
+    game.put({})
+    game.run()
+    first = game.files()
+    for threaded in (True, False):
+        game.put(first)
+        log = game.run(delay=True, threaded=threaded)
+        assert "Delaying state read" in log and RESUMED in log, log[-2000:]
+        # Two warmup calls, then exactly thirty calls in the resumed game.
+        for frames, saved in ((62, 2), (92, 3)):
+            if saved == 3:
+                assert RESUMED in game.run(threaded=threaded), game.log[-2000:]
+            progress = struct.unpack_from("<II", pairs.plain(game.auto), 16)
+            assert progress == (frames, saved) and game.saved() == saved, (
+                threaded, progress, game.saved(), game.log[-2000:])
+            assert not game.slots()
+    game.put(first)
+    log = game.run(delay=True, threaded=True, commands="4 QUIT")
+    assert "Delaying state read" in log and RESUMED not in log, log[-2000:]
+    assert first == game.files(), game.log[-2000:]
+
+
 def check(game):
     assert RESUMED not in game.run() and game.saved() == 1
     first = game.files()
@@ -87,7 +109,8 @@ def check(game):
             before = game.saved()
             log = game.run()
             assert game.saved() == before + 1, (steps[n - 1], before, game.saved(), log[-2000:])
-            assert RESUMED in game.run() and game.saved() == before + 2
+            assert RESUMED in game.run() and game.saved() == before + 2, (
+                steps[n - 1], before, game.saved(), game.log[-2000:])
             if game.slots():
                 assert first["Pair.state.auto"] in game.files().values()
     own, = [k for k in first if ".state" not in k and k.endswith(game.own.name)]
@@ -132,6 +155,8 @@ if __name__ == "__main__":
                     assert RESUMED in game.run()
                 else:
                     steps = check(game)
+                    if core in (early, late):
+                        late_read(game)
                 print("PASS", Path(name).suffix, "own folder" if owned else "shared folder",
                       steps, "stops", flush=True)
     with tempfile.TemporaryDirectory(prefix="bird-files.") as tmp:

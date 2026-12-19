@@ -86,10 +86,10 @@ class Game:
         self.steps = folder / "steps"
 
     def run(self, stop=None, commands="", interval=0, index=True, keep=0, frames=32,
-            auto=True, extra=(), release="", limit=None):
+            auto=True, extra=(), release="", limit=None, delay=False, threaded=None):
         options = dict(video_driver="null", audio_driver="null", input_driver="null",
                        input_joypad_driver="null", video_threaded=False, video_vsync=False,
-                       config_save_on_exit=False, menu_driver="rgui", history_list_enable=False,
+                       config_save_on_exit=False, confirm_quit=False, menu_driver="rgui", history_list_enable=False,
                        menu_show_start_screen=False, content_runtime_log=False,
                        content_runtime_log_aggregate=False, libretro_info_path=self.core.parent,
                        system_directory=self.folder, savestate_directory=self.save,
@@ -101,6 +101,8 @@ class Game:
                        savestate_file_compression=self.zipped, save_file_compression=self.zipped,
                        auto_overrides_enable=False, auto_remaps_enable=False,
                        vrr_runloop_enable=bool(interval), stdin_cmd_enable=bool(commands), network_cmd_enable=False)
+        if threaded is not None:
+            options["threaded_data_runloop_enable"] = threaded
         config = self.folder / "test.cfg"
         config.write_text("".join(f'{k} = "{str(v).lower() if isinstance(v, bool) else v}"\n'
                                   for k, v in options.items()))
@@ -110,6 +112,8 @@ class Game:
                    CHECK_LOG=str(self.steps))
         if stop:
             env["CHECK_STOP"] = str(stop)
+        if delay:
+            env["CHECK_DELAY"] = "1"
         if commands:
             env["CHECK_COMMANDS"] = commands
         line = self.folder / "cmdline"
