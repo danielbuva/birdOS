@@ -6,9 +6,11 @@ import json
 from pathlib import Path
 import re
 import runpy
+import select
 import socket
 import subprocess
 import tempfile
+import time
 
 REPO = Path(__file__).resolve().parents[2]
 record = runpy.run_path(str(REPO / "kernel/rocknix/trim/test-lean-initramfs.py"))["record"]
@@ -236,12 +238,18 @@ Description=Verify birdOS service handoff
 Requires=rocknix-automount.service
 After=rocknix-autostart.service rocknix-automount.service wireplumber.service pipewire-pulse.service seatd.service bird-mounts.service
 [Service]
-Type=oneshot
+# rocknix.target restarts a boot that takes 45 s. Do not make it wait.
+Type=exec
 ExecStart=/flash/bird/check
 StandardOutput=journal+console
 StandardError=journal+console
 """
 CHECK = r"""#!/bin/bash
+# Keep the output in a RAM file, marked the way
+# run_guest() looks for it. A failure restarts, which run_guest() reports.
+exec > >(while IFS= read -r line; do printf 'MESSAGE=%s\n' "$line"; done >/run/check.log) 2>&1
+PS4='+ $SECONDS s, line $LINENO: '
+trap 'echo "CHECK FAILED with status $? at $SECONDS s, line $LINENO: $BASH_COMMAND"; sleep 1; /usr/bin/busybox reboot -f' EXIT
 set -ex
 cat /var/log/boot.log || :
 if [ -f /run/bird/boot-watchdog-disarmed ]; then
@@ -553,12 +561,25 @@ PORT_LIBS
     grep -qx 'OS_NAME="ROCKNIX"' /etc/os-release
 fi
 if [ -e /flash/bird/providers ] && [ ! -e /flash/bird/native ]; then
-    unzip -q /usr/config/PortMaster/release/PortMaster.zip 'PortMaster/exlibs/*' 'PortMaster/pylibs/*'
+    unzip -q /usr/config/PortMaster/release/PortMaster.zip 'PortMaster/exlibs/*' 'PortMaster/pylibs/*' PortMaster/control.txt
+    ! cmp -s PortMaster/control.txt /usr/config/PortMaster/control.txt || exit 1
+    # As prepare-ports.sh leaves it.
+    mkdir -p /storage/.config/PortMaster
+    cp -f /usr/config/PortMaster/control.txt /usr/config/PortMaster/mapper.txt /storage/.config/PortMaster/
+    ln -sf /usr/config/SDL-GameControllerDB/gamecontrollerdb.txt /storage/.config/PortMaster/
     cd PortMaster
     PYSDL2_DLL_PATH=/usr/lib PYTHONPATH=pylibs:exlibs python3 -B -c \
         'import ctypes, sqlite3, ssl, requests, png, sdl2.ext, sdl2.sdlimage, sdl2.sdlmixer, sdl2.sdlttf, harbourmaster
 from harbourmaster.config import HM_DEFAULT_PORTS_DIR
-assert HM_DEFAULT_PORTS_DIR.samefile("/storage/roms/ports")'
+assert HM_DEFAULT_PORTS_DIR.samefile("/storage/roms/ports")
+# The last step of PortMaster updating itself puts our control.txt back.
+from harbourmaster.platform import PlatformROCKNIX
+from pathlib import Path
+from types import SimpleNamespace
+platform = PlatformROCKNIX.__new__(PlatformROCKNIX)
+platform.hm = SimpleNamespace(tools_dir=Path("/roms/ports"))
+platform.portmaster_install([])'
+    cmp control.txt /usr/config/PortMaster/control.txt
 fi
 echo BIRD-SYSTEM-PASS
 exec /usr/bin/busybox poweroff -f
@@ -758,28 +779,39 @@ def journal(memory):
 
 def run_guest(cmd, bound, folder):
     """The production kernel has no serial console, so a failure is silent.
-    On a timeout, read the journal out of the guest's memory."""
+    Only a power off passes. On a restart or a timeout, read the journal
+    out of the guest's memory."""
     path = folder / "qmp"
-    guest = subprocess.Popen(cmd + ["-qmp", f"unix:{path},server=on,wait=off"], stdin=subprocess.DEVNULL)
+    guest = subprocess.Popen(cmd + ["-action", "reboot=shutdown,shutdown=pause",
+                                    "-qmp", f"unix:{path},server=on,wait=off"], stdin=subprocess.DEVNULL)
     try:
-        if guest.wait(bound):
-            raise SystemExit(f"guest failed with status {guest.returncode}")
-    except subprocess.TimeoutExpired:
         with socket.socket(socket.AF_UNIX) as link:
-            link.connect(str(path))
+            while link.connect_ex(str(path)):
+                if guest.poll() is not None:
+                    raise SystemExit(f"guest failed with status {guest.returncode}")
+                time.sleep(.1)
             stream = link.makefile("rw")
-            stream.readline()
-            size = int(cmd[cmd.index("-m") + 1]) << 20
-            for name, values in (("qmp_capabilities", {}), ("pmemsave", {
-                    "val": 0x40000000, "size": size, "filename": str(folder / "memory")})):
+
+            def ask(name, **values):
                 stream.write(json.dumps({"execute": name, "arguments": values}) + "\n")
                 stream.flush()
                 while "return" not in (reply := json.loads(stream.readline())):
                     if "error" in reply:
-                        raise SystemExit(f"guest timed out, and no memory: {reply}")
-        lines = journal((folder / "memory").read_bytes())
-        print(*lines[-400:], sep="\n")
-        raise SystemExit(f"guest timed out after {bound} s")
+                        raise SystemExit(f"{name}: {reply}")
+
+            stream.readline()
+            ask("qmp_capabilities")
+            ended = f"guest timed out after {bound} s"
+            if select.select([link], [], [], bound)[0]:
+                event = json.loads(stream.readline())
+                reason = event.get("data", {}).get("reason")
+                if reason == "guest-shutdown":
+                    return
+                ended = f"guest stopped: {reason or event}"
+            ask("pmemsave", val=0x40000000, size=int(cmd[cmd.index("-m") + 1]) << 20,
+                filename=str(folder / "memory"))
+        print(*journal((folder / "memory").read_bytes()), sep="\n")
+        raise SystemExit(ended)
     finally:
         guest.kill()
         guest.wait()

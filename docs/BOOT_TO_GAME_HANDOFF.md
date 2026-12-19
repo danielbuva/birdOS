@@ -320,6 +320,26 @@ The kiosk is ready about 165 ms in. Without a compositor sound came at about
 387 ms (n=3), but the kiosk draws the volume display, so it stays. No larger
 game was timed, and nobody has watched or listened to one.
 
+### Ports
+
+Same trial method. The port is a stand-in: a script with the usual PortMaster
+steps (`control.txt`, `get_controls`, `gptokeyb`) around a small program that
+plays sound. A real port adds its own loading time to both columns.
+
+| ms | Script, ROCKNIX `control.txt`, n=7 | Native owner, birdOS `control.txt`, n=8 |
+| --- | ---: | ---: |
+| Request to sound | 1717 [1708-1737] | 495 [489-502] |
+| Exit request to owner done | 1409 [1317-1412] | 224 [193-225] |
+
+`control.txt` and `get_controls` alone fell from 452-459 to 59-61 ms, with the
+same exported device facts. The first port after a boot still takes the script
+path: 2846 ms before, about 2380 ms with the new `control.txt`.
+
+PortMaster's own installer ran in a container on the pinned release: after it
+updated itself and after it installed a new port, `control.txt` and the
+release marker were unchanged. An update to a later PortMaster release is
+covered only by the version check above. No real port has been played.
+
 ### First sound
 
 `sun4i_codec_spk_event` in Linux calls `msleep(700)` whenever the speaker

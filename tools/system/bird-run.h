@@ -1,13 +1,13 @@
-/* One RetroArch or PSP game on the panel, from the launch request to the menu.
+/* One RetroArch game, PSP game or port, from the launch request to the menu.
  *
  * run-content.sh starts every kind of content. These games need little of
- * it: no network, port or extraction, and settings that are already in place
- * on almost every launch. This owner does that one job in one process. It
+ * it: no network or extraction, and settings that are already in place on
+ * almost every launch. This owner does that one job in one process. It
  * declines whatever it does not recognize before it changes anything the
  * script reads, and the script then handles the launch.
  *
- * RetroArch drives the panel itself. PPSSPP gets the kiosk compositor, as a
- * child that the kernel kills if this process dies.
+ * RetroArch drives the panel itself. PPSSPP and ports get the kiosk
+ * compositor, as a child that the kernel kills if this process dies.
  *
  * The script needs a second service to clean up after its own crash. Here
  * the supervisor does that. The game cannot exec until its scope is on
@@ -37,6 +37,10 @@
 #define KIOSK_LOCK BIRD_RUN "/kiosk.lock"
 #define SYSTEM_CFG "/storage/.config/system/configs/system.cfg"
 #define PSP_CONFIG "/storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini"
+#define PORTS ROMS "ports/"
+#define PORT_PROVIDER PORTS "PortMaster/.bird-release-complete"
+#define PORTS_READY BIRD_RUN "/ports-ready"
+#define PORT_CACHE BIRD_RUN "/portmaster-pycache"
 #define GOVERNOR "/sys/devices/system/cpu/cpufreq/policy0/scaling_governor"
 /* Mesa parses 64 KB of per-application workarounds several times while a
  * context starts. None of them names these programs. */
@@ -77,7 +81,7 @@ struct game {
     char boot[37], token[40], unit[64], lease[96], log[128];
     int kind, signals, kiosk_fd;
     pid_t kiosk;
-    bool psp;
+    enum { RETROARCH, PSP, PORT } app;
 };
 
 static void stage(const char *name)
@@ -154,7 +158,7 @@ static bool requested(struct game *g, const char *request)
             return false;
         *p++ = 0;
     }
-    if (*p || strlen(line[0]) != 1 || !strchr("1245", *line[0]) ||
+    if (*p || strlen(line[0]) != 1 || !strchr("12345", *line[0]) ||
         strlen(line[2]) >= sizeof(g->name) || strlen(line[3]) >= sizeof(g->path))
         return false;
     g->kind = *line[0] - '0';
@@ -175,13 +179,21 @@ static bool requested(struct game *g, const char *request)
             break;
     }
     size_t n = strcspn(title, "/"), length = strlen(title);
-    if (!title[n] || (length > 3 && !strcmp(title + length - 3, ".sh")))
+    bool script = length > 3 && !strcmp(title + length - 3, ".sh");
+    if (!title[n] || script != (g->kind == 3))
         return false;
     for (size_t i = 0; i < sizeof(tuples) / sizeof(*tuples); i++)
         if (strlen(tuples[i].folder) == n && !strncmp(tuples[i].folder, title, n))
             g->tuple = &tuples[i];
-    g->psp = g->tuple && !strcmp(g->tuple->program, "ppsspp");
-    return g->tuple;
+    if (!g->tuple)
+        return false;
+    g->app = !strcmp(g->tuple->program, "ppsspp") ? PSP : !strcmp(g->tuple->program, "bash") ? PORT : RETROARCH;
+    if ((g->app == PORT) != script)
+        return false;
+    /* Ports expect PortMaster's own spelling of the folder. The script
+     * translates one old launcher. */
+    return !script || (!strchr(title + n + 1, '/') && strcmp(title + n + 1, "StardewValley.sh") &&
+                       memcpy(g->path, PORTS, sizeof(PORTS) - 1));
 }
 
 /* The wrapper remembers a guide beside the game, and forgets an old one. */
@@ -197,20 +209,26 @@ static bool guide(const struct game *g)
 }
 
 /* Only a managed save profile with a reviewed core identity comes here.
- * PPSSPP has one provider and keeps its own save layout. */
+ * PPSSPP and ports have one provider each and keep their own save layout. */
 static bool provider(struct game *g)
 {
     char path[256], text[256];
     const char *core = g->tuple->core, *title = g->path + sizeof(ROMS) - 1;
     const char *const states[] = { "/var/run/0-runtime-dir/sway-ipc.0.sock",
         KIOSK_READY, BIRD_RUN "/sway-owner",
-        g->psp ? DATA "/Bird/dev/compositor-sway" : "/storage/roms/bezels",
-        g->psp ? DATA "/Bird/dev/compositor-sway" : DATA "/Bird/dev/retroarch-sway" };
+        g->app ? DATA "/Bird/dev/compositor-sway" : "/storage/roms/bezels",
+        g->app ? DATA "/Bird/dev/compositor-sway" : DATA "/Bird/dev/retroarch-sway" };
     for (size_t i = 0; i < sizeof(states) / sizeof(*states); i++)
         if (present(states[i]))
             return false;
-    if (g->psp)
-        return present("/storage/roms/savestates/psp/ppsspp-sa") && filled(KIOSK) && !guide(g);
+    if (g->app && (!filled(KIOSK) || guide(g)))
+        return false;
+    if (g->app == PSP)
+        return present("/storage/roms/savestates/psp/ppsspp-sa");
+    /* The script verifies and prepares PortMaster once in each boot. */
+    if (g->app == PORT)
+        return filled(g->path) && present(PORT_CACHE) && load(PORTS_READY, path, sizeof(path)) > 0 &&
+               load(PORT_PROVIDER, text, sizeof(text)) > 0 && !strcmp(path, text);
     /* fMSX copies its BIOS set first. */
     if (!strcmp(core, "fmsx") ||
         (!strcmp(core, "gambatte") && !filled("/storage/.config/retroarch/config/Gambatte/Gambatte.opt")))
@@ -256,7 +274,7 @@ static bool contract(const char *name, const char *revision)
 static bool contracts(const struct game *g)
 {
     /* Only RetroArch can start before the platform work has finished. */
-    return (!g->psp && contract(BIRD_RUN "/profile-contract-ready", "bird-profiles-v1")) ||
+    return (!g->app && contract(BIRD_RUN "/profile-contract-ready", "bird-profiles-v1")) ||
            contract(BIRD_RUN "/application-contract-ready", "bird-application-v1");
 }
 
@@ -330,30 +348,25 @@ static bool settings_ready(void)
     return seen == 31;
 }
 
-/* The script rewrites these lines at each launch from settings that are
- * normally absent. Skip it only while both sides already agree. */
-static bool psp_ready(void)
+/* The wrapper applies these settings around a game. They are normally absent. */
+static bool default_settings(const char *platform)
 {
     static char text[1 << 18];
     static const char *const names[] = {
         "gpuperf", "display_mode", "forcepack", "threads", "cpugovernor", "cores",
         "rocknix.mangohud.enabled", "auto_frame_skip", "show_fps", "internal_resolution",
-        "graphics_backend", "skip_buffer_effects", "vsync", "clock_speed",
+        "graphics_backend", "skip_buffer_effects", "vsync", "clock_speed", "controller_layout",
     };
     static const char *const enabled[] = {
         "global.retroachievements=1", "cloud.backup=1", "controllers.bluetooth.enabled=1",
     };
-    static const char *const forced[] = {
-        "AutoFrameSkip = False", "GraphicsBackend = 0 (OPENGL)", "InternalResolution = 1",
-        "iShowStatusFlags = 0", "SkipBufferEffects = False", "VSyncInterval = False",
-        "CPUSpeed = 0", "AchievementsEnable = False",
-    };
+    const char *const scopes[] = { platform, "global", "system" };
+    size_t n = strlen(platform);
     if (load(SYSTEM_CFG, text, sizeof(text)) < 0)
         return false;
     for (char *line = strtok(text, "\n"); line; line = strtok(NULL, "\n")) {
-        static const char *const scopes[] = { "psp.", "global.", "system." };
         char *value = strchr(line, '=');
-        if (!strncmp(line, "psp[", 4))
+        if (!strncmp(line, platform, n) && line[n] == '[')
             return false;
         for (size_t i = 0; i < sizeof(enabled) / sizeof(*enabled); i++)
             if (!strcmp(line, enabled[i]))
@@ -361,15 +374,30 @@ static bool psp_ready(void)
         if (!value || !value[1])
             continue;
         *value = 0;
-        for (size_t i = 0; i < sizeof(scopes) / sizeof(*scopes); i++)
-            if (!strncmp(line, scopes[i], strlen(scopes[i]))) {
-                line += strlen(scopes[i]);
+        for (size_t i = 0; i < sizeof(scopes) / sizeof(*scopes); i++) {
+            size_t length = strlen(scopes[i]);
+            if (!strncmp(line, scopes[i], length) && line[length] == '.') {
+                line += length + 1;
                 break;
             }
+        }
         for (size_t i = 0; i < sizeof(names) / sizeof(*names); i++)
             if (!strcmp(line, names[i]))
                 return false;
     }
+    return true;
+}
+
+/* The script rewrites these lines at each launch from the same settings. Skip
+ * it only while both sides already agree. */
+static bool psp_ready(void)
+{
+    static char text[1 << 18];
+    static const char *const forced[] = {
+        "AutoFrameSkip = False", "GraphicsBackend = 0 (OPENGL)", "InternalResolution = 1",
+        "iShowStatusFlags = 0", "SkipBufferEffects = False", "VSyncInterval = False",
+        "CPUSpeed = 0", "AchievementsEnable = False",
+    };
     if (load(PSP_CONFIG, text, sizeof(text)) < 0)
         return false;
     for (char *line = strtok(text, "\r\n"); line; line = strtok(NULL, "\r\n"))
@@ -574,30 +602,7 @@ static void forget(const char *unit)
     session_unlock(lock);
 }
 
-/* The kernel knows when the last process has left, including one that
- * outlived RetroArch. The open file stays bound to this exact group. */
-static int wait_empty(const struct game *g, int events)
-{
-    char text[128];
-    for (;;) {
-        ssize_t n = pread(events, text, sizeof(text) - 1, 0);
-        if (n < 0 && errno == ENODEV)
-            return 0;
-        if (n > 0) {
-            text[n] = 0;
-            if (strstr(text, "populated 0"))
-                return 0;
-        }
-        struct pollfd p[] = { { .fd = events, .events = POLLPRI }, { .fd = g->signals, .events = POLLIN } };
-        if (n <= 0)
-            p[0].fd = -1;
-        poll(p, 2, 250);
-        if (p[1].revents)
-            return interrupted(g, 0);
-    }
-}
-
-static int group_events(const char *unit)
+static int group_file(const char *unit, const char *file)
 {
     struct stat st;
     char link[32], path[128];
@@ -611,10 +616,68 @@ static int group_events(const char *unit)
         return -1;
     path[n] = 0;
     char *name = strrchr(path, '/');
-    if (!name || name + sizeof("/cgroup.events") > path + sizeof(path))
+    if (!name || name + 1 + strlen(file) >= path + sizeof(path))
         return -1;
-    strcpy(name, "/cgroup.events");
+    strcpy(name + 1, file);
     return open(path, O_RDONLY | O_CLOEXEC);
+}
+
+/* gptokeyb turns the pad into keys for a port. It closes its device at once,
+ * sleeps for a second and exits. PortMaster itself kills it, so once only
+ * gptokeyb is left, do the same. */
+static void drop_mapper(int procs)
+{
+    char text[256], path[64], name[32];
+    int fds[4], count = 0;
+    ssize_t n = pread(procs, text, sizeof(text) - 1, 0);
+    if (n <= 0 || n == sizeof(text) - 1)
+        return;
+    text[n] = 0;
+    bool only = true;
+    for (char *p = strtok(text, "\n"); p && only; p = strtok(NULL, "\n")) {
+        only = count < 4 && (fds[count] = pidfd_open(atoi(p), 0)) >= 0;
+        if (!only)
+            break;
+        count++;
+        snprintf(path, sizeof(path), "/proc/%s/comm", p);
+        only = load(path, name, sizeof(name)) > 0 && (!strcmp(name, "gptokeyb\n") || !strcmp(name, "gptokeyb2\n"));
+    }
+    while (count--) {
+        if (only)
+            pidfd_send_signal(fds[count], SIGKILL, NULL, 0);
+        close(fds[count]);
+    }
+}
+
+/* The kernel knows when the last process has left, including one that
+ * outlived RetroArch. The open file stays bound to this exact group. */
+static int wait_empty(const struct game *g, int events)
+{
+    char text[128];
+    int procs = g->app == PORT ? group_file(g->unit, "cgroup.procs") : -1, result = 0;
+    for (;;) {
+        ssize_t n = pread(events, text, sizeof(text) - 1, 0);
+        if (n < 0 && errno == ENODEV)
+            break;
+        if (n > 0) {
+            text[n] = 0;
+            if (strstr(text, "populated 0"))
+                break;
+        }
+        if (procs >= 0)
+            drop_mapper(procs);
+        struct pollfd p[] = { { .fd = events, .events = POLLPRI }, { .fd = g->signals, .events = POLLIN } };
+        if (n <= 0)
+            p[0].fd = -1;
+        poll(p, 2, procs >= 0 ? 20 : 250);
+        if (p[1].revents) {
+            result = interrupted(g, 0);
+            break;
+        }
+    }
+    if (procs >= 0)
+        close(procs);
+    return result;
 }
 
 static void child(struct game *g, int gate)
@@ -637,8 +700,15 @@ static void child(struct game *g, int gate)
     snprintf(extra[5], sizeof(*extra), "BIRD_PROVIDER_STATES=%s", g->states);
     snprintf(extra[6], sizeof(*extra), "LIBRETRO_DIRECTORY=/usr/lib/libretro");
     memcpy(env, profile, sizeof(profile));
-    env[fixed] = NO_WORKAROUNDS;
-    for (int i = 0; i < (g->psp ? 1 : 7); i++)
+    env[fixed] = extra[0];
+    if (g->app == PORT) {
+        /* Ports bring engines that the workaround file may name. */
+        env[fixed + 1] = "PYTHONPYCACHEPREFIX=" PORT_CACHE;
+        env[fixed + 2] = "PYTHONDONTWRITEBYTECODE=1";
+    } else {
+        env[fixed + 1] = NO_WORKAROUNDS;
+    }
+    for (int i = 1; !g->app && i < 7; i++)
         env[fixed + 1 + i] = extra[i];
     snprintf(program, sizeof(program), "/usr/bin/%s", g->tuple->program);
     char *const args[] = { program, "--bird-session", (char *)g->tuple->platform,
@@ -646,13 +716,13 @@ static void child(struct game *g, int gate)
     sigset_t none;
     sigemptyset(&none);
     sigprocmask(SIG_SETMASK, &none, NULL);
-    if (g->psp) {
+    if (g->app) {
         int log = open(EXEC_LOG, O_WRONLY | O_APPEND | O_CLOEXEC);
         if (log < 0 || dup2(log, 1) < 0 || dup2(log, 2) < 0)
             _exit(125);
     }
-    execve(program, g->psp ? (char *const[]){ program, "--pause-menu-exit", g->path, NULL } : args,
-           (char **)env);
+    execve(program, g->app == PSP ? (char *const[]){ program, "--pause-menu-exit", g->path, NULL } :
+                    g->app == PORT ? (char *const[]){ program, g->path, NULL } : args, (char **)env);
     perror(program);
     _exit(127);
 }
@@ -696,7 +766,7 @@ static int play(struct game *g, struct scope *s)
     s->any = s->notified = false;
     bool ready = pid > 0 && (pid_fd = pidfd_open(pid, 0)) >= 0 &&
                  enclose(s, pid_fd, hex, &group) == ACTIVE &&
-                 (events = group_events(g->unit)) >= 0;
+                 (events = group_file(g->unit, "cgroup.events")) >= 0;
     if (ready) {
         snprintf(text, sizeof(text), "version=2\nboundary=systemd-scope\nstate=active\n"
                  "session_token=%s\nboot_id=%s\nunit=%s\ninvocation_id=%s\ncontrol_group=%s\n",
@@ -706,7 +776,7 @@ static int play(struct game *g, struct scope *s)
     session_unlock(lock);
     /* The manager would otherwise queue its signals here all game long. */
     s->bus = sd_bus_flush_close_unref(s->bus);
-    if (ready && g->psp && (ready = kiosk_wait(g)))
+    if (ready && g->app && (ready = kiosk_wait(g)))
         stage("kiosk-ready");
     if (ready) {
         memcpy(text, hex, 32);
@@ -766,11 +836,13 @@ static int session(struct game *g, struct scope *s, const char *request)
     if ((result = wait_contract(g, s)))
         return result;
     stage("contract-ready");
-    if (!(g->psp ? psp_ready() : settings_ready()) || !known_profile())
+    if (g->app && !default_settings(g->tuple->platform))
+        return DECLINED;
+    if ((g->app == PSP && !psp_ready()) || (!g->app && !settings_ready()) || !known_profile())
         return DECLINED;
     unlink(request);
-    puts(g->psp ? "display_path=kiosk" : "display_path=kms");
-    if (g->psp) {
+    puts(g->app ? "display_path=kiosk" : "display_path=kms");
+    if (g->app) {
         int fd = open(GOVERNOR, O_WRONLY | O_CLOEXEC);
         if (fd < 0 || write(fd, "performance\n", 12) != 12)
             puts("Bird CPU governor unavailable");
@@ -781,7 +853,7 @@ static int session(struct game *g, struct scope *s, const char *request)
     } else {
         stage("kms-direct");
     }
-    if (!store(OSD, g->psp ? "kiosk\n" : "retroarch\n"))
+    if (!store(OSD, g->app ? "kiosk\n" : "retroarch\n"))
         puts("Bird OSD commands unavailable");
     stage("services-start");
     if (!audio_ready(s))
@@ -791,7 +863,7 @@ static int session(struct game *g, struct scope *s, const char *request)
     if (fd >= 0)
         close(fd);
     stage("provider-start");
-    result = g->psp || (folders(g->saves) && folders(g->states)) ? play(g, s) : 1;
+    result = g->app || (folders(g->saves) && folders(g->states)) ? play(g, s) : 1;
     stage("provider-returned");
     append_log();
     /* The game is over. Its own status must not start it again. */

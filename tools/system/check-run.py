@@ -2,6 +2,7 @@
 
 Use only in a disposable root: it binds a script over /usr/bin/retroarch."""
 import os
+import faulthandler
 import re
 import shutil
 import signal
@@ -372,6 +373,93 @@ def check_psp(client, helper):
     print("PASS PSP declined settings, files and displays", flush=True)
 
 
+PORT = Path("/storage/roms/ports/Port (A) & B.sh")
+MAPPER = Path("/storage/roms/ports/PortMaster/gptokeyb")
+PORT_SCRIPT = """#!/bin/bash
+echo "$0" >/run/bird/check-run/args
+tr '\\0' '\\n' </proc/$$/environ >/run/bird/check-run/env
+/storage/roms/ports/PortMaster/gptokeyb &
+echo $! >/run/bird/check-run/mapper
+until [ -e /run/bird/check-run/mapping ]; do sleep .01; done
+. /run/bird/check-run/mode
+"""
+
+
+def check_port(client, helper):
+    def start(mode, path=PORT):
+        for p in WORK.iterdir():
+            p.unlink()
+        (WORK / "mode").write_text(mode)
+        REQUEST.write_text(f"3\nx\nTest\n{str(path).replace('/ports/', '/Ports/')}\n")
+        return subprocess.Popen([client, "run", REQUEST], env={"PATH": "/usr/bin"})
+
+    def ended():
+        assert not alive(int((WORK / "mapper").read_text()))
+        clean()
+
+    # The key mapper wants five seconds. A port's own exit must not wait.
+    for code in (0, 3):
+        assert start(f"sleep .3; exit {code}").wait(4) == code, LATEST.read_text()
+        ended()
+    assert (WORK / "args").read_text() == f"{PORT}\n"
+    env = (WORK / "env").read_text()
+    assert "PYTHONPYCACHEPREFIX=/run/bird/portmaster-pycache\n" in env and "DRIRC_CONFIGDIR" not in env
+    # Anything else that is still running keeps the session, and the mapper.
+    begin = time.monotonic()
+    assert start("(sleep 2; echo saved >/run/bird/check-run/saved) & exit 0").wait(10) == 0
+    assert time.monotonic() - begin > 2 and (WORK / "saved").exists()
+    ended()
+    job = start("trap 'sleep .5; echo saved >/run/bird/check-run/saved; exit 0' TERM; "
+                "touch /run/bird/check-run/ready; while :; do sleep .05; done")
+    until((WORK / "ready").exists, "port did not start")
+    assert OSD.read_text() == "kiosk\n"
+    assert subprocess.run(["/bin/sh", helper], timeout=12).returncode == 0
+    assert job.wait(4) == 0 and (WORK / "saved").exists()
+    ended()
+    print("PASS port session, exit control and key mapper", flush=True)
+
+    def declined(path=PORT):
+        assert start("exit 0", path).wait(10) == 75 and REQUEST.exists()
+        assert not (WORK / "args").exists() and not leases() and not OSD.exists()
+
+    ready, settings = RUN / "ports-ready", SYSTEM_CFG.read_text()
+    marker = ready.read_text()
+    try:
+        ready.write_text("old\n")
+        declined()
+        ready.unlink()
+        declined()
+        ready.write_text(marker)
+        SYSTEM_CFG.write_text(settings + "ports.cpugovernor=ondemand\n")
+        declined()
+    finally:
+        ready.write_text(marker)
+        SYSTEM_CFG.write_text(settings)
+    for name in ("StardewValley.sh", "missing.sh", "folder/x.sh"):
+        path = PORT.parent / name
+        if name != "missing.sh":
+            path.parent.mkdir(exist_ok=True)
+            path.write_text("exit 0\n")
+        declined(path)
+    print("PASS port declined providers, settings and files", flush=True)
+
+
+def prepare_port():
+    """What the script's first port launch leaves behind in each boot."""
+    folder = Path("/storage/roms/ports")
+    folder.parent.joinpath("Ports").mkdir(parents=True, exist_ok=True)
+    if not folder.exists():  # the card ignores case
+        folder.symlink_to("Ports")
+    MAPPER.parent.mkdir(exist_ok=True)
+    MAPPER.write_text("#!/bin/bash\ntrap 'sleep 5; exit 0' TERM\ntouch /run/bird/check-run/mapping\n"
+                      "while :; do sleep .05; done\n")
+    MAPPER.chmod(0o755)
+    PORT.write_text(PORT_SCRIPT)
+    for path in (MAPPER.parent / ".bird-release-complete", RUN / "ports-ready"):
+        path.write_text("bird-portmaster-v3:test\n")
+    (RUN / "portmaster-pycache").mkdir(exist_ok=True)
+
+
 def prepare_psp():
     """What the script's first PSP launch leaves behind."""
     shutil.copytree("/usr/share/ppsspp-defaults/PSP", "/storage/.config/ppsspp/PSP", dirs_exist_ok=True)
@@ -384,11 +472,13 @@ def prepare_psp():
 
 
 if __name__ == "__main__":
+    faulthandler.dump_traceback_later(100, exit=True)
     if len(sys.argv) != 3 or not __debug__ or os.geteuid() or RECORD.exists() or leases():
         raise SystemExit("use a disposable root with no active content and checks enabled")
     WORK.mkdir()
     prepare()
     prepare_psp()
+    prepare_port()
     for name, text, target in (("frontend", FRONTEND.replace("@FIRST@", "--bird-session"), "/usr/bin/retroarch"),
                                ("ppsspp", FRONTEND.replace("@FIRST@", "--pause-menu-exit"), "/usr/bin/ppsspp"),
                                ("kiosk", KIOSK, "/flash/bird/bird-kiosk")):
@@ -402,6 +492,14 @@ if __name__ == "__main__":
     try:
         check(*sys.argv[1:])
         check_psp(*sys.argv[1:])
+        check_port(*sys.argv[1:])
     finally:
         for target in ("/usr/bin/retroarch", "/usr/bin/ppsspp", "/flash/bird/bird-kiosk"):
             subprocess.run(["umount", target], check=True)
+        # Later checks unpack the real PortMaster here.
+        shutil.rmtree(MAPPER.parent)
+        PORT.unlink()
+        for path in (RUN / "ports-ready", PORT.parent / "StardewValley.sh"):
+            path.unlink(missing_ok=True)
+        if PORT.parent.is_symlink():
+            PORT.parent.unlink()

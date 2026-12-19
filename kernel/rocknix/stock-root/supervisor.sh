@@ -424,7 +424,7 @@ wait_content_cleanup() {
 run_content() {
 	local result
 	transition_boost
-	# The source system starts RetroArch and PSP games in one process. It
+	# The source system starts games and ports in one process. It
 	# declines anything else before changing it.
 	result=$CONTENT_DECLINED
 	if [ "$1" = "$REQUEST" ] && [ -x "$CONTENT_CLIENT" ]; then

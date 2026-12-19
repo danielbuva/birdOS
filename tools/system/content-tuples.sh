@@ -1,5 +1,5 @@
 #!/bin/bash
-# Print the RetroArch and PSP folders of run-content.sh as a C table. The script
+# Print the native owner's folders of run-content.sh as a C table. The script
 # stays the only place that decides which core and frontend a folder uses.
 # Usage: content-tuples.sh RUN_CONTENT
 set -euo pipefail
@@ -11,6 +11,7 @@ while IFS= read -r folder; do
     case $emulator:$core in
         retroarch:*) retroarch_binary "$core" ;;
         ppsspp:ppsspp-sa) RAD_BINARY=ppsspp ;;
+        portmaster:portmaster) RAD_BINARY=bash ;;
         *) continue ;;
     esac
     [[ $folder$platform$core$RAD_BINARY =~ ^[A-Za-z0-9_-]+$ ]]

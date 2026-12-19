@@ -1036,6 +1036,34 @@ awk '
 ' "$dir/providers.sources"
 archive=$(awk '$1=="archive"{print $3}' kernel/rocknix/stock-root/portmaster-provider.manifest.tsv)
 grep -q "^$archive PortMaster.zip " "$dir/providers.sources"
+# Ports get the device and the connected pads without asking another program.
+fixture=$BIRD_SOURCE_DIR/control
+mkdir "$fixture"
+pad=1900f6a24b480000df14000000010000
+other=030000005e0400008e02000010010000
+printf '%s\n' '# comment' "$pad,H700 Gamepad,a:b1,b:b0," "$other,Pad,a:b0," "$other,Second,a:b9," >"$fixture/db"
+printf 'MemTotal:  997356 kB\nMemFree: 1 kB\n' >"$fixture/meminfo"
+printf '#!/bin/sh\necho %s\necho %s\n' "$pad" "$other" >"$fixture/list-guid"
+chmod +x "$fixture/list-guid"
+bash -n "$dir/portmaster-control.txt"
+sed -e '/^\. \/etc\/profile$/d' -e "s|^controlfolder=.*|controlfolder=$fixture|" -e "s|/proc/meminfo|$fixture/meminfo|" \
+    -e "s|^SDLDBUSERFILE=.*|SDLDBUSERFILE=$fixture/db|" -e "s|/dev/input/js|$fixture/js|" \
+    -e "s|/usr/bin/list-guid|$fixture/list-guid|" -e "s|/tmp/gamecontrollerdb.txt|$fixture/out|" \
+    "$dir/portmaster-control.txt" >"$fixture/control.txt"
+for version in 0.1.15 0.2.0; do
+    printf '%s\n' '[ -z "$DEVICE_INFO_VERSION" ] || return' "DEVICE_INFO_VERSION=\"$version\"" \
+        'DEVICE_NAME=probed' >"$fixture/device_info.txt"
+    for pads in 1 2; do
+        rm -f "$fixture/js1"
+        [ "$pads" = 1 ] || touch "$fixture/js1"
+        env -u DEVICE_INFO_VERSION bash -c ". '$fixture/control.txt'; get_controls
+            echo \"\$DEVICE_NAME \$DEVICE_RAM \$ANALOG_STICKS\"; printf %s \"\$sdl_controllerconfig\"" >"$fixture/seen"
+        { if [ "$version" = 0.1.15 ]; then echo 'RG34XX-SP 1 2'; else echo 'probed  2'; fi
+          sed -n "2,$((pads + 1))p" "$fixture/db"; } | cmp - "$fixture/seen"
+        sed -n "2,$((pads + 1))p" "$fixture/db" | cmp - "$fixture/out"
+    done
+done
+
 # Only prepare-ports owns installation. Even a broken local directory must
 # survive cancellation, missing preparation, and mismatched checkpoints.
 fixture=$BIRD_SOURCE_DIR/port

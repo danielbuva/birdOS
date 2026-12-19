@@ -1,0 +1,71 @@
+#!/bin/bash
+# Every port sources this file. It replaces ROCKNIX's control.txt, which
+# starts about 100 programs to find out which device this is and to convert a
+# controller list from EmulationStation. birdOS has one device and no
+# EmulationStation, so that conversion found nothing, and ports fell back to
+# a guess with A and B, and X and Y, the wrong way round.
+
+. /etc/profile
+
+directory="roms"
+controlfolder="/$directory/ports/PortMaster"
+ESUDO=""
+ESUDOKILL="-1"
+ESUDOKILL2="-1"
+SDLDBUSERFILE="/storage/.config/SDL-GameControllerDB/gamecontrollerdb.txt"
+clibs="/usr/lib/compat/"
+raloc="/usr/bin"
+raconf="--config /storage/.config/retroarch/retroarch.cfg"
+# What ROCKNIX reports for any device it does not list.
+param_device="rg552"
+LOWRES="N"
+
+# The answers of device_info.txt 0.1.15. It returns at once when they are set.
+# Any other version works them out itself.
+bird_device_info() {
+    local line kb
+    while IFS= read -r line; do
+        [[ $line != DEVICE_INFO_VERSION=* ]] || break
+    done <"$controlfolder/device_info.txt"
+    [[ $line == 'DEVICE_INFO_VERSION="0.1.15"' ]] || return
+    while read -r line kb _; do
+        [[ $line != MemTotal: ]] || break
+    done </proc/meminfo
+    export DEVICE_INFO_VERSION=0.1.15 PM_VERSION= CFW_NAME=ROCKNIX CFW_VERSION="$OS_VERSION" \
+        CFW_GLIBC=241 DEVICE_NAME=RG34XX-SP DEVICE_CPU=h700 DEVICE_ARCH=aarch64 \
+        DEVICE_RAM=$(((kb + 524288) / 1048576)) DEVICE_HAS_ARMHF=N DEVICE_HAS_AARCH64=Y \
+        DEVICE_HAS_X86=N DEVICE_HAS_X86_64=N DISPLAY_WIDTH=720 DISPLAY_HEIGHT=480 \
+        DISPLAY_ORIENTATION=0 ASPECT_X=3 ASPECT_Y=2
+    [[ ! -f /lib/ld-linux-armhf.so.3 ]] || DEVICE_HAS_ARMHF=Y
+}
+[[ -n ${DEVICE_INFO_VERSION-} || ! -f $controlfolder/device_info.txt ]] || bird_device_info
+[[ -f "$controlfolder/device_info.txt" ]] && source $controlfolder/device_info.txt
+[[ -f "$controlfolder/funcs.txt" ]] && source $controlfolder/funcs.txt
+export ANALOG_STICKS=2
+
+# Give the port the mappings of the pads that are connected. The whole
+# database does not fit in a variable.
+get_controls() {
+    local guid line wanted=" 1900f6a24b480000df14000000010000 "
+    # The built-in pad is js0. Ask SDL only when there is another one.
+    if compgen -G '/dev/input/js[1-9]*' >/dev/null; then
+        while read -r guid; do
+            wanted+="$guid "
+        done < <(/usr/bin/list-guid)
+    fi
+    sdl_controllerconfig=
+    while IFS= read -r line; do
+        guid=${line%%,*}
+        [[ ${#guid} -eq 32 && $wanted == *" $guid "* ]] || continue
+        # ROCKNIX's own entries come first.
+        wanted=${wanted/ $guid / }
+        sdl_controllerconfig+=$line$'\n'
+        [[ -n ${wanted// } ]] || break
+    done <"$SDLDBUSERFILE"
+    export SDL_GAMECONTROLLERCONFIG_FILE="/tmp/gamecontrollerdb.txt"
+    printf '%s' "$sdl_controllerconfig" >"$SDL_GAMECONTROLLERCONFIG_FILE"
+    export LD_LIBRARY_PATH=${clibs}
+}
+
+GPTOKEYB2="$ESUDO env LD_PRELOAD=$controlfolder/libinterpose.${DEVICE_ARCH}.so $controlfolder/gptokeyb2 $ESUDOKILL"
+GPTOKEYB="$ESUDO $controlfolder/gptokeyb $ESUDOKILL"

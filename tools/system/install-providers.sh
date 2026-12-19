@@ -69,7 +69,8 @@ fi
 # bootstrap and exact manifest are shared with the configurator.
 pm=$dest/config/PortMaster
 mkdir -p "$pm/release" gui
-cp apps/portmaster/sources/{control,mapper}.txt "$pm/"
+cp apps/portmaster/sources/mapper.txt "$pm/"
+install -m644 /recipe/portmaster-control.txt "$pm/control.txt"
 tar -xf "$inputs/PortMaster-GUI.tgz" -C gui --strip-components=1
 /usr/bin/python3 -B - "$pm/release/PortMaster.zip" <<'PY'
 from pathlib import Path
@@ -93,6 +94,8 @@ with zipfile.ZipFile(out) as z:
             raise ValueError(f"PortMaster source mismatch in {name}")
 PY
 unzip -q "$pm/release/PortMaster.zip" -d verify
+# Our control.txt knows this version's answers.
+grep -qx 'DEVICE_INFO_VERSION="0.1.15"' verify/PortMaster/device_info.txt
 sh /bird/verify-portmaster-provider.sh /bird/portmaster-provider.manifest.tsv "$PWD/verify/PortMaster"
 rm -rf verify
 

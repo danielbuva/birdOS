@@ -591,7 +591,7 @@ run both arms. Remove `/tmp/bird-pid1` when done.
 ## One game, one process
 
 `run-content.sh` starts every kind of content, and every game pays for all of
-it. [bird-run.h](bird-run.h) is the owner for RetroArch and PSP games, inside
+it. [bird-run.h](bird-run.h) is the owner for RetroArch, PSP games and ports, inside
 `bird-scope`. The supervisor calls `bird-scope run REQUEST` first. It exits
 with 75 before touching the request when it does not recognize something, and
 the script then runs as before: other content, a live compositor, the fMSX
@@ -607,6 +607,23 @@ on each launch. The owner only compares them, and declines when one differs
 or when `system.cfg` sets any PSP, performance, achievement, cloud backup or
 Bluetooth option. The script handles that launch, so the first PSP game on a
 new card always goes through it.
+
+A port is any `.sh` in `Ports`, with no list of known ports. The owner adds
+nothing to a port and changes none of its files. It declines until
+`prepare-ports.sh` has checked PortMaster in this boot, so the first port
+after a boot goes through the script. Stardew Valley keeps its own script
+path. `gptokeyb` turns the pad into keys and sleeps 1 s when asked to stop, so
+the owner kills it once nothing else is left in the scope.
+
+Every port sources PortMaster's `control.txt`.
+[portmaster-control.txt](portmaster-control.txt) replaces ROCKNIX's copy. It
+states the fixed device facts instead of detecting them, but only for the
+`device_info.txt` version it was written against (0.1.15). Any other version
+detects as before. It also looks up the built-in pad in the controller
+database. ROCKNIX reads an EmulationStation file that birdOS does not have, so
+ports got SDL's guess, with A/B and X/Y swapped. A PortMaster update ends by
+copying this file back from `/storage/.config/PortMaster`, and
+`prepare-ports.sh` restores it once per boot.
 
 The folder table is generated from `rocknix_tuple` and `retroarch_binary` at
 build time. The profile environment is a fixed table, because sourcing
@@ -624,11 +641,13 @@ it when it stops. The kernel's `cgroup.events` reports the last process
 leaving, so nothing stays connected to the bus during play.
 
 [check-run.py](check-run.py) runs whole sessions in the disposable guest with
-a stand-in frontend, PPSSPP and kiosk: status, arguments, environment against
+a stand-in frontend, PPSSPP, port and kiosk: status, arguments, environment against
 `/etc/profile`, log stages, exit control, signals, a surviving descendant, a
 kiosk that fails, every decline, and recovery after killing the owner
 throughout a launch. The production kernel has no serial console, so when a
-guest check times out, `check-system.py` prints the journal from its memory.
+guest restarts or times out, `check-system.py` prints the journal from its
+memory. Only a power off passes. The check does not hold up `rocknix.target`,
+which restarts a boot after 45 s.
 
 ## Foreground owner
 
