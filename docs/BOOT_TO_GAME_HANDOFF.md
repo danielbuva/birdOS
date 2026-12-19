@@ -288,8 +288,21 @@ native owner, one warm game, n=9 each, rotating:
 | Stop signal to frontend exit | 120 [110-122] | 107 [104-117] | 108 [105-109] |
 
 About 200 ms remain before the first loop: 80 in video setup, 47 connecting to
-PipeWire, and 31 loading two fonts. The animated backgrounds and the device
-menu have not been opened on a device with this patch.
+PipeWire, and 31 loading two fonts. On C all six backgrounds still draw, and
+the device setting still cycles and lists its devices.
+
+The composed SYSTEM with every step so far, against the script, the earlier
+RetroArch and normal grace periods. Same conditions, one run, alternating,
+n=9 each. This game resumes a saved state, which the table above left out:
+
+| ms | Before | Now |
+| --- | ---: | ---: |
+| Request to sound | 811 [789-825] | 294 [288-421] |
+| Stop signal to frontend exit | 194 [173-198] | 162 [131-163] |
+| Frontend exit to owner done | 165 [165-165] | 1 [1-3] |
+
+A game queued at boot runs its PCM at 2024 [2001-2046] ms from PID 1 and shows
+its second frame at 2071 [2039-2090] ms, n=5.
 
 ### First sound
 
