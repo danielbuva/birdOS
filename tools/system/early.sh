@@ -37,13 +37,19 @@ ln -s /proc/self/mounts etc/mtab
 touch device.init etc/fstab
 printf 'hosts:\t\tdns\n' >etc/nsswitch.conf
 target=/work/root/target/usr
-for file in ld-linux-aarch64.so.1 libc.so.6 libblkid.so.1 libmount.so.1; do
+for file in ld-linux-aarch64.so.1 libc.so.6; do
     install -m755 "$target/lib/$file" usr/lib/
 done
-for name in fsck fsck.fat blkid; do install -m755 "$target/sbin/$name" usr/sbin/; done
+install -m755 "$target/sbin/fsck.fat" usr/sbin/
+# The card has one fixed layout. These two stand in for util-linux's general
+# fsck, blkid, libmount and libblkid, a third of the archive.
+install -m755 /recipe/early-fsck.sh usr/sbin/fsck
+"${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
+    -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start \
+    /recipe/early-blkid.c -o usr/sbin/blkid
 ln -s fsck.fat usr/sbin/fsck.vfat
-"${CROSS_COMPILE}strip" usr/lib/* usr/sbin/{fsck,fsck.fat,blkid}
-for f in usr/bin/busybox usr/sbin/{fsck,fsck.fat,blkid} usr/lib/*; do
+"${CROSS_COMPILE}strip" usr/lib/* usr/sbin/{fsck.fat,blkid}
+for f in usr/bin/busybox usr/sbin/{fsck.fat,blkid} usr/lib/*; do
     while read -r lib; do
         test -x "usr/lib/$lib" || { echo "$f needs $lib" >&2; exit 1; }
     done < <(readelf -d "$f" | sed -n 's/.*Shared library: \[\(.*\)\].*/\1/p')
