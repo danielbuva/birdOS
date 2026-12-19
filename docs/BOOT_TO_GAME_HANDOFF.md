@@ -265,6 +265,32 @@ alone. Battery use and frame pacing during play are not measured. The trials
 set the value just before PID 1, so the part of `/init` before that is not in
 these numbers.
 
+### Frontend work nobody uses
+
+A 0.5 ms sampler on C put RetroArch's own start at about 300 ms before its
+first loop. Three parts of it served nothing in a direct game:
+
+- The glcore driver compiled six animated menu backgrounds. RGUI never draws
+  them. Each is now compiled when a menu first draws it.
+- The audio and microphone drivers listed every device. Only the settings menu
+  reads the lists, so it now builds them.
+- Mesa parsed its 64 KB file of per-application workarounds several times. No
+  entry names RetroArch. The native owner sets `DRIRC_CONFIGDIR=/dev/null` for
+  the frontend it starts. Other applications keep the file.
+
+The first two are [bird-start.patch](../tools/system/bird-start.patch).
+Isolated trial on C, installed kernel, four CPUs, expedited grace periods,
+native owner, one warm game, n=9 each, rotating:
+
+| ms | Before | Patch | Patch, no Mesa file |
+| --- | ---: | ---: | ---: |
+| Request to sound | 313 [307-317] | 270 [265-278] | 249 [242-254] |
+| Stop signal to frontend exit | 120 [110-122] | 107 [104-117] | 108 [105-109] |
+
+About 200 ms remain before the first loop: 80 in video setup, 47 connecting to
+PipeWire, and 31 loading two fonts. The animated backgrounds and the device
+menu have not been opened on a device with this patch.
+
 ### First sound
 
 `sun4i_codec_spk_event` in Linux calls `msleep(700)` whenever the speaker

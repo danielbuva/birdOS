@@ -55,7 +55,16 @@ def scopes():
 
 def clean():
     assert not RECORD.exists() and not leases() and not OSD.exists()
-    until(lambda: not scopes(), "scope left behind")
+    try:
+        until(lambda: not scopes(), "scope left behind")
+    except AssertionError:
+        for unit in scopes().split()[:1]:
+            group = Path("/sys/fs/cgroup/system.slice", unit)
+            print(scopes(), subprocess.run(["systemctl", "show", unit], capture_output=True, text=True).stdout,
+                  subprocess.run(["systemctl", "list-jobs"], capture_output=True, text=True).stdout,
+                  group.exists() and [(x, (group / x).read_text()) for x in ("cgroup.events", "cgroup.procs")],
+                  flush=True)
+        raise
 
 
 def prepare():
@@ -113,6 +122,7 @@ def check(client, helper):
     assert "gambatte_p1_" + env.pop("BIRD_PROVIDER_ID") == owner[1]
     assert (env.pop("BIRD_PROVIDER_CORE"), env.pop("BIRD_PROVIDER_DIR"), env.pop("LIBRETRO_DIRECTORY")) \
         == ("gambatte", "/usr/lib/libretro", "/usr/lib/libretro")
+    assert env.pop("DRIRC_CONFIGDIR") == "/dev/null"
     for name in ("PWD", "SHLVL", "_", "OLDPWD"):
         env.pop(name, None)
     # Only names and paths that the script path would have given the game.

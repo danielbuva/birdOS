@@ -1,0 +1,288 @@
+--- a/gfx/drivers/gl3.c
++++ b/gfx/drivers/gl3.c
+@@ -665,6 +665,80 @@
+ #endif
+ }
+ 
++#ifdef HAVE_SHADERPIPELINE
++/* Only menus with an animated background draw these. Build each one when
++ * it is first drawn, not at every game start. */
++static const struct gl3_buffer_locations *gl3_use_menu_pipeline(
++      gl3_t *gl, unsigned id)
++{
++   static const uint32_t alpha_blend_vert[] =
++#include "vulkan_shaders/alpha_blend.vert.inc"
++      ;
++   static const uint32_t ribbon_vert[] =
++#include "vulkan_shaders/pipeline_ribbon.vert.inc"
++      ;
++   static const uint32_t ribbon_frag[] =
++#include "vulkan_shaders/pipeline_ribbon.frag.inc"
++      ;
++   static const uint32_t ribbon_simple_vert[] =
++#include "vulkan_shaders/pipeline_ribbon_simple.vert.inc"
++      ;
++   static const uint32_t ribbon_simple_frag[] =
++#include "vulkan_shaders/pipeline_ribbon_simple.frag.inc"
++      ;
++   static const uint32_t snow_simple_frag[] =
++#include "vulkan_shaders/pipeline_snow_simple.frag.inc"
++      ;
++   static const uint32_t snow_frag[] =
++#include "vulkan_shaders/pipeline_snow.frag.inc"
++      ;
++   static const uint32_t bokeh_frag[] =
++#include "vulkan_shaders/pipeline_bokeh.frag.inc"
++      ;
++   static const uint32_t snowflake_frag[] =
++#include "vulkan_shaders/pipeline_snowflake.frag.inc"
++      ;
++#define MENU_PIPELINE(name, vert, frag) \
++   program = &gl->pipelines.name; loc = &gl->pipelines.name##_loc; \
++   vs = vert; vs_size = sizeof(vert); fs = frag; fs_size = sizeof(frag)
++   GLuint *program;
++   struct gl3_buffer_locations *loc;
++   const uint32_t *vs, *fs;
++   size_t vs_size, fs_size;
++
++   switch (id)
++   {
++      case VIDEO_SHADER_MENU:
++         MENU_PIPELINE(ribbon, ribbon_vert, ribbon_frag);
++         break;
++      case VIDEO_SHADER_MENU_2:
++         MENU_PIPELINE(ribbon_simple, ribbon_simple_vert, ribbon_simple_frag);
++         break;
++      case VIDEO_SHADER_MENU_3:
++         MENU_PIPELINE(snow_simple, alpha_blend_vert, snow_simple_frag);
++         break;
++      case VIDEO_SHADER_MENU_4:
++         MENU_PIPELINE(snow, alpha_blend_vert, snow_frag);
++         break;
++      case VIDEO_SHADER_MENU_5:
++         MENU_PIPELINE(bokeh, alpha_blend_vert, bokeh_frag);
++         break;
++      case VIDEO_SHADER_MENU_6:
++         MENU_PIPELINE(snowflake, alpha_blend_vert, snowflake_frag);
++         break;
++      default:
++         return NULL;
++   }
++#undef MENU_PIPELINE
++   if (!*program)
++      *program = gl3_cross_compile_program(vs, vs_size, fs, fs_size, loc, true);
++   if (!*program)
++      return NULL;
++   glUseProgram(*program);
++   return loc;
++}
++#endif /* HAVE_SHADERPIPELINE */
++
+ static void gfx_display_gl3_draw(gfx_display_ctx_draw_t *draw,
+       void *data, unsigned video_width, unsigned video_height)
+ {
+@@ -716,44 +790,11 @@
+             break;
+       }
+ 
+-      switch (draw->pipeline_id)
+-      {
+ #ifdef HAVE_SHADERPIPELINE
+-         case VIDEO_SHADER_MENU:
+-            glUseProgram(gl->pipelines.ribbon);
+-            loc = &gl->pipelines.ribbon_loc;
+-            break;
+-
+-         case VIDEO_SHADER_MENU_2:
+-            glUseProgram(gl->pipelines.ribbon_simple);
+-            loc = &gl->pipelines.ribbon_simple_loc;
+-            break;
+-
+-         case VIDEO_SHADER_MENU_3:
+-            glUseProgram(gl->pipelines.snow_simple);
+-            loc = &gl->pipelines.snow_simple_loc;
+-            break;
+-
+-         case VIDEO_SHADER_MENU_4:
+-            glUseProgram(gl->pipelines.snow);
+-            loc = &gl->pipelines.snow_loc;
+-            break;
+-
+-         case VIDEO_SHADER_MENU_5:
+-            glUseProgram(gl->pipelines.bokeh);
+-            loc = &gl->pipelines.bokeh_loc;
+-            break;
+-
+-         case VIDEO_SHADER_MENU_6:
+-            glUseProgram(gl->pipelines.snowflake);
+-            loc = &gl->pipelines.snowflake_loc;
+-            break;
+-#endif /* HAVE_SHADERPIPELINE */
+-
+-         default:
+-            glUseProgram(gl->pipelines.alpha_blend);
+-            break;
+-      }
++      loc = gl3_use_menu_pipeline(gl, draw->pipeline_id);
++#endif
++      if (!loc)
++         glUseProgram(gl->pipelines.alpha_blend);
+ 
+       if (loc)
+       {
+@@ -2032,40 +2073,6 @@
+ #include "vulkan_shaders/font.frag.inc"
+       ;
+ 
+-#ifdef HAVE_SHADERPIPELINE
+-   static const uint32_t pipeline_ribbon_vert[] =
+-#include "vulkan_shaders/pipeline_ribbon.vert.inc"
+-      ;
+-
+-   static const uint32_t pipeline_ribbon_frag[] =
+-#include "vulkan_shaders/pipeline_ribbon.frag.inc"
+-      ;
+-
+-   static const uint32_t pipeline_ribbon_simple_vert[] =
+-#include "vulkan_shaders/pipeline_ribbon_simple.vert.inc"
+-      ;
+-
+-   static const uint32_t pipeline_ribbon_simple_frag[] =
+-#include "vulkan_shaders/pipeline_ribbon_simple.frag.inc"
+-      ;
+-
+-   static const uint32_t pipeline_snow_simple_frag[] =
+-#include "vulkan_shaders/pipeline_snow_simple.frag.inc"
+-      ;
+-
+-   static const uint32_t pipeline_snow_frag[] =
+-#include "vulkan_shaders/pipeline_snow.frag.inc"
+-      ;
+-
+-   static const uint32_t pipeline_bokeh_frag[] =
+-#include "vulkan_shaders/pipeline_bokeh.frag.inc"
+-      ;
+-
+-   static const uint32_t pipeline_snowflake_frag[] =
+-#include "vulkan_shaders/pipeline_snowflake.frag.inc"
+-      ;
+-#endif /* HAVE_SHADERPIPELINE */
+-
+    if (!gl->pipelines.alpha_blend)
+       gl->pipelines.alpha_blend = gl3_cross_compile_program(alpha_blend_vert, sizeof(alpha_blend_vert),
+                                                              alpha_blend_frag, sizeof(alpha_blend_frag),
+@@ -2080,50 +2087,6 @@
+    if (!gl->pipelines.font)
+       return false;
+ 
+-#ifdef HAVE_SHADERPIPELINE
+-   if (!gl->pipelines.ribbon_simple)
+-      gl->pipelines.ribbon_simple = gl3_cross_compile_program(pipeline_ribbon_simple_vert, sizeof(pipeline_ribbon_simple_vert),
+-                                                               pipeline_ribbon_simple_frag, sizeof(pipeline_ribbon_simple_frag),
+-                                                               &gl->pipelines.ribbon_simple_loc, true);
+-   if (!gl->pipelines.ribbon_simple)
+-      return false;
+-
+-   if (!gl->pipelines.ribbon)
+-      gl->pipelines.ribbon = gl3_cross_compile_program(pipeline_ribbon_vert, sizeof(pipeline_ribbon_vert),
+-                                                        pipeline_ribbon_frag, sizeof(pipeline_ribbon_frag),
+-                                                        &gl->pipelines.ribbon_loc, true);
+-   if (!gl->pipelines.ribbon)
+-      return false;
+-
+-   if (!gl->pipelines.bokeh)
+-      gl->pipelines.bokeh = gl3_cross_compile_program(alpha_blend_vert, sizeof(alpha_blend_vert),
+-                                                       pipeline_bokeh_frag, sizeof(pipeline_bokeh_frag),
+-                                                       &gl->pipelines.bokeh_loc, true);
+-   if (!gl->pipelines.bokeh)
+-      return false;
+-
+-   if (!gl->pipelines.snowflake)
+-      gl->pipelines.snowflake = gl3_cross_compile_program(alpha_blend_vert, sizeof(alpha_blend_vert),
+-                                                           pipeline_snowflake_frag, sizeof(pipeline_snowflake_frag),
+-                                                           &gl->pipelines.snowflake_loc, true);
+-   if (!gl->pipelines.snowflake)
+-      return false;
+-
+-   if (!gl->pipelines.snow_simple)
+-      gl->pipelines.snow_simple = gl3_cross_compile_program(alpha_blend_vert, sizeof(alpha_blend_vert),
+-                                                             pipeline_snow_simple_frag, sizeof(pipeline_snow_simple_frag),
+-                                                             &gl->pipelines.snow_simple_loc, true);
+-   if (!gl->pipelines.snow_simple)
+-      return false;
+-
+-   if (!gl->pipelines.snow)
+-      gl->pipelines.snow = gl3_cross_compile_program(alpha_blend_vert, sizeof(alpha_blend_vert),
+-                                                      pipeline_snow_frag, sizeof(pipeline_snow_frag),
+-                                                      &gl->pipelines.snow_loc, true);
+-   if (!gl->pipelines.snow)
+-      return false;
+-#endif /* HAVE_SHADERPIPELINE */
+-
+    return true;
+ }
+ #endif /* HAVE_SLANG */
+--- a/retroarch.c
++++ b/retroarch.c
+@@ -1642,21 +1642,11 @@
+       audio_driver_init_internal(
+             settings,
+             audio_st->callback.callback != NULL);
+-      if (     audio_st->current_audio
+-            && audio_st->current_audio->device_list_new
+-            && audio_st->context_audio_data)
+-         audio_st->devices_list = (struct string_list*)
+-            audio_st->current_audio->device_list_new(
+-                  audio_st->context_audio_data);
+    }
+ 
+ #ifdef HAVE_MICROPHONE
+    if (flags & DRIVER_MICROPHONE_MASK)
+-   {
+       microphone_driver_init_internal(settings);
+-      if (mic_st->driver && mic_st->driver->device_list_new && mic_st->driver_context)
+-         mic_st->devices_list = mic_st->driver->device_list_new(mic_st->driver_context);
+-   }
+ #endif
+ 
+    if (flags & DRIVER_CAMERA_MASK)
+--- a/audio/audio_driver.c
++++ b/audio/audio_driver.c
+@@ -317,7 +317,8 @@
+    if (
+             !audio
+          || !audio->device_list_free
+-         || !audio_st->context_audio_data)
++         || !audio_st->context_audio_data
++         || !audio_st->devices_list)
+       return false;
+    audio->device_list_free(
+          audio_st->context_audio_data,
+@@ -1314,6 +1315,14 @@
+    struct string_list**ptr     = (struct string_list**)data;
+    if (!ptr)
+       return false;
++   /* Only the menu asks. Listing devices takes longer than opening one. */
++   if (     !audio_driver_st.devices_list
++         && audio_driver_st.current_audio
++         && audio_driver_st.current_audio->device_list_new
++         && audio_driver_st.context_audio_data)
++      audio_driver_st.devices_list = (struct string_list*)
++         audio_driver_st.current_audio->device_list_new(
++               audio_driver_st.context_audio_data);
+    *ptr = audio_driver_st.devices_list;
+    return true;
+ }
+@@ -3031,6 +3040,12 @@
+    struct string_list**ptr     = (struct string_list**)data;
+    if (!ptr)
+       return false;
++   if (     !mic_driver_st.devices_list
++         && mic_driver_st.driver
++         && mic_driver_st.driver->device_list_new
++         && mic_driver_st.driver_context)
++      mic_driver_st.devices_list = mic_driver_st.driver->device_list_new(
++            mic_driver_st.driver_context);
+    *ptr = mic_driver_st.devices_list;
+    return true;
+ }

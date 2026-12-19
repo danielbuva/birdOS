@@ -470,7 +470,7 @@ static int group_events(const char *unit)
 static void child(struct game *g, int gate)
 {
     const size_t fixed = sizeof(profile) / sizeof(*profile);
-    const char *env[sizeof(profile) / sizeof(*profile) + 8];
+    const char *env[sizeof(profile) / sizeof(*profile) + 9];
     char id[33], program[64], extra[7][4200];
     size_t used = 0;
     for (ssize_t n; used < sizeof(id); used += n)
@@ -489,7 +489,10 @@ static void child(struct game *g, int gate)
     memcpy(env, profile, sizeof(profile));
     for (int i = 0; i < 7; i++)
         env[fixed + i] = extra[i];
-    env[fixed + 7] = NULL;
+    /* Mesa parses 64 KB of per-application workarounds several times while
+     * a context starts. None of them names this frontend. */
+    env[fixed + 7] = "DRIRC_CONFIGDIR=/dev/null";
+    env[fixed + 8] = NULL;
     snprintf(program, sizeof(program), "/usr/bin/%s", g->tuple->program);
     char *const args[] = { program, "--bird-session", (char *)g->tuple->platform,
         (char *)g->tuple->core, g->path, g->saves, g->states, NULL };
@@ -730,6 +733,17 @@ static int recover(void)
             snprintf(id, sizeof(id), "%s", l.invocation);
             stop_scope(l.unit, id);
             forget(l.unit);
+        } else {
+            /* The owner may have died between asking for the scope and
+             * recording it. If the gated child exits as it is attached,
+             * the group is never populated, the manager gets no empty
+             * event and the unit stays active. No game can be in it. */
+            char unit[80];
+            char *const args[] = { "/usr/bin/systemctl", "--no-block", "--quiet", "stop", unit, NULL };
+            snprintf(unit, sizeof(unit), "%s*.scope", prefix);
+            pid_t child = spawn(args);
+            if (child > 0)
+                waitpid(child, NULL, 0);
         }
         unlink(OSD);
         unlink(path);

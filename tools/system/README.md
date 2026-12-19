@@ -606,7 +606,9 @@ system did not write declines.
 It needs no guard service. Its child waits on a pipe, enters the scope by
 pidfd and can exec only after the exact invocation is on record. A dead owner
 therefore leaves nothing or one recorded scope. `bird-scope recover` ends
-that scope through the normal exit path and then drops the lease. The
+that scope through the normal exit path and then drops the lease. An owner
+killed before it recorded the scope can leave the manager an empty unit that
+stays active, so recovery stops that too. The
 supervisor calls it while a lease blocks the menu, and `essway.service` calls
 it when it stops. The kernel's `cgroup.events` reports the last process
 leaving, so nothing stays connected to the bus during play.
