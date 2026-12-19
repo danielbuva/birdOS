@@ -311,15 +311,15 @@ layout. A second run the same day, n=5 each, same method:
 The zstd rows overstate zstd. The installed archive repeats the source
 archive's files, and one zstd frame stored that second copy in 3 KB, which no
 real archive has. The source files alone are 1,705,505 bytes with gzip and
-1,503,988 with zstd, a saving of 201 KB. A fair run is pending.
+1,503,988 with zstd, a saving of 201 KB. A fair run, with the installed part left
+in gzip, gave 797.4 ms [794.4–799.0] against 798.4 [797.4–799.7] (n=5 each). The
+read is 8 ms shorter and Linux takes 7 ms longer. Keep gzip.
 
 The new tools' files were carried, not run. They match util-linux on labelled
 FAT32 volumes in a container and pass `test-early-volume.sh`. The
 source system's guest boot passes with them at 512, 1024 and 2048 MiB, from the
 real `/init` and its FAT check through to services. Not booted on a device. A
 static BusyBox and checker would save only 70 KB more with gzip.
-`kernel.sh` turns `RD_ZSTD` off, and the archive's name and checks assume gzip,
-so zstd still needs both changed.
 
 Considered and not pursued: 1.8 V (UHS) card mode. The card slot's supply is
 shared and always on, so the card cannot be power-cycled. After a switch to
