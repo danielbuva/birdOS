@@ -1,5 +1,5 @@
 #!/bin/bash
-# Print the RetroArch folders of run-content.sh as a C table. The script
+# Print the RetroArch and PSP folders of run-content.sh as a C table. The script
 # stays the only place that decides which core and frontend a folder uses.
 # Usage: content-tuples.sh RUN_CONTENT
 set -euo pipefail
@@ -8,8 +8,11 @@ count=0
 while IFS= read -r folder; do
     HOST_PATH=/storage/roms/$folder/x
     read -r platform emulator core < <(rocknix_tuple)
-    [ "$emulator" = retroarch ] || continue
-    retroarch_binary "$core"
+    case $emulator:$core in
+        retroarch:*) retroarch_binary "$core" ;;
+        ppsspp:ppsspp-sa) RAD_BINARY=ppsspp ;;
+        *) continue ;;
+    esac
     [[ $folder$platform$core$RAD_BINARY =~ ^[A-Za-z0-9_-]+$ ]]
     printf '    { "%s", "%s", "%s", "%s" },\n' "$folder" "$platform" "$core" "$RAD_BINARY"
     count=$((count + 1))

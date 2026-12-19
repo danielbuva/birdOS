@@ -1,10 +1,13 @@
-/* One RetroArch game on the panel, from the launch request to the menu.
+/* One RetroArch or PSP game on the panel, from the launch request to the menu.
  *
- * run-content.sh starts every kind of content. A RetroArch game needs little
- * of it: no compositor, network, port or extraction, and settings that are
- * already in place on almost every launch. This owner does that one job in
- * one process. It declines whatever it does not recognize before it changes
- * anything the script reads, and the script then handles the launch.
+ * run-content.sh starts every kind of content. These games need little of
+ * it: no network, port or extraction, and settings that are already in place
+ * on almost every launch. This owner does that one job in one process. It
+ * declines whatever it does not recognize before it changes anything the
+ * script reads, and the script then handles the launch.
+ *
+ * RetroArch drives the panel itself. PPSSPP gets the kiosk compositor, as a
+ * child that the kernel kills if this process dies.
  *
  * The script needs a second service to clean up after its own crash. Here
  * the supervisor does that. The game cannot exec until its scope is on
@@ -12,6 +15,7 @@
 #include <ctype.h>
 #include <dirent.h>
 #include <sys/inotify.h>
+#include <sys/prctl.h>
 #include <sys/sendfile.h>
 #include <sys/signalfd.h>
 #include <sys/wait.h>
@@ -28,6 +32,15 @@
 #define ROMS "/storage/roms/"
 #define PROVIDERS "/usr/lib/libretro/"
 #define EXEC_LOG "/var/log/exec.log"
+#define KIOSK "/flash/bird/bird-kiosk"
+#define KIOSK_READY BIRD_RUN "/kiosk-ready"
+#define KIOSK_LOCK BIRD_RUN "/kiosk.lock"
+#define SYSTEM_CFG "/storage/.config/system/configs/system.cfg"
+#define PSP_CONFIG "/storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini"
+#define GOVERNOR "/sys/devices/system/cpu/cpufreq/policy0/scaling_governor"
+/* Mesa parses 64 KB of per-application workarounds several times while a
+ * context starts. None of them names these programs. */
+#define NO_WORKAROUNDS "DRIRC_CONFIGDIR=/dev/null"
 
 static const struct tuple { const char *folder, *platform, *core, *program; } tuples[] = {
 #include "content-tuples.h"
@@ -62,7 +75,9 @@ struct game {
     char name[512], path[4096], provider[130];
     char saves[4096], states[4096];
     char boot[37], token[40], unit[64], lease[96], log[128];
-    int kind, signals;
+    int kind, signals, kiosk_fd;
+    pid_t kiosk;
+    bool psp;
 };
 
 static void stage(const char *name)
@@ -165,20 +180,37 @@ static bool requested(struct game *g, const char *request)
     for (size_t i = 0; i < sizeof(tuples) / sizeof(*tuples); i++)
         if (strlen(tuples[i].folder) == n && !strncmp(tuples[i].folder, title, n))
             g->tuple = &tuples[i];
+    g->psp = g->tuple && !strcmp(g->tuple->program, "ppsspp");
     return g->tuple;
 }
 
-/* Only a managed save profile with a reviewed core identity comes here. */
+/* The wrapper remembers a guide beside the game, and forgets an old one. */
+static bool guide(const struct game *g)
+{
+    char path[4104];
+    snprintf(path, sizeof(path), "%s", g->path);
+    char *dot = strrchr(path, '.');
+    if (dot)
+        *dot = 0;
+    strcat(path, ".txt");
+    return present(path) || present("/storage/.config/sdl2text/game_guide.path");
+}
+
+/* Only a managed save profile with a reviewed core identity comes here.
+ * PPSSPP has one provider and keeps its own save layout. */
 static bool provider(struct game *g)
 {
     char path[256], text[256];
     const char *core = g->tuple->core, *title = g->path + sizeof(ROMS) - 1;
     const char *const states[] = { "/var/run/0-runtime-dir/sway-ipc.0.sock",
-        BIRD_RUN "/kiosk-ready", BIRD_RUN "/sway-owner", "/storage/roms/bezels",
-        DATA "/Bird/dev/retroarch-sway" };
+        KIOSK_READY, BIRD_RUN "/sway-owner",
+        g->psp ? DATA "/Bird/dev/compositor-sway" : "/storage/roms/bezels",
+        g->psp ? DATA "/Bird/dev/compositor-sway" : DATA "/Bird/dev/retroarch-sway" };
     for (size_t i = 0; i < sizeof(states) / sizeof(*states); i++)
         if (present(states[i]))
             return false;
+    if (g->psp)
+        return present("/storage/roms/savestates/psp/ppsspp-sa") && filled(KIOSK) && !guide(g);
     /* fMSX copies its BIOS set first. */
     if (!strcmp(core, "fmsx") ||
         (!strcmp(core, "gambatte") && !filled("/storage/.config/retroarch/config/Gambatte/Gambatte.opt")))
@@ -221,9 +253,10 @@ static bool contract(const char *name, const char *revision)
     return n && !strcmp(p + n, "\n");
 }
 
-static bool contracts(void)
+static bool contracts(const struct game *g)
 {
-    return contract(BIRD_RUN "/profile-contract-ready", "bird-profiles-v1") ||
+    /* Only RetroArch can start before the platform work has finished. */
+    return (!g->psp && contract(BIRD_RUN "/profile-contract-ready", "bird-profiles-v1")) ||
            contract(BIRD_RUN "/application-contract-ready", "bird-application-v1");
 }
 
@@ -242,7 +275,7 @@ static int wait_contract(struct game *g, struct scope *s)
 {
     char event[4096];
     int result = 0;
-    if (contracts())
+    if (contracts(g))
         return 0;
     int fd = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
     if (fd < 0 || inotify_add_watch(fd, BIRD_RUN, IN_MOVED_TO | IN_CLOSE_WRITE) < 0 ||
@@ -250,7 +283,7 @@ static int wait_contract(struct game *g, struct scope *s)
                            "rocknix-autostart.service", "replace") < 0)
         result = DECLINED;
     int64_t end = now_us() + 30 * SECOND, now;
-    while (!result && !contracts()) {
+    while (!result && !contracts(g)) {
         struct pollfd p[] = { { .fd = fd, .events = POLLIN }, { .fd = g->signals, .events = POLLIN } };
         if ((now = now_us()) < 0 || now >= end)
             result = 1;
@@ -294,8 +327,61 @@ static bool settings_ready(void)
             (!strncmp(key, "input_player", 12) && isdigit((unsigned char)key[12])))
             return false;
     }
-    if (seen != 31)
+    return seen == 31;
+}
+
+/* The script rewrites these lines at each launch from settings that are
+ * normally absent. Skip it only while both sides already agree. */
+static bool psp_ready(void)
+{
+    static char text[1 << 18];
+    static const char *const names[] = {
+        "gpuperf", "display_mode", "forcepack", "threads", "cpugovernor", "cores",
+        "rocknix.mangohud.enabled", "auto_frame_skip", "show_fps", "internal_resolution",
+        "graphics_backend", "skip_buffer_effects", "vsync", "clock_speed",
+    };
+    static const char *const enabled[] = {
+        "global.retroachievements=1", "cloud.backup=1", "controllers.bluetooth.enabled=1",
+    };
+    static const char *const forced[] = {
+        "AutoFrameSkip = False", "GraphicsBackend = 0 (OPENGL)", "InternalResolution = 1",
+        "iShowStatusFlags = 0", "SkipBufferEffects = False", "VSyncInterval = False",
+        "CPUSpeed = 0", "AchievementsEnable = False",
+    };
+    if (load(SYSTEM_CFG, text, sizeof(text)) < 0)
         return false;
+    for (char *line = strtok(text, "\n"); line; line = strtok(NULL, "\n")) {
+        static const char *const scopes[] = { "psp.", "global.", "system." };
+        char *value = strchr(line, '=');
+        if (!strncmp(line, "psp[", 4))
+            return false;
+        for (size_t i = 0; i < sizeof(enabled) / sizeof(*enabled); i++)
+            if (!strcmp(line, enabled[i]))
+                return false;
+        if (!value || !value[1])
+            continue;
+        *value = 0;
+        for (size_t i = 0; i < sizeof(scopes) / sizeof(*scopes); i++)
+            if (!strncmp(line, scopes[i], strlen(scopes[i]))) {
+                line += strlen(scopes[i]);
+                break;
+            }
+        for (size_t i = 0; i < sizeof(names) / sizeof(*names); i++)
+            if (!strcmp(line, names[i]))
+                return false;
+    }
+    if (load(PSP_CONFIG, text, sizeof(text)) < 0)
+        return false;
+    for (char *line = strtok(text, "\r\n"); line; line = strtok(NULL, "\r\n"))
+        for (size_t i = 0; i < sizeof(forced) / sizeof(*forced); i++)
+            if (!strncmp(line, forced[i], strcspn(forced[i], " ")) &&
+                strchr(" =", line[strcspn(forced[i], " ")]) && strcmp(line, forced[i]))
+                return false;
+    return true;
+}
+
+static bool known_profile(void)
+{
     DIR *dir = opendir(PROFILES);
     struct dirent *e;
     bool known = dir;
@@ -347,6 +433,70 @@ static bool audio_ready(struct scope *s)
         if (now_us() >= end || !wait_change(s, end))
             return false;
     }
+}
+
+/* The compositor for one application. It holds the lock for as long as it
+ * lives, and the kernel kills it with its owner. */
+static bool kiosk_start(struct game *g)
+{
+    static const char *const env[] = {
+        "HOME=/storage", "PATH=/usr/bin:/usr/sbin", "XDG_RUNTIME_DIR=/var/run/0-runtime-dir",
+        "WLR_DRM_DEVICES=/dev/dri/card1", "WLR_BACKENDS=drm,libinput",
+        "WLR_LIBINPUT_NO_DEVICES=1", "XKB_CONFIG_ROOT=/usr/share/X11/xkb", NO_WORKAROUNDS, NULL,
+    };
+    pid_t owner = getpid();
+    int lock = open(KIOSK_LOCK, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    if (lock < 0 || flock(lock, LOCK_EX | LOCK_NB))
+        goto fail;
+    fflush(stdout);
+    if (!(g->kiosk = fork())) {
+        sigset_t none;
+        sigemptyset(&none);
+        sigprocmask(SIG_SETMASK, &none, NULL);
+        if (prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != owner || fcntl(lock, F_SETFD, 0))
+            _exit(125);
+        execve(KIOSK, (char *const[]){ KIOSK, NULL }, (char **)env);
+        _exit(127);
+    }
+    if (g->kiosk > 0)
+        g->kiosk_fd = pidfd_open(g->kiosk, 0);
+fail:
+    if (lock >= 0)
+        close(lock);
+    return g->kiosk > 0 && g->kiosk_fd >= 0;
+}
+
+static bool kiosk_wait(const struct game *g)
+{
+    char event[4096];
+    int64_t end = now_us() + 5 * SECOND, now;
+    bool ready = false;
+    int fd = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
+    if (fd >= 0 && inotify_add_watch(fd, BIRD_RUN, IN_MOVED_TO) >= 0)
+        while (!(ready = present(KIOSK_READY)) && (now = now_us()) >= 0 && now < end) {
+            struct pollfd p[] = { { .fd = fd, .events = POLLIN },
+                { .fd = g->kiosk_fd, .events = POLLIN }, { .fd = g->signals, .events = POLLIN } };
+            if (poll(p, 3, (end - now) / 1000 + 1) < 0 || p[1].revents || p[2].revents)
+                break;
+            while (read(fd, event, sizeof(event)) > 0)
+                ;
+        }
+    if (fd >= 0)
+        close(fd);
+    return ready;
+}
+
+static void kiosk_stop(struct game *g)
+{
+    if (g->kiosk <= 0)
+        return;
+    struct pollfd p = { .fd = g->kiosk_fd, .events = POLLIN };
+    kill(g->kiosk, SIGTERM);
+    if (g->kiosk_fd < 0 || poll(&p, 1, 2000) != 1)
+        kill(g->kiosk, SIGKILL);
+    waitpid(g->kiosk, NULL, 0);
+    /* A killed kiosk cannot remove this itself. */
+    unlink(KIOSK_READY);
 }
 
 /* No link may lead a managed save into another provider's folder. */
@@ -470,7 +620,7 @@ static int group_events(const char *unit)
 static void child(struct game *g, int gate)
 {
     const size_t fixed = sizeof(profile) / sizeof(*profile);
-    const char *env[sizeof(profile) / sizeof(*profile) + 9];
+    const char *env[sizeof(profile) / sizeof(*profile) + 9] = {0};
     char id[33], program[64], extra[7][4200];
     size_t used = 0;
     for (ssize_t n; used < sizeof(id); used += n)
@@ -487,19 +637,22 @@ static void child(struct game *g, int gate)
     snprintf(extra[5], sizeof(*extra), "BIRD_PROVIDER_STATES=%s", g->states);
     snprintf(extra[6], sizeof(*extra), "LIBRETRO_DIRECTORY=/usr/lib/libretro");
     memcpy(env, profile, sizeof(profile));
-    for (int i = 0; i < 7; i++)
-        env[fixed + i] = extra[i];
-    /* Mesa parses 64 KB of per-application workarounds several times while
-     * a context starts. None of them names this frontend. */
-    env[fixed + 7] = "DRIRC_CONFIGDIR=/dev/null";
-    env[fixed + 8] = NULL;
+    env[fixed] = NO_WORKAROUNDS;
+    for (int i = 0; i < (g->psp ? 1 : 7); i++)
+        env[fixed + 1 + i] = extra[i];
     snprintf(program, sizeof(program), "/usr/bin/%s", g->tuple->program);
     char *const args[] = { program, "--bird-session", (char *)g->tuple->platform,
         (char *)g->tuple->core, g->path, g->saves, g->states, NULL };
     sigset_t none;
     sigemptyset(&none);
     sigprocmask(SIG_SETMASK, &none, NULL);
-    execve(program, args, (char **)env);
+    if (g->psp) {
+        int log = open(EXEC_LOG, O_WRONLY | O_APPEND | O_CLOEXEC);
+        if (log < 0 || dup2(log, 1) < 0 || dup2(log, 2) < 0)
+            _exit(125);
+    }
+    execve(program, g->psp ? (char *const[]){ program, "--pause-menu-exit", g->path, NULL } : args,
+           (char **)env);
     perror(program);
     _exit(127);
 }
@@ -553,6 +706,8 @@ static int play(struct game *g, struct scope *s)
     session_unlock(lock);
     /* The manager would otherwise queue its signals here all game long. */
     s->bus = sd_bus_flush_close_unref(s->bus);
+    if (ready && g->psp && (ready = kiosk_wait(g)))
+        stage("kiosk-ready");
     if (ready) {
         memcpy(text, hex, 32);
         text[32] = 'A';
@@ -563,6 +718,7 @@ static int play(struct game *g, struct scope *s)
         printf("Bird content boundary unavailable unit=%s\n", g->unit);
         if (pid > 0)
             waitpid(pid, &status, 0);
+        forget(g->unit);
         goto out;
     }
     printf("Bird managed application scope=%s invocation=%s\n", g->unit, hex);
@@ -610,13 +766,23 @@ static int session(struct game *g, struct scope *s, const char *request)
     if ((result = wait_contract(g, s)))
         return result;
     stage("contract-ready");
-    if (!settings_ready())
+    if (!(g->psp ? psp_ready() : settings_ready()) || !known_profile())
         return DECLINED;
     unlink(request);
-    puts("display_path=kms");
-    stage("kms-direct");
-    if (!store(OSD, "retroarch\n"))
-        puts("Bird RetroArch OSD commands unavailable");
+    puts(g->psp ? "display_path=kiosk" : "display_path=kms");
+    if (g->psp) {
+        int fd = open(GOVERNOR, O_WRONLY | O_CLOEXEC);
+        if (fd < 0 || write(fd, "performance\n", 12) != 12)
+            puts("Bird CPU governor unavailable");
+        close(fd);
+        stage("kiosk-start");
+        if (!kiosk_start(g))
+            return 1;
+    } else {
+        stage("kms-direct");
+    }
+    if (!store(OSD, g->psp ? "kiosk\n" : "retroarch\n"))
+        puts("Bird OSD commands unavailable");
     stage("services-start");
     if (!audio_ready(s))
         return 1;
@@ -625,7 +791,7 @@ static int session(struct game *g, struct scope *s, const char *request)
     if (fd >= 0)
         close(fd);
     stage("provider-start");
-    result = folders(g->saves) && folders(g->states) ? play(g, s) : 1;
+    result = g->psp || (folders(g->saves) && folders(g->states)) ? play(g, s) : 1;
     stage("provider-returned");
     append_log();
     /* The game is over. Its own status must not start it again. */
@@ -684,6 +850,7 @@ static int run_game(const char *request)
     }
     stage("cleanup-start");
     unlink(OSD);
+    kiosk_stop(&g);
     stage("cleanup-complete");
     clock_gettime(CLOCK_BOOTTIME, &t);
     printf("Bird ROCKNIX session result=%d uptime=%lld.%02ld\n", result, (long long)t.tv_sec,
@@ -746,6 +913,13 @@ static int recover(void)
                 waitpid(child, NULL, 0);
         }
         unlink(OSD);
+        /* The kernel has already killed a dead owner's compositor. Wait until
+         * it has let go of the panel. */
+        if ((lock = open(KIOSK_LOCK, O_RDWR | O_CLOEXEC)) >= 0) {
+            if (!flock(lock, LOCK_EX))
+                unlink(KIOSK_READY);
+            close(lock);
+        }
         unlink(path);
         printf("Bird content owner recovered pid=%d scope=%s\n", pid, running ? l.unit : "none");
     }

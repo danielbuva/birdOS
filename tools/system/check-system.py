@@ -2,8 +2,11 @@
 """Boot the private read-only root with disposable storage. No card passthrough."""
 import argparse
 import gzip
+import json
 from pathlib import Path
+import re
 import runpy
+import socket
 import subprocess
 import tempfile
 
@@ -745,6 +748,43 @@ def initrd(boot, overrides, providers=False, multilib=False, packs=False, native
     return buf
 
 
+def journal(memory):
+    """Journal messages still in guest RAM, in memory order."""
+    found = {}
+    for match in re.finditer(rb"MESSAGE=([\x20-\x7e\t]{1,400})", memory):
+        found.setdefault(match[1].decode(), match.start())
+    return list(found)
+
+
+def run_guest(cmd, bound, folder):
+    """The production kernel has no serial console, so a failure is silent.
+    On a timeout, read the journal out of the guest's memory."""
+    path = folder / "qmp"
+    guest = subprocess.Popen(cmd + ["-qmp", f"unix:{path},server=on,wait=off"], stdin=subprocess.DEVNULL)
+    try:
+        if guest.wait(bound):
+            raise SystemExit(f"guest failed with status {guest.returncode}")
+    except subprocess.TimeoutExpired:
+        with socket.socket(socket.AF_UNIX) as link:
+            link.connect(str(path))
+            stream = link.makefile("rw")
+            stream.readline()
+            size = int(cmd[cmd.index("-m") + 1]) << 20
+            for name, values in (("qmp_capabilities", {}), ("pmemsave", {
+                    "val": 0x40000000, "size": size, "filename": str(folder / "memory")})):
+                stream.write(json.dumps({"execute": name, "arguments": values}) + "\n")
+                stream.flush()
+                while "return" not in (reply := json.loads(stream.readline())):
+                    if "error" in reply:
+                        raise SystemExit(f"guest timed out, and no memory: {reply}")
+        lines = journal((folder / "memory").read_bytes())
+        print(*lines[-400:], sep="\n")
+        raise SystemExit(f"guest timed out after {bound} s")
+    finally:
+        guest.kill()
+        guest.wait()
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("boot", type=Path)
@@ -784,6 +824,6 @@ if __name__ == "__main__":
         # Only the native handoff exercises the two real 10 s charge timers.
         # The session check starts and kills some fifty emulated launches.
         bound = 120 if args.handoff and args.native else 180 if args.multilib or args.native else 90
-        subprocess.run(cmd, check=True, timeout=bound, stdin=subprocess.DEVNULL)
+        run_guest(cmd, bound, Path(folder))
         print("PASS verified FAT to source services" if args.handoff else
               "PASS source service handoff " + ("with overrides" if args.overrides else "with defaults"))

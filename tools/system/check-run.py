@@ -3,6 +3,7 @@
 Use only in a disposable root: it binds a script over /usr/bin/retroarch."""
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -18,7 +19,7 @@ LATEST = DATA / "Bird/log/stock-root-content-latest.log"
 GAME = "/storage/roms/GB/It's a \"test\" (A & B).gb".replace('"', "")
 WORK = RUN / "check-run"
 FRONTEND = r'''#!/bin/bash
-[ "$1" = --bird-session ] || exit 99
+[ "$1" = @FIRST@ ] || exit 99
 exec >>/var/log/exec.log 2>&1
 cat /proc/$$/environ | tr '\0' '\n' >/run/bird/check-run/env
 printf '%s\n' "$@" >/run/bird/check-run/args
@@ -28,6 +29,22 @@ cp /run/bird/content-session.pid /run/bird/check-run/record
 echo "frontend output"
 . /run/bird/check-run/mode
 '''
+
+KIOSK_READY = RUN / "kiosk-ready"
+KIOSK = r'''#!/bin/bash
+# The real one stops on a signal, removes its file and keeps the lock.
+trap 'rm -f /run/bird/kiosk-ready; exit 0' TERM
+echo $$ >/run/bird/check-run/kiosk
+tr '\0' '\n' </proc/$$/environ >/run/bird/check-run/kiosk-env
+[ ! -e /run/bird/check-run/kiosk-fails ] || exit 1
+sleep .1
+echo ready >/run/bird/kiosk-ready.tmp
+mv /run/bird/kiosk-ready.tmp /run/bird/kiosk-ready
+while :; do sleep .05; done
+'''
+PSP_GAME = "/storage/roms/PSP/A (B) & C.cso"
+PSP_INI = Path("/storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini")
+SYSTEM_CFG = Path("/storage/.config/system/configs/system.cfg")
 
 
 def leases():
@@ -54,7 +71,9 @@ def scopes():
 
 
 def clean():
-    assert not RECORD.exists() and not leases() and not OSD.exists()
+    assert not RECORD.exists() and not leases() and not OSD.exists() and not KIOSK_READY.exists()
+    if (WORK / "kiosk").exists():
+        assert not alive(int((WORK / "kiosk").read_text()))
     try:
         until(lambda: not scopes(), "scope left behind")
     except AssertionError:
@@ -245,16 +264,144 @@ def check(client, helper):
     print("PASS declined requests, settings and a linked save folder", flush=True)
 
 
+def check_psp(client, helper):
+    request = f"1\nx\nTest\n{PSP_GAME}\n"
+
+    def start(mode, fails=False):
+        for p in WORK.iterdir():
+            p.unlink()
+        (WORK / "mode").write_text(mode)
+        if fails:
+            (WORK / "kiosk-fails").touch()
+        REQUEST.write_text(request)
+        return subprocess.Popen([client, "run", REQUEST], env={"PATH": "/usr/bin", "ODD": "1"})
+
+    def playing():
+        until((WORK / "ready").exists, "PSP game did not start")
+        pid, kiosk = (int((WORK / x).read_text()) for x in ("ready", "kiosk"))
+        assert alive(pid) and alive(kiosk) and RECORD.exists() and len(leases()) == 1
+        assert KIOSK_READY.exists() and OSD.read_text() == "kiosk\n"
+        return pid, kiosk
+
+    stay = "trap 'echo saved >/run/bird/check-run/saved; exit 0' TERM; " \
+           "echo $$ >/run/bird/check-run/r; mv /run/bird/check-run/r /run/bird/check-run/ready; " \
+           "while :; do sleep .05; done"
+
+    for code in (0, 3, 75):
+        status = start(f"exit {code}").wait(30)
+        assert status == (1 if code == 75 else code), (status, LATEST.read_text())
+        clean()
+    assert (WORK / "args").read_text().splitlines() == ["--pause-menu-exit", PSP_GAME]
+    env = dict(x.split("=", 1) for x in (WORK / "env").read_text().splitlines())
+    fixed = subprocess.run([client, "environment"], capture_output=True, text=True, check=True).stdout
+    expected = dict(x.split("=", 1) for x in fixed.splitlines())
+    expected["DRIRC_CONFIGDIR"] = "/dev/null"
+    for name in ("PWD", "SHLVL", "_", "OLDPWD", "INVOCATION_ID"):
+        env.pop(name, None)
+    assert env == expected, sorted(set(env.items()) ^ set(expected.items()))
+    env = (WORK / "kiosk-env").read_text()
+    assert "WLR_BACKENDS=drm,libinput\n" in env and "ODD" not in env
+    stages = re.findall(r"^Bird content stage=([\w-]+) ", LATEST.read_text(), re.M)
+    assert stages == ["session-start", "guard-ready", "contract-ready", "kiosk-start",
+                      "services-start", "services-ready", "provider-start", "kiosk-ready",
+                      "provider-returned", "cleanup-start", "cleanup-complete"], stages
+
+    job = start(stay)
+    pid, _ = playing()
+    assert subprocess.run(["/bin/sh", helper], timeout=12).returncode == 0
+    assert job.wait(10) == 0 and (WORK / "saved").exists() and not alive(pid)
+    clean()
+
+    # No compositor, no game.
+    assert start("exit 0", True).wait(4) == 1 and not (WORK / "args").exists()
+    clean()
+    print("PASS PSP session, arguments, exit control and compositor failure", flush=True)
+
+    # The compositor dies with a killed owner. The game still gets its save.
+    for delay in (None, 0, .05, .1, .15, .2):
+        job = start(stay)
+        pid = None
+        if delay is None:
+            pid, kiosk = playing()
+        else:
+            time.sleep(delay)
+        job.kill()
+        job.wait()
+        if pid:
+            until(lambda: not alive(kiosk), "compositor outlived its owner", 2)
+            assert alive(pid)
+        else:
+            time.sleep(.5)
+        subprocess.run([client, "recover"], check=True, timeout=10, stdout=subprocess.DEVNULL)
+        assert not pid or ((WORK / "saved").exists() and not alive(pid))
+        clean()
+    print("PASS PSP recovery after a kill", flush=True)
+
+    def declined():
+        assert start("exit 0").wait(10) == 75 and REQUEST.exists()
+        assert not (WORK / "args").exists() and not (WORK / "kiosk").exists()
+        assert not leases() and not OSD.exists()
+
+    settings, ini = SYSTEM_CFG.read_text(), PSP_INI.read_text()
+    try:
+        for line in ("psp.vsync=1", "global.show_fps=1", "cores=big", "psp.cpugovernor=ondemand",
+                     'psp["A (B) & C.cso"].clock_speed=222', "global.retroachievements=1", "cloud.backup=1"):
+            SYSTEM_CFG.write_text(settings + line + "\n")
+            declined()
+        SYSTEM_CFG.write_text(settings)
+        for old, new in (("VSyncInterval = False", "VSyncInterval = True"), ("CPUSpeed = 0", "CPUSpeed = 222")):
+            assert old in ini
+            PSP_INI.write_text(ini.replace(old, new))
+            declined()
+        PSP_INI.unlink()
+        declined()
+    finally:
+        SYSTEM_CFG.write_text(settings)
+        PSP_INI.write_text(ini)
+    for path in (Path(PSP_GAME).with_suffix(".txt"), KIOSK_READY, RUN / "sway-owner",
+                 DATA / "Bird/dev/compositor-sway"):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("")
+        declined()
+        path.unlink()
+    # The same settings with no value mean the default.
+    SYSTEM_CFG.write_text(settings + "psp.vsync=\n")
+    assert start("exit 0").wait(10) == 0
+    SYSTEM_CFG.write_text(settings)
+    clean()
+    print("PASS PSP declined settings, files and displays", flush=True)
+
+
+def prepare_psp():
+    """What the script's first PSP launch leaves behind."""
+    shutil.copytree("/usr/share/ppsspp-defaults/PSP", "/storage/.config/ppsspp/PSP", dirs_exist_ok=True)
+    text = PSP_INI.read_text()
+    for line in ("AutoFrameSkip = False", "VSyncInterval = False"):
+        text, count = re.subn(rf"(?m)^{line.split()[0]} =.*$", line, text)
+        assert count == 1
+    PSP_INI.write_text(text)
+    Path("/storage/roms/savestates/psp/ppsspp-sa").mkdir(parents=True, exist_ok=True)
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 3 or not __debug__ or os.geteuid() or RECORD.exists() or leases():
         raise SystemExit("use a disposable root with no active content and checks enabled")
     WORK.mkdir()
     prepare()
-    stand_in = RUN / "check-frontend"
-    stand_in.write_text(FRONTEND)
-    stand_in.chmod(0o755)
-    subprocess.run(["mount", "--bind", stand_in, "/usr/bin/retroarch"], check=True)
+    prepare_psp()
+    for name, text, target in (("frontend", FRONTEND.replace("@FIRST@", "--bird-session"), "/usr/bin/retroarch"),
+                               ("ppsspp", FRONTEND.replace("@FIRST@", "--pause-menu-exit"), "/usr/bin/ppsspp"),
+                               ("kiosk", KIOSK, "/flash/bird/bird-kiosk")):
+        stand_in = RUN / ("check-" + name)
+        stand_in.write_text(text)
+        stand_in.chmod(0o755)
+        # The fixture's card has no kiosk. SYSTEM has the other two.
+        if name == "kiosk":
+            Path(target).touch()
+        subprocess.run(["mount", "--bind", stand_in, target], check=True)
     try:
         check(*sys.argv[1:])
+        check_psp(*sys.argv[1:])
     finally:
-        subprocess.run(["umount", "/usr/bin/retroarch"], check=True)
+        for target in ("/usr/bin/retroarch", "/usr/bin/ppsspp", "/flash/bird/bird-kiosk"):
+            subprocess.run(["umount", target], check=True)

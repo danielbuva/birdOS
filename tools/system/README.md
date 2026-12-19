@@ -590,13 +590,23 @@ run both arms. Remove `/tmp/bird-pid1` when done.
 
 ## One game, one process
 
-`run-content.sh` starts every kind of content, and a RetroArch game pays for
-all of it. [bird-run.h](bird-run.h) is the owner for that one case, inside
+`run-content.sh` starts every kind of content, and every game pays for all of
+it. [bird-run.h](bird-run.h) is the owner for RetroArch and PSP games, inside
 `bird-scope`. The supervisor calls `bird-scope run REQUEST` first. It exits
 with 75 before touching the request when it does not recognize something, and
 the script then runs as before: other content, a live compositor, the fMSX
 BIOS copy, an unmanaged save profile, a missing contract, a player's own
 binds or profile files, and the first launch that repairs `retroarch.cfg`.
+
+PPSSPP needs the kiosk compositor, which also draws the volume display. The
+owner starts it as its own child before the audio work, then holds the game
+until the panel is ready. The kernel kills the kiosk if the owner dies, and
+the kiosk holds `/run/bird/kiosk.lock` while it lives, so recovery knows when
+the panel is free. `start_ppsspp.sh` rewrites the same lines of `ppsspp.ini`
+on each launch. The owner only compares them, and declines when one differs
+or when `system.cfg` sets any PSP, performance, achievement, cloud backup or
+Bluetooth option. The script handles that launch, so the first PSP game on a
+new card always goes through it.
 
 The folder table is generated from `rocknix_tuple` and `retroarch_binary` at
 build time. The profile environment is a fixed table, because sourcing
@@ -614,9 +624,11 @@ it when it stops. The kernel's `cgroup.events` reports the last process
 leaving, so nothing stays connected to the bus during play.
 
 [check-run.py](check-run.py) runs whole sessions in the disposable guest with
-a stand-in frontend: status, arguments, environment against `/etc/profile`,
-log stages, exit control, signals, a surviving descendant, every decline, and
-recovery after killing the owner throughout a launch.
+a stand-in frontend, PPSSPP and kiosk: status, arguments, environment against
+`/etc/profile`, log stages, exit control, signals, a surviving descendant, a
+kiosk that fails, every decline, and recovery after killing the owner
+throughout a launch. The production kernel has no serial console, so when a
+guest check times out, `check-system.py` prints the journal from its memory.
 
 ## Foreground owner
 

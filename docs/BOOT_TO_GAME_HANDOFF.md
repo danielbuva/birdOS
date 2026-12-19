@@ -304,6 +304,22 @@ n=9 each. This game resumes a saved state, which the table above left out:
 A game queued at boot runs its PCM at 2024 [2001-2046] ms from PID 1 and shows
 its second frame at 2071 [2039-2090] ms, n=5.
 
+### PSP games
+
+The script path spends about 1.2 s before PPSSPP starts. The native owner now
+runs PSP games too, with the kiosk as its child and no Mesa workaround file,
+which names neither program. Isolated trial on C, installed kernel, four CPUs,
+expedited grace periods, one 11 MB game, warm, alternating, two runs:
+
+| ms | Script, n=7 | Native owner, n=8 |
+| --- | ---: | ---: |
+| Request to sound | 1796 [1780-1803] | 479 [469-485] |
+| Exit request to owner done | 746 [706-750] | 507 [480-511] |
+
+The kiosk is ready about 165 ms in. Without a compositor sound came at about
+387 ms (n=3), but the kiosk draws the volume display, so it stays. No larger
+game was timed, and nobody has watched or listened to one.
+
 ### First sound
 
 `sun4i_codec_spk_event` in Linux calls `msleep(700)` whenever the speaker
