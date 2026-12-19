@@ -3,9 +3,13 @@ name: Native source replay
 # Deliberate reruns only; advancing main does not rebuild two full systems.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: [".github/workflows/native-replay.yml"]
+    inputs:
+      mode:
+        description: Run one diagnostic builder or compare two fresh builders
+        required: true
+        default: diagnostic
+        type: choice
+        options: [diagnostic, compare]
 
 permissions:
   contents: read
@@ -18,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        copy: [one, two]
+        copy: ${{ fromJSON(inputs.mode == 'compare' && '["one","two"]' || '["one"]') }}
     env:
       BIRD_SOURCE_VOLUME: bird-native-replay-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.copy }}
     steps:
@@ -40,16 +44,7 @@ jobs:
       - name: Build the native profile
         env:
           BIRD_SOURCE_DIR: ${{ runner.temp }}/bird-source
-        run: |
-          for stage in fetch check base fetch-boot firmware kernel early fetch-cores cores apps clients \
-                       fetch-native-apps native-apps fetch-reader reader system-native; do
-            echo "::group::$stage"
-            tools/system/build.sh "$stage"
-            df -h "$RUNNER_TEMP"
-            echo "::endgroup::"
-          done
-          tools/system/build.sh system-native-test
-          tools/system/build.sh native-boot-test
+        run: bash tools/system/native-replay.sh
       - name: Export only SHA-256 evidence
         run: |
           git rev-parse HEAD >"$RUNNER_TEMP/source.sha"
@@ -74,6 +69,7 @@ jobs:
   compare:
     runs-on: ubuntu-24.04
     needs: build
+    if: inputs.mode == 'compare'
     steps:
       - uses: actions/download-artifact@v4
         with:

@@ -181,3 +181,17 @@ result. The run publishes only checksums and the source commit as CI
 evidence. It never publishes a release, OS image, signing key or card
 artifact. The compatibility profiles and B's current experimental loader
 are deliberately outside this comparison.
+
+## Experimental — failure-localized native replay
+
+The [first two-run replay](https://github.com/danielbuva/birdOS/actions/runs/50381578850)
+failed in the combined build/guest step after creating both clean ARM64
+builders. Neither run reached checksum export; this is not a byte mismatch.
+The detailed runner logs could not be retrieved for this handoff.
+
+The workflow is now manual-only. Start with **diagnostic** (one fresh ARM64
+runner). Each stage, including the two virtual checks, records its exit status,
+wall time and runner/Docker free space in the job summary before stopping.
+Only **compare** starts two independent builders and compares their outputs at
+the same revision. Neither mode uploads images or publishes a release.
+A diagnostic pass is not reproducibility evidence.
