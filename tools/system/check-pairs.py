@@ -1,6 +1,7 @@
 """Stop the source frontend at every save write, then check what it resumes."""
 import os
 from pathlib import Path
+import resource
 import shutil
 import signal
 import struct
@@ -85,7 +86,7 @@ class Game:
         self.steps = folder / "steps"
 
     def run(self, stop=None, commands="", interval=0, index=True, keep=0, frames=32,
-            auto=True, extra=(), release=""):
+            auto=True, extra=(), release="", limit=None):
         options = dict(video_driver="null", audio_driver="null", input_driver="null",
                        input_joypad_driver="null", video_threaded=False, video_vsync=False,
                        config_save_on_exit=False, menu_driver="rgui", history_list_enable=False,
@@ -114,10 +115,16 @@ class Game:
         line = self.folder / "cmdline"
         line.write_text("quiet" + (release and f" bird_release={release}") + " panic=0\n")
         env["CHECK_CMDLINE"] = str(line)
+
+        def constrain():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
+
         p = subprocess.run([*self.command, "-v", f"--max-frames={frames}", "--config", config,
                             *extra, "-L", self.core, self.rom], cwd=self.folder, env=env,
                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                           stderr=subprocess.STDOUT, timeout=60)
+                           stderr=subprocess.STDOUT, timeout=60,
+                           preexec_fn=constrain if limit is not None else None)
         self.log = p.stdout.decode(errors="replace")
         assert p.returncode == (-signal.SIGKILL if stop else 0), (p.returncode, self.log[-3000:])
         return self.log

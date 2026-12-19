@@ -56,14 +56,23 @@ case $1 in
     apps-armhf) exec bash /recipe/armhf.sh ;;
     apps|reader|kernel|firmware|early) exec bash "/recipe/$1.sh" ;;
     cores) shift; exec bash /recipe/cores.sh "$@" ;;
-    saves)
+    saves|saves-armhf)
         # The built frontend and core, stopped before every file change.
         lib=/work/root/target/usr/lib
-        build=(/work/root/host/bin/aarch64-birdos-linux-gnu-gcc -shared -fPIC -O1 -Wall -Werror)
-        run=("$lib/ld-linux-aarch64.so.1" --library-path "/work/apps/root/usr/lib:$lib:$lib/pulseaudio:/work/apps/sdk/usr/lib"
-            --preload /tmp/stop.so /work/apps/root/usr/bin/retroarch)
+        if [[ $1 = saves-armhf ]]; then
+            cc=arm-birdos-linux-gnueabihf-gcc ld=ld-linux-armhf.so.3 exe=retroarch32
+        else
+            cc=aarch64-birdos-linux-gnu-gcc ld=ld-linux-aarch64.so.1 exe=retroarch
+        fi
+        build=("/work/root/host/bin/$cc" -shared -fPIC -O1 -Wall -Werror)
+        run=("$lib/$ld" --library-path "/work/apps/root/usr/lib:$lib:$lib/pulseaudio:/work/apps/sdk/usr/lib"
+            --preload /tmp/stop.so "/work/apps/root/usr/bin/$exe")
         "${build[@]}" /recipe/check-stop.c -o /tmp/stop.so -ldl
-        python3 -B /recipe/check-pairs.py /tmp/stop.so /work/cores/core-gambatte/usr/lib/libretro/gambatte_libretro.so "${run[@]}"
+        if [[ $1 = saves-armhf ]]; then
+            python3 -B /recipe/check-ds.py /work/cores/core-desmume/usr/lib32/libretro/desmume_libretro.so "${run[@]}"
+        else
+            python3 -B /recipe/check-pairs.py /tmp/stop.so /work/cores/core-gambatte/usr/lib/libretro/gambatte_libretro.so "${run[@]}"
+        fi
         # Stand-ins for cores which write files of their own.
         build+=(-I/work/apps/retroarch/libretro-common/include /recipe/check-files.c)
         "${build[@]}" -DNAME='"DeSmuME"' -DFILE_NAME='"Pair.dsv"' -DLATE=0 -o /tmp/early_libretro.so
@@ -75,6 +84,7 @@ case $1 in
                 savestate_features deterministic >"/tmp/${core}_libretro.info"
         done
         python3 -B /recipe/check-files.py /tmp/early_libretro.so /tmp/late_libretro.so /tmp/deep_libretro.so /tmp/card_libretro.so "${run[@]}"
+        if [[ $1 = saves-armhf ]]; then exit 0; fi
         exec python3 -B /recipe/check-refuse.py /work/cores "${run[@]}" ;;
     base|armhf)
         make

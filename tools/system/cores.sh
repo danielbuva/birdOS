@@ -178,6 +178,9 @@ one() (
             [[ $(grep -Fc 'fpMC->fseek(addr-1, SEEK_SET);' "$file") == 1 ]]
             sed -i 's/fpMC->fseek(addr-1, SEEK_SET);/fpMC->fseek(addr ? addr - 1 : 0, SEEK_SET);/' "$file"
             patch -p1 --fuzz=0 <"$work/$package/patches/gles/000-enable-gles.patch"
+            sed -i 's/\r$//' desmume/src/mc.h
+            patch -p1 --fuzz=0 </recipe/desmume-backup.patch
+            cp /recipe/bird-save.h desmume/src/
             args=(-C desmume/src/frontend/libretro platform=armv-unix-hardfloat-cortex-a53) ;;
         pcsx_rearmed) args=(-f Makefile.libretro platform=H700 GIT_VERSION="$sha") ;;
         picodrive)

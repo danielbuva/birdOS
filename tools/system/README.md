@@ -76,9 +76,11 @@ formats, accessories or graphics contexts. Preserve the existing packs
 and per-core license restrictions until each replacement is reviewed.
 
 After the frontend, Gambatte and PUAE are built, run `tools/system/build.sh saves`.
-It stops them before every save write and checks what they resume, then
-does the same with two small cores that write files of their own. It also
-feeds Gambatte and PUAE damaged states. See
+It stops Gambatte during save publication and feeds Gambatte and PUAE
+damaged states. After `apps-armhf`, run `tools/system/build.sh saves-armhf`
+on a builder that executes hard-float binaries. That checks the real
+DeSmuME cartridge bus, slot loads, interrupted and failed writes. Both
+commands exercise four test cores that write files of their own. See
 [mixed saves](../../docs/BOOT_TO_GAME_HANDOFF.md#mixed-save-generations).
 
 ### Core option ownership
@@ -1140,7 +1142,9 @@ pcap headers even though its reference ELF lists no pcap dependency.
 The pinned DeSmuME backup helper leaves its cursor on the last byte
 for subsequent writes. Restore an empty backup at offset zero so that
 the unsigned subtraction cannot wrap. Keep the original offset for all
-nonempty saves, footer and snapshot format. See the [cartridge
+nonempty saves, footer and snapshot format. The independent core keeps
+the restored cartridge private until the program writes. See [DS cartridge
+saves](../../docs/BOOT_TO_GAME_HANDOFF.md#ds-cartridge-saves) and the [cartridge
 controls](../../docs/BOOT_TO_GAME_HANDOFF.md#cartridge-replay).
 Box86 and Box64 need ncurses' terminfo symbols when running their bundled
 shells. Checking only their versions missed that dependency.

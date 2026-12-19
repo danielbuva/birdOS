@@ -18,7 +18,9 @@ struct bird_previous {
 
 struct bird_save {
    int fd;
+#ifndef BIRD_SAVE_RAW
    rzipstream_t *zip;
+#endif
    const char *target;
    char *resolved;
    dev_t device;
@@ -35,8 +37,10 @@ static bool bird_save_end(struct bird_save *out, bool complete,
    bool ok = false;
    if (!out)
       return false;
+#ifndef BIRD_SAVE_RAW
    if (out->zip && rzipstream_close(out->zip) != 0)
       complete = false;
+#endif
    own = !fstat(out->fd, &file) && !lstat(out->stage, &entry) &&
          file.st_dev == entry.st_dev && file.st_ino == entry.st_ino;
    if (own && complete && file.st_size > 0 && !fsync(out->fd))
@@ -84,6 +88,10 @@ static struct bird_save *bird_save_begin(const char *path, bool compress)
 
    if (!path || !*path)
       return NULL;
+#ifdef BIRD_SAVE_RAW
+   if (compress)
+      return NULL;
+#endif
    found = !lstat(path, &info);
    if (found && S_ISLNK(info.st_mode))
    {
@@ -107,7 +115,9 @@ static struct bird_save *bird_save_begin(const char *path, bool compress)
    out->resolved = resolved;
    out->device = found ? info.st_dev : 0;
    out->inode = found ? info.st_ino : 0;
+#ifndef BIRD_SAVE_RAW
    out->zip = NULL;
+#endif
    out->fd = mkstemp(out->stage);
    if (out->fd < 0)
    {
@@ -126,6 +136,7 @@ static struct bird_save *bird_save_begin(const char *path, bool compress)
            fchmod(out->fd, info.st_mode & 0777)))
          goto abort;
    }
+#ifndef BIRD_SAVE_RAW
    if (compress)
    {
       /* Open the descriptor we created, never a second name lookup
@@ -136,6 +147,7 @@ static struct bird_save *bird_save_begin(const char *path, bool compress)
       if (!out->zip)
          goto abort;
    }
+#endif
    return out;
 abort:
    bird_save_end(out, false, NULL);
@@ -150,8 +162,10 @@ static bool bird_save_chunk(struct bird_save *out, const void *data, size_t leng
    const unsigned char *p = (const unsigned char*)data;
    if (!out || !p || !length || (uint64_t)length > INT64_MAX)
       return false;
+#ifndef BIRD_SAVE_RAW
    if (out->zip)
       return rzipstream_write(out->zip, p, length) == (int64_t)length;
+#endif
    do
    {
       ssize_t n = write(out->fd, p, length);

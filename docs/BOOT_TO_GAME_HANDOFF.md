@@ -914,9 +914,8 @@ requires distinct periodic and exit publications when play advances.
 Both rebuilt ABIs passed 66 interruption points with private-file test
 cores. On armhf two DS controls each resumed three times per encoding
 with a seeded 256 KiB backup. A changed backup survived and the displaced
-state was byte-identical. This checks automatic reconciliation. An
-authored DS program also found a separate failure on explicit slot load.
-DeSmuME wrote the old backup back to disk without a game write.
+state was byte-identical. See [DS cartridge saves](#ds-cartridge-saves)
+for explicit loads.
 
 **Cost of the first version, isolated on C.** 784659b's layout, which always
 carried a copy, against the frontend before it. Both were the merged source
@@ -979,7 +978,7 @@ that put the same progress in a private file and in a state:
 
 | Core | Files | Written | Effect of loading an older state |
 | --- | --- | --- | --- |
-| DeSmuME | `.dsv` | During play | `load_state` in `mc.cpp` rewrites the whole file at once |
+| DeSmuME | `.dsv` | During play | Stock core immediately rewrites it. Source build keeps the restored bytes in memory. |
 | Flycast | Shared `system/dc/vmu_save_*.bin`, per-game VMU `.bin`, Naomi `.eeprom` | During play | Old card in memory, newer blocks on the card, then mixed writes |
 | FBNeo, MAME 2003-Plus | `.fs`, `.hi`, `.memcard`, `.nv`, `.mem` | On close | Replaced on close |
 | Nestopia disk games | `.sav`, `.ups`, `.ips` | On close | Replaced on close |
@@ -1000,9 +999,8 @@ folder.
 `build.sh saves` proves the rule with stand-in cores for both kinds,
 stopped before every write. The frontend without it failed that test after
 an in-game save. The real fake-08 resumed its own pairs and refused an old
-state. Not covered: choosing an older
-slot by hand in these cores still replaces their files, Naomi `.nvmem`, and
-torn writes by the cores themselves.
+state. Explicit slots and torn writes still need separate checks outside
+DeSmuME. Naomi `.nvmem` is unqualified.
 
 Our default Flycast options share one set of memory cards between all
 Dreamcast games, in the system folder. Until 2026-12-19 the rule looked only
@@ -1062,6 +1060,34 @@ closed for unqualified pairs.
 
 An earlier prototype also hashed content, core and options and only
 refused. On C it cost 5 to 10 ms per 32-call launch. It is superseded.
+
+### DS cartridge saves
+
+The pinned core used the live `.dsv` as its working memory, including
+while unpacking an unverified machine. A slot load alone changed byte 33
+from 168 to 166. The independent armhf core now runs the cartridge bus
+against a private image. It publishes through the frontend's checked
+file writer after a quiet frame, at 60 frames of continuous writes or
+before switching machines or closing. A failed write leaves the old file
+and the live image. Refuse another load until pending progress publishes.
+Restoring a state alone never replaces a nonempty file. Only an accepted
+automatic resume can regenerate a missing backup without a game write.
+
+`tools/system/build.sh saves-armhf` exercises the real core and frontend
+with an [authored cartridge](../tools/system/check-ds.py). In the armhf
+container, raw and RZIP, the old slot retained 168 on disk across the
+next resume. At guest frame 64 the program read 166 from its cartridge
+and saved 167. Raw import, malformed and empty backups, four process
+stops and a 4 KiB partial write also passed. Copying from the earlier
+core into the new managed pair kept both originals and advanced the
+guest counters. These are scratch tests. Keep user snapshots pinned to
+their own providers.
+
+On C use a disposable copy, the same two-frame warmup and fixed CPU
+mask. Compare first play, frames around a real save burst and exit
+before and after. Check the backup after a manual load, after reopening
+and after an actual in-game save. Measure the added live backup memory
+and the longest frame during publication before promoting this core.
 
 ### Final quit and thumbnail
 
