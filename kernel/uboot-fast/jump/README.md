@@ -258,6 +258,22 @@ and image pass the system guest. Module symbol checksums change, so this Image
 needs the SYSTEM built with it. It has not booted on a handheld and first game
 start is not measured.
 
+### Smaller files for the source kernel (Proposal, sizes only)
+
+Sizes on the Mac, zstd 1.5.7 level 19, source kernel of 2026-12-18. Nothing
+here has booted:
+
+| Bytes | Today | zstd |
+|---|---:|---:|
+| Kernel | 8,439,040 (LZ4) | 6,190,547 |
+| Early archive, both parts as one | 2,170,235 (gzip) | 1,804,386 |
+
+That is 2.6 MB less to read, about 110 ms at the 42 ms per megabyte above, if
+decoding keeps up as it did for the installed kernel. A zstd archive needs
+`RD_ZSTD`, which `kernel.sh` turns off, so compare its decode time and added
+kernel size as well. The kernel also needs a loader that
+reads zstd, which only card B has. Linux decodes the archive itself.
+
 Considered and not pursued: 1.8 V (UHS) card mode. The card slot's supply is
 shared and always on, so the card cannot be power-cycled. After a switch to
 1.8 V a warm reset could leave the boot ROM unable to read it. The vendor and
