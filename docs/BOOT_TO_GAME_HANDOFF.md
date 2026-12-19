@@ -937,6 +937,14 @@ because a refused one restarts the core instead. That cut the load step from
 103 [102, 105] to 36 [34, 38] ms, n=8 each, alternating. Audio and input were
 off, and only this game was run.
 
+**More real cores in the container, 2026-12-19.** Eighteen games on Gambatte,
+mGBA, Beetle NGP, Nestopia, Snes9x, Genesis Plus GX, Beetle PCE Fast and
+PCSX ReARMed each resumed on three relaunches. In the 14 with a battery file,
+a changed battery beat the state. The batteries were edited from outside, not
+by saving in the game. The three NGP games never wrote flash without input.
+Snes9x draws nothing with the null video driver, so it needs a frontend that
+reports video as enabled, or `--max-frames` never ends.
+
 **Refused states.** Gambatte and PUAE reported success after refusing a
 state, so the frontend announced a resume and then replaced the automatic
 state. Gambatte now walks every field and its length before it changes the
