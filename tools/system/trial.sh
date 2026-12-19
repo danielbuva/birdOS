@@ -3,7 +3,7 @@
 # that keeps running its installed system. No card write and no restart.
 #   trial.sh compose DIR           keep the private runtime of build.sh boot-test
 #   trial.sh send DIR ROM.gb       prepare /tmp/bird-pid1 on the handheld
-#   trial.sh run [-x FILE]... ARM SECONDS [COMMAND]...
+#   trial.sh run [-x FILE]... ARM SECONDS [--idle] [COMMAND]...
 # ARM is "source" or "installed". Each -x FILE is sourced just before PID 1,
 # so it can plant a queued action or a unit drop-in in this trial's /run.
 # BIRD_TRIAL_RUN is the command that runs one shell string on the handheld
@@ -46,6 +46,7 @@ run)
     cat ${extra[@]+"${extra[@]}"} </dev/null | "${on[@]}" "cat >$root/extra.sh && chmod 755 $root/extra.sh"
     COPYFILE_DISABLE=1 tar cf - -C "$here" trial.py trial-early.sh | "${on[@]}" "tar xf - -C $root"
     quoted=$(printf ' %q' "$@")
-    exec "${on[@]}" "systemd-run --quiet --collect --wait --pipe --unit=bird-pid1-trial --property=RuntimeMaxSec=600 python3 -I -B $root/trial.py$quoted" </dev/null ;;
+    # Only the shell inside the trial may expand variables in a probe.
+    exec "${on[@]}" "systemd-run --quiet --collect --wait --pipe --expand-environment=no --unit=bird-pid1-trial --property=RuntimeMaxSec=600 python3 -I -B $root/trial.py$quoted" </dev/null ;;
 *) exit 2 ;;
 esac

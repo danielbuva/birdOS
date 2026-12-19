@@ -5,12 +5,10 @@ exec </dev/null >/trial/out/pre.log 2>&1
 set -ex
 $B mount -t proc proc /proc
 mount -t sysfs sysfs /sys
-mount -t devtmpfs -o mode=0755 devtmpfs /dev
+# trial.py supplied a private tmpfs. Never mount the shared devtmpfs.
+[ -c /dev/null ] && [ -c /dev/console ] || exit 1
 mount -t tmpfs -o mode=755 tmpfs /run
 mkdir -p /run/bird /run/systemd/system /mask
-# Private nodes over anything that can reach the card, a reset or the console.
-for d in mmcblk0 mmcblk0p1 mmcblk0p2 watchdog watchdog0 mem port console; do
-    $B mknod -m 600 /mask/$d c 1 3; mount --bind /mask/$d /dev/$d; done
 for f in /sys/power/state /sys/power/mem_sleep /proc/sysrq-trigger; do : >/mask/w; mount --bind /mask/w $f; done
 # CPU mask stays fixed. Scripts see and write ordinary files.
 for c in 1 2 3; do cat /sys/devices/system/cpu/cpu$c/online >/mask/cpu$c; mount --bind /mask/cpu$c /sys/devices/system/cpu/cpu$c/online; done

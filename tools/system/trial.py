@@ -1,9 +1,9 @@
 """Run a complete SYSTEM with its own PID 1 on a handheld, beside the paused
 installed services. Started by trial.sh. Everything it writes is in RAM. The
 card, CPU mask, charger, USB link, watchdog and reset stay out of reach.
-usage: trial.py ARM SECONDS [COMMAND run inside once ready]...
+usage: trial.py ARM SECONDS [--idle] [COMMAND run inside once ready]...
 With a queued action in extra.sh, also reports page flips and the codec."""
-import ctypes, json, os, shutil, signal, subprocess, sys, time
+import ctypes, json, os, shutil, signal, stat, subprocess, sys, time
 from pathlib import Path as P
 T = P('/tmp/bird-pid1'); CG = P('/sys/fs/cgroup/unified'); ME = CG/'bird-trial'
 libc = ctypes.CDLL(None, use_errno=True)
@@ -19,15 +19,25 @@ def mount(src, dst, fs=None, flags=0, data=None):
     e = lambda x: None if x is None else str(x).encode()
     if libc.mount(e(src), e(dst), e(fs), flags, e(data)): raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()), str(dst))
 BIND, REC, PRIVATE, RO, REMOUNT = 4096, 16384, 1 << 18, 1, 32
-RELEASE = next(w[13:] for w in read('/proc/cmdline').split() if w.startswith('bird_release='))
 def gate():
     b, u = '/sys/class/power_supply/battery/', '/sys/class/power_supply/axp20x-usb/'
     s = dict(cpu=read('/sys/devices/system/cpu/online'), soc=int(read(b+'capacity')), status=read(b+'status'), mv=int(read(b+'voltage_now')),
         ma=int(read(b+'current_now'))//1000, usb=int(read(u+'voltage_now')), lim=int(read(u+'input_current_limit'))//1000, online=read(u+'online'),
         hot=max(int(f.read_text()) for f in P('/sys/class/thermal').glob('thermal_zone*/temp')), boot=read('/proc/sys/kernel/random/boot_id')[:8])
-    assert s['online'] == '1' and s['soc'] >= 20 and read(b+'health') == read(u+'health') == 'Good' and s['hot'] < 70000, s
-    # The mask is whatever the installed system chose. A trial never changes it.
-    assert s['cpu'] in ('0', '0-3') and not P('/run/bird/content-session.pid').exists(), s
+    null = P('/dev/null').lstat()
+    if not (stat.S_ISCHR(null.st_mode) and null.st_rdev == os.makedev(1, 3) and stat.S_IMODE(null.st_mode) == 0o666):
+        raise RuntimeError('invalid installed null device')
+    # The separate reference limiter must stay alive while powerstate is frozen.
+    # The trial never changes the CPU mask, charger settings or USB descriptor.
+    if not (s['online'] == read(b+'present') == read(u+'present') == '1' and
+            read(b+'health') == read(u+'health') == 'Good' and 20 <= s['soc'] <= 100 and
+            3400000 <= s['mv'] <= 4250000 and 4750000 <= s['usb'] <= 5250000 and
+            0 < s['hot'] < 60000 and s['cpu'] in ('0', '0-3') and
+            not P('/run/bird/content-session.pid').exists() and
+            P('/run/bird-battery-policy/ready').is_file() and
+            P('/storage/bird-data/Bird/state/battery-policy').read_bytes() == b'B1' + bytes((70, 0))):
+        raise RuntimeError('unsafe trial conditions', s)
+    sh('systemctl', 'is-active', '--quiet', 'bird-charge-limit.service')
     return s
 KNOBS = ['/sys/devices/system/cpu/cpufreq/policy0/scaling_governor', '/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq',
     '/sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq',
@@ -61,10 +71,16 @@ def tree_kill():
     ME.rmdir()
 def pause(state):
     state['launcher'] = launcher()
-    if state['launcher']: os.kill(state['launcher'], signal.SIGSTOP)
+    if state['launcher']:
+        if read('/proc/%d/status' % state['launcher']).split('State:', 1)[1].strip()[0] in ('T', 't'):
+            state.pop('launcher')
+            raise RuntimeError('installed launcher already stopped')
+        os.kill(state['launcher'], signal.SIGSTOP)
     for s in PAUSE:
         f = CG/'system.slice'/(s + '.service')/'cgroup.freeze'
-        if f.exists(): f.write_text('1'); state.setdefault('frozen', []).append(str(f))
+        if f.exists() and read(f) == '0':
+            state.setdefault('frozen', []).append(str(f))
+            f.write_text('1')
     sh('systemctl', 'stop', *UDEV)
 def resume(state):
     for k, v in state.get('knobs', {}).items():
@@ -82,13 +98,39 @@ def resume(state):
     sh('systemctl', 'start', *UDEV, ok=False)
     for f in state.get('frozen', []): P(f).write_text('0')
     if state.get('launcher'): os.kill(state['launcher'], signal.SIGCONT)
+def trial_devices(root):
+    # Mount namespaces do not isolate devtmpfs. A second mount gives udev
+    # the installed inodes, including its /dev/null and device permissions.
+    dev = root/'dev'
+    mount('tmpfs', dev, 'tmpfs', 2, 'mode=755,size=4m')
+    if dev.stat().st_dev == P('/dev').stat().st_dev:
+        raise RuntimeError('device filesystem shared with installed system')
+    for pattern in ('null', 'zero', 'full', 'random', 'urandom', 'tty', 'tty0', 'tty1',
+                    'ptmx', 'kmsg', 'fb0', 'dri/*', 'input/*', 'snd/*', 'dma_heap/*',
+                    'uinput', 'udmabuf', 'ntsync', 'loop-control'):
+        for node in P('/dev').glob(pattern):
+            s = node.lstat()
+            if not stat.S_ISCHR(s.st_mode):
+                continue
+            dst = dev/node.relative_to('/dev')
+            dst.parent.mkdir(exist_ok=True)
+            os.mknod(dst, s.st_mode, s.st_rdev)
+            os.chown(dst, s.st_uid, s.st_gid)
+            os.chmod(dst, stat.S_IMODE(s.st_mode))
+    # BusyBox needs free loop nodes for STORAGE and packs. Do not expose
+    # any attached loop, including the installed SYSTEM and STORAGE.
+    for i in range(16):
+        if not P('/sys/block/loop%d/loop' % i).exists():
+            os.mknod(dev/('loop%d' % i), stat.S_IFBLK | 0o600, os.makedev(7, i))
+    for name in ('mmcblk0', 'mmcblk0p1', 'mmcblk0p2', 'watchdog', 'watchdog0', 'mem', 'port', 'console'):
+        os.mknod(dev/name, stat.S_IFCHR | 0o600, os.makedev(1, 3))
+
 def child(arm):
     root = T/'root'
     mount('none', '/', None, REC | PRIVATE)
     mount('tmpfs', root, 'tmpfs', 0, 'size=900m,mode=755')
     with open(T/'early.cpio', 'rb') as f: subprocess.run(['busybox', 'cpio', '-idm'], cwd=root, stdin=f, check=True, capture_output=True)
     for d in ('birddata', 'sysroot', 'flash', 'storage', 'trial', 'trial/unified', 'trial/modules', 'old'): (root/d).mkdir(exist_ok=True)
-    os.mknod(root/'dev/null', 0o20666, os.makedev(1, 3)) if not (root/'dev/null').exists() else None
     shutil.copy(T/'trial-early.sh', root/'trial/early.sh')
     if (T/'extra.sh').exists(): shutil.copy(T/'extra.sh', root/'trial/extra.sh')
     mount(ME, root/'trial/unified', None, BIND)  # never the host's root cgroup
@@ -97,10 +139,12 @@ def child(arm):
     if arm == 'installed':
         mount('/flash', root/'flash', None, BIND)
         for s, d in (('/flash/bird', 'flash/bird'), ('/flash/mount-storage.sh', 'flash/mount-storage.sh')): mount(s, root/d, None, BIND)
-        (root/'trial/release').write_text(RELEASE)
+        release = next(w[13:] for w in read('/proc/cmdline').split() if w.startswith('bird_release='))
+        (root/'trial/release').write_text(release)
     else:
         mount(T/arm/'flash', root/'flash', None, BIND); (root/'trial/release').write_text('source-test')
     sh('mount', '-t', 'squashfs', '-o', 'loop,ro', T/arm/'SYSTEM', root/'sysroot')
+    trial_devices(root)
     (root/'trial/out').mkdir(exist_ok=True); mount(T/'out', root/'trial/out', None, BIND)
     libc.sethostname(b'trial', 5)
     sh('ip', 'link', 'set', 'lo', 'up', ok=False)
@@ -163,16 +207,41 @@ def game_marks(seen, root, crtc, flips):
                 try:
                     if read(p/'comm') == 'retroarch': seen['retroarch'] = now()
                 except OSError: pass
+def idle_sample(root):
+    # Read the nested procfs from outside. An in-guest ps pipeline counts
+    # itself and can overlap the one-shot library indexer.
+    def processes():
+        return sorted(p for p in (root/'proc').iterdir() if p.name.isdigit())
+    before = processes()
+    rows = []
+    for p in before:
+        fields = dict(line.split(':', 1) for line in read(p/'smaps_rollup').splitlines()[1:] if ':' in line)
+        rows.append((int(p.name), read(p/'comm'), int(fields['Pss'].split()[0])))
+    if not rows or rows[0][0] != 1 or before != processes():
+        raise RuntimeError('process list changed during idle sample')
+    cpu = int(dict(line.split() for line in read(ME/'cpu.stat').splitlines())['usage_usec'])
+    return dict(at=time.monotonic(), cpu_us=cpu, pss_kib=sum(row[2] for row in rows), processes=rows)
+
 def main():
     arm, seconds = sys.argv[1], float(sys.argv[2]); cmds = sys.argv[3:]
+    idle = cmds[:1] == ['--idle']
+    if idle:
+        if QUEUED:
+            raise ValueError('cannot measure menu idle with queued content')
+        cmds = cmds[1:]
     state = dict(knobs=knobs(), sysctl=sysctls(), binfmt=list(binfmt())); out = T/'out'; out.mkdir(exist_ok=True)
     (T/'root').mkdir(exist_ok=True); sh('alsactl', '-f', T/'alsa.state', 'store', ok=False)
     mask = gate(); print(json.dumps(dict(before=mask)), flush=True)
+    def terminate(signum, frame):
+        raise SystemExit(128 + signum)
+    signal.signal(signal.SIGTERM, terminate)
     rd, wr = os.pipe(); pid = 0
+    ME.mkdir()  # Never adopt or kill another trial's cgroup.
     try:
-        pause(state); ME.mkdir(exist_ok=True); P(KNOBS[0]).write_text('performance')
+        pause(state); P(KNOBS[0]).write_text('performance')
         mid = os.fork()
         if not mid:
+            signal.signal(signal.SIGTERM, signal.SIG_DFL)
             (ME/'cgroup.procs').write_text(str(os.getpid()))
             if libc.unshare(NS): os._exit(9)
             k = os.fork()
@@ -183,18 +252,20 @@ def main():
             os.write(wr, b'%d\n' % k); os.close(wr); _, st = os.waitpid(k, 0); os._exit(os.waitstatus_to_exitcode(st) & 255)
         os.close(wr); pid = int(os.fdopen(rd).readline()); root = P('/proc/%d/root' % pid)
         t0 = time.monotonic(); seen = {}
-        marks = dict(first='run/bird/bird-first-frame-ready', apps='run/bird/application-contract-ready', pipe='var/run/0-runtime-dir/pipewire-0', pulse='var/run/0-runtime-dir/pulse/native')
+        marks = dict(first='run/bird/bird-first-frame-ready', profiles='run/bird/profile-contract-ready',
+                     apps='run/bird/application-contract-ready', pipe='run/pipewire/pipewire-0',
+                     pulse='var/run/0-runtime-dir/pulse/native')
         crtc = Crtc() if QUEUED else None; flips = []; cpu = []
         while time.monotonic() - t0 < seconds and not ((len(flips) > 12 and 'sound' in seen) if QUEUED else {'first', 'apps'} <= set(seen)):
             if not P('/proc/%d' % pid).exists(): print('pid 1 exited', flush=True); break
             if read('/proc/%d/comm' % pid) != 'systemd': time.sleep(.005); continue
             seen.setdefault('pid1', round(time.monotonic(), 3))
+            count = len(seen) + min(len(flips), 2)
             for k, f in marks.items():
                 if k not in seen:
                     try:
                         if (root/f).exists(): seen[k] = round(time.monotonic(), 3)
                     except OSError: pass
-            count = len(seen) + min(len(flips), 2)
             if QUEUED: game_marks(seen, root, crtc, flips)
             if count != len(seen) + min(len(flips), 2) or not cpu: cpu.append((round((time.monotonic() - seen['pid1'])*1000), unit_cpu()))
             time.sleep(.008 if QUEUED else .01)
@@ -204,13 +275,32 @@ def main():
         for (a, x), (b, y) in zip(cpu, cpu[1:]):
             d = sorted(((y[k] - x.get(k, 0), k) for k in y), reverse=True)
             print('cpu %d-%d' % (a, b), ' '.join('%s=%d' % (k.replace('.service', ''), v) for v, k in d if v > 9), flush=True)
+        if idle:
+            if not {'first', 'apps'} <= set(seen):
+                raise RuntimeError('menu or application contract did not arrive')
+            time.sleep(12)
+            a = idle_sample(root)
+            time.sleep(5)
+            b = idle_sample(root)
+            print(json.dumps(dict(idle=[a, b])), flush=True)
         rc, txt = inside(pid, 'systemctl show -p UserspaceTimestampMonotonic -p FinishTimestampMonotonic -p GraphicalTimestampMonotonic --value; systemctl --failed --no-legend --plain; cat /run/bird/application-contract-ready')
         print(json.dumps(dict(arm=arm, zero=seen['pid1'], from_pid1={k: round((v - seen['pid1'])*1000) for k, v in seen.items()}, info=txt)), flush=True)
         for c in cmds:
             rc, txt = inside(pid, c, timeout=max(90, seconds)); print('== %s\nrc=%s\n%s' % (c, rc, txt), flush=True)
+            if rc:
+                raise RuntimeError('probe failed', rc)
     finally:
-        tree_kill(); resume(state); time.sleep(.5)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        try:
+            tree_kill()
+        finally:
+            resume(state)
+        time.sleep(.5)
         print((out/'pre.log').read_text()[-1500:] if not pid or 'entering' not in (out/'pre.log').read_text() else 'entered', flush=True)
-        after = gate(); assert after['cpu'] == mask['cpu']
+        after = gate()
+        if after['cpu'] != mask['cpu']:
+            raise RuntimeError('CPU mask changed', mask, after)
         print(json.dumps(dict(after=after, knobs_changed={k: (v, knobs().get(k)) for k, v in state['knobs'].items() if knobs().get(k) != v})), flush=True)
-main()
+
+if __name__ == '__main__':
+    main()

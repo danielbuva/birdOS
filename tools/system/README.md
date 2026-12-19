@@ -577,15 +577,30 @@ BIRD_TRIAL_RUN="<identity-checked runner>" tools/system/trial.sh run source 20 '
 power services, gives the new system its own cgroup, mount, PID, UTS, IPC and
 network namespaces, and restores every changed knob, sysctl, mixer and
 service afterwards. [trial-early.sh](trial-early.sh) takes the place of
-initramfs `/init` and sources the release's real mount-storage.sh. Card,
-watchdog and memory devices are null nodes, CPU online files are ordinary
-files, the charger is read-only, and power and SysRq writes go nowhere. The
-gate needs USB power, 20% battery, good health and either CPU0 alone or all four CPUs, and checks that the mask did not change. A trial ends
-after ten minutes at most.
+initramfs `/init` and sources the release's real mount-storage.sh. Mount
+namespaces share devtmpfs inodes. Use a private tmpfs and recreate only
+the device nodes a trial uses so udev cannot change installed permissions.
+Exclude attached loops. Card, console, watchdog and memory devices are
+null nodes, CPU online files are ordinary files, the charger is read-only,
+and power and SysRq writes go nowhere. The
+gate requires external power, at least 20% battery, good health, safe
+voltages and temperature, and the live 70% limiter. The installed CPU
+mask (CPU0 alone or all four CPUs) must stay fixed. A trial ends after
+ten minutes at most. Only the inner shell expands variables in commands.
+A failed command fails the trial after restoring the installed services.
+
+For settled menu measurements add `--idle` after SECONDS with no queued
+action. Starting 12 seconds after both contracts, the host samples the
+trial's process list and proportional memory (KiB) twice, five seconds
+apart, before starting a probe inside the guest. Check the process lists
+for remaining one-shot work. Use the change in cgroup CPU microseconds
+over the measured interval. This excludes kernel memory and the installed
+system. The profile marker, application contract and audio sockets are
+separate milestones. A socket alone does not prove usable audio.
 
 It uses the installed kernel and that kernel's modules. It cannot show a
-loader, our kernel, a real restart, entropy, several CPUs or a person's view
-of light and sound. It needs about 800 MB of free RAM, so a 1 GB unit cannot
+loader, our kernel, a real restart, cold entropy or a person's view of
+light and sound. It needs about 800 MB of free RAM, so a 1 GB unit cannot
 run both arms. Remove `/tmp/bird-pid1` when done.
 
 ## One game, one process
