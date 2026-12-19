@@ -90,7 +90,11 @@ absent='RD_BZIP2 RD_LZMA RD_XZ RD_LZO RD_LZ4 RD_ZSTD MMC_ARMMMCI USB_SNP_UDC_PLA
 for option in $absent; do scripts/config --disable "$option"; done
 scripts/config --set-str EXTRA_FIRMWARE \
     "panels/anbernic,rg34xx-sp-panel.panel panels/anbernic,rg34xx-sp-v2-panel.panel"
+# Most of early memory setup is one record for each RAM page. Let a kernel
+# thread finish them beside the rest of the boot.
+scripts/config --enable DEFERRED_STRUCT_PAGE_INIT
 make olddefconfig
+grep -qx CONFIG_DEFERRED_STRUCT_PAGE_INIT=y .config
 for option in KEYBOARD_ADC INPUT_POLLDEV $absent; do
     ! grep -q "^CONFIG_$option=" .config || { echo "$option is still enabled" >&2; exit 1; }
 done

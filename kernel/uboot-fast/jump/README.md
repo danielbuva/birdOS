@@ -253,6 +253,11 @@ costs no memory on B: 50 s after boot with caches dropped, `MemAvailable` is
 [1,881,196–1,884,032] without (n=3 each, alternating). Linux sets up the rest
 in 20 ms before init. Check first game start before using it.
 
+[kernel.sh](../../../tools/system/kernel.sh) now enables it. The resulting kernel
+and image pass the system guest. Module symbol checksums change, so this Image
+needs the SYSTEM built with it. It has not booted on a handheld and first game
+start is not measured.
+
 Considered and not pursued: 1.8 V (UHS) card mode. The card slot's supply is
 shared and always on, so the card cannot be power-cycled. After a switch to
 1.8 V a warm reset could leave the boot ROM unable to read it. The vendor and
