@@ -204,10 +204,36 @@ composed SYSTEM `1bceb020935e` itself, with no fragments.
 | Queued Gambatte game: second page flip, ms | 7296 [7227–7304] | 6411 [6353–6451] |
 | All processes PSS at the menu, KiB | 43158 [42853–43225] | 42852 [42724–43022] |
 
-In single screening runs the seatd sandbox accounted for about 0.2 s and the
+In two screening runs per arm the seatd sandbox accounted for about 0.2 s and the
 unused units for about 0.35 s. A higher priority for the profile producer did
 nothing. All of this is CPU work on one core. On four cores the units on the
 longest chain matter most and the gain will be smaller.
+
+### Glue in front of a warm game
+
+The source image starts a managed RetroArch game through
+[one native owner](../tools/system/README.md#one-game-one-process) instead of
+`run-content.sh`. Both arms ran in the same trials of SYSTEM `56538e137d77` on
+C, alternating order, Gambatte, one CPU, n=9 each after a discarded first
+launch. Times start when the owner or script is started, not at the button.
+The card was closed before every launch. "Sound" is the PCM reporting
+RUNNING, not a person hearing it.
+
+| ms | Script | Native owner |
+| --- | ---: | ---: |
+| Request to sound | 995 [992-1016] | 553 [550-563] |
+| Request to the provider-start stage | 271 [266-278] | 6 [0-8] |
+| Frontend exit after the stop signal | 156 [148-185] | 157 [149-181] |
+| Frontend gone to owner returned | 166 [164-169] | 6 [1-6] |
+
+The script runs about 60 short commands for locks, records and moves, plus a
+`systemd-run` crash guard. A shell trace (n=1, which itself adds time) blamed
+about 0.65 s on them. That was too high for an untraced launch. The whole
+saving is 0.44 s. The work is sequential on one core here and has not been
+measured on four. What remains is the frontend's own start.
+
+A card without the `save-profile` marker declines and still uses the script.
+The first trial declined every launch for that reason.
 
 ### First sound
 

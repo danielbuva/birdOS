@@ -37,6 +37,7 @@ struct scope {
     bool notified;
     const char *job;
     bool started;
+    bool any;
 };
 
 static bool scope_name(const char *s)
@@ -70,6 +71,10 @@ static int notified(sd_bus_message *message, void *data, sd_bus_error *error)
     struct scope *s = data;
     const char *name;
     (void)error;
+    if (s->any) {
+        s->notified = true;
+        return 0;
+    }
     if (s->job) {
         const char *path, *outcome;
         uint32_t id;
@@ -387,16 +392,14 @@ static int complete(struct scope *s, bool stop)
     return wait_scope(s, SECOND);
 }
 
-/* Only the gated process can report its own identity. A scope
- * name or a queued job by itself is insufficient authority to exec. */
-static int registration(struct scope *s, int fd)
+/* Ask the manager about the gated process itself. A scope name or a
+ * queued job by itself is insufficient authority to exec. */
+static int adopt(struct scope *s, int fd, char hex[SD_ID128_STRING_MAX], char **group)
 {
     sd_bus_message *reply = NULL;
     const char *unit, *path;
     const void *bytes;
     size_t length;
-    char *group = NULL;
-    char hex[SD_ID128_STRING_MAX];
     int result = UNKNOWN;
     if (sd_bus_call_method(s->bus, SERVICE, ROOT, MANAGER, "GetUnitByPIDFD",
                            NULL, &reply, "h", fd) < 0 ||
@@ -409,13 +412,10 @@ static int registration(struct scope *s, int fd)
     memcpy(s->id.bytes, bytes, length);
     if (sd_id128_is_null(s->id) ||
         sd_bus_path_encode(ROOT "/unit", sd_id128_to_string(s->id, hex), &s->path) < 0 ||
-        !scope_group(s, &group))
+        !scope_group(s, group))
         goto out;
-    if (!setenv("INVOCATION_ID", hex, 1) &&
-        dprintf(3, "%s %s\n", hex, group) > 0)
-        result = ACTIVE;
+    result = ACTIVE;
 out:
-    free(group);
     sd_bus_message_unref(reply);
     return result;
 }
@@ -439,16 +439,12 @@ static bool handshake(void)
            permission('G');
 }
 
-/* Only start after the runner has published its crash lease. Bind this
- * process by pidfd. A queued job, ambiguous reply or reused name must
- * never authorize exec. Keep the environment, cwd, log and direct PID. */
-static int launch(struct scope *s)
+/* Put one waiting process into a new scope by pidfd. A queued job, an
+ * ambiguous reply or a reused name must never authorize its exec. */
+static int enclose(struct scope *s, int fd, char hex[SD_ID128_STRING_MAX], char **group)
 {
     sd_bus_message *reply = NULL;
     int result = UNKNOWN;
-    int fd = pidfd_open(getpid(), 0);
-    if (fd < 0)
-        return UNKNOWN;
     if (!subscribe(s, "JobRemoved") ||
         sd_bus_call_method(s->bus, SERVICE, ROOT, MANAGER, "StartTransientUnit",
                            NULL, &reply, "ssa(sv)a(sa(sv))", s->name, "fail", 4,
@@ -459,12 +455,31 @@ static int launch(struct scope *s)
         goto out;
     int64_t start = now_us();
     if (start >= 0 && wait_change(s, start + 3 * SECOND) && s->started)
-        result = registration(s, fd);
+        result = adopt(s, fd, hex, group);
 out:
+    s->job = NULL;
     sd_bus_message_unref(reply);
+    return result;
+}
+
+/* Only start after the runner has published its crash lease. Keep the
+ * environment, cwd, log and direct PID. */
+static int launch(struct scope *s)
+{
+    char hex[SD_ID128_STRING_MAX], *group = NULL;
+    int fd = pidfd_open(getpid(), 0);
+    if (fd < 0)
+        return UNKNOWN;
+    int result = enclose(s, fd, hex, &group);
+    if (result == ACTIVE && (setenv("INVOCATION_ID", hex, 1) ||
+                             dprintf(3, "%s %s\n", hex, group) <= 0))
+        result = UNKNOWN;
+    free(group);
     close(fd);
     return result;
 }
+
+#include "bird-run.h"
 
 int main(int argc, char **argv)
 {
@@ -474,6 +489,15 @@ int main(int argc, char **argv)
     bool pause = argc == 2 && !strcmp(argv[1], "pause");
     if (argc == 2 && !strcmp(argv[1], "resume"))
         return standby_lock() >= 0 && thaw(NULL) ? ACTIVE : UNKNOWN;
+    if (argc == 3 && !strcmp(argv[1], "run"))
+        return run_game(argv[2]);
+    if (argc == 2 && !strcmp(argv[1], "recover"))
+        return recover();
+    if (argc == 2 && !strcmp(argv[1], "environment")) {
+        for (size_t i = 0; i < sizeof(profile) / sizeof(*profile); i++)
+            puts(profile[i]);
+        return 0;
+    }
     if (!pause && ((!run && argc != 4) || !scope_name(argv[2])))
         return UNKNOWN;
     s.name = argv[2];

@@ -248,6 +248,53 @@ content_cleanup_pending
 rm -f "$STATE"
 ! content_cleanup_pending
 
+# The native owner comes first for a library request only. A decline goes to
+# the script once. Any other status is final. A dead owner's lease calls
+# recovery until it is gone.
+eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p' "$SUPERVISOR")"
+uptime_now() { echo 1.00; }
+transition_boost() { :; }
+usleep() { :; }
+CONTENT_DECLINED=75 REQUEST=$TMP/request
+CONTENT_CLIENT=$TMP/client RUNNER=$TMP/runner CALLS=$TMP/calls CONTENT_LEASE=$CONTENT_STATE_DIR/content-runner-native.state
+export CALLS CONTENT_LEASE
+cat >"$CONTENT_CLIENT" <<'EOF'
+#!/bin/sh
+echo "client $*" >>"$CALLS"
+[ "$1" != recover ] || { rm -f "$CONTENT_LEASE"; exit 0; }
+[ ! -e "$CALLS.lease" ] || echo lease >"$CONTENT_LEASE"
+exit "$(cat "$CALLS.status")"
+EOF
+cat >"$RUNNER" <<'EOF'
+#!/bin/sh
+echo "runner $*" >>"$CALLS"
+exit 5
+EOF
+chmod 0755 "$CONTENT_CLIENT" "$RUNNER"
+dispatch() {
+	EXPECTED_STATUS=$1 EXPECTED_CALLS=$2
+	shift 2
+	: >"$CALLS"
+	STATUS=0
+	run_content "$@" >/dev/null || STATUS=$?
+	[ "$STATUS" -eq "$EXPECTED_STATUS" ]
+	[ "$(cat "$CALLS")" = "$EXPECTED_CALLS" ]
+}
+echo 0 >"$CALLS.status"
+dispatch 0 "client run $REQUEST" "$REQUEST"
+echo 3 >"$CALLS.status"
+dispatch 3 "client run $REQUEST" "$REQUEST"
+echo 75 >"$CALLS.status"
+dispatch 5 "client run $REQUEST
+runner $REQUEST" "$REQUEST"
+dispatch 5 'runner --portmaster' --portmaster
+echo 137 >"$CALLS.status"
+: >"$CALLS.lease"
+dispatch 137 "client run $REQUEST
+client recover" "$REQUEST"
+rm "$CONTENT_CLIENT"
+dispatch 5 "runner $REQUEST" "$REQUEST"
+
 grep -Fq '10) consume_handoff_action && run_content "$REQUEST" ;;' "$SUPERVISOR"
 grep -Fq '11) consume_handoff_action && request_poweroff ;;' "$SUPERVISOR"
 grep -Fq '12) consume_handoff_action && run_content --portmaster ;;' "$SUPERVISOR"

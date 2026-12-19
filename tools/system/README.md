@@ -580,13 +580,41 @@ service afterwards. [trial-early.sh](trial-early.sh) takes the place of
 initramfs `/init` and sources the release's real mount-storage.sh. Card,
 watchdog and memory devices are null nodes, CPU online files are ordinary
 files, the charger is read-only, and power and SysRq writes go nowhere. The
-gate needs USB power, 20% battery, good health and CPU0 alone. A trial ends
+gate needs USB power, 20% battery, good health and either CPU0 alone or all four CPUs, and checks that the mask did not change. A trial ends
 after ten minutes at most.
 
 It uses the installed kernel and that kernel's modules. It cannot show a
 loader, our kernel, a real restart, entropy, several CPUs or a person's view
 of light and sound. It needs about 800 MB of free RAM, so a 1 GB unit cannot
 run both arms. Remove `/tmp/bird-pid1` when done.
+
+## One game, one process
+
+`run-content.sh` starts every kind of content, and a RetroArch game pays for
+all of it. [bird-run.h](bird-run.h) is the owner for that one case, inside
+`bird-scope`. The supervisor calls `bird-scope run REQUEST` first. It exits
+with 75 before touching the request when it does not recognize something, and
+the script then runs as before: other content, a live compositor, the fMSX
+BIOS copy, an unmanaged save profile, a missing contract, a player's own
+binds or profile files, and the first launch that repairs `retroarch.cfg`.
+
+The folder table is generated from `rocknix_tuple` and `retroarch_binary` at
+build time. The profile environment is a fixed table, because sourcing
+`/etc/profile` gives the same result on every launch. A profile file that the
+system did not write declines.
+
+It needs no guard service. Its child waits on a pipe, enters the scope by
+pidfd and can exec only after the exact invocation is on record. A dead owner
+therefore leaves nothing or one recorded scope. `bird-scope recover` ends
+that scope through the normal exit path and then drops the lease. The
+supervisor calls it while a lease blocks the menu, and `essway.service` calls
+it when it stops. The kernel's `cgroup.events` reports the last process
+leaving, so nothing stays connected to the bus during play.
+
+[check-run.py](check-run.py) runs whole sessions in the disposable guest with
+a stand-in frontend: status, arguments, environment against `/etc/profile`,
+log stages, exit control, signals, a surviving descendant, every decline, and
+recovery after killing the owner throughout a launch.
 
 ## Foreground owner
 

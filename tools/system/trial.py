@@ -26,7 +26,8 @@ def gate():
         ma=int(read(b+'current_now'))//1000, usb=int(read(u+'voltage_now')), lim=int(read(u+'input_current_limit'))//1000, online=read(u+'online'),
         hot=max(int(f.read_text()) for f in P('/sys/class/thermal').glob('thermal_zone*/temp')), boot=read('/proc/sys/kernel/random/boot_id')[:8])
     assert s['online'] == '1' and s['soc'] >= 20 and read(b+'health') == read(u+'health') == 'Good' and s['hot'] < 70000, s
-    assert s['cpu'] == '0' and not P('/run/bird/content-session.pid').exists(), s
+    # The mask is whatever the installed system chose. A trial never changes it.
+    assert s['cpu'] in ('0', '0-3') and not P('/run/bird/content-session.pid').exists(), s
     return s
 KNOBS = ['/sys/devices/system/cpu/cpufreq/policy0/scaling_governor', '/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq',
     '/sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq',
@@ -162,7 +163,7 @@ def main():
     arm, seconds = sys.argv[1], float(sys.argv[2]); cmds = sys.argv[3:]
     state = dict(knobs=knobs(), sysctl=sysctls(), binfmt=list(binfmt())); out = T/'out'; out.mkdir(exist_ok=True)
     (T/'root').mkdir(exist_ok=True); sh('alsactl', '-f', T/'alsa.state', 'store', ok=False)
-    print(json.dumps(dict(before=gate())), flush=True)
+    mask = gate(); print(json.dumps(dict(before=mask)), flush=True)
     rd, wr = os.pipe(); pid = 0
     try:
         pause(state); ME.mkdir(exist_ok=True); P(KNOBS[0]).write_text('performance')
@@ -206,5 +207,6 @@ def main():
     finally:
         tree_kill(); resume(state); time.sleep(.5)
         print((out/'pre.log').read_text()[-1500:] if not pid or 'entering' not in (out/'pre.log').read_text() else 'entered', flush=True)
-        print(json.dumps(dict(after=gate(), knobs_changed={k: (v, knobs().get(k)) for k, v in state['knobs'].items() if knobs().get(k) != v})), flush=True)
+        after = gate(); assert after['cpu'] == mask['cpu']
+        print(json.dumps(dict(after=after, knobs_changed={k: (v, knobs().get(k)) for k, v in state['knobs'].items() if knobs().get(k) != v})), flush=True)
 main()

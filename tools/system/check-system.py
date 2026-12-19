@@ -427,10 +427,14 @@ test -x /usr/bin/bird-standby
 if [ -e /flash/bird/check-saves.py ]; then
     TMPDIR=/run/bird python3 -I -B /flash/bird/check-saves.py
     TMPDIR=/run/bird python3 -I -B /flash/bird/check-mpv.py
-    TMPDIR=/run/bird python3 -I -B /flash/bird/check-scope.py \
-        /usr/bin/bird-scope /flash/bird/bird-fixed-control-exit.sh
     TMPDIR=/run/bird python3 -I -B /flash/bird/check-standby.py \
         /usr/bin/bird-standby /flash/bird/bird-suspend.sh
+fi
+if [ -e /flash/bird/check-run.py ]; then
+    TMPDIR=/run/bird python3 -I -B /flash/bird/check-scope.py \
+        /usr/bin/bird-scope /flash/bird/bird-fixed-control-exit.sh
+    python3 -I -B /flash/bird/check-run.py \
+        /usr/bin/bird-scope /flash/bird/bird-fixed-control-exit.sh
 fi
 if [ -x /flash/bird/probe32 ]; then
     LD_BIND_NOW=1 /usr/bin/retroarch32 --version
@@ -718,9 +722,13 @@ def initrd(boot, overrides, providers=False, multilib=False, packs=False, native
             buf.extend(record("bird/check-saves.py", Path(__file__).with_name("check-saves.py").read_bytes()))
             buf.extend(record("bird/check-mpv.py", Path(__file__).with_name("check-mpv.py").read_bytes()))
             buf.extend(record("bird/mpv-input.conf", (STOCK / "mpv-input.conf").read_bytes()))
-            buf.extend(record("bird/check-scope.py", Path(__file__).with_name("check-scope.py").read_bytes()))
             buf.extend(record("bird/check-standby.py", Path(__file__).with_name("check-standby.py").read_bytes()))
             buf.extend(record("bird/bird-suspend.sh", (STOCK / "bird-suspend.sh").read_bytes(), 0o100755))
+            buf.extend(record("bird/bird-fixed-control-exit.sh", (STOCK / "bird-fixed-control-exit.sh").read_bytes(), 0o100755))
+    if (native or multilib) and not overrides:
+        for name in ("check-scope.py", "check-run.py"):
+            buf.extend(record("bird/" + name, Path(__file__).with_name(name).read_bytes()))
+        if multilib:
             buf.extend(record("bird/bird-fixed-control-exit.sh", (STOCK / "bird-fixed-control-exit.sh").read_bytes(), 0o100755))
     if providers:
         buf.extend(record("bird/providers"))
@@ -774,7 +782,8 @@ if __name__ == "__main__":
         # The production kernel has no PL011 console. Only the last successful
         # assertion powers off. A panic or service failure must time out.
         # Only the native handoff exercises the two real 10 s charge timers.
-        bound = 120 if args.handoff and args.native else 90
+        # The session check starts and kills some fifty emulated launches.
+        bound = 120 if args.handoff and args.native else 180 if args.multilib or args.native else 90
         subprocess.run(cmd, check=True, timeout=bound, stdin=subprocess.DEVNULL)
         print("PASS verified FAT to source services" if args.handoff else
               "PASS source service handoff " + ("with overrides" if args.overrides else "with defaults"))

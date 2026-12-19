@@ -42,6 +42,11 @@ grep -q '^ExecStart=' "$units/seatd.service"
 sed -i 's/^After=rocknix-automount.service graphical.target$/After=rocknix-automount.service sysinit.target/' "$units/essway.service"
 grep -qx 'After=rocknix-automount.service sysinit.target' "$units/essway.service"
 
+# A game's scope lives outside the supervisor's unit. Stop it with the menu,
+# including after a crash that left nobody else to do so.
+sed -i '/^ExecStart=/a ExecStopPost=-/usr/bin/bird-scope recover' "$units/essway.service"
+grep -qx 'ExecStopPost=-/usr/bin/bird-scope recover' "$units/essway.service"
+
 # One process mounts RetroArch's six writable views instead of six.
 table=$units/bird-mounts.fstab
 : >"$table"

@@ -7,6 +7,8 @@ set -u
 
 LAUNCHER=/flash/bird/bird-launcher
 RUNNER=/flash/bird/run-content.sh
+CONTENT_CLIENT=${BIRD_CONTENT_CLIENT:-/usr/bin/bird-scope}
+CONTENT_DECLINED=75
 INPUT_TESTER=/flash/bird/bird-input-tester
 REQUEST=/run/bird/bird-launch-request
 FIRST_FRAME=/run/bird/bird-first-frame-ready
@@ -395,6 +397,9 @@ content_cleanup_pending() {
 wait_content_cleanup() {
 	local warned=0
 	while content_cleanup_pending; do
+		# The native owner has no guard service. Finish for one that died.
+		# A live owner and a guarded script session are left alone.
+		[ ! -x "$CONTENT_CLIENT" ] || "$CONTENT_CLIENT" recover
 		if [ "$warned" -eq 0 ]; then
 			printf 'bird waiting for foreground content cleanup uptime='
 			uptime_now
@@ -419,8 +424,17 @@ wait_content_cleanup() {
 run_content() {
 	local result
 	transition_boost
-	"$RUNNER" "$@"
-	result=$?
+	# The source system starts a direct RetroArch game in one process. It
+	# declines anything else before changing it.
+	result=$CONTENT_DECLINED
+	if [ "$1" = "$REQUEST" ] && [ -x "$CONTENT_CLIENT" ]; then
+		"$CONTENT_CLIENT" run "$REQUEST"
+		result=$?
+	fi
+	if [ "$result" -eq "$CONTENT_DECLINED" ]; then
+		"$RUNNER" "$@"
+		result=$?
+	fi
 	# The game may have restored its own governor on the way out.
 	transition_boost
 	# A SIGKILLed runner returns to this shell before its detached guard can
