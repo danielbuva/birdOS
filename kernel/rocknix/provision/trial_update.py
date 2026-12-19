@@ -11,7 +11,10 @@ from layout import BOOT_MIB, geometry, tables
 
 # Recognition is diagnostic only, not admission to offline.LOADERS.
 # See the private package record in kernel/uboot-fast/jump/README.md.
-B_CANDIDATE = (466433, "64155294f73f25b9423a4688f15e2dd5882bd7821483bd7351048954864d804a")
+B_CANDIDATES = (
+    (466433, "64155294f73f25b9423a4688f15e2dd5882bd7821483bd7351048954864d804a"),
+    (474169, "7b370b2a2bdb219bb90ab6a7870e94a90a6de09a2876b8361fdedc2999557a7a"),
+)
 
 
 def check_prefix(prefix, expected, sectors=121561088, *, boot_mib=BOOT_MIB):
@@ -20,9 +23,9 @@ def check_prefix(prefix, expected, sectors=121561088, *, boot_mib=BOOT_MIB):
                     "wrong layout A partition map")
     digest = hashlib.sha256(prefix[8192:8192+411977]).hexdigest()
     if expected not in offline.LOADERS or digest != expected:
-        size, blocked = B_CANDIDATE
-        offline.require(hashlib.sha256(prefix[8192:8192+size]).hexdigest() != blocked,
-                        "experimental loader 64155294 has no signed OS update path")
+        for size, blocked in B_CANDIDATES:
+            offline.require(hashlib.sha256(prefix[8192:8192+size]).hexdigest() != blocked,
+                            f"experimental loader {blocked[:8]} has no signed OS update path")
         offline.require(False, "unsupported loader, check the installed image before choosing an OS bundle")
     return hashlib.sha256(prefix).digest()
 

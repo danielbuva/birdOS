@@ -428,22 +428,22 @@ class Update(UpdateFixture):
         readonly = bytearray(16 << 20)
         sectors = 123473920
         readonly[:512] = next(trial_update.tables(trial_update.geometry("A", sectors)))[1]
-        size, actual = trial_update.B_CANDIDATE
-        self.assertNotIn(actual, u.LOADERS)
-        with self.assertRaisesRegex(ValueError, "unsupported loader"):
-            u.compatible(self.base["boot"], self.base["runtime"], actual)
+        for size, actual in trial_update.B_CANDIDATES:
+            with self.subTest(loader=actual[:8]):
+                self.assertNotIn(actual, u.LOADERS)
+                with self.assertRaisesRegex(ValueError, "unsupported loader"):
+                    u.compatible(self.base["boot"], self.base["runtime"], actual)
 
-        # The real image is not a test dependency. Distinguish the old slice
-        # from the full candidate and make matching the latter error-only.
-        start = 8192
-        readonly[start+411977:start+size] = b"B" * (size - 411977)
-        digest = u.hashlib.sha256(readonly[start:start+size]).hexdigest()
-        with patch.object(trial_update, "B_CANDIDATE", (size, digest)):
-            with self.assertRaisesRegex(ValueError, "64155294 has no signed OS update"):
-                trial_update.check_prefix(readonly, u.CONTROL, sectors)
-            readonly[start+size-1] ^= 1
-            with self.assertRaisesRegex(ValueError, "unsupported loader"):
-                trial_update.check_prefix(readonly, u.CONTROL, sectors)
+                # Model the full byte extent without requiring the lab image.
+                start = 8192
+                readonly[start+411977:start+size] = b"B" * (size - 411977)
+                digest = u.hashlib.sha256(readonly[start:start+size]).hexdigest()
+                with patch.object(trial_update, "B_CANDIDATES", ((size, digest),)):
+                    with self.assertRaisesRegex(ValueError, f"{digest[:8]} has no signed OS update"):
+                        trial_update.check_prefix(readonly, u.CONTROL, sectors)
+                    readonly[start+size-1] ^= 1
+                    with self.assertRaisesRegex(ValueError, "unsupported loader"):
+                        trial_update.check_prefix(readonly, u.CONTROL, sectors)
         self.assertEqual(u.current(self.flash, self.data), self.base)
 
     def test_independently_pinned_trial_card(self):

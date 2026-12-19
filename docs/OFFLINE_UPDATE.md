@@ -21,7 +21,7 @@ and [data ownership](DATA_V1.md); these are not partitioning instructions.
 | Case | Allowed changes | Rollback / recovery |
 | --- | --- | --- |
 | Signed Layout A update, exact base and approved loader/kernel/DTB/SYSTEM combination | Stage new boot and runtime trees; switch the selector last. Never write the raw prefix or partition map. | Before accept, explicitly revert to the verified previous trees. After retirement, repair needs the exact retained signed inventory and bytes; this is not automatic fallback. |
-| Device B's experimental `64155294` loader (B carries its successor `7b370b2a`, 474,169 bytes, since 2026-12-19, equally unsupported) | No signed OTA or trial activation yet. Its 466,433-byte image differs from the 411,977-byte lab allowlist images; matching the complete candidate only reports this block. | Leave the prefix and OS unchanged; an edge signed for an older loader does not apply. The next safe-mode package tested in the harness is a different, uninstalled identity. |
+| Device B's experimental loaders: prior `64155294` (466,433 bytes) and installed successor `7b370b2a` (474,169 bytes) | No signed OTA or trial activation. The lab updater recognizes either complete image only to report the block. Neither is one of the 411,977-byte lab allowlist images. | Leave the prefix and OS unchanged; an edge signed for an older loader does not apply. B's safe mode restarts the boot path; it is not an OS release rollback mechanism. |
 | Same supported STORAGE and pack epochs | Keep the existing ext4 image and user DATA, including saves and settings. A new provider may use a distinct save namespace. | Keep edits made under either release; never restore a STORAGE snapshot as part of OS rollback. Provider save import requires explicit compatibility and copies, not an implicit merge. |
 | Add-on plan, same release | The browser exports missing advertised packs and merged `BIRD/bird-config.json`. The export describes intent, not signed installed state or proof of live pack bytes. | The OTA does not rewrite the plan. Keep it byte-for-byte through update, reversion, and repair. Accepted signed selection remains authoritative. Do not reuse an old plan as proof of compatibility on a newer release. |
 | Unknown STORAGE schema, pack epoch, loader, geometry, or base | Refuse unknown combinations before writing. The maintenance path cannot repartition, install another loader or reseed `/storage`. | Stop and keep the original. A future epoch migration needs a separate copy, free-space and rollback proof, and review before activation. |
@@ -52,7 +52,7 @@ files, and interruptions before and after the selector switch. Verify
 explicit rollback and external selector repair, late save/settings edits
 and the untouched prefix. Repeat the physical SD cut and cold start on
 a spare before promoting. The boot team's
-[existing cold-start record](BOOT_CONTRACT.md#cold-start-of-the-candidate-on-b-experimental)
+[safe-mode cold-start record](BOOT_CONTRACT.md#the-safe-mode-loader-on-b-experimental)
 only covers the installed original OS on B; this update handoff has no
 new hardware evidence.
 
