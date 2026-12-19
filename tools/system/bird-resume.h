@@ -58,6 +58,20 @@ static void bird_resume_notice(const char *msg)
          MESSAGE_QUEUE_ICON_DEFAULT, MESSAGE_QUEUE_CATEGORY_WARNING);
 }
 
+/* People who just play shouldn't hear about a recovery that worked. Only
+ * our own test builds show it, so any new release name stays quiet. The
+ * log has it either way. Read only after a recovery. */
+static bool bird_resume_testing(void)
+{
+   char line[4096], *at;
+   FILE *file = fopen("/proc/cmdline", "r");
+   bool ok = file && fgets(line, sizeof(line), file);
+   if (file)
+      fclose(file);
+   return ok && (at = strstr(line, " bird_release=")) &&
+         (!strncmp(at + 14, "dev-", 4) || !strncmp(at + 14, "source-", 7));
+}
+
 /* Play continues from the battery save already in the core. Move the
  * state to a slot first, so this decision happens once. */
 static void bird_resume_keep(enum bird_pair_result why)
@@ -74,6 +88,9 @@ static void bird_resume_keep(enum bird_pair_result why)
          "The resume point couldn't be loaded. It is kept in state slot %d.", slot);
    RARCH_WARN("[State] %s\n", msg);
    bird_resume_reset();
+   if (!bird_resume_testing())
+      return;
+   RARCH_LOG("[State] Shown on screen in this test build.\n");
    bird_resume_notice(msg);
 }
 

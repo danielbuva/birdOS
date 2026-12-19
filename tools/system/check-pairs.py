@@ -84,7 +84,7 @@ class Game:
         self.steps = folder / "steps"
 
     def run(self, stop=None, commands="", interval=0, index=True, keep=0, frames=32,
-            auto=True, extra=()):
+            auto=True, extra=(), release=""):
         options = dict(video_driver="null", audio_driver="null", input_driver="null",
                        input_joypad_driver="null", video_threaded=False, video_vsync=False,
                        config_save_on_exit=False, menu_driver="rgui", history_list_enable=False,
@@ -110,6 +110,9 @@ class Game:
             env["CHECK_STOP"] = str(stop)
         if commands:
             env["CHECK_COMMANDS"] = commands
+        line = self.folder / "cmdline"
+        line.write_text("quiet" + (release and f" bird_release={release}") + " panic=0\n")
+        env["CHECK_CMDLINE"] = str(line)
         p = subprocess.run([*self.command, "-v", f"--max-frames={frames}", "--config", config,
                             *extra, "-L", self.core, self.rom], cwd=self.folder, env=env,
                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -140,6 +143,8 @@ class Game:
 
 
 MIXED = "Started from your in-game save"
+DAMAGED = "The resume point couldn't be loaded"
+SHOWN = "Shown on screen"
 RESUMED = "Resume applied."
 # Set with a frontend whose VRR hotkey was rebuilt as undo.
 UNDO = "CHECK_UNDO" in os.environ
@@ -256,6 +261,17 @@ def check(game):
     log = game.run()
     assert "couldn't be read" in log and RESUMED in log and game.count()[0] > two[0]
     assert (game.save / "Pair.srm.bird-1").read_bytes() == broken
+
+    # Only a test build shows a recovery. The result is the same.
+    for release in ("dev-current", "source-test", "v7.0", "v7.0-dev-", "239f7e24c6d0-multilib", ""):
+        for files, words in ((mixed, MIXED), (dict(second, **{"Pair.state.auto": good[:-8]}), DAMAGED)):
+            game.put(files)
+            log = game.run(release=release)
+            assert words in log and (SHOWN in log) == release.startswith(("dev-", "source-")), release
+            kept, = game.slots()
+            assert (game.save / kept).read_bytes() == files["Pair.state.auto"]
+            assert game.count()[0] > two[0] and RESUMED in game.run(release=release)
+    print("PASS quiet recovery outside test builds", flush=True)
 
     # A fixed slot range keeps recovery away from the quick save slot.
     game.put(mixed)

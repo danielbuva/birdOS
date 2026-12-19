@@ -57,6 +57,16 @@ ssize_t write(int fd, const void *data, size_t size)
    return real(fd, data, size);
 }
 
+/* A frontend for another release. */
+FILE *fopen(const char *path, const char *mode)
+{
+   typedef FILE *(*call)(const char*, const char*);
+   const char *other = getenv("CHECK_CMDLINE");
+   NEXT(call, "fopen");
+   return real(other && !strcmp(path, "/proc/cmdline") ? other : path, mode);
+}
+FILE *fopen64(const char *path, const char *mode) { return fopen(path, mode); }
+
 /* Commands by frame, "20 LOAD_STATE_SLOT 1;40 RESET". */
 ssize_t read(int fd, void *data, size_t size)
 {
