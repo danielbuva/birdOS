@@ -265,16 +265,23 @@ class Chooser(unittest.TestCase):
         self.open("#add")
         for wrong in ("v2", None):
             self.upload(dict(OLD, release=wrong), "#addon-file")
+            origin = "from " + wrong if wrong else "from an unpublished plan"
+            expect(self.page.locator("#addon-status")).to_contain_text(origin)
             self.option("movies").check()
             expect(self.page.locator("#download")).to_be_disabled()
             expect(self.page.locator("#status")).to_contain_text("require birdOS v1")
         self.assertNotIn("packs/mpv.birdpack", self.requests)
-        self.upload(dict(OLD, menu="cart-bird"), "#addon-file")
+        self.upload(dict(OLD, menu="cart-bird", options=["sys-gbc"]), "#addon-file")
+        # Both cards have release v1 and one choice. A checked, disabled
+        # option unique to each card proves that async import has rendered.
+        expect(self.option("sys-gbc")).to_be_disabled()
+        expect(self.option("sys-gbc")).to_be_checked()
         self.option("movies").check()
         expect(self.page.locator("#status")).to_contain_text("only shows games")
         expect(self.page.locator("#download")).to_be_disabled()
         self.upload(OLD, "#addon-file")
-        expect(self.page.locator("#addon-status")).to_contain_text("from v1")
+        expect(self.option("sys-gb")).to_be_disabled()
+        expect(self.option("sys-gb")).to_be_checked()
         self.option("music").check()
         self.option("movies").check()
         with ZipFile(io.BytesIO(self.download())) as z:
