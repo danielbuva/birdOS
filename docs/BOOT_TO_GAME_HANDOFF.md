@@ -678,7 +678,7 @@ hashed and nothing extra is written. Ordinary readers skip the new block.
 |---|---|
 | State and battery match | Resume. |
 | Battery is the file the state was replacing, or is missing or blank | Publication stopped halfway. Resume. The battery is written again at exit. |
-| Any other battery | It is newer. Start from it, move the state to a numbered slot and say so once. |
+| Any other battery | It is newer. Start from it, move the state to a numbered slot and say so once. The message is for development. A public release must recover quietly. |
 | State damaged or refused by the core | Same, with its own message. |
 | State without the block, battery bytes found inside it | Resume, and keep the original in a slot when a new state replaces it. |
 | Battery unreadable | Rename it aside as `.bird-N`. Resume from the verified copy in the state. |

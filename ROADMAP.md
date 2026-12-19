@@ -191,8 +191,11 @@ measurements are in the linked evidence. Reopen one only with a new reason.
 3. **RAM training.** Only read calibration trains today. Full training needs
    a new SPL and checks on every unit.
 4. **Save recovery wording.** The newer in-game save wins and the resume point
-   moves to a numbered slot, as dani asked on 2026-12-15. Only the two on-screen
-   messages still need a look.
+   moves to a numbered slot, as dani asked on 2026-12-15. Settled on 2026-12-18:
+   the two on-screen messages are for development. Before a public release,
+   normal play and exit must never reach that state, and users must not see
+   them. Power loss can still cause it, so a release recovers quietly and
+   still keeps the state in a slot.
 5. **X and Y.** Three components disagree on which raw key is X. One labelled
    press on a device settles it. Favorites stay on Y.
 6. **Boot files and records.** Contiguous boot files, a versioned boot record
