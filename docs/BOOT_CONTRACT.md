@@ -160,7 +160,10 @@ loader `64155294…` was written to card B's raw loader area (bytes 49,152 to
 | | Original inline loader | Candidate |
 |---|---:|---:|
 | Power-on by hand | 1765.8 [1762.8–1784.3], n=5 | 1355.7 [1354.2–1363.0], n=5 |
-| Restart | 1645.2 [1642.9–1647.8], n=5 | 1232.1 [1231.0–1233.1], n=3 |
+| Restart | 1645.2 [1642.9–1647.8], n=5 | 1231.7 [1226.4–1236.2], n=60 |
+
+The 60 restarts ran back to back on 2026-12-18 (lid closed, on USB power) with
+no hang and no slow read. Three earlier restarts gave 1232.1 [1231.0–1233.1].
 
 * dani chose to keep it on B. A and C keep their loaders.
 * All 8 boots were clean. Power-off worked after the cold starts. The rails

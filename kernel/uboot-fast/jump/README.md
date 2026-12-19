@@ -247,8 +247,11 @@ collected by `run.py` as `early`), one harness boot each at 1416 MHz:
 
 Most of this time sets up the records for 2 GiB of RAM pages. Deferring it
 moves part of the work behind other boot steps and saved about 40 ms net.
-Five more boots each gave the same 39 ms ([table](#the-next-package)). Check
-memory use and first game start before using it.
+Five more boots each gave the same 39 ms ([table](#the-next-package)). It
+costs no memory on B: 50 s after boot with caches dropped, `MemAvailable` is
+1,888,808 kB [1,888,044–1,891,504] with it and 1,881,528 kB
+[1,881,196–1,884,032] without (n=3 each, alternating). Linux sets up the rest
+in 20 ms before init. Check first game start before using it.
 
 Considered and not pursued: 1.8 V (UHS) card mode. The card slot's supply is
 shared and always on, so the card cannot be power-cycled. After a switch to
