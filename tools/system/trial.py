@@ -33,7 +33,8 @@ KNOBS = ['/sys/devices/system/cpu/cpufreq/policy0/scaling_governor', '/sys/devic
     '/sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq',
     '/sys/devices/platform/soc/1800000.gpu/devfreq/1800000.gpu/governor', '/sys/devices/platform/soc/1800000.gpu/devfreq/1800000.gpu/max_freq',
     '/sys/class/leds/green:power/brightness', '/sys/class/leds/red:status/brightness',
-    '/sys/class/backlight/backlight/brightness', '/sys/class/backlight/backlight/bl_power', '/sys/class/graphics/fb0/blank']
+    '/sys/class/graphics/fb0/blank', '/sys/class/backlight/backlight/brightness', '/sys/class/backlight/backlight/bl_power',
+    '/sys/kernel/rcu_expedited']
 def knobs(): return {k: read(k) for k in KNOBS if P(k).exists()}
 def sysctls():
     out = {}
@@ -67,6 +68,9 @@ def pause(state):
     sh('systemctl', 'stop', *UDEV)
 def resume(state):
     for k, v in state.get('knobs', {}).items():
+        # This file can say blanked while the panel is on. Writing it also
+        # switches the backlight, which is restored after it.
+        if k.endswith('blank') and state['knobs'].get('/sys/class/backlight/backlight/bl_power') == '0': v = '0'
         try:
             if read(k) != v or k.endswith('blank'): P(k).write_text(v)
         except OSError as e: print('restore', k, e, flush=True)

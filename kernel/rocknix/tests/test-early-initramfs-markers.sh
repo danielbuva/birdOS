@@ -124,6 +124,14 @@ EOF
 diff -u "$PAYLOAD/expected-mounts" "$PAYLOAD/etc/fstab"
 [ "$(grep -c '/usr/bin/busybox mount ' "$PAYLOAD/init")" = 2 ] ||
     fail 'only the fallback and the /run move should mount with BusyBox'
+# Grace periods are expedited once sysfs is mounted and before Bird starts.
+sed -n '/^if \/opt\/bird\/bird-early-fifo; then$/p; /rcu_expedited/p; /^bird_start init-start$/p' \
+    "$PAYLOAD/init" >"$PAYLOAD/rcu"
+diff -u - "$PAYLOAD/rcu" <<'EOF'
+if /opt/bird/bird-early-fifo; then
+echo 1 >/sys/kernel/rcu_expedited || :
+bird_start init-start
+EOF
 sed -n '/^\/bird-early.sh handoff$/p; /mount --move/p; /kernel-overlays-setup/p' "$PAYLOAD/init" >"$PAYLOAD/handoff"
 diff -u - "$PAYLOAD/handoff" <<'EOF'
 /bird-early.sh handoff

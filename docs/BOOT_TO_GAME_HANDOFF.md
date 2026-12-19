@@ -229,11 +229,41 @@ RUNNING, not a person hearing it.
 The script runs about 60 short commands for locks, records and moves, plus a
 `systemd-run` crash guard. A shell trace (n=1, which itself adds time) blamed
 about 0.65 s on them. That was too high for an untraced launch. The whole
-saving is 0.44 s. The work is sequential on one core here and has not been
-measured on four. What remains is the frontend's own start.
+saving is 0.44 s on one core.
+
+C later came up with all four CPUs. The same comparison, n=9 each: request to
+sound 813 [800-825] against 439 [420-453] ms, and frontend gone to owner
+returned 165 against 1 ms. What remains is the frontend's own start.
 
 A card without the `save-profile` marker declines and still uses the script.
 The first trial declined every launch for that reason.
+
+### Expedited grace periods
+
+Closing an evdev node waits for an RCU grace period. On C each close takes 9
+to 33 ms with no CPU use. RetroArch probes several input nodes while starting,
+so about 70 ms of its start was waiting. The same wait sits behind unmounts
+and other teardown. Linux expedites grace periods until it starts `/init`,
+then stops. `/init` now turns them back on through
+`/sys/kernel/rcu_expedited`, right after it mounts sysfs.
+
+Isolated trials on C, installed kernel, four CPUs, the same SYSTEM in both
+arms, native owner. Warm launches n=9 each, boots n=5 each, alternating. Boot
+times count from PID 1.
+
+| ms | Normal | Expedited |
+| --- | ---: | ---: |
+| Warm: request to sound | 439 [430-470] | 354 [350-364] |
+| Warm: stop signal to frontend exit | 192 [163-196] | 132 [129-134] |
+| Boot: application contract, at the menu | 1570 [1532-1840] | 1507 [1501-1513] |
+| Boot: queued game, PCM running | 2218 [2184-2234] | 2089 [2079-2129] |
+| Boot: queued game, second page flip | 2295 [2252-2306] | 2160 [2159-2207] |
+
+The replacement launcher's first frame did not change beyond noise. An
+expedited grace period interrupts the CPUs that are awake and leaves idle ones
+alone. Battery use and frame pacing during play are not measured. The trials
+set the value just before PID 1, so the part of `/init` before that is not in
+these numbers.
 
 ### First sound
 

@@ -290,6 +290,15 @@ awk '
 	$0 == "# create directories" || $0 == "# temp mountpoint for updates" { next }
 	/^# Get a serial number if present/ { next }
 	/^\/usr\/bin\/busybox mkdir -p \/(dev|proc|sys|tmp|flash|sysroot|storage|run|update)$/ { next }
+	# Closing an input device, a mount or a namespace waits for an RCU
+	# grace period, 9 to 33 ms on this board. Ask for expedited ones.
+	# They interrupt only CPUs that are awake. Linux does the same until
+	# it starts this script.
+	$0 == "/usr/bin/busybox mount -t sysfs sysfs /sys" {
+		print
+		print "echo 1 >/sys/kernel/rcu_expedited || :"
+		next
+	}
 	# Usually /proc/net/pnp contains just #MANUAL. Preserve the two grep
 	# filters and truncate stale resolver data even when pnp is absent.
 	/^grep .* \/proc\/net\/pnp .* > \/etc\/resolv.conf$/ {
@@ -575,6 +584,8 @@ for MARKER in storage_image storage_policy storage_namespace storage_services st
 		"$ROOT/kernel/rocknix/stock-root/mount-storage.sh")" = 1 ] || \
 		fail "storage marker count changed: $MARKER"
 done
+[ "$(grep -Fxc 'echo 1 >/sys/kernel/rcu_expedited || :' "$PAYLOAD/init")" = 1 ] || \
+	fail 'early initramfs lacks expedited grace periods'
 [ "$(grep -Fxc 'bird_start init-start' "$PAYLOAD/init")" = 1 ] || \
 	fail 'early start injection count changed'
 [ "$(grep -Fxc '    /opt/bird/bird-card-keys &' "$PAYLOAD/init")" = 1 ] &&
