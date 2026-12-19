@@ -38,6 +38,19 @@ proposals**. A passing build or guest test does not change what is installed.
   inputs and device recovery files.
 - Keep temporary output in ignored `kernel/work/` or a temporary directory.
   No sibling project folders, per-run journals or committed build outputs.
+- Clean up after each experiment and before handing off. Remove your
+  obsolete builds, extracted trees, test images, logs, containers, Docker
+  volumes and worktrees. Leave no archives. Use Git for source history.
+  Keep one current candidate and one known-good recovery build. Retain
+  extra builds only for active comparisons and remove them when done.
+- Share verified immutable source caches, SDKs and toolchains read-only
+  across workers. Isolate writable outputs. Before removing shared resources,
+  check active sessions, mounts, unique work and reproduction inputs.
+  Use targeted cleanup, never a global prune.
+- Keep only backups with a current recovery purpose. Rarely used copies
+  may live on `/Volumes/blue`. Verify the volume and copied bytes before
+  removing local copies. Keep required on-hand recovery files available
+  during device work. Retire superseded copies once replacement is verified.
 
 ## How to approach a change
 
@@ -150,7 +163,7 @@ the workflow or crossing a full-release boundary.
   development build stops. Accept a new canonical release first.
 - No fallback kernel, selector or retry journal exists on the card. A failed
   verification stops for host repair. Keep the active release and its SYSTEM
-  intact. Archive old releases only on explicit request.
+  intact. Remove obsolete releases through the verified cleanup workflow.
 - Add workflow hardening only for an observed failure or a direct risk of
   losing data or production state.
 
