@@ -249,14 +249,16 @@ static bool bird_ram_write(const char *path, const void *data, size_t size,
 
 /* These cores write files of their own and put the same progress in a
  * state, so an older state would replace them. A state names the files it
- * belongs with by hash. The late ones write while they close. */
+ * belongs with by hash. The late ones write while they close. FinalBurn
+ * Neo also writes .nv, but leaves that out of its states. */
 static const struct bird_files_core
 {
    const char *name, *files[5];
    bool late;
+   const char *shared;  /* one set for every game, in the system folder */
 } bird_files_cores[] = {
    { "DeSmuME",        { ".dsv" }, false },
-   { "Flycast",        { ".bin", ".eeprom" }, false },
+   { "Flycast",        { ".bin", ".eeprom" }, false, "dc/vmu_save_" },
    { "FinalBurn Neo",  { ".fs", ".hi", ".memcard" }, true },
    { "MAME 2003-Plus", { ".nv", ".hi", ".mem" }, true },
    { "Nestopia",       { ".sav", ".ups", ".ips" }, true },
@@ -268,6 +270,7 @@ struct bird_files
    const struct bird_files_core *core;
    bool owned;          /* the folder belongs to this game alone */
    size_t dir;          /* length of the folder in path */
+   const char *system;  /* where the shared ones are, or NULL */
    char *stem, path[];
 };
 
@@ -293,21 +296,28 @@ static struct bird_files *bird_files_new(const struct bird_files_core *core)
 {
    const char *dir = runloop_state_get_ptr()->savefile_dir;
    const char *content = path_get(RARCH_PATH_CONTENT), *dot;
+   const char *system = NULL;
    size_t n = strlen(dir), m;
    struct bird_files *files;
    content = content ? path_basename(content) : "";
    m = strlen(content);
    while (n > 1 && dir[n - 1] == '/')
       n--;
-   if (!n || !m || !(files = (struct bird_files*)calloc(1, sizeof(*files) + n + m + 2)))
+   dot = strrchr(content, '.');
+   /* Arcade sets are always archives and have no memory cards. */
+   if (core->shared && !(dot && (!strcasecmp(dot, ".zip") || !strcasecmp(dot, ".7z"))))
+      runloop_environment_cb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &system);
+   if (!n || !m || !(files = (struct bird_files*)calloc(1, sizeof(*files) + n + m + 2 +
+         (system ? strlen(system) + 1 : 0))))
       return NULL;
    files->core  = core;
    files->dir   = n;
    files->owned = n > m && dir[n - m - 1] == '/' && !strncmp(dir + n - m, content, m);
    memcpy(files->path, dir, n);
    files->stem  = files->path + n + 1;
-   dot = strrchr(content, '.');
    memcpy(files->stem, content, dot && dot > content ? (size_t)(dot - content) : m);
+   if (system)
+      files->system = strcpy(files->stem + m + 1, system);
    return files;
 }
 
@@ -316,6 +326,55 @@ struct bird_file { char hash[72]; char name[]; };
 static int bird_file_order(const void *a, const void *b)
 {
    return strcmp((*(struct bird_file*const*)a)->name, (*(struct bird_file*const*)b)->name);
+}
+
+static bool bird_files_add(const char *path, const char *name, int64_t size,
+      struct bird_file ***list, size_t *count)
+{
+   struct bird_file **grown, *file = NULL;
+   void *data = NULL;
+   int64_t length = 0;
+   if (filestream_read_file(path, &data, &length) && length == size &&
+         (file = (struct bird_file*)calloc(1, sizeof(*file) + strlen(name) + 1)))
+   {
+      strcpy(file->name, name);
+      bird_sha256(file->hash, (const uint8_t*)data, (size_t)length);
+   }
+   free(data);
+   if (!file || !(grown = (struct bird_file**)realloc(*list, (*count + 1) * sizeof(**list))))
+   {
+      free(file);
+      return false;
+   }
+   *list = grown;
+   grown[(*count)++] = file;
+   return true;
+}
+
+/* Memory cards all games share. A state holds whole cards, so loading an
+ * older one would also take back what other games saved since. */
+static bool bird_files_shared(const struct bird_files *files,
+      struct bird_file ***list, size_t *count)
+{
+   const char *port, *unit;
+   for (port = "ABCD"; files->system && *port; port++)
+      for (unit = "12"; *unit; unit++)
+      {
+         struct stat st;
+         char path[PATH_MAX_LENGTH];
+         size_t n = strlen(files->system) + 1;
+         if ((size_t)snprintf(path, sizeof(path), "%s/%s%c%c.bin", files->system,
+               files->core->shared, *port, *unit) >= sizeof(path))
+            return false;
+         if (stat(path, &st))
+         {
+            if (errno != ENOENT && errno != ENOTDIR)
+               return false;
+         }
+         else if (st.st_size && !bird_files_add(path, path + n, st.st_size, list, count))
+            return false;
+      }
+   return true;
 }
 
 static bool bird_files_scan(const struct bird_files *files, const char *sub,
@@ -333,11 +392,8 @@ static bool bird_files_scan(const struct bird_files *files, const char *sub,
    while (ok && (errno = 0, entry = readdir(dir)))
    {
       struct stat st;
-      struct bird_file **grown, *file;
       char name[PATH_MAX_LENGTH];
       size_t i, n = strlen(entry->d_name);
-      void *data = NULL;
-      int64_t length = 0;
       if (*entry->d_name == '.')
          continue;
       if ((size_t)snprintf(name, sizeof(name), "%s%s", sub, entry->d_name) >= sizeof(name) ||
@@ -349,8 +405,9 @@ static bool bird_files_scan(const struct bird_files *files, const char *sub,
       }
       if (S_ISDIR(st.st_mode))
       {
-         /* Cores use one folder below, such as nvram. */
-         if (!*sub)
+         /* MAME goes deepest, with mame2003-plus/nvram. */
+         const char *slash = strchr(sub, '/');
+         if (!slash || !slash[1])
          {
             strlcat(name, "/", sizeof(name));
             ok = bird_files_scan(files, name, list, count);
@@ -368,24 +425,7 @@ static bool bird_files_scan(const struct bird_files *files, const char *sub,
          continue;
       if (!st.st_size)
          continue;
-      ok = false;
-      if (!filestream_read_file(path, &data, &length) || length != st.st_size ||
-            !(file = (struct bird_file*)calloc(1, sizeof(*file) + strlen(name) + 1)))
-      {
-         free(data);
-         break;
-      }
-      strcpy(file->name, name);
-      bird_sha256(file->hash, (const uint8_t*)data, (size_t)length);
-      free(data);
-      if (!(grown = (struct bird_file**)realloc(*list, (*count + 1) * sizeof(**list))))
-      {
-         free(file);
-         break;
-      }
-      *list = grown;
-      grown[(*count)++] = file;
-      ok = true;
+      ok = bird_files_add(path, name, st.st_size, list, count);
    }
    ok = ok && !errno;
    closedir(dir);
@@ -398,7 +438,8 @@ static bool bird_files_hash(const struct bird_files *files, char *hash)
    struct bird_file **list = NULL;
    size_t i, count = 0, length = 0;
    char *text = NULL, *p;
-   bool ok = files && bird_files_scan(files, "", &list, &count);
+   bool ok = files && bird_files_scan(files, "", &list, &count) &&
+         bird_files_shared(files, &list, &count);
    *hash = '\0';
    for (i = 0; i < count; i++)
       length += strlen(list[i]->name) + sizeof(list[i]->hash) + 2;

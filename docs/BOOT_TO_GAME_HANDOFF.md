@@ -882,7 +882,7 @@ that put the same progress in a private file and in a state:
 | Core | Files | Written | Effect of loading an older state |
 | --- | --- | --- | --- |
 | DeSmuME | `.dsv` | During play | `load_state` in `mc.cpp` rewrites the whole file at once |
-| Flycast | VMU `.bin`, Naomi `.eeprom` | During play | Old card in memory, newer blocks on the card, then mixed writes |
+| Flycast | Shared `system/dc/vmu_save_*.bin`, per-game VMU `.bin`, Naomi `.eeprom` | During play | Old card in memory, newer blocks on the card, then mixed writes |
 | FBNeo, MAME 2003-Plus | `.fs`, `.hi`, `.memcard`, `.nv`, `.mem` | On close | Replaced on close |
 | Nestopia disk games | `.sav`, `.ups`, `.ips` | On close | Replaced on close |
 | fake-08 | `cdata/*.p8d.txt` | On close | Replaced on close |
@@ -902,9 +902,28 @@ folder.
 `build.sh saves` proves the rule with stand-in cores for both kinds,
 stopped before every write. The frontend without it failed that test after
 an in-game save. The real fake-08 resumed its own pairs and refused an old
-state. The others were only read, not run. Not covered: choosing an older
+state. Not covered: choosing an older
 slot by hand in these cores still replaces their files, Naomi `.nvmem`, and
 torn writes by the cores themselves.
+
+Our default Flycast options share one set of memory cards between all
+Dreamcast games, in the system folder. Until 2026-12-19 the rule looked only
+in the save folder, so an older state could take back every game's newer
+saves. The hash now includes those cards, except for archives, which are
+arcade sets. The cost is that saving in one Dreamcast game moves another
+game's resume point to a slot. Per-game cards would avoid that but need a
+migration of existing cards.
+
+Real cores in the container on 2026-12-19, null drivers, scratch saves:
+DeSmuME on the rebuilt 32-bit frontend (Anguna and a 256 KiB Brain Age save)
+and FinalBurn Neo (Metal Slug) resumed their own pairs, and a changed file
+always beat the state. Anguna and Metal Slug were also stopped before every
+file change the frontend makes. Writes a core makes through stdio were not
+stopped. FinalBurn Neo's `.nv` is left out of its states, so it needs no
+hash. Galaga on MAME 2003-Plus showed that the scan stopped one folder above
+its `hi` and `nvram` files, so they were never compared. It now goes two
+folders down, and a changed score file beats the state. Flycast needs a GPU and was only tested with a
+stand-in that keeps its card where Flycast does. Nestopia was only read.
 
 **Refused states.** Gambatte and PUAE reported success after refusing a
 state, so the frontend announced a resume and then replaced the automatic

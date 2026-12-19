@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/syscall.h>
 #include <sys/types.h>
 #include <unistd.h>
 
@@ -28,7 +29,7 @@ static void step(const char *name, const char *path)
       real_open = (int(*)(const char*, int, ...))dlsym(RTLD_NEXT, "open");
    if (log && (fd = real_open(log, O_WRONLY | O_CREAT | O_APPEND, 0600)) >= 0)
    {
-      ssize_t ignored = syscall(64, fd, line, snprintf(line, sizeof(line), "%d %s %s\n", n, name, path));
+      ssize_t ignored = syscall(SYS_write, fd, line, snprintf(line, sizeof(line), "%d %s %s\n", n, name, path));
       (void)ignored;
       close(fd);
    }

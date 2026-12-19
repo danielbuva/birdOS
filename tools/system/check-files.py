@@ -1,6 +1,6 @@
 """An automatic state must not replace newer files a core writes itself.
 
-check-files.py EARLY_CORE LATE_CORE FRONTEND... with check-stop.c preloaded"""
+check-files.py EARLY_CORE LATE_CORE DEEP_CORE CARD_CORE FRONTEND... with check-stop.c preloaded"""
 from importlib import import_module
 from pathlib import Path
 import struct
@@ -29,7 +29,7 @@ class Game(pairs.Game):
 
     def put(self, files):
         for name in files:
-            (self.save / name).parent.mkdir(exist_ok=True)
+            (self.save / name).parent.mkdir(parents=True, exist_ok=True)
         for p in self.save.rglob("*"):
             if p.is_file():
                 p.unlink()
@@ -40,6 +40,30 @@ class Game(pairs.Game):
         # A core's own write can stop after creating an empty file.
         data = self.own.read_bytes() if self.own.exists() else b""
         return struct.unpack_from("<I", data)[0] if data else 0
+
+
+class CardGame(Game):
+    """Progress is on a card every game shares, outside the save folder."""
+
+    def __init__(self, folder, command, core, rom="Pair.tst"):
+        super().__init__(folder, command, core, "unused", True)
+        self.rom = folder / rom
+        self.rom.write_bytes(b"test")
+        self.root = folder
+        self.own = folder / "dc/vmu_save_A1.bin"
+
+    def files(self):
+        cards = {f"dc/{p.name}": p.read_bytes() for p in self.own.parent.glob("*")}
+        return dict(super().files(), **cards)
+
+    def put(self, files):
+        self.own.parent.mkdir(exist_ok=True)
+        for p in self.own.parent.glob("*"):
+            p.unlink()
+        super().put({k: v for k, v in files.items() if not k.startswith("dc/")})
+        for name, data in files.items():
+            if name.startswith("dc/"):
+                (self.folder / name).write_bytes(data)
 
 
 def check(game):
@@ -66,7 +90,7 @@ def check(game):
             assert RESUMED in game.run() and game.saved() == before + 2
             if game.slots():
                 assert first["Pair.state.auto"] in game.files().values()
-    own = str(game.own.relative_to(game.save))
+    own, = [k for k in first if ".state" not in k and k.endswith(game.own.name)]
 
     # The file is newer, or a state from before this format can't say.
     for state in (first["Pair.state.auto"], pairs.without_pair(second["Pair.state.auto"])):
@@ -95,8 +119,8 @@ def check(game):
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("enable Python checks")
-    early, late, *command = sys.argv[1:]
-    for core, name in ((early, "Pair.dsv"), (late, "fbneo/Pair.fs")):
+    early, late, deep, card, *command = sys.argv[1:]
+    for core, name in ((early, "Pair.dsv"), (late, "fbneo/Pair.fs"), (deep, "mame2003-plus/hi/Pair.hi")):
         for owned in (False, True):
             with tempfile.TemporaryDirectory(prefix="bird-files.") as tmp:
                 game = Game(Path(tmp), command, Path(core), name, owned)
@@ -110,3 +134,21 @@ if __name__ == "__main__":
                     steps = check(game)
                 print("PASS", Path(name).suffix, "own folder" if owned else "shared folder",
                       steps, "stops", flush=True)
+    with tempfile.TemporaryDirectory(prefix="bird-files.") as tmp:
+        game = CardGame(Path(tmp), command, Path(card))
+        steps = check(game)
+        # Another game saved to a second card. The state holds an old copy.
+        other = game.own.with_name("vmu_save_B1.bin")
+        other.write_bytes(b"one")
+        assert MIXED in game.run() and other.read_bytes() == b"one"
+        assert RESUMED in game.run()
+        # The console's clock and settings are not progress.
+        game.own.with_name("dc_nvmem.bin").write_bytes(b"clock")
+        assert RESUMED in game.run()
+    with tempfile.TemporaryDirectory(prefix="bird-files.") as tmp:
+        # An arcade set on the same core has no cards.
+        game = CardGame(Path(tmp), command, Path(card), "Pair.zip")
+        game.run()
+        game.own.with_name("vmu_save_B1.bin").write_bytes(b"one")
+        assert RESUMED in game.run()
+    print("PASS shared cards", steps, "stops", flush=True)

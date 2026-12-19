@@ -68,11 +68,13 @@ case $1 in
         build+=(-I/work/apps/retroarch/libretro-common/include /recipe/check-files.c)
         "${build[@]}" -DNAME='"DeSmuME"' -DFILE_NAME='"Pair.dsv"' -DLATE=0 -o /tmp/early_libretro.so
         "${build[@]}" -DNAME='"FinalBurn Neo"' -DFILE_NAME='"fbneo/Pair.fs"' -DLATE=1 -o /tmp/late_libretro.so
-        for core in early late; do
+        "${build[@]}" -DNAME='"MAME 2003-Plus"' -DFILE_NAME='"mame2003-plus/hi/Pair.hi"' -DLATE=1 -o /tmp/deep_libretro.so
+        "${build[@]}" -DNAME='"Flycast"' -DFILE_NAME='"dc/vmu_save_A1.bin"' -DLATE=0 -DSYSTEM=1 -o /tmp/card_libretro.so
+        for core in early late deep card; do
             printf '%s = "%s"\n' display_name "$core" supported_extensions tst savestate true \
                 savestate_features deterministic >"/tmp/${core}_libretro.info"
         done
-        python3 -B /recipe/check-files.py /tmp/early_libretro.so /tmp/late_libretro.so "${run[@]}"
+        python3 -B /recipe/check-files.py /tmp/early_libretro.so /tmp/late_libretro.so /tmp/deep_libretro.so /tmp/card_libretro.so "${run[@]}"
         exec python3 -B /recipe/check-refuse.py /work/cores "${run[@]}" ;;
     base|armhf)
         make

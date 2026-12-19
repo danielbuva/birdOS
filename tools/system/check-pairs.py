@@ -72,6 +72,7 @@ def without_pair(state):
 
 
 class Game:
+    root = None  # what to stop on, the save folder by default
     def __init__(self, folder, command, core, stop, clock, zipped):
         self.folder, self.command, self.core, self.stop = folder, command, core, stop
         self.zipped = zipped
@@ -104,7 +105,7 @@ class Game:
                                   for k, v in options.items()))
         self.steps.unlink(missing_ok=True)
         env = dict(PATH="/usr/bin:/bin", HOME=str(self.folder), LANG="C",
-                   XDG_CONFIG_HOME=str(self.folder), CHECK_ROOT=str(self.save),
+                   XDG_CONFIG_HOME=str(self.folder), CHECK_ROOT=str(self.root or self.save),
                    CHECK_LOG=str(self.steps))
         if stop:
             env["CHECK_STOP"] = str(stop)

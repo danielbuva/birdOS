@@ -1,6 +1,7 @@
 /* A small core for check-files.py. Like some real ones it keeps its own save
  * file and also puts that progress in states. Build with -DNAME, -DFILE_NAME
- * and -DLATE, which writes the file on close instead of during play. */
+ * and -DLATE, which writes the file on close instead of during play.
+ * -DSYSTEM keeps it in the system folder, as Flycast's shared cards are. */
 #include <fcntl.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -9,6 +10,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "libretro.h"
+
+#ifndef SYSTEM
+#define SYSTEM 0
+#endif
 
 static struct { uint32_t frames, saved, data[254]; } now;
 static retro_environment_t env;
@@ -45,7 +50,8 @@ void retro_get_system_info(struct retro_system_info *i)
    memset(i, 0, sizeof(*i));
    i->library_name = NAME;
    i->library_version = "1";
-   i->valid_extensions = "tst";
+   i->valid_extensions = "tst|zip";
+   i->block_extract = true;
    i->need_fullpath = true;
 }
 void retro_get_system_av_info(struct retro_system_av_info *i)
@@ -85,14 +91,15 @@ bool retro_load_game(const struct retro_game_info *g)
    const char *dir;
    int fd;
    (void)g;
-   if (!env(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &dir) || !dir)
+   if (!env(SYSTEM ? RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY :
+         RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &dir) || !dir)
       return false;
-   if (strchr(FILE_NAME, '/'))
+   snprintf(path, sizeof(path), "%s/%s", dir, FILE_NAME);
+   for (char *p = path + strlen(dir) + 1; (p = strchr(p, '/')); *p++ = '/')
    {
-      snprintf(path, sizeof(path), "%s/%.*s", dir, (int)strcspn(FILE_NAME, "/"), FILE_NAME);
+      *p = '\0';
       mkdir(path, 0700);
    }
-   snprintf(path, sizeof(path), "%s/%s", dir, FILE_NAME);
    if ((fd = open(path, O_RDONLY)) >= 0)
    {
       if (read(fd, now.data, sizeof(now.data)) == sizeof(now.data))
