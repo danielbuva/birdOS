@@ -47,7 +47,12 @@ static int print_label(const u8 *name) {
     u32 i, n = 11;
     while (n && name[n - 1] == ' ') n--;
     if (!n) return 2;
-    for (i = 0; i < n; i++) out[i] = name[i];
+    /* Shell command substitution drops NULs and trailing newlines. Never
+     * let a malformed volume name turn into the selected label. */
+    for (i = 0; i < n; i++) {
+        if (name[i] < 0x20) return 2;
+        out[i] = name[i];
+    }
     out[n] = '\n';
     return put(out, n + 1) == (long)(n + 1) ? 0 : 2;
 }

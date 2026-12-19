@@ -46,6 +46,9 @@ def ask(image, args=USE):
 
 ROOT = [(b"OTHER      ", 0x08)]
 assert ask(volume()) == (0, b"BIRD\n")
+for bad_label in (b"BIRD\n      ", b"BI\0RD      "):
+    assert ask(volume([(bad_label, 0x08)])) == (2, b"")
+    assert ask(volume(boot=bad_label)) == (2, b"")
 assert ask(volume(ROOT)) == (0, b"OTHER\n"), "the root entry wins"
 assert ask(volume([(b"B\0I\0R\0D\0\0\0\0", 0x0F), (b"GAMES      ", 0x10), (b"\xe5LD        ", 0x08), (b"MY CARD    ", 0x28)])) == (0, b"MY CARD\n")
 assert ask(volume(ROOT, chain=3)) == (0, b"OTHER\n"), "a label past the first cluster"
@@ -57,10 +60,13 @@ assert ask(b"")[0] == ask(bytes(512))[0] == 2
 assert ask(volume(), ["-o", "value"])[0] == 4
 assert ask(volume(), [*USE[:-1], "full"])[0] == 4
 
-# fsck: same arguments /init passes, with the device and checker replaced.
+# Exercise both /init fallbacks with the real label probe. A synthetic
+# block identity lets the host cover aliases without any real devices.
 text = open(FSCK).read()
 for a, b in (("run=/dev/mmcblk0p1", f"run={TMP}/dev"), ('[ -b "$run" ]', '[ -e "$run" ]'),
-             ("/proc/mounts", TMP + "/mounts"), ("/usr/sbin/fsck.fat", TMP + "/check")):
+             ("/proc/self/mountinfo", TMP + "/mounts"), ("/usr/sbin/blkid", TMP + "/blkid"),
+             ("/usr/sbin/fsck.fat", TMP + "/check"),
+             ('stat -Lt "$run"', 'echo "d 0 0 0 0 0 0 0 0 b3 1 0"')):
     assert text.count(a) == 1, a
     text = text.replace(a, b)
 open(TMP + "/fsck", "w").write(text)
@@ -69,18 +75,26 @@ subprocess.run(["chmod", "755", TMP + "/check"], check=True)
 
 
 def fsck(*args):
-    r = subprocess.run(["sh", TMP + "/fsck", *args], capture_output=True, text=True)
+    r = subprocess.run(["sh", TMP + "/fsck", "-T", "-M", *args], capture_output=True, text=True)
     return r.returncode, r.stdout.strip()
 
 
-open(TMP + "/mounts", "w").write("rootfs / rootfs rw 0 0\n")
-assert fsck("-T", "-M", "-p", "-a", "LABEL=BIRD") == (8, ""), "no device yet, so /init retries"
-open(TMP + "/dev", "w").close()
-assert fsck("-T", "-M", "-p", "-a", "LABEL=BIRD") == (4, f"-p -a {TMP}/dev")
-assert fsck("-T", "-M", "-y", "/dev/mmcblk0p1") == (4, f"-y {TMP}/dev")
-assert fsck("-T", "-M", "-p", "-a", "LABEL=OTHER") == (8, "")
-assert fsck("-T", "-M", "-p") == (8, "")
-open(TMP + "/mounts", "a").write(f"{TMP}/dev /flash vfat ro 0 0\n")
-assert fsck("-T", "-M", "-p", "-a", "LABEL=BIRD") == (0, ""), "never a mounted volume"
+boot = ("-p", "-a", "LABEL=BIRD")
+open(TMP + "/mounts", "w").write("1 0 0:1 / / rw - rootfs rootfs rw\n")
+assert fsck(*boot) == (8, ""), "no device yet, so /init retries"
+for bad in (b"", volume(ROOT), volume(boot=b"NO NAME    "), volume([(b"BIRD\n      ", 8)])):
+    open(TMP + "/dev", "wb").write(bad)
+    assert fsck(*boot) == fsck("-y", "LABEL=BIRD") == (8, "")
+open(TMP + "/dev", "wb").write(volume())
+assert fsck(*boot) == (4, f"-p -a {TMP}/dev")
+assert fsck("-y", "/dev/mmcblk0p1") == (4, f"-y {TMP}/dev")
+assert fsck("-n", "LABEL=BIRD") == (4, f"-n {TMP}/dev")
+for args in (("-p", "-a", "LABEL=OTHER"), ("-p",), ("-y", "-w", "LABEL=BIRD"),
+             (*boot, "LABEL=BIRD"), ("-y", "/dev/mmcblk0p2")):
+    assert fsck(*args) == (8, "")
+open(TMP + "/mounts", "a").write("2 1 179:1 / /flash ro - vfat /dev/other-name ro\n")
+assert fsck(*boot) == fsck("-y", "/dev/mmcblk0p1") == (0, ""), "never a mounted volume"
+open(TMP + "/mounts", "w").close()
+assert fsck(*boot) == (8, ""), "cannot verify mounts"
 PY
 echo 'ok - early volume label and check'

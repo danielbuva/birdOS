@@ -158,6 +158,15 @@ tools in a separate compressed archive. The independent build uses the
 Boot sources also pin the Realtek Wi-Fi,
 Bluetooth and shared configuration blobs and their license.
 
+The normal early check calls `fsck.vfat` directly after identifying BIRD
+and verifying the initial mounts. On the fallback and forced repair paths,
+[early-fsck.sh](early-fsck.sh) checks mountinfo by device number. An
+unresolved `LABEL=BIRD` must match the FAT label before repair. An explicit
+`/dev/mmcblk0p1` remains available for the already selected volume. An
+unavailable or mismatched target returns 8 for the existing retry policy.
+Run [test-early-volume.sh](../../kernel/rocknix/tests/test-early-volume.sh)
+for damaged labels, aliases, argument handling and repair status.
+
 The private Linux recipe pins the post-vendor AXP717 drivers and register header.
 In 7.0.11 the USB health path used bit 5 as an address, reading power-on
 status at 0x20. Battery health missed combined faults and its read-modify-write
