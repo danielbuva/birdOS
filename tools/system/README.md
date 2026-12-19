@@ -616,6 +616,11 @@ mask (CPU0 alone or all four CPUs) must stay fixed. A trial ends after
 ten minutes at most. Only the inner shell expands variables in commands.
 A failed command fails the trial after restoring the installed services.
 
+For a queued action the observer checks the foreground scope for a known
+provider process. It records CRTC framebuffer changes and the first
+advancing PCM pointer separately. The compositor can flip before the
+client draws. Observer CPU time covers the sampling loop only.
+
 For settled menu measurements add `--idle` after SECONDS with no queued
 action. Starting 12 seconds after both contracts, the host samples the
 trial's process list and proportional memory (KiB) twice, five seconds

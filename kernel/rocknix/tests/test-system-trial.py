@@ -62,6 +62,21 @@ esac
             self.assertEqual(nodes['loop2'], (stat.S_IFBLK | 0o600, os.makedev(7, 2)))
             self.assertNotIn('mount -t devtmpfs', (SYSTEM/'trial-early.sh').read_text())
 
+    def test_foreground_membership(self):
+        with TemporaryDirectory() as tmp, patch.object(trial, 'ME', Path(tmp)):
+            root = Path(tmp)
+            for pid, comm in [(4, 'retroarch'), (5, 'bash'), (1337, 'mpv')]:
+                proc = root/'proc'/str(pid)
+                proc.mkdir(parents=True)
+                (proc/'comm').write_text(comm + '\n')
+            group = root/'system.slice/bird-content-fixture.scope'
+            group.mkdir(parents=True)
+            procs = group/'cgroup.procs'
+            for pids, expected in [('5\n', None), ('4\n', 'retroarch'),
+                                   ('7\n5\n1337\n', 'mpv'), ('', None)]:
+                procs.write_text(pids)
+                self.assertEqual(trial.foreground(root/'proc'), expected)
+
     def test_namespace_memory(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

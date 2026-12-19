@@ -191,9 +191,24 @@ def unit_cpu():
         except OSError: pass
     return out
 PCM = P('/proc/asound/card0/pcm0p/sub0/status')
+def foreground(proc):
+    # cgroup.procs is read from outside the namespace, so these are host
+    # PIDs. Never credit an installed or unrelated process to the trial.
+    for group in ME.glob('system.slice/bird-content-*.scope/cgroup.procs'):
+        try:
+            pids = read(group).split()
+        except OSError:
+            continue
+        for pid in pids:
+            try:
+                name = read(proc/pid/'comm')
+            except OSError:
+                continue
+            if name in ('retroarch', 'retroarch32', 'mpv', 'luajit', 'ppsspp'):
+                return name
+
 def game_marks(seen, root, crtc, flips):
     now = lambda: round(time.monotonic(), 3)
-    log = root/'storage/bird-data/Bird/log'
     f = crtc.fb()
     if f != crtc.last: crtc.last = f; flips.append((now(), f))
     s = PCM.read_text()
@@ -201,12 +216,11 @@ def game_marks(seen, root, crtc, flips):
     if 'state: RUNNING' in s and 'sound' not in seen:
         hw = [l for l in s.splitlines() if l.startswith('hw_ptr')][0].split(':')[1]
         if int(hw) > 0: seen['sound'] = now()
-    if 'retroarch' not in seen and int(time.monotonic()*50) % 5 == 0:
-        for p in P('/proc').iterdir():
-            if p.name.isdigit() and int(p.name) > 1000:
-                try:
-                    if read(p/'comm') == 'retroarch': seen['retroarch'] = now()
-                except OSError: pass
+    if 'provider' not in seen and (root/'run/bird/content-session.pid').is_file():
+        name = foreground(P('/proc'))
+        if name:
+            seen['provider'] = seen[name] = now()
+
 def idle_sample(root):
     # Read the nested procfs from outside. An in-guest ps pipeline counts
     # itself and can overlap the one-shot library indexer.
@@ -256,6 +270,7 @@ def main():
                      apps='run/bird/application-contract-ready', pipe='run/pipewire/pipewire-0',
                      pulse='var/run/0-runtime-dir/pulse/native')
         crtc = Crtc() if QUEUED else None; flips = []; cpu = []
+        observer = time.process_time()
         while time.monotonic() - t0 < seconds and not ((len(flips) > 12 and 'sound' in seen) if QUEUED else {'first', 'apps'} <= set(seen)):
             if not P('/proc/%d' % pid).exists(): print('pid 1 exited', flush=True); break
             if read('/proc/%d/comm' % pid) != 'systemd': time.sleep(.005); continue
@@ -269,7 +284,7 @@ def main():
             if QUEUED: game_marks(seen, root, crtc, flips)
             if count != len(seen) + min(len(flips), 2) or not cpu: cpu.append((round((time.monotonic() - seen['pid1'])*1000), unit_cpu()))
             time.sleep(.008 if QUEUED else .01)
-        if QUEUED: print(json.dumps(dict(poll_cpu_ms=round(time.process_time()*1000), flips=[(round((t - seen['pid1'])*1000), f) for t, f in flips])), flush=True); os.close(crtc.fd)
+        if QUEUED: print(json.dumps(dict(poll_cpu_ms=round((time.process_time()-observer)*1000), flips=[(round((t - seen['pid1'])*1000), f) for t, f in flips])), flush=True); os.close(crtc.fd)
         assert 'pid1' in seen, 'never reached systemd'
         cpu.append((round((time.monotonic() - seen['pid1'])*1000), unit_cpu()))
         for (a, x), (b, y) in zip(cpu, cpu[1:]):
