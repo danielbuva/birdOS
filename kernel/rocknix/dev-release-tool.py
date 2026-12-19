@@ -320,7 +320,7 @@ HOST_ONLY_SOURCE_TESTS: dict[str, tuple[str, ...]] = {
         "build.sh", "compose.sh", "check-config.sh", "Dockerfile", "sources", "buildroot.patch", "rg34xx_sp_defconfig", "busybox.fragment",
     )},
     **{f"tools/system/{name}": ("test-source-system.sh", "test-core-options.sh") for name in (
-        "cores.sh", "cores.lock", "core-options.cpp", "core-options.sh", "ngp-flash.patch", "check-ngp.c", "mgba-bank.patch", "check-mgba.c", "ngp-lineage.patch", "mgba-settle.patch", "check-mgba-state.c", "pokemini-battery.patch", "handy-battery.patch", "gambatte-refuse.patch", "puae-refuse.patch", "check-refuse.py",
+        "cores.sh", "cores.lock", "core-options.cpp", "core-options.sh", "ngp-flash.patch", "check-ngp.c", "mgba-bank.patch", "check-mgba.c", "ngp-lineage.patch", "mgba-settle.patch", "check-mgba-state.c", "pokemini-battery.patch", "handy-battery.patch", "gambatte-refuse.patch", "puae-refuse.patch", "flycast-lock.patch", "check-refuse.py",
     )},
     **{f"tools/retroarch/{name}": ("test-retroarch-build.sh",) for name in (
         "build.sh", "compile.sh", "sdk.sha256", "link.txt", "providers.sh", "runtime.py", "gb.cfg",

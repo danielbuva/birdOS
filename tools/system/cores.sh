@@ -149,6 +149,8 @@ one() (
         # Say so when a state was refused.
         gambatte) patch -p1 --fuzz=0 </recipe/gambatte-refuse.patch ;;
         puae2021) patch -p1 --fuzz=0 </recipe/puae-refuse.patch ;;
+        # Load a state right after saving one, as undo does.
+        flycast2021) patch -p1 --fuzz=0 </recipe/flycast-lock.patch ;;
     esac
     output=${core}_libretro
     metadata=$output

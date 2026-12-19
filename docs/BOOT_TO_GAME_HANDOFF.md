@@ -922,8 +922,20 @@ file change the frontend makes. Writes a core makes through stdio were not
 stopped. FinalBurn Neo's `.nv` is left out of its states, so it needs no
 hash. Galaga on MAME 2003-Plus showed that the scan stopped one folder above
 its `hi` and `nvram` files, so they were never compared. It now goes two
-folders down, and a changed score file beats the state. Flycast needs a GPU and was only tested with a
-stand-in that keeps its card where Flycast does. Nestopia was only read.
+folders down, and a changed score file beats the state. Nestopia was only
+read.
+
+**Flycast on C.** Crazy Taxi, the source-built core and frontend, isolated,
+scratch saves on the card, 2026-12-19. A changed shared card beat the state
+and both were kept. It also showed that Flycast never resumed. The frontend
+saves an undo copy before it loads a state. That parks Flycast's emulation
+thread on a lock the load then holds, while the load waits 5 s for the thread
+to run and gives up. `flycast-lock.patch` relies on the lock alone. Loading a
+state by hand during play failed 4 of 4 times before and 0 of 5 after. Four
+coherent relaunches resumed. An automatic resume now skips the undo copy,
+because a refused one restarts the core instead. That cut the load step from
+103 [102, 105] to 36 [34, 38] ms, n=8 each, alternating. Audio and input were
+off, and only this game was run.
 
 **Refused states.** Gambatte and PUAE reported success after refusing a
 state, so the frontend announced a resume and then replaced the automatic

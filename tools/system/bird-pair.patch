@@ -582,7 +582,7 @@ index 429c34e..f4abdc0 100644
  
     /* Backup the current state so we can undo this load */
 -   content_save_state("RAM", false);
-+   undo = content_save_state("RAM", false);
++   undo = !bird_resume_applying && content_save_state("RAM", false);
  
 +   if (before)
 +      bird_slot_battery(buf, _len);

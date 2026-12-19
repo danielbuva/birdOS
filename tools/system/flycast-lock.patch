@@ -1,0 +1,95 @@
+--- a/core/libretro/libretro.cpp
++++ b/core/libretro/libretro.cpp
+@@ -219,8 +219,8 @@
+     emu_in_thread = true ;
+     while ( true )
+     {
+-    	performed_serialization = false ;
+     	mtx_mainloop.lock();
++    	performed_serialization = false ;
+     	rend_cancel_emu_wait();
+         dc_run();
+         mtx_mainloop.unlock();
+@@ -232,8 +232,11 @@
+     		break ;
+     	if (reset_requested)
+     	{
+-    		dc_reset(false);
++    		mtx_mainloop.lock();
++    		if (reset_requested)
++    			dc_reset(false);
+     		reset_requested = false;
++    		mtx_mainloop.unlock();
+     	}
+     }
+ 
+@@ -2140,21 +2143,6 @@
+    dc_serialize(&data, &total_size) ;
+ 
+    return total_size;
+-}
+-
+-bool wait_until_dc_running()
+-{
+-	retro_time_t start_time = perf_cb.get_time_usec();
+-	const retro_time_t FIVE_SECONDS = 5*1000000 ;
+-	while(!dc_is_running())
+-	{
+-		if ( start_time+FIVE_SECONDS < perf_cb.get_time_usec() )
+-		{
+-			//timeout elapsed - dc not getting a chance to run - just bail
+-			return false ;
+-		}
+-	}
+-	return true ;
+ }
+ 
+ bool acquire_mainloop_lock()
+@@ -2163,8 +2151,12 @@
+ 	retro_time_t start_time = perf_cb.get_time_usec();
+ 	const retro_time_t FIVE_SECONDS = 5*1000000 ;
+ 
++    /* The thread may be running, about to run, or already parked by an earlier
++     * call. Only the lock says it is out of the way, so don't wait for it to
++     * run first. A start or a dynarec restart can undo one stop. */
+     while ( ( start_time+FIVE_SECONDS > perf_cb.get_time_usec() ) && !(result = mtx_mainloop.trylock())  )
+    	{
++    	dc_stop();
+     	rend_cancel_emu_wait();
+    	}
+ 
+@@ -2181,12 +2173,6 @@
+ 	mtx_serialization.lock();
+     if (settings.rend.ThreadedRendering)
+     {
+-    	if ( !wait_until_dc_running())
+-      {
+-        	mtx_serialization.unlock();
+-        	return false ;
+-    	}
+-
+   		dc_stop();
+   		if ( !acquire_mainloop_lock())
+   		{
+@@ -2222,10 +2208,6 @@
+     if (settings.rend.ThreadedRendering)
+     {
+     	mtx_serialization.lock();
+-    	if ( !wait_until_dc_running()) {
+-        	mtx_serialization.unlock();
+-        	return false ;
+-    	}
+   		dc_stop();
+   		if ( !acquire_mainloop_lock())
+   		{
+@@ -2246,6 +2228,10 @@
+     custom_texture.Terminate();
+ 
+     result = dc_unserialize(&data_ptr, &total_size, size) ;
++#if !defined(TARGET_NO_THREADS)
++    if (result)
++    	reset_requested = false; /* it was for the replaced machine */
++#endif
+ 
+     mmu_set_state();
+     sh4_cpu.ResetCache();
