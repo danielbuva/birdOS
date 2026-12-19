@@ -286,6 +286,12 @@ waits about 0.5 s for `bird-codec.service`, which sits out the speaker's
 such sleep, but it has not run on a device. A small supervisor can only win
 the first wait and part of the second row.
 
+Hiding systemd's eight unit generators, alternating n=5 each, saved 36 ms
+before units load (383 to 347), 28 ms to the replacement launcher's first frame
+(932 to 904) and 36 ms to the application contract (1798 to 1762). No unit
+failed. They only produce a local SSH socket and a skipped remount. **Not
+applied yet.** The next step is to remove them in `tools/system/units.sh`.
+
 [BaseOS](https://github.com/pvaibhav/BaseOS) (MIT) is a useful comparison for
 the same chip. One static C program runs fixed steps and joins the parallel
 ones, and a small helper writes the udev records for input devices only. D-Bus
