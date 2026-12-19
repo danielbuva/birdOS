@@ -46,6 +46,7 @@ int bird_state_keep(const char *path, int slot)
 #define configuration_set_int(s, var, value) ((void)(s), (var) = (value))
 #define RARCH_ERR(...) ((void)0)
 #define RARCH_WARN(...) ((void)0)
+#define RARCH_LOG(...) ((void)0)
 #define PATH_MAX_LENGTH 4096
 #define msg_hash_to_str(id) "failed"
 #define runloop_msg_queue_push(msg, ...) do { assert(*(msg)); notifications++; } while (0)
@@ -133,7 +134,9 @@ int main(void)
          assert(loaded == 2 && !kept && !resets && bird_resume == BIRD_RESUME_IDLE);
       else
       {
-         assert(kept == 1 && resets == fits && restored == fits && notifications == 1);
+         assert(kept == 1 && resets == fits && restored == fits);
+         /* Quiet here, outside a test build, unless the state is stuck. */
+         assert(notifications == !free_slot);
          /* Without a free name the state stays and nothing replaces it. */
          assert(bird_resume == (free_slot ? BIRD_RESUME_IDLE : BIRD_RESUME_FAILED));
          assert(config.ints.state_slot == (free_slot > 0 ? 7 : 0));
