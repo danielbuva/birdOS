@@ -905,6 +905,15 @@ when slots are fixed or limited, so quick saves and rotation do not reach
 them. Loading a slot first publishes the current battery and refuses if
 that fails. The slot's older battery does not replace the newer file until
 the game saves again, including across later resumes. Undo restores both.
+
+The reader checks the envelope, checksum, lengths and offsets before
+restoring the machine. Both the first layout (full copies) and the
+current layout (copies or offsets) are checked. A recognized older
+layout keeps its original on replacement. An unknown version or a
+damaged writer block is kept for recovery. Treating it as a legacy
+state without a block could skip validation. The container tests include
+the earlier layout and lengths which would wrap on armhf.
+
 An RTC base alone is not treated as progress. Core options and content are
 deliberately not part of the decision. A core that keeps its own save file
 can export `retro_bird_resume` and refuse an automatic state older than

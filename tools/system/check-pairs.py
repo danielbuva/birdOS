@@ -72,6 +72,27 @@ def without_pair(state):
     return state[:state.index(b"BIRD", 24)] + b"END \0\0\0\0"
 
 
+def version_one(state):
+    """The prior layout copied each part and kept the offset word zero."""
+    start = state.index(b"BIRD", 24)
+    out = bytearray(state[:start + 88])
+    version, parts = struct.unpack_from("<II", state, start + 8)
+    assert version == 2
+    pos = len(out)
+    for _ in range(parts):
+        kind, size, flags, inside = struct.unpack_from("<4I", state, pos)
+        assert kind in (0, 1)
+        out += struct.pack("<4I", kind, size, flags, 0) + state[pos + 16:pos + 88]
+        pos += 88
+        at = inside or pos
+        out += state[at:at + size] + bytes(-size % 8)
+        if not inside:
+            pos += size + (-size % 8)
+    assert pos == len(state) - 16
+    struct.pack_into("<II", out, start + 4, len(out) - start, 1)
+    return bytes(out) + struct.pack("<II", zlib.crc32(out), 0) + state[-8:]
+
+
 class Game:
     root = None  # what to stop on, the save folder by default
     def __init__(self, folder, command, core, stop, clock, zipped):
@@ -251,14 +272,21 @@ def check(game):
     kept, = game.slots()
     assert (game.save / kept).read_bytes() == legacy and game.count()[0] > two[0]
 
-    # Damage anywhere never reaches the core or disappears.
     good = plain_bytes(game, second["Pair.state.auto"])
-    for at in (4, 9, 40, len(good) // 2, good.index(b"BIRD", 24) + 5, len(good) - 12):
+    old = version_one(good)
+    game.put(dict(second, **{"Pair.state.auto": old}))
+    assert RESUMED in game.run() and game.count()[0] > two[0]
+    kept, = game.slots()
+    assert (game.save / kept).read_bytes() == old
+
+    # Damage anywhere never reaches the core or disappears.
+    start = good.index(b"BIRD", 24)
+    for at in (4, 9, 40, len(good) // 2, start, start + 5, start + 8, len(good) - 12):
         bad = bytearray(good)
         bad[at] ^= 0x40
         game.put(dict(second, **{"Pair.state.auto": bytes(bad)}))
         log = game.run()
-        assert RESUMED not in log, at
+        assert DAMAGED in log and RESUMED not in log, at
         kept, = game.slots()
         assert (game.save / kept).read_bytes() == bad and game.count()[0] > two[0]
     for size in (0, 7, 16, len(good) // 2, len(good) - 8):

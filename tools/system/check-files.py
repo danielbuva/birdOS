@@ -6,6 +6,7 @@ from pathlib import Path
 import struct
 import sys
 import tempfile
+import zlib
 
 pairs = import_module("check-pairs")
 MIXED, RESUMED = pairs.MIXED, pairs.RESUMED
@@ -70,6 +71,7 @@ def late_read(game):
     game.put({})
     game.run()
     first = game.files()
+    damaged(game, first)
     for threaded in (True, False):
         game.put(first)
         log = game.run(delay=True, threaded=threaded)
@@ -86,6 +88,21 @@ def late_read(game):
     log = game.run(delay=True, threaded=True, commands="4 QUIT")
     assert "Delaying state read" in log and RESUMED not in log, log[-2000:]
     assert first == game.files(), game.log[-2000:]
+
+
+def damaged(game, first):
+    # Correct checksum, unsupported layout or out-of-bounds block on armhf.
+    state = first["Pair.state.auto"]
+    start = state.index(b"BIRD", 24)
+    for offset, word in ((start + 8, 3), (start + 88 + 4, 0xfffffff9),
+                         (start + 88 + 12, 0xfffffffc), (12, 0xffffffff)):
+        bad = bytearray(state)
+        struct.pack_into("<I", bad, offset, word)
+        struct.pack_into("<I", bad, len(bad) - 16, zlib.crc32(bad[:-16]))
+        game.put({"Pair.state.auto": bad})
+        assert pairs.DAMAGED in game.run() and game.saved() == 1, offset
+        kept, = game.slots()
+        assert (game.save / kept).read_bytes() == bad
 
 
 def check(game):

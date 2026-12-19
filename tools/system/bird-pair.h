@@ -561,7 +561,8 @@ struct bird_record *bird_record_capture(void)
       size_t room = record->block + length - sizeof(struct bird_tail) - p;
       if (!content_get_memory(&mem, &ram, i) || !ram.path || !*ram.path)
          continue;
-      if (room < sizeof(*part) || room - sizeof(*part) < BIRD_PAD(mem.size))
+      if (room < sizeof(*part) || mem.size > INT32_MAX / 2 ||
+            room - sizeof(*part) < BIRD_PAD(mem.size))
          goto error;
       part->type = ram.type;
       part->size = (uint32_t)mem.size;
@@ -577,6 +578,9 @@ struct bird_record *bird_record_capture(void)
    if (core)
    {
       struct bird_part *part = (struct bird_part*)p;
+      if ((size_t)(record->block + length - sizeof(struct bird_tail) - p) <
+            sizeof(*part) + sizeof(part->old))
+         goto error;
       part->type = BIRD_FILES;
       part->size = sizeof(part->old);
       head->parts++;
@@ -827,41 +831,72 @@ static const uint8_t *bird_part_data(const struct bird_part *part, const void *s
    return part->inside ? (const uint8_t*)state + part->inside : part->data;
 }
 
-/* Find and bound the block before anything trusts it. A state without one
- * is older, not damaged. */
+/* Older readers skip extensions. Recognize our terminal extension even
+ * with a damaged tag by its position and the writer digest in the header.
+ * Leave unrelated extensions alone. */
+static bool bird_writer_block(const uint8_t *p, size_t left)
+{
+   const struct bird_head *head = (const struct bird_head*)p;
+   return left >= sizeof(*head) + sizeof(struct bird_tail) &&
+         head->length == left - 16 && !head->writer[64] &&
+         strspn(head->writer, "0123456789abcdefABCDEF") == 64;
+}
+
+/* Check the entire envelope before handing even its first block to a
+ * core. A legacy state can lack a BIRD block. A damaged one cannot opt
+ * out of validation by changing the block's tag or version. */
 static const struct bird_head *bird_head_find(const void *state, size_t size, bool *bad)
 {
    const uint8_t *p = (const uint8_t*)state, *end = p + size;
    const struct bird_head *head;
    const struct bird_tail *tail;
    const struct bird_part *part;
+   bool machine = false;
+   size_t prefix;
    uint32_t i;
    *bad = false;
    if (size < 8 || memcmp(p, "RASTATE\1", 8))
+   {
+      if ((size >= 7 && !memcmp(p, "RASTATE", 7)) ||
+            (size >= 24 && !memcmp(p + 8, "MEM ", 4) && !memcmp(end - 8, "END \0\0\0", 8)))
+         goto bad;
       return NULL;
+   }
    for (p += 8;;)
    {
       uint32_t n;
       if (end - p < 8)
          goto bad;
+      memcpy(&n, p + 4, 4);
       if (!memcmp(p, "END ", 4))
+      {
+         if (!machine || n || end - p != 8)
+            goto bad;
          return NULL;
+      }
       if (!memcmp(p, "BIRD", 4))
          break;
-      memcpy(&n, p + 4, 4);
+      if (!memcmp(p, "MEM ", 4))
+      {
+         if (machine || !n)
+            goto bad;
+         machine = true;
+      }
+      else if (machine && bird_writer_block(p, end - p))
+         goto bad;
       p += 8;
-      if (BIRD_PAD(n) > (size_t)(end - p))
+      if (n > (size_t)(end - p) || BIRD_PAD(n) > (size_t)(end - p))
          goto bad;
       p += BIRD_PAD(n);
    }
    head = (const struct bird_head*)p;
-   if ((size_t)(end - p) < sizeof(*head) + sizeof(*tail))
+   if (!machine || (size_t)(end - p) < sizeof(*head) + sizeof(*tail))
       goto bad;
-   if (head->version != BIRD_VERSION)
-      return NULL;
+   if (head->version != 1 && head->version != BIRD_VERSION)
+      goto bad;
+   prefix = p - (const uint8_t*)state;
    tail = (const struct bird_tail*)(end - sizeof(*tail));
-   if (head->length != (size_t)(end - p) - 16 || tail->reserved || memcmp(tail->end, "END \0\0\0", 8) ||
-         head->writer[sizeof(head->writer) - 1] ||
+   if (!bird_writer_block(p, end - p) || tail->reserved || memcmp(tail->end, "END \0\0\0", 8) ||
          (uint32_t)crc32_z(0, (const Bytef*)state, (const uint8_t*)tail - (const uint8_t*)state) != tail->crc)
       goto bad;
    part = (const struct bird_part*)(head + 1);
@@ -869,8 +904,10 @@ static const struct bird_head *bird_head_find(const void *state, size_t size, bo
    {
       size_t room = (const uint8_t*)tail - (const uint8_t*)part;
       if (room < sizeof(*part) || !part->size || part->old[sizeof(part->old) - 1] ||
-            (part->inside ? (size_t)part->inside + part->size > (size_t)((const uint8_t*)head - (const uint8_t*)state) :
-             BIRD_PAD(part->size) > room - sizeof(*part)))
+            (part->flags & ~BIRD_HELD) ||
+            (part->inside ? (head->version == 1 || part->inside > prefix ||
+               part->size > prefix - part->inside) :
+             (part->size > room - sizeof(*part) || BIRD_PAD(part->size) > room - sizeof(*part))))
          goto bad;
       part = bird_part_next(part);
    }
@@ -883,9 +920,12 @@ bad:
 
 static const struct bird_part *bird_part_find(const struct bird_head *head, uint32_t type)
 {
-   const struct bird_part *part = (const struct bird_part*)(head + 1);
+   const struct bird_part *part;
    uint32_t k;
-   for (k = head ? head->parts : 0; k; k--, part = bird_part_next(part))
+   if (!head)
+      return NULL;
+   part = (const struct bird_part*)(head + 1);
+   for (k = head->parts; k; k--, part = bird_part_next(part))
       if (part->type == type)
          return part;
    return NULL;
@@ -917,7 +957,8 @@ void bird_pair_check(struct bird_pair *pair, const void *state, size_t size)
    pair->result = BIRD_PAIR_DAMAGED;
    if (bad)
       return;
-   pair->result = pair->head && !strcmp(pair->head->writer, pair->writer) ?
+   pair->result = pair->head && pair->head->version == BIRD_VERSION &&
+         !strcmp(pair->head->writer, pair->writer) ?
          BIRD_PAIR_MATCH : BIRD_PAIR_OTHER_WRITER;
    for (i = 0; i < pair->count; i++)
    {
