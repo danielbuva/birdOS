@@ -282,13 +282,24 @@ source archive's files, unused, to the installed one, 5.9 MB in all. Median
 | Both, gzip | 2,616,034 | 110.3 | 223 | 833.2 [831.5–837.0] |
 | Both, zstd | 1,807,507 | 76.8 | 217 | 793.9 [791.6–794.4] |
 
-zstd saves 39 ms here, of 809 KB. The source archive saves 366 KB, so expect
-less. `kernel.sh` turns `RD_ZSTD` off today. Carrying the files at all costs
-more, 148 ms with gzip. The installed kernel holds its own copy of such files
-inside the Image, so this is not the source system's loss against it. In the
-source archive the C library, its loader, libmount and libblkid are 2.6 of
-3.3 MB unpacked and serve only BusyBox, blkid and the file system check. Small
-static builds of those are the next thing to try.
+Carrying the files at all costs 148 ms with gzip. The installed kernel holds
+its own copy of such files inside the Image, so this is not the source system's
+loss against it. [early.sh](../../../tools/system/early.sh) now replaces `fsck`,
+`blkid`, libmount and libblkid with [early-blkid.c](../../../tools/system/early-blkid.c)
+and [early-fsck.sh](../../../tools/system/early-fsck.sh), which know the one card
+layout. A second run the same day, n=5 each, same method:
+
+| | Stored bytes | Read | Linux to usable | Entry to usable |
+|---|---:|---:|---:|---:|
+| Both, gzip, as before | 2,616,034 | 110.5 | 222 | 833.0 [832.3–835.1] |
+| Small tools, gzip | 2,151,138 | 91.1 | 210 | 800.8 [796.7–803.5] |
+| Small tools, zstd | 1,507,212 | 64.3 | 200 | 764.7 [763.3–767.6] |
+
+The new tools' files were carried, not run. They match util-linux on labelled
+FAT32 volumes in a container and pass `test-early-volume.sh`. Not booted as a
+system. A static BusyBox and checker would save only 70 KB more with gzip.
+`kernel.sh` turns `RD_ZSTD` off, and the archive's name and checks assume gzip,
+so zstd still needs both changed.
 
 Considered and not pursued: 1.8 V (UHS) card mode. The card slot's supply is
 shared and always on, so the card cannot be power-cycled. After a switch to
