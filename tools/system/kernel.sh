@@ -21,7 +21,9 @@ for file in vendor/packages/linux/patches/{mainline,7.0}/*.patch vendor/devices/
     # Native descriptors, input-core polling and PWM. BTN_MODE is a
     # dedicated GPIO here, so there is no ADC keyboard to redirect.
     # Keep dual routing with the checked H700 power transitions below.
+    # The Qualcomm display driver and the perf tool are never built.
     case "$file" in
+        */7.0/0010-msm-resource-cleanup.patch|*/7.0/9999-fix-rust-build-error.patch|\
         */mainline/0001-gpiolib-of-revert-api-changes-needed-for-joypad-driv.patch|\
         */mainline/0002-input-add-input-polldev-driver.patch|\
         */mainline/0003-pwm-add-pwm_set_period.patch|\
@@ -31,7 +33,7 @@ for file in vendor/packages/linux/patches/{mainline,7.0}/*.patch vendor/devices/
     sha256sum "$file" >>"$out/patches"
     sed 's/@TARGET_CPU@/cortex-a53/g; s/@DEVICE@/H700/g' "$file" | patch -s -p1
 done
-test "$(wc -l <"$out/patches")" = 25
+test "$(wc -l <"$out/patches")" = 23
 # Pin the post-vendor inputs. Recheck the shared W1C register on upgrades.
 sha256sum -c - <<'EOF'
 7c85440aafc2f67a7fe9acc3a430bac61000363ee851f7c4e6c97b1a4be96da7  include/linux/mfd/axp20x.h
