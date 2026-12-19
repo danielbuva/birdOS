@@ -296,8 +296,9 @@ layout. A second run the same day, n=5 each, same method:
 | Small tools, zstd | 1,507,212 | 64.3 | 200 | 764.7 [763.3–767.6] |
 
 The new tools' files were carried, not run. They match util-linux on labelled
-FAT32 volumes in a container and pass `test-early-volume.sh`. Not booted as a
-system. A static BusyBox and checker would save only 70 KB more with gzip.
+FAT32 volumes in a container and pass `test-early-volume.sh`. The
+source system's guest boot passes with them at 512, 1024 and 2048 MiB, from the
+real `/init` and its FAT check through to services. Not booted on a device. A static BusyBox and checker would save only 70 KB more with gzip.
 `kernel.sh` turns `RD_ZSTD` off, and the archive's name and checks assume gzip,
 so zstd still needs both changed.
 
