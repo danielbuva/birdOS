@@ -265,6 +265,33 @@ alone. Battery use and frame pacing during play are not measured. The trials
 set the value just before PID 1, so the part of `/init` before that is not in
 these numbers.
 
+### What start-up still waits for
+
+Isolated trial on C, installed kernel, four CPUs, expedited grace periods,
+n=3, 19 December 2026. Milliseconds from the start of systemd, about 40 after
+PID 1 itself. Every row repeated within 50 ms.
+
+| Step | Start | Ready |
+| --- | ---: | ---: |
+| systemd reads its units, before it starts any | 0 | 406-411 |
+| Device daemon, device replay and temporary files | 490 | 734 |
+| Supervisor (`essway`) | 871-885 | 871-885 |
+| `bird-codec.service` | 586-604 | 1364-1401 |
+| WirePlumber, ordered after it | 1368-1405 | |
+| Application contract, from PID 1 | | 1867-1904 |
+
+Two waits stand out. systemd takes 0.4 s before any work begins. Audio then
+waits about 0.5 s for `bird-codec.service`, which sits out the speaker's
+700 ms sleep in the installed kernel. [The patched driver](#first-sound) has no
+such sleep, but it has not run on a device. A small supervisor can only win
+the first wait and part of the second row.
+
+[BaseOS](https://github.com/pvaibhav/BaseOS) (MIT) is a useful comparison for
+the same chip. One static C program runs fixed steps and joins the parallel
+ones, and a small helper writes the udev records for input devices only. D-Bus
+starts on demand for Bluetooth. It hands over to a menu on the card and has no
+PipeWire, so its times do not compare with the table above.
+
 ### Frontend work nobody uses
 
 A 0.5 ms sampler on C put RetroArch's own start at about 300 ms before its
