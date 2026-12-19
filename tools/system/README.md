@@ -640,6 +640,12 @@ the script then runs as before: other content, a live compositor, the fMSX
 BIOS copy, an unmanaged save profile, a missing contract, a player's own
 binds or profile files, and the first launch that repairs `retroarch.cfg`.
 
+An early selection can need a service job before the foreground job.
+The manager accepts one subscription per connection. Reuse its
+`JobRemoved` match when audio has to start, then require the scope's
+exact job, unit, pidfd and invocation. The guest forces WirePlumber
+inactive before a launch to exercise both jobs on one connection.
+
 PPSSPP needs the kiosk compositor, which also draws the volume display. The
 owner starts it as its own child before the audio work, then holds the game
 until the panel is ready. The kernel kills the kiosk if the owner dies, and

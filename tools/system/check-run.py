@@ -122,6 +122,15 @@ def check(client, helper):
            "echo $$ >/run/bird/check-run/r; mv /run/bird/check-run/r /run/bird/check-run/ready; " \
            "while :; do sleep .05; done"
 
+    # Force the early-selection path. Waiting for audio and creating the
+    # foreground scope use JobRemoved on the same system bus connection.
+    subprocess.run(["systemctl", "stop", "wireplumber.service"], check=True, timeout=15)
+    assert subprocess.run(["systemctl", "is-active", "-q", "wireplumber.service"]).returncode == 3
+    status = start("exit 0").wait(30)
+    assert status == 0 and (WORK / "record").is_file(), (status, LATEST.read_text())
+    subprocess.run(["systemctl", "is-active", "-q", "wireplumber.service"], check=True)
+    clean()
+
     # An ordinary exit, its status, arguments, environment and log.
     for code in (0, 3, 75):
         status = start(f"exit {code}").wait(30)

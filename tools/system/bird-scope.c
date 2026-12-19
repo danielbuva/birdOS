@@ -36,6 +36,7 @@ struct scope {
     sd_id128_t id;
     bool notified;
     const char *job;
+    const char *subscription;
     bool started;
     bool any;
 };
@@ -92,8 +93,16 @@ static int notified(sd_bus_message *message, void *data, sd_bus_error *error)
 
 static bool subscribe(struct scope *s, const char *event)
 {
-    return sd_bus_match_signal(s->bus, NULL, SERVICE, ROOT, MANAGER, event, notified, s) >= 0 &&
-           sd_bus_call_method(s->bus, SERVICE, ROOT, MANAGER, "Subscribe", NULL, NULL, "") >= 0;
+    /* An early launch already watches JobRemoved for audio. systemd
+     * accepts Subscribe only once per connection. Keep the same match,
+     * then let enclose filter the new job by both object and unit. */
+    if (s->subscription)
+        return !strcmp(s->subscription, event);
+    if (sd_bus_match_signal(s->bus, NULL, SERVICE, ROOT, MANAGER, event, notified, s) < 0 ||
+        sd_bus_call_method(s->bus, SERVICE, ROOT, MANAGER, "Subscribe", NULL, NULL, "") < 0)
+        return false;
+    s->subscription = event;
+    return true;
 }
 
 /* A signal is only a hint. Keep one deadline across unrelated wakes

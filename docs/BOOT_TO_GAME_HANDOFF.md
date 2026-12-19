@@ -320,6 +320,16 @@ these were 219 [219–221] and 1618 [1595–1633]. The profile marker moved
 from 1048 [1043–1061] to 910 [901–939]. This is a repeated-start result
 with the same RAM image and installed codec.
 
+A queued game could fail after the profile marker while a settled game
+worked. The runner subscribed to systemd twice when it had to start audio.
+Forcing WirePlumber inactive reproduced the refusal. Reusing the first
+subscription let one verified scope start. Five immediate Gambatte runs
+with a synthetic ROM, established ID and the rebuilt runner reached an
+advancing PCM pointer at 2175 [1862–2215] ms from PID 1 and the second
+display flip at 2222 [1907–2261]. The exit helper to a fresh menu marker
+took 210 [210–230] ms at 10 ms clock resolution. All five returned success.
+Neither a flip nor a PCM pointer establishes perceived latency.
+
 [BaseOS](https://github.com/pvaibhav/BaseOS) (MIT) is a useful comparison for
 the same chip. One static C program runs fixed steps and joins the parallel
 ones, and a small helper writes the udev records for input devices only. D-Bus
