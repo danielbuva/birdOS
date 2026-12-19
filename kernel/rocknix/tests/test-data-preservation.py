@@ -306,6 +306,20 @@ class Preservation(fixtures["UpdateFixture"]):
 
     def test_user_data_through_removal_and_restoration(self):
         expected = dict(DATA)
+        # Source frontend provider IDs are two 64-digit digests. Retain
+        # separate save namespaces even when the core/title name is reused.
+        old = "a" * 64 + "_" + "b" * 64
+        new = "c" * 64 + "_" + "d" * 64
+        nested = f"Saves/mame2003_plus_p1_{new}/MAME/Galaga.zip/mame2003-plus/hi/Galaga.hi"
+        state = f"States/mame2003_plus_p1_{old}/MAME/Galaga.zip/Galaga.state"
+        cards = "ROMS/bios/dc/vmu_save_B1.bin"
+        expected.update({
+            f"Saves/mame2003_plus_p1_{old}/MAME/Galaga.zip/mame2003-plus/hi/Galaga.hi": b"old provider",
+            nested: b"second provider",
+            state + ".auto": b"opaque state with generation evidence",
+            state + "1": b"displaced automatic state",
+            cards: b"shared Dreamcast progress",
+        })
         for name, value in expected.items():
             put(self.data, name, value)
         with self.user_storage():
@@ -340,6 +354,9 @@ class Preservation(fixtures["UpdateFixture"]):
             u.install(*self.args)
             games = ["portmaster", "sys-gb"]
             preserved("v2", games)
+            for name in (nested, cards):
+                expected[name] += b" after provisional activation"
+                put(self.data, name, expected[name])
             u.revert(*self.args)
             preserved("v1", ["music"])
             u.install(*self.args)
