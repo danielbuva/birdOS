@@ -3855,6 +3855,7 @@ gb_expand() {
 printf '%s\n' failed >"$RA_GAMBATTE/Gambatte.opt"
 if BIRD_TEST_RA_STATUS=3 gb_expand failed >/dev/null; then exit 1; fi
 [ "$(gb_expand failed)" = 'Bird RetroArch settings=computed' ]
+if BIRD_TEST_RA_STATUS=74 gb_expand failed >/dev/null; then exit 1; else [ "$?" = 74 ]; fi
 RA_REMAP="$RA_ROOT/storage/remappings/MAME 2003-Plus"
 mkdir -p "$RA_REMAP"
 ra_direct mame mame2003_plus /storage/roms/MAME/a.zip >/dev/null

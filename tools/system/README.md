@@ -643,7 +643,8 @@ read the latest preference without saving it. Verify the same record,
 selected route and every channel before unmuting. A replacement output,
 missing preference or failed gain check leaves the mute in place.
 Retain the dim-panel strike and publish readiness after restore. For
-timed shutdown, thaw the application and require foreground exit before
+timed shutdown, thaw the application and require both foreground exit
+and no unresolved [birdArch saves](#foreground-save-completion) before
 requesting ordered poweroff. The guest tests run the built worker in a
 separate chroot with no real manager, sysfs, panel or input devices.
 Exercise timer expiry only there. Check live controls separately.
@@ -777,6 +778,27 @@ It uses the installed kernel and that kernel's modules. It cannot show a
 loader, our kernel, a real restart, cold entropy or a person's view of
 light and sound. It needs about 800 MB of free RAM, so a 1 GB unit cannot
 run both arms. Remove `/tmp/bird-pid1` when done.
+
+### Foreground save completion
+
+Both independent scope launchers supply the manager's invocation ID.
+Before entering play, birdArch claims a private directory under
+`/run/bird/unsaved-ID`. Only a completed close can remove its own claim.
+A killed process can leave an empty claim. Failed cartridge publication
+and failed automatic state publication each count, even if the other
+succeeds. A failed close returns 74 and attempts to retain each missing
+output as ordinary raw or RZIP bytes in RAM. Zero denotes the state and
+positive numbers denote cartridge parts on the first attempt. Use each
+`.path` to identify its `.data`. The pair can include held progress.
+No replay over live saves. Core-private files still need their own checks.
+
+The timer and menu refuse ordinary shutdown while a claim remains.
+[Recover over USB](../../DEV_WORKFLOW.md#recovering-a-failed-game-save).
+An emergency cutoff, loss of power, exhausted RAM or a kill before
+capture can still lose progress. A hold alone proves no bytes survived.
+The host checks inject failed cartridge, state and combined writes,
+kill the writer and check a later healthy owner. Recheck the combined
+path in a freshly built guest and on disposable exFAT.
 
 ## One game, one process
 

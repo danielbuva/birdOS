@@ -357,6 +357,7 @@ run_shutdown_case() (
 		BIRD_PERFORMANCE_PROGRAM="$TMP/performance" \
 		BIRD_UPTIME_PATH="$TMP/uptime"
 	BOOT_ID=deadbeef
+	CONTENT_STATE_DIR=$TMP
 	SHUTDOWN_LOG=$TMP/shutdown.log
 	# shellcheck source=/dev/null
 	. "$SHUTDOWN_FUNCTIONS"
@@ -371,6 +372,14 @@ reset_shutdown_case() {
 }
 
 reset_shutdown_case
+mkdir "$TMP/unsaved-0123456789abcdef0123456789abcdef"
+for action in request_reboot request_poweroff; do
+	status=0
+	run_shutdown_case "$action" >"$TMP/out" || status=$?
+	[ "$status" -eq 74 ] && [ ! -s "$EVENTS" ] && [ "$(cat "$TMP/bl_power")" = 0 ] || exit 1
+	grep -q 'pending save recovery' "$TMP/out"
+done
+rmdir "$TMP/unsaved-0123456789abcdef0123456789abcdef"
 (run_shutdown_case request_poweroff) >/dev/null
 [ "$(cat "$EVENTS")" = "save bl_power=4
 systemctl --force poweroff" ]

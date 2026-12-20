@@ -107,7 +107,8 @@ class Game:
         self.steps = folder / "steps"
 
     def run(self, stop=None, commands="", interval=0, index=True, keep=0, frames=32,
-            auto=True, extra=(), release="", limit=None, delay=False, threaded=None):
+            auto=True, extra=(), release="", limit=None, delay=False, threaded=None,
+            owner=None, status=0):
         options = dict(video_driver="null", audio_driver="null", input_driver="null",
                        input_joypad_driver="null", video_threaded=False, video_vsync=False,
                        config_save_on_exit=False, confirm_quit=False, menu_driver="rgui", history_list_enable=False,
@@ -131,6 +132,8 @@ class Game:
         env = dict(PATH="/usr/bin:/bin", HOME=str(self.folder), LANG="C",
                    XDG_CONFIG_HOME=str(self.folder), CHECK_ROOT=str(self.root or self.save),
                    CHECK_LOG=str(self.steps))
+        if owner:
+            env["INVOCATION_ID"] = owner
         if stop:
             env["CHECK_STOP"] = str(stop)
         if delay:
@@ -151,7 +154,7 @@ class Game:
                            stderr=subprocess.STDOUT, timeout=60,
                            preexec_fn=constrain if limit is not None else None)
         self.log = p.stdout.decode(errors="replace")
-        assert p.returncode == (-signal.SIGKILL if stop else 0), (p.returncode, self.log[-3000:])
+        assert p.returncode == (-signal.SIGKILL if stop else status), (p.returncode, self.log[-3000:])
         return self.log
 
     def files(self):
@@ -183,7 +186,51 @@ RESUMED = "Resume applied."
 UNDO = "CHECK_UNDO" in os.environ
 
 
+def failed_close(game):
+    # Only in the isolated build container. Never claim a real session.
+    if "CHECK_DISPOSABLE_RUN" not in os.environ:
+        return
+    run = Path("/run/bird")
+    game.put({})
+    game.run()
+    before = game.files()
+    owner = os.urandom(16).hex()
+    game.run(owner=owner, stop=1)
+    pending = run / ("unsaved-" + owner)
+    assert pending.is_dir()
+    game.run(owner=owner, status=74)
+    assert pending.is_dir()
+    pending.rmdir()
+    for blocked in ((1,), (0,), (0, 1)):
+        game.put(before)
+        files = [game.auto, game.srm]
+        for i in blocked:
+            files[i].chmod(0o444)
+        owner = os.urandom(16).hex()
+        pending = run / ("unsaved-" + owner)
+        assert not pending.exists()
+        log = game.run(owner=owner, status=74)
+        assert str(pending) in log, log[-1000:]
+        recovered = game.files()
+        for i in blocked:
+            assert files[i].read_bytes() == before[files[i].name]
+            assert (pending / f"{i}.path").read_text() == str(files[i])
+            recovered[files[i].name] = (pending / f"{i}.data").read_bytes()
+        # A later healthy invocation may only release its own claim.
+        game.put(recovered)
+        game.coherent()
+        total = game.count()[0]
+        assert total > counters(plain_bytes(game, before["Pair.srm"]))[0]
+        other = os.urandom(16).hex()
+        assert RESUMED in game.run(owner=other) and game.count()[0] > total
+        assert pending.is_dir() and not (run / ("unsaved-" + other)).exists()
+        shutil.rmtree(pending)
+    game.put({})
+    print("PASS failed cartridge, state and both, retained pair and fresh owner", flush=True)
+
+
 def check(game):
+    failed_close(game)
     # One coherent session after another.
     assert RESUMED not in game.run()
     game.coherent()

@@ -55,6 +55,7 @@ export TRACE MOUNT_TABLE SSH_RESULT LOCK_OWNER
 mkdir -p "$BIN" "$STOCK" "$REPO/firmware" "$BIRD" "$DATA"
 cp "$SOURCE_ROOT/bird-usb.sh" "$TOOL"
 cp "$SOURCE_ROOT/kernel/rocknix/usb-screen-off-charge.py" "$REPO/kernel/rocknix/"
+cp "$SOURCE_ROOT/kernel/rocknix/usb-save-rescue.py" "$REPO/kernel/rocknix/"
 cp "$SOURCE_ROOT/kernel/rocknix/usb-battery-policy.py" "$REPO/kernel/rocknix/"
 cp "$SOURCE_ROOT/firmware/mac-stock-root-card-identity.sh" "$REPO/firmware/"
 # Use the real lock operations with a private lock namespace for the fixture.
@@ -77,6 +78,18 @@ case "$program" in
 	ssh)
 		cat >"$TRACE.stdin"
 		for arg do :; done
+		case "$arg" in
+			'for p in /run/bird/unsaved-'*) exit "${SSH_PROBE:-0}" ;;
+			'python3 -I -B - '*)
+				[ -n "${RESCUE_ROOT:-}" ] || exit 99
+				sed "s|/run/bird|$RESCUE_ROOT|g" "$TRACE.stdin" | sh -c "$arg"
+				exit $? ;;
+			'cat /run/bird/unsaved-'*)
+				[ -n "${RESCUE_ROOT:-}" ] || exit 99
+				cat "$RESCUE_ROOT/${arg#cat /run/bird/}"
+				[ -z "${CORRUPT:-}" ] || printf mismatch
+				exit 0 ;;
+		esac
 		[ "$arg" != true ] || [ "${SSH_PROBE:-unset}" = unset ] || exit "$SSH_PROBE"
 		for arg do
 			case "$arg" in
@@ -459,6 +472,24 @@ sed -e "s|/proc/self/mountinfo|$TMP/mountinfo|" \
 [ "$(sh "$TMP/undo.sh")" = "$TMP/targets/test-script.sh" ] || fail 'undo selected the wrong mounts'
 printf '%s\n' 'ok - live file validation, bind commands, and selective undo'
 
+RESCUE_ROOT=$TMP/rescue
+export RESCUE_ROOT
+owner=1234567890abcdef1234567890abcdef
+pending=$RESCUE_ROOT/unsaved-$owner
+mkdir -p "$pending"
+printf 'a game.state.auto' >"$pending/0.path"
+printf 'hello\000world' >"$pending/0.data"
+expect_failure 1 "$TOOL" rescue-save ../bad "$TMP/bad"
+touch "$RESCUE_ROOT/content-session.pid"
+expect_failure 1 "$TOOL" rescue-save "$owner" "$TMP/busy"
+rm "$RESCUE_ROOT/content-session.pid"
+expect_failure 1 env CORRUPT=1 "$TOOL" rescue-save "$owner" "$TMP/mismatch"
+[ -d "$pending" ] || fail 'failed rescue released hold'
+"$TOOL" rescue-save "$owner" "$TMP/export"
+cmp "$TMP/export/0.data" "$RESCUE_ROOT/rescued-$owner/0.data"
+cmp "$TMP/export/0.path" "$RESCUE_ROOT/rescued-$owner/0.path"
+[ ! -d "$pending" ] && [ -s "$TMP/export/inventory.json" ] || fail 'missing rescue receipt'
+unset RESCUE_ROOT
 SSH_PROBE=0
 export SSH_PROBE
 : >"$TRACE"

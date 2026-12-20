@@ -146,6 +146,7 @@ for SOURCE_PATH in \
 	firmware/assets/bird-launcher-backdrop.png \
 	kernel/rocknix/dev-release-tool.py \
 	kernel/rocknix/usb-battery-policy.py \
+	kernel/rocknix/usb-save-rescue.py \
 	kernel/rocknix/usb-screen-off-charge.py \
 	kernel/rocknix/build-bird-local-binary.sh \
 	kernel/rocknix/build-uboot-status-led.sh \
@@ -728,6 +729,7 @@ expected_host_only = {
     "bird-card-sync.py": ("test-bird-card-sync.py",),
     "bird-usb.sh": ("test-bird-usb-host.sh",),
     "kernel/rocknix/usb-battery-policy.py": ("test-bird-usb-host.sh",),
+    "kernel/rocknix/usb-save-rescue.py": ("test-bird-usb-host.sh",),
     "kernel/rocknix/usb-screen-off-charge.py": ("test-bird-usb-host.sh",),
     "firmware/mac-install-bird-uboot.sh": ("test-mac-install-bird-uboot.sh",),
     "firmware/mac-install-no-raid6-benchmark-pair.sh": (

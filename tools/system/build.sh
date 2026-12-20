@@ -154,6 +154,7 @@ case "$cmd" in
 esac
 extra=()
 case "$cmd" in
+    saves) extra+=(--tmpfs /run/bird:mode=1777 -e CHECK_DISPOSABLE_RUN=1) ;;
     kernel|apps|apps-armhf|system|system-native|system-full|system-multilib|system-packs)
         contract="$repo/launcher/bird-device-contract.h"
         python3 -B "$repo/generate-device-contract.py" "$repo/bird-device-contract.tsv" "$contract" --check

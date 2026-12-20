@@ -35,6 +35,8 @@ Usage: ./bird-usb.sh COMMAND [ARGUMENTS]
   run COMMAND        Run one non-interactive command over USB (stdin passes through)
   snapshot          Print current boot, readiness, and live diagnostics
   portmaster        Summarize the latest direct PortMaster launch
+  rescue-save ID DEST
+                    Verify a private host copy and release one shutdown hold
   logs [DEST]        Copy device logs into a new directory
   try FILE...        Bind stock-root files over the installed copies until reboot
   try --undo        Unmount the live test files
@@ -255,6 +257,9 @@ for name in bird-first-frame-ready bird-storage-anchor-ready application-contrac
 	else
 		printf '%s=absent\n' "$name"
 	fi
+done
+for p in /run/bird/unsaved-*; do
+	[ ! -d "$p" ] || printf 'save_pending_or_unresolved=%s\n' "${p##*unsaved-}"
 done
 printf '\nLive battery\n'
 for field in axp20x-usb/online axp20x-usb/present axp20x-usb/health \
@@ -512,8 +517,9 @@ REMOTE
 }
 
 reboot_command() {
-	# 255 is a dropped connection afterwards but an unreachable device before.
-	ssh_batch true </dev/null || fail 'the device does not answer SSH over USB'
+	# Probe and check RAM before the command that may drop SSH.
+	ssh_batch 'for p in /run/bird/unsaved-*; do if [ -e "$p" ] || [ -L "$p" ]; then echo "Pending save recovery: $p" >&2; exit 74; fi; done' </dev/null ||
+		fail 'the device does not answer SSH or has an unresolved save'
 	result=0
 	ssh_batch "$1" </dev/null || result=$?
 	case "$result" in 0|255) return 0 ;; *) return "$result" ;; esac
@@ -578,6 +584,10 @@ case "$command" in
 	run)
 		[ "$#" -eq 1 ] || fail 'usage: run COMMAND'
 		run_client ssh -o BatchMode=yes "$DEVICE" "$1"
+		;;
+	rescue-save)
+		[ "$#" -eq 2 ] || fail 'usage: rescue-save ID DEST'
+		exec python3 -I -B "$ROOT/kernel/rocknix/usb-save-rescue.py" "$@"
 		;;
 	logs)
 		[ "$#" -le 1 ] || fail 'usage: logs [DEST]'

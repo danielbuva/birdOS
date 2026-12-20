@@ -226,6 +226,7 @@ retroarch_direct() {
 		wait "$RAD_GOVERNOR_PID" 2>/dev/null
 	fi
 	printf 'performance\n' >"$RAD_CPU" || :
+	[ "$RAD_RESULT" -ne 74 ] || return 74
 	[ "$RAD_RESULT" -eq 0 ] || return 1
 	# A changed option, input device, config or platform must still miss.
 	# Never learn arbitrary exit-time edits. Only recognize an exact round

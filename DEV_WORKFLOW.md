@@ -621,6 +621,25 @@ last two are computed at report time, including for older captures.
 Each counter metric requires coverage across all valid boots in the file.
 The raw bounds stay in the JSON.
 
+### Recovering a failed game save
+
+On the independent system, status 74 or a refused ordinary shutdown
+can mean a [foreground save](tools/system/README.md#foreground-save-completion)
+did not finish. Keep power connected and return to an idle menu. Select
+the correct unit first. `./bird-usb.sh snapshot` lists unresolved IDs
+and any current game. For each closed game use
+`./bird-usb.sh rescue-save ID NEW_DIRECTORY` with a private destination
+on the host. The command checks the idle session, copies and verifies
+every file, checks the device inventory again and renames only that
+RAM directory to release its shutdown hold. A failed transfer leaves
+the hold in place. Retry to a fresh directory. An empty export means
+no recovery bytes were available.
+
+Keep the export and existing card files separate. Use the recorded paths
+only to identify the files. Check each complete pair on disposable copies
+with the original core and frontend before [import](docs/DATA_V1.md#importing-an-existing-save).
+Never promote a partial temporary or assume that a newer timestamp wins.
+
 ### Shutdown measurements
 
 `python3 bird-bench.py shutdown --action reboot --mode fast -n 3` measures

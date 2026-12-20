@@ -263,6 +263,24 @@ fi
         awake(child)
     (run / "failed").unlink()
     assert session.exists()
+    # TERM succeeded and removed the foreground record. A failed writer
+    # still owns its RAM recovery across wake and the next empty timer.
+    incomplete = bird / ("unsaved-" + "ab" * 16)
+    incomplete.mkdir()
+    for active in (True, False):
+        calls.write_text("")
+        put(config, immediate)
+        with action("native", "lid", "close") as child:
+            asleep()
+            until(lambda: not session.exists())
+            time.sleep(.1)
+            assert ("bird-fixed-control-exit.sh" in read(calls)) == active
+            assert "poweroff.target" not in read(calls) and child.poll() is None
+            run_action("native", "lid", "open")
+            awake(child)
+    incomplete.rmdir()
+    calls.write_text("")
+    put(session, "active")
     run_action("native", "lid", "close")
     steps = read(calls)
     order = ["bird-scope pause", "bird-scope resume", "bird-fixed-control-exit.sh",

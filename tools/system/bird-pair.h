@@ -454,7 +454,7 @@ struct bird_record
    struct bird_files *files; /* hashed into the last part on commit */
    int slot;            /* for bird_state_keep */
    uint32_t near[2];    /* bird_inside when captured */
-   bool compress;
+   bool compress, closing;
    size_t length;
    uint8_t block[];
 };
@@ -586,14 +586,78 @@ error:
    return NULL;
 }
 
+/* Both scope owners pass the manager's invocation ID. Claim before
+ * playing and release only after all exit writers join. If the process
+ * dies, even an empty directory is an unresolved close. No card writes,
+ * menu work or persistent format. Standalone tools have no scope. */
+static char bird_pending[64];
+static bool bird_failed;
+
+bool bird_save_start(void)
+{
+   const char *id = getenv("INVOCATION_ID");
+   if (!id)
+      return true;
+   if (strlen(id) != 32 || strspn(id, "0123456789abcdef") != 32)
+      return false;
+   snprintf(bird_pending, sizeof(bird_pending), "/run/bird/unsaved-%s", id);
+   return !mkdir(bird_pending, 0700);
+}
+
+void bird_save_failed(void)
+{
+   bird_failed = true;
+}
+
+bool bird_save_finish(void)
+{
+   if (!*bird_pending || (!bird_failed && !rmdir(bird_pending)))
+      return true;
+   fprintf(stderr, "Bird save incomplete. Check %s before shutting down.\n", bird_pending);
+   return false;
+}
+
+/* Keep an ordinary encoded copy in RAM only on error. The destination
+ * is evidence for repair, never authority to overwrite a later save. */
+static bool bird_rescue(unsigned part, const char *path, const void *data,
+      size_t length, const void *tail, size_t extra, bool compress)
+{
+   char file[96];
+   struct bird_save *save;
+   bool ok;
+   if (!*bird_pending)
+      return false;
+   /* A second close in one frontend must preserve the first attempt. */
+   for (;; part++)
+   {
+      snprintf(file, sizeof(file), "%s/%u.path", bird_pending, part);
+      if (access(file, F_OK))
+      {
+         if (errno != ENOENT)
+            return false;
+         break;
+      }
+      if (part == UINT_MAX)
+         return false;
+   }
+   if (!bird_save_buffer(file, path, strlen(path), false))
+      return false;
+   snprintf(file, sizeof(file), "%s/%u.data", bird_pending, part);
+   save = bird_save_begin(file, compress);
+   ok = bird_save_chunk(save, data, length) &&
+         (!extra || bird_save_chunk(save, tail, extra));
+   return bird_save_end(save, ok, NULL);
+}
+
 /* A failed battery write is not fatal to the state. It names the file
  * still on the card, so the next launch finishes the job. */
-bool bird_record_publish(struct bird_record *record)
+bool bird_record_publish(struct bird_record *record, bool closing)
 {
    struct bird_head *head = (struct bird_head*)record->block;
    uint8_t *p = (uint8_t*)(head + 1);
    bool ok = true;
    uint32_t i;
+   record->closing = closing;
    for (i = 0; i < head->parts; i++)
    {
       struct bird_part *part = (struct bird_part*)p;
@@ -615,7 +679,8 @@ bool bird_record_publish(struct bird_record *record)
          RARCH_ERR("[SRAM] %s \"%s\".\n", msg_hash_to_str(MSG_FAILED_TO_SAVE_SRAM), path);
          /* A recovery copy is useful, but a load must not proceed until
           * the game's own battery file is current. */
-         dump_to_file_desperate(part->data, part->size, part->type);
+         if (!closing || !bird_rescue(i + 1, path, part->data, part->size, NULL, 0, record->compress))
+            dump_to_file_desperate(part->data, part->size, part->type);
          ok = false;
       }
       else
@@ -729,7 +794,7 @@ bool bird_record_commit(const char *path, const void *state, size_t size,
    {
       int slot = bird_state_keep(path, record->slot);
       if (slot < 0)
-         return false;
+         goto failed;
       /* A failed move must keep blocking replacement on the next
        * interval. The exit worker never changes a live session. */
       if (!worker)
@@ -739,7 +804,13 @@ bool bird_record_commit(const char *path, const void *state, size_t size,
    save = bird_save_begin(path, compress);
    ok = bird_save_chunk(save, state, size) &&
          bird_save_chunk(save, record->block, record->length);
-   return bird_save_end(save, ok, NULL);
+   if (bird_save_end(save, ok, NULL))
+      return true;
+failed:
+   if (record->closing && *bird_pending &&
+         !bird_rescue(0, path, state, size, record->block, record->length, compress))
+      RARCH_ERR("[State] Failed to retain a RAM recovery copy.\n");
+   return false;
 }
 
 /* Only one writer at a time. The caller publishes the current bytes. */
@@ -1185,7 +1256,7 @@ bool bird_rewind_accept(struct bird_record *before)
       }
       if (i == head->parts)
          return true;
-      if (!bird_record_publish(before))
+      if (!bird_record_publish(before, false))
          return false;
       before->diverged = true;
    }
@@ -1206,7 +1277,7 @@ struct bird_record *bird_slot_begin(void)
    struct bird_record *before = bird_record_capture();
    if (before)
       bird_autosave_pause();
-   if (before && bird_record_publish(before))
+   if (before && bird_record_publish(before, false))
       return before;
    bird_record_free(before);
    bird_autosave_resume();

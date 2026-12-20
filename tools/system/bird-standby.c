@@ -675,6 +675,22 @@ static bool protected(enum policy policy)
     return false;
 }
 
+/* A scope can be empty after a failed save or a killed writer. Its
+ * invocation stays unresolved across wake and later timer attempts. */
+static bool saves_complete(void)
+{
+    DIR *dir = opendir(RUN);
+    if (!dir)
+        return false;
+    errno = 0;
+    struct dirent *e;
+    while ((e = readdir(dir)))
+        if (!strncmp(e->d_name, "unsaved-", 8))
+            break;
+    bool ok = !e && !errno;
+    return !closedir(dir) && ok;
+}
+
 static bool poweroff(enum policy policy)
 {
     if (hdmi() || protected(policy) || waking())
@@ -686,7 +702,7 @@ static bool poweroff(enum policy policy)
     ok &= resume_app();
     if (ok && exists(SESSION) && !waking())
         ok = !run(8000, false, "/flash/bird/bird-fixed-control-exit.sh") && !exists(SESSION);
-    if (ok && !waking()) {
+    if (ok && !waking() && !exists(SESSION) && saves_complete()) {
         bool released = unmute();
         if (!hdmi() && !protected(policy) && !waking() &&
             !run(2000, true, SYSTEMCTL, "--no-block", "start", "poweroff.target"))

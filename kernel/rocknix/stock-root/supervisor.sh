@@ -155,6 +155,13 @@ BACKLIGHT_POWER=${BIRD_BACKLIGHT_POWER:-/sys/class/backlight/backlight/bl_power}
 SHUTDOWN_MODE=
 
 select_shutdown_mode() {
+	local pending
+	for pending in "$CONTENT_STATE_DIR"/unsaved-*; do
+		if [ -e "$pending" ] || [ -L "$pending" ]; then
+			printf 'bird shutdown refused pending save recovery=%s\n' "$pending"
+			return 74
+		fi
+	done
 	if [ -e "$ORDERED_SHUTDOWN_FLAG" ]; then
 		SHUTDOWN_MODE=ordered
 	else
@@ -211,7 +218,7 @@ transition_settle() {
 
 request_reboot() {
 	local result
-	select_shutdown_mode
+	select_shutdown_mode || return $?
 	uptime_now "bird reboot requested mode=$SHUTDOWN_MODE uptime="
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		backlight_power 4
@@ -232,7 +239,7 @@ request_reboot() {
 
 request_poweroff() {
 	local result
-	select_shutdown_mode
+	select_shutdown_mode || return $?
 	# Perceived shutdown ends when the light goes out: do it before any I/O.
 	[ "$SHUTDOWN_MODE" = ordered ] || backlight_power 4
 	uptime_now "Bird shutdown requested boot_id=$BOOT_ID mode=$SHUTDOWN_MODE uptime=" \
