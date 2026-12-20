@@ -92,13 +92,14 @@ SILENT_OUT=/dev/null
 publish() {
     $B losetup -P /dev/loop1 /card
     [ -b /dev/loop1p1 ] && [ -b /dev/loop1p2 ] || exit 1
+    scanned=$(snapshot)
     $B ln -s /dev/loop1p1 /dev/mmcblk0p1
     $B ln -s /dev/loop1p2 /dev/mmcblk0p2
 }
 snapshot() {
-    for part in 1 2; do
-        if [ -r /sys/block/loop1/loop1p$part/stat ]; then
-            read -r r _ s _ w _ </sys/block/loop1/loop1p$part/stat
+    for path in /sys/block/loop1/loop1p1 /sys/block/loop1/loop1p2 /sys/block/loop1; do
+        if [ -r "$path/stat" ]; then
+            read -r r _ s _ w _ <"$path/stat"
             echo "$r $s $w"
         else
             echo "0 0 0"
@@ -134,7 +135,7 @@ mount_part "$boot" /flash ro,noatime "$BIRD_BOOT_TYPE"
 $B grep -q ' /flash vfat ro,' /proc/mounts
 mounted=$(snapshot)
 $B umount /flash
-echo bird-early-io "$boot" "$retried" $selected $checked $mounted verified > /run/results
+echo bird-early-io "$boot" "$retried" $scanned $selected $checked $mounted verified > /run/results
 exec $B poweroff -f
 """
 
@@ -153,20 +154,31 @@ def script(init, commands, late):
 
 def counts(mem, late):
     target = b"LABEL=BIRD yes" if late else b"/dev/mmcblk0p1 no"
-    values = set(re.findall(b"bird-early-io " + target + rb" ((?:[0-9]+ ){18})verified", mem))
+    values = set(re.findall(b"bird-early-io " + target + rb" ((?:[0-9]+ ){36})verified", mem))
     if len(values) != 1:
         raise ValueError(f"missing or ambiguous completed {target!r} trial")
     numbers = list(map(int, values.pop().split()))
     if any(numbers[2::3]):
-        raise ValueError("unexpected partition write")
-    result = {}
-    prev = [0] * 6
-    for step, at in zip(("selection", "check", "mount"), (0, 6, 12)):
-        current = numbers[at:at + 6]
+        raise ValueError("unexpected disk write")
+    prev = numbers[:9]
+    if any(prev[:6]) or not prev[6] or not prev[7]:
+        raise ValueError("expected initial whole-disk partition scan")
+    result = dict(scan=dict(reads=prev[6], sectors=prev[7]))
+    # The late trial selects by label before the loop is attached. Its
+    # first real counts are the scan on retry, before the checker runs.
+    if late:
+        if any(numbers[9:18]):
+            raise ValueError("unexpected I/O before late attachment")
+        numbers[9:18] = prev
+    for step, at in zip(("selection", "check", "mount"), (9, 18, 27)):
+        current = numbers[at:at + 9]
         if any(new < old for new, old in zip(current, prev)):
             raise ValueError("partition counters went backwards")
         result[step] = {part: {"reads": current[i] - prev[i], "sectors": current[i+1] - prev[i+1]}
-                        for part, i in (("p1", 0), ("p2", 3))}
+                        for part, i in (("p1", 0), ("p2", 3), ("disk", 6))}
+        stats = result[step]
+        if any(stats["disk"][k] < stats["p1"][k] + stats["p2"][k] for k in ("reads", "sectors")):
+            raise ValueError("partition counts exceed whole disk")
         prev = current
     if result["check"]["p1"]["sectors"] < 2 * 1016 or not result["mount"]["p1"]["reads"]:
         raise ValueError("incomplete FAT check or mount")

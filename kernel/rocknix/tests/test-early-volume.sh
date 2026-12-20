@@ -110,13 +110,16 @@ for populated in (False, True):
     assert b"BIRD       FAT32" in files and b"EXFAT   " in files
     assert b"seek=4096 " in script and b"seek=36864 " in script and b"seek=123473919 " in script
 
-def marker(selected=40, checked=4144, written=0):
-    return (f"bird-early-io /dev/mmcblk0p1 no 2 {selected} 0 0 0 0 8 {checked} 0 0 0 0 "
-            f"13 4149 {written} 0 0 0 verified").encode()
+def marker(selected=40, checked=4144, written=0, disk=4157):
+    return (f"bird-early-io /dev/mmcblk0p1 no 0 0 0 0 0 0 1 8 0 "
+            f"2 {selected} 0 0 0 0 3 48 0 8 {checked} 0 0 0 0 9 4152 0 "
+            f"13 4149 {written} 0 0 0 14 {disk} 0 verified").encode()
 
 counts = guest["counts"]
+assert counts(marker(), False)["scan"] == {"reads": 1, "sectors": 8}
 assert counts(marker() * 2, False)["check"]["p1"] == {"reads": 6, "sectors": 4104}
-for bad in (b"", marker()[:-1], marker(written=1), marker(checked=1000), marker(checked=5000),
+assert counts(marker(), False)["mount"]["disk"] == {"reads": 5, "sectors": 5}
+for bad in (b"", marker()[:-1], marker(written=1), marker(disk=4156), marker(checked=1000), marker(checked=5000),
             marker() + marker(selected=32), marker().replace(b"no ", b"yes ")):
     try:
         counts(bad, False)

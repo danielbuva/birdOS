@@ -915,6 +915,28 @@ The source tools already avoid both broad scans. Neither result
 explains the original firmware stall or measures how much of the
 disk-check delay was transfer, retry or other work.
 
+The guest also records the initial partition `scan` and the whole
+`disk` at each stage. **Disk counts include the partitions.** Keep
+them separate when comparing totals. Both direct paths read 4,157
+sectors on the empty fixture, including discovery. With a late card
+the installed inputs read 10,779 and the source inputs 4,531. The
+increases of 6,622 and 374 were unchanged with the populated volume.
+Both late mounts added 264 whole-disk sectors outside p1 and p2.
+The older B measurements retained only the partitions.
+
+In Linux 7.0.11 the [EFI check](https://github.com/gregkh/linux/blob/v7.0.11/block/partitions/efi.c#L596-L610)
+rejects an ordinary MBR without a protective partition. The
+[DOS parser](https://github.com/gregkh/linux/blob/v7.0.11/block/partitions/msdos.c#L581-L601)
+also asks for sector zero through the same
+[page cache](https://github.com/gregkh/linux/blob/v7.0.11/block/partitions/core.c#L713-L727).
+With the two primary partitions the guest recorded one eight-sector
+request before either partition was opened. Both kernels gave the
+same count using generated entries (6 starts) or the four partition
+entries from B's retained prefix (12 starts). Forcing the GPT check
+on the synthetic disk gave two requests and 16 sectors (6 starts).
+These are loop requests. They cannot establish an MMC command count
+or exclude scheduling, card setup and retry time in Linux.
+
 #### Read-ahead during the FAT check
 
 **Guest experiment only.** The normal checker reads both tables in
