@@ -698,6 +698,25 @@ over the median was 2377 ms. A future replay must allow the delay
 to disappear during a series. Neither a single outlier nor a permanent
 per-command charge describes this run.
 
+As a check, let one episode start before the selector and stop after
+any number of the 297 kernel regions. At 30.3765 ms each, compare the
+sum and both maxima with their respective excesses over the ordinary
+medians. Minimize the largest absolute difference. The best count is
+78 (27 initial, 27 DMA, 24 PIO), with differences of 7.59, 6.67 and
+0.85 ms. The next best count misses by 31.23 ms. The best count stays
+78 using any one ordinary control or any one selector rate. This
+depends on the assumed order. Even limiting delays to those three
+counts, 75 assignments to the eleven calls give the same predictions
+if pauses can resume.
+
+In a host replay of this example, the last scripted wait was in read
+73 counting from the selector, 10,424 sectors into the first large PIO
+reread. The [diagnostic buffer](#sd-read-observations) stopped at read
+64. Changing the last count from 24 to 23, 25 or 27 gave the same
+retained gaps. The replay excludes RAM checks and work between calls.
+Use a single ordinary pass to locate intervals on B. The soak is a
+poor fit for both the trace capacity and the current 10 s budget.
+
 #### Ordinary restarts outside the jump harness
 
 Two successive B/B software restarts of the earlier inline loader,
@@ -1386,6 +1405,14 @@ when applied throughout. A delay that clears earlier may miss both files.
   0 for the original. On the two-member source archive it stopped at
   the existing padding between members in both cases. Check extraction
   tools separately before changing any producer.
+
+Fewer reads need not remove waits. In 256 host replays with the two
+codecs and paths, we stopped the scripted waits either after a set
+count or at a time limit. For example, charge 30.4 ms on the first
+43 region entries of the safe LZ4 path. Padding both files moved one
+wait from the archive to the DTB (8 + 0 became 7 + 1). All 43 remained.
+Charging on every entry instead gave 51 versus 49. Neither schedule
+predicts when a real card will recover.
 
 ### LZ4 frame choices
 
