@@ -199,6 +199,15 @@ if [[ $cmd = system*-test ]]; then
                     -lxxhash -llibzip -lz -Wl,--end-group -ldl -lpthread
                 cat /tmp/probe' >"$guest/check-ppsspp"
     fi
+    if [[ $cmd = system-native-test || $cmd = system-multilib-test ]]; then
+        docker run --rm --network none --platform linux/arm64 --pull never -v "$volume:/work:ro" \
+            -v "$here:/recipe:ro" "$image" bash -ec '
+                /work/root/host/bin/aarch64-birdos-linux-gnu-gcc -mcpu=cortex-a53 -Os -std=gnu11 \
+                    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+                    -Wl,--wrap=pa_context_set_sink_volume_by_index \
+                    -o /tmp/probe /recipe/bird-gain.c /recipe/check-gain.c -lpulse
+                cat /tmp/probe' >"$guest/check-gain"
+    fi
     if [[ $cmd = system-multilib-test ]]; then
         docker run --rm --network none --platform linux/arm64 --pull never ${extra[@]+"${extra[@]}"} \
             "$image" cat /armhf/cores/probe32 >"$guest/probe32"

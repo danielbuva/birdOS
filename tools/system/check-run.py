@@ -319,6 +319,21 @@ def check_gain():
         change("30", b, "/run/bird/expired", status=1)
         assert inspect(two) == (b, -1, "yes")
         assert pulse("get-sink-mute", one) == "Mute: yes"
+        # Only a confirmed write on the original output can release mute.
+        # Give the other output the requested gain to catch wrong readback.
+        pulse("set-sink-volume", one, "30%")
+        pulse("set-sink-volume", two, "80%")
+        for fault in ("failed", "ignored", "switched"):
+            assert inspect(two) == (b, 80, "yes")
+            result = subprocess.run(["/flash/bird/check-gain", "30", b, ""], timeout=5,
+                                    text=True, stdout=subprocess.PIPE, env=dict(os.environ, BIRD_GAIN_FAULT=fault))
+            assert result.returncode == 1 and result.stdout.strip() == fault, (fault, result)
+            expected = one if fault == "switched" else two
+            until(lambda: pulse("get-default-sink") == expected, "unexpected output after gain fault")
+            assert select(one) == a and inspect(one) == (a, 30, "yes")
+            assert select(two) == b and inspect(two) == (b, 80, "yes")
+        pulse("set-sink-volume", one, "80%", "30%")
+        print("PASS failed, ignored and redirected gain writes leave both outputs muted", flush=True)
         change("101", status=2)
         change("30x", status=2)
         for level in (0, 30, 35, 100):
