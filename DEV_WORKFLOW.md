@@ -648,8 +648,11 @@ and start a game for each measurement. Use Select+Start to leave it.
 For a separate helper-to-menu series, `--auto-exit 8` requests exit eight
 seconds after the session is detected. Keep these samples separate from
 physical chord timings. Automatic exit checks the original session token
-again under the content lock. Samples use the runner's own log, with
-the menu marker measured independently. Log timestamps have 10 ms resolution.
+again under the content lock. The script guard names its log in the lease.
+For a native owner the probe matches the live runner's stdout path to the
+session token and scope timestamp. A stale or unrelated log cannot stand in
+for this session. Measure the menu marker independently. Log timestamps
+have 10 ms resolution.
 A step in the same tick as the exit request has a lower bound of 0 ms.
 Missing menu results make the
 command fail. Compare one provider, core and scenario per directory.

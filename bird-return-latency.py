@@ -126,15 +126,31 @@ def field(path, key):
 
 
 def current_session():
-    # The guard already publishes the exact session log before the game
-    # starts. Capture it while the record exists, ahead of exit and rotation.
     token = field(SESSION, "session_token")
     if not token or not re.fullmatch(r"[a-f0-9]{8}-[0-9]+-[0-9]+", token):
         return None
     state = RUN + "/content-runner-" + token + ".state"
-    path = field(state, "session_log")
-    if not path or not re.fullmatch(re.escape(LOG) + "/stock-root-content-" + token[:8] +
-                                    r"-[0-9]+-(?:kind[0-9]+|portmaster)[.]log", path):
+    # The native lease carries only the runner identity. Match its open
+    # log against the scope tick, which can differ from the PID start tick.
+    # Keep this lookup in the probe, off the launch path.
+    if field(state, "version") == "3":
+        boot, pid, _ = token.split("-")
+        unit = field(SESSION, "unit") or ""
+        scope = re.fullmatch(r"bird-content-" + boot + "-" + pid + r"-([0-9]+)[.]scope", unit)
+        if not scope or field(state, "session_token") != token:
+            return None
+        try:
+            path = os.readlink("/proc/" + pid + "/fd/1")
+        except OSError:
+            return None
+        suffix = scope[1] + r"-kind[0-9]+[.]log"
+    else:
+        path = field(state, "session_log")
+        suffix = r"[0-9]+-(?:kind[0-9]+|portmaster)[.]log"
+    prefix = LOG + "/stock-root-content-" + token[:8] + "-"
+    if not path or not re.fullmatch(re.escape(prefix) + suffix, path):
+        return None
+    if field(SESSION, "session_token") != token:
         return None
     return token, path
 
@@ -241,7 +257,7 @@ def main(argv=None):
     process.stdin.write(DEVICE_PROBE)
     process.stdin.close()
     returns = []
-    with path.open("w", encoding="utf-8") as output:
+    with process.stdout, path.open("w", encoding="utf-8") as output:
         for line in process.stdout:
             try:
                 record = json.loads(line)

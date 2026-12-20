@@ -62,6 +62,44 @@ class ReturnTests(unittest.TestCase):
             self.assertIsNone(device["uptime_after"](log, "stage", 3.261, 4.0))
             self.assertIsNone(device["uptime_after"](log, "stage", 3.253, 8.5))
 
+    def test_native_log_matches_live_lease_and_scope(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            device = {}
+            with patch.object(sys, "argv", ["probe", "1", "8"]):
+                exec(RETURN["DEVICE_PROBE"].split('emit(kind="ready"')[0], device)
+            current = Path(tmp) / "content-session.pid"
+            device.update(RUN=tmp, LOG=tmp, SESSION=str(current))
+            token = "ae8a7942-210-3500"
+            lease = Path(tmp) / f"content-runner-{token}.state"
+            record = f"session_token={token}\nunit=bird-content-ae8a7942-210-3501.scope\n"
+            current.write_text(record)
+            lease.write_text(f"version=3\nsession_token={token}\n")
+            path = tmp + "/stock-root-content-ae8a7942-3501-kind1.log"
+            with patch("os.readlink", return_value=path) as link:
+                self.assertEqual(device["current_session"](), (token, path))
+                link.assert_called_once_with("/proc/210/fd/1")
+                for wrong in [path.replace("3501", "3500"), path + " (deleted)",
+                              path.replace("kind1", "portmaster"), tmp + "/latest.log"]:
+                    link.return_value = wrong
+                    self.assertIsNone(device["current_session"]())
+                link.side_effect = FileNotFoundError
+                self.assertIsNone(device["current_session"]())
+                link.side_effect = None
+                link.return_value = path
+                current.write_text(record.replace("-210-3501", "-211-3501"))
+                self.assertIsNone(device["current_session"]())
+                current.write_text(record)
+                lease.write_text(f"version=3\nsession_token={token}0\nsession_log={path}\n")
+                self.assertIsNone(device["current_session"]())
+                lease.write_text(f"version=3\nsession_token={token}\n")
+
+                def changed(_):
+                    current.write_text(record.replace(token, token + "0"))
+                    return path
+
+                link.side_effect = changed
+                self.assertIsNone(device["current_session"]())
+
     def test_run_summarizes_each_step(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
