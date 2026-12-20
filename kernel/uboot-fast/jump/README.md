@@ -666,6 +666,39 @@ over the median was 2377 ms. A future replay must allow the delay
 to disappear during a series. Neither a single outlier nor a permanent
 per-command charge describes this run.
 
+#### Ordinary restarts outside the jump harness
+
+Two successive B/B software restarts of the earlier inline loader,
+`n-ctl-1` and `n-ctl-2`, used the normal selector and `v6.23-full`.
+The second followed a ten-minute combined load. Counter start to Linux
+was 1444.06 and 3123.47 ms, an increase of **1679.40 ms**. Card message
+to partition listing was 2.79 and 33.19 ms. Neither boot recorded
+individual commands. Both are in the [411-start sample](#partition-discovery-after-a-slow-read).
+
+For an offline comparison, run the [linked SPL reader](../../../docs/BOOT_CONTRACT.md#firmware-reads-before-u-boot-proper-guest)
+and call the resulting proper's partition, FAT and decoder functions
+in the same guest. Reconstruct B's file positions in RAM, substitute
+an equal-length selector and compare all file bytes and the expanded
+Image. Use the ordinary card path and both RTC cases for safe mode.
+The earlier FIT rebuild matched `44985c20` byte for byte. The 46-read
+paths matched both traces with cache invalidation on open. The 28-read
+path matched all nine with cache reuse. These traces came from earlier
+diagnostic builds.
+
+| Saved loader, RAM replay | FIT reads | Selector / kernel / archive / DTB reads | 4096-sector regions including FIT |
+|---|---:|---|---:|
+| Inline 250f2996 | 2 | 8 / 22 / 8 / 8 | 53 |
+| Safe-mode loader 7b370b2a, fast | 2 | 7 / 17 / 2 / 2 | 35 |
+| Same, either safe case | 2 | 8 / 22 / 8 / 8 | 53 |
+
+Charging each region 30.3765 ms gives 1609.95 ms for inline. That leaves
+69.45 ms of the increase unexplained (63.98–72.30 ms across the six
+selector-derived rates). This extrapolation assumes the pauses span
+every read, which the repeated-load trial contradicts on longer runs.
+The replay omits ROM, card setup, DRAM, BL31 execution, relocation,
+selector parsing and all bus timing. The residual does not locate a
+delay. No current fast or safe start on B has a matched stall trace.
+
 ### Equal-length SD read control
 
 The sequential [sdlat](../check/sdlat.c) summary can miss this effect.
@@ -1293,6 +1326,34 @@ An earlier LZ4-only example used sector 80, beyond the shorter zstd
 prediction. Sector numbers here are relative to the partition. These
 checks model the result after retries, without exercising the physical
 controller, reset or watchdog.
+
+#### Padding the last sectors during construction
+
+Keep the archive and DTB unchanged. On nine ordinary B traces their
+separate final single-sector commands together took 0.427 ms median
+(0.406–0.457). Both sectors still need transferring. There is no
+measured saving on the card.
+
+In temporary copies, extend each file with zeros to the end of its
+512-byte sector. Leave the kernel frame, FDT header and all other bytes
+unchanged. B's archive gains 286 bytes and the 969,150-byte source
+archive gains 66. The 49,090-byte DTB gains 62. No new sector or
+cluster is necessary. At B's file positions this took 28 fast requests
+to 26 and 46 safe to 44. The scripted region model removed two waits
+when applied throughout. A delay that clears earlier may miss both files.
+
+* The four combinations of original and extended files passed 384
+  controller replays at B's positions (256 completions and 128 expected
+  stops). With the source guest, 432 of 480 runs reached the Linux
+  completion marker and 48 stopped as intended. The last group failed
+  on the final archive or DTB transfer after a kernel retry.
+* Linux accepts [zero padding](https://docs.kernel.org/driver-api/early-userspace/buffer-format.html).
+  Moving the test files before the last gzip member gave identical
+  partition read counts in 24 guest pairs with B and source inputs.
+  Apple gzip 487.40.2 returned status 2 for the extended B archive and
+  0 for the original. On the two-member source archive it stopped at
+  the existing padding between members in both cases. Check extraction
+  tools separately before changing any producer.
 
 ### LZ4 frame choices
 

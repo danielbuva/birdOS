@@ -63,7 +63,9 @@ All three placed BL31, proper and its control tree byte for byte.
 Returning zero blocks for either read gave a load error and left the
 entry unset in all six failure cases. The two requests are outside
 the birdjump interval. Neither ROM reads nor physical card timing can
-be inferred from this test. Run from a saved standalone file with
+be inferred from this test. A [combined replay through kernel placement](../kernel/uboot-fast/jump/README.md#ordinary-restarts-outside-the-jump-harness)
+still leaves 69 ms of one earlier restart unexplained under the
+4096-sector pause model. Run the SPL test from a saved standalone file with
 `python3 -B kernel/uboot-fast/check/spl-read.py "$LOADER"`.
 
 ### Kernel representation and limits (Verified)
@@ -450,6 +452,10 @@ placement and copying. Preserve separate reads. Recheck allocation
 after every file change. Card B's advertised 4 MiB allocation unit
 does not explain the [read pauses](../kernel/uboot-fast/jump/README.md#where-to-look-for-a-pause).
 No alignment rule follows from the current evidence.
+In a [guest test of sector padding](../kernel/uboot-fast/jump/README.md#padding-the-last-sectors-during-construction)
+the archive and board tree used two fewer requests together. The two
+separate commands on B took 0.43 ms combined in ordinary traces. Keep
+both files unchanged pending evidence from slow reads and host tools.
 
 ### P3. A versioned boot record (Proposed, Owner review)
 
