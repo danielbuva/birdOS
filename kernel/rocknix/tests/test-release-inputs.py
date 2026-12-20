@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for the read-only source graph command (no Docker, device or publishing)."""
 import argparse
+import hashlib
 from itertools import combinations
 import json
 import os
@@ -80,6 +81,55 @@ class Graph(unittest.TestCase):
                 self.assertNotEqual(subprocess.run([RECIPE/"build.sh", action, plan], env=env,
                                                    capture_output=True).returncode, 0)
                 self.assertFalse(cache.exists())
+
+    def test_selected_core_outer_source_boundary(self):
+        # Real adapter and checksums; disposable archives and a Docker boundary spy.
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            recipe = base/"tools/system"
+            recipe.mkdir(parents=True)
+            for name in ("build.sh", "release_inputs.py", "compose.sh"):
+                (recipe/name).symlink_to(RECIPE/name)
+            cache = base/"inputs"
+            seed = base/"seed"
+            (seed/"core").mkdir(parents=True)
+            required = {"buildroot.tar.xz"} | r.CORE_INPUTS
+            def digest(name):
+                (seed/name).write_bytes(name.encode())
+                return hashlib.sha256(name.encode()).hexdigest()
+            (recipe/"sources").write_text("".join(
+                f"{digest(n)} {n} https://unused.invalid/{n}\n" for n in sorted(required | {"mpv.tgz"})))
+            (recipe/"cores.lock").write_text("".join(
+                f"{digest('core/'+n+'.tgz')} {n} {n}-lr . local/core pin\n"
+                for n in ("gambatte", "nestopia")))
+            for name, body in {"curl": 'dest=${!#}; cp "$SEED/${dest%.part}" "$dest"',
+                               "docker": 'printf "%s\\n" "$@" > "$SPY"'}.items():
+                (base/name).write_text("#!/bin/bash\nset -eu\n"+body+"\n")
+                (base/name).chmod(0o755)
+            plan = base/"plan"
+            plan.write_text(json.dumps(choice("sys-gb", "sys-gbc")))
+            spy = base/"docker-call"
+            env = dict(os.environ, PATH=str(base)+":"+os.environ["PATH"], SEED=str(seed),
+                       SPY=str(spy), BIRD_SOURCE_DIR=str(cache))
+            def run(*args):
+                return subprocess.run([recipe/"build.sh", *args], env=env, capture_output=True)
+            self.assertEqual(run("fetch-selected-cores", plan).returncode, 0)
+            self.assertEqual({str(p.relative_to(cache)) for p in cache.rglob("*") if p.is_file()},
+                             required | {"core/gambatte.tgz"})
+            self.assertFalse(spy.exists())
+            self.assertEqual(run("selected-cores", plan).returncode, 0)
+            argv = spy.read_text().splitlines()
+            self.assertEqual(argv[-3:], ["compose", "cores", "gambatte"])
+            self.assertEqual(argv[argv.index("--network")+1], "none")
+            spy.unlink()
+            self.assertNotEqual(run("cores", "gambatte").returncode, 0)  # legacy checks all
+            for name in sorted(required | {"core/gambatte.tgz"}):
+                (cache/name).write_text("changed")
+                self.assertNotEqual(run("fetch-selected-cores", plan).returncode, 0)
+                if name in required:
+                    self.assertNotEqual(run("selected-cores", plan).returncode, 0)
+                shutil.copyfile(seed/name, cache/name)
+            self.assertFalse(spy.exists())
 
     def test_stage_only_selected_compiled_core(self):
         from selection_fixture import require_readback, shared_object

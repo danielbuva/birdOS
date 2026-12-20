@@ -8,18 +8,21 @@ image=bird-source:2025.02.20
 volume=${BIRD_SOURCE_VOLUME:-bird-source-2025.02.20}
 cmd=${1:-}
 [[ $volume =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]+$ ]] || exit 2
+selected=false
+if [[ $cmd = fetch-selected-cores || $cmd = selected-cores ]]; then
+    [[ $# = 2 ]] || exit 2
+    owners=$(python3 -B "$here/release_inputs.py" "$2" --core-owners)
+    # No arguments to the legacy recipe means *all* cores.
+    [[ -n $owners ]] || exit 0
+    read -r -a ids <<< "$owners"
+    selected=true
+    if [[ $cmd = fetch-selected-cores ]]; then cmd=fetch-cores; else cmd=cores; fi
+    set -- "$cmd" "${ids[@]}"
+fi
 case "$cmd" in
     stage-selected-cores)
         [[ $# = 5 ]] || exit 2
         exec python3 -B "$here/packs.py" --stage-selected-cores "${@:2}" ;;
-    fetch-selected-cores|selected-cores)
-        [[ $# = 2 ]] || exit 2
-        owners=$(python3 -B "$here/release_inputs.py" "$2" --core-owners)
-        # No arguments to the legacy recipe means *all* cores.
-        [[ -n $owners ]] || exit 0
-        read -r -a ids <<< "$owners"
-        if [[ $cmd = fetch-selected-cores ]]; then cmd=fetch-cores; else cmd=cores; fi
-        exec bash "$here/build.sh" "$cmd" "${ids[@]}" ;;
     release-inputs)
         exec python3 -B "$here/release_inputs.py" "${@:2}" ;;
     check-selection|compose-selection)
@@ -92,6 +95,15 @@ if [[ $cmd = fetch-seed ]]; then
     done <"$here/sources"
     exit 0
 fi
+if [[ $selected = true ]]; then
+    # compose.sh fingerprints Buildroot; cores.sh consumes the other three.
+    # The SDK volume and its separately verified Buildroot cache are still required.
+    for needed in buildroot.tar.xz patches.tgz source.tgz info.tgz; do
+        row=$(awk -v file="$needed" '$2 == file {print; n++} END {if (n != 1) exit 1}' "$here/sources")
+        read -r hash file url <<< "$row"
+        archive "$hash" "$file" "$url"
+    done
+fi
 if [[ $cmd = fetch-cores ]]; then
     while read -r hash owner package path repo_name revision; do
         if [[ $# -gt 1 && " ${*:2} " != *" $owner "* ]]; then continue; fi
@@ -101,7 +113,9 @@ if [[ $cmd = fetch-cores ]]; then
     done <"$here/cores.lock"
     exit 0
 fi
-while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/sources"
+if [[ $selected = false ]]; then
+    while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/sources"
+fi
 [[ $cmd != check ]] || exit 0
 case $cmd in
     fetch-armhf|apps-armhf)

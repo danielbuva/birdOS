@@ -121,6 +121,38 @@ Both produced the same 240-frame video/audio fingerprints
 (`83ea65d52aec819d`, `07853865c9072255`). This is isolated virtual
 core execution, not installed birdOS, performance or device acceptance.
 
+## Verified — opt-in selected core construction, cloud only
+
+Use a valid split plan (`profile: "packs"`) and the existing prepared SDK:
+
+```sh
+tools/system/build.sh fetch-selected-cores bird-selection.json
+tools/system/build.sh selected-cores bird-selection.json
+tools/system/build.sh stage-selected-cores bird-selection.json EXPORTED_CORES NEW_STAGE v6.23-source
+tools/system/build.sh release-inputs bird-selection.json --stage NEW_STAGE --release v6.23-source
+```
+
+Export the existing core output root without modifying its contents. The
+selected-core pass uses four outer source locks (Buildroot, patch set,
+frontend source header and core metadata), plus the selected core archives.
+The prepared Buildroot cache is checked separately. GB and GBC share one
+Gambatte build and pack; an empty selection never invokes build-all. The
+core-only staging command rejects media instead of dropping it silently.
+
+In a two-core cloud x86 comparison, omitting PCE avoided 1,167,927
+acquisition bytes, 95 objects and 22.26 s of option generation and
+compilation. The independently composed ARM64 pack stages removed 602,112
+pack bytes with Gambatte unchanged. Two clean Debian-cross Gambatte roots
+produced identical selected leaves, packs and tables. This is not full
+SYSTEM reproducibility, device performance or an installed library count.
+
+**Proposed:** consume selected outputs in SYSTEM composition without a
+per-boot scan. Preserve the existing fixed profiles and save identities.
+MPV and KOReader currently use distinct LuaJIT inputs; do not deduplicate
+them by project name. Keep library edges required by other consumers and
+preserve existing language preferences and fallbacks. The signed native
+cold launch still needs a prepared source guest.
+
 ## Verified — current input boundaries, cloud host source inspection
 
 At `db378562` the declared **native** recipe does not reference a private Git
