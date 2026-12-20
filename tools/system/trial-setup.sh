@@ -21,15 +21,17 @@ printf 'bird-saves-v1\n' >source/data/Bird/state/save-profile
 # Write only the used blocks. A sparse image keeps the RAM cost near 25 MB.
 python3 - <<'P'
 import subprocess
-raw = subprocess.run(["zstd", "-qdc", "STORAGE.zst"], capture_output=True, check=True).stdout
-for path in ("source/data/MUOS/runtime/ROCKNIX-STORAGE", "installed/data/Bird/runtime/storage.ext4"):
-    with open(path, "wb") as f:
-        f.truncate(len(raw))
-        for o in range(0, len(raw), 65536):
-            block = raw[o:o + 65536]
-            if block.count(0) != len(block):
-                f.seek(o)
+for archive, path in (("STORAGE.zst", "source/data/MUOS/runtime/ROCKNIX-STORAGE"),
+                      ("installed.zst", "installed/data/Bird/runtime/storage.ext4")):
+    with subprocess.Popen(["zstd", "-qdc", archive], stdout=subprocess.PIPE) as proc, open(path, "xb") as f:
+        while block := proc.stdout.read(65536):
+            if block.count(0) == len(block):
+                f.seek(len(block), 1)
+            else:
                 f.write(block)
+        if proc.wait() or f.tell() != 256 * 1024 * 1024:
+            raise SystemExit(f"invalid trial seed {archive}")
+        f.truncate()
 P
 # Split releases bind their packs from DATA.
 if [ -d "/storage/bird-data/Bird/runtime/$release/packs" ]; then

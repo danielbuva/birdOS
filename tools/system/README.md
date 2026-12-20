@@ -662,7 +662,11 @@ BIRD_TRIAL_RUN="<identity-checked runner>" tools/system/trial.sh run source 20 '
 Check the retained panel fixture before sending it. Compose uses the matching
 armhf volume for the ABI probe. Both RAM trees alias `ROMS/ports` to
 `ROMS/Ports` as on exFAT. Only the new source tree gets the fresh layout A
-managed-save marker. Keep these trees separate from the real DATA partition.
+managed-save marker. The host checks the source SYSTEM and seed against
+the retained manifest. It rebuilds the stock seed with the same verified
+defaults using unsquashfs and e2fsprogs. Stream each seed into its own sparse
+RAM file. Mixing the two gives the installed reference the new first-run
+profiles. Keep these trees separate from the real DATA partition.
 
 [trial.py](trial.py) pauses the launcher and the installed audio, input and
 power services, gives the new system its own cgroup, mount, PID, UTS, IPC and

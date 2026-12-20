@@ -36,6 +36,29 @@ send)
     mkdir -p "$out/source/flash/bird-releases/source-test"
     cp "$2" "$out/Replay.gb"
     gunzip -c "$1/early/base.cpio.gz" >"$out/early.cpio"
+    # Reconstruct the installed reference from the same verified defaults.
+    # Only the source arm gets the prepared profiles and machine-id marker.
+    python3 -B - "$repo/kernel/rocknix" "$1" "$out" <<'PYTHON'
+from pathlib import Path
+import subprocess, sys, tempfile
+sys.path.insert(0, sys.argv[1])
+import storage_seed
+guest, out = map(Path, sys.argv[2:])
+root = guest / "console-multilib"
+rows = (guest / "fixture/card/deploy-manifest.tsv").read_text().splitlines()
+for name in ("SYSTEM", "STORAGE"):
+    record, = (row.split("\t") for row in rows if row.startswith("input\tROCKNIX-" + name + "\t"))
+    if storage_seed.digest(root / name) != record[4]:
+        raise SystemExit(f"trial {name} differs from the checked fixture")
+with tempfile.TemporaryDirectory() as tmp:
+    tree = Path(tmp) / "defaults"
+    stock = Path(tmp) / "STORAGE"
+    subprocess.run(["unsquashfs", "-no-progress", "-d", tree, root / "SYSTEM", "usr/config"], check=True)
+    storage_seed.build(stock, tree)
+    if storage_seed.digest(stock) != "6d3953bc2eecb859a550129cd797e7b8ba9144f949375742631ffe8d1a093d6e":
+        raise SystemExit("unexpected stock STORAGE seed")
+    subprocess.run(["zstd", "-q", stock, "-o", out / "installed.zst"], check=True)
+PYTHON
     zstd -q "$1/console-multilib/STORAGE" -o "$out/STORAGE.zst"
     ln "$1/console-multilib/SYSTEM" "$out/source/SYSTEM" 2>/dev/null || cp "$1/console-multilib/SYSTEM" "$out/source/SYSTEM"
     cp -R "$1"/fixture/card/{.complete,bird,deploy-manifest.tsv,dtb.img,extlinux,mount-storage.sh,post-flash.sh} "$out/source/flash/"

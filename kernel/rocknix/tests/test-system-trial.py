@@ -2,6 +2,7 @@
 """Exercise the isolated trial observer without a board or systemd."""
 import os
 from pathlib import Path
+import shutil
 import stat
 import subprocess
 import sys
@@ -53,6 +54,37 @@ esac
                 self.assertTrue((roms / "Ports").samefile(roms / "ports"))
             self.assertEqual((root / "source/data/Bird/state/save-profile").read_bytes(), b"bird-saves-v1\n")
             self.assertFalse((root / "installed/data/Bird/state/save-profile").exists())
+
+    @unittest.skipUnless(shutil.which("zstd"), "zstd required for the RAM seed check")
+    def test_separate_seeds(self):
+        setup = (SYSTEM / "trial-setup.sh").read_text().split("# Write only the used blocks")[1]
+        setup = setup[setup.index("python3 -") : setup.index("# Split releases")]
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "source/data/MUOS/runtime/ROCKNIX-STORAGE"
+            installed = root / "installed/data/Bird/runtime/storage.ext4"
+            for path, archive in ((source, "STORAGE.zst"), (installed, "installed.zst")):
+                path.parent.mkdir(parents=True)
+                raw = root / "raw"
+                with raw.open("wb") as f:
+                    f.write(archive.encode())
+                    f.seek(131073)
+                    f.write(b"x")
+                    f.truncate(256 * 1024 * 1024)
+                subprocess.run(["zstd", "-q", raw, "-o", root / archive], check=True)
+            subprocess.run(["sh", "-ec", setup], cwd=root, check=True)
+            for path, archive in ((source, b"STORAGE.zst"), (installed, b"installed.zst")):
+                self.assertEqual(path.stat().st_size, 256 * 1024 * 1024)
+                with path.open("rb") as f:
+                    self.assertEqual(f.read(len(archive)), archive)
+                    f.seek(131072)
+                    self.assertEqual(f.read(3), b"\0x\0")
+                path.unlink()
+            subprocess.run(["zstd", "-qf", "-o", root / "STORAGE.zst"], input=b"short", check=True)
+            result = subprocess.run(["sh", "-ec", setup], cwd=root, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b"invalid trial seed", result.stderr)
+            self.assertFalse(installed.exists())
 
     def test_devices_are_private(self):
         # No mounts or device modifications on the test host.
