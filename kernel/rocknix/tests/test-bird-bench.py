@@ -1306,6 +1306,50 @@ class BootReferenceTests(unittest.TestCase):
                                   failed_units=[], failed_autostart_steps=[], boot_clock=clock,
                                   metrics=dict.fromkeys(BENCH["BOOT_GATES"], 200)))
 
+    def test_jump_splits_at_handoff_and_counts_each_read_once(self):
+        report = runpy.run_path(str(ROOT / "kernel/uboot-fast/jump/report.py"))["boot"]
+        def words(*xs):
+            return struct.pack(f">{len(xs)}Q", *xs).hex()
+        def ticks(*xs):
+            return words(*(x * 24000 for x in xs))
+        # 200 ms from entry to handoff. Linux's next 50 ms and the 20 ms
+        # of decode overlapping the kernel read must stay out of the sum.
+        raw = {"bird,boot-ticks": words(24000000) + ticks(
+            100, 110, 120, 145, 170, 240, 260, 270, 0, 275, 280, 282, 290)}
+        row = dict(self.rows[0], uboot_ticks=raw,
+                   boot_clock={"counter_minus_boottime_min_ns": 350000000})
+        jump = ticks(295, 300)
+        stream = words(0, 2, 3, 1, 20*24000, 4*24000, 8192, 8200, 9000, 0, 0)
+        details = (ticks(130, 132, 277)
+                   + ticks(147, 3) + words(512, 1)
+                   + ticks(175, 60) + words(9216, 2)
+                   + ticks(241, 15) + words(4096, 1)
+                   + ticks(261, 5) + words(512, 1))
+        raw["bird,boot-detail"] = details
+        m = report(row, jump, stream)
+        self.assertEqual([m[k] for k in ("  before_getfile", "  selector_reads", "  getfile_other")],
+                         [2, 3, 20])
+        self.assertEqual(m["ENTRY→HANDOFF"], 200)
+        self.assertEqual(m["  four_file_reads"], 83)
+        self.assertEqual(m["  outside_reads"], 117)
+        self.assertEqual(m["handoff→linux"], 50)
+        self.assertEqual(m["ENTRY→LINUX"], 250)
+        self.assertEqual(m["stream_dma_ms"], 20)
+        self.assertNotIn("  r_dm", m)
+        raw["bird,boot-detail"] += ticks(*range(101, 109), *range(121, 127), 133, 134)
+        self.assertEqual(report(row, jump)["  r_dm"], 1)
+        for missing in (None, ticks(295), ticks(291, 290), ticks(285, 300), ticks(295, 360)):
+            incomplete = report(row, missing)
+            self.assertNotIn("ENTRY→HANDOFF", incomplete)
+            self.assertNotIn("  outside_reads", incomplete)
+            self.assertEqual(incomplete["ENTRY→LINUX"], 250)
+        for damaged in (None, details[:-16], details.replace(ticks(175, 60), ticks(175, 66)),
+                        details[:-48] + words(0, 0, 0)):
+            raw["bird,boot-detail"] = damaged
+            incomplete = report(row, jump)
+            self.assertNotIn("  outside_reads", incomplete)
+            self.assertEqual(incomplete["ENTRY→HANDOFF"], 200)
+
     def test_jump_archive_comparison_uses_loaded_lengths_and_complete_pairs(self):
         compare = runpy.run_path(str(ROOT / "kernel/uboot-fast/jump/report.py"))["archive_pairs"]
         def words(*xs):

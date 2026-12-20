@@ -401,9 +401,12 @@ after every file change. No alignment rule follows from the current
 
 ### P3. A versioned boot record (Proposed, Owner review)
 
-U-Boot spends about 26 ms between its main loop and the first file
-(card init plus parsing the selector). It then looks each file up
-through FAT directories. An installer-written record could replace the
+The [safe-mode harness](../kernel/uboot-fast/jump/README.md#time-outside-file-reads)
+on B took 19.00 ms from the main loop through the selector. Only
+2.65 ms was in the selector's recorded reads, including partition and
+FAT metadata. The first file call also probes the block device. The
+selector has yet to be parsed at the end of that interval.
+An installer-written record could replace the
 directory walk and text parsing without weakening integrity. It would be
 a fixed-format, versioned, CRC-protected block holding, for each file,
 its starting sector, length and SHA-256, plus a generation counter. Two
@@ -431,11 +434,15 @@ running loader's prefix hash. Both already exist as release bindings.
 
 ### P5. Direct SPL-to-Linux boot (Proposed, Owner review)
 
-Falcon mode would skip U-Boot proper entirely. SPL would load a prepared
-kernel, DTB and initramfs at fixed offsets. That would remove most of
-proper's remaining 400+ ms of non-read work, but it moves selection,
-fallback and the boot report into SPL, and it requires card writes and
-a physical recovery path to test. It fits well with P3 (prepared offsets). It is not started.
+Falcon mode would skip U-Boot proper. SPL would load a prepared kernel,
+DTB and initramfs at fixed offsets. On B, proper spent
+[77–79 ms outside the four files' recorded reads](../kernel/uboot-fast/jump/README.md#time-outside-file-reads)
+on the fast path. This supersedes the 400+ ms estimate. The replacement
+still needs selection, memory setup, decoding, fallback, the boot report
+and handoff. Loading proper itself is outside the harness. The first
+85 ms after handoff belong to Linux. Measure the entire change from
+cold before crediting a saving. A card trial needs owner approval,
+physical access and a restore path.
 
 The [pinned SPL configuration](../kernel/uboot-fast/base.config) selects
 tiny FIT, which [excludes the generic SPL_ATF path](https://github.com/u-boot/u-boot/blob/127a42c7257a6ffbbd1575ed1cbaa8f5408a44b3/common/spl/Kconfig#L1628-L1636).

@@ -8,16 +8,31 @@ Intervals are ms between counter readings of the same boot. The harness
 enters U-Boot proper from Linux, so 'entry' means board_init_f entry and
 nothing before it (ROM, SPL, DRAM, BL31) is measured here.
 """
-import json, struct, sys
+from functools import lru_cache
+import json, runpy, struct, sys
 from pathlib import Path
 from statistics import median
 
 SLOTS = ('init_f', 'init_f_done', 'init_r', 'main_loop', 'file0', 'file1', 'file2', 'file3',
          'file4', 'booti', 'decompressed', 'kernel_placed', 'fdt_fixup')
-DETAIL = ['mmc_begin', 'mmc_end', 'decode_begin'] + [f'{k}{i}' for i in range(4) for k in
-          ('file_begin', 'read_ticks', 'read_bytes', 'read_count')] + [
-          'f_setup', 'f_dm_start', 'f_dm_end', 'f_env', 'f_serial', 'f_console', 'f_dram', 'f_reserve',
-          'r_cache', 'r_heap', 'r_dm', 'r_lmb', 'r_devices', 'r_serial', 'r_env', 'r_console']
+FILES = ('selector', 'kernel', 'initramfs', 'dtb')
+
+@lru_cache(maxsize=1)
+def benchmark():
+    return runpy.run_path(str(Path(__file__).resolve().parents[3] / "bird-bench.py"))
+
+def nested(raw, freq):
+    """Use the recorder's bounds. Some old fault trials retried a whole file
+    and charged earlier reads to a later call. Keep only outer times there.
+    """
+    if not raw.get('bird,boot-detail'):
+        return {}
+    bench = benchmark()
+    stages = bench['parse_uboot_ticks'](raw)
+    try:
+        return bench['parse_uboot_detail'](raw, stages, frequency=freq)
+    except (KeyError, ValueError):
+        return {}
 
 def cells(hexstr):
     # Early runs used od without -v, which folds repeated zero lines.
@@ -37,42 +52,55 @@ def boot(row, jump=None, stream=None, detail=None):
     u = row['uboot_ticks']
     t = cells(u['bird,boot-ticks'])
     freq, ticks = t[0], dict(zip(SLOTS, t[1:]))
-    d = dict(zip(DETAIL, cells(u['bird,boot-detail']))) if u.get('bird,boot-detail') else {}
+    d = nested(u, freq)
     ms = lambda a, b: (b - a) * 1000 / freq
     clock = literal(row['boot_clock'])
     linux0 = clock['counter_minus_boottime_min_ns'] / 1e6  # ms on the counter
     tk = {k: v * 1000 / freq for k, v in ticks.items() if v}
     m = {}
     m['init_f'] = ms(ticks['init_f'], ticks['init_f_done'])
-    if d:
-        m['  f_dm'] = ms(d['f_dm_start'], d['f_dm_end'])
-        m['  f_env→serial'] = ms(d['f_env'], d['f_serial'])
-        m['  f_serial→console'] = ms(d['f_serial'], d['f_console'])
-        m['  f_console→dram'] = ms(d['f_console'], d['f_dram'])
+    if 'f_dm' in d:
+        m['  f_dm'] = d['f_dm']
+        m['  f_env→serial'] = d['f_serial']
+        m['  f_serial→console'] = d['f_console']
+        m['  f_console→dram'] = d['f_to_dram']
     m['relocate'] = ms(ticks['init_f_done'], ticks['init_r'])
     m['init_r'] = ms(ticks['init_r'], ticks['main_loop'])
+    if 'r_to_dm' in d:
+        m['  r_dm'] = d['r_to_dm']
     if d:
-        m['  r_dm'] = ms(d['r_heap'], d['r_dm'])
-        m['  r_mmc'] = ms(d['mmc_begin'], d['mmc_end'])
+        m['  r_mmc'] = d['initr_mmc']
     m['selector'] = ms(ticks['main_loop'], ticks['file0'])
-    for i, name in enumerate(('kernel', 'initramfs', 'dtb')):
+    if d and d['selector_commands']:
+        m['  before_getfile'] = m['selector'] - d['selector_getfile']
+        m['  selector_reads'] = d['selector_mmc']
+        m['  getfile_other'] = d['selector_getfile'] - d['selector_mmc']
+    for i, name in enumerate(FILES[1:]):
         m[name] = ms(ticks[f'file{i}'], ticks[f'file{i+1}'])
         if d:
-            m[f'  {name}_reads'] = d[f'read_ticks{i+1}'] * 1000 / freq
+            m[f'  {name}_reads'] = d[name + '_mmc']
     m['to_booti'] = ms(ticks['file3'], ticks['booti'])
     m['decode'] = ms(ticks['booti'], ticks['decompressed'])
     m['place'] = ms(ticks['decompressed'], ticks['kernel_placed'])
     m['to_fixup'] = ms(ticks['kernel_placed'], ticks['fdt_fixup'])
     if jump:
-        j0, j1 = (v * 1000 / freq for v in cells(jump))
-        if j0 and j1:
+        stamps = cells(jump)
+        if (len(stamps) == 2 and ticks['fdt_fixup'] <= stamps[0] <= stamps[1]
+                and stamps[1] * 1000 / freq <= linux0):
+            j0, j1 = (v * 1000 / freq for v in stamps)
             m['fixup→jump_entry'] = j0 - tk['fdt_fixup']
             m['cleanup→handoff'] = j1 - j0
             m['handoff→linux'] = linux0 - j1
+            m['ENTRY→HANDOFF'] = ms(ticks['init_f'], stamps[1])
+            if d and all(d[name + '_commands'] for name in FILES) and not ticks['file4']:
+                # Includes stop and overlapping decode. Subtract once per
+                # boot, before any medians, and never include kernel time.
+                reads = sum(d[name + '_mmc'] for name in FILES)
+                m['  four_file_reads'] = reads
+                m['  outside_reads'] = m['ENTRY→HANDOFF'] - reads
     if detail:
         jd = [v * 1000 / freq for v in cells(detail)]
-        if jump and all(jd):
-            j0 = cells(jump)[0] * 1000 / freq
+        if 'ENTRY→HANDOFF' in m and all(jd):
             names = ('jd_bootstage', 'jd_quiesce', 'jd_print', 'jd_dm_remove', 'jd_cleanup', 'jd_psci_virt')
             prev = j0
             for n, v in zip(names, jd):
@@ -98,8 +126,7 @@ def boot(row, jump=None, stream=None, detail=None):
 
 def archive_pairs(out, positions):
     """Adjacent control:candidate trials. Only the archive may vary in size."""
-    import runpy
-    bench = runpy.run_path(str(Path(__file__).resolve().parents[3] / "bird-bench.py"))
+    bench = benchmark()
     arms = {}
     samples = {}
     for i, position in enumerate(positions):
@@ -221,7 +248,8 @@ def main():
         line = '%-20s' % k
         for arm, ms in table.items():
             vals = [b[k] for b in ms if k in b]
-            line += '%28s' % (f'{median(vals):.2f} [{min(vals):.2f}-{max(vals):.2f}]' if vals else '-')
+            counts = f' n={len(vals)}' if len(vals) < len(ms) else ''
+            line += '%28s' % (f'{median(vals):.2f} [{min(vals):.2f}-{max(vals):.2f}]{counts}' if vals else '-')
         print(line)
 
 if __name__ == '__main__':

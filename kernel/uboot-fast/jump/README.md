@@ -390,7 +390,9 @@ image was removed after readback.
 
 ### Critical path
 
-Candidate with zstd, median ms of the 8 boots above. Work in one row must
+Earlier candidate with zstd, median ms of the 8 boots above. See the
+[later B measurements](#time-outside-file-reads) for the safe-mode build.
+Work in one row must
 finish before the next row starts unless the last column says otherwise.
 
 | Stage | ms | Owner | Waits for | Overlap |
@@ -492,6 +494,34 @@ The harness rows read a contiguous copy of BIRD, the last row reads BIRD
 itself. The deferred kernel refuses `birdjump.ko`, so follow it with a normal
 boot.
 
+### Time outside file reads
+
+From the first two harness arms above, fast path with the safe-mode
+design, n=5 each. Run `report.py OUT lz zs` on paired boot and trial
+records. Each row below is the median [range] in ms. Subtract within
+each boot before summarizing.
+
+| Interval | LZ4 | zstd |
+|---|---:|---:|
+| Entry to handoff | 531.51 [531.49–531.58] | 434.07 [434.02–434.10] |
+| Four files' recorded reads | 452.49 [452.42–452.50] | 356.84 [356.83–356.86] |
+| Entry to handoff outside those reads | 79.07 [79.02–79.08] | 77.23 [77.19–77.24] |
+| Handoff to Linux clock origin | 84.65 [84.44–84.71] | 84.82 [84.32–85.01] |
+
+The read counters include successful block reads, stop and any decode
+inside them. Other work includes card setup and can include failed
+attempts. Keep the cost of loading proper and time after handoff separate.
+The report omits the subtraction without all four read counters, valid
+nested intervals and the final jump. A smaller n on a row is the
+number with that measurement.
+
+Both selector medians were 19.00 ms. About 1.15 ms preceded the
+`getfile` call, 2.65 ms was in its reads and 15.20 ms was elsewhere
+inside it. The first file access can enter `mmc_blk_probe` and
+`mmc_init` after the earlier `mmc_initialize` marker. The selector
+completion tick precedes parsing. Do not count the whole interval as
+the cost of extlinux.
+
 ## Slow card reads
 
 Eight of the first 179 recorded boots on B were slow. Two were ordinary
@@ -529,6 +559,15 @@ The old zstd decoder moved 94.88 ms into the read and left 94.77 ms
 less at its end. Do not sum concurrent time or apply this split to the
 current decoder. These observations localize the excess to the read
 intervals. They do not distinguish card, bus, controller or polling.
+
+Across the six matched cases, the extra selector read time was
+242.58–243.84 ms. The time before its file call differed by at most
+0.002 ms and the rest of that call outside reads by at most 0.009 ms.
+In the 11 ordinary command traces (earlier builds), 20.879–20.892 ms
+elapsed from the file marker to the first command at LBA 0. Only
+0.159–0.167 ms remained outside the recorded reads after that point.
+No individual command trace covers a slow start or the later 15.20 ms
+interval. Shortening setup alone would leave the observed excess.
 
 ### Where to look for a pause
 
