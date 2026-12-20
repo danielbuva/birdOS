@@ -151,6 +151,15 @@ save policy, committed namespace and a 70% charging cap. No games, user
 profile, SSH key or signing key are copied. The private release has the
 catalog-free launchers. An empty library is expected.
 
+For a separate private development fixture, pass the assigned USB slot to
+`updates.specialize` before generating the manifest. With an owner public
+key staged on DATA, append `--lab-usb SLOT PUBLIC_KEY` to the multilib
+`check-system.py --handoff --release … --spare IMAGE USED` check. It
+compares the key bytes and substitutes a throwaway owner in the guest
+copy for SSH and SFTP at that slot. The Mac private key stays on the Mac.
+The blank spare still rejects a developer directory. Neither option grants
+signed update eligibility to an experimental loader.
+
 **Physical gate.** C has no tested return path from a failed kernel. Its
 installed kernel has no verified kexec path. USB recovery needs a working boot path or
 someone at the device. Keep the reference card, its backups and loader

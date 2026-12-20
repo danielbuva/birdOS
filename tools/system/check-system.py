@@ -2,6 +2,7 @@
 """Boot the private read-only root with disposable storage. No card passthrough."""
 import argparse
 import gzip
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -779,13 +780,26 @@ def append_spare(archive, image, used):
         out.write(trailer + bytes(-(len(header) + used + len(trailer)) % 512))
 
 
-def handoff_initrd(boot, expected, multilib=False, packs=False, sectors=None):
+def handoff_initrd(boot, expected, multilib=False, packs=False, sectors=None, lab_usb=None):
     recipe = runpy.run_path(str(Path(__file__).with_name("check-boot.py")))
     native = expected == "v6.23-native"
     prepare, enter = PREPARE, ENTER
     if sectors:
         prepare = SPARE.replace(b"LAST_SECTOR", str(sectors - 1).encode())
-        enter = MOUNTED + enter
+        mounted = MOUNTED
+        if lab_usb:
+            slot, public = lab_usb
+            key = Path(public).read_bytes()
+            if (not re.fullmatch("[0-9]", slot) or not key.startswith(b"ssh-ed25519 ")
+                    or len(key.splitlines()) != 1):
+                raise ValueError("expected one USB slot and one developer public key")
+            # Move only the guest copy before autostart. The test installs
+            # an ephemeral owner below and never needs the Mac private key.
+            mounted = mounted.replace(b"[ ! -d /birddata/Bird/dev ]",
+                                      b'"$B" mv /birddata/Bird/dev/authorized_keys /guest-owner')
+            enter = enter.replace(b"prepare_sysroot\n",
+                                  b'prepare_sysroot\n"$B" cp /guest-owner /run/bird/guest-owner\n')
+        enter = mounted + enter
     elif expected != "source-test":  # an installed layout A release
         prepare = prepare.replace(b"source-test", expected.encode()).replace(
             b"MUOS/runtime/ROCKNIX-STORAGE", b"Bird/runtime/storage.ext4")
@@ -826,6 +840,12 @@ grep -q '&& bird_prepare_provider && start_display_and_services' /flash/bird/run
         # The same check requires the 32-bit clients exactly when it gets this.
         probe = probe.replace(b"/flash/bird/probe32", b"/run/bird/probe32")
         buf.extend(record("media-check/probe32", (boot / "probe32").read_bytes(), 0o100755))
+    if lab_usb:
+        check = b"echo '" + hashlib.sha256(key).hexdigest().encode() + b"  /run/bird/guest-owner' | sha256sum -c -\n"
+        if probe.count(b"set -ex\n") != 1 or b"10.55.0." not in probe:
+            raise ValueError("unexpected USB guest probe")
+        probe = probe.replace(b"set -ex\n", b"set -ex\n" + check, 1)
+        probe = probe.replace(b"10.55.0.", b"10.55." + slot.encode() + b".")
     buf.extend(record("check", probe, 0o100755))
     media_probe(buf, "media-check")
     buf.extend(record("noop", b"#!/bin/sh\nexit 0\n", 0o100755))
@@ -980,9 +1000,12 @@ if __name__ == "__main__":
     parser.add_argument("--packs", action="store_true")
     parser.add_argument("--handoff", action="store_true")
     parser.add_argument("--release", help="installed layout A release, for handoff only")
+    parser.add_argument("--lab-usb", nargs=2, metavar=("SLOT", "PUBLIC_KEY"))
     parser.add_argument("--spare", nargs=2, metavar=("IMAGE", "USED"),
                         help="boot the populated extent of a freshly assembled multilib image")
     args = parser.parse_args()
+    if args.lab_usb and not args.spare:
+        parser.error("--lab-usb requires a spare image")
     if args.spare and not (args.handoff and args.multilib and args.release):
         parser.error("a spare needs a multilib handoff with an explicit release")
     if args.fresh and (args.overrides or args.handoff):
@@ -1004,7 +1027,7 @@ if __name__ == "__main__":
                 image = Path(args.spare[0])
                 sectors = image.stat().st_size // 512
                 append += " rootfstype=ramfs"
-            archive.write_bytes(handoff_initrd(args.boot, expected, args.multilib, args.packs, sectors))
+            archive.write_bytes(handoff_initrd(args.boot, expected, args.multilib, args.packs, sectors, args.lab_usb))
             if args.spare:
                 append_spare(archive, image, int(args.spare[1]))
         else:

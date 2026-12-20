@@ -93,11 +93,12 @@ bird_prepare_provider() {
     subprocess.run(["bash", "-n", runner], check=True)
 
 
-def specialize(source, scratch, release, boot, runtime, *, image=None, selection=None):
+def specialize(source, scratch, release, boot, runtime, *, image=None, selection=None, usb_slot=0):
     original = source / "fixture/card"
     dev["verify_release"](original, "source-test", False)
     scratch.mkdir()
     shutil.copytree(original, boot)
+    payload.configure_usb(boot, usb_slot)
     overlay = scratch / "overlay"
     shutil.copytree(source / "overlay/build/early-initramfs/payload", overlay, symlinks=True)
     payload.change(overlay / "bird-release-loader.sh", "BIRD_LOADER_RELEASE=source-test\n",
