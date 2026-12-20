@@ -48,11 +48,16 @@ save_directory() {
 if [[ ! -e $profile && ! -L $profile ]]; then
     tmp=$(mktemp -d "$profile.XXXXXX") || fail "$profile"
     trap 'rm -rf -- "$tmp"' EXIT
-    cp -a "$defaults/." "$tmp/" && mv -nT "$tmp" "$profile" && [[ ! -e $tmp ]] || fail "$profile"
+    files=()
+    for file in "$defaults"/*; do
+        [[ $file == "$defaults/drastic" ]] || files+=("$file")
+    done
+    cp -a "${files[@]}" "$tmp/" && ln -sT "$defaults/drastic" "$tmp/drastic" &&
+        mv -nT "$tmp" "$profile" && [[ ! -e $tmp ]] || fail "$profile"
     trap - EXIT
 fi
 cd "$profile" || fail "$profile"
-[[ -x ./drastic && -f config/drastic.cfg ]] || fail "$profile"
+[[ -x $defaults/drastic && -f config/drastic.cfg ]] || fail "$profile"
 backup=$roms/nds
 # On case-sensitive storage the catalogue spelling may be the only one.
 if [[ ! -e $backup && ! -L $backup && -d $roms/NDS ]]; then
@@ -135,5 +140,7 @@ export SDL_GAMECONTROLLERCONFIG_FILE=/usr/config/SDL-GameControllerDB/gamecontro
 /usr/bin/gptokeyb -sudokill drastic -c drastic.gptk &
 mapper=$!
 trap 'kill "$mapper" 2>/dev/null || :; wait "$mapper" 2>/dev/null || :' EXIT
+# The profile is the data directory. An existing card may still have a
+# copy of the previous provider, which need not match this touch shim.
 LD_PRELOAD=/usr/lib/libdrastouch.so SDL_TOUCH_MOUSE_EVENTS=0 \
-    DSHOOK_MIC_THRESH="$mic" DSHOOK_SHADER="${shader:-none}" ./drastic "$1"
+    DSHOOK_MIC_THRESH="$mic" DSHOOK_SHADER="${shader:-none}" "$defaults/drastic" "$1"

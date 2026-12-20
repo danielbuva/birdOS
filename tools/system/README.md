@@ -860,6 +860,10 @@ review. A digest establishes identity only.
 * DraStic is the preferred DS emulator. Its closed package contains the
   permission record. Its stripped executable matches the reference SHA-256.
   Only the full provider set installs [start_drastic.sh](start_drastic.sh).
+  Use the verified executable from /usr/config with its matching shim.
+  Keep the working directory in the profile. New profiles use a symlink
+  for older launchers. Existing copies stay untouched.
+  Switching providers must never rely on replacing a player's profile.
   The build checks its save directories, failures and mapper lifetime
   with temporary files. See [gameplay checks](../../docs/BOOT_TO_GAME_HANDOFF.md#drastic-on-the-full-system).
   Keep optional DS cores separate.

@@ -1005,6 +1005,9 @@ if command -v rsync >/dev/null; then
     mkdir -p "$BIRD_SOURCE_DIR/defaults/PortMaster/release"
     lang=ppsspp/assets/lang
     mkdir -p "$BIRD_SOURCE_DIR/defaults/$lang"
+    mkdir -p "$BIRD_SOURCE_DIR/defaults/drastic/config"
+    echo program >"$BIRD_SOURCE_DIR/defaults/drastic/drastic"
+    echo controls >"$BIRD_SOURCE_DIR/defaults/drastic/config/drastic.cfg"
     echo Einstellungen >"$BIRD_SOURCE_DIR/defaults/$lang/de_DE.ini"
     echo data >"$BIRD_SOURCE_DIR/defaults/PortMaster/release/PortMaster.zip"
     echo stock >"$BIRD_SOURCE_DIR/defaults/settings"
@@ -1016,6 +1019,9 @@ if command -v rsync >/dev/null; then
     grep -qx new "$BIRD_SOURCE_DIR/storage/.config/missing"
     # Compose the available resources independently of the preferences.
     cfg=$BIRD_SOURCE_DIR/storage/.config
+    test -L "$cfg/drastic/drastic"
+    grep -qx program "$cfg/drastic/drastic"
+    grep -qx controls "$cfg/drastic/config/drastic.cfg"
     test -L "$cfg/$lang"
     grep -qx Einstellungen "$cfg/$lang/de_DE.ini"
     echo de_DE >"$cfg/ppsspp/language"
@@ -1036,8 +1042,11 @@ if command -v rsync >/dev/null; then
     test ! -e "$BIRD_SOURCE_DIR/storage/.config/later"
     mv "$BIRD_SOURCE_DIR/storage" "$BIRD_SOURCE_DIR/linked"
     mkdir -p "$cfg/$lang"
+    mkdir -p "$cfg/drastic"
+    echo prior >"$cfg/drastic/drastic"
     echo custom >"$cfg/$lang/de_DE.ini"
     bash "$BIRD_SOURCE_DIR/seed"
+    grep -qx prior "$cfg/drastic/drastic"
     test ! -L "$cfg/$lang"
     grep -qx custom "$cfg/$lang/de_DE.ini"
 fi

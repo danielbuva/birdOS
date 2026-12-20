@@ -78,6 +78,15 @@ sed() { [[ $1 == -i ]] || exit 3; shift; command sed -i '' "$@"; }
     launch(False, 'cp() { return 1; }')
     assert not profile.exists() and not list(profile.parent.glob("drastic.*"))
     launch()
+    old = profile / "drastic"
+    assert old.is_symlink() and old.samefile(defaults / "drastic")
+    old.unlink()
+    old.write_text("prior executable")
+    launch()
+    assert old.read_text() == "prior executable"
+    old.unlink()
+    launch()
+    assert not old.exists()
     backup, slots = profile / "backup", profile / "savestates"
     assert backup.samefile(roms / "NDS") and slots.samefile(roms / "savestates/nds")
     cfg = profile / "config/drastic.cfg"
