@@ -125,4 +125,50 @@ set -e
 [ ! -e "$VERIFY_CALLED" ]
 grep -Fq 'per-boot marker is unsafe' "$TMP/unsafe.err"
 
+# Run the shipped verifier, including spaces, dash prefixes and optional files.
+TREE="$TMP/provider with spaces"
+PIN=$TMP/original.tsv
+mkdir -p "$TREE/a b"
+printf abc >"$TREE/a b/test.txt"
+printf def >"$TREE/-leaf"
+abc=$(printf abc | sha256sum | awk '{print $1}')
+def=$(printf def | sha256sum | awk '{print $1}')
+{
+	head -4 "$MANIFEST_SOURCE"
+	printf 'file\ta b/test.txt\t3\t%s\nfile\t-leaf\t3\t%s\n' "$abc" "$def"
+	printf 'optional-file\tpylibs.zip\t3\t%s\n' "$abc"
+} >"$PIN"
+check_files() {
+	sh "$ROOT/kernel/rocknix/stock-root/verify-portmaster-provider.sh" "$@" "$PIN" "$TREE"
+}
+refuse() {
+	if check_files >"$TMP/refused.out" 2>"$TMP/refused.err"; then
+		echo "accepted invalid tree ($1)" >&2
+		exit 1
+	fi
+	[ ! -s "$TMP/refused.out" ]
+	grep -Fq "$1" "$TMP/refused.err"
+}
+expected="bird-portmaster-v3:$REVISION:$(sha256sum "$PIN" | awk '{print $1}')"
+[ "$(check_files)" = "$expected" ]
+printf abc >"$TREE/pylibs.zip"
+[ "$(check_files)" = "$expected" ]
+printf ab >"$TREE/pylibs.zip"
+refuse 'size changed: pylibs.zip'
+rm "$TREE/pylibs.zip"
+printf abc >"$TREE/-leaf"
+refuse 'digest changed: -leaf'
+printf def >"$TREE/-leaf"
+touch "$TREE/extra"
+refuse 'file set differs'
+rm "$TREE/extra"
+ln -s ./-leaf "$TREE/alias"
+refuse 'symlink or special'
+rm "$TREE/alias"
+touch "$TREE/old.pyc"
+refuse 'file set differs'
+[ "$(check_files --allow-isolated-python-cache)" = "$expected" ]
+rm "$TREE/old.pyc" "$TREE/-leaf"
+refuse 'file set differs'
+
 printf '%s\n' 'stock-root prepare-ports checkpoint tests: PASS'

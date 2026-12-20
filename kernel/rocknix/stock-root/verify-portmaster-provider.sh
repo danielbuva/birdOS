@@ -27,10 +27,6 @@ is_regular_file() {
 	[ -f "$1" ] && [ ! -L "$1" ]
 }
 
-file_bytes() {
-	stat -c '%s' "$1" 2>/dev/null || stat -f '%z' "$1"
-}
-
 sha256() {
 	if command -v sha256sum >/dev/null 2>&1; then
 		HASH_OUTPUT=$(sha256sum "$1") || fail "could not hash: $1"
@@ -144,7 +140,8 @@ awk -F '\t' '
 REVISION=$(awk -F '\t' '$1 == "revision" {print $2}' "$RECORDS")
 : >"$EXPECTED_UNSORTED"
 awk -F '\t' '$1 == "file" {print $2}' "$RECORDS" >>"$EXPECTED_UNSORTED"
-while IFS="$(printf '\t')" read -r KIND RELATIVE EXPECTED_BYTES EXPECTED_SHA; do
+TAB=$(printf '\t')
+while IFS="$TAB" read -r KIND RELATIVE EXPECTED_BYTES EXPECTED_SHA; do
 	[ "$KIND" = optional-file ] || continue
 	OPTIONAL_TARGET=$PROVIDER/$RELATIVE
 	if [ -e "$OPTIONAL_TARGET" ] || [ -L "$OPTIONAL_TARGET" ]; then
@@ -181,7 +178,9 @@ while IFS= read -r PROVIDER_NODE; do
 done <"$RAW_SPECIAL"
 [ ! -s "$SPECIAL" ] || fail 'managed provider contains a symlink or special node'
 
-TAB=$(printf '\t')
+# Batch the measured sizes and hashes in manifest order. Only validated
+# relative paths become arguments, each with a ./ prefix and a NUL terminator.
+# Compare every byte of the output, including each digest's file name.
 while IFS="$TAB" read -r KIND RELATIVE EXPECTED_BYTES EXPECTED_SHA; do
 	case "$KIND" in
 		file) ;;
@@ -193,11 +192,38 @@ while IFS="$TAB" read -r KIND RELATIVE EXPECTED_BYTES EXPECTED_SHA; do
 	esac
 	TARGET=$PROVIDER/$RELATIVE
 	is_regular_file "$TARGET" || fail "managed file is missing or unsafe: $RELATIVE"
-	[ "$(file_bytes "$TARGET")" = "$EXPECTED_BYTES" ] || \
-		fail "managed file size changed: $RELATIVE"
-	[ "$(sha256 "$TARGET")" = "$EXPECTED_SHA" ] || \
-		fail "managed file digest changed: $RELATIVE"
-done <"$RECORDS"
+	printf './%s\0' "$RELATIVE" >&3
+	printf '%s\n' "$EXPECTED_BYTES" >&4
+	printf '%s  ./%s\n' "$EXPECTED_SHA" "$RELATIVE" >&5
+done <"$RECORDS" 3>"$VERIFY_TEMP/paths" 4>"$VERIFY_TEMP/sizes" 5>"$VERIFY_TEMP/hashes"
+
+compare_output() {
+	cmp "$1" "$VERIFY_TEMP/result" >/dev/null && return 0
+	# Preserve the updater's first bad path without a process per file.
+	line=$(awk 'FILENAME == ARGV[1] { seen[FNR]=$0; next }
+		("x" $0) != ("x" seen[FNR]) { print FNR; exit }
+	' "$VERIFY_TEMP/result" "$1")
+	path=$(awk -v line="$line" 'NR == line { sub(/^[^ ]+  [.]\//, ""); print; exit }' "$VERIFY_TEMP/hashes")
+	fail "managed file $2 changed: ${path:-invalid output}"
+}
+
+# GNU/BusyBox stat and BSD stat have different size formats.
+if stat -c '%s' "$MANIFEST" >/dev/null 2>&1; then
+	set -- stat -c '%s'
+else
+	set -- stat -f '%z'
+fi
+(CDPATH= cd "$PROVIDER" && xargs -0 "$@") <"$VERIFY_TEMP/paths" >"$VERIFY_TEMP/result" ||
+	fail 'could not measure managed files'
+compare_output "$VERIFY_TEMP/sizes" size
+if command -v sha256sum >/dev/null 2>&1; then
+	set -- sha256sum
+else
+	set -- shasum -a 256
+fi
+(CDPATH= cd "$PROVIDER" && xargs -0 "$@") <"$VERIFY_TEMP/paths" >"$VERIFY_TEMP/result" ||
+	fail 'could not hash managed files'
+compare_output "$VERIFY_TEMP/hashes" digest
 
 is_regular_file "$MANIFEST_SOURCE" && \
 [ "$(sha256 "$MANIFEST_SOURCE")" = "$MANIFEST_SHA" ] || \

@@ -173,7 +173,11 @@ A device dry run can still enter card mode.
 The accepted PortMaster provider is the exact repository-pinned managed
 inventory of the official `2026.07.28-1212` tag. Its optional upstream
 `pylibs.zip` is accepted only when absent or byte-identical to the recorded
-nested archive. Provider-local Python caches are tolerated only because every
+nested archive. Installation and migration verify the whole managed tree.
+The verifier batches size and digest reads in pinned order, checks the exact
+output including filenames, then rechecks the manifest before publishing a
+checkpoint. Normal launches reuse the completed installation.
+Provider-local Python caches are tolerated only because every
 PortMaster, Port and KOReader execution redirects Python cache lookup to a fresh
 tmpfs prefix and disables bytecode writes; they are never an executable trust
 source. The updater may atomically migrate an absent, empty, v1 or v2 checkpoint
