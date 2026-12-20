@@ -80,6 +80,8 @@ cmake_opts=(-G Ninja -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/tool
             *) git apply "$diff" ;;
         esac
     done
+    git apply --unidiff-zero /recipe/ppsspp.patch
+    cp /recipe/bird-{save,psp}.h .
     sed -i 's/set(GIT_VERSION "unknown")/set(GIT_VERSION "v1.20.2")/' git-version.cmake
     # The Buildroot toolchain supplies A53 and fortify flags and ignores
     # environment CFLAGS. Normalize only __FILE__ in the native build.
@@ -95,6 +97,15 @@ cmake_opts=(-G Ninja -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/tool
         grep -qF -- '-ffile-prefix-map=/work/native-apps/ppsspp=/work/providers/ppsspp' build/build.ninja
     fi
     ninja -C build -j3 PPSSPPSDL
+    cd build
+    sed -n '/SaveState.cpp.o:/,+4p' build.ninja |
+        grep -E '^  (FLAGS|DEFINES|INCLUDES) =' | cut -d= -f2- >check-flags
+    "$CXX" @check-flags -UNDEBUG /recipe/check-psp.cpp -o check-psp \
+        -Wl,--wrap=link,--wrap=close,--wrap=rename lib/libCommon.a
+    mkdir check-tmp
+    cd check-tmp
+    lib=/work/root/target/usr/lib
+    "$lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$lib" ../check-psp
 )
 for app in control-gen list-guid; do
     "$CXX" -O2 -mcpu=cortex-a53 $(pkg-config --cflags sdl2) apps/$app/$app.cpp \

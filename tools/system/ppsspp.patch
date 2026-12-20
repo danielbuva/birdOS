@@ -1,0 +1,163 @@
+diff --git a/Common/Serialize/Serializer.cpp b/Common/Serialize/Serializer.cpp
+index 868231d..9499a5e 100644
+--- a/Common/Serialize/Serializer.cpp
++++ b/Common/Serialize/Serializer.cpp
+@@ -17,0 +18 @@
++#include "bird-psp.h"
+@@ -417 +418 @@ CChunkFileReader::Error CChunkFileReader::LoadFile(const Path &filename, std::st
+-CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const std::string &title, const char *gitVersion, u8 *buffer, size_t sz) {
++CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const std::string &title, const char *gitVersion, u8 *buffer, size_t sz, const char *undo) {
+@@ -420 +421 @@ CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const s
+-	File::IOFile pFile(filename, "wb");
++	auto pFile = bird_save_begin(filename.c_str(), false);
+@@ -501,19 +502,3 @@ CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const s
+-	// Now let's start writing out the file...
+-	if (!pFile.WriteArray(&header, 1)) {
+-		ERROR_LOG(Log::SaveState, "ChunkReader: Failed writing header");
+-		free(write_buffer);
+-		return ERROR_BAD_FILE;
+-	}
+-	if (!pFile.WriteArray(titleFixed, sizeof(titleFixed))) {
+-		ERROR_LOG(Log::SaveState, "ChunkReader: Failed writing title");
+-		free(write_buffer);
+-		return ERROR_BAD_FILE;
+-	}
+-
+-	if (!pFile.WriteBytes(write_buffer, write_len)) {
+-		ERROR_LOG(Log::SaveState, "ChunkReader: Failed writing compressed data");
+-		free(write_buffer);
+-		return ERROR_BAD_FILE;
+-	} else if (sz != write_len) {
+-		INFO_LOG(Log::SaveState, "Savestate: Compressed %i bytes into %i", (int)sz, (int)write_len);
+-	}
++	bool complete = bird_save_chunk(pFile, &header, sizeof(header)) &&
++		bird_save_chunk(pFile, titleFixed, sizeof(titleFixed)) &&
++		bird_save_chunk(pFile, write_buffer, write_len);
+@@ -520,0 +506,2 @@ CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const s
++	if (!BirdPublishState(pFile, complete, undo))
++		return ERROR_BAD_FILE;
+diff --git a/Common/Serialize/Serializer.h b/Common/Serialize/Serializer.h
+index e15ffd9..e3a1794 100644
+--- a/Common/Serialize/Serializer.h
++++ b/Common/Serialize/Serializer.h
+@@ -281 +281 @@ public:
+-	static Error Save(const Path &filename, const std::string &title, const char *gitVersion, T& _class)
++	static Error Save(const Path &filename, const std::string &title, const char *gitVersion, T& _class, const char *undo = nullptr)
+@@ -289 +289 @@ public:
+-			error = SaveFile(filename, title, gitVersion, buffer, sz);
++			error = SaveFile(filename, title, gitVersion, buffer, sz, undo);
+@@ -336 +336 @@ private:
+-	static Error SaveFile(const Path &filename, const std::string &title, const char *gitVersion, u8 *buffer, size_t sz);
++	static Error SaveFile(const Path &filename, const std::string &title, const char *gitVersion, u8 *buffer, size_t sz, const char *undo);
+diff --git a/Core/SaveState.cpp b/Core/SaveState.cpp
+index 37c12ca..cdf4ec5 100644
+--- a/Core/SaveState.cpp
++++ b/Core/SaveState.cpp
+@@ -17,0 +18 @@
++#include "bird-psp.h"
+@@ -336 +337 @@ int g_screenshotFailures;
+-		return PSP_CoreParameter().fileToStart.WithReplacedExtension("").GetFilename();
++		return BirdSlotPrefix(PSP_CoreParameter().fileToStart.ToString());
+@@ -346 +347 @@ int g_screenshotFailures;
+-		return GetSysDirectory(DIRECTORY_SAVESTATE) / filename;
++		return (GetSysDirectory(DIRECTORY_SAVESTATE) / "bird") / filename;
+@@ -414 +415 @@ int g_screenshotFailures;
+-				Path backup = GetSysDirectory(DIRECTORY_SAVESTATE) / LOAD_UNDO_NAME;
++				Path backup = (GetSysDirectory(DIRECTORY_SAVESTATE) / "bird") / (std::string(gamePrefix) + "_" + LOAD_UNDO_NAME);
+@@ -417 +418 @@ int g_screenshotFailures;
+-				auto saveCallback = [prefix, fn, backup, slot, callback](Status status, std::string_view message) {
++				auto saveCallback = [prefix, fn, slot, callback](Status status, std::string_view message) {
+@@ -419,2 +419,0 @@ int g_screenshotFailures;
+-						DeleteIfExists(backup);
+-						File::Rename(backup.WithExtraExtension(".tmp"), backup);
+@@ -424,0 +424,2 @@ int g_screenshotFailures;
++						if (callback) callback(status, message);
++						return;
+@@ -429,6 +430 @@ int g_screenshotFailures;
+-				if (!backup.empty()) {
+-					Save(backup.WithExtraExtension(".tmp"), LOAD_UNDO_SLOT, saveCallback);
+-				} else {
+-					ERROR_LOG(Log::SaveState, "Saving load undo state failed. Error in the file system.");
+-					Load(fn, slot, callback);
+-				}
++				Save(backup, LOAD_UNDO_SLOT, saveCallback);
+@@ -459 +455 @@ int g_screenshotFailures;
+-		Path fn = GetSysDirectory(DIRECTORY_SAVESTATE) / LOAD_UNDO_NAME;
++		Path fn = (GetSysDirectory(DIRECTORY_SAVESTATE) / "bird") / (std::string(gamePrefix) + "_" + LOAD_UNDO_NAME);
+@@ -478 +473,0 @@ int g_screenshotFailures;
+-		Path fnUndo = GenerateSaveSlotPath(gamePrefix, slot, UNDO_STATE_EXTENSION);
+@@ -480,2 +474,0 @@ int g_screenshotFailures;
+-			Path shot = GenerateSaveSlotPath(gamePrefix, slot, SCREENSHOT_EXTENSION);
+-
+@@ -483 +476 @@ int g_screenshotFailures;
+-			auto renameCallback = [fn, fnUndo, prefix, slot, callback](Status status, std::string_view message) {
++			Save(fn, slot, [prefix, slot, callback](Status status, std::string_view message) {
+@@ -484,0 +478 @@ int g_screenshotFailures;
++					Path shot = GenerateSaveSlotPath(prefix, slot, SCREENSHOT_EXTENSION);
+@@ -486,2 +480,3 @@ int g_screenshotFailures;
+-						DeleteIfExists(fnUndo);
+-						RenameIfExists(fn, fnUndo);
++						Path shotUndo = GenerateSaveSlotPath(prefix, slot, UNDO_SCREENSHOT_EXTENSION);
++						DeleteIfExists(shotUndo);
++						RenameIfExists(shot, shotUndo);
+@@ -491,2 +485,0 @@ int g_screenshotFailures;
+-					} else {
+-						DeleteIfExists(fn);
+@@ -494 +487,3 @@ int g_screenshotFailures;
+-					File::Rename(fn.WithExtraExtension(".tmp"), fn);
++					DeleteIfExists(shot);
++					ScheduleSaveScreenshot(shot);
++					Rescan(prefix);
+@@ -496 +491 @@ int g_screenshotFailures;
+-				if (callback) {
++				if (callback)
+@@ -498,10 +493 @@ int g_screenshotFailures;
+-				}
+-			};
+-			// Let's also create a screenshot.
+-			if (g_Config.bEnableStateUndo) {
+-				Path shotUndo = GenerateSaveSlotPath(gamePrefix, slot, UNDO_SCREENSHOT_EXTENSION);
+-				DeleteIfExists(shotUndo);
+-				RenameIfExists(shot, shotUndo);
+-			}
+-			ScheduleSaveScreenshot(shot);
+-			Save(fn.WithExtraExtension(".tmp"), slot, renameCallback);
++			});
+@@ -514 +499,0 @@ int g_screenshotFailures;
+-		Rescan(gamePrefix);
+@@ -530,2 +515,7 @@ int g_screenshotFailures;
+-			SwapIfExists(shotUndo, shot);
+-			SwapIfExists(fnUndo, fn);
++			if (!BirdUndoState(fn.c_str(), fnUndo.c_str()))
++				return false;
++			if (File::Exists(shotUndo))
++				SwapIfExists(shotUndo, shot);
++			else
++				RenameIfExists(shot, shotUndo);
++			Rescan(gamePrefix);
+@@ -558,3 +548 @@ int g_screenshotFailures;
+-		bool retval = UndoSaveSlot(gamePrefix, g_Config.iStateUndoLastSaveSlot);
+-		Rescan(gamePrefix);
+-		return retval;
++		return UndoSaveSlot(gamePrefix, g_Config.iStateUndoLastSaveSlot);
+@@ -571 +559,2 @@ int g_screenshotFailures;
+-		if (!File::GetFilesInDir(GetSysDirectory(DIRECTORY_SAVESTATE), &file, nullptr, 0, prefix)) {
++		g_files.clear();
++		if (!File::GetFilesInDir((GetSysDirectory(DIRECTORY_SAVESTATE) / "bird"), &file, nullptr, 0, prefix)) {
+@@ -576 +564,0 @@ int g_screenshotFailures;
+-		g_files.clear();
+@@ -608 +596 @@ int g_screenshotFailures;
+-		Path fn = GetSysDirectory(DIRECTORY_SAVESTATE) / LOAD_UNDO_NAME;
++		Path fn = (GetSysDirectory(DIRECTORY_SAVESTATE) / "bird") / (std::string(gamePrefix) + "_" + LOAD_UNDO_NAME);
+@@ -711,2 +699,2 @@ int g_screenshotFailures;
+-		std::vector<Operation> copy = g_pendingOperations;
+-		g_pendingOperations.clear();
++		std::vector<Operation> copy;
++		copy.swap(g_pendingOperations);
+@@ -871 +859,2 @@ int g_screenshotFailures;
+-				result = CChunkFileReader::Save(op.filename, title, PPSSPP_GIT_VERSION, state);
++				result = CChunkFileReader::Save(op.filename, title, PPSSPP_GIT_VERSION, state,
++					op.slot >= 0 && g_Config.bEnableStateUndo ? op.filename.WithReplacedExtension(".undo.ppst").c_str() : nullptr);
+@@ -967 +956 @@ int g_screenshotFailures;
+-		File::CreateFullPath(GetSysDirectory(DIRECTORY_SAVESTATE));
++		File::CreateFullPath((GetSysDirectory(DIRECTORY_SAVESTATE) / "bird"));

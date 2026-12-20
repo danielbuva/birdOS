@@ -1534,9 +1534,19 @@ that picked the wrong frontend and missed the rename marker.
   engine selected it with dummy SDL and left Paks intact. This does not
   upgrade stock save writes. [Source checkpoint checks](../tools/system/README.md#foreground-save-completion) cover failed writes, retries and rollback. Check real startup, hotkeys, cancellation
   and return under the compositor. Avoid older unmodified starters.
-- Check PPSSPP same-stem titles in different folders, ambiguous legacy
-  ownership, failed buffered close and final rename, cross-game Undo
-  and interruption. Inspect the effective H700 frame skip first. A seed
+- Independent PPSSPP slots, previews and load Undo now use a separate
+  `bird/` directory under `/storage/roms/savestates/psp/ppsspp-sa`.
+  The provisional prefix is lowercase SHA-256 of the exact start path
+  bytes including extension. Moving a title changes its key. Replacing
+  content in place does not. Keep originals and verify ownership and
+  compatibility before copying any legacy slot to a free new name.
+  No automatic migration or change to PSP memory-stick saves.
+  The writer checks close, replacement and directory sync before
+  success. Undo keeps the prior file by link or a checked copy. Preserve
+  a leftover `.previous` for explicit recovery. Thumbnails are best effort.
+  Linked arm64 helper trials cover collisions, failed close, both renames
+  and redo. Check real titles, full exFAT and interruption separately.
+  Inspect the effective H700 frame skip first. A seed
   of 3 with automatic skipping off can select fixed skipping.
 - The [bank fix](DATA_V1.md#managed-core-ownership) passes its build check.
   Still exercise mGBA 128 KiB flash with bank 1 through mask, write, deferred
