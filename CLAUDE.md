@@ -38,9 +38,11 @@ proposals**. A passing build or guest test does not change what is installed.
   inputs and device recovery files.
 - Keep temporary output in ignored `kernel/work/` or a temporary directory.
   No sibling project folders, per-run journals or committed build outputs.
-- Clean up after each experiment and before handing off. Remove your
-  obsolete builds, extracted trees, test images, logs, containers, Docker
-  volumes and worktrees. Leave no archives. Use Git for source history.
+- Keep the host storage footprint as small as possible and always clean
+  up after yourself, after each experiment and before handing off. Remove
+  your obsolete builds, extracted trees, test images, logs, Docker images,
+  containers, volumes and build cache, and worktrees. Tag the Docker images
+  you build so you can remove exactly those. Leave no archives. Use Git for source history.
   Keep one current build when it also serves for recovery. During a change
   retain the last known-good build until recovery is verified.
 - Share verified immutable source caches, SDKs and toolchains read-only
