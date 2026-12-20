@@ -511,6 +511,15 @@ normal starts. Two normal starts had the same 622–623 second interval
 from workload launch to restart as the slow ones. The other followed
 after 673 seconds and used a different kernel reader.
 
+The preceding loads ran two concurrent direct readers along with RAM
+and GPU work. Their worst **whole 64 MiB** passes ranged from 8.596 to
+8.759 seconds before the slow starts and 8.212 to 9.108 before ordinary
+starts. Each pass comprised 1 MiB reads, including time waiting for
+other work. No individual command was timed. Pre-restart SoC readings
+also overlapped (46.6–50.9 versus 47.4–50.1 °C). Neither maximum separates
+the groups. The [PHY snapshots and data checks](../../../docs/BOOT_CONTRACT.md#power-rails-across-boot-verified-on-b)
+are from the preceding boot, before any restart or retraining.
+
 Match the six detailed slow boots by recorded payload name and loaded
 file sizes on the same system. Relative to their ordinary controls
 (2–12 per arm), time inside the four files' MMC reads rose by

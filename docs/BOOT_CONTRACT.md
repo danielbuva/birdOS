@@ -110,12 +110,15 @@ for 0.96 V, but the OS caps the GPU at 600 MHz on B.
 
 **Gate for any cache or rail change:** compare the full training record
 and both later device trees, then pass sustained memory, GPU and card
-load with data checks (`kernel/uboot-fast/check/load.sh`). On B the load
-part passed: two 10-minute runs after the candidate and two after a
-normal boot, about 2.3 TiB of RAM copies, 7,200 GPU frames and 56 GB of
-card reads in total without a wrong value. Other units are untested, and
-the preset RAM delays above limit what one unit can show. Before a
-transfer error is blamed on DMA, repeat the card hashes and check RAM
+load with data checks (`kernel/uboot-fast/check/load.sh`). B passed six
+10-minute runs, the original two per path plus two repeats. Across
+3,518 GiB of RAM copies, 10,785 GPU frames and 83.96 GB of card reads,
+the checks reported no mismatch. All six preceding PHY snapshots agreed
+on geometry, read calibration and lane presets. The disabled training
+steps give no measured eye margin. These runs span one board and one
+observed Linux rail setting. They cannot qualify a rail or timing change
+or rule out a transient during the [next start](../kernel/uboot-fast/jump/README.md#slow-card-reads).
+Before blaming DMA for a transfer error, repeat the card hashes and check RAM
 copies on their own (`stream-soak.patch` in the loader, `integrity.c` in
 Linux).
 
