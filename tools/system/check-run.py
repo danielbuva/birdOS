@@ -248,8 +248,8 @@ def check_gain():
         assert actual == name, (name, actual)
         return identity, int(volume), mute
 
-    def change(*args, status=0):
-        rc = subprocess.run([tool, *args], timeout=5).returncode
+    def change(*args, status=0, stdin=None):
+        rc = subprocess.run([tool, *args], stdin=stdin, timeout=5).returncode
         assert rc == status, (args, rc)
 
     old = pulse("get-default-sink")
@@ -271,6 +271,44 @@ def check_gain():
             pulse("set-sink-mute", two, "1")
             change(str(level), b, "")
             assert inspect(two) == (b, level, "no")
+        # A software standby may release only its own mute. Run the
+        # real wake script with a mock state file, without entering standby.
+        state = RUN / "standby.state"
+        settings = SYSTEM_CFG.read_bytes()
+        state.touch(exist_ok=False)
+        try:
+            with state.open("rb") as receipt:
+                assert subprocess.check_output([tool, "audible"], text=True, timeout=5) == b
+                change("mute", a, stdin=receipt, status=1)
+                assert inspect(two) == (b, 100, "no")
+                change("mute", b, stdin=receipt)
+                change("audible", status=1)
+                assert inspect(two) == (b, 100, "yes")
+                # A later close invalidates the open snapshot.
+                state.unlink()
+                state.touch(exist_ok=False)
+                change("35", b, str(state), stdin=receipt, status=1)
+                assert inspect(two) == (b, 100, "yes")
+            with state.open("rb") as receipt:
+                SYSTEM_CFG.write_text("audio.volume=30\nsystem.audio.volume=35\n")
+                before = SYSTEM_CFG.read_bytes()
+                wake = ["/flash/bird/check-volume.sh", "wake", b]
+                SYSTEM_CFG.write_text("audio.volume=invalid\n")
+                assert subprocess.run(wake, stdin=receipt, timeout=5).returncode != 0
+                assert inspect(two) == (b, 100, "yes")
+                SYSTEM_CFG.write_bytes(before)
+                assert select(one) == a
+                assert subprocess.run(wake, stdin=receipt, timeout=5).returncode != 0
+                assert inspect(one) == (a, -1, "yes")
+                assert select(two) == b
+                assert inspect(two) == (b, 100, "yes")
+                subprocess.run(wake, stdin=receipt, check=True, timeout=5)
+                assert inspect(two) == (b, 35, "no")
+                assert SYSTEM_CFG.read_bytes() == before
+        finally:
+            state.unlink()
+            SYSTEM_CFG.write_bytes(settings)
+        print("PASS expired standby snapshot, route change and verified wake gain", flush=True)
         pulse("unload-module", modules.pop())
         until(lambda: two not in pulse("list", "short", "sinks"), "output still attached")
         # Policy may choose the codec again. Explicitly select the surviving fixture.

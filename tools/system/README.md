@@ -566,7 +566,12 @@ falls through to the wrapper. New closes still verify the provider.
 See [C controls and limits](../../docs/BOOT_TO_GAME_HANDOFF.md#software-standby).
 
 Blank before waiting for audio and cancel stale setup on wake. Keep
-exact panel, governor, LED, online CPU and mute recovery state in RAM.
+the panel, governor, LED, online CPU and mute recovery state in RAM.
+Record the index, name and port of an unmuted sink before muting it.
+Pass the open standby record to the wake worker. Under the volume lock
+read the latest preference without saving it. Verify the same record,
+selected route and every channel before unmuting. A replacement output,
+missing preference or failed gain check leaves the mute in place.
 Retain the dim-panel strike and publish readiness after restore. For
 timed shutdown, thaw the application and require foreground exit before
 requesting ordered poweroff. The guest tests run the built worker in a

@@ -34,7 +34,8 @@
 #define STATE RUN "/standby.state"
 #define SESSION RUN "/content-session.pid"
 #define SCOPE "/usr/bin/bird-scope"
-#define PACTL "/usr/bin/pactl"
+#define GAIN "/usr/bin/bird-gain"
+#define VOLUME "/flash/bird/bird-volume.sh"
 #define SYSTEMCTL "/usr/bin/systemctl"
 #define SWAY "/usr/bin/swaymsg"
 #define SWAY_SOCKET "/run/0-runtime-dir/sway-ipc.0.sock"
@@ -48,7 +49,7 @@
 #define GREEN "/sys/class/leds/green:power/brightness"
 #define RED "/sys/class/leds/red:status/brightness"
 #define INPUT "/dev/input"
-#define VERSION 0x424c5302
+#define VERSION 0x424c5303
 
 enum policy { STOCK, GUARD, NATIVE };
 struct settings {
@@ -64,7 +65,8 @@ struct snapshot {
     int interval;
     dev_t dev;
     ino_t ino;
-    bool sway, unmute;
+    bool sway;
+    char sink[544];
     char cpu[32], gpu[32];
 };
 static const char *online[] = { CPU "/cpu1/online", CPU "/cpu2/online", CPU "/cpu3/online" };
@@ -233,6 +235,7 @@ static bool recall(void)
            saved.interval >= 0 && saved.interval <= 10 && saved.event < 64 &&
            saved.maximum > 0 && saved.maximum <= 65535 &&
            saved.brightness > 0 && saved.brightness <= saved.maximum &&
+           !saved.sink[sizeof(saved.sink) - 1] &&
            !saved.cpu[sizeof(saved.cpu) - 1] && !saved.gpu[sizeof(saved.gpu) - 1];
 }
 
@@ -284,6 +287,13 @@ static int command(int ms, bool cancel, char *out, char *const args[])
         return -1;
     pid_t pid = fork();
     if (!pid) {
+        if (!strcmp(args[0], GAIN) || !strcmp(args[0], VOLUME)) {
+            int fd = open(STATE, O_RDONLY | O_NOFOLLOW);
+            if (fd < 0 || dup2(fd, STDIN_FILENO) < 0)
+                _exit(126);
+            if (fd != STDIN_FILENO)
+                close(fd);
+        }
         if (out && dup2(fds[1], STDOUT_FILENO) < 0)
             _exit(126);
         execv(args[0], args);
@@ -306,7 +316,7 @@ static int command(int ms, bool cancel, char *out, char *const args[])
             result = WEXITSTATUS(status);
     }
     if (out) {
-        char buf[64];
+        char buf[sizeof(saved.sink)];
         ssize_t n = read(fds[0], buf, sizeof(buf));
         close(fds[0]);
         if (n <= 0 || n >= (ssize_t)sizeof(buf))
@@ -337,20 +347,20 @@ static bool resume_app(void)
 
 static void mute(void)
 {
-    char reply[64];
-    if (command(1500, true, reply,
-                (char *const[]){ PACTL, "get-sink-mute", "@DEFAULT_SINK@", NULL }) ||
-        strcmp(reply, "Mute: no\n") || waking())
+    char reply[sizeof(saved.sink)];
+    if (command(1500, true, reply, (char *const[]){ GAIN, "audible", NULL }) || waking())
         return;
-    saved.unmute = true;
-    if (remember())
-        run(1500, true, PACTL, "set-sink-mute", "@DEFAULT_SINK@", "true");
+    strcpy(saved.sink, reply);
+    /* Record the exact route before submission for crash recovery. */
+    if (!remember() || run(1500, true, GAIN, "mute", saved.sink) > 0) {
+        saved.sink[0] = 0;
+        remember();
+    }
 }
 
-static void unmute(void)
+static bool unmute(void)
 {
-    if (saved.unmute)
-        run(1500, false, PACTL, "set-sink-mute", "@DEFAULT_SINK@", "false");
+    return *saved.sink && !run(1500, false, VOLUME, "wake", saved.sink);
 }
 
 static void drop_grabs(void)
@@ -678,12 +688,12 @@ static bool poweroff(enum policy policy)
     if (ok && exists(SESSION) && !waking())
         ok = !run(8000, false, "/flash/bird/bird-fixed-control-exit.sh") && !exists(SESSION);
     if (ok && !waking()) {
-        unmute();
+        bool released = unmute();
         if (!hdmi() && !protected(policy) && !waking() &&
             !run(2000, true, SYSTEMCTL, "--no-block", "start", "poweroff.target"))
             return true;
-        if (saved.unmute)
-            run(1500, true, PACTL, "set-sink-mute", "@DEFAULT_SINK@", "true");
+        if (released)
+            run(1500, true, GAIN, "mute", saved.sink);
     }
     if (!waking()) {
         pause_app();

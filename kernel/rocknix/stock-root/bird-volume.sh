@@ -123,6 +123,17 @@ volume_key() {
 }
 
 case "$ACTION" in
+	wake)
+		# The standby owner supplies the exact previously audible sink
+		# and its RAM snapshot on stdin. Join any overlapping key first.
+		[ -n "$TOKEN" ] && [ -r "$CONFIG" ] || exit 1
+		exec 6>>"$LOCK"
+		flock -x -w 1 6 || exit 1
+		DESIRED_VOLUME=$(saved_volume) || exit 1
+		case "$DESIRED_VOLUME" in ''|*[!0-9]*) exit 1 ;; esac
+		[ "$DESIRED_VOLUME" -le 100 ] 2>/dev/null || exit 1
+		normalize_volume
+		exec /usr/bin/bird-gain "$DESIRED_VOLUME" "$TOKEN" /run/bird/standby.state ;;
 	restore) live_request || exit 0 ;;
 	boot|boot-route) ;;
 	*) volume_key 6>>"$LOCK"; exit $? ;;

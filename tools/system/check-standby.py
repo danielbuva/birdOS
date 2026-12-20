@@ -74,14 +74,18 @@ def check(root, binary, wrapper):
     install("/usr/bin/rocknix-fake-suspend", root / "usr/bin/rocknix-fake-suspend")
     # Use shell builtins throughout. Even the stalled command has no
     # grandchildren to outlive cancellation.
-    for cmd in ("pactl", "swaymsg", "systemctl", "bird-scope", "bird-fixed-control-exit.sh"):
+    for cmd in ("bird-gain", "bird-volume.sh", "swaymsg", "systemctl", "bird-scope", "bird-fixed-control-exit.sh"):
         stub = root / ("flash/bird" if cmd.endswith(".sh") else "usr/bin") / cmd
         stub.write_text("""#!/bin/sh
 echo "${0##*/} $*" >>/run/calls
 case "$1" in
-    get-sink-mute)
+    audible)
         if [ -p /run/stall ]; then read -r line </run/stall; fi
-        if [ -f /run/muted ]; then echo 'Mute: yes'; else echo 'Mute: no'; fi ;;
+        [ ! -f /run/muted ] || exit 1
+        printf '7:codec:speaker' ;;
+    mute|wake)
+        [ "$2" = 7:codec:speaker ] || exit 1
+        if [ "$1" = mute ] && [ -f /run/switched ]; then exit 1; fi ;;
     is-active) [ -f /run/legacy ] || exit 3 ;;
     pause) : >/run/bird/standby.scope ;;
     resume) /usr/bin/busybox rm -f /run/bird/standby.scope ;;
@@ -154,6 +158,8 @@ fi
         assert not (bird / "standby.scope").exists()
         calls.write_text("")
 
+    mute = "bird-gain mute 7:codec:speaker"
+    release = "bird-volume.sh wake 7:codec:speaker"
     before = config.read_bytes()
     with action("wrapper", "lid", "close") as child:
         asleep()
@@ -162,7 +168,7 @@ fi
         run_action("wrapper", "power")
         assert child.poll() is None
         run_action("wrapper", "lid", "open")
-        assert " true" in read(calls) and " false" in read(calls)
+        assert mute in read(calls) and release in read(calls)
         awake(child)
     assert config.read_bytes() == before
     # Fixed controls can enter the native recovery path directly.
@@ -181,9 +187,17 @@ fi
         run_action("guard", "power")
         assert power.exists() and lid.exists() and child.poll() is None
         run_action("guard", "lid", "open")
-        assert "set-sink-mute" not in read(calls)
+        assert mute not in read(calls) and release not in read(calls)
         awake(child)
     (run / "muted").unlink()
+    # A new selection can arrive between inspection and mute.
+    put(run / "switched", "")
+    with action("guard", "power") as child:
+        asleep()
+        run_action("guard", "power")
+        assert mute in read(calls) and release not in read(calls)
+        awake(child)
+    (run / "switched").unlink()
     put(hdmi, "connected")
     run_action("guard", "power")
     run_action("guard", "lid", "close")
@@ -201,9 +215,9 @@ fi
         else:
             pending.touch()
         with action("stock", "lid", "close") as child:
-            until(lambda: read(light) == "4" and (not slow or "get-sink-mute" in read(calls)))
+            until(lambda: read(light) == "4" and (not slow or "bird-gain audible" in read(calls)))
             run_action("stock", "lid", "open")
-            assert "set-sink-mute" not in read(calls)
+            assert mute not in read(calls) and release not in read(calls)
             awake(child)
         (run / "stall" if slow else pending).unlink()
 
@@ -216,7 +230,7 @@ fi
         run_action("wrapper", "power")
         assert ready.is_file() and not state.exists() and not power.exists()
         assert read(light) == "0" and read(level) == "25" and read(cpu_gov) == "performance"
-        assert "bird-scope resume" in read(calls) and " false" in read(calls)
+        assert "bird-scope resume" in read(calls) and release in read(calls)
         session.unlink()
     print("PASS boot race, stalled audio, delayed session and worker loss", flush=True)
 
@@ -252,7 +266,7 @@ fi
     run_action("native", "lid", "close")
     steps = read(calls)
     order = ["bird-scope pause", "bird-scope resume", "bird-fixed-control-exit.sh",
-             "set-sink-mute @DEFAULT_SINK@ false", "systemctl --no-block start poweroff.target"]
+             release, "systemctl --no-block start poweroff.target"]
     positions = [steps.index(name) for name in order]
     assert sorted(positions) == positions and not session.exists()
     print("PASS powered delay, uncertain telemetry, failed save and ordered mock shutdown", flush=True)

@@ -2,6 +2,7 @@
  * owns settings, the jack and serialization with other key actions.
  * No args inspects. A key supplies the percentage, boot adds "boot"
  * to preserve mute, a restore supplies the observed output and lease.
+ * Standby remembers an audible output before muting that same index.
  * Resolve the default again after writing. Mutate only by server index. */
 #include <pulse/pulseaudio.h>
 #include <errno.h>
@@ -10,6 +11,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
+
+#define STANDBY "/run/bird/standby.state"
 
 struct sink {
     char name[256], id[544];
@@ -86,8 +90,15 @@ static void done(pa_context *c, int success, void *data)
 
 static bool allowed(const char *lease)
 {
+    if (lease && !strcmp(lease, STANDBY)) {
+        /* The wake owner held this exact snapshot before waiting for
+         * a key or a Pulse reply. A second close invalidates it. */
+        struct stat a, b;
+        return !fstat(STDIN_FILENO, &a) && !stat(STANDBY, &b) &&
+               S_ISREG(a.st_mode) && a.st_dev == b.st_dev && a.st_ino == b.st_ino;
+    }
     return (!lease || !*lease || access(lease, F_OK) == 0) &&
-           access("/run/bird/standby.state", F_OK) < 0 && errno == ENOENT;
+           access(STANDBY, F_OK) < 0 && errno == ENOENT;
 }
 
 static bool apply(struct sink *s, int percent, const char *lease, bool boot)
@@ -113,10 +124,13 @@ static bool apply(struct sink *s, int percent, const char *lease, bool boot)
 
 int main(int argc, char **argv)
 {
-    if (argc != 1 && argc != 2 && argc != 4 && !(argc == 3 && !strcmp(argv[2], "boot")))
+    bool inspect = argc == 2 && !strcmp(argv[1], "audible");
+    bool mute = argc == 3 && !strcmp(argv[1], "mute");
+    if (argc != 1 && argc != 2 && argc != 4 && !mute && !(argc == 3 && !strcmp(argv[2], "boot")))
         return 2;
-    if (argc > 1 && (!argv[1][0] || strlen(argv[1]) > 3 ||
-                     strspn(argv[1], "0123456789") != strlen(argv[1]) || atoi(argv[1]) > 100))
+    if (argc > 1 && !inspect && !mute &&
+        (!argv[1][0] || strlen(argv[1]) > 3 ||
+         strspn(argv[1], "0123456789") != strlen(argv[1]) || atoi(argv[1]) > 100))
         return 2;
     alarm(2);
     loop = pa_mainloop_new();
@@ -130,6 +144,18 @@ int main(int argc, char **argv)
     struct sink s;
     if (!current(&s))
         return 1;
+    if (inspect) {
+        if (s.muted)
+            return 1;
+        return fputs(s.id, stdout) < 0;
+    }
+    if (mute) {
+        bool ok = false;
+        return s.muted || strcmp(s.id, argv[2]) || !allowed(STANDBY) ||
+               !complete(pa_context_set_sink_mute_by_index(context, s.index, true, done, &ok)) || !ok;
+    }
+    if (argc == 4 && !strcmp(argv[3], STANDBY) && !s.muted)
+        return 1; /* No standby mute left to release. */
     if (argc == 1)
         printf("%s %s %d %s\n", s.name, s.id, s.percent, s.muted ? "yes" : "no");
     else if ((argc == 4 && strcmp(s.id, argv[2])) ||

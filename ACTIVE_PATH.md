@@ -352,6 +352,9 @@ host; it does not add a U-Boot A/B state machine.
    Keys and boot volume serialize with changes to the live output. Recheck
    the preference and selected sink before applying a restore. Confirm
    gain on every channel before unmuting or enabling the speaker.
+   The independent standby worker also binds wake to its original
+   output and [open standby record](tools/system/README.md#software-standby).
+   An initially muted output stays muted.
 8. **Content session:** `run-content.sh` maps the cached content identity to the
    pinned ROCKNIX provider, joins only the services needed by that selection
    and places the complete foreground tree inside one enforceable session
