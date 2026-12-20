@@ -623,8 +623,10 @@ bool bird_record_publish(struct bird_record *record)
       else if (!bird_ram_write(path, part->data, part->size, record->compress, part->old))
       {
          RARCH_ERR("[SRAM] %s \"%s\".\n", msg_hash_to_str(MSG_FAILED_TO_SAVE_SRAM), path);
-         if (!dump_to_file_desperate(part->data, part->size, part->type))
-            ok = false;
+         /* A recovery copy is useful, but a load must not proceed until
+          * the game's own battery file is current. */
+         dump_to_file_desperate(part->data, part->size, part->type);
+         ok = false;
       }
       else
          RARCH_LOG("[SRAM] %s \"%s\"%s.\n", msg_hash_to_str(MSG_SAVED_SUCCESSFULLY_TO), path,
@@ -1123,12 +1125,13 @@ struct bird_record *bird_slot_begin(void)
 
 /* A kept automatic state restores its own battery too, since some cores
  * leave that out of a state. Call after the undo copy was taken. */
-void bird_slot_battery(const void *state, size_t size)
+bool bird_slot_battery(const void *state, size_t size)
 {
    bool bad;
    const struct bird_head *head = bird_head_find(state, size, &bad);
    if (head && !config_get_ptr()->bools.block_sram_overwrite)
       bird_parts_load(head, state);
+   return !bad;
 }
 
 void bird_slot_undo_battery(void)

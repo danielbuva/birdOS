@@ -80,7 +80,11 @@ It stops Gambatte during save publication and feeds Gambatte and PUAE
 damaged states. After `apps-armhf`, run `tools/system/build.sh saves-armhf`
 on a builder that executes hard-float binaries. That checks the real
 DeSmuME cartridge bus, slot loads, interrupted and failed writes. Both
-commands exercise four test cores that write files of their own. See
+commands exercise four test cores that write files of their own. They
+also link the built frontend objects to test-only hotkeys for RAM saves,
+RAM loads, Undo Load and Undo Save. The test core can change its machine
+and battery before refusing a restore. Check the final frame, both
+battery copies and which point can still be undone. See
 [mixed saves](../../docs/BOOT_TO_GAME_HANDOFF.md#mixed-save-generations).
 
 ### Core option ownership

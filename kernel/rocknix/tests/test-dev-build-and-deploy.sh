@@ -695,7 +695,7 @@ expected_host_only = {
         "start_drastic.sh", "check-drastic.py", "drastic-save.c", "check-drastic-save.c", "drastic-touch.patch",
         "bird-session.h", "bird-session.patch", "check-session.c",
         "bird-resume.h", "bird-resume.patch", "check-resume.c",
-        "bird-save.h", "bird-publish.patch", "bird-exit.patch", "bird-start.patch", "bird-media.patch", "rewind.patch", "check-rewind.c", "check-save.c", "check-saves.py", "bird-pair.h", "bird-pair.patch", "check-stop.c", "check-pairs.py", "check-files.c", "check-files.py", "check-migrate.py",
+        "bird-save.h", "bird-publish.patch", "bird-exit.patch", "bird-start.patch", "bird-media.patch", "rewind.patch", "check-rewind.c", "check-save.c", "check-saves.py", "bird-pair.h", "bird-pair.patch", "check-stop.c", "check-pairs.py", "check-load.c", "check-load.py", "check-files.c", "check-files.py", "check-migrate.py",
         "bird-mpv.h", "bird-mpv.patch", "check-mpv.py",
         "bird-scope.c", "bird-run.h", "content-tuples.sh", "check-run.py", "check-scope.py", "bird-standby.c", "check-standby.py", "bird-gain.c",
         "image.sh", "languages.py", "console.sh", "coldplug.sh", "audio.sh", "units.sh", "assets.sh", "h700-pad.patch", "h700-pad.py", "netplay.patch", "retroarch-settings.sh", "settings.patch", "wrapper.py", "userconfig.sh", "overlay-base.sh", "check-system.py", "check-ppsspp.cpp",

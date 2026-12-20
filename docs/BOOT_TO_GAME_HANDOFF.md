@@ -927,8 +927,25 @@ periodic battery writes (every other step) and the recovery itself. Total
 progress never fell below the battery on disk and a state that conflicted
 always survived byte for byte. It also covers rolled back, missing,
 damaged and unreplaceable files, refused and chosen slots and limited slot
-ranges. Undo was checked once in a frontend with a hotkey rebuilt for it.
-These are process kills. Power loss on exFAT remains a device test.
+ranges. These are process kills. Power loss on exFAT remains a device test.
+
+**Manual loads and Undo, host.** Previously a failed second load could
+replace the Undo snapshot while leaving the first Undo battery intact.
+One test ended on machine 1 with machine 2's battery. Both frontends
+now use the same operation for a slot, RAM or Undo. Capture the current
+machine before replacing it, publish the battery and check the chosen
+state. Commit both Undo buffers and notify the frontend only after
+acceptance. A rejected restore gets the old battery before rollback.
+If rollback also fails or the core disabled Undo, reset with that
+battery and inhibit automatic replacement. Keep a pending RAM save
+through a failed replacement capture.
+
+`saves` and `saves-armhf` use the built objects with test-only command
+bindings. Run the same sequence on C with disposable saves and the
+ordinary menu. Save in-game, load a different numbered slot, try a
+damaged slot, then Undo Load. Check the original scene and cartridge
+after relaunch. Repeat with overwrite protection enabled. Test Undo Save
+separately by comparing the original slot bytes before and after.
 
 **Periodic saves and refused restores, host, 2026-12-19.** The writer
 used to copy its baseline before the automatic state supplied the
