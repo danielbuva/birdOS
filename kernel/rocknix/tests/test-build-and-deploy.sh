@@ -1054,17 +1054,16 @@ cat >"$PORTMASTER_SIGNAL_BIN/shasum" <<'EOF'
 #!/bin/sh
 set -eu
 
-LAST_ARGUMENT=
+# The verifier now hashes ordered batches relative to the provider root.
 for ARGUMENT do
-	LAST_ARGUMENT=$ARGUMENT
-done
-if [ "$LAST_ARGUMENT" = "$BIRD_TEST_SIGNAL_TARGET" ]; then
+	[ "$ARGUMENT" = ./funcs.txt ] && [ "$ARGUMENT" -ef "$BIRD_TEST_SIGNAL_TARGET" ] || continue
 	while [ ! -s "$BIRD_TEST_SIGNAL_PID_FILE" ]; do
 		sleep 0.01
 	done
 	: >"$BIRD_TEST_SIGNAL_FIRED"
 	kill -TERM "$(cat "$BIRD_TEST_SIGNAL_PID_FILE")"
-fi
+	break
+done
 exec "$BIRD_TEST_REAL_SHASUM" "$@"
 EOF
 chmod 0755 "$PORTMASTER_SIGNAL_BIN/shasum"
