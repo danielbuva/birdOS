@@ -580,7 +580,9 @@ path: 2846 ms before, about 2380 ms with the new `control.txt`.
 PortMaster's own installer ran in a container on the pinned release: after it
 updated itself and after it installed a new port, `control.txt` and the
 release marker were unchanged. An update to a later PortMaster release is
-covered only by the version check above. No real port has been played.
+covered only by the version check above. Later starts of two real ports are in
+the [source handoff](SOURCE_SYSTEM_HANDOFF.md). Play one by hand and check its
+buttons, sound and exit.
 
 ### First sound
 

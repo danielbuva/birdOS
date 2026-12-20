@@ -252,17 +252,34 @@ reservation. The current ABI, boot layout and release pins are unchanged.
 
 On this Mac the ignored `kernel/work/composition` holds the six checked
 archive sets. Docker images `bird-source` and `bird-source-boot` use tag
-2025.02.20, linux/arm64. Volumes `bird-source-clean` and
-`bird-source-clean-armhf` hold the caches, build trees and inventories of the
-16 December replay. `bird-source-replay` and `-armhf` hold the earlier
-candidate and only build with the recipe at 956bb39.
+2025.02.20, linux/arm64. Build the next complete system in `bird-source-rc4`
+and `bird-source-rc4-armhf`:
+
+| Output | State on 2026-12-20 | Next build |
+| --- | --- | --- |
+| Both bases | Include the Mesa, Compose, SDL mapping and SDL Wayland patches. Recipe fingerprint of 7a73734 | Reuse while `compose.sh` accepts the fingerprint |
+| `boot`, `port-libs` | Copied from `bird-source-rc2`, recipe inputs unchanged | Reuse. The launcher and early init come from the checkout |
+| 34 AArch64 cores | Same, including the save fixes | Reuse |
+| `core-beetle-pce-fast` | Rebuilt with its pinned identity | Reuse |
+| `apps`, `reader`, `providers`, all ARM32 outputs, SYSTEM | Removed. Their 7a73734 builds predate later reader, PSP and save fixes | `apps`, `apps-armhf`, `reader`, `providers`, then `system-multilib` and its test, from current `main` |
+
+**No stage after the base checks the recipe an earlier output came from.**
+`system-multilib` packs whatever is there. Before building, compare the
+recipe's inputs with the commit that made each output and remove stale ones.
+A core built with `bird-save.h` or a patch needs the same check. Don't take
+cores from `bird-source-clean` or `bird-source-replay`. Their Flycast cannot
+resume Dreamcast games.
+
+Object files and some sources were trimmed from the two bases to save disk.
+If a base recipe changes, run `make PACKAGE-dirclean` for the changed package
+and `busybox` before the `base` or `armhf` stage, or use empty volumes.
 Raw trials stay private under `kernel/work/a53-results/cc-journey`. The lab
 scripts and test environment are in `kernel/work/retroarch/lab`. The
 serial-Image is a guest diagnostic. Never substitute it for the H700 kernel.
 
-Keep both historical pairs read-only. The base recipe has changed. Run
-checks against their matching commits or use an unused pair for current
-source.
+`bird-source-clean`, `bird-source-replay` and `bird-source-rc2`, each with
+its `-armhf` volume, hold earlier builds. Check them only against their
+matching commits.
 
 For the host suite put `kernel/work/retroarch/lab/testenv/bin` first in PATH,
 unset WORK and run `./run-host-tests.sh`. Assembly steps refuse to overwrite finished trees. Never deploy
