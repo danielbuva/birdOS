@@ -1,0 +1,95 @@
+Bench only. Reuse the block cache for one bounded FAT read after stream-size.
+
+diff --git a/fs/fat/fat.c b/fs/fat/fat.c
+--- a/fs/fat/fat.c
++++ b/fs/fat/fat.c
+@@ -12,6 +12,7 @@
+ 
+ #include <blk.h>
+ #include <bird_stream.h>
++#include <bird_safe.h>
+ #include <config.h>
+ #include <exports.h>
+ #include <fat.h>
+@@ -313,7 +314,64 @@
+ 	}
+ 
+ 	return 0;
++}
++
++#if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD) && \
++	CONFIG_IS_ENABLED(BLOCK_CACHE) && !CONFIG_IS_ENABLED(FAT_WRITE)
++/*
++ * Read one run of FAT32 metadata. Only predict which six-sector cache
++ * lines might help. get_contents() still follows every link, including
++ * jumps outside this run, and owns the data reads and actual length.
++ */
++static int bird_fat_window(fsdata *mydata, u32 first, u32 size)
++{
++	u32 clusters, start, end, count;
++	u8 *buf;
++	int ret = 0;
++
++	if (bird_safe || mydata->fatsize != 32 || mydata->sect_size != 512 ||
++	    CHECK_CLUST(first, 32))
++		return 0;
++	clusters = DIV_ROUND_UP(size, 512 * mydata->clust_size);
++	if (clusters < 2)
++		return 0;
++	start = first / FAT32BUFSIZE * FATBUFBLOCKS;
++	end = ((first + clusters - 2) / FAT32BUFSIZE + 1) * FATBUFBLOCKS;
++	/* Leave half of the 32 cache slots for directories and other files. */
++	if (end > mydata->fatlength || end <= start + FATBUFBLOCKS ||
++	    end - start > 16 * FATBUFBLOCKS)
++		return 0;
++	buf = malloc_cache_aligned((end - start) * 512);
++	if (!buf)
++		return 0;
++	start += mydata->fat_sect;
++	end += mydata->fat_sect;
++	/* The selector and the normal FAT walk can cover the ends. */
++	while (start < end &&
++	       blkcache_read(cur_dev->uclass_id, cur_dev->devnum,
++			     cur_part_info.start + start, FATBUFBLOCKS, 512, buf))
++		start += FATBUFBLOCKS;
++	while (start < end &&
++	       blkcache_read(cur_dev->uclass_id, cur_dev->devnum,
++			     cur_part_info.start + end - FATBUFBLOCKS,
++			     FATBUFBLOCKS, 512, buf))
++		end -= FATBUFBLOCKS;
++	count = end - start;
++	if (count > FATBUFBLOCKS) {
++		/* A failed command has already used the MMC recovery path. */
++		if (disk_read(start, count, buf) < 0) {
++			ret = -EIO;
++		} else {
++			for (u32 i = 0; i < count; i += FATBUFBLOCKS)
++				blkcache_fill(cur_dev->uclass_id, cur_dev->devnum,
++					      cur_part_info.start + start + i,
++					      FATBUFBLOCKS, 512, buf + i * 512);
++		}
++	}
++	free(buf);
++	return ret;
+ }
++#endif
+ 
+ /**
+  * get_contents() - read from file
+@@ -418,6 +476,16 @@
+ 				return -1;
+ 			}
+ 			endclust = newclust;
++#if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD) && \
++	CONFIG_IS_ENABLED(BLOCK_CACHE) && !CONFIG_IS_ENABLED(FAT_WRITE)
++			/* First follow a full FAT buffer of consecutive links.
++			 * A gap advances buffer, disabling the prediction.
++			 */
++			if (actsize == FAT32BUFSIZE * bytesperclust &&
++			    (ulong)buffer == BIRD_STREAM_SRC && !pos && !maxsize &&
++			    bird_fat_window(mydata, endclust, filesize - actsize))
++				return -EIO;
++#endif
+ 			actsize += bytesperclust;
+ 		}
+ 

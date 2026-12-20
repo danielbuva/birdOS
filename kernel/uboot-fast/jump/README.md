@@ -601,7 +601,7 @@ the input extent.
   descriptor may never close before the transfer ends. The readable
   prefix and the time available to decode it are separate quantities.
 
-Build both **proper only** variants in a fresh directory. From the root,
+Build the **proper only** variants in a fresh directory. From the root,
 `GUEST` is a private source-test directory from
 [`trial.sh compose`](../../../tools/system/trial.sh). Use the pinned
 toolchain for [build.sh](build.sh), then clang, ld.lld, zstd and QEMU.
@@ -612,8 +612,9 @@ base=$base,jump-detail,cleanup-order,stream,stream-zstd,stream-defer,blkcache-ke
 base=$base,cfg:CONFIG_SILENT_CONSOLE=y,cfg:CONFIG_SILENT_U_BOOT_ONLY=y,env:silent=1
 base=$base,cfg:CONFIG_ZSTD=y,cfg:CONFIG_ZSTD_LIB_MINIFY=n,cpu-clock,card-quick,safe
 base=$base,mmc-bounds,stream-size
-OUT="$OUT" sh kernel/uboot-fast/jump/build.sh "exact=$base" "prefix=$base,stream-prefix"
-python3 -B kernel/uboot-fast/check/stream.py "$GUEST" "$OUT/exact" "$OUT/prefix"
+OUT="$OUT" sh kernel/uboot-fast/jump/build.sh "exact=$base" "prefix=$base,stream-prefix" \
+    "window=$base,stream-prefix,fat-window,fat-tail"
+python3 -B kernel/uboot-fast/check/stream.py "$GUEST" "$OUT/exact" "$OUT/prefix" "$OUT/window"
 ```
 
 The [guest](../check/stream.c) calls the linked FAT reader, stream, full
@@ -642,6 +643,39 @@ These are QEMU scheduling counts with a virtual counter. Real command
 boundaries, descriptor timing and decoder cost can change the result.
 The kernel on B was contiguous. Measure idle gaps between commands and
 total time through the menu before choosing either change.
+
+### Batching FAT reads
+
+The ordinary reader looks up six sectors of FAT at a time. It copies a
+partial final sector through a scratch buffer because its caller may
+own only the exact requested length. For the fast kernel path only,
+`fat-window` follows 768 consecutive FAT32 links before fetching one
+predicted run of metadata into the existing cache. The limit is 16 cache
+entries (48 KiB). Each link still determines the next data cluster.
+`fat-tail` reads the last sector with its run into the reserved kernel
+window. File length and decoder input still end at the directory size.
+Neither patch changes safe reads.
+
+With the 969,150-byte archive, the prefix control and combined window
+variant passed 96 QEMU boots and four more decoder checks. Fast requests
+fell from 22 to 13 for contiguous LZ4 and 19 to 13 for contiguous zstd.
+Splitting every 128 KiB in increasing, reverse and shuffled order saved
+one request each. Sector counts matched in all four layouts. Safe counts
+matched the control at every RAM size. A clean rebuild matched the
+incremental ELF, payload, FIT, symbol map and scratch SPL.
+
+Reconstructing B's directories and cluster positions in RAM reproduced
+all 27 reads after the MBR in nine retained traces. Fast reads fell to
+16 at the same 21,006 sectors. Safe mode kept the 27 requests including
+their exact positions. The 13 FAT reads together took 4.40 ms median
+(4.18–4.81) on those ordinary starts, including data transfer. No timing
+of the new reader on a card is available.
+
+Keep this optional. A long first extent does not prove a contiguous
+file. With a later break, reversed 1 MiB zstd extents cost 30 extra
+sectors and shuffled 2 MiB LZ4 extents cost 36 (512 MiB guest, one layout
+each). The extra I/O and cache pressure matter more than the request
+count alone. Check total time and retries on the actual card.
 
 ## Faults found in the harness itself
 

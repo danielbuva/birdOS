@@ -1,0 +1,39 @@
+Bench only. Join the last kernel sector to the final run after fat-window.
+
+diff --git a/fs/fat/fat.c b/fs/fat/fat.c
+--- a/fs/fat/fat.c
++++ b/fs/fat/fat.c
+@@ -396,6 +396,12 @@
+ 	__u32 curclust = START(dentptr);
+ 	__u32 endclust, newclust;
+ 	loff_t actsize;
++#if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD)
++	/* Only this entire, fixed staging window belongs to the reader. */
++	bool kernel = (ulong)buffer == BIRD_STREAM_SRC && !bird_safe &&
++		      !pos && !maxsize && mydata->sect_size == 512 &&
++		      filesize <= BIRD_STREAM_SRC - BIRD_STREAM_DST;
++#endif
+ 
+ 	*gotsize = 0;
+ 	debug("Filesize: %llu bytes\n", filesize);
+@@ -491,11 +497,19 @@
+ 
+ 		/* get remaining bytes */
+ 		actsize = filesize;
++#if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD)
++		/* A cluster owns whole sectors. Only the last data run can
++		 * end mid-sector. Report the file length and cap decoder
++		 * progress there, even when the card writes the full tail.
++		 */
++		if (kernel)
++			actsize = ALIGN(actsize, 512);
++#endif
+ 		if (get_cluster(mydata, curclust, buffer, (int)actsize) != 0) {
+ 			printf("Error reading cluster\n");
+ 			return -1;
+ 		}
+-		*gotsize += actsize;
++		*gotsize += filesize;
+ 		return 0;
+ getit:
+ 		if (get_cluster(mydata, curclust, buffer, (int)actsize) != 0) {

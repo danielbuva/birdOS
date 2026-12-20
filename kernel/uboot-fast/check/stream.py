@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 from pathlib import Path
+import random
 import re
 import runpy
 import struct
@@ -18,6 +19,8 @@ BUILDS = {
         ("exact", "fa65e1a0c53cef7266c6ff46b5dd29cdd4c565068d722e673f2638d46a516b44"),
     "6ef6172dfad61bd35681671251a065cf3c965994fc7edcca34b222892fdeb38b":
         ("prefix", "c70c958fd1aa140d3c73b69a09ca28d8b930506ff57ad764d3e1d4444001abec"),
+    "85aa356af9d0f948f81d4adea856fd2a6d6cb77e2dabd41de5f91dfb033ec418":
+        ("window", "a6ae298d5308a35e450b46bde0eab15446b3ef19cbe0a731dbc0891d1b4ea26a"),
 }
 SYMBOLS = """
 mem_malloc_init bird_stream_begin bird_stream_end bird_stream_abort bird_mmc_dma_progress
@@ -54,7 +57,7 @@ SECTIONS {
     return BUILDS[key][0]
 
 
-def volume(files, fragment):
+def volume(files, layout):
     """128 MiB FAT32, 1 KiB clusters, zero-filled suffix supplied by guest RAM."""
     data = BOOT["oracle"]["fat32_prefix"](b"BIRD")
     root = len(data) - 512
@@ -65,16 +68,29 @@ def volume(files, fragment):
     for slot, (name, blob) in enumerate(files, 1):
         count = (len(blob) + 1023) // 1024
         free -= count
+        # Keep extents intact but vary their physical order. The first
+        # nonconsecutive link must defeat any forward prediction.
+        kernel = name == b"KERNEL     "
+        groups = [list(range(i, min(i + 128, count))) for i in range(0, count, 128)]
+        if kernel and layout == "reverse":
+            groups.reverse()
+        elif kernel and layout == "shuffle":
+            random.Random(912).shuffle(groups)
+        gap = kernel and layout == "128KiB"
+        chain = [cluster + k + (k // 128 if gap else 0) for group in groups for k in group]
+        first = chain[0]
         size = (62 << 20) + 1 if name == b"WIDE    BAD" else len(blob)
-        struct.pack_into("<11sB8xH4xHI", data, root + 32 * slot, name, 0x20, cluster >> 16,
-                         cluster & 0xffff, size)
-        for j in range(count):
-            gap = fragment and name == b"KERNEL     " and (j + 1) % 128 == 0 and j + 1 < count
-            nxt = cluster + 1 + gap
+        struct.pack_into("<11sB8xH4xHI", data, root + 32 * slot, name, 0x20, first >> 16,
+                         first & 0xffff, size)
+        end = max(chain) + 1
+        data.extend(bytes((end - cluster) * 1024))
+        for j, at in enumerate(chain):
+            nxt = chain[j + 1] if j + 1 < count else 0xfffffff
             for fat in (32, 32 + 2048):
-                struct.pack_into("<I", data, fat * 512 + cluster * 4, nxt if j + 1 < count else 0xfffffff)
-            data.extend(blob[j * 1024:(j + 1) * 1024].ljust(1024 * (1 + gap), b"\0"))
-            cluster = nxt
+                struct.pack_into("<I", data, fat * 512 + at * 4, nxt)
+            off = root + (at - 2) * 1024
+            data[off:off + 1024] = blob[j * 1024:(j + 1) * 1024].ljust(1024, b"\0")
+        cluster = end
     for sector in (1, 7):
         struct.pack_into("<II", data, sector * 512 + 488, free, cluster)
     if not len(data) == root + (cluster - 2) * 1024 <= 128 << 20:
@@ -94,7 +110,24 @@ def run(work, ram, extra, marker):
     fields = {k: int(v, 16) for k, v in re.findall(r"^(\w+) ([0-9a-f]{16})$", result.stdout, re.M)}
     if "failure" in result.stdout or fields.get(marker[0]) != marker[1]:
         raise ValueError(result.stdout)
-    return " ".join(f"{k}={fields[k]}" for k in ("reads", "sectors", "during", "after"))
+    return {k: fields[k] for k in ("reads", "sectors", "during", "after")}
+
+
+def compare(rows):
+    """Match the fast and safe reader on the same images, layouts and RAM."""
+    for (codec, layout, ram, size), counts in rows.items():
+        if "window" not in counts:
+            continue
+        fast, safe = counts["window"]
+        if fast["sectors"] != safe["sectors"] or fast["reads"] > safe["reads"]:
+            raise ValueError(f"additional I/O on {codec} {layout} {ram} MiB")
+        # Only assert a win for frames filling several cache lines and
+        # fitting the bounded FAT window on this fixture.
+        if layout == "linear" and 4 << 20 <= size <= 11 << 20 and fast["reads"] == safe["reads"]:
+            raise ValueError(f"no batching on {codec} {ram} MiB")
+        for control in ("exact", "prefix"):
+            if control in counts and safe != counts[control][1]:
+                raise ValueError(f"changed safe path on {codec} {layout} {ram} MiB")
 
 
 def check(guest, folders, sizes):
@@ -113,6 +146,7 @@ def check(guest, folders, sizes):
     if len(reference) + 56 > 32 << 20 or len(cfg) > 1 << 20 or len(dtb) > 2 << 20:
         raise ValueError("guest inputs overlap")
     zstd = subprocess.check_output(["zstd", "-q", "-T1", "-18", "-c", guest / "linux/Image"])
+    rows = {}
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         (work / "extra").write_bytes(full[len(prefix):])
@@ -120,23 +154,27 @@ def check(guest, folders, sizes):
             build = link(work, folder)
             for codec, frame in (("lz4", (guest / "linux/Image.lz4").read_bytes()), ("zstd", zstd)):
                 files = ((b"MENU    CFG", cfg), (b"KERNEL     ", frame), (b"INITRD  GZ ", raw), (b"BOARD   DTB", dtb))
-                for fragment in (False, True):
-                    (work / "disk").write_bytes(volume(files, fragment))
+                for layout in ("linear", "128KiB", "reverse", "shuffle"):
+                    (work / "disk").write_bytes(volume(files, layout))
                     for mode, label in enumerate(("fast", "safe", "faults")):
-                        if mode == 2 and not fragment:
+                        if mode == 2 and layout != "128KiB":
                             continue
                         if mode == 2:
                             bad = ((b"SHORT   BAD", frame[:-1]), (b"LONG    BAD", frame + b"\0"),
                                    (b"WIDE    BAD", bytes(1024)))
-                            (work / "disk").write_bytes(volume(files + bad, fragment))
+                            (work / "disk").write_bytes(volume(files + bad, layout))
                         header = struct.pack("<7Q", len(frame), len(image), len(cfg), len(raw),
                                              len(dtb), mode, len(full) - len(raw))
                         (work / "ref").write_bytes(header + reference)
                         marker = ("faults", len(frame)) if mode == 2 else ("handoff", len(image))
                         for ram in (sizes[:1] if mode == 2 else sizes):
                             stats = run(work, ram, 0x4ff00000 + len(prefix), marker)
-                            layout = "128KiB" if fragment else "linear"
-                            print(f"PASS {build} {codec} {layout} {label} {ram}MiB {stats}", flush=True)
+                            if mode < 2:
+                                counts = rows.setdefault((codec, layout, ram, len(frame)), {})
+                                counts.setdefault(build, [None, None])[mode] = stats
+                            summary = " ".join(f"{k}={v}" for k, v in stats.items())
+                            print(f"PASS {build} {codec} {layout} {label} {ram}MiB {summary}", flush=True)
+    compare(rows)
 
 
 if __name__ == "__main__":
