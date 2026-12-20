@@ -16,6 +16,19 @@ this handoff adds Linux host evidence only.
 | Selection and languages | **Verified** host signed pack/plan round trip, real SquashFS and missing-pack browser export. Pack plans cover catalog-selected Libretro and media routes; fixed native/full/multilib plans cover different app/ABI sets and optional KOReader/PPSSPP resources. They are not interchangeable. Preserve English fallback and user preferences separately. A browser ZIP is not a signed installer or a physical card write. Verify the resolved selection against the latest real build before advertising it. |
 | Publication and provenance | **Verified** host-only pack manifest, exact asset set, staged bytes, and mock draft gating. Earlier lab repair receipts survived retention/rotation/offline tests. **Needs-owner-review:** production keys and withdrawal policy, redistribution of named firmware/compatibility inputs, approved tag and exact candidate inventory. No draft upload, public image or website deployment in this pass. |
 
+## Owner decisions (dani, 2026-12-20)
+
+- birdOS is always free and public. PortMaster, linux-firmware Realtek
+  files and non-commercial libretro cores are not distribution blockers.
+  Ship their license notices and never sell birdOS or preinstalled cards.
+- DraStic stays a named exception until its author grants written
+  permission. dani sends the request. Without it, offer DraStic as a
+  separate download rather than in the base image.
+- The never-reflash rule starts at the full public release. Alpha and beta
+  images may require a reflash.
+- Loader and BIRD size stay deferred until the pre-release architecture
+  pass. Do not pick a first-image loader or partition size before then.
+
 ## Verified — current component and selection evidence
 
 At the baseline above, the source-input projection accepted native, full and

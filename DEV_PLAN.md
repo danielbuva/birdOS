@@ -185,8 +185,12 @@ measurements are in the linked evidence. Reopen one only with a new reason.
 
 ## Decisions for dani
 
-1. **Loader on other cards.** B and C have the private safe-mode loader.
-   A and the first public image remain undecided.
+1. **Loader and BIRD size.** B and C have the private safe-mode loader.
+   Deferred by dani on 2026-12-20: choose the loader and BIRD size for the
+   first image only after the [pre-release architecture pass](docs/BOOT_CONTRACT.md#pre-release-architecture-pass-deferred),
+   which itself needs a deeper understanding of the whole system. Alpha and
+   beta images may require a reflash later; the never-reflash rule applies
+   from the full public release onward.
 2. **RAM training.** Only read calibration trains today. Full training needs
    a new SPL and checks on every unit.
 3. **Save recovery wording.** The newer in-game save wins and the resume point
@@ -202,8 +206,12 @@ measurements are in the linked evidence. Reopen one only with a new reason.
    press on a device settles it. Favorites stay on Y.
 6. **Boot files and records.** Contiguous boot files, a versioned boot record
    and SPL-to-Linux boot are [proposals](docs/BOOT_CONTRACT.md#open-decisions).
-7. **Going public.** Trust root and rotation, redistribution of cores and
-   firmware with mixed terms, and kernel room in the 128 MiB partition.
+7. **Going public.** Trust root and rotation remain open. Settled by dani on
+   2026-12-20: birdOS is always free and public, so PortMaster (MIT GUI,
+   user-downloaded ports), linux-firmware Realtek files and non-commercial
+   cores are not blockers; never sell birdOS or preinstalled cards. DraStic is
+   closed and unlicensed: dani will request written permission. Kernel room
+   follows decision 1.
 
 ## Needs a person at the device
 
