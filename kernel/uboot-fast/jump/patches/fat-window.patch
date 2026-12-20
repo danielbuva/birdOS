@@ -1,17 +1,10 @@
-Bench only. Reuse the block cache for one bounded FAT read after stream-size.
+Guest comparison only. A late split can make an unused sector necessary.
+Reuse the block cache for one bounded FAT read after stream-size.
 
 diff --git a/fs/fat/fat.c b/fs/fat/fat.c
 --- a/fs/fat/fat.c
 +++ b/fs/fat/fat.c
-@@ -12,6 +12,7 @@
- 
- #include <blk.h>
- #include <bird_stream.h>
-+#include <bird_safe.h>
- #include <config.h>
- #include <exports.h>
- #include <fat.h>
-@@ -313,7 +314,64 @@
+@@ -314,7 +314,64 @@
  	}
  
  	return 0;
@@ -76,7 +69,7 @@ diff --git a/fs/fat/fat.c b/fs/fat/fat.c
  
  /**
   * get_contents() - read from file
-@@ -418,6 +476,16 @@
+@@ -419,6 +476,16 @@
  				return -1;
  			}
  			endclust = newclust;

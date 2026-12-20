@@ -46,7 +46,7 @@ extern int fdt_path_offset(const void *, const char *);
 extern int bird_stream_fdt(void *, int);
 
 struct reference {
-	ulong frame, image, cfg, initrd, dtb, mode, extra;
+	ulong frame, image, cfg, initrd, dtb, mode, extra, bad_sector;
 	u8 data[];
 };
 
@@ -62,7 +62,7 @@ static void emit(const char *name, ulong value)
 }
 
 static ulong desc[32], dev[32], driver[32], ops[8], partition[32];
-static ulong calls, sectors, mbr_reads;
+static ulong calls, sectors, mbr_reads, failed_reads;
 // One 128 MiB FAT32 partition at 16 MiB. Only the partition needs backing RAM.
 static const u8 mbr[512] = {
 	[450] = 0x0c, [455] = 0x80, [460] = 4, [510] = 0x55, [511] = 0xaa,
@@ -70,6 +70,7 @@ static const u8 mbr[512] = {
 
 static ulong read_blocks(void *device, ulong start, ulong blocks, void *dst)
 {
+	const struct reference *r = (void *)REFERENCE;
 	const void *src;
 	ulong bytes = blocks * 512, seen = 0;
 	int dma = !bird_safe && blocks >= 8 && blocks <= 65536 && !((ulong)dst & 63);
@@ -84,6 +85,11 @@ static ulong read_blocks(void *device, ulong start, ulong blocks, void *dst)
 	}
 	calls++;
 	sectors += blocks;
+	// A final read failure at the block layer, after any controller retry.
+	if (r->bad_sector && start <= P1 + r->bad_sector && P1 + r->bad_sector < start + blocks) {
+		failed_reads++;
+		return 0;
+	}
 	// Expose only the reported prefix. The real engine may already have
 	// written more. No time, bus rate or controller behavior is simulated.
 	if (dma) {
@@ -267,10 +273,19 @@ int place(void *virt)
 	part_init(desc); // The initial MMC probe precedes the selector open.
 	CHECK(!load("MENU.CFG", CFG, r->cfg));
 	bird_stream_begin(SRC, DST, CAP);
-	CHECK(!load("KERNEL", SRC, r->frame));
+	if (load("KERNEL", SRC, r->frame)) {
+		CHECK(r->bad_sector && failed_reads);
+		CHECK(!bird_stream_end(0));
+		CHECK(bird_stream_take(SRC, DST, &input, &n) < 0);
+		CHECK(*word == 0x42534601 + prior && watchdog[2] == timer);
+		emit("read_error", r->bad_sector);
+		return 2;
+	}
+	CHECK(!failed_reads);
 	CHECK(bird_stream_end(r->frame));
 	CHECK(!load("INITRD.GZ", INITRD, r->initrd));
 	CHECK(!load("BOARD.DTB", TREE, r->dtb));
+	CHECK(!failed_reads);
 	int type = image_decomp_type((const u8 *)SRC, 2);
 	CHECK(type == 5 || type == 6);
 	CHECK(decode(type, input, &n) == !bird_safe);

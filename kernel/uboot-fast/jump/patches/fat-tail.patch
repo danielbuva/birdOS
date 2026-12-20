@@ -1,9 +1,9 @@
-Bench only. Join the last kernel sector to the final run after fat-window.
+Bench only. Join the last kernel sector to the final run after stream-size, with or without fat-window.
 
 diff --git a/fs/fat/fat.c b/fs/fat/fat.c
 --- a/fs/fat/fat.c
 +++ b/fs/fat/fat.c
-@@ -396,6 +396,12 @@
+@@ -339,6 +339,12 @@
  	__u32 curclust = START(dentptr);
  	__u32 endclust, newclust;
  	loff_t actsize;
@@ -16,7 +16,7 @@ diff --git a/fs/fat/fat.c b/fs/fat/fat.c
  
  	*gotsize = 0;
  	debug("Filesize: %llu bytes\n", filesize);
-@@ -491,11 +497,19 @@
+@@ -424,11 +430,19 @@
  
  		/* get remaining bytes */
  		actsize = filesize;

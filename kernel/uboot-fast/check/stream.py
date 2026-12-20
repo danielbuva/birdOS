@@ -12,6 +12,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 BOOT = runpy.run_path(str(HERE.parents[2] / "tools/system/check-boot.py"))
+HEADER = struct.Struct("<8Q")  # struct reference in stream.c
 # The C stub supplies a synthetic blk_desc, gd, device and driver. Refuse to
 # guess their layout for a different build, even one with matching symbols.
 BUILDS = {
@@ -19,6 +20,12 @@ BUILDS = {
         ("exact", "fa65e1a0c53cef7266c6ff46b5dd29cdd4c565068d722e673f2638d46a516b44"),
     "6ef6172dfad61bd35681671251a065cf3c965994fc7edcca34b222892fdeb38b":
         ("prefix", "c70c958fd1aa140d3c73b69a09ca28d8b930506ff57ad764d3e1d4444001abec"),
+    "2f68978f8456446efdb0a16f674d7054ef92b2b89f1753a109e3831aa5ac6c5a":
+        ("tail", "b067273b39e6830946da178eaee7f4c65c4a9e47fc8d797714861d3800a5cda0"),
+    "f42c40ab0a05e40005cd17ae35d6132b353c8a28bf61f78bfe8abd77ba388108":
+        ("tail-timed", "59e751072c15482279ee6f8922c24511ad2224f1a5820be4596140a03ba8020c"),
+    "a29650a3834b9620d8f4f893d12b1ea6dc18822d7da54afa385367ca1404773e":
+        ("predict", "8c7adef664a9561402f1a7cdc43eca34d07f4c68414926a509fdb30dbf2d2bb7"),
     "85aa356af9d0f948f81d4adea856fd2a6d6cb77e2dabd41de5f91dfb033ec418":
         ("window", "a6ae298d5308a35e450b46bde0eab15446b3ef19cbe0a731dbc0891d1b4ea26a"),
     "43b428818a08ef1e4171fad7f49da6de3b0eeaf19ca45f18751e84c29ef47479":
@@ -44,7 +51,7 @@ def link(work, folder):
     (work / "payload").write_bytes(payload)
     lines = nm.decode().splitlines()
     script = ""
-    timed = {"timed-v1": 1, "timed": 2}.get(BUILDS[key][0], 0)
+    timed = {"timed-v1": 1, "timed": 2, "tail-timed": 2}.get(BUILDS[key][0], 0)
     trace = ("sd_total sd_gap_count sd_rows sd_gaps bird_ticks_fdt bird_sd_fdt "
              "fdt_initrd fdt_shrink_to_minimum").split()
     for name in SYMBOLS + (trace if timed else []):
@@ -73,6 +80,7 @@ def volume(files, layout):
     data[13] = data[6 * 512 + 13] = 2
     data.extend(bytes(512))
     cluster = 3
+    tail = None
     free = (262144 - 4128) // 2 - 1
     for slot, (name, blob) in enumerate(files, 1):
         count = (len(blob) + 1023) // 1024
@@ -87,6 +95,16 @@ def volume(files, layout):
             random.Random(912).shuffle(groups)
         gap = kernel and layout == "128KiB"
         chain = [cluster + k + (k // 128 if gap else 0) for group in groups for k in group]
+        if kernel:
+            if layout == "late":
+                # A contiguous first 769 KiB triggers the predictor. Skip
+                # 24,000 clusters. The next six-sector FAT buffer (44–49)
+                # is inside both predictions but beyond the first run.
+                chain = chain[:769] + [k + 24000 for k in chain[769:]]
+                used = {32 + k // 128 for k in chain[:-1]}
+                if len(chain) <= 769 or 38 not in used or used.intersection(range(44, 50)):
+                    raise ValueError("fixture lacks required and unused FAT sectors")
+            tail = root // 512 + 2 * (chain[-1] - 2) + (len(blob) - 1) % 1024 // 512
         first = chain[0]
         size = (62 << 20) + 1 if name == b"WIDE    BAD" else len(blob)
         struct.pack_into("<11sB8xH4xHI", data, root + 32 * slot, name, 0x20, first >> 16,
@@ -104,7 +122,7 @@ def volume(files, layout):
         struct.pack_into("<II", data, sector * 512 + 488, free, cluster)
     if not len(data) == root + (cluster - 2) * 1024 <= 128 << 20:
         raise ValueError("bad FAT layout")
-    return data
+    return data, tail
 
 
 def run(work, ram, extra, marker):
@@ -119,17 +137,31 @@ def run(work, ram, extra, marker):
     fields = {k: int(v, 16) for k, v in re.findall(r"^(\w+) ([0-9a-f]{16})$", result.stdout, re.M)}
     if "failure" in result.stdout or fields.get(marker[0]) != marker[1]:
         raise ValueError(result.stdout)
+    if marker[0] == "read_error":
+        if "handoff" in fields:
+            raise ValueError("continued after read failure")
+        return {}
     return {k: fields[k] for k in ("reads", "sectors", "during", "after", "mbr")}
 
 
 def compare(rows):
     """Match the fast and safe reader on the same images, layouts and RAM."""
     for (codec, layout, ram, size), counts in rows.items():
+        for control, pair in (("prefix", "tail"), ("predict", "window")):
+            if control not in counts or pair not in counts:
+                continue
+            fast, safe = counts[pair]
+            original, old_safe = counts[control]
+            saved = original["reads"] - fast["reads"]
+            if (safe != old_safe or fast["sectors"] != original["sectors"] or
+                    not 0 <= saved <= int(size % 512 != 0) or
+                    (layout == "linear" and size > 512 and size % 512 and saved != 1)):
+                raise ValueError(f"tail changed more than the last request on {codec} {layout} {ram} MiB")
+        for control, timed in (("tail", "tail-timed"), ("window", "timed-v1"), ("window", "timed")):
+            if timed in counts and control in counts and counts[timed] != counts[control]:
+                raise ValueError(f"{timed} changed reader counts on {codec} {layout} {ram} MiB")
         if "window" not in counts:
             continue
-        for traced in ("timed-v1", "timed"):
-            if traced in counts and counts[traced] != counts["window"]:
-                raise ValueError(f"{traced} changed reader counts on {codec} {layout} {ram} MiB")
         fast, safe = counts["window"]
         for control in ("exact", "prefix"):
             if control not in counts:
@@ -137,6 +169,11 @@ def compare(rows):
             old, old_safe = counts[control]
             if safe != old_safe:
                 raise ValueError(f"changed safe path on {codec} {layout} {ram} MiB")
+            if layout == "late":
+                # Negative control. Prediction may require unrelated sectors.
+                if fast["sectors"] <= old["sectors"]:
+                    raise ValueError(f"late split did not trigger extra FAT reads on {codec}")
+                continue
             if fast["sectors"] != old["sectors"] or fast["reads"] > old["reads"]:
                 raise ValueError(f"additional I/O on {codec} {layout} {ram} MiB")
             # Only assert a win for frames filling several cache lines and
@@ -145,7 +182,7 @@ def compare(rows):
                 raise ValueError(f"no batching on {codec} {ram} MiB")
 
 
-def check(guest, folders, sizes):
+def check(guest, folders, sizes, late=False):
     image = BOOT["validate"](guest)
     release, overlay = BOOT["release_overlay"](guest, guest / "fixture", guest)
     card = guest / "fixture/card"
@@ -158,7 +195,7 @@ def check(guest, folders, sizes):
     if release != "source-test" or not full.startswith(prefix) or len(full) >= 0x06100000:
         raise ValueError("expected source guest with matching archive and appended check files")
     reference = image + cfg + raw + dtb
-    if len(reference) + 56 > 32 << 20 or len(cfg) > 1 << 20 or len(dtb) > 2 << 20:
+    if len(reference) + HEADER.size > 32 << 20 or len(cfg) > 1 << 20 or len(dtb) > 2 << 20:
         raise ValueError("guest inputs overlap")
     zstd = subprocess.check_output(["zstd", "-q", "-T1", "-18", "-c", guest / "linux/Image"])
     rows = {}
@@ -169,9 +206,13 @@ def check(guest, folders, sizes):
             build = link(work, folder)
             for codec, frame in (("lz4", (guest / "linux/Image.lz4").read_bytes()), ("zstd", zstd)):
                 files = ((b"MENU    CFG", cfg), (b"KERNEL     ", frame), (b"INITRD  GZ ", raw), (b"BOARD   DTB", dtb))
-                for layout in ("linear", "128KiB", "reverse", "shuffle"):
-                    (work / "disk").write_bytes(volume(files, layout))
+                for layout in (("late",) if late else ("linear", "128KiB", "reverse", "shuffle")):
+                    disk, tail = volume(files, layout)
+                    (work / "disk").write_bytes(disk)
+                    del disk
                     for mode, label in enumerate(("fast", "safe", "faults", "safe-stop")):
+                        if late and mode >= 2:
+                            continue
                         if mode == 2 and layout != "128KiB":
                             continue
                         if mode == 3 and layout != "linear":
@@ -179,10 +220,9 @@ def check(guest, folders, sizes):
                         if mode == 2:
                             bad = ((b"SHORT   BAD", frame[:-1]), (b"LONG    BAD", frame + b"\0"),
                                    (b"WIDE    BAD", bytes(1024)))
-                            (work / "disk").write_bytes(volume(files + bad, layout))
-                        header = struct.pack("<7Q", len(frame), len(image), len(cfg), len(raw),
-                                             len(dtb), mode, len(full) - len(raw))
-                        (work / "ref").write_bytes(header + reference)
+                            (work / "disk").write_bytes(volume(files + bad, layout)[0])
+                        fields = (len(frame), len(image), len(cfg), len(raw), len(dtb), mode, len(full) - len(raw))
+                        (work / "ref").write_bytes(HEADER.pack(*fields, 0) + reference)
                         marker = ("faults", len(frame)) if mode == 2 else ("handoff", len(image))
                         for ram in (sizes[:1] if mode >= 2 else sizes):
                             stats = run(work, ram, 0x4ff00000 + len(prefix), marker)
@@ -193,6 +233,17 @@ def check(guest, folders, sizes):
                                 raise ValueError("unarmed safe start changed the read path")
                             summary = " ".join(f"{k}={v}" for k, v in stats.items())
                             print(f"PASS {build} {codec} {layout} {label} {ram}MiB {summary}", flush=True)
+                        if late:
+                            predicts = build in ("window", "timed", "timed-v1", "predict")
+                            for sector in (44, 38, tail):
+                                error = sector != 44 or (predicts and not mode)
+                                mark = ("read_error", sector) if error else marker
+                                (work / "ref").write_bytes(HEADER.pack(*fields, sector) + reference)
+                                result = run(work, sizes[0], 0x4ff00000 + len(prefix), mark)
+                                if not error and result != rows[codec, layout, sizes[0], len(frame)][build][mode]:
+                                    raise ValueError("unused sector changed read path")
+                                print(f"PASS {build} {codec} {layout} {label} {sizes[0]}MiB "
+                                      f"sector={sector} {mark[0]}", flush=True)
     compare(rows)
 
 
@@ -201,5 +252,6 @@ if __name__ == "__main__":
     parser.add_argument("guest", type=Path, help="tools/system source-test check-boot guest")
     parser.add_argument("builds", type=Path, nargs="+", help="jump/build.sh result directories")
     parser.add_argument("--ram", type=int, choices=(512, 1024, 2048), help="only boot this size")
+    parser.add_argument("--late-split", action="store_true", help="only test a late gap and final block errors")
     args = parser.parse_args()
-    check(args.guest, args.builds, [args.ram] if args.ram else [512, 1024, 2048])
+    check(args.guest, args.builds, [args.ram] if args.ram else [512, 1024, 2048], args.late_split)

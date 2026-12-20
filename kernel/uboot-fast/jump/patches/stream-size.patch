@@ -31,15 +31,16 @@ diff --git a/include/bird_stream.h b/include/bird_stream.h
 diff --git a/fs/fat/fat.c b/fs/fat/fat.c
 --- a/fs/fat/fat.c
 +++ b/fs/fat/fat.c
-@@ -11,6 +11,7 @@
+@@ -11,6 +11,8 @@
  #define LOG_CATEGORY	LOGC_FS
  
  #include <blk.h>
 +#include <bird_stream.h>
++#include <bird_safe.h>
  #include <config.h>
  #include <exports.h>
  #include <fat.h>
-@@ -1331,6 +1332,14 @@
+@@ -1331,6 +1333,14 @@
  	/* For saving default max clustersize memory allocated to malloc pool */
  	dir_entry *dentptr = itr->dent;
  

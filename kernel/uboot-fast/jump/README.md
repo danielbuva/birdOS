@@ -597,7 +597,7 @@ locate a pause in firmware. Keep the loader trace as the primary test.
 ### SD read observations
 
 Bench only. Append `sd-phases` after `mmc-bounds` to measure the existing
-reader, or after `fat-tail` in the [window build](#fat-and-stream-replay)
+reader, or after `fat-tail` in the [tail build](#fat-and-stream-replay)
 to test the combination. The ordinary harness collects `bird,boot-sd`
 after startup. Neither build is installed. The controller loops and
 cache layout change under instrumentation. Keep an uninstrumented control.
@@ -761,17 +761,20 @@ base=$base,cfg:CONFIG_SILENT_CONSOLE=y,cfg:CONFIG_SILENT_U_BOOT_ONLY=y,env:silen
 base=$base,cfg:CONFIG_ZSTD=y,cfg:CONFIG_ZSTD_LIB_MINIFY=n,cpu-clock,card-quick,safe
 base=$base,mmc-bounds,stream-size
 OUT="$OUT" sh kernel/uboot-fast/jump/build.sh "exact=$base" "prefix=$base,stream-prefix" \
+    "tail=$base,stream-prefix,fat-tail" "predict=$base,stream-prefix,fat-window" \
     "window=$base,stream-prefix,fat-window,fat-tail"
-python3 -B kernel/uboot-fast/check/stream.py "$GUEST" "$OUT/exact" "$OUT/prefix" "$OUT/window"
+python3 -B kernel/uboot-fast/check/stream.py "$GUEST" "$OUT/exact" "$OUT/prefix" "$OUT/tail" "$OUT/window"
+python3 -B kernel/uboot-fast/check/stream.py --late-split "$GUEST" \
+    "$OUT/prefix" "$OUT/tail" "$OUT/predict" "$OUT/window"
 ```
 
 To include the SD diagnostic, use a separate empty output directory
 and the same base and guest.
 
 ```sh
-window=$base,stream-prefix,fat-window,fat-tail
-OUT="$OUT" sh kernel/uboot-fast/jump/build.sh "window=$window" "timed=$window,sd-phases"
-python3 -B kernel/uboot-fast/check/stream.py "$GUEST" "$OUT/window" "$OUT/timed"
+tail=$base,stream-prefix,fat-tail
+OUT="$OUT" sh kernel/uboot-fast/jump/build.sh "tail=$tail" "timed=$tail,sd-phases"
+python3 -B kernel/uboot-fast/check/stream.py "$GUEST" "$OUT/tail" "$OUT/timed"
 ```
 
 The [guest](../check/stream.c) runs the linked RTC decision, partition
@@ -812,6 +815,10 @@ total time through the menu before choosing either change.
 
 ### Batching FAT reads
 
+**Keep prediction in the guest.** An unreadable sector outside the
+kernel's FAT chain can stop the predictive reader. Use the ordinary
+reader as the SD control. The final-sector change can be tested separately.
+
 The ordinary reader looks up six sectors of FAT at a time. It copies a
 partial final sector through a scratch buffer because its caller may
 own only the exact requested length. For the fast kernel path only,
@@ -836,11 +843,41 @@ older traces with cache invalidation. The 13 FAT reads together took 4.40 ms med
 (4.18–4.81) on those ordinary starts, including data transfer. No timing
 of the new reader on a card is available.
 
-Keep this optional. A long first extent does not prove a contiguous
-file. With a later break, reversed 1 MiB zstd extents cost 30 extra
-sectors and shuffled 2 MiB LZ4 extents cost 36 (512 MiB guest, one layout
-each). The extra I/O and cache pressure matter more than the request
-count alone. Check total time and retries on the actual card.
+Separating the changes on B's reconstructed layout gave 27 requests
+with `fat-tail` alone and 18 with `fat-window` alone. Joining the tail
+only changed 19,939 + 1 sectors into 19,940 at LBA 38,728. The separate
+last read took 0.198 ms median (0.182–0.215, n=9). Its transfer still has
+to happen. This is a small opportunity on ordinary starts. The tail
+build with and without tracing matched across 52 guest cases each. The
+52 prefix controls gave one more request on each fast path, with matching
+sector counts and unchanged safe reads.
+
+#### Late split and failed reads
+
+A long first extent does not prove a contiguous file. Reversed 1 MiB
+zstd extents cost 30 extra sectors and shuffled 2 MiB LZ4 extents cost
+36 (512 MiB guest, one layout each). The `--late-split` fixture skips
+24,000 clusters after 769 KiB, just after the predictor starts. Counts
+include all four files. Request counts for LZ4 / zstd through FAT were
+
+| Reader | Fast requests | Extra sectors | Safe requests |
+|---|---:|---:|---:|
+| Prefix control | 25 / 22 | 0 / 0 | 40 / 37 |
+| Tail only | 24 / 21 | 0 / 0 | 40 / 37 |
+| Prediction only | 26 / 23 | 54 / 36 | 40 / 37 |
+| Both | 25 / 22 | 54 / 36 | 40 / 37 |
+
+All 60 ordinary cases reached Linux (four readers plus traced tail,
+two codecs, fast and safe, three RAM sizes). Then the memory disk
+returned a final block error when a request covered a selected sector
+(60 cases, 512 MiB). All readers stopped on required FAT sector 38 or
+the last data sector. None allowed a partial stream to reach handoff.
+Only the predictive fast readers stopped on **unused** sector 44 in
+either codec. All other 16 cases for that sector reached Linux.
+An earlier LZ4-only example used sector 80, beyond the shorter zstd
+prediction. Sector numbers here are relative to the partition. These
+checks model the result after retries, without exercising the physical
+controller, reset or watchdog.
 
 ## Faults found in the harness itself
 
