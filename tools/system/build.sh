@@ -180,6 +180,12 @@ if [[ $cmd = system*-test ]]; then
         ${extra[@]+"${extra[@]}"} "$image" tar cf - -C /work/boot linux/Image early/base.cpio.gz \
             -C "/work/$profile" "${members[@]}" |
         extract_guest
+    if [[ $cmd = system-packs-test ]]; then
+        # Supply the original pair before either guest has mounted its copy.
+        docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
+            "$image" /work/root/host/bin/unsquashfs -cat \
+            /work/console-packs/lab/selection/packs/core-gambatte.birdpack pack.tsv >"$guest/check-pack.tsv"
+    fi
     if [[ $cmd = system-native-test || $cmd = system-full-test || $cmd = system-multilib-test ]]; then
         # Use the exact headers, feature defines and static libraries from
         # the provider build. Keep the probe out of SYSTEM and the SDK.

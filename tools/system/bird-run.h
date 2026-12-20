@@ -80,7 +80,7 @@ static const char *const profile_files[] = {
 struct game {
     const struct tuple *tuple;
     char name[512], path[4096], provider[130];
-    char saves[4096], states[4096];
+    char saves[4096], states[4096], directory[128];
     char boot[37], token[40], unit[64], lease[96], log[128];
     int kind, signals, kiosk_fd;
     pid_t kiosk;
@@ -211,6 +211,10 @@ static bool requested(struct game *g, const char *request)
     if (!g->tuple)
         return false;
     g->app = !strcmp(g->tuple->program, "ppsspp") ? PSP : !strcmp(g->tuple->program, "bash") ? PORT : RETROARCH;
+#ifdef BIRD_SPLIT
+    if (g->app)
+        return false;
+#endif
     if ((g->app == PORT) != script)
         return false;
     /* Ports expect PortMaster's own spelling of the folder. The script
@@ -248,12 +252,25 @@ static bool reader_available(void)
            !access(READER_DIR "/luajit", X_OK) && filled(READER_DIR "/reader.lua");
 }
 
+#ifdef BIRD_SPLIT
+#include "bird-pack.h"
+#endif
+
+static bool save_paths(struct game *g)
+{
+    const char *core = g->tuple->core, *title = g->path + sizeof(ROMS) - 1;
+    return (size_t)snprintf(g->saves, sizeof(g->saves), DATA "/Saves/%s_p1_%s/%s",
+                            core, g->provider, title) < 1024 &&
+           (size_t)snprintf(g->states, sizeof(g->states), DATA "/States/%s_p1_%s/%s",
+                            core, g->provider, title) < 1024;
+}
+
 /* Only a managed save profile with a reviewed core identity comes here.
  * PPSSPP and ports have one provider each and keep their own save layout. */
 static bool provider(struct game *g)
 {
     char path[256], text[256];
-    const char *core = g->tuple->core, *title = g->path + sizeof(ROMS) - 1;
+    const char *core = g->tuple->core;
     const char *const states[] = { "/var/run/0-runtime-dir/sway-ipc.0.sock",
         KIOSK_READY, BIRD_RUN "/sway-owner",
         g->app ? DATA "/Bird/dev/compositor-sway" : "/storage/roms/bezels",
@@ -280,6 +297,10 @@ static bool provider(struct game *g)
         return false;
     if (load(SAVE_PROFILE, text, sizeof(text)) < 0 || strcmp(text, "bird-saves-v1\n"))
         return false;
+#ifdef BIRD_SPLIT
+    /* Resolve only the requested game and only after its profile is stable. */
+    return true;
+#else
     snprintf(path, sizeof(path), PROVIDERS "%s_libretro.so", core);
     if (!filled(path))
         return false;
@@ -293,10 +314,9 @@ static bool provider(struct game *g)
     if (strspn(g->provider, "0123456789abcdef") != 64 ||
         g->provider[64] != '_' || strspn(g->provider + 65, "0123456789abcdef") != 64)
         return false;
-    return (size_t)snprintf(g->saves, sizeof(g->saves), DATA "/Saves/%s_p1_%s/%s",
-                            core, g->provider, title) < 1024 &&
-           (size_t)snprintf(g->states, sizeof(g->states), DATA "/States/%s_p1_%s/%s",
-                            core, g->provider, title) < 1024;
+    strcpy(g->directory, "/usr/lib/libretro");
+    return save_paths(g);
+#endif
 }
 
 static bool contract(const char *name, const char *revision)
@@ -751,11 +771,11 @@ static void child(struct game *g, int gate)
     id[32] = 0;
     snprintf(extra[0], sizeof(*extra), "INVOCATION_ID=%s", id);
     snprintf(extra[1], sizeof(*extra), "BIRD_PROVIDER_ID=%s", g->provider);
-    snprintf(extra[2], sizeof(*extra), "BIRD_PROVIDER_DIR=/usr/lib/libretro");
+    snprintf(extra[2], sizeof(*extra), "BIRD_PROVIDER_DIR=%s", g->directory);
     snprintf(extra[3], sizeof(*extra), "BIRD_PROVIDER_CORE=%s", g->tuple->core);
     snprintf(extra[4], sizeof(*extra), "BIRD_PROVIDER_SAVES=%s", g->saves);
     snprintf(extra[5], sizeof(*extra), "BIRD_PROVIDER_STATES=%s", g->states);
-    snprintf(extra[6], sizeof(*extra), "LIBRETRO_DIRECTORY=/usr/lib/libretro");
+    snprintf(extra[6], sizeof(*extra), "LIBRETRO_DIRECTORY=%s", g->directory);
     memcpy(env, profile, sizeof(profile));
     env[fixed] = extra[0];
     if (g->app == PORT) {
@@ -931,6 +951,17 @@ static int session(struct game *g, struct scope *s, const char *request)
         return DECLINED;
     if ((g->app == PSP && !psp_ready()) || (!g->app && !settings_ready()) || !known_profile())
         return DECLINED;
+#ifdef BIRD_SPLIT
+    if (!g->app) {
+        if ((result = prepare_pack(g)) || !save_paths(g)) {
+            if (result == DECLINED)
+                return DECLINED;
+            unlink(request);
+            puts("Bird selected game pack unavailable");
+            return 1;
+        }
+    }
+#endif
     unlink(request);
     puts(g->app ? "display_path=kiosk" : "display_path=kms");
     if (g->app) {

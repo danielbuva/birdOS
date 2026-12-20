@@ -690,6 +690,16 @@ reader. Exit 75 leaves the request for the script. Examples include a live
 compositor, an fMSX BIOS copy, unmanaged saves, custom profiles or binds
 and the first launch that repairs `retroarch.cfg`.
 
+The split build reads [only the selected game](../../docs/PACK_NATIVE_LAUNCH_HANDOFF.md)
+after the profile gate. The verified release inventory must list the bound
+table. The first launch checks the open archive and attaches that same
+file to a read-only loop. Reuse requires the same kernel mount, receipt,
+two SYSTEM links and exact metadata. The first native use of an existing
+shell mount verifies its backing file. An absent legacy contract keeps
+the shell route. A broken or unauthorized one consumes the request and
+stops. `system-packs-test` uses a disposable table and the real archive,
+including conflicting files in the writable overlay.
+
 On a configured panel the built-in player and reader can start bird-kiosk
 from the profile contract while audio services start. Require the exact
 display exports and final export link or wait for full readiness. Keep the

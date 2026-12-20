@@ -107,6 +107,124 @@ def prepare():
     (DATA / "Bird/log").mkdir(exist_ok=True)
 
 
+def check_packs(client):
+    """Direct split guest only. The small fake flash stands in for post-flash."""
+    import hashlib
+    flash = Path("/flash/bird")
+    release = "v6.23-source"
+    root = flash.parent / "bird-releases" / release
+    source = flash / "core-gambatte.birdpack"
+    pack = DATA / "Bird/runtime" / release / "packs" / source.name
+    mounted = RUN / "packs/core-gambatte"
+    provider = mounted / "usr/lib/libretro"
+    routes = flash / "core-routes.tsv"
+    manifest = root / "deploy-manifest.tsv"
+    (root / "bird").mkdir(parents=True)
+    assert not mounted.exists()
+    prepare()
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    rows = (flash / "check-pack.tsv").read_text().splitlines()
+    assert rows[:3] == ["birdpack\t1", "id\tcore-gambatte", f"release\t{release}"]
+    info, binary = [x.split("\t")[2] for x in rows[3:]]
+    header = f"bird-core-routes\t1\t{release}\n"
+    row = f"GB\tgambatte\tcore-gambatte\t{digest}\t{binary}\t{info}\n"
+    owner = f"gambatte_p1_{binary}_{info}/" + GAME.removeprefix("/storage/roms/")
+    (WORK / "mode").write_text("exit 0")
+    stand_in = WORK / "frontend"
+    stand_in.write_text(FRONTEND.replace("@FIRST@", "--bird-session"))
+    stand_in.chmod(0o755)
+    target = "/usr/bin/retroarch"
+
+    def run(code, stage=None, game=GAME):
+        for name in ("record", "args", "env", "group"):
+            (WORK / name).unlink(missing_ok=True)
+        REQUEST.write_text(f"1\ngambatte_libretro.so\nTest\n{game}\n")
+        status = subprocess.run([client, "run", REQUEST], timeout=25).returncode
+        assert status == code, (status, code, LATEST.exists() and LATEST.read_text())
+        assert REQUEST.exists() == (code == 75)
+        assert not leases() and not RECORD.exists()
+        if code:
+            assert not (WORK / "args").exists() and not (WORK / "record").exists()
+            return
+        clean()
+        log = LATEST.read_text()
+        assert f"stage=pack-{stage} " in log, log
+        record = dict(x.split("=", 1) for x in (WORK / "record").read_text().splitlines())
+        assert record["state"] == "active" and record["control_group"] in (WORK / "group").read_text()
+        args = (WORK / "args").read_text().splitlines()
+        assert args == ["--bird-session", "gb", "gambatte", game,
+                        str(DATA / "Saves" / owner), str(DATA / "States" / owner)], args
+        env = dict(x.split("=", 1) for x in (WORK / "env").read_text().splitlines())
+        assert env["BIRD_PROVIDER_ID"] == binary + "_" + info
+        assert env["BIRD_PROVIDER_DIR"] == env["LIBRETRO_DIRECTORY"] == str(provider)
+        assert env["BIRD_PROVIDER_SAVES"] == args[4] and env["BIRD_PROVIDER_STATES"] == args[5]
+        assert env["INVOCATION_ID"] == record["invocation_id"]
+        for ext, sha in (("so", binary), ("info", info)):
+            leaf = provider / ("gambatte_libretro." + ext)
+            assert leaf.samefile(Path("/usr/lib/libretro") / leaf.name)
+            assert hashlib.sha256(leaf.read_bytes()).hexdigest() == sha
+
+    def table(text):
+        routes.write_text(text)
+        sha = hashlib.sha256(routes.read_bytes()).hexdigest()
+        manifest.write_text(f"file\tbird/core-routes.tsv\t644\t{routes.stat().st_size}\t{sha}\n")
+
+    subprocess.run(["mount", "--bind", stand_in, target], check=True)
+    try:
+        shutil.copyfile(source, pack)
+        manifest.touch()
+        run(75)  # legacy verified shell
+        routes.write_text(header + row)
+        os.link(routes, root / "bird" / routes.name)
+        run(1)  # stray table absent from the signed inventory
+        for invalid in (header, header + row * 2, header + row[:-1], header + row + "extra\n",
+                        header + row.replace("core-gambatte", "../core-gambatte"),
+                        header + row.replace(info, info.upper()), header.replace("source", "old") + row,
+                        header + row.replace("GB", "GBC") + row,
+                        header + row + row.replace("GB", "GBC").replace(info, binary),
+                        header + row + "\x00", "x" * 16384):
+            table(invalid)
+            run(1)
+        table(header + row)
+        pack.unlink()
+        run(1)
+        pack.symlink_to(source)
+        run(1)
+        pack.unlink()
+        pack.write_bytes(b"bad")
+        run(1)
+        assert not mounted.is_mount()
+        shutil.copyfile(source, pack)
+        run(1, game=GAME.replace("/GB/", "/GBC/"))
+        assert not mounted.is_mount()
+        run(0, "verified")
+        table(header + row + row.replace("GB", "GBC"))
+        run(0, "reused")
+        # The archive digest is a permission even for a mounted core.
+        table(header + row.replace(digest, binary))
+        run(1)
+        table(header + row)
+        run(1, game=GAME.replace("/GB/", "/GBC/"))
+        # Neither a changed pair nor a bind over one verified leaf is usable.
+        table(header + row.replace(binary, info))
+        run(1)
+        table(header + row)
+        leaf = provider / "gambatte_libretro.info"
+        subprocess.run(["mount", "--bind", stand_in, leaf], check=True)
+        try:
+            run(1)
+        finally:
+            subprocess.run(["umount", leaf], check=True)
+        # A different mount of the same archive has a new mount ID.
+        subprocess.run(["umount", mounted], check=True)
+        subprocess.run(["mount", "-t", "squashfs", "-o", "loop,ro,nodev,nosuid", pack, mounted], check=True)
+        run(0, "verified")
+        run(0, "reused")
+        print("PASS selected split core, cold and warm, private scope and matching save owner")
+    finally:
+        subprocess.run(["umount", target], check=True)
+
+
 def check_gain():
     # Real Pulse protocol on disposable outputs. Never change the gain
     # of a physical output, even if the default changes under the test.
@@ -673,6 +791,9 @@ if __name__ == "__main__":
     if len(sys.argv) != 3 or not __debug__ or os.geteuid() or RECORD.exists() or leases():
         raise SystemExit("use a disposable root with no active content and checks enabled")
     WORK.mkdir()
+    if sys.argv[2] == "--packs":
+        check_packs(sys.argv[1])
+        raise SystemExit(0)
     check_gain()
     prepare()
     prepare_psp()

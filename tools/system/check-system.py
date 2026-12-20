@@ -328,7 +328,13 @@ if [ -e /flash/bird/route.sh ]; then
     echo corrupt >"$runtime/packs/core-gambatte.birdpack"
     if bird_prepare_provider; then exit 1; fi
     test ! -d /run/bird/packs
-    cp /flash/bird/*.birdpack "$runtime/packs/"
+    if [ -f /flash/bird/check-pack.tsv ]; then
+        rm "$runtime/packs/core-gambatte.birdpack"
+        python3 -I -B /flash/bird/check-pack.py /usr/bin/bird-scope --packs
+        cp /flash/bird/mpv.birdpack "$runtime/packs/"
+    else
+        cp /flash/bird/*.birdpack "$runtime/packs/"
+    fi
     bird_prepare_provider
     bird_prepare_provider
     test ! "/tmp/cores/$retained" -ef "$BIRD_PROVIDER_DIR/$retained"
@@ -765,6 +771,8 @@ def initrd(boot, overrides, providers=False, multilib=False, packs=False, native
     if packs:
         add_selection(boot, buf, "bird")
         buf.extend(record("bird/check-settings", SETTINGS))
+        buf.extend(record("bird/check-pack.tsv", (boot / "check-pack.tsv").read_bytes()))
+        buf.extend(record("bird/check-pack.py", Path(__file__).with_name("check-run.py").read_bytes()))
     if multilib:
         buf.extend(record("bird/probe32", (boot / "probe32").read_bytes(), 0o100755))
     if native:
@@ -878,6 +886,8 @@ if __name__ == "__main__":
             # initrd still reserved, default tmpfs truncated the multilib
             # image at unpack time. Only the test transport needs ramfs.
             append = "rdinit=/init rootfstype=ramfs"
+            if args.packs:
+                append += " bird_release=v6.23-source"
         cmd = ["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
                "-m", "2048" if args.handoff else "1024", "-smp", "2", "-nodefaults", "-nographic", "-serial", "stdio",
                "-nic", "none", "-kernel", str(args.boot / "linux/Image"), "-initrd", str(archive),

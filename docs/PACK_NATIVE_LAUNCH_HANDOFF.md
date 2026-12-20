@@ -15,10 +15,14 @@ under 16 KiB. A split SYSTEM without this contract keeps its verified
 shell path. Reject invalid tables and failed selected mounts before exec.
 Require the same verified pack leaves through both paths on warm reuse.
 
-**Verified (host preflight):** at `dfc296f`, Game Boy was declined
-before and after both split-pack leaves were visible. The same fixture
-bytes embedded with a fixed core-ID row passed the provider gate.
-This did not exercise a whole guest or game.
+**Integration trial** on C used a private mount namespace, the installed
+kernel, a disposable release inventory and a stand-in frontend. The
+original pack was unmounted. Cold launch and warm reuse each ran once
+per request with the expected scope, provider and save paths. Missing,
+corrupt, changed and unselected inputs failed before exec. The isolated
+316 KiB RAM pack took 10.17 ms to verify and mount and 0.285 ms to reuse
+(medians of ten pairs). These exclude the frontend and card I/O.
+The signed handoff still needs the distribution producer and verifier.
 
 **Contract.** Emit one versioned, release-bound TSV from the verified
 selection. Sorted rows contain folder, core, pack ID, archive SHA-256,
