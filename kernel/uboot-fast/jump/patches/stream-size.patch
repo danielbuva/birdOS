@@ -1,0 +1,328 @@
+Bind the overlap and full decode to one complete FAT kernel read after safe.
+
+diff --git a/include/bird_stream.h b/include/bird_stream.h
+--- a/include/bird_stream.h
++++ b/include/bird_stream.h
+@@ -35,18 +35,20 @@
+ #if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD)
+ void bird_mmc_dma_progress(ulong buf, ulong done, ulong closed, ulong total);
+ void bird_stream_begin(ulong src, ulong dst, ulong cap);
+-void bird_stream_end(ulong size);
++bool bird_stream_expect(ulong size);
++bool bird_stream_end(ulong size);
+ void bird_stream_abort(int err);
+ void bird_stream_note(u64 v);	/* recovery trace */
+ struct mmc;
+ bool bird_mmc_dma_failed(struct mmc *mmc);
+-bool bird_stream_ready(ulong src, ulong dst, ulong *len);
++/* Take one read. 1 = decoded, 0 = decode the exact input, <0 = reject. */
++int bird_stream_take(ulong src, ulong dst, ulong *input, ulong *len);
+ int bird_stream_fdt(void *blob, int chosen);
+ #else
+ static inline void bird_mmc_dma_progress(ulong buf, ulong done, ulong closed, ulong total) {}
+ static inline void bird_stream_begin(ulong src, ulong dst, ulong cap) {}
+-static inline void bird_stream_end(ulong size) {}
+-static inline bool bird_stream_ready(ulong src, ulong dst, ulong *len) { return false; }
++static inline bool bird_stream_end(ulong size) { return true; }
++static inline int bird_stream_take(ulong src, ulong dst, ulong *input, ulong *len) { return 0; }
+ static inline int bird_stream_fdt(void *blob, int chosen) { return 0; }
+ #endif
+ 
+diff --git a/fs/fat/fat.c b/fs/fat/fat.c
+--- a/fs/fat/fat.c
++++ b/fs/fat/fat.c
+@@ -11,6 +11,7 @@
+ #define LOG_CATEGORY	LOGC_FS
+ 
+ #include <blk.h>
++#include <bird_stream.h>
+ #include <config.h>
+ #include <exports.h>
+ #include <fat.h>
+@@ -1331,6 +1332,14 @@
+ 	/* For saving default max clustersize memory allocated to malloc pool */
+ 	dir_entry *dentptr = itr->dent;
+ 
++#if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD)
++	/* Use the resolved FAT entry. No second lookup or speculative read. */
++	if ((ulong)buf == BIRD_STREAM_SRC &&
++	    (offset || !bird_stream_expect(FAT2CPU32(dentptr->size)))) {
++		ret = -EINVAL;
++		goto out_free_both;
++	}
++#endif
+ 	ret = get_contents(&fsdata, dentptr, offset, buf, len, actread);
+ 
+ out_free_both:
+diff --git a/boot/pxe_utils.c b/boot/pxe_utils.c
+--- a/boot/pxe_utils.c
++++ b/boot/pxe_utils.c
+@@ -138,8 +138,8 @@
+ 		bird_stream_end(0);
+ 		return log_msg_ret("get", ret);
+ 	}
+-	if (file_addr == BIRD_STREAM_SRC)
+-		bird_stream_end(size);
++	if (file_addr == BIRD_STREAM_SRC && !bird_stream_end(size))
++		return -EIO;
+ 	bird_tick_file(size);
+ 	if (filesizep)
+ 		*filesizep = size;
+diff --git a/board/sunxi/bird-stream.c b/board/sunxi/bird-stream.c
+--- a/board/sunxi/bird-stream.c
++++ b/board/sunxi/bird-stream.c
+@@ -40,6 +40,7 @@
+ 
+ static struct ulz4_stream st __section(".data");
+ static ulong st_src __section(".data");
++static ulong st_expected __section(".data");
+ static ulong st_avail __section(".data");
+ static int st_err __section(".data");
+ static bool st_sealed __section(".data");
+@@ -87,12 +88,14 @@
+ static int zstd_probe(void)
+ {
+ 	size_t size;
+-	void *work;
++	static void *work;
+ 
+ 	if (st.in || zs || st_avail < 4 || *(const u32 *)st_src != 0xfd2fb528)
+ 		return 0;
+ 	size = ZSTD_estimateDCtxSize();
+-	work = memalign(64, size);
++	/* A second selection gets a fresh context in the same workspace. */
++	if (!work)
++		work = memalign(64, size);
+ 	zs = work ? ZSTD_initStaticDCtx(work, size) : NULL;
+ 	if (!zs)
+ 		return -ENOMEM;
+@@ -153,8 +156,8 @@
+ 
+ void bird_stream_begin(ulong src, ulong dst, ulong cap)
+ {
+-	if (bird_safe)
+-		return;
++	/* Record the extent even for a safe boot without overlap. */
++	st_expected = 0;
+ 	memset(&st, 0, sizeof(st));
+ 	memset(stats, 0, sizeof(stats));
+ 	st.src = (const u8 *)src;
+@@ -170,6 +173,14 @@
+ 	stats[BS_ACTIVE] = 1;
+ }
+ 
++bool bird_stream_expect(ulong size)
++{
++	if (!stats[BS_ACTIVE] || st_expected || size < sizeof(u32) || size > st.cap)
++		return false;
++	st_expected = size;
++	return true;
++}
++
+ /*
+  * done: bytes that may be read. closed: bytes the controller has finished,
+  * one descriptor more than done. Only total - closed is still to come.
+@@ -178,7 +189,7 @@
+ {
+ 	ulong end;
+ 
+-	if (st_err || st.done)
++	if (bird_safe || !st_expected || st_err || st.done)
+ 		return;
+ 	/*
+ 	 * The whole frame is in RAM and another file is loading elsewhere:
+@@ -196,7 +207,7 @@
+ 	/* Only a transfer that continues the staged prefix counts. */
+ 	if (buf < st_src || buf > st_src + st_avail)
+ 		return;
+-	end = buf - st_src + done;
++	end = min(buf - st_src + done, st_expected);
+ 	if (end <= st_avail)
+ 		return;
+ 	st_avail = end;
+@@ -206,7 +217,7 @@
+ /* A failed transfer: drop the overlapped decode, booti decodes in full. */
+ void bird_stream_abort(int err)
+ {
+-	if (stats[BS_ACTIVE] && !st_err)
++	if ((stats[BS_ACTIVE] || st_sealed) && !st_err)
+ 		st_err = err;
+ }
+ 
+@@ -216,17 +227,24 @@
+ 		stats[BS_NOTE0 + stats[BS_NOTES]++] = v;
+ }
+ 
+-void bird_stream_end(ulong size)
++bool bird_stream_end(ulong size)
+ {
+-	if (!stats[BS_ACTIVE])
+-		return;
++	if (!stats[BS_ACTIVE]) {
++		/* Failure retrieving an auxiliary file after the kernel. */
++		bird_stream_abort(-EIO);
++		return false;
++	}
+ 	stats[BS_AVAIL_AT_END] = st_avail;
+ 	stats[BS_SIZE] = size;
+ 	st_avail = size;
+ 	stats[BS_ACTIVE] = 0;
+-	st_sealed = !st_err && size;
+-	if (!size)
++	if (!size || size != st_expected) {
++		st_expected = 0;
+ 		st_err = -EIO;
++		return false;
++	}
++	st_sealed = !bird_safe && !st_err;
++	return true;
+ }
+ 
+ /* Finish what the later reads left over. Runs once, before the first use. */
+@@ -234,7 +252,7 @@
+ {
+ 	ulong size = st_avail;
+ 
+-	if (st_sealed)
++	if (st_sealed && !st_err)
+ 		run(size, ~0UL, BS_END_BLOCKS);
+ 	st_sealed = false;
+ 	if (!st_err && !st.done)
+@@ -247,15 +265,41 @@
+ #endif
+ }
+ 
+-bool bird_stream_ready(ulong src, ulong dst, ulong *len)
++int bird_stream_take(ulong src, ulong dst, ulong *input, ulong *len)
+ {
+-	if (stats[BS_SIZE] && !stats[BS_STATE])
++	ulong size = st_expected;
++
++	/* Consume before checking addresses. A mismatch must not leave a
++	 * result that a later request at the original address can reuse.
++	 */
++	st_expected = 0;
++	if (!size || size != stats[BS_SIZE] || size > *input ||
++	    src != st_src || dst != (ulong)st.dst) {
++		st_sealed = false;
++		return -EINVAL;
++	}
++	*input = size;
++	if (!bird_safe) {
+ 		finish();
+-	if (stats[BS_STATE] != 1 || src != st_src || dst != (ulong)st.dst)
+-		return false;
+-	*len = st.out;
+-	stats[BS_STATE] = 2;	/* consumed */
+-	return true;
++		if (!st_err) {
++			if (st.in != size || !st.out) {
++				stats[BS_STATE] = (long)-EINVAL;
++				return -EINVAL;
++			}
++			*len = st.out;
++			stats[BS_STATE] = 2;
++			return 1;
++		}
++	}
++#ifdef CONFIG_ZSTD
++	/* The generic zstd wrapper accepts trailing data. KERNEL is one
++	 * frame. Only the fallback needs to walk its headers again.
++	 */
++	if (*(const u32 *)src == 0xfd2fb528 &&
++	    ZSTD_findFrameCompressedSize((void *)src, size) != size)
++		return -EINVAL;
++#endif
++	return 0;
+ }
+ 
+ int bird_stream_fdt(void *blob, int chosen)
+@@ -263,7 +307,7 @@
+ 	fdt64_t cells[BS_COUNT];
+ 	int i;
+ 
+-	if (!stats[BS_SIZE])
++	if (bird_safe || !stats[BS_SIZE])
+ 		return 0;
+ 	for (i = 0; i < BS_COUNT; i++)
+ 		cells[i] = cpu_to_fdt64(stats[i]);
+diff --git a/lib/lz4_wrapper.c b/lib/lz4_wrapper.c
+--- a/lib/lz4_wrapper.c
++++ b/lib/lz4_wrapper.c
+@@ -22,6 +22,7 @@
+ 	const void *in = src;
+ 	void *out = dst;
+ 	int has_block_checksum;
++	size_t trailer;
+ 	int ret;
+ 	*dstn = 0;
+ 
+@@ -43,6 +44,7 @@
+ 		version = (flags >> 6) & 0x3;
+ 		independent_blocks = (flags >> 5) & 0x1;
+ 		has_block_checksum = (flags >> 4) & 0x1;
++		trailer = (flags & 4) ? sizeof(u32) : 0;
+ 		has_content_size = (flags >> 3) & 0x1;
+ 
+ 		/* We assume there's always only a single, standard frame. */
+@@ -79,7 +81,14 @@
+ 		}
+ 
+ 		if (!block_size) {
+-			ret = 0;	/* decompression successful */
++			ret = 0;
++			/* Safe / PIO decode has the exact file length too. The
++			 * content checksum, if present, follows the end mark.
++			 */
++			if ((ulong)src == BIRD_STREAM_SRC &&
++			    (ulong)dst == BIRD_STREAM_DST &&
++			    (block_header || srcn - (in - src) != trailer))
++				ret = -EINVAL;
+ 			break;
+ 		}
+ 
+@@ -157,7 +166,13 @@
+ 	block_header = get_unaligned_le32(in);
+ 	block_size = block_header & ~LZ4F_BLOCKUNCOMPRESSED_FLAG;
+ 	if (!block_size) {
+-		s->in += sizeof(u32);
++		size_t tail = (s->src[4] & 4) ? 2 * sizeof(u32) : sizeof(u32);
++
++		if (block_header)
++			return -EINVAL;
++		if (avail - s->in < tail)
++			return 0;
++		s->in += tail;
+ 		s->done = 1;
+ 		return 1;
+ 	}
+diff --git a/cmd/booti.c b/cmd/booti.c
+--- a/cmd/booti.c
++++ b/cmd/booti.c
+@@ -52,6 +52,8 @@
+ 
+ 	temp = map_sysmem(ld, 0);
+ 	ctype = image_decomp_type(temp, 2);
++	if (ld == BIRD_STREAM_SRC && ctype != IH_COMP_LZ4 && ctype != IH_COMP_ZSTD)
++		return -EINVAL;
+ 	if (ctype > 0) {
+ 		dest = env_get_ulong("kernel_comp_addr_r", 16, 0);
+ 		comp_len = env_get_ulong("kernel_comp_size", 16, 0);
+@@ -74,9 +76,14 @@
+ 		bird_detail(BIRD_DECODE_BEGIN);
+ 		/* A clean overlapped decode of this exact frame already
+ 		 * produced the Image; anything else decodes here. */
+-		if ((ctype == IH_COMP_LZ4 || ctype == IH_COMP_ZSTD) &&
+-		    bird_stream_ready(ld, dest, &dest_end) &&
+-		    dest_end <= decomp_len) {
++		ret = 0;
++		if (ld == BIRD_STREAM_SRC)
++			ret = bird_stream_take(ld, dest, &comp_len, &dest_end);
++		if (ret < 0)
++			return ret;
++		if (ret) {
++			if (dest_end > decomp_len)
++				return -EINVAL;
+ 			ret = 0;
+ 		} else {
+ 			ret = image_decomp(ctype, 0, ld, IH_TYPE_KERNEL,

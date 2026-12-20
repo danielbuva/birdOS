@@ -152,6 +152,9 @@ and module signing is off on this kernel.
   point chosen by one byte.
 * `mmc-bounds.patch` after `safe` is for [host replay](#controller-fault-replay).
   Leave it out of card images.
+* `stream-size.patch` and `stream-prefix.patch` are separate
+  [guest experiments](#fat-and-stream-replay). Apply after `mmc-bounds`.
+  Neither is in the installed loader.
 * `lab-fat.patch`: bench only. `env:bird_fat_lba` makes the FAT code read a
   copy of BIRD kept in one contiguous file on the data partition, and
   `env:bird_lab_conf` names the selector. Card file changes can then be tested
@@ -542,6 +545,66 @@ decisions, with a separate 10 ms wait to establish DMA shutdown. It cannot
 preempt a blocked register read, an in-progress decoder block, CPU work
 between polls or the final failure indication. No new device timing,
 cold qualification or proof of electrical behavior follows from replay.
+
+## FAT and stream replay
+
+The original streaming decoder can start during the first FAT read. The
+fallback only knows the whole staging window. On a second selection the
+decoder can still own the previous result and allocate another zstd
+workspace. The two optional patches keep the file reader in charge of
+the input extent.
+
+* `stream-size` takes the length from the selected FAT directory entry
+  before the first data read. Require a complete read and one frame in
+  both modes. Consume a result once. On a transfer failure discard the
+  overlap and use the complete reread for normal decoding. Reinitialize
+  the same zstd workspace. This only covers the fixed FAT staging path.
+* `stream-prefix` also uses the start of the next DMA command to process
+  complete blocks in the previous extent. With short runs the next
+  descriptor may never close before the transfer ends. The readable
+  prefix and the time available to decode it are separate quantities.
+
+Build both **proper only** variants in a fresh directory. From the root,
+`GUEST` is a private source-test directory from
+[`trial.sh compose`](../../../tools/system/trial.sh). Use the pinned
+toolchain for [build.sh](build.sh), then clang, ld.lld, zstd and QEMU.
+
+```sh
+base=ticks,early-caches-ticks,early-bisect-b,early-window-console,jump-tick
+base=$base,jump-detail,cleanup-order,stream,stream-zstd,stream-defer,blkcache-keep
+base=$base,cfg:CONFIG_SILENT_CONSOLE=y,cfg:CONFIG_SILENT_U_BOOT_ONLY=y,env:silent=1
+base=$base,cfg:CONFIG_ZSTD=y,cfg:CONFIG_ZSTD_LIB_MINIFY=n,cpu-clock,card-quick,safe
+base=$base,mmc-bounds,stream-size
+OUT="$OUT" sh kernel/uboot-fast/jump/build.sh "exact=$base" "prefix=$base,stream-prefix"
+python3 -B kernel/uboot-fast/check/stream.py "$GUEST" "$OUT/exact" "$OUT/prefix"
+```
+
+The [guest](../check/stream.c) calls the linked FAT reader, stream, full
+decoder and booti placement code. It compares the selector, kernel output,
+combined archive and board DTB byte for byte. It switches to QEMU's
+hardware tree and appends the ordinary guest checks after the archive.
+The 128 MiB volume is in RAM. The stub exposes only completed bytes to the
+decoder. The guest sets the fast or safe flag directly. It does not parse
+the selector, run the board watchdog, simulate an SD bus or exercise the
+actual clock, cache or power transitions.
+
+At 512, 1024 and 2048 MiB all 48 Linux boots passed (two builds, LZ4 and
+zstd, contiguous and split every 128 KiB, fast and safe). Four more
+decoder runs checked short, extended and interrupted reads, repeated
+selections, destination changes and failures retrieving later files.
+The Image was 15,990,792 bytes, the archive 969,083. In the fast path:
+
+| Frame | Layout | Block requests | Sectors | Blocks left to decode, exact → prefix |
+|---|---|---:|---:|---:|
+| LZ4, 8,439,040 B | contiguous | 22 | 18,554 | 0 → 0 of 4 |
+| | split | 86 | 18,554 | 0 → 0 of 4 |
+| zstd, 6,207,824 B | contiguous | 19 | 14,178 | 0 → 0 of 235 |
+| | split | 66 | 14,178 | 170 → 84 of 235 |
+
+These are QEMU scheduling counts with a virtual counter. Real command
+boundaries, descriptor timing and decoder cost can change the result.
+The kernel on B was contiguous. Measure idle gaps between commands and
+total time through the menu before choosing either change.
 
 ## Faults found in the harness itself
 

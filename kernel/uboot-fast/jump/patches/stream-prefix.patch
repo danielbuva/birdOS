@@ -1,0 +1,19 @@
+Decode an earlier FAT extent at command issue. Apply after stream-size.
+
+diff --git a/board/sunxi/bird-stream.c b/board/sunxi/bird-stream.c
+--- a/board/sunxi/bird-stream.c
++++ b/board/sunxi/bird-stream.c
+@@ -207,6 +207,13 @@
+ 	/* Only a transfer that continues the staged prefix counts. */
+ 	if (buf < st_src || buf > st_src + st_avail)
+ 		return;
++	/* A short extent can finish before the first usable descriptor.
++	 * Decode only the previous prefix while this next read is open.
++	 */
++	if (!done && !closed && buf == st_src + st_avail && st.in < st_avail) {
++		run(st_avail, total >> 10, BS_DMA_BLOCKS);
++		return;
++	}
+ 	end = min(buf - st_src + done, st_expected);
+ 	if (end <= st_avail)
+ 		return;

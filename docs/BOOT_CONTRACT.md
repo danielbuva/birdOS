@@ -270,6 +270,10 @@ qualification. A cold start on B is covered above.
   The 10 s target is **not a worst-case bound**. [Host replay](../kernel/uboot-fast/jump/README.md#controller-fault-replay)
   found polling and DMA shutdown gaps in the current code. No such fault
   has been identified on a card. The separate fix is unqualified.
+* The optional [FAT and stream replay](../kernel/uboot-fast/jump/README.md#fat-and-stream-replay)
+  binds overlap and safe fallback to one complete FAT read. Both modes
+  booted the source guest with contiguous and fragmented kernels. The
+  patches are for isolated testing. B still uses the original decoder.
 * Two of 13 boots of earlier versions hung before the kernel read. The
   cause is open.
 * The CPU rail was at 0.90 V at 1008 MHz on loader entry in all 9 harness
