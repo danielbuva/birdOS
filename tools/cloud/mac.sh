@@ -8,12 +8,19 @@
 #   tools/cloud/mac.sh send-build DIR NAME checksum DIR and copy it to the Mac inbox
 #   tools/cloud/mac.sh VERB [ARGS...]      status, inputs, snapshot C, bench C mem, trial C run ...
 #
-# Needs BIRD_MAC_HOST (the Mac's tailnet name) and BIRD_MAC_USER.
+# Needs BIRD_MAC_HOST (the Mac's tailnet name) and BIRD_MAC_USER. On a VM that
+# does not keep files between sessions, store the private key from `key` as
+# the secret BIRD_MAC_SSH_KEY and the tailnet key as TS_AUTHKEY.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 state=${BIRD_DOT_HOME:-$HOME/.config/birdos-dot}
 key=$state/mac_ed25519
 mkdir -p "$state" && chmod 700 "$state"
+# Short-lived VMs keep the key as an environment secret instead of a file.
+if [ -n "${BIRD_MAC_SSH_KEY:-}" ] && [ ! -f "$key" ]; then
+    (umask 077 && printf '%s\n' "$BIRD_MAC_SSH_KEY" >"$key")
+    ssh-keygen -y -f "$key" >"$key.pub"
+fi
 
 ssh_mac() {
     : "${BIRD_MAC_HOST:?set BIRD_MAC_HOST to the Mac tailnet name}" "${BIRD_MAC_USER:?set BIRD_MAC_USER}"

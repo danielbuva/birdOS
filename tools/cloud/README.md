@@ -146,7 +146,9 @@ On the Mac (once):
    to the VM as the secret `TS_AUTHKEY`.
 
 On the VM: set `BIRD_MAC_HOST` (the Mac's tailnet name) and `BIRD_MAC_USER`,
-then `tools/cloud/mac.sh up` and `tools/cloud/mac.sh status`.
+then `tools/cloud/mac.sh up` and `tools/cloud/mac.sh status`. A VM that
+loses its files between sessions keeps the private key from `mac.sh key` as
+the secret `BIRD_MAC_SSH_KEY`.
 
 A sleeping or offline Mac cuts the line. Requests fail cleanly and nothing
 on a unit is left half done, because trials live in RAM.
