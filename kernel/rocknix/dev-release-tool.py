@@ -251,6 +251,7 @@ KNOWN_STANDALONE_HOST_TESTS = {
     "test-retroarch-build.sh",
     "test-source-system.sh",
     "test-native-replay.py",
+    "test-powerstate.sh",
     "test-system-trial.py",
     "test-early-volume.sh",
     "test-core-options.sh",
@@ -541,6 +542,7 @@ HOST_HARNESS_RUNNERS = {
     "input-tester-host.c": "test-input-tester-c.sh",
     "launcher-runtime-host.c": "test-launcher-runtime-c.sh",
     "mpv-controls-host.c": "test-mpv-controls-c.sh",
+    "powerstate-host.c": "test-powerstate.sh",
     "mpv-position-host.c": "test-stock-root-media-audio-policy.sh",
     "kiosk-client.c": "test-bird-kiosk.sh",
 }
@@ -555,7 +557,7 @@ MPV_SOURCES = (
 COMPONENT_HOST_TESTS: dict[str, tuple[str, ...]] = {
     "launcher": ("test-bird-local-binary.sh", "test-launcher-runtime-c.sh"),
     "pidwait": ("test-bird-local-binary.sh", "test-stock-root-supervisor.sh"),
-    "powerstate": ("test-bird-local-binary.sh", "test-stock-root-unit-ordering.sh"),
+    "powerstate": ("test-bird-local-binary.sh", "test-powerstate.sh", "test-stock-root-unit-ordering.sh"),
     "fixed-controls": (
         "test-bird-local-binary.sh",
         "test-fixed-controls-c.sh",

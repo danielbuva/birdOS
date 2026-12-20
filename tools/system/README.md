@@ -544,6 +544,55 @@ even with a DCP label or a later increase. It defers restoration during
 enumeration or suspension. See the
 [lab policy](../../DEV_WORKFLOW.md#screen-off-charging).
 
+Every USB supply event starts a fresh look at the input limit, even when
+it still says online. A quick replug can arrive as one such event, and
+charger detection can lower the limit after it. For ten seconds after the
+event a changed limit does not end the check. Later reductions stay.
+A lost event socket or failed wait restores the saved limit before exit.
+`test-powerstate.sh` runs the worker's own loop through these cases in
+simulated time. On the previous worker both replug cases stayed at 100 mA.
+Neither has been observed on a handheld.
+
+### Power owners
+
+| State | Awake | Standby |
+| --- | --- | --- |
+| Charge enable, faults, health | Kernel AXP717 driver | Same |
+| Charge ceiling, passthrough, USB input limit | `bird-powerstate --charge-policy`, or a local charge-limit unit | Same |
+| Low-battery LEDs | `bird-powerstate` | `bird-standby` |
+| Lid, power and volume keys, brightness | `bird-fixed-controls` | Lid and power only |
+| Panel power, mute, stick polling, online CPUs | Their normal defaults | `bird-standby`, from a RAM record |
+| CPU and GPU governor | `bird-powerstate` sets a default at startup, then the saved setting, the supervisor and the content runner | `bird-standby` |
+| Timed shutdown | None | `bird-standby` |
+
+`bird-powerstate` writes no LED while `/run/bird/standby.state` exists.
+It restores an interrupted warning on its next battery check, up to 40 s
+after wake. Before this a warning could relight a sleeping device and
+standby could save the warning colour as the normal one.
+
+A restarted `bird-powerstate` leaves the governors alone once the application
+contract exists. It used to replace the saved setting with the default.
+
+`bird-fixed-controls` asks evdev for Select, Start and Menu only. On a
+Linux 6.12 guest with a virtual H700 pad, 1,000 stick frames woke the old
+binary 1,000 times and the new one never, n=3. 200 A and D-pad events went
+from 200 wakeups to none. Select+Start still woke it four times and ran the
+exit helper once. A kernel that refuses the mask keeps the old behavior.
+This is scheduling work, not a measured battery saving.
+
+### Power decisions for the pre-release pass
+
+- A crash or hard reset at 100 mA can leave a wall charger at 100 mA. The
+  PMIC keeps that limit through reboot and power-off. No data link exists
+  to prove a higher budget, and the charger label is not proof.
+- Restoring a saved limit needs 4.75–5.25 V. The PMIC is rated to 5.5 V, so
+  a charger above 5.25 V stays at 100 mA. Measure real chargers first.
+- The menu polls the sticks at 100 Hz but ignores them. Pausing the poll
+  removed about 300 ADC interrupts/s on C. A failed restore would leave
+  sticks dead in a game. Decide after a measured current difference.
+- Linux has no registered CPU idle driver and no qualified deep sleep.
+  Both wait on the [reset evidence](../../docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence).
+
 The native handoff runs `check-charge.py` on the exact card binary
 with regular files in a second isolated root. No device mounts enter
 it. The same check on suspended C passed at 480 MHz. With twenty

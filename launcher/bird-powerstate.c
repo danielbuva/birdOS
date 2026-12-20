@@ -56,6 +56,9 @@ typedef signed long s64;
 #define GPU_PERFORMANCE_LEVEL "/tmp/.gpu_performance_level"
 #define GREEN_LED "/sys/class/leds/green:power/brightness"
 #define RED_LED "/sys/class/leds/red:status/brightness"
+/* Present from before the standby worker blanks until after it has put
+ * its own LED and panel snapshot back. */
+#define STANDBY_STATE "/run/bird/standby.state"
 #define POWER_LOG "/storage/bird-data/Bird/log/powerstate-latest.log"
 
 struct timespec {
@@ -90,6 +93,7 @@ static int low_state;
 static int flash_phase;
 static int saved_green;
 static int saved_red;
+static int leds_owed;
 
 static long syscall6(long number, long a0, long a1, long a2,
                      long a3, long a4, long a5) {
@@ -263,8 +267,11 @@ static void apply_initial_policy(void) {
     int gpu_result;
 
     /* A service restart must not overwrite runemu/player policy.  The exact
-     * content wrappers publish at least one marker while they own it. */
-    if (path_exists(CONTENT_KILL_DATA) || path_exists(GPU_PERFORMANCE_LEVEL) ||
+     * content wrappers publish at least one marker while they own it.  Once
+     * the application contract exists, startup has applied or is about to
+     * apply the saved governor and a restarted worker has no default to set. */
+    if (path_exists("/run/bird/application-contract-ready") ||
+        path_exists(CONTENT_KILL_DATA) || path_exists(GPU_PERFORMANCE_LEVEL) ||
         path_exists("/run/bird/content-session.pid") ||
         path_exists("/run/power-fake-suspend-active.flag") || path_exists("/run/lid-closed.flag")) {
         log_text("policy write=skipped-active-content ");
@@ -325,13 +332,26 @@ static void set_leds(int green, int red) {
     write_led(RED_LED, red);
 }
 
+/* Standby owns the LEDs while asleep and may have recorded a flash
+ * colour as the normal one. Keep them dark, remember our baseline and
+ * put it back on the first reminder after wake, even if charging. */
 static void restore_leds(void) {
+    flash_phase = 0;
+    leds_owed = path_exists(STANDBY_STATE);
+    if (leds_owed) {
+        set_leds(0, 0);
+        arm_timer(LOW_REMINDER_SECONDS, 0);
+        return;
+    }
     if (saved_green >= 0) write_led(GREEN_LED, saved_green);
     if (saved_red >= 0) write_led(RED_LED, saved_red);
-    flash_phase = 0;
 }
 
 static void start_flash(void) {
+    if (path_exists(STANDBY_STATE)) {
+        arm_timer(LOW_REMINDER_SECONDS, 0);
+        return;
+    }
     saved_green = read_integer(GREEN_LED);
     saved_red = read_integer(RED_LED);
     if (saved_green < 0 || saved_red < 0) {
@@ -346,6 +366,10 @@ static void start_flash(void) {
 }
 
 static void advance_flash(void) {
+    if (path_exists(STANDBY_STATE)) {
+        restore_leds();
+        return;
+    }
     if (flash_phase == 1 || flash_phase == 3 || flash_phase == 5)
         set_leds(0, 0);
     else if (flash_phase == 2 || flash_phase == 4)
@@ -419,11 +443,12 @@ struct charger {
     int behaviour;
     int faults;
     s64 configured_ns;
+    s64 cable_ns;
 };
 
 static struct charger charge = {
     .settings = {80, 0}, .enabled = -1, .last_capacity = -1,
-    .check_initial = 1, .configured_ns = -1
+    .check_initial = 1, .configured_ns = -1, .cable_ns = -1
 };
 
 static int path_absent(const char *path) {
@@ -506,6 +531,21 @@ static void disconnected(void) {
     charge.configured_ns = -1;
 }
 
+static s64 monotonic_ns(void) {
+    struct timespec now;
+    if (syscall6(113, 1, (long)&now, 0, 0, 0, 0) < 0) return -1;
+    return now.sec * 1000000000L + now.nsec;
+}
+
+/* A quick replug can coalesce into one event that still says online.
+ * Charger detection can also finish after that event. Both can leave a
+ * new attachment at the minimum, so look at its limit afresh. */
+static void cable_changed(void) {
+    charge.check_initial = 1;
+    charge.configured_ns = -1;
+    charge.cable_ns = monotonic_ns();
+}
+
 static int write_number(const char *path, int target) {
     char value[12];
     int i = sizeof(value) - 1;
@@ -534,8 +574,10 @@ static int apply_input(enum input_mode mode) {
         return 0;
     }
     if (current != MIN_INPUT) {
+        s64 now = charge.check_initial && charge.cable_ns >= 0 ? monotonic_ns() : -1;
         charge.saved_input = 0;
-        charge.check_initial = 0;
+        if (now < 0 || now - charge.cable_ns >= POWERED_SECONDS * 1000000000L)
+            charge.check_initial = 0;
     }
     enum link_state link = LINK_UNKNOWN;
     if (current > LINK_INPUT || charge.saved_input > LINK_INPUT ||
@@ -558,13 +600,11 @@ static int apply_input(enum input_mode mode) {
         if (link == LINK_UNKNOWN || !healthy_input()) return 0;
         target = charge.saved_input;
     } else if (charge.check_initial) {
-        struct timespec now;
-        if (link != LINK_CONFIGURED || !healthy_input() ||
-            syscall6(113, 1, (long)&now, 0, 0, 0, 0) < 0) {
+        s64 ns = -1;
+        if (link != LINK_CONFIGURED || !healthy_input() || (ns = monotonic_ns()) < 0) {
             charge.configured_ns = -1;
             return 0;
         }
-        s64 ns = now.sec * 1000000000L + now.nsec;
         if (charge.configured_ns < 0) charge.configured_ns = ns;
         if (ns - charge.configured_ns < POWERED_SECONDS * 1000000000L)
             return 0;
@@ -710,7 +750,7 @@ static void charge_stop(int status) {
     syscall6(35, AT_FDCWD, (long)BATTERY_NATIVE_READY, 0, 0, 0, 0);
     if (charge.saved_input && value_is(USB "online", "1"))
         apply_input(NORMAL_INPUT);
-    if (flash_phase) restore_leds();
+    if (flash_phase || leds_owed) restore_leds();
     sys_exit(status);
 }
 
@@ -850,16 +890,17 @@ static void run(u64 *stack) {
         do {
             result = sys_ppoll(events, nfds);
         } while (result == -4);
-        if (result < 0) sys_exit(3);
+        if (result < 0) charge_stop(3);
         if (native && events[STOP].revents & POLLIN) charge_stop(0);
         for (int i = 0; i < nfds; i++) {
             int error = events[i].revents & (POLLERR | POLLHUP | 0x20);
-            if (error && !(i == UEVENT && error == POLLERR)) sys_exit(4);
+            if (error && !(i == UEVENT && error == POLLERR)) charge_stop(4);
         }
         if (events[UEVENT].revents) changes = receive_events();
         if (native) {
             if (changes & REMOVAL) disconnected();
             tick = changes & USB_EVENT;
+            if (tick) cable_changed();
             if (events[SETTINGS].revents) {
                 int changed = settings_changed(events[SETTINGS].fd);
                 if (changed < 0) charge_stop(5);
@@ -872,7 +913,10 @@ static void run(u64 *stack) {
         if (events[WARNING].revents &&
             sys_read(timer_fd, &expirations, sizeof(expirations)) > 0) {
             if (flash_phase) advance_flash();
-            else warning = 1;
+            else {
+                warning = 1;
+                if (leds_owed) restore_leds();
+            }
         }
         if (changes || warning || tick) {
             int was_discharging = discharging;
@@ -883,7 +927,7 @@ static void run(u64 *stack) {
             }
             if (discharging != 1) {
                 if (flash_phase) restore_leds();
-                if (was_discharging == 1) disarm_timer();
+                if (!leds_owed && (was_discharging == 1 || warning)) disarm_timer();
             } else if (warning && low_state) {
                 start_flash();
             } else if (warning || was_discharging != 1) {

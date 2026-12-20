@@ -1,0 +1,317 @@
+/* Run the whole power worker against files, timers, cable events and a
+ * standby worker that exist only in this process. Time is virtual. */
+#include <setjmp.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static long syscall6(long number, long a0, long a1, long a2, long a3, long a4, long a5);
+#include "worker.inc"
+#undef assert
+#define assert(x) ((x) ? (void)0 : (fprintf(stderr, "%s:%d: t=%.1f %s\n", name, __LINE__, \
+                                            (double)clock_ns / 1e9, #x), exit(1)))
+
+#define SECOND 1000000000L
+#define STEP 100000000L
+#define STATUS BATTERY "status"
+#define HEALTH BATTERY "health"
+#define VOLTAGE USB "voltage_now"
+#define ONLINE USB "online"
+#define UDC GADGET "UDC"
+#define LINK UDC_ROOT "musb/state"
+
+static const char *name = "setup";
+static s64 clock_ns;
+static struct { char path[128], data[64]; int live; } files[40];
+static struct { s64 at, every; } timers[2];
+static int timer_count, stopped;
+static char queue[8][256];
+static int queue_len[8], queued;
+static void (*script)(int tenth);
+static jmp_buf done;
+static int led_writes, polls;
+
+static int find(const char *path) {
+    for (int i = 0; i < 40; i++)
+        if (files[i].live && !strcmp(files[i].path, path)) return i;
+    return -1;
+}
+static void put(const char *path, const char *data) {
+    int i = find(path);
+    for (int j = 0; i < 0 && j < 40; j++)
+        if (!files[j].live) i = j;
+    assert(i >= 0 && strlen(path) < 128 && strlen(data) < 64);
+    files[i].live = 1;
+    strcpy(files[i].path, path);
+    strcpy(files[i].data, data);
+}
+static void drop(const char *path) {
+    int i = find(path);
+    if (i >= 0) files[i].live = 0;
+}
+static int is(const char *path, const char *data) {
+    int i = find(path);
+    size_t n = strlen(data);
+    return i >= 0 && !strncmp(files[i].data, data, n) &&
+           (!files[i].data[n] || files[i].data[n] == '\n');
+}
+static void event(const char *supply, const char *online) {
+    assert(queued < 8);
+    queue_len[queued] = snprintf(queue[queued], 256, "change@x%cSUBSYSTEM=power_supply%c"
+        "POWER_SUPPLY_NAME=%s%c%s%s", 0, 0, supply, 0,
+        online ? "POWER_SUPPLY_ONLINE=" : "", online ? online : "") + 1;
+    queued++;
+}
+
+static long syscall6(long number, long a0, long a1, long a2, long a3, long a4, long a5) {
+    (void)a4; (void)a5;
+    switch (number) {
+    case 56: {
+        int i = find((const char *)a1);
+        if (i < 0 && (a2 & O_CREAT)) { put((const char *)a1, ""); i = find((const char *)a1); }
+        return i < 0 ? -2 : 100 + i;
+    }
+    case 57: return 0;
+    case 63:
+        if (a0 == 12 || a0 == 13) {
+            u64 one = 1;
+            memcpy((void *)a1, &one, 8);
+            return 8;
+        }
+        if (a0 >= 100) {
+            long n = (long)strlen(files[a0 - 100].data);
+            if (n > a2) n = a2;
+            memcpy((void *)a1, files[a0 - 100].data, (size_t)n);
+            return n;
+        }
+        return -11;
+    case 64:
+        if (a0 < 100) return a2;
+        if (strstr(files[a0 - 100].path, "/log/")) return a2;
+        if (strstr(files[a0 - 100].path, "/leds/")) led_writes++;
+        assert(a2 < 64);
+        memcpy(files[a0 - 100].data, (void *)a1, (size_t)a2);
+        files[a0 - 100].data[a2] = 0;
+        return a2;
+    case 73: {
+        struct pollfd *p = (struct pollfd *)a0;
+        polls++;
+        for (;;) {
+            int ready = 0;
+            for (int i = 0; i < a1; i++) {
+                p[i].revents = 0;
+                if (p[i].fd == 11 && queued) p[i].revents = POLLIN;
+                if (p[i].fd >= 12 && p[i].fd <= 13) {
+                    s64 *at = &timers[p[i].fd - 12].at, every = timers[p[i].fd - 12].every;
+                    if (*at && *at <= clock_ns) {
+                        p[i].revents = POLLIN;
+                        *at = every ? *at + every : 0;
+                    }
+                }
+                if (p[i].fd == 15 && stopped) p[i].revents = POLLIN;
+                ready += p[i].revents != 0;
+            }
+            if (ready) return ready;
+            clock_ns += STEP;
+            script((int)(clock_ns / STEP));
+        }
+    }
+    case 85: return 12 + timer_count++;
+    case 86: {
+        const struct itimerspec *t = (const struct itimerspec *)a2;
+        s64 after = t->value.sec * SECOND + t->value.nsec;
+        timers[a0 - 12].at = after ? clock_ns + after : 0;
+        timers[a0 - 12].every = t->interval.sec * SECOND + t->interval.nsec;
+        return 0;
+    }
+    case 113: {
+        struct timespec *t = (struct timespec *)a1;
+        t->sec = clock_ns / SECOND;
+        t->nsec = clock_ns % SECOND;
+        return 0;
+    }
+    case 198: return 11;
+    case 207:
+        if (!queued) return -11;
+        {
+            int n = queue_len[0];
+            memcpy((void *)a1, queue[0], (size_t)n);
+            ((struct sockaddr_nl *)a4)->family = AF_NETLINK;
+            ((struct sockaddr_nl *)a4)->pid = 0;
+            queued--;
+            memmove(queue, queue + 1, sizeof(queue) - sizeof(*queue));
+            memmove(queue_len, queue_len + 1, sizeof(queue_len) - sizeof(*queue_len));
+            return n;
+        }
+    case 26: return 14;
+    case 74: return 15;
+    case 200: case 27: case 34: case 135: return 0;
+    case 35: drop((const char *)a1); return 0;
+    case 93: longjmp(done, (int)a0 + 1);
+    }
+    (void)a3;
+    fprintf(stderr, "unexpected syscall %ld\n", number);
+    exit(1);
+}
+
+static void simulate(const char *label, int native, void (*steps)(int),
+                     void (*begin)(void)) {
+    static u64 stack[4];
+    name = label;
+    memset(files, 0, sizeof(files));
+    memset(timers, 0, sizeof(timers));
+    clock_ns = timer_count = stopped = queued = led_writes = polls = 0;
+    discharging = capacity = -1;
+    low_state = flash_phase = saved_green = saved_red = leds_owed = 0;
+    charge = (struct charger){ .settings = {80, 0}, .enabled = -1, .last_capacity = -1,
+        .check_initial = 1, .configured_ns = -1, .cable_ns = -1 };
+    put(GREEN_LED, "1\n"); put(RED_LED, "0\n");
+    put(ONLINE, "1\n"); put(HEALTH, "Good\n"); put(BATTERY "present", "1\n");
+    put(USB "health", "Good\n"); put(VOLTAGE, "5100000\n"); put(STATUS, "Charging\n");
+    put(BATTERY_CAPACITY, "50\n"); put(INPUT_LIMIT, "500000\n"); put(BATTERY "uevent", "");
+    put(BATTERY_POLICY_PATH, "");
+    memcpy(files[find(BATTERY_POLICY_PATH)].data, "B1\x46\0", 4);
+    drop(BATTERY_POLICY_PATH); /* strings only here, use the 80% default */
+    put(CHARGE_BEHAVIOUR, "[auto] inhibit-charge\n"); put(CHARGE_FAULTS, "0\n");
+    put(UDC, "musb\n"); put(UDC_ROOT "musb/function", "birdlink\n"); put(LINK, "configured\n");
+    put(GADGET "configs/c.1/MaxPower", "500\n");
+    if (begin) begin();
+    script = steps;
+    stack[0] = native ? 2 : 1;
+    stack[1] = (u64) "power";
+    stack[2] = (u64) "--charge-policy";
+    if (!setjmp(done)) run(stack);
+}
+static void finish(void) { longjmp(done, 1); }
+
+/* The reconnect is shorter than the notification. Both packets say the
+ * cable is online while the new attachment starts at the minimum. */
+static void replug(int t) {
+    if (t == 300) {
+        put(INPUT_LIMIT, "100000\n");
+        event("axp20x-usb", "1");
+        event("axp20x-usb", "1");
+    }
+    if (t == 390) assert(is(INPUT_LIMIT, "100000"));
+    if (t == 520) { assert(is(INPUT_LIMIT, "500000")); finish(); }
+}
+/* Detection lowers the default after the attach event was handled. */
+static void late_detection(int t) {
+    if (t == 300) { event("axp20x-usb", "0"); put(ONLINE, "0\n"); }
+    if (t == 310) { put(ONLINE, "1\n"); event("axp20x-usb", "1"); }
+    if (t == 320) put(INPUT_LIMIT, "100000\n");
+    if (t == 550) { assert(is(INPUT_LIMIT, "500000")); finish(); }
+}
+/* Without a new cable event a later reduction still stands. */
+static void reduction(int t) {
+    if (t == 300) put(INPUT_LIMIT, "100000\n");
+    if (t == 1500) { assert(is(INPUT_LIMIT, "100000")); finish(); }
+}
+/* An unconfigured or suspended host never gets more than the minimum. */
+static void no_host(int t) {
+    if (t == 300) {
+        put(LINK, "suspended\n");
+        put(INPUT_LIMIT, "100000\n");
+        event("axp20x-usb", "1");
+    }
+    if (t == 900) put(LINK, "not attached\n");
+    if (t == 1500) { assert(is(INPUT_LIMIT, "100000")); finish(); }
+}
+
+static void unplugged(void) {
+    put(ONLINE, "0\n"); put(STATUS, "Discharging\n"); put(BATTERY_CAPACITY, "30\n");
+}
+static void sleep_worker(int on) {
+    static char green[64], red[64];
+    if (on) {
+        put(STANDBY_STATE, "x");
+        strcpy(green, files[find(GREEN_LED)].data);
+        strcpy(red, files[find(RED_LED)].data);
+        put(GREEN_LED, "0\n"); put(RED_LED, "0\n");
+    } else {
+        put(GREEN_LED, green); put(RED_LED, red);
+        drop(STANDBY_STATE);
+    }
+}
+static void awake(int t) {
+    if (t == 401) assert(is(RED_LED, "1") && is(GREEN_LED, "0"));
+    if (t == 440) { assert(is(RED_LED, "0") && is(GREEN_LED, "1")); finish(); }
+}
+/* Close the lid during a flash, sleep for ten minutes, then open it. */
+static int woke;
+static void flash_then_sleep(int t) {
+    if (t == 403) { assert(is(RED_LED, "1")); sleep_worker(1); led_writes = 0; }
+    if (t > 415 && t < 6403) assert(is(RED_LED, "0") && is(GREEN_LED, "0"));
+    if (t == 6402) { woke = polls; assert(woke <= 25); }
+    if (t == 6403) { sleep_worker(0); assert(is(RED_LED, "1")); }
+    if (t == 6820) { assert(is(RED_LED, "0") && is(GREEN_LED, "1")); finish(); }
+}
+/* The charger arrives during that sleep and cancels the warning. */
+static void flash_sleep_charge(int t) {
+    if (t == 403) sleep_worker(1);
+    if (t == 1000) {
+        put(ONLINE, "1\n"); put(STATUS, "Charging\n");
+        event("axp20x-usb", "1");
+    }
+    if (t > 415 && t < 3000) assert(is(RED_LED, "0") && is(GREEN_LED, "0"));
+    if (t == 3000) sleep_worker(0);
+    if (t == 3420) {
+        assert(is(RED_LED, "0") && is(GREEN_LED, "1"));
+        led_writes = polls = 0;
+    }
+    if (t == 9000) { assert(!led_writes); finish(); }
+}
+/* The charger arrives while awake, in the middle of a flash. */
+static void flash_charge(int t) {
+    if (t == 403) {
+        put(ONLINE, "1\n"); put(STATUS, "Charging\n");
+        event("axp20x-usb", "1");
+    }
+    if (t == 410) { assert(is(RED_LED, "0") && is(GREEN_LED, "1")); led_writes = 0; }
+    if (t == 3000) { assert(!led_writes); finish(); }
+}
+
+static void restarted(void) {
+    put(CPU_GOVERNOR, "performance\n");
+    put(GPU_GOVERNOR, "performance\n");
+    put("/run/bird/application-contract-ready", "bird-application-v1\n");
+}
+static void keeps_governor(int tenth) {
+    if (tenth == 5) assert(is(CPU_GOVERNOR, "performance") && is(GPU_GOVERNOR, "performance"));
+    if (tenth == 6) stopped = 1;
+}
+static void first_start(void) {
+    put(CPU_GOVERNOR, "performance\n");
+    put(GPU_GOVERNOR, "performance\n");
+}
+static void sets_governor(int tenth) {
+    if (tenth == 5) assert(is(CPU_GOVERNOR, "ondemand") && is(GPU_GOVERNOR, "simple_ondemand"));
+    if (tenth == 6) stopped = 1;
+}
+
+int main(int argc, char **argv) {
+    static const struct {
+        const char *name;
+        int native;
+        void (*steps)(int);
+        void (*begin)(void);
+    } cases[] = {
+        {"quick replug", 1, replug, 0},
+        {"late detection", 1, late_detection, 0},
+        {"later reduction", 1, reduction, 0},
+        {"no configured host", 1, no_host, 0},
+        {"flash awake", 1, awake, unplugged},
+        {"flash then standby", 1, flash_then_sleep, unplugged},
+        {"reference worker, flash then standby", 0, flash_then_sleep, unplugged},
+        {"charger during standby", 1, flash_sleep_charge, unplugged},
+        {"reference worker, charger during standby", 0, flash_sleep_charge, unplugged},
+        {"charger during flash", 1, flash_charge, unplugged},
+        {"first start sets the default governor", 1, sets_governor, first_start},
+        {"restart keeps the saved governor", 1, keeps_governor, restarted},
+    };
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(*cases); i++) {
+        if (argc > 1 && strcmp(argv[1], cases[i].name)) continue;
+        simulate(cases[i].name, cases[i].native, cases[i].steps, cases[i].begin);
+        printf("ok - %s\n", cases[i].name);
+    }
+}

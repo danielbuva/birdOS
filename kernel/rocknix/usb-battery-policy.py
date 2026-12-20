@@ -32,6 +32,7 @@ LEGACY_HELPERS = (
     "9081edea251af30e0441268a88dd3c5d92c89842ee276670d37cfd78a53735c0",
     "2f5a1966c5092edaa3da8160416dcb65634aec16431a254176a2286e89d3fe3e",
     "6ce37af16f80fb439bb96251dd58188a4f4c5a8a0d242e037b4c3f972a786a59",
+    "a30142f3c20aea4ce77a1f8e54acf1d9783012f70d889f611ac9f9b4ef52ab52",
 )
 LEGACY_UNIT = "6192c6175ea9b054b2ff3f6e1f6db03089f465316e007a6c8b777020edbf383b"
 UNIT = b"""\
@@ -94,6 +95,15 @@ class UsbInput:
         self.capacity = None
         self.check_initial = True
         self.configured_since = None
+        self.cable_since = None
+
+    def cable_changed(self):
+        """Look at a new attachment's limit afresh. A quick replug can
+        coalesce into one event that still says online, and charger
+        detection can lower the limit after that event."""
+        self.check_initial = True
+        self.configured_since = None
+        self.cable_since = time.monotonic()
 
     def data_budget(self):
         """Return 0 without a data link, None during transitions or errors."""
@@ -148,7 +158,8 @@ class UsbInput:
             # The PMIC or a new negotiation replaced our setting. Never
             # restore an older value over a different source's limit.
             self.saved = None
-            self.check_initial = False
+            if self.cable_since is None or time.monotonic() - self.cable_since >= POWERED_INTERVAL:
+                self.check_initial = False
         # The AXP717 can report DCP even during SSH and start at 2 A.
         # Bound both live and saved budgets, independent of charge state.
         budget = None
@@ -396,6 +407,7 @@ def run():
                             if b"\x00POWER_SUPPLY_ONLINE=0\x00" in packet:
                                 usb.disconnect()
                                 online = False
+                            usb.cable_changed()
                             update = True
                         elif online:
                             notified = gauge_sample(packet)

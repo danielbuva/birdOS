@@ -245,7 +245,8 @@ not itself permission to raise it. The USB 2.0 link declares 500 mA
 before binding. The limiter can recover an initial 100 mA setting only
 after observing that configured link, good supply health and 4.75–5.25 V
 twice at least ten seconds apart. It forgets the observations on
-disconnect and respects later reductions. Check the other direction
+disconnect and on every new USB supply event, so a quick replug is checked
+again. It respects reductions made more than ten seconds after the event. Check the other direction
 too. C restarted with a 2 A input limit while the host saw a 2 mA
 descriptor. A limit does not measure actual draw. The limiter bounds
 live and saved input to 500 mA for the configured 500 mA birdlink,

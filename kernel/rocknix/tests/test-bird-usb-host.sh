@@ -684,6 +684,33 @@ with patch.dict(update.__globals__, GADGET=gadget, UDC=udc.parent), \
     clock.return_value += 10
     simulate(47, (70, False), True)
     assert limit.read_text() == "250000\n"
+    # A quick replug whose events still say online, and a limit the charger
+    # driver lowers after the attach event, both end at 100 mA on a
+    # configured link. Each recovers once. A later reduction stays.
+    for late in (False, True):
+        source = helper["UsbInput"](supplies)
+        limit.write_text("500000\n")
+        simulate(47, (70, False), None, was_online=False)
+        clock.return_value += 60
+        simulate(47, (70, False), True)
+        if not late:
+            limit.write_text("100000\n")
+        source.cable_changed()
+        simulate(47, (70, False), True)
+        clock.return_value += 2
+        limit.write_text("100000\n")
+        simulate(47, (70, False), True)
+        assert limit.read_text() == "100000\n"
+        clock.return_value += 10
+        simulate(47, (70, False), True)
+        assert limit.read_text() == "500000\n"
+        clock.return_value += 10
+        simulate(47, (70, False), True)
+        limit.write_text("100000\n")
+        for _ in range(3):
+            clock.return_value += 10
+            simulate(47, (70, False), True)
+        assert limit.read_text() == "100000\n"
     # Keep the charge cap and two-point dead band through a restart.
     limit.write_text("100000\n")
     source = helper["UsbInput"](supplies)
