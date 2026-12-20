@@ -57,11 +57,12 @@ including the first sector again. All three components are embedded.
 | Saved loader | FIT bytes | Requests at LBA 96 | Temporary allocation at 0x4fd00000 |
 |---|---:|---:|---:|
 | One-copy and earlier inline | 371,017 | 1 + 725 sectors | 371,200 bytes |
+| Earlier B candidate `64155294` | 425,473 | 1 + 832 sectors | 425,984 bytes |
 | Safe mode on B | 433,209 | 1 + 847 sectors | 433,664 bytes |
 
-All three placed BL31, proper and its control tree byte for byte.
+All four placed BL31, proper and its control tree byte for byte.
 Returning zero blocks for either read gave a load error and left the
-entry unset in all six failure cases. The two requests are outside
+entry unset in all eight failure cases. The two requests are outside
 the birdjump interval. Neither ROM reads nor physical card timing can
 be inferred from this test. A [combined replay through kernel placement](../kernel/uboot-fast/jump/README.md#ordinary-restarts-outside-the-jump-harness)
 still leaves 69 ms of one earlier restart unexplained under the
@@ -234,9 +235,8 @@ no hang and no slow read. Three earlier restarts gave 1232.1 [1231.0–1233.1].
 * All 8 boots were clean. Power-off worked after the cold starts. The rails
   in Linux match the original loader's once Linux has switched off unused
   ones (about 30 s after boot). One read of them, on one boot.
-* Proper is entered 506 ms after the counter starts on a power-on and 382 ms
-  on a restart. The extra cold time of 124 ms is therefore **before U-Boot
-  proper**, in the boot ROM, SPL or BL31. No change to proper can remove it.
+* The [first firmware marker](#where-cold-and-safe-boots-spend-time)
+  already shows the extra time on power-up.
 * Still not shown: other units, the fault light, rare hangs.
 * Release bindings expect the original prefix `5af4815c…`, so B cannot take
   a signed update with this loader. The original prefix, the guarded writer
@@ -282,6 +282,36 @@ The unmodified build at `6b98242` reproduced the same FIT and linked ELF
 byte for byte. This identity is for diagnostics and recovery. Keep [signed
 updates and trial activation](OFFLINE_UPDATE.md) blocked on this loader.
 
+### Where cold and safe boots spend time
+
+The first timestamp is in U-Boot proper's `board_init_f`. In
+`7b370b2a` it follows the RTC and watchdog setup in `bird_safe_begin`.
+These are the power-ons and restarts above, read from their saved
+`bird-bench` records. All used the same file sizes and 28 reads.
+Medians [min–max] in ms, computed per boot before summarizing.
+
+| Loader and start | Counter to first marker | First marker to Linux clock origin | Four files' reads within that interval |
+|---|---:|---:|---:|
+| `64155294` power-on, n=5 | 507.61 [504.36–509.19] | 646.34 [645.92–647.19] | 452.19 [452.02–452.38] |
+| `64155294` restart, n=60 | 381.79 [381.28–382.14] | 646.51 [644.94–647.86] | 452.31 [451.81–452.88] |
+| `7b370b2a` power-on, n=5 | 519.70 [518.33–522.80] | 615.84 [615.45–616.76] | 452.54 [452.38–452.77] |
+| `7b370b2a` restart, n=60 | 386.35 [385.95–386.74] | 615.21 [614.55–616.49] | 451.96 [451.50–452.78] |
+
+On the installed loader the cold difference is **133.36 ms at the
+first marker**. Only 0.63 ms separates the medians from there to Linux.
+This puts the cold question before the FAT reads and second card setup.
+The counter origin is uncalibrated. These records cannot separate ROM,
+SPL card readiness and transfer, DRAM setup, BL31 or the start of proper.
+The two loaders also differ in FIT size and were measured on different
+days. Do not infer SPL throughput from their difference.
+
+The two preset safe starts took 455.17 and 455.27 ms in 46 file reads
+versus 451.96 ms on the ordinary restart path. The larger differences
+were from the first marker to the main loop (335.12 and 335.11 versus
+48.00 ms) and the remaining decode (61.78 and 61.59 versus 1.63 ms).
+These single observations per preset include multiple changes to clocks,
+caching and overlap. Keep the conservative fallback. Its extra time
+does not identify a card stall.
 
 ## Harness measurements on B (Experimental)
 

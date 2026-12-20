@@ -258,9 +258,13 @@ def main():
         spl = runpy.run_path(str(FAST / "check/spl-read.py"))
         with tempfile.TemporaryDirectory() as tmp:
             spl["build"](Path(tmp))
-            control = FAST.parent / "work/stage12-uboot-one-copy/bird-uboot-one-copy.bin"
-            if control.is_file() and shutil.which("qemu-system-aarch64"):
-                spl["check"](Path(tmp), control)
+            if shutil.which("qemu-system-aarch64"):
+                for name in ("stage12-uboot-one-copy/bird-uboot-one-copy.bin",
+                             "boot-candidate-64155294/loader.bin",
+                             "boot-candidate-7b370b2a/loader.bin"):
+                    image = FAST.parent / "work" / name
+                    if image.is_file():
+                        spl["check"](Path(tmp), image)
     if not args.archive.is_file():
         print("SKIP: need pinned U-Boot v2026.01 source", args.archive)
         raise SystemExit(77)

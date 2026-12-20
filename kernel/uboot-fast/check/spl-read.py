@@ -12,6 +12,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 KNOWN = runpy.run_path(str(HERE.parent / "headroom.py"))["DIGESTS"]
+EARLIER = "64155294f73f25b9423a4688f15e2dd5882bd7821483bd7351048954864d804a"
 SAFE = "7b370b2a2bdb219bb90ab6a7870e94a90a6de09a2876b8361fdedc2999557a7a"
 SPL = "0bef5378bc25e4597512fc302f90fa6afe994e3eff09a7a6d16fc3e95b95f26c"
 NODES = runpy.run_path(str(HERE.parent / "jump/fit-payload.py"))["fdt_nodes"]
@@ -68,12 +69,13 @@ def replay(work, fit, fail):
 
 
 def check(work, path):
-    if not path.is_file() or path.stat().st_size not in (411977, 474169):
+    if not path.is_file() or path.stat().st_size not in (411977, 466433, 474169):
         raise ValueError("expected a standalone loader file")
     data = path.read_bytes()
     spl, fit = data[:40960], data[40960:]
     digest = hashlib.sha256(data).hexdigest()
-    if hashlib.sha256(spl).hexdigest() != SPL or digest not in (KNOWN["control"], KNOWN["inline"], SAFE):
+    if (hashlib.sha256(spl).hexdigest() != SPL or
+            digest not in (KNOWN["control"], KNOWN["inline"], EARLIER, SAFE)):
         raise ValueError("unreviewed loader or SPL layout")
     (work / "spl").write_bytes(spl)
     for fail in (0, 1, 2):
