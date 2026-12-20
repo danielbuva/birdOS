@@ -715,6 +715,12 @@ counter sample, `linux_origin_from_selector_ms` gives both bounds on
 the Linux clock origin. The three Linux log stamps in `sd_milestones_us`
 mark host initialization, the card message and the partition listing.
 They include kernel work and logging and cannot time individual reads.
+When the kernel also prints a unique matching disk announcement,
+`card_to_disk_us` and `disk_to_partitions_us` split the last interval.
+[Linux prints the disk capacity](https://github.com/gregkh/linux/blob/v7.0.11/drivers/mmc/core/block.c#L2641-L2650)
+before registering the disk and scanning partitions. On one ordinary
+installed B boot the two intervals were 761 and 2,051 µs. None of the
+older slow records has this split. Keep both parts in the next capture.
 
 Add `--files` to compare the command intervals to the four file calls.
 This needs a complete trace with successful reads, no retries, matching

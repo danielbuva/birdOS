@@ -296,6 +296,12 @@ def reports(out, labels, sectors=None, files=False, include_timeline=False):
             raise ValueError(f"inconsistent SD milestones for {ident}")
         if include_timeline and sd:
             result["sd_milestones_us"] = sd
+            disk = sample.get("sd_disk_us")
+            if disk is not None:
+                if not sd[1] <= disk <= sd[2]:
+                    raise ValueError(f"disk announcement outside enumeration for {ident}")
+                result["card_to_disk_us"] = disk - sd[1]
+                result["disk_to_partitions_us"] = sd[2] - disk
         steps = sample.get("init_steps_ms") or {}
         yield dict(boot_id=ident, label=label, disk_target=sample.get("disk_target"),
                    card_to_partitions_us=sd[2] - sd[1] if sd else None,

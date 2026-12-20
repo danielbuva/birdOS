@@ -578,12 +578,21 @@ storage and application milestones alongside it. The USB collector reads
 out-of-order events suppress SD statistics for the entire series. Keep
 different cards in separate series.
 
+The optional `sd_disk_us` is the TF1 disk capacity message between
+card registration and the partition listing. The collector requires a
+single matching card address and stores only the time. The [offline SD
+report](kernel/uboot-fast/jump/README.md#sd-read-observations) splits the
+interval when this extra stamp is available. The three original
+milestones remain usable when it is absent.
+
 For a long warm boot, `--compare` groups the slowest counter-to-menu
 and storage observations by boot ID. Each includes its own FAT check
 and, when available, `tf1_io` from Linux `/proc/diskstats` after settle.
-Compare the same layout, uptime and workload. Partition counters cover
-all Linux I/O through the snapshot, including SSH startup. Request times
-can overlap. They cannot isolate fsck or measure firmware reads.
+Compare the same layout, uptime and workload. The `disk` row includes
+both partitions plus whole-disk accesses such as partition discovery.
+Never add it to `p1` and `p2`. Older samples have only partition counts.
+Counters include Linux activity through collection, including SSH startup.
+Request times can overlap. They cannot isolate fsck or measure firmware reads.
 
 Boot samples also record `failed_autostart_steps` from the current
 `/var/log/boot.log`. The report prints those failures and failed systemd

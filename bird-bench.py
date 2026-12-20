@@ -321,24 +321,38 @@ def sd_milestones(log):
     return result if result == sorted(result) else None
 
 
+def sd_disk_stamp(log, milestones):
+    # The disk capacity message precedes add_disk and its partition scan.
+    # Match the same card announcement without recording card identifiers.
+    if not milestones:
+        return None
+    cards = re.findall(r"^\[\s*\d+\.\d{6}\]\s+mmc0: new .*SD(?:HC|XC)? card at address ([\da-fA-F]{4})\b", log, re.M)
+    disks = re.findall(r"^\[\s*(\d+)\.(\d{6})\]\s+mmcblk0: mmc0:([\da-fA-F]{4})\b", log, re.M)
+    if len(cards) != 1 or len(disks) != 1 or cards[0].lower() != disks[0][2].lower():
+        return None
+    seconds, micros, _ = disks[0]
+    stamp = int(seconds) * 1000000 + int(micros)
+    return stamp if milestones[1] <= stamp <= milestones[2] else None
+
+
 def tf1_io(proc):
-    # Linux diskstats are cumulative per partition. Keep them out of
-    # stage durations and never export unrelated devices or mount paths.
+    # Counters on TF1 include whole-disk reads missed by p1 and p2,
+    # starting with partition discovery. Never add the three rows.
     try:
         uptime = (proc / "uptime").read_text().split()[0]
         stats = {}
         for line in (proc / "diskstats").read_text().splitlines():
             fields = line.split()
-            if len(fields) < 3 or fields[2] not in ("mmcblk0p1", "mmcblk0p2"):
+            if len(fields) < 3 or fields[2] not in ("mmcblk0", "mmcblk0p1", "mmcblk0p2"):
                 continue
-            part = fields[2][-2:]
+            part = "disk" if fields[2] == "mmcblk0" else fields[2][-2:]
             counters = fields[3:14]
             if part in stats or len(counters) < 11 or not all(n.isdecimal() for n in counters):
                 return None
             stats[part] = dict(reads=int(counters[0]), read_sectors=int(counters[2]),
                                read_ms=int(counters[3]), writes=int(counters[4]),
                                write_sectors=int(counters[6]), write_ms=int(counters[7]))
-        if len(stats) == 2 and re.fullmatch(r"\d+\.\d{2}", uptime):
+        if "p1" in stats and "p2" in stats and re.fullmatch(r"\d+\.\d{2}", uptime):
             return dict(uptime_ms=int(uptime.replace(".", "")) * 10, **stats)
     except (IndexError, OSError, ValueError):
         pass
@@ -424,6 +438,9 @@ def collect(proc):
             sample["failed_autostart_steps"] = None
         kernel_log = read_dmesg()
         sample["sd_milestones_us"] = sd_milestones(kernel_log)
+        stamp = sd_disk_stamp(kernel_log, sample["sd_milestones_us"])
+        if stamp is not None:
+            sample["sd_disk_us"] = stamp
         if io and sample["sd_milestones_us"]:
             sample["tf1_io"] = io
         sample["init_steps_ms"] = init_steps(kernel_log)
@@ -1367,7 +1384,9 @@ def compare_boots(rows, reference):
         io = row.get("tf1_io")
         if io:
             print(f"    TF1 cumulative at {io['uptime_ms']} ms (requests / sectors / summed request ms)")
-            for part in ("p1", "p2"):
+            for part in ("disk", "p1", "p2"):
+                if part not in io:
+                    continue
                 stats = io[part]
                 print(f"    {part} read {stats['reads']}/{stats['read_sectors']}/{stats['read_ms']} "
                       f"write {stats['writes']}/{stats['write_sectors']}/{stats['write_ms']}")

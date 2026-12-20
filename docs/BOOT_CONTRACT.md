@@ -358,6 +358,9 @@ qualification. A cold start on B is covered above.
   source tools a forced retry added 62 FAT sectors, all at mount.
   Across the entire guest disk the increase was 6,622 sectors with
   B's tools and 374 with the source tools, including whole-disk reads.
+  The [collector](../DEV_WORKFLOW.md) now also retains the optional
+  disk announcement before the scan. The older captures cannot tell
+  which side of that announcement accounted for the extra 30 ms.
   A separate [read-ahead experiment](../kernel/uboot-fast/jump/README.md#read-ahead-during-the-fat-check)
   reduced normal checker traffic in the guest, with more requests on
   some layouts. It remains outside both installed and source builds.

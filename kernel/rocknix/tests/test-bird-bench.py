@@ -314,6 +314,11 @@ ActiveEnterTimestampMonotonic=5760421"""
             for kind in ("SD", "SDHC", "SDXC"):
                 output.return_value = log.replace("SDXC", kind)
                 self.assertEqual(read(), [201959, 249629, 253556])
+                self.assertEqual(device["sd_disk_stamp"](output.return_value, read()), 250383)
+            for bad in (log.replace("mmc0:59b4", "mmc0:0123"), log.replace("mmcblk0: mmc0:", "mmcblk1: mmc1:"),
+                        log + log.splitlines()[-2], log.replace("0.250383", "0.253557"),
+                        log.replace("0.250383", "0.249628")):
+                self.assertIsNone(device["sd_disk_stamp"](bad, device["sd_milestones"](bad)))
             for bad in ("", log + log.splitlines()[-1], log.replace("mmc0:", "mmc2:"),
                         log.replace("0.249629", "0.290000"), log.replace("SDXC", "SDIO")):
                 output.return_value = bad
@@ -336,7 +341,12 @@ ActiveEnterTimestampMonotonic=5760421"""
             self.assertEqual(read(proc), dict(uptime_ms=15030,
                 p1=dict(reads=10, read_sectors=300, read_ms=40, writes=5, write_sectors=70, write_ms=8),
                 p2=dict(reads=99, read_sectors=666, read_ms=31, writes=4, write_sectors=110, write_ms=25)))
-            for bad in (p1, p2, p1+p2+p1, p1+p2.replace("666", "-1"),
+            disk = "179 0 mmcblk0 110 2 974 73 9 6 180 33 0 44 67\n"
+            stats.write_text(p2 + disk + p1 + disk.replace("mmcblk0", "mmcblk1"))
+            self.assertEqual(read(proc)["disk"],
+                             dict(reads=110, read_sectors=974, read_ms=73, writes=9, write_sectors=180, write_ms=33))
+            for bad in (p1, p2, disk+p1, disk+p2, disk*2+p1+p2, disk.replace("974", "?")+p1+p2,
+                        p1+p2+p1, p1+p2.replace("666", "-1"),
                         p1+p2.replace("mmcblk0p2", "mmcblk1p2"), p1+p2.split("666")[0]):
                 stats.write_text(bad)
                 self.assertIsNone(read(proc))
@@ -1387,6 +1397,11 @@ class BootReferenceTests(unittest.TestCase):
                              dict(file_bytes=8150, ms=60, sectors=18, commands=2,
                                   from_selector_ms=28, call_ms=65))
             self.assertEqual(first["sd_milestones_us"], [1000, 2000, 4800])
+            self.assertNotIn("card_to_disk_us", first)
+            split = collect(dict(a, sd_disk_us=2750), b)[0]
+            self.assertEqual((split["card_to_disk_us"], split["disk_to_partitions_us"]), (750, 2050))
+            with self.assertRaisesRegex(ValueError, "disk announcement"):
+                collect(dict(a, sd_disk_us=1999), b)
             self.assertNotIn("linux_origin_from_selector_ms", first)
             a.update(release_id="volume", kernel_release="7", manifest_sha256="e" * 64)
             clock = dict(boot_id=a["boot_id"], release_id="volume", kernel_release="7",
@@ -1569,10 +1584,13 @@ class BootReferenceTests(unittest.TestCase):
         self.assertIn("init_disk_check=610.00", storage)
         self.assertIn("TF1 cumulative at 15120 ms", storage)
         self.assertIn("p1 read 1/2/3 write 4/5/6", storage)
+        self.assertNotIn("disk read", storage)
+        self.rows[2]["tf1_io"]["disk"] = dict(counters, reads=3, read_sectors=12)
         self.rows[2]["metrics"]["usable"] = 280
         out = io.StringIO()
         with redirect_stdout(out):
             BENCH["compare_boots"](self.rows, reference)
+        self.assertIn("disk read 3/12/3 write 4/5/6", out.getvalue())
         self.assertEqual(out.getvalue().count("Peak "), 1)
         self.assertIn("Peak counter_to_usable, storage_ready boot 2", out.getvalue())
 
