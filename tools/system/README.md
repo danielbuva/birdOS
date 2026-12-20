@@ -693,6 +693,10 @@ The manager accepts one subscription per connection. Reuse its
 `JobRemoved` match when audio has to start, then require the scope's
 exact job, unit, pidfd and invocation. The guest forces WirePlumber
 inactive before a launch to exercise both jobs on one connection.
+The audio job wait includes the runner's signal descriptor. A termination
+during startup withdraws the request, including when a readiness event
+arrives with it. The child stays gated until the final cancellation check.
+The guest also holds a real job across cancellation and checks for no exec.
 The volume worker gets the exact launch token. A delayed worker loses
 authority when that lease expires. Reap it before returning to the menu.
 See [audio ownership](../../ACTIVE_PATH.md) for the gain and mute rules.

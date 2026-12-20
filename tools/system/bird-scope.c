@@ -107,7 +107,7 @@ static bool subscribe(struct scope *s, const char *event)
 
 /* A signal is only a hint. Keep one deadline across unrelated wakes
  * and always query the manager again, including after lost signals. */
-static bool wait_change(struct scope *s, int64_t until)
+static bool wait_change(struct scope *s, int64_t until, int cancel)
 {
     for (;;) {
         int64_t now = now_us();
@@ -118,7 +118,25 @@ static bool wait_change(struct scope *s, int64_t until)
             return true;
         }
         int r = sd_bus_process(s->bus, NULL);
-        if (r < 0 || (!r && sd_bus_wait(s->bus, until - now) < 0))
+        if (r < 0)
+            return false;
+        if (r)
+            continue;
+        if (cancel < 0) {
+            if (sd_bus_wait(s->bus, until - now) < 0)
+                return false;
+            continue;
+        }
+        /* Blocked termination signals are delivered on the runner's
+         * signalfd. Wait for it alongside the bus, leaving the signal
+         * queued for the owner to collect. Both deadlines are monotonic. */
+        int events = sd_bus_get_events(s->bus), fd = sd_bus_get_fd(s->bus);
+        uint64_t due;
+        if (events < 0 || fd < 0 || sd_bus_get_timeout(s->bus, &due) < 0)
+            return false;
+        int64_t end = due < (uint64_t)until ? (int64_t)due : until;
+        struct pollfd p[] = { { .fd = fd, .events = events }, { .fd = cancel, .events = POLLIN } };
+        if (poll(p, 2, end > now ? (end - now + 999) / 1000 : 0) < 0 || p[1].revents)
             return false;
     }
 }
@@ -362,7 +380,7 @@ static int wait_scope(struct scope *s, int64_t duration)
             return inspect(s, 0);
         if (until - now > SECOND / 4)
             until = now + SECOND / 4;
-        if (!wait_change(s, until))
+        if (!wait_change(s, until, -1))
             return UNKNOWN;
         int result = inspect(s, 0);
         if (result != ACTIVE)
@@ -463,7 +481,7 @@ static int enclose(struct scope *s, int fd, char hex[SD_ID128_STRING_MAX], char 
         sd_bus_message_read(reply, "o", &s->job) != 1)
         goto out;
     int64_t start = now_us();
-    if (start >= 0 && wait_change(s, start + 3 * SECOND) && s->started)
+    if (start >= 0 && wait_change(s, start + 3 * SECOND, -1) && s->started)
         result = adopt(s, fd, hex, group);
 out:
     s->job = NULL;

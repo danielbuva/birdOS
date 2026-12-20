@@ -425,7 +425,7 @@ static bool known_profile(void)
 
 /* Being on the bus proves D-Bus. Start whichever audio service is missing
  * and let each finished job prompt another look at the real state. */
-static bool audio_ready(struct scope *s)
+static bool audio_ready(struct scope *s, int cancel)
 {
     static const char *const units[] = { "pipewire.service", "wireplumber.service",
                                          "pipewire-pulse.service" };
@@ -458,7 +458,7 @@ static bool audio_ready(struct scope *s)
                     return false;
             continue;
         }
-        if (now_us() >= end || !wait_change(s, end))
+        if (now_us() >= end || !wait_change(s, end, cancel))
             return false;
     }
 }
@@ -778,6 +778,13 @@ static int play(struct game *g, struct scope *s)
     s->bus = sd_bus_flush_close_unref(s->bus);
     if (ready && g->app && (ready = kiosk_wait(g)))
         stage("kiosk-ready");
+    /* A job or kiosk notification can coincide with cancellation.
+     * Check once more before granting the child permission to exec. */
+    int stopped = interrupted(g, 0);
+    if (stopped) {
+        result = stopped;
+        ready = false;
+    }
     if (ready) {
         memcpy(text, hex, 32);
         text[32] = 'A';
@@ -785,7 +792,8 @@ static int play(struct game *g, struct scope *s)
     }
     close(gate[1]);
     if (!ready) {
-        printf("Bird content boundary unavailable unit=%s\n", g->unit);
+        if (!stopped)
+            printf("Bird content boundary unavailable unit=%s\n", g->unit);
         if (pid > 0)
             waitpid(pid, &status, 0);
         forget(g->unit);
@@ -799,7 +807,7 @@ static int play(struct game *g, struct scope *s)
     struct pollfd p[] = { { .fd = pid_fd, .events = POLLIN }, { .fd = g->signals, .events = POLLIN } };
     while (poll(p, 2, -1) < 0 && errno == EINTR)
         ;
-    int stopped = p[1].revents ? interrupted(g, 0) : 0;
+    stopped = p[1].revents ? interrupted(g, 0) : 0;
     if (stopped)
         stop_scope(g->unit, hex);
     result = waitpid(pid, &status, 0) != pid ? 1 :
@@ -840,8 +848,11 @@ static int session(struct game *g, struct scope *s, const char *request)
     int result;
     if (sd_bus_open_system(&s->bus) < 0 || sd_bus_set_method_call_timeout(s->bus, SECOND) < 0)
         return DECLINED;
-    if ((result = wait_contract(g, s)))
+    if ((result = wait_contract(g, s))) {
+        if (result != DECLINED)
+            unlink(request);
         return result;
+    }
     stage("contract-ready");
     if (g->app && !default_settings(g->tuple->platform))
         return DECLINED;
@@ -863,7 +874,7 @@ static int session(struct game *g, struct scope *s, const char *request)
     if (!store(OSD, g->app ? "kiosk\n" : "retroarch\n"))
         puts("Bird OSD commands unavailable");
     stage("services-start");
-    if (!audio_ready(s))
+    if (!audio_ready(s, g->signals))
         return 1;
     stage("services-ready");
     int fd = open(EXEC_LOG, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
@@ -922,6 +933,12 @@ static int run_game(const char *request)
            g.kind, g.tuple->core, g.name, g.path, g.path);
     int result = session(&g, &s, request);
     sd_bus_flush_close_unref(s.bus);
+    int stopped = interrupted(&g, 0);
+    if (stopped) {
+        if (result == DECLINED)
+            unlink(request);
+        result = stopped;
+    }
     if (result == DECLINED) {
         unlink(g.log);
         unlink(g.lease);

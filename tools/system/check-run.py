@@ -179,6 +179,34 @@ def check(client, helper):
            "echo $$ >/run/bird/check-run/r; mv /run/bird/check-run/r /run/bird/check-run/ready; " \
            "while :; do sleep .05; done"
 
+    # Hold a real service job. The supervisor must be able to withdraw
+    # the launch before the job completes, even with no other bus traffic.
+    override = Path("/run/systemd/system/wireplumber.service.d/bird-check.conf")
+    holding, release = WORK / "waiting", WORK / "release"
+
+    def systemctl(*args):
+        subprocess.run(["systemctl", *args], check=True, timeout=15)
+
+    systemctl("stop", "wireplumber.service")
+    override.parent.mkdir(exist_ok=True, parents=True)
+    override.write_text(f"[Service]\nExecStartPre=/bin/sh -c 'touch {holding} && "
+                        f"while ! test -f {release}; do sleep .05; done'\n")
+    try:
+        systemctl("daemon-reload")
+        job = start("exit 0")
+        until(holding.exists, "wireplumber was not started")
+        job.terminate()
+        assert job.wait(2) == 143 and not REQUEST.exists()
+        assert not (WORK / "args").exists() and not (WORK / "record").exists()
+        clean()
+    finally:
+        release.touch()
+        override.unlink()
+        systemctl("start", "wireplumber.service")
+        systemctl("daemon-reload")
+    assert not (WORK / "args").exists()
+    print("PASS cancelled while waiting for audio, no frontend", flush=True)
+
     # Force the early-selection path. Waiting for audio and creating the
     # foreground scope use JobRemoved on the same system bus connection.
     subprocess.run(["systemctl", "stop", "wireplumber.service"], check=True, timeout=15)
