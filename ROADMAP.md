@@ -183,27 +183,24 @@ measurements are in the linked evidence. Reopen one only with a new reason.
 
 ## Decisions for dani
 
-1. **Library binding.** Whether the independent system resolves library
-   functions on first use. Recommended: yes. Starts are about 42 ms faster, and
-   hardening matches the installed system instead of exceeding it.
-2. **Loader on other cards.** B runs the safe-mode loader since 2026-12-19.
+1. **Loader on other cards.** B runs the safe-mode loader since 2026-12-19.
    Whether it goes to C, A or the first image.
-3. **RAM training.** Only read calibration trains today. Full training needs
+2. **RAM training.** Only read calibration trains today. Full training needs
    a new SPL and checks on every unit.
-4. **Save recovery wording.** The newer in-game save wins and the resume point
+3. **Save recovery wording.** The newer in-game save wins and the resume point
    moves to a numbered slot, as dani asked on 2026-12-15. Settled on 2026-12-18:
    the two on-screen messages are for development. Before a public release,
    normal play and exit must never reach that state, and users must not see
    them. Power loss can still cause it, so since 2026-12-19 every build except
    our test builds recovers quietly in source and keeps the state in a slot.
-5. **Dreamcast cards.** All Dreamcast games share one set of memory cards, so
+4. **Dreamcast cards.** All Dreamcast games share one set of memory cards, so
    saving in one moves another's resume point to a slot. Per-game cards would
    avoid that and need existing saves copied. Recommended: keep sharing for now.
-6. **X and Y.** Three components disagree on which raw key is X. One labelled
+5. **X and Y.** Three components disagree on which raw key is X. One labelled
    press on a device settles it. Favorites stay on Y.
-7. **Boot files and records.** Contiguous boot files, a versioned boot record
+6. **Boot files and records.** Contiguous boot files, a versioned boot record
    and SPL-to-Linux boot are [proposals](docs/BOOT_CONTRACT.md#open-decisions).
-8. **Going public.** Trust root and rotation, redistribution of cores and
+7. **Going public.** Trust root and rotation, redistribution of cores and
    firmware with mixed terms, and kernel room in the 128 MiB partition.
 
 ## Needs a person at the device
