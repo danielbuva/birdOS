@@ -96,6 +96,42 @@ fixed silent corruption on some RG35XX Plus units that came from relying
 on presets. No such fault has been seen on an RG34XX-SP. Enabling the
 missing training steps needs a new SPL, so it is dani's decision.
 
+#### DRAM probe failures (Source and host replay)
+
+Run `./run-host-tests.sh uboot-dram-probe` with the pinned U-Boot source.
+The [fixture](../kernel/uboot-fast/check/dram-probe.c) runs the actual
+geometry helpers, calibration loop and lane writes against arrays. It
+scripts register status and memory aliasing. It cannot measure timing
+margins, controller resets, voltage or temperature.
+
+Up to four rank and width probes check the result of
+`mctl_core_init`. A failed combination can be expected. The two later
+calls in [sizing](https://github.com/u-boot/u-boot/blob/127a42c7257a6ffbbd1575ed1cbaa8f5408a44b3/arch/arm/mach-sunxi/dram_dw_helpers.c#L87-L126)
+and the final call before computing capacity ignore the result. The
+corresponding calls in B's saved SPL match this control flow. The
+U-Boot proper watchdog starts too late to cover any of them.
+
+In 63 scripted cases on macOS and Linux AArch64, a fifth successful
+calibration was accepted after four explicit failures. After five
+failures the original sizing path still touched memory and the final
+setup path still reported capacity. With neither completion nor error,
+the host guard stopped polling before any retry. Changing one gate tap
+changed the derived calibration value while all 72 DQ settings stayed
+fixed. The address map and capacity calculation both assume eight banks.
+With neither sizing probe seeing an alias, the full-width, two-rank
+model returned 16 GiB. The later 4 GiB limit in U-Boot proper cannot
+establish that this memory exists. None of these failures was seen on B.
+
+For a future SPL decision, keep the initial geometry search. Require
+each subsequent initialization to succeed before accessing DRAM or
+publishing a size. This stop rule passed in the host model. Also require
+a bounded status wait and an independent check of the final mapping,
+including bank count, both ends of each rank and preservation of data
+across resume. Reject implausible results in SRAM. A changed board, RAM
+part, lane mapping, firmware setup, clock, rail or reset path requires
+fresh validation. Include temperature extremes and cold, warm and wake
+behavior before considering retention. Keep electrical timing uncached.
+
 ### Power rails across boot (Verified on B)
 
 | Rail | SPL sets | U-Boot device tree | Linux device tree | Linux live |
