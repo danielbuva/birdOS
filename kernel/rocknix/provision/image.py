@@ -119,21 +119,25 @@ def transfer(image, sector, src, size):
         raise ValueError("image readback failed")
 
 
-def assemble(args, work):
-    parts = geometry(args.layout, args.sectors, boot_mib=args.boot_mib)
-    bird = parts["BIRD"]
-    seed = args.storage
-    system = args.system
-    release = prepare(args.build, system, seed, work, parts, providers=args.providers, usb_slot=args.usb_slot)
+def empty_data(work, layout):
     data = work/"data"
     for folder in ("Bird/log", "Bird/state", "Bird/runtime", "ROMS/bios",
                    "ROMS/Ports", "ROMS/savestates", "ROMS/screenshots", "Saves", "States",
                    "MEDIA/LISTEN", "MEDIA/READ", "MEDIA/WATCH"):
         (data/folder).mkdir(parents=True, exist_ok=True)
     (data/"Bird/namespace-v1.tsv").write_text("revision\tbird-canonical-namespace-v1\nstate\tcommitted\n")
-    (data/"Bird/layout").write_text(f"bird-layout-v1-{args.layout}\n")
-    if args.layout != "control":
+    (data/"Bird/layout").write_text(f"bird-layout-v1-{layout}\n")
+    if layout != "control":
         (data/"Bird/state/save-profile").write_text("bird-saves-v1\n")
+    return data
+
+
+def assemble(args, work):
+    parts = geometry(args.layout, args.sectors, boot_mib=args.boot_mib)
+    seed = args.storage
+    system = args.system
+    release = prepare(args.build, system, seed, work, parts, providers=args.providers, usb_slot=args.usb_slot)
+    data = empty_data(work, args.layout)
     if args.usb_public_key:
         key = args.usb_public_key.read_bytes()
         if not key.startswith(b"ssh-ed25519 ") or len(key.splitlines()) != 1:
@@ -175,7 +179,14 @@ def assemble(args, work):
             run("e2fsck", "-fp", seed, env=ENV)
             run("resize2fs", seed, env=ENV)
             run("e2fsck", "-fn", seed, env=ENV)
-    end = exfat(work, parts["DATA"])
+    size = assemble_files(work, parts, args.output, system=system, seed=seed)
+    print("Verified", args.layout, release, "populated prefix", size, "bytes", flush=True)
+
+
+def assemble_files(work, parts, output, *, system=None, seed=None, expected_prefix=None):
+    """Format and check both staged trees before linking the new sparse file."""
+    bird, data = parts["BIRD"], parts["DATA"]
+    end = exfat(work, data)
     linux(work, f"""
         mformat -i boot.img -C -T {bird.length} -F -c 2 -H {bird.start} -v BIRD ::
         mcopy -i boot.img -s boot/* ::
@@ -187,7 +198,7 @@ def assemble(args, work):
     """)
     target = work/"card.img"
     with target.open("x+b") as image:
-        image.truncate(args.sectors*512)
+        image.truncate((data.start + data.length)*512)
         for sector, block in tables(parts):
             image.seek(512*sector)
             image.write(block)
@@ -198,14 +209,20 @@ def assemble(args, work):
             transfer(image, parts["SYSTEM"].start, system, system.stat().st_size)
             transfer(image, parts["STORAGE"].start, seed, seed.stat().st_size)
         transfer(image, parts["DATA"].start, work/"data.img", end)
-        prefix = image.tell()
+        size = image.tell()
+        if expected_prefix is not None:
+            image.seek(0)
+            if image.read(bird.start*512) != expected_prefix:
+                raise ValueError("assembled loader prefix differs from the capture")
         image.flush()
         os.fsync(image.fileno())
     run("clang", "-DBIRD_FAT_CHECK_HOST", ROOT/"launcher/bird-fat-check.c", "-o", work/"fat-check")
     run(work/"fat-check", target)
     linux(work, "sfdisk --verify card.img && sfdisk -l card.img")
-    os.link(target, args.output)
-    print("Verified", args.layout, release, "populated prefix", prefix, "bytes", flush=True)
+    if expected_prefix is not None:
+        target.chmod(0o600)
+    os.link(target, output)
+    return size
 
 
 if __name__ == "__main__":

@@ -402,6 +402,35 @@ class Update(UpdateFixture):
             u.install(*self.args)
         self.assertEqual(u.current(self.flash, self.data), self.base)
 
+    def test_spare_prefix(self):
+        sectors = 124000000
+        parts = trial_update.geometry("A", sectors)
+        disk = bytearray(16 << 20)
+        disk[:512] = next(trial_update.tables(parts))[1]
+        loader = b"T" * trial_update.LOADER_BYTES
+        disk[8192:8192+len(loader)] = loader
+        capture = self.data.parent/"prefix"
+        capture.write_bytes(disk)
+        digest = u.hashlib.sha256(loader).hexdigest()
+        with self.assertRaisesRegex(ValueError, "loader"):
+            trial_update.spare_prefix(capture, digest)
+        with patch.dict(u.LOADERS, {digest: 17_563_981}):
+            self.assertEqual(trial_update.spare_prefix(capture, digest), (disk, loader, parts))
+            for offset, why in [(454, "partition map"), (512, "outside loader"),
+                                (8192, "unsupported loader"), (len(disk)-1, "outside loader")]:
+                disk[offset] ^= 1
+                capture.write_bytes(disk)
+                with self.assertRaisesRegex(ValueError, why):
+                    trial_update.spare_prefix(capture, digest)
+                disk[offset] ^= 1
+            capture.write_bytes(disk[:-1])
+            with self.assertRaisesRegex(ValueError, "16 MiB"):
+                trial_update.spare_prefix(capture, digest)
+            link = self.data.parent/"link"
+            link.symlink_to(capture)
+            with self.assertRaisesRegex(ValueError, "regular file"):
+                trial_update.spare_prefix(link, digest)
+
     def test_trial_identity(self):
         root = self.data.parent/"root"
         put(root, "proc/device-tree/compatible", b"anbernic,rg34xx-sp\0other\0")
