@@ -1,16 +1,18 @@
 #!/bin/bash
 # Prepare a fresh Linux VM (Debian/Ubuntu, x86-64 or arm64) for birdOS builds,
-# guest boots and the full host suite. No device access.
+# guest boots and the full host suite. No device access. Without root it
+# skips apt, Docker and binfmt and installs Python modules for the user.
 #
 #   tools/cloud/bootstrap.sh doctor   report what this VM can and cannot run
 #   tools/cloud/bootstrap.sh setup    install packages, start Docker, register
 #                                     arm64/armhf emulation, place test inputs
 #   tools/cloud/bootstrap.sh inputs   only place the pinned test inputs
 #
-# Test inputs come from the first that exists: $BIRD_TEST_INPUTS (a local
-# cloud-test-inputs-20260701.tar.xz), the Mac gateway (tools/cloud/mac.sh), or
-# a draft release asset of that name on danielbuva/birdOS. Each is checked
-# against the tree digest below before use.
+# Test inputs come from $BIRD_TEST_INPUTS (a tar of the two trees) or a
+# release asset cloud-test-inputs-20260701.tar.xz on danielbuva/birdOS, or are
+# assembled from official ROCKNIX files with tools/cloud/test_inputs.py.
+# Each is checked against the tree digest below (the SHA-256 of
+# tools/cloud/test-inputs.manifest).
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
@@ -29,6 +31,7 @@ APT_PACKAGES=(clang lld llvm squashfs-tools e2fsprogs dosfstools mtools
 PIP_PACKAGES=('tuf==7.0.1' 'securesystemslib[crypto]==1.3.1' 'playwright==1.62.0')
 
 as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo -n "$@"; fi; }
+have_root() { [ "$(id -u)" = 0 ] || sudo -n true 2>/dev/null; }
 ok() { printf 'ok    %s\n' "$*"; }
 no() { printf 'MISS  %s\n' "$*"; missing=$((missing + 1)); }
 warn() { printf 'warn  %s\n' "$*"; }
@@ -82,15 +85,13 @@ place_inputs() {
     mkdir -p "$work"
     stage=$(mktemp -d "$work/.inputs.XXXXXX")
     if [ -n "${BIRD_TEST_INPUTS:-}" ] && [ -f "$BIRD_TEST_INPUTS" ]; then
-        tar -xJf "$BIRD_TEST_INPUTS" -C "$stage"
-    elif [ -n "${BIRD_MAC_HOST:-}" ]; then
-        "$here/mac.sh" inputs | tar -xf - -C "$stage"
+        tar -xf "$BIRD_TEST_INPUTS" -C "$stage"
     elif command -v gh >/dev/null; then
         local id
         id=$(gh api 'repos/danielbuva/birdOS/releases?per_page=100' \
             --jq ".[] | .assets[] | select(.name == \"$INPUTS_NAME\") | .id" 2>/dev/null | head -n 1)
         [ -n "$id" ] && gh api "repos/danielbuva/birdOS/releases/assets/$id" \
-            -H 'Accept: application/octet-stream' | tar -xJf - -C "$stage"
+            -H 'Accept: application/octet-stream' | tar -xf - -C "$stage"
     fi
     if [ "$(python3 -B "$here/tree_digest.py" "$stage" "${INPUTS_TREES[@]}" 2>/dev/null)" != "$INPUTS_DIGEST" ]; then
         rm -rf "$stage"
@@ -101,7 +102,9 @@ place_inputs() {
 }
 
 setup() {
-    if command -v apt-get >/dev/null; then
+    if ! have_root; then
+        warn 'no root: skipping apt, Docker and binfmt. Install tools under $HOME (see README)'
+    elif command -v apt-get >/dev/null; then
         as_root apt-get update -q
         DEBIAN_FRONTEND=noninteractive as_root apt-get install -y -q "${APT_PACKAGES[@]}" ||
             warn 'some packages failed; see doctor'
@@ -114,13 +117,19 @@ setup() {
     else
         warn 'not a Debian/Ubuntu host: install the packages listed in tools/cloud/README.md'
     fi
-    python3 -m pip install -q "${PIP_PACKAGES[@]}" 2>/dev/null ||
-        python3 -m pip install -q --break-system-packages "${PIP_PACKAGES[@]}" || warn 'pip install failed'
-    python3 -m playwright install --with-deps chromium >/dev/null 2>&1 || warn 'Chromium for the configurator tests did not install'
-    start_docker || warn 'Docker daemon not running: builds and guest tests need it'
-    register_binfmt || warn 'arm64/armhf emulation not registered'
+    local user=()
+    have_root || user=(--user)
+    python3 -m pip install -q "${user[@]}" "${PIP_PACKAGES[@]}" 2>/dev/null ||
+        python3 -m pip install -q "${user[@]}" --break-system-packages "${PIP_PACKAGES[@]}" || warn 'pip install failed'
+    if have_root; then
+        python3 -m playwright install --with-deps chromium >/dev/null 2>&1 || warn 'Chromium for the configurator tests did not install'
+        start_docker || warn 'Docker daemon not running: builds and guest tests need it'
+        register_binfmt || warn 'arm64/armhf emulation not registered'
+    else
+        python3 -m playwright install chromium >/dev/null 2>&1 || warn 'Chromium for the configurator tests did not install'
+    fi
     place_uboot || warn 'pinned U-Boot source not fetched'
-    place_inputs || warn "pinned ROCKNIX test inputs not placed (set BIRD_TEST_INPUTS or BIRD_MAC_HOST)"
+    place_inputs || warn "pinned ROCKNIX test inputs not placed (set BIRD_TEST_INPUTS or use tools/cloud/test_inputs.py)"
     doctor
 }
 
@@ -138,7 +147,7 @@ doctor() {
     echo "host: $arch, $cores cores, ${mem} GiB RAM, ${disk} GiB free at $repo"
     if [ "$arch" = aarch64 ]; then ok 'native arm64: builder containers run at full speed'
     else warn "x86-64: arm64 builder containers run under qemu-user (several times slower)"; fi
-    [ "$disk" -ge 120 ] || warn 'under 120 GiB free: a full base+armhf+system build may not fit'
+    have_root || warn 'no root: rootless lanes only (no Docker builder, no binfmt)'
     [ "$mem" -ge 8 ] || warn 'under 8 GiB RAM'
     for tool in clang ld.lld llvm-readelf python3 unsquashfs mksquashfs mkfs.ext4 mkfs.vfat cpio zstd lz4 qemu-system-aarch64 qemu-aarch64; do
         command -v "$tool" >/dev/null && ok "$tool" || no "$tool"
@@ -160,7 +169,7 @@ doctor() {
         no 'Docker daemon: tools/system/build.sh, boot-test and update tests need it'
     fi
     { [ -f "$UBOOT_PATH" ] && echo "$UBOOT_SHA  $UBOOT_PATH" | sha256sum -c --status; } && ok 'pinned U-Boot v2026.01 source' || no 'pinned U-Boot v2026.01 source'
-    inputs_ok && ok 'pinned ROCKNIX test inputs' || no 'pinned ROCKNIX test inputs (bootstrap.sh inputs)'
+    inputs_ok && ok 'pinned ROCKNIX test inputs' || no 'pinned ROCKNIX test inputs (README: Pinned test inputs)'
     # Source hosts named by the locks, plus Buildroot's mirror and the builder image's apt.
     local hosts
     hosts=$(cat "$repo"/tools/system/{sources,boot.sources,armhf.sources,providers.sources,reader.sources} 2>/dev/null |
@@ -171,7 +180,6 @@ doctor() {
     if [ ${#blocked[@]} = 0 ]; then ok 'every pinned source host is reachable'
     else no "unreachable source hosts: ${blocked[*]}"; fi
     if command -v gh >/dev/null && gh api user --jq .login >/dev/null 2>&1; then ok 'gh signed in'; else warn 'gh not signed in'; fi
-    [ -n "${BIRD_MAC_HOST:-}" ] && { "$here/mac.sh" status >/dev/null 2>&1 && ok 'Mac gateway answers' || warn 'Mac gateway not answering'; }
     echo
     if [ "$missing" = 0 ]; then echo 'Everything needed for builds, guest tests and host tests is here.'
     else echo "$missing item(s) missing. See tools/cloud/README.md for what each one blocks."; fi

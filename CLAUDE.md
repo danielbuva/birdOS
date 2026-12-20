@@ -18,7 +18,7 @@ only what the task needs:
 | Runtime measurements on C | [runtime evidence](docs/BOOT_TO_GAME_HANDOFF.md) |
 | Crash log and restart causes | [CRASH_LOG](docs/CRASH_LOG.md) |
 | Hardware tuning | [tools/a53](tools/a53/README.md) |
-| Cloud VM builds, Dot's guarded line to the units | [tools/cloud](tools/cloud/README.md) |
+| Cloud VM builds and tests | [tools/cloud](tools/cloud/README.md) |
 | Behavior that must not regress | [DEVICE_PROFILE.md](DEVICE_PROFILE.md), [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md) |
 
 Keep three states apart in code, notes and reports: what is **installed**
