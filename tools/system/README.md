@@ -869,7 +869,9 @@ review. A digest establishes identity only.
   for older launchers. Existing copies stay untouched.
   Switching providers must never rely on replacing a player's profile.
   The build checks its save directories, failures and mapper lifetime
-  with temporary files. See [gameplay checks](../../docs/BOOT_TO_GAME_HANDOFF.md#drastic-on-the-full-system).
+  with temporary files. [check-drastic-save.c](check-drastic-save.c)
+  exercises the arm64 glibc adapter built into the existing touch shim.
+  See [gameplay checks](../../docs/BOOT_TO_GAME_HANDOFF.md#drastic-on-the-full-system).
   Keep optional DS cores separate.
 * PortMaster's sealed payload includes precompiled helpers, libraries and
   runtimes. The separate /work/providers/reader tree reproduces the selected

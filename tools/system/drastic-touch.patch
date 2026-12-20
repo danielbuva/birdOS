@@ -1,0 +1,44 @@
+--- a/libdrastouch.c
++++ b/libdrastouch.c
+@@ -596,4 +596,41 @@
+
++// No input handling or modal dialog. Draw only after a persistence
++// error, on the render thread and outside the emulated framebuffer.
++extern _Bool drastic_save_failed;
++static void show_save_failure(SDL_Renderer *r) {
++    // SAVE FAILED in the launcher 5x7 font.
++    static const Uint8 rows[][7] = {
++        {15,16,16,14,1,1,30}, {14,17,17,31,17,17,17}, {17,17,17,17,17,10,4},
++        {31,16,16,30,16,16,31}, {0}, {31,16,16,30,16,16,16},
++        {14,17,17,31,17,17,17}, {14,4,4,4,4,4,14}, {16,16,16,16,16,16,31},
++        {31,16,16,30,16,16,31}, {30,17,17,17,17,17,30}
++    };
++    int w, h;
++    Uint8 red, green, blue, alpha;
++    SDL_RenderGetLogicalSize(r, &w, &h);
++    if ((!w || !h) && SDL_GetRendererOutputSize(r, &w, &h))
++        return;
++    if (SDL_GetRenderDrawColor(r, &red, &green, &blue, &alpha))
++        return;
++    int scale = w >= 360 ? 3 : 2;
++    SDL_Rect box = {(w - 71 * scale) / 2, 5 * scale, 71 * scale, 11 * scale};
++    SDL_Rect dots[11 * 5 * 7];
++    int n = 0;
++    for (int i = 0; i < 11; i++)
++        for (int y = 0; y < 7; y++)
++            for (int x = 0; x < 5; x++)
++                if (rows[i][y] & (16 >> x))
++                    dots[n++] = (SDL_Rect){box.x + (3 + i * 6 + x) * scale,
++                                           box.y + (2 + y) * scale, scale, scale};
++    SDL_SetRenderDrawColor(r, 158, 20, 20, 255);
++    SDL_RenderFillRect(r, &box);
++    SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
++    SDL_RenderFillRects(r, dots, n);
++    SDL_SetRenderDrawColor(r, red, green, blue, alpha);
++}
++
+ void SDL_RenderPresent(SDL_Renderer *r) {
+     shader_frame_calls = 0;
++    if (__atomic_load_n(&drastic_save_failed, __ATOMIC_RELAXED))
++        show_save_failure(r);
+     real_SDL_RenderPresent(r);

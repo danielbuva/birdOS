@@ -118,8 +118,20 @@ done
     cp OpenBOR "$dest/bin/"
 )
 if [[ $1 == providers ]]; then
+    (
+        cd "$board/drastic-sa/sources"
+        patch --fuzz=0 -p1 </recipe/drastic-touch.patch
+    )
     "$CC" -shared -fPIC -mcpu=cortex-a53 -O2 -o "$dest/lib/libdrastouch.so" \
-        "$board/drastic-sa/sources/libdrastouch.c" -ldl
+        "$board/drastic-sa/sources/libdrastouch.c" /recipe/drastic-save.c -ldl
+    "$CC" -O2 -fno-builtin -Wall -Wextra -Werror -Wl,--wrap=write,--wrap=fsync,--wrap=close,--wrap=rename \
+        /recipe/drastic-save.c /recipe/check-drastic-save.c -ldl -o check-drastic-save
+    (
+        mkdir save-check
+        cd save-check
+        lib=/work/root/target/usr/lib
+        "$lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$lib" ../check-drastic-save
+    )
     cmake -S box64 -B box64/build "${cmake_opts[@]}" -DARM_DYNAREC=ON -DARM64=ON -DCMAKE_C_FLAGS=-mcpu=cortex-a53
     ninja -C box64/build -j3 box64
 fi

@@ -36,6 +36,18 @@ Keep controller mappings portable by input identity. Bind any analog
 calibration to its specific controller. Never use a card serial or an
 SD speed result as a handheld identity.
 
+### Standalone DS
+
+DraStic owns its cartridge and numbered slots independently of RetroArch.
+The full source provider uses [drastic-save.c](../tools/system/drastic-save.c)
+in the touch shim to publish a complete changed .dsv through the same
+checked replacement as birdArch. Unchanged sectors need no replacement.
+Keep the previous file through a failed update. A complete failed save
+can be retried with the next flush in the same process. Never replace a
+short read, broken link or concurrently replaced file. The shim can only
+protect writes the emulator submits. A failed save may still be in memory
+at exit. Use disposable copies until the [handheld checks](BOOT_TO_GAME_HANDOFF.md#drastic-on-the-full-system).
+
 ### Managed core ownership
 
 Managed v1 sessions use the same directory component under Saves and
