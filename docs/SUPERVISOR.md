@@ -1,0 +1,179 @@
+# birdOS supervisor (proposal)
+
+State: **experiment**. Nothing here is installed or in the integrated
+development build. B and C still boot the trimmed systemd described in
+[ACTIVE_PATH](../ACTIVE_PATH.md) and [tools/system](../tools/system/README.md).
+
+Goal: replace systemd, udevd, journald and the always-on D-Bus daemon on the
+independent build with one fixed birdOS PID 1 and a build-time device
+table. Judge it by the [priorities](../ROADMAP.md#performance-priorities):
+application readiness and game start first, then resident memory, then
+idle wakeups, then SYSTEM size. Saves, recovery and USB developer access
+must not get weaker.
+
+## What the manager costs today
+
+Integrated build v6.23-i08fe2b7 on C, idle at the menu, 20 December 2026,
+n=1, PSS in KiB from `smaps_rollup`:
+
+| Process | PSS |
+| --- | ---: |
+| systemd (PID 1) | 6344 |
+| systemd-udevd | 4428 |
+| systemd-journald | 2685 |
+| dbus-daemon | 1355 |
+| **Manager total** | **14812** |
+
+For comparison the launcher is 960 and WirePlumber 7419. SYSTEM also carries
+a 13.0 MB `hwdb.bin` and 44 udev rule files, most for hardware this board
+cannot have.
+
+Startup costs, from the [isolated trials on C](BOOT_TO_GAME_HANDOFF.md#what-start-up-still-waits-for):
+systemd spends 300–410 ms loading units before it starts any job. With one
+CPU online, PID 1 used 0.8–1.5 s of CPU, udevd 1.0 s and the device replay
+0.4 s before a queued game started. The early menu is already on screen
+before PID 1, so the win is in application readiness and queued games, not
+the first frame.
+
+## Every job systemd runs today, and its replacement
+
+Taken from the active units on C. "First consumer" is who would notice if
+the job were missing.
+
+| Job today | First consumer | Replacement | When |
+| --- | --- | --- | --- |
+| `tmp.mount`, `var.mount`, `bird-mounts.service` (six RetroArch overlays) | RetroArch, everything writing `/tmp` and `/var` | Fixed mount table in PID 1, one pass | Before any service |
+| `systemd-tmpfiles-setup{,-dev}`, `kmod-static-nodes` | Services expecting `/run` dirs and static nodes | Directory list generated at build time from the tmpfiles.d inputs | Before any service |
+| `systemd-sysctl` | Kernel tuning | Fixed sysctl writes generated at build time | Before any service |
+| `systemd-modules-load` | Nothing at boot on C (no modules-load.d entry loads) | Dropped. Modules come from the device table | — |
+| `systemd-vconsole-setup` | tty font for the diagnostic console | Dropped unless a console user is found. Check accessibility first | — |
+| `systemd-journald` (+ two sockets, `/dev/log`) | Service stdout and stderr, `syslog()` callers | Each service's output goes to a bounded ring in `/run/bird/log`. `/dev/log` datagram socket kept for `syslog()` callers. Coordinate with the restart-surviving crash log work | Before any service |
+| `systemd-udevd`, `systemd-udev-trigger`, `bird-coldplug{,-idle}` | wlroots/libinput, SDL, PipeWire, the mount helper, USB host drivers | See [device events](#device-events) | Boot set before services, rest when idle |
+| `systemd-machine-id-commit`, `machine-id.service` | D-Bus, PipeWire | PID 1 commits the per-card ID once, same rule as today | First boot only |
+| `userconfig.service` | Profiles | Same script, first boot only | First boot only |
+| `dbus.socket`, `dbus.service` | WirePlumber's device reservation and Bluetooth monitor, bluetoothd, NetworkManager, iwd | Started on demand when Bluetooth or Wi-Fi is switched on. Verify WirePlumber with no bus first | Off the boot path |
+| `seatd` | bird-kiosk (wlroots) | Same daemon, same flags | With the menu supervisor |
+| `essway.service` (`supervisor.sh`) | The menu, games | Same program, started as soon as storage is mounted. `bird-scope recover` on its exit | After storage |
+| `input.service`, `powerstate.service`, `bird-screen-off-charge` | Controls, battery, charging | Same programs and restart rules | After storage |
+| `bird-codec`, `pipewire`, `pipewire-pulse`, `wireplumber` | Audio | Same programs. Sockets created by PID 1 and passed in (`LISTEN_FDS`), so audio clients can connect before the daemons are ready | After the codec job |
+| `bird-prepare-profiles`, `rocknix-autostart` | Application contract | Same programs in a private mount namespace (`unshare(CLONE_NEWNS)`), as today | After powerstate |
+| `bird-usb-sshd`, `bird-usb-dhcp` | Developer access, recovery | Same daemons and arguments, started by the USB link helper. Must come up even when storage or the menu fail | Independent of everything else |
+| Systemd scopes for games (`bird-scope.c` over sd-bus) | Crash cleanup, return to the menu | `bird-scope` creates and kills a cgroup2 directory itself (`cgroup.kill`). No IPC with PID 1. Removes the manager round trips at each launch and exit ([current costs](BOOT_TO_GAME_HANDOFF.md#gated-launch)) | Per launch |
+| `systemctl poweroff/reboot`, shutdown ordering | Saves, checkpoints | Fixed order: stop the game scope and wait for its save hold, stop the menu, stop services in reverse order, sync, unmount writable mounts, `reboot(2)` | Shutdown |
+| `systemd-tmpfiles-clean.timer` | Nothing: `/tmp` and `/var` are RAM | Dropped | — |
+| `systemd-logind` | Nothing running. seatd owns the seat | Dropped | — |
+| `systemd-resolved`, `systemd-timesyncd`, `systemd-rfkill` | Wi-Fi users | Replace with small on-demand equivalents when the network is switched on. Out of scope for the first milestone; keep them under a compatibility path until then | With Wi-Fi |
+
+Every script that calls `systemctl` or `udevadm` needs a new call. `git grep`
+finds them in `supervisor.sh`, `run-content.sh`, `bird-network.sh`,
+`bird-usb-link.sh`, `bird-emergency-recover.sh`, `bird-fixed-control-exit.sh`,
+the screen-off charger and the bench and trial tools. PID 1 accepts a small
+fixed command set on a root-only socket (`start NAME`, `stop NAME`,
+`poweroff`, `reboot`) and ships a `systemctl`-shaped shim only for the
+verbs those scripts use, so they can move one at a time.
+
+## Device events
+
+udev does three jobs here:
+
+1. Replays about 830 boot devices so drivers and consumers see them. The
+   menu, a game, audio and the battery need about twenty.
+2. Loads modules by modalias. On C that is 20 modules: USB host
+   controllers, the crypto engine, Wi-Fi and Bluetooth.
+3. Publishes properties (`ID_INPUT_JOYSTICK`, `ID_INPUT_KEY`,
+   `LIBINPUT_DEVICE_GROUP`, seat tags) in `/run/udev/data` and re-broadcasts
+   events to libudev monitors. wlroots/libinput and SDL depend on this for
+   the built-in pad and for hotplugged controllers.
+
+Replacement: a small `bird-dev` process, started by PID 1 and restarted if it
+dies, never part of PID 1 itself.
+
+- **Boot set from the build.** The built-in pad, keys, lid, codec switch,
+  panel, GPU, sound card and power supplies are fixed RG34XX-SP facts.
+  Their `/run/udev/data` records are generated at build time from sysfs
+  paths and written in one pass, with no replay. They are verified against
+  live sysfs before being published, and a mismatch falls back to the
+  generic path for that device.
+- **Generic path for everything else.** Netlink uevents for hotplugged USB
+  and Bluetooth devices get the same property rules (input capability
+  classification as udev's `input_id`, and the few accessory hwdb entries
+  we actually need) and are re-broadcast on the libudev group so libinput
+  and SDL see them. Unknown devices are still published, never dropped.
+- **Modules from a table.** `modules.alias` is resolved at build time into
+  a fixed modalias table limited to buses this board has. Radios load when
+  switched on, not at boot.
+- **No full hwdb.** The 13 MB database is replaced by the entries the
+  generic path uses, generated at build time. Keep the input and joystick
+  data accessories need.
+
+A libudev-compatible drop-in (such as libudev-zero) is the alternative.
+It avoids writing `/run/udev/data` but derives properties on every lookup
+inside each client. Compare both on C before choosing; the generated boot
+set is the expected latency win in either design.
+
+## Kernel and early archive inputs
+
+This is what piece 2 (the specialized kernel) and the BIRD size decision
+need from this work. Status: **derived from today's units and modules, to
+be confirmed by the first trial on C**.
+
+The early archive needs nothing new. The early menu still runs before PID 1,
+and `/init` still ends by switching to SYSTEM's PID 1 (`/sbin/bird-init`
+instead of `/usr/lib/systemd/systemd`).
+
+The kernel must keep:
+
+- `DEVTMPFS` and `DEVTMPFS_MOUNT`, so nodes exist without a daemon.
+- cgroup2 with `cgroup.kill` (5.14+) for game scopes and service cleanup.
+- Mount namespaces, for the two services that use private mounts.
+- `FW_LOADER` direct loading for the rtw88 and rtl_bt firmware, with no
+  user-mode helper.
+- Netlink uevents (`NET`, `UNIX`), signalfd, timerfd, epoll, pidfd.
+- Overlayfs and tmpfs, for the RetroArch views and `/run`, `/tmp`, `/var`.
+
+It may lose, after the trial confirms nothing else needs them:
+
+- `AUTOFS_FS`, `FHANDLE` and BPF cgroup device filtering that only
+  systemd used.
+- `AUDIT`.
+- seccomp, only if no remaining service declares a syscall filter. The
+  PipeWire units do today; their sandbox options move into PID 1's
+  service table or are dropped with a security review.
+- `UEVENT_HELPER`.
+
+Module choices for piece 2: the USB host controllers (`ehci`/`ohci`
+platform) and `sun8i_ce` load at every boot today. Built in, they skip a
+module load each; as modules loaded when idle, they keep the kernel image
+smaller. The radios (`rtw88_*`, `mac80211`, `cfg80211`, `bluetooth`,
+`hci_uart`, `btrtl`) stay modules loaded on demand. Decide with the trial
+timings.
+
+## Milestones
+
+Builds and guest runs go to the cloud build VM once it exists. Only the C
+trials need the Mac.
+
+1. **PID 1 in the guest.** `bird-init` mounts, creates the runtime tree,
+   applies sysctls, runs the service table with restart rules, reaps,
+   logs and shuts down in order. Passes `build.sh boot-test` and the 2048 MiB
+   handoff fixture with systemd removed from SYSTEM.
+2. **Device events.** `bird-dev` with the generated boot set and the
+   generic path. udevd and hwdb leave SYSTEM. Guest checks compare the
+   published records with udev's for the same devices.
+3. **Scopes, D-Bus on demand, scripts moved.** `bird-scope` on cgroup2,
+   the command socket and shim, and Bluetooth and Wi-Fi checks.
+4. **C trial.** `trial.sh` with `bird-init` as PID 1, alternated against the
+   systemd SYSTEM, n=5: application contract, queued game PCM and second
+   flip, idle PSS after six seconds, wakeups per idle minute, SYSTEM bytes.
+   Then hotplug a USB pad and a Bluetooth pad, the lid and the jack.
+5. **Integrated build** only after the C trial passes with no regression.
+
+## Open questions
+
+- Does WirePlumber behave identically with no system bus at boot, including
+  jack detection and the device reservation it does over D-Bus?
+- Which `syslog()` users exist, and does any service need journal metadata?
+- Does anything read `/run/systemd` or call `sd_notify` beyond the units
+  above (PipeWire uses `Type=simple`; dbus uses notify)?
+- Which accessory hwdb entries do SDL and libinput actually consult for
+  USB and Bluetooth pads?
