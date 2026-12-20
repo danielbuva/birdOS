@@ -346,6 +346,10 @@ qualification. A cold start on B is covered above.
   decisions open until the positions of pauses are measured. Of six
   starts after a 10-minute heavy load the first three were slow and the
   next three normal. Three after an 8 GiB read were also normal.
+  In [two slow trials of the same payload](../kernel/uboot-fast/jump/README.md#how-long-the-slow-reads-lasted)
+  the DTB call started within 0.45 ms of the same offset from the
+  selector, yet its reads took 60.87 and 246.68 ms. Keep the last
+  small reads in any comparison of kernel and archive loading.
   Five of the eight also missed [TF1 partition discovery](../kernel/uboot-fast/jump/README.md#partition-discovery-after-a-slow-read)
   in Linux. The development archive extends its existing event wait once
   when the whole disk is present. Only the guest has tested this change.

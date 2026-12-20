@@ -708,6 +708,14 @@ The [read milliseconds](https://docs.kernel.org/6.18/admin-guide/iostats.html)
 sum request times, including concurrent waits. Never add them to elapsed
 time. A trial without a matching boot ID stops the report for that arm.
 
+Within `file_reads`, `from_selector_ms` measures from the selector's
+getfile marker to the start of this file call. `call_ms` spans the
+whole call and `ms` covers its reads. With a paired, frequency-matched
+counter sample, `linux_origin_from_selector_ms` gives both bounds on
+the Linux clock origin. The three Linux log stamps in `sd_milestones_us`
+mark host initialization, the card message and the partition listing.
+They include kernel work and logging and cannot time individual reads.
+
 Add `--files` to compare the command intervals to the four file calls.
 This needs a complete trace with successful reads, no retries, matching
 command and sector counts and nonoverlapping times inside each call.
@@ -798,6 +806,36 @@ codec. In the 12 controls without pauses, none of the 32 long gaps met
 that condition.
 These are sensitivity checks. Long callbacks can hide a pause, and
 unrelated long intervals can fill the trace. Keep the unfiltered events.
+
+### How long the slow reads lasted
+
+Two slow B/B trials (`r28` and `n-cand-2`, both `all6t`) used the same
+recorded payload path, release and file lengths. The counts were 8,
+22, 8 and 8 reads for the selector, kernel, archive and DTB, with the
+same byte totals per file. Their two ordinary controls had the same
+counts. The [offline report](#sd-read-observations) pairs each boot
+with its own Linux record. Times below are in milliseconds.
+
+| Interval | Ordinary range | r28 | n-cand-2 |
+|---|---:|---:|---:|
+| Selector call start to DTB call start | 486.98–487.40 | 1801.37 | 1801.81 |
+| DTB reads | 4.12–4.17 | 60.87 | 246.68 |
+| Linux card message to partition listing | 2.73–2.88 | 2.83 | 33.20 |
+| Linux disk check after selection | 123.35–123.47 | 123.66 | 1186.75 |
+| Storage ready from Linux origin | 657–659 | 644 | 1758 |
+
+Nearly equal start offsets and identical read counts led to very
+different final reads. A fixed wait before opening the DTB has no
+support here. Keep tracing through the last small file and Linux
+enumeration. A fast final read also cannot exclude a later pause.
+
+Of six detailed slow starts, three had 242.53–243.69 ms excess in
+DTB reads. Only those three had a late listing. Against the same
+ordinary controls per payload and file length (n=2, 12 and 5), the
+listing interval increased by 30.391, 30.473 and 30.581 ms. The
+other three differed by −0.055 to +0.046 ms. The similarity to the
+30.38 ms selector model is a lead. Neither Linux log stamps nor DTB
+totals show a specific command, its response time or the cause.
 
 ### Partition discovery after a slow read
 

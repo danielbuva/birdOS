@@ -1384,7 +1384,21 @@ class BootReferenceTests(unittest.TestCase):
             self.assertEqual(first["linux_steps_ms"], {"storage_loop_to_ext4": 243})
             self.assertEqual(first["cumulative_tf1"], a["tf1_io"])
             self.assertEqual(first["file_reads"]["kernel"],
-                             dict(file_bytes=8150, ms=60, sectors=18, commands=2))
+                             dict(file_bytes=8150, ms=60, sectors=18, commands=2,
+                                  from_selector_ms=28, call_ms=65))
+            self.assertEqual(first["sd_milestones_us"], [1000, 2000, 4800])
+            self.assertNotIn("linux_origin_from_selector_ms", first)
+            a.update(release_id="volume", kernel_release="7", manifest_sha256="e" * 64)
+            clock = dict(boot_id=a["boot_id"], release_id="volume", kernel_release="7",
+                         manifest_sha256="e" * 64, cntfrq_hz=24000000,
+                         counter_minus_boottime_min_ns=350000000, counter_minus_boottime_max_ns=350010000)
+            a["boot_clock"] = clock
+            self.assertEqual(collect(a, b)[0]["linux_origin_from_selector_ms"], [203, 203.01])
+            for bad in (dict(boot_id="other"), dict(manifest_sha256="c" * 64),
+                        dict(cntfrq_hz=12000000), dict(counter_minus_boottime_max_ns=352000000),
+                        dict(counter_minus_boottime_min_ns=268000000, counter_minus_boottime_max_ns=268001000)):
+                with self.assertRaises(ValueError):
+                    collect(dict(a, boot_clock=dict(clock, **bad)), b)
             self.assertEqual(second["ready_ms"]["storage_ready"], 640)
             self.assertIsNone(second["cumulative_tf1"])
             self.assertNotIn("file_reads", second)

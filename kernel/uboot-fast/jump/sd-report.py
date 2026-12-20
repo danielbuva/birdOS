@@ -222,13 +222,29 @@ def timeline(sample):
     stages = abi["benchmark"]()["parse_uboot_ticks"](raw, sizes)
     if "uboot_initramfs_load" not in stages:
         return result
-    hz = abi["cells"](raw["bird,boot-ticks"])[0]
+    hz, *ticks = abi["cells"](raw["bird,boot-ticks"])
     detail = abi["nested"](raw, hz)
     if detail and all(detail[n + "_commands"] for n in abi["FILES"]):
+        starts = abi["cells"](raw["bird,boot-detail"])[3:19:4]
+        ends = ticks[4:8]
         result["file_reads"] = {
             n: dict(file_bytes=size, ms=detail[n + "_mmc"],
+                    from_selector_ms=(start - starts[0]) * 1000 / hz,
+                    call_ms=(end - start) * 1000 / hz,
                     sectors=detail[n + "_bytes"] // 512, commands=detail[n + "_commands"])
-            for n, size in zip(abi["FILES"], sizes)}
+            for n, size, start, end in zip(abi["FILES"], sizes, starts, ends)}
+        clock = abi["literal"](sample.get("boot_clock"))
+        if clock and "cntfrq_hz" in clock:
+            # Reuse the recorder's boot, release and uncertainty checks.
+            # Keep its sample and metrics intact.
+            abi["benchmark"]()["pair_boot_clock"](dict(sample, metrics={}), clock)
+            if clock["cntfrq_hz"] != hz:
+                raise ValueError("boot clock and file counter frequencies differ")
+            bounds = [clock[f"counter_minus_boottime_{side}_ns"] * hz for side in ("min", "max")]
+            if bounds[0] < ends[-1] * 10**9:
+                raise ValueError("Linux clock origin overlaps firmware file reads")
+            result["linux_origin_from_selector_ms"] = [
+                (ns_ticks - starts[0] * 10**9) / (hz * 10**6) for ns_ticks in bounds]
     return result
 
 
@@ -278,6 +294,8 @@ def reports(out, labels, sectors=None, files=False, include_timeline=False):
         sd = sample.get("sd_milestones_us")
         if sd and (len(sd) != 3 or not 0 <= sd[0] <= sd[1] <= sd[2]):
             raise ValueError(f"inconsistent SD milestones for {ident}")
+        if include_timeline and sd:
+            result["sd_milestones_us"] = sd
         steps = sample.get("init_steps_ms") or {}
         yield dict(boot_id=ident, label=label, disk_target=sample.get("disk_target"),
                    card_to_partitions_us=sd[2] - sd[1] if sd else None,
