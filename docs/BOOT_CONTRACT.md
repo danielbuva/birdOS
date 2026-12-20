@@ -48,23 +48,47 @@ page in the same commit as any change to a contract it describes.
 #### Firmware reads before U-Boot proper (Guest)
 
 The [diskless SPL test](../kernel/uboot-fast/check/spl-read.py) starts
-after DRAM and card setup and stops before executing BL31. It uses the
-unchanged 40 KiB SPL from a saved loader file. The linked reader fetches
+after DRAM setup and stops before executing BL31. It uses the unchanged
+40 KiB SPL from a saved loader file. Compare an initialized block device
+with a simulated SDHC card using the linked `mmc_init` and `mmc_bread`.
+The linked reader fetches
 [one header sector](https://github.com/u-boot/u-boot/blob/v2026.01/include/spl_load.h#L17-L27)
 and then [the whole FIT](https://github.com/u-boot/u-boot/blob/v2026.01/common/spl/spl_fit.c#L703-L739)
 including the first sector again. All three components are embedded.
 
-| Saved loader | FIT bytes | Requests at LBA 96 | Temporary allocation at 0x4fd00000 |
+| Saved loader | FIT bytes | Requests at LBA 96 | Temporary FIT bytes |
 |---|---:|---:|---:|
 | One-copy and earlier inline | 371,017 | 1 + 725 sectors | 371,200 bytes |
 | Earlier B candidate `64155294` | 425,473 | 1 + 832 sectors | 425,984 bytes |
 | Safe mode on B | 433,209 | 1 + 847 sectors | 433,664 bytes |
 
-All four placed BL31, proper and its control tree byte for byte.
-Returning zero blocks for either read gave a load error and left the
-entry unset in all eight failure cases. The two requests are outside
-the birdjump interval. Neither ROM reads nor physical card timing can
-be inferred from this test. A [combined replay through kernel placement](../kernel/uboot-fast/jump/README.md#ordinary-restarts-outside-the-jump-harness)
+The fixture allocates the FIT at 0x4fd00000 with an existing device.
+Creating the card first uses 512 bytes and moves that buffer to
+0x4fd00200. Across 68 cases (17 per loader), 44 loads placed all three
+components byte for byte, 20 failed with the entry unset and four
+stopped at card initialization. The scripted host exercises these
+decisions in the linked SPL.
+
+* Identification used one data line at 400 kHz. With both capabilities
+  advertised the SPL selected four at 50 MHz. When the card refused
+  four lines, the [mode search](https://github.com/u-boot/u-boot/blob/v2026.01/drivers/mmc/mmc.c#L1870-L1928)
+  selected one at 50 MHz. When only High Speed failed, it selected
+  four at 25 MHz. When both failed, it selected one at 25 MHz.
+* [ACMD41](https://github.com/u-boot/u-boot/blob/v2026.01/drivers/mmc/mmc.c#L661-L708)
+  succeeded on response 1,001 after 1,000 busy replies. Another busy
+  reply at that point ended initialization before any firmware read.
+  The loop counts attempts. In addition to the 1 ms between attempts,
+  two 48-bit commands and their two [48-bit replies](https://users.ece.utexas.edu/~valvano/EE345M/SD_Physical_Layer_Spec.pdf)
+  need at least 0.48 ms per pair at 400 kHz. With 1 ms waits the
+  resulting minimum for 1,000 retries is 1.48 seconds.
+* The SPL issued CMD16 for 512 bytes before each read. Four consecutive
+  failures of the first CMD16 recovered on the fifth attempt. Five
+  failed attempts or a failed data read stopped loading.
+
+The host callbacks stand in for the controller. ROM reads, signal
+quality, hardware resets and actual card times remain unmeasured.
+Both requests precede the birdjump interval. A
+[combined replay through kernel placement](../kernel/uboot-fast/jump/README.md#ordinary-restarts-outside-the-jump-harness)
 still leaves 69 ms of one earlier restart unexplained under the
 4096-sector pause model. Run the SPL test from a saved standalone file with
 `python3 -B kernel/uboot-fast/check/spl-read.py "$LOADER"`.

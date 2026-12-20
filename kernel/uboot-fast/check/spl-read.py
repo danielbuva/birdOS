@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay the pinned SPL's firmware reads in QEMU, without a disk or a board."""
+"""Replay the pinned SPL's SD setup and firmware reads in QEMU, without a disk or a board."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -16,6 +16,22 @@ EARLIER = "64155294f73f25b9423a4688f15e2dd5882bd7821483bd7351048954864d804a"
 SAFE = "7b370b2a2bdb219bb90ab6a7870e94a90a6de09a2876b8361fdedc2999557a7a"
 SPL = "0bef5378bc25e4597512fc302f90fa6afe994e3eff09a7a6d16fc3e95b95f26c"
 NODES = runpy.run_path(str(HERE.parent / "jump/fit-payload.py"))["fdt_nodes"]
+WIDE, HIGH_SPEED, REFUSE_SPEED, REFUSE_WIDTH = 1, 2, 4, 8
+BOTH = WIDE | HIGH_SPEED
+# Expected data width, MHz and rejected attempts in order. The host can
+# try High Speed with one data line before reverting to legacy speed.
+W4 = ("refused_width", 4)
+HS4 = ("refused_speed_at_width", 4)
+HS1 = ("refused_speed_at_width", 1)
+MODES = {
+    0: (1, 25, ()),
+    WIDE: (4, 25, ()),
+    HIGH_SPEED: (1, 50, ()),
+    BOTH: (4, 50, ()),
+    BOTH | REFUSE_SPEED: (4, 25, (HS4, HS1)),
+    BOTH | REFUSE_WIDTH: (1, 50, (W4,)),
+    BOTH | REFUSE_SPEED | REFUSE_WIDTH: (1, 25, (W4, HS1, W4)),
+}
 
 
 def build(work):
@@ -33,38 +49,62 @@ SECTIONS {
                    cwd=work, check=True)
 
 
-def replay(work, fit, fail):
+def expected_trace(blocks, dtb, size, fail, caps, busy, length_errors):
+    """The simple control already has a block device. The SD path creates one."""
+    trace = []
+    base = 0
+    if caps is not None:
+        trace += [("identify_width", 1), ("identify_clock", 400000)]
+        if busy > 1000:
+            return trace + [("polls", 1001), ("init", 0xffffffa1)]  # -EOPNOTSUPP
+        width, mhz, refusals = MODES[caps]
+        trace.extend(refusals)
+        trace += [("polls", busy + 1), ("init", 0), ("width", width), ("clock", mhz * 1000000)]
+        base = 512  # mmc_create uses this much of the guest's simple allocator
+        trace += [("length", 512)] * min(5, length_errors + 1)
+    if length_errors < 5:
+        if caps is not None:
+            trace.append(("cmd", 17))
+        trace += [("lba", 96), ("blocks", 1), ("buffer", 0x49ffffc0)]
+        if fail != 1:
+            if caps is not None:
+                trace += [("length", 512), ("cmd", 18)]
+            trace += [("lba", 96), ("blocks", blocks), ("buffer", 0x4fd00000 + base)]
+            base += blocks * 512
+    # Failed block length or data transfer must leave the entry unset,
+    # including after allocating the second read's temporary buffer.
+    error = fail or length_errors >= 5
+    trace += [("result", 0xffffffda if error else 0), ("load", 0 if error else 0x40000000),
+              ("entry", 0 if error else 0x40000000), ("dtb", 0 if error else dtb),
+              ("size", 0 if error else size), ("allocated", base)]
+    return trace
+
+
+def replay(work, fit, fail, caps=None, busy=0, length_errors=0):
     nodes, _ = NODES(fit)
     proper, atf, tree = (nodes["/images/" + k]["data"] for k in ("uboot", "atf", "fdt-1"))
     dtb = 0x4a000000 + len(proper) + (-len(proper) % 8)
     blocks = (len(fit) + 511) // 512
-    (work / "fixture").write_bytes(struct.pack("<QQ", fail, blocks) + fit + bytes(-len(fit) % 512))
-    # Observe the placed bytes in disposable guest memory after poweroff.
-    ram = work / "ram"
-    result = subprocess.run([
-        "qemu-system-aarch64", "-object", "memory-backend-file,id=m,size=512M,mem-path=ram,share=on",
-        "-machine", "virt,gic-version=3,memory-backend=m", "-cpu", "cortex-a53", "-m", "512",
-        "-nodefaults", "-nographic", "-icount", "shift=0", "-serial", "stdio", "-nic", "none",
-        "-kernel", "entry", "-device", "loader,file=spl,addr=0x52020000,force-raw=on",
-        "-device", "loader,file=fixture,addr=0x58000000,force-raw=on"],
-        cwd=work, check=True, timeout=30, stdin=subprocess.DEVNULL, text=True, stdout=subprocess.PIPE)
-    expected = [("lba", 96), ("blocks", 1), ("buffer", 0x49ffffc0)]
-    if fail != 1:
-        expected += [("lba", 96), ("blocks", blocks), ("buffer", 0x4fd00000)]
-    # SPL reports -ENOSYS on these two failed raw reads. It must leave
-    # the entry unset, including after an allocation for the second read.
-    expected += [("result", 0xffffffda if fail else 0), ("load", 0 if fail else 0x40000000),
-                 ("entry", 0 if fail else 0x40000000), ("dtb", 0 if fail else dtb),
-                 ("size", 0 if fail else len(atf)), ("allocated", 0 if fail == 1 else blocks * 512)]
-    if result.stdout != "".join(f"{k} {v:016x}\n" for k, v in expected):
-        raise ValueError(f"unexpected SPL trace with failure at {fail}\n{result.stdout}")
-    if not fail:
-        with ram.open("rb") as f:
+    header = struct.pack("<QQ4I", fail, blocks, caps is not None, caps or 0, busy, length_errors)
+    (work / "fixture").write_bytes(header + fit + bytes(-len(fit) % 512))
+    expected = expected_trace(blocks, dtb, len(atf), fail, caps, busy, length_errors)
+    # Start every run with fresh RAM, even after a failed comparison.
+    with tempfile.NamedTemporaryFile(dir=work) as ram:
+        name = Path(ram.name).name
+        result = subprocess.run([
+            "qemu-system-aarch64", "-object", f"memory-backend-file,id=m,size=512M,mem-path={name},share=on",
+            "-machine", "virt,gic-version=3,memory-backend=m", "-cpu", "cortex-a53", "-m", "512",
+            "-nodefaults", "-nographic", "-icount", "shift=4", "-serial", "stdio", "-nic", "none",
+            "-kernel", "entry", "-device", "loader,file=spl,addr=0x52020000,force-raw=on",
+            "-device", "loader,file=fixture,addr=0x58000000,force-raw=on"],
+            cwd=work, check=True, timeout=30, stdin=subprocess.DEVNULL, text=True, stdout=subprocess.PIPE)
+        if result.stdout != "".join(f"{k} {v:016x}\n" for k, v in expected):
+            raise ValueError(f"unexpected SPL trace: {fail=} {caps=} {busy=} {length_errors=}\n{result.stdout}")
+        if ("entry", 0x40000000) in expected:
             for address, data in ((0x40000000, atf), (0x4a000000, proper), (dtb, tree)):
-                f.seek(address - 0x40000000)
-                if f.read(len(data)) != data:
+                ram.seek(address - 0x40000000)
+                if ram.read(len(data)) != data:
                     raise ValueError(f"SPL placement mismatch at {address:#x}")
-    ram.unlink()
     return blocks
 
 
@@ -78,9 +118,16 @@ def check(work, path):
             digest not in (KNOWN["control"], KNOWN["inline"], EARLIER, SAFE)):
         raise ValueError("unreviewed loader or SPL layout")
     (work / "spl").write_bytes(spl)
-    for fail in (0, 1, 2):
-        blocks = replay(work, fit, fail)
-    print(f"PASS {digest[:8]} LBA 96, 1 + {blocks} sectors, placement and both failed reads")
+    # Compare a preinitialized block device with the linked SDHC path.
+    for caps in (None, *MODES):
+        failures = (0, 1, 2) if caps in (None, BOTH) else (0,)
+        for fail in failures:
+            blocks = replay(work, fit, fail, caps)
+    for busy in (1, 1000, 1001):
+        replay(work, fit, 0, BOTH, busy=busy)
+    for errors in (4, 5):
+        replay(work, fit, 0, BOTH, length_errors=errors)
+    print(f"PASS {digest[:8]} LBA 96, 1 + {blocks} sectors, SD setup, placement and failures")
 
 
 if __name__ == "__main__":
