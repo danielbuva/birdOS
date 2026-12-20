@@ -146,6 +146,13 @@ def check(game):
     retry = ";36 VRR_RUNLOOP_TOGGLE"
     live = (2, 60, 202)
     chosen = (1, 80, 101)
+    # Closing may take Undo storage but has to serialize the current
+    # machine, including when its size changed after the slot load.
+    for flags, size in ((0, 8), (8, 4104)):
+        game.rom.write_bytes(bytes([2, 0, 0, 0, flags]))
+        game.put({"Pair.srm": struct.pack("<I", 202), "Pair.state1": old})
+        game.run(commands=load, frames=60, threaded=False)
+        assert struct.unpack_from("<III", pairs.plain(game.auto), 12) == (size, 1, 80)
     trial(load, chosen)
     trial(load, (1, 80, 202), protected=True)
     trial(load, live, capture=1, restores=[])

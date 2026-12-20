@@ -1151,6 +1151,15 @@ The regression holds the read until Quit and checks the older state,
 newer cartridge, original slot and reopen with and without RTC. Repeat
 with real inputs and storage. These counts describe a forced ordering.
 
+**Closing after a load.** After draining callbacks, the final writer
+can take the exact-sized Undo allocation. Serialize the current machine
+again. If sizes differ, release the old buffer before allocating. Keep
+Undo during play and periodic saves. The delayed Gambatte load above
+used two overlapping 35080-byte allocations before and one after in
+three arm64 Linux trials per encoding. Stripped executable and writable
+spans stayed at 4013 and 420 pages. This measures allocation lifetime,
+not a device peak or latency gain.
+
 **Limited slot rotation, host.** A failed save used to retire a slot
 and its picture before publication. A second game named `Pair.state-copy`
 could even lose its own state during a save of `Pair`. Match the complete

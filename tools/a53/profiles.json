@@ -99,6 +99,12 @@
     "scope": "A53 GCC 14.4, guest Gambatte and linked entry inspection only. No accessory latency result on hardware.",
     "evidence": "docs/BOOT_TO_GAME_HANDOFF.md#direct-source-sessions"
   },
+  "retroarch-exit-reuse": {
+    "sha256": "2968da672135d7c0e4a2cc28f5332d9b466ef54070cd5846e2fabc7aa6b827f4",
+    "recipe": "tools/system/apps.sh arm64 isolated incremental rebuild, stripped after linking",
+    "scope": "A53 GCC 14.4, Linux host delayed Gambatte slot load then quit, raw and RZIP. Allocation count only.",
+    "evidence": "docs/BOOT_TO_GAME_HANDOFF.md#mixed-save-generations"
+  },
   "mpv-source": {
     "sha256": "112f233aa0a8430282d16d007c2db5c063f10cc18cb1d42b14c873dcccdb5b1d",
     "recipe": "tools/system/apps.sh (145-download SDK, seatd rebuilt, work=/work/validated, MPV rebuilt after Lua header fix)",
