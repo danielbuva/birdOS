@@ -1,0 +1,768 @@
+/* birdOS PID 1. Experiment: see docs/SUPERVISOR.md.
+ *
+ * One fixed service table (bird-init.h), no unit parser, no generators, no
+ * bus. Idle blocks in epoll with no timer armed unless a restart or a stop
+ * deadline is pending. Each service runs in its own cgroup2 directory so a
+ * stop reaches every process it left behind.
+ *
+ * Outside PID 1 (BIRD_INIT_ROOT set) it becomes a child subreaper and skips
+ * mounts, sysctls and reboot, so a guest or container can test the table.
+ */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <sched.h>
+#include <signal.h>
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/epoll.h>
+#include <sys/mount.h>
+#include <sys/prctl.h>
+#include <sys/reboot.h>
+#include <sys/resource.h>
+#include <sys/signalfd.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/timerfd.h>
+#include <sys/un.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+#define ARRAY(a) (sizeof(a) / sizeof((a)[0]))
+#define MS 1000000LL
+
+enum kind { ONESHOT, SIMPLE };
+enum restart { NEVER, ON_FAILURE, ALWAYS };
+enum state { WAITING, RUNNING, DONE, FAILED, STOPPED, SKIPPED, RESTARTING, STOPPING };
+
+struct service {
+    const char *name;
+    enum kind kind;
+    const char *const *argv;
+    const char *const *post;    /* run once after the main process exits */
+    const char *after;          /* space separated names: ordering only */
+    const char *requires;       /* names that must not have failed */
+    const char *if_exists;      /* start only if this path exists */
+    const char *unless_exists;  /* start only if this path is missing */
+    enum restart restart;
+    int restart_ms;
+    int stop_ms;                /* SIGTERM to SIGKILL */
+    int nice;
+    bool on_demand;             /* only from the control socket */
+    bool private_mounts;        /* own mount namespace */
+    bool ignore_failure;        /* a nonzero exit still counts as done */
+    const char *const *binds;   /* "SRC DST" binds, or "ro PATH"; implies private mounts */
+    const char *const *env;     /* added to the common environment */
+};
+
+#ifdef BIRD_INIT_TABLE
+#include BIRD_INIT_TABLE
+#else
+#include "bird-init.h"
+#endif
+
+#define N ARRAY(services)
+
+static struct {
+    enum state state;
+    pid_t pid, post_pid;
+    int status;
+    long long deadline;         /* restart or kill time, monotonic ns */
+    long long started, ready;
+} run[N];
+
+static const char *root = "";
+static bool pid1, shutting_down;
+static int shutdown_how;
+static int epfd, sigfd, timerfd, ctlfd, logfd = -1;
+static long long boot_ns;
+
+static long long now(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1000000000LL + t.tv_nsec;
+}
+
+static void say(const char *fmt, ...)
+{
+    char line[512];
+    long long t = now() - boot_ns;
+    int n = snprintf(line, sizeof line, "%lld.%03lld ", t / 1000000000LL, t / MS % 1000);
+    va_list ap;
+    va_start(ap, fmt);
+    n += vsnprintf(line + n, sizeof line - n - 1, fmt, ap);
+    va_end(ap);
+    if (n > (int)sizeof line - 2)
+        n = sizeof line - 2;
+    line[n++] = '\n';
+    if (logfd >= 0 && write(logfd, line, n) < 0) { /* nothing left to tell */ }
+}
+
+static char *path(const char *rel)
+{
+    static char buf[4][PATH_MAX];
+    static int k;
+    char *b = buf[k++ & 3];
+    snprintf(b, PATH_MAX, "%s%s", root, rel);
+    return b;
+}
+
+static int index_of(const char *name, size_t len)
+{
+    for (size_t i = 0; i < N; i++)
+        if (strlen(services[i].name) == len && !memcmp(services[i].name, name, len))
+            return (int)i;
+    return -1;
+}
+
+/* Calls fn for each name in a space separated list. Stops on false. */
+static bool each(const char *list, bool (*fn)(int))
+{
+    if (!list)
+        return true;
+    for (const char *p = list; *p;) {
+        size_t n = strcspn(p, " ");
+        if (n) {
+            int i = index_of(p, n);
+            if (i < 0 || !fn(i))
+                return false;
+        }
+        p += n + (p[n] == ' ');
+    }
+    return true;
+}
+
+static bool settled(int i)
+{
+    enum state s = run[i].state;
+    return s == DONE || s == FAILED || s == SKIPPED || s == STOPPED ||
+           (s == RUNNING && services[i].kind == SIMPLE);
+}
+
+static bool not_failed(int i)
+{
+    return settled(i) && run[i].state != FAILED;
+}
+
+static bool write_file(const char *file, const char *text)
+{
+    int fd = open(file, O_WRONLY | O_CLOEXEC);
+    if (fd < 0)
+        return false;
+    bool ok = write(fd, text, strlen(text)) >= 0;
+    if (!ok)
+        say("write %s: %s", file, strerror(errno));
+    close(fd);
+    return ok;
+}
+
+static void cgroup_of(int i, char *buf, size_t n)
+{
+    snprintf(buf, n, "%s/sys/fs/cgroup/bird/%s", root, services[i].name);
+}
+
+/* The common environment, then the service's own additions. */
+static void build_env(const struct service *s, char **out, size_t max)
+{
+    size_t n = 0;
+    for (size_t k = 0; common_env[k] && n < max - 1; k++)
+        out[n++] = (char *)common_env[k];
+    for (size_t k = 0; s->env && s->env[k] && n < max - 1; k++)
+        out[n++] = (char *)s->env[k];
+    out[n] = NULL;
+}
+
+static pid_t spawn(int i, const char *const *argv)
+{
+    const struct service *s = &services[i];
+    char cg[PATH_MAX], log[PATH_MAX];
+    cgroup_of(i, cg, sizeof cg);
+    mkdir(cg, 0755);
+    snprintf(log, sizeof log, "%s/run/bird/log/%s", root, s->name);
+
+    pid_t pid = fork();
+    if (pid)
+        return pid;
+
+    sigset_t all;
+    sigemptyset(&all);
+    sigprocmask(SIG_SETMASK, &all, NULL);
+    setsid();
+    char self[32];
+    snprintf(self, sizeof self, "%d\n", getpid());
+    strncat(cg, "/cgroup.procs", sizeof cg - strlen(cg) - 1);
+    write_file(cg, self);
+    if ((s->private_mounts || s->binds) &&
+        (unshare(CLONE_NEWNS) || mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL)))
+        _exit(126);
+    for (size_t k = 0; s->binds && s->binds[k]; k++) {
+        char src[PATH_MAX], dst[PATH_MAX];
+        if (sscanf(s->binds[k], "%4095s %4095s", src, dst) != 2)
+            _exit(126);
+        bool ro = !strcmp(src, "ro");
+        if (mount(ro ? dst : src, dst, NULL, MS_BIND, NULL) ||
+            (ro && mount(NULL, dst, NULL, MS_BIND | MS_REMOUNT | MS_RDONLY, NULL)))
+            _exit(126);
+    }
+    if (s->nice)
+        setpriority(PRIO_PROCESS, 0, s->nice);
+    int in = open("/dev/null", O_RDONLY);
+    int out = open(log, O_WRONLY | O_CREAT | O_APPEND, 0640);
+    if (in < 0 || out < 0 || dup2(in, 0) < 0 || dup2(out, 1) < 0 || dup2(out, 2) < 0)
+        _exit(126);
+    char *env[64];
+    build_env(s, env, ARRAY(env));
+    execve(argv[0], (char *const *)argv, env);
+    _exit(127);
+}
+
+static void arm_timer(void);
+
+static void start(int i)
+{
+    const struct service *s = &services[i];
+    if (s->if_exists && access(path(s->if_exists), F_OK)) {
+        run[i].state = SKIPPED;
+        say("%s skipped: no %s", s->name, s->if_exists);
+        return;
+    }
+    if (s->unless_exists && !access(path(s->unless_exists), F_OK)) {
+        run[i].state = SKIPPED;
+        say("%s skipped: %s exists", s->name, s->unless_exists);
+        return;
+    }
+    run[i].pid = spawn(i, s->argv);
+    if (run[i].pid < 0) {
+        run[i].state = FAILED;
+        say("%s fork: %s", s->name, strerror(errno));
+        return;
+    }
+    run[i].state = RUNNING;
+    run[i].started = now();
+    if (s->kind == SIMPLE)
+        run[i].ready = run[i].started;
+    say("%s start pid %d", s->name, run[i].pid);
+}
+
+/* Start everything whose ordering is satisfied. Repeat until stable. */
+static void schedule(void)
+{
+    if (shutting_down)
+        return;
+    for (bool again = true; again;) {
+        again = false;
+        for (size_t i = 0; i < N; i++) {
+            if (run[i].state != WAITING || services[i].on_demand)
+                continue;
+            if (!each(services[i].after, settled) || !each(services[i].requires, settled))
+                continue;
+            if (!each(services[i].requires, not_failed)) {
+                run[i].state = SKIPPED;
+                say("%s skipped: a requirement failed", services[i].name);
+            } else {
+                start((int)i);
+            }
+            again = true;
+        }
+    }
+}
+
+static void kill_group(int i, int sig)
+{
+    char cg[PATH_MAX];
+    cgroup_of(i, cg, sizeof cg);
+    if (sig == SIGKILL) {
+        strncat(cg, "/cgroup.kill", sizeof cg - strlen(cg) - 1);
+        if (!write_file(cg, "1\n") && run[i].pid > 0)
+            kill(run[i].pid, SIGKILL);
+        return;
+    }
+    strncat(cg, "/cgroup.procs", sizeof cg - strlen(cg) - 1);
+    FILE *f = fopen(cg, "re");
+    if (!f) {
+        if (run[i].pid > 0)
+            kill(run[i].pid, sig);
+        return;
+    }
+    int pid;
+    while (fscanf(f, "%d", &pid) == 1)
+        kill(pid, sig);
+    fclose(f);
+}
+
+static bool group_empty(int i)
+{
+    char cg[PATH_MAX];
+    cgroup_of(i, cg, sizeof cg);
+    strncat(cg, "/cgroup.procs", sizeof cg - strlen(cg) - 1);
+    FILE *f = fopen(cg, "re");
+    if (!f)
+        return true;
+    int c = fgetc(f);
+    fclose(f);
+    return c == EOF;
+}
+
+static void stop(int i)
+{
+    if (run[i].state == RESTARTING) {
+        run[i].state = STOPPED;
+        return;
+    }
+    if (run[i].state != RUNNING)
+        return;
+    run[i].state = STOPPING;
+    run[i].deadline = now() + (long long)(services[i].stop_ms ? services[i].stop_ms : 5000) * MS;
+    kill_group(i, SIGTERM);
+    say("%s stop", services[i].name);
+    arm_timer();
+}
+
+static void exited(int i, int status)
+{
+    const struct service *s = &services[i];
+    bool ok = WIFEXITED(status) && (WEXITSTATUS(status) == 0 || s->ignore_failure);
+    bool was_stopping = run[i].state == STOPPING;
+    run[i].pid = 0;
+    run[i].status = status;
+    say("%s exit %s %d after %lld ms", s->name, WIFEXITED(status) ? "code" : "signal",
+        WIFEXITED(status) ? WEXITSTATUS(status) : WTERMSIG(status), (now() - run[i].started) / MS);
+    if (s->kind == SIMPLE || was_stopping) {
+        if (!group_empty(i))
+            kill_group(i, SIGKILL);
+    }
+    if (s->post)
+        run[i].post_pid = spawn(i, s->post);
+    if (was_stopping || shutting_down) {
+        run[i].state = STOPPED;
+    } else if (s->kind == ONESHOT && ok) {
+        run[i].state = DONE;
+        run[i].ready = now();
+    } else if (s->restart == ALWAYS || (s->restart == ON_FAILURE && !ok)) {
+        run[i].state = RESTARTING;
+        run[i].deadline = now() + (long long)s->restart_ms * MS;
+        arm_timer();
+    } else {
+        run[i].state = ok ? STOPPED : FAILED;
+    }
+}
+
+static void reap(void)
+{
+    for (;;) {
+        int status;
+        pid_t pid = waitpid(-1, &status, WNOHANG);
+        if (pid <= 0)
+            return;
+        for (size_t i = 0; i < N; i++) {
+            if (run[i].pid == pid) {
+                exited((int)i, status);
+                break;
+            }
+            if (run[i].post_pid == pid) {
+                run[i].post_pid = 0;
+                break;
+            }
+        }
+    }
+}
+
+static void arm_timer(void)
+{
+    long long next = 0;
+    for (size_t i = 0; i < N; i++)
+        if ((run[i].state == RESTARTING || run[i].state == STOPPING) &&
+            (!next || run[i].deadline < next))
+            next = run[i].deadline;
+    struct itimerspec t = { 0 };
+    if (next) {
+        t.it_value.tv_sec = next / 1000000000LL;
+        t.it_value.tv_nsec = next % 1000000000LL;
+    }
+    timerfd_settime(timerfd, TFD_TIMER_ABSTIME, &t, NULL);
+}
+
+static void timer(void)
+{
+    uint64_t n;
+    if (read(timerfd, &n, sizeof n) < 0) { /* spurious wakeup */ }
+    long long t = now();
+    for (size_t i = 0; i < N; i++) {
+        if (run[i].deadline > t)
+            continue;
+        if (run[i].state == RESTARTING) {
+            run[i].state = WAITING;
+            start((int)i);
+        } else if (run[i].state == STOPPING) {
+            say("%s did not stop, killing", services[i].name);
+            kill_group((int)i, SIGKILL);
+            run[i].deadline = t + 1000 * MS;
+        }
+    }
+    arm_timer();
+}
+
+static bool anything_running(void)
+{
+    for (size_t i = 0; i < N; i++)
+        if (run[i].state == STOPPING || run[i].pid || run[i].post_pid)
+            return true;
+    return false;
+}
+
+/* Reverse table order: the menu stops before the services it uses. */
+static void begin_shutdown(int how)
+{
+    if (shutting_down)
+        return;
+    shutting_down = true;
+    shutdown_how = how;
+    say("shutdown %s", how == RB_POWER_OFF ? "poweroff" : "reboot");
+    for (size_t i = N; i-- > 0;)
+        stop((int)i);
+}
+
+static void finish_shutdown(void)
+{
+    say("all services stopped");
+    if (!pid1)
+        exit(0);
+    kill(-1, SIGTERM);
+    usleep(200000);
+    kill(-1, SIGKILL);
+    sync();
+    /* Writable mounts last-mounted first. Read-only remount if busy. */
+    char lines[64][256];
+    int n = 0;
+    FILE *f = fopen("/proc/self/mounts", "re");
+    char dev[256], where[256], type[64];
+    while (f && n < 64 && fscanf(f, "%255s %255s %63s %*s %*d %*d", dev, where, type) == 3) {
+        if (!strcmp(where, "/") || !strncmp(where, "/proc", 5) || !strncmp(where, "/sys", 4) ||
+            !strncmp(where, "/dev", 4) || !strcmp(type, "squashfs") || !strcmp(type, "tmpfs"))
+            continue;
+        snprintf(lines[n++], sizeof lines[0], "%s", where);
+    }
+    if (f)
+        fclose(f);
+    while (n-- > 0)
+        if (umount2(lines[n], 0))
+            mount(NULL, lines[n], NULL, MS_REMOUNT | MS_RDONLY, NULL);
+    sync();
+    reboot(shutdown_how);
+}
+
+/* Commands, one per datagram: start NAME, stop NAME, restart NAME,
+ * state NAME, poweroff, reboot. Root only, by socket mode. */
+static void control(void)
+{
+    char buf[128], reply[160];
+    struct sockaddr_un from;
+    socklen_t len = sizeof from;
+    ssize_t n = recvfrom(ctlfd, buf, sizeof buf - 1, 0, (struct sockaddr *)&from, &len);
+    if (n <= 0)
+        return;
+    buf[n] = 0;
+    buf[strcspn(buf, "\n")] = 0;
+    char *arg = strchr(buf, ' ');
+    if (arg)
+        *arg++ = 0;
+    int i = arg ? index_of(arg, strlen(arg)) : -1;
+    static const char *names[] = { "waiting", "running", "done", "failed", "stopped",
+                                   "skipped", "restarting", "stopping" };
+    snprintf(reply, sizeof reply, "ok");
+    if (!strcmp(buf, "poweroff")) {
+        begin_shutdown(RB_POWER_OFF);
+    } else if (!strcmp(buf, "reboot")) {
+        begin_shutdown(RB_AUTOBOOT);
+    } else if (i < 0) {
+        snprintf(reply, sizeof reply, "unknown");
+    } else if (!strcmp(buf, "start")) {
+        if (run[i].state != RUNNING && run[i].state != STOPPING && !(run[i].state == DONE)) {
+            run[i].state = WAITING;
+            start(i);
+            schedule();
+        }
+    } else if (!strcmp(buf, "stop")) {
+        stop(i);
+    } else if (!strcmp(buf, "restart")) {
+        if (run[i].state == RUNNING)
+            stop(i);
+        run[i].state = WAITING;
+        if (!run[i].pid)
+            start(i);
+    } else if (!strcmp(buf, "state")) {
+        snprintf(reply, sizeof reply, "%s %s %d", names[run[i].state],
+                 services[i].kind == SIMPLE ? "simple" : "oneshot", run[i].pid);
+    } else {
+        snprintf(reply, sizeof reply, "unknown");
+    }
+    if (len > sizeof(sa_family_t))
+        sendto(ctlfd, reply, strlen(reply), MSG_DONTWAIT, (struct sockaddr *)&from, len);
+}
+
+static void early_mounts(void)
+{
+    static const struct { const char *what, *where, *type, *opts; unsigned long flags; } m[] = {
+        { "proc", "/proc", "proc", NULL, MS_NOSUID | MS_NODEV | MS_NOEXEC },
+        { "sysfs", "/sys", "sysfs", NULL, MS_NOSUID | MS_NODEV | MS_NOEXEC },
+        { "devtmpfs", "/dev", "devtmpfs", "mode=755", MS_NOSUID },
+        { "tmpfs", "/run", "tmpfs", "mode=755", MS_NOSUID | MS_NODEV },
+        { "cgroup2", "/sys/fs/cgroup", "cgroup2", "nsdelegate", MS_NOSUID | MS_NODEV | MS_NOEXEC },
+    };
+    /* The early archive moved most of these. EBUSY means already there. */
+    for (size_t k = 0; k < ARRAY(m); k++)
+        if (mount(m[k].what, m[k].where, m[k].type, m[k].flags, m[k].opts) && errno != EBUSY)
+            say("mount %s: %s", m[k].where, strerror(errno));
+    for (size_t k = 0; k < ARRAY(mounts) && mounts[k].where; k++) {
+        mkdir(mounts[k].where, 0755);
+        if (mount(mounts[k].what, mounts[k].where, mounts[k].type, mounts[k].flags, mounts[k].opts))
+            say("mount %s: %s", mounts[k].where, strerror(errno));
+    }
+}
+
+/* /etc/machine-id links to this per-card file. Commit an ID once, on the
+ * first boot, and never replace a valid one. */
+static void machine_id(void)
+{
+    const char *file = path("/storage/.cache/systemd-machine-id");
+    char id[40] = { 0 };
+    int fd = open(file, O_RDONLY | O_CLOEXEC);
+    ssize_t n = fd < 0 ? 0 : read(fd, id, sizeof id - 1);
+    if (fd >= 0)
+        close(fd);
+    if (n == 33 && id[32] == '\n' && strspn(id, "0123456789abcdef") == 32)
+        return;
+    unsigned char raw[16];
+    if (getentropy(raw, sizeof raw))
+        return;
+    raw[6] = (raw[6] & 0x0f) | 0x40;    /* version 4, as systemd */
+    raw[8] = (raw[8] & 0x3f) | 0x80;
+    for (int k = 0; k < 16; k++)
+        snprintf(id + 2 * k, 3, "%02x", raw[k]);
+    id[32] = '\n';
+    fd = open(file, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0444);
+    if (fd < 0 || write(fd, id, 33) != 33 || fsync(fd))
+        say("machine-id: %s", strerror(errno));
+    else
+        say("machine-id committed");
+    if (fd >= 0)
+        close(fd);
+}
+
+static void prepare(void)
+{
+    if (pid1)
+        early_mounts();
+    for (size_t k = 0; k < ARRAY(directories); k++)
+        mkdir(path(directories[k].path), directories[k].mode);
+    for (size_t k = 0; k < ARRAY(links); k++)
+        if (symlink(links[k].target, path(links[k].path)) && errno != EEXIST)
+            say("link %s: %s", links[k].path, strerror(errno));
+    logfd = open(path("/run/bird/log/init"), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0640);
+    if (pid1) {
+        for (size_t k = 0; k < ARRAY(sysctls) && sysctls[k].file; k++)
+            write_file(sysctls[k].file, sysctls[k].value);
+        if (sethostname("birdOS", 6))
+            say("hostname: %s", strerror(errno));
+    }
+    mkdir(path("/sys/fs/cgroup/bird"), 0755);
+    machine_id();
+}
+
+static int control_socket(void)
+{
+    int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    struct sockaddr_un a = { .sun_family = AF_UNIX };
+    snprintf(a.sun_path, sizeof a.sun_path, "%s/run/bird/init.sock", root);
+    unlink(a.sun_path);
+    mode_t old = umask(077);
+    if (fd < 0 || bind(fd, (struct sockaddr *)&a, sizeof a))
+        say("control socket: %s", strerror(errno));
+    umask(old);
+    return fd;
+}
+
+static void watch(int fd)
+{
+    struct epoll_event e = { .events = EPOLLIN, .data.fd = fd };
+    epoll_ctl(epfd, EPOLL_CTL_ADD, fd, &e);
+}
+
+/* Client side: the verbs of systemctl that birdOS scripts use, so they can
+ * move one at a time. Unit names lose ".service". Anything else fails. */
+static void socket_path(struct sockaddr_un *a)
+{
+    const char *r = getenv("BIRD_INIT_ROOT");
+    size_t n = r ? strlen(r) : 0;
+    a->sun_family = AF_UNIX;
+    if (n > sizeof a->sun_path - sizeof "/run/bird/init.sock")
+        n = 0;
+    memcpy(a->sun_path, r ? r : "", n);
+    memcpy(a->sun_path + n, "/run/bird/init.sock", sizeof "/run/bird/init.sock");
+}
+
+static int ask(int fd, const char *verb, const char *name, char *reply, size_t n)
+{
+    char msg[160];
+    int len = snprintf(msg, sizeof msg, name ? "%s %s" : "%s", verb, name);
+    struct sockaddr_un a = { 0 };
+    socket_path(&a);
+    if (sendto(fd, msg, len, 0, (struct sockaddr *)&a, sizeof a) < 0)
+        return -1;
+    ssize_t r = recv(fd, reply, n - 1, 0);
+    if (r < 0)
+        return -1;
+    reply[r] = 0;
+    return 0;
+}
+
+static int client(int argc, char **argv)
+{
+    bool block = true, quiet = false;
+    const char *verb = NULL;
+    int first = 0;
+    for (int k = 1; k < argc; k++) {
+        if (!strcmp(argv[k], "--no-block"))
+            block = false;
+        else if (!strcmp(argv[k], "--quiet") || !strcmp(argv[k], "-q"))
+            quiet = true;
+        else if (!strcmp(argv[k], "--force") || !strcmp(argv[k], "--no-pager"))
+            continue;
+        else if (argv[k][0] == '-')
+            goto unsupported;
+        else if (!verb)
+            verb = argv[k];
+        else if (!first)
+            first = k;
+    }
+    if (!verb)
+        goto unsupported;
+    int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    struct sockaddr_un self = { .sun_family = AF_UNIX };
+    struct timeval tv = { .tv_sec = 2 };
+    if (fd < 0 || bind(fd, (struct sockaddr *)&self, sizeof(sa_family_t)) ||
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv)) {
+        perror("bird-init socket");
+        return 1;
+    }
+    char reply[160];
+    if ((!strcmp(verb, "poweroff") || !strcmp(verb, "reboot")) && !first)
+        return ask(fd, verb, NULL, reply, sizeof reply) ? 1 : 0;
+    bool is_active = !strcmp(verb, "is-active");
+    if (!is_active && strcmp(verb, "start") && strcmp(verb, "stop") && strcmp(verb, "restart"))
+        goto unsupported;
+    int status = 0;
+    for (int k = first; k && k < argc; k++) {
+        if (argv[k][0] == '-')
+            continue;
+        char name[96];
+        snprintf(name, sizeof name, "%s", argv[k]);
+        char *dot = strstr(name, ".service");
+        if (dot && !dot[8])
+            *dot = 0;
+        if (!strcmp(verb, "start") && (!strcmp(name, "poweroff.target") || !strcmp(name, "reboot.target"))) {
+            *strchr(name, '.') = 0;
+            status |= ask(fd, name, NULL, reply, sizeof reply) ? 1 : 0;
+            continue;
+        }
+        if (ask(fd, is_active ? "state" : verb, name, reply, sizeof reply) || !strcmp(reply, "unknown")) {
+            if (!quiet)
+                fprintf(stderr, "bird-init: %s %s: %s\n", verb, name, reply);
+            status = is_active ? 3 : 1;
+            continue;
+        }
+        if (is_active) {
+            bool up = !strncmp(reply, "running", 7) || !strncmp(reply, "done", 4);
+            if (!quiet)
+                puts(up ? "active" : "inactive");
+            status = up ? status : 3;
+            continue;
+        }
+        /* systemctl start waits for a oneshot to finish. */
+        for (int t = 0; block && strcmp(verb, "stop") && t < 4500; t++) {
+            if (ask(fd, "state", name, reply, sizeof reply))
+                break;
+            if (strncmp(reply, "waiting", 7) && strncmp(reply, "restarting", 10) &&
+                strncmp(reply, "running oneshot", 15))
+                break;
+            usleep(20000);
+        }
+        if (block && (!strncmp(reply, "failed", 6) || !strncmp(reply, "skipped", 7)))
+            status = 1;
+    }
+    return status;
+unsupported:
+    fprintf(stderr, "bird-init: unsupported systemctl call\n");
+    return 1;
+}
+
+int main(int argc, char **argv)
+{
+    const char *me = strrchr(argv[0], '/');
+    if (!strcmp(me ? me + 1 : argv[0], "systemctl"))
+        return client(argc, argv);
+    boot_ns = now();
+    pid1 = getpid() == 1;
+    if (!pid1) {
+        root = getenv("BIRD_INIT_ROOT");
+        if (!root)
+            return 2;
+        prctl(PR_SET_CHILD_SUBREAPER, 1);
+    }
+    umask(022);
+    sigset_t mask;
+    sigemptyset(&mask);
+    sigaddset(&mask, SIGCHLD);
+    sigaddset(&mask, SIGTERM);  /* reboot, as systemd */
+    sigaddset(&mask, SIGINT);   /* ctrl-alt-del: reboot */
+    sigaddset(&mask, SIGUSR1);  /* poweroff */
+    sigaddset(&mask, SIGUSR2);  /* poweroff */
+    sigaddset(&mask, SIGPWR);   /* poweroff */
+    sigaddset(&mask, SIGHUP);
+    sigprocmask(SIG_BLOCK, &mask, NULL);
+    if (pid1)
+        reboot(RB_DISABLE_CAD);
+
+    prepare();
+    say("bird-init %s", pid1 ? "pid 1" : root);
+    epfd = epoll_create1(EPOLL_CLOEXEC);
+    sigfd = signalfd(-1, &mask, SFD_CLOEXEC | SFD_NONBLOCK);
+    timerfd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
+    ctlfd = control_socket();
+    watch(sigfd);
+    watch(timerfd);
+    watch(ctlfd);
+    schedule();
+
+    for (;;) {
+        struct epoll_event ev[4];
+        int n = epoll_wait(epfd, ev, ARRAY(ev), -1);
+        for (int k = 0; k < n; k++) {
+            int fd = ev[k].data.fd;
+            if (fd == sigfd) {
+                struct signalfd_siginfo si;
+                while (read(sigfd, &si, sizeof si) == sizeof si) {
+                    if (si.ssi_signo == SIGTERM || si.ssi_signo == SIGINT)
+                        begin_shutdown(RB_AUTOBOOT);
+                    else if (si.ssi_signo == SIGUSR1 || si.ssi_signo == SIGUSR2 || si.ssi_signo == SIGPWR)
+                        begin_shutdown(RB_POWER_OFF);
+                }
+                reap();
+            } else if (fd == timerfd) {
+                timer();
+            } else if (fd == ctlfd) {
+                control();
+            }
+        }
+        schedule();
+        if (shutting_down && !anything_running())
+            finish_shutdown();
+    }
+}

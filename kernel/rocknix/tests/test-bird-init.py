@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""bird-init outside PID 1: ordering, requirements, conditions, restarts,
+on-demand starts, the control socket and an ordered stop with a deadline.
+
+Linux only (signalfd, epoll, subreaper). On other hosts it runs inside the
+local bird-source Docker image when present, otherwise skips."""
+import os
+import platform
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[3]
+SOURCE = REPO / "tools/system/bird-init.c"
+TABLE = Path(__file__).resolve().parent / "bird-init/table.h"
+IMAGE = "bird-source:2025.02.20"
+
+
+def skip(reason):
+    print(f"SKIP: {reason}")
+    sys.exit(77)
+
+
+def outside_linux():
+    if not shutil.which("docker"):
+        skip("needs Linux, or Docker with the bird-source image")
+    # "image inspect" misses images in some containerd stores; a run does not.
+    if subprocess.run(["docker", "run", "--rm", "--network", "none", "--pull", "never", IMAGE, "true"],
+                      capture_output=True).returncode:
+        skip(f"needs Linux, or the local {IMAGE} image")
+    here = Path(__file__).resolve()
+    sys.exit(subprocess.run(["docker", "run", "--rm", "--network", "none", "--pull", "never",
+                             "-v", f"{REPO}:/src:ro", "-e", "BIRD_INIT_IN_DOCKER=1", IMAGE,
+                             "python3", "-B", f"/src/{here.relative_to(REPO)}"]).returncode)
+
+
+def wait_for(predicate, what, seconds=5.0):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if predicate():
+            return
+        time.sleep(0.02)
+    raise AssertionError(f"timed out waiting for {what}")
+
+
+def lines(path):
+    return path.read_text().split() if path.exists() else []
+
+
+def main():
+    if platform.system() != "Linux":
+        outside_linux()
+    cc = shutil.which(os.environ.get("CC", "cc")) or shutil.which("gcc") or shutil.which("clang")
+    if not cc:
+        skip("no C compiler")
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        root = tmp / "root"
+        root.mkdir()
+        binary = tmp / "bird-init"
+        subprocess.run([cc, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-missing-field-initializers",
+                        f'-DBIRD_INIT_TABLE="{TABLE}"', f'-DTROOT="{root}"', "-o", binary, SOURCE],
+                       check=True)
+        env = {"BIRD_INIT_ROOT": str(root), "PATH": "/usr/bin:/bin"}
+        init = subprocess.Popen([binary], env=env)
+        try:
+            order = root / "order"
+            wait_for(lambda: lines(order) == ["a", "b", "c"], "a, b, c in order")
+            wait_for(lambda: len(lines(root / "flaky")) == 3, "two restarts of flaky")
+            time.sleep(0.2)
+            assert len(lines(root / "flaky")) == 3, "flaky restarted after it stayed up"
+            assert not (root / "ran-needs").exists(), "ran despite a failed requirement"
+            assert not (root / "ran-skip").exists(), "ran despite its condition"
+            assert not (root / "demand").exists(), "on-demand service started at boot"
+            assert (root / "var-run").is_symlink()
+
+            ctl = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+            me = tmp / "client.sock"
+            ctl.bind(str(me))
+            ctl.settimeout(2)
+            target = str(root / "run/bird/init.sock")
+
+            def ask(text):
+                ctl.sendto(text.encode(), target)
+                return ctl.recv(160).decode()
+
+            assert ask("state broken").startswith("failed"), ask("state broken")
+            assert ask("state needs-broken").startswith("skipped")
+            assert ask("state skip").startswith("skipped")
+            assert ask("state b").startswith("running")
+            assert ask("state c").startswith("done")
+            assert ask("start nothing") == "unknown"
+            assert ask("start demand") == "ok"
+            wait_for(lambda: (root / "demand").exists(), "on-demand start")
+            assert ask("state demand").startswith("running")
+            assert ask("stop demand") == "ok"
+            wait_for(lambda: ask("state demand").startswith("stopped"), "on-demand stop")
+
+            # The systemctl-shaped client in the same binary.
+            ctl_bin = tmp / "systemctl"
+            ctl_bin.symlink_to(binary)
+
+            def systemctl(*args):
+                return subprocess.run([ctl_bin, *args], env=env, capture_output=True, text=True)
+
+            assert systemctl("is-active", "b.service").stdout.strip() == "active"
+            assert systemctl("is-active", "--quiet", "broken").returncode == 3
+            assert systemctl("start", "c.service").returncode == 0
+            assert systemctl("start", "broken").returncode == 1
+            assert systemctl("start", "nothing").returncode == 1
+            assert systemctl("list-units").returncode == 1
+            assert systemctl("start", "demand").returncode == 0
+            assert ask("state demand").startswith("running")
+            assert systemctl("--no-block", "stop", "demand.service").returncode == 0
+            wait_for(lambda: ask("state demand").startswith("stopped"), "client stop")
+
+            started = time.monotonic()
+            assert systemctl("--no-block", "start", "poweroff.target").returncode == 0
+            assert init.wait(5) == 0
+            took = time.monotonic() - started
+            assert (root / "post").exists(), "post command did not run"
+            assert 0.3 <= took < 3, f"stop took {took:.2f} s, expected the 0.3 s deadline"
+            log = (root / "run/bird/log/init").read_text()
+            assert "stubborn did not stop, killing" in log, log
+            assert "all services stopped" in log, log
+        finally:
+            if init.poll() is None:
+                init.terminate()  # an ordered stop of every service
+                try:
+                    init.wait(3)
+                except subprocess.TimeoutExpired:
+                    init.kill()
+                    init.wait()
+    print("ok - bird-init ordering, restarts, control socket and ordered stop")
+
+
+if __name__ == "__main__":
+    main()

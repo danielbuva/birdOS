@@ -68,9 +68,18 @@ Every script that calls `systemctl` or `udevadm` needs a new call. `git grep`
 finds them in `supervisor.sh`, `run-content.sh`, `bird-network.sh`,
 `bird-usb-link.sh`, `bird-emergency-recover.sh`, `bird-fixed-control-exit.sh`,
 the screen-off charger and the bench and trial tools. PID 1 accepts a small
-fixed command set on a root-only socket (`start NAME`, `stop NAME`,
-`poweroff`, `reboot`) and ships a `systemctl`-shaped shim only for the
-verbs those scripts use, so they can move one at a time.
+fixed command set on a root-only datagram socket, `/run/bird/init.sock`
+(`start`, `stop`, `restart`, `state NAME`, `poweroff`, `reboot`). The same
+binary run as `systemctl` accepts only the verbs those scripts use (`start`,
+`stop`, `restart`, `is-active`, `poweroff`, `reboot`, `--no-block`,
+`--quiet`) and fails anything else loudly, so scripts can move one at a time.
+Unit names keep their systemd spelling without `.service`.
+
+User units and drop-ins in `/storage/.config/system.d` are local overrides
+that bird-init cannot honour. While systemd remains in SYSTEM, `/init`
+should choose systemd when that directory holds anything, and bird-init
+otherwise. Removing systemd needs a replacement for that override path or a
+decision that it is unsupported.
 
 ## Device events
 
@@ -153,7 +162,12 @@ timings.
 Builds and guest runs go to the cloud build VM once it exists. Only the C
 trials need the Mac.
 
-1. **PID 1 in the guest.** `bird-init` mounts, creates the runtime tree,
+1. **PID 1 in the guest.** Status: [bird-init.c](../tools/system/bird-init.c)
+   and its [table](../tools/system/bird-init.h) exist, 76 KB dynamic on
+   AArch64. `test-bird-init.py` checks ordering, requirements, conditions,
+   restarts, on-demand starts, the socket, the `systemctl` verbs and an
+   ordered stop with a kill deadline, outside PID 1 in a Linux container.
+   Not in any SYSTEM, guest or device yet. `bird-init` mounts, creates the runtime tree,
    applies sysctls, runs the service table with restart rules, reaps,
    logs and shuts down in order. Passes `build.sh boot-test` and the 2048 MiB
    handoff fixture with systemd removed from SYSTEM.

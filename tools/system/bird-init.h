@@ -1,0 +1,168 @@
+/* bird-init's fixed table for the RG34XX-SP console SYSTEM.
+ * Mirrors the units the integrated build runs on C (docs/SUPERVISOR.md).
+ * Order matters: shutdown stops services in reverse table order.
+ * Milestone 1 keeps udevd and dbus as plain services; later milestones
+ * replace them. */
+
+static const char *const common_env[] = {
+    "PATH=/usr/bin:/usr/sbin:/bin:/sbin",
+    "HOME=/storage",
+    "LANG=C.UTF-8",
+    "XDG_RUNTIME_DIR=/var/run/0-runtime-dir",
+    NULL,
+};
+
+static const struct { const char *what, *where, *type, *opts; unsigned long flags; } mounts[] = {
+    { "tmpfs", "/tmp", "tmpfs", "mode=1777,size=50%,nr_inodes=1m", MS_NOSUID | MS_NODEV | MS_STRICTATIME },
+    { "tmpfs", "/var", "tmpfs", "mode=755", 0 },
+    /* The USB gadget lives here. */
+    { "configfs", "/sys/kernel/config", "configfs", NULL, MS_NOSUID | MS_NODEV | MS_NOEXEC },
+};
+
+/* From the tmpfiles.d inputs that have a consumer on this device. */
+static const struct { const char *path; mode_t mode; } directories[] = {
+    { "/run/bird", 0755 },
+    { "/run/bird/log", 0750 },
+    { "/run/user", 0755 },
+    { "/run/rocknix", 0755 },
+    { "/run/rocknix/debug", 0755 },
+    { "/run/dbus", 0755 },
+    { "/run/udev", 0755 },
+    { "/var/run/0-runtime-dir", 0700 },
+    { "/var/log", 0755 },
+    { "/var/cache", 0755 },
+    { "/var/lib", 0755 },
+    { "/var/lib/systemd", 0755 },
+    { "/var/spool", 0755 },
+    { "/var/empty", 0600 },
+    { "/var/tmp", 01777 },
+    { "/tmp/.X11-unix", 01777 },
+    { "/tmp/.ICE-unix", 01777 },
+    { "/storage/assets", 0777 },
+    { "/storage/cores", 0777 },
+    { "/storage/database", 0777 },
+    { "/storage/joypads", 0777 },
+    { "/storage/overlays", 0777 },
+    { "/storage/remappings", 0777 },
+    { "/storage/shaders", 0777 },
+    { "/storage/.tmp", 0755 },
+    { "/storage/.tmp/cores-workdir", 0777 },
+    { "/storage/.tmp/joypads-workdir", 0777 },
+    { "/storage/.tmp/database-workdir", 0777 },
+    { "/storage/.tmp/assets-workdir", 0777 },
+    { "/storage/.tmp/overlays-workdir", 0777 },
+    { "/storage/.tmp/shaders-workdir", 0777 },
+    { "/storage/.cache", 0755 },
+    { "/storage/.cache/rfkill", 0755 },
+    { "/storage/.cache/iwd", 0755 },
+    { "/storage/.cache/iwd/ap", 0755 },
+    { "/storage/.cache/ssh", 0755 },
+    { "/storage/.ssh", 0700 },
+};
+
+static const struct { const char *path, *target; } links[] = {
+    { "/var/run", "../run" },
+    { "/var/lib/systemd/rfkill", "/storage/.cache/rfkill" },
+};
+
+/* 50-default.conf and 50-pid-max.conf, without the network-only rows that
+ * have no interface at boot. */
+static const struct { const char *file, *value; } sysctls[] = {
+    { "/proc/sys/kernel/sysrq", "16" },
+    { "/proc/sys/kernel/core_uses_pid", "1" },
+    { "/proc/sys/kernel/pid_max", "4194304" },
+    { "/proc/sys/fs/protected_hardlinks", "1" },
+    { "/proc/sys/fs/protected_symlinks", "1" },
+    { "/proc/sys/fs/protected_regular", "1" },
+    { "/proc/sys/fs/protected_fifos", "1" },
+    { "/proc/sys/net/ipv4/conf/default/rp_filter", "2" },
+    { "/proc/sys/net/ipv4/conf/default/accept_source_route", "0" },
+    { "/proc/sys/net/ipv4/conf/default/promote_secondaries", "1" },
+};
+
+#define ARGV(...) ((const char *const[]){ __VA_ARGS__, NULL })
+#define ENV(...) ((const char *const[]){ __VA_ARGS__, NULL })
+
+#define PW_ENV ENV("PIPEWIRE_RUNTIME_DIR=/var/run/0-runtime-dir/pipewire", \
+                   "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket", \
+                   "GIO_USE_VFS=local")
+
+static const struct service services[] = {
+    { .name = "userconfig", .kind = ONESHOT, .argv = ARGV("/usr/bin/userconfig-setup"),
+      .unless_exists = "/storage/.configured" },
+    { .name = "bird-mounts", .kind = ONESHOT,
+      .argv = ARGV("/usr/bin/mount", "-a", "-T", "/usr/lib/systemd/system/bird-mounts.fstab") },
+    { .name = "systemd-udevd", .kind = SIMPLE, .argv = ARGV("/usr/lib/systemd/systemd-udevd"),
+      .restart = ALWAYS, .restart_ms = 0 },
+    /* What the menu, a game, audio and the battery need, then the USB hosts. */
+    { .name = "systemd-udev-trigger", .kind = ONESHOT, .after = "systemd-udevd", .ignore_failure = true,
+      .argv = ARGV("/bin/sh", "-c",
+                   "udevadm trigger --type=all --action=add --subsystem-match=input "
+                   "--subsystem-match=drm --subsystem-match=sound --subsystem-match=graphics "
+                   "--subsystem-match=power_supply; udevadm trigger --action=add "
+                   "/sys/devices/platform/soc/5101000.usb /sys/devices/platform/soc/5101400.usb") },
+    { .name = "bird-codec", .kind = ONESHOT, .after = "systemd-udev-trigger", .ignore_failure = true,
+      .if_exists = "/dev/snd/pcmC0D0p",
+      .argv = ARGV("/usr/bin/aplay", "-N", "-q", "-D", "hw:Codec,0", "-t", "raw", "-c", "2",
+                   "-f", "S16_LE", "-r", "48000", "-B", "20000", "-F", "5000", "/dev/null") },
+    { .name = "dbus", .kind = SIMPLE,
+      .argv = ARGV("/usr/bin/dbus-daemon", "--system", "--nofork", "--nopidfile", "--syslog-only"),
+      .restart = ON_FAILURE, .restart_ms = 1000 },
+    { .name = "pipewire", .kind = SIMPLE, .after = "dbus bird-mounts", .argv = ARGV("/usr/bin/pipewire"),
+      .restart = ON_FAILURE, .restart_ms = 1000, .env = PW_ENV },
+    { .name = "wireplumber", .kind = SIMPLE, .after = "pipewire bird-codec",
+      .argv = ARGV("/usr/bin/wireplumber"), .restart = ON_FAILURE, .restart_ms = 1000,
+      .env = PW_ENV },
+    { .name = "pipewire-pulse", .kind = SIMPLE, .after = "wireplumber",
+      .argv = ARGV("/bin/sh", "-c", "mkdir -p /var/run/0-runtime-dir/pulse && exec /usr/bin/pipewire-pulse"),
+      .restart = ON_FAILURE, .restart_ms = 1000, .env = PW_ENV },
+    { .name = "seatd", .kind = SIMPLE, .argv = ARGV("/usr/bin/seatd", "-u", "root"),
+      .restart = ALWAYS, .restart_ms = 1000 },
+    { .name = "rocknix-automount", .kind = ONESHOT, .after = "userconfig bird-mounts",
+      .argv = ARGV("/flash/bird/fixed-storage.sh") },
+    { .name = "input", .kind = SIMPLE, .after = "systemd-udev-trigger",
+      .argv = ARGV("/flash/bird/bird-fixed-controls"), .restart = ALWAYS, .restart_ms = 250,
+      /* C's CPU mask stays fixed. */
+      .binds = ARGV("ro /sys/devices/system/cpu/cpu1/online", "ro /sys/devices/system/cpu/cpu2/online",
+                    "ro /sys/devices/system/cpu/cpu3/online") },
+    { .name = "bird-screen-off-charge", .kind = ONESHOT, .after = "input rocknix-automount", .nice = 19,
+      .if_exists = "/storage/.config/bird-screen-off-charge/activate.sh",
+      .argv = ARGV("/usr/bin/busybox", "sh", "/storage/.config/bird-screen-off-charge/activate.sh",
+                   "activate") },
+    { .name = "powerstate", .kind = SIMPLE, .after = "rocknix-automount",
+      .argv = ARGV("/flash/bird/bird-powerstate", "--charge-policy"),
+      .restart = ON_FAILURE, .restart_ms = 1000 },
+    { .name = "essway", .kind = SIMPLE, .after = "rocknix-automount seatd", .requires = "rocknix-automount",
+      .argv = ARGV("/flash/bird/supervisor.sh"),
+      .post = ARGV("/usr/bin/bird-scope", "recover"), .stop_ms = 20000,
+      .env = ENV("BIRD_INLINE_PANEL=1") },
+    { .name = "bird-prepare-profiles", .kind = ONESHOT, .after = "userconfig powerstate",
+      .binds = ARGV("/dev/null /dev/console"), .argv = ARGV("/flash/bird/bird-autostart", "--prepare") },
+    /* graphical.target ordered it after every boot service. The codec job is
+     * always in this table, so the early audio connection is always safe. */
+    { .name = "rocknix-autostart", .kind = ONESHOT,
+      .after = "bird-prepare-profiles pipewire-pulse seatd powerstate essway",
+      .env = ENV("BIRD_CODEC_UNIT=/sbin/bird-init"), .binds = ARGV("/dev/null /dev/console"),
+      .argv = ARGV("/bin/bash", "-a", "-c", "source /etc/profile && exec /flash/bird/bird-autostart") },
+    /* The rest of the 830 devices, when nobody is waiting. */
+    { .name = "bird-coldplug", .kind = ONESHOT, .after = "rocknix-autostart", .ignore_failure = true,
+      .argv = ARGV("/bin/sh", "-c",
+                   "set -- /run/bird/content-runner-*.state; [ ! -e \"$1\" ] || sleep 4; "
+                   "exec udevadm trigger --settle --type=all --action=add "
+                   "--prioritized-subsystem=module,block,tpmrm,net,tty --subsystem-nomatch=input "
+                   "--subsystem-nomatch=drm --subsystem-nomatch=sound --subsystem-nomatch=graphics "
+                   "--subsystem-nomatch=power_supply") },
+    /* Started by the USB link helper, never at boot. */
+    { .name = "bird-usb-dhcp", .kind = SIMPLE, .on_demand = true,
+      .argv = ARGV("/usr/sbin/udhcpd", "-f", "/run/bird/usb/udhcpd.conf") },
+    { .name = "bird-usb-sshd", .kind = SIMPLE, .on_demand = true, .restart = ON_FAILURE,
+      .restart_ms = 2000,
+      .argv = ARGV("/usr/sbin/sshd", "-D", "-e", "-f", "/dev/null", "-o", "ListenAddress=10.55.0.1",
+                   "-o", "HostKey=/storage/.cache/bird-usb/ssh_host_ed25519_key",
+                   "-o", "AuthorizedKeysFile=/storage/bird-data/Bird/dev/authorized_keys",
+                   "-o", "AllowUsers=root@10.55.0.2", "-o", "PermitRootLogin=prohibit-password",
+                   "-o", "PubkeyAuthentication=yes", "-o", "PasswordAuthentication=no",
+                   "-o", "KbdInteractiveAuthentication=no", "-o", "StrictModes=no",
+                   "-o", "PidFile=/run/bird/usb/sshd.pid",
+                   "-o", "Subsystem=sftp /usr/lib/openssh/sftp-server") },
+};
