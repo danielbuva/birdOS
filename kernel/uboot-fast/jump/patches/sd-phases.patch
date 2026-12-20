@@ -1,0 +1,337 @@
+Bench only. Time the first part, intermediate progress and end of each SD read after mmc-bounds.
+
+diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
+--- a/drivers/mmc/sunxi_mmc.c
++++ b/drivers/mmc/sunxi_mmc.c
+@@ -301,7 +301,7 @@
+ /*
+  * birdOS: read through the internal DMA controller in U-Boot proper so the
+  * CPU is free while the card transfers. Descriptors close in order; each
+- * completed range is invalidated before bird_mmc_dma_progress() may read
++ * completed range is invalidated before sd_decode() may read
+  * it. SPL keeps the CPU path. Writes keep the CPU path.
+  */
+ #define BIRD_IDMA_LEN		0x10000
+@@ -334,7 +334,182 @@
+  * before the 16 s watchdog however large the read is.
+  */
+ #define BIRD_STALL_MS		1500
++
++/* Bench only. One synchronous reader. Times are observations by the
++ * polling CPU, in microseconds from command setup. No delay or extra
++ * wait for an edge. The table is only used after relocation.
++ */
++#include <linux/libfdt.h>
++#include <time.h>
++void bird_sd_fdt(void *blob, int chosen);
++#define SD_KEEP 64
++#define SD_GAPS 64
++#define SD_GAP_US 10000
++#define SD_NONE (~0U)
++enum {
++	SD_LBA, SD_BLOCKS, SD_FLAGS, SD_BEGIN, SD_ISSUE, SD_ACK,
++	SD_FIRST, SD_LAST, SD_DONE, SD_CLEAR, SD_FROM, SD_UNTIL,
++	SD_POSITION, SD_GAP_CPU, SD_CPU, SD_END, SD_RINT, SD_IDST,
++	SD_BEFORE, SD_AFTER, SD_FIELDS
++};
++static u32 sd_rows[SD_KEEP][SD_FIELDS], sd_total;
++static u32 *sd_row, sd_completed, sd_cpu_at_progress;
++/* Index, completed sectors, gap start, gap end and callback time. */
++static u32 sd_gaps[SD_GAPS][5], sd_gap_count;
++
++static u32 sd_time(void)
++{
++	return (u32)timer_get_us() - sd_row[SD_BEGIN];
++}
++
++static void sd_begin(struct mmc *mmc, struct mmc_cmd *cmd, struct mmc_data *data,
++		     bool dma)
++{
++	sd_row = NULL;
++	if (!(data->flags & MMC_DATA_READ) || data->blocksize != 512 ||
++	    (cmd->cmdidx != MMC_CMD_READ_SINGLE_BLOCK &&
++	     cmd->cmdidx != MMC_CMD_READ_MULTIPLE_BLOCK))
++		return;
++	if (sd_total++ >= SD_KEEP)
++		return;
++	sd_row = sd_rows[sd_total - 1];
++	memset(sd_row, 0xff, sizeof(sd_rows[0]));
++	sd_row[SD_LBA] = mmc->high_capacity ? cmd->cmdarg : cmd->cmdarg >> 9;
++	sd_row[SD_BLOCKS] = data->blocks;
++	sd_row[SD_FLAGS] = dma | (bird_safe << 1) | (bird_recovered << 2);
++	sd_row[SD_RINT] = sd_row[SD_IDST] = sd_row[SD_CPU] = 0;
++	sd_completed = sd_cpu_at_progress = 0;
++	sd_row[SD_BEGIN] = timer_get_us();
++}
++
++static void sd_issue(struct sunxi_mmc_priv *priv)
++{
++	if (!sd_row)
++		return;
++	sd_row[SD_BEFORE] = readl(&priv->reg->status);
++	sd_row[SD_ISSUE] = sd_time();
++}
++
++/* A normal block read has no explicit R1b wait. Only look for a
++ * transition if the line was busy when issuing the command.
++ */
++static void sd_busy(u32 status)
++{
++	if (sd_row && (sd_row[SD_BEFORE] & SUNXI_MMC_STATUS_CARD_DATA_BUSY) &&
++	    sd_row[SD_CLEAR] == SD_NONE && !(status & SUNXI_MMC_STATUS_CARD_DATA_BUSY))
++		sd_row[SD_CLEAR] = sd_time();
++}
++
++static void sd_interrupt(u32 status)
++{
++	u32 done_bit;
++
++	if (!sd_row)
++		return;
++	done_bit = sd_row[SD_BLOCKS] > 1 ? SUNXI_MMC_RINT_AUTO_COMMAND_DONE :
++					 SUNXI_MMC_RINT_DATA_OVER;
++	sd_row[SD_RINT] |= status;
++	if (sd_row[SD_ACK] == SD_NONE && (status & SUNXI_MMC_RINT_COMMAND_DONE))
++		sd_row[SD_ACK] = sd_time();
++	if (sd_row[SD_DONE] == SD_NONE && (status & done_bit))
++		sd_row[SD_DONE] = sd_time();
++}
++
++/* First data means the first nonempty FIFO or returned descriptor.
++ * Retain the longest interval between observable progress events,
++ * including time spent decoding inside that same interval.
++ */
++static void sd_progress(u32 sectors)
++{
++	u32 now, prev;
++
++	if (!sd_row)
++		return;
++	now = sd_time();
++	prev = sd_row[SD_LAST];
++	if (prev == SD_NONE) {
++		sd_row[SD_FIRST] = now;
++		prev = sd_row[SD_ISSUE];
++	}
++	if (now - prev >= SD_GAP_US && sd_gap_count++ < SD_GAPS) {
++		u32 *gap = sd_gaps[sd_gap_count - 1];
++
++		gap[0] = sd_total - 1;
++		gap[1] = sd_completed;
++		gap[2] = prev;
++		gap[3] = now;
++		gap[4] = sd_row[SD_CPU] - sd_cpu_at_progress;
++	}
++	if (sd_row[SD_FROM] == SD_NONE ||
++	    now - prev > sd_row[SD_UNTIL] - sd_row[SD_FROM]) {
++		sd_row[SD_FROM] = prev;
++		sd_row[SD_UNTIL] = now;
++		sd_row[SD_POSITION] = sd_completed;
++		sd_row[SD_GAP_CPU] = sd_row[SD_CPU] - sd_cpu_at_progress;
++	}
++	sd_row[SD_LAST] = now;
++	sd_completed = sectors;
++	sd_cpu_at_progress = sd_row[SD_CPU];
++}
+ 
++static void sd_decode(ulong buf, ulong seen, ulong closed, ulong bytes)
++{
++	u32 t = timer_get_us();
++
++	bird_mmc_dma_progress(buf, seen, closed, bytes);
++	if (sd_row)
++		sd_row[SD_CPU] += (u32)timer_get_us() - t;
++}
++
++static void sd_finish(struct sunxi_mmc_priv *priv, int error)
++{
++	if (!sd_row)
++		return;
++	if (error)
++		sd_row[SD_FLAGS] |= BIT(3);
++	sd_row[SD_AFTER] = readl(&priv->reg->status);
++	if (sd_row[SD_ISSUE] != SD_NONE)
++		sd_busy(sd_row[SD_AFTER]);
++	sd_row[SD_END] = sd_time();
++	sd_row = NULL;
++}
++
++void bird_sd_fdt(void *blob, int chosen)
++{
++	u32 i, j, n = min(sd_total, (u32)SD_KEEP);
++	u32 gaps = min(sd_gap_count, (u32)SD_GAPS);
++	u32 cells = 7 + n * SD_FIELDS + gaps * 5;
++	ulong end;
++	fdt32_t *p;
++	void *data;
++
++	/* Property header and name, then the five reservation entries
++	 * and page rounding in fdt_shrink_to_minimum(). Omit diagnostics
++	 * if the original FDT allocation would be too small.
++	 */
++	end = (ulong)blob + fdt_off_dt_strings(blob) + fdt_size_dt_strings(blob);
++	end += cells * 4 + 32 + 5 * sizeof(struct fdt_reserve_entry);
++	if (!n || chosen < 0 || ALIGN(end, 4096) > (ulong)blob + fdt_totalsize(blob))
++		return;
++	if (fdt_setprop_placeholder(blob, chosen, "bird,boot-sd",
++				    cells * 4, &data))
++		return;
++	p = data;
++	*p++ = cpu_to_fdt32(1);
++	*p++ = cpu_to_fdt32(SD_FIELDS);
++	*p++ = cpu_to_fdt32(sd_total);
++	*p++ = cpu_to_fdt32(n);
++	*p++ = cpu_to_fdt32(SD_GAP_US);
++	*p++ = cpu_to_fdt32(sd_gap_count);
++	*p++ = cpu_to_fdt32(gaps);
++	for (i = 0; i < n; i++)
++		for (j = 0; j < SD_FIELDS; j++)
++			*p++ = cpu_to_fdt32(sd_rows[i][j]);
++	for (i = 0; i < gaps; i++)
++		for (j = 0; j < 5; j++)
++			*p++ = cpu_to_fdt32(sd_gaps[i][j]);
++}
++
+ /*
+  * End an abandoned transfer the way the Linux driver does: a manual
+  * CMD12 marked as an abort, while the card clock still runs and before
+@@ -461,12 +636,17 @@
+ 	writel((ulong)bird_des >> 2, &priv->reg->dlba);
+ 	writel(SUNXI_MMC_IDMAC_FIXBURST | SUNXI_MMC_IDMAC_ENABLE,
+ 	       &priv->reg->dmac);
++	sd_issue(priv);
+ 	writel(cmd, &priv->reg->cmd);
+ 	start = get_timer(0);
+ 	/* Sealed work can start with the command, before any data. */
+-	bird_mmc_dma_progress(buf, 0, 0, bytes);
++	sd_decode(buf, 0, 0, bytes);
+ 	for (;;) {
+ 		rint = readl(&priv->reg->rint);
++		sd_interrupt(rint);
++		if (sd_row && (sd_row[SD_BEFORE] & SUNXI_MMC_STATUS_CARD_DATA_BUSY) &&
++		    sd_row[SD_CLEAR] == SD_NONE)
++			sd_busy(readl(&priv->reg->status));
+ 		if (rint & SUNXI_MMC_RINT_INTERRUPT_ERROR_BIT) {
+ 			ret = -EIO;
+ 			break;
+@@ -484,6 +664,7 @@
+ 			if (readl(&bird_des[closed].config) & BIRD_DES0_OWN)
+ 				break;
+ 			closed++;
++			sd_progress(min(closed * (BIRD_IDMA_LEN / 512), data->blocks));
+ 			start = get_timer(0);
+ 		}
+ 		if (closed == n && (rint & done_bit))
+@@ -494,7 +675,7 @@
+ 
+ 			invalidate_dcache_range(buf + seen, buf + now);
+ 			seen = now;
+-			bird_mmc_dma_progress(buf, seen,
++			sd_decode(buf, seen,
+ 					      min(closed * (ulong)BIRD_IDMA_LEN,
+ 						  bytes), bytes);
+ 		}
+@@ -517,6 +698,8 @@
+ 	}
+ 	clrbits_le32(&priv->reg->gctrl, SUNXI_MMC_GCTRL_DMA_ENABLE);
+ 	idst |= readl(&priv->reg->idst);
++	if (sd_row)
++		sd_row[SD_IDST] = idst;
+ 	writel(idst, &priv->reg->idst);
+ 	if (!ret && (idst & BIRD_IDST_ERRORS))
+ 		ret = -EIO;
+@@ -555,6 +738,11 @@
+ 		unsigned int in_fifo;
+ 
+ 		while ((status = readl(&priv->reg->status)) & status_bit) {
++#if !defined(CONFIG_XPL_BUILD)
++			if (sd_row && sd_row[SD_ACK] == SD_NONE)
++				sd_interrupt(readl(&priv->reg->rint));
++			sd_busy(status);
++#endif
+ 			if (bird_timed_out(start, timeout_msecs))
+ 				return -1;
+ 		}
+@@ -602,10 +790,20 @@
+ 			return -ETIMEDOUT;
+ 		if (in_fifo > word_cnt - i)
+ 			return -EIO;
++		if (!i && in_fifo && sd_row) {
++			sd_busy(status);
++			sd_progress(0);
++			if (sd_row[SD_ACK] == SD_NONE)
++				sd_interrupt(readl(&priv->reg->rint));
++		}
+ #endif
+ 		for (; in_fifo > 0; in_fifo--)
+ 			buff[i++] = readl_relaxed(&priv->reg->fifo);
+ 		dmb();
++#if !defined(CONFIG_XPL_BUILD)
++		if (sd_row && i / 128 > sd_completed)
++			sd_progress(i / 128);
++#endif
+ 	}
+ 
+ 	return 0;
+@@ -619,6 +817,9 @@
+ 
+ 	do {
+ 		status = readl(&priv->reg->rint);
++#if !defined(CONFIG_XPL_BUILD)
++		sd_interrupt(status);
++#endif
+ 		if (bird_timed_out(start, timeout_msecs) ||
+ 		    (status & SUNXI_MMC_RINT_INTERRUPT_ERROR_BIT)) {
+ 			debug("%s timeout %x\n", what,
+@@ -701,6 +902,7 @@
+ 		debug("trans data %d bytes\n", bytecnt);
+ #if !defined(CONFIG_XPL_BUILD)
+ 		dma = bird_dma_ok(data);
++		sd_begin(mmc, cmd, data, dma);
+ 		if (dma) {
+ 			ret = bird_trans_data_by_dma(priv, data,
+ 						     cmdval | cmd->cmdidx);
+@@ -709,6 +911,7 @@
+ 		{
+ #if !defined(CONFIG_XPL_BUILD)
+ 			setbits_le32(&priv->reg->gctrl, SUNXI_MMC_GCTRL_ACCESS_BY_AHB);
++			sd_issue(priv);
+ #endif
+ 			writel(cmdval | cmd->cmdidx, &priv->reg->cmd);
+ 			ret = mmc_trans_data_by_cpu(priv, mmc, data);
+@@ -767,7 +970,8 @@
+ out:
+ #if !defined(CONFIG_XPL_BUILD)
+ 	if (!error && dma)
+-		bird_mmc_dma_progress((ulong)data->dest, bytecnt, bytecnt, bytecnt);
++		sd_decode((ulong)data->dest, bytecnt, bytecnt, bytecnt);
++	sd_finish(priv, error);
+ 	if (error < 0 && data && data->blocksize == 512 &&
+ 	    (data->flags & MMC_DATA_READ)) {
+ 		bird_dma_off = true;
+diff --git a/boot/image-fdt.c b/boot/image-fdt.c
+--- a/boot/image-fdt.c
++++ b/boot/image-fdt.c
+@@ -26,6 +26,10 @@
+ #include <tee/optee.h>
+ 
+ DECLARE_GLOBAL_DATA_PTR;
++
++#if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD)
++void bird_sd_fdt(void *blob, int chosen);
++#endif
+ 
+ static void fdt_error(const char *msg)
+ {
+@@ -689,6 +693,11 @@
+ 		}
+ 	}
+ 
++#if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD)
++	/* All required fixups, including initrd, take precedence. */
++	bird_sd_fdt(blob, fdt_path_offset(blob, "/chosen"));
++#endif
++
+ 	/* Delete the old LMB reservation */
+ 	if (CONFIG_IS_ENABLED(LMB) && lmb)
+ 		lmb_free(map_to_sysmem(blob), fdt_totalsize(blob), LMB_NONE);

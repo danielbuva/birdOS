@@ -84,9 +84,36 @@ static void io_write(u32 v, u32 *p);
 #define hang() longjmp(escape, HALTED)
 static void udelay(ulong delta) { us += delta; }
 static ulong get_timer(ulong start) { return us / 1000 - start; }
+#if TRACE_PHASES
+#include <arpa/inet.h>
+typedef u32 fdt32_t;
+#define cpu_to_fdt32(x) htonl(x)
+struct fdt_reserve_entry { u64 address, size; };
+#define fdt_off_dt_strings(b) 0
+#define fdt_size_dt_strings(b) 0
+#define fdt_totalsize(b) fdt_room
+static unsigned fdt_room = 12288;
+static u32 property[7 + 64 * 20 + 64 * 5];
+static int written, space = sizeof(property);
+static ulong decoder_delay;
+static ulong timer_get_us(void) { return us; }
+static int fdt_setprop_placeholder(void *blob, int chosen, const char *name, int n, void **out)
+{
+	assert(chosen == 7 && !strcmp(name, "bird,boot-sd") && n <= sizeof(property));
+	if (space < n)
+		return -1;
+	*out = property;
+	written = n;
+	return 0;
+}
+#endif
 static void bird_mmc_dma_progress(ulong buf, ulong seen, ulong closed, ulong bytes)
 {
 	assert(seen <= closed && closed <= bytes);
+#if TRACE_PHASES
+	if (seen && seen < bytes)
+		us += decoder_delay;
+#endif
 	if (seen == bytes)
 		final++;
 	else if (seen)
@@ -97,7 +124,8 @@ static void bird_mmc_dma_progress(ulong buf, ulong seen, ulong closed, ulong byt
 enum fault {
 	OK, NO_RX, DMA_PART, DMA_EMPTY, DMA_LATE, DMA_BAD, DMA_TAIL, DMA_SHORT, DMA_WAIT, DMA_WEDGED,
 	DMA_SETUP, SOFT_SETUP, LATE_CMD, PIO_ZERO, PIO_EMPTY, PIO_OVER,
-	PIO_LATE, PIO_SLOW, BUSY, CMD, CLOCK, CARD_RESET, NEW_CID,
+	PIO_LATE, PIO_SLOW, PIO_START, PIO_MID, DMA_MID, DMA_BUSY, DMA_DONE, DMA_GAPS,
+	BUSY, CMD, CLOCK, CARD_RESET, NEW_CID,
 	NEW_CAPACITY, NEW_WIDTH, NEW_ADDR, BAD_INIT, BOTH, RECOVER, STOP
 };
 static enum fault fault;
@@ -137,6 +165,12 @@ static u32 io_read(u32 *p)
 	}
 	if (p == &regs.status) {
 		us += 1000;
+		if (fault == DMA_BUSY && (!dma || us - issue < 5000))
+			return SUNXI_MMC_STATUS_CARD_DATA_BUSY;
+		if (fault == PIO_START && pio && us - issue < 46000)
+			return SUNXI_MMC_STATUS_FIFO_EMPTY;
+		if (fault == PIO_MID && fifo == 256 && us - issue < 246000)
+			return SUNXI_MMC_STATUS_FIFO_EMPTY;
 		if (stopping)
 			return fault == STOP ? SUNXI_MMC_STATUS_CARD_DATA_BUSY : 0;
 		if (fault == BUSY)
@@ -153,6 +187,13 @@ static u32 io_read(u32 *p)
 	}
 	if (p == &regs.rint) {
 		us += 1000;
+		if (fault == PIO_START && pio && us - issue < 46000)
+			return us - issue < 10000 ? 0 : SUNXI_MMC_RINT_COMMAND_DONE;
+		if (active && (fault == DMA_MID || fault == DMA_DONE || fault == DMA_BUSY) &&
+		    us - issue < 246000)
+			return SUNXI_MMC_RINT_COMMAND_DONE;
+		if (active && fault == DMA_GAPS && us - issue < 90000)
+			return SUNXI_MMC_RINT_COMMAND_DONE;
 		if (stopping)
 			return fault == STOP ? 0 : SUNXI_MMC_RINT_COMMAND_DONE;
 		if (fault == CMD || fault == CLOCK)
@@ -174,8 +215,14 @@ static u32 io_read(u32 *p)
 		return fault == DMA_BAD ? BIT(2) : fault == NO_RX ? 0 : BIT(1);
 	if ((uintptr_t)p >= (uintptr_t)bird_des &&
 	    (uintptr_t)p < (uintptr_t)(bird_des + BIRD_IDMA_DES)) {
+		if (fault == DMA_GAPS) {
+			unsigned i = ((uintptr_t)p - (uintptr_t)bird_des) / sizeof(bird_des[0]);
+			if (!i || i == 24 || i == 56)
+				us += 30000;
+		}
 		if (fault == DMA_EMPTY || (fault == DMA_WAIT && us - issue < 246000) ||
-		    (fault == DMA_PART && (uintptr_t)p >= (uintptr_t)&bird_des[2].config))
+		    ((fault == DMA_PART || (fault == DMA_MID && us - issue < 246000)) &&
+		     (uintptr_t)p >= (uintptr_t)&bird_des[2].config))
 			return *p;
 		return *p &= ~BIRD_DES0_OWN;
 	}
@@ -249,6 +296,10 @@ static int test(enum fault f, bool safe, ulong elapsed, unsigned blocks)
 {
 	int err;
 	tests++;
+#if TRACE_PHASES
+	sd_total = sd_gap_count = written = 0;
+	sd_row = NULL;
+#endif
 	memset(&regs, 0, sizeof(regs));
 	buffer[128] = 0;
 	host.fatal_err = 0;
@@ -273,7 +324,68 @@ static int test(enum fault f, bool safe, ulong elapsed, unsigned blocks)
 	return mmc_bread(&device, 1024, blocks, buffer) == blocks;
 }
 
-int main(void)
+#if TRACE_PHASES
+static void phases(const char *fixture)
+{
+	u32 *r = sd_rows[0];
+	assert(test(DMA_WAIT, false, 0, 384));
+	assert(sd_total == 1 && !sd_row && r[SD_BLOCKS] == 384 && r[SD_LBA] == 1024);
+	assert(r[SD_FLAGS] == 1 && r[SD_POSITION] == 0 && r[SD_FROM] == r[SD_ISSUE]);
+	assert(r[SD_ACK] - r[SD_ISSUE] == 1000 && r[SD_FIRST] - r[SD_ISSUE] == 246000);
+	assert(r[SD_LAST] == r[SD_FIRST] && r[SD_GAP_CPU] == 0 && r[SD_IDST] == BIT(1));
+	assert(test(DMA_BUSY, false, 0, 8));
+	assert(r[SD_BEFORE] & SUNXI_MMC_STATUS_CARD_DATA_BUSY);
+	assert(r[SD_CLEAR] - r[SD_ISSUE] == 6000);
+	assert(test(DMA_DONE, false, 0, 384));
+	assert(r[SD_DONE] - r[SD_LAST] == 245000 && r[SD_CLEAR] == SD_NONE);
+	assert(test(PIO_START, true, 0, 1));
+	assert(r[SD_FLAGS] == 2 && r[SD_ACK] - r[SD_ISSUE] == 10000);
+	assert(r[SD_FIRST] - r[SD_ISSUE] == 46000 && r[SD_POSITION] == 0);
+	assert(test(PIO_MID, true, 0, 4));
+	assert(r[SD_POSITION] == 2 && r[SD_UNTIL] - r[SD_FROM] > 230000);
+	assert(test(RECOVER, false, 0, 8));
+	assert(sd_total == 2 && r[SD_FLAGS] == 9 && r[SD_FIRST] == SD_NONE);
+	assert(sd_rows[1][SD_FLAGS] == 4 && sd_rows[1][SD_LBA] == r[SD_LBA]);
+	assert(test(DMA_SETUP, false, 0, 8) == 0);
+	assert(r[SD_ISSUE] == SD_NONE && r[SD_END] > 0 && r[SD_FLAGS] == 9);
+
+	decoder_delay = 245000;
+	assert(test(DMA_MID, false, 0, 384));
+	assert(r[SD_POSITION] == 256 && r[SD_GAP_CPU] == 245000);
+	assert(r[SD_UNTIL] - r[SD_FROM] == 246000);
+	decoder_delay = 4000;
+	assert(test(DMA_MID, false, 0, 384));
+	assert(r[SD_POSITION] == 256 && r[SD_FROM] == r[SD_FIRST]);
+	assert(r[SD_GAP_CPU] == 4000 && r[SD_CPU] == 4000);
+	assert(r[SD_UNTIL] - r[SD_FROM] == 245000);
+	decoder_delay = 0;
+	fault = DMA_GAPS;
+	assert(mmc_bread(&device, 1024, 8192, buffer) == 8192);
+	assert(sd_gap_count == 4 && sd_gaps[1][1] == 0 && sd_gaps[2][1] == 3072 &&
+	       sd_gaps[3][1] == 7168);
+	bird_sd_fdt(NULL, 7);
+	assert(written == 268 && ntohl(property[0]) == 1 && ntohl(property[1]) == 20);
+	FILE *f = fopen(fixture, "wb");
+	assert(f && fwrite(property, 1, written, f) == written && !fclose(f));
+	/* Once the trace is full keep reading. Do not fail boot on a full DT. */
+	fault = PIO_START;
+	for (int i = 0; i < 97; i++)
+		assert(mmc_bread(&device, 1024, 1, buffer) == 1);
+	written = space = 0;
+	bird_sd_fdt(NULL, 7);
+	assert(!written && !sd_row && sd_total == 99);
+	space = sizeof(property);
+	fdt_room = 8191;
+	bird_sd_fdt(NULL, 7);
+	assert(!written);
+	fdt_room++;
+	bird_sd_fdt(NULL, 7);
+	assert(written == sizeof(property) && ntohl(property[2]) == 99 && ntohl(property[3]) == 64);
+	assert(ntohl(property[5]) == 66 && ntohl(property[6]) == 64);
+}
+#endif
+
+int main(int argc, char **argv)
 {
 	assert(test(OK, false, 0, 384) == 1 && dma == 1 && final == 1 && !pio);
 	assert(test(OK, false, 0, 65535) == 1 && dma == 1 && final == 1 && !pio);
@@ -318,6 +430,11 @@ int main(void)
 	assert(test(SOFT_SETUP, false, 0, 8) == REFERENCE && dma == REFERENCE);
 	assert(test(DMA_WEDGED, false, 0, 8) == (REFERENCE ? 1 : -HALTED));
 	assert(final == REFERENCE && !restarts && failures == !REFERENCE);
+#if TRACE_PHASES
+	assert(argc == 2);
+	phases(argv[1]);
+#endif
 	printf("%s: %u scripted controller and read cases\n",
-	       REFERENCE ? "reference behavior reproduced" : "bounded candidate passed", tests);
+	       REFERENCE ? "reference behavior reproduced" :
+	       TRACE_PHASES ? "timed candidate passed" : "bounded candidate passed", tests);
 }

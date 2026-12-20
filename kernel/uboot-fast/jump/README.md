@@ -510,6 +510,89 @@ load had been slow earlier. Capture command, first data, final descriptor,
 controller completion and busy release together on a slow boot before
 changing transfer sizes or timeouts to address it.
 
+### Where to look for a pause
+
+The repeated-read experiment retained maxima for both transfer paths.
+In the slow start the five DMA rereads peaked at 1,257.534 ms and the
+five PIO rereads at 1,158.024 ms. In the next three starts both maxima
+were below 431 ms. Both modes can be slow. Neither a DMA-only explanation
+nor an explanation limited to FAT lookups accounts for all the evidence.
+
+One testable model is a wait on entry to each aligned 2 MiB region of
+a command. Count a region again on a separate command. Match each slow
+arm to its ordinary boots with the same loader payload and file sizes.
+The six selector excesses divided by eight give a median 30.3765 ms per
+request. Use that value unchanged for the kernel. The two ordinary
+46-command traces supply the FAT positions, and the two raw arms supply
+their own addresses. The slow boots recorded only stage totals.
+
+| Single-pass kernel | Starts | Requests | Regions | Model excess | Observed excess |
+|---|---:|---:|---:|---:|---:|
+| FAT LZ4 | 3 | 22 | 27 | 820.17 ms | 823.98–827.53 ms |
+| One extent LZ4 | 1 | 1 | 5 | 151.88 ms | 152.94 ms |
+| One extent zstd | 1 | 1 | 5 | 151.88 ms | 155.59 ms |
+
+Counting just commands misses by up to 159.25 ms. Counting 2 MiB chunks
+from each request start misses by up to 37.74 ms. Aligned regions miss
+by up to 7.36 ms. This is a fit to five earlier cases. The size is not
+identified. Of integer widths from 128 to 32,768 sectors, 121 fit within
+10 ms. Some later files had zero excess. Neither the duration of a slow
+episode nor an internal card boundary can be inferred from these totals.
+
+A discriminator is the **position** of each wait within a long read.
+At LBA 38,728 the first interior 4,096-sector boundary is 2,232 sectors
+in. A 64 KiB descriptor covers sectors 2,176–2,303 of this command.
+In the earlier raw zstd case the first boundary is five sectors in, so
+two waits could share the first descriptor. Look for the initial gap,
+then successive gaps, accounting for CPU work. A late response, a wait
+after the last descriptor, a whole gap spent decoding, or pauses drifting
+with request starts would point elsewhere. Do not realign files, change
+timeouts or infer savings from the fit.
+
+### SD read observations
+
+Bench only. Append `sd-phases` after `mmc-bounds` to measure the existing
+reader, or after `fat-tail` in the [window build](#fat-and-stream-replay)
+to test the combination. The ordinary harness collects `bird,boot-sd`
+after startup. Neither build is installed. The controller loops and
+cache layout change under instrumentation. Keep an uninstrumented control.
+
+For retained trials, including the older `cmd-trace` format, run
+
+```sh
+python3 -B kernel/uboot-fast/jump/sd-report.py "$OUT" --window-sectors 4096
+```
+
+The report joins trials to Linux samples by boot ID. One JSON object
+per traced boot includes card-to-partition time and the selected disk.
+Window counts are optional arithmetic over recorded commands. The old
+format measures only the outer command interval. All 344 commands in 11
+old traces reproduced their LBAs, lengths and intervals. None was slow.
+
+* Version 1 uses big-endian 32-bit cells. Seven header cells give version,
+  row width, total and retained requests, gap threshold in microseconds,
+  and observed and retained long gaps within those requests. Keep the
+  first 64 reads and the first 64 gaps of at least 10 ms. The 6,428-byte
+  maximum is optional after required tree fixups, including the initrd.
+  Omit it if page rounding and reservations would exceed the allocation.
+* [Row fields](sd-report.py) use a wrapping 32-bit microsecond start and
+  offsets from it. An unobserved event stays null. Flags distinguish DMA,
+  safe mode, reads after recovery and failures. The end includes final
+  decoder work but precedes any manual stop or retry. Time between reads
+  includes other work by the loader.
+* ACK and completion are the first observed command and data interrupt
+  bits. Busy release is sampled only if busy at issue. No new wait is
+  inserted. Progress means a returned DMA descriptor (up to 64 KiB) or
+  first FIFO data and then each completed PIO sector. CPU time in the
+  overlap callback can coincide with a transfer. The longest interval
+  and the list of long gaps cover issue through observed data progress.
+  Check end minus last separately for waits after the final data.
+
+Scripted MMIO passed 35 cases on both controls and 44 on the diagnostic
+build on macOS and Linux AArch64. These include a delayed first return,
+three gaps within one command, PIO pauses, delayed completion and CPU
+overlap. A slow command on hardware is still missing.
+
 ### Partition discovery after a slow read
 
 Matching additional series by boot ID gave 411 distinct B/B starts on

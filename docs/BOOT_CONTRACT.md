@@ -290,7 +290,12 @@ qualification. A cold start on B is covered above.
   occurred on more than one loader. Eight of the first 179 recorded boots
   on B were slow, two through the installed loader, and none of the next
   108. The six instrumented cases spent 245–247 ms reading the selector.
-  Later files varied. The command responsible is unknown. All three boots
+  Later files varied. Earlier rereads slowed under both DMA and PIO.
+  [Aligned 2 MiB regions](../kernel/uboot-fast/jump/README.md#where-to-look-for-a-pause)
+  fit five kernel stage totals but other widths fit too. No slow boot
+  has command-level evidence. The optional [SD trace](../kernel/uboot-fast/jump/README.md#sd-read-observations)
+  passed scripted and guest tests only. Keep placement and timeout
+  decisions open until the positions of pauses are measured. All three boots
   after one 10-minute heavy load were slow, but two later boots after the
   same load and three after an 8 GB read were normal.
   Five of the eight also missed [TF1 partition discovery](../kernel/uboot-fast/jump/README.md#partition-discovery-after-a-slow-read)

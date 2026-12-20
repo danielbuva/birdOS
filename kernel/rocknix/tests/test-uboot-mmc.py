@@ -3,8 +3,11 @@
 from pathlib import Path
 import argparse
 import hashlib
+import json
 import os
 import re
+import runpy
+import struct
 import subprocess
 import tarfile
 import tempfile
@@ -39,7 +42,7 @@ def section(source, begin, end):
     return source[start:source.index(end, start)]
 
 
-def run(mmc, ref, extra):
+def run(mmc, ref, timed, extra):
     header = (mmc / "sunxi_mmc.h").read_text().replace("#include <linux/types.h>", "")
     driver = (mmc / "sunxi_mmc.c").read_text()
     core = (mmc / "mmc.c").read_text()
@@ -58,8 +61,53 @@ def run(mmc, ref, extra):
     subprocess.run([os.getenv("CC", "cc"), "-std=gnu11", "-O2", "-Wall", "-Wextra",
                     "-Wno-unused-parameter", "-Wno-unused-but-set-variable", "-Wno-overflow",
                     "-Wno-sign-compare", f"-DREFERENCE={int(ref)}", "-I", str(mmc),
-                    *extra, str(FAST / "check/mmc-replay.c"), "-o", str(binary)], check=True)
-    subprocess.run([binary], check=True, timeout=10)
+                    f"-DTRACE_PHASES={int(timed)}", *extra,
+                    str(FAST / "check/mmc-replay.c"), "-o", str(binary)], check=True)
+    trace = mmc / "sd.bin"
+    subprocess.run([binary, trace] if timed else [binary], check=True, timeout=10)
+    if timed:
+        verify_trace(mmc, trace.read_bytes())
+
+
+def verify_trace(tmp, raw):
+    report = runpy.run_path(str(FAST / "jump/sd-report.py"))
+    decode = report["phases"]
+    result = decode(raw)
+    first, second = result["reads"]
+    assert result["observed_gaps"] == result["retained_gaps"] == 4
+    assert first["gap_us"] == 245000 and first["gap_cpu_us"] == 4000
+    assert first["long_gaps"][0]["after_blocks"] == 256
+    assert second["method"] == "dma" and not second["safe"] and not second["error"]
+    assert [g["after_blocks"] for g in second["long_gaps"]] == [0, 3072, 7168]
+    assert second["between_us"] < 1000
+    for bad in (raw[:-4], bytes(4) + raw[4:], raw[:-20] + b"\xff" * 20):
+        try:
+            decode(bad)
+        except ValueError:
+            continue
+        raise AssertionError("inconsistent SD trace")
+    # Join by boot ID even if samples arrive in reverse order.
+    (tmp / "arm").mkdir()
+    old = struct.pack(">3Q", 6 << 40 | 32800, 24000, 36000).hex()
+    trials = [dict(boot_id="a", label="arm", sd=raw.hex()),
+              dict(boot_id="b", label="arm", cmds=old)]
+    samples = [dict(boot_id="b", valid=True, uboot_ticks={"bird,boot-ticks": struct.pack(">Q", 24000000).hex()}),
+               dict(boot_id="a", valid=True, sd_milestones_us=[1000, 2000, 35000])]
+    for path, rows in (("trials.jsonl", trials), ("arm/boot.jsonl", samples)):
+        (tmp / path).write_text("".join(json.dumps(row) + "\n" for row in rows))
+    timed, legacy = report["reports"](tmp, ["arm"])
+    assert timed["card_to_partitions_us"] == 33000 and timed["reads"] == result["reads"]
+    assert legacy["reads"] == [dict(lba=32800, blocks=6, begin_us=1000, end_us=500)]
+    report["annotate_windows"](timed, 4096)
+    assert timed["windows_in_recorded_reads"] == 4
+    gaps = timed["reads"][1]["long_gaps"]
+    assert [g["interior_boundaries"] for g in gaps] == [0, 1, 1]
+    assert gaps[-1]["descriptor_lbas"] == [8192, 8319]
+    # A region boundary five sectors after issue shares the first descriptor.
+    row = dict(method="dma", lba=4091, blocks=150, long_gaps=[dict(after_blocks=0), dict(after_blocks=128)])
+    report["annotate_windows"](dict(reads=[row]), 4096)
+    assert row["windows"] == 2 and row["long_gaps"][0]["interior_boundaries"] == 1
+    assert row["long_gaps"][1]["descriptor_lbas"] == [4219, 4240]
 
 
 def main():
@@ -75,12 +123,13 @@ def main():
     patches = ["stream", "stream-defer", "card-quick", "safe"]
     inputs = [FAST / "optional/0106-inline-detail.patch"]
     inputs.extend(PATCHES / (p + ".patch") for p in patches)
-    for ref in (True, False):
+    for patch in (None, "mmc-bounds", "sd-phases"):
         with tempfile.TemporaryDirectory() as tmp:
-            if not ref:
-                inputs.append(PATCHES / "mmc-bounds.patch")
+            if patch:
+                inputs.append(PATCHES / (patch + ".patch"))
             mmc = sources(Path(tmp), args.archive, inputs)
-            run(mmc, ref, ["-fsanitize=address"] if args.sanitize else [])
+            run(mmc, patch is None, patch == "sd-phases",
+                ["-fsanitize=address"] if args.sanitize else [])
 
 
 if __name__ == "__main__":

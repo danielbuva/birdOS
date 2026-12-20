@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""Read birdjump SD observations offline. Emit one JSON object per traced boot."""
+import argparse
+import json
+from pathlib import Path
+import struct
+
+# sd-phases.patch v1. Time fields other than begin_us are relative to begin_us.
+FIELDS = ("lba blocks flags begin_us issue_us ack_us first_us last_us done_us "
+          "clear_us gap_start_us gap_end_us after_blocks gap_cpu_us cpu_us end_us "
+          "rint idst before after").split()
+NONE = 0xffffffff
+
+
+def phases(raw):
+    version, width, total, n, threshold, observed, kept = struct.unpack_from(">7I", raw)
+    split = 28 + 4 * width * n
+    if (version != 1 or width != len(FIELDS) or not n or n != min(64, total) or
+            not threshold or kept != min(64, observed) or len(raw) != split + 20 * kept):
+        raise ValueError("inconsistent SD trace header")
+    reads = []
+    for values in struct.iter_unpack(f">{width}I", raw[28:split]):
+        row = dict(zip(FIELDS, values))
+        for key in FIELDS[4:14]:
+            if row[key] == NONE:
+                row[key] = None
+        flags = row.pop("flags")
+        row.update(method="dma" if flags & 1 else "pio", safe=bool(flags & 2),
+                   recovered=bool(flags & 4), error=bool(flags & 8))
+        issue, end = row["issue_us"], row["end_us"]
+        if (flags & ~15 or not row["blocks"] or end == NONE or row["cpu_us"] > end or
+                (not row["error"] and any(row[k] is None for k in FIELDS[4:9]))):
+            raise ValueError("incomplete SD result")
+        if issue is None:
+            row["before"] = None
+        elif issue > end:
+            raise ValueError("issue after end")
+        for key in FIELDS[5:12]:
+            if row[key] is not None and (issue is None or not issue <= row[key] <= end):
+                raise ValueError(f"{key} outside transfer")
+        progress = [row[k] for k in (FIELDS[6:8] + FIELDS[10:14])]
+        if any(v is not None for v in progress):
+            first, last, start, stop, pos, cpu = progress
+            if (None in progress or not first <= last or not start <= stop <= last or
+                    not first <= stop or pos >= row["blocks"] or
+                    cpu > min(row["cpu_us"], stop - start)):
+                raise ValueError("inconsistent progress interval")
+            row["gap_us"] = stop - start
+        if reads:
+            prev = reads[-1]
+            row["between_us"] = (row["begin_us"] - prev["begin_us"] - prev["end_us"]) & NONE
+        row["long_gaps"] = []
+        reads.append(row)
+    for i, pos, start, stop, cpu in struct.iter_unpack(">5I", raw[split:]):
+        if i >= n:
+            raise ValueError("gap outside SD trace")
+        row = reads[i]
+        if ("gap_us" not in row or not row["issue_us"] <= start <= stop <= row["last_us"] or
+                pos >= row["blocks"] or cpu > min(row["cpu_us"], stop - start) or
+                not threshold <= stop - start <= row["gap_us"]):
+            raise ValueError("inconsistent SD gap")
+        row["long_gaps"].append(dict(after_blocks=pos, start_us=start, stop_us=stop, cpu_us=cpu))
+    return dict(source="sd-phases", total=total, threshold_us=threshold,
+                observed_gaps=observed, retained_gaps=kept, reads=reads)
+
+
+def commands(raw, hz):
+    """Legacy cmd-trace records the outer mmc_send_cmd interval only."""
+    if not 0 < len(raw) <= 128 * 24 or len(raw) % 24 or hz <= 0:
+        raise ValueError("invalid command trace")
+    reads = []
+    for key, begin, end in struct.iter_unpack(">3Q", raw):
+        if not key >> 40 or not begin or (end and end < begin):
+            raise ValueError("invalid command interval")
+        reads.append(dict(lba=key & ((1 << 40) - 1), blocks=key >> 40,
+                          begin_us=round(begin * 1e6 / hz, 3),
+                          end_us=round((end - begin) * 1e6 / hz, 3) if end else None))
+    # At the old cap no total was retained.
+    return dict(source="cmd-trace", total=len(reads) if len(reads) < 128 else None, reads=reads)
+
+
+def annotate_windows(result, sectors):
+    """Count aligned regions separately for each request, including rereads.
+
+    A pause is observed between descriptor returns. The card may already
+    be ahead of the polling CPU. Report the candidate range, never a
+    physical pause address. FIFO observations have different granularity.
+    """
+    if sectors <= 0:
+        raise ValueError("expected a positive region size")
+    count = 0
+    for row in result["reads"]:
+        start, blocks = row["lba"], row["blocks"]
+        row["windows"] = 1 + (start + blocks - 1) // sectors - start // sectors
+        count += row["windows"]
+        if row.get("method") != "dma":
+            continue
+        for gap in row["long_gaps"]:
+            first = start + gap["after_blocks"]
+            last = min(start + blocks, first + 128) - 1
+            gap["descriptor_lbas"] = [first, last]
+            gap["interior_boundaries"] = last // sectors - max(first - 1, start) // sectors
+    result.update(window_sectors=sectors, windows_in_recorded_reads=count)
+
+
+def reports(out, labels, sectors=None):
+    trials = {}
+    for line in (out / "trials.jsonl").read_text().splitlines():
+        trial = json.loads(line)
+        if labels and trial["label"] not in labels:
+            continue
+        if trial["boot_id"] in trials:
+            raise ValueError("duplicate trial")
+        trials[trial["boot_id"]] = trial
+    samples = {}
+    for label in sorted({t["label"] for t in trials.values()}):
+        if not label or Path(label).name != label or label == "..":
+            raise ValueError("invalid arm name")
+        for line in (out / label / "boot.jsonl").read_text().splitlines():
+            sample = json.loads(line)
+            ident = sample["boot_id"]
+            if ident in samples:
+                raise ValueError("duplicate boot")
+            samples[ident] = (label, sample)
+    for ident, trial in trials.items():
+        if not (trial.get("sd") or trial.get("cmds")):
+            continue
+        label, sample = samples[ident]
+        if label != trial["label"] or not sample.get("valid"):
+            raise ValueError(f"unmatched or invalid boot {ident}")
+        if trial.get("sd"):
+            result = phases(bytes.fromhex(trial["sd"]))
+        else:
+            ticks = bytes.fromhex(sample["uboot_ticks"]["bird,boot-ticks"])
+            hz, = struct.unpack_from(">Q", ticks)
+            result = commands(bytes.fromhex(trial["cmds"]), hz)
+        if sectors is not None:
+            annotate_windows(result, sectors)
+        sd = sample.get("sd_milestones_us")
+        steps = sample.get("init_steps_ms") or {}
+        yield dict(boot_id=ident, label=label, disk_target=sample.get("disk_target"),
+                   card_to_partitions_us=sd[2] - sd[1] if sd else None,
+                   disk_select_ms=steps.get("disk_select"), disk_check_ms=steps.get("disk_check"),
+                   **result)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("labels", nargs="*")
+    parser.add_argument("--window-sectors", type=int, help="compare gaps with aligned regions of N sectors")
+    args = parser.parse_args()
+    try:
+        result = list(reports(args.out, args.labels, args.window_sectors))
+    except (KeyError, TypeError, ValueError, OSError, struct.error) as err:
+        raise SystemExit(f"SD report unavailable: {err}") from err
+    if not result:
+        raise SystemExit("No SD command traces in the selected trials")
+    for item in result:
+        print(json.dumps(item))
