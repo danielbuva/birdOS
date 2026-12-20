@@ -1916,15 +1916,22 @@ observations. Some software may still be in its boot sequence.
 | fMSX, no BIOS | 5242880 | Failed-start control only | Identical to load |
 | VICE x64, PRG | 230364 | Different video and audio, 229888 versus 229760 frames | Reset varied between runs |
 
-The fMSX control never established cartridge execution. With the first
-MSX2+ option and neither MSX2P.ROM nor MSX2PEXT.ROM, the pinned
-`StartMSX` can return before loading the cartridge. The wrapper ignores
-that return. Different video and pixel counts and silence describe that
-startup path only. This does not test the normal runner's BIOS preparation.
-Require the authored entry at 0x4010 and a program-driven VDP change.
-Compare the reader's first pending picture separately from the rest of
-replay. Repeat with the writer's pending picture as a diagnostic. Do
-not discard a generic warm-up frame or change the state format.
+The fMSX control never established cartridge execution. The pinned port
+ignored the return from `StartMSX`. The independent [adapter](../tools/system/bird-msx.c)
+checks the selected model's firmware sizes before use and propagates a
+failed start. The [recipe test](../tools/system/check-fmsx.py) supplies
+an original Z80 boot stub and a cartridge at 0x4010. Only the cartridge
+writes the RAM marker, counts vblanks, reads the joystick, changes the
+VDP color and plays a PSG tone. Both display heights counted 32 active
+reads against zero with idle input in 240 calls in the AArch64 container.
+Select the joypad explicitly. The default probe could count replies
+the game never saw. This does not exercise the runner's BIOS copy.
+
+The adapter builds against Marat Fayzullin's fMSX 6.0 without editing
+its source files. Preserve the [pinned license](https://github.com/libretro/fmsx-libretro/blob/fbe4dfc4c3e3f7eb27089def3d663a905b181845/LICENSE),
+including the author's contact request and commercial restrictions.
+This is host qualification only.
+
 For every core, establish a program-specific progress signal before
 comparing continuation, fresh reload and reset. A nonempty callback or
 successful API return alone cannot qualify a restore.

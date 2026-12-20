@@ -159,7 +159,8 @@ one() (
     metadata=$output
     args=()
     case "$core" in
-        a5200|cap32|dosbox_pure|fmsx|freeintv|neocd|pokemini|prosystem) ;;
+        a5200|cap32|dosbox_pure|freeintv|neocd|pokemini|prosystem) ;;
+        fmsx) args=(-f /recipe/msx.mk) ;;
         puae2021) args=("LDFLAGS=-Wl,--no-undefined -lm -lpthread") ;;
         beetle_*) output=${core/beetle/mednafen}_libretro; metadata=$output ;;
         fuse|genesis_plus_gx|gw) args=(-f Makefile.libretro) ;;
@@ -254,9 +255,9 @@ one() (
         grep -q " retro_$symbol$" "$work/exports"
     done
     if [[ $arch = aarch64 ]]; then check_load "$dest/${core}_libretro.so"; fi
-    if [[ $core = nestopia ]]; then
+    if [[ $core = nestopia || $core = fmsx ]]; then
         "$CC" -O2 -I"$work" /tools/a53/core-observe.c -ldl -o "$work/observe"
-        python3 -B /recipe/check-nestopia.py "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"
+        python3 -B "/recipe/check-$core.py" "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"
     fi
     sha256sum "$core"_libretro.*
     cd "$work"

@@ -582,6 +582,9 @@ The reader starts the input sequence at the warm-up index without
 replaying that prefix. Only `BIRD_CORE_PRIME=1` gives the reader a first
 frame. `reset` actually calls retro_reset after warm-up. Play and reset
 work even if a core has no serializer. Legacy option defaults are on.
+Set `BIRD_CORE_PAD=1` to connect a joypad to port zero after loading.
+Keep the selection fixed across comparisons. fMSX can query every
+button and still ignore the replies without that selection.
 
 Check the exit status and `bird-closed` after `bird-bound`, `bird-init`
 and, for content, `bird-loaded` (format, fps, sample rate, requested

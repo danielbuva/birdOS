@@ -132,6 +132,11 @@ int main(int argc, char **argv)
     CHECK(load_game(&game) && !stopped);
     struct retro_system_av_info av = {0};
     get_system_av_info(&av);
+    const char *pad = getenv("BIRD_CORE_PAD");
+    if (pad && !strcmp(pad, "1")) {
+        LOAD(set_controller_port_device);
+        set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+    }
     size_t size = read || write ? serialize_size() : 0;
     printf("bird-loaded %u %.8f %.8f %zu\n", (unsigned)format, av.timing.fps, av.timing.sample_rate, size);
     fflush(stdout);
