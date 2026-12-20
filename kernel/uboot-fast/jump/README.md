@@ -877,6 +877,51 @@ The source tools already avoid both broad scans. Neither result
 explains the original firmware stall or measures how much of the
 disk-check delay was transfer, retry or other work.
 
+#### Read-ahead during the FAT check
+
+**Guest experiment only.** The normal checker reads both tables in
+[dosfstools 4.2](https://github.com/dosfstools/dosfstools/blob/v4.2/src/fat.c#L114-L151).
+Here each read requests 520,168 bytes. Linux can predict a further
+sequential read. The [test patch](../check/dosfstools-tables.patch)
+requests [random access](https://man7.org/linux/man-pages/man2/posix_fadvise.2.html)
+on that file descriptor for the two table reads, then restores normal
+read-ahead before checking directories. The [kernel](https://github.com/torvalds/linux/blob/v7.0/mm/readahead.c#L557-L583)
+can still batch the requested pages. There is no change in check order,
+repair policy or the device queue. Both reads still run if the kernel
+declines the advice.
+
+For an isolated pair build the ordinary source base and a second in a
+fresh private build directory. In the second copy only, insert
+`patch --fuzz=0 -p1 < /diag/dosfstools-tables.patch` just after
+`cd dosfstools-4.2` in [early.sh](../../../tools/system/early.sh).
+Mount this repository's `kernel/uboot-fast/check` read-only at `/diag`.
+Use the same kernel and overlay in the partition guest above with
+each base in turn. The default build never applies this patch.
+
+| Checker alone, 128 KiB read-ahead | Ordinary reads / sectors | Table hint reads / sectors |
+|---|---:|---:|
+| Empty FAT | 6 / 4,104 | 5 / 2,104 |
+| 120 entries | 10 / 4,896 | 12 / 2,224 |
+| 12 directories with 1,280 empty files each | 8 / 5,640 | 50 / 4,072 |
+
+On the populated 120-entry fixture, a guest page-cache snapshot after
+checking showed the initial resident range ending at sector 4,863
+versus 2,175. The latter also read two separate eight-sector ranges.
+Across seven read-ahead settings (8–1024 KiB) and three queue limits
+(128, 512 and 1280 KiB), the hint saved 504–2,944 sectors and added
+up to four requests. B's 4096 KiB maximum was outside the loop device's
+range. With 512-byte clusters instead of 1 KiB the hint saved no
+sectors in five layouts. Applying it to the entire checker increased
+the last row to 137 requests.
+
+The hint adds 185 gzip bytes within existing padding. Both combined
+archives were 969,150 bytes. Two candidate builds matched. The two
+clean bases passed 101 paired status, diagnostic and resulting-volume
+comparisons and booted the release guest at all three RAM sizes.
+Keep the default unchanged until matched card tests include extra
+request cost, repair, recovery input and storage readiness. These
+counts do not establish latency or change any pre-Linux measurement.
+
 ### A later delay with prompt partition discovery
 
 Of those 411 B/B records, 405 paired with trial records in complete

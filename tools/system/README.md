@@ -206,6 +206,10 @@ direct path, release damage and SYSTEM handoff. The source guest passed at
 512, 1024 and 2048 MiB. See the [B comparison](../../kernel/uboot-fast/jump/README.md#early-archive-comparison)
 for the separate load and unpack experiment.
 
+The optional [FAT table read-ahead experiment](../../kernel/uboot-fast/jump/README.md#read-ahead-during-the-fat-check)
+reduced sector counts in the partition guest but increased the number
+of requests on populated volumes. It is outside the normal recipe.
+
 B/B in a RAM-only chroot, CPU0 at 480 MHz, clean 128 MiB FAT32, 120 files
 and 51,926 of 130,040 clusters used. With the same `-p -a` command the
 glibc checker took 125.29 ms [124.66–126.04] and musl at `-Os` took

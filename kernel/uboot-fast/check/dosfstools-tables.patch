@@ -1,0 +1,29 @@
+Guest only, dosfstools 4.2. Limit speculative reads while fetching the FATs.
+Keep the ordinary buffered reads, both copies and every repair decision.
+
+--- a/src/io.h
++++ b/src/io.h
+@@ -32,1 +32,2 @@
++void fs_advise(int advice);
+ void fs_open(const char *path, int rw);
+--- a/src/io.c
++++ b/src/io.c
+@@ -59,1 +59,7 @@
++void fs_advise(int advice)
++{
++    /* Advice is optional. An unsupported hint must leave normal I/O intact. */
++    (void)posix_fadvise(fd, 0, 0, advice);
++}
++
+ void fs_open(const char *path, int rw)
+--- a/src/fat.c
++++ b/src/fat.c
+@@ -141,2 +141,4 @@
+     first = alloc(alloc_size);
++    /* Adjacent large reads can fetch another table pair past the FATs. */
++    fs_advise(POSIX_FADV_RANDOM);
+     fs_read(fs->fat_start, eff_size, first);
+@@ -150,2 +152,3 @@
+     }
++    fs_advise(POSIX_FADV_NORMAL);
+     if (mode != 0 && fat_table == 0) {
