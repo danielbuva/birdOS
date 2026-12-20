@@ -70,7 +70,12 @@ def main():
         init = subprocess.Popen([binary], env=env)
         try:
             order = root / "order"
-            wait_for(lambda: lines(order) == ["a", "b", "c"], "a, b, c in order")
+            # a must finish before b starts. c only waits for b to start,
+            # so b's own write may land after c's: check starts in the log.
+            wait_for(lambda: sorted(lines(order)) == ["a", "b", "c"], "a, b and c")
+            assert lines(order)[0] == "a", lines(order)
+            log = (root / "run/bird/log/init").read_text()
+            assert log.index("b start") < log.index("c start"), log
             wait_for(lambda: len(lines(root / "flaky")) == 3, "two restarts of flaky")
             time.sleep(0.2)
             assert len(lines(root / "flaky")) == 3, "flaky restarted after it stayed up"
