@@ -111,7 +111,7 @@ def specialize(source, scratch, release, boot, runtime, *, image=None, selection
         root, selection = source / "console-packs", source / "console-packs/lab/selection"
     if selection is not None:
         shutil.copytree(selection, runtime)
-        payload.bind_routes(boot, runtime, release)
+        payload.bind_routes(boot, runtime, release, native_rows=rows)
     else:
         runtime.mkdir(parents=True)
         if release == NATIVE:

@@ -61,6 +61,69 @@ class Graph(unittest.TestCase):
         self.assertTrue({"boot/musl-1.2.6.tar.gz", "boot/fortify-headers-3.0.2.tar.gz"} <= common)
         self.assertEqual(len(full["build_scope"]["deferred_top_level_names"]),36)
 
+    def test_early_core_selection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            plan = Path(tmp)/"plan.json"
+            cache = Path(tmp)/"absent"
+            env = dict(os.environ, BIRD_SOURCE_DIR=str(cache))
+            for options, owners in (([], ""), (["movies", "music"], ""),
+                                    (["sys-gb", "sys-gbc"], "gambatte")):
+                plan.write_text(json.dumps(choice(*options)))
+                cmd = [RECIPE/"build.sh", "release-inputs", plan, "--core-owners"]
+                self.assertEqual(subprocess.check_output(cmd, text=True).strip(), owners)
+                if not owners:
+                    for action in ("fetch-selected-cores", "selected-cores"):
+                        subprocess.run([RECIPE/"build.sh", action, plan], env=env, check=True)
+                        self.assertFalse(cache.exists())
+            plan.write_text(json.dumps(choice(profile="native")))
+            for action in ("fetch-selected-cores", "selected-cores"):
+                self.assertNotEqual(subprocess.run([RECIPE/"build.sh", action, plan], env=env,
+                                                   capture_output=True).returncode, 0)
+                self.assertFalse(cache.exists())
+
+    def test_stage_only_selected_compiled_core(self):
+        from selection_fixture import require_readback, shared_object
+        require_readback()
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base/"cores"
+            so = root/PID/(STEM+".so")
+            so.parent.mkdir(parents=True)
+            shared_object(so)
+            so.with_suffix(".info").write_text('corename = "synthetic metadata"\n')
+            (root/"core-unused").write_text("not a provider; must not be examined")
+            plan = base/"plan"
+            dest = base/"stage"
+            cmd = [RECIPE/"build.sh", "stage-selected-cores", plan, root, dest, RELEASE]
+            plan.write_text(json.dumps(choice("movies", "sys-gb")))
+            self.assertNotEqual(subprocess.run(cmd, capture_output=True).returncode, 0)
+            self.assertFalse(dest.exists())
+            plan.write_text(json.dumps(choice("sys-gb", "sys-gbc")))
+            subprocess.run(cmd, check=True)
+            self.assertEqual([p.name for p in (dest/"selection/packs").iterdir()], [PID+".birdpack"])
+            self.assertEqual(so.read_bytes()[:4], b"\x7fELF")
+            self.assertFalse(so.is_symlink())
+
+    def test_native_stage_table_projection(self):
+        eligible = json.loads((ROOT/"site/catalog.json").read_bytes())["source"]["options"]
+        facts = r.compile_plan(choice(*eligible))
+        options = r.selection.split_options(facts["plan"])
+        hashes = {p["id"]: "a"*64 for p in facts["providers"]}
+        leaves = {p["id"]: {v["path"]: ("b" if v["path"].endswith(".so") else "c")*64
+                           for v in p["outputs"]} for p in facts["providers"]}
+        table = r.components.render_native(RELEASE, options, hashes, leaves)
+        routes = sorted(f'{v["selector"].replace(":", chr(9))}\t{v["provider"]}'
+                        for v in facts["routes"] if v["provider"] != "mpv")
+        self.assertEqual(table.splitlines()[1:],
+                         ["\t".join((row, "a"*64, "b"*64, "c"*64)) for row in routes])
+        self.assertTrue(table.endswith("\n"))
+        self.assertEqual(r.components.render_native(RELEASE, ["music"], {"mpv": "a"*64}, {}),
+                         f"bird-core-routes\t1\t{RELEASE}\n")
+        self.assertNotIn("LISTEN", table)
+        self.assertNotIn("WATCH", table)
+        with self.assertRaisesRegex(ValueError, "release ID"):
+            r.components.render_native("v6.23-" + "x"*60, [], {}, {})
+
     def test_projected_game_routes_match_the_runner(self):
         script = (ROOT/"kernel/rocknix/stock-root/run-content.sh").read_text()
         body, = re.findall(r"^rocknix_tuple\(\) \{\n.*?^\}", script, re.M | re.S)
@@ -238,6 +301,16 @@ class Graph(unittest.TestCase):
                 self.assertEqual(process.returncode,0,process.stderr)
                 measured = json.loads(process.stdout)
                 table = measured["stage_readback"]
+                native = dest/"core-routes.tsv"
+                self.assertEqual(table["native_route_sha256"], r.digest(native))
+                rows = [row.split("\t") for row in native.read_text().splitlines()]
+                self.assertEqual(rows[0], ["bird-core-routes", "1", RELEASE])
+                self.assertEqual([row[0] for row in rows[1:]],
+                                 [f.upper().removeprefix("SYS-") for f in selected])
+                for row in rows[1:]:
+                    self.assertEqual(row[1:], ["gambatte", PID, rec["sha256"],
+                                               r.digest(image/(STEM+".so")),
+                                               r.digest(image/(STEM+".info"))])
                 self.assertEqual(table["route_script_sha256"],r.digest(dest/"route.sh"))
                 self.assertEqual(table["route_table"],
                                  [line for line in (dest/"route.sh").read_text().splitlines()
@@ -267,6 +340,12 @@ class Graph(unittest.TestCase):
                 r.checked_stage(r.compile_plan(choice("sys-gb","sys-gbc")),out,RELEASE)
             extra.unlink()
             request = r.compile_plan(choice("sys-gb", "sys-gbc"))
+            native = out/"core-routes.tsv"
+            valid = native.read_bytes()
+            native.write_bytes(valid.replace(b"GB\tgambatte", b"NES\tgambatte", 1))
+            with self.assertRaisesRegex(ValueError, "core-routes.tsv"):
+                r.checked_stage(request, out, RELEASE)
+            native.write_bytes(valid)
             route = out/"route.sh"
             route.write_bytes(route.read_bytes() + b"# stale runtime\n")
             with self.assertRaisesRegex(ValueError, "route.sh"):

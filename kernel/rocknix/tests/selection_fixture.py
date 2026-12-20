@@ -11,13 +11,15 @@ import payload
 
 
 def split_fixture(bundle, options, *, providers=None, release="v6.23-cloud", system=None,
-                  inputs=u.REQUIRED_INPUTS):
+                  inputs=u.REQUIRED_INPUTS, native_routes=False):
     """Return this fixture's three test-only pins. The caller signs it separately."""
     bundle.mkdir()
     boot, runtime = bundle/"boot", bundle/"runtime"
     fixture.fixture(boot, runtime, release, options, system=system, inputs=inputs)
     runner = boot/"bird/run-content.sh"
     shutil.copyfile(Path(__file__).resolve().parents[1]/"stock-root/run-content.sh", runner)
+    manifest = boot/"deploy-manifest.tsv"
+    rows = [line.split("\t") for line in manifest.read_text().splitlines()]
     with tempfile.TemporaryDirectory(dir=bundle) as tmp:
         generated = Path(tmp)
         for name in ("components.json", "packs"):
@@ -28,14 +30,13 @@ def split_fixture(bundle, options, *, providers=None, release="v6.23-cloud", sys
         elif (json.loads(u.regular(providers/"components.json").read_bytes()) !=
               json.loads((generated/"components.json").read_bytes())):
             raise ValueError("fixture and provider selection differ")
-        payload.bind_routes(boot, providers, release)
+        payload.bind_routes(boot, providers, release, native_rows=rows if native_routes else None)
         shutil.copytree(providers, runtime, dirs_exist_ok=True)
 
-    manifest = boot/"deploy-manifest.tsv"
-    rows = [line.split("\t") for line in manifest.read_text().splitlines()]
-    entry, = (r for r in rows if r[:2] == ["file", "bird/run-content.sh"])
-    size, digest = u.record(runner)
-    entry[3:] = [str(size), digest]
+    for entry in rows:
+        if entry[:2] in (["file", "bird/run-content.sh"], ["file", "bird/core-routes.tsv"]):
+            size, digest = u.record(boot/entry[1])
+            entry[3:] = [str(size), digest]
     manifest.write_text("".join("\t".join(r)+"\n" for r in rows))
     (boot/".complete").write_text(u.record(manifest)[1])
     return tuple(u.record(p)[1] for p in (boot/"KERNEL", boot/"dtb.img", runtime/u.SYSTEM))

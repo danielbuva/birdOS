@@ -87,6 +87,32 @@ def render(release, options, hashes):
     return template.replace("@RELEASE@", release).replace("# @ROUTES@", routes(options, hashes))
 
 
+def render_native(release, options, hashes, core_facts):
+    """Project verified pack leaves into the native launch contract."""
+    if not re.fullmatch(r"v6\.23-[A-Za-z0-9-]+", release) or len(release) >= 64:
+        raise ValueError("unexpected native route release ID")
+    routes(options, hashes)
+    catalog = json.loads(CATALOG.read_bytes())
+    table = {}
+    for option in catalog["options"]:
+        if option["id"] not in options or not option.get("core"):
+            continue
+        selector, pack, leaf = provider_route(option)
+        folder, core = selector.split(":")
+        binary = core_facts[pack][leaf]
+        info = core_facts[pack][leaf.removesuffix(".so") + ".info"]
+        if (len(pack) >= 64 or pack != "core-" + core.replace("_", "-")
+                or (folder, core) in table
+                or any(not re.fullmatch(r"[a-f0-9]{64}", sha) for sha in (binary, info))):
+            raise ValueError("invalid native provider routing data")
+        table[folder, core] = "\t".join((folder, core, pack, hashes[pack], binary, info))
+    result = f"bird-core-routes\t1\t{release}\n" + "".join(
+        table[key] + "\n" for key in sorted(table))
+    if len(result) >= 16384:
+        raise ValueError("native route table exceeds reader limit")
+    return result
+
+
 def read_core_pack(target, name):
     """Check the copied SquashFS itself: -cat can follow an alias to another leaf."""
     stem = name.removeprefix("core-").replace("-", "_")
@@ -123,7 +149,7 @@ def read_provider_pack(target, name, leaves, *, measure=None):
         return (root/"pack.tsv").read_text().splitlines(), checked
 
 
-def assemble(source, output, release, options, *, with_hashes=False):
+def assemble(source, output, release, options, *, with_hashes=False, core_facts=None):
     """Build a new immutable selection from a trusted local builder manifest."""
     manifest = json.loads((source/"packs-manifest.json").read_bytes())
     if (type(manifest["schema"]) is not int or manifest["schema"] != 1
@@ -138,7 +164,7 @@ def assemble(source, output, release, options, *, with_hashes=False):
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         tree = Path(tmp)/"selection"
         (tree/"packs").mkdir(parents=True)
-        owners, hashes = {}, {}
+        owners, hashes, measured = {}, {}, {}
         for name in packs:
             entry = manifest["packs"][name]
             filename = name+".birdpack"
@@ -178,9 +204,13 @@ def assemble(source, output, release, options, *, with_hashes=False):
             if checked is not None and (seen != checked.keys() or
                                         any(owners[path] != value for path, value in checked.items())):
                 raise ValueError(f"core readback mismatch in {name}")
+            if checked is not None:
+                measured[name] = {path: sha for path, (_, sha) in checked.items()}
         plan = dict(schema=1, release=release, options=selected, packs=packs)
         (tree/"components.json").write_text(json.dumps(plan, sort_keys=True)+"\n")
         tree.rename(output)
+        if core_facts is not None:
+            core_facts.update(measured)
         return (plan, hashes) if with_hashes else plan
 
 

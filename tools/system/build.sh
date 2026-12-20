@@ -9,6 +9,17 @@ volume=${BIRD_SOURCE_VOLUME:-bird-source-2025.02.20}
 cmd=${1:-}
 [[ $volume =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]+$ ]] || exit 2
 case "$cmd" in
+    stage-selected-cores)
+        [[ $# = 5 ]] || exit 2
+        exec python3 -B "$here/packs.py" --stage-selected-cores "${@:2}" ;;
+    fetch-selected-cores|selected-cores)
+        [[ $# = 2 ]] || exit 2
+        owners=$(python3 -B "$here/release_inputs.py" "$2" --core-owners)
+        # No arguments to the legacy recipe means *all* cores.
+        [[ -n $owners ]] || exit 0
+        read -r -a ids <<< "$owners"
+        if [[ $cmd = fetch-selected-cores ]]; then cmd=fetch-cores; else cmd=cores; fi
+        exec bash "$here/build.sh" "$cmd" "${ids[@]}" ;;
     release-inputs)
         exec python3 -B "$here/release_inputs.py" "${@:2}" ;;
     check-selection|compose-selection)

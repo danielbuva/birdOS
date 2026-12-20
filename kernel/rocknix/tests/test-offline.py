@@ -109,6 +109,55 @@ class Update(UpdateFixture):
         self.assertEqual(u.resolve([]), ([], []))
         self.assertRaises(ValueError, u.resolve, ["hdmi"])
 
+    def test_native_routes_bind_exact_selected_provider(self):
+        import payload
+        boot, runtime = self.bundle/"native-boot", self.bundle/"native-runtime"
+        release = "v6.23-route-test"
+        fixture(boot, runtime, release, ["sys-gb", "sys-gbc"])
+        runner = boot/"bird/run-content.sh"
+        source = Path(__file__).resolve().parents[1]/"stock-root/run-content.sh"
+        shutil.copyfile(source, runner)
+        manifest = boot/"deploy-manifest.tsv"
+        rows = [line.split("\t") for line in manifest.read_text().splitlines()]
+        leaves = {f"usr/lib/libretro/gambatte_libretro.{ext}": ("71", digit*64)
+                  for ext, digit in (("so", "1"), ("info", "2"))}
+        header = ["birdpack\t1", "id\tcore-gambatte", "release\t"+release] + [
+            f"{name}\t{size}\t{sha}" for name, (size, sha) in leaves.items()]
+        path = boot/"bird/core-routes.tsv"
+        system = runtime/u.SYSTEM
+        staged = runtime/"selection"
+        staged.mkdir()
+        for member in ("components.json", "packs"):
+            (runtime/member).rename(staged/member)
+        with patch.object(components, "read_core_pack", return_value=(header, leaves)) as read:
+            payload.bind_routes(boot, staged, release, native_rows=rows)
+        read.assert_called_once()
+        for member in ("components.json", "packs"):
+            (staged/member).rename(runtime/member)
+        staged.rmdir()
+
+        def rebind_manifest():
+            for row in rows:
+                if row[0] == "file":
+                    size, sha = u.record(boot/row[1])
+                    row[3:] = [str(size), sha]
+            manifest.write_text("".join("\t".join(row)+"\n" for row in rows))
+            (boot/".complete").write_text(u.record(manifest)[1]+"\n")
+
+        rebind_manifest()
+        triple = tuple(u.record(p)[1] for p in (boot/"KERNEL", boot/"dtb.img", system))
+        with patch.object(u, "SPLIT_SHA", triple[2]), patch.object(u, "PAIRINGS", {triple}):
+            target = u.validate(boot, runtime)
+            self.assertEqual(target["boot"]["bird/core-routes.tsv"], u.record(path))
+            table = path.read_text().splitlines(keepends=True)
+            self.assertEqual([line.split("\t")[0] for line in table[1:]], ["GB", "GBC"])
+            path.write_text("".join(table[:-1]))
+            rebind_manifest()
+            with self.assertRaisesRegex(ValueError, "native route"):
+                u.validate(boot, runtime)
+            with self.assertRaisesRegex(ValueError, "altered bundle"):
+                u.validate(boot, runtime, expected=target)
+
     def test_pack_assembly(self):
         src = self.bundle/"runtime/packs"
         out = self.bundle/"new"

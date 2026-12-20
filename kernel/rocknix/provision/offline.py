@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import sys
 
-from components import resolve, routes, SPLIT_SHA
+from components import render_native, resolve, routes, SPLIT_SHA
 from layout import STORAGE
 
 CONTRACT = dict(schema="bird-offline-v1", model="anbernic,rg34xx-sp", soc="H700",
@@ -220,6 +220,24 @@ def validate(boot, runtime, *, slot=None, expected=None):
         require(actual == expected_routes and f"/Bird/runtime/{release}/packs/" in runner and
                 "&& bird_prepare_provider && start_display_and_services" in runner,
                 "provider bindings differ from signed selection")
+    native = "bird/core-routes.tsv"
+    if native in files:
+        require(managed[SYSTEM][1] == SPLIT_SHA and
+                0 < files[native][0] < 16384, "native routes require a split SYSTEM")
+        raw = (boot/native).read_bytes()
+        facts = {}
+        try:
+            for row in raw.decode("ascii").splitlines()[1:]:
+                _, core, pack, _, binary, info = row.split("\t")
+                leaf = f"usr/lib/libretro/{core}_libretro."
+                known = facts.setdefault(pack, {leaf+"so": binary, leaf+"info": info})
+                require(known == {leaf+"so": binary, leaf+"info": info},
+                        "inconsistent native provider identity")
+            hashes = {p:managed[f"packs/{p}.birdpack"][1] for p in packs}
+            require(raw == render_native(release, options, hashes, facts).encode("ascii"),
+                    "native routes differ from signed selection")
+        except (ValueError, KeyError) as err:
+            raise ValueError("invalid native route table") from err
     return dict(release=release, boot=files, runtime=managed, options=options)
 
 

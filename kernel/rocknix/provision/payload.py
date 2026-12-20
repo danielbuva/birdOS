@@ -162,7 +162,7 @@ def prepare(build, system, seed, work, parts, *, alternate=False, providers=None
     return release
 
 
-def bind_routes(card, selection, release):
+def bind_routes(card, selection, release, *, native_rows=None):
     from offline import inventory
     items = inventory(selection)
     plan = json.loads((selection/"components.json").read_bytes())
@@ -170,8 +170,24 @@ def bind_routes(card, selection, release):
     if (plan != dict(schema=1, release=release, options=options, packs=packs)
             or set(items) != {"components.json", *(f"packs/{p}.birdpack" for p in packs)}):
         raise ValueError("incorrect provider selection")
-    route = components.render(release, options,
-                              {p:items[f"packs/{p}.birdpack"][1] for p in packs})
+    hashes = {p:items[f"packs/{p}.birdpack"][1] for p in packs}
+    route = components.render(release, options, hashes)
+    if native_rows is not None:
+        facts = {}
+        for pack in packs:
+            if not pack.startswith("core-"):
+                continue
+            header, leaves = components.read_core_pack(selection/"packs"/(pack+".birdpack"), pack)
+            expected = ["birdpack\t1", "id\t"+pack, "release\t"+release]
+            if (header[:3] != expected or sorted(header[3:]) !=
+                    sorted(f"{path}\t{size}\t{sha}" for path, (size, sha) in leaves.items())):
+                raise ValueError("native route pack header differs from verified leaves")
+            facts[pack] = {path: sha for path, (_, sha) in leaves.items()}
+        name = "bird/core-routes.tsv"
+        with (card/name).open("x", encoding="ascii", newline="") as out:
+            out.write(components.render_native(release, options, hashes, facts))
+        # finalize_layout fills the exact byte count and hash alongside the runner.
+        native_rows.append(["file", name, "644", "", ""])
     runner = card/"bird/run-content.sh"
     change(runner, "run_selected() {", route+"\nrun_selected() {")
     change(runner, "&& start_display_and_services; then",

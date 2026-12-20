@@ -324,8 +324,8 @@ def checked_stage(graph, stage, release):
     options = selection.split_options(plan)
     require(re.fullmatch(r"v6\.23-[A-Za-z0-9-]+", release)
             and stage.is_dir() and not stage.is_symlink()
-            and {p.name for p in stage.iterdir()} == {"selection", "route.sh"},
-            "expected a staged selection and route.sh")
+            and {p.name for p in stage.iterdir()} == {"selection", "route.sh", "core-routes.tsv"},
+            "expected a staged selection, route.sh and core-routes.tsv")
     local = stage/"selection"
     require(local.is_dir() and not local.is_symlink()
             and {p.name for p in local.iterdir()} == {"components.json", "packs"},
@@ -362,9 +362,17 @@ def checked_stage(graph, stage, release):
             "staged route.sh differs from verified selection")
     routes = components.routes(options, hashes).splitlines()
     require(len(routes) == len(graph["routes"]), "different rendered route table")
+    native_file = stage/"core-routes.tsv"
+    native = components.render_native(release, options, hashes, {
+        pack: {path: facts["sha256"] for path, facts in files.items()}
+        for pack, files in projected.items()
+    }).encode("ascii")
+    require(native_file.is_file() and not native_file.is_symlink()
+            and native_file.read_bytes() == native, "core-routes.tsv differs from verified selection")
     return dict(release=release, pack_sha256=hashes, outputs=projected, route_table=routes,
                 route_script_sha256=hashlib.sha256(actual).hexdigest(),
-                validation="local pair, ELF segments/exports and route.sh; not execution, compatibility or trust")
+                native_route_sha256=hashlib.sha256(native).hexdigest(),
+                validation="local pair, ELF segments/exports and both route tables; not execution, compatibility or trust")
 
 
 def main():
@@ -374,11 +382,17 @@ def main():
                    help="check top-level locks only; repeat for other trusted caches")
     p.add_argument("--stage", type=Path, help="trusted local select-packs output with route.sh and selection/ (split only)")
     p.add_argument("--release", help="independently requested matching staged release ID")
+    p.add_argument("--core-owners", action="store_true", help="emit only selected split core recipe IDs")
     args = p.parse_args()
     if bool(args.stage) != bool(args.release):
         p.error("--stage and --release must be used together")
     try:
         graph = compile_plan(selection.read(args.plan))
+        if args.core_owners:
+            require(graph["plan"]["profile"] == "packs" and not args.check_inputs and not args.stage,
+                    "core owner projection requires a split plan without readback options")
+            print(" ".join(graph["build_scope"]["requested_cores"]))
+            return 0
         if args.check_inputs:
             roots = [path.resolve(strict=True) for path in args.check_inputs]
             require(all(p.is_dir() for p in roots), "expected cache directories")

@@ -46,11 +46,46 @@ def select(source, dest, release, options):
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         stage = Path(tmp) / "result"
         stage.mkdir()
-        plan, hashes = components.assemble(source, stage / "selection", release, options, with_hashes=True)
+        core_facts = {}
+        plan, hashes = components.assemble(source, stage / "selection", release, options,
+                                           with_hashes=True, core_facts=core_facts)
         # Bind to the verified copies, not a second read of a replaceable manifest.
         route = components.render(release, plan["options"], hashes)
         (stage / "route.sh").write_text(route)
+        native = components.render_native(release, plan["options"], hashes, core_facts)
+        (stage / "core-routes.tsv").write_bytes(native.encode("ascii"))
         subprocess.run(["bash", "-n", stage / "route.sh"], check=True)
+        stage.rename(dest)
+
+
+def stage_selected(plan_path, roots, dest, release):
+    """Pack only selected existing AArch64 core outputs, never mutate a build root."""
+    import release_inputs
+    graph = release_inputs.compile_plan(selection.read(plan_path))
+    options = selection.split_options(graph["plan"])
+    if (not re.fullmatch(r"v6\.23-[A-Za-z0-9-]+", release) or len(release) >= 64
+            or any(not p["id"].startswith("core-") for p in graph["providers"])):
+        raise ValueError("expected a private core-only split selection and release")
+    if dest.exists() or dest.is_symlink():
+        raise ValueError("use a new selection directory")
+    writer = runpy.run_path(str(PROJECT/"configurator/build-packs.py"))["build_pack"]
+    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+        source = Path(tmp)
+        records = {}
+        for provider in graph["providers"]:
+            pack = provider["id"]
+            root = roots/pack
+            paths = sorted(row["path"] for row in provider["outputs"])
+            for path in paths:
+                leaf = root/path
+                if leaf.resolve() != roots.resolve()/pack/path or not leaf.is_file():
+                    raise ValueError(f"missing or indirect core leaf {leaf}")
+            records[pack] = writer(pack, paths, root, {}, release, source, "mksquashfs")
+        (source/"packs-manifest.json").write_text(json.dumps(
+            dict(schema=1, release=release, packs=records), sort_keys=True)+"\n")
+        stage = source/"stage"
+        select(source, stage, release, options)
+        release_inputs.checked_stage(graph, stage, release)
         stage.rename(dest)
 
 
@@ -91,7 +126,9 @@ def from_plan(argv):
 if __name__ == "__main__":
     profile = Path("/work/console-packs")
     release = "v6.23-source"
-    if sys.argv[1:2] in (["--check-selection"], ["--compose-selection"]):
+    if sys.argv[1:2] == ["--stage-selected-cores"]:
+        stage_selected(*map(Path, sys.argv[2:5]), sys.argv[5])
+    elif sys.argv[1:2] in (["--check-selection"], ["--compose-selection"]):
         from_plan(sys.argv[1:])
     elif len(sys.argv) == 1:
         build(Path.cwd(), profile / "packs", release)

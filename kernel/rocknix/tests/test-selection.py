@@ -506,7 +506,10 @@ class Transition(fixture.UpdateFixture):
         self.assertFalse((root/"reject").exists())
 
         bundle = root/"split"
-        pins = split_fixture(bundle, plan["options"], providers=providers)
+        pins = split_fixture(bundle, plan["options"], providers=providers, native_routes=True)
+        route_name = "bird/core-routes.tsv"
+        expected_route = (root/"shared/core-routes.tsv").read_bytes()
+        self.assertEqual((bundle/"boot"/route_name).read_bytes(), expected_route)
         args = self.flash, self.data, bundle, self.pub
         with patch.object(update, "PAIRINGS", update.PAIRINGS | {pins}), patch.object(update, "SPLIT_SHA", pins[-1]):
             update.sign(*args[:3], self.key)
@@ -520,6 +523,8 @@ class Transition(fixture.UpdateFixture):
             for dest in update.paths(self.flash, self.data, release):
                 self.assertFalse(dest.exists() or update.staging(dest).exists())
             update.install(*args, plan=selection_file)
+            installed_boot, _ = update.paths(self.flash, self.data, release)
+            self.assertEqual((installed_boot/route_name).read_bytes(), expected_route)
             update.revert(*args)
             self.assertEqual(update.current(self.flash, self.data), self.base)
             update.install(*args, plan=selection_file)
