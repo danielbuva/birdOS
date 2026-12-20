@@ -988,6 +988,24 @@ done
     drop_generators known
     test ! -e known
 )
+# Compare a clean util-linux build and a bytecode-only reinstall.
+(
+    mkdir "$BIRD_SOURCE_DIR/mountlib"
+    sed -n '/^mountlib=/,/^fi$/p' "$dir/console.sh" >"$BIRD_SOURCE_DIR/mountlib/prune"
+    cd "$BIRD_SOURCE_DIR/mountlib"
+    lib=usr/lib/python3.12/site-packages/libmount
+    cache=$lib/__pycache__/__init__.cpython-312.pyc
+    mkdir -p "$lib/__pycache__"
+    echo original >"$lib/__init__.pyc"
+    echo different >"$cache"
+    if bash -eu prune >/dev/null; then exit 1; fi
+    grep -qx different "$cache"
+    cp "$lib/__init__.pyc" "$cache"
+    bash -eu prune
+    test ! -e "$lib/__pycache__"
+    bash -eu prune
+    grep -qx original "$lib/__init__.pyc"
+)
 # No touching real /storage or running the image hook from the host.
 for profile in console console-full; do
     if bash "$dir/console.sh" "$BIRD_SOURCE_DIR" "$profile"; then exit 1; else test "$?" = 2; fi

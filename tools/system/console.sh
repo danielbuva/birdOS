@@ -12,6 +12,17 @@ scripts=$vendor/rocknix/sources/scripts
 ra=$vendor/emulators/libretro/retroarch
 sdk=/work/root/host/aarch64-birdos-linux-gnu/sysroot
 host=/work/root/host/bin
+
+# The bytecode-only root imports libmount/__init__.pyc. A clean util-linux
+# build can also leave the very same bytes under Python's source cache.
+mountlib=usr/lib/python3.12/site-packages/libmount
+cached=$mountlib/__pycache__/__init__.cpython-312.pyc
+if [[ -f $cached ]]; then
+    cmp "$mountlib/__init__.pyc" "$cached"
+    rm "$cached"
+    rmdir "$mountlib/__pycache__"
+fi
+
 want() {
     test -f "$units/$2"
     mkdir -p "$units/$1.wants"

@@ -21,6 +21,10 @@ records each stage, hash and length. Keep the earlier
 - All six SYSTEM inventories matched the extracted bytes. Multilib has
   11,654 regular files, 972,409,225 bytes before compression and
   327,749,632 bytes on disk. Common sparse seed `82c37386a7b8`.
+- A second clean ARM64 base and SDL provider build reused the other
+  component outputs and ARM32 tree. The only extra file was a duplicate
+  183-byte libmount initializer. With the byte comparison in `console.sh`
+  the multilib SYSTEM, file manifest and STORAGE matched byte for byte.
 - Full and multilib passed guest boot at 512, 1024 and 2048 MiB with the
   panel and HDMI trees. Native also passed. Private signed rehearsals
   covered split and native updates, six profile transitions around

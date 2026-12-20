@@ -306,6 +306,8 @@ test -S /run/pipewire/pipewire-0
 test -S /run/pulse/native
 python3 -B - <<'PYTHON'
 import ctypes
+import libmount
+assert libmount.Context and libmount.__file__.endswith("/libmount/__init__.pyc")
 for codec in ("sbc", "aac", "ldac", "aptx"):
     plugin = ctypes.CDLL("/usr/lib/spa-0.2/bluez5/libspa-codec-bluez5-" + codec + ".so")
     assert plugin.spa_handle_factory_enum
