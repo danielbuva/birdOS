@@ -700,7 +700,13 @@ Line Out and switch the speaker amplifier according to the headphone jack.
 The generic path could report RUNNING with no DMA progress on B. See
 [B qualification](../../docs/SOURCE_SYSTEM_HANDOFF.md#installed-development-system-on-b)
 for the installed override and remaining jack tests.
-HDMI and USB sound cards still use the general search. With Bluetooth on, the
+WirePlumber normally persists each mute change. While the standby
+record exists, skip saving muted built-in routes so a temporary mute
+cannot become the next boot preference. Keep the previous route state.
+During early close the volume script still waits for a concrete sink,
+then defers to the wake worker that owns the record. Never unmute a
+previously muted speaker on boot. HDMI and USB sound cards still use
+the general search. With Bluetooth on, the
 two instances together use about 2 MB more than one did. A real Bluetooth
 headset has not been tried with the split.
 

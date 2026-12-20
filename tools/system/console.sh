@@ -179,7 +179,8 @@ awk -v dir="$wp" '
     path { print >path }
     END { if (path || count != 5) exit 1 }
 ' "$vendor/audio/wireplumber/package.mk"
-sh /recipe/audio.sh "$units" "$wp" usr/share/alsa-card-profile/mixer/profile-sets
+sh /recipe/audio.sh "$units" "$wp" usr/share/alsa-card-profile/mixer/profile-sets \
+    usr/share/wireplumber/scripts/device/state-routes.lua
 
 install -m644 "$busy/config/profile" etc/profile
 install -m644 "$vendor"/rocknix/profile.d/* "$busy/profile.d/098-busybox" \

@@ -33,7 +33,10 @@ trap 'rm -rf "$BIRD_SOURCE_DIR"' EXIT
 (
     root=$BIRD_SOURCE_DIR/audio
     mkdir -p "$root"/{conf,units,mixer/paths,mixer/profile-sets}
-    sh "$dir/audio.sh" "$root/units" "$root/conf" "$root/mixer/profile-sets"
+    printf 'function saveRouteProps (dev_info, route)\nend\n' >"$root/routes.lua"
+    sh "$dir/audio.sh" "$root/units" "$root/conf" "$root/mixer/profile-sets" "$root/routes.lua"
+    grep -Fq 'GLib.access ("/run/bird/standby.state", "r")' "$root/routes.lua"
+    grep -Fq 'route.name == "bird-speaker" or route.name == "bird-headphones"' "$root/routes.lua"
     grep -Fxq 'paths-output = bird-speaker bird-headphones' "$root/mixer/profile-sets/bird-codec.conf"
     for route in speaker headphones; do
         amp=off

@@ -103,6 +103,7 @@ chmod 0755 "$TMP/bin/volume" "$TMP/bin/pactl" "$TMP/bin/amixer"
 sed -e "s#/etc/profile.d/001-functions#$TMP/functions#" \
 	-e "s#flock #$TMP/bin/flock #g" \
 	-e "s#timeout #$TMP/bin/timeout #g" \
+	-e "s#/usr/bin/bird-gain#$TMP/bin/bird-gain#g" \
 	-e "s#/usr/bin/volume#$TMP/bin/volume#" \
 	-e "s#/run/bird#$TMP/run/bird#g" \
 	-e "s#/usr/bin/hdmi_sense#$TMP/bin/hdmi_sense#" \
@@ -178,6 +179,31 @@ pactl get-default-sink
 pactl -- set-sink-volume speaker 50%
 EOF
 cmp "$TMP/boot.expected" "$BIRD_TEST_EVENTS"
+# Early lid close still waits for a concrete output. A wake during
+# observation returns authority to boot and must not lose the saved gain.
+cat >"$TMP/bin/bird-gain" <<'EOF'
+#!/bin/sh
+echo "gain $*" >>"$BIRD_TEST_EVENTS"
+[ "$#" -eq 0 ] || exit 0
+[ "$MODE" != missing ] || exit 1
+if [ "$MODE" = wake ]; then rm "$STATE"; fi
+EOF
+chmod +x "$TMP/bin/bird-gain"
+export STATE="$TMP/run/bird/standby.state"
+for mode in missing asleep wake; do
+	: >"$STATE"
+	: >"$BIRD_TEST_EVENTS"
+	rc=0
+	PATH="$TMP/bin:$PATH" MODE="$mode" "$TMP/volume-test.sh" boot-route >"$TMP/result" || rc=$?
+	case "$mode" in
+	missing) [ "$rc" = 1 ] && [ "$(grep -c '^gain ' "$BIRD_TEST_EVENTS")" = 6 ] || exit 1 ;;
+	asleep) [ "$rc" = 0 ] && grep -qx 'Bird boot volume deferred to standby' "$TMP/result" || exit 1
+		[ "$(wc -l <"$BIRD_TEST_EVENTS")" -eq 1 ] ;;
+	wake) [ "$rc" = 0 ] && grep -qx 'gain 50 boot' "$BIRD_TEST_EVENTS" || exit 1 ;;
+	esac
+done
+rm "$TMP/bin/bird-gain"
+unset STATE
 # The split boot must produce the same sequence exactly once. The first
 # invocation must not restore volume even if the config is missing.
 : >"$BIRD_TEST_EVENTS"

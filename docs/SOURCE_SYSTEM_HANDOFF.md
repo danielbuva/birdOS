@@ -32,19 +32,26 @@ Keep personal saves out of this profile.
   and Beetle PCE Fast resumed and saved across ordinary shutdown. All
   three returned to the selected row with input ownership restored.
   ARM32 gpSP ran 120 frames with null drivers. Volume survived restart.
+  Both ABI observers initialized and closed all 38 installed cores in
+  disposable processes. Nestopia and fMSX also passed their authored
+  input, picture, sound and state checks on B. Other cores still need
+  content coverage.
 - With the override, warm counter to usable menu was 1078–1079 ms (n=2),
   cold 1214 ms (n=1). Linux input 190–193 ms, usable 192–195 ms, storage
   620–639 ms and apps 3220–3240 ms. First Gambatte selection after boot
   reached the KMS buffer log at 882 ms and moving PCM at 1262 ms. Repeat
   109 and 301 ms (one pair, 20 ms polling). Neither measures perception.
   The closed reference lacked power margin for a matched launch trial.
-- A separate closed-lid reboot entered native guarded standby. Apps took
-  4960 ms from Linux. The synchronous boot-volume step failed while the
-  standby record blocked writes. CPU parking followed at 5000 ms. The
-  speaker route persisted muted across that reboot. First software wake
-  retained mute. A volume key restored sound routing, then a normal
-  close/wake restored level 55 unmuted. Check ownership across restart
-  without overriding intentional mute. Start open for performance trials.
+- Closed boot with native charge guard initially failed the volume step
+  and persisted standby mute through restart (apps at 4960 ms, n=1).
+  With the new route and volume scripts in local service overrides,
+  apps reached 3280–3310 ms (n=2). First software wake restored the
+  previously audible speaker at 55. Deliberate mute survived close and
+  wake. Retest early wake and accessory changes on the integrated root.
+  Start open for timings because early standby can save the temporary
+  performance governor. The natural 70% cutoff reported inhibit-charge,
+  both health fields Good and zero faults. Resume at 68% still needs
+  a natural crossing.
 - Prioritize cold provider and graphics startup. The smaller kernel loaded
   about 74 ms faster than the reference, while initramfs transfer and
   unpack added about 16 and 13 ms respectively. Check the extra 190–210 ms

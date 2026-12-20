@@ -1,8 +1,25 @@
 #!/bin/sh
 # Fit the audio session manager to this device.
-# Usage: audio.sh UNITS WIREPLUMBER_CONF_D PROFILE_SETS
+# Usage: audio.sh UNITS WIREPLUMBER_CONF_D PROFILE_SETS STATE_ROUTES
 set -eu
-units=$1 conf=$2 sets=$3
+units=$1 conf=$2 sets=$3 routes=$4
+
+# Standby records the audible sink before muting it. Keep the existing
+# preference across a reboot while the lid is closed. Never force unmute.
+anchor='function saveRouteProps (dev_info, route)'
+[ "$(grep -Fxc "$anchor" "$routes")" = 1 ]
+awk -v anchor="$anchor" '
+    { print }
+    $0 == anchor {
+        print "  if route.props.properties.mute and"
+        print "      (route.name == \"bird-speaker\" or route.name == \"bird-headphones\") and"
+        print "      GLib.access (\"/run/bird/standby.state\", \"r\") then"
+        print "    return"
+        print "  end"
+    }
+' "$routes" >"$routes.bird"
+cat "$routes.bird" >"$routes"
+rm "$routes.bird"
 
 # Bluetooth audio costs a quarter of the session manager's start and a third
 # of its memory. Run it in its own instance for as long as bluetoothd runs.

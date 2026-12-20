@@ -147,6 +147,15 @@ if [ "$ACTION" = boot-route ]; then
 	for delay in 0 0.05 0.10 0.20 0.40 0.80; do
 		[ "$delay" = 0 ] || sleep "$delay"
 		[ -x /usr/bin/bird-gain ] || selected_sink || continue
+		# An early close waits for a real sink before taking mute ownership.
+		# Its wake worker will apply the latest preference under the lock.
+		if [ -f /run/bird/standby.state ] && [ -x /usr/bin/bird-gain ]; then
+			/usr/bin/bird-gain >/dev/null || continue
+			if [ -f /run/bird/standby.state ]; then
+				printf 'Bird boot volume deferred to standby\n'
+				exit 0
+			fi
+		fi
 		boot_gain 6>>"$LOCK" || continue
 		IFS=' ' read -r NOW _ </proc/uptime || NOW=unknown
 		printf 'Bird boot volume applied uptime=%s\n' "$NOW"
