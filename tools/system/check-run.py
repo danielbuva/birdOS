@@ -3,6 +3,7 @@
 Use only in a disposable root: it binds a script over /usr/bin/retroarch."""
 import os
 import faulthandler
+import fcntl
 import re
 import shutil
 import signal
@@ -397,6 +398,25 @@ def check_gain():
                 assert inspect(two) == (b, 100, "no")
                 change("mute", b, stdin=receipt)
                 change("audible", status=1)
+                assert inspect(two) == (b, 100, "yes")
+                # An already admitted restore can release mute after the
+                # first observation. Model its final write under the same lock.
+                with (RUN / "volume.lock").open("a") as lock:
+                    fcntl.flock(lock, fcntl.LOCK_EX)
+                    with subprocess.Popen([tool, "audible"], stdin=receipt, stdout=subprocess.PIPE,
+                                          text=True) as observer:
+                        syscall = Path(f"/proc/{observer.pid}/syscall")
+                        until(lambda: observer.poll() is not None or
+                              syscall.read_text().startswith("32 "), "observer did not join flock")
+                        pulse("set-sink-mute", two, "0")
+                        fcntl.flock(lock, fcntl.LOCK_UN)
+                        result, _ = observer.communicate(timeout=3)
+                        assert observer.returncode == 0 and result == b, "missed late unmute"
+                    # Already audible must not wait for an unrelated writer.
+                    fcntl.flock(lock, fcntl.LOCK_EX)
+                    assert subprocess.check_output([tool, "audible"], stdin=receipt,
+                                                   timeout=1.5, text=True) == b
+                    change("mute", b, stdin=receipt)
                 assert inspect(two) == (b, 100, "yes")
                 # A later close invalidates the open snapshot.
                 state.unlink()

@@ -159,14 +159,20 @@ static int percentage(const char *v)
     return n;
 }
 
+/* Retain the writer lock until this bounded helper exits. */
+static bool join_volume(void)
+{
+    int lock = open("/run/bird/volume.lock", O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    return lock >= 0 && !flock(lock, LOCK_EX) && allowed(STANDBY);
+}
+
 /* The wake worker already has a bounded lifetime. Join any pending key
  * before reading its result, and hold the lock until process exit. Mirror
  * saved_volume's last value per key and system/local/global precedence.
  * No first-use defaults or writes on wake. */
 static int wake_level(void)
 {
-    int lock = open("/run/bird/volume.lock", O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-    if (lock < 0 || flock(lock, LOCK_EX) || !allowed(STANDBY))
+    if (!join_volume())
         return -1;
     FILE *f = fopen("/storage/.config/system/configs/system.cfg", "re");
     if (!f)
@@ -250,8 +256,15 @@ int main(int argc, char **argv)
     if (!current(&s))
         return 1;
     if (inspect) {
-        if (s.muted)
-            return 1;
+        /* An admitted restore may still be releasing mute. Only this
+         * ambiguous observation needs to join it. Never delay a mute of
+         * an already audible route behind an unrelated volume writer. */
+        if (s.muted) {
+            struct sink after;
+            if (!allowed(STANDBY) || !join_volume() || !current(&after) ||
+                after.muted || strcmp(s.id, after.id) || !allowed(STANDBY))
+                return 1;
+        }
         return fputs(s.id, stdout) < 0;
     }
     if (mute) {

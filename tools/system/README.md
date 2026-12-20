@@ -865,7 +865,11 @@ key action uses a single connection for the write, readback and conditional
 unmute. A restore also checks the observed index, name, port and lease.
 It reads the lease again after the gain reply, with the same owner, armed
 and start-time rules as `bird-volume.sh`, before releasing mute.
-Boot preserves mute. Wake joins the volume lock and reads the latest
+Boot preserves mute. Close acts immediately on an audible sink. When
+the sink is muted, the bounded observer joins any outstanding writer and
+checks the same standby record and route again before deciding whether
+a mute is needed. A timeout or replaced route cannot grant wake authority.
+Wake joins the volume lock and reads the latest
 level in this process. Honor the last value for each key with system,
 bare and global precedence. Missing or malformed levels cannot authorize
 an unmute. A guest-only link of [the gain helper](bird-gain.c) replaces
