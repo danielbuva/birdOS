@@ -1306,6 +1306,60 @@ class BootReferenceTests(unittest.TestCase):
                                   failed_units=[], failed_autostart_steps=[], boot_clock=clock,
                                   metrics=dict.fromkeys(BENCH["BOOT_GATES"], 200)))
 
+    def test_jump_archive_comparison_uses_loaded_lengths_and_complete_pairs(self):
+        compare = runpy.run_path(str(ROOT / "kernel/uboot-fast/jump/report.py"))["archive_pairs"]
+        def words(*xs):
+            return struct.pack(f">{len(xs)}Q", *xs).hex()
+        trials = []
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            def write():
+                for arm in ("ctrl", "new"):
+                    path = base / arm
+                    path.mkdir(exist_ok=True)
+                    (path / "boot.jsonl").write_text("".join(
+                        json.dumps(r) + "\n" for r, t in zip(self.rows, trials) if t["label"] == arm))
+                (base / "trials.jsonl").write_text("".join(json.dumps(t) + "\n" for t in trials))
+                return compare(base, ["ctrl:new"])
+
+            for i, arm in enumerate(("ctrl", "new", "new", "ctrl")):
+                r = self.rows[i]
+                r["sysboot_sizes"] = [310, 10209151, 445154, 49090]  # Installed BIRD.
+                r["boot_clock"]["cntfrq_hz"] = 24000000
+                size = 4096 if arm == "ctrl" else 2048
+                finish = 1150 if arm == "ctrl" else 1120
+                points = [300, 400, 450, 510, 540, 1090, finish, 1168, 0, 1170, 1400, 1410, 1600]
+                detail = [460*24000, 480*24000, 1200*24000]
+                for start, ms, n in ((511, 20, 512), (550, 450, 8192), (1092, 25, size), (1155, 5, 512)):
+                    detail.extend([start*24000, ms*24000, n, 1])
+                r["uboot_ticks"] = {"bird,boot-ticks": words(24000000, *(x*24000 for x in points)),
+                                    "bird,boot-file-bytes": words(299, 8192, size, 512, 0),
+                                    "bird,boot-detail": words(*detail)}
+                r["metrics"]["usable"] = 210 if arm == "ctrl" else 180
+                trials.append(dict(label=arm, boot_id=str(i), previous=str(i-1), safe="0000000000000001",
+                                   safe_word="0x0", kernel_phys="40200000-40f8ffff",
+                                   cpu=struct.pack(">4I", 0, 168, 188, 0xb2003a00).hex(),
+                                   stream=words(0, 2, 1, 0, 12, 0, 8192, 8192, 16384),
+                                   jump=words(1610*24000, 1611*24000)))
+            sizes, pairs = write()
+            self.assertEqual(sizes, [4096, 2048])
+            self.assertEqual([first for _, first, _ in pairs], [0, 1])
+            for _, _, pair in pairs:
+                for metric in ("archive", "entry_to_usable"):
+                    self.assertAlmostEqual(pair[0][metric] - pair[1][metric], 30)
+            for obj, key, invalid in (
+                (trials[1], "boot_id", "0"), (trials[1], "previous", "4"),
+                (trials[2], "safe", "0000000100000001"), (trials[1], "kernel_phys", "other"),
+                (trials[0], "stream", words(0, 1, 0, 0, 0, 0, 0, 8192, 16384)),
+                (self.rows[2], "valid", False), (self.rows[0]["boot_clock"], "boot_id", "other"),
+                (self.rows[1]["uboot_ticks"], "bird,boot-file-bytes", words(299, 8192, 4096, 512, 0)),
+            ):
+                with self.subTest(key=key), patch.dict(obj, {key: invalid}), self.assertRaises(ValueError):
+                    write()
+            trials.pop()
+            with self.assertRaises(ValueError):
+                write()
+
     def test_stage_budget_closes_per_boot_and_rejects_mixed_ticks(self):
         def encode(xs):
             return "".join(f"{n:016x}" for n in xs)

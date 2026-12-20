@@ -4,9 +4,11 @@ The card's loader area holds SPL, BL31 and U-Boot proper. Testing a change
 to proper normally means writing that area, which needs a recovery path and
 physical access. birdjump instead loads a candidate proper from a running
 Linux and enters it the way SPL/BL31 would, so the candidate then reads the
-real card, decodes the real kernel and boots the installed system. Nothing
-on the card changes. A failed candidate is reset by the SoC watchdog and
-the next boot is the card's own chain.
+real card, decodes the real kernel and boots the installed system. The
+normal selector and loader area stay intact. With `lab-fat` the host can
+also prepare a disposable FAT image in a regular file on the data volume.
+A watchdog reset returns to the card's own chain. Linux stops that watchdog
+early, so it cannot recover a later failure.
 
 What it measures: everything from proper's `board_init_f` entry to the
 usable menu, on the same card, kernel, initramfs and system as a normal
@@ -50,6 +52,17 @@ matched between arms but not identical to a cold boot.
 * `report.py OUT`: per-arm median [min–max] of proper's stage intervals,
   the handoff split (`fixup→jump_entry`, `cleanup→handoff`,
   `handoff→linux`) and stream statistics.
+* `report.py OUT --archive-pairs GBA0:MBA0 GBA1:MBA1` compares consecutive
+  control and candidate boots at each of two positions. Give one pair of
+  labels per position. Repeat in both orders, keeping any slow samples.
+  Use a dedicated series with the same instrumented loader, kernel, DTB
+  and installed release. The normal restart goes in a separate directory.
+  The report checks the boot chain, healthy samples, clock pairs, completed
+  stream, safe-mode flags, CPU state and actual lengths from U-Boot.
+  `sysboot_sizes` measures the mounted BIRD files even on a lab boot.
+  Verify payload hashes and extents separately. Each saving is control
+  minus candidate within one pair. The MMC interval is part of the archive
+  interval and the clock origin cancels only within each boot.
 
 Build the module against the installed kernel's exact config and
 `Module.symvers` (`modules_prepare` in a 7.0.11 tree); MODVERSIONS is on
