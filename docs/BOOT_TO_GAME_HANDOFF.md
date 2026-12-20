@@ -1927,6 +1927,28 @@ reads against zero with idle input in 240 calls in the AArch64 container.
 Select the joypad explicitly. The default probe could count replies
 the game never saw. This does not exercise the runner's BIOS copy.
 
+At full refresh the port used to latch digital input at the end of
+the call and send the previous picture at line zero. The adapter uses
+the port's current poll, preserves the field and tape clock and sends
+the completed picture. Tall modes still do their usual work at line
+192 and run through the remaining visible lines. No second buffer.
+The cartridge's first visible change moved from call three to call
+one in the unpaced probe. Idle RAM and audio matched for 300 calls
+at both heights, with both a tone and noise. The old picture one call
+later matched for calls 3 through 299.
+
+The 5 MiB snapshot now uses 28 spare bytes for the six AY mixer phases,
+noise generator, field counter and tag. The recipe compares 240 calls
+of RAM, video and stereo after a cold or one-call-primed reload. It
+also checks reset, a second game load and a vblank interrupt handler
+alternating heights. Switch after both possible vblank lines. Switching
+between them triggered a second interrupt in both builds. Its accuracy
+is unresolved. Old and new cores resumed each other's raw and compressed
+birdArch saves with advancing counters, but old snapshots lack mixer
+history and the timing of input and presentation differs. This does
+not establish exact cross-version output, SCC or FM sound, interlaced
+video or disk persistence.
+
 The adapter builds against Marat Fayzullin's fMSX 6.0 without editing
 its source files. Preserve the [pinned license](https://github.com/libretro/fmsx-libretro/blob/fbe4dfc4c3e3f7eb27089def3d663a905b181845/LICENSE),
 including the author's contact request and commercial restrictions.
@@ -1948,5 +1970,5 @@ Of the final 24 observations, 23 matched the corresponding previous
 successful control. The VICE reset varied. Earlier runs used an
 instrumented 7800 probe and the previous negotiation on several cores.
 Do not infer a frontend regression, compatibility with commercial
-software or timing from this comparison. Revisit VICE startup, fMSX
-progress and audio buffering with paced input and non-silent controls.
+software or timing from this comparison. Revisit VICE startup and audio
+buffering with paced input and non-silent controls.
