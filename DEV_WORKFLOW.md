@@ -7,6 +7,25 @@ filesystems require offline recovery for this migration. Keep C open and
 avoid CPU and sleep transitions. The stock deployment commands below
 are inapplicable to either independent installation.
 
+### Independent development inputs
+
+Use [the source stages](tools/system/README.md) with the paired AArch64
+and ARM32 work volumes. Neither legacy kernel image is required. Keep
+the pinned [loader inputs](kernel/uboot-fast/jump/build.sh), including
+the H700 U-Boot source, compiler, container and one-copy control.
+The shared early builder uses the independent template, BusyBox and
+joypad source in source-overlay mode.
+
+### Stock-root reference only
+
+The local 20260701 SYSTEM and initramfs paths now hold selected regression
+fixtures. They cannot reproduce a complete stock release. The old kernel
+reference builder requires its original image digest and matching sources.
+The Mac raw installer test also needs historical reviewed loader directories,
+starting with the early-LED build. Missing inputs block that gate. Never use
+the independent loader as a substitute. Preserve these checks for stock
+recovery and keep them separate from private image qualification.
+
 `dev-build-and-deploy.sh` provides a short test cycle for birdOS-owned local
 changes. It maintains one explicitly mutable release named `dev-current`
 without changing the immutable production release from which it was derived.

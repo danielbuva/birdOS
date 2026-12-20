@@ -1,5 +1,9 @@
 # RG34XX-SP RetroArch source builds
 
+For current builds use [the independent multilib recipes](../system/README.md).
+The historical comparison below requires a separately supplied complete
+stock tree. The retained test fixtures contain only a subset of its files.
+
 Host experiment for the 64-bit frontend. No install step. The original
 ROCKNIX recipe targeted several boards, compositors, media playback,
 achievements and recording. Reproduce that surface before removing
