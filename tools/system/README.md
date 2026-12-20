@@ -289,7 +289,8 @@ median event-to-control time from 9,994 to 0.73 ms at 70% and 9,966
 to 0.69 ms at 68% (four per arm, held at 69%). The isolated fixture
 substituted the event socket and supplies. Separate starts of the
 actual binaries took 18.64 → 18.58 ms at 24 KiB PSS (16 per arm).
-Verify IRQ delivery, physical current and a natural restart separately.
+[B resumed naturally at 68%](../../docs/SOURCE_SYSTEM_HANDOFF.md#installed-development-system-on-b)
+on the independent kernel. Verify IRQ delivery and physical current separately.
 
 #### Fault ownership
 

@@ -50,8 +50,11 @@ Keep personal saves out of this profile.
   wake. Retest early wake and accessory changes on the integrated root.
   Start open for timings because early standby can save the temporary
   performance governor. The natural 70% cutoff reported inhibit-charge,
-  both health fields Good and zero faults. Resume at 68% still needs
-  a natural crossing.
+  both health fields Good and zero faults. On a later closed boot B held
+  at 69% with charging inhibited, then naturally reached 68% and logged
+  charger=enabled. The PMIC reported auto and the battery Charging.
+  One crossing on powered USB, configured at 500 mA with both supplies
+  Good and zero faults. No forced drain or external current measurement.
 - Prioritize cold provider and graphics startup. The smaller kernel loaded
   about 74 ms faster than the reference, while initramfs transfer and
   unpack added about 16 and 13 ms respectively. Check the extra 190–210 ms
@@ -250,7 +253,7 @@ USB is 20%. See [screen-off charging](../DEV_WORKFLOW.md#screen-off-charging).
   ARM counter (206, 649 and 5520 from Linux), one observation on the
   current boot. The loader offset was 1802.845 ms.
 - The gauge held 70% for 1,005 samples over 4 h 11 min with charging paused.
-  A natural restart at 68% is unobserved.
+  A natural restart at 68% is unobserved on C.
 - The installed suspend script logs a missing `/tmp/.process-kill-data` when
   no content runs. The final state was correct.
 - C's clock was about 41 hours ahead of the Mac. Use monotonic time, and
