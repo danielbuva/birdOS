@@ -208,16 +208,18 @@ native-update-test.
 ## Current source assemblies
 
 Buildroot 2025.02.20, GCC 14.4, glibc 2.41, Linux 6.12 userspace headers.
-TF-A 2.12, U-Boot 2026.01 and Linux 7.0.11. The private kernel pin is
-`4c78a4e500b3` (LZ4, 8,437,606 bytes). Its config, symbol versions and modules
-match the previous `c7de2e407ddd`, so every SYSTEM below stays valid. The raw
-Image is 15,990,792 bytes. It includes the
+TF-A 2.12, U-Boot 2026.01 and Linux 7.0.11. The private update rehearsals
+pin `d2f7b709ffef` (LZ4, 8,439,040 bytes). A second clean build reproduced
+the compressed and raw Image (`49bad7e55100`, 15,990,792 bytes). This adds
+deferred page initialization to the previous `4c78a4e500b3` build. Keep
+the production verifier and card unchanged. The kernel includes the
 [codec](../tools/system/README.md#codec-power-up),
 [charging, fault](../tools/system/README.md#battery-and-usb-current),
 [USB host](../tools/system/README.md#usb-host-power),
 [clock](../tools/system/README.md#clock-transitions) and
 [gamepad](../tools/system/README.md#h700-gamepad) fixes. QEMU has no PMIC or
-H700 clocks, so those need the device. Earlier pins are in Git.
+H700 clocks. Physical validation still includes the first audible sample
+and any speaker pop without the 700 ms delay. Earlier pins are in Git.
 
 | Private assembly | Bytes | SHA-256 prefix | Retention |
 | --- | ---: | --- | --- |
