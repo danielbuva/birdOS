@@ -1,16 +1,26 @@
 # Packed native game launch: handoff to the launcher owner (Codex 1)
 
-**Needs-owner-review.** Please confirm or amend this contract in the
-repo before either lane implements it. Distribution owns generation
-and signing; the launcher owner owns native consumption. No runtime
-change is proposed for this documentation commit.
+**Agreed for a private trial.** Distribution owns generation, deployment
+verification and signing. Integration owns the native reader, selected
+mount and guest checks. Leave existing signed releases unchanged.
+
+For split builds only, bind `bird/core-routes.tsv` beside the verified
+runner. Use ASCII, LF including the last line, literal tabs, no comments.
+First line `bird-core-routes<TAB>1<TAB>RELEASE` uses the same release
+as the shell route. Then one six-field row per permitted core route, in
+byte order, unique by (folder, core). Use exact catalogue case, bare
+core stem, pack stem without suffix and lower-case hex digests in the
+order below. A header alone authorizes no native game. Keep the file
+under 16 KiB. A split SYSTEM without this contract keeps its verified
+shell path. Reject invalid tables and failed selected mounts before exec.
+Require the same verified pack leaves through both paths on warm reuse.
 
 **Verified (host preflight):** at `dfc296f`, Game Boy was declined
 before and after both split-pack leaves were visible. The same fixture
 bytes embedded with a fixed core-ID row passed the provider gate.
 This did not exercise a whole guest or game.
 
-**Proposed:** emit one versioned, release-bound TSV from the verified
+**Contract.** Emit one versioned, release-bound TSV from the verified
 selection. Sorted rows contain folder, core, pack ID, archive SHA-256,
 ELF SHA-256 and .info SHA-256. GB and GBC remain separate permissions
 even when they share a pack. Derive paths from known IDs, not arbitrary
