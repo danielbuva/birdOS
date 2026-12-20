@@ -95,7 +95,10 @@ def main():
                 ctl.sendto(text.encode(), target)
                 return ctl.recv(160).decode()
 
+            assert ask("start after-slow") == "ok"
             assert ask("state broken").startswith("failed"), ask("state broken")
+            wait_for(lambda: (root / "after-slow").exists() or ask("state after-slow").startswith("done"),
+                     "requested service after its order")
             assert ask("state needs-broken").startswith("skipped")
             assert ask("state skip").startswith("skipped")
             assert ask("state b").startswith("running")

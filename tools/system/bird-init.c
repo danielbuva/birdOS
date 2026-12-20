@@ -75,6 +75,7 @@ static struct {
     int status;
     long long deadline;         /* restart or kill time, monotonic ns */
     long long started, ready;
+    bool requested;             /* asked for on the socket: an on-demand start */
 } run[N];
 
 static const char *root = "";
@@ -266,7 +267,7 @@ static void schedule(void)
     for (bool again = true; again;) {
         again = false;
         for (size_t i = 0; i < N; i++) {
-            if (run[i].state != WAITING || services[i].on_demand)
+            if (run[i].state != WAITING || (services[i].on_demand && !run[i].requested))
                 continue;
             if (!each(services[i].after, settled) || !each(services[i].requires, settled))
                 continue;
@@ -491,9 +492,12 @@ static void control(void)
     } else if (i < 0) {
         snprintf(reply, sizeof reply, "unknown");
     } else if (!strcmp(buf, "start")) {
-        if (run[i].state != RUNNING && run[i].state != STOPPING && !(run[i].state == DONE)) {
+        /* As systemd: a requested job still waits for what it is ordered
+         * after. A boot service already waiting just keeps waiting. */
+        if (run[i].state != RUNNING && run[i].state != STOPPING && run[i].state != DONE &&
+            run[i].state != RESTARTING) {
             run[i].state = WAITING;
-            start(i);
+            run[i].requested = true;
             schedule();
         }
     } else if (!strcmp(buf, "stop")) {

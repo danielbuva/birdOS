@@ -23,6 +23,11 @@ static const struct service services[] = {
     { .name = "skip", .kind = ONESHOT, .if_exists = "/no/such", .argv = SH("touch $T/ran-skip") },
     { .name = "masked", .kind = ONESHOT, .argv = SH("touch $T/ran-masked") },
     { .name = "demand", .kind = SIMPLE, .on_demand = true, .argv = SH("touch $T/demand; exec sleep 100") },
+    /* A request for a service still waiting on its order starts it only
+     * after that order is met. */
+    { .name = "slow", .kind = ONESHOT, .argv = SH("sleep 3; touch $T/slow") },
+    { .name = "after-slow", .kind = ONESHOT, .on_demand = true, .after = "slow",
+      .argv = SH("[ -e $T/slow ] && touch $T/after-slow") },
     /* Ignores TERM: killed at its deadline. Stopped first, so its post runs. */
     { .name = "stubborn", .kind = SIMPLE, .stop_ms = 300, .post = SH("touch $T/post"),
       .argv = SH("trap '' TERM; echo s >>$T/order2; while :; do sleep 1; done") },
