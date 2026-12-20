@@ -65,6 +65,7 @@ static jmp_buf escape;
 enum { TIMED_OUT = 1, HALTED };
 static unsigned long us;
 static int final, part, aborts, restarts, failures;
+enum { FRAME_LBA = 38728, FRAME_BLOCKS = 19939 };
 static u32 io_read(u32 *p);
 static void io_write(u32 v, u32 *p);
 
@@ -111,8 +112,14 @@ static void bird_mmc_dma_progress(ulong buf, ulong seen, ulong closed, ulong byt
 {
 	assert(seen <= closed && closed <= bytes);
 #if TRACE_PHASES
-	if (seen && seen < bytes)
+	/* The linked LZ4 reader first produced output at these completed
+	 * sector counts. Model three equal bursts while data keeps moving. */
+	if (bytes == FRAME_BLOCKS * 512) {
+		if (closed / 512 == 5120 || closed / 512 == 9984 || closed / 512 == 14208)
+			us += 12866;
+	} else if (seen && seen < bytes) {
 		us += decoder_delay;
+	}
 #endif
 	if (seen == bytes)
 		final++;
@@ -125,7 +132,7 @@ enum fault {
 	OK, NO_RX, DMA_PART, DMA_EMPTY, DMA_LATE, DMA_BAD, DMA_TAIL, DMA_SHORT, DMA_WAIT, DMA_WEDGED,
 	DMA_SETUP, SOFT_SETUP, LATE_CMD, PIO_ZERO, PIO_EMPTY, PIO_OVER,
 	PIO_LATE, PIO_SLOW, PIO_START, PIO_MID, DMA_MID, DMA_BUSY, DMA_DONE, DMA_GAPS,
-	DMA_POLL, BUSY, CMD, CLOCK, CARD_RESET, NEW_CID,
+	DMA_POLL, DMA_FRAME, BUSY, CMD, CLOCK, CARD_RESET, NEW_CID,
 	NEW_CAPACITY, NEW_WIDTH, NEW_ADDR, BAD_INIT, BOTH, RECOVER, STOP
 };
 static enum fault fault;
@@ -134,6 +141,15 @@ static unsigned pause_reads;
 static bool active, stopping;
 static ulong issue, reset_at;
 static u32 buffer[65543 * 128] __aligned(64);
+
+/* One scripted wait per aligned region, including the first. No
+ * dependency on how often the driver checks the descriptor ring. */
+static ulong frame_ready(unsigned sectors)
+{
+	unsigned regions = 1 + (FRAME_LBA + sectors - 1) / 4096 - FRAME_LBA / 4096;
+
+	return issue + 40 + regions * 30400 + sectors * 22;
+}
 
 static u32 io_read(u32 *p)
 {
@@ -165,6 +181,8 @@ static u32 io_read(u32 *p)
 		return *p;
 	}
 	if (p == &regs.status) {
+		if (active && fault == DMA_FRAME)
+			return SUNXI_MMC_STATUS_FIFO_EMPTY;
 		if (active && fault == DMA_POLL && us - issue < 90000) {
 			pause_reads++;
 			return us - issue < 30000 ? SUNXI_MMC_STATUS_FIFO_EMPTY :
@@ -195,6 +213,8 @@ static u32 io_read(u32 *p)
 	}
 	if (p == &regs.rint) {
 		us += 1000;
+		if (active && fault == DMA_FRAME && us < frame_ready(FRAME_BLOCKS))
+			return SUNXI_MMC_RINT_COMMAND_DONE;
 		if (fault == PIO_START && pio && us - issue < 46000)
 			return us - issue < 10000 ? 0 : SUNXI_MMC_RINT_COMMAND_DONE;
 		if (active && (fault == DMA_MID || fault == DMA_DONE || fault == DMA_BUSY) &&
@@ -224,6 +244,8 @@ static u32 io_read(u32 *p)
 	if ((uintptr_t)p >= (uintptr_t)bird_des &&
 	    (uintptr_t)p < (uintptr_t)(bird_des + BIRD_IDMA_DES)) {
 		unsigned i = ((uintptr_t)p - (uintptr_t)bird_des) / sizeof(bird_des[0]);
+		if (fault == DMA_FRAME && us < frame_ready(min((i + 1) * 128, FRAME_BLOCKS)))
+			return *p;
 		if (fault == DMA_POLL &&
 		    us - issue < (i < 24 ? 30000 : i < 56 ? 60000 : 90000))
 			return *p;
@@ -386,8 +408,11 @@ static void phases(const char *fixture)
 	assert(mmc_bread(&device, 1024, 8192, buffer) == 8192);
 	assert(sd_gap_count == 4 && sd_gaps[1][1] == 0 && sd_gaps[2][1] == 3072 &&
 	       sd_gaps[3][1] == 7168);
+	fault = DMA_FRAME;
+	assert(mmc_bread(&device, FRAME_LBA, FRAME_BLOCKS, buffer) == FRAME_BLOCKS);
+	assert(sd_total == 3 && sd_gap_count == 13);
 	bird_sd_fdt(NULL, 7);
-	assert(written == 300 && ntohl(property[0]) == 2 && ntohl(property[1]) == 20);
+	assert(written == 632 && ntohl(property[0]) == 2 && ntohl(property[1]) == 20);
 	FILE *f = fopen(fixture, "wb");
 	assert(f && fwrite(property, 1, written, f) == written && !fclose(f));
 	/* Once the trace is full keep reading. Do not fail boot on a full DT. */
@@ -396,15 +421,15 @@ static void phases(const char *fixture)
 		assert(mmc_bread(&device, 1024, 1, buffer) == 1);
 	written = space = 0;
 	bird_sd_fdt(NULL, 7);
-	assert(!written && !sd_row && sd_total == 99);
+	assert(!written && !sd_row && sd_total == 100);
 	space = sizeof(property);
 	fdt_room = 8191;
 	bird_sd_fdt(NULL, 7);
 	assert(!written);
 	fdt_room++;
 	bird_sd_fdt(NULL, 7);
-	assert(written == sizeof(property) && ntohl(property[2]) == 99 && ntohl(property[3]) == 64);
-	assert(ntohl(property[5]) == 66 && ntohl(property[6]) == 64);
+	assert(written == sizeof(property) && ntohl(property[2]) == 100 && ntohl(property[3]) == 64);
+	assert(ntohl(property[5]) == 74 && ntohl(property[6]) == 64);
 }
 #endif
 

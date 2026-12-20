@@ -47,6 +47,10 @@ def phases(raw):
                     cpu > min(row["cpu_us"], stop - start)):
                 raise ValueError("inconsistent progress interval")
             row["gap_us"] = stop - start
+            row["gap_outside_callback_us"] = stop - start - cpu
+            # The two events can be sampled in either order.
+            if row["done_us"] is not None:
+                row["done_minus_last_us"] = row["done_us"] - last
         if reads:
             prev = reads[-1]
             row["between_us"] = (row["begin_us"] - prev["begin_us"] - prev["end_us"]) & NONE
@@ -75,8 +79,11 @@ def phases(raw):
                               fifo_level=(status >> 17) & 511, data_active=bool(status & 1024),
                               cmd_state=(status >> 4) & 15, fifo_full=bool(status & 8),
                               fifo_empty=bool(status & 4))
+        # This measures time outside the callback. The controller can
+        # continue transferring, or be stalled, while that code runs.
         row["long_gaps"].append(dict(after_blocks=pos, start_us=start, stop_us=stop,
-                                     cpu_us=cpu, sample=sample))
+                                     cpu_us=cpu, outside_callback_us=stop - start - cpu,
+                                     sample=sample))
     return dict(source="sd-phases", version=version, total=total, threshold_us=threshold,
                 observed_gaps=observed, retained_gaps=kept, reads=reads)
 

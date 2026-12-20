@@ -73,9 +73,10 @@ def verify_trace(tmp, raw):
     report = runpy.run_path(str(FAST / "jump/sd-report.py"))
     decode = report["phases"]
     result = decode(raw)
-    first, second = result["reads"]
-    assert result["observed_gaps"] == result["retained_gaps"] == 4
+    first, second, frame = result["reads"]
+    assert result["observed_gaps"] == result["retained_gaps"] == 13
     assert first["gap_us"] == 245000 and first["gap_cpu_us"] == 4000
+    assert first["gap_outside_callback_us"] == 241000
     assert first["long_gaps"][0]["after_blocks"] == 256
     sample = first["long_gaps"][0]["sample"]
     assert result["version"] == 2 and sample["fifo_level"] == 16
@@ -85,15 +86,32 @@ def verify_trace(tmp, raw):
     assert [g["after_blocks"] for g in second["long_gaps"]] == [0, 3072, 7168]
     assert second["between_us"] < 1000
     assert all(g["sample"] is None for g in second["long_gaps"])
+    assert (frame["lba"], frame["blocks"]) == (38728, 19939)
+    assert frame["cpu_us"] == 3 * 12866 and abs(frame["done_minus_last_us"]) <= 1000
+    waits, bursts = [], []
+    for gap in frame["long_gaps"]:
+        assert gap["outside_callback_us"] == gap["stop_us"] - gap["start_us"] - gap["cpu_us"]
+        if gap["outside_callback_us"] >= result["threshold_us"]:
+            assert gap["sample"]["fifo_empty"]
+            waits.append(gap["after_blocks"])
+        else:
+            assert gap["sample"] is None and gap["cpu_us"] == 12866
+            bursts.append(gap["after_blocks"])
+    assert waits == [0, 2176, 6272, 10368, 14464, 18560]
+    assert bursts == [5120, 9984, 14208]
     # v1 kept five words per gap. The report must still read prior trials.
-    split = 28 + 2 * 80
+    split = 28 + 3 * 80
     v1 = struct.pack(">I", 1) + raw[4:split]
     v1 += b"".join(raw[i:i+20] for i in range(split, len(raw), 28))
     old = decode(v1)
     assert old["version"] == 1 and old["reads"][0]["long_gaps"][0]["sample"] is None
     assert old["reads"][1] == second and old["reads"][0]["gap_us"] == first["gap_us"]
+    # The second request had no polling sample. Put a nonzero status
+    # into its last gap without supplying a sample time.
+    no_sample = split + 4 * 28
+    bad_status = raw[:no_sample-4] + struct.pack(">I", 1) + raw[no_sample:]
     for bad in (raw[:-4], bytes(4) + raw[4:], raw[:-20] + b"\xff" * 20,
-                raw[:-8] + bytes(8), raw[:-4] + struct.pack(">I", 1)):
+                raw[:-8] + bytes(8), bad_status):
         try:
             decode(bad)
         except ValueError:
@@ -112,7 +130,7 @@ def verify_trace(tmp, raw):
     assert timed["card_to_partitions_us"] == 33000 and timed["reads"] == result["reads"]
     assert legacy["reads"] == [dict(lba=32800, blocks=6, begin_us=1000, end_us=500)]
     report["annotate_windows"](timed, 4096)
-    assert timed["windows_in_recorded_reads"] == 4
+    assert timed["windows_in_recorded_reads"] == 10
     gaps = timed["reads"][1]["long_gaps"]
     assert [g["interior_boundaries"] for g in gaps] == [0, 1, 1]
     assert gaps[-1]["descriptor_lbas"] == [8192, 8319]

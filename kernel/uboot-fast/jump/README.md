@@ -650,7 +650,11 @@ old traces reproduced their LBAs, lengths and intervals. None was slow.
   first FIFO data and then each completed PIO sector. CPU time in the
   overlap callback can coincide with a transfer. The longest interval
   and the list of long gaps cover issue through observed data progress.
-  Check end minus last separately for waits after the final data.
+  Each interval's `outside_callback_us` subtracts time in the callback.
+  The row's `gap_outside_callback_us` refers to the longest wall interval.
+  Neither measures time spent waiting for the card. Check the signed
+  `done_minus_last_us` separately. Completion can be observed before
+  the last descriptor, and end minus last also includes cleanup.
 * Each v1 gap has five cells for request index, completed sectors, start,
   end and decoder time. Version 2 adds an optional sample time and the
   raw controller status. After at least 10 ms of waiting outside decoder
@@ -675,6 +679,33 @@ matched sets. All read and decoder counts matched. The traced runs exercised
 the actual tree writers on a scratch board DTB with full and insufficient
 space. Fresh and incremental builds matched. This establishes the reporting
 path only. A slow command on hardware is still missing.
+
+#### Distinguishing decoder work from an SD wait
+
+Start with the ordinary LZ4 reader. The [host fixture](../check/mmc-replay.c)
+replays the 19,939-sector command at LBA 38,728 with three decoder calls
+at the positions where the linked LZ4 reader produced output in the
+guest. Each call takes 12.866 ms in the model, one fourth of the median
+51.464 ms across four overlapped blocks in five earlier harness starts.
+The fourth block ran during the archive read. Individual callback times
+on B are unknown.
+
+At a scripted 22 µs per sector plus 30.4 ms per aligned 4096-sector
+region, the trace showed nine gaps of 10 ms or more. Three coincided
+with decoder work at offsets 5120, 9984 and 14208. The other six each
+had a status sample, at descriptor offsets 0, 2176, 6272, 10368, 14464
+and 18560. These are sectors from the start of the command.
+
+In a separate host replay we kept B's file starts and used the installed
+and source inputs in turn. We divided the measured decoder totals
+(51.464 ms LZ4, 257.949 ms zstd) by input bytes, output bytes or blocks
+per callback and applied the same rates to the source frames. With the
+same scripted pauses, 195 of 195 injected LZ4 positions and 170 of 174
+zstd positions had at least 10 ms outside callbacks across six runs per
+codec. In the 12 controls without pauses, none of the 32 long gaps met
+that condition.
+These are sensitivity checks. Long callbacks can hide a pause, and
+unrelated long intervals can fill the trace. Keep the unfiltered events.
 
 ### Partition discovery after a slow read
 
