@@ -117,9 +117,19 @@ done
     sed -i 's/-Werror//g' engine/Makefile
     echo "a848d2a5b5fd0970bc3d35ce62b81daa6b5f2055483a4141997423d9c442c525  engine/Makefile" | sha256sum -c -
     cd engine
+    git apply /recipe/openbor.patch
+    cp /recipe/bird-openbor.{c,h} /recipe/bird-save.h .
     printf '7144\nb8303cc\n' |bash version.sh
-    make -j2 BUILD_LINUX_aarch64=1 RPATH_LIBS= SDKPATH="$sdk" PREFIX="$prefix" CC="$CC"
+    make -j2 MAIN="openbor.o openborscript.o bird-openbor.o" BUILD_LINUX_aarch64=1 RPATH_LIBS= SDKPATH="$sdk" PREFIX="$prefix" CC="$CC"
     cp OpenBOR "$dest/bin/"
+    make -f Makefile -f - BUILD_LINUX_aarch64=1 RPATH_LIBS= SDKPATH="$sdk" PREFIX="$prefix" CC="$CC" check-bird <<'CHECK'
+check-bird: $(OBJS)
+	$(CC) $(CFLAGS) -I. -o $@ $(OBJS) /recipe/check-openbor.c -Wl,--wrap=main $(LIBS)
+CHECK
+    mkdir check-tmp
+    cd check-tmp
+    lib=/work/root/target/usr/lib
+    "$lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$lib" ../check-bird
 )
 if [[ $1 == providers ]]; then
     (

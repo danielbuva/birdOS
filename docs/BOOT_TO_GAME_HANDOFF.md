@@ -1525,10 +1525,12 @@ that picked the wrong frontend and missed the rename marker.
 
 ## Provider checks before retained data
 
-- The selected OpenBOR launcher removed unrelated entries under Paks
-  in disposable fixtures. No inference about a user's card. Require a
-  checked short single-game path with the original save identity. Preserve
-  real directories and conflicting links through failure, cancel and exit.
+- The ROCKNIX OpenBOR starter cleared unrelated files, directories and
+  links under Paks in a disposable fixture. The independent provider now
+  pins the selected archive and derives existing filenames from the original
+  basename. Its linked check reads across a pathname replacement. Check
+  real startup, hotkeys, cancellation and return under the compositor.
+  Keep retained data away from older starters.
 - Check PPSSPP same-stem titles in different folders, ambiguous legacy
   ownership, failed buffered close and final rename, cross-game Undo
   and interruption. Inspect the effective H700 frame skip first. A seed

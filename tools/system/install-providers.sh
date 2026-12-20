@@ -6,9 +6,13 @@ board=$PWD/emulators/standalone
 inputs=/inputs/providers
 strip=aarch64-birdos-linux-gnu-strip
 
-install -m755 "$board"/ppsspp-sa/scripts/* "$board/openbor/sources/start_OpenBOR.sh" \
+install -m755 "$board"/ppsspp-sa/scripts/* \
     apps/control-gen/scripts/* "$dest/bin/"
 sed -i 's/@GRENDERER@/0 (OPENGL)/g' "$dest/bin/start_ppsspp.sh"
+# runemu supplies the platform as a second argument. Only pass the selection.
+printf '%s\n' '#!/bin/sh' 'exec /usr/bin/OpenBOR "$1"' >"$dest/bin/start_OpenBOR.sh"
+chmod 755 "$dest/bin/start_OpenBOR.sh"
+test "$(wc -c <"$board/openbor/config/master.cfg")" = 320
 install -Dm644 "$board/openbor/config/master.cfg" "$dest/config/openbor/master.cfg"
 install -m644 oga/oga_controls_settings.txt "$dest/bin/"
 psp=$dest/config/ppsspp

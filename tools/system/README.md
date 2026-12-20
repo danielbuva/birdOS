@@ -1019,6 +1019,15 @@ The full guest checks those library paths and imports the Python and SDL
 provider modules in the expected ports directory. It does not establish
 gameplay, input or accessory parity.
 
+OpenBOR opens one selected PAK before SDL. The engine's independent
+asset seeks use the open descriptor through procfs. Only the original
+basename reaches title and save code. Reject stems over 246 bytes rather
+than truncating a controls filename. Never clean or populate Paks or
+fall back to a second catalogue. Keep per-title settings or link missing
+ones to the seeded master. The game owns its keyboard helper and drops
+the old one-second exit delay. Both provider builds link the engine to
+`check-openbor.c` and run it in a disposable profile.
+
 The managed-provider contract still requires the pinned PortMaster release.
 Use the shared configurator bootstrap, compare the shell and Python entry
 points and modules to their tagged sources, then check the installed tree

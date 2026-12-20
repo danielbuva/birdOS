@@ -695,6 +695,7 @@ expected_host_only = {
         "sdl2-gamepad.patch", "check-gamepad-wait.py", "mesa-builtins.patch", "sdl2-mappings.patch",
         "xkbcommon-compose.patch", "prepare-compose.c", "check-compose.c",
         "providers.sh", "providers.sources", "port-libs.sh", "ports.sha256", "install-providers.sh", "armhf_defconfig", "armhf.sh", "armhf.sources", "armhf.mk", "start_portmaster.sh", "portmaster-control.txt",
+        "bird-openbor.c", "bird-openbor.h", "openbor.patch", "check-openbor.c",
         "start_drastic.sh", "check-drastic.py", "drastic-save.c", "check-drastic-save.c", "drastic-touch.patch",
         "bird-session.h", "bird-session.patch", "check-session.c",
         "bird-resume.h", "bird-resume.patch", "check-resume.c",
