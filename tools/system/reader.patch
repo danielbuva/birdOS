@@ -1,11 +1,9 @@
 --- a/base/ffi/SDL2_0.lua
 +++ b/base/ffi/SDL2_0.lua
-@@ -59,6 +59,18 @@
-     renderer = nil,
-     texture = nil,
-     SDL = SDL,
-+}
-+
+@@ -62,9 +62,20 @@
+ }
+
+-local function openGameController()
 +-- The H700 reports raw joystick buttons, not SDL controller ordinals.
 +-- Match the installed reader's key bindings without a uinput translator.
 +local builtin, builtin_id
@@ -16,13 +14,39 @@
 +    [8] = 27, [9] = 1073741882, -- Select/Start
 +    [13] = 1073741906, [14] = 1073741905, -- Up/Down
 +    [15] = 1073741887, [16] = 1073741888, -- F6/F7
- }
++}
++
++local function selectGameController()
+     local num_joysticks = SDL.SDL_NumJoysticks()
 
- local function openGameController()
-@@ -456,6 +468,26 @@
+     if num_joysticks < 1 then
+-        S.controller = nil
+         io.write("SDL: no gamecontrollers connected", "\n")
+         return
+@@ -73,9 +84,9 @@
+     for joystick_counter = 0, num_joysticks-1 do
+         if SDL.SDL_IsGameController(joystick_counter) ~= 0 then
+-            S.controller = SDL.SDL_GameControllerOpen(joystick_counter);
+-            if S.controller ~= nil then
++            local controller = SDL.SDL_GameControllerOpen(joystick_counter)
++            if controller ~= nil then
+                 io.write("SDL: opened gamecontroller ",joystick_counter, ": ",
+                          ffi.string(SDL.SDL_GameControllerNameForIndex(joystick_counter)), "\n");
+-                break
++                return controller
+             else
+                 io.write("SDL: could not open gamecontroller ",joystick_counter, ": ",
+@@ -456,5 +467,31 @@
              or event.type == SDL.SDL_CONTROLLERDEVICEREMOVED
              or event.type == SDL.SDL_CONTROLLERDEVICEREMAPPED then
-         openGameController()
+-        openGameController()
++        -- SDL retains a reference on every open, even for the same
++        -- controller. Acquire before releasing to preserve held input.
++        local previous = S.controller
++        S.controller = selectGameController()
++        if previous ~= nil then
++            SDL.SDL_GameControllerClose(previous)
++        end
 +    elseif event.type == SDL.SDL_JOYDEVICEADDED and not builtin then
 +        local index = event.jdevice.which
 +        local name = SDL.SDL_JoystickNameForIndex(index)
@@ -45,7 +69,6 @@
 +        end
      --- Sticks & triggers ---
      elseif event.type == SDL.SDL_JOYAXISMOTION then
-         handleJoyAxisMotionEvent(event)
 --- a/frontend/gettext.lua
 +++ b/frontend/gettext.lua
 @@ -172,2 +172,3 @@

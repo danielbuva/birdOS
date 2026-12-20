@@ -84,10 +84,11 @@ typedef struct {
     void *callbacks[6];
 } SDL_VirtualJoystickDesc;
 int SDL_JoystickAttachVirtualEx(const SDL_VirtualJoystickDesc *);
+SDL_GameController *SDL_GameControllerFromInstanceID(SDL_JoystickID);
 int SDL_JoystickDetachVirtual(int);
 int SDL_JoystickSetVirtualButton(SDL_Joystick *, int, uint8_t);
 ]]
-assert(SDL.SDL_Init(SDL.SDL_INIT_JOYSTICK) == 0)
+assert(SDL.SDL_Init(SDL.SDL_INIT_GAMECONTROLLER) == 0)
 S.w, S.win_w, S.h, S.win_h = 720, 720, 480, 480
 local function drain()
     local events = {}
@@ -100,8 +101,8 @@ local function drain()
         end
     end
 end
-local function attach(name)
-    local desc = ffi.new("SDL_VirtualJoystickDesc", {version=1, nbuttons=17, name=name})
+local function attach(name, kind)
+    local desc = ffi.new("SDL_VirtualJoystickDesc", {version=1, type=kind or 0, nbuttons=17, name=name})
     local index = SDL.SDL_JoystickAttachVirtualEx(desc)
     assert(index >= 0)
     local joystick = SDL.SDL_JoystickOpen(index)
@@ -118,7 +119,9 @@ local function key(joystick, button, value, code)
 end
 local other, pad = attach("External")
 for _ = 1, 2 do
-    local id, h700 = attach("H700 Gamepad")
+    local id, h700 = attach("H700 Gamepad", 1)
+    local instance = SDL.SDL_JoystickInstanceID(h700)
+    assert(S.controller ~= nil and SDL.SDL_GameControllerFromInstanceID(instance) == S.controller)
     for button, code in pairs({[1]=13, [3]=13, [4]=1073741904, [5]=1073741903,
         [6]=1073741904, [7]=1073741903, [8]=27, [9]=1073741882, [13]=1073741906,
         [14]=1073741905, [15]=1073741887, [16]=1073741888}) do
@@ -132,6 +135,8 @@ for _ = 1, 2 do
     SDL.SDL_JoystickClose(h700)
     assert(SDL.SDL_JoystickDetachVirtual(id) == 0)
     drain()
+    assert(SDL.SDL_GameControllerFromInstanceID(instance) == nil, "removed controller still open")
+    assert(S.controller == nil)
 end
 SDL.SDL_JoystickClose(pad)
 assert(SDL.SDL_JoystickDetachVirtual(other) == 0)

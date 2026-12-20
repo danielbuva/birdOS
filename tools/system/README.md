@@ -1225,7 +1225,11 @@ The source rock supplies the pinned nested lua-Spore archive. Its upstream
 mirror failed during acquisition. Check licenses and security updates across
 that entire dependency set before promotion. The offline build checks a
 reference raster, lays out a second document and exercises SDL hotplug with
-the real KOReader event queue. The full guest repeats these on read-only
+the real KOReader event queue. Check both raw and mapped controllers.
+Each mapping event acquires a reference, even if SDL returns the same
+controller. Release the previous one after selection. Four removals on C
+had left four deleted evdev descriptors open. The same RAM trial now keeps
+only the live pad. The full guest repeats the input checks on read-only
 SYSTEM. See tools/a53/README.md for comparable engine trials.
 
 The Read handler validates the selection before dispatch. On an intact
