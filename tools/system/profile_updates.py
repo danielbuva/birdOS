@@ -6,6 +6,7 @@ interrupted, reverted, damaged, repaired and accepted.
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -207,7 +208,7 @@ printf '%s\\n' "$RAD_SAVE" "$RAD_STATE"''', "bash", self.data, core], text=True,
                     "progress does not follow the image")
         require(self.digest(self.data / self.layout.STORAGE) == self.storage, "changed installed profile")
 
-    def guest(self, work, release, image, options):
+    def guest(self, work, release, image, options, *, spare=None):
         """Boot the restored release from its installed files through to services."""
         if options is not None and "music" not in options:
             return  # the guest's pack check plays media
@@ -239,8 +240,11 @@ printf '%s\\n' "$RAD_SAVE" "$RAD_STATE"''', "bash", self.data, core], text=True,
         overlay = work / "overlay/card"
         overlay.mkdir(parents=True)
         (overlay / "bird-initramfs.cpio.gz").write_bytes(archive[len(prefix):])
-        subprocess.run([sys.executable, "-B", Path(__file__).with_name("check-system.py"), work, "--handoff",
-                        "--release", release, "--packs" if options is not None else "--multilib"], check=True)
+        command = [sys.executable, "-B", Path(__file__).with_name("check-system.py"), work, "--handoff",
+                   "--release", release, "--packs" if options is not None else "--multilib"]
+        if spare:
+            command.extend(["--spare", spare[0], str(spare[1])])
+        subprocess.run(command, check=True)
 
     def step(self, number, release, image, options, before, spare=None):
         lab, flash, data, pub = self.lab, self.flash, self.data, self.pub
@@ -362,7 +366,10 @@ printf '%s\\n' "$RAD_SAVE" "$RAD_STATE"''', "bash", self.data, core], text=True,
             (data / "Bird/state/battery-policy").write_bytes(b"B1" + bytes((70, 0)))
             require(lab.current(flash, data) == target, "spare differs from signed update")
             (work / "uboot.bin").write_bytes(loader)
-            size = image.assemble_files(work, parts, output, expected_prefix=prefix)
+            staged = work / "assembled.img"
+            size = image.assemble_files(work, parts, staged, expected_prefix=prefix)
+            self.guest(work / "first", release, MULTILIB, None, spare=(staged, size))
+            os.link(staged, output)
             print("PASS private layout A file", release, output.stat().st_size // 512, "sectors,", size, "populated bytes")
 
     def run(self, spare=None):

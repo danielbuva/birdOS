@@ -13,11 +13,15 @@ HERE = Path(__file__).resolve().parent
 tool = runpy.run_path(str(HERE / "make-lean-initramfs.py"))
 
 
-def record(name, payload=b"", mode=0o100644):
+def record_header(name, size, mode=0o100644):
     name = name.encode() + b"\0"
-    fields = (1, mode, 0, 0, 1, 0, len(payload), 0, 0, 0, 0, len(name), 0)
+    fields = (1, mode, 0, 0, 1, 0, size, 0, 0, 0, 0, len(name), 0)
     header = b"070701" + b"".join(b"%08x" % n for n in fields)
-    return header + name + bytes(-(110 + len(name)) % 4) + payload + bytes(-len(payload) % 4)
+    return header + name + bytes(-(110 + len(name)) % 4)
+
+
+def record(name, payload=b"", mode=0o100644):
+    return record_header(name, len(payload), mode) + payload + bytes(-len(payload) % 4)
 
 
 def reject(operation, data, reason):

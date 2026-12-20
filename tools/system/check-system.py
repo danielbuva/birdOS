@@ -13,7 +13,8 @@ import tempfile
 import time
 
 REPO = Path(__file__).resolve().parents[2]
-record = runpy.run_path(str(REPO / "kernel/rocknix/trim/test-lean-initramfs.py"))["record"]
+cpio = runpy.run_path(str(REPO / "kernel/rocknix/trim/test-lean-initramfs.py"))
+record = cpio["record"]
 STOCK = REPO / "kernel/rocknix/stock-root"
 
 INIT = br"""#!/bin/sh
@@ -698,14 +699,62 @@ exec "$B" switch_root /sysroot /usr/lib/systemd/systemd
 """
 
 
-def handoff_initrd(boot, expected, multilib=False, packs=False):
+# The ordinary FAT checks have finished. Reuse their loop number for the
+# complete private image. Linux parses its MBR and mounts both filesystems.
+# All writes land on the guest copy, including fsck and the ext4 profile.
+SPARE = br"""
+error() { echo "guest error $*" >&2; exit 1; }
+"$B" losetup -d /dev/loop1
+"$B" dd if=/dev/zero of=/card.img bs=512 count=1 seek=LAST_SECTOR conv=notrunc
+"$B" losetup -P /dev/loop1 /card.img
+"$B" rm /dev/mmcblk0p1
+for i in 1 2; do
+    test -b /dev/loop1p$i
+    "$B" ln -s /dev/loop1p$i /dev/mmcblk0p$i
+done
+/usr/sbin/fsck.vfat -p -a /dev/mmcblk0p1
+"""
+MOUNTED = br"""
+"$B" grep -q ' /flash vfat ro,' /proc/mounts
+"$B" grep -q ' /birddata exfat rw,' /proc/mounts
+[ "$("$B" cat /birddata/Bird/layout)" = bird-layout-v1-A ]
+[ "$("$B" cat /birddata/Bird/state/save-profile)" = bird-saves-v1 ]
+[ ! -d /birddata/Bird/dev ]
+"""
+
+
+def append_spare(archive, image, used):
+    """Stream the populated sectors into one cpio member. Leave the empty tail sparse."""
+    if image.is_symlink() or not image.is_file():
+        raise ValueError("expected a regular lab image")
+    length = image.stat().st_size
+    if length % 512 or used % 512 or not 0 < used < min(1 << 32, length):
+        raise ValueError("bad lab image extent")
+    header = cpio["record_header"]("card.img", used)
+    trailer = record("TRAILER!!!")
+    with image.open("rb") as src, gzip.open(archive, "ab", compresslevel=1) as out:
+        out.write(header)
+        left = used
+        while left:
+            block = src.read(min(left, 1 << 20))
+            if not block:
+                raise ValueError("short lab image")
+            out.write(block)
+            left -= len(block)
+        out.write(trailer + bytes(-(len(header) + used + len(trailer)) % 512))
+
+
+def handoff_initrd(boot, expected, multilib=False, packs=False, sectors=None):
     recipe = runpy.run_path(str(Path(__file__).with_name("check-boot.py")))
     native = expected == "v6.23-native"
-    prepare = PREPARE
-    if expected != "source-test":  # an installed layout A release
+    prepare, enter = PREPARE, ENTER
+    if sectors:
+        prepare = SPARE.replace(b"LAST_SECTOR", str(sectors - 1).encode())
+        enter = MOUNTED + enter
+    elif expected != "source-test":  # an installed layout A release
         prepare = prepare.replace(b"source-test", expected.encode()).replace(
             b"MUOS/runtime/ROCKNIX-STORAGE", b"Bird/runtime/storage.ext4")
-    release, overlay = recipe["release_overlay"](boot, boot / "fixture", handoff=(prepare, ENTER))
+    release, overlay = recipe["release_overlay"](boot, boot / "fixture", handoff=(prepare, enter))
     if release != expected:
         raise ValueError("only the private source fixture can enter this guest")
     root = boot / ("console-packs" if packs else "console-native" if native else
@@ -745,8 +794,9 @@ grep -q '&& bird_prepare_provider && start_display_and_services' /flash/bird/run
     buf.extend(record("check", probe, 0o100755))
     media_probe(buf, "media-check")
     buf.extend(record("noop", b"#!/bin/sh\nexit 0\n", 0o100755))
-    buf.extend(record("STORAGE.gz", gzip.compress((root / "STORAGE").read_bytes(), compresslevel=1, mtime=0)))
-    buf.extend(record("SYSTEM", (root / "SYSTEM").read_bytes()))
+    if not sectors:
+        buf.extend(record("STORAGE.gz", gzip.compress((root / "STORAGE").read_bytes(), compresslevel=1, mtime=0)))
+        buf.extend(record("SYSTEM", (root / "SYSTEM").read_bytes()))
     buf.extend(record("TRAILER!!!"))
     buf.extend(bytes(-len(buf) % 512))
     return buf
@@ -892,7 +942,11 @@ if __name__ == "__main__":
     parser.add_argument("--packs", action="store_true")
     parser.add_argument("--handoff", action="store_true")
     parser.add_argument("--release", help="installed layout A release, for handoff only")
+    parser.add_argument("--spare", nargs=2, metavar=("IMAGE", "USED"),
+                        help="boot the populated extent of a freshly assembled multilib image")
     args = parser.parse_args()
+    if args.spare and not (args.handoff and args.multilib and args.release):
+        parser.error("a spare needs a multilib handoff with an explicit release")
     if args.fresh and (args.overrides or args.handoff):
         parser.error("fresh requires the unmodified system fixture")
     if args.native and (not (args.providers or args.handoff) or args.multilib or args.packs):
@@ -906,8 +960,15 @@ if __name__ == "__main__":
         if args.handoff:
             expected = args.release or (
                 "v6.23-source" if args.packs else "v6.23-native" if args.native else "source-test")
-            archive.write_bytes(handoff_initrd(args.boot, expected, args.multilib, args.packs))
             append = "rdinit=/bird-check boot=LABEL=BIRD disk=FILE=BIRD-STORAGE quiet bird_release=" + expected
+            sectors = None
+            if args.spare:
+                image = Path(args.spare[0])
+                sectors = image.stat().st_size // 512
+                append += " rootfstype=ramfs"
+            archive.write_bytes(handoff_initrd(args.boot, expected, args.multilib, args.packs, sectors))
+            if args.spare:
+                append_spare(archive, image, int(args.spare[1]))
         else:
             archive.write_bytes(initrd(args.boot, args.overrides, args.providers, args.multilib, args.packs, args.native, args.fresh))
             # This fixture carries the whole SquashFS in its cpio. With the
@@ -926,5 +987,6 @@ if __name__ == "__main__":
         # The session check starts and kills some fifty emulated launches.
         bound = 120 if args.handoff and args.native else 180 if args.multilib or args.native else 90
         run_guest(cmd, bound, Path(folder))
-        print("PASS verified FAT to source services" if args.handoff else
+        print("PASS spare FAT and exFAT to source services" if args.spare else
+              "PASS verified FAT to source services" if args.handoff else
               "PASS source service handoff " + ("with fresh seed" if args.fresh else "with overrides" if args.overrides else "with defaults"))

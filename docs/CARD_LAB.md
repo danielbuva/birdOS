@@ -142,8 +142,11 @@ tools/system/build.sh multilib-update-test --spare "$PREFIX" "$OUT/private.img"
 The final restored multilib release must match the signed target. The
 builder checks the layout A MBR, loader digest and padding, decodes the
 kernel and checks the load map at 512, 1024 and 2048 MiB. It preserves the
-complete prefix, reuses the FAT and exFAT checks above and links the file
-only after verification. DATA starts with a blank storage seed, managed
+complete prefix and reuses the FAT and exFAT checks above. A 2 GiB ARM64
+guest then parses the MBR, mounts both filesystems and reaches the service
+checks on a disposable copy before the output appears. The guest starts
+at kernel entry, substitutes panel and input and skips physical power
+controls. DATA starts with a blank storage seed, managed
 save policy, committed namespace and a 70% charging cap. No games, user
 profile, SSH key or signing key are copied. The private release has the
 catalog-free launchers. An empty library is expected.

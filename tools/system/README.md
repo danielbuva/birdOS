@@ -1489,8 +1489,12 @@ covers real cores reading moved saves.
 For a [private layout A image](../../docs/CARD_LAB.md#independent-first-boot),
 add `--spare PREFIX OUTPUT` to the multilib rehearsal. The optional check
 uses the card lab's FATtools environment and local filesystem checker.
-It takes the last restored multilib release and a fresh seed. No approval
-of the development image or new update pairing follows from a pass.
+It takes the last restored multilib release and a fresh seed. After the
+ordinary synthetic FAT checks, the 2 GiB guest attaches the staged card
+to a loop device and requires both the read-only FAT and writable exFAT
+mounts before continuing through the source services. Only populated
+sectors travel in cpio. The remaining space is sparse inside the guest.
+A pass creates no production update pairing.
 
 Both frontends use /tmp/cores over /usr/lib/libretro. The armhf build
 stages its core pairs under lib32 to avoid an SDK collision. At final

@@ -830,8 +830,26 @@ with tempfile.TemporaryDirectory() as folder:
     assert '"eo"' in menu.read_text() and '"C"' in menu.read_text()
     assert {f.stem for f in ini.glob("*.ini")} == {"en_US","az_AZ","be_BY"}
 guest = runpy.run_path(str(root / "check-system.py"))
-for name in ("PREPARE", "ENTER", "CHECK", "SETTINGS"):
+for name in ("PREPARE", "ENTER", "SPARE", "MOUNTED", "CHECK", "SETTINGS"):
     subprocess.run(["bash", "-n"], input=guest[name], check=True)
+import gzip
+import tempfile
+with tempfile.TemporaryDirectory() as folder:
+    img, archive = (Path(folder) / name for name in ("disk", "archive"))
+    data = bytes(range(256)) * 4098
+    img.write_bytes(data + bytes(512))
+    guest["append_spare"](archive, img, len(data))
+    expected = guest["record"]("card.img", data) + guest["record"]("TRAILER!!!")
+    assert gzip.decompress(archive.read_bytes()) == expected + bytes(-len(expected) % 512)
+    link = img.with_suffix(".link")
+    link.symlink_to(img)
+    for path, used in [(link, 512), (img, 0), (img, 513), (img, len(data) + 512)]:
+        try:
+            guest["append_spare"](archive, path, used)
+        except ValueError:
+            continue
+        raise AssertionError((path, used))
+    assert img.read_bytes() == data + bytes(512)
 packs = runpy.run_path(str(root / "packs.py"))
 providers = packs["split"].providers()
 assert len(providers) == 71 and providers["usr/bin/mpv"] == "mpv"
