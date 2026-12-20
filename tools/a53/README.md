@@ -572,6 +572,7 @@ each line separately with absolute paths to scratch copies.
 core-observe "$core" "$game" play 0 360 0
 core-observe "$core" "$game" play 0 360 pulse
 core-observe "$core" "$game" reset 120 240 pulse
+core-observe "$core" "$game" reload 120 240 pulse
 core-observe "$core" "$game" write 120 240 pulse "$state"
 core-observe "$core" "$game" read 120 240 pulse "$state"
 ```
@@ -580,8 +581,12 @@ The last three arguments before a state are warm-up calls, observed
 calls and a held port-zero joypad bit mask or the ordinary A pulse.
 The reader starts the input sequence at the warm-up index without
 replaying that prefix. Only `BIRD_CORE_PRIME=1` gives the reader a first
-frame. `reset` actually calls retro_reset after warm-up. Play and reset
-work even if a core has no serializer. Legacy option defaults are on.
+frame. `reset` calls retro_reset after warm-up. `reload` unloads the
+content and loads it again in the same initialized library. Check for
+`bird-unloaded` and `bird-reloaded`. Compare against a fresh play run
+with the same button phase and account for any files left by the first
+session. This is separate from a new process or a battery import.
+All three work without a serializer. Legacy option defaults are on.
 Set `BIRD_CORE_PAD=1` to connect a joypad to port zero after loading.
 Keep the selection fixed across comparisons. fMSX can query every
 button and still ignore the replies without that selection.

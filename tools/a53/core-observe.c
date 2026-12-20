@@ -84,13 +84,14 @@ static void witness(__typeof__(&retro_get_memory_data) get,
 int main(int argc, char **argv)
 {
     if (argc != 2 && argc != 7 && argc != 8) {
-        fputs("core-observe CORE [ROM play|reset|write|read WARM COUNT MASK|pulse [STATE]]\n", stderr);
+        fputs("core-observe CORE [ROM play|reset|reload|write|read WARM COUNT MASK|pulse [STATE]]\n", stderr);
         return 2;
     }
     bool write = argc == 8 && !strcmp(argv[3], "write");
     bool read = argc == 8 && !strcmp(argv[3], "read");
     bool restarting = argc == 7 && !strcmp(argv[3], "reset");
-    CHECK(argc == 2 || write || read || restarting || (argc == 7 && !strcmp(argv[3], "play")));
+    bool reload = argc == 7 && !strcmp(argv[3], "reload");
+    CHECK(argc == 2 || write || read || restarting || reload || (argc == 7 && !strcmp(argv[3], "play")));
     void *lib = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!lib) { fprintf(stderr, "%s\n", dlerror()); return 1; }
 #define LOAD(fn) __typeof__(&retro_##fn) fn = dlsym(lib, "retro_" #fn); CHECK(fn)
@@ -133,9 +134,11 @@ int main(int argc, char **argv)
     struct retro_system_av_info av = {0};
     get_system_av_info(&av);
     const char *pad = getenv("BIRD_CORE_PAD");
+    __typeof__(&retro_set_controller_port_device) connect_pad = NULL;
     if (pad && !strcmp(pad, "1")) {
         LOAD(set_controller_port_device);
-        set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+        connect_pad = set_controller_port_device;
+        connect_pad(0, RETRO_DEVICE_JOYPAD);
     }
     size_t size = read || write ? serialize_size() : 0;
     printf("bird-loaded %u %.8f %.8f %zu\n", (unsigned)format, av.timing.fps, av.timing.sample_rate, size);
@@ -161,6 +164,15 @@ int main(int argc, char **argv)
     } else if (restarting) {
         LOAD(reset);
         reset();
+    } else if (reload) {
+        unload_game();
+        CHECK(!stopped);
+        puts("bird-unloaded"); fflush(stdout);
+        CHECK(load_game(&game) && !stopped);
+        get_system_av_info(&av);
+        if (connect_pad) connect_pad(0, RETRO_DEVICE_JOYPAD);
+        printf("bird-reloaded %u %.8f %.8f\n", (unsigned)format, av.timing.fps, av.timing.sample_rate);
+        fflush(stdout);
     }
     const char *ram = getenv("BIRD_CORE_RAM"), *save = getenv("BIRD_CORE_SAVE");
     digest = true;
