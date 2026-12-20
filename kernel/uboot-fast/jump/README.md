@@ -683,6 +683,17 @@ Window counts are optional arithmetic over recorded commands. The old
 format measures only the outer command interval. All 344 commands in 11
 old traces reproduced their LBAs, lengths and intervals. None was slow.
 
+Use `--timeline` to include ordinary controls without a command trace.
+An untraced boot has null `reads` and `total`. With four valid file
+intervals, `file_reads` includes the lengths reported by the loader,
+read time, sectors and command count per file. The mounted release
+can have different lengths. A retry spanning file boundaries can leave
+only the Linux results. Compare `linux_steps_ms` and `ready_ms` separately
+from `cumulative_tf1`, which includes the diskstats sampling uptime.
+The [read milliseconds](https://docs.kernel.org/6.18/admin-guide/iostats.html)
+sum request times, including concurrent waits. Never add them to elapsed
+time. A trial without a matching boot ID stops the report for that arm.
+
 Add `--files` to compare the command intervals to the four file calls.
 This needs a complete trace with successful reads, no retries, matching
 command and sector counts and nonoverlapping times inside each call.
@@ -810,6 +821,32 @@ and unrelated events kept the two budgets separate. The combined archive
 grew by 67 gzip bytes. The installed dispatcher differs from the source
 one. This mitigates a consequence of late enumeration. The original
 stall and the actual time saved on B remain open.
+
+### A later delay with prompt partition discovery
+
+Of those 411 B/B records, 405 paired with trial records in complete
+arms. Two arms with inconsistent boot IDs were excluded from this
+comparison. Of the 405, 370 had complete file read totals, including
+the six slow starts with loader detail. None of the six had a command
+trace. One of them listed p1 promptly, then slowed again.
+
+| Same payload and file lengths, ms | Slow start (1) | Other starts (3) |
+|---|---:|---:|
+| Kernel reads in proper | 1254.68 | 429.78–430.28 |
+| Linux card message to partition listing | 2.79 | 2.74–2.92 |
+| Disk check on the fixed TF1 path | 123.38 | 123.32–123.79 |
+| Loop capacity to writable ext4 mount | 243.27 | 26.52–27.89 |
+| Storage ready from Linux start | 1726 | 649–655 |
+| Init completion to systemd banner | 3871 | 513–520 |
+
+By Linux +42.95 s, p2 had read 67,826 sectors in 9,834 summed request
+ms. The three controls read 67,626–68,626 in 3,098–4,685 summed ms by
+Linux +37.92–38.11 s. The different collection times and lack of a bus trace
+prevent attribution to any command or process. Across all 411 Linux
+samples, six other ext4 mounts took 107–267 ms but the interval from
+init completion to the banner remained below 537 ms. Keep the later
+readiness measurements even when FAT checking is quick. Waiting longer
+for p1 cannot address this case.
 
 ## Controller fault replay
 

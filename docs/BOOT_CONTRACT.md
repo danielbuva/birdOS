@@ -343,6 +343,10 @@ qualification. A cold start on B is covered above.
   Five of the eight also missed [TF1 partition discovery](../kernel/uboot-fast/jump/README.md#partition-discovery-after-a-slow-read)
   in Linux. The development archive extends its existing event wait once
   when the whole disk is present. Only the guest has tested this change.
+  A different slow start listed partitions in 2.79 ms and checked the
+  disk in 123.38 ms, then [reached storage late](../kernel/uboot-fast/jump/README.md#a-later-delay-with-prompt-partition-discovery)
+  at Linux +1726 ms (three matched controls 649–655 ms). Keep measuring
+  beyond partition discovery. The two delays may have different causes.
 * In-loader soak on 4 boots: 20 DMA rereads, 20 rereads without DMA and
   96 RAM round trips of the kernel, no wrong CRC.
 

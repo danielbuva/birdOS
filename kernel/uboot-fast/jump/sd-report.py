@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read birdjump SD observations offline. Emit one JSON object per traced boot."""
+"""Read birdjump SD observations offline. Emit per-boot JSON for traces or paired timelines."""
 import argparse
 from functools import lru_cache
 import json
@@ -191,7 +191,42 @@ def file_times(result, raw):
     return files
 
 
-def reports(out, labels, sectors=None, files=False):
+def timeline(sample):
+    """One boot. Keep firmware reads, Linux stages and cumulative I/O separate."""
+    steps = sample.get("init_steps_ms") or {}
+    keys = ("release_loader", "sysroot_loop_to_storage", "storage_loop_to_ext4",
+            "storage_policy", "storage_namespace", "storage_services", "prepare_sysroot",
+            "done_to_systemd_banner")
+    result = dict(linux_steps_ms={k: steps[k] for k in keys if k in steps},
+                  cumulative_tf1=sample.get("tf1_io"))
+    metrics = sample.get("metrics") or {}
+    result["ready_ms"] = {k: metrics[k] for k in ("usable", "storage_ready", "application_ready")
+                          if k in metrics}
+    raw = sample.get("uboot_ticks") or {}
+    # The harness can supply different files from the mounted system.
+    # Only the loader knows their lengths. Keep Linux observations even
+    # when these are absent or retries crossed a file boundary.
+    lengths = raw.get("bird,boot-file-bytes")
+    if not isinstance(lengths, str) or len(lengths) != 80:
+        return result
+    abi = timing()
+    sizes = abi["cells"](lengths)[:4]
+    stages = abi["benchmark"]()["parse_uboot_ticks"](raw, sizes)
+    if "uboot_initramfs_load" not in stages:
+        return result
+    hz = abi["cells"](raw["bird,boot-ticks"])[0]
+    detail = abi["nested"](raw, hz)
+    if detail and all(detail[n + "_commands"] for n in abi["FILES"]):
+        result["file_reads"] = {
+            n: dict(file_bytes=size, ms=detail[n + "_mmc"],
+                    sectors=detail[n + "_bytes"] // 512, commands=detail[n + "_commands"])
+            for n, size in zip(abi["FILES"], sizes)}
+    return result
+
+
+def reports(out, labels, sectors=None, files=False, include_timeline=False):
+    if sectors is not None and sectors <= 0:
+        raise ValueError("expected a positive region size")
     trials = {}
     for line in (out / "trials.jsonl").read_text().splitlines():
         trial = json.loads(line)
@@ -211,22 +246,30 @@ def reports(out, labels, sectors=None, files=False):
                 raise ValueError("duplicate boot")
             samples[ident] = (label, sample)
     for ident, trial in trials.items():
-        if not (trial.get("sd") or trial.get("cmds")):
+        if not (include_timeline or trial.get("sd") or trial.get("cmds")):
             continue
+        if not ident or ident not in samples:
+            raise ValueError(f"no matching sample for trial {ident}")
         label, sample = samples[ident]
         if label != trial["label"] or not sample.get("valid"):
             raise ValueError(f"unmatched or invalid boot {ident}")
         if trial.get("sd"):
             result = phases(bytes.fromhex(trial["sd"]))
-        else:
+        elif trial.get("cmds"):
             ticks = bytes.fromhex(sample["uboot_ticks"]["bird,boot-ticks"])
             hz, = struct.unpack_from(">Q", ticks)
             result = commands(bytes.fromhex(trial["cmds"]), hz)
-        if sectors is not None:
+        else:
+            result = dict(source="untraced", total=None, reads=None)
+        if include_timeline:
+            result.update(timeline(sample))
+        if sectors is not None and result["reads"]:
             annotate_windows(result, sectors)
-        if files:
+        if files and result["reads"]:
             result["files"] = file_times(result, sample["uboot_ticks"])
         sd = sample.get("sd_milestones_us")
+        if sd and (len(sd) != 3 or not 0 <= sd[0] <= sd[1] <= sd[2]):
+            raise ValueError(f"inconsistent SD milestones for {ident}")
         steps = sample.get("init_steps_ms") or {}
         yield dict(boot_id=ident, label=label, disk_target=sample.get("disk_target"),
                    card_to_partitions_us=sd[2] - sd[1] if sd else None,
@@ -240,12 +283,15 @@ if __name__ == "__main__":
     parser.add_argument("labels", nargs="*")
     parser.add_argument("--window-sectors", type=int, help="compare gaps with aligned regions of N sectors")
     parser.add_argument("--files", action="store_true", help="match complete traces to the four file calls")
+    parser.add_argument("--timeline", action="store_true",
+                        help="include untraced controls, file read totals and Linux storage timing")
     args = parser.parse_args()
     try:
-        result = list(reports(args.out, args.labels, args.window_sectors, args.files))
+        result = list(reports(args.out, args.labels, args.window_sectors, args.files, args.timeline))
     except (KeyError, TypeError, ValueError, OSError, struct.error) as err:
         raise SystemExit(f"SD report unavailable: {err}") from err
     if not result:
-        raise SystemExit("No SD command traces in the selected trials")
+        raise SystemExit("No selected trials" if args.timeline else
+                         "No SD command traces in the selected trials")
     for item in result:
         print(json.dumps(item))

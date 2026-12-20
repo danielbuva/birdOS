@@ -1350,6 +1350,53 @@ class BootReferenceTests(unittest.TestCase):
             self.assertNotIn("  outside_reads", incomplete)
             self.assertEqual(incomplete["ENTRY→HANDOFF"], 200)
 
+    def test_sd_timeline_keeps_late_linux_io_with_its_own_untraced_control(self):
+        reports = runpy.run_path(str(ROOT / "kernel/uboot-fast/jump/sd-report.py"))["reports"]
+        def words(*xs):
+            return struct.pack(f">{len(xs)}Q", *xs).hex()
+
+        points = [100, 110, 120, 145, 170, 240, 260, 270, 0, 275, 280, 282, 290]
+        detail = [130*24000, 132*24000, 277*24000]
+        for t, ms, n, calls in ((147, 3, 512, 1), (175, 60, 9216, 2),
+                                (241, 15, 4096, 1), (261, 5, 512, 1)):
+            detail.extend([t*24000, ms*24000, n, calls])
+        raw = {"bird,boot-ticks": words(24000000, *(t*24000 for t in points)),
+               "bird,boot-file-bytes": words(310, 8150, 4001, 480, 0),
+               "bird,boot-detail": words(*detail)}
+        a, b = self.rows[:2]
+        a.update(uboot_ticks=raw, sysboot_sizes=[310, 7777, 4780, 480],
+                 sd_milestones_us=[1000, 2000, 4800],
+                 init_steps_ms=dict(disk_check=123, storage_loop_to_ext4=243),
+                 tf1_io=dict(uptime_ms=42950, p2=dict(read_ms=9834)))
+        b["metrics"]["storage_ready"] = 640
+        trials = [dict(boot_id=r["boot_id"], label="arm") for r in (a, b)]
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            (base / "arm").mkdir()
+            (base / "trials.jsonl").write_text("".join(json.dumps(t) + "\n" for t in trials))
+            def collect(*rows, timeline=True):
+                (base / "arm/boot.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+                return list(reports(base, [], include_timeline=timeline))
+            self.assertEqual(collect(b, a, timeline=False), [])
+            first, second = collect(b, a)
+            self.assertIsNone(first["reads"])
+            self.assertEqual(first["card_to_partitions_us"], 2800)
+            self.assertEqual(first["linux_steps_ms"], {"storage_loop_to_ext4": 243})
+            self.assertEqual(first["cumulative_tf1"], a["tf1_io"])
+            self.assertEqual(first["file_reads"]["kernel"],
+                             dict(file_bytes=8150, ms=60, sectors=18, commands=2))
+            self.assertEqual(second["ready_ms"]["storage_ready"], 640)
+            self.assertIsNone(second["cumulative_tf1"])
+            self.assertNotIn("file_reads", second)
+            detail[8] = 66*24000  # Earlier reads spilled outside the kernel interval.
+            raw["bird,boot-detail"] = words(*detail)
+            self.assertNotIn("file_reads", collect(a, b)[0])
+            with self.assertRaisesRegex(ValueError, "no matching sample"):
+                collect(a)
+            a["sd_milestones_us"] = [1000, 2000, 1900]
+            with self.assertRaisesRegex(ValueError, "SD milestones"):
+                collect(a, b)
+
     def test_jump_archive_comparison_uses_loaded_lengths_and_complete_pairs(self):
         compare = runpy.run_path(str(ROOT / "kernel/uboot-fast/jump/report.py"))["archive_pairs"]
         def words(*xs):
