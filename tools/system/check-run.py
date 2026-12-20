@@ -27,20 +27,24 @@ printf '%s\n' "$@" >/run/bird/check-run/args
 readlink /proc/self/fd/* >/run/bird/check-run/fds
 cat /proc/self/cgroup >/run/bird/check-run/group
 cp /run/bird/content-session.pid /run/bird/check-run/record
+if [ -S /var/run/0-runtime-dir/wayland-1 ]; then
+    python3 -I -c 'import socket; socket.socket(socket.AF_UNIX).connect("/var/run/0-runtime-dir/wayland-1"); print("connected")' >/run/bird/check-run/display
+fi
 echo "frontend output"
 . /run/bird/check-run/mode
 '''
 
 KIOSK_READY = RUN / "kiosk-ready"
+DISPLAY_SOCKET = Path("/var/run/0-runtime-dir/wayland-1")
+STAY = "trap 'echo saved >/run/bird/check-run/saved; exit 0' TERM; " \
+       "echo $$ >/run/bird/check-run/r; mv /run/bird/check-run/r /run/bird/check-run/ready; " \
+       "while :; do sleep .05; done"
 KIOSK = r'''#!/bin/bash
 # The real one stops on a signal, removes its file and keeps the lock.
 trap 'rm -f /run/bird/kiosk-ready; exit 0' TERM
 echo $$ >/run/bird/check-run/kiosk
 tr '\0' '\n' </proc/$$/environ >/run/bird/check-run/kiosk-env
 [ ! -e /run/bird/check-run/kiosk-fails ] || exit 1
-if [ -e /run/bird/check-run/install-reader ]; then
-    ln -s incomplete /storage/roms/ports/KOReader.sh
-fi
 sleep .1
 echo ready >/run/bird/kiosk-ready.tmp
 mv /run/bird/kiosk-ready.tmp /run/bird/kiosk-ready
@@ -452,10 +456,6 @@ def check(client, helper):
         assert alive(pid) and RECORD.exists() and len(leases()) == 1
         return pid
 
-    stay = "trap 'echo saved >/run/bird/check-run/saved; exit 0' TERM; " \
-           "echo $$ >/run/bird/check-run/r; mv /run/bird/check-run/r /run/bird/check-run/ready; " \
-           "while :; do sleep .05; done"
-
     # Hold a real service job. The supervisor must be able to withdraw
     # the launch before the job completes, even with no other bus traffic.
     override = Path("/run/systemd/system/wireplumber.service.d/bird-check.conf")
@@ -538,7 +538,7 @@ def check(client, helper):
     print("PASS session, status, arguments, environment and log", flush=True)
 
     # The exit control ends the game through the published record.
-    job = start(stay)
+    job = start(STAY)
     pid = playing()
     assert OSD.read_text() == "retroarch\n"
     assert subprocess.run(["/bin/sh", helper], timeout=12).returncode == 0
@@ -559,7 +559,7 @@ exec sleep 30
     volume = "/flash/bird/bird-volume.sh"
     subprocess.run(["mount", "--bind", slow, volume], check=True)
     try:
-        job = start(stay)
+        job = start(STAY)
         playing()
         until((WORK / "restoring").exists, "restore missing or unbound")
         worker = int((WORK / "restoring").read_text())
@@ -572,7 +572,7 @@ exec sleep 30
     print("PASS volume restore bound to foreground lifetime", flush=True)
 
     # A stopping supervisor gives the game its save, then reports the signal.
-    job = start(stay)
+    job = start(STAY)
     pid = playing()
     job.send_signal(signal.SIGTERM)
     assert job.wait(10) == 143 and (WORK / "saved").exists() and not alive(pid)
@@ -586,7 +586,7 @@ exec sleep 30
     print("PASS exit control, signal and descendant", flush=True)
 
     # A killed owner leaves one exact scope. Nobody touches a live one.
-    job = start(stay)
+    job = start(STAY)
     pid = playing()
     subprocess.run([client, "recover"], check=True, timeout=10)
     assert alive(pid) and RECORD.exists() and job.poll() is None
@@ -600,14 +600,14 @@ exec sleep 30
     # Kill the owner throughout a launch. The game either never runs or is
     # on record. Nothing survives recovery.
     begin = time.monotonic()
-    job = start(stay)
+    job = start(STAY)
     playing()
     span = (time.monotonic() - begin) * 1.3
     job.send_signal(signal.SIGTERM)
     job.wait(10)
     started, points = 0, 24
     for step in range(points):
-        job = start(stay)
+        job = start(STAY)
         time.sleep(step * span / points)
         job.kill()
         job.wait()
@@ -675,15 +675,12 @@ def check_psp(client, helper):
         return subprocess.Popen([client, "run", REQUEST], env={"PATH": "/usr/bin", "ODD": "1"})
 
     def playing():
-        until((WORK / "ready").exists, "PSP game did not start")
+        # The game may start before its compositor is ready.
+        until(lambda: (WORK / "ready").exists() and KIOSK_READY.exists(), "PSP game did not start")
         pid, kiosk = (int((WORK / x).read_text()) for x in ("ready", "kiosk"))
         assert alive(pid) and alive(kiosk) and RECORD.exists() and len(leases()) == 1
         assert KIOSK_READY.exists() and OSD.read_text() == "kiosk\n"
         return pid, kiosk
-
-    stay = "trap 'echo saved >/run/bird/check-run/saved; exit 0' TERM; " \
-           "echo $$ >/run/bird/check-run/r; mv /run/bird/check-run/r /run/bird/check-run/ready; " \
-           "while :; do sleep .05; done"
 
     for code in (0, 3, 75):
         status = start(f"exit {code}").wait(30)
@@ -699,25 +696,29 @@ def check_psp(client, helper):
     assert env == expected, sorted(set(env.items()) ^ set(expected.items()))
     env = (WORK / "kiosk-env").read_text()
     assert "WLR_BACKENDS=drm,libinput\n" in env and "ODD" not in env
+    # A client can connect from the start, and nothing is left afterwards.
+    assert re.search(r"^BIRD_KIOSK_LISTEN=\d+$", env, re.M)
+    assert (WORK / "display").read_text() == "connected\n" and not DISPLAY_SOCKET.exists()
     stages = re.findall(r"^Bird content stage=([\w-]+) ", LATEST.read_text(), re.M)
     assert stages == ["session-start", "guard-ready", "contract-ready", "kiosk-start",
                       "services-start", "services-ready", "provider-start", "kiosk-ready",
                       "provider-returned", "cleanup-start", "cleanup-complete"], stages
 
-    job = start(stay)
+    job = start(STAY)
     pid, _ = playing()
     assert subprocess.run(["/bin/sh", helper], timeout=12).returncode == 0
     assert job.wait(10) == 0 and (WORK / "saved").exists() and not alive(pid)
     clean()
 
-    # No compositor, no game.
-    assert start("exit 0", True).wait(4) == 1 and not (WORK / "args").exists()
-    clean()
+    # Without a compositor the game ends too, and its exit code is no success.
+    for mode in ("exit 0", STAY):
+        assert start(mode, True).wait(6) == 1
+        clean()
     print("PASS PSP session, arguments, exit control and compositor failure", flush=True)
 
     # The compositor dies with a killed owner. The game still gets its save.
     for delay in (None, 0, .05, .1, .15, .2):
-        job = start(stay)
+        job = start(STAY)
         pid = None
         if delay is None:
             pid, kiosk = playing()
@@ -768,6 +769,52 @@ def check_psp(client, helper):
     SYSTEM_CFG.write_text(settings)
     clean()
     print("PASS PSP declined settings, files and displays", flush=True)
+
+
+DS_GAME = Path("/storage/roms/NDS/A (1) & B.nds")
+
+
+def check_ds(client, helper):
+    """DraStic's own starter is in check-drastic.py. Here it is a stand-in."""
+    if not os.access("/usr/config/drastic/drastic", os.X_OK):
+        print("skip - DraStic session: the optional component is absent", flush=True)
+        return
+    stand_in, target = RUN / "check-ds", "/usr/bin/start_drastic.sh"
+    stand_in.write_text(FRONTEND.replace('"$1" = @FIRST@', f'"$1" = "{DS_GAME}"'))
+    stand_in.chmod(0o755)
+    DS_GAME.parent.mkdir(parents=True, exist_ok=True)
+    DS_GAME.write_text("fixture")
+    subprocess.run(["mount", "--bind", stand_in, target], check=True)
+    settings = SYSTEM_CFG.read_text()
+
+    def start(mode):
+        for p in WORK.iterdir():
+            p.unlink()
+        (WORK / "mode").write_text(mode)
+        REQUEST.write_text(f"1\nx\nTest\n{DS_GAME}\n")
+        return subprocess.Popen([client, "run", REQUEST], env={"PATH": "/usr/bin"})
+
+    try:
+        # The starter resolves these, so the owner must not refuse them.
+        SYSTEM_CFG.write_text(settings + "nds.hires_3d=1\nnds.shader=lcd\n")
+        for code in (0, 3):
+            assert start(f"exit {code}").wait(10) == code, LATEST.read_text()
+            clean()
+        assert f"J_CONF={SYSTEM_CFG}" in (WORK / "env").read_text().splitlines()
+        job = start(STAY)
+        until(lambda: (WORK / "ready").exists() and KIOSK_READY.exists(), "DraStic did not start")
+        assert subprocess.run(["/bin/sh", helper], timeout=12).returncode == 0
+        assert job.wait(10) == 0 and (WORK / "saved").exists()
+        clean()
+        for line in ("nds.cpugovernor=ondemand", f'nds["{DS_GAME.name}"].hires_3d=1'):
+            SYSTEM_CFG.write_text(settings + line + "\n")
+            assert start("exit 0").wait(10) == 75 and REQUEST.exists()
+            assert not (WORK / "args").exists() and not leases() and not OSD.exists()
+    finally:
+        SYSTEM_CFG.write_text(settings)
+        subprocess.run(["umount", target], check=True)
+        DS_GAME.unlink()
+    print("PASS DraStic session, settings, exit control and declined overrides", flush=True)
 
 
 PORT = Path("/storage/roms/ports/Port (A) & B.sh")
@@ -853,22 +900,21 @@ def check_media(client):
     port = PORT.parent / "KOReader.sh"
     folder = PORT.parent / "koreader"
 
-    def launch(kind, path, decline=False, fail=False, install=False, mode="exit 0"):
+    def launch(kind, path, decline=False, fail=False, mode="exit 0"):
         for item in WORK.iterdir():
             item.unlink()
         if fail:
             (WORK / "kiosk-fails").touch()
-        if install:
-            (WORK / "install-reader").touch()
         (WORK / "mode").write_text(mode)
         REQUEST.write_text(f"{kind}\n\nMedia\n{path}\n")
         rc = subprocess.run([client, "run", REQUEST], timeout=10).returncode
-        expected = 75 if decline else 1 if fail else 125 if install else 0
+        expected = 75 if decline else 1 if fail else 0
         assert rc == expected, (path, rc, LATEST.read_text())
         assert REQUEST.exists() == decline
         clean()
-        if decline or fail or install:
+        if decline:
             assert not (WORK / "record").exists()
+        if decline or fail:
             return
         args = (WORK / "args").read_text().splitlines()
         env = (WORK / "env").read_text().splitlines()
@@ -912,9 +958,6 @@ def check_media(client):
         launch(6, movie)
         assert not general.exists()
         launch(7, book, fail=True)
-        launch(7, book, install=True)
-        assert port.is_symlink()
-        port.unlink()
         for path in (port, folder):
             path.symlink_to("incomplete")
             launch(7, book, decline=True)
@@ -933,7 +976,7 @@ def check_media(client):
             profile.write_bytes(original)
         for path in (song, movie, book):
             path.unlink(missing_ok=True)
-    print("PASS early player and reader, kiosk failure, retained reader port and dangling installs", flush=True)
+    print("PASS early player and reader, kiosk failure, retained reader port", flush=True)
 
 
 def prepare_port():
@@ -994,6 +1037,7 @@ if __name__ == "__main__":
     try:
         check(*sys.argv[1:])
         check_psp(*sys.argv[1:])
+        check_ds(*sys.argv[1:])
         check_port(*sys.argv[1:])
         check_media(sys.argv[1])
     finally:

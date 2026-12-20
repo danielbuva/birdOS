@@ -488,6 +488,41 @@ n=9 each. This game resumes a saved state, which the table above left out:
 A game queued at boot runs its PCM at 2024 [2001-2046] ms from PID 1 and shows
 its second frame at 2071 [2039-2090] ms, n=5.
 
+### Applications beside the compositor
+
+Three changes, measured 2026-12-19 on C in isolated trials of the independent
+comparison SYSTEM: installed kernel, four CPUs, expedited grace periods, warm,
+alternating arms, medians, n=4 in each cell. "Window" is the first mapped
+surface with content. Files are small authored ones, and the PSP file is not a
+real game, so its window is PPSSPP's own.
+
+1. The owner opens the display socket, so a Wayland program starts beside the
+   kiosk instead of after it. The kiosk also compiles its keymap once, in a
+   thread, instead of once for each of three keyboards.
+2. DraStic has a native owner. Its starter no longer reads `/etc/profile`, and
+   kills the key mapper instead of waiting out its 1 s sleep.
+3. Mesa built every GLSL built-in function before looking in its disk cache:
+   29 ms in the kiosk and again in its client. Now only a cache miss does.
+
+| ms from the request | Before | 1 and 2 | With 3 |
+| --- | ---: | ---: | ---: |
+| DraStic window | 1331 | 471 | 423 |
+| DraStic sound | 1193 | 360 | 342 |
+| DraStic exit request to owner done | 1414 | 203 | 129 |
+| Music sound | 443 | 322 | 315 |
+| Video window | 642 | 522 | 513 |
+| Book window | 464 | 342 | 293 |
+| PSP window | 1088 | 987 | 943 |
+
+The last column comes from a separate run against column 2, whose medians
+there were within 31 ms of those shown. The kiosk alone went from 160 ms to
+128 ms with its keymap change, and to 92 ms with Mesa's. The first launch in a
+new storage tree is slower in every arm. Nobody has watched or listened, and
+none of this is installed.
+
+The first book ever opened on a new card does not answer an exit request for
+4 s and is then killed. Later ones exit in under 0.3 s. Both arms do this.
+
 ### PSP games
 
 The script path spends about 1.2 s before PPSSPP starts. The native owner now

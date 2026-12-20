@@ -1,0 +1,50 @@
+Build GLSL's built-in functions only when a shader is really compiled.
+
+Mesa creates all of them before it looks in the disk cache. On the H700
+that takes 29 ms in every process that uses OpenGL ES, on every launch.
+
+--- a/src/compiler/glsl/glsl_parser_extras.cpp
++++ b/src/compiler/glsl/glsl_parser_extras.cpp
+@@ -2326,6 +2326,14 @@
+                         false))
+       return;
+ 
++   /* Building every built-in function takes 29 ms on a Cortex-A53. Only a
++    * shader that is really compiled needs them.
++    */
++   if (!ctx->shader_builtin_ref) {
++      _mesa_glsl_builtin_functions_init_or_ref();
++      ctx->shader_builtin_ref = true;
++   }
++
+     struct _mesa_glsl_parse_state *state =
+       new(shader) _mesa_glsl_parse_state(ctx, shader->Stage, shader);
+ 
+--- a/src/mesa/main/shaderapi.c
++++ b/src/mesa/main/shaderapi.c
+@@ -1226,8 +1226,6 @@
+          _mesa_log_direct(sh->Source);
+       }
+ 
+-      ensure_builtin_types(ctx);
+-
+       /* this call will set the shader->CompileStatus field to indicate if
+        * compilation was successful.
+        */
+@@ -1330,7 +1328,15 @@
+          }
+       }
+ 
+-   ensure_builtin_types(ctx);
++   /* A program whose shaders all came from the disk cache needs no built-in
++    * functions. If its own entry is missing, recompiling creates them.
++    */
++   for (unsigned i = 0; i < shProg->NumShaders; i++) {
++      if (shProg->Shaders[i]->CompileStatus != COMPILE_SKIPPED) {
++         ensure_builtin_types(ctx);
++         break;
++      }
++   }
+ 
+    FLUSH_VERTICES(ctx, 0, 0);
+    st_link_shader(ctx, shProg);

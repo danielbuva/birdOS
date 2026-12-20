@@ -2,7 +2,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2022-present JELOS (https://github.com/JustEnoughLinuxOS)
 # Based on ROCKNIX drastic-sa/scripts/start_drastic.sh at 3e4ee585.
-. /etc/profile
+# The native owner supplies the environment and settings path.
+if [[ -z ${J_CONF:-} ]]; then
+    . /etc/profile
+    set_kill set "-9 drastic"
+fi
 
 profile=/storage/.config/drastic
 defaults=/usr/config/drastic
@@ -135,11 +139,12 @@ fi
 
 # control-gen only supplied a link to this same database and the command
 # below. The mapper and SDL still discover and handle external controllers.
-set_kill set "-9 drastic"
 export SDL_GAMECONTROLLERCONFIG_FILE=/usr/config/SDL-GameControllerDB/gamecontrollerdb.txt
 /usr/bin/gptokeyb -sudokill drastic -c drastic.gptk &
 mapper=$!
-trap 'kill "$mapper" 2>/dev/null || :; wait "$mapper" 2>/dev/null || :' EXIT
+# On SIGTERM it releases the pad, then sleeps for a second. The kernel does the
+# same release when it is killed.
+trap 'kill -KILL "$mapper" 2>/dev/null || :; wait "$mapper" 2>/dev/null || :' EXIT
 # The profile is the data directory. An existing card may still have a
 # copy of the previous provider, which need not match this touch shim.
 LD_PRELOAD=/usr/lib/libdrastouch.so SDL_TOUCH_MOUSE_EVENTS=0 \

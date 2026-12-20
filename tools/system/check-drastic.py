@@ -74,6 +74,16 @@ sed() { [[ $1 == -i ]] || exit 3; shift; command sed -i '' "$@"; }
         assert result.returncode == (17 if ok else 1), (result.returncode, result.stderr)
         assert ran.exists() == ok and (not ok or ran.read_text() == str(game))
 
+    # The native owner supplies the settings path, so the starter must not read
+    # the profile again. Everything else is the same.
+    def native():
+        ran.unlink(missing_ok=True)
+        executable(root / "start", script.replace(". /etc/profile", "exit 9").replace(
+            "\nprofile=", header.replace("J_CONF=", "unused=") + "profile=", 1))
+        result = subprocess.run(["bash", root / "start", game], cwd=root, capture_output=True,
+                                env=env | {"J_CONF": str(settings)}, timeout=8)
+        assert result.returncode == 17 and ran.read_text() == str(game), result.stderr
+
     # Failed first copy must not leave a partial profile.
     launch(False, 'cp() { return 1; }')
     assert not profile.exists() and not list(profile.parent.glob("drastic.*"))
@@ -95,6 +105,7 @@ sed() { [[ $1 == -i ]] || exit 3; shift; command sed -i '' "$@"; }
     assert cfg.read_text() == first
     expected = {path: path.lstat().st_ino for path in (backup, slots, cfg)}
     launch(before='sed() { exit 3; }')
+    native()
     assert all(path.lstat().st_ino == ino for path, ino in expected.items())
 
     cfg.rename(cfg.with_suffix(".linked"))

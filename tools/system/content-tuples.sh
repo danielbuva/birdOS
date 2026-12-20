@@ -11,6 +11,7 @@ while IFS= read -r folder; do
     case $emulator:$core in
         retroarch:*) retroarch_binary "$core" ;;
         ppsspp:ppsspp-sa) RAD_BINARY=ppsspp ;;
+        drastic:drastic-sa) RAD_BINARY=drastic ;;
         portmaster:portmaster) RAD_BINARY=bash ;;
         *) continue ;;
     esac

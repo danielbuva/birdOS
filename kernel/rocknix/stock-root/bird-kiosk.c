@@ -10,7 +10,9 @@
 //
 // Readiness: the compositor creates READY_PATH only after the DRM output is
 // committed and the Wayland socket is listening. The content runner removes
-// it before start and waits for it.
+// it before start and waits for it. An owner can instead pass a listening
+// socket in BIRD_KIOSK_LISTEN and start its Wayland client at the same time:
+// the kernel queues the connection until the display runs.
 //
 // OSD: one datagram "<Label> <percent>" on the abstract unix socket
 // "@bird-kiosk-osd" shows a bar and label for OSD_TIMEOUT_MS.
@@ -22,6 +24,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stddef.h>
 #include <stdbool.h>
@@ -279,6 +282,43 @@ static void keyboard_destroy(struct wl_listener *listener, void *data) {
 	free(keyboard);
 }
 
+/* Compiling the fixed keymap takes about 17 ms on this device. Every keyboard
+ * uses the same one, so compile it once, beside the display's own start. */
+static struct {
+	pthread_t thread;
+	bool started, finished;
+	struct xkb_keymap *map;
+} keymap;
+
+static void *keymap_compile(void *unused) {
+	(void)unused;
+	struct xkb_context *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+	if (context)
+		keymap.map = xkb_keymap_new_from_names(context, NULL,
+			XKB_KEYMAP_COMPILE_NO_FLAGS);
+	xkb_context_unref(context);
+	return NULL;
+}
+
+static void keymap_start(void) {
+	/* Termination belongs to the display's event loop. */
+	sigset_t all, old;
+	sigfillset(&all);
+	pthread_sigmask(SIG_SETMASK, &all, &old);
+	keymap.started = pthread_create(&keymap.thread, NULL, keymap_compile,
+		NULL) == 0;
+	pthread_sigmask(SIG_SETMASK, &old, NULL);
+}
+
+static struct xkb_keymap *keymap_get(void) {
+	if (!keymap.finished) {
+		if (!keymap.started || pthread_join(keymap.thread, NULL) != 0)
+			keymap_compile(NULL);
+		keymap.finished = true;
+	}
+	return keymap.map;
+}
+
 static void new_input(struct wl_listener *listener, void *data) {
 	struct kiosk *kiosk = wl_container_of(listener, kiosk, new_input);
 	struct wlr_input_device *device = data;
@@ -291,14 +331,8 @@ static void new_input(struct wl_listener *listener, void *data) {
 	keyboard->kiosk = kiosk;
 	keyboard->keyboard = wlr_keyboard_from_input_device(device);
 
-	struct xkb_context *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
-	struct xkb_keymap *keymap = context ?
-		xkb_keymap_new_from_names(context, NULL,
-			XKB_KEYMAP_COMPILE_NO_FLAGS) : NULL;
-	if (keymap)
-		wlr_keyboard_set_keymap(keyboard->keyboard, keymap);
-	xkb_keymap_unref(keymap);
-	xkb_context_unref(context);
+	if (keymap_get())
+		wlr_keyboard_set_keymap(keyboard->keyboard, keymap_get());
 	wlr_keyboard_set_repeat_info(keyboard->keyboard, 25, 600);
 
 	keyboard->modifiers.notify = keyboard_modifiers;
@@ -697,6 +731,18 @@ static int osd_open(void) {
 
 /* ---- main ------------------------------------------------------------ */
 
+/* The owner's listening socket, or our own. */
+static int listen_display(struct wl_display *display) {
+	const char *inherited = getenv("BIRD_KIOSK_LISTEN");
+	if (!inherited)
+		return wl_display_add_socket(display, WAYLAND_SOCKET);
+	int fd = atoi(inherited);
+	unsetenv("BIRD_KIOSK_LISTEN");
+	if (fd < 3 || fcntl(fd, F_SETFD, FD_CLOEXEC) != 0)
+		return -1;
+	return wl_display_add_socket_fd(display, fd);
+}
+
 static int handle_terminate(int signal_number, void *data) {
 	(void)signal_number;
 	wl_display_terminate(data);
@@ -714,6 +760,7 @@ int main(void) {
 		kiosk.ready_path = READY_PATH;
 	wlr_log_init(getenv("BIRD_KIOSK_DEBUG") ? WLR_DEBUG : WLR_ERROR, NULL);
 	unlink(kiosk.ready_path);
+	keymap_start();
 
 	kiosk.display = wl_display_create();
 	if (!kiosk.display)
@@ -780,8 +827,8 @@ int main(void) {
 
 	if (!wlr_backend_start(kiosk.backend))
 		return 1;
-	/* Clients connect only once the panel exists. */
-	if (wl_display_add_socket(kiosk.display, WAYLAND_SOCKET) != 0) {
+	/* Clients are served only once the panel exists. */
+	if (listen_display(kiosk.display) != 0) {
 		wlr_log(WLR_ERROR, "bird-kiosk: cannot listen on %s", WAYLAND_SOCKET);
 		return 1;
 	}
@@ -810,5 +857,6 @@ int main(void) {
 	wlr_renderer_destroy(kiosk.renderer);
 	wlr_backend_destroy(kiosk.backend);
 	wl_display_destroy(kiosk.display);
+	xkb_keymap_unref(keymap_get());
 	return 0;
 }

@@ -7,7 +7,9 @@
  * script reads, and the script then handles the launch.
  *
  * RetroArch drives the panel itself. Other providers use the kiosk
- * compositor, as a child that the kernel kills if this process dies.
+ * compositor, as a child that the kernel kills if this process dies. This
+ * process opens the display socket, so a Wayland program starts beside the
+ * compositor and its connection waits in the kernel.
  *
  * The script needs a second service to clean up after its own crash. Here
  * the supervisor does that. The game cannot exec until its scope is on
@@ -18,6 +20,8 @@
 #include <sys/prctl.h>
 #include <sys/sendfile.h>
 #include <sys/signalfd.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <sys/wait.h>
 
 #define DECLINED 75
@@ -38,6 +42,8 @@
 #define KIOSK "/flash/bird/bird-kiosk"
 #define KIOSK_READY BIRD_RUN "/kiosk-ready"
 #define KIOSK_LOCK BIRD_RUN "/kiosk.lock"
+#define DISPLAY_SOCKET "/var/run/0-runtime-dir/wayland-1"
+#define DRASTIC "/usr/bin/start_drastic.sh"
 #define SYSTEM_CFG "/storage/.config/system/configs/system.cfg"
 #define PSP_CONFIG "/storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini"
 #define PORTS ROMS "ports/"
@@ -84,7 +90,7 @@ struct game {
     char boot[37], token[40], unit[64], lease[96], log[128];
     int kind, signals, kiosk_fd;
     pid_t kiosk;
-    enum { RETROARCH, PSP, PORT, PLAYER_APP, READER } app;
+    enum { RETROARCH, PSP, DS, PORT, PLAYER_APP, READER } app;
 };
 
 static void stage(const char *name)
@@ -210,7 +216,8 @@ static bool requested(struct game *g, const char *request)
             g->tuple = &tuples[i];
     if (!g->tuple)
         return false;
-    g->app = !strcmp(g->tuple->program, "ppsspp") ? PSP : !strcmp(g->tuple->program, "bash") ? PORT : RETROARCH;
+    g->app = !strcmp(g->tuple->program, "ppsspp") ? PSP : !strcmp(g->tuple->program, "drastic") ? DS :
+             !strcmp(g->tuple->program, "bash") ? PORT : RETROARCH;
 #ifdef BIRD_SPLIT
     if (g->app)
         return false;
@@ -287,6 +294,10 @@ static bool provider(struct game *g)
                !access("/flash/bird/bird-mpv-controls", X_OK);
     if (g->app == PSP)
         return present("/storage/roms/savestates/psp/ppsspp-sa");
+    /* An optional component. Its starter owns the profile and save folders. */
+    if (g->app == DS)
+        return filled(g->path) && !access(DRASTIC, X_OK) && !access("/usr/config/drastic/drastic", X_OK) &&
+               filled("/usr/lib/libdrastouch.so");
     /* The script verifies and prepares PortMaster once in each boot. */
     if (g->app == PORT)
         return filled(g->path) && present(PORT_CACHE) && load(PORTS_READY, path, sizeof(path)) > 0 &&
@@ -551,21 +562,33 @@ static bool audio_ready(struct scope *s, int cancel)
  * lives, and the kernel kills it with its owner. */
 static bool kiosk_start(struct game *g)
 {
-    static const char *const env[] = {
+    char listening[32];
+    const char *const env[] = {
         "HOME=/storage", "PATH=/usr/bin:/usr/sbin", "XDG_RUNTIME_DIR=/var/run/0-runtime-dir",
         "WLR_DRM_DEVICES=/dev/dri/card1", "WLR_BACKENDS=drm,libinput",
-        "WLR_LIBINPUT_NO_DEVICES=1", "XKB_CONFIG_ROOT=/usr/share/X11/xkb", NO_WORKAROUNDS, NULL,
+        "WLR_LIBINPUT_NO_DEVICES=1", "XKB_CONFIG_ROOT=/usr/share/X11/xkb", NO_WORKAROUNDS,
+        listening, NULL,
     };
+    const struct sockaddr_un address = { AF_UNIX, DISPLAY_SOCKET };
     pid_t owner = getpid();
-    int lock = open(KIOSK_LOCK, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    int display = -1, lock = open(KIOSK_LOCK, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
     if (lock < 0 || flock(lock, LOCK_EX | LOCK_NB))
         goto fail;
+    /* A dead compositor's socket may remain. The lock proves it is dead. */
+    unlink(DISPLAY_SOCKET);
+    unlink(KIOSK_READY);
+    display = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (display < 0 || bind(display, (const struct sockaddr *)&address, sizeof(address)) ||
+        listen(display, 128))
+        goto fail;
+    snprintf(listening, sizeof(listening), "BIRD_KIOSK_LISTEN=%d", display);
     fflush(stdout);
     if (!(g->kiosk = fork())) {
         sigset_t none;
         sigemptyset(&none);
         sigprocmask(SIG_SETMASK, &none, NULL);
-        if (prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != owner || fcntl(lock, F_SETFD, 0))
+        if (prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != owner || fcntl(lock, F_SETFD, 0) ||
+            fcntl(display, F_SETFD, 0))
             _exit(125);
         execve(KIOSK, (char *const[]){ KIOSK, NULL }, (char **)env);
         _exit(127);
@@ -573,6 +596,10 @@ static bool kiosk_start(struct game *g)
     if (g->kiosk > 0)
         g->kiosk_fd = pidfd_open(g->kiosk, 0);
 fail:
+    /* From here only the compositor can accept. If it dies, the kernel
+     * refuses its waiting clients too. */
+    if (display >= 0)
+        close(display);
     if (lock >= 0)
         close(lock);
     return g->kiosk > 0 && g->kiosk_fd >= 0;
@@ -607,8 +634,9 @@ static void kiosk_stop(struct game *g)
     if (g->kiosk_fd < 0 || poll(&p, 1, 2000) != 1)
         kill(g->kiosk, SIGKILL);
     waitpid(g->kiosk, NULL, 0);
-    /* A killed kiosk cannot remove this itself. */
+    /* A killed kiosk cannot remove this itself. The socket is ours. */
     unlink(KIOSK_READY);
+    unlink(DISPLAY_SOCKET);
 }
 
 /* No link may lead a managed save into another provider's folder. */
@@ -796,6 +824,8 @@ static void child(struct game *g, int gate)
         env[fixed + 4] = "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1";
     } else if (g->app != PLAYER_APP) {
         env[fixed + 1] = NO_WORKAROUNDS;
+        if (g->app == DS)
+            env[fixed + 2] = "J_CONF=" SYSTEM_CFG;
     }
     for (int i = 1; !g->app && i < 7; i++)
         env[fixed + 1 + i] = extra[i];
@@ -819,6 +849,10 @@ static void child(struct game *g, int gate)
         if (!reader_available() || chdir(READER_DIR))
             _exit(125);
         execve("./luajit", (char *const[]){ "./luajit", "reader.lua", g->path, NULL }, (char **)env);
+        _exit(127);
+    }
+    if (g->app == DS) {
+        execve(DRASTIC, (char *const[]){ DRASTIC, g->path, NULL }, (char **)env);
         _exit(127);
     }
     execve(program, g->app == PSP ? (char *const[]){ program, "--pause-menu-exit", g->path, NULL } :
@@ -876,7 +910,10 @@ static int play(struct game *g, struct scope *s)
     session_unlock(lock);
     /* The manager would otherwise queue its signals here all game long. */
     s->bus = sd_bus_flush_close_unref(s->bus);
-    if (ready && g->app && (ready = kiosk_wait(g)))
+    /* Ports may bring X11 or their own display probes. The other programs only
+     * speak Wayland, so their start overlaps the compositor's. */
+    bool early = g->app && g->app != PORT;
+    if (ready && g->app == PORT && (ready = kiosk_wait(g)))
         stage("kiosk-ready");
     /* A job or kiosk notification can coincide with cancellation.
      * Check once more before granting the child permission to exec. */
@@ -906,11 +943,16 @@ static int play(struct game *g, struct scope *s)
     if (needs_audio(g))
         volume = spawn((char *const[]){ "/usr/bin/timeout", "--signal=TERM", "--kill-after=1s",
                                         "3s", "/flash/bird/bird-volume.sh", "restore", g->token, NULL });
+    bool shown = !early || kiosk_wait(g);
+    if (early && shown)
+        stage("kiosk-ready");
     struct pollfd p[] = { { .fd = pid_fd, .events = POLLIN }, { .fd = g->signals, .events = POLLIN } };
-    while (poll(p, 2, -1) < 0 && errno == EINTR)
+    while (poll(p, 2, shown ? -1 : 0) < 0 && errno == EINTR)
         ;
     stopped = p[1].revents ? interrupted(g, 0) : 0;
-    if (stopped)
+    if (!shown && !stopped)
+        puts("Bird compositor did not start");
+    if (!shown || stopped)
         stop_scope(g->unit, hex);
     result = waitpid(pid, &status, 0) != pid ? 1 :
              WIFSIGNALED(status) ? 128 + WTERMSIG(status) : WEXITSTATUS(status);
@@ -935,6 +977,8 @@ static int play(struct game *g, struct scope *s)
         stop_scope(g->unit, hex);
     if (stopped)
         result = stopped;
+    else if (!shown)
+        result = 1;
     forget(g->unit);
 out:
     if (events >= 0)
@@ -1125,8 +1169,10 @@ static int recover(void)
         /* The kernel has already killed a dead owner's compositor. Wait until
          * it has let go of the panel. */
         if ((lock = open(KIOSK_LOCK, O_RDWR | O_CLOEXEC)) >= 0) {
-            if (!flock(lock, LOCK_EX))
+            if (!flock(lock, LOCK_EX)) {
                 unlink(KIOSK_READY);
+                unlink(DISPLAY_SOCKET);
+            }
             close(lock);
         }
         unlink(path);

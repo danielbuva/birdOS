@@ -545,6 +545,35 @@ kill -TERM "$server"
 wait "$server"
 test ! -e /tmp/kiosk/ready
 test ! -S /tmp/kiosk/wayland-1
+# An owner can listen first. Its client then starts before the compositor.
+cat >/tmp/kiosk/listen.py <<'LISTEN'
+import os, socket, subprocess
+path = "/tmp/kiosk/wayland-1"
+s = socket.socket(socket.AF_UNIX)
+s.bind(path)
+s.listen()
+os.set_inheritable(s.fileno(), True)
+early = subprocess.Popen(["mpv", "--no-config", "--fullscreen", "--vo=wlshm", "--ao=null",
+                          "--script=/flash/bird/probe.lua", "/flash/bird/test.y4m"],
+                         env=os.environ | {"WAYLAND_DISPLAY": "wayland-1"})
+try:
+    early.wait(1)
+    raise SystemExit("the client did not wait")
+except subprocess.TimeoutExpired:
+    pass
+kiosk = subprocess.Popen(["bird-kiosk"], pass_fds=[s.fileno()],
+                         env=os.environ | {"BIRD_KIOSK_LISTEN": str(s.fileno())})
+s.close()
+assert early.wait(20) == 0
+kiosk.terminate()
+assert kiosk.wait(5) == 0
+os.unlink(path)
+LISTEN
+rm /tmp/mpv-ready
+XDG_RUNTIME_DIR=/tmp/kiosk WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_RENDERER=pixman \
+    BIRD_KIOSK_TEST_OUTPUT=HEADLESS-1 BIRD_KIOSK_TEST_READY=/tmp/kiosk/ready \
+    python3 -I -B /tmp/kiosk/listen.py
+grep -qx '1280x720' /tmp/mpv-ready
 test ! -e /storage/.config/PortMaster/release
 if [ -e /flash/bird/providers ]; then
     for file in /usr/bin/{ppsspp,OpenBOR,oga_controls,gptokeyb,control-gen,list-guid} /usr/lib/inputfilter.so; do

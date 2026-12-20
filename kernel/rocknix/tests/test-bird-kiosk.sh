@@ -32,7 +32,7 @@ python3 - "$SOURCE" <<'PY'
 import sys
 s = open(sys.argv[1]).read()
 main = s[s.index("int main(void)"):]
-assert main.index("wlr_backend_start") < main.index("wl_display_add_socket") \
+assert main.index("wlr_backend_start") < main.index("listen_display(") \
     < main.index("publish_ready(&kiosk)")
 for listener, owner in (
         ("new_toplevel", "wl_display_destroy("), ("new_popup", "wl_display_destroy("),

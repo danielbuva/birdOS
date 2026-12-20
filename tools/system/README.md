@@ -61,6 +61,11 @@ KMSRO serve the render and display devices. wlroots 0.19.3 and protocols
 without a keyboard plugged in. WirePlumber uses Lua 5.4. PipeWire handles
 Pulse clients. Keep the ALSA fallback and Bluetooth and HDMI paths.
 
+[mesa-builtins.patch](mesa-builtins.patch) changes when Mesa creates GLSL's
+built-in functions: only when a shader misses the disk cache. It took 29 ms in
+every OpenGL ES process, the kiosk and its client both. See
+[launch measurements](../../docs/BOOT_TO_GAME_HANDOFF.md#applications-beside-the-compositor).
+
 Both SDKs use libxkbcommon's own parser at build time to prepare the
 immutable libX11 UTF-8 Compose table. The target compiler lays out the
 nodes. The original text stays available for custom includes. File,
@@ -801,8 +806,7 @@ The built-in KOReader initializes SDL video, input and events. It can
 [open a book](../../docs/BOOT_TO_GAME_HANDOFF.md#opening-a-book) without
 starting audio or requesting a volume restore. The guest stops WirePlumber
 and withholds general readiness. It checks that a book leaves audio alone
-and the next song starts it. It also forces a kiosk failure and starts a
-port installation while the reader is gated.
+and the next song starts it. It also forces a kiosk failure.
 
 An early selection can need a service job before the foreground job.
 The manager accepts one subscription per connection. Reuse its
@@ -835,15 +839,28 @@ a restore after reading 30%. Expiring the lease, saving 35% with a key,
 or both must leave the new state untouched for both lease formats.
 The stock wrapper uses named pactl requests when the helper is absent.
 
-PPSSPP needs the kiosk compositor, which also draws the volume display. The
-owner starts it as its own child before the audio work, then holds the game
-until the panel is ready. The kernel kills the kiosk if the owner dies, and
-the kiosk holds `/run/bird/kiosk.lock` while it lives, so recovery knows when
-the panel is free. `start_ppsspp.sh` rewrites the same lines of `ppsspp.ini`
+PPSSPP, DraStic, MPV and the built-in reader need the kiosk compositor, which
+also draws the volume display. The owner starts it as its own child before the
+audio work. The kernel kills the kiosk if the owner dies, and the kiosk holds
+`/run/bird/kiosk.lock` while it lives, so recovery knows when the panel is free.
+
+The owner opens the display socket itself and passes it in
+`BIRD_KIOSK_LISTEN`. These four speak only Wayland, so they start beside the
+kiosk and their connections wait in the kernel until it serves them. If it
+dies or is not ready in 5 s, the owner stops the scope and returns a failure.
+Ports may bring X11 or probe the display, so they still wait for the panel.
+Build the kiosk and `bird-scope` together: an older kiosk ignores the socket.
+
+`start_ppsspp.sh` rewrites the same lines of `ppsspp.ini`
 on each launch. The owner only compares them, and declines when one differs
 or when `system.cfg` sets any PSP, performance, achievement, cloud backup or
 Bluetooth option. The script handles that launch, so the first PSP game on a
 new card always goes through it.
+
+DraStic runs [start_drastic.sh](start_drastic.sh) inside the scope. The owner
+supplies the environment and settings path, so the starter skips
+`/etc/profile`. Profiles, save folders and the five DS settings stay with the
+starter. A per-game DS entry, performance option or missing component declines.
 
 A port is any `.sh` in `Ports`, with no list of known ports. The owner adds
 nothing to a port and changes none of its files. It declines until
@@ -878,7 +895,7 @@ it when it stops. The kernel's `cgroup.events` reports the last process
 leaving, so nothing stays connected to the bus during play.
 
 [check-run.py](check-run.py) runs whole sessions in the disposable guest with
-a stand-in frontend, PPSSPP, port and kiosk: status, arguments, environment against
+a stand-in frontend, PPSSPP, DraStic, port and kiosk: status, arguments, environment against
 `/etc/profile`, log stages, exit control, signals, a surviving descendant, a
 kiosk that fails, every decline, and recovery after killing the owner
 throughout a launch. The production kernel has no serial console, so when a
