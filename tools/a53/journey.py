@@ -771,3 +771,48 @@ def standby_report(trace):
         result["metrics"][key] = dict(a=spread(a), b=spread(b),
                                       paired_delta=spread([y-x for x, y in zip(a, b)]))
     return result
+
+
+def memory_report(trace):
+    """Compare each snapshot to the previous idle, including return to idle."""
+    import json
+
+    rows = [json.loads(line) for line in trace.splitlines() if line.strip()]
+    if len(rows) < 3 or any(r.get("label") != "menu-idle" for r in (rows[0], rows[-1])):
+        raise ValueError("bracket activity with menu-idle samples")
+    identity = None
+    fields = ("pss_kib", "pss_anon_kib", "pss_file_kib", "pss_shmem_kib", "uss_kib")
+    system = ("MemAvailable", "Cached", "Shmem", "SUnreclaim", "PageTables", "CmaFree")
+    stages = []
+    idle = None
+    for row in rows:
+        label = row.get("label")
+        current = tuple(row.get(k) for k in ("boot_id", "kernel_release", "release_id", "manifest_sha256"))
+        if (row.get("kind") != "mem" or row.get("valid") is not True or not label or
+                not current[0] or not current[1] or (identity and current != identity)):
+            raise ValueError("need labelled memory samples on one boot and build")
+        identity = current
+        mem = row["meminfo_kib"]
+        procs = row["processes"]
+        groups = defaultdict(int)
+        seen = set()
+        for p in procs:
+            if (p["pid"] in seen or any(type(p.get(k)) != int or p[k] < 0 for k in fields) or
+                    not 0 <= p["pss_kib"] - sum(p[k] for k in fields[1:4]) <= 2):
+                raise ValueError("duplicate process or missing/inconsistent PSS split")
+            seen.add(p["pid"])
+            groups[p["comm"]] += p["pss_kib"]
+        if not seen:
+            raise ValueError("empty process sample")
+        totals = {k: sum(p[k] for p in procs) for k in fields}
+        if idle is not None:
+            base, prior, names = idle
+            delta = {name: groups.get(name, 0) - names.get(name, 0) for name in groups.keys() | names.keys()}
+            stages.append(dict(label=label, process_change={k: totals[k] - base[k] for k in fields},
+                               system_change_kib={k: mem[k] - prior[k] for k in system if k in mem and k in prior},
+                               pss_change_by_name_kib={k: v for k, v in sorted(delta.items()) if v}))
+        if label == "menu-idle":
+            idle = totals, mem, groups
+    if all(stage["label"] == "menu-idle" for stage in stages):
+        raise ValueError("no activity")
+    return stages

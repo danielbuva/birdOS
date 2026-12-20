@@ -35,7 +35,8 @@ BOOT_METRICS = ("launcher_start", "input_ready", "usable", "storage_ready")
 SD_METRICS = ("sd_host", "sd_card", "sd_partitions", "sd_host_to_partitions")
 MEMINFO_KEYS = (
     "MemTotal", "MemFree", "MemAvailable", "Cached", "Slab", "SReclaimable",
-    "SUnreclaim", "KernelStack", "PageTables",
+    "SUnreclaim", "KernelStack", "PageTables", "Shmem", "Buffers", "Dirty",
+    "Writeback", "Unevictable", "CmaTotal", "CmaFree", "SwapTotal", "SwapFree",
 )
 
 DEVICE_IDENTITY = r'''
@@ -86,7 +87,8 @@ def read_at(fd, name):
 
 def read_memory(proc):
     meminfo = read_kib((proc / "meminfo").read_text(), MEMINFO_KEYS)
-    rollup_keys = ("Pss", "Private_Clean", "Private_Dirty", "Rss")
+    extra = ("Pss_Anon", "Pss_File", "Pss_Shmem", "SwapPss", "Private_Dirty")
+    rollup_keys = ("Pss", "Private_Clean", "Rss", *extra)
     processes = []
     for entry in proc.iterdir():
         if not entry.name.isdecimal():
@@ -105,7 +107,8 @@ def read_memory(proc):
             continue
         processes.append(dict(pid=int(entry.name), comm=comm, pss_kib=rollup["Pss"],
                               uss_kib=rollup["Private_Clean"] + rollup["Private_Dirty"],
-                              rss_kib=rollup["Rss"]))
+                              rss_kib=rollup["Rss"],
+                              **{k.lower() + "_kib": rollup[k] for k in extra if k in rollup}))
     return dict(meminfo_kib=meminfo, processes=sorted(processes, key=lambda p: p["pid"]))
 
 
@@ -679,7 +682,10 @@ def collect_sample(kind, expected_boot=None, settle=0, label=None):
     else:
         processes = sample["processes"]
         totals = {f"total_{key}": sum(process[key] for process in processes)
-                  for key in ("pss_kib", "uss_kib", "rss_kib")}
+                  for key in ("pss_kib", "uss_kib", "rss_kib", "pss_anon_kib", "pss_file_kib",
+                              "pss_shmem_kib", "swappss_kib", "private_dirty_kib")
+                  if key in ("pss_kib", "uss_kib", "rss_kib") or
+                  (processes and all(key in process for process in processes))}
         sample.update(label=label, valid=True, metrics={**sample["meminfo_kib"], **totals})
     return sample
 

@@ -293,6 +293,28 @@ class Journey(unittest.TestCase):
         with self.assertRaises(ValueError):
             report(runs[:-1])
 
+    def test_memory_returns_use_the_previous_idle(self):
+        def row(label, anon):
+            return dict(kind="mem", valid=True, label=label, boot_id="one", kernel_release="guest",
+                        meminfo_kib=dict(Cached=900, Shmem=32), processes=[
+                            dict(pid=2, comm="app", pss_kib=anon+20, pss_anon_kib=anon,
+                                 pss_file_kib=17, pss_shmem_kib=2, uss_kib=anon)])
+        rows = [row("menu-idle", 10), row("audio", 40), row("menu-idle", 12),
+                row("book", 50), row("menu-idle", 12)]
+
+        def report():
+            return journey.memory_report("\n".join(map(json.dumps, rows)))
+
+        self.assertEqual([s["process_change"]["pss_anon_kib"] for s in report()], [30, 2, 38, 0])
+        self.assertEqual(report()[2]["pss_change_by_name_kib"], {"app": 38})
+        rows[2]["boot_id"] = "two"
+        with self.assertRaises(ValueError):
+            report()
+        rows[2]["boot_id"] = "one"
+        del rows[3]["processes"][0]["pss_file_kib"]
+        with self.assertRaises(ValueError):
+            report()
+
     def test_standby_compares_confirmed_transitions_only(self):
         before = ["0-3", "ondemand", "simple_ondemand", 0, 250, False, [], 10]
         asleep = ["0", "powersave", "powersave", 4, 250, True, [1, 2, 4]]

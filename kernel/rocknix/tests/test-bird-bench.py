@@ -615,9 +615,9 @@ class DeviceCollectorTests(unittest.TestCase):
     def test_memory_snapshot_skips_vanished_processes_and_kernel_threads(self):
         with tempfile.TemporaryDirectory() as tmp:
             proc = Path(tmp)
-            (proc / "meminfo").write_text("MemTotal: 2000 kB\nCached: 25 kB\nSwapTotal: 0 kB\n")
+            (proc / "meminfo").write_text("MemTotal: 2000 kB\nCached: 25 kB\nShmem: 11 kB\nCmaFree: 8 kB\nSwapTotal: 0 kB\n")
             rollup = ("header\nRss: 100 kB\nPss: 50 kB\nPrivate_Clean: 10 kB\n"
-                      "Private_Dirty: 20 kB\nPrivate_Hugetlb: 15 kB\n")
+                      "Private_Dirty: 20 kB\nPss_Anon: 30 kB\nPss_File: 19 kB\nPss_Shmem: 1 kB\nSwapPss: 0 kB\nPrivate_Hugetlb: 15 kB\n")
             for pid in ("2", "3", "4", "5", "6"):
                 (proc / pid).mkdir()
             (proc / "2/comm").write_text("bird launcher\n")
@@ -640,8 +640,10 @@ class DeviceCollectorTests(unittest.TestCase):
 
             device["read_at"] = racy_read_at
             self.assertEqual(device["read_memory"](proc), dict(
-                meminfo_kib=dict(MemTotal=2000, Cached=25),
-                processes=[dict(pid=2, comm="bird launcher", pss_kib=50, uss_kib=30, rss_kib=100)],
+                meminfo_kib=dict(MemTotal=2000, Cached=25, Shmem=11, CmaFree=8, SwapTotal=0),
+                processes=[dict(pid=2, comm="bird launcher", pss_kib=50, uss_kib=30, rss_kib=100,
+                                private_dirty_kib=20, pss_anon_kib=30, pss_file_kib=19,
+                                pss_shmem_kib=1, swappss_kib=0)],
             ))
 
     def test_settle_and_metadata(self):

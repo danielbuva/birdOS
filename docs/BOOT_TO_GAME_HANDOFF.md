@@ -2023,6 +2023,29 @@ ready 27.55 [26.75–33.53] → 27.79 [26.85–34.14] ms, paired +0.14
 PLT enlarged text. Recheck on toolchain or worker changes. All the
 mock recovery cases passed on C, including killing the sleeper.
 
+### Foreground memory and return
+
+In one 1 GiB A53 QEMU guest, three cycles used a disposable Gambatte
+resume, PCM WAV, 320×240 Y4M and KOReader's 720×480 MuPDF page probe.
+These are snapshots after resume acceptance, MPV output setup and a
+checked page raster. Game and MPV outputs were null. The game executable
+was injected on tmpfs, so its file and shmem split differs from SYSTEM.
+No launcher, display or device latency inference.
+
+| Process | PSS KiB | Anonymous PSS KiB |
+| --- | ---: | ---: |
+| RetroArch | 13747–14037 | 3736–3740 |
+| MPV audio | 22159–22292 | 8472–8704 |
+| MPV video | 23979–24178 | 9632–9736 |
+| Reader probe | 7267–7481 | 2540–2568 |
+
+Cached grew from 539388 to 580176 KiB on the first cycle and then
+stayed there. Background process count changed during cycle two.
+Each exit in cycle three returned to 11 processes and 47999 KiB PSS
+(20840 anonymous). No reason here for cache eviction or a resident
+player. Measure peaks, real output buffers, menu and ports separately
+with [matched idle observations](../tools/a53/README.md#memory-across-applications).
+
 ### Resident core pages
 
 The ELF lengths alone gave a misleading order. On C/C with the lid

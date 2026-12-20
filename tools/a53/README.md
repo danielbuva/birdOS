@@ -963,3 +963,20 @@ Check the linked dynamic relocations and fresh-process replay. Keep the
 pointer implementation in the recipe. Faster loading coincided with
 a higher median during execution. Check placement and contention over
 longer matched runs before attributing the difference to the extra add.
+
+### Memory across applications
+
+Run `python3 -B tools/a53/tune.py memory --trace "$out/mem.jsonl"` on
+[bird-bench snapshots](../../DEV_WORKFLOW.md) from one boot. Compare
+active and returned samples with their preceding `menu-idle` baseline.
+Use separate labels for startup, accepted resume and play. Sample both
+RAM sizes separately. A snapshot can miss a peak. Keep the observer,
+output route, library and settle time comparable.
+
+PSS apportions shared pages. Its anonymous, file and shmem components
+round independently. USS overlaps those totals. File PSS includes data
+as well as code. Do not add cache, shmem, CMA or framebuffer sizes to PSS.
+Name groups include short-lived helpers and can merge processes. Check
+individual mappings, scope membership and driver allocations before
+attributing growth. A different idle service set invalidates a leak
+comparison even on one boot.

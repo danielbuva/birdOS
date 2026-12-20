@@ -368,6 +368,11 @@ or test condition.
 ./bird-bench.py mem --label menu-idle --out kernel/work/bench/baseline
 ```
 
+For application residency append labelled `mem` snapshots to the same
+directory on one boot. Bracket each activity with `menu-idle` after the
+foreground scope has closed. Use the [offline memory report](tools/a53/README.md#memory-across-applications).
+Keep collection separate from timed runs.
+
 For a warm reboot series, use a separate directory for the series and compare
 it with another series gathered under the same conditions.
 
