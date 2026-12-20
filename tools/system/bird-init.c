@@ -228,6 +228,13 @@ static void arm_timer(void);
 static void start(int i)
 {
     const struct service *s = &services[i];
+    char mask[PATH_MAX];
+    snprintf(mask, sizeof mask, "%s/run/bird/mask/%s", root, s->name);
+    if (!access(mask, F_OK)) {
+        run[i].state = SKIPPED;
+        say("%s masked", s->name);
+        return;
+    }
     if (s->if_exists && access(path(s->if_exists), F_OK)) {
         run[i].state = SKIPPED;
         say("%s skipped: no %s", s->name, s->if_exists);
@@ -507,6 +514,16 @@ static void control(void)
         sendto(ctlfd, reply, strlen(reply), MSG_DONTWAIT, (struct sockaddr *)&from, len);
 }
 
+/* Something is already mounted here: the early archive moved it in, or a
+ * trial masked it. Never stack a second mount on top. */
+static bool mounted(const char *where)
+{
+    char parent[PATH_MAX];
+    struct stat a, b;
+    snprintf(parent, sizeof parent, "%s/..", where);
+    return !stat(where, &a) && !stat(parent, &b) && (a.st_dev != b.st_dev || a.st_ino == b.st_ino);
+}
+
 static void early_mounts(void)
 {
     static const struct { const char *what, *where, *type, *opts; unsigned long flags; } m[] = {
@@ -516,13 +533,12 @@ static void early_mounts(void)
         { "tmpfs", "/run", "tmpfs", "mode=755", MS_NOSUID | MS_NODEV },
         { "cgroup2", "/sys/fs/cgroup", "cgroup2", "nsdelegate", MS_NOSUID | MS_NODEV | MS_NOEXEC },
     };
-    /* The early archive moved most of these. EBUSY means already there. */
     for (size_t k = 0; k < ARRAY(m); k++)
-        if (mount(m[k].what, m[k].where, m[k].type, m[k].flags, m[k].opts) && errno != EBUSY)
+        if (!mounted(m[k].where) && mount(m[k].what, m[k].where, m[k].type, m[k].flags, m[k].opts))
             say("mount %s: %s", m[k].where, strerror(errno));
     for (size_t k = 0; k < ARRAY(mounts) && mounts[k].where; k++) {
         mkdir(mounts[k].where, 0755);
-        if (mount(mounts[k].what, mounts[k].where, mounts[k].type, mounts[k].flags, mounts[k].opts))
+        if (!mounted(mounts[k].where) && mount(mounts[k].what, mounts[k].where, mounts[k].type, mounts[k].flags, mounts[k].opts))
             say("mount %s: %s", mounts[k].where, strerror(errno));
     }
 }

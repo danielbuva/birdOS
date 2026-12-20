@@ -27,6 +27,7 @@ static const struct { const char *path; mode_t mode; } directories[] = {
     { "/run/rocknix", 0755 },
     { "/run/rocknix/debug", 0755 },
     { "/run/dbus", 0755 },
+    { "/run/pipewire", 0755 },     /* systemd's RuntimeDirectory=pipewire */
     { "/run/udev", 0755 },
     { "/var/run/0-runtime-dir", 0700 },
     { "/var/log", 0755 },
@@ -83,7 +84,7 @@ static const struct { const char *file, *value; } sysctls[] = {
 #define ARGV(...) ((const char *const[]){ __VA_ARGS__, NULL })
 #define ENV(...) ((const char *const[]){ __VA_ARGS__, NULL })
 
-#define PW_ENV ENV("PIPEWIRE_RUNTIME_DIR=/var/run/0-runtime-dir/pipewire", \
+#define PW_ENV ENV("PIPEWIRE_RUNTIME_DIR=/run/pipewire", \
                    "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket", \
                    "GIO_USE_VFS=local")
 

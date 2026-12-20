@@ -75,6 +75,7 @@ def main():
             assert len(lines(root / "flaky")) == 3, "flaky restarted after it stayed up"
             assert not (root / "ran-needs").exists(), "ran despite a failed requirement"
             assert not (root / "ran-skip").exists(), "ran despite its condition"
+            assert not (root / "ran-masked").exists(), "ran despite its mask"
             assert not (root / "demand").exists(), "on-demand service started at boot"
             assert (root / "var-run").is_symlink()
 

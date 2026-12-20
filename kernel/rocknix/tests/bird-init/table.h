@@ -4,7 +4,7 @@ static const struct { const char *what, *where, *type, *opts; unsigned long flag
 static const struct { const char *path; mode_t mode; } directories[] = {
     { "/run", 0755 }, { "/run/bird", 0755 }, { "/run/bird/log", 0750 },
     { "/sys", 0755 }, { "/sys/fs", 0755 }, { "/sys/fs/cgroup", 0755 },
-    { "/storage", 0755 }, { "/storage/.cache", 0755 },
+    { "/run/bird/mask", 0755 }, { "/run/bird/mask/masked", 0755 }, { "/storage", 0755 }, { "/storage/.cache", 0755 },
 };
 static const struct { const char *path, *target; } links[] = { { "/var-run", "run" } };
 static const struct { const char *file, *value; } sysctls[] = { { 0 } };
@@ -21,6 +21,7 @@ static const struct service services[] = {
     { .name = "broken", .kind = ONESHOT, .argv = SH("exit 3") },
     { .name = "needs-broken", .kind = ONESHOT, .requires = "broken", .argv = SH("touch $T/ran-needs") },
     { .name = "skip", .kind = ONESHOT, .if_exists = "/no/such", .argv = SH("touch $T/ran-skip") },
+    { .name = "masked", .kind = ONESHOT, .argv = SH("touch $T/ran-masked") },
     { .name = "demand", .kind = SIMPLE, .on_demand = true, .argv = SH("touch $T/demand; exec sleep 100") },
     /* Ignores TERM: killed at its deadline. Stopped first, so its post runs. */
     { .name = "stubborn", .kind = SIMPLE, .stop_ms = 300, .post = SH("touch $T/post"),

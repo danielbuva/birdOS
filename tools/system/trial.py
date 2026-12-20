@@ -5,10 +5,14 @@ usage: trial.py ARM SECONDS [--idle] [COMMAND run inside once ready]...
 With a queued action in extra.sh, also reports page flips and the codec."""
 import ctypes, json, os, shutil, signal, stat, subprocess, sys, time
 from pathlib import Path as P
-T = P('/tmp/bird-pid1'); CG = P('/sys/fs/cgroup/unified'); ME = CG/'bird-trial'
+T = P('/tmp/bird-pid1'); CG = P('/sys/fs/cgroup/unified')
+if not CG.is_dir(): CG = P('/sys/fs/cgroup')  # pure cgroup2 on the integrated build
+ME = CG/'bird-trial'
 libc = ctypes.CDLL(None, use_errno=True)
 NS = 0x02000000 | 0x00020000 | 0x20000000 | 0x04000000 | 0x08000000 | 0x40000000  # cgroup mnt pid uts ipc net
-PAUSE = ('essway', 'input', 'powerstate', 'pipewire', 'pipewire-pulse', 'wireplumber')
+# The integrated build has no separate charge limiter: its powerstate is it.
+INTEGRATED = P('/run/bird-powerstate/charge-ready').is_file()
+PAUSE = ('essway', 'input', 'pipewire', 'pipewire-pulse', 'wireplumber') + (() if INTEGRATED else ('powerstate',))
 UDEV = ('systemd-udevd-control.socket', 'systemd-udevd-kernel.socket', 'systemd-udevd.service')
 read = lambda f: P(f).read_text(errors='replace').strip()
 def sh(*a, ok=True, **k):
@@ -34,10 +38,11 @@ def gate():
             3400000 <= s['mv'] <= 4250000 and 4750000 <= s['usb'] <= 5250000 and
             0 < s['hot'] < 60000 and s['cpu'] in ('0', '0-3') and
             not P('/run/bird/content-session.pid').exists() and
-            P('/run/bird-battery-policy/ready').is_file() and
+            (P('/run/bird-battery-policy/ready').is_file() or INTEGRATED) and
             P('/storage/bird-data/Bird/state/battery-policy').read_bytes() == b'B1' + bytes((70, 0))):
         raise RuntimeError('unsafe trial conditions', s)
-    sh('systemctl', 'is-active', '--quiet', 'bird-charge-limit.service')
+    # The integrated build's powerstate owns the charge limit and keeps running.
+    sh('systemctl', 'is-active', '--quiet', 'powerstate.service' if INTEGRATED else 'bird-charge-limit.service')
     return s
 KNOBS = ['/sys/devices/system/cpu/cpufreq/policy0/scaling_governor', '/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq',
     '/sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq',
@@ -186,7 +191,8 @@ class Crtc:
 def unit_cpu():
     # Milliseconds by service cgroup. Cheap enough to read at each mark.
     out = {}
-    for f in [ME/'init.scope/cpu.stat', *ME.glob('system.slice/*/cpu.stat')]:
+    # systemd units, or bird-init's one cgroup per service.
+    for f in [ME/'init.scope/cpu.stat', *ME.glob('system.slice/*/cpu.stat'), *ME.glob('bird/*/cpu.stat')]:
         try: out[f.parent.name] = int(f.read_text().split(None, 2)[1])//1000
         except OSError: pass
     return out
@@ -273,7 +279,8 @@ def main():
         observer = time.process_time()
         while time.monotonic() - t0 < seconds and not ((len(flips) > 12 and 'sound' in seen) if QUEUED else {'first', 'apps'} <= set(seen)):
             if not P('/proc/%d' % pid).exists(): print('pid 1 exited', flush=True); break
-            if read('/proc/%d/comm' % pid) != 'systemd': time.sleep(.005); continue
+            # bird-init trials bind it over the systemd binary, so both say systemd.
+            if read('/proc/%d/comm' % pid) not in ('systemd', 'bird-init'): time.sleep(.005); continue
             seen.setdefault('pid1', round(time.monotonic(), 3))
             count = len(seen) + min(len(flips), 2)
             for k, f in marks.items():
