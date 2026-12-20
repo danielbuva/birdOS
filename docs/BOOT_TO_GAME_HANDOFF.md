@@ -1263,6 +1263,15 @@ use the controller database. The old extra discovery step produced no
 bindings consumed by this command. Test setup failures, custom links,
 cancellation and exit status with [check-drastic.py](../tools/system/check-drastic.py).
 
+The starter reads the five feature settings together. On three warm
+launches per variant with the stock system.cfg and idle stand-ins for
+both programs, Linux strace counted 25 → 1 system.cfg opens and 49 → 4
+clone calls. The previous combined sed still replaced drastic.cfg on
+each launch. The new reader made zero replacements and produced the
+same bytes. Check settings changes, an unchanged relaunch and a game
+name with punctuation on the target. These counts exclude runemu and
+the emulator itself.
+
 The pinned arm64 executable and touch shim ran the authored DS cartridge
 in an isolated X11 container with Mesa software GLES2, dummy audio and
 an idle mapper stand-in. Captured changing 256×192 textures and nonzero

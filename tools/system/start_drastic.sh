@@ -77,19 +77,56 @@ if [[ ! -e drastic.gptk && ! -L drastic.gptk ]]; then
 fi
 [[ -f drastic.gptk ]] || fail "$profile/drastic.gptk"
 
-hires=$(get_setting hires_3d nds "$game")
-threaded=$(get_setting threaded_3d nds "$game")
-follow=$(get_setting follow_3d_renderer nds "$game")
-mic=$(get_setting microphone_sensitivity nds "$game")
-shader=$(get_setting shader nds "$game")
-[[ $hires == 1 ]] || hires=0
-[[ $threaded == 1 ]] || threaded=0
-[[ $follow == 1 ]] || follow=0
+# Read the five settings together in get_setting order. Match the game
+# literally, including any regexp punctuation, backslashes and '='.
 cfg=config/drastic.cfg
-if [[ -L $cfg ]]; then cfg=$(readlink -f "$cfg") || fail "$profile/config"; fi
-sed -i -e "s/^hires_3d = .*/hires_3d = $hires/" \
-    -e "s/^threaded_3d = .*/threaded_3d = $threaded/" \
-    -e "s/^fix_main_2d_screen = .*/fix_main_2d_screen = $follow/" "$cfg" || fail "$cfg"
+settings=$J_CONF
+if [[ ! -e $settings && ! -L $settings ]]; then settings=/dev/null; fi
+options=$(BIRD_GAME="$game" LC_ALL=C awk '
+    function setting(key,    i, v) {
+        for (i = 1; i <= 5; i++) {
+            v = values[prefix[i] key]
+            if (length(v)) return v
+        }
+        return ""
+    }
+    BEGIN {
+        prefix[1] = "nds[\"" ENVIRON["BIRD_GAME"] "\"]."
+        prefix[2] = "nds."
+        prefix[3] = "system."
+        prefix[4] = ""
+        prefix[5] = "global."
+    }
+    FILENAME == ARGV[1] {
+        start = index($0, prefix[1]) == 1 ? length(prefix[1]) : 0
+        at = index(substr($0, start + 1), "=")
+        if (at) {
+            key = substr($0, 1, start + at - 1)
+            if (!(key in values)) values[key] = substr($0, start + at + 1)
+        }
+        next
+    }
+    /^hires_3d = /          { if ($3 != (setting("hires_3d") == "1")) dirty = 1 }
+    /^threaded_3d = /       { if ($3 != (setting("threaded_3d") == "1")) dirty = 1 }
+    /^fix_main_2d_screen = / { if ($3 != (setting("follow_3d_renderer") == "1")) dirty = 1 }
+    END {
+        print setting("microphone_sensitivity")
+        print setting("shader")
+        print (setting("hires_3d") == "1"), (setting("threaded_3d") == "1"), \
+              (setting("follow_3d_renderer") == "1"), dirty + 0
+    }
+' "$settings" "$cfg") || fail "$settings and $cfg"
+{
+    IFS= read -r mic
+    IFS= read -r shader
+    read -r hires threaded follow dirty
+} <<<"$options" || fail "$cfg"
+if [[ $dirty == 1 ]]; then
+    if [[ -L $cfg ]]; then cfg=$(readlink -f "$cfg") || fail "$profile/config"; fi
+    sed -i -e "s/^hires_3d = .*/hires_3d = $hires/" \
+        -e "s/^threaded_3d = .*/threaded_3d = $threaded/" \
+        -e "s/^fix_main_2d_screen = .*/fix_main_2d_screen = $follow/" "$cfg" || fail "$cfg"
+fi
 
 # control-gen only supplied a link to this same database and the command
 # below. The mapper and SDL still discover and handle external controllers.

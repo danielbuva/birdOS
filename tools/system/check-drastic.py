@@ -16,7 +16,7 @@ def executable(path, text):
 def check(root, starter):
     profile = root / "storage/.config/drastic"
     roms = root / "storage/roms"
-    game = roms / "NDS/A (1) [x] & B.zip"
+    game = roms / "NDS/A (1) [x] & B = it's here.zip"
     game.parent.mkdir(parents=True)
     game.write_bytes(b"test")
     profile.parent.mkdir(parents=True)
@@ -26,8 +26,12 @@ def check(root, starter):
     (defaults / "config/drastic.cfg").write_text(
         "hires_3d = 1\nthreaded_3d = 1\nfix_main_2d_screen = 0\nbackup_in_savestates = 1\n")
     executable(defaults / "drastic", """
-[[ -d backup && -d savestates && -f "$1" && $DSHOOK_SHADER == lcd &&
-   $DSHOOK_MIC_THRESH == 2 && $SDL_TOUCH_MOUSE_EVENTS == 0 ]] || exit 2
+[[ -d backup && -d savestates && -f "$1" && $SDL_TOUCH_MOUSE_EVENTS == 0 ]] || exit 2
+if [[ -f $LAB/system.cfg ]]; then
+    [[ $DSHOOK_SHADER == lcd && $DSHOOK_MIC_THRESH == 2 ]] || exit 3
+else
+    [[ $DSHOOK_SHADER == none && -z $DSHOOK_MIC_THRESH ]] || exit 4
+fi
 printf '%s' "$1" >"$LAB/ran"
 if [[ -f $LAB/hold ]]; then exec sleep 20; fi
 exit 17
@@ -38,15 +42,15 @@ exit 17
 echo "$$" >"$LAB/pid"
 exec sleep 20
 """)
+    settings = root / "system.cfg"
+    base = ("global.hires_3d=1\nhires_3d=0\nthreaded_3d=0\nsystem.threaded_3d=1\n"
+            "global.microphone_sensitivity=2\nsystem.shader=other\nnds.shader=lcd\n"
+            "nds.follow_3d_renderer=1\n"
+            f'nds["{game.name}"].follow_3d_renderer=0\n')
+    settings.write_text(base)
     header = """
 set_kill() { :; }
-get_setting() {
-    case $1 in
-        threaded_3d) echo 1 ;;
-        microphone_sensitivity) echo 2 ;;
-        shader) echo lcd ;;
-    esac
-}
+J_CONF=$LAB/system.cfg
 """
     if sys.platform == "darwin":
         # BSD utilities on the host. The provider check runs Linux as well.
@@ -76,15 +80,33 @@ sed() { [[ $1 == -i ]] || exit 3; shift; command sed -i '' "$@"; }
     launch()
     backup, slots = profile / "backup", profile / "savestates"
     assert backup.samefile(roms / "NDS") and slots.samefile(roms / "savestates/nds")
-    expected = {path: path.lstat().st_ino for path in (backup, slots)}
-    launch()
-    assert all(path.is_symlink() and path.lstat().st_ino == ino for path, ino in expected.items())
-
     cfg = profile / "config/drastic.cfg"
+    first = ("hires_3d = 0\nthreaded_3d = 1\nfix_main_2d_screen = 0\n"
+             "backup_in_savestates = 1\n")
+    assert cfg.read_text() == first
+    expected = {path: path.lstat().st_ino for path in (backup, slots, cfg)}
+    launch(before='sed() { exit 3; }')
+    assert all(path.lstat().st_ino == ino for path, ino in expected.items())
+
     cfg.rename(cfg.with_suffix(".linked"))
     cfg.symlink_to("drastic.linked")
+    settings.write_text(base + f'nds["{game.name}"].hires_3d=1\nnds.threaded_3d=0\n')
+    launch(False, 'sed() { return 1; }')
+    assert cfg.is_symlink() and cfg.read_text() == first
     launch()
-    assert cfg.is_symlink() and "backup_in_savestates = 1" in cfg.read_text()
+    assert cfg.is_symlink() and cfg.read_text() == first.replace(
+        "hires_3d = 0", "hires_3d = 1").replace("threaded_3d = 1", "threaded_3d = 0")
+    settings.write_text(base + f'nds["{game.name}"].shader=\n')
+    launch()
+    assert cfg.is_symlink() and cfg.read_text() == first
+    settings.unlink()
+    launch()
+    assert cfg.read_text() == first.replace("threaded_3d = 1", "threaded_3d = 0")
+    settings.write_text(base)
+    launch(False, 'awk() { return 1; }')
+    assert cfg.read_text() == first.replace("threaded_3d = 1", "threaded_3d = 0")
+    launch()
+    assert cfg.read_text() == first
 
     # A second directory is possible on case-sensitive storage.
     if not (roms / "nds").exists():
@@ -174,4 +196,4 @@ if __name__ == "__main__":
         raise SystemExit("enable Python checks")
     with TemporaryDirectory() as d:
         check(Path(d), Path(sys.argv[1]))
-    print("PASS DraStic profile, saves, links, conflicts, setup failures and exit status")
+    print("PASS DraStic settings, saves, conflicts, setup failures, cancellation and exit status")
