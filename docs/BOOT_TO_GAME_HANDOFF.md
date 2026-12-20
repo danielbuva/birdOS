@@ -4,7 +4,7 @@ Measurements from 13 to 15 December 2026 of launching, playing, saving,
 standing by and returning. These are isolated trials on C under its installed
 kernel, not results from an installed independent system. State, builds and
 next steps are in the [source handoff](SOURCE_SYSTEM_HANDOFF.md) and the
-[roadmap](../ROADMAP.md).
+[dev plan](../DEV_PLAN.md).
 
 | Question | Answer so far | Section |
 | --- | --- | --- |

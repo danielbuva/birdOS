@@ -637,7 +637,7 @@ diagnostics do not change which early milestones were measured.
 Each file must describe one build and one scenario.
 Samples carry the installed manifest digest where available, so two
 `dev-current` builds cannot be mistaken for one series. Boot summaries also
-require unique boot IDs. Apply the [promotion gate](ROADMAP.md#promotion-and-evidence)
+require unique boot IDs. Apply the [promotion gate](DEV_PLAN.md#promotion-and-evidence)
 before using the data to advance a candidate.
 
 Use `./bird-bench.py boot-clock` to capture the ARM counter frequency and

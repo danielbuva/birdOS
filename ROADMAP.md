@@ -1,236 +1,48 @@
 # birdOS roadmap
 
-Build one coherent console experience for RG34XX-SP owners. Start with the
-whole interaction, from the user's action to the result they can see,
-hear or control. Use the stages to decide where to intervene and the
-performance priorities to judge the outcome.
+birdOS is a console operating system for one handheld, the Anbernic
+RG34XX-SP. It treats the loader, Linux, the menu, games, music, video and
+reading as one product. The goal is the fastest possible console: every
+press answered at once, then less memory, longer battery life and less
+storage, in that order.
 
-## Reuse the implementation. Reconsider the architecture.
+There is no public image yet. This page lists what birdOS offers today on
+development units and what comes next. Agents and contributors plan the work
+in [DEV_PLAN.md](DEV_PLAN.md).
 
-Treat firmware, Linux, services, applications and cores as parts of one
-console. Trace a user action across them. Where do we discover the same
-fact twice, translate a value back and forth, copy data or wait for a new
-owner? Change both sides together when that solves the real problem.
+## Available on development units
 
-**Keeping a capability leaves its placement open.** For every valuable
-part of the path, ask who should own it, what form it should take, when
-it should run and how its consumers should get the result. Where is the
-answer first known? What can invalidate it? Who must react when it changes?
-Revisit those questions even when keeping the same code or interface.
-See [value and placement examples](#value-and-placement-examples).
+- **A menu in about a second.** Development units reach a usable menu
+  roughly 1.2 to 1.3 seconds after power-on. You can browse and pick a game
+  while the card is still mounting, and it starts as soon as storage is ready.
+- **Play, Listen, Read and Watch** in one menu with favorites. Leaving a game
+  or a book returns you to the same row.
+- **Games** through RetroArch and its cores, with DraStic for Nintendo DS,
+  PPSSPP for PSP and OpenBOR. Native ports run under birdOS's own compositor.
+- **Music, video and books** through mpv and KOReader.
+- **Saves you can trust.** Saves are written completely or not at all, kept
+  across power loss and restored quietly if something goes wrong.
+- **Charging and standby** that respect a charge limit and resume charging
+  below it.
+- **Built from source.** The system is built from pinned upstream sources
+  instead of a prebuilt image.
 
-| Decision | Example |
-| --- | --- |
-| Eliminate | Remove a profile lookup when a verified built-in mapping supplies the same answer. |
-| Simplify | Pass a validated selection once instead of reconstructing it in several scripts. |
-| Integrate | Compile the same device definitions into independent consumers without a resident broker. |
-| Relocate | Put fixed defaults in the build and leave the final user override with the consumer. |
-| Retain | Keep process isolation for crash recovery or an efficient callback for synchronization. |
+## Coming next
 
-Combine these choices as needed. Preserve useful upstream implementations.
-Neither a rewrite nor a smaller interface count demonstrates progress on its
-own. Compare complete interactions, including users who never open the app.
+- **Even faster starts and returns.** Shorter time from selecting a game to
+  playing it, from quitting back to the menu, and on shutdown.
+- **First sound and first frame** without stalls or pops.
+- **Safe updates and recovery** with signed offline updates and a rescue path
+  that never touches your saves.
+- **Your build, your way.** A [configurator](configurator/README.md) on the
+  release page with presets (ultra minimal, minimal and more) and options
+  such as HDMI, Bluetooth, Wi-Fi and PortMaster.
+- **Themes** with their own look and menus, chosen as a build option.
+- **Better battery life** in the menu, in games and in standby.
+- **A public release** once updates, recovery and other RG34XX-SP units and
+  cards are qualified.
 
-## Full-stack objective
+## Not planned
 
-Build the complete supported system and selectable components from declared,
-pinned inputs without a preassembled ROCKNIX image or extracted SYSTEM.
-Own assembly, configuration, maintenance, updates and recovery. Pin and
-review unavoidable binary exceptions individually. Record why each remains.
-Prove the result with a clean build, isolated runtime checks and matched
-workloads. Distinguish automated evidence from pending physical acceptance.
-RetroArch is one integration milestone. Apply the stages to every supported
-component and core, including those whose existing interfaces we retain.
-
-## Performance priorities
-
-1. **Decrease latency everywhere.** Boot to usable controls, navigation,
-   launch, gameplay, media response, return, wake and shutdown share one tier.
-2. **Reduce memory usage.** Measure working sets, peaks and idle residency.
-3. **Reduce battery consumption.** Measure energy for the same useful work
-   and during idle or sleep.
-4. **Reduce storage usage.** Count installed bytes, shared packs, caches and
-   peak space required for a safe update.
-
-A lower-priority gain cannot justify a higher-priority regression. Never
-hide a delay by moving it to another interaction. Preserve accuracy, user
-data, reliability, security, supported features and recovery at every stage.
-
-## Engineering stages
-
-Apply these stages to each workstream, boot and apps alike. Start at the highest layer that can
-solve the problem. Follow evidence deeper and revisit earlier decisions as
-needed. Workstreams can be at different stages simultaneously.
-
-| Stage | Question | Typical intervention |
-| --- | --- | --- |
-| 1. System cohesion and integration | Who should own the capability? | Align firmware, services, apps and hardware. Give each resource a clear owner and failure path. |
-| 2. Minimal system composition | What can safely disappear or become optional? | Remove redundant dependencies and separate meaningful capabilities into selectable packs. |
-| 3. Execution and lifecycle | When must the work happen? | Eliminate waits, defer, overlap or reuse work across transitions. |
-| 4. Hardware utilization | Which device resources suit the job? | Evaluate CPU, GPU, I/O, DMA, display and audio paths. |
-| 5. Algorithms and data structures | Can we do less computation? | Compare codecs, indexing, verification and emulation strategies. |
-| 6. Memory and data movement | Which transfers or allocations can we avoid? | Improve locality, buffer reuse, copies and working sets. |
-| 7. Compilation and binary layout | What did the toolchain actually emit? | Compare compiler flags, linking, inlining and placement. |
-| 8. Microarchitecture | How does the H700 execute the hot path? | Test scheduling, instruction alignment, cache effects and stalls. |
-
-## Value and placement examples
-
-Read each row across. Identify the outcome worth keeping, challenge how
-we deliver it, then redesign the division of work. These are experiments
-unless identified as existing behavior.
-
-| Value to preserve | Assumption to challenge | Where the work could go | What would expose a bad move? |
-| --- | --- | --- | --- |
-| Correct controls and remaps | Each consumer must identify the built-in pad and parse a profile. | Compile one verified board definition into each consumer. Let the core consume button bits directly where possible. Apply remaps when they change and discover external pads on connection. | Lost overrides, stuck buttons after reconnect, slower navigation or gameplay input. |
-| Accurate emulation and responsive audio | The frontend must receive and convert every audio block. | Let a core write into a bounded buffer owned by the audio backend. Keep proven pacing logic and perform any necessary conversion once at the output. | Underruns, drift, excess buffering, stale audio after pause or broken fast-forward. |
-| Fast movie playback and reliable return | Each player must set the display mode again. | Test keeping the mode across handoff while transferring exclusive drawing rights. Let the next owner reconfigure on HDMI changes or invalid state. | A blank frame, delayed first input on return, or failure to recover after a player crash. |
-| A current offline library | The device must discover every title during startup. | Let the installer generate catalog entries while it already handles files. Reconcile manual card edits in the background. Keep launch-time checks for missing content. | Stale games, missed offline additions, slower browsing or excessive writes. |
-| Safe updates | Every boot must repeat all package preparation. | Build the file manifest during packaging and check staged bytes while writing them. Keep mandatory boot verification and activation safeguards. | Corruption after staging goes undetected, interrupted activation strands the device, or user data changes. |
-
-Compare against the current path under matched conditions. Adopt a move
-only with a measured gain in at least one [priority](#performance-priorities)
-and no regression in a higher priority or another interaction's latency.
-Report tradeoffs across all four and mark unmeasured effects explicitly.
-Reject any design that breaks a required behavior. A surprising location
-deserves the same test as a conventional one.
-
-## Challenge the current design
-
-**What would we build if we controlled both sides?** A caller may need a
-file only because another component chose that interface. Trace the need
-back to the user. Separate genuine constraints from choices we can change.
-
-The early menu is the model. Browsing needs a catalog, working controls and
-a drawable screen. Opening a game needs the file. birdOS puts the launcher
-and a usable catalog in the early initramfs, accepts input while storage
-comes online, and allows one cancellable selection. Moving the menu earlier
-changed which work the user waits for. A static screenshot would fail the
-same test because it cannot respond.
-
-Use these examples to generate alternatives. Proposed experiments still
-need matched measurements before adoption.
-
-| Stage | Example answer that crosses a boundary |
-| --- | --- |
-| 1. Integration | RetroArch needs the right settings. Could the build supply board defaults and the frontend layer user overrides directly? Compare against the generator after changing a controller and a core option. |
-| 2. Composition | A handheld-only trace misses the TV user. Keep HDMI selectable. Test both profiles and switching back without losing settings. |
-| 3. Lifecycle | A queued game needs its core before play. Could we prepare the selected core while storage finishes, leaving display and input with the menu? Test cancellation, contention and time to playable content. |
-| 4. Hardware | SD reads and decoding share a CPU in the polling loader. Could independent transfers feed the decoder concurrently? Compare total load time including setup and error handling. Linux overlap alone cannot answer this. |
-| 5. Algorithms | The library must reflect changes. Could installation supply an index and a background pass reconcile later card edits? Test stale entries, missing files and offline browsing before requiring a boot scan. |
-| 6. Data movement | A new selection needs changed pixels. Can the renderer update the previous and next rows and reuse the rest? Compare pixels with a full redraw, including wrapping, view changes and recovery. |
-| 7. Compilation | A faster render loop may enlarge the early image. Compare both linked launchers, compressed bytes, load time and response before changing flags globally. |
-| 8. Microarchitecture | The wide decoder benefited from a four-byte shift in isolation. Inline barely changed. Compare final addresses and repeat across layouts before adopting padding or choosing a less sensitive implementation. |
-
-When keeping an expensive step, explain which constraint rules out the
-best alternative or what evidence is still missing. Count work moved onto
-another path, including a user who cancels or never opens the app.
-
-## Feature policy
-
-Design for all RG34XX-SP owners. A personal preset or a quiet trace cannot
-establish that nobody needs a feature.
-
-| Evidence | Decision |
-| --- | --- |
-| Required for normal operation, accessibility, integrity or recovery | Keep available. Protect rare failure paths. |
-| No supported use after checking hardware, consumers, accessories, optional configurations and recovery | Remove with focused tests. Document the evidence. |
-| Useful to some owners and substantial enough to affect capability, dependencies or compatibility | Offer a reversible choice on the [GitHub Pages configurator](configurator/README.md). Group related options into presets. |
-| Routine preference or implementation detail | Keep everyday controls on device. Derive internal flags from selected capabilities. |
-| Uncertain | Preserve the path and identify the test needed to decide. |
-
-HDMI is already listed as untested. A meaningful emulator core or settings
-profile could be a grouped choice. Avoid a switch for every core flag.
-Validate add, omit, upgrade and re-enable paths, including shared dependencies.
-Keep saves and preferences when a component is removed. Preserve existing
-installs and distinguish planned options from published support.
-
-## Current state
-
-| State | What it is |
-| --- | --- |
-| Installed reference | A remains recorded as v6.23-full. [Accepted stock-root release](ACTIVE_PATH.md) unchanged. |
-| Integrated development build | B/B and C/C use [v6.23-i08fe2b7](docs/SOURCE_SYSTEM_HANDOFF.md#private-integration-at-08fe2b7) with independent Linux and multilib SYSTEM. Each card has its own provisioning and recovery bytes. |
-| Experiments | Both units have [7b370b2a safe mode](docs/BOOT_CONTRACT.md#independent-private-installations). No signed admission, production promotion or loader freeze. |
-
-Stage 1 stays open for update and rescue qualification, device coverage
-and the C reset investigation. Keep the pre-release architecture review
-deferred. Retain the Fuse and Stella reload experiments for comparison
-only after matching the frontend API and validating state continuity.
-
-## Active work
-
-Ranked by demonstrated importance. Every item can proceed without dani
-except where the last column says otherwise.
-
-| # | Work | Why now | Next step | Needs |
-| --- | --- | --- | --- | --- |
-| 1 | **Save integrity** | [Mixed generations](docs/BOOT_TO_GAME_HANDOFF.md#mixed-save-generations), held and refused resumes, [NGP and GBA flash](docs/DATA_V1.md#managed-core-ownership), nested managed saves and rewind refusals and wraparound have source fixes. Both frontends checked interrupted publication, failed loads, Undo, rotation, shared cards and nested files in containers. Preferred [DraStic](docs/BOOT_TO_GAME_HANDOFF.md#drastic-on-the-full-system) preserves player directories and publishes complete cartridge updates. It and [optional DS](docs/BOOT_TO_GAME_HANDOFF.md#ds-cartridge-saves) keep recognized restored cartridges private until the game saves. | Quit now drains [outstanding slot callbacks](docs/BOOT_TO_GAME_HANDOFF.md#mixed-save-generations) before capture on the host. Host checks cover [failed publication, directory sync retries and shutdown holds](tools/system/README.md#foreground-save-completion). A guest blocked three failed exFAT closes and dispatched a writable control with isolated binaries. Check integrated rescue and shared and disk saves across real cores. Repeat manual recovery on C. Extend the passing DraStic cartridge checks to commercial content and manual states. Test real flash saves and power cuts on exFAT. Prior C tests found about 5 ms extra at exit for a changed battery. Flycast resumed on C in isolation. | Autonomous on C |
-| 2 | **Integrated build** | Both units booted the independent [multilib build](docs/SOURCE_SYSTEM_HANDOFF.md#private-integration-at-08fe2b7). Both frontends and the actual migrated profiles passed guest checks. Full RELRO stays. | Investigate unpaced DS timing and variation in cold storage and first sound. Keep [stage input checks](docs/SOURCE_SYSTEM_HANDOFF.md#reuse-before-rebuilding) before reuse. Qualify future update and rescue paths separately. | Disposable data and supervised device checks |
-| 3 | **Loader** | On the earlier B system the [experimental safe-mode loader](docs/BOOT_CONTRACT.md#the-safe-mode-loader-on-b-experimental) reached the menu in 1311.6 ms from counter start (n=5 power-ons) and 1177.4 ms on restart (n=60). The [smaller source archive](kernel/uboot-fast/jump/README.md#early-archive-comparison) saved 53.5 ms for load and unpack in ten paired harness trials. The source tools ran in a guest and separately in RAM on B. | [Deferred to the pre-release architecture pass](docs/BOOT_CONTRACT.md#pre-release-architecture-pass-deferred). Compare complete cold and restart builds, locate intermittent SD waits across firmware and Linux and qualify recovery. | Physical access and dani’s decision on persistent hardware and layout changes |
-| 4 | **Readiness by selected action** | C reached menu at 1.13–1.17 s and apps at 3.84–3.97 s from the counter on three independent restarts. In [isolated source trials](docs/BOOT_TO_GAME_HANDOFF.md#what-start-up-still-waits-for), a [fresh profile](docs/STORAGE.md) reaches queued game PCM at 2052 ms from PID 1 with the built-in pad and 2468 ms with two. The [rebuilt menu](docs/BOOT_TO_GAME_HANDOFF.md#returning-to-the-selected-row) reduced exit-to-menu from 218 to 178 ms with 112 KiB more launcher PSS. | The [source frontend](docs/BOOT_TO_GAME_HANDOFF.md#direct-source-sessions) now attaches automatic hotkeys per pad. Repeat the two-pad timing. Time the [quicker app starts and exits](docs/BOOT_TO_GAME_HANDOFF.md#applications-beside-the-compositor) on the installed independent system. After that the largest known costs are PPSSPP's own start (about 0.94 s to its window), KOReader's plugins and modules (275 ms) and SDL's udev scan (21 ms). Check cold wallpaper reads and [SYSTEM read-ahead](docs/SOURCE_SYSTEM_HANDOFF.md#cold-application-reads-on-b) against first content and return. Check [first sound](docs/BOOT_TO_GAME_HANDOFF.md#first-sound) and jack transitions with the integrated B mixer paths. | Autonomous on C except physical boot |
-| 5 | **Restore and core correctness** | [Nestopia](docs/BOOT_TO_GAME_HANDOFF.md#nestopia-input-and-stereo) and [fMSX](docs/BOOT_TO_GAME_HANDOFF.md#synthetic-core-controls) continue authored input, picture and audio checks. Gambatte and PUAE refuse broken states. PUAE passes timeout and retry checks, but both output streams still differ after restore. | Fix Stella and Fuse reloads. Check handheld audio and disk persistence against program progress and reset. | Autonomous |
-| 6 | **Update and recovery** | Signed updates, repair and restart points pass in guests with lab keys, including [profile, language and pack changes](tools/system/README.md) around the two-ABI image. | The [blank spare image](docs/CARD_LAB.md#independent-first-boot) passed guest mount and startup. Test real stops and full media. | dani for public trust, kernel-size limits, data migration and automatic rollback |
-| 7 | **Independent construction** | The source build still imports compatibility binaries and closed components. | Retire or justify each [named import](docs/SOURCE_SYSTEM_HANDOFF.md#remaining-imports). | dani for licensing |
-| 8 | **Graphics and audio as one path** | The first game sound can stall about 640 ms. The cause is a [700 ms sleep in the codec driver](docs/BOOT_TO_GAME_HANDOFF.md#first-sound), removed in the source kernel. MPV waits without display feedback. A callback does not prove a frame or sample reached the user. A [guest check](tools/system/README.md#audio-session) covers an outstanding unmute during close. | Identify each frame and sample through birdArch, then the kiosk. The kiosk now offers presentation-time feedback, verified headless only. B confirmed speaker playback and [standby mute recovery](docs/SOURCE_SYSTEM_HANDOFF.md#installed-development-system-on-b). Check physical jack transitions. | Physical light and sound |
-| 9 | **Power** | Standby is fast in software. Deep sleep is unproven and C reset once for an unknown reason. Source fixes stop a replug from leaving USB input at 100 mA, keep battery warnings off a sleeping device and stop stick movement from waking the controls daemon. [Simulated and guest results only](tools/system/README.md#power-owners). | Measure the initial USB limit before C settles to 500 mA. Repeat the 68% crossing. Compare current at the menu with stick polling on and off. Keep C's CPU mask fixed. [Decisions are deferred](tools/system/README.md#power-decisions-for-the-pre-release-pass). | [B reached the 70% cutoff and resumed at 68%](docs/SOURCE_SYSTEM_HANDOFF.md#installed-development-system-on-b). Check real interrupts and any deep sleep trial physically. |
-| 10 | **Emulator architecture** | Direct linking alone did not speed play. Startup tables and unused memory did matter. [Source OpenBOR](docs/BOOT_TO_GAME_HANDOFF.md#provider-checks-before-retained-data) now preserves Paks and checks paired checkpoint publication. | Finish the [N64 ring](docs/BOOT_TO_GAME_HANDOFF.md#resident-core-pages) first-play check and FBNeo lazy names. Keep RetroArch as the control. Check path-keyed PSP slots with real titles, legacy ownership and cancellation. | Autonomous |
-| 11 | **Media, reading and ports** | Isolated C launches cover MPV, two original port scripts and [reading during delayed audio](docs/BOOT_TO_GAME_HANDOFF.md#opening-a-book). B confirmed a clear tone, video and a readable page. First audible sample timing remains open. | Check the prepared UTF-8 table and [displayed-page cache](tools/system/README.md#read-without-an-imported-port) in multilib. Verify real content and return. | Autonomous, then physical |
-| 12 | **Configurator and distribution** | Plans, packs and repair work privately. No public image or trust root exists. | Check the installed profile against the verified plan after recovery. | dani for release, redistribution and trust |
-
-Settled for now: no silent audio prewake, no signed-offset opcode tables, no
-O3 launcher, no OpenSSL digest in the service path, no global early-ready
-flag, no blanket maximum state size and no automatic rollback journal. The
-measurements are in the linked evidence. Reopen one only with a new reason.
-
-## Decisions for dani
-
-1. **Loader on other cards.** B and C have the private safe-mode loader.
-   A and the first public image remain undecided.
-2. **RAM training.** Only read calibration trains today. Full training needs
-   a new SPL and checks on every unit.
-3. **Save recovery wording.** The newer in-game save wins and the resume point
-   moves to a numbered slot, as dani asked on 2026-12-15. Settled on 2026-12-18:
-   the two on-screen messages are for development. Before a public release,
-   normal play and exit must never reach that state, and users must not see
-   them. Power loss can still cause it, so since 2026-12-19 every build except
-   our test builds recovers quietly in source and keeps the state in a slot.
-4. **Dreamcast cards.** All Dreamcast games share one set of memory cards, so
-   saving in one moves another's resume point to a slot. Per-game cards would
-   avoid that and need existing saves copied. Recommended: keep sharing for now.
-5. **X and Y.** Three components disagree on which raw key is X. One labelled
-   press on a device settles it. Favorites stay on Y.
-6. **Boot files and records.** Contiguous boot files, a versioned boot record
-   and SPL-to-Linux boot are [proposals](docs/BOOT_CONTRACT.md#open-decisions).
-7. **Going public.** Trust root and rotation, redistribution of cores and
-   firmware with mixed terms, and kernel room in the 128 MiB partition.
-
-## Needs a person at the device
-
-Cold boot from the power button, first light, first sound, button to pixel,
-real lid and power interrupts, HDMI, Bluetooth,
-sustained play, other units and card removal. The list is in the
-[physical checklist](docs/BOOT_TO_GAME_HANDOFF.md#deferred-physical-checklist).
-
-## Promotion and evidence
-
-Name the workload, stage, baseline, changed path and rollback boundary.
-Compare matched devices, cards, builds, content and environmental conditions.
-Use paired or alternating runs. Keep outliers. Separate warm counters, Linux
-markers, isolated experiments and physical observations. Host results alone
-cannot establish device latency. Monitor every affected transition.
-
-Retain the existing [measurement definitions](docs/history/ROADMAP_2026-12.md#120-metrics)
-and promotion safeguards. Establish margins from control variation and
-instrument resolution. Screen with 20 boots, require at least 60 for boot
-promotion, 100 events per UI scenario and repeated cold/warm provider runs
-as applicable. Require a demonstrated target gain with higher priorities
-and other latency paths preserved. Neutral correctness and measurement
-work must preserve performance. Investigate missed milestones, duplicate
-launches, ownership loss and failures before promotion. Fault-test recovery
-separately. Follow [deployment rules](DEV_WORKFLOW.md) and the
-[acceptance boundary](ACTIVE_PATH.md#acceptance-boundary).
-
-Update each workstream in place with the latest result and next decision.
-Use Git for history. The [previous roadmap](docs/history/ROADMAP_2026-12.md)
-preserves the old stage numbers and trial evidence. Its priorities and
-numbering are superseded. See [the history index](docs/history/README.md).
+- Support for other handhelds. birdOS is built for the RG34XX-SP only.
+- Features that slow down the menu or games to save memory, battery or space.

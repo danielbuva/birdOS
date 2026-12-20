@@ -28,6 +28,6 @@ and fault fixes. They are in source and tested in guests, not installed.
 Its current pin is in the [source handoff](../docs/SOURCE_SYSTEM_HANDOFF.md#current-source-assemblies).
 
 Candidates are built twice and compared before a device gate. Records of
-the [ROCKNIX kernels](../docs/history/kernel/ROCKNIX.md),
-[vendor kernel](../docs/history/kernel/VENDOR.md) and
-[mainline attempt](../docs/history/kernel/MAINLINE.md) are history.
+the ROCKNIX kernels (`git show b9ba081:docs/history/kernel/ROCKNIX.md`),
+vendor kernel (`git show b9ba081:docs/history/kernel/VENDOR.md`) and
+mainline attempt (`git show b9ba081:docs/history/kernel/MAINLINE.md`) are history.

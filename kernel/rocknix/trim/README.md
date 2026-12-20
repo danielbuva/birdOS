@@ -229,7 +229,7 @@ and measures cold lookups of the SYSTEM, storage and library paths.
 The test reads back file contents through the original and bound paths.
 With 4, 32, 128 and 256 KiB clusters, 56, 448, 1,792 and 1,792 loop
 reads fell to 7, 7, 14 and 14. Sector totals stayed identical. These are
-request counts on a merge-capable loop queue. Use the [device timings](../../../docs/history/ROADMAP_2026-12.md#1213-current-latency-priorities)
+request counts on a merge-capable loop queue. Use the device timings (`git show b9ba081:docs/history/ROADMAP_2026-12.md`)
 for latency.
 
 ## Panel orientation before registration
@@ -281,7 +281,7 @@ Repair through the canonical workflow if verification fails.
 Check USB network and card mode, controls, games, audio, brightness,
 suspend and lid, charging, shutdown, Wi-Fi, Bluetooth and USB host.
 Compare at least 20 boots per build using `bird-bench.py boot -n 20`.
-See [Stage 12](../../../docs/history/ROADMAP_2026-12.md#stage-12--fastest-os-program-defined-2026-12-11)
+See Stage 12 (`git show b9ba081:docs/history/ROADMAP_2026-12.md`)
 for the launch and return matrix, prior screening and physical gate.
 
 ## Boot initcall profile (2026-12-11)
@@ -369,7 +369,7 @@ guest because it could not load `libm.so.6`. The hook now supplies
 larger BusyBox in SYSTEM. Release `081305` booted the same lean kernel
 on the handheld with the repaired hook. Three warm boots reached
 storage in 1786–1789 ms from Linux and all three published application
-readiness. See [Stage 12.13](../../../docs/history/ROADMAP_2026-12.md#1213-current-latency-priorities).
+readiness. See Stage 12.13 (`git show b9ba081:docs/history/ROADMAP_2026-12.md`).
 
 ### Compressed embedded archive
 
@@ -442,7 +442,7 @@ Two clean builds reproduced the 10,209,151-byte frame (573 bytes
 smaller). Module ABI, modules, DTB, embedded archive and SYSTEM matched
 the control. Both linked decoders produced the exact Image in QEMU
 (382,165,520 direct and 48,399,728 inline guest instructions).
-The [device comparison](../../../docs/history/ROADMAP_2026-12.md#1213-current-latency-priorities)
+The device comparison (`git show b9ba081:docs/history/ROADMAP_2026-12.md`)
 found a faster interactive menu and later storage readiness. Keep
 the storage and physical checks open.
 

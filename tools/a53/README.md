@@ -57,7 +57,7 @@ requires a new screen even when only the implementation details changed.
 
 ## Before connecting
 
-Read the local device-lab README and [active roadmap](../../ROADMAP.md).
+Read the local device-lab README and [dev plan](../../DEV_PLAN.md).
 The hardware search below pins B/B's earlier inline loader. It will
 refuse the [current safe-mode loader](../../docs/BOOT_CONTRACT.md#the-safe-mode-loader-on-b-experimental).
 Keep those pins intact. Use offline analysis for current B/B results and

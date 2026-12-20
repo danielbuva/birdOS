@@ -46,7 +46,7 @@ compatibility or ordinary production history.
 Seatd and udevd stay warm. Exiting them on demand moved work into content
 launch. Builds default to the panel-only DTB. Use `--hdmi` to include HDMI.
 
-Use [the active roadmap](ROADMAP.md) for engineering priorities and
+Use [the dev plan](DEV_PLAN.md) for engineering priorities and
 feature policy. This record describes accepted behavior. Numbered stages
 below refer to the historical promotion sequence.
 
@@ -63,7 +63,7 @@ below refer to the historical promotion sequence.
 | Mutable local development | [`dev-build-and-deploy.sh`](dev-build-and-deploy.sh) and [`DEV_WORKFLOW.md`](DEV_WORKFLOW.md) |
 | Legacy Ports data migration | [`firmware/mac-migrate-rocknix-ports.sh`](firmware/mac-migrate-rocknix-ports.sh), run separately before deployment |
 | Accepted hardware and product policy | [`DEVICE_PROFILE.md`](DEVICE_PROFILE.md) |
-| Current optimization work | [`ROADMAP.md`](ROADMAP.md) and [compatibility audit](ROCKNIX_AUDIT.md) |
+| Current optimization work | [`DEV_PLAN.md`](DEV_PLAN.md) and [compatibility audit](ROCKNIX_AUDIT.md) |
 | Fixed machine-readable hardware contract | [`bird-device-contract.tsv`](bird-device-contract.tsv), compiled through its generated launcher header |
 
 The complete build emits `deploy-manifest.tsv` at the build-output root. That
@@ -83,7 +83,7 @@ tree before any optional import under `measurements/`.
 Generated files below `kernel/work/` are build results, not source. The old
 committed `launcher/bird-launcher.o`, card-side installers and historical
 payload checksums were removed from the tree on 2026-12-11; see
-[`docs/history/README.md`](docs/history/README.md#removed-legacy-files).
+`docs/history/README.md` (`git show b9ba081:docs/history/README.md`).
 
 ## Pinned compatibility base
 
@@ -101,7 +101,7 @@ The active canonical release uses birdOS's reproducible IRQ-button Linux
 accepted module set, external initramfs overlay and fixed integration layer.
 
 For earlier kernel variants, measurements and failed trials, see the
-[historical acceptance record](docs/history/ACCEPTANCE.md#pinned-compatibility-base).
+historical acceptance record (`git show b9ba081:docs/history/ACCEPTANCE.md`).
 
 ## Build and deployment
 
@@ -429,7 +429,7 @@ host; it does not add a U-Boot A/B state machine.
     later request can overwrite it.
 
 Previous media, launcher and supervisor trials are preserved in the
-[historical acceptance record](docs/history/ACCEPTANCE.md#deployed-stage-3a-and-stage-4-media-candidate).
+historical acceptance record (`git show b9ba081:docs/history/ACCEPTANCE.md`).
 
 ## Launcher visual architecture
 
@@ -560,17 +560,17 @@ PortMaster performance, remaining provider cold-load work, final boot effects
 and the hermetic-image/fallback-only legacy boundary remain roadmap work. Their
 absence is not evidence that the active stock-root path is incomplete.
 
-See [storage, provider and build trials](docs/history/ACCEPTANCE.md#acceptance-boundary)
+See storage, provider and build trials (`git show b9ba081:docs/history/ACCEPTANCE.md`)
 for the original test series. The [current workflow](DEV_WORKFLOW.md)
 defines deployment requirements.
 
-Earlier [v6.23 gate results](docs/history/ACCEPTANCE.md#accepted-v623-evidence)
+Earlier v6.23 gate results (`git show b9ba081:docs/history/ACCEPTANCE.md`)
 predate the accepted release identified at the top of this file.
 
 ## Historical material
 
 The rest of the repository records many deliberately superseded experiments.
-Start at [`docs/history/README.md`](docs/history/README.md) before using them.
+Start at `docs/history/README.md` (`git show b9ba081:docs/history/README.md`) before using them.
 Historical files may document a result accurately for their own stage while no
 longer describing the active runtime. When history and this document disagree
 about what currently builds or boots, this document and the canonical build

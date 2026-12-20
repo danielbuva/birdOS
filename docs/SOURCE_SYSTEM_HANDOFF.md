@@ -4,7 +4,7 @@ The independent system is built from pinned source without a ROCKNIX image.
 B and C use the private independent build below. The accepted release,
 trust model and update authority remain unchanged.
 
-Read with the [roadmap](../ROADMAP.md), the [ownership map](../ROCKNIX_AUDIT.md#stage-1-ownership-map),
+Read with the [dev plan](../DEV_PLAN.md), the [ownership map](../ROCKNIX_AUDIT.md#stage-1-ownership-map),
 the [recipes and contracts](../tools/system/README.md) and the
 [runtime evidence](BOOT_TO_GAME_HANDOFF.md).
 

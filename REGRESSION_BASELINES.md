@@ -44,6 +44,40 @@ Canonical deploy-manifest digest:
 | Nintendo DS display | DraStic output has no striped/column-corrupt effect. | DraStic using its GLES2 presentation path; this failure was previously reproduced as corrupt columns. | Use DraStic's desktop OpenGL path with Panfrost, the restoring condition established in the v5.4 hardware work and preserved by the accepted stock-root provider. | Test the same title and orientation used for acceptance. |
 | OpenBOR | Pack reaches gameplay and Select+Start exits. | Provider binary/data-path or managed-lifetime changes. | Preserve the accepted OpenBOR 7530 payload and managed boundary. | Test Castlevania Dracula's Legacy. |
 
+## Lessons from retired stages
+
+Earlier muOS, vendor-kernel, mainline and stock-root trials are gone from the
+tree. Their detailed records end at commit `b9ba081` (`git show
+b9ba081:docs/history/README.md`). These findings still bind current work:
+
+- **Analog sticks are real.** Stopping ADC sampling disabled both sticks
+  (rejected 2026-08-11). Keep `ABS_X/Y/RX/RY` sampling, dead zones and mappings.
+- **One owner per transition.** Separately launched shell wrappers could not
+  hold suspend intent and one cycle ended in an abrupt reboot. Split real and
+  fake suspend owners left lid and power as no-ops. Pending intent belongs in
+  one persistent process and policy is fixed before any late writer runs.
+- **No provisional supervisor.** A second UI started before the final one
+  replayed requests and caused redraws and reboots. The early launcher stays
+  sole owner until one final supervisor adopts it. Slow diagnostics never sit
+  on a target that can time out into a forced reboot.
+- **Audio prewake does not hide the codec pop.** Muted sink resume and
+  unconditional restore writes were rejected. Reconcile only values that
+  differ, never block launch on mixer inspection, and query the jack as
+  `iface=CARD,name='Headphone Jack'`. The pop came from a 700 ms codec sleep.
+- **Keep seatd and udevd warm.** Exiting them on demand moved cost into
+  content launch.
+- **DT status changes belong in the build.** The vendor loader restored
+  disabled nodes; removing probes from one DTB slot saved only 12 ms of jitter.
+- **No mixed boot chains.** Vendor U-Boot/TF-A with an Android handoff and a
+  ROCKNIX-derived kernel never became a baseline. Reproduce a pinned working
+  chain before modifying it.
+- **Every bind target must exist.** A missing destination stopped root
+  preparation and left an early menu with no content or controls.
+- **Match namespaces exactly.** A case-sensitive map still keyed on the retired
+  `*/ROMS/*` path made every emulator return immediately.
+- **Sparse samples show non-regression only.** Small unpaired sets never
+  establish an improvement. See the [promotion rules](DEV_PLAN.md#promotion-and-evidence).
+
 ## Change discipline
 
 For any change touching `run-content.sh`, fixed controls, suspend, Sway, emulator

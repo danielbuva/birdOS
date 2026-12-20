@@ -17,4 +17,4 @@ Card writers check the same card identity and share one host lock. The lock
 does not make FAT metadata durable across power loss.
 
 The muOS firmware, partition map, power key, brightness and clean-root
-investigations are in the [firmware history](../docs/history/FIRMWARE.md).
+investigations are in the firmware history (`git show b9ba081:docs/history/FIRMWARE.md`).

@@ -15,7 +15,7 @@ remain live even with the [SD-only slot candidate](../kernel/rocknix/trim/README
 
 ## Which choices belong here
 
-Follow the [feature policy](../ROADMAP.md#feature-policy). Use presets
+Follow the [feature policy](../DEV_PLAN.md#feature-policy). Use presets
 and a few recognizable capabilities. HDMI is an existing untested option.
 A core or settings profile that changes compatibility or behavior is a
 candidate for a grouped choice. Keep individual tuning flags and routine

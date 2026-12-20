@@ -4,7 +4,7 @@ birdOS is a latency-first OS for exactly one device, the Anbernic RG34XX-SP.
 The accepted release uses ROCKNIX. B and C have private independent
 installations. See the source handoff for the exact build. `AGENTS.md` is a symlink to this file.
 
-Start with `git pull`, [ROADMAP.md](ROADMAP.md) and `git log -30`. Then read
+Start with `git pull`, [DEV_PLAN.md](DEV_PLAN.md) and `git log -30`. Then read
 only what the task needs:
 
 | Need | Read |
@@ -18,8 +18,6 @@ only what the task needs:
 | Hardware tuning | [tools/a53](tools/a53/README.md) |
 | Behavior that must not regress | [DEVICE_PROFILE.md](DEVICE_PROFILE.md), [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md) |
 
-`docs/history/` is evidence for old stages. Never run a command from it.
-
 Keep three states apart in code, notes and reports: the **installed**
 reference, the **integrated development build**, and **experiments or
 proposals**. A passing build or guest test does not change what is installed.
@@ -29,7 +27,7 @@ proposals**. A passing build or guest test does not change what is installed.
 - Multiple sessions share `main`. Pull before editing and again before
   pushing. Never force-push or overwrite someone else's changes. Check
   others' edits before changing shared files.
-- The roadmap names current work, not permanent owners. Before using a
+- The dev plan names current work, not permanent owners. Before using a
   handheld, check which session has it. Select the unit explicitly and
   never mix A, B and C cards, prefixes or backups.
 - Use the main checkout for serial work. For parallel edits on the Mac use
@@ -56,8 +54,8 @@ proposals**. A passing build or guest test does not change what is installed.
 
 ## How to approach a change
 
-Use the [eight stages](ROADMAP.md#engineering-stages) to choose where to
-intervene and the [priorities](ROADMAP.md#performance-priorities) to judge
+Use the [eight stages](DEV_PLAN.md#engineering-stages) to choose where to
+intervene and the [priorities](DEV_PLAN.md#performance-priorities) to judge
 the result. Start at system cohesion and go only as deep as the evidence
 warrants.
 
@@ -66,7 +64,7 @@ interface can change. Eliminate, simplify, integrate, relocate or retain
 work deliberately. Before accepting "required", name the user outcome, the
 first consumer, the earliest safe start and the latest safe finish, and
 compare one design outside the current function, process or boot phase. See
-[challenging the design](ROADMAP.md#challenge-the-current-design). Do not
+[challenging the design](DEV_PLAN.md#challenge-the-current-design). Do not
 move setup, IPC or polling onto the boot or menu path.
 
 **Minimal by default.** Ship and run only what the RG34XX-SP and its users
@@ -74,7 +72,7 @@ need. Prefer build-time choices for fixed facts. Smaller is not proof of
 faster. Before removing anything, check accessory, accessibility, offline
 and recovery use. Absence in one trace is not evidence. Offer substantial
 optional capabilities in the configurator under the
-[feature policy](ROADMAP.md#feature-policy). Preserve selections, saves and
+[feature policy](DEV_PLAN.md#feature-policy). Preserve selections, saves and
 settings.
 
 **Correctness before speed.** Never trade saves, recovery, verification or
@@ -228,8 +226,9 @@ Implementation:
 3. Explain why the old implementation existed, then what changed. Report
    files, tests, measured differences and what still needs the device. Host
    metrics are instruction, syscall or byte counts, not device latency.
-4. Update the affected contract in the same commit, and the roadmap row if
-   the result or next step changed. Record decisions once. Git is the history.
+4. Update the affected contract in the same commit, and the dev plan row if
+   the result or next step changed. Update
+   [ROADMAP.md](ROADMAP.md) only when a user-visible feature changes. Record decisions once. Git is the history.
 
 The private Obsidian vault at `~/Documents/dani's obsidian/birdOS/` holds
 detailed evidence and reasoning. Start at `birdOS roadmap.md` when it is

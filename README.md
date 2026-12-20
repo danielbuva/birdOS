@@ -23,7 +23,7 @@ The [ownership map](ROCKNIX_AUDIT.md#stage-1-ownership-map) shows the whole syst
 | Independent system | Built from pinned source with Buildroot. Boots and updates in virtual machines, and parts run in isolation on a handheld. Not installed. [State and recipes](docs/SOURCE_SYSTEM_HANDOFF.md) |
 | Experiments | Faster loader and single-component trials. [Boot contract](docs/BOOT_CONTRACT.md) · [runtime evidence](docs/BOOT_TO_GAME_HANDOFF.md) |
 
-There is no supported public image. The [roadmap](ROADMAP.md) has the ranked
+There is no supported public image. The [roadmap](ROADMAP.md) lists features. The [dev plan](DEV_PLAN.md) has the ranked
 work, open decisions and checks that need a person.
 
 ## Build and test
@@ -45,7 +45,8 @@ the host for repair. There is no fallback kernel or interface on the card.
 | Topic | Page |
 | --- | --- |
 | Rules for agents and contributors | [CLAUDE.md](CLAUDE.md) |
-| Plan and priorities | [ROADMAP.md](ROADMAP.md) |
+| Public roadmap | [ROADMAP.md](ROADMAP.md) |
+| Development plan for agents | [DEV_PLAN.md](DEV_PLAN.md) |
 | Device contract and behavior to protect | [DEVICE_PROFILE.md](DEVICE_PROFILE.md) · [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md) |
 | Launcher, kernel, loader, firmware tools | [launcher](launcher/README.md) · [kernel](kernel/README.md) · [loader](kernel/uboot-fast/README.md) · [firmware](firmware/README.md) |
 | What still comes from ROCKNIX | [ROCKNIX_AUDIT.md](ROCKNIX_AUDIT.md) |
@@ -53,7 +54,7 @@ the host for repair. There is no fallback kernel or interface on the card.
 | Packs and choices | [COMPONENTS](docs/COMPONENTS.md) · [configurator](configurator/README.md) · [themes](themes/README.md) |
 | Updates, cards and recovery | [OFFLINE_UPDATE](docs/OFFLINE_UPDATE.md) · [PROVISIONING](docs/PROVISIONING.md) · [CARD_LAB](docs/CARD_LAB.md) |
 | RetroArch and Cortex-A53 tuning | [tools/retroarch](tools/retroarch/README.md) · [tools/a53](tools/a53/README.md) |
-| Old stages and failed experiments | [docs/history](docs/history/README.md) |
+| Lessons from retired stages | [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md#lessons-from-retired-stages) |
 
 ## License
 

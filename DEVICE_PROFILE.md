@@ -7,7 +7,7 @@ mask pending the [reset investigation](docs/SOURCE_SYSTEM_HANDOFF.md#reset-evide
 
 This document records the RG34XX-SP hardware and behavior contract.
 See `bird-device-contract.tsv` for machine-readable facts, [ACTIVE_PATH.md](ACTIVE_PATH.md)
-for the accepted binding and [the roadmap](ROADMAP.md#feature-policy) for
+for the accepted binding and [the dev plan](DEV_PLAN.md#feature-policy) for
 the distinction between fixed requirements and optional user choices.
 
 ## Fixed hardware
@@ -168,13 +168,13 @@ it performs read-only checks. A late generic brightness or suspend-policy reset
 is not part of the contract. Final effects will be designed only after the
 fixed init/kernel path is complete.
 
-See the [earlier device profile](docs/history/DEVICE_PROFILE.md) for
+See the earlier device profile (`git show b9ba081:docs/history/DEVICE_PROFILE.md`) for
 firmware trials and [current loader guidance](kernel/uboot-fast/README.md)
 for measured hardware limits.
 
 ## Efficiency contract
 
-Follow the [active priorities](ROADMAP.md#performance-priorities) across
+Follow the [active priorities](DEV_PLAN.md#performance-priorities) across
 all interactions. Evaluate latency, memory use, battery consumption and
 storage use in that order. Preserve supported optional configurations.
 

@@ -119,4 +119,4 @@ Solid-color background: building with `BIRD_BACKGROUND_COLOR=rrggbb`
 skips the footer read-back. The default build is unchanged (same machine code).
 
 Earlier proofs, timings and muOS handoffs are in the
-[launcher history](../docs/history/LAUNCHER.md).
+launcher history (`git show b9ba081:docs/history/LAUNCHER.md`).
