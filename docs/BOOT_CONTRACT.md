@@ -11,7 +11,8 @@ Every item has one of these labels:
 
 * **Verified**: what shipping or development loaders rely on today, with
   hardware evidence.
-* **Experimental**: measured on B, not installed on any card.
+* **Experimental** means a lab result. Only the named B/B candidate is
+  installed. No experimental loader is an accepted update target.
 * **Proposed**: a design for discussion. Nobody depends on it yet.
 * **Coordinate**: needs agreement between workstreams before anyone
   depends on it.
@@ -28,9 +29,10 @@ page in the same commit as any change to a contract it describes.
   16 MiB, outside every filesystem. The Allwinner boot ROM reads SPL
   (eGON header) at 8 KiB. The FIT with BL31, U-Boot proper and its
   control FDT starts [40 KiB into the loader image](../kernel/uboot-fast/bird-dram-cache.py),
-  at **48 KiB on the card** (byte 49,152, LBA 96). The four images
-  below occupy card bytes [8192, 420169). Reserve the whole loader
-  area even where no image bytes are present.
+  at **48 KiB on the card** (byte 49,152, LBA 96). The four layout A
+  images below occupy card bytes [8192, 420169). The experimental loader
+  on B occupies [8192, 482361). Reserve the whole loader area even where
+  no image bytes are present.
 * **The raw prefix is immutable.** Updates, installers and the running OS
   do not write it. A second SPL at 256 KiB would land inside today's
   image. KNULLI uses a different layout, so it is no proof that the H700
@@ -182,8 +184,8 @@ no hang and no slow read. Three earlier restarts gave 1232.1 [1231.0–1233.1].
 ## The safe-mode loader on B (Experimental)
 
 On 2026-12-19, with dani at the device, `7b370b2a…` replaced `64155294…` on
-card B (bytes 49,152 to 483,328 changed, SPL untouched, prefix read back as
-`895237b1…`, BIRD unchanged). It adds
+card B. The last changed 4 KiB page ended at 483,328. SPL and BIRD stayed
+unchanged. The new proper adds
 [safe mode](../kernel/uboot-fast/jump/README.md#safe-mode), the 1416 MHz CPU
 clock and shorter first card waits. Same card files, LZ4 kernel, USB power, lid
 open. Median [min–max] ms from the ARM counter's start to the usable menu:
@@ -201,8 +203,22 @@ open. Median [min–max] ms from the ARM counter's start to the usable menu:
 * A real hang with this loader on the card is untested. Simulated hangs ran
   through the harness only.
 * The lid was closed for the 60 restarts of `64155294…` and not for these.
-* Package, writer, both earlier prefixes and the Mac restore script:
+* Keep the package, writer, earlier prefixes and Mac restore script in
   `kernel/work/boot-candidate-7b370b2a`.
+
+B/B identity rechecked before and after the [archive trials](../kernel/uboot-fast/jump/README.md#early-archive-comparison).
+Match the private board SID and card CID independently, 123,473,920 sectors,
+BIRD at 32,768 for 262,144 sectors and BIRD-DATA at 294,912 for 123,179,008.
+Verify both SHA-256 digests from read-only access.
+
+| Range | SHA-256 |
+|---|---|
+| Loader, 474,169 bytes at 8 KiB | `7b370b2a2bdb219bb90ab6a7870e94a90a6de09a2876b8361fdedc2999557a7a` |
+| First 16 MiB of the whole card | `895237b14bc7a79a7b1d6dfbb675434e2685a3d359bb029ec300e72ba558b8fe` |
+
+The unmodified build at `6b98242` reproduced the same FIT and linked ELF
+byte for byte. This identity is for diagnostics and recovery. Keep [signed
+updates and trial activation](OFFLINE_UPDATE.md) blocked on this loader.
 
 
 ## Harness measurements on B (Experimental)
@@ -214,7 +230,7 @@ physical test list are in [the package record](../kernel/uboot-fast/jump/README.
 It is not part of the integrated build or of any update.
 
 These numbers come from running proper from memory on B (birdjump harness).
-The card was never written. They cover proper's entry to the usable menu
+The loader area was unchanged. They cover proper's entry to the usable menu
 only, not ROM, SPL, DRAM training or BL31. Alternating runs, median ms:
 
 | Kernel source | Loader and codec | Entry to Linux | Entry to usable menu | n |

@@ -58,8 +58,10 @@ requires a new screen even when only the implementation details changed.
 ## Before connecting
 
 Read the local device-lab README and [active roadmap](../../ROADMAP.md).
-The hardware search below is enrolled only on B/B. Reserve that pairing
-before using it. Offline analysis also accepts supervised C/C traces.
+The hardware search below pins B/B's earlier inline loader. It will
+refuse the [current safe-mode loader](../../docs/BOOT_CONTRACT.md#the-safe-mode-loader-on-b-experimental).
+Keep those pins intact. Use offline analysis for current B/B results and
+supervised C/C traces.
 Check the saved 70% limit,
 USB power, lid, idle, verified cache and release. Use the lab's late suspend
 guard procedure after reboot series on this OS. Never substitute a lab for

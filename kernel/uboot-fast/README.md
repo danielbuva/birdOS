@@ -6,9 +6,10 @@ and open decisions. This page holds builds, trials and recovery.
 | Build | State |
 | --- | --- |
 | One-copy control `e739931c` | Installed on C and the recovery build for B |
-| Inline `250f2996` | Experimental, on B only |
+| Inline `250f2996` | Earlier B/B baseline, retained for recovery |
 | Wide and direct | Isolated comparisons, not installed |
-| [Jump candidate](jump/README.md) with DMA and overlapped decoding | [Packaged privately](jump/README.md#the-private-package), run from memory on B, never installed. Needs a cold start with a recovery card |
+| [Jump candidate](jump/README.md#the-private-package) `64155294` | Previous experimental loader on B/B, superseded |
+| [Safe mode](../../docs/BOOT_CONTRACT.md#the-safe-mode-loader-on-b-experimental) `7b370b2a` | Installed on B/B only. Experimental. No signed activation |
 | [Original combined candidate](#original-combined-candidate) | Failed on hardware. Do not install it |
 
 ## Layout A development baseline and isolated limits
@@ -18,10 +19,10 @@ The earlier combined experiment changed more than that bound and failed
 on hardware. Keep live RAM detection, card negotiation, diagnostics, BL31,
 the selector and the clock unchanged for the next screen. Control remains
 `e739931c5f1e17724c46da492ae0a33fefc1347c01695aa09ccffbd4ec1775f7`.
-Use experimental inline on **B with Card B** for development. Keep
-control on the other pairs and for B recovery. Full SHA-256 pins
-are in [headroom.py](headroom.py). Each file is 411,977 bytes.
-The [warm reference](boot-baseline.json) uses one full release on B/B.
+Keep the one-copy control and inline image for recovery. Full SHA-256 pins
+for this earlier comparison are in [headroom.py](headroom.py). Each file
+is 411,977 bytes. The [warm reference](boot-baseline.json) used one full
+release on B/B with uncached hwdb and predates the safe-mode loader.
 No loader is frozen or approved for production.
 
 | Build | Change from previous row | Input ceiling (bytes) | Guest decoder instructions, prescan |
@@ -821,12 +822,11 @@ Two builds from the same inputs are byte-identical.
 For layout A, verify board and card against the private inventory.
 Check the selected signed OS on both loaders and compare the complete
 16 MiB prefix with [the maintenance check](../../docs/OFFLINE_UPDATE.md#separate-reader-comparison).
-Keep the original card-specific backup off-device. The live B/B
-development pin is
-`250f2996c801ab470a0b7c45c35d0f2ec8cbbfc83b908ee17d724af33afbb3cd`.
-Ordinary updates on that card require an edge signed for this loader.
-Check the loader pin again after reboot. The older fixed-XOR recovery
-example below applies only to its original matching pair.
+Keep the original card-specific backup off-device. For B/B, use the
+[installed experimental identity](../../docs/BOOT_CONTRACT.md#the-safe-mode-loader-on-b-experimental)
+and keep the current loader. The inline hash identifies an earlier
+recovery image. Neither ordinary updates nor the historical fixed-XOR
+procedure below applies to B/B in its current state.
 
 U-Boot lives in raw sectors from byte 8192 up to the first partition (16 MiB),
 outside every filesystem. The device can rewrite it itself:

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build U-Boot proper payloads for the birdjump harness (README.md).
-# Each VARIANT is NAME=ITEM[,ITEM...] on top of the live inline loader
+# Each VARIANT is NAME=ITEM[,ITEM...] on top of the historical inline loader
 # (250f2996): ticks = counter ABI with 0106 and 0107, 0108/0109 = optional
 # patches, any other ITEM = patches/ITEM.patch, cfg:NAME=VALUE edits .config,
 # env:NAME=VALUE adds a default environment line.

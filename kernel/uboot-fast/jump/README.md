@@ -34,10 +34,10 @@ matched between arms but not identical to a cold boot.
   the previous uptime in `counter_minus_boottime`.
 * `fit-payload.py`: turns a built `u-boot.itb` into proper's in-memory image
   (`u-boot-nodtb` + pad to 8 + control FDT), as SPL's `spl_fit_append_fdt`
-  places it. The clean recipe reproduces the live inline loader's proper
+  places it. The clean recipe reproduces the earlier inline loader's proper
   byte for byte (556c9b7d…).
 * `build.sh`: `OUT=DIR build.sh NAME=ITEM[,ITEM]...` builds variants on top
-  of the live inline recipe in the pinned ROCKNIX container. Items: `clean`,
+  of the earlier inline recipe in the pinned ROCKNIX container. Items: `clean`,
   `ticks` (0002 counters + 0106 + 0107), `0108`/`0109`, `cfg:SYM=VAL`, or
   `patches/ITEM.patch`. `package` leaves the harness watchdog out and also
   writes `loader.bin` (see [the package](#the-private-package)).
