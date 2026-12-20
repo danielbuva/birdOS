@@ -31,6 +31,7 @@ static void bird_resume_read(retro_task_t *task, void *task_data,
 {
    load_task_data_t *data = (load_task_data_t*)task_data;
    (void)user_data;
+   pending_loads--;
    if (task != resume_task)
    {
       bird_resume_discard(data);
@@ -144,6 +145,8 @@ void bird_resume_apply(void)
    }
    else
       bird_resume_discard(data);
+   if (bird_resume == BIRD_RESUME_IDLE)
+      RARCH_LOG("[State] Resume applied.\n");
    if (bird_resume == BIRD_RESUME_FAILED && *resume_path)
       bird_resume_keep(why);
 failed:

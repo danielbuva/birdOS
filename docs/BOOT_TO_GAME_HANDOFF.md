@@ -1097,6 +1097,20 @@ damaged slot, then Undo Load. Check the original scene and cartridge
 after relaunch. Repeat with overwrite protection enabled. Test Undo Save
 separately by comparing the original slot bytes before and after.
 
+**Quit during a slot read, Linux arm64 host.** The running queue can
+lose sight of a job before the main thread receives its callback.
+Count admitted state operations until callback delivery. Close drains
+them before final capture and teardown, using the existing completion
+signal. Startup reads still only deliver buffers. Report a successful
+resume after cartridge protection succeeds.
+
+With null drivers, synthetic Gambatte, a 120 ms slot read delay and
+Load on frame 18 followed by Quit on 20, the packaged frontend crashed
+9/12 raw and 9/12 RZIP. The isolated rebuild crashed 0/12 each.
+The regression holds the read until Quit and checks the older state,
+newer cartridge, original slot and reopen with and without RTC. Repeat
+with real inputs and storage. These counts describe a forced ordering.
+
 **Limited slot rotation, host.** A failed save used to retire a slot
 and its picture before publication. A second game named `Pair.state-copy`
 could even lose its own state during a save of `Pair`. Match the complete

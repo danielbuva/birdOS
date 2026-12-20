@@ -134,7 +134,7 @@ class Game:
         if stop:
             env["CHECK_STOP"] = str(stop)
         if delay:
-            env["CHECK_DELAY"] = "1"
+            env["CHECK_DELAY"] = str(delay)
         if commands:
             env["CHECK_COMMANDS"] = commands
         line = self.folder / "cmdline"
@@ -380,6 +380,19 @@ def check(game):
     game.put(play)
     game.run(commands="20 LOAD_STATE_SLOT 1", frames=60)
     assert one[0] < game.count()[0] and same(game.count())
+    game.coherent()
+    # The worker starts reading a slot, but may only finish after QUIT.
+    # Apply the slot before exit capture. With no intervening game write,
+    # the new automatic state still holds the older cartridge privately.
+    game.put(play)
+    log = game.run(commands="18 LOAD_STATE_SLOT 1;20 QUIT", frames=64,
+                   threaded=True, interval=1, delay="slot")
+    assert "Delaying state read" in log, log[-2000:]
+    assert game.count()[0] > two[0]
+    assert counters(battery(plain(game.auto))) == one
+    assert (game.save / "Pair.state1").read_bytes() == play["Pair.state1"]
+    assert not any(".bird-" in p.name for p in game.save.iterdir())
+    assert RESUMED in game.run()
     game.coherent()
     if UNDO:
         game.put(play)

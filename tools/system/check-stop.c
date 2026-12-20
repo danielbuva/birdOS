@@ -63,8 +63,10 @@ FILE *fopen(const char *path, const char *mode)
 {
    typedef FILE *(*call)(const char*, const char*);
    const char *other = getenv("CHECK_CMDLINE");
+   const char *delay = getenv("CHECK_DELAY");
    NEXT(call, "fopen");
-   if (*mode == 'r' && getenv("CHECK_DELAY") && strstr(path, "/Pair.state.auto"))
+   if (*mode == 'r' && delay &&
+         strstr(path, !strcmp(delay, "slot") ? "/Pair.state1" : "/Pair.state.auto"))
    {
       fprintf(stderr, "Delaying state read\n");
       if (getenv("CHECK_COMMANDS"))

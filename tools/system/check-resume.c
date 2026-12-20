@@ -21,6 +21,7 @@ typedef struct {
 } settings_t;
 static settings_t config;
 static int notifications, consumed;
+static unsigned pending_loads;
 static bool accept;
 static enum bird_pair_result verdict;
 static int loaded, restored, kept, resets, free_slot, pairs;
@@ -89,6 +90,7 @@ static load_task_data_t *sample(int bytes)
 static void request(retro_task_t *task)
 {
    assert(!bird_resume_waiting() && !resume_data && !resume_task);
+   pending_loads++;
    resume_task = task;
    bird_resume = BIRD_RESUME_READING;
    assert(bird_resume_waiting());
@@ -176,5 +178,6 @@ int main(void)
    bird_resume_apply();
    assert(bird_resume == BIRD_RESUME_FAILED && !resume_data && !pairs);
    assert(loaded == 2 && restored == 1 && !kept && resets == 1 && consumed == 1);
+   assert(!pending_loads);
    return 0;
 }
