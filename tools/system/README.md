@@ -802,8 +802,10 @@ The timer and menu refuse ordinary shutdown while a claim remains.
 An emergency cutoff, loss of power, exhausted RAM or a kill before
 capture can still lose progress. A hold alone proves no bytes survived.
 The host checks inject failed cartridge, state and combined writes,
-kill the writer and check a later healthy owner. Recheck the combined
-path in a freshly built guest and on disposable exFAT.
+kill the writer and check a later healthy owner. A multilib guest with
+the isolated frontend and timer, real scopes, simulated lid and mock
+power dispatch blocked three full exFAT closes and allowed a writable
+control. Check the complete build and export path together next.
 
 ## One game, one process
 
