@@ -584,13 +584,32 @@ Use each ordering once, six groups, 18 disjoint reads, 1.125 MiB total.
 CSV output follows the last successful read. A short read fails the batch.
 
 Compare X with its two neighbors within a group, retaining order, start
-time, elapsed time and thread CPU time. Shift the proposed boundaries
-within each region as a control. On a disposable 24 MiB file, 4096/4096
-and 4608/4096 exercise these schedules. The scripted 30.4 ms penalty
-appeared in all six aligned X samples and none of the other 30. Linux
-AArch64 also completed both schedules with direct reads on a temporary
-file. These test the method only. Linux may split reads, file offsets
-need not be physical LBAs, and host scheduling can inflate elapsed time.
+time, elapsed time and thread CPU time. In the original 24 MiB example
+(starts 4096 and 4608, width 4096), a scripted 30.4 ms penalty on each
+crossing affected six X reads and none of the other 30. The same pattern
+fits 25 integer widths even with the first boundary fixed at sector zero.
+
+The [host test](../../rocknix/tests/test-uboot-sdlat.py) now uses a
+disposable 52 MiB file with four disjoint schedules. Keep the stride
+parameter at 4096. For a periodic delay at multiples of 4096 sectors
+the expected results are
+
+| First sector | Comparison | Delayed reads out of 18 |
+|---:|---|---:|
+| 4096 | Odd multiples | 6 X |
+| 2048 | Half-width control | 0 |
+| 53184 | X ends just before a boundary, R starts on it | 0 |
+| 8192 | Even multiples | 6 X |
+
+A start or end exactly on the boundary costs no extra region. An
+8192-sector period shifted by 4096 matches the first three rows and
+predicts no delay in the fourth. Checking all integer widths of at
+least 128 sectors and all offsets leaves only 4096 at offset zero for
+the full 72 scripted observations. This requires exact crossing events
+and absence of any other delay. Linux AArch64 completed all 72 direct
+reads on a temporary regular file. These test the method only. Linux
+may split reads, file offsets need not be physical LBAs, and host
+scheduling can inflate elapsed time.
 Neither an isolated Linux result nor an absence of stalls there can
 locate a pause in firmware. Keep the loader trace as the primary test.
 
