@@ -560,6 +560,31 @@ after the last descriptor, a whole gap spent decoding, or pauses drifting
 with request starts would point elsewhere. Do not realign files, change
 timeouts or infer savings from the fit.
 
+### Equal-length SD read control
+
+The sequential [sdlat](../check/sdlat.c) summary can miss this effect.
+At 23.8 MB/s a 1 MiB request takes about 44 ms. After the first 64
+requests, a fourfold threshold would suppress even an extra 30 ms.
+
+The Linux bench mode `sdlat --regions FILE FIRST_LBA REGION_SECTORS`
+records every read. Both numbers are in 512-byte sectors relative to the
+start of the opened file, multiples of eight and at least 192. Each group
+reads 64 KiB ending 32 KiB before the proposed boundary (L), straddling
+it (X), and starting 32 KiB after it (R). Advance two regions per group.
+Use each ordering once, six groups, 18 disjoint reads, 1.125 MiB total.
+CSV output follows the last successful read. A short read fails the batch.
+
+Compare X with its two neighbors within a group, retaining order, start
+time, elapsed time and thread CPU time. Shift the proposed boundaries
+within each region as a control. On a disposable 24 MiB file, 4096/4096
+and 4608/4096 exercise these schedules. The scripted 30.4 ms penalty
+appeared in all six aligned X samples and none of the other 30. Linux
+AArch64 also completed both schedules with direct reads on a temporary
+file. These test the method only. Linux may split reads, file offsets
+need not be physical LBAs, and host scheduling can inflate elapsed time.
+Neither an isolated Linux result nor an absence of stalls there can
+locate a pause in firmware. Keep the loader trace as the primary test.
+
 ### SD read observations
 
 Bench only. Append `sd-phases` after `mmc-bounds` to measure the existing

@@ -4,20 +4,95 @@
  * Loops over SPAN until TOTAL_MIB is read. Prints each request slower than
  * 4x the median of the first 64 (at least 30 ms): time, MiB read so far,
  * offset, ms. Last line is a summary. Read-only.
+ * sdlat --regions FILE FIRST_LBA REGION_SECTORS
+ * Compare 18 equal reads around six proposed boundaries. Units are
+ * 512-byte sectors from the beginning of FILE. No writes or retries.
  */
 #define _GNU_SOURCE
 #include <fcntl.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include <unistd.h>
 
-static double now(void)
+static double clock_ms(clockid_t clock)
 {
 	struct timespec t;
 
-	clock_gettime(CLOCK_MONOTONIC, &t);
+	if (clock_gettime(clock, &t))
+		exit(3);
 	return t.tv_sec * 1e3 + t.tv_nsec / 1e6;
+}
+
+static double now(void)
+{
+	return clock_ms(CLOCK_MONOTONIC);
+}
+
+static int regions(const char *file, const char *start, const char *width)
+{
+	/* One 64 KiB descriptor per sample in the U-Boot model. Linux may
+	 * split the request. Each group uses two fresh regions and three
+	 * disjoint ranges. Each range comes first, second and last twice.
+	 */
+	static const char *order[] = {"LXR", "RLX", "XRL", "RXL", "XLR", "LRX"};
+	enum { blocks = 128, half = blocks / 2, bytes = blocks * 512 };
+	struct sample { long long lba; double start, elapsed, cpu; } samples[6][3];
+	char *a, *b;
+	long long first = strtoll(start, &a, 10), step = strtoll(width, &b, 10);
+	long long last = LLONG_MAX / 512 - 3 * half;
+	void *buf;
+	int fd;
+
+	if (*a || *b || first < 3 * half || first > last || step < 3 * half ||
+	    step > (last - first) / 10 || first % 8 || step % 8)
+		return 2;
+	fd = open(file, O_RDONLY | O_DIRECT);
+	if (fd < 0)
+		return 2;
+	if (posix_memalign(&buf, 4096, bytes)) {
+		close(fd);
+		return 2;
+	}
+	for (int i = 0; i < bytes; i += 4096)
+		((volatile char *)buf)[i] = 0;
+	double begin = now();
+	for (int i = 0; i < 6; i++) {
+		long long edge = first + 2 * i * step;
+
+		for (int j = 0; j < 3; j++) {
+			struct sample *s = &samples[i][j];
+			char side = order[i][j];
+			double cpu;
+
+			s->lba = edge + (side == 'L' ? -3 * half : side == 'R' ? half : -half);
+			cpu = clock_ms(CLOCK_THREAD_CPUTIME_ID);
+			s->start = now();
+			if (pread(fd, buf, bytes, s->lba * 512) != bytes) {
+				free(buf);
+				close(fd);
+				return 3;
+			}
+			s->elapsed = now() - s->start;
+			s->cpu = clock_ms(CLOCK_THREAD_CPUTIME_ID) - cpu;
+		}
+	}
+	free(buf);
+	close(fd);
+	/* Report only complete groups, after the last timed read. */
+	puts("edge_lba,side,lba,blocks,start_us,wall_us,thread_us");
+	for (int i = 0; i < 6; i++) {
+		for (int j = 0; j < 3; j++) {
+			struct sample *s = &samples[i][j];
+
+			printf("%lld,%c,%lld,%d,%.3f,%.3f,%.3f\n", first + 2 * i * step,
+			       order[i][j], s->lba, blocks, 1000 * (s->start - begin),
+			       1000 * s->elapsed, 1000 * s->cpu);
+		}
+	}
+	return 0;
 }
 
 static int cmp(const void *a, const void *b)
@@ -29,6 +104,8 @@ static int cmp(const void *a, const void *b)
 
 int main(int c, char **v)
 {
+	if (c >= 2 && !strcmp(v[1], "--regions"))
+		return c == 5 ? regions(v[2], v[3], v[4]) : 2;
 	if (c < 6)
 		return 2;
 	int fd = open(v[1], O_RDONLY | O_DIRECT);
