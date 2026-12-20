@@ -53,11 +53,25 @@ powerstate keeps the charge limit. Milliseconds from PID 1, median [range].
 | PSS of all processes after 12 s idle, KiB | 34279 [34051–34436] | 27734 [27530–28081] |
 | Idle CPU after the contract | 0 | 0 |
 
+A game queued before PID 1 (Gambatte, the trial ROM) through the real
+supervisor, `bird-scope` and its native cgroup2 scope under bird-init, same
+method, n=5 alternated:
+
+| | systemd | bird-init |
+| --- | ---: | ---: |
+| RetroArch started | 1062 [1047–1079] | 506 [484–519] |
+| PCM running | 1805 [1778–1806] | 1210 [1199–1225] |
+| Second page flip (first game frame) | 1875 [1841–1877] | 1271 [1259–1284] |
+
+This trial first exposed a race: a request on the socket started
+`rocknix-autostart` beside `bird-prepare-profiles`. Requested starts now
+wait for their order, as systemd's do; the numbers above are after that fix.
+
 udevd's PSS rose from 4.3 to 6.5 MB because it no longer shares
 `libsystemd-shared` with PID 1; replacing it is milestone 2. The visible
 early menu runs before PID 1 in both arms and is not in this table.
 
-Not covered yet: game launches (scopes still need systemd), shutdown and
+Not covered yet: game exit and standby under the native scope, shutdown and
 reboot as the real PID 1, a physical restart, hotplug, Bluetooth, Wi-Fi and
 the screen-off charger (absent from a fresh seed in both arms). The trial
 fixture lives only in C's RAM (`/tmp/bird-pid1`); the arms are the two
