@@ -645,11 +645,55 @@ a maximum-size tree on 128 MiB BIRD left 66,153,472 bytes free, short
 of the 81,503,135 needed to stage an equal successor. Larger fresh
 layouts need their own qualification. Existing cards keep their layout.
 
+## RAM types in shipping units (public sources)
+
+Researched 2026-12-20 from public reports. Nothing here was measured on
+our units. B and C are 2 GiB LPDDR4.
+
+| When | What | Source |
+|---|---|---|
+| May 2025 | Launch with 2 GiB LPDDR4 | [Held Games](https://heldgames.com/guides/anbernic-ram-downgrade-2026) |
+| 19–21 Jan 2026 | Anbernic's listing changes to 1 GB at the same price | [Retro Handhelds](https://retrohandhelds.gg/get-a-new-rg34xxsp-it-might-not-be-what-you-thought/), [Android Authority](https://www.androidauthority.com/anbernic-rg34xxsp-ram-downgrade-3634945/) |
+| Jan–Mar 2026 | 1 GB units bought in early January start stock firmware and muOS (vendor boot0) but not Knulli 2025-08-13 or ROCKNIX (mainline SPL). A Knulli alpha fixed it in March | [Knulli #481](https://github.com/knulli-cfw/distribution/issues/481) |
+| May 2026 | A 512 MB unit has one Samsung K4E4E324EE, a 512 MB LPDDR3 part. Anbernic calls 1 GB the standard and 512 MB an error, and did not address the memory type | [Tom's Hardware](https://www.tomshardware.com/video-games/handheld-gaming/gaming-handhelds-are-quietly-losing-ram-vendors-aggressively-trim-memory-specs-as-supply-dries-up), [Android Authority](https://www.androidauthority.com/anbernic-rg34xxsp-ram-downgrade-again-3672016/) |
+| Oct 2026 | A ROCKNIX fork boots LPDDR3 and LPDDR4 from one image: like Anbernic's boot0 it reads PH6 with the pull-up on (high LPDDR4, low LPDDR3), then sets vdd-dram to 1.1 V or 1.2 V and that type's parameters. It names the RG SP and newer RG34XXSP as LPDDR3 boards. Tested only on LPDDR4 at release | [h700-dram-detect](https://github.com/Jacob-Matthew-Cook/distribution/releases/tag/h700-dram-detect-20261006) |
+
+Conclusion: LPDDR3 RG34XX-SP units exist, at least the 512 MB one with a
+chip photo. The 1 GB revision almost certainly is too: the only reported
+difference was that mainline LPDDR4-only SPLs stay dark while vendor boot0
+starts. No 1 GB chip marking was published. Our loaders would show nothing
+on these units. Nothing later in the chain can recover, because no code
+runs from DRAM.
+
+What one image for both would need, in order:
+
+1. **SPL**. Read PH6 with its pull-up before DRAM init, as boot0 does.
+   Link both the LPDDR3 and LPDDR4 paths of [U-Boot's H616 DRAM driver](https://lists.denx.de/pipermail/u-boot/2023-June/519611.html)
+   (LPDDR3 is upstream since 2023, but chosen at build time) and pick one
+   at run time, like the unreviewed [GPIO profile patches](https://lists.denx.de/pipermail/u-boot/2026-March/612298.html).
+   Check that both fit the SRAM limit next to our fast loader. LPDDR3
+   parameters (clock, TPR, ODT) should come from the boot0 `dram_para` of
+   an LPDDR3 unit's stock image, not from another board.
+2. **vdd-dram before training.** 1.2 V for LPDDR3 and 1.1 V for LPDDR4,
+   set on the AXP717 by the SPL.
+3. **Linux keeps the voltage.** Our DTB pins `vdd-dram` (DCDC3) at exactly
+   1.1 V with `regulator-always-on`, so Linux would lower an LPDDR3 unit's
+   rail. Either the SPL patches the DTB from the strap, or the DTB stops
+   setting DCDC3 and Linux only leaves it as found.
+4. **Smaller RAM.** The [crash log](CRASH_LOG.md) window and handoff map
+   fit 512 MiB. Memory budgets, CMA, zram and cores need a 512 MiB check.
+   RAM size stays probed live and geometry may be cached, per the RAM rules.
+5. **Recovery.** A wrong strap reading leaves a dark unit, so the strap
+   read needs a recovery path (card swap or FEL) proven before release.
+6. **Proof** on a real LPDDR3 unit. dani has spare consoles; check whether
+   any is a 1 GB revision. This needs a new loader, so it is dani's
+   decision.
+
 ## Open decisions
 
 | Decision | Label | Notes |
 |---|---|---|
-| RAM type | Owner review | Our SPL supports LPDDR4 only. A report of an RG34XX-SP with LPDDR3 is unconfirmed. Such a unit would not start with any of our loaders. |
+| RAM type | Owner review | Our SPL supports LPDDR4 only. LPDDR3 units ship ([public evidence](#ram-types-in-shipping-units-public-sources)). None of our loaders starts them. |
 | Put the packaged candidate on another unit | Owner review | It stays on B's card, per dani on 2026-12-18. [Result](#cold-start-of-the-candidate-on-b-experimental) |
 | One-use boot trial | Owner review | Separate patch, not packaged. One register word, no card write. 4 of 4 harness cases correct, but no second system was tried and power-off is unknown. [Design](../kernel/uboot-fast/jump/README.md#one-use-trial) |
 | zstd or LZ4 kernel | Coordinate | P1b, only with an adopted loader that reads zstd |
