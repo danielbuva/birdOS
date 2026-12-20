@@ -958,6 +958,16 @@ old slot when the range is full. RAM saves retain their chosen destination
 until written or superseded there. Both save suites exercise failed
 captures and writes, neighbours, long names and recovery at the menu limit.
 
+**Rewind after a load or reset, host.** The old ring included frames
+from the previous session, even after the player had selected a slot.
+Reset its indices and capture cadence on an accepted state or reset.
+Keep the two working blocks and the history allocation. After a failed
+first capture, holding the key at the boundary must never restore the
+previous block. In the frontend test, rewind after reset formerly ran
+4, 3, 2, 1, 0, 11, 10, 9. It now stays at zero. A slot captured at
+frame 32 similarly holds at 32. On C repeat with rewind enabled, confirm
+the reset, run a few frames, then hold rewind through the boundary.
+
 **Periodic saves and refused restores, host, 2026-12-19.** The writer
 used to copy its baseline before the automatic state supplied the
 cartridge. A held slot could then look like a new in-game save. Start

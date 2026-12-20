@@ -9,6 +9,32 @@ import tempfile
 pairs = import_module("check-pairs")
 
 
+def rewind(game, old):
+    config = game.folder / "rewind.cfg"
+    config.write_text('confirm_reset = "false"\nrewind_enable = "true"\nrewind_granularity = "1"\nrewind_buffer_size = "2"\n')
+    # The stdin driver also polls after receiving each command.
+    held = ";".join(f"{i} REWIND" for i in range(13, 35, 2))
+    after = ";".join(f"{i} REWIND" for i in range(18, 34, 2))
+
+    def run(commands, restore=0):
+        game.rom.write_bytes(bytes([2, 0, restore, 0, 0]))
+        game.put({"Pair.srm": struct.pack("<I", 202), "Pair.state1": old})
+        log = game.run(frames=48, commands=commands, auto=False, threaded=False,
+                       extra=("--appendconfig", config))
+        assert struct.unpack("<I", pairs.plain(game.srm)) == (202,), log[-2000:]
+        return [tuple(map(int, step)) for step in re.findall(r"(?:restore|finish) (\d+) (\d+) (\d+)", log)]
+
+    trace = run(held)
+    assert [x[1] for x in trace[:-1]] == list(range(12, 1, -1)), trace
+    trace = run("12 RESET;" + after)
+    assert [x[1] for x in trace[:-1]] == [4, 3, 2, 1, 0, 0, 0, 0], trace
+    assert all(machine == 0 and battery == 202 for machine, _, battery in trace), trace
+    trace = run("12 LOAD_STATE_SLOT 1;" + after)
+    assert [x[1] for x in trace[1:-1]] == [36, 35, 34, 33, 32, 32, 32, 32], trace
+    assert all(machine == 1 and battery == 101 for machine, _, battery in trace), trace
+    print("PASS rewind after reset and explicit load", flush=True)
+
+
 def rotation(game, old):
     """A failed command must not advance, retire a slot or erase a neighbour."""
     def run(commands, fail=0, blocked=False, long_name=False, explicit=False):
@@ -142,6 +168,7 @@ def check(game):
     print("PASS manual loads, refused captures, rollback, Undo and RAM saves",
           "RZIP" if game.zipped else "raw", flush=True)
     rotation(game, old)
+    rewind(game, old)
 
 
 if __name__ == "__main__":

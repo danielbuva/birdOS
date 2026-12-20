@@ -1,7 +1,10 @@
 --- a/state_manager.c
 +++ b/state_manager.c
-@@ -528,12 +528,34 @@
+@@ -526,20 +526,44 @@
+    state->nextblock          = swap;
+
     state->entries++;
++   state->has_frame = true;
  }
  
 +/* Record the current frame. A refused capture leaves a stale or partial
@@ -36,7 +39,14 @@
  
     if (  !rewind_st
         || (rewind_st->flags & STATE_MGR_REWIND_ST_FLAG_INIT_ATTEMPTED)
-@@ -588,14 +610,13 @@
+        || rewind_st->state)
+       return;
+
++   rewind_st->counter            = 0;
+    rewind_st->size               = 0;
+    rewind_st->flags             &= ~(
+                                    STATE_MGR_REWIND_ST_FLAG_FRAME_IS_REVERSED
+@@ -588,14 +612,39 @@
           rewind_buffer_size);
  
     if (!rewind_st->state)
@@ -47,28 +57,65 @@
 +   }
  
 -   state_manager_push_where(rewind_st->state, &state);
--
++   state_manager_capture(rewind_st);
++}
+
 -   content_serialize_state_rewind(state, rewind_st->size);
 -
 -   state_manager_push_do(rewind_st->state);
-+   state_manager_capture(rewind_st);
++/* A reset or an accepted load starts a new timeline. The ring and its
++ * two full-size blocks are reusable, but even the last held frame is
++ * now stale. Never feed it to the core at the history boundary. */
++void state_manager_clear(struct state_manager_rewind_state *rewind_st,
++      struct retro_core_t *current_core)
++{
++   state_manager_t *state = rewind_st->state;
++   if (!state)
++      return;
++   state->head = state->tail = state->data + sizeof(size_t);
++   state->entries = 0;
++   state->thisblock_valid = state->has_frame = false;
++   rewind_st->counter = 0;
++   if (rewind_st->flags & STATE_MGR_REWIND_ST_FLAG_FRAME_IS_REVERSED)
++   {
++#ifdef HAVE_NETWORKING
++      netplay_driver_ctl(RARCH_NETPLAY_CTL_DESYNC_POP, NULL);
++#endif
++      rewind_st->flags &= ~STATE_MGR_REWIND_ST_FLAG_FRAME_IS_REVERSED;
++      if (current_core && current_core->retro_set_audio_sample)
++         current_core->retro_set_audio_sample(audio_driver_sample);
++      if (current_core && current_core->retro_set_audio_sample_batch)
++         current_core->retro_set_audio_sample_batch(audio_driver_sample_batch);
++   }
  }
  
  void state_manager_event_deinit(
-@@ -735,6 +756,9 @@
+@@ -735,6 +784,7 @@
           }
           else
  #endif
-+         /* Before the first good capture this block is still zeroed, which
-+          * would otherwise reach the core as an old headerless state. */
-+         if (!memcmp(buf, "RASTATE", 7))
++         if (rewind_st->state->has_frame)
              content_deserialize_state(buf, rewind_st->size);
  
  #ifdef HAVE_NETWORKING
-@@ -766,14 +790,7 @@
+@@ -753,27 +803,18 @@
+    }
+    else
+    {
+-      static unsigned cnt      = 0;
+-
+ #ifdef HAVE_NETWORKING
+       /* Tell netplay we're done */
+       if (was_reversed)
+          netplay_driver_ctl(RARCH_NETPLAY_CTL_DESYNC_POP, NULL);
+ #endif
+
+-      cnt = (cnt + 1) % (rewind_granularity ?
++      rewind_st->counter = (rewind_st->counter + 1) % (rewind_granularity ?
+             rewind_granularity : 1); /* Avoid possible SIGFPE. */
  
        if (     !is_paused
-             && ((cnt == 0) || retroarch_ctl(RARCH_CTL_BSV_MOVIE_IS_INITED, NULL)))
+-            && ((cnt == 0) || retroarch_ctl(RARCH_CTL_BSV_MOVIE_IS_INITED, NULL)))
 -      {
 -         void *state = NULL;
 -         state_manager_push_where(rewind_st->state, &state);
@@ -77,7 +124,34 @@
 -
 -         state_manager_push_do(rewind_st->state);
 -      }
++            && ((rewind_st->counter == 0) || retroarch_ctl(RARCH_CTL_BSV_MOVIE_IS_INITED, NULL)))
 +         state_manager_capture(rewind_st);
     }
  
     /* Update core audio callbacks */
+--- a/state_manager.h
++++ b/state_manager.h
+@@ -61,6 +61,7 @@
+
+    unsigned entries;
+    bool thisblock_valid;
++   bool has_frame;
+ };
+
+ typedef struct state_manager state_manager_t;
+@@ -70,11 +71,15 @@
+    /* Rewind support. */
+    state_manager_t *state;
+    size_t size;
++   unsigned counter;
+    uint8_t flags;
+ };
+
+ bool state_manager_frame_is_reversed(void);
+
++void state_manager_clear(struct state_manager_rewind_state *rewind_st,
++      struct retro_core_t *current_core);
++
+ void state_manager_event_deinit(
+       struct state_manager_rewind_state *rewind_st,
+       struct retro_core_t *current_core);

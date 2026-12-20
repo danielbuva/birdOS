@@ -146,6 +146,29 @@ int main(void)
    step(true);
    assert(!restores);
 
+   /* Reset and state load invalidate both the chain of differences and
+    * the repeated frame kept for holding the key past its start. */
+   begin(WORKS);
+   frame(2, WORKS);
+   frame(3, WORKS);
+   back(3);
+   {
+      state_manager_t *ring = rewind_state.state;
+      state_manager_clear(&rewind_state, &core);
+      assert(rewind_state.state == ring && !ring->entries);
+      assert(!(rewind_state.flags & STATE_MGR_REWIND_ST_FLAG_FRAME_IS_REVERSED));
+   }
+   frame(9, PARTIAL);
+   step(true);
+   assert(restores == 1);
+   frame(10, WORKS);
+   back(10);
+   back(10);
+   state_manager_clear(&rewind_state, &core);
+   step(true);
+   assert(restores == 3);
+   restores = 0;
+
    /* No memory for the history. Init must leave rewind off, not crash. */
    state_manager_event_deinit(&rewind_state, &core);
    memset(&rewind_state, 0, sizeof(rewind_state));
