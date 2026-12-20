@@ -132,10 +132,90 @@ static void back(int want)
    assert(restored == want);
 }
 
+/* Dense changes, a single matching word between differences, and long
+ * runs on either side of the 16-bit skip and count limits. */
+static void codec(size_t size)
+{
+   state_manager_t *ring = state_manager_new(size, size * 3);
+   uint8_t *patch;
+   size_t i, step, encoded;
+   assert(ring);
+   patch = ring->data;
+   for (step = 1; step <= size / 2; step *= 2)
+   {
+      memset(ring->thisblock, 0, size);
+      for (i = step - 1; i < size / 2; i += step)
+         ((uint16_t*)ring->thisblock)[i] = 0xabcd;
+      memset(ring->nextblock, 0, size);
+      encoded = state_manager_raw_compress(ring->thisblock, ring->nextblock, size, patch);
+      assert(encoded && encoded <= state_manager_raw_maxsize(size));
+      state_manager_raw_decompress(patch, ring->nextblock);
+      assert(!memcmp(ring->thisblock, ring->nextblock, size));
+   }
+   state_manager_free(ring);
+   free(ring);
+}
+
+/* Compare every returned frame to its authored bytes after wrapping,
+ * partial pops and new branches. Keep the oracle outside the ring. */
+static void ring_test(size_t capacity)
+{
+   unsigned char frames[160][SIZE];
+   state_manager_t *ring = state_manager_new(SIZE, capacity);
+   const void *out;
+   unsigned n, count = 0;
+   assert(ring);
+   for (n = 1; n <= 150; n++)
+   {
+      unsigned i;
+      void *in;
+      if (n % 13 == 0)
+         for (i = 0; count && i < 3; i++)
+         {
+            assert(state_manager_pop(ring, &out));
+            assert(!memcmp(out, frames[--count], SIZE));
+         }
+      if (count && (n % 7 != 0))
+         memcpy(frames[count], frames[count - 1], SIZE);
+      else
+         memset(frames[count], n, SIZE);
+      for (i = n % 3; i < SIZE; i += (n & 1) ? 4 : 127)
+         frames[count][i] = n;
+      state_manager_push_where(ring, &in);
+      memcpy(in, frames[count++], SIZE);
+      state_manager_push_do(ring);
+      assert(ring->entries && ring->entries <= count);
+      if (count != ring->entries)
+      {
+         memmove(frames, frames + count - ring->entries, ring->entries * SIZE);
+         count = ring->entries;
+      }
+   }
+   assert(count >= 2);
+   while (count)
+   {
+      assert(state_manager_pop(ring, &out));
+      assert(!memcmp(out, frames[--count], SIZE));
+   }
+   assert(!ring->entries && !state_manager_pop(ring, &out));
+   state_manager_free(ring);
+   free(ring);
+}
+
 int main(void)
 {
    static struct retro_core_t core;
    int how;
+   size_t one = state_manager_raw_maxsize(SIZE) + 2 * sizeof(uint32_t);
+   assert(!state_manager_new(SIZE, one - 1));
+   codec(SIZE);
+   codec(512 * 1024);
+   ring_test(one);
+   ring_test(one + 1);
+   ring_test(2 * one - 1);
+   ring_test(2 * one);
+   ring_test(4 * one + 19);
+   ring_test(160000);
    for (how = REFUSES; how <= PARTIAL; how++)
    {
       /* A failure after good frames. */

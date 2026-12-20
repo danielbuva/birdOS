@@ -1,12 +1,244 @@
 --- a/state_manager.c
 +++ b/state_manager.c
-@@ -526,20 +526,44 @@
+@@ -129,12 +129,14 @@
+ {
+    const uint16_t *a_org = a;
+ #ifdef NO_UNALIGNED_MEM
+-   if (((uintptr_t)a & (sizeof(uint32_t) - 1)) && *a != *b)
++   /* The first word differs. Align to a pair, but do not split a
++    * change at a single matching word. Every new run costs two words
++    * and the size bound relies on skipping at least that many. */
++   if ((uintptr_t)a & (sizeof(uint32_t) - 1))
+    {
+       a++;
+       b++;
+    }
+-   if (*a != *b)
+ #endif
+    {
+       /* With this, it's random whether two consecutive identical
+@@ -279,7 +281,7 @@
+       }
+       else
+       {
+-         uint32_t numunchanged = patch16[0] | (patch16[1] << 16);
++         uint32_t numunchanged = patch16[0] | ((uint32_t)patch16[1] << 16);
+
+          if (!numunchanged)
+             break;
+@@ -289,39 +291,25 @@
+    }
+ }
+
+-/* The start offsets point to 'nextstart' of any given compressed frame.
+- * Each uint16 is stored native endian; anything that claims any other
+- * endianness refers to the endianness of this specific item.
+- * The uint32 is stored little endian.
+- *
+- * Each size value is stored native endian if alignment is not enforced;
+- * if it is, they're little endian.
+- *
+- * The start of the buffer contains a size pointing to the end of the
+- * buffer; the end points to its start.
+- *
+- * Wrapping is handled by returning to the start of the buffer if the
+- * compressed data could potentially hit the edge;
+- *
+- * if the compressed data could potentially overwrite the tail pointer,
+- * the tail retreats until it can no longer collide.
+- *
+- * This means that on average, ~2 * maxcompsize is
+- * unused at any given moment. */
+-
+-/* These are called very few constant times per frame,
+- * keep it as simple as possible. */
+-static INLINE void write_size_t(void *ptr, size_t val)
++/* A difference and its two lengths are contiguous. The leading length
++ * evicts the oldest frame, the trailing length steps back one. These
++ * are byte counts in the in-memory ring, never persistent state data. */
++static INLINE uint32_t state_manager_span(const uint8_t *p)
+ {
+-   memcpy(ptr, &val, sizeof(val));
++   uint32_t span;
++   memcpy(&span, p, sizeof(span));
++   return span;
+ }
+
+-static INLINE size_t read_size_t(const void *ptr)
++static void state_manager_evict(state_manager_t *state)
+ {
+-   size_t ret;
+-
+-   memcpy(&ret, ptr, sizeof(ret));
+-   return ret;
++   state->tail += state_manager_span(state->tail);
++   state->entries--;
++   if (state->tail == state->wrap)
++   {
++      state->tail = state->data;
++      state->wrap = NULL;
++   }
+ }
+
+ static void state_manager_free(state_manager_t *state)
+@@ -357,14 +345,16 @@
+    size_t max_comp_size, block_size, alloc_size, single_block_alloc;
+    uint8_t *block_buf     = NULL;
+    uint8_t *state_data    = NULL;
+-   state_manager_t *state = (state_manager_t*)calloc(1, sizeof(*state));
++   state_manager_t *state;
+
+-   if (!state)
++   if (!state_size || state_size > SIZE_MAX / 2 - 32)
+       return NULL;
+-
+-   block_size         = (state_size + sizeof(uint16_t) - 1) & -sizeof(uint16_t);
+-   /* the compressed data is surrounded by pointers to the other side */
+-   max_comp_size      = state_manager_raw_maxsize(state_size) + sizeof(size_t) * 2;
++   block_size = (state_size + 7) & ~(size_t)7;
++   max_comp_size = state_manager_raw_maxsize(block_size) + 2 * sizeof(uint32_t);
++   if (max_comp_size > UINT32_MAX || max_comp_size > buffer_size)
++      return NULL;
++   if (!(state = (state_manager_t*)calloc(1, sizeof(*state))))
++      return NULL;
+    state_data         = (uint8_t*)malloc(buffer_size);
+
+    if (!state_data)
+@@ -394,8 +384,8 @@
+    state->nextblock   = block_buf + single_block_alloc;
+    state->capacity    = buffer_size;
+
+-   state->head        = state->data + sizeof(size_t);
+-   state->tail        = state->data + sizeof(size_t);
++   state->head        = state->data;
++   state->tail        = state->data;
+
+ #if STRICT_BUF_SIZE
+    state->debugsize   = state_size;
+@@ -416,31 +406,22 @@
+
+ static bool state_manager_pop(state_manager_t *state, const void **data)
+ {
+-   size_t start;
+-   uint8_t *out                 = NULL;
+-   const uint8_t *compressed    = NULL;
++   *data = state->thisblock;
++   if (!state->entries)
++      return false;
+
+-   *data                        = NULL;
+-
+    if (state->thisblock_valid)
++      state->thisblock_valid = false;
++   else
+    {
+-      state->thisblock_valid    = false;
+-      state->entries--;
+-      *data                     = state->thisblock;
+-      return true;
++      if (state->head == state->data)
++      {
++         state->head = state->wrap;
++         state->wrap = NULL;
++      }
++      state->head -= state_manager_span(state->head - sizeof(uint32_t));
++      state_manager_raw_decompress(state->head + sizeof(uint32_t), state->thisblock);
+    }
+-
+-   *data                        = state->thisblock;
+-   if (state->head == state->tail)
+-      return false;
+-
+-   start                        = read_size_t(state->head - sizeof(size_t));
+-   state->head                  = state->data + start;
+-   compressed                   = state->data + start + sizeof(size_t);
+-   out                          = state->thisblock;
+-
+-   state_manager_raw_decompress(compressed, out);
+-
+    state->entries--;
+    return true;
+ }
+@@ -477,55 +458,66 @@
+
+    if (state->thisblock_valid)
+    {
+-      uint8_t *compressed;
+-      const uint8_t *oldb, *newb;
+-      size_t headpos, tailpos, remaining;
+-      if (state->capacity < sizeof(size_t) + state->maxcompsize)
++      uint32_t span;
++      size_t room = state->capacity - (state->head - state->data);
++      if (room < state->maxcompsize)
+       {
+-         RARCH_ERR("[Rewind] %s.\n",
+-               msg_hash_to_str(MSG_REWIND_BUFFER_CAPACITY_INSUFFICIENT));
+-         return;
++         /* Finish the older segment before starting another. No wrap
++          * record is needed, including for the very first difference. */
++         while (state->wrap)
++            state_manager_evict(state);
++         if (state->tail != state->head)
++            state->wrap = state->head;
++         else
++            state->tail = state->data;
++         state->head = state->data;
+       }
++      while (state->wrap && (size_t)(state->tail - state->head) < state->maxcompsize)
++         state_manager_evict(state);
+
+-recheckcapacity:;
+-      headpos   = state->head - state->data;
+-      tailpos   = state->tail - state->data;
+-      remaining = (tailpos + state->capacity -
+-            sizeof(size_t) - headpos - 1) % state->capacity + 1;
+-
+-      if (remaining <= state->maxcompsize)
+-      {
+-         state->tail = state->data + read_size_t(state->tail);
+-         state->entries--;
+-         goto recheckcapacity;
+-      }
+-
+-      oldb              = state->thisblock;
+-      newb              = state->nextblock;
+-      compressed        = state->head + sizeof(size_t);
+-
+-      compressed       += state_manager_raw_compress(oldb, newb,
+-            state->blocksize, compressed);
+-
+-      if (compressed - state->data + state->maxcompsize > state->capacity)
+-      {
+-         compressed     = state->data;
+-         if (state->tail == state->data + sizeof(size_t))
+-            state->tail = state->data + read_size_t(state->tail);
+-      }
+-      write_size_t(compressed, state->head-state->data);
+-      compressed       += sizeof(size_t);
+-      write_size_t(state->head, compressed-state->data);
+-      state->head       = compressed;
++      span = (uint32_t)(2 * sizeof(span) + state_manager_raw_compress(
++               state->thisblock, state->nextblock, state->blocksize,
++               state->head + sizeof(span)));
++      memcpy(state->head, &span, sizeof(span));
++      state->head += span;
++      memcpy(state->head - sizeof(span), &span, sizeof(span));
+    }
+    else
++   {
++      state->head = state->tail = state->data;
++      state->wrap = NULL;
+       state->thisblock_valid = true;
++   }
+
+    swap                      = state->thisblock;
+    state->thisblock          = state->nextblock;
     state->nextblock          = swap;
 
     state->entries++;
 +   state->has_frame = true;
- }
- 
++}
++
 +/* Record the current frame. A refused capture leaves a stale or partial
 + * block, so it must not enter the history. Movies step back once for each
 + * record, so there the newest good frame is repeated instead. */
@@ -28,10 +260,10 @@
 +#endif
 +   }
 +   state_manager_push_do(state);
-+}
-+
+ }
+
  void state_manager_event_init(
-       struct state_manager_rewind_state *rewind_st,
+@@ -533,13 +525,13 @@
        unsigned rewind_buffer_size)
  {
     core_info_t *core_info = NULL;
@@ -46,7 +278,7 @@
     rewind_st->size               = 0;
     rewind_st->flags             &= ~(
                                     STATE_MGR_REWIND_ST_FLAG_FRAME_IS_REVERSED
-@@ -588,14 +612,50 @@
+@@ -588,14 +580,51 @@
           rewind_buffer_size);
  
     if (!rewind_st->state)
@@ -82,7 +314,8 @@
 +   if (!state)
 +      return;
 +   state_manager_release(state);
-+   state->head = state->tail = state->data + sizeof(size_t);
++   state->head = state->tail = state->data;
++   state->wrap = NULL;
 +   state->entries = 0;
 +   state->thisblock_valid = state->has_frame = false;
 +   rewind_st->counter = 0;
@@ -100,7 +333,7 @@
  }
  
  void state_manager_event_deinit(
-@@ -614,6 +674,7 @@
+@@ -614,6 +643,7 @@
 
     if (rewind_st->state)
     {
@@ -108,7 +341,7 @@
        state_manager_free(rewind_st->state);
        free(rewind_st->state);
     }
-@@ -697,83 +758,91 @@
+@@ -697,83 +727,91 @@
 
     if (pressed)
     {
@@ -120,11 +353,6 @@
 +      bool moved = false;
 +      if (state->has_frame)
        {
--#ifdef HAVE_NETWORKING
--         /* Make sure netplay isn't confused */
--         if (!was_reversed
--               && !netplay_driver_ctl(RARCH_NETPLAY_CTL_DESYNC_PUSH, NULL))
--            return false;
 +         /* nextblock is idle throughout a hold. In normal play one
 +          * checkpoint covers the hold. Movie recording can truncate
 +          * its stream on each accepted step, so refresh the checkpoint
@@ -133,21 +361,7 @@
 +         bool movie = retroarch_ctl(RARCH_CTL_BSV_MOVIE_IS_INITED, NULL);
 +#else
 +         bool movie = false;
- #endif
--
--         rewind_st->flags |= STATE_MGR_REWIND_ST_FLAG_FRAME_IS_REVERSED;
--
--         audio_driver_setup_rewind();
--
--         strlcpy(s, msg_hash_to_str(MSG_REWINDING), len);
--
--         *time                  = is_paused ? 1 : 30;
--         ret                    = true;
--
--         content_deserialize_state(buf, rewind_st->size);
--
--#ifdef HAVE_BSV_MOVIE
--         bsv_movie_frame_rewind();
++#endif
 +         if (!state->origin || movie)
 +         {
 +            struct bird_record *before = bird_record_capture();
@@ -166,28 +380,24 @@
 +            state->rollback = content_serialize_state_rewind(state->nextblock,
 +                  rewind_st->size);
 +         }
-+#ifdef HAVE_NETWORKING
+ #ifdef HAVE_NETWORKING
+-         /* Make sure netplay isn't confused */
+-         if (!was_reversed
+-               && !netplay_driver_ctl(RARCH_NETPLAY_CTL_DESYNC_PUSH, NULL))
 +         if (!was_reversed && !netplay_driver_ctl(RARCH_NETPLAY_CTL_DESYNC_PUSH, NULL))
 +         {
 +            state_manager_release(state);
-+            return false;
+             return false;
 +         }
  #endif
--      }
--      else
--      {
--#ifdef HAVE_BSV_MOVIE
--         input_driver_state_t *input_st = input_state_get_ptr();
--         /* Don't end reversing during playback or recording */
--         if(BSV_MOVIE_IS_PLAYBACK_ON() || BSV_MOVIE_IS_RECORDING())
+-
 +         moved = state_manager_pop(state, &buf);
 +         /* Tell the loader to leave the movie alone until acceptance. */
-+         rewind_st->flags |= STATE_MGR_REWIND_ST_FLAG_FRAME_IS_REVERSED;
+          rewind_st->flags |= STATE_MGR_REWIND_ST_FLAG_FRAME_IS_REVERSED;
+-
 +         if (!content_deserialize_state(buf, rewind_st->size) ||
 +               !bird_rewind_accept(state->origin))
-          {
--            rewind_st->flags |= STATE_MGR_REWIND_ST_FLAG_FRAME_IS_REVERSED;
--            bsv_movie_frame_rewind();
++         {
 +            const char *msg = msg_hash_to_str(MSG_FAILED_TO_LOAD_STATE);
 +            struct bird_record *before = state->origin;
 +            state->origin = NULL;
@@ -202,12 +412,32 @@
 +            runloop_msg_queue_push(msg, strlen(msg), 1, 180, true, NULL,
 +                  MESSAGE_QUEUE_ICON_DEFAULT, MESSAGE_QUEUE_CATEGORY_WARNING);
 +            return false;
-          }
--         else
-+         audio_driver_setup_rewind();
-+#ifdef HAVE_BSV_MOVIE
++         }
+          audio_driver_setup_rewind();
+-
+-         strlcpy(s, msg_hash_to_str(MSG_REWINDING), len);
+-
+-         *time                  = is_paused ? 1 : 30;
+-         ret                    = true;
+-
+-         content_deserialize_state(buf, rewind_st->size);
+-
+ #ifdef HAVE_BSV_MOVIE
+-         bsv_movie_frame_rewind();
+-#endif
+-      }
+-      else
+-      {
+-#ifdef HAVE_BSV_MOVIE
+-         input_driver_state_t *input_st = input_state_get_ptr();
+-         /* Don't end reversing during playback or recording */
+-         if(BSV_MOVIE_IS_PLAYBACK_ON() || BSV_MOVIE_IS_RECORDING())
+-         {
+-            rewind_st->flags |= STATE_MGR_REWIND_ST_FLAG_FRAME_IS_REVERSED;
 +         if (movie)
-+            bsv_movie_frame_rewind();
+             bsv_movie_frame_rewind();
+-         }
+-         else
  #endif
 -            content_deserialize_state(buf, rewind_st->size);
 -
@@ -260,7 +490,31 @@
     /* Update core audio callbacks */
 --- a/state_manager.h
 +++ b/state_manager.h
-@@ -61,6 +61,8 @@
+@@ -39,10 +39,9 @@
+ struct state_manager
+ {
+    uint8_t *data;
+-   /* Reading and writing is done here here. */
+-   uint8_t *head;
+-   /* If head comes close to this, discard a frame. */
+-   uint8_t *tail;
++   uint8_t *head; /* next write */
++   uint8_t *tail; /* oldest difference */
++   uint8_t *wrap; /* end of the older segment, or NULL */
+
+    uint8_t *thisblock;
+    uint8_t *nextblock;
+@@ -52,15 +51,13 @@
+ #endif
+
+    size_t capacity;
+-   /* This one is rounded up from reset::blocksize. */
+    size_t blocksize;
+-   /* size_t + (blocksize + 131071) / 131072 *
+-    * (blocksize + u16 + u16) + u16 + u32 + size_t
+-    * (yes, the math is a bit ugly). */
+-   size_t maxcompsize;
++   size_t maxcompsize; /* worst case, including both lengths */
 
     unsigned entries;
     bool thisblock_valid;
@@ -269,7 +523,7 @@
  };
 
  typedef struct state_manager state_manager_t;
-@@ -70,11 +72,15 @@
+@@ -70,11 +67,15 @@
     /* Rewind support. */
     state_manager_t *state;
     size_t size;

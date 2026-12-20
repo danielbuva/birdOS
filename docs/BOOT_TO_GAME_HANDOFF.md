@@ -985,6 +985,23 @@ live 203 and the disk's 202. This covers frontend-owned memory. A core
 that writes its own files still needs a separate check. The movie
 and audio order checks use callback counters.
 
+**History capacity, host.** On ARM a changed word followed by one
+unchanged word could start a new run costing two words. A 4096-byte
+alternating pattern produced 6150 bytes in a 4106-byte reservation.
+The encoder now skips at least a pair between runs and used 4104 bytes
+for that input. Wrapping also used to follow an unwritten link when
+only one full difference fit. Each difference now carries its length at
+both ends. The older segment's end is kept separately. An undersized
+buffer leaves rewind off instead of replaying the first capture forever.
+The format is private to the live process. Disk states are unchanged.
+
+`check-rewind.c` compares retained frames byte for byte after 150
+captures per capacity, partial rewinds and new branches. It also checks
+long runs across the 16-bit boundaries. Both target ABIs and native
+sanitizers passed. For device checks use a disposable title with visible
+progress, a small buffer and rewind enabled. Cross the first wrap,
+rewind partway, play a different sequence and rewind through the join.
+
 **Periodic saves and refused restores, host, 2026-12-19.** The writer
 used to copy its baseline before the automatic state supplied the
 cartridge. A held slot could then look like a new in-game save. Start
