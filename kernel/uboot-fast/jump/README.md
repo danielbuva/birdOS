@@ -592,6 +592,38 @@ the later reads too. The totals can hide offsetting changes, a delay
 common to a whole group or a changed physical placement. The 27 single
 starts have no control by this rule.
 
+#### Bus time in ordinary reads
+
+The tree's 150 MHz maximum is a ceiling. [SD High Speed](https://github.com/u-boot/u-boot/blob/v2026.01/drivers/mmc/mmc.c#L197-L212)
+requests 50 MHz. In a diskless guest the linked SPL and both versions
+of proper (inline and safe-mode builds) gave the same result with the
+default H616 PLL value `0xa8003100` and RAM-backed registers.
+At 400 kHz the [module clock](https://github.com/u-boot/u-boot/blob/v2026.01/drivers/mmc/sunxi_mmc.c#L67-L180)
+was `0x8000020e` (24 MHz / 60). At 50 MHz it was `0x8100000b`
+(600 MHz / 12 after the [fixed divider](https://github.com/gregkh/linux/blob/v7.0.11/drivers/clk/sunxi-ng/ccu-sun50i-h616.c#L432-L441)).
+This checks the divider calculation only. Neither card negotiation
+nor the frequency at the pins was measured.
+
+At four bits per clock a 512-byte [SD frame](https://users.ece.utexas.edu/~valvano/EE345M/SD_Physical_Layer_Spec.pdf)
+takes at least 1,042 clocks (Fig. 3-7). Each line carries one start bit,
+1,024 data bits, 16 check bits and one end bit. Even with zero time
+for commands and between frames at 50 MHz,
+the 19,939-sector read at LBA 38,728 alone takes at least 415.53 ms.
+Earlier B command traces give these median [range] times in ms.
+
+| Trace | Large read | Sum of all reads | Minimum for all frames |
+|---|---:|---:|---:|
+| 28 reads, n=9 | 423.31 [423.28–423.34] | 452.38 [452.05–453.06] | 437.79 |
+| 46 reads, n=2 | 423.27 [423.26–423.27] | 456.82 [456.70–456.95] | 438.72 |
+
+At fixed bytes and mode, other costs inside the large command account
+for at most 7.82 ms. The slow starts don't fit a uniform loss of
+bandwidth either. Scaling each single-pass kernel's excess by the
+ratio of selector to kernel sectors read predicts just
+0.15–0.83 ms extra on the selector, versus 242.58–243.84 ms observed
+across those five starts. Keep looking at discrete waits and their
+positions, including the small reads.
+
 ### Where to look for a pause
 
 The repeated-read experiment retained maxima for both transfer paths.

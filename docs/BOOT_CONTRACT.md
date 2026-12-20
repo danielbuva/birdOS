@@ -365,6 +365,10 @@ qualification. A cold start on B is covered above.
   [repeated kernel read](../kernel/uboot-fast/jump/README.md#repeated-reads-during-one-slow-start)
   at least three of eleven calls took over 520 ms, but a constant
   delay on every load would greatly overpredict the measured excess.
+  At the modeled 50 MHz, the largest ordinary command already finishes
+  within 7.82 ms of the [bus minimum](../kernel/uboot-fast/jump/README.md#bus-time-in-ordinary-reads).
+  A single reduction in throughput across the boot cannot explain the
+  extra time in the selector and kernel reads.
   [Aligned 2 MiB regions](../kernel/uboot-fast/jump/README.md#where-to-look-for-a-pause)
   fit five kernel stage totals but other widths fit too. No slow boot
   has command-level evidence. The optional [SD trace](../kernel/uboot-fast/jump/README.md#sd-read-observations)
