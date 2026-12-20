@@ -520,6 +520,22 @@ there were within 31 ms of those shown. The kiosk alone went from 160 ms to
 new storage tree is slower in every arm. Nobody has watched or listened, and
 none of this is installed.
 
+Later the same day, same method, each against the column 1 and 2 build:
+
+| Change | Before | After | n |
+| --- | ---: | ---: | ---: |
+| Kiosk leaves GL teardown to the kernel: DraStic exit | 193 | 147 | 4 |
+| Same: PSP exit | 461 | 391 | 4 |
+| mpv wrapper skips the profile already applied: music sound | 320 | 288 | 3 |
+| Same: music exit | 135 | 104 | 3 |
+| SDL indexes controller mappings: joystick start | 79 | 51 | 4 |
+| KOReader ships compiled Lua: request to last page commit | about 1360 | about 945 | 3 |
+
+A killed kiosk leaves the panel without a framebuffer for up to 10 ms, so it
+still stops cleanly. Of the book's remaining time, SDL's udev enumeration is
+about 21 ms, its GL renderer 88 ms without the Mesa change, the document
+87 ms and the plugins and reader modules about 275 ms.
+
 The first book ever opened on a new card does not answer an exit request for
 4 s and is then killed. Later ones exit in under 0.3 s. Both arms do this.
 

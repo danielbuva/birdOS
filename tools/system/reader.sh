@@ -44,13 +44,21 @@ rsync -aL --exclude='*.dbg' --exclude='/.git*' --exclude=/resources/fonts/ --exc
     --exclude=/l10n/templates/ --exclude=/ev_replay.py out/koreader/ "$dest/"
 cd "$dest"
 test -z "$(find . -type l -print -quit)"
+lib=/work/root/target/usr/lib
+loader=("$lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$PWD/libs:$lib")
+# Parsing 10 MB of source took 0.4 s of every launch. Keep names and line
+# numbers: plugins find their directory through the chunk name.
+find . -type f -name '*.lua' -printf '%P\0' | sort -z | while IFS= read -r -d '' file; do
+    "${loader[@]}" ./luajit -bgd "$file" /work/reader/chunk.raw
+    cmp -s -n 3 /work/reader/chunk.raw <(printf '\033LJ')
+    cat /work/reader/chunk.raw >"$file"
+done
+rm /work/reader/chunk.raw
 find . -type f -print0 | sort -z | xargs -0 sha256sum >/work/reader/manifest.sha256
 # Real page engines, deterministic generated content and private cache.
 export HOME=/tmp KO_HOME=/tmp/reader-data KO_MULTIUSER=1
 mkdir "$KO_HOME"
 printf 'hello\n' >/tmp/book.txt
-lib=/work/root/target/usr/lib
-loader=("$lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$PWD/libs:$lib")
 "${loader[@]}" ./luajit reader.lua --help
 BIRD_READER_PIXELS=/tmp/page.raw BIRD_READER_INPUT=1 "${loader[@]}" ./luajit /recipe/check-reader.lua /tmp/book.txt
 echo "394bb24cae063e6bdc7f66fb62f97b9ad548021935a0aee50742afe4cfba790f  /tmp/page.raw" | sha256sum -c -
