@@ -35,6 +35,34 @@ CPU online, PID 1 used 0.8–1.5 s of CPU, udevd 1.0 s and the device replay
 before PID 1, so the win is in application readiness and queued games, not
 the first frame.
 
+## First result on C
+
+Isolated trial on C, 20 December 2026: the **installed** v6.23-i08fe2b7
+SYSTEM and early archive, a fresh copy of its STORAGE seed, all in RAM,
+four CPUs, installed kernel, alternated, n=5 each. The only difference is
+PID 1: systemd, or bird-init bound over it with the
+[milestone 1 table](../tools/system/bird-init.h). udevd and dbus still run
+under bird-init. The trial masks powerstate in both arms; the installed
+powerstate keeps the charge limit. Milliseconds from PID 1, median [range].
+
+| | systemd | bird-init |
+| --- | ---: | ---: |
+| Replacement launcher's frame ready | 827 [792–858] | 210 [187–227] |
+| Profile contract | 981 [971–994] | 451 [448–457] |
+| Application contract | 1348 [1326–1365] | 866 [856–871] |
+| PSS of all processes after 12 s idle, KiB | 34279 [34051–34436] | 27734 [27530–28081] |
+| Idle CPU after the contract | 0 | 0 |
+
+udevd's PSS rose from 4.3 to 6.5 MB because it no longer shares
+`libsystemd-shared` with PID 1; replacing it is milestone 2. The visible
+early menu runs before PID 1 in both arms and is not in this table.
+
+Not covered yet: game launches (scopes still need systemd), shutdown and
+reboot as the real PID 1, a physical restart, hotplug, Bluetooth, Wi-Fi and
+the screen-off charger (absent from a fresh seed in both arms). The trial
+fixture lives only in C's RAM (`/tmp/bird-pid1`); the arms are the two
+files under `kernel/work/supervisor/fixture` in the private tree.
+
 ## Every job systemd runs today, and its replacement
 
 Taken from the active units on C. "First consumer" is who would notice if
@@ -167,7 +195,7 @@ trials need the Mac.
    AArch64. `test-bird-init.py` checks ordering, requirements, conditions,
    restarts, on-demand starts, the socket, the `systemctl` verbs and an
    ordered stop with a kill deadline, outside PID 1 in a Linux container.
-   Not in any SYSTEM, guest or device yet. `bird-init` mounts, creates the runtime tree,
+   Ran as PID 1 in the C trial above; not in any SYSTEM or guest yet. `bird-init` mounts, creates the runtime tree,
    applies sysctls, runs the service table with restart rules, reaps,
    logs and shuts down in order. Passes `build.sh boot-test` and the 2048 MiB
    handoff fixture with systemd removed from SYSTEM.
