@@ -1,0 +1,56 @@
+RG34XX-SP AXP717 power-on and power-off causes. Apply after h700-power.patch.
+--- a/drivers/mfd/axp20x.c
++++ b/drivers/mfd/axp20x.c
+@@ -1415,6 +1415,32 @@
+ }
+ EXPORT_SYMBOL(axp20x_match_device);
+ 
++/*
++ * Why the PMIC last turned on and off, for the crash log. Read only when
++ * asked, never during probe. The power-off cause stays until the PMIC loses
++ * all power.
++ */
++#define AXP717_PWRON_STATUS	0x20
++#define AXP717_PWROFF_STATUS	0x21
++
++static ssize_t power_reason_show(struct device *dev,
++				 struct device_attribute *attr, char *buf)
++{
++	struct axp20x_dev *axp20x = dev_get_drvdata(dev);
++	unsigned int on, off, fault;
++	int ret;
++
++	ret = regmap_read(axp20x->regmap, AXP717_PWRON_STATUS, &on);
++	if (!ret)
++		ret = regmap_read(axp20x->regmap, AXP717_PWROFF_STATUS, &off);
++	if (!ret)
++		ret = regmap_read(axp20x->regmap, AXP717_PMU_FAULT, &fault);
++	if (ret)
++		return ret;
++	return sysfs_emit(buf, "on 0x%02x off 0x%02x fault 0x%02x\n", on, off, fault);
++}
++static DEVICE_ATTR_RO(power_reason);
++
+ int axp20x_device_probe(struct axp20x_dev *axp20x)
+ {
+ 	int ret;
+@@ -1474,6 +1500,10 @@
+ 	if (axp20x->variant != AXP288_ID)
+ 		devm_register_power_off_handler(axp20x->dev, axp20x_power_off, axp20x);
+ 
++	if (axp20x->variant == AXP717_ID &&
++	    device_create_file(axp20x->dev, &dev_attr_power_reason))
++		dev_warn(axp20x->dev, "no power_reason attribute\n");
++
+ 	dev_info(axp20x->dev, "AXP20X driver loaded\n");
+ 
+ 	return 0;
+@@ -1482,6 +1512,8 @@
+ 
+ void axp20x_device_remove(struct axp20x_dev *axp20x)
+ {
++	if (axp20x->variant == AXP717_ID)
++		device_remove_file(axp20x->dev, &dev_attr_power_reason);
+ 	mfd_remove_devices(axp20x->dev);
+ 	regmap_del_irq_chip(axp20x->irq, axp20x->regmap_irqc);
+ }

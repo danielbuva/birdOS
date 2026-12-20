@@ -50,6 +50,7 @@ cp /recipe/axp717-charge.h drivers/power/supply/
 patch -p1 --fuzz=0 </recipe/h700-usb.patch
 patch -p1 --fuzz=0 </recipe/h700-pll.patch
 patch -p1 --fuzz=0 </recipe/h700-codec.patch
+patch -p1 --fuzz=0 </recipe/axp717-reason.patch
 # Run the resource paths from the actual patched driver.
 phy=drivers/phy/allwinner/phy-sun4i-usb.c
 sed -n '/ret = clk_prepare_enable(phy->clk);/,/if (phy->pmu && data->cfg->hci_phy_ctl_clear)/{
@@ -95,16 +96,24 @@ scripts/config --set-str EXTRA_FIRMWARE \
 # Most of early memory setup is one record for each RAM page. Let a kernel
 # thread finish them beside the rest of the boot.
 scripts/config --enable DEFERRED_STRUCT_PAGE_INIT
+# Keep the kernel's last words across a restart. The RAM backend is a module
+# that the deferred device replay loads, never on the way to the menu.
+scripts/config --module PSTORE_RAM --enable PSTORE_CONSOLE
 make olddefconfig
 grep -qx CONFIG_DEFERRED_STRUCT_PAGE_INIT=y .config
+grep -qx CONFIG_PSTORE_RAM=m .config
+grep -qx CONFIG_PSTORE_CONSOLE=y .config
 for option in KEYBOARD_ADC INPUT_POLLDEV $absent; do
     ! grep -q "^CONFIG_$option=" .config || { echo "$option is still enabled" >&2; exit 1; }
 done
 cp .config "$out/config"
 dt=allwinner/sun50i-h700-anbernic-rg34xx-sp.dtb
 make -j4 DTC_FLAGS=-@ "$dt"
-cp "arch/arm64/boot/dts/$dt" "$out/"
-echo "f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31  $out/${dt##*/}" | sha256sum -c -
+echo "f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31  arch/arm64/boot/dts/$dt" | sha256sum -c -
+# Reserve the crash log window (docs/CRASH_LOG.md).
+scripts/dtc/dtc -q -@ -I dts -O dtb -o /tmp/crashlog.dtbo /recipe/crashlog.dtso
+scripts/dtc/fdtoverlay -i "arch/arm64/boot/dts/$dt" -o "$out/${dt##*/}" /tmp/crashlog.dtbo
+echo "e6708e52b7f352f5f8776d9027f2cd110c6476a1e9d65715cab366817746abf1  $out/${dt##*/}" | sha256sum -c -
 scripts/dtc/dtc -q -I dtb -O dts "$out/${dt##*/}" |
     python3 -B /recipe/h700-pad.py --check-board /contract/bird-device-contract.h
 make -j4 DTC_FLAGS=-@ Image modules

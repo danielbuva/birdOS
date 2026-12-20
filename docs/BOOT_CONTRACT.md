@@ -161,6 +161,7 @@ still leaves 69 ms of one earlier restart unexplained under the
 | 4a000000 | Initial U-Boot proper image |
 | 4fa00000, 4fc00000–4ff00000 | DTB plus 0x3000 bytes, script, PXE file, overlay, ramdisk |
 | top 96 MiB of RAM | U-Boot relocation, malloc, stack, tables |
+| 58000000–58020000 | [Crash log](CRASH_LOG.md) window, reserved by the final DTB (integrated development build, not installed). The loader must leave it alone |
 
 ### RAM geometry and RAM timing (Verified, Owner review)
 

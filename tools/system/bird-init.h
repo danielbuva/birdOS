@@ -153,6 +153,10 @@ static const struct service services[] = {
                    "--prioritized-subsystem=module,block,tpmrm,net,tty --subsystem-nomatch=input "
                    "--subsystem-nomatch=drm --subsystem-nomatch=sound --subsystem-nomatch=graphics "
                    "--subsystem-nomatch=power_supply") },
+    /* The replay loads ramoops. Save how the previous boot ended
+     * (docs/CRASH_LOG.md). */
+    { .name = "bird-crashlog", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19,
+      .if_exists = "/storage/bird-data/Bird", .argv = ARGV("/usr/bin/bird-crashlog") },
     /* Started by the USB link helper, never at boot. */
     { .name = "bird-usb-dhcp", .kind = SIMPLE, .on_demand = true,
       .argv = ARGV("/usr/sbin/udhcpd", "-f", "/run/bird/usb/udhcpd.conf") },

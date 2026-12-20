@@ -1,0 +1,128 @@
+# Crash log across restarts
+
+State: **integrated development build, source only.** Not installed on any
+unit. The kernel, device tree and collector pass host and QEMU guest
+checks. Whether the H700 keeps the RAM window through its own reset is
+unproven until the [device trial](#device-trial) runs.
+
+C restarted once during standby trials and left nothing behind
+([reset evidence](SOURCE_SYSTEM_HANDOFF.md#reset-evidence)). After the next
+unexpected restart this log names how the previous boot ended and keeps the
+kernel's last words.
+
+## How it works
+
+| Part | What it does | Source |
+| --- | --- | --- |
+| RAM window | 128 KiB at `0x58000000`, reserved `no-map` in the final DTB: three 32 KiB panic or oops records and a 32 KiB console ring, Reed-Solomon per block | [crashlog.dtso](../tools/system/crashlog.dtso) applied by [kernel.sh](../tools/system/kernel.sh) |
+| ramoops | `CONFIG_PSTORE_RAM=m`, `CONFIG_PSTORE_CONSOLE=y`. udev loads the module from the window's `of:` alias during the [second device replay](../tools/system/coldplug.sh), after the menu and any queued game | kernel.sh |
+| PMIC cause | `power_reason` on the AXP717 (`/sys/bus/i2c/devices/*-0034/`) reads REG 20H (power-on source), 21H (power-off source) and 08H (faults) when read, never at probe | [axp717-reason.patch](../tools/system/axp717-reason.patch) |
+| Collector | `bird-crashlog`, one oneshot after the second replay, nice 19 and idle I/O. Saves records, writes the summary, then frees the RAM records | [bird-crashlog.c](../tools/system/bird-crashlog.c), unit in coldplug.sh |
+
+The collector names one kind per boot:
+
+| Kind | Evidence | Kept |
+| --- | --- | --- |
+| `kernel-panic` | A dmesg record whose tail has `Kernel panic - not syncing` | All records |
+| `kernel-oops` | A dmesg record without a panic line | All records |
+| `clean-restart` | The console ring ends with `reboot: Restarting system` or `reboot: Power down` | Summary only |
+| `sysrq-reset` | The console ring ends with `sysrq: Resetting` (bird-reset-origin, emergency resets) | All records |
+| `reset-without-notice` | A console ring with no ending notice: watchdog, hang, reset line or supply glitch that kept RAM | All records |
+| `no-record` | No records: the power was off, RAM was not retained, or ramoops was not loaded last boot | Summary only |
+
+Every boot rewrites `Bird/log/last-restart.txt` with the kind, boot ID,
+pstore backend, the PMIC line and the record names. Unexpected endings
+also get `Bird/log/crash/<boot id>-<kind>/` with each record and the
+summary, fsynced. The newest eight directories stay. RAM records are freed
+only after the card copy succeeds. `bird-usb.sh logs` already copies
+`Bird/log/`.
+
+Read the PMIC line with the [AXP717 datasheet](https://server7.whycan.com/files/members/3946/AXP717_Datasheet_V1.2_en.pdf).
+21H survives everything but a total loss of PMIC power. Bit 3 is VSYS
+undervoltage, 5 and 6 DCDC under and over voltage, 7 die over-temperature,
+1 software power-off, 0 the power key. A watchdog or SoC reset leaves 20H
+and 21H unchanged, so they describe the last real power cycle, not
+necessarily the last restart. Pair them with the kind.
+
+systemd's own pstore archiver is not built (`BR2_PACKAGE_SYSTEMD_PSTORE`
+is off), so nothing else empties pstore first. The collector mounts pstore
+itself when no init system did.
+
+## Why this placement
+
+| Range or rule | Owner | Why the window avoids it |
+| --- | --- | --- |
+| 40000000–50000000 | BL31, kernel, decode scratch, U-Boot image, DTB, initrd | [handoff map](BOOT_CONTRACT.md#memory-map-at-handoff-verified-2-gib-unit-smaller-units-not-yet-measured) |
+| 0x40000000 + 2^n | DRAM sizing writes alias test words (0x48000000, 0x50000000, 0x60000000) | 0x58000000 is not one |
+| top 96 MiB | U-Boot relocation; starts at 0x5a000000 on a 512 MiB unit | 32 MiB below that |
+
+The address is valid on 512 MiB, 1 GiB and 2 GiB units. No loader, layout
+or boot record changes. The DTB digest moves from `f3a42739…` to
+`e6708e52…`; kernel.sh checks both.
+
+Alternatives considered: building ramoops in (a postcore initcall on the
+boot path for the same coverage after the menu), a block backend (the
+sunxi MMC driver has no panic-safe write), PMIC data registers (the AXP717
+has none that survive power-off), and the H616 RTC general-purpose
+registers (survive power-off but only 32 bytes, and others already use
+them; for example [h700-suspend-stub](https://github.com/MagnominusGit/h700-suspend-stub/issues/1)
+keeps its stage in RTC + 0x10c).
+
+## Costs
+
+- Boot path: no new initcall work. The module loads in the deferred replay
+  (about 8 ms in the QEMU guest, console replay included). The PMIC
+  attribute adds one sysfs file at probe. The Image keeps its size
+  (15,796,232 bytes) and its lz4 -9 frame grows by 766 bytes. Device timing
+  still needs `bird-bench.py boot` before and after.
+- Memory: 128 KiB reserved. After the replay, ramoops.ko (40,768 bytes on
+  disk) and reed_solomon.ko (14,000) plus copies of old records until the
+  collector frees them.
+- Runtime: after ramoops loads, each kernel message also goes to the console
+  ring. The system logs little after boot. Nothing polls or wakes.
+- Storage: one small file per boot, at most eight crash directories of
+  about 100 KiB each.
+
+## Limits
+
+- A hang that never panics only shows as `reset-without-notice` with the
+  console tail. The soft and hard lockup detectors and a watchdog
+  pretimeout stay off; each adds a periodic wakeup.
+- Crashes before the second device replay leave no record.
+- A power loss or PMIC shutdown loses RAM. Then only the PMIC line helps.
+- RAM retention through the H700 SPL and DRAM init after a watchdog or
+  software reset is unproven. ECC turns a corrupted window into
+  `no-record`, never a false record.
+
+## Checks
+
+Results on 2026-12-20, Linux host, Ubuntu aarch64 GCC instead of the
+Buildroot toolchain: kernel.sh's own steps reproduced the pinned DTB
+before the overlay, the board and H616 clock order checks passed, and the
+QEMU check passed all six endings.
+
+```sh
+./run-host-tests.sh crashlog     # classification, pruning, card failure keeps RAM records
+python3 tools/system/check-crashlog-qemu.py IMAGE lib/modules/7.0.11
+```
+
+The QEMU check needs a kernel.sh build plus `SERIAL_AMBA_PL011` and its
+console. It applies crashlog.dtso to virt's DTB at the same address, then
+runs one QEMU process through power-on, orderly restart, panic, sysrq
+reset and a monitor reset after a hang, and finally a new process for a
+power loss.
+
+## Device trial
+
+Needs the unit's owner (C: startup work, B: Codex platform). One unit,
+disposable data, CPU mask fixed, 20% minimum on stable power.
+
+1. Install the integrated kernel and DTB. `bird-bench.py boot` and `mem`
+   before and after. Expect no menu change and 128 KiB less MemTotal.
+2. `echo b > /proc/sysrq-trigger`: expect `sysrq-reset`. This is the
+   retention proof through SPL and DRAM init on a warm reset.
+3. `echo c > /proc/sysrq-trigger` (panic=5): expect `kernel-panic`.
+4. `reboot`: expect `clean-restart`.
+5. Power off with the button, then on: expect `no-record` with 21H bit 0.
+6. Repeat 2 ten times. Any `no-record` means the window does not survive
+   and must move or the loader must preserve it.

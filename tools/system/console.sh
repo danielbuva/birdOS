@@ -284,6 +284,10 @@ bash /recipe/content-tuples.sh /bird/run-content.sh >/tmp/scope/content-tuples.h
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
     -I/contract -o usr/bin/bird-standby /recipe/bird-standby.c
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -fno-asynchronous-unwind-tables -fno-unwind-tables \
+    -o usr/bin/bird-crashlog /recipe/bird-crashlog.c
 # Never advertise the profile shortcut with a pre-integration SDK volume.
 # Check before moving the frontend into an optional pack.
 check_session() {

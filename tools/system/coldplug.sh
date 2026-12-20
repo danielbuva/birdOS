@@ -52,3 +52,22 @@ RemainAfterExit=yes
 ExecStart=/bin/sh -c 'set -- /run/bird/content-runner-*.state; [ ! -e "$$1" ] || sleep 4; exec systemctl start --no-block bird-coldplug.service'
 EOF
 ln -sfn ../bird-coldplug-idle.service "$units/rocknix.target.wants/bird-coldplug-idle.service"
+# The second replay loads ramoops. Save what the previous boot left in RAM
+# then, never on the way to the menu (docs/CRASH_LOG.md).
+mkdir -p "$units/bird-coldplug.service.wants"
+cat >"$units/bird-crashlog.service" <<'EOF'
+[Unit]
+Description=Keep the record of how the previous boot ended
+DefaultDependencies=no
+After=bird-coldplug.service
+ConditionPathIsDirectory=/storage/bird-data/Bird
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+ExecStart=/usr/bin/bird-crashlog
+EOF
+ln -sfn ../bird-crashlog.service "$units/bird-coldplug.service.wants/bird-crashlog.service"

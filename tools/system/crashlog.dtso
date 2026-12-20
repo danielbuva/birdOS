@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: GPL-2.0
+// Keep the kernel's last words across a restart (ramoops, docs/CRASH_LOG.md).
+// 0x58000000 lies above the loader's 0x40000000-0x50000000 window and below
+// U-Boot's top 96 MiB on 512 MiB, 1 GiB and 2 GiB units. It is not a
+// 0x40000000 + 2^n word that DRAM sizing writes. No-map keeps the linear map
+// from caching what ramoops maps write-combined.
+/dts-v1/;
+/plugin/;
+
+&{/reserved-memory} {
+	ramoops@58000000 {
+		compatible = "ramoops";
+		reg = <0x0 0x58000000 0x0 0x20000>;
+		no-map;
+		/* Three 32 KiB panic or oops records and a 32 KiB console ring. */
+		record-size = <0x8000>;
+		console-size = <0x8000>;
+		/* Reed-Solomon per block. A scrambled header reads as no record. */
+		ecc-size = <16>;
+	};
+};

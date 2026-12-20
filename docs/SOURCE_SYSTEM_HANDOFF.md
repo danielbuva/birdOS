@@ -363,7 +363,9 @@ C restarted during repeated [standby trials](BOOT_TO_GAME_HANDOFF.md#software-st
 The fresh Linux log has PSCI 1.1, CPU_IDLE with the menu governor but
 no registered idle driver, a 16 s sunxi watchdog and panic=5. Neither
 the current log nor an empty pstore distinguishes a reset, a panic or
-a supply event. There is no RAM or block pstore backend. Preserve the
+a supply event. The installed systems have no RAM or block pstore
+backend. The integrated source build adds a [crash log](CRASH_LOG.md)
+(ramoops plus the PMIC power-off cause), not yet installed. Preserve the
 existing recovery media. Keep C's CPU mask fixed. No hotplug or
 system sleep cycles on that unit.
 

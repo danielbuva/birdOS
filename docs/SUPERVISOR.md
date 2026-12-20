@@ -75,8 +75,9 @@ the job were missing.
 | `systemd-sysctl` | Kernel tuning | Fixed sysctl writes generated at build time | Before any service |
 | `systemd-modules-load` | Nothing at boot on C (no modules-load.d entry loads) | Dropped. Modules come from the device table | — |
 | `systemd-vconsole-setup` | tty font for the diagnostic console | Dropped unless a console user is found. Check accessibility first | — |
-| `systemd-journald` (+ two sockets, `/dev/log`) | Service stdout and stderr, `syslog()` callers | Each service's output goes to a bounded ring in `/run/bird/log`. `/dev/log` datagram socket kept for `syslog()` callers. Coordinate with the restart-surviving crash log work | Before any service |
+| `systemd-journald` (+ two sockets, `/dev/log`) | Service stdout and stderr, `syslog()` callers | Each service's output goes to a bounded ring in `/run/bird/log`. `/dev/log` datagram socket kept for `syslog()` callers. Kernel messages already survive a restart through the [crash log](CRASH_LOG.md); service rings stay in RAM | Before any service |
 | `systemd-udevd`, `systemd-udev-trigger`, `bird-coldplug{,-idle}` | wlroots/libinput, SDL, PipeWire, the mount helper, USB host drivers | See [device events](#device-events) | Boot set before services, rest when idle |
+| `bird-crashlog` | Whoever investigates an unexpected restart | Same program after `bird-coldplug`, nice 19. Under the device table, load `ramoops` when idle before it ([crash log](CRASH_LOG.md)) | When idle |
 | `systemd-machine-id-commit`, `machine-id.service` | D-Bus, PipeWire | PID 1 commits the per-card ID once, same rule as today | First boot only |
 | `userconfig.service` | Profiles | Same script, first boot only | First boot only |
 | `dbus.socket`, `dbus.service` | WirePlumber's device reservation and Bluetooth monitor, bluetoothd, NetworkManager, iwd | Started on demand when Bluetooth or Wi-Fi is switched on. Verify WirePlumber with no bus first | Off the boot path |
