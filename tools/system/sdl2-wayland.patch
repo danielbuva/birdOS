@@ -1,0 +1,10 @@
+--- a/src/video/wayland/SDL_waylandwindow.c
++++ b/src/video/wayland/SDL_waylandwindow.c
+@@ -2234,4 +2234,6 @@ void Wayland_DestroyWindow(_THIS, SDL_Window *window)
+
+-    if (data) {
++    /* A failed GL load can leave no native window for the next
++     * SDL_RecreateWindow attempt to destroy. */
++    if (data && wind) {
+ #ifdef SDL_VIDEO_OPENGL_EGL
+         if (wind->egl_surface) {

@@ -70,6 +70,10 @@ every OpenGL ES process, the kiosk and its client both. See
 GUID. Upstream walks the whole list twice for each line of the controller
 database, which cost about 28 ms in every SDL application. Order, priority,
 CRC and version matching stay as upstream.
+Both SDKs also skip a second Wayland teardown when EGL setup failed
+after the old window was destroyed. The headless guest exercises this
+path through SDL renderer creation. Use fresh prepared volumes for this
+input change.
 
 Both SDKs use libxkbcommon's own parser at build time to prepare the
 immutable libX11 UTF-8 Compose table. The target compiler lays out the

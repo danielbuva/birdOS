@@ -1532,7 +1532,7 @@ that picked the wrong frontend and missed the rename marker.
   the older engine, the updated runner keeps runemu settings and passes
   a private short link to an inherited descriptor. The original arm64
   engine selected it with dummy SDL and left Paks intact. This does not
-  upgrade stock save writes. [Source checkpoint checks](../tools/system/README.md#native-applications-without-compatibility-imports) cover failed writes, retries and rollback. Check real startup, hotkeys, cancellation
+  upgrade stock save writes. [Source checkpoint checks](../tools/system/README.md#foreground-save-completion) cover failed writes, retries and rollback. Check real startup, hotkeys, cancellation
   and return under the compositor. Avoid older unmodified starters.
 - Check PPSSPP same-stem titles in different folders, ambiguous legacy
   ownership, failed buffered close and final rename, cross-game Undo

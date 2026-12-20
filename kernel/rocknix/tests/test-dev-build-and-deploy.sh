@@ -692,7 +692,7 @@ expected_host_only = {
     "tools/system/trial.py": ("test-source-system.sh", "test-system-trial.py"),
     **{f"tools/system/{name}": ("test-source-system.sh",) for name in (
         "reader.sh", "reader.sources", "reader.patch", "check-reader.lua", "reader-catalogs.lua",
-        "sdl2-gamepad.patch", "check-gamepad-wait.py", "mesa-builtins.patch", "sdl2-mappings.patch",
+        "sdl2-gamepad.patch", "check-gamepad-wait.py", "mesa-builtins.patch", "sdl2-mappings.patch", "sdl2-wayland.patch",
         "xkbcommon-compose.patch", "prepare-compose.c", "check-compose.c",
         "providers.sh", "providers.sources", "port-libs.sh", "ports.sha256", "install-providers.sh", "armhf_defconfig", "armhf.sh", "armhf.sources", "armhf.mk", "start_portmaster.sh", "portmaster-control.txt",
         "bird-openbor.c", "bird-openbor.h", "openbor.patch", "check-openbor.c",

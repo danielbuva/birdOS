@@ -88,5 +88,19 @@ sdl.SDL_JoystickClose(pad)
 assert sdl.SDL_JoystickDetachVirtual(index) == 0
 wait(REMOVED)
 sdl.SDL_DestroyWindow(window)
+
+# Without a GPU the SDL software renderer still tries an accelerated
+# framebuffer, then recreates the Wayland window on failure.
+sdl.SDL_SetHint(b"SDL_RENDER_DRIVER", b"software")
+sdl.SDL_CreateRenderer.restype = c.c_void_p
+for _ in range(2):
+    window = c.c_void_p(sdl.SDL_CreateWindow(b"fallback", 0, 0, 320, 240, 4))
+    assert window, sdl.SDL_GetError()
+    renderer = c.c_void_p(sdl.SDL_CreateRenderer(window, -1, 0))
+    if renderer:
+        sdl.SDL_DestroyRenderer(renderer)
+    else:
+        assert sdl.SDL_GetError()
+    sdl.SDL_DestroyWindow(window)
 sdl.SDL_Quit()
-print("PASS controller wait, reconnect and fallback")
+print("PASS controller wait, reconnect and Wayland renderer fallback")
