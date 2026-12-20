@@ -203,7 +203,15 @@ trials need the Mac.
 2. **Device events.** `bird-dev` with the generated boot set and the
    generic path. udevd and hwdb leave SYSTEM. Guest checks compare the
    published records with udev's for the same devices.
-3. **Scopes, D-Bus on demand, scripts moved.** `bird-scope` on cgroup2,
+3. **Scopes, D-Bus on demand, scripts moved.** Status: `bird-scope` and
+   `bird-run.h` pick a native backend when `/run/bird/init.sock` exists. A
+   scope is then `/sys/fs/cgroup/system.slice/NAME`, the same path systemd
+   uses, so the freezer, standby lease, session record and trial probes are
+   unchanged. Its invocation ID is the directory's inode (unique per boot),
+   so a reused name never matches an old record. Kill uses `cgroup.kill`;
+   an emptied directory is collected on the next look. Audio and autostart
+   jobs go over the bird-init socket. Compiles with the SDK; not yet run on
+   C or in the guest.  `bird-scope` on cgroup2,
    the command socket and shim, and Bluetooth and Wi-Fi checks.
 4. **C trial.** `trial.sh` with `bird-init` as PID 1, alternated against the
    systemd SYSTEM, n=5: application contract, queued game PCM and second

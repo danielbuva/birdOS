@@ -14,6 +14,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/pidfd.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -26,6 +28,7 @@
 #define NO_INVOCATION SERVICE ".NoUnitForInvocationID"
 #define ROOT "/org/freedesktop/systemd1"
 #define SECOND 1000000
+#define SLICE "/system.slice/"
 
 enum result { ACTIVE, GONE, UNKNOWN };
 
@@ -57,6 +60,160 @@ static bool scope_name(const char *s)
     s += n + 1;
     n = strspn(s, "0123456789");
     return n && n <= 12 && !strcmp(s + n, ".scope");
+}
+
+/* Under bird-init (docs/SUPERVISOR.md) there is no unit manager. A scope is
+ * then a cgroup2 directory at the same path systemd would use, created and
+ * killed here. Its invocation ID is the directory's kernfs inode, never
+ * reused within a boot, repeated in both halves, so a reused name with a new
+ * directory is a different invocation. */
+#ifndef BIRD_INIT_SOCKET
+#define BIRD_INIT_SOCKET "/run/bird/init.sock"
+#endif
+#define CGROUP_SLICE "/sys/fs/cgroup/system.slice/"
+static bool native;
+
+static bool native_detect(void)
+{
+    return !access(BIRD_INIT_SOCKET, F_OK);
+}
+
+static uint64_t native_inode(const struct scope *s)
+{
+    uint64_t v = 0;
+    for (int i = 0; i < 8; i++)
+        v = v << 8 | s->id.bytes[i];
+    return v;
+}
+
+static void native_identity(struct scope *s, uint64_t inode)
+{
+    for (int i = 0; i < 8; i++)
+        s->id.bytes[i] = s->id.bytes[8 + i] = (uint8_t)(inode >> (56 - 8 * i));
+}
+
+static bool native_path(const char *unit, const char *file, char *out, size_t n)
+{
+    int k = snprintf(out, n, CGROUP_SLICE "%s%s%s", unit, file ? "/" : "", file ? file : "");
+    return k > 0 && (size_t)k < n;
+}
+
+/* One datagram to bird-init and its one-line reply. */
+static bool native_ask(const char *verb, const char *unit, char *reply, size_t n)
+{
+    char msg[160], name[96];
+    snprintf(name, sizeof(name), "%s", unit);
+    char *dot = strstr(name, ".service");
+    if (dot && !dot[8])
+        *dot = 0;
+    int len = snprintf(msg, sizeof(msg), "%s %s", verb, name);
+    struct sockaddr_un to = { .sun_family = AF_UNIX }, self = { .sun_family = AF_UNIX };
+    struct timeval tv = { .tv_sec = 1 };
+    snprintf(to.sun_path, sizeof(to.sun_path), "%s", BIRD_INIT_SOCKET);
+    int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    bool ok = fd >= 0 && !bind(fd, (struct sockaddr *)&self, sizeof(sa_family_t)) &&
+              !setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) &&
+              sendto(fd, msg, len, 0, (struct sockaddr *)&to, sizeof(to)) == len;
+    ssize_t r = ok ? recv(fd, reply, n - 1, 0) : -1;
+    if (fd >= 0)
+        close(fd);
+    if (r <= 0)
+        return false;
+    reply[r] = 0;
+    return strcmp(reply, "unknown") != 0;
+}
+
+/* Every process of the group, as systemd's Kill "all". */
+static bool native_signal(const struct scope *s, int sig)
+{
+    char path[160];
+    if (sig == SIGKILL) {
+        int fd;
+        if (!native_path(s->name, "cgroup.kill", path, sizeof(path)) ||
+            (fd = open(path, O_WRONLY | O_CLOEXEC)) < 0)
+            return false;
+        bool ok = write(fd, "1", 1) == 1;
+        close(fd);
+        return ok;
+    }
+    FILE *f = native_path(s->name, "cgroup.procs", path, sizeof(path)) ? fopen(path, "re") : NULL;
+    if (!f)
+        return false;
+    int pid;
+    while (fscanf(f, "%d", &pid) == 1)
+        kill(pid, sig);
+    fclose(f);
+    return true;
+}
+
+/* ACTIVE while the exact directory holds a process. An emptied directory is
+ * collected, as CollectMode=inactive-or-failed would. */
+static int native_inspect(const struct scope *s)
+{
+    char path[160], text[64];
+    struct stat st;
+    if (!native_path(s->name, NULL, path, sizeof(path)))
+        return UNKNOWN;
+    if (stat(path, &st))
+        return errno == ENOENT ? GONE : UNKNOWN;
+    if ((uint64_t)st.st_ino != native_inode(s))
+        return GONE;
+    char events[160];
+    int fd = native_path(s->name, "cgroup.events", events, sizeof(events)) ?
+             open(events, O_RDONLY | O_CLOEXEC) : -1;
+    ssize_t n = fd < 0 ? -1 : read(fd, text, sizeof(text) - 1);
+    if (fd >= 0)
+        close(fd);
+    if (n <= 0)
+        return UNKNOWN;
+    text[n] = 0;
+    if (strstr(text, "populated 0")) {
+        rmdir(path);
+        return GONE;
+    }
+    return strstr(text, "populated 1") ? ACTIVE : UNKNOWN;
+}
+
+static pid_t pid_of(int pidfd)
+{
+    char path[64], line[128];
+    snprintf(path, sizeof(path), "/proc/self/fdinfo/%d", pidfd);
+    FILE *f = fopen(path, "re");
+    pid_t pid = -1;
+    while (f && fgets(line, sizeof(line), f))
+        if (sscanf(line, "Pid: %d", &pid) == 1)
+            break;
+    if (f)
+        fclose(f);
+    return pid;
+}
+
+/* StartTransientUnit with mode "fail": an existing name refuses. */
+static int native_enclose(struct scope *s, int pidfd, char hex[SD_ID128_STRING_MAX], char **group)
+{
+    char path[160], procs[160], text[16];
+    struct stat st;
+    pid_t pid = pid_of(pidfd);
+    mkdir("/sys/fs/cgroup/system.slice", 0755);
+    if (pid <= 0 || !native_path(s->name, NULL, path, sizeof(path)) ||
+        !native_path(s->name, "cgroup.procs", procs, sizeof(procs)) || mkdir(path, 0755))
+        return UNKNOWN;
+    int fd = open(procs, O_WRONLY | O_CLOEXEC);
+    int len = snprintf(text, sizeof(text), "%d", pid);
+    bool joined = fd >= 0 && write(fd, text, len) == len;
+    if (fd >= 0)
+        close(fd);
+    if (!joined || stat(path, &st)) {
+        rmdir(path);
+        return UNKNOWN;
+    }
+    native_identity(s, st.st_ino);
+    sd_id128_to_string(s->id, hex);
+    if (asprintf(group, SLICE "%s", s->name) < 0) {
+        *group = NULL;
+        return UNKNOWN;
+    }
+    return ACTIVE;
 }
 
 static int64_t now_us(void)
@@ -96,6 +253,8 @@ static bool subscribe(struct scope *s, const char *event)
     /* An early launch already watches JobRemoved for audio. systemd
      * accepts Subscribe only once per connection. Keep the same match,
      * then let enclose filter the new job by both object and unit. */
+    if (native)
+        return true;
     if (s->subscription)
         return !strcmp(s->subscription, event);
     if (sd_bus_match_signal(s->bus, NULL, SERVICE, ROOT, MANAGER, event, notified, s) < 0 ||
@@ -109,6 +268,18 @@ static bool subscribe(struct scope *s, const char *event)
  * and always query the manager again, including after lost signals. */
 static bool wait_change(struct scope *s, int64_t until, int cancel)
 {
+    if (native) {
+        /* Nothing to subscribe to: look again after a short sleep, or at
+         * the deadline, or return early when cancelled. */
+        int64_t now = now_us();
+        if (now < 0)
+            return false;
+        int64_t end = until - now > 20000 ? now + 20000 : until;
+        struct pollfd p = { .fd = cancel, .events = POLLIN };
+        int r = poll(&p, cancel >= 0, end > now ? (int)((end - now + 999) / 1000) : 0);
+        s->notified = false;
+        return r >= 0 && !(cancel >= 0 && p.revents);
+    }
     for (;;) {
         int64_t now = now_us();
         if (now < 0)
@@ -152,6 +323,17 @@ static int inspect(struct scope *s, int sig)
     char *name = NULL, *load = NULL, *state = NULL;
     sd_bus_error error = SD_BUS_ERROR_NULL;
     int result = UNKNOWN;
+    if (native) {
+        result = native_inspect(s);
+        if (result != ACTIVE || !sig)
+            return result;
+        if ((sig == SIGTERM && !thaw(s)) || !native_signal(s, sig))
+            return UNKNOWN;
+        printf("content_scope=%s invocation=" SD_ID128_FORMAT_STR " action=%s\n",
+               s->name, SD_ID128_FORMAT_VAL(s->id), sig == SIGTERM ? "term" : "kill");
+        fflush(stdout);
+        return ACTIVE;
+    }
     if (sd_bus_get_property_string(s->bus, SERVICE, s->path, UNIT, "Id", &error, &name) < 0 ||
         strcmp(name, s->name) ||
         sd_bus_get_property_string(s->bus, SERVICE, s->path, UNIT, "LoadState", &error, &load) < 0 ||
@@ -197,7 +379,6 @@ out:
 #define BIRD_RUN "/run/bird"
 #endif
 #define LEASE BIRD_RUN "/standby.scope"
-#define SLICE "/system.slice/"
 struct lease {
     char unit[64], invocation[33];
     dev_t dev;
@@ -211,6 +392,8 @@ static bool matches_group(const char *name, const char *group)
 
 static bool scope_group(struct scope *s, char **group)
 {
+    if (native)
+        return asprintf(group, SLICE "%s", s->name) >= 0;
     return sd_bus_get_property_string(s->bus, SERVICE, s->path, SERVICE ".Scope",
                                       "ControlGroup", NULL, group) >= 0 &&
            matches_group(s->name, *group);
@@ -472,6 +655,8 @@ static int enclose(struct scope *s, int fd, char hex[SD_ID128_STRING_MAX], char 
 {
     sd_bus_message *reply = NULL;
     int result = UNKNOWN;
+    if (native)
+        return native_enclose(s, fd, hex, group);
     if (!subscribe(s, "JobRemoved") ||
         sd_bus_call_method(s->bus, SERVICE, ROOT, MANAGER, "StartTransientUnit",
                            NULL, &reply, "ssa(sv)a(sa(sv))", s->name, "fail", 4,
@@ -516,6 +701,7 @@ int main(int argc, char **argv)
     bool pause = argc == 2 && !strcmp(argv[1], "pause");
     if (argc == 2 && !strcmp(argv[1], "resume"))
         return standby_lock() >= 0 && thaw(NULL) ? ACTIVE : UNKNOWN;
+    native = native_detect();
     if (argc == 3 && !strcmp(argv[1], "run"))
         return run_game(argv[2]);
     if (argc == 2 && !strcmp(argv[1], "recover"))
@@ -530,7 +716,8 @@ int main(int argc, char **argv)
     s.name = argv[2];
     if (run && !handshake())
         return 125;
-    if (sd_bus_open_system(&s.bus) < 0 || sd_bus_set_method_call_timeout(s.bus, SECOND) < 0)
+    native = native_detect();
+    if (!native && (sd_bus_open_system(&s.bus) < 0 || sd_bus_set_method_call_timeout(s.bus, SECOND) < 0))
         goto out;
     if (pause)
         result = pause_foreground(&s);

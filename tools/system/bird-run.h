@@ -384,9 +384,11 @@ static int wait_contract(struct game *g, struct scope *s)
     if (contracts(g))
         return 0;
     int fd = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
+    char reply[64];
     if (fd < 0 || inotify_add_watch(fd, BIRD_RUN, IN_MOVED_TO | IN_CLOSE_WRITE) < 0 ||
-        sd_bus_call_method(s->bus, SERVICE, ROOT, MANAGER, "StartUnit", NULL, NULL, "ss",
-                           "rocknix-autostart.service", "replace") < 0)
+        (native ? !native_ask("start", "rocknix-autostart", reply, sizeof(reply)) :
+         sd_bus_call_method(s->bus, SERVICE, ROOT, MANAGER, "StartUnit", NULL, NULL, "ss",
+                            "rocknix-autostart.service", "replace") < 0))
         result = DECLINED;
     int64_t end = now_us() + 30 * SECOND, now;
     while (!result && !contracts(g)) {
@@ -528,7 +530,15 @@ static bool audio_ready(struct scope *s, int cancel)
     bool asked = false;
     for (;;) {
         bool ready = true;
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; native && i < 3; i++) {
+            char state[64];
+            bool known = native_ask("state", units[i], state, sizeof(state));
+            bool active = known && !strncmp(state, "running", 7);
+            if (!known || (asked && (!strncmp(state, "failed", 6) || !strncmp(state, "skipped", 7))))
+                return false;
+            ready &= active;
+        }
+        for (int i = 0; !native && i < 3; i++) {
             char *path = NULL, *state = NULL;
             bool known = sd_bus_path_encode(ROOT "/unit", units[i], &path) >= 0 &&
                          sd_bus_get_property_string(s->bus, SERVICE, path, UNIT, "ActiveState",
@@ -547,8 +557,10 @@ static bool audio_ready(struct scope *s, int cancel)
             s->any = asked = true;
             if (!subscribe(s, "JobRemoved"))
                 return false;
+            char reply[64];
             for (int i = 0; i < 3; i++)
-                if (sd_bus_call_method(s->bus, SERVICE, ROOT, MANAGER, "StartUnit", NULL, NULL,
+                if (native ? !native_ask("start", units[i], reply, sizeof(reply)) :
+                    sd_bus_call_method(s->bus, SERVICE, ROOT, MANAGER, "StartUnit", NULL, NULL,
                                        "ss", units[i], "replace") < 0)
                     return false;
             continue;
@@ -995,7 +1007,7 @@ out:
 static int session(struct game *g, struct scope *s, const char *request)
 {
     int result;
-    if (sd_bus_open_system(&s->bus) < 0 || sd_bus_set_method_call_timeout(s->bus, SECOND) < 0)
+    if (!native && (sd_bus_open_system(&s->bus) < 0 || sd_bus_set_method_call_timeout(s->bus, SECOND) < 0))
         return DECLINED;
     if ((result = wait_contract(g, s))) {
         if (result != DECLINED)
@@ -1162,11 +1174,29 @@ static int recover(void)
              * the group is never populated, the manager gets no empty
              * event and the unit stays active. No game can be in it. */
             char unit[80];
-            char *const args[] = { "/usr/bin/systemctl", "--no-block", "--quiet", "stop", unit, NULL };
-            snprintf(unit, sizeof(unit), "%s*.scope", prefix);
-            pid_t child = spawn(args);
-            if (child > 0)
-                waitpid(child, NULL, 0);
+            if (native) {
+                /* Kill and collect every directory of that dead owner. */
+                DIR *slice = opendir(CGROUP_SLICE);
+                struct dirent *g;
+                while (slice && (g = readdir(slice))) {
+                    struct scope dead = { .name = g->d_name };
+                    char path[160];
+                    if (strncmp(g->d_name, prefix, strlen(prefix)) || !scope_name(g->d_name) ||
+                        !native_path(g->d_name, NULL, path, sizeof(path)))
+                        continue;
+                    native_signal(&dead, SIGKILL);
+                    for (int t = 0; t < 200 && rmdir(path) && errno == EBUSY; t++)
+                        usleep(10000);
+                }
+                if (slice)
+                    closedir(slice);
+            } else {
+                char *const args[] = { "/usr/bin/systemctl", "--no-block", "--quiet", "stop", unit, NULL };
+                snprintf(unit, sizeof(unit), "%s*.scope", prefix);
+                pid_t child = spawn(args);
+                if (child > 0)
+                    waitpid(child, NULL, 0);
+            }
         }
         unlink(OSD);
         /* The kernel has already killed a dead owner's compositor. Wait until
