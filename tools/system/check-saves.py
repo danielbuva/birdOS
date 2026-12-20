@@ -1,9 +1,11 @@
 """Run the real source frontend in the disposable guest, without any devices."""
+import json
 import os
 from pathlib import Path
 import resource
 import signal
 import subprocess
+import sys
 import tempfile
 
 
@@ -21,8 +23,85 @@ def cartridge():
     return rom
 
 
-def check(frontend, core, provider=None):
-    def run(zip_files, limited=False, append=False, state_support=True):
+def pce_cartridge():
+    # Original 8 KiB HuCard; no commercial ROM or BIOS.
+    code = bytearray()
+    marks = {}
+    fixups = []
+    def emit(*values):
+        code.extend(values)
+    def lda(value):
+        emit(0xA9, value)
+    def sta(address):
+        emit(0x8D, address & 255, address >> 8)
+    def write(address, value):
+        lda(value)
+        sta(address)
+    def label(name):
+        marks[name] = len(code)
+    def branch(op, target):
+        emit(op, 0)
+        fixups.append((len(code) - 1, target))
+
+    emit(0x78, 0xD8, 0xD4) # SEI / CLD / CSH
+    lda(0xFF); emit(0x53, 1) # TAM #$01: bank 0 maps I/O
+    lda(0xF8); emit(0x53, 2) # TAM #$02: bank 1 maps work RAM
+    lda(0xF7); emit(0x53, 4) # TAM #$04: bank 2 maps backup RAM
+    write(0x2000, 0) # previous pad bit
+    write(0x2001, 0) # volatile frame counter
+    write(0x0000, 5); write(0x0002, 8) # observe vblank via VDC status
+    write(0x0800, 0) # PSG channel 0
+    write(0x0801, 0xFF) # master left/right balance
+    write(0x0804, 0) # channel stopped, waveform writes allowed
+    for sample in [5]*16 + [26]*16:
+        write(0x0806, sample)
+    write(0x0802, 0)
+    write(0x0803, 1) # period $100
+    write(0x0805, 0xFF)
+    write(0x0804, 0x9F)
+
+    label('loop')
+    emit(0xAD, 0, 0, 0x29, 0x20) # LDA VDC status; AND #vblank
+    branch(0xF0, 'read_pad')
+    emit(0xEE, 0x41, 0x40) # increment persistent frame counter
+    emit(0xEE, 0x01, 0x20, 0xAD, 0x01, 0x20) # increment/load volatile counter
+    sta(0x4042) # mirror volatile progress onto battery for external check
+    label('read_pad')
+    write(0x1000, 3)
+    write(0x1000, 0)
+    emit(0xAD, 0, 0x10, 0x29, 1) # LDA $1000; AND #1 (I, active-low)
+    branch(0xD0, 'up')
+    emit(0xAD, 0, 0x20) # LDA $2000; already held?
+    branch(0xD0, 'held')
+    write(0x2000, 1)
+    emit(0xEE, 0x40, 0x40) # INC $4040, one per observed press
+    label('held')
+    lda(0x38)
+    branch(0x80, 'draw')
+    label('up')
+    write(0x2000, 0)
+    lda(0x07)
+    label('draw')
+    emit(0xAA) # TAX, hold color while resetting palette address
+    write(0x0402, 0)
+    write(0x0403, 1)
+    emit(0x8A) # TXA
+    sta(0x0404)
+    write(0x0405, 0)
+    branch(0x80, 'loop')
+
+    for offset, target in fixups:
+        displacement = marks[target] - (offset + 1)
+        assert -128 <= displacement <= 127
+        code[offset] = displacement & 255
+    rom = bytearray(8192)
+    rom[:len(code)] = code
+    rom[-2:] = b'\x00\xe0' # reset runs from bank 0 mapped at $e000
+    return rom
+
+
+def check(frontend, core, provider=None, pce=False):
+    def run(zip_files, limited=False, append=False, state_support=True, resume=True):
         opts = dict(video_driver="null", audio_driver="null",
                     input_driver="null", input_joypad_driver="null",
                     video_threaded=False, video_vsync=False, config_save_on_exit=False,
@@ -33,9 +112,18 @@ def check(frontend, core, provider=None):
                     savefile_directory=folder, sort_savefiles_enable=False,
                     sort_savestates_enable=False, savefiles_in_content_dir=False,
                     savestates_in_content_dir=False, savestate_auto_save=True,
-                    savestate_auto_load=True, savestate_thumbnail_enable=True,
+                    savestate_auto_load=resume, savestate_thumbnail_enable=True,
                     savestate_file_compression=zip_files, save_file_compression=zip_files,
                     auto_overrides_enable=False, auto_remaps_enable=False)
+        if pce:
+            actions = folder / "actions.json"
+            actions.write_text(json.dumps([
+                dict(frame=0, action=1, param_num=0, param_str="PCE fixture"),
+                dict(frame=12, action=16, param_num=1 << 8),  # RetroPad A
+                dict(frame=20, action=32, param_num=1 << 8),
+            ]))
+            opts.update(input_driver="test", input_joypad_driver="test",
+                        test_input_file_joypad=actions, input_player1_a_btn=8)
         extra = []
         if provider:
             # Retained configuration points at an overlay and a legacy
@@ -80,9 +168,36 @@ def check(frontend, core, provider=None):
 
     with tempfile.TemporaryDirectory(prefix="bird-saves.") as tmp:
         folder = Path(tmp)
-        rom = folder / "Save.gb"
+        rom = folder / ("Save.pce" if pce else "Save.gb")
         cfg = folder / "test.cfg"
-        rom.write_bytes(cartridge())
+        rom.write_bytes(pce_cartridge() if pce else cartridge())
+        if pce:
+            state_dir = Path(provider["BIRD_PROVIDER_STATES"]) if provider else folder
+            save_dir = Path(provider["BIRD_PROVIDER_SAVES"]) if provider else folder
+            state, sram = state_dir / "Save.state.auto", save_dir / "Save.srm"
+            assert not state.exists() and not sram.exists()
+            legacy = folder / "Save.state.auto"
+            if provider:
+                legacy.write_bytes(b"unattributed state")
+            first = run(False)
+            assert "Resume applied." not in first
+            good = sram.read_bytes()
+            count, session = good[0x41:0x43]
+            assert len(good) == 2048 and 10 < count < 64 and count == session and good[0x40] == 1
+            assert state.read_bytes().startswith(b"RASTATE")
+            assert "Resume applied." in run(False)
+            next_count, next_session = sram.read_bytes()[0x41:0x43]
+            assert count < next_count == next_session and sram.read_bytes()[0x40] == 2
+            # A fresh session must read the battery, but not its old volatile counter.
+            assert "Resume applied." not in run(False, resume=False)
+            last_count, last_session = sram.read_bytes()[0x41:0x43]
+            assert next_count < last_count and last_count - next_count == last_session
+            assert sram.read_bytes()[0x40] == 3
+            if provider:
+                assert legacy.read_bytes() == b"unattributed state"
+                assert not (folder / "Save.srm").exists()
+            print("PASS PCE HuCard battery and automatic resume:", count, next_count, last_count, flush=True)
+            return
         if provider:
             legacy = folder / "Save.state.auto"
             legacy.write_bytes(b"unattributed")
@@ -148,17 +263,20 @@ def check(frontend, core, provider=None):
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("enable Python checks")
+    pce = sys.argv[1:2] == ["--pce"]
+    frontend = sys.argv[2:] if pce and len(sys.argv) > 2 else ["/usr/bin/retroarch"]
+    core_name, title = ("beetle_pce_fast", "PCE/Save.pce") if pce else ("gambatte", "GB/Save.gb")
     if "BIRD_PROVIDER_DIR" in os.environ:
         import hashlib
         provider = {k: os.environ[k] for k in ("BIRD_PROVIDER_DIR", "BIRD_PROVIDER_STATES",
                     "BIRD_PROVIDER_SAVES", "LIBRETRO_DIRECTORY", "BIRD_PROVIDER_ID", "BIRD_PROVIDER_CORE")}
         assert provider["LIBRETRO_DIRECTORY"] == provider["BIRD_PROVIDER_DIR"]
-        core = Path(provider["BIRD_PROVIDER_DIR"]) / "gambatte_libretro.so"
+        core = Path(provider["BIRD_PROVIDER_DIR"]) / f"{core_name}_libretro.so"
         key = "_".join(hashlib.sha256(p.read_bytes()).hexdigest()
                        for p in (core, core.with_suffix(".info")))
-        assert provider["BIRD_PROVIDER_ID"] == key
-        assert provider["BIRD_PROVIDER_STATES"].endswith(f"/States/gambatte_p1_{key}/GB/Save.gb")
-        assert provider["BIRD_PROVIDER_SAVES"].endswith(f"/Saves/gambatte_p1_{key}/GB/Save.gb")
-        check(["/usr/bin/retroarch"], core, provider)
+        assert provider["BIRD_PROVIDER_ID"] == key and provider["BIRD_PROVIDER_CORE"] == core_name
+        assert provider["BIRD_PROVIDER_STATES"].endswith(f"/States/{core_name}_p1_{key}/{title}")
+        assert provider["BIRD_PROVIDER_SAVES"].endswith(f"/Saves/{core_name}_p1_{key}/{title}")
+        check(frontend, core, provider, pce=pce)
     else:
-        check(["/usr/bin/retroarch"], Path("/tmp/cores/gambatte_libretro.so"))
+        check(frontend, Path(f"/tmp/cores/{core_name}_libretro.so"), pce=pce)

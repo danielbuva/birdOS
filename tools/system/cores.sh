@@ -162,6 +162,11 @@ one() (
         a5200|cap32|dosbox_pure|freeintv|neocd|pokemini|prosystem) ;;
         fmsx) args=(-f /recipe/msx.mk) ;;
         puae2021) args=("LDFLAGS=-Wl,--no-undefined -lm -lpthread") ;;
+        beetle_pce_fast)
+            output=${core/beetle/mednafen}_libretro
+            metadata=$output
+            # Pin the version even when the archive sits inside another Git checkout.
+            args=("GIT_VERSION=\" ${sha:0:7}\"") ;;
         beetle_*) output=${core/beetle/mednafen}_libretro; metadata=$output ;;
         fuse|genesis_plus_gx|gw) args=(-f Makefile.libretro) ;;
         gambatte) args=(-f Makefile.libretro platform=unix "GIT_VERSION=\" ${sha:0:10}\"") ;;
@@ -243,6 +248,7 @@ one() (
     dest="$work/pack/usr/$libdir/libretro"
     mkdir -p "$dest"
     "$STRIP" -o "$dest/${core}_libretro.so" "$so"
+    chmod 0755 "$dest/${core}_libretro.so"
     install -m 644 "$info" "$dest/${core}_libretro.info"
     cd "$dest"
     if [[ $arch = arm ]]; then
