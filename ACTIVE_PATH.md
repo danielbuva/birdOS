@@ -2,7 +2,7 @@
 
 This document is the authority for the code that builds, installs and runs the
 installed birdOS system, **stock-root v6.23**. The independent system has its
-own [handoff](docs/SOURCE_SYSTEM_HANDOFF.md) and is not installed.
+own [handoff](docs/SOURCE_SYSTEM_HANDOFF.md#installed-development-system-on-b) and runs privately on B.
 
 | Accepted release | Value |
 | --- | --- |

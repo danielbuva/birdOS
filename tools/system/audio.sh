@@ -36,15 +36,53 @@ monitor.alsa.rules = [
   }
 ]
 EOF
-# The entry the default set ends up with, so names, ports and saved volumes
-# stay the same.
-{
-    printf '[General]\nauto-profiles = yes\n\n'
-    sed -n '/^\[Mapping stereo-fallback\]$/,/^$/{/^fallback =/d;/^paths-input =/d;p;}' "$sets/default.conf"
-    echo 'direction = output'
-} >"$sets/bird-codec.conf"
-grep -qx 'device-strings = hw:%f' "$sets/bird-codec.conf"
-grep -q '^paths-output = .*analog-output-speaker analog-output-headphones' "$sets/bird-codec.conf"
+# H616's DAC switch gates the sample clock. The generic speaker path
+# finds the amplifier but leaves DMA stalled on a fresh codec. Keep the
+# stereo sink and assign these two paths only to the built-in codec.
+cat >"$sets/bird-codec.conf" <<'PROFILE'
+[General]
+auto-profiles = yes
+
+[Mapping stereo-fallback]
+device-strings = hw:%f
+channel-map = front-left,front-right
+paths-output = bird-speaker bird-headphones
+priority = 1
+direction = output
+PROFILE
+
+for route in speaker headphones; do
+    if [ "$route" = speaker ]; then
+        priority=100 icon=audio-speakers amp=on plugged=no unplugged=unknown
+    else
+        priority=99 icon=audio-headphones amp=off plugged=yes unplugged=no
+    fi
+    cat >"$sets/../paths/bird-$route.conf" <<PATHFILE
+[General]
+priority = $priority
+description-key = analog-output-$route
+
+[Properties]
+device.icon_name = $icon
+
+[Jack Headphone]
+state.plugged = $plugged
+state.unplugged = $unplugged
+
+[Element DAC]
+required = switch
+switch = on
+volume = zero
+
+[Element Line Out]
+required = volume
+switch = mute
+volume = merge
+
+[Element Speaker]
+switch = $amp
+PATHFILE
+done
 
 mkdir -p "$units/wireplumber@bluetooth.service.d" "$units/bluetooth.service.wants"
 printf '[Unit]\nBindsTo=bluetooth.service\nAfter=bluetooth.service wireplumber.service\n' \

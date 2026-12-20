@@ -29,6 +29,26 @@ for applet in STAT UDHCPD; do grep -qx "CONFIG_$applet=y" "$dir/busybox.fragment
 export BIRD_SOURCE_DIR
 BIRD_SOURCE_DIR=$(mktemp -d)
 trap 'rm -rf "$BIRD_SOURCE_DIR"' EXIT
+# Check the two fixed codec routes without needing a sound card.
+(
+    root=$BIRD_SOURCE_DIR/audio
+    mkdir -p "$root"/{conf,units,mixer/paths,mixer/profile-sets}
+    sh "$dir/audio.sh" "$root/units" "$root/conf" "$root/mixer/profile-sets"
+    grep -Fxq 'paths-output = bird-speaker bird-headphones' "$root/mixer/profile-sets/bird-codec.conf"
+    for route in speaker headphones; do
+        amp=off
+        if [[ $route = speaker ]]; then amp=on; fi
+        awk -v amp="$amp" '
+            /^\[/ { section=$0 }
+            section=="[Element DAC]" && $0=="switch = on" { dac++ }
+            section=="[Element Line Out]" && $0=="switch = mute" { mute++ }
+            section=="[Element Line Out]" && $0=="volume = merge" { volume++ }
+            section=="[Element Speaker]" && $0=="switch = " amp { speaker++ }
+            section=="[Jack Headphone]" && $0=="state.plugged = " (amp=="on" ? "no" : "yes") { jack++ }
+            END { exit !(dac==1 && mute==1 && volume==1 && speaker==1 && jack==1) }
+        ' "$root/mixer/paths/bird-$route.conf"
+    done
+)
 # Keep the reader alive through trailing record padding without hiding
 # a truncated member or an unsuccessful producer.
 (

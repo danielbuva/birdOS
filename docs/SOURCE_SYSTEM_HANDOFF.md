@@ -1,12 +1,58 @@
 # Independent system handoff
 
 The independent system is built from pinned source without a ROCKNIX image.
-It is a private comparison path. Nothing from it is installed, and no
-production selector, signing key, update authority or loader uses it.
+B runs the private development build. The production release, trust model,
+update authority and experimental loader are unchanged.
 
 Read with the [roadmap](../ROADMAP.md), the [ownership map](../ROCKNIX_AUDIT.md#stage-1-ownership-map),
 the [recipes and contracts](../tools/system/README.md) and the
 [runtime evidence](BOOT_TO_GAME_HANDOFF.md).
+
+## Installed development system on B
+
+Card B, slot 2, 2 GiB, original layout A and experimental loader
+`7b370b2a`. The complete original card was read twice and the recovery
+copy verified before replacing the two filesystems. Retain the whole
+prefix. Use the private B wrapper in the device lab instructions for SSH.
+Keep personal saves out of this profile.
+
+- `v6.23-bdev`, manifest `e03d25941d89`, SYSTEM `3ce607b9d06f`,
+  Linux 7.0.11 `d2f7b709ffef`, panel DTB `e6458c1fc25c`. Incremental
+  multilib with 38 cores. Apps, launcher, early init and composition at
+  a088914 reused the 35d7fd8 base and 6edfe16 stage inputs. Later main
+  changes require fresh qualification. The actual B filesystems passed
+  guest startup and SSH checks before card installation.
+- First boot reached the menu but the generic codec profile left DAC off.
+  PCM stalled and two game exits timed out (137). Enabling DAC restored
+  DMA. B runs the generated [mixer paths](../tools/system/README.md#audio-session)
+  via a persistent WirePlumber override. The SYSTEM digest excludes it.
+  Check the next integrated root without the override, including jack
+  insertion, unplug, saved levels and first sound.
+- Physical display, D-pad, tone, video and reading passed. Gambatte, mGBA
+  and Beetle PCE Fast resumed and saved across ordinary shutdown. All
+  three returned to the selected row with input ownership restored.
+  ARM32 gpSP ran 120 frames with null drivers. Volume survived restart.
+- With the override, warm counter to usable menu was 1078–1079 ms (n=2),
+  cold 1214 ms (n=1). Linux input 190–193 ms, usable 192–195 ms, storage
+  620–639 ms and apps 3220–3240 ms. First Gambatte selection after boot
+  reached the KMS buffer log at 882 ms and moving PCM at 1262 ms. Repeat
+  109 and 301 ms (one pair, 20 ms polling). Neither measures perception.
+  The closed reference lacked power margin for a matched launch trial.
+- A separate closed-lid reboot entered native guarded standby. Apps took
+  4960 ms from Linux. The synchronous boot-volume step failed while the
+  standby record blocked writes. CPU parking followed at 5000 ms. The
+  speaker route persisted muted across that reboot. First software wake
+  retained mute. A volume key restored sound routing, then a normal
+  close/wake restored level 55 unmuted. Check ownership across restart
+  without overriding intentional mute. Start open for performance trials.
+- Prioritize cold provider and graphics startup. The smaller kernel loaded
+  about 74 ms faster than the reference, while initramfs transfer and
+  unpack added about 16 and 13 ms respectively. Check the extra 190–210 ms
+  to app readiness with the override against integrated audio prewarming.
+  Keep the H700 mixer behavior, fixed controls, provider compatibility
+  scripts and verified suspend policy until their consumers are covered.
+  Inspect the Wayland probe before direct KMS and repeated service setup
+  before removing libraries or accessory paths.
 
 ## Private integration
 
@@ -33,9 +79,8 @@ records each stage, hash and length. Keep the earlier
   SYSTEM to `v6.23-multilib` at e4ca6b5 with an empty catalogue. Deployment
   manifest `6796cc6ccf51`, whole file `907ee96611c3`. An ARM64 guest
   mounted the actual FAT and exFAT partitions through to services.
-- C ran its own trial PID 1 from RAM under the installed kernel. No
-  independent physical boot. Trust, installation, loader changes and
-  migration of real saves remain open. Preserve the installed reference.
+- C ran its own trial PID 1 from RAM under the installed kernel. Preserve
+  C's installed reference. Production trust and save migration remain open.
 
 ### Matched trials on C
 
@@ -138,7 +183,7 @@ Differences from 15 December, 330 of 11,076 files in the multilib image:
 | Unit | Installed | Notes |
 | --- | --- | --- |
 | A with card A | Recorded as v6.23-full, slot 1 | Not rechecked |
-| B with card B | Recorded as v6.23-full, slot 2 | Experimental inline loader. Used for loader work |
+| B with card B | v6.23-bdev, slot 2 | Independent development, experimental inline loader |
 | C with card C | v6.23-packs1, manifest b69dec7e, GB and Listen, Linux 7.0.11, one-copy loader e739931c | 2048 MiB, layout A, DATA p2, USB slot 0. Used for runtime work |
 
 Read `kernel/work/device-lab/README.md` before SSH. Verify SID, CID, layout,

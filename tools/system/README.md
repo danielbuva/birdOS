@@ -694,7 +694,12 @@ they start sooner. Nothing is dropped.
 a second instance, `wireplumber@bluetooth`, that lives exactly as long as
 `bluetoothd`. The main instance keeps routing, volume and defaults. The
 speaker codec gets a fixed profile instead of a search through surround,
-digital and capture layouts. Its sink, ports and volume names are unchanged.
+digital and capture layouts. Keep the stereo-fallback sink. The dedicated
+bird-speaker and bird-headphones paths enable DAC, put mute and volume on
+Line Out and switch the speaker amplifier according to the headphone jack.
+The generic path could report RUNNING with no DMA progress on B. See
+[B qualification](../../docs/SOURCE_SYSTEM_HANDOFF.md#installed-development-system-on-b)
+for the installed override and remaining jack tests.
 HDMI and USB sound cards still use the general search. With Bluetooth on, the
 two instances together use about 2 MB more than one did. A real Bluetooth
 headset has not been tried with the split.
