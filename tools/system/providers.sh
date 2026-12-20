@@ -23,7 +23,11 @@ echo '394135f005e3a982f36287c1bbbfdddfb6bf653c82ae085ce611586d84d38e7c  extensio
 [[ $1 != fetch-native-apps ]] || exit 0
 [[ $1 != fetch-providers ]] || exec bash /recipe/port-libs.sh "$1"
 make "${opts[@]}" "${deps[@]}"
-make "${opts[@]}" "${deps[@]/%/-legal-info}"
+# Per-package legal targets append to the base manifest without updating
+# its checksums. Give these seven packages their own complete Buildroot
+# report, including dependencies. Repeating this stage replaces that report.
+make "${opts[@]}" "PACKAGES=${deps[*]}" LEGAL_INFO_DIR=/work/root/extension-legal-info legal-info
+(cd extension-legal-info && sha256sum --quiet -c legal-info.sha256)
 # Autotools leaves SDK RPATHs on SDL extensions until Buildroot finalizes the target.
 make target-finalize
 

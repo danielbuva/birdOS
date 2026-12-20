@@ -44,9 +44,14 @@ and any kernel ABI change separately. See the [manual](https://buildroot.org/dow
 
 Inspect `/work/root` inside the volume. `packages.json` gives dependency,
 version, license and patch details. `archives.sha256` lists individual
-source digests. `legal-info/` covers Buildroot packages. Audit extra
-application inputs separately. The ROCKNIX archive supplies H700 sources,
-including the early init template. The template has to reproduce the
+source digests. `legal-info/` covers the base. Native and compatibility
+providers regenerate `extension-legal-info/` for the seven extra packages
+and their dependencies without appending to the base manifest. Use
+`extensions.json` for the additional choices. Verify `legal-info.sha256`
+inside each report and audit application inputs separately.
+
+The ROCKNIX archive supplies H700 sources, including the early init
+template. The template has to reproduce the
 existing upstream script SHA-256 before the birdOS overlay transforms it.
 
 The base targets Cortex-A53 with GCC 14.4, glibc 2.41 and 6.12 userspace
