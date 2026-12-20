@@ -5,15 +5,6 @@
 set -u
 
 ACTION=${1:-restore}
-case "$ACTION" in
-	restore|boot|boot-route) ;;
-	*)
-	/usr/bin/volume "$ACTION" || exit 1
-	pactl -- set-sink-mute @DEFAULT_SINK@ 0 || exit 1
-	exit 0
-		;;
-esac
-
 CONFIG=/storage/.config/system/configs/system.cfg
 PENDING=/run/bird/boot-volume-pending
 
@@ -38,8 +29,108 @@ saved_volume() {
 normalize_volume() {
 	case "$DESIRED_VOLUME" in
 		''|*[!0-9]*) DESIRED_VOLUME=50 ;;
-		*) [ "$DESIRED_VOLUME" -le 100 ] 2>/dev/null || DESIRED_VOLUME=50 ;;
+		*) [ "$DESIRED_VOLUME" -le 100 ] 2>/dev/null || DESIRED_VOLUME=50
+			while [ "${#DESIRED_VOLUME}" -gt 1 ] && [ "${DESIRED_VOLUME#0}" != "$DESIRED_VOLUME" ]; do
+				DESIRED_VOLUME=${DESIRED_VOLUME#0}
+			done ;;
 	esac
+}
+
+# The volume worker and both launchers share the same short write section.
+# Never hold it while waiting for a route or inspecting an idle sink.
+LOCK=/run/bird/volume.lock
+TOKEN=${2:-}
+export LC_ALL=C
+
+selected_sink() {
+	SINK=$(pactl get-default-sink 2>/dev/null) || return 1
+	case "$SINK" in ''|auto_null|@*|-*) return 1 ;; esac
+}
+
+same_sink() {
+	selected=$(pactl get-default-sink 2>/dev/null) && [ "$selected" = "$SINK" ]
+}
+
+# Accept only an unambiguous percentage on every channel. In particular a
+# matching right channel must never authorize a louder left one.
+gain() {
+	OUTPUT=$(pactl get-sink-volume "$SINK" 2>/dev/null) || return 1
+	printf '%s\n' "$OUTPUT" | awk -F/ '
+		/^Volume:/ && NF >= 3 && NF % 2 == 1 {
+			for (i = 2; i < NF; i += 2) {
+				if ($i !~ /^[[:space:]]*[0-9]+%[[:space:]]*$/) exit 1
+				if (i == 2) level = $i + 0
+				else if (level != $i + 0) level = "mixed"
+			}
+			print level
+			exit
+		}'
+}
+
+# A delayed restore belongs to exactly one launch. The native lease is
+# version 3, the guarded shell lease is version 2. A standalone diagnostic
+# can still request a synchronous restore without a token.
+live_request() {
+	[ ! -e /run/bird/standby.state ] || return 1
+	[ -n "$TOKEN" ] || return 0
+	case "$TOKEN" in *[!0-9a-f-]*) return 1 ;; esac
+	LEASE=/run/bird/content-runner-$TOKEN.state
+	[ -f "$LEASE" ] || return 1
+	{
+		IFS= read -r version || return 1
+		case "$version" in
+			version=2) IFS= read -r armed && [ "$armed" = armed=1 ] || return 1 ;;
+			version=3) ;;
+			*) return 1 ;;
+		esac
+		IFS= read -r owner && [ "$owner" = "session_token=$TOKEN" ] || return 1
+	} <"$LEASE" || return 1
+	# The crash guard can still be cleaning up a dead owner.
+	pid=${TOKEN#*-}
+	pid=${pid%-*}
+	case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+	IFS= read -r proc <"/proc/$pid/stat" || return 1
+	set -- ${proc##*) }
+	[ "${1:-Z}" != Z ] && [ "${20:-}" = "${TOKEN##*-}" ]
+}
+
+# Match ROCKNIX's five-point key steps. Only explicit changes persist.
+# A key during route discovery must still update the requested level.
+volume_key() {
+	flock -x 6 || return 1
+	DESIRED_VOLUME=$(saved_volume) || return 1
+	normalize_volume
+	case "$ACTION" in
+		up|+) DESIRED_VOLUME=$((DESIRED_VOLUME + 5)) ;;
+		down|-) DESIRED_VOLUME=$((DESIRED_VOLUME - 5)) ;;
+		''|*[!0-9]*) return 1 ;;
+		*) DESIRED_VOLUME=$ACTION ;;
+	esac
+	[ "$DESIRED_VOLUME" -le 100 ] || DESIRED_VOLUME=100
+	[ "$DESIRED_VOLUME" -ge 0 ] || DESIRED_VOLUME=0
+	if selected_sink && pactl -- set-sink-volume "$SINK" "$DESIRED_VOLUME%" &&
+		[ "$(gain)" = "$DESIRED_VOLUME" ] && same_sink && [ ! -e /run/bird/standby.state ]; then
+		pactl -- set-sink-mute "$SINK" 0 || :
+	fi
+	# An explicit system preference takes priority over the bare key.
+	key=audio.volume
+	grep -q '^system\.audio\.volume=.' "$CONFIG" 2>/dev/null && key=system.audio.volume
+	set +u
+	. /etc/profile.d/001-functions || return 1
+	set_setting "$key" "$DESIRED_VOLUME"
+}
+
+case "$ACTION" in
+	restore) live_request || exit 0 ;;
+	boot|boot-route) ;;
+	*) volume_key 6>>"$LOCK"; exit $? ;;
+esac
+
+boot_gain() {
+	flock -x 6 || return 1
+	DESIRED_VOLUME=$(saved_volume) || return 1
+	normalize_volume
+	same_sink && pactl -- set-sink-volume "$SINK" "$DESIRED_VOLUME%"
 }
 
 # PipeWire creates auto_null before WirePlumber publishes the internal
@@ -49,13 +140,7 @@ normalize_volume() {
 if [ "$ACTION" = boot-route ]; then
 	for delay in 0 0.05 0.10 0.20 0.40 0.80; do
 		[ "$delay" = 0 ] || sleep "$delay"
-		SINK=$(pactl get-default-sink 2>/dev/null) || continue
-		# Before a default exists, Pulse can return the unresolved
-		# @DEFAULT_SINK@ alias itself, even with a successful exit.
-		case "$SINK" in ''|auto_null|@*) continue ;; esac
-		DESIRED_VOLUME=$(saved_volume) || exit 1
-		normalize_volume
-		pactl -- set-sink-volume "$SINK" "$DESIRED_VOLUME%" || continue
+		selected_sink && boot_gain 6>>"$LOCK" || continue
 		IFS=' ' read -r NOW _ </proc/uptime || NOW=unknown
 		printf 'Bird boot volume applied uptime=%s\n' "$NOW"
 		exit 0
@@ -124,17 +209,8 @@ if [ "$ACTION" = boot ]; then
 		start_boot_volume 7>"$PENDING"; then
 		exit 0
 	fi
-	# WirePlumber can publish the speaker after Pulse accepts clients. Try
-	# the real operation first. Only a failure gets a bounded retry, without
-	# loading another switch module, changing mute or rewriting system.cfg.
-	pactl -- set-sink-volume @DEFAULT_SINK@ "$DESIRED_VOLUME%" && exit 0
-	exec timeout --kill-after=1s 2s sh -c '
-		for delay in 0.05 0.10 0.20 0.40 0.80; do
-			sleep "$delay"
-			pactl -- set-sink-volume @DEFAULT_SINK@ "$1" && exit 0
-		done
-		exit 1
-	' bird-boot-volume "$DESIRED_VOLUME%"
+	# The synchronous fallback observes the same key and route rules.
+	exec timeout --kill-after=1s 2s "$0" boot-route
 fi
 
 JACK_CONTROL=$(/usr/bin/amixer -c 0 cget \
@@ -152,54 +228,77 @@ case "$SPEAKER_CONTROL" in
 	*'values=on'*) SPEAKER_STATE=on ;;
 	*'values=off'*) SPEAKER_STATE=off ;;
 esac
-if [ "$REQUIRED_SPEAKER" != unknown ]; then
-	if [ "$SPEAKER_STATE" = unknown ]; then
-		ROUTE_ACTION=inspect-failed
-	elif [ "$SPEAKER_STATE" != "$REQUIRED_SPEAKER" ]; then
-		# The sink is normally suspended here. Do not wake it with a PulseAudio
-		# mute write before changing the independent fixed speaker amplifier.
-		if /usr/bin/amixer -q -c 0 cset "name='Speaker Switch'" \
-			"$REQUIRED_SPEAKER"; then
-			ROUTE_ACTION=changed
-		else
-			ROUTE_ACTION=change-failed
-		fi
-	fi
+# Read the mixer and Pulse state before competing with the keys. Recheck
+# the preference, route and lease after all potentially slow observations.
+CURRENT_VOLUME=
+CURRENT_MUTE=unknown
+if selected_sink; then
+	CURRENT_VOLUME=$(gain) || CURRENT_VOLUME=
+	MUTE_OUTPUT=$(pactl get-sink-mute "$SINK" 2>/dev/null) || MUTE_OUTPUT=
+	case "$MUTE_OUTPUT" in
+		'Mute: yes') CURRENT_MUTE=yes ;;
+		'Mute: no') CURRENT_MUTE=no ;;
+	esac
 fi
-
-VOLUME_OUTPUT=$(pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null || :)
-CURRENT_VOLUME=$(printf '%s\n' "$VOLUME_OUTPUT" | sed -n \
-	'1s#.* /[[:space:]]*\([0-9][0-9]*\)%.*#\1#p')
-MUTE_OUTPUT=$(pactl get-sink-mute @DEFAULT_SINK@ 2>/dev/null || :)
-case "$MUTE_OUTPUT" in
-	*': yes') CURRENT_MUTE=yes ;;
-	*': no') CURRENT_MUTE=no ;;
-	*) CURRENT_MUTE=unknown ;;
-esac
 
 VOLUME_ACTION=unchanged
-if [ -z "$CURRENT_VOLUME" ]; then
-	VOLUME_ACTION=inspect-failed
-elif [ "$CURRENT_VOLUME" != "$DESIRED_VOLUME" ]; then
-	if /usr/bin/volume restore; then
-		VOLUME_ACTION=changed
+MUTE_ACTION=unchanged
+[ -n "$CURRENT_VOLUME" ] || VOLUME_ACTION=inspect-failed
+[ "$CURRENT_MUTE" != unknown ] || MUTE_ACTION=inspect-failed
+[ "$SPEAKER_STATE" != unknown ] || ROUTE_ACTION=inspect-failed
+
+route() {
+	if /usr/bin/amixer -q -c 0 cset "name='Speaker Switch'" "$1"; then
+		ROUTE_ACTION=changed
 	else
+		ROUTE_ACTION=change-failed
+		return 1
+	fi
+}
+
+restore() {
+	flock -x 6 || return 1
+	live_request || return 1
+	# Shutting off the amplifier for headphones is safe even if Pulse
+	# has no output yet. Enabling it can itself clear the codec mute.
+	if [ "$REQUIRED_SPEAKER:$SPEAKER_STATE" = off:on ]; then
+		route off || return 1
+	fi
+	[ -n "$CURRENT_VOLUME" ] && same_sink || return 1
+	desired=$DESIRED_VOLUME
+	DESIRED_VOLUME=$(saved_volume) || return 1
+	normalize_volume
+	[ "$desired" = "$DESIRED_VOLUME" ] && live_request || return 1
+	if [ "$CURRENT_VOLUME" != "$DESIRED_VOLUME" ]; then
 		VOLUME_ACTION=change-failed
+		pactl -- set-sink-volume "$SINK" "$DESIRED_VOLUME%" || return 1
+		VOLUME_ACTION=changed
+	fi
+	if [ "$CURRENT_MUTE" = yes ] || [ "$REQUIRED_SPEAKER:$SPEAKER_STATE" = on:off ]; then
+		[ "$(gain)" = "$DESIRED_VOLUME" ] || { VOLUME_ACTION=unconfirmed; return 1; }
+		same_sink && live_request || return 1
+		# On the source system Pulse drives this same switch. Let it
+		# unmute the selected route. Never enable a second output.
+		if [ "$CURRENT_MUTE" = yes ]; then
+			MUTE_ACTION=change-failed
+			pactl -- set-sink-mute "$SINK" 0 || return 1
+			MUTE_ACTION=changed
+		elif [ "$CURRENT_MUTE" = no ]; then
+			case "$SINK" in
+				*Headphone*) ;;
+				alsa_output.*5096000.codec*) route on || return 1 ;;
+			esac
+		fi
+	fi
+}
+
+if [ "$CURRENT_VOLUME" != "$DESIRED_VOLUME" ] || [ "$CURRENT_MUTE" = yes ] ||
+	[ "$REQUIRED_SPEAKER:$SPEAKER_STATE" = off:on ] || [ "$REQUIRED_SPEAKER:$SPEAKER_STATE" = on:off ]; then
+	if ! restore 6>>"$LOCK"; then
+		[ "$CURRENT_MUTE:$MUTE_ACTION" != yes:unchanged ] || MUTE_ACTION=withheld
+		[ "$VOLUME_ACTION" != unchanged ] || VOLUME_ACTION=skipped
 	fi
 fi
-
-MUTE_ACTION=unchanged
-
-case "$CURRENT_MUTE" in
-	yes)
-		if pactl -- set-sink-mute @DEFAULT_SINK@ 0; then
-			MUTE_ACTION=changed
-		else
-			MUTE_ACTION=change-failed
-		fi
-		;;
-	unknown) MUTE_ACTION=inspect-failed ;;
-esac
 
 printf 'Bird audio restore jack=%s speaker=%s route=%s desired_volume=%s current_volume=%s volume=%s mute=%s mute_action=%s\n' \
 	"$JACK_STATE" "$SPEAKER_STATE" "$ROUTE_ACTION" "$DESIRED_VOLUME" \

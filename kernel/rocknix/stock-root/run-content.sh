@@ -432,6 +432,8 @@ PORTMASTER_NETWORK=0
 CLEANUP_STATE=not-started
 CLEANUP_MODE=foreground
 RUNNER_STATE=
+VOLUME_PID=
+VOLUME_START=
 RUNNER_START_TICKS=
 GUARD_UNIT=
 GUARD_STARTED=0
@@ -759,10 +761,12 @@ ensure_content_services() {
 	# never refuses a launch, so a direct launch does not wait for it.
 	if [ "$DISPLAY_PATH" = kms ]; then
 		"$TIMEOUT_PROGRAM" --signal=TERM --kill-after=1s 3s \
-			/flash/bird/bird-volume.sh restore 8>&- 9>&- &
+			/flash/bird/bird-volume.sh restore "$SESSION_TOKEN" 8>&- 9>&- &
+		VOLUME_PID=$!
+		VOLUME_START=$(process_start_ticks "$VOLUME_PID") || VOLUME_START=
 	else
 		"$TIMEOUT_PROGRAM" --signal=TERM --kill-after=1s 3s \
-			/flash/bird/bird-volume.sh restore \
+			/flash/bird/bird-volume.sh restore "$SESSION_TOKEN" \
 			8>&- 9>&- || return 1
 	fi
 	content_stage services-ready
@@ -2884,6 +2888,14 @@ cleanup_runtime() {
 		running|failed) return 1 ;;
 	esac
 	CLEANUP_STATE=running
+	# Cancel the bounded restore group before releasing the foreground lease.
+	if [ -n "${VOLUME_PID:-}" ]; then
+		if process_identity_alive "$VOLUME_PID" "$VOLUME_START"; then
+			kill -TERM "$VOLUME_PID" 2>/dev/null || :
+		fi
+		wait "$VOLUME_PID" 2>/dev/null || :
+		VOLUME_PID=
+	fi
 	[ -z "${OSD_TARGET:-}" ] || rm -f "$OSD_TARGET" 2>/dev/null || :
 	# Once foreground reconciliation begins, ordinary signals cannot turn it
 	# into an asynchronous handoff. SIGKILL still activates the external guard.

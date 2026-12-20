@@ -23,6 +23,15 @@ EOF
 cat >"$TMP/bin/pactl" <<'EOF'
 #!/bin/sh
 printf 'pactl %s\n' "$*" >>"$BIRD_TEST_EVENTS"
+case "${BIRD_TEST_DELAY:-}:$*" in
+	read:get-sink-mute*|write:'-- set-sink-volume '*)
+		touch "$BIRD_TEST_EVENTS.blocked"
+		for i in $(seq 1 500); do
+			[ ! -e "$BIRD_TEST_EVENTS.blocked" ] || { /bin/sleep .01; continue; }
+			break
+		done
+		[ ! -e "$BIRD_TEST_EVENTS.blocked" ] || exit 1 ;;
+esac
 case "$*" in
 	'load-module '*) [ "${BIRD_TEST_MODULE_FAIL:-0}" = 0 ] || exit 1 ;;
 	get-default-sink)
@@ -38,23 +47,31 @@ case "$*" in
 				done
 				exit 1 ;;
 			missing:*) exit 1 ;;
+			swap:3) echo headphones ;;
+			swap:*) echo speaker ;;
 			late:1) echo @DEFAULT_SINK@ ;;
 			late:2) echo auto_null ;;
 			late:3) exit 1 ;;
 			late:*) echo audio.volume=35 >"$BIRD_TEST_CONFIG"; echo headphones ;;
 			*) echo speaker ;;
 		esac ;;
-	'-- set-sink-volume @DEFAULT_SINK@ 50%')
+	'-- set-sink-volume '*)
+		[ "${BIRD_TEST_GAIN:-ok}" != failed ] || exit 1
+		[ "${BIRD_TEST_GAIN:-ok}" = ignored ] || printf '%s\n' "${4%%%}" >"$BIRD_TEST_EVENTS.gain"
 		if [ -n "${BIRD_TEST_LATE_SINK:-}" ]; then
 			count=$(grep -c 'set-sink-volume' "$BIRD_TEST_EVENTS")
 			[ "$count" -gt "$BIRD_TEST_LATE_SINK" ] || exit 1
 		fi
 		;;
-	'get-sink-volume @DEFAULT_SINK@')
+	'get-sink-volume speaker')
+		[ "${BIRD_TEST_GAIN:-ok}" != unreadable ] || exit 1
+		if [ -f "$BIRD_TEST_EVENTS.gain" ]; then
+			BIRD_TEST_VOLUME=$(cat "$BIRD_TEST_EVENTS.gain")
+		fi
 		printf 'Volume: front-left: 32768 / %s%% / -18.06 dB, front-right: 32768 / %s%% / -18.06 dB\n' \
-			"$BIRD_TEST_VOLUME" "$BIRD_TEST_VOLUME"
+			"${BIRD_TEST_LEFT:-$BIRD_TEST_VOLUME}" "$BIRD_TEST_VOLUME"
 		;;
-	'get-sink-mute @DEFAULT_SINK@') printf 'Mute: %s\n' "$BIRD_TEST_MUTE" ;;
+	'get-sink-mute speaker') printf 'Mute: %s\n' "$BIRD_TEST_MUTE" ;;
 esac
 EOF
 cat >"$TMP/bin/amixer" <<'EOF'
@@ -83,7 +100,10 @@ EOF
 chmod 0755 "$TMP/bin/systemctl" "$TMP/bin/hdmi_sense"
 chmod 0755 "$TMP/bin/volume" "$TMP/bin/pactl" "$TMP/bin/amixer"
 
-sed -e "s#/usr/bin/volume#$TMP/bin/volume#" \
+sed -e "s#/etc/profile.d/001-functions#$TMP/functions#" \
+	-e "s#flock #$TMP/bin/flock #g" \
+	-e "s#timeout #$TMP/bin/timeout #g" \
+	-e "s#/usr/bin/volume#$TMP/bin/volume#" \
 	-e "s#/run/bird#$TMP/run/bird#g" \
 	-e "s#/usr/bin/hdmi_sense#$TMP/bin/hdmi_sense#" \
 	-e "s#systemctl#$TMP/bin/systemctl#g" \
@@ -93,6 +113,44 @@ sed -e "s#/usr/bin/volume#$TMP/bin/volume#" \
 chmod 0755 "$TMP/volume-test.sh"
 export BIRD_TEST_EVENTS=$TMP/audio-events
 export BIRD_TEST_VOLUME=50 BIRD_TEST_MUTE=no
+export BIRD_TEST_CONFIG=$TMP/storage/.config/system/configs/system.cfg
+mkdir -p "$TMP/run/bird"
+cat >"$TMP/bin/flock" <<'EOF'
+#!/usr/bin/env python3
+import fcntl, os, sys
+if sys.argv[1:] == ['-s', '7']:
+    with open(os.environ['BIRD_TEST_EVENTS'], 'a') as log:
+        print('joining', file=log)
+    fcntl.flock(7, fcntl.LOCK_SH)
+elif sys.argv[1:] == ['-x', '6']:
+    fcntl.flock(6, fcntl.LOCK_EX)
+else:
+    assert sys.argv[1:] == ['-n', '7']
+    if os.environ['BIRD_TEST_ASYNC'] != '1':
+        sys.exit(1)
+    fcntl.flock(7, fcntl.LOCK_EX | fcntl.LOCK_NB)
+EOF
+chmod +x "$TMP/bin/flock"
+cat >"$TMP/bin/timeout" <<'EOF'
+#!/bin/sh
+if [ "$1" = 2s ]; then shift; exec "$@"; fi
+[ "$1 $2" = '--kill-after=1s 2s' ] || exit 2
+shift 2
+exec "$@"
+EOF
+cat >"$TMP/bin/sleep" <<'EOF'
+#!/bin/sh
+printf 'delay %s\n' "$1" >>"$BIRD_TEST_EVENTS"
+EOF
+chmod +x "$TMP/bin/timeout" "$TMP/bin/sleep"
+# Only the connected split-boot cases below enable the background worker.
+export BIRD_TEST_ASYNC=0
+cat >"$TMP/functions" <<'EOF'
+set_setting() {
+	printf 'save %s=%s\n' "$1" "$2" >>"$BIRD_TEST_EVENTS"
+	printf '%s=%s\n' "$1" "$2" >"$BIRD_TEST_CONFIG"
+}
+EOF
 
 reject_audio_event() {
 	if grep -E "$1" "$BIRD_TEST_EVENTS" >&2; then
@@ -102,6 +160,7 @@ reject_audio_event() {
 }
 
 run_restore() {
+	rm -f "$BIRD_TEST_EVENTS.gain"
 	: >"$BIRD_TEST_EVENTS"
 	"$TMP/volume-test.sh" restore >"$TMP/audio-result"
 }
@@ -114,7 +173,9 @@ cat >"$TMP/boot.expected" <<'EOF'
 systemctl is-active --quiet pipewire-pulse
 systemctl start pipewire-pulse
 pactl load-module module-switch-on-connect blocklist=DirtyWave_M8|hdmi
-pactl -- set-sink-volume @DEFAULT_SINK@ 50%
+pactl get-default-sink
+pactl get-default-sink
+pactl -- set-sink-volume speaker 50%
 EOF
 cmp "$TMP/boot.expected" "$BIRD_TEST_EVENTS"
 # The split boot must produce the same sequence exactly once. The first
@@ -134,21 +195,9 @@ if BIRD_TEST_MODULE_FAIL=1 "$TMP/volume-test.sh" boot connect; then
 fi
 reject_audio_event 'set-sink-volume'
 BIRD_TEST_MODULE_FAIL=1 "$TMP/volume-test.sh" boot
-grep -Fxq 'pactl -- set-sink-volume @DEFAULT_SINK@ 50%' "$BIRD_TEST_EVENTS"
+grep -Fxq 'pactl -- set-sink-volume speaker 50%' "$BIRD_TEST_EVENTS"
 # Pulse accepts the module request before the default speaker exists.
 # Bound retries and exercise the original failure without host sleeps.
-cat >"$TMP/bin/timeout" <<'EOF'
-#!/bin/sh
-if [ "$1 $2" = '2s flock' ]; then shift; exec "$@"; fi
-[ "$1 $2" = '--kill-after=1s 2s' ] || exit 2
-shift 2
-exec "$@"
-EOF
-cat >"$TMP/bin/sleep" <<'EOF'
-#!/bin/sh
-printf 'delay %s\n' "$1" >>"$BIRD_TEST_EVENTS"
-EOF
-chmod +x "$TMP/bin/timeout" "$TMP/bin/sleep"
 check_late_sink() {
 	failures=$1
 	shift
@@ -178,20 +227,7 @@ done
 # Boot starts the worker only after joining the connector. Verify that a
 # placeholder and a missing default never absorb the saved volume. Changing
 # volume while waiting must supersede the value at dispatch.
-export BIRD_TEST_CONFIG=$TMP/storage/.config/system/configs/system.cfg
-mkdir -p "$TMP/run/bird"
-cat >"$TMP/bin/flock" <<'EOF'
-#!/usr/bin/env python3
-import fcntl, os, sys
-if sys.argv[1:] == ['-s', '7']:
-    with open(os.environ['BIRD_TEST_EVENTS'], 'a') as log:
-        print('joining', file=log)
-    fcntl.flock(7, fcntl.LOCK_SH)
-else:
-    assert sys.argv[1:] == ['-n', '7']
-    fcntl.flock(7, fcntl.LOCK_EX | fcntl.LOCK_NB)
-EOF
-chmod +x "$TMP/bin/flock"
+export BIRD_TEST_ASYNC=1
 for route in late missing; do
 	: >"$BIRD_TEST_EVENTS"
 	PATH="$TMP/bin:$PATH" BIRD_TEST_ROUTE=$route "$TMP/volume-test.sh" boot connected \
@@ -203,7 +239,7 @@ for route in late missing; do
 	[ ! -e "$TMP/run/bird/boot-volume-pending" ]
 	reject_audio_event 'load-module|systemctl|set-sink-mute|^volume |set-sink-volume (auto_null|@DEFAULT_SINK@)'
 	if [ "$route" = late ]; then
-		[ "$(grep -c '^pactl get-default-sink' "$BIRD_TEST_EVENTS")" = 4 ]
+		[ "$(grep -c '^pactl get-default-sink' "$BIRD_TEST_EVENTS")" = 5 ]
 		grep -Fxq 'pactl -- set-sink-volume headphones 35%' "$BIRD_TEST_EVENTS"
 		[ "$(grep -c 'set-sink-volume' "$BIRD_TEST_EVENTS")" = 1 ]
 		grep -q '^Bird boot volume applied uptime=' "$TMP/route.log"
@@ -224,9 +260,9 @@ PATH="$TMP/bin:$PATH" BIRD_TEST_JACK=off BIRD_TEST_SPEAKER=on \
 grep -E '^joining|^pactl -- set-sink-volume|^pactl get-sink-volume' "$BIRD_TEST_EVENTS" \
 	>"$TMP/join.actual"
 printf '%s\n' joining 'pactl -- set-sink-volume speaker 50%' \
-	'pactl get-sink-volume @DEFAULT_SINK@' >"$TMP/join.expected"
+	'pactl get-sink-volume speaker' >"$TMP/join.expected"
 cmp "$TMP/join.expected" "$TMP/join.actual"
-rmdir "$TMP/run/bird"
+export BIRD_TEST_ASYNC=0
 : >"$BIRD_TEST_EVENTS"
 if grep -Eq '/sys/class/drm|list short sinks|hdmi_sense' "$VOLUME"; then
 	printf '%s\n' 'panel audio discovered optional hardware' >&2
@@ -284,7 +320,8 @@ grep -Fq 'desired_volume=60 current_volume=60 volume=unchanged' "$TMP/audio-resu
 BIRD_TEST_VOLUME=50
 run_restore
 grep -Fq 'desired_volume=60 current_volume=50 volume=changed' "$TMP/audio-result"
-[ "$(grep -c '^volume restore$' "$BIRD_TEST_EVENTS")" -eq 1 ]
+reject_audio_event '^volume |^save '
+[ "$(grep -c '^pactl -- set-sink-volume speaker ' "$BIRD_TEST_EVENTS")" -eq 1 ]
 
 printf '%s\n' 'system.audio.volume=50' \
 	>"$TMP/storage/.config/system/configs/system.cfg"
@@ -307,8 +344,9 @@ BIRD_TEST_JACK=off; BIRD_TEST_SPEAKER=on
 BIRD_TEST_VOLUME=35; BIRD_TEST_MUTE=yes
 export BIRD_TEST_JACK BIRD_TEST_SPEAKER BIRD_TEST_VOLUME BIRD_TEST_MUTE
 run_restore
-[ "$(grep -c '^volume restore$' "$BIRD_TEST_EVENTS")" -eq 1 ]
-[ "$(grep -c 'set-sink-mute @DEFAULT_SINK@ 0' "$BIRD_TEST_EVENTS")" -eq 1 ]
+reject_audio_event '^volume |^save '
+[ "$(grep -c '^pactl -- set-sink-volume speaker ' "$BIRD_TEST_EVENTS")" -eq 1 ]
+[ "$(grep -c 'set-sink-mute speaker 0' "$BIRD_TEST_EVENTS")" -eq 1 ]
 grep -Fq 'volume=changed' "$TMP/audio-result"
 grep -Fq 'mute_action=changed' "$TMP/audio-result"
 
@@ -319,12 +357,78 @@ export BIRD_TEST_JACK BIRD_TEST_SPEAKER BIRD_TEST_VOLUME BIRD_TEST_MUTE
 run_restore
 grep -Fq 'route=inspect-failed' "$TMP/audio-result"
 
-# Volume buttons keep their direct accepted path.
+# Failure, a stale route and an inconsistent pair of channels must never
+# authorize unmuting. Even a successful restore leaves preferences alone.
+cp -p "$BIRD_TEST_CONFIG" "$TMP/preference"
+BIRD_TEST_VOLUME=80 BIRD_TEST_MUTE=yes BIRD_TEST_JACK=off BIRD_TEST_SPEAKER=off
+for outcome in failed ignored unreadable; do
+	(BIRD_TEST_GAIN=$outcome run_restore)
+	reject_audio_event '^volume |^save |set-sink-mute| cset '
+	grep -q 'mute_action=withheld' "$TMP/audio-result"
+done
+(BIRD_TEST_ROUTE=swap run_restore)
+grep -q 'mute_action=withheld' "$TMP/audio-result"
+grep -Fxq 'pactl -- set-sink-volume speaker 50%' "$BIRD_TEST_EVENTS"
+reject_audio_event '^volume |^save |set-sink-mute| cset '
+(BIRD_TEST_LEFT=85 run_restore)
+grep -q 'volume=unconfirmed' "$TMP/audio-result"
+reject_audio_event '^volume |^save |set-sink-mute| cset '
+(BIRD_TEST_ROUTE=missing run_restore)
+reject_audio_event '^volume |^save |set-sink-| cset '
+cmp "$BIRD_TEST_CONFIG" "$TMP/preference"
+
+# After a lease expires or standby takes ownership no restore may write.
 : >"$BIRD_TEST_EVENTS"
-"$TMP/volume-test.sh" up
-[ "$(sed -n '1p' "$BIRD_TEST_EVENTS")" = 'volume up' ]
-[ "$(sed -n '2p' "$BIRD_TEST_EVENTS")" = \
-	'pactl -- set-sink-mute @DEFAULT_SINK@ 0' ]
+"$TMP/volume-test.sh" restore deadbeef-11-123
+touch "$TMP/run/bird/standby.state"
+"$TMP/volume-test.sh" restore
+rm "$TMP/run/bird/standby.state"
+test ! -s "$BIRD_TEST_EVENTS"
+
+# Key steps persist even during discovery. A failed change stays muted.
+for level in 55 60; do
+	: >"$BIRD_TEST_EVENTS"
+	rm -f "$BIRD_TEST_EVENTS.gain"
+	if [ "$level" = 55 ]; then
+		"$TMP/volume-test.sh" up
+		grep -Fxq 'pactl -- set-sink-mute speaker 0' "$BIRD_TEST_EVENTS"
+	else
+		BIRD_TEST_GAIN=failed "$TMP/volume-test.sh" up
+		reject_audio_event 'set-sink-mute'
+	fi
+	grep -Fxq "pactl -- set-sink-volume speaker $level%" "$BIRD_TEST_EVENTS"
+	grep -Fxq "system.audio.volume=$level" "$BIRD_TEST_CONFIG"
+done
+
+(BIRD_TEST_ROUTE=missing "$TMP/volume-test.sh" down)
+grep -Fxq 'system.audio.volume=55' "$BIRD_TEST_CONFIG"
+# Force both orderings. An inspection may lag a completed key action.
+# An already-issued write must finish before the key takes effect.
+for phase in read write; do
+	: >"$BIRD_TEST_EVENTS"
+	echo audio.volume=30 >"$BIRD_TEST_CONFIG"
+	rm -f "$BIRD_TEST_EVENTS.gain"
+	BIRD_TEST_DELAY=$phase "$TMP/volume-test.sh" restore >"$TMP/delayed" &
+	restore_pid=$!
+	for i in $(seq 1 200); do
+		[ ! -e "$BIRD_TEST_EVENTS.blocked" ] || break
+		/bin/sleep .01
+	done
+	test -e "$BIRD_TEST_EVENTS.blocked"
+	"$TMP/volume-test.sh" up &
+	key_pid=$!
+	if [ "$phase" = read ]; then
+		wait "$key_pid"
+	fi
+	rm "$BIRD_TEST_EVENTS.blocked"
+	wait "$restore_pid"
+	if [ "$phase" = write ]; then wait "$key_pid"; fi
+	grep -qx audio.volume=35 "$BIRD_TEST_CONFIG"
+	grep -qx 35 "$BIRD_TEST_EVENTS.gain"
+	[ "$(grep -c '^save ' "$BIRD_TEST_EVENTS")" = 1 ]
+	[ "$(grep '^pactl -- set-sink-volume' "$BIRD_TEST_EVENTS" | tail -1)" = \
+		'pactl -- set-sink-volume speaker 35%' ]
+done
 
 # Exercise the real media dispatch on success, cancellation and failure.
 # Even a file resembling an old bookmark need not belong to the player.

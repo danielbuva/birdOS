@@ -183,6 +183,32 @@ def check(client, helper):
     assert job.wait(10) == 0 and (WORK / "saved").exists() and not alive(pid)
     clean()
 
+    # A slow restore must be cancelled before the next menu or game.
+    slow = RUN / "check-volume"
+    slow.write_text("""#!/bin/bash
+set -eu
+test "$1" = restore
+grep -Fxq "session_token=$2" /run/bird/content-runner-"$2".state
+echo $$ > /run/bird/check-run/restoring.tmp
+mv /run/bird/check-run/restoring.tmp /run/bird/check-run/restoring
+exec sleep 30
+""")
+    slow.chmod(0o755)
+    volume = "/flash/bird/bird-volume.sh"
+    subprocess.run(["mount", "--bind", slow, volume], check=True)
+    try:
+        job = start(stay)
+        playing()
+        until((WORK / "restoring").exists, "restore missing or unbound")
+        worker = int((WORK / "restoring").read_text())
+        assert alive(worker)
+        assert subprocess.run(["/bin/sh", helper], timeout=12).returncode == 0
+        assert job.wait(10) == 0 and not alive(worker)
+        clean()
+    finally:
+        subprocess.run(["umount", volume], check=True)
+    print("PASS volume restore bound to foreground lifetime", flush=True)
+
     # A stopping supervisor gives the game its save, then reports the signal.
     job = start(stay)
     pid = playing()

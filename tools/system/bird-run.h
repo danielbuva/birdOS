@@ -794,8 +794,8 @@ static int play(struct game *g, struct scope *s)
     printf("Bird managed application scope=%s invocation=%s\n", g->unit, hex);
     /* Clear a persisted mute and reapply the saved volume. RetroArch opens
      * audio later than this takes, and a failure never refuses a game. */
-    spawn((char *const[]){ "/usr/bin/timeout", "--signal=TERM", "--kill-after=1s", "3s",
-                           "/flash/bird/bird-volume.sh", "restore", NULL });
+    pid_t volume = spawn((char *const[]){ "/usr/bin/timeout", "--signal=TERM", "--kill-after=1s", "3s",
+                           "/flash/bird/bird-volume.sh", "restore", g->token, NULL });
     struct pollfd p[] = { { .fd = pid_fd, .events = POLLIN }, { .fd = g->signals, .events = POLLIN } };
     while (poll(p, 2, -1) < 0 && errno == EINTR)
         ;
@@ -804,6 +804,13 @@ static int play(struct game *g, struct scope *s)
         stop_scope(g->unit, hex);
     result = waitpid(pid, &status, 0) != pid ? 1 :
              WIFSIGNALED(status) ? 128 + WTERMSIG(status) : WEXITSTATUS(status);
+    /* The timeout supervises the whole restore process group. Cancel its
+     * remaining work before giving the controls back to the menu. */
+    int audio_status;
+    if (volume > 0 && waitpid(volume, &audio_status, WNOHANG) == 0) {
+        kill(volume, SIGTERM);
+        waitpid(volume, &audio_status, 0);
+    }
     if (result > 128 && result <= 192) {
         snprintf(text, sizeof(text), result == 143 ? "sigterm" : result == 137 ? "sigkill" :
                  "signal-%d", result - 128);

@@ -340,6 +340,12 @@ host; it does not add a U-Boot A/B state machine.
    can populate the cache in the background after the application contract.
    `bird-volume.sh boot` prepares the audio sink while keeping the saved
    level, mute state and content-time jack reconciliation separate.
+
+   In development both content owners pass their exact lease to the
+   restore worker and cancel it on exit. Restore never writes settings.
+   Keys and boot volume serialize with changes to the live output. Recheck
+   the preference and selected sink before applying a restore. Confirm
+   gain on every channel before unmuting or enabling the speaker.
 8. **Content session:** `run-content.sh` maps the cached content identity to the
    pinned ROCKNIX provider, joins only the services needed by that selection
    and places the complete foreground tree inside one enforceable session

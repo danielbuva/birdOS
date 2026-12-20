@@ -1053,13 +1053,13 @@ grep -Fq '#define OSD_PROGRAM "/flash/bird/bird-control-osd.sh"' \
 	"$ROOT/kernel/rocknix/stock-root/bird-fixed-controls.c" || fail 'immutable control OSD path missing'
 grep -Fq '#define EXIT_HELPER "/flash/bird/bird-fixed-control-exit.sh"' \
 	"$ROOT/kernel/rocknix/stock-root/bird-fixed-controls.c" || fail 'immutable control exit path missing'
-grep -Fq 'set-sink-mute @DEFAULT_SINK@ 0' \
+grep -Fq 'set-sink-mute "$SINK" 0' \
 	"$OUTPUT/card/bird/bird-volume.sh" || fail 'default audio sink unmute missing'
 grep -Fq "iface=CARD,name='Headphone Jack'" \
 	"$OUTPUT/card/bird/bird-volume.sh" || fail 'headphone route inspection missing'
 grep -Fq "cset \"name='Speaker Switch'\"" \
 	"$OUTPUT/card/bird/bird-volume.sh" || fail 'speaker route reconciliation missing'
-grep -Fq 'pactl get-sink-volume @DEFAULT_SINK@' \
+grep -Fq 'pactl get-sink-volume "$SINK"' \
 	"$OUTPUT/card/bird/bird-volume.sh" || fail 'no-op audio volume inspection missing'
 grep -Fq 'must never prevent a game' \
 	"$OUTPUT/card/bird/bird-volume.sh" || fail 'nonfatal audio policy contract missing'

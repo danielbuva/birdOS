@@ -650,6 +650,9 @@ The manager accepts one subscription per connection. Reuse its
 `JobRemoved` match when audio has to start, then require the scope's
 exact job, unit, pidfd and invocation. The guest forces WirePlumber
 inactive before a launch to exercise both jobs on one connection.
+The volume worker gets the exact launch token. A delayed worker loses
+authority when that lease expires. Reap it before returning to the menu.
+See [audio ownership](../../ACTIVE_PATH.md) for the gain and mute rules.
 
 PPSSPP needs the kiosk compositor, which also draws the volume display. The
 owner starts it as its own child before the audio work, then holds the game
