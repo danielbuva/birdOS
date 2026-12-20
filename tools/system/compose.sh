@@ -3,6 +3,10 @@
 set -euo pipefail
 export BR2_DL_DIR=/work/cache SOURCE_DATE_EPOCH=1794939800
 cd /work
+# Buildroot rewrites shared metadata even for otherwise independent targets.
+# Lock the volume itself before opening any output, including on first use.
+exec 9<.
+flock -n 9 || { echo "Source volume already in use" >&2; exit 1; }
 dpkg-query -W >host-packages
 case $1 in
     kernel|firmware|early) hosthash=e7cd5331fffded55b49d33f1a81e27d78626e3cfa620d257c73ce56e94e4e19a ;;

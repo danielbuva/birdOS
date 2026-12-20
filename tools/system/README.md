@@ -18,6 +18,9 @@ network access, checks the host package inventory, the requested Kconfig
 settings and the aggregate SHA-256 of the sorted package download manifest,
 then builds. Use a fresh volume after input changes and for repeatability
 checks. A volume is a trusted local build tree, never a release input.
+Run one writer per Buildroot volume. The builder locks its working directory
+before refreshing the shared package inventory. The separate armhf and
+arm64 builds can run together.
 
 To verify a copy of those two source caches before starting a builder, use
 a Linux host with GNU make, a C compiler, tar, xz, patch, shasum and Python 3:
