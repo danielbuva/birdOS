@@ -69,6 +69,7 @@ typedef signed long s64;
 #define EVIOCGBIT_KEY 0x80604521UL
 #define EVIOCGBIT_ABS 0x80084523UL
 #define EVIOCGBIT_FF 0x80104535UL
+#define EVIOCSMASK 0x40104593UL
 
 #define GAMEPAD_NAME BIRD_DEVICE_INPUT_NAME
 #define VOLUME_NAME "gpio-keys-volume"
@@ -822,6 +823,30 @@ static int h700_input_contract_matches(int fd) {
                              BIRD_DEVICE_INPUT_FF_BITMAP_WORD_COUNT);
 }
 
+struct input_mask {
+    u32 type;
+    u32 codes_size;
+    u64 codes;
+};
+
+/* This process needs three of the pad's keys and no axis. Without a mask
+ * evdev wakes it for every stick frame and every other button, at up to
+ * 100 Hz while a game is using a stick. The kernel drops the filtered
+ * events and their empty reports for this reader only. A kernel that
+ * refuses the mask leaves the previous behaviour. */
+static void filter_gamepad(int fd) {
+    static const u64 types = (1UL << EV_SYN) | (1UL << EV_KEY);
+    static const u64 keys[BTN_MODE / 64 + 1] = {
+        [BTN_MODE / 64] = (1UL << (BTN_SELECT % 64)) |
+                          (1UL << (BTN_START % 64)) | (1UL << (BTN_MODE % 64)),
+    };
+    struct input_mask mask = {EV_KEY, sizeof(keys), (u64)keys};
+
+    (void)sys_ioctl(fd, EVIOCSMASK, &mask);
+    mask = (struct input_mask){EV_SYN, sizeof(types), (u64)&types};
+    (void)sys_ioctl(fd, EVIOCSMASK, &mask);
+}
+
 static void try_input_event(struct input_source *sources, int event_index) {
     char path[32];
     char name[128];
@@ -846,8 +871,10 @@ static void try_input_event(struct input_source *sources, int event_index) {
              h700_input_contract_matches((int)fd))) {
             sources[source_index].fd = (int)fd;
             fd = -1;
-            if (source_index == SOURCE_GAMEPAD)
+            if (source_index == SOURCE_GAMEPAD) {
+                filter_gamepad(sources[source_index].fd);
                 log_text("bird-fixed-controls: gamepad-ready\n");
+            }
             else if (source_index == SOURCE_VOLUME)
                 log_text("bird-fixed-controls: volume-ready\n");
             else if (source_index == SOURCE_POWER)

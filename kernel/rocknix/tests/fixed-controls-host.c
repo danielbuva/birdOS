@@ -35,6 +35,8 @@ static const char *fake_event_names[EVENT_SCAN_COUNT];
 static unsigned fake_discovery_open_calls;
 static unsigned fake_discovery_ioctl_calls;
 static unsigned fake_discovery_close_calls;
+static unsigned fake_mask_calls;
+static int fake_mask_refused;
 static long fake_inotify_init_result;
 static long fake_inotify_add_result;
 static unsigned fake_inotify_init_calls;
@@ -61,6 +63,8 @@ static void reset_discovery_fixture(void) {
     fake_discovery_open_calls = 0;
     fake_discovery_ioctl_calls = 0;
     fake_discovery_close_calls = 0;
+    fake_mask_calls = 0;
+    fake_mask_refused = 0;
     fake_inotify_init_result = -EBADF_LINUX;
     fake_inotify_add_result = -EBADF_LINUX;
     fake_inotify_init_calls = 0;
@@ -155,6 +159,28 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         static const u64 expected_ff[BIRD_DEVICE_INPUT_FF_BITMAP_WORD_COUNT] =
             BIRD_DEVICE_INPUT_FF_BITMAP_WORDS;
         int index = (int)a0 - 1000;
+        if ((u64)a1 == EVIOCSMASK) {
+            const struct input_mask *mask = (const struct input_mask *)a2;
+            const u64 *bits = (const u64 *)mask->codes;
+            unsigned set = 0;
+            if (index < 0 || index >= EVENT_SCAN_COUNT ||
+                !fake_event_names[index] ||
+                strcmp(fake_event_names[index], GAMEPAD_NAME))
+                return -EBADF_LINUX;
+            for (u32 word = 0; word < mask->codes_size / 8U; word++)
+                set += (unsigned)__builtin_popcountll(bits[word]);
+            if (mask->type == EV_KEY) {
+                if (set != 3U || mask->codes_size <= BTN_MODE / 8U ||
+                    !(bits[BTN_SELECT / 64] >> (BTN_SELECT % 64) & 1U) ||
+                    !(bits[BTN_START / 64] >> (BTN_START % 64) & 1U) ||
+                    !(bits[BTN_MODE / 64] >> (BTN_MODE % 64) & 1U))
+                    return -EBADF_LINUX;
+            } else if (mask->type != EV_SYN || set != 2U ||
+                       bits[0] != ((1UL << EV_SYN) | (1UL << EV_KEY)))
+                return -EBADF_LINUX;
+            fake_mask_calls++;
+            return fake_mask_refused ? -EBADF_LINUX : 0;
+        }
         fake_discovery_ioctl_calls++;
         if (index < 0 || index >= EVENT_SCAN_COUNT || !fake_event_names[index])
             return -EBADF_LINUX;
@@ -508,6 +534,7 @@ int main(int argc, char **argv) {
                     discovery_sources[SOURCE_LID].fd == 1003 &&
                     fake_discovery_open_calls == 5U &&
                     fake_discovery_ioctl_calls == 10U &&
+                    fake_mask_calls == 2U &&
                     fake_discovery_close_calls == 1U,
                 "initial control discovery did not stop after the four sources");
 
@@ -518,7 +545,7 @@ int main(int argc, char **argv) {
     try_input_event(discovery_sources, 7);
     ok &= check(discovery_sources[SOURCE_GAMEPAD].fd < 0 &&
                     fake_discovery_open_calls == 1U &&
-                    fake_discovery_ioctl_calls == 6U &&
+                    fake_discovery_ioctl_calls == 6U && !fake_mask_calls &&
                     fake_discovery_close_calls == 1U,
                 "fixed controls accepted a mismatched H700 capability set");
     fake_input_contract_mismatch = 0;
@@ -534,6 +561,7 @@ int main(int argc, char **argv) {
 
     discovery_sources[SOURCE_GAMEPAD].fd = -1;
     fake_event_names[7] = GAMEPAD_NAME;
+    fake_mask_refused = 1;
     creation_event.wd = 1;
     creation_event.mask = IN_CREATE;
     creation_event.len = sizeof(creation_event.name);
@@ -543,7 +571,7 @@ int main(int argc, char **argv) {
     ok &= check(process_input_watch(90, discovery_sources) == 1 &&
                     discovery_sources[SOURCE_GAMEPAD].fd == 1007 &&
                     fake_discovery_open_calls == 1U &&
-                    fake_discovery_ioctl_calls == 6U,
+                    fake_discovery_ioctl_calls == 6U && fake_mask_calls == 2U,
                 "control creation edge rescanned unrelated event nodes");
 
     discovery_sources[SOURCE_GAMEPAD].fd = -1;
