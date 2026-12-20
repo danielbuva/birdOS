@@ -1579,7 +1579,8 @@ static long fixed_rename(const char *old_path, const char *new_path) {
  * Canonical catalog paths are also the live fixed-device paths. Validate the
  * exact game and media roots; do not admit arbitrary files below /storage.
  */
-static int catalog_path_supported(const char *path) {
+/* Return the checked byte count so writers need no second scan. */
+static u32 catalog_path_supported(const char *path) {
     u64 game_root_length = string_length(CATALOG_GAME_ROOT);
     u64 media_root_length = string_length(CATALOG_MEDIA_ROOT);
     u64 length = 0;
@@ -1592,12 +1593,12 @@ static int catalog_path_supported(const char *path) {
         length++;
     }
     BIRD_PROFILE_DEEP_STRING_BYTE();
-    return (length > game_root_length &&
+    return ((length > game_root_length &&
             string_starts_with(path, CATALOG_GAME_ROOT) &&
             path[game_root_length] == '/') ||
            (length > media_root_length &&
             string_starts_with(path, CATALOG_MEDIA_ROOT) &&
-            path[media_root_length] == '/');
+            path[media_root_length] == '/')) ? (u32)length : 0;
 }
 
 static const char *resolve_live_path(const char *path) {
@@ -3278,10 +3279,10 @@ static int preserve_unresolved_favorites(int target) {
             if (length && line[length - 1U] == '\r') length--;
             if (!overflow && length <= CATALOG_PATH_MAX_BYTES &&
                 favorite_line_well_formed(line, length) &&
-                catalog_find_entry_by_path(line, length) == catalog.entry_count &&
-                (write_exact(target, line, length) < 0 ||
-                 write_exact(target, "\n", 1) < 0))
-                goto fail;
+                catalog_find_entry_by_path(line, length) == catalog.entry_count) {
+                line[length] = '\n';
+                if (write_exact(target, line, length + 1U) < 0) goto fail;
+            }
             length = 0;
             overflow = 0;
         }
@@ -3294,11 +3295,32 @@ fail:
     return -1;
 }
 
-static int save_favorites(void) {
-    u32 ordinal;
-    long fd;
+/* Only touch this page during an edit. Leave room for the newline of
+ * even the longest supported path. No permanent staging allocation. */
+static __attribute__((noinline)) int write_visible_favorites(int fd) {
+    char page[CATALOG_PATH_MAX_BYTES + 1U];
+    u32 ordinal, used = 0;
+    for (ordinal = 0; ordinal < favorite_count; ordinal++) {
+        const char *path = catalog_entry_path(favorite_catalog_index(ordinal));
+        u32 i, length;
+        BIRD_PROFILE_DEEP_CATALOG_ITERATION();
+        length = catalog_path_supported(path);
+        if (!length) return -1;
+        if (used + length >= sizeof(page)) {
+            if (write_exact(fd, page, used) < 0) return -1;
+            used = 0;
+        }
+        for (i = 0; i < length; i++) page[used++] = path[i];
+        page[used++] = '\n';
+    }
+    return write_exact(fd, page, used);
+}
 
-    /* Never replace a known-good file from an empty or partially read view. */
+/* Negative means unchanged. A positive result means visible but the
+ * directory sync failed. Never undo a rename only in memory. */
+static int save_favorites(void) {
+    long fd, dir = config_dir_fd;
+    int failed;
     if (!favorites_loaded) {
         log_text("favorites_save result=blocked reason=load-incomplete\n");
         return -1;
@@ -3306,36 +3328,19 @@ static int save_favorites(void) {
     fd = fixed_create(FAVORITES_TEMP,
                       O_WRONLY | O_CREAT | O_TRUNC, 0600);
     if (fd < 0) return -1;
-
-    for (ordinal = 0U; ordinal < favorite_count; ordinal++) {
-        u32 catalog_index = favorite_catalog_index(ordinal);
-        const char *path;
-        BIRD_PROFILE_DEEP_CATALOG_ITERATION();
-        path = catalog_entry_path(catalog_index);
-        if (!catalog_path_supported(path)) {
-            sys_close((int)fd);
-            fixed_unlink(FAVORITES_TEMP);
-            return -1;
-        }
-        if (write_exact((int)fd, path, string_length(path)) < 0 ||
-            write_exact((int)fd, "\n", 1) < 0) {
-            sys_close((int)fd);
-            fixed_unlink(FAVORITES_TEMP);
-            return -1;
-        }
-    }
-    if ((favorites_unresolved && preserve_unresolved_favorites((int)fd) < 0) ||
-        sys_fsync((int)fd) < 0) {
-        sys_close((int)fd);
+    failed = write_visible_favorites((int)fd) < 0 ||
+             (favorites_unresolved && preserve_unresolved_favorites((int)fd) < 0) ||
+             sys_fsync((int)fd) < 0;
+    if (sys_close((int)fd) < 0 || failed ||
+        fixed_rename(FAVORITES_TEMP, FAVORITES_PATH) < 0) {
         fixed_unlink(FAVORITES_TEMP);
         return -1;
     }
-    sys_close((int)fd);
-    if (fixed_rename(FAVORITES_TEMP, FAVORITES_PATH) < 0) {
-        fixed_unlink(FAVORITES_TEMP);
-        return -1;
-    }
-    return 0;
+    if (dir < 0) dir = fixed_open("/storage/bird-data/Bird/state", O_RDONLY);
+    if (dir < 0) return 1;
+    failed = sys_fsync((int)dir) < 0;
+    if (config_dir_fd < 0) sys_close((int)dir);
+    return failed;
 }
 
 static void save_recent(u32 catalog_index) {
@@ -5954,13 +5959,29 @@ static void visibly_cancel_pending_launch(const char *reason) {
     log_pending_cancelled(&request, reason);
 }
 
+static int slot_settings_by_default;
+
+static void draw_favorite_change(int old_help) {
+    if (pending_launch.kind != PENDING_LAUNCH_NONE &&
+        old_help != current_selection_matches_pending())
+        pending_render_invalid |= RENDER_INVALID_HELP;
+    BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
+    if (view == VIEW_GAMES)
+        draw_selection_update(selection, viewport_first(view, selection));
+    else
+        draw_content_and_status_update();
+}
+
 static void toggle_current_favorite(void) {
     u32 catalog_index = current_catalog_index();
     int cancel_help_was_visible =
         pending_launch.kind != PENDING_LAUNCH_NONE &&
         current_selection_matches_pending();
-    int favorite_changed = 0;
-    int was_favorite;
+    u32 old_selection = selection;
+    int was_favorite, result;
+    u32 old_system = active_system;
+    int old_default = slot_settings_by_default;
+    int left_shelf;
     if (catalog_index >= catalog.entry_count) {
         selected_status = "NO FAVORITE SELECTED";
         BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
@@ -5975,44 +5996,54 @@ static void toggle_current_favorite(void) {
     }
     if (!catalog_path_supported(catalog_entry_path(catalog_index))) {
         selected_status = "UNSUPPORTED FAVORITE PATH";
-        log_text("favorite_toggle result=unsupported-path\n");
         BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
         draw_status_update();
+        log_text("favorite_toggle result=unsupported-path\n");
         return;
     }
 
     was_favorite = is_favorite(catalog_index);
     set_favorite(catalog_index, !was_favorite);
 
-    if (save_favorites() < 0) {
+    selected_status = was_favorite ? "FAVORITE REMOVED" : "FAVORITE ADDED";
+    if (view == VIEW_FAVORITES && selection >= favorite_count)
+        selection = favorite_count ? favorite_count - 1U : 0U;
+    left_shelf = view == VIEW_FAVORITES && !favorite_count;
+    if (left_shelf) {
+        slot_home();
+        reset_selected_text_scroll();
+        BIRD_PROFILE_RENDER(PROFILE_RENDER_VIEW_CHANGE);
+        draw_interactive_screen();
+    } else
+        draw_favorite_change(cancel_help_was_visible);
+
+    result = save_favorites();
+    if (result < 0) {
+        int help = current_selection_matches_pending();
         set_favorite(catalog_index, was_favorite);
+        selection = old_selection;
         selected_status = "FAVORITES SAVE FAILED";
+        if (left_shelf) {
+            view = VIEW_FAVORITES;
+            active_system = old_system;
+            slot_settings_by_default = old_default;
+            reset_selected_text_scroll();
+            BIRD_PROFILE_RENDER(PROFILE_RENDER_VIEW_CHANGE);
+            draw_interactive_screen();
+        } else
+            draw_favorite_change(help);
         log_text("favorite_toggle result=save-failed path=");
+    } else if (result > 0) {
+        selected_status = "FAVORITES SYNC FAILED";
+        BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
+        draw_status_update();
+        log_text("favorite_toggle result=sync-failed path=");
     } else {
-        favorite_changed = 1;
-        selected_status = was_favorite ? "FAVORITE REMOVED" : "FAVORITE ADDED";
         log_text(was_favorite ? "favorite_toggle result=removed path="
                               : "favorite_toggle result=added path=");
-        if (view == VIEW_FAVORITES && selection >= favorite_count)
-            selection = favorite_count ? favorite_count - 1U : 0U;
     }
     log_text(catalog_entry_path(catalog_index));
     log_text("\n");
-    if (pending_launch.kind != PENDING_LAUNCH_NONE &&
-        cancel_help_was_visible != current_selection_matches_pending())
-        pending_render_invalid |= RENDER_INVALID_HELP;
-    BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
-    if (favorite_changed && view == VIEW_FAVORITES && !favorite_count) {
-        slot_home();
-        slot_show_view();
-        return;
-    }
-    if (!favorite_changed)
-        draw_status_update();
-    else if (view == VIEW_GAMES)
-        draw_selection_update(selection, viewport_first(view, selection));
-    else
-        draw_content_and_status_update();
     preserve_early_handoff_state();
 }
 
@@ -6279,7 +6310,6 @@ static void slot_enter_shelf(u32 shelf) {
 
 /* Settings shown only because no shelf had games yet (e.g. the built-in
  * catalogue is empty until the card's own catalogue is adopted). */
-static int slot_settings_by_default;
 
 /* Any view slot does not draw becomes the first system shelf (Settings when
  * the card has no games at all). Favorites still loading stays put. */

@@ -115,7 +115,12 @@ the existing retained snapshot space. A toggle with unresolved paths
 streams the previous file into the same save transaction, appending
 well-formed missing paths after the visible entries. A read error cancels
 the rename. The normal complete-library save still iterates only indexed
-favorites. Reappearance at the same path restores membership. Never match
+favorites. Both launchers draw the edit before touching storage. The
+writer batches visible lines into a page on the stack and checks close
+before rename. Failure before rename restores membership and selection.
+If directory sync fails after rename, keep the visible edit and report
+uncertain durability. The host three-path fixture uses one write instead
+of six with identical bytes. Reappearance at the same path restores membership. Never match
 by basename when a title is renamed or moved between systems.
 
 On the spare running v6.23-packs1, a second title was marked as a

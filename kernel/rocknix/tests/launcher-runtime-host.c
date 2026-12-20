@@ -64,6 +64,9 @@ static unsigned fake_ioctl_calls;
 static int fake_input_contract_valid;
 static int fake_input_contract_mismatch;
 static long fake_write_result;
+static unsigned fake_file_writes;
+static int fake_close_error, fake_directory_error;
+static int watch_favorite_create, favorite_visible_at_create;
 static char fake_stdout_capture[256];
 static unsigned fake_stdout_bytes;
 static unsigned fake_stdout_calls;
@@ -151,7 +154,12 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
                      FAKE_OPEN_PATH_BYTES, "%s", (const char *)a1);
             fake_open_path_count++;
         }
-        if ((int)a2 & O_CREAT) fake_create_calls++;
+        if ((int)a2 & O_CREAT) {
+            if (watch_favorite_create && !fake_create_calls)
+                favorite_visible_at_create = memcmp(fake_framebuffer,
+                    fake_framebuffer_reference, RG34XX_FB_BYTES) != 0;
+            fake_create_calls++;
+        }
         fake_open_calls++;
         if (fake_open_script_index < fake_open_script_count)
             result = fake_open_script[fake_open_script_index++];
@@ -159,7 +167,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     }
     if (number == 57) {
         fake_close_calls++;
-        return 0;
+        return fake_close_error && a0 == FAKE_FD ? -EIO_LINUX : 0;
     }
     if (number == 73) {
         long result = fake_ppoll_result;
@@ -216,7 +224,8 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
             snprintf((char *)a2, 128U, "%s", name);
         return result;
     }
-    if (number == 82) return 0;
+    if (number == 82)
+        return fake_directory_error && a0 == config_dir_fd ? -EIO_LINUX : 0;
     if (number == 35) {
         fake_unlink_calls++;
         snprintf(fake_unlink_path, FAKE_OPEN_PATH_BYTES, "%s",
@@ -260,6 +269,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         return (long)bytes;
     }
     if (number == 64) {
+        if (a0 == FAKE_FD) fake_file_writes++;
         if (a0 == 1) {
             unsigned available = sizeof(fake_stdout_capture) - 1U -
                                  fake_stdout_bytes;
@@ -331,6 +341,9 @@ static void reset_fake_file(long open_result, const char *payload,
     fake_input_contract_valid = 1;
     fake_input_contract_mismatch = 0;
     fake_write_result = 0;
+    fake_file_writes = 0;
+    fake_close_error = fake_directory_error = 0;
+    watch_favorite_create = favorite_visible_at_create = 0;
     fake_stdout_bytes = 0;
     fake_stdout_calls = 0;
     fake_stdout_capture[0] = 0;
@@ -645,6 +658,31 @@ static int run_phase7_catalog_and_favorites_tests(void) {
                         memcmp(fake_write_capture, expected_file,
                                (size_t)bytes) == 0,
                     "Favorites save changed exact path order or bytes");
+        ok &= check(fake_file_writes == 1, "three favorites should use one write");
+        reset_fake_file(FAKE_FD, 0, 0);
+        fake_close_error = 1;
+        ok &= check(save_favorites() < 0 && !fake_rename_calls,
+                    "failed close replaced favorites");
+    }
+
+    {
+        char expected[FAKE_WRITE_CAPTURE_BYTES];
+        u32 n = 0, entry = 0;
+        clear_favorites();
+        while (n < 8192U && entry < CATALOG_ENTRY_COUNT) {
+            const char *path = catalog_entry_path(entry);
+            size_t length = strlen(path);
+            memcpy(expected + n, path, length);
+            n += (u32)length;
+            expected[n++] = '\n';
+            set_favorite(entry++, 1);
+        }
+        reset_fake_file(FAKE_FD, 0, 0);
+        begin_fake_file_write_capture();
+        ok &= check(save_favorites() == 0 && fake_file_writes >= 2 &&
+                    fake_write_capture_bytes == n && !memcmp(fake_write_capture, expected, n),
+                    "multi-page favorite edit lost a line at a batch boundary");
+        end_fake_file_write_capture();
     }
 
     /* Editing visible favorites while a folder is unavailable must not erase
@@ -3120,11 +3158,30 @@ static int run_dirty_region_render_tests(void) {
     selected_status = "ROM STORAGE READY";
     draw_screen();
     reset_fake_file(FAKE_FD, 0, 0);
+    memcpy(fake_framebuffer_reference, fake_framebuffer, RG34XX_FB_BYTES);
+    watch_favorite_create = 1;
     toggle_current_favorite();
+    watch_favorite_create = 0;
+    ok &= check(favorite_visible_at_create, "favorite storage preceded visible change");
     ok &= check(is_favorite(0U) && favorite_count == 1U,
                 "successful game favorite add did not publish state");
     ok &= dirty_framebuffer_matches_full(
         1U, "successful game favorite dirty render differs from full");
+    {
+        int prior = config_dir_fd;
+        setup_test_framebuffer(1U, fake_framebuffer);
+        config_dir_fd = 45;
+        reset_fake_file(FAKE_FD, 0, 0);
+        fake_directory_error = 1;
+        toggle_current_favorite();
+        ok &= check(!is_favorite(0U) && fake_rename_calls &&
+                    !strcmp(selected_status, "FAVORITES SYNC FAILED"),
+                    "unconfirmed rename rolled back or claimed durable success");
+        config_dir_fd = prior;
+        fake_directory_error = 0;
+        ok &= dirty_framebuffer_matches_full(
+            1U, "unconfirmed favorite removal differs from full");
+    }
 
     setup_test_framebuffer(1U, fake_framebuffer);
     memset(fake_framebuffer, 0x5a, RG34XX_FB_BYTES);
