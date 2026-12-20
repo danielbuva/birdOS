@@ -337,6 +337,11 @@ qualification. A cold start on B is covered above.
   on B were slow, two through the installed loader, and none of the next
   108. The six instrumented cases spent 245–247 ms reading the selector.
   Later files varied. Earlier rereads slowed under both DMA and PIO.
+  [Matched file totals](../kernel/uboot-fast/jump/README.md#looking-for-shorter-pauses)
+  show no separate 30 ms jump in ordinary starts. In the
+  [repeated kernel read](../kernel/uboot-fast/jump/README.md#repeated-reads-during-one-slow-start)
+  at least three of eleven calls took over 520 ms, but a constant
+  delay on every load would greatly overpredict the measured excess.
   [Aligned 2 MiB regions](../kernel/uboot-fast/jump/README.md#where-to-look-for-a-pause)
   fit five kernel stage totals but other widths fit too. No slow boot
   has command-level evidence. The optional [SD trace](../kernel/uboot-fast/jump/README.md#sd-read-observations)

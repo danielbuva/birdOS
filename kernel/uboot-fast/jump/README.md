@@ -569,6 +569,29 @@ elapsed from the file marker to the first command at LBA 0. Only
 No individual command trace covers a slow start or the later 15.20 ms
 interval. Shortening setup alone would leave the observed excess.
 
+#### Looking for shorter pauses
+
+The selector threshold could miss one delayed read later in a boot.
+Group the 370 [paired timelines](#a-later-delay-with-prompt-partition-discovery)
+with complete file data by recorded payload path, release and the
+length, command count and sector count of each file. Compare **all**
+pairs within each group, without selecting on elapsed time. Of 79 groups,
+52 had repeats (343 starts). Pairs share boots and are not independent.
+
+* Of 1,725 pairs, 1,697 had two ordinary starts. The largest absolute
+  differences in cumulative read time were 0.51 ms for the selector,
+  1.51 for the kernel, 0.60 for the archive and 0.29 for the DTB
+  (rounded up). No pair showed an isolated 30 ms increase.
+* All 27 pairs with one slow start differed by at least 242.55 ms on
+  the selector and 152.91 ms on the kernel. The one pair of slow
+  starts differed by only 0.49 ms on the selector but 185.80 ms on
+  the DTB.
+
+These data favor catching an episode from its **first file**. Keep
+the later reads too. The totals can hide offsetting changes, a delay
+common to a whole group or a changed physical placement. The 27 single
+starts have no control by this rule.
+
 ### Where to look for a pause
 
 The repeated-read experiment retained maxima for both transfer paths.
@@ -618,6 +641,30 @@ then successive gaps, accounting for CPU work. A late response, a wait
 after the last descriptor, a whole gap spent decoding, or pauses drifting
 with request starts would point elsewhere. Do not realign files, change
 timeouts or infer savings from the fit.
+
+#### Repeated reads during one slow start
+
+The [soak](patches/stream-soak.patch) retained maxima, not the order in
+which they occurred. In the linked build the kernel interval covers the
+first read and ten alternating DMA and PIO rereads, 242 commands and
+220,418 sectors in total. Each whole-file timer contains its own MMC
+intervals. It excludes the following RAM check. The three controls and
+one slow start used the same payload and passed all copies.
+
+| Time in ms | Ordinary range | Slow start |
+|---|---:|---:|
+| Sum of successful MMC reads over 11 loads | 4724.31–4725.75 | 7102.03 |
+| Longest DMA reread, entire file call | 430.637–430.793 | 1257.534 |
+| Longest PIO reread, entire file call | 429.769–429.907 | 1158.024 |
+
+Even assigning both longest calls entirely to reads and allowing
+1 µs rounding each leaves at least 4686.47 ms across nine loads.
+At least **one more** call took 520.71 ms or longer. We cannot locate
+it in the sequence. A constant 27 waits per load over all 11 loads
+would add 9022 ms at the selector-derived rate. The observed excess
+over the median was 2377 ms. A future replay must allow the delay
+to disappear during a series. Neither a single outlier nor a permanent
+per-command charge describes this run.
 
 ### Equal-length SD read control
 
