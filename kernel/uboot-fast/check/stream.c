@@ -11,6 +11,8 @@ typedef unsigned char u8;
 #define TREE 0x4fa00000UL
 #define CFG 0x4fe00000UL
 #define DISK 0x58000000UL
+#define P1 32768UL
+#define SIZE 262144UL
 #define REFERENCE 0x56000000UL
 #define DESC 65536UL
 #define CHECK(exp) do { if (!(exp)) { emit("failure", __LINE__); return 1; } } while (0)
@@ -27,7 +29,13 @@ extern int image_decomp(int, ulong, ulong, int, void *, void *, ulong, u32, ulon
 extern int booti_setup(ulong, ulong *, ulong *, int);
 extern ulong stats[], mem_malloc_brk;
 extern u8 bird_safe;
+extern void bird_safe_begin(void);
+extern void bird_safe_done(void);
+extern int bird_safe_fdt(void *, int);
+extern const void *fdt_getprop(const void *, int, const char *, int *);
 extern u8 __bss_start[], __bss_end[];
+extern void part_init(void *);
+extern int part_get_info(void *, int, void *);
 extern int fat_set_blk_dev(void *, void *);
 extern int fat_read_file(const char *, void *, ulong, ulong, ulong *);
 extern void *memcpy(void *, const void *, ulong);
@@ -53,17 +61,27 @@ static void emit(const char *name, ulong value)
 	*uart = '\n';
 }
 
-static ulong desc[32], dev[32], driver[32], ops[8], partition[16];
-static ulong calls, sectors;
+static ulong desc[32], dev[32], driver[32], ops[8], partition[32];
+static ulong calls, sectors, mbr_reads;
+// One 128 MiB FAT32 partition at 16 MiB. Only the partition needs backing RAM.
+static const u8 mbr[512] = {
+	[450] = 0x0c, [455] = 0x80, [460] = 4, [510] = 0x55, [511] = 0xaa,
+};
 
 static ulong read_blocks(void *device, ulong start, ulong blocks, void *dst)
 {
-	const void *src = (void *)(DISK + start * 512);
+	const void *src;
 	ulong bytes = blocks * 512, seen = 0;
 	int dma = !bird_safe && blocks >= 8 && blocks <= 65536 && !((ulong)dst & 63);
 
-	if (!blocks || start >= 262144 || blocks > 262144 - start)
+	if (!start && blocks == 1) {
+		src = mbr;
+		mbr_reads++;
+	} else if (blocks && start >= P1 && start < P1 + SIZE && blocks <= P1 + SIZE - start) {
+		src = (void *)(DISK + (start - P1) * 512);
+	} else {
 		return 0;
+	}
 	calls++;
 	sectors += blocks;
 	// Expose only the reported prefix. The real engine may already have
@@ -85,7 +103,11 @@ static ulong read_blocks(void *device, ulong start, ulong blocks, void *dst)
 static int load(const char *name, ulong dst, ulong len)
 {
 	ulong n = 0;
-	return fat_set_blk_dev(desc, partition) ||
+	// Every open re-enters part_init. In safe mode it drops the block cache.
+	part_init(desc);
+	return part_get_info(desc, 1, partition) ||
+		partition[0] != P1 || partition[1] != SIZE || partition[2] != 512 ||
+		fat_set_blk_dev(desc, partition) ||
 		fat_read_file(name, (void *)dst, 0, 0, &n) || n != len;
 }
 
@@ -168,6 +190,10 @@ int place(void *virt)
 {
 	const struct reference *r = (void *)REFERENCE;
 	const u8 *p = r->data;
+	// These are RAM aliases of the guest's two register windows below.
+	volatile u32 *word = (void *)0x4c000118, *watchdog = (void *)0x4c2090b0;
+	u32 prior = r->mode == 3 ? 2 : r->mode == 1;
+	u32 timer = prior < 2 ? 0xb1 : 0;
 	ulong input = CAP, n = 0, addr = 0, image = 0;
 	void *fdt = (void *)TREE;
 	ulong base = __builtin_bswap64(INITRD);
@@ -176,16 +202,21 @@ int place(void *virt)
 	for (u8 *b = __bss_start; b < __bss_end; b++)
 		*b = 0;
 	mem_malloc_init(0x4b000000, 0x1000000);
-	// blk_desc.blksz, bdev, udevice.driver, uclass_plat, driver.ops.
+	// blk_desc.lba, blksz, bdev, udevice.driver, uclass_plat, driver.ops.
+	desc[3] = P1 + SIZE;
 	desc[4] = 512;
 	desc[17] = (ulong)dev;
 	dev[0] = (ulong)driver;
 	dev[4] = (ulong)desc;
 	driver[13] = (ulong)ops;
 	ops[0] = (ulong)read_blocks;
-	partition[1] = 262144;
-	partition[2] = 512;
-	bird_safe = r->mode == 1;
+	*word = prior ? 0x42534600 | prior : 0;
+	watchdog[2] = 0xffffffff;
+	bird_safe_begin();
+	CHECK(bird_safe == !!prior && *word == 0x42534601 + prior);
+	CHECK(watchdog[2] == timer);
+	CHECK(timer ? watchdog[1] == 1 && watchdog[0] == 0x14af : !watchdog[0]);
+	part_init(desc); // The initial MMC probe precedes the selector open.
 	CHECK(!load("MENU.CFG", CFG, r->cfg));
 	bird_stream_begin(SRC, DST, CAP);
 	CHECK(!load("KERNEL", SRC, r->frame));
@@ -205,6 +236,8 @@ int place(void *virt)
 	CHECK(!memcmp((void *)INITRD, p, r->initrd));
 	p += r->initrd;
 	CHECK(!memcmp((void *)TREE, p, r->dtb));
+	emit("mbr", mbr_reads);
+	CHECK(mbr_reads == (bird_safe ? 5 : 1));
 	emit("reads", calls);
 	emit("sectors", sectors);
 	emit("during", stats[2]);
@@ -221,17 +254,29 @@ int place(void *virt)
 	CHECK(!fdt_setprop(fdt, chosen, "linux,initrd-start", &base, 8));
 	CHECK(!fdt_setprop(fdt, chosen, "linux,initrd-end", &end, 8));
 	CHECK(!bird_stream_fdt(fdt, chosen));
+	CHECK(!bird_safe_fdt(fdt, chosen));
+	int bytes;
+	const u32 *state = fdt_getprop(fdt, chosen, "bird,boot-safe", &bytes);
+	CHECK(state && bytes == 8 && __builtin_bswap32(state[0]) == prior &&
+	      __builtin_bswap32(state[1]) == !!timer);
+	bird_safe_done();
+	CHECK(!*word && watchdog[2] == timer);
 	emit("handoff", n);
 	return 0;
 }
 
 // As in test-direct.c. EL1 identity maps normal guest RAM and a Device
-// UART. x18 points at gd with full malloc and silent console flags.
+// UART. A second-level table backs RTC and watchdog windows with ordinary
+// RAM after malloc. These record register writes, with no timer side effects.
+// x18 points at gd with full malloc and silent console flags.
 asm(".section .text.entry, \"ax\"\n"
     ".global entry\nentry:\n"
     "mov x1, #0x40100000\n mov sp, x1\n msr ttbr0_el1, x1\n"
     "ldr x2, =0x40000401\n str x2, [x1, #8]\n"
-    "mov x2, #0x405\n str x2, [x1]\n"
+    "add x3, x1, #4096\n orr x2, x3, #3\n str x2, [x1]\n"
+    "ldr x2, =0x09000405\n str x2, [x3, #576]\n" // virt PL011
+    "ldr x2, =0x4c000401\n str x2, [x3, #448]\n" // 0x07000000
+    "ldr x2, =0x4c200401\n str x2, [x3, #192]\n" // 0x03000000
     "mov x2, #0x44\n msr mair_el1, x2\n"
     "ldr x2, =0x80990019\n msr tcr_el1, x2\n"
     "dsb sy\n tlbi vmalle1\n dsb sy\n isb\n"

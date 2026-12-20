@@ -617,27 +617,36 @@ OUT="$OUT" sh kernel/uboot-fast/jump/build.sh "exact=$base" "prefix=$base,stream
 python3 -B kernel/uboot-fast/check/stream.py "$GUEST" "$OUT/exact" "$OUT/prefix" "$OUT/window"
 ```
 
-The [guest](../check/stream.c) calls the linked FAT reader, stream, full
-decoder and booti placement code. It compares the selector, kernel output,
-combined archive and board DTB byte for byte. It switches to QEMU's
-hardware tree and appends the ordinary guest checks after the archive.
-The 128 MiB volume is in RAM. The stub exposes only completed bytes to the
-decoder. The guest sets the fast or safe flag directly. It does not parse
-the selector, run the board watchdog, simulate an SD bus or exercise the
-actual clock, cache or power transitions.
+The [guest](../check/stream.c) runs the linked RTC decision, partition
+lookup, FAT reader, stream, full decoder and booti placement code. It
+compares the selector, kernel output, combined archive and board DTB
+byte for byte. It switches to QEMU's hardware tree and appends the
+ordinary guest checks after the archive. The 128 MiB volume and MBR
+are in memory. The stub exposes only completed bytes to the decoder.
 
-At 512, 1024 and 2048 MiB all 48 Linux boots passed (two builds, LZ4 and
-zstd, contiguous and split every 128 KiB, fast and safe). Four more
-decoder runs checked short, extended and interrupted reads, repeated
+The guest backs the RTC and watchdog registers with RAM. It checks the
+first write, requested timer mode, reported state and clearing before
+handoff. No real timer runs. The test does not parse the selector,
+simulate the card bus or exercise actual reset, clock or rail changes.
+The original FAT-only replay started after partition lookup. That
+missed the safe invalidation on each open. The current counts include
+the initial MBR probe and every file open. Expect one MBR request on a
+fast start and five on a safe start.
+
+All 156 runs passed. Three builds, two codecs, four layouts, both paths
+and 512, 1024 and 2048 MiB give 144 Linux boots. Six more start with
+two unfinished boots in the mock RTC (safe, watchdog off, contiguous files, 512 MiB).
+Six decoder runs check short, extended and interrupted reads, repeated
 selections, destination changes and failures retrieving later files.
-The Image was 15,990,792 bytes, the archive 969,083. In the fast path:
+The Image was 15,990,792 bytes and the archive 969,150. Requests cover
+all four files. The last column counts fast decoder blocks remaining.
 
-| Frame | Layout | Block requests | Sectors | Blocks left to decode, exact → prefix |
+| Frame | Layout | Fast requests, exact or prefix → window | Safe requests, all | Left, exact → prefix |
 |---|---|---:|---:|---:|
-| LZ4, 8,439,040 B | contiguous | 22 | 18,554 | 0 → 0 of 4 |
-| | split | 86 | 18,554 | 0 → 0 of 4 |
-| zstd, 6,207,824 B | contiguous | 19 | 14,178 | 0 → 0 of 235 |
-| | split | 66 | 14,178 | 170 → 84 of 235 |
+| LZ4, 8,439,040 B | contiguous | 23 → 14 | 38 | 0 → 0 of 4 |
+| | split every 128 KiB | 87 → 86 | 102 | 0 → 0 of 4 |
+| zstd, 6,207,824 B | contiguous | 20 → 14 | 35 | 0 → 0 of 235 |
+| | split every 128 KiB | 67 → 66 | 82 | 170 → 84 of 235 |
 
 These are QEMU scheduling counts with a virtual counter. Real command
 boundaries, descriptor timing and decoder cost can change the result.
@@ -656,18 +665,17 @@ entries (48 KiB). Each link still determines the next data cluster.
 window. File length and decoder input still end at the directory size.
 Neither patch changes safe reads.
 
-With the 969,150-byte archive, the prefix control and combined window
-variant passed 96 QEMU boots and four more decoder checks. Fast requests
-fell from 22 to 13 for contiguous LZ4 and 19 to 13 for contiguous zstd.
 Splitting every 128 KiB in increasing, reverse and shuffled order saved
-one request each. Sector counts matched in all four layouts. Safe counts
-matched the control at every RAM size. A clean rebuild matched the
-incremental ELF, payload, FIT, symbol map and scratch SPL.
+one request each. Sector counts matched the control within each mode.
+Safe counts matched at every RAM size with either timer setting tested.
+A clean rebuild matched the incremental ELF, payload, FIT, symbol map
+and scratch SPL.
 
-Reconstructing B's directories and cluster positions in RAM reproduced
-all 27 reads after the MBR in nine retained traces. Fast reads fell to
-16 at the same 21,006 sectors. Safe mode kept the 27 requests including
-their exact positions. The 13 FAT reads together took 4.40 ms median
+Reconstructing B's directories and cluster positions in RAM gave 28
+fast requests before batching and 17 after, both at 21,007 sectors.
+The initial 28 matched nine retained traces, including every LBA and
+length. Safe mode kept 46 requests at 21,052 sectors, matching both
+older traces with cache invalidation. The 13 FAT reads together took 4.40 ms median
 (4.18–4.81) on those ordinary starts, including data transfer. No timing
 of the new reader on a card is available.
 

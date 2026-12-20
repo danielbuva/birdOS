@@ -26,7 +26,8 @@ SYMBOLS = """
 mem_malloc_init bird_stream_begin bird_stream_end bird_stream_abort bird_mmc_dma_progress
 bird_stream_expect bird_stream_take fat_set_blk_dev fat_read_file fdt_open_into fdt_setprop
 fdt_path_offset bird_stream_fdt memcpy memcmp image_decomp_type image_decomp booti_setup
-stats mem_malloc_brk bird_safe __bss_start __bss_end
+stats mem_malloc_brk bird_safe __bss_start __bss_end part_init part_get_info
+bird_safe_begin bird_safe_done bird_safe_fdt fdt_getprop
 """.split()
 
 
@@ -110,7 +111,7 @@ def run(work, ram, extra, marker):
     fields = {k: int(v, 16) for k, v in re.findall(r"^(\w+) ([0-9a-f]{16})$", result.stdout, re.M)}
     if "failure" in result.stdout or fields.get(marker[0]) != marker[1]:
         raise ValueError(result.stdout)
-    return {k: fields[k] for k in ("reads", "sectors", "during", "after")}
+    return {k: fields[k] for k in ("reads", "sectors", "during", "after", "mbr")}
 
 
 def compare(rows):
@@ -119,15 +120,18 @@ def compare(rows):
         if "window" not in counts:
             continue
         fast, safe = counts["window"]
-        if fast["sectors"] != safe["sectors"] or fast["reads"] > safe["reads"]:
-            raise ValueError(f"additional I/O on {codec} {layout} {ram} MiB")
-        # Only assert a win for frames filling several cache lines and
-        # fitting the bounded FAT window on this fixture.
-        if layout == "linear" and 4 << 20 <= size <= 11 << 20 and fast["reads"] == safe["reads"]:
-            raise ValueError(f"no batching on {codec} {ram} MiB")
         for control in ("exact", "prefix"):
-            if control in counts and safe != counts[control][1]:
+            if control not in counts:
+                continue
+            old, old_safe = counts[control]
+            if safe != old_safe:
                 raise ValueError(f"changed safe path on {codec} {layout} {ram} MiB")
+            if fast["sectors"] != old["sectors"] or fast["reads"] > old["reads"]:
+                raise ValueError(f"additional I/O on {codec} {layout} {ram} MiB")
+            # Only assert a win for frames filling several cache lines and
+            # fitting the bounded FAT window on this fixture.
+            if layout == "linear" and 4 << 20 <= size <= 11 << 20 and fast["reads"] == old["reads"]:
+                raise ValueError(f"no batching on {codec} {ram} MiB")
 
 
 def check(guest, folders, sizes):
@@ -156,8 +160,10 @@ def check(guest, folders, sizes):
                 files = ((b"MENU    CFG", cfg), (b"KERNEL     ", frame), (b"INITRD  GZ ", raw), (b"BOARD   DTB", dtb))
                 for layout in ("linear", "128KiB", "reverse", "shuffle"):
                     (work / "disk").write_bytes(volume(files, layout))
-                    for mode, label in enumerate(("fast", "safe", "faults")):
+                    for mode, label in enumerate(("fast", "safe", "faults", "safe-stop")):
                         if mode == 2 and layout != "128KiB":
+                            continue
+                        if mode == 3 and layout != "linear":
                             continue
                         if mode == 2:
                             bad = ((b"SHORT   BAD", frame[:-1]), (b"LONG    BAD", frame + b"\0"),
@@ -167,11 +173,13 @@ def check(guest, folders, sizes):
                                              len(dtb), mode, len(full) - len(raw))
                         (work / "ref").write_bytes(header + reference)
                         marker = ("faults", len(frame)) if mode == 2 else ("handoff", len(image))
-                        for ram in (sizes[:1] if mode == 2 else sizes):
+                        for ram in (sizes[:1] if mode >= 2 else sizes):
                             stats = run(work, ram, 0x4ff00000 + len(prefix), marker)
                             if mode < 2:
                                 counts = rows.setdefault((codec, layout, ram, len(frame)), {})
                                 counts.setdefault(build, [None, None])[mode] = stats
+                            if mode == 3 and stats != rows[codec, layout, ram, len(frame)][build][1]:
+                                raise ValueError("unarmed safe start changed the read path")
                             summary = " ".join(f"{k}={v}" for k, v in stats.items())
                             print(f"PASS {build} {codec} {layout} {label} {ram}MiB {summary}", flush=True)
     compare(rows)

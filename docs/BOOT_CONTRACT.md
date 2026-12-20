@@ -272,11 +272,14 @@ qualification. A cold start on B is covered above.
   has been identified on a card. The separate fix is unqualified.
 * The optional [FAT and stream replay](../kernel/uboot-fast/jump/README.md#fat-and-stream-replay)
   binds overlap and safe fallback to one complete FAT read. Both modes
-  booted the source guest with contiguous and fragmented kernels.
+  booted the source guest with contiguous and fragmented kernels. The
+  guest backs RTC and watchdog registers with RAM and runs the linked
+  path selection, partition discovery and cache invalidation.
   [Batching FAT reads](../kernel/uboot-fast/jump/README.md#batching-fat-reads)
-  cut 27 post-MBR requests to 16 in a RAM reconstruction of B. Safe mode
-  kept all 27. Late fragmentation can add reads. Neither change has card
-  timings. B still uses the original reader and decoder.
+  cut 28 fast requests to 17 in a RAM reconstruction of B. Safe mode
+  kept all 46, including the repeated partition reads omitted by the
+  earlier FAT-only test. Late fragmentation can add reads. Neither
+  change has card timings. B still uses the original reader and decoder.
 * Two of 13 boots of earlier versions hung before the kernel read. The
   cause is open.
 * The CPU rail was at 0.90 V at 1008 MHz on loader entry in all 9 harness
