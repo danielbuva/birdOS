@@ -318,9 +318,14 @@ if [ -f /storage/.configured ] && [ -x /sysroot/usr/bin/aplay ] &&
 	[ ! -e /storage/bird-data/Bird/dev/serial-audio ] &&
 	[ ! -e "$CODEC_USER/$CODEC_UNIT" ] && [ ! -e "$CODEC_USER/$CODEC_UNIT.d" ] &&
 	[ ! -e "$CODEC_USER/wireplumber.service" ] && [ ! -e "$CODEC_USER/wireplumber.service.d" ]; then
+	# Initramfs already mounted the system, storage and device files.
+	# If the playback node has appeared, aplay needs no other local mounts.
+	# Keep the original ordering for a codec that is still probing.
+	CODEC_AFTER=After=local-fs.target
+	if [ -c /dev/snd/pcmC0D0p ]; then CODEC_AFTER=; fi
 	mkdir -p "$CODEC_DIR" &&
 		printf '%s\n' '[Unit]' 'Description=Prepare the RG34XX-SP codec behind the menu' \
-			'DefaultDependencies=no' 'After=local-fs.target' \
+			'DefaultDependencies=no' "$CODEC_AFTER" \
 			'Before=wireplumber.service shutdown.target' 'Conflicts=shutdown.target' \
 			'ConditionPathExists=/dev/snd/pcmC0D0p' \
 			'[Service]' 'Type=oneshot' \

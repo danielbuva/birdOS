@@ -250,6 +250,7 @@ sha256sum "$1" | cut -c1-64
         text = (STOCK / "mount-storage.sh").read_text()
         hook = text[text.index("HWDB_UNIT="):].replace("/flash/", "./flash/")
         hook = hook.replace(">/dev/kmsg", ">./kmsg")
+        hook = hook.replace("[ -c /dev/snd/pcmC0D0p ]", "[ -c ./playback-node ]")
         hook = hook.replace("/sysroot/", "./sysroot/")
         hook = hook.replace("/opt/bird/", "./opt/bird/").replace("/usr/bin/busybox cp", "cp")
         hook = hook.replace("/storage/", "./storage/").replace("/run/", "./run/")
@@ -337,6 +338,12 @@ sha256sum "$1" | cut -c1-64
         self.assertEqual([s for s in body if s.startswith("Exec")], [
             "ExecStart=-/usr/bin/aplay -N -q -D hw:Codec,0 -t raw -c 2 -f S16_LE "
             "-r 48000 -B 20000 -F 5000 /dev/null"])
+        (self.root / "playback-node").symlink_to("/dev/null")
+        self.run_release_hook()
+        self.assertEqual([line for line in unit.read_text().splitlines() if line],
+                         [line for line in body if line != "After=local-fs.target"])
+        self.assertEqual(dropin.read_text(), "[Unit]\nWants=bird-codec.service\n")
+
 
     def test_split_autostart_only_on_unmodified_configured_cards(self):
         script = self.root / "flash/bird/bird-autostart"

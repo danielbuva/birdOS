@@ -330,11 +330,48 @@ display flip at 2222 [1907–2261]. The exit helper to a fresh menu marker
 took 210 [210–230] ms at 10 ms clock resolution. All five returned success.
 Neither a flip nor a PCM pointer establishes perceived latency.
 
-[BaseOS](https://github.com/pvaibhav/BaseOS) (MIT) is a useful comparison for
-the same chip. One static C program runs fixed steps and joins the parallel
-ones, and a small helper writes the udev records for input devices only. D-Bus
-starts on demand for Bluetooth. It hands over to a menu on the card and has no
-PipeWire, so its times do not compare with the table above.
+**Codec ordering on C.** Start the existing codec job alongside local
+mounts if initramfs already sees the playback node. Keep the original
+ordering for a later probe. In five alternating pairs on the same
+isolated system, allow eight seconds for the amplifier to power down.
+The open took 803 ms in both arms (medians), including the installed
+driver's delay. Times below are from PID 1 in ms.
+
+| Queued Replay | Original ordering | When the node exists |
+| --- | ---: | ---: |
+| Start of codec job | 426 [417–440] | 303 [302–305] |
+| Profiles | 917 [900–927] | 927 [915–943] |
+| Game process | 1318 [1303–1328] | 1199 [1169–1220] |
+| General applications | 1724 [1716–1768] | 1603 [1558–1636] |
+| Advancing PCM | 2169 [2144–2200] | 2055 [2035–2087] |
+
+Shorter gaps sometimes gave a 70–109 ms open. Do not mix those runs
+into this comparison. Removing the job entirely let the game start even
+earlier but ALSA failed in five of six runs. Active service units alone
+did not prove audio readiness. Recheck the need for this job on the
+independent kernel before removing it.
+
+### Who starts applications
+
+Keep the early launcher ahead of the manager. Keep service ownership
+with the trimmed systemd, and use the selected application's prerequisites
+to decide when to run it. The normal menu can block on input during
+setup. A request can join a running job. Neither needs a second resident
+supervisor. The early profile contract is optional on customized cards.
+
+| Approach | Tradeoff for this device |
+| --- | --- |
+| All clients after general startup | Simple ordering. Leaves stable profiles and the panel unused during unrelated work. |
+| Replace PID 1 with a fixed supervisor | Could avoid the remaining manager startup and some resident memory. Needs new owners for device events, cgroups, crash cleanup, shutdown ordering, local overrides and recovery. No timing or idle evidence for a reliable replacement. |
+| Early menu, selected jobs and systemd | Retains those owners and the measured idle behavior. Keep verifying which files must be stable before each consumer runs. |
+| Construction or first install | Eliminate fixed generators. Commit the per-card machine ID once. Keep live device probes and user configuration repair. |
+
+[BaseOS main at 55cddb5](https://github.com/pvaibhav/BaseOS/blob/55cddb5bb5b1e93b17ac1737bc6ec212b341ab72/rootfs/src/baseos-init.c)
+runs independent read-only steps concurrently and joins before writable
+work. BusyBox init owns startup and respawn. Its C initializer replaces
+the earlier shell sequence. The input helper limits coldplug to the
+devices SDL needs. The same H700 does not imply the same service needs
+or timings, especially for PipeWire.
 
 ### Frontend work nobody uses
 
