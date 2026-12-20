@@ -46,7 +46,8 @@ extern int fdt_path_offset(const void *, const char *);
 extern int bird_stream_fdt(void *, int);
 
 struct reference {
-	ulong frame, image, cfg, initrd, dtb, mode, extra, bad_sector;
+	ulong frame, image, cfg, initrd, dtb, mode, extra;
+	union { ulong bad_sector, scenario; };
 	u8 data[];
 };
 
@@ -68,12 +69,13 @@ static const u8 mbr[512] = {
 	[450] = 0x0c, [455] = 0x80, [460] = 4, [510] = 0x55, [511] = 0xaa,
 };
 
+#if REPLAY_CARD
+#include "stream-mmc.h"
+#endif
+
 static ulong read_blocks(void *device, ulong start, ulong blocks, void *dst)
 {
-	const struct reference *r = (void *)REFERENCE;
 	const void *src;
-	ulong bytes = blocks * 512, seen = 0;
-	int dma = !bird_safe && blocks >= 8 && blocks <= 65536 && !((ulong)dst & 63);
 
 	if (!start && blocks == 1) {
 		src = mbr;
@@ -85,6 +87,14 @@ static ulong read_blocks(void *device, ulong start, ulong blocks, void *dst)
 	}
 	calls++;
 	sectors += blocks;
+#if REPLAY_CARD
+	ulong read = controller_read(src, start, blocks, dst);
+	failed_reads += read != blocks;
+	return read;
+#else
+	const struct reference *r = (void *)REFERENCE;
+	ulong bytes = blocks * 512, seen = 0;
+	int dma = !bird_safe && blocks >= 8 && blocks <= 65536 && !((ulong)dst & 63);
 	// A final read failure at the block layer, after any controller retry.
 	if (r->bad_sector && start <= P1 + r->bad_sector && P1 + r->bad_sector < start + blocks) {
 		failed_reads++;
@@ -104,6 +114,7 @@ static ulong read_blocks(void *device, ulong start, ulong blocks, void *dst)
 	if (dma)
 		bird_mmc_dma_progress((ulong)dst, bytes, bytes, bytes);
 	return blocks;
+#endif
 }
 
 static int load(const char *name, ulong dst, ulong len)
@@ -200,8 +211,8 @@ extern void bird_sd_fdt(void *, int);
 extern int fdt_initrd(void *, ulong, ulong);
 extern int fdt_shrink_to_minimum(void *, u32);
 
-// The memory disk has no controller. Fill the trace to its limit and run
-// the linked fixups on a scratch copy of the real board tree.
+// Check the recorded commands or a maximum-size synthetic trace on a
+// scratch copy of the real board tree.
 static int trace_room(const struct reference *r, int tight)
 {
 	void *copy = (void *)0x4d000000;
@@ -217,18 +228,28 @@ static int trace_room(const struct reference *r, int tight)
 		room = fdt_shrink_to_minimum(copy, 0);
 		CHECK(room > 0);
 	}
+#if !REPLAY_CARD
 	sd_total = sd_gap_count = 64;
 	sd_rows[63][19] = 0x155;
 	sd_gaps[63][gap_fields - 1] = 0x355;
+#endif
 	bird_sd_fdt(copy, chosen);
 	trace = fdt_getprop(copy, chosen, "bird,boot-sd", &len);
 	if (tight) {
 		CHECK(!trace);
 	} else {
-		CHECK(trace && len == 28 + sizeof(sd_rows) + sizeof(sd_gaps));
-		CHECK(__builtin_bswap32(trace[0]) == TRACE_PHASES);
-		CHECK(__builtin_bswap32(trace[7 + 64 * 20 - 1]) == 0x155);
-		CHECK(__builtin_bswap32(trace[len / 4 - 1]) == 0x355);
+		CHECK(sd_total <= 64 && sd_gap_count <= 64);
+		u32 header[] = { TRACE_PHASES, 20, sd_total, sd_total, 10000, sd_gap_count, sd_gap_count };
+		CHECK(trace && len == sizeof(header) + sd_total * sizeof(sd_rows[0]) +
+		      sd_gap_count * sizeof(sd_gaps[0]));
+		for (int j = 0; j < 7; j++)
+			CHECK(__builtin_bswap32(*trace++) == header[j]);
+		for (u32 i = 0; i < sd_total; i++)
+			for (int j = 0; j < 20; j++)
+				CHECK(__builtin_bswap32(*trace++) == sd_rows[i][j]);
+		for (u32 i = 0; i < sd_gap_count; i++)
+			for (int j = 0; j < gap_fields; j++)
+				CHECK(__builtin_bswap32(*trace++) == sd_gaps[i][j]);
 	}
 	len = fdt_shrink_to_minimum(copy, 0);
 	CHECK(len > 0 && len <= room);
@@ -270,6 +291,9 @@ int place(void *virt)
 	CHECK(bird_safe == !!prior && *word == 0x42534601 + prior);
 	CHECK(watchdog[2] == timer);
 	CHECK(timer ? watchdog[1] == 1 && watchdog[0] == 0x14af : !watchdog[0]);
+#if REPLAY_CARD
+	controller_start(r);
+#endif
 	part_init(desc); // The initial MMC probe precedes the selector open.
 	CHECK(!load("MENU.CFG", CFG, r->cfg));
 	bird_stream_begin(SRC, DST, CAP);
@@ -278,17 +302,36 @@ int place(void *virt)
 		CHECK(!bird_stream_end(0));
 		CHECK(bird_stream_take(SRC, DST, &input, &n) < 0);
 		CHECK(*word == 0x42534601 + prior && watchdog[2] == timer);
+#if REPLAY_CARD
+		controller_result(SRC);
+#endif
 		emit("read_error", r->bad_sector);
 		return 2;
 	}
 	CHECK(!failed_reads);
 	CHECK(bird_stream_end(r->frame));
-	CHECK(!load("INITRD.GZ", INITRD, r->initrd));
-	CHECK(!load("BOARD.DTB", TREE, r->dtb));
+	ulong failed = load("INITRD.GZ", INITRD, r->initrd) ? INITRD :
+		load("BOARD.DTB", TREE, r->dtb) ? TREE : 0;
+#if REPLAY_CARD
+	controller_result(failed);
+	if (failed) {
+		CHECK(failed_reads && !bird_stream_end(0));
+		CHECK(*word == 0x42534601 + prior && watchdog[2] == timer);
+		emit("read_error", r->scenario);
+		return 2;
+	}
+#endif
+	CHECK(!failed);
 	CHECK(!failed_reads);
 	int type = image_decomp_type((const u8 *)SRC, 2);
 	CHECK(type == 5 || type == 6);
-	CHECK(decode(type, input, &n) == !bird_safe);
+	int streamed = !bird_safe;
+#if REPLAY_CARD
+	// The first MBR read precedes stream_begin. That retry turns off
+	// DMA, but there is no decode to abort yet.
+	streamed = streamed && (!restarts || trial == MBR);
+#endif
+	CHECK(decode(type, input, &n) == streamed);
 	CHECK(n == r->image);
 	CHECK(!booti_setup(DST, &addr, &image, 0) &&
 	      addr == DST && image >= n && image <= CAP);
@@ -309,7 +352,10 @@ int place(void *virt)
 	if (r->mode == 2)
 		return faults(type, r);
 #if TRACE_PHASES
-	CHECK(!trace_room(r, 0) && !trace_room(r, 1));
+	CHECK(!trace_room(r, 0));
+#if !REPLAY_CARD
+	CHECK(!trace_room(r, 1));
+#endif
 #endif
 
 	// Keep QEMU's hardware description after checking the real DTB. Only

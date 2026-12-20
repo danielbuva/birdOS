@@ -975,6 +975,46 @@ boundaries, descriptor timing and decoder cost can change the result.
 The kernel on B was contiguous. Measure idle gaps between commands and
 total time through the menu before choosing either change.
 
+### Combined controller and FAT replay
+
+Use the plain and timed builds above and the pinned 2026.01 source
+archive under `ROCKNIX_SOURCE`. The same test also accepts the tail
+reader. Leave the predictive reader out of controller comparisons.
+
+```sh
+python3 -B kernel/uboot-fast/check/stream.py --controller "$GUEST" "$OUT/plain" "$OUT/timed"
+python3 -B kernel/uboot-fast/check/stream.py --controller --late-split "$GUEST" "$OUT/plain" "$OUT/timed"
+```
+
+The [register model](../check/stream-mmc.h) now feeds the FAT reader
+through the controller driver and retry code from the matching patch
+series. It releases FIFO words or completed descriptors one at a time.
+On a restart it changes the first byte of the interrupted transfer and
+the decoded image. A successful handoff has to replace both. The guest
+checks the retry count, DMA shutdown, PIO fallback, decoder state,
+placed bytes and RTC count. It compares the timed build's device tree
+with the command and gap records and checks that tracing leaves the
+transfer sequence unchanged.
+
+All 864 runs matched across both builds, LZ4 and zstd, contiguous and
+late-split kernels, three RAM sizes and prior RTC counts 0, 1 and 2.
+The last two use safe mode. Only count 2 leaves the timer unarmed.
+
+* 576 reached Linux. These cover ordinary reads, one 246 ms pause,
+  30.4 ms waits per 4096-sector region touched by a command, and a
+  single timeout in the MBR, FAT, kernel, archive or DTB.
+* 288 stopped before handoff with the unfinished count preserved.
+  These cover a second kernel timeout, exhaustion of the polling
+  budget, and an archive or DTB timeout after using the kernel retry.
+
+In a separate 96-case replay of B's file positions with a substitute
+selector, 64 reached handoff and 32 stopped as expected. The ordinary
+clean path issued 28 reads fast and 46 safe. Joining the last kernel
+sector gave 27 and 46. The fast kernel timeout interrupted LZ4 after
+three blocks. These are scripted waits. Card identification, cache
+maintenance, time and reset hardware remain simulated. A successful
+retry here cannot establish a physical deadline or explain a card stall.
+
 ### Batching FAT reads
 
 **Keep prediction in the guest.** An unreadable sector outside the

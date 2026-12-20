@@ -7,6 +7,7 @@ import json
 import os
 import re
 import runpy
+import shutil
 import struct
 import subprocess
 import tarfile
@@ -42,7 +43,7 @@ def section(source, begin, end):
     return source[start:source.index(end, start)]
 
 
-def run(mmc, ref, timed, extra):
+def headers(mmc):
     header = (mmc / "sunxi_mmc.h").read_text().replace("#include <linux/types.h>", "")
     driver = (mmc / "sunxi_mmc.c").read_text()
     core = (mmc / "mmc.c").read_text()
@@ -57,6 +58,15 @@ def run(mmc, ref, timed, extra):
     (mmc / "registers.h").write_text(header)
     (mmc / "driver.h").write_text(re.sub(r"^#include .*", "", loops, flags=re.M))
     (mmc / "read.h").write_text(read)
+
+
+def guest_options(mmc):
+    return ["-DREPLAY_CARD=1", "-I", str(mmc), "-Wno-unused-but-set-variable",
+            "-Wno-sign-compare", "-Wno-constant-conversion"]
+
+
+def run(mmc, ref, timed, extra):
+    headers(mmc)
     binary = mmc / "test"
     subprocess.run([os.getenv("CC", "cc"), "-std=gnu11", "-O2", "-Wall", "-Wextra",
                     "-Wno-unused-parameter", "-Wno-unused-but-set-variable", "-Wno-overflow",
@@ -67,6 +77,12 @@ def run(mmc, ref, timed, extra):
     subprocess.run([binary, trace] if timed else [binary], check=True, timeout=10)
     if timed:
         verify_trace(mmc, trace.read_bytes())
+    if not ref and shutil.which("clang"):
+        # Also check the freestanding bindings where no system guest or
+        # linked payload is available for a complete boot.
+        subprocess.run(["clang", "--target=aarch64-none-elf", "-ffreestanding", "-ffixed-x18",
+                        "-Wall", "-Werror", "-fsyntax-only", f"-DTRACE_PHASES={2 if timed else 0}",
+                        *guest_options(mmc), str(FAST / "check/stream.c")], check=True)
 
 
 def verify_trace(tmp, raw):
@@ -196,6 +212,17 @@ def verify_file_times(report):
     assert times(old, raw)["kernel"] == result["kernel"]
 
 
+def prepare(root, archive, patch):
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != SHA:
+        raise SystemExit("wrong U-Boot archive")
+    patches = ["stream", "stream-defer", "card-quick", "safe"]
+    patches.extend({None: [], "mmc-bounds": ["mmc-bounds"],
+                    "sd-phases": ["mmc-bounds", "sd-phases"]}[patch])
+    inputs = [FAST / "optional/0106-inline-detail.patch"]
+    inputs.extend(PATCHES / (p + ".patch") for p in patches)
+    return sources(root, archive, inputs)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path, nargs="?", default=ARCHIVE)
@@ -204,16 +231,9 @@ def main():
     if not args.archive.is_file():
         print("SKIP: need pinned U-Boot v2026.01 source", args.archive)
         raise SystemExit(77)
-    if hashlib.sha256(args.archive.read_bytes()).hexdigest() != SHA:
-        raise SystemExit("wrong U-Boot archive")
-    patches = ["stream", "stream-defer", "card-quick", "safe"]
-    inputs = [FAST / "optional/0106-inline-detail.patch"]
-    inputs.extend(PATCHES / (p + ".patch") for p in patches)
     for patch in (None, "mmc-bounds", "sd-phases"):
         with tempfile.TemporaryDirectory() as tmp:
-            if patch:
-                inputs.append(PATCHES / (patch + ".patch"))
-            mmc = sources(Path(tmp), args.archive, inputs)
+            mmc = prepare(Path(tmp), args.archive, patch)
             run(mmc, patch is None, patch == "sd-phases",
                 ["-fsanitize=address"] if args.sanitize else [])
 

@@ -44,7 +44,7 @@ bird_safe_begin bird_safe_done bird_safe_fdt fdt_getprop
 """.split()
 
 
-def link(work, folder):
+def link(work, folder, controller=False):
     payload = (folder / "payload.bin").read_bytes()
     nm = (folder / "u-boot.nm").read_bytes()
     key = hashlib.sha256(payload).hexdigest()
@@ -56,7 +56,18 @@ def link(work, folder):
     timed = {"timed-v1": 1, "timed": 2, "tail-timed": 2, "exact-timed": 2}.get(BUILDS[key][0], 0)
     trace = ("sd_total sd_gap_count sd_rows sd_gaps bird_ticks_fdt bird_sd_fdt "
              "fdt_initrd fdt_shrink_to_minimum").split()
-    for name in SYMBOLS + (trace if timed else []):
+    options = []
+    if controller:
+        if BUILDS[key][0] not in ("exact", "exact-timed", "prefix", "tail", "tail-timed"):
+            raise ValueError("controller replay expects the ordinary or tail reader")
+        mmc = runpy.run_path(str(HERE.parents[1] / "rocknix/tests/test-uboot-mmc.py"))
+        mock = work / ("timed" if timed else "plain")
+        if not mock.exists():
+            compiled = mmc["prepare"](mock, mmc["ARCHIVE"], "sd-phases" if timed else "mmc-bounds")
+            mmc["headers"](compiled)
+        trace = "memset fdt_setprop_placeholder bird_ticks_fdt fdt_initrd fdt_shrink_to_minimum".split()
+        options = mmc["guest_options"](mock / "drivers/mmc")
+    for name in SYMBOLS + (trace if timed else []) + (["bird_stream_note"] if controller else []):
         address, = [int(s.split()[0], 16) for s in lines if s.split()[-1] == name]
         script += f"{name} = {address:#x};\n"
     (work / "entry.ld").write_text(script + """
@@ -68,7 +79,7 @@ SECTIONS {
 }""")
     subprocess.run(["clang", "--target=aarch64-none-elf", "-Os", "-ffreestanding", "-ffixed-x18",
                     "-mstrict-align", "-mgeneral-regs-only", "-fno-stack-protector", "-Wall", "-Werror",
-                    f"-DTRACE_PHASES={timed}", "-c", str(HERE / "stream.c"), "-o", "entry.o"],
+                    f"-DTRACE_PHASES={timed}", *options, "-c", str(HERE / "stream.c"), "-o", "entry.o"],
                    cwd=work, check=True)
     subprocess.run(["ld.lld", "--oformat=binary", "-T", "entry.ld", "entry.o", "-o", "entry"],
                    cwd=work, check=True)
@@ -127,7 +138,7 @@ def volume(files, layout):
     return data, tail
 
 
-def run(work, ram, extra, marker):
+def run(work, ram, extra, marker, controller=False):
     cmd = ["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
            "-m", str(ram), "-smp", "2", "-nodefaults", "-nographic", "-icount", "shift=0",
            "-serial", "stdio", "-nic", "none", "-kernel", "entry", "-append",
@@ -139,11 +150,13 @@ def run(work, ram, extra, marker):
     fields = {k: int(v, 16) for k, v in re.findall(r"^(\w+) ([0-9a-f]{16})$", result.stdout, re.M)}
     if "failure" in result.stdout or fields.get(marker[0]) != marker[1]:
         raise ValueError(result.stdout)
+    keys = ("progress", "waits", "restarts", "commands", "script_us") if controller else ()
     if marker[0] == "read_error":
         if "handoff" in fields:
             raise ValueError("continued after read failure")
-        return {}
-    return {k: fields[k] for k in ("reads", "sectors", "during", "after", "mbr")}
+    else:
+        keys += ("reads", "sectors", "during", "after", "mbr")
+    return {k: fields[k] for k in keys}
 
 
 def compare(rows):
@@ -185,7 +198,22 @@ def compare(rows):
                 raise ValueError(f"no batching on {codec} {ram} MiB")
 
 
-def check(guest, folders, sizes, late=False):
+def exercise_card(work, sizes, fields, reference, extra, label):
+    results = {}
+    for case, name in enumerate(("ordinary", "pause", "regions", "mbr", "fat", "retry", "repeat",
+                                 "expire", "archive", "dtb", "then-archive", "then-dtb")):
+        stop = name in ("repeat", "expire", "then-archive", "then-dtb")
+        mark = ("read_error", case) if stop else ("handoff", fields[1])
+        (work / "ref").write_bytes(HEADER.pack(*fields, case) + reference)
+        for ram in sizes:
+            stats = run(work, ram, extra, mark, controller=True)
+            results[ram, case] = stats
+            summary = " ".join(f"{k}={v}" for k, v in stats.items())
+            print(f"PASS {label} {name} {ram}MiB {mark[0]} {summary}".rstrip(), flush=True)
+    return results
+
+
+def check(guest, folders, sizes, late=False, card_replay=False):
     image = BOOT["validate"](guest)
     release, overlay = BOOT["release_overlay"](guest, guest / "fixture", guest)
     card = guest / "fixture/card"
@@ -202,18 +230,33 @@ def check(guest, folders, sizes, late=False):
         raise ValueError("guest inputs overlap")
     zstd = subprocess.check_output(["zstd", "-q", "-T1", "-18", "-c", guest / "linux/Image"])
     rows = {}
+    replays = {}
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         (work / "extra").write_bytes(full[len(prefix):])
         for folder in folders:
-            build = link(work, folder)
+            build = link(work, folder, card_replay)
             for codec, frame in (("lz4", (guest / "linux/Image.lz4").read_bytes()), ("zstd", zstd)):
                 files = ((b"MENU    CFG", cfg), (b"KERNEL     ", frame), (b"INITRD  GZ ", raw), (b"BOARD   DTB", dtb))
                 for layout in (("late",) if late else ("linear", "128KiB", "reverse", "shuffle")):
+                    if card_replay and layout not in ("linear", "late"):
+                        continue
                     disk, tail = volume(files, layout)
                     (work / "disk").write_bytes(disk)
                     del disk
                     for mode, label in enumerate(("fast", "safe", "faults", "safe-stop")):
+                        fields = (len(frame), len(image), len(cfg), len(raw), len(dtb), mode, len(full) - len(raw))
+                        if card_replay:
+                            if mode == 2:
+                                continue
+                            data = exercise_card(work, sizes, fields, reference, 0x4ff00000 + len(prefix),
+                                                 f"{build} {codec} {layout} {label}")
+                            # RTC counts one and two both select safe mode.
+                            # Only count two should leave the timer unarmed.
+                            key = (build.removesuffix("-timed"), codec, layout, bool(mode))
+                            if replays.setdefault(key, data) != data:
+                                raise ValueError(f"controller replay changed on {key} with {build} {label}")
+                            continue
                         if late and mode >= 2:
                             continue
                         if mode == 2 and layout != "128KiB":
@@ -224,7 +267,6 @@ def check(guest, folders, sizes, late=False):
                             bad = ((b"SHORT   BAD", frame[:-1]), (b"LONG    BAD", frame + b"\0"),
                                    (b"WIDE    BAD", bytes(1024)))
                             (work / "disk").write_bytes(volume(files + bad, layout)[0])
-                        fields = (len(frame), len(image), len(cfg), len(raw), len(dtb), mode, len(full) - len(raw))
                         (work / "ref").write_bytes(HEADER.pack(*fields, 0) + reference)
                         marker = ("faults", len(frame)) if mode == 2 else ("handoff", len(image))
                         for ram in (sizes[:1] if mode >= 2 else sizes):
@@ -256,5 +298,7 @@ if __name__ == "__main__":
     parser.add_argument("builds", type=Path, nargs="+", help="jump/build.sh result directories")
     parser.add_argument("--ram", type=int, choices=(512, 1024, 2048), help="only boot this size")
     parser.add_argument("--late-split", action="store_true", help="only test a late gap and final block errors")
+    parser.add_argument("--controller", action="store_true", help="boot through scripted MMC stalls and retries")
     args = parser.parse_args()
-    check(args.guest, args.builds, [args.ram] if args.ram else [512, 1024, 2048], args.late_split)
+    check(args.guest, args.builds, [args.ram] if args.ram else [512, 1024, 2048],
+          args.late_split, args.controller)

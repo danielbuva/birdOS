@@ -314,6 +314,10 @@ qualification. A cold start on B is covered above.
   booted the source guest with contiguous and fragmented kernels. The
   guest backs RTC and watchdog registers with RAM and runs the linked
   path selection, partition discovery and cache invalidation.
+  In a [combined controller replay](../kernel/uboot-fast/jump/README.md#combined-controller-and-fat-replay)
+  576 runs reached Linux and 288 stopped as expected after a second
+  read failure or budget expiry. Actual reset and card recovery remain
+  untested for this variant.
   [Batching FAT reads](../kernel/uboot-fast/jump/README.md#batching-fat-reads)
   cut 28 fast requests to 17 in a RAM reconstruction of B. Keep prediction
   guest-only. With a late split it read unnecessary sectors and stopped
