@@ -752,7 +752,10 @@ The independent SYSTEM builds [bird-gain](bird-gain.c) against its Pulse
 client. One call reads every channel, mute and the selected output. One
 key action uses a single connection for the write, readback and conditional
 unmute. A restore also checks the observed index, name, port and lease.
-Boot preserves mute. The guest switches and removes disposable outputs.
+Boot preserves mute. Wake joins the volume lock and reads the latest
+level in this process. Honor the last value for each key with system,
+bare and global precedence. Missing or malformed levels cannot authorize
+an unmute. The guest switches and removes disposable outputs.
 The stock wrapper uses named pactl requests when the helper is absent.
 
 PPSSPP needs the kiosk compositor, which also draws the volume display. The

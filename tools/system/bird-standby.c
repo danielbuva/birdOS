@@ -35,7 +35,6 @@
 #define SESSION RUN "/content-session.pid"
 #define SCOPE "/usr/bin/bird-scope"
 #define GAIN "/usr/bin/bird-gain"
-#define VOLUME "/flash/bird/bird-volume.sh"
 #define SYSTEMCTL "/usr/bin/systemctl"
 #define SWAY "/usr/bin/swaymsg"
 #define SWAY_SOCKET "/run/0-runtime-dir/sway-ipc.0.sock"
@@ -287,7 +286,7 @@ static int command(int ms, bool cancel, char *out, char *const args[])
         return -1;
     pid_t pid = fork();
     if (!pid) {
-        if (!strcmp(args[0], GAIN) || !strcmp(args[0], VOLUME)) {
+        if (!strcmp(args[0], GAIN)) {
             int fd = open(STATE, O_RDONLY | O_NOFOLLOW);
             if (fd < 0 || dup2(fd, STDIN_FILENO) < 0)
                 _exit(126);
@@ -360,7 +359,7 @@ static void mute(void)
 
 static bool unmute(void)
 {
-    return *saved.sink && !run(1500, false, VOLUME, "wake", saved.sink);
+    return *saved.sink && !run(1500, false, GAIN, "wake", saved.sink);
 }
 
 static void drop_grabs(void)

@@ -1,11 +1,13 @@
 /* One Pulse connection for a read or an ordered gain change. The caller
- * owns settings, the jack and serialization with other key actions.
+ * owns the jack and key updates. Standby reads settings under the same lock.
  * No args inspects. A key supplies the percentage, boot adds "boot"
  * to preserve mute, a restore supplies the observed output and lease.
  * Standby remembers an audible output before muting that same index.
  * Resolve the default again after writing. Mutate only by server index. */
 #include <pulse/pulseaudio.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <sys/file.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -101,6 +103,65 @@ static bool allowed(const char *lease)
            access(STANDBY, F_OK) < 0 && errno == ENOENT;
 }
 
+/* Empty keys defer to a lower priority. Malformed values do not. */
+static int percentage(const char *v)
+{
+    if (!*v)
+        return -1;
+    int n = 0;
+    for (; *v; v++) {
+        if (*v < '0' || *v > '9')
+            return -2;
+        n = n * 10 + (*v - '0');
+        if (n > 100)
+            return -2;
+    }
+    return n;
+}
+
+/* The wake worker already has a bounded lifetime. Join any pending key
+ * before reading its result, and hold the lock until process exit. Mirror
+ * saved_volume's last value per key and system/local/global precedence.
+ * No first-use defaults or writes on wake. */
+static int wake_level(void)
+{
+    int lock = open("/run/bird/volume.lock", O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (lock < 0 || flock(lock, LOCK_EX) || !allowed(STANDBY))
+        return -1;
+    FILE *f = fopen("/storage/.config/system/configs/system.cfg", "re");
+    if (!f)
+        return -1;
+    static const char *const keys[] = { "system.audio.volume", "audio.volume", "global.audio.volume" };
+    int level[] = { -1, -1, -1 };
+    size_t size = 0;
+    char *line = NULL;
+    ssize_t n;
+    while ((n = getline(&line, &size, f)) > 0) {
+        if (memchr(line, 0, n))
+            break;
+        if (line[n - 1] == '\n')
+            line[--n] = 0;
+        char *v = strchr(line, '=');
+        if (!v)
+            continue;
+        *v++ = 0;
+        for (unsigned i = 0; i < sizeof(keys) / sizeof(*keys); i++) {
+            if (strcmp(line, keys[i]))
+                continue;
+            level[i] = percentage(v);
+            break;
+        }
+    }
+    free(line);
+    bool ok = n < 0 && feof(f) && !ferror(f);
+    fclose(f);
+    if (ok)
+        for (unsigned i = 0; i < sizeof(level) / sizeof(*level); i++)
+            if (level[i] != -1)
+                return level[i];
+    return -1;
+}
+
 static bool apply(struct sink *s, int percent, const char *lease, bool boot)
 {
     struct sink after;
@@ -126,13 +187,17 @@ int main(int argc, char **argv)
 {
     bool inspect = argc == 2 && !strcmp(argv[1], "audible");
     bool mute = argc == 3 && !strcmp(argv[1], "mute");
-    if (argc != 1 && argc != 2 && argc != 4 && !mute && !(argc == 3 && !strcmp(argv[2], "boot")))
-        return 2;
-    if (argc > 1 && !inspect && !mute &&
-        (!argv[1][0] || strlen(argv[1]) > 3 ||
-         strspn(argv[1], "0123456789") != strlen(argv[1]) || atoi(argv[1]) > 100))
-        return 2;
+    bool wake = argc == 3 && !strcmp(argv[1], "wake");
+    int percent = 0;
+    if (argc > 1 && !inspect && !mute && !wake) {
+        if (argc > 4 || (argc == 3 && strcmp(argv[2], "boot")) ||
+            (argc == 4 && !strcmp(argv[3], STANDBY)) ||
+            strlen(argv[1]) > 3 || (percent = percentage(argv[1])) < 0)
+            return 2;
+    }
     alarm(2);
+    if (wake && (percent = wake_level()) < 0)
+        return 1;
     loop = pa_mainloop_new();
     if (!loop || !(context = pa_context_new(pa_mainloop_get_api(loop), "bird-volume")) ||
         pa_context_connect(context, NULL, PA_CONTEXT_NOAUTOSPAWN, NULL) < 0)
@@ -154,12 +219,12 @@ int main(int argc, char **argv)
         return s.muted || strcmp(s.id, argv[2]) || !allowed(STANDBY) ||
                !complete(pa_context_set_sink_mute_by_index(context, s.index, true, done, &ok)) || !ok;
     }
-    if (argc == 4 && !strcmp(argv[3], STANDBY) && !s.muted)
-        return 1; /* No standby mute left to release. */
+    if (wake)
+        return !s.muted || strcmp(s.id, argv[2]) || !apply(&s, percent, STANDBY, false);
     if (argc == 1)
         printf("%s %s %d %s\n", s.name, s.id, s.percent, s.muted ? "yes" : "no");
     else if ((argc == 4 && strcmp(s.id, argv[2])) ||
-             !apply(&s, atoi(argv[1]), argc == 4 ? argv[3] : NULL, argc == 3))
+             !apply(&s, percent, argc == 4 ? argv[3] : NULL, argc == 3))
         return 1;
     return 0;
 }

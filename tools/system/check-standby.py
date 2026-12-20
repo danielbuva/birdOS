@@ -74,7 +74,7 @@ def check(root, binary, wrapper):
     install("/usr/bin/rocknix-fake-suspend", root / "usr/bin/rocknix-fake-suspend")
     # Use shell builtins throughout. Even the stalled command has no
     # grandchildren to outlive cancellation.
-    for cmd in ("bird-gain", "bird-volume.sh", "swaymsg", "systemctl", "bird-scope", "bird-fixed-control-exit.sh"):
+    for cmd in ("bird-gain", "swaymsg", "systemctl", "bird-scope", "bird-fixed-control-exit.sh"):
         stub = root / ("flash/bird" if cmd.endswith(".sh") else "usr/bin") / cmd
         stub.write_text("""#!/bin/sh
 echo "${0##*/} $*" >>/run/calls
@@ -159,7 +159,7 @@ fi
         calls.write_text("")
 
     mute = "bird-gain mute 7:codec:speaker"
-    release = "bird-volume.sh wake 7:codec:speaker"
+    release = "bird-gain wake 7:codec:speaker"
     before = config.read_bytes()
     with action("wrapper", "lid", "close") as child:
         asleep()

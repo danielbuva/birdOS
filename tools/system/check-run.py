@@ -272,11 +272,12 @@ def check_gain():
             change(str(level), b, "")
             assert inspect(two) == (b, level, "no")
         # A software standby may release only its own mute. Run the
-        # real wake script with a mock state file, without entering standby.
+        # real wake helper with a mock state file, without entering standby.
         state = RUN / "standby.state"
         settings = SYSTEM_CFG.read_bytes()
         state.touch(exist_ok=False)
         try:
+            SYSTEM_CFG.write_text("audio.volume=30\n")
             with state.open("rb") as receipt:
                 assert subprocess.check_output([tool, "audible"], text=True, timeout=5) == b
                 change("mute", a, stdin=receipt, status=1)
@@ -287,24 +288,28 @@ def check_gain():
                 # A later close invalidates the open snapshot.
                 state.unlink()
                 state.touch(exist_ok=False)
-                change("35", b, str(state), stdin=receipt, status=1)
+                change("wake", b, stdin=receipt, status=1)
                 assert inspect(two) == (b, 100, "yes")
             with state.open("rb") as receipt:
+                for setting in ("", "-1", "101", "7.5", "20=30", "40\x00", "x"):
+                    SYSTEM_CFG.write_text(f"audio.volume={setting}\n")
+                    change("wake", b, stdin=receipt, status=1)
+                    assert inspect(two) == (b, 100, "yes")
                 SYSTEM_CFG.write_text("audio.volume=30\nsystem.audio.volume=35\n")
-                before = SYSTEM_CFG.read_bytes()
-                wake = ["/flash/bird/check-volume.sh", "wake", b]
-                SYSTEM_CFG.write_text("audio.volume=invalid\n")
-                assert subprocess.run(wake, stdin=receipt, timeout=5).returncode != 0
-                assert inspect(two) == (b, 100, "yes")
-                SYSTEM_CFG.write_bytes(before)
                 assert select(one) == a
-                assert subprocess.run(wake, stdin=receipt, timeout=5).returncode != 0
+                change("wake", b, stdin=receipt, status=1)
                 assert inspect(one) == (a, -1, "yes")
                 assert select(two) == b
                 assert inspect(two) == (b, 100, "yes")
-                subprocess.run(wake, stdin=receipt, check=True, timeout=5)
-                assert inspect(two) == (b, 35, "no")
-                assert SYSTEM_CFG.read_bytes() == before
+                for setting, percent in (("system.audio.volume=35\naudio.volume=30", 35),
+                                         ("audio.volume=30\naudio.volume=00025\nglobal.audio.volume=0", 25),
+                                         ("global.audio.volume=0\naudio.volume=", 0)):
+                    pulse("set-sink-mute", two, "1")
+                    SYSTEM_CFG.write_text(setting + "\n")
+                    before = SYSTEM_CFG.read_bytes()
+                    change("wake", b, stdin=receipt)
+                    assert inspect(two) == (b, percent, "no")
+                    assert SYSTEM_CFG.read_bytes() == before
         finally:
             state.unlink()
             SYSTEM_CFG.write_bytes(settings)
