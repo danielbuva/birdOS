@@ -103,9 +103,9 @@ and module signing is off on this kernel.
   finish before the bytes still to come. `stream-off.patch` keeps DMA and
   disables the overlap; `stream-verify.patch` adds CRC32 of the staged
   frame and the decoded Image to `bird,boot-stream`.
-  Card faults are bounded: 1.5 s without new data (2 s with PIO), one
-  controller stop, card restart, identity check and PIO reread per boot,
-  then no more card reads, and 10 s for all card work in proper. When
+  A failed block read permits one card restart, identity check and PIO
+  reread per boot. See [controller fault replay](#controller-fault-replay)
+  for limits of the stall timers and 10 s polling budget. When
   bootcmd returns, `bird_boot_failed()` blinks the power light until a
   serial key instead of sitting at a silent prompt. The light itself has
   not been watched on a unit.
@@ -150,6 +150,8 @@ and module signing is off on this kernel.
 * `safe.patch` (after `card-quick`; needs `REGULATOR_AXP` left on): see
   [safe mode](#safe-mode). `safe-hang.patch` is bench only and hangs at a
   point chosen by one byte.
+* `mmc-bounds.patch` after `safe` is for [host replay](#controller-fault-replay).
+  Leave it out of card images.
 * `lab-fat.patch`: bench only. `env:bird_fat_lba` makes the FAT code read a
   copy of BIRD kept in one contiguous file on the data partition, and
   `env:bird_lab_conf` names the selector. Card file changes can then be tested
@@ -489,16 +491,57 @@ boot.
 
 ## Slow card reads
 
-8 of the first 179 recorded boots on B were slow in the same way: selector,
-initramfs or DTB reads took about 245 ms longer each, with correct data. Two
-of them were ordinary boots through the installed loader, so it is not a
-candidate fault. None of the
-108 boots after the last one showed it. Writes (64 MiB plus 2,000 small sync
-writes), an 8 GB read (3 boots) and the 10-minute RAM, GPU and card load
-(2 boots) did not bring it back, although all three boots after that load had
-been slow earlier the same day. The cause is still open. The
-1.5 s no-data limit is far above these delays, so they slow a boot but do not
-trigger recovery.
+Eight of the first 179 recorded boots on B were slow. Two were ordinary
+boots with no command trace. In all six with loader detail, reading the
+selector took **245.42–246.69 ms** for eight reads totaling 10 KiB.
+The kernel then took 1254–1258 ms in three regular FAT trials (22 reads),
+about 825 ms over their controls. In two single-read kernel trials the
+excess was 153–156 ms. The sixth was a repeated-read soak. A DTB could
+still take just 4 ms. All returned the right data. The stage totals
+cannot distinguish a slow command from repeated short waits.
+
+None of the next 108 boots showed it. Writes (64 MiB plus 2,000 small sync
+writes), an 8 GB read (three boots) and the 10-minute RAM, GPU and card
+load (two boots) did not reproduce it, although all three boots after that
+load had been slow earlier. Capture command, first data, final descriptor,
+controller completion and busy release together on a slow boot before
+changing transfer sizes or timeouts to address it.
+
+## Controller fault replay
+
+Host only. Run `./run-host-tests.sh uboot-mmc` with the same pinned
+U-Boot source as `build.sh`, or pass its tarball directly to
+`python3 kernel/rocknix/tests/test-uboot-mmc.py --sanitize` from the
+repo root. The test composes the actual driver, block read and retry
+functions twice. A register script supplies the card states, time and
+re-identification result. The two runs cover the same 35 cases.
+
+* On the reference path, a nonempty FIFO reporting zero words can spin
+  forever. A level larger than the remaining request can overwrite the
+  next word. Continuous input and the command, busy and clock waits can
+  run past 10 s. A stuck DMA reset can still publish a complete buffer.
+* The bench patch checks the shared budget in those loops and on command
+  completion. Progress renews only the local stall timer. It selects CPU
+  access before a PIO command, waits for both DMA resets before use and
+  publishes the tail after command and data checks. The single retry
+  requires a completed controller reset and the same CID, capacity, block
+  length and addressing mode. An engine that fails to stop takes the
+  failure path without letting the caller reuse the destination.
+* A 246 ms pause still succeeds. Masked receive status stays optional.
+  Confirm the actual ordering of IDST, ownership and final data on hardware
+  before depending on a receive indication. [SyterKit](https://github.com/YuzukiHD/SyterKit/blob/57ceca30962ef992aa756bdbfab378920fa80b55/drivers/mmc/sdhci.c#L825-L860)
+  also waits for reset, but enables the receive indication separately.
+
+The pinned reference and bench rebuilds had byte-identical scratch
+SPL binaries and stripped SPL controller objects. The proper FIT grew
+from 433,209 to 437,305 bytes at a 4 KiB section boundary. The harness
+continues to extract only the proper payload.
+
+The 10 s target begins at the first command in proper. It bounds polling
+decisions, with a separate 10 ms wait to establish DMA shutdown. It cannot
+preempt a blocked register read, an in-progress decoder block, CPU work
+between polls or the final failure indication. No new device timing,
+cold qualification or proof of electrical behavior follows from replay.
 
 ## Faults found in the harness itself
 

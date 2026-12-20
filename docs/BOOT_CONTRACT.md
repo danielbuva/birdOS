@@ -263,23 +263,26 @@ qualification. A cold start on B is covered above.
   `reg`, under its I2C bus). BL31 looks it up there, and without it power-off
   does not cut power. The earlier trial had removed it. Any loader build that
   trims this tree has to keep it.
-* Card faults are bounded: 1.5 s without new data (2 s with PIO), one
-  controller stop, restart, identity check and reread per boot, and 10 s for
-  all card work. 15 of 15 runs over five simulated faults ended as designed,
-  in a normal boot or a visible stop at most 4.4 s after the fault. The
-  version before this limit recovered from a stall in only 1 of 2 tries.
+* The card policy targets 1.5 s without DMA progress, 2 s for PIO, one
+  restart and same-card reread, and 10 s across commands. In the harness
+  15 of 15 runs over five simulated faults booted or reached the stop path
+  within 4.4 s. Earlier code recovered from a stall in only 1 of 2 tries.
+  The 10 s target is **not a worst-case bound**. [Host replay](../kernel/uboot-fast/jump/README.md#controller-fault-replay)
+  found polling and DMA shutdown gaps in the current code. No such fault
+  has been identified on a card. The separate fix is unqualified.
 * Two of 13 boots of earlier versions hung before the kernel read. The
   cause is open.
 * The CPU rail was at 0.90 V at 1008 MHz on loader entry in all 9 harness
   boots that read it, left there by Linux. By their build settings no loader in use sets this rail. A loader
   should set the voltage before it relies on any clock. The CPU clock patch
   does, but only from U-Boot proper on; SPL is earlier.
-* Slow card reads are **unexplained and not a candidate fault**. 8 of the
-  first 179 recorded boots on B were slow, two of them through the installed
-  loader, and none of the next 108. Reads took about 245 ms longer each with
-  correct data. All three boots after one 10-minute heavy load were slow, but
-  two later boots after the same load and three after an 8 GB read were
-  normal, so heavy use alone does not explain it.
+* [Slow card reads](../kernel/uboot-fast/jump/README.md#slow-card-reads)
+  occurred on more than one loader. Eight of the first 179 recorded boots
+  on B were slow, two through the installed loader, and none of the next
+  108. The six instrumented cases spent 245–247 ms reading the selector.
+  Later files varied. The command responsible is unknown. All three boots
+  after one 10-minute heavy load were slow, but two later boots after the
+  same load and three after an 8 GB read were normal.
 * In-loader soak on 4 boots: 20 DMA rereads, 20 rereads without DMA and
   96 RAM round trips of the kernel, no wrong CRC.
 
@@ -368,6 +371,31 @@ Allwinner [BL31](https://github.com/TrustedFirmware-A/trusted-firmware-a/blob/4e
 uses a fixed BL33 entry and searches the image header for the attached
 control FDT used in PMIC setup. Any replacement needs to preserve or
 replace that contract as well as pass Linux its final DTB in x0.
+
+## First image (Proposed, Owner review)
+
+Recommend qualifying the [safe-mode design](#the-safe-mode-loader-on-b-experimental)
+for the first image. Keep the FAT selector, the current BL31 interface,
+live geometry detection and a single LZ4 frame as the compatibility case.
+A failed fast start can take the slow path without writing the card.
+The [one-copy loader](#kernel-representation-and-limits-verified) remains
+the installed reference for comparison. Neither the experimental binary
+on B nor a new build has first-image approval.
+
+Before choosing an exact image, require cold and restart results for the
+same loader, kernel, DTB, archive and SYSTEM. Include other cards, RAM
+and panel variants, clock and rail checks, data integrity under load,
+bounded card recovery, a visible permanent stop and a demonstrated
+restore. Check watchdog ownership through Linux startup. Safe mode
+covers only part of that interval and cannot revert an OS release.
+The update verifier must recognize the exact tested combination.
+
+Decide the loader, BIRD size and future loader replacement path together.
+An ordinary update cannot replace the prefix or resize BIRD. Today's
+roughly 10 MB kernels fit. On the [two-tree space fixture](OFFLINE_UPDATE.md#two-kernel-builds-on-layout-a)
+a maximum-size tree on 128 MiB BIRD left 66,153,472 bytes free, short
+of the 81,503,135 needed to stage an equal successor. Larger fresh
+layouts need their own qualification. Existing cards keep their layout.
 
 ## Open decisions
 

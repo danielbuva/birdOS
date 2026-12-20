@@ -1,0 +1,419 @@
+Bound the proper read and recovery loops after safe. Bench only.
+
+diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
+--- a/drivers/mmc/sunxi_mmc.c
++++ b/drivers/mmc/sunxi_mmc.c
+@@ -180,19 +180,48 @@
+ 	return 0;
+ }
+ 
++#if !defined(CONFIG_XPL_BUILD)
++/* One polling budget in proper, including recovery. Clock setup before
++ * the first command only has its own short timeout.
++ */
++#define BIRD_CARD_BUDGET_MS	10000
++static ulong bird_card_start;
++static bool bird_card_started;
++
++static bool bird_card_late(void)
++{
++	return bird_card_started &&
++		get_timer(bird_card_start) >= BIRD_CARD_BUDGET_MS;
++}
++
++static inline bool bird_timed_out(ulong start, uint timeout)
++{
++	ulong now = get_timer(0);
++
++	return now - start > timeout ||
++		(bird_card_started && now - bird_card_start >= BIRD_CARD_BUDGET_MS);
++}
++#else
++#define bird_timed_out(start, timeout) (get_timer(start) > (timeout))
++#endif
++
+ static int mmc_update_clk(struct sunxi_mmc_priv *priv)
+ {
+ 	unsigned int cmd;
+ 	unsigned timeout_msecs = 2000;
+ 	unsigned long start = get_timer(0);
+ 
++#if !defined(CONFIG_XPL_BUILD)
++	if (bird_card_late())
++		return -ETIMEDOUT;
++#endif
+ 	cmd = SUNXI_MMC_CMD_START |
+ 	      SUNXI_MMC_CMD_UPCLK_ONLY |
+ 	      SUNXI_MMC_CMD_WAIT_PRE_OVER;
+ 
+ 	writel(cmd, &priv->reg->cmd);
+ 	while (readl(&priv->reg->cmd) & SUNXI_MMC_CMD_START) {
+-		if (get_timer(start) > timeout_msecs)
++		if (bird_timed_out(start, timeout_msecs))
+ 			return -1;
+ 	}
+ 
+@@ -268,6 +297,7 @@
+ #include <asm/cache.h>
+ #include <bird_stream.h>
+ #include <bird_safe.h>
++#include <hang.h>
+ /*
+  * birdOS: read through the internal DMA controller in U-Boot proper so the
+  * CPU is free while the card transfers. Descriptors close in order; each
+@@ -299,23 +329,6 @@
+ static bool bird_stopped;
+ static bool bird_recovered;
+ /*
+- * All card work in proper ends within this time of its first command,
+- * whatever the card does. Each wait below has its own shorter limit; the
+- * budget stops them, and slow trickles, from adding up.
+- */
+-#define BIRD_CARD_BUDGET_MS	10000
+-static ulong bird_card_start;
+-static bool bird_card_started;
+-
+-static bool bird_card_late(void)
+-{
+-	if (!bird_card_started) {
+-		bird_card_started = true;
+-		bird_card_start = get_timer(0);
+-	}
+-	return get_timer(bird_card_start) > BIRD_CARD_BUDGET_MS;
+-}
+-/*
+  * Longest wait without new data. Cards pause for about 250 ms at times.
+  * The limit restarts whenever data arrives, so a dead transfer ends long
+  * before the 16 s watchdog however large the read is.
+@@ -336,16 +349,16 @@
+ 	setbits_le32(&priv->reg->gctrl, SUNXI_MMC_GCTRL_FIFO_RESET);
+ 	writel(0xffffffff, &priv->reg->rint);
+ 	writel(0, &priv->reg->arg);
+-	writel(SUNXI_MMC_CMD_START | SUNXI_MMC_CMD_RESP_EXPIRE |
++	writel((u32)SUNXI_MMC_CMD_START | SUNXI_MMC_CMD_RESP_EXPIRE |
+ 	       SUNXI_MMC_CMD_CHK_RESPONSE_CRC | BIT(14) /* stop/abort */ |
+ 	       MMC_CMD_STOP_TRANSMISSION, &priv->reg->cmd);
+ 	do {
+ 		rint = readl(&priv->reg->rint);
+ 	} while (!(rint & (SUNXI_MMC_RINT_COMMAND_DONE |
+ 			   SUNXI_MMC_RINT_INTERRUPT_ERROR_BIT)) &&
+-		 get_timer(start) < 100);
++		 !bird_timed_out(start, 99));
+ 	while ((readl(&priv->reg->status) & SUNXI_MMC_STATUS_CARD_DATA_BUSY) &&
+-	       get_timer(start) < 600)
++	       !bird_timed_out(start, 599))
+ 		;
+ 	bird_stream_note(rint);
+ 	writel(0xffffffff, &priv->reg->rint);
+@@ -356,19 +369,21 @@
+  * still be sending and the host is half reset, so the caller runs the
+  * whole card initialisation again before it repeats the read with PIO.
+  */
+-static void sunxi_mmc_reset(void *regs);
++static int sunxi_mmc_reset(void *regs);
+ 
+ bool bird_mmc_dma_failed(struct mmc *mmc)
+ {
+ 	struct sunxi_mmc_priv *priv = dev_get_priv(mmc->dev);
+ 
+-	if (!bird_stopped || bird_recovered)
++	if (!bird_stopped || bird_recovered || priv->fatal_err || bird_card_late())
+ 		return false;
+ 	bird_recovered = true;
+-	priv->fatal_err = 0;
+ 	/* Also restores the FIFO thresholds the error path may clear. */
+-	sunxi_mmc_reset(priv->reg);
+-	return true;
++	if (sunxi_mmc_reset(priv->reg)) {
++		priv->fatal_err = 1;
++		return false;
++	}
++	return !bird_card_late();
+ }
+ 
+ static bool bird_dma_ok(struct mmc_data *data)
+@@ -390,6 +405,17 @@
+ 	       buf + bytes <= 0x100000000UL;
+ }
+ 
++/* Quiescence is required even if the card budget is exhausted. */
++static bool bird_reset_done(u32 *reg, u32 mask)
++{
++	ulong start = get_timer(0);
++
++	while (readl(reg) & mask)
++		if (get_timer(start) >= 10)
++			return false;
++	return true;
++}
++
+ static int bird_trans_data_by_dma(struct sunxi_mmc_priv *priv,
+ 				  struct mmc_data *data, unsigned int cmd)
+ {
+@@ -424,23 +450,31 @@
+ 	clrbits_le32(&priv->reg->gctrl, SUNXI_MMC_GCTRL_ACCESS_BY_AHB);
+ 	setbits_le32(&priv->reg->gctrl, SUNXI_MMC_GCTRL_DMA_ENABLE);
+ 	setbits_le32(&priv->reg->gctrl, SUNXI_MMC_GCTRL_DMA_RESET);
++	if (!bird_reset_done(&priv->reg->gctrl, SUNXI_MMC_GCTRL_DMA_RESET))
++		goto setup_failed;
+ 	writel(SUNXI_MMC_IDMAC_RESET, &priv->reg->dmac);
++	if (!bird_reset_done(&priv->reg->dmac, SUNXI_MMC_IDMAC_RESET) ||
++	    bird_card_late())
++		goto setup_failed;
+ 	writel(0, &priv->reg->idie);
+ 	writel(readl(&priv->reg->idst), &priv->reg->idst);
+ 	writel((ulong)bird_des >> 2, &priv->reg->dlba);
+ 	writel(SUNXI_MMC_IDMAC_FIXBURST | SUNXI_MMC_IDMAC_ENABLE,
+ 	       &priv->reg->dmac);
+ 	writel(cmd, &priv->reg->cmd);
++	start = get_timer(0);
+ 	/* Sealed work can start with the command, before any data. */
+ 	bird_mmc_dma_progress(buf, 0, 0, bytes);
+-
+-	start = get_timer(0);
+ 	for (;;) {
+ 		rint = readl(&priv->reg->rint);
+ 		if (rint & SUNXI_MMC_RINT_INTERRUPT_ERROR_BIT) {
+ 			ret = -EIO;
+ 			break;
+ 		}
++		if (bird_timed_out(start, BIRD_STALL_MS)) {
++			ret = -ETIMEDOUT;
++			break;
++		}
+ 		while (closed < n) {
+ 			ulong d = (ulong)&bird_des[closed];
+ 
+@@ -471,27 +505,30 @@
+ 			break;
+ 		}
+ #endif
+-		if (get_timer(start) > BIRD_STALL_MS || bird_card_late()) {
+-			ret = -ETIMEDOUT;
+-			break;
+-		}
+ 	}
+ 	idst = readl(&priv->reg->idst);
+-	writel(idst, &priv->reg->idst);
+-	if (!ret && (idst & BIRD_IDST_ERRORS))
+-		ret = -EIO;
+ 	writel(0, &priv->reg->dmac);
+ 	setbits_le32(&priv->reg->gctrl, SUNXI_MMC_GCTRL_DMA_RESET);
+-	start = get_timer(0);
+-	while ((readl(&priv->reg->gctrl) & SUNXI_MMC_GCTRL_DMA_RESET) &&
+-	       get_timer(start) < 10)
+-		;
++	if (!bird_reset_done(&priv->reg->gctrl, SUNXI_MMC_GCTRL_DMA_RESET)) {
++		/* No return to a caller that might reuse the destination. */
++		bird_stream_abort(-EIO);
++		bird_boot_failed();
++		hang();
++	}
+ 	clrbits_le32(&priv->reg->gctrl, SUNXI_MMC_GCTRL_DMA_ENABLE);
+-	/* Only after the engine has stopped writing. */
++	idst |= readl(&priv->reg->idst);
++	writel(idst, &priv->reg->idst);
++	if (!ret && (idst & BIRD_IDST_ERRORS))
++		ret = -EIO;
++	/* The caller publishes the tail after checking command and data. */
+ 	invalidate_dcache_range(buf + seen, buf + bytes);
+-	if (!ret)
+-		bird_mmc_dma_progress(buf, bytes, bytes, bytes);
+ 	return ret;
++
++setup_failed:
++	/* No descriptor list or command was issued. */
++	clrbits_le32(&priv->reg->gctrl, SUNXI_MMC_GCTRL_DMA_ENABLE);
++	priv->fatal_err = 1;
++	return -ETIMEDOUT;
+ }
+ #endif
+ 
+@@ -508,8 +545,9 @@
+ 	uint32_t status;
+ 	unsigned long  start;
+ 
+-	/* Always read / write data through the CPU */
++#if defined(CONFIG_XPL_BUILD)
+ 	setbits_le32(&priv->reg->gctrl, SUNXI_MMC_GCTRL_ACCESS_BY_AHB);
++#endif
+ 
+ 	start = get_timer(0);
+ 
+@@ -517,15 +555,19 @@
+ 		unsigned int in_fifo;
+ 
+ 		while ((status = readl(&priv->reg->status)) & status_bit) {
+-			if (get_timer(start) > timeout_msecs)
++			if (bird_timed_out(start, timeout_msecs))
+ 				return -1;
+-#if !defined(CONFIG_XPL_BUILD)
+-			if (bird_card_late())
+-				return -1;
+-#endif
+ 		}
+-		/* Without data, not in total: see BIRD_STALL_MS. */
++#if defined(CONFIG_XPL_BUILD)
+ 		if (!(i & 0x3fff) || i - last > 0x4000) {
++#else
++		/* A full FIFO need never enter the wait loop. Check once
++		 * per sector, and renew the stall timer only on progress.
++		 */
++		if (i - last >= 128) {
++			if (bird_timed_out(start, timeout_msecs))
++				return -ETIMEDOUT;
++#endif
+ 			last = i;
+ 			start = get_timer(0);
+ 		}
+@@ -555,6 +597,12 @@
+ 		in_fifo = SUNXI_MMC_STATUS_FIFO_LEVEL(status);
+ 		if (in_fifo == 0 && (status & SUNXI_MMC_STATUS_FIFO_FULL))
+ 			in_fifo = 32;
++#if !defined(CONFIG_XPL_BUILD)
++		if (!in_fifo && bird_timed_out(start, timeout_msecs))
++			return -ETIMEDOUT;
++		if (in_fifo > word_cnt - i)
++			return -EIO;
++#endif
+ 		for (; in_fifo > 0; in_fifo--)
+ 			buff[i++] = readl_relaxed(&priv->reg->fifo);
+ 		dmb();
+@@ -571,7 +619,7 @@
+ 
+ 	do {
+ 		status = readl(&priv->reg->rint);
+-		if ((get_timer(start) > timeout_msecs) ||
++		if (bird_timed_out(start, timeout_msecs) ||
+ 		    (status & SUNXI_MMC_RINT_INTERRUPT_ERROR_BIT)) {
+ 			debug("%s timeout %x\n", what,
+ 			      status & SUNXI_MMC_RINT_INTERRUPT_ERROR_BIT);
+@@ -591,13 +639,19 @@
+ 	int error = 0;
+ 	unsigned int status = 0;
+ 	unsigned int bytecnt = 0;
++#if !defined(CONFIG_XPL_BUILD)
+ 	bool dma = false;
++#endif
+ 
+ 	if (priv->fatal_err)
+ 		return -1;
+ #if !defined(CONFIG_XPL_BUILD)
+-	if (bird_card_late())
++	if (!bird_card_started) {
++		bird_card_start = get_timer(0);
++		bird_card_started = true;
++	} else if (bird_card_late()) {
+ 		return -ETIMEDOUT;
++	}
+ #endif
+ 	if (cmd->resp_type & MMC_RSP_BUSY)
+ 		debug("mmc cmd %d check rsp busy\n", cmd->cmdidx);
+@@ -653,6 +707,9 @@
+ 		} else
+ #endif
+ 		{
++#if !defined(CONFIG_XPL_BUILD)
++			setbits_le32(&priv->reg->gctrl, SUNXI_MMC_GCTRL_ACCESS_BY_AHB);
++#endif
+ 			writel(cmdval | cmd->cmdidx, &priv->reg->cmd);
+ 			ret = mmc_trans_data_by_cpu(priv, mmc, data);
+ 		}
+@@ -687,7 +744,7 @@
+ 
+ 		do {
+ 			status = readl(&priv->reg->status);
+-			if (get_timer(start) > timeout_msecs) {
++			if (bird_timed_out(start, timeout_msecs)) {
+ 				debug("busy timeout\n");
+ 				error = -ETIMEDOUT;
+ 				goto out;
+@@ -709,12 +766,16 @@
+ 	}
+ out:
+ #if !defined(CONFIG_XPL_BUILD)
+-	/* Any failed block read, early or in its final checks. */
+-	if (error < 0 && data && data->blocksize == 512) {
++	if (!error && dma)
++		bird_mmc_dma_progress((ulong)data->dest, bytecnt, bytecnt, bytecnt);
++	if (error < 0 && data && data->blocksize == 512 &&
++	    (data->flags & MMC_DATA_READ)) {
+ 		bird_dma_off = true;
+-		bird_stopped = true;
++		bird_stream_abort(error);
++		if (priv->fatal_err)
++			return error;
+ 		bird_manual_stop(priv);
+-		bird_stream_abort(error);
++		bird_stopped = true;
+ 	}
+ #endif
+ 	if (error < 0) {
+@@ -728,16 +789,22 @@
+ 	return error;
+ }
+ 
++#if defined(CONFIG_XPL_BUILD)
+ static void sunxi_mmc_reset(void *regs)
++#else
++static int sunxi_mmc_reset(void *regs)
++#endif
+ {
+ 	/* Reset controller */
+ 	writel(SUNXI_MMC_GCTRL_RESET, regs + SUNXI_MMC_GCTRL);
+ #if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD)
+ 	/* The reset bits clear themselves when the controller is ready. */
+-	for (int i = 0; i < 1000; i++) {
++	for (int i = 0; ; i++) {
+ 		udelay(1);
+ 		if (!(readl(regs + SUNXI_MMC_GCTRL) & SUNXI_MMC_GCTRL_RESET))
+ 			break;
++		if (i == 999)
++			return -ETIMEDOUT;
+ 	}
+ #else
+ 	udelay(1000);
+@@ -755,6 +822,9 @@
+ 		       SUNXI_MMC_THLDC_WRITE_EN |
+ 		       SUNXI_MMC_THLDC_READ_EN, regs + SUNXI_MMC_THLDC);
+ 	}
++#if !defined(CONFIG_XPL_BUILD)
++	return 0;
++#endif
+ }
+ 
+ /* non-DM code here is used by the (ARM) SPL only */
+@@ -998,9 +1068,7 @@
+ 
+ 	upriv->mmc = &plat->mmc;
+ 
+-	sunxi_mmc_reset(priv->reg);
+-
+-	return 0;
++	return sunxi_mmc_reset(priv->reg);
+ }
+ 
+ static int sunxi_mmc_bind(struct udevice *dev)
+diff --git a/drivers/mmc/mmc.c b/drivers/mmc/mmc.c
+--- a/drivers/mmc/mmc.c
++++ b/drivers/mmc/mmc.c
+@@ -574,6 +574,8 @@
+ 			if (bird_mmc_dma_failed(mmc)) {
+ 				u32 cid[4];
+ 				u64 capacity = mmc->capacity;
++				u32 len = mmc->read_bl_len;
++				bool sector = mmc->high_capacity;
+ 
+ 				memcpy(cid, mmc->cid, sizeof(cid));
+ 				mmc->has_init = 0;
+@@ -581,7 +583,9 @@
+ 				err = mmc_init(mmc);
+ 				/* Never continue an old read on another card. */
+ 				if (!err && (memcmp(cid, mmc->cid, sizeof(cid)) ||
+-					     capacity != mmc->capacity))
++					     capacity != mmc->capacity ||
++					     len != mmc->read_bl_len ||
++					     sector != !!mmc->high_capacity))
+ 					err = -ENOMEDIUM;
+ 				bird_stream_note(0x100000000ULL | (u32)err);
+ 				if (!err &&
