@@ -772,13 +772,16 @@ The independent SYSTEM builds [bird-gain](bird-gain.c) against its Pulse
 client. One call reads every channel, mute and the selected output. One
 key action uses a single connection for the write, readback and conditional
 unmute. A restore also checks the observed index, name, port and lease.
+It reads the lease again after the gain reply, with the same owner, armed
+and start-time rules as `bird-volume.sh`, before releasing mute.
 Boot preserves mute. Wake joins the volume lock and reads the latest
 level in this process. Honor the last value for each key with system,
 bare and global precedence. Missing or malformed levels cannot authorize
 an unmute. A guest-only link of [the gain helper](bird-gain.c) replaces
 one write with a failure, a success reply without a gain change, or a
-switch to another output already at the requested gain. Both outputs
-must stay muted. The guest also removes disposable outputs and holds
+switch to another output already at the requested gain, or holds the reply
+while the owner disarms, exits or loses its lease. Those outputs must
+stay muted. The guest also removes disposable outputs and holds
 a restore after reading 30%. Expiring the lease, saving 35% with a key,
 or both must leave the new state untouched for both lease formats.
 The stock wrapper uses named pactl requests when the helper is absent.

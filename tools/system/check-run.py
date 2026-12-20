@@ -282,6 +282,45 @@ esac
     print("PASS delayed restore, expired lease and newer key on both owner formats", flush=True)
 
 
+def check_held_gain(sink, identity, pulse, inspect):
+    """The owner can leave while Pulse still holds the gain reply."""
+    for action in ("live", "disarm", "exit", "replace", "remove"):
+        pulse("set-sink-mute", sink, "1")
+        pulse("set-sink-volume", sink, "80%")
+        with subprocess.Popen(["sleep", "9"]) as owner:
+            start = Path(f"/proc/{owner.pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+            token = f"deadbeef-{owner.pid}-{start}"
+            lease = RUN / f"content-runner-{token}.state"
+
+            def publish(header, name=token):
+                new = lease.with_suffix(".new")
+                new.write_text(f"{header}\nsession_token={name}\n")
+                new.replace(lease)
+
+            publish("version=2\narmed=1" if action == "disarm" else "version=3")
+            try:
+                with subprocess.Popen(["/flash/bird/check-gain", "30", identity, lease], text=True,
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                      env=dict(os.environ, BIRD_GAIN_FAULT="held")) as helper:
+                    assert helper.stdout.readline() == "held\n"
+                    if action == "disarm":
+                        publish("version=2\narmed=0")
+                    elif action == "exit":
+                        owner.kill()
+                        owner.wait()
+                    elif action == "replace":
+                        publish("version=3", "deadbeef-1-22")
+                    elif action == "remove":
+                        lease.unlink()
+                    helper.communicate("\n", timeout=5)
+                expected = (0, "no") if action == "live" else (1, "yes")
+                assert (helper.returncode, inspect(sink)[2]) == expected, action
+            finally:
+                lease.unlink(missing_ok=True)
+                owner.kill()
+    print("PASS a gain reply after the owner left keeps the output muted", flush=True)
+
+
 def check_gain():
     # Real Pulse protocol on disposable outputs. Never change the gain
     # of a physical output, even if the default changes under the test.
@@ -332,6 +371,7 @@ def check_gain():
             until(lambda: pulse("get-default-sink") == expected, "unexpected output after gain fault")
             assert select(one) == a and inspect(one) == (a, 30, "yes")
             assert select(two) == b and inspect(two) == (b, 80, "yes")
+        check_held_gain(two, b, pulse, inspect)
         pulse("set-sink-volume", one, "80%", "30%")
         print("PASS failed, ignored and redirected gain writes leave both outputs muted", flush=True)
         change("101", status=2)

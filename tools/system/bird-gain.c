@@ -90,6 +90,46 @@ static void done(pa_context *c, int success, void *data)
     *(bool *)data = success != 0;
 }
 
+/* The rules of live_request in bird-volume.sh. A Pulse reply can arrive
+ * after the owner disarmed, replaced or left its lease, and the crash
+ * guard can still hold the file of a dead owner. */
+static bool live(const char *lease)
+{
+    static const char dir[] = "/run/bird/content-runner-";
+    char text[256], head[128], stat[1024], *tail, state;
+    unsigned long long start, now;
+    int pid, end = 0, fd;
+    if (strncmp(lease, dir, sizeof(dir) - 1) ||
+        sscanf(lease + sizeof(dir) - 1, "%*8[0-9a-f]-%d-%llu.state%n", &pid, &start, &end) != 2 ||
+        !end || lease[sizeof(dir) - 1 + end])
+        return false;
+    if ((fd = open(lease, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)) < 0)
+        return false;
+    ssize_t n = read(fd, text, sizeof(text) - 1);
+    close(fd);
+    if (n <= 0)
+        return false;
+    text[n] = 0;
+    const char *owner = !strncmp(text, "version=3\n", 10) ? text + 10 :
+                        !strncmp(text, "version=2\narmed=1\n", 18) ? text + 18 : "";
+    int size = snprintf(head, sizeof(head), "session_token=%.*s\n",
+                        (int)(strlen(lease) - sizeof(dir) + 1 - strlen(".state")), lease + sizeof(dir) - 1);
+    if (size >= (int)sizeof(head) || strncmp(owner, head, size))
+        return false;
+    snprintf(head, sizeof(head), "/proc/%d/stat", pid);
+    if ((fd = open(head, O_RDONLY | O_CLOEXEC)) < 0)
+        return false;
+    n = read(fd, stat, sizeof(stat) - 1);
+    close(fd);
+    if (n <= 0)
+        return false;
+    stat[n] = 0;
+    return (tail = strrchr(stat, ')')) &&
+           sscanf(tail, ") %c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %*u %*u %*d %*d "
+                        "%*d %*d %*d %*d %llu", &state, &now) == 2 &&
+           state != 'Z' && now == start;
+}
+
 static bool allowed(const char *lease)
 {
     if (lease && !strcmp(lease, STANDBY)) {
@@ -99,7 +139,7 @@ static bool allowed(const char *lease)
         return !fstat(STDIN_FILENO, &a) && !stat(STANDBY, &b) &&
                S_ISREG(a.st_mode) && a.st_dev == b.st_dev && a.st_ino == b.st_ino;
     }
-    return (!lease || !*lease || access(lease, F_OK) == 0) &&
+    return (!lease || !*lease || live(lease)) &&
            access(STANDBY, F_OK) < 0 && errno == ENOENT;
 }
 
