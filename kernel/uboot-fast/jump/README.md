@@ -591,7 +591,11 @@ old traces reproduced their LBAs, lengths and intervals. None was slow.
 Scripted MMIO passed 35 cases on both controls and 44 on the diagnostic
 build on macOS and Linux AArch64. These include a delayed first return,
 three gaps within one command, PIO pauses, delayed completion and CPU
-overlap. A slow command on hardware is still missing.
+overlap. QEMU compared the combined build with tracing on and off in 52
+pairs. All read and decoder counts matched. The traced runs also exercised
+the actual tree writers on a scratch board DTB with full and insufficient
+space. Fresh and incremental builds matched. This establishes the reporting
+path only. A slow command on hardware is still missing.
 
 ### Partition discovery after a slow read
 
@@ -698,6 +702,15 @@ base=$base,mmc-bounds,stream-size
 OUT="$OUT" sh kernel/uboot-fast/jump/build.sh "exact=$base" "prefix=$base,stream-prefix" \
     "window=$base,stream-prefix,fat-window,fat-tail"
 python3 -B kernel/uboot-fast/check/stream.py "$GUEST" "$OUT/exact" "$OUT/prefix" "$OUT/window"
+```
+
+To include the SD diagnostic, use a separate empty output directory
+and the same base and guest.
+
+```sh
+window=$base,stream-prefix,fat-window,fat-tail
+OUT="$OUT" sh kernel/uboot-fast/jump/build.sh "window=$window" "timed=$window,sd-phases"
+python3 -B kernel/uboot-fast/check/stream.py "$GUEST" "$OUT/window" "$OUT/timed"
 ```
 
 The [guest](../check/stream.c) runs the linked RTC decision, partition

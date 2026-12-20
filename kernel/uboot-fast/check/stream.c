@@ -186,6 +186,51 @@ static int faults(int type, const struct reference *r)
 	return 2;
 }
 
+#if TRACE_PHASES
+extern u32 sd_total, sd_gap_count, sd_rows[64][20], sd_gaps[64][5];
+extern int bird_ticks_fdt(void *);
+extern void bird_sd_fdt(void *, int);
+extern int fdt_initrd(void *, ulong, ulong);
+extern int fdt_shrink_to_minimum(void *, u32);
+
+// The memory disk has no controller. Fill the trace to its limit and run
+// the linked fixups on a scratch copy of the real board tree.
+static int trace_room(const struct reference *r, int tight)
+{
+	void *copy = (void *)0x4d000000;
+	int room = r->dtb + 0x3000, len, chosen;
+	const u32 *trace;
+
+	CHECK(!fdt_open_into((void *)TREE, copy, room));
+	CHECK(!bird_ticks_fdt(copy));
+	CHECK(!fdt_initrd(copy, INITRD, INITRD + r->initrd));
+	chosen = fdt_path_offset(copy, "/chosen");
+	CHECK(chosen >= 0);
+	if (tight) {
+		room = fdt_shrink_to_minimum(copy, 0);
+		CHECK(room > 0);
+	}
+	sd_total = sd_gap_count = 64;
+	sd_rows[63][19] = 0x155;
+	sd_gaps[63][4] = 0x355;
+	bird_sd_fdt(copy, chosen);
+	trace = fdt_getprop(copy, chosen, "bird,boot-sd", &len);
+	if (tight) {
+		CHECK(!trace);
+	} else {
+		CHECK(trace && len == 6428 && __builtin_bswap32(trace[7 + 64 * 20 - 1]) == 0x155);
+		CHECK(__builtin_bswap32(trace[len / 4 - 1]) == 0x355);
+	}
+	len = fdt_shrink_to_minimum(copy, 0);
+	CHECK(len > 0 && len <= room);
+	CHECK(fdt_getprop(copy, chosen, "bird,boot-safe", &len) && len == 8);
+	CHECK(fdt_getprop(copy, chosen, "bird,boot-jump", &len) && len == 16);
+	CHECK(fdt_getprop(copy, chosen, "linux,initrd-start", &len) && len == 8);
+	CHECK(fdt_getprop(copy, chosen, "linux,initrd-end", &len) && len == 8);
+	return 0;
+}
+#endif
+
 int place(void *virt)
 {
 	const struct reference *r = (void *)REFERENCE;
@@ -245,6 +290,9 @@ int place(void *virt)
 	CHECK(bird_stream_take(SRC, DST, &input, &n) < 0);
 	if (r->mode == 2)
 		return faults(type, r);
+#if TRACE_PHASES
+	CHECK(!trace_room(r, 0) && !trace_room(r, 1));
+#endif
 
 	// Keep QEMU's hardware description after checking the real DTB. Only
 	// the test files following the archive come from a separate loader.

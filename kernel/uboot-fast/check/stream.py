@@ -21,6 +21,8 @@ BUILDS = {
         ("prefix", "c70c958fd1aa140d3c73b69a09ca28d8b930506ff57ad764d3e1d4444001abec"),
     "85aa356af9d0f948f81d4adea856fd2a6d6cb77e2dabd41de5f91dfb033ec418":
         ("window", "a6ae298d5308a35e450b46bde0eab15446b3ef19cbe0a731dbc0891d1b4ea26a"),
+    "43b428818a08ef1e4171fad7f49da6de3b0eeaf19ca45f18751e84c29ef47479":
+        ("timed", "90f96ac6a2f76510d01c1ad5e5fc6617880f339ee7958f28b818866155764b3e"),
 }
 SYMBOLS = """
 mem_malloc_init bird_stream_begin bird_stream_end bird_stream_abort bird_mmc_dma_progress
@@ -40,7 +42,10 @@ def link(work, folder):
     (work / "payload").write_bytes(payload)
     lines = nm.decode().splitlines()
     script = ""
-    for name in SYMBOLS:
+    timed = BUILDS[key][0] == "timed"
+    trace = ("sd_total sd_gap_count sd_rows sd_gaps bird_ticks_fdt bird_sd_fdt "
+             "fdt_initrd fdt_shrink_to_minimum").split()
+    for name in SYMBOLS + (trace if timed else []):
         address, = [int(s.split()[0], 16) for s in lines if s.split()[-1] == name]
         script += f"{name} = {address:#x};\n"
     (work / "entry.ld").write_text(script + """
@@ -52,7 +57,8 @@ SECTIONS {
 }""")
     subprocess.run(["clang", "--target=aarch64-none-elf", "-Os", "-ffreestanding", "-ffixed-x18",
                     "-mstrict-align", "-mgeneral-regs-only", "-fno-stack-protector", "-Wall", "-Werror",
-                    "-c", str(HERE / "stream.c"), "-o", "entry.o"], cwd=work, check=True)
+                    f"-DTRACE_PHASES={int(timed)}", "-c", str(HERE / "stream.c"), "-o", "entry.o"],
+                   cwd=work, check=True)
     subprocess.run(["ld.lld", "--oformat=binary", "-T", "entry.ld", "entry.o", "-o", "entry"],
                    cwd=work, check=True)
     return BUILDS[key][0]
@@ -117,6 +123,8 @@ def run(work, ram, extra, marker):
 def compare(rows):
     """Match the fast and safe reader on the same images, layouts and RAM."""
     for (codec, layout, ram, size), counts in rows.items():
+        if "timed" in counts and "window" in counts and counts["timed"] != counts["window"]:
+            raise ValueError(f"timing changed reader counts on {codec} {layout} {ram} MiB")
         if "window" not in counts:
             continue
         fast, safe = counts["window"]
