@@ -89,6 +89,7 @@ echo 'gambatte_custom = "keep"' >"$opt"
 echo 'gambatte_gbc_color_correction = "enabled"' >>"$opt"
 echo 'input_enable_hotkey_btn = "12"' >>"/tmp/joypads/H700 Gamepad.cfg"
 echo 'touch /tmp/invalid-controller-command' >>"/tmp/joypads/H700 Gamepad.cfg"
+echo 'input_save_state_btn = "19"' >>"$base/retroarch.cfg"
 echo 'video_shader_user_setting = "keep"' >>"$base/retroarch.cfg"
 echo 'netplay_user_setting = "keep"' >>"$base/retroarch.cfg"
 echo 'video_smooth = "old"' >>"$base/retroarch.cfg"
@@ -98,7 +99,9 @@ generate() {
     /usr/bin/setsettings.sh gb /storage/roms/GB/Lab.gb gambatte --controllers= --autosave= --snapshot=
     grep -qx 'gambatte_custom = "keep"' "$opt"
     grep -qx 'gambatte_gbc_color_correction = "enabled"' "$opt"
-    grep -qx 'input_enable_hotkey_btn = "12"' "$base/retroarch.cfg"
+    grep -qx 'bird_auto_hotkeys = "true"' /tmp/.retroarch.cfg
+    ! grep -q '^input_.*_btn = ' /tmp/.retroarch.cfg || exit 1
+    grep -qx 'input_save_state_btn = "19"' "$base/retroarch.cfg"
     grep -qx 'video_shader_user_setting = "keep"' "$base/retroarch.cfg"
     grep -qx 'netplay_user_setting = "keep"' "$base/retroarch.cfg"
     grep -qx 'video_shader_dir = "/tmp/shaders"' "$base/retroarch.cfg"
@@ -483,6 +486,7 @@ test -x /usr/bin/bird-gain
 test -x /usr/bin/bird-standby
 if [ -e /flash/bird/check-saves.py ]; then
     TMPDIR=/run/bird python3 -I -B /flash/bird/check-saves.py
+    TMPDIR=/run/bird python3 -I -B /flash/bird/check-saves.py --buttons
     TMPDIR=/run/bird python3 -I -B /flash/bird/check-mpv.py
     TMPDIR=/run/bird python3 -I -B /flash/bird/check-standby.py \
         /usr/bin/bird-standby /flash/bird/bird-suspend.sh

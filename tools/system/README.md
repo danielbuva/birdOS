@@ -1626,8 +1626,8 @@ resolve one key from the same input. The source profile indexes ordinary
 settings once per generator, before loading user profiles. Keep the first
 occurrence and the platform, system, bare, global lookup order. Title
 rules and nonstandard keys retain the upstream path. The fixed board
-identity comes from the checked DTB. The generator still owns controller,
-filter, platform and per-core policy. Only the filter decision writes
+identity comes from the checked DTB. The generator still owns filter,
+platform and per-core policy. Only the filter decision writes
 context scaling. Keep the wrapper for exceptional cases.
 
 The upstream generator parallelized individual choices. Twenty-five
@@ -1640,14 +1640,24 @@ keys and removes the temporary program. A failed edit stops generation.
 Retain the cache, the distinct exceptional launch path and upstream
 platform policy. See [settings comparisons](../a53/README.md#retroarch-settings).
 
-The H700 input record lacks a fixed line offset and the inherited grep
-flag failed on the installed BusyBox. Match the device record, read only
-mapping fields and never execute a controller profile as shell code.
+Automatic buttons belong to the attached pad. The independent generator
+passes only the automatic/manual choice. Direct sessions use that same
+preference in memory. On connection, apply the selected profile's
+modifier or Select, shoulders, Start, X, Y and triggers before per-game
+overrides. Do not turn the Select index into the binding hold duration.
+A missing modifier, incomplete shoulders or a collision disables automatic
+Save and Load. Clear conflicting device actions too. A global `nul`
+alone selects the old profile default. Manual controls remain on disk.
+The stock generator still writes button numbers, so the script keys that
+cache on the input records and effective profile, including absence.
+A change during stock generation stops the launch.
+
 Gambatte used to test a literal filename and truncate the actual options
 file. Preserve existing options, only replace selected palette fields on
 explicit configuration and publish via a sibling file. The packs guest
-checks hotkey overrides, first occurrence, per-title precedence, unrelated
-options and an inert command in a mapping. See tools/a53/README.md for
+checks manual binding preservation, first occurrence, per-title precedence
+and unrelated options. The native guest checks real fixed-slot contents
+across an automatic shoulder swap with a virtual pad. See tools/a53/README.md for
 the isolated miss and hit comparisons. No installed default changes.
 
 The original client test archive only needs RGUI and the built-in pad.

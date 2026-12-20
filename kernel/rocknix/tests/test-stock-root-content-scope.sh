@@ -3762,6 +3762,9 @@ fi
 printf '%s\n' 'video_filter = "/usr/share/retroarch/filters/64bit/video/"' 'menu_driver = "ozone"' \
 	'savestate_auto_load = "true"' \
 	'fps_show = ""' >"$RA_ROOT/tmp/.retroarch.cfg"
+if [ -n "\${BIRD_TEST_EDIT_PAD:-}" ]; then
+	printf during >"$RA_ROOT/tmp/joypads/H700 Gamepad.cfg"
+fi
 printf ' --set-shader /tmp/shaders/'
 EOF_SETTINGS
 cat >"$RA_ROOT/usr/bin/retroarch" <<EOF_RETROARCH
@@ -3856,6 +3859,62 @@ printf '%s\n' failed >"$RA_GAMBATTE/Gambatte.opt"
 if BIRD_TEST_RA_STATUS=3 gb_expand failed >/dev/null; then exit 1; fi
 [ "$(gb_expand failed)" = 'Bird RetroArch settings=computed' ]
 if BIRD_TEST_RA_STATUS=74 gb_expand failed >/dev/null; then exit 1; else [ "$?" = 74 ]; fi
+# Cached automatic controls belong to the effective profile, not just the
+# js handler name. Inventory changes and edits to the winning file
+# invalidate the entry. Unrelated profiles leave it usable.
+RA_PADS=$RA_ROOT/tmp/joypads
+RA_DEVICES=$RA_ROOT/proc/bus/input/devices
+RA_PAD="$RA_PADS/H700 Gamepad.cfg"
+RA_DS5="Sony Interactive Entertainment DualSense Wireless Controller"
+mkdir -p "$RA_PADS"
+cp "$RA_DEVICES" "$RA_DEVICES.orig"
+cp "$RA_SETTINGS" "$RA_SETTINGS.orig"
+printf '%s\n' system.autohotkeys=1 >>"$RA_SETTINGS"
+pad_launch() {
+	[ "$(ra_direct gb gambatte /storage/roms/GB/a.gb)" = "Bird RetroArch settings=$1" ]
+}
+pad_launch computed
+printf 'load4-save5\n' >"$RA_PAD"
+pad_launch computed
+pad_launch cached
+printf 'load5-save4\n' >"$RA_PAD"
+pad_launch computed
+pad_launch cached
+printf '%s\n' 'N: Name="H700 Gamepad"' 'H: Handlers=js1 event6' >>"$RA_DEVICES"
+pad_launch computed
+printf '%s\n' 'N: Name="Other"' 'P: Phys=joypad/input0' 'H: Handlers=js2 event7' >>"$RA_DEVICES"
+printf 'other' >"$RA_PADS/Other.cfg"
+pad_launch computed
+printf 'unrelated' >"$RA_PADS/Other.cfg"
+pad_launch cached
+printf 'N: Name="%s"\nH: Handlers=js3 event8\n' "$RA_DS5" >>"$RA_DEVICES"
+printf 'dual' >"$RA_PADS/$RA_DS5.cfg"
+pad_launch computed
+printf changed >"$RA_PAD"
+pad_launch cached
+rm "$RA_PADS/$RA_DS5.cfg"
+pad_launch computed
+printf '%s\n' 'N: Name="Other"' 'P: Phys=joypad/input0' 'H: Handlers=event7' >"$RA_DEVICES"
+pad_launch computed
+printf updated >"$RA_PADS/Other.cfg"
+pad_launch computed
+printf '%s\n' 'N: Name="Other"' 'P: Phys=other/input0' 'H: Handlers=event7' >"$RA_DEVICES"
+pad_launch computed
+printf 'ignored' >"$RA_PADS/Other.cfg"
+pad_launch cached
+mv "$RA_DEVICES.orig" "$RA_DEVICES"
+rm "$RA_PAD"
+mkdir "$RA_PAD"
+if ra_direct gb gambatte /storage/roms/GB/a.gb >/dev/null; then exit 1; fi
+rmdir "$RA_PAD"
+printf 'before' >"$RA_PAD"
+rm -f "$RA_ROOT/args"
+if BIRD_TEST_EDIT_PAD=1 ra_direct gb gambatte /storage/roms/GB/a.gb >/dev/null; then exit 1; fi
+[ ! -e "$RA_ROOT/args" ]
+pad_launch computed
+rm "$RA_PAD" "$RA_PADS/Other.cfg"
+pad_launch computed
+mv "$RA_SETTINGS.orig" "$RA_SETTINGS"
 RA_REMAP="$RA_ROOT/storage/remappings/MAME 2003-Plus"
 mkdir -p "$RA_REMAP"
 ra_direct mame mame2003_plus /storage/roms/MAME/a.zip >/dev/null

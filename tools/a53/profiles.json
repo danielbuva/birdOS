@@ -93,6 +93,12 @@
     "scope": "A53 GCC 14.4, C/C isolated client and source Gambatte, tmpfs only",
     "evidence": "79ab5bb, docs/BOOT_TO_GAME_HANDOFF.md"
   },
+  "retroarch-attached-pad": {
+    "sha256": "7c0ec092674d13453ddfc98c1b0b328fc7d00d892d379d3d7963111ab760d439",
+    "recipe": "tools/system/apps.sh arm64 isolated incremental rebuild with the pinned SDK, stripped after linking",
+    "scope": "A53 GCC 14.4, guest Gambatte and linked entry inspection only. No accessory latency result on hardware.",
+    "evidence": "docs/BOOT_TO_GAME_HANDOFF.md#direct-source-sessions"
+  },
   "mpv-source": {
     "sha256": "112f233aa0a8430282d16d007c2db5c063f10cc18cb1d42b14c873dcccdb5b1d",
     "recipe": "tools/system/apps.sh (145-download SDK, seatd rebuilt, work=/work/validated, MPV rebuilt after Lua header fix)",

@@ -1,4 +1,4 @@
-"""Run the real source frontend in the disposable guest, without any devices."""
+"""Run the real source frontend in the disposable guest with synthetic data."""
 import json
 import os
 from pathlib import Path
@@ -260,9 +260,115 @@ def check(frontend, core, provider=None, pce=False):
         print("PASS raw and RZIP states, SRAM, thumbnails, failed writes and rejected input")
 
 
+def check_buttons(frontend, core):
+    """Use an existing fixed slot. A load publishes battery RAM before restore."""
+    import fcntl
+    import struct
+    import time
+
+    # Only the diskless source guest has this combination. Never create a
+    # keyboard on the host or inject a chord into an installed session.
+    assert "rootfstype=ramfs" in Path("/proc/cmdline").read_text()
+    assert Path("/flash/bird/check").is_file()
+    Path("/dev/input").mkdir(exist_ok=True)
+
+    def device(fd, name, keys, pad=False):
+        fcntl.ioctl(fd, 0x405c5503, struct.pack("<HHHH80sI", 25 if pad else 3, 18507 if pad else 3,
+                                                5343 if pad else 3, 256, name, 0))
+        fcntl.ioctl(fd, 0x40045564, 1)
+        for key in keys:
+            fcntl.ioctl(fd, 0x40045565, key)
+        if pad:
+            fcntl.ioctl(fd, 0x40045564, 3)
+            for axis in (0, 1, 3, 4):
+                fcntl.ioctl(fd, 0x40045567, axis)
+                fcntl.ioctl(fd, 0x401c5504, struct.pack("<H2x6i", axis, 0, -32767, 32767, 0, 0, 0))
+        fcntl.ioctl(fd, 0x5501)
+
+    def press(key):
+        for code, down in ((316, 1), (key, 1), (key, 0), (316, 0)):
+            pad.write(struct.pack("<qqHHi", 0, 0, 1, code, down) + bytes(24))
+            time.sleep(.12)
+
+    def wait_for(test):
+        end = time.monotonic() + 6
+        while not test():
+            if time.monotonic() > end or app.poll() is not None:
+                raise AssertionError(log.read_text(errors="replace")[-2400:])
+            time.sleep(.04)
+
+    with tempfile.TemporaryDirectory() as tmp, open("/dev/uinput", "wb", buffering=0) as keyboard, \
+            open("/dev/uinput", "wb", buffering=0) as pad:
+        folder = Path(tmp)
+        device(keyboard, b"Test keyboard", range(1, 100))
+        device(pad, b"H700 Gamepad", (304, 305, 307, 308, *range(310, 319), *range(544, 548)), True)
+        maps = folder / "pads"
+        maps.mkdir()
+        profile = maps / "H700 Gamepad.cfg"
+        original = (Path("/tmp/joypads") / profile.name).read_text()
+        swapped = original.replace('input_l_btn = "4"', 'input_l_btn = "5"').replace(
+            'input_r_btn = "5"', 'input_r_btn = "4"')
+        assert swapped != original
+        rom, cfg, log = folder / "Slot.gb", folder / "test.cfg", folder / "log"
+        slot, battery = folder / "Slot.state", folder / "Slot.srm"
+        rom.write_bytes(cartridge())
+        settings = dict(video_driver="null", audio_driver="null", input_driver="udev",
+                        input_joypad_driver="udev", joypad_autoconfig_dir=maps, input_autodetect_enable="true",
+                        config_save_on_exit="false", auto_overrides_enable="false", auto_remaps_enable="false",
+                        libretro_info_path=core.parent, savefile_directory=folder, savestate_directory=folder,
+                        sort_savefiles_enable="false", sort_savestates_enable="false", savestate_auto_index="false",
+                        autosave_interval=0, state_slot=0, vrr_runloop_enable="true", menu_driver="rgui",
+                        input_save_state_btn=5, input_load_state_btn=4, input_enable_hotkey_btn=19,
+                        bird_auto_hotkeys="true")
+        cfg.write_text("".join(f'{k} = "{v}"\n' for k, v in settings.items()))
+        # Wait for the synthetic event nodes to acquire udev properties.
+        # The virtual machine has no built-in keyboard for the udev input driver.
+        for _ in range(200):
+            properties = set()
+            for path in Path("/run/udev/data").glob("c13:*"):
+                try:
+                    properties.update(path.read_text(errors="replace").splitlines())
+                except FileNotFoundError:
+                    continue
+            if {"E:ID_INPUT_KEYBOARD=1", "E:ID_INPUT_JOYSTICK=1"} <= properties:
+                break
+            time.sleep(.04)
+        else:
+            raise AssertionError("virtual pad or keyboard unavailable")
+        for text in (original, swapped):
+            profile.write_text(text)
+            battery.unlink(missing_ok=True)
+            with log.open("wb") as output, subprocess.Popen(
+                    [*frontend, "-v", "--config", cfg, "-L", core, rom], cwd=folder, stdout=output,
+                    stderr=subprocess.STDOUT, env=dict(PATH="/usr/bin:/bin", LANG="C", HOME=tmp,
+                                                        XDG_CONFIG_HOME=tmp)) as app:
+                try:
+                    wait_for(lambda: "configured in port 1" in log.read_text(errors="replace"))
+                    time.sleep(.25)
+                    assert not battery.exists()
+                    press(311)
+                    if text == original:
+                        wait_for(slot.is_file)
+                        first = slot.read_bytes()
+                        assert first
+                    else:
+                        wait_for(battery.is_file)
+                        assert slot.read_bytes() == first
+                        press(310)
+                        wait_for(lambda: slot.read_bytes() != first)
+                finally:
+                    app.terminate()
+                    if app.wait(timeout=7):
+                        raise AssertionError(log.read_text(errors="replace")[-2400:])
+    print("PASS effective pad load preserved the selected slot and save replaced it")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("enable Python checks")
+    if sys.argv[1:] == ["--buttons"]:
+        check_buttons(["/usr/bin/retroarch"], Path("/tmp/cores/gambatte_libretro.so"))
+        sys.exit(0)
     pce = sys.argv[1:2] == ["--pce"]
     frontend = sys.argv[2:] if pce and len(sys.argv) > 2 else ["/usr/bin/retroarch"]
     core_name, title = ("beetle_pce_fast", "PCE/Save.pce") if pce else ("gambatte", "GB/Save.gb")

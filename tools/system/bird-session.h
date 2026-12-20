@@ -3,8 +3,6 @@
  * the normal libretro config/override/core option readers remain authoritative.
  * The pinned JELOS/ROCKNIX setsettings.sh is the compatibility oracle. */
 #include <stdio.h>
-#include <dirent.h>
-#include <errno.h>
 #include <unistd.h>
 #include "bird_defaults.h"
 
@@ -113,56 +111,6 @@ static bool bird_read_settings(FILE *file, struct bird_session *game)
    return any && feof(file) && !ferror(file);
 }
 
-/* The stock generator picks the DualSense, then js0, then the first
- * joypad. Use the pinned mapping only for the unambiguous internal pad. */
-static bool bird_only_internal(FILE *devices)
-{
-   char line[1024];
-   bool internal = false, phys = false, found = false;
-   while (fgets(line, sizeof(line), devices))
-   {
-      if (!strchr(line, '\n'))
-         return false;
-      if (!strncmp(line, "N: ", 3))
-      {
-         if (strstr(line, "DualSense"))
-            return false;
-         internal = !strcmp(line, "N: Name=\"H700 Gamepad\"\n");
-         phys = false;
-      }
-      else if (!strncmp(line, "P: ", 3))
-         phys = !strcmp(line, "P: Phys=rocknix-singleadc-joypad/input0\n");
-      else if (!strncmp(line, "H: ", 3) && strstr(line, "js"))
-      {
-         if (found || !internal || !phys || !strstr(line, "js0 "))
-            return false;
-         found = true;
-      }
-   }
-   return found && feof(devices) && !ferror(devices);
-}
-
-static bool bird_hotkeys_ready(void)
-{
-   FILE *devices;
-   bool matched;
-   struct dirent *entry;
-   DIR *upper = opendir("/storage/joypads");
-   if (!upper)
-      return false;
-   errno = 0;
-   while ((entry = readdir(upper)))
-      if (strcmp(entry->d_name, ".") && strcmp(entry->d_name, ".."))
-         break;
-   matched = !entry && !errno;
-   closedir(upper);
-   if (!matched || !(devices = fopen("/proc/bus/input/devices", "r")))
-      return false;
-   matched = bird_only_internal(devices);
-   fclose(devices);
-   return matched;
-}
-
 static bool bird_supported(const struct bird_session *game)
 {
    const char *core = game->core;
@@ -206,6 +154,100 @@ static bool bird_assign(config_file_t *conf, const char *key, const char *value)
    conf->flags = flags;
    stored = config_get_entry(conf, key);
    return stored && stored->value && !strcmp(stored->value, value);
+}
+
+/* Automatic buttons follow the actual controller assigned by RetroArch.
+ * Mask only the global pad bindings before per-game overrides. Keyboard,
+ * mouse, hold duration and explicit overrides keep their normal owners. */
+static bool bird_hotkey_config(config_file_t *conf)
+{
+   size_t i;
+   if (!bird_game.platform)
+   {
+      const struct config_entry_list *mode = config_get_entry(conf, "bird_auto_hotkeys");
+      bird_game.hotkeys = mode && mode->value && !strcmp(mode->value, "true");
+   }
+   if (bird_game.hotkeys)
+      for (i = 0; i < sizeof(bird_buttons) / sizeof(*bird_buttons); i++)
+      {
+         const char *name = bird_buttons[i];
+         if (config_get_entry(conf, name) && !bird_assign(conf, name, "nul"))
+            return false;
+      }
+   return true;
+}
+
+/* Automatic device bindings must not replace manual ones on config save. */
+static bool bird_automatic_button(unsigned id)
+{
+   switch (id)
+   {
+      case RARCH_ENABLE_HOTKEY:
+      case RARCH_SAVE_STATE_KEY:
+      case RARCH_LOAD_STATE_KEY:
+      case RARCH_QUIT_KEY:
+      case RARCH_MENU_TOGGLE:
+      case RARCH_FPS_TOGGLE:
+      case RARCH_FAST_FORWARD_KEY:
+      case RARCH_REWIND:
+         return true;
+      default:
+         return false;
+   }
+}
+
+/* Assign scalar fields only. Autoconfiguration owns the label strings.
+ * NO_BTN in the normal bindings means "fall back to the device", so the
+ * device itself must drop conflicting or incomplete save/load mappings. */
+static void bird_pad_button(struct retro_keybind *to, uint64_t key, uint32_t axis)
+{
+   if (to->joykey != key || to->joyaxis != axis)
+   {
+      free(to->joykey_label);
+      free(to->joyaxis_label);
+      to->joykey_label = to->joyaxis_label = NULL;
+   }
+   to->joykey = key;
+   to->joyaxis = axis;
+   to->valid = key != NO_BTN || axis != AXIS_NONE;
+}
+
+static void bird_pad_hotkeys(struct retro_keybind *pad)
+{
+   uint64_t mod, right, left;
+   bool buttons, axes;
+   if (!bird_game.hotkeys)
+      return;
+   mod = pad[RARCH_ENABLE_HOTKEY].joykey;
+   if (mod == NO_BTN)
+      mod = pad[RETRO_DEVICE_ID_JOYPAD_SELECT].joykey;
+   bird_pad_button(pad + RARCH_ENABLE_HOTKEY, mod, AXIS_NONE);
+
+   right = pad[RETRO_DEVICE_ID_JOYPAD_R].joykey;
+   left  = pad[RETRO_DEVICE_ID_JOYPAD_L].joykey;
+   if (mod == NO_BTN || right == NO_BTN || left == NO_BTN ||
+       right == left || right == mod || left == mod)
+      right = left = NO_BTN;
+   bird_pad_button(pad + RARCH_SAVE_STATE_KEY, right, AXIS_NONE);
+   bird_pad_button(pad + RARCH_LOAD_STATE_KEY, left, AXIS_NONE);
+
+#define BIRD_BUTTON(action, key) bird_pad_button(pad + action, \
+      mod == NO_BTN ? NO_BTN : pad[RETRO_DEVICE_ID_JOYPAD_##key].joykey, AXIS_NONE)
+   BIRD_BUTTON(RARCH_QUIT_KEY, START);
+   BIRD_BUTTON(RARCH_MENU_TOGGLE, X);
+   BIRD_BUTTON(RARCH_FPS_TOGGLE, Y);
+#undef BIRD_BUTTON
+
+   right = pad[RETRO_DEVICE_ID_JOYPAD_R2].joykey;
+   left  = pad[RETRO_DEVICE_ID_JOYPAD_L2].joykey;
+   buttons = mod != NO_BTN && right != NO_BTN && left != NO_BTN;
+   axes = !buttons && mod != NO_BTN &&
+         pad[RETRO_DEVICE_ID_JOYPAD_R2].joyaxis != AXIS_NONE &&
+         pad[RETRO_DEVICE_ID_JOYPAD_L2].joyaxis != AXIS_NONE;
+   bird_pad_button(pad + RARCH_FAST_FORWARD_KEY, buttons ? right : NO_BTN,
+         axes ? pad[RETRO_DEVICE_ID_JOYPAD_R2].joyaxis : AXIS_NONE);
+   bird_pad_button(pad + RARCH_REWIND, buttons ? left : NO_BTN,
+         axes ? pad[RETRO_DEVICE_ID_JOYPAD_L2].joyaxis : AXIS_NONE);
 }
 
 /* The session owns these values only for the duration of the launch.
@@ -289,9 +331,6 @@ static bool bird_session_apply(config_file_t *conf)
 #define BIRD_VALUE(name) bird_value(g, name)
    for (i = 0; i < sizeof(bird_paths) / sizeof(*bird_paths); i++)
       BIRD_PUT(bird_paths[i][0], bird_paths[i][1]);
-   if (g->hotkeys)
-      for (i = 0; i < sizeof(bird_hotkeys) / sizeof(*bird_hotkeys); i++)
-         BIRD_PUT(bird_hotkeys[i][0], bird_hotkeys[i][1]);
 
    BIRD_PUT("menu_driver", "rgui");
    if (!strcmp(BIRD_VALUE("retroarch.menu_driver"), "rgui"))
@@ -383,7 +422,7 @@ static bool bird_settings_ready(struct bird_session *g)
    if (!accepted || !bird_supported(g))
       return false;
    g->hotkeys = !strcmp(bird_value(g, "system.autohotkeys"), "1");
-   return !g->hotkeys || bird_hotkeys_ready();
+   return true;
 }
 
 /* The ordinary run-content entry still owns profiles, user state, cgroup

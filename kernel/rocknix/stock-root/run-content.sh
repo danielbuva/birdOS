@@ -17,6 +17,36 @@ NETWORK_DIRECT_HARD_BOUND=91s
 NETWORK_STOP_BOUND=12s
 NETWORK_STOP_HARD_BOUND=13s
 
+# Only the stock generator still writes automatic buttons. The independent
+# frontend owns them per connected pad, so its settings need no device scan.
+# Unknown reads fail closed. An absent profile is a distinct, valid input.
+retroarch_controls() {
+	local LC_ALL=C devices line name= pad= first= fallback= file
+	RAD_INPUT=$RAD_RELEASE$'\n'
+	RAD_MAP=
+	[[ $'\n'$RAD_INPUT != *$'\nID=birdos\n'* ]] || return 0
+	devices=$(<"$RAD_ROOT/proc/bus/input/devices") || return 1
+	while IFS= read -r line; do
+		case "$line" in
+			'N: Name="'*)
+				name=${line#*\"}
+				name=${name%%\"*}
+				[ "$name" != 'Sony Interactive Entertainment DualSense Wireless Controller' ] || pad=$name ;;
+			'P: '*joypad*) [ -n "$fallback" ] || fallback=$name ;;
+			'H: '*) case "$line " in *' js0 '*|*'=js0 '*) first=$name ;; esac ;;
+			*) continue ;;
+		esac
+		RAD_INPUT+=$line$'\n'
+	done <<<"$devices"
+	name=${pad:-${first:-$fallback}}
+	[[ -n $name && $name != */* ]] || return 0
+	file=${RAD_ROOT:-}/tmp/joypads/$name.cfg
+	[[ -e $file || -L $file ]] || return 0
+	[[ -f $file && -r $file ]] || return 1
+	RAD_MAP=$(<"$file") || return 1
+	RAD_INPUT+="profile=$name"
+}
+
 # Fingerprint the same settings snapshot used for the wrapper checks. The
 # volume and brightness helpers move their lines to EOF on every button press.
 # The suspend helper likewise saves and removes its own governor keys.
@@ -24,7 +54,7 @@ NETWORK_STOP_HARD_BOUND=13s
 # so a different platform cannot vouch for a stale entry (notably GB vs GBC).
 retroarch_fingerprint() {
 	set -o pipefail  # called only inside command substitution
-	set -- "$RAD_ROOT/etc/os-release" "$RAD_ROOT/proc/bus/input/devices" "$RAD_CONFIG"
+	set -- "$RAD_CONFIG"
 	case "$RAD_CORE" in
 		gambatte)
 			RAD_OPT=${RAD_CONFIG%/*}/config/Gambatte/Gambatte.opt
@@ -37,9 +67,13 @@ retroarch_fingerprint() {
 			done
 			;;
 	esac
-	LC_ALL=C awk '
+	LC_ALL=C BIRD_INPUT="$RAD_INPUT" BIRD_PAD_MAP="$RAD_MAP" awk '
+		BEGIN {
+			print "bird-hotkeys-v3"
+			print length(ENVIRON["BIRD_INPUT"]), ENVIRON["BIRD_INPUT"]
+			print length(ENVIRON["BIRD_PAD_MAP"]), ENVIRON["BIRD_PAD_MAP"]
+		}
 		FNR == 1 { print FILENAME }
-		FILENAME == ARGV[2] && !/^[NH]: / { next }
 		FILENAME == "-" && /^(audio[.]volume|display[.]brightness)=[0-9]+$/ { next }
 		FILENAME == "-" && /^sleep[.](cpu|gpu)governor=[a-z0-9_]+$/ { next }
 		{ print }
@@ -146,7 +180,10 @@ retroarch_direct() {
 	RAD_CPU=$RAD_ROOT/sys/devices/system/cpu/cpufreq/policy0/scaling_governor
 	[ -w "$RAD_CPU" ] && printf 'performance\n' >"$RAD_CPU" || return 64
 	RAD_KEY=$RAD_CACHE/$RAD_PLATFORM-$RAD_CORE
-	local RAD_BEFORE= RAD_AFTER
+	local RAD_BEFORE= RAD_AFTER RAD_INPUT RAD_MAP RAD_RELEASE
+	RAD_RELEASE=$(<"$RAD_ROOT/etc/os-release") || return 1
+	retroarch_controls || return 1
+	local initial_input=$RAD_INPUT initial_map=$RAD_MAP
 	RAD_SUM=
 	if [ -s "$RAD_KEY.cfg" ] && [ -f "$RAD_KEY.opts" ] && [ -f "$RAD_KEY.governor" ] && \
 		[ -f "$RAD_KEY.sha256" ] && RAD_SUM=$(retroarch_fingerprint) && \
@@ -163,6 +200,9 @@ retroarch_direct() {
 		mkdir -p "$RAD_CACHE" || return 64
 		"$RAD_ROOT/usr/bin/setsettings.sh" "$RAD_PLATFORM" "$RAD_ROM" "$RAD_CORE" \
 			--controllers= --autosave= --snapshot= >"$RAD_CACHE/opts.new" || return 64
+		# A reconnect or profile edit during generation cannot authorize a
+		# launch or a new cache entry. Let the next selection try again.
+		retroarch_controls && [[ $RAD_INPUT == "$initial_input" && $RAD_MAP == "$initial_map" ]] || return 1
 		# An unset filter comes out as a bare directory, which makes RetroArch
 		# load every filter plugin before rejecting it.
 		# DOSBox Pure freezes when a state is loaded before its program starts,
@@ -233,7 +273,7 @@ retroarch_direct() {
 	# trip, and keep the normal post-setsettings key on any failure.
 	if [ -n "$RAD_BEFORE" ] && [ "$RAD_BEFORE" != "$RAD_SUM" ] &&
 		[ "$RAD_SUM" = "$(<"$RAD_KEY.sha256")" ] &&
-		RAD_AFTER=$(retroarch_fingerprint) && [ "$RAD_BEFORE" = "$RAD_AFTER" ]; then
+		retroarch_controls && RAD_AFTER=$(retroarch_fingerprint) && [ "$RAD_BEFORE" = "$RAD_AFTER" ]; then
 		printf '%s\n' "$RAD_AFTER" >"$RAD_KEY.new" &&
 			mv -f "$RAD_KEY.new" "$RAD_KEY.sha256" || rm -f "$RAD_KEY.new"
 	fi

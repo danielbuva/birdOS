@@ -473,7 +473,7 @@ EOF
 (
     cd "$BIRD_SOURCE_DIR"
     cat >bird_defaults.h <<'EOF'
-static const char *const bird_hotkeys[][2] = {{"input_enable_hotkey_btn", "10"}};
+static const char *const bird_buttons[] = {"input_save_state_btn", "input_load_state_btn"};
 static const char *const bird_paths[][2] = {{"libretro_directory", "/tmp/cores"}};
 static const char bird_no_analog[] = "n64", bird_no_runahead[] = "n64", bird_no_rewind[] = "n64";
 static const char *const bird_ratios[] = {"4/3", "16/9", "", "", "", "", "", "", "", "", "",

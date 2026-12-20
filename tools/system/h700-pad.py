@@ -50,26 +50,23 @@ def generate(profile, configuration):
     return '\n'.join(lines + ['}', ''])
 
 
-def session_defaults(profile, vendor):
-    """Compile H700 paths, button policy and platform groups from their owners."""
+def session_defaults(vendor):
+    """Compile paths, automatic setting names and platform groups from their owners."""
     if hashlib.sha256(vendor).hexdigest() != "dfad070cd8c9b3cff3064354241b6901b9aa144c429439a63a1a5f63a398e8fd":
         raise ValueError("review settings generator and session policy")
     script = vendor.decode()
-    fields = dict(re.findall(r'^(input_\w+) = "([^"]+)"$', profile.decode(), re.M))
     paths = re.findall(r'^(\w+) = "(/tmp/[\w/]+)"$', script.split("function configure_hotkeys()")[0], re.M)
-    # Only the H700's button branch is valid for this generated profile.
-    hotkeys = {"input_enable_hotkey_btn": fields["input_enable_hotkey_btn"]}
-    for key, ref in re.findall(r'^(input_\w+) = "([^"]+)"$', script, re.M):
-        if key not in hotkeys:
-            hotkeys[key] = fields[ref[2:-1]] if ref.startswith("$") else ref
-    if len(paths) != 9 or len(hotkeys) != 11 or not all(
-            re.fullmatch(r"\d+|nul", v) for v in hotkeys.values()):
-        raise ValueError("unexpected path or hotkey mapping")
-    lines = []
-    for name, table in (("paths", paths), ("hotkeys", hotkeys.items())):
-        lines.append(f"static const char *const bird_{name}[][2] = {{")
-        lines.extend(f'   {{"{k}", "{v}"}},' for k, v in table)
-        lines.append("};")
+    # Keep the generator's pad settings scoped. input_bind_hold is a
+    # duration, not a button. Use the port's actual buttons at attachment.
+    buttons = list(dict.fromkeys(re.findall(r'^(input_\w+_(?:btn|axis)) = "', script, re.M)))
+    buttons.insert(0, "input_enable_hotkey_btn")
+    if len(paths) != 9 or len(buttons) != 10:
+        raise ValueError("unexpected paths or automatic bindings")
+    lines = ["static const char *const bird_paths[][2] = {"]
+    lines.extend(f'   {{"{k}", "{v}"}},' for k, v in paths)
+    lines.extend(["};", "static const char *const bird_buttons[] = {"])
+    lines.extend(f'   "{name}",' for name in buttons)
+    lines.append("};")
     for name in ("NO_ANALOG", "NO_RUNAHEAD", "NO_REWIND", "CORE_RATIOS"):
         body, = re.findall(r"^declare -a " + name + r"=\(([^)]+)\)", script, re.M)
         words = body.split()
@@ -143,4 +140,4 @@ if __name__ == '__main__':
         check_profile(profile, identity(Path(sys.argv[3]).read_text()))
     print(generate(profile, Path('configuration.c').read_text()), end='')
     if len(sys.argv) > 2:
-        Path('bird_defaults.h').write_text(session_defaults(profile, Path(sys.argv[2]).read_bytes()))
+        Path('bird_defaults.h').write_text(session_defaults(Path(sys.argv[2]).read_bytes()))

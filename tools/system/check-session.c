@@ -1,4 +1,4 @@
-/* Host and source-build checks. Only the in-memory libretro table is a stub. */
+/* Host and source-build checks. Use the real policy with in-memory configuration and pad tables. */
 #include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -39,6 +39,21 @@ static void config_set_string(config_file_t *c, const char *k, const char *v)
    strcpy(e->value, v);
    c->flags |= 1;
 }
+enum {
+   RETRO_DEVICE_ID_JOYPAD_L, RETRO_DEVICE_ID_JOYPAD_R, RETRO_DEVICE_ID_JOYPAD_L2,
+   RETRO_DEVICE_ID_JOYPAD_R2, RETRO_DEVICE_ID_JOYPAD_SELECT, RETRO_DEVICE_ID_JOYPAD_START,
+   RETRO_DEVICE_ID_JOYPAD_X, RETRO_DEVICE_ID_JOYPAD_Y, RARCH_ENABLE_HOTKEY,
+   RARCH_SAVE_STATE_KEY, RARCH_LOAD_STATE_KEY, RARCH_QUIT_KEY, RARCH_MENU_TOGGLE,
+   RARCH_FPS_TOGGLE, RARCH_FAST_FORWARD_KEY, RARCH_REWIND, BINDS
+};
+#define NO_BTN UINT16_MAX
+#define AXIS_NONE UINT32_MAX
+struct retro_keybind {
+   uint64_t joykey;
+   uint32_t joyaxis;
+   char *joykey_label, *joyaxis_label;
+   bool valid;
+};
 #include "bird-session.h"
 
 static bool load(FILE *file, const char *platform, const char *core)
@@ -66,16 +81,63 @@ static bool accepted(const char *text, const char *platform, const char *core)
    fclose(f);
    return ok;
 }
-static bool internal(const char *text)
-{
-   FILE *f = fixture(text);
-   bool ok = bird_only_internal(f);
-   fclose(f);
-   return ok;
-}
 #define EXPECT(key, value_) assert(config_get_entry(&cfg, key) && \
    !strcmp(config_get_entry(&cfg, key)->value, value_))
-#define PAD "N: Name=\"H700 Gamepad\"\nP: Phys=rocknix-singleadc-joypad/input0\nH: Handlers=js0 event4 \n"
+static void check_hotkeys(void)
+{
+   config_file_t cfg = {0};
+   struct retro_keybind pad[BINDS];
+   for (int i = 0; i < BINDS; i++)
+      pad[i] = (struct retro_keybind){.joykey = NO_BTN, .joyaxis = AXIS_NONE};
+   config_set_string(&cfg, "input_save_state_btn", "19");
+   config_set_string(&cfg, "input_bind_hold", "3");
+   cfg.flags = 0;
+   assert(bird_hotkey_config(&cfg) && !bird_game.hotkeys);
+   pad[RARCH_SAVE_STATE_KEY].joykey = 11;
+   bird_pad_hotkeys(pad);
+   assert(pad[RARCH_SAVE_STATE_KEY].joykey == 11);
+   EXPECT("input_save_state_btn", "19");
+   config_set_string(&cfg, "bird_auto_hotkeys", "true");
+   cfg.flags = 0;
+   assert(bird_hotkey_config(&cfg) && bird_game.hotkeys && !cfg.flags);
+   EXPECT("input_save_state_btn", "nul");
+   EXPECT("input_bind_hold", "3");
+   assert(bird_automatic_button(RARCH_LOAD_STATE_KEY));
+   assert(!bird_automatic_button(RETRO_DEVICE_ID_JOYPAD_L));
+   pad[RETRO_DEVICE_ID_JOYPAD_L].joykey = 4;
+   pad[RETRO_DEVICE_ID_JOYPAD_R].joykey = 5;
+   bird_pad_hotkeys(pad);
+   assert(!pad[RARCH_SAVE_STATE_KEY].valid);
+   pad[RETRO_DEVICE_ID_JOYPAD_SELECT].joykey = 8;
+   pad[RETRO_DEVICE_ID_JOYPAD_START].joykey = 9;
+   pad[RETRO_DEVICE_ID_JOYPAD_L2].joyaxis = 2;
+   pad[RETRO_DEVICE_ID_JOYPAD_R2].joyaxis = 3;
+   bird_pad_hotkeys(pad);
+   assert(pad[RARCH_ENABLE_HOTKEY].joykey == 8);
+   assert(pad[RARCH_QUIT_KEY].joykey == 9);
+   assert(pad[RARCH_SAVE_STATE_KEY].joykey == 5);
+   assert(pad[RARCH_LOAD_STATE_KEY].joykey == 4);
+   assert(pad[RARCH_FAST_FORWARD_KEY].joyaxis == 3);
+   assert(pad[RARCH_REWIND].joyaxis == 2);
+   pad[RARCH_ENABLE_HOTKEY].joykey = 10;
+   pad[RETRO_DEVICE_ID_JOYPAD_L].joykey = 5;
+   pad[RETRO_DEVICE_ID_JOYPAD_R].joykey = 4;
+   pad[RETRO_DEVICE_ID_JOYPAD_L2].joykey = 6;
+   pad[RETRO_DEVICE_ID_JOYPAD_R2].joykey = 7;
+   pad[RARCH_SAVE_STATE_KEY].joykey_label = strdup("old");
+   bird_pad_hotkeys(pad);
+   assert(pad[RARCH_ENABLE_HOTKEY].joykey == 10);
+   assert(pad[RARCH_SAVE_STATE_KEY].joykey == 4 && !pad[RARCH_SAVE_STATE_KEY].joykey_label);
+   assert(pad[RARCH_LOAD_STATE_KEY].joykey == 5);
+   assert(pad[RARCH_FAST_FORWARD_KEY].joykey == 7 && pad[RARCH_FAST_FORWARD_KEY].joyaxis == AXIS_NONE);
+   pad[RETRO_DEVICE_ID_JOYPAD_L].joykey = 4;
+   bird_pad_hotkeys(pad);
+   assert(!pad[RARCH_SAVE_STATE_KEY].valid && !pad[RARCH_LOAD_STATE_KEY].valid);
+   pad[RETRO_DEVICE_ID_JOYPAD_L].joykey = NO_BTN;
+   bird_pad_hotkeys(pad);
+   assert(pad[RARCH_SAVE_STATE_KEY].joykey == NO_BTN && pad[RARCH_LOAD_STATE_KEY].joykey == NO_BTN);
+   bird_game = (struct bird_session){0};
+}
 
 int main(int argc, char **argv)
 {
@@ -88,10 +150,7 @@ int main(int argc, char **argv)
          printf("%s = \"%s\"\n", cfg.entries[i].key, cfg.entries[i].value);
       return 0;
    }
-   assert(internal(PAD) && !internal(PAD PAD) && !internal(""));
-   assert(!internal("N: Name=\"H700 Gamepad\"\nP: Phys=usb\nH: Handlers=js0 event4 \n"));
-   assert(!internal(PAD "N: Name=\"Sony DualSense\"\n"));
-   assert(!internal(PAD "N: Name=\"other\"\nH: Handlers=js1 event5 \n"));
+   check_hotkeys();
    assert(bird_session_apply(&cfg) && !cfg.n);
    assert(!setenv("BIRD_PROVIDER_DIR", "/verified", 1));
    assert(!bird_provider_settings(&cfg));
@@ -151,7 +210,7 @@ int main(int argc, char **argv)
                                              "/usr/share/retroarch/filters/64bit/video/";
    EXPECT("video_filter_dir", video);
    EXPECT("menu_driver", "rgui");
-   EXPECT("input_enable_hotkey_btn", "10");
+   assert(bird_hotkey_config(&cfg) && bird_game.hotkeys);
    EXPECT("run_ahead_frames", "2");
    EXPECT("savefile_directory", "/data/Saves/GB/A & B.gb");
    EXPECT("savestate_directory", "/data/States/gambatte/GB/A & B.gb");

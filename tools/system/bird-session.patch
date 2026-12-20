@@ -31,7 +31,17 @@
        return false;
     }
 
-@@ -4054,6 +4064,9 @@
+@@ -4016,6 +4026,9 @@
+       check_verbosity_settings(conf, settings);
+    }
+
++   if (!bird_hotkey_config(conf))
++      goto bird_config_done;
++
+    if (!path_is_empty(RARCH_PATH_CONFIG_OVERRIDE) && !without_overrides)
+    {
+       char tmp_append_path[PATH_MAX_LENGTH];
+@@ -4054,6 +4067,9 @@
           retroarch_override_setting_set(RARCH_OVERRIDE_SETTING_OVERLAY_PRESET, NULL);
  #endif
     }
@@ -41,7 +51,7 @@
 
     /* Special case for perfcnt_enable */
     {
-@@ -4706,6 +4719,8 @@
+@@ -4706,6 +4722,8 @@
        }
     }
 
@@ -50,7 +60,7 @@
     if (conf)
        config_file_free(conf);
     if (bool_settings)
-@@ -4723,7 +4738,7 @@
+@@ -4723,7 +4741,7 @@
     if (size_settings)
        free(size_settings);
     first_load = false;
@@ -59,7 +69,7 @@
  }
 
  /**
-@@ -4806,7 +4821,7 @@
+@@ -4806,7 +4824,7 @@
           sizeof(core_path));
 
     /* Prevent "--appendconfig" from being ignored */
@@ -68,7 +78,21 @@
        should_append = true;
 
     /* per-core overrides */
-@@ -5858,6 +5873,10 @@
+@@ -5477,8 +5495,11 @@
+       input_keymaps_translate_rk_to_str(bind->key, btn, sizeof(btn));
+
+       config_set_string(conf, key, btn);
+-      save_keybind_joykey (conf, prefix, base, bind, true);
+-      save_keybind_axis   (conf, prefix, base, bind, true);
++      if (!bird_game.hotkeys || !meta || !bird_automatic_button(i))
++      {
++         save_keybind_joykey (conf, prefix, base, bind, true);
++         save_keybind_axis   (conf, prefix, base, bind, true);
++      }
+       save_keybind_mbutton(conf, prefix, base, bind, true);
+    }
+ }
+@@ -5858,6 +5879,10 @@
     int array_settings_size                           = SETTINGS_ARRAY_COUNT_MAX;
     int path_settings_size                            = SETTINGS_PATH_COUNT_MAX;
 
@@ -79,7 +103,7 @@
     if (!conf)
        conf = config_file_new_alloc();
 
-@@ -6029,6 +6048,8 @@
+@@ -6029,6 +6054,8 @@
           const char *value         = path_settings[i].ptr;
           const char *default_value = path_defaults ? path_defaults[i].ptr : NULL;
 
@@ -88,7 +112,7 @@
           if (path_settings[i].flags & CFG_BOOL_FLG_DEF_ENABLE)
           {
              if (!path_settings[i].ptr || !*path_settings[i].ptr)
-@@ -6292,6 +6313,8 @@
+@@ -6292,6 +6319,8 @@
     {
        for (i = 0; i < (unsigned)bool_settings_size; i++)
        {
@@ -97,7 +121,7 @@
           if (   !bool_settings[i].override
               || !retroarch_override_setting_is_set(bool_settings[i].override, NULL))
           {
-@@ -6554,6 +6577,8 @@
+@@ -6554,6 +6583,8 @@
     const char *game_name                       = NULL;
     bool has_content                            = (rarch_path_basename && *rarch_path_basename);
 
@@ -106,7 +130,7 @@
     override_path[0]      = '\0';
 
     /* > Cannot save an override if we have no core
-@@ -6643,6 +6668,8 @@
+@@ -6643,6 +6674,8 @@
         * Also savestate slot is saved to runtime logs, so skip it here */
        for (i = 0; i < (unsigned)bool_settings_size; i++)
        {
@@ -115,7 +139,7 @@
           if (string_starts_with(bool_settings[i].ident, "input_turbo"))
              continue;
 
-@@ -6733,6 +6760,8 @@
+@@ -6733,6 +6766,8 @@
 
        for (i = 0; i < (unsigned)path_settings_size; i++)
        {
@@ -124,7 +148,7 @@
           if (!string_is_equal(path_settings[i].ptr, path_overrides[i].ptr))
           {
  #if IOS
-@@ -6850,6 +6879,16 @@
+@@ -6850,6 +6885,16 @@
              break;
        }
 
@@ -141,6 +165,15 @@
        if (!(conf->flags & CONF_FILE_FLG_MODIFIED) && !remove)
           ret = -1;
 
+@@ -7543,6 +7588,8 @@
+          input_config_parse_joy_axis  (str, config, "input", base, &binds[i]);
+       }
+    }
++
++   bird_pad_hotkeys(binds);
+
+    /* Parse sensor axis map overrides from autoconfig profile */
+    input_st = input_state_get_ptr();
 --- a/retroarch.c
 +++ b/retroarch.c
 @@ -6491,6 +6491,13 @@

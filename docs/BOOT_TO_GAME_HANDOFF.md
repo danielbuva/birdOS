@@ -932,7 +932,7 @@ bdd7d38 · The old cache amortized repeated configuration lookups and
 provider side effects. It also required a child shell, fingerprint,
 per-launch append file and sometimes a global sync. For the private
 frontend `run-content.sh` owns the checked title paths and scope.
-`--bird-session` applies the fixed defaults, H700 hotkeys and scoped
+`--bird-session` applies the fixed defaults and scoped
 user settings to the normal in-memory configuration. Core options,
 user overrides, saves and independent core selection stay with their
 existing owners. Fresh roots seed Gambatte's missing correction default.
@@ -940,10 +940,21 @@ existing owners. Fresh roots seed Gambatte's missing correction default.
 Custom readers or paths, layered base files, explicit player binds,
 legacy saves and a missing first-use option stay on the shell route.
 Before touching the core or display the frontend can exec that same
-route for device changes, title settings, shader, filter, network,
+route for title settings, shader, filter, network,
 achievement or core-specific work. No second launch after a runtime
 failure. Both frontends and the compatibility wrappers agree on the
 filter ABI, including the two PCSX names and DeSmuME.
+
+Automatic hotkeys now follow the pad chosen at attachment. A custom
+mapping or second controller alone no longer sends a game through the
+generator. The linked arm64 entry shrank from 2,404 to 2,176 bytes and
+lost the extra directory and input inventory reads. The executable and
+writable page counts did not change. A ten-launch multilib guest sequence
+kept the same fixed slot on Load after a shoulder swap, removal, conflicting
+buttons and two same-name pads. Reconnect during play also respected the
+new assignment. This used a rebuilt frontend, virtual keyboard and pads,
+null output and a substitute governor file. Repeat the two-pad timing on
+the handheld. The C measurements below predate this change.
 
 On C both ELF classes ran the configuration checker. The 50 tuples
 from 38 cores agreed with the corrected provider on 48 ordinary
