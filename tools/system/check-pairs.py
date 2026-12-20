@@ -108,7 +108,7 @@ class Game:
 
     def run(self, stop=None, commands="", interval=0, index=True, keep=0, frames=32,
             auto=True, extra=(), release="", limit=None, delay=False, threaded=None,
-            owner=None, status=0):
+            owner=None, status=0, battery_sync=None):
         options = dict(video_driver="null", audio_driver="null", input_driver="null",
                        input_joypad_driver="null", video_threaded=False, video_vsync=False,
                        config_save_on_exit=False, confirm_quit=False, menu_driver="rgui", history_list_enable=False,
@@ -132,6 +132,8 @@ class Game:
         env = dict(PATH="/usr/bin:/bin", HOME=str(self.folder), LANG="C",
                    XDG_CONFIG_HOME=str(self.folder), CHECK_ROOT=str(self.root or self.save),
                    CHECK_LOG=str(self.steps))
+        if battery_sync:
+            env["CHECK_BATTERY_SYNC"] = battery_sync
         if owner:
             env["INVOCATION_ID"] = owner
         if stop:
@@ -186,6 +188,30 @@ RESUMED = "Resume applied."
 UNDO = "CHECK_UNDO" in os.environ
 
 
+def retry_sync(game):
+    if game.clock or "CHECK_DISPOSABLE_RUN" not in os.environ:
+        return
+    # The periodic writer changes the name, then loses the directory
+    # sync. Nothing changes in the cartridge between that write and quit.
+    game.rom.write_bytes(cartridge(finite=True))
+    for mode, status in (("once", 0), ("always", 74)):
+        game.put({})
+        owner = os.urandom(16).hex()
+        log = game.run(owner=owner, interval=1, frames=88, battery_sync=mode, status=status)
+        assert log.count("Failing battery directory sync") == (2 if status else 1), log[-1800:]
+        assert "Autosave failed" in log
+        pending = Path("/run/bird/unsaved-" + owner)
+        if status:
+            assert plain(pending / "1.data") == plain(game.srm)
+            shutil.rmtree(pending)
+        else:
+            assert not pending.exists()
+        game.coherent()
+    game.rom.write_bytes(cartridge())
+    game.put({})
+    print("PASS transient and persistent battery directory failure", flush=True)
+
+
 def failed_close(game):
     # Only in the isolated build container. Never claim a real session.
     if "CHECK_DISPOSABLE_RUN" not in os.environ:
@@ -230,6 +256,7 @@ def failed_close(game):
 
 
 def check(game):
+    retry_sync(game)
     failed_close(game)
     # One coherent session after another.
     assert RESUMED not in game.run()

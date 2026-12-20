@@ -13,7 +13,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-static int seen, quitting;
+static int seen, quitting, syncing_battery;
 
 static void step(const char *name, const char *path)
 {
@@ -114,6 +114,25 @@ int fsync(int fd)
    typedef int (*call)(int);
    NEXT(call, "fsync");
    step_fd("fsync", fd);
+   const char *mode = getenv("CHECK_BATTERY_SYNC");
+   if (mode && __atomic_load_n(&syncing_battery, __ATOMIC_RELAXED))
+   {
+      char proc[48], path[4096];
+      snprintf(proc, sizeof(proc), "/proc/self/fd/%d", fd);
+      ssize_t n = readlink(proc, path, sizeof(path) - 1);
+      if (n > 0)
+      {
+         path[n] = 0;
+         if (!strcmp(path, getenv("CHECK_ROOT")))
+         {
+            if (!strcmp(mode, "once"))
+               __atomic_store_n(&syncing_battery, 0, __ATOMIC_RELAXED);
+            fprintf(stderr, "Failing battery directory sync\n");
+            errno = EIO;
+            return -1;
+         }
+      }
+   }
    return real(fd);
 }
 
@@ -122,6 +141,8 @@ int rename(const char *from, const char *to)
    typedef int (*call)(const char*, const char*);
    NEXT(call, "rename");
    step("rename", to);
+   if (getenv("CHECK_BATTERY_SYNC") && (strstr(to, "/Pair.srm") || strstr(to, "/Pair.state.auto")))
+      __atomic_store_n(&syncing_battery, strstr(to, "/Pair.srm") != NULL, __ATOMIC_RELAXED);
    return real(from, to);
 }
 

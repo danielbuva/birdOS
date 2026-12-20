@@ -214,6 +214,25 @@ static bool bird_set_aside(const char *path)
    return false;
 }
 
+/* A periodic writer may have renamed successfully but failed to sync
+ * the directory. A byte comparison alone cannot retire that failure.
+ * Multiple cartridge workers can publish to different directories, so
+ * keep checking each unchanged path after a failure for this process. */
+static bool bird_ram_sync_uncertain;
+
+static bool bird_ram_confirm(const char *path)
+{
+   char *resolved;
+   int dir;
+   if (!__atomic_load_n(&bird_ram_sync_uncertain, __ATOMIC_RELAXED))
+      return true;
+   if (!(resolved = realpath(path, NULL)))
+      return false;
+   dir = bird_save_parent(resolved);
+   free(resolved);
+   return dir >= 0 && bird_save_sync(dir);
+}
+
 /* Every battery write passes here. Skip identical bytes. Keep a file which
  * can't be read, or which holds more than this core would write back. */
 static bool bird_ram_write(const char *path, const void *data, size_t size,
@@ -229,10 +248,17 @@ static bool bird_ram_write(const char *path, const void *data, size_t size,
       bird_sha256(old, (const uint8_t*)(disk ? disk : ""), length);
    free(disk);
    if (same)
-      return true;
+      return bird_ram_confirm(path);
    if (keep && !bird_set_aside(path))
       return false;
-   return bird_save_buffer(path, data, size, compress);
+   {
+      struct bird_save *out = bird_save_begin(path, compress);
+      enum bird_publication result = bird_save_publish(out,
+            bird_save_chunk(out, data, size), NULL);
+      if (result == BIRD_VISIBLE)
+         __atomic_store_n(&bird_ram_sync_uncertain, true, __ATOMIC_RELAXED);
+      return result == BIRD_COMMITTED;
+   }
 }
 
 /* These cores write files of their own and put the same progress in a

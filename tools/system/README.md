@@ -812,6 +812,12 @@ positive numbers denote cartridge parts on the first attempt. Use each
 `.path` to identify its `.data`. The pair can include held progress.
 No replay over live saves. Core-private files still need their own checks.
 
+A periodic battery rename can become visible before its directory sync
+fails. After that failure birdArch rechecks the resolved parent even for
+byte-identical saves in this process. This keeps a later comparison from
+silently clearing the fault. A transient failure can finish on close.
+A persistent one must retain the claim and attempt RAM recovery.
+
 The timer and menu refuse ordinary shutdown while a claim remains.
 [Recover over USB](../../DEV_WORKFLOW.md#recovering-a-failed-game-save).
 An emergency cutoff, loss of power, exhausted RAM or a kill before
