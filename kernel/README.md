@@ -2,14 +2,15 @@
 
 | Path | Contents |
 | --- | --- |
-| [rocknix/](rocknix/) | Active release builder, stock-root integration, source-kernel records and host tests |
+| [rocknix/](rocknix/) | Early launcher builder, shared runtime scripts (`stock-root/`), provisioning, kernel transforms and host tests |
 | [rocknix/trim/](rocknix/trim/README.md) | Tier 1 trimmed kernel and its release gate |
 | [uboot-fast/](uboot-fast/README.md) | Loader builds, measurements and recovery |
 | [tools/system](../tools/system/README.md#firmware-kernel-and-early-userspace) | Kernel for the independent system |
 
 ## What the birdOS kernel changes
 
-Linux 7.0.11 from the pinned ROCKNIX 20260701 source.
+Linux 7.0.11 from the pinned ROCKNIX 20260701 source. These changes shipped
+in the retired stock release and carry into the independent kernel.
 
 - The gamepad driver is built in, with the same `H700 Gamepad` identity.
 - Each GPIO is read once per sample. Stick changes arrive as one input frame

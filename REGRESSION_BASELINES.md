@@ -24,7 +24,7 @@ known to affect it. A candidate is not a new baseline until the listed physical
 checks pass. When a regression is found, record both the breaking condition and
 the restoring condition here, even when the final fix is deferred.
 
-## Accepted gate: stock-root v6.23 (2026-07-26)
+## Accepted gate from the stock-root v6.23 release (2026-07-26)
 
 Canonical deploy-manifest digest:
 `e441f9c2755173353a9d29969807c2a05411240b7e9d2a1d18ed099d3c91b4d2`.
@@ -75,6 +75,12 @@ b9ba081:docs/history/README.md`). These findings still bind current work:
   preparation and left an early menu with no content or controls.
 - **Match namespaces exactly.** A case-sensitive map still keyed on the retired
   `*/ROMS/*` path made every emulator return immediately.
+- **Verify big providers once.** Hash the 445 MB PortMaster tree only at
+  install or provider bootstrap. Boots and launches check the installation
+  checkpoint and never rescan it.
+- **Activate only complete trees.** Stage beside the running release, verify
+  against the manifest, then switch the selector. A partly copied tree is
+  never selectable.
 - **Sparse samples show non-regression only.** Small unpaired sets never
   establish an improvement. See the [promotion rules](DEV_PLAN.md#promotion-and-evidence).
 

@@ -6,8 +6,8 @@ early initramfs and for final-root recovery. The early process normally keeps
 the menu across `switch_root`. The supervisor adopts it and starts a
 replacement only when needed. Content runs outside it in its own session.
 
-[ACTIVE_PATH.md](../ACTIVE_PATH.md) owns the compile flags, readiness
-boundaries, budgets and handoff. [LIBRARY_INDEX.md](../docs/LIBRARY_INDEX.md)
+[ACTIVE_PATH.md](../ACTIVE_PATH.md) owns the readiness boundaries, budgets
+and handoff. [`build-bird-local-binary.sh`](../kernel/rocknix/build-bird-local-binary.sh) owns the compile flags. [LIBRARY_INDEX.md](../docs/LIBRARY_INDEX.md)
 owns the card catalogue. `CLAUDE.md` lists the architectural constraints.
 
 - B goes back on nested pages. On the main page it refreshes the menu in
