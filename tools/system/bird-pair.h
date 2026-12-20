@@ -461,7 +461,7 @@ static bool bird_files_hash(const struct bird_files *files, char *hash)
  * calls the core or consults live settings. */
 struct bird_record
 {
-   char *state;         /* keep this older automatic state, then replace it */
+   bool keep;           /* preserve a previous writer before replacement */
    char **paths;        /* one for each part */
    struct bird_files *files; /* hashed into the last part on commit */
    int slot;            /* for bird_state_keep */
@@ -481,7 +481,6 @@ void bird_record_free(struct bird_record *record)
          free(record->paths[i]);
    free(record->paths);
    free(record->files);
-   free(record->state);
    free(record);
 }
 
@@ -543,6 +542,9 @@ struct bird_record *bird_record_capture(void)
    if (!(record = (struct bird_record*)calloc(1, sizeof(*record) + length)))
       return NULL;
    record->length = length;
+   record->keep = bird_keep_auto;
+   if (record->keep)
+      record->slot = bird_keep_slot();
    memcpy(record->near, bird_inside, sizeof(record->near));
    record->compress = config_get_ptr()->bools.save_file_compression;
    head = (struct bird_head*)record->block;
@@ -636,29 +638,36 @@ bool bird_record_publish(struct bird_record *record)
    return ok;
 }
 
-/* Move an automatic state and its thumbnail to a free numbered slot. Both
- * names are in one directory, so it exists under one of them throughout.
- * Count up from a positive slot or down from a negative one. */
-int bird_state_keep(const char *path, int slot)
+/* The menu and --entryslot can recover 1..999. A positive bound
+ * searches up from that slot. A negative bound searches down from 999
+ * without entering the player's rotation. Zero means no safe range. */
+int bird_state_keep(const char *path, int bound)
 {
-   char name[PATH_MAX_LENGTH + 16], image[PATH_MAX_LENGTH + 16];
+   char name[PATH_MAX_LENGTH + 4], image[sizeof(name) + 4];
    size_t n = strlen(path);
    struct stat st;
-   if (n < 6 || n >= PATH_MAX_LENGTH || strcmp(path + n - 5, ".auto"))
+   int slot;
+   if (!bound || bound < -999 || n < 6 || n >= PATH_MAX_LENGTH ||
+         strcmp(path + n - 5, ".auto") || lstat(path, &st) || !S_ISREG(st.st_mode))
       return -1;
-   for (; slot && slot < 10000; slot++)
+   for (slot = bound < 0 ? 999 : bound; slot <= 999 && slot >= -bound;
+         slot += bound < 0 ? -1 : 1)
    {
-      snprintf(name, sizeof(name), "%.*s%d", (int)(n - 5), path, abs(slot));
+      snprintf(name, sizeof(name), "%.*s%d", (int)(n - 5), path, slot);
       if (!lstat(name, &st))
+         continue;
+      if (errno != ENOENT)
+         return -1;
+      snprintf(image, sizeof(image), "%s.png", name);
+      if (!lstat(image, &st))
          continue;
       if (errno != ENOENT || rename(path, name))
          return -1;
-      snprintf(image, sizeof(image), "%s.png", path);
-      strlcat(name, ".png", sizeof(name));
-      if (lstat(name, &st) && errno == ENOENT)
-         rename(image, name);
+      snprintf(name, sizeof(name), "%s.png", path);
+      if (!lstat(name, &st) && S_ISREG(st.st_mode))
+         rename(name, image);
       bird_sync_parent(path);
-      return abs(slot);
+      return slot;
    }
    return -1;
 }
@@ -666,11 +675,13 @@ int bird_state_keep(const char *path, int slot)
 int bird_keep_slot(void)
 {
    settings_t *settings = config_get_ptr();
-   /* A fixed slot is reused by the next quick save and a limited range
-    * deletes its oldest. Start at the far end, left of slot 0 in the menu. */
-   if (!settings->bools.savestate_auto_index || settings->uints.savestate_max_keep)
-      return -999;
-   return settings->ints.state_slot > 0 ? settings->ints.state_slot + 1 : 1;
+   unsigned keep = settings->uints.savestate_max_keep;
+   int current = settings->ints.state_slot;
+   if (!settings->bools.savestate_auto_index)
+      return -1;
+   if (keep)
+      return keep < 999 ? -(int)(keep + 1) : 0;
+   return current >= 999 ? 0 : (current > 0 ? current + 1 : 1);
 }
 
 /* Drop the copies the state already has. */
@@ -701,7 +712,7 @@ static void bird_record_shrink(struct bird_record *record, const uint8_t *state,
 }
 
 bool bird_record_commit(const char *path, const void *state, size_t size,
-      struct bird_record *record, bool compress)
+      struct bird_record *record, bool compress, bool worker)
 {
    struct bird_save *save;
    struct bird_tail *tail;
@@ -724,26 +735,21 @@ bool bird_record_commit(const char *path, const void *state, size_t size,
    crc = crc32_z(crc, record->block, record->length - sizeof(*tail));
    tail->crc = (uint32_t)crc;
    memcpy(tail->end, "END \0\0\0", 8);
-   if (record->state)
+   if (record->keep)
    {
-      int slot = bird_state_keep(record->state, record->slot);
-      if (slot < 0 && path_is_valid(record->state))
+      int slot = bird_state_keep(path, record->slot);
+      if (slot < 0)
          return false;
+      /* A failed move must keep blocking replacement on the next
+       * interval. The exit worker never changes a live session. */
+      if (!worker)
+         bird_keep_auto = false;
       RARCH_LOG("[State] Kept the earlier automatic state in slot %d.\n", slot);
    }
    save = bird_save_begin(path, compress);
    ok = bird_save_chunk(save, state, size) &&
          bird_save_chunk(save, record->block, record->length);
    return bird_save_end(save, ok, NULL);
-}
-
-void bird_record_replace(struct bird_record *record, const char *path)
-{
-   if (!bird_keep_auto)
-      return;
-   record->state = strdup(path);
-   record->slot  = bird_keep_slot();
-   bird_keep_auto = false;
 }
 
 /* Only one writer at a time. The caller publishes the current bytes. */

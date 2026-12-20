@@ -9,6 +9,62 @@ import tempfile
 pairs = import_module("check-pairs")
 
 
+def rotation(game, old):
+    """A failed command must not advance, retire a slot or erase a neighbour."""
+    def run(commands, fail=0, blocked=False, long_name=False, explicit=False):
+        stem = "Pair" + ("x" * 140 if long_name else "")
+        game.rom = game.folder / (stem + ".tst")
+        game.rom.write_bytes(bytes([2, fail, 0, 0, 0]))
+        base = stem + ".state"
+        before = {base + i: old for i in ("", "1", "2")}
+        before[base + ".png"] = b"original"
+        other = {base + i: b"other game" for i in ("-copy.state", "-copy.state1",
+                                                      "-copy.state.png", "0", "02", "999", ".auto")}
+        before.update(other)
+        game.put(before)
+        if blocked:
+            (game.save / (base + "3")).mkdir()
+        log = game.run(commands=commands, auto=False, threaded=False, keep=3, frames=64)
+        after = game.files()
+        assert all(after.get(k) == v for k, v in other.items()), (commands, after.keys())
+        if blocked or (fail and ";" not in commands):
+            assert all(after.get(k) == v for k, v in before.items()), (commands, after.keys())
+            assert base + "3" not in after
+        else:
+            if explicit:
+                assert after[base] == old and after[base + ".png"] == b"original"
+            else:
+                assert base not in after and base + ".png" not in after, (commands, after.keys(), log[-1200:])
+            assert after[base + "1"] == after[base + "2"] == old
+            data = pairs.plain(game.save / (base + "3"))
+            assert data.startswith(b"RASTATE\1MEM ") and struct.unpack_from("<I", data, 16) == (2,)
+            return struct.unpack_from("<I", data, 20)[0]
+
+    run("12 SAVE_STATE", fail=1)
+    run("12 SAVE_STATE", blocked=True)
+    run("12 RECORD_REPLAY", fail=1)
+    run("12 RECORD_REPLAY", blocked=True)
+    run("12 SAVE_STATE", long_name=True)
+    assert run("12 SAVE_STATE;24 SAVE_STATE", fail=1) > 20
+    assert run("12 RECORD_REPLAY;24 SAVE_STATE_SLOT 3", explicit=True) > 20
+    assert run("12 RECORD_REPLAY;24 SAVE_STATE") > 20
+
+    game.rom = game.folder / "Pair.tst"
+    game.rom.write_bytes(bytes([2, 0, 0, 0, 0]))
+    mixed = {"Pair.srm": struct.pack("<I", 202), "Pair.state.auto": old,
+             "Pair.state1": old, "Pair.state999.png": b"other picture"}
+    game.put(mixed)
+    game.run(threaded=False, keep=3)
+    assert (game.save / "Pair.state998").read_bytes() == old
+    assert (game.save / "Pair.state999.png").read_bytes() == b"other picture"
+    for keep in (998, 999):
+        game.put(mixed)
+        game.run(threaded=False, keep=keep, commands="12 LOAD_STATE_SLOT 1")
+        assert game.auto.read_bytes() == old and game.slots() == ["Pair.state1"]
+        assert struct.unpack("<I", pairs.plain(game.srm)) == (202,)
+    print("PASS limited slots, failures, long names, neighbouring games and full recovery range", flush=True)
+
+
 def check(game):
     game.rom = game.folder / "Pair.tst"
     game.rom.write_bytes(bytes([1, 0, 0, 0, 0]))
@@ -85,6 +141,7 @@ def check(game):
     assert (game.save / "Pair.state1").read_bytes() == old
     print("PASS manual loads, refused captures, rollback, Undo and RAM saves",
           "RZIP" if game.zipped else "raw", flush=True)
+    rotation(game, old)
 
 
 if __name__ == "__main__":

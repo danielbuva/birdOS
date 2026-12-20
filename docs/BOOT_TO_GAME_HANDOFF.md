@@ -900,9 +900,11 @@ A test build is one whose `bird_release` starts with `dev-` or `source-`. Any
 other name, or none, recovers quietly, so the tested frontend is the
 released one and a new release name can't turn the message on.
 
-Nothing is deleted. Kept states take the next slot, or count down from 999
-when slots are fixed or limited, so quick saves and rotation do not reach
-them. Loading a slot first publishes the current battery and refuses if
+Kept states take the next slot, or count down from 999 when slots are
+fixed or limited. Avoid occupied state and picture names. If no slot
+outside rotation is reachable from the menu, keep the automatic file
+in place, including across a later manual load. Loading a slot first
+publishes the current battery and refuses if
 that fails. The slot's older battery does not replace the newer file until
 the game saves again, including across later resumes. Undo restores both.
 
@@ -946,6 +948,15 @@ ordinary menu. Save in-game, load a different numbered slot, try a
 damaged slot, then Undo Load. Check the original scene and cartridge
 after relaunch. Repeat with overwrite protection enabled. Test Undo Save
 separately by comparing the original slot bytes before and after.
+
+**Limited slot rotation, host.** A failed save used to retire a slot
+and its picture before publication. A second game named `Pair.state-copy`
+could even lose its own state during a save of `Pair`. Match the complete
+basename and a canonical decimal suffix. Slot zero has no suffix. Only
+a published auto-increment save advances the selection and retires an
+old slot when the range is full. RAM saves retain their chosen destination
+until written or superseded there. Both save suites exercise failed
+captures and writes, neighbours, long names and recovery at the menu limit.
 
 **Periodic saves and refused restores, host, 2026-12-19.** The writer
 used to copy its baseline before the automatic state supplied the
