@@ -655,6 +655,50 @@ class Layout(unittest.TestCase):
         with self.assertRaises(ValueError):
             layout.elf(b"not an image")
 
+    def test_uboot_split_text(self):
+        clang = shutil.which(tune.CLANG) or shutil.which("clang")
+        lld = shutil.which(tune.LLD) or shutil.which("ld.lld")
+        if not clang or not lld:
+            self.skipTest("need Clang and LLD")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            (path / "boot.S").write_text("""
+                .text
+                .global _start
+            _start:
+                bl reader
+                ret
+                .word 0x17ffffff
+                .section .rodata, "a"
+                .word 0x17ffffff
+                .section .text_rest, "ax"
+                .type reader, %function
+            reader:
+                subs w0, w0, #1
+                b.ne reader
+                b _start
+                .size reader, . - reader
+                .word 0x97ffffff
+                b reader
+            """)
+            (path / "link.ld").write_text("""SECTIONS {
+                .text 0x4000 : { *(.text) }
+                .rodata 0x5000 : { *(.rodata) }
+                .text_rest 0x6000 : { *(.text_rest) }
+            }""")
+            subprocess.run([clang, "--target=aarch64-linux-gnu", "-c", "boot.S", "-o", "boot.o"],
+                           cwd=path, check=True)
+            subprocess.run([lld, "-T", "link.ld", "boot.o", "-o", "boot"], cwd=path, check=True)
+            report = layout.inspect(path / "boot")
+            self.assertEqual(report["bytes"], 32)
+            self.assertEqual(report["backward"], [0x4000, 0x6000])
+            self.assertEqual(report["calls"], [0x6000])
+            self.assertEqual(report["functions"]["reader"], [0x6000, 12])
+            self.assertEqual(report["sections"][".text_rest"]["pc"], 0x6000)
+            # The copy-loop builder still needs a contiguous .text slice.
+            base, code, _ = layout.elf((path / "boot").read_bytes())
+            self.assertEqual((base, len(code)), (0x4000, 12))
+
     def test_real_worker(self):
         clang = shutil.which(tune.CLANG) or shutil.which("clang")
         lld = shutil.which(tune.LLD) or shutil.which("ld.lld")

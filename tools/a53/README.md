@@ -283,6 +283,30 @@ before considering driver changes. Independent blocks are a property of
 the [selected LZ4 frame](https://github.com/lz4/lz4/blob/v1.10.0/doc/lz4_Frame_format.md).
 Reject unsupported formats in this test. Preserve the normal frame contract.
 
+## Split U-Boot text
+
+Run `python3 -B tools/a53/layout.py b-safe-proper PATH/TO/u-boot.elf --detail`
+on the linked control, before stripping. The original report saw only
+608 bytes at `0x4a000000`. The SD driver and decoders live in
+`.text_rest` at `0x4a001000`. Decode each section at its own link address.
+The byte count includes embedded data and alignment within each section.
+The gap between sections does not count. For a split image the text digest
+covers both ranges with addresses and lengths. A single section keeps its
+original byte digest.
+
+Skip data marked by the [Arm ELF mapping symbols](https://github.com/ARM-software/abi-aa/blob/main/aaelf64/aaelf64.rst#mapping-symbols)
+when counting branch targets. Without those symbols a literal can still
+look like an instruction. The copy-loop fixture continues to index the
+original contiguous section.
+
+On B's experimental safe-loader ELF the two sections total 254,560 bytes.
+The report matched LLVM on 6,421 distinct non-call targets, 2,535 of them
+reached by backward edges, and 960 call targets. The FAT window build,
+SD trace build and both together also matched. The combined image has
+258,656 bytes of text. Within it the linked MMC command function spans
+50 lines of 64 bytes versus 40 without tracing. These are address spans.
+Compare actual timings with tracing disabled before accepting a change.
+
 ## Boot to direct KMS and back
 
 A KMS allocation can precede joypad and audio initialization. To compare

@@ -1,4 +1,10 @@
 {
+  "b-safe-proper": {
+    "sha256": "4af3dd854291f3bf457768d6c7ad348e71921361e6a41228a87f8e86e97b40c4",
+    "recipe": "Linked U-Boot proper ELF for the experimental 7b370b2a control, U-Boot 2026.01, GCC 15.2.0",
+    "scope": "B/B only. Both text sections checked against LLVM. Keep the control layout as the reference until a matched physical comparison.",
+    "evidence": "tools/a53/README.md#split-uboot-text"
+  },
   "inline/ulz4fn": {
     "sha256": "250f2996c801ab470a0b7c45c35d0f2ec8cbbfc83b908ee17d724af33afbb3cd",
     "recipe": "build-one-copy-dram.sh --headroom / inline",

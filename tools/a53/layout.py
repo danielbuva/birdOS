@@ -179,7 +179,8 @@ def resident_stages(plan, rows):
                                 for key, values in groups.items()} for stage, groups in series.items()})
 
 
-def elf(blob):
+def text_sections(blob):
+    """Keep the address of each linked text section, including sunxi U-Boot's second one."""
     if blob[:6] != b'\x7fELF\x02\x01' or blob[18:20] != b'\xb7\0':
         raise ValueError("need little-endian ELF64 AArch64")
     table, = struct.unpack_from("<Q", blob, 40)
@@ -194,22 +195,48 @@ def elf(blob):
         return blob[pos:blob.index(b'\0', pos)].decode()
 
     functions = {}
-    text = None
-    for section in sections:
-        label, kind, _, address, offset, size, link, _, _, step = section
-        if name(names, label) == ".text":
-            text = address, blob[offset:offset + size]
-            if not size or len(text[1]) != size:
-                raise ValueError("truncated .text")
+    text = {}
+    mapping = {}
+    for index, section in enumerate(sections):
+        label, kind, flags, address, offset, size, link, _, _, step = section
+        label = name(names, label)
+        if label in (".text", ".text_rest") and kind == 1 and flags & 4:
+            if not size or offset + size > len(blob) or label in text:
+                raise ValueError(f"invalid {label}")
+            text[label] = address, blob[offset:offset + size], mapping.setdefault(index, {})
         if kind in (2, 11) and step == 24:
             for pos in range(offset, offset + size, step):
                 key, info, _, defined, pc, length = struct.unpack_from("<IBBHQQ", blob, pos)
                 symbol = name(link, key)
+                if defined and info == 0 and symbol.partition(".")[0] in ("$x", "$d"):
+                    mapping.setdefault(defined, {})[pc] = symbol[1] == "x"
                 if defined and (info & 15 == 2 or symbol.endswith(("_decode", "_copy"))):
                     functions[symbol] = [pc, length]
-    if not text:
+    if ".text" not in text:
         raise ValueError("missing .text")
-    return text[0], text[1], functions
+    return text, functions
+
+
+def elf(blob):
+    """The copy-loop check indexes a single contiguous .text by address."""
+    text, functions = text_sections(blob)
+    pc, code, _ = text[".text"]
+    return pc, code, functions
+
+
+def code_ranges(base, data, mapping):
+    """AArch64 ELF $d and $x mark data and instructions within executable sections."""
+    start = base
+    for pc, is_code in sorted(mapping.items()):
+        if not base <= pc <= base + len(data):
+            raise ValueError("mapping symbol outside text section")
+        if is_code and start is None:
+            start = pc
+        elif not is_code and start is not None:
+            yield start, data[start - base:pc - base]
+            start = None
+    if start is not None:
+        yield start, data[start - base:]
 
 
 def branches(code, base):
@@ -238,9 +265,23 @@ def branches(code, base):
 
 def inspect(path):
     blob = path.read_bytes()
-    pc, code, functions = elf(blob)
-    return dict(sha256=sha(blob), size=len(blob), text=sha(code), pc=pc, bytes=len(code),
-                functions=functions, **branches(code, pc))
+    text, functions = text_sections(blob)
+    edges = dict(targets=set(), backward=set(), calls=set())
+    ranges = {}
+    for name, (base, data, mapping) in text.items():
+        ranges[name] = dict(pc=base, bytes=len(data), text=sha(data))
+        # Decode at link addresses. Concatenation would shift the driver
+        # by the size of the gap before .text_rest.
+        for pc, code in code_ranges(base, data, mapping):
+            for key, values in branches(code, pc).items():
+                edges[key].update(values)
+    result = dict(sha256=sha(blob), size=len(blob), functions=functions, **ranges[".text"],
+                  **{k: sorted(v) for k, v in edges.items()})
+    if len(ranges) > 1:
+        result["sections"] = ranges
+        result["bytes"] = sum(r["bytes"] for r in ranges.values())
+        result["text"] = sha(json.dumps(ranges, sort_keys=True).encode())
+    return result
 
 
 def hints(path):
@@ -274,7 +315,10 @@ def summary(name, report, profiles):
     status = ("unreviewed" if not ref else
               "reviewed bytes" if key == ref["sha256"] else "changed, remeasure")
     edges = report["backward"]
-    return (f"A53 {name} {key[:12]} text={report['bytes']} @0x{report['pc']:x} "
+    where = f"@0x{report['pc']:x}"
+    if "sections" in report:
+        where = " ".join(f"{name}@0x{part['pc']:x}" for name, part in report["sections"].items())
+    return (f"A53 {name} {key[:12]} text={report['bytes']} {where} "
             f"backward targets mod8=0/4 {sum(x % 8 == 0 for x in edges)}/"
             f"{sum(x % 8 == 4 for x in edges)} ({status})")
 
