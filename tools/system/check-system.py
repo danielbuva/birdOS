@@ -492,6 +492,10 @@ if [ -e /flash/bird/check-run.py ]; then
     python3 -I -B /flash/bird/check-run.py \
         /usr/bin/bird-scope /flash/bird/bird-fixed-control-exit.sh
 fi
+if [ -x /flash/bird/check-compose64 ]; then
+    /flash/bird/check-compose64
+    /flash/bird/check-compose32
+fi
 if [ -x /flash/bird/probe32 ]; then
     LD_BIND_NOW=1 /usr/bin/retroarch32 --version
     for plugin in /usr/lib32/{dri/panfrost_dri,alsa-lib/libasound_module_pcm_pipewire,pipewire-0.3/libpipewire-module-protocol-native,spa-0.2/support/libspa-support}.so; do
@@ -848,6 +852,9 @@ def initrd(boot, overrides, providers=False, multilib=False, packs=False, native
         buf.extend(record("bird/check-pack.py", Path(__file__).with_name("check-run.py").read_bytes()))
     if multilib:
         buf.extend(record("bird/probe32", (boot / "probe32").read_bytes(), 0o100755))
+        if not (overrides or fresh):
+            for probe in ("check-compose64", "check-compose32"):
+                buf.extend(record("bird/" + probe, (boot / probe).read_bytes(), 0o100755))
     if native:
         buf.extend(record("bird/native"))
         if not overrides:

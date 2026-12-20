@@ -1,0 +1,49 @@
+--- a/src/compose/table.c
++++ b/src/compose/table.c
+@@ -9,6 +9,9 @@
+ #include "table.h"
+ #include "parser.h"
+ #include "paths.h"
++#ifndef BIRD_COMPOSE_GENERATOR
++#include "bird-compose.h"
++#endif
+ #include "xkbcommon/xkbcommon.h"
+
+ static struct xkb_compose_table *
+@@ -65,8 +68,13 @@
+     if (!table || --table->refcnt > 0)
+         return;
+     free(table->locale);
+-    darray_free(table->nodes);
+-    darray_free(table->utf8);
++#ifndef BIRD_COMPOSE_GENERATOR
++    if (table->nodes.item != bird_nodes)
++#endif
++    {
++        darray_free(table->nodes);
++        darray_free(table->utf8);
++    }
+     xkb_context_unref(table->ctx);
+     free(table);
+ }
+@@ -181,6 +189,20 @@
+     free(path);
+
+     path = get_locale_compose_file_path(ctx, table->locale);
++#ifndef BIRD_COMPOSE_GENERATOR
++    /* Only the immutable system fallback is prepared at construction.
++     * File, buffer, home and custom locale paths still use the parser. */
++    if (path && streq(path, XLOCALEDIR "/en_US.UTF-8/Compose")) {
++        free(path);
++        darray_free(table->nodes);
++        darray_free(table->utf8);
++        table->nodes.item = (struct compose_node *) bird_nodes;
++        table->nodes.size = ARRAY_SIZE(bird_nodes);
++        table->utf8.item = (char *) bird_text;
++        table->utf8.size = sizeof(bird_text);
++        return table;
++    }
++#endif
+     file = open_file(path);
+     if (file)
+         goto found_path;

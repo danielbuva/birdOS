@@ -19,7 +19,8 @@ if [[ $1 = *armhf ]]; then
     config=/recipe/armhf_defconfig
     lock=aa6326396a8ec74b56d7b571fc39d45efe21d16afdb6426d89713c70ce8d4cd1
 fi
-fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment} "$config" /inputs/buildroot.tar.xz)
+fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,prepare-compose.c} \
+    "$config" /inputs/buildroot.tar.xz)
 if [[ $1 = *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/armhf.mk)
 else
@@ -34,6 +35,7 @@ if [[ ! -f prepared ]]; then
     mkdir fresh
     tar -xJf /inputs/buildroot.tar.xz --strip-components=1 -C fresh
     patch -d fresh -p1 --fuzz=0 </recipe/buildroot.patch
+    cp /recipe/xkbcommon-compose.patch fresh/package/libxkbcommon/0001-bird-compose.patch
     if [[ $1 = *armhf ]]; then
         # Include after package definitions and before building targets.
         echo 'include /recipe/armhf.mk' >>fresh/Makefile

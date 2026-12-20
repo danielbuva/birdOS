@@ -221,6 +221,15 @@ if [[ $cmd = system*-test ]]; then
     if [[ $cmd = system-multilib-test ]]; then
         docker run --rm --network none --platform linux/arm64 --pull never ${extra[@]+"${extra[@]}"} \
             "$image" cat /armhf/cores/probe32 >"$guest/probe32"
+        for bits in 64 32; do
+            sdk=$volume
+            if [[ $bits = 32 ]]; then sdk=$volume-armhf; fi
+            docker run --rm --network none --platform linux/arm64 --pull never -v "$sdk:/work:ro" \
+                -v "$here:/recipe:ro" "$image" bash -ec '
+                    /work/root/host/bin/*birdos-linux*-gcc -Os -std=gnu11 -Wall -Wextra -Werror \
+                        -s -fpie -pie -Wl,-z,relro,-z,now -o /tmp/probe /recipe/check-compose.c -lxkbcommon
+                    cat /tmp/probe' >"$guest/check-compose$bits"
+        done
     fi
     python3 -B "${check[@]}" "$guest"
     python3 -B "${check[@]}" "$guest" --overrides

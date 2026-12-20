@@ -92,7 +92,14 @@ runs 44 injected page turns changed the display buffer in 19.2 [9.2–35.1]
 ms. Two Penguin Command starts reached PCM at 5028 and 5051 ms. SDLPoP
 started without licensed game data. Both original scripts ran under the
 kiosk and returned on a controlled exit. Both logged a missing UTF-8
-Compose table. Physical display, sound and gameplay remain unverified.
+Compose table in this build. Physical display, sound and gameplay remain
+unverified.
+
+In a separate C trial both ports found the [restored keyboard data](../tools/system/README.md).
+All 5,125 sequences and a custom include matched on both ABIs. First table
+lookup with the text vs prepared fallback took 11.59 vs 0.15 ms on ARM64
+and 14.59 vs 0.26 ms on ARM32 (four alternating pairs). No measured
+whole-port gain.
 
 ### Clean rebuild, 16 December
 

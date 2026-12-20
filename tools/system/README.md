@@ -61,6 +61,13 @@ KMSRO serve the render and display devices. wlroots 0.19.3 and protocols
 without a keyboard plugged in. WirePlumber uses Lua 5.4. PipeWire handles
 Pulse clients. Keep the ALSA fallback and Bluetooth and HDMI paths.
 
+Both SDKs use libxkbcommon's own parser at build time to prepare the
+immutable libX11 UTF-8 Compose table. The target compiler lays out the
+nodes. The original text stays available for custom includes. File,
+buffer, home and alternate locale paths keep the upstream parser and
+precedence. The multilib guest compares every sequence, result and
+keysym with the text parser and tests a custom `XCOMPOSEFILE` on both ABIs.
+
 Treat `images/rootfs.squashfs` as an unprovisioned test artifact only.
 Never boot or distribute the generic service defaults. USB-only SSH policy,
 signed selection, hardware firmware, writable mounts, application providers,

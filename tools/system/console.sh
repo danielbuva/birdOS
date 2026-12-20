@@ -23,6 +23,14 @@ if [[ -f $cached ]]; then
     rmdir "$mountlib/__pycache__"
 fi
 
+# Buildroot purges X11 locales. Restore the UTF-8 mapping and the text
+# source used when a keyboard owner's Compose file includes "%L".
+xlocale=usr/share/X11/locale
+xdata=$sdk/$xlocale
+install -Dm644 "$xdata/en_US.UTF-8/Compose" "$xlocale/en_US.UTF-8/Compose"
+grep '^en_US\.UTF-8/Compose' "$xdata/compose.dir" >"$xlocale/compose.dir"
+awk '$2 == "en_US.UTF-8"' "$xdata/locale.alias" >"$xlocale/locale.alias"
+
 want() {
     test -f "$units/$2"
     mkdir -p "$units/$1.wants"
