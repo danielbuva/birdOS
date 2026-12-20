@@ -205,6 +205,7 @@ if [[ $cmd = system*-test ]]; then
     fi
     python3 -B "${check[@]}" "$guest"
     python3 -B "${check[@]}" "$guest" --overrides
+    if [[ $cmd = system-multilib-test ]]; then python3 -B "${check[@]}" "$guest" --fresh; fi
     exit 0
 fi
 if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $cmd = native-update-test || $cmd = native-boot-test ]]; then

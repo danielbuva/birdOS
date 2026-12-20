@@ -632,14 +632,18 @@ of for the sound server and the bus. `seatd` loses its sandbox because its
 only clients are root processes. Every other service keeps its own. Removing
 those too gained nothing measurable.
 
-The storage seed contains no machine ID. PID 1 writes `uninitialized` to
-the writable cache file on first boot and mounts its local ID over it.
-The stock commit service checks the read-only `/etc` and a symlink, so
-the next boot repeated first-use work. The source service checks the real
-mount and uses a non-recursive bind in its private namespace to see the
-backing file. Only the first-boot marker can be replaced by the locally
-generated ID. Flush just that file. An existing ID starts no writer. The
-guest checks the underlying bytes independently of the visible mount.
+The [private seed](../../docs/STORAGE.md) contains an empty machine-ID
+file. The builder already chose the service set, so PID 1 can generate and
+sync a local ID without reapplying all presets. Missing or `uninitialized`
+files on older cards still need recovery. The source commit service checks
+the real mount and uses a non-recursive bind to reach the backing file
+beneath the transient ID. Only the first-boot marker can be replaced.
+
+The multilib guest covers an unconfigured tree, retained overrides and
+the intact seed. Check the backing ID, not just the visible mount, and run
+the first managed game without preparing settings through a previous game.
+The seed supplies the fixed panel files required for early profiles.
+The real readiness and owner checks still run before every launch.
 
 ### Isolated trial on a handheld
 

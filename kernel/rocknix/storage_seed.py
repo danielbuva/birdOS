@@ -85,7 +85,33 @@ def check_budget(stats):
         raise ValueError("insufficient free inodes")
 
 
-def build(output, tree=TREE):
+def source_defaults(tree, files, links):
+    # The stock installer and updates keep their own profiles. Only a new
+    # independent image knows both the frontend and the fixed panel policy.
+    # PID 1 sees a provisioned filesystem but generates and syncs its own
+    # identity. Missing and "uninitialized" still trigger first-boot recovery.
+    files[".cache/systemd-machine-id"] = b""
+    cfg = ".config/retroarch/retroarch.cfg"
+    for key, old, new in (("video_fullscreen_x", "640", "0"),
+                          ("video_fullscreen_y", "480", "0"),
+                          ("network_cmd_enable", "false", "true")):
+        before = f'{key} = "{old}"\n'.encode()
+        if files[cfg].count(before) != 1:
+            raise ValueError(f"unexpected first-use setting {key}")
+        files[cfg] = files[cfg].replace(before, f'{key} = "{new}"\n'.encode())
+    opt = "retroarch/config/Gambatte/Gambatte.opt"
+    path = tree / "usr/config" / opt
+    option = None if path.is_symlink() else path.read_bytes()
+    if option != b'gambatte_gbc_color_correction = "disabled"\n':
+        raise ValueError("unexpected Gambatte default")
+    files[".config/" + opt] = option
+    files[".config/profile.d/080-dual_screen_mode"] = b"DEVICE_HAS_DUAL_SCREEN=false\n"
+    files[".config/profile.d/095-sway"] = (
+        b"WLR_DRM_DEVICES=/dev/dri/card1\nWLR_BACKENDS=drm,libinput\nWLR_CON=DSI-1\n")
+    links[".config/profile.d/999-export"] = "/etc/profile.d/999-export"
+
+
+def build(output, tree=TREE, *, source=False):
     files = defaults(tree)
     # A parent build epoch takes precedence over E2FSPROGS_FAKE_TIME.
     # Use explicit zero writes: host fallocate changes the superblocks'
@@ -98,6 +124,8 @@ def build(output, tree=TREE):
     links = {".config/locale": "/usr/config/locale",
              ".config/SDL-GameControllerDB/gamecontrollerdb.txt":
              "/usr/config/SDL-GameControllerDB/gamecontrollerdb.txt"}
+    if source:
+        source_defaults(tree, files, links)
     for name in OVERLAYS:
         dirs.update((name, f".tmp/{name}-workdir"))
     for name in list(files) + list(links) + list(dirs):
@@ -126,6 +154,8 @@ def build(output, tree=TREE):
             (tmp / str(i)).write_bytes(data)
             commands.append(f'write {i} "/{name}"')
             mode = "0100000" if name == ".cache/shadow" else "0100644"
+            if name == ".cache/systemd-machine-id":
+                mode = "0100444"
             for field, value in (("uid", 0), ("gid", 0), ("mode", mode),
                                  ("atime", stamp), ("ctime", stamp), ("mtime", stamp)):
                 commands.append(f'set_inode_field "/{name}" {field} {value}')
@@ -147,7 +177,8 @@ if __name__ == "__main__":
     parser.add_argument("image", type=Path)
     parser.add_argument("--tree", type=Path, default=TREE)
     parser.add_argument("--inspect", action="store_true")
+    parser.add_argument("--source", action="store_true", help="prepare a new independent system profile")
     args = parser.parse_args()
     if not args.inspect:
-        build(args.image, args.tree)
+        build(args.image, args.tree, source=args.source)
     print(usage(args.image), digest(args.image))

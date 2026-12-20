@@ -13,6 +13,13 @@ e2fsprogs 1.47.4 and the pinned extracted SYSTEM. The compatibility builder
 checks the output digest. Investigate any mismatch rather than updating the
 pin to match the host. Never replace an installed filesystem with this seed.
 
+The independent builder alone passes `--source`. Its blank STORAGE
+(`82c37386a7b8`, 22,024,192 bytes used) starts with the fixed panel
+profiles, preferred display mode, RetroArch menu commands and Gambatte
+default. The machine-ID file is empty. PID 1 creates a local ID on the
+first boot. The [source rehearsal](../tools/system/updates.py) pins this
+image separately. The stock seed and installed update policy stay unchanged.
+
 To verify construction without a card, Docker or a preassembled SYSTEM:
 
 ```sh

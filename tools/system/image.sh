@@ -54,6 +54,6 @@ cp /work/root/images/rootfs.squashfs SYSTEM
 # Build a blank writable volume from the actual installed defaults.
 # Never mount it or accept files from an existing installation.
 /work/root/host/bin/unsquashfs -no-progress -d defaults SYSTEM usr/config
-python3 -B /integration/storage_seed.py --tree defaults STORAGE
+python3 -B /integration/storage_seed.py --tree defaults --source STORAGE
 rm -rf defaults
 sha256sum SYSTEM STORAGE

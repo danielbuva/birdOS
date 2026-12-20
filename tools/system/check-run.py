@@ -92,15 +92,18 @@ def clean():
 
 def prepare():
     """What an earlier game through the script leaves behind."""
-    config = Path("/storage/.config/retroarch/retroarch.cfg")
-    keys = {"video_fullscreen_x": "0", "video_fullscreen_y": "0", "network_cmd_enable": "true",
-            "network_cmd_port": "55355", "config_save_on_exit": "false"}
-    lines = [x for x in config.read_text().splitlines() if x.split(" ")[0] not in keys
-             and not re.match(r"input_player\d", x)]
-    config.write_text("\n".join(lines + [f'{k} = "{v}"' for k, v in keys.items()]) + "\n")
-    options = config.with_name("config") / "Gambatte/Gambatte.opt"
-    options.parent.mkdir(parents=True, exist_ok=True)
-    options.write_text('gambatte_up_down_allowed = "disabled"\n')
+    # In the intact seed guest, a first launch must work without a
+    # previous script run. Only the installer selects the save profile.
+    if not (RUN / "check-fresh").exists():
+        config = Path("/storage/.config/retroarch/retroarch.cfg")
+        keys = {"video_fullscreen_x": "0", "video_fullscreen_y": "0", "network_cmd_enable": "true",
+                "network_cmd_port": "55355", "config_save_on_exit": "false"}
+        lines = [x for x in config.read_text().splitlines() if x.split(" ")[0] not in keys
+                 and not re.match(r"input_player\d", x)]
+        config.write_text("\n".join(lines + [f'{k} = "{v}"' for k, v in keys.items()]) + "\n")
+        options = config.with_name("config") / "Gambatte/Gambatte.opt"
+        options.parent.mkdir(parents=True, exist_ok=True)
+        options.write_text('gambatte_up_down_allowed = "disabled"\n')
     state = DATA / "Bird/state"
     state.mkdir(parents=True, exist_ok=True)
     (state / "save-profile").write_text("bird-saves-v1\n")
@@ -777,7 +780,10 @@ def prepare_port():
 
 def prepare_psp():
     """What the script's first PSP launch leaves behind."""
-    shutil.copytree("/usr/share/ppsspp-defaults/PSP", "/storage/.config/ppsspp/PSP", dirs_exist_ok=True)
+    if not Path("/storage/.config/ppsspp").is_dir():
+        # Match start_ppsspp.sh, including the immutable translation link.
+        # Creating just the INI directory suppresses real first-use setup.
+        subprocess.run(["cp", "-rf", "/usr/share/ppsspp-defaults", "/storage/.config/ppsspp"], check=True)
     text = PSP_INI.read_text()
     for line in ("AutoFrameSkip = False", "VSyncInterval = False"):
         text, count = re.subn(rf"(?m)^{line.split()[0]} =.*$", line, text)

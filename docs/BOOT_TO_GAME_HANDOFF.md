@@ -320,6 +320,18 @@ these were 219 [219–221] and 1618 [1595–1633]. The profile marker moved
 from 1048 [1043–1061] to 910 [901–939]. This is a repeated-start result
 with the same RAM image and installed codec.
 
+A new [source seed](STORAGE.md) also avoids the first game detour
+through the settings script. In six alternating pairs with fresh RAM
+storage on C (multilib `e6d02005c73a`, installed kernel, four CPUs, at
+least eight seconds between trials), changing only the panel and frontend
+defaults moved queued Gambatte PCM progress from 3232 to 2188 ms and the
+second framebuffer change from 3270 to 2228 ms. The general marker came
+27 ms later during play. The final seed with an empty machine-ID file
+gave 2070 [2047–2098] ms to PCM, 2113 [2086–2146] ms to the second change
+and 1611 [1586–1682] ms to general readiness in five separate fresh trials.
+All times start at PID 1. Five distinct IDs, two repeat boots unchanged.
+Older profiles keep their settings and first-use repair.
+
 A queued game could fail after the profile marker while a settled game
 worked. The runner subscribed to systemd twice when it had to start audio.
 Forcing WirePlumber inactive reproduced the refusal. Reusing the first

@@ -847,7 +847,10 @@ sys.path.insert(0, str(root))
 updates = runpy.run_path(str(root / "updates.py"))
 assert updates["KERNEL"] not in {row[0] for row in updates["offline"].PAIRINGS}
 builder = updates["INTEGRATION"] / "build-stock-root-compat.sh"
-assert "STORAGE_SHA=" + updates["SEED"] in builder.read_text().splitlines()
+# Private first-use profiles and the installed stock seed have distinct pins.
+stock, = [line.split("=")[1] for line in builder.read_text().splitlines() if line.startswith("STORAGE_SHA=")]
+assert len(stock) == len(updates["SEED"]) == 64 and stock != updates["SEED"]
+assert "storage_seed.py --tree defaults --source STORAGE" in (root / "image.sh").read_text()
 fixture = runpy.run_path(str(root / "card.py"))
 import tempfile
 from unittest.mock import patch

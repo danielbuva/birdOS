@@ -33,6 +33,13 @@ fi
 /usr/bin/busybox mkdir -p /run/bird /run/systemd/system/rocknix.target.wants /sysroot/storage/.cache
 /usr/bin/busybox cp -a /bird /sysroot/flash/
 cd /sysroot/storage
+if [ -e /fresh ]; then
+    test -f .cache/systemd-machine-id && test ! -s .cache/systemd-machine-id || exit 1
+    test -L .config/profile.d/999-export
+    test -s .config/profile.d/095-sway
+    test -s .config/profile.d/080-dual_screen_mode
+    : >/run/bird/check-fresh
+fi
 /usr/bin/busybox mkdir -p bird-data/ROMS bird-data/MEDIA bird-data/Bird/log roms media .config/system.d
 /usr/bin/busybox mount --bind bird-data/ROMS roms
 /usr/bin/busybox mount --bind bird-data/MEDIA media
@@ -277,6 +284,16 @@ mount --bind /storage/.cache /run/check-id
 test "$(wc -c </run/check-id/systemd-machine-id)" = 33
 grep -Eq '^[0-9a-f]{32}$' /run/check-id/systemd-machine-id
 cmp /run/check-id/systemd-machine-id /etc/machine-id
+if test -f /run/bird/check-fresh; then
+    test "$(systemctl show -p ExecMainStartTimestampMonotonic --value systemd-machine-id-commit)" = 0
+    test ! -e /run/systemd/first-boot
+    test ! -e /run/machine-id
+    cfg=/storage/.config/retroarch
+    grep -qx 'video_fullscreen_x = "0"' "$cfg/retroarch.cfg"
+    grep -qx 'video_fullscreen_y = "0"' "$cfg/retroarch.cfg"
+    grep -qx 'network_cmd_enable = "true"' "$cfg/retroarch.cfg"
+    grep -qx 'gambatte_gbc_color_correction = "disabled"' "$cfg/config/Gambatte/Gambatte.opt"
+fi
 if test -f /run/bird/check-existing-id; then
     cmp /run/bird/check-existing-id /run/check-id/systemd-machine-id
     test "$(systemctl show -p ExecMainStartTimestampMonotonic --value systemd-machine-id-commit)" = 0
@@ -754,7 +771,7 @@ end)
     buf.extend(record(directory + "/test.y4m", b"YUV4MPEG2 W32 H32 F25:1 Ip A1:1 C420jpeg\n" + frame * 5))
 
 
-def initrd(boot, overrides, providers=False, multilib=False, packs=False, native=False):
+def initrd(boot, overrides, providers=False, multilib=False, packs=False, native=False, fresh=False):
     base = (boot / "early/base.cpio.gz").read_bytes()
     buf = bytearray(base + bytes(-len(base) % 512))
     buf.extend(record("bird", mode=0o40755))
@@ -797,8 +814,8 @@ def initrd(boot, overrides, providers=False, multilib=False, packs=False, native
         buf.extend(record("bird/providers"))
         buf.extend(record("bird/check-ppsspp", (boot / "check-ppsspp").read_bytes(), 0o100755))
         buf.extend(record("bird/check-reader.lua", Path(__file__).with_name("check-reader.lua").read_bytes()))
-    if overrides:
-        buf.extend(record("overrides"))
+    if overrides or fresh:
+        buf.extend(record("fresh" if fresh else "overrides"))
         buf.extend(record("STORAGE.gz", gzip.compress((boot / "STORAGE").read_bytes(), compresslevel=1, mtime=0)))
     media_probe(buf, "bird")
     buf.extend(record("init", INIT, 0o100755))
@@ -860,6 +877,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("boot", type=Path)
     parser.add_argument("--overrides", action="store_true")
+    parser.add_argument("--fresh", action="store_true", help="boot the intact source STORAGE seed")
     parser.add_argument("--providers", action="store_true")
     parser.add_argument("--native", action="store_true")
     parser.add_argument("--multilib", action="store_true")
@@ -867,6 +885,8 @@ if __name__ == "__main__":
     parser.add_argument("--handoff", action="store_true")
     parser.add_argument("--release", help="installed layout A release, for handoff only")
     args = parser.parse_args()
+    if args.fresh and (args.overrides or args.handoff):
+        parser.error("fresh requires the unmodified system fixture")
     if args.native and (not (args.providers or args.handoff) or args.multilib or args.packs):
         parser.error("native requires the native provider set")
     if args.packs and (args.providers or args.multilib):
@@ -881,7 +901,7 @@ if __name__ == "__main__":
             archive.write_bytes(handoff_initrd(args.boot, expected, args.multilib, args.packs))
             append = "rdinit=/bird-check boot=LABEL=BIRD disk=FILE=BIRD-STORAGE quiet bird_release=" + expected
         else:
-            archive.write_bytes(initrd(args.boot, args.overrides, args.providers, args.multilib, args.packs, args.native))
+            archive.write_bytes(initrd(args.boot, args.overrides, args.providers, args.multilib, args.packs, args.native, args.fresh))
             # This fixture carries the whole SquashFS in its cpio. With the
             # initrd still reserved, default tmpfs truncated the multilib
             # image at unpack time. Only the test transport needs ramfs.
@@ -899,4 +919,4 @@ if __name__ == "__main__":
         bound = 120 if args.handoff and args.native else 180 if args.multilib or args.native else 90
         run_guest(cmd, bound, Path(folder))
         print("PASS verified FAT to source services" if args.handoff else
-              "PASS source service handoff " + ("with overrides" if args.overrides else "with defaults"))
+              "PASS source service handoff " + ("with fresh seed" if args.fresh else "with overrides" if args.overrides else "with defaults"))
