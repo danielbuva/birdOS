@@ -128,6 +128,48 @@ layout, plus cold start, controls, recovery, save reload and transfer
 tests. Confirm the inactive C slot can be targeted from a separate
 versioned release before considering C. Never experiment on the original.
 
+## Independent first boot
+
+**Private regular-file rehearsal only.** First build both multilib images,
+full and packs as in the [update rehearsal](../tools/system/README.md).
+Use the FATtools environment and filesystem checker above, an existing
+verified 16 MiB capture for the intended unit, and a new local output path.
+
+```sh
+tools/system/build.sh multilib-update-test --spare "$PREFIX" "$OUT/private.img"
+```
+
+The final restored multilib release must match the signed target. The
+builder checks the layout A MBR, loader digest and padding, decodes the
+kernel and checks the load map at 512, 1024 and 2048 MiB. It preserves the
+complete prefix, reuses the FAT and exFAT checks above and links the file
+only after verification. DATA starts with a blank storage seed, managed
+save policy, committed namespace and a 70% charging cap. No games, user
+profile, SSH key or signing key are copied. The private release has the
+catalog-free launchers. An empty library is expected.
+
+**Physical gate.** C has no tested return path from a failed kernel. Its
+installed kernel has no verified kexec path. USB recovery needs a working boot path or
+someone at the device. Keep the reference card, its backups and loader
+unchanged. A supervised run needs a separate blank card of the verified
+capacity and the owner's go-ahead. Never use a live unit as the writer.
+
+1. Record the reference unit, card ID, selector, SYSTEM and prefix hashes.
+   Verify the untouched reference starts and can be reached using its
+   normal lab connection. Stop if that recovery check fails.
+2. With power off, set the reference card aside. On a Linux host, use the
+   existing lab imaging procedure on the identified spare only. Require
+   an independent full readback, including the prefix, and clean FAT and
+   exFAT checks. Reject a capacity mismatch or any difference.
+3. On stable external power with the lid held open, observe cold start,
+   first light, menu input, storage, the cap and health before content.
+   Keep all CPUs online. Avoid lid, sleep and core cycling. This blank
+   image has no SSH access. Arrange independent observation before boot.
+4. Stop on a boot loop, lost input, missing storage or unsafe readings.
+   Power down before swapping cards. Refit the original card and repeat
+   the unit, card, hash, power and menu checks. Retain the spare for
+   offline diagnosis. Never repair the reference from a trial image.
+
 ## Same-card control
 
 Use `control` as the layout argument with a current full compatibility

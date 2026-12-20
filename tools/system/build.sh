@@ -34,7 +34,17 @@ if selection.read(Path(sys.argv[2]))["profile"] != "native":
 PY
             set -- "$cmd"
         fi ;;
-    update-test|multilib-update-test) [[ $# = 1 && ${BIRD_HDMI:-off} = off ]] || exit 2 ;;
+    update-test|multilib-update-test)
+        [[ ${BIRD_HDMI:-off} = off ]] || exit 2
+        prefix=
+        if [[ $cmd = multilib-update-test && $# = 4 && $2 = --spare ]]; then
+            prefix=$3
+            output=$4
+            if [[ $prefix != /* ]]; then prefix=$PWD/$prefix; fi
+            if [[ $output != /* ]]; then output=$PWD/$output; fi
+            [[ -f $prefix && ! -L $prefix && ! -e $output && ! -L $output ]] || exit 2
+            set -- "$cmd"
+        elif [[ $# != 1 ]]; then exit 2; fi ;;
     select-packs) [[ $# -ge 2 ]] || exit 2 ;;
     cores|fetch-cores)
         for core in "${@:2}"; do
@@ -51,7 +61,7 @@ case "$cmd" in
     native-apps|providers|port-libs|reader|select-packs) ;;
     fetch-boot) mkdir -p "$inputs/boot" ;;
     check|base|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|cores|saves|kernel|firmware|early|update-test|multilib-update-test|native-update-test|native-boot-test|boot-test) ;;
-    *) echo "usage: build.sh release-inputs PLAN|check-selection PLAN|compose-selection PLAN [NAME]|fetch-seed|check-seed|fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-native-apps|native-apps|fetch-providers|providers|port-libs|fetch-reader|reader|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|saves|saves-armhf|fetch-boot|kernel|firmware|early|update-test|multilib-update-test|native-update-test [PLAN]|native-boot-test [PLAN]|boot-test [FIXTURE]" >&2; exit 2 ;;
+    *) echo "usage: build.sh release-inputs PLAN|check-selection PLAN|compose-selection PLAN [NAME]|fetch-seed|check-seed|fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-native-apps|native-apps|fetch-providers|providers|port-libs|fetch-reader|reader|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|saves|saves-armhf|fetch-boot|kernel|firmware|early|update-test|multilib-update-test [--spare PREFIX OUTPUT]|native-update-test [PLAN]|native-boot-test [PLAN]|boot-test [FIXTURE]" >&2; exit 2 ;;
 esac
 cd "$inputs"
 archive() {
@@ -288,7 +298,9 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $
             "$image" bash -ec 'export PATH=/work/root/host/bin:$PATH
                 python3 -B /project/tools/system/profile_updates.py --selections /tmp/selections >&2
                 tar cf - -C /tmp selections' | extract_guest
-        python3 -B "$here/profile_updates.py" "$guest"
+        set -- "$guest"
+        if [[ -n ${prefix:-} ]]; then set -- "$@" --spare "$prefix" "$output"; fi
+        python3 -B "$here/profile_updates.py" "$@"
         exit 0
     fi
     if [[ $cmd = update-test ]]; then

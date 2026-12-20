@@ -242,7 +242,7 @@ printf '%s\\n' "$RAD_SAVE" "$RAD_STATE"''', "bash", self.data, core], text=True,
         subprocess.run([sys.executable, "-B", Path(__file__).with_name("check-system.py"), work, "--handoff",
                         "--release", release, "--packs" if options is not None else "--multilib"], check=True)
 
-    def step(self, number, release, image, options, before):
+    def step(self, number, release, image, options, before, spare=None):
         lab, flash, data, pub = self.lab, self.flash, self.data, self.pub
         with tempfile.TemporaryDirectory(dir=self.tmp) as directory:
             work = Path(directory)
@@ -318,15 +318,60 @@ printf '%s\\n' "$RAD_SAVE" "$RAD_STATE"''', "bash", self.data, core], text=True,
             packs = {p.name for p in (runtime / "packs").glob("*")} if options is not None else set()
             require(packs == {n + ".birdpack" for n in components.resolve(options or [])[1]}, "wrong final packs")
             self.check_owner(image)
+            if spare:
+                signed = lab.verify(bundle, pub, plan=wanted)
+                require(current == signed["target"] and image == MULTILIB, "wrong spare payload")
+                self.spare_image(*spare, signed)
         print(f"PASS {number}/{len(STEPS)} {previous} -> {release}", options or wanted["languages"], flush=True)
 
-    def run(self):
+    def spare_image(self, capture, output, signed):
+        """Use the restored release with fresh DATA. Never copy the owner's trial profile."""
+        import image
+        import trial_update
+        sys.path.insert(0, str(PROJECT / "kernel/uboot-fast"))
+        import headroom
+
+        lab, target = self.lab, signed["target"]
+        release = target["release"]
+        card, runtime = lab.paths(self.flash, self.data, release)
+        seed = self.source / "console-full/STORAGE"
+        require(self.digest(seed) == self.up.SEED, "wrong initial profile")
+        prefix, loader, parts = trial_update.spare_prefix(capture, signed["contract"]["bootloader"])
+        fit = headroom.fit.parse_fit(loader[headroom.direct.SLOT:])
+        env = headroom.one.lz4.parse_environment(fit["/images/uboot"]["data"])
+        frame = (card / "KERNEL").read_bytes()
+        require(0 < len(frame) <= env["kernel_comp_size"], "kernel exceeds loader input buffer")
+        decoded = headroom.one.lz4.parse_lz4_frame(frame, output_limit=headroom.WINDOW).output
+        headroom.one.validate_image(decoded, headroom.direct.STAGING)
+        require(decoded == (self.source / "linux/Image").read_bytes(), "decoded kernel differs")
+        for ram in (512, 1024, 2048):
+            headroom.check_map(env, ram, dtb=(card / "dtb.img").stat().st_size,
+                               initrd=(card / "bird-initramfs.cpio.gz").stat().st_size,
+                               selector=(card / lab.SELECTOR).stat().st_size)
+        with tempfile.TemporaryDirectory(dir=output.parent) as directory:
+            work = Path(directory).resolve()
+            flash, data = work / "boot", image.empty_data(work, "A")
+            boot, root = lab.paths(flash, data, release)
+            shutil.copytree(card, boot)
+            shutil.copytree(runtime, root)
+            shutil.copytree(boot / "extlinux", flash / "extlinux")
+            (flash / "bird").mkdir()
+            for name in ("mount-storage.sh", "SYSTEM"):
+                (flash / name).touch()
+            shutil.copyfile(seed, data / self.layout.STORAGE)
+            (data / "Bird/state/battery-policy").write_bytes(b"B1" + bytes((70, 0)))
+            require(lab.current(flash, data) == target, "spare differs from signed update")
+            (work / "uboot.bin").write_bytes(loader)
+            size = image.assemble_files(work, parts, output, expected_prefix=prefix)
+            print("PASS private layout A file", release, output.stat().st_size // 512, "sectors,", size, "populated bytes")
+
+    def run(self, spare=None):
         self.install_base()
         image = "console-full"
         self.migrate(image)
         self.play(image)
         for number, (release, following, options) in enumerate(STEPS, 1):
-            self.step(number, release, following, options, image)
+            self.step(number, release, following, options, image, spare if number == len(STEPS) else None)
             image = following
         print("PASS profile changes, languages, pack removal and return, reinstallation, "
               "save migration and owner data")
@@ -336,11 +381,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, nargs="?")
     parser.add_argument("--selections", type=Path, help="builder only: prepare later pack releases")
+    parser.add_argument("--spare", type=Path, nargs=2, metavar=("PREFIX", "OUTPUT"),
+                        help="check a control loader capture and create a new sparse lab image")
     args = parser.parse_args()
+    if args.spare and args.selections:
+        parser.error("--spare needs the completed source build")
     if (args.source is None) == (args.selections is None):
         parser.error("give a source directory or --selections")
     if args.selections is not None:
         prepare(Path("/work"), args.selections)
     else:
         with tempfile.TemporaryDirectory() as work:
-            Rehearsal(args.source, Path(work)).run()
+            Rehearsal(args.source, Path(work)).run(args.spare)

@@ -1486,6 +1486,12 @@ owner files must be unchanged and the installed STORAGE must be identical.
 The saves are synthetic bytes and no core loads them here. check-migrate.py
 covers real cores reading moved saves.
 
+For a [private layout A image](../../docs/CARD_LAB.md#independent-first-boot),
+add `--spare PREFIX OUTPUT` to the multilib rehearsal. The optional check
+uses the card lab's FATtools environment and local filesystem checker.
+It takes the last restored multilib release and a fresh seed. No approval
+of the development image or new update pairing follows from a pass.
+
 Both frontends use /tmp/cores over /usr/lib/libretro. The armhf build
 stages its core pairs under lib32 to avoid an SDK collision. At final
 assembly move gpSP, DeSmuME and PCSX-ReARMed to the shared lower directory.
