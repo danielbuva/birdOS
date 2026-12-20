@@ -16,6 +16,11 @@ python3 "$ROOT/firmware/generate-launcher-bootlogo.py" \
 CARD="$TMP/card"
 mkdir -p "$CARD/ROMS/SNES" "$CARD/ROMS/GBA" "$CARD/ROMS/A2600" \
 	"$CARD/MEDIA/LISTEN/Album"
+: >"$CARD/ROMS/A2600/100.a26"
+: >"$CARD/ROMS/A2600/3-D Tic-Tac-Toe (USA).a26"
+mkdir -p "$CARD/MEDIA/LISTEN/aw"
+: >"$CARD/MEDIA/LISTEN/aw/first.mp3"
+: >"$CARD/MEDIA/LISTEN/aw/out of your mind 1.mp3"
 : >"$CARD/ROMS/SNES/Alpha.sfc"
 : >"$CARD/ROMS/SNES/Beta.smc"
 : >"$CARD/ROMS/GBA/Gamma.gba"

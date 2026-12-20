@@ -5503,8 +5503,8 @@ static int run_card_catalog_tests(void) {
     /* A different library replaces every table. */
     ok &= check(host_load_catalog_bytes(card, card_bytes) == CATALOG_LOAD_ADOPTED &&
                     catalog_runtime_active && catalog.system_count == 3U &&
-                    catalog.entry_count == 4U && catalog.media_entry_count == 1U &&
-                    catalog.listen_count == 1U && catalog.read_count == 0U &&
+                    catalog.entry_count == 6U && catalog.media_entry_count == 3U &&
+                    catalog.listen_count == 2U && catalog.read_count == 0U &&
                     strcmp(catalog_system_name(0U), "ATARI 2600") == 0 &&
                     strcmp(catalog_system_name(2U), "SNES") == 0 &&
                     catalog_system_launch_kind(2U) == CATALOG_LAUNCH_RETROARCH &&
@@ -5576,13 +5576,42 @@ static int run_card_catalog_tests(void) {
 
     host_reset_card_catalog();
     view = VIEW_MAIN;
-    queue_pending_launch(PENDING_LAUNCH_GAME, 0U == embedded_kept ? 1U : 0U, 0U);
+    queue_pending_launch(PENDING_LAUNCH_GAME, 3U, 0U);
     reset_fake_file(FAKE_FD, 0, 0);
     fake_payload = card;
     fake_payload_bytes = card_bytes;
     adopt_card_catalog_after_storage();
     ok &= check(pending_launch.kind == PENDING_LAUNCH_NONE,
                 "queued launch missing from the card catalogue was kept");
+
+    for (u32 row = 1; row <= 2; ++row) {
+        host_reset_card_catalog();
+        view = VIEW_GAMES;
+        active_system = catalog_entry_system(embedded_kept);
+        selection = row;
+        queue_pending_launch(PENDING_LAUNCH_GAME, embedded_kept, 0U);
+        begin_pending_replacement();
+        reset_fake_file(FAKE_FD, 0, 0);
+        fake_payload = card;
+        fake_payload_bytes = card_bytes;
+        adopt_card_catalog_after_storage();
+        ok &= check(pending_launch.index == 1U &&
+                    (row == 1 ? selection == 2U && pending_replacement == PENDING_REPLACEMENT_CONFIRM
+                              : pending_replacement == PENDING_REPLACEMENT_NONE),
+                    "replacement confirmation followed a different game");
+        take_pending_launch();
+    }
+    host_reset_card_catalog();
+    view = VIEW_MEDIA_ENTRIES;
+    media_section = CATALOG_MEDIA_SECTION_LISTEN;
+    active_media_category = find_media_category_by_name(media_section, "AW");
+    selection = 0;
+    reset_fake_file(FAKE_FD, 0, 0);
+    fake_payload = card;
+    fake_payload_bytes = card_bytes;
+    adopt_card_catalog_after_storage();
+    ok &= check(view == VIEW_MEDIA_ENTRIES && active_media_category == 1 && selection == 1,
+                "highlight did not follow the selected song");
 
     host_reset_card_catalog();
     view = VIEW_GAMES;

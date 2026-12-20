@@ -83,8 +83,10 @@ Limits: 65,536 games (u16 path order), 256 systems, 256 media categories,
   the identity matches the compiled catalogue, that is all. Otherwise the file
   is read (about 0.5 MB for 6,000 games), bounds-checked in one pass and
   swapped in; the visible list is redrawn only if it showed catalogue rows, and
-  a queued launch follows its path into the new catalogue (or is cancelled if
-  the file is gone).
+  the visible game or media row and queued launch follow their paths
+  independently. A missing file or changed provider cannot inherit a
+  pending launch or replacement confirmation. Parent rows follow their
+  names within the same section.
 - Return from content: the final-root launcher reads the same header (page
   cache) before restoring the saved page, so saved indexes always refer to the
   right catalogue. The saved UI carries the catalogue tag. The [return

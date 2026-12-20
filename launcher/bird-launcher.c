@@ -5892,90 +5892,113 @@ static __attribute__((noinline, minsize)) u32 find_media_category_by_name(u32 se
     return catalog.media_category_count;
 }
 
-/* Cold boot only: the menu was browsable from the compiled catalogue before
- * storage existed. If the card's catalogue differs, carry the visible place
- * and any queued launch across by name and path, then redraw once. Nothing
- * here runs when the two catalogues match. */
-static __attribute__((noinline, minsize)) void adopt_card_catalog_after_storage(void) {
-    u32 previous_entry_count = catalog.entry_count;
-    u32 previous_system_count = catalog.system_count;
-    u32 previous_media_category_count = catalog.media_category_count;
-    const char *pending_path = 0;
-    const char *view_name = 0;
-    u32 pending_section = 0U;
-    u32 index;
-
-    if (catalog_runtime_active) return;
-    if (pending_launch.kind == PENDING_LAUNCH_GAME &&
-        pending_launch.index < previous_entry_count)
-        pending_path = catalog_entry_path(pending_launch.index);
-    else if (pending_launch.kind == PENDING_LAUNCH_MEDIA &&
-             pending_launch.active_index < previous_media_category_count)
-        pending_path = catalog_media_entry_path(
-            catalog_media_category_first(pending_launch.active_index) +
-            pending_launch.index);
-    if (view == VIEW_GAMES && active_system < previous_system_count)
-        view_name = catalog_system_name(active_system);
-    else if (view == VIEW_MEDIA_ENTRIES &&
-             active_media_category < previous_media_category_count) {
-        view_name = catalog_media_category_name(active_media_category);
-        pending_section = catalog_media_category_section(active_media_category);
+/* The previous tables are immutable. Only a different card needs a lookup.
+ * An identical path under a different provider cannot inherit consent. */
+static u32 remap_game(u32 old) {
+    const struct catalog_view *c = &catalog_embedded;
+    if (old < c->entry_count) {
+        const char *path = c->pool + c->entry_path_offsets[old];
+        u32 match = catalog_find_entry_by_path(path, string_length(path));
+        if (match < catalog.entry_count) {
+            u32 from = c->entry_systems[old], to = catalog_entry_system(match);
+            if (c->system_launch_kinds[from] == catalog_system_launch_kind(to) &&
+                string_equal(c->pool + c->system_core_offsets[from], catalog_system_core(to)))
+                return match;
+        }
     }
+    return catalog.entry_count;
+}
 
-    if (catalog_load_runtime_once() != CATALOG_LOAD_ADOPTED) return;
+static u32 remap_media(u32 category, u32 row) {
+    const struct catalog_view *c = &catalog_embedded;
+    if (category < c->media_category_count && row < c->media_category_counts[category]) {
+        u32 old = c->media_category_firsts[category] + row;
+        const char *path = c->pool + c->media_entry_path_offsets[old];
+        for (u32 i = 0; i < catalog.media_entry_count; i++) {
+            u32 to = catalog_media_entry_category(i);
+            if (c->media_category_sections[category] == catalog_media_category_section(to) &&
+                string_equal(path, catalog_media_entry_path(i)) &&
+                c->media_category_launch_kinds[category] == catalog_media_category_launch_kind(to) &&
+                string_equal(c->pool + c->media_category_core_offsets[category],
+                             catalog_media_category_core(to)))
+                return i;
+        }
+    }
+    return catalog.media_entry_count;
+}
+
+static __attribute__((noinline, minsize)) void adopt_card_catalog_after_storage(void) {
+    const struct catalog_view *c = &catalog_embedded;
+    int retained = 0;
+    if (catalog_runtime_active || catalog_load_runtime_once() != CATALOG_LOAD_ADOPTED) return;
 
     if (pending_launch.kind == PENDING_LAUNCH_GAME ||
         pending_launch.kind == PENDING_LAUNCH_MEDIA) {
-        struct pending_launch_state cancelled = pending_launch;
-        u32 found = catalog.entry_count;
-        u32 media_found = catalog.media_entry_count;
-        u32 length = 0U;
-        while (pending_path && pending_path[length]) length++;
-        if (pending_launch.kind == PENDING_LAUNCH_GAME && pending_path)
-            found = catalog_find_entry_by_path(pending_path, length);
-        if (pending_launch.kind == PENDING_LAUNCH_MEDIA && pending_path) {
-            for (index = 0U; index < catalog.media_entry_count; index++) {
-                if (!compare_catalog_path(pending_path, length,
-                                          catalog_media_entry_path(index))) {
-                    media_found = index;
-                    break;
-                }
-            }
-        }
-        if (found < catalog.entry_count) {
-            pending_launch.index = found;
-        } else if (media_found < catalog.media_entry_count) {
-            u32 category = catalog.media_entry_categories[media_found];
-            pending_launch.active_index = category;
-            pending_launch.index =
-                media_found - catalog_media_category_first(category);
-        } else {
+        int game = pending_launch.kind == PENDING_LAUNCH_GAME;
+        u32 found = game ? remap_game(pending_launch.index) :
+            remap_media(pending_launch.active_index, pending_launch.index);
+        if (found == (game ? catalog.entry_count : catalog.media_entry_count)) {
+            /* Old indexes cannot be queried against the new tables. */
+            struct pending_launch_state cancelled = pending_launch;
             pending_launch.kind = PENDING_LAUNCH_NONE;
-            pending_launch.index = 0U;
-            pending_launch.active_index = 0U;
+            pending_launch.index = pending_launch.active_index = 0;
             pending_replacement = PENDING_REPLACEMENT_NONE;
+            pending_render_invalid |= RENDER_INVALID_PENDING_STATUS | RENDER_INVALID_HELP;
             log_pending_cancelled(&cancelled, "catalog-changed");
+        } else if (game) {
+            pending_launch.index = found;
+        } else {
+            pending_launch.active_index = catalog_media_entry_category(found);
+            pending_launch.index = found - catalog_media_category_first(pending_launch.active_index);
         }
     }
 
-    if (view == VIEW_GAMES) {
-        active_system = view_name ? find_system_by_name(view_name)
-                                  : catalog.system_count;
-        if (active_system >= catalog.system_count) {
-            view = VIEW_SYSTEMS;
-            active_system = 0U;
-            selection = 0U;
+    if (view == VIEW_GAMES || view == VIEW_SYSTEMS) {
+        u32 old = view == VIEW_GAMES ? active_system : selection;
+        if (old < c->system_count) {
+            u32 system = find_system_by_name(c->pool + c->system_name_offsets[old]);
+            if (view == VIEW_SYSTEMS) {
+                if (system < catalog.system_count) selection = system;
+            } else {
+                u32 match = selection < c->system_counts[old] ?
+                    remap_game(c->system_firsts[old] + selection) : catalog.entry_count;
+                if (match < catalog.entry_count) {
+                    system = catalog_entry_system(match);
+                    selection = match - catalog_system_first(system);
+                    retained = 1;
+                }
+                if (system >= catalog.system_count) {
+                    view = VIEW_SYSTEMS;
+                    selection = system = 0;
+                }
+                active_system = system;
+            }
         }
-    } else if (view == VIEW_MEDIA_ENTRIES) {
-        active_media_category =
-            view_name ? find_media_category_by_name(pending_section, view_name)
-                      : catalog.media_category_count;
-        if (active_media_category >= catalog.media_category_count) {
-            view = VIEW_MEDIA_CATEGORIES;
-            active_media_category = 0U;
-            selection = 0U;
+    } else if (view == VIEW_MEDIA_ENTRIES || view == VIEW_MEDIA_CATEGORIES) {
+        u32 first = media_section == CATALOG_MEDIA_SECTION_LISTEN ? c->listen_first :
+                    media_section == CATALOG_MEDIA_SECTION_READ ? c->read_first : c->watch_first;
+        u32 old = view == VIEW_MEDIA_ENTRIES ? active_media_category : first + selection;
+        if (old < c->media_category_count) {
+            u32 category = find_media_category_by_name(media_section,
+                c->pool + c->media_category_name_offsets[old]);
+            if (view == VIEW_MEDIA_CATEGORIES) {
+                if (category < catalog.media_category_count) selection = category - media_category_first();
+            } else {
+                u32 match = remap_media(old, selection);
+                if (match < catalog.media_entry_count) {
+                    category = catalog_media_entry_category(match);
+                    selection = match - catalog_media_category_first(category);
+                    retained = 1;
+                }
+                if (category >= catalog.media_category_count) {
+                    view = VIEW_MEDIA_CATEGORIES;
+                    selection = category = 0;
+                }
+                active_media_category = category;
+            }
         }
     }
+    if (!retained) dismiss_pending_replacement();
     if (view == VIEW_SYSTEMS || view == VIEW_GAMES ||
         view == VIEW_MEDIA_CATEGORIES || view == VIEW_MEDIA_ENTRIES) {
         u32 count = current_count();
