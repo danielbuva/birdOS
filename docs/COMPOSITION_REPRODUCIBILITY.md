@@ -251,3 +251,19 @@ seed twice with Debian e2fsprogs 1.47.2 under the explicit mkfs configuration:
 Readback and block/inode exhaustion passed. This confirms the earlier
 1.47.4 result for these inputs, not interchangeability of arbitrary ext4
 toolchains or a reason to replace existing STORAGE.
+
+## Verified — standalone early archive, cloud host at d528e1d
+
+Two clean early build directories on the same x86-64 VM produced identical
+`base.cpio.gz` files: **371,283 bytes** compressed, 803,840 bytes before gzip,
+SHA-256 `9a5c5013180d049fec551f72021ecf35246c994bf8c7ca8b90527d49e0e564e5`.
+Byte comparison found no differing byte. These builds shared no compiled
+objects; they used the same hash-checked Buildroot, ROCKNIX patch, musl,
+fortify-headers, BusyBox and dosfstools inputs.
+
+This was a rootless fallback using Debian AArch64 GCC 14.2.0 and binutils
+2.44, not the pinned Buildroot SDK. The fallback made stack protection,
+RELRO and immediate binding explicit; the normal ELF checks stayed on.
+Both runs passed those checks, QEMU-user loader readback and the pinned
+BusyBox applet-list check. This does **not** establish that the canonical
+archive matches these bytes, or that two complete SYSTEM builds agree.
