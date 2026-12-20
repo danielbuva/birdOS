@@ -301,6 +301,13 @@ if [[ $2 != console && $2 != console-packs ]]; then
         ln -s libncurses.so.6 usr/lib/libtinfo.so.6
         for file in usr/bin/{box64,start_portmaster.sh} \
             usr/config/{drastic/drastic,PortMaster/release/PortMaster.zip}; do test -s "$file"; done
+        # Share identical payloads through SquashFS. The provider stage
+        # already checked this configurator archive against the pinned tree.
+        (cd usr/config/PortMaster/release
+         test ! -e PortMaster
+         unzip -q PortMaster.zip
+         test -x PortMaster/gptokeyb && test -d PortMaster/pylibs && test -d PortMaster/resources || exit 1
+         rm PortMaster.zip)
     fi
     cp -a --no-preserve=ownership /work/reader/root/. .
     for file in usr/bin/{ppsspp,OpenBOR,oga_controls}; do test -s "$file"; done

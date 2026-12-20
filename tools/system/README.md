@@ -849,8 +849,12 @@ gameplay, input or accessory parity.
 The managed-provider contract still requires the pinned PortMaster release.
 Use the shared configurator bootstrap, compare the shell and Python entry
 points and modules to their tagged sources, then check the installed tree
-with the runtime verifier. Only prepare-ports installs it. The private
-start helper requires the per-boot and installed checkpoints to agree.
+with the runtime verifier. The full and multilib images expand the archive
+at construction. SquashFS shares identical file bodies. On first use
+`prepare-ports.sh` copies the two largest directories alongside the rest
+of the tree in private staging. All three copies and verification of the
+destination must finish before publication. Existing cards keep their ZIP
+bootstrap and installed checkpoints. The private start helper requires the per-boot and installed checkpoints to agree.
 It never deletes a provider, re-extracts it or rewrites EmulationStation
 metadata. Leave the existing installation and configurator packs unchanged.
 

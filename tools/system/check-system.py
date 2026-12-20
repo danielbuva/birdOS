@@ -574,18 +574,24 @@ PORT_LIBS
         BIRD_READER_INPUT=1 BIRD_READER_PIXELS=/tmp/page.raw \
         ./luajit /flash/bird/check-reader.lua /tmp/book.txt
     echo '394bb24cae063e6bdc7f66fb62f97b9ad548021935a0aee50742afe4cfba790f  /tmp/page.raw' | sha256sum -c -
-    mkdir -p /storage/roms/ports
+    mkdir -p /storage/roms/Ports
+    test -e /storage/roms/ports || ln -s Ports /storage/roms/ports
     cd /roms/ports
     test /system -ef /storage/.config/system
     grep -qx 'OS_NAME="ROCKNIX"' /etc/os-release
 fi
 if [ -e /flash/bird/providers ] && [ ! -e /flash/bird/native ]; then
-    unzip -q /usr/config/PortMaster/release/PortMaster.zip 'PortMaster/exlibs/*' 'PortMaster/pylibs/*' PortMaster/control.txt
-    ! cmp -s PortMaster/control.txt /usr/config/PortMaster/control.txt || exit 1
-    # As prepare-ports.sh leaves it.
-    mkdir -p /storage/.config/PortMaster
-    cp -f /usr/config/PortMaster/control.txt /usr/config/PortMaster/mapper.txt /storage/.config/PortMaster/
-    ln -sf /usr/config/SDL-GameControllerDB/gamecontrollerdb.txt /storage/.config/PortMaster/
+    test ! -e /usr/config/PortMaster/release/PortMaster.zip
+    template=/usr/config/PortMaster/release/PortMaster
+    ! cmp -s "$template/control.txt" /usr/config/PortMaster/control.txt || exit 1
+    mount -t tmpfs -o size=160m tmpfs /storage/roms/Ports
+    cd /roms/ports
+    export PYTHONPYCACHEPREFIX=/run/bird/portmaster-pycache
+    mkdir -p "$PYTHONPYCACHEPREFIX"
+    /flash/bird/prepare-ports.sh
+    cmp /run/bird/ports-ready PortMaster/.bird-release-complete
+    test -x PortMaster/gptokeyb
+    /flash/bird/prepare-ports.sh | grep -F 'cached ready'
     cd PortMaster
     PYSDL2_DLL_PATH=/usr/lib PYTHONPATH=pylibs:exlibs python3 -B -c \
         'import ctypes, sqlite3, ssl, requests, png, sdl2.ext, sdl2.sdlimage, sdl2.sdlmixer, sdl2.sdlttf, harbourmaster
@@ -776,6 +782,10 @@ def initrd(boot, overrides, providers=False, multilib=False, packs=False, native
         if multilib:
             buf.extend(record("bird/bird-fixed-control-exit.sh", (STOCK / "bird-fixed-control-exit.sh").read_bytes(), 0o100755))
     if providers:
+        if not native:
+            for name in ("prepare-ports.sh", "verify-portmaster-provider.sh", "portmaster-provider.manifest.tsv"):
+                mode = 0o100755 if name.endswith(".sh") else 0o100644
+                buf.extend(record("bird/" + name, (STOCK / name).read_bytes(), mode))
         buf.extend(record("bird/providers"))
         buf.extend(record("bird/check-ppsspp", (boot / "check-ppsspp").read_bytes(), 0o100755))
         buf.extend(record("bird/check-reader.lua", Path(__file__).with_name("check-reader.lua").read_bytes()))

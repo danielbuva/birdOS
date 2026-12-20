@@ -125,6 +125,43 @@ set -e
 [ ! -e "$VERIFY_CALLED" ]
 grep -Fq 'per-boot marker is unsafe' "$TMP/unsafe.err"
 
+# An incomplete copy must not reach the verifier or the installation.
+rm "$MARKER" "$PROVIDER/.bird-release-complete"
+rmdir "$PROVIDER"
+SEED=$TMP/stock/release/PortMaster
+STAGING=$PORT_ROOT/.PortMaster.bird-new
+mkdir -p "$SEED/pylibs" "$SEED/resources" "$TMP/commands"
+for file in pugwash PortMaster.sh control.txt mod_ROCKNIX.txt funcs.txt oga_controls harbourmaster \
+	'pylibs/with space' resources/font .extra; do
+	printf '%s\n' "$file" >"$SEED/$file"
+done
+cat >"$TMP/commands/cp" <<'EOFCP'
+#!/bin/sh
+case "$2" in */resources) exit 19 ;; esac
+exec /bin/cp "$@"
+EOFCP
+chmod 755 "$TMP/commands/cp"
+if PATH="$TMP/commands:$PATH" "$UNDER_TEST" >"$TMP/fail-copy.out" 2>&1; then exit 1; fi
+[ ! -e "$VERIFY_CALLED" ] && [ ! -e "$MARKER" ] && [ ! -e "$PROVIDER" ] || exit 1
+cmp "$STAGING/PortMaster/pylibs/with space" "$SEED/pylibs/with space"
+[ ! -e "$STAGING/PortMaster/resources" ]
+# A retry must rebuild the whole tree. Deliberately reject verification.
+printf old >"$STAGING/PortMaster/stray"
+cat >"$VERIFIER" <<'EOFVERIFY'
+#!/bin/sh
+set -eu
+[ "$1" = --allow-isolated-python-cache ]
+[ ! -e "$3/stray" ]
+test -f "$3/.extra"
+test -f "$3/resources/font"
+test -f "$3/pylibs/with space"
+printf '%s\n' staged >"$VERIFY_CALLED"
+exit 1
+EOFVERIFY
+if "$UNDER_TEST" >"$TMP/bad.out" 2>&1; then exit 1; fi
+grep -qx staged "$VERIFY_CALLED"
+[ ! -e "$STAGING" ] && [ ! -e "$MARKER" ] && [ ! -e "$PROVIDER" ] || exit 1
+
 # Run the shipped verifier, including spaces, dash prefixes and optional files.
 TREE="$TMP/provider with spaces"
 PIN=$TMP/original.tsv

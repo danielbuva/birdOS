@@ -73,6 +73,28 @@ provider_absent_or_empty() {
 	! find "$PORTMASTER" -mindepth 1 -maxdepth 1 -print -quit | grep -q .
 }
 
+# The independent root contains the verified bootstrap tree. The two
+# largest directories are independent of each other and of the remaining
+# files. Join all writers before checking, discarding or publishing the copy.
+copy_provider() (
+	local SOURCE=$1 STAGE=$2 ITEM LIBS ASSETS FAILED=0
+	mkdir "$STAGE" || exit 1
+	shopt -s dotglob nullglob
+	set --
+	for ITEM in "$SOURCE"/*; do
+		case "${ITEM##*/}" in pylibs|resources) continue ;; esac
+		set -- "$@" "$ITEM"
+	done
+	[ "$#" -gt 0 ] || exit 1
+	trap 'wait; exit 1' INT TERM HUP
+	cp -R "$SOURCE/pylibs" "$STAGE/" & LIBS=$!
+	cp -R "$SOURCE/resources" "$STAGE/" & ASSETS=$!
+	cp -R "$@" "$STAGE/" || FAILED=1
+	wait "$LIBS" || FAILED=1
+	wait "$ASSETS" || FAILED=1
+	exit "$FAILED"
+)
+
 bootstrap_provider() {
 	local ARCHIVE TEMP REQUIRED CHECKPOINT
 	ARCHIVE=/usr/config/PortMaster/release/PortMaster.zip
@@ -85,9 +107,14 @@ bootstrap_provider() {
 		}
 		rm -rf "$TEMP" || return 1
 	fi
-	unzip -tq "$ARCHIVE" >/dev/null || return 1
-	mkdir -p "$TEMP" || return 1
-	unzip -q "$ARCHIVE" -d "$TEMP" || return 1
+	if [ -d "${ARCHIVE%.zip}" ] && [ ! -L "${ARCHIVE%.zip}" ]; then
+		mkdir -p "$TEMP" || return 1
+		copy_provider "${ARCHIVE%.zip}" "$TEMP/PortMaster" || return 1
+	else
+		unzip -tq "$ARCHIVE" >/dev/null || return 1
+		mkdir -p "$TEMP" || return 1
+		unzip -q "$ARCHIVE" -d "$TEMP" || return 1
+	fi
 	for REQUIRED in pugwash PortMaster.sh control.txt mod_ROCKNIX.txt \
 		funcs.txt oga_controls harbourmaster; do
 		[ -f "$TEMP/PortMaster/$REQUIRED" ] || return 1
@@ -153,7 +180,7 @@ else
 			"$PORTMASTER" >&2
 		exit 1
 	fi
-	printf 'Bird Ports provider is absent or empty; attempting the pinned bootstrap archive.\n'
+	printf 'Bird Ports provider is absent or empty; attempting the pinned bootstrap.\n'
 	bootstrap_provider || exit 1
 fi
 checkpoint_file_matches "$PROVIDER_MARKER" "$PROVIDER_READY_CHECKPOINT" || {
@@ -164,8 +191,7 @@ checkpoint_file_matches "$PROVIDER_MARKER" "$PROVIDER_READY_CHECKPOINT" || {
 printf 'Bird Ports prepare start uptime='
 cut -d ' ' -f 1 /proc/uptime
 
-# Both bootstraps read the archive directly from /usr/config. Copy only the
-# adapters here so a fresh setup does not duplicate the archive on the card.
+# The bootstrap lives in /usr/config. Keep only the adapters in settings.
 [ -d "$CONFIG" ] || mkdir -p "$CONFIG" || exit 1
 cp -f /usr/config/PortMaster/control.txt "$CONFIG/control.txt" || exit 1
 cp -f /usr/config/PortMaster/mapper.txt "$CONFIG/mapper.txt" || exit 1
