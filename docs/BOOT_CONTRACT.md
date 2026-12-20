@@ -340,7 +340,9 @@ qualification. A cold start on B is covered above.
   [Aligned 2 MiB regions](../kernel/uboot-fast/jump/README.md#where-to-look-for-a-pause)
   fit five kernel stage totals but other widths fit too. No slow boot
   has command-level evidence. The optional [SD trace](../kernel/uboot-fast/jump/README.md#sd-read-observations)
-  passed scripted and guest tests only. Keep placement and timeout
+  passed scripted and guest tests only. It tracks progress in the first
+  64 reads. Check for omitted reads and time after the last progress
+  event before treating an empty gap list as evidence. Keep placement and timeout
   decisions open until the positions of pauses are measured. Of six
   starts after a 10-minute heavy load the first three were slow and the
   next three normal. Three after an 8 GiB read were also normal.

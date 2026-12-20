@@ -91,6 +91,8 @@ def verify_trace(tmp, raw):
     result = decode(raw)
     first, second, frame = result["reads"]
     assert result["observed_gaps"] == result["retained_gaps"] == 13
+    assert result["omitted_reads"] == result["omitted_gaps_in_recorded_reads"] == 0
+    assert frame["tail_us"] == frame["end_us"] - frame["last_us"]
     assert first["gap_us"] == 245000 and first["gap_cpu_us"] == 4000
     assert first["gap_outside_callback_us"] == 241000
     assert first["long_gaps"][0]["after_blocks"] == 256
@@ -115,8 +117,28 @@ def verify_trace(tmp, raw):
             bursts.append(gap["after_blocks"])
     assert waits == [0, 2176, 6272, 10368, 14464, 18560]
     assert bursts == [5120, 9984, 14208]
-    # v1 kept five words per gap. The report must still read prior trials.
     split = 28 + 3 * 80
+    # 63 commands with one gap and one with three. Only the first
+    # 64 gaps fit. The last 38 commands do not contribute to the count.
+    rows = bytearray(raw[28:108] * 63 + raw[108:188])
+    gaps = bytearray(raw[split:split+28] * 63 + raw[split+28:split+56])
+    for i in range(64):
+        struct.pack_into(">I", rows, 80*i + 12, i*1000000)
+        struct.pack_into(">I", gaps, 28*i, i)
+    partial = decode(struct.pack(">7I", 2, 20, 102, 64, 10000, 66, 64) + rows + gaps)
+    assert partial["omitted_reads"] == 38 and partial["omitted_gaps_in_recorded_reads"] == 2
+    assert len(partial["reads"][-1]["long_gaps"]) == 1
+    # A timeout before any FIFO data never closes a progress gap.
+    none = report["NONE"]
+    error = struct.pack(">20I", 0, 1, 8, 0, 4, 5, none, none, none,
+                        *([none] * 5), 0, 2001004, 0, 0, 4, 4)
+    failed, = decode(struct.pack(">7I", 2, 20, 1, 1, 10000, 0, 0) + error)["reads"]
+    assert failed["error"] and failed["tail_us"] == 2001000 and not failed["long_gaps"]
+    # No command was issued on an early controller failure.
+    error = error[:16] + struct.pack(">II", none, none) + error[24:]
+    failed, = decode(struct.pack(">7I", 2, 20, 1, 1, 10000, 0, 0) + error)["reads"]
+    assert failed["tail_us"] is None
+    # v1 kept five words per gap. The report must still read prior trials.
     v1 = struct.pack(">I", 1) + raw[4:split]
     v1 += b"".join(raw[i:i+20] for i in range(split, len(raw), 28))
     old = decode(v1)
@@ -145,6 +167,8 @@ def verify_trace(tmp, raw):
     timed, legacy = report["reports"](tmp, ["arm"])
     assert timed["card_to_partitions_us"] == 33000 and timed["reads"] == result["reads"]
     assert legacy["reads"] == [dict(lba=32800, blocks=6, begin_us=1000, end_us=500)]
+    assert legacy["omitted_reads"] == 0
+    assert report["commands"](bytes.fromhex(old) * 128, 24000000)["omitted_reads"] is None
     report["annotate_windows"](timed, 4096)
     assert timed["windows_in_recorded_reads"] == 10
     gaps = timed["reads"][1]["long_gaps"]

@@ -683,6 +683,20 @@ Window counts are optional arithmetic over recorded commands. The old
 format measures only the outer command interval. All 344 commands in 11
 old traces reproduced their LBAs, lengths and intervals. None was slow.
 
+Check coverage before interpreting an empty gap list. `omitted_reads`
+counts commands beyond the trace limit. It is unknown for an untraced
+boot or a full legacy buffer. `omitted_gaps_in_recorded_reads` counts
+only gaps lost in the first 64 commands. In a diskless 128 KiB split
+LZ4 replay the safe path issued 102 reads. A 246 ms pause outside the
+first 64 left **no gap record**. With region waits, 66 gaps occurred
+within those 64 reads and 64 fit. Neither total covers the last 38 reads.
+
+A timeout need not end in another data event. `tail_us` spans the last
+observed progress through driver exit, or issue through exit when no data
+arrived. It is null before issue. The scripted MBR timeout gave
+2,001,000 µs and zero gaps. This interval includes CPU work and cleanup.
+It cannot identify how long the card held the bus.
+
 Use `--timeline` to include ordinary controls without a command trace.
 An untraced boot has null `reads` and `total`. With four valid file
 intervals, `file_reads` includes the lengths reported by the loader,

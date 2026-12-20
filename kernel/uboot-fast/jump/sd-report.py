@@ -53,6 +53,10 @@ def phases(raw):
             # The two events can be sampled in either order.
             if row["done_us"] is not None:
                 row["done_minus_last_us"] = row["done_us"] - last
+        # A wait with no subsequent progress produces no gap record.
+        # Include the time to driver exit, even on a failed first read.
+        last = row["last_us"] if row["last_us"] is not None else issue
+        row["tail_us"] = end - last if last is not None else None
         if reads:
             prev = reads[-1]
             row["between_us"] = (row["begin_us"] - prev["begin_us"] - prev["end_us"]) & NONE
@@ -86,8 +90,10 @@ def phases(raw):
         row["long_gaps"].append(dict(after_blocks=pos, start_us=start, stop_us=stop,
                                      cpu_us=cpu, outside_callback_us=stop - start - cpu,
                                      sample=sample))
+    # Once the command buffer fills the driver no longer counts gaps.
     return dict(source="sd-phases", version=version, total=total, threshold_us=threshold,
-                observed_gaps=observed, retained_gaps=kept, reads=reads)
+                observed_gaps=observed, retained_gaps=kept, omitted_reads=total - n,
+                omitted_gaps_in_recorded_reads=observed - kept, reads=reads)
 
 
 def commands(raw, hz):
@@ -102,7 +108,9 @@ def commands(raw, hz):
                           begin_us=round(begin * 1e6 / hz, 3),
                           end_us=round((end - begin) * 1e6 / hz, 3) if end else None))
     # At the old cap no total was retained.
-    return dict(source="cmd-trace", total=len(reads) if len(reads) < 128 else None, reads=reads)
+    known = len(reads) < 128
+    return dict(source="cmd-trace", total=len(reads) if known else None,
+                omitted_reads=0 if known else None, reads=reads)
 
 
 def annotate_windows(result, sectors):
@@ -260,7 +268,7 @@ def reports(out, labels, sectors=None, files=False, include_timeline=False):
             hz, = struct.unpack_from(">Q", ticks)
             result = commands(bytes.fromhex(trial["cmds"]), hz)
         else:
-            result = dict(source="untraced", total=None, reads=None)
+            result = dict(source="untraced", total=None, omitted_reads=None, reads=None)
         if include_timeline:
             result.update(timeline(sample))
         if sectors is not None and result["reads"]:
