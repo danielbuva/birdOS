@@ -17,19 +17,21 @@ extract = runpy.run_path(str(Path(__file__).parents[1] / "dev-release-tool.py"))
 record = runpy.run_path(str(Path(__file__).with_name("test-lean-initramfs.py")))["record"]
 
 
-def fat32_prefix(label):
+def fat32_prefix(label, *, cluster=1, offset=0):
     """Empty BIRD volume through its root cluster. The guest adds the sparse tail."""
-    sectors, reserved, fat_sectors = 262144, 32, 2048
+    # Preserve the release fixture. The partition I/O guest also uses the
+    # two-sector clusters and table sizes of the 128 MiB card volume.
+    sectors, reserved, fat_sectors = 262144, 32, {1: 2048, 2: 1016}[cluster]
     root = reserved + 2 * fat_sectors
-    data = bytearray((root + 1) * 512)
+    data = bytearray((root + cluster) * 512)
     data[:11] = b"\xeb\x58\x90MSDOS5.0"
-    struct.pack_into("<HBHBHHBHHHII", data, 11, 512, 1, reserved, 2, 0, 0, 0xf8, 0, 63, 255, 0, sectors)
+    struct.pack_into("<HBHBHHBHHHII", data, 11, 512, cluster, reserved, 2, 0, 0, 0xf8, 0, 63, 255, offset, sectors)
     struct.pack_into("<IHHIHH", data, 36, fat_sectors, 0, 0, 2, 1, 6)
     label = label.ljust(11, b" ")
     struct.pack_into("<BBBI11s8s", data, 64, 0x80, 0, 0x29, 123, label, b"FAT32   ")
     data[510:512] = b"\x55\xaa"
     struct.pack_into("<I", data, 512, 0x41615252)
-    struct.pack_into("<III", data, 512 + 484, 0x61417272, sectors - root - 1, 3)
+    struct.pack_into("<III", data, 512 + 484, 0x61417272, (sectors - root) // cluster - 1, 3)
     data[1022:1024] = b"\x55\xaa"
     data[6 * 512:8 * 512] = data[:1024]
     for sector in (reserved, reserved + fat_sectors):

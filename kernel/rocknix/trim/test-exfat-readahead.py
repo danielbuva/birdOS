@@ -13,15 +13,18 @@ import tempfile
 record = runpy.run_path(str(Path(__file__).with_name("test-lean-initramfs.py")))["record"]
 
 
-def exfat_prefix(cluster_shift):
-    """16 MiB test volume with 512-byte sectors and a variable cluster size."""
+def exfat_prefix(cluster_shift, *, sectors=32768, offset=0, fat_sectors=32, heap=256, label=""):
+    """Test volume with 512-byte sectors, one bitmap cluster and one root cluster."""
     # The guest extends the image. Cluster 2 holds the bitmap, 3 the empty
     # root directory. Use the kernel's built-in case conversion table.
-    sectors, fat, heap, cluster = 32768, 24, 256, 1 << cluster_shift
+    fat, cluster = 24, 1 << cluster_shift
     clusters = (sectors - heap) // cluster
+    if (fat + fat_sectors > heap or not 2 <= clusters <= fat_sectors * 128 - 2 or
+            (clusters + 7) // 8 > cluster * 512 or len(label.encode("utf-16-le")) > 22):
+        raise ValueError("test exFAT volume does not fit")
     data = bytearray((heap + 2 * cluster) * 512)
     data[:11] = b"\xeb\x76\x90EXFAT   "
-    struct.pack_into("<QQIIIIIIHHBBBBB", data, 64, 0, sectors, fat, 32, heap,
+    struct.pack_into("<QQIIIIIIHHBBBBB", data, 64, offset, sectors, fat, fat_sectors, heap,
                      clusters, 3, 123, 0x100, 0, 9, cluster_shift, 1, 0x80, 0xff)
     for i in range(1, 10):
         data[512 * i - 2:512 * i] = b"\x55\xaa"
@@ -34,6 +37,9 @@ def exfat_prefix(cluster_shift):
     struct.pack_into("<IIII", data, fat * 512, 0xfffffff8, 0xffffffff, 0xffffffff, 0xffffffff)
     data[heap * 512] = 3
     struct.pack_into("<B19xIQ", data, (heap + cluster) * 512, 0x81, 2, (clusters + 7) // 8)
+    if label:
+        name = label.encode("utf-16-le")
+        struct.pack_into("<BB22s", data, (heap + cluster) * 512 + 32, 0x83, len(name) // 2, name)
     return data
 
 

@@ -100,3 +100,28 @@ open(TMP + "/mounts", "w").close()
 assert fsck(*boot) == (8, ""), "cannot verify mounts"
 PY
 echo 'ok - early volume label and check'
+
+python3 -B - "$ROOT/kernel/uboot-fast/check/partition-io.py" <<'PY'
+import runpy, sys
+
+guest = runpy.run_path(sys.argv[1])
+for populated in (False, True):
+    files, script = guest["volumes"](populated)
+    assert b"BIRD       FAT32" in files and b"EXFAT   " in files
+    assert b"seek=4096 " in script and b"seek=36864 " in script and b"seek=123473919 " in script
+
+def marker(selected=40, checked=4144, written=0):
+    return (f"bird-early-io /dev/mmcblk0p1 no 2 {selected} 0 0 0 0 8 {checked} 0 0 0 0 "
+            f"13 4149 {written} 0 0 0 verified").encode()
+
+counts = guest["counts"]
+assert counts(marker() * 2, False)["check"]["p1"] == {"reads": 6, "sectors": 4104}
+for bad in (b"", marker()[:-1], marker(written=1), marker(checked=1000), marker(checked=5000),
+            marker() + marker(selected=32), marker().replace(b"no ", b"yes ")):
+    try:
+        counts(bad, False)
+    except ValueError:
+        continue
+    raise AssertionError(bad)
+PY
+echo 'ok - guest partition fixtures and I/O counters'

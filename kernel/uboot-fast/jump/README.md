@@ -836,6 +836,47 @@ grew by 67 gzip bytes. The installed dispatcher differs from the source
 one. This mitigates a consequence of late enumeration. The original
 stall and the actual time saved on B remain open.
 
+#### I/O after the fallback
+
+The [partition guest](../check/partition-io.py) uses the matching
+`/init` functions, checker and mount tools on a single sparse disk
+created in guest RAM. Separate loop devices change discovery and the
+read counts. No host drive, network or card is attached. Use an
+uncompressed kernel and its own overlay. Omit `--base` only with a
+built-in early userspace. Add `--populated` for 120 synthetic entries
+and 51,926 used clusters in place of the empty volume.
+
+```sh
+python3 -B kernel/uboot-fast/check/partition-io.py "$GUEST/linux/Image" \
+    "$GUEST/overlay/card/bird-initramfs.cpio.gz" --base "$GUEST/early/base.cpio.gz" --ram 512
+```
+
+The first run presents the disk immediately. The second presents it
+at the first 500 ms retry after the device is missing. The guest checks
+the selected path, clean result, read-only FAT mount and zero partition
+writes. Counts below are **sectors read**, through mount, for the empty
+128 MiB FAT32 partition with 1 KiB clusters and an empty exFAT partition.
+
+| Guest inputs | FAT direct | FAT late | Extra through check | Extra at mount | Extra exFAT |
+|---|---:|---:|---:|---:|---:|
+| B kernel and overlay | 4,141 | 8,347 | 4,144 | 62 | 2,136 |
+| Source kernel and musl archive | 4,149 | 4,211 | 0 | 62 | 48 |
+
+Both input pairs gave the same increases with the populated FAT at
+512, 1024 and 2048 MiB (24 boots across both volumes and paths).
+Delaying disk publication by about 170 ms in a separate empty-volume
+test also gave these totals. This accounts for the exact 4,206-sector
+increase on p1 in the five late B records. The guest added 61 p1
+requests. Physical request counts vary and p2 includes other activity.
+
+Isolating the installed tools in the guest gave 32 sectors for the
+direct label probe and 4,104 for the checker. The generic dispatcher
+on a device node added 2,088 on p1. Resolving the label added another
+2,088 on each partition. The late path skipped the original 32.
+The source tools already avoid both broad scans. Neither result
+explains the original firmware stall or measures how much of the
+disk-check delay was transfer, retry or other work.
+
 ### A later delay with prompt partition discovery
 
 Of those 411 B/B records, 405 paired with trial records in complete
