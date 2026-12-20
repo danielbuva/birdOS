@@ -77,10 +77,23 @@ def verify_trace(tmp, raw):
     assert result["observed_gaps"] == result["retained_gaps"] == 4
     assert first["gap_us"] == 245000 and first["gap_cpu_us"] == 4000
     assert first["long_gaps"][0]["after_blocks"] == 256
+    sample = first["long_gaps"][0]["sample"]
+    assert result["version"] == 2 and sample["fifo_level"] == 16
+    assert sample["dma_request"] and sample["data_active"] and not sample["fifo_empty"]
+    assert not sample["fifo_full"] and sample["cmd_state"] == 0
     assert second["method"] == "dma" and not second["safe"] and not second["error"]
     assert [g["after_blocks"] for g in second["long_gaps"]] == [0, 3072, 7168]
     assert second["between_us"] < 1000
-    for bad in (raw[:-4], bytes(4) + raw[4:], raw[:-20] + b"\xff" * 20):
+    assert all(g["sample"] is None for g in second["long_gaps"])
+    # v1 kept five words per gap. The report must still read prior trials.
+    split = 28 + 2 * 80
+    v1 = struct.pack(">I", 1) + raw[4:split]
+    v1 += b"".join(raw[i:i+20] for i in range(split, len(raw), 28))
+    old = decode(v1)
+    assert old["version"] == 1 and old["reads"][0]["long_gaps"][0]["sample"] is None
+    assert old["reads"][1] == second and old["reads"][0]["gap_us"] == first["gap_us"]
+    for bad in (raw[:-4], bytes(4) + raw[4:], raw[:-20] + b"\xff" * 20,
+                raw[:-8] + bytes(8), raw[:-4] + struct.pack(">I", 1)):
         try:
             decode(bad)
         except ValueError:

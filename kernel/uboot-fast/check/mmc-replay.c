@@ -93,7 +93,7 @@ struct fdt_reserve_entry { u64 address, size; };
 #define fdt_size_dt_strings(b) 0
 #define fdt_totalsize(b) fdt_room
 static unsigned fdt_room = 12288;
-static u32 property[7 + 64 * 20 + 64 * 5];
+static u32 property[7 + 64 * 20 + 64 * 7];
 static int written, space = sizeof(property);
 static ulong decoder_delay;
 static ulong timer_get_us(void) { return us; }
@@ -125,11 +125,12 @@ enum fault {
 	OK, NO_RX, DMA_PART, DMA_EMPTY, DMA_LATE, DMA_BAD, DMA_TAIL, DMA_SHORT, DMA_WAIT, DMA_WEDGED,
 	DMA_SETUP, SOFT_SETUP, LATE_CMD, PIO_ZERO, PIO_EMPTY, PIO_OVER,
 	PIO_LATE, PIO_SLOW, PIO_START, PIO_MID, DMA_MID, DMA_BUSY, DMA_DONE, DMA_GAPS,
-	BUSY, CMD, CLOCK, CARD_RESET, NEW_CID,
+	DMA_POLL, BUSY, CMD, CLOCK, CARD_RESET, NEW_CID,
 	NEW_CAPACITY, NEW_WIDTH, NEW_ADDR, BAD_INIT, BOTH, RECOVER, STOP
 };
 static enum fault fault;
 static unsigned dma, pio, stops, misordered, fifo, polls, resets;
+static unsigned pause_reads;
 static bool active, stopping;
 static ulong issue, reset_at;
 static u32 buffer[65543 * 128] __aligned(64);
@@ -164,6 +165,13 @@ static u32 io_read(u32 *p)
 		return *p;
 	}
 	if (p == &regs.status) {
+		if (active && fault == DMA_POLL && us - issue < 90000) {
+			pause_reads++;
+			return us - issue < 30000 ? SUNXI_MMC_STATUS_FIFO_EMPTY :
+				BIT(31) | BIT(10) | (us - issue < 60000 ? 16 : 32) << 17;
+		}
+		if (active && !stopping && fault == DMA_MID && us - issue < 246000)
+			return BIT(31) | (16 << 17) | BIT(10);
 		us += 1000;
 		if (fault == DMA_BUSY && (!dma || us - issue < 5000))
 			return SUNXI_MMC_STATUS_CARD_DATA_BUSY;
@@ -192,7 +200,7 @@ static u32 io_read(u32 *p)
 		if (active && (fault == DMA_MID || fault == DMA_DONE || fault == DMA_BUSY) &&
 		    us - issue < 246000)
 			return SUNXI_MMC_RINT_COMMAND_DONE;
-		if (active && fault == DMA_GAPS && us - issue < 90000)
+		if (active && (fault == DMA_GAPS || fault == DMA_POLL) && us - issue < 90000)
 			return SUNXI_MMC_RINT_COMMAND_DONE;
 		if (stopping)
 			return fault == STOP ? 0 : SUNXI_MMC_RINT_COMMAND_DONE;
@@ -215,14 +223,14 @@ static u32 io_read(u32 *p)
 		return fault == DMA_BAD ? BIT(2) : fault == NO_RX ? 0 : BIT(1);
 	if ((uintptr_t)p >= (uintptr_t)bird_des &&
 	    (uintptr_t)p < (uintptr_t)(bird_des + BIRD_IDMA_DES)) {
-		if (fault == DMA_GAPS) {
-			unsigned i = ((uintptr_t)p - (uintptr_t)bird_des) / sizeof(bird_des[0]);
-			if (!i || i == 24 || i == 56)
-				us += 30000;
-		}
+		unsigned i = ((uintptr_t)p - (uintptr_t)bird_des) / sizeof(bird_des[0]);
+		if (fault == DMA_POLL &&
+		    us - issue < (i < 24 ? 30000 : i < 56 ? 60000 : 90000))
+			return *p;
+		if (fault == DMA_GAPS && (!i || i == 24 || i == 56))
+			us += 30000;
 		if (fault == DMA_EMPTY || (fault == DMA_WAIT && us - issue < 246000) ||
-		    ((fault == DMA_PART || (fault == DMA_MID && us - issue < 246000)) &&
-		     (uintptr_t)p >= (uintptr_t)&bird_des[2].config))
+		    ((fault == DMA_PART || (fault == DMA_MID && us - issue < 246000)) && i >= 2))
 			return *p;
 		return *p &= ~BIRD_DES0_OWN;
 	}
@@ -310,6 +318,7 @@ static int test(enum fault f, bool safe, ulong elapsed, unsigned blocks)
 	bird_safe = safe;
 	bird_stopped = bird_recovered = bird_dma_off = bird_card_dead = false;
 	dma = pio = stops = misordered = fifo = polls = resets = 0;
+	pause_reads = 0;
 	final = part = aborts = restarts = failures = 0;
 	active = stopping = false;
 	us = elapsed * 1000;
@@ -333,6 +342,7 @@ static void phases(const char *fixture)
 	assert(r[SD_FLAGS] == 1 && r[SD_POSITION] == 0 && r[SD_FROM] == r[SD_ISSUE]);
 	assert(r[SD_ACK] - r[SD_ISSUE] == 1000 && r[SD_FIRST] - r[SD_ISSUE] == 246000);
 	assert(r[SD_LAST] == r[SD_FIRST] && r[SD_GAP_CPU] == 0 && r[SD_IDST] == BIT(1));
+	assert(sd_gaps[0][5] >= r[SD_ISSUE] + 10000 && sd_gaps[0][5] < r[SD_FIRST]);
 	assert(test(DMA_BUSY, false, 0, 8));
 	assert(r[SD_BEFORE] & SUNXI_MMC_STATUS_CARD_DATA_BUSY);
 	assert(r[SD_CLEAR] - r[SD_ISSUE] == 6000);
@@ -341,6 +351,7 @@ static void phases(const char *fixture)
 	assert(test(PIO_START, true, 0, 1));
 	assert(r[SD_FLAGS] == 2 && r[SD_ACK] - r[SD_ISSUE] == 10000);
 	assert(r[SD_FIRST] - r[SD_ISSUE] == 46000 && r[SD_POSITION] == 0);
+	assert(sd_gaps[0][5] != SD_NONE && sd_gaps[0][6] == SUNXI_MMC_STATUS_FIFO_EMPTY);
 	assert(test(PIO_MID, true, 0, 4));
 	assert(r[SD_POSITION] == 2 && r[SD_UNTIL] - r[SD_FROM] > 230000);
 	assert(test(RECOVER, false, 0, 8));
@@ -348,23 +359,35 @@ static void phases(const char *fixture)
 	assert(sd_rows[1][SD_FLAGS] == 4 && sd_rows[1][SD_LBA] == r[SD_LBA]);
 	assert(test(DMA_SETUP, false, 0, 8) == 0);
 	assert(r[SD_ISSUE] == SD_NONE && r[SD_END] > 0 && r[SD_FLAGS] == 9);
+	/* Repeated 30 ms polls, unlike a CPU busy between observations.
+	 * In DMA make exactly one extra status read per qualifying gap.
+	 */
+	assert(test(DMA_POLL, false, 0, 8192));
+	assert(sd_gap_count == 3 && pause_reads == 3);
+	assert(sd_gaps[0][1] == 0 && sd_gaps[0][6] == SUNXI_MMC_STATUS_FIFO_EMPTY);
+	assert(sd_gaps[1][1] == 3072 && SUNXI_MMC_STATUS_FIFO_LEVEL(sd_gaps[1][6]) == 16);
+	assert(sd_gaps[2][1] == 7168 && SUNXI_MMC_STATUS_FIFO_LEVEL(sd_gaps[2][6]) == 32);
+	for (int i = 0; i < 3; i++)
+		assert(sd_gaps[i][5] >= sd_gaps[i][2] + 10000 && sd_gaps[i][5] < sd_gaps[i][3]);
 
 	decoder_delay = 245000;
 	assert(test(DMA_MID, false, 0, 384));
 	assert(r[SD_POSITION] == 256 && r[SD_GAP_CPU] == 245000);
 	assert(r[SD_UNTIL] - r[SD_FROM] == 246000);
+	assert(sd_gaps[0][5] == SD_NONE && !sd_gaps[0][6]);
 	decoder_delay = 4000;
 	assert(test(DMA_MID, false, 0, 384));
 	assert(r[SD_POSITION] == 256 && r[SD_FROM] == r[SD_FIRST]);
 	assert(r[SD_GAP_CPU] == 4000 && r[SD_CPU] == 4000);
 	assert(r[SD_UNTIL] - r[SD_FROM] == 245000);
+	assert(sd_gaps[0][5] >= r[SD_FROM] + 14000 && sd_gaps[0][6] & BIT(31));
 	decoder_delay = 0;
 	fault = DMA_GAPS;
 	assert(mmc_bread(&device, 1024, 8192, buffer) == 8192);
 	assert(sd_gap_count == 4 && sd_gaps[1][1] == 0 && sd_gaps[2][1] == 3072 &&
 	       sd_gaps[3][1] == 7168);
 	bird_sd_fdt(NULL, 7);
-	assert(written == 268 && ntohl(property[0]) == 1 && ntohl(property[1]) == 20);
+	assert(written == 300 && ntohl(property[0]) == 2 && ntohl(property[1]) == 20);
 	FILE *f = fopen(fixture, "wb");
 	assert(f && fwrite(property, 1, written, f) == written && !fclose(f));
 	/* Once the trace is full keep reading. Do not fail boot on a full DT. */

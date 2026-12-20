@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import struct
 
-# sd-phases.patch v1. Time fields other than begin_us are relative to begin_us.
+# sd-phases.patch v1/v2. All times except begin_us are relative to begin_us.
 FIELDS = ("lba blocks flags begin_us issue_us ack_us first_us last_us done_us "
           "clear_us gap_start_us gap_end_us after_blocks gap_cpu_us cpu_us end_us "
           "rint idst before after").split()
@@ -15,8 +15,9 @@ NONE = 0xffffffff
 def phases(raw):
     version, width, total, n, threshold, observed, kept = struct.unpack_from(">7I", raw)
     split = 28 + 4 * width * n
-    if (version != 1 or width != len(FIELDS) or not n or n != min(64, total) or
-            not threshold or kept != min(64, observed) or len(raw) != split + 20 * kept):
+    gap_width = 5 if version == 1 else 7
+    if (version not in (1, 2) or width != len(FIELDS) or not n or n != min(64, total) or
+            not threshold or kept != min(64, observed) or len(raw) != split + 4 * gap_width * kept):
         raise ValueError("inconsistent SD trace header")
     reads = []
     for values in struct.iter_unpack(f">{width}I", raw[28:split]):
@@ -51,7 +52,7 @@ def phases(raw):
             row["between_us"] = (row["begin_us"] - prev["begin_us"] - prev["end_us"]) & NONE
         row["long_gaps"] = []
         reads.append(row)
-    for i, pos, start, stop, cpu in struct.iter_unpack(">5I", raw[split:]):
+    for i, pos, start, stop, cpu, *extra in struct.iter_unpack(f">{gap_width}I", raw[split:]):
         if i >= n:
             raise ValueError("gap outside SD trace")
         row = reads[i]
@@ -59,8 +60,24 @@ def phases(raw):
                 pos >= row["blocks"] or cpu > min(row["cpu_us"], stop - start) or
                 not threshold <= stop - start <= row["gap_us"]):
             raise ValueError("inconsistent SD gap")
-        row["long_gaps"].append(dict(after_blocks=pos, start_us=start, stop_us=stop, cpu_us=cpu))
-    return dict(source="sd-phases", total=total, threshold_us=threshold,
+        sample = None
+        if extra:
+            when, status = extra
+            if when == NONE:
+                if status:
+                    raise ValueError("SD status without a sample time")
+            elif not start + threshold <= when <= stop:
+                raise ValueError("SD status outside polling gap")
+            else:
+                # H616 SMHC_STATUS, 0x003c. Keep the raw value too. DAT0
+                # during a data transfer need not represent a busy wait.
+                sample = dict(time_us=when, status=status, dma_request=bool(status >> 31),
+                              fifo_level=(status >> 17) & 511, data_active=bool(status & 1024),
+                              cmd_state=(status >> 4) & 15, fifo_full=bool(status & 8),
+                              fifo_empty=bool(status & 4))
+        row["long_gaps"].append(dict(after_blocks=pos, start_us=start, stop_us=stop,
+                                     cpu_us=cpu, sample=sample))
+    return dict(source="sd-phases", version=version, total=total, threshold_us=threshold,
                 observed_gaps=observed, retained_gaps=kept, reads=reads)
 
 

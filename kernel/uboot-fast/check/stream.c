@@ -187,7 +187,8 @@ static int faults(int type, const struct reference *r)
 }
 
 #if TRACE_PHASES
-extern u32 sd_total, sd_gap_count, sd_rows[64][20], sd_gaps[64][5];
+enum { gap_fields = TRACE_PHASES == 1 ? 5 : 7 };
+extern u32 sd_total, sd_gap_count, sd_rows[64][20], sd_gaps[64][gap_fields];
 extern int bird_ticks_fdt(void *);
 extern void bird_sd_fdt(void *, int);
 extern int fdt_initrd(void *, ulong, ulong);
@@ -212,13 +213,15 @@ static int trace_room(const struct reference *r, int tight)
 	}
 	sd_total = sd_gap_count = 64;
 	sd_rows[63][19] = 0x155;
-	sd_gaps[63][4] = 0x355;
+	sd_gaps[63][gap_fields - 1] = 0x355;
 	bird_sd_fdt(copy, chosen);
 	trace = fdt_getprop(copy, chosen, "bird,boot-sd", &len);
 	if (tight) {
 		CHECK(!trace);
 	} else {
-		CHECK(trace && len == 6428 && __builtin_bswap32(trace[7 + 64 * 20 - 1]) == 0x155);
+		CHECK(trace && len == 28 + sizeof(sd_rows) + sizeof(sd_gaps));
+		CHECK(__builtin_bswap32(trace[0]) == TRACE_PHASES);
+		CHECK(__builtin_bswap32(trace[7 + 64 * 20 - 1]) == 0x155);
 		CHECK(__builtin_bswap32(trace[len / 4 - 1]) == 0x355);
 	}
 	len = fdt_shrink_to_minimum(copy, 0);

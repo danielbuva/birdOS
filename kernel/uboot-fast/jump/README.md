@@ -614,11 +614,11 @@ Window counts are optional arithmetic over recorded commands. The old
 format measures only the outer command interval. All 344 commands in 11
 old traces reproduced their LBAs, lengths and intervals. None was slow.
 
-* Version 1 uses big-endian 32-bit cells. Seven header cells give version,
+* Both versions use big-endian 32-bit cells. Seven header cells give version,
   row width, total and retained requests, gap threshold in microseconds,
   and observed and retained long gaps within those requests. Keep the
-  first 64 reads and the first 64 gaps of at least 10 ms. The 6,428-byte
-  maximum is optional after required tree fixups, including the initrd.
+  first 64 reads and the first 64 gaps of at least 10 ms. The maximum
+  is 6,940 bytes (6,428 on v1), optional after required tree fixups.
   Omit it if page rounding and reservations would exceed the allocation.
 * [Row fields](sd-report.py) use a wrapping 32-bit microsecond start and
   offsets from it. An unobserved event stays null. Flags distinguish DMA,
@@ -632,12 +632,27 @@ old traces reproduced their LBAs, lengths and intervals. None was slow.
   overlap callback can coincide with a transfer. The longest interval
   and the list of long gaps cover issue through observed data progress.
   Check end minus last separately for waits after the final data.
+* Each v1 gap has five cells for request index, completed sectors, start,
+  end and decoder time. Version 2 adds an optional sample time and the
+  raw controller status. After at least 10 ms of waiting outside decoder
+  work, reuse the empty-FIFO observation in PIO or take one status read
+  in DMA. This reuses the timeout clock. No sample means polling did not
+  observe the interval in time. A zero status can be a real sample.
+  The [H616 manual, pp. 373–377](https://www.scs.stanford.edu/~zyedidia/docs/allwinner/h616.pdf#page=373)
+  describes the FIFO level, DMA request and controller states. It limits
+  the two transferred-byte counters to completed transfers. Never use
+  them to locate a live pause. A queued FIFO with DMA requesting service
+  and an empty FIFO suggest different next checks. A single observation
+  cannot attribute the delay or tell when a descriptor actually closed.
 
-Scripted MMIO passed 35 cases on both controls and 44 on the diagnostic
+Scripted MMIO passed 35 cases on both controls and 45 on the diagnostic
 build on macOS and Linux AArch64. These include a delayed first return,
-three gaps within one command, PIO pauses, delayed completion and CPU
-overlap. QEMU compared the combined build with tracing on and off in 52
-pairs. All read and decoder counts matched. The traced runs also exercised
+three 30 ms waits in one command, PIO pauses, delayed completion and CPU
+overlap. The three waits took one status sample each. A 245 ms decoder
+burst followed by 1 ms of other work took none. The linked command
+function spans 55 cache lines (50 on v1), so measure probe cost.
+QEMU compared both versions to the untraced combined build in 52
+matched sets. All read and decoder counts matched. The traced runs exercised
 the actual tree writers on a scratch board DTB with full and insufficient
 space. Fresh and incremental builds matched. This establishes the reporting
 path only. A slow command on hardware is still missing.
@@ -685,8 +700,9 @@ Host only. Run `./run-host-tests.sh uboot-mmc` with the same pinned
 U-Boot source as `build.sh`, or pass its tarball directly to
 `python3 kernel/rocknix/tests/test-uboot-mmc.py --sanitize` from the
 repo root. The test composes the actual driver, block read and retry
-functions twice. A register script supplies the card states, time and
-re-identification result. The two runs cover the same 35 cases.
+functions for the reference, bounded and instrumented readers. A register
+script supplies card states, time and re-identification. All three runs
+cover the same 35 cases. The instrumented reader adds ten timing cases.
 
 * On the reference path, a nonempty FIFO reporting zero words can spin
   forever. A level larger than the remaining request can overwrite the

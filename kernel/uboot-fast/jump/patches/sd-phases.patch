@@ -3,7 +3,26 @@ Bench only. Time the first part, intermediate progress and end of each SD read a
 diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
 --- a/drivers/mmc/sunxi_mmc.c
 +++ b/drivers/mmc/sunxi_mmc.c
-@@ -301,7 +301,7 @@
+@@ -194,12 +194,15 @@
+ 		get_timer(bird_card_start) >= BIRD_CARD_BUDGET_MS;
+ }
+ 
+-static inline bool bird_timed_out(ulong start, uint timeout)
++static inline bool bird_timed_out_at(ulong start, uint timeout, ulong now)
+ {
+-	ulong now = get_timer(0);
+-
+ 	return now - start > timeout ||
+ 		(bird_card_started && now - bird_card_start >= BIRD_CARD_BUDGET_MS);
++}
++
++static inline bool bird_timed_out(ulong start, uint timeout)
++{
++	return bird_timed_out_at(start, timeout, get_timer(0));
+ }
+ #else
+ #define bird_timed_out(start, timeout) (get_timer(start) > (timeout))
+@@ -301,7 +304,7 @@
  /*
   * birdOS: read through the internal DMA controller in U-Boot proper so the
   * CPU is free while the card transfers. Descriptors close in order; each
@@ -12,7 +31,7 @@ diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
   * it. SPL keeps the CPU path. Writes keep the CPU path.
   */
  #define BIRD_IDMA_LEN		0x10000
-@@ -334,7 +334,182 @@
+@@ -334,7 +337,216 @@
   * before the 16 s watchdog however large the read is.
   */
  #define BIRD_STALL_MS		1500
@@ -36,9 +55,13 @@ diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
 +};
 +static u32 sd_rows[SD_KEEP][SD_FIELDS], sd_total;
 +static u32 *sd_row, sd_completed, sd_cpu_at_progress;
-+/* Index, completed sectors, gap start, gap end and callback time. */
-+static u32 sd_gaps[SD_GAPS][5], sd_gap_count;
-+
++/* Read index, completed sectors, gap start and end, callback time,
++ * optional sample time and controller status while waiting.
++ */
++#define SD_GAP_FIELDS 7
++static u32 sd_gaps[SD_GAPS][SD_GAP_FIELDS], sd_gap_count;
++static u32 sd_sample, sd_status;
+ 
 +static u32 sd_time(void)
 +{
 +	return (u32)timer_get_us() - sd_row[SD_BEGIN];
@@ -69,6 +92,7 @@ diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
 +	if (!sd_row)
 +		return;
 +	sd_row[SD_BEFORE] = readl(&priv->reg->status);
++	sd_sample = SD_NONE;
 +	sd_row[SD_ISSUE] = sd_time();
 +}
 +
@@ -97,6 +121,32 @@ diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
 +		sd_row[SD_DONE] = sd_time();
 +}
 +
++/* Reuse the timeout clock. In PIO the caller already observed an empty
++ * FIFO. In DMA read STATUS at most once during a long polling gap. TBC0
++ * and TBC1 are only documented after completion, so leave them alone.
++ */
++static inline bool sd_wait_expired(ulong start, uint timeout,
++				   struct sunxi_mmc_priv *priv, u32 status)
++{
++	ulong now = get_timer(0);
++
++	if (bird_timed_out_at(start, timeout, now))
++		return true;
++	if (now - start > SD_GAP_US / 1000 && sd_row && sd_sample == SD_NONE &&
++	    sd_completed < sd_row[SD_BLOCKS] && sd_gap_count < SD_GAPS) {
++		u32 prev = sd_row[SD_LAST];
++		u32 cpu = sd_row[SD_CPU] - sd_cpu_at_progress;
++
++		if (prev == SD_NONE)
++			prev = sd_row[SD_ISSUE];
++		if (sd_time() - prev >= SD_GAP_US + cpu) {
++			sd_status = priv ? readl(&priv->reg->status) : status;
++			sd_sample = sd_time();
++		}
++	}
++	return false;
++}
++
 +/* First data means the first nonempty FIFO or returned descriptor.
 + * Retain the longest interval between observable progress events,
 + * including time spent decoding inside that same interval.
@@ -121,7 +171,10 @@ diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
 +		gap[2] = prev;
 +		gap[3] = now;
 +		gap[4] = sd_row[SD_CPU] - sd_cpu_at_progress;
++		gap[5] = sd_sample;
++		gap[6] = sd_sample == SD_NONE ? 0 : sd_status;
 +	}
++	sd_sample = SD_NONE;
 +	if (sd_row[SD_FROM] == SD_NONE ||
 +	    now - prev > sd_row[SD_UNTIL] - sd_row[SD_FROM]) {
 +		sd_row[SD_FROM] = prev;
@@ -133,7 +186,7 @@ diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
 +	sd_completed = sectors;
 +	sd_cpu_at_progress = sd_row[SD_CPU];
 +}
- 
++
 +static void sd_decode(ulong buf, ulong seen, ulong closed, ulong bytes)
 +{
 +	u32 t = timer_get_us();
@@ -160,7 +213,7 @@ diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
 +{
 +	u32 i, j, n = min(sd_total, (u32)SD_KEEP);
 +	u32 gaps = min(sd_gap_count, (u32)SD_GAPS);
-+	u32 cells = 7 + n * SD_FIELDS + gaps * 5;
++	u32 cells = 7 + n * SD_FIELDS + gaps * SD_GAP_FIELDS;
 +	ulong end;
 +	fdt32_t *p;
 +	void *data;
@@ -177,7 +230,7 @@ diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
 +				    cells * 4, &data))
 +		return;
 +	p = data;
-+	*p++ = cpu_to_fdt32(1);
++	*p++ = cpu_to_fdt32(2);
 +	*p++ = cpu_to_fdt32(SD_FIELDS);
 +	*p++ = cpu_to_fdt32(sd_total);
 +	*p++ = cpu_to_fdt32(n);
@@ -188,14 +241,14 @@ diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
 +		for (j = 0; j < SD_FIELDS; j++)
 +			*p++ = cpu_to_fdt32(sd_rows[i][j]);
 +	for (i = 0; i < gaps; i++)
-+		for (j = 0; j < 5; j++)
++		for (j = 0; j < SD_GAP_FIELDS; j++)
 +			*p++ = cpu_to_fdt32(sd_gaps[i][j]);
 +}
 +
  /*
   * End an abandoned transfer the way the Linux driver does: a manual
   * CMD12 marked as an abort, while the card clock still runs and before
-@@ -461,12 +636,17 @@
+@@ -461,17 +673,22 @@
  	writel((ulong)bird_des >> 2, &priv->reg->dlba);
  	writel(SUNXI_MMC_IDMAC_FIXBURST | SUNXI_MMC_IDMAC_ENABLE,
  	       &priv->reg->dmac);
@@ -214,7 +267,13 @@ diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
  		if (rint & SUNXI_MMC_RINT_INTERRUPT_ERROR_BIT) {
  			ret = -EIO;
  			break;
-@@ -484,6 +664,7 @@
+ 		}
+-		if (bird_timed_out(start, BIRD_STALL_MS)) {
++		if (sd_wait_expired(start, BIRD_STALL_MS, priv, 0)) {
+ 			ret = -ETIMEDOUT;
+ 			break;
+ 		}
+@@ -484,6 +701,7 @@
  			if (readl(&bird_des[closed].config) & BIRD_DES0_OWN)
  				break;
  			closed++;
@@ -222,7 +281,7 @@ diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
  			start = get_timer(0);
  		}
  		if (closed == n && (rint & done_bit))
-@@ -494,7 +675,7 @@
+@@ -494,7 +712,7 @@
  
  			invalidate_dcache_range(buf + seen, buf + now);
  			seen = now;
@@ -231,7 +290,7 @@ diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
  					      min(closed * (ulong)BIRD_IDMA_LEN,
  						  bytes), bytes);
  		}
-@@ -517,6 +698,8 @@
+@@ -517,6 +735,8 @@
  	}
  	clrbits_le32(&priv->reg->gctrl, SUNXI_MMC_GCTRL_DMA_ENABLE);
  	idst |= readl(&priv->reg->idst);
@@ -240,7 +299,7 @@ diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
  	writel(idst, &priv->reg->idst);
  	if (!ret && (idst & BIRD_IDST_ERRORS))
  		ret = -EIO;
-@@ -555,6 +738,11 @@
+@@ -555,7 +775,14 @@
  		unsigned int in_fifo;
  
  		while ((status = readl(&priv->reg->status)) & status_bit) {
@@ -248,11 +307,14 @@ diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
 +			if (sd_row && sd_row[SD_ACK] == SD_NONE)
 +				sd_interrupt(readl(&priv->reg->rint));
 +			sd_busy(status);
-+#endif
++			if (sd_wait_expired(start, timeout_msecs, NULL, status))
++#else
  			if (bird_timed_out(start, timeout_msecs))
++#endif
  				return -1;
  		}
-@@ -602,10 +790,20 @@
+ #if defined(CONFIG_XPL_BUILD)
+@@ -602,10 +829,20 @@
  			return -ETIMEDOUT;
  		if (in_fifo > word_cnt - i)
  			return -EIO;
@@ -273,7 +335,7 @@ diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
  	}
  
  	return 0;
-@@ -619,6 +817,9 @@
+@@ -619,6 +856,9 @@
  
  	do {
  		status = readl(&priv->reg->rint);
@@ -283,7 +345,7 @@ diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
  		if (bird_timed_out(start, timeout_msecs) ||
  		    (status & SUNXI_MMC_RINT_INTERRUPT_ERROR_BIT)) {
  			debug("%s timeout %x\n", what,
-@@ -701,6 +902,7 @@
+@@ -701,6 +941,7 @@
  		debug("trans data %d bytes\n", bytecnt);
  #if !defined(CONFIG_XPL_BUILD)
  		dma = bird_dma_ok(data);
@@ -291,7 +353,7 @@ diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
  		if (dma) {
  			ret = bird_trans_data_by_dma(priv, data,
  						     cmdval | cmd->cmdidx);
-@@ -709,6 +911,7 @@
+@@ -709,6 +950,7 @@
  		{
  #if !defined(CONFIG_XPL_BUILD)
  			setbits_le32(&priv->reg->gctrl, SUNXI_MMC_GCTRL_ACCESS_BY_AHB);
@@ -299,7 +361,7 @@ diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
  #endif
  			writel(cmdval | cmd->cmdidx, &priv->reg->cmd);
  			ret = mmc_trans_data_by_cpu(priv, mmc, data);
-@@ -767,7 +970,8 @@
+@@ -767,7 +1009,8 @@
  out:
  #if !defined(CONFIG_XPL_BUILD)
  	if (!error && dma)
