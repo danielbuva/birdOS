@@ -615,10 +615,10 @@ locate a pause in firmware. Keep the loader trace as the primary test.
 
 ### SD read observations
 
-Bench only. Append `sd-phases` after `mmc-bounds` to measure the existing
-reader, or after `fat-tail` in the [tail build](#fat-and-stream-replay)
-to test the combination. The ordinary harness collects `bird,boot-sd`
-after startup. Neither build is installed. The controller loops and
+Bench only. Append `sd-phases` after `mmc-bounds`. Start with the
+[ordinary FAT walk](#fat-and-stream-replay) and exact stream length.
+The ordinary harness collects `bird,boot-sd` after startup. Neither the
+control nor its diagnostic is installed. The controller loops and
 cache layout change under instrumentation. Keep an uninstrumented control.
 
 For retained trials, including the older `cmd-trace` format, run
@@ -787,14 +787,22 @@ python3 -B kernel/uboot-fast/check/stream.py --late-split "$GUEST" \
     "$OUT/prefix" "$OUT/tail" "$OUT/predict" "$OUT/window"
 ```
 
-To include the SD diagnostic, use a separate empty output directory
-and the same base and guest.
+For the SD comparison use a separate empty output directory and the
+same base and guest. This keeps the ordinary sector sequence. The tail
+comparison can use the same commands with `,stream-prefix,fat-tail`
+appended to `base`.
 
 ```sh
-tail=$base,stream-prefix,fat-tail
-OUT="$OUT" sh kernel/uboot-fast/jump/build.sh "tail=$tail" "timed=$tail,sd-phases"
-python3 -B kernel/uboot-fast/check/stream.py "$GUEST" "$OUT/tail" "$OUT/timed"
+OUT="$OUT" sh kernel/uboot-fast/jump/build.sh "plain=$base" "timed=$base,sd-phases"
+python3 -B kernel/uboot-fast/check/stream.py "$GUEST" "$OUT/plain" "$OUT/timed"
+python3 -B kernel/uboot-fast/check/stream.py --late-split "$GUEST" "$OUT/plain" "$OUT/timed"
 ```
+
+The exact and timed builds passed 104 ordinary and 48 late-split cases.
+In a separate replay of B's layout with a substitute selector, both
+reproduced the positions and lengths of all 344 reads in 11 ordinary
+traces (9 fast and 2 with cache invalidation). The clean timed build
+matched the incremental ELF, FIT, proper payload, symbol map and config.
 
 The [guest](../check/stream.c) runs the linked RTC decision, partition
 lookup, FAT reader, stream, full decoder and booti placement code. It

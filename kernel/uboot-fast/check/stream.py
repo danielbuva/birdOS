@@ -18,6 +18,8 @@ HEADER = struct.Struct("<8Q")  # struct reference in stream.c
 BUILDS = {
     "5ebbb35a861324c5c5488c8a0870abf248a0a47e29c9bffa1f6de808289597ea":
         ("exact", "fa65e1a0c53cef7266c6ff46b5dd29cdd4c565068d722e673f2638d46a516b44"),
+    "285ee7dd0a815b6697b4e0cec89eedd108f9fad7325543e0d7924bb4811b1292":
+        ("exact-timed", "8cbee53ee7be2939fa2fde75cbd07aa9b6d06aa9f32f7f15499b3482ccd0887b"),
     "6ef6172dfad61bd35681671251a065cf3c965994fc7edcca34b222892fdeb38b":
         ("prefix", "c70c958fd1aa140d3c73b69a09ca28d8b930506ff57ad764d3e1d4444001abec"),
     "2f68978f8456446efdb0a16f674d7054ef92b2b89f1753a109e3831aa5ac6c5a":
@@ -51,7 +53,7 @@ def link(work, folder):
     (work / "payload").write_bytes(payload)
     lines = nm.decode().splitlines()
     script = ""
-    timed = {"timed-v1": 1, "timed": 2, "tail-timed": 2}.get(BUILDS[key][0], 0)
+    timed = {"timed-v1": 1, "timed": 2, "tail-timed": 2, "exact-timed": 2}.get(BUILDS[key][0], 0)
     trace = ("sd_total sd_gap_count sd_rows sd_gaps bird_ticks_fdt bird_sd_fdt "
              "fdt_initrd fdt_shrink_to_minimum").split()
     for name in SYMBOLS + (trace if timed else []):
@@ -157,7 +159,8 @@ def compare(rows):
                     not 0 <= saved <= int(size % 512 != 0) or
                     (layout == "linear" and size > 512 and size % 512 and saved != 1)):
                 raise ValueError(f"tail changed more than the last request on {codec} {layout} {ram} MiB")
-        for control, timed in (("tail", "tail-timed"), ("window", "timed-v1"), ("window", "timed")):
+        for control, timed in (("exact", "exact-timed"), ("tail", "tail-timed"),
+                               ("window", "timed-v1"), ("window", "timed")):
             if timed in counts and control in counts and counts[timed] != counts[control]:
                 raise ValueError(f"{timed} changed reader counts on {codec} {layout} {ram} MiB")
         if "window" not in counts:
