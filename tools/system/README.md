@@ -846,8 +846,12 @@ metadata. Leave the existing installation and configurator packs unchanged.
 Keep the following artifacts private pending source, license and security
 review. A digest establishes identity only.
 
-* DraStic is closed. Its package contains the permission record. Its stripped
-  executable matches the reference SHA-256. Preserve alternate DS cores.
+* DraStic is the preferred DS emulator. Its closed package contains the
+  permission record. Its stripped executable matches the reference SHA-256.
+  Only the full provider set installs [start_drastic.sh](start_drastic.sh).
+  The build checks its save directories, failures and mapper lifetime
+  with temporary files. See [gameplay checks](../../docs/BOOT_TO_GAME_HANDOFF.md#drastic-on-the-full-system).
+  Keep optional DS cores separate.
 * PortMaster's sealed payload includes precompiled helpers, libraries and
   runtimes. The separate /work/providers/reader tree reproduces the selected
   KOReader port import, including HarbourMaster's signature line. Never copy

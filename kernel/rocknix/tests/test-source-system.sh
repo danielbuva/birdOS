@@ -993,6 +993,7 @@ done
     done
 )
 test ! -e "$BIRD_SOURCE_DIR/storage"
+python3 -B "$dir/check-drastic.py" "$dir/start_drastic.sh"
 # A failed seed must not mark the profile configured or replace existing files.
 sed -e "s|/storage|$BIRD_SOURCE_DIR/storage|g" -e "s|/usr/config|$BIRD_SOURCE_DIR/defaults|g" \
     -e 's/^sync$/:/' "$dir/userconfig.sh" >"$BIRD_SOURCE_DIR/seed"

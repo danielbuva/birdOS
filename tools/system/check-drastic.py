@@ -1,0 +1,177 @@
+"""Run the source starter with a fake program, mapper and disposable storage."""
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import time
+
+
+def executable(path, text):
+    path.write_text("#!/bin/bash\n" + text)
+    path.chmod(0o755)
+
+
+def check(root, starter):
+    profile = root / "storage/.config/drastic"
+    roms = root / "storage/roms"
+    game = roms / "NDS/A (1) [x] & B.zip"
+    game.parent.mkdir(parents=True)
+    game.write_bytes(b"test")
+    profile.parent.mkdir(parents=True)
+    defaults = root / "defaults/drastic"
+    (defaults / "config").mkdir(parents=True)
+    (defaults / "drastic.gptk").write_text("controls")
+    (defaults / "config/drastic.cfg").write_text(
+        "hires_3d = 1\nthreaded_3d = 1\nfix_main_2d_screen = 0\nbackup_in_savestates = 1\n")
+    executable(defaults / "drastic", """
+[[ -d backup && -d savestates && -f "$1" && $DSHOOK_SHADER == lcd &&
+   $DSHOOK_MIC_THRESH == 2 && $SDL_TOUCH_MOUSE_EVENTS == 0 ]] || exit 2
+printf '%s' "$1" >"$LAB/ran"
+if [[ -f $LAB/hold ]]; then exec sleep 20; fi
+exit 17
+""")
+    executable(root / "mapper", """
+[[ $# == 4 && $1 == -sudokill && $2 == drastic && $3 == -c && $4 == drastic.gptk &&
+   $SDL_GAMECONTROLLERCONFIG_FILE == "$LAB/defaults/SDL-GameControllerDB/gamecontrollerdb.txt" ]] || exit 3
+echo "$$" >"$LAB/pid"
+exec sleep 20
+""")
+    header = """
+set_kill() { :; }
+get_setting() {
+    case $1 in
+        threaded_3d) echo 1 ;;
+        microphone_sensitivity) echo 2 ;;
+        shader) echo lcd ;;
+    esac
+}
+"""
+    if sys.platform == "darwin":
+        # BSD utilities on the host. The provider check runs Linux as well.
+        header += """
+ln() { [[ $1 == -sT ]] || exit 3; command ln -s "$2" "$3"; }
+mv() { [[ $1 == -nT ]] || exit 3; command mv -n "$2" "$3"; }
+sed() { [[ $1 == -i ]] || exit 3; shift; command sed -i '' "$@"; }
+"""
+    script = starter.read_text()
+    script = script.replace("/storage/", f"{root}/storage/").replace("/usr/config/", f"{root}/defaults/")
+    script = script.replace("/usr/bin/gptokeyb", f"{root}/mapper").replace("/usr/lib/libdrastouch.so", "")
+    ran = root / "ran"
+    env = dict(LAB=str(root), PATH=os.environ["PATH"])
+
+    def launch(ok=True, before=""):
+        ran.unlink(missing_ok=True)
+        executable(root / "start", script.replace(". /etc/profile", header + before))
+        result = subprocess.run(["bash", root / "start", game],
+                                cwd=root, env=env,
+                                capture_output=True, timeout=8)
+        assert result.returncode == (17 if ok else 1), (result.returncode, result.stderr)
+        assert ran.exists() == ok and (not ok or ran.read_text() == str(game))
+
+    # Failed first copy must not leave a partial profile.
+    launch(False, 'cp() { return 1; }')
+    assert not profile.exists() and not list(profile.parent.glob("drastic.*"))
+    launch()
+    backup, slots = profile / "backup", profile / "savestates"
+    assert backup.samefile(roms / "NDS") and slots.samefile(roms / "savestates/nds")
+    expected = {path: path.lstat().st_ino for path in (backup, slots)}
+    launch()
+    assert all(path.is_symlink() and path.lstat().st_ino == ino for path, ino in expected.items())
+
+    cfg = profile / "config/drastic.cfg"
+    cfg.rename(cfg.with_suffix(".linked"))
+    cfg.symlink_to("drastic.linked")
+    launch()
+    assert cfg.is_symlink() and "backup_in_savestates = 1" in cfg.read_text()
+
+    # A second directory is possible on case-sensitive storage.
+    if not (roms / "nds").exists():
+        (roms / "nds").mkdir()
+        backup.unlink()
+        cart = roms / "NDS" / (game.stem + ".dsv")
+        cart.write_bytes(b"keep")
+        launch(False)
+        assert not backup.exists() and cart.read_bytes() == b"keep"
+        backup.symlink_to(roms / "nds")
+        launch(False)
+        assert backup.samefile(roms / "nds") and cart.read_bytes() == b"keep"
+        cart.unlink()
+        launch()
+        (roms / "nds").rmdir()
+
+    for path in (backup, slots):
+        path.unlink()
+        path.mkdir()
+        (path / ".keep").write_bytes(b"personal")
+        (path / "other").mkdir()
+        (path / "other/title").write_bytes(b"other")
+    data = backup / (game.stem + ".dsv")
+    state = slots / (game.stem + "_0.dss")
+    data.write_bytes(b"cartridge")
+    state.write_bytes(b"point")
+    saved = {p: p.read_bytes() for d in (backup, slots) for p in d.rglob("*") if p.is_file()}
+    launch()
+    for dest, source in ((roms / "NDS", data), (roms / "savestates/nds", state)):
+        conflict = dest / source.name
+        conflict.write_bytes(b"different")
+        launch(False)
+        assert conflict.read_bytes() == b"different"
+        conflict.unlink()
+    assert all(p.read_bytes() == blob for p, blob in saved.items())
+
+    backup.rename(profile / "custom")
+    backup.symlink_to("custom")
+    launch()
+    assert os.readlink(backup) == "custom" and data.read_bytes() == b"cartridge"
+    slots.rename(profile / "old")
+    slots.symlink_to("missing")
+    launch(False)
+    assert os.readlink(slots) == "missing" and (profile / "old" / state.name).read_bytes() == b"point"
+    slots.unlink()
+    slots.write_bytes(b"keep")
+    launch(False)
+    assert slots.read_bytes() == b"keep"
+    slots.unlink()
+    launch(False, 'ln() { return 1; }')
+    assert not slots.exists()
+    launch()
+    assert slots.is_symlink() and data.read_bytes() == b"cartridge"
+
+    # Cancel the foreground group with an unrelated mapper still running.
+    (root / "hold").touch()
+    pid = root / "pid"
+    pid.unlink(missing_ok=True)
+    ran.unlink()
+    with subprocess.Popen(["sleep", "20"]) as other:
+        try:
+            with subprocess.Popen(["bash", root / "start", game], cwd=root, env=env,
+                                  start_new_session=True, stderr=subprocess.PIPE) as child:
+                try:
+                    for _ in range(300):
+                        if ran.exists() and pid.exists() and pid.stat().st_size:
+                            break
+                        time.sleep(.01)
+                    assert ran.exists() and pid.is_file()
+                finally:
+                    os.killpg(child.pid, signal.SIGTERM)
+                    child.communicate(timeout=4)
+                assert child.returncode != 0
+            assert other.poll() is None and data.read_bytes() == b"cartridge"
+            try:
+                os.kill(int(pid.read_text()), 0)
+            except ProcessLookupError:
+                pass
+            else:
+                raise AssertionError("mapper outlived the cancelled session")
+        finally:
+            other.terminate()
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise SystemExit("enable Python checks")
+    with TemporaryDirectory() as d:
+        check(Path(d), Path(sys.argv[1]))
+    print("PASS DraStic profile, saves, links, conflicts, setup failures and exit status")

@@ -692,6 +692,7 @@ expected_host_only = {
     **{f"tools/system/{name}": ("test-source-system.sh",) for name in (
         "reader.sh", "reader.sources", "reader.patch", "check-reader.lua", "reader-catalogs.lua",
         "providers.sh", "providers.sources", "port-libs.sh", "ports.sha256", "install-providers.sh", "armhf_defconfig", "armhf.sh", "armhf.sources", "armhf.mk", "start_portmaster.sh", "portmaster-control.txt",
+        "start_drastic.sh", "check-drastic.py",
         "bird-session.h", "bird-session.patch", "check-session.c",
         "bird-resume.h", "bird-resume.patch", "check-resume.c",
         "bird-save.h", "bird-publish.patch", "bird-exit.patch", "bird-start.patch", "bird-media.patch", "rewind.patch", "check-rewind.c", "check-save.c", "check-saves.py", "bird-pair.h", "bird-pair.patch", "check-stop.c", "check-pairs.py", "check-files.c", "check-files.py", "check-migrate.py",

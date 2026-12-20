@@ -1238,7 +1238,6 @@ that picked the wrong frontend and missed the rename marker.
 ## Provider checks before retained data
 
 - The selected OpenBOR launcher removed unrelated entries under Paks
-  and the full DraStic launcher removed real backup and savestates trees
   in disposable fixtures. No inference about a user's card. Require a
   checked short single-game path with the original save identity. Preserve
   real directories and conflicting links through failure, cancel and exit.
@@ -1252,6 +1251,36 @@ that picked the wrong frontend and missed the rename marker.
   including immediate exit. Keep run-ahead off. Compare asymmetric raw
   inputs across consumers before resolving conflicting X/Y labels.
   Preserve Y Favorites.
+
+### DraStic on the full system
+
+NDS selects standalone DraStic through runemu. The native-only image
+omits it. The old starter removed real backup and savestates trees on
+launch. The [source starter](../tools/system/start_drastic.sh) leaves
+them in place, links only missing paths and stops on conflicting stores
+for the same game. It reaps its own mapper. The mapper and SDL still
+use the controller database. The old extra discovery step produced no
+bindings consumed by this command. Test setup failures, custom links,
+cancellation and exit status with [check-drastic.py](../tools/system/check-drastic.py).
+
+The pinned arm64 executable and touch shim ran the authored DS cartridge
+in an isolated X11 container with Mesa software GLES2, dummy audio and
+an idle mapper stand-in. Captured changing 256×192 textures and nonzero
+stereo samples. A probe cartridge added the number of frames with A down
+to save byte 33. Two completed raw launches with virtual joystick button
+1 held across 18 presentations gave 18 then 36 with frame skip off.
+Seven successive launches reached 126 in a separate traced run. An
+extra test binding saved a numbered state. Some launches timed out even
+before input. This does not qualify loading, durability, pacing or controls.
+
+For C use a disposable profile and game copy. Compare fresh and repeated
+launch, exit, relaunch, mapper teardown, screen swap, audio and the same
+orientation and title as the [DS display baseline](../REGRESSION_BASELINES.md).
+Confirm the actual SDL renderer first. The source SDK tested here lacks
+desktop OpenGL in SDL. The prior GLES2 column corruption on hardware is
+a blocker until checked. Test the physical pad and an external pad and
+compare an in-game save after loading a previous slot. Keep retained
+profiles out of these trials.
 
 ## Deferred physical checklist
 

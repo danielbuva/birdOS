@@ -25,8 +25,8 @@ ln -s /storage/.config/ppsspp/assets "$dest/bin/assets"
 
 optional=()
 if [[ $1 == providers ]]; then
-    install -m755 "$board"/drastic-sa/scripts/* /recipe/start_portmaster.sh "$dest/bin/"
-    sed -i 's/@HOTKEY@//g' "$dest/bin/start_drastic.sh"
+    install -m755 /recipe/start_drastic.sh /recipe/start_portmaster.sh "$dest/bin/"
+    python3 -B /recipe/check-drastic.py "$dest/bin/start_drastic.sh"
     nds=$dest/config/drastic
     mkdir -p "$nds"/{config,microphone}
     cp -r drastic/drastic_aarch64/. "$nds/"
