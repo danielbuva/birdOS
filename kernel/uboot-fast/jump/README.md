@@ -142,11 +142,11 @@ and module signing is off on this kernel.
   later. It uses polled register access, reads the voltage back, never selects
   an unlocked PLL, and stays at 1008 MHz on any doubt. Status, voltages and
   PLL are in `bird,boot-cpu`. Not in the package.
-* `card-quick.patch`: the first card setup skips power-up waits of 1 to 2 ms
-  each, because the supply never switches and SPL just read the card. A short
-  setup that fails is repeated with the full waits, and so is everything
-  after it. One harness boot: 684.6 ms against 690.7 for the same build without
-  it. Card recovery with it is untested.
+* `card-quick.patch`: shorten the first power-up waits in proper because
+  SPL just read the powered card. The [retry](#which-setup-errors-get-a-retry)
+  covers only the initial operating-condition exchange. One harness boot
+  took 684.6 ms against 690.7 for the same build without it. Physical
+  card recovery with it remains untested.
 * `safe.patch` (after `card-quick`; needs `REGULATOR_AXP` left on): see
   [safe mode](#safe-mode). `safe-hang.patch` is bench only and hangs at a
   point chosen by one byte.
@@ -442,10 +442,11 @@ its own userspace watchdog. It needs an adopted loader.
 
 ## Safe mode
 
-Experimental, in the loader on B's card since 2026-12-19. A start that hangs in U-Boot
-proper restarts by itself, and the next one takes the original path: no early
-caches, SPL's CPU clock, card reads without DMA, full waits, sectors reread at
-every open and the power rails set up again.
+Experimental, in the loader on B's card since 2026-12-19. After an
+unfinished fast start the next start uses a conservative path. It skips
+early caches, keeps SPL's CPU clock, reads without DMA, restores the
+card protocol waits, rereads sectors at every open and sets up the rails
+again. A real hang on B's installed loader remains untested.
 
 An RTC scratch word (`0x07000118`) counts starts that did not finish. Proper
 raises it and starts the 16 s watchdog before anything else, and clears it
@@ -493,6 +494,30 @@ ms, all 20 harness starts on the fast path, no hang or slow read:
 The harness rows read a contiguous copy of BIRD, the last row reads BIRD
 itself. The deferred kernel refuses `birdjump.ko`, so follow it with a normal
 boot.
+
+### Which setup errors get a retry
+
+The [first-setup change](patches/card-quick.patch) retries an error
+returned from `__mmc_get_op_cond` once with full protocol waits.
+Safe mode uses the full waits on both attempts. Both modes poll the
+controller reset bits. The Sunxi driver has no separate `reinit`
+callback to repeat the initial controller probe here.
+
+A diskless guest called the linked [block probe](https://github.com/u-boot/u-boot/blob/v2026.01/drivers/mmc/mmc-uclass.c#L501-L516)
+with scripted SD commands. In both paths of `7b370b2a`, failing the
+first CMD0, CMD55 or ACMD41 led to a second CMD0 and successful setup.
+Failing CMD0 twice returned an error. A single failure of CMD3, CMD9,
+CMD7 or the first CMD6 capability query returned an error **without**
+a new CMD0. CMD2 and ACMD51 had their own command retries. These are
+initialization failures before the first file read. The later PIO
+reread policy cannot recover them.
+
+The configured `sysboot mmc 0:1` path returns a failed block probe to
+the file lookup. Returning from autoboot reaches `bird_boot_failed`.
+The [RTC and watchdog](#safe-mode) govern the next start. The guest
+tested the probe's return, without a physical controller, power cycling
+or a watchdog reset. None of these scripted errors has been identified
+as the cause of the intermittent slow reads.
 
 ### Time outside file reads
 

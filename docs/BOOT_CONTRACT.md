@@ -21,6 +21,46 @@ Every item has one of these labels:
 No loader is frozen. Nothing here is a release commitment. Change this
 page in the same commit as any change to a contract it describes.
 
+## Pre-release architecture pass (Deferred)
+
+Keep B/B on its installed experimental loader. Revisit the long-term
+loader and hardware choices once the rest of birdOS is better understood.
+There is no first-image decision.
+
+**Measured on B.** The [recorded times on B](#the-safe-mode-loader-on-b-experimental)
+are 1311.6 ms to a usable menu on power-up and 1177.4 ms on restart.
+In a separate [paired harness experiment](../kernel/uboot-fast/jump/README.md#early-archive-comparison)
+the smaller musl payload saved 53.50 ms loading and unpacking. B still
+executed its installed tools during those boots. Do not subtract that
+result from the installed times or add gains from different experiments.
+
+**What the investigation established.** The [cold difference](#where-cold-and-safe-boots-spend-time)
+is already 133.36 ms at the first marker in proper. The intermittent
+delays are a separate observation. Six detailed slow starts spent an
+extra 885–2619 ms inside the file reads. No slow start has a command
+trace. Both DMA and PIO can slow down. The apparent 30 ms intervals
+and alignment model leave the cause open. The guest tests, bounds
+checks and offline reports improve diagnosis. None establishes a new
+boot time on the installed system.
+
+**Highest-value measurements when work resumes** require stable
+power, physical recovery and a matching set of artifacts.
+
+1. Compare power-ons and restarts using one loader, kernel, DTB, early
+   archive and SYSTEM. Record actual power-on, first firmware marker,
+   Linux origin, usable menu and storage separately. If early tracing is
+   approved, split ROM, DRAM setup, card readiness, FIT reads and BL31.
+   Record the negotiated width and rate in SPL and proper independently.
+2. Pair an ordinary untraced start with a [single-pass SD trace](../kernel/uboot-fast/jump/README.md#sd-read-observations)
+   at the same file placement. Keep the first and last small reads,
+   response, progress, decoder and completion intervals. Follow the
+   same boot through Linux disk registration, partition listing and the
+   FAT check. Check trace coverage and overhead before attributing gaps.
+3. Qualify the [read bounds](../kernel/uboot-fast/jump/README.md#controller-fault-replay),
+   late TF1 wait, watchdog handoff and recovery separately. Then assess
+   [RAM variants](#open-decisions) and the [first-image options](#first-image-proposed-owner-review)
+   together with partition size and the future loader replacement path.
+
 ## Current contract
 
 ### Card layout (Verified)
