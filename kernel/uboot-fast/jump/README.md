@@ -504,11 +504,22 @@ still take just 4 ms. All returned the right data. The stage totals
 cannot distinguish a slow command from repeated short waits.
 
 None of the next 108 boots showed it. Writes (64 MiB plus 2,000 small sync
-writes), an 8 GB read (three boots) and the 10-minute RAM, GPU and card
-load (two boots) did not reproduce it, although all three boots after that
-load had been slow earlier. Capture command, first data, final descriptor,
-controller completion and busy release together on a slow boot before
-changing transfer sizes or timeouts to address it.
+writes) and an 8 GiB read (three boots) did not reproduce it. Joining
+the six 10-minute RAM, GPU and card loads by the previous boot ID shows
+that the first three were followed by slow starts and the next three by
+normal starts. Two normal starts had the same 622–623 second interval
+from workload launch to restart as the slow ones. The other followed
+after 673 seconds and used a different kernel reader.
+
+Match the six detailed slow boots by recorded payload name and loaded
+file sizes on the same system. Relative to their ordinary controls
+(2–12 per arm), time inside the four files' MMC reads rose by
+885–2,619 ms. The two decoder counters together differed by −0.28 to
++0.11 ms and the recorded MMC init interval by less than 0.002 ms.
+The old zstd decoder moved 94.88 ms into the read and left 94.77 ms
+less at its end. Do not sum concurrent time or apply this split to the
+current decoder. These observations localize the excess to the read
+intervals. They do not distinguish card, bus, controller or polling.
 
 ### Where to look for a pause
 
@@ -520,7 +531,7 @@ nor an explanation limited to FAT lookups accounts for all the evidence.
 
 One testable model is a wait on entry to each aligned 2 MiB region of
 a command. Count a region again on a separate command. Match each slow
-arm to its ordinary boots with the same loader payload and file sizes.
+arm to its ordinary boots as above.
 The six selector excesses divided by eight give a median 30.3765 ms per
 request. Use that value unchanged for the kernel. The two ordinary
 46-command traces supply the FAT positions, and the two raw arms supply

@@ -295,9 +295,9 @@ qualification. A cold start on B is covered above.
   fit five kernel stage totals but other widths fit too. No slow boot
   has command-level evidence. The optional [SD trace](../kernel/uboot-fast/jump/README.md#sd-read-observations)
   passed scripted and guest tests only. Keep placement and timeout
-  decisions open until the positions of pauses are measured. All three boots
-  after one 10-minute heavy load were slow, but two later boots after the
-  same load and three after an 8 GB read were normal.
+  decisions open until the positions of pauses are measured. Of six
+  starts after a 10-minute heavy load the first three were slow and the
+  next three normal. Three after an 8 GiB read were also normal.
   Five of the eight also missed [TF1 partition discovery](../kernel/uboot-fast/jump/README.md#partition-discovery-after-a-slow-read)
   in Linux. The development archive extends its existing event wait once
   when the whole disk is present. Only the guest has tested this change.
