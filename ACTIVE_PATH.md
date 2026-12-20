@@ -363,8 +363,13 @@ host; it does not add a U-Boot A/B state machine.
    The exit helper checks the invocation and activity together, allows at
    least four seconds after TERM before escalation and rechecks ownership
    under the session lock. Normal return and the global exit chord both reap
-   the entire boundary before the launcher resumes. Before a content or
-   PortMaster handoff, the launcher first commits authoritative UI state and
+   the entire boundary before the launcher resumes. The [development
+   launcher](launcher/README.md#return-from-content) rebuilds the menu from
+   a volatile snapshot once input has reopened. The installed reference
+   below uses a previous return protocol.
+
+   Before a content or PortMaster handoff, the installed launcher first
+   commits authoritative UI state and
    may atomically publish a volatile descriptor bound to the exact visible RGB
    pixels of the measured one-page XRGB8888 framebuffer plus the displayed
    battery and Favorites state. An independent descriptor digest protects that
@@ -487,12 +492,15 @@ that verified mode the early payload omits the duplicate XRGB page and returns
 to the retained 262,144-byte compressed-overlay ceiling. The final-root asset
 remains present in either mode for recovery after content. No mode introduces
 a runtime PNG or BMP decoder.
-Current enforced budgets are 600,000 release / 660,000 profile bytes for the
-final launcher, 610,000 / 670,000 bytes for the early launcher, 786,432
+The builder allows 610,000 release / 670,000 profile bytes for the final
+launcher and 620,000 / 680,000 for the early launcher. The optional cartridge
+shelf has 16,000 extra bytes. Other limits are 786,432
 compressed early-overlay bytes with the native fallback or 262,144 bytes with
 verified U-Boot reuse, 2,100,000 physical framebuffer bytes for a cold Phase 5A
 base-plus-menu render, 500,000 bytes for a verified inherited-base menu overlay
-and 65,536 bytes for a matched application return. The generated boot contract
+and one page written with no readback for a rebuilt application return.
+The installed matched return allowed 65,536 bytes written after two full
+page reads across launch and return. The generated boot contract
 separately records 345,600 logical pixels, 1,036,800 visible bytes, one
 framebuffer page and 1,382,400 physical XRGB bytes.
 The current generated catalogue additionally enforces host-test ceilings of

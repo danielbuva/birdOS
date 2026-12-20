@@ -363,6 +363,37 @@ earlier but ALSA failed in five of six runs. Active service units alone
 did not prove audio readiness. Recheck the need for this job on the
 independent kernel before removing it.
 
+### Returning to the selected row
+
+Isolated C, four CPUs, installed kernel, RAM multilib `03c6cb28bfdc`.
+Swapped only the [launcher pair](../launcher/README.md#return-from-content)
+(`4ddcc3edf155` / `39bf87aa4a4f` to `494298fb4d7c` / `efd0abe383f1`).
+Four alternating pairs of fresh starts, three launches per start with
+eight seconds of idle audio before each. Synthetic Gambatte game, fixed
+title and private input. Medians [range] in ms unless marked.
+
+| Boundary | Read both frames | Rebuild on return |
+| --- | ---: | ---: |
+| Request to launcher exit | 38 [37–38] | 0 [0–1] |
+| Replacement launcher start to usable frame | 39 [38–40] | 3 [2–3] |
+| Exit helper invocation to usable menu | 218 [207–226] | 178 [173–186] |
+| Launcher peak RSS, KiB | 248 [248–252] | 954 [916–1040] |
+| Returned launcher PSS, KiB | 244 [244–248] | 356 [356–364] |
+
+All 24 returned images matched the visible RGB reference. Three additional
+returns per arm matched the moving title sampled just before selection.
+The new path touches the wallpaper again. Cold card reads after cache
+eviction and physical button-to-photon latency remain unmeasured.
+
+In six more alternating pairs, queue A before signalling storage readiness
+to the real early launcher. The data was already mounted. From observed
+PID 1, RetroArch started at 1193 → 1192 ms, PCM advanced at 2490 → 2494 ms
+and the second display change was at 2535 → 2537 ms. The handoff saving
+precedes PID 1 in this harness. Every run launched once, returned to the
+right row and accepted B after controller reconnection. Separate trials
+covered cancellation, a missing file, keeping or replacing an intent and
+returning from music, video and books.
+
 ### Who starts applications
 
 Keep the early launcher ahead of the manager. Keep service ownership

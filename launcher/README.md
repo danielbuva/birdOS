@@ -17,6 +17,24 @@ owns the card catalogue. `CLAUDE.md` lists the architectural constraints.
 - Favorites are exact paths, replaced atomically, loaded after storage.
 - Storage readiness changes state without redrawing the screen.
 
+## Return from content
+
+The development launcher commits the view and selection before handoff.
+On the exact one-page panel it can also save a v6 record under `/run`.
+The record covers the displayed battery, Favorites and selected text
+offset. Require an exact length, intact digest, valid counts, both catalogue
+identity words and a matching UI checkpoint. No return record authorizes a
+launch. Old, damaged or missing records take the normal full-render path.
+
+The previous launcher read all 1,382,400 bytes twice to leave a matching
+page alone. Those reads are slow on C. After input opens, rebuild each
+16-row strip in 48 KiB of aligned static scratch and publish every pixel
+once. This keeps text and backdrop together even if the application changed
+every pixel. One barrier publishes the complete menu. Deferred cleanup
+discards scratch pages and keeps the footer ready for input. The early
+binary has no strip buffer. Boot artwork verification, ordinary dirty
+updates and the separate optional slot launcher retain their own paths.
+
 ## Active visual and asset architecture
 
 The current 720x480 visual architecture is inspired by Mister Menu's ES-DE

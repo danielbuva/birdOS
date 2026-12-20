@@ -87,8 +87,9 @@ Limits: 65,536 games (u16 path order), 256 systems, 256 media categories,
   the file is gone).
 - Return from content: the final-root launcher reads the same header (page
   cache) before restoring the saved page, so saved indexes always refer to the
-  right catalogue. Saved UI and retained-frame state carry the catalogue
-  identity; the retained favorites bitmap hashes only its used bytes.
+  right catalogue. The saved UI carries the catalogue tag. The [return
+  record](../launcher/README.md#return-from-content) also checks both full
+  identity words and stores only the used bytes of the Favorites bitmap.
 - Binary: about 8 KB larger (loader and view); budgets raised by 10 KB.
 - Indexer: starts 8 s after the supervisor, waits while any content runs,
   runs at `nice 19` and idle I/O class, and pauses between folders if content

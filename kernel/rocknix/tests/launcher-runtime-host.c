@@ -17,6 +17,8 @@
 #define EIO_LINUX 5
 #define EBADF_LINUX 9
 
+static unsigned fake_drop_calls;
+static int fake_drop_invalid;
 static long fake_now_ms;
 static long fake_now_sub_ms_ns;
 static long fake_open_result;
@@ -94,7 +96,7 @@ _Alignas(8) static u8 fake_framebuffer[TEST_FB_WIDTH * TEST_FB_HEIGHT *
 _Alignas(8) static u8 fake_framebuffer_reference[
     TEST_FB_WIDTH * TEST_FB_HEIGHT * TEST_FB_BYTES_PER_PIXEL * 2U];
 #ifdef BIRD_TEST_STATIC_BASE_XRGB
-_Alignas(8) static u8 fake_static_base[STATIC_BASE_BYTES];
+_Alignas(RETURN_PAGE) static u8 fake_static_base[STATIC_BASE_BYTES];
 #endif
 #ifdef BIRD_PROFILE
 #define PROFILE_LOG_BYTES 16384U
@@ -117,6 +119,23 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     (void)a5;
     if (fake_syscall_trace_count < FAKE_SYSCALL_TRACE_MAX)
         fake_syscall_trace[fake_syscall_trace_count++] = number;
+    if (number == 233) {
+        int safe = a0 == (long)return_strip && a1 == sizeof(return_strip);
+#ifdef BIRD_TEST_STATIC_BASE_XRGB
+        long offset = a0 - (long)fake_static_base;
+        long start = THEME_RESTORE_FOOTER_OFFSET +
+            (MENU_STATUS_Y - THEME_RESTORE_FOOTER_Y0) * THEME_RESTORE_FOOTER_STRIDE;
+        long end = THEME_RESTORE_FOOTER_OFFSET +
+            (MENU_HELP_Y + MENU_STATUS_H - THEME_RESTORE_FOOTER_Y0) *
+                THEME_RESTORE_FOOTER_STRIDE;
+        if (offset >= 0 && offset + a1 <= (long)STATIC_BASE_BYTES &&
+            (offset + a1 <= start || offset >= end)) safe = 1;
+#endif
+        if (!safe || ((u64)a0 & (RETURN_PAGE - 1U)) || a1 <= 0 ||
+            a2 != MADV_DONTNEED) fake_drop_invalid = 1;
+        fake_drop_calls++;
+        return -EIO_LINUX; /* Advice is optional. */
+    }
     if (number == 26) {
         fake_inotify_init_calls++;
         return fake_inotify_init_result;
@@ -1610,8 +1629,6 @@ static int run_phase5_startup_tests(void) {
     struct frame_resume_state fallback_state;
     struct startup_work_state work;
     u32 candidate;
-    u64 byte_offset;
-    u8 saved_byte;
     int ok = 1;
     int seen_input_index[INPUT_EVENT_SCAN_COUNT];
     int order;
@@ -1638,15 +1655,12 @@ static int run_phase5_startup_tests(void) {
                         INPUT_EVENT_SCAN_COUNT - 1,
                 "hardware input event was not tried before fallback scan");
     input_fd = -1;
-    ok &= check(!retained_frame_can_wait_for_verification(
-                        FRAME_RECOVERY_CANDIDATE),
-                "retained rows survived without an open input descriptor");
+    ok &= check(!can_rebuild_menu(FRAME_RECOVERY_CANDIDATE),
+                "menu rebuilt without an open input descriptor");
     input_fd = FAKE_FD;
-    ok &= check(retained_frame_can_wait_for_verification(
-                        FRAME_RECOVERY_CANDIDATE) &&
-                    !retained_frame_can_wait_for_verification(
-                        FRAME_RECOVERY_MATCHED),
-                "retained-row gate did not require an open candidate");
+    ok &= check(can_rebuild_menu(FRAME_RECOVERY_CANDIDATE) &&
+                    !can_rebuild_menu(FRAME_RECOVERY_REBUILT),
+                "menu rebuild did not require a candidate and working input");
 
     /* The production helper is called only after an input drain. A failed or
      * reconnecting drain cannot run background work, and one clean sample
@@ -1736,8 +1750,8 @@ static int run_phase5_startup_tests(void) {
                 "fresh boot probed a previous launcher's checkpoints");
     prepare_startup_resume(&work, &state, 0);
     ok &= check(!work.resume_loaded && work.frame_recovery == FRAME_RECOVERY_NONE &&
-                    fake_open_calls == 2U,
-                "final-root startup did not check both checkpoints");
+                    fake_open_calls == 1U,
+                "missing authoritative checkpoint did not skip the snapshot");
     setup_main_view();
     clear_favorites();
     favorites_loaded = 1;
@@ -1945,92 +1959,52 @@ static int run_phase5_startup_tests(void) {
                     state.battery_percent == 77 &&
                     state.favorite_count == 1U &&
                     bitmap_is_favorite(state.favorites, 0U) &&
-                    frame_resume_state_matches(&state),
-                "exact retained framebuffer did not qualify for recovery");
+                    qualify_frame_resume(&state) == FRAME_RECOVERY_CANDIDATE,
+                "consistent displayed state did not qualify for recovery");
     pending_render_invalid = RENDER_INVALID_CONTENT;
     ok &= check(capture_frame_resume_state(&state) < 0,
-                "stale content pixels qualified for retained recovery");
+                "unfinished content redraw qualified for a snapshot");
     pending_render_invalid = 0U;
 
-    /* X has no scanout-visible bits in the exact measured framebuffer. DRM
-     * may normalize it while ownership changes, so X-only differences must
-     * not force a visually redundant full render. */
-    saved_byte = fake_framebuffer[3U];
-    fake_framebuffer[3U] ^= 0xffU;
-    reset_frame_recovery_diagnostics();
-    ok &= check(frame_resume_state_matches(&state) &&
-                    frame_recovery_fingerprint_attempted &&
-                    frame_recovery_region_mismatch_mask == 0U &&
-                    frame_recovery_unused_x_changed,
-                "unused-X-only change rejected a visible-equivalent frame");
-    fake_framebuffer[3U] = saved_byte;
-
-    byte_offset = 10U * RG34XX_FB_STRIDE + 10U * 4U;
-    saved_byte = fake_framebuffer[byte_offset];
-    fake_framebuffer[byte_offset] ^= 1U;
-    reset_frame_recovery_diagnostics();
-    ok &= check(!frame_resume_state_matches(&state) &&
-                    frame_recovery_region_mismatch_mask ==
-                        (1U << FRAME_REGION_HEADER) &&
-                    !frame_recovery_unused_x_changed,
-                "header RGB change passed retained-frame verification");
-    fake_framebuffer[byte_offset] = saved_byte;
-
-    byte_offset = 120U * RG34XX_FB_STRIDE + 10U * 4U;
-    saved_byte = fake_framebuffer[byte_offset];
-    fake_framebuffer[byte_offset] ^= 1U;
-    reset_frame_recovery_diagnostics();
-    ok &= check(!frame_resume_state_matches(&state) &&
-                    frame_recovery_region_mismatch_mask ==
-                        (1U << FRAME_REGION_CONTENT) &&
-                    !frame_recovery_unused_x_changed,
-                "content RGB change passed retained-frame verification");
-    fake_framebuffer[byte_offset] = saved_byte;
-
-    byte_offset = 450U * RG34XX_FB_STRIDE + 10U * 4U;
-    saved_byte = fake_framebuffer[byte_offset];
-    fake_framebuffer[byte_offset] ^= 1U;
-    reset_frame_recovery_diagnostics();
-    ok &= check(!frame_resume_state_matches(&state) &&
-                    frame_recovery_region_mismatch_mask ==
-                        (1U << FRAME_REGION_FOOTER) &&
-                    !frame_recovery_unused_x_changed,
-                "footer RGB change passed retained-frame verification");
-    fake_framebuffer[byte_offset] = saved_byte;
-
-    fake_framebuffer[3U] ^= 0xffU;
-    byte_offset = 120U * RG34XX_FB_STRIDE + 10U * 4U;
-    fake_framebuffer[byte_offset] ^= 1U;
-    reset_frame_recovery_diagnostics();
-    ok &= check(!frame_resume_state_matches(&state) &&
-                    frame_recovery_region_mismatch_mask ==
-                        (1U << FRAME_REGION_CONTENT) &&
-                    frame_recovery_unused_x_changed,
-                "combined X and RGB change lost recovery diagnostics");
-    fake_framebuffer[3U] ^= 0xffU;
-    fake_framebuffer[byte_offset] ^= 1U;
-
+    /* Neither an identical display nor an unrelated page can qualify
+     * a damaged snapshot. Pixel equality is checked after reconstruction. */
+    memset(fake_framebuffer, 0x5a, RG34XX_FB_BYTES);
+    state.scroll_offset++;
+    ok &= check(qualify_frame_resume(&state) != FRAME_RECOVERY_CANDIDATE,
+                "changed text position passed snapshot validation");
+    state.scroll_offset--;
     state.battery_percent = 78;
-    ok &= check(!frame_resume_state_matches(&state),
+    ok &= check(qualify_frame_resume(&state) != FRAME_RECOVERY_CANDIDATE,
                 "changed recovery metadata passed frame verification");
     state.battery_percent = 77;
     state.favorites[0] ^= 1U;
-    ok &= check(!frame_resume_state_matches(&state),
+    ok &= check(qualify_frame_resume(&state) != FRAME_RECOVERY_CANDIDATE,
                 "changed Favorites snapshot passed frame verification");
     state.favorites[0] ^= 1U;
     selection = 1U;
-    ok &= check(!frame_resume_state_matches(&state),
-                "changed UI state passed retained-frame verification");
+    ok &= check(qualify_frame_resume(&state) != FRAME_RECOVERY_CANDIDATE,
+                "changed UI state passed snapshot validation");
     selection = 0U;
-    ok &= check(frame_resume_state_matches(&state),
-                "restored retained frame no longer verified");
+    ok &= check(qualify_frame_resume(&state) == FRAME_RECOVERY_CANDIDATE,
+                "restored snapshot no longer verified");
+    state.catalog_id_b ^= 1U;
+    seal_frame_resume_descriptor(&state);
+    ok &= check(qualify_frame_resume(&state) == FRAME_RECOVERY_MISMATCH,
+                "different catalogue with the same UI tag qualified");
+    state.catalog_id_b ^= 1U;
+    state.favorite_count++;
+    seal_frame_resume_descriptor(&state);
+    ok &= check(qualify_frame_resume(&state) == FRAME_RECOVERY_MISMATCH,
+                "inconsistent Favorites count qualified");
+    state.favorite_count--;
+    seal_frame_resume_descriptor(&state);
     state.descriptor_hash_a ^= 1U;
 #ifdef BIRD_PROFILE
     bird_profile_reset();
 #endif
     reset_fake_file(FAKE_FD, 0, -EAGAIN);
     fake_payload = (const char *)&state;
-    fake_payload_bytes = sizeof(state);
+    fake_payload_bytes = frame_resume_bytes();
     ok &= check(read_frame_resume_candidate(&state) ==
                         FRAME_RECOVERY_INVALID &&
                     !frame_recovery_snapshot_restored,
@@ -2044,24 +2018,28 @@ static int run_phase5_startup_tests(void) {
 #endif
     state.descriptor_hash_a ^= 1U;
     state.version--;
-    ok &= check(!frame_resume_state_is_candidate(&state),
+    ok &= check(qualify_frame_resume(&state) != FRAME_RECOVERY_CANDIDATE,
                 "old frame descriptor version qualified for recovery");
 #ifdef BIRD_PROFILE
     bird_profile_reset();
 #endif
     reset_fake_file(FAKE_FD, 0, -EAGAIN);
     fake_payload = (const char *)&state;
-    fake_payload_bytes = sizeof(state);
+    fake_payload_bytes = frame_resume_bytes();
     ok &= check(read_frame_resume_candidate(&state) ==
                         FRAME_RECOVERY_INVALID,
                 "old frame descriptor version passed the read boundary");
     state.version = FRAME_RESUME_VERSION;
     reset_fake_file(FAKE_FD, 0, -EAGAIN);
     fake_payload = (const char *)&state;
-    fake_payload_bytes = sizeof(state) - 1U;
+    fake_payload_bytes = frame_resume_bytes() - 1U;
     ok &= check(read_frame_resume_candidate(&state) ==
                         FRAME_RECOVERY_INVALID,
                 "truncated frame descriptor passed the read boundary");
+    fake_payload_offset = 0U;
+    fake_payload_bytes = frame_resume_bytes() + 1U;
+    ok &= check(read_frame_resume_candidate(&state) == FRAME_RECOVERY_INVALID,
+                "extended frame descriptor passed the read boundary");
 #ifdef BIRD_PROFILE
     ok &= check(
         bird_profile.frame_fingerprint_physical_bytes_read == 0U &&
@@ -2072,7 +2050,7 @@ static int run_phase5_startup_tests(void) {
 
     reset_fake_file(FAKE_FD, 0, -EAGAIN);
     fake_payload = (const char *)&state;
-    fake_payload_bytes = sizeof(state);
+    fake_payload_bytes = frame_resume_bytes();
     input_fd = -1;
 #ifdef BIRD_PROFILE
     bird_profile_reset();
@@ -2081,13 +2059,13 @@ static int run_phase5_startup_tests(void) {
     ok &= check(candidate == FRAME_RECOVERY_CANDIDATE &&
                     restore_frame_resume_candidate(&state) ==
                         FRAME_RECOVERY_MISMATCH,
-                "retained frame was verified before input opened");
+                "return state was applied before input opened");
 #ifdef BIRD_PROFILE
     ok &= check(bird_profile.frame_fingerprint_physical_bytes_read == 0U &&
                     bird_profile.frame_fingerprint_visible_bytes_compared ==
                         0U &&
                     bird_profile.frame_fingerprint_pages_read == 0U,
-                "pre-input retained-frame path scanned framebuffer bytes");
+                "pre-input return path scanned framebuffer bytes");
 #endif
     input_fd = FAKE_FD;
     charging_state = -1;
@@ -2097,7 +2075,7 @@ static int run_phase5_startup_tests(void) {
     clear_favorites();
     favorites_loaded = 0;
     fake_payload_offset = 0U;
-    ok &= check(inspect_frame_resume() == FRAME_RECOVERY_MATCHED &&
+    ok &= check(inspect_frame_resume() == FRAME_RECOVERY_REBUILT &&
                     charging_state == 0 && battery_percent == 77 &&
                     displayed_charging_state == 0 &&
                     displayed_battery_percent == 77 &&
@@ -2105,21 +2083,10 @@ static int run_phase5_startup_tests(void) {
                     is_favorite(0U),
                 "published frame descriptor did not restore volatile display state");
 #ifdef BIRD_PROFILE
-    ok &= check(bird_profile.frame_fingerprint_physical_bytes_read ==
-                        RG34XX_FB_BYTES &&
-                    bird_profile.frame_fingerprint_visible_bytes_compared ==
-                        RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT * 3UL &&
-                    bird_profile.frame_fingerprint_pages_read == 1U,
-                "post-input recovery omitted framebuffer-read accounting");
-    printf("launcher profile benchmark scenario=frame-fingerprint "
-           "physical_bytes_read=%lu visible_bytes_compared=%lu "
-           "pages_read=%lu pixel_pair_iterations=%u\n",
-           (unsigned long)
-               bird_profile.frame_fingerprint_physical_bytes_read,
-           (unsigned long)
-               bird_profile.frame_fingerprint_visible_bytes_compared,
-           (unsigned long)bird_profile.frame_fingerprint_pages_read,
-           (unsigned)(RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT / 2U));
+    ok &= check(bird_profile.frame_fingerprint_physical_bytes_read == 0U &&
+                    bird_profile.frame_fingerprint_visible_bytes_compared == 0U &&
+                    bird_profile.frame_fingerprint_pages_read == 0U,
+                "return read the previous framebuffer");
     bird_profile_reset();
     load_favorites_and_update_view();
     ok &= check(bird_profile.render[
@@ -2128,7 +2095,10 @@ static int run_phase5_startup_tests(void) {
 #endif
 
     reset_fake_file(FAKE_FD, 0, 0);
+    begin_fake_file_write_capture();
     ok &= check(publish_frame_resume() == 0 &&
+                    fake_write_capture_bytes == frame_resume_bytes() &&
+                    fake_write_capture_bytes < sizeof(state) &&
                     fake_create_calls == 1U && fake_rename_calls == 1U &&
                     (strcmp(fake_rename_old_path, FRAME_RESUME_TEMP) == 0 ||
                      strcmp(fake_rename_old_path,
@@ -2137,20 +2107,24 @@ static int run_phase5_startup_tests(void) {
                      strcmp(fake_rename_new_path,
                             "bird-launcher-frame-resume") == 0),
                 "frame recovery descriptor was not atomically published");
+    end_fake_file_write_capture();
+    memset(&state, 0xa5, sizeof(state));
+    reset_fake_file(FAKE_FD, 0, -EAGAIN);
+    fake_payload = fake_write_capture;
+    fake_payload_bytes = frame_resume_bytes();
+    ok &= check(read_frame_resume_candidate(&state) == FRAME_RECOVERY_CANDIDATE,
+                "published snapshot did not round trip");
 
-    memcpy(fake_framebuffer_reference, fake_framebuffer, RG34XX_FB_BYTES);
-    for (byte_offset = 3U; byte_offset < RG34XX_FB_BYTES;
-         byte_offset += 4U)
-        fake_framebuffer[byte_offset] ^= 0xffU;
-    reset_frame_recovery_diagnostics();
-    ok &= check(frame_resume_state_matches(&state) &&
-                    frame_recovery_region_mismatch_mask == 0U &&
-                    frame_recovery_unused_x_changed,
-                "full-page unused-X normalization rejected retained RGB");
+    /* The entire prior display, including every X byte, can be damaged.
+     * Use an unrelated scratch fill to catch gaps in the composition. */
+    memset(fake_framebuffer, 0x3c, RG34XX_FB_BYTES);
+    memset(return_strip, 0x5a, sizeof(return_strip));
     selected_status = "RETURNED TO PREVIOUS SCREEN";
     setup_test_framebuffer(1U, fake_framebuffer);
     BIRD_PROFILE_RENDER(PROFILE_RENDER_RECOVERY);
     draw_recovery_update();
+    ok &= check(fb == fake_framebuffer,
+                "rebuild retained ownership of scratch instead of the display");
     setup_test_framebuffer(1U, fake_framebuffer_reference);
     setup_main_view();
     selected_status = "RETURNED TO PREVIOUS SCREEN";
@@ -2159,10 +2133,8 @@ static int run_phase5_startup_tests(void) {
     BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
     draw_screen();
     ok &= check(memcmp(fake_framebuffer, fake_framebuffer_reference,
-                       RG34XX_FB_BYTES) != 0 &&
-                    framebuffer_visible_rgb_equal(
-                        fake_framebuffer, fake_framebuffer_reference),
-                "retained-frame recovery differs visibly from a full render");
+                       RG34XX_FB_BYTES) == 0,
+                "reconstructed menu differs from a full render");
 
     setup_test_framebuffer(2U, fake_framebuffer);
 #ifdef BIRD_PROFILE
@@ -2170,7 +2142,7 @@ static int run_phase5_startup_tests(void) {
 #endif
     ok &= check(capture_frame_resume_state(&state) < 0 &&
                     inspect_frame_resume() == FRAME_RECOVERY_UNSUPPORTED,
-                "diagnostic framebuffer entered retained-frame fast recovery");
+                "diagnostic framebuffer entered strip recovery");
 #ifdef BIRD_PROFILE
     ok &= check(
         bird_profile.frame_fingerprint_physical_bytes_read == 0U &&
@@ -2179,9 +2151,8 @@ static int run_phase5_startup_tests(void) {
         "diagnostic framebuffer scanned the exact-path fingerprint");
 #endif
 
-    /* A sealed descriptor's volatile UI snapshot remains useful when a real
-     * RGB mismatch requires a full render. Restore it before that render so
-     * Favorites stars and displayed power do not wait for later navigation. */
+    /* Restore the exact Favorites and power snapshot before publishing.
+     * A long selected row must keep its displayed scroll position. */
     setup_test_framebuffer(1U, fake_framebuffer);
     view = VIEW_GAMES;
     active_system = 0U;
@@ -2205,18 +2176,18 @@ static int run_phase5_startup_tests(void) {
     battery_percent = -1;
     displayed_charging_state = -1;
     displayed_battery_percent = -1;
-    reset_frame_recovery_diagnostics();
+    frame_recovery_snapshot_restored = 0;
     input_fd = FAKE_FD;
-    ok &= check(restore_frame_resume_candidate(&fallback_state) ==
-                        FRAME_RECOVERY_MISMATCH &&
-                    frame_recovery_region_mismatch_mask == 7U &&
+    ok &= check(qualify_frame_resume(&fallback_state) == FRAME_RECOVERY_CANDIDATE &&
+                    restore_frame_resume_candidate(&fallback_state) ==
+                        FRAME_RECOVERY_REBUILT &&
                     frame_recovery_snapshot_restored && favorites_loaded &&
                     favorite_count == 1U &&
                     is_favorite(catalog_system_first(0U)) &&
                     charging_state == 0 && battery_percent == 77,
-                "RGB fallback discarded the sealed display snapshot");
-    BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
-    draw_screen();
+                "rebuild discarded the sealed display snapshot");
+    BIRD_PROFILE_RENDER(PROFILE_RENDER_RECOVERY);
+    draw_recovery_update();
     memcpy(fake_framebuffer_reference, fake_framebuffer, RG34XX_FB_BYTES);
     clear_favorites();
     favorites_loaded = 0;
@@ -2232,6 +2203,46 @@ static int run_phase5_startup_tests(void) {
     ok &= check(memcmp(fake_framebuffer, fake_framebuffer_reference,
                        RG34XX_FB_BYTES) == 0,
                 "snapshot fallback differs from canonical favorite render");
+
+    reset_selected_text_scroll();
+    bind_selected_text_scroll(current_selected_text());
+    ok &= check(selected_text_scroll.length > MENU_LIST_TEXT_LIMIT,
+                "selected row fixture is too short to scroll");
+    selected_text_scroll.offset = 2U;
+    BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
+    draw_screen();
+    memcpy(fake_framebuffer_reference, fake_framebuffer, RG34XX_FB_BYTES);
+    ok &= check(capture_frame_resume_state(&state) == 0 &&
+                    state.scroll_offset == 2U, "scroll position was not captured");
+    reset_selected_text_scroll();
+    memset(fake_framebuffer, 0, RG34XX_FB_BYTES);
+    BIRD_PROFILE_RENDER(PROFILE_RENDER_RECOVERY);
+    restore_frame_resume_snapshot(&state);
+    draw_recovery_update();
+    ok &= check(selected_text_scroll.offset == 2U &&
+                    memcmp(fake_framebuffer, fake_framebuffer_reference,
+                           RG34XX_FB_BYTES) == 0,
+                "scrolled selection moved during menu reconstruction");
+    reset_selected_text_scroll();
+    BIRD_PROFILE_RENDER(PROFILE_RENDER_RECOVERY);
+    restore_selected_text_scroll(~0U);
+    draw_recovery_update();
+    ok &= check(!selected_text_scroll.offset, "oversize scroll offset was used");
+    ok &= check(!fake_drop_calls, "discarded pages before deferred cleanup");
+    work.task = STARTUP_TASK_FRAME_CLEANUP;
+    work.frame_recovery = FRAME_RECOVERY_REBUILT;
+#ifdef BIRD_TEST_STATIC_BASE_XRGB
+    static_base = fake_static_base;
+#endif
+    service_startup_work_step(&work);
+    ok &= check(!fake_drop_invalid && fake_drop_calls > 0U &&
+                    work.task == STARTUP_TASK_DONE && fb == fake_framebuffer,
+                "return cleanup lost the menu or touched live pages");
+#ifdef BIRD_TEST_STATIC_BASE_XRGB
+    ok &= check(fake_drop_calls == 3U, "unused wallpaper pages stayed mapped");
+    static_base = 0;
+#endif
+    reset_selected_text_scroll();
     input_fd = -1;
     return ok;
 }
@@ -2592,7 +2603,25 @@ static int check_full_render_golden(u64 expected, const char *message) {
         fprintf(stderr, "%s: expected=0x%016llx actual=0x%016llx\n",
                 message, (unsigned long long)expected,
                 (unsigned long long)actual);
-    return check(actual == expected, message);
+    if (!check(actual == expected, message)) return 0;
+    /* Repeat every golden scene after arbitrary damage, with and without
+     * the real packed backdrop. Compare all bytes, including strip seams. */
+    memcpy(fake_framebuffer_reference, fake_framebuffer, RG34XX_FB_BYTES);
+    memset(fake_framebuffer, 0xa5, RG34XX_FB_BYTES);
+    draw_recovery_update();
+    if (!check(memcmp(fake_framebuffer, fake_framebuffer_reference,
+                      RG34XX_FB_BYTES) == 0, message)) return 0;
+#ifdef BIRD_TEST_STATIC_BASE_XRGB
+    static_base = fake_static_base;
+    draw_screen();
+    memcpy(fake_framebuffer_reference, fake_framebuffer, RG34XX_FB_BYTES);
+    memset(fake_framebuffer, 0x3c, RG34XX_FB_BYTES);
+    draw_recovery_update();
+    static_base = 0;
+    if (!check(memcmp(fake_framebuffer, fake_framebuffer_reference,
+                      RG34XX_FB_BYTES) == 0, message)) return 0;
+#endif
+    return 1;
 }
 
 static int run_full_render_golden_tests(void) {
@@ -3371,7 +3400,7 @@ static int run_pending_launch_ui_tests(void) {
                 RG34XX_FB_HEIGHT - MENU_HELP_Y - MENU_STATUS_H),
         "queue creation wrote outside its status and help bands");
     ok &= check(capture_frame_resume_state(&frame_state) < 0,
-                "active queue was admitted to a retained-frame descriptor");
+                "active queue was admitted to a return descriptor");
     ok &= dirty_framebuffer_matches_full(
         1U, "queued footer dirty render differs from a full render");
 
@@ -4410,11 +4439,13 @@ static int run_profile_tests(void) {
     BIRD_PROFILE_RENDER(PROFILE_RENDER_RECOVERY);
     draw_recovery_update();
     render = &bird_profile.render[PROFILE_RENDER_RECOVERY];
-    ok &= check(render->commits == 1U && render->pages_written == 0U &&
-                    render->physical_bytes == 0U &&
-                    render->physical_bytes <=
-                        RECOVERY_FRAMEBUFFER_WRITE_BUDGET,
-                "retained recovery exceeded its framebuffer-write budget");
+    ok &= check(render->commits == 1U && render->pages_written == 1U &&
+                    render->physical_bytes == RG34XX_FB_BYTES &&
+                    render->visible_bytes == RG34XX_FB_BYTES &&
+                    bird_profile.return_scratch_bytes >= RG34XX_FB_BYTES &&
+                    bird_profile.return_scratch_bytes <= STARTUP_FRAMEBUFFER_WRITE_BUDGET &&
+                    bird_profile.frame_fingerprint_physical_bytes_read == 0U,
+                "return did not replace exactly one page without readback");
     printf("launcher profile benchmark scenario=phase5-recovery "
            "renders=%lu pages=%lu physical_bytes=%lu budget=%lu\n",
            (unsigned long)render->commits,

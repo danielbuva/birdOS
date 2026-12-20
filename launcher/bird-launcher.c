@@ -59,6 +59,7 @@ typedef signed long s64;
 #define PROT_WRITE 2
 #define MAP_SHARED 1
 #define MAP_PRIVATE 2
+#define MADV_DONTNEED 4
 #define SEEK_END 2
 
 #define FBIOGET_VSCREENINFO 0x4600
@@ -158,7 +159,7 @@ typedef signed long s64;
 #endif
 #define UI_RESUME_MAGIC 0x42495245U
 #define FRAME_RESUME_MAGIC 0x4246524dU
-#define FRAME_RESUME_VERSION 5U
+#define FRAME_RESUME_VERSION 6U
 #ifndef FAVORITES_PATH
 #define FAVORITES_PATH "/storage/bird-data/Bird/state/favorites.txt"
 #endif
@@ -221,10 +222,10 @@ typedef signed long s64;
 #define POWER_EVENT_READ_BUDGET 8U
 #define STARTUP_FRAMEBUFFER_WRITE_BUDGET 2100000UL
 #define INHERITED_BOOT_FRAME_WRITE_BUDGET 500000UL
-#define RECOVERY_FRAMEBUFFER_WRITE_BUDGET 65536UL
+#define RECOVERY_FRAMEBUFFER_WRITE_BUDGET RG34XX_FB_BYTES
 
 #define FRAME_RECOVERY_NONE 0U
-#define FRAME_RECOVERY_MATCHED 1U
+#define FRAME_RECOVERY_REBUILT 1U
 #define FRAME_RECOVERY_INVALID 2U
 #define FRAME_RECOVERY_MISMATCH 3U
 #define FRAME_RECOVERY_UNSUPPORTED 4U
@@ -267,6 +268,8 @@ typedef signed long s64;
 
 #define FRAMEBUFFER_PATH_DIAGNOSTIC 0U
 #define FRAMEBUFFER_PATH_RG34XX_XRGB8888 1U
+#define FRAMEBUFFER_PATH_RETURN 2U
+#define RETURN_ROWS 16
 #define FB_MISMATCH_XRES (1UL << 0)
 #define FB_MISMATCH_YRES (1UL << 1)
 #define FB_MISMATCH_XRES_VIRTUAL (1UL << 2)
@@ -457,15 +460,9 @@ struct ui_resume_state {
     u32 catalog_tag;
 };
 
-struct frame_fingerprint {
-    u64 visible_a;
-    u64 visible_b;
-    u64 region[FRAME_REGION_COUNT];
-    u64 unused_x_hash;
-    u32 unused_x_nonzero;
-};
-
 struct frame_resume_state {
+    u64 descriptor_hash_a;
+    u64 descriptor_hash_b;
     u32 magic;
     u32 version;
     struct ui_resume_state ui;
@@ -481,18 +478,9 @@ struct frame_resume_state {
     u64 catalog_id_b;
     u32 favorites_bytes;
     u32 favorites_unresolved;
-    u8 favorites[CATALOG_FAVORITES_BYTES];
-    u64 hash_a;
-    u64 hash_b;
-    /* Diagnostics below do not authorize pixel reuse and are deliberately
-     * outside bind_frame_resume_state(); the descriptor digest still protects
-     * them from accidental corruption. */
-    u64 region_hash[FRAME_REGION_COUNT];
-    u64 unused_x_hash;
-    u32 unused_x_nonzero;
-    u32 reserved;
-    u64 descriptor_hash_a;
-    u64 descriptor_hash_b;
+    u32 scroll_offset;
+    /* Read one extra byte to reject trailing data even for a full card. */
+    u8 favorites[CATALOG_FAVORITES_BYTES + 1U];
 };
 
 struct startup_work_state {
@@ -524,6 +512,7 @@ struct navigation_batch {
 static struct fb_var_screeninfo fb_var;
 static struct fb_fix_screeninfo fb_fix;
 static volatile u8 *fb;
+static int return_y;
 static int fb_fd = -1;
 #ifdef BIRD_STATIC_BASE_PATH
 static const u8 *static_base;
@@ -574,13 +563,6 @@ static u32 pending_replacement;
 static u32 pending_render_invalid;
 static u64 footer_background[(MENU_TOP_BAR_WIDTH * MENU_FOOTER_H) / 2U];
 static int footer_background_captured;
-static int frame_recovery_fingerprint_attempted;
-static u32 frame_recovery_region_mismatch_mask;
-static int frame_recovery_unused_x_changed;
-static u64 frame_recovery_expected_hash_a;
-static u64 frame_recovery_expected_hash_b;
-static u64 frame_recovery_actual_hash_a;
-static u64 frame_recovery_actual_hash_b;
 static int frame_recovery_snapshot_restored;
 
 struct selected_text_scroll_state {
@@ -752,6 +734,7 @@ struct bird_profile_state {
     u64 frame_fingerprint_physical_bytes_read;
     u64 frame_fingerprint_visible_bytes_compared;
     u64 frame_fingerprint_pages_read;
+    u64 return_scratch_bytes;
     u64 event_pre_barrier_filesystem_ops;
     u64 event_pre_barrier_diagnostic_writes;
     u64 event_pre_barrier_diagnostic_bytes;
@@ -897,6 +880,10 @@ static void bird_profile_note_fb_span(int x, int framebuffer_y, u32 pixels,
     if (offset + bytes > fb_fix.smem_len) return;
     stored_pixels = (fb_fix.smem_len - offset) / bytes;
     if (stored_pixels > pixels) stored_pixels = pixels;
+    if (framebuffer_path == FRAMEBUFFER_PATH_RETURN) {
+        bird_profile.return_scratch_bytes += stored_pixels * bytes;
+        return;
+    }
     bird_profile.current_physical_bytes += stored_pixels * bytes;
     if (framebuffer_y >= (int)fb_var.yoffset &&
         framebuffer_y < (int)(fb_var.yoffset + fb_var.yres))
@@ -1349,6 +1336,10 @@ static long sys_lseek(int fd, s64 offset, int whence) {
 
 static long sys_munmap(void *address, u64 length) {
     return syscall6(215, (long)address, (long)length, 0, 0, 0, 0);
+}
+
+static void discard_pages(const void *address, u64 length) {
+    (void)syscall6(233, (long)address, (long)length, MADV_DONTNEED, 0, 0, 0);
 }
 
 static long sys_clock_gettime(struct timespec *value) {
@@ -2018,6 +2009,8 @@ static void bird_profile_emit_startup(void) {
         bird_profile.frame_fingerprint_visible_bytes_compared);
     bird_profile_write_text(" frame_fingerprint_pages_read=");
     bird_profile_write_number(bird_profile.frame_fingerprint_pages_read);
+    bird_profile_write_text(" return_scratch_bytes=");
+    bird_profile_write_number(bird_profile.return_scratch_bytes);
     bird_profile_write_text("\n");
     bird_profile_emit_framebuffer_format();
     bird_profile.emitting = 0;
@@ -2099,6 +2092,8 @@ static void bird_profile_note_exit_and_emit(void) {
         bird_profile.frame_fingerprint_visible_bytes_compared);
     bird_profile_write_text(" frame_fingerprint_pages_read=");
     bird_profile_write_number(bird_profile.frame_fingerprint_pages_read);
+    bird_profile_write_text(" return_scratch_bytes=");
+    bird_profile_write_number(bird_profile.return_scratch_bytes);
     bird_profile_write_text(" event_pre_barrier_filesystem_namespace_ops=");
     bird_profile_write_number(bird_profile.event_pre_barrier_filesystem_ops);
     bird_profile_write_text(" event_pre_barrier_diagnostic_writes=");
@@ -2831,7 +2826,7 @@ static int load_ui_resume(void) {
     } else if (state.view == VIEW_FAVORITES) {
         /* Storage and Favorites initialization are post-marker work. Until
          * then a cold resume renders the explicit loading state; a verified
-         * retained frame restores the exact Favorites snapshot separately. */
+         * return record restores the exact Favorites snapshot separately. */
     } else if (state.view == VIEW_MEDIA_ENTRIES) {
         if (state.active_index >= catalog.media_category_count ||
             state.selection >=
@@ -2878,16 +2873,17 @@ static void log_ui_resume_loaded(void) {
     log_text(" result=ready\n");
 }
 
-static void fingerprint_framebuffer(struct frame_fingerprint *fingerprint) {
+#ifdef BIRD_REUSE_UBOOT_FRAME
+static int inherited_boot_frame_matches(void) {
     /* mmap supplies page alignment; the exact 2,880-byte stride and even
      * width keep every two-pixel volatile load 8-byte aligned. */
     volatile u64 *pixel_pairs = (volatile u64 *)fb;
     u64 visible_a = 1469598103934665603UL;
     u64 visible_b = 0x9e3779b97f4a7c15UL;
-    u64 unused_x_hash = 0x6a09e667f3bcc909UL;
-    u32 unused_x_nonzero = 0U;
-    u32 pair_index = 0U;
     u32 region_index;
+    if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888 ||
+        fb_fix.smem_len != RG34XX_FB_BYTES)
+        return 0;
     BIRD_PROFILE_FRAME_HASH(RG34XX_FB_BYTES,
                             RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT * 3UL, 1U);
     for (region_index = 0; region_index < FRAME_REGION_COUNT;
@@ -2912,27 +2908,15 @@ static void fingerprint_framebuffer(struct frame_fingerprint *fingerprint) {
         while (pairs_remaining--) {
             u64 physical = *pixel_pairs++;
             u64 visible = physical & 0x00ffffff00ffffffUL;
-            u64 unused_x = ((physical >> 24) & 0xffU) |
-                           ((physical >> 48) & 0xff00U);
             region_a ^= visible;
             region_a *= 1099511628211UL;
             region_b += visible;
             region_b += region_b << 10;
             region_b ^= region_b >> 6;
-            if (unused_x) {
-                unused_x_hash ^= unused_x | ((u64)pair_index << 16);
-                unused_x_hash = (unused_x_hash << 9) |
-                                (unused_x_hash >> (64U - 9U));
-                unused_x_nonzero += (unused_x & 0xffU) != 0U;
-                unused_x_nonzero += (unused_x & 0xff00U) != 0U;
-            }
-            pair_index++;
         }
         region_b += region_b << 3;
         region_b ^= region_b >> 11;
         region_b += region_b << 15;
-        fingerprint->region[region_index] =
-            region_a ^ region_b;
         visible_a ^= region_a;
         visible_a *= 1099511628211UL;
         visible_a ^= region_b;
@@ -2947,21 +2931,8 @@ static void fingerprint_framebuffer(struct frame_fingerprint *fingerprint) {
     visible_b += visible_b << 3;
     visible_b ^= visible_b >> 11;
     visible_b += visible_b << 15;
-    fingerprint->visible_a = visible_a;
-    fingerprint->visible_b = visible_b;
-    fingerprint->unused_x_hash = unused_x_hash;
-    fingerprint->unused_x_nonzero = unused_x_nonzero;
-}
-
-#ifdef BIRD_REUSE_UBOOT_FRAME
-static int inherited_boot_frame_matches(void) {
-    struct frame_fingerprint fingerprint;
-    if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888 ||
-        fb_fix.smem_len != RG34XX_FB_BYTES)
-        return 0;
-    fingerprint_framebuffer(&fingerprint);
-    return fingerprint.visible_a == (u64)BIRD_BOOT_FRAME_VISIBLE_HASH_A &&
-           fingerprint.visible_b == (u64)BIRD_BOOT_FRAME_VISIBLE_HASH_B;
+    return visible_a == (u64)BIRD_BOOT_FRAME_VISIBLE_HASH_A &&
+           visible_b == (u64)BIRD_BOOT_FRAME_VISIBLE_HASH_B;
 }
 #endif
 
@@ -2985,38 +2956,25 @@ static void hash_frame_resume_bytes(const u8 *bytes, u64 length,
     *hash_b = b;
 }
 
-static u32 frame_resume_favorites_bytes(const struct frame_resume_state *state) {
-    return state->favorites_bytes <= CATALOG_FAVORITES_BYTES
-               ? state->favorites_bytes
-               : CATALOG_FAVORITES_BYTES;
-}
-
 static u32 catalog_favorites_bytes(void) {
     return (catalog.entry_count + 7U) / 8U;
 }
 
-/* Hash only the used favorites prefix: the bitmap is sized for the largest
- * possible card catalogue, but a return should not pay for unused bytes. */
-static void bind_frame_resume_state(const struct frame_resume_state *state,
-                                    u64 *hash_a, u64 *hash_b) {
-    const u8 *bytes = (const u8 *)&state->ui;
-    u64 length = (u64)(state->favorites - bytes) +
-                 frame_resume_favorites_bytes(state);
-    hash_frame_resume_bytes(bytes, length, hash_a, hash_b);
+/* Only the current catalogue's prefix is serialized. A record can restore
+ * UI state, never authorize reuse of pixels left by a different process. */
+static u64 frame_resume_bytes(void) {
+    return __builtin_offsetof(struct frame_resume_state, favorites) +
+           catalog_favorites_bytes();
 }
 
 static void frame_resume_descriptor_hash(
     const struct frame_resume_state *state, u64 *hash_a, u64 *hash_b) {
-    const u8 *bytes = (const u8 *)state;
-    const u8 *tail = (const u8 *)&state->hash_a;
-    u64 length = (u64)(state->favorites - bytes) +
-                 frame_resume_favorites_bytes(state);
+    const u8 *start = (const u8 *)&state->magic;
     *hash_a = 1469598103934665603UL;
     *hash_b = 0x9e3779b97f4a7c15UL;
-    hash_frame_resume_bytes(bytes, length, hash_a, hash_b);
-    hash_frame_resume_bytes(
-        tail, (u64)((const u8 *)&state->descriptor_hash_a - tail),
-        hash_a, hash_b);
+    hash_frame_resume_bytes(start, frame_resume_bytes() -
+                            __builtin_offsetof(struct frame_resume_state, magic),
+                            hash_a, hash_b);
 }
 
 static void seal_frame_resume_descriptor(struct frame_resume_state *state) {
@@ -3034,7 +2992,6 @@ static int frame_resume_descriptor_is_sealed(
 }
 
 static int capture_frame_resume_state(struct frame_resume_state *state) {
-    struct frame_fingerprint fingerprint;
     u64 offset;
     if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888 ||
         fb_fix.smem_len != RG34XX_FB_BYTES ||
@@ -3044,17 +3001,16 @@ static int capture_frame_resume_state(struct frame_resume_state *state) {
          (RENDER_INVALID_CONTENT | RENDER_INVALID_PENDING_STATUS |
           RENDER_INVALID_HELP)))
         return -1;
-    for (offset = 0; offset < (u64)(state->favorites - (u8 *)state); offset++)
-        ((u8 *)state)[offset] = 0U;
-    for (offset = (u64)((u8 *)&state->hash_a - (u8 *)state);
-         offset < sizeof(*state); offset++)
+    for (offset = 0;
+         offset < __builtin_offsetof(struct frame_resume_state, favorites);
+         offset++)
         ((u8 *)state)[offset] = 0U;
     state->magic = FRAME_RESUME_MAGIC;
     state->version = FRAME_RESUME_VERSION;
     capture_ui_resume_state(&state->ui);
     state->framebuffer_path = framebuffer_path;
     state->framebuffer_bytes = RG34XX_FB_BYTES;
-    /* Bind the values that actually produced the retained pixels. Startup
+    /* Save what was on screen when selected. Startup
      * power reads may update the live values before their deferred render. */
     state->charging_state = displayed_charging_state;
     state->battery_percent = displayed_battery_percent;
@@ -3064,16 +3020,9 @@ static int capture_frame_resume_state(struct frame_resume_state *state) {
     state->catalog_id_a = catalog.id_a;
     state->catalog_id_b = catalog.id_b;
     state->favorites_bytes = catalog_favorites_bytes();
+    state->scroll_offset = selected_text_scroll.offset;
     for (offset = 0; offset < state->favorites_bytes; offset++)
         state->favorites[offset] = favorites[offset];
-    fingerprint_framebuffer(&fingerprint);
-    state->hash_a = fingerprint.visible_a;
-    state->hash_b = fingerprint.visible_b;
-    for (offset = 0; offset < FRAME_REGION_COUNT; offset++)
-        state->region_hash[offset] = fingerprint.region[offset];
-    state->unused_x_hash = fingerprint.unused_x_hash;
-    state->unused_x_nonzero = fingerprint.unused_x_nonzero;
-    bind_frame_resume_state(state, &state->hash_a, &state->hash_b);
     seal_frame_resume_descriptor(state);
     return 0;
 }
@@ -3094,64 +3043,43 @@ static int frame_resume_favorites_are_consistent(
         count++;
     }
     if (count != state->favorite_count) return 0;
-    if (!state->favorites_loaded && count) return 0;
+    if (!state->favorites_loaded && (count || state->favorites_unresolved))
+        return 0;
+    if (state->ui.view == VIEW_FAVORITES && state->favorites_loaded &&
+        state->ui.selection >= (count ? count : 1U)) return 0;
     return 1;
 }
 
-static int frame_resume_state_is_candidate(
+static u32 qualify_frame_resume(
     const struct frame_resume_state *state) {
     struct ui_resume_state current;
     if (state->magic != FRAME_RESUME_MAGIC ||
         state->version != FRAME_RESUME_VERSION ||
-        state->charging_state < -1 || state->charging_state > 1 ||
+        !frame_resume_descriptor_is_sealed(state))
+        return FRAME_RECOVERY_INVALID;
+    if (state->charging_state < -1 || state->charging_state > 1 ||
         state->battery_percent < -1 || state->battery_percent > 100 ||
         state->favorites_loaded > 1U || state->favorites_unresolved > 1U ||
         state->favorite_count > catalog.entry_count ||
-        !frame_resume_favorites_are_consistent(state) ||
-        !frame_resume_descriptor_is_sealed(state))
-        return 0;
+        !frame_resume_favorites_are_consistent(state))
+        return FRAME_RECOVERY_MISMATCH;
     if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888 ||
         state->framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888 ||
         fb_fix.smem_len != RG34XX_FB_BYTES ||
         state->framebuffer_bytes != RG34XX_FB_BYTES)
-        return 0;
+        return FRAME_RECOVERY_MISMATCH;
     capture_ui_resume_state(&current);
     if (state->ui.magic != current.magic ||
+        state->ui.catalog_tag != current.catalog_tag ||
         state->ui.view != current.view ||
         state->ui.selection != current.selection)
-        return 0;
+        return FRAME_RECOVERY_MISMATCH;
     if ((current.view == VIEW_GAMES ||
          current.view == VIEW_MEDIA_ENTRIES ||
          current.view == VIEW_MEDIA_CATEGORIES) &&
         state->ui.active_index != current.active_index)
-        return 0;
-    return 1;
-}
-
-static int frame_resume_state_matches(const struct frame_resume_state *state) {
-    struct frame_fingerprint fingerprint;
-    u64 hash_a;
-    u64 hash_b;
-    u32 region;
-    if (!frame_resume_state_is_candidate(state)) return 0;
-    fingerprint_framebuffer(&fingerprint);
-    hash_a = fingerprint.visible_a;
-    hash_b = fingerprint.visible_b;
-    bind_frame_resume_state(state, &hash_a, &hash_b);
-    frame_recovery_fingerprint_attempted = 1;
-    frame_recovery_region_mismatch_mask = 0U;
-    for (region = 0; region < FRAME_REGION_COUNT; region++) {
-        if (state->region_hash[region] != fingerprint.region[region])
-            frame_recovery_region_mismatch_mask |= 1U << region;
-    }
-    frame_recovery_unused_x_changed =
-        state->unused_x_hash != fingerprint.unused_x_hash ||
-        state->unused_x_nonzero != fingerprint.unused_x_nonzero;
-    frame_recovery_expected_hash_a = state->hash_a;
-    frame_recovery_expected_hash_b = state->hash_b;
-    frame_recovery_actual_hash_a = hash_a;
-    frame_recovery_actual_hash_b = hash_b;
-    return state->hash_a == hash_a && state->hash_b == hash_b;
+        return FRAME_RECOVERY_MISMATCH;
+    return FRAME_RECOVERY_CANDIDATE;
 }
 
 static u32 read_frame_resume_candidate(struct frame_resume_state *state) {
@@ -3161,17 +3089,13 @@ static u32 read_frame_resume_candidate(struct frame_resume_state *state) {
         return FRAME_RECOVERY_UNSUPPORTED;
     fd = fixed_open(FRAME_RESUME_PATH, O_RDONLY);
     if (fd < 0) return FRAME_RECOVERY_NONE;
-    count = sys_read((int)fd, state, sizeof(*state));
+    count = sys_read((int)fd, state, frame_resume_bytes() + 1U);
     sys_close((int)fd);
-    if (count != (long)sizeof(*state) ||
-        state->magic != FRAME_RESUME_MAGIC ||
-        state->version != FRAME_RESUME_VERSION ||
-        !frame_resume_descriptor_is_sealed(state))
-        return FRAME_RECOVERY_INVALID;
-    if (!frame_resume_state_is_candidate(state))
-        return FRAME_RECOVERY_MISMATCH;
-    return FRAME_RECOVERY_CANDIDATE;
+    if (count != (long)frame_resume_bytes()) return FRAME_RECOVERY_INVALID;
+    return qualify_frame_resume(state);
 }
+
+static void restore_selected_text_scroll(u32 offset);
 
 static void restore_frame_resume_snapshot(
     const struct frame_resume_state *state) {
@@ -3182,24 +3106,21 @@ static void restore_frame_resume_snapshot(
     displayed_battery_percent = state->battery_percent;
     favorites_loaded = (int)state->favorites_loaded;
     favorites_unresolved = (int)state->favorites_unresolved;
-    for (offset = 0; offset < sizeof(favorites); offset++)
-        favorites[offset] = offset < frame_resume_favorites_bytes(state)
-                                ? state->favorites[offset]
-                                : 0U;
+    for (offset = 0; offset < state->favorites_bytes; offset++)
+        favorites[offset] = state->favorites[offset];
+    for (; offset < sizeof(favorites); offset++) favorites[offset] = 0U;
     favorite_count = rebuild_favorite_index(favorites);
+    restore_selected_text_scroll(state->scroll_offset);
     frame_recovery_snapshot_restored = 1;
 }
 
 static u32 restore_frame_resume_candidate(
     const struct frame_resume_state *state) {
-    /* The prior launcher frame can become visible as Sway releases scanout.
-     * Never add the full-frame verification delay before direct input has
-     * reopened; a missing input path falls back instead of claiming reuse. */
-    if (input_fd < 0 || !frame_resume_state_is_candidate(state))
-        return FRAME_RECOVERY_MISMATCH;
+    /* read_frame_resume_candidate already checked this private snapshot.
+     * Input may still be missing. Never publish an interactive row then. */
+    if (input_fd < 0) return FRAME_RECOVERY_MISMATCH;
     restore_frame_resume_snapshot(state);
-    if (!frame_resume_state_matches(state)) return FRAME_RECOVERY_MISMATCH;
-    return FRAME_RECOVERY_MATCHED;
+    return FRAME_RECOVERY_REBUILT;
 }
 
 static u32 __attribute__((unused)) inspect_frame_resume(void) {
@@ -3217,7 +3138,7 @@ static int publish_frame_resume(void) {
     fd = fixed_create(FRAME_RESUME_TEMP,
                       O_WRONLY | O_CREAT | O_TRUNC, 0600);
     if (fd < 0) return -1;
-    if (write_exact((int)fd, (const char *)&state, sizeof(state)) < 0) {
+    if (write_exact((int)fd, (const char *)&state, frame_resume_bytes()) < 0) {
         sys_close((int)fd);
         fixed_unlink(FRAME_RESUME_TEMP);
         return -1;
@@ -3415,7 +3336,7 @@ static u32 scale_component(u8 value, struct fb_bitfield field) {
 }
 
 static u32 color(u8 red, u8 green, u8 blue) {
-    if (framebuffer_path == FRAMEBUFFER_PATH_RG34XX_XRGB8888)
+    if (framebuffer_path != FRAMEBUFFER_PATH_DIAGNOSTIC)
         return ((u32)red << 16) | ((u32)green << 8) |
                (u32)blue;
     return scale_component(red, fb_var.red) | scale_component(green, fb_var.green) |
@@ -3513,12 +3434,31 @@ static void rg34xx_rectangle(int x, int y, int width, int height, u32 value) {
     }
 }
 
+/* Clip the same menu primitives and artwork in screen coordinates. Only
+ * the destination is relative to the current scratch strip. */
+static int clip_return_rows(int *y, int *height) {
+    int top = *y < return_y ? return_y : *y;
+    int end = *y + *height;
+    if (end > return_y + RETURN_ROWS) end = return_y + RETURN_ROWS;
+    *y = top - return_y;
+    *height = end - top;
+    return *height > 0;
+}
+
 static void rectangle(int x, int y, int width, int height, u32 value) {
     int yy;
     int xx;
+    if (framebuffer_path == FRAMEBUFFER_PATH_RG34XX_XRGB8888) {
+        BIRD_PROFILE_RECTANGLE(x, y, width, height);
+        BIRD_PROFILE_DEEP_RECTANGLE();
+        rg34xx_rectangle(x, y, width, height, value);
+        return;
+    }
+    if (framebuffer_path == FRAMEBUFFER_PATH_RETURN &&
+        !clip_return_rows(&y, &height)) return;
     BIRD_PROFILE_RECTANGLE(x, y, width, height);
     BIRD_PROFILE_DEEP_RECTANGLE();
-    if (framebuffer_path == FRAMEBUFFER_PATH_RG34XX_XRGB8888) {
+    if (framebuffer_path == FRAMEBUFFER_PATH_RETURN) {
         rg34xx_rectangle(x, y, width, height, value);
         return;
     }
@@ -3782,6 +3722,14 @@ static __attribute__((noinline)) void copy_static_base_region(
     u32 x, u32 y, u32 width, u32 height, u64 source_offset, u32 source_stride) {
     enum { BLOCK_PIXELS = 80, BLOCK_PAIRS = BLOCK_PIXELS / 2 };
     u32 row;
+    if (framebuffer_path == FRAMEBUFFER_PATH_RETURN) {
+        int start = (int)y;
+        int rows = (int)height;
+        if (!clip_return_rows(&start, &rows)) return;
+        source_offset += (u64)(return_y + start - (int)y) * source_stride;
+        y = (u32)start;
+        height = (u32)rows;
+    }
     BIRD_PROFILE_RECTANGLE(x, y, width, height);
     /* The native framebuffer and the packed asset are page-aligned mappings.
      * The generator pads each source row to a whole pair of pixels. Full
@@ -3822,8 +3770,7 @@ static __attribute__((noinline)) void copy_static_base_region(
 
 static int copy_static_base(void) {
 #ifdef BIRD_STATIC_BASE_PATH
-    if (!static_base ||
-        framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888)
+    if (!static_base || framebuffer_path == FRAMEBUFFER_PATH_DIAGNOSTIC)
         return 0;
     BIRD_THEME_COPY_STATIC_BASE(copy_static_base_region);
     return 1;
@@ -4152,6 +4099,15 @@ static void bind_selected_text_scroll(const char *text) {
                                        MENU_SCROLL_INITIAL_DELAY_MS;
 }
 
+static void restore_selected_text_scroll(u32 offset) {
+    bind_selected_text_scroll(current_selected_text());
+    if (selected_text_scroll.length > MENU_LIST_TEXT_LIMIT &&
+        offset < selected_text_scroll.length + MENU_SCROLL_GAP)
+        selected_text_scroll.offset = offset;
+    else
+        selected_text_scroll.offset = 0U;
+}
+
 static void draw_main_row(u32 item_index,
                           const struct launcher_palette *palette) {
     const char **items = view == VIEW_MAIN ? menu_item :
@@ -4217,11 +4173,13 @@ static void draw_list_row(u32 item_index, u32 screen_row,
                   is_selected ? palette->ink : palette->primary);
 }
 
-static void draw_content(const struct launcher_palette *palette) {
+static void draw_content_rows(const struct launcher_palette *palette,
+                              u32 start, u32 end) {
     u32 i;
     if (view == VIEW_MAIN || view == VIEW_PLAY ||
         view == VIEW_TOOLS || view == VIEW_QUIT) {
-        for (i = 0; i < current_count(); i++) draw_main_row(i, palette);
+        for (i = start; i < end && i < current_count(); i++)
+            draw_main_row(i, palette);
     } else {
         u32 count = current_count();
         u32 rows = (view == VIEW_SYSTEMS ||
@@ -4236,9 +4194,14 @@ static void draw_content(const struct launcher_palette *palette) {
         if (view == VIEW_MEDIA_CATEGORIES && !count)
             draw_item_text(MENU_TEXT_X, MENU_CONTENT_Y + 56,
                            empty_media_text(), palette->primary);
-        for (i = 0; i < rows && first + i < count; i++)
+        if (rows > end) rows = end;
+        for (i = start; i < rows && first + i < count; i++)
             draw_list_row(first + i, i, palette);
     }
+}
+
+static void draw_content(const struct launcher_palette *palette) {
+    draw_content_rows(palette, 0U, MENU_PAGE_ROWS);
 }
 
 static void draw_face_button(int x, int y, char button,
@@ -4503,9 +4466,84 @@ static void draw_startup_menu_overlay(void) {
     displayed_battery_percent = battery_percent;
 }
 
+/* After content the single fbdev page can contain anything. Composing
+ * complete strips in cache avoids both uncached reads and a transient
+ * empty menu. Each pixel is published once, after input has reopened. */
+#define RETURN_PAGE 4096UL
+#define STRIP_BYTES (RG34XX_FB_STRIDE * RETURN_ROWS)
+#define RETURN_BYTES ((STRIP_BYTES + RETURN_PAGE - 1U) & ~(RETURN_PAGE - 1U))
+_Static_assert(RG34XX_FB_HEIGHT % RETURN_ROWS == 0 &&
+               STRIP_BYTES % (4U * sizeof(xrgb_quad)) == 0, "whole strips");
+static xrgb_quad return_strip[RETURN_BYTES / sizeof(xrgb_quad)]
+    __attribute__((aligned(RETURN_PAGE)));
+
+static void compose_return_strip(const struct launcher_palette *palette) {
+    int end = return_y + RETURN_ROWS;
+    draw_static_base(palette);
+    if (return_y < MENU_TOP_BAR_Y + MENU_TOP_BAR_H && end > MENU_TOP_BAR_Y) {
+        draw_breadcrumb(palette);
+        draw_battery_status(palette->charging, palette->ink, palette->panel);
+    }
+    if (return_y < MENU_CONTENT_Y + MENU_CONTENT_H && end > MENU_CONTENT_Y) {
+        int first = return_y > MENU_CONTENT_Y ? return_y - MENU_CONTENT_Y : 0;
+        draw_sidebar_label(palette);
+        draw_content_rows(palette, (u32)first / MENU_ROW_SPACING,
+                          (u32)(end - MENU_CONTENT_Y + MENU_ROW_SPACING - 1) /
+                              MENU_ROW_SPACING);
+    }
+    /* Pending actions cannot produce a return record. */
+    if (return_y < MENU_HELP_Y + MENU_STATUS_H && end > MENU_HELP_Y)
+        draw_help(palette);
+}
+
 static void draw_recovery_update(void) {
+    struct launcher_palette palette;
+    volatile u8 *display = fb;
+    volatile xrgb_quad *out = (volatile xrgb_quad *)display;
+    load_launcher_palette(&palette);
+    framebuffer_path = FRAMEBUFFER_PATH_RETURN;
+    fb = (volatile u8 *)return_strip;
+    for (return_y = 0; return_y < (int)RG34XX_FB_HEIGHT;
+         return_y += RETURN_ROWS) {
+        compose_return_strip(&palette);
+        for (u32 i = 0; i < STRIP_BYTES / sizeof(*out); i += 4U) {
+            xrgb_quad a = return_strip[i], b = return_strip[i + 1];
+            xrgb_quad c = return_strip[i + 2], d = return_strip[i + 3];
+            out[i] = a;
+            out[i + 1] = b;
+            out[i + 2] = c;
+            out[i + 3] = d;
+        }
+        out += STRIP_BYTES / sizeof(*out);
+        BIRD_PROFILE_DEEP_FAST_U64_STORES(STRIP_BYTES / 8U);
+    }
+    fb = display;
+    framebuffer_path = FRAMEBUFFER_PATH_RG34XX_XRGB8888;
+    BIRD_PROFILE_RECTANGLE(0, 0, RG34XX_FB_WIDTH, RG34XX_FB_HEIGHT);
     pending_render_invalid = 0U;
     framebuffer_barrier();
+    displayed_charging_state = charging_state;
+    displayed_battery_percent = battery_percent;
+}
+
+static void discard_return_pages(void) {
+    /* No other object shares these 4 KiB pages on the H700. */
+    discard_pages(return_strip, sizeof(return_strip));
+#ifdef BIRD_STATIC_BASE_PATH
+    /* Retain the footer needed by ordinary input. The rest of the file
+     * mapping stays valid if recovery ever needs a full redraw. */
+    if (static_base) {
+        u64 start = THEME_RESTORE_FOOTER_OFFSET +
+            (MENU_STATUS_Y - THEME_RESTORE_FOOTER_Y0) * THEME_RESTORE_FOOTER_STRIDE;
+        u64 end = THEME_RESTORE_FOOTER_OFFSET +
+            (MENU_HELP_Y + MENU_STATUS_H - THEME_RESTORE_FOOTER_Y0) *
+                THEME_RESTORE_FOOTER_STRIDE;
+        end = (end + RETURN_PAGE - 1U) & ~(RETURN_PAGE - 1U);
+        discard_pages(static_base, start & ~(RETURN_PAGE - 1U));
+        if (end < STATIC_BASE_BYTES)
+            discard_pages(static_base + end, STATIC_BASE_BYTES - end);
+    }
+#endif
 }
 
 static void draw_status_update(void) {
@@ -4865,7 +4903,7 @@ static int dispatch_pending_launch(void) {
     request = take_pending_launch();
     /* Once the queue is visible, retire it before diagnostics, path probes or
      * request publication. A successful exit can therefore publish only a
-     * clean retained frame, and a failed dispatch never leaves a false queue. */
+     * clean snapshot, and a failed dispatch never leaves a false queue. */
     BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
     draw_status_update();
     log_text("pending_launch boot_ms=");
@@ -6422,7 +6460,7 @@ static int reconnect_input(const char *reason) {
 }
 
 static const char *frame_recovery_name(u32 result) {
-    if (result == FRAME_RECOVERY_MATCHED) return "matched";
+    if (result == FRAME_RECOVERY_REBUILT) return "rebuilt";
     if (result == FRAME_RECOVERY_INVALID) return "invalid";
     if (result == FRAME_RECOVERY_MISMATCH) return "mismatch";
     if (result == FRAME_RECOVERY_UNSUPPORTED) return "unsupported";
@@ -6430,21 +6468,10 @@ static const char *frame_recovery_name(u32 result) {
     return "absent";
 }
 
-static void reset_frame_recovery_diagnostics(void) {
-    frame_recovery_fingerprint_attempted = 0;
-    frame_recovery_region_mismatch_mask = 0U;
-    frame_recovery_unused_x_changed = 0;
-    frame_recovery_expected_hash_a = 0U;
-    frame_recovery_expected_hash_b = 0U;
-    frame_recovery_actual_hash_a = 0U;
-    frame_recovery_actual_hash_b = 0U;
-    frame_recovery_snapshot_restored = 0;
-}
-
 static void prepare_startup_resume(struct startup_work_state *work,
                                    struct frame_resume_state *frame,
                                    int fresh_run) {
-    reset_frame_recovery_diagnostics();
+    frame_recovery_snapshot_restored = 0;
     /* The initramfs starts exactly once on a new /run tmpfs. Only the
      * final-root launcher can inherit a checkpoint from another process. */
     if (fresh_run) {
@@ -6454,7 +6481,9 @@ static void prepare_startup_resume(struct startup_work_state *work,
         return;
     }
     work->resume_loaded = load_ui_resume();
-    work->frame_recovery = read_frame_resume_candidate(frame);
+    work->frame_recovery = work->resume_loaded
+                               ? read_frame_resume_candidate(frame)
+                               : FRAME_RECOVERY_NONE;
 }
 
 static void log_frame_recovery(u32 result) {
@@ -6462,20 +6491,6 @@ static void log_frame_recovery(u32 result) {
     log_text(frame_recovery_name(result));
     log_text(" snapshot=");
     log_text(frame_recovery_snapshot_restored ? "restored" : "none");
-    if (frame_recovery_fingerprint_attempted) {
-        log_text(" visible_region_mismatch_mask=");
-        log_number(frame_recovery_region_mismatch_mask);
-        log_text(" unused_x=");
-        log_text(frame_recovery_unused_x_changed ? "changed" : "stable");
-        log_text(" expected_bound_a=");
-        log_number(frame_recovery_expected_hash_a);
-        log_text(" actual_bound_a=");
-        log_number(frame_recovery_actual_hash_a);
-        log_text(" expected_bound_b=");
-        log_number(frame_recovery_expected_hash_b);
-        log_text(" actual_bound_b=");
-        log_number(frame_recovery_actual_hash_b);
-    }
     log_text("\n");
 }
 
@@ -6483,7 +6498,7 @@ static int startup_work_pending(const struct startup_work_state *work) {
     return work->task < STARTUP_TASK_DONE;
 }
 
-static int retained_frame_can_wait_for_verification(u32 recovery) {
+static int can_rebuild_menu(u32 recovery) {
     return recovery == FRAME_RECOVERY_CANDIDATE && input_fd >= 0;
 }
 
@@ -6520,8 +6535,8 @@ static void service_startup_work_step(struct startup_work_state *work) {
         log_text("\nfirst_frame_visible boot_ms=");
         log_number(work->interactive_frame_ms);
         log_text(" input_ready=1 render=");
-        log_text(work->frame_recovery == FRAME_RECOVERY_MATCHED
-                     ? "recovery" : "full");
+        log_text(work->frame_recovery == FRAME_RECOVERY_REBUILT
+                     ? "rebuilt" : "full");
         log_text(" boot_frame=");
         if (work->boot_frame_reused)
             log_text("verified-reuse");
@@ -6625,6 +6640,8 @@ static void service_startup_work_step(struct startup_work_state *work) {
         }
         break;
     case STARTUP_TASK_FRAME_CLEANUP:
+        if (work->frame_recovery == FRAME_RECOVERY_REBUILT)
+            discard_return_pages();
         clear_frame_resume();
         break;
     default:
@@ -6878,8 +6895,7 @@ static int application(void) {
     prepare_startup_resume(&startup_work, &frame_resume, STORAGE_READY_SIGNAL[0]);
     frame_resume_snapshot_ready =
         startup_work.frame_recovery == FRAME_RECOVERY_CANDIDATE;
-    if (!retained_frame_can_wait_for_verification(
-            startup_work.frame_recovery)) {
+    if (!can_rebuild_menu(startup_work.frame_recovery)) {
         startup_work.boot_frame_reused = 0;
 #ifdef BIRD_REUSE_UBOOT_FRAME
         if (startup_work.frame_recovery != FRAME_RECOVERY_CANDIDATE &&
@@ -6921,7 +6937,7 @@ static int application(void) {
             restore_frame_resume_candidate(&frame_resume);
     else if (frame_resume_snapshot_ready)
         restore_frame_resume_snapshot(&frame_resume);
-    if (startup_work.frame_recovery == FRAME_RECOVERY_MATCHED) {
+    if (startup_work.frame_recovery == FRAME_RECOVERY_REBUILT) {
         BIRD_PROFILE_RENDER(PROFILE_RENDER_RECOVERY);
         draw_recovery_update();
     } else if (startup_base_ready) {

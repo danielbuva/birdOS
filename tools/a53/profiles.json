@@ -24,14 +24,16 @@
     "evidence": "tools/system/README.md#early-tools"
   },
   "early-launcher": {
-    "sha256": "4ddcc3edf1558b1a305607abd473b11fb70a7bce1981a3688b0301985fc08f8d",
+    "sha256": "494298fb4d7c6d34acb1889b81ece7e84cfaff82021f8991653652a58d1f0520",
     "recipe": "-mcpu=cortex-a53 -O2",
-    "scope": "LLVM 22.1.8, default visual and boot flags"
+    "scope": "LLVM 22.1.8, default visuals and boot flags. Publish v6 state without reading the display.",
+    "evidence": "launcher/README.md#return-from-content"
   },
   "final-launcher": {
-    "sha256": "39bf87aa4a4f5f1e42367d1554f31d7429f17927538c46e47872584c6daa5a9e",
+    "sha256": "efd0abe383f10f5c80c86e148445661de32395e38414a206bf85e5b00036d32e",
     "recipe": "-mcpu=cortex-a53 -O2",
-    "scope": "LLVM 22.1.8, default visual flags",
+    "scope": "LLVM 22.1.8, default visuals. Reconstruct 16 rows at a time. Remeasure other assets.",
+    "evidence": "launcher/README.md#return-from-content",
     "trial_only": [
       "-O3",
       "-fno-unroll-loops"
