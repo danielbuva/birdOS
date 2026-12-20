@@ -32,7 +32,7 @@ STANDALONE = {f"usr/bin/{name}" for name in (
     "ppsspp", "OpenBOR", "oga_controls", "control-gen", "gptokeyb", "list-guid",
 )} | {"usr/lib/inputfilter.so"}
 NATIVE = APPS | STANDALONE | {
-    "usr/bin/bird-scope", "usr/bin/bird-standby", KO + "/luajit",
+    "usr/bin/bird-scope", "usr/bin/bird-gain", "usr/bin/bird-standby", KO + "/luajit",
     "usr/lib/ld-linux-aarch64.so.1", "usr/lib/libc.so.6",
 }
 EXCLUDED = {

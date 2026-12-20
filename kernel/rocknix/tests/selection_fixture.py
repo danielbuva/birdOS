@@ -94,7 +94,7 @@ def native_stage(root, plan, *, source=None, compile_po=None):
         (tree / name).chmod(0o755)
     for name in (["bin/" + app for app in (
             "retroarch", "ppsspp", "OpenBOR", "control-gen", "list-guid", "gptokeyb",
-            "bird-kiosk", "bird-scope", "bird-standby", "oga_controls")] +
+            "bird-kiosk", "bird-scope", "bird-gain", "bird-standby", "oga_controls")] +
             ["lib/libretroarch-media.so", "lib/inputfilter.so", "lib/koreader/luajit", "lib/ld-linux-aarch64.so.1", "lib/libc.so.6"]):
         fixture.put(tree / "usr", name, elf)
         (tree / "usr" / name).chmod(0o755)

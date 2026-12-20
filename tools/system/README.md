@@ -697,6 +697,13 @@ The volume worker gets the exact launch token. A delayed worker loses
 authority when that lease expires. Reap it before returning to the menu.
 See [audio ownership](../../ACTIVE_PATH.md) for the gain and mute rules.
 
+The independent SYSTEM builds [bird-gain](bird-gain.c) against its Pulse
+client. One call reads every channel, mute and the selected output. One
+key action uses a single connection for the write, readback and conditional
+unmute. A restore also checks the observed index, name, port and lease.
+Boot preserves mute. The guest switches and removes disposable outputs.
+The stock wrapper uses named pactl requests when the helper is absent.
+
 PPSSPP needs the kiosk compositor, which also draws the volume display. The
 owner starts it as its own child before the audio work, then holds the game
 until the panel is ready. The kernel kills the kiosk if the owner dies, and

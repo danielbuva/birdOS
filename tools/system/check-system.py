@@ -452,6 +452,7 @@ export HOME=/storage XDG_RUNTIME_DIR=/var/run/0-runtime-dir
 pactl info
 LD_BIND_NOW=1 /usr/bin/retroarch --version
 test -x /usr/bin/bird-scope
+test -x /usr/bin/bird-gain
 test -x /usr/bin/bird-standby
 if [ -e /flash/bird/check-saves.py ]; then
     TMPDIR=/run/bird python3 -I -B /flash/bird/check-saves.py

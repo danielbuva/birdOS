@@ -108,7 +108,9 @@ volume_key() {
 	esac
 	[ "$DESIRED_VOLUME" -le 100 ] || DESIRED_VOLUME=100
 	[ "$DESIRED_VOLUME" -ge 0 ] || DESIRED_VOLUME=0
-	if selected_sink && pactl -- set-sink-volume "$SINK" "$DESIRED_VOLUME%" &&
+	if [ -x /usr/bin/bird-gain ]; then
+		/usr/bin/bird-gain "$DESIRED_VOLUME" || :
+	elif selected_sink && pactl -- set-sink-volume "$SINK" "$DESIRED_VOLUME%" &&
 		[ "$(gain)" = "$DESIRED_VOLUME" ] && same_sink && [ ! -e /run/bird/standby.state ]; then
 		pactl -- set-sink-mute "$SINK" 0 || :
 	fi
@@ -130,7 +132,11 @@ boot_gain() {
 	flock -x 6 || return 1
 	DESIRED_VOLUME=$(saved_volume) || return 1
 	normalize_volume
-	same_sink && pactl -- set-sink-volume "$SINK" "$DESIRED_VOLUME%"
+	if [ -x /usr/bin/bird-gain ]; then
+		/usr/bin/bird-gain "$DESIRED_VOLUME" boot
+	else
+		same_sink && pactl -- set-sink-volume "$SINK" "$DESIRED_VOLUME%"
+	fi
 }
 
 # PipeWire creates auto_null before WirePlumber publishes the internal
@@ -140,7 +146,8 @@ boot_gain() {
 if [ "$ACTION" = boot-route ]; then
 	for delay in 0 0.05 0.10 0.20 0.40 0.80; do
 		[ "$delay" = 0 ] || sleep "$delay"
-		selected_sink && boot_gain 6>>"$LOCK" || continue
+		[ -x /usr/bin/bird-gain ] || selected_sink || continue
+		boot_gain 6>>"$LOCK" || continue
 		IFS=' ' read -r NOW _ </proc/uptime || NOW=unknown
 		printf 'Bird boot volume applied uptime=%s\n' "$NOW"
 		exit 0
@@ -232,7 +239,14 @@ esac
 # the preference, route and lease after all potentially slow observations.
 CURRENT_VOLUME=
 CURRENT_MUTE=unknown
-if selected_sink; then
+SINK_ID=
+if [ -x /usr/bin/bird-gain ]; then
+	if snapshot=$(/usr/bin/bird-gain); then
+		IFS=' ' read -r SINK SINK_ID CURRENT_VOLUME CURRENT_MUTE <<EOF
+$snapshot
+EOF
+	fi
+elif selected_sink; then
 	CURRENT_VOLUME=$(gain) || CURRENT_VOLUME=
 	MUTE_OUTPUT=$(pactl get-sink-mute "$SINK" 2>/dev/null) || MUTE_OUTPUT=
 	case "$MUTE_OUTPUT" in
@@ -256,6 +270,17 @@ route() {
 	fi
 }
 
+enable_speaker() {
+	case "$SINK" in
+		*Headphone*) return 0 ;;
+		alsa_output.*5096000.codec*) ;;
+		*) return 0 ;;
+	esac
+	# A jack insertion may also have superseded the initial inspection.
+	jack=$(/usr/bin/amixer -c 0 cget "iface=CARD,name='Headphone Jack'" 2>/dev/null) || return 1
+	case "$jack" in *'values=off'*) live_request && route on ;; *) return 1 ;; esac
+}
+
 restore() {
 	flock -x 6 || return 1
 	live_request || return 1
@@ -264,11 +289,25 @@ restore() {
 	if [ "$REQUIRED_SPEAKER:$SPEAKER_STATE" = off:on ]; then
 		route off || return 1
 	fi
-	[ -n "$CURRENT_VOLUME" ] && same_sink || return 1
+	[ -n "$CURRENT_VOLUME" ] || return 1
+	[ -n "$SINK_ID" ] || same_sink || return 1
 	desired=$DESIRED_VOLUME
 	DESIRED_VOLUME=$(saved_volume) || return 1
 	normalize_volume
 	[ "$desired" = "$DESIRED_VOLUME" ] && live_request || return 1
+	if [ -n "$SINK_ID" ]; then
+		# Give the source helper the observed index, name and port. A
+		# mismatch or loss of the foreground lease invalidates the write.
+		VOLUME_ACTION=unconfirmed
+		/usr/bin/bird-gain "$DESIRED_VOLUME" "$SINK_ID" "${LEASE:-}" || return 1
+		VOLUME_ACTION=unchanged
+		[ "$CURRENT_VOLUME" = "$DESIRED_VOLUME" ] || VOLUME_ACTION=changed
+		[ "$CURRENT_MUTE" != yes ] || MUTE_ACTION=changed
+		if [ "$CURRENT_MUTE:$REQUIRED_SPEAKER:$SPEAKER_STATE" = no:on:off ]; then
+			same_sink && live_request && enable_speaker || return 1
+		fi
+		return 0
+	fi
 	if [ "$CURRENT_VOLUME" != "$DESIRED_VOLUME" ]; then
 		VOLUME_ACTION=change-failed
 		pactl -- set-sink-volume "$SINK" "$DESIRED_VOLUME%" || return 1
@@ -284,10 +323,7 @@ restore() {
 			pactl -- set-sink-mute "$SINK" 0 || return 1
 			MUTE_ACTION=changed
 		elif [ "$CURRENT_MUTE" = no ]; then
-			case "$SINK" in
-				*Headphone*) ;;
-				alsa_output.*5096000.codec*) route on || return 1 ;;
-			esac
+			enable_speaker || return 1
 		fi
 	fi
 }

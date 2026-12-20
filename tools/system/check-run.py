@@ -104,6 +104,63 @@ def prepare():
     (DATA / "Bird/log").mkdir(exist_ok=True)
 
 
+def check_gain():
+    # Real Pulse protocol on disposable outputs. Never change the gain
+    # of a physical output, even if the default changes under the test.
+    tool = "/usr/bin/bird-gain"
+    one, two = "bird_check_a", "bird_check_b"
+    modules = []
+
+    def pulse(*args):
+        return subprocess.check_output(["pactl", *args], timeout=5, text=True).strip()
+
+    def select(name):
+        pulse("set-default-sink", name)
+        until(lambda: pulse("get-default-sink") == name, "default sink did not change")
+        return inspect(name)[0]
+
+    def inspect(name):
+        actual, identity, volume, mute = subprocess.check_output([tool], text=True, timeout=5).split()
+        assert actual == name, (name, actual)
+        return identity, int(volume), mute
+
+    def change(*args, status=0):
+        rc = subprocess.run([tool, *args], timeout=5).returncode
+        assert rc == status, (args, rc)
+
+    old = pulse("get-default-sink")
+    try:
+        for name in (one, two):
+            modules.append(pulse("load-module", "module-null-sink", f"sink_name={name}", "channels=2"))
+            pulse("set-sink-mute", name, "1")
+            pulse("set-sink-volume", name, "80%", "30%")
+        a = select(one)
+        assert inspect(one) == (a, -1, "yes")
+        b = select(two)
+        change("30", a, "", status=1)
+        change("30", b, "/run/bird/expired", status=1)
+        assert inspect(two) == (b, -1, "yes")
+        assert pulse("get-sink-mute", one) == "Mute: yes"
+        change("101", status=2)
+        change("30x", status=2)
+        for level in (0, 30, 35, 100):
+            pulse("set-sink-mute", two, "1")
+            change(str(level), b, "")
+            assert inspect(two) == (b, level, "no")
+        pulse("unload-module", modules.pop())
+        until(lambda: two not in pulse("list", "short", "sinks"), "output still attached")
+        # Policy may choose the codec again. Explicitly select the surviving fixture.
+        assert select(one) == a
+        change("35", b, "", status=1)
+        assert inspect(one) == (a, -1, "yes")
+    finally:
+        if old and old != "auto_null" and not old.startswith("@"):
+            pulse("set-default-sink", old)
+        for module in reversed(modules):
+            pulse("unload-module", module)
+    print("PASS gain, channel mismatch, expired owner, removed and changed outputs", flush=True)
+
+
 def check(client, helper):
     def start(mode, request=None):
         for p in WORK.iterdir():
@@ -511,6 +568,7 @@ if __name__ == "__main__":
     if len(sys.argv) != 3 or not __debug__ or os.geteuid() or RECORD.exists() or leases():
         raise SystemExit("use a disposable root with no active content and checks enabled")
     WORK.mkdir()
+    check_gain()
     prepare()
     prepare_psp()
     prepare_port()
