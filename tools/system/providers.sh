@@ -125,7 +125,7 @@ if [[ $1 == providers ]]; then
     "$CC" -shared -fPIC -mcpu=cortex-a53 -O2 -o "$dest/lib/libdrastouch.so" \
         "$board/drastic-sa/sources/libdrastouch.c" /recipe/drastic-save.c -ldl
     "$CC" -O2 -fno-builtin -Wall -Wextra -Werror -Wl,--wrap=write,--wrap=fsync,--wrap=close,--wrap=rename \
-        /recipe/drastic-save.c /recipe/check-drastic-save.c -ldl -o check-drastic-save
+        /recipe/drastic-save.c /recipe/check-drastic-save.c -ldl -lz -o check-drastic-save
     (
         mkdir save-check
         cd save-check

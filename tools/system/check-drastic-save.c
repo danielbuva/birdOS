@@ -12,8 +12,10 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <zlib.h>
 
 #define SAVE "./backup/Pair.dsv"
+#define SLOT "./savestates/Pair_0.dss"
 enum { CART = 256 * 1024, FOOT = 122, TOTAL = CART + FOOT };
 static unsigned char data[TOTAL], got[TOTAL];
 static int stop, calls, fault;
@@ -96,6 +98,46 @@ static int update(size_t pos, int byte)
     return rc || n != 1;
 }
 
+static void put32(void *p, uint32_t value) { memcpy(p, &value, 4); }
+
+static void slot(int flags, bool preview, int byte, bool short_body)
+{
+    unsigned char head[64] = "DraStic-SaveState---------------";
+    unsigned char prefix[68];
+    size_t start = flags & 2 ? 196608 : 0;
+    size_t len = start + 5362313 + ((flags & 16) ? 13 + CART : 0) - short_body;
+    uLongf cap = compressBound(len), out = preview ? start : len;
+    unsigned char *body = calloc(1, len), *blob = malloc(cap + 68), *tmp = malloc(len);
+    assert(body && blob && tmp);
+    put32(head + 32, 14);
+    put32(head + 36, flags);
+    put32(head + 56, 0x02050202);
+    if (flags & 16) {
+        put32(body + start + 4, CART - 1);
+        memset(body + start + 13, byte, CART);
+    }
+    memcpy(blob, head, sizeof(head));
+    if (flags & 1) {
+        assert(compress(blob + 68, &cap, body, len) == Z_OK);
+        put32(blob + 64, cap);
+        seed(SLOT, blob, cap + 68);
+    } else {
+        memcpy(blob + 64, body, len);
+        seed(SLOT, blob, len + 64);
+    }
+    FILE *f = fopen(SLOT, "rb");
+    assert(f && fread(prefix, 64, 1, f) == 1);
+    if (flags & 1) {
+        assert(fread(prefix + 64, 4, 1, f) == 1 && fread(blob, cap, 1, f) == 1);
+        assert(uncompress(tmp, &out, blob, cap) == (preview ? Z_BUF_ERROR : Z_OK));
+    } else
+        assert(fread(tmp, out, 1, f) == 1);
+    assert(!fclose(f) && !memcmp(tmp, body, out));
+    free(body);
+    free(blob);
+    free(tmp);
+}
+
 int main(void)
 {
     assert(!mkdir("backup", 0700) && !mkdir("savestates", 0700));
@@ -115,9 +157,27 @@ int main(void)
     load();
     reset();
     assert(!update(0, 42) && verify() == first && !calls);
+    for (int flags = 60; flags <= 63; flags++) {
+        slot(flags, false, 17, false);
+        slot(63, true, 11, false);
+        slot(63, false, 19, true);
+        assert(!update(0, 17) && verify() == first);
+        f = fopen(SAVE, "rb+");
+        assert(f && !fseek(f, CART, SEEK_SET));
+        assert(fwrite(data, FOOT, 1, f) == 1 && !fclose(f) && verify() == first);
+    }
     assert(!update(512, 23));
+    memset(data, 17, CART);
     memset(data + 512, 23, 512);
     assert(verify() != first);
+    reset();
+    slot(63, false, 33, false);
+    slot(47, false, 0, false);
+    assert(!update(0, 33) && verify() && !calls);
+    assert(!update(0, 34));
+    memset(data, 33, CART);
+    memset(data, 34, 512);
+    verify();
     assert(!drastic_save_failed);
 
     /* Each child leaves the original available until rename. A failed
@@ -167,6 +227,6 @@ int main(void)
     memset(data, 121, 512);
     verify();
     assert(!lstat(SAVE, &st) && S_ISLNK(st.st_mode));
-    puts("PASS DraStic partial writes, failed close, retry, links and interruption");
+    puts("PASS DraStic slots, previews, partial writes, failed close, retry, links and interruption");
     return 0;
 }

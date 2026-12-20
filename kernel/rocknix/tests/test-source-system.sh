@@ -488,13 +488,13 @@ EOF
     cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror "$OLDPWD/$dir/check-save.c" -o save
     mkdir empty
     (cd empty && ../save)
-    if [[ $(uname -s) == Linux ]] && printf '#include <features.h>\n#ifndef __GLIBC__\n#error needs glibc\n#endif\n' | cc -E -x c - >/dev/null 2>&1; then
+    if [[ $(uname -s) == Linux ]] && printf '#include <zlib.h>\n#include <features.h>\n#ifndef __GLIBC__\n#error needs glibc\n#endif\n' | cc -E -x c - >/dev/null 2>&1; then
         cc -O2 -fno-builtin -Wall -Wextra -Werror -Wl,--wrap=write,--wrap=fsync,--wrap=close,--wrap=rename \
-            "$OLDPWD/$dir/drastic-save.c" "$OLDPWD/$dir/check-drastic-save.c" -ldl -o check-drastic
+            "$OLDPWD/$dir/drastic-save.c" "$OLDPWD/$dir/check-drastic-save.c" -ldl -lz -o check-drastic
         mkdir drastic
         (cd drastic && ../check-drastic)
     else
-        echo 'skip - DraStic stdio adapter needs Linux glibc'
+        echo 'skip - DraStic stdio adapter needs Linux glibc and zlib headers'
     fi
     runner=$OLDPWD/kernel/rocknix/stock-root/run-content.sh
     sed -n -e '/^retroarch_save_profile() {$/,/^}$/p' -e '/^retroarch_binary() {$/,/^}$/p' \

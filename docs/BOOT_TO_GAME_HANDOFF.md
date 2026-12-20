@@ -1280,7 +1280,7 @@ to save byte 33. Two completed raw launches with virtual joystick button
 1 held across 18 presentations gave 18 then 36 with frame skip off.
 Seven successive launches reached 126 in a separate traced run. An
 extra test binding saved a numbered state. Some launches timed out even
-before input. This does not qualify loading, durability, pacing or controls.
+before input. Reliability, durability, pacing and controls remain open.
 
 The executable updates 512-byte sectors in place. Its first save probes
 for a file, creates a zero-byte one and reopens it. The source shim now
@@ -1293,6 +1293,17 @@ preserved every byte while SDL drew the save warning. The warning needs
 a subsequent presentation and cannot cover failure after the last one.
 Measure page changes, fsync and exit separately on exFAT. Replacing the
 whole file can cost more than the former sector writes.
+
+The probe saved a numbered state at 18, then played to 27. Loading that
+slot after an earlier cartridge transaction in the session twice
+flushed 18 over 27 without a new in-game save. Turning off inclusion
+before loading did not protect old slots. The source shim uses the
+already decoded bytes. It kept 27 and then 36 across loads. A menu
+preview decoded just the screenshot. Loading a second slot without
+cartridge data in the same session also kept 36 on disk, with and
+without compression. A real later write still advanced from the chosen
+slot. This is file and program evidence for the fixture. There is no
+general success callback from the closed emulator.
 
 For C use a disposable profile and game copy. Compare fresh and repeated
 launch, exit, relaunch, mapper teardown, screen swap, audio and the same

@@ -3,20 +3,26 @@
  * The numbered slot writer may call stdio from a different thread. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
+#include <zlib.h>
 #define BIRD_SAVE_RAW
 #include "bird-save.h"
 
 #define FOOTER 122
+#define SNAPSHOT (2 * 256 * 192 * 2)
+/* Bytes after the optional screenshot and cartridge in the v14
+ * 2.5.2.2 payload. A short body must never seed a future save. */
+#define MACHINE 5362313
 __attribute__((visibility("hidden"))) bool drastic_save_failed;
 
-/* Keep a complete unpublished save across failed writes. No cartridge
- * buffer is needed between successful flushes. */
+/* A clean image is the private cartridge loaded from a slot. A dirty
+ * image is a complete unpublished save, retained across failed writes.
+ * Neither is needed during normal gameplay between successful flushes. */
 static _Thread_local struct {
     char *path;
     FILE *reader;
     dev_t device;
     ino_t inode;
-    size_t disk, length, capacity;
+    size_t disk, length, capacity, held;
     unsigned char *image;
     bool blocked, created, dirty, writing;
 } game;
@@ -42,6 +48,7 @@ static void drop(void)
     free(game.image);
     game.image = NULL;
     game.capacity = 0;
+    game.held = 0;
     game.length = game.disk;
     game.dirty = false;
 }
@@ -140,6 +147,11 @@ static ssize_t cart_write(void *data, const char *src, size_t len)
         return 0;
     if (c->bad || pos > game.length || len > INT32_MAX - pos)
         goto fail;
+    /* Refreshing the format footer alone isn't a new in-game save. */
+    if (game.held && !game.dirty && pos == game.held && len == FOOTER) {
+        c->pos += len;
+        return len;
+    }
     if (!game.dirty && len <= game.length - pos && len <= sizeof(old)) {
         if (!game.image && !fetch(c->fd, old, len, pos))
             goto fail;
@@ -236,13 +248,117 @@ fail:
     return NULL;
 }
 
+/* Observe only the selected title's v14 slot. A menu preview inflates
+ * the screenshot only. Use the full payload the emulator has already
+ * read, without a second pass or any modification to the machine. */
+static _Thread_local struct {
+    FILE *file;
+    const void *compressed;
+    uint32_t flags, packed;
+    off64_t length;
+} slot;
+
+static uint32_t u32(const void *p)
+{
+    uint32_t v;
+    memcpy(&v, p, sizeof(v));
+    return v;
+}
+
+static void restore(const unsigned char *data, size_t length)
+{
+    size_t start = (slot.flags & 2) ? SNAPSHOT : 0;
+    /* A slot without backup leaves the active cartridge alone. In
+     * particular it must not release an earlier slot's private bytes. */
+    if (!(slot.flags & 16) || !game.inode || game.blocked || game.writing ||
+        length < start + MACHINE)
+        return;
+    /* With backup included: type, address mask, ID, address byte
+     * count, then the complete cartridge. Larger NAND is external. */
+    size_t bytes = (size_t)u32(data + start + 4) + 1;
+    if (bytes < 512 || bytes > 512 * 1024 || (bytes & (bytes - 1)) ||
+        length != start + 13 + bytes + MACHINE ||
+        (game.disk != bytes + FOOTER && game.disk != bytes))
+        return;
+    if (!publish()) {
+        game.blocked = true;
+        fault();
+        return;
+    }
+    drop();
+    int fd = original();
+    game.image = malloc(game.disk);
+    bool ok = fd >= 0 && game.image &&
+              (bytes == game.disk || fetch(fd, game.image + bytes, FOOTER, bytes));
+    if (fd >= 0)
+        close(fd);
+    if (!ok) {
+        drop();
+        game.blocked = true;
+        fault();
+        return;
+    }
+    game.capacity = game.disk;
+    game.held = bytes;
+    memcpy(game.image, data + start + 13, bytes);
+}
+
+int uncompress(Bytef *dst, uLongf *length, const Bytef *src, uLong size)
+{
+    int (*next)(Bytef *, uLongf *, const Bytef *, uLong) = dlsym(RTLD_NEXT, "uncompress");
+    int rc = next(dst, length, src, size);
+    if (rc == Z_OK && slot.file && src == slot.compressed && size == slot.packed)
+        restore(dst, *length);
+    return rc;
+}
+
+static void read_slot(const unsigned char *data, size_t len)
+{
+    off64_t end = ftello(slot.file);
+    if (end == 64 && len == 64 && !memcmp(data, "DraStic-SaveState---------------", 32) &&
+        u32(data + 32) == 14 && u32(data + 56) == 0x02050202)
+        slot.flags = u32(data + 36);
+    else if (slot.flags & 1) {
+        if (end == 68 && len == 4)
+            slot.packed = u32(data);
+        else if (end == slot.length && len == slot.packed && len + 68 == (uint64_t)end)
+            slot.compressed = data;
+    } else if (end == slot.length && len + 64 == (uint64_t)end)
+        restore(data, len);
+}
+
+static bool same_title(const char *path)
+{
+    const char *stem = strrchr(game.path, '/') + 1;
+    const char *file = strrchr(path, '/') + 1;
+    size_t len = strlen(stem) - 4;
+    if (strncmp(file, stem, len))
+        return false;
+    file += len;
+    if (*file == '_') {
+        size_t digits = strspn(++file, "0123456789");
+        if (!digits)
+            return false;
+        file += digits;
+    }
+    return !strcmp(file, ".dss");
+}
+
 FILE *fopen(const char *path, const char *mode)
 {
     FILE *(*next)(const char *, const char *) = dlsym(RTLD_NEXT, "fopen");
     FILE *file;
     struct stat st;
-    if (!is_save(path, "/backup", ".dsv"))
-        return next(path, mode);
+    if (!is_save(path, "/backup", ".dsv")) {
+        file = next(path, mode);
+        if (file && game.path && !strcmp(mode, "rb") && is_save(path, "/savestates", ".dss") &&
+            same_title(path) && !fstat(fileno(file), &st)) {
+            memset(&slot, 0, sizeof(slot));
+            slot.file = file;
+            slot.length = st.st_size;
+        }
+        return file;
+    }
     if (strcmp(mode, "rb"))
         return cart_update(path, mode);
     if (game.writing || !publish()) {
@@ -252,6 +368,7 @@ FILE *fopen(const char *path, const char *mode)
     drop();
     free(game.path);
     memset(&game, 0, sizeof(game));
+    slot.file = NULL;
     game.path = strdup(path);
     file = next(path, mode);
     game.reader = file;
@@ -273,8 +390,10 @@ FILE *fopen(const char *path, const char *mode)
 
 FILE *fopen64(const char *path, const char *mode) { return fopen(path, mode); }
 
-static size_t observed(size_t size, size_t count, FILE *file, size_t n)
+static size_t observed(void *dest, size_t size, size_t count, FILE *file, size_t n)
 {
+    if (file == slot.file && n && n == count)
+        read_slot(dest, n * size);
     if (file == game.reader && size && n < count) {
         game.blocked = true;
         fault();
@@ -287,7 +406,7 @@ size_t fread(void *dest, size_t size, size_t count, FILE *file)
     static _Thread_local size_t (*next)(void *, size_t, size_t, FILE *);
     if (!next)
         next = dlsym(RTLD_NEXT, "fread");
-    return observed(size, count, file, next(dest, size, count, file));
+    return observed(dest, size, count, file, next(dest, size, count, file));
 }
 
 size_t __fread_chk(void *dest, size_t cap, size_t size, size_t count, FILE *file)
@@ -295,13 +414,15 @@ size_t __fread_chk(void *dest, size_t cap, size_t size, size_t count, FILE *file
     static _Thread_local size_t (*next)(void *, size_t, size_t, size_t, FILE *);
     if (!next)
         next = dlsym(RTLD_NEXT, "__fread_chk");
-    return observed(size, count, file, next(dest, cap, size, count, file));
+    return observed(dest, size, count, file, next(dest, cap, size, count, file));
 }
 
 int fclose(FILE *file)
 {
     int (*next)(FILE *) = dlsym(RTLD_NEXT, "fclose");
     bool reading = file == game.reader;
+    if (file == slot.file)
+        slot.file = NULL;
     if (reading) {
         game.blocked |= ferror(file) != 0;
         game.reader = NULL;

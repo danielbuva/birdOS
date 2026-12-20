@@ -48,6 +48,14 @@ short read, broken link or concurrently replaced file. The shim can only
 protect writes the emulator submits. A failed save may still be in memory
 at exit. Use disposable copies until the [handheld checks](BOOT_TO_GAME_HANDOFF.md#drastic-on-the-full-system).
 
+Loading a numbered state may also replace the cartridge in memory. For
+the pinned 2.5.2.2 v14 layout, keep those bytes private until the game
+changes them. A later state without a cartridge leaves that choice alone.
+A subsequent real change starts from the restored cartridge, including
+pages the game did not rewrite. Leave the player's backup-in-state option
+alone. This guard covers recognized full reads and matching cartridge
+sizes. It does not interpret other versions or external NAND.
+
 ### Managed core ownership
 
 Managed v1 sessions use the same directory component under Saves and
