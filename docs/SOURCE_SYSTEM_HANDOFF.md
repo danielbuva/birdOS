@@ -10,25 +10,28 @@ the [recipes and contracts](../tools/system/README.md) and the
 
 ## Private integration
 
-**Current comparison.** `d68cc76357da-multilib-03c6cb28bfdc`, all languages,
-38 cores, both ABIs. SYSTEM assembled at 310e99b, private kernel pin and
-trial overlay at d68cc76. The ignored
-`kernel/work/integration/rc-checks/trial-310e99b/console-multilib/identity.tsv`
-records each stage, hash and length. Both frontends use 3911972 and full
-RELRO. The base predates the reader input change at 35d7fd8. This build
-also predates the later fMSX and standby fixes. A clean replay is pending.
+**Current comparison.** `4dadacea11fc-multilib-8c39d8860048`, all languages,
+38 cores and both ABIs. Rebuilt base at 35d7fd8, frontends, cores, reader,
+providers and boot inputs at 6edfe16, SYSTEM at ffa6add, C trial overlay
+at 4dadace. The ignored
+`kernel/work/integration/rc-checks/trial-ffa6add/console-multilib/identity.tsv`
+records each stage, hash and length. Keep the earlier
+`d68cc76357da-multilib-03c6cb28bfdc` for comparison.
 
-- All six SYSTEM inventories verified against the extracted bytes. Multilib
-  has 11,655 regular files, 972,405,290 bytes before compression and
-  327,753,728 bytes on disk. The common sparse seed hash starts with `82c37386a7b8`.
+- All six SYSTEM inventories matched the extracted bytes. Multilib has
+  11,654 regular files, 972,409,225 bytes before compression and
+  327,749,632 bytes on disk. Common sparse seed `82c37386a7b8`.
 - Full and multilib passed guest boot at 512, 1024 and 2048 MiB with the
-  panel and HDMI trees. Native also passed. Private signed rehearsals covered
-  split and native updates and six real profile transitions around multilib
-  including languages, pack removal and restoration, repair and user data.
-- C ran the system with its own PID 1 in RAM under the installed kernel.
-  No independent physical boot. Trust, installation, loader changes and
-  migration of real saves remain outside this trial. Keep the installed
-  reference and its recovery files intact.
+  panel and HDMI trees. Native also passed. Private signed rehearsals
+  covered split and native updates, six profile transitions around
+  multilib, languages, pack removal and restoration, repair and user data.
+- The [private spare](CARD_LAB.md#independent-first-boot) binds this
+  SYSTEM to `v6.23-multilib` at e4ca6b5 with an empty catalogue. Deployment
+  manifest `6796cc6ccf51`, whole file `907ee96611c3`. An ARM64 guest
+  mounted the actual FAT and exFAT partitions through to services.
+- C ran its own trial PID 1 from RAM under the installed kernel. No
+  independent physical boot. Trust, installation, loader changes and
+  migration of real saves remain open. Preserve the installed reference.
 
 ### Matched trials on C
 
@@ -41,33 +44,51 @@ and video, two warmups, eight measured runs. Times are process medians in ms.
 
 | Workload | Installed | Earlier | Current |
 | --- | ---: | ---: | ---: |
-| GB one frame vs 15 Dec | 95.8 | 111.9 | 59.6 |
-| GB one frame vs 16 Dec | 95.2 | 69.1 | 60.7 |
-| GB 600 frames vs 16 Dec | 651.1 | 584.0 | 576.9 |
-| MPV five frames vs 16 Dec | 231.1 | 187.0 | 184.5 |
-| ARM32 gpSP one frame vs 16 Dec | — | 67.0 | 57.8 |
-| ARM32 gpSP 600 frames vs 16 Dec | — | 380.5 | 368.8 |
+| GB one frame vs 15 Dec | 96.8 | 112.1 | 60.1 |
+| GB one frame vs 16 Dec | 95.5 | 68.5 | 59.9 |
+| GB 600 frames vs 16 Dec | 650.8 | 584.2 | 575.4 |
+| MPV five frames vs 16 Dec | 234.9 | 188.0 | 187.4 |
+| ARM32 gpSP one frame vs 16 Dec | — | 67.9 | 58.3 |
+| ARM32 gpSP 600 frames vs 16 Dec | — | 382.0 | 369.2 |
 
 Keep full RELRO. The old partial RELRO experiment recovered 42 ms at
-480 MHz by allowing lazy binding. The new build resolves 5,033 startup
-symbols against 14,899 on 15 December and 5,031 on 16 December. The new
-one-frame GB process already beats the installed control in both comparisons.
+480 MHz by allowing lazy binding. On C the loader now reports 5,034
+startup relocations on ARM64 (14,899 on 15 December, 5,031 on 16 December)
+and 4,928 on ARM32. The build checks count 5,037 and 4,932 symbol
+relocations in the two files. All 38 cores loaded with eager binding.
 
-**Open ARM32 regression.** Optional DeSmuME, 160 unpaced frames without
+**Open ARM32 regression.** The previous integration has identical ARM32
+frontend and DeSmuME bytes. There, 160 unpaced frames without
 auto-load or auto-save, slowed from 12,623.5 to 12,728.8 ms in eight of
 eight pairs vs 16 December. With resume it went from 13,479.1 to 13,502.4 ms
 and peak RSS fell from 132,054 to 120,938 KiB. Crossing just the frontends
 on resume gave 13,376.2 ms for the new frontend and old core, 13,599.5 for
 the old frontend and new core. Investigate core `46e4cd27` against
 `6d6e7eec` with the save guarantees intact. One-frame startup improved in
-both modes. This comparison does not measure paced play or preferred DraStic.
+both modes. The current resume medians are 13,474.7 and 13,479.9 ms,
+with overlapping ranges. This does not measure paced play or preferred DraStic.
 
 In six paired whole-system trials under the same installed kernel with
 CPUs 0–3 at the performance setting, application readiness moved from
-4041 [3940–4425] to 1497 [1482–1524] ms from PID 1. Settled process PSS
-fell from 39,048.5 to 35,001 KiB. These are [isolated runtime
+4013 [3912–4465] to 1504 [1461–1519] ms from PID 1. Settled process PSS
+fell from 39,053 to 35,013 KiB. Over five seconds of idle, the trial
+cgroup accrued 0.57 and 0 ms CPU respectively. These are [isolated runtime
 trials](BOOT_TO_GAME_HANDOFF.md#what-start-up-still-waits-for). The
 installed early menu does not wait for PID 1.
+
+In six more pairs, queue a ZIP before the storage signal with data already
+mounted. PCM advanced at 2051.5 [2034–2076] ms with the built-in pad and
+2468 [2428–2517] ms with two. The second display change followed at 2095
+and 2513 ms. Cancellation, missing content, replacing an intent and input
+reconnection passed. Twelve settled game returns matched the original
+visible pixels at 179 [174–198] ms from the exit helper to the usable menu.
+
+MPV paused, sought, reconnected and resumed audio and video. In two reader
+runs 44 injected page turns changed the display buffer in 19.2 [9.2–35.1]
+ms. Two Penguin Command starts reached PCM at 5028 and 5051 ms. SDLPoP
+started without licensed game data. Both original scripts ran under the
+kiosk and returned on a controlled exit. Both logged a missing UTF-8
+Compose table. Physical display, sound and gameplay remain unverified.
 
 ### Clean rebuild, 16 December
 
