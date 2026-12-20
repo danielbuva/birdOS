@@ -402,13 +402,30 @@ The new path touches the wallpaper again. Cold card reads after cache
 eviction and physical button-to-photon latency remain unmeasured.
 
 In six more alternating pairs, queue A before signalling storage readiness
-to the real early launcher. The data was already mounted. From observed
+to the real early launcher. The data was already mounted. Both the test
+pad and built-in pad remained visible to the settings helper. From observed
 PID 1, RetroArch started at 1193 → 1192 ms, PCM advanced at 2490 → 2494 ms
 and the second display change was at 2535 → 2537 ms. The handoff saving
 precedes PID 1 in this harness. Every run launched once, returned to the
 right row and accepted B after controller reconnection. Separate trials
 covered cancellation, a missing file, keeping or replacing an intent and
 returning from music, video and books.
+
+**Controller count matters.** Four more alternating pairs on C with
+the same queued ZIP, fresh storage, new launcher pair and reader-aware
+runner. Remove only the simulated pad after handoff or keep both pads.
+All eight requests launched once and restored the row. Medians [range]
+in ms from PID 1, after at least eight seconds of audio idle.
+
+| Boundary | Built-in pad only | Two pads |
+| --- | ---: | ---: |
+| RetroArch process | 1181.5 [1172–1194] | 1188 [1169–1201] |
+| Advancing PCM | 2051 [2024–2064] | 2488 [2474–2503] |
+| Second display change | 2091 [2063–2110] | 2534 [2514–2550] |
+
+The built-in pad used direct settings in all four trials. The extra pad
+required computed settings in all four. Record the controller set when
+comparing launch paths. Keep per-controller setup for accessories.
 
 ### Who starts applications
 
