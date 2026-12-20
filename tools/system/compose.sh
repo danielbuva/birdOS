@@ -20,7 +20,11 @@ if [[ $1 = *armhf ]]; then
     lock=aa6326396a8ec74b56d7b571fc39d45efe21d16afdb6426d89713c70ce8d4cd1
 fi
 fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment} "$config" /inputs/buildroot.tar.xz)
-if [[ $1 = *armhf ]]; then fingerprint+=$(sha256sum /recipe/armhf.mk); fi
+if [[ $1 = *armhf ]]; then
+    fingerprint+=$(sha256sum /recipe/armhf.mk)
+else
+    fingerprint+=$(sha256sum /recipe/sdl2-gamepad.patch)
+fi
 if [[ $1 == port-libs ]]; then
     [[ $(cat /base/prepared) = "$fingerprint" ]]
     bash /recipe/check-config.sh "$config" /base/root/.config
@@ -33,6 +37,8 @@ if [[ ! -f prepared ]]; then
     if [[ $1 = *armhf ]]; then
         # Include after package definitions and before building targets.
         echo 'include /recipe/armhf.mk' >>fresh/Makefile
+    else
+        cp /recipe/sdl2-gamepad.patch fresh/package/sdl2/0001-wait-gamepad.patch
     fi
     make -s -C fresh O=/work/root BR2_DEFCONFIG="$config" defconfig
     echo "$fingerprint" >prepared

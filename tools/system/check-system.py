@@ -530,6 +530,10 @@ XDG_RUNTIME_DIR=/tmp/kiosk WAYLAND_DISPLAY=wayland-1 \
 cat /tmp/mpv.log
 cat /tmp/mpv-ready
 grep -qx '1280x720' /tmp/mpv-ready
+if [ -f /flash/bird/check-gamepad-wait.py ]; then
+    XDG_RUNTIME_DIR=/tmp/kiosk WAYLAND_DISPLAY=wayland-1 \
+        python3 -I -B /flash/bird/check-gamepad-wait.py
+fi
 kill -TERM "$server"
 wait "$server"
 test ! -e /tmp/kiosk/ready
@@ -814,6 +818,8 @@ def initrd(boot, overrides, providers=False, multilib=False, packs=False, native
         buf.extend(record("bird/providers"))
         buf.extend(record("bird/check-ppsspp", (boot / "check-ppsspp").read_bytes(), 0o100755))
         buf.extend(record("bird/check-reader.lua", Path(__file__).with_name("check-reader.lua").read_bytes()))
+        if not (overrides or fresh):
+            buf.extend(record("bird/check-gamepad-wait.py", Path(__file__).with_name("check-gamepad-wait.py").read_bytes()))
     if overrides or fresh:
         buf.extend(record("fresh" if fresh else "overrides"))
         buf.extend(record("STORAGE.gz", gzip.compress((boot / "STORAGE").read_bytes(), compresslevel=1, mtime=0)))

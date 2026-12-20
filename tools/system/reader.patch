@@ -36,7 +36,12 @@
 +                return controller
              else
                  io.write("SDL: could not open gamecontroller ",joystick_counter, ": ",
-@@ -456,5 +467,31 @@
+@@ -95,3 +106,4 @@
+     SDL.SDL_SetMainReady()
++    SDL.SDL_SetHint("BIRD_WAIT_GAMEPAD", "1")
+
+     if SDL.SDL_Init(bit.bor(SDL.SDL_INIT_VIDEO,
+@@ -456,5 +468,31 @@
              or event.type == SDL.SDL_CONTROLLERDEVICEREMOVED
              or event.type == SDL.SDL_CONTROLLERDEVICEREMAPPED then
 -        openGameController()

@@ -1236,6 +1236,24 @@ had left four deleted evdev descriptors open. The same RAM trial now keeps
 only the live pad. The full guest repeats the input checks on read-only
 SYSTEM. See tools/a53/README.md for comparable engine trials.
 
+On Wayland the reader owns its gamepad on the video thread. Opt in to
+[event-driven input](sdl2-gamepad.patch) only there. Poll the existing
+display, hotplug and H700 descriptors together. On input alone cancel the
+prepared Wayland read before returning to SDL's pump. Use normal polling
+for other pads, missing monitors, sensors, timed effects and delayed guide
+buttons. SDL still owns repeat, signal delivery and timeout accounting.
+Use a fresh AArch64 base for this patch. Provider guests drive two uinput
+cycles and check the virtual-controller fallback under the headless kiosk.
+
+On C in RAM, five alternating trials per arm, a stationary page went from
+4,681 to 2 voluntary switches in five seconds. Rediscovery after a 250 ms
+absence went from 2,760 to 15 ms. Across 100 turns per arm, median time
+from test press to a changed framebuffer was 20.57 and 20.04 ms. The first
+press after five seconds was slower in this sample (29.47 to 31.58 ms).
+With separate one-second pauses, 80 turns per arm, median and p95 were
+21.27/28.79 and 20.02/28.32 ms. These are synthetic input and scanout
+observations. Measure battery use and physical button-to-light separately.
+
 The Read handler validates the selection before dispatch. On an intact
 storage view with no port script or data tree the full image uses the
 existing managed scope and Wayland kiosk directly. GNU env changes working
