@@ -161,6 +161,7 @@ static size_t batch(const int16_t *data, size_t count)
     return count;
 }
 
+#ifndef BIRD_CORE_CALLBACKS
 static void sample(int16_t l, int16_t r)
 {
     int16_t pair[] = {l, r};
@@ -180,6 +181,7 @@ static uint64_t now(void)
     CHECK(!clock_gettime(CLOCK_MONOTONIC, &t));
     return t.tv_sec * 1000000000ULL + t.tv_nsec;
 }
+#endif
 
 static void *read_file(const char *path, size_t *size)
 {
@@ -194,6 +196,7 @@ static void *read_file(const char *path, size_t *size)
     return data;
 }
 
+#ifndef BIRD_CORE_CALLBACKS
 int main(int argc, char **argv)
 {
     if (argc != 2 && (argc != 5 || (strcmp(argv[3], "write") &&
@@ -308,3 +311,4 @@ int main(int argc, char **argv)
     free((void *)game.data);
     return 0;
 }
+#endif

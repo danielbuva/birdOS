@@ -435,6 +435,58 @@ int main(void) {
                            input=test, text=True, check=True)
             subprocess.run([exe], check=True)
 
+    def test_core_observer(self):
+        lab = ROOT / "tools/a53"
+        trace = (lab / "core-observe.c").read_text()
+        probe = (lab / "core-probe.c").read_text()
+        # Same data in one batch or split across the left delay boundary.
+        source = """
+#include <assert.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stddef.h>
+#define CHECK assert
+#define RETRO_DEVICE_JOYPAD 1
+static uint64_t samples, audio;
+static bool digest = true;
+""" + probe[probe.index("static uint64_t mix("):probe.index("// MAME 2003")] + \
+            probe[probe.index("static size_t batch("):probe.index("#ifndef BIRD_CORE_CALLBACKS")] + \
+            trace[trace.index("#define SEED"):trace.index("static bool setup")] + \
+            trace[trace.index("static int16_t buttons("):trace.index("static unsigned number(")] + """
+int main(void) {
+    mask = 1u << 9;
+    assert(buttons(0, 1, 0, 9) && !buttons(0, 1, 0, 8));
+    assert(!buttons(1, 1, 0, 9) && down == 1 && queries == 2);
+    pulse = true;
+    step = 8;
+    assert(!buttons(0, 1, 0, 9));
+    step = 60;
+    assert(buttons(0, 1, 0, 9));
+    int16_t pcm[132] = {0};
+    pcm[126] = 9; pcm[128] = 10; pcm[129] = 11;
+    audio = left_head = left_tail = right = SEED;
+    assert(sound(pcm, 66) == 66 && nonzero == 2);
+    uint64_t h = audio, l = left_head, t = left_tail, r = right;
+    samples = nonzero = 0;
+    audio = left_head = left_tail = right = SEED;
+    sound(pcm, 63);
+    single(9, 0);
+    sound(pcm + 128, 2);
+    assert(samples == 66 && nonzero == 2);
+    assert(audio == h && l == left_head && t == left_tail && r == right);
+    samples = 0;
+    audio = left_head = left_tail = right = SEED;
+    pcm[126] = 0;
+    sound(pcm, 66);
+    assert(h != audio && l != left_head && t == left_tail && r == right);
+}
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            exe = Path(folder) / "observe"
+            subprocess.run(["cc", "-std=c11", "-Werror", "-x", "c", "-", "-o", exe],
+                           input=source, text=True, check=True)
+            subprocess.run([exe], check=True)
+
     def test_core_cross_load(self):
         rows = []
         def add(core, mode, owner, value):

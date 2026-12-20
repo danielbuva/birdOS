@@ -560,6 +560,44 @@ and include callbacks, after loading the reference state. Endpoint clocks
 do not prove fixed frequency. Peak RSS includes the whole process. Use
 the full frontend for frame pacing, battery and interaction acceptance.
 
+#### Per-frame evidence
+
+Build `core-observe.c` beside `core-probe.c` with the same include path,
+compiler and libraries. Use a fresh disposable working directory per
+call. With just the core path it checks binding, initialization and
+teardown without content. For a software-rendered diagnostic, run
+each line separately with absolute paths to scratch copies.
+
+```sh
+core-observe "$core" "$game" play 0 360 0
+core-observe "$core" "$game" play 0 360 pulse
+core-observe "$core" "$game" reset 120 240 pulse
+core-observe "$core" "$game" write 120 240 pulse "$state"
+core-observe "$core" "$game" read 120 240 pulse "$state"
+```
+
+The last three arguments before a state are warm-up calls, observed
+calls and a held port-zero joypad bit mask or the ordinary A pulse.
+The reader starts the input sequence at the warm-up index without
+replaying that prefix. Only `BIRD_CORE_PRIME=1` gives the reader a first
+frame. `reset` actually calls retro_reset after warm-up. Play and reset
+work even if a core has no serializer. Legacy option defaults are on.
+
+Check the exit status and `bird-closed` after `bird-bound`, `bird-init`
+and, for content, `bird-loaded` (format, fps, sample rate, requested
+snapshot capacity). Filter `bird-frame` lines from core output. Each
+reports the step, button queries, pressed replies, pixels, picture hash,
+stereo pair count, non-silent pairs, stereo hash, left first 64, left
+remainder and right hashes. Identical pictures compare equal regardless
+of frame number. A zero-pixel call can repeat the last frame.
+
+For authored fixtures only, `BIRD_CORE_RAM` and `BIRD_CORE_SAVE` take
+byte offsets. The last two columns show up to four bytes there, `none`
+for unavailable memory or `-` when disabled. Compare a program's own
+counter with idle and held input. A callback alone proves only that a
+core asked. These observations have overhead and are excluded from
+timings.
+
 #### Direct linkage control
 
 A shared object lets one frontend run selectable packs. To isolate the
