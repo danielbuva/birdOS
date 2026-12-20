@@ -1028,6 +1028,16 @@ ones to the seeded master. The game owns its keyboard helper and drops
 the old one-second exit delay. Both provider builds link the engine to
 `check-openbor.c` and run it in a disposable profile.
 
+OpenBOR claims the [foreground hold](#foreground-save-completion)
+during publication. A failed write keeps the hold and attempts a RAM
+copy. Retry by saving again to that destination. The engine stages the
+difficulty table and companion script before replacing either. A hard
+link on STORAGE protects the old script during replacement. Failure
+before the level rename restores the companion. This is not atomic
+across power loss. Incompatible progress stays protected. Empty control
+lists are valid. Unchanged small settings and scores skip publication
+unless a sync is still outstanding.
+
 The managed-provider contract still requires the pinned PortMaster release.
 Use the shared configurator bootstrap, compare the shell and Python entry
 points and modules to their tagged sources, then check the installed tree

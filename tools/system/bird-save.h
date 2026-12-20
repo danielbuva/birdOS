@@ -26,6 +26,9 @@ struct bird_save {
    char *resolved;
    dev_t device;
    ino_t inode;
+#ifdef BIRD_SAVE_EMPTY
+   bool allow_empty;
+#endif
    char stage[];
 };
 
@@ -61,7 +64,7 @@ static enum bird_publication bird_save_publish(struct bird_save *out, bool compl
 {
    struct stat file, entry;
    struct bird_previous prior = {-1, 0};
-   bool own, renamed = false;
+   bool own, valid_size, renamed = false;
    bool ok = false;
    if (!out)
       return BIRD_UNCHANGED;
@@ -71,7 +74,13 @@ static enum bird_publication bird_save_publish(struct bird_save *out, bool compl
 #endif
    own = !fstat(out->fd, &file) && !lstat(out->stage, &entry) &&
          file.st_dev == entry.st_dev && file.st_ino == entry.st_ino;
-   if (own && complete && file.st_size > 0 && !fsync(out->fd))
+   valid_size = own && file.st_size > 0;
+#ifdef BIRD_SAVE_EMPTY
+   /* An empty OpenBOR device list is a complete record. Never treat
+    * an empty emulator state or battery as a successful save. */
+   valid_size |= out->allow_empty;
+#endif
+   if (own && complete && valid_size && !fsync(out->fd))
    {
       /* Don't overwrite a different save published during the write. */
       if (lstat(out->target, &entry) == 0)
@@ -165,6 +174,9 @@ static struct bird_save *bird_save_begin(const char *path, bool compress)
    out->resolved = resolved;
    out->device = found ? info.st_dev : 0;
    out->inode = found ? info.st_ino : 0;
+#ifdef BIRD_SAVE_EMPTY
+   out->allow_empty = false;
+#endif
 #ifndef BIRD_SAVE_RAW
    out->zip = NULL;
 #endif

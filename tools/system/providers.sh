@@ -118,13 +118,14 @@ done
     echo "a848d2a5b5fd0970bc3d35ce62b81daa6b5f2055483a4141997423d9c442c525  engine/Makefile" | sha256sum -c -
     cd engine
     git apply /recipe/openbor.patch
-    cp /recipe/bird-openbor.{c,h} /recipe/bird-save.h .
+    cp /recipe/bird-openbor.{c,h} /recipe/bird-save.h /recipe/bird-close.h .
     printf '7144\nb8303cc\n' |bash version.sh
     make -j2 MAIN="openbor.o openborscript.o bird-openbor.o" BUILD_LINUX_aarch64=1 RPATH_LIBS= SDKPATH="$sdk" PREFIX="$prefix" CC="$CC"
     cp OpenBOR "$dest/bin/"
     make -f Makefile -f - BUILD_LINUX_aarch64=1 RPATH_LIBS= SDKPATH="$sdk" PREFIX="$prefix" CC="$CC" check-bird <<'CHECK'
+.PHONY: check-bird
 check-bird: $(OBJS)
-	$(CC) $(CFLAGS) -I. -o $@ $(OBJS) /recipe/check-openbor.c -Wl,--wrap=main $(LIBS)
+	$(CC) $(CFLAGS) -I. -o $@ $(OBJS) /recipe/check-openbor.c -Wl,--wrap=main,--wrap=write,--wrap=fsync,--wrap=close,--wrap=rename $(LIBS)
 CHECK
     mkdir check-tmp
     cd check-tmp

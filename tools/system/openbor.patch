@@ -8,8 +8,462 @@ index f7d038f..85549c3 100644
 -                  sdl/menu.o
 +                  sdl/threads.o
  endif
+diff --git a/openbor.c b/openbor.c
+index 74ad441..592e6c7 100644
+--- a/openbor.c
++++ b/openbor.c
+@@ -14,2 +14,3 @@
+ #include "openbor.h"
++#include "bird-openbor.h"
+ #include "commands.h"
+@@ -2486,3 +2487,2 @@ void savesettings()
+ #ifndef DC
+-    FILE *handle = NULL;
+     char path[MAX_BUFFER_LEN] = {""};
+@@ -2492,9 +2492,3 @@ void savesettings()
+     strcat(path, tmpname);
+-    handle = fopen(path, "wb");
+-    if(handle == NULL)
+-    {
+-        return;
+-    }
+-    fwrite(&savedata, 1, sizeof(savedata), handle);
+-    fclose(handle);
++    bird_bor_write(BOR_CONFIG, path, &savedata, sizeof(savedata), 0);
+
+@@ -2514,3 +2508,2 @@ void saveasdefault()
+ #ifndef DC
+-    FILE *handle = NULL;
+     char path[MAX_BUFFER_LEN] = {""};
+@@ -2518,9 +2511,3 @@ void saveasdefault()
+     strcat(path, "default.cfg");
+-    handle = fopen(path, "wb");
+-    if(handle == NULL)
+-    {
+-        return;
+-    }
+-    fwrite(&savedata, 1, sizeof(savedata), handle);
+-    fclose(handle);
++    bird_bor_write(BOR_DEFAULT, path, &savedata, sizeof(savedata), 0);
+
+@@ -2540,3 +2527,2 @@ void loadsettings()
+ #ifndef DC
+-    FILE *handle = NULL;
+     char path[MAX_BUFFER_LEN] = {""};
+@@ -2546,19 +2532,5 @@ void loadsettings()
+     strcat(path, tmpname);
+-    if(!(fileExists(path)))
+-    {
+-        loadfromdefault();
+-        return;
+-    }
+     clearsettings();
+-    handle = fopen(path, "rb");
+-    if(handle == NULL)
+-    {
+-        return;
+-    }
+-    fread(&savedata, 1, sizeof(savedata), handle);
+-    fclose(handle);
+-    if(savedata.compatibleversion != COMPATIBLEVERSION)
+-    {
++    if (!bird_bor_read(BOR_CONFIG, path, &savedata, sizeof(savedata), COMPATIBLEVERSION))
+         clearsettings();
+-    }
+
+@@ -2580,3 +2552,2 @@ void loadfromdefault()
+ #ifndef DC
+-    FILE *handle = NULL;
+     char path[MAX_BUFFER_LEN] = {""};
+@@ -2585,13 +2556,4 @@ void loadfromdefault()
+     clearsettings();
+-    handle = fopen(path, "rb");
+-    if(handle == NULL)
+-    {
+-        return;
+-    }
+-    fread(&savedata, 1, sizeof(savedata), handle);
+-    fclose(handle);
+-    if(savedata.compatibleversion != COMPATIBLEVERSION)
+-    {
++    if (!bird_bor_read(BOR_DEFAULT, path, &savedata, sizeof(savedata), COMPATIBLEVERSION))
+         clearsettings();
+-    }
+
+@@ -2635,3 +2597,2 @@ int saveGameFile()
+ #ifndef DC
+-    FILE *handle = NULL;
+     char path[MAX_BUFFER_LEN] = {""};
+@@ -2642,15 +2603,3 @@ int saveGameFile()
+     strcat(path, tmpname);
+-    //if(!savelevel[saveslot].level) return;
+-    handle = fopen(path, "wb");
+-
+-    if(handle == NULL)
+-    {
+-        return 0;
+-    }
+-
+-    fwrite(savelevel, sizeof(*savelevel), num_difficulties, handle);
+-
+-    fclose(handle);
+-
+-    return 1;
++    return bird_bor_write(BOR_GAME, path, savelevel, sizeof(*savelevel) * num_difficulties, 0);
+ #else
+@@ -2664,8 +2613,4 @@ int loadGameFile()
+ #ifndef DC
+-    int result = 1, i;
+-    FILE *handle = NULL;
+     char path[MAX_BUFFER_LEN] = {""};
+     char tmpname[MAX_BUFFER_LEN] = {""};
+-    //size_t filesize = 0;
+-
+     getBasePath(path, "Saves", 0);
+@@ -2673,31 +2618,13 @@ int loadGameFile()
+     strcat(path, tmpname);
+-    handle = fopen(path, "rb");
+-
+-    if(handle == NULL)
+-    {
++    if (bird_bor_pending(path))
+         return 0;
+-    }
+-
+-    //fseek(handle, 0L, SEEK_END);
+-    //filesize = ftell(handle);
+-    //fseek(handle, 0L, SEEK_SET); // or rewind(handle);
+-    //(filesize != sizeof(*savelevel)*num_difficulties)
+-
+-    if( (fread(savelevel, sizeof(*savelevel), num_difficulties, handle) >= sizeof(*savelevel) && savelevel[0].compatibleversion != CV_SAVED_GAME) )
++    bonus = 0;
++    if (!bird_bor_read(BOR_GAME, path, savelevel, sizeof(*savelevel) * num_difficulties, CV_SAVED_GAME))
+     {
+         clearSavedGame();
+-        result = 0;
+-    }
+-    else
+-    {
+-        bonus = 0;
+-        for(i = 0; i < num_difficulties; i++) if(savelevel[i].times_completed > 0)
+-            {
+-                bonus += savelevel[i].times_completed;
+-            }
++        return 0;
+     }
+-
+-    fclose(handle);
+-
+-    return result;
++    for (int i = 0; i < num_difficulties; ++i)
++        bonus += savelevel[i].times_completed;
++    return 1;
+ #else
+@@ -2712,3 +2639,2 @@ int saveHighScoreFile()
+ #ifndef DC
+-    FILE *handle = NULL;
+     char path[MAX_BUFFER_LEN] = {""};
+@@ -2718,10 +2644,3 @@ int saveHighScoreFile()
+     strcat(path, tmpname);
+-    handle = fopen(path, "wb");
+-    if(handle == NULL)
+-    {
+-        return 0;
+-    }
+-    fwrite(&savescore, 1, sizeof(savescore), handle);
+-    fclose(handle);
+-    return 1;
++    return bird_bor_write(BOR_SCORE, path, &savescore, sizeof(savescore), 0);
+ #else
+@@ -2735,3 +2654,2 @@ int loadHighScoreFile()
+ #ifndef DC
+-    FILE *handle = NULL;
+     char path[MAX_BUFFER_LEN] = {""};
+@@ -2741,11 +2659,3 @@ int loadHighScoreFile()
+     strcat(path, tmpname);
+-    clearHighScore();
+-    handle = fopen(path, "rb");
+-    if(handle == NULL)
+-    {
+-        return 0;
+-    }
+-    fread(&savescore, 1, sizeof(savescore), handle);
+-    fclose(handle);
+-    if(savescore.compatibleversion != CV_HIGH_SCORE)
++    if (!bird_bor_read(BOR_SCORE, path, &savescore, sizeof(savescore), CV_HIGH_SCORE))
+     {
+@@ -2830,7 +2740,7 @@ int saveScriptFile()
+     path[l - 1] = '0' + (current_set % 10);
+-    handle = fopen(path, "wb");
+-    if(handle == NULL)
+-    {
+-        return 0;
+-    }
++    char *data = NULL;
++    size_t length = 0;
++    handle = open_memstream(&data, &length);
++    if (!handle)
++        return bird_bor_error(path);
+
+@@ -2884,4 +2794,15 @@ int saveScriptFile()
+
+-    fclose(handle);
+-    return 1;
++    int ok = !ferror(handle);
++    if (fclose(handle) || !ok || !data)
++    {
++        free(data);
++        return bird_bor_error(path);
++    }
++    char game[MAX_BUFFER_LEN] = {""};
++    getBasePath(game, "Saves", 0);
++    getPakName(tmpvalue, 0);
++    strcat(game, tmpvalue);
++    ok = bird_bor_checkpoint(game, savelevel, sizeof(*savelevel) * num_difficulties, path, data, length);
++    free(data);
++    return ok;
+ #undef _writestr
+@@ -2920,14 +2841,16 @@ int loadScriptFile()
+
+-    fseek(handle, 0, SEEK_END);
+-    len = ftell(handle);
+-    fseek(handle, 0, SEEK_SET);
+-    buf = malloc(len + 1);
+-
+-    if(!buf)
++    long end = fseek(handle, 0, SEEK_END) ? -1 : ftell(handle);
++    if (end <= 0 || fseek(handle, 0, SEEK_SET) || !(buf = malloc((size_t)end + 1)))
+     {
++        fclose(handle);
+         return 0;
+     }
+-
+-    fread(buf, 1, len, handle);
+-    buf[len - 1] = 0;
++    len = (size_t)end;
++    int ok = fread(buf, 1, len, handle) == len && !ferror(handle);
++    if (fclose(handle) || !ok)
++    {
++        free(buf);
++        return 0;
++    }
++    buf[len] = 0;
+
+@@ -36395,5 +36318,4 @@ int playlevel(char *filename)
+     {
+-        saveGameFile();
++        saveScriptFile(); /* commits the difficulty table and this script */
+         saveHighScoreFile();
+-        saveScriptFile();
+     }
+@@ -37527,3 +37449,3 @@ int load_saved_game()
+     }
+-    for(saveslot = 0; saveslot < num_difficulties; saveslot++) if(savelevel[saveslot].flag && savelevel[saveslot].level)
++    for(saveslot = savedStatus ? 0 : num_difficulties; saveslot < num_difficulties; saveslot++) if(savelevel[saveslot].flag && savelevel[saveslot].level)
+         {
+diff --git a/openborscript.c b/openborscript.c
+index 9b4be67..1f4a089 100644
+--- a/openborscript.c
++++ b/openborscript.c
+@@ -31,2 +31,3 @@
+ #include "openbor.h"
++#include "bird-openbor.h"
+ #include "soundmix.h"
+@@ -9452,21 +9453,12 @@ HRESULT openbor_openfilestream(ScriptVariant **varlist , ScriptVariant **pretvar
+         getPakName(tmpname, -1);
+-        strcat(path, tmpname);
+-        strcat(path, "/");
+-        strcat(path, filename);
+-        //printf("open path: %s", path);
+-#ifndef DC
+-        if(!(fileExists(path)))
++        if (strlen(path) + strlen(tmpname) + 1 + strlen(filename) >= sizeof(path))
+         {
+-            /*
+-            2011_03_27, DC: Let's be a little more friendly about missing files; this will let a function evaluate if file exists and decide what to do.
+-
+-            printf("Openfilestream - file specified does not exist.\n"); //Keep this for possible debug mode in the future.
+-            */
+             (*pretvar)->lVal = -1;
+-
+             return S_OK;
+         }
+-#endif
++        strcat(path, tmpname);
++        strcat(path, "/");
++        strcat(path, filename);
+         handle = fopen(path, "rb");
+-        if(handle == NULL)
++        if (!handle)
+         {
+@@ -9475,10 +9467,10 @@ HRESULT openbor_openfilestream(ScriptVariant **varlist , ScriptVariant **pretvar
+         }
+-        //printf("\nfile opened\n");
+-        fseek(handle, 0, SEEK_END);
+-        size = ftell(handle);
+-        //printf("\n file size %d fsindex %d\n", size, fsindex);
+-        rewind(handle);
+-        filestreams[fsindex].buf = malloc(sizeof(*filestreams[fsindex].buf) * (size + 1));
+-        if(filestreams[fsindex].buf == NULL)
++        size = fseek(handle, 0, SEEK_END) ? -1 : ftell(handle);
++        char *data = NULL;
++        int ok = size >= 0 && !fseek(handle, 0, SEEK_SET) &&
++                 (data = malloc((size_t)size + 1)) &&
++                 fread(data, 1, size, handle) == (size_t)size && !ferror(handle);
++        if (fclose(handle) || !ok)
+         {
++            free(data);
+             (*pretvar)->lVal = -1;
+@@ -9486,3 +9478,3 @@ HRESULT openbor_openfilestream(ScriptVariant **varlist , ScriptVariant **pretvar
+         }
+-        fread(filestreams[fsindex].buf, 1, size, handle);
++        filestreams[fsindex].buf = data;
+         filestreams[fsindex].buf[size] = 0;
+@@ -9821,3 +9813,2 @@ HRESULT openbor_savefilestream(ScriptVariant **varlist , ScriptVariant **pretvar
+     char *bytearg = NULL, *patharg = NULL;
+-    FILE *handle = NULL;
+     char path[MAX_BUFFER_LEN] = {""};
+@@ -9876,2 +9867,4 @@ HRESULT openbor_savefilestream(ScriptVariant **varlist , ScriptVariant **pretvar
+     {
++        if (strlen(patharg) + 2 >= sizeof(path))
++            return E_FAIL;
+         strcat(path, "./");
+@@ -9879,5 +9872,6 @@ HRESULT openbor_savefilestream(ScriptVariant **varlist , ScriptVariant **pretvar
+     }
+-    //printf("path:%s\n",path);
+-
+-    strcat(path, (char *)StrCache_Get(arg->strVal));
++    const char *filename = (char *)StrCache_Get(arg->strVal);
++    if (strlen(path) + strlen(filename) >= sizeof(path))
++        return E_FAIL;
++    strcat(path, filename);
+
+@@ -9898,15 +9892,4 @@ HRESULT openbor_savefilestream(ScriptVariant **varlist , ScriptVariant **pretvar
+
+-    //printf("save path: %s", path);
+-    handle = fopen(path, "wb");
+-    if(handle == NULL)
+-    {
+-        return E_FAIL;
+-    }
+-    fwrite(filestreams[filestreamindex].buf, 1, strlen(filestreams[filestreamindex].buf), handle);
+-
+-    // add blank line so it can be read successfully
+-    if ( paramCount <= 3 || (paramCount > 3 && stricmp(bytearg, "byte") != 0 ) ) fwrite("\r\n", 1, 2, handle);
+-    fclose(handle);
+-
+-    return S_OK;
++    const char *data = filestreams[filestreamindex].buf;
++    return bird_bor_write(BOR_CUSTOM, path, data, strlen(data), paramCount <= 3) ? S_OK : E_FAIL;
+ }
+diff --git a/sdl/control.c b/sdl/control.c
+index 110e264..8d85905 100644
+--- a/sdl/control.c
++++ b/sdl/control.c
+@@ -16,2 +16,4 @@
+ #include "openbor.h"
++#include "../bird-openbor.h"
++#include <errno.h>
+ #include "List.h"
+@@ -1176,21 +1178,17 @@ bool control_loadmappings(const char *filename)
+     if (!fp)
+-    {
+-        return false;
+-    }
++        return errno == ENOENT ? false : bird_bor_protect(BOR_KEYS);
+
+     clear_saved_mappings();
+-
+-    while (!feof(fp) && !ferror(fp))
++    for (;;)
+     {
+         char name[CONTROL_DEVICE_NAME_SIZE];
+-		int *mapping = malloc(SDID_COUNT * sizeof(int));
+-		int sentinel;
+-        if (fread(name, 1, sizeof(name), fp) != sizeof(name) ||
+-            fread(mapping, sizeof(int), SDID_COUNT, fp) != SDID_COUNT ||
+-            fread(&sentinel, sizeof(int), 1, fp) != 1)
+-        {
+-            free(mapping);
++        size_t count = fread(name, 1, sizeof(name), fp);
++        if (!count && feof(fp) && !ferror(fp))
+             break;
+-        }
+-        else if (sentinel != MAPPINGS_FILE_SENTINEL)
++        int *mapping = malloc(SDID_COUNT * sizeof(int));
++        int sentinel;
++        if (!mapping || count != sizeof(name) ||
++            fread(mapping, sizeof(int), SDID_COUNT, fp) != SDID_COUNT ||
++            fread(&sentinel, sizeof(int), 1, fp) != 1 ||
++            sentinel != MAPPINGS_FILE_SENTINEL)
+         {
+@@ -1198,11 +1196,10 @@ bool control_loadmappings(const char *filename)
+             fclose(fp);
+-            return false;
++            clear_saved_mappings();
++            return bird_bor_protect(BOR_KEYS);
+         }
+-
+-        name[sizeof(name)-1] = '\0'; // just in case
+-        printf("Loaded mapping for %s\n", name);
++        name[sizeof(name)-1] = '\0';
+         List_InsertAfter(&savedMappings, mapping, name);
+     }
+-
+-    fclose(fp);
++    if (fclose(fp))
++        return bird_bor_protect(BOR_KEYS);
+
+@@ -1231,16 +1228,16 @@ bool control_savemappings(const char *filename)
+
+-    FILE *fp = fopen(filename, "wb");
++    char *data = NULL;
++    size_t length = 0;
++    FILE *fp = open_memstream(&data, &length);
+     if (!fp)
+-    {
+-        return false;
+-    }
++        return bird_bor_error(filename);
+
+     int numMappings = List_GetSize(&savedMappings);
+-	List_Reset(&savedMappings);
+-	for (int i = 0; i < numMappings; i++)
+-	{
+-		char name[CONTROL_DEVICE_NAME_SIZE];
+-		snprintf(name, sizeof(name), "%s", List_GetName(&savedMappings));
+-		int *mapping = List_Retrieve(&savedMappings);
+-		const int sentinel = MAPPINGS_FILE_SENTINEL;
++    List_Reset(&savedMappings);
++    for (int i = 0; i < numMappings; i++)
++    {
++        char name[CONTROL_DEVICE_NAME_SIZE] = {0};
++        snprintf(name, sizeof(name), "%s", List_GetName(&savedMappings));
++        int *mapping = List_Retrieve(&savedMappings);
++        const int sentinel = MAPPINGS_FILE_SENTINEL;
+         if (fwrite(name, 1, sizeof(name), fp) != sizeof(name) ||
+@@ -1250,3 +1247,4 @@ bool control_savemappings(const char *filename)
+             fclose(fp);
+-            return false;
++            free(data);
++            return bird_bor_error(filename);
+         }
+@@ -1256,4 +1254,11 @@ bool control_savemappings(const char *filename)
+
+-    fclose(fp);
+-    return true;
++    int ok = !ferror(fp);
++    if (fclose(fp) || !ok || !data)
++    {
++        free(data);
++        return bird_bor_error(filename);
++    }
++    ok = bird_bor_write(BOR_KEYS, filename, data, length, 0);
++    free(data);
++    return ok;
+ }
 diff --git a/sdl/sdlport.c b/sdl/sdlport.c
-index 0d4c7f7..e9e7401 100644
+index 0d4c7f7..1020a6a 100644
 --- a/sdl/sdlport.c
 +++ b/sdl/sdlport.c
 @@ -12,3 +12,3 @@
@@ -17,12 +471,16 @@ index 0d4c7f7..e9e7401 100644
 -#include "menu.h"
 +#include "../bird-openbor.h"
  #include <time.h>
-@@ -62,4 +62,3 @@ void borExit(int reset)
+@@ -62,7 +62,6 @@ void borExit(int reset)
  #elif SDL
 -	SDL_Delay(1000);
 -	SDL_Quit(); // call this instead of atexit(SDL_Quit); It's best practice!
 +    SDL_Quit(); // call this instead of atexit(SDL_Quit); It's best practice!
  #endif
+
+-    exit(reset);
++    exit(bird_bor_status(reset));
+ }
 @@ -103,4 +102,9 @@ int main(int argc, char *argv[])
 
 -	setSystemRam();
@@ -57,15 +515,96 @@ index 0d4c7f7..e9e7401 100644
 +    dirExists(logsDir, 1);
 +    dirExists(screenShotsDir, 1);
 
+diff --git a/sdl/video.c b/sdl/video.c
+index 0f13f30..6e67db0 100644
+--- a/sdl/video.c
++++ b/sdl/video.c
+@@ -49,9 +49,8 @@ void initSDL()
+
+-	if(SDL_Init(init_flags) < 0)
+-	{
+-		printf("SDL Failed to Init!!!! (%s)\n", SDL_GetError());
+-		borExit(0);
+-	}
+-	SDL_ShowCursor(SDL_DISABLE);
+-	//atexit(SDL_Quit); //White Dragon: use SDL_Quit() into sdlport.c it's best practice!
++    if (SDL_Init(init_flags) < 0 || SDL_GetCurrentDisplayMode(0, &video_info) < 0)
++    {
++        fprintf(stderr, "OpenBOR: SDL initialization failed (%s)\n", SDL_GetError());
++        borExit(1);
++    }
++    SDL_ShowCursor(SDL_DISABLE);
+
+@@ -64,6 +63,5 @@ void initSDL()
+
+-	SDL_GetCurrentDisplayMode(0, &video_info);
+-	nativeWidth = video_info.w;
+-	nativeHeight = video_info.h;
+-	printf("debug:nativeWidth, nativeHeight, bpp, Hz  %d, %d, %d, %d\n", nativeWidth, nativeHeight, SDL_BITSPERPIXEL(video_info.format), video_info.refresh_rate);
++    nativeWidth = video_info.w;
++    nativeHeight = video_info.h;
++    printf("debug:nativeWidth, nativeHeight, bpp, Hz  %d, %d, %d, %d\n", nativeWidth, nativeHeight, SDL_BITSPERPIXEL(video_info.format), video_info.refresh_rate);
+ }
+@@ -88,16 +86,16 @@ int SetVideoMode(int w, int h, int bpp, bool gl)
+
+-	if(!(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN_DESKTOP))
+-		SDL_GetWindowPosition(window, &last_x, &last_y);
+-
+-	if(window && gl != last_gl)
+-	{
+-		SDL_DestroyWindow(window);
+-		window = NULL;
+-	}
+-	last_gl = gl;
+-
+-	if(renderer) SDL_DestroyRenderer(renderer);
+-	if(texture)  SDL_DestroyTexture(texture);
+-	renderer = NULL;
+-	texture = NULL;
++    if (window && !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN_DESKTOP))
++        SDL_GetWindowPosition(window, &last_x, &last_y);
++
++    /* A renderer owns its textures and belongs to the old window. */
++    if (renderer)
++        SDL_DestroyRenderer(renderer);
++    renderer = NULL;
++    texture = NULL;
++    if (window && gl != last_gl)
++    {
++        SDL_DestroyWindow(window);
++        window = NULL;
++    }
++    last_gl = gl;
+
+@@ -181,6 +179,7 @@ int video_set_mode(s_videomodes videomodes)
+
+-	texture = SDL_CreateTexture(renderer,
+-	                            pixelformats[videomodes.pixel-1],
+-	                            SDL_TEXTUREACCESS_STREAMING,
+-	                            videomodes.hRes, videomodes.vRes);
++    texture = SDL_CreateTexture(renderer, pixelformats[videomodes.pixel-1],
++                                SDL_TEXTUREACCESS_STREAMING, videomodes.hRes, videomodes.vRes);
++    if (!texture) {
++        return 0;
++    }
+
 diff --git a/source/utils.c b/source/utils.c
-index f9e071e..3c9d5dd 100644
+index f9e071e..912773e 100644
 --- a/source/utils.c
 +++ b/source/utils.c
 @@ -18,2 +18,3 @@
  #include "utils.h"
 +#include "../bird-openbor.h"
  #include "stristr.h"
-@@ -341,57 +342,6 @@ void getPakName(char *name, int type)
+@@ -178,6 +179,5 @@ int dirExists(char *dname, int create)
+ {
+-    char realName[MAX_LABEL_LEN] = {""};
++    char *realName = dname;
+     DIR	*fd1 = NULL;
+     int  fd2 = -1;
+-    strncpy(realName, dname, MAX_LABEL_LEN - 1);
+     fd1 = opendir(realName);
+@@ -341,57 +341,6 @@ void getPakName(char *name, int type)
 
 -    int i, x, y;
 -    char mod[256] = {""};
