@@ -60,6 +60,11 @@ done
 "$B" mkdir /tmp/seed
 "$B" mount -t vfat /dev/loop1 /tmp/seed
 "$B" cp -r /seed/. /tmp/seed/
+if [ -x /lib/ld-musl-aarch64.so.1 ]; then
+    # The source repair wrapper must skip an already mounted alias.
+    /usr/sbin/fsck -T -M -y /dev/mmcblk0p1 >/tmp/skip 2>&1
+    [ ! -s /tmp/skip ]
+fi
 "$B" umount /tmp/seed
 if [ -x /opt/bird/bird-wait-tf1 ]; then
     # Exercise the helper both sides of the watch setup race. Unrelated
@@ -84,6 +89,13 @@ if [ "$DIRECT_FAT" = yes ]; then
     read -r _ _ after _ </sys/block/loop1/stat
     [ "$((after - before))" -ge 4096 ]
     [ "$((after - before))" -lt 5120 ]
+fi
+if [ -x /lib/ld-musl-aarch64.so.1 ]; then
+    # Exercise the fallback separately from the direct-path I/O check.
+    /usr/sbin/fsck -T -M -n LABEL=BIRD >/tmp/check 2>&1
+    "$B" grep -q fsck.fat /tmp/check
+    /usr/sbin/fsck -T -M -p -a LABEL=BIRD >/tmp/repair 2>&1
+    "$B" grep -q fsck.fat /tmp/repair
 fi
 # Check what this BusyBox actually mounted, including the systemd handoff
 # flags. Linux omits strictatime from /proc/mounts and prints the size in KiB.
@@ -127,6 +139,16 @@ if [ "$FIXED" = yes ]; then
     [ "$boot" = /dev/mmcblk0p1 ]
     read -r reads rest </sys/class/block/loop0/stat
     [ "$reads" = 0 ]
+fi
+if [ -x /lib/ld-musl-aarch64.so.1 ]; then
+    # Only now may the guest touch the unrelated FAT volume.
+    "$B" rm /dev/mmcblk0p1
+    "$B" ln -s /dev/loop0 /dev/mmcblk0p1
+    status=0
+    /usr/sbin/fsck -T -M -p -a LABEL=BIRD >/tmp/wrong 2>&1 || status=$?
+    [ "$status" = 8 ] && [ ! -s /tmp/wrong ] || exit 1
+    "$B" rm /dev/mmcblk0p1
+    "$B" ln -s /dev/loop1 /dev/mmcblk0p1
 fi
 [ -s /flash/bird/bird-launcher ]
 if [ -x /opt/bird/bird-sha256 ]; then

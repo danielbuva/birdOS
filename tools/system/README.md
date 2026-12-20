@@ -160,6 +160,47 @@ tools in a separate compressed archive. The independent build uses the
 Boot sources also pin the Realtek Wi-Fi,
 Bluetooth and shared configuration blobs and their license.
 
+### Early tools
+
+Run `fetch-boot` before building a new early directory. Existing source
+volumes can still test their original glibc archive. Only the source overlay
+accepts the two pinned BusyBox builds. The installed reference and release
+pins stay separate.
+
+[early.sh](early.sh) uses the base GCC and kernel headers with a private
+musl 1.2.6 sysroot. Keep the matching Buildroot security patches for musl
+(MIT) and BusyBox 1.37.0 (GPL-2.0, see its bundled license notices).
+dosfstools 4.2 (GPL-3.0+) uses its built-in CP850 table for the one early
+check. The old glibc archive also used that fallback because it omitted the
+gconv modules. Keep the pinned fortify-headers 3.0.2 (0BSD) for the checker.
+Review all four sources and their notices together on upgrades.
+
+The archive shares a single loader and libc between the 88-applet BusyBox
+and `fsck.fat`. The export map comes from both programs' actual imports,
+including weak symbols, and the name lookups in musl's `ldso/dynlink.c`.
+Recheck those lookups on any libc change. The build verifies the interpreter,
+dynamic dependencies, PIE, RELRO, eager binding, stack protection, applets
+and both startup paths. Before switch_root, initial configuration and repair
+can also run SYSTEM's glibc BusyBox. Its interpreter symlink resolves inside
+the mounted SYSTEM. Keep that root's loader and libraries together.
+
+With the same overlay the complete gzip archive went from 1,705,339 to
+969,083 bytes. Two clean builds reproduced the 370,311-byte base.
+`boot-test` checks the fallback repair commands, wrong label, mounted alias,
+direct path, release damage and SYSTEM handoff. The source guest passed at
+512, 1024 and 2048 MiB. See the [B comparison](../../kernel/uboot-fast/jump/README.md#early-archive-comparison)
+for the separate load and unpack experiment.
+
+B/B in a RAM-only chroot, CPU0 at 480 MHz, clean 128 MiB FAT32, 120 files
+and 51,926 of 130,040 clusters used. With the same `-p -a` command the
+glibc checker took 125.29 ms [124.66–126.04] and musl at `-Os` took
+159.48 [158.63–160.29]. The linked `get_fat` accounted for 459 of 1,189
+checker samples on the read-only scan. `-O3 -flto=4` reduced the repair
+command to 99.85 [98.98–100.94] for 10,683 more gzip bytes than `-Os`
+(12 rotated trials per build). Median user cycles including chroot fell
+from 45.9 M with glibc to 35.0 M (six counter runs each). Keep this choice
+local to dosfstools. These isolated timings do not add to the boot saving.
+
 The normal early check calls `fsck.vfat` directly after identifying BIRD
 and verifying the initial mounts. On the fallback and forced repair paths,
 [early-fsck.sh](early-fsck.sh) checks mountinfo by device number. An
@@ -168,6 +209,8 @@ unresolved `LABEL=BIRD` must match the FAT label before repair. An explicit
 unavailable or mismatched target returns 8 for the existing retry policy.
 Run [test-early-volume.sh](../../kernel/rocknix/tests/test-early-volume.sh)
 for damaged labels, aliases, argument handling and repair status.
+
+### AXP717 drivers
 
 The private Linux recipe pins the post-vendor AXP717 drivers and register header.
 In 7.0.11 the USB health path used bit 5 as an address, reading power-on

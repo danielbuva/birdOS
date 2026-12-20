@@ -298,7 +298,7 @@ megabyte above, not measured. It needs a loader that reads zstd, which only
 card B has.
 
 The archive was measured through the harness on B (2026-12-19, n=5 each,
-installed zstd kernel). Linux decodes it, so any loader works. The test adds the
+a zstd encoding of the installed kernel). Linux decodes it, so any loader works. The test adds the
 source archive's files, unused, to the installed one, 5.9 MB in all. Median
 [min–max] ms:
 
@@ -328,16 +328,60 @@ real archive has. The source files alone are 1,705,505 bytes with gzip and
 in gzip, gave 797.4 ms [794.4–799.0] against 798.4 [797.4–799.7] (n=5 each). The
 read is 8 ms shorter and Linux takes 7 ms longer. Keep gzip.
 
-The new tools' files were carried, not run. They match util-linux on labelled
+The harness unpacked the source files and ran the installed tools. The
+source tools match util-linux on labelled
 FAT32 volumes in a container and pass `test-early-volume.sh`. The
 source system's guest boot passes with them at 512, 1024 and 2048 MiB, from the
-real `/init` and its FAT check through to services. Not booted on a device. A
-static BusyBox and checker would save only 70 KB more with gzip.
+real `/init` and its FAT check through to services. A static BusyBox and
+checker were estimated to save about 70 KB more with gzip at that point.
 
 Considered and not pursued: 1.8 V (UHS) card mode. The card slot's supply is
 shared and always on, so the card cannot be power-cycled. After a switch to
 1.8 V a warm reset could leave the boot ROM unable to read it. The vendor and
 Linux device trees both forbid the switch on this slot.
+
+### Early archive comparison
+
+B/B, 2026-12-19 local time. Both source bases used the same guarded FAT
+dispatcher and fixed label reader. The first retained glibc. The second
+linked BusyBox and dosfstools to a [shared musl build](../../../tools/system/README.md#early-tools).
+Both used the same separate gzip overlay. Source-only archives were
+1,705,339 and 969,083 bytes. No codec change.
+
+For birdjump the two source members were prefixed under an unused directory
+and followed by the identical installed 445,154-byte archive. Keep each
+member independently compressed to avoid deduplication. Both arms in the same FAT image
+used the same 7,931,849-byte zstd encoding of B's installed kernel, unchanged
+DTB, 299-byte selector, same lab proper and 1416 MHz setting. Place two
+copies of each archive in opposite order within one disposable FAT image.
+Verify every backing sector maps contiguously and the raw readback matches
+the image digest. Reject fragmentation before arming. Never retarget the
+installed selector.
+
+Ten adjacent pairs with order reversed within each position. All 20
+restarts reported fast mode, cleared count, consumed stream, expected file
+lengths and kernel placement, usable input and healthy services. Each
+kernel decoded all 253 blocks during transfers. No 245 ms stall occurred.
+Median [min–max] ms, including every start. Savings use paired differences.
+
+| Interval | glibc | musl | Paired saving |
+|---|---:|---:|---:|
+| Archive bytes read by sysboot | 2,150,626 | 1,414,882 | 735,744 bytes |
+| Archive read | 91.77 [91.46–92.09] | 61.11 [60.63–61.81] | 30.51 [30.08–31.37] |
+| Proper entry to Linux | 592.48 [591.66–594.67] | 562.15 [560.47–563.80] | 31.06 [28.52–31.71] |
+| Linux to usable | 206 [206–210] | 183.5 [182–187] | 23 [19–27] |
+| Proper entry to usable | 799.62 [797.66–803.53] | 746.64 [742.47–750.35] | **53.50 [50.26–58.36]** |
+
+Position medians were 54.71 and 52.86 ms (five pairs each). The interval to Linux
+includes the archive read. The harness unpacked the source files and ran
+the installed programs. See the separate RAM and guest execution checks. The extra installed member, names, paths, kernel and jump entry
+all limit extrapolation to a cold start. Keep the earlier fair 1 ms gzip
+versus zstd result separate. Do not add timings from different series.
+
+The installed system took 1177.7 ms from the counter to usable before the
+series and 1176.8 ms on the ordinary restart afterwards (one sample each).
+B kept the same loader, full 16 MiB prefix, selector and release. The test
+image was removed after readback.
 
 ### Critical path
 

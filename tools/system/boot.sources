@@ -6,3 +6,5 @@ e56c8356dda01136a6041c6ef832bd0ec99bd2d35dff97832aa5ec10ed014304 linux.tar.xz ht
 2ef409bc418549fcf294061dd0cae1fc22fd9da79b60524950b25de18732f3f0 rtw8821c_fw.bin https://gitlab.com/kernel-firmware/linux-firmware/-/raw/20260309/rtw88/rtw8821c_fw.bin
 a61351665b4f264f6c631364f85b907d8f8f41f8b369533ef4021765f9f3b62e LICENCE.rtlwifi_firmware.txt https://gitlab.com/kernel-firmware/linux-firmware/-/raw/20260309/LICENCE.rtlwifi_firmware.txt
 b22e0901227b820cd1c280abe681a15b773a5103a5e10dc442e94ebb34cbf58d regdb.tar.xz https://cdn.kernel.org/pub/software/network/wireless-regdb/wireless-regdb-2026.09.03.tar.xz
+d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a musl-1.2.6.tar.gz https://sources.buildroot.net/musl/musl-1.2.6.tar.gz
+a4aab14c56eb00239cbd61ac65b3e778cf29ec82f06116ba343a50552882f587 fortify-headers-3.0.2.tar.gz https://codeload.github.com/jvoisin/fortify-headers/tar.gz/refs/tags/3.0.2

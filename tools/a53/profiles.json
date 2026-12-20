@@ -11,6 +11,12 @@
     "recipe": "-mcpu=cortex-a53 -Os",
     "scope": "LLVM 22.1.8, retain 32768 bytes and one-file readahead"
   },
+  "early-fsck.fat": {
+    "sha256": "9458432d42b811bbcc2dbfb92bb6069ea5fb2532f252ecdad2bc95d2cd6529df",
+    "recipe": "tools/system/early.sh, dosfstools 4.2, GCC 14.4, -O3 -flto=4, private musl 1.2.6",
+    "scope": "B/B tmpfs, CPU0 at 480 MHz, clean FAT32 with 120 files and 130040 clusters. Recheck other inputs.",
+    "evidence": "tools/system/README.md#early-tools"
+  },
   "early-launcher": {
     "sha256": "4ddcc3edf1558b1a305607abd473b11fb70a7bce1981a3688b0301985fc08f8d",
     "recipe": "-mcpu=cortex-a53 -O2",

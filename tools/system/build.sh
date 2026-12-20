@@ -104,7 +104,13 @@ case $cmd in
 esac
 case "$cmd" in
     fetch-boot|kernel|firmware|early|update-test|multilib-update-test|native-update-test|native-boot-test|boot-test|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test)
-        while read -r hash file url; do archive "$hash" "boot/$file" "$url"; done <"$here/boot.sources"
+        while read -r hash file url; do
+            # Existing boot-test volumes already carry their linked archive.
+            case "$file" in
+                musl-*|fortify-headers-*) [[ $cmd = fetch-boot || $cmd = early ]] || continue ;;
+            esac
+            archive "$hash" "boot/$file" "$url"
+        done <"$here/boot.sources"
         if [[ $cmd != system && $cmd != system-native && $cmd != system-full && $cmd != system-packs && $cmd != system-multilib ]]; then image=bird-source-boot:2025.02.20; fi
         if [[ $cmd = fetch-boot ]]; then
             docker build --platform linux/arm64 -f "$here/Boot.Dockerfile" -t "$image" "$here"
@@ -200,7 +206,7 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $
     trap 'rm -rf "$guest"' EXIT
     docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
         "$image" bash -ec 'cd /work
-        tar cf - -C root init.template -C /work/root/target usr/bin/busybox usr/lib/{libc.so.6,libm.so.6,libresolv.so.2} \
+        tar cf - -C root init.template -C /work/root/target usr/bin/busybox usr/lib/{ld-linux-aarch64.so.1,libc.so.6,libm.so.6,libresolv.so.2} \
             -C /work/boot firmware linux/{Image,Image.lz4,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} early/{busybox,base.cpio.gz}' |
         extract_guest
     if [[ $# = 1 ]]; then

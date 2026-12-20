@@ -46,7 +46,7 @@ class Graph(unittest.TestCase):
                 self.assertEqual({v["choice"]:(v["selector"],v["provider"]) for v in facts["routes"]},expected)
                 owners = {p for _,p in expected.values()}
                 self.assertEqual({v["id"] for v in facts["providers"]}, owners)
-                self.assertEqual(len(facts["build_scope"]["existing_top_level_names"]),81)
+                self.assertEqual(len(facts["build_scope"]["existing_top_level_names"]),83)
                 original = {x["file"] for x in facts["top_level_archives"]}
                 defer = set(facts["build_scope"]["deferred_top_level_names"])
                 self.assertTrue(original.isdisjoint(defer))
@@ -56,7 +56,9 @@ class Graph(unittest.TestCase):
         full = r.compile_plan(choice(*eligible))
         self.assertEqual(len(full["build_scope"]["requested_cores"]),16)
         self.assertEqual(len(full["providers"]),17)
-        self.assertEqual(len(full["top_level_archives"]),45)
+        self.assertEqual(len(full["top_level_archives"]),47)
+        common = {r["file"] for r in full["top_level_archives"] if r["lock"] == "boot.sources"}
+        self.assertTrue({"boot/musl-1.2.6.tar.gz", "boot/fortify-headers-3.0.2.tar.gz"} <= common)
         self.assertEqual(len(full["build_scope"]["deferred_top_level_names"]),36)
 
     def test_projected_game_routes_match_the_runner(self):

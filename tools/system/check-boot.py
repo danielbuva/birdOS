@@ -47,10 +47,12 @@ def release_overlay(boot, fixture, system=None, handoff=None):
         (tmp / archive).symlink_to((boot / "overlay" / archive).resolve())
         release, overlay = oracle["make_overlay"](tmp, system_root=system, handoff=handoff)
     if system:
-        # The reference fixture carries libc and libm. Buildroot BusyBox
-        # also links libresolv. Make it available only inside the new root.
+        # The reference fixture carries libc and libm. Supply the source
+        # SYSTEM's other dependencies only inside the new root, including
+        # the interpreter for the pre-switch_root repair path.
         record = oracle["record"]
-        overlay.extend(record("sysroot/usr/lib/libresolv.so.2", (system / "usr/lib/libresolv.so.2").read_bytes()))
+        for name in ("usr/lib/libresolv.so.2", "usr/lib/ld-linux-aarch64.so.1"):
+            overlay.extend(record("sysroot/" + name, (system / name).read_bytes(), 0o100755))
         overlay.extend(record("TRAILER!!!"))
         overlay.extend(bytes(-len(overlay) % 512))
     return release, overlay

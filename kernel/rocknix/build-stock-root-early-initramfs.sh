@@ -56,7 +56,6 @@ if [ "$#" -ne 0 ]; then
 	SOURCE_OVERLAY=1
 	OFFICIAL_INIT=$2/init.template
 	INIT_BUSYBOX=$2/early/busybox
-	INIT_BUSYBOX_SHA=5f5dec23d22243f02efc85aafd57836687b3d89af97d7b5c109fd111d35ed9c3
 	JOYPAD=$2/linux/rocknix-singleadc-joypad.c
 	EMBED_JOYPAD=0
 	grep -Fxq kernel/drivers/input/joystick/rocknix-singleadc-joypad.ko "$2/linux/modules.builtin" || fail 'missing built-in joypad'
@@ -214,8 +213,17 @@ if [ "$SOURCE_OVERLAY" = 0 ]; then
 		fail 'exact H700 input module ABI changed'
 fi
 [ -f "$INIT_BUSYBOX" ] || fail 'exact initramfs BusyBox missing'
-[ "$(sha256 "$INIT_BUSYBOX")" = "$INIT_BUSYBOX_SHA" ] || \
+busybox_sha=$(sha256 "$INIT_BUSYBOX")
+if [ "$SOURCE_OVERLAY" = 1 ]; then
+	# The new musl build and the glibc build in existing source volumes.
+	case "$busybox_sha" in
+		8b4d00666726a12c6b72e644adb7b27010f5984f2df139b45757d3d89ea8fb41) ;;
+		5f5dec23d22243f02efc85aafd57836687b3d89af97d7b5c109fd111d35ed9c3) ;;
+		*) fail 'exact source initramfs BusyBox changed' ;;
+	esac
+elif [ "$busybox_sha" != "$INIT_BUSYBOX_SHA" ]; then
 	fail 'exact initramfs BusyBox changed'
+fi
 strings "$INIT_BUSYBOX" | grep -qx sha256sum || \
 	fail 'initramfs BusyBox lacks release-verification sha256sum'
 strings "$INIT_BUSYBOX" | grep -qx stat || \
