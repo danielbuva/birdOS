@@ -19,7 +19,7 @@ if [[ $1 = *armhf ]]; then
     config=/recipe/armhf_defconfig
     lock=aa6326396a8ec74b56d7b571fc39d45efe21d16afdb6426d89713c70ce8d4cd1
 fi
-fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,prepare-compose.c,mesa-builtins.patch} \
+fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,prepare-compose.c,mesa-builtins.patch,sdl2-mappings.patch} \
     "$config" /inputs/buildroot.tar.xz)
 if [[ $1 = *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/armhf.mk)
@@ -36,6 +36,7 @@ if [[ ! -f prepared ]]; then
     tar -xJf /inputs/buildroot.tar.xz --strip-components=1 -C fresh
     patch -d fresh -p1 --fuzz=0 </recipe/buildroot.patch
     cp /recipe/mesa-builtins.patch fresh/package/mesa3d/0099-bird-builtins.patch
+    cp /recipe/sdl2-mappings.patch fresh/package/sdl2/0002-index-mappings.patch
     cp /recipe/xkbcommon-compose.patch fresh/package/libxkbcommon/0001-bird-compose.patch
     if [[ $1 = *armhf ]]; then
         # Include after package definitions and before building targets.

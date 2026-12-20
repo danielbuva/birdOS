@@ -66,6 +66,11 @@ built-in functions: only when a shader misses the disk cache. It took 29 ms in
 every OpenGL ES process, the kiosk and its client both. See
 [launch measurements](../../docs/BOOT_TO_GAME_HANDOFF.md#applications-beside-the-compositor).
 
+[sdl2-mappings.patch](sdl2-mappings.patch) indexes SDL's controller mappings by
+GUID. Upstream walks the whole list twice for each line of the controller
+database, which cost about 28 ms in every SDL application. Order, priority,
+CRC and version matching stay as upstream.
+
 Both SDKs use libxkbcommon's own parser at build time to prepare the
 immutable libX11 UTF-8 Compose table. The target compiler lays out the
 nodes. The original text stays available for custom includes. File,

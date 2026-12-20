@@ -822,7 +822,10 @@ static void child(struct game *g, int gate)
         env[fixed + 2] = "KO_MULTIUSER=1";
         env[fixed + 3] = "SDL_FULLSCREEN=1";
         env[fixed + 4] = "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1";
-    } else if (g->app != PLAYER_APP) {
+    } else if (g->app == PLAYER_APP) {
+        /* This table already is the profile's result. */
+        env[fixed + 1] = "BIRD_PROFILE_PATH=/dev/null";
+    } else {
         env[fixed + 1] = NO_WORKAROUNDS;
         if (g->app == DS)
             env[fixed + 2] = "J_CONF=" SYSTEM_CFG;

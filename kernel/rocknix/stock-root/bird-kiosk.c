@@ -854,9 +854,10 @@ int main(void) {
 	}
 	wlr_scene_node_destroy(&kiosk.scene->tree.node);
 	wlr_allocator_destroy(kiosk.allocator);
-	wlr_renderer_destroy(kiosk.renderer);
 	wlr_backend_destroy(kiosk.backend);
 	wl_display_destroy(kiosk.display);
-	xkb_keymap_unref(keymap_get());
-	return 0;
+	/* The backend has returned the panel and input. Tearing down the GL
+	 * context would hold the menu for another 25 ms, so leave that memory
+	 * to the kernel, which frees it before the owner sees this exit. */
+	_exit(0);
 }

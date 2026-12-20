@@ -1,0 +1,95 @@
+--- a/src/joystick/SDL_gamecontroller.c
++++ b/src/joystick/SDL_gamecontroller.c
+@@ -115,12 +115,17 @@
+     char *mapping _guarded;
+     SDL_ControllerMappingPriority priority _guarded;
+     struct _ControllerMapping_t *next _guarded;
++    struct _ControllerMapping_t *same_hash _guarded;
+ } ControllerMapping_t;
+ 
+ #undef _guarded
+ 
+ static SDL_JoystickGUID s_zeroGUID;
+ static ControllerMapping_t *s_pSupportedControllers SDL_GUARDED_BY(SDL_joystick_lock) = NULL;
++/* The list stays in insertion order. These find its end and the mappings
++ * with one GUID without walking it for every line of the database. */
++static ControllerMapping_t *s_pLastController SDL_GUARDED_BY(SDL_joystick_lock) = NULL;
++static ControllerMapping_t *s_pControllersByGUID[1024] SDL_GUARDED_BY(SDL_joystick_lock);
+ static ControllerMapping_t *s_pDefaultMapping SDL_GUARDED_BY(SDL_joystick_lock) = NULL;
+ static ControllerMapping_t *s_pXInputMapping SDL_GUARDED_BY(SDL_joystick_lock) = NULL;
+ static char gamecontroller_magic;
+@@ -685,6 +690,17 @@
+     return SDL_PrivateAddMappingForGUID(guid, mapping_string, &existing, SDL_CONTROLLER_MAPPING_PRIORITY_DEFAULT);
+ }
+ 
++static ControllerMapping_t **SDL_PrivateControllersForGUID(const SDL_JoystickGUID *guid)
++{
++    Uint32 hash = 2166136261u;
++    size_t i;
++
++    for (i = 0; i < sizeof(guid->data); ++i) {
++        hash = (hash ^ guid->data[i]) * 16777619u;
++    }
++    return &s_pControllersByGUID[(hash ^ (hash >> 16)) % SDL_arraysize(s_pControllersByGUID)];
++}
++
+ /*
+  * Helper function to scan the mappings database for a controller with the specified GUID
+  */
+@@ -704,7 +720,8 @@
+         SDL_SetJoystickGUIDVersion(&guid, 0);
+     }
+ 
+-    for (mapping = s_pSupportedControllers; mapping; mapping = mapping->next) {
++    for (mapping = match_version ? *SDL_PrivateControllersForGUID(&guid) : s_pSupportedControllers; mapping;
++         mapping = match_version ? mapping->same_hash : mapping->next) {
+         SDL_JoystickGUID mapping_guid;
+ 
+         if (SDL_memcmp(&mapping->guid, &s_zeroGUID, sizeof(mapping->guid)) == 0) {
+@@ -1253,7 +1270,7 @@
+ {
+     char *pchName;
+     char *pchMapping;
+-    ControllerMapping_t *pControllerMapping;
++    ControllerMapping_t *pControllerMapping, **ppSameHash;
+     Uint16 crc;
+ 
+     SDL_AssertJoysticksLocked();
+@@ -1338,19 +1355,19 @@
+         pControllerMapping->next = NULL;
+         pControllerMapping->priority = priority;
+ 
+-        if (s_pSupportedControllers) {
+-            /* Add the mapping to the end of the list */
+-            ControllerMapping_t *pCurrMapping, *pPrevMapping;
++        pControllerMapping->same_hash = NULL;
+ 
+-            for (pPrevMapping = s_pSupportedControllers, pCurrMapping = pPrevMapping->next;
+-                 pCurrMapping;
+-                 pPrevMapping = pCurrMapping, pCurrMapping = pCurrMapping->next) {
+-                /* continue; */
+-            }
+-            pPrevMapping->next = pControllerMapping;
++        /* Add the mapping to the end of the list */
++        if (s_pLastController) {
++            s_pLastController->next = pControllerMapping;
+         } else {
+             s_pSupportedControllers = pControllerMapping;
+         }
++        s_pLastController = pControllerMapping;
++        for (ppSameHash = SDL_PrivateControllersForGUID(&jGUID); *ppSameHash; ppSameHash = &(*ppSameHash)->same_hash) {
++            /* continue; */
++        }
++        *ppSameHash = pControllerMapping;
+         *existing = SDL_FALSE;
+     }
+     return pControllerMapping;
+@@ -3076,6 +3093,8 @@
+         SDL_free(pControllerMap->mapping);
+         SDL_free(pControllerMap);
+     }
++    s_pLastController = NULL;
++    SDL_zeroa(s_pControllersByGUID);
+ 
+     SDL_DelEventWatch(SDL_GameControllerEventWatcher, NULL);
+ 

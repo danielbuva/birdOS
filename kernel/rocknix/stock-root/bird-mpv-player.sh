@@ -38,8 +38,11 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 rm -f "$IPC_SOCKET" || exit 1
-set_kill set "mpv" || exit 1
-KILL_PUBLISHED=1
+# Only the profile defines this hook. The native owner stops its own scope.
+if declare -F set_kill >/dev/null; then
+	set_kill set "mpv" || exit 1
+	KILL_PUBLISHED=1
+fi
 "$CONTROLS" &
 CONTROLS_PID=$!
 
