@@ -500,6 +500,13 @@ static bool known_profile(void)
     return known;
 }
 
+/* Built-in KOReader opens SDL video, events and controllers. A book
+ * neither consumes an audio route nor authorizes a change to its mute. */
+static bool needs_audio(const struct game *g)
+{
+    return g->app != READER;
+}
+
 /* Being on the bus proves D-Bus. Start whichever audio service is missing
  * and let each finished job prompt another look at the real state. */
 static bool audio_ready(struct scope *s, int cancel)
@@ -895,8 +902,10 @@ static int play(struct game *g, struct scope *s)
     printf("Bird managed application scope=%s invocation=%s\n", g->unit, hex);
     /* Clear a persisted mute and reapply the saved volume. RetroArch opens
      * audio later than this takes, and a failure never refuses a game. */
-    pid_t volume = spawn((char *const[]){ "/usr/bin/timeout", "--signal=TERM", "--kill-after=1s", "3s",
-                           "/flash/bird/bird-volume.sh", "restore", g->token, NULL });
+    pid_t volume = -1;
+    if (needs_audio(g))
+        volume = spawn((char *const[]){ "/usr/bin/timeout", "--signal=TERM", "--kill-after=1s",
+                                        "3s", "/flash/bird/bird-volume.sh", "restore", g->token, NULL });
     struct pollfd p[] = { { .fd = pid_fd, .events = POLLIN }, { .fd = g->signals, .events = POLLIN } };
     while (poll(p, 2, -1) < 0 && errno == EINTR)
         ;
@@ -978,7 +987,7 @@ static int session(struct game *g, struct scope *s, const char *request)
     if (!store(OSD, g->app ? "kiosk\n" : "retroarch\n"))
         puts("Bird OSD commands unavailable");
     stage("services-start");
-    if (!audio_ready(s, g->signals))
+    if (needs_audio(g) && !audio_ready(s, g->signals))
         return 1;
     stage("services-ready");
     int fd = open(EXEC_LOG, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);

@@ -328,9 +328,10 @@ host; it does not add a U-Boot A/B state machine.
    when the profiles and game settings are stable. A panel game can use
    that handoff. The built-in player and reader also require the final
    display profile and export link before starting the kiosk early. The
-   kiosk and audio must be ready before the client runs. Missing or
-   uncertain prerequisites keep the full application gate. Split media
-   still needs its selection and mount checks.
+   built-in reader needs the kiosk and input alone after that gate. It
+   leaves audio and volume alone. MPV still requires the audio services.
+   Uncertain profiles keep the full application gate. Split media still
+   needs its selection and mount checks.
 
    The stock hwdb service ordering stays in place.
    A SYSTEM repacked with `SYSTEM_PREBUILT_HWDB=1` carries the compiled

@@ -798,14 +798,14 @@ def check_media(client):
     port = PORT.parent / "KOReader.sh"
     folder = PORT.parent / "koreader"
 
-    def launch(kind, path, decline=False, fail=False, install=False):
+    def launch(kind, path, decline=False, fail=False, install=False, mode="exit 0"):
         for item in WORK.iterdir():
             item.unlink()
         if fail:
             (WORK / "kiosk-fails").touch()
         if install:
             (WORK / "install-reader").touch()
-        (WORK / "mode").write_text("exit 0")
+        (WORK / "mode").write_text(mode)
         REQUEST.write_text(f"{kind}\n\nMedia\n{path}\n")
         rc = subprocess.run([client, "run", REQUEST], timeout=10).returncode
         expected = 75 if decline else 1 if fail else 125 if install else 0
@@ -831,9 +831,30 @@ def check_media(client):
     try:
         profile.write_text("contract_revision=bird-profiles-v1\npublished_uptime=1.00\n")
         general.unlink()
-        launch(6, song)
+        # Stop a real prerequisite of MPV. A book must leave it stopped
+        # and must not ask for an unmute. The next song exercises both.
+        audio = "wireplumber.service"
+        volume = "/flash/bird/bird-volume.sh"
+        probe, marker = RUN / "check-media-volume", WORK / "restore"
+        probe.write_text(f'#!/bin/sh\ntest "$1" = restore && touch {marker}\n')
+        probe.chmod(0o755)
+        subprocess.run(["mount", "--bind", probe, volume], check=True)
+        try:
+            subprocess.run(["systemctl", "stop", audio], timeout=15, check=True)
+            status = ["systemctl", "is-active", "--quiet", audio]
+            assert subprocess.run(status).returncode == 3
+            launch(7, book, mode="sleep .25; exit 0")
+            assert subprocess.run(status).returncode == 3, "book started audio"
+            assert not marker.exists(), "book requested a volume restore"
+            launch(6, song, mode=f"for i in {{1..100}}; do test -f {marker} && exit 0; "
+                                 "sleep .02; done; exit 1")
+            assert subprocess.run(status).returncode == 0 and marker.is_file()
+        finally:
+            subprocess.run(["umount", volume], check=True)
+            subprocess.run(["systemctl", "start", audio], timeout=15, check=True)
+            probe.unlink()
+        print("PASS book leaves audio stopped without a restore, next song starts audio", flush=True)
         launch(6, movie)
-        launch(7, book)
         assert not general.exists()
         launch(7, book, fail=True)
         launch(7, book, install=True)

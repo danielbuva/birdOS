@@ -732,7 +732,11 @@ display exports and final export link or wait for full readiness. Keep the
 MPV wrapper, one input owner and the position adapter. Check both spellings
 of Ports and recheck for an existing KOReader script, installation or
 dangling link just before exec. Leave split media to the verified route.
-The guest withholds general readiness, forces a kiosk failure and starts a
+The built-in KOReader initializes SDL video, input and events. It can
+[open a book](../../docs/BOOT_TO_GAME_HANDOFF.md#opening-a-book) without
+starting audio or requesting a volume restore. The guest stops WirePlumber
+and withholds general readiness. It checks that a book leaves audio alone
+and the next song starts it. It also forces a kiosk failure and starts a
 port installation while the reader is gated.
 
 An early selection can need a service job before the foreground job.

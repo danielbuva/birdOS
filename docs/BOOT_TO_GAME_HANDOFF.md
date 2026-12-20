@@ -363,6 +363,22 @@ earlier but ALSA failed in five of six runs. Active service units alone
 did not prove audio readiness. Recheck the need for this job on the
 independent kernel before removing it.
 
+### Opening a book
+
+The native reader used the same audio gate and restore as MPV. Its SDL
+initialization uses video, events and controllers. Keep the display,
+input, profile, content and scope checks. Skip both audio operations.
+
+Queued book on isolated C, installed kernel, RAM multilib `03c6cb28bfdc`,
+rebuilt launcher pair below. Changed only the runner. With a five-second
+delay before WirePlumber, the original returned to the menu without
+opening the book three times. The new runner started LuaJIT at 1455–1481 ms
+from PID 1 in all three, before Pulse at 6212–6262 ms. MPV still declined
+playback under that delay and launched with healthy audio. Four healthy
+pairs gave LuaJIT medians 1635.5 and 1632 ms with overlapping ranges.
+Every return preserved the row and took input after reconnection.
+Process start and framebuffer changes leave first-page latency open.
+
 ### Returning to the selected row
 
 Isolated C, four CPUs, installed kernel, RAM multilib `03c6cb28bfdc`.
