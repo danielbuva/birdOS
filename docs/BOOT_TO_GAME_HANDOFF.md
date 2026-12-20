@@ -536,8 +536,15 @@ still stops cleanly. Of the book's remaining time, SDL's udev enumeration is
 about 21 ms, its GL renderer 88 ms without the Mesa change, the document
 87 ms and the plugins and reader modules about 275 ms.
 
-The first book ever opened on a new card does not answer an exit request for
-4 s and is then killed. Later ones exit in under 0.3 s. Both arms do this.
+Leaving a book while it was still opening, about its first 1.5 s, took 4 s and
+ended in a kill. KOReader turned the exit signal into Alt+F4 and discards keys
+while a document loads. It is now an event of its own. On C 13 of 13 exits
+between 0.1 and 3 s after the request, two with a new settings folder, ended
+cleanly: as soon as the book had loaded, otherwise within 190 ms.
+
+From exit request to the menu's first frame through the real supervisor, n=3:
+music 114 to 150 ms, DraStic 149 to 165 ms, a book 200 to 217 ms. The menu
+itself is drawn about 13 ms after the owner ends.
 
 ### PSP games
 

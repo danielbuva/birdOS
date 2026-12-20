@@ -140,5 +140,10 @@ for _ = 1, 2 do
 end
 SDL.SDL_JoystickClose(pad)
 assert(SDL.SDL_JoystickDetachVirtual(other) == 0)
+-- An exit request is not a key: KOReader discards those while opening a book.
+ffi.cdef("int raise(int);")
+assert(ffi.C.raise(15) == 0)
+local quit = drain()
+assert(#quit == 1 and quit[1].type == ffi.C.EV_SDL and quit[1].code == SDL.SDL_QUIT)
 SDL.SDL_Quit()
 print("Reader controller reconnect and external input passed")

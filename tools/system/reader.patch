@@ -74,6 +74,32 @@
 +        end
      --- Sticks & triggers ---
      elseif event.type == SDL.SDL_JOYAXISMOTION then
+@@ -519,7 +557,6 @@
+     elseif event.type == SDL.SDL_QUIT then
+         -- NOTE: Generated on SIGTERM, among other things. (Not SIGINT, because LuaJIT already installs a handler for that).
+-        -- send Alt + F4
+-        genEmuEvent(C.EV_KEY, 1073742050, 1)
+-        genEmuEvent(C.EV_KEY, 1073741885, 1)
++        -- Not as Alt + F4: keys are discarded while a document opens.
++        genEmuEvent(C.EV_SDL, SDL.SDL_QUIT, 0)
+     end
+ 
+--- a/frontend/device/sdl/device.lua
++++ b/frontend/device/sdl/device.lua
+@@ -202,4 +202,5 @@
+ 
+             -- SDL events can remain cdata but are almost completely transparent
++            local SDL_QUIT = 256
+             local SDL_TEXTINPUT = 771
+             local SDL_MOUSEWHEEL = 1027
+@@ -295,4 +296,7 @@
+             elseif ev.code == SDL_TEXTINPUT then
+                 UIManager:sendEvent(Event:new("TextInput", tostring(ev.value)))
++            elseif ev.code == SDL_QUIT then
++                UIManager:broadcastEvent(Event:new("Close")) -- Tell all widgets to close.
++                UIManager:nextTick(function() UIManager:quit() end) -- Ensure the program closes in case of some lingering dialog.
+             end
+         end,
 --- a/frontend/gettext.lua
 +++ b/frontend/gettext.lua
 @@ -172,2 +172,3 @@
