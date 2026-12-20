@@ -1183,12 +1183,26 @@ reports video as enabled, or `--max-frames` never ends.
 **Refused states.** Gambatte and PUAE reported success after refusing a
 state, so the frontend announced a resume and then replaced the automatic
 state. Gambatte now walks every field and its length before it changes the
-machine, and fails unless all are there. PUAE fails when its reader
-refuses the header or the restore is still pending after 50 frames, and
-cancels the pending request. `build.sh saves` checks both real cores with
-damaged automatic states. The older builds fail it. The PUAE timeout itself
-was not forced, and PUAE still accepts a file that goes bad after a valid
-start, which the checksum on new automatic states catches first.
+machine, and fails unless all are there. PUAE used to treat EOF after a
+valid header as success even partway through RAM. Walk the hunk bounds,
+including the alignment bytes, CPU, chipset, chip RAM and end markers,
+before submitting the restore. Preserve the optional configuration and
+fixed-capacity padding. This checks framing. A change within a well-formed
+hunk still needs the outer checksum. `build.sh saves` feeds each real core
+four broken states without that checksum. Check refusal, preservation in
+a slot and a subsequent good resume.
+
+**PUAE lifecycle, container.** Stopping before game initialization used
+to call an unset input close callback. Pair UAE shutdown with the actual
+UAE start. `check-puae.c` first closes without content, then starts a
+blank disk with AROS. It stalls the CPU calls for the entire 50-call
+restore limit, once with a pending request and once simulating a reader
+which has claimed the file. Both must cancel, forget both file pointers,
+resume execution and restore a chip RAM marker on the next request.
+With that disk the previous and corrected cores each read both builds'
+1,176,576-byte snapshots. All four restores produced the same 240-call
+video and audio digests. Both streams differed from uninterrupted play
+and from reset. This leaves exact continuation and writes to disks open.
 
 Genesis Plus GX (Sega CD), YabaSanshiro and the second PCSX ReARMed card
 keep their files out of states. NeoCD duplicates its `.srm`, which the pair

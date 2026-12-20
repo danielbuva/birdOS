@@ -74,6 +74,9 @@ The loader probe in tools/a53 tests a stronger condition than the export
 checks here. Even a successful load says nothing about game accuracy, save
 formats, accessories or graphics contexts. Preserve the existing packs
 and per-core license restrictions until each replacement is reviewed.
+The PUAE recipe links a separate [timeout and retry
+test](check-puae.c) to its objects. It uses the probe's legacy defaults
+and a scratch blank disk. Only the test intercepts CPU execution.
 
 After the frontend, Gambatte and PUAE are built, run `tools/system/build.sh saves`.
 It stops Gambatte during save publication and feeds Gambatte and PUAE

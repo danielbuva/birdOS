@@ -1,19 +1,109 @@
-diff --git a/libretro/libretro-core.c b/libretro/libretro-core.c
-index 3b8464b..cc0138b 100644
 --- a/libretro/libretro-core.c
 +++ b/libretro/libretro-core.c
-@@ -8868,6 +8868,7 @@ bool retro_unserialize(const void *data_, size_t size)
- 
+@@ -146,6 +146,7 @@
+ extern bool inputdevice_finalized;
+ uint8_t pix_bytes = 2;
+ static bool pix_bytes_initialized = false;
++static bool uae_started;
+ static bool cpu_cycle_exact_force = false;
+ #define SOUND_FILTER_TYPE_UPDATE_TIMER 3
+ static unsigned char automatic_sound_filter_type_update_timer = SOUND_FILTER_TYPE_UPDATE_TIMER;
+@@ -5241,7 +5242,13 @@
+
+ void retro_deinit(void)
+ {
+-   leave_program();
++   /* Input device callbacks are installed by umain(), not retro_init().
++    * Configuration may have been cancelled or refused before that. */
++   if (uae_started)
++   {
++      leave_program();
++      uae_started = false;
++   }
+
+    /* Clean ZIP temp */
+    if (!string_is_empty(retro_temp_directory) && path_is_directory(retro_temp_directory))
+@@ -8727,6 +8734,7 @@
+
+    /* Initialise emulation */
+    umain(sizeof(uae_argv)/sizeof(*uae_argv), uae_argv);
++   uae_started = true;
+
+    /* Run emulation first pass */
+    restart_pending = m68k_go(1, 0);
+@@ -8832,7 +8840,51 @@
+
+    return success;
+ }
++
++/* The UAE reader applies each hunk as it arrives. Its EOF path also
++ * accepts a short read after the header, even in the middle of RAM.
++ * Walk the framing before scheduling any work on the live machine.
++ * Data hunks always have 1..4 alignment bytes. The first END separates
++ * the optional configuration. The second ends data before any padding
++ * in libretro's fixed size buffer. */
++static bool complete_asf(const uint8_t *p, size_t left)
++{
++   bool cpu = false, chip = false, ram = false, end = false;
+
++   if (!p || left < 8 || memcmp(p, "ASF ", 4))
++      return false;
++   while (left >= 8)
++   {
++      uint32_t n = (uint32_t)p[4] << 24 | (uint32_t)p[5] << 16 |
++            (uint32_t)p[6] << 8 | p[7];
++
++      if (!memcmp(p, "END ", 4))
++      {
++         if (n != 8 || !cpu || !chip || !ram)
++            return false;
++         if (end || left == 8)
++            return true;
++         end = true;
++      }
++      else
++      {
++         if (!p[0] || n <= 12 || n > 0x7fffffff || n > left)
++            return false;
++         if ((p[11] & 1) && n <= 16)
++            return false;
++         cpu  |= !memcmp(p, "CPU ", 4);
++         chip |= !memcmp(p, "CHIP", 4);
++         ram  |= !memcmp(p, "CRAM", 4);
++         n += 4 - (n & 3);
++         if (n > left)
++            return false;
++      }
++      p += n;
++      left -= n;
++   }
++   return false;
++}
++
+ bool retro_unserialize(const void *data_, size_t size)
+ {
+    bool success = false;
+@@ -8847,7 +8899,7 @@
+     *   true - if a save state operation is underway
+     *   at this point then we are dealing with an
+     *   unknown error */
+-   if (!savestate_state)
++   if (!savestate_state && complete_asf(data_, size))
+    {
+       if (retro_deserialize_file)
+       {
+@@ -8868,6 +8920,7 @@
+
              zfile_fseek(retro_deserialize_file, 0, SEEK_SET);
              savestate_state = STATE_DORESTORE;
 +            savestate_refused = false;
- 
+
              /* For correct operation of the frontend,
               * the save state restore must be completed
-@@ -8895,12 +8896,17 @@ bool retro_unserialize(const void *data_, size_t size)
+@@ -8895,12 +8948,18 @@
              }
              libretro_runloop_active = true;
- 
+
 -            /* If the above while loop times out, then
 -             * everything is completely broken. We cannot
 -             * handle this here, so just assume the restore
@@ -24,6 +114,7 @@ index 3b8464b..cc0138b 100644
 +            if (savestate_state)
 +            {
 +               savestate_state = 0;
++               savestate_file = NULL;
 +               if (retro_deserialize_file)
 +                  zfile_fclose(retro_deserialize_file);
 +               retro_deserialize_file = NULL;
@@ -33,33 +124,29 @@ index 3b8464b..cc0138b 100644
           }
           else
           {
-diff --git a/sources/src/include/savestate.h b/sources/src/include/savestate.h
-index 7a6f337..da07f3f 100644
 --- a/sources/src/include/savestate.h
 +++ b/sources/src/include/savestate.h
-@@ -236,6 +236,7 @@ extern bool savestate_check (void);
+@@ -236,6 +236,7 @@
  #define STATE_DOREWIND 32
- 
+
  extern int savestate_state;
 +extern bool savestate_refused;
  extern TCHAR savestate_fname[MAX_DPATH];
  extern struct zfile *savestate_file;
- 
-diff --git a/sources/src/savestate.c b/sources/src/savestate.c
-index ac65096..9475d98 100644
+
 --- a/sources/src/savestate.c
 +++ b/sources/src/savestate.c
-@@ -72,6 +72,7 @@ extern struct zfile *retro_deserialize_file;
+@@ -72,6 +72,7 @@
  #endif
- 
+
  int savestate_state = 0;
 +bool savestate_refused;
  static int savestate_first_capture;
- 
+
  static bool new_blitter = false;
-@@ -776,6 +777,7 @@ void restore_state (const TCHAR *filename)
+@@ -776,6 +777,7 @@
  	return;
- 
+
  error:
 +	savestate_refused = true;
  	savestate_state = 0;

@@ -221,7 +221,17 @@ one() (
         *) exit 2 ;;
     esac
     make -j4 CC="$CC" CXX="$CXX" AR="$AR" RANLIB="$RANLIB" "${args[@]}"
-    case "$core" in beetle_ngp|mgba) check_flash "$core" ;; esac
+    case "$core" in
+        beetle_ngp|mgba) check_flash "$core" ;;
+        puae2021)
+            mapfile -t objects < <(find build -name '*.o' -type f | sort)
+            "$CC" -O2 -I"$work" -I/tools/a53 -Wl,--wrap=m68k_go /recipe/check-puae.c \
+                "${objects[@]}" -lm -lpthread -o "$work/check-puae"
+            mkdir "$work/amiga"
+            (cd "$work/amiga"
+             truncate -s 901120 Test.adf
+             timeout -k 1 60 "${loader[@]}" "$work/check-puae" "$PWD/Test.adf") ;;
+    esac
     so=$(find . -name "$output.so" -type f)
     test -f "$so"
     info="$work/info/$metadata.info"

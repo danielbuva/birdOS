@@ -41,11 +41,10 @@ if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("enable Python checks")
     cores, *command = sys.argv[1:]
-    # The Amiga gets a blank disk and the built-in AROS ROM. Its reader only
-    # recognizes a bad start.
+    # Blank disk and the built-in AROS ROM for the Amiga.
     for core, name, content, frames, starts in (
             ("gambatte", "Pair.gb", pairs.cartridge(), 60, (0, .2, .5, .9)),
-            ("puae2021", "Pair.adf", bytes(901120), 400, (0,))):
+            ("puae2021", "Pair.adf", bytes(901120), 400, (0, .2, .5, .8))):
         with tempfile.TemporaryDirectory(prefix="bird-refuse.") as tmp:
             path = Path(cores) / f"core-{core}/usr/lib/libretro/{core}_libretro.so"
             check(Game(Path(tmp), command, path, name, content), frames, starts)
