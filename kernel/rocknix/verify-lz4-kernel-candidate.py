@@ -61,6 +61,8 @@ class FrameInfo:
     blocks: int
     compressed_block_bytes: int
     output: bytes
+    # Exclusive input (including any block checksum) and output ends.
+    block_ends: tuple[tuple[int, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -206,7 +208,8 @@ def decode_lz4_block(block: bytes, maximum_output: int) -> bytes:
     return bytes(output)
 
 
-def parse_lz4_frame(frame: bytes, *, output_limit: int | None = None) -> FrameInfo:
+def parse_lz4_frame(frame: bytes, *, output_limit: int | None = None,
+                    record_blocks: bool = False) -> FrameInfo:
     """Parse and independently decode the U-Boot-compatible LZ4 frame."""
 
     if len(frame) < 11:
@@ -246,6 +249,7 @@ def parse_lz4_frame(frame: bytes, *, output_limit: int | None = None) -> FrameIn
 
     output = bytearray()
     blocks = 0
+    ends = []
     compressed_block_bytes = 0
     while True:
         if cursor + 4 > len(frame):
@@ -281,6 +285,8 @@ def parse_lz4_frame(frame: bytes, *, output_limit: int | None = None) -> FrameIn
             cursor += 4
             if xxh32(block) != expected:
                 raise VerificationError("LZ4 block checksum mismatch")
+        if record_blocks:
+            ends.append((cursor, len(output)))
 
     if flags & 0x04:
         if cursor + 4 > len(frame):
@@ -301,6 +307,7 @@ def parse_lz4_frame(frame: bytes, *, output_limit: int | None = None) -> FrameIn
         blocks=blocks,
         compressed_block_bytes=compressed_block_bytes,
         output=bytes(output),
+        block_ends=tuple(ends),
     )
 
 

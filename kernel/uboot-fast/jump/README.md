@@ -937,6 +937,71 @@ prediction. Sector numbers here are relative to the partition. These
 checks model the result after retries, without exercising the physical
 controller, reset or watchdog.
 
+### LZ4 frame choices
+
+Run the [offline report](../check/frame.py) with the uncompressed Image
+and one or more candidates. No guest, build tree or hardware is needed.
+
+```sh
+lz4 -qc -BI -T1 -12 -B6 "$IMAGE" > "$OUT/one.lz4"
+lz4 -qc -BI -T1 -12 -B7 "$IMAGE" > "$OUT/four.lz4"
+python3 -B kernel/uboot-fast/check/frame.py "$IMAGE" "$OUT/one.lz4" "$OUT/four.lz4" --detail
+```
+
+The independent frame parser checks the decoded Image and returns each
+block end including any checksum. A [block can be short](https://github.com/lz4/lz4/blob/ebb370ca83af193212df4dcbadcc5d87bc0de2f0/doc/lz4_Frame_format.md#L262-L272).
+For one aligned bulk read on the fast path assume the completion bit
+is visible at the last descriptor. The next descriptor must close before
+the decoder sees data. With N descriptors, only the first N−2 full
+descriptors can feed it before completion. The partial sector normally
+uses a separate PIO request. `--joined-tail` models `fat-tail`.
+
+* `remaining_by_input` counts output whose block ends exceed this limit.
+* `remaining_by_budget` also applies the loader's 91 decode ticks per
+  KiB of **maximum** block size and 1041 ticks per KiB still in flight.
+  This is a lower bound on output remaining under those assumptions.
+  The earliest callback ignores time spent on preceding blocks.
+* Neither predicts time, actual descriptor returns, other extents or
+  work covered by the archive and DTB. Compare those with the linked
+  guest and ultimately on the card.
+
+LZ4 1.10.0, independent blocks, one worker. Both level 9 B7 controls
+reproduced exactly. B's Image `3f6708687259` and 445,154-byte archive,
+source Image `49bad7e55100` and 969,150-byte archive. The last two
+columns are remaining output bytes in a linked guest with a memory
+disk and the ordinary FAT reader.
+
+| Input | Level and block | Frame bytes | After kernel | After all reads |
+|---|---|---:|---:|---:|
+| B | 9 B7 (4 MiB) | 10,209,151 | 5,054,472 | 860,168 |
+| B | 12 B7 | 10,181,309 | 5,054,472 | 860,168 |
+| B | 9 B6 (1 MiB) | 10,233,570 | 1,908,744 | 0 |
+| B | 12 B6 | 10,206,069 | 1,908,744 | 0 |
+| Source | 9 B7 | 8,439,040 | 3,407,880 | 0 |
+| Source | 12 B7 | 8,410,882 | 3,407,880 | 0 |
+| Source | 9 B6 | 8,462,270 | 2,359,304 | 0 |
+| Source | 12 B6 | 8,434,387 | 2,359,304 | 0 |
+
+The budget column of the report matched the pre-archive result for all
+12 B6 and B7 frames, including level 12 favoring decode speed. B4 and
+B5 at level 9 left 524,288–1,048,576 bytes more than the bound. Joining
+the final sector changed no budget result in the 16 inputs.
+
+The [layout on B](../../../docs/BOOT_CONTRACT.md#p2-contiguous-aligned-boot-files-proposed-coordinate)
+constrains the comparison. B6 at level 9 needs 48 additional sectors.
+In RAM, moving its start back to fit before the directory gave 28 fast
+requests. Keeping the original start and adding a second extent gave
+30 requests and six extra FAT sectors. These layouts are synthetic.
+No free space on B is assumed. The 42 fast and safe replays checked
+exact outputs through placement, with a substitute selector.
+
+All 32 source guest boots passed with eight frames, two modes and the
+ordinary and traced tail readers at 512 MiB. The level 12 B6 and B7
+frames then passed 120 Linux boots with the ordinary reader, with and
+without SD timing, across both modes, five layouts (including a split
+last sector) and 512, 1024 and 2048 MiB. No encoder change has physical
+qualification.
+
 ## Faults found in the harness itself
 
 * An early version cleared the crumb page from the restart handler. That

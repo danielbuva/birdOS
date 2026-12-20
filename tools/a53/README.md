@@ -283,6 +283,11 @@ before considering driver changes. Independent blocks are a property of
 the [selected LZ4 frame](https://github.com/lz4/lz4/blob/v1.10.0/doc/lz4_Frame_format.md).
 Reject unsupported formats in this test. Preserve the normal frame contract.
 
+For the firmware overlap schedule, use the [frame report](../../kernel/uboot-fast/jump/README.md#lz4-frame-choices).
+It compares the actual block boundaries and decoded Image with the last
+input the loader can see before transfer completion. Check the combined
+kernel, archive and board tree before selecting a block size.
+
 ## Split U-Boot text
 
 Run `python3 -B tools/a53/layout.py b-safe-proper PATH/TO/u-boot.elf --detail`

@@ -17,6 +17,7 @@ fixture = import_module("limit-fixture")
 bench = import_module("bench-decoder")
 import headroom
 import inline_profile
+from check import frame as frame_plan
 
 TEMP = 0x44000000
 BOUND = 0x10C014D
@@ -30,6 +31,69 @@ def kernel_frame(*, text_offset=0, image_size=0x14F0000, flags=10, magic=b"ARM\x
     checksum = (one_copy.lz4.xxh32(descriptor) >> 8) & 0xFF
     return (b"\x04\x22\x4d\x18" + descriptor + bytes([checksum])
             + struct.pack("<I", 0x80000000 | len(image)) + image + bytes(4))
+
+
+class FramePlanTest(unittest.TestCase):
+    def test_model_matches_driver(self):
+        fast = KERNEL / "uboot-fast"
+        patch = (fast / "jump/patches/stream.patch").read_text()
+        values = {words[1]: int(words[2], 0) for words in map(str.split, patch.splitlines())
+                  if len(words) >= 3 and words[0] == "+#define" and words[1] in
+                  ("BIRD_IDMA_LEN", "BIRD_READ_TICKS_PER_KB", "BIRD_DECODE_TICKS_PER_KB")}
+        self.assertEqual(values["BIRD_IDMA_LEN"], frame_plan.DESC)
+        self.assertEqual(values["BIRD_READ_TICKS_PER_KB"], frame_plan.READ_TICKS_PER_KIB)
+        self.assertEqual(values["BIRD_DECODE_TICKS_PER_KB"], frame_plan.DECODE_TICKS_PER_KIB)
+        self.assertIn("CONFIG_SYS_MMC_MAX_BLK_COUNT=65535", (fast / "base.config").read_text().splitlines())
+
+    def raw(self, first=65521, last=6124, descriptor=0x40):
+        # Three independent raw blocks, each with a block checksum. Vary
+        # the first cut by a byte around the end of a 64 KiB descriptor.
+        header = bytes((0x70, descriptor))
+        data = bytearray(b"\x04\x22\x4d\x18" + header)
+        data.append((one_copy.lz4.xxh32(header) >> 8) & 255)
+        image = kernel_frame()[11:75].ljust(first, b"\0")
+        blocks = image, bytes(65536), bytes(last)
+        for block in blocks:
+            data += struct.pack("<I", 0x80000000 | len(block)) + block
+            data += struct.pack("<I", one_copy.lz4.xxh32(block))
+        return bytes(data) + bytes(4), b"".join(blocks)
+
+    def test_publication_and_nominal_deadline(self):
+        data, image = self.raw()
+        self.assertEqual(len(data), 2 * 65536 + 6144)
+        self.assertEqual(one_copy.lz4.parse_lz4_frame(data).block_ends, ())
+        plan = frame_plan.report(data, image, detail=True)
+        self.assertEqual(plan["steps"][0], dict(input_end=65536, output_end=65521,
+                                               first_closed=131072, fits_budget=True))
+        self.assertEqual(plan["required_bytes"], 6144)
+        self.assertEqual(plan["remaining_by_budget"], len(image) - 65521)
+        self.assertIsNone(plan["steps"][1]["first_closed"])
+        later = frame_plan.report(*self.raw(first=65522), detail=True)
+        self.assertEqual(later["published_bytes"], 65536)
+        self.assertIsNone(later["steps"][0]["first_closed"])
+        # Identical output and cuts but a larger advertised maximum.
+        large = frame_plan.report(*self.raw(descriptor=0x70))
+        self.assertEqual(large["remaining_by_input"], plan["remaining_by_input"])
+        self.assertEqual(large["remaining_by_budget"], len(image))
+        self.assertGreater(large["required_bytes"], plan["required_bytes"])
+
+    def test_tail_and_limits(self):
+        data, image = self.raw(last=6123)
+        ordinary = frame_plan.report(data, image)
+        joined = frame_plan.report(data, image, joined_tail=True)
+        self.assertEqual(ordinary["sectors"], joined["sectors"])
+        self.assertEqual(ordinary["bulk_bytes"] + 512, joined["bulk_bytes"])
+        self.assertEqual(ordinary["remaining_by_budget"], len(image))
+        self.assertEqual(joined["remaining_by_budget"], len(image) - 65521)
+        self.assertEqual(frame_plan.bulk_bytes(4095), 0)
+        self.assertEqual(frame_plan.bulk_bytes(4095, True), 4096)
+        self.assertEqual(frame_plan.bulk_bytes(65535 * 512), 65535 * 512)
+        with self.assertRaisesRegex(ValueError, "split command"):
+            frame_plan.bulk_bytes(65535 * 512 + 1, True)
+        with self.assertRaisesRegex(ValueError, "Image mismatch"):
+            frame_plan.report(data, image[:-1])
+        with self.assertRaises(one_copy.lz4.VerificationError):
+            frame_plan.report(data[:-5], image)
 
 
 class OneCopyTest(unittest.TestCase):

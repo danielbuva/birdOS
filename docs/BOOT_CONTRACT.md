@@ -354,15 +354,19 @@ are gone before relocation.
 
 ### P1. Smaller LZ4 blocks for the kernel frame (Proposed, Coordinate)
 
-Overlapped decoding can only start a block once that block has been
-read. With 4 MiB blocks, 2 of the 5 blocks still decode after the read
-ends (about 12 ms on B). With 1 MiB or smaller blocks, about 3 ms would
-remain. 64 KiB blocks also decoded faster on their own (59.4 vs 65.5 ms)
-but make the file 497 KB larger, which costs about 21 ms of reading at
-the card's 25 MB/s limit. 1 MiB blocks decoded in 65.2 ms (65.5 for the
-current frame) and add only a few KB. This is a packaging choice for the update and
-OS workstreams. The loader accepts any block size up to 4 MiB. Nobody
-should change it before the streaming loader is accepted on hardware.
+The original estimate of 12 ms left after the kernel read predates
+overlap with the next files. In five B harness starts with the safe-mode
+design, four of five LZ4 blocks decoded during reads. Median decoder
+time after the last file was 1.62 ms (1.60–1.63). Smaller blocks change
+both the compressed size and when the controller can feed the decoder.
+At level 9, 64 KiB blocks add 496,908 bytes to B's kernel.
+
+[Host and guest comparison](../kernel/uboot-fast/jump/README.md#lz4-frame-choices).
+For the installed input, level 12 with 1 MiB blocks fit the same run
+and moved the last block under I/O in the guest. For the source input,
+4 MiB blocks already left no work after the other files. Keep the current
+frame. Measure complete fast and safe starts with the actual archive and
+extents before changing the producer. No card timing of these alternatives.
 
 ### P1b. A zstd kernel decoded while it is read (Experimental, measured on B)
 
@@ -372,20 +376,28 @@ map confirmed the kernel at 0x40200000. Earlier slower totals are void: one
 set copied the Image back and entered elsewhere, another was built with
 strict alignment. A comparison counts only when final address, copies,
 reservation and decoded bytes match in the clean and retry paths.
-Reading the same file through FAT took 742.6 ms against 738.9 from a raw extent
-in the earlier build. Installed loaders cannot read zstd, so keep LZ4 until a loader that reads it
-is adopted on every unit that receives the kernel.
+Reading the same file through FAT took 742.6 ms against 738.9 from a raw
+extent in the earlier build. B's experimental `7b370b2a` includes both
+decoders. The installed one-copy reference requires LZ4. Keep LZ4 until
+every unit that receives the kernel has an adopted loader that supports
+the alternative.
 
 ### P2. Contiguous, aligned boot files (Proposed, Coordinate)
 
-The card bus limits reads to about 23.8 MB/s. Today U-Boot walks the FAT
-chain in 1 KiB clusters and alternates file reads with FAT-table reads
-(23 reads for the kernel). If the installer wrote KERNEL, the initramfs
-and the DTB as contiguous runs aligned to the card's erase or allocation
-unit, the loader could read each file with one or two large DMA
-transfers. The FAT filesystem would stay valid for every other reader.
-Measured gain on B: 7 ms (442.6 to 435.2 ms for the kernel, n=3 and 4). Needs: an installer that preallocates contiguous
-files, plus a check in the verifier.
+On B these files **already have one extent each**. The ordinary FAT
+walk still needs the directory and allocation chain. In nine fast
+traces the kernel needed two directory reads, 13 FAT reads, one
+19,939-sector data read and a final sector. The earlier 442.6 to
+435.2 ms comparison (n=3 and 4) bypassed the FAT walk with a known raw
+extent. Contiguity alone cannot claim that 7 ms.
+
+The board tree and archive occupy sectors [34,872, 34,968) and
+[34,968, 35,838). The kernel starts at 38,728 and ends just before a
+directory at 58,668. Reading all three as one range would transfer 2,890
+unrelated sectors (about 62 ms at 23.8 MB/s) before accounting for
+placement and copying. Preserve separate reads. Recheck allocation
+after every file change. No alignment rule follows from the current
+[SD evidence](../kernel/uboot-fast/jump/README.md#where-to-look-for-a-pause).
 
 ### P3. A versioned boot record (Proposed, Owner review)
 
