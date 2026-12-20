@@ -287,6 +287,9 @@ qualification. A cold start on B is covered above.
   Later files varied. The command responsible is unknown. All three boots
   after one 10-minute heavy load were slow, but two later boots after the
   same load and three after an 8 GB read were normal.
+  Five of the eight also missed [TF1 partition discovery](../kernel/uboot-fast/jump/README.md#partition-discovery-after-a-slow-read)
+  in Linux. The development archive extends its existing event wait once
+  when the whole disk is present. Only the guest has tested this change.
 * In-loader soak on 4 boots: 20 DMA rereads, 20 rereads without DMA and
   96 RAM round trips of the kernel, no wrong CRC.
 

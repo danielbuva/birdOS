@@ -510,6 +510,43 @@ load had been slow earlier. Capture command, first data, final descriptor,
 controller completion and busy release together on a slow boot before
 changing transfer sizes or timeouts to address it.
 
+### Partition discovery after a slow read
+
+Matching additional series by boot ID gave 411 distinct B/B starts on
+`fc7b9924`, including the eight above. These span different loaders and
+experiments. They are not an estimate of the current loader's failure rate.
+The installed archive at `81c05367` contains the same 50 ms TF1 helper as
+the original source build.
+
+| Linux observation | Starts | Card message to partition listing | Disk check after target selection |
+|---|---:|---:|---:|
+| Other starts | 403 | 2.65–7.73 ms | 122.76–124.20 ms |
+| Slow firmware, normal listing | 3 | 2.73–2.83 ms | 123.19–123.66 ms |
+| Slow firmware, late listing | 5 | 33.19–33.45 ms | 859.39–1602.69 ms |
+
+On all five late listings `check_disks` fell back to
+`LABEL=BIRD` after 51.26–51.42 ms. Linux reported p1 at 63.50–69.31 ms
+from the start of that step. The listing precedes creation of the node.
+All other boots selected the fixed TF1 path. The five read 13,522 sectors
+on p1 through collection, versus 9,316 on the matching normal layout.
+These totals include other Linux activity. They cannot time an SD command
+or attribute all the extra work to fsck.
+
+The [early helper](../../rocknix/stock-root/bird-wait-tf1.c) in development
+keeps the 50 ms event wait. If the whole disk exists at expiry it allows
+one more 32 ms for partition discovery. It still checks the block node and
+label in the caller. No polling or sleep was added to a normal arrival.
+A present disk with no partition can take up to 32 ms longer to fall back.
+
+In paired source guests, a whole-disk node at about 29 ms and p1 at 37 ms
+used the direct path in both builds. At 64 and 69 ms the original fell
+back and incurred the 500 ms retry. The new helper stayed on the direct
+path (three RAM sizes, 18 boots). Tests with no disk, an absent partition
+and unrelated events kept the two budgets separate. The combined archive
+grew by 67 gzip bytes. The installed dispatcher differs from the source
+one. This mitigates a consequence of late enumeration. The original
+stall and the actual time saved on B remain open.
+
 ## Controller fault replay
 
 Host only. Run `./run-host-tests.sh uboot-mmc` with the same pinned

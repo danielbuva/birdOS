@@ -497,6 +497,10 @@ whether the TF1 block path was identified in time or the label lookup
 ran. A TF1 path alone does not prove that the direct checker ran. Extra
 mounts still require the stock dispatcher. Ambiguous or incomplete
 traces omit the split. Look at the counts as well as the medians.
+The development [TF1 helper](kernel/rocknix/stock-root/bird-wait-tf1.c)
+waits on device events for 50 ms. Only a present `/dev/mmcblk0` at
+expiry allows 32 ms more. These are wait budgets. The shell still
+rechecks the block node and label before deciding which path to use.
 
 The storage image mounts on loop1. Within `init_storage_image`,
 `init_storage_to_loop` ends when loop1 reports its capacity,

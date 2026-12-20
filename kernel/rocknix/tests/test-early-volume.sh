@@ -1,9 +1,11 @@
 #!/bin/sh
-# The early archive's small blkid and fsck, against synthetic FAT32 volumes.
+# The TF1 wait and early volume tools, with a simulated clock and FAT32 images.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-early-volume.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
+"${CC:-clang}" -Wall -Wextra -Werror -O2 -o "$TMP/wait" "$ROOT/kernel/rocknix/tests/wait-tf1.c"
+"$TMP/wait"
 "${CC:-clang}" -DBIRD_HOST -Wall -Wextra -Werror -O1 -o "$TMP/blkid" "$ROOT/tools/system/early-blkid.c"
 python3 - "$TMP" "$ROOT/tools/system/early-fsck.sh" <<'PY'
 import struct, subprocess, sys
