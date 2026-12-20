@@ -1,0 +1,166 @@
+--- a/libretro/libretro.cpp
++++ b/libretro/libretro.cpp
+@@ -504,6 +504,12 @@
+ void retro_set_video_refresh(retro_video_refresh_t cb)
+ {
+    video_cb = cb;
++}
++
++static void reset_input_history(void)
++{
++   memset(tstate, 2, sizeof(tstate));
++   cur_x = cur_y = prevL = prevR = 0;
+ }
+
+ void retro_reset(void)
+@@ -796,7 +802,6 @@
+       }
+
+       bool curL         = pressed_l;
+-      static bool prevL = false;
+
+       if (curL && !prevL)
+       {
+@@ -815,7 +820,6 @@
+       prevL = curL;
+
+       bool curR         = pressed_r;
+-      static bool prevR = false;
+
+       if (curR && !prevR && (fds->GetNumDisks() > 1))
+       {
+@@ -1429,6 +1433,7 @@
+
+ bool retro_load_game(const struct retro_game_info *info)
+ {
++   reset_input_history();
+    const char *dir;
+    char slash;
+    char db_path[256];
+@@ -1757,34 +1762,59 @@
+    *tracked_input_state_ptr++ = (unsigned char) cur_y;
+    *tracked_input_state_ptr++ = prevL;
+    *tracked_input_state_ptr++ = prevR;
++   memset(tracked_input_state_ptr, 0, size - state.size() - tracked_input_state_size_bytes);
+
+    return true;
+ }
+
+-bool retro_unserialize(const void *data, size_t size)
++/* The outer NST length excludes its own eight bytes. The stream can
++ * shrink after startup while the frontend keeps the initial capacity. */
++static uint32_t nestopia_length(const uint8_t *p)
+ {
+-   // Preserve ability to load states not containing libretro-specific bits
+-   size_t nestopia_savestate_size = size < retro_serialize_size() ?
+-      size : size - tracked_input_state_size_bytes;
++   return p[4] | (uint32_t)p[5] << 8 | (uint32_t)p[6] << 16 | (uint32_t)p[7] << 24;
++}
+
+-   std::stringstream ss(std::string(reinterpret_cast<const char*>(data),
+-      reinterpret_cast<const char*>(data) + nestopia_savestate_size));
+-
+-   // Only load libretro-specific bits if they exist
+-   if (size < retro_serialize_size()) {
+-      unsigned char const *tracked_input_state_ptr =
+-         reinterpret_cast<unsigned char const*>(data) + nestopia_savestate_size;
+-      tstate[0] = *tracked_input_state_ptr++;
+-      tstate[1] = *tracked_input_state_ptr++;
+-      tstate[2] = *tracked_input_state_ptr++;
+-      tstate[3] = *tracked_input_state_ptr++;
+-      cur_x  = (int) *tracked_input_state_ptr++;
+-      cur_y  = (int) *tracked_input_state_ptr++;
+-      prevL  = *tracked_input_state_ptr++;
+-      prevR  = *tracked_input_state_ptr++;
++bool retro_unserialize(const void *data, size_t size)
++{
++   const uint8_t *p = static_cast<const uint8_t *>(data);
++   if (!p || size < 8 || memcmp(p, "NST\x1A", 4) || nestopia_length(p) > size - 8)
++      return false;
++   const size_t end = 8 + (size_t)nestopia_length(p);
++   if (size != end && size - end < tracked_input_state_size_bytes)
++      return false;
++
++   /* The reader would also accept an empty container or a prefix
++    * ending at any chunk boundary as a complete machine. */
++   bool cpu = false, apu = false, ppu = false;
++   for (size_t i = 8; i < end; )
++   {
++      if (end - i < 8 || !p[i] || nestopia_length(p + i) > end - i - 8)
++         return false;
++      cpu |= !memcmp(p + i, "CPU\0", 4);
++      apu |= !memcmp(p + i, "APU\0", 4);
++      ppu |= !memcmp(p + i, "PPU\0", 4);
++      i += 8 + (size_t)nestopia_length(p + i);
+    }
++   if (!cpu || !apu || !ppu)
++      return false;
+
+-   return !machine->LoadState(ss);
++   std::stringstream ss(std::string(reinterpret_cast<const char *>(data), end));
++   if (machine->LoadState(ss))
++      return false;
++
++   /* Native streams have no libretro input history. Use the same
++    * starting phase as a fresh cartridge, never another game's phase. */
++   if (size == end)
++      reset_input_history();
++   else
++   {
++      memcpy(tstate, p + end, sizeof(tstate));
++      cur_x = p[end + 4];
++      cur_y = p[end + 5];
++      prevL = p[end + 6];
++      prevR = p[end + 7];
++   }
++   return true;
+ }
+
+ void *retro_get_memory_data(unsigned id)
+--- a/source/core/NstApu.cpp
++++ b/source/core/NstApu.cpp
+@@ -539,6 +539,19 @@
+ 				};
+
+ 				state.Begin( AsciiId<'S','0','0'>::V ).Write( data ).End();
++			}
++
++			// The stereo renderer delays the left channel. Store its
++			// samples in play order so the cursor always restarts at zero.
++			{
++				byte data[2 * buffer.history.SIZE];
++				for (uint i=0; i < buffer.history.SIZE; ++i)
++				{
++					const uint sample = buffer.history.buffer[(buffer.history.pos + i) & buffer.history.MASK];
++					data[2*i] = static_cast<byte>(sample);
++					data[2*i+1] = static_cast<byte>(sample >> 8);
++				}
++				state.Begin( AsciiId<'S','0','1'>::V ).Write( data ).End();
+ 			}
+
+ 			state.End();
+@@ -546,6 +559,8 @@
+
+ 		void Apu::LoadState(State::Loader& state)
+ 		{
++			// Older streams lack the delay. Never carry sound across a load.
++			buffer.Reset( false );
+ 			cycles.frameIrqClock = Cpu::CYCLE_MAX;
+ 			cycles.frameIrqRepeat = 0;
+
+@@ -626,6 +641,15 @@
+ 						dcBlocker.LoadState( state );
+ 						break;
+
++					case AsciiId<'S','0','1'>::V:
++					{
++						byte data[2 * buffer.history.SIZE];
++						state.Read( data, sizeof(data) );
++						for (uint i=0; i < buffer.history.SIZE; ++i)
++							buffer.history.buffer[i] = static_cast<iword>(data[2*i] | (data[2*i+1] << 8));
++						break;
++					}
++
+ 					case AsciiId<'S','0','0'>::V:
+ 					{
+ 						State::Loader::Data<4> data( state );

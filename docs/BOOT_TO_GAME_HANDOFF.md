@@ -1569,12 +1569,27 @@ reset. The probe rejected every cross-load before calling the core.
 Querying capacity on load in both processes fixed the control. Retain
 the exact-size check. Game-specific state edits are unnecessary.
 
-For Nestopia, compare a held turbo button across all pulse phases and
-check the first 64 left samples separately. The [pinned reader](https://github.com/libretro/nestopia/blob/5deada54077fae87e2873f5ad9ef77e3ab7af5e1/libretro/libretro.cpp#L1726-L1788)
-skips the tracked input footer on an equal-capacity load. The
-[upstream fix](https://github.com/libretro/nestopia/commit/60a325237ce3df3a42f8f58cec5ebf0d6be412eb)
-locates it after the machine stream. It does not restore the separate
-[stereo history](https://github.com/libretro/nestopia/blob/5deada54077fae87e2873f5ad9ef77e3ab7af5e1/source/core/NstSoundRenderer.inl#L117-L137).
+#### Nestopia input and stereo
+
+The [pinned reader](https://github.com/libretro/nestopia/blob/5deada54077fae87e2873f5ad9ef77e3ab7af5e1/libretro/libretro.cpp#L1726-L1788)
+skipped the input footer at equal capacity. The independent recipe
+adapts the upstream [stream length](https://github.com/libretro/nestopia/commit/60a325237ce3df3a42f8f58cec5ebf0d6be412eb)
+and [disk button](https://github.com/libretro/nestopia/commit/ffd4dac2e79b06ff86c25260eb74f5c769ad24ea)
+fixes. Check the machine envelope and commit input only after acceptance.
+Store the [left delay](https://github.com/libretro/nestopia/blob/5deada54077fae87e2873f5ad9ef77e3ab7af5e1/source/core/NstSoundRenderer.inl#L117-L137)
+in an optional APU chunk, 136 bytes including the header. Older readers
+skip it. Older saves start with an empty delay.
+
+The [authored NES cartridge](../tools/system/check-nestopia.py) counts
+frames, controller reads of A and battery changes while driving the
+palette and a square wave. With X held for Turbo A, save after 120, 121
+and 122 calls. The old build lost the pulse in two phases. Even when
+the counter matched, the first 64 left samples differed. The rebuilt
+AArch64 core in a container matched every counter, picture and stereo
+pair on all three fresh reads for 240 calls each. Compare with idle
+and actual reset. On the same program, birdArch read the previous and
+new capacities in both directions, raw and RZIP, battery 4 → 8 → 12.
+Keep managed folders separate. FDS side changes still need a disk trial.
 
 For Beetle NGP, make the first cartridge flash write after querying
 capacity. The [pinned wrapper](https://github.com/libretro/beetle-ngp-libretro/blob/139fe34c8dfc5585d6ee1793a7902bca79d544de/libretro.c#L721-L776)

@@ -149,6 +149,9 @@ one() (
         # Say so when a state was refused.
         gambatte) patch -p1 --fuzz=0 </recipe/gambatte-refuse.patch ;;
         puae2021) patch -p1 --fuzz=0 </recipe/puae-refuse.patch ;;
+        nestopia)
+            sed -i 's/\r$//' source/core/NstApu.cpp
+            patch -p1 --fuzz=0 </recipe/nestopia-state.patch ;;
         # Load a state right after saving one, as undo does.
         flycast2021) patch -p1 --fuzz=0 </recipe/flycast-lock.patch ;;
     esac
@@ -251,6 +254,10 @@ one() (
         grep -q " retro_$symbol$" "$work/exports"
     done
     if [[ $arch = aarch64 ]]; then check_load "$dest/${core}_libretro.so"; fi
+    if [[ $core = nestopia ]]; then
+        "$CC" -O2 -I"$work" /tools/a53/core-observe.c -ldl -o "$work/observe"
+        python3 -B /recipe/check-nestopia.py "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"
+    fi
     sha256sum "$core"_libretro.*
     cd "$work"
     mv -T pack "$target"
