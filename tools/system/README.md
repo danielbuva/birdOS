@@ -1,5 +1,11 @@
 # RG34XX-SP source composition
 
+For the installed private multilib build see the [component identities](../../docs/SOURCE_SYSTEM_HANDOFF.md#private-integration-at-08fe2b7)
+and [stage reuse rules](../../docs/SOURCE_SYSTEM_HANDOFF.md#reuse-before-rebuilding).
+Rebuild both frontends and affected providers before repacking. Test the
+actual migrated profile as well as a blank seed. Compare the extracted
+inventory to the manifest and repeat the handoff with each USB slot.
+
 Private build and comparison path on an arm64 Docker host. No card, release,
 signing keys, installed filesystem, extracted SDK or prebuilt target compiler.
 The reference provider and deployment tools retain their independent checks.

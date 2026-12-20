@@ -1,14 +1,113 @@
 # Independent system handoff
 
 The independent system is built from pinned source without a ROCKNIX image.
-B runs the private development build. The production release, trust model,
-update authority and experimental loader are unchanged.
+B and C use the private independent build below. The accepted release,
+trust model and update authority remain unchanged.
 
 Read with the [roadmap](../ROADMAP.md), the [ownership map](../ROCKNIX_AUDIT.md#stage-1-ownership-map),
 the [recipes and contracts](../tools/system/README.md) and the
 [runtime evidence](BOOT_TO_GAME_HANDOFF.md).
 
+## Private integration at 08fe2b7
+
+The private known-good recovery build uses clean source
+`08fe2b7d0f1dac418596a62f64e1ed1f40aa3ede` and release ID
+`v6.23-i08fe2b7`. Keep it separate from the accepted stock-root release.
+A matching release name alone cannot identify a device. The USB slot
+changes the boot inventory. Preserve each board's original card, prefix,
+profile, owner key and host identity.
+
+| Component | SHA-256 |
+| --- | --- |
+| SYSTEM, 328,192,000 bytes | `60aa21391d846c29d2996806d64e6102f6a4c26fee8d50978b8fb476d777c342` |
+| Linux 7.0.11 LZ4 | `d2f7b709ffefe69df998a83dbdfb2ebf0b274598b4c36f8b28fcca90e44f6931` |
+| Panel DTB | `e6458c1fc25cfeeeab3d496443df647b44fad8179175b5a198a5b6e1a49397a2` |
+| Combined early archive | `57900e36e7ada77c77d33969c74d9f12e779415fd64938c8a293042b959af431` |
+| Blank STORAGE before provisioning | `82c37386a7b8b03c7cf5836894caba32af88627cdde16082d89e34adc3d92383` |
+
+All 11,659 regular files matched a separate extraction. The 38 core
+binaries include three ARM32 cores. Both frontends passed their disposable
+save tests. The service guest passed defaults, overrides and fresh storage.
+The Mac suite passed 127 tests with two Playwright skips. Five focused
+reruns passed with Chromium and filesystem tools, including the skipped
+tests. Linux-only sections of the Mac suite remain conditional.
+The source decoder passed 512, 1024 and 2048 MiB. Separate layout A images
+passed FAT and exFAT handoff and the owner-key tests on slots 2 and 0.
+These tests start after firmware. Linked SPL replay exercised SD setup,
+placement and failures separately on both loader binaries.
+
+The previous ROCKNIX builds and independent comparisons below are
+historical evidence. The current manifest digests by slot are
+
+- B, slot 2, `e1cef117bd06e841075908d0bb848756ee7e5d8cb3610cd5d11774b7030cf1b7`
+- C, slot 0, `bb0ddbfe20789121397a978d194aeec5c6035b1fb01458effe7b351034881055`
+
+### Physical evidence on 20 December 2026
+
+Private recovery reference only. Both original layout A cards passed
+reader identification, independent double reads covering all allocations
+and every byte to be replaced, filesystem checks and physical readback.
+C had the exFAT dirty flag after shutdown. Its offline checker found no
+structural errors. Four regenerated catalogue files differed from the USB
+snapshot. All personal files matched. The previous stock account database
+failed the guest's locked-root check. Use the independent locked seed and
+retain C's own owner key, host identity and settings. Keep its input service
+CPU online files read-only and the lid open. An attempt to power off the
+old installation on attached USB restarted C and the closed-lid policy
+parked cores automatically. This is separate from the unexplained reset.
+
+The Mac recovery check reconstructed both provisioned images using one
+shared SYSTEM. The populated extents matched the card readbacks and both
+reconstructed images passed the service guest again. Recovery restores the
+installation snapshot. Preserve subsequent saves and profile changes before
+any repair. No fault injection on either original card.
+
+| Device and start | Firmware counter to usable, ms | Linux usable / storage / apps, ms |
+| --- | --- | --- |
+| B restart, n=3 | 1080.69–1082.01 | 193–196 / 620–628 / 2900–2980 |
+| C restart, n=3 | 1126.91–1171.51 | 195–197 / 614–617 / 2910–2990 |
+| B first cold | 1230.41 | 199 / 643 / 2930 |
+| C first cold | 1167.06 | 198 / 1003 / 3350 |
+| B second cold | 1202.85 | 198 / 639 / 2970 |
+| C second cold | 1135.57 | 195 / 611 / 2980 |
+
+Both units shut down normally on unplug with an idle menu. The operator
+confirmed lights out and working D-pad input on the next open-lid start.
+The two live SYSTEM hashes, both full prefixes, the three C input service
+mounts and native screen-off services checked out. All 21 preserved files
+on B and 8 on C matched after removing disposable additions and restoring
+test saves and recent entries. Derived catalogue files are counted separately.
+Enable the native screen-off service again after restoring the initial
+installation snapshot. Never reuse the old stock suspend override.
+
+The counter origin is not measured power-on. Previous B with local mixer
+overrides was 1078–1079 on restart and 1214 cold. Apps took 3220–3240.
+C's previous closed reference was 2001.93 with apps at 5520 (n=1).
+Card contents, system, lid and loader differ across trials. Attribute
+neither delta to an individual component.
+
+- Physical menu, D-pad, selection, back, tone, video, reading and return
+  passed on each. SSH, catalogue, Favorites, battery policy and personal
+  data checked against each unit's own records. B's DAC was on without
+  the three local audio overrides. Software standby muted B and restored
+  its 45% sink and input. No standby or CPU cycling trial on C.
+- Gambatte and DraStic ran on both, with PCM movement and save checks
+  across restart. DS cartridge byte 33 advanced from 2 to 4 on each.
+  C applied the automatic GB state and pushed 230 frames with zero drops.
+  The SDL2 Wayland port rendered 182 frames on B and 181 on C. B also
+  exercised mGBA and Beetle PCE Fast. The new PCE core uses a separate
+  managed namespace. Never move old progress implicitly. A single earlier
+  PCE launch had no confirmed input source. No repeated launch during tests.
+- USB advertised 500 mA. B above 70% selected 100 mA as configured.
+  C inhibited charging at 70%. Its first sample at 12 seconds showed
+  1500 mA before settling to 500 mA. Check early USB timing separately.
+  These are PMIC settings. Physical current, a new 68% crossing, headset
+  switching, accessory reconnect, shared and disk saves, live rescue
+  and exhaustive emulator coverage remain open.
+
 ## Installed development system on B
+
+The following measurements describe the **previous** private installation.
 
 Card B, slot 2, 2 GiB, original layout A and experimental loader
 `7b370b2a`. The complete original card was read twice and the recovery
@@ -24,7 +123,7 @@ Keep personal saves out of this profile.
   guest startup and SSH checks before card installation.
 - First boot reached the menu but the generic codec profile left DAC off.
   PCM stalled and two game exits timed out (137). Enabling DAC restored
-  DMA. B runs the generated [mixer paths](../tools/system/README.md#audio-session)
+  DMA. B ran the generated [mixer paths](../tools/system/README.md#audio-session)
   via a persistent WirePlumber override. The SYSTEM digest excludes it.
   Check the next integrated root without the override, including jack
   insertion, unplug, saved levels and first sound.
@@ -99,7 +198,7 @@ Only bird-gain and WirePlumber state-routes differed inside SYSTEM from
 RC4 `51c29fda72f4`. The boot partition carries the volume deferral.
 The B image passed guest FAT and exFAT handoff through services and slot
 2 owner-key checks. The decoder fixture passed at 512, 1024 and 2048 MiB.
-Keep this distinct from the installed B build and subsequent main changes.
+This comparison preceded the current integrated installation.
 
 On B, the RAM-bound RC4 ARM64 frontend ran Gambatte with the installed
 core, saved and returned (355 frames, zero drops). Process PSS during
@@ -113,13 +212,10 @@ and the later shutdown fixes as separate gates.
 
 ## Private integration
 
-**Current comparison.** `4dadacea11fc-multilib-8c39d8860048`, all languages,
+**Historical comparison.** `4dadacea11fc-multilib-8c39d8860048`, all languages,
 38 cores and both ABIs. Rebuilt base at 35d7fd8, frontends, cores, reader,
 providers and boot inputs at 6edfe16, SYSTEM at ffa6add, C trial overlay
-at 4dadace. The ignored
-`kernel/work/integration/rc-checks/trial-ffa6add/console-multilib/identity.tsv`
-records each stage, hash and length. Keep the earlier
-`d68cc76357da-multilib-03c6cb28bfdc` for comparison.
+at 4dadace. The earlier comparison used `d68cc76357da-multilib-03c6cb28bfdc`.
 
 - All six SYSTEM inventories matched the extracted bytes. Multilib has
   11,654 regular files, 972,409,225 bytes before compression and
@@ -136,8 +232,8 @@ records each stage, hash and length. Keep the earlier
   SYSTEM to `v6.23-multilib` at e4ca6b5 with an empty catalogue. Deployment
   manifest `6796cc6ccf51`, whole file `907ee96611c3`. An ARM64 guest
   mounted the actual FAT and exFAT partitions through to services.
-- C ran its own trial PID 1 from RAM under the installed kernel. Preserve
-  C's installed reference. Production trust and save migration remain open.
+- C ran its own trial PID 1 from RAM under the previous kernel.
+  Production trust and save migration remain open.
 
 ### Matched trials on C
 
@@ -240,21 +336,23 @@ Differences from 15 December, 330 of 11,076 files in the multilib image:
 | Unit | Installed | Notes |
 | --- | --- | --- |
 | A with card A | Recorded as v6.23-full, slot 1 | Not rechecked |
-| B with card B | v6.23-bdev, slot 2 | Independent development, experimental inline loader |
-| C with card C | v6.23-packs1, manifest b69dec7e, GB and Listen, Linux 7.0.11, one-copy loader e739931c | 2048 MiB, layout A, DATA p2, USB slot 0. Used for runtime work |
+| B with card B | v6.23-i08fe2b7, manifest e1cef117, slot 2 | 2048 MiB, layout A, DATA p2, experimental 7b370b2a |
+| C with card C | v6.23-i08fe2b7, manifest bb0ddbfe, slot 0 | 2048 MiB, layout A, DATA p2, experimental 7b370b2a |
 
 Read `kernel/work/device-lab/README.md` before SSH. Verify SID, CID, layout,
 release and the 16 MiB prefix against that unit's own backup. Never exchange
-prefixes. Keep the lid closed and the 70% cap, and recheck USB limits and
+prefixes. Keep C open. Keep the 70% cap and recheck USB limits and
 the protected timer after every reconnect. The supervised minimum on stable
 USB is 20%. See [screen-off charging](../DEV_WORKFLOW.md#screen-off-charging).
+
+Previous C reference (v6.23-packs1, b69dec7e, one-copy e739931c)
 
 - C reached usable menu, storage and apps at 2009, 2452 and 7323 ms from the
   ARM counter (206, 649 and 5520 from Linux), one observation on the
   current boot. The loader offset was 1802.845 ms.
 - The gauge held 70% for 1,005 samples over 4 h 11 min with charging paused.
   A natural restart at 68% is unobserved on C.
-- The installed suspend script logs a missing `/tmp/.process-kill-data` when
+- The previous suspend script logged a missing `/tmp/.process-kill-data` when
   no content runs. The final state was correct.
 - C's clock was about 41 hours ahead of the Mac. Use monotonic time, and
   check time trust before testing expiry.
@@ -302,7 +400,7 @@ reservation. The current ABI, boot layout and release pins are unchanged.
 
 On this Mac the ignored `kernel/work/composition` holds the six checked
 archive sets. Docker images `bird-source` and `bird-source-boot` use tag
-2025.02.20, linux/arm64. Build the next complete system in `bird-source-rc4`
+2025.02.20, linux/arm64. The current build uses `bird-source-rc4`
 and `bird-source-rc4-armhf`:
 
 | Output | State on 2026-12-20 | Next build |
@@ -311,7 +409,7 @@ and `bird-source-rc4-armhf`:
 | `boot`, `port-libs` | Copied from `bird-source-rc2`, recipe inputs unchanged | Reuse. The launcher and early init come from the checkout |
 | 34 AArch64 cores | Same, including the save fixes | Reuse |
 | `core-beetle-pce-fast` | Rebuilt with its pinned identity | Reuse |
-| `apps`, `reader`, `providers`, all ARM32 outputs, SYSTEM | Removed. Their 7a73734 builds predate later reader, PSP and save fixes | `apps`, `apps-armhf`, `reader`, `providers`, then `system-multilib` and its test, from current `main` |
+| `apps`, `reader`, `providers`, all ARM32 outputs, SYSTEM | Rebuilt at 08fe2b7 with reader, PSP and save fixes | Repeat `apps`, `apps-armhf`, `reader`, `providers`, then `system-multilib` and its test, from current `main` |
 
 The removed 7a73734 multilib SYSTEM (`51c29fda72f4`, 328,192,000 bytes) passed
 the service guest with defaults, overrides and a fresh seed, and the frontend
@@ -332,9 +430,8 @@ Raw trials stay private under `kernel/work/a53-results/cc-journey`. The lab
 scripts and test environment are in `kernel/work/retroarch/lab`. The
 serial-Image is a guest diagnostic. Never substitute it for the H700 kernel.
 
-`bird-source-clean`, `bird-source-replay` and `bird-source-rc2`, each with
-its `-armhf` volume, hold earlier builds. Check them only against their
-matching commits.
+Treat earlier clean, replay and rc2 volumes as obsolete. Use the pinned
+inputs above to reproduce this build.
 
 For the host suite put `kernel/work/retroarch/lab/testenv/bin` first in PATH,
 unset WORK and run `./run-host-tests.sh`. Assembly steps refuse to overwrite finished trees. Never deploy
@@ -374,7 +471,7 @@ For a [native-only build](../tools/system/README.md#native-applications-without-
 omit the compatibility providers and port libraries. Keep the reader.
 Testing transitions between profiles requires both endpoints.
 
-## Current source assemblies
+## Source assemblies and earlier comparisons
 
 Buildroot 2025.02.20, GCC 14.4, glibc 2.41, Linux 6.12 userspace headers.
 TF-A 2.12, U-Boot 2026.01 and Linux 7.0.11. The private update rehearsals

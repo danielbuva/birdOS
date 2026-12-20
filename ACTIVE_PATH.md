@@ -1,8 +1,9 @@
 # Active birdOS path
 
 This document is the authority for the code that builds, installs and runs the
-installed birdOS system, **stock-root v6.23**. The independent system has its
-own [handoff](docs/SOURCE_SYSTEM_HANDOFF.md#installed-development-system-on-b) and runs privately on B.
+accepted release, **stock-root v6.23**. The independent system has its
+own [handoff](docs/SOURCE_SYSTEM_HANDOFF.md#private-integration-at-08fe2b7) for B and C. Both use experimental loaders.
+These installations do not change release or update eligibility.
 
 | Accepted release | Value |
 | --- | --- |

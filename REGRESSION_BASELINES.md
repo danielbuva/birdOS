@@ -1,5 +1,24 @@
 # birdOS regression baselines
 
+## Private independent checks at 08fe2b7
+
+Use the [installed sample table](docs/SOURCE_SYSTEM_HANDOFF.md#physical-evidence-on-20-december-2026)
+for B and C. Keep the accepted stock-root gates below separate.
+
+- The old generic codec route left the physical DAC off, PCM stalled and
+  two exits ended in 137. Verify the integrated mixer without local route
+  overrides, advancing hardware pointers, completed saves, resumed state,
+  return to the selected row and restored input. A callback alone cannot
+  demonstrate playback. Check mute recovery with software standby on B only.
+- Compare saves inside the exact provider namespace. A changed core hash
+  can produce a fresh directory even when the title is identical. Check
+  the old tree separately. Use authored content and preserve personal data.
+- Capture both the initial and settled USB input limit, advertised budget,
+  inhibit state and voltage. Recheck on reconnect. Keep C open and verify
+  the protected CPU controls before trials. Its earlier restart is unresolved.
+- Count ordinary shutdown, cold start and restart independently. Compare
+  the card-specific prefix and manifest as well as the common SYSTEM.
+
 This file records accepted device behavior and the code or provider conditions
 known to affect it. A candidate is not a new baseline until the listed physical
 checks pass. When a regression is found, record both the breaking condition and

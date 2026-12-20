@@ -11,8 +11,8 @@ Every item has one of these labels:
 
 * **Verified**: what shipping or development loaders rely on today, with
   hardware evidence.
-* **Experimental** means a lab result. Only the named B/B candidate is
-  installed. No experimental loader is an accepted update target.
+* **Experimental** means a lab result. B/B and C/C have the named
+  safe-mode candidate. No experimental loader is an accepted update target.
 * **Proposed**: a design for discussion. Nobody depends on it yet.
 * **Coordinate**: needs agreement between workstreams before anyone
   depends on it.
@@ -23,16 +23,16 @@ page in the same commit as any change to a contract it describes.
 
 ## Pre-release architecture pass (Deferred)
 
-Keep B/B on its installed experimental loader. Revisit the long-term
+Keep the installed experimental loader on B/B and C/C. Revisit the long-term
 loader and hardware choices once the rest of birdOS is better understood.
 There is no first-image decision.
 
-**Measured on B.** The [recorded times on B](#the-safe-mode-loader-on-b-experimental)
+**Earlier stock-root measurements on B.** The [recorded times on B](#the-safe-mode-loader-on-b-experimental)
 are 1311.6 ms to a usable menu on power-up and 1177.4 ms on restart.
 In a separate [paired harness experiment](../kernel/uboot-fast/jump/README.md#early-archive-comparison)
 the smaller musl payload saved 53.50 ms loading and unpacking. B still
 executed its installed tools during those boots. Do not subtract that
-result from the installed times or add gains from different experiments.
+result from those historical times or add gains from different experiments.
 
 **What the investigation established.** The [cold difference](#where-cold-and-safe-boots-spend-time)
 is already 133.36 ms at the first marker in proper. The intermittent
@@ -246,6 +246,18 @@ Before blaming DMA for a transfer error, repeat the card hashes and check RAM
 copies on their own (`stream-soak.patch` in the loader, `integrity.c` in
 Linux).
 
+### Independent private installations
+
+Both cards use the 474,169-byte safe-mode loader `7b370b2a` at 8192.
+B retained its full prefix. C moved from `e739931c` after a file-backed
+restore rehearsal, linked SPL replay, FIT and memory map checks and a
+separate guest handoff. Only changed pages in [49152, 483328) were
+written in C's prefix. MBR, SPL and padding matched. Live geometry
+detection and the unfinished-boot policy remain in force. No intentional
+watchdog trip on either original card. See the [installed measurements](SOURCE_SYSTEM_HANDOFF.md#private-integration-at-08fe2b7).
+This private hardware experiment does not change signed loader admission,
+ordinary updates or the deferred architecture decision.
+
 ### Cold start of the installed systems (Verified on B and C)
 
 Five power-ons by hand on 2026-12-18, installed `v6.23-packs1` and its
@@ -295,7 +307,7 @@ The 60 restarts ran back to back on 2026-12-18 (lid closed, on USB power) with
 no hang and no slow read. Three earlier restarts gave 1232.1 [1231.0–1233.1].
 
 * dani chose to keep it on B. It was replaced on 2026-12-19, see below. A and
-  C keep their loaders.
+  C kept their loaders during that trial.
 * All 8 boots were clean. Power-off worked after the cold starts. The rails
   in Linux match the original loader's once Linux has switched off unused
   ones (about 30 s after boot). One read of them, on one boot.

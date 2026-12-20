@@ -1,5 +1,10 @@
 # Fixed RG34XX-SP experience
 
+Both private development units reported 2048 MiB and layout A with DATA
+on p2. B/B uses USB slot 2 and C/C slot 0. Do not infer RAM geometry from
+that sample. Detect it on every start. Keep C open at a fixed online CPU
+mask pending the [reset investigation](docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence).
+
 This document records the RG34XX-SP hardware and behavior contract.
 See `bird-device-contract.tsv` for machine-readable facts, [ACTIVE_PATH.md](ACTIVE_PATH.md)
 for the accepted binding and [the roadmap](ROADMAP.md#feature-policy) for

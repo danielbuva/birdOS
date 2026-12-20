@@ -1,8 +1,8 @@
 # birdOS agent guide
 
 birdOS is a latency-first OS for exactly one device, the Anbernic RG34XX-SP.
-The installed system is built on ROCKNIX. An independent source build is
-replacing that base. `AGENTS.md` is a symlink to this file.
+The accepted release uses ROCKNIX. B and C have private independent
+installations. See the source handoff for the exact build. `AGENTS.md` is a symlink to this file.
 
 Start with `git pull`, [ROADMAP.md](ROADMAP.md) and `git log -30`. Then read
 only what the task needs:
@@ -41,8 +41,8 @@ proposals**. A passing build or guest test does not change what is installed.
 - Clean up after each experiment and before handing off. Remove your
   obsolete builds, extracted trees, test images, logs, containers, Docker
   volumes and worktrees. Leave no archives. Use Git for source history.
-  Keep one current candidate and one known-good recovery build. Retain
-  extra builds only for active comparisons and remove them when done.
+  Keep one current build when it also serves for recovery. During a change
+  retain the last known-good build until recovery is verified.
 - Share verified immutable source caches, SDKs and toolchains read-only
   across workers. Isolate writable outputs. Before removing shared resources,
   check active sessions, mounts, unique work and reproduction inputs.
@@ -125,7 +125,9 @@ A test exits 77 with `SKIP: reason` when the host lacks something real
 run print `skip - reason`. Linux needs `clang`, `lld` and `libclang-rt-dev`.
 CI runs hourly when `main` has an untested commit, and on manual dispatch.
 
-Device (RG34XX-SP plugged into the Mac over USB):
+For B and C use the identity-checking wrappers in the private device lab
+guide. Keep C open and its CPU mask fixed. Generic USB examples for an
+eligible stock-root unit follow.
 
 ```sh
 ./bird-usb.sh ssh [cmd]          # shell or one command on the device
@@ -135,7 +137,7 @@ Device (RG34XX-SP plugged into the Mac over USB):
 python3 bird-bench.py boot|mem|report   # boot and memory measurements
 ```
 
-Deploy the installed system:
+Deploy only to an eligible stock-root target. Never use these on B or C.
 
 ```sh
 ./dev-build-and-deploy.sh --changed --device --reboot   # dev deploy, no sudo or card mode

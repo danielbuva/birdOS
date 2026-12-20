@@ -1,5 +1,12 @@
 # Fast development workflow
 
+B/B and C/C use the [independent build](docs/SOURCE_SYSTEM_HANDOFF.md#private-integration-at-08fe2b7).
+Read the local device lab guide and select the matching wrapper before SSH.
+USB supports diagnostics and personal file checks. The boot and data
+filesystems require offline recovery for this migration. Keep C open and
+avoid CPU and sleep transitions. The stock deployment commands below
+are inapplicable to either independent installation.
+
 `dev-build-and-deploy.sh` provides a short test cycle for birdOS-owned local
 changes. It maintains one explicitly mutable release named `dev-current`
 without changing the immutable production release from which it was derived.

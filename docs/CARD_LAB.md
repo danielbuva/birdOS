@@ -1,5 +1,12 @@
 # RG34XX-SP card trials
 
+The [private B/B and C/C installation](SOURCE_SYSTEM_HANDOFF.md#private-integration-at-08fe2b7)
+used explicit authorization for original cards. The operator verified each
+CID, capacity, MBR, recovery bytes and migrated profile offline, blocked
+automount and read back both filesystems. B retained its prefix. C had a
+separate loader qualification. This grants no general permission to
+substitute a populated card for the expendable media in the trials below.
+
 The old layout retained 8 GiB of vendor ROOTFS to avoid repartitioning
 the working card. The current Linux command line selects an extlinux
 release, with no root=p5. The generated device header names p5 but no
