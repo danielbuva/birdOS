@@ -11,7 +11,13 @@ for a in installed source; do
     printf 'revision\tbird-canonical-namespace-v1\nstate\tcommitted\n' >$d/Bird/namespace-v1.tsv
     cp /storage/bird-data/Bird/layout $d/Bird/layout
     cp Replay.gb $d/ROMS/GB/
+    # The card is case-insensitive. The RAM fixture must give the reader
+    # and the original port scripts the same directory for both spellings.
+    [ -e "$d/ROMS/ports" ] || ln -s Ports "$d/ROMS/ports"
 done
+# The new layout A installer selects managed saves on an empty card.
+# Do not turn the installed reference into a migrated installation.
+printf 'bird-saves-v1\n' >source/data/Bird/state/save-profile
 # Write only the used blocks. A sparse image keeps the RAM cost near 25 MB.
 python3 - <<'P'
 import subprocess

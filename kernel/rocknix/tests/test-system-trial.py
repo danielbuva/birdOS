@@ -38,6 +38,22 @@ esac
             self.assertIn('--expand-environment=no', output.splitlines())
             self.assertTrue(output.endswith('source\n12\n--idle\n' + probe + '\n'))
 
+    def test_disposable_layout(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("layout", "SYSTEM", "Replay.gb"):
+                (root / name).write_bytes(b"test")
+            (root / "source").mkdir()
+            setup = (SYSTEM / "trial-setup.sh").read_text().split("# Write only the used blocks")[0]
+            setup = setup.replace("/tmp/bird-pid1", ".").replace("/flash/SYSTEM", "SYSTEM")
+            setup = setup.replace("/storage/bird-data/Bird/layout", "layout").replace("/proc/cmdline", "/dev/null")
+            subprocess.run(["sh", "-ec", setup], cwd=root, check=True)
+            for arm in ("source", "installed"):
+                roms = root / arm / "data/ROMS"
+                self.assertTrue((roms / "Ports").samefile(roms / "ports"))
+            self.assertEqual((root / "source/data/Bird/state/save-profile").read_bytes(), b"bird-saves-v1\n")
+            self.assertFalse((root / "installed/data/Bird/state/save-profile").exists())
+
     def test_devices_are_private(self):
         # No mounts or device modifications on the test host.
         with TemporaryDirectory() as tmp, patch.object(trial, 'mount') as mount, \

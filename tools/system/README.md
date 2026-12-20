@@ -646,9 +646,16 @@ hardware, from RAM, without a restart or a card write:
 ```sh
 mkdir kernel/work/trial
 BIRD_SOURCE_VOLUME=<volume> tools/system/trial.sh compose kernel/work/trial
+python3 -B tools/system/check-boot.py kernel/work/trial kernel/work/trial/fixture --system kernel/work/trial --ram 512
+python3 -B tools/system/check-system.py kernel/work/trial --handoff --multilib
 BIRD_TRIAL_RUN="<identity-checked runner>" tools/system/trial.sh send kernel/work/trial Replay.gb
 BIRD_TRIAL_RUN="<identity-checked runner>" tools/system/trial.sh run source 20 'systemctl --failed'
 ```
+
+Check the retained panel fixture before sending it. Compose uses the matching
+armhf volume for the ABI probe. Both RAM trees alias `ROMS/ports` to
+`ROMS/Ports` as on exFAT. Only the new source tree gets the fresh layout A
+managed-save marker. Keep these trees separate from the real DATA partition.
 
 [trial.py](trial.py) pauses the launcher and the installed audio, input and
 power services, gives the new system its own cgroup, mount, PID, UTS, IPC and
