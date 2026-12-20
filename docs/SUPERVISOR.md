@@ -71,7 +71,14 @@ udevd's PSS rose from 4.3 to 6.5 MB because it no longer shares
 `libsystemd-shared` with PID 1; replacing it is milestone 2. The visible
 early menu runs before PID 1 in both arms and is not in this table.
 
-Not covered yet: game exit and standby under the native scope, shutdown and
+Under bird-init on C (n=1 each): `bird-scope active` accepted the recorded
+invocation and refused another; `pause` froze the scope and `resume`
+thawed it; `stop` ended the game with TERM alone, the scope directory and
+session record went away and the menu returned. `systemctl poweroff`
+during a game reached RetroArch as TERM; it saved SRAM and its automatic
+state, the session ended with 143 and the namespace ended.
+
+Not covered yet: a physical restart and power-off as the real PID 1, and
 reboot as the real PID 1, a physical restart, hotplug, Bluetooth, Wi-Fi and
 the screen-off charger (absent from a fresh seed in both arms). The trial
 fixture lives only in C's RAM (`/tmp/bird-pid1`); the arms are the two
