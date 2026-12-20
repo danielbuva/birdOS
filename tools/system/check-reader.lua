@@ -1,4 +1,68 @@
 require("setupkoenv")
+-- Build only. Use the pinned LRU, disk cache and tile codec in a fresh
+-- test directory. No SDL window or personal reader profile is involved.
+if os.getenv("BIRD_READER_CACHE") then
+    local lfs = require("libs/libkoreader-lfs")
+    local md5 = require("ffi/sha2").md5
+    local root = assert(os.getenv("KO_HOME")) .. "/probe"
+    local folder = root .. "/cache/"
+    assert(lfs.mkdir(root) and lfs.mkdir(folder))
+    G_defaults = {readSetting=function(_, name)
+        if name == "DGLOBAL_CACHE_FREE_PROPORTION" then return 0.1 end
+        return 8 * 1024 * 1024
+    end}
+    package.loaded["document/canvascontext"] = {
+        getWidth=function() return 720 end, getHeight=function() return 480 end,
+    }
+    package.loaded.datastorage = {getDataDir=function() return root end}
+    local cache = require("document/doccache")
+    local Tile = require("document/tilecacheitem")
+    local BB = require("ffi/blitbuffer")
+    local function page(key, n)
+        local tile = Tile:new{persistent=true, doc_path="book.pdf", size=512,
+            pageno=n, created_ts=10, excerpt={x=0,y=0}, bb=BB.new(8,8)}
+        tile.bb:fill(BB.Color8(123))
+        cache:insert(key, tile)
+        return tile.cache_key
+    end
+    cache:serialize("novel.epub")
+    assert(not cache.cached)
+    local top = page("top", 5)
+    page("lower", 6)
+    page("hint", 7)
+    local path = folder .. md5("top")
+    cache:serialize("other.pdf", top)
+    cache:serialize("book.pdf", top, 11)
+    assert(not lfs.attributes(path))
+    cache:serialize("book.pdf", top, 10)
+    assert(lfs.attributes(path) and not lfs.attributes(folder .. md5("lower")))
+    cache:clear()
+    local reopened = assert(cache:check("top", Tile))
+    assert(reopened.pageno == 5 and reopened.cache_key == top)
+    cache:clear()
+    cache:clearDiskCache()
+    cache:serialize("book.pdf", top)
+    assert(not lfs.attributes(path))
+    -- A file can disappear between enumeration and loading.
+    assert(io.open(path, "wb")):close()
+    cache:refreshSnapshot()
+    assert(os.remove(path))
+    assert(not cache:check("top", Tile))
+    local function seed(name)
+        local f = assert(io.open(folder .. name, "wb"))
+        assert(f:write(string.rep("x", 2048)))
+        assert(f:close())
+    end
+    seed(md5("old"))
+    seed("retained")
+    cache:refreshSnapshot()
+    cache.size = 1500
+    cache:serialize("book.pdf", page("latest", 9))
+    assert(lfs.attributes(folder .. md5("latest")))
+    assert(lfs.attributes(folder .. "retained") and not lfs.attributes(folder .. md5("old")))
+    print("Reader cache ownership and reopen passed")
+    return
+end
 if os.getenv("BIRD_READER_INPUT") then
     local gettext = require("gettext")
     local language = require("ui/language")

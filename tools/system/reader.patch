@@ -106,3 +106,191 @@
      GetText.translation = {}
 +    GetText.getPlural = nil
      GetText.current_lang = "C"
+--- a/frontend/apps/reader/modules/readerview.lua
++++ b/frontend/apps/reader/modules/readerview.lua
+@@ -377,4 +377,5 @@ function ReaderView:drawScrollPages(bb, x, y)
+     local pos = Geom:new{x = x , y = y}
++    local top_key
+     for page, state in ipairs(self.page_states) do
+-        self.document:drawPage(
++        local key = self.document:drawPage(
+             bb,
+@@ -387,2 +388,3 @@ function ReaderView:drawScrollPages(bb, x, y)
+             state.gamma)
++        if page == 1 then top_key = key end
+         pos.y = pos.y + state.visible_area.h
+@@ -394,2 +396,3 @@ function ReaderView:drawScrollPages(bb, x, y)
+     end
++    self.displayed_cache_key = top_key
+     UIManager:nextTick(self.emitHintPageEvent)
+@@ -452,3 +455,3 @@ end
+ function ReaderView:drawSinglePage(bb, x, y)
+-    self.document:drawPage(
++    self.displayed_cache_key = self.document:drawPage(
+         bb,
+--- a/frontend/apps/reader/readerui.lua
++++ b/frontend/apps/reader/readerui.lua
+@@ -818,3 +818,3 @@ function ReaderUI:onClose(full_refresh)
+         -- Serialize the most recently displayed page for later launch
+-        DocCache:serialize(file)
++        DocCache:serialize(file, self.view.displayed_cache_key, self.document.tile_cache_validity_ts)
+         logger.dbg("closing document")
+--- a/frontend/cache.lua
++++ b/frontend/cache.lua
+@@ -47,5 +47,3 @@ function Cache:init()
+
+-    if self.disk_cache then
+-        self.cached = self:_getDiskCache()
+-    else
++    if not self.disk_cache then
+         -- No need to go through our own check or even get methods if there's no disk cache, hit lru directly
+@@ -85,2 +83,5 @@ function Cache:insert(key, object)
+
++    if self.disk_cache and object.persistent then
++        object.cache_key = key
++    end
+     self.cache:set(key, object, object.size)
+@@ -117,2 +118,5 @@ function Cache:check(key, ItemClass)
+     elseif ItemClass then
++        -- Only a page lookup needs the disk index. Books using a
++        -- separate engine cache never need to walk this directory.
++        if not self.cached then self:refreshSnapshot() end
+         local cached = self.cached[md5(key)]
+@@ -188,3 +192,3 @@ function Cache:clearDiskCache()
+
+-    for _, file in pairs(self.cached) do
++    for _, file in pairs(self.cached or self:_getDiskCache()) do
+         os.remove(file)
+--- a/frontend/document/doccache.lua
++++ b/frontend/document/doccache.lua
+@@ -12,4 +12,2 @@ local util = require("util")
+
+-local DHINTCOUNT = G_defaults:readSetting("DHINTCOUNT")
+-
+ local function calcCacheMemSize()
+@@ -59,4 +57,10 @@ local DocCache = Cache:new{
+
+-function DocCache:serialize(doc_path)
+-    if not self.disk_cache then
++-- Hold only the key returned by foreground composition. A later hint
++-- or second visible page can lead the LRU. Never reconstruct an evicted
++-- tile on close, or dump a page invalidated by an annotation.
++function DocCache:serialize(doc_path, key, valid_since)
++    if not self.disk_cache or not self.size or not key then return end
++    local item = self.cache:get(key)
++    if not item or not item.persistent or not item.dump or item.doc_path ~= doc_path
++        or (valid_since and (not item.created_ts or item.created_ts < valid_since)) then
+         return
+@@ -64,38 +68,25 @@ function DocCache:serialize(doc_path)
+
+-    -- Calculate the current disk cache size
+-    local cached_size = 0
+-    local sorted_caches = {}
+-    for _, file in pairs(self.cached) do
+-        table.insert(sorted_caches, {file=file, time=lfs.attributes(file, "access")})
+-        cached_size = cached_size + (lfs.attributes(file, "size") or 0)
+-    end
+-    table.sort(sorted_caches, function(v1, v2) return v1.time > v2.time end)
++    local name = md5(key)
++    local path = self.cache_path .. name
++    if lfs.attributes(path) then return end
++    if not self.cached then self:refreshSnapshot() end
++    local size = item:dump(path)
++    if not size then return end
++    self.cached[name] = path
+
+-    -- Rewind a bit in order to serialize the currently *displayed* page for the current document,
+-    -- as the actual MRU item would be the most recently *hinted* page, which wouldn't be helpful ;).
+-    if doc_path then
+-        local mru_key
+-        local mru_found = 0
+-        for key, item in self.cache:pairs() do
+-            -- Only dump items that actually request persistence and match the current document.
+-            if item.persistent and item.dump and item.doc_path == doc_path then
+-                mru_key = key
+-                mru_found = mru_found + 1
+-                if mru_found >= (1 + DHINTCOUNT) then
+-                    -- We found the right item, i.e., the *displayed* page
+-                    break
+-                end
+-            end
++    -- Account only on insertion. Keep the new page and evict older
++    -- entries only when over budget. A failed unlink frees no bytes.
++    for id, file in pairs(self.cached) do
++        if id ~= name and #id == 32 and id:match("^%x+$") then
++            size = size + (lfs.attributes(file, "size") or 0)
+         end
+-        if mru_key then
+-            local cache_full_path = self.cache_path .. md5(mru_key)
+-            local cache_file_exists = lfs.attributes(cache_full_path)
++    end
++    if size <= self.size then return end
+
+-            if not cache_file_exists then
+-                logger.dbg("Dumping cache item", mru_key)
+-                local cache_item = self.cache:get(mru_key)
+-                local cache_size = cache_item:dump(cache_full_path)
+-                if cache_size then
+-                    cached_size = cached_size + cache_size
+-                end
++    local older = {}
++    for id, file in pairs(self.cached) do
++        if id ~= name and #id == 32 and id:match("^%x+$") then
++            local attr = lfs.attributes(file)
++            if attr and attr.mode == "file" then
++                older[#older+1] = {id=id, time=attr.access, size=attr.size}
+             end
+@@ -103,17 +94,10 @@ function DocCache:serialize(doc_path)
+     end
+-
+-    -- Allocate the same amount of storage to the disk cache than the memory cache
+-    while cached_size > self.size do
+-        -- discard the least recently used cache
+-        local discarded = table.remove(sorted_caches)
+-        if discarded then
+-            cached_size = cached_size - lfs.attributes(discarded.file, "size")
+-            os.remove(discarded.file)
+-        else
+-            logger.warn("Cache accounting is broken")
+-            break
++    table.sort(older, function(a, b) return a.time < b.time end)
++    for _, entry in ipairs(older) do
++        if os.remove(self.cached[entry.id]) then
++            self.cached[entry.id] = nil
++            size = size - entry.size
++            if size <= self.size then break end
+         end
+     end
+-    -- We may have updated the disk cache's content, so refresh its state
+-    self:refreshSnapshot()
+ end
+--- a/frontend/document/document.lua
++++ b/frontend/document/document.lua
+@@ -547,2 +547,3 @@ function Document:drawPage(target, x, y, rect, pageno, zoom, rotation, gamma)
+     end
++    return tile.cache_key
+ end
+--- a/frontend/document/koptinterface.lua
++++ b/frontend/document/koptinterface.lua
+@@ -537,7 +537,7 @@ function KoptInterface:drawPage(doc, target, x, y, rect, pageno, zoom, rotation,
+     if doc.configurable.text_wrap == 1 then
+-        self:drawContextPage(doc, target, x, y, rect, pageno, zoom, rotation)
++        return self:drawContextPage(doc, target, x, y, rect, pageno, zoom, rotation)
+     elseif doc.configurable.page_opt == 1 or doc.configurable.auto_straighten > 0 then
+-        self:drawContextPage(doc, target, x, y, rect, pageno, zoom, rotation)
++        return self:drawContextPage(doc, target, x, y, rect, pageno, zoom, rotation)
+     else
+-        Document.drawPage(doc, target, x, y, rect, pageno, zoom, rotation, gamma)
++        return Document.drawPage(doc, target, x, y, rect, pageno, zoom, rotation, gamma)
+     end
+@@ -557,2 +557,3 @@ function KoptInterface:drawContextPage(doc, target, x, y, rect, pageno, zoom, ro
+         rect.w, rect.h)
++    return tile.cache_key
+ end
+--- a/frontend/document/tilecacheitem.lua
++++ b/frontend/document/tilecacheitem.lua
+@@ -75,3 +75,3 @@ function TileCacheItem:load(filename)
+     else
+-        logger.warn("Failed to load tile cache from", filename)
++        error("Failed to load tile cache from " .. filename)
+     end

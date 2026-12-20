@@ -1405,6 +1405,16 @@ had left four deleted evdev descriptors open. The same RAM trial now keeps
 only the live pad. The full guest repeats the input checks on read-only
 SYSTEM. See tools/a53/README.md for comparable engine trials.
 
+The reader view passes the key of the first painted page to DocCache at
+close. Hints and lower pages no longer choose it by recency. An evicted
+or invalidated tile stays uncached. This affects disposable pixels only.
+The reader still saves book position and annotations separately. Defer
+the disk index to a tile lookup and sort only when a new entry puts
+the cache over budget. With 512 entries a Linux arm64 LuaJIT fixture
+that used no tiles went from two directory walks and 2052 metadata
+queries to zero. The build checks reopen, eviction and a missing file.
+Check real PDF scroll, annotation changes and return on card.
+
 On Wayland the reader owns its gamepad on the video thread. Opt in to
 [event-driven input](sdl2-gamepad.patch) only there. Poll the existing
 display, hotplug and H700 descriptors together. On input alone cancel the
