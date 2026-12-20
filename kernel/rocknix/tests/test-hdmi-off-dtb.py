@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HDMI-off DTB tool: round trip on a synthetic tree, and on the real DTB when present."""
+"""HDMI-off DTB tool: round trip on a synthetic tree, and on the real DTB during boot-test."""
 
 from __future__ import annotations
 
@@ -71,10 +71,10 @@ def main() -> int:
         raise AssertionError("restore accepted a DTB that is not HDMI-off")
     print("ok - synthetic HDMI-off DTB round trip")
 
-    real = ROOT / "kernel/work/rocknix-source-fixed-xor-a/build/sun50i-h700-anbernic-rg34xx-sp.dtb"
-    if not real.is_file():
-        print("skip - shipping DTB not present (kernel/work is Mac-only)")
+    if len(sys.argv) == 1:
         return 0
+    guest, = sys.argv[1:]
+    real = Path(guest) / "linux/sun50i-h700-anbernic-rg34xx-sp.dtb"
     with tempfile.TemporaryDirectory() as tmp:
         off_path, on_path = Path(tmp, "off.dtb"), Path(tmp, "on.dtb")
         subprocess.run([sys.executable, str(TOOL), str(real), str(off_path)], check=True)

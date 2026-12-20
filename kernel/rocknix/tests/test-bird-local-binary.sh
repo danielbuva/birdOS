@@ -280,10 +280,10 @@ EOF
 "$CLANG" -I "$ROOT/launcher" "$TMP/volume.c" -o "$TMP/volume"
 "$TMP/volume"
 
-# Exercise the actual freestanding worker and the Tier 1 AF_ALG implementation.
+# Exercise the actual freestanding worker and the independent AF_ALG implementation.
 # Seven descriptors allow stdio, two sockets and only the current and next files.
-IMAGE=$ROOT/kernel/work/rocknix-source-trim1-prescan-a/build/Image
-if [ -f "$IMAGE" ] && command -v qemu-system-aarch64 >/dev/null; then
+if [ "$#" -eq 1 ]; then
+	IMAGE=$1/linux/Image
 	python3 -I - "$ROOT" "$TMP" "$IMAGE" <<'PY'
 from pathlib import Path
 import hashlib
@@ -327,7 +327,8 @@ archive += record("keys", (tmp / "shared/bird-card-keys").read_bytes(), 0o100755
 archive += b"".join(record(name, data) for name, data in files.items())
 archive += record("check", script.encode(), 0o100755) + record("TRAILER!!!")
 overlay = tmp / "worker.cpio"
-overlay.write_bytes(archive + bytes(-len(archive) % 512))
+base = (image.parents[1] / "early/base.cpio.gz").read_bytes()
+overlay.write_bytes(base + bytes(-len(base) % 512) + archive + bytes(-len(archive) % 512))
 # A failed PID 1 assertion leaves the VM stopped until the timeout.
 subprocess.run(["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
                 "-m", "256", "-nodefaults", "-nographic", "-nic", "none", "-kernel", str(image),
@@ -335,8 +336,6 @@ subprocess.run(["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu",
                check=True, timeout=15, stdin=subprocess.DEVNULL)
 print("ok - missing gamepad fallback, bounded read-ahead, ordered SHA-256 through EOF and file errors")
 PY
-else
-	printf 'skip - Tier 1 kernel or QEMU unavailable for gamepad and SHA-256 workers\n'
 fi
 
 # Prove the override controls launcher source/header lookup and worker includes,

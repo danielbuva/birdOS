@@ -229,8 +229,14 @@ the mounted SYSTEM. Keep that root's loader and libraries together.
 With the same overlay the complete gzip archive went from 1,705,339 to
 969,083 bytes. Two clean builds reproduced the 370,311-byte base.
 `boot-test` checks the fallback repair commands, wrong label, mounted alias,
-direct path, release damage and SYSTEM handoff. The source guest passed at
-512, 1024 and 2048 MiB. See the [B comparison](../../kernel/uboot-fast/jump/README.md#early-archive-comparison)
+direct path, release damage, SYSTEM handoff and HDMI/SD device tree
+round trips. A separate 512 MiB guest
+uses the generated selector's terminal limits and the independent early
+archive to check consoles, UART count and Unix98 PTYs without legacy pairs.
+For the gamepad fallback and SHA-256 worker checks, run
+`sh kernel/rocknix/tests/test-bird-local-binary.sh "$guest"` with the
+extracted guest directory containing `linux/Image` and `early/base.cpio.gz`.
+The source guest passed at 512, 1024 and 2048 MiB. See the [B comparison](../../kernel/uboot-fast/jump/README.md#early-archive-comparison)
 for the separate load and unpack experiment.
 
 The optional [FAT table read-ahead experiment](../../kernel/uboot-fast/jump/README.md#read-ahead-during-the-fat-check)

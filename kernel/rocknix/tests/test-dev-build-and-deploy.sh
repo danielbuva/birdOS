@@ -203,34 +203,9 @@ cp -p "$SOURCE_ROOT/kernel/rocknix/tests/test-bird-local-binary.sh" \
 	"$SOURCE_ROOT/kernel/rocknix/tests/test-bird-boot-volume-inventory.py" \
 	"$SOURCE_ROOT/kernel/rocknix/tests/test-dev-build-and-deploy.sh" \
 	"$SOURCE_ROOT/kernel/rocknix/tests/test-fit-root-timestamp-patch.py" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-mac-install-bird-uboot.sh" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-uboot-direct-extlinux-transform.py" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-uboot-fast-init-transform.py" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-uboot-inplace-handoff-transform.py" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-uboot-simple-parser-transform.py" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-uboot-fixed-read-path-transform.py" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-uboot-fixed-command-closure-transform.py" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-uboot-lz4-kernel-transform.py" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-uboot-no-heap-clear-transform.py" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-uboot-bootstage-fdt-transform.py" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-uboot-no-heap-clear-build.py" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-uboot-fast-init-build.py" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-uboot-inplace-handoff-build.py" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-uboot-simple-parser-build.py" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-uboot-fixed-read-path-build.py" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-uboot-fixed-command-closure-build.py" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-uboot-lz4-pair-build.py" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-uboot-bootstage-fdt-build.py" \
 	"$SOURCE_ROOT/kernel/rocknix/tests/test-lz4-kernel-candidate.py" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-no-raid6-benchmark-pair-build.py" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-deferred-wifi-pair-build.py" \
 	"$SOURCE_ROOT/kernel/rocknix/tests/test-sunxi-mmc-deferred-wifi-transform.py" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-uboot-deferred-wifi-kernel-transform.py" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-source-kernel-system.sh" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-uboot-environment-nowhere-transform.py" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-uboot-early-led-transform.py" \
 	"$SOURCE_ROOT/kernel/rocknix/tests/test-uboot-status-led-build.py" \
-	"$SOURCE_ROOT/kernel/rocknix/tests/test-uboot-status-led-transform.py" \
 	"$TEMPLATE/kernel/rocknix/tests/"
 cp -R "$SOURCE_ROOT/kernel/rocknix/stock-root" "$TEMPLATE/kernel/rocknix/stock-root"
 chmod 0755 "$TEMPLATE/dev-build-and-deploy.sh"
@@ -733,167 +708,22 @@ expected_host_only = {
     "kernel/rocknix/usb-battery-policy.py": ("test-bird-usb-host.sh",),
     "kernel/rocknix/usb-save-rescue.py": ("test-bird-usb-host.sh",),
     "kernel/rocknix/usb-screen-off-charge.py": ("test-bird-usb-host.sh",),
-    "firmware/mac-install-bird-uboot.sh": ("test-mac-install-bird-uboot.sh",),
-    "firmware/mac-install-no-raid6-benchmark-pair.sh": (
-        "test-no-raid6-benchmark-pair-build.py",
-        "test-deferred-wifi-pair-build.py",
-    ),
-    "kernel/rocknix/stock-root/capture-uboot-bootstage.sh": (
-        "test-mac-install-bird-uboot.sh",
-    ),
     "kernel/rocknix/build-uboot-status-led.sh": ("test-uboot-status-led-build.py",),
-    "kernel/rocknix/build-uboot-no-heap-clear.sh": (
-        "test-uboot-no-heap-clear-build.py",
-    ),
-    "kernel/rocknix/build-uboot-fast-init.sh": (
-        "test-uboot-fast-init-build.py",
-    ),
-    "kernel/rocknix/build-uboot-inplace-handoff.sh": (
-        "test-uboot-inplace-handoff-build.py",
-    ),
-    "kernel/rocknix/build-uboot-simple-parser.sh": (
-        "test-uboot-simple-parser-build.py",
-    ),
-    "kernel/rocknix/build-uboot-fixed-read-path.sh": (
-        "test-uboot-fixed-read-path-build.py",
-    ),
-    "kernel/rocknix/build-uboot-fixed-command-closure.sh": (
-        "test-uboot-fixed-command-closure-build.py",
-    ),
-    "kernel/rocknix/build-uboot-bootstage-fdt.sh": (
-        "test-uboot-bootstage-fdt-build.py",
-    ),
     "kernel/rocknix/build-lz4-kernel-candidate.sh": (
         "test-lz4-kernel-candidate.py",
     ),
-    "kernel/rocknix/build-no-raid6-benchmark-pair.sh": (
-        "test-no-raid6-benchmark-pair-build.py",
-        "test-deferred-wifi-pair-build.py",
-    ),
-    "kernel/rocknix/inventory-bird-boot-volume.py": (
-        "test-bird-boot-volume-inventory.py",
-        "test-mac-install-bird-uboot.sh",
-    ),
+    "kernel/rocknix/inventory-bird-boot-volume.py": ("test-bird-boot-volume-inventory.py",),
     "kernel/rocknix/patch-fit-root-timestamp.py": (
         "test-fit-root-timestamp-patch.py",
     ),
-    "kernel/rocknix/transform-uboot-direct-extlinux.py": (
-        "test-uboot-direct-extlinux-transform.py",
-    ),
-    "kernel/rocknix/transform-uboot-fast-init.py": (
-        "test-uboot-fast-init-transform.py",
-    ),
-    "kernel/rocknix/transform-uboot-inplace-handoff.py": (
-        "test-uboot-inplace-handoff-transform.py",
-    ),
-    "kernel/rocknix/transform-uboot-simple-parser.py": (
-        "test-uboot-simple-parser-transform.py",
-        "test-uboot-simple-parser-build.py",
-    ),
-    "kernel/rocknix/transform-uboot-fixed-read-path.py": (
-        "test-uboot-fixed-read-path-transform.py",
-        "test-uboot-fixed-read-path-build.py",
-    ),
-    "kernel/rocknix/transform-uboot-fixed-command-closure.py": (
-        "test-uboot-fixed-command-closure-transform.py",
-        "test-uboot-fixed-command-closure-build.py",
-    ),
-    "kernel/rocknix/transform-uboot-lz4-kernel.py": (
-        "test-uboot-lz4-kernel-transform.py",
-    ),
-    "kernel/rocknix/transform-uboot-no-raid6-benchmark-kernel.py": (
-        "test-no-raid6-benchmark-pair-build.py",
-    ),
-    "kernel/rocknix/transform-uboot-deferred-wifi-kernel.py": (
-        "test-uboot-deferred-wifi-kernel-transform.py",
-        "test-deferred-wifi-pair-build.py",
-    ),
-    "kernel/rocknix/transform-sunxi-mmc-deferred-wifi.py": (
-        "test-sunxi-mmc-deferred-wifi-transform.py",
-        "test-source-kernel-system.sh",
-    ),
-    "kernel/rocknix/build-source-reference.sh": (
-        "test-source-kernel-system.sh",
-        "test-joypad-irq-transform.py",
-    ),
-    "kernel/rocknix/build-source-kernel-system.sh": ("test-source-kernel-system.sh",),
+    "kernel/rocknix/transform-sunxi-mmc-deferred-wifi.py": ("test-sunxi-mmc-deferred-wifi-transform.py",),
+    "kernel/rocknix/build-source-reference.sh": ("test-joypad-irq-transform.py",),
     "kernel/rocknix/transform-joypad-irq.py": ("test-joypad-irq-transform.py",),
     "kernel/rocknix/transform-arm64-fixed-xor.py": ("test-arm64-fixed-xor-transform.py",),
-    "kernel/rocknix/transform-dw-uart-fixed-type.py": (
-        "test-dw-uart-fixed-type-transform.py",
-        "test-source-kernel-system.sh",
-    ),
-    "kernel/rocknix/transform-uboot-no-heap-clear.py": (
-        "test-uboot-no-heap-clear-transform.py",
-    ),
-    "kernel/rocknix/transform-uboot-bootstage-fdt.py": (
-        "test-uboot-bootstage-fdt-transform.py",
-    ),
-    "kernel/rocknix/transform-uboot-environment-nowhere.py": (
-        "test-uboot-environment-nowhere-transform.py",
-    ),
-    "kernel/rocknix/transform-uboot-early-led.py": (
-        "test-uboot-early-led-transform.py",
-    ),
-    "kernel/rocknix/transform-uboot-status-led.py": (
-        "test-uboot-status-led-transform.py",
-    ),
-    "kernel/rocknix/verify-selected-bird-release.py": ("test-mac-install-bird-uboot.sh",),
-    "kernel/rocknix/verify-uboot-direct-extlinux-build.py": (
-        "test-uboot-direct-extlinux-transform.py",
-        "test-mac-install-bird-uboot.sh",
-    ),
-    "kernel/rocknix/verify-uboot-early-led-build.py": (
-        "test-uboot-early-led-transform.py",
-    ),
-    "kernel/rocknix/verify-uboot-environment-nowhere-build.py": (
-        "test-uboot-environment-nowhere-transform.py",
-        "test-mac-install-bird-uboot.sh",
-    ),
-    "kernel/rocknix/verify-uboot-install-authority.py": ("test-mac-install-bird-uboot.sh",),
-    "kernel/rocknix/verify-uboot-status-led-build.py": (
-        "test-uboot-status-led-build.py",
-        "test-mac-install-bird-uboot.sh",
-    ),
-    "kernel/rocknix/verify-uboot-no-heap-clear-build.py": (
-        "test-uboot-no-heap-clear-build.py",
-        "test-mac-install-bird-uboot.sh",
-    ),
-    "kernel/rocknix/verify-uboot-fast-init-build.py": (
-        "test-uboot-fast-init-build.py",
-        "test-mac-install-bird-uboot.sh",
-    ),
-    "kernel/rocknix/verify-uboot-inplace-handoff-build.py": (
-        "test-uboot-inplace-handoff-build.py",
-        "test-mac-install-bird-uboot.sh",
-    ),
-    "kernel/rocknix/verify-uboot-simple-parser-build.py": (
-        "test-uboot-simple-parser-build.py",
-        "test-mac-install-bird-uboot.sh",
-    ),
-    "kernel/rocknix/verify-uboot-fixed-read-path-build.py": (
-        "test-uboot-fixed-read-path-build.py",
-        "test-mac-install-bird-uboot.sh",
-    ),
-    "kernel/rocknix/verify-uboot-fixed-command-closure-build.py": (
-        "test-uboot-fixed-command-closure-build.py",
-        "test-mac-install-bird-uboot.sh",
-    ),
-    "kernel/rocknix/verify-uboot-bootstage-fdt-build.py": (
-        "test-uboot-bootstage-fdt-build.py",
-    ),
+    "kernel/rocknix/transform-dw-uart-fixed-type.py": ("test-dw-uart-fixed-type-transform.py",),
+    "kernel/rocknix/verify-uboot-status-led-build.py": ("test-uboot-status-led-build.py",),
     "kernel/rocknix/verify-lz4-kernel-candidate.py": (
         "test-lz4-kernel-candidate.py",
-    ),
-    "kernel/rocknix/verify-no-raid6-benchmark-pair-build.py": (
-        "test-no-raid6-benchmark-pair-build.py",
-    ),
-    "kernel/rocknix/verify-deferred-wifi-pair-build.py": (
-        "test-deferred-wifi-pair-build.py",
-    ),
-    "kernel/rocknix/verify-uboot-lz4-pair-build.py": (
-        "test-uboot-lz4-pair-build.py",
-        "test-mac-install-bird-uboot.sh",
     ),
 }
 assert module.HOST_ONLY_SOURCE_TESTS == expected_host_only
@@ -1278,8 +1108,6 @@ run_dev --changed >"$CASE_ROOT/uboot-host-only.out"
 grep -q '^No supported payload component changed; card release was not rewritten or reactivated\.$' \
 	"$CASE_ROOT/uboot-host-only.out"
 grep -q 'host fixture mapped test: test-bird-boot-volume-inventory.py' \
-	"$CASE_ROOT/uboot-host-only.out"
-grep -q 'host fixture mapped test: test-mac-install-bird-uboot.sh' \
 	"$CASE_ROOT/uboot-host-only.out"
 [ "$(tree_digest "$BIRD")" = "$CARD_BEFORE" ]
 [ "$(tree_digest "$DATA")" = "$DATA_BEFORE" ]

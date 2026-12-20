@@ -118,50 +118,6 @@ class DramCacheTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 guard.verify(valid, kernel + b"x")
 
-    def test_tier1_actual_prefix_and_kernel(self):
-        work = Path(__file__).resolve().parents[2] / "work"
-        original = work / "bird-fixed-xor-pair/fixed-xor-pair-prefix-16m.bin"
-        cache = work / "bird-uboot-one-copy-dram-final/bird-uboot-one-copy-dram.bin"
-        kernel = work / "rocknix-source-trim1-prescan-a/build/KERNEL.lz4"
-        if not all(p.is_file() for p in (original, cache, kernel)):
-            print("skip - pinned Tier 1 card prefix, kernel or one-copy cache image unavailable")
-            return
-        prefix = original.read_bytes()
-        frame = kernel.read_bytes()
-
-        def sha(data):
-            return hashlib.sha256(data).hexdigest()
-
-        # The original, unmasked pins of the one known-good card still hold.
-        self.assertEqual(sha(prefix), "48cc625cb10b4d286937dd9dd856e3a5149cbd2ec4313f699aa5cec052ea9008")
-        self.assertEqual(guard.verify(prefix, frame), sha(prefix))
-        image = cache.read_bytes()
-        base = prefix[dram.PRIMARY:dram.PRIMARY + len(image)]
-        candidate, _ = import_module("build-one-copy").build(base, frame)
-        self.assertEqual(candidate[dram.SPL_SLOT:], image[dram.SPL_SLOT:])
-        result = prefix[:dram.PRIMARY] + image + prefix[dram.PRIMARY + len(image):]
-        self.assertEqual(sha(result), "e207d2fac54ca2f662b696d103e317183465490d2f56847dec0d5bb05cdcf18c")
-        self.assertEqual(guard.verify(result, frame), sha(result))
-        # A 32 GB card partitioned by another tool: zero boot code, active
-        # BIRD flag, exFAT data in entry 1.
-        other = bytes(440) + bytes.fromhex(CARD_A_TABLE)
-        for data in (prefix, result):
-            moved = repartition(data, other)
-            self.assertEqual(guard.verify(moved, frame), sha(moved))
-        # A card that never held a longer U-Boot has zeros after the image.
-        window = guard.UBOOT_WINDOW_END - guard.UBOOT_END
-        fresh = repartition(result, other)[:guard.UBOOT_END] + bytes(window) + \
-            result[guard.UBOOT_WINDOW_END:]
-        self.assertEqual(guard.verify(fresh, frame), sha(fresh))
-        for data, pos in [(repartition(result, other), guard.UBOOT_END),
-                          (fresh, guard.UBOOT_END), (fresh, guard.UBOOT_WINDOW_END - 1),
-                          (fresh, guard.UBOOT_WINDOW_END), (fresh, guard.UBOOT_END - 1),
-                          (fresh, len(fresh) - 1)]:
-            changed = bytearray(data)
-            changed[pos] ^= 1
-            with self.assertRaises(ValueError):
-                guard.verify(bytes(changed), frame)
-
     def test_decode_h700_controller_readback(self):
         registers = [0x16, 0x80808, 0, 0, 0x1F1F, 0x7070707, 0xF070707, 0xF0F, 0x3F3F]
         self.assertEqual(dram.CTL_BASE, 0x047FB000)

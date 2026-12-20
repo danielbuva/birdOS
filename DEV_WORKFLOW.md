@@ -16,15 +16,18 @@ the H700 U-Boot source, compiler, container and one-copy control.
 The shared early builder uses the independent template, BusyBox and
 joypad source in source-overlay mode.
 
+Keep one validated private build for use and recovery. B and C share its
+SYSTEM. Preserve each card's own provisioning segments, identity and data
+separately. Verify both reconstructions before retiring a superseded build.
+
 ### Stock-root reference only
 
 The local 20260701 SYSTEM and initramfs paths now hold selected regression
 fixtures. They cannot reproduce a complete stock release. The old kernel
 reference builder requires its original image digest and matching sources.
-The Mac raw installer test also needs historical reviewed loader directories,
-starting with the early-LED build. Missing inputs block that gate. Never use
-the independent loader as a substitute. Preserve these checks for stock
-recovery and keep them separate from private image qualification.
+The historical Mac installer and precursor loader comparisons are retired
+from host testing. Never use those paths to qualify or recover B or C.
+Use the independent boot checks and device-specific recovery procedure.
 
 `dev-build-and-deploy.sh` provides a short test cycle for birdOS-owned local
 changes. It maintains one explicitly mutable release named `dev-current`

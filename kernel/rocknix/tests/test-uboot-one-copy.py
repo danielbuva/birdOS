@@ -165,19 +165,6 @@ class OneCopyTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "accepted fixed-XOR"):
             one_copy.build(bytes(one_copy.fixed_xor.EXPECTED["combined"][0]), kernel_frame())
 
-    def test_only_changes_kernel_address_in_the_accepted_fit(self):
-        base_path = KERNEL / "work/bird-fixed-xor-pair/fixed-xor-pair.bin"
-        if not base_path.is_file():
-            print("skip - accepted fixed-XOR local binary unavailable")
-            return
-        base = base_path.read_bytes()
-        candidate, _ = one_copy.build(base, kernel_frame())
-        self.assertEqual(len(base), len(candidate))
-        self.assertEqual(
-            [(index, bytes([a]), bytes([b])) for index, (a, b) in enumerate(zip(base, candidate)) if a != b],
-            [(0x456A6, b"0", b"2"), (0x456A7, b"8", b"0")],
-        )
-
 
 class DecoderBenchTest(unittest.TestCase):
     def test_offsets_are_only_for_the_exact_loader(self):
@@ -340,55 +327,6 @@ class DirectLz4Test(unittest.TestCase):
                 direct.validate_layout(dict(self.env, **change), kernel_frame())
         with self.assertRaisesRegex(ValueError, "control"):
             direct.assemble(b"", b"", kernel_frame())
-
-    def test_local_direct_fit_keeps_screened_boot_components(self):
-        out = KERNEL / "work/bird-uboot-direct-lz4"
-        if not out.is_dir():
-            print("skip - local direct LZ4 build unavailable")
-            return
-        control = (out / "bird-uboot-one-copy-dram.bin").read_bytes()
-        itb = (out / "direct.itb").read_bytes()
-        candidate, copied = direct.assemble(control, itb, kernel_frame())
-        with self.assertRaisesRegex(ValueError, "inline decoder"):
-            direct.assemble(control, itb, kernel_frame(), inline=True)
-        self.assertEqual(copied, 64)
-        self.assertEqual(candidate, (out / "bird-uboot-direct-lz4.bin").read_bytes())
-        self.assertEqual(control[:40960], candidate[:40960])
-        for name in ("atf", "fdt-1"):
-            data = direct.fit.parse_fit(itb)["/images/" + name]["data"]
-            changed = itb.replace(data, bytes(len(data)))
-            with self.assertRaises((SystemExit, ValueError)):
-                direct.assemble(control, changed, kernel_frame())
-        with self.assertRaisesRegex(ValueError, "environment"):
-            direct.assemble(control, control[40960:], kernel_frame())
-        proper = direct.fit.parse_fit(itb)["/images/uboot"]["data"]
-        damaged = itb.replace(proper, bytes([proper[0] ^ 1]) + proper[1:])
-        with self.assertRaisesRegex(ValueError, "proper rebuild"):
-            direct.assemble(control, damaged, kernel_frame())
-
-    def test_local_inline_build_preserves_the_direct_layout_and_control(self):
-        out = KERNEL / "work/bird-uboot-inline-lz4"
-        if not out.is_dir():
-            print("skip - local inline LZ4 build unavailable")
-            return
-        control = (out / "bird-uboot-one-copy-dram.bin").read_bytes()
-        reference = (out / "direct.itb").read_bytes()
-        itb = (out / "inline.itb").read_bytes()
-        frame = kernel_frame()
-        baseline, _ = direct.assemble(control, reference, frame)
-        candidate, copied = direct.assemble(control, itb, frame, inline=True)
-        self.assertEqual(copied, 64)
-        self.assertEqual(candidate, (out / "bird-uboot-inline-lz4.bin").read_bytes())
-        self.assertEqual(baseline[:direct.SLOT], candidate[:direct.SLOT])
-        before, after = (direct.fit.parse_fit(data) for data in (reference, itb))
-        proper = after["/images/uboot"].pop("data")
-        self.assertNotEqual(before["/images/uboot"].pop("data"), proper)
-        self.assertEqual(before, after)
-        with self.assertRaises(ValueError):
-            direct.assemble(control, itb, frame)
-        damaged = itb.replace(proper, bytes([proper[0] ^ 1]) + proper[1:])
-        with self.assertRaisesRegex(ValueError, "inline decoder"):
-            direct.assemble(control, damaged, frame, inline=True)
 
 
 if __name__ == "__main__":

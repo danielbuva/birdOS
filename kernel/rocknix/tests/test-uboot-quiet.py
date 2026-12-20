@@ -66,39 +66,6 @@ class QuietBootTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "BL31"):
                     quiet.assemble(base, spl, b"verbose", invalid)
 
-    def test_local_images_isolate_changes_and_support_record_then_clear(self):
-        out = KERNEL / "work/bird-uboot-quiet"
-        if not out.is_dir():
-            print("skip - build-one-copy-dram.sh --quiet-set outputs unavailable")
-            return
-        base = (out / "bird-uboot-one-copy-dram.bin").read_bytes()
-        spl = (out / "quiet-spl.bin").read_bytes()
-        verbose = (out / "bl31-20.bin").read_bytes()
-        low = (out / "bl31-10.bin").read_bytes()
-        images = quiet.assemble(base, spl, verbose, low)
-        self.assertEqual(images["spl"], spl + base[dram.SPL_SLOT:])
-        self.assertEqual(images["bl31"], base.replace(verbose, low))
-        self.assertEqual(images["both"], images["spl"].replace(verbose, low))
-        for name, image in images.items():
-            self.assertEqual(image, (out / f"bird-uboot-quiet-{name}.bin").read_bytes())
-            self.assertEqual(len(image), len(base))
-            offset = dram.find_record(image)
-            self.assertEqual(image[offset:offset + dram.RECORD.size], fixture.EMPTY)
-            cached = dram.pack_record([1, 2, 3, 4], (10, 16, 1, 0), fixture.EMPTY)
-            populated = image.replace(fixture.EMPTY, cached, 1)
-            self.assertTrue(dram.egon_valid(populated))
-            self.assertEqual(populated.replace(cached, dram.pack_record(None, None, cached)), image)
-        for message in (b"U-Boot SPL ", b"DRAM:", b"Trying to boot from"):
-            self.assertIn(message, base[:dram.SPL_SLOT])
-            self.assertNotIn(message, spl)
-        for message in (b"BL31: %s", b"BL31: Detected", b"BL31: Found U-Boot"):
-            self.assertIn(message, verbose)
-            self.assertNotIn(message, low)
-        self.assertIn(b"Failed to set core voltage!", spl)
-        self.assertIn(b"PMIC: Cannot read", low)
-        with self.assertRaisesRegex(SystemExit, "pinned BL31"):
-            quiet.assemble(base, spl, low, low)
-
 
 if __name__ == "__main__":
     unittest.main()

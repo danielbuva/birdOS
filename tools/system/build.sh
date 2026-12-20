@@ -347,6 +347,8 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $
     for ram in 512 1024 2048; do
         python3 -B "$here/check-boot.py" "$guest" "$fixture" --system "$guest" --ram "$ram"
     done
+    python3 -B "$repo/kernel/rocknix/tests/test-hdmi-off-dtb.py" "$guest"
+    python3 -B "$repo/kernel/rocknix/tests/test-boot-terminals.py" --guest "$guest" "$fixture"
     if [[ $# = 1 ]]; then
         handoff=(--handoff)
         if [[ $profile = console-multilib ]]; then handoff+=(--multilib); fi
