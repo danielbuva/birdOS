@@ -45,6 +45,27 @@ page in the same commit as any change to a contract it describes.
   [OFFLINE_UPDATE.md](OFFLINE_UPDATE.md#two-kernel-builds-on-layout-a)).
   A loader change therefore also needs a signed edge for the new prefix.
 
+#### Firmware reads before U-Boot proper (Guest)
+
+The [diskless SPL test](../kernel/uboot-fast/check/spl-read.py) starts
+after DRAM and card setup and stops before executing BL31. It uses the
+unchanged 40 KiB SPL from a saved loader file. The linked reader fetches
+[one header sector](https://github.com/u-boot/u-boot/blob/v2026.01/include/spl_load.h#L17-L27)
+and then [the whole FIT](https://github.com/u-boot/u-boot/blob/v2026.01/common/spl/spl_fit.c#L703-L739)
+including the first sector again. All three components are embedded.
+
+| Saved loader | FIT bytes | Requests at LBA 96 | Temporary allocation at 0x4fd00000 |
+|---|---:|---:|---:|
+| One-copy and earlier inline | 371,017 | 1 + 725 sectors | 371,200 bytes |
+| Safe mode on B | 433,209 | 1 + 847 sectors | 433,664 bytes |
+
+All three placed BL31, proper and its control tree byte for byte.
+Returning zero blocks for either read gave a load error and left the
+entry unset in all six failure cases. The two requests are outside
+the birdjump interval. Neither ROM reads nor physical card timing can
+be inferred from this test. Run from a saved standalone file with
+`python3 -B kernel/uboot-fast/check/spl-read.py "$LOADER"`.
+
 ### Kernel representation and limits (Verified)
 
 * KERNEL is one LZ4 frame. The frame used today is lz4 level 9 with

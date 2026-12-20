@@ -252,6 +252,15 @@ def main():
     parser.add_argument("archive", type=Path, nargs="?", default=ARCHIVE)
     parser.add_argument("--sanitize", action="store_true")
     args = parser.parse_args()
+    if shutil.which("clang") and shutil.which("ld.lld"):
+        # The exact SPL is a local build input. Check its diskless guest
+        # still links even on hosts that lack the one-copy control.
+        spl = runpy.run_path(str(FAST / "check/spl-read.py"))
+        with tempfile.TemporaryDirectory() as tmp:
+            spl["build"](Path(tmp))
+            control = FAST.parent / "work/stage12-uboot-one-copy/bird-uboot-one-copy.bin"
+            if control.is_file() and shutil.which("qemu-system-aarch64"):
+                spl["check"](Path(tmp), control)
     if not args.archive.is_file():
         print("SKIP: need pinned U-Boot v2026.01 source", args.archive)
         raise SystemExit(77)
