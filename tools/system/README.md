@@ -755,7 +755,9 @@ unmute. A restore also checks the observed index, name, port and lease.
 Boot preserves mute. Wake joins the volume lock and reads the latest
 level in this process. Honor the last value for each key with system,
 bare and global precedence. Missing or malformed levels cannot authorize
-an unmute. The guest switches and removes disposable outputs.
+an unmute. The guest switches and removes disposable outputs and holds
+a restore after reading 30%. Expiring the lease, saving 35% with a key,
+or both must leave the new state untouched for both lease formats.
 The stock wrapper uses named pactl requests when the helper is absent.
 
 PPSSPP needs the kiosk compositor, which also draws the volume display. The

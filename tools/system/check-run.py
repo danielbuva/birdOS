@@ -228,6 +228,60 @@ def check_packs(client):
         subprocess.run(["umount", target], check=True)
 
 
+def check_late_volume(sink, identity, pulse, inspect):
+    """Hold the original controller read after the preference snapshot."""
+    assert "rootfstype=ramfs" in Path("/proc/cmdline").read_text()
+    script = "/flash/bird/check-volume.sh"
+    owner = Path("/proc/self/stat").read_text().rsplit(")", 1)[1].split()[19]
+    token = f"deadbeef-{os.getpid()}-{owner}"
+    lease = RUN / f"content-runner-{token}.state"
+    mixer, waiting, hold = (RUN / f"volume-{s}" for s in ("mixer", "waiting", "hold"))
+    mixer.write_text("""#!/bin/sh
+case "$*" in
+    *Jack*)
+        : >/run/bird/volume-waiting
+        while [ -e /run/bird/volume-hold ]; do sleep .01; done
+        echo '  : values=off' ;;
+    *Switch*) echo '  : values=on' ;;
+esac
+""")
+    mixer.chmod(0o755)
+    original = SYSTEM_CFG.read_bytes()
+    assert not lease.exists()
+    subprocess.run(["mount", "--bind", mixer, "/usr/bin/amixer"], check=True)
+    try:
+        for header in ("version=2\narmed=1", "version=3"):
+            for expired, key in ((True, False), (False, True), (True, True)):
+                SYSTEM_CFG.write_text("audio.volume=30\n")
+                pulse("set-sink-mute", sink, "1")
+                pulse("set-sink-volume", sink, "80%")
+                assert inspect(sink) == (identity, 80, "yes")
+                lease.write_text(f"{header}\nsession_token={token}\n")
+                waiting.unlink(missing_ok=True)
+                hold.touch()
+                with subprocess.Popen([script, "restore", token]) as worker:
+                    try:
+                        until(waiting.exists, "restore never reached mixer", 3)
+                        if expired:
+                            lease.unlink()
+                        if key:
+                            subprocess.run([script, "up"], check=True, timeout=4)
+                        stamp = SYSTEM_CFG.stat().st_mtime_ns
+                    finally:
+                        hold.unlink()
+                    assert worker.wait(timeout=5) == 0
+                assert inspect(sink) == (identity, 35 if key else 80, "no" if key else "yes")
+                assert SYSTEM_CFG.read_text().strip() == f"audio.volume={35 if key else 30}"
+                assert SYSTEM_CFG.stat().st_mtime_ns == stamp
+                lease.unlink(missing_ok=True)
+    finally:
+        subprocess.run(["umount", "/usr/bin/amixer"], check=True)
+        for path in (lease, mixer, waiting, hold):
+            path.unlink(missing_ok=True)
+        SYSTEM_CFG.write_bytes(original)
+    print("PASS delayed restore, expired lease and newer key on both owner formats", flush=True)
+
+
 def check_gain():
     # Real Pulse protocol on disposable outputs. Never change the gain
     # of a physical output, even if the default changes under the test.
@@ -314,6 +368,7 @@ def check_gain():
             state.unlink()
             SYSTEM_CFG.write_bytes(settings)
         print("PASS expired standby snapshot, route change and verified wake gain", flush=True)
+        check_late_volume(two, b, pulse, inspect)
         pulse("unload-module", modules.pop())
         until(lambda: two not in pulse("list", "short", "sinks"), "output still attached")
         # Policy may choose the codec again. Explicitly select the surviving fixture.
