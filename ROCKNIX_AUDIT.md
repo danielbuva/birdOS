@@ -1,12 +1,12 @@
 # ROCKNIX compatibility
 
-The historical audit recorded why the stock-root system retained a known
-working distribution. The installed provider, reference build and isolated
-experiments may now differ. Match the manifest before drawing conclusions.
+This page maps what birdOS still takes from ROCKNIX as a pinned upstream
+source and who owns each part. The stock ROCKNIX release is retired. Match
+the manifest of the build you are examining before drawing conclusions.
 
 | Question | Starting evidence |
 | --- | --- |
-| What was accepted? | [Active path](ACTIVE_PATH.md) and past compatibility decisions (`git show b9ba081:docs/history/ROCKNIX_AUDIT.md`) |
+| What must keep working? | [Active path](ACTIVE_PATH.md) and [regression baselines](REGRESSION_BASELINES.md) |
 | Which files ship together? | [Component sets](docs/COMPONENTS.md), the selected manifest and actual SYSTEM contents |
 | What still depends on a vendor build? | [RetroArch recipe](tools/retroarch/README.md), SDK inputs, dynamic dependencies and runtime-loaded plugins |
 | What must survive? | [Device contract](DEVICE_PROFILE.md), [persistent data](docs/DATA_V1.md) and [signed updates](docs/OFFLINE_UPDATE.md) |

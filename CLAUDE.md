@@ -1,16 +1,17 @@
 # birdOS agent guide
 
 birdOS is a latency-first OS for exactly one device, the Anbernic RG34XX-SP.
-The accepted release uses ROCKNIX. B and C have private independent
-installations. See the source handoff for the exact build. `AGENTS.md` is a symlink to this file.
+There is one build, the independent system on `main`. B and C run it, and
+every other card gets it entirely. See the source handoff for the exact
+build. ROCKNIX remains only a pinned upstream source. `AGENTS.md` is a symlink to this file.
 
 Start with `git pull`, [DEV_PLAN.md](DEV_PLAN.md) and `git log -30`. Then read
 only what the task needs:
 
 | Need | Read |
 | --- | --- |
-| Accepted release, boot sequence, readiness contracts | [ACTIVE_PATH.md](ACTIVE_PATH.md) |
-| Build, deploy, USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
+| Launcher, readiness and runtime contracts | [ACTIVE_PATH.md](ACTIVE_PATH.md) |
+| USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
 | Independent system state and recipes | [source handoff](docs/SOURCE_SYSTEM_HANDOFF.md), [tools/system](tools/system/README.md) |
 | Loader, memory map, handoff to Linux | [boot contract](docs/BOOT_CONTRACT.md), [uboot-fast](kernel/uboot-fast/README.md) |
 | Saves, packs, updates and recovery | [DATA_V1](docs/DATA_V1.md), [COMPONENTS](docs/COMPONENTS.md), [OFFLINE_UPDATE](docs/OFFLINE_UPDATE.md) |
@@ -18,8 +19,8 @@ only what the task needs:
 | Hardware tuning | [tools/a53](tools/a53/README.md) |
 | Behavior that must not regress | [DEVICE_PROFILE.md](DEVICE_PROFILE.md), [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md) |
 
-Keep three states apart in code, notes and reports: the **installed**
-reference, the **integrated development build**, and **experiments or
+Keep three states apart in code, notes and reports: what is **installed**
+on a unit, the **integrated development build**, and **experiments or
 proposals**. A passing build or guest test does not change what is installed.
 
 ## Working together
@@ -126,46 +127,28 @@ run print `skip - reason`. Linux needs `clang`, `lld` and `libclang-rt-dev`.
 CI runs hourly when `main` has an untested commit, and on manual dispatch.
 
 For B and C use the identity-checking wrappers in the private device lab
-guide. Keep C open and its CPU mask fixed. Generic USB examples for an
-eligible stock-root unit follow.
+guide. They call `bird-usb.sh` and `bird-bench.py`. Keep C open and its CPU
+mask fixed.
 
 ```sh
-./bird-usb.sh ssh [cmd]          # shell or one command on the device
-./bird-usb.sh try FILE...        # bind changed stock-root files until reboot
-./bird-usb.sh card               # reboot into card mode (BIRD/BIRD-DATA on Mac)
-./bird-usb.sh snapshot | logs    # readiness and diagnostics
+tools/system/build.sh check      # independent system stages, see its README
 python3 bird-bench.py boot|mem|report   # boot and memory measurements
 ```
 
-Deploy only to an eligible stock-root target. Never use these on B or C.
-
-```sh
-./dev-build-and-deploy.sh --changed --device --reboot   # dev deploy, no sudo or card mode
-./dev-build-and-deploy.sh --all-local                   # full local rebuild + host-test gate
-./build-and-deploy.sh --release --device                # canonical release
-```
-
-`--device` means the device's own kernel writes BIRD, never macOS (macOS's
-FAT driver corrupts 8.3 short names). The independent system has its own
-[build stages](tools/system/README.md) and is never deployed with these.
-The release page and configurator live in `site/` and `configurator/`.
+`bird-usb.sh` offers `ssh`, `snapshot`, `logs` and `card`. Never let macOS
+write BIRD: its FAT driver corrupts 8.3 short names. The release page and
+configurator live in `site/` and `configurator/`.
 
 ## Deployment boundaries
 
-[DEV_WORKFLOW.md](DEV_WORKFLOW.md) is the authority. Read it before changing
-the workflow or crossing a full-release boundary.
+[DEV_WORKFLOW.md](DEV_WORKFLOW.md) and the source handoff are the authority.
 
-- `dev-current` is mutable test state. It is never an accepted release,
-  rollback target or archive. Passing on it is not production acceptance.
-- Run `./dev-build-and-deploy.sh --clean` before a canonical build. Pending
-  `bird-dev` or `bird-dev-cleanup.tsv` state blocks production.
-- If development metadata is damaged, use `--recover-production`, then
-  `--clean-recovered`. Never guess or rebuild a selector or cleanup record.
-- If committed release tooling is newer than the production base, the first
-  development build stops. Accept a new canonical release first.
 - No fallback kernel, selector or retry journal exists on the card. A failed
   verification stops for host repair. Keep the active release and its SYSTEM
-  intact. Remove obsolete releases through the verified cleanup workflow.
+  intact.
+- Each card keeps its own provisioning, identity and data. B and C share the
+  SYSTEM of one validated build. Verify recovery before retiring the previous
+  build.
 - Add workflow hardening only for an observed failure or a direct risk of
   losing data or production state.
 

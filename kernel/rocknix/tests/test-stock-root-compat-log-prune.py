@@ -108,21 +108,6 @@ class LogPrune(unittest.TestCase):
             self.prune()
         self.assertEqual(len(list((outside / "log").iterdir())), 31)
 
-    def test_compat_staging(self):
-        builder = (ROCKNIX / "build-stock-root-compat.sh").read_text()
-        start = builder.index('cp -fp "$ROOT/bird-log-prune.py"')
-        end = builder.index('cp -fp "$ROOT/kernel/rocknix/stock-root/extlinux.conf"', start)
-        bird = self.root / "card/bird"
-        bird.mkdir(parents=True)
-        subprocess.run(["bash", "-ec", builder[start:end]], check=True,
-                       env=dict(os.environ, ROOT=str(ROOT), OUTPUT=str(self.root)))
-        staged = bird / "bird-log-prune.py"
-        self.assertEqual(staged.read_bytes(), (ROOT / staged.name).read_bytes())
-        self.assertEqual(staged.stat().st_mode & 0o777, 0o755)
-        self.assertFalse((bird / "__pycache__").exists())
-        classify = runpy.run_path(str(ROCKNIX / "dev-release-tool.py"))["classify_path"]
-        self.assertEqual(classify(staged.name), ("full-release-only", set()))
-
     def test_supervisor_hook(self):
         supervisor = (ROCKNIX / "stock-root/supervisor.sh").read_text()
         hook = supervisor[supervisor.index("library_index_content_running()"):

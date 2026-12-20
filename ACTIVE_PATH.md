@@ -1,222 +1,33 @@
 # Active birdOS path
 
-This document is the authority for the code that builds, installs and runs the
-accepted release, **stock-root v6.23**. The independent system has its
-own [handoff](docs/SOURCE_SYSTEM_HANDOFF.md#private-integration-at-08fe2b7) for B and C. Both use experimental loaders.
-These installations do not change release or update eligibility.
-
-| Accepted release | Value |
-| --- | --- |
-| Release | `v6.23-20260831-011812` |
-| Source | `557eb377fdc3b881fb8bf6221879875d834eac6c` |
-| Deploy manifest | `0083e85cfb803d72a79cb94e51265a38cf7d8fdc29c780303f47baf849de3fcb` |
-| Device contract | `1664a3778abcd3687865a82fd28bba5b468f6c3c7e9a46bf90f7c3acb1e08162` |
-| Catalogue | `9795aae6baddc292f5d9954a444656e303db305c639284f16eb10288c41f1f93` |
-| Kernel LZ4 | `05f3b40c4d1c2b4255745b9814052b9e1d091f22f9bd1499a5841b41b24771bc` |
-
-The complete host gate and the broad RG34XX-SP gate passed on 2026-08-30,
-including all 29 Input Test checks, PortMaster Wi-Fi, suspend and shutdown.
-The accepted boot recorded input, usable frame and storage at 518, 522 and
-2,653 ms, and the boot before it 660, 672 and 2,824 ms. The development
-units now run later layout A builds, listed in the
-[source handoff](docs/SOURCE_SYSTEM_HANDOFF.md#device-references). Those are
-not promoted releases.
-
-The previous accepted release, `v6.23-20260830-233244`, is verified in the
-private archive at manifest digest
-`4e56439f170dd15507bc594ae0a3bf6272dd82738bdff85e0c2efd66d67081d6`. It is not
-an on-card rollback. A successor becomes the baseline only when its exact
-source, release, manifest, contract and catalogue pass the host and physical
-gates.
+This document records the launcher, readiness and runtime contracts that
+every birdOS build keeps. The independent build is the only build. Its
+state, recipes and differences are in the
+[source handoff](docs/SOURCE_SYSTEM_HANDOFF.md#private-integration-at-08fe2b7)
+and [tools/system](tools/system/README.md). The stock ROCKNIX release tooling
+was retired on 2026-12-20 (last source at commit `fc41e3c`). Accepted
+behavior to protect is in [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md).
 
 birdOS targets one device: the Anbernic RG34XX-SP. Fixed paths, device names,
-display geometry and hardware policy are deliberate. Older muOS stages,
-source-kernel challengers and clean-root experiments remain useful evidence,
-but they are not alternate active implementations.
+display geometry and hardware policy are deliberate. Namespace v1 is active:
+the runtime uses `/run/bird`, `/storage/roms`, `/storage/media` and
+`/storage/bird-data/Bird`. Seatd and udevd stay warm. Exiting them on demand
+moved work into content launch.
 
-The 128 MiB partition holds a canonical base and the mutable development
-slot. During a device update the running release stays intact until the
-next canonical deployment. Namespace v1 is active: the runtime uses
-`/run/bird`, `/storage/roms`, `/storage/media` and
-`/storage/bird-data/Bird`. The corrected canonical provider map and broad
-RetroArch, Flycast, PPSSPP, DraStic, OpenBOR, Ports, media, networking,
-persistence and hardware gate passed. Legacy fallback boot bytes and the old UI
-are no longer installed; remaining historical source is not active-path
-compatibility or ordinary production history.
-Seatd and udevd stay warm. Exiting them on demand moved work into content
-launch. Builds default to the panel-only DTB. Use `--hdmi` to include HDMI.
-
-Use [the dev plan](DEV_PLAN.md) for engineering priorities and
-feature policy. This record describes accepted behavior. Numbered stages
-below refer to the historical promotion sequence.
-
-## Authority
-
-| Responsibility | Canonical source |
+| Responsibility | Source |
 | --- | --- |
-| Complete stock-root build | [`kernel/rocknix/build-stock-root-compat.sh`](kernel/rocknix/build-stock-root-compat.sh) |
-| Early initramfs overlay | [`kernel/rocknix/build-stock-root-early-initramfs.sh`](kernel/rocknix/build-stock-root-early-initramfs.sh), invoked by the complete build |
-| Final-root integration | [`kernel/rocknix/stock-root/`](kernel/rocknix/stock-root/) |
+| Early initramfs launcher overlay | [`kernel/rocknix/build-stock-root-early-initramfs.sh`](kernel/rocknix/build-stock-root-early-initramfs.sh) |
+| Final-root runtime scripts | [`kernel/rocknix/stock-root/`](kernel/rocknix/stock-root/) |
 | Launcher | [`launcher/bird-launcher.c`](launcher/bird-launcher.c) and its generated catalogue |
 | Launcher visual source | [`firmware/assets/bird-launcher-backdrop.png`](firmware/assets/bird-launcher-backdrop.png) and [`firmware/generate-launcher-bootlogo.py`](firmware/generate-launcher-bootlogo.py) |
-| Card deployment | [`firmware/mac-update-rocknix-stock-root-v6.sh`](firmware/mac-update-rocknix-stock-root-v6.sh) |
-| Mutable local development | [`dev-build-and-deploy.sh`](dev-build-and-deploy.sh) and [`DEV_WORKFLOW.md`](DEV_WORKFLOW.md) |
-| Legacy Ports data migration | [`firmware/mac-migrate-rocknix-ports.sh`](firmware/mac-migrate-rocknix-ports.sh), run separately before deployment |
-| Accepted hardware and product policy | [`DEVICE_PROFILE.md`](DEVICE_PROFILE.md) |
-| Current optimization work | [`DEV_PLAN.md`](DEV_PLAN.md) and [compatibility audit](ROCKNIX_AUDIT.md) |
+| Release-tree checks | [`kernel/rocknix/release_verify.py`](kernel/rocknix/release_verify.py) |
+| Hardware and product policy | [`DEVICE_PROFILE.md`](DEVICE_PROFILE.md) |
 | Fixed machine-readable hardware contract | [`bird-device-contract.tsv`](bird-device-contract.tsv), compiled through its generated launcher header |
 
-The complete build emits `deploy-manifest.tsv` at the build-output root. That
-manifest is the authority for every deployed regular file, required empty
-directory, mode and digest, plus every immutable external byte stream consumed
-by build or deployment. The updater uses the same file for preflight, staging
-and installed-tree verification; a second hand-maintained copy list is not an
-independent source of truth.
-
-The manifest records the deployed device contract and its digest plus the
-generated catalogue digest. The device contract never refers back to the
-manifest. A promotion record created only after the physical gate binds source
-SHA, immutable release ID, manifest digest, device-contract digest and
-catalogue digest. Live measurements are acquired and sealed outside the source
-tree before any optional import under `measurements/`.
-
-Generated files below `kernel/work/` are build results, not source. The old
-committed `launcher/bird-launcher.o`, card-side installers and historical
-payload checksums were removed from the tree on 2026-12-11; see
-`docs/history/README.md` (`git show b9ba081:docs/history/README.md`).
-
-## Pinned compatibility base
-
-The active baseline retains the exact ROCKNIX `20260701` DDR4 compatibility
-base:
-
-- the release `KERNEL` and `dtb.img`;
-- the immutable ROCKNIX `SYSTEM` image;
-- the captured, configured writable `STORAGE` image; and
-- the release-matched H700 joypad module used by the early overlay.
-
-The complete builder verifies these inputs before generating birdOS files.
-The active canonical release uses birdOS's reproducible IRQ-button Linux
-7.0.11 Image as its exact LZ4 frame while retaining the shipping-identical DTB,
-accepted module set, external initramfs overlay and fixed integration layer.
-
-For earlier kernel variants, measurements and failed trials, see the
-historical acceptance record (`git show b9ba081:docs/history/ACCEPTANCE.md`).
-
-## Build and deployment
-
-Supported birdOS-owned local changes use
-`./dev-build-and-deploy.sh --changed` during iteration. The one mutable
-`dev-current` release is derived from a verified immutable production release,
-is rebuilt only through its complete manifest, and is never an accepted
-release, production rollback, previous selector or archive target.
-`./dev-build-and-deploy.sh --all-local` is the complete local rebuild and
-host-test gate before the final development-device physical gate. A passing
-development gate still does not confer production acceptance.
-
-Canonical production deployment requires
-`./dev-build-and-deploy.sh --clean` first and fails closed if `dev-current` or
-its `/flash/bird-dev` metadata remains. If malformed metadata prevents ordinary
-rollback while `dev-current` is selected,
-`./dev-build-and-deploy.sh --recover-production` restores only the separately
-saved, fully verified production selector and preserves the damaged metadata
-for diagnosis. `./dev-build-and-deploy.sh --clean-recovered` then verifies that
-exact selector without parsing the damaged state and removes only the reserved
-development release, attempts, metadata, and stale `.dev-current.new.*` copy
-stages. Before deleting anything, both cleanup modes publish the strict
-top-level `bird-dev-cleanup.tsv` authority containing the exact production
-selector, production manifest digest, and fallback/recovery byte identities.
-It survives partial metadata deletion and is removed only after cleanup and
-production invariants verify. Production refuses that authority, interrupted
-`.bird-dev-cleanup.tsv.dev-new.*` publications, and hidden copy stages until
-`--recover-production` plus `--clean-recovered` completes. The complete
-workflow and its supported/full-release boundary are authoritative in
-[`DEV_WORKFLOW.md`](DEV_WORKFLOW.md).
-
-Committed changes to the production builder or updater cannot be validated by
-deriving `dev-current` from an older production manifest: the first development
-build intentionally stops before card writes until a clean canonical release
-from the current commit or a descendant has passed its own RG34XX-SP gate.
-
-Use `./build-and-deploy.sh --release --device --trim1-kernel` on the
-current Tier 1 unit. Device installs default to timestamped IDs.
-`--release-id ID` chooses a preferred ID. Collisions on the card get
-a timestamp suffix. Only `--archive-releases` checks remote tags.
-A device dry run can still enter card mode.
-
-1. `build-stock-root-compat.sh` validates the pinned upstream inputs and the
-   exact upstream files it consumes.
-2. It compiles the final-root launcher, PID waiter, controls worker and power
-   worker, generates the reduced autostart coordinator, and invokes the early
-   overlay builder.
-3. It assembles a complete release card tree and emits the canonical
-   `deploy-manifest.tsv` only after validating scripts, binaries, units and
-   upstream identities.
-4. The Mac updater validates the removable-card identity and immutable inputs,
-   then stages the complete release in a hidden sibling below
-   `/flash/bird-releases/` without modifying the active runtime.
-5. It verifies the staged tree against the release manifest, atomically
-   renames it to `/flash/bird-releases/<release-id>`, and records the manifest
-   digest in that release's `.complete` marker. The previously selected complete
-   release remains intact throughout staging, verification and activation. Only
-   afterward may the canonical workflow retire it. Device handoff keeps
-   the running release and SYSTEM until a later update.
-6. The extlinux entry names the matching kernel, initramfs, DTB and
-   `bird_release` ID. A verified rename of `extlinux.conf` activates it.
-   `extlinux.previous.conf` then points to that same base.
-7. Legacy same-volume Port layout conversion is an explicit card-data migration
-   performed by
-   [`firmware/mac-migrate-rocknix-ports.sh`](firmware/mac-migrate-rocknix-ports.sh),
-   outside the runtime transaction. The updater refuses a nonempty legacy tree
-   or an unverified PortMaster provider, so both conditions must be resolved
-   before selector activation without producing a mixed birdOS runtime.
-
-The accepted PortMaster provider is the exact repository-pinned managed
-inventory of the official `2026.07.28-1212` tag. Its optional upstream
-`pylibs.zip` is accepted only when absent or byte-identical to the recorded
-nested archive. Installation and migration verify the whole managed tree.
-The verifier batches size and digest reads in pinned order, checks the exact
-output including filenames, then rechecks the manifest before publishing a
-checkpoint. Normal launches reuse the completed installation.
-Provider-local Python caches are tolerated only because every
-PortMaster, Port and KOReader execution redirects Python cache lookup to a fresh
-tmpfs prefix and disables bytecode writes; they are never an executable trust
-source. The updater may atomically migrate an absent, empty, v1 or v2 checkpoint
-after exact verification, but it never rewrites managed provider bytes. A
-different v3 checkpoint or unrecognized provider state fails before stale-stage
-cleanup or selector mutation.
-The full managed-tree verifier runs only during host deployment or a
-transactional provider bootstrap. Normal device boots and content launches
-validate the exact persistent installation checkpoint, perform bounded
-once-per-boot setup, and never rescan or hash the 445 MB provider tree.
-
-The canonical installer holds the card lock during retirement. It verifies
-the manifest, completion marker, files, SYSTEM and active selector locally.
-When space is short, it can reclaim verified inactive releases before
-staging. A previous selector naming a retirement candidate is atomically
-redirected to the current base before deletion. A failed build leaves
-the active source intact.
-
-By default no remote lookup, package or backup is made. An explicit
-`--archive-releases` requires private immutable GitHub releases. The installer
-downloads and verifies the published payload before removing the local copy.
-A failed upload or verification preserves the affected release.
-
-The builder fixes locale, timezone, umask and generated filesystem metadata,
-and it rejects a persistent source-tree change during the build. Repeatability
-is tested with the current host toolchain across distinct output paths and host
-settings. The Homebrew compiler and archive tools are not yet hermetically
-pinned across future upgrades; that stronger cross-host guarantee belongs to
-the complete-image work in the roadmap. Release and installed bytes are still
-fully content-addressed by the canonical manifest.
-
-The host transaction covers updater process interruption: before the selector
-rename, the previous complete runtime remains selected; after a verified
-rename, only the complete new release is selected. A partially copied tree is
-never a valid activation target. The selector lives on FAT, so this is not a
-claim that arbitrary power loss during a FAT metadata update is boot-atomic.
-The selected policy handles an unbootable result by returning the card to the
-host; it does not add a U-Boot A/B state machine.
+The sequence below was written for the stock-root release. The launcher,
+readiness, content-session, controls and shutdown steps still describe the
+shared runtime scripts. Steps that name ROCKNIX init, Sway or systemd units
+are superseded where the source handoff says otherwise.
 
 ## Boot and runtime sequence
 
@@ -528,50 +339,3 @@ failures likewise log once and stop; systemd does not restart that supervisor.
   absent from the footer legend. It does **not** retire the early owner, open a
   stock ROCKNIX frontend, count as a runtime failure or select the boot
   target.
-
-## Acceptance boundary
-
-The accepted v6.23 baseline includes early menu/input, asynchronous fixed storage,
-cached games and media, Favorites, exact-page return, supported game/media
-dispatch, system volume and brightness, charging display, suspend/wake,
-global foreground exit and shutdown. It also includes the canonical
-`/run/bird`, `/storage/roms`, `/storage/media` and Bird-owned persistence
-namespace with direct fixed provider dispatch. The v6.23 hardening pass adds deployment,
-fallback, readiness, supervision and persistence correctness around those
-behaviors. The physical gate also accepts movie resume, internal-speaker audio,
-ROCKNIX volume/brightness notifications, Y-button Favorites, native Menu+Start
-for RetroArch and PPSSPP alongside Bird's Select+Start global exit, native and
-translated Ports, fMSX, standalone PSP, OpenBOR, N64 audio and DraStic's
-non-striped desktop-OpenGL presentation. Brightness exposes stable 5, 3 and 1
-percent low ticks. Cold boot stores the rounded 10-percent starting level before
-unblanking without a timed strike; suspend/resume still strikes the panel at its
-measured 10-percent threshold for 50 ms and restores the exact saved dim value.
-
-The content boundary reconciles audio state without blocking provider launch:
-it reads the exact H616 CARD headphone jack and changes the independent MIXER
-speaker switch only when the live route disagrees. The RG34XX-SP physical gate
-accepts headphone-only output from that correction. Crack/pop transients at
-codec activation remain deferred work. An explicit muted PipeWire
-prewake was tested, reported success, produced no audible improvement and is
-not part of the active path.
-
-Kernel trimming, U-Boot timing, earlier LED/display assertion, emulator and
-PortMaster performance, remaining provider cold-load work, final boot effects
-and the hermetic-image/fallback-only legacy boundary remain roadmap work. Their
-absence is not evidence that the active stock-root path is incomplete.
-
-See storage, provider and build trials (`git show b9ba081:docs/history/ACCEPTANCE.md`)
-for the original test series. The [current workflow](DEV_WORKFLOW.md)
-defines deployment requirements.
-
-Earlier v6.23 gate results (`git show b9ba081:docs/history/ACCEPTANCE.md`)
-predate the accepted release identified at the top of this file.
-
-## Historical material
-
-The rest of the repository records many deliberately superseded experiments.
-Start at `docs/history/README.md` (`git show b9ba081:docs/history/README.md`) before using them.
-Historical files may document a result accurately for their own stage while no
-longer describing the active runtime. When history and this document disagree
-about what currently builds or boots, this document and the canonical build
-graph win.

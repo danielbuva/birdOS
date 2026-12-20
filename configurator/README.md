@@ -108,9 +108,8 @@ in for the USB-C gadget. The Tier 1 SYSTEM inventory measures this pack at
 
 HDMI is a DTB choice. Only Full selects it by default. The page records
 `hdmi-on` or `hdmi-off` in `bird-config.json` and requests the
-`dtb-hdmi-on` pack when selected. Current canonical builds use
-`./build-and-deploy.sh --hdmi` to include the HDMI tree and boot audio
-routing. Panel builds omit the HDMI route and disable those DTB nodes.
+`dtb-hdmi-on` pack when selected. Builds use `BIRD_HDMI=on` to include
+the HDMI tree and boot audio routing. Panel builds omit the HDMI route and disable those DTB nodes.
 The future installer must pair the tree with the matching verified runtime.
 To switch an installed card, pin both trees in the release and let the device
 rewrite the one FDT line in `extlinux.conf` after startup, for the next boot.
@@ -128,10 +127,8 @@ Copying a DTB pack alone cannot change an immutable release.
 | All packs together (KOReader counted unpacked) | 617 MB | |
 
 The never-shipped list is the release prune policy,
-`kernel/rocknix/system-prune.tsv`: every release SYSTEM is built without it
-(`build-pruned-system.sh`, called by `build-and-deploy.sh`), and
-`build-catalog.py --measure` reads the same file, so the page and the card
-can't disagree. Packs are still inside the release SYSTEM until the device
+`kernel/rocknix/system-prune.tsv`. The retired stock release built its
+SYSTEM without it, and `build-catalog.py --measure` reads the same file. Packs are still inside the release SYSTEM until the device
 side of the pack contract below exists.
 
 The next base trim needs an ELF dependency walk. Candidates include
@@ -341,12 +338,11 @@ the pinned `e6f9ca8e…` static base, and a custom photo's `background.png` run
 through `generate-launcher-bootlogo.py` reproduces the page's
 `launcher-base.xrgb` exactly.
 
-Build a release with it (full release builds; the dev workflow keeps the
-default):
+Pass it to the early launcher builder:
 
     BIRD_BACKDROP=/path/bird-theme/background.png \
     BIRD_BACKDROP_STATIC_SHA256=<static-base-sha256 from theme.tsv> \
-    ./build-and-deploy.sh --release
+    sh kernel/rocknix/build-stock-root-early-initramfs.sh ...
 
 Both copies (early overlay `/opt/bird/launcher-base.xrgb` and final-root
 `/flash/bird/launcher-base.xrgb`) come from it, and the build fails unless it

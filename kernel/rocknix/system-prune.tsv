@@ -2,8 +2,7 @@
 #
 # ROCKNIX ships everything for every device. birdOS launches only what
 # run-content.sh dispatches, so everything below is never run by any birdOS
-# build, for anyone. build-pruned-system.sh removes it from the release SYSTEM
-# and verify-system-prune-delta.py proves nothing else changed.
+# build, for anyone. The configurator counts it as never shipped.
 #
 # Rows (tab separated):
 #   prune      PATH   remove PATH and everything under it (must exist)

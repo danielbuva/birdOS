@@ -76,27 +76,12 @@ and physical power loss on the wider layout still need validation.
 
 ## Local build
 
-Use a private temporary directory for OUT. A Tier 1 example with verified
-local inputs follows. SOURCE contains only the required pinned KERNEL
-and dtb.img inputs, such as an already verified local build's card folder.
-No mounted user card is needed.
+The stock-root card folder recipe that fed `provision/image.py` was retired
+with the stock release on 2026-12-20 (last source at commit `fc41e3c`).
+Build images from the independent system as described under
+[independent first boot](#independent-first-boot).
 
-```sh
-python3 kernel/rocknix/storage_seed.py "$OUT/seed"
-SYSTEM=$PWD/kernel/work/rocknix-source-trim1-uart-system-128k/SYSTEM
-BIRD_KERNEL_AUTHORITY=source-trim1 BIRD_RELEASE_ID=v6.23-lab \
-  SOURCE="$SOURCE" SYSTEM_SOURCE="$SYSTEM" STORAGE="$OUT/seed" \
-  JOYPAD="$PWD/kernel/work/rocknix-source-trim1-prescan-a/build/rocknix-singleadc-joypad.ko" \
-  SOURCE_KERNEL_AUTHORITY_RECORD="$PWD/kernel/rocknix/source-kernel-trim1-lz4.tsv" \
-  OUTPUT="$OUT/lab" sh kernel/rocknix/build-stock-root-compat.sh
-docker build -t bird-local-fs-check:1 kernel/rocknix/provision
-python3 -m venv "$OUT/tools"
-"$OUT/tools/bin/pip" install FATtools==1.1.23
-"$OUT/tools/bin/python" kernel/rocknix/provision/image.py A 121561088 \
-  "$OUT/lab" "$SYSTEM" "$OUT/seed" "$OUT/A.img"
-```
-
-Pass the actual sector count. The builder only creates a new sparse
+For `provision/image.py`, pass the actual sector count. It only creates a new sparse
 regular file. Optional lab arguments are --game with one local .gb file
 and --usb-public-key with one owner public key. Omit both for clean
 fixtures. Never distribute these experiments. The generated launchers

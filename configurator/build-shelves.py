@@ -27,7 +27,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "firmware"))
 import cart_theme  # noqa: E402
 
-# Same limit as kernel/rocknix/dev-release-tool.py CART_BOOT_PACK_GZIP_MAX.
+# Same limit as kernel/rocknix/release_verify.py CART_BOOT_PACK_GZIP_MAX.
 CART_BOOT_PACK_GZIP_MAX = 256 * 1024
 MEASURED_KEYS = ("measured", "release", "boot_usable_ms", "default_boot_usable_ms",
                  "pss_mb", "default_pss_mb", "move_ms", "shelf_switch_ms")

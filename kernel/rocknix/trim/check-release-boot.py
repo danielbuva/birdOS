@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 
-extract = runpy.run_path(str(Path(__file__).parents[1] / "dev-release-tool.py"))["extract_newc_member"]
+extract = runpy.run_path(str(Path(__file__).parents[1] / "release_verify.py"))["extract_newc_member"]
 record = runpy.run_path(str(Path(__file__).with_name("test-lean-initramfs.py")))["record"]
 
 

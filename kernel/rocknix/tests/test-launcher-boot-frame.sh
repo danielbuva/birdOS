@@ -136,7 +136,7 @@ python3 "$ROOT/firmware/generate-launcher-bootlogo.py" "$TMP/early.bmp" \
 	--contract "$TMP/early.contract" --early-static-asset-bytes 852848 \
 	--static-base-output "$TMP/early.static.xrgb" >/dev/null
 cmp "$TMP/early.static.xrgb" "$TMP/first.static.xrgb"
-python3 -B - "$ROOT/kernel/rocknix/dev-release-tool.py" "$TMP" <<'PY'
+python3 -B - "$ROOT/kernel/rocknix/release_verify.py" "$TMP" <<'PY'
 from pathlib import Path
 import runpy
 import sys
@@ -150,7 +150,7 @@ for contract, asset in (("first.contract", "first.static.xrgb"), ("early.contrac
         verify(tmp / contract, tmp / asset)
     except tool["DevError"]:
         continue
-    raise SystemExit(f"development builder accepted {contract} with {asset}")
+    raise SystemExit(f"release check accepted {contract} with {asset}")
 PY
 
 printf '%s\n' 'launcher boot-frame contract tests: PASS'

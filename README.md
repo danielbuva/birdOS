@@ -17,28 +17,24 @@ The [ownership map](ROCKNIX_AUDIT.md#stage-1-ownership-map) shows the whole syst
 
 ## What exists today
 
-| State | Status |
-| --- | --- |
-| Installed system | birdOS kernel, launcher, scripts and packs on a pinned, pruned ROCKNIX 20260701 base. [Accepted release and evidence](ACTIVE_PATH.md) |
-| Independent system | Built from pinned source with Buildroot. Boots and updates in virtual machines, and parts run in isolation on a handheld. Not installed. [State and recipes](docs/SOURCE_SYSTEM_HANDOFF.md) |
-| Experiments | Faster loader and single-component trials. [Boot contract](docs/BOOT_CONTRACT.md) · [runtime evidence](docs/BOOT_TO_GAME_HANDOFF.md) |
-
-There is no supported public image. The [roadmap](ROADMAP.md) lists features. The [dev plan](DEV_PLAN.md) has the ranked
-work, open decisions and checks that need a person.
+There is one build: birdOS's own Linux, launcher, services and apps, built
+from pinned source with Buildroot. Development units B and C run it with an
+experimental fast loader. Every other card will get the same build. There is
+no public image yet. The [roadmap](ROADMAP.md) lists features, and the
+[dev plan](DEV_PLAN.md) has the ranked work, open decisions and checks that
+need a person.
 
 ## Build and test
 
 ```sh
-./run-host-tests.sh                                     # host tests
-./dev-build-and-deploy.sh --changed --device --reboot   # development deploy over USB
-./build-and-deploy.sh --release --device                # canonical release
-tools/system/build.sh check                             # independent system, see its README
+./run-host-tests.sh              # host tests
+tools/system/build.sh check      # independent system, see its README
 ```
 
-Read the [development workflow](DEV_WORKFLOW.md) before deploying. It covers
-setup, the canonical and development releases, recovery, charging and
-measurements. A failed release verification stops and the card goes back to
-the host for repair. There is no fallback kernel or interface on the card.
+Read the [source handoff](docs/SOURCE_SYSTEM_HANDOFF.md) and the
+[development workflow](DEV_WORKFLOW.md) before touching a device. A failed
+release verification stops and the card goes back to the host for repair.
+There is no fallback kernel or interface on the card.
 
 ## Documentation
 

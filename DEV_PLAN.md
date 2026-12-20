@@ -149,7 +149,7 @@ installs and distinguish planned options from published support.
 
 | State | What it is |
 | --- | --- |
-| Installed reference | A remains recorded as v6.23-full. [Accepted stock-root release](ACTIVE_PATH.md) unchanged. |
+| Retired | A still runs the old stock ROCKNIX v6.23 release. Its tooling left `main` on 2026-12-20 (last at `fc41e3c`). Every other card gets the independent build. |
 | Integrated development build | B/B and C/C use [v6.23-i08fe2b7](docs/SOURCE_SYSTEM_HANDOFF.md#private-integration-at-08fe2b7) with independent Linux and multilib SYSTEM. Each card has its own provisioning and recovery bytes. |
 | Experiments | Both units have [7b370b2a safe mode](docs/BOOT_CONTRACT.md#independent-private-installations). No signed admission, production promotion or loader freeze. |
 
@@ -228,7 +228,7 @@ and other latency paths preserved. Neutral correctness and measurement
 work must preserve performance. Investigate missed milestones, duplicate
 launches, ownership loss and failures before promotion. Fault-test recovery
 separately. Follow [deployment rules](DEV_WORKFLOW.md) and the
-[acceptance boundary](ACTIVE_PATH.md#acceptance-boundary).
+[accepted behavior](REGRESSION_BASELINES.md).
 
 Update each workstream in place with the latest result and next decision.
 Use Git for history.

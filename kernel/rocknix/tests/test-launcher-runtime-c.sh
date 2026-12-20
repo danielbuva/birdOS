@@ -82,7 +82,7 @@ grep -Fq 'U-Boot frame reuse requires an active manifest-verified boot asset' \
 	exit 1
 }
 
-for BUILDER in build-stock-root-compat.sh build-stock-root-early-initramfs.sh; do
+for BUILDER in build-stock-root-early-initramfs.sh; do
 	if BIRD_LAUNCHER_PROFILE=deep \
 		"$ROOT/kernel/rocknix/$BUILDER" >"$TMP/$BUILDER.out" \
 		2>"$TMP/$BUILDER.err"; then

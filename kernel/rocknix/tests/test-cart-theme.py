@@ -283,7 +283,7 @@ class EarlyImageLimit(unittest.TestCase):
     def test_page_and_deploy_agree_on_the_early_image_limit(self):
         import re
         pattern = re.compile(r"^CART_BOOT_PACK_GZIP_MAX = (.+)$", re.M)
-        tool = pattern.search((ROOT / "kernel/rocknix/dev-release-tool.py").read_text()).group(1)
+        tool = pattern.search((ROOT / "kernel/rocknix/release_verify.py").read_text()).group(1)
         page = pattern.search((ROOT / "configurator/build-shelves.py").read_text()).group(1)
         self.assertEqual(tool, page)
 

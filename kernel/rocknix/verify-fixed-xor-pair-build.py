@@ -6,7 +6,6 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import pathlib
-import re
 import sys
 import tempfile
 
@@ -80,45 +79,6 @@ BASE = load_base()
 def verify_source_authority() -> None:
     if BASE.sha256(BASE.read(SOURCE_AUTHORITY)) != SOURCE_AUTHORITY_SHA256:
         BASE.fail("fixed-XOR source authority identity changed")
-
-
-def verify_card_target(bird: pathlib.Path, action: str) -> None:
-    """Read-only selected-kernel gate; caller holds the exact card lock."""
-    core = BASE.load_module("bird_fixed_xor_release", ROOT / "kernel/rocknix/dev-release-tool.py")
-    core.require_directory(bird, "BIRD volume")
-    for path in bird.iterdir():
-        name = path.name.casefold()
-        if name in {"bird-dev", "bird-dev-cleanup.tsv"} or name.startswith(".bird-dev-cleanup.tsv.dev-new."):
-            BASE.fail("mutable development or cleanup state blocks paired U-Boot")
-    releases = bird / "bird-releases"
-    core.require_directory(releases, "immutable releases")
-    for path in releases.iterdir():
-        if path.name.casefold() == "dev-current" or path.name.casefold().startswith(".dev-current.new."):
-            BASE.fail("mutable development release blocks paired U-Boot")
-    core.require_directory(bird / "extlinux", "selector directory")
-    selector_path = bird / "extlinux/extlinux.conf"
-    selector = BASE.read(selector_path)
-    if len(selector) > core.MAX_SELECTOR_BYTES:
-        BASE.fail("selector exceeds fixed bound")
-    release_id = core.parse_selector(selector)
-    if (not release_id or
-            not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", release_id) or
-            core.is_dev_release_id(release_id)):
-        BASE.fail("paired U-Boot requires an immutable selected release")
-    core.verify_selector_for_release(selector, release_id)
-    release = releases / release_id
-    manifest = core.verify_release(release, release_id, synthetic_modes=True)
-    if action == "--install":
-        expected_frame, expected_authority, authority_name = LZ4_SHA256, SOURCE_AUTHORITY_SHA256, SOURCE_AUTHORITY.name
-    elif action == "--restore-deferred-wifi":
-        expected_frame = "05f3b40c4d1c2b4255745b9814052b9e1d091f22f9bd1499a5841b41b24771bc"
-        expected_authority = "9469c0832d135340ff7839244dbe9ef42add6edb7f66b034a4a11e434fd14041"
-        authority_name = "source-kernel-irq-buttons-no-raid6-deferred-wifi-lz4.tsv"
-    else:
-        BASE.fail("unsupported fixed-XOR pair action")
-    if (BASE.sha256(BASE.read(release / "KERNEL")) != expected_frame or
-            manifest.input_digests.get(authority_name) != expected_authority):
-        BASE.fail("selected immutable kernel does not match the requested U-Boot bound")
 
 
 def authority(prefix: bytes) -> bytes:
@@ -262,21 +222,8 @@ def main() -> None:
     parser.add_argument("--lz4-b", type=pathlib.Path)
     parser.add_argument("--output", type=pathlib.Path)
     parser.add_argument("--verify-output", type=pathlib.Path)
-    parser.add_argument("--verify-card-target", type=pathlib.Path)
-    parser.add_argument("--action", choices=("install", "restore-deferred-wifi"))
     args = parser.parse_args()
     verify_source_authority()
-    if args.verify_card_target is not None:
-        if args.action is None or args.verify_output is not None or any(
-            getattr(args, name) is not None
-            for name in ("build_a", "build_b", "kernel_a", "kernel_b", "lz4_a", "lz4_b", "output")
-        ):
-            BASE.fail("card target verification requires only action and BIRD path")
-        verify_card_target(args.verify_card_target, "--" + args.action)
-        print("Fixed-XOR selected immutable kernel and no-dev boundary: VERIFIED")
-        return
-    if args.action is not None:
-        BASE.fail("action requires card target verification")
     if args.verify_output is not None:
         if any(
             getattr(args, name) is not None

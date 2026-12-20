@@ -24,7 +24,7 @@ else
 	temporary_logs=1
 fi
 
-# Same hermetic environment the dev gate uses (dev-release-tool.py).
+# Hermetic environment: no host build overrides or BIRD_* settings.
 for name in DATA OUTPUT CLANG LLD READELF CC CFLAGS CPPFLAGS LDFLAGS; do
 	unset "$name"
 done

@@ -26,6 +26,9 @@ if not args.sources and (not seed.TREE.is_dir() or not available):
     sys.exit(77)
 
 
+# Pinned digest of the reference-tree seed. Never repin automatically.
+STORAGE_SHA = "6d3953bc2eecb859a550129cd797e7b8ba9144f949375742631ffe8d1a093d6e"
+
 def source_defaults(inputs, tree):
     """Independent replay of the config subset of tools/system/console.sh."""
     lock = seed.HERE.parents[1] / "tools/system/sources"
@@ -166,7 +169,7 @@ with tempfile.TemporaryDirectory() as d:
     digest = seed.digest(a)
     if digest != seed.digest(b):
         raise SystemExit("seed depends on ambient build inputs")
-    if "STORAGE_SHA=" + digest not in (seed.HERE/"build-stock-root-compat.sh").read_text().splitlines():
+    if digest != STORAGE_SHA:
         raise SystemExit(f"unexpected seed {digest}; check e2fsprogs and mke2fs.conf, never repin automatically")
     assert a.stat().st_size == seed.SIZE
     assert seed.usage(a)["bytes_used"] < 24 * seed.MIB

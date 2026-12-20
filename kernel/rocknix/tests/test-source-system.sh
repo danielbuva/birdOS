@@ -887,10 +887,7 @@ import sys
 sys.path.insert(0, str(root))
 updates = runpy.run_path(str(root / "updates.py"))
 assert updates["KERNEL"] not in {row[0] for row in updates["offline"].PAIRINGS}
-builder = updates["INTEGRATION"] / "build-stock-root-compat.sh"
-# Private first-use profiles and the installed stock seed have distinct pins.
-stock, = [line.split("=")[1] for line in builder.read_text().splitlines() if line.startswith("STORAGE_SHA=")]
-assert len(stock) == len(updates["SEED"]) == 64 and stock != updates["SEED"]
+assert len(updates["SEED"]) == 64
 assert "storage_seed.py --tree defaults --source STORAGE" in (root / "image.sh").read_text()
 fixture = runpy.run_path(str(root / "card.py"))
 import tempfile
@@ -1208,7 +1205,7 @@ sys.path.insert(0, sys.argv[1])
 import card
 import updates
 
-stock = runpy.run_path(str(card.INTEGRATION / "dev-release-tool.py"))
+stock = runpy.run_path(str(card.INTEGRATION / "release_verify.py"))
 source = card.dev
 names = list(card.INPUT_PATHS)
 assert "linux/config" in names and "linux/rocknix-singleadc-joypad.c" in names

@@ -5,6 +5,10 @@ megabyte of compressed kernel costs about 46 ms before Linux starts. The
 generic ROCKNIX config builds in drivers for dozens of other boards. This
 directory trims it to what the RG34XX-SP has and birdOS uses.
 
+The independent kernel reuses the config, DTB tool and transforms here
+through `tools/system/kernel.sh`. Commands below that name the retired stock
+release builders are evidence only (last source at commit `fc41e3c`).
+
 ## Results (cloud cross-build, LZ4 -9 like the release)
 
 | Candidate | Image | LZ4 frame | vs today | Est. load saved |
@@ -89,8 +93,7 @@ wait. The driver does skip disabled nodes, so
 PHY, TV TCON, connector and HDMI sound card; the panel then binds alone. The
 muOS-era kernel spent about 9 ms on HDMI/CEC init plus a few ms registering the
 HDMI sound card, and dani counts 10 ms as worth it, so **HDMI-off is the release
-default**: `build-stock-root-compat.sh` installs the HDMI-off DTB unless
-`BIRD_HDMI=on` (`./build-and-deploy.sh --release --hdmi`). Because the next
+default**: builds install the HDMI-off DTB unless `BIRD_HDMI=on`. Because the next
 build's source is the active release, the builder accepts either DTB there and
 `--restore` rebuilds the exact shipping DTB when HDMI goes back on. The
 manifest's `dtb.img` input record describes the card's DTB (provider suffix
@@ -272,17 +275,9 @@ identity and trains memory on each boot. No unit's geometry is built in.
 
 ## Device handoff
 
-Use `./build-and-deploy.sh --release --device --trim1-kernel` with USB SSH
-available. The canonical release includes the matching modules and SYSTEM.
-Keep HDMI off for the panel build. Use `--hdmi` for the separate HDMI
-build. Do not swap kernels, DTBs or modules inside a verified release.
-Repair through the canonical workflow if verification fails.
-
-Check USB network and card mode, controls, games, audio, brightness,
-suspend and lid, charging, shutdown, Wi-Fi, Bluetooth and USB host.
-Compare at least 20 boots per build using `bird-bench.py boot -n 20`.
-See Stage 12 (`git show b9ba081:docs/history/ROADMAP_2026-12.md`)
-for the launch and return matrix, prior screening and physical gate.
+Do not swap kernels, DTBs or modules inside a verified release. Keep HDMI
+off for the panel build and use `BIRD_HDMI=on` for the separate HDMI build.
+Repair through the source handoff if verification fails.
 
 ## Boot initcall profile (2026-12-11)
 

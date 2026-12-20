@@ -25,7 +25,7 @@ INPUT_PATHS = {
 }
 # Only this isolated module instance knows the private inputs. Never relax
 # the installed release verifier or admit a trial kernel authority here.
-dev = runpy.run_path(str(INTEGRATION / "dev-release-tool.py"))
+dev = runpy.run_path(str(INTEGRATION / "release_verify.py"))
 dev["EXPECTED_INPUTS"].clear()
 dev["EXPECTED_INPUTS"].update(INPUT_PATHS)
 dev["OPTIONAL_SOURCE_KERNEL_INPUTS"].clear()
