@@ -313,6 +313,11 @@ and `bird-source-rc4-armhf`:
 | `core-beetle-pce-fast` | Rebuilt with its pinned identity | Reuse |
 | `apps`, `reader`, `providers`, all ARM32 outputs, SYSTEM | Removed. Their 7a73734 builds predate later reader, PSP and save fixes | `apps`, `apps-armhf`, `reader`, `providers`, then `system-multilib` and its test, from current `main` |
 
+The removed 7a73734 multilib SYSTEM (`51c29fda72f4`, 328,192,000 bytes) passed
+the service guest with defaults, overrides and a fresh seed, and the frontend
+save checks on both ABIs. It was not boot-tested from a card image and never
+ran on a handheld.
+
 **No stage after the base checks the recipe an earlier output came from.**
 `system-multilib` packs whatever is there. Before building, compare the
 recipe's inputs with the commit that made each output and remove stale ones.
