@@ -8,56 +8,66 @@ Read with the [roadmap](../ROADMAP.md), the [ownership map](../ROCKNIX_AUDIT.md#
 the [recipes and contracts](../tools/system/README.md) and the
 [runtime evidence](BOOT_TO_GAME_HANDOFF.md).
 
-## State on 15 December 2026
+## Private integration
 
-- **Source.** All components, both ABIs, the kernel, SPL, BL31, U-Boot,
-  early userspace and five system profiles build from declared inputs.
-- **Integrated build.** `239f7e24c6d0-multilib-a5c3eea0d1f6`, profile
-  console-multilib, with all 38 cores and both ABIs. Images come from badc7e8;
-  239f7e2 adds only virtual boot test changes. Identity, hashes and limits are
-  in the ignored `kernel/work/integration/candidate`. It is incremental: the
-  base, providers, port libraries, native apps, reader and 36 cores were
-  reused. A clean replay at this revision has not been run.
-- **Tests.** Mac host suite at 239f7e2: 117 passed, 0 failed, 3 skipped. Two of
-  the skipped tests then passed with local tools. The configurator browser test
-  did not run. Linux CI at 9d26576: 114 passed, 6 skipped. Multilib and full
-  boot virtually at 512, 1024 and 2048 MiB with panel and HDMI device trees,
-  and native boots too. Signed and native updates, interruption, revert,
-  repair and reinstall passed. **Verified (later host rehearsal):**
-  [be4a5a7](https://github.com/danielbuva/birdOS/commit/be4a5a7bc58f9300dafc571d9239d105ef8e1202)
-  subsequently passed six signed transitions around this December 15
-  multilib candidate using real images and synthetic save data. This
-  does not cover the December 16 rebuild or physical SD behavior.
-- **Device.** Never installed or booted on a handheld. On C the rebuild below
-  runs [as a whole system](BOOT_TO_GAME_HANDOFF.md#whole-source-system-on-c)
-  with its own PID 1 from memory, under the installed kernel.
-- **Left out on purpose.** The automatic save generation prototype (base 428f237,
-  `kernel/work/save-generation-prototype.patch`), the [loader candidate](BOOT_CONTRACT.md#measured-on-b-not-installed-experimental)
-  and unfinished recovery and trust proposals.
-- **Blocking an installed trial.** [Mixed save generations](BOOT_TO_GAME_HANDOFF.md#mixed-save-generations),
-  fixed in later source but not in this build, matched immutable
-  roots, the kernel size window, signed trust and data migration.
+**Current comparison.** `d68cc76357da-multilib-03c6cb28bfdc`, all languages,
+38 cores, both ABIs. SYSTEM assembled at 310e99b, private kernel pin and
+trial overlay at d68cc76. The ignored
+`kernel/work/integration/rc-checks/trial-310e99b/console-multilib/identity.tsv`
+records each stage, hash and length. Both frontends use 3911972 and full
+RELRO. The base predates the reader input change at 35d7fd8. This build
+also predates the later fMSX and standby fixes. A clean replay is pending.
 
-### Measured on C
+- All six SYSTEM inventories verified against the extracted bytes. Multilib
+  has 11,655 regular files, 972,405,290 bytes before compression and
+  327,753,728 bytes on disk. The common sparse seed hash starts with `82c37386a7b8`.
+- Full and multilib passed guest boot at 512, 1024 and 2048 MiB with the
+  panel and HDMI trees. Native also passed. Private signed rehearsals covered
+  split and native updates and six real profile transitions around multilib
+  including languages, pack removal and restoration, repair and user data.
+- C ran the system with its own PID 1 in RAM under the installed kernel.
+  No independent physical boot. Trust, installation, loader changes and
+  migration of real saves remain outside this trial. Keep the installed
+  reference and its recovery files intact.
 
-Installed programs against the integrated ones, from memory on the installed
-kernel. CPU 480 MHz, null audio and video, n=8, medians. These are process
-workloads, not launches to light or sound. The last column is a separate
-experiment with partial RELRO.
+### Matched trials on C
 
-| Workload | Installed | Integrated | With partial RELRO |
+The incremental 15 December assembly `239f7e24c6d0-multilib-a5c3eea0d1f6`
+reused the base, providers, reader, port libraries, native apps and 36 cores.
+The clean 16 December replay is `fd6314b714b5-multilib-ade635988af4`.
+Treat both as comparisons. For each row below, rotate programs from RAM
+on the installed kernel, CPUs 0–3 with the installed governor, null audio
+and video, two warmups, eight measured runs. Times are process medians in ms.
+
+| Workload | Installed | Earlier | Current |
 | --- | ---: | ---: | ---: |
-| GB, one frame (ms) | 235.0 | 285.6 | 243.7 |
-| GB, 600 frames (ms) | 1907.8 | 1848.9 | 1802.2 |
-| MPV, five frames (ms) | 627.6 | 583.1 | 522.1 |
-| MPV, peak RSS (KiB) | 42112 | 35684 | 35698 |
+| GB one frame vs 15 Dec | 95.8 | 111.9 | 59.6 |
+| GB one frame vs 16 Dec | 95.2 | 69.1 | 60.7 |
+| GB 600 frames vs 16 Dec | 651.1 | 584.0 | 576.9 |
+| MPV five frames vs 16 Dec | 231.1 | 187.0 | 184.5 |
+| ARM32 gpSP one frame vs 16 Dec | — | 67.0 | 57.8 |
+| ARM32 gpSP 600 frames vs 16 Dec | — | 380.5 | 368.8 |
 
-**Known regression:** a one-frame start is 51 ms slower. Full RELRO resolves
-about 15,000 library symbols at every start, against about 2,500 on the
-installed system. Partial RELRO resolves them on first use and recovers 42 ms.
-It leaves the function pointer table writable, as on the installed system. It
-stays an experiment. The rebuild below removes most of the lookups instead
-and keeps full RELRO.
+Keep full RELRO. The old partial RELRO experiment recovered 42 ms at
+480 MHz by allowing lazy binding. The new build resolves 5,033 startup
+symbols against 14,899 on 15 December and 5,031 on 16 December. The new
+one-frame GB process already beats the installed control in both comparisons.
+
+**Open ARM32 regression.** Optional DeSmuME, 160 unpaced frames without
+auto-load or auto-save, slowed from 12,623.5 to 12,728.8 ms in eight of
+eight pairs vs 16 December. With resume it went from 13,479.1 to 13,502.4 ms
+and peak RSS fell from 132,054 to 120,938 KiB. Crossing just the frontends
+on resume gave 13,376.2 ms for the new frontend and old core, 13,599.5 for
+the old frontend and new core. Investigate core `46e4cd27` against
+`6d6e7eec` with the save guarantees intact. One-frame startup improved in
+both modes. This comparison does not measure paced play or preferred DraStic.
+
+In six paired whole-system trials under the same installed kernel with
+CPUs 0–3 at the performance setting, application readiness moved from
+4041 [3940–4425] to 1497 [1482–1524] ms from PID 1. Settled process PSS
+fell from 39,048.5 to 35,001 KiB. These are [isolated runtime
+trials](BOOT_TO_GAME_HANDOFF.md#what-start-up-still-waits-for). The
+installed early menu does not wait for PID 1.
 
 ### Clean rebuild, 16 December
 
@@ -76,11 +86,10 @@ pinned CPU in an arm64 container, alternated runs, median (p95) ms:
 
 RetroArch resolves 5,031 symbols before main instead of 14,899. The rebuild
 also contains the save fixes up to fd6314b, so this is not the linking change
-alone. C has since [run it from memory](BOOT_TO_GAME_HANDOFF.md#whole-source-system-on-c)
-under the installed kernel. It becomes the one candidate after C repeats the
-process comparison above. Until then the earlier candidate is kept.
+alone. The matched hardware results above include the later integration
+changes as well.
 
-Differences from the candidate, 330 of 11,076 files in the multilib image:
+Differences from 15 December, 330 of 11,076 files in the multilib image:
 
 - Shared libraries and programs in both ABIs: the link option and FFmpeg's
   inputs. `ld.so.cache` follows them.
@@ -106,8 +115,9 @@ prefixes. Keep the lid closed and the 70% cap, and recheck USB limits and
 the protected timer after every reconnect. The supervised minimum on stable
 USB is 20%. See [screen-off charging](../DEV_WORKFLOW.md#screen-off-charging).
 
-- C reached usable menu, storage and apps at 2060, 2592 and 7203 ms from the
-  ARM counter (207, 739 and 5350 from Linux), one observation.
+- C reached usable menu, storage and apps at 2009, 2452 and 7323 ms from the
+  ARM counter (206, 649 and 5520 from Linux), one observation on the
+  current boot. The loader offset was 1802.845 ms.
 - The gauge held 70% for 1,005 samples over 4 h 11 min with charging paused.
   A natural restart at 68% is unobserved.
 - The installed suspend script logs a missing `/tmp/.process-kill-data` when
@@ -166,16 +176,9 @@ Raw trials stay private under `kernel/work/a53-results/cc-journey`. The lab
 scripts and test environment are in `kernel/work/retroarch/lab`. The
 serial-Image is a guest diagnostic. Never substitute it for the H700 kernel.
 
-~~~sh
-git pull --ff-only
-export PATH="/opt/homebrew/opt/llvm/bin:$PATH"
-export BIRD_SOURCE_VOLUME=bird-source-clean
-tools/system/build.sh check
-tools/system/build.sh system-packs-test
-tools/system/build.sh system-full-test
-tools/system/build.sh boot-test
-tools/system/build.sh update-test
-~~~
+Keep both historical pairs read-only. The base recipe has changed. Run
+checks against their matching commits or use an unused pair for current
+source.
 
 For the host suite put `kernel/work/retroarch/lab/testenv/bin` first in PATH,
 unset WORK and run `./run-host-tests.sh`. Assembly steps refuse to overwrite finished trees. Never deploy
@@ -186,24 +189,34 @@ the fetch stages need network access.
 
 ~~~sh
 (
+set -eu
 export BIRD_SOURCE_VOLUME=bird-source-new
+export PATH="/opt/homebrew/opt/llvm/bin:$PATH"
 for stage in fetch check base fetch-boot firmware kernel early \
-             fetch-cores cores apps clients system system-test \
+             fetch-cores cores apps clients saves system system-test \
              fetch-providers providers port-libs fetch-reader reader \
+             fetch-native-apps native-apps system-native system-native-test \
              system-full system-full-test system-packs system-packs-test \
-             fetch-armhf armhf apps-armhf system-multilib system-multilib-test \
-             boot-test update-test
+             fetch-armhf armhf apps-armhf saves-armhf \
+             system-multilib system-multilib-test
 do
-    tools/system/build.sh "$stage" || exit 1
+    tools/system/build.sh "$stage"
+done
+for profile in console-full console-multilib; do
+    for display in off on; do
+        BIRD_PROFILE=$profile BIRD_HDMI=$display tools/system/build.sh boot-test
+    done
+done
+BIRD_LANGUAGES=en,es,fr BIRD_IMAGE_SUFFIX=regional tools/system/build.sh system-multilib
+for stage in native-boot-test update-test native-update-test multilib-update-test; do
+    tools/system/build.sh "$stage"
 done
 )
 ~~~
 
-For the [native profile](../tools/system/README.md#native-applications-without-compatibility-imports)
-use fetch-native-apps and native-apps instead of fetch-providers, providers
-and port-libs. Keep fetch-reader and reader. Then run system-native,
-system-native-test, native-boot-test and, with full also built,
-native-update-test.
+For a [native-only build](../tools/system/README.md#native-applications-without-compatibility-imports)
+omit the compatibility providers and port libraries. Keep the reader.
+Testing transitions between profiles requires both endpoints.
 
 ## Current source assemblies
 
