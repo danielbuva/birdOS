@@ -68,12 +68,17 @@ static bool publish(void)
     bool ok = out && out->inode == game.inode && (!game.inode || out->device == game.device) &&
               bird_save_chunk(out, game.image, game.length) && !fstat(out->fd, &st) &&
               st.st_size == (off_t)game.length;
-    if (!bird_save_end(out, ok, NULL))
+    enum bird_publication result = bird_save_publish(out, ok, NULL);
+    if (result == BIRD_UNCHANGED)
         return false;
     game.device = st.st_dev;
     game.inode = st.st_ino;
     game.disk = game.length;
     game.created = false;
+    /* Directory sync failed after replacement. Retain the dirty image
+     * for retry against our new inode, still refusing outside changes. */
+    if (result != BIRD_COMMITTED)
+        return false;
     drop();
     __atomic_store_n(&drastic_save_failed, false, __ATOMIC_RELAXED);
     return true;

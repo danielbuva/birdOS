@@ -33,7 +33,11 @@ static int rzipstream_close(FILE *file)
 
 static int check_sync(int fd)
 {
-   return sync_error ? -1 : fsync(fd);
+   struct stat st;
+   assert(!fstat(fd, &st));
+   if (sync_error == (S_ISDIR(st.st_mode) ? 2 : 1))
+      return -1;
+   return fsync(fd);
 }
 
 #define fsync check_sync
@@ -60,6 +64,11 @@ int main(void)
    assert(!access(".", W_OK) && access(name, F_OK) && errno == ENOENT);
    assert(!bird_save_buffer("missing/path", "a", 1, false));
    assert(!bird_save_buffer(".", "a", 1, false));
+   assert(bird_save_buffer(name, "good", 4, false));
+   sync_error = 2;
+   assert(!bird_save_buffer(name, "visible", 7, false));
+   expect(name, "visible");
+   sync_error = 0;
    assert(bird_save_buffer(name, "good", 4, false));
    a = bird_save_begin(name, true);
    assert(a && bird_save_chunk(a, "old", 3));

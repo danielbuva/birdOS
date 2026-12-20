@@ -207,6 +207,18 @@ int main(void)
         memset(data + 1024, 70 + i, 512);
         verify();
     }
+    /* Sync and close of the directory follow the successful rename. */
+    for (int i = 6; i <= 7; i++) {
+        reset();
+        fault = i;
+        assert(update(0, 80 + i) && drastic_save_failed);
+        memset(data, 80 + i, 512);
+        verify();
+        reset();
+        assert(!update(1024, 90 + i) && !drastic_save_failed);
+        memset(data + 1024, 90 + i, 512);
+        verify();
+    }
     reset();
     /* Don't write a stale session over a replacement or a short file. */
     data[0] = 99;

@@ -996,7 +996,13 @@ The frontend used to truncate the destination on open and read the
 entire old state for Undo. With a 512-byte process limit C wrote 512
 bytes over a 3817-byte RZIP state and reported success. The source
 frontend now checks the stream, sync and close before replacing the
-file from the same directory. Undo pins the prior encoded file until
+file from the same directory. It then syncs and closes the directory
+of the resolved target. A failure at this last step leaves the complete
+replacement visible but reports uncertain durability. The DraStic adapter
+retains its dirty image against that new inode for retry. Linux arm64
+fault tests cover both sides of rename. Repeat on exFAT and measure
+this additional directory operation separately from the earlier C runs.
+Undo pins the prior encoded file until
 needed. Failed SRAM autosaves retry even without another change. No
 guarantee against power loss on exFAT. A second copy must fit while
 writing. Preserve explicit symlinks and fail closed on ambiguous links.

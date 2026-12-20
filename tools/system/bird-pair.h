@@ -191,21 +191,6 @@ static bool bird_ram_read(const char *path, void **data, size_t *size)
    return true;
 }
 
-static void bird_sync_parent(const char *path)
-{
-   char dir[PATH_MAX_LENGTH];
-   const char *leaf = strrchr(path, '/');
-   int fd;
-   if (!leaf || (size_t)(leaf - path) >= sizeof(dir) - 1)
-      return;
-   memcpy(dir, path, leaf - path + 1);
-   dir[leaf - path + 1] = '\0';
-   if ((fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC)) < 0)
-      return;
-   fsync(fd);
-   close(fd);
-}
-
 /* Rare path. Nothing is ever deleted or replaced to make room. */
 static bool bird_set_aside(const char *path)
 {
@@ -220,7 +205,9 @@ static bool bird_set_aside(const char *path)
          continue;
       if (errno != ENOENT || rename(path, name))
          return false;
-      bird_sync_parent(path);
+      int dir = bird_save_parent(name);
+      if (dir < 0 || !bird_save_sync(dir))
+         return false;
       RARCH_WARN("[SRAM] Kept the previous file as \"%s\".\n", name);
       return true;
    }
@@ -667,7 +654,9 @@ int bird_state_keep(const char *path, int bound)
       snprintf(name, sizeof(name), "%s.png", path);
       if (!lstat(name, &st) && S_ISREG(st.st_mode))
          rename(name, image);
-      bird_sync_parent(path);
+      int dir = bird_save_parent(name);
+      if (dir < 0 || !bird_save_sync(dir))
+         return -1;
       return slot;
    }
    return -1;

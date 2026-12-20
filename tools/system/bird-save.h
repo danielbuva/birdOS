@@ -1,6 +1,7 @@
 /* Commit in the save's directory on Linux. A failed command leaves
- * the old file usable. This cannot guarantee power-loss recovery on
- * unjournaled media. Both frontend ABIs use the upstream RZIP format. */
+ * the old file usable until rename. A failed directory sync leaves
+ * the new name visible but its durability unknown. Unjournaled media
+ * cannot guarantee power-loss recovery. Both ABIs use upstream RZIP. */
 #include <errno.h>
 #include <fcntl.h>
 #include <stdbool.h>
@@ -28,15 +29,42 @@ struct bird_save {
    char stage[];
 };
 
-static bool bird_save_end(struct bird_save *out, bool complete,
+/* Keep the directory open from before rename until the new entry is
+ * synced. Use the resolved target's directory for explicit save links. */
+static int bird_save_parent(char *name)
+{
+   char *leaf = strrchr(name, '/');
+   int fd;
+   if (!leaf)
+      return open(".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+   leaf++;
+   char saved = *leaf;
+   *leaf = 0;
+   fd = open(name, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+   *leaf = saved;
+   return fd;
+}
+
+static bool bird_save_sync(int dir)
+{
+   int result;
+   do
+      result = fsync(dir);
+   while (result && errno == EINTR);
+   return !close(dir) && !result;
+}
+
+enum bird_publication { BIRD_UNCHANGED, BIRD_VISIBLE, BIRD_COMMITTED };
+
+static enum bird_publication bird_save_publish(struct bird_save *out, bool complete,
       struct bird_previous *undo)
 {
    struct stat file, entry;
    struct bird_previous prior = {-1, 0};
-   bool own;
+   bool own, renamed = false;
    bool ok = false;
    if (!out)
-      return false;
+      return BIRD_UNCHANGED;
 #ifndef BIRD_SAVE_RAW
    if (out->zip && rzipstream_close(out->zip) != 0)
       complete = false;
@@ -63,17 +91,39 @@ static bool bird_save_end(struct bird_save *out, bool complete,
       else
          ok = !out->inode && errno == ENOENT;
    }
-   if (close(out->fd) || (ok && rename(out->stage, out->target)))
+   if (close(out->fd))
       ok = false;
+   if (ok)
+   {
+      int dir = bird_save_parent(out->stage);
+      if (dir < 0)
+         ok = false;
+      else if (rename(out->stage, out->target))
+      {
+         close(dir);
+         ok = false;
+      }
+      else
+      {
+         renamed = true;
+         ok = bird_save_sync(dir);
+      }
+   }
    if (ok && undo)
       *undo = prior;
    else if (prior.fd >= 0)
       close(prior.fd);
-   if (own && !ok)
+   if (own && !renamed)
       unlink(out->stage);
    free(out->resolved);
    free(out);
-   return ok;
+   return ok ? BIRD_COMMITTED : renamed ? BIRD_VISIBLE : BIRD_UNCHANGED;
+}
+
+static bool bird_save_end(struct bird_save *out, bool complete,
+      struct bird_previous *undo)
+{
+   return bird_save_publish(out, complete, undo) == BIRD_COMMITTED;
 }
 
 static struct bird_save *bird_save_begin(const char *path, bool compress)
