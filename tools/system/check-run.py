@@ -38,6 +38,9 @@ trap 'rm -f /run/bird/kiosk-ready; exit 0' TERM
 echo $$ >/run/bird/check-run/kiosk
 tr '\0' '\n' </proc/$$/environ >/run/bird/check-run/kiosk-env
 [ ! -e /run/bird/check-run/kiosk-fails ] || exit 1
+if [ -e /run/bird/check-run/install-reader ]; then
+    ln -s incomplete /storage/roms/ports/KOReader.sh
+fi
 sleep .1
 echo ready >/run/bird/kiosk-ready.tmp
 mv /run/bird/kiosk-ready.tmp /run/bird/kiosk-ready
@@ -564,6 +567,80 @@ def check_port(client, helper):
     print("PASS port declined providers, settings and files", flush=True)
 
 
+def check_media(client):
+    """A queued selection can start before general services finish."""
+    general, profile = RUN / "application-contract-ready", RUN / "profile-contract-ready"
+    full = general.read_bytes()
+    original = profile.read_bytes() if profile.exists() else None
+    album = Path("/storage/media")
+    song = album / "LISTEN/A & B.flac"
+    movie = album / "WATCH/Two words.mp4"
+    book = album / "READ/It's a book.EpUb"
+    port = PORT.parent / "KOReader.sh"
+    folder = PORT.parent / "koreader"
+
+    def launch(kind, path, decline=False, fail=False, install=False):
+        for item in WORK.iterdir():
+            item.unlink()
+        if fail:
+            (WORK / "kiosk-fails").touch()
+        if install:
+            (WORK / "install-reader").touch()
+        (WORK / "mode").write_text("exit 0")
+        REQUEST.write_text(f"{kind}\n\nMedia\n{path}\n")
+        rc = subprocess.run([client, "run", REQUEST], timeout=10).returncode
+        expected = 75 if decline else 1 if fail else 125 if install else 0
+        assert rc == expected, (path, rc, LATEST.read_text())
+        assert REQUEST.exists() == decline
+        clean()
+        if decline or fail or install:
+            assert not (WORK / "record").exists()
+            return
+        args = (WORK / "args").read_text().splitlines()
+        env = (WORK / "env").read_text().splitlines()
+        assert "WAYLAND_DISPLAY=wayland-1" in env
+        assert "boundary=systemd-scope" in (WORK / "record").read_text()
+        if kind == 7:
+            assert args == ["reader.lua", str(path)] and "KO_MULTIUSER=1" in env
+            assert "KO_HOME=/storage/.config/koreader" in env and "SDL_FULLSCREEN=1" in env
+        else:
+            assert args == [str(path), "kiosk"], args
+
+    for path in (song, movie, book):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("fixture")
+    try:
+        profile.write_text("contract_revision=bird-profiles-v1\npublished_uptime=1.00\n")
+        general.unlink()
+        launch(6, song)
+        launch(6, movie)
+        launch(7, book)
+        assert not general.exists()
+        launch(7, book, fail=True)
+        launch(7, book, install=True)
+        assert port.is_symlink()
+        port.unlink()
+        for path in (port, folder):
+            path.symlink_to("incomplete")
+            launch(7, book, decline=True)
+            path.unlink()
+        folder.mkdir()
+        launch(7, book, decline=True)
+        folder.rmdir()
+        for kind, path in ((7, movie), (6, book), (6, album / "LISTEN/missing"),
+                           (7, album / "READ/../READ/book.pdf")):
+            launch(kind, path, decline=True)
+    finally:
+        general.write_bytes(full)
+        if original is None:
+            profile.unlink(missing_ok=True)
+        else:
+            profile.write_bytes(original)
+        for path in (song, movie, book):
+            path.unlink(missing_ok=True)
+    print("PASS early player and reader, kiosk failure, retained reader port and dangling installs", flush=True)
+
+
 def prepare_port():
     """What the script's first port launch leaves behind in each boot."""
     folder = Path("/storage/roms/ports")
@@ -602,20 +679,25 @@ if __name__ == "__main__":
     prepare_port()
     for name, text, target in (("frontend", FRONTEND.replace("@FIRST@", "--bird-session"), "/usr/bin/retroarch"),
                                ("ppsspp", FRONTEND.replace("@FIRST@", "--pause-menu-exit"), "/usr/bin/ppsspp"),
+                               ("reader", FRONTEND.replace("@FIRST@", "reader.lua"), "/usr/lib/koreader/luajit"),
+                               ("player", FRONTEND.replace('[ "$1" = @FIRST@ ]', '[ "$2" = kiosk ]'), "/flash/bird/bird-mpv-player.sh"),
+                               ("controls", "#!/bin/sh\nexit 0\n", "/flash/bird/bird-mpv-controls"),
                                ("kiosk", KIOSK, "/flash/bird/bird-kiosk")):
         stand_in = RUN / ("check-" + name)
         stand_in.write_text(text)
         stand_in.chmod(0o755)
-        # The fixture's card has no kiosk. SYSTEM has the other two.
-        if name == "kiosk":
+        # The guest's small fake flash has no runtime executables here.
+        if name in ("kiosk", "player", "controls"):
             Path(target).touch()
         subprocess.run(["mount", "--bind", stand_in, target], check=True)
     try:
         check(*sys.argv[1:])
         check_psp(*sys.argv[1:])
         check_port(*sys.argv[1:])
+        check_media(sys.argv[1])
     finally:
-        for target in ("/usr/bin/retroarch", "/usr/bin/ppsspp", "/flash/bird/bird-kiosk"):
+        for target in ("/usr/bin/retroarch", "/usr/bin/ppsspp", "/usr/lib/koreader/luajit",
+                       "/flash/bird/bird-mpv-player.sh", "/flash/bird/bird-mpv-controls", "/flash/bird/bird-kiosk"):
             subprocess.run(["umount", target], check=True)
         # Later checks unpack the real PortMaster here.
         shutil.rmtree(MAPPER.parent)

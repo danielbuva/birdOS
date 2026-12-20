@@ -680,13 +680,20 @@ run both arms. Remove `/tmp/bird-pid1` when done.
 
 ## One game, one process
 
-`run-content.sh` starts every kind of content, and every game pays for all of
-it. [bird-run.h](bird-run.h) is the owner for RetroArch, PSP games and ports, inside
-`bird-scope`. The supervisor calls `bird-scope run REQUEST` first. It exits
-with 75 before touching the request when it does not recognize something, and
-the script then runs as before: other content, a live compositor, the fMSX
-BIOS copy, an unmanaged save profile, a missing contract, a player's own
-binds or profile files, and the first launch that repairs `retroarch.cfg`.
+The supervisor first calls `bird-scope run REQUEST`. [bird-run.h](bird-run.h)
+owns fixed RetroArch, PSP and port sessions and the built-in player and
+reader. Exit 75 leaves the request for the script. Examples include a live
+compositor, an fMSX BIOS copy, unmanaged saves, custom profiles or binds
+and the first launch that repairs `retroarch.cfg`.
+
+On a configured panel the built-in player and reader can start bird-kiosk
+from the profile contract while audio services start. Require the exact
+display exports and final export link or wait for full readiness. Keep the
+MPV wrapper, one input owner and the position adapter. Check both spellings
+of Ports and recheck for an existing KOReader script, installation or
+dangling link just before exec. Leave split media to the verified route.
+The guest withholds general readiness, forces a kiosk failure and starts a
+port installation while the reader is gated.
 
 An early selection can need a service job before the foreground job.
 The manager accepts one subscription per connection. Reuse its

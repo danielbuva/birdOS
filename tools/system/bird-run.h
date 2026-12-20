@@ -1,12 +1,12 @@
-/* One RetroArch game, PSP game or port, from the launch request to the menu.
+/* One fixed application, from the launch request to the menu.
  *
- * run-content.sh starts every kind of content. These games need little of
+ * run-content.sh starts every kind of content. These applications need little of
  * it: no network or extraction, and settings that are already in place on
  * almost every launch. This owner does that one job in one process. It
  * declines whatever it does not recognize before it changes anything the
  * script reads, and the script then handles the launch.
  *
- * RetroArch drives the panel itself. PPSSPP and ports get the kiosk
+ * RetroArch drives the panel itself. Other providers use the kiosk
  * compositor, as a child that the kernel kills if this process dies.
  *
  * The script needs a second service to clean up after its own crash. Here
@@ -30,6 +30,9 @@
 #define PROFILES "/storage/.config/profile.d"
 #define RA_CONFIG "/storage/.config/retroarch/retroarch.cfg"
 #define ROMS "/storage/roms/"
+#define MEDIA "/storage/media/"
+#define PLAYER "/flash/bird/bird-mpv-player.sh"
+#define READER_DIR "/usr/lib/koreader"
 #define PROVIDERS "/usr/lib/libretro/"
 #define EXEC_LOG "/var/log/exec.log"
 #define KIOSK "/flash/bird/bird-kiosk"
@@ -81,7 +84,7 @@ struct game {
     char boot[37], token[40], unit[64], lease[96], log[128];
     int kind, signals, kiosk_fd;
     pid_t kiosk;
-    enum { RETROARCH, PSP, PORT } app;
+    enum { RETROARCH, PSP, PORT, PLAYER_APP, READER } app;
 };
 
 static void stage(const char *name)
@@ -158,14 +161,15 @@ static bool requested(struct game *g, const char *request)
             return false;
         *p++ = 0;
     }
-    if (*p || strlen(line[0]) != 1 || !strchr("12345", *line[0]) ||
+    if (*p || strlen(line[0]) != 1 || !strchr("1234567", *line[0]) ||
         strlen(line[2]) >= sizeof(g->name) || strlen(line[3]) >= sizeof(g->path))
         return false;
     g->kind = *line[0] - '0';
     strcpy(g->name, line[2]);
     strcpy(g->path, line[3]);
-    const char *title = g->path + sizeof(ROMS) - 1;
-    if (strncmp(g->path, ROMS, sizeof(ROMS) - 1) || strpbrk(title, "\"\\"))
+    const char *root = g->kind >= 6 ? MEDIA : ROMS;
+    const char *title = g->path + strlen(root);
+    if (strncmp(g->path, root, strlen(root)) || strpbrk(title, "\"\\"))
         return false;
     for (const char *c = title; *c; c++)
         if ((unsigned char)*c < 32 || *c == 127)
@@ -182,6 +186,25 @@ static bool requested(struct game *g, const char *request)
     bool script = length > 3 && !strcmp(title + length - 3, ".sh");
     if (!title[n] || script != (g->kind == 3))
         return false;
+    if (g->kind >= 6) {
+#ifdef BIRD_SPLIT
+        /* Only the signed option map may authorize a packed player. */
+        return false;
+#else
+        static const struct tuple player = { NULL, "mpv", "mpv", "mpv" };
+        static const struct tuple reader = { NULL, "koreader", "koreader", "luajit" };
+        const char *dot = strrchr(title, '.');
+        if (g->kind == 6 && (!strncmp(title, "WATCH/", 6) || !strncmp(title, "LISTEN/", 7))) {
+            g->app = PLAYER_APP;
+            g->tuple = &player;
+        } else if (g->kind == 7 && !strncmp(title, "READ/", 5) && dot &&
+                   (!strcasecmp(dot, ".epub") || !strcasecmp(dot, ".pdf"))) {
+            g->app = READER;
+            g->tuple = &reader;
+        }
+        return g->tuple != NULL;
+#endif
+    }
     for (size_t i = 0; i < sizeof(tuples) / sizeof(*tuples); i++)
         if (strlen(tuples[i].folder) == n && !strncmp(tuples[i].folder, title, n))
             g->tuple = &tuples[i];
@@ -208,6 +231,23 @@ static bool guide(const struct game *g)
     return present(path) || present("/storage/.config/sdl2text/game_guide.path");
 }
 
+static bool missing(const char *path)
+{
+    struct stat st;
+    return lstat(path, &st) < 0 && errno == ENOENT;
+}
+
+/* A port, a dangling link or an uncertain view of the card gives the
+ * script ownership. Check again in the gated child before opening a book. */
+static bool reader_available(void)
+{
+    struct stat lower, upper;
+    return !stat(ROMS "ports", &lower) && S_ISDIR(lower.st_mode) &&
+           !stat(ROMS "Ports", &upper) && lower.st_dev == upper.st_dev && lower.st_ino == upper.st_ino &&
+           missing(PORTS "KOReader.sh") && missing(PORTS "koreader") &&
+           !access(READER_DIR "/luajit", X_OK) && filled(READER_DIR "/reader.lua");
+}
+
 /* Only a managed save profile with a reviewed core identity comes here.
  * PPSSPP and ports have one provider each and keep their own save layout. */
 static bool provider(struct game *g)
@@ -223,6 +263,11 @@ static bool provider(struct game *g)
             return false;
     if (g->app && (!filled(KIOSK) || guide(g)))
         return false;
+    if (g->app == READER)
+        return filled(g->path) && reader_available();
+    if (g->app == PLAYER_APP)
+        return filled(g->path) && !access(PLAYER, X_OK) && !access("/usr/bin/mpv", X_OK) &&
+               !access("/flash/bird/bird-mpv-controls", X_OK);
     if (g->app == PSP)
         return present("/storage/roms/savestates/psp/ppsspp-sa");
     /* The script verifies and prepares PortMaster once in each boot. */
@@ -273,9 +318,21 @@ static bool contract(const char *name, const char *revision)
 
 static bool contracts(const struct game *g)
 {
-    /* Only RetroArch can start before the platform work has finished. */
-    return (!g->app && contract(BIRD_RUN "/profile-contract-ready", "bird-profiles-v1")) ||
-           contract(BIRD_RUN "/application-contract-ready", "bird-application-v1");
+    if ((!g->app || g->app == PLAYER_APP || g->app == READER) &&
+        contract(BIRD_RUN "/profile-contract-ready", "bird-profiles-v1")) {
+        if (!g->app)
+            return true;
+        /* The kiosk never reads Sway's config. The player sources the
+         * profile, so require the exact outputs the late writers retain. */
+        char text[256];
+        static const char link[] = "/etc/profile.d/999-export";
+        if (readlink(PROFILES "/999-export", text, sizeof(text)) == (ssize_t)sizeof(link) - 1 &&
+            !memcmp(text, link, sizeof(link) - 1) &&
+            load(PROFILES "/095-sway", text, sizeof(text)) > 0 &&
+            !strcmp(text, "WLR_DRM_DEVICES=/dev/dri/card1\nWLR_BACKENDS=drm,libinput\nWLR_CON=DSI-1\n"))
+            return true;
+    }
+    return contract(BIRD_RUN "/application-contract-ready", "bird-application-v1");
 }
 
 static int interrupted(const struct game *g, int timeout)
@@ -705,7 +762,12 @@ static void child(struct game *g, int gate)
         /* Ports bring engines that the workaround file may name. */
         env[fixed + 1] = "PYTHONPYCACHEPREFIX=" PORT_CACHE;
         env[fixed + 2] = "PYTHONDONTWRITEBYTECODE=1";
-    } else {
+    } else if (g->app == READER) {
+        env[fixed + 1] = "KO_HOME=/storage/.config/koreader";
+        env[fixed + 2] = "KO_MULTIUSER=1";
+        env[fixed + 3] = "SDL_FULLSCREEN=1";
+        env[fixed + 4] = "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1";
+    } else if (g->app != PLAYER_APP) {
         env[fixed + 1] = NO_WORKAROUNDS;
     }
     for (int i = 1; !g->app && i < 7; i++)
@@ -720,6 +782,17 @@ static void child(struct game *g, int gate)
         int log = open(EXEC_LOG, O_WRONLY | O_APPEND | O_CLOEXEC);
         if (log < 0 || dup2(log, 1) < 0 || dup2(log, 2) < 0)
             _exit(125);
+    }
+    if (g->app == PLAYER_APP) {
+        /* Keep the single controls owner and MPV position adapter. */
+        execve(PLAYER, (char *const[]){ PLAYER, g->path, "kiosk", NULL }, (char **)env);
+        _exit(127);
+    }
+    if (g->app == READER) {
+        if (!reader_available() || chdir(READER_DIR))
+            _exit(125);
+        execve("./luajit", (char *const[]){ "./luajit", "reader.lua", g->path, NULL }, (char **)env);
+        _exit(127);
     }
     execve(program, g->app == PSP ? (char *const[]){ program, "--pause-menu-exit", g->path, NULL } :
                     g->app == PORT ? (char *const[]){ program, g->path, NULL } : args, (char **)env);

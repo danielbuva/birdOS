@@ -324,11 +324,13 @@ host; it does not add a U-Boot A/B state machine.
    with a two-second timeout. Retries leave mute, modules and the saved
    configuration alone.
 
-   Source, not installed: that early handoff also publishes
-   `/run/bird/profile-contract-ready` when no later step would rewrite a
-   file a game reads. A RetroArch game on the panel starts from it.
-   Compositor sessions, media and PortMaster still wait for the full
-   contract, as does every game on a card without that marker.
+   The independent build can publish `/run/bird/profile-contract-ready`
+   when the profiles and game settings are stable. A panel game can use
+   that handoff. The built-in player and reader also require the final
+   display profile and export link before starting the kiosk early. The
+   kiosk and audio must be ready before the client runs. Missing or
+   uncertain prerequisites keep the full application gate. Split media
+   still needs its selection and mount checks.
 
    The stock hwdb service ordering stays in place.
    A SYSTEM repacked with `SYSTEM_PREBUILT_HWDB=1` carries the compiled
