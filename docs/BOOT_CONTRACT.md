@@ -396,8 +396,9 @@ The board tree and archive occupy sectors [34,872, 34,968) and
 directory at 58,668. Reading all three as one range would transfer 2,890
 unrelated sectors (about 62 ms at 23.8 MB/s) before accounting for
 placement and copying. Preserve separate reads. Recheck allocation
-after every file change. No alignment rule follows from the current
-[SD evidence](../kernel/uboot-fast/jump/README.md#where-to-look-for-a-pause).
+after every file change. Card B's advertised 4 MiB allocation unit
+does not explain the [read pauses](../kernel/uboot-fast/jump/README.md#where-to-look-for-a-pause).
+No alignment rule follows from the current evidence.
 
 ### P3. A versioned boot record (Proposed, Owner review)
 

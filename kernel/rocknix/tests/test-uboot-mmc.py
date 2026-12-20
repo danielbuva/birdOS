@@ -139,6 +139,61 @@ def verify_trace(tmp, raw):
     report["annotate_windows"](dict(reads=[row]), 4096)
     assert row["windows"] == 2 and row["long_gaps"][0]["interior_boundaries"] == 1
     assert row["long_gaps"][1]["descriptor_lbas"] == [4219, 4240]
+    verify_file_times(report)
+
+
+def verify_file_times(report):
+    # Five commands. The first crosses the phase timer's 32-bit wrap.
+    # The kernel has two reads, with a 30 ms delay inside the MMC counters
+    # but after the instrumented commands, as with a delayed stop.
+    def fixture(base):
+        def at(us):
+            return (base + us) * 24
+        def words(xs):
+            return struct.pack(f">{len(xs)}Q", *xs).hex()
+        points = [10, 20, 30, 40, 1000, 40000, 41000, 42000, 0, 43000, 44000, 45000, 46000]
+        cells = [at(32), at(36), at(43100)]
+        for start, elapsed, size, n in ((50, 201, 512, 1), (1100, 33000, 1536, 2),
+                                        (40010, 401, 1024, 1), (41010, 401, 512, 1)):
+            cells.extend([at(start), elapsed * 24, size, n])
+        raw = {"bird,boot-ticks": words([24000000, *(at(p) if p else 0 for p in points)]),
+               "bird,boot-detail": words(cells)}
+        rows = [(1, 300, 200), (1, 1150, 1000), (2, 2400, 2000),
+                (2, 40300, 400), (1, 41500, 400)]
+        cmd = b"".join(struct.pack(">3Q", n << 40, at(start), at(start + length))
+                       for n, start, length in rows)
+        old = report["commands"](cmd, 24000000)
+        reads = [dict(blocks=n, begin_us=(base + start) & 0xffffffff, end_us=length)
+                 for n, start, length in rows]
+        return raw, old, dict(source="sd-phases", reads=reads, total=5)
+
+    times = report["file_times"]
+    raw, old, new = fixture((1 << 32) - 400)
+    result = times(old, raw)
+    assert times(new, raw) == result
+    assert result["selector"]["before_first_us"] == 250
+    assert result["kernel"] == dict(first_read=1, reads=2, before_first_us=50, read_us=33000,
+                                    commands_us=3000, read_outside_commands_us=30000)
+    assert result["dtb"]["first_read"] == 4
+    def rejected(result, sample=raw):
+        try:
+            times(result, sample)
+        except ValueError:
+            return
+        raise AssertionError("ambiguous per-file attribution")
+    rejected(dict(new, total=6))
+    rejected(dict(old, total=None))
+    rejected(new, {"bird,boot-ticks": raw["bird,boot-ticks"]})
+    for edit in (dict(error=True), dict(recovered=True), dict(end_us=None), dict(blocks=2),
+                 dict(begin_us=600), dict(begin_us=0xffffffff - 365), dict(end_us=203)):
+        reads = new["reads"]
+        rejected(dict(new, reads=[dict(reads[0], **edit), *reads[1:]]))
+    rejected(dict(new, reads=[new["reads"][i] for i in (0, 2, 1, 3, 4)]))
+    # A wrap in the 64-bit multiply before division is different from
+    # truncating the converted time. Do not try to bridge the discontinuity.
+    raw, old, new = fixture((1 << 64) // 24000000 - 400)
+    rejected(new, raw)
+    assert times(old, raw)["kernel"] == result["kernel"]
 
 
 def main():

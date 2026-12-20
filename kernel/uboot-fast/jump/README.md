@@ -598,6 +598,17 @@ identified. Of integer widths from 128 to 32,768 sectors, 121 fit within
 10 ms. Some later files had zero excess. Neither the duration of a slow
 episode nor an internal card boundary can be inferred from these totals.
 
+Card B actually advertises a **4 MiB** allocation unit. Its cached
+SD Status bits 431:428 held 9 ([Linux decoding](https://github.com/torvalds/linux/blob/v7.0/drivers/mmc/core/sd.c#L268-L281),
+[size table](https://github.com/torvalds/linux/blob/v7.0/drivers/mmc/core/sd.c#L49-L55)).
+Linux reported a preferred erase size of 4,194,304 bytes. This is an
+[erase hint](https://github.com/torvalds/linux/blob/v7.0/drivers/mmc/core/core.c#L1392-L1406).
+Counting 8,192-sector regions from LBA zero gives 25 waits for FAT and
+three for each raw read, missing by 61.81–68.12 ms. Even shifting the
+origin, 15,492 sectors can intersect at most three such regions. The
+zstd residual alone stays at least 64.46 ms. Keep allocation policy
+separate from the pause hypothesis.
+
 A discriminator is the **position** of each wait within a long read.
 At LBA 38,728 the first interior 4,096-sector boundary is 2,232 sectors
 in. A 64 KiB descriptor covers sectors 2,176–2,303 of this command.
@@ -671,6 +682,23 @@ per traced boot includes card-to-partition time and the selected disk.
 Window counts are optional arithmetic over recorded commands. The old
 format measures only the outer command interval. All 344 commands in 11
 old traces reproduced their LBAs, lengths and intervals. None was slow.
+
+Add `--files` to compare the command intervals to the four file calls.
+This needs a complete trace with successful reads, no retries, matching
+command and sector counts and nonoverlapping times inside each call.
+Drop the flag to inspect partial or failed traces. For each file,
+`first_read` is the zero-based index in `reads` and `before_first_us`
+starts at the file marker. The phase timer uses the same physical
+counter as the markers, converted to whole microseconds and then
+truncated to 32 bits.
+
+`read_outside_commands_us` subtracts command durations from recorded
+read time. It includes wrapper work and any separate stop. It excludes
+work between block reads, such as FAT processing. On the old traces
+this residual summed to 11.37–12.38 **µs** per boot, including
+6.29–7.00 µs for the kernel. The new phase stamps are further inside
+the driver and quantized. Allow up to one microsecond per command in
+either direction and measure their own control before comparison.
 
 * Both versions use big-endian 32-bit cells. Seven header cells give version,
   row width, total and retained requests, gap threshold in microseconds,

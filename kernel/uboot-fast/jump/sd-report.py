@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Read birdjump SD observations offline. Emit one JSON object per traced boot."""
 import argparse
+from functools import lru_cache
 import json
 from pathlib import Path
+import runpy
 import struct
 
 # sd-phases.patch v1/v2. All times except begin_us are relative to begin_us.
@@ -127,7 +129,69 @@ def annotate_windows(result, sectors):
     result.update(window_sectors=sectors, windows_in_recorded_reads=count)
 
 
-def reports(out, labels, sectors=None):
+@lru_cache(maxsize=1)
+def timing():
+    return runpy.run_path(str(Path(__file__).with_name("report.py")))
+
+
+def file_times(result, raw):
+    """Bind only complete command sets to the same boot's getfile intervals."""
+    abi = timing()
+    hz, *ticks = abi["cells"](raw["bird,boot-ticks"])
+    stages = dict(zip(abi["SLOTS"], ticks))
+    detail = abi["nested"](raw, hz)
+    names = abi["FILES"]
+    reads = result["reads"]
+    if (not detail or stages["file4"] or result["total"] != len(reads)
+            or any(r.get("error") or r.get("recovered") or r["end_us"] is None for r in reads)
+            or sum(detail[n + "_commands"] for n in names) != len(reads)):
+        raise ValueError("need four files and a complete read trace without retries")
+    starts = abi["cells"](raw["bird,boot-detail"])[3:19:4]
+    phases = result["source"] == "sd-phases"
+    files = {}
+    index = 0
+    for i, name in enumerate(names):
+        count = detail[name + "_commands"]
+        group = reads[index:index + count]
+        if not count or sum(r["blocks"] for r in group) * 512 != detail[name + "_bytes"]:
+            raise ValueError(f"{name} read count or size mismatch")
+        start, finish = starts[i], stages[f"file{i}"]
+        if phases:
+            # The linked timer_get_us multiplies CNTPCT by 10^6 before
+            # division. Allow the 32-bit row time to wrap, without guessing
+            # across a wrap of the 64-bit intermediate or a full timer cycle.
+            start *= 1000000
+            finish *= 1000000
+            if start >> 64 != finish >> 64:
+                raise ValueError("timer conversion wrapped inside file")
+            origin = (start % (1 << 64)) // hz
+            span = (finish % (1 << 64)) // hz - origin
+            if span > NONE:
+                raise ValueError("ambiguous file timer")
+            offsets = [(r["begin_us"] - origin) & NONE for r in group]
+        else:
+            # cmd-trace has full counter timestamps rounded to nanoseconds.
+            origin = round(start * 1e6 / hz, 3)
+            span = round(finish * 1e6 / hz, 3) - origin
+            offsets = [r["begin_us"] - origin for r in group]
+        last = 0
+        for off, r in zip(offsets, group):
+            if off < last - .002 or off + r["end_us"] > span + .002:
+                raise ValueError(f"command outside {name} or out of order")
+            last = off + r["end_us"]
+        outer = detail[name + "_mmc"] * 1000
+        inner = sum(r["end_us"] for r in group)
+        # Each quantized duration can differ by less than one timer unit.
+        if inner - outer > count * (1 if phases else .001):
+            raise ValueError(f"{name} commands exceed read time")
+        files[name] = dict(first_read=index, reads=count, before_first_us=round(offsets[0], 3),
+                           read_us=round(outer, 3), commands_us=round(inner, 3),
+                           read_outside_commands_us=round(outer - inner, 3))
+        index += count
+    return files
+
+
+def reports(out, labels, sectors=None, files=False):
     trials = {}
     for line in (out / "trials.jsonl").read_text().splitlines():
         trial = json.loads(line)
@@ -160,6 +224,8 @@ def reports(out, labels, sectors=None):
             result = commands(bytes.fromhex(trial["cmds"]), hz)
         if sectors is not None:
             annotate_windows(result, sectors)
+        if files:
+            result["files"] = file_times(result, sample["uboot_ticks"])
         sd = sample.get("sd_milestones_us")
         steps = sample.get("init_steps_ms") or {}
         yield dict(boot_id=ident, label=label, disk_target=sample.get("disk_target"),
@@ -173,9 +239,10 @@ if __name__ == "__main__":
     parser.add_argument("out", type=Path)
     parser.add_argument("labels", nargs="*")
     parser.add_argument("--window-sectors", type=int, help="compare gaps with aligned regions of N sectors")
+    parser.add_argument("--files", action="store_true", help="match complete traces to the four file calls")
     args = parser.parse_args()
     try:
-        result = list(reports(args.out, args.labels, args.window_sectors))
+        result = list(reports(args.out, args.labels, args.window_sectors, args.files))
     except (KeyError, TypeError, ValueError, OSError, struct.error) as err:
         raise SystemExit(f"SD report unavailable: {err}") from err
     if not result:
