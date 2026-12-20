@@ -45,7 +45,7 @@ Keep personal saves out of this profile.
 - Closed boot with native charge guard initially failed the volume step
   and persisted standby mute through restart (apps at 4960 ms, n=1).
   With the new route and volume scripts in local service overrides,
-  apps reached 3280–3310 ms (n=2). First software wake restored the
+  apps reached 3250–3330 ms (n=10). First software wake restored the
   previously audible speaker at 55. Deliberate mute survived close and
   wake. Retest early wake and accessory changes on the integrated root.
   Start open for timings because early standby can save the temporary
@@ -60,6 +60,53 @@ Keep personal saves out of this profile.
   scripts and verified suspend policy until their consumers are covered.
   Inspect the Wayland probe before direct KMS and repeated service setup
   before removing libraries or accessory paths.
+
+### Cold application reads on B
+
+On powered USB after software wake with the performance governor, compare
+the first selection after restart and the same item again. The trials
+changed read-ahead on the read-only SYSTEM loop after startup. Restore
+the 128 KiB default after each trial.
+
+| First selection | 128 KiB | 16 KiB |
+| --- | ---: | ---: |
+| Gambatte first KMS buffer log, ms | 887.5–888.2 | 808.1–808.7 |
+| Gambatte card reads to that point, KiB | 10644–10700 | 9180 |
+| Gambatte three buffers and audio log, ms | 1327–1334 | 1290–1299 |
+| mGBA first KMS buffer log, ms | 951 | 862 |
+| Movie kiosk ready, ms | 1023 | 935 |
+| Movie moving PCM, ms | 2002 | 1823 |
+
+Gambatte ABBA, two runs per setting. One pair each for mGBA and MPV.
+The mGBA control included an extra wake before selection. The movie
+resumed from different saved positions. The observer polled every 8 ms
+after button release. These are software events and whole-card counters.
+Repeat games read zero sectors through the buffer markers. Gambatte's
+first exit took 259–289 ms at 128 KiB and 279–289 ms at 16 KiB. Movie
+return took 273 and 281 ms. Keep the default pending matched first
+content and return measurements on the integrated root, including larger
+cores and sustained reads. Keep the separate data volume unchanged.
+
+### B guest comparison
+
+The private comparison `v6.23-bcheck` (manifest `63492e434d6c`, SYSTEM
+`606a390c9b1e`) combined RC4 stage outputs at 7a73734 with composition
+and boot runtime at 96553f2. All 11,660 files matched the extracted root.
+Only bird-gain and WirePlumber state-routes differed inside SYSTEM from
+RC4 `51c29fda72f4`. The boot partition carries the volume deferral.
+The B image passed guest FAT and exFAT handoff through services and slot
+2 owner-key checks. The decoder fixture passed at 512, 1024 and 2048 MiB.
+Keep this distinct from the installed B build and subsequent main changes.
+
+On B, the RAM-bound RC4 ARM64 frontend ran Gambatte with the installed
+core, saved and returned (355 frames, zero drops). Process PSS during
+play was 45,717 KiB versus 45,506 installed, one sample each with
+different backing stores. Only Beetle PCE Fast and DeSmuME changed core
+binaries versus B. In isolated processes their authored cartridges kept
+advancing across installed → comparison → comparison → installed, raw
+and compressed. This checks bytes in a shared disposable directory.
+Changing core identity also changes managed paths. Keep real migration
+and the later shutdown fixes as separate gates.
 
 ## Private integration
 
