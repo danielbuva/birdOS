@@ -47,8 +47,10 @@ test -z "$(find . -type l -print -quit)"
 lib=/work/root/target/usr/lib
 loader=("$lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$PWD/libs:$lib")
 # Parsing 10 MB of source took 0.4 s of every launch. Keep names and line
-# numbers: plugins find their directory through the chunk name.
-find . -type f -name '*.lua' -printf '%P\0' | sort -z | while IFS= read -r -d '' file; do
+# numbers: plugins find their directory through the chunk name. languages.py
+# edits three files for the selected image and admission.py reads them back.
+find . -type f -name '*.lua' ! -path ./reader.lua ! -path ./frontend/gettext.lua \
+    ! -path ./frontend/ui/language.lua -printf '%P\0' | sort -z | while IFS= read -r -d '' file; do
     "${loader[@]}" ./luajit -bgd "$file" /work/reader/chunk.raw
     cmp -s -n 3 /work/reader/chunk.raw <(printf '\033LJ')
     cat /work/reader/chunk.raw >"$file"
