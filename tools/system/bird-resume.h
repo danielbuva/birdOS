@@ -120,9 +120,18 @@ void bird_resume_apply(void)
       content_load_state_cb(NULL, data, NULL, NULL);
       bird_resume_core(false);
       bird_resume_applying = false;
-      if (bird_resume == BIRD_RESUME_IDLE)
-         bird_pair_loaded(pair);
-      else
+      if (bird_resume == BIRD_RESUME_IDLE && !bird_pair_loaded(pair))
+      {
+         /* The core accepted a private branch, but its cartridge cannot
+          * be protected. Leave the source files intact for a retry. */
+         core_reset();
+         bird_record_restore(before);
+         bird_record_free(before);
+         bird_pair_free(pair);
+         bird_resume = BIRD_RESUME_FAILED;
+         goto failed;
+      }
+      if (bird_resume != BIRD_RESUME_IDLE)
       {
          /* A core can change before it refuses. Start it again with the
           * battery it had, not whatever the refused state left there. */

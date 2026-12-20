@@ -16,16 +16,30 @@ def rewind(game, old):
     held = ";".join(f"{i} REWIND" for i in range(13, 35, 2))
     after = ";".join(f"{i} REWIND" for i in range(18, 34, 2))
 
-    def run(commands, restore=0):
-        game.rom.write_bytes(bytes([2, 0, restore, 0, 0]))
+    def run(commands, restore=0, write=0, embedded=False, readonly=False):
+        game.rom.write_bytes(bytes([2, 0, restore, write, 4 if embedded else 0]))
         game.put({"Pair.srm": struct.pack("<I", 202), "Pair.state1": old})
+        if readonly:
+            game.srm.chmod(0o444)
         log = game.run(frames=48, commands=commands, auto=False, threaded=False,
                        extra=("--appendconfig", config))
-        assert struct.unpack("<I", pairs.plain(game.srm)) == (202,), log[-2000:]
+        disk = 203 if write and not readonly else 202
+        assert struct.unpack("<I", pairs.plain(game.srm)) == (disk,), log[-2000:]
         return [tuple(map(int, step)) for step in re.findall(r"(?:restore|finish) (\d+) (\d+) (\d+)", log)]
 
     trace = run(held)
     assert [x[1] for x in trace[:-1]] == list(range(12, 1, -1)), trace
+    assert not game.steps.exists(), game.steps.read_text()
+    assert run(held, restore=1) == [(2, 12, 202), (2, 13, 202), (2, 48, 202)]
+    assert run(held, restore=2)[-2:] == [(2, 13, 202), (2, 47, 202)]
+    assert run(held, restore=3)[-1] == (0, 35, 202)
+    # A changed cartridge is published once before the rewind diverges.
+    # Repeated restores must not replace the newer cartridge at exit.
+    trace = run(held, write=1, embedded=True)
+    assert trace[-1] == (2, 27, 102), trace
+    assert game.steps.read_text().count("rename ") == 1, game.steps.read_text()
+    trace = run(held, write=1, embedded=True, readonly=True)
+    assert trace[-1] == (2, 48, 203), trace
     trace = run("12 RESET;" + after)
     assert [x[1] for x in trace[:-1]] == [4, 3, 2, 1, 0, 0, 0, 0], trace
     assert all(machine == 0 and battery == 202 for machine, _, battery in trace), trace

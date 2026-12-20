@@ -968,6 +968,23 @@ previous block. In the frontend test, rewind after reset formerly ran
 frame 32 similarly holds at 32. On C repeat with rewind enabled, confirm
 the reset, run a few frames, then hold rewind through the boundary.
 
+**Rewind refusal, host.** A test core that changed battery 202 to 999
+before returning false left 999 on disk, even when the following frame
+loaded correctly. Reuse the idle forward-capture buffer for one rollback
+point per hold. During movie recording or playback refresh it each step
+because accepted steps can truncate the recording. Advance movie and
+reverse audio only after acceptance. A refused restore invalidates the
+chain and restores the checkpoint and cartridge. If rollback fails,
+reset with the original cartridge and inhibit automatic replacement.
+
+On both ABIs first-step, second-step and double refusals kept 202. An
+11-step hold with unchanged cartridge made no file changes. With an
+in-game write before rewind, one rename preserved 203 on disk while
+the selected frame held 102. A read-only cartridge instead kept the
+live 203 and the disk's 202. This covers frontend-owned memory. A core
+that writes its own files still needs a separate check. The movie
+and audio order checks use callback counters.
+
 **Periodic saves and refused restores, host, 2026-12-19.** The writer
 used to copy its baseline before the automatic state supplied the
 cartridge. A held slot could then look like a new in-game save. Start

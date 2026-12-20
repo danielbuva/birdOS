@@ -30,7 +30,7 @@ bool __wrap_command_event(enum event_command cmd, void *data)
 struct machine { uint32_t game, frame; };
 static struct machine now;
 static uint32_t battery;
-static bool replaces_battery;
+static bool replaces_battery, rewind_battery;
 static unsigned capture, restore, fail_capture, fail_restore, writes;
 static retro_environment_t env;
 static retro_video_refresh_t video;
@@ -92,6 +92,8 @@ bool retro_unserialize(const void *p, size_t n)
    }
    if (replaces_battery)
       battery = now.game * 101;
+   if (rewind_battery)
+      battery = now.frame + 100;
    return true;
 }
 bool retro_load_game(const struct retro_game_info *g)
@@ -102,6 +104,7 @@ bool retro_load_game(const struct retro_game_info *g)
       return false;
    no_undo = b[4] & 1;
    replaces_battery = b[4] & 2;
+   rewind_battery = b[4] & 4;
    env(RETRO_ENVIRONMENT_SET_SAVE_STATE_DISABLE_UNDO, &no_undo);
    now.game = b[0];
    fail_capture = b[1];

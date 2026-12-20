@@ -6,13 +6,28 @@
 static bool no_memory;
 static void *test_malloc(size_t size) { return no_memory ? NULL : malloc(size); }
 #define malloc test_malloc
+#define HAVE_BSV_MOVIE
 #include "state_manager.c"
 #undef malloc
 
 enum { SIZE = 4096 };
 static unsigned char now;
 static int restored, restores;
+static int rejected, reset, reversed, checkpoints, rollbacks, pauses;
+static bool movie;
+static int movie_steps;
 static enum { WORKS, REFUSES, PARTIAL } capture;
+
+struct bird_record { int battery; };
+static struct bird_record before;
+struct bird_record *bird_record_capture(void) { checkpoints++; return &before; }
+void bird_record_free(struct bird_record *record) { assert(record == &before); }
+void bird_record_restore(const struct bird_record *record) { assert(record == &before); }
+void bird_autosave_pause(void) { assert(!pauses); pauses++; }
+void bird_autosave_resume(void) { assert(pauses); pauses--; }
+bool bird_rewind_accept(struct bird_record *record) { assert(record == &before); return true; }
+void bird_rewind_rollback(struct bird_record *record) { assert(record == &before); rollbacks++; }
+void bird_restore_failed(void) { reset++; }
 
 bool content_serialize_state_rewind(void *buffer, size_t size)
 {
@@ -34,6 +49,11 @@ bool content_deserialize_state(const void *buffer, size_t size)
       assert(in[i] == in[8]);
    restored = in[8];
    restores++;
+   if (rejected)
+   {
+      rejected--;
+      return false;
+   }
    return true;
 }
 
@@ -42,13 +62,18 @@ static core_info_t info;
 bool core_info_get_current_core(core_info_t **core) { *core = &info; return true; }
 bool core_info_current_supports_rewind(void) { return true; }
 bool audio_driver_has_callback(void) { return false; }
-void audio_driver_setup_rewind(void) {}
+void audio_driver_setup_rewind(void) { reversed++; }
 void audio_driver_frame_is_reverse(void) {}
 void audio_driver_sample(int16_t l, int16_t r) { (void)l; (void)r; }
 void audio_driver_sample_rewind(int16_t l, int16_t r) { (void)l; (void)r; }
 size_t audio_driver_sample_batch(const int16_t *d, size_t n) { (void)d; return n; }
 size_t audio_driver_sample_batch_rewind(const int16_t *d, size_t n) { (void)d; return n; }
-bool retroarch_ctl(enum rarch_ctl_state state, void *data) { (void)state; (void)data; return false; }
+void bsv_movie_frame_rewind(void) { assert(movie); movie_steps++; }
+bool retroarch_ctl(enum rarch_ctl_state state, void *data)
+{
+   (void)data;
+   return movie && state == RARCH_CTL_BSV_MOVIE_IS_INITED;
+}
 const char *msg_hash_to_str(enum msg_hash_enums msg) { (void)msg; return ""; }
 void RARCH_LOG(const char *fmt, ...) { (void)fmt; }
 void RARCH_WARN(const char *fmt, ...) { (void)fmt; }
@@ -94,6 +119,7 @@ static void begin(int how)
    now      = 1;
    capture  = how;
    restores = 0;
+   checkpoints = rollbacks = reset = reversed = rejected = 0;
    state_manager_event_init(&rewind_state, 1 << 20);
    assert(rewind_state.state);
    step(false); /* Only arms the hotkey. */
@@ -167,6 +193,44 @@ int main(void)
    state_manager_clear(&rewind_state, &core);
    step(true);
    assert(restores == 3);
+
+   /* A refused step anywhere in a hold goes back to its original
+    * checkpoint. No reversed audio for an unaccepted frame. */
+   begin(WORKS);
+   frame(2, WORKS);
+   frame(3, WORKS);
+   now = 4;
+   back(3);
+   rejected = 1;
+   back(4);
+   assert(checkpoints == 1 && rollbacks == 1 && reversed == 1 && !reset && !pauses);
+   step(true);
+   assert(restores == 3 && !rewind_state.state->has_frame);
+
+   begin(WORKS);
+   frame(2, WORKS);
+   rejected = 2;
+   step(true);
+   assert(restores == 2 && rollbacks == 1 && reset == 1 && !reversed && !pauses);
+   begin(WORKS);
+   frame(2, PARTIAL);
+   rejected = 1;
+   step(true);
+   assert(restores == 1 && rollbacks == 1 && reset == 1 && !reversed && !pauses);
+   /* A recording may truncate its file as it steps back. The second
+    * restore must not discard another movie frame or skip over the edit. */
+   movie = true;
+   begin(WORKS);
+   frame(2, WORKS);
+   frame(3, WORKS);
+   now = 4;
+   back(3);
+   now = 9;
+   rejected = 1;
+   back(9);
+   assert(movie_steps == 1 && reversed == 1 && checkpoints == 2 && rollbacks == 1);
+   assert(!reset && !pauses);
+   movie = false;
    restores = 0;
 
    /* No memory for the history. Init must leave rewind off, not crash. */

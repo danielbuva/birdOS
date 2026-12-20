@@ -27,7 +27,13 @@ static int loaded, restored, kept, resets, free_slot, pairs;
 /* Stand in for save.c. Its own checks run the real frontend. */
 enum bird_pair_result bird_pair_result(const struct bird_pair *pair) { assert(pair); return verdict; }
 void bird_pair_load(const struct bird_pair *pair) { assert(pair && !loaded); loaded = 1; }
-void bird_pair_loaded(const struct bird_pair *pair) { assert(pair && loaded == 1); loaded = 2; }
+static bool no_hold;
+bool bird_pair_loaded(const struct bird_pair *pair)
+{
+   assert(pair && loaded == 1);
+   loaded = 2;
+   return !no_hold;
+}
 void bird_pair_free(struct bird_pair *pair) { pairs -= pair != NULL; }
 static bool no_copy;
 struct bird_record *bird_record_capture(void)
@@ -159,5 +165,16 @@ int main(void)
    bird_resume_apply();
    assert(bird_resume == BIRD_RESUME_FAILED && !resume_data && !pairs);
    assert(!loaded && !restored && !kept && !resets && !consumed);
+   /* Acceptance without space for a held cartridge is not a safe load. */
+   bird_resume_reset();
+   no_copy = false;
+   no_hold = accept = true;
+   request(&next);
+   bird_resume_read(&next, sample(8), NULL, NULL);
+   resume_data->pair = (struct bird_pair*)&old;
+   pairs = 1;
+   bird_resume_apply();
+   assert(bird_resume == BIRD_RESUME_FAILED && !resume_data && !pairs);
+   assert(loaded == 2 && restored == 1 && !kept && resets == 1 && consumed == 1);
    return 0;
 }

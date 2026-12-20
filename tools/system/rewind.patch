@@ -46,7 +46,7 @@
     rewind_st->size               = 0;
     rewind_st->flags             &= ~(
                                     STATE_MGR_REWIND_ST_FLAG_FRAME_IS_REVERSED
-@@ -588,14 +612,39 @@
+@@ -588,14 +612,50 @@
           rewind_buffer_size);
  
     if (!rewind_st->state)
@@ -61,7 +61,16 @@
 +}
 
 -   content_serialize_state_rewind(state, rewind_st->size);
--
++static void state_manager_release(state_manager_t *state)
++{
++   if (state->origin)
++   {
++      bird_record_free(state->origin);
++      state->origin = NULL;
++      bird_autosave_resume();
++   }
++}
+
 -   state_manager_push_do(rewind_st->state);
 +/* A reset or an accepted load starts a new timeline. The ring and its
 + * two full-size blocks are reusable, but even the last held frame is
@@ -72,6 +81,7 @@
 +   state_manager_t *state = rewind_st->state;
 +   if (!state)
 +      return;
++   state_manager_release(state);
 +   state->head = state->tail = state->data + sizeof(size_t);
 +   state->entries = 0;
 +   state->thisblock_valid = state->has_frame = false;
@@ -90,20 +100,139 @@
  }
  
  void state_manager_event_deinit(
-@@ -735,6 +784,7 @@
-          }
-          else
+@@ -614,6 +674,7 @@
+
+    if (rewind_st->state)
+    {
++      state_manager_release(rewind_st->state);
+       state_manager_free(rewind_st->state);
+       free(rewind_st->state);
+    }
+@@ -697,83 +758,91 @@
+
+    if (pressed)
+    {
+-      const void *buf    = NULL;
+-
+-      if (state_manager_pop(rewind_st->state, &buf))
++      state_manager_t *state = rewind_st->state;
++      const void *buf;
++      bool moved = false;
++      if (state->has_frame)
+       {
+-#ifdef HAVE_NETWORKING
+-         /* Make sure netplay isn't confused */
+-         if (!was_reversed
+-               && !netplay_driver_ctl(RARCH_NETPLAY_CTL_DESYNC_PUSH, NULL))
+-            return false;
++         /* nextblock is idle throughout a hold. In normal play one
++          * checkpoint covers the hold. Movie recording can truncate
++          * its stream on each accepted step, so refresh the checkpoint
++          * before the next step instead of jumping back over the edit. */
++#ifdef HAVE_BSV_MOVIE
++         bool movie = retroarch_ctl(RARCH_CTL_BSV_MOVIE_IS_INITED, NULL);
++#else
++         bool movie = false;
  #endif
-+         if (rewind_st->state->has_frame)
-             content_deserialize_state(buf, rewind_st->size);
- 
- #ifdef HAVE_NETWORKING
-@@ -753,27 +803,18 @@
+-
+-         rewind_st->flags |= STATE_MGR_REWIND_ST_FLAG_FRAME_IS_REVERSED;
+-
+-         audio_driver_setup_rewind();
+-
+-         strlcpy(s, msg_hash_to_str(MSG_REWINDING), len);
+-
+-         *time                  = is_paused ? 1 : 30;
+-         ret                    = true;
+-
+-         content_deserialize_state(buf, rewind_st->size);
+-
+-#ifdef HAVE_BSV_MOVIE
+-         bsv_movie_frame_rewind();
++         if (!state->origin || movie)
++         {
++            struct bird_record *before = bird_record_capture();
++            if (!before)
++            {
++               if (state->origin)
++                  rewind_st->flags |= STATE_MGR_REWIND_ST_FLAG_FRAME_IS_REVERSED;
++               state_manager_clear(rewind_st, current_core);
++               return false;
++            }
++            if (!state->origin)
++               bird_autosave_pause();
++            else
++               bird_record_free(state->origin);
++            state->origin = before;
++            state->rollback = content_serialize_state_rewind(state->nextblock,
++                  rewind_st->size);
++         }
++#ifdef HAVE_NETWORKING
++         if (!was_reversed && !netplay_driver_ctl(RARCH_NETPLAY_CTL_DESYNC_PUSH, NULL))
++         {
++            state_manager_release(state);
++            return false;
++         }
+ #endif
+-      }
+-      else
+-      {
+-#ifdef HAVE_BSV_MOVIE
+-         input_driver_state_t *input_st = input_state_get_ptr();
+-         /* Don't end reversing during playback or recording */
+-         if(BSV_MOVIE_IS_PLAYBACK_ON() || BSV_MOVIE_IS_RECORDING())
++         moved = state_manager_pop(state, &buf);
++         /* Tell the loader to leave the movie alone until acceptance. */
++         rewind_st->flags |= STATE_MGR_REWIND_ST_FLAG_FRAME_IS_REVERSED;
++         if (!content_deserialize_state(buf, rewind_st->size) ||
++               !bird_rewind_accept(state->origin))
+          {
+-            rewind_st->flags |= STATE_MGR_REWIND_ST_FLAG_FRAME_IS_REVERSED;
+-            bsv_movie_frame_rewind();
++            const char *msg = msg_hash_to_str(MSG_FAILED_TO_LOAD_STATE);
++            struct bird_record *before = state->origin;
++            state->origin = NULL;
++            bird_record_restore(before);
++            if (!state->rollback ||
++                  !content_deserialize_state(state->nextblock, rewind_st->size))
++               bird_restore_failed();
++            bird_rewind_rollback(before);
++            bird_record_free(before);
++            state_manager_clear(rewind_st, current_core);
++            bird_autosave_resume();
++            runloop_msg_queue_push(msg, strlen(msg), 1, 180, true, NULL,
++                  MESSAGE_QUEUE_ICON_DEFAULT, MESSAGE_QUEUE_CATEGORY_WARNING);
++            return false;
+          }
+-         else
++         audio_driver_setup_rewind();
++#ifdef HAVE_BSV_MOVIE
++         if (movie)
++            bsv_movie_frame_rewind();
+ #endif
+-            content_deserialize_state(buf, rewind_st->size);
+-
+-#ifdef HAVE_NETWORKING
+-         /* Tell netplay we're done */
+-         if (was_reversed)
+-            netplay_driver_ctl(RARCH_NETPLAY_CTL_DESYNC_POP, NULL);
+-#endif
+-
+-         strlcpy(s,
+-               msg_hash_to_str(MSG_REWIND_REACHED_END),
+-               len);
+-
+-         *time = 30;
+-         ret   = true;
+       }
++      strlcpy(s, msg_hash_to_str(moved ? MSG_REWINDING : MSG_REWIND_REACHED_END), len);
++      *time = moved && is_paused ? 1 : 30;
++      ret = true;
     }
     else
     {
 -      static unsigned cnt      = 0;
 -
++      state_manager_release(rewind_st->state);
  #ifdef HAVE_NETWORKING
        /* Tell netplay we're done */
        if (was_reversed)
@@ -131,15 +260,16 @@
     /* Update core audio callbacks */
 --- a/state_manager.h
 +++ b/state_manager.h
-@@ -61,6 +61,7 @@
+@@ -61,6 +61,8 @@
 
     unsigned entries;
     bool thisblock_valid;
-+   bool has_frame;
++   bool has_frame, rollback;
++   struct bird_record *origin;
  };
 
  typedef struct state_manager state_manager_t;
-@@ -70,11 +71,15 @@
+@@ -70,11 +72,15 @@
     /* Rewind support. */
     state_manager_t *state;
     size_t size;
