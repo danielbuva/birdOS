@@ -280,6 +280,64 @@ retroarch_direct() {
 	return 0
 }
 
+# The fixed ROCKNIX starter clears Paks even when the game cannot open.
+# Keep its surrounding runemu policy. Change only the program it dispatches.
+if [ "${1:-}" = --stock-openbor ]; then
+	shift
+	BOR_WRAPPER=$(</usr/bin/runemu.sh) || exit 1
+	BOR_HOOK='"/usr/bin/start_${CORE%-*}.sh" "${ROMNAME}" "${PLATFORM}"'
+	BOR_CALL='"/flash/bird/run-content.sh" --stock-pak "${ROMNAME}"'
+	[[ $BOR_WRAPPER == *"$BOR_HOOK"* ]] || exit 1
+	exec /bin/bash -c "${BOR_WRAPPER/"$BOR_HOOK"/"$BOR_CALL"}" /usr/bin/runemu.sh "$@"
+fi
+
+if [ "${1:-}" = --stock-pak ]; then
+	set -e
+	# The old engine appends .controls before it strips directories.
+	# A private link also keeps a long parent out of its 256-byte field.
+	BOR_LEAF=${2##*/}
+	BOR_NAME=${BOR_LEAF%.*}
+	[[ $2 == /* && $BOR_LEAF == *.[pP][aA][kK] && $BOR_NAME && $BOR_NAME != . &&
+	   $BOR_NAME != .. && $BOR_NAME != *'\'* && -f $2 ]] || exit 1
+	exec 6<"$2"
+	IFS= read -r -n4 BOR_HEADER <&6
+	[[ $BOR_HEADER == PACK && -f /proc/self/fd/6 ]] || exit 1
+	BOR_DIR=$(mktemp -d /run/bird/bor.XXXXXX)
+	BOR_LINK=$BOR_DIR/$BOR_LEAF
+	bor_cleanup() {
+		if [ "${BOR_MAPPER:-}" = started ]; then
+			kill %1 2>/dev/null || :
+			wait || :
+		fi
+		rm -f -- "$BOR_LINK"
+		rmdir "$BOR_DIR"
+	}
+	BOR_MAPPER=
+	trap bor_cleanup EXIT
+	(LC_ALL=C; (( ${#BOR_LINK} <= 250 ))) || exit 1
+	ln -s /proc/self/fd/6 "$BOR_LINK"
+	[[ -r $BOR_LINK ]] || exit 1
+	mkdir -p /storage/openbor/Saves
+	cd /storage/openbor
+	BOR_CFG=Saves/$BOR_NAME.cfg
+	if [[ ! -e $BOR_CFG && ! -L $BOR_CFG ]]; then
+		if [[ ! -e master.cfg && ! -L master.cfg ]]; then
+			BOR_TEMP=$(mktemp .master.XXXXXX)
+			if ! cp /usr/config/openbor/master.cfg "$BOR_TEMP" || ! ln "$BOR_TEMP" master.cfg; then
+				rm -f "$BOR_TEMP"
+				exit 1
+			fi
+			rm -f "$BOR_TEMP"
+		fi
+		[[ -f master.cfg ]] && ln -s ../master.cfg "$BOR_CFG"
+	fi
+	[[ -f $BOR_CFG ]] || exit 1
+	/usr/bin/gptokeyb openbor 6<&- &
+	BOR_MAPPER=started
+	/usr/bin/OpenBOR "$BOR_LINK"
+	exit $?
+fi
+
 if [ "${1:-}" = --retroarch ]; then
 	if [ -n "${BIRD_PROVIDER_DIR:-}" ]; then
 		[ -f "${BIRD_RETROARCH_ROOT:-}/storage/bird-data/Bird/state/save-profile" ] || exit 1
@@ -2521,6 +2579,10 @@ run_selected() {
 			elif [ "$BIRD_EMULATOR" = retroarch ]; then
 				run_managed /bin/bash "$RUN_CONTENT" --retroarch \
 					"$BIRD_PLATFORM" "$BIRD_CORE" "$CONTENT"
+			elif [[ $BIRD_EMULATOR == OpenBOR &&
+				$(</usr/bin/start_OpenBOR.sh) != *'exec /usr/bin/OpenBOR "$1"' ]]; then
+				run_managed /bin/bash "$RUN_CONTENT" --stock-openbor "$CONTENT" "-P$BIRD_PLATFORM" \
+					"--core=$BIRD_CORE" "--emulator=$BIRD_EMULATOR" --controllers=""
 			else
 				run_managed /usr/bin/runemu.sh "$CONTENT" "-P$BIRD_PLATFORM" \
 					"--core=$BIRD_CORE" "--emulator=$BIRD_EMULATOR" --controllers=""

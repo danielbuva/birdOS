@@ -3976,4 +3976,76 @@ for OVERRIDE in 'gba["Other.gba"].ratio=4/3' 'gba.cores=big' 'global.netplay=1';
 done
 printf '%s\n' 'RetroArch direct launch: cached settings and runemu fallback PASS'
 
+if [ -d /proc/self/fd ]; then
+	(
+	# Stock wrapper selection, private descriptor and exact helper lifetime.
+	set -eu
+	t=$(mktemp -d /tmp/bird-stock-pak.XXXXXX)
+	trap 'rm -rf "$t"' EXIT
+	mkdir -p "$t/bin" "$t/game" "$t/home/Paks/other" "$t/home/Saves"
+	printf 'existing\n' >"$t/home/Paks/other/save"
+	printf 'seed\n' >"$t/default"
+	ln -s other "$t/home/Paks/link"
+	sed -e "s@/flash/bird/run-content.sh@$t/runner@g" -e "s@/storage/openbor@$t/home@g" \
+		-e "s@/usr/config/openbor/master.cfg@$t/default@g" -e "s@/run/bird/bor\.@$t/bor.@g" \
+		-e "s@/usr/bin/\(gptokeyb\|OpenBOR\|runemu.sh\)@$t/bin/\1@g" \
+		"$RUNNER" >"$t/runner"
+	export BOR_TEST=$t
+	cat >"$t/bin/runemu.sh" <<-'WRAP'
+	RUN_SHELL=/bin/bash
+	ROMNAME=$1
+	CORE=OpenBOR
+	RUNTHIS='${RUN_SHELL} "/usr/bin/start_${CORE%-*}.sh" "${ROMNAME}" "${PLATFORM}"'
+	eval ${RUNTHIS}
+	WRAP
+	cat >"$t/bin/OpenBOR" <<-'APP'
+	#!/bin/bash
+	set -eu
+	[ "$#" -eq 1 ] && [ "${1##*/}" = 'A $b • (2).pak' ] || exit 2
+	[ "$(cat "$1")" = PACKoriginal ] || exit 3
+	mv "$BOR_TEST/selected" "$BOR_TEST/moved"
+	printf replacement >"$BOR_TEST/selected"
+	[ "$(cat "$1")" = PACKoriginal ] || exit 4
+	printf '%s' "$1" >"$BOR_TEST/seen"
+	exit "$BOR_RC"
+	APP
+	printf '%s\n' '#!/bin/sh' 'exec sleep 20' >"$t/bin/gptokeyb"
+	chmod +x "$t/bin/gptokeyb" "$t/bin/OpenBOR"
+	name='A $b • (2).pak'
+	dir="$t/game/$(printf '%0160d' 0)/$(printf '%0160d' 0)"
+	mkdir -p "$dir"
+	pak=$dir/$name
+	cfg=$t/home/Saves/${name%.*}.cfg
+	ln -s "$t/selected" "$pak"
+	check_pak() { bash "$t/runner" --stock-openbor "$pak" -Popenbor --core=OpenBOR --emulator=OpenBOR --controllers=""; }
+	if check_pak; then exit 1; fi
+	[ ! -e "$t/seen" ]
+	printf PACKoriginal >"$t/selected"
+	BOR_RC=0 check_pak
+	[ -L "$cfg" ]
+	[ "$(cat "$cfg")" = seed ]
+	[ ! -L "$(cat "$t/seen")" ]
+	rm "$cfg"
+	printf 'custom\n' >"$cfg"
+	printf PACKoriginal >"$t/selected"
+	if BOR_RC=7 check_pak; then exit 1; else [ "$?" = 7 ]; fi
+	[ "$(cat "$cfg")" = custom ]
+	[ "$(cat "$t/home/master.cfg")" = seed ]
+	[ "$(cat "$t/home/Paks/link/save")" = existing ]
+	[ ! -L "$(cat "$t/seen")" ]
+	rm "$cfg" "$t/seen"
+	ln -s missing "$cfg"
+	printf PACKoriginal >"$t/selected"
+	if check_pak; then exit 1; fi
+	[ -L "$cfg" ] && [ ! -e "$t/seen" ]
+	pak="$dir/$(printf '%0220d' 0).pak"
+	printf PACKoriginal >"$pak"
+	if check_pak; then exit 1; fi
+	if compgen -G "$t/bor.*" >/dev/null; then exit 1; fi
+	echo 'stock OpenBOR selection and cleanup PASS'
+	)
+else
+	printf '%s\n' 'skip - stock OpenBOR descriptor handoff needs Linux procfs'
+fi
+
 printf '%s\n' 'stock-root content-scope tests: PASS'
