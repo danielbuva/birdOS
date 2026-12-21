@@ -383,6 +383,9 @@ class SourceRehearsal(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, "no verified selection", selection.match, measured, meta["target"])
                 self.assertRaisesRegex(ValueError, "incompatible update",
                                        updates.laboratory(source, target).signed_transition, *signed)
+                self.assertRaisesRegex(ValueError, "requires pinned compatibility", checked.compatible,
+                                       meta["target"]["boot"], meta["target"]["runtime"],
+                                       checked.CONTRACT["bootloader"], release=target, pinned=False)
                 self.assertRaisesRegex(ValueError, "wrong measured source release", checked.compatible,
                                        meta["target"]["boot"], meta["target"]["runtime"],
                                        checked.CONTRACT["bootloader"], release=updates.FULL)
