@@ -500,3 +500,46 @@ Next: replay the three changes together with the refreshed H700 patch
 stack, verify the linked PLL notifier order, compare full Image and
 compressed sizes, and boot the QEMU supervisor fixture. The candidate
 stays unpinned; no hardware or installed state changed.
+
+## H700 scheduling and timer options (task 27)
+
+**Proposed, not installed.** The resolved control is Linux 7.0.11 from
+the boot lock and current H700 recipe at 02c34ee. Buildroot's SDK is not
+used for the host comparison. The boot log quoted below is a separate
+physical observation on C, not a timing comparison of these options.
+
+| Control setting | Proposal and reason | Device check |
+| --- | --- | --- |
+| Full preemption: PREEMPT, PREEMPT_COUNT and PREEMPTION on; LAZY, RT and DYNAMIC off. | **Keep.** Full kernel preemption is already enabled; there is no “enable full preemption” experiment to run. RT changes IRQ/locking behavior, not just scheduling granularity, and is not proposed without a measured cause. See Linux 7.0.11 kernel/Kconfig.preempt. | Keep matched scheduler wake-to-run tails and audio underruns as acceptance gates; use IRQ-disabled/preempt-disabled trace only to isolate an observed stall. |
+| HZ=300, HIGH_RES_TIMERS and SCHED_HRTICK on. | **Compare 1000 alone.** Nominal busy tick interval changes from 3.33 ms to 1 ms. This can affect tick-driven accounting and scheduling, not the ARM counter, event IRQ or a high-resolution deadline. Four busy cores could see up to 2,800 extra nominal ticks/s; not measured. See kernel/Kconfig.hz and kernel/time/hrtimer.c. | Alternate same title/scene at 300 and 1000, governor/cap held fixed. Compare wake-to-run and input-to-frame p95/p99, audio underruns and frame pacing under concurrent save/index work. Reject no latency win or regressions; record IRQ count, energy and thermal state. |
+| NO_HZ_IDLE on, NO_HZ_FULL and HZ_PERIODIC off. | **Keep tickless idle.** Adaptive ticks need CPU placement and housekeeping; this four-core profile uses multiple runnable audio, display and input workers and parks cores during standby. No CPU isolation change is proposed. See Documentation/timers/no_hz.rst. | Check menu idle and standby IRQ counts, wake latency and power with the same connected accessories. Keep non-idle wake behavior. |
+| TREE_RCU, PREEMPT_RCU, TREE_SRCU, TASKS_RCU, TASKS_TRACE_RCU and RCU_TRACE enabled. RCU_EXPERT off, no NOCB or BOOST enabled; ordinary stall timeout 21 s, expedited timeout 0 (no explicit override). | **Keep.** Deliberate callback placement or expedited grace policy needs a trace that specifically connects RCU work to an observed gameplay stall. Kconfig from kernel/rcu/Kconfig; the source C boot/play comparisons elsewhere are not evidence for changing this control. | If a tail correlates with RCU, record grace-period and callback work, wake-to-run, frame misses and idle consumption before proposing a knob. |
+| cpufreq-dt enabled. Kernel default performance; available governors performance, powersave, userspace, ondemand, conservative and schedutil. | **Keep current defaults.** birdOS boot and native session can select performance; the [runtime restore](../kernel/rocknix/stock-root/bird-fixed-performance.sh#L63-L79) defaults to ondemand. This is not the same as the kernel default. Test schedutil first as a policy choice, not a new default. | Capture actual policy/governor and frequency for boot/menu/play/return; match title, cold/warm state and clocks. Compare p99 frame/audio and request latency before power. |
+| schedutil has one rate_limit_us tunable, not separate up/down values. | **Keep the stock calculation.** Initial value from cpufreq_policy_transition_delay_us: explicit driver delay, else transition latency plus half (in integer microseconds), else 1 ms. cpufreq-dt computes latency from OPP clock **plus** regulator estimates; H616 OPP's 244144 ns clock component alone is not a measured or exact rate_limit_us. See kernel/sched/cpufreq_schedutil.c, drivers/cpufreq/{cpufreq,cpufreq-dt}.c and drivers/opp/core.c. | While schedutil is selected, read policy0/cpuinfo_transition_latency and the active governor's rate_limit_us attribute; trace actual frequency transitions and deadline misses. Do not hard-code a clock-only number. |
+| SCHED_AUTOGROUP and FAIR_GROUP_SCHED on. Autogroup's boot default is enabled; it groups by session, and bird-init uses setsid. | **Compare disabled, but try the live sysctl first.** Group creation and fairness semantics may matter more than saved bytes. See init/Kconfig and kernel/sched/autogroup.c. Do not interpret existing process cgroups as a substitute without observing CPU-controller placement. | Alternate kernel.sched_autogroup_enabled under load before considering the compile-out. Include game + sound + index/writer, port child cleanup, relative nice priority, frame times and responsiveness. Retain default if no gain or new starvation. |
+| H700 ARMv8 architected timer, active physical cp15 counter 24 MHz in the [C boot log](../kernel/boot-logs/dmesg-C.txt#L44-L51). Resolved DT uses GIC-400 on-chip; timer PPIs 13/14/11/10 are per-core, level-high (secure/nonsecure/virtual/hyp) with no-tick-in-suspend. GIC has maintenance PPI 9; the always-on NMI controller cascades through SPI 103. | **Keep timer/IRQ wiring.** Evidence is the locked vendor sun50i-h616.dtsi timer/GIC/NMI nodes, resolved with H700 sources and birdOS overlays. Compiling other GIC variants does not mean the device uses them. IRQ numbers reported after mapping are not DT PPI/SPI indexes. | Check clocksource, timer IRQ counts per CPU, I/O/joypad IRQ affinity, lid/wake and audio under load. Don't retarget or coalesce IRQs from this size experiment. |
+
+The final DTB matched both recipe hashes (base and overlaid). Its
+decoded SPIs include LCD TCON 64, mmc0 35, mmc2 37, and the GPIO
+banks at 51, 52, 53, 43, 54, 55, 56, 57. The patched gamepad uses
+gpiod_to_irq and a monotonic hrtimer for button settle
+([source](../tools/system/h700-gamepad.c#L419-L435)); switching HZ
+does not change that requested deadline.
+
+**Host procedure.** Verify linux.tar.xz and the ROCKNIX patches archive
+against the repository locks; replay kernel.sh in scratch through the
+DTB and config gates, mapping absolute directories locally, using cp -a
+for the vendor DTS copy and Debian AArch64 GCC 14.2/binutils 2.44.
+Use the same KBUILD identity, DTC flags, input archives and the same
+resolved baseline .config for each lane. For HZ, disable HZ_300 and
+enable HZ_1000 with scripts/config; for grouping disable SCHED_AUTOGROUP
+only. Run make olddefconfig and compare scripts/diffconfig against
+baseline before make -j8 DTC_FLAGS=-@ Image. Compress each Image with
+lz4 -9 -T1. The raw Image is alignment-sensitive; raw equality does
+not imply identical text or compressed bytes. No config, pin or DTS
+change enters main.
+
+**Verified host control:** raw Image 15,302,664 B (SHA-256 starts
+57ff85fb28bd), LZ4 8,102,874 B (acdbafd5b74a), linked text 11,365,433 B
+and notifier order pll → mux → pll → mux. The 1000 Hz and compile-out
+measurements are separate follow-ups; no device latency is claimed.
