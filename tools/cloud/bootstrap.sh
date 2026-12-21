@@ -10,7 +10,7 @@
 #
 # Test inputs come from $BIRD_TEST_INPUTS (a tar of the two trees) or a
 # release asset cloud-test-inputs-20260701.tar.xz on danielbuva/birdOS, or are
-# assembled from official ROCKNIX files with tools/cloud/test_inputs.py.
+# assembled automatically from the pinned official ROCKNIX disk image.
 # Each is checked against the tree digest below (the SHA-256 of
 # tools/cloud/test-inputs.manifest).
 set -uo pipefail
@@ -21,6 +21,8 @@ cmd=${1:-doctor}
 INPUTS_NAME=cloud-test-inputs-20260701.tar.xz
 INPUTS_TREES=(rocknix-system-exact-20260701 rocknix-official-initramfs-20260701)
 INPUTS_DIGEST=0068e64e1eef61646535f6be6fc242b55bf4a95078e5352e9a19a398aa4c66ca
+ROCKNIX_IMAGE_URL=https://github.com/ROCKNIX/distribution/releases/download/20260701/ROCKNIX-H700.aarch64-20260701-DDR4.img.gz
+ROCKNIX_IMAGE_SHA=5b26c704ddab59e61eb7ead115879ad5370c20973be7118b823e32726bed24dc
 UBOOT_SHA=03bb43c58d2343ee48dd191e0f181f0108425b179d84519add3a977071c3f654
 UBOOT_URL=https://codeload.github.com/u-boot/u-boot/tar.gz/refs/tags/v2026.01
 UBOOT_PATH=$HOME/rocknix-distribution-20260701/sources/u-boot-DDR4/u-boot-DDR4-v2026.01.tar.gz
@@ -79,13 +81,30 @@ inputs_ok() {
         [ "$(python3 -B "$here/tree_digest.py" "$repo/kernel/work" "${INPUTS_TREES[@]}")" = "$INPUTS_DIGEST" ]
 }
 
+from_official_image() (
+    local work=$1 cache tool
+    for tool in curl mcopy unsquashfs cpio; do
+        command -v "$tool" >/dev/null || { warn "ROCKNIX input replay needs $tool"; return 1; }
+    done
+    # One compressed download plus a disposable FAT and squashfs copy.
+    if [ "$(df -Pk "$work" | awk 'NR==2 {print $4}')" -lt 5242880 ]; then
+        warn 'ROCKNIX input replay needs 5 GiB of free disk'
+        return 1
+    fi
+    cache=$(mktemp -d "$work/.download.XXXXXX") || return 1
+    trap 'rm -rf "$cache"' EXIT
+    curl --proto '=https' --proto-redir '=https' -fLSs --retry 2 "$ROCKNIX_IMAGE_URL" \
+        -o "$cache/ROCKNIX.img.gz" || return 1
+    python3 -B "$here/test_inputs.py" from-image "$cache/ROCKNIX.img.gz" "$ROCKNIX_IMAGE_SHA" "$work"
+)
+
 place_inputs() {
     inputs_ok && return 0
     local work=$repo/kernel/work stage
     mkdir -p "$work"
     stage=$(mktemp -d "$work/.inputs.XXXXXX")
-    if [ -n "${BIRD_TEST_INPUTS:-}" ] && [ -f "$BIRD_TEST_INPUTS" ]; then
-        tar -xf "$BIRD_TEST_INPUTS" -C "$stage"
+    if [ -n "${BIRD_TEST_INPUTS:-}" ]; then
+        if ! tar -xf "$BIRD_TEST_INPUTS" -C "$stage"; then rm -rf "$stage"; return 1; fi
     elif command -v gh >/dev/null; then
         local id
         id=$(gh api 'repos/danielbuva/birdOS/releases?per_page=100' \
@@ -95,7 +114,9 @@ place_inputs() {
     fi
     if [ "$(python3 -B "$here/tree_digest.py" "$stage" "${INPUTS_TREES[@]}" 2>/dev/null)" != "$INPUTS_DIGEST" ]; then
         rm -rf "$stage"
-        return 1
+        [ -z "${BIRD_TEST_INPUTS:-}" ] || return 1
+        from_official_image "$work"
+        return
     fi
     for tree in "${INPUTS_TREES[@]}"; do rm -rf "${work:?}/$tree"; mv "$stage/$tree" "$work/$tree"; done
     rm -rf "$stage"

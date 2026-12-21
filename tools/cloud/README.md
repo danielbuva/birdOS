@@ -52,14 +52,18 @@ Say so wherever a result is recorded.
 ## Pinned test inputs
 
 Some host tests read two trees that used to exist only on the Mac:
-`kernel/work/rocknix-system-exact-20260701` (514 files from the stock
+`kernel/work/rocknix-system-exact-20260701` (files from the stock
 SYSTEM) and `kernel/work/rocknix-official-initramfs-20260701`.
 [test-inputs.manifest](test-inputs.manifest) lists every path, SHA-256,
 executable bit and link. Its own SHA-256 is the digest `bootstrap.sh` pins.
 
 Bootstrap places the trees from `$BIRD_TEST_INPUTS` (a tar of both) or a
-release asset `cloud-test-inputs-20260701.tar.xz`. Without either, unpack
-the official ROCKNIX-H700 20260701 SYSTEM squashfs and its initramfs, then:
+release asset `cloud-test-inputs-20260701.tar.xz`. Without either, it verifies
+and unpacks the pinned official DDR4 image without root (about 1.2 GB to
+download, 5 GiB free recommended). It keeps only the manifest inputs and
+removes the download and extraction scratch.
+
+If you already unpacked SYSTEM and the initramfs, run:
 
 ```sh
 python3 tools/cloud/test_inputs.py assemble SYSTEM_ROOT INITRAMFS_ROOT
@@ -67,6 +71,11 @@ python3 tools/cloud/test_inputs.py assemble SYSTEM_ROOT INITRAMFS_ROOT
 
 It refuses any file that differs. The U-Boot archive comes from its locked
 codeload URL into the path the tests expect.
+
+**Host, Dec 20, 2026:** the official DDR4 image rebuilt both exact
+manifest trees on rootless Linux (no compiler involved). Twenty-six
+SYSTEM files are library aliases whose contents come from the matching
+versioned files in the same squashfs. No extra source files were needed.
 
 With both in place, an x86-64 cloud container passed 85 of 89 host tests
 (2026-12-20). Not covered there: the two Chromium suites (its network
