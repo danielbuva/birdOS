@@ -179,6 +179,17 @@ Linux keeps a dirty flag found at mount until `fsck.exfat` clears it, and
 nothing on the card runs it. A clean shutdown cannot be read from that
 message; clearing it needs the card in a reader.
 
+Audio start is a race that bird-init wins today. There are no socket
+units, so WirePlumber connects about 1 s after its start and fails (exit
+69, restarted 1 s later, boot volume 4.1 s instead of 2.45 s) if PipeWire
+has no socket yet. Under boot load PipeWire takes 1 to 2.7 s to reach its
+own `main` (squashfs faults while the setup script runs). Tried on C
+2026-12-21 and not kept: starting the setup script before the Pulse
+socket (application contract 2400 against 2530 ms, n=3) lost the race
+every boot; waiting for PipeWire's socket fixed it but delayed the
+contract to 4.1 s. Any reorder of the audio start needs a fix for
+PipeWire's start-up cost first.
+
 Not yet checked on the install: a game chosen with the buttons, USB and Bluetooth hotplug, the power button and the lid.
 
 ## Every job systemd runs today, and its replacement
