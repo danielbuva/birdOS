@@ -3,6 +3,7 @@
 from pathlib import Path
 import hashlib
 import importlib.util
+import os
 import subprocess
 import tempfile
 import sys
@@ -37,6 +38,29 @@ with tempfile.TemporaryDirectory(prefix="bird-fixed-xor-") as temp:
     link.symlink_to(source)
     assert subprocess.run([sys.executable, str(TRANSFORM), str(link)], capture_output=True).returncode != 0
     binary = root / "xor-test"
-    subprocess.run(["clang", "-O2", "-g", "-fsanitize=address,undefined", "-I", str(FIXTURES), str(TESTS / "fixed-xor-correctness.c"), "-o", str(binary)], check=True)
-    subprocess.run([str(binary)], check=True)
+    # A clean control distinguishes a sandboxed leak checker from a
+    # failure in the regression binary. Keep ASan and UBSan active.
+    flags = ["-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"]
+    subprocess.run(["clang", "-O2", "-g", *flags, "-I", str(FIXTURES),
+                    str(TESTS / "fixed-xor-correctness.c"), "-o", binary], check=True)
+    control = root / "sanitizer-control"
+    subprocess.run(["clang", *flags, "-x", "c", "-", "-o", control],
+                   input="int main(void) { return 0; }\n", text=True, check=True)
+    probe = subprocess.run([control], capture_output=True, text=True)
+    env = os.environ.copy()
+    if probe.returncode:
+        if (probe.returncode == 1
+                and "LeakSanitizer has encountered a fatal error" in probe.stderr
+                and "LeakSanitizer does not work under ptrace" in probe.stderr
+                and "ERROR: AddressSanitizer" not in probe.stderr
+                and "runtime error:" not in probe.stderr):
+            env["ASAN_OPTIONS"] = (env.get("ASAN_OPTIONS", "") + ":detect_leaks=0").lstrip(":")
+        else:
+            sys.stderr.write(probe.stderr)
+            probe.check_returncode()
+    subprocess.run([str(binary)], env=env, check=True)
+    if probe.returncode:
+        print("ARM64 fixed XOR source and arithmetic tests (ASan/UBSan): PASS")
+        print("SKIP: LeakSanitizer control cannot inspect processes on this host")
+        sys.exit(77)
 print("ARM64 fixed XOR source and arithmetic tests: PASS")

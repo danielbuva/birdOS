@@ -120,6 +120,22 @@ def main():
         assert not (root / "run/udev/data").exists()
         log.unlink()
 
+        # Starting udevd for the deferred coldplug.
+        assert run("udevd").returncode == 0
+        assert log.read_text().splitlines() == ["systemctl start systemd-udevd", "udevadm control --ping -t 10"]
+
+        # The real table builds and refuses an unknown command.
+        assert subprocess.run([tmp / "bird-dev-real"], capture_output=True).returncode == 2
+
+        # Probe the multicast socket outside the watcher assertions.
+        status = subprocess.run([sys.executable, "-B", str(TABLE.parents[1] / "probe-host-socket.py"),
+                                 "uevent"]).returncode
+        if status == 77:
+            print("bird-dev table, restore, fallback and coldplug: PASS")
+        if status:
+            sys.exit(status)
+        log.unlink()
+
         # The watcher loads the host drivers and starts udevd for a USB
         # device present at boot. It stops udevd once devices are quiet
         # and only built-in ones remain: not while a USB device or an
@@ -164,14 +180,6 @@ def main():
         finally:
             watcher.kill()
             watcher.wait()
-        log.unlink()
-
-        # Starting udevd for the deferred coldplug.
-        assert run("udevd").returncode == 0
-        assert log.read_text().splitlines() == ["systemctl start systemd-udevd", "udevadm control --ping -t 10"]
-
-        # The real table builds and refuses an unknown command.
-        assert subprocess.run([tmp / "bird-dev-real"], capture_output=True).returncode == 2
     print("ok")
 
 

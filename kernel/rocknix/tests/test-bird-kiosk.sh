@@ -91,6 +91,14 @@ chmod 0700 "$TMP/xdg"
 ln -s "$LIB" "$QROOT/lib"
 ln -s ../lib "$QROOT/usr/lib"
 
+SOCKET_PROBE=$ROOT/kernel/rocknix/tests/probe-host-socket.py
+STREAM_STATUS=0
+python3 "$SOCKET_PROBE" unix-stream "$TMP/xdg/wayland-1" || STREAM_STATUS=$?
+if [ "$STREAM_STATUS" -eq 77 ]; then
+	printf '%s\n' 'bird-kiosk source and build: PASS'
+fi
+[ "$STREAM_STATUS" -eq 0 ] || exit "$STREAM_STATUS"
+
 XDG_RUNTIME_DIR=$TMP/xdg WLR_BACKENDS=headless WLR_RENDERER=pixman \
 WLR_HEADLESS_OUTPUTS=1 BIRD_KIOSK_TEST_OUTPUT=HEADLESS-1 \
 BIRD_KIOSK_TEST_READY=$TMP/ready \
@@ -122,6 +130,10 @@ XDG_RUNTIME_DIR=$TMP/xdg WAYLAND_DISPLAY=wayland-1 \
 	exit 1
 }
 
+DGRAM_STATUS=0
+DGRAM_RESULT=$(python3 "$SOCKET_PROBE" unix-datagram) || DGRAM_STATUS=$?
+case "$DGRAM_STATUS" in 0|77) ;; *) exit "$DGRAM_STATUS" ;; esac
+if [ "$DGRAM_STATUS" -eq 0 ]; then
 python3 - <<'PY'
 import socket
 s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
@@ -129,6 +141,7 @@ s.sendto(b"Volume 40\n", "\0bird-kiosk-osd")
 s.sendto(b"Brightness 250\n", "\0bird-kiosk-osd")
 s.sendto(b"garbage\n", "\0bird-kiosk-osd")
 PY
+fi
 sleep 1
 kill -0 "$KIOSK_PID"
 
@@ -145,4 +158,8 @@ fi
 wait "$KIOSK_PID" || { cat "$TMP/kiosk.log" >&2; exit 1; }
 KIOSK_PID=
 [ ! -e "$TMP/ready" ]
+if [ "$DGRAM_STATUS" -eq 77 ]; then
+	printf '%s\n' 'bird-kiosk headless Wayland and shutdown: PASS' "$DGRAM_RESULT"
+	exit 77
+fi
 printf '%s\n' 'bird-kiosk tests: build and headless runtime PASS'

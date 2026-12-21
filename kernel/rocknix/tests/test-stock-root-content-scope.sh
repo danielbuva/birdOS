@@ -1196,8 +1196,14 @@ case "$MODE" in
 esac
 EOF
 chmod 0755 "$TMP/sway-start-harness.sh"
+
+STREAM_STATUS=0
+STREAM_RESULT=$(cd "$TMP" && python3 "$ROOT/kernel/rocknix/tests/probe-host-socket.py" \
+	unix-stream probe.sock) || STREAM_STATUS=$?
+case "$STREAM_STATUS" in 0|77) ;; *) exit "$STREAM_STATUS" ;; esac
 for MODE in seatd-fail sway-fail socket-timeout success kiosk-success \
 	kiosk-fail; do
+	if [ "$MODE" = success ] && [ "$STREAM_STATUS" -eq 77 ]; then continue; fi
 	CASE_DIR=$TMP/sway-start-$MODE
 	mkdir -p "$CASE_DIR"
 	if ! "$TMP/sway-start-harness.sh" "$SWAY_START_BODY" "$MODE" "$CASE_DIR" \
@@ -3536,6 +3542,7 @@ bash -n "$DISPLAY_FUNCTIONS"
 cat >"$TMP/display-path-test.sh" <<'EOF_TEST'
 #!/bin/bash
 set -eu
+STREAM_STATUS=$4
 . "$1"
 CASE_DIR=$2
 . "$3"
@@ -3615,10 +3622,12 @@ expect_path kiosk content 1 /storage/roms/SNES/game.sfc
 rm -f "$SWAY_OWNER"
 # A compositor still running from another session is joined, never raced.
 # Bind a relative name so macOS's long test TMPDIR fits sockaddr_un.
-(cd "$CASE_DIR" && python3 -c 'import socket; s=socket.socket(socket.AF_UNIX); s.bind("sway.sock")')
-expect_path sway content 1 /storage/roms/SNES/game.sfc
-expect_path sway content 1 /storage/roms/PSP/game.iso
-rm -f "$SWAY_SOCKET"
+if [ "$STREAM_STATUS" -eq 0 ]; then
+	(cd "$CASE_DIR" && python3 -c 'import socket; s=socket.socket(socket.AF_UNIX); s.bind("sway.sock")')
+	expect_path sway content 1 /storage/roms/SNES/game.sfc
+	expect_path sway content 1 /storage/roms/PSP/game.iso
+	rm -f "$SWAY_SOCKET"
+fi
 : >"$KIOSK_READY"
 expect_path kiosk content 1 /storage/roms/SNES/game.sfc
 : >"$COMPOSITOR_SWAY_FLAG"
@@ -3728,7 +3737,7 @@ if start_display_and_services >/dev/null; then exit 1; fi
 ! grep -Eq '^(sway-wait|pycache|prep)$' "$EVENTS"
 printf '%s\n' 'display path: RetroArch KMS, kiosk default, Sway fallbacks, overlapped services PASS'
 EOF_TEST
-bash "$TMP/display-path-test.sh" "$DISPLAY_FUNCTIONS" "$TMP/display-path" "$RUN_SELECTED_BODY"
+bash "$TMP/display-path-test.sh" "$DISPLAY_FUNCTIONS" "$TMP/display-path" "$RUN_SELECTED_BODY" "$STREAM_STATUS"
 
 # RetroArch starts without runemu.sh, and setsettings.sh runs once per input set.
 RA_ROOT=$TMP/retroarch-direct
@@ -4048,4 +4057,8 @@ else
 	printf '%s\n' 'skip - stock OpenBOR descriptor handoff needs Linux procfs'
 fi
 
+if [ "$STREAM_STATUS" -eq 77 ]; then
+	printf '%s\n' 'stock-root content-scope non-socket cases: PASS' "$STREAM_RESULT"
+	exit 77
+fi
 printf '%s\n' 'stock-root content-scope tests: PASS'
