@@ -8,6 +8,7 @@ static const struct { const char *path; mode_t mode; const char *owner; } direct
 };
 static const struct { const char *path, *target; } links[] = { { "/var-run", "run" } };
 static const struct { const char *file, *value; } sysctls[] = { { 0 } };
+static const struct { const char *where, *options; } overlays[] = { { 0 } };
 #define ARGV(...) ((const char *const[]){ __VA_ARGS__, NULL })
 #define SH(cmd) ARGV("/bin/sh", "-c", cmd)
 #ifdef BIRD_INIT_GUEST

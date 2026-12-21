@@ -845,7 +845,7 @@ static bool mounted(const char *where)
 static int mount_overlays(void)
 {
     int failed = 0;
-    for (size_t k = 0; k < ARRAY(overlays); k++) {
+    for (size_t k = 0; k < ARRAY(overlays) && overlays[k].where; k++) {
         mkdir(overlays[k].where, 0755);
         if (!mounted(overlays[k].where) &&
             mount("none", overlays[k].where, "overlay", 0, overlays[k].options)) {
