@@ -50,6 +50,7 @@ cp /recipe/axp717-charge.h drivers/power/supply/
 patch -p1 --fuzz=0 </recipe/h700-usb.patch
 patch -p1 --fuzz=0 </recipe/h700-pll.patch
 patch -p1 --fuzz=0 </recipe/h700-codec.patch
+patch -p1 --fuzz=0 </recipe/h700-uart.patch
 patch -p1 --fuzz=0 </recipe/axp717-reason.patch
 patch -p1 --fuzz=0 </recipe/small-tables.patch
 patch -p1 --fuzz=0 </recipe/rodata-blocks.patch
@@ -148,11 +149,13 @@ make -j4 DTC_FLAGS=-@ "$dt"
 echo "f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31  arch/arm64/boot/dts/$dt" | sha256sum -c -
 # Reserve the crash log window (docs/CRASH_LOG.md) and keep the DRAM supply
 # the loader chose for this unit's RAM (docs/LPDDR3.md).
-for overlay in crashlog vdd-dram; do
+# UART1 gets the pull-ups Bluetooth needs (docs/BLUETOOTH.md).
+for overlay in crashlog vdd-dram uart1-pull; do
     scripts/dtc/dtc -q -@ -I dts -O dtb -o "/tmp/$overlay.dtbo" "/recipe/$overlay.dtso"
 done
-scripts/dtc/fdtoverlay -i "arch/arm64/boot/dts/$dt" -o "$out/${dt##*/}" /tmp/crashlog.dtbo /tmp/vdd-dram.dtbo
-echo "3a459d66758366d940496035c6a3393dceda2b65dc187b27989f6c03118b024a  $out/${dt##*/}" | sha256sum -c -
+scripts/dtc/fdtoverlay -i "arch/arm64/boot/dts/$dt" -o "$out/${dt##*/}" /tmp/crashlog.dtbo /tmp/vdd-dram.dtbo \
+    /tmp/uart1-pull.dtbo
+echo "31359745a489512fa44e5fb2b56f3bcc48053af731eeb299d1e4ef4721cc23e4  $out/${dt##*/}" | sha256sum -c -
 scripts/dtc/dtc -q -I dtb -O dts "$out/${dt##*/}" |
     python3 -B /recipe/h700-pad.py --check-board /contract/bird-device-contract.h
 make -j4 DTC_FLAGS=-@ Image modules

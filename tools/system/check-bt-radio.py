@@ -147,6 +147,7 @@ REGISTERS = (
     ("PG8-9 are RTS and CTS, PG10 is the 32 kHz output", 0x0300B0DC, 0xFFF, 0x322),
     ("PG17-19 (wake, Wi-Fi reset, Bluetooth enable) are outputs", 0x0300B0E0, 0xFFF0, 0x1110),
     ("PG17-19 are high", 0x0300B0E8, 0xE0000, 0xE0000),
+    ("PG6-9 have pull-ups", 0x0300B0F4, 0xFF000, 0x55000),
     ("PG pins use 1.8 V", 0x0300B340, 0x40, 0x40),
     ("the 32 kHz output is on", 0x07000060, 0x1, 0x1),
     ("UART1 is 8 bits, even parity", 0x0500040C, 0x7F, 0x1B),

@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: GPL-2.0
+// Pull up the Bluetooth UART's pins, PG6-PG9, as Anbernic's firmware does.
+// The chip lets go of its TX while disabled, and a floating RX can keep the
+// UART busy, which makes it ignore a baud change (docs/BLUETOOTH.md).
+/dts-v1/;
+/plugin/;
+
+&uart1_pins {
+	bias-pull-up;
+};
+
+&uart1_rts_cts_pins {
+	bias-pull-up;
+};

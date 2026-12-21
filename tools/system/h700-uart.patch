@@ -1,0 +1,78 @@
+birdOS: never keep an old UART rate without saying so.
+
+The Bluetooth UART opens at 9600. h5_btrtl_open() asked for 115200 while the
+UART was busy, the DesignWare block ignored the write and the port stayed at
+9600, so the radio never answered (docs/BLUETOOTH.md).
+
+--- a/drivers/tty/serial/8250/8250_dw.c
++++ b/drivers/tty/serial/8250/8250_dw.c
+@@ -34,6 +34,9 @@
+ 
+ #include "8250_dwlib.h"
+ 
++/* As in 8250_dwlib.c. */
++#define DW_UART_DLF	0xc0
++
+ /* Offsets for the DesignWare specific registers */
+ #define DW_UART_USR	0x1f /* UART Status Register */
+ #define DW_UART_DMASA	0xa8 /* DMA Software Ack */
+@@ -211,25 +214,39 @@
+ 	return 0;
+ }
+ 
++/*
++ * A busy UART ignores a divisor write and keeps its old rate. Check what it
++ * took, try again, and say so if it never does. This also writes the fraction
++ * on parts that have one, so dwlib's unchecked version is not used.
++ */
+ static void dw8250_set_divisor(struct uart_port *p, unsigned int baud,
+ 			       unsigned int quot, unsigned int quot_frac)
+ {
++	struct dw8250_data *d = to_dw8250_data(p->private_data);
+ 	struct uart_8250_port *up = up_to_u8250p(p);
+-	int ret;
++	bool done = false;
++	int tries;
+ 
+-	ret = dw8250_idle_enter(p);
+-	if (ret < 0)
+-		return;
+-
+-	serial_port_out(p, UART_LCR, up->lcr | UART_LCR_DLAB);
+-	if (!(serial_port_in(p, UART_LCR) & UART_LCR_DLAB))
+-		goto idle_failed;
++	for (tries = 0; tries < 4 && !done; tries++) {
++		if (dw8250_idle_enter(p) < 0)
++			continue;
++
++		if (d->data.dlf_size)
++			dw8250_writel_ext(p, DW_UART_DLF, quot_frac);
++
++		serial_port_out(p, UART_LCR, up->lcr | UART_LCR_DLAB);
++		if (serial_port_in(p, UART_LCR) & UART_LCR_DLAB) {
++			serial_dl_write(up, quot);
++			done = serial_dl_read(up) == quot;
++		}
++		serial_port_out(p, UART_LCR, up->lcr);
+ 
+-	serial_dl_write(up, quot);
+-	serial_port_out(p, UART_LCR, up->lcr);
++		dw8250_idle_exit(p);
++	}
+ 
+-idle_failed:
+-	dw8250_idle_exit(p);
++	/* The port lock is held, so the console cannot be told about itself. */
++	if (!done && !uart_console(p))
++		dev_err_ratelimited(p->dev, "busy, %u baud not set\n", baud);
+ }
+ 
+ /*
+@@ -831,6 +848,7 @@
+ 
+ 	if (!data->skip_autocfg)
+ 		dw8250_setup_port(p);
++	p->set_divisor = dw8250_set_divisor;
+ 
+ 	/* If we have a valid fifosize, try hooking up DMA */
+ 	if (p->fifosize) {
