@@ -102,9 +102,10 @@ int main(int argc, char **argv)
     bool ok = true;
     if (!strcmp(verb, "wake"))
         ok = light();
-    else if (!strcmp(verb, "off"))
-        ok = choose(false) & light();
-    else if (!strcmp(verb, "on"))
+    else if (!strcmp(verb, "off")) {
+        ok = choose(false);
+        ok = light() && ok;  /* Light the panel even if the choice failed. */
+    } else if (!strcmp(verb, "on"))
         ok = choose(true);
     else if (strcmp(verb, "status")) {
         fputs("usage: bird-dim wake|on|off|status\n", stderr);
