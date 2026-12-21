@@ -217,42 +217,53 @@ full SYSTEM operation and the accessory, accessibility, offline and
 recovery checks pass on the handheld. The measured kernel and early
 archive bounds above are not an on-card layout decision.
 
-## Opt-in bird-init kernel fragment (task 17)
+## One bird-init kernel config (tasks 17 and 21)
 
-**Experimental:** [kernel-bird-init.config](../tools/system/kernel-bird-init.config)
-is for a SYSTEM owned by bird-init. Do not merge it in `kernel.sh`
-while the integrated system boots systemd. Seccomp and its filter
-support stay enabled for the PipeWire policy.
+**Verified (host config):** For the shared recipe, add only
+`AUTOFS_FS` and `CGROUP_BPF` to the existing absence checks, including
+the independent accounting trim already on `c31bd12`. Keep `FHANDLE`
+on: the pinned test-input `libudev` imports `name_to_handle_at`,
+and the independent image still uses udevd for hotplug. The board
+deferred file-handle removal to Q6 rather than assuming its fallback
+works on the installed image. Audit and the uevent helper were already
+off. The old opt-in fragment is retired, not offered as a second build.
+`./run-host-tests.sh kernel-bird-init-fragment` now tests the production
+recipe guard and its post-`olddefconfig` absence checks.
 
-**Verified (host config):** On the patched Linux 7.0.11 tier-one recipe,
-`merge_config.sh -m .config "$BIRDOS/tools/system/kernel-bird-init.config"`
-followed by `make olddefconfig` disables AUTOFS_FS, FHANDLE and
-CGROUP_BPF; AUDIT and UEVENT_HELPER were already off. Kconfig drops
-the dependent SOCK_CGROUP_DATA and the already-disabled
-BPF_STREAM_PARSER entry. Devtmpfs, cgroups, namespaces, direct firmware
-loading, NET/UNIX, signalfd, timerfd, epoll, overlayfs, tmpfs and seccomp
-retain their control values. The firmware helper fallback and device
-uevent helper are distinct options; neither fallback is enabled by this
-fragment. `./run-host-tests.sh kernel-bird-init-fragment` guards the
-[supervisor kernel contract](SUPERVISOR.md#kernel-and-early-archive-inputs)
-and rejects any unreviewed fragment entry.
+The resolved 7.0.11 pair differed only in the two disables plus the
+Kconfig consequences: `SOCK_CGROUP_DATA` disappears and the disabled
+`BPF_STREAM_PARSER` entry is no longer emitted. Both keep cgroup2,
+devtmpfs, namespaces, direct firmware loading, NET/UNIX, signalfd,
+timerfd, epoll, overlayfs, tmpfs and seccomp/filter settings; neither
+enables the firmware helper. No supervisor code was edited.
 
-**Verified (guest / QEMU):** Built the patched Linux 7.0.11 Image
-with Debian AArch64 GCC 14.2.0 and binutils 2.44, enabling the PL011
-console for the guest only. Image: 15,861,768 bytes,
-SHA-256 `5b41eebf29b8937cc522b949d60f21c6672aa8e053fb7037957ca30206e36f00`.
-The existing `check-bird-init-guest.sh` passed on QEMU 10.0.13
-(`virt`, 2 vCPUs, 2048 MiB) using a disposable root with the pinned
-ROCKNIX initramfs BusyBox and Debian AArch64 glibc 2.41. The guest
-ran bird-init as PID 1, completed two readiness cycles, exercised a
-transient unit and cgroup kill, ran the shutdown post hook and powered
-off. This was a test fixture, not the independent SYSTEM or the pinned
-Buildroot SDK. No boot timings or device behavior were measured.
+**Verified (host sizes):** Both rootless builds used the locked Linux
+and ROCKNIX inputs, Debian AArch64 GCC 14.2.0-19/binutils 2.44 and
+LZ4 1.10.0, with the same guest-only PL011 console setting. Both pass the
+pinned raw and crash-log DTB hash checks, the board DTB check, and the
+linked H616 PLL notifier-order check. This is not the pinned Buildroot
+SDK or a standalone module tree.
 
-**Needs Mac:** Apply at [supervisor milestone 5](SUPERVISOR.md#milestones),
-after SYSTEM switches PID 1. Run the canonical build, both boot-test
-profiles and the C trial before adopting the fragment. Keep the
-integrated kernel and installed state unchanged until then.
+| Output | Control | Two disables | Delta |
+| --- | ---: | ---: | ---: |
+| `Image` | 15,507,464 B | 15,441,928 B | -65,536 B |
+| `Image.lz4` | 8,223,868 B | 8,188,579 B | -35,289 B |
+
+Candidate Image SHA-256: `338e52b96671a7c43cfb70fad5d5f993a8530519bfcc16cf187180cbf98c96d9`.
+
+**Verified (guest / QEMU):** The candidate passed
+`tools/cloud/check-bird-init-guest.sh` under QEMU 10.0.13 (TCG, `virt`,
+2 vCPUs, 2,048 MiB). Used the pinned early-root BusyBox with ordinary
+mountpoint directories and applet symlinks supplied in a disposable copy,
+plus Debian AArch64 glibc 2.41. Bird-init ran as PID 1, completed two readiness
+cycles and a transient unit, killed the scope, ran the shutdown post hook
+and powered off. This is not the installed SYSTEM or a latency result.
+
+**Needs Mac / C (Q2):** Build the canonical kernel and matching modules,
+run both boot-test profiles and confirm C boots, resumes, launches and
+exits content, keeps keyboard/controller/USB hotplug and audio, and
+handles recovery. `FHANDLE` stays until Q6. Task 17's earlier three-option
+guest result remains historical, not the proposed production layout.
 
 ## Maintained kernel branch screening (task 22)
 

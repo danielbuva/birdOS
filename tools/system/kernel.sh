@@ -97,6 +97,9 @@ absent='RD_BZIP2 RD_LZMA RD_XZ RD_LZO RD_LZ4 RD_ZSTD MMC_ARMMMCI USB_SNP_UDC_PLA
 # docs/IDLE_MEMORY.md has the measurements.
 absent+=' MEMCG BLK_CGROUP CGROUP_HUGETLB CGROUP_PIDS CGROUP_PERF CGROUP_CPUACCT PSI TASKSTATS
     HUGETLBFS KSM MEMORY_HOTPLUG MEMORY_FAILURE BLK_DEV_INTEGRITY PAGE_POOL_STATS'
+# bird-init does not use autofs or cgroup BPF. libudev's handle path may
+# still be used during hotplug; Q6 tracks when FHANDLE is safe to remove.
+absent+=' AUTOFS_FS CGROUP_BPF'
 for option in $absent; do scripts/config --disable "$option"; done
 scripts/config --set-str EXTRA_FIRMWARE \
     "panels/anbernic,rg34xx-sp-panel.panel panels/anbernic,rg34xx-sp-v2-panel.panel"
@@ -112,7 +115,7 @@ grep -qx CONFIG_PSTORE_RAM=m .config
 grep -qx CONFIG_PSTORE_CONSOLE=y .config
 # cgroup2 itself owns cgroup.freeze and cgroup.kill. Emulators may still ask
 # for transparent huge pages.
-for option in CGROUPS TRANSPARENT_HUGEPAGE LRU_GEN; do
+for option in CGROUPS FHANDLE TRANSPARENT_HUGEPAGE LRU_GEN; do
     grep -qx "CONFIG_$option=y" .config
 done
 for option in KEYBOARD_ADC INPUT_POLLDEV $absent; do
