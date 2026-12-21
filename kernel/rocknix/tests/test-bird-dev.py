@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import ExitStack
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
@@ -62,7 +63,7 @@ def main():
     cc = shutil.which(os.environ.get("CC", "cc")) or shutil.which("gcc") or shutil.which("clang")
     if not cc:
         skip("no C compiler")
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory() as tmp, ExitStack() as cleanup:
         tmp = Path(tmp)
         binary = tmp / "bird-dev"
         flags = ["-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-missing-field-initializers"]
@@ -96,6 +97,12 @@ def main():
              f'esac\n')
         env = {"BIRD_DEV_ROOT": str(root), "PATH": f"{bin_dir}:/usr/bin:/bin"}
 
+        def stop_mock():
+            if (root / "udevd-pid").exists():
+                subprocess.run(["systemctl", "stop", "systemd-udevd"], env=env, check=True)
+
+        cleanup.callback(stop_mock)
+
         def run(*args):
             return subprocess.run([binary, *args], env=env, capture_output=True, text=True, timeout=30)
 
@@ -117,6 +124,18 @@ def main():
         result = run("restore")
         assert result.returncode == 0, result.stderr
 
+        # The real table builds and refuses an unknown command.
+        assert subprocess.run([tmp / "bird-dev-real"], capture_output=True).returncode == 2
+
+        # The remaining checks need the same pathname SEQPACKET listener
+        # and client as mock udevd. Probe separately from bird-dev behavior.
+        probe = [sys.executable, "-B", str(TABLE.parents[1] / "probe-host-socket.py")]
+        status = subprocess.run([*probe, "unix-seqpacket", tmp / "control"]).returncode
+        if status == 77:
+            print("bird-dev generated table, command rejection and record restore: PASS")
+        if status:
+            sys.exit(status)
+
         # A record that no longer matches: udevd and the old boot trigger.
         shutil.rmtree(root / "sys/devices/platform/soc/5096000.codec")
         shutil.rmtree(root / "run/udev")
@@ -137,12 +156,8 @@ def main():
         calls = log.read_text().splitlines()
         assert calls[0] == "systemctl start systemd-udevd" and set(calls[1:]) == {"udevadm control --ping -t 1"}, calls
 
-        # The real table builds and refuses an unknown command.
-        assert subprocess.run([tmp / "bird-dev-real"], capture_output=True).returncode == 2
-
         # Probe the multicast socket outside the watcher assertions.
-        status = subprocess.run([sys.executable, "-B", str(TABLE.parents[1] / "probe-host-socket.py"),
-                                 "uevent"]).returncode
+        status = subprocess.run([*probe, "uevent"]).returncode
         if status == 77:
             print("bird-dev table, restore, fallback and coldplug: PASS")
         if status:
@@ -195,7 +210,6 @@ def main():
         finally:
             watcher.kill()
             watcher.wait()
-            subprocess.run(["systemctl", "stop", "systemd-udevd"], env=env)
     print("ok")
 
 

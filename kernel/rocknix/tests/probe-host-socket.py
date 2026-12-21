@@ -20,13 +20,19 @@ def probe(kind, path):
             with socket.socket(socket.AF_NETLINK, socket.SOCK_DGRAM, 15) as sock:
                 phase = "bind group 1"
                 sock.bind((0, 1))
-        elif kind == "unix-stream":
-            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+        elif kind in ("unix-stream", "unix-seqpacket"):
+            socktype = socket.SOCK_STREAM if kind == "unix-stream" else socket.SOCK_SEQPACKET
+            with socket.socket(socket.AF_UNIX, socktype) as sock:
                 phase = "bind"
                 sock.bind(path)
                 bound = True
                 phase = "listen"
                 sock.listen(1)
+                if kind == "unix-seqpacket":
+                    phase = "create"
+                    with socket.socket(socket.AF_UNIX, socktype) as client:
+                        phase = "connect"
+                        client.connect(path)
         else:
             address = f"\0bird-host-probe-{os.getpid()}"
             with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as receiver, \
@@ -50,9 +56,9 @@ def probe(kind, path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("unix-stream", "unix-datagram", "uevent"))
+    parser.add_argument("kind", choices=("unix-stream", "unix-seqpacket", "unix-datagram", "uevent"))
     parser.add_argument("path", nargs="?")
     args = parser.parse_args()
-    if (args.kind == "unix-stream") != (args.path is not None):
-        parser.error("only unix-stream takes a fresh pathname")
+    if (args.kind in ("unix-stream", "unix-seqpacket")) != (args.path is not None):
+        parser.error("unix-stream and unix-seqpacket require a fresh pathname")
     sys.exit(probe(args.kind, args.path))
