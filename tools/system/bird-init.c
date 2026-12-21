@@ -929,9 +929,11 @@ static int inspect(int argc, char **argv)
     const char *verb = NULL, *props[16];
     const char *units[16];
     int nprops = 0, nunits = 0, sig = SIGTERM;
-    bool value = false;
+    bool value = false, failed = false;
     for (int k = 1; k < argc; k++) {
         const char *a = argv[k], *v = NULL;
+        if (!strcmp(a, "--failed") || !strcmp(a, "--state=failed")) { failed = true; continue; }
+        if (!strcmp(a, "--type=service")) continue;
         if (!strncmp(a, "--property=", 11)) v = a + 11;
         else if ((!strcmp(a, "--property") || !strcmp(a, "-p")) && k + 1 < argc) v = argv[++k];
         if (v) {
@@ -965,6 +967,17 @@ static int inspect(int argc, char **argv)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv)) {
         perror("bird-init socket");
         return 1;
+    }
+    /* list-units with no names: the table's services. */
+    if (!strcmp(verb, "list-units") && !nunits) {
+        for (size_t i = 0; i < TABLE_N; i++) {
+            struct unit_view v;
+            view_unit(fd, services[i].name, &v);
+            bool show_it = failed ? !strcmp(v.active, "failed") : strcmp(v.active, "inactive");
+            if (v.found && show_it)
+                printf("%s.service loaded %s %s %s\n", v.name, v.active, v.sub, v.name);
+        }
+        return 0;
     }
     int status = 0;
     for (int u = 0; u < nunits; u++) {

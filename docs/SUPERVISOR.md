@@ -124,6 +124,44 @@ the screen-off charger (absent from a fresh seed in both arms). The trial
 fixture lives only in C's RAM (`/tmp/bird-pid1`); the arms are the two
 files under `kernel/work/supervisor/fixture` in the private tree.
 
+## Installed test build on C
+
+Since 2026-12-21 C boots with `bird-init` as the real PID 1. This is a
+**test build on C only**, not a release and not in the integrated build.
+The release on the card is still v6.23-i08fe2b7; only its data-partition
+SYSTEM image (`Bird/runtime/v6.23-i08fe2b7/ROCKNIX-SYSTEM`) was replaced
+by the installed image with four changes: `/usr/lib/systemd/systemd` is
+`bird-init`, `systemctl`, `systemd-run` and `/usr/sbin/bird-init` link to
+it, and `bird-dev` and the native `bird-scope` (built against the release's
+own `run-content.sh` tuples) are added. Everything else is byte-identical.
+Boot verifies only the FAT release, so the image no longer matches the
+manifest's input digest. The original image sits next to it as
+`ROCKNIX-SYSTEM.systemd`; to go back, rename it over `ROCKNIX-SYSTEM` (over
+SSH, or in a reader if a boot fails) and restart.
+
+Measured on C, cold reboots from SSH (`bird-bench.py boot`), times from
+kernel start:
+
+| | systemd (n=6) | bird-init (n=3) |
+| --- | ---: | ---: |
+| Launcher usable (before PID 1) | 196 [195–198] | 197 [194–198] |
+| Storage ready | 615 [609–620] | 611 [610–612] |
+| Application contract | 2990 [2920–3020] | 2490 [2470–2540] |
+
+Idle 90 s after boot, one sample each, alternated with the same card:
+total PSS 54,518 vs 41,511 KiB, USS 38,936 vs 29,316 KiB, MemAvailable
+1,882,356 vs 1,896,784 KiB, slab 25,020 vs 22,192 KiB.
+
+The real boot found two more gaps, now fixed: the screen-off charging
+service needs `/run/bird-screen-off-charge` (its unit's
+`RuntimeDirectory=`), and `bird-bench.py` lists failed units with
+`systemctl list-units --failed`. `bird-crashlog` shows as failed because
+this older SYSTEM has no `/usr/bin/bird-crashlog`. udevd starts once at
+boot for the USB host drivers' events and stops after 30 quiet seconds.
+Not yet checked on the install: a game launched from the menu (no input
+injection over SSH; the queued-game trial with this exact image passed),
+USB and Bluetooth hotplug, the power button and the lid.
+
 ## Every job systemd runs today, and its replacement
 
 Taken from the active units on C. "First consumer" is who would notice if

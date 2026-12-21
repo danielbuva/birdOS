@@ -167,6 +167,8 @@ def main():
             assert show("--property=ActiveState", "--value", "broken") == ["failed"]
             assert systemctl("list-units", "--all", "--full", "--plain", "--no-legend", "b.service").stdout.split()[:3] == ["b.service", "loaded", "active"]
             assert systemctl("list-units", "--all", "--plain", "--no-legend", "nothing.service").stdout == ""
+            failed = systemctl("list-units", "--failed", "--plain", "--no-legend", "--no-pager")
+            assert failed.returncode == 0 and [l.split()[0] for l in failed.stdout.splitlines()] == ["broken.service"], failed.stdout
             scope = root / "sys/fs/cgroup/system.slice/game-1.scope"
             scope.mkdir(parents=True)
             sleeper = subprocess.Popen(["sleep", "100"])

@@ -70,6 +70,7 @@ static const struct { const char *path; mode_t mode; const char *owner; } direct
     { "/storage/.cache/bluetooth", 0700 }, /* bluetooth.service's BindPaths= */
     { "/var/lib/bluetooth", 0700 },
     { "/run/bird-powerstate", 0700 },     /* powerstate's RuntimeDirectory= */
+    { "/run/bird-screen-off-charge", 0700 }, /* its unit's RuntimeDirectory= */
     { "/storage/.ssh", 0700 },
 };
 
