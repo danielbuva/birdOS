@@ -25,7 +25,7 @@ The separate [boot lock](../tools/system/boot.sources) and
 | Mesa | 24.0.9 | Both ABIs select Panfrost/KMSRO and EGL/GLES. [Later upstream Panfrost notes](https://docs.mesa3d.org/relnotes/26.2.6.html) show correctness and resource fixes, but the notes checked here do not establish security applicability for the selected drivers. Keep unresolved; don't treat a generic Mesa result or an unbuilt driver as evidence about this path. |
 | SDL2 | 2.30.12 | Both ABIs select SDL2 with KMSDRM and X11. [Upstream 2.32.10](https://github.com/libsdl-org/SDL/releases/tag/release-2.32.10) records an audio correctness fix, not a security advisory. [GHSA-rvfg-86cr-5r6p](https://github.com/FreeRDP/FreeRDP/security/advisories/GHSA-rvfg-86cr-5r6p) applies to FreeRDP's SDL frontend, not the SDL2 library itself. No SDL2-specific post-pin advisory was confirmed in this first pass; not a clearance. |
 | PipeWire | 1.2.8 | [CVE-2026-5674](https://github.com/CVEProject/cvelistV5/blob/main/cves/2026/5xxx/CVE-2026-5674.json) covers the PulseAudio compatibility service and lists patched downstream builds. BirdOS declares that service in its source SYSTEM. The installed patch/config state was not read; have the owner establish affected-version and service-policy applicability before any backport. |
-| wlroots | 0.18.2 | [CVE-2026-121604](https://github.com/CVEProject/cvelistV5/blob/main/cves/2026/121xxx/CVE-2026-121604.json) lists versions before 0.20.2, and ARM64 selects Xwayland support. Prioritize owner review of patch and configuration before deciding between a scoped backport and an ABI-changing upgrade. The ARMHF defconfig does not select wlroots. |
+| wlroots | 0.19.3 (birdOS Buildroot overlay) | [CVE-2026-121604](https://github.com/CVEProject/cvelistV5/blob/main/cves/2026/121xxx/CVE-2026-121604.json) lists versions before 0.20.2, and ARM64 selects Xwayland support. Prioritize owner review of patch and configuration before deciding between a scoped backport and an ABI-changing upgrade. The ARMHF defconfig does not select wlroots. |
 
 Next: compare actual source manifests and staged binaries with this ledger,
 trace candidate fixes only into supported configurations, and review stable
@@ -76,7 +76,26 @@ of an unpatched installed vulnerability.
 | Mesa 24.0.9 | **Needs owner:** published evidence reviewed here does not resolve the selected graphics paths. | Match Mesa's built feature inventory to driver-specific fixes; do not infer coverage from the upstream version alone. |
 | SDL2 2.30.12 | **Needs owner:** no direct post-pin advisory confirmed in this pass. | Separate SDL2 from FreeRDP's SDL frontend, SDL add-on libraries and SDL3 compatibility code in future checks. |
 | PipeWire 1.2.8 | **Needs owner:** the source SYSTEM declares the compatibility service; the pin's patch and configured policy need confirmation. | Check the staged service configuration and backport provenance together, then test expected audio routes. |
-| wlroots 0.18.2 | **Applies at source selection level** on ARM64: the published affected range includes this pin and Xwayland is selected. Not selected on ARMHF. | Confirm the staged version and patch provenance, then test native Wayland and the Xwayland path with the candidate fix. |
+| wlroots 0.19.3 | **Applies at source selection level** on ARM64: the published affected range includes this pin and Xwayland is selected. Not selected on ARMHF. | Confirm the staged version and patch provenance, then test native Wayland and the Xwayland path with the candidate fix. |
 
 This completes the board's per-pin disposition review. Keep the listed
 owner follow-ups open; no pins or installed state changed.
+
+## Task 23: compatibility-service follow-up
+
+**Host source analysis / needs-owner-review, Dec 21, 2026.** Checked the
+SHA-256-pinned sources and public upstream fix diffs with `git apply --check`.
+No compiler, patch installation or vulnerable-input test. These are
+supported source routes, not observations of an installed handheld.
+
+| Advisory | Disposition |
+| --- | --- |
+| [PipeWire CVE-2026-5674](https://security-tracker.debian.org/tracker/CVE-2026-5674) | **Reachable service; upgrade candidate.** bird-init starts `pipewire-pulse` after WirePlumber; the source SYSTEM also enables the compatibility service, and bird-standby addresses its local socket. No project override disabling Pulse module loading was found. The [five tracked upstream commits](https://security-tracker.debian.org/tracker/CVE-2026-5674#notes) each fail a standalone apply check against authenticated PipeWire 1.2.8; the first already has filter-chain/JACK context conflicts. Prefer an owner-reviewed supported update; a dedicated backport is separate work. |
+| [wlroots CVE-2026-121604](https://github.com/CVEProject/cvelistV5/blob/main/cves/2026/121xxx/CVE-2026-121604.json) | **Reachable for X11 clients; fix applies cleanly.** ARM64 enables wlroots Xwayland; Buildroot selects the Xwayland binary. bird-kiosk creates it in lazy mode, so native Wayland without a connecting X11 client does not start the server. The [two upstream references](https://gitlab.freedesktop.org/wlroots/wlroots/-/commit/4412992469540b1d578cb94a5cd4e6e5829812dc) have the same stable patch ID; each independently passes on wlroots 0.19.3. Use one, not both. |
+
+The pinned Buildroot base recipe says wlroots 0.18.2, but
+`tools/system/buildroot.patch` changes both the version and archive digest
+to 0.19.3; the apply check used that archive. PipeWire remains 1.2.8. For
+acceptance, the owner should verify the staged package and policy, then run
+ordinary PulseAudio/ALSA and native Wayland/Xwayland application checks
+on the selected fix. No package versions, policies, or releases changed.
