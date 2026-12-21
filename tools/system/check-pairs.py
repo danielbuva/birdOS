@@ -108,8 +108,8 @@ class Game:
 
     def run(self, stop=None, commands="", interval=0, index=True, keep=0, frames=32,
             auto=True, extra=(), release="", limit=None, delay=False, threaded=None,
-            owner=None, status=0, battery_sync=None):
-        options = dict(video_driver="null", audio_driver="null", input_driver="null",
+            owner=None, status=0, battery_sync=None, env=(), options=()):
+        more, options = options, dict(video_driver="null", audio_driver="null", input_driver="null",
                        input_joypad_driver="null", video_threaded=False, video_vsync=False,
                        config_save_on_exit=False, confirm_quit=False, menu_driver="rgui", history_list_enable=False,
                        menu_show_start_screen=False, content_runtime_log=False,
@@ -125,11 +125,12 @@ class Game:
                        vrr_runloop_enable=bool(interval), stdin_cmd_enable=bool(commands), network_cmd_enable=False)
         if threaded is not None:
             options["threaded_data_runloop_enable"] = threaded
+        options.update(more)
         config = self.folder / "test.cfg"
         config.write_text("".join(f'{k} = "{str(v).lower() if isinstance(v, bool) else v}"\n'
                                   for k, v in options.items()))
         self.steps.unlink(missing_ok=True)
-        env = dict(PATH="/usr/bin:/bin", HOME=str(self.folder), LANG="C",
+        env = dict(env, PATH="/usr/bin:/bin", HOME=str(self.folder), LANG="C",
                    XDG_CONFIG_HOME=str(self.folder), CHECK_ROOT=str(self.root or self.save),
                    CHECK_LOG=str(self.steps))
         if battery_sync:

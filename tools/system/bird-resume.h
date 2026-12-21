@@ -79,7 +79,18 @@ static void bird_resume_keep(enum bird_pair_result why)
 {
    char msg[160];
    settings_t *settings = config_get_ptr();
-   int first = bird_keep_slot(), slot = bird_state_keep(resume_path, first);
+   int first, slot;
+   if (bird_state_pending(resume_path))
+   {
+      /* It is still on its way to the card. The save at the end of this
+       * session follows it there and moves it to a slot first. */
+      bird_keep_later();
+      RARCH_WARN("[State] The resume point couldn't be used. It moves to a state slot on exit.\n");
+      bird_resume_reset();
+      return;
+   }
+   first = bird_keep_slot();
+   slot  = bird_state_keep(resume_path, first);
    if (slot < 0)
       return;
    if (first > 0)

@@ -111,8 +111,7 @@ No cut may end the process before its saves are safe or handed over.
 
 ## Saving behind the menu
 
-**Launch owner and shutdown half integrated, not installed. The RetroArch half
-is in progress**, so no game hands a save over yet. dani, 2026-12-21: a person never waits for work that
+**Both halves integrated, not installed or timed on a device.** dani, 2026-12-21: a person never waits for work that
 can run in the background. Leaving a game should need only what the next
 screen needs: a copy of the state, and the display.
 
@@ -154,9 +153,22 @@ heavy game must not leave a save in RAM.
 | Too little free RAM for the copy | Save before leaving, as today, with the longer kill limit |
 | Power lost before the sync | The old state remains. The exposed time is no longer than today, and faster compression shortens it |
 
-**Then** end the process right after the handover and display release, which
-drops core, sound and library teardown. Estimated from the trace, not
-measured: GB about 70 ms and N64 about 350 ms from signal to process end.
+**RetroArch half** ([bird-handover.h](../tools/system/bird-handover.h),
+[patch](../tools/system/bird-handover.patch)). It hands over only on the final
+exit, only when the session has `BIRD_SAVE_WRITER=1`, and only after the
+battery save landed. It then ends once the core has closed and the display is
+released, without freeing the rest. Every core still closes first, since any
+core may write files of its own then. Skipping that for reviewed cores would
+save about 150 ms on N64, from the trace. If a resume is refused while a
+writer is pending, the state moves to a slot on exit, after that writer.
+
+[check-handover.py](../tools/system/check-handover.py) stops the real writer
+before every file change and runs it again, with and without compression and
+while an earlier state moves to a slot. It also covers three queued saves for
+one game, a relaunch before the save landed, too little RAM, a file size limit
+in place of a full card, and missing or damaged jobs. The old state always
+survived. The worst leftover on the card is an empty file, from a stop between
+creating a file and noting its name. These are container results.
 
 **Checked so far**, on the host: order, one retry, failure, a second waiter,
 and both shutdown requests with a finished and a failed save. In a real

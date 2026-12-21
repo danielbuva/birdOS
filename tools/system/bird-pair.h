@@ -480,7 +480,7 @@ struct bird_record
    struct bird_files *files; /* hashed into the last part on commit */
    int slot;            /* for bird_state_keep */
    uint32_t near[2];    /* bird_inside when captured */
-   bool compress, closing;
+   bool compress, closing, sealed;
    size_t length;
    uint8_t block[];
 };
@@ -732,17 +732,18 @@ static void bird_record_shrink(struct bird_record *record, const uint8_t *state,
    memset(to, 0, sizeof(struct bird_tail));
 }
 
-bool bird_record_commit(const char *path, const void *state, size_t size,
-      struct bird_record *record, bool compress, bool worker)
+/* Make the record final. A second call only repeats the size. */
+static bool bird_record_seal(const void *state, size_t *length, struct bird_record *record)
 {
-   struct bird_save *save;
    struct bird_tail *tail;
+   size_t size = *length;
    uLong crc;
-   bool ok;
    if (!state || size < 24 || (size & 7) || memcmp(state, "RASTATE\1", 8) ||
          memcmp((const uint8_t*)state + size - 8, "END \0\0\0", 8))
       return false;
-   size -= 8;
+   *length = size -= 8;
+   if (record->sealed)
+      return true;
    bird_record_shrink(record, (const uint8_t*)state, size);
    tail = (struct bird_tail*)(record->block + record->length - sizeof(*tail));
    /* An unreadable file leaves a hash nothing can match. */
@@ -756,6 +757,16 @@ bool bird_record_commit(const char *path, const void *state, size_t size,
    crc = crc32_z(crc, record->block, record->length - sizeof(*tail));
    tail->crc = (uint32_t)crc;
    memcpy(tail->end, "END \0\0\0", 8);
+   return record->sealed = true;
+}
+
+bool bird_record_commit(const char *path, const void *state, size_t size,
+      struct bird_record *record, bool compress, bool worker)
+{
+   struct bird_save *save;
+   bool ok;
+   if (!bird_record_seal(state, &size, record))
+      return false;
    if (record->keep)
    {
       int slot = bird_state_keep(path, record->slot);
