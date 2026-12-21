@@ -37,7 +37,8 @@ done
 # nss_systemd looks up users of the manager's dynamic services over its
 # socket. Every account here is in /etc/passwd.
 rm usr/lib/libnss_systemd.so.2
-sed -i -E '/^(passwd|group|shadow|gshadow):/s/( \[SUCCESS=merge\])? systemd$//' etc/nsswitch.conf
+sed -E -i.old '/^(passwd|group|shadow|gshadow):/s/( \[SUCCESS=merge\])? systemd$//' etc/nsswitch.conf
+rm etc/nsswitch.conf.old
 if grep -q systemd etc/nsswitch.conf; then exit 1; fi
 grep -Eq '^passwd:[[:space:]]+files$' etc/nsswitch.conf
 grep -Eq '^group:[[:space:]]+files$' etc/nsswitch.conf
