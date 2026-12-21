@@ -57,3 +57,26 @@ messages often omit CVE IDs, and later assignments are a separate source.
 
 No pins or runtime settings changed. This is source analysis, not installed
 device evidence or a security clearance.
+
+## Task 8 disposition — analysis / needs-owner-review
+
+Each disposition is for the named evidence above and the source recipe,
+not the component as a whole. **Applies** can mean a fix is already
+carried or a selected configuration needs follow-up; it is not a claim
+of an unpatched installed vulnerability.
+
+| Pin | Disposition | Handoff |
+| --- | --- | --- |
+| Linux 7.0.11 | **Needs owner:** the reviewed RxRPC and ARM64 follow-ups do not apply to H700; the original XFRM fix predates the pin. | Choose a maintained branch and replay the H700 checks. Do not promote 7.0.14 as a maintained baseline. |
+| U-Boot v2026.01 | **Doesn't apply** to the independent recipe for the reviewed ext4/ZFS fixes: those features are not selected. | Match each retained loader to its own built configuration before carrying this conclusion over. |
+| TF-A v2.12.0 | **Doesn't apply** for TFV-14–17 to the reviewed BL31-only Cortex-A53 configuration. | Recheck if the firmware stages, CPU families, or input recipe change. |
+| musl 1.2.6 | **Applies, already carried** in the locked early-runtime patch set. | Check the same patch set appears in the canonical early build record. |
+| BusyBox 1.37.0 | **Applies, already carried** in the locked source recipe. | Account for retained prebuilt inputs separately; the source backports do not attest those bytes. |
+| Buildroot 2025.02.20 | **Applies to package selection**, not yet to every final artifact. | Compare the named 2025.02.21 intersections against ARM64, ARMHF and host-tool build inventories separately. |
+| Mesa 24.0.9 | **Needs owner:** published evidence reviewed here does not resolve the selected graphics paths. | Match Mesa's built feature inventory to driver-specific fixes; do not infer coverage from the upstream version alone. |
+| SDL2 2.30.12 | **Needs owner:** no direct post-pin advisory confirmed in this pass. | Separate SDL2 from FreeRDP's SDL frontend, SDL add-on libraries and SDL3 compatibility code in future checks. |
+| PipeWire 1.2.8 | **Needs owner:** the source SYSTEM declares the compatibility service; the pin's patch and configured policy need confirmation. | Check the staged service configuration and backport provenance together, then test expected audio routes. |
+| wlroots 0.18.2 | **Applies at source selection level** on ARM64: the published affected range includes this pin and Xwayland is selected. Not selected on ARMHF. | Confirm the staged version and patch provenance, then test native Wayland and the Xwayland path with the candidate fix. |
+
+This completes the board's per-pin disposition review. Keep the listed
+owner follow-ups open; no pins or installed state changed.
