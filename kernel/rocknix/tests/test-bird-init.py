@@ -225,7 +225,8 @@ def main():
             wait_for(lambda: ask("state demand").startswith("stopped"), "client stop")
 
             started = time.monotonic()
-            assert systemctl("--no-block", "start", "poweroff.target").returncode == 0
+            (tmp / "poweroff").symlink_to(binary)  # as /usr/sbin/poweroff
+            assert subprocess.run([tmp / "poweroff"], env=env).returncode == 0
             assert init.wait(30) == 0
             took = time.monotonic() - started
             assert (root / "post").exists(), "post command did not run"

@@ -1580,6 +1580,11 @@ int main(int argc, char **argv)
     const char *me = strrchr(argv[0], '/');
     if (!strcmp(me ? me + 1 : argv[0], "systemctl"))
         return client(argc, argv);
+    /* /usr/sbin/reboot and poweroff link here. */
+    if (argc <= 2 && (!strcmp(me ? me + 1 : argv[0], "reboot") || !strcmp(me ? me + 1 : argv[0], "poweroff"))) {
+        char *as[] = { argv[0], me ? (char *)me + 1 : argv[0], argc == 2 ? argv[1] : NULL, NULL };
+        return client(argc + 1, as);
+    }
     if (!strcmp(me ? me + 1 : argv[0], "systemd-run"))
         return client_run(argc, argv);
     if (argc == 2 && !strcmp(argv[1], "--overlays"))
