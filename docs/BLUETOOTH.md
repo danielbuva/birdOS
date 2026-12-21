@@ -182,25 +182,39 @@ At start-up this chip expects 115200 baud, even parity, no flow control: mainlin
 format register matches. The rate should be 24 MHz / 16 / 13 = 115385 (+0.16 %),
 which nothing has measured on our units.
 
-Next check, about 15 s between two restarts.
-[check-bt-uart.py](../tools/system/check-bt-uart.py) runs without the driver: it
-tests the UART in loopback, times the bytes it really sends, then offers the
-chip the H5 sync at 115200 and 1500000, with and without parity, with a fresh
-enable each time.
+[check-bt-uart.py](../tools/system/check-bt-uart.py) on A: **the chip answers
+the H5 sync at 115200 8E1** when the port is driven from userspace. It sent
+115356 baud for 115385 asked. Wiring, supply, clock and chip are fine. (Its
+other three settings are not trusted: only the first rate was timed.)
+
+Ruled out from source (kernel 7.0.11) for the driver getting nothing:
+
+- **Receive DMA.** The device tree names DMA channels, but `8250_dw` only uses
+  them when the port has a FIFO size. H616 reports none (CPR reads 0) and the
+  tree sets none. birdOS's [fixed type](../kernel/rocknix/transform-dw-uart-fixed-type.py)
+  sets the size after that test, and no ROCKNIX patch touches the UART or DMA.
+- **Baud change by the kernel.** `8250_dw` asks its clock for 16 times the
+  baud, but the UART1 bus gate passes no rate change up, so APB2 stays 24 MHz.
+- **Sync during the chip's start.** `h5_open()` pulses the enable before it
+  starts the sync timer.
+
+What the driver does differently from the script: it holds the wake line (PG17)
+low while the enable is low, and keeps the enable low 100 ms, not 200.
+
+Next check, about 20 s between two restarts, repeats the driver's start-up from
+userspace and changes one difference at a time:
 
     echo 'blacklist hci_uart' >/storage/.config/modprobe.d/zz-bt-test.conf && reboot
     ssh UNIT python3 - <tools/system/check-bt-uart.py
     rm /storage/.config/modprobe.d/zz-bt-test.conf && reboot     # on the unit
 
-| Answer | Meaning | Then |
-| --- | --- | --- |
-| the chip answers at 115200 8E1 | pins, rate and chip are fine | the fault is in how the kernel driver uses them |
-| answers only at another setting | it is left at another rate or parity | find what leaves it so |
-| the UART does not run at the rate we ask for | wrong clock | fix it in the kernel |
-| no answer at any setting | our TX does not reach the chip, or it lacks something at power-up | power-cycle CLDO4 with the enable low and repeat; then Bluetooth under stock |
+| Answer | Fix |
+| --- | --- |
+| the wake line low at enable silences it | hold PG17 high: device tree |
+| the enable is not low for long enough | longer pulse in `h5_btrtl_open()` |
+| the driver's start-up works from here | the difference is how the kernel sets up the port: instrument the kernel next |
 
-The 32 kHz clock is not measured by any of these: a muxed pin cannot be read
-back. Tried only on made-up registers.
+Tried only on made-up registers.
 
 Also seen there and not checked here: with Wi-Fi up, a connected Bluetooth
 device can flood the log with `failed to send h2c` (their fix is

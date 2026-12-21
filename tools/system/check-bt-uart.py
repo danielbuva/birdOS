@@ -5,9 +5,9 @@ SSH after a restart with hci_uart blacklisted (docs/BLUETOOTH.md):
   ssh UNIT python3 - <tools/system/check-bt-uart.py
 
 It programs UART1 and the radio's pins itself, so it refuses to run while a
-driver holds the port, and it leaves them changed: restart afterwards. It checks
-its own UART in loopback, times what the UART really sends, then offers the chip
-the H5 sync at each rate and parity it might expect, enabling it anew each time.
+driver holds the port, and it leaves them changed: restart afterwards. The chip
+answers it and not the kernel driver, so it repeats the driver's start-up and
+changes one difference at a time, at 115200 8E1.
 """
 import mmap
 import os
@@ -21,10 +21,14 @@ PG_CFG2, PG_DATA = 0x0300B0E0, 0x0300B0E8
 WAKE, ENABLE = 1 << 17, 1 << 19
 SYNC = bytes.fromhex("c0002f00d0017ec0")
 ANSWER = bytes.fromhex("002f00d0027d")
-EVEN, NONE = 0x1B, 0x03
-# 24 MHz / 16 / divisor.
-SETTINGS = (("115200 8E1", 13, EVEN), ("115200 8N1", 13, NONE),
-            ("1500000 8E1", 1, EVEN), ("1500000 8N1", 1, NONE))
+EVEN = 0x1B
+# Name, seconds the enable stays low, wake low with it, syncs sent meanwhile.
+VARIANTS = (("as this script did", 0.2, False, False),
+            ("as the kernel driver", 0.1, True, False),
+            ("driver, wake held high", 0.1, False, False),
+            ("driver, enable low longer", 0.2, True, False),
+            ("syncs while it starts", 0.2, False, True),
+            ("as this script did, again", 0.2, False, False))
 
 
 class Registers:
@@ -83,59 +87,66 @@ def send(regs, data):
         pass
 
 
-def baud(regs, count=2000):
-    start = time.monotonic()
-    send(regs, bytes(count))
-    return count * 11 / (time.monotonic() - start)     # start, 8 data, parity, stop
+def pins(regs, enable=None, wake=None):
+    value = regs.read(PG_DATA)
+    for bit, on in ((ENABLE, enable), (WAKE, wake)):
+        if on is not None:
+            value = value & ~bit | (bit if on else 0)
+    regs.write(PG_DATA, value)
 
 
-def enable(regs, on):
-    regs.write(PG_DATA, regs.read(PG_DATA) & ~ENABLE | (ENABLE if on else 0))
-
-
-def offer(regs, divisor, parity):
-    """A fresh enable, then the sync ten times a second for two seconds."""
-    enable(regs, False)
-    time.sleep(0.2)
-    setup(regs, divisor, parity)
-    enable(regs, True)
-    time.sleep(0.5)
-    heard, errors = bytearray(), 0
-    for _ in range(20):
+def syncs(regs, count):
+    """The sync every 0.1 s, and what came back."""
+    heard = bytearray()
+    for _ in range(count):
         send(regs, SYNC)
-        got, bad = receive(regs, 0.1)
-        heard += got
-        errors |= bad
-    return bytes(heard), errors
+        heard += receive(regs, 0.1)[0]
+    return bytes(heard)
+
+
+def offer(regs, low, wake_low, early):
+    """One enable, then two seconds of syncs. Returns the answers counted."""
+    pins(regs, enable=False, wake=not wake_low)
+    heard = b""
+    if early:
+        syncs(regs, round(low * 10))
+    else:
+        time.sleep(low)
+    pins(regs, enable=True, wake=True)
+    if early:
+        heard += syncs(regs, 5)
+    else:
+        time.sleep(0.5)
+        receive(regs, 0)
+    heard += syncs(regs, 20)
+    return heard.count(ANSWER)
 
 
 def check(regs):
     print(f"APB2 clock register {regs.read(APB2):#010x} (0 means the 24 MHz crystal)")
-    print("pins {:#010x} {:#010x} (want 22...... and .....322), 32 kHz gate {:#x}".format(
-        regs.read(0x0300B0D8), regs.read(0x0300B0DC), regs.read(0x07000060)))
     regs.write(GATES, regs.read(GATES) | 1 << 17 | 1 << 1)     # UART1 out of reset, clocked
     # Wake and enable are outputs; the driver that would claim them is absent.
-    regs.write(PG_DATA, regs.read(PG_DATA) & ~ENABLE | WAKE)
+    pins(regs, enable=False, wake=True)
     regs.write(PG_CFG2, regs.read(PG_CFG2) & ~0xF0F0 | 0x1010)
     setup(regs, 13, EVEN, loop=True)
     send(regs, SYNC)
     if receive(regs, 0.05)[0] != SYNC:
         return "the script's own loopback failed: nothing below would mean anything"
-    print("loopback ok")
     setup(regs, 13, EVEN)
-    rate = baud(regs)           # the chip is held disabled
-    print(f"asked for 115385 baud, sent at {rate:.0f}")
-    answered = []
-    for name, divisor, parity in SETTINGS:
-        heard, errors = offer(regs, divisor, parity)
-        print(f"{name}: {len(heard)} bytes, errors {errors:#04x}: {heard[:24].hex(' ')}")
-        if ANSWER in heard:
-            answered.append(name)
-    if answered:
-        return f"the chip answers at {', '.join(answered)}: wiring and chip are fine, look at the driver"
-    if not 110000 < rate < 120000:
-        return "the UART does not run at the rate we ask for: fix the clock"
-    return "no answer at any setting: our bytes do not reach the chip, or it needs something at power-up"
+    heard = {}
+    for name, *how in VARIANTS:
+        heard[name] = offer(regs, *how)
+        print(f"{name}: {heard[name]} answers")
+    script, driver, wake, longer = [bool(heard[v[0]]) for v in VARIANTS[:4]]
+    if not (script and heard[VARIANTS[-1][0]]):
+        return "it did not answer as it did before: compare with the earlier run"
+    if driver:
+        return "the driver's start-up works from here: look at how the kernel sets up the port"
+    if wake:
+        return "the wake line low at enable silences it: hold PG17 high"
+    if longer:
+        return "the enable is not low for long enough in the driver"
+    return "neither change alone helps the driver's start-up: try both"
 
 
 def main():
@@ -145,7 +156,7 @@ def main():
     try:
         print("=>", check(regs))
     finally:
-        enable(regs, False)
+        pins(regs, enable=False)
     print("restart the unit now")
 
 

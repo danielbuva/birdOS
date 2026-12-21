@@ -170,6 +170,12 @@ def main():
     for what, address, mask, want in REGISTERS:
         value = register(address)
         print("ok  " if value & mask == want else "BAD ", f"{what} ({address:#010x} = {value:#010x})")
+    # Read-only: what the driver left the UART's clock and control lines at.
+    print(f"APB2 {register(0x03001524):#010x}  UART1 MCR {register(0x05000410):#04x}")
+    try:
+        print(open("/sys/kernel/debug/dmaengine/summary").read().strip() or "no DMA channel in use")
+    except OSError:
+        print("DMA channels unknown (no debugfs)")
     for d in sorted(glob.glob("/sys/class/regulator/*")):
         def get(name):
             try:
