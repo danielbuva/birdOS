@@ -744,6 +744,8 @@ int main(int argc, char **argv)
         return run_game(argv[2]);
     if (argc == 2 && !strcmp(argv[1], "recover"))
         return recover();
+    if (argc == 2 && !strcmp(argv[1], "save"))
+        return drain_saves();
     if (argc == 2 && !strcmp(argv[1], "environment")) {
         for (size_t i = 0; i < sizeof(profile) / sizeof(*profile); i++)
             puts(profile[i]);

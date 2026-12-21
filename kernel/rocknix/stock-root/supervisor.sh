@@ -157,7 +157,9 @@ SHUTDOWN_MODE=
 select_shutdown_mode() {
 	local pending
 	for pending in "$CONTENT_STATE_DIR"/unsaved-*; do
-		if [ -e "$pending" ] || [ -L "$pending" ]; then
+		if [ "${1:-}" = writing ] && [ -f "$pending/job" ]; then
+			continue
+		elif [ -e "$pending" ] || [ -L "$pending" ]; then
 			printf 'bird shutdown refused pending save recovery=%s\n' "$pending"
 			return 74
 		fi
@@ -167,6 +169,22 @@ select_shutdown_mode() {
 	else
 		SHUTDOWN_MODE=fast
 	fi
+}
+
+# A game that just closed may still be writing its state behind the menu. The
+# screen is already dark. A save that failed keeps its claim, so the second
+# check refuses and lights the panel again.
+finish_saves() {
+	local job
+	for job in "$CONTENT_STATE_DIR"/unsaved-*/job; do
+		[ -f "$job" ] || continue
+		"$CONTENT_CLIENT" save
+		uptime_now 'bird background saves finished uptime='
+		break
+	done
+	select_shutdown_mode && return 0
+	backlight_power 0
+	return 74
 }
 
 backlight_power() {
@@ -218,11 +236,14 @@ transition_settle() {
 
 request_reboot() {
 	local result
-	select_shutdown_mode || return $?
+	select_shutdown_mode writing || return $?
 	uptime_now "bird reboot requested mode=$SHUTDOWN_MODE uptime="
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		backlight_power 4
 		transition_boost
+	fi
+	finish_saves || return $?
+	if [ "$SHUTDOWN_MODE" = fast ]; then
 		fast_reboot_client
 	else
 		reboot_client
@@ -239,13 +260,14 @@ request_reboot() {
 
 request_poweroff() {
 	local result
-	select_shutdown_mode || return $?
+	select_shutdown_mode writing || return $?
 	# Perceived shutdown ends when the light goes out: do it before any I/O.
 	[ "$SHUTDOWN_MODE" = ordered ] || backlight_power 4
 	uptime_now "Bird shutdown requested boot_id=$BOOT_ID mode=$SHUTDOWN_MODE uptime=" \
 		>"$SHUTDOWN_LOG"
+	[ "$SHUTDOWN_MODE" = ordered ] || transition_boost
+	finish_saves || return $?
 	if [ "$SHUTDOWN_MODE" = fast ]; then
-		transition_boost
 		fast_poweroff_client
 	else
 		poweroff_client

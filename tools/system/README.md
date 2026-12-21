@@ -902,7 +902,11 @@ later than the old kill, and one exit was killed mid-save. The fix passes the
 real scope check with live, finished and stuck saves in a cgroup2 container.
 It is not installed. The emergency chord keeps its own shorter limit.
 
-The timer and menu refuse ordinary shutdown while a claim remains.
+A claim with a `job` file belongs to the [background
+writer](../../docs/RETURN_PATH.md#saving-behind-the-menu). The timer and menu
+wait for it, with the screen already dark, before they power off.
+
+The timer and menu refuse ordinary shutdown while any other claim remains.
 [Recover over USB](../../DEV_WORKFLOW.md#recovering-a-failed-game-save).
 An emergency cutoff, loss of power, exhausted RAM or a kill before
 capture can still lose progress. A hold alone proves no bytes survived.

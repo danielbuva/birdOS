@@ -330,6 +330,7 @@ awk '
 	/^poweroff_client\(\) \{/,/^}/ {print; next}
 	/^reboot_client\(\) \{/,/^}/ {print; next}
 	/^select_shutdown_mode\(\) \{/,/^}/ {print; next}
+	/^finish_saves\(\) \{/,/^}/ {print; next}
 	/^backlight_power\(\) \{/,/^}/ {print; next}
 	/^fast_checkpoint\(\) \{/,/^}/ {print; next}
 	/^fast_poweroff_client\(\) \{/,/^}/ {print; next}
@@ -383,7 +384,36 @@ for action in request_reboot request_poweroff; do
 	[ "$status" -eq 74 ] && [ ! -s "$EVENTS" ] && [ "$(cat "$TMP/bl_power")" = 0 ] || exit 1
 	grep -q 'pending save recovery' "$TMP/out"
 done
-rmdir "$TMP/unsaved-0123456789abcdef0123456789abcdef"
+
+# A state still being written turns the screen off at once, then holds the
+# power on until its writer is done. A failed one lights the panel again.
+CLAIM=$TMP/unsaved-0123456789abcdef0123456789abcdef
+cat >"$FAKE_BIN/writer" <<'FAKE'
+#!/bin/sh
+printf 'write %s bl_power=%s\n' "$1" "$(cat "$BIRD_TEST_BL_POWER")" >>"$BIRD_TEST_EVENTS"
+if [ "$BIRD_TEST_WRITE" = fails ]; then mv "$BIRD_TEST_CLAIM/job" "$BIRD_TEST_CLAIM/failed"
+else rm -r "$BIRD_TEST_CLAIM"; fi
+FAKE
+chmod +x "$FAKE_BIN/writer"
+: >"$CLAIM/job"
+for action in request_reboot request_poweroff; do
+	reset_shutdown_case
+	mkdir -p "$CLAIM"; : >"$CLAIM/job"
+	(BIRD_TEST_CLAIM=$CLAIM BIRD_TEST_WRITE=works CONTENT_CLIENT=$FAKE_BIN/writer
+	export BIRD_TEST_CLAIM BIRD_TEST_WRITE; run_shutdown_case "$action") >/dev/null
+	[ "$(cat "$EVENTS")" = "write save bl_power=4
+save bl_power=4
+systemctl --force ${action#request_}" ]
+	reset_shutdown_case
+	mkdir "$CLAIM"; : >"$CLAIM/job"
+	status=0
+	(BIRD_TEST_CLAIM=$CLAIM BIRD_TEST_WRITE=fails CONTENT_CLIENT=$FAKE_BIN/writer
+	export BIRD_TEST_CLAIM BIRD_TEST_WRITE; run_shutdown_case "$action") >/dev/null || status=$?
+	[ "$status" -eq 74 ] && [ "$(cat "$EVENTS")" = 'write save bl_power=4' ] &&
+		[ "$(cat "$TMP/bl_power")" = 0 ] || exit 1
+	rm -r "$CLAIM"
+done
+reset_shutdown_case
 (run_shutdown_case request_poweroff) >/dev/null
 [ "$(cat "$EVENTS")" = "save bl_power=4
 systemctl --force poweroff" ]

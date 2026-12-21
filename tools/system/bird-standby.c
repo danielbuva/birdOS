@@ -703,6 +703,9 @@ static bool poweroff(enum policy policy)
     if (ok && exists(SESSION) && !waking())
         /* Longer than the 21 seconds bird-scope allows a live save. */
         ok = !run(26000, false, "/flash/bird/bird-fixed-control-exit.sh") && !exists(SESSION);
+    /* The game leaves its state to a writer. Waking cancels only the wait. */
+    if (ok && !waking() && !exists(SESSION))
+        run(100000, true, SCOPE, "save");
     if (ok && !waking() && !exists(SESSION) && saves_complete()) {
         bool released = unmute();
         if (!hdmi() && !protected(policy) && !waking() &&

@@ -111,7 +111,8 @@ No cut may end the process before its saves are safe or handed over.
 
 ## Saving behind the menu
 
-**Proposed, not built.** dani, 2026-12-21: a person never waits for work that
+**Launch owner and shutdown half integrated, not installed. The RetroArch half
+is in progress**, so no game hands a save over yet. dani, 2026-12-21: a person never waits for work that
 can run in the background. Leaving a game should need only what the next
 screen needs: a copy of the state, and the display.
 
@@ -130,12 +131,14 @@ expect. RetroArch writes a file named `job` last, by rename. Only a claim with
 a `job` belongs to the writer. RetroArch then ends without deleting the claim.
 
 **Writer.** `retroarch --bird-write-save ID`, so one implementation owns the
-state format. `bird-scope run` starts it in `bird-save-ID.scope` before it
+state format. `bird-scope run` starts it in `bird-save.scope` before it
 drops its lease, and never waits for it. `bird-scope recover` starts a missing
-one. Writers take one lock and run in claim order. Each writes beside the old
-state, syncs, then renames, so the old state stays until the new one is safe.
-It removes `job`, the copies and the claim only after that. A failure keeps
-them. It runs at lower CPU priority than a game, not idle priority, since a
+one. One queue ([bird-save-queue.h](../tools/system/bird-save-queue.h)) writes the
+claims oldest first. Each writer works beside the old state, syncs, then
+renames, so the old state stays until the new one is safe. Only then does it
+rename the claim to `done-ID` in one step and delete it. A killed or stuck
+writer (45 seconds) is run once more. After that `job` becomes `failed`, the
+copies stay and power-off is refused. `bird-scope save` waits for the queue. It runs at lower CPU priority than a game, not idle priority, since a
 heavy game must not leave a save in RAM.
 
 **What may run into a pending save**
@@ -154,6 +157,11 @@ heavy game must not leave a save in RAM.
 **Then** end the process right after the handover and display release, which
 drops core, sound and library teardown. Estimated from the trace, not
 measured: GB about 70 ms and N64 about 350 ms from signal to process end.
+
+**Checked so far**, on the host: order, one retry, failure, a second waiter,
+and both shutdown requests with a finished and a failed save. In a real
+cgroup2 tree starting the writer took 2 ms, and it finished after the menu's
+whole group was killed. Nothing here is a device result.
 
 **Order.** The kill fix first, since it is also the fallback. Then the
 handover, writer, resume from RAM and shutdown wait together, since none is

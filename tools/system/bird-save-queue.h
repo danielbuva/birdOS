@@ -1,0 +1,137 @@
+/* Saves that finish behind the menu (docs/RETURN_PATH.md).
+ *
+ * A closing game leaves its state uncompressed in its claim,
+ * /run/bird/unsaved-ID, and publishes `job` there last. One process writes
+ * such claims to the card, oldest first, in its own scope. Neither the
+ * menu nor another game waits for it. Everything stays in RAM until its
+ * writer has committed it, so a killed writer is simply run again. */
+#include <sys/resource.h>
+
+#ifndef SAVE_PROGRAM
+#define SAVE_PROGRAM "/usr/bin/retroarch"
+#endif
+#ifndef SAVE_SECONDS
+#define SAVE_SECONDS 45
+#endif
+#define SAVE_GROUP "bird-save.scope"
+#define SAVE_FAILED 74
+
+/* The claim whose game closed first, or false when none is waiting. */
+static bool next_save(char id[33])
+{
+    DIR *dir = opendir(BIRD_RUN);
+    struct dirent *e;
+    struct timespec oldest = {0};
+    bool found = false;
+    while (dir && (e = readdir(dir))) {
+        char path[128];
+        struct stat st;
+        const char *name = e->d_name + 8;
+        if (strncmp(e->d_name, "unsaved-", 8) || strlen(name) != 32 ||
+            strspn(name, "0123456789abcdef") != 32)
+            continue;
+        snprintf(path, sizeof(path), BIRD_RUN "/unsaved-%.32s/job", name);
+        if (lstat(path, &st) || !S_ISREG(st.st_mode))
+            continue;
+        if (found && (st.st_mtim.tv_sec > oldest.tv_sec ||
+                      (st.st_mtim.tv_sec == oldest.tv_sec && st.st_mtim.tv_nsec >= oldest.tv_nsec)))
+            continue;
+        oldest = st.st_mtim;
+        snprintf(id, 33, "%.32s", name);
+        found = true;
+    }
+    if (dir)
+        closedir(dir);
+    return found;
+}
+
+static bool write_save(char *id)
+{
+    int status = 0;
+    pid_t pid = spawn((char *const[]){ SAVE_PROGRAM, "--bird-write-save", id, NULL });
+    int fd = pid > 0 ? pidfd_open(pid, 0) : -1;
+    struct pollfd p = { .fd = fd, .events = POLLIN };
+    if (pid <= 0)
+        return false;
+    int64_t end = now_us() + SAVE_SECONDS * (int64_t)SECOND, left;
+    while (fd >= 0 && (left = end - now_us()) > 0 && poll(&p, 1, left / 1000 + 1) < 0 && errno == EINTR)
+        ;
+    if (!p.revents)
+        kill(pid, SIGKILL);
+    if (fd >= 0)
+        close(fd);
+    return waitpid(pid, &status, 0) == pid && WIFEXITED(status) && !WEXITSTATUS(status);
+}
+
+/* Write every waiting save, then return. A second caller waits for the first
+ * and then finds nothing left, so shutdown can call this to wait. A save
+ * that fails twice keeps its files and becomes `failed`, which ends the
+ * wait and leaves the claim to refuse an ordinary power-off. */
+static int drain_saves(void)
+{
+    char id[33], job[128], failed[128];
+    int result = 0;
+    if (!next_save(id) && access(BIRD_RUN "/save-queue.lock", F_OK))
+        return 0;
+    int lock = open(BIRD_RUN "/save-queue.lock", O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    while (lock >= 0 && flock(lock, LOCK_EX))
+        if (errno != EINTR) {
+            close(lock);
+            lock = -1;
+        }
+    if (lock < 0)
+        return SAVE_FAILED;
+    while (next_save(id)) {
+        snprintf(job, sizeof(job), BIRD_RUN "/unsaved-%s/job", id);
+        snprintf(failed, sizeof(failed), BIRD_RUN "/unsaved-%s/failed", id);
+        for (int i = 0; i < 2 && !access(job, F_OK); i++)
+            if (write_save(id))
+                break;
+        /* After the commit the writer renames the whole claim to done-ID,
+         * so a shutdown check never sees a half-removed one. */
+        bool left = !access(job, F_OK);
+        if (left && rename(job, failed)) {
+            result = SAVE_FAILED;
+            break;
+        }
+        if (left || !access(failed, F_OK))
+            result = SAVE_FAILED;
+        printf("Bird background save id=%s result=%s\n", id, left || !access(failed, F_OK) ? "failed" : "done");
+        fflush(stdout);
+    }
+    close(lock);
+    return result;
+}
+
+/* Never wait here: the menu is next. The group keeps the writer out of the
+ * menu's service and out of the game that may start meanwhile. */
+static void start_saves(void)
+{
+    char id[33], path[160];
+    if (!native || !next_save(id))
+        return;
+    fflush(stdout);
+    pid_t pid = fork();
+    if (pid < 0)
+        printf("Bird background save did not start id=%s\n", id);
+    if (pid)
+        return;
+    setsid();
+    signal(SIGTERM, SIG_IGN);
+    signal(SIGHUP, SIG_IGN);
+    signal(SIGINT, SIG_IGN);
+    mkdir("/sys/fs/cgroup/system.slice", 0755);
+    if (native_path(SAVE_GROUP, NULL, path, sizeof(path)))
+        mkdir(path, 0755);
+    int fd = native_path(SAVE_GROUP, "cgroup.procs", path, sizeof(path)) ?
+             open(path, O_WRONLY | O_CLOEXEC) : -1;
+    /* Without its own group it still saves, and dies only with the menu. */
+    if (fd < 0 || write(fd, "0", 1) != 1)
+        puts("Bird background save has no group");
+    if (fd >= 0)
+        close(fd);
+    /* Give way to a game, but not as idle work: a busy game must not keep a
+     * save in RAM. */
+    setpriority(PRIO_PROCESS, 0, 10);
+    _exit(drain_saves());
+}

@@ -698,6 +698,8 @@ static pid_t spawn(char *const args[])
     return pid;
 }
 
+#include "bird-save-queue.h"
+
 /* Use the same client as the exit control, with its save grace, its
  * standby lock and its proof of absence. Uncertainty is never an exit. */
 static void stop_scope(const char *unit, const char *id)
@@ -807,7 +809,7 @@ static int wait_empty(const struct game *g, int events)
 static void child(struct game *g, int gate)
 {
     const size_t fixed = sizeof(profile) / sizeof(*profile);
-    const char *env[sizeof(profile) / sizeof(*profile) + 9] = {0};
+    const char *env[sizeof(profile) / sizeof(*profile) + 10] = {0};
     char id[33], program[64], extra[7][4200];
     size_t used = 0;
     for (ssize_t n; used < sizeof(id); used += n)
@@ -844,6 +846,9 @@ static void child(struct game *g, int gate)
     }
     for (int i = 1; !g->app && i < 7; i++)
         env[fixed + 1 + i] = extra[i];
+    /* start_saves() will finish what it leaves in its claim. */
+    if (!g->app && native)
+        env[fixed + 8] = "BIRD_SAVE_WRITER=1";
     snprintf(program, sizeof(program), "/usr/bin/%s", g->tuple->program);
     char *const args[] = { program, "--bird-session", (char *)g->tuple->platform,
         (char *)g->tuple->core, g->path, g->saves, g->states, NULL };
@@ -1117,6 +1122,7 @@ static int run_game(const char *request)
         return DECLINED;
     }
     stage("cleanup-start");
+    start_saves();
     unlink(OSD);
     kiosk_stop(&g);
     stage("cleanup-complete");
@@ -1213,5 +1219,6 @@ static int recover(void)
     }
     if (dir)
         closedir(dir);
+    start_saves();
     return ACTIVE;
 }
