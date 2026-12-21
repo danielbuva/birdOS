@@ -127,6 +127,7 @@ def main():
             log = (root / "run/bird/log/init").read_text()
             assert log.index("bus start") < log.index("needs-bus start"), log
             assert ask("stop needs-bus") == "ok" and ask("stop bus") == "ok"
+            (root / "bus-ready").unlink()
             wait_for(lambda: ask("state bus").startswith("stopped"), "bus stop")
             wait_for(lambda: ask("state needs-bus").startswith("stopped"), "needs-bus stop")
             assert ask("start needs-bus") == "ok"

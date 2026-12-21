@@ -78,6 +78,23 @@ trial shares the running kernel, so module loading is not in these
 numbers, and the USB port carried the SSH link, so USB hotplug through
 `bird-dev watch` is untested on the device.
 
+With D-Bus started only when Bluetooth or the network stack asks for it
+(bird-init with `bird-dev` in both arms, n=5 alternated):
+
+| | D-Bus at boot | D-Bus on demand |
+| --- | ---: | ---: |
+| RetroArch started | 462 [435–466] | 441 [417–452] |
+| Application contract | 894 [884–908] | 874 [853–907] |
+| PCM running | 1147 [1136–1153] | 1136 [1118–1148] |
+| Second page flip (first game frame) | 1206 [1199–1214] | 1195 [1177–1207] |
+
+PipeWire and WirePlumber run without the bus; PipeWire logs that its
+portal module found none. `systemctl start bluetooth` in the trial pulled
+in D-Bus, waited for its socket (`ready_path`), started bluetoothd and
+restarted WirePlumber so it sees BlueZ. bluetoothd could not reach the
+adapter inside the trial's network namespace, so Bluetooth itself and the
+network stack are still untested under bird-init.
+
 This trial first exposed a race: a request on the socket started
 `rocknix-autostart` beside `bird-prepare-profiles`. Requested starts now
 wait for their order, as systemd's do; the numbers above are after that fix.

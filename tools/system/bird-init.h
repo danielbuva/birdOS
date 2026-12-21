@@ -33,11 +33,15 @@ static const struct { const char *path; mode_t mode; } directories[] = {
     { "/run/dbus", 0755 },
     { "/run/pipewire", 0755 },     /* systemd's RuntimeDirectory=pipewire */
     { "/run/udev", 0755 },
+    { "/run/systemd", 0755 },
+    { "/run/systemd/resolve", 0755 }, /* RuntimeDirectory= of the network stack */
+    { "/run/systemd/timesync", 0755 },
     { "/var/run/0-runtime-dir", 0700 },
     { "/var/log", 0755 },
     { "/var/cache", 0755 },
     { "/var/lib", 0755 },
     { "/var/lib/systemd", 0755 },
+    { "/var/lib/systemd/timesync", 0755 },
     { "/var/spool", 0755 },
     { "/var/empty", 0600 },
     { "/var/tmp", 01777 },
@@ -110,10 +114,12 @@ static const struct service services[] = {
       .if_exists = "/dev/snd/pcmC0D0p",
       .argv = ARGV("/usr/bin/aplay", "-N", "-q", "-D", "hw:Codec,0", "-t", "raw", "-c", "2",
                    "-f", "S16_LE", "-r", "48000", "-B", "20000", "-F", "5000", "/dev/null") },
-    { .name = "dbus", .kind = SIMPLE,
+    /* Only Bluetooth and the network stack use the system bus; they pull
+     * it in. Audio runs without it. */
+    { .name = "dbus", .kind = SIMPLE, .on_demand = true,
       .argv = ARGV("/usr/bin/dbus-daemon", "--system", "--nofork", "--nopidfile", "--syslog-only"),
-      .restart = ON_FAILURE, .restart_ms = 1000 },
-    { .name = "pipewire", .kind = SIMPLE, .after = "dbus bird-mounts", .argv = ARGV("/usr/bin/pipewire"),
+      .restart = ON_FAILURE, .restart_ms = 1000, .ready_path = "/run/dbus/system_bus_socket" },
+    { .name = "pipewire", .kind = SIMPLE, .after = "bird-mounts", .argv = ARGV("/usr/bin/pipewire"),
       .restart = ON_FAILURE, .restart_ms = 1000, .env = PW_ENV },
     { .name = "wireplumber", .kind = SIMPLE, .after = "pipewire bird-codec",
       .argv = ARGV("/usr/bin/wireplumber"), .restart = ON_FAILURE, .restart_ms = 1000,
@@ -162,6 +168,27 @@ static const struct service services[] = {
      * (docs/CRASH_LOG.md). */
     { .name = "bird-crashlog", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19,
       .if_exists = "/storage/bird-data/Bird", .argv = ARGV("/usr/bin/bird-crashlog") },
+    /* Bluetooth, from rocknix-bluetooth enable. WirePlumber found no bus
+     * at boot, so it restarts once the bus is up to see BlueZ. */
+    { .name = "bluetooth", .kind = SIMPLE, .on_demand = true, .after = "dbus", .requires = "dbus",
+      .if_exists = "/sys/class/bluetooth", .argv = ARGV("/usr/libexec/bluetooth/bluetoothd"),
+      .restart = ON_FAILURE, .restart_ms = 1000 },
+    { .name = "bird-audio-bus", .kind = ONESHOT, .on_demand = true, .after = "bluetooth",
+      .requires = "dbus", .argv = ARGV("/usr/bin/systemctl", "restart", "wireplumber") },
+    { .name = "bluetooth-agent", .kind = SIMPLE, .on_demand = true, .after = "bluetooth bird-audio-bus",
+      .requires = "bluetooth bird-audio-bus", .argv = ARGV("/usr/bin/rocknix-bluetooth-agent") },
+    /* The network stack, from bird-network.sh. Not yet tried under bird-init. */
+    { .name = "systemd-rfkill", .kind = SIMPLE, .on_demand = true,
+      .argv = ARGV("/usr/lib/systemd/systemd-rfkill") },
+    { .name = "systemd-resolved", .kind = SIMPLE, .on_demand = true, .after = "dbus", .requires = "dbus",
+      .argv = ARGV("/usr/lib/systemd/systemd-resolved"), .restart = ON_FAILURE, .restart_ms = 1000 },
+    { .name = "systemd-timesyncd", .kind = SIMPLE, .on_demand = true, .after = "dbus", .requires = "dbus",
+      .argv = ARGV("/usr/lib/systemd/systemd-timesyncd"), .restart = ON_FAILURE, .restart_ms = 1000 },
+    { .name = "iwd", .kind = SIMPLE, .on_demand = true, .after = "dbus", .requires = "dbus",
+      .if_exists = "/run/bird/network-request", .argv = ARGV("/usr/lib/iwd"),
+      .restart = ON_FAILURE, .restart_ms = 1000 },
+    { .name = "NetworkManager", .kind = SIMPLE, .on_demand = true, .after = "dbus iwd", .requires = "dbus",
+      .argv = ARGV("/usr/sbin/NetworkManager", "--no-daemon"), .restart = ON_FAILURE, .restart_ms = 1000 },
     /* Started by the USB link helper, never at boot. */
     { .name = "bird-usb-dhcp", .kind = SIMPLE, .on_demand = true,
       .argv = ARGV("/usr/sbin/udhcpd", "-f", "/run/bird/usb/udhcpd.conf") },

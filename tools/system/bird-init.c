@@ -59,6 +59,7 @@ struct service {
     bool ignore_failure;        /* a nonzero exit still counts as done */
     const char *const *binds;   /* "SRC DST" binds, or "ro PATH"; implies private mounts */
     const char *const *env;     /* added to the common environment */
+    const char *ready_path;     /* SIMPLE: up once this exists, not at fork */
 };
 
 #ifdef BIRD_INIT_TABLE
@@ -146,7 +147,7 @@ static bool settled(int i)
 {
     enum state s = run[i].state;
     return s == DONE || s == FAILED || s == SKIPPED || s == STOPPED ||
-           (s == RUNNING && services[i].kind == SIMPLE) ||
+           (s == RUNNING && services[i].kind == SIMPLE && run[i].ready) ||
            (s == WAITING && services[i].on_demand && !run[i].requested);
 }
 
@@ -242,6 +243,16 @@ static pid_t spawn(int i, const char *const *argv)
 
 static void arm_timer(void);
 
+/* How often a SIMPLE service's ready_path is looked for, and how long
+ * before it counts as up anyway so nothing waits forever. */
+#define READY_POLL_MS 5
+#define READY_LIMIT_MS 10000
+
+static bool awaiting_ready(size_t i)
+{
+    return run[i].state == RUNNING && services[i].kind == SIMPLE && !run[i].ready;
+}
+
 static void start(int i)
 {
     const struct service *s = &services[i];
@@ -270,8 +281,13 @@ static void start(int i)
     }
     run[i].state = RUNNING;
     run[i].started = now();
-    if (s->kind == SIMPLE)
+    run[i].ready = 0;
+    if (s->kind == SIMPLE && !s->ready_path)
         run[i].ready = run[i].started;
+    else if (s->kind == SIMPLE) {
+        run[i].deadline = run[i].started + READY_POLL_MS * MS;
+        arm_timer();
+    }
     say("%s start pid %d", s->name, run[i].pid);
 }
 
@@ -405,7 +421,7 @@ static void arm_timer(void)
 {
     long long next = 0;
     for (size_t i = 0; i < N; i++)
-        if ((run[i].state == RESTARTING || run[i].state == STOPPING) &&
+        if ((run[i].state == RESTARTING || run[i].state == STOPPING || awaiting_ready(i)) &&
             (!next || run[i].deadline < next))
             next = run[i].deadline;
     struct itimerspec t = { 0 };
@@ -427,6 +443,17 @@ static void timer(void)
         if (run[i].state == RESTARTING) {
             run[i].state = WAITING;
             start((int)i);
+        } else if (awaiting_ready(i)) {
+            bool there = !access(path(services[i].ready_path), F_OK);
+            if (there || t - run[i].started > READY_LIMIT_MS * MS) {
+                run[i].ready = t;
+                if (!there)
+                    say("%s: no %s after %d ms, counting it as up", services[i].name,
+                        services[i].ready_path, READY_LIMIT_MS);
+                schedule();
+            } else {
+                run[i].deadline = t + READY_POLL_MS * MS;
+            }
         } else if (run[i].state == STOPPING) {
             say("%s did not stop, killing", services[i].name);
             kill_group((int)i, SIGKILL);
