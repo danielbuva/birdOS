@@ -1,0 +1,7 @@
+Map RAM in 2 MB blocks: 4 MB less page table (docs/IDLE_MEMORY.md).
+Same as booting with rodata=noalias. rodata=on restores the 4 KiB map.
+--- a/arch/arm64/mm/pageattr.c
++++ b/arch/arm64/mm/pageattr.c
+@@ -88 +88 @@
+-bool rodata_full __ro_after_init = true;
++bool rodata_full __ro_after_init = false;

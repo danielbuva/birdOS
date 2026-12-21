@@ -52,6 +52,7 @@ patch -p1 --fuzz=0 </recipe/h700-pll.patch
 patch -p1 --fuzz=0 </recipe/h700-codec.patch
 patch -p1 --fuzz=0 </recipe/axp717-reason.patch
 patch -p1 --fuzz=0 </recipe/small-tables.patch
+patch -p1 --fuzz=0 </recipe/rodata-blocks.patch
 # Run the resource paths from the actual patched driver.
 phy=drivers/phy/allwinner/phy-sun4i-usb.c
 sed -n '/ret = clk_prepare_enable(phy->clk);/,/if (phy->pmu && data->cfg->hci_phy_ctl_clear)/{

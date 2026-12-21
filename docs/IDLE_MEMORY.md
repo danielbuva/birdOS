@@ -19,7 +19,7 @@ C, 2 GiB, installed bird-init build before these cuts, idle at the menu,
 | Sound: WirePlumber, PipeWire, Pulse server | 15304 | [One audio process](AUDIO_SESSION.md) takes this over |
 | SSH, only while connected | 9729 | Development only, with its shell and the USB address server |
 | Kernel hash tables | 4500 | 3712 follow the RAM size, not the use |
-| Page tables of the kernel's RAM map | 4096 | [Decision for dani](#large-pages-for-the-ram-map) |
+| Page tables of the kernel's RAM map | 4096 | [Large pages](#large-pages-for-the-ram-map) remove it |
 | Loaded modules | 2208 | Wi-Fi and Bluetooth are 1.8 MB of it |
 | Compiled packet filters | 2048 | One small filter in a 2 MB block |
 | Menu supervisor (Bash) | 1343 | [Next](#next-largest) |
@@ -135,21 +135,27 @@ applies there.
 
 ## Large pages for the RAM map
 
-**Not in any build. dani decides.** Linux on this CPU maps all RAM in 4 KiB
-pages so that read-only kernel memory is also read-only through that second
-map. That costs 4 MB of page tables and more address-translation misses.
-Booting with `rodata=noalias` uses 2 MB blocks instead:
+dani chose this on 2026-12-21. [rodata-blocks.patch](../tools/system/rodata-blocks.patch)
+changes one kernel default. Linux on this CPU maps all RAM in 4 KiB pages so
+that read-only kernel memory is also read-only through that second map. That
+costs 4 MB of page tables and more address-translation misses. The kernel now
+uses 2 MB blocks, as if booted with `rodata=noalias`:
 
-- Guest: MemTotal +4068 KiB (2039320 to 2043388). Same instruction counts.
-- B, measured earlier: [12 ms faster to the menu](../kernel/uboot-fast/jump/README.md#zstd-through-fat-and-a-faster-cpu-clock)
+- Guest, same image, n=3 each: MemTotal 2041752 KiB with `rodata=on` and
+  2045824 without. The extra 4072 KiB sat in Linux's per-CPU list of free
+  pages, which `MemFree` and `MemAvailable` leave out. That list also explains
+  the 13 MB of noise noted above. Compare MemTotal here.
+- Time to init is equal in the guest (176.5 to 176.8 ms), which counts
+  instructions and not translation misses. It also starts with 1 GiB, the
+  PID 1 check passes and the Wi-Fi and Bluetooth stacks load and unload.
+- B, measured earlier with the boot argument: [12 ms faster to the menu](../kernel/uboot-fast/jump/README.md#zstd-through-fat-and-a-faster-cpu-clock)
   (742.6 to 730.8 ms, n=4 each).
 - Cost: a kernel bug that already allows writing to any address could also
   change read-only kernel data and module code. The first map stays protected.
-  Games and applications here already run as root, so they gain nothing they
-  could not do by loading a module.
+  Games and applications here already run as root.
 
-It is one default in `arch/arm64/mm/pageattr.c`, so it needs no loader or
-boot-argument change. Play time was not measured with it.
+`rodata=on` on the kernel command line restores the 4 KiB map for a test.
+Play time was not measured with it.
 
 ## Tried and left out
 
@@ -238,6 +244,8 @@ One at a time, before and after, `bird-bench.py mem` 90 s after boot.
 5. **Small tables, ten consoles, no filter compiler.** Same kernel build as
    item 3. Expect MemTotal about 2.4 MB higher and no 2 MB `bpf_jit` row in
    `/proc/vmallocinfo`. Check USB and controller hotplug, SSH, Wi-Fi and a
-   text console, and the time to the menu.
+   text console, and the time to the menu. The same build maps RAM in 2 MB
+   blocks: expect another 4 MB, and compare one demanding game with
+   `rodata=on` in the boot arguments.
 6. **Bluetooth audio.** Pair a headset under bird-init and check that a sink
    appears.
