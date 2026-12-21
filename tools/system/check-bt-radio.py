@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Why is there no hci0? Read-only; run on the device over SSH:
+
+  ssh UNIT python3 - <tools/system/check-bt-radio.py
+
+It reads files in /proc and /sys and five kinds of pin, clock and UART
+register, none of which changes on a read. docs/BLUETOOTH.md explains the
+answers.
+"""
+import glob
+import mmap
+import os
+import re
+import time
+
+UART = "/proc/tty/driver/serial"
+
+
+def register(address):
+    fd = os.open("/dev/mem", os.O_RDONLY | os.O_SYNC)
+    try:
+        with mmap.mmap(fd, 4096, mmap.MAP_SHARED, mmap.PROT_READ, offset=address & ~4095) as m:
+            with memoryview(m) as raw, raw.cast("I") as words:
+                return words[(address & 4095) // 4]
+    finally:
+        os.close(fd)
+
+
+def uart():
+    line = re.search(r"^1: .*$", open(UART).read(), re.M)[0]
+    return line, {k: int(v) for k, v in re.findall(r"\b(tx|rx|fe|pe|brk):(\d+)", line)}
+
+
+# What the kernel should have set (sun50i-h616 pins, RTC clock, 8250).
+REGISTERS = (
+    ("PG6-7 are UART1 TX and RX", 0x0300B0D8, 0xFF000000, 0x22000000),
+    ("PG8-9 are RTS and CTS, PG10 is the 32 kHz output", 0x0300B0DC, 0xFFF, 0x322),
+    ("PG17-19 (wake, Wi-Fi reset, Bluetooth enable) are outputs", 0x0300B0E0, 0xFFF0, 0x1110),
+    ("PG17-19 are high", 0x0300B0E8, 0xE0000, 0xE0000),
+    ("PG pins use 1.8 V", 0x0300B340, 0x40, 0x40),
+    ("the 32 kHz output is on", 0x07000060, 0x1, 0x1),
+    ("UART1 is 8 bits, even parity", 0x0500040C, 0x7F, 0x1B),
+)
+
+
+def verdict(seconds, before, after, line):
+    sent, got = (after[k] - before[k] for k in ("tx", "rx"))
+    print(f"sent {sent} and received {got} bytes in {seconds} s (a chip that never answers: about "
+          f"{80 * seconds} and 0)")
+    if after["rx"]:
+        bad = after.get("fe", 0) + after.get("pe", 0) + after.get("brk", 0)
+        return "the chip talks, but the bytes are damaged: baud rate or parity" if bad else \
+            "the chip talks: look at the H5 handshake, not at power"
+    if not sent:
+        return "the driver stopped sending: look at the kernel, not at the chip"
+    if "CTS" in line:
+        return "the chip is on (it holds CTS) but does not answer"
+    return "the chip is silent and does not hold CTS: probably off, in reset or without a clock"
+
+
+def main():
+    print("hci0:", os.path.exists("/sys/class/bluetooth/hci0"),
+          " driver:", [os.path.basename(os.readlink(p)) for p in glob.glob("/sys/bus/serial/devices/serial0-0/driver")])
+    line, before = uart()
+    time.sleep(5)
+    line, after = uart()
+    print(line)
+    print("=>", verdict(5, before, after, line))
+    for what, address, mask, want in REGISTERS:
+        value = register(address)
+        print("ok  " if value & mask == want else "BAD ", f"{what} ({address:#010x} = {value:#010x})")
+    for d in sorted(glob.glob("/sys/class/regulator/*")):
+        def get(name):
+            try:
+                return open(f"{d}/{name}").read().strip()
+            except OSError:
+                return "-"
+        if get("name") in ("vcc-wifi", "avcc", "aldo3"):
+            print(get("name"), get("state"), get("microvolts"), "users", get("num_users"))
+
+
+if __name__ == "__main__":
+    main()

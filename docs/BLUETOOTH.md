@@ -109,10 +109,8 @@ time or real latency.
 ## Needs C
 
 - The SYSTEM build and its two guests with the pinned SDK (needs Docker).
-- The adapter. C has shown no Bluetooth entry in rfkill
-  ([supervisor](SUPERVISOR.md)). Check `dmesg` for `hci_uart`, `btrtl` and the
-  `rtl_bt/rtl8821cs` firmware after `bird-coldplug`. Nothing else here matters
-  until `/sys/class/bluetooth/hci0` exists.
+- The adapter, first. Nothing else matters until `/sys/class/bluetooth/hci0`
+  exists. See [No adapter on C](#no-adapter-on-c).
 - Pair a real controller, play, switch it off and on again, close and open the
   lid, and restart with Bluetooth left on (after hook 2).
 - The pad gets its input properties and mapping when it connects after the
@@ -120,3 +118,45 @@ time or real latency.
 - Headphones: sound, volume, and back to the speaker when they leave.
 - `off`: no `bluetoothd`, no `wireplumber-bluetooth`, memory back to before.
 - Game launch time with Bluetooth on and off.
+
+## No adapter on C
+
+C has no `hci0`, although `hci_uart`, `btrtl` and the firmware are present and
+the H5 driver is bound to the UART. The cause is not known yet. This is from
+source (Linux 7.0.11 and the pinned ROCKNIX tree), not from the device.
+
+The driver raises the chip's enable pin, waits half a second and then sends an
+8-byte sync ten times a second, without end. It registers `hci0` only once the
+chip answers, and logs nothing until then. So C's radio has not answered, or
+its answer does not arrive.
+
+Ruled out:
+
+- **The `aldo3` regulator** going off at 30 s. No node uses it. The driver also
+  starts asking at about 3 s in C's log, 27 s earlier.
+- **A missing supply, clock or pin in the device tree.** The board has the
+  upstream RG35XX Plus nodes: `cldo4` (3.3 V) and `aldo4` (1.8 V) feed the
+  combined chip, and Wi-Fi, which works, holds both and the 32 kHz clock on.
+- **birdOS's kernel options.** The Bluetooth and UART options match ROCKNIX's.
+- **The [fixed UART type](../kernel/rocknix/transform-dw-uart-fixed-type.py).**
+  It sets the type, FIFO size and capabilities that probing chose on C.
+
+Still possible: the enable pin (PG19) is wired differently on this board or
+the chip stays off; something stopped the driver from sending; bytes arrive
+damaged; or the Wi-Fi driver's start, which overlaps the first half second,
+upsets the chip.
+
+Checks, smallest first. All are read-only:
+
+1. `ls /sys/class/bluetooth` on A and B, which run the same build. If one has
+   `hci0`, C's radio is at fault, not birdOS.
+2. `ssh UNIT python3 - <tools/system/check-bt-radio.py`. It takes 5 s and tells
+   the four cases apart by the UART's own counters and CTS line, then compares
+   the pins, the 32 kHz output, parity and supplies with what Linux should set.
+   Its answers were only tried on made-up counters so far.
+
+If the chip is silent and every line says `ok`, try one boot that loads
+`hci_uart` a few seconds after `wlan0` appears. That separates the Wi-Fi
+overlap from wiring. **Do not unbind the driver or unload `hci_uart` while there
+is no `hci0`.** The kernel frees the adapter's memory before it stops the timer
+and work that still use it (`hci_uart_unregister_device`), so it can crash.
