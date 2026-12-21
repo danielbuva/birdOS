@@ -1,6 +1,6 @@
 # RG34XX-SP card trials
 
-The [private B/B and C/C installation](SOURCE_SYSTEM_HANDOFF.md#private-integration-at-08fe2b7)
+The [private installation on B and C](SOURCE_SYSTEM_HANDOFF.md#private-integration-at-08fe2b7)
 used explicit authorization for original cards. The operator verified each
 CID, capacity, MBR, recovery bytes and migrated profile offline, blocked
 automount and read back both filesystems. B retained its prefix. C had a

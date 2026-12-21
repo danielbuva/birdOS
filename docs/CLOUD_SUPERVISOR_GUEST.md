@@ -4,6 +4,7 @@
 `bird-init` and `bird-dev` at `c47e247` ran on QEMU `virt`, Cortex-A53,
 2 vCPUs and 2048 MiB. Compiler: Debian AArch64 GCC 14.2.0, binutils 2.44.
 No Docker SYSTEM, card image, device, or latency measurement.
+The full SYSTEM is covered by the [release guest](SUPERVISOR.md#milestones).
 
 ## Reproduction
 

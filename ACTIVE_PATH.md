@@ -11,12 +11,14 @@ behavior to protect is in [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md).
 birdOS targets one device: the Anbernic RG34XX-SP. Fixed paths, device names,
 display geometry and hardware policy are deliberate. Namespace v1 is active:
 the runtime uses `/run/bird`, `/storage/roms`, `/storage/media` and
-`/storage/bird-data/Bird`. Seatd and udevd stay warm. Exiting them on demand
-moved work into content launch.
+`/storage/bird-data/Bird`. Seatd stays warm, because starting it on demand
+moved work into content launch. udevd runs only around device events.
 
 | Responsibility | Source |
 | --- | --- |
 | Early initramfs launcher overlay | [`kernel/rocknix/build-stock-root-early-initramfs.sh`](kernel/rocknix/build-stock-root-early-initramfs.sh) |
+| PID 1, service table and shutdown | [`tools/system/bird-init.c`](tools/system/bird-init.c) and [`bird-init.h`](tools/system/bird-init.h) |
+| Built-in device records and hotplug | [`tools/system/bird-dev.c`](tools/system/bird-dev.c) |
 | Final-root runtime scripts | [`kernel/rocknix/stock-root/`](kernel/rocknix/stock-root/) |
 | Launcher | [`launcher/bird-launcher.c`](launcher/bird-launcher.c) and its generated catalogue |
 | Launcher visual source | [`firmware/assets/bird-launcher-backdrop.png`](firmware/assets/bird-launcher-backdrop.png) and [`firmware/generate-launcher-bootlogo.py`](firmware/generate-launcher-bootlogo.py) |
@@ -24,21 +26,23 @@ moved work into content launch.
 | Hardware and product policy | [`DEVICE_PROFILE.md`](DEVICE_PROFILE.md) |
 | Fixed machine-readable hardware contract | [`bird-device-contract.tsv`](bird-device-contract.tsv), compiled through its generated launcher header |
 
-The sequence below was written for the stock-root release. The launcher,
-readiness, content-session, controls and shutdown steps still describe the
-shared runtime scripts. Steps that name ROCKNIX init, Sway or systemd units
-are superseded where the source handoff says otherwise.
+[bird-init](docs/SUPERVISOR.md) is PID 1 in every build. Service names keep
+their old spelling (`essway` is the menu supervisor). `systemctl` and
+`systemd-run` are bird-init answering the few calls our scripts make.
+`mount-storage.sh` still writes systemd unit files and drop-ins under
+`/run/systemd/system`. bird-init does not read them, nor user units in
+`/storage/.config/system.d`.
 
 ## Boot and runtime sequence
 
-1. **Bootloader:** extlinux selects the active release's versioned unchanged
-   ROCKNIX kernel and DTB plus its `bird-initramfs.cpio.gz`, and identifies that
-   release with the `bird_release` command-line parameter. The accepted
-   production entry maps fbcon away from the fixed panel and disables the VT
-   cursor without enabling the serial console, so Sway teardown
+1. **Bootloader:** extlinux selects the active release's versioned kernel
+   and DTB plus its `bird-initramfs.cpio.gz`, and identifies that
+   release with the `bird_release` command-line parameter. The
+   entry maps fbcon away from the fixed panel and disables the VT
+   cursor without enabling the serial console, so compositor teardown
    cannot clear the launcher-owned framebuffer or expose a console cursor before
    the replacement launcher takes ownership.
-2. **Early overlay:** the overlaid ROCKNIX init calls `bird-early.sh start`
+2. **Early overlay:** the init script, built from ROCKNIX's template, calls `bird-early.sh start`
    after the special filesystems exist. It creates the storage event channel,
    loads the exact H700 input module and starts the static framebuffer launcher.
 3. **First usable menu:** the launcher installs a `/dev/input` creation watch,
@@ -85,35 +89,36 @@ are superseded where the source handoff says otherwise.
    `bird-release-loader.sh`, not the mutable top-level compatibility hook. The
    loader requires the exact `bird_release` selector, validates the complete
    release and its manifest-listed versioned `post-flash.sh`, then sources that
-   hook. The hook mounts p6, revalidates the release runtime, binds its
+   hook. The hook mounts the data partition, revalidates the release runtime, binds its
    `mount-storage.sh` and `bird/` tree over the fixed targets and exposes
-   the pinned `SYSTEM` image for the ROCKNIX handoff. Verification failure
+   the pinned `SYSTEM` image for the handoff to PID 1. Verification failure
    records a diagnostic and stops. There is no boot-attempt journal or
    alternate boot selector. The selected mount helper publishes the
    fixed ROM/BIOS view. The replacement launcher now executes from the selected
-   immutable `/flash/bird` tree and is neither copied nor rewritten on p6.
+   immutable `/flash/bird` tree and is neither copied nor rewritten there.
    Remaining compatibility files copied into the writable storage image have
    their exact modes repaired by the pinned BusyBox in the already-mounted
    SYSTEM tree; the smaller initramfs BusyBox intentionally has no `chmod`
    applet. Init checks the selected mount helper's result explicitly. A failed
    storage transaction leaves the interactive early launcher in control and
-   records `mount-storage-latest.log` on p6 instead of continuing into a
-   partially configured stock frontend.
+   records `mount-storage-latest.log` on it instead of continuing into a
+   partially configured system.
 
-   ROCKNIX's generic MMC rule restarts `rocknix-automount.service` when
-   udev announces an unmounted filesystem such as p5. Because essway
-   requires that unit, a late event could stop the supervisor mid-handoff.
-   For the fixed storage view the mount helper stages a comment-only
-   `/run/udev/rules.d/99-automount.rules` before switching root. This
-   shadows the vendor rule for one boot. An existing runtime rule, user
-   rule, storage service or service drop-in keeps its own behavior.
+   ROCKNIX's generic MMC rule restarts `rocknix-automount` when
+   udev announces an unmounted filesystem. The menu supervisor
+   requires that service, so a late event could stop it mid-handoff.
+   The mount helper stages a comment-only
+   `/run/udev/rules.d/99-automount.rules` before switching root, which
+   shadows the vendor rule for one boot. An existing runtime or user
+   rule keeps its own behavior.
    `fixed-storage.sh` still validates and repairs the ROM and media mounts.
 5. **Persistent launcher ownership:** after `prepare_sysroot` establishes the
    final tree, init signals the early launcher. The launcher retains exact
    storage and configuration descriptors and acknowledges them before special
    mounts move. The same process remains the input owner across `switch_root`.
-6. **Final-root supervision:** systemd starts the stable birdOS supervisor at
-   the graphical boundary. It adopts the early launcher through the PID waiter
+6. **Final-root supervision:** bird-init mounts `/tmp` and `/var`, writes the
+   built-in devices' recorded udev records and starts the menu supervisor as
+   soon as storage and seatd are up. It adopts the early launcher through the PID waiter
    or starts a replacement directly from `/flash/bird/bird-launcher` when
    adoption is unavailable. Launcher health races
    first-frame readiness against child exit and uses bounded local recovery for
@@ -122,15 +127,14 @@ are superseded where the source handoff says otherwise.
    the supervisor exists. The supervisor recognizes a completed early boot
    from the interactive marker and exact action record. Handoff dispatch
    validates the single-line action and consumes it before starting content.
-7. **Application contract:** retained ROCKNIX setup continues asynchronously.
+7. **Application contract:** profile and audio setup continues asynchronously.
    Its final export publishes a revisioned ready marker only after every
    required profile and link is validated. A queued selection remains intact
    when that contract cannot be completed.
 
-   Configured cards can run the six profile producers during service startup.
-   The graphical job consumes one complete handoff or repeats the work
-   synchronously. It retains audio, thread policy and final validation.
-   First setup, user overrides and the serial test flag keep setup inline.
+   The `bird-prepare-profiles` service runs the six profile producers early.
+   `rocknix-autostart` consumes one complete handoff or repeats the work
+   synchronously. It keeps audio, thread policy and final validation.
    Pulse can accept clients before WirePlumber publishes the speaker.
    Boot tries the saved volume immediately and retries only on failure
    with a two-second timeout. Retries leave mute, modules and the saved
@@ -145,18 +149,11 @@ are superseded where the source handoff says otherwise.
    Uncertain profiles keep the full application gate. Split media still
    needs its selection and mount checks.
 
-   The stock hwdb service ordering stays in place.
-   A SYSTEM repacked with `SYSTEM_PREBUILT_HWDB=1` carries the compiled
-   vendor database, and the helper then has no work unless another rule
-   source exists. No accepted SYSTEM has it yet.
-   `mount-storage.sh` stages a boot-local drop-in for `bird-hwdb.sh` unless
-   a user unit or drop-in directory exists. A cache hit requires the same
-   unique verified ROCKNIX-SYSTEM byte count and digest from the release
-   manifest, plus matching writable rule names and contents. The
-   helper checks the compressed data against an ext4 SHA-256 record, decodes
-   it into tmpfs and publishes the complete database by rename. Missing,
-   changed or damaged inputs run the stock compiler. A successful rebuild
-   can populate the cache in the background after the application contract.
+   After the contract, bird-init compiles user hardware rules only if a
+   nonempty file exists in `/storage/.config/hwdb.d`. Otherwise the image's
+   prebuilt database is used. Then udevd starts, replays the remaining
+   devices and stops after 30 quiet seconds. D-Bus, Bluetooth and the network
+   stack start only on request.
    `bird-volume.sh boot` prepares the audio sink while keeping the saved
    level, mute state and content-time jack reconciliation separate.
 
@@ -169,7 +166,7 @@ are superseded where the source handoff says otherwise.
    output and [open standby record](tools/system/README.md#software-standby).
    An initially muted output stays muted.
 8. **Content session:** `run-content.sh` maps the cached content identity to the
-   pinned ROCKNIX provider, joins only the services needed by that selection
+   provider, joins only the services needed by that selection
    and places the complete foreground tree inside one enforceable session
    boundary. Generic port preparation overlaps kiosk startup. Display
    readiness still gates PortMaster networking and provider execution.
@@ -209,10 +206,10 @@ are superseded where the source handoff says otherwise.
    bounded name scan, validates the exact H700 contract, and thereafter inspects
    only created nodes; reconnect or overflow permits one recovery scan. Its
    250 ms discovery timer exists only when inotify is unavailable. These
-   responsibilities are not linked into the launcher. Before systemd starts,
+   responsibilities are not linked into the launcher. Before PID 1 starts,
    root preparation canonicalizes `system.suspendmode=off`, installs generated
    no-real-suspend and no-logind-input policy, and removes every competing
-   `*.conf` drop-in before PID 1 starts. It also seeds either missing RetroArch
+   `*.conf` drop-in. It also seeds either missing RetroArch
    configuration prerequisite individually, preventing retained
    `chksysconfig` recovery from restoring the complete stock configuration over
    Bird-owned policy. The generic H700 writers remain disabled; a fixed
@@ -227,16 +224,17 @@ are superseded where the source handoff says otherwise.
    and never starts an overlapping helper.
    Optional networking is released only for direct PortMaster.
 10. **Shutdown:** the supervisor blanks the backlight, boosts the
-    CPU, runs the bounded configuration checkpoint and requests a single-force
-    systemd poweroff or reboot. The previous checkpoint survives a failed
+    CPU, runs the bounded configuration checkpoint and asks bird-init for a
+    forced poweroff or reboot. The previous checkpoint survives a failed
     save. A refused dispatch relights the screen and resumes the launcher.
-    The developer flag `Bird/dev/ordered-shutdown` on BIRD-DATA selects the
-    ordered target path. Both modes retain systemd's final filesystem
-    teardown. The real p6 data mount lives at `/run/bird-data`,
-    outside the `/storage` loop filesystem backed by a file on p6. A bind alias
+    The developer flag `Bird/dev/ordered-shutdown` on BIRD-DATA stops every
+    service in reverse order first. Both modes end with the same
+    [final stage](docs/SUPERVISOR.md#installed-test-build-on-c): TERM, up to
+    10 s for programs to exit, KILL, sync and unmount. The real data mount lives at `/run/bird-data`,
+    outside the `/storage` loop filesystem backed by a file on that partition. A bind alias
     publishes it at `/storage/bird-data`, permitting shutdown to unmount nested
-    aliases, then the loop filesystem, and finally p6 without a mount/backing-
-    filesystem cycle. The next boot archives the prior shutdown trace before a
+    aliases, then the loop filesystem, and finally remount the data partition,
+    which holds the running SYSTEM image, read-only. The next boot archives the prior shutdown trace before a
     later request can overwrite it.
 
 Previous media, launcher and supervisor trials are preserved in the
@@ -283,7 +281,7 @@ different boundaries:
 - **First frame ready** means the menu is visible and input works.
 - **Storage ready** means the first launcher has retained the final content and
   configuration tree; it does not gate the first frame.
-- **Application contract ready** means the retained ROCKNIX profiles and links
+- **Application contract ready** means the profiles and links
   required to launch content have all been validated for the expected contract
   revision.
 - **Profile contract ready** (source only) means the profiles and settings a
@@ -328,7 +326,7 @@ post-flash hook still verify the manifest, completion marker and every exposed
 runtime byte. On failure they persist `bird-loader-failure.txt`, leave the
 selector unchanged and stop. They never increment a retry counter, reboot, or
 select another kernel or UI. Final-root launcher startup and unexpected-exit
-failures likewise log once and stop; systemd does not restart that supervisor.
+failures likewise log once and stop; bird-init does not restart that supervisor.
 
 - No `KERNEL.fallback`, fallback extlinux selector, root fallback DTB, alternate
   UI, or release-scoped boot-attempt journal is installed.
@@ -336,6 +334,6 @@ failures likewise log once and stop; systemd does not restart that supervisor.
   host for evidence collection and a verified repair or redeployment.
 - B navigates back inside nested launcher views. On the main page it returns
   the selection to `PLAY` with an ordinary dirty-row update and is intentionally
-  absent from the footer legend. It does **not** retire the early owner, open a
-  stock ROCKNIX frontend, count as a runtime failure or select the boot
+  absent from the footer legend. It does **not** retire the early owner, open
+  another frontend, count as a runtime failure or select the boot
   target.

@@ -1,12 +1,13 @@
-# birdOS supervisor (proposal)
+# birdOS supervisor
 
-State: **experiment**. Nothing here is installed or in the integrated
-development build. B and C still boot the trimmed systemd described in
-[ACTIVE_PATH](../ACTIVE_PATH.md) and [tools/system](../tools/system/README.md).
+State: **the only PID 1**. Every SYSTEM build contains bird-init and there is
+no systemd variant. B and C run it since 2026-12-21. udevd and hwdb are still
+in SYSTEM, and the button, hotplug, lid and jack checks are
+[open](#milestones). Sections below keep the systemd figures as the baseline.
 
-Goal: replace systemd, udevd, journald and the always-on D-Bus daemon on the
-independent build with one fixed birdOS PID 1 and a build-time device
-table. Judge it by the [priorities](../ROADMAP.md#performance-priorities):
+Goal: replace systemd, udevd, journald and the always-on D-Bus daemon with
+one fixed birdOS PID 1 and a build-time device
+table. Judge it by the [priorities](../DEV_PLAN.md#performance-priorities):
 application readiness and game start first, then resident memory, then
 idle wakeups, then SYSTEM size. Saves, recovery and USB developer access
 must not get weaker.
@@ -126,8 +127,8 @@ files under `kernel/work/supervisor/fixture` in the private tree.
 
 ## Installed test build on C
 
-Since 2026-12-21 C boots with `bird-init` as the real PID 1. This is a
-**test build on C only**, not a release and not in the integrated build.
+Since 2026-12-21 C boots with `bird-init` as the real PID 1, and B runs the
+same image. It is a **test build**, not a release.
 The release on the card is still v6.23-i08fe2b7; only its data-partition
 SYSTEM image (`Bird/runtime/v6.23-i08fe2b7/ROCKNIX-SYSTEM`) was replaced
 by the installed image with four changes: `/usr/lib/systemd/systemd` is
@@ -478,7 +479,7 @@ trials need the Mac.
    (now unknown, as systemd). The scope and runner checks hold a service
    start through a wrapper instead of a unit override, and skip the bus
    loss cases the native backend cannot have.
-   Then the [kernel fragment](KERNEL_SPECIALIZATION.md#opt-in-bird-init-kernel-fragment-task-17).
+   Then the [kernel fragment](KERNEL_SPECIALIZATION.md#one-bird-init-kernel-config-tasks-17-and-21).
    It is not trialled on C alone: KERNEL is in the release's verified
    manifest, so a swap edits the trust record and needs matching modules
    in SYSTEM, for a small gain. Fold it into the next kernel change worth

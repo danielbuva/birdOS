@@ -39,7 +39,7 @@ accounts for them. DATA and BIRD have independent free space on the card;
 the conservative host directory check charges both if they share a disk.
 
 The ordinary sizing input is the largest compressed kernel in the
-[measured rootless set](KERNEL_SPECIALIZATION.md#accelerator-and-combined-placement),
+[measured rootless set](KERNEL_SPECIALIZATION.md#accelerator-and-combined-placement-task-2),
 8,505,290 B; kernel plus the 371,283 B early **base** is 8,876,573 B.
 Neither of those numbers is a complete boot tree. To model the release
 overlay, DTB, hooks, manifest and other boot files **once**, use

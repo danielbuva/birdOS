@@ -1,4 +1,4 @@
-# Packed native game launch: handoff to the launcher owner (Codex 1)
+# Packed native game launch: handoff to the launcher owner
 
 **Agreed for a private trial.** Distribution owns generation, deployment
 verification and signing. Integration owns the native reader, selected

@@ -25,8 +25,11 @@ The input changes passed all 29 device checks. That shows function. No
 latency or battery saving has been measured for them.
 
 The independent system's kernel adds charging, USB host, gamepad, clock
-and fault fixes. They are in source and tested in guests, not installed.
-Its current pin is in the [source handoff](../docs/SOURCE_SYSTEM_HANDOFF.md#current-source-assemblies).
+and fault fixes, installed on B and C since 20 December 2026. `main` also
+turns off [accounting nobody reads](../docs/IDLE_MEMORY.md#changed-in-source)
+and [two options only systemd used](../docs/KERNEL_SPECIALIZATION.md#one-bird-init-kernel-config-tasks-17-and-21),
+and adds the [crash log](../docs/CRASH_LOG.md). Those are not installed.
+The installed pin is in the [source handoff](../docs/SOURCE_SYSTEM_HANDOFF.md#private-integration-at-08fe2b7).
 
 Candidates are built twice and compared before a device gate. Records of
 the ROCKNIX kernels (`git show b9ba081:docs/history/kernel/ROCKNIX.md`),

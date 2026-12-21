@@ -1,7 +1,8 @@
 # Development workflow
 
 Every card gets the [independent build](docs/SOURCE_SYSTEM_HANDOFF.md#private-integration-at-08fe2b7).
-B/B and C/C run it today. Read the local device lab guide and select the
+B and C run it today with [bird-init](docs/SUPERVISOR.md) as PID 1, and A is
+being moved to it. Read the local device lab guide and select the
 matching wrapper before SSH. USB supports diagnostics and personal file
 checks. The boot and data filesystems need offline recovery. Keep C open
 and avoid CPU and sleep transitions. The stock ROCKNIX release tooling was
@@ -16,7 +17,7 @@ the H700 U-Boot source, compiler, container and one-copy control.
 The shared early builder uses the independent template, BusyBox and
 joypad source in source-overlay mode.
 
-Keep one validated private build for use and recovery. B and C share its
+Keep one validated private build for use and recovery. All units share its
 SYSTEM. Preserve each card's own provisioning segments, identity and data
 separately. Verify both reconstructions before retiring a superseded build.
 
@@ -48,7 +49,7 @@ USB network and no SSH. `setup --remove` deletes it.
   readings, limiter state, saved charge settings, failed units, failed Bird
   autostart steps, runtime file binds, and launcher and USB logs in one
   read-only SSH request. The coordinator continues past individual failures,
-  so a clean systemd summary alone can miss setup or audio errors.
+  so an empty list of failed services can miss setup or audio errors.
   Use `logs [DEST]` to copy the persistent log directory.
 - `./bird-usb.sh portmaster` summarizes the latest direct PortMaster launch
   in one read-only SSH request. It prefers the newest start tick this boot
@@ -208,8 +209,9 @@ expect `axp20x-usb/input_current_limit=100000` (µA). Use the live status
 to distinguish discharge from standby. The launcher log groups both as
 `not-charging`. If the status still says `Charging` above the limit or the
 input restriction is missing after the next 10-second check, inspect
-the unit named by the snapshot, for example with
-`./bird-usb.sh ssh 'journalctl -b -u bird-charge-limit --no-pager'`.
+the service named by the snapshot. There is no journal. Each service logs to
+`/run/bird/log/NAME`, for example
+`./bird-usb.sh ssh 'cat /run/bird/log/powerstate'`.
 
 ### Boot and memory measurements
 
@@ -267,24 +269,19 @@ the menu accepts input. Use 0 for an immediate selection. Each boot contributes
 the wait for the later of storage and application readiness, floored at zero.
 Actual game startup comes after those gates.
 
-On configured cards the `bird-prepare-profiles` service prepares application
-profiles during D-Bus startup. The graphical job waits for it before loading
-the profile. A missing or failed handoff reruns preparation inline. First
-setup and user-overridden units keep the original sequence. Only `999-export`
+The `bird-prepare-profiles` service prepares application profiles early.
+`rocknix-autostart` waits for it before loading the profile. A missing or
+failed handoff reruns preparation inline. Only `999-export`
 can publish readiness, after checking the generated files.
 
-On configured cards, `bird-codec.service` opens the internal playback
-device with empty input after local filesystems are mounted. This overlaps
+The `bird-codec` service opens the internal playback device with empty input
+once the built-in devices are known. This overlaps
 speaker startup with the rest of system initialization. The one-shot exits
 before WirePlumber opens the PCM. An unavailable or busy device leaves
 normal audio startup in charge. WirePlumber still handles jack detection
-and `bird-volume.sh boot` applies the saved volume. A user WirePlumber or
-codec unit or drop-in suppresses this optimization. Set
-`/storage/bird-data/Bird/dev/serial-audio` before reboot for the original
-sequence. Remove it and reboot to restore the overlap.
+and `bird-volume.sh boot` applies the saved volume.
 
-With both the prepared profiles and the generated codec unit present,
-the graphical coordinator connects to Pulse and loads the switch module
+The `rocknix-autostart` coordinator connects to Pulse and loads the switch module
 alongside the CPU, suspend, Pico-8 and rumble steps. It waits for that
 connection before HDMI routing or reading the volume. A failed connection
 retries through the normal boot path. In this configuration the `audio`
@@ -295,7 +292,7 @@ aliases. It reads the level again before applying it. A content restore
 that reaches this point early joins the worker before checking mute.
 The KMS runner already performs that restore in the background. A
 compositor launch can wait for it during display setup. First setup,
-device overrides and the serial path retain synchronous volume setup.
+and device overrides retain synchronous volume setup.
 
 `boot_volume_applied` measures Linux start to a successful named volume
 write at 10 ms resolution. It can follow `application_ready`. Only compare
@@ -303,38 +300,29 @@ complete series with a single success per boot. Check the boot log for
 `boot-volume` failures and the live volume, mute and output after settling.
 Neither timestamp measures audible playback or first game video.
 
-For an A/B run, create `serial-autostart` under
-`/storage/bird-data/Bird/dev/` before reboot to keep preparation inline.
-Create `trace-autostart` there for per-step uptime readings in
+The `serial-autostart`, `serial-audio` and `serial-panel` flags changed systemd
+units and do nothing under bird-init. Create `trace-autostart` under
+`/storage/bird-data/Bird/dev/` before reboot for per-step uptime readings in
 `/var/log/boot.log` at 10 ms resolution. `bird-bench.py boot-sample` records
 the time windows and reports durations for complete, successful sequences.
-Remove the flags you created and
+Remove the flag and
 reboot for normal measurements. Keep traced runs separate from ordinary
 boot series.
 
-After settling, `bird-bench.py` reads service timestamps in one query.
-`systemd_hwdb`, `systemd_prepare_profiles`, `systemd_dbus` and
-`systemd_autostart` are elapsed activation times. These intervals can
-overlap. `systemd_dbus_ready` is the D-Bus notification time on the
-monotonic clock. None measures speaker readiness. A missing or restarted
-unit omits its timing from the series without invalidating the menu data.
+`bird-bench.py` still has `systemd_*` service timings and
+`init_done_to_systemd_banner`. They need systemd and are left out of samples
+taken under bird-init. Use `/run/bird/log/init` for service order and times.
+`--compare` and `baseline` also require a `running` answer from
+`systemctl is-system-running`, which bird-init does not support, so they reject
+these samples until the tool changes. Compare two series with `report`.
 
-`systemd_supervisor` measures activation of `essway.service`, including
-any pre-start command. `systemd_supervisor_active` is its end timestamp
-from Linux start. With no separate pre-start process, this `Type=simple`
-service can transition from inactive to active at a single timestamp.
-A zero interval still leaves work inside the supervisor. To measure adoption,
+To measure adoption,
 match the current boot ID in `Bird/log/stock-root-supervisor.log` with the
 launcher PID from `/run/bird/initramfs-launcher.pid` and use the
 `adopted persistent initramfs launcher` line. An already completed menu
-action follows the separate `initramfs handoff action` path.
-
-On a stock service the supervisor reads the inherited panel brightness
-itself. The brightness log stays at `Bird/log/first-frame-prep-latest.log`.
-User service overrides keep the separate pre-start path. To isolate the
-service change on the same build, create `Bird/dev/serial-panel` on the
-data partition and reboot. Remove that flag and reboot to restore the
-inline check. Both paths use shell builtins and leave the panel untouched.
+action follows the separate `initramfs handoff action` path. The supervisor
+reads the inherited panel brightness itself and logs it to
+`Bird/log/first-frame-prep-latest.log`.
 
 `init_crng_ready` is the time from Linux start until the kernel reports
 its random number generator initialized. Compare it with D-Bus activation
@@ -421,14 +409,6 @@ All samples need ordered markers. Launcher times have 1 ms resolution
 even when subtracting the kernel timestamp leaves fractional milliseconds.
 Compare `usable` separately to include earlier Linux work.
 
-`init_done_to_systemd_banner` runs from the last init step marker through
-the PID 1 systemd version message. The stock overlay script logs the
-start of base modules and completion. Unique ordered messages divide
-the total into `init_done_to_overlays` (including handoff and interpreter
-startup), `init_overlays` and `init_overlays_to_systemd_banner` (including
-switch_root and early systemd setup). Check `application_ready` too, as
-services can load Bash later even when BusyBox runs the overlay script.
-
 `init_sysroot_to_loop` and `init_sysroot_loop_to_storage` split
 `init_mount_sysroot` at the loop0 capacity message. The latter ends
 when the storage step starts, before storage is ready. Both require a
@@ -462,8 +442,8 @@ Counters include Linux activity through collection, including SSH startup.
 Request times can overlap. They cannot isolate fsck or measure firmware reads.
 
 Boot samples also record `failed_autostart_steps` from the current
-`/var/log/boot.log`. The report prints those failures and failed systemd
-units alongside the timings. Check both before accepting a run. These
+`/var/log/boot.log`. The report prints those failures and failed
+services alongside the timings. Check both before accepting a run. These
 diagnostics do not change which early milestones were measured.
 
 Each file must describe one build and one scenario.

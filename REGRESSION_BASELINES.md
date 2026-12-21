@@ -3,7 +3,8 @@
 ## Private independent checks at 08fe2b7
 
 Use the [installed sample table](docs/SOURCE_SYSTEM_HANDOFF.md#physical-evidence-on-20-december-2026)
-for B and C. Keep the accepted stock-root gates below separate.
+for B and C. It was taken under systemd, before
+[bird-init](docs/SUPERVISOR.md#installed-test-build-on-c). Keep the accepted stock-root gates below separate.
 
 - The old generic codec route left the physical DAC off, PCM stalled and
   two exits ended in 137. Verify the integrated mixer without local route
@@ -64,8 +65,10 @@ b9ba081:docs/history/README.md`). These findings still bind current work:
   unconditional restore writes were rejected. Reconcile only values that
   differ, never block launch on mixer inspection, and query the jack as
   `iface=CARD,name='Headphone Jack'`. The pop came from a 700 ms codec sleep.
-- **Keep seatd and udevd warm.** Exiting them on demand moved cost into
-  content launch.
+- **Keep seatd warm.** Exiting it on demand moved cost into content launch.
+  The same was true of udevd until bird-init restored the built-in devices'
+  records itself. It now stops while devices are quiet, and a game launch
+  [does not wait for it](docs/SUPERVISOR.md#device-events).
 - **DT status changes belong in the build.** The vendor loader restored
   disabled nodes; removing probes from one DTB slot saved only 12 ms of jitter.
 - **No mixed boot chains.** Vendor U-Boot/TF-A with an Android handoff and a
@@ -86,7 +89,7 @@ b9ba081:docs/history/README.md`). These findings still bind current work:
 
 ## Change discipline
 
-For any change touching `run-content.sh`, fixed controls, suspend, Sway, emulator
+For any change touching `run-content.sh`, fixed controls, suspend, the compositor, emulator
 payloads, RetroArch configuration, or writable-provider migration:
 
 1. Name every affected row in the change notes.

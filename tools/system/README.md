@@ -1,6 +1,8 @@
 # RG34XX-SP source composition
 
-For the installed private multilib build see the [component identities](../../docs/SOURCE_SYSTEM_HANDOFF.md#private-integration-at-08fe2b7)
+Every `system*` stage builds [bird-init](../../docs/SUPERVISOR.md) and
+`bird-dev` into SYSTEM as PID 1 and its device helper. There is no systemd
+variant. For the installed private multilib build see the [component identities](../../docs/SOURCE_SYSTEM_HANDOFF.md#private-integration-at-08fe2b7)
 and [stage reuse rules](../../docs/SOURCE_SYSTEM_HANDOFF.md#reuse-before-rebuilding).
 Rebuild both frontends and affected providers before repacking. Test the
 actual migrated profile as well as a blank seed. Compare the extracted
@@ -436,7 +438,7 @@ the linked decoder, Image, FAT, initial and configured policy and
 rejection of same-size corruption. The instruction clock counts simulated
 instructions. A separate 2048 MiB run continues from FAT verification
 through the real SquashFS and ext4 mount hooks, FIFO acknowledgement,
-switch_root, systemd, application readiness, MPV and kiosk checks. Use an
+switch_root, PID 1, application readiness, MPV and kiosk checks. Use an
 in-memory substitute for the exFAT partition. The stand-in launcher
 acknowledges storage, and the test disables the early watchdog's poweroff
 so only the final assertion can signal success. The test checks late
@@ -542,7 +544,7 @@ The hook selects the existing 14 reviewed policy files and 16 masks,
 the seatd and audio services, board drivers, radio firmware, H700 defaults
 and compatibility scripts. The USB gadget rename stays in udev. Only
 birdOS may start developer SSH. Ignore first-boot presets because PID 1
-can otherwise write unrelated service wants into user overrides. Copy
+under systemd wrote unrelated service wants into user overrides. Copy
 missing defaults on first use and publish the sentinel after a successful
 copy. Existing configurations and library contents live outside the image.
 
@@ -706,18 +708,19 @@ including optional assets, remain independent gates.
 
 ### Device replay
 
-[coldplug.sh](coldplug.sh) splits udev's boot replay in two. Linux finds
-about 830 devices before udev starts and a game uses some twenty. Input,
-display, sound, GPU, battery and the USB hosts are replayed first. Everything
-else follows the application contract, or four seconds later when a game was
-queued. Network, Bluetooth and rfkill services pull the second step in when
-they start sooner. Nothing is dropped.
+Linux finds about 830 devices before PID 1 starts and a game uses some twenty.
+`bird-dev` [restores the recorded records](../../docs/SUPERVISOR.md#device-events)
+of the built-in ones. udevd replays everything else after the application
+contract, or four seconds later when a game was queued. Nothing is dropped.
+[coldplug.sh](coldplug.sh) writes the systemd units of the earlier two-step
+replay, which bird-init does not read.
 
 ### Audio session
 
 [audio.sh](audio.sh) fits WirePlumber to this device. Bluetooth audio moves to
-a second instance, `wireplumber@bluetooth`, that lives exactly as long as
-`bluetoothd`. The main instance keeps routing, volume and defaults. The
+a second instance, `wireplumber@bluetooth`, meant to live exactly as long as
+`bluetoothd`. bird-init does not start that instance yet, so a headset probably
+gets [no audio](../../docs/IDLE_MEMORY.md#proposed-for-bird-init). The main instance keeps routing, volume and defaults. The
 speaker codec gets a fixed profile instead of a search through surround,
 digital and capture layouts. Keep the stereo-fallback sink. The dedicated
 bird-speaker and bird-headphones paths enable DAC, put mute and volume on
@@ -747,6 +750,10 @@ pipewire-pulse, [bird-audio.c](bird-audio.c) and `bird.conf`. Nothing starts
 it yet. See [one audio process](../../docs/AUDIO_SESSION.md).
 
 ### Startup units
+
+These units applied to systemd. bird-init uses
+[its own table](bird-init.h), and only the RetroArch mount options still come
+from here: the build fails if they stop matching that table.
 
 [units.sh](units.sh) removes the eight reviewed system generators from the
 finished root. Early init already mounts the fixed layout, `/etc/fstab` is
@@ -1004,7 +1011,9 @@ Keep this in the base across pack choices.
 
 The child waits on two short-lived FIFOs. Only after the runner has
 published the exact PID and start time to its crash guard can the child
-ask the [systemd manager](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.systemd1.html)
+start its scope. Under bird-init `bird-scope` makes the cgroup itself, with
+[no request to PID 1](../../docs/SUPERVISOR.md#milestones). The manager
+protocol below is its systemd path, where the child asks the [systemd manager](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.systemd1.html)
 to start the scope with its own pidfd. Require the matching successful
 job, invocation and system slice. Only after the runner publishes that
 identity under lock can the same child exec the app. Close both channels,
@@ -1204,7 +1213,7 @@ regular files. Its binary embedded 347 build paths. Buildroot ignored
 the environment CFLAGS. Set the file prefix map in PPSSPP's own build
 and check the generated compiler rule. All 228 files then matched the
 full stage. At 87ec7ee the native SYSTEM was 224980992 bytes, or
-220532736 with en/es/fr. In the [current assemblies](../../docs/SOURCE_SYSTEM_HANDOFF.md#current-source-assemblies)
+220532736 with en/es/fr. In the [source assemblies](../../docs/SOURCE_SYSTEM_HANDOFF.md#source-assemblies-and-earlier-comparisons)
 all 10612 native regular files still match full. Full holds 98 more
 regular files. SYSTEM is 317382656 → 224731136 bytes. No whole-device launch,
 memory or battery result follows.

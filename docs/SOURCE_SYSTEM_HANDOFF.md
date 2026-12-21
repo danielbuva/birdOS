@@ -1,8 +1,10 @@
 # Independent system handoff
 
 The independent system is built from pinned source without a ROCKNIX image.
-B and C use the private independent build below. The accepted release,
-trust model and update authority remain unchanged.
+B and C run the private build below with a newer SYSTEM: the same image with
+[bird-init](SUPERVISOR.md#installed-test-build-on-c) as PID 1 instead of
+systemd. The measurements on this page were taken under systemd unless they
+say otherwise. The trust model and update authority remain unchanged.
 
 Read with the [dev plan](../DEV_PLAN.md), the [ownership map](../ROCKNIX_AUDIT.md#stage-1-ownership-map),
 the [recipes and contracts](../tools/system/README.md) and the
@@ -12,8 +14,8 @@ the [recipes and contracts](../tools/system/README.md) and the
 
 The private known-good recovery build uses clean source
 `08fe2b7d0f1dac418596a62f64e1ed1f40aa3ede` and release ID
-`v6.23-i08fe2b7`. Keep it separate from the accepted stock-root release.
-A matching release name alone cannot identify a device. The USB slot
+`v6.23-i08fe2b7`. A matching release name alone cannot identify a device:
+the SYSTEM now on B and C is not the one in this table. The USB slot
 changes the boot inventory. Preserve each board's original card, prefix,
 profile, owner key and host identity.
 
@@ -335,9 +337,14 @@ Differences from 15 December, 330 of 11,076 files in the multilib image:
 
 | Unit | Installed | Notes |
 | --- | --- | --- |
-| A with card A | Recorded as v6.23-full, slot 1 | Not rechecked |
-| B with card B | v6.23-i08fe2b7, manifest e1cef117, slot 2 | 2048 MiB, layout A, DATA p2, experimental 7b370b2a |
-| C with card C | v6.23-i08fe2b7, manifest bb0ddbfe, slot 0 | 2048 MiB, layout A, DATA p2, experimental 7b370b2a |
+| A with card A | v6.23-full, slot 1 | Older release, 31 GB card. Being moved to the build on B and C |
+| B with card B | v6.23-i08fe2b7, manifest e1cef117, slot 2, bird-init SYSTEM | 2048 MiB, layout A, DATA p2, experimental 7b370b2a. SYSTEM replaced over USB on 2026-12-21 |
+| C with card C | v6.23-i08fe2b7, manifest bb0ddbfe, slot 0, bird-init SYSTEM | 2048 MiB, layout A, DATA p2, experimental 7b370b2a. SYSTEM replaced on 2026-12-21 |
+
+All three units are ours for development. dani needs no backup or recovery
+copy of A or B. The systemd SYSTEM is gone from B and C. Neither SYSTEM matches
+its release manifest, so the updater would refuse them until a
+[matching release](ONE_BUILD_UPDATE.md#order-of-work) is installed.
 
 Read `kernel/work/device-lab/README.md` before SSH. Verify SID, CID, layout,
 release and the 16 MiB prefix against that unit's own backup. Never exchange

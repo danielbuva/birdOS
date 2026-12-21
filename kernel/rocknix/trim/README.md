@@ -100,7 +100,7 @@ manifest's `dtb.img` input record describes the card's DTB (provider suffix
 `+bird-hdmi-off-v1`). HDMI-off cannot shrink the kernel while the HDMI-on DTB
 needs the drivers built in. The saving is still unmeasured on the device.
 
-Not trimmed yet, for later rounds: BPF (systemd uses it for device cgroups),
+Not trimmed yet, for later rounds: cgroup BPF (now off under [bird-init](../../../docs/KERNEL_SPECIALIZATION.md#one-bird-init-kernel-config-tasks-17-and-21)),
 netfilter, `LOG_BUF_SHIFT`, IPv6. Each is worth less than 1% of the frame or
 needs a userspace check first.
 

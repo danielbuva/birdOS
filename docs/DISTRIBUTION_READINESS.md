@@ -1,10 +1,10 @@
 # Private candidate: distribution readiness
 
-This is not release approval. Source baseline for this reconciliation:
-`da32cd54f3262079217f89270b03c8d43a5b980f`. The promoted system in
-[ACTIVE_PATH](../ACTIVE_PATH.md), the independent candidate in
-[SOURCE_SYSTEM_HANDOFF](SOURCE_SYSTEM_HANDOFF.md), and boot experiments on B
-are separate identities. Prior device observations belong to their owners;
+This is not release approval. The evidence below was gathered at
+`da32cd54f3262079217f89270b03c8d43a5b980f`, before bird-init replaced systemd
+and before the [one-build update design](ONE_BUILD_UPDATE.md). Repeat the
+gates on the current build. The builds on each unit are in the
+[source handoff](SOURCE_SYSTEM_HANDOFF.md#device-references). Prior device observations belong to their owners;
 this handoff adds Linux host evidence only.
 
 | Gate | Evidence and remaining work |

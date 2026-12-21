@@ -1,7 +1,8 @@
 # Fixed RG34XX-SP experience
 
-Both private development units reported 2048 MiB and layout A with DATA
-on p2. B/B uses USB slot 2 and C/C slot 0. Do not infer RAM geometry from
+Development units A, B and C all report 2048 MiB. USB slots are 1 for A,
+2 for B and 0 for C. B and C use layout A with DATA on p2. Shipping units
+with less, and different, RAM [exist](docs/BOOT_CONTRACT.md#ram-types-in-shipping-units-public-sources). Do not infer RAM geometry from
 that sample. Detect it on every start. Keep C open at a fixed online CPU
 mask pending the [reset investigation](docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence).
 
@@ -63,8 +64,8 @@ memory and idle energy of warm services before changing their lifetime.
   publishes under its own boot ID and refreshes
   `stock-root-boot-state-latest.log`; remove the marker to disarm subsequent
   captures.
-- Compatibility provider: the pinned ROCKNIX 20260701 application and hardware
-  closure, with birdOS replacing its frontend and selected generic policy.
+- Upstream source: board patches, profiles and compatibility scripts come from
+  the pinned ROCKNIX 20260701 source. See [ROCKNIX_AUDIT](ROCKNIX_AUDIT.md).
 - Boot failure policy: retain no alternate kernel, selector, UI, retry counter,
   or automatic supervisor restart. Verification failures persist a reason and
   stop with the selected release unchanged. Return the card to the host, then
@@ -147,7 +148,7 @@ never enters offline boot. The currently accepted provider is the official
 `2026.07.28-1212` managed inventory. Its runtime-generated Python caches are
 never trusted as provider code: every PortMaster, Port and KOReader execution
 uses a fresh tmpfs `PYTHONPYCACHEPREFIX` and disables bytecode writes. Shutdown
-requests the normal ordered systemd poweroff path from the birdOS menu.
+from the birdOS menu follows the normal [shutdown path](ACTIVE_PATH.md#boot-and-runtime-sequence).
 
 The active boot path has no animation or startup sound while earliest
 interaction is being optimized. The fixed controls worker owns manual
@@ -160,8 +161,8 @@ earlier than the preceding cold-strike boots. Release
 wake still briefly starts the panel at the measured
 10-percent threshold, then restores the exact saved dim level. Suspend is the
 retained H700 fake-suspend policy:
-CPU0 remains online, CPU1--CPU3 park, systemd real suspend is disabled and
-logind never owns the power key or lid switch. Missing application defaults are
+CPU0 remains online, CPU1--CPU3 park, real suspend is disabled and
+only the controls worker owns the power key and lid switch. Missing application defaults are
 recovered individually so they cannot reset this policy. A fixed post-recovery
 verifier may reassert `off` and `AllowSuspend=no`; on an accepted ordinary boot
 it performs read-only checks. A late generic brightness or suspend-policy reset

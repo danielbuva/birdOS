@@ -199,6 +199,9 @@ files, game, auto-state, Favorites, recent entry, save profile and
 charge policy. The first return to C required a USB reconnection.
 The comparisons establish no cross-unit calibration reuse.
 
+These records are from the old stock-root release. The installed builds are in the
+[device references](SOURCE_SYSTEM_HANDOFF.md#device-references).
+
 Finally all three original pairs answered on their own USB slots.
 Each matched its saved 16 MiB prefix, kernel, DTB, overlay and manifest.
 All three passed the FAT short-name check, had working launcher input

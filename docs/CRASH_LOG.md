@@ -1,7 +1,7 @@
 # Crash log across restarts
 
 State: **integrated development build, source only.** Not installed on any
-unit. The kernel, device tree and collector pass host and QEMU guest
+unit, so `bird-crashlog` shows as a failed service on B and C. The kernel, device tree and collector pass host and QEMU guest
 checks. Whether the H700 keeps the RAM window through its own reset is
 unproven until the [device trial](#device-trial) runs.
 
@@ -17,7 +17,7 @@ kernel's last words.
 | RAM window | 128 KiB at `0x58000000`, reserved `no-map` in the final DTB: three 32 KiB panic or oops records and a 32 KiB console ring, Reed-Solomon per block | [crashlog.dtso](../tools/system/crashlog.dtso) applied by [kernel.sh](../tools/system/kernel.sh) |
 | ramoops | `CONFIG_PSTORE_RAM=m`, `CONFIG_PSTORE_CONSOLE=y`. udev loads the module from the window's `of:` alias during the [second device replay](../tools/system/coldplug.sh), after the menu and any queued game | kernel.sh |
 | PMIC cause | `power_reason` on the AXP717 (`/sys/bus/i2c/devices/*-0034/`) reads REG 20H (power-on source), 21H (power-off source) and 08H (faults) when read, never at probe | [axp717-reason.patch](../tools/system/axp717-reason.patch) |
-| Collector | `bird-crashlog`, one oneshot after the second replay, nice 19 and idle I/O. Saves records, writes the summary, then frees the RAM records | [bird-crashlog.c](../tools/system/bird-crashlog.c), unit in coldplug.sh |
+| Collector | `bird-crashlog`, one oneshot after the second replay, at nice 19. Saves records, writes the summary, then frees the RAM records | [bird-crashlog.c](../tools/system/bird-crashlog.c), started by [bird-init](../tools/system/bird-init.h) |
 
 The collector names one kind per boot:
 
@@ -44,9 +44,8 @@ undervoltage, 5 and 6 DCDC under and over voltage, 7 die over-temperature,
 and 21H unchanged, so they describe the last real power cycle, not
 necessarily the last restart. Pair them with the kind.
 
-systemd's own pstore archiver is not built (`BR2_PACKAGE_SYSTEMD_PSTORE`
-is off), so nothing else empties pstore first. The collector mounts pstore
-itself when no init system did.
+Nothing else empties pstore first. The collector mounts pstore itself when
+bird-init has not.
 
 ## Why this placement
 
@@ -114,7 +113,7 @@ power loss.
 
 ## Device trial
 
-Needs the unit's owner (C: startup work, B: Codex platform). One unit,
+Check which thread has the unit first. One unit,
 disposable data, CPU mask fixed, 20% minimum on stable power.
 
 1. Install the integrated kernel and DTB. `bird-bench.py boot` and `mem`

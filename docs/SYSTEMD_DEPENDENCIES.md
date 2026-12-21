@@ -37,7 +37,7 @@ tool timings, not handheld latency; no source or filesystem cache
 purge was attempted. A synthetic fixture passed with GNU readelf
 2.44 and LLVM 19 using GCC 14.2.0, including directory/SquashFS parity.
 
-**Needs Mac:** Run against the current multilib SYSTEM and review
-the results against the [supervisor's open questions](SUPERVISOR.md#open-questions)
-before retiring compatibility components. No active service or
-SYSTEM changed.
+**Done on the Mac (2026-12-21):** the multilib SYSTEM of v6.23-i08fe2b7 was
+scanned and reviewed. The answers are in the
+[supervisor's open questions](SUPERVISOR.md#open-questions). libsystemd stays
+in SYSTEM because 25 binaries link it. Nothing there needs systemd as PID 1.
