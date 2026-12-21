@@ -210,6 +210,10 @@ between them (process accounting). Two changes (C, 2026-12-21):
   1.22 s instead of 1.28 s; cold `retroarch --version` 0.50 against
   0.64 s; sequential reads unchanged; the contract unchanged.
 
+- SYSTEM's files read before the contract (about 12 MB of reads, 221
+  files) are placed together in the image (`tools/system/system-boot-order.txt`):
+  contract 1740 against about 1820 ms, boot volume 1.86 against 1.95 s (n=3).
+
 Not yet checked on the install: a game chosen with the buttons, USB and Bluetooth hotplug, the power button and the lid.
 
 ## Every job systemd runs today, and its replacement

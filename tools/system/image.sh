@@ -49,7 +49,10 @@ tar -xf /inputs/patches.tgz --strip-components=4 --wildcards \
 mkdir regdb
 tar -xf /inputs/boot/regdb.tar.xz --strip-components=1 -C regdb
 echo '678b0df753c86198fc496d1f1033429bbd57f101472132ee7eaaf9f5e0a7fae1  regdb/LICENSE' | sha256sum -c -
-make -C /work/root BR2_ROOTFS_POST_FAKEROOT_SCRIPT=/recipe/console.sh BR2_ROOTFS_POST_FAKEROOT_SCRIPT_ARGS="$profile" rootfs-squashfs
+# Files read before the application contract sit together, so the card
+# serves boot in fewer, longer reads (system-boot-order.txt, README).
+make -C /work/root BR2_ROOTFS_POST_FAKEROOT_SCRIPT=/recipe/console.sh BR2_ROOTFS_POST_FAKEROOT_SCRIPT_ARGS="$profile" \
+    BR2_TARGET_ROOTFS_SQUASHFS_COMP_OPTS="-sort /recipe/system-boot-order.txt" rootfs-squashfs
 cp /work/root/images/rootfs.squashfs SYSTEM
 # Build a blank writable volume from the actual installed defaults.
 # Never mount it or accept files from an existing installation.

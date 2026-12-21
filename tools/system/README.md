@@ -546,6 +546,15 @@ can otherwise write unrelated service wants into user overrides. Copy
 missing defaults on first use and publish the sentinel after a successful
 copy. Existing configurations and library contents live outside the image.
 
+`system-boot-order.txt` lists the image files the page cache holds when
+C publishes the application contract. mksquashfs places them together, so
+boot reads them in fewer, longer card requests: contract 1740 against
+about 1820 ms on C (n=3, 2026-12-21). A stale line only costs that gain
+(mksquashfs ignores missing paths). To refresh it, run on C right after a
+contract `find /usr /etc -xdev -type f | xargs fincore -b -n -o RES,FILE`
+from a oneshot ordered after `rocknix-autostart`, and keep the nonzero
+paths, without the leading slash, each with priority 100.
+
 A single link exposes base modules and firmware when no additions exist.
 Keep the upstream merge and depmod path for overrides. Precompile the
 board hardware database into the image. Only nonempty user rules trigger
