@@ -72,8 +72,8 @@ left is reading fewer bytes, in longer runs, while something else happens.
    `/proc/meminfo` (expect up to about 0.6 MB more) and that
    `/sys/block/mmcblk0/queue/scheduler` reads `[mq-deadline]`.
 2. **Sequential prefetch: adopted, for the next build.** bird-init's
-   `bird-readahead` reads the first 20 MB of SYSTEM at nice 19 after
-   `bird-coldplug`. Only page cache, dropped when memory is short. C, Game Boy,
+   `bird-readahead` reads the first 20 MB of SYSTEM at nice 19 and idle card
+   priority after `bird-coldplug`. Only page cache, dropped when memory is short. C, Game Boy,
    request to sound in seconds, alternated after real restarts:
 
    | | Without | With |
@@ -81,6 +81,10 @@ left is reading fewer bytes, in longer runs, while something else happens.
    | Launch 9 s after start, n=5 | 1.29 [1.28–1.31] | 1.05 [1.01–1.05] |
    | Launch as the read starts, n=3 | 1.16 [1.15–1.16] | 1.11 [1.11–1.13] |
    | All caches dropped first, n=4 and 3 | 1.34 [1.33–1.35] | 0.99 [0.97–0.99] |
+
+   Those launches ran it at normal card priority. Idle priority matters: 4 KiB
+   random reads made while it runs take 0.59 ms median, p95 0.83, against 0.58
+   and 0.84 alone, and 11.8 and 23.0 at normal priority (C, n=360 each).
 
    The read takes 0.39 s after a restart and 0.9 s from an empty cache. Not
    measured in the boot itself, or before a large game.

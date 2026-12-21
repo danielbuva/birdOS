@@ -32,6 +32,7 @@
 #include <sys/signalfd.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/sysmacros.h>
 #include <sys/utsname.h>
 #include <sys/timerfd.h>
@@ -61,6 +62,7 @@ struct service {
     int restart_ms;
     int stop_ms;                /* SIGTERM to SIGKILL */
     int nice;
+    bool idle_io;               /* card reads wait for everyone else's */
     bool on_demand;             /* only from the control socket */
     bool private_mounts;        /* own mount namespace */
     bool ignore_failure;        /* a nonzero exit still counts as done */
@@ -254,6 +256,8 @@ static pid_t spawn(int i, const char *const *argv)
     }
     if (s->nice)
         setpriority(PRIO_PROCESS, 0, s->nice);
+    if (s->idle_io)
+        syscall(SYS_ioprio_set, 1 /* this process */, 0, 3 << 13 /* idle class */);
     int in = open("/dev/null", O_RDONLY);
     int out = open(log, O_WRONLY | O_CREAT | O_APPEND, 0640);
     if (in < 0 || out < 0 || dup2(in, 0) < 0 || dup2(out, 1) < 0 || dup2(out, 2) < 0)
