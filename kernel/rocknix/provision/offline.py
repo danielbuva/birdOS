@@ -45,12 +45,14 @@ PortMaster/PortMaster.sh PortMaster/mod_ROCKNIX.txt PortMaster/funcs.txt PortMas
 INPUT_SETS = (REQUIRED_INPUTS, REQUIRED_INPUTS | {"source-kernel-trim1-lz4.tsv"})
 
 
-def compatible(files, managed, loader, *, release=None):
+def compatible(files, managed, loader, *, release=None, pinned=True):
     require(loader in LOADERS, "unsupported loader, check the reader maintenance procedure")
     size, kernel = files["KERNEL"]
     require(0 < size <= LOADERS[loader], "kernel exceeds installed loader limit")
     pairing = kernel, files["dtb.img"][1], managed[SYSTEM][1]
-    if kernel == LIMIT_SLAB or release == "v6.23-size":
+    if not pinned:
+        pass  # A signed build description, not a lab triple, vouches for these bytes.
+    elif kernel == LIMIT_SLAB or release == "v6.23-size":
         require(CONTRACT.get("boundary_trial") is True and release == "v6.23-size"
                 and size == 62 << 20 and pairing == (LIMIT_SLAB, BOARD_DTB, FULL_SHA),
                 "diagnostic kernel requires explicit boundary trial")
@@ -143,7 +145,7 @@ def selected(selector):
     return name
 
 
-def validate(boot, runtime, *, slot=None, expected=None):
+def validate(boot, runtime, *, slot=None, expected=None, pinned=True):
     files = inventory(boot, managed=expected["boot"] if expected is not None else None)
     managed = inventory(runtime, managed=expected["runtime"] if expected is not None else None)
     if expected is not None:
@@ -179,7 +181,7 @@ def validate(boot, runtime, *, slot=None, expected=None):
                 or name.startswith("bird/"), "unexpected boot member")
         with (boot/name).open("rb") as src:
             require(src.read(12)[4:] != b"eGON.BT0", "bootloader in OS payload")
-    compatible(files, managed, CONTRACT["bootloader"], release=release)
+    compatible(files, managed, CONTRACT["bootloader"], release=release, pinned=pinned)
     with gzip.open(boot/"bird-initramfs.cpio.gz") as src:
         overlay = src.read((16 << 20) + 1)
     require(len(overlay) <= 16 << 20 and
@@ -713,7 +715,272 @@ def repair(flash, data, bundle, public, release):
     require(current(flash, data) == expected, "selector repair failed")
 
 
+# One build, one bundle (docs/ONE_BUILD_UPDATE.md). A signed description of
+# one build replaces the signed old-and-new pair: whatever the card ran, the
+# same bundle installs, updates to and repairs this build. The card keeps the
+# installed build's description beside its runtime tree, and an install first
+# checks the installed files against it, so an unknown card is never a base.
+BUILD_SCHEMA = "bird-build-v1"
+BUILD_MEMBERS = ("build.json", "build.sig")
+
+
+def build_contract():
+    return {k: v for k, v in CONTRACT.items() if k not in ("bootloader", "boundary_trial")}
+
+
+def described(root, release):
+    """The stored description's two files for an installed build."""
+    return [root/"Bird/runtime"/f"{release_id(release)}.{name}" for name in BUILD_MEMBERS]
+
+
+def sign_build(bundle, key, number, follows, loaders):
+    require(type(number) is int and type(follows) is int and 0 <= follows <= number,
+            "build numbers must satisfy 0 <= follows <= build")
+    require(loaders and all(x in LOADERS for x in loaders), "unknown loader")
+    require({p.name for p in bundle.iterdir()} == {"boot", "runtime"}, "unexpected bundle member")
+    target = validate(bundle/"boot", bundle/"runtime", pinned=False)
+    for tree in ("boot", "runtime"):
+        names = {name for name, _ in inventory_paths(bundle/tree, managed=target[tree])}
+        require(names == target[tree].keys(), "bundle changed before signing")
+    body = encode(dict(target, schema=BUILD_SCHEMA, contract=build_contract(), build=number,
+                       follows=follows, loaders=sorted(set(loaders))))
+    signature = subprocess.check_output(["openssl", "dgst", "-sha256", "-sign", key], input=body)
+    for name, buf in zip(BUILD_MEMBERS, (body, signature)):
+        with (bundle/name).open("xb") as f:
+            f.write(buf)
+
+
+def read_description(body_path, sig_path, public):
+    for path, limit in ((body_path, 1 << 20), (sig_path, 8192)):
+        require(0 < regular(path).stat().st_size <= limit, "invalid build description size")
+    body = body_path.read_bytes()
+    subprocess.run(["openssl", "dgst", "-sha256", "-verify", public, "-signature", sig_path],
+                   input=body, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    desc = json.loads(body)
+    require(isinstance(desc, dict) and body == encode(desc) and desc.keys() ==
+            {"schema", "contract", "release", "build", "follows", "loaders", "boot", "runtime", "options"}
+            and desc["schema"] == BUILD_SCHEMA and desc["contract"] == build_contract()
+            and type(desc["build"]) is int and type(desc["follows"]) is int
+            and 0 <= desc["follows"] <= desc["build"]
+            and isinstance(desc["loaders"], list) and isinstance(desc["options"], list),
+            "incompatible build description")
+    release_id(desc["release"])
+    for key in ("boot", "runtime"):
+        files = desc[key]
+        require(isinstance(files, dict) and all(
+            isinstance(v, list) and len(v) == 2 and type(v[0]) is int and v[0] >= 0
+            and isinstance(v[1], str) and re.fullmatch("[0-9a-f]{64}", v[1])
+            for v in files.values()), "invalid signed inventory")
+    # The operator names the installed loader; the build must admit it.
+    require(CONTRACT["bootloader"] in desc["loaders"], "build not signed for the installed loader")
+    return desc
+
+
+def tree_of(desc):
+    return {k: desc[k] for k in ("release", "boot", "runtime", "options")}
+
+
+def verify_build(bundle, public):
+    require({p.name for p in bundle.iterdir()} == {"boot", "runtime", *BUILD_MEMBERS},
+            "unexpected bundle member")
+    desc = read_description(*(bundle/n for n in BUILD_MEMBERS), public)
+    require(validate(bundle/"boot", bundle/"runtime", expected=desc, pinned=False) == tree_of(desc),
+            "altered bundle")
+    return desc
+
+
+def installed_build(flash, data, public, release=None):
+    """The selected (or named) build, only if its files match its signed description."""
+    check_layout(flash, data)
+    name = selected(flash/SELECTOR) if release is None else release
+    body, sig = described(data, name)
+    require(os.path.lexists(body) and os.path.lexists(sig),
+            "installed build has no signed description: repair it with a reader first")
+    desc = read_description(body, sig, public)
+    require(desc["release"] == name, "description names another build")
+    boot, runtime = paths(flash, data, name)
+    try:
+        intact = validate(boot, runtime, expected=desc, pinned=False) == tree_of(desc)
+    except (OSError, ValueError, KeyError, UnicodeError, EOFError):
+        intact = False
+    require(intact, "installed files differ from their signed description: repair the build first")
+    if release is None:
+        require((boot/SELECTOR).read_bytes() == (flash/SELECTOR).read_bytes(), "damaged selector")
+    return desc
+
+
+def stored_builds(data):
+    names = set()
+    for entry in (data/"Bird/runtime").iterdir():
+        for suffix in ("."+BUILD_MEMBERS[0], "."+BUILD_MEMBERS[1]):
+            if entry.name.endswith(suffix):
+                names.add(entry.name[:-len(suffix)])
+    return sorted(names)
+
+
+def publish_description(bundle, data, desc):
+    for source, target in zip((bundle/n for n in BUILD_MEMBERS), described(data, desc["release"])):
+        expected = record(source)
+        if not (os.path.lexists(target) and record(target) == expected):
+            publish(source, target, expected, target.parent/SCRATCH)
+
+
+def select_build(flash, data, desc, public):
+    boot, _ = paths(flash, data, desc["release"])
+    check_selector_scratch(flash)
+    publish(boot/SELECTOR, flash/SELECTOR, desc["boot"][SELECTOR], flash/"extlinux"/SCRATCH)
+    require(installed_build(flash, data, public) == desc, "activation failed")
+
+
+def install_build(flash, data, bundle, public, *, checkpoint=lambda step: None,
+                  capacity=lambda path: shutil.disk_usage(path).free):
+    target = verify_build(bundle, public)
+    active = installed_build(flash, data, public)
+    if active == target:
+        publish_description(bundle, data, target)
+        sync_volume(data)
+        sync_volume(flash)
+        return dict(action="already-active", release=target["release"])
+    require(active["release"].lower() != target["release"].lower(), "release ID reused")
+    require(target["build"] > active["build"], "older build: switch back instead")
+    require(active["build"] >= target["follows"], "build skipped: install the intermediate build first")
+    others = [n for n in stored_builds(data) if n not in (active["release"], target["release"])]
+    require(not others, "accept or switch back the previous update first")
+    check_selector_scratch(flash)
+    boot, runtime = paths(flash, data, target["release"])
+    charged = {}
+    for dest, key in ((runtime, "runtime"), (boot, "boot")):
+        tree = remaining(dest, target[key], details=True)
+        margin = MARGIN if key == "boot" or not tree["complete"] else 0
+        reserve(dest.parent, key, tree["staging_bytes"] + margin, charged, capacity, "staging")
+    checkpoint("preflight")
+    stage(bundle/"runtime", runtime, target["runtime"], checkpoint)
+    checkpoint("runtime")
+    stage(bundle/"boot", boot, target["boot"], checkpoint)
+    checkpoint("boot")
+    publish_description(bundle, data, target)
+    checkpoint("described")
+    require(installed_build(flash, data, public, target["release"]) == target and
+            installed_build(flash, data, public) == active, "stage or base changed")
+    checkpoint("verified")
+    select_build(flash, data, target, public)
+    checkpoint("activated")
+    return dict(action="installed", release=target["release"], previous=active["release"])
+
+
+def accept_build(flash, data, public, *, checkpoint=lambda step: None):
+    """Delete every other build. Irreversible: run only after the new build passed."""
+    active = installed_build(flash, data, public)
+    for name in stored_builds(data):
+        if name == active["release"]:
+            continue
+        files = [p for p in described(data, name) if os.path.lexists(p)]
+        desc = read_description(*described(data, name), public) if len(files) == 2 else None
+        roots = paths(flash, data, name)
+        if desc is not None:
+            candidates = [(root, retirement_files(root, desc[key]), desc[key])
+                          for root, key in zip(roots, ("boot", "runtime"))]
+            for root, present, tree in candidates:
+                retire(root, present, checkpoint, tree)
+        else:
+            require(not any(os.path.lexists(r) for r in roots), "undescribed build trees")
+        for path in files:
+            path.unlink()
+            checkpoint("cleanup")
+        sync_dir(data/"Bird/runtime")
+        sync_volume(data)
+    return dict(action="accepted", release=active["release"])
+
+
+def revert_build(flash, data, public):
+    """Before acceptance only: select the previous build again, deleting nothing."""
+    active = installed_build(flash, data, public)
+    others = [n for n in stored_builds(data) if n != active["release"]]
+    require(len(others) == 1, "no previous build to switch back to")
+    previous = installed_build(flash, data, public, others[0])
+    require(previous["build"] < active["build"], "the other build is not the previous one")
+    select_build(flash, data, previous, public)
+    return dict(action="reverted", release=previous["release"])
+
+
+def repair_build(flash, data, bundle, public, *, capacity=lambda path: shutil.disk_usage(path).free):
+    """Rewrite only missing or damaged files of this exact build, then its selector."""
+    target = verify_build(bundle, public)
+    boot, runtime = check_restore_target(flash, data, tree_of(target))
+    charged = {}
+    plans = []
+    for root, key in ((runtime, "runtime"), (boot, "boot")):
+        files = target[key]
+        present = inventory(root, managed=files, interrupted=True) if os.path.lexists(root) else {}
+        require(not any(name.split("/")[0].lower() == SCRATCH for name in files)
+                and present.keys() <= files.keys(), "unexpected installed file")
+        changes = [name for name in files if present.get(name) != files[name]]
+        if changes:
+            reserve(root.parent, key, write_budget(root, files, changes) + MARGIN, charged, capacity,
+                    "restoration")
+        plans.append((root, key, changes, os.path.lexists(root/SCRATCH)))
+    for root, key, changes, interrupted in plans:
+        root.mkdir(parents=True, exist_ok=True)
+        if interrupted:
+            regular(root/SCRATCH).unlink()
+            sync_dir(root)
+        for name in sorted(changes, key=lambda k: (k == ".complete", k)):
+            publish(bundle/key/name, root/name, target[key][name], root/SCRATCH)
+        sync_volume(root)
+    publish_description(bundle, data, target)
+    if not (os.path.lexists(flash/SELECTOR) and record(flash/SELECTOR) == target["boot"][SELECTOR]):
+        select_build(flash, data, target, public)
+    require(installed_build(flash, data, public) == target, "repair failed")
+    return dict(action="repaired", release=target["release"])
+
+
+def build_main(argv):
+    parser = argparse.ArgumentParser(prog="offline.py", description="One-build bundles (docs/ONE_BUILD_UPDATE.md)")
+    parser.add_argument("action", choices=["build-sign", "build-verify", "build-install", "build-accept",
+                                           "build-revert", "build-repair"])
+    parser.add_argument("--loader", choices=LOADERS, default=CONTROL,
+                        help="SHA-256 of the loader installed on this card")
+    parser.add_argument("--build", type=int, help="build-sign: this build's number")
+    parser.add_argument("--follows", type=int, help="build-sign: lowest build it may replace")
+    parser.add_argument("--admit", action="append", choices=LOADERS, help="build-sign: admitted loaders")
+    parser.add_argument("paths", type=Path, nargs="+")
+    a = parser.parse_args(argv)
+    CONTRACT["bootloader"] = a.loader
+    shapes = {"build-sign": 2, "build-verify": 2, "build-install": 4, "build-accept": 3,
+              "build-revert": 3, "build-repair": 4}
+    if len(a.paths) != shapes[a.action]:
+        parser.error({2: "give BUNDLE KEY", 3: "give FLASH DATA PUBLIC_KEY",
+                      4: "give FLASH DATA BUNDLE PUBLIC_KEY"}[shapes[a.action]])
+    if (a.action == "build-sign") != (a.build is not None and a.follows is not None):
+        parser.error("--build and --follows belong to build-sign only, and it needs both")
+    if shapes[a.action] > 2 and sys.platform == "darwin" and any(
+            p.is_mount() or str(p.resolve()).startswith("/Volumes/") for p in a.paths[:2]):
+        parser.error("use disposable directories on macOS, never write BIRD with macOS FAT")
+    try:
+        if a.action == "build-sign":
+            sign_build(a.paths[0], a.paths[1], a.build, a.follows, a.admit or [a.loader])
+            return
+        if a.action == "build-verify":
+            desc = verify_build(*a.paths)
+            print(encode({k: desc[k] for k in ("release", "build", "follows", "loaders", "options")}).decode())
+            return
+        flash, data, *rest = a.paths
+        result = {"build-install": lambda: install_build(flash, data, *rest),
+                  "build-accept": lambda: accept_build(flash, data, *rest),
+                  "build-revert": lambda: revert_build(flash, data, *rest),
+                  "build-repair": lambda: repair_build(flash, data, *rest)}[a.action]()
+        print(encode(result).decode())
+    except subprocess.CalledProcessError:
+        reason = "signing failed" if a.action == "build-sign" else "signature verification failed"
+        parser.exit(1, f"offline.py: {a.action} stopped: {reason}\n")
+    except (OSError, ValueError, KeyError, EOFError) as error:
+        parser.exit(1, f"offline.py: {a.action} stopped: {error}\n")
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0].startswith("build-"):
+        return build_main(argv)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["sign", "verify", "plan", "install", "accept", "repair", "revert", "restore"])
     parser.add_argument("--loader", choices=LOADERS, default=CONTROL,

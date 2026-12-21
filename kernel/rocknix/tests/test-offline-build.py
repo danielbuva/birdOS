@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""One-build bundles (docs/ONE_BUILD_UPDATE.md step 2) on disposable directories."""
+import contextlib
+import importlib
+import io
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
+import offline as u
+
+put = importlib.import_module("test-offline").put
+fixture = importlib.import_module("test-offline").fixture
+
+
+class BuildFixture(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.temp.cleanup)
+        cls.key = Path(cls.temp.name)/"private"
+        cls.pub = cls.key.with_suffix(".pub")
+        cls.other = Path(cls.temp.name)/"other"
+        for key in (cls.key, cls.other):
+            subprocess.run(["openssl", "genrsa", "-out", key, "3072"], check=True, capture_output=True)
+        subprocess.run(["openssl", "pkey", "-in", cls.key, "-pubout", "-out", cls.pub], check=True)
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.flash, self.data = self.root/"boot", self.root/"data"
+        put(self.data, "Bird/layout", b"bird-layout-v1-A\n")
+        (self.data/"Bird/runtime").mkdir(parents=True, exist_ok=True)
+        (self.flash/"bird-releases").mkdir(parents=True)
+        with (self.data/u.STORAGE).open("wb") as f:
+            f.truncate(256*1024**2)
+            f.seek(1080)
+            f.write(b"\x53\xefuser settings")
+        put(self.data, "ROMS/GB/Test.sav", b"saved")
+        # Build 1, as a reader install leaves it: trees, description, selector.
+        self.v1 = self.bundle("v1", 1, 0)
+        boot, runtime = u.paths(self.flash, self.data, "v1")
+        shutil.copytree(self.v1/"boot", boot)
+        shutil.copytree(self.v1/"runtime", runtime)
+        for name in u.BUILD_MEMBERS:
+            shutil.copyfile(self.v1/name, self.data/"Bird/runtime"/f"v1.{name}")
+        put(self.flash, u.SELECTOR, (boot/u.SELECTOR).read_bytes())
+
+    def bundle(self, release, number, follows, *, key=None, options=("music",)):
+        path = self.root/f"bundle-{release}"
+        fixture(path/"boot", path/"runtime", release, list(options))
+        u.sign_build(path, key or self.key, number, follows, [u.CONTROL])
+        return path
+
+    def tearDown(self):
+        with (self.data/u.STORAGE).open("rb") as f:
+            f.seek(1082)
+            self.assertEqual(f.read(13), b"user settings")
+        self.assertEqual((self.data/"ROMS/GB/Test.sav").read_bytes(), b"saved")
+
+    def active(self):
+        return u.installed_build(self.flash, self.data, self.pub)["release"]
+
+
+class OneBuild(BuildFixture):
+    def test_install_accept(self):
+        v2 = self.bundle("v2", 2, 1, options=("portmaster", "sys-gb"))
+        result = u.install_build(self.flash, self.data, v2, self.pub)
+        self.assertEqual(result["previous"], "v1")
+        self.assertEqual(self.active(), "v2")
+        self.assertEqual(u.stored_builds(self.data), ["v1", "v2"])
+        self.assertEqual(u.install_build(self.flash, self.data, v2, self.pub)["action"], "already-active")
+        u.accept_build(self.flash, self.data, self.pub)
+        self.assertEqual(u.stored_builds(self.data), ["v2"])
+        for root in u.paths(self.flash, self.data, "v1"):
+            self.assertFalse(root.exists())
+        self.assertEqual(self.active(), "v2")
+
+    def test_switch_back_before_acceptance_only(self):
+        v2 = self.bundle("v2", 2, 1)
+        u.install_build(self.flash, self.data, v2, self.pub)
+        u.revert_build(self.flash, self.data, self.pub)
+        self.assertEqual(self.active(), "v1")
+        # The newer build is still there: installing it again only switches.
+        u.install_build(self.flash, self.data, v2, self.pub)
+        self.assertEqual(self.active(), "v2")
+        u.accept_build(self.flash, self.data, self.pub)
+        self.assertRaisesRegex(ValueError, "no previous build", u.revert_build, self.flash, self.data, self.pub)
+
+    def test_refusals_leave_the_card_unchanged(self):
+        before = u.inventory(self.root)
+        cases = [
+            (self.bundle("v0", 0, 0), "older build"),
+            (self.bundle("v3", 3, 2), "build skipped"),
+            (self.bundle("v1b", 1, 0), "older build"),
+            (self.bundle("v4", 4, 1, key=self.other), "signature verification"),
+        ]
+        for bundle, reason in cases:
+            with self.subTest(reason=reason):
+                if reason == "signature verification":
+                    self.assertRaises(subprocess.CalledProcessError, u.install_build,
+                                      self.flash, self.data, bundle, self.pub)
+                else:
+                    self.assertRaisesRegex(ValueError, reason, u.install_build,
+                                           self.flash, self.data, bundle, self.pub)
+                self.assertEqual(self.active(), "v1")
+        after = u.inventory(self.root)
+        self.assertEqual({k: v for k, v in after.items() if k.startswith(("boot/", "data/"))},
+                         {k: v for k, v in before.items() if k.startswith(("boot/", "data/"))})
+
+    def test_altered_bundle(self):
+        v2 = self.bundle("v2", 2, 1)
+        (v2/"runtime"/u.SYSTEM).write_bytes(b"tampered")
+        self.assertRaisesRegex(ValueError, "altered bundle", u.install_build,
+                               self.flash, self.data, v2, self.pub)
+
+    def test_modified_or_unknown_base_is_never_a_base(self):
+        v2 = self.bundle("v2", 2, 1)
+        system = u.paths(self.flash, self.data, "v1")[1]/u.SYSTEM
+        original = system.read_bytes()
+        system.write_bytes(b"swapped in place")
+        self.assertRaisesRegex(ValueError, "differ from their signed description",
+                               u.install_build, self.flash, self.data, v2, self.pub)
+        system.write_bytes(original)
+        for path in u.described(self.data, "v1"):
+            path.unlink()
+        self.assertRaisesRegex(ValueError, "no signed description",
+                               u.install_build, self.flash, self.data, v2, self.pub)
+        # The same build's bundle repairs it into a valid base.
+        u.repair_build(self.flash, self.data, self.v1, self.pub)
+        u.install_build(self.flash, self.data, v2, self.pub)
+        self.assertEqual(self.active(), "v2")
+
+    def test_repair_rewrites_only_damage(self):
+        system = u.paths(self.flash, self.data, "v1")[1]/u.SYSTEM
+        system.write_bytes(b"bit rot")
+        kernel = u.paths(self.flash, self.data, "v1")[0]/"KERNEL"
+        kernel.unlink()
+        launcher = u.paths(self.flash, self.data, "v1")[0]/"bird/bird-launcher"
+        stamp = launcher.stat().st_mtime_ns
+        u.repair_build(self.flash, self.data, self.v1, self.pub)
+        self.assertEqual(self.active(), "v1")
+        self.assertEqual(launcher.stat().st_mtime_ns, stamp)
+
+    def test_one_update_at_a_time(self):
+        u.install_build(self.flash, self.data, self.bundle("v2", 2, 1), self.pub)
+        self.assertRaisesRegex(ValueError, "accept or switch back", u.install_build,
+                               self.flash, self.data, self.bundle("v3", 3, 2), self.pub)
+
+    def test_every_interruption_resumes(self):
+        steps = []
+        v2 = self.bundle("v2", 2, 1)
+        probe = self.root/"probe"
+        shutil.copytree(self.root/"boot", probe/"boot")
+        shutil.copytree(self.root/"data", probe/"data")
+        u.install_build(probe/"boot", probe/"data", v2, self.pub, checkpoint=steps.append)
+        self.assertIn("activated", steps)
+        for stop in range(len(steps)):
+            with self.subTest(stop=steps[stop]):
+                flash, data = self.root/f"cut{stop}/boot", self.root/f"cut{stop}/data"
+                shutil.copytree(self.root/"boot", flash)
+                shutil.copytree(self.root/"data", data)
+                seen = []
+
+                def cut(step):
+                    seen.append(step)
+                    if len(seen) == stop + 1:
+                        raise InterruptedError(step)
+                self.assertRaises(InterruptedError, u.install_build, flash, data, v2, self.pub,
+                                  checkpoint=cut)
+                # Whatever survived, one build is selected and intact.
+                self.assertIn(u.installed_build(flash, data, self.pub)["release"], ("v1", "v2"))
+                u.install_build(flash, data, v2, self.pub)
+                self.assertEqual(u.installed_build(flash, data, self.pub)["release"], "v2")
+                u.accept_build(flash, data, self.pub)
+                self.assertEqual(u.stored_builds(data), ["v2"])
+                shutil.rmtree(self.root/f"cut{stop}")
+
+    def test_cli(self):
+        v2 = self.root/"cli-bundle"
+        fixture(v2/"boot", v2/"runtime", "v2", ["music"])
+        u.main(["build-sign", "--build", "2", "--follows", "1", str(v2), str(self.key)])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            u.main(["build-verify", str(v2), str(self.pub)])
+            u.main(["build-install", str(self.flash), str(self.data), str(v2), str(self.pub)])
+        self.assertIn('"build":2', out.getvalue())
+        self.assertEqual(self.active(), "v2")
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            u.main(["build-sign", str(v2), str(self.key)])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -240,6 +240,17 @@ Each step is useful alone and needs neither deferred decision.
 2. **Single-build signed description** in `offline.py`, replacing pairs and
    the fixed lab sets. Keep the interruption, reversion and repair tests and
    add a skipped build, an older build and a modified base.
+   *Host stage done 2026-12-21:* `offline.py build-sign|build-verify|
+   build-install|build-accept|build-revert|build-repair`, with the card's
+   description in `Bird/runtime/<id>.build.json` and `.build.sig`.
+   [test-offline-build.py](../kernel/rocknix/tests/test-offline-build.py)
+   covers install and accept, switching back before acceptance only, an
+   older, equal or skipped build, a foreign key, an altered bundle, a
+   modified or undescribed base, repair of only damaged files, one update
+   at a time, and a stop at every checkpoint followed by a resume. Not yet
+   done: process-death and guest replays, and removing the pair path once
+   the lab sets are retired. A card enters this path only through a reader
+   install or repair that writes its description.
 3. **Move the USB slot** to owner data. Check that B and C manifests match.
 4. **Rescue tool**, first against `offline.py` on the same fixtures, then in
    the guest with cuts at every step, then L2+R2 on a disposable card.
