@@ -30,6 +30,7 @@ typedef signed long s64;
 #endif
 
 #include "bird-device-contract.h"
+#include "bird-menu-dim.h"
 #include "catalog.generated.h"
 #include "theme.generated.h"
 
@@ -1315,6 +1316,10 @@ static long sys_pwrite(int fd, const void *buffer, u64 length, u64 offset) {
     return syscall6(68, fd, (long)buffer, (long)length, (long)offset, 0, 0);
 }
 
+static long sys_pread(int fd, void *buffer, u64 length, u64 offset) {
+    return syscall6(67, fd, (long)buffer, (long)length, (long)offset, 0, 0);
+}
+
 static long sys_fsync(int fd) {
     return syscall6(82, fd, 0, 0, 0, 0, 0);
 }
@@ -1620,6 +1625,148 @@ static u64 boot_ms(void) {
     struct timespec now;
     if (sys_clock_gettime(&now) < 0) return 0;
     return (u64)now.sec * 1000UL + (u64)(now.nsec / 1000000L);
+}
+
+/* Menu dimming ------------------------------------------------------------
+ *
+ * One deadline a minute after the last press, one wakeup, then nothing. The
+ * brightness file stays open, so the press that ends it needs only an unlink
+ * and a write before it is handled like any other press. When a volume key,
+ * the lid or bird-dim restores the light instead, the backlight's own uevent
+ * arrives on the battery socket and the minute starts again. */
+#define MENU_DIM_WAIT_FOR_INPUT ((u64)-1)
+
+static int backlight_dir_fd = -1;
+static int menu_dim_light_fd = -1;
+static u32 menu_dim_level;         /* raw level to restore, 0 while lit */
+static u64 menu_dim_deadline_ms;   /* 0: start counting at the next wait */
+
+static u32 read_menu_dim_number(int fd) {
+    char text[8];
+    long count = sys_pread(fd, text, sizeof(text), 0U);
+    u32 value = 0U;
+    long index;
+    for (index = 0; index < count && text[index] >= '0' &&
+                    text[index] <= '9'; index++)
+        value = value * 10U + (u32)(text[index] - '0');
+    return value;
+}
+
+static int write_menu_dim_number(int fd, u32 value) {
+    char text[8];
+    u32 at = sizeof(text);
+    text[--at] = '\n';
+    do {
+        text[--at] = (char)('0' + value % 10U);
+        value /= 10U;
+    } while (value && at);
+    return sys_pwrite(fd, text + at, sizeof(text) - at, 0U) ==
+           (long)(sizeof(text) - at);
+}
+
+static int open_menu_light(void) {
+    if (menu_dim_light_fd < 0)
+        menu_dim_light_fd = (int)syscall6(56, backlight_dir_fd,
+                                          (long)"brightness",
+                                          O_RDWR | O_CLOEXEC, 0, 0, 0);
+    return menu_dim_light_fd >= 0;
+}
+
+/* Someone else may already have restored the level and moved it since. Then
+ * the record is gone and there is nothing to write. */
+static __attribute__((noinline)) void light_menu(void) {
+    if (menu_dim_level && fixed_unlink(MENU_DIM_RECORD) == 0)
+        (void)write_menu_dim_number(menu_dim_light_fd, menu_dim_level);
+    menu_dim_level = 0U;
+    menu_dim_deadline_ms = 0U;
+}
+
+static __attribute__((noinline)) u32 read_menu_dim_record(void) {
+    u32 level;
+    int fd = (int)fixed_open(MENU_DIM_RECORD, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0U;
+    level = read_menu_dim_number(fd);
+    sys_close(fd);
+    return level;
+}
+
+static void notice_menu_light(void) {
+    if (!menu_dim_level || read_menu_dim_record()) return;
+    menu_dim_level = 0U;
+    menu_dim_deadline_ms = 0U;
+}
+
+/* Keep the panel's own directory before the early root loses /sys. A record
+ * here means the previous launcher died while dimmed. */
+static __attribute__((noinline)) void open_menu_dim(void) {
+    if (backlight_dir_fd < 0)
+        backlight_dir_fd = (int)sys_open(BIRD_DEVICE_BACKLIGHT_DIRECTORY,
+                                         O_RDONLY | O_NONBLOCK);
+    menu_dim_level = read_menu_dim_record();
+    if (menu_dim_level && !open_menu_light()) menu_dim_level = 0U;
+    light_menu();
+}
+
+static int menu_dim_allowed(void) {
+    char record[MENU_DIM_SETTING_BYTES + 1];
+    long count;
+    int fd = (int)fixed_open(MENU_DIM_SETTING, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 1;
+    count = sys_read(fd, record, sizeof(record));
+    sys_close(fd);
+    return !menu_dim_turned_off(record, count);
+}
+
+static __attribute__((noinline)) void dim_menu(void) {
+    u32 level;
+    int fd;
+    int recorded;
+    menu_dim_deadline_ms = MENU_DIM_WAIT_FOR_INPUT;
+    if (backlight_dir_fd < 0 || !menu_dim_allowed() || !open_menu_light())
+        return;
+    level = read_menu_dim_number(menu_dim_light_fd);
+    if (level <= MENU_DIM_RAW) return;
+    fd = (int)fixed_create(MENU_DIM_RECORD,
+                           O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0) return;
+    recorded = write_menu_dim_number(fd, level);
+    sys_close(fd);
+    if (recorded && write_menu_dim_number(menu_dim_light_fd, MENU_DIM_RAW))
+        menu_dim_level = level;
+    else
+        fixed_unlink(MENU_DIM_RECORD);
+}
+
+static u64 menu_dim_poll_timeout(u64 timeout_ms) {
+    u64 now;
+    u64 wait;
+    if (menu_dim_level || menu_dim_deadline_ms == MENU_DIM_WAIT_FOR_INPUT)
+        return timeout_ms;
+    now = boot_ms();
+    if (!menu_dim_deadline_ms) menu_dim_deadline_ms = now + MENU_DIM_AFTER_MS;
+    wait = menu_dim_deadline_ms > now ? menu_dim_deadline_ms - now : 0U;
+    return wait < timeout_ms ? wait : timeout_ms;
+}
+
+/* Only a wait that ran out can be the deadline. */
+static int service_menu_dim(long poll_result) {
+    if (poll_result != 0 || menu_dim_level || !menu_dim_deadline_ms ||
+        menu_dim_deadline_ms == MENU_DIM_WAIT_FOR_INPUT ||
+        boot_ms() < menu_dim_deadline_ms)
+        return 0;
+    dim_menu();
+    return 1;
+}
+
+/* Any button counts, also one the menu ignores. Stick noise does not. */
+static void note_menu_input(const struct input_event *event) {
+    if (event->value == 0 ||
+        !((event->type == EV_KEY && event->value == 1) ||
+          (event->type == EV_ABS && (event->code == ABS_HAT0X ||
+                                     event->code == ABS_HAT0Y))))
+        return;
+    if (menu_dim_level) light_menu();
+    menu_dim_deadline_ms = 0U;
 }
 
 #ifdef BIRD_PROFILE
@@ -6630,6 +6777,7 @@ static void service_startup_work_step(struct startup_work_state *work) {
         break;
     case STARTUP_TASK_POWER_ANCHOR:
         open_power_path_anchor();
+        open_menu_dim();
         break;
     case STARTUP_TASK_POWER_EVENT:
         try_power_event_open();
@@ -6776,6 +6924,7 @@ static int service_power_poll_event(short revents, int polled) {
                 schedule_power_event_retry("read-error");
             break;
         }
+        notice_menu_light();
         if (power_changed) {
             charging_state = read_charging_state();
             battery_percent = read_battery_percent();
@@ -7029,7 +7178,9 @@ service_events:
             timeout_ms = startup_input_timeout(&startup_work, timeout_ms);
         } else {
             timeout_ms = idle_background_poll_timeout(startup_ready, timeout_ms);
-            timeout_ms = selected_text_scroll_poll_timeout(timeout_ms);
+            timeout_ms = menu_dim_poll_timeout(timeout_ms);
+            if (!menu_dim_level)
+                timeout_ms = selected_text_scroll_poll_timeout(timeout_ms);
         }
         if (timeout_ms != (u64)-1) {
             poll_timeout.sec = (s64)(timeout_ms / 1000UL);
@@ -7081,6 +7232,7 @@ service_events:
         for (;;) {
             count = sys_read(input_fd, &event, sizeof(event));
             if (count == (long)sizeof(event)) {
+                note_menu_input(&event);
                 exit_action = handle_batched_input_event(
                     &navigation_batch, &event);
                 if (exit_action != ACTION_NONE) break;
@@ -7117,7 +7269,9 @@ service_events:
                 input_reconnect_after_drain)) {
             continue;
         }
-        if (startup_ready && service_selected_text_scroll()) continue;
+        if (startup_ready && service_menu_dim(poll_result)) continue;
+        if (startup_ready && !menu_dim_level && service_selected_text_scroll())
+            continue;
         if (service_post_input_work(
                 startup_ready,
                 storage_index >= 0 ? polls[storage_index].revents : 0,
@@ -7132,6 +7286,7 @@ service_events:
         }
     }
 
+    light_menu();
     if (action_preserves_frame(exit_action)) {
         if (publish_frame_resume() < 0) {
             clear_frame_resume();
@@ -7178,6 +7333,8 @@ service_events:
     if (config_dir_fd >= 0) sys_close(config_dir_fd);
     if (storage_dir_fd >= 0) sys_close(storage_dir_fd);
     if (power_dir_fd >= 0) sys_close(power_dir_fd);
+    if (menu_dim_light_fd >= 0) sys_close(menu_dim_light_fd);
+    if (backlight_dir_fd >= 0) sys_close(backlight_dir_fd);
     if (input_dir_fd >= 0) sys_close(input_dir_fd);
     if (runtime_dir_fd >= 0) sys_close(runtime_dir_fd);
     BIRD_PROFILE_EXIT_AND_EMIT();

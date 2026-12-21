@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -50,6 +51,28 @@ static int fake_trace_snapshot;
 static u64 fake_trace_clock_ns;
 static const char *fake_trace_boot_id;
 static const char *fake_trace_bl_power;
+static char fake_panel[64]; /* a directory with the panel and the record */
+
+static const char *panel_path(const char *path, char *buffer, size_t size) {
+    snprintf(buffer, size, "%s/%s", fake_panel, strrchr(path, '/') + 1);
+    return buffer;
+}
+
+static void put_level(const char *name, int level) {
+    char path[128];
+    FILE *file = fopen(panel_path(name, path, sizeof(path)), "w");
+    if (!file || fprintf(file, "%d\n", level) < 0 || fclose(file)) abort();
+}
+
+static int get_level(const char *name) {
+    char path[128];
+    int level = -1;
+    FILE *file = fopen(panel_path(name, path, sizeof(path)), "r");
+    if (!file) return -1;
+    if (fscanf(file, "%d", &level) != 1) level = -1;
+    fclose(file);
+    return level;
+}
 
 static int check(int condition, const char *message) {
     if (condition) return 1;
@@ -91,6 +114,17 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     }
     if (number == 56 && !strcmp((const char *)a1, STANDBY_STATE))
         return fake_standby_state ? open("/dev/null", O_RDONLY) : -ENOENT_LINUX;
+    if (number == 56 && fake_panel[0]) {
+        char path[128];
+        int fd = open(panel_path((const char *)a1, path, sizeof(path)),
+                      (int)a2 & O_ACCMODE);
+        return fd < 0 ? -ENOENT_LINUX : fd;
+    }
+    if (number == 35 && fake_panel[0]) {
+        char path[128];
+        return unlink(panel_path((const char *)a1, path, sizeof(path)))
+                   ? -ENOENT_LINUX : 0;
+    }
     if (number == 56 && fake_discovery) {
         int index = -1;
         fake_discovery_open_calls++;
@@ -589,6 +623,43 @@ int main(int argc, char **argv) {
                     input_event_index("mouse0", 7U) < 0,
                 "control creation event accepted an ambiguous node");
 
+    /* A dimmed menu: the first press starts from the user's own level. */
+    {
+        struct control_state keys = {0};
+        struct input_event press = {0};
+        press.type = EV_KEY;
+        press.code = KEY_VOLUMEDOWN;
+        press.value = 1;
+        snprintf(fake_panel, sizeof(fake_panel), "/tmp/bird-panel.%ld",
+                 (long)getpid());
+        ok &= check(mkdir(fake_panel, 0700) == 0, "no panel directory");
+        put_level("/max_brightness", 2499);
+        put_level("/brightness", 25);
+        put_level(MENU_DIM_RECORD, 1250);
+        keys.menu_held = 1;
+        handle_volume(&press, &keys);
+        ok &= check(get_level("/brightness") == 1125 &&
+                        get_level(MENU_DIM_RECORD) == -1,
+                    "a brightness step started from the dimmed level");
+        put_level("/brightness", 25);
+        put_level(MENU_DIM_RECORD, 1250);
+        keys.menu_held = 0;
+        handle_volume(&press, &keys);
+        ok &= check(get_level("/brightness") == 1250 &&
+                        get_level(MENU_DIM_RECORD) == -1,
+                    "a volume key left the menu dimmed");
+        put_level("/brightness", 125);
+        handle_volume(&press, &keys);
+        ok &= check(get_level("/brightness") == 125,
+                    "a volume key moved an undimmed panel");
+        {
+            char path[128];
+            unlink(panel_path("/brightness", path, sizeof(path)));
+            unlink(panel_path("/max_brightness", path, sizeof(path)));
+            rmdir(fake_panel);
+        }
+        fake_panel[0] = 0;
+    }
     if (!ok) return 1;
     puts("fixed-controls C tests: PASS");
     return 0;

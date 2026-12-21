@@ -205,6 +205,15 @@ fi
     run_action("guard", "lid", "open")
     assert not lid.exists() and ready.exists() and read(light) == "0"
     put(hdmi, "disconnected")
+    # A lid closed over a dimmed menu opens at the level before dimming.
+    dim = bird / "menu-dim"
+    put(level, 3)
+    put(dim, 25)
+    with action("native", "lid", "close") as child:
+        asleep()
+        run_action("native", "lid", "open")
+        awake(child)
+    assert not dim.exists()
     print("PASS panel, audio, power toggle, HDMI, duplicate and mixed lid actions", flush=True)
 
     # Reopen before the volume marker and during a stuck client. Ensure

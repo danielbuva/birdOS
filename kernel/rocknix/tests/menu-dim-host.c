@@ -1,0 +1,248 @@
+/* Runs the launcher's real event loop against a pretend console whose clock
+ * only moves inside ppoll. Each case is a list of things that happen at given
+ * times. It checks when the menu dims, what the first press does and how
+ * often the launcher wakes up. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#define BIRD_HOST_TEST 1
+#define PERSIST_UI_STATE 1
+#include "../../../launcher/bird-launcher.c"
+
+_Static_assert(BIRD_DEVICE_INPUT_PREFERRED_EVENT == 4U, "the pad below is event4");
+
+enum { FB = 10, PAD, RUN, PANEL, LIGHT, RECORD, SETTING, SOCKET, OTHER };
+struct step { u64 at; void (*act)(void); };
+
+static u64 clock_ms = 5000;
+static int brightness = 250;
+static char record[16], setting[16], power[128];
+static u64 power_bytes;
+static struct input_event pad[8];
+static u32 pad_count, pad_at;
+static const struct step *steps;
+static u32 wakeups, light_writes, unlinks;
+static int drawn_before_light;
+static u32 pixels[RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT], reference[RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT];
+static int broken;
+static const char *scenario;
+
+static void expect(int ok, const char *what) {
+    if (ok) return;
+    fprintf(stderr, "menu dim: %s: %s (t=%lu light=%d record=%s wakeups=%u)\n", scenario, what,
+            (unsigned long)clock_ms, brightness, record, wakeups);
+    _exit(1);
+}
+
+static long give(const char *from, char *to, u64 room) {
+    u64 length = strlen(from);
+    if (length > room) length = room;
+    memcpy(to, from, length);
+    return (long)length;
+}
+
+static int ends(const char *path, const char *name) {
+    u64 a = strlen(path), b = strlen(name);
+    return a >= b && !strcmp(path + a - b, name) && (a == b || path[a - b - 1] == '/');
+}
+
+static long wait_for_event(struct pollfd *polls, u64 count, const struct timespec *timeout) {
+    u64 end = timeout ? clock_ms + (u64)timeout->sec * 1000 + (u64)timeout->nsec / 1000000 : (u64)-1;
+    u64 i;
+    long ready = 0;
+    if (broken) return -22;
+    wakeups++;
+    while (steps->at <= end && !(pad_at < pad_count) && !power_bytes) {
+        if (steps->at > clock_ms) clock_ms = steps->at;
+        (steps++)->act();
+    }
+    if (pad_at == pad_count && !power_bytes) {
+        clock_ms = end;
+        return 0;
+    }
+    for (i = 0; i < count; i++)
+        if ((polls[i].fd == PAD && pad_at < pad_count) || (polls[i].fd == SOCKET && power_bytes)) {
+            polls[i].revents = POLLIN;
+            ready++;
+        }
+    return ready;
+}
+
+long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, long a5) {
+    static const u64 keys[] = BIRD_DEVICE_INPUT_KEY_BITMAP_WORDS;
+    static const u64 forces[] = BIRD_DEVICE_INPUT_FF_BITMAP_WORDS;
+    const char *path = (const char *)a1;
+    (void)a3; (void)a4; (void)a5;
+    if (n == 56) {
+        if (ends(path, "fb0")) return FB;
+        if (ends(path, "event4")) return PAD;
+        if (!strcmp(path, "/run/bird")) return RUN;
+        if (!strcmp(path, BIRD_DEVICE_BACKLIGHT_DIRECTORY)) return PANEL;
+        if (a0 == PANEL && !strcmp(path, "brightness")) return LIGHT;
+        if (ends(path, "bird-data/Bird/state/menu-dim")) return setting[0] ? SETTING : -ENOENT;
+        if (a0 == RUN && !strcmp(path, MENU_DIM_NAME)) {
+            if (a2 & O_CREAT) strcpy(record, "?");
+            return record[0] ? RECORD : -ENOENT;
+        }
+        return a2 & O_CREAT ? OTHER : -ENOENT;
+    }
+    if (n == 35 && a0 == RUN && !strcmp(path, MENU_DIM_NAME)) {
+        if (!record[0]) return -ENOENT;
+        record[0] = 0;
+        unlinks++;
+        return 0;
+    }
+    if (n == 29) {
+        switch ((u64)a1) {
+        case FBIOGET_VSCREENINFO: *(struct fb_var_screeninfo *)a2 = fb_var; return 0;
+        case FBIOGET_FSCREENINFO: *(struct fb_fix_screeninfo *)a2 = fb_fix; return 0;
+        case EVIOCGNAME_128: strcpy((char *)a2, BIRD_DEVICE_INPUT_NAME); return 64;
+        case EVIOCGID: *(struct input_id *)a2 = (struct input_id){ BIRD_DEVICE_INPUT_BUS,
+            BIRD_DEVICE_INPUT_VENDOR, BIRD_DEVICE_INPUT_PRODUCT, BIRD_DEVICE_INPUT_VERSION }; return 0;
+        case EVIOCGBIT_EV: *(u64 *)a2 = BIRD_DEVICE_INPUT_EV_BITMAP; return 0;
+        case EVIOCGBIT_KEY: memcpy((void *)a2, keys, sizeof(keys)); return 0;
+        case EVIOCGBIT_ABS: *(u64 *)a2 = BIRD_DEVICE_INPUT_ABS_BITMAP; return 0;
+        case EVIOCGBIT_FF: memcpy((void *)a2, forces, sizeof(forces)); return 0;
+        }
+        return -22;
+    }
+    if (n == 222) return a4 == FB ? (long)pixels : -ENOENT;
+    if (n == 198) return SOCKET;
+    if (n == 113) {
+        *(struct timespec *)a1 = (struct timespec){ (s64)(clock_ms / 1000), (s64)(clock_ms % 1000) * 1000000 };
+        return 0;
+    }
+    if (n == 101) { clock_ms += 100; return 0; }
+    if (n == 73) return wait_for_event((struct pollfd *)a0, (u64)a1, (const struct timespec *)a2);
+    if (n == 63 && a0 == PAD) {
+        if (pad_at == pad_count) return -EAGAIN;
+        *(struct input_event *)a1 = pad[pad_at++];
+        return sizeof(struct input_event);
+    }
+    if (n == 63 && a0 == SOCKET) {
+        long count = (long)power_bytes;
+        if (!count) return -EAGAIN;
+        memcpy((void *)a1, power, power_bytes);
+        power_bytes = 0;
+        return count;
+    }
+    if ((n == 63 || n == 67) && a0 == RECORD) return give(record, (char *)a1, (u64)a2);
+    if (n == 63 && a0 == SETTING) return give(setting, (char *)a1, (u64)a2);
+    if (n == 67 && a0 == LIGHT) {
+        char text[16];
+        snprintf(text, sizeof(text), "%d\n", brightness);
+        return give(text, (char *)a1, (u64)a2);
+    }
+    if (n == 68 && (a0 == LIGHT || a0 == RECORD)) {
+        char text[16] = "";
+        expect(a2 < 16 && a3 == 0, "odd write");
+        memcpy(text, (const void *)a1, (size_t)a2);
+        if (a0 == RECORD) strcpy(record, text);
+        else {
+            brightness = atoi(text);
+            light_writes++;
+            drawn_before_light = memcmp(pixels, reference, sizeof(pixels)) != 0;
+            /* The kernel reports every brightness write, also our own. */
+            power_bytes = sizeof("change@/x\0SUBSYSTEM=backlight");
+            memcpy(power, "change@/x\0SUBSYSTEM=backlight", power_bytes);
+        }
+        return a2;
+    }
+    if (n == 64 || n == 68) return a2;
+    if (n == 63 || n == 67) return 0;
+    return n == 57 || n == 215 || n == 200 || n == 35 || n == 38 || n == 82 ? 0 : -22;
+}
+
+static void event(u16 type, u16 code, s32 value) {
+    if (pad_at == pad_count) pad_at = pad_count = 0;
+    pad[pad_count++] = (struct input_event){ .type = type, .code = code, .value = value };
+}
+static void done(void) { _exit(0); }
+static void lit(void) { expect(brightness == 250 && !record[0], "not lit"); }
+static void dimmed(void) {
+    expect(brightness == (int)MENU_DIM_RAW && !strcmp(record, "250\n"), "not dimmed");
+    memcpy(reference, pixels, sizeof(pixels));
+    wakeups = 0;
+}
+static void quiet(void) { expect(wakeups == 0, "woke up while dimmed"); }
+static void press_down(void) { event(EV_KEY, BTN_DPAD_DOWN, 1); event(0, 0, 0); }
+static void press_ignored(void) { event(EV_KEY, 0x13d, 1); event(0, 0, 0); }
+static void release(void) { event(EV_KEY, BTN_DPAD_DOWN, 0); event(0, 0, 0); }
+static void stick(void) { event(EV_ABS, 3, 7); event(0, 0, 0); }
+static void moved(void) {
+    lit();
+    expect(selection == 1U, "the press that woke the screen was swallowed");
+    expect(!drawn_before_light, "the light came back after drawing");
+    expect(light_writes == 2 && unlinks == 1, "wrong number of writes");
+}
+static void still_first(void) { lit(); expect(selection == 0U, "an unused button moved the selection"); }
+/* What the volume keys, standby and bird-dim do. */
+static void light_elsewhere(void) {
+    record[0] = 0;
+    brightness = 300;
+    power_bytes = sizeof("change@/x\0SUBSYSTEM=backlight");
+    memcpy(power, "change@/x\0SUBSYSTEM=backlight", power_bytes);
+}
+static void race(void) { light_elsewhere(); press_down(); }
+static void left_alone(void) { expect(brightness == 300 && !record[0], "overwrote the new level"); }
+static void dimmed_again(void) { expect(brightness == (int)MENU_DIM_RAW && !strcmp(record, "300\n"), "did not dim again"); }
+static void turn_off(void) { strcpy(setting, "D10"); }
+static void turn_on(void) { strcpy(setting, "D11"); }
+static void long_title(void) {
+    view = VIEW_GAMES; active_system = 0; selection = 0;
+    expect(string_length(current_selected_text()) > MENU_LIST_TEXT_LIMIT, "fixture title is short");
+    stick();
+}
+static void break_waiting(void) { broken = 1; stick(); }
+
+#define CASE(name, ...) { name, (const struct step[]){ __VA_ARGS__, { (u64)-1, done } } }
+static const struct { const char *name; const struct step *steps; } cases[] = {
+    CASE("a minute after start", {64000, lit}, {66000, dimmed}, {4000000, quiet}, {4000001, done}),
+    CASE("input postpones it", {30000, press_down}, {30100, release}, {89000, lit}, {90200, dimmed}, {90201, done}),
+    CASE("first press", {66000, dimmed}, {70000, press_down}, {70001, moved}, {129000, lit}, {131000, dimmed}, {131001, done}),
+    CASE("a button the menu ignores", {66000, dimmed}, {70000, press_ignored}, {70001, still_first}, {70002, done}),
+    CASE("a release or a stick", {66000, dimmed}, {70000, release}, {70001, stick}, {70002, dimmed}, {70003, done}),
+    CASE("stick noise does not postpone it", {60000, stick}, {66000, dimmed}, {66001, done}),
+    CASE("lit by someone else", {66000, dimmed}, {70000, light_elsewhere}, {70001, left_alone},
+         {129000, left_alone}, {131000, dimmed_again}, {131001, done}),
+    CASE("a press just after someone else", {66000, dimmed}, {70000, race},
+         {70001, left_alone}, {70002, done}),
+    CASE("turned off", {6000, turn_off}, {4000000, lit}, {4000001, turn_on}, {4000002, press_down},
+         {4060000, lit}, {4060100, dimmed}, {4060101, done}),
+    CASE("a long title rests too", {6000, long_title}, {66100, dimmed}, {4000000, quiet}, {4000001, done}),
+    CASE("a menu that has to give up", {66000, dimmed}, {70000, break_waiting}),
+};
+
+int main(void) {
+    u32 i, failed = 0;
+    for (i = 0; i <= sizeof(cases) / sizeof(cases[0]); i++) {
+        int status;
+        pid_t pid = fork();
+        if (!pid) {
+            int crashed = i == sizeof(cases) / sizeof(cases[0]);
+            static const struct step after_crash[] = { {6000, lit}, {6001, done} };
+            scenario = crashed ? "a launcher that died dimmed" : cases[i].name;
+            steps = crashed ? after_crash : cases[i].steps;
+            if (crashed) { brightness = MENU_DIM_RAW; strcpy(record, "250\n"); }
+            fb_var = (struct fb_var_screeninfo){ .xres = RG34XX_FB_WIDTH, .yres = RG34XX_FB_HEIGHT,
+                .xres_virtual = RG34XX_FB_WIDTH, .yres_virtual = RG34XX_FB_HEIGHT, .bits_per_pixel = 32,
+                .red = { 16, 8, 0 }, .green = { 8, 8, 0 }, .blue = { 0, 8, 0 } };
+            fb_fix = (struct fb_fix_screeninfo){ .smem_len = sizeof(pixels), .type = FB_TYPE_PACKED_PIXELS,
+                .visual = FB_VISUAL_TRUECOLOR, .line_length = RG34XX_FB_WIDTH * 4 };
+            (void)application();
+            expect(broken, "the menu ended early");
+            lit(); /* whatever comes next needs the light */
+            _exit(0);
+        }
+        if (waitpid(pid, &status, 0) != pid || status) {
+            fprintf(stderr, "menu dim: case %u failed, status %x\n", i, status);
+            failed++;
+        }
+    }
+    if (failed) return 1;
+    printf("ok - menu dims once, wakes on the first press and rests while dimmed\n");
+    return 0;
+}

@@ -4,7 +4,7 @@
 The cable feeds the console, so nothing can be learned while it is plugged in.
 Start this over SSH, unplug, leave the menu alone and plug in again after the
 time it prints. It changes one setting at a time, in ABBA order, and puts every
-value back. A cable, low battery, closed lid, game or changed screen ends it.
+value back. Menu dimming is off meanwhile. A cable, low battery, closed lid, game or changed screen ends it.
 
     systemd-run --unit=bird-idle-power python3 /tmp/idle_power.py OUT.json ARM...
 
@@ -17,6 +17,7 @@ import os
 from pathlib import Path
 import signal
 import statistics
+import subprocess
 import time
 
 CPU = "sys/devices/system/cpu/cpufreq/policy0/"
@@ -39,10 +40,24 @@ class Console:
         self.knobs = {"poll": pads[0] / "poll",
                       "floor": self.root / CPU / "scaling_min_freq"}
         self.original = {k: p.read_text().strip() for k, p in self.knobs.items()}
+        self.dims = False
         self.screen = self.light()
+
+    def dim(self, verb):
+        """The menu's own dimming. Builds before it have no such command."""
+        program = self.root / "usr/bin/bird-dim"
+        if not program.exists():
+            return ""
+        return subprocess.run([program, verb], check=True, text=True, stdout=subprocess.PIPE).stdout
 
     def read(self, path):
         return (self.root / path).read_text().strip()
+
+    def keep_lit(self):
+        if self.dim("status").startswith("on "):
+            self.dims = True
+            self.dim("off")
+        self.screen = self.light()
 
     def light(self):
         return self.read(LIGHT + "brightness"), self.read(LIGHT + "bl_power")
@@ -69,6 +84,8 @@ class Console:
     def restore(self):
         for name, path in self.knobs.items():
             path.write_text(self.original[name] + "\n")
+        if self.dims:
+            self.dim("on")
 
     def unplugged(self):
         return self.read("sys/class/power_supply/axp20x-usb/online") == "0"
@@ -137,6 +154,8 @@ def run(console, names, out, rounds, settle=15, seconds=60, step=2, wait=900,
     result = {"screen": console.screen, "governor": console.read(CPU + "scaling_governor"),
               "original": console.original, "windows": [], "ended": "complete"}
     try:
+        console.keep_lit()
+        result["screen"] = console.screen
         start = clock()
         while not console.unplugged():
             if clock() - start > wait:

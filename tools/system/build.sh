@@ -158,7 +158,8 @@ case "$cmd" in
     kernel|apps|apps-armhf|system|system-native|system-full|system-multilib|system-packs)
         contract="$repo/launcher/bird-device-contract.h"
         python3 -B "$repo/generate-device-contract.py" "$repo/bird-device-contract.tsv" "$contract" --check
-        extra+=(-v "$contract:/contract/bird-device-contract.h:ro") ;;
+        extra+=(-v "$contract:/contract/bird-device-contract.h:ro"
+                -v "$repo/launcher/bird-menu-dim.h:/contract/bird-menu-dim.h:ro") ;;
 esac
 if [[ ${BIRD_LANGUAGES:-all} != all ]]; then
     case "$cmd" in

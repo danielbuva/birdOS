@@ -63,7 +63,7 @@ mkdir -p "$OVERRIDE"
 OVERRIDE=$(CDPATH= cd -- "$OVERRIDE" && pwd -P)
 cp "$ROOT/launcher/bird-launcher.c" "$ROOT/launcher/catalog.generated.h" \
 	"$ROOT/launcher/bird-device-contract.h" "$ROOT/launcher/theme.generated.h" \
-	"$OVERRIDE/"
+	"$ROOT/launcher/bird-menu-dim.h" "$OVERRIDE/"
 BIRD_LOCAL_LAUNCHER_DIR=$OVERRIDE sh "$HELPER" --contract final \
 	>"$TMP/final.override-contract"
 BIRD_LOCAL_LAUNCHER_DIR=$OVERRIDE sh "$HELPER" --contract early \

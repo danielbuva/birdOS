@@ -74,6 +74,25 @@ class Fake(unittest.TestCase):
         self.assertEqual(r["windows"][2]["per_second"], {})
         self.assertEqual(r["ended"], "complete")
 
+    def test_dimming_is_off_meanwhile(self):
+        """It starts on a dimmed menu and puts the choice back."""
+        tool = self.root / "usr/bin/bird-dim"
+        tool.parent.mkdir(parents=True)
+        tool.write_text(f"""#!/bin/sh
+cd {self.root}
+case $1 in
+    status) echo on dimmed ;;
+    off) echo 900 >{ip.LIGHT}brightness ;;
+esac
+echo $1 >>calls
+""")
+        tool.chmod(0o755)
+        self.put(ip.LIGHT + "brightness", "25")
+        self.put(USB, "0")
+        r = self.record(["base", "poll=0"])
+        self.assertEqual((r["ended"], r["screen"][0]), ("complete", "900"))
+        self.assertEqual((self.root / "calls").read_text().split(), ["status", "off", "on"])
+
     def test_every_end_restores(self):
         for reason, change in {
             "not on battery": lambda: self.put(USB, "1"),

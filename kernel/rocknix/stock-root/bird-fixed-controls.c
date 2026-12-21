@@ -25,6 +25,7 @@ typedef signed int s32;
 typedef signed long s64;
 
 #include "bird-device-contract.h"
+#include "bird-menu-dim.h"
 
 #define AT_FDCWD (-100)
 #define O_RDONLY 0
@@ -699,6 +700,15 @@ static u64 brightness_raw_target(u64 current, u64 maximum, int direction) {
     return raw;
 }
 
+/* The menu cannot see these keys. End its dimming first, so that a step
+ * starts from the user's level and not from the dimmed one. */
+static void light_menu(void) {
+    u64 raw;
+    if (read_number(MENU_DIM_RECORD, &raw) && raw &&
+        sys_unlink(MENU_DIM_RECORD) == 0)
+        (void)write_number(BRIGHTNESS_CURRENT, raw);
+}
+
 static void run_brightness(int direction) {
     u64 current;
     u64 maximum;
@@ -1078,6 +1088,7 @@ static void handle_volume(const struct input_event *event,
         state->volume_down_held = event->value != 0;
 
     if (event->value == 1) {
+        light_menu();
         if (state->menu_held) {
             state->repeat_direction = 0;
             state->repeat_at_ns = 0;

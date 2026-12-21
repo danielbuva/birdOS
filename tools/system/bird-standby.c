@@ -25,6 +25,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "bird-device-contract.h"
+#include "bird-menu-dim.h"
 
 #define RUN "/run/bird"
 #define LID "/run/lid-closed.flag"
@@ -243,6 +244,10 @@ static bool capture(struct settings s, enum policy policy)
     saved = (struct snapshot){ .version = VERSION, .policy = policy,
         .brightness = value(PANEL "/brightness"), .maximum = value(PANEL "/max_brightness"),
         .green = value(GREEN), .red = value(RED), .sway = s.dpms && exists(SWAY_SOCKET) };
+    /* A dimmed menu keeps the level to come back to in its own record. */
+    int lit = value(MENU_DIM_RECORD);
+    if (lit > 0)
+        saved.brightness = lit;
     if (saved.maximum < 1 || saved.maximum > 65535 || saved.brightness < 0)
         return false;
     if (!saved.brightness) {
@@ -647,6 +652,7 @@ static bool restore(void)
         struct timespec left = { 0, 50000000 };
         while (nanosleep(&left, &left) && errno == EINTR) {}
     }
+    unlink(MENU_DIM_RECORD);
     panel &= set_level(PANEL "/brightness", saved.brightness);
     record("restored");
     set_level(GREEN, saved.green);

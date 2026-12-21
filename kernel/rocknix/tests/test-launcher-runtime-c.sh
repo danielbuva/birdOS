@@ -48,6 +48,19 @@ build_and_run() {
 	"$TMP/launcher-runtime-host-$NAME"
 }
 
+# The whole event loop, as the early and the returning launcher.
+for START in early return; do
+	set --
+	[ "$START" = return ] || set -- \
+		-DSTORAGE_READY_SIGNAL='"/run/bird/bird-storage-ready"' \
+		-DHANDOFF_ACTION_PATH='"/run/bird/bird-launch-action"'
+	"$CC" -std=c11 -O1 -Wall -Wextra -Werror \
+		-Wno-unused-function -Wno-unused-variable "$@" \
+		"$ROOT/kernel/rocknix/tests/menu-dim-host.c" \
+		-o "$TMP/menu-dim-host-$START"
+	"$TMP/menu-dim-host-$START"
+done
+
 build_and_run release
 build_and_run profile -DBIRD_PROFILE
 build_and_run deep -DBIRD_PROFILE_DEEP

@@ -80,6 +80,13 @@ and an explicit card request all run the original post-mount check. This
 runs before any release file is used and needs a working kernel and
 `bird-initramfs`. Otherwise remove the card.
 
+### Waking the screen
+
+The menu dims after a minute. `bird-dim wake` over SSH lights a dimmed or
+sleeping unit without a button. `bird-dim off` keeps it lit during longer
+work; put back `bird-dim on` afterwards. See
+[menu dimming](docs/IDLE_POWER.md#menu-dimming).
+
 ### Screen-off charging
 
 Ordinary supervised SSH and interactive tests may proceed at **20% or

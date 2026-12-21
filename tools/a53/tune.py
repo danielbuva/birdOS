@@ -400,7 +400,7 @@ class Search:
         render = kind == "render"
         root = ROOT/"launcher"
         inputs = ([HERE/"render.c", root/"bird-launcher.c", root/"catalog.generated.h",
-                   root/"bird-device-contract.h", root/"theme.generated.h"] if render else [SOURCE])
+                   root/"bird-device-contract.h", root/"bird-menu-dim.h", root/"theme.generated.h"] if render else [SOURCE])
         source = {p.name: sha(p.read_bytes()) for p in inputs}
         options = {"base": [], "speed": ["-O3"], "loops": ["-falign-loops=16"],
                    "lto": ["-flto"], "size": ["-Os"] if render else ["-Oz"]}

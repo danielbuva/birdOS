@@ -15,7 +15,7 @@ been measured on a battery.** Wakeups are counts, not energy.
 | Source | Rate | Verdict |
 | --- | --- | --- |
 | Stick polling | About 290 ADC interrupts/s installed (device, B). About 600 with the [new driver](INPUT_LATENCY.md#sticks) (guest), plus as many short sleeps | Largest by far. The menu ignores sticks. [Change ready](#sticks-rest-without-a-reader) |
-| Long title scrolling | 6.7 small redraws/s while a long name is selected, forever (source) | Stopping after a few passes is a visual change, so it is dani's choice |
+| Long title scrolling | 6.7 small redraws/s while a long name is selected (source) | Rests while the menu is [dimmed](#menu-dimming) |
 | Temperature sensor | 4 interrupts/s, plus one zone poll a second (source) | Keep. The [cooling work](GAMING_THERMAL_PROPOSAL.md) needs it |
 | Charge policy | Every 10 s on a cable, every 40 s on battery (source) | Keep. Too rare to matter |
 | Launcher, bird-init, bird-dev, controls | None. They block without a timer (source) | Done |
@@ -24,9 +24,8 @@ been measured on a battery.** Wakeups are counts, not energy.
 
 ## What stays powered
 
-- **Backlight.** Probably the largest load at the menu (estimate). It changes
-  only by hand today. Dimming after a minute without input is a visible
-  change and would need dani's yes. The first button must restore it at once.
+- **Backlight.** Probably the largest load at the menu (estimate). The menu
+  now [dims it](#menu-dimming).
 - **CPU.** Linux has no CPU idle driver here, so an idle core only stops its
   clock and never loses power. Deeper states stay off the table until the
   [reset](SOURCE_SYSTEM_HANDOFF.md#reset-evidence) is explained. The tick does
@@ -42,6 +41,50 @@ been measured on a battery.** Wakeups are counts, not energy.
 - **USB.** The cable detector uses interrupts on this chip, no polling
   (source). The host controllers load at boot for accessories. Check whether
   they suspend with nothing attached.
+
+## Menu dimming
+
+Integrated, host-tested, not installed. dani chose it on 2026-12-21: on by
+default, a user option later.
+
+- After a minute without a press the launcher lowers the backlight to raw 25,
+  about 1%, the lowest level the brightness keys reach. Games never dim: the
+  launcher is not running then. A panel already that low stays as it is.
+  Boot starts at 5%, so units left at that level gain little.
+- **Any pad button ends it and still does its job.** The launcher unlinks a
+  RAM record and writes the old level before it handles that press. Stick
+  noise does not count. Volume keys wake it too, and a brightness step starts
+  from the user's level.
+- Cost: one timer wakeup per idle minute, one more for the kernel's report of
+  the brightness change, then none. No wakeups are added to a press.
+- `/run/bird/menu-dim` holds the level to return to while dimmed. **Whoever
+  unlinks it writes that level**, so the launcher, volume keys, standby and
+  `bird-dim` never fight over it. Standby saves the recorded level, not the
+  dimmed one. A launcher that exits restores it, and one that starts after a
+  crash does too.
+- When something else restores the light, the backlight uevent reaches the
+  launcher on its battery socket and the minute starts again.
+
+`bird-dim`, over SSH:
+
+| Command | Effect |
+| --- | --- |
+| `bird-dim wake` | Lights the screen, also out of standby. It may dim again a minute later |
+| `bird-dim off` | Lights it and keeps it lit, also after a restart. Use it for longer work |
+| `bird-dim on` | Back to the default. Counts from the next press |
+| `bird-dim status` | `on` or `off`, then `lit`, `dimmed` or `standby` |
+
+The choice is three bytes in `Bird/state/menu-dim` on BIRD-DATA, absent by
+default. The launcher reads it only when a minute has passed, so it costs
+boot nothing. A menu entry can write the same file later. The slot launcher
+does not dim yet.
+
+**For the supervisor, before installing:** `bird-dev watch` starts udevd for a
+`change` event on any device with a udev record. If the backlight has one,
+every dim and wake would run udevd for 30 seconds, as brightness keys may
+already do. Skip `backlight` next to `power_supply` in `watch()`; nothing here
+listens for it. `trial.py` saves and restores raw brightness, so run
+`bird-dim off` before a trial.
 
 ## The lowest clock probably helps nobody
 
@@ -85,7 +128,7 @@ lock checking on: scans stop at zero without a reader and resume with one.
 
 The cable powers the console, so a battery comparison needs someone to unplug
 it. [idle_power.py](../tools/a53/idle_power.py) does the rest on the device. It
-alternates settings in ABBA order, records power, interrupts and context
+turns menu dimming off for the run, alternates settings in ABBA order, records power, interrupts and context
 switches for each window, restores everything and stops if the cable, lid,
 screen, a game or a battery under 20% changes the conditions. Its two-second
 samples cost the same in every arm. The gauge is uncalibrated, so compare arms
@@ -119,3 +162,16 @@ systemd-run --unit=bird-idle-power python3 /tmp/idle_power.py \
    `/proc/asound/card0/pcm0p/sub0/status`.
 5. **Count wakeups.** Two reads of `/proc/interrupts` a minute apart at the
    menu. Anything above one a second that this page does not name is new.
+6. **Menu dimming.** On a cable is fine for all but the last.
+   - Set 50% brightness and wait a minute: it dims without a flash. `bird-dim
+     status` says `on dimmed`. One d-pad press lights it and moves one row.
+   - Dim again, then try each on its own: volume, Menu+volume (steps from
+     50%), closing and opening the lid, the power button twice. Each ends at
+     the right level and it dims again a minute later.
+   - `bird-dim wake` lights a dimmed screen and one in standby. After
+     `bird-dim off` and a restart it stays lit. Then `bird-dim on`.
+   - Do it once right after a cold boot and once after leaving a game: those
+     are two different launchers.
+   - No `starting udevd` from bird-dev around a dim or wake.
+   - Navigation time from `bird-nav-latency.py` is unchanged while lit.
+   - Unplugged, item 3 at 50% and at raw 25 gives the saving.

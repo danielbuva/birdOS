@@ -486,6 +486,7 @@ test -x /usr/bin/bird-scope
 test -x /usr/bin/bird-gain
 test -x /usr/bin/bird-standby
 test -x /usr/bin/bird-crashlog
+test -x /usr/bin/bird-dim
 if [ -e /flash/bird/check-saves.py ]; then
     TMPDIR=/run/bird python3 -I -B /flash/bird/check-saves.py
     TMPDIR=/run/bird python3 -I -B /flash/bird/check-saves.py --buttons
