@@ -96,12 +96,9 @@ def fetch():
     shutil.rmtree(root / "usr/lib/modules", ignore_errors=True)
     (root / "usr/lib/modules").mkdir()
     for name in MODULES:
-        source = next(kernel.rglob(name + ".ko.zst"))
-        run("zstd", "-dqf", source, "-o", root / f"usr/lib/modules/{name}.ko")
-    # Unpacking may refuse absolute links. These two carry the ALSA plugin.
-    for name in ("50-pipewire.conf", "99-pipewire-default.conf"):
-        (root / "etc/alsa/conf.d" / name).unlink(missing_ok=True)
-        shutil.copy(root / "usr/share/alsa/alsa.conf.d" / name, root / "etc/alsa/conf.d" / name)
+        source = next(kernel.rglob(name + ".ko.zst"), None)
+        if source:    # else it is built in
+            run("zstd", "-dqf", source, "-o", root / f"usr/lib/modules/{name}.ko")
     for d in ("doc", "man", "locale"):
         shutil.rmtree(root / "usr/share" / d, ignore_errors=True)
     (root / "usr/bin/sh").unlink(missing_ok=True)
@@ -123,6 +120,10 @@ def compose(root):
     run("cp", "-a", root, tree)
     for d in ("dev", "proc", "sys", "run", "tmp", "storage"):
         (tree / d).mkdir(exist_ok=True)
+    # Unpacking may refuse absolute links. These two carry the ALSA plugin.
+    for name in ("50-pipewire.conf", "99-pipewire-default.conf"):
+        (tree / "etc/alsa/conf.d" / name).unlink(missing_ok=True)
+        shutil.copy(tree / "usr/share/alsa/alsa.conf.d" / name, tree / "etc/alsa/conf.d" / name)
     wp = tree / "usr/share/wireplumber"
     with tempfile.TemporaryDirectory() as units:
         run("sh", SYSTEM / "audio.sh", units, wp / "wireplumber.conf.d",
