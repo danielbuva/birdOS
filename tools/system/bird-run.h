@@ -448,7 +448,7 @@ static bool default_settings(const char *platform)
         "graphics_backend", "skip_buffer_effects", "vsync", "clock_speed", "controller_layout",
     };
     static const char *const enabled[] = {
-        "global.retroachievements=1", "cloud.backup=1", "controllers.bluetooth.enabled=1",
+        "global.retroachievements=1", "cloud.backup=1",
     };
     const char *const scopes[] = { platform, "global", "system" };
     size_t n = strlen(platform);

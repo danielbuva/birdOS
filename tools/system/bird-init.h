@@ -209,8 +209,9 @@ static const struct service services[] = {
       .after = "bluetooth wireplumber", .requires = "bluetooth",
       .argv = ARGV("/usr/bin/wireplumber", "-p", "bluetooth"), .restart = ON_FAILURE,
       .restart_ms = 1000, .env = PW_ENV },
-    { .name = "bluetooth-agent", .kind = SIMPLE, .on_demand = true, .after = "bluetooth wireplumber-bluetooth",
-      .requires = "bluetooth wireplumber-bluetooth", .argv = ARGV("/usr/bin/rocknix-bluetooth-agent") },
+    /* Bluetooth that was left on comes back once the adapter can exist. */
+    { .name = "bird-bluetooth", .kind = ONESHOT, .after = "bird-coldplug", .ignore_failure = true,
+      .argv = ARGV("/usr/bin/bird-bluetooth", "start") },
     /* The network stack, from bird-network.sh. As with systemd's Type=dbus
      * and notify units, a start returns once the daemon is on the bus. */
     { .name = "systemd-rfkill", .kind = SIMPLE, .on_demand = true,
