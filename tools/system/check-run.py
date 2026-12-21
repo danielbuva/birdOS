@@ -567,6 +567,7 @@ def check(client, helper):
     assert (env.pop("BIRD_PROVIDER_CORE"), env.pop("BIRD_PROVIDER_DIR"), env.pop("LIBRETRO_DIRECTORY")) \
         == ("gambatte", "/usr/lib/libretro", "/usr/lib/libretro")
     assert env.pop("DRIRC_CONFIGDIR") == "/dev/null"
+    assert env.pop("BIRD_SAVE_WRITER", None) == ("1" if NATIVE else None)
     for name in ("PWD", "SHLVL", "_", "OLDPWD"):
         env.pop(name, None)
     # Only names and paths that the script path would have given the game.
