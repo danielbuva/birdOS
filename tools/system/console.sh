@@ -204,7 +204,7 @@ install -m755 "$scripts"/{run,runemu.sh,suspendmode,setsettings.sh,setemu.sh,vol
 # Model identity is fixed by this DTB. Avoid reading and filtering it on
 # every login, standalone emulator start and settings cache miss.
 sha256sum -c - <<'EOF'
-f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31  /work/boot/linux/sun50i-h700-anbernic-rg34xx-sp.dtb
+e6708e52b7f352f5f8776d9027f2cd110c6476a1e9d65715cab366817746abf1  /work/boot/linux/sun50i-h700-anbernic-rg34xx-sp.dtb
 dfad070cd8c9b3cff3064354241b6901b9aa144c429439a63a1a5f63a398e8fd  usr/bin/setsettings.sh
 e259844cb4f70f615fd96530380a602bf52dca64c9ce3447879439b4069f0fce  etc/profile.d/001-functions
 EOF
