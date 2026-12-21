@@ -345,7 +345,8 @@ trials need the Mac.
    restarts, on-demand starts, the socket, the `systemctl` verbs and an
    ordered stop with a kill deadline, outside PID 1 in a Linux container.
    Ran as PID 1 in the C trial above, and in the 2048 MiB handoff guest
-   (below); not yet in any SYSTEM. `bird-init` mounts, creates the runtime tree,
+   (below), and as the installed PID 1 of C's test SYSTEM since
+   2026-12-21 ([test build](#installed-test-build-on-c)). `bird-init` mounts, creates the runtime tree,
    applies sysctls, runs the service table with restart rules, reaps,
    logs and shuts down in order. Passes `build.sh boot-test` and the 2048 MiB
    handoff fixture with systemd removed from SYSTEM.
@@ -404,7 +405,18 @@ trials need the Mac.
    systemd SYSTEM, n=5: application contract, queued game PCM and second
    flip, idle PSS after six seconds, wakeups per idle minute, SYSTEM bytes.
    Then hotplug a USB pad and a Bluetooth pad, the lid and the jack.
+   Status 2026-12-21: the isolated trial and the installed test build pass
+   boot, services, USB SSH, a game launched by the menu's handoff files,
+   game exit and restart, faster than systemd on each
+   ([test build](#installed-test-build-on-c)). Left for dani, on the device:
+   a game chosen with the buttons, USB and Bluetooth pads, the power
+   button, the lid and the jack.
 5. **Integrated build** only after the C trial passes with no regression.
+   Then the [kernel fragment](KERNEL_SPECIALIZATION.md#opt-in-bird-init-kernel-fragment-task-17).
+   It is not trialled on C alone: KERNEL is in the release's verified
+   manifest, so a swap edits the trust record and needs matching modules
+   in SYSTEM, for a small gain. Fold it into the next kernel change worth
+   a device trial.
 
 ## Open questions
 
