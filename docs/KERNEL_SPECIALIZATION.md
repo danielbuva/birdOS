@@ -195,3 +195,40 @@ not a decision to remove options. Retain the existing default until
 full SYSTEM operation and the accessory, accessibility, offline and
 recovery checks pass on the handheld. The measured kernel and early
 archive bounds above are not an on-card layout decision.
+
+## Opt-in bird-init kernel fragment (task 17)
+
+**Experimental:** [kernel-bird-init.config](../tools/system/kernel-bird-init.config)
+is for a SYSTEM owned by bird-init. Do not merge it in `kernel.sh`
+while the integrated system boots systemd. Seccomp and its filter
+support stay enabled for the PipeWire policy.
+
+**Verified (host config):** On the patched Linux 7.0.11 tier-one recipe,
+`merge_config.sh -m .config "$BIRDOS/tools/system/kernel-bird-init.config"`
+followed by `make olddefconfig` disables AUTOFS_FS, FHANDLE and
+CGROUP_BPF; AUDIT and UEVENT_HELPER were already off. Kconfig drops
+the dependent SOCK_CGROUP_DATA and the already-disabled
+BPF_STREAM_PARSER entry. Devtmpfs, cgroups, namespaces, direct firmware
+loading, NET/UNIX, signalfd, timerfd, epoll, overlayfs, tmpfs and seccomp
+retain their control values. The firmware helper fallback and device
+uevent helper are distinct options; neither fallback is enabled by this
+fragment. `./run-host-tests.sh kernel-bird-init-fragment` guards the
+[supervisor kernel contract](SUPERVISOR.md#kernel-and-early-archive-inputs)
+and rejects any unreviewed fragment entry.
+
+**Verified (guest / QEMU):** Built the patched Linux 7.0.11 Image
+with Debian AArch64 GCC 14.2.0 and binutils 2.44, enabling the PL011
+console for the guest only. Image: 15,861,768 bytes,
+SHA-256 `5b41eebf29b8937cc522b949d60f21c6672aa8e053fb7037957ca30206e36f00`.
+The existing `check-bird-init-guest.sh` passed on QEMU 10.0.13
+(`virt`, 2 vCPUs, 2048 MiB) using a disposable root with the pinned
+ROCKNIX initramfs BusyBox and Debian AArch64 glibc 2.41. The guest
+ran bird-init as PID 1, completed two readiness cycles, exercised a
+transient unit and cgroup kill, ran the shutdown post hook and powered
+off. This was a test fixture, not the independent SYSTEM or the pinned
+Buildroot SDK. No boot timings or device behavior were measured.
+
+**Needs Mac:** Apply at [supervisor milestone 5](SUPERVISOR.md#milestones),
+after SYSTEM switches PID 1. Run the canonical build, both boot-test
+profiles and the C trial before adopting the fragment. Keep the
+integrated kernel and installed state unchanged until then.
