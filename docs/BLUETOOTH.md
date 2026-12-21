@@ -201,20 +201,28 @@ Ruled out from source (kernel 7.0.11) for the driver getting nothing:
 What the driver does differently from the script: it holds the wake line (PG17)
 low while the enable is low, and keeps the enable low 100 ms, not 200.
 
-Next check, about 20 s between two restarts, repeats the driver's start-up from
-userspace and changes one difference at a time:
+That run on A got 20 answers for the driver's start-up and every variant, so
+the sequence is not it. The difference is in the port as the kernel sets it up.
+Read from source and cleared: FIFO and receive trigger (the fixed type ends up
+as autoconfig would: 16 bytes, trigger 8), interrupts (the breaks are received
+through them), MCR 0x0b, and no kernel trim touches this port.
 
-    echo 'blacklist hci_uart' >/storage/.config/modprobe.d/zz-bt-test.conf && reboot
-    ssh UNIT python3 - <tools/system/check-bt-uart.py
-    rm /storage/.config/modprobe.d/zz-bt-test.conf && reboot     # on the unit
+**Left: the divisor, which nothing has shown.** The port opens at 9600 and
+`h5_btrtl_open()` then asks for 115200. This DesignWare UART ignores a divisor
+write while busy, and `8250_dw` then gives up without saying so. With the chip
+disabled its TX, our RX, floats (no pull-up here; stock has one), which can
+keep the UART busy. A port left at 9600 would send the same number of syncs,
+show the same registers and get no answer. Not shown to happen.
 
-| Answer | Fix |
+Next check, about 10 s on a normal boot with the driver loaded and no `hci0`,
+read-only: `check-bt-radio.py` now times each send by the UART's busy flag.
+
+    ssh UNIT python3 - <tools/system/check-bt-radio.py
+
+| `line:` says | Fix |
 | --- | --- |
-| the wake line low at enable silences it | hold PG17 high: device tree |
-| the enable is not low for long enough | longer pulse in `h5_btrtl_open()` |
-| the driver's start-up works from here | the difference is how the kernel sets up the port: instrument the kernel next |
-
-Tried only on made-up registers.
+| not the 115200 asked for | pull-ups on PG6-PG9 as stock, and make the kernel retry or report the divisor write |
+| as asked | the bytes on the wire need capturing in the kernel next |
 
 Also seen there and not checked here: with Wi-Fi up, a connected Bluetooth
 device can flood the log with `failed to send h2c` (their fix is

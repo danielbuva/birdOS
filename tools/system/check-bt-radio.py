@@ -104,6 +104,34 @@ def lines():
     return "the chip reacts to the enable but is not ready to talk"
 
 
+def line_rate(seconds=2):
+    """The rate the driver really sends at. Its sync is 8 bytes of 11 bits, so
+    time how long the UART's busy flag (USR bit 0) stays up. Reading it changes
+    nothing."""
+    fd = os.open("/dev/mem", os.O_RDONLY | os.O_SYNC)
+    try:
+        with mmap.mmap(fd, 4096, mmap.MAP_SHARED, mmap.PROT_READ, offset=0x05000000) as m:
+            with memoryview(m) as raw, raw.cast("I") as words:
+                runs, since, clock = [], None, time.perf_counter
+                was = words[0x47C // 4] & 1
+                end = clock() + seconds
+                while clock() < end:
+                    busy, now = words[0x47C // 4] & 1, clock()
+                    if busy and not was:
+                        since = now
+                    elif was and not busy and since is not None:
+                        runs.append(now - since)
+                    was = busy
+    finally:
+        os.close(fd)
+    if not runs:
+        return "never saw one whole send: busy stayed " + ("up" if was else "down")
+    middle = sorted(runs)[len(runs) // 2]
+    rate = 88 / middle
+    return (f"{len(runs)} sends, middle one {middle * 1000:.2f} ms: {rate:.0f} baud, "
+            + ("as asked" if 90000 < rate < 140000 else "NOT the 115200 asked for"))
+
+
 def adapter():
     return os.path.exists("/sys/class/bluetooth/hci0")
 
@@ -172,6 +200,8 @@ def main():
         print("ok  " if value & mask == want else "BAD ", f"{what} ({address:#010x} = {value:#010x})")
     # Read-only: what the driver left the UART's clock and control lines at.
     print(f"APB2 {register(0x03001524):#010x}  UART1 MCR {register(0x05000410):#04x}")
+    if not adapter():
+        print("line:", line_rate())
     try:
         print(open("/sys/kernel/debug/dmaengine/summary").read().strip() or "no DMA channel in use")
     except OSError:
