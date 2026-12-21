@@ -38,3 +38,54 @@ and recovery paths before proposing any removal.
 the matched kernel, boot the driver candidates in the guest, and test real
 peripheral and recovery paths before choosing a budget ceiling or a minimum
 supported kernel. No installed state changed.
+
+## USB 2.0 host controller placement (task 2, first slice)
+
+**Verified (host)** — Same pinned rootless control and compiler above.
+Test EHCI core and its generic platform glue together: the layer cannot
+be built in while its core stays modular. Keep OHCI unchanged for the
+USB 1.1 controller, keep the board USB PHY and keep the radio drivers
+modular. Compare stripped `.ko` files after a fresh `modules_install`
+for each row; bytes are not compressed SYSTEM bytes.
+
+**Analysis:** the H700 device tree has a `generic-ehci` host at
+`5101000.usb`. The current `bird-dev watch` path loads host drivers by
+platform modalias before handing a present USB device to udev. Keep
+host support for external controllers (including accessibility input),
+USB audio and offline USB media. Do not infer support for USB recovery
+or gadget mode from EHCI alone: verify recovery and the separate
+device-mode path before changing the installed config.
+
+| EHCI core and platform glue | Image bytes | Image.lz4 bytes | Stripped module count | Stripped module bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Modules (control) | 15,927,304 | 8,450,323 | 94 | 7,669,968 |
+| Built in | 15,927,304 | 8,481,489 | 92 | 7,566,496 |
+| Built-in delta | 0 | +31,166 | −2 | −103,472 |
+
+Kconfig changed only `USB_EHCI_HCD` and `USB_EHCI_HCD_PLATFORM`, from
+`m` to `y`. Both candidates built. The removed stripped files were
+`ehci-hcd.ko` (80,888 bytes) and `ehci-platform.ko` (22,584 bytes).
+The rootless install had no depmod; this comparison counts module files
+only, not depmod metadata or an installed module load.
+
+**Verified (guest)** — Both placements, rebuilt with the same test-only
+PL011 console options, booted to the minimal archive's `/init`, ran
+unmodified AArch64 `bird-init` as PID 1, answered the control socket,
+and powered off in QEMU TCG. Setup and limitations:
+[Minimal AArch64 supervisor guest](CLOUD_SUPERVISOR_GUEST.md). This
+`virt` machine does not emulate H700's controller; it does not prove
+enumeration or a successful EHCI module load.
+
+**Analysis (measured inputs, not a layout ceiling):** The larger
+compressed candidate here, plus the unchanged 371,283-byte early
+**base** archive, is 8,852,772 bytes. With one 49,180-byte H700 DTB that
+is 8,901,952 bytes; the modular control totals 8,870,786. Those sums
+exclude FIT overhead, early overlays, framing, padding, update staging,
+and reserved raw space. Do not use them as the BIRD allocation.
+
+**Needs-device:** verify plugged-at-boot and hotplug for a USB 2.0
+controller and USB audio, low/full-speed accessibility input with the
+retained OHCI path, offline USB media, and separate recovery behavior
+before changing the default. No default or installed state changed.
+Task 2 remains open for additional driver candidates and a supported
+ceiling/minimum.
