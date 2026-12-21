@@ -16,7 +16,9 @@ separate lab geometry), and exFAT DATA. BIRD contains the active
 DATA contains immutable `Bird/runtime/<id>/` trees and the single mutable
 `Bird/runtime/storage.ext4` backing `/storage`. Exact geometry is checked
 against the independently identified lab card. See [boot contract](BOOT_CONTRACT.md)
-and [data ownership](DATA_V1.md); these are not partitioning instructions.
+and [data ownership](DATA_V1.md); these are not partitioning instructions. See the
+[proposed update space budget](UPDATE_SPACE_BUDGET.md) for one- and
+two-tree fixture margins.
 
 | Case | Allowed changes | Rollback / recovery |
 | --- | --- | --- |
