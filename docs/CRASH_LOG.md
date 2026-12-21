@@ -57,7 +57,8 @@ bird-init has not.
 
 The address is valid on 512 MiB, 1 GiB and 2 GiB units. No loader, layout
 or boot record changes. The DTB digest moves from `f3a42739…` to
-`e6708e52…`; kernel.sh checks both.
+`e6708e52…`. The [DRAM supply range](LPDDR3.md) then makes it `3a459d66…`,
+which kernel.sh checks.
 
 Alternatives considered: building ramoops in (a postcore initcall on the
 boot path for the same coverage after the menu), a block backend (the

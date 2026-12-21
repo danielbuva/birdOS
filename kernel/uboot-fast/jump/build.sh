@@ -7,8 +7,11 @@
 # The item `package` leaves out harness-watchdog.patch and also writes
 # loader.bin: the control image's SPL and the new FIT, for the card gate in
 # README.md. run.py refuses its payload.
+# 0110 (docs/LPDDR3.md), alone or with 0103, also needs a new SPL. It is built
+# from the plain tree with only those patches, after that tree has reproduced
+# the control's SPL, and loader.bin then starts with it.
 # Outputs payload.bin, the linked ELF and nm map per variant. No raw area,
-# selector, rebuilt SPL or installer is produced. Every other variant gets
+# selector or installer is produced. Every other variant gets
 # harness-watchdog.patch, which run.py requires.
 set -eu
 
@@ -69,6 +72,18 @@ docker run --rm --init --name "claude-boot-jump-$$" --platform linux/amd64 --net
     dd if=/input/control.bin of=/tmp/control.itb bs=40960 skip=1 status=none
     for spec in "$@"; do
         name=${spec%%=*}; items=${spec#*=}
+        head -c 40960 /input/control.bin >/tmp/spl.bin
+        case ",$items," in *,0110,*)
+            prepare
+            build spl/sunxi-spl.bin
+            cmp spl/sunxi-spl.bin /tmp/spl.bin
+            for item in 0110 0103; do
+                case ",$items," in *",$item,"*) cat /recipe/optional/$item-*.patch | patch -p1 --fuzz=0 -s ;; esac
+            done
+            build spl/sunxi-spl.bin
+            test "$(wc -c <spl/sunxi-spl.bin)" = 40960
+            cp spl/sunxi-spl.bin /tmp/spl.bin ;;
+        esac
         prepare
         tools/dumpimage -T flat_dt -p 1 -o /tmp/bl31.bin /tmp/control.itb >/dev/null
         echo "431009313966f9a6579ae5741976c15082071b387a3da82a8dee985383e97673  /tmp/bl31.bin" | sha256sum -c - >/dev/null
@@ -86,7 +101,7 @@ docker run --rm --init --name "claude-boot-jump-$$" --platform linux/amd64 --net
                     /recipe/patches/0002-bird-direct-booti-and-boot-ticks.patch | patch -p1 --fuzz=0 -s
                 patch -p1 --fuzz=0 -s </recipe/optional/0106-inline-detail.patch
                 patch -p1 --fuzz=0 -s </recipe/optional/0107-init-detail.patch ;;
-            010[0-9]) cat /recipe/optional/$item-*.patch | patch -p1 --fuzz=0 -s ;;
+            010[0-9]|0110) cat /recipe/optional/$item-*.patch | patch -p1 --fuzz=0 -s ;;
             env:*) printf "%s\n" "${item#env:}" >>board/sunxi/bird-rg34xx-sp-handoff.env ;;
             cfg:*) kv=${item#cfg:}; cfg=1
                 case $kv in *=n) scripts/config --disable "${kv%=n}" ;; *) scripts/config --set-val "${kv%%=*}" "${kv#*=}" ;; esac ;;
@@ -100,8 +115,7 @@ docker run --rm --init --name "claude-boot-jump-$$" --platform linux/amd64 --net
         dd if=u-boot-sunxi-with-spl.bin of=/result/$name/u-boot.itb bs=40960 skip=1 status=none
         python3 /input/time.py /result/$name/u-boot.itb 1782880730 1782880744
         if [ "$package" = 1 ]; then
-            head -c 40960 /input/control.bin >/result/$name/loader.bin
-            cat /result/$name/u-boot.itb >>/result/$name/loader.bin
+            cat /tmp/spl.bin /result/$name/u-boot.itb >/result/$name/loader.bin
         fi
         cp u-boot /result/$name/u-boot.elf
         "${CROSS_COMPILE}nm" -S -n u-boot >/result/$name/u-boot.nm

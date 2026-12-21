@@ -198,9 +198,10 @@ measurements are in the linked evidence. Reopen one only with a new reason.
 2. **RAM training.** Only read calibration trains today. Full training needs
    a new SPL and checks on every unit.
    LPDDR3 units ship (512 MB confirmed, the 1 GB revision almost
-   certainly), and no birdOS loader starts them. Supporting them needs a
-   strap-selected SPL, a per-type DRAM voltage and a DTB that stops pinning
-   1.1 V. [Evidence and steps](docs/BOOT_CONTRACT.md#ram-types-in-shipping-units-public-sources).
+   certainly), and no installed birdOS loader starts them. [One loader for
+   both types](docs/LPDDR3.md) is ready for a device trial: emulator results
+   only, no waiting added on LPDDR4 units. Decide when to try it on B, and
+   whether to get an LPDDR3 unit, which is the only real proof.
 3. **Save recovery wording.** The newer in-game save wins and the resume point
    moves to a numbered slot, as dani asked on 2026-12-15. Settled on 2026-12-18:
    the two on-screen messages are for development. Before a public release,

@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: GPL-2.0
+// The loader sets the DRAM supply for the unit's RAM: 1.1 V for LPDDR4, 1.2 V
+// for LPDDR3 (docs/LPDDR3.md). The board tree pins 1.1 V, which would starve
+// LPDDR3 while it is running. Linux leaves a voltage inside a range alone, and
+// no driver asks for another one.
+/dts-v1/;
+/plugin/;
+
+&reg_dcdc3 {
+	regulator-min-microvolt = <1100000>;
+	regulator-max-microvolt = <1200000>;
+};

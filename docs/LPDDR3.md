@@ -1,0 +1,114 @@
+# One loader for LPDDR3 and LPDDR4 units
+
+State: **ready for a device trial, not installed anywhere.** The first
+stage and its U-Boot device tree are source plus host and emulator
+results. The Linux device tree change is in the integrated development
+build. No LPDDR3 unit has run any of this. Installing a loader is
+dani's decision ([DEV_PLAN.md](../DEV_PLAN.md#decisions-for-dani)).
+
+Why: [RG34XX-SP units with LPDDR3 ship](BOOT_CONTRACT.md#ram-types-in-shipping-units-public-sources)
+and every birdOS loader so far sets up LPDDR4 only, so they stay dark.
+
+## What changes
+
+| Stage | Change | Source |
+| --- | --- | --- |
+| First stage (SPL) | Reads Anbernic's RAM strap, then uses that type's supply and settings. Geometry detection and read calibration still run live on every boot. Nothing is cached | [0110-lpddr3-strap.patch](../kernel/uboot-fast/optional/0110-lpddr3-strap.patch) |
+| U-Boot's device tree | `vdd-dram` becomes 1.1–1.2 V instead of exactly 1.1 V. U-Boot only sets a rail whose two limits are equal | same patch |
+| Linux device tree | The same range. Linux keeps a voltage that is already inside it, and no driver requests another | [vdd-dram.dtso](../tools/system/vdd-dram.dtso), applied by [kernel.sh](../tools/system/kernel.sh) |
+
+BL31 needs no change: v2.12.0 leaves the AXP717's regulators alone.
+
+**Choosing the type.** The strap is PH6 with the pull-up on: high is
+LPDDR4, low is LPDDR3, as Anbernic's boot0 reads it. The SPL turns the
+pull-up on before it talks to the PMIC and reads the pin just before it
+sets the DRAM supply. A high pin decides at once. A low pin is read again
+for boot0's full 5 ms before it counts as LPDDR3. The type is therefore
+known before the first voltage is written, so LPDDR4 is never given 1.2 V.
+If the PMIC refuses 1.2 V, the SPL restarts instead of training LPDDR3
+below its minimum.
+
+**No second guess.** If the chosen type fails to train, the SPL stops as
+today. Trying the other type would mean putting the wrong voltage on RAM.
+
+**LPDDR3 settings.** 672 MHz and ROCKNIX's LPDDR3 values for these boards,
+the same as in the [ROCKNIX fork](https://github.com/Jacob-Matthew-Cook/distribution/releases/tag/h700-dram-detect-20261006)
+that boots both types. Nobody has compared them with the boot0 of an
+LPDDR3 RG34XX-SP yet.
+
+## Cost on LPDDR4 units
+
+No waiting and no larger ROM read, but not literally zero instructions:
+
+* The SPL file stays 40,960 bytes, so the ROM reads the same amount. The
+  code grows by 800 bytes into existing padding (38,043 used, GCC 13).
+* One pin adds 5 register reads and 4 writes. The runtime choice adds 444
+  to 578 instructions to about 25,000, and no delay. Expect microseconds.
+  Not measured on a device.
+* [0103](../kernel/uboot-fast/optional/0103-quiet-spl.patch) removes the
+  SPL's serial messages. Building both together should more than pay for the
+  strap. That saving is also unmeasured.
+
+An LPDDR3 unit spends 5.5 ms more than an LPDDR3-only loader would: the
+5 ms strap wait and 0.5 ms for the rail to rise. Shorten both only with
+measurements from a real unit.
+
+## Evidence (host and emulator, 2026-12-21)
+
+`./run-host-tests.sh lpddr3` builds four SPLs from the pinned source and
+runs their linked code in a CPU emulator with modelled registers, RAM
+wiring, strap and PMIC ([spl-dram.py](../kernel/uboot-fast/check/spl-dram.py)).
+It needs an AArch64 GCC, `fdtget` and Python's `unicorn` and `setuptools`,
+and takes about 90 s on four cores.
+
+* **LPDDR4:** apart from the strap pin, every register write, PMIC write and
+  delay is identical to today's SPL, in the same order, in seven memory
+  shapes from 512 MiB to 4 GiB.
+* **LPDDR3:** apart from the strap and the rail wait, they are identical to
+  U-Boot's own LPDDR3-only build with ROCKNIX's settings.
+* A pin that takes up to 4.9 ms to rise still reads as LPDDR4. A refused
+  1.2 V write stops before any RAM access.
+* The complete safe-mode loader built with this has the same 474,169 bytes.
+  After the SPL it differs from the same build without it in 3 bytes, the
+  voltage limit. U-Boot proper and BL31 are identical.
+* On the shipping Linux device tree the overlay changes one value,
+  `regulator-max-microvolt` of `vdd-dram`.
+
+The emulator cannot show signal quality, real voltages, real delays or
+whether the settings suit a real chip. These builds used Ubuntu's GCC 13.
+An installable loader has to come from the pinned toolchain on the Mac.
+
+## Building the trial loader
+
+Use [jump/build.sh](../kernel/uboot-fast/jump/README.md) with the item list
+of the [safe-mode package](../kernel/uboot-fast/jump/README.md#the-safe-mode-package)
+plus `0110,0103`. It first rebuilds the installed SPL and requires a byte
+match, then builds the new one from the same tree. The updated container
+recipe itself has only run here with Ubuntu's compiler.
+
+## Device trial
+
+Everything is on the SD card. If a unit stays dark, put in another card, or
+restore this one in a reader. Nothing is written to the handheld.
+
+1. **Before any write**, run [strap.py](../kernel/uboot-fast/check/strap.py)
+   as root on B or C. Expect `PH6 high: LPDDR4` and 1100000 uV. Anything
+   else means the strap is not what we think. Stop there.
+2. Install the new Linux device tree with the current loader. Expect
+   `vdd-dram` still at 1100000 uV.
+3. Write the loader to B's card with its backup and restore script at hand,
+   as for the [safe-mode loader](BOOT_CONTRACT.md#the-safe-mode-loader-on-b-experimental).
+   Check that the RAM size, the rail and the [training record](../kernel/uboot-fast/check/dram-training.py)
+   match the old loader. Compare 5 power-ons and 60 restarts with it.
+4. **On an LPDDR3 unit**, first read the DRAM settings in boot0 on its stock
+   card (type 7 is LPDDR3) and compare them with `lpddr3_para` in the patch.
+   Then boot a card prepared the same way as B's. Expect 1200000 uV in Linux and the
+   right RAM size.
+5. Run [load.sh](../kernel/uboot-fast/check/load.sh) on the LPDDR3 unit, then
+   cold starts, restarts and standby. Only that unit can qualify the LPDDR3
+   settings.
+
+Step 4 needs a spare 512 MB unit or a 1 GB unit from 2026.
+
+A card with the old Linux device tree must not go into an LPDDR3 unit even
+with the new loader: Linux would lower its RAM to 1.1 V while running.

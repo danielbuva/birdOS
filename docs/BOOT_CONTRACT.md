@@ -225,7 +225,7 @@ behavior before considering retention. Keep electrical timing uncached.
 
 | Rail | SPL sets | U-Boot device tree | Linux device tree | Linux live |
 |---|---:|---:|---:|---:|
-| vdd-dram (dcdc3) | 1.10 V | 1.10 V | 1.10 V | 1.10 V |
+| vdd-dram (dcdc3) | 1.10 V | 1.10 V | 1.10 V ([1.1–1.2 V](LPDDR3.md) in the development build) | 1.10 V |
 | vdd-gpu-sys (dcdc2) | 0.94 V | 0.94 V | 0.90–0.96 V | 0.90 V |
 | vdd-cpu (dcdc1) | not set | 0.90–1.16 V | 0.90–1.16 V | follows CPU speed |
 
@@ -665,6 +665,9 @@ starts. No 1 GB chip marking was published. Our loaders would show nothing
 on these units. Nothing later in the chain can recover, because no code
 runs from DRAM.
 
+**Prepared, not installed:** [one loader for both types](LPDDR3.md) covers
+items 1 to 3 below in source, with emulator results. Items 4 to 6 are open.
+
 What one image for both would need, in order:
 
 1. **SPL**. Read PH6 with its pull-up before DRAM init, as boot0 does.
@@ -693,7 +696,7 @@ What one image for both would need, in order:
 
 | Decision | Label | Notes |
 |---|---|---|
-| RAM type | Owner review | Our SPL supports LPDDR4 only. LPDDR3 units ship ([public evidence](#ram-types-in-shipping-units-public-sources)). None of our loaders starts them. |
+| RAM type | Owner review | Installed SPLs support LPDDR4 only. LPDDR3 units ship ([public evidence](#ram-types-in-shipping-units-public-sources)) and stay dark. A [loader for both](LPDDR3.md) is ready for a device trial. |
 | Put the packaged candidate on another unit | Owner review | It stays on B's card, per dani on 2026-12-18. [Result](#cold-start-of-the-candidate-on-b-experimental) |
 | One-use boot trial | Owner review | Separate patch, not packaged. One register word, no card write. 4 of 4 harness cases correct, but no second system was tried and power-off is unknown. [Design](../kernel/uboot-fast/jump/README.md#one-use-trial) |
 | zstd or LZ4 kernel | Coordinate | P1b, only with an adopted loader that reads zstd |

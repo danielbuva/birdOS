@@ -125,10 +125,13 @@ cp .config "$out/config"
 dt=allwinner/sun50i-h700-anbernic-rg34xx-sp.dtb
 make -j4 DTC_FLAGS=-@ "$dt"
 echo "f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31  arch/arm64/boot/dts/$dt" | sha256sum -c -
-# Reserve the crash log window (docs/CRASH_LOG.md).
-scripts/dtc/dtc -q -@ -I dts -O dtb -o /tmp/crashlog.dtbo /recipe/crashlog.dtso
-scripts/dtc/fdtoverlay -i "arch/arm64/boot/dts/$dt" -o "$out/${dt##*/}" /tmp/crashlog.dtbo
-echo "e6708e52b7f352f5f8776d9027f2cd110c6476a1e9d65715cab366817746abf1  $out/${dt##*/}" | sha256sum -c -
+# Reserve the crash log window (docs/CRASH_LOG.md) and keep the DRAM supply
+# the loader chose for this unit's RAM (docs/LPDDR3.md).
+for overlay in crashlog vdd-dram; do
+    scripts/dtc/dtc -q -@ -I dts -O dtb -o "/tmp/$overlay.dtbo" "/recipe/$overlay.dtso"
+done
+scripts/dtc/fdtoverlay -i "arch/arm64/boot/dts/$dt" -o "$out/${dt##*/}" /tmp/crashlog.dtbo /tmp/vdd-dram.dtbo
+echo "3a459d66758366d940496035c6a3393dceda2b65dc187b27989f6c03118b024a  $out/${dt##*/}" | sha256sum -c -
 scripts/dtc/dtc -q -I dtb -O dts "$out/${dt##*/}" |
     python3 -B /recipe/h700-pad.py --check-board /contract/bird-device-contract.h
 make -j4 DTC_FLAGS=-@ Image modules

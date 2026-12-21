@@ -29,8 +29,9 @@ UBOOT_PATH=$HOME/rocknix-distribution-20260701/sources/u-boot-DDR4/u-boot-DDR4-v
 
 APT_PACKAGES=(clang lld llvm squashfs-tools e2fsprogs dosfstools mtools
     cpio zstd xz-utils lz4 curl git python3 python3-pip qemu-system-arm qemu-user
-    qemu-user-static binfmt-support patch make gcc device-tree-compiler)
-PIP_PACKAGES=('tuf==7.0.1' 'securesystemslib[crypto]==1.3.1' 'playwright==1.62.0')
+    qemu-user-static binfmt-support patch make gcc device-tree-compiler
+    gcc-aarch64-linux-gnu bison flex swig python3-dev python3-setuptools libssl-dev libgnutls28-dev uuid-dev)
+PIP_PACKAGES=('tuf==7.0.1' 'securesystemslib[crypto]==1.3.1' 'playwright==1.62.0' 'unicorn==2.1.1')
 
 as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo -n "$@"; fi; }
 have_root() { [ "$(id -u)" = 0 ] || sudo -n true 2>/dev/null; }

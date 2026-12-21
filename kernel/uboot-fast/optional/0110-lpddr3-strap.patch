@@ -1,0 +1,293 @@
+Start LPDDR3 and LPDDR4 RG34XX-SP units from one SPL.
+
+Read the RAM type from Anbernic's strap (PH6, pull-up on: high is LPDDR4,
+low is LPDDR3) before the DRAM supply is set. Then use that type's supply
+and settings. Live training and geometry detection are unchanged.
+
+The strap, voltages and LPDDR3 settings follow ROCKNIX and Jacob Cook's
+"sunxi: h616: pick LPDDR3 or LPDDR4 on Anbernic H700 boards". That patch
+waits 5 ms on every boot. Here LPDDR4 never waits: the pull-up settles during
+the PMIC setup and the first high reading decides.
+
+Apply after 0001. Needs the LPDDR4 base.config unchanged.
+Not in any installed loader. See docs/LPDDR3.md.
+
+diff --git a/arch/arm/dts/sun50i-h700-anbernic-rg35xx-2024-u-boot.dtsi b/arch/arm/dts/sun50i-h700-anbernic-rg35xx-2024-u-boot.dtsi
+new file mode 100644
+index 00000000..f7ed62f3
+--- /dev/null
++++ b/arch/arm/dts/sun50i-h700-anbernic-rg35xx-2024-u-boot.dtsi
+@@ -0,0 +1,9 @@
++// SPDX-License-Identifier: GPL-2.0+
++
++#include "sunxi-u-boot.dtsi"
++
++/* The SPL picked 1.1 V (LPDDR4) or 1.2 V (LPDDR3). A range leaves it alone. */
++&reg_dcdc3 {
++	regulator-min-microvolt = <1100000>;
++	regulator-max-microvolt = <1200000>;
++};
+diff --git a/arch/arm/include/asm/arch-sunxi/dram_sun50i_h616.h b/arch/arm/include/asm/arch-sunxi/dram_sun50i_h616.h
+index a8fdda12..d4175143 100644
+--- a/arch/arm/include/asm/arch-sunxi/dram_sun50i_h616.h
++++ b/arch/arm/include/asm/arch-sunxi/dram_sun50i_h616.h
+@@ -176,5 +176,8 @@ static inline int ns_to_t(int nanoseconds)
+ }
+ 
+ void mctl_set_timing_params(const struct dram_para *para);
++void h616_lpddr3_set_timing_params(const struct dram_para *para);
++void sunxi_dram_strap_start(void);
++unsigned int sunxi_dram_strap_mvolt(void);
+ 
+ #endif /* _SUNXI_DRAM_SUN50I_H616_H */
+diff --git a/arch/arm/mach-sunxi/dram_sun50i_h616.c b/arch/arm/mach-sunxi/dram_sun50i_h616.c
+index 42a0550e..310d34a3 100644
+--- a/arch/arm/mach-sunxi/dram_sun50i_h616.c
++++ b/arch/arm/mach-sunxi/dram_sun50i_h616.c
+@@ -14,6 +14,7 @@
+  */
+ #include <init.h>
+ #include <log.h>
++#include <asm/gpio.h>
+ #include <asm/io.h>
+ #include <asm/arch/clock.h>
+ #include <asm/arch/dram.h>
+@@ -22,6 +23,7 @@
+ #include <asm/arch/prcm.h>
+ #include <linux/bitops.h>
+ #include <linux/delay.h>
++#include <sunxi_gpio.h>
+ 
+ enum {
+ 	MBUS_QOS_LOWEST = 0,
+@@ -227,45 +229,19 @@ static void mctl_set_addrmap(const struct dram_config *config)
+ 	mctl_ctl->addrmap[8] = 0x3F3F;
+ }
+ 
+-#ifdef CONFIG_DRAM_SUNXI_PHY_ADDR_MAP_1
+-static const u8 phy_init[] = {
+-#ifdef CONFIG_SUNXI_DRAM_H616_DDR3_1333
+-	0x08, 0x02, 0x12, 0x05, 0x15, 0x17, 0x18, 0x0b,
+-	0x14, 0x07, 0x04, 0x13, 0x0c, 0x00, 0x16, 0x1a,
+-	0x0a, 0x11, 0x03, 0x10, 0x0e, 0x01, 0x0d, 0x19,
+-	0x06, 0x09, 0x0f
+-#elif defined(CONFIG_SUNXI_DRAM_H616_LPDDR3)
++/* H700 pin map. LPDDR3 and LPDDR4 units share it, but not the lane order. */
++static const u8 phy_init_lpddr3[] = {
+ 	0x18, 0x00, 0x04, 0x09, 0x06, 0x05, 0x02, 0x19,
+ 	0x17, 0x03, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
+ 	0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x07,
+ 	0x08, 0x01, 0x1a
+-#elif defined(CONFIG_SUNXI_DRAM_H616_LPDDR4)
++};
++static const u8 phy_init_lpddr4[] = {
+ 	0x03, 0x00, 0x17, 0x05, 0x02, 0x19, 0x06, 0x07,
+ 	0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
+ 	0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x01,
+ 	0x18, 0x04, 0x1a
+-#endif
+ };
+-#else /* CONFIG_DRAM_SUNXI_PHY_ADDR_MAP_0 */
+-static const u8 phy_init[] = {
+-#ifdef CONFIG_SUNXI_DRAM_H616_DDR3_1333
+-	0x07, 0x0b, 0x02, 0x16, 0x0d, 0x0e, 0x14, 0x19,
+-	0x0a, 0x15, 0x03, 0x13, 0x04, 0x0c, 0x10, 0x06,
+-	0x0f, 0x11, 0x1a, 0x01, 0x12, 0x17, 0x00, 0x08,
+-	0x09, 0x05, 0x18
+-#elif defined(CONFIG_SUNXI_DRAM_H616_LPDDR3)
+-	0x18, 0x06, 0x00, 0x05, 0x04, 0x03, 0x09, 0x02,
+-	0x08, 0x01, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
+-	0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x07,
+-	0x17, 0x19, 0x1a
+-#elif defined(CONFIG_SUNXI_DRAM_H616_LPDDR4)
+-	0x02, 0x00, 0x17, 0x05, 0x04, 0x19, 0x06, 0x07,
+-	0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
+-	0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x01,
+-	0x18, 0x03, 0x1a
+-#endif
+-};
+-#endif /* CONFIG_DRAM_SUNXI_PHY_ADDR_MAP_0 */
+ #define MASK_BYTE(reg, nr) (((reg) >> ((nr) * 8)) & 0x1f)
+ static void mctl_phy_configure_odt(const struct dram_para *para)
+ {
+@@ -909,6 +885,7 @@ static bool mctl_phy_init(const struct dram_para *para,
+ 	struct sunxi_mctl_ctl_reg * const mctl_ctl =
+ 			(struct sunxi_mctl_ctl_reg *)SUNXI_DRAM_CTL0_BASE;
+ 	u32 val, val2, *ptr, mr0, mr2;
++	const u8 *phy_init;
+ 	int i;
+ 
+ 	if (para->type == SUNXI_DRAM_TYPE_LPDDR4)
+@@ -964,7 +941,8 @@ static bool mctl_phy_init(const struct dram_para *para,
+ 	writel(val2, SUNXI_DRAM_PHY0_BASE + 0x37c);
+ 
+ 	ptr = (u32 *)(SUNXI_DRAM_PHY0_BASE + 0xc0);
+-	for (i = 0; i < ARRAY_SIZE(phy_init); i++)
++	phy_init = para->type == SUNXI_DRAM_TYPE_LPDDR3 ? phy_init_lpddr3 : phy_init_lpddr4;
++	for (i = 0; i < ARRAY_SIZE(phy_init_lpddr4); i++)
+ 		writel(phy_init[i], &ptr[i]);
+ 
+ 	if (para->tpr10 & TPR10_CA_BIT_DELAY)
+@@ -1268,7 +1246,10 @@ static bool mctl_ctrl_init(const struct dram_para *para,
+ 
+ 	mctl_set_addrmap(config);
+ 
+-	mctl_set_timing_params(para);
++	if (para->type == SUNXI_DRAM_TYPE_LPDDR3)
++		h616_lpddr3_set_timing_params(para);
++	else
++		mctl_set_timing_params(para);
+ 
+ 	writel(0, &mctl_ctl->pwrctl);
+ 
+@@ -1319,15 +1300,9 @@ bool mctl_core_init(const struct dram_para *para,
+ 	return mctl_ctrl_init(para, config);
+ }
+ 
+-static const struct dram_para para = {
++static const struct dram_para lpddr4_para = {
+ 	.clk = CONFIG_DRAM_CLK,
+-#ifdef CONFIG_SUNXI_DRAM_H616_DDR3_1333
+-	.type = SUNXI_DRAM_TYPE_DDR3,
+-#elif defined(CONFIG_SUNXI_DRAM_H616_LPDDR3)
+-	.type = SUNXI_DRAM_TYPE_LPDDR3,
+-#elif defined(CONFIG_SUNXI_DRAM_H616_LPDDR4)
+ 	.type = SUNXI_DRAM_TYPE_LPDDR4,
+-#endif
+ 	.dx_odt = CONFIG_DRAM_SUNXI_DX_ODT,
+ 	.dx_dri = CONFIG_DRAM_SUNXI_DX_DRI,
+ 	.ca_dri = CONFIG_DRAM_SUNXI_CA_DRI,
+@@ -1340,6 +1315,54 @@ static const struct dram_para para = {
+ 	.tpr12 = CONFIG_DRAM_SUNXI_TPR12,
+ };
+ 
++/* ROCKNIX's anbernic_rg35xx_h700_lpddr3_defconfig. Not read from a unit here. */
++static const struct dram_para lpddr3_para = {
++	.clk = CONFIG_DRAM_CLK,
++	.type = SUNXI_DRAM_TYPE_LPDDR3,
++	.dx_odt = 0x06060606,
++	.dx_dri = 0x0d0d0d0d,
++	.ca_dri = 0x1919,
++	.odt_en = 0x9988eeee,
++	.tpr2 = 0x1,
++	.tpr6 = 0x2fb08080,
++	.tpr10 = 0x402f4489,
++	.tpr11 = 0x10121013,
++	.tpr12 = 0x0d0e0d0e,
++};
++
++/* A non-zero initializer keeps this in SRAM. The SPL's BSS is in DRAM. */
++static const struct dram_para *dram_para = &lpddr4_para;
++
++/*
++ * Anbernic straps the RAM type on PH6 and boot0 reads it with the pull-up on:
++ * high is LPDDR4, low is LPDDR3. Turn the pull-up on before the PMIC work, so
++ * the pin settles meanwhile.
++ */
++void sunxi_dram_strap_start(void)
++{
++	sunxi_gpio_set_pull(SUNXI_GPH(6), SUNXI_GPIO_PULL_UP);
++	sunxi_gpio_set_cfgpin(SUNXI_GPH(6), SUNXI_GPIO_INPUT);
++}
++
++/*
++ * Pick the RAM type and return its supply in mV. Only a board that pulls PH6
++ * down can keep it low, so a high pin decides at once and LPDDR4 never waits.
++ * A low pin gets boot0's full 5 ms before it counts as LPDDR3.
++ */
++unsigned int sunxi_dram_strap_mvolt(void)
++{
++	int tries = 500;
++
++	while (!gpio_get_value(SUNXI_GPH(6)) && --tries)
++		udelay(10);
++	if (!tries)
++		dram_para = &lpddr3_para;
++	sunxi_gpio_set_pull(SUNXI_GPH(6), SUNXI_GPIO_PULL_DISABLE);
++	sunxi_gpio_set_cfgpin(SUNXI_GPH(6), SUNXI_GPIO_DISABLE);
++
++	return tries ? CONFIG_AXP_DCDC3_VOLT : 1200;
++}
++
+ unsigned long sunxi_dram_init(void)
+ {
+ 	void *const prcm = (void *)SUNXI_PRCM_BASE;
+@@ -1349,10 +1372,10 @@ unsigned long sunxi_dram_init(void)
+ 	setbits_le32(prcm + CCU_PRCM_RES_CAL_CTRL, BIT(8));
+ 	clrbits_le32(prcm + CCU_PRCM_OHMS240, 0x3f);
+ 
+-	mctl_auto_detect_rank_width(&para, &config);
+-	mctl_auto_detect_dram_size(&para, &config);
++	mctl_auto_detect_rank_width(dram_para, &config);
++	mctl_auto_detect_dram_size(dram_para, &config);
+ 
+-	mctl_core_init(&para, &config);
++	mctl_core_init(dram_para, &config);
+ 
+ 	size = mctl_calc_size(&config);
+ 
+diff --git a/arch/arm/mach-sunxi/dram_timings/Makefile b/arch/arm/mach-sunxi/dram_timings/Makefile
+index 5de9fd5a..02accaf2 100644
+--- a/arch/arm/mach-sunxi/dram_timings/Makefile
++++ b/arch/arm/mach-sunxi/dram_timings/Makefile
+@@ -5,7 +5,7 @@ obj-$(CONFIG_SUNXI_DRAM_H6_LPDDR3)	+= h6_lpddr3.o
+ obj-$(CONFIG_SUNXI_DRAM_H6_DDR3_1333)	+= h6_ddr3_1333.o
+ obj-$(CONFIG_SUNXI_DRAM_H616_DDR3_1333)	+= h616_ddr3_1333.o
+ obj-$(CONFIG_SUNXI_DRAM_H616_LPDDR3)	+= h616_lpddr3.o
+-obj-$(CONFIG_SUNXI_DRAM_H616_LPDDR4)	+= h616_lpddr4_2133.o
++obj-$(CONFIG_SUNXI_DRAM_H616_LPDDR4)	+= h616_lpddr4_2133.o h616_lpddr3.o
+ obj-$(CONFIG_SUNXI_DRAM_A133_DDR4)	+= a133_ddr4.o
+ obj-$(CONFIG_SUNXI_DRAM_A133_LPDDR4)	+= a133_lpddr4.o
+ obj-$(CONFIG_SUNXI_DRAM_A523_DDR3)	+= a523_ddr3.o
+diff --git a/arch/arm/mach-sunxi/dram_timings/h616_lpddr3.c b/arch/arm/mach-sunxi/dram_timings/h616_lpddr3.c
+index ce2ffa7a..47c4b936 100644
+--- a/arch/arm/mach-sunxi/dram_timings/h616_lpddr3.c
++++ b/arch/arm/mach-sunxi/dram_timings/h616_lpddr3.c
+@@ -14,7 +14,7 @@
+ #include <asm/arch/dram.h>
+ #include <asm/arch/cpu.h>
+ 
+-void mctl_set_timing_params(const struct dram_para *para)
++void h616_lpddr3_set_timing_params(const struct dram_para *para)
+ {
+ 	struct sunxi_mctl_ctl_reg * const mctl_ctl =
+ 			(struct sunxi_mctl_ctl_reg *)SUNXI_DRAM_CTL0_BASE;
+diff --git a/board/sunxi/board.c b/board/sunxi/board.c
+index 2929bc17..b22d448f 100644
+--- a/board/sunxi/board.c
++++ b/board/sunxi/board.c
+@@ -554,7 +554,8 @@ static void sunxi_spl_store_dram_size(phys_addr_t dram_size)
+ 
+ void sunxi_board_init(void)
+ {
+-	int power_failed = 0;
++	int power_failed = 0, ret;
++	unsigned int mvolt;
+ 
+ #ifdef CONFIG_LED_STATUS
+ 	if (IS_ENABLED(CONFIG_SPL_DRIVERS_MISC))
+@@ -570,6 +571,7 @@ void sunxi_board_init(void)
+ 	defined CONFIG_AXP809_POWER || defined CONFIG_AXP818_POWER || \
+ 	defined CONFIG_AXP313_POWER || defined CONFIG_AXP717_POWER || \
+ 	defined CONFIG_AXP803_POWER
++	sunxi_dram_strap_start();
+ 	power_failed = axp_init();
+ 
+ 	if (IS_ENABLED(CONFIG_AXP_DISABLE_BOOT_ON_POWERON) && !power_failed) {
+@@ -589,7 +591,15 @@ void sunxi_board_init(void)
+ 	power_failed |= axp_set_dcdc2(CONFIG_AXP_DCDC2_VOLT);
+ #endif
+ #ifdef CONFIG_AXP_DCDC3_VOLT
+-	power_failed |= axp_set_dcdc3(CONFIG_AXP_DCDC3_VOLT);
++	mvolt = sunxi_dram_strap_mvolt();
++	ret = axp_set_dcdc3(mvolt);
++	power_failed |= ret;
++	if (mvolt != CONFIG_AXP_DCDC3_VOLT) {
++		/* Never train LPDDR3 below its minimum supply. Restart instead. */
++		if (ret)
++			panic("DRAM supply");
++		udelay(500);	/* the rail may still be ramping */
++	}
+ #endif
+ #ifdef CONFIG_AXP_DCDC4_VOLT
+ 	power_failed |= axp_set_dcdc4(CONFIG_AXP_DCDC4_VOLT);
