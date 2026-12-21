@@ -32,10 +32,12 @@ LOADERS = {
     "c87e6cbd76cc3ce7e5abc0c02723b057912cd71cb7c80c19725c762f150d25a2": 62 << 20,
     "250f2996c801ab470a0b7c45c35d0f2ec8cbbfc83b908ee17d724af33afbb3cd": 62 << 20,
 }
-# One-build bundles also admit the safe-mode loader on B and C. The signed
-# pairs above it never do. Its kernel limit is unmeasured, so keep the smallest.
+# One-build bundles also admit the loaders on our own units. The signed
+# pairs never do. B and C's kernel limit is unmeasured, so keep the smallest.
 SAFE_LOADER = "7b370b2a2bdb219bb90ab6a7870e94a90a6de09a2876b8361fdedc2999557a7a"
-BUILD_LOADERS = {**LOADERS, SAFE_LOADER: LOADERS[CONTROL]}
+# A has the one-copy loader behind the SPL that keeps its RAM geometry.
+CACHE_LOADER = "dd89f16c12128e3e2feed83271cbb4fdc02e8ca377c659ce3947ffb5ea0ea81e"
+BUILD_LOADERS = {**LOADERS, SAFE_LOADER: LOADERS[CONTROL], CACHE_LOADER: LOADERS[CONTROL]}
 FULL_SHA = "5b3c58214717e545173cd00cc2e0d048a8a0b7bc949790a01d5296d3a48af83a"
 PRESCAN = "658d99c83c42772b557366eb6deec34250d0a065d99822151c060f44038d050c"
 SLAB = "d47d5a74235153449a94c18aeac5894cb87bcfec5ccb3bdc4e496e025dc480c3"
