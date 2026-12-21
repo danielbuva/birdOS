@@ -32,6 +32,7 @@
 #include <sys/signalfd.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <sys/timerfd.h>
 #include <sys/un.h>
 #include <sys/wait.h>
@@ -838,6 +839,23 @@ static bool mounted(const char *where)
     return !stat(where, &a) && !stat(parent, &b) && (a.st_dev != b.st_dev || a.st_ino == b.st_ino);
 }
 
+/* bird-mounts: mount(8) -a took 142 ms of the boot's critical path, mostly
+ * starting util-linux cold. The same six calls from this binary, already
+ * in memory as PID 1, need no loader or parser. */
+static int mount_overlays(void)
+{
+    int failed = 0;
+    for (size_t k = 0; k < ARRAY(overlays); k++) {
+        mkdir(overlays[k].where, 0755);
+        if (!mounted(overlays[k].where) &&
+            mount("none", overlays[k].where, "overlay", 0, overlays[k].options)) {
+            fprintf(stderr, "mount %s: %s\n", overlays[k].where, strerror(errno));
+            failed = 1;
+        }
+    }
+    return failed;
+}
+
 static void early_mounts(void)
 {
     static const struct { const char *what, *where, *type, *opts; unsigned long flags; } m[] = {
@@ -984,6 +1002,17 @@ static void prepare(void)
     if (pid1) {
         for (size_t k = 0; k < ARRAY(sysctls) && sysctls[k].file; k++)
             write_file(sysctls[k].file, sysctls[k].value);
+        /* SYSTEM is squashfs, which reads and unpacks whole 128 KiB blocks
+         * itself; page-cache readahead on top only queued blocks nobody
+         * asked for on a card that is busy all boot. Measured cold on C:
+         * RetroArch starts in 0.50 s instead of 0.64 s, sequential reads
+         * unchanged (docs/SUPERVISOR.md). */
+        struct stat st;
+        char ra[64];
+        if (!stat("/", &st) && major(st.st_dev)) {
+            snprintf(ra, sizeof ra, "/sys/dev/block/%u:%u/queue/read_ahead_kb", major(st.st_dev), minor(st.st_dev));
+            write_file(ra, "0");
+        }
         if (sethostname("birdOS", 6))
             say("hostname: %s", strerror(errno));
     }
@@ -1482,6 +1511,8 @@ int main(int argc, char **argv)
         return client(argc, argv);
     if (!strcmp(me ? me + 1 : argv[0], "systemd-run"))
         return client_run(argc, argv);
+    if (argc == 2 && !strcmp(argv[1], "--overlays"))
+        return mount_overlays();
     boot_ns = now();
     pid1 = getpid() == 1;
     if (!pid1) {

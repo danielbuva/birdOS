@@ -196,6 +196,20 @@ client starts. Bench, n=3 each: application contract 2530 to 1810 ms,
 boot volume 2.45 to 1.93 s, the setup script 1.1 to 0.39 s, usable menu
 unchanged at 197 ms.
 
+After the seed, boot waits on the card, not the CPU: the SD card is busy
+1.8 s of the first 2 s, and the boot scripts use about 60 ms of CPU
+between them (process accounting). Two changes (C, 2026-12-21):
+- bird-init mounts RetroArch's six overlays itself (`--overlays`),
+  without starting util-linux `mount`: 142 to 55 ms. The contract barely
+  moves (1830 to 1810 ms, n=3) because the later steps wait on the same
+  card.
+- Page-cache readahead on SYSTEM's loop device is off. squashfs reads and
+  unpacks whole 128 KiB blocks itself, so readahead only queued blocks
+  nobody asked for. A game's first launch after dropping caches reaches
+  sound in 1.36 s instead of 1.49 s (n=3 each), the first after boot in
+  1.22 s instead of 1.28 s; cold `retroarch --version` 0.50 against
+  0.64 s; sequential reads unchanged; the contract unchanged.
+
 Not yet checked on the install: a game chosen with the buttons, USB and Bluetooth hotplug, the power button and the lid.
 
 ## Every job systemd runs today, and its replacement

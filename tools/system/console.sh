@@ -427,4 +427,9 @@ if [[ $2 != console-packs ]]; then
     done
 fi
 sh /recipe/units.sh "$units"
+# bird-init mounts these itself; its table must say what ROCKNIX's units say.
+while read -r _ where _ options _; do
+    grep -qF "{ \"$where\", \"${options#X-mount.mkdir,}\" }" /recipe/bird-init.h
+done <"$units/bird-mounts.fstab"
+[ "$(wc -l <"$units/bird-mounts.fstab")" = "$(grep -c '^    { "/tmp/[a-z]*", "lowerdir=' /recipe/bird-init.h)" ]
 find . -type f -print0 | sort -z | xargs -0 sha256sum >"$vendor/manifest.sha256"

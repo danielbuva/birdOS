@@ -101,11 +101,23 @@ static const struct { const char *file, *value; } sysctls[] = {
                    "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket", \
                    "GIO_USE_VFS=local")
 
+/* RetroArch's six writable views. ROCKNIX's tmp-*.mount units carry the
+ * options; the SYSTEM build fails if bird-mounts.fstab, made from them by
+ * units.sh, stops matching this table (console.sh). */
+static const struct { const char *where, *options; } overlays[] = {
+    { "/tmp/joypads", "lowerdir=/usr/share/libretro/autoconfig,upperdir=/storage/joypads,workdir=/storage/.tmp/joypads-workdir" },
+    { "/tmp/overlays", "lowerdir=/usr/share/retroarch-overlays,upperdir=/storage/overlays,workdir=/storage/.tmp/overlays-workdir" },
+    { "/tmp/cores", "lowerdir=/usr/lib/libretro,upperdir=/storage/cores,workdir=/storage/.tmp/cores-workdir" },
+    { "/tmp/assets", "lowerdir=/usr/share/retroarch-assets,upperdir=/storage/assets,workdir=/storage/.tmp/assets-workdir" },
+    { "/tmp/database", "lowerdir=/usr/share/libretro-database,upperdir=/storage/database,workdir=/storage/.tmp/database-workdir" },
+    { "/tmp/shaders", "lowerdir=/usr/share/common-shaders:/usr/share/glsl-shaders:/usr/share/slang-shaders,upperdir=/storage/shaders,workdir=/storage/.tmp/shaders-workdir" },
+};
+
 static const struct service services[] = {
     { .name = "userconfig", .kind = ONESHOT, .argv = ARGV("/usr/bin/userconfig-setup"),
       .unless_exists = "/storage/.configured" },
     { .name = "bird-mounts", .kind = ONESHOT,
-      .argv = ARGV("/usr/bin/mount", "-a", "-T", "/usr/lib/systemd/system/bird-mounts.fstab") },
+      .argv = ARGV("/usr/lib/systemd/systemd", "--overlays") },
     /* The built-in devices' udev records, checked against sysfs
      * (bird-dev.c). udevd runs only around device events: the coldplug
      * after the menu or a queued game, a USB or Bluetooth device. */
