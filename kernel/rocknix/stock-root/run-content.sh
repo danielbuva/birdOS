@@ -170,7 +170,7 @@ retroarch_direct() {
 	# Per-game overrides and the rarely used knobs only runemu.sh applies.
 	[[ $RAD_SETTINGS != *'["'* ]] || return 64
 	[[ ! $'\n'$RAD_SETTINGS =~ $'\n'([^=$'\n']*\.)?(gpuperf|cores|threads|display_mode|forcepack|mangohud\.enabled)=[^$'\n'] ]] || return 64
-	[[ ! $'\n'$RAD_SETTINGS =~ $'\n'(global\.netplay|cloud\.backup|controllers\.bluetooth\.enabled)=1 ]] || return 64
+	[[ ! $'\n'$RAD_SETTINGS =~ $'\n'(global\.netplay|cloud\.backup)=1 ]] || return 64
 
 	# One bounded entry for each fixed tuple. Never use a ROM name in a path.
 	[[ $RAD_PLATFORM =~ ^[a-zA-Z0-9_-]+$ && $RAD_CORE =~ ^[a-zA-Z0-9_]+$ ]] || return 64

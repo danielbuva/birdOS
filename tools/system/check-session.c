@@ -250,10 +250,12 @@ int main(int argc, char **argv)
    cfg = (config_file_t){0};
    fail_write = true;
    assert(!bird_session_apply(&cfg));
+   /* Bluetooth has no helper to pause around a game. */
+   assert(accepted("controllers.bluetooth.enabled=1", "gb", "gambatte"));
    const char *reject[] = {"", "broken", "gb[\"Test.gb\"].autosave=1", "gb.netplay=1",
       "system.loglevel=verbose", "gb.smooth=*?", "gb.shaderset=foo", "gb.videofilter=filter",
       "gb.renderer.colorization=SGB", "cpugovernor=ondemand", "cloud.backup=1",
-      "controllers.bluetooth.enabled=1", "gb.cores=2", "gb.runahead=5+1",
+      "gb.cores=2", "gb.runahead=5+1",
       "global.retroachievements=1", "ai_service_enabled=1", "gb.bezel=custom"};
    for (unsigned i = 0; i < sizeof(reject) / sizeof(*reject); ++i)
       assert(!accepted(reject[i], "gb", "gambatte"));

@@ -75,8 +75,7 @@ static bool bird_read_settings(FILE *file, struct bird_session *game)
                       !strcmp(tail, "forcepack") || !strcmp(line, "mangohud.enabled") ||
                       strstr(line, ".mangohud.enabled"))) ||
           (!strcmp(value, "1") && (!strcmp(line, "global.netplay") ||
-                                   !strcmp(line, "cloud.backup") ||
-                                   !strcmp(line, "controllers.bluetooth.enabled"))))
+                                   !strcmp(line, "cloud.backup"))))
          return false;
       for (i = 0; i < BIRD_KEY_COUNT; i++)
       {
