@@ -66,16 +66,20 @@ def field(address, shift, width, value):
 def level(cfg, shift, pin):
     """high or low if the chip holds the line, floating if it follows us."""
     mux = field(cfg, shift, 4, 0)
-    bias = field(PULL0, 2 * pin, 2, UP)
+    bias = None
     try:
+        bias = field(PULL0, 2 * pin, 2, UP)
         seen = []
         for pull in (UP, DOWN):
             field(PULL0, 2 * pin, 2, pull)
             time.sleep(0.01)
             seen.append(register(PG_DATA) >> pin & 1)
     finally:
-        field(PULL0, 2 * pin, 2, bias)
-        field(cfg, shift, 4, mux)
+        try:
+            if bias is not None:
+                field(PULL0, 2 * pin, 2, bias)
+        finally:
+            field(cfg, shift, 4, mux)
     return {(1, 1): "high", (0, 0): "low", (1, 0): "floating"}.get(tuple(seen), "unsteady")
 
 

@@ -171,20 +171,36 @@ driver sending, nothing coming back, and every pin, clock, UART and regulator
 reading as set. Pulsing the enable on A with `wlan0` never raised brought 2
 damaged bytes and no `hci0`.
 
-Next check, about 5 s, no restart, on a unit with the driver loaded and no
-`hci0`. It reads something no earlier check did: what the chip drives on its two
-UART outputs, with the enable high and then low.
+[check-bt-radio.py](../tools/system/check-bt-radio.py) `--lines` on A: the chip
+drives its TX high with the enable high and lets go with it low. **The Bluetooth
+half is powered, awake and obeys PG19.** (Its RTS line reads low either way and
+says nothing.) So the fault is in what reaches it, or in something it needs to
+start talking.
 
-    ssh UNIT python3 - --lines <tools/system/check-bt-radio.py
+At start-up this chip expects 115200 baud, even parity, no flow control: mainline
+`h5_btrtl_open()` and Realtek's `rtk_hciattach` both use that, and our UART's
+format register matches. The rate should be 24 MHz / 16 / 13 = 115385 (+0.16 %),
+which nothing has measured on our units.
+
+Next check, about 15 s between two restarts.
+[check-bt-uart.py](../tools/system/check-bt-uart.py) runs without the driver: it
+tests the UART in loopback, times the bytes it really sends, then offers the
+chip the H5 sync at 115200 and 1500000, with and without parity, with a fresh
+enable each time.
+
+    echo 'blacklist hci_uart' >/storage/.config/modprobe.d/zz-bt-test.conf && reboot
+    ssh UNIT python3 - <tools/system/check-bt-uart.py
+    rm /storage/.config/modprobe.d/zz-bt-test.conf && reboot     # on the unit
 
 | Answer | Meaning | Then |
 | --- | --- | --- |
-| drives neither line | the Bluetooth half is off or not wired: power, strap or a missing part | power-cycle CLDO4 with the enable low; if still dead, see whether Bluetooth works on these units under stock |
-| awake and obeys the enable | power, clock, enable and wiring work | the fault is in what we send: UART clock and pins, in our kernel |
-| the enable changes nothing | PG19 does not reach the chip | find the enable pin |
-| reacts but not ready | it sees the enable and does not finish starting | supply and 32 kHz clock at its power-up |
+| the chip answers at 115200 8E1 | pins, rate and chip are fine | the fault is in how the kernel driver uses them |
+| answers only at another setting | it is left at another rate or parity | find what leaves it so |
+| the UART does not run at the rate we ask for | wrong clock | fix it in the kernel |
+| no answer at any setting | our TX does not reach the chip, or it lacks something at power-up | power-cycle CLDO4 with the enable low and repeat; then Bluetooth under stock |
 
-Tried only on made-up registers.
+The 32 kHz clock is not measured by any of these: a muxed pin cannot be read
+back. Tried only on made-up registers.
 
 Also seen there and not checked here: with Wi-Fi up, a connected Bluetooth
 device can flood the log with `failed to send h2c` (their fix is
