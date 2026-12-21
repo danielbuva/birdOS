@@ -158,9 +158,28 @@ service needs `/run/bird-screen-off-charge` (its unit's
 `systemctl list-units --failed`. `bird-crashlog` shows as failed because
 this older SYSTEM has no `/usr/bin/bird-crashlog`. udevd starts once at
 boot for the USB host drivers' events and stops after 30 quiet seconds.
-Not yet checked on the install: a game launched from the menu (no input
-injection over SSH; the queued-game trial with this exact image passed),
-USB and Bluetooth hotplug, the power button and the lid.
+A game started over SSH the way the early menu hands one off
+(request and action files, then the menu's exit) reached sound in 1.28 s
+under bird-init and 1.30 s under systemd (n=2 each, polled every 20 ms).
+A repeat launch through a supervisor restart took 0.29–0.32 s against
+0.38–0.40 s, and RetroArch exited on TERM in 0.15–0.18 s on both.
+
+The menu restarts with `systemctl --force reboot`. bird-init now treats
+`--force` as systemd does: it answers, skips the ordered stop and goes
+straight to the final stage. That stage sends TERM and CONT to everything,
+waits up to 10 s for every process to exit (it was a fixed 200 ms, short
+for a game still writing a save), then KILL. It unmounts, detaches the
+loop devices it freed, and remounts what is left read-only; a refused
+remount is written to `Bird/log/bird-init-shutdown.log` on that
+filesystem. Request to last USB reply: 265 ms median (n=5) against 478 ms
+under systemd (n=5, 412–587). The storage ext4 mounts without journal
+recovery afterwards. The data partition's exFAT reports "not properly
+unmounted" at every boot under both managers, but that flag is sticky:
+Linux keeps a dirty flag found at mount until `fsck.exfat` clears it, and
+nothing on the card runs it. A clean shutdown cannot be read from that
+message; clearing it needs the card in a reader.
+
+Not yet checked on the install: a game chosen with the buttons, USB and Bluetooth hotplug, the power button and the lid.
 
 ## Every job systemd runs today, and its replacement
 

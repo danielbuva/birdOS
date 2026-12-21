@@ -35,6 +35,7 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include <dirent.h>
 
 #define ARRAY(a) (sizeof(a) / sizeof((a)[0]))
 #define MS 1000000LL
@@ -541,31 +542,158 @@ static void begin_shutdown(int how)
         stop((int)i);
 }
 
+/* User processes left, after reaping orphans. Kernel threads are pid 2
+ * and its children. */
+static int remaining_processes(void)
+{
+    while (waitpid(-1, NULL, WNOHANG) > 0)
+        ;
+    int left = 0;
+    DIR *d = opendir("/proc");
+    struct dirent *e;
+    while (d && (e = readdir(d))) {
+        int pid = atoi(e->d_name);
+        if (pid <= 2)
+            continue;
+        char path[64], stat[512];
+        snprintf(path, sizeof path, "/proc/%d/stat", pid);
+        int fd = open(path, O_RDONLY | O_CLOEXEC);
+        if (fd < 0)
+            continue;
+        ssize_t n = read(fd, stat, sizeof stat - 1);
+        close(fd);
+        if (n <= 0)
+            continue;
+        stat[n] = 0;
+        char *end = strrchr(stat, ')'), state;
+        int ppid;
+        if (end && sscanf(end + 1, " %c %d", &state, &ppid) == 2 && ppid != 0 && ppid != 2 && state != 'Z')
+            left++;
+    }
+    if (d)
+        closedir(d);
+    return left;
+}
+
+/* Writable mounts in mount order, without the kernel's own filesystems. */
+struct mnt { char dev[64], where[256], type[32]; };
+
+static int writable_mounts(struct mnt *m, int max)
+{
+    int n = 0;
+    FILE *f = fopen("/proc/self/mounts", "re");
+    char dev[256], where[256], type[64], opts[512];
+    while (f && n < max && fscanf(f, "%255s %255s %63s %511s %*d %*d", dev, where, type, opts) == 4) {
+        if (!strcmp(where, "/") || !strncmp(where, "/proc", 5) || !strncmp(where, "/sys", 4) ||
+            !strncmp(where, "/dev", 4) || !strcmp(type, "squashfs") || !strcmp(type, "tmpfs") ||
+            (!strncmp(opts, "ro", 2) && (!opts[2] || opts[2] == ',')))
+            continue;
+        snprintf(m[n].dev, sizeof m[n].dev, "%.63s", dev);
+        snprintf(m[n].type, sizeof m[n].type, "%.31s", type);
+        snprintf(m[n++].where, sizeof m[n].where, "%s", where);
+    }
+    if (f)
+        fclose(f);
+    return n;
+}
+
+/* Detach loop devices nothing has mounted any more (LOOP_CLR_FD), so the
+ * files behind them close and their filesystem can go read-only. */
+static bool detach_free_loops(void)
+{
+    char mounts[16384] = "";
+    int fd = open("/proc/self/mounts", O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        ssize_t r = read(fd, mounts, sizeof mounts - 1);
+        mounts[r > 0 ? r : 0] = 0;
+        close(fd);
+    }
+    bool any = false;
+    for (int k = 0; k < 16; k++) {
+        char path[64], name[24];
+        snprintf(path, sizeof path, "/sys/block/loop%d/loop/backing_file", k);
+        snprintf(name, sizeof name, "/dev/loop%d ", k);
+        if (access(path, F_OK) || strstr(mounts, name))
+            continue;
+        snprintf(path, sizeof path, "/dev/loop%d", k);
+        int loop = open(path, O_RDONLY | O_CLOEXEC);
+        if (loop >= 0 && !ioctl(loop, 0x4C01 /* LOOP_CLR_FD */, 0))
+            any = true;
+        if (loop >= 0)
+            close(loop);
+    }
+    return any;
+}
+
+#define SHUTDOWN_TERM_MS 10000
+
 static void finish_shutdown(void)
 {
     say("all services stopped");
     if (!pid1)
         exit(0);
+    /* As systemd-shutdown: TERM and CONT, then wait for every process to
+     * exit (a game may be writing its save) before KILL. */
     kill(-1, SIGTERM);
-    usleep(200000);
+    kill(-1, SIGCONT);
+    for (int ms = 0; ms < SHUTDOWN_TERM_MS && remaining_processes(); ms += 10)
+        usleep(10000);
     kill(-1, SIGKILL);
+    while (remaining_processes())
+        usleep(10000);
     sync();
-    /* Writable mounts last-mounted first. Read-only remount if busy. */
-    char lines[64][256];
-    int n = 0;
-    FILE *f = fopen("/proc/self/mounts", "re");
-    char dev[256], where[256], type[64];
-    while (f && n < 64 && fscanf(f, "%255s %255s %63s %*s %*d %*d", dev, where, type) == 3) {
-        if (!strcmp(where, "/") || !strncmp(where, "/proc", 5) || !strncmp(where, "/sys", 4) ||
-            !strncmp(where, "/dev", 4) || !strcmp(type, "squashfs") || !strcmp(type, "tmpfs"))
-            continue;
-        snprintf(lines[n++], sizeof lines[0], "%s", where);
+    /* Unmount writable mounts last-mounted first and detach loop devices
+     * they freed, until nothing more comes free. The data partition holds
+     * the root image, so it stays: remount it read-only, which marks it
+     * clean. A refusal is written to its Bird/log for the next boot. */
+    static struct mnt m[64];
+    for (int pass = 0; pass < 4; pass++) {
+        bool progress = false;
+        int n = writable_mounts(m, 64);
+        while (n-- > 0)
+            if (!umount2(m[n].where, 0))
+                progress = true;
+        progress |= detach_free_loops();
+        if (!progress)
+            break;
     }
-    if (f)
-        fclose(f);
-    while (n-- > 0)
-        if (umount2(lines[n], 0))
-            mount(NULL, lines[n], NULL, MS_REMOUNT | MS_RDONLY, NULL);
+    sync();
+    int n = writable_mounts(m, 64);
+    for (int k = n - 1; k >= 0; k--) {
+        if (!mount(NULL, m[k].where, NULL, MS_REMOUNT | MS_RDONLY, NULL))
+            continue;
+        /* Record why on the refusing filesystem itself, through a fresh
+         * mount of it, for the next boot to find. */
+        int err = errno;
+        mkdir("/run/bird-shutdown", 0700);
+        if (mount(m[k].dev, "/run/bird-shutdown", m[k].type, 0, NULL))
+            continue;
+        int fd = open("/run/bird-shutdown/Bird/log/bird-init-shutdown.log",
+                      O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+        if (fd >= 0) {
+            dprintf(fd, "read-only remount of %s refused, errno %d. Mounts:\n", m[k].where, err);
+            int in = open("/proc/self/mounts", O_RDONLY | O_CLOEXEC);
+            char buf[4096];
+            ssize_t r;
+            while (in >= 0 && (r = read(in, buf, sizeof buf)) > 0)
+                (void)!write(fd, buf, (size_t)r);
+            if (in >= 0)
+                close(in);
+            for (int l = 0; l < 16; l++) {
+                char path[64], back[300];
+                snprintf(path, sizeof path, "/sys/block/loop%d/loop/backing_file", l);
+                int b = open(path, O_RDONLY | O_CLOEXEC);
+                ssize_t got = b >= 0 ? read(b, back, sizeof back - 1) : -1;
+                if (b >= 0)
+                    close(b);
+                if (got > 0)
+                    dprintf(fd, "loop%d %.*s", l, (int)got, back);
+            }
+            fsync(fd);
+            close(fd);
+        }
+        umount2("/run/bird-shutdown", 0);
+    }
     sync();
     reboot(shutdown_how);
 }
@@ -653,10 +781,20 @@ static void control(void)
     static const char *names[] = { "waiting", "running", "done", "failed", "stopped",
                                    "skipped", "restarting", "stopping" };
     snprintf(reply, sizeof reply, "ok");
-    if (!strcmp(buf, "poweroff")) {
-        begin_shutdown(RB_POWER_OFF);
-    } else if (!strcmp(buf, "reboot")) {
-        begin_shutdown(RB_AUTOBOOT);
+    if (!strcmp(buf, "poweroff") || !strcmp(buf, "reboot")) {
+        int how = buf[0] == 'p' ? RB_POWER_OFF : RB_AUTOBOOT;
+        /* systemctl --force: answer first, then skip the ordered stop, as
+         * systemd does. The caller is often the menu, which a service stop
+         * would end before it hears the answer. */
+        if (arg && !strcmp(arg, "force") && pid1 && !shutting_down) {
+            if (len > sizeof(sa_family_t))
+                sendto(ctlfd, reply, strlen(reply), MSG_DONTWAIT, (struct sockaddr *)&from, len);
+            shutting_down = true;
+            shutdown_how = how;
+            say("shutdown %s, forced", how == RB_POWER_OFF ? "poweroff" : "reboot");
+            finish_shutdown();
+        }
+        begin_shutdown(how);
     } else if (i < 0) {
         snprintf(reply, sizeof reply, "unknown");
     } else if (!strcmp(buf, "start")) {
@@ -1047,7 +1185,7 @@ static int client(int argc, char **argv)
             return inspect(argc, argv);
         break;
     }
-    bool block = true, quiet = false;
+    bool block = true, quiet = false, force = false;
     const char *verb = NULL;
     int first = 0;
     for (int k = 1; k < argc; k++) {
@@ -1055,7 +1193,9 @@ static int client(int argc, char **argv)
             block = false;
         else if (!strcmp(argv[k], "--quiet") || !strcmp(argv[k], "-q"))
             quiet = true;
-        else if (!strcmp(argv[k], "--force") || !strcmp(argv[k], "--no-pager"))
+        else if (!strcmp(argv[k], "--force") || !strcmp(argv[k], "-f"))
+            force = true;
+        else if (!strcmp(argv[k], "--no-pager"))
             continue;
         else if (argv[k][0] == '-')
             goto unsupported;
@@ -1076,7 +1216,7 @@ static int client(int argc, char **argv)
     }
     char reply[160];
     if ((!strcmp(verb, "poweroff") || !strcmp(verb, "reboot")) && !first)
-        return ask(fd, verb, NULL, reply, sizeof reply) ? 1 : 0;
+        return ask(fd, verb, force ? "force" : NULL, reply, sizeof reply) ? 1 : 0;
     bool is_active = !strcmp(verb, "is-active");
     if (!is_active && strcmp(verb, "start") && strcmp(verb, "stop") && strcmp(verb, "restart"))
         goto unsupported;
