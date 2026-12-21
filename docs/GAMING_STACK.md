@@ -191,12 +191,12 @@ events. Raise clocks at once after missed frames, lower them slowly, and never
 leave the validated range. Heat limits stay in the kernel, so they work even
 if the owner dies.
 
-**Stick polling.** The menu does not use the sticks, so the menu could stop
-polling them and the owner could restart it before the game starts. Accepted
-in principle, not built. The [input work](INPUT_LATENCY.md#sticks) must first
-show on a device that polling in the menu costs measurable power, and that the
-input tester, controller wake and standby still work. A crash must leave the
-sticks on. Games always keep them on, because players map sticks to the D-pad.
+**Stick polling.** Not part of the manager. The menu ignores the sticks, so a
+kernel change that pauses them while no open reader wants them is preferred
+over a launch-time setting: a game gets them back by opening the pad, and a
+crash leaves nothing to restore. It is guest-tested on a branch and merges if
+the [battery run](IDLE_POWER.md#needs-c) shows a saving beyond its noise and
+the checks listed there pass.
 
 **Limits.** No CPU hotplug: the existing `threads` setting takes cores offline,
 and placement does the same job safely. No voltage, DRAM or overclock changes.
