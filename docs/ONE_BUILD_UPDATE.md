@@ -1,0 +1,252 @@
+# Updates and recovery with one build
+
+**Proposed design.** Nothing here is installed. It turns dani's rule of
+2026-12-21 into an update and recovery contract: the latest stable build is
+the only build, and it is also what repairs itself. Existing behavior is
+marked **Today** and keeps its evidence in the linked pages. The loader and
+the BIRD size stay [dani's deferred decisions](../DEV_PLAN.md#decisions-for-dani).
+This page lists their options and does not choose.
+
+## The design in short
+
+1. A card holds **one** build. During an update it briefly holds two: the
+   build it runs and its replacement. Accepting the new build deletes the old.
+2. A build is published as **one signed bundle**. The same bytes install it,
+   update to it and repair it. There is no separate recovery image.
+3. Until acceptance, going back means selecting the old build again. After
+   acceptance, recovery means putting the same build's bytes back. A bad build
+   that was accepted is fixed by a newer one, even if that only republishes
+   the earlier source.
+4. Rescue starts from the build's own early archive with L2+R2, which works
+   when SYSTEM or the services do not. If the kernel, archive, device tree or
+   selector is broken, the card has to go into a Linux reader.
+5. A normal boot gains no check, write, wait or process. All work happens
+   while installing, on request, or with the rescue keys held.
+
+"Its own recovery" does not mean a second copy on the card. A copy in the
+same files' place cannot help a kernel that fails to start, and a spare
+SYSTEM would cost about 330 MB. The bundle on the owner's computer or the
+release page is the second copy.
+
+## What exists today
+
+| Part | Today | Gap for one build |
+| --- | --- | --- |
+| Install, switch back, accept, repair | [offline.py](../kernel/rocknix/provision/offline.py) stages both trees, rereads them and replaces one selector last. Passed interrupted and repeated runs in [guests](OFFLINE_UPDATE.md#replaying-guest-cache-loss-without-a-card) and two transitions on a [disposable card](OFFLINE_UPDATE.md#device-rehearsal). | It accepts only named lab kernel, DTB and SYSTEM sets. Neither the current build nor loader `7b370b2a`, on both B and C, is admitted. |
+| Identity | The manifest names the exact SYSTEM. Boot checks the boot files on BIRD and never hashes SYSTEM, KERNEL, DTB or the early archive. | C's SYSTEM was [replaced in place](SUPERVISOR.md#installed-test-build-on-c) under the old release name. The updater would refuse C as damaged. |
+| Signed unit | Each update is signed for one exact old and new pair. Repair needs that same pair, and a [ledger](OFFLINE_UPDATE.md#before-copying-a-signed-channel) keeps every supported pair available. | One build should need one bundle, whatever the card ran before. |
+| Rescue | L2+R2 exports the card over USB before the release is checked. | Layout A images [omit the developer BIRD writer](../kernel/rocknix/provision/payload.py) because it is unsigned. The connected computer would have to write BIRD, and [macOS must not](../DEV_WORKFLOW.md#fat-writer-requirement). |
+| Same bytes on each card | B and C share SYSTEM. | The USB slot is written into a boot file, so the two manifests differ. |
+
+## One build, one bundle
+
+Replace the signed old-and-new pair with a signed description of one build:
+
+- release ID and a build number that only goes up
+- length and SHA-256 of every boot and runtime file
+- what it can be installed over: model, layout, loader digests, STORAGE and
+  pack epochs, and the lowest build number it can follow
+- kernel and module ABI and the selected options, as now
+
+The card keeps the signed description of its installed build next to its
+runtime tree. An install first checks the installed files against that
+description. If they differ, it stops and offers a repair, so an unknown
+card is never treated as a good base. An older build number is refused
+except when switching back before acceptance.
+
+This removes the per-pair bundles and the repair ledger. Publish the current
+bundle, and keep the previous one only until the new one is accepted on both
+B and C. Optional packs stay separate files, bound by the same description.
+The signature format, keys and rotation remain dani's trust decision.
+
+**Nothing in a build may belong to one card.** Move the USB slot out of the
+boot tree into owner data beside the developer key, where only the developer
+link reads it. B and C can then run identical bytes. Provisioning, host keys,
+settings and saves already live outside the build.
+
+**Never replace SYSTEM in place.** A SYSTEM swap is fine as a disposable
+trial. Before a trial is called the build, publish it under a new release ID
+with a matching manifest and install it through this path.
+
+## Card layout
+
+Layout A stays, with no recovery partition and no slots:
+
+```text
+0        16 MiB               BIRD (FAT32)                     DATA (exFAT)
+| MBR, loader | extlinux/extlinux.conf (the switch)   | Bird/runtime/<id>/   SYSTEM, packs
+| never       | bird-releases/<id>/  kernel, DTB,     | Bird/runtime/storage.ext4   settings
+| written     |   early archive, hooks, rescue tool   | Bird/incoming/<id>/  bundle being installed
+|             |                                       | saves, games, media
+```
+
+Slots were [tested and rejected](CARD_LAB.md#layout-decision): they recovered
+no extra interrupted update, and still share one selector.
+Two additions are proposed. `Bird/incoming/` receives a bundle, and a computer
+may write it because it is on exFAT. The **rescue tool** is one static program
+that verifies a bundle and writes both volumes. The updater in the running
+system uses the same program, so there is one writer to test.
+
+The rescue tool sits in the release folder on BIRD, outside `bird/`, because
+boot hashes everything in `bird/`. Card mode reads it only after L2+R2 and
+checks it against a digest in the early archive. The archive grows by that
+digest and the call, about 100 bytes, not by the tool.
+
+## Installing a build
+
+| Step | Work | If it stops here |
+| --- | --- | --- |
+| 1. Receive | Copy the bundle to `Bird/incoming/`, by download or from a computer | Old build runs. Resume or delete |
+| 2. Check | Signature, build number, layout, loader, epochs, installed files, space on both volumes | Nothing written |
+| 3. Stage | Write SYSTEM and packs to DATA, then the boot tree to BIRD, under temporary names. Flush, reread, rename | Old build runs. A retry reuses only identical files |
+| 4. Place | Check that KERNEL, archive and DTB each occupy one extent. If not, write them again while staging | Old build runs |
+| 5. Switch | Recheck both builds, then replace the selector last | Old or new build runs. A torn FAT entry needs a reader |
+| 6. Try | Restart into the new build and use it | [Switch back](#switching-back) |
+| 7. Accept | Verify the new build, then delete the old trees and the incoming copy | Repeat accept |
+
+Steps 1 to 3 and 5 to 7 are today's transaction with a new signed input.
+Step 4 is new: a fragmented kernel adds reads to every later boot. Today
+contiguity is [optional](OFFLINE_UPDATE.md#replaying-guest-cache-loss-without-a-card).
+Refuse the update only if a contiguous copy is impossible and the measured
+boot is slower.
+
+**Accepting is always explicit.** Deleting the old build cannot be undone, and
+a menu frame alone proves too little. For development, accept after cold and
+warm starts, controls, one launch and return per provider, a save and reload,
+shutdown, SSH and L2+R2 all pass on C. Follow the
+[promotion counts](../DEV_PLAN.md#promotion-and-evidence) for boot changes.
+Then install the same bundle on B.
+
+**Data must work with both builds until acceptance.** Switching back changes
+the system, never saves or settings. A build that needs a new STORAGE or save
+format converts a verified copy after acceptance, as in
+[DATA_V1](DATA_V1.md#trial-writes-and-automatic-recovery-experiment-only).
+
+## Recovery
+
+### Switching back
+
+Available from step 5 until step 7. Reselect the old build by replacing the
+selector, after checking the old build's files. Three ways in, in this order:
+
+1. The running new build, from the update screen or over SSH.
+2. L2+R2 at power-on, if the new early archive runs. When two builds are
+   present, rescue offers "Go back to the previous build" before it exports
+   the card. Today's rescue only fills the screen with a color, so the rescue
+   tool has to draw this choice.
+3. A Linux card reader, using today's `revert`.
+
+### Repairing the installed build
+
+Available at any time with the exact bundle for the installed build. Copy it
+to `Bird/incoming/` over the L2+R2 USB connection and eject. The device
+verifies it and rewrites only missing or damaged files, then the selector.
+Saves, settings, STORAGE and unknown files are not touched. If the computer
+cannot be used, the running system can do the same when it still starts.
+
+### What each failure needs
+
+| Failure | What the user sees | Recovery |
+| --- | --- | --- |
+| Bad download, wrong signature, wrong loader or no space | Update refused, nothing changed | Get the right bundle or free space |
+| Power cut while staging | Old build starts | Repeat the install |
+| Power cut during the switch | Old or new build starts. Rarely, neither | Reader repair if the selector or FAT is damaged |
+| New kernel fails before Linux | On `7b370b2a`: up to two safe retries of the same build, then a stop. On older loaders: a stop | Reader, switch back. See [loader options](#loader) |
+| New kernel hangs in Linux before the early archive's rescue check | Dark or frozen screen, or repeated restarts: a panic restarts the same build after 5 s, and the loader's watchdog covers only the time until Linux takes it over | Reader, switch back |
+| New SYSTEM does not mount or storage never becomes ready | Boot stops with a recorded reason, or the [early watchdog](../kernel/rocknix/stock-root/bird-early.sh) logs and powers off after about 30 s | L2+R2, switch back or repair |
+| Menu works, a game or service does not | A regression | Switch back before acceptance, a newer build after it |
+| Boot file in `bird/` damaged later | Boot stops and writes `bird-loader-failure.txt` | L2+R2, repair |
+| SYSTEM damaged later | Read errors or failed launches. Boot does not detect it | "Check this build" on request, then repair |
+| Kernel, archive, DTB or selector damaged later | No menu and no rescue screen | Reader, repair |
+| BIRD filesystem or loader damaged, dead card | No start | Reader and the card's own backup, or a new card |
+| STORAGE or DATA filesystem damaged | Settings or games missing | Data recovery. An OS repair never reseeds STORAGE |
+| Accepting is interrupted | New build runs, part of the old remains | Repeat accept |
+
+**The remaining hole** is a kernel or early archive that does not start. No
+code from the new build can fix that, and today's loaders cannot choose the
+old one. Until that changes, start every kernel, DTB, archive or loader-limit
+change from cold on C before publishing it, with a reader at hand.
+
+## Cost on a normal boot
+
+| Item | One accepted build | While a new build is on trial |
+| --- | --- | --- |
+| Loader reads | Same selector and three files | Same |
+| Boot checks | Same file list and digests | Same, only the selected build |
+| FAT check | Same | Also reads the second tree's directory entries |
+| Rescue keys | Already sampled on every boot | Same |
+| Rescue tool, signatures, updater | Not read | Not read |
+| Deleting the old build | Not at boot | On accept |
+
+An accepted card holds the same set of files as a fresh install, so the
+design adds no boot work. That is reasoning from the code, not a
+measurement. Prove it on C: compare cold starts and restarts of the same build
+freshly installed and installed as an update, after acceptance. The medians
+must agree within control variation. Measure the trial state separately. An
+update check or reminder must never run on the boot or menu path.
+
+Memory and battery cost at idle are zero, because nothing stays resident. Storage
+peaks at two builds: about 10 MB more on BIRD and 330 to 355 MB more on DATA,
+plus the bundle until acceptance. Details are in the
+[space budget](UPDATE_SPACE_BUDGET.md).
+
+## Decisions for dani
+
+Both belong to the [pre-release architecture pass](BOOT_CONTRACT.md#pre-release-architecture-pass-deferred).
+The design above works with every option. No recommendation is made here.
+
+### Loader
+
+| Option | What it adds to recovery | Cost and open work |
+| --- | --- | --- |
+| Earlier one-copy loader `e739931c` | Nothing. A failed start stops | Slower boot. Kernel up to 17.5 MB compressed |
+| Safe mode `7b370b2a`, as on B and C | Retries the **same** build slowly after a failed start | Real hang untested on a card. Must be admitted for updates |
+| Safe mode plus the [one-use trial](../kernel/uboot-fast/jump/README.md#one-use-trial) | Starts a new build once. If it fails, the next start uses the old build with no card write | One register read per boot. Needs a new loader, a real second build, power-off tests and a Linux watchdog through early startup. Only this closes the kernel hole |
+| A second entry in the selector | U-Boot [tries the next entry](https://github.com/u-boot/u-boot/blob/v2026.01/boot/pxe_utils.c#L1617-L1685) if the first cannot be loaded | Does not cover a hang or a kernel that starts and fails. Untested with our streaming reader, and today's tools require one entry. Slightly longer selector on every boot during a trial |
+
+The one-use trial also changes step 5: the selector would switch only after
+the new build has started once. An automatic return is a separate yes or no
+for dani, because it reverses the current no-automatic-rollback rule. A
+loader change is never part of a build bundle and needs its own recovery plan.
+
+### BIRD size
+
+Two trees must fit. The required space includes the updater's allowance of
+128 KiB per file and 4 MiB.
+
+| Option | Largest kernel an update can replace with an equal one | FAT tables read at every boot |
+| --- | --- | --- |
+| 128 MiB, 1 KiB clusters (today) | About 57 MB compressed. Today's is 10 MB | 1.0 MiB |
+| 192 MiB, 1 KiB clusters | The 65 MB limit of every loader except `e739931c`, 51 MB to spare | 1.5 MiB, about 22 ms more |
+| 256 MiB, 1 KiB clusters | The 65 MB limit, about 118 MB to spare | 2.0 MiB, about 44 ms more |
+| 256 MiB, 2 KiB clusters | The 65 MB limit, similar spare room | 1.0 MiB, no increase |
+
+The spare room for 128 and 192 MiB comes from the
+[measured fixture](UPDATE_SPACE_BUDGET.md#bird-budget). The 57 MB limit and
+the 256 MiB rows are arithmetic from it. FAT sizes are arithmetic too: the
+boot check [reads both tables](../kernel/uboot-fast/jump/README.md#read-ahead-during-the-fat-check),
+and the times assume the loader's 23.8 MB/s. Linux may differ, and this
+affects storage readiness, not necessarily the menu. No 2 KiB layout has been
+tested, and 128 MiB with 2 KiB clusters has too few clusters for FAT32.
+An update cannot resize BIRD, so this choice is fixed once reflashing ends.
+
+## Order of work
+
+Each step is useful alone and needs neither deferred decision.
+
+1. **Give the current build a true identity.** Build `main` as a new release
+   with bird-init in its manifest and install it whole on C. Then B. This ends
+   the in-place SYSTEM on C. Until step 2, use the private reader workflow.
+2. **Single-build signed description** in `offline.py`, replacing pairs and
+   the fixed lab sets. Keep the interruption, reversion and repair tests and
+   add a skipped build, an older build and a modified base.
+3. **Move the USB slot** to owner data. Check that B and C manifests match.
+4. **Rescue tool**, first against `offline.py` on the same fixtures, then in
+   the guest with cuts at every step, then L2+R2 on a disposable card.
+5. **Placement check** and the fresh-versus-updated boot comparison on C.
+6. **Physical tests** on a disposable card: power cuts around the switch and
+   accept, full and fragmented volumes, a SYSTEM that will not mount and a
+   kernel that will not start.
+
+Steps 2 to 4 can be built and tested in the cloud up to the guest stage that
+needs the full SYSTEM. Device steps need whoever holds C.
