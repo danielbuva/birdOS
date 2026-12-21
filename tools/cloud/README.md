@@ -109,6 +109,14 @@ refused the browser download; CI runs them) and the macOS-only `lockf`
 section of `test-bird-usb-host.sh`. `test-powerstate.sh` fails on Linux on
 untouched `main`.
 
+## Audio guest
+
+[audio_guest.py](audio_guest.py) boots PipeWire on an emulated Cortex-A53 with
+a dummy sound card, without root or Docker. It compares the
+[birdOS audio session](../../docs/AUDIO_SESSION.md) with WirePlumber. It needs
+`qemu-system-aarch64`, an AArch64 GCC and about 1.5 GB in
+`kernel/work/audio-guest`. Remove that directory afterwards.
+
 ## Storage
 
 Keep sources in one verified cache and builds in `kernel/work` or a

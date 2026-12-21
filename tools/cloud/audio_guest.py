@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""Run the birdOS audio session in an AArch64 guest, without root or Docker.
+
+  audio_guest.py check               exercise bird-audio (tools/system/check-audio.sh)
+  audio_guest.py check wireplumber   the same checks on WirePlumber, for reference
+  audio_guest.py time [N]            alternate both, N boots each (default 3)
+
+The guest is Ubuntu 25.04's kernel, PipeWire 1.2.7 and WirePlumber 0.5.8 with
+birdOS's codec profile and WirePlumber settings; SYSTEM has 1.2.8 and 0.5.5.
+snd-dummy stands in for the codec. Emulated times compare the two arms with
+each other and nothing else.
+
+Needs: apt-get and dpkg-deb, aarch64-linux-gnu-gcc, qemu-system-aarch64,
+mke2fs, zstd. Everything goes to kernel/work/audio-guest (about 1.5 GB);
+delete it when done.
+"""
+from pathlib import Path
+import gzip
+import os
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+
+REPO = Path(__file__).resolve().parents[2]
+SYSTEM = REPO / "tools/system"
+WORK = Path(os.environ.get("BIRD_AUDIO_GUEST", REPO / "kernel/work/audio-guest"))
+KERNEL = "6.14.0-15-generic"
+LIB = "usr/lib/aarch64-linux-gnu"
+PACKAGES = """bash coreutils grep mawk busybox-static udev pipewire pipewire-bin pipewire-pulse
+    pipewire-alsa wireplumber pulseaudio-utils alsa-utils alsa-ucm-conf libpipewire-0.3-dev
+    libspa-0.2-dev libpulse-dev""".split()
+MODULES = "soundcore snd snd-timer snd-pcm snd-hrtimer snd-dummy snd-aloop".split()
+INIT = """#!/usr/bin/busybox sh
+export PATH=/usr/local/bin:/usr/bin:/usr/sbin HOME=/storage LANG=C.UTF-8
+/usr/bin/busybox mount -t proc proc /proc
+/usr/bin/busybox mount -t sysfs sysfs /sys
+/usr/bin/busybox mount -t tmpfs run /run
+/usr/bin/busybox mount -t tmpfs tmp /tmp
+/usr/bin/busybox mkdir -p /dev/shm /tmp/check
+/usr/bin/busybox mount -t tmpfs shm /dev/shm
+/usr/bin/busybox ln -sfn /proc/self/fd /dev/fd
+/usr/bin/busybox tar xf /dev/vda -C /tmp/check
+# A hung check still ends, with its log.
+( sleep 170; echo TIMEOUT; tail -30 /run/audio.log; echo o >/proc/sysrq-trigger ) &
+bash /tmp/check/check-audio.sh $(cat /tmp/check/arguments) 2>&1
+echo o >/proc/sysrq-trigger
+sleep 9
+"""
+
+
+def run(*args, **kw):
+    return subprocess.run([str(a) for a in args], check=True, **kw)
+
+
+def cc(*args):
+    run("aarch64-linux-gnu-gcc", "-mcpu=cortex-a53", "-Os", "-std=gnu11", "-Wall", "-Wextra",
+        "-Werror", "-Wno-missing-field-initializers", "-Wno-unused-parameter", *args)
+
+
+def fetch():
+    """Unpack the pinned release's packages. Nothing is configured or run."""
+    root = WORK / "root"
+    if (WORK / "ready").exists():
+        return root
+    shutil.rmtree(WORK, ignore_errors=True)
+    apt = WORK / "apt"
+    for d in ("state/lists/partial", "cache/archives/partial", "etc/apt.conf.d", "etc/preferences.d"):
+        (apt / d).mkdir(parents=True)
+    (apt / "status").touch()
+    (apt / "etc/sources.list").write_text(
+        "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] "
+        "http://ports.ubuntu.com plucky main universe\n")
+    (apt / "apt.conf").write_text(
+        f'APT::Architecture "arm64"; APT::Architectures {{ "arm64"; }};\n'
+        f'Dir::State "{apt}/state"; Dir::State::status "{apt}/status"; Dir::Cache "{apt}/cache";\n'
+        f'Dir::Etc "{apt}/etc"; APT::Install-Recommends "false"; Debug::NoLocking "true";\n')
+    env = dict(os.environ, APT_CONFIG=str(apt / "apt.conf"))
+    run("apt-get", "update", "-qq", env=env)
+    run("apt-get", "install", "-y", "-d", "-qq", *PACKAGES, env=env, stdout=subprocess.DEVNULL)
+    run("apt-get", "download", "-qq", *(f"linux-{p}-{KERNEL}" for p in ("image", "modules", "modules-extra")),
+        env=env, cwd=apt)
+    root.mkdir()
+    # Merged /usr first, or packages would create real /bin and /lib.
+    for d in ("bin", "sbin", "lib"):
+        (root / "usr" / d).mkdir(parents=True)
+        (root / d).symlink_to("usr/" + d)
+    for deb in sorted((apt / "cache/archives").glob("*.deb")):
+        run("dpkg-deb", "-x", deb, root, stderr=subprocess.DEVNULL)
+    kernel = WORK / "kernel"
+    for deb in apt.glob("linux-*.deb"):
+        run("dpkg-deb", "-x", deb, kernel, stderr=subprocess.DEVNULL)
+    (WORK / "Image").write_bytes(gzip.decompress((kernel / f"boot/vmlinuz-{KERNEL}").read_bytes()))
+    shutil.rmtree(root / "usr/lib/modules", ignore_errors=True)
+    (root / "usr/lib/modules").mkdir()
+    for name in MODULES:
+        source = next(kernel.rglob(name + ".ko.zst"))
+        run("zstd", "-dqf", source, "-o", root / f"usr/lib/modules/{name}.ko")
+    # Unpacking may refuse absolute links. These two carry the ALSA plugin.
+    for name in ("50-pipewire.conf", "99-pipewire-default.conf"):
+        (root / "etc/alsa/conf.d" / name).unlink(missing_ok=True)
+        shutil.copy(root / "usr/share/alsa/alsa.conf.d" / name, root / "etc/alsa/conf.d" / name)
+    for d in ("doc", "man", "locale"):
+        shutil.rmtree(root / "usr/share" / d, ignore_errors=True)
+    (root / "usr/bin/sh").unlink(missing_ok=True)
+    (root / "usr/bin/sh").symlink_to("bash")
+    (root / "usr/local/bin").mkdir(parents=True, exist_ok=True)
+    for name in ("mount", "insmod", "tar", "cut", "sleep", "awk", "ps"):
+        if not any((root / d / name).exists() for d in ("usr/bin", "usr/sbin")):
+            (root / "usr/local/bin" / name).symlink_to("/usr/bin/busybox")
+    shutil.rmtree(apt)
+    shutil.rmtree(kernel)
+    (WORK / "ready").touch()
+    return root
+
+
+def compose(root):
+    """Add birdOS's own files and make the image."""
+    image, tree = WORK / "root.img", WORK / "tree"
+    shutil.rmtree(tree, ignore_errors=True)
+    run("cp", "-a", root, tree)
+    for d in ("dev", "proc", "sys", "run", "tmp", "storage"):
+        (tree / d).mkdir(exist_ok=True)
+    wp = tree / "usr/share/wireplumber"
+    with tempfile.TemporaryDirectory() as units:
+        run("sh", SYSTEM / "audio.sh", units, wp / "wireplumber.conf.d",
+            tree / "usr/share/alsa-card-profile/mixer/profile-sets", wp / "scripts/device/state-routes.lua")
+    # ROCKNIX's 89-*.conf files do this for SYSTEM.
+    (wp / "wireplumber.conf.d/89-no-bus.conf").write_text("wireplumber.profiles = { main = {\n" + "".join(
+        f"  {name} = disabled\n" for name in (
+            "support.reserve-device", "monitor.alsa.reserve-device", "support.portal-permissionstore",
+            "support.logind", "monitor.bluez.seat-monitoring")) + "} }\n")
+    libs = WORK / "libs"
+    shutil.rmtree(libs, ignore_errors=True)
+    libs.mkdir()
+    for name in ("pipewire-0.3", "pulse"):
+        shutil.copy((tree / LIB / f"lib{name}.so.0").resolve(), libs / f"lib{name}.so")
+    link = ("-L", libs, "-Wl,-z,relro,-z,now,--allow-shlib-undefined")
+    cc("-fPIC", "-shared", "-fvisibility=hidden", "-s", "-D_REENTRANT",
+       "-isystem", tree / "usr/include/spa-0.2", "-isystem", tree / "usr/include/pipewire-0.3",
+       "-o", tree / LIB / "pipewire-0.3/libpipewire-module-bird-audio.so", SYSTEM / "bird-audio.c",
+       *link, "-lpipewire-0.3")
+    init = tree / "init"
+    init.write_text(INIT)
+    init.chmod(0o755)
+    check = WORK / "check"
+    shutil.rmtree(check, ignore_errors=True)
+    check.mkdir()
+    cc("-static", "-o", check / "check-controls", SYSTEM / "check-controls.c")
+    # Only Pulse's own headers: the C library's belong to the compiler.
+    shutil.copytree(tree / "usr/include/pulse", libs / "pulse")
+    cc("-isystem", libs, "-o", check / "bird-gain", SYSTEM / "bird-gain.c", *link, "-lpulse")
+    shutil.copy(SYSTEM / "check-audio.sh", check)
+    shutil.copy(SYSTEM / "bird-pipewire.conf", check / "pipewire.conf")
+    image.unlink(missing_ok=True)
+    run("mke2fs", "-q", "-t", "ext4", "-d", tree, "-E", "root_owner=0:0", image, "700M",
+        stdout=subprocess.DEVNULL)
+    shutil.rmtree(tree)
+    return image, check
+
+
+def boot(image, check, *arguments):
+    (check / "arguments").write_text(" ".join(arguments))
+    with tempfile.NamedTemporaryFile(dir=WORK, suffix=".tar") as disk:
+        run("tar", "cf", disk.name, "--owner=0", "--group=0", "--mtime=@0", "-C", check, ".")
+        os.truncate(disk.name, (os.path.getsize(disk.name) + 511) // 512 * 512)
+        # virtio-mmio numbers its disks backwards: the check is vda.
+        result = subprocess.run(
+            ["qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a53", "-smp", "4", "-m", "1024",
+             "-nographic", "-no-reboot", "-kernel", str(WORK / "Image"),
+             "-append", "console=ttyAMA0 quiet loglevel=3 panic=-1 root=/dev/vdb rw init=/init",
+             "-drive", f"file={image},if=none,id=a,format=raw,snapshot=on",
+             "-device", "virtio-blk-device,drive=a",
+             "-drive", f"file={disk.name},if=none,id=b,format=raw,readonly=on",
+             "-device", "virtio-blk-device,drive=b"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=240)
+    return result.stdout.decode(errors="replace").replace("\r", "")
+
+
+def main():
+    argv = sys.argv[1:]
+    if not argv or argv[0] not in ("check", "time"):
+        raise SystemExit(__doc__)
+    image, check = compose(fetch())
+    if argv[0] == "check":
+        arm = argv[1] if len(argv) > 1 else "bird"
+        out = boot(image, check, "check", arm)
+        print(out)
+        raise SystemExit(0 if f"PASS audio session ({arm})" in out else 1)
+    rows = {}
+    for _ in range(int(argv[1]) if len(argv) > 1 else 3):
+        for arm in ("wireplumber", "bird"):
+            out = boot(image, check, "time", arm)
+            result = re.search(r"^RESULT \w+ (.*)$", out, re.M)
+            if not result:
+                raise SystemExit(out)
+            row = rows.setdefault(arm, {})
+            for key, value in re.findall(r"(\w+)=(\d+)", result[1]):
+                row.setdefault(key, []).append(int(value))
+            for client, value in re.findall(r"^start (\w+) (\d+)$", out, re.M):
+                row.setdefault("first sound, " + client, []).append(int(value))
+    print(f"{'':24}{'wireplumber':>24}{'bird':>24}")
+    for key in rows["bird"]:
+        cells = (f"{statistics.median(v):g} [{min(v)}-{max(v)}]" for v in (rows["wireplumber"][key], rows["bird"][key]))
+        print(f"{key:24}" + "".join(f"{c:>24}" for c in cells))
+
+
+if __name__ == "__main__":
+    main()

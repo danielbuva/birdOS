@@ -1,0 +1,190 @@
+#!/bin/bash
+# Runs as PID 1's only job in the audio guest (tools/cloud/audio_guest.py).
+# check-audio.sh time|check wireplumber|bird
+# "time" prints one line of measurements. "check" exercises the session.
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+mode=$1 arm=$2
+export PIPEWIRE_RUNTIME_DIR=/run/pipewire XDG_RUNTIME_DIR=/run/0-runtime-dir GIO_USE_VFS=local
+export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/none
+settings=/storage/.config/system/configs/system.cfg
+codec=alsa_output.platform-5096000.codec.stereo-fallback
+mkdir -p "$PIPEWIRE_RUNTIME_DIR" "$XDG_RUNTIME_DIR/pulse" /run/udev/data /run/bird "${settings%/*}"
+chmod 700 "$XDG_RUNTIME_DIR"
+echo audio.volume=70 >"$settings"
+control=$here/check-controls
+module() { insmod "/usr/lib/modules/$1.ko" "${@:2}"; }
+for m in soundcore snd snd-timer snd-pcm snd-hrtimer; do module "$m"; done
+module snd-dummy id=Codec index=0 pcm_devs=1 pcm_substreams=1 hrtimer=1
+"$control" create || exit 1
+# What bird-dev restores on the device.
+printf 'E:SOUND_INITIALIZED=1\nE:ID_PATH=platform-5096000.codec\nV:1\n' >/run/udev/data/+sound:card0
+
+ms() { local t=${EPOCHREALTIME/./}; echo $((t / 1000)); }
+until_ok() { local i; for ((i = 0; i < $1; i++)); do "${@:2}" >/dev/null 2>&1 && return 0; sleep .02; done; return 1; }
+running() { grep -q RUNNING /proc/asound/card0/pcm0p/sub0/status; }
+advancing() { local v; v=$(awk '/hw_ptr/{print $3}' /proc/asound/card0/pcm0p/sub0/status); [ "${v:-0}" -gt 0 ]; }
+sink_is() { [ "$(pactl get-default-sink 2>/dev/null)" = "$1" ]; }
+pids=()
+start() {
+    pids=()
+    rm -f /run/pipewire/pipewire-0 "$XDG_RUNTIME_DIR/pulse/native"
+    if [ "$arm" = bird ]; then
+        PIPEWIRE_CONFIG_DIR=$here pipewire 2>>/run/audio.log & pids+=($!)
+    else
+        # bird-init's order and its two readiness paths.
+        pipewire 2>>/run/audio.log & pids+=($!)
+        until [ -S /run/pipewire/pipewire-0 ]; do sleep .005; done
+        wireplumber 2>>/run/audio.log & pids+=($!)
+        pipewire-pulse 2>>/run/audio.log & pids+=($!)
+    fi
+}
+total() {
+    local p
+    for p in "${pids[@]}"; do cat "/proc/$p/$1"; done | awk "$2"
+}
+switches() { local p; for p in "${pids[@]}"; do cat /proc/"$p"/task/*/status; done | awk '/ctxt_switches/{n+=$2} END{print n}'; }
+
+if [ "$mode" = time ]; then
+    head -c 1920000 /dev/zero >/tmp/tone
+    # Read every file once, so both arms start from the page cache.
+    start; until_ok 400 sink_is "$codec"; kill "${pids[@]}"; wait; sleep .3
+    t0=$(ms)
+    start
+    until [ -S "$XDG_RUNTIME_DIR/pulse/native" ]; do sleep .005; done; pulse=$(ms)
+    until sink_is "$codec"; do sleep .005; done; ready=$(ms)
+    sleep 2
+    ticks=$(total stat '{n+=$14+$15} END{print n*10}')
+    pss=$(total smaps_rollup '/^Pss:/{n+=$2} END{print n}')
+    uss=$(total smaps_rollup '/^Private_/{n+=$2} END{print n}')
+    a=$(switches); sleep 5; b=$(switches)
+    # One client through Pulse, one through the ALSA plugin RetroArch uses.
+    for client in "paplay --raw --rate=48000 --channels=2 --format=s16le" "aplay -q -D pipewire -t raw -r 48000 -c 2 -f S16_LE"; do
+        for ((n = 0; n < 5; n++)); do
+            s=$(ms); $client /tmp/tone & c=$!
+            until advancing; do sleep .002; done
+            echo "start ${client%% *} $(($(ms) - s))"
+            kill "$c"; wait "$c" 2>/dev/null
+            # Close the output, so each start opens it again.
+            until grep -q closed /proc/asound/card0/pcm0p/sub0/status; do sleep .1; done
+        done
+    done
+    echo "RESULT $arm pulse=$((pulse - t0)) ready=$((ready - t0)) cpu=$ticks pss=$pss uss=$uss idle_switches=$((b - a)) processes=${#pids[@]}"
+    exit 0
+fi
+
+# ---- Behaviour ----
+failures=0
+ok() { if "${@:2}"; then echo "ok   $1"; else echo "FAIL $1"; failures=$((failures + 1)); fi; }
+equal() { [ "$1" = "$2" ] || { echo "     got '$1', want '$2'"; return 1; }; }
+volume() { pactl get-sink-volume "${1:-@DEFAULT_SINK@}" | grep -oE '[0-9]+%' | sort -u | tr -d '\n'; }
+muted() { pactl get-sink-mute "${1:-@DEFAULT_SINK@}"; }
+port() { pactl list sinks | awk -v s="$codec" '/Name:/{on=$2==s} on&&/Active Port/{print $3}'; }
+port_is() { [ "$(port)" = "$1" ]; }
+get() { "$control" get "$1" | cut -d' ' -f1; }
+# A client's name to the output it plays on.
+stream_sink() {
+    pw-link -l 2>/dev/null | awk -v a="$1" '$0 !~ /^ /{out=$1} index($0, "<- " a ":"){sub(/:.*/,"",out); print out}' | sort -u
+}
+stream_on() { [ "$(stream_sink "$1")" = "$2" ]; }
+play() { head -c 9600000 /dev/zero | exec pacat --raw --rate=48000 --channels=2 --format=s16le --client-name="$1" -n "$1" "${@:2}"; }
+
+/usr/lib/systemd/systemd-udevd --daemon 2>/dev/null
+start
+ok "the speaker is the default output" until_ok 300 sink_is "$codec"
+ok "the first volume read is the saved one" equal "$(volume)" 70%
+ok "it starts audible" equal "$(muted)" "Mute: no"
+ok "speaker route" equal "$(port)" bird-speaker
+ok "amplifier on" equal "$(get 'Speaker Switch')" 1
+ok "DAC on" equal "$(get 'DAC Playback Switch')" 1
+level=$(get 'Line Out Playback Volume')
+ok "analog level follows the volume" test "$level" = 25
+ok "card name" grep -q 'Name: alsa_card.platform-5096000.codec' <(pactl list cards)
+ok "sink priority" grep -q 'priority.session = "1000"' <(pactl list sinks)
+
+if [ -x "$here/bird-gain" ]; then
+    ok "bird-gain agrees at boot" "$here/bird-gain" 70 boot
+    ok "bird-gain sees sink, port and level" equal "$("$here/bird-gain" | cut -d' ' -f1,3-)" "$codec 70 no"
+    ok "bird-gain sets 35%" "$here/bird-gain" 35
+    ok "35% read back" equal "$(volume)" 35%
+    ok "bird-gain back to 70%" "$here/bird-gain" 70
+fi
+ok "analog level restored" equal "$(get 'Line Out Playback Volume')" "$level"
+
+play game & client=$!
+ok "a stream reaches the speaker" until_ok 150 stream_on game "$codec"
+ok "it plays" until_ok 150 running
+"$control" jack 1
+ok "headphones take over" until_ok 100 port_is bird-headphones
+ok "amplifier off" until_ok 50 equal "$(get 'Speaker Switch')" 0
+ok "same volume on headphones" equal "$(volume)" 70%
+ok "headphones audible" equal "$(muted)" "Mute: no"
+ok "still playing" running
+pactl set-sink-volume @DEFAULT_SINK@ 45%
+pactl set-sink-mute @DEFAULT_SINK@ 1
+ok "mute reaches the codec" until_ok 50 equal "$(get 'Line Out Playback Switch')" 0
+"$control" jack 0
+ok "speaker returns" until_ok 100 port_is bird-speaker
+ok "amplifier on again" until_ok 50 equal "$(get 'Speaker Switch')" 1
+ok "volume followed the jack" until_ok 50 equal "$(volume)" 45%
+ok "the new route is audible" equal "$(muted)" "Mute: no"
+
+# A second card arrives and leaves, as a USB headset would.
+play music & second=$!
+until_ok 100 stream_on music "$codec"
+module snd-aloop id=Headset index=1 pcm_substreams=1
+headset() { pactl list short sinks | awk '$2 !~ /5096000/ && $2 != "auto_null"{print $2; exit}'; }
+ok "a new card appears" until_ok 300 eval '[ -n "$(headset)" ]'
+other=$(headset)
+ok "in an ordinary profile" equal "${other##*.}" analog-stereo
+ok "it has the saved loudness" equal "$(volume "$other")" 45%
+pactl set-default-sink "$other"
+ok "the chosen default is published" until_ok 100 sink_is "$other"
+ok "streams follow the default" until_ok 100 stream_on game "$other"
+serial=$(pactl list short sink-inputs | head -1 | cut -f1)
+name=$(pactl list sink-inputs | awk '/media.name/{gsub(/"/,"",$3); print $3; exit}')
+pactl move-sink-input "$serial" "$codec"
+ok "a moved stream goes where it was sent" until_ok 100 stream_on "$name" "$codec"
+timeout 3 parecord --raw --device="$codec.monitor" >/tmp/monitor 2>/dev/null
+ok "the monitor records" test -s /tmp/monitor
+timeout 3 arecord -q -D pipewire -t raw -r 48000 -c 2 -f S16_LE >/tmp/mic 2>/dev/null
+ok "the default input records" test -s /tmp/mic
+pactl set-default-sink "$codec"
+until_ok 100 sink_is "$codec"
+pactl set-default-sink "$other"
+until_ok 100 sink_is "$other"
+# Unbinding disconnects the card under its users, like pulling a USB plug.
+echo snd_aloop.0 >/sys/bus/platform/drivers/snd_aloop/unbind &
+ok "the speaker takes over when the card leaves" until_ok 300 sink_is "$codec"
+ok "both streams come back" until_ok 100 eval 'stream_on game "$codec" && stream_on music "$codec"'
+
+kill $client $second; wait $client $second 2>/dev/null
+idle() { grep -q closed /proc/asound/card0/pcm0p/sub0/status; }
+ok "the output closes after the last sound" until_ok 400 idle
+
+# Order of arrival: clients first, sound server restarting under them.
+kill -9 "${pids[@]}"; wait 2>/dev/null
+start
+ok "it returns after a crash" until_ok 300 sink_is "$codec"
+ok "with the saved volume, not the last one" equal "$(volume)" 70%
+aplay -q -D pipewire -t raw -r 44100 -c 2 -f S16_LE /dev/zero & client=$!
+ok "an ALSA client plays" until_ok 200 running
+kill $client; wait $client 2>/dev/null
+
+before=$(total smaps_rollup '/^Private_/{n+=$2} END{print n}')
+for ((n = 0; n < 40; n++)); do timeout .2 aplay -q -D pipewire -t raw -r 48000 -c 2 -f S16_LE /dev/zero; done 2>/dev/null
+after=$(total smaps_rollup '/^Private_/{n+=$2} END{print n}')
+echo "     private memory after 40 streams: $before -> $after KiB"
+ok "no growth per stream" test $((after - before)) -lt 1000
+
+if [ "$arm" = bird ]; then
+    # The Bluetooth instance runs beside it and leaves the speaker alone.
+    wireplumber -p bluetooth 2>/run/bluetooth.log & bt=$!
+    sleep 4
+    ok "WirePlumber's Bluetooth instance stays up" kill -0 $bt
+    ok "it leaves the output alone" sink_is "$codec"
+    ok "it leaves the volume alone" equal "$(volume)" 70%
+    kill $bt; wait $bt 2>/dev/null
+fi
+for p in "${pids[@]}"; do ok "process $p survived" kill -0 "$p"; done
+[ "$failures" = 0 ] && echo "PASS audio session ($arm)" || { echo "FAILED $failures ($arm)"; tail -30 /run/audio.log; }
