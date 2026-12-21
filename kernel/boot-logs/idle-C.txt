@@ -1,0 +1,677 @@
+ 17:33:06  up   0:57,  0 users,  load average: 0.00, 0.00, 0.00
+MemTotal:        2038780 kB
+MemFree:         1430360 kB
+MemAvailable:    1905000 kB
+Buffers:          132508 kB
+Cached:           402232 kB
+SwapCached:            0 kB
+Active:            75012 kB
+Inactive:         469896 kB
+Active(anon):      10812 kB
+Inactive(anon):        0 kB
+Active(file):      64200 kB
+Inactive(file):   469896 kB
+Unevictable:           0 kB
+Mlocked:               0 kB
+SwapTotal:             0 kB
+SwapFree:              0 kB
+Dirty:                 0 kB
+Writeback:             0 kB
+AnonPages:         10404 kB
+Mapped:            20700 kB
+Shmem:               672 kB
+KReclaimable:       5244 kB
+Slab:              23324 kB
+SReclaimable:       5244 kB
+SUnreclaim:        18080 kB
+KernelStack:        1760 kB
+PageTables:          944 kB
+SecPageTables:         0 kB
+NFS_Unstable:          0 kB
+Bounce:                0 kB
+WritebackTmp:          0 kB
+CommitLimit:     1019388 kB
+Committed_AS:      74052 kB
+VmallocTotal:   135288315904 kB
+VmallocUsed:        6868 kB
+VmallocChunk:          0 kB
+Percpu:              448 kB
+HardwareCorrupted:     0 kB
+AnonHugePages:         0 kB
+ShmemHugePages:        0 kB
+ShmemPmdMapped:        0 kB
+FileHugePages:         0 kB
+FilePmdMapped:         0 kB
+CmaTotal:          32768 kB
+CmaFree:           29732 kB
+Balloon:               0 kB
+HugePages_Total:       0
+HugePages_Free:        0
+HugePages_Rsvd:        0
+HugePages_Surp:        0
+Hugepagesize:       2048 kB
+Hugetlb:               0 kB
+slabinfo - version: 2.1
+# name            <active_objs> <num_objs> <objsize> <objperslab> <pagesperslab> : tunables <limit> <batchcount> <sharedfactor> : slabdata <active_slabs> <num_slabs> <sharedavail>
+ext4_groupinfo_4k     60     78    152   26    1 : tunables    0    0    0 : slabdata      3      3      0
+ip6-frags              0      0    184   22    1 : tunables    0    0    0 : slabdata      0      0      0
+UDPv6                 48     66   1472   22    8 : tunables    0    0    0 : slabdata      3      3      0
+tw_sock_TCPv6          0      0    248   16    1 : tunables    0    0    0 : slabdata      0      0      0
+request_sock_TCPv6      0      0    320   25    2 : tunables    0    0    0 : slabdata      0      0      0
+TCPv6                  0      0   2432   13    8 : tunables    0    0    0 : slabdata      0      0      0
+nf_conntrack_expect      0      0    224   18    1 : tunables    0    0    0 : slabdata      0      0      0
+nf_conntrack           0      0    256   16    1 : tunables    0    0    0 : slabdata      0      0      0
+bio-120              120    128    128   32    1 : tunables    0    0    0 : slabdata      4      4      0
+30f0000.iommu          0      0   1024   16    4 : tunables    0    0    0 : slabdata      0      0      0
+io_kiocb               0      0    256   16    1 : tunables    0    0    0 : slabdata      0      0      0
+bfq_io_cq              0      0   1232   26    8 : tunables    0    0    0 : slabdata      0      0      0
+bio-248               28     32    256   16    1 : tunables    0    0    0 : slabdata      2      2      0
+mqueue_inode_cache     28     34    960   17    4 : tunables    0    0    0 : slabdata      2      2      0
+ovl_inode            168    184    704   23    4 : tunables    0    0    0 : slabdata      8      8      0
+fuse_request           0      0    168   24    1 : tunables    0    0    0 : slabdata      0      0      0
+fuse_inode             0      0    896   18    4 : tunables    0    0    0 : slabdata      0      0      0
+exfat_inode_cache    168    180    816   20    4 : tunables    0    0    0 : slabdata      9      9      0
+exfat_cache            0      0     40  102    1 : tunables    0    0    0 : slabdata      0      0      0
+fat_inode_cache      196    210    776   21    4 : tunables    0    0    0 : slabdata     10     10      0
+fat_cache            240    306     40  102    1 : tunables    0    0    0 : slabdata      3      3      0
+squashfs_inode_cache    616    621    704   23    4 : tunables    0    0    0 : slabdata     27     27      0
+jbd2_journal_head    240    272    120   34    1 : tunables    0    0    0 : slabdata      8      8      0
+ext2_inode_cache       0      0    824   19    4 : tunables    0    0    0 : slabdata      0      0      0
+ext4_inode_cache     132    145   1096   29    8 : tunables    0    0    0 : slabdata      5      5      0
+ext4_allocation_context    180    192    168   24    1 : tunables    0    0    0 : slabdata      8      8      0
+ext4_prealloc_space    240    252    112   36    1 : tunables    0    0    0 : slabdata      7      7      0
+ext4_io_end_vec      180    256     32  128    1 : tunables    0    0    0 : slabdata      2      2      0
+extent_status        360    408     40  102    1 : tunables    0    0    0 : slabdata      4      4      0
+mb_cache_entry       360    365     56   73    1 : tunables    0    0    0 : slabdata      5      5      0
+kioctx                 0      0    576   28    4 : tunables    0    0    0 : slabdata      0      0      0
+fanotify_perm_event      0      0    112   36    1 : tunables    0    0    0 : slabdata      0      0      0
+pid_namespace          0      0    576   28    4 : tunables    0    0    0 : slabdata      0      0      0
+UNIX                  84     90   1088   30    8 : tunables    0    0    0 : slabdata      3      3      0
+ip4-frags              0      0    200   20    1 : tunables    0    0    0 : slabdata      0      0      0
+ip_fib_trie          120    170     48   85    1 : tunables    0    0    0 : slabdata      2      2      0
+ip_fib_alias         120    146     56   73    1 : tunables    0    0    0 : slabdata      2      2      0
+UDP                   48     48   1344   24    8 : tunables    0    0    0 : slabdata      2      2      0
+tw_sock_TCP            0      0    248   16    1 : tunables    0    0    0 : slabdata      0      0      0
+request_sock_TCP      84    100    320   25    2 : tunables    0    0    0 : slabdata      4      4      0
+TCP                   12     14   2304   14    8 : tunables    0    0    0 : slabdata      1      1      0
+hugetlbfs_inode_cache     28     50    632   25    4 : tunables    0    0    0 : slabdata      2      2      0
+bio-264               56     75    320   25    2 : tunables    0    0    0 : slabdata      3      3      0
+request_queue         56     68    960   17    4 : tunables    0    0    0 : slabdata      4      4      0
+bio-184              720    735    192   21    1 : tunables    0    0    0 : slabdata     35     35      0
+biovec-max            72     72   4096    8    8 : tunables    0    0    0 : slabdata      9      9      0
+biovec-128            12     16   2048   16    8 : tunables    0    0    0 : slabdata      1      1      0
+ksm_mm_slot            0      0     48   85    1 : tunables    0    0    0 : slabdata      0      0      0
+user_namespace         0      0    896   18    4 : tunables    0    0    0 : slabdata      0      0      0
+uid_cache            180    192    128   32    1 : tunables    0    0    0 : slabdata      6      6      0
+iommu_iova_magazine     60     64   1024   16    4 : tunables    0    0    0 : slabdata      4      4      0
+QIPCRTR               28     38    832   19    4 : tunables    0    0    0 : slabdata      2      2      0
+sock_inode_cache     168    171    832   19    4 : tunables    0    0    0 : slabdata      9      9      0
+skbuff_ext_cache     240    256     64   64    1 : tunables    0    0    0 : slabdata      4      4      0
+skbuff_small_head    339    650    640   25    4 : tunables    0    0    0 : slabdata     26     26      0
+skbuff_head_cache    406    816    256   16    1 : tunables    0    0    0 : slabdata     51     51      0
+configfs_dir_cache    120    138     88   46    1 : tunables    0    0    0 : slabdata      3      3      0
+file_lease_cache       0      0    160   25    1 : tunables    0    0    0 : slabdata      0      0      0
+file_lock_ctx        240    292     56   73    1 : tunables    0    0    0 : slabdata      4      4      0
+fsnotify_inode_mark_connector    240    306     40  102    1 : tunables    0    0    0 : slabdata      3      3      0
+fsnotify_mark_connector      0      0     24  170    1 : tunables    0    0    0 : slabdata      0      0      0
+buffer_head         3120   3120    104   39    1 : tunables    0    0    0 : slabdata     80     80      0
+taskstats             56     69    688   23    4 : tunables    0    0    0 : slabdata      3      3      0
+mem_cgroup_per_node     12     19   1664   19    8 : tunables    0    0    0 : slabdata      1      1      0
+mem_cgroup            12     18   1728   18    8 : tunables    0    0    0 : slabdata      1      1      0
+pidfs_xattr_cache      0      0     16  256    1 : tunables    0    0    0 : slabdata      0      0      0
+pidfs_attr_cache     240    256     64   64    1 : tunables    0    0    0 : slabdata      4      4      0
+pde_opener           240    306     40  102    1 : tunables    0    0    0 : slabdata      3      3      0
+proc_inode_cache     588    598    696   23    4 : tunables    0    0    0 : slabdata     26     26      0
+seq_file             240    272    120   34    1 : tunables    0    0    0 : slabdata      8      8      0
+sigqueue             300    306     80   51    1 : tunables    0    0    0 : slabdata      6      6      0
+bdev_cache            24     38   1664   19    8 : tunables    0    0    0 : slabdata      2      2      0
+shmem_inode_cache   1148   1166    736   22    4 : tunables    0    0    0 : slabdata     53     53      0
+kernfs_iattrs_cache    180    204     80   51    1 : tunables    0    0    0 : slabdata      4      4      0
+kernfs_node_cache  16860  16860    136   30    1 : tunables    0    0    0 : slabdata    562    562      0
+mnt_cache            224    231    384   21    2 : tunables    0    0    0 : slabdata     11     11      0
+bfilp                 56     64    256   16    1 : tunables    0    0    0 : slabdata      4      4      0
+filp                 900    903    192   21    1 : tunables    0    0    0 : slabdata     43     43      0
+inode_cache          420   1144    624   26    4 : tunables    0    0    0 : slabdata     44     44      0
+dentry              2880   3738    192   21    1 : tunables    0    0    0 : slabdata    178    178      0
+names_cache         1140   1155    192   21    1 : tunables    0    0    0 : slabdata     55     55      0
+net_namespace          0      0   3328    9    8 : tunables    0    0    0 : slabdata      0      0      0
+key_jar              140    144    256   16    1 : tunables    0    0    0 : slabdata      9      9      0
+nsproxy              180    224     72   56    1 : tunables    0    0    0 : slabdata      4      4      0
+vm_area_struct      1260   1764    192   21    1 : tunables    0    0    0 : slabdata     84     84      0
+files_cache          168    184    704   23    4 : tunables    0    0    0 : slabdata      8      8      0
+signal_cache         204    224   1152   28    8 : tunables    0    0    0 : slabdata      8      8      0
+sighand_cache        168    180   2112   15    8 : tunables    0    0    0 : slabdata     12     12      0
+task_struct          192    192   3712    8    8 : tunables    0    0    0 : slabdata     24     24      0
+anon_vma             960   1131    104   39    1 : tunables    0    0    0 : slabdata     29     29      0
+perf_event             0      0   1120   29    8 : tunables    0    0    0 : slabdata      0      0      0
+pool_workqueue       336    336    512   16    2 : tunables    0    0    0 : slabdata     21     21      0
+radix_tree_node     2716   2716    584   28    4 : tunables    0    0    0 : slabdata     97     97      0
+task_group           140    147    384   21    2 : tunables    0    0    0 : slabdata      7      7      0
+maple_node           844   1008    256   16    1 : tunables    0    0    0 : slabdata     63     63      0
+mm_struct             96    105   1536   21    8 : tunables    0    0    0 : slabdata      5      5      0
+vmap_area           1860   1904     72   56    1 : tunables    0    0    0 : slabdata     34     34      0
+kmalloc-cg-8k          0      0   8192    4    8 : tunables    0    0    0 : slabdata      0      0      0
+kmalloc-cg-4k         44     48   4096    8    8 : tunables    0    0    0 : slabdata      6      6      0
+kmalloc-cg-2k         96     96   2048   16    8 : tunables    0    0    0 : slabdata      6      6      0
+kmalloc-cg-1k         84     96   1024   16    4 : tunables    0    0    0 : slabdata      6      6      0
+kmalloc-cg-512       168    176    512   16    2 : tunables    0    0    0 : slabdata     11     11      0
+kmalloc-cg-256       140    144    256   16    1 : tunables    0    0    0 : slabdata      9      9      0
+kmalloc-cg-128       360    384    128   32    1 : tunables    0    0    0 : slabdata     12     12      0
+kmalloc-cg-64       1200   2048     64   64    1 : tunables    0    0    0 : slabdata     32     32      0
+kmalloc-cg-32        240    256     32  128    1 : tunables    0    0    0 : slabdata      2      2      0
+kmalloc-cg-16        360    512     16  256    1 : tunables    0    0    0 : slabdata      2      2      0
+kmalloc-cg-8         240    512      8  512    1 : tunables    0    0    0 : slabdata      1      1      0
+kmalloc-cg-192       600    609    192   21    1 : tunables    0    0    0 : slabdata     29     29      0
+kmalloc-cg-96        240    252     96   42    1 : tunables    0    0    0 : slabdata      6      6      0
+dma-kmalloc-8k         0      0   8192    4    8 : tunables    0    0    0 : slabdata      0      0      0
+dma-kmalloc-4k         0      0   4096    8    8 : tunables    0    0    0 : slabdata      0      0      0
+dma-kmalloc-2k         0      0   2048   16    8 : tunables    0    0    0 : slabdata      0      0      0
+dma-kmalloc-1k         0      0   1024   16    4 : tunables    0    0    0 : slabdata      0      0      0
+dma-kmalloc-512        0      0    512   16    2 : tunables    0    0    0 : slabdata      0      0      0
+dma-kmalloc-256        0      0    256   16    1 : tunables    0    0    0 : slabdata      0      0      0
+dma-kmalloc-128        0      0    128   32    1 : tunables    0    0    0 : slabdata      0      0      0
+dma-kmalloc-64         0      0     64   64    1 : tunables    0    0    0 : slabdata      0      0      0
+dma-kmalloc-32         0      0     32  128    1 : tunables    0    0    0 : slabdata      0      0      0
+dma-kmalloc-16         0      0     16  256    1 : tunables    0    0    0 : slabdata      0      0      0
+dma-kmalloc-8          0      0      8  512    1 : tunables    0    0    0 : slabdata      0      0      0
+dma-kmalloc-192        0      0    192   21    1 : tunables    0    0    0 : slabdata      0      0      0
+dma-kmalloc-96         0      0     96   42    1 : tunables    0    0    0 : slabdata      0      0      0
+kmalloc-rcl-8k         0      0   8192    4    8 : tunables    0    0    0 : slabdata      0      0      0
+kmalloc-rcl-4k         0      0   4096    8    8 : tunables    0    0    0 : slabdata      0      0      0
+kmalloc-rcl-2k         0      0   2048   16    8 : tunables    0    0    0 : slabdata      0      0      0
+kmalloc-rcl-1k         0      0   1024   16    4 : tunables    0    0    0 : slabdata      0      0      0
+kmalloc-rcl-512        0      0    512   16    2 : tunables    0    0    0 : slabdata      0      0      0
+kmalloc-rcl-256        0      0    256   16    1 : tunables    0    0    0 : slabdata      0      0      0
+kmalloc-rcl-128       60     64    128   32    1 : tunables    0    0    0 : slabdata      2      2      0
+kmalloc-rcl-64       180    192     64   64    1 : tunables    0    0    0 : slabdata      3      3      0
+kmalloc-rcl-32       120    128     32  128    1 : tunables    0    0    0 : slabdata      1      1      0
+kmalloc-rcl-16        60    256     16  256    1 : tunables    0    0    0 : slabdata      1      1      0
+kmalloc-rcl-8          0      0      8  512    1 : tunables    0    0    0 : slabdata      0      0      0
+kmalloc-rcl-192      240    252    192   21    1 : tunables    0    0    0 : slabdata     12     12      0
+kmalloc-rcl-96       660    672     96   42    1 : tunables    0    0    0 : slabdata     16     16      0
+kmalloc-8k           216    216   8192    4    8 : tunables    0    0    0 : slabdata     54     54      0
+kmalloc-4k           228    232   4096    8    8 : tunables    0    0    0 : slabdata     29     29      0
+kmalloc-2k           288    288   2048   16    8 : tunables    0    0    0 : slabdata     18     18      0
+kmalloc-1k           804    944   1024   16    4 : tunables    0    0    0 : slabdata     59     59      0
+kmalloc-512         1667   1680    512   16    2 : tunables    0    0    0 : slabdata    105    105      0
+kmalloc-256         1722   1760    256   16    1 : tunables    0    0    0 : slabdata    110    110      0
+kmalloc-128          876    896    128   32    1 : tunables    0    0    0 : slabdata     28     28      0
+kmalloc-64          2529   2560     64   64    1 : tunables    0    0    0 : slabdata     40     40      0
+kmalloc-32          2400   2432     32  128    1 : tunables    0    0    0 : slabdata     19     19      0
+kmalloc-16          4140   4352     16  256    1 : tunables    0    0    0 : slabdata     17     17      0
+kmalloc-8           4440   4608      8  512    1 : tunables    0    0    0 : slabdata      9      9      0
+kmalloc-192         1560   1575    192   21    1 : tunables    0    0    0 : slabdata     75     75      0
+kmalloc-96          1740   1764     96   42    1 : tunables    0    0    0 : slabdata     42     42      0
+kmem_cache_node      151    160    128   32    1 : tunables    0    0    0 : slabdata      5      5      0
+kmem_cache           151    168    192   21    1 : tunables    0    0    0 : slabdata      8      8      0
+0x00000000ae4c212c-0x00000000676b59cc    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x00000000676b59cc-0x000000001b431daa    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x000000001b431daa-0x00000000acd024c0    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x00000000acd024c0-0x000000001ac10a59    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x000000001ac10a59-0x000000008a434cfc    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x000000008a434cfc-0x00000000b7bcf1e2    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x000000003fe53590-0x00000000002ba8d2   24576 execmem_alloc_rw+0x10/0x20 pages=5 vmalloc
+0x00000000d5e046bb-0x00000000f47a3148    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x00000000f47a3148-0x00000000d21661e5    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x00000000d21661e5-0x00000000fb22d72b    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x00000000fb22d72b-0x000000003a6bfc81    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x000000003a6bfc81-0x000000007309cdec    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x000000007309cdec-0x000000006a24d0c3    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x000000006a24d0c3-0x000000009f375d36   24576 execmem_alloc_rw+0x10/0x20 pages=5 vmalloc
+0x000000008f224dcb-0x000000006c6c09f1    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x000000006c6c09f1-0x00000000e29402c9  430080 execmem_alloc_rw+0x10/0x20 pages=104 vmalloc
+0x000000001e7189ac-0x00000000f74fbed8  114688 execmem_alloc_rw+0x10/0x20 pages=27 vmalloc
+0x0000000094276f62-0x0000000016c7e8df   20480 execmem_alloc_rw+0x10/0x20 pages=4 vmalloc
+0x0000000016c7e8df-0x000000000eb69977    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x000000000eb69977-0x00000000b14d581e   69632 execmem_alloc_rw+0x10/0x20 pages=16 vmalloc
+0x00000000b8920845-0x000000001f635c95 11206656 paging_init+0x2c8/0x380 phys=0x0000000040200000 vmap
+0x0000000091409fc4-0x00000000cf5d4d49  262144 paging_init+0x314/0x380 phys=0x0000000041000000 vmap
+0x00000000cf5d4d49-0x00000000233498b2 1511424 paging_init+0x330/0x380 phys=0x0000000041040000 vmap
+0x00000000a6919ca8-0x00000000acd063c6   20480 start_kernel+0x560/0x704 pages=4 vmalloc
+0x00000000acd063c6-0x00000000fd237d75    8192 gen_pool_add_owner+0x4c/0xd0 pages=1 vmalloc
+0x000000002bb11dd0-0x000000008a67f83b   20480 start_kernel+0x560/0x704 pages=4 vmalloc
+0x000000008a67f83b-0x0000000009a8234c    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000007010000 ioremap
+0x00000000f7cda72a-0x00000000a7a171e1   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000a7a171e1-0x00000000fb22b6a6    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000003009000 ioremap
+0x000000005320b22c-0x0000000074d29be5   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x0000000074d29be5-0x0000000015a28579    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000005070000 ioremap
+0x00000000ada1a0ce-0x0000000008556d0d   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x0000000008556d0d-0x000000004b912f15    8192 __ioremap_prot+0x58/0xd0 phys=0x000000000300b000 ioremap
+0x0000000099cc4721-0x0000000024ecf842   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x0000000024ecf842-0x00000000074d7c01    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000005000000 ioremap
+0x000000005c4a3bda-0x0000000058e931c6   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x0000000058e931c6-0x000000004704b41a    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000005100000 ioremap
+0x00000000cfe06f83-0x0000000098ee09e3   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x0000000098ee09e3-0x000000009d81fd22    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000005101000 ioremap
+0x000000009071b3b1-0x0000000031aaeb56   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x0000000031aaeb56-0x000000005a7411db    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000001008000 ioremap
+0x000000006d0fb1f9-0x000000001aa5aa64   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000001aa5aa64-0x000000006bd3b9d4    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000006510000 ioremap
+0x00000000f146627e-0x00000000ce03462a   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000ce03462a-0x0000000083b4f3db    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000005101000 ioremap
+0x0000000027080176-0x00000000ce46061c    8192 dma_common_contiguous_remap+0x88/0xc0 dma-coherent
+0x00000000d4d9a572-0x00000000af967720   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000e51d6a05-0x00000000ad5f177b   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000f748971a-0x000000005bc5369d   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x0000000003113f83-0x0000000041850f7f  200704 __ioremap_prot+0x58/0xd0 phys=0x0000000000028000 ioremap
+0x0000000046079404-0x00000000a44202c8   69632 __ioremap_prot+0x58/0xd0 phys=0x00000000030f0000 ioremap
+0x00000000140646a9-0x000000000f3b3766  266240 __ioremap_prot+0x58/0xd0 phys=0x0000000001800000 ioremap
+0x000000003b37c380-0x00000000f221bd62   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000d761c40b-0x00000000a6b474dd   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000a6b474dd-0x000000003547af22  528384 dma_common_contiguous_remap+0x88/0xc0 dma-coherent
+0x000000002775e66d-0x00000000d5f0a5c7   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000000af05f60-0x000000008122e89b 1576960 __ioremap_prot+0x58/0xd0 phys=0x0000000001100000 ioremap
+0x000000006887594e-0x00000000139ead40   16384 n_tty_open+0x1c/0xb0 pages=3 vmalloc
+0x00000000ac2914d8-0x000000007a84da2a    8192 bpf_prog_alloc_no_stats+0x44/0x220 pages=1 vmalloc
+0x00000000ec970b7d-0x00000000b8cbeef2 1388544 dma_common_contiguous_remap+0x88/0xc0 dma-coherent
+0x00000000b073ea9f-0x00000000c866c5cd   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000a55254db-0x000000006ed841b8   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000957b5a15-0x000000009ce74a1e   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000006fade295-0x00000000af1b942e   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000af76ae55-0x0000000057bbb0d6   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000004cd2888c-0x00000000b5ed6ed4 2101248 bpf_jit_alloc_exec+0x18/0x30 pages=512 vmalloc
+0x00000000b8106b4d-0x000000009f60e98b   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000007761272a-0x000000001e3ae6f6   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000e15ae2f9-0x000000009f71b3d3   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000ec9d5915-0x000000002908fd56   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000009a15507b-0x000000000b0d4904   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000b1890b33-0x0000000064ed6819   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000002ba8d2-0x000000004ae34434    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x000000004ae34434-0x000000007544326c    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x000000007544326c-0x000000004f90f10c    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x000000004f90f10c-0x00000000e434a2c9    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x00000000e434a2c9-0x00000000f2b49f4b    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x00000000f2b49f4b-0x0000000052ecf48d   12288 execmem_alloc_rw+0x10/0x20 pages=2 vmalloc
+0x0000000051d28613-0x00000000a749f1f6   65536 execmem_alloc_rw+0x10/0x20 pages=15 vmalloc
+0x000000009f375d36-0x000000008341a82e   12288 execmem_alloc_rw+0x10/0x20 pages=2 vmalloc
+0x000000008341a82e-0x00000000e330c3cc    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x00000000e330c3cc-0x000000001023fce0    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x000000001023fce0-0x000000002102d6b0   16384 execmem_alloc_rw+0x10/0x20 pages=3 vmalloc
+0x000000002102d6b0-0x00000000f853db87  307200 execmem_alloc_rw+0x10/0x20 pages=74 vmalloc
+0x000000001bb21edc-0x0000000000cb1a84    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x0000000000cb1a84-0x00000000c6b1eaf9    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x0000000056916ad1-0x0000000091409fc4  458752 paging_init+0x2f8/0x380 phys=0x0000000040f90000 vmap
+0x000000003b02c216-0x0000000035d66299   20480 start_kernel+0x560/0x704 pages=4 vmalloc
+0x0000000035d66299-0x0000000004d4820e    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000003001000 ioremap
+0x00000000cd8a2304-0x000000005f38fafa   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000005f38fafa-0x00000000474e139e    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000003002000 ioremap
+0x00000000c801b225-0x00000000f088503d   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000f088503d-0x000000003f086a0a    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000003006000 ioremap
+0x0000000033f206f1-0x0000000061afa3cd    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000001008000 ioremap
+0x000000003442fcf0-0x000000005cdb281c   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000005cdb281c-0x0000000075219973    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000005000000 ioremap
+0x0000000026e1bd25-0x000000003e4d5ccf   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000003e4d5ccf-0x000000003a07887e    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000004020000 ioremap
+0x00000000789dfbc0-0x000000000d104ec3   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000000d104ec3-0x000000002bd5ebd7    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000005200000 ioremap
+0x00000000a2b09f75-0x00000000bf38bf29   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000bf38bf29-0x00000000177f94fa    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000005310000 ioremap
+0x00000000621783b4-0x00000000c252985e    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000006511000 ioremap
+0x0000000098d4c2aa-0x0000000010a1b55d   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x0000000010a1b55d-0x000000002b02c52b    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000005100000 ioremap
+0x0000000069ad1cca-0x00000000d4e5f60f    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000001904000 ioremap
+0x00000000b5bec154-0x00000000ceb015a9   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000c5462442-0x000000008fb07f6a   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000a44202c8-0x000000001a5f0be9  184320 pcpu_mem_zalloc+0x34/0x80 pages=44 vmalloc
+0x0000000009a0d624-0x00000000288251bf   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000009ab5373e-0x000000009b5ff8f8   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x0000000081533d76-0x000000003e51fbe8   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x0000000063db685b-0x000000008bfb8d55   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000d8ffa128-0x00000000d720c253   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000002d77a482-0x000000002fd4b014   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000008ca26ded-0x00000000c66bcda7   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000006009239c-0x0000000036758a71   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x0000000008c5294d-0x00000000ebd778ad   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000949e1c07-0x0000000041f7bdee   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000f4c93f3c-0x00000000e208d379   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000005a9debdc-0x00000000b48b229f   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000e193b2dc-0x00000000cf55962a   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x0000000039d36b34-0x00000000cba533a9   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000ba90c7b6-0x000000000efc7de4   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000ba9ca64e-0x000000008949ecf6   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000e52fc822-0x00000000ec71a091   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000be0683ed-0x00000000f63a233a   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000ad1293a7-0x0000000060712e9e   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x0000000052ecf48d-0x00000000b6001d23   12288 execmem_alloc_rw+0x10/0x20 pages=2 vmalloc
+0x00000000b6001d23-0x000000003e440669   12288 execmem_alloc_rw+0x10/0x20 pages=2 vmalloc
+0x000000003e440669-0x00000000b1077536   24576 execmem_alloc_rw+0x10/0x20 pages=5 vmalloc
+0x00000000b1077536-0x0000000060f89397   12288 execmem_alloc_rw+0x10/0x20 pages=2 vmalloc
+0x0000000060f89397-0x00000000baae5a92    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x00000000a749f1f6-0x00000000ba11b1b1   49152 execmem_alloc_rw+0x10/0x20 pages=11 vmalloc
+0x00000000f853db87-0x00000000263fd5b7   49152 execmem_alloc_rw+0x10/0x20 pages=11 vmalloc
+0x00000000e29402c9-0x000000004db2afcd   69632 execmem_alloc_rw+0x10/0x20 pages=16 vmalloc
+0x00000000f74fbed8-0x00000000d806e9a7   28672 execmem_alloc_rw+0x10/0x20 pages=6 vmalloc
+0x00000000c6b1eaf9-0x000000006ff16ac2    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x00000000a83ab85f-0x0000000082a172bc   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x0000000082a172bc-0x00000000f4efee6b    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000003000000 ioremap
+0x00000000fa2b1399-0x000000003999e7e2   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000003999e7e2-0x00000000bd4746d9    8192 gen_pool_add_owner+0x4c/0xd0 pages=1 vmalloc
+0x00000000fbd0a0e9-0x00000000749cac88    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000007022000 ioremap
+0x00000000a357568c-0x000000008efba684    8192 __ioremap_prot+0x58/0xd0 phys=0x000000000300a000 ioremap
+0x000000006fc1565a-0x00000000cd9b274c   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000cd9b274c-0x000000002437ab58    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000005096000 ioremap
+0x00000000f89aeeb4-0x00000000286d0929   20480 fork_idle+0x7c/0xfc pages=4 vmalloc
+0x00000000286d0929-0x000000007b06f451    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000004021000 ioremap
+0x0000000082981b60-0x000000001f20861a    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000004022000 ioremap
+0x00000000671483ee-0x0000000091073a80   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x0000000091073a80-0x00000000c548adc9    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000005311000 ioremap
+0x00000000035a6f46-0x00000000d00b3664   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000d00b3664-0x00000000d047e429    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000005101000 ioremap
+0x00000000a26859ca-0x000000001bac2025   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000001bac2025-0x00000000b1e0ed95    8192 dma_common_contiguous_remap+0x88/0xc0 dma-coherent
+0x000000007ae7f8ea-0x00000000c672aa4e   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000c672aa4e-0x000000006a3e621e    8192 dma_common_contiguous_remap+0x88/0xc0 dma-coherent
+0x0000000033a88aeb-0x00000000ae6c5767   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000ae6c5767-0x00000000b09cb416  266240 dma_common_contiguous_remap+0x88/0xc0 dma-coherent
+0x00000000b09cb416-0x0000000066a2172f    8192 dma_common_contiguous_remap+0x88/0xc0 dma-coherent
+0x000000001488c41c-0x00000000361ea204   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000b329a0f6-0x000000005212d16c   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000b337acfc-0x00000000c0ca3845   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x0000000055005283-0x0000000023449deb   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000000f299669-0x0000000098ad8362   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x0000000011485e51-0x0000000008998925   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000003841d331-0x000000007bdac70a   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000248d03d0-0x0000000018ced334   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000006fcb6617-0x00000000ac2914d8  135168 __ioremap_prot+0x58/0xd0 phys=0x0000000001280000 ioremap
+0x0000000079fbc981-0x00000000ec970b7d  135168 __ioremap_prot+0x58/0xd0 phys=0x00000000012a0000 ioremap
+0x000000001cbba438-0x00000000e6933622   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000006fe7a6fd-0x000000001c53bc7a   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000266f219e-0x000000000572368e   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000149102fa-0x000000002987c3d8   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000bf9a9297-0x00000000fef477a4   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000001bb8fa52-0x00000000957b8d84   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000f09faf94-0x0000000068f147c9   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x0000000027e1c9ba-0x000000008b0fd4e5   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000971f7929-0x00000000b3ecf95f   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000a578c0c3-0x000000003ad6668a   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000650d0a5f-0x00000000f7c69741   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x0000000089b6941c-0x00000000430ebc21   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000e3902663-0x00000000bd7541ac   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000f1c44d67-0x000000001322b253   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000000085e090-0x00000000d409203d   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000006e67ff73-0x00000000b31a1f00  360448 pcpu_get_vm_areas+0x0/0x1130 vmalloc
+0x00000000e9f56ada-0x000000000276612c   45056 execmem_alloc_rw+0x10/0x20 pages=10 vmalloc
+0x000000000276612c-0x00000000081db465   12288 execmem_alloc_rw+0x10/0x20 pages=2 vmalloc
+0x00000000081db465-0x00000000ae4c212c    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x00000000baae5a92-0x000000005078db7f    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x000000005078db7f-0x00000000d91c75fe    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x00000000d91c75fe-0x000000009872d813    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x000000009872d813-0x0000000051d28613  421888 execmem_alloc_rw+0x10/0x20 pages=102 vmalloc
+0x00000000ba11b1b1-0x0000000049631570   12288 execmem_alloc_rw+0x10/0x20 pages=2 vmalloc
+0x0000000049631570-0x0000000063e6a91e    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x0000000063e6a91e-0x00000000d5e046bb   12288 execmem_alloc_rw+0x10/0x20 pages=2 vmalloc
+0x00000000263fd5b7-0x000000008f224dcb   49152 execmem_alloc_rw+0x10/0x20 pages=11 vmalloc
+0x000000004db2afcd-0x000000001e7189ac   69632 execmem_alloc_rw+0x10/0x20 pages=16 vmalloc
+0x00000000d806e9a7-0x00000000c157ba6a   20480 execmem_alloc_rw+0x10/0x20 pages=4 vmalloc
+0x00000000c157ba6a-0x00000000c013f858    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x00000000c013f858-0x00000000898bf7e7    8192 execmem_alloc_rw+0x10/0x20 pages=1 vmalloc
+0x000000001f635c95-0x0000000056916ad1 3014656 paging_init+0x2e0/0x380 phys=0x0000000040cb0000 vmap
+0x00000000233498b2-0x00000000e3d74df3    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000003021000 ioremap
+0x00000000e56e8a1d-0x000000003df0205e   12288 __ioremap_prot+0x58/0xd0 phys=0x0000000003022000 ioremap
+0x0000000019eb4dd9-0x0000000007c25aaa   20480 start_kernel+0x560/0x704 pages=4 vmalloc
+0x0000000007c25aaa-0x0000000003bae449    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000007010000 ioremap
+0x0000000081b40a16-0x000000007e57eca3   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000007e57eca3-0x00000000f3104c7a    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000007010000 ioremap
+0x000000006e9e6b84-0x00000000f734f09f   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000f734f09f-0x0000000084a7b1de    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000007000000 ioremap
+0x000000000b10387d-0x0000000019cf0c1e   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x0000000019cf0c1e-0x000000006daac0b8    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000007081000 ioremap
+0x000000005d32715c-0x000000000ae403c2   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000000ae403c2-0x000000006d99be30    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000005070000 ioremap
+0x0000000060994cf4-0x00000000b18e41b5   20480 fork_idle+0x7c/0xfc pages=4 vmalloc
+0x00000000b18e41b5-0x00000000e6e2d9ea    8192 dma_common_contiguous_remap+0x88/0xc0 dma-coherent
+0x000000007c077ae7-0x000000003372202e   20480 fork_idle+0x7c/0xfc pages=4 vmalloc
+0x000000003372202e-0x000000001b78a410    8192 dma_common_contiguous_remap+0x88/0xc0 dma-coherent
+0x0000000015fe2abe-0x000000001a433210   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000001a433210-0x00000000e8ff3a14    8192 dma_common_contiguous_remap+0x88/0xc0 dma-coherent
+0x00000000fc041229-0x000000008acbcb9d   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000008acbcb9d-0x00000000e13013ab    8192 __ioremap_prot+0x58/0xd0 phys=0x0000000001008000 ioremap
+0x00000000b886ce62-0x0000000019be42c3    8192 dma_common_contiguous_remap+0x88/0xc0 dma-coherent
+0x00000000c4a93f64-0x000000002410eea7    8192 dma_common_contiguous_remap+0x88/0xc0 dma-coherent
+0x0000000066a2172f-0x00000000204fe839   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000204fe839-0x00000000f973ee2e    8192 dma_common_contiguous_remap+0x88/0xc0 dma-coherent
+0x0000000015a20189-0x00000000e42eed88   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000e42eed88-0x00000000dbce4e71    8192 dma_common_contiguous_remap+0x88/0xc0 dma-coherent
+0x000000001b26d653-0x0000000062ace6a8   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x0000000000e9deb4-0x000000003189bb4a   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000df225b9a-0x00000000169f662a   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x0000000041850f7f-0x000000006b51717e   16384 n_tty_open+0x1c/0xb0 pages=3 vmalloc
+0x00000000cea46886-0x00000000f47fa4ca   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000003f7e94d7-0x00000000850cdbb0   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x0000000032f6894d-0x00000000868cc180   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000008c4feec9-0x00000000da102ff9   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000625e820e-0x0000000008665320   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000002113bdcd-0x000000001349e2b8  626688 zstd_init+0x50/0x90 pages=152 vmalloc
+0x000000005cf81a48-0x00000000ebbd7f20   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000b2d881f7-0x00000000225cd6da   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x0000000092b942a3-0x0000000022378917   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000fe17e726-0x00000000708dc6b4   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000f67ad1bb-0x0000000013966df6  147456 kernel_read_file+0x2c8/0x300 pages=35 vmalloc
+0x000000004d085444-0x0000000054198287   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000001d308610-0x00000000e7ce41a7   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000d13ff1d7-0x000000002e26dcd3   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000e12b3144-0x00000000af9e635f   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x000000001c011120-0x0000000040d70d5a   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000d57b76dd-0x00000000e764401c   20480 kernel_clone+0x6c/0x3e0 pages=4 vmalloc
+0x00000000cd68c5bc-0x0000000027080176   20480 unpurged vm_area
+0x00000000a4d33a19-0x00000000bc7761c6   20480 unpurged vm_area
+0x00000000c8caf865-0x0000000076e8e33c    8192 unpurged vm_area
+0x00000000bfd5dd3e-0x0000000013dbd874   20480 unpurged vm_area
+0x000000006029142f-0x0000000070efb0a0   20480 unpurged vm_area
+0x00000000732ea3fb-0x000000008021fb09   20480 unpurged vm_area
+0x00000000713ade41-0x0000000026b29b0c   20480 unpurged vm_area
+0x00000000f0db8dd9-0x0000000088586e44   20480 unpurged vm_area
+0x000000007687e02a-0x000000001326e0f4   20480 unpurged vm_area
+0x000000005db9f810-0x00000000613a0afe   20480 unpurged vm_area
+0x00000000ede44ecf-0x0000000034bc7930   20480 unpurged vm_area
+0x00000000ebd45aa1-0x0000000061242bd6   20480 unpurged vm_area
+0x00000000ddeffeeb-0x00000000a8dac549   20480 unpurged vm_area
+0x000000003d5bc72c-0x00000000d185209f   20480 unpurged vm_area
+0x000000000db80028-0x0000000022617bda   20480 unpurged vm_area
+0x000000003fcd3bdb-0x0000000004f145d7    8192 unpurged vm_area
+0x00000000c0ca3845-0x000000007763c20f    8192 unpurged vm_area
+0x000000001a5f0be9-0x00000000a75f787d    8192 unpurged vm_area
+0x0000000024e63359-0x00000000f0b6e232    8192 unpurged vm_area
+0x00000000288251bf-0x000000006d14ba6b    8192 unpurged vm_area
+0x00000000517a8b97-0x000000002df5a277   20480 unpurged vm_area
+0x000000002df5a277-0x000000009a641646    8192 unpurged vm_area
+0x00000000fc88871c-0x000000007a45ef2e    8192 unpurged vm_area
+0x00000000f221bd62-0x000000008b4c1faf    8192 unpurged vm_area
+0x00000000684a8bf7-0x00000000ae714688   20480 unpurged vm_area
+0x000000004055f94f-0x00000000bc65336b   20480 unpurged vm_area
+0x00000000c5efe020-0x000000003be7532a   20480 unpurged vm_area
+0x000000007bb90158-0x0000000065a2b7da   20480 unpurged vm_area
+0x00000000c3e41dcc-0x00000000c1a3f859   20480 unpurged vm_area
+0x0000000080a7fa51-0x00000000849995e9   20480 unpurged vm_area
+0x00000000c551f58f-0x0000000014607550   20480 unpurged vm_area
+0x0000000035d10728-0x00000000ee51fd5a   20480 unpurged vm_area
+0x00000000ef1355ca-0x00000000faa80451   20480 unpurged vm_area
+0x0000000028f04c24-0x00000000e407b331   20480 unpurged vm_area
+0x000000005c03e710-0x000000006110d180   20480 unpurged vm_area
+0x00000000fb3f47a2-0x00000000a09289a7   20480 unpurged vm_area
+0x000000005241a062-0x00000000774d1897   20480 unpurged vm_area
+0x000000002cb2d03b-0x00000000f170a48e   20480 unpurged vm_area
+0x000000004643e425-0x0000000036cf3a9d   20480 unpurged vm_area
+0x00000000a7afc50c-0x000000000625fa90   20480 unpurged vm_area
+0x00000000eb07469e-0x0000000020bc7164   20480 unpurged vm_area
+0x00000000084bf22c-0x000000009bc50271   20480 unpurged vm_area
+0x00000000e242669b-0x000000006a766751   20480 unpurged vm_area
+0x000000008df93d81-0x000000001371033a   20480 unpurged vm_area
+0x00000000d37c8b6f-0x00000000fc39c57a   20480 unpurged vm_area
+0x00000000517c7d8b-0x00000000c355f6a6   20480 unpurged vm_area
+0x00000000f0a6a23b-0x0000000016ad25f3   20480 unpurged vm_area
+0x000000009a7808fe-0x00000000223d2d8a   20480 unpurged vm_area
+0x000000000db0ba64-0x0000000024e63359   20480 unpurged vm_area
+0x00000000850cdbb0-0x00000000cd79c162    8192 unpurged vm_area
+0x000000007a45ef2e-0x000000008c5df95c    8192 unpurged vm_area
+0x000000009b5ff8f8-0x000000006106d733    8192 unpurged vm_area
+0x00000000868cc180-0x00000000094aa257    8192 unpurged vm_area
+0x00000000da102ff9-0x0000000059c48b37    8192 unpurged vm_area
+0x00000000d5f0a5c7-0x0000000032757dd5    8192 unpurged vm_area
+0x00000000a77a1c6b-0x00000000a984e616   20480 unpurged vm_area
+0x0000000049d11a07-0x000000008d8762d8   20480 unpurged vm_area
+0x0000000023dbafd1-0x00000000741594fa   20480 unpurged vm_area
+0x000000007b9f957f-0x00000000de8c81da   20480 unpurged vm_area
+0x000000005381f9cd-0x00000000fa8bccc7   20480 unpurged vm_area
+0x0000000046d64f92-0x00000000cde20e9f   20480 unpurged vm_area
+0x000000000a40ecae-0x000000009d561ffd   20480 unpurged vm_area
+0x00000000dddef69e-0x00000000d566f4ba   20480 unpurged vm_area
+0x000000002a777f9d-0x000000008b9eb464   20480 unpurged vm_area
+0x00000000fd577087-0x000000007bb93d0b   20480 unpurged vm_area
+0x000000002080489c-0x0000000027a9aa8c   20480 unpurged vm_area
+0x00000000321ad155-0x00000000fbb2dfdf   20480 unpurged vm_area
+0x00000000014c2844-0x000000002d3c1464   20480 unpurged vm_area
+0x0000000032178831-0x000000007b36661f   20480 unpurged vm_area
+0x000000009870bc0f-0x00000000fc2873a4   20480 unpurged vm_area
+0x000000001b41e003-0x00000000b7958502   20480 unpurged vm_area
+0x00000000306298f6-0x000000007abd327c   20480 unpurged vm_area
+0x00000000244b5e7d-0x00000000b004e207   20480 unpurged vm_area
+0x000000007faae5c0-0x0000000017f47026   20480 unpurged vm_area
+0x0000000006c04aa5-0x000000009f4587d2   20480 unpurged vm_area
+0x00000000291fbd95-0x00000000e36a5cb1   20480 unpurged vm_area
+0x000000009cd403f0-0x00000000e2b0509a   20480 unpurged vm_area
+0x000000008be2ca0c-0x00000000aad96c37   20480 unpurged vm_area
+0x00000000d006e0d8-0x00000000473ede55   20480 unpurged vm_area
+0x00000000274cb66d-0x000000007c17d1e2   20480 unpurged vm_area
+0x00000000228ae4d1-0x0000000013a34344   20480 unpurged vm_area
+0x0000000012eab07e-0x0000000038f59255   20480 unpurged vm_area
+0x00000000c59ba094-0x00000000341aa81c   20480 unpurged vm_area
+0x00000000e53f1030-0x000000008dde823d   20480 unpurged vm_area
+0x00000000d0773eed-0x000000003fa0bf19   20480 unpurged vm_area
+0x00000000833274e6-0x000000007782e0da   20480 unpurged vm_area
+0x0000000032f484dd-0x00000000a38cf248   20480 unpurged vm_area
+0x000000007955bbb8-0x00000000ade57552   20480 unpurged vm_area
+0x000000007b039687-0x00000000b9a4189a   20480 unpurged vm_area
+0x000000000e74d470-0x00000000fe7fcde8   20480 unpurged vm_area
+0x000000007b6fdb0b-0x0000000051a5553c   20480 unpurged vm_area
+0x00000000442660f9-0x0000000031a61a51   20480 unpurged vm_area
+0x00000000e1b8c9e2-0x00000000b46ea2cc   20480 unpurged vm_area
+0x00000000eb7c057c-0x000000006f888560   20480 unpurged vm_area
+0x00000000a490bbd7-0x0000000095956283   20480 unpurged vm_area
+0x0000000063c5e071-0x00000000f90a5754   20480 unpurged vm_area
+0x0000000007987f06-0x0000000074a4b3df   20480 unpurged vm_area
+0x0000000077e38f6c-0x0000000007001435   20480 unpurged vm_area
+0x00000000ca5bf190-0x00000000e40450a9   20480 unpurged vm_area
+0x00000000cfc940db-0x00000000cbaa514a   20480 unpurged vm_area
+0x000000006f56add7-0x00000000caa71239   20480 unpurged vm_area
+rtw88_8821cs 12288 0 - Live 0xffff8000791dd000
+rtw88_8821c 86016 1 rtw88_8821cs, Live 0xffff8000791c0000
+rtw88_sdio 20480 1 rtw88_8821cs, Live 0xffff80007909b000
+rtw88_core 151552 2 rtw88_8821c,rtw88_sdio, Live 0xffff80007918f000
+mac80211 561152 2 rtw88_sdio,rtw88_core, Live 0xffff800079104000
+cfg80211 397312 2 rtw88_core,mac80211, Live 0xffff80007909f000
+hci_uart 32768 0 - Live 0xffff80007908e000
+crc_ccitt 12288 1 hci_uart, Live 0xffff800079084000
+libarc4 12288 1 mac80211, Live 0xffff800079082000
+btrtl 20480 1 hci_uart, Live 0xffff80007907a000
+bluetooth 524288 3 hci_uart,btrtl, Live 0xffff800078ff7000
+ecdh_generic 12288 1 bluetooth, Live 0xffff800078ff1000
+ecc 32768 1 ecdh_generic, Live 0xffff800078fe6000
+sun8i_ce 24576 0 - Live 0xffff800078fdd000
+crypto_engine 12288 1 sun8i_ce, Live 0xffff800078fd7000
+ohci_platform 12288 0 - Live 0xffff800078fc6000
+ohci_hcd 28672 1 ohci_platform, Live 0xffff800078fcd000
+ehci_platform 12288 0 - Live 0xffff800078fc0000
+ehci_hcd 53248 1 ehci_platform, Live 0xffff800078fb0000
+systemd Pss: 780 kB Pss_Anon: 124 kB Pss_File: 656 kB 
+kworker/3:1H-kblockd 
+supervisor.sh Pss: 1343 kB Pss_Anon: 764 kB Pss_File: 579 kB 
+kworker/1:1H 
+bird-launcher Pss: 968 kB Pss_Anon: 60 kB Pss_File: 908 kB 
+kworker/u16:0-events_unbound 
+jbd2/loop1-8 
+kworker/R-ext4-rsv-conversion 
+kworker/R-mm_percpu_wq 
+ksoftirqd/0 
+rcu_preempt 
+rcu_exp_par_gp_kthread_worker/0 
+rcu_exp_gp_kthread_worker 
+kworker/2:1H-kblockd 
+wireplumber Pss: 7313 kB Pss_Anon: 2332 kB Pss_File: 4981 kB 
+seatd Pss: 275 kB Pss_Anon: 104 kB Pss_File: 171 kB 
+kworker/3:2H-kblockd 
+bird-dev Pss: 672 kB Pss_Anon: 72 kB Pss_File: 600 kB 
+migration/0 
+bird-fixed-cont Pss: 32 kB Pss_Anon: 16 kB Pss_File: 16 kB 
+pipewire Pss: 4357 kB Pss_Anon: 1824 kB Pss_File: 2521 kB 
+bird-powerstate Pss: 24 kB Pss_Anon: 12 kB Pss_File: 12 kB 
+kworker/1:1-events 
+cpuhp/0 
+kworker/3:1-events 
+kworker/u16:2-events_power_efficient 
+kworker/1:0-events 
+kworker/3:0-events 
+kworker/0:0-events 
+kworker/2:0-events 
+kworker/u16:1-events_power_efficient 
+kworker/0:2-events_freezable 
+kworker/2:2-events 
+kworker/1:2-events 
+kworker/0:1-events 
+kworker/3:2-events 
+kworker/2:1-events 
+kthreadd 
+cpuhp/1 
+kworker/2:3-events 
+sshd-session Pss: 2868 kB Pss_Anon: 670 kB Pss_File: 2198 kB 
+sshd-session Pss: 2276 kB Pss_Anon: 1030 kB Pss_File: 1246 kB 
+bash Pss: 758 kB Pss_Anon: 206 kB Pss_File: 552 kB 
+migration/1 
+ksoftirqd/1 
+kworker/1:0H-kblockd 
+cpuhp/2 
+migration/2 
+ksoftirqd/2 
+pipewire-pulse Pss: 3634 kB Pss_Anon: 1288 kB Pss_File: 2346 kB 
+pool_workqueue_release 
+cpuhp/3 
+migration/3 
+ksoftirqd/3 
+udhcpd Pss: 601 kB Pss_Anon: 112 kB Pss_File: 489 kB 
+sshd Pss: 3226 kB Pss_Anon: 1084 kB Pss_File: 2142 kB 
+kworker/0:2H 
+1904000.crypto-engine 
+1904000.crypto-engine 
+1904000.crypto-engine 
+1904000.crypto-engine 
+kworker/R-cfg80211 
+kworker/R-rtw88_sdio: tx wq 
+ksdioirqd/mmc2 
+kdevtmpfs 
+kworker/R-rcu_gp 
+kworker/R-inet_frag_wq 
+rcu_tasks_kthread 
+oom_reaper 
+kworker/R-writeback 
+kcompactd0 
+kworker/2:2H 
+ksmd 
+khugepaged 
+kworker/R-kblockd 
+kworker/R-kintegrityd 
+kworker/R-devfreq_wq 
+kworker/R-sync_wq 
+watchdogd 
+kswapd0 
+kworker/R-mld 
+kworker/R-ipv6_addrconf 
+kworker/u17:0 
+kworker/R-kvfree_rcu_reclaim 
+irq/24-axp717_irq_chip 
+irq/64-ths 
+irq/332-panfrost-mmu 
+irq/333-panfrost-job 
+kworker/R-fragment 
+kworker/R-slub_flushwq 
+kworker/R-vertex-tiler 
+kworker/R-compute-only 
+spi0 
+irq/334-sunxi-mmc 
+irq/335-sunxi-mmc 
+irq/207-4020000.mmc cd 
+irq/336-sunxi-mmc 
+irq/191-4022000.mmc cd 
+kworker/R-netns 
+card1-crtc0 
+kworker/R-mmc_complete 
+kworker/0:1H-kblockd 
