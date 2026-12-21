@@ -31,7 +31,6 @@ jobs:
     timeout-minutes: 355
     env:
       BIRD_SOURCE_VOLUME: bird-system-${{ github.run_id }}-${{ github.run_attempt }}
-      BIRD_SOURCE_DIR: ${{ runner.temp }}/bird-source
       # Linux LLVM in place of the Mac's Homebrew paths for the early archive.
       CLANG: /usr/bin/clang
       LLD: /usr/bin/ld.lld
@@ -54,6 +53,7 @@ jobs:
           sudo df -h / "$(docker info --format '{{.DockerRootDir}}')"
       - name: Build and test
         env:
+          BIRD_SOURCE_DIR: ${{ runner.temp }}/bird-source
           BIRD_PROFILE: console-${{ inputs.profile }}
           BIRD_STAGES: >-
             ${{ inputs.profile == 'native' && 'fetch check base fetch-boot firmware kernel early fetch-cores cores apps clients
