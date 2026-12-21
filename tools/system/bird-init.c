@@ -1338,6 +1338,27 @@ static int client(int argc, char **argv)
     char reply[160];
     if ((!strcmp(verb, "poweroff") || !strcmp(verb, "reboot")) && !first)
         return ask(fd, verb, force ? "force" : NULL, reply, sizeof reply) ? 1 : 0;
+    /* As systemd: starting while a boot service is pending, degraded once
+     * one failed, otherwise running. On-demand services never asked for
+     * and masked or skipped ones are settled. */
+    if (!strcmp(verb, "is-system-running") && !first) {
+        const char *state = "running";
+        for (size_t i = 0; i < TABLE_N; i++) {
+            if (ask(fd, "state", services[i].name, reply, sizeof reply)) {
+                state = "unknown";
+                break;
+            }
+            if (!strncmp(reply, "failed", 6))
+                state = "degraded";
+            else if (!strcmp(state, "running") &&
+                     ((!strncmp(reply, "waiting", 7) && !services[i].on_demand) ||
+                      !strncmp(reply, "starting", 8) || !strncmp(reply, "running oneshot", 15)))
+                state = "starting";
+        }
+        if (!quiet)
+            puts(state);
+        return strcmp(state, "running") ? 1 : 0;
+    }
     bool is_active = !strcmp(verb, "is-active");
     if (!is_active && strcmp(verb, "start") && strcmp(verb, "stop") && strcmp(verb, "restart"))
         goto unsupported;

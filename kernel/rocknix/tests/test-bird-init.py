@@ -169,6 +169,9 @@ def main():
             assert systemctl("list-units", "--all", "--plain", "--no-legend", "nothing.service").stdout == ""
             failed = systemctl("list-units", "--failed", "--plain", "--no-legend", "--no-pager")
             assert failed.returncode == 0 and [l.split()[0] for l in failed.stdout.splitlines()] == ["broken.service"], failed.stdout
+            # bird-bench.py gates on this, as on systemd.
+            state = systemctl("is-system-running")
+            assert (state.stdout.strip(), state.returncode) == ("degraded", 1), state
             scope = root / "sys/fs/cgroup/system.slice/game-1.scope"
             scope.mkdir(parents=True)
             sleeper = subprocess.Popen(["sleep", "100"])
