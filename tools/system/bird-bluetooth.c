@@ -511,6 +511,10 @@ static int scan(int seconds)
 
 static int start(void)
 {
+    /* SYSTEM does not load the radio's driver at boot: while the chip is
+     * silent it asks ten times a second for ever. Loading it here may fail on
+     * a unit with only a USB adapter. */
+    run((const char *const[]){ "modprobe", "hci_uart", NULL });
     if (unit("start", "bluetooth"))
         return 1;
     /* Controllers need no audio process. */

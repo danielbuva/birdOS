@@ -46,7 +46,11 @@ Bluetooth screen yet; these lines are meant for one.
 
 ## Design
 
-- Off costs nothing: no daemon, no agent, no D-Bus.
+- Off costs nothing: no daemon, no agent, no D-Bus and, on a fresh boot, no
+  radio driver. SYSTEM blacklists `hci_uart`, and `on` and `start` load it.
+  Before, it loaded at boot, and with a silent chip it woke the machine ten
+  times a second for as long as it was on (power not measured). Once loaded it
+  stays until restart, because unloading it can crash (below).
 - A paired device is marked trusted. It then reconnects by itself, without an
   agent, because the adapter keeps listening for devices it knows.
 - `wireplumber-bluetooth` starts only for headphones: when they pair or
@@ -110,7 +114,8 @@ time or real latency.
 
 - The SYSTEM build and its two guests with the pinned SDK (needs Docker).
 - The adapter, first. Nothing else matters until `/sys/class/bluetooth/hci0`
-  exists. See [No adapter on C](#no-adapter-on-c).
+  exists. See [No adapter](#no-adapter).
+- After a boot with Bluetooth off, `hci_uart` is not loaded.
 - Pair a real controller, play, switch it off and on again, close and open the
   lid, and restart with Bluetooth left on (after hook 2).
 - The pad gets its input properties and mapping when it connects after the
@@ -119,44 +124,50 @@ time or real latency.
 - `off`: no `bluetoothd`, no `wireplumber-bluetooth`, memory back to before.
 - Game launch time with Bluetooth on and off.
 
-## No adapter on C
+## No adapter
 
-C has no `hci0`, although `hci_uart`, `btrtl` and the firmware are present and
-the H5 driver is bound to the UART. The cause is not known yet. This is from
-source (Linux 7.0.11 and the pinned ROCKNIX tree), not from the device.
+A, B and C have no `hci0` on the installed release (v6.23-i08fe2b7), so no one
+unit is faulty. The cause is not known yet.
 
 The driver raises the chip's enable pin, waits half a second and then sends an
 8-byte sync ten times a second, without end. It registers `hci0` only once the
-chip answers, and logs nothing until then. So C's radio has not answered, or
-its answer does not arrive.
+chip answers, and logs nothing until then.
 
-Ruled out:
+[check-bt-radio.py](../tools/system/check-bt-radio.py) on all three, read-only:
 
-- **The `aldo3` regulator** going off at 30 s. No node uses it. The driver also
-  starts asking at about 3 s in C's log, 27 s earlier.
-- **A missing supply, clock or pin in the device tree.** The board has the
-  upstream RG35XX Plus nodes: `cldo4` (3.3 V) and `aldo4` (1.8 V) feed the
-  combined chip, and Wi-Fi, which works, holds both and the 32 kHz clock on.
-- **birdOS's kernel options.** The Bluetooth and UART options match ROCKNIX's.
-- **The [fixed UART type](../kernel/rocknix/transform-dw-uart-fixed-type.py).**
-  It sets the type, FIFO size and capabilities that probing chose on C.
+- The driver is bound and sending (about 390 bytes in 5 s) and nothing comes
+  back. Each unit has 3 received bytes in its whole boot, all errors: noise from
+  power-up, then silence.
+- The pins are muxed to UART1, the Wi-Fi reset, wake and Bluetooth enable pins
+  are high, the bank is at 1.8 V, the UART is at 8 bits even parity, and `vcc-wifi`
+  and `avcc` are on. CTS reads asserted, which an unpowered line can also do.
+- The 32 kHz output is on. C takes it from the 24 MHz crystal and A and B from
+  the internal source (the register survives restarts, so something earlier
+  set it). Both are silent, so the source alone is not the cause.
 
-Still possible: the enable pin (PG19) is wired differently on this board or
-the chip stays off; something stopped the driver from sending; bytes arrive
-damaged; or the Wi-Fi driver's start, which overlaps the first half second,
-upsets the chip.
+Also ruled out from source: the `aldo3` regulator (nothing uses it, and it goes
+off long after the driver starts asking), the device tree's supplies and clock
+(the upstream RG35XX Plus nodes), birdOS's Bluetooth and UART kernel options
+and its [fixed UART type](../kernel/rocknix/transform-dw-uart-fixed-type.py).
 
-Checks, smallest first. All are read-only:
+The next build changes nothing on this path: no kernel, device tree or firmware
+change since the installed release touches UART1 or the radio. Only the
+driver's load moves from boot to `bird-bluetooth on`.
 
-1. `ls /sys/class/bluetooth` on A and B, which run the same build. If one has
-   `hci0`, C's radio is at fault, not birdOS.
-2. `ssh UNIT python3 - <tools/system/check-bt-radio.py`. It takes 5 s and tells
-   the four cases apart by the UART's own counters and CTS line, then compares
-   the pins, the 32 kHz output, parity and supplies with what Linux should set.
-   Its answers were only tried on made-up counters so far.
+Left: the chip needs its enable after something that happens later in boot,
+such as Wi-Fi starting; or the pins in the device tree are wrong for this board.
+ROCKNIX lists Bluetooth as working on the RG34XX-SP, which is not checked here.
 
-If the chip is silent and every line says `ok`, try one boot that loads
-`hci_uart` a few seconds after `wlan0` appears. That separates the Wi-Fi
-overlap from wiring. **Do not unbind the driver or unload `hci_uart` while there
-is no `hci0`.** The kernel frees the adapter's memory before it stops the timer
-and work that still use it (`hci_uart_unregister_device`), so it can crash.
+Next checks, smallest first:
+
+1. `ssh UNIT python3 - --pulse-enable <tools/system/check-bt-radio.py`. About
+   10 s, no reboot. It writes one bit: the enable pin goes low for 100 ms while
+   the driver keeps asking. If `hci0` appears, it was timing, and a later load
+   should fix it. If the chip stays silent, suspect the pins. Tried only on
+   made-up registers.
+2. If silent: compare the enable, wake and clock pins with the device tree in
+   Anbernic's stock firmware for this model. No device is needed.
+
+**Do not unbind the driver or unload `hci_uart` while there is no `hci0`.** The
+kernel frees the adapter's memory before it stops the timer and work that still
+use it (`hci_uart_unregister_device`), so it can crash.

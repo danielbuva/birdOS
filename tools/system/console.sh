@@ -195,6 +195,8 @@ install -m644 "$vendor"/rocknix/profile.d/* "$busy/profile.d/098-busybox" \
 # Keep pairing state in the existing writable directory. Never restore
 # an archive over newer live bonds or start discovery at boot.
 echo 'd /storage/.cache/bluetooth 0700 root root - -' >usr/lib/tmpfiles.d/bird-bluetooth.conf
+# bird-bluetooth loads the radio's driver when Bluetooth is switched on.
+echo 'blacklist hci_uart' >usr/lib/modprobe.d/bird-bluetooth.conf
 sed -i '/^StateDirectory=bluetooth$/a BindPaths=/storage/.cache/bluetooth:/var/lib/bluetooth' "$units/bluetooth.service"
 grep -qx 'BindPaths=/storage/.cache/bluetooth:/var/lib/bluetooth' "$units/bluetooth.service"
 sed -i -e 's/^#FastConnectable.*/FastConnectable=true/' -e 's/^#AutoEnable.*/AutoEnable=true/' etc/bluetooth/main.conf

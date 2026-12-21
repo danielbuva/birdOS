@@ -36,6 +36,8 @@ fi
 kill "$(pidof bluetoothd)"; while pidof bluetoothd >/dev/null; do sleep .02; done
 SHIM
 chmod +x /run/bin/systemctl
+printf '#!/usr/bin/bash\necho "load $*" >>/run/units\n' >/run/bin/modprobe
+chmod +x /run/bin/modprobe
 
 dbus-daemon --config-file=/etc/dbus-check.conf --fork --nopidfile
 "$here/check-bluetooth-pad" >/run/pad.log 2>&1 & pad=$!
@@ -54,6 +56,7 @@ t=$(ms); bird-bluetooth on; echo "     on in $(($(ms) - t)) ms"
 ok "on starts it" pidof bluetoothd
 ok "on is remembered" grep -qx controllers.bluetooth.enabled=1 "$settings"
 ok "other settings kept" grep -qx audio.volume=70 "$settings"
+ok "on loads the radio driver first" [ "$(head -1 /run/units)" = "load hci_uart" ]
 ok "no audio service for controllers" no grep -q wireplumber-bluetooth /run/units
 ok "nothing is paired" [ -z "$(bird-bluetooth list)" ]
 

@@ -2,28 +2,51 @@
 """Why is there no hci0? Read-only; run on the device over SSH:
 
   ssh UNIT python3 - <tools/system/check-bt-radio.py
+  ssh UNIT python3 - --pulse-enable <tools/system/check-bt-radio.py
 
-It reads files in /proc and /sys and five kinds of pin, clock and UART
-register, none of which changes on a read. docs/BLUETOOTH.md explains the
-answers.
+Without an option it only reads: files in /proc and /sys and five kinds of pin,
+clock and UART register, none of which changes on a read. --pulse-enable also
+writes one pin: it takes the radio's enable (PG19) low for 100 ms while the
+driver keeps asking, then puts it back. docs/BLUETOOTH.md explains the answers.
 """
 import glob
 import mmap
 import os
 import re
+import sys
 import time
 
 UART = "/proc/tty/driver/serial"
 
 
-def register(address):
-    fd = os.open("/dev/mem", os.O_RDONLY | os.O_SYNC)
+def register(address, change=None):
+    """Read a register, or with CHANGE write change(value) back to it."""
+    fd = os.open("/dev/mem", (os.O_RDWR if change else os.O_RDONLY) | os.O_SYNC)
     try:
-        with mmap.mmap(fd, 4096, mmap.MAP_SHARED, mmap.PROT_READ, offset=address & ~4095) as m:
+        protect = mmap.PROT_READ | (mmap.PROT_WRITE if change else 0)
+        with mmap.mmap(fd, 4096, mmap.MAP_SHARED, protect, offset=address & ~4095) as m:
             with memoryview(m) as raw, raw.cast("I") as words:
+                if change:
+                    words[(address & 4095) // 4] = change(words[(address & 4095) // 4])
                 return words[(address & 4095) // 4]
     finally:
         os.close(fd)
+
+
+PG_DATA, ENABLE = 0x0300B0E8, 1 << 19
+
+
+def pulse_enable():
+    """PG18 beside it resets Wi-Fi, so only this bit may change."""
+    try:
+        register(PG_DATA, lambda v: v & ~ENABLE)
+        time.sleep(0.1)
+    finally:
+        register(PG_DATA, lambda v: v | ENABLE)
+
+
+def adapter():
+    return os.path.exists("/sys/class/bluetooth/hci0")
 
 
 def uart():
@@ -44,22 +67,24 @@ REGISTERS = (
 
 
 def verdict(seconds, before, after, line):
+    """Judge only what arrived while watching. A few bad bytes from power-up
+    stay in the counters for the whole boot."""
     sent, got = (after[k] - before[k] for k in ("tx", "rx"))
     print(f"sent {sent} and received {got} bytes in {seconds} s (a chip that never answers: about "
           f"{80 * seconds} and 0)")
-    if after["rx"]:
-        bad = after.get("fe", 0) + after.get("pe", 0) + after.get("brk", 0)
+    if got:
+        bad = sum(after.get(k, 0) - before.get(k, 0) for k in ("fe", "pe", "brk"))
         return "the chip talks, but the bytes are damaged: baud rate or parity" if bad else \
             "the chip talks: look at the H5 handshake, not at power"
     if not sent:
         return "the driver stopped sending: look at the kernel, not at the chip"
     if "CTS" in line:
-        return "the chip is on (it holds CTS) but does not answer"
+        return "the chip is silent, though CTS reads asserted (an unpowered line can too)"
     return "the chip is silent and does not hold CTS: probably off, in reset or without a clock"
 
 
 def main():
-    print("hci0:", os.path.exists("/sys/class/bluetooth/hci0"),
+    print("hci0:", adapter(),
           " driver:", [os.path.basename(os.readlink(p)) for p in glob.glob("/sys/bus/serial/devices/serial0-0/driver")])
     line, before = uart()
     time.sleep(5)
@@ -77,6 +102,17 @@ def main():
                 return "-"
         if get("name") in ("vcc-wifi", "avcc", "aldo3"):
             print(get("name"), get("state"), get("microvolts"), "users", get("num_users"))
+    if "--pulse-enable" in sys.argv[1:]:
+        if adapter():
+            print("hci0 is there, so there is nothing to pulse for")
+            return
+        _, before = uart()
+        pulse_enable()
+        time.sleep(5)
+        line, after = uart()
+        print("after pulsing the enable pin:")
+        print("=>", "hci0 appeared: the chip needed a later enable" if adapter()
+              else verdict(5, before, after, line))
 
 
 if __name__ == "__main__":
