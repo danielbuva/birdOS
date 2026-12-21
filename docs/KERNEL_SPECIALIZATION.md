@@ -161,3 +161,37 @@ runs both placements with startup and shutdown, the boot-attached and
 hotplug accessory checks above, offline media and recovery. Verify
 the accelerator's driver registration and affected device paths in
 the same comparison. No default, loader or installed state changed.
+
+## Guest checks for the isolated trim options
+
+**Verified (host + guest / QEMU):** Rootless Debian AArch64 GCC
+14.2.0 and binutils 2.44, Linux 7.0.11 from the same pinned recipe.
+In four fresh installs the stripped module inventory totaled 94 files,
+7,669,968 bytes in each case, matching the control's count and byte
+total (not an assertion of byte-identical modules). All four raw and
+compressed Image sizes matched their earlier task 11 rows. The same
+source-built 371,283-byte early base archive reproduced its digest.
+
+| Disabled | Reached bird-init PID 1; devtmpfs | Control socket reply | cgroup v2 kill | Poweroff |
+| --- | --- | --- | --- | --- |
+| AUTOFS_FS | Pass | Pass | Pass | Pass |
+| FHANDLE | Pass | Pass | Pass | Pass |
+| CGROUP_BPF | Pass | Pass | Pass | Pass |
+| Combined trim | Pass | Pass | Pass | Pass |
+
+For each QEMU `virt` guest, enable the same test-only PL011 console
+and use the [minimal root](CLOUD_SUPERVISOR_GUEST.md). The observer
+confirms `/dev/null` is a char device, queries `bird-dev` over the real
+PID 1 socket, and moves a disposable child into its own cgroup. It
+writes `1` to that group's `cgroup.kill` and requires SIGKILL plus
+`populated 0` before requesting poweroff. This directly verifies the
+kernel primitive with cgroup BPF off; it does not test the full
+`bird-scope` or udev integration. AUDIT and UEVENT_HELPER were off
+in the control already. Seccomp and its service filter support stay
+enabled.
+
+**Needs-device:** This closes the cloud build and minimal boot matrix,
+not a decision to remove options. Retain the existing default until
+full SYSTEM operation and the accessory, accessibility, offline and
+recovery checks pass on the handheld. The measured kernel and early
+archive bounds above are not an on-card layout decision.
