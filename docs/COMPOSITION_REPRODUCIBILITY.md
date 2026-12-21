@@ -320,3 +320,29 @@ raw prefix was written, nothing was installed, and no H700 boot or timing
 was checked. The [earlier rootless kernel controls](KERNEL_SPECIALIZATION.md)
 and early archive above are separate evidence, not a fresh paired kernel or
 full SYSTEM replay with these loader builds.
+
+## Verified — two clean H700 kernel builds, cloud host at 13d4d6f
+
+Cloud board task 6. Two clean source roots with no shared objects replayed
+[the H700 kernel recipe](../tools/system/kernel.sh) from hash-verified Linux
+7.0.11 and the locked ROCKNIX source archive. The recipe verified the
+post-vendor driver inputs and both DTB hashes. Both executions ran the
+resource-path checks for the USB PHY and codec and the linked clock
+notifier-order check. The rootless adaptation uses Debian AArch64 GCC
+14.2.0-19, binutils 2.44, LZ4 1.10.0, scratch paths instead of container
+mounts, and the recipe's user, host, version and build timestamp. This
+comparison builds Image, not the standalone module tree or full SYSTEM.
+
+| Output | Bytes | SHA-256 (both builds) |
+| --- | ---: | --- |
+| `Image` | 15927304 | `3c11d486f3470b17e7ea16104358c4e7f90ce526cc5cc0ce0a6bc02d60c5b116` |
+| `Image.lz4` (`lz4 -9 -T1`) | 8450323 | `4f15ddcac96f887f83dadd0825ecc9094ea90bf6475c68f91c859de135f19163` |
+| H700 DTB with crash-log overlay | 49180 | `e6708e52b7f352f5f8776d9027f2cd110c6476a1e9d65715cab366817746abf1` |
+| `config` | 175502 | `f7b3b1d0662723893ef03642a31ce2f1811babc50e40b615168e551863f3d1e0` |
+| `System.map` | 2956457 | `46fd0deea9c84aa5a5470f6c48f7b74d567c76ea1dce77468485e694826a6f63` |
+
+All five passed `cmp`; there was no first differing byte. Together with
+the separate loader pair and the prior early-archive pair above (its recipe
+and archive locks are unchanged from `d528e1d` to `13d4d6f`), this covers
+the rootless boot pieces. It does not establish reproducibility under the
+pinned SDK or across workers, full guest boot, or installed behavior.
