@@ -74,8 +74,47 @@ PID 1 mounts that directory. Wait for the on-demand marker rather
 than assuming an active status means the child has already written
 it. These are fixture adaptations, not changes to supervisor code.
 
-Task 3 stays open: turn the disposable observer into a repeatable
-repository test, exercise the native `bird-scope` ownership path
-apart from the [kernel primitive](KERNEL_SPECIALIZATION.md#guest-checks-for-the-isolated-trim-options),
-and compare real udev and `bird-dev` records for the same guest
-devices. This is not a full SYSTEM or handheld run.
+The follow-up below turns this disposable observer into a repository
+test and exercises native `bird-scope` and the device-record comparison.
+
+### Repeatable readiness and shutdown check
+
+**Verified (guest / QEMU):** The opt-in
+[`check-bird-init-guest.sh`](../tools/cloud/README.md#arm64-supervisor-guest)
+uses the shared host service table with guest-only marker and timing
+adaptations. On the combined trim kernel it passed two boots with
+Debian AArch64 GCC 14.2.0 and the same pinned early archive. The guest
+holds the synthetic bus at a barrier until it has checked that the
+consumer has not started. It then releases the ready marker, waits for
+the consumer, stops both services, clears the markers and repeats.
+Ordering alone does not pull the bus in. The test also checks a
+disposable cgroup v2 kill and the TERM-ignoring service's post hook
+and poweroff. Removing just the fixture's ready path made the test
+fail at the first pre-readiness check.
+
+The same check exercised `systemd-run` at `812b28c`: the transient
+received its supplied environment; the scope placed the child under
+`system.slice` and refused a duplicate live name. This checks the
+readiness contract, not real D-Bus, networking or Bluetooth.
+
+**Verified (guest / QEMU), native scope:** Build the real
+`bird-scope.c` with the normal `content-tuples.sh` output and Debian
+AArch64 libsystemd 257.13 (GCC 14.2.0). With the optional scope binary
+installed, the guest ran a TERM-ignoring child in a known invocation.
+A stale invocation did not affect it. The matching stop sent TERM then
+used cgroup kill, collected the group, and left a separate process
+untouched. This checks the native stop path, not game launch or saves.
+
+**Verified (guest / QEMU), udev readback:** On the same trimmed kernel,
+Debian systemd-udevd 257.13 handled actual guest add events for
+`/dev/null` (`c1:3`) and `/dev/zero` (`c1:5`). Test-only rules
+assigned an `ID_BIRD_GUEST` property, the `bird_guest` tag, and one
+symlink per node. An independently prepared table compiled with
+`generate-dev-table.py` supplied equivalent expected fields to
+AArch64 `bird-dev` (GCC 14.2.0). After stopping udevd and clearing
+its temporary database and links, `bird-dev restore` recreated both
+records; sorting and excluding each run's initialization timestamp
+left identical E/G/Q/S/V fields. The tag files existed and each
+symlink resolved to its intended node on both passes. This checks
+the record-writing mechanism on identical virtual devices, not the
+production H700 table, real hotplug, or full SYSTEM parity.

@@ -49,6 +49,32 @@ A rootless build uses another compiler than the pinned Buildroot SDK. Its
 bytes and sizes are evidence about the recipe, not the canonical output.
 Say so wherever a result is recorded.
 
+## ARM64 supervisor guest
+
+With an AArch64 `Image` built with the QEMU `virt` PL011 console,
+the extracted source-built early root, and an AArch64 glibc directory
+containing `libc.so.6` and `ld-linux-aarch64.so.1`:
+
+```sh
+bash tools/cloud/check-bird-init-guest.sh IMAGE EARLY_ROOT GLIBC_LIBDIR
+```
+
+The script defaults to `aarch64-linux-gnu-gcc` and
+`qemu-system-aarch64`; `CC`, `BIRD_GUEST_SYSROOT`, and
+`QEMU_AARCH64` select other installed tools or sysroots. Use the same
+guest root and invocation for an untrimmed kernel and any trim
+candidates. The test creates its own initramfs, uses no virtual disks
+or networking, and releases its temporary files on exit. The
+[supervisor guest notes](../../docs/CLOUD_SUPERVISOR_GUEST.md) describe
+the fixture and what it does not verify.
+
+To include the native `bird-scope` client in the same check, set
+`BIRD_GUEST_SCOPE_BINARY` to the AArch64 `bird-scope` build and
+`BIRD_GUEST_SCOPE_LIBDIR` to the matching Debian AArch64 directory with
+`libsystemd.so.0` and `libcap.so.2`. The supplied glibc directory must
+also have `libm.so.6`. The client and those libraries are copied only
+into the disposable guest.
+
 ## Pinned test inputs
 
 Some host tests read two trees that used to exist only on the Mac:
