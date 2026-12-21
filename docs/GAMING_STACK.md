@@ -26,6 +26,27 @@ here.
 
 ## How each source runs
 
+**Source (staging boundary, board task 24):** The table covers both
+recipe-built providers and examples of user-installed PortMaster content.
+Do not count every row as part of SYSTEM. The multilib recipe currently
+calls for 35 AArch64 libretro outputs and three armhf outputs (gpSP,
+DeSmuME and a second PCSX-ReARMed build). It keeps PCSX's AArch64 name
+and installs the armhf alias `pcsx_rearmed32`. See
+[console.sh](../tools/system/console.sh#L320-L324),
+[cores.sh](../tools/system/cores.sh#L98-L107) and
+[the multilib staging](../tools/system/console.sh#L402-L415).
+PPSSPP and OpenBOR come from the standalone provider build. The full
+provider stage also stages the pinned closed DraStic payload and builds
+Box64; [armhf.sh](../tools/system/armhf.sh#L6-L32) builds Box86.
+
+[PortMaster staging](../tools/system/install-providers.sh#L72-L104)
+checks the manager and its support files, not a catalog of installed
+games. The 51-member hash-verified compatibility archive has no
+gmloader, Godot, LÖVE, Ren'Py, Pyxel, Mono/FNA, Java or named game-engine
+entries. Those rows describe routes for external ports, not runtimes
+verified present in the birdOS recipe. A full inventory still needs
+per-provider licenses, shared library readback and exact thread evidence.
+
 | Source | Path to screen | Path to sound | Execution | We can change | Likely limit |
 | --- | --- | --- | --- | --- | --- |
 | Software libretro cores (GB, GBA, NES, SNES, MD, PCE, arcade, most others) | RetroArch, GLES, direct KMS | RetroArch, ALSA plugin, PipeWire | Mostly interpreters, one main thread | Core, frontend, flags, options: all source | Buffering, not CPU. GB costs about 2.5 ms a frame at 480 MHz (measured, isolated) |
