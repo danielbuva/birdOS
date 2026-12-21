@@ -5,11 +5,11 @@ and open decisions. This page holds builds, trials and recovery.
 
 | Build | State |
 | --- | --- |
-| One-copy control `e739931c` | Installed on C and the recovery build for B |
+| One-copy control `e739931c` | Earlier build on C, retained for recovery |
 | Inline `250f2996` | Earlier B/B baseline, retained for recovery |
 | Wide and direct | Isolated comparisons, not installed |
 | [Jump candidate](jump/README.md#the-private-package) `64155294` | Previous experimental loader on B/B, superseded |
-| [Safe mode](../../docs/BOOT_CONTRACT.md#the-safe-mode-loader-on-b-experimental) `7b370b2a` | Installed on B/B only. Experimental. No signed activation |
+| [Safe mode](../../docs/BOOT_CONTRACT.md#the-safe-mode-loader-on-b-experimental) `7b370b2a` | Installed on B and C. Experimental. No signed activation |
 | [Original combined candidate](#original-combined-candidate) | Failed on hardware. Do not install it |
 
 ## Layout A development baseline and isolated limits

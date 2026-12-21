@@ -68,7 +68,7 @@ release after whole-disk eject. No update plan was needed.
 
 1. With a working OS use the USB link's card request. On the trial
    card check the actual layout marker and device path separately.
-   The Mac production tool intentionally expects the original p6 map.
+   Layout A keeps DATA on p2. The retired vendor layout used p6.
 2. Hold L2 and R2 during power-on to request card mode after FAT setup
    but before release selection. Properly eject the whole USB disk.
    The device checks duplicate FAT short names before rebooting.
