@@ -38,6 +38,8 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   release page with presets (ultra minimal, minimal and more) and options
   such as HDMI, Bluetooth, Wi-Fi and PortMaster.
 - **Themes** with their own look and menus, chosen as a build option.
+- **Smoother, quicker games.** Less delay between a button and the picture,
+  and a choice of high performance, balanced or battery saver.
 - **Better battery life** in the menu, in games and in standby.
 - **A public release** once updates, recovery and other RG34XX-SP units and
   cards are qualified.

@@ -18,9 +18,10 @@ The [ownership map](ROCKNIX_AUDIT.md#stage-1-ownership-map) shows the whole syst
 ## What exists today
 
 There is one build: birdOS's own Linux, launcher, services and apps, built
-from pinned source with Buildroot. Development units B and C run it with an
-experimental fast loader. Every other card will get the same build. There is
-no public image yet. The [roadmap](ROADMAP.md) lists features, and the
+from pinned source with Buildroot. A small birdOS program,
+[bird-init](docs/SUPERVISOR.md), starts and stops everything after the menu
+in place of systemd. Development units B and C run this build with an
+experimental fast loader, and unit A is next. There is no public image yet. The [roadmap](ROADMAP.md) lists features, and the
 [dev plan](DEV_PLAN.md) has the ranked work, open decisions and checks that
 need a person.
 
@@ -45,10 +46,12 @@ There is no fallback kernel or interface on the card.
 | Development plan for agents | [DEV_PLAN.md](DEV_PLAN.md) |
 | Device contract and behavior to protect | [DEVICE_PROFILE.md](DEVICE_PROFILE.md) · [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md) |
 | Launcher, kernel, loader, firmware tools | [launcher](launcher/README.md) · [kernel](kernel/README.md) · [loader](kernel/uboot-fast/README.md) · [firmware](firmware/README.md) |
+| Startup, services and device events | [SUPERVISOR](docs/SUPERVISOR.md) · [CRASH_LOG](docs/CRASH_LOG.md) |
+| Games, sound and memory | [GAMING_STACK](docs/GAMING_STACK.md) · [AUDIO_SESSION](docs/AUDIO_SESSION.md) · [IDLE_MEMORY](docs/IDLE_MEMORY.md) |
 | What still comes from ROCKNIX | [ROCKNIX_AUDIT.md](ROCKNIX_AUDIT.md) |
 | Saves and user data | [DATA_V1](docs/DATA_V1.md) · [STORAGE](docs/STORAGE.md) · [LIBRARY_INDEX](docs/LIBRARY_INDEX.md) |
 | Packs and choices | [COMPONENTS](docs/COMPONENTS.md) · [configurator](configurator/README.md) · [themes](themes/README.md) |
-| Updates, cards and recovery | [OFFLINE_UPDATE](docs/OFFLINE_UPDATE.md) · [PROVISIONING](docs/PROVISIONING.md) · [CARD_LAB](docs/CARD_LAB.md) |
+| Updates, cards and recovery | [ONE_BUILD_UPDATE](docs/ONE_BUILD_UPDATE.md) · [OFFLINE_UPDATE](docs/OFFLINE_UPDATE.md) · [PROVISIONING](docs/PROVISIONING.md) · [CARD_LAB](docs/CARD_LAB.md) |
 | RetroArch and Cortex-A53 tuning | [tools/retroarch](tools/retroarch/README.md) · [tools/a53](tools/a53/README.md) |
 | Lessons from retired stages | [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md#lessons-from-retired-stages) |
 

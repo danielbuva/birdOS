@@ -1,8 +1,10 @@
 # birdOS agent guide
 
 birdOS is a latency-first OS for exactly one device, the Anbernic RG34XX-SP.
-There is one build, the independent system on `main`. B and C run it, and
-every other card gets it entirely. When the latest build proves stable it
+There is one build, the independent system on `main`, with
+[bird-init](docs/SUPERVISOR.md) as PID 1. There is no systemd variant.
+Units A, B and C are all ours for development. B and C run the build and A
+gets the same one. When the latest build proves stable it
 replaces the previous one everywhere and is its own recovery build: no
 parallel variants, opt-in switches or old builds kept alongside. See the source handoff for the exact
 build. ROCKNIX remains only a pinned upstream source. `AGENTS.md` is a symlink to this file.
@@ -13,6 +15,7 @@ only what the task needs:
 | Need | Read |
 | --- | --- |
 | Launcher, readiness and runtime contracts | [ACTIVE_PATH.md](ACTIVE_PATH.md) |
+| PID 1, services, device events | [SUPERVISOR](docs/SUPERVISOR.md) |
 | USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
 | Independent system state and recipes | [source handoff](docs/SOURCE_SYSTEM_HANDOFF.md), [tools/system](tools/system/README.md) |
 | Loader, memory map, handoff to Linux | [boot contract](docs/BOOT_CONTRACT.md), [uboot-fast](kernel/uboot-fast/README.md) |
@@ -20,6 +23,7 @@ only what the task needs:
 | Runtime measurements on C | [runtime evidence](docs/BOOT_TO_GAME_HANDOFF.md) |
 | Idle memory: what holds it, what was cut | [IDLE_MEMORY](docs/IDLE_MEMORY.md) |
 | Crash log and restart causes | [CRASH_LOG](docs/CRASH_LOG.md) |
+| Sound server and the planned single audio process | [AUDIO_SESSION](docs/AUDIO_SESSION.md) |
 | Play-time tuning, profiles and power modes | [gaming stack](docs/GAMING_STACK.md) |
 | Hardware tuning | [tools/a53](tools/a53/README.md) |
 | Cloud VM builds and tests | [tools/cloud](tools/cloud/README.md) |
