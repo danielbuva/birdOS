@@ -1,0 +1,35 @@
+# Upstream security review: source baseline
+
+**Analysis / needs-owner-review**, 2026-12-21, source snapshot `13d4d6f`.
+This is an initial review of published fixes, not an exhaustive advisory
+inventory, a finding about installed cards, or a decision to change pins.
+Treat archive tags, included backports, resolved build options and installed
+artifacts as separate evidence. No vulnerability was exercised.
+
+**Verified (host):** the Buildroot 2025.02.20 archive matched the digest in
+[the source lock](../tools/system/sources). On rootless Linux, `make defconfig`
+and `make show-info` against the checked-in ARM64 and ARMHF defconfigs returned
+206 and 146 entries respectively, including build-host dependencies. This
+checks selection and versions, not the inventory of a finished SYSTEM.
+The separate [boot lock](../tools/system/boot.sources) and
+[early recipe](../tools/system/early.sh) supply Linux, firmware and early libc.
+
+| Component | Pin | Published fix evidence and birdOS scope (needs-owner-review) |
+| --- | --- | --- |
+| Linux | 7.0.11 | The [7.0.12 stable log](https://www.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.0.12) contains a follow-up to CVE-2026-43500. The resolved H700 config has `AF_RXRPC` off, so that follow-up does not apply to this kernel configuration. This is one screened case, not a complete stable-branch review. Prioritize enabled filesystem, peripheral and network code for the next pass. |
+| U-Boot | v2026.01 | Upstream landed [ext4](https://github.com/u-boot/u-boot/commit/fc16c847a1c9c6e0ee1f605849cc500a04c21602) and [ZFS](https://github.com/u-boot/u-boot/commit/c8f0294285f6588322363e1711bc57118e6fc9a3) bounds fixes. The [independent loader base config](../kernel/uboot-fast/base.config) excludes those features and the handoff uses FAT. This narrows the review of the source build only; it does not establish scope for every retained loader. |
+| TF-A | v2.12.0 | [TFV-14 through TFV-17](https://tf-a.docs.trustedfirmware.org/en/latest/security_advisories/index.html) are outside this recipe's documented configuration: TFV-14/15 concern BL1/BL2, neither built by [firmware.sh](../tools/system/firmware.sh); TFV-16/17 list CPU families that do not include the H700 Cortex-A53. This is not a full TF-A changelog review. |
+| musl | 1.2.6 | **Backported in source recipe.** Buildroot's musl patches record CVE-2026-6042 (0003), CVE-2026-40200 (0004–0006) and [CVE-2026-107891](https://lists.busybox.net/pipermail/buildroot/2026-October/815229.html) (0007); the early recipe applies the full musl patch set. The ordinary SYSTEM libraries on both ABIs are glibc. |
+| BusyBox | 1.37.0 | **Backported in source recipe.** The locked Buildroot package includes CVE-2026-29004 (0019/0020), CVE-2024-58251 (0015) and CVE-2023-39810 (0016 plus follow-ups). See [the branch's CVE-2026-29004 record](https://lists.buildroot.org/pipermail/buildroot/2026-August/807842.html). Early applies the full package patch set. Retained prebuilt inputs are not characterized by this result. |
+| Buildroot | 2025.02.20 | [2025.02.21 security entries](https://gitlab.com/buildroot.org/buildroot/-/raw/2025.02.21/CHANGES) intersect the ARM64 target package graph at Expat, glibc, GnuTLS, OpenSSL, OpenSSH and zstd; on ARMHF, Expat, glibc and OpenSSL. Build-host matches are Expat, OpenSSL, setuptools and zstd on ARM64, and the first three on ARMHF. These are upgrade-review candidates selected by package name, not confirmed vulnerability findings; test final staged inventories and ABI/configuration before deciding. |
+| Mesa | 24.0.9 | Both ABIs select Panfrost/KMSRO and EGL/GLES. [Later upstream Panfrost notes](https://docs.mesa3d.org/relnotes/26.2.6.html) show correctness and resource fixes, but the notes checked here do not establish security applicability for the selected drivers. Keep unresolved; don't treat a generic Mesa result or an unbuilt driver as evidence about this path. |
+| SDL2 | 2.30.12 | Both ABIs select SDL2 with KMSDRM and X11. [Upstream 2.32.10](https://github.com/libsdl-org/SDL/releases/tag/release-2.32.10) records an audio correctness fix, not a security advisory. [GHSA-rvfg-86cr-5r6p](https://github.com/FreeRDP/FreeRDP/security/advisories/GHSA-rvfg-86cr-5r6p) applies to FreeRDP's SDL frontend, not the SDL2 library itself. No SDL2-specific post-pin advisory was confirmed in this first pass; not a clearance. |
+| PipeWire | 1.2.8 | [CVE-2026-5674](https://github.com/CVEProject/cvelistV5/blob/main/cves/2026/5xxx/CVE-2026-5674.json) covers the PulseAudio compatibility service and lists patched downstream builds. BirdOS declares that service in its source SYSTEM. The installed patch/config state was not read; have the owner establish affected-version and service-policy applicability before any backport. |
+| wlroots | 0.18.2 | [CVE-2026-121604](https://github.com/CVEProject/cvelistV5/blob/main/cves/2026/121xxx/CVE-2026-121604.json) lists versions before 0.20.2, and ARM64 selects Xwayland support. Prioritize owner review of patch and configuration before deciding between a scoped backport and an ABI-changing upgrade. The ARMHF defconfig does not select wlroots. |
+
+Next: compare actual source manifests and staged binaries with this ledger,
+trace candidate fixes only into supported configurations, and review stable
+Linux and the remaining project branches beyond this sample. Preserve
+offline/recovery operation, peripheral and accessibility support, and the
+native audio and Xwayland compatibility paths. Do not change pins or trust
+settings based solely on this source matrix.
