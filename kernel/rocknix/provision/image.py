@@ -136,7 +136,7 @@ def assemble(args, work):
     parts = geometry(args.layout, args.sectors, boot_mib=args.boot_mib)
     seed = args.storage
     system = args.system
-    release = prepare(args.build, system, seed, work, parts, providers=args.providers, usb_slot=args.usb_slot)
+    release = prepare(args.build, system, seed, work, parts, providers=args.providers)
     data = empty_data(work, args.layout)
     if args.usb_public_key:
         key = args.usb_public_key.read_bytes()
@@ -144,6 +144,8 @@ def assemble(args, work):
             raise ValueError("expected a single developer public key")
         (data/"Bird/dev").mkdir()
         (data/"Bird/dev/authorized_keys").write_bytes(key)
+        if args.usb_slot:
+            (data/"Bird/dev/usb-slot").write_text(f"{args.usb_slot}\n")
     if args.game:
         if args.game.suffix.lower() != ".gb":
             raise ValueError("expected an uncompressed GB test game")

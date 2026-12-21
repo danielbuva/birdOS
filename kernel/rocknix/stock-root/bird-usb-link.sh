@@ -20,8 +20,13 @@ PYTHON=${BIRD_PYTHON_PROGRAM:-/usr/bin/python3}
 KEYGEN=${BIRD_SSH_KEYGEN_PROGRAM:-/usr/bin/ssh-keygen}
 SELF=/flash/bird/bird-usb-link.sh
 GADGET=$CONFIGFS/usb_gadget/birdlink
-DEVICE_IP=10.55.0.1
-HOST_IP=10.55.0.2
+# Each lab card keeps its USB slot beside its key, so every unit runs the
+# same boot files. Slot 0 when absent; anything but one digit is refused.
+SLOT=$(cat "${KEYS%/*}/usb-slot" 2>/dev/null || echo 0)
+case $SLOT in [0-9]) ;; *) SLOT=0 ;; esac
+DEVICE_IP=10.55.$SLOT.1
+HOST_IP=10.55.$SLOT.2
+MAC=82:ba:1c:92:$(printf %02x $((0x78 + SLOT)))
 
 step_fail() {
 	printf 'Bird USB link failed step=%s\n' "$1"
@@ -69,11 +74,11 @@ link_up() {
 		printf '%s\n' 0x0200 >"$GADGET/bcdUSB" &&
 		printf '%s\n' birdOS >"$GADGET/strings/0x409/manufacturer" &&
 		printf '%s\n' 'birdOS link' >"$GADGET/strings/0x409/product" &&
-		printf '%s\n' birdos-link-0001 >"$GADGET/strings/0x409/serialnumber" &&
+		printf 'birdos-link-%04d\n' $((SLOT + 1)) >"$GADGET/strings/0x409/serialnumber" &&
 		printf '%s\n' link >"$GADGET/configs/c.1/strings/0x409/configuration" &&
 		printf '%s\n' 500 >"$GADGET/configs/c.1/MaxPower" &&
-		printf '%s\n' 82:ba:1c:92:78:b1 >"$GADGET/functions/ncm.usb0/dev_addr" &&
-		printf '%s\n' 82:ba:1c:92:78:b2 >"$GADGET/functions/ncm.usb0/host_addr" &&
+		printf '%s\n' "$MAC:b1" >"$GADGET/functions/ncm.usb0/dev_addr" &&
+		printf '%s\n' "$MAC:b2" >"$GADGET/functions/ncm.usb0/host_addr" &&
 		ln -s "$GADGET/functions/ncm.usb0" "$GADGET/configs/c.1/ncm.usb0" &&
 		printf '%s\n' "$UDC" >"$GADGET/UDC"
 	} || step_fail gadget-attributes

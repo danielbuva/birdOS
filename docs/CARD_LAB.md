@@ -92,8 +92,10 @@ recovery testing under kernel/uboot-fast/README.md.
 
 For simultaneous development links, assign each lab image a different
 `--usb-slot` from 1 through 9 alongside `--usb-public-key`. Slot 0 keeps the
-original link. The builder sets the serial number, both MACs and the /30
-network before hashing the payload. No slot discovery runs on the handheld.
+original link. The slot is card data, `Bird/dev/usb-slot` beside the key, so
+every unit runs the same signed boot files. The link reads it once at start
+for the serial number, both MACs and the /30 network. On an installed card,
+write the digit there instead.
 Use the matching slot on the Mac for SSH and timing, for example
 
 ```sh

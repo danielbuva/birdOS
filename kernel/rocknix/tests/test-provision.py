@@ -14,7 +14,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
 import components
 from layout import geometry, tables, MIB
-from payload import pack_overlay, configure_usb, recovery_only, ROCK, profile_wrapper, digest
+from payload import pack_overlay, recovery_only, ROCK, profile_wrapper, digest
 from slot_trial import transfer, slot
 
 
@@ -280,21 +280,20 @@ bird_prepare_provider
     subprocess.run(["bash", script, root], check=True)
 
 
+# One set of boot files for every unit: the slot comes from the card's data.
 with tempfile.TemporaryDirectory() as tmp:
-    card = Path(tmp)
-    link = card/"bird/bird-usb-link.sh"
-    link.parent.mkdir()
-    original = (ROCK/"stock-root"/link.name).read_text()
-    for number in (0, 1, 2, 9):
-        link.write_text(original)
-        configure_usb(card, number)
-        content = link.read_text()
-        assert (content == original) == (number == 0)
-        assert f"DEVICE_IP=10.55.{number}.1" in content
-        assert f"HOST_IP=10.55.{number}.2" in content
-        assert f"birdos-link-{number+1:04d}" in content
-        for suffix in ("b1", "b2"):
-            assert f"82:ba:1c:92:{0x78+number:02x}:{suffix}" in content
+    dev = Path(tmp)
+    script = (ROCK/"stock-root/bird-usb-link.sh").read_text()
+    head = script[:script.index("step_fail() {")]
+    for slot, expect in (("", 0), ("1\n", 1), ("2\n", 2), ("9\n", 9), ("12\n", 0), ("x\n", 0)):
+        (dev/"usb-slot").unlink(missing_ok=True)
+        if slot:
+            (dev/"usb-slot").write_text(slot)
+        out = subprocess.run(["bash", "-c", head + 'echo "$DEVICE_IP $HOST_IP $MAC $(printf birdos-link-%04d $((SLOT + 1)))"'],
+                             env={"BIRD_USB_KEYS": str(dev/"authorized_keys"), "PATH": os.environ["PATH"]},
+                             capture_output=True, text=True, check=True).stdout.split()
+        assert out == [f"10.55.{expect}.1", f"10.55.{expect}.2", f"82:ba:1c:92:{0x78+expect:02x}",
+                       f"birdos-link-{expect+1:04d}"], (slot, out)
 
 
 if shutil.which("cpio"):

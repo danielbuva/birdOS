@@ -78,18 +78,6 @@ def profile_wrapper(card, rows, source=TREE/"usr/bin/runemu.sh"):
     rows.append(["file", name, "755", str(wrapper.stat().st_size), digest(wrapper)])
 
 
-def configure_usb(card, usb_slot):
-    if usb_slot:
-        # Lab-only USB identities. Apply before regenerating the inventory.
-        if usb_slot not in range(1, 10):
-            raise ValueError("invalid USB slot")
-        link = card/"bird/bird-usb-link.sh"
-        change(link, "10.55.0.", f"10.55.{usb_slot}.", 2)
-        change(link, "birdos-link-0001", f"birdos-link-{usb_slot+1:04d}")
-        change(link, "82:ba:1c:92:78:", f"82:ba:1c:92:{0x78+usb_slot:02x}:", 2)
-        run("bash", "-n", link)
-
-
 def pack_overlay(overlay, archive):
     # Rebuilding the launcher and removing the development scripts changed
     # c_mtime on every card, splitting otherwise identical signed bases.
@@ -103,7 +91,7 @@ def pack_overlay(overlay, archive):
     run(sys.executable, ROOT/"firmware/normalize-newc.py", archive)
 
 
-def prepare(build, system, seed, work, parts, *, alternate=False, providers=None, usb_slot=0):
+def prepare(build, system, seed, work, parts, *, alternate=False, providers=None):
     if alternate and "inactive" not in parts:
         raise ValueError("only layout C has a second SYSTEM slot")
     rows = [line.split("\t") for line in (build/"deploy-manifest.tsv").read_text().splitlines()]
@@ -131,7 +119,6 @@ def prepare(build, system, seed, work, parts, *, alternate=False, providers=None
     for name, src in files.items():
         (card/name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, card/name)
-    configure_usb(card, usb_slot)
     if "ROOTFS" not in parts:
         profile_wrapper(card, rows)
     if providers is not None:
