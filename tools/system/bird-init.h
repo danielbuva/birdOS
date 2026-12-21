@@ -224,7 +224,7 @@ static const struct service services[] = {
       .ready_bus = "org.freedesktop.timesync1" },
     { .name = "iwd", .kind = SIMPLE, .on_demand = true, .after = "dbus", .requires = "dbus",
       .if_exists = "/run/bird/network-request", .argv = ARGV("/usr/lib/iwd"),
-      .restart = ON_FAILURE, .restart_ms = 1000, .ready_bus = "net.connman.iwd" },
+      .restart = ON_FAILURE, .restart_ms = 1000, .ready_bus = "net.connman.iwd", .stop_ms = 2000 },
     { .name = "NetworkManager", .kind = SIMPLE, .on_demand = true, .after = "dbus iwd", .requires = "dbus",
       .argv = ARGV("/usr/sbin/NetworkManager", "--no-daemon"), .restart = ON_FAILURE, .restart_ms = 1000,
       .ready_bus = "org.freedesktop.NetworkManager" },

@@ -194,6 +194,17 @@ fi
 extract_guest() {
     tar --ignore-zeros -xf - -C "$guest"
 }
+# bird-init is PID 1. The guest binds a copy built with one more table row,
+# the check, over the image's; everything else is the shipped table.
+init_check() {
+    docker run --rm --network none --platform linux/arm64 --pull never -v "$volume:/work:ro" \
+        -v "$here:/recipe:ro" "$image" bash -ec '
+            /work/root/host/bin/aarch64-birdos-linux-gnu-gcc -mcpu=cortex-a53 -O2 -std=gnu11 \
+                -Wall -Wextra -Werror -Wno-missing-field-initializers -s -fpie -pie \
+                -Wl,-z,relro,-z,now -DBIRD_INIT_CHECK="\"/run/bird/check\"" \
+                -o /tmp/probe /recipe/bird-init.c
+            cat /tmp/probe' >"$guest/bird-init-check"
+}
 if [[ $cmd = system*-test ]]; then
     profile=console
     check=("$here/check-system.py")
@@ -223,15 +234,7 @@ if [[ $cmd = system*-test ]]; then
             "$image" /work/root/host/bin/unsquashfs -cat \
             /work/console-packs/lab/selection/packs/core-gambatte.birdpack pack.tsv >"$guest/check-pack.tsv"
     fi
-    # bird-init is PID 1. The guest binds a copy built with one more table
-    # row, the check, over the image's; everything else is the shipped table.
-    docker run --rm --network none --platform linux/arm64 --pull never -v "$volume:/work:ro" \
-        -v "$here:/recipe:ro" "$image" bash -ec '
-            /work/root/host/bin/aarch64-birdos-linux-gnu-gcc -mcpu=cortex-a53 -O2 -std=gnu11 \
-                -Wall -Wextra -Werror -Wno-missing-field-initializers -s -fpie -pie \
-                -Wl,-z,relro,-z,now -DBIRD_INIT_CHECK="\"/flash/bird/check\"" \
-                -o /tmp/probe /recipe/bird-init.c
-            cat /tmp/probe' >"$guest/bird-init-check"
+    init_check
     if [[ $cmd = system-native-test || $cmd = system-full-test || $cmd = system-multilib-test ]]; then
         # Use the exact headers, feature defines and static libraries from
         # the provider build. Keep the probe out of SYSTEM and the SDK.
@@ -280,6 +283,7 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $
         tar cf - -C root init.template -C /work/root/target usr/bin/busybox usr/lib/{ld-linux-aarch64.so.1,libc.so.6,libm.so.6,libresolv.so.2} \
             -C /work/boot firmware linux/{Image,Image.lz4,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} early/{busybox,base.cpio.gz}' |
         extract_guest
+    init_check
     if [[ $# = 1 ]]; then
         profile=console-full
         if [[ $cmd = boot-test ]]; then profile=${BIRD_PROFILE:-console-full}; fi

@@ -74,6 +74,7 @@ done
 # one extra table row in a copy bound over the image's.
 /usr/bin/busybox mkdir -p /run/bird/mask
 for unit in essway input powerstate rocknix-report-stats; do : >/run/bird/mask/$unit; done
+/usr/bin/busybox cp /bird/check /run/bird/check
 /usr/bin/busybox mount --bind /bird-init /sysroot/usr/lib/systemd/systemd
 for dir in dev sys proc run; do /usr/bin/busybox mount --move /$dir /sysroot/$dir; done
 /usr/bin/busybox chroot /sysroot /usr/bin/busybox sh /usr/sbin/kernel-overlays-setup
@@ -246,16 +247,88 @@ umount /usr/bin/retroarch
 echo 'PASS hotkeys, settings, overrides and preservation'
 """
 
-UNIT = b"""[Unit]
-Description=Verify birdOS service handoff
-Requires=rocknix-automount.service
-After=rocknix-autostart.service rocknix-automount.service wireplumber.service pipewire-pulse.service seatd.service bird-mounts.service
-[Service]
-# rocknix.target restarts a boot that takes 45 s. Do not make it wait.
-Type=exec
-ExecStart=/flash/bird/check
-StandardOutput=journal+console
-StandardError=journal+console
+# What bird-init starts on request. The guest has -nic none. Substitute the USB
+# hardware, keep the actual link, DHCP, keys, service scopes, addressing, SSH
+# and SFTP.
+SERVICES = r"""# The USB link: systemd-run makes transient services (bird-init.c).
+/flash/bird/bird-usb-link.sh start
+test ! -e /run/bird/usb
+test -d /storage/.cache/iwd
+grep -qx EnableNetworkConfiguration=false /etc/iwd/main.conf
+modprobe veth
+ip link add gadget type veth peer name mac
+ip addr add 10.55.0.2/30 dev mac
+ip link set mac up
+mkdir -p /tmp/config/usb_gadget /tmp/udc /storage/bird-data/Bird/dev
+touch /tmp/udc/fixture
+ssh-keygen -t ed25519 -N '' -q -f /tmp/owner
+cp /tmp/owner.pub /storage/bird-data/Bird/dev/authorized_keys
+BIRD_USB_CONFIGFS=/tmp/config BIRD_USB_UDC_ROOT=/tmp/udc /flash/bird/bird-usb-link.sh up
+grep -qx 500 /tmp/config/usb_gadget/birdlink/configs/c.1/MaxPower
+systemctl is-active bird-usb-dhcp bird-usb-sshd
+{ printf '10.55.0.1 '; cat /storage/.cache/bird-usb/ssh_host_ed25519_key.pub; } >/tmp/known
+opts=(-o BindAddress=10.55.0.2 -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=yes
+      -o UserKnownHostsFile=/tmp/known -i /tmp/owner)
+for ((i=0;i<50;i++)); do test ! -s /run/bird/usb/sshd.pid || break; sleep .05; done
+test "$(ssh -n "${opts[@]}" root@10.55.0.1 'id -u')" = 0
+sftp -b - "${opts[@]}" root@10.55.0.1 <<<'get /etc/os-release /tmp/received'
+cmp /etc/os-release /tmp/received
+# sshd restarts on failure, as its systemd-run properties ask.
+old=$(cat /run/bird/usb/sshd.pid)
+kill -9 "$old"
+for ((i=0;i<60;i++)); do test "$(cat /run/bird/usb/sshd.pid 2>/dev/null)" = "$old" || break; sleep .1; done
+test "$(ssh -n "${opts[@]}" root@10.55.0.1 'id -u')" = 0
+
+# A scope is a cgroup at systemd's path that the caller moves into.
+test "$(systemd-run --quiet --scope --collect --unit=check-scope -- cat /proc/self/cgroup)" = 0::/system.slice/check-scope.scope
+
+# The network stack on request. No Wi-Fi adapter: degraded readiness.
+modprobe cfg80211
+test -s /usr/lib/firmware/regulatory.db.p7s
+rc=0
+/flash/bird/bird-network.sh start-interactive || rc=$?
+test "$rc" = 1
+grep -q 'request readiness=degraded' /storage/bird-data/Bird/log/network-latest.log
+# In this emulated guest iwd sometimes waits in the kernel for a crypto
+# algorithm (crypto_larval_wait) for up to the kernel's 60 s limit.
+for ((i=0;i<700;i++)); do systemctl -q is-active NetworkManager && break; sleep .1; done
+p=$(head -1 /sys/fs/cgroup/bird/iwd/cgroup.procs)
+echo "network up after $i tenths; iwd waits in $(cat /proc/$p/wchan)"
+for unit in dbus NetworkManager iwd systemd-resolved systemd-timesyncd; do systemctl is-active "$unit"; done
+timeout 3 iwctl device list
+nmcli -t -f DEVICE,STATE device | grep -qx 'gadget:unmanaged'
+mkdir -p /tmp/sdio/{drivers/rtw88_8821cs,devices/mmc2:0001:1}
+echo sdio:c07v024CdC821 >/tmp/sdio/devices/mmc2:0001:1/modalias
+BIRD_SDIO_BUS=/tmp/sdio /flash/bird/bird-network.sh stop
+test ! -e /run/bird/network-request
+for ((i=0;i<60;i++)); do systemctl -q is-active NetworkManager || break; sleep .1; done
+for unit in NetworkManager iwd systemd-resolved systemd-timesyncd; do
+    if systemctl -q is-active "$unit"; then exit 1; fi
+done
+if dmesg | grep -E 'failed to load regulatory.db|regulatory.db is malformed'; then exit 1; fi
+# USB outlives the network stack.
+systemctl is-active bird-usb-dhcp
+test "$(ssh -n "${opts[@]}" root@10.55.0.1 'id -u')" = 0
+systemctl stop bird-usb-sshd bird-usb-dhcp
+for unit in bird-usb-sshd bird-usb-dhcp; do
+    if systemctl -q is-active "$unit"; then exit 1; fi
+done
+
+# Bluetooth: the software stack answers without an adapter.
+modprobe bluetooth
+bird-bluetooth on
+bird-bluetooth list
+systemctl start wireplumber-bluetooth
+systemctl is-active bluetooth wireplumber-bluetooth wireplumber
+pid=$(cat /sys/fs/cgroup/bird/bluetooth/cgroup.procs)
+test /proc/"$pid"/root/var/lib/bluetooth -ef /storage/.cache/bluetooth
+grep -q /var/lib/bluetooth /proc/"$pid"/mountinfo
+bird-bluetooth off
+for unit in bluetooth wireplumber-bluetooth; do
+    for ((i=0;i<50;i++)); do systemctl -q is-active "$unit" || break; sleep .1; done
+    if systemctl -q is-active "$unit"; then exit 1; fi
+done
+test -z "$(systemctl list-units --failed)"
 """
 CHECK = r"""#!/bin/bash
 # Keep the output in a RAM file, marked the way
@@ -408,72 +481,10 @@ test ! -s /etc/fstab
 test ! -e /usr/lib/systemd/system-generators
 test ! -e /run/ssh-unix-local/socket
 test ! -e /run/systemd/generator/sshd-unix-local.socket
-# Only the verified handoff runs mount-storage's service overrides. The
-# guest has -nic none. Substitute the USB hardware, keep the actual link,
-# DHCP, keys, service scopes, addressing, SSH and SFTP.
+# Only the verified handoff has the release's own service scripts.
 if [ -f /run/bird/boot-watchdog-disarmed ]; then
-    test "$(systemctl show iwd -p TimeoutStopUSec --value)" = 2s
-    test ! -e /flash/bird/runemu-profile.sh
-    test -d /storage/.cache/iwd
-    grep -qx EnableNetworkConfiguration=false /etc/iwd/main.conf
-    /flash/bird/bird-usb-link.sh start
-    test ! -e /run/bird/usb
-    modprobe veth
-    ip link add gadget type veth peer name mac
-    ip addr add 10.55.0.2/30 dev mac
-    ip link set mac up
-    mkdir -p /tmp/config/usb_gadget /tmp/udc /storage/bird-data/Bird/dev
-    touch /tmp/udc/fixture
-    ssh-keygen -t ed25519 -N '' -q -f /tmp/owner
-    cp /tmp/owner.pub /storage/bird-data/Bird/dev/authorized_keys
-    BIRD_USB_CONFIGFS=/tmp/config BIRD_USB_UDC_ROOT=/tmp/udc /flash/bird/bird-usb-link.sh up
-    grep -qx 500 /tmp/config/usb_gadget/birdlink/configs/c.1/MaxPower
-    { printf '10.55.0.1 '; cat /storage/.cache/bird-usb/ssh_host_ed25519_key.pub; } >/tmp/known
-    opts=(-o BindAddress=10.55.0.2 -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=yes
-          -o UserKnownHostsFile=/tmp/known -i /tmp/owner)
-    for ((i=0;i<50;i++)); do test ! -s /run/bird/usb/sshd.pid || break; sleep .05; done
-    test "$(ssh -n "${opts[@]}" root@10.55.0.1 'id -u')" = 0
-    modprobe cfg80211
-    test -s /usr/lib/firmware/regulatory.db.p7s
-    # No Wi-Fi adapter. Start the services, require degraded readiness
-    # and supply the known unbound SDIO identity only during teardown.
-    rc=0
-    /flash/bird/bird-network.sh start-interactive || rc=$?
-    test "$rc" = 1
-    grep -q 'request readiness=degraded' /storage/bird-data/Bird/log/network-latest.log
-    for ((i=0;i<60;i++)); do systemctl -q is-active NetworkManager && break; sleep .1; done
-    for unit in NetworkManager iwd systemd-resolved systemd-timesyncd; do systemctl is-active "$unit"; done
-    timeout 3 iwctl device list
-    nmcli -t -f DEVICE,STATE device | grep -qx 'gadget:unmanaged'
-    mkdir -p /tmp/sdio/{drivers/rtw88_8821cs,devices/mmc2:0001:1}
-    echo sdio:c07v024CdC821 >/tmp/sdio/devices/mmc2:0001:1/modalias
-    BIRD_SDIO_BUS=/tmp/sdio /flash/bird/bird-network.sh stop
-    test ! -e /run/bird/network-request
-    if dmesg | grep -E 'failed to load regulatory.db|regulatory.db is malformed'; then exit 1; fi
-    systemctl is-active bird-usb-dhcp
-    sftp -b - "${opts[@]}" root@10.55.0.1 <<<'get /etc/os-release /tmp/received'
-    cmp /etc/os-release /tmp/received
-    systemctl stop bird-usb-sshd bird-usb-dhcp
-    # The software Bluetooth stack runs without an adapter. Check the daemon's
-    # view of the pairing directory before stopping it.
-    for unit in bluetooth wireplumber-bluetooth; do
-        if systemctl -q is-active "$unit"; then exit 1; fi
-    done
-    modprobe bluetooth
-    systemctl start bluetooth
-    # Its audio instance follows the daemon and leaves routing to the other one.
-    for ((i=0;i<80;i++)); do systemctl -q is-active wireplumber@bluetooth && break; sleep .1; done
-    sleep 1
-    systemctl is-active wireplumber@bluetooth wireplumber
-    if journalctl -b -u wireplumber@bluetooth --no-pager | grep 'BlueZ system service is not available'; then exit 1; fi
-    pid=$(systemctl show bluetooth --value -p MainPID)
-    test /proc/"$pid"/root/var/lib/bluetooth -ef /storage/.cache/bluetooth
-    bird-bluetooth list
-    systemctl stop bluetooth
-    for unit in bluetooth wireplumber@bluetooth; do
-        test "$(systemctl show "$unit" --value -p ActiveState)" = inactive
-    done
-    test -z "$(systemctl --failed --no-legend --plain)"
+test ! -e /flash/bird/runemu-profile.sh
+SERVICES
 fi
 export HOME=/storage XDG_RUNTIME_DIR=/var/run/0-runtime-dir
 pactl info
@@ -675,7 +686,7 @@ platform.portmaster_install([])'
 fi
 echo BIRD-SYSTEM-PASS
 exec /usr/bin/busybox poweroff -f
-""".encode()
+""".replace("SERVICES\n", SERVICES).encode()
 
 
 # Keep the same boot inputs through both mount hooks. Only the exFAT
@@ -724,14 +735,11 @@ fi
 for script in bird-fixed-gpu-overclock bird-fixed-performance bird-fixed-rumble bird-fixed-turbo bird-volume; do
     "$B" mount --bind /noop "/sysroot/flash/bird/$script.sh"
 done
-"$B" mkdir -p /run/systemd/system/rocknix.target.wants
-for unit in essway input powerstate rocknix-report-stats; do
-    "$B" ln -s /dev/null /run/systemd/system/$unit.service
-done
-"$B" cp /check.service /run/systemd/system/
+"$B" mkdir -p /run/bird/mask
+for unit in essway input powerstate rocknix-report-stats; do : >/run/bird/mask/$unit; done
 "$B" cp /check /run/bird/check
 "$B" cp /media-check/* /run/bird/
-"$B" ln -s ../check.service /run/systemd/system/rocknix.target.wants/check.service
+"$B" mount --bind /bird-init-check /sysroot/usr/lib/systemd/systemd
 for dir in dev sys proc run; do "$B" mount --move /$dir /sysroot/$dir; done
 "$B" chroot /sysroot /usr/bin/busybox sh /usr/sbin/kernel-overlays-setup
 exec "$B" switch_root /sysroot /usr/lib/systemd/systemd
@@ -778,81 +786,13 @@ test -f /run/bird/application-contract-ready
 for mount in assets cores joypads database overlays shaders; do mountpoint "/tmp/$mount"; done
 test -s /tmp/cores/gambatte_libretro.so
 
-# The USB link: systemd-run makes transient services (bird-init.c).
-/flash/bird/bird-usb-link.sh start
-test ! -e /run/bird/usb
-modprobe veth
-ip link add gadget type veth peer name mac
-ip addr add 10.55.0.2/30 dev mac
-ip link set mac up
-mkdir -p /tmp/config/usb_gadget /tmp/udc /storage/bird-data/Bird/dev
-touch /tmp/udc/fixture
-ssh-keygen -t ed25519 -N '' -q -f /tmp/owner
-cp /tmp/owner.pub /storage/bird-data/Bird/dev/authorized_keys
-BIRD_USB_CONFIGFS=/tmp/config BIRD_USB_UDC_ROOT=/tmp/udc /flash/bird/bird-usb-link.sh up
-systemctl is-active bird-usb-dhcp bird-usb-sshd
-{ printf '10.55.0.1 '; cat /storage/.cache/bird-usb/ssh_host_ed25519_key.pub; } >/tmp/known
-opts=(-o BindAddress=10.55.0.2 -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=yes
-      -o UserKnownHostsFile=/tmp/known -i /tmp/owner)
-for ((i=0;i<50;i++)); do test ! -s /run/bird/usb/sshd.pid || break; sleep .05; done
-test "$(ssh -n "${opts[@]}" root@10.55.0.1 'id -u')" = 0
-sftp -b - "${opts[@]}" root@10.55.0.1 <<<'get /etc/os-release /tmp/received'
-cmp /etc/os-release /tmp/received
-# sshd restarts on failure, as its systemd-run properties ask.
-old=$(cat /run/bird/usb/sshd.pid)
-kill -9 "$old"
-for ((i=0;i<60;i++)); do test "$(cat /run/bird/usb/sshd.pid 2>/dev/null)" = "$old" || break; sleep .1; done
-test "$(ssh -n "${opts[@]}" root@10.55.0.1 'id -u')" = 0
-systemctl stop bird-usb-sshd bird-usb-dhcp
-for unit in bird-usb-sshd bird-usb-dhcp; do
-    if systemctl -q is-active "$unit"; then exit 1; fi
-done
-
-# A scope is a cgroup at systemd's path that the caller moves into.
-test "$(systemd-run --quiet --scope --collect --unit=check-scope -- cat /proc/self/cgroup)" = 0::/system.slice/check-scope.scope
-
-# The network stack on request. No Wi-Fi adapter: degraded readiness.
-modprobe cfg80211
-rc=0
-/flash/bird/bird-network.sh start-interactive || rc=$?
-test "$rc" = 1
-grep -q 'request readiness=degraded' /storage/bird-data/Bird/log/network-latest.log
-# In this emulated guest iwd sometimes waits in the kernel for a crypto
-# algorithm (crypto_larval_wait) for up to the kernel's 60 s limit.
-for ((i=0;i<700;i++)); do systemctl -q is-active NetworkManager && break; sleep .1; done
-p=$(head -1 /sys/fs/cgroup/bird/iwd/cgroup.procs)
-echo "network up after $i tenths; iwd waits in $(cat /proc/$p/wchan)"
-for unit in dbus NetworkManager iwd systemd-resolved systemd-timesyncd; do systemctl is-active "$unit"; done
-timeout 3 iwctl device list
-mkdir -p /tmp/sdio/{drivers/rtw88_8821cs,devices/mmc2:0001:1}
-echo sdio:c07v024CdC821 >/tmp/sdio/devices/mmc2:0001:1/modalias
-BIRD_SDIO_BUS=/tmp/sdio /flash/bird/bird-network.sh stop
-test ! -e /run/bird/network-request
-for ((i=0;i<60;i++)); do systemctl -q is-active NetworkManager || break; sleep .1; done
-for unit in NetworkManager iwd systemd-resolved systemd-timesyncd; do
-    if systemctl -q is-active "$unit"; then exit 1; fi
-done
-
-# Bluetooth: the software stack answers without an adapter.
-modprobe bluetooth
-bird-bluetooth on
-bird-bluetooth list
-systemctl start wireplumber-bluetooth
-systemctl is-active bluetooth wireplumber-bluetooth wireplumber
-pid=$(cat /sys/fs/cgroup/bird/bluetooth/cgroup.procs)
-test /proc/"$pid"/root/var/lib/bluetooth -ef /storage/.cache/bluetooth
-grep -q /var/lib/bluetooth /proc/"$pid"/mountinfo
-bird-bluetooth off
-for unit in bluetooth wireplumber-bluetooth; do
-    for ((i=0;i<50;i++)); do systemctl -q is-active "$unit" || break; sleep .1; done
-    if systemctl -q is-active "$unit"; then exit 1; fi
-done
+SERVICES
 cat /run/bird/log/init
 echo 'PASS bird-init handoff'
 trap - EXIT
 systemctl poweroff
 sleep 30
-"""
+""".replace("SERVICES\n", SERVICES)
 
 
 # The ordinary FAT checks have finished. Reuse their loop number for the
@@ -935,7 +875,7 @@ def handoff_initrd(boot, expected, multilib=False, packs=False, sectors=None, la
                    "console-multilib" if multilib else "console-full")
     base = (boot / "early/base.cpio.gz").read_bytes()
     buf = bytearray(base + bytes(-len(base) % 512) + overlay)
-    buf.extend(record("check.service", UNIT.replace(b"/flash/bird/check", b"/run/bird/check")))
+    buf.extend(record("bird-init-check", (boot / "bird-init-check").read_bytes(), 0o100755))
     probe = CHECK.replace(b"/flash/bird/probe.lua", b"/run/bird/probe.lua").replace(
         b"/flash/bird/test.y4m", b"/run/bird/test.y4m")
     buf.extend(record("media-check", mode=0o40755))

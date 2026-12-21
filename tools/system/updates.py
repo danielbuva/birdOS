@@ -160,6 +160,7 @@ def boot_target(source, work, card, providers, storage, release):
     overlay = work / "overlay/card"
     overlay.mkdir(parents=True)
     (overlay / "bird-initramfs.cpio.gz").write_bytes(archive[len(prefix):])
+    shutil.copyfile(source / "bird-init-check", work / "bird-init-check")
     subprocess.run([sys.executable, "-B", Path(__file__).with_name("check-system.py"),
                     work, "--handoff", "--packs" if release == SPLIT else "--native"], check=True)
 
