@@ -6,7 +6,13 @@
 #include <string.h>
 
 static long syscall6(long number, long a0, long a1, long a2, long a3, long a4, long a5);
+/* Keep the worker's syscall ABI tags distinct from host libc's
+ * time types. Both sides of the simulated syscall use the worker types. */
+#define timespec bird_worker_timespec
+#define itimerspec bird_worker_itimerspec
 #include "worker.inc"
+#undef itimerspec
+#undef timespec
 #undef assert
 #define assert(x) ((x) ? (void)0 : (fprintf(stderr, "%s:%d: t=%.1f %s\n", name, __LINE__, \
                                             (double)clock_ns / 1e9, #x), exit(1)))
@@ -118,14 +124,14 @@ static long syscall6(long number, long a0, long a1, long a2, long a3, long a4, l
     }
     case 85: return 12 + timer_count++;
     case 86: {
-        const struct itimerspec *t = (const struct itimerspec *)a2;
+        const struct bird_worker_itimerspec *t = (const struct bird_worker_itimerspec *)a2;
         s64 after = t->value.sec * SECOND + t->value.nsec;
         timers[a0 - 12].at = after ? clock_ns + after : 0;
         timers[a0 - 12].every = t->interval.sec * SECOND + t->interval.nsec;
         return 0;
     }
     case 113: {
-        struct timespec *t = (struct timespec *)a1;
+        struct bird_worker_timespec *t = (struct bird_worker_timespec *)a1;
         t->sec = clock_ns / SECOND;
         t->nsec = clock_ns % SECOND;
         return 0;
