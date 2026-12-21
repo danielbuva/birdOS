@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Signed update rehearsal for layout A. Only operates on offline directory pairs."""
 import argparse
+import base64
 import gzip
 import hashlib
 import json
@@ -31,6 +32,10 @@ LOADERS = {
     "c87e6cbd76cc3ce7e5abc0c02723b057912cd71cb7c80c19725c762f150d25a2": 62 << 20,
     "250f2996c801ab470a0b7c45c35d0f2ec8cbbfc83b908ee17d724af33afbb3cd": 62 << 20,
 }
+# One-build bundles also admit the safe-mode loader on B and C. The signed
+# pairs above it never do. Its kernel limit is unmeasured, so keep the smallest.
+SAFE_LOADER = "7b370b2a2bdb219bb90ab6a7870e94a90a6de09a2876b8361fdedc2999557a7a"
+BUILD_LOADERS = {**LOADERS, SAFE_LOADER: LOADERS[CONTROL]}
 FULL_SHA = "5b3c58214717e545173cd00cc2e0d048a8a0b7bc949790a01d5296d3a48af83a"
 PRESCAN = "658d99c83c42772b557366eb6deec34250d0a065d99822151c060f44038d050c"
 SLAB = "d47d5a74235153449a94c18aeac5894cb87bcfec5ccb3bdc4e496e025dc480c3"
@@ -43,12 +48,16 @@ REQUIRED_INPUTS = set("""KERNEL dtb.img ROCKNIX-SYSTEM ROCKNIX-STORAGE usr/bin/a
 initramfs/init rocknix-singleadc-joypad.ko initramfs/busybox PortMaster.zip PortMaster/pugwash
 PortMaster/PortMaster.sh PortMaster/mod_ROCKNIX.txt PortMaster/funcs.txt PortMaster/harbourmaster""".split())
 INPUT_SETS = (REQUIRED_INPUTS, REQUIRED_INPUTS | {"source-kernel-trim1-lz4.tsv"})
+# What a build from tools/system names (card.py INPUT_PATHS). One-build only.
+SOURCE_INPUTS = frozenset("""KERNEL dtb.img ROCKNIX-SYSTEM ROCKNIX-STORAGE bird/bird-autostart
+initramfs/init initramfs/busybox linux/config linux/modules.builtin linux/rocknix-singleadc-joypad.c""".split())
 
 
 def compatible(files, managed, loader, *, release=None, pinned=True):
-    require(loader in LOADERS, "unsupported loader, check the reader maintenance procedure")
+    loaders = LOADERS if pinned else BUILD_LOADERS
+    require(loader in loaders, "unsupported loader, check the reader maintenance procedure")
     size, kernel = files["KERNEL"]
-    require(0 < size <= LOADERS[loader], "kernel exceeds installed loader limit")
+    require(0 < size <= loaders[loader], "kernel exceeds installed loader limit")
     pairing = kernel, files["dtb.img"][1], managed[SYSTEM][1]
     if not pinned:
         pass  # A signed build description, not a lab triple, vouches for these bytes.
@@ -169,7 +178,7 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True):
             require(len(r) == 5 and r[1] not in expected, "duplicate payload")
             expected[r[1]] = [int(r[3]), r[4]]
     # The trial kernels use just one of post-flash.sh's optional authorities.
-    require(inputs in INPUT_SETS,
+    require(inputs in INPUT_SETS or not pinned and inputs == SOURCE_INPUTS,
             "manifest inputs incompatible with boot hook")
     require({"KERNEL", "dtb.img", "bird-initramfs.cpio.gz", "post-flash.sh", "mount-storage.sh",
              "bird/bird-launcher", "bird/bird-device-contract.tsv", SELECTOR} <= expected.keys()
@@ -736,7 +745,7 @@ def described(root, release):
 def sign_build(bundle, key, number, follows, loaders):
     require(type(number) is int and type(follows) is int and 0 <= follows <= number,
             "build numbers must satisfy 0 <= follows <= build")
-    require(loaders and all(x in LOADERS for x in loaders), "unknown loader")
+    require(loaders and all(x in BUILD_LOADERS for x in loaders), "unknown loader")
     require({p.name for p in bundle.iterdir()} == {"boot", "runtime"}, "unexpected bundle member")
     target = validate(bundle/"boot", bundle/"runtime", pinned=False)
     for tree in ("boot", "runtime"):
@@ -750,12 +759,34 @@ def sign_build(bundle, key, number, follows, loaders):
             f.write(buf)
 
 
+def check_signature(body, signature, public):
+    """RSA PKCS#1 v1.5 with SHA-256, as openssl signs and bird-rescue checks.
+    Handhelds have Python and no openssl command."""
+    try:
+        lines = regular(public).read_text().strip().splitlines()
+        require(lines[0] == "-----BEGIN PUBLIC KEY-----" and lines[-1] == "-----END PUBLIC KEY-----", "")
+        der = base64.b64decode("".join(lines[1:-1]), validate=True)
+        size = next(n for n in (256, 384, 512) if len(der) == n + 38)
+        # The one DER form of an RSA key this long with exponent 65537.
+        head = bytes.fromhex("30820000300d06092a864886f70d01010105000382000000308200000282000000")
+        for at, length in ((2, size+34), (21, size+15), (26, size+10), (30, size+1)):
+            head = head[:at] + length.to_bytes(2, "big") + head[at+2:]
+        require(der[:33] == head and der[-5:] == bytes.fromhex("0203010001") and der[33] & 0x80, "")
+    except (ValueError, IndexError, StopIteration):
+        raise ValueError("expected an RSA public key of 2048, 3072 or 4096 bits, exponent 65537") from None
+    modulus = int.from_bytes(der[33:-5], "big")
+    value = int.from_bytes(signature, "big")
+    digest = bytes.fromhex("3031300d060960864801650304020105000420") + hashlib.sha256(body).digest()
+    padded = b"\0\1" + b"\xff"*(size-3-len(digest)) + b"\0" + digest
+    require(len(signature) == size and value < modulus
+            and pow(value, 65537, modulus).to_bytes(size, "big") == padded, "signature verification failed")
+
+
 def read_description(body_path, sig_path, public):
     for path, limit in ((body_path, 1 << 20), (sig_path, 8192)):
         require(0 < regular(path).stat().st_size <= limit, "invalid build description size")
     body = body_path.read_bytes()
-    subprocess.run(["openssl", "dgst", "-sha256", "-verify", public, "-signature", sig_path],
-                   input=body, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    check_signature(body, sig_path.read_bytes(), public)
     desc = json.loads(body)
     require(isinstance(desc, dict) and body == encode(desc) and desc.keys() ==
             {"schema", "contract", "release", "build", "follows", "loaders", "boot", "runtime", "options"}
@@ -940,11 +971,11 @@ def build_main(argv):
     parser = argparse.ArgumentParser(prog="offline.py", description="One-build bundles (docs/ONE_BUILD_UPDATE.md)")
     parser.add_argument("action", choices=["build-sign", "build-verify", "build-install", "build-accept",
                                            "build-revert", "build-repair"])
-    parser.add_argument("--loader", choices=LOADERS, default=CONTROL,
+    parser.add_argument("--loader", choices=BUILD_LOADERS, default=CONTROL,
                         help="SHA-256 of the loader installed on this card")
     parser.add_argument("--build", type=int, help="build-sign: this build's number")
     parser.add_argument("--follows", type=int, help="build-sign: lowest build it may replace")
-    parser.add_argument("--admit", action="append", choices=LOADERS, help="build-sign: admitted loaders")
+    parser.add_argument("--admit", action="append", choices=BUILD_LOADERS, help="build-sign: admitted loaders")
     parser.add_argument("paths", type=Path, nargs="+")
     a = parser.parse_args(argv)
     CONTRACT["bootloader"] = a.loader
@@ -973,8 +1004,7 @@ def build_main(argv):
                   "build-repair": lambda: repair_build(flash, data, *rest)}[a.action]()
         print(encode(result).decode())
     except subprocess.CalledProcessError:
-        reason = "signing failed" if a.action == "build-sign" else "signature verification failed"
-        parser.exit(1, f"offline.py: {a.action} stopped: {reason}\n")
+        parser.exit(1, f"offline.py: {a.action} stopped: signing failed\n")
     except (OSError, ValueError, KeyError, EOFError) as error:
         parser.exit(1, f"offline.py: {a.action} stopped: {error}\n")
 

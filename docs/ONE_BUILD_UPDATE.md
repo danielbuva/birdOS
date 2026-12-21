@@ -32,11 +32,11 @@ release page is the second copy.
 
 | Part | Today | Gap for one build |
 | --- | --- | --- |
-| Install, switch back, accept, repair | [offline.py](../kernel/rocknix/provision/offline.py) stages both trees, rereads them and replaces one selector last. Passed interrupted and repeated runs in [guests](OFFLINE_UPDATE.md#replaying-guest-cache-loss-without-a-card) and two transitions on a [disposable card](OFFLINE_UPDATE.md#device-rehearsal). | It accepts only named lab kernel, DTB and SYSTEM sets. Neither the current build nor loader `7b370b2a`, on both B and C, is admitted. |
+| Install, switch back, accept, repair | [offline.py](../kernel/rocknix/provision/offline.py) stages both trees, rereads them and replaces one selector last. Passed interrupted and repeated runs in [guests](OFFLINE_UPDATE.md#replaying-guest-cache-loss-without-a-card) and two transitions on a [disposable card](OFFLINE_UPDATE.md#device-rehearsal). | It accepts only named lab kernel, DTB and SYSTEM sets. One-build bundles also admit the current source build and loader `7b370b2a`. The older signed pairs do not. |
 | Identity | The manifest names the exact SYSTEM. Boot checks the boot files on BIRD and never hashes SYSTEM, KERNEL, DTB or the early archive. | C's SYSTEM was [replaced in place](SUPERVISOR.md#installed-test-build-on-c) under the old release name. The updater would refuse C as damaged. |
 | Signed unit | Each update is signed for one exact old and new pair. Repair needs that same pair, and a [ledger](OFFLINE_UPDATE.md#before-copying-a-signed-channel) keeps every supported pair available. | One build should need one bundle, whatever the card ran before. |
 | Rescue | L2+R2 exports the card over USB before the release is checked. | Layout A images [omit the developer BIRD writer](../kernel/rocknix/provision/payload.py) because it is unsigned. The connected computer would have to write BIRD, and [macOS must not](../DEV_WORKFLOW.md#fat-writer-requirement). |
-| Same bytes on each card | B and C share SYSTEM. | The USB slot is written into a boot file, so the two manifests differ. |
+| Same bytes on each card | The USB slot is card data (`Bird/dev/usb-slot`), so one build fits every unit. | |
 
 ## One build, one bundle
 
@@ -120,6 +120,23 @@ Then install the same bundle on B.
 the system, never saves or settings. A build that needs a new STORAGE or save
 format converts a verified copy after acceptance, as in
 [DATA_V1](DATA_V1.md#trial-writes-and-automatic-recovery-experiment-only).
+
+### Over the developer link
+
+`bird-update.py install BUNDLE PUBLIC_KEY` runs steps 1 to 5 on a running
+unit, then `accept` and `revert` take only the key. It sends offline.py and
+the bundle over USB. BIRD becomes writable only at a private mount for that
+one command; `/flash` and the running release's binds stay read-only. The
+signature check is Python, because the handheld has no `openssl` command. It
+stops below 20% battery, on a loader no bundle admits, and on an `accept`
+before the new build has run. It reports how many extents KERNEL has.
+
+Passed on a real read-only FAT volume in a Linux VM, including the clean
+volume flag afterwards. Not yet run on a device. A build that does not start
+far enough for SSH still needs L2+R2 or a reader.
+
+A, B and C use a development key that dani approved on 2026-12-21. It is for
+these units only. dani chooses another key before any public release.
 
 ## Recovery
 

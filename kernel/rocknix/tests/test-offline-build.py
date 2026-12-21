@@ -117,6 +117,41 @@ class OneBuild(BuildFixture):
         u.accept_build(self.flash, self.data, self.pub)
         self.assertRaisesRegex(ValueError, "no previous build", u.revert_build, self.flash, self.data, self.pub)
 
+    def test_signature_matches_openssl(self):
+        """Handhelds have no openssl, so the check is our own."""
+        root, body = self.root, b"any description"
+        def refused(reason, *args):
+            self.assertRaisesRegex(ValueError, reason, u.check_signature, *args)
+        for bits in ("2048", "3072", "4096"):
+            subprocess.run(["openssl", "genrsa", "-out", root/"k", bits], check=True, capture_output=True)
+            subprocess.run(["openssl", "pkey", "-in", root/"k", "-pubout", "-out", root/"p"], check=True)
+            sig = subprocess.check_output(["openssl", "dgst", "-sha256", "-sign", root/"k"], input=body)
+            u.check_signature(body, sig, root/"p")
+            refused("verification failed", body+b"x", sig, root/"p")
+            refused("verification failed", body, sig[:-1]+bytes([sig[-1] ^ 1]), root/"p")
+            refused("verification failed", body, b"\0"+sig, root/"p")
+            refused("verification failed", body, b"", root/"p")
+            refused("verification failed", body, sig, self.pub)
+            sha1 = subprocess.check_output(["openssl", "dgst", "-sha1", "-sign", root/"k"], input=body)
+            refused("verification failed", body, sha1, root/"p")
+        refused("expected an RSA public key", body, sig, root/"k")
+        for kind in (["-algorithm", "ED25519"], ["-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:3072",
+                                                 "-pkeyopt", "rsa_keygen_pubexp:3"]):
+            made = subprocess.run(["openssl", "genpkey", *kind, "-out", root/"e"], capture_output=True)
+            if made.returncode == 0:
+                subprocess.run(["openssl", "pkey", "-in", root/"e", "-pubout", "-out", root/"p"], check=True)
+                refused("expected an RSA public key", body, sig, root/"p")
+
+    def test_safe_loader_is_for_builds_only(self):
+        self.assertNotIn(u.SAFE_LOADER, u.LOADERS)
+        path = self.root/"safe"
+        fixture(path/"boot", path/"runtime", "v2", ["music"])
+        u.sign_build(path, self.key, 2, 1, [u.SAFE_LOADER])
+        self.assertRaisesRegex(ValueError, "not signed for the installed loader", u.verify_build, path, self.pub)
+        with patch.dict(u.CONTRACT, bootloader=u.SAFE_LOADER):
+            self.assertEqual(u.verify_build(path, self.pub)["loaders"], [u.SAFE_LOADER])
+            self.assertRaisesRegex(ValueError, "unsupported loader", u.validate, path/"boot", path/"runtime")
+
     def test_refusals_leave_the_card_unchanged(self):
         before = u.inventory(self.root)
         cases = [
@@ -127,12 +162,8 @@ class OneBuild(BuildFixture):
         ]
         for bundle, reason in cases:
             with self.subTest(reason=reason):
-                if reason == "signature verification":
-                    self.assertRaises(subprocess.CalledProcessError, u.install_build,
-                                      self.flash, self.data, bundle, self.pub)
-                else:
-                    self.assertRaisesRegex(ValueError, reason, u.install_build,
-                                           self.flash, self.data, bundle, self.pub)
+                self.assertRaisesRegex(ValueError, reason, u.install_build,
+                                       self.flash, self.data, bundle, self.pub)
                 self.assertEqual(self.active(), "v1")
         after = u.inventory(self.root)
         self.assertEqual({k: v for k, v in after.items() if k.startswith(("boot/", "data/"))},
