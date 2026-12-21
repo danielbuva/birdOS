@@ -170,6 +170,11 @@ in place of a full card, and missing or damaged jobs. The old state always
 survived. The worst leftover on the card is an empty file, from a stop between
 creating a file and noting its name. These are container results.
 
+[check-behind-menu.py](../tools/system/check-behind-menu.py) does it for real
+in the system guest, with bird-init, the launch owner and gambatte: it stops
+the card as the game exits, restarts the menu's service while the writer is
+stuck, resumes from RAM, then lets both saves land in order.
+
 **Checked so far**, on the host: order, one retry, failure, a second waiter,
 and both shutdown requests with a finished and a failed save. In a real
 cgroup2 tree starting the writer took 2 ms, and it finished after the menu's
