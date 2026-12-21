@@ -86,6 +86,7 @@ case $1 in
         if [[ $1 = saves-armhf ]]; then
             python3 -B /recipe/check-ds.py /work/cores/core-desmume/usr/lib32/libretro/desmume_libretro.so "${run[@]}"
         else
+            python3 -B /recipe/check-handover.py /tmp/stop.so /work/cores/core-gambatte/usr/lib/libretro/gambatte_libretro.so "${run[@]}"
             python3 -B /recipe/check-pairs.py /tmp/stop.so /work/cores/core-gambatte/usr/lib/libretro/gambatte_libretro.so "${run[@]}"
         fi
         # Link the same objects with four menu actions on test hotkeys.

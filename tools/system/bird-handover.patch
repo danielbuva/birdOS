@@ -1,0 +1,233 @@
+--- a/command.c
++++ b/command.c
+@@ -1689,7 +1689,7 @@
+    _len = auto_state_path(savestate_name_auto, sizeof(savestate_name_auto), name_savestate);
+    if (!_len)
+       return false;
+-   if (!path_is_valid(savestate_name_auto))
++   if (!bird_state_pending(savestate_name_auto) && !path_is_valid(savestate_name_auto))
+       return false;
+ 
+    ret = bird_resume_state(savestate_name_auto);
+--- a/content.h
++++ b/content.h
+@@ -100,6 +100,14 @@
+ struct screenshot_task_state;
+ struct screenshot_task_state *bird_thumbnail_capture(const char *path);
+ bool bird_thumbnail_finish(struct screenshot_task_state *shot, bool save);
++/* Tightly packed rows, in the order the encoder reads them. */
++struct bird_image
++{
++   uint32_t size, width, height, pitch, out_width, out_height, format, bgr24;
++};
++bool bird_thumbnail_describe(const struct screenshot_task_state *shot, const char *path, struct bird_image *image);
++bool bird_thumbnail_pack(const struct screenshot_task_state *shot, const struct bird_image *image, int fd);
++bool bird_thumbnail_write(const char *path, const struct bird_image *image, const void *pixels, const char *note);
+ 
+ /* An automatic state and the battery files it belongs with. */
+ enum bird_pair_result
+@@ -115,6 +123,13 @@
+ bool bird_record_publish(struct bird_record *record, bool closing);
+ bool bird_record_commit(const char *path, const void *state, size_t size,
+       struct bird_record *record, bool compress, bool worker);
++bool bird_record_handover(const char *path, const void *state, size_t size,
++      struct bird_record *record, bool compress, struct screenshot_task_state *thumbnail);
++bool bird_save_handed(void);
++void bird_keep_later(void);
++bool bird_state_pending(const char *path);
++bool bird_state_settle(const char *path);
++struct intfstream_internal *bird_state_open(const char *path);
+ void bird_record_restore(const struct bird_record *record);
+ void bird_record_free(struct bird_record *record);
+ void bird_exit_owns_ram(void);
+--- a/retroarch.c
++++ b/retroarch.c
+@@ -6456,6 +6456,11 @@
+ #endif
+ int main(int argc, char *argv[])
+ {
++   if (argc == 3 && !strcmp(argv[1], "--bird-write-save"))
++   {
++      extern int bird_write_save(const char *id);
++      return bird_write_save(argv[2]);
++   }
+    if (argc == 7 && !strcmp(argv[1], "--bird-session"))
+    {
+       extern int bird_prepare_session(char **args);
+@@ -8601,6 +8606,16 @@
+             runloop_path_deinit_subsystem();
+             path_deinit_savefile();
+             bird_exit_wait();
++            /* The core has closed its files, the display is released and
++             * the state is in its claim. Only memory is left to free. */
++            if (bird_save_handed())
++            {
++               bool saved;
++               task_queue_deinit();
++               saved = bird_save_finish();
++               fflush(NULL);
++               _exit(saved ? 0 : 74);
++            }
+ 
+             runloop_st->flags &= ~RUNLOOP_FLAG_IS_INITED;
+ 
+--- a/save.c
++++ b/save.c
+@@ -471,6 +471,7 @@
+ 
+ static bool dump_to_file_desperate(const void *data, size_t len, unsigned type);
+ #include "bird-pair.h"
++#include "bird-handover.h"
+ 
+ /**
+  * content_load_ram_file:
+--- a/tasks/task_save.c
++++ b/tasks/task_save.c
+@@ -395,8 +395,17 @@
+    if (job->record)
+    {
+       job->published = bird_record_publish(job->record, true);
+-      job->written = job->data && bird_record_commit(job->path, job->data,
+-            job->size, job->record, job->compress, true);
++      job->written = job->data && job->published && bird_record_handover(job->path,
++            job->data, job->size, job->record, job->compress, job->thumbnail);
++      if (job->written)
++      {
++         bird_thumbnail_finish(job->thumbnail, false);
++         job->thumbnail = NULL;
++      }
++      else
++         job->written = job->data && bird_state_settle(job->path) &&
++               bird_record_commit(job->path, job->data,
++                  job->size, job->record, job->compress, true);
+       bird_record_free(job->record);
+    }
+    free(job->data);
+@@ -646,8 +655,9 @@
+       /* Always use RZIP interface when reading state
+        * files - this will automatically handle uncompressed
+        * data */
+-      if (!(state->file = intfstream_open_rzip_file(state->path,
+-                  RETRO_VFS_FILE_ACCESS_READ)))
++      if (!(state->file = (state->flags & SAVE_TASK_FLAG_AUTOLOAD) ?
++                  bird_state_open(state->path) :
++                  intfstream_open_rzip_file(state->path, RETRO_VFS_FILE_ACCESS_READ)))
+          goto not_found;
+ #else
+       if (!(state->file = intfstream_open_file(state->path,
+@@ -1153,6 +1163,9 @@
+ 
+    if (bird_resume != BIRD_RESUME_IDLE)
+       return false;
++   /* The last session's state is still being written. Try next time. */
++   if (!closing && bird_state_pending(path))
++      return false;
+ 
+    if (!core_info_current_supports_savestate())
+    {
+@@ -1172,7 +1185,7 @@
+    {
+       struct bird_record *record = bird_record_capture();
+       bool published = record && bird_record_publish(record, closing);
+-      written = record && bird_record_commit(path, serial_data, _len, record,
++      written = record && (!closing || bird_state_settle(path)) && bird_record_commit(path, serial_data, _len, record,
+             settings->bools.savestate_file_compression, false);
+       if (closing && (!published || !written))
+          bird_save_failed();
+--- a/tasks/task_screenshot.c
++++ b/tasks/task_screenshot.c
+@@ -823,9 +823,93 @@
+    return state;
+ }
+ 
++static unsigned bird_pixel_size(unsigned format, bool bgr24)
++{
++   return bgr24 ? 3 : format == RETRO_PIXEL_FORMAT_XRGB8888 ? 4 : 2;
++}
++
++bool bird_thumbnail_describe(const struct screenshot_task_state *state,
++      const char *path, struct bird_image *image)
++{
++   size_t length = strlen(path);
++   uint64_t pitch, size;
++   if (strncmp(state->filename, path, length) || strcmp(state->filename + length, ".png"))
++      return false;
++   image->bgr24      = !!(state->flags & SS_TASK_FLAG_BGR24);
++   image->format     = state->pixel_format_type;
++   image->width      = state->width;
++   image->height     = state->height;
++   image->out_width  = state->out_width;
++   image->out_height = state->out_height;
++   pitch             = (uint64_t)state->width * bird_pixel_size(image->format, image->bgr24);
++   size              = pitch * state->height;
++   if (!size || size > INT32_MAX || !state->frame)
++      return false;
++   image->pitch      = (uint32_t)pitch;
++   image->size       = (uint32_t)size;
++   return true;
++}
++
++bool bird_thumbnail_pack(const struct screenshot_task_state *state,
++      const struct bird_image *image, int fd)
++{
++   const uint8_t *row = (const uint8_t*)state->frame;
++   uint8_t *all       = (uint8_t*)malloc(image->size);
++   uint32_t done;
++   if (!all)
++      return false;
++   for (done = 0; done < image->size; done += image->pitch, row += state->pitch)
++      memcpy(all + done, row, image->pitch);
++   for (done = 0; done < image->size;)
++   {
++      ssize_t n = write(fd, all + done, image->size - done);
++      if (n < 0 && errno == EINTR)
++         continue;
++      if (n <= 0)
++         break;
++      done += n;
++   }
++   free(all);
++   return done == image->size;
++}
++
++bool bird_thumbnail_write(const char *path, const struct bird_image *image,
++      const void *pixels, const char *note)
++{
++   char destination[48];
++   struct bird_save *out;
++   screenshot_task_state_t *state;
++   bool ok = false;
++   if (!image->width || !image->height || image->pitch > INT32_MAX ||
++         image->pitch != (uint64_t)image->width * bird_pixel_size(image->format, image->bgr24) ||
++         image->size  != (uint64_t)image->pitch * image->height ||
++         !(state = (screenshot_task_state_t*)calloc(1, sizeof(*state))))
++      return false;
++   state->flags             = SS_TASK_FLAG_SILENCE | (image->bgr24 ? SS_TASK_FLAG_BGR24 : 0);
++   state->pixel_format_type = image->format;
++   state->width             = image->width;
++   state->height            = image->height;
++   state->out_width         = image->out_width;
++   state->out_height        = image->out_height;
++   state->pitch             = (int)image->pitch;
++   state->frame             = pixels;
++   if (snprintf(state->filename, sizeof(state->filename), "%s.png", path) <
++         (int)sizeof(state->filename) && (out = bird_save_begin(state->filename, false)))
++   {
++      bird_save_note(out, note);
++      snprintf(destination, sizeof(destination), "/proc/self/fd/%d", out->fd);
++      ok = bird_save_end(out, screenshot_encode(state, destination), NULL);
++   }
++   free(state);
++   return ok;
++}
++
+ bool bird_thumbnail_finish(struct screenshot_task_state *state, bool save)
+ {
+-   bool ok = !save || screenshot_dump_direct(state);
++   bool ok = true;
++   if (!state)
++      return true;
++   ok = !save || screenshot_dump_direct(state);
+    free(state->userbuf);
+    free(state);
+    return ok;

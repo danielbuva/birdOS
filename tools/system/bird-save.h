@@ -219,6 +219,16 @@ error:
    return NULL;
 }
 
+/* Name the unfinished file for whoever cleans up after a kill. */
+static inline void bird_save_note(const struct bird_save *out, const char *note)
+{
+   int fd = out ? open(note, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600) : -1;
+   ssize_t n = fd < 0 ? 0 : write(fd, out->stage, strlen(out->stage));
+   (void)n;
+   if (fd >= 0)
+      close(fd);
+}
+
 static bool bird_save_chunk(struct bird_save *out, const void *data, size_t length)
 {
    const unsigned char *p = (const unsigned char*)data;

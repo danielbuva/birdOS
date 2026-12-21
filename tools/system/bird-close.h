@@ -5,7 +5,7 @@
 #define BIRD_SAVE_RUN "/run/bird"
 #endif
 static char bird_pending[64], bird_saving[64];
-static bool bird_failed;
+static bool bird_failed, bird_handed;
 
 bool bird_save_start(void)
 {
@@ -40,7 +40,8 @@ bool bird_save_finish(void)
 {
    if (*bird_saving)
       unlink(bird_saving);
-   if (!*bird_pending || (!bird_failed && !rmdir(bird_pending)))
+   /* A handed-over claim now belongs to its writer. */
+   if (!*bird_pending || (!bird_failed && (bird_handed || !rmdir(bird_pending))))
       return true;
    fprintf(stderr, "Bird save incomplete. Check %s before shutting down.\n", bird_pending);
    return false;

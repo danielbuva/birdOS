@@ -53,8 +53,21 @@ static void step_fd(const char *name, int fd)
 ssize_t write(int fd, const void *data, size_t size)
 {
    typedef ssize_t (*call)(int, const void*, size_t);
+   const char *full = getenv("CHECK_FULL");
    NEXT(call, "write");
    step_fd("write", fd);
+   if (full)
+   {
+      /* No room left below this folder. */
+      char proc[48], path[4096];
+      snprintf(proc, sizeof(proc), "/proc/self/fd/%d", fd);
+      ssize_t n = readlink(proc, path, sizeof(path) - 1);
+      if (n > 0 && (path[n] = 0, !strncmp(path, full, strlen(full))))
+      {
+         errno = ENOSPC;
+         return -1;
+      }
+   }
    return real(fd, data, size);
 }
 
@@ -78,6 +91,8 @@ FILE *fopen(const char *path, const char *mode)
       else
          usleep(120000);
    }
+   if (getenv("CHECK_MEMINFO") && !strcmp(path, "/proc/meminfo"))
+      path = getenv("CHECK_MEMINFO");
    return real(other && !strcmp(path, "/proc/cmdline") ? other : path, mode);
 }
 FILE *fopen64(const char *path, const char *mode) { return fopen(path, mode); }
@@ -152,6 +167,14 @@ int unlink(const char *path)
    NEXT(call, "unlink");
    step("unlink", path);
    return real(path);
+}
+
+int unlinkat(int fd, const char *path, int flags)
+{
+   typedef int (*call)(int, const char*, int);
+   NEXT(call, "unlinkat");
+   step_fd("unlinkat", fd);
+   return real(fd, path, flags);
 }
 
 int mkstemp(char *path)

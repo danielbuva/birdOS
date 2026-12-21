@@ -48,6 +48,9 @@ static int flagged;
 void bird_resume_core(bool loading) { assert(flagged != loading); flagged = loading; }
 static void core_reset(void) { resets++; }
 int bird_keep_slot(void) { return free_slot; }
+static bool pending, later;
+bool bird_state_pending(const char *path) { assert(!strcmp(path, "Game.state.auto")); return pending; }
+void bird_keep_later(void) { later = true; }
 int bird_state_keep(const char *path, int slot)
 {
    assert(!strcmp(path, "Game.state.auto") && slot == free_slot);
@@ -156,6 +159,17 @@ int main(void)
       }
       bird_resume_reset();
    }
+   /* The last session's writer has not run. Only the next one may move it. */
+   pending = accept = true;
+   verdict = BIRD_PAIR_BATTERY_NEWER;
+   kept = 0;
+   request(&next);
+   bird_resume_read(&next, sample(8), NULL, NULL);
+   resume_data->pair = (struct bird_pair*)&old;
+   pairs = 1;
+   bird_resume_apply();
+   assert(later && !kept && !pairs && bird_resume == BIRD_RESUME_IDLE);
+   pending = false;
    /* With no rollback copy the core and automatic state stay untouched. */
    no_copy = true;
    verdict = BIRD_PAIR_MATCH;
