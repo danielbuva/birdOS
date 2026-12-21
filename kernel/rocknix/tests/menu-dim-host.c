@@ -8,6 +8,10 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+/* System headers may define these too, on macOS always. The launcher's own
+ * have other members, so give them other names from here on. */
+#define timespec bird_timespec
+#define pollfd bird_pollfd
 #define BIRD_HOST_TEST 1
 #define PERSIST_UI_STATE 1
 #include "../../../launcher/bird-launcher.c"
