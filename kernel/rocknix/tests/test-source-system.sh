@@ -775,6 +775,8 @@ grep -Fq 'cp /recipe/h700-gamepad.c "$driver"' "$dir/kernel.sh"
 dtb=$(sed -n 's/^echo "\([0-9a-f]\{64\}\)  $out\/${dt##\*\/}".*/\1/p' "$dir/kernel.sh")
 test "${#dtb}" = 64
 grep -Fqx "$dtb  /work/boot/linux/sun50i-h700-anbernic-rg34xx-sp.dtb" "$dir/console.sh"
+# The panel-only and SD transforms take that same tree.
+for tool in make-hdmi-off-dtb.py make-sd-only-dtb.py; do grep -Fq "\"$dtb\"" "$dir/../../kernel/rocknix/trim/$tool"; done
 ! grep -Eq 'input-polldev.h|joypad_input_g|miyoo' "$dir/h700-gamepad.c" || exit 1
 python3 -B - <<'PY'
 import runpy

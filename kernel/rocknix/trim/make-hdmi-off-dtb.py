@@ -28,8 +28,9 @@ import struct
 import sys
 from pathlib import Path
 
-SHIPPING_SHA256 = "f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31"
-RESULT_SHA256 = "e6458c1fc25cfeeeab3d496443df647b44fad8179175b5a198a5b6e1a49397a2"
+# What tools/system/kernel.sh pins: the board tree with its overlays.
+SHIPPING_SHA256 = "3a459d66758366d940496035c6a3393dceda2b65dc187b27989f6c03118b024a"
+RESULT_SHA256 = "10fe64aae4088b754e09cf6ef0c9b7006e171b20fa881b2a6ab28364b801dbb2"
 # Target node -> its status in the shipping DTB (None: no status property).
 TARGETS = {
     "/soc/hdmi@6000000": b"okay\0",

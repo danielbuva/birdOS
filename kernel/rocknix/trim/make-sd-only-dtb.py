@@ -9,12 +9,12 @@ import hashlib
 from pathlib import Path
 import struct
 
-# Independent output oracle: fdtput /soc/mmc@4020000 no-sdio, then no-mmc.
+# Checked against dtc: only no-sdio and no-mmc appear in /soc/mmc@4020000.
 PAIRS = {
-    "f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31":
-        "6321aea22f30bef0d5077649e580b4da3426fa3eafce5c6ecded1b188e30953e",
-    "e6458c1fc25cfeeeab3d496443df647b44fad8179175b5a198a5b6e1a49397a2":
-        "5df612c6baf23ede24b3cdd3114fe6e6fe7bca8e5937b875903c3798b93a32c4",
+    "3a459d66758366d940496035c6a3393dceda2b65dc187b27989f6c03118b024a":
+        "439b8c2fb32d9724b724cbbda947d7c1db0f22be9027e7a866cef0d50886203e",
+    "10fe64aae4088b754e09cf6ef0c9b7006e171b20fa881b2a6ab28364b801dbb2":
+        "6e6175c40ec33f314da96f67a100d54f538a100728c7bdf75991deae3844013a",
 }
 SLOT = struct.pack(">I", 1) + b"mmc@4020000\0"  # aligned FDT_BEGIN_NODE
 
