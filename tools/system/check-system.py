@@ -398,7 +398,7 @@ fi
 test -s /tmp/cores/gambatte_libretro.so
 test -s '/tmp/joypads/H700 Gamepad.cfg'
 test "$(find /tmp/joypads -name '*.cfg' | wc -l)" -eq 517
-test -d /tmp/overlays/keyboards
+test -d /tmp/overlays/borders
 test -d /tmp/assets/ozone
 for unit in sshd NetworkManager iwd systemd-logind; do
     if systemctl -q is-active "$unit"; then exit 1; fi
