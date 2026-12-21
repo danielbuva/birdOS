@@ -9,9 +9,24 @@ guests**. Nothing on this page is installed. No device numbers yet.
 
 ## Where it goes
 
-C, 2 GiB, bird-init, 90 s after boot ([one sample](SUPERVISOR.md#installed-test-build-on-c)):
-41.5 MB PSS in processes (including SSH and the collector), 22.2 MB slab.
-WirePlumber is the largest process at about 7.4 MB.
+C, 2 GiB, installed bird-init build before these cuts, idle at the menu,
+[one capture](../kernel/boot-logs/idle-C.txt):
+
+| Holder | KiB | Note |
+| --- | ---: | --- |
+| Records for RAM pages | 32768 | 64 bytes for each 4 KiB page. Fixed by Linux |
+| Slab | 23324 | 5244 of it reclaimable. Largest: sysfs nodes 2248, 8 KiB blocks 1728 |
+| Sound: WirePlumber, PipeWire, Pulse server | 15304 | [One audio process](AUDIO_SESSION.md) takes this over |
+| SSH, only while connected | 9729 | Development only, with its shell and the USB address server |
+| Kernel hash tables | 4500 | 3712 follow the RAM size, not the use |
+| Page tables of the kernel's RAM map | 4096 | [Decision for dani](#large-pages-for-the-ram-map) |
+| Loaded modules | 2208 | Wi-Fi and Bluetooth are 1.8 MB of it |
+| Compiled packet filters | 2048 | One small filter in a 2 MB block |
+| Menu supervisor (Bash) | 1343 | [Next](#next-largest) |
+| Launcher, bird-init, bird-dev, seatd, controls, power | 2751 | 908 is the launcher's wallpaper, dropped below |
+
+The 32 MB CMA area is not lost: ordinary pages use it and `MemAvailable`
+counts it (29.7 MB was free). The crash log keeps 128 KiB.
 
 The kernel also holds memory back. With transparent huge pages built in, it
 raises `vm.min_free_kbytes` from about 5.6 MB to 22.5 MB to keep whole 2 MB
@@ -78,10 +93,75 @@ PID 1 guest check passes on both kernels, including `cgroup.kill`, and every
 module builds. The vendor patches could not be fetched there, so the real
 recipe still needs its canonical build.
 
+**Kernel tables and consoles** ([small-tables.patch](../tools/system/small-tables.patch),
+[kernel.sh](../tools/system/kernel.sh)). Linux sizes some hash tables by RAM,
+for servers. C held 2880 names in a table of 262144 slots. The fixed sizes
+below still leave more than ten slots for each name C had cached, and
+`dhash_entries=`, `ihash_entries=` and `thash_entries=` still override them.
+
+| Table | Slots before | Slots now | Saved, KiB |
+| --- | ---: | ---: | ---: |
+| Directory entries | 262144 | 65536 | 1536 |
+| Inodes | 131072 | 32768 | 768 |
+| TCP connections and ports | 16384 | 4096 | 480 |
+
+Linux registers 63 text consoles and only the first is shown. Now there are
+ten, tty1 to tty10 (the boot test checks tty9), so 53 devices are never
+created. `BPF_JIT` is off: the first packet filter of a boot, most likely
+libudev's, made it set aside, fill and protect 2 MB. The interpreter runs these
+short filters instead. Security-sized tables (IP identifiers, port
+perturbation) are unchanged.
+
+| Guest, 2048 MiB, n=2 per arm, same counting method as above | Before | After |
+| --- | ---: | ---: |
+| MemTotal, KiB | 2039320 | 2041752 |
+| Slab with nothing running, KiB | 4300–4352 | 4044–4164 |
+| Held by the first packet filter, KiB | 2048 | 0 |
+| Kernel start to init, ms | 392.8–392.9 | 387.1–387.3 |
+| Attaching the first packet filter, µs | 4173–4180 | 61–62 |
+| A message through a 19-step filter, µs | 6.87 | 9.11 |
+| Look up one of 20000 files, µs | 5.88 | 5.89–5.90 |
+| Look up a missing file, µs | 7.73 | 7.70–7.74 |
+| Fork and exit, µs | 284–285 | 287–289 |
+| Image.lz4, bytes | 8,133,344 | 8,090,537 |
+
+The guest counts instructions and does not model caches, so a smaller table's
+better cache fit does not show, and neither would a miss. Filters slow only
+the sockets that have one: udev events, DHCP, and SSH's system calls. The
+PID 1 guest check passes, all modules build, ten consoles and Unix 98
+terminals work, and a TCP connection over loopback works. The vendor patches
+were again missing, so the canonical build still has to confirm the patch
+applies there.
+
+## Large pages for the RAM map
+
+**Not in any build. dani decides.** Linux on this CPU maps all RAM in 4 KiB
+pages so that read-only kernel memory is also read-only through that second
+map. That costs 4 MB of page tables and more address-translation misses.
+Booting with `rodata=noalias` uses 2 MB blocks instead:
+
+- Guest: MemTotal +4068 KiB (2039320 to 2043388). Same instruction counts.
+- B, measured earlier: [12 ms faster to the menu](../kernel/uboot-fast/jump/README.md#zstd-through-fat-and-a-faster-cpu-clock)
+  (742.6 to 730.8 ms, n=4 each).
+- Cost: a kernel bug that already allows writing to any address could also
+  change read-only kernel data and module code. The first map stays protected.
+  Games and applications here already run as root, so they gain nothing they
+  could not do by loading a module.
+
+It is one default in `arch/arm64/mm/pageattr.c`, so it needs no loader or
+boot-argument change. Play time was not measured with it.
+
 ## Tried and left out
 
-- **Pulse server inside PipeWire.** Works in the guest and saves about another
-  0.6 MB, but one crash would then take all sound down. Not worth it.
+- **Stopping seatd until a compositor needs it.** It holds 275 KiB, and the
+  [baselines](../REGRESSION_BASELINES.md) record that starting it on demand
+  costs launch time.
+- **Replacing the waiting supervisor with a tiny process that starts it
+  again.** It would free 1.3 MB but add a Bash start to every game launch.
+
+- **Pulse server inside PipeWire alone.** About 0.6 MB. The
+  [audio session](AUDIO_SESSION.md) does it together with replacing
+  WirePlumber, which halves the total.
 - **`MALLOC_ARENA_MAX=1`.** No change. Smaller malloc trim and mmap thresholds
   saved about 0.2 MB.
 - **A smaller PipeWire quantum limit.** No change at idle.
@@ -123,11 +203,17 @@ Owned by the supervisor work. Not changed here.
 
 ## Next largest
 
-WirePlumber is a general session manager: a Lua runtime and dozens of scripts
-for one speaker, one jack, HDMI, USB and Bluetooth. A small birdOS session
-manager on PipeWire's API could free most of its 7.4 MB and 0.4 s of CPU at
-boot. It must keep routing, volume memory, jack and hotplug behaviour, so it
-is a project of its own.
+1. **Sound**, 15.3 MB on C. Owned by [AUDIO_SESSION](AUDIO_SESSION.md).
+2. **The menu supervisor.** [supervisor.sh](../kernel/rocknix/stock-root/supervisor.sh)
+   is 833 lines of Bash that stay resident, 1343 KiB, to wait for one process
+   and start the next. Proposed: a small static program, or part of
+   bird-init, that owns the wait, launch, power and settings requests. It
+   would keep about 0.1 MB and also save shell work on each launch and
+   return. It touches launch latency and shutdown, so it belongs to the
+   supervisor work and needs its own before and after timings on C.
+3. **Slab.** Sysfs nodes follow the number of devices and modules. Ten
+   consoles instead of 63 is the first step. The next is dropping drivers
+   the board lacks, in [KERNEL_SPECIALIZATION](KERNEL_SPECIALIZATION.md).
 
 ## Needs C
 
@@ -149,5 +235,9 @@ One at a time, before and after, `bird-bench.py mem` 90 s after boot.
    `/proc/meminfo` and the early launcher's PSS after a cold boot, before any
    game. Then open a list, go back, queue a game before storage is ready and
    check the footer backdrop.
-5. **Bluetooth audio.** Pair a headset under bird-init and check that a sink
+5. **Small tables, ten consoles, no filter compiler.** Same kernel build as
+   item 3. Expect MemTotal about 2.4 MB higher and no 2 MB `bpf_jit` row in
+   `/proc/vmallocinfo`. Check USB and controller hotplug, SSH, Wi-Fi and a
+   text console, and the time to the menu.
+6. **Bluetooth audio.** Pair a headset under bird-init and check that a sink
    appears.

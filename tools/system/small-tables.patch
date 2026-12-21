@@ -1,0 +1,48 @@
+Kernel tables and consoles sized for one handheld (docs/IDLE_MEMORY.md).
+--- a/fs/dcache.c
++++ b/fs/dcache.c
+@@ -3234,7 +3234,8 @@
+ }
+ EXPORT_SYMBOL(d_parent_ino);
+ 
+-static __initdata unsigned long dhash_entries;
++/* birdOS: size for one handheld, not for its RAM. The command line still wins. */
++static __initdata unsigned long dhash_entries = 65536;
+ static int __init set_dhash_entries(char *str)
+ {
+ 	return kstrtoul(str, 0, &dhash_entries) == 0;
+--- a/fs/inode.c
++++ b/fs/inode.c
+@@ -2571,7 +2571,8 @@
+ 		rcu_read_lock();
+ }
+ 
+-static __initdata unsigned long ihash_entries;
++/* birdOS: size for one handheld, not for its RAM. The command line still wins. */
++static __initdata unsigned long ihash_entries = 32768;
+ static int __init set_ihash_entries(char *str)
+ {
+ 	return kstrtoul(str, 0, &ihash_entries) == 0;
+--- a/include/uapi/linux/vt.h
++++ b/include/uapi/linux/vt.h
+@@ -10,7 +10,7 @@
+  * resizing).
+  */
+ #define MIN_NR_CONSOLES 1       /* must be at least 1 */
+-#define MAX_NR_CONSOLES	63	/* serial lines start at 64 */
++#define MAX_NR_CONSOLES	10	/* birdOS: tty1 shows the menu, nothing opens tty10-tty63 */
+ 		/* Note: the ioctl VT_GETSTATE does not work for
+ 		   consoles 16 and higher (since it returns a short) */
+ 
+--- a/net/ipv4/tcp.c
++++ b/net/ipv4/tcp.c
+@@ -5151,7 +5151,8 @@
+ 
+ extern struct tcp_congestion_ops tcp_reno;
+ 
+-static __initdata unsigned long thash_entries;
++/* birdOS: size for one handheld, not for its RAM. The command line still wins. */
++static __initdata unsigned long thash_entries = 4096;
+ static int __init set_thash_entries(char *str)
+ {
+ 	ssize_t ret;

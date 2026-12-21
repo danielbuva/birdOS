@@ -51,6 +51,7 @@ patch -p1 --fuzz=0 </recipe/h700-usb.patch
 patch -p1 --fuzz=0 </recipe/h700-pll.patch
 patch -p1 --fuzz=0 </recipe/h700-codec.patch
 patch -p1 --fuzz=0 </recipe/axp717-reason.patch
+patch -p1 --fuzz=0 </recipe/small-tables.patch
 # Run the resource paths from the actual patched driver.
 phy=drivers/phy/allwinner/phy-sun4i-usb.c
 sed -n '/ret = clk_prepare_enable(phy->clk);/,/if (phy->pmu && data->cfg->hci_phy_ctl_clear)/{
@@ -100,6 +101,9 @@ absent+=' MEMCG BLK_CGROUP CGROUP_HUGETLB CGROUP_PIDS CGROUP_PERF CGROUP_CPUACCT
 # bird-init does not use autofs or cgroup BPF. libudev's handle path may
 # still be used during hotplug; Q6 tracks when FHANDLE is safe to remove.
 absent+=' AUTOFS_FS CGROUP_BPF'
+# The first packet filter of a boot makes the BPF compiler set
+# aside 2 MB for its output. The interpreter runs these few small filters.
+absent+=' BPF_JIT'
 for option in $absent; do scripts/config --disable "$option"; done
 scripts/config --set-str EXTRA_FIRMWARE \
     "panels/anbernic,rg34xx-sp-panel.panel panels/anbernic,rg34xx-sp-v2-panel.panel"
