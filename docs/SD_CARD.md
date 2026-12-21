@@ -1,8 +1,8 @@
 # SD card latency
 
 How reads reach the card, what was changed to make them faster, and what C
-still has to confirm. **Integrated in source, not built on the Mac and not
-installed.** Every time below comes from an emulated guest, not a device.
+still has to confirm. **Installed on A, B and C since 2026-12-21.** Times come
+from an emulated guest unless they say C.
 
 SYSTEM is a zstd squashfs file on the exFAT data partition, mounted through
 a loop device. A program start goes page fault, squashfs, loop, exFAT, card.

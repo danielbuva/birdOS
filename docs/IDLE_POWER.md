@@ -44,7 +44,7 @@ been measured on a battery.** Wakeups are counts, not energy.
 
 ## Menu dimming
 
-Integrated, host-tested, not installed. dani chose it on 2026-12-21: on by
+Installed on A, B and C since 2026-12-21. dani chose it on 2026-12-21: on by
 default, a user option later.
 
 - After a minute without a press the launcher lowers the backlight to raw 25,
@@ -160,9 +160,15 @@ systemd-run --unit=bird-idle-power python3 /tmp/idle_power.py \
    `power/runtime_status` for the GPU (`1800000.gpu`), MMC hosts, `musb` and
    the two USB hosts, `rfkill list` and
    `/proc/asound/card0/pcm0p/sub0/status`.
-5. **Count wakeups.** Two reads of `/proc/interrupts` a minute apart at the
+5. **Count wakeups.** C, 60 s at the menu over USB SSH: 925 timer ticks, 600
+   ADC interrupts, 509 function-call IPIs, 125 IRQ-work IPIs and about 2800
+   context switches a second. The silent Bluetooth radio adds 10 UART
+   interrupts a second until its driver loads on request. The ADC is the
+   sticks, item 1. Two reads of `/proc/interrupts` a minute apart at the
    menu. Anything above one a second that this page does not name is new.
-6. **Menu dimming.** On a cable is fine for all but the last.
+6. **Menu dimming.** On a cable is fine for all but the last. Done on C: it
+   dims after a minute, `bird-dim wake` restores the level, and neither starts
+   udevd. The buttons, lid and power key below still need hands.
    - Set 50% brightness and wait a minute: it dims without a flash. `bird-dim
      status` says `on dimmed`. One d-pad press lights it and moves one row.
    - Dim again, then try each on its own: volume, Menu+volume (steps from

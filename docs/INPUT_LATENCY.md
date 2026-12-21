@@ -3,7 +3,8 @@
 How a button or stick reaches a game, what each step costs, and what is left.
 Started 2026-12-21. Labels: **guest** is the real driver in an emulated
 AArch64 kernel with simulated lines, **source** was read, **device** was
-measured on a handheld. The driver change below is not installed anywhere.
+measured on a handheld. The driver change below is installed on A, B and C
+since 2026-12-21 (v6.23-i19f7bd7).
 
 ## The path
 
@@ -87,6 +88,13 @@ its times with each other, never with a handheld.
 ## Needs C
 
 These need a kernel built with this driver.
+
+Done on C on 2026-12-21: item 1, no button interrupt in 60 s at rest. Item 4,
+600 ADC interrupts a second. Item 6, `SCHED_FIFO` 1, and event to pixels with
+injected presses (n=40) 3.2 ms median, 3.4 ms p95 at rest, 2.0 and 4.2 ms with
+four busy loops. One press in each run read about 350 ms, the spacing of the
+presses, so it probably changed nothing on screen. No old launcher was run
+beside it, and sound was not checked.
 
 1. At rest for a minute, no button events in `evtest`, and the 17 button
    counts in `/proc/interrupts` do not move. A climbing count would mean the

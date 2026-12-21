@@ -219,7 +219,8 @@ Owned by the supervisor work. Not changed here.
 
 One at a time, before and after, `bird-bench.py mem` 90 s after boot.
 
-1. **Huge-page reserve.** No build needed. Record `/proc/zoneinfo` and
+1. **Huge-page reserve.** Idle half done on C: `MemAvailable` 1918332 to
+   1951860 KiB, 33 MB more. The game half is open. No build needed. Record `/proc/zoneinfo` and
    `MemAvailable`, write the two values above, record again. Then play a
    large PSP or Dreamcast game from a full page cache with each setting and
    compare `allocstall_*`, `pgscan_direct` and `pgsteal_kswapd` in
