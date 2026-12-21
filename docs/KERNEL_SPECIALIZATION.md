@@ -105,7 +105,7 @@ compiler and control as above. The pinned H700 DTB enables OHCI at
 
 The removed files were `ohci-hcd.ko` (46,144 bytes) and
 `ohci-platform.ko` (17,392 bytes). These are separate placement
-experiments, not an EHCI+OHCI combined build; do not add the deltas.
+experiments; the joint result below is measured rather than inferred.
 
 **Verified (guest)** — The OHCI built-in variant with the same test
 console reached `/init`, ran `bird-init` as PID 1, answered the control
@@ -113,3 +113,51 @@ socket and powered off. The modular control above passed the same
 probe. **Needs-device:** test a low- or full-speed keyboard or adaptive
 controller at boot and on hotplug. Do not remove this route or infer
 enumeration, power or latency from the virtual result.
+
+## Accelerator and combined placement (task 2)
+
+**Verified (host)** — Clean Linux 7.0.11 control build reproduced the
+earlier rootless Image, Image.lz4, H700 DTB and final config digests
+with Debian AArch64 GCC 14.2.0 and binutils 2.44. Each candidate
+started from that control. Only the named drivers and Kconfig's
+required dependency moved from module to built in. No feature was
+disabled.
+
+| Built-in placement | Image bytes (delta) | Image.lz4 bytes (delta) | Stripped modules | Stripped module bytes (delta) |
+| --- | ---: | ---: | ---: | ---: |
+| None of these (control) | 15,927,304 | 8,450,323 | 94 | 7,669,968 |
+| Allwinner accelerator | 15,929,352 (+2,048) | 8,458,425 (+8,102) | 92 | 7,604,672 (−65,296) |
+| EHCI + OHCI core and platform drivers | 15,992,840 (+65,536) | 8,496,478 (+46,155) | 90 | 7,502,960 (−167,008) |
+| EHCI + OHCI + Allwinner accelerator | 15,996,936 (+69,632) | 8,505,290 (+54,967) | 88 | 7,437,664 (−232,304) |
+
+`CRYPTO_DEV_SUN8I_CE=y` selects `CRYPTO_ENGINE=y`. The two
+standalone files leave the module tree, but their implementation
+remains linked. The current boot loads the SoC accelerator through
+the device path; a built-in driver's registration could occur in a
+different phase. The measured joint USB increase is not the sum of
+the separate Image changes. Keep the joint candidate as the size
+reference rather than extrapolating the individual rows.
+
+**Verified (guest / QEMU):** All three candidates, rebuilt only to
+add the PL011 test console, booted the same independently rebuilt
+early archive with the minimal Debian AArch64 userspace. Each ran
+`bird-init` as PID 1, exposed devtmpfs and cgroup v2, answered
+the control socket and powered off. The early base archive again
+matched the published 371,283-byte digest. This is not a test of the
+H700 device nodes, offload, USB enumeration or full SYSTEM.
+
+**Analysis — bounds of the measured set:** The largest measured
+compressed kernel plus early base is **8,876,573 bytes**
+(8,925,753 including one H700 DTB). The smallest compressed kernel
+to reach the minimal guest gate so far is the [combined trim
+probe](CLOUD_SUPERVISOR_GUEST.md): **8,781,420 bytes** with the
+early base, or 8,830,600 including the DTB. Neither is a BIRD
+partition recommendation; both omit release-overlay, loader/FIT
+framing and staging overhead. The smallest size that passes the
+full service and device gates is still unknown.
+
+**Needs-device:** Keep the modular reference until the same hardware
+runs both placements with startup and shutdown, the boot-attached and
+hotplug accessory checks above, offline media and recovery. Verify
+the accelerator's driver registration and affected device paths in
+the same comparison. No default, loader or installed state changed.
