@@ -79,6 +79,8 @@ python3 /integration/transform-dw-uart-fixed-type.py drivers/tty/serial/8250/825
 multi=fs/squashfs/decompressor_multi.c
 sed -i 's/^#define MAX_DECOMPRESSOR\t(num_online_cpus() \* 2)$/#define MAX_DECOMPRESSOR\t2/' "$multi"
 grep -Pqx '#define MAX_DECOMPRESSOR\t2' "$multi"
+# Probe the power chip beside the initcalls instead of after them.
+patch -p1 --fuzz=0 </recipe/boot-order.patch
 joy=drivers/input/joystick
 # Keep the v1 manifest name and built-in identity. The independent
 # source is reviewed alongside the polling and button consumers.

@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Boot a real kernel Image and device tree on an emulated RG34XX-SP.
+
+    check-boot-order.py QEMU DTB IMAGE [IMAGE...]
+
+QEMU is qemu-system-aarch64 8.2.2 with h700-qemu.patch. The board has the
+clocks, pins, power chip, SD slot and other registers the kernel's drivers
+touch before /init, so they probe in the order they use on the device.
+Each Image must number the built-in devices as tools/system/dev-table.txt
+does, at three power-chip bus speeds: a driver order that only holds when the
+bus is fast is a race. Prints the median time of each milestone too. Those
+are emulated times. Use them to compare two kernels, never as device latency.
+Needs aarch64-linux-gnu-gcc (or CC) and cpio.
+"""
+import gzip
+import os
+from pathlib import Path
+import re
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+
+TABLE = Path(__file__).resolve().parents[1] / 'system/dev-table.txt'
+CMDLINE = ('quiet fbcon=map:1 vt.global_cursor_default=0 panic=5 '
+           'pty.legacy_count=0 8250.nr_uarts=2')
+# Bus slowdowns. 5 is about how much slower the emulated CPU is, so it keeps
+# the device's balance between CPU and bus time.
+SLOW = (1, 5, 40)
+MARKS = {'power chip': 'AXP717 found', 'pins': r'300b000\.pinctrl: init',
+         'fb0': 'fb0:', 'gamepad': 'input: H700 Gamepad', '/init': 'Run /init'}
+# Not in the table, but numbered by probe order and used by name.
+EXTRA = {'4:64': '/devices/platform/soc/5000000.serial/',
+         'b179:0': '/devices/platform/soc/4020000.mmc/'}
+INIT = r'''
+#include <dirent.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/klog.h>
+#include <sys/mount.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static void nodes(const char *kind, const char *dir)
+{
+    struct dirent *e;
+    DIR *d = opendir(dir);
+    while (d && (e = readdir(d))) {
+        char path[400], link[600];
+        snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+        ssize_t n = readlink(path, link, sizeof link - 1);
+        if (n <= 0) continue;
+        link[n] = 0;
+        char *p = strstr(link, "/devices/");
+        if (p) printf("NODE %s%s %s\n", kind, e->d_name, p);
+    }
+}
+
+int main(void)
+{
+    static char log[1 << 20];
+    mkdir("/sys", 0755); mkdir("/dev", 0755);
+    mount("sysfs", "/sys", "sysfs", 0, 0);
+    mount("devtmpfs", "/dev", "devtmpfs", 0, 0);
+    int fd = open("/dev/ttyS0", O_RDWR);
+    dup2(fd, 1);
+    for (int i = 0; i < 1000 && access("/dev/mmcblk0", F_OK); i++) usleep(1000);
+    nodes("", "/sys/dev/char");
+    nodes("b", "/sys/dev/block");
+    nodes("+drm:", "/sys/class/drm");
+    nodes("+input:", "/sys/class/input");
+    nodes("+power_supply:", "/sys/class/power_supply");
+    nodes("+sound:", "/sys/class/sound");
+    int n = klogctl(3, log, sizeof log);
+    fwrite(log, 1, n > 0 ? n : 0, stdout);
+    puts("\nEND");
+    fflush(stdout);
+    pause();
+}
+'''
+
+
+def boot(qemu, dtb, image, work, slow):
+    out = work / 'console'
+    out.unlink(missing_ok=True)
+    guest = subprocess.Popen(
+        [qemu, '-M', 'h700', '-m', '2G', '-display', 'none', '-monitor', 'none',
+         '-serial', f'file:{out}', '-kernel', image, '-dtb', dtb,
+         '-initrd', work / 'initrd', '-append', CMDLINE,
+         '-drive', f'if=sd,index=0,format=raw,file={work / "card"}'],
+        env={**os.environ, 'H700_SLOW': str(slow)}, stdin=subprocess.DEVNULL)
+    try:
+        end = time.monotonic() + 60
+        while time.monotonic() < end and guest.poll() is None:
+            text = out.read_text(errors='replace') if out.exists() else ''
+            if '\nEND' in text.replace('\r', ''):
+                return text.replace('\r', '')
+            time.sleep(0.1)
+        sys.exit(f'{image}: no /init within 60 s\n{text[-2000:]}')
+    finally:
+        guest.kill()
+        guest.wait()
+
+
+def main():
+    if len(sys.argv) < 4:
+        sys.exit(__doc__)
+    qemu, dtb, *images = sys.argv[1:]
+    want = {}
+    for line in TABLE.read_text().splitlines():
+        if line.startswith('device '):
+            _, name, path, _ = line.split()
+            want[name[1:] if name[0] == 'c' else name] = path
+    want.update(EXTRA)
+    failed = False
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        (work / 'init.c').write_text(INIT)
+        subprocess.run([os.environ.get('CC', 'aarch64-linux-gnu-gcc'), '-O2', '-static',
+                        '-o', work / 'init', work / 'init.c'], check=True)
+        archive = subprocess.run(['cpio', '--quiet', '-o', '-H', 'newc'], input=b'init\n',
+                                 cwd=work, stdout=subprocess.PIPE, check=True).stdout
+        (work / 'initrd').write_bytes(gzip.compress(archive))
+        with open(work / 'card', 'wb') as card:
+            card.truncate(64 << 20)
+        times = {image: [] for image in images}
+        for slow in SLOW:
+            for _ in range(3):
+                for image in images:
+                    text = boot(qemu, dtb, image, work, slow)
+                    have = dict(re.findall(r'^NODE (\S+) (\S+)$', text, re.M))
+                    for name, path in want.items():
+                        if not have.get(name, '').startswith(path):
+                            failed = True
+                            print(f'{image}: bus x{slow}: {name} is {have.get(name)}, not {path}')
+                    if slow == 5:
+                        times[image].append({
+                            mark: float(found[1]) * 1000 if (found := re.search(
+                                rf'\[ *([\d.]+)\][^\n]*{pattern}', text)) else float('nan')
+                            for mark, pattern in MARKS.items()})
+    for image, runs in times.items():
+        print(image, ', '.join(f'{mark} {statistics.median(r[mark] for r in runs):.0f}'
+                               for mark in MARKS), '(emulated ms)')
+    print('FAIL' if failed else f'PASS: {len(want)} built-in devices keep their numbers')
+    return failed
+
+
+if __name__ == '__main__':
+    sys.exit(main())

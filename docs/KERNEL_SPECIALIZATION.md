@@ -265,6 +265,70 @@ exits content, keeps keyboard/controller/USB hotplug and audio, and
 handles recovery. `FHANDLE` stays until Q6. Task 17's earlier three-option
 guest result remains historical, not the proposed production layout.
 
+## Kernel entry to /init
+
+C's [boot log](../kernel/boot-logs/dmesg-C.txt) reaches `/init` 188.9 ms after
+the kernel clock starts. Drivers are registered in link order, so the pin
+controller asked for its supplies before the power chip's bus existed. Nearly
+everything on the board hangs off the pins, so nearly everything was put off
+to one worker at the end. That worker then spent 38 ms (102.8 to 141.3) on
+the power chip over a 100 kHz bus while the other CPUs had nothing to do.
+
+[boot-order.patch](../tools/system/boot-order.patch) changes the order:
+
+| Change | Why it is safe | Device time it targets |
+| --- | --- | ---: |
+| Clocks, RTC, DMA and the power chip's pins and bus register at `subsys_initcall`. The bus probes on its own thread beside the fs initcalls | Their own suppliers come first in that order | 38 ms on the critical path |
+| Bus at 400 kHz, not Linux's 100 kHz default | The [loader](../kernel/uboot-fast/base.config) already runs this bus at 400 kHz | same 38 ms |
+| No device initcall runs before the power chip's regulators exist | A pin controller that appears halfway through a driver's devices would number them by luck | none, it is the guard |
+| Module parameters enter sysfs on another thread | `kernel_init` waits for it before `/init` | about 6 ms |
+| 24 virtual DMA channels, not 100 | Any channel serves any request. Each was also a sysfs device | about 4 ms |
+| TF1 waits 1 ms twice before the first command, not 10 ms | SD asks for 1 ms and 74 clocks. The rail is always on and the loader has just read the card | 18 ms of storage, not `/init` |
+
+Numbering is a contract: bird-dev's table and the launcher open devices by
+number. The power key registers before the regulators, so it stays `input0`.
+The display always takes `card1`. The last retry waits for drivers on their
+own threads, so the volume keys, lid and gamepad stay `input2` to `input4`.
+`hwmon` and `regulator` numbers may differ between boots, and nothing in the
+repository reads them by number.
+
+**Guest:** [check-boot-order.py](../tools/cloud/README.md#boot-order-guest)
+boots the kernel with the real device tree on an emulated board. All 23
+built-in devices keep their numbers at three bus speeds, three boots each,
+with the HDMI-off and HDMI-on trees. `/init` came 16% earlier with HDMI off
+(n=10 alternating boots, 1587 to 1328 emulated ms) and 15 to 23% in shorter
+runs. Both kernels were built with Ubuntu GCC 13.3 on top of
+[small-tables.patch](../tools/system/small-tables.patch).
+The uncompressed Image is the same size. The modules were not built.
+
+An earlier version let retries start as soon as the power chip was up. With a
+slow bus it gave the console UART `ttyS1`. That is why the guard exists and
+why the check runs at three bus speeds.
+
+**Tried and left out:** probing the GPU, codec and LCD controller on their own
+threads, registering the pin controller earlier still, and running the driver
+core beside deferred page setup. None beat the noise in the guest. Page setup
+is bound by memory on the device (20 ms on four CPUs), so the last one may
+still pay there.
+
+### Needs C
+
+Nothing here has run on a device. The projection is 30 to 45 ms less
+before `/init`. On C, with the canonical build:
+
+1. `bird-bench.py boot` before and after, cold and restart: `/init`, usable
+   menu, storage ready, application contract.
+2. dmesg: no I2C errors, and the order and numbers of the table above. The
+   udev records must restore without a mismatch.
+3. The bus at 400 kHz through a long game, CPU frequency changes, charging,
+   battery readings, the power key, standby and power-off.
+4. First SD start with the shorter wait on every card we own, from a cold
+   power-on, and a TF1 and TF2 swap.
+5. Sound, Wi-Fi, Bluetooth, USB gadget and host, and HDMI with its own DTB.
+6. When the picture is really there. The panel identified itself 14 ms after
+   `/init`, and its driver then waits 120 ms after sleep-out and 120 ms before
+   the backlight. The usable menu mark may precede the first light. Film it.
+
 ## Maintained kernel branch screening (task 22)
 
 **Proposed / host, 2026-12-21.** [kernel.org](https://www.kernel.org/)

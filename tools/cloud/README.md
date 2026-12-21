@@ -118,6 +118,23 @@ its `nls_iso8859-1`, `nls_utf8`, `exfat`, `cqhci`, `sdhci` and `sdhci-pci`
 modules, decompressed and passed in that order. It takes about two minutes on
 four cores.
 
+## Boot order guest
+
+[h700-qemu.patch](h700-qemu.patch) adds an RG34XX-SP board to QEMU 8.2.2. It
+has the registers the kernel touches before `/init`, a power chip on a bus
+that takes as long as its clock says, and a TF1 card. The unchanged kernel
+logs the same probe sequence there as [C does](../../kernel/boot-logs/dmesg-C.txt).
+Build that QEMU, then compare a kernel with its replacement:
+
+```sh
+python3 tools/cloud/check-boot-order.py QEMU DTB OLD_IMAGE NEW_IMAGE
+```
+
+It fails when a built-in device gets another number than
+[dev-table.txt](../system/dev-table.txt) records, at any of three bus speeds.
+Run it for every change to driver order, probing or the device tree. Its times
+rank two kernels. They are not device latency.
+
 ## Audio guest
 
 [audio_guest.py](audio_guest.py) boots PipeWire on an emulated Cortex-A53 with

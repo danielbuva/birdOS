@@ -1,0 +1,386 @@
+QEMU 8.2.2: a throwaway Allwinner H700 board for check-boot-order.py. It gives
+the kernel what it touches before /init and times each power-chip byte
+(H700_SLOW multiplies that). Not a general H700 model.
+Configure with --target-list=aarch64-softmmu --without-default-features
+--enable-tcg --enable-fdt=system.
+--- /dev/null
++++ b/hw/arm/h700.c
+@@ -0,0 +1,250 @@
++/* Allwinner H700 (RG34XX-SP) board model: enough hardware for the
++ * birdOS kernel to probe its real device tree in its real order. */
++#include "qemu/osdep.h"
++#include "exec/address-spaces.h"
++#include "qapi/error.h"
++#include "qemu/error-report.h"
++#include "qemu/units.h"
++#include "qemu/timer.h"
++#include "hw/boards.h"
++#include "hw/qdev-properties.h"
++#include "hw/qdev-properties-system.h"
++#include "hw/sysbus.h"
++#include "hw/irq.h"
++#include "hw/loader.h"
++#include "hw/char/serial.h"
++#include "hw/i2c/i2c.h"
++#include "hw/i2c/allwinner-i2c.h"
++#include "hw/sd/allwinner-sdhost.h"
++#include "hw/sd/sd.h"
++#include "hw/intc/arm_gic.h"
++#include "hw/arm/boot.h"
++#include "sysemu/sysemu.h"
++#include "sysemu/blockdev.h"
++#include "target/arm/cpu.h"
++#include "target/arm/cpu-qom.h"
++
++#define NCPU 4
++#define NSPI 160
++#define RBASE 0x01000000ULL
++#define RSIZE 0x0f000000ULL
++static uint32_t *regs;
++static qemu_irq spi_in[NSPI];
++static struct arm_boot_info binfo;
++static QEMUTimer *adc_timer;
++
++static uint64_t rd(void *o, hwaddr off, unsigned size)
++{
++    uint64_t a = RBASE + off;
++    uint32_t w = regs[off >> 2];
++
++    switch (a & ~3ULL) {
++    /* CCU PLLs report lock */
++    case 0x3001000 ... 0x30010fc:
++        if (w & (1u << 31)) w |= 1u << 28;
++        break;
++    /* port data: pulled up, except the card-detect PF6 */
++    case 0x300b010: case 0x300b034: case 0x300b058: case 0x300b07c:
++    case 0x300b0a0: case 0x300b0c4: case 0x300b0e8: case 0x300b10c:
++    case 0x300b130:
++        w = 0xffffffff;
++        if ((a & ~3ULL) == 0x300b0c4) w &= ~(1u << 6);
++        break;
++    /* IOMMU self-clearing bits */
++    case 0x30f0080: case 0x30f0090: case 0x30f0098: case 0x30f00a8:
++        w = 0; break;
++    /* DW-HDMI identity */
++    case 0x6000000: w = 0x01a01a21; break;
++    case 0x6000004: w = 0x00f300c2; break;
++    /* Mali: reset complete, everything powered */
++    case 0x1800000: w = 0x70930000; break;
++    case 0x1800004: w = 0x07100206; break;
++    case 0x180000c: w = 0x00000209; break;
++    case 0x1800010: w = 0x1; break;
++    case 0x1800014: w = 0x2821; break;
++    case 0x1800018: w = 0xff; break;
++    case 0x180001c: w = 0x7; break;
++    case 0x1800020: w = 0x100 | 0x400; break;
++    case 0x1800100: case 0x1800110: case 0x1800120: w = 1; break;
++    case 0x1800140: case 0x1800150: case 0x1800160: w = 1; break;
++    /* GPADC conversion data */
++    case 0x5070080 ... 0x50700bc: w = 2048; break;
++    /* SPI/crypto soft-reset style bits, MBUS */
++    case 0x3006000: w = 0x32c05000; break;
++    case 0x3006014: w = 0x07d007d0; break;
++    case 0x3006018: w = 0x07d007d0; break;
++    }
++    return size == 4 ? w : (w >> ((a & 3) * 8)) & ((1ULL << (size * 8)) - 1);
++}
++
++static void adc_done(void *o)
++{
++    regs[(0x5070038 - RBASE) >> 2] |= regs[(0x5070028 - RBASE) >> 2];
++    qemu_irq_raise(spi_in[0x12]);
++}
++
++static void wr(void *o, hwaddr off, uint64_t v, unsigned size)
++{
++    uint64_t a = RBASE + off;
++    uint32_t *w = &regs[off >> 2];
++
++    if (size == 4) {
++        if (a == 0x5070038) {               /* GPADC data irq status, W1C */
++            *w &= ~v;
++            if (!*w) qemu_irq_lower(spi_in[0x12]);
++            return;
++        }
++        *w = v;
++        if (a == 0x5070004 && (v & (1 << 16))) {
++            *w &= ~(1 << 16);
++            timer_mod(adc_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 20000);
++        }
++    } else {
++        int sh = (a & 3) * 8;
++        uint32_t m = ((1u << (size * 8)) - 1) << sh;
++        *w = (*w & ~m) | ((v << sh) & m);
++    }
++}
++
++static const MemoryRegionOps reg_ops = {
++    .read = rd, .write = wr, .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid.min_access_size = 1, .valid.max_access_size = 4,
++    .impl.min_access_size = 1, .impl.max_access_size = 4,
++};
++
++/* AXP717: a 256-byte register file with auto-increment */
++#define TYPE_AXP717 "h700-axp717"
++typedef struct { I2CSlave parent; uint8_t r[256]; uint8_t ptr; bool first; int n; } Axp;
++#define AXP(o) OBJECT_CHECK(Axp, (o), TYPE_AXP717)
++static int axp_event(I2CSlave *s, enum i2c_event e)
++{
++    Axp *x = AXP(s);
++    if (e == I2C_START_SEND) x->first = true;
++    if (e == I2C_START_SEND || e == I2C_START_RECV) x->n++;
++    return 0;
++}
++static uint8_t axp_recv(I2CSlave *s) { Axp *x = AXP(s); return x->r[x->ptr++]; }
++static int axp_send(I2CSlave *s, uint8_t v)
++{
++    Axp *x = AXP(s);
++    if (x->first) { x->ptr = v; x->first = false; return 0; }
++    if (x->ptr >= 0x48 && x->ptr <= 0x4c) x->r[x->ptr++] &= ~v;
++    else x->r[x->ptr++] = v;
++    return 0;
++}
++static void axp_init(Object *o)
++{
++    Axp *x = AXP(o);
++    x->r[0x00] = 0x20; x->r[0x1e] = 0x80; x->r[0x01] = 0x15;
++    x->r[0x80] = 0x07; x->r[0x83] = 50; x->r[0x84] = 44; x->r[0x85] = 60;
++    x->r[0x90] = 0x28; x->r[0x91] = 0x1d;
++    x->r[0x96] = 13; x->r[0x98] = 13; x->r[0x9b] = 13; x->r[0x9d] = 28;
++    x->r[0x9e] = 28; x->r[0x9f] = 8; x->r[0xa4] = 80; x->r[0xc4] = 0x0f;
++}
++static void axp_class(ObjectClass *k, void *d)
++{
++    I2CSlaveClass *c = I2C_SLAVE_CLASS(k);
++    c->event = axp_event; c->recv = axp_recv; c->send = axp_send;
++}
++static const TypeInfo axp_info = {
++    .name = TYPE_AXP717, .parent = TYPE_I2C_SLAVE, .instance_size = sizeof(Axp),
++    .instance_init = axp_init, .class_init = axp_class,
++};
++
++static void h700_init(MachineState *m)
++{
++    MemoryRegion *sys = get_system_memory(), *io = g_new0(MemoryRegion, 1);
++    DeviceState *gic, *cpu[NCPU], *d;
++    static const hwaddr mmc[] = { 0x4020000, 0x4021000, 0x4022000 };
++    int i, j;
++
++    regs = g_malloc0(RSIZE);
++#define R(a) regs[((a) - RBASE) >> 2]
++    R(0x3001020) = 0xb8003100; R(0x3001010) = 0xb8003100; R(0x3001000) = 0xb8002900;
++    R(0x3001028) = 0xb8003100; R(0x3001030) = 0xb8002301; R(0x3001040) = 0xb8006203;
++    R(0x3001048) = 0xb8006203; R(0x3001060) = 0xb8002301; R(0x3001078) = 0xb8002301;
++    R(0x3001500) = 0x03000001;
++    R(0x7000000) = 0x4000 | 1 | (1 << 8);
++    R(0x3000024) = 0x1823; R(0x7010250) = 0x10;
++    memory_region_init_io(io, NULL, &reg_ops, NULL, "h700-regs", RSIZE);
++    memory_region_add_subregion_overlap(sys, RBASE, io, -10);
++    adc_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, adc_done, NULL);
++    memory_region_add_subregion(sys, 0x40000000, m->ram);
++
++    for (i = 0; i < NCPU; i++) {
++        Object *o = object_new(m->cpu_type);
++        cpu[i] = DEVICE(o);
++        object_property_set_int(o, "mp-affinity", i, &error_abort);
++        object_property_set_bool(o, "has_el3", false, &error_abort);
++        object_property_set_int(o, "cntfrq", 24000000, &error_abort);
++        object_property_set_bool(o, "start-powered-off", i > 0, &error_abort);
++        qdev_realize(cpu[i], NULL, &error_fatal);
++    }
++    gic = qdev_new(TYPE_ARM_GIC);
++    qdev_prop_set_uint32(gic, "num-irq", NSPI + 32);
++    qdev_prop_set_uint32(gic, "revision", 2);
++    qdev_prop_set_uint32(gic, "num-cpu", NCPU);
++    qdev_prop_set_bit(gic, "has-security-extensions", false);
++    qdev_prop_set_bit(gic, "has-virtualization-extensions", true);
++    sysbus_realize_and_unref(SYS_BUS_DEVICE(gic), &error_fatal);
++    sysbus_mmio_map(SYS_BUS_DEVICE(gic), 0, 0x3021000);
++    sysbus_mmio_map(SYS_BUS_DEVICE(gic), 1, 0x3022000);
++    sysbus_mmio_map(SYS_BUS_DEVICE(gic), 2, 0x3024000);
++    sysbus_mmio_map(SYS_BUS_DEVICE(gic), 3, 0x3026000);
++    for (i = 0; i < NCPU; i++) {
++        static const int ppi[] = { [GTIMER_PHYS] = 14, [GTIMER_VIRT] = 11,
++                                   [GTIMER_HYP] = 10, [GTIMER_SEC] = 13 };
++        int base = NSPI + i * 32 + 16;
++        for (j = 0; j < 4; j++)
++            qdev_connect_gpio_out(cpu[i], j, qdev_get_gpio_in(gic, base + ppi[j]));
++        sysbus_connect_irq(SYS_BUS_DEVICE(gic), i, qdev_get_gpio_in(cpu[i], ARM_CPU_IRQ));
++        sysbus_connect_irq(SYS_BUS_DEVICE(gic), i + 4, qdev_get_gpio_in(cpu[i], ARM_CPU_FIQ));
++        sysbus_connect_irq(SYS_BUS_DEVICE(gic), i + 8, qdev_get_gpio_in(cpu[i], ARM_CPU_VIRQ));
++        sysbus_connect_irq(SYS_BUS_DEVICE(gic), i + 12, qdev_get_gpio_in(cpu[i], ARM_CPU_VFIQ));
++        sysbus_connect_irq(SYS_BUS_DEVICE(gic), i + 16, qdev_get_gpio_in(gic, base + 9));
++    }
++    for (i = 0; i < NSPI; i++) spi_in[i] = qdev_get_gpio_in(gic, i);
++
++    serial_mm_init(sys, 0x5000000, 2, spi_in[0], 1500000, serial_hd(0), DEVICE_LITTLE_ENDIAN);
++    serial_mm_init(sys, 0x5000400, 2, spi_in[1], 1500000, serial_hd(1), DEVICE_LITTLE_ENDIAN);
++
++    d = qdev_new(TYPE_AW_I2C_SUN6I);
++    sysbus_realize_and_unref(SYS_BUS_DEVICE(d), &error_fatal);
++    sysbus_mmio_map(SYS_BUS_DEVICE(d), 0, 0x7081400);
++    sysbus_connect_irq(SYS_BUS_DEVICE(d), 0, spi_in[0x69]);
++    i2c_slave_create_simple(I2C_BUS(qdev_get_child_bus(d, "i2c")), TYPE_AXP717, 0x34);
++
++    for (i = 0; i < 3; i++) {
++        DriveInfo *di = drive_get(IF_SD, 0, i);
++        d = qdev_new(TYPE_AW_SDHOST_SUN50I_A64);
++        object_property_set_link(OBJECT(d), "dma-memory", OBJECT(sys), &error_fatal);
++        sysbus_realize_and_unref(SYS_BUS_DEVICE(d), &error_fatal);
++        sysbus_mmio_map(SYS_BUS_DEVICE(d), 0, mmc[i]);
++        sysbus_connect_irq(SYS_BUS_DEVICE(d), 0, spi_in[0x23 + i]);
++        if (di) {
++            DeviceState *c = qdev_new(TYPE_SD_CARD);
++            qdev_prop_set_drive_err(c, "drive", blk_by_legacy_dinfo(di), &error_fatal);
++            qdev_realize_and_unref(c, qdev_get_child_bus(d, "sd-bus"), &error_fatal);
++        }
++    }
++
++    binfo.loader_start = 0x40000000;
++    binfo.ram_size = m->ram_size;
++    binfo.psci_conduit = QEMU_PSCI_CONDUIT_SMC;
++    arm_load_kernel(ARM_CPU(cpu[0]), m, &binfo);
++}
++
++static void h700_class(MachineClass *mc)
++{
++    mc->desc = "Allwinner H700 probe-order model";
++    mc->init = h700_init;
++    mc->min_cpus = mc->max_cpus = mc->default_cpus = NCPU;
++    mc->default_cpu_type = ARM_CPU_TYPE_NAME("cortex-a53");
++    mc->default_ram_size = 2 * GiB;
++    mc->default_ram_id = "h700.ram";
++    mc->no_sdcard = 1;
++    mc->ignore_memory_transaction_failures = true;
++}
++DEFINE_MACHINE("h700", h700_class)
++static void h700_types(void) { type_register_static(&axp_info); }
++type_init(h700_types)
+--- a/hw/arm/meson.build
++++ b/hw/arm/meson.build
+@@ -37,7 +37,7 @@
+ arm_ss.add(when: 'CONFIG_STRONGARM', if_true: files('strongarm.c'))
+ arm_ss.add(when: 'CONFIG_ALLWINNER_A10', if_true: files('allwinner-a10.c', 'cubieboard.c'))
+ arm_ss.add(when: 'CONFIG_ALLWINNER_H3', if_true: files('allwinner-h3.c', 'orangepi.c'))
+-arm_ss.add(when: 'CONFIG_ALLWINNER_R40', if_true: files('allwinner-r40.c', 'bananapi_m2u.c'))
++arm_ss.add(when: 'CONFIG_ALLWINNER_R40', if_true: files('allwinner-r40.c', 'bananapi_m2u.c', 'h700.c'))
+ arm_ss.add(when: 'CONFIG_RASPI', if_true: files('bcm2836.c', 'raspi.c'))
+ arm_ss.add(when: 'CONFIG_STM32F100_SOC', if_true: files('stm32f100_soc.c'))
+ arm_ss.add(when: 'CONFIG_STM32F205_SOC', if_true: files('stm32f205_soc.c'))
+--- a/hw/i2c/allwinner-i2c.c
++++ b/hw/i2c/allwinner-i2c.c
+@@ -30,6 +30,7 @@
+ #include "qemu/log.h"
+ #include "trace.h"
+ #include "qemu/module.h"
++#include "qemu/timer.h"
+ 
+ /* Allwinner I2C memory map */
+ #define TWI_ADDR_REG            0x00  /* slave address register */
+@@ -197,14 +198,35 @@
+      */
+     if (!allwinner_i2c_is_reset(s) && allwinner_i2c_bus_is_enabled(s)) {
+         if (STAT_TO_STA(s->stat) != STAT_IDLE) {
+-            s->cntr |= TWI_CNTR_INT_FLAG;
+-            if (allwinner_i2c_interrupt_is_enabled(s)) {
+-                qemu_irq_raise(s->irq);
++            if (!timer_pending(s->byte_timer)) {
++                int sta = STAT_TO_STA(s->stat);
++                int clocks = (sta == STAT_M_STA_TX || sta == STAT_M_RSTA_TX) ? 1 : 9;
++                int64_t ns = (int64_t)clocks * 10 * (((s->ccr >> 3) & 15) + 1) *
++                             (1 << (s->ccr & 7)) * 1000 / 24;
++                static int scale;
++                if (!scale) {
++                    scale = getenv("H700_SLOW") ? atoi(getenv("H700_SLOW")) : 1;
++                }
++                ns *= scale;
++                timer_mod(s->byte_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + ns);
+             }
+         }
+     }
+ }
+ 
++static void allwinner_i2c_byte_done(void *opaque)
++{
++    AWI2CState *s = opaque;
++
++    if (STAT_TO_STA(s->stat) == STAT_IDLE) {
++        return;
++    }
++    s->cntr |= TWI_CNTR_INT_FLAG;
++    if (allwinner_i2c_interrupt_is_enabled(s)) {
++        qemu_irq_raise(s->irq);
++    }
++}
++
+ static uint64_t allwinner_i2c_read(void *opaque, hwaddr offset,
+                                    unsigned size)
+ {
+@@ -308,6 +330,7 @@
+                                 extract32(s->data, 0, 1))) {
+                 /* If non zero is returned, the address is not valid */
+                 s->stat = STAT_FROM_STA(STAT_M_ADDR_WR_NACK);
++                allwinner_i2c_raise_interrupt(s);
+             } else {
+                 /* Determine if read of write */
+                 if (extract32(s->data, 0, 1)) {
+@@ -355,6 +378,7 @@
+                 /* Update status */
+                 i2c_end_transfer(s->bus);
+                 s->stat = STAT_FROM_STA(STAT_IDLE);
++                timer_del(s->byte_timer);
+                 s->cntr &= ~TWI_CNTR_M_STP;
+             }
+ 
+@@ -437,6 +461,7 @@
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+     sysbus_init_irq(SYS_BUS_DEVICE(dev), &s->irq);
+     s->bus = i2c_init_bus(dev, "i2c");
++    s->byte_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, allwinner_i2c_byte_done, s);
+ }
+ 
+ static void allwinner_i2c_class_init(ObjectClass *klass, void *data)
+--- a/include/hw/i2c/allwinner-i2c.h
++++ b/include/hw/i2c/allwinner-i2c.h
+@@ -56,6 +56,7 @@
+     uint8_t lcr;
+ 
+     bool irq_clear_inverted;
++    QEMUTimer *byte_timer;
+ };
+ 
+ #endif /* ALLWINNER_I2C_H */
+--- a/hw/sd/allwinner-sdhost.c
++++ b/hw/sd/allwinner-sdhost.c
+@@ -312,8 +312,9 @@
+                     MEMTXATTRS_UNSPECIFIED);
+     desc->status = le32_to_cpu(desc_words[0]);
+     desc->size = le32_to_cpu(desc_words[1]);
+-    desc->addr = le32_to_cpu(desc_words[2]);
+-    desc->next = le32_to_cpu(desc_words[3]);
++    /* H616: word addresses */
++    desc->addr = le32_to_cpu(desc_words[2]) << 2;
++    desc->next = le32_to_cpu(desc_words[3]) << 2;
+ }
+ 
+ static void write_descriptor(AwSdHostState *s, hwaddr desc_addr,
+@@ -322,8 +323,8 @@
+     uint32_t desc_words[4];
+     desc_words[0] = cpu_to_le32(desc->status);
+     desc_words[1] = cpu_to_le32(desc->size);
+-    desc_words[2] = cpu_to_le32(desc->addr);
+-    desc_words[3] = cpu_to_le32(desc->next);
++    desc_words[2] = cpu_to_le32(desc->addr >> 2);
++    desc_words[3] = cpu_to_le32(desc->next >> 2);
+     dma_memory_write(&s->dma_as, desc_addr, &desc_words, sizeof(desc_words),
+                      MEMTXATTRS_UNSPECIFIED);
+ }
+@@ -388,7 +389,7 @@
+ static void allwinner_sdhost_dma(AwSdHostState *s)
+ {
+     TransferDescriptor desc;
+-    hwaddr desc_addr = s->desc_base;
++    hwaddr desc_addr = (hwaddr)s->desc_base << 2;
+     bool is_write = (s->command & SD_CMDR_WRITE);
+     uint32_t bytes_done = 0;
+ 

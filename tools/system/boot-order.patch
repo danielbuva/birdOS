@@ -1,0 +1,336 @@
+Linux 7.0.11, for the RG34XX-SP only. Kernel entry to /init without waiting
+for the power chip: it probes beside the fs initcalls, on a 400 kHz bus, and
+no device driver runs before its regulators exist. Device numbering is part
+of the contract: input0 to input4, card0/card1, ttyS0/ttyS1.
+docs/KERNEL_SPECIALIZATION.md, "Kernel entry to /init", has the reasons.
+--- a/drivers/base/dd.c
++++ b/drivers/base/dd.c
+@@ -335,6 +335,29 @@
+ 	}
+ }
+ 
++/*
++ * Drivers on their own threads can still be probing. Wait for them and for the
++ * retries they cause, so what probes next always sees the same devices.
++ */
++static void __init deferred_probe_settle(void)
++{
++	async_synchronize_full();
++	flush_work(&deferred_probe_work);
++	async_synchronize_full();
++	flush_work(&deferred_probe_work);
++}
++
++/*
++ * The PMIC probes beside the fs initcalls. The pin controller and all that
++ * hangs off it need its regulators, so have them before device initcalls.
++ */
++static int __init pmic_ready_initcall(void)
++{
++	deferred_probe_settle();
++	return 0;
++}
++rootfs_initcall(pmic_ready_initcall);
++
+ /**
+  * deferred_probe_initcall() - Enable probing of deferred devices
+  *
+@@ -342,7 +365,7 @@
+  * Instead, this initcall makes sure that deferred probing is delayed until
+  * late_initcall time.
+  */
+-static int deferred_probe_initcall(void)
++static int __init deferred_probe_initcall(void)
+ {
+ 	debugfs_create_file("devices_deferred", 0444, NULL, NULL,
+ 			    &deferred_devs_fops);
+@@ -350,7 +373,7 @@
+ 	driver_deferred_probe_enable = true;
+ 	driver_deferred_probe_trigger();
+ 	/* Sort as many dependencies as possible before exiting initcalls */
+-	flush_work(&deferred_probe_work);
++	deferred_probe_settle();
+ 	initcalls_done = true;
+ 
+ 	if (!IS_ENABLED(CONFIG_MODULES))
+@@ -361,7 +384,7 @@
+ 	 * that is optional
+ 	 */
+ 	driver_deferred_probe_trigger();
+-	flush_work(&deferred_probe_work);
++	deferred_probe_settle();
+ 
+ 	if (driver_deferred_probe_timeout > 0) {
+ 		schedule_delayed_work(&deferred_probe_timeout_work,
+--- a/drivers/clk/sunxi-ng/ccu-sun50i-h6-r.c
++++ b/drivers/clk/sunxi-ng/ccu-sun50i-h6-r.c
+@@ -254,7 +254,11 @@
+ 		.of_match_table		= sun50i_h6_r_ccu_ids,
+ 	},
+ };
+-module_platform_driver(sun50i_h6_r_ccu_driver);
++static int __init sun50i_h6_r_ccu_driver_init(void)
++{
++	return platform_driver_register(&sun50i_h6_r_ccu_driver);
++}
++subsys_initcall(sun50i_h6_r_ccu_driver_init);
+ 
+ MODULE_IMPORT_NS("SUNXI_CCU");
+ MODULE_DESCRIPTION("Support for the Allwinner H6 and H616 PRCM CCU");
+--- a/drivers/clk/sunxi-ng/ccu-sun50i-h616.c
++++ b/drivers/clk/sunxi-ng/ccu-sun50i-h616.c
+@@ -1272,7 +1272,11 @@
+ 		.of_match_table		= sun50i_h616_ccu_ids,
+ 	},
+ };
+-module_platform_driver(sun50i_h616_ccu_driver);
++static int __init sun50i_h616_ccu_driver_init(void)
++{
++	return platform_driver_register(&sun50i_h616_ccu_driver);
++}
++subsys_initcall(sun50i_h616_ccu_driver_init);
+ 
+ MODULE_IMPORT_NS("SUNXI_CCU");
+ MODULE_DESCRIPTION("Support for the Allwinner H616 CCU");
+--- a/drivers/dma/sun6i-dma.c
++++ b/drivers/dma/sun6i-dma.c
+@@ -1404,9 +1404,10 @@
+ 	/*
+ 	 * If the number of vchans is not specified, derive it from the
+ 	 * highest port number, at most one channel per port and direction.
++	 * Any channel serves any port and each is a sysfs device, so 24 do.
+ 	 */
+ 	if (!sdc->num_vchans)
+-		sdc->num_vchans = 2 * (sdc->max_request + 1);
++		sdc->num_vchans = min(2 * (sdc->max_request + 1), 24U);
+ 
+ 	sdc->pchans = devm_kcalloc(&pdev->dev, sdc->num_pchans,
+ 				   sizeof(struct sun6i_pchan), GFP_KERNEL);
+@@ -1519,7 +1520,11 @@
+ 		.of_match_table	= sun6i_dma_match,
+ 	},
+ };
+-module_platform_driver(sun6i_dma_driver);
++static int __init sun6i_dma_driver_init(void)
++{
++	return platform_driver_register(&sun6i_dma_driver);
++}
++subsys_initcall(sun6i_dma_driver_init);
+ 
+ MODULE_DESCRIPTION("Allwinner A31 DMA Controller Driver");
+ MODULE_AUTHOR("Sugar <shuge@allwinnertech.com>");
+--- a/drivers/gpu/drm/drm_drv.c
++++ b/drivers/gpu/drm/drm_drv.c
+@@ -151,8 +151,13 @@
+ 	minor->type = type;
+ 	minor->dev = dev;
+ 
+-	r = xa_alloc(drm_minor_get_xa(type), &minor->index,
+-		     NULL, DRM_MINOR_LIMIT(type), GFP_KERNEL);
++	/* card0 is the GPU and card1 the display, whichever probes first */
++	if (type == DRM_MINOR_PRIMARY && drm_core_check_feature(dev, DRIVER_MODESET))
++		r = xa_alloc(&drm_minors_xa, &minor->index,
++			     NULL, XA_LIMIT(1, 63), GFP_KERNEL);
++	else
++		r = xa_alloc(drm_minor_get_xa(type), &minor->index,
++			     NULL, DRM_MINOR_LIMIT(type), GFP_KERNEL);
+ 	if (r == -EBUSY && (type == DRM_MINOR_PRIMARY || type == DRM_MINOR_RENDER))
+ 		r = xa_alloc(&drm_minors_xa, &minor->index,
+ 			     NULL, DRM_EXTENDED_MINOR_LIMIT, GFP_KERNEL);
+--- a/drivers/i2c/busses/i2c-mv64xxx.c
++++ b/drivers/i2c/busses/i2c-mv64xxx.c
+@@ -867,7 +867,7 @@
+ 	tclk = clk_get_rate(drv_data->clk);
+ 
+ 	if (of_property_read_u32(np, "clock-frequency", &bus_freq))
+-		bus_freq = I2C_MAX_STANDARD_MODE_FREQ; /* 100kHz by default */
++		bus_freq = I2C_MAX_FAST_MODE_FREQ; /* as the loader runs it */
+ 
+ 	if (of_device_is_compatible(np, "allwinner,sun4i-a10-i2c") ||
+ 	    of_device_is_compatible(np, "allwinner,sun6i-a31-i2c"))
+@@ -1100,12 +1100,17 @@
+ 	.remove = mv64xxx_i2c_remove,
+ 	.driver	= {
+ 		.name	= MV64XXX_I2C_CTLR_NAME,
++		.probe_type = PROBE_PREFER_ASYNCHRONOUS,
+ 		.pm     = &mv64xxx_i2c_pm_ops,
+ 		.of_match_table = mv64xxx_i2c_of_match_table,
+ 	},
+ };
+ 
+-module_platform_driver(mv64xxx_i2c_driver);
++static int __init mv64xxx_i2c_driver_init(void)
++{
++	return platform_driver_register(&mv64xxx_i2c_driver);
++}
++subsys_initcall_sync(mv64xxx_i2c_driver_init);
+ 
+ MODULE_AUTHOR("Mark A. Greer <mgreer@mvista.com>");
+ MODULE_DESCRIPTION("Marvell mv64xxx host bridge i2c ctlr driver");
+--- a/drivers/iio/adc/axp20x_adc.c
++++ b/drivers/iio/adc/axp20x_adc.c
+@@ -1186,7 +1186,11 @@
+ 	.remove = axp20x_remove,
+ };
+ 
+-module_platform_driver(axp20x_adc_driver);
++static int __init axp20x_adc_driver_init(void)
++{
++	return platform_driver_register(&axp20x_adc_driver);
++}
++device_initcall_sync(axp20x_adc_driver_init);
+ 
+ MODULE_DESCRIPTION("ADC driver for AXP20X and AXP22X PMICs");
+ MODULE_AUTHOR("Quentin Schulz <quentin.schulz@free-electrons.com>");
+--- a/drivers/input/misc/axp20x-pek.c
++++ b/drivers/input/misc/axp20x-pek.c
+@@ -406,7 +406,11 @@
+ 		.dev_groups	= axp20x_groups,
+ 	},
+ };
+-module_platform_driver(axp20x_pek_driver);
++static int __init axp20x_pek_driver_init(void)
++{
++	return platform_driver_register(&axp20x_pek_driver);
++}
++subsys_initcall_sync(axp20x_pek_driver_init);
+ 
+ MODULE_DESCRIPTION("axp20x Power Button");
+ MODULE_AUTHOR("Carlo Caione <carlo@caione.org>");
+--- a/drivers/mfd/axp20x-i2c.c
++++ b/drivers/mfd/axp20x-i2c.c
+@@ -113,7 +113,11 @@
+ 	.id_table	= axp20x_i2c_id,
+ };
+ 
+-module_i2c_driver(axp20x_i2c_driver);
++static int __init axp20x_i2c_driver_init(void)
++{
++	return i2c_add_driver(&axp20x_i2c_driver);
++}
++subsys_initcall(axp20x_i2c_driver_init);
+ 
+ MODULE_DESCRIPTION("PMIC MFD I2C driver for AXP20X");
+ MODULE_AUTHOR("Carlo Caione <carlo@caione.org>");
+--- a/drivers/mfd/axp20x.c
++++ b/drivers/mfd/axp20x.c
+@@ -1074,8 +1074,9 @@
+ };
+ 
+ static struct mfd_cell axp717_cells[] = {
+-	MFD_CELL_NAME("axp20x-regulator"),
++	/* input0. Every other input device waits for a regulator below. */
+ 	MFD_CELL_RES("axp20x-pek", axp717_pek_resources),
++	MFD_CELL_NAME("axp20x-regulator"),
+ 	MFD_CELL_OF("axp717-adc",
+ 		    NULL, NULL, 0, 0, "x-powers,axp717-adc"),
+ 	MFD_CELL_OF("axp20x-usb-power-supply",
+--- a/drivers/mmc/host/sunxi-mmc.c
++++ b/drivers/mmc/host/sunxi-mmc.c
+@@ -1461,6 +1461,13 @@
+ 		mmc->caps2 |= MMC_CAP2_NO_PRESCAN_POWERUP;
+ 
+ 	/*
++	 * TF1's 3.3 V rail never turns off and the loader has just read the
++	 * card. Wait the 1 ms and 74 clocks that SD asks for, not 10 ms twice.
++	 */
++	if (mmc->index == 0)
++		mmc->ios.power_delay_ms = 1;
++
++	/*
+ 	 * If we don't support delay chains in the SoC, we can't use any
+ 	 * of the higher speed modes. Mask them out in case the device
+ 	 * tree specifies the properties for them, which gets added to
+--- a/drivers/pinctrl/sunxi/pinctrl-sun50i-h616-r.c
++++ b/drivers/pinctrl/sunxi/pinctrl-sun50i-h616-r.c
+@@ -51,4 +51,8 @@
+ 		.of_match_table	= sun50i_h616_r_pinctrl_match,
+ 	},
+ };
+-builtin_platform_driver(sun50i_h616_r_pinctrl_driver);
++static int __init sun50i_h616_r_pinctrl_driver_init(void)
++{
++	return platform_driver_register(&sun50i_h616_r_pinctrl_driver);
++}
++subsys_initcall_sync(sun50i_h616_r_pinctrl_driver_init);
+--- a/drivers/power/supply/axp20x_battery.c
++++ b/drivers/power/supply/axp20x_battery.c
+@@ -1258,6 +1258,7 @@
+ 	.probe    = axp20x_power_probe,
+ 	.driver   = {
+ 		.name  = "axp20x-battery-power-supply",
++		.probe_type	= PROBE_PREFER_ASYNCHRONOUS,
+ 		.pm = pm_sleep_ptr(&axp20x_batt_pm),
+ 		.of_match_table = axp20x_battery_ps_id,
+ 	},
+--- a/drivers/power/supply/axp20x_usb_power.c
++++ b/drivers/power/supply/axp20x_usb_power.c
+@@ -1112,6 +1112,7 @@
+ 	.probe = axp20x_usb_power_probe,
+ 	.driver = {
+ 		.name		= DRVNAME,
++		.probe_type	= PROBE_PREFER_ASYNCHRONOUS,
+ 		.of_match_table	= axp20x_usb_power_match,
+ 		.pm		= &axp20x_usb_power_pm_ops,
+ 	},
+--- a/drivers/regulator/axp20x-regulator.c
++++ b/drivers/regulator/axp20x-regulator.c
+@@ -1751,7 +1751,11 @@
+ 	},
+ };
+ 
+-module_platform_driver(axp20x_regulator_driver);
++static int __init axp20x_regulator_driver_init(void)
++{
++	return platform_driver_register(&axp20x_regulator_driver);
++}
++subsys_initcall(axp20x_regulator_driver_init);
+ 
+ MODULE_LICENSE("GPL v2");
+ MODULE_AUTHOR("Carlo Caione <carlo@caione.org>");
+--- a/drivers/rtc/rtc-sun6i.c
++++ b/drivers/rtc/rtc-sun6i.c
+@@ -880,4 +880,8 @@
+ 		.pm = &sun6i_rtc_pm_ops,
+ 	},
+ };
+-builtin_platform_driver(sun6i_rtc_driver);
++static int __init sun6i_rtc_driver_init(void)
++{
++	return platform_driver_register(&sun6i_rtc_driver);
++}
++subsys_initcall(sun6i_rtc_driver_init);
+--- a/kernel/params.c
++++ b/kernel/params.c
+@@ -7,6 +7,7 @@
+ #include <linux/device.h>
+ #include <linux/err.h>
+ #include <linux/errno.h>
++#include <linux/async.h>
+ #include <linux/kernel.h>
+ #include <linux/kstrtox.h>
+ #include <linux/module.h>
+@@ -959,6 +960,12 @@
+ }
+ subsys_initcall(param_sysfs_init);
+ 
++static void __init param_sysfs_builtin_add(void *unused, async_cookie_t cookie)
++{
++	version_sysfs_builtin();
++	param_sysfs_builtin();
++}
++
+ /*
+  * param_sysfs_builtin_init - add sysfs version and parameter
+  * attributes for built-in modules
+@@ -968,8 +975,8 @@
+ 	if (!module_kset)
+ 		return -ENOMEM;
+ 
+-	version_sysfs_builtin();
+-	param_sysfs_builtin();
++	/* kernel_init() waits for this before it frees init memory */
++	async_schedule(param_sysfs_builtin_add, NULL);
+ 
+ 	return 0;
+ }
