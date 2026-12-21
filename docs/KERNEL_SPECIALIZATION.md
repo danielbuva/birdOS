@@ -253,3 +253,41 @@ Buildroot SDK. No boot timings or device behavior were measured.
 after SYSTEM switches PID 1. Run the canonical build, both boot-test
 profiles and the C trial before adopting the fragment. Keep the
 integrated kernel and installed state unchanged until then.
+
+## Maintained kernel branch screening (task 22)
+
+**Proposed / host, 2026-12-21.** [kernel.org](https://www.kernel.org/)
+listed 6.18.y as the newest longterm line, older than 7.0, and no
+post-7.0 longterm line. Screened current stable 7.3.10, not a longterm
+recommendation. Used the published archive SHA-256
+`42d0e97a7573f377b98f372b69a71c4e7551c9694937917134f076d4961030a1`
+and the existing locked ROCKNIX patch archive. Kept the production pin.
+
+Replayed the 23 selected vendor patches in recipe order, then six
+`tools/system` patches and three `kernel/rocknix/trim` patches. Dry-run
+each with `patch --forward --batch --fuzz=0 -p1`; apply only if all its
+hunks match, then continue to diagnose the remainder. Offsets are
+allowed, no fuzz or partial patch application. A blocked predecessor can
+explain downstream context failures; this is a screening result, not a
+refreshed stack.
+
+| Patches | Disposition on 7.3.10 |
+| --- | --- |
+| Mainline 0005 RTL8733BU | Blocked: the patch targets the removed `btusb.c`; the new tree has `btusb_main.c`. |
+| H700 0002, 0003 | Blocked: mixer, TCON and H616 display changes no longer match; an SRAM binding hunk looks already applied. |
+| H700 0007, 0010, 0111, 0126, 0127, 0140, 0150, 0152, 0153, 0154, 0204 | Blocked: context in the RG35XX board DTS chain; re-evaluate after rebasing the shared display and board changes. |
+| H700 0008, 0110 | Blocked: PWM defconfig/Makefile and panel Kconfig/Makefile context, respectively. |
+| H700 0009, 0040, 0124, 0144, 0155, 0200, 0901 | Applied in the partial tree, with zero fuzz. |
+| System axp717, h700-power, h700-usb, h700-pll, h700-codec, axp717-reason | Applied in the partial tree, with zero fuzz; this does not supersede recipe driver hash checks. |
+| Trim exfat-dir-plug, sun4i-panel-orientation, omit-slab-sysfs | Applied in the partial tree, with zero fuzz. |
+
+**Host check:** 16 applied, 16 blocked. `olddefconfig` on the partial
+tree (Debian AArch64 GCC 14.2.0-19 / binutils 2.44, with the current recipe
+settings) loses `DRM_PANEL_MIPI` and `PWM_SUN20I` compared with the
+7.0.11 H700 seed, consistent with the blocked driver patches. It keeps
+`DRM_SUN4I`, namespaces, seccomp and the three unchanged Task 21
+settings. No full resolved-config comparison, H700 Image/DTB size or
+QEMU result is available: building the partial tree would compare a
+different driver set. Next, resolve the supported display/PWM and board
+patches before producing a size delta or testing a guest. No pin, device,
+or installed state changed.
