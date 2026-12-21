@@ -288,25 +288,19 @@ bash /recipe/content-tuples.sh /bird/run-content.sh >/tmp/scope/content-tuples.h
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
     -o usr/bin/bird-crashlog /recipe/bird-crashlog.c
-# bird-init as PID 1 (docs/SUPERVISOR.md). Opt in with BIRD_PID1=bird-init
-# until the hotplug checks on C pass. The same program answers systemctl and
-# systemd-run; bird-dev replays the recorded device set and runs udevd only
-# around device events. bird-scope picks its native backend at run time.
-if [[ ${BIRD_PID1:-systemd} = bird-init ]]; then
-    pid1_flags=(-mcpu=cortex-a53 -O2 -std=gnu11 -Wall -Wextra -Werror
-        -Wno-missing-field-initializers -s -fpie -pie -Wl,-z,relro,-z,now)
-    "$host/aarch64-birdos-linux-gnu-gcc" "${pid1_flags[@]}" \
-        -o usr/lib/systemd/systemd /recipe/bird-init.c
-    for link in usr/bin/systemctl usr/bin/systemd-run usr/sbin/bird-init; do
-        rm -f "$link"
-        ln -s ../lib/systemd/systemd "$link"
-    done
-    "$host/aarch64-birdos-linux-gnu-gcc" "${pid1_flags[@]}" \
-        -o usr/bin/bird-dev /recipe/bird-dev.c
-elif [[ ${BIRD_PID1:-systemd} != systemd ]]; then
-    echo "BIRD_PID1 is systemd or bird-init" >&2
-    exit 1
-fi
+# bird-init is PID 1 (docs/SUPERVISOR.md). The same program answers
+# systemctl and systemd-run; bird-dev replays the recorded device set and
+# runs udevd only around device events. bird-scope picks its native backend.
+pid1_flags=(-mcpu=cortex-a53 -O2 -std=gnu11 -Wall -Wextra -Werror
+    -Wno-missing-field-initializers -s -fpie -pie -Wl,-z,relro,-z,now)
+"$host/aarch64-birdos-linux-gnu-gcc" "${pid1_flags[@]}" \
+    -o usr/lib/systemd/systemd /recipe/bird-init.c
+for link in usr/bin/systemctl usr/bin/systemd-run usr/sbin/bird-init; do
+    rm -f "$link"
+    ln -s ../lib/systemd/systemd "$link"
+done
+"$host/aarch64-birdos-linux-gnu-gcc" "${pid1_flags[@]}" \
+    -o usr/bin/bird-dev /recipe/bird-dev.c
 # Never advertise the profile shortcut with a pre-integration SDK volume.
 # Check before moving the frontend into an optional pack.
 check_session() {

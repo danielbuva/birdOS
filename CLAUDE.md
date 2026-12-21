@@ -2,7 +2,9 @@
 
 birdOS is a latency-first OS for exactly one device, the Anbernic RG34XX-SP.
 There is one build, the independent system on `main`. B and C run it, and
-every other card gets it entirely. See the source handoff for the exact
+every other card gets it entirely. When the latest build proves stable it
+replaces the previous one everywhere and is its own recovery build: no
+parallel variants, opt-in switches or old builds kept alongside. See the source handoff for the exact
 build. ROCKNIX remains only a pinned upstream source. `AGENTS.md` is a symlink to this file.
 
 Start with `git pull`, [DEV_PLAN.md](DEV_PLAN.md) and `git log -30`. Then read

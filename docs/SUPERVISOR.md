@@ -422,12 +422,11 @@ trials need the Mac.
    a game chosen with the buttons, USB and Bluetooth pads, the power
    button, the lid and the jack.
 5. **Integrated build** only after the C trial passes with no regression.
-   `BIRD_PID1=bird-init tools/system/build.sh system-multilib` (or any
-   `system*` stage) builds bird-init (63 KB, dynamic) as
-   `/usr/lib/systemd/systemd` with the `systemctl`, `systemd-run` and
-   `/usr/sbin/bird-init` links, and `bird-dev`, into the SYSTEM. The
-   default stays systemd until the hotplug checks on C pass; then flip the
-   default in `console.sh`.
+   Done 2026-12-21 at dani's direction (one build): every `system*` stage
+   builds bird-init (63 KB, dynamic) as `/usr/lib/systemd/systemd` with the
+   `systemctl`, `systemd-run` and `/usr/sbin/bird-init` links, and
+   `bird-dev`, into the SYSTEM. There is no systemd variant. The hotplug
+   checks on C remain open and are fixed forward.
    Then the [kernel fragment](KERNEL_SPECIALIZATION.md#opt-in-bird-init-kernel-fragment-task-17).
    It is not trialled on C alone: KERNEL is in the release's verified
    manifest, so a swap edits the trust record and needs matching modules

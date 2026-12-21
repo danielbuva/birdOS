@@ -160,12 +160,6 @@ case "$cmd" in
         python3 -B "$repo/generate-device-contract.py" "$repo/bird-device-contract.tsv" "$contract" --check
         extra+=(-v "$contract:/contract/bird-device-contract.h:ro") ;;
 esac
-if [[ ${BIRD_PID1:-systemd} != systemd ]]; then
-    case "$cmd" in
-        system|system-native|system-full|system-multilib|system-packs) extra+=(-e "BIRD_PID1=$BIRD_PID1") ;;
-        *) echo "Set BIRD_PID1 only when composing a SYSTEM" >&2; exit 2 ;;
-    esac
-fi
 if [[ ${BIRD_LANGUAGES:-all} != all ]]; then
     case "$cmd" in
         system-native|system-full|system-multilib)
