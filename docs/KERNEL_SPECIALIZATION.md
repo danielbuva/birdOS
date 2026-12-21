@@ -162,6 +162,27 @@ hotplug accessory checks above, offline media and recovery. Verify
 the accelerator's driver registration and affected device paths in
 the same comparison. No default, loader or installed state changed.
 
+### Installed C decision (Q1)
+
+**Device evidence, reported by the supervisor thread on
+[the board](https://github.com/danielbuva/birdOS/issues/5):** Keep EHCI,
+OHCI and `sun8i_ce` modular. In the installed modular boot log, the kernel
+reached `/init` at 0.191 s. EHCI probed at 1.807–1.816 s (9 ms), OHCI
+at 1.860–1.916 s (56 ms), and `sun8i_ce` registered at 3.78 s. All were
+after the menu in that log. This records the modular baseline, not a
+measurement of the built-in variant.
+
+**Analysis:** The supervisor estimated that moving those probes before
+`/init` could cost about 65 ms or more, plus crypto self-tests, and
+about 200 KB of Image space. Those are estimates, not a paired device
+result. In the separate rootless cloud comparison above, the combined
+candidate was +69,632 B raw Image, +54,967 B compressed and −232,304 B
+of stripped modules. That build used Debian AArch64 GCC 14.2.0 and
+binutils 2.44; its sizes do not replace the installed build's evidence.
+
+**Needs-device:** A matched A/B still waits for a recoverable kernel
+write on C. This record changes no default, image or installed state.
+
 ## Guest checks for the isolated trim options
 
 **Verified (host + guest / QEMU):** Rootless Debian AArch64 GCC
