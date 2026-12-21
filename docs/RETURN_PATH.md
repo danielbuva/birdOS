@@ -83,11 +83,34 @@ expected value:
    already does, ends the wait at once. This helps standby power-off, not the
    menu, which no longer waits for the helper.
 
-For whoever next patches RetroArch: once the state, SRAM and settings are
-written and the display is released, end the process without tearing down the
-rest. The kiosk does this and saved 25 ms. This is an idea, not a finding:
-RetroArch's source was not available to this work, so first trace the 107 ms
-on C and see which closes it is spent in.
+## Where RetroArch spends its exit
+
+Traced on B, 2026-12-21, one game per system. Signal to process end without
+tracing, median (range) in ms:
+
+| | With a resume state | Without |
+| --- | --- | --- |
+| GB | 126 (116 to 130), n=10 | 128 (121 to 140), n=10 |
+| N64 | **3150** (3095 to 3259), n=10 | 327 (280 to 343), n=10 |
+| PlayStation | 1286 (1280 to 1291), n=2 | |
+| Dreamcast | **4397** (4333 to 5866), n=3 | |
+
+- **Large states.** The save writer mostly compresses. States use zlib level
+  6, and the thumbnail PNG uses level 9 with five filters a row. On N64 the
+  state is safe at 1609 ms and the thumbnail at 3123 ms. On Dreamcast (n=2)
+  they are safe at 4151 and 4410 ms.
+- **Light games.** GB spends about 75 ms closing video: removing framebuffers
+  17, restoring the mode 16, destroying the GBM device 20, closing the display
+  14. Much of that is separate waits for a screen refresh. Sound adds 15 and
+  kernel teardown 9.
+- **Data risk, fixed in source.** `bird-scope` killed at four seconds, before
+  a Dreamcast state was safe. See
+  [foreground saves](../tools/system/README.md#foreground-save-completion).
+
+Cuts to try, in order: faster state compression that still reads old states,
+a cheap thumbnail, then ending the process once saves are synced and the
+display is released. The kiosk does the last and saved 25 ms. No cut may end
+the process before the saves are synced.
 
 Starting the launcher before the game has gone could hide at most the roughly
 10 ms before its own 3. It needs a second owner of the panel and input, so

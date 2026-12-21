@@ -893,6 +893,15 @@ byte-identical saves in this process. This keeps a later comparison from
 silently clearing the fault. A transient failure can finish on close.
 A persistent one must retain the claim and attempt RAM recovery.
 
+A large state takes seconds to compress and write. RetroArch holds
+`/run/bird/saving-ID` from the start of its exit save until its writers
+finish, and `bird-scope stop` then waits up to 20 seconds instead of four
+before it kills. A stuck game without that file is still killed at four.
+On B a Dreamcast state reached the card 4.1 and 4.2 seconds after the signal,
+later than the old kill, and one exit was killed mid-save. The fix passes the
+real scope check with live, finished and stuck saves in a cgroup2 container.
+It is not installed. The emergency chord keeps its own shorter limit.
+
 The timer and menu refuse ordinary shutdown while a claim remains.
 [Recover over USB](../../DEV_WORKFLOW.md#recovering-a-failed-game-save).
 An emergency cutoff, loss of power, exhausted RAM or a kill before

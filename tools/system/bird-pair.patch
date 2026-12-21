@@ -608,13 +608,14 @@ index c7973ba..7658107 100644
 
  /* Automatically save a state if the interval has elapsed. */
  bool content_save_state_automatic(void);
-@@ -78,12 +89,56 @@ bool content_save_state_automatic(void);
+@@ -78,12 +89,57 @@ bool content_save_state_automatic(void);
  /* Save an automatic savestate to disk. */
  bool content_auto_save_state(const char *path);
  bool bird_exit_save(const char *path);
 +void bird_exit_closed(void);
  void bird_exit_wait(void);
 +bool bird_save_start(void);
++void bird_save_closing(void);
 +bool bird_save_finish(void);
 +void bird_save_failed(void);
 +bool bird_files_late(void);
@@ -787,11 +788,12 @@ index fb4b972..1c2d759 100644
              command_event(CMD_EVENT_SAVE_FILES, NULL);
  
  #ifdef HAVE_REWIND
-@@ -9026,7 +9003,7 @@ bool retroarch_main_quit(void)
+@@ -9026,7 +9003,8 @@ bool retroarch_main_quit(void)
     {
        /* Settle any manual replacement before snapshotting the final
         * state. No two writers may publish the same slot out of order. */
 -      content_wait_for_save_state_task();
++      bird_save_closing();
 +      bird_finish_states();
        if (   settings->bools.savestate_auto_save
            && runloop_st->current_core_type != CORE_TYPE_DUMMY)

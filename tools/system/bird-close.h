@@ -4,7 +4,7 @@
 #ifndef BIRD_SAVE_RUN
 #define BIRD_SAVE_RUN "/run/bird"
 #endif
-static char bird_pending[64];
+static char bird_pending[64], bird_saving[64];
 static bool bird_failed;
 
 bool bird_save_start(void)
@@ -18,6 +18,19 @@ bool bird_save_start(void)
    return !mkdir(bird_pending, 0700);
 }
 
+/* A large state takes seconds to compress. Tell bird-scope that this
+ * process is saving, not stuck, so it does not kill it halfway. */
+void bird_save_closing(void)
+{
+   int fd;
+   if (!*bird_pending)
+      return;
+   snprintf(bird_saving, sizeof(bird_saving), BIRD_SAVE_RUN "/saving-%s", getenv("INVOCATION_ID"));
+   fd = open(bird_saving, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+   if (fd >= 0)
+      close(fd);
+}
+
 void bird_save_failed(void)
 {
    bird_failed = true;
@@ -25,6 +38,8 @@ void bird_save_failed(void)
 
 bool bird_save_finish(void)
 {
+   if (*bird_saving)
+      unlink(bird_saving);
    if (!*bird_pending || (!bird_failed && !rmdir(bird_pending)))
       return true;
    fprintf(stderr, "Bird save incomplete. Check %s before shutting down.\n", bird_pending);

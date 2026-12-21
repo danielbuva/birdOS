@@ -701,7 +701,8 @@ static bool poweroff(enum policy policy)
     bool ok = sticks(true);
     ok &= resume_app();
     if (ok && exists(SESSION) && !waking())
-        ok = !run(8000, false, "/flash/bird/bird-fixed-control-exit.sh") && !exists(SESSION);
+        /* Longer than the 21 seconds bird-scope allows a live save. */
+        ok = !run(26000, false, "/flash/bird/bird-fixed-control-exit.sh") && !exists(SESSION);
     if (ok && !waking() && !exists(SESSION) && saves_complete()) {
         bool released = unmute();
         if (!hdmi() && !protected(policy) && !waking() &&

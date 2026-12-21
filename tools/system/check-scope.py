@@ -30,7 +30,7 @@ def check(client, helper, folder):
         return p.stdout
 
     def exit_helper(expected, **overrides):
-        p = subprocess.run(["/bin/sh", helper], env=dict(env, **overrides), timeout=12)
+        p = subprocess.run(["/bin/sh", helper], env=dict(env, **overrides), timeout=30)
         if p.returncode != expected:
             raise ValueError((p, log.read_text()))
 
@@ -87,7 +87,7 @@ def check(client, helper, folder):
     print("PASS cancellation and literal arguments", flush=True)
 
     stale = None
-    for kind in ("ordinary", "descendant", "pending", "resistant"):
+    for kind in ("ordinary", "descendant", "pending", "resistant", "saving", "stuck-save"):
         # Keep one known child until registration completes. The second
         # provider exits while a descendant still occupies the scope.
         ready = folder / kind
@@ -99,6 +99,13 @@ def check(client, helper, folder):
             script += "exec sleep 18"
         if kind == "resistant":
             script = "trap '' TERM; " + script
+        # A live save outlasts the ordinary four seconds. One that never ends
+        # is still killed, and the marker goes with it.
+        marker = 'marker=/run/bird/saving-$INVOCATION_ID; trap "" TERM; : >"$marker"; '
+        if kind == "saving":
+            script = marker + script.replace("exec sleep 18", "sleep 6; rm \"$marker\"")
+        elif kind == "stuck-save":
+            script = marker + script.replace("sleep 18", "sleep 40")
         with launch(["/bin/sh", "-c", script, "probe", ready]) as (job, fields):
             deadline = time.monotonic() + 5
             while not ready.exists() or ready.stat().st_size < 32:
@@ -153,6 +160,13 @@ def check(client, helper, folder):
             if kind == "resistant":
                 assert "action=kill" in text and elapsed >= 4.0
                 assert job.wait(timeout=4) in (-9, 137)
+            elif kind == "saving":
+                assert "action=kill" not in text and elapsed >= 4.5
+                assert job.wait(timeout=4) == 0
+            elif kind == "stuck-save":
+                assert "action=kill" in text and 19 <= elapsed < 26
+                assert job.wait(timeout=4) in (-9, 137)
+                assert not Path("/run/bird/saving-" + invocation).exists()
             elif kind in ("ordinary", "pending"):
                 assert "action=kill" not in text and job.wait(timeout=4) in (-15, 143)
             query("wait", invocation, 1)

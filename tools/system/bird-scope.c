@@ -587,6 +587,15 @@ static int wait_scope(struct scope *s, int64_t duration)
     }
 }
 
+/* The frontend holds this file from the start of its exit save until every
+ * writer has finished. The invocation ID keeps an old file from counting. */
+static bool saving(const struct scope *s, char path[80])
+{
+    char hex[SD_ID128_STRING_MAX];
+    snprintf(path, 80, BIRD_RUN "/saving-%s", sd_id128_to_string(s->id, hex));
+    return !access(path, F_OK);
+}
+
 static int complete(struct scope *s, bool stop)
 {
     /* Usually the root process was last and the unit is already gone.
@@ -610,6 +619,19 @@ static int complete(struct scope *s, bool stop)
     /* Grace starts only after TERM was delivered. Never escalate an
      * uncertain observation, failed clock or missing invocation. */
     result = wait_scope(s, 4 * SECOND + 10000);
+    /* Compressing a Dreamcast state took 4.2 seconds on B. A live save
+     * gets 20 seconds in all, then a second to leave after its last write.
+     * Without a save in progress the kill still comes at four. */
+    char path[80];
+    if (result == ACTIVE && saving(s, path)) {
+        for (int i = 0; i < 64 && result == ACTIVE && saving(s, path); i++)
+            result = wait_scope(s, SECOND / 4);
+        if (result == ACTIVE && !saving(s, path))
+            result = wait_scope(s, SECOND);
+        if (result != ACTIVE && result != GONE)
+            return result;
+        unlink(path);
+    }
     if (result != ACTIVE)
         return result;
     result = inspect(s, SIGKILL);
