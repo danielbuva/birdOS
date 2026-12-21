@@ -226,8 +226,13 @@ inside each client. Compare both on C before choosing.
 ## Kernel and early archive inputs
 
 This is what piece 2 (the specialized kernel) and the BIRD size decision
-need from this work. Status: **derived from today's units and modules, to
-be confirmed by the first trial on C**.
+need from this work. Status: **confirmed for everything the C trials ran**
+(boot, a queued game, scopes, freeze, shutdown, `bird-dev` with udevd on
+demand, D-Bus on demand) on the installed 7.0.11 kernel. The guest checks
+in [KERNEL_SPECIALIZATION](KERNEL_SPECIALIZATION.md#guest-checks-for-the-isolated-trim-options)
+reached bird-init, its socket, `cgroup.kill` and poweroff with each trim
+below. Bluetooth, Wi-Fi and USB hotplug under bird-init are not confirmed
+yet.
 
 The early archive needs nothing new. The early menu still runs before PID 1,
 and `/init` still ends by switching to SYSTEM's PID 1 (`/sbin/bird-init`
@@ -241,17 +246,21 @@ The kernel must keep:
 - `FW_LOADER` direct loading for the rtw88 and rtl_bt firmware, with no
   user-mode helper.
 - Netlink uevents (`NET`, `UNIX`), signalfd, timerfd, epoll, pidfd.
+  `bird-dev` listens on the kernel uevent group and needs no
+  `UEVENT_HELPER`.
 - Overlayfs and tmpfs, for the RetroArch views and `/run`, `/tmp`, `/var`.
 
-It may lose, after the trial confirms nothing else needs them:
+It may lose (no consumer under bird-init; sizes in
+[KERNEL_SPECIALIZATION](KERNEL_SPECIALIZATION.md), 67,584 bytes of Image
+for all of them together):
 
-- `AUTOFS_FS`, `FHANDLE` and BPF cgroup device filtering that only
-  systemd used.
-- `AUDIT`.
+- `AUTOFS_FS`, `FHANDLE` and BPF cgroup device filtering (`CGROUP_BPF`)
+  that only systemd used.
+- `AUDIT` (already off).
 - seccomp, only if no remaining service declares a syscall filter. The
   PipeWire units do today; their sandbox options move into PID 1's
   service table or are dropped with a security review.
-- `UEVENT_HELPER`.
+- `UEVENT_HELPER` (already off).
 
 Module choices for piece 2: the USB host controllers (`ehci`/`ohci`
 platform) and `sun8i_ce` load at every boot today. Built in, they skip a
