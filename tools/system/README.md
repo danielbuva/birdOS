@@ -562,6 +562,35 @@ first Game Boy launch adds after that follow with priority 50 (one name per
 hard-linked Mesa driver): a cold launch reaches sound in 1.32 to 1.36 s
 against 1.36 to 1.40 s (n=3).
 
+### Image size
+
+[prune.sh](prune.sh), the hwdb line in console.sh and assets.sh leave out
+what nothing on this device reads. Each name must exist, so an upstream
+rename stops the build. Sizes are zstd SquashFS at the image's 128 KiB
+blocks, measured in the cloud on 2026-12-21. The artwork is the pinned
+input. The other rows used Ubuntu's arm64 systemd 255 and the data of kbd
+2.6.4 as stand-ins, so expect a different number from our build.
+
+| Left out | Before | After | Why nobody misses it |
+| --- | ---: | ---: | --- |
+| Touch and 3DS overlays, two XMB icon themes | 33.4 MB | 17.3 MB | No touchscreen. The default XMB icons stay for Ozone and on-screen messages |
+| PCI, network-card, USB, ACPI, Bluetooth and FireWire names in udev's database, source and compiled | 3.2 MB | 0.1 MB | Only listings print them. The compiled file goes from 12.3 to 0.24 MB |
+| systemd clients and helpers, unused udev rules, console keymaps and fonts | 7.1 MB | 4.1 MB | bird-init is PID 1 and there is no console login |
+
+Kept on purpose: `systemd-sysctl` (udev runs it for each new network
+interface), `systemd-hwdb` with the input rules (user rules are compiled
+with them), and every unit file (small, and early startup binds over some
+by path). `/etc/nsswitch.conf` no longer names systemd, so an unknown user
+or group is not looked up through its library. Removing the security-key
+rule saves udev a process for each HID interface that is plugged in.
+
+zstd level 22 instead of the default 15 was rejected: 0.8% smaller, but
+3 to 6% slower to unpack (x86 host, 128 KiB blocks, three alternated pairs).
+
+Needs C, on the next SYSTEM build: the image size, the application contract
+and first-game times against the previous build, a USB pad and a USB sound
+device plugged in, Wi-Fi with name lookup, and Bluetooth pairing.
+
 A single link exposes base modules and firmware when no additions exist.
 Keep the upstream merge and depmod path for overrides. Precompile the
 board hardware database into the image. Only nonempty user rules trigger
@@ -1763,8 +1792,8 @@ across an automatic shoulder swap with a virtual pad. See tools/a53/README.md fo
 the isolated miss and hit comparisons. No installed default changes.
 
 The original client test archive only needs RGUI and the built-in pad.
-SYSTEM needs alternate menus, hotplug profiles, keyboard and display
-overlays. assets.sh checks the C reference path and content inventories
+SYSTEM needs alternate menus, hotplug profiles and display overlays.
+assets.sh checks the C reference path and content inventories
 after applying board mappings. A change to any of the 517 profiles requires
 rechecking the best match. The only H700 name and ID match scores 50.
 No other shipped profile ties it or has a more specific physical match.

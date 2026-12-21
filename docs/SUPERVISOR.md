@@ -326,8 +326,10 @@ Later, to take udevd out of SYSTEM:
 - **Modules from a table.** `modules.alias` is resolved at build time into
   a fixed modalias table limited to buses this board has. Radios load when
   switched on, not at boot.
-- **No full hwdb.** The 13 MB database is replaced by the entries the
-  generic path uses, generated at build time. Keep the input and joystick
+- **No full hwdb.** The build already leaves out the vendor-name lists
+  ([image size](../tools/system/README.md#image-size)), 12.3 to 0.24 MB.
+  What is left is replaced by the entries the generic path uses, generated
+  at build time. Keep the input and joystick
   data accessories need.
 
 A libudev-compatible drop-in (such as libudev-zero) is the alternative.

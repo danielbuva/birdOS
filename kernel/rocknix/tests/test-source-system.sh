@@ -1052,6 +1052,63 @@ done
     drop_generators known
     test ! -e known
 )
+# Programs of a manager that is gone, and data nothing on the device reads.
+(
+    recipe=$(cd "$dir" && pwd)/prune.sh
+    tree=$BIRD_SOURCE_DIR/prune
+    lib=usr/lib/systemd
+    shared=$lib/libsystemd-shared-256.so
+    mkdir -p "$tree" && cd "$tree"
+    # Stand in for readelf: a fixture program lists its own dependencies.
+    printf '#!/bin/sh\ncat "$2"\n' >"$BIRD_SOURCE_DIR/readelf"
+    chmod 755 "$BIRD_SOURCE_DIR/readelf"
+    fill() {
+        rm -rf "$tree"/*
+        mkdir -p etc "$lib" usr/bin usr/sbin usr/lib/udev/rules.d \
+            usr/share/keymaps/i386 usr/share/consoletrans usr/share/unimaps usr/share/consolefonts/partialfonts
+        for file in usr/bin/{udevadm,systemd-hwdb,journalctl,loginctl,busctl,systemd-cat,systemd-id128,systemd-notify} \
+            "$lib"/systemd-{resolved,timesyncd,rfkill,journald,logind,sysctl,shutdown,executor}; do
+            echo " 0x1 (NEEDED)             Shared library: [libsystemd-shared-256.so]" >"$file"
+            chmod 755 "$file"
+        done
+        for file in usr/bin/other "$lib/systemd" "$shared"; do echo 'Library soname: [libsystemd-shared-256.so]' >"$file"; done
+        chmod 755 "$lib/systemd"
+        ln -s ../../bin/udevadm "$lib/systemd-udevd"
+        ln -s ../lib/systemd/systemd usr/bin/systemctl
+        ln -s systemd-cat usr/bin/systemd-alias
+        ln -s /storage/later usr/bin/unrelated
+        touch usr/lib/libnss_systemd.so.2 usr/lib/libnss_resolve.so.2
+        printf '%s\n' 'passwd:         files systemd' 'group:          files [SUCCESS=merge] systemd' \
+            'shadow:         files systemd' 'hosts:          resolve [!UNAVAIL=return] files myhostname dns' >etc/nsswitch.conf
+        for rule in $(sed -n '/^for rule in/,/; do$/p' "$recipe" | tr -d '\\;' | sed 's/for rule in//;s/ do$//') 60-evdev; do
+            touch "usr/lib/udev/rules.d/$rule.rules"
+        done
+        touch usr/lib/udev/{ata_id,scsi_id,cdrom_id,dmi_memory_id,fido_id,iocost,mtd_probe,v4l_id}
+        touch usr/share/consolefonts/{default8x16.psfu.gz,partialfonts/none.psfu.gz,other.psfu.gz}
+    }
+    prune() { sh "$recipe" "$BIRD_SOURCE_DIR/readelf"; }
+    fill
+    prune
+    test "$(ls "$lib" | tr '\n' ' ')" = \
+        'libsystemd-shared-256.so systemd systemd-resolved systemd-rfkill systemd-sysctl systemd-timesyncd systemd-udevd '
+    test "$(ls usr/bin | tr '\n' ' ')" = 'other systemctl systemd-hwdb udevadm unrelated '
+    test "$(sed 's/:  */:/' etc/nsswitch.conf | head -3 | tr '\n' ' ')" = 'passwd:files group:files shadow:files '
+    grep -qF 'resolve [!UNAVAIL=return] files myhostname dns' etc/nsswitch.conf
+    test "$(ls usr/lib)" = "$(printf 'libnss_resolve.so.2\nsystemd\nudev')"
+    test "$(ls usr/lib/udev | tr '\n' ' ')" = 'ata_id rules.d scsi_id '
+    test "$(ls usr/lib/udev/rules.d)" = 60-evdev.rules
+    test "$(find usr/share -type f)" = usr/share/consolefonts/default8x16.psfu.gz
+    # A renamed rule, a helper with another caller or a missing kept program.
+    fill; rm usr/lib/udev/rules.d/70-camera.rules
+    if prune 2>/dev/null; then exit 1; fi
+    fill; echo 'PROGRAM="v4l_id"' >usr/lib/udev/rules.d/61-new.rules
+    if prune >/dev/null 2>&1; then exit 1; fi
+    fill; echo 'RUN+="/usr/lib/systemd/systemd-shutdown --now"' >usr/lib/udev/rules.d/61-new.rules
+    if prune 2>/dev/null; then exit 1; fi
+    fill; rm "$lib/systemd-resolved"
+    if prune 2>/dev/null; then exit 1; fi
+    test -e usr/bin/journalctl
+)
 # Compare a clean util-linux build and a bytecode-only reinstall.
 (
     mkdir "$BIRD_SOURCE_DIR/mountlib"

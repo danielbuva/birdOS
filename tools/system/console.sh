@@ -123,6 +123,11 @@ ln -sfn systemd-resolved.service "$units/dbus-org.freedesktop.resolve1.service"
 # Keep user rule compilation in a private mount namespace. During that
 # oneshot /etc/udev is /run, matching the cache helper's destination.
 cp -a --no-preserve=ownership /work/root/target/usr/lib/udev/hwdb.d usr/lib/udev/
+# Only names for lspci-style listings. Input quirks, seats and power stay.
+# This makes the database 0.2 instead of 12 MB, and a rebuild for user
+# rules, which holds a copy in RAM, just as small.
+(cd usr/lib/udev/hwdb.d && rm 20-{OUI,acpi-vendor,bluetooth-vendor-product,pci-classes,pci-vendor-model,usb-vendor-model}.hwdb \
+    80-ieee1394-unit-function.hwdb)
 install -m644 "$systemd"/hwdb.d/{10-adc-keys,20-joypad,70-local-keyboard}.hwdb usr/lib/udev/hwdb.d/
 "$host/systemd-hwdb" update --strict --usr --root="$PWD"
 ln -sT /storage/.config/hwdb.d etc/udev/hwdb.d
@@ -368,6 +373,8 @@ if [[ $2 != console && $2 != console-packs ]]; then
     sed -i 's|^SOURCE_DIR="/usr/config/ppsspp"$|SOURCE_DIR="/usr/share/ppsspp-defaults"|' usr/bin/start_ppsspp.sh
     grep -Fxq 'SOURCE_DIR="/usr/share/ppsspp-defaults"' usr/bin/start_ppsspp.sh
 fi
+
+sh /recipe/prune.sh "$host/aarch64-birdos-linux-gnu-readelf"
 
 # Buildroot installs optional SDL and codec libraries into the shared
 # target. Project just the selected providers onto this fakeroot copy.
