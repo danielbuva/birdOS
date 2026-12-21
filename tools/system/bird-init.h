@@ -98,12 +98,12 @@ static const struct service services[] = {
     { .name = "bird-mounts", .kind = ONESHOT,
       .argv = ARGV("/usr/bin/mount", "-a", "-T", "/usr/lib/systemd/system/bird-mounts.fstab") },
     /* The built-in devices' udev records, checked against sysfs
-     * (bird-dev.c). udevd starts after the menu or a queued game, or at
-     * the first USB device. */
+     * (bird-dev.c). udevd runs only around device events: the coldplug
+     * after the menu or a queued game, a USB or Bluetooth device. */
     { .name = "bird-dev", .kind = ONESHOT, .ignore_failure = true,
       .argv = ARGV(BIRD_DEV, "restore") },
     { .name = "bird-dev-watch", .kind = SIMPLE, .after = "bird-dev",
-      .argv = ARGV(BIRD_DEV, "watch") },
+      .argv = ARGV(BIRD_DEV, "watch"), .restart = ON_FAILURE, .restart_ms = 1000 },
     { .name = "systemd-udevd", .kind = SIMPLE, .on_demand = true,
       .argv = ARGV("/usr/lib/systemd/systemd-udevd"), .restart = ALWAYS, .restart_ms = 0 },
     { .name = "bird-codec", .kind = ONESHOT, .after = "bird-dev", .ignore_failure = true,
@@ -154,7 +154,7 @@ static const struct service services[] = {
       .argv = ARGV("/bin/sh", "-c",
                    "set -- /run/bird/content-runner-*.state; [ ! -e \"$1\" ] || sleep 4; "
                    BIRD_DEV " udevd || exit 1; "
-                   "systemctl stop bird-dev-watch || :; exec udevadm trigger --settle --type=all --action=add "
+                   "exec udevadm trigger --settle --type=all --action=add "
                    "--prioritized-subsystem=module,block,tpmrm,net,tty --subsystem-nomatch=input "
                    "--subsystem-nomatch=drm --subsystem-nomatch=sound --subsystem-nomatch=graphics "
                    "--subsystem-nomatch=power_supply") },

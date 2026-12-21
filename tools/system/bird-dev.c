@@ -3,13 +3,14 @@
  * The menu, a game, audio and the battery read a few udev records through
  * libudev and libinput. Their devices are fixed on the RG34XX-SP, so the
  * records are recorded once (dev-table.txt) and written here after each
- * is checked against sysfs and /dev. udevd then starts after the menu or
- * a queued game, or at once when a USB device appears.
+ * is checked against sysfs and /dev. udevd then runs only around device
+ * events: the deferred coldplug, a USB or Bluetooth device.
  *
  *   bird-dev restore   write the records, or run udevd and its trigger
  *                      as before when any record no longer matches
- *   bird-dev watch     load the USB host drivers, then hand over to udevd
- *                      at the first USB device; exits when udevd runs
+ *   bird-dev watch     load the USB host drivers, then start udevd for
+ *                      a device event and stop it again once devices are
+ *                      quiet and only built-in ones remain
  *   bird-dev udevd     start udevd and return once it answers
  *
  * BIRD_DEV_ROOT prefixes /sys, /dev and /run for tests.
@@ -20,6 +21,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <poll.h>
 #include <linux/netlink.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -239,19 +241,25 @@ static bool usb_device_present(void)
     return found;
 }
 
-static int hand_over(void)
+/* Run udevadm trigger with ARGS, then each USB host as a parent. */
+static void trigger(const char *action, const char *parent, bool hosts)
 {
-    static char matches[3][PATH_MAX + 16];
-    char *argv[8] = { "udevadm", "trigger", "--action=add" }, real[PATH_MAX], path[512];
-    int argc = 3;
-    for (size_t i = 0; i < sizeof usb_hosts / sizeof *usb_hosts; i++) {
+    static char matches[4][PATH_MAX + 16];
+    char *argv[12] = { "udevadm", "trigger" }, real[PATH_MAX], path[512], act[32];
+    int argc = 2, m = 0;
+    snprintf(act, sizeof act, "--action=%s", action);
+    argv[argc++] = act;
+    if (parent) {
+        snprintf(matches[m], sizeof matches[m], "--parent-match=%s", parent);
+        argv[argc++] = matches[m++];
+    }
+    for (size_t i = 0; hosts && i < sizeof usb_hosts / sizeof *usb_hosts; i++) {
         at(path, sizeof path, usb_hosts[i], NULL);
         if (!realpath(path, real)) continue;
-        snprintf(matches[i], sizeof matches[i], "--parent-match=%s", real + strlen(root));
-        argv[argc++] = matches[i];
+        snprintf(matches[m], sizeof matches[m], "--parent-match=%s", real + strlen(root));
+        argv[argc++] = matches[m++];
     }
-    fprintf(stderr, "bird-dev: USB device found; starting udevd\n");
-    return exec_after_udevd(argv);
+    if (m) run(argv);
 }
 
 static void load_host_drivers(void)
@@ -282,36 +290,200 @@ static const char *uevent_value(const char *buf, size_t len, const char *key)
     return "";
 }
 
+static bool udevd_active(void)
+{
+    static char *const query[] = { "systemctl", "is-active", "--quiet", "systemd-udevd", NULL };
+    return run(query);
+}
+
+/* An input device that is not one of the built-in ones in the table:
+ * a USB or Bluetooth pad, whose removal udevd must announce. */
+static bool extra_input_present(void)
+{
+    char path[512];
+    at(path, sizeof path, "/sys/class/input", NULL);
+    DIR *dir = opendir(path);
+    if (!dir) return false;
+    bool found = false;
+    for (struct dirent *e; !found && (e = readdir(dir)); ) {
+        if (strncmp(e->d_name, "input", 5)) continue;
+        found = true;
+        for (int i = 0; i < DEV_TABLE_COUNT && found; i++)
+            if (!strncmp(dev_table[i].id, "+input:", 7) && !strcmp(dev_table[i].id + 7, e->d_name))
+                found = false;
+    }
+    closedir(dir);
+    return found;
+}
+
+/* udevd may stop once its queue is empty and no device it would have to
+ * announce the removal of is present. */
+static bool udevd_can_stop(void)
+{
+    static char *const settled[] = { "udevadm", "settle", "-t", "0", NULL };
+    return !usb_device_present() && !extra_input_present() && run(settled);
+}
+
+static void stop_udevd(void)
+{
+    static char *const stop[] = { "systemctl", "stop", "systemd-udevd", NULL };
+    fprintf(stderr, "bird-dev: devices quiet; stopping udevd\n");
+    run(stop);
+    for (int i = 0; i < 2000 && udevd_active(); i++) usleep(10000);
+}
+
+/* udevd is stopped: remove the record of a device that went away, as
+ * udevd would. Its links and tags are named in the record. */
+/* The record's name, as udev's device ID: c/b MAJOR:MINOR, n IFINDEX or
+ * +SUBSYSTEM:NAME. BUF is the whole event, ACTION@DEVPATH first. */
+static bool record_path(const char *buf, size_t len, char *id, size_t id_size, char *path, size_t size)
+{
+    const char *subsystem = uevent_value(buf, len, "SUBSYSTEM"), *major = uevent_value(buf, len, "MAJOR");
+    const char *name = strrchr(buf, '/');
+    if (*major)
+        snprintf(id, id_size, "%c%s:%s", strcmp(subsystem, "block") ? 'c' : 'b', major,
+                 uevent_value(buf, len, "MINOR"));
+    else if (!strcmp(subsystem, "net"))
+        snprintf(id, id_size, "n%s", uevent_value(buf, len, "IFINDEX"));
+    else if (name)
+        snprintf(id, id_size, "+%s:%s", subsystem, name + 1);
+    else
+        return false;
+    at(path, size, "/run/udev/data/", id);
+    return true;
+}
+
+static void forget(const char *buf, size_t len)
+{
+    char id[160], path[512], item[256];
+    if (!record_path(buf, len, id, sizeof id, path, sizeof path)) return;
+    FILE *f = fopen(path, "re");
+    if (!f) return;
+    while (fgets(item, sizeof item, f)) {
+        item[strcspn(item, "\n")] = 0;
+        char target[512];
+        if (!strncmp(item, "S:", 2)) {
+            at(target, sizeof target, "/dev/", item + 2);
+            unlink(target);
+        } else if (!strncmp(item, "G:", 2)) {
+            at(target, sizeof target, "/run/udev/tags/", item + 2);
+            size_t n = strlen(target);
+            snprintf(target + n, sizeof target - n, "/%s", id);
+            unlink(target);
+        }
+    }
+    fclose(f);
+    unlink(path);
+    fprintf(stderr, "bird-dev: %s removed while udevd was stopped\n", id);
+}
+
+static bool wake_udevd(const char *why)
+{
+    fprintf(stderr, "bird-dev: %s; starting udevd\n", why);
+    return start_udevd();
+}
+
+static long long monotonic_ms(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1000LL + t.tv_nsec / 1000000;
+}
+
+/* Quiet time, not counting battery reports, before udevd stops. */
+#ifndef QUIET_MS
+#define QUIET_MS 30000
+#endif
+
 static int watch(void)
 {
-    if (udevd_running()) return 0;
     int fd = socket(AF_NETLINK, SOCK_DGRAM | SOCK_CLOEXEC, NETLINK_KOBJECT_UEVENT);
     struct sockaddr_nl address = { .nl_family = AF_NETLINK, .nl_groups = 1 };
+    int size = 1 << 20;
     if (fd < 0 || bind(fd, (struct sockaddr *)&address, sizeof address)) {
+        /* Without events udevd has to stay. */
         fprintf(stderr, "bird-dev: uevent socket: %s\n", strerror(errno));
-        return hand_over();
+        return start_udevd() ? 0 : 1;
     }
+    setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &size, sizeof size);
     load_host_drivers();
-    if (usb_device_present()) return hand_over();
+    bool up = udevd_active();
+    if (!up && usb_device_present() && wake_udevd("USB device found")) {
+        trigger("add", NULL, true);
+        up = true;
+    }
+    long long last = monotonic_ms();
     char buf[8192];
     for (;;) {
+        struct pollfd p = { .fd = fd, .events = POLLIN };
+        int timeout = -1;
+        if (up) {
+            long long left = last + QUIET_MS - monotonic_ms();
+            timeout = left > 0 ? (int)left : 0;
+        }
+        int ready = poll(&p, 1, timeout);
+        if (ready < 0 && errno != EINTR) {
+            fprintf(stderr, "bird-dev: poll: %s\n", strerror(errno));
+            return 1;
+        }
+        if (ready == 0) {
+            if (udevd_can_stop()) {
+                stop_udevd();
+                up = false;
+            } else {
+                last = monotonic_ms();
+            }
+            continue;
+        }
+        if (ready < 0) continue;
         ssize_t n = recv(fd, buf, sizeof buf - 1, 0);
         if (n < 0) {
-            if (errno == EINTR) continue;
-            if (errno == ENOBUFS) {
-                if (usb_device_present()) return hand_over();
-                continue;
+            if (errno == ENOBUFS && !up && wake_udevd("events lost")) {
+                /* Replay what may have arrived, as the deferred coldplug does. */
+                static char *const all[] = { "udevadm", "trigger", "--action=add", "--subsystem-nomatch=input",
+                                             "--subsystem-nomatch=drm", "--subsystem-nomatch=sound",
+                                             "--subsystem-nomatch=graphics",
+                                             "--subsystem-nomatch=power_supply", NULL };
+                run(all);
+                trigger("add", NULL, true);
+                up = true;
+                last = monotonic_ms();
             }
-            fprintf(stderr, "bird-dev: uevent: %s\n", strerror(errno));
-            return hand_over();
+            continue;
         }
         buf[n] = 0;
-        if (strncmp(buf, "add@", 4)) continue;
-        const char *name = strrchr(buf, '/');
-        if (name && usb_device_name(name + 1) &&
-            !strcmp(uevent_value(buf, (size_t)n, "SUBSYSTEM"), "usb") &&
-            !strcmp(uevent_value(buf, (size_t)n, "DEVTYPE"), "usb_device"))
-            return hand_over();
+        char *at_sign = strchr(buf, '@');
+        if (!at_sign || !strncmp(buf, "libudev", 7)) continue;
+        const char *subsystem = uevent_value(buf, (size_t)n, "SUBSYSTEM");
+        if (!strcmp(subsystem, "power_supply")) continue;
+        if (up) {
+            last = monotonic_ms();
+            continue;
+        }
+        /* Someone else (the deferred coldplug) may have started udevd. */
+        if ((up = udevd_active())) {
+            last = monotonic_ms();
+            continue;
+        }
+        size_t verb = (size_t)(at_sign - buf);
+        char syspath[PATH_MAX], id[160], record[512];
+        snprintf(syspath, sizeof syspath, "/sys%s", at_sign + 1);
+        if (verb == 3 && !strncmp(buf, "add", 3) && strcmp(subsystem, "module")) {
+            if (!wake_udevd(syspath)) continue;
+            trigger("add", syspath, false);
+        } else if (verb == 6 && !strncmp(buf, "change", 6) &&
+                   record_path(buf, (size_t)n, id, sizeof id, record, sizeof record) &&
+                   !access(record, F_OK)) {
+            if (!wake_udevd(syspath)) continue;
+            static char *argv[] = { "udevadm", "trigger", "--action=change", NULL, NULL };
+            argv[3] = syspath;
+            run(argv);
+        } else {
+            if (verb == 6 && !strncmp(buf, "remove", 6)) forget(buf, (size_t)n);
+            continue;
+        }
+        up = true;
+        last = monotonic_ms();
     }
 }
 

@@ -93,6 +93,8 @@ def main():
             assert not (root / "ran-skip").exists(), "ran despite its condition"
             assert not (root / "ran-masked").exists(), "ran despite its mask"
             assert not (root / "demand").exists(), "on-demand service started at boot"
+            wait_for(lambda: (root / "after-bus").exists(), "a service ordered after an unrequested one")
+            assert not (root / "bus").exists(), "an on-demand service started for ordering alone"
             assert (root / "var-run").is_symlink()
 
             ctl = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
@@ -119,6 +121,17 @@ def main():
             assert ask("state demand").startswith("running")
             assert ask("stop demand") == "ok"
             wait_for(lambda: ask("state demand").startswith("stopped"), "on-demand stop")
+            assert ask("start needs-bus") == "ok"
+            wait_for(lambda: ask("state needs-bus").startswith("running"), "a requirement pulled in")
+            assert ask("state bus").startswith("running")
+            log = (root / "run/bird/log/init").read_text()
+            assert log.index("bus start") < log.index("needs-bus start"), log
+            assert ask("stop needs-bus") == "ok" and ask("stop bus") == "ok"
+            wait_for(lambda: ask("state bus").startswith("stopped"), "bus stop")
+            wait_for(lambda: ask("state needs-bus").startswith("stopped"), "needs-bus stop")
+            assert ask("start needs-bus") == "ok"
+            wait_for(lambda: ask("state needs-bus").startswith("running"), "a stopped requirement pulled in")
+            wait_for(lambda: lines(root / "bus") == ["bus", "bus"], "the bus started again")
 
             # The systemctl-shaped client in the same binary.
             ctl_bin = tmp / "systemctl"

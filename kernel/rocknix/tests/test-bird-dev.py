@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
@@ -67,14 +68,22 @@ def main():
         flags = ["-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-missing-field-initializers"]
         subprocess.run([cc, *flags, "-o", tmp / "bird-dev-real", SOURCE], check=True)
         subprocess.run([cc, *flags, f'-DBIRD_DEV_TABLE="{TABLE}"', "-o", binary, SOURCE], check=True)
+        subprocess.run([cc, *flags, f'-DBIRD_DEV_TABLE="{TABLE}"', "-DQUIET_MS=300", "-o",
+                        tmp / "bird-dev-quick", SOURCE], check=True)
         bin_dir = tmp / "bin"
         bin_dir.mkdir()
         log = tmp / "calls"
         root = build_root(tmp)
         for name in ("udevadm", "modprobe"):
             fake(bin_dir, name, log)
-        # Like udevd, the started service creates its control socket.
-        fake(bin_dir, "systemctl", log, f'mkdir -p {root}/run/udev && touch {root}/run/udev/control\n')
+        # A service manager with udevd in it: started, udevd creates its
+        # control socket; is-active answers from that state.
+        fake(bin_dir, "systemctl", log,
+             f'case "$1 $2 $3" in\n'
+             f'"start systemd-udevd ") mkdir -p {root}/run/udev; touch {root}/run/udev/control {root}/udevd-active;;\n'
+             f'"stop systemd-udevd ") rm -f {root}/run/udev/control {root}/udevd-active;;\n'
+             f'"is-active --quiet systemd-udevd") [ -e {root}/udevd-active ];;\n'
+             f'esac\n')
         env = {"BIRD_DEV_ROOT": str(root), "PATH": f"{bin_dir}:/usr/bin:/bin"}
 
         def run(*args):
@@ -111,12 +120,10 @@ def main():
         assert not (root / "run/udev/data").exists()
         log.unlink()
 
-        # The watcher exits when udevd already runs.
-        assert run("watch").returncode == 0
-        assert not log.exists()
-        (root / "run/udev/control").unlink()
-
-        # It loads the host drivers, then hands a present USB device to udevd.
+        # The watcher loads the host drivers and starts udevd for a USB
+        # device present at boot. It stops udevd once devices are quiet
+        # and only built-in ones remain: not while a USB device or an
+        # input device outside the table is present.
         host = root / "sys/devices/platform/soc/5101000.usb"
         host.mkdir(parents=True)
         (host / "modalias").write_text("of:NusbT(null)Cgeneric-ehci\n")
@@ -125,17 +132,41 @@ def main():
         (root / "sys/bus/usb/devices/usb1").mkdir(parents=True)
         (root / "sys/bus/usb/devices/1-0:1.0").mkdir()
         (root / "sys/bus/usb/devices/1-1").mkdir()
-        result = run("watch")
-        assert result.returncode == 0, result.stderr
-        calls = log.read_text().splitlines()
+        (root / "sys/class/input/input9").mkdir(parents=True)
+        (root / "run/udev/control").unlink()
+        (root / "udevd-active").unlink()
+        watcher = subprocess.Popen([tmp / "bird-dev-quick", "watch"], env=env,
+                                   stderr=subprocess.PIPE, text=True)
+        try:
+            def calls():
+                return log.read_text().splitlines() if log.exists() else []
+
+            def wait(what, test, seconds=30):
+                end = time.monotonic() + seconds
+                while time.monotonic() < end:
+                    if test():
+                        return
+                    assert watcher.poll() is None, watcher.stderr.read()
+                    time.sleep(0.05)
+                raise AssertionError(f"timed out waiting for {what}: {calls()}")
+
+            trigger = "udevadm trigger --action=add --parent-match=/sys/devices/platform/soc/5101000.usb"
+            wait("the USB trigger", lambda: trigger in calls())
+            assert calls()[0] == "modprobe -b -a of:NusbT(null)Cgeneric-ehci", calls()
+            assert "systemctl start systemd-udevd" in calls()
+            shutil.rmtree(root / "sys/bus/usb/devices/1-1")
+            time.sleep(1.5)
+            assert "systemctl stop systemd-udevd" not in calls(), "stopped with a pad present"
+            shutil.rmtree(root / "sys/class/input/input9")
+            wait("udevd to stop", lambda: "systemctl stop systemd-udevd" in calls())
+            assert "udevadm settle -t 0" in calls()
+            assert not (root / "udevd-active").exists()
+        finally:
+            watcher.kill()
+            watcher.wait()
         log.unlink()
-        assert calls[0] == "modprobe -b -a of:NusbT(null)Cgeneric-ehci", calls
-        assert calls[1] == "systemctl start systemd-udevd", calls
-        assert calls[3] == ("udevadm trigger --action=add "
-                            "--parent-match=/sys/devices/platform/soc/5101000.usb"), calls
 
         # Starting udevd for the deferred coldplug.
-        (root / "run/udev/control").unlink()
         assert run("udevd").returncode == 0
         assert log.read_text().splitlines() == ["systemctl start systemd-udevd", "udevadm control --ping -t 10"]
 

@@ -140,11 +140,27 @@ static bool each(const char *list, bool (*fn)(int))
     return true;
 }
 
+/* An on-demand service nobody asked for orders nothing: as with systemd,
+ * After= alone does not pull it in. */
 static bool settled(int i)
 {
     enum state s = run[i].state;
     return s == DONE || s == FAILED || s == SKIPPED || s == STOPPED ||
-           (s == RUNNING && services[i].kind == SIMPLE);
+           (s == RUNNING && services[i].kind == SIMPLE) ||
+           (s == WAITING && services[i].on_demand && !run[i].requested);
+}
+
+/* Requires= pulls an on-demand service in, as with systemd, also one
+ * that was stopped. */
+static bool pulled;
+static bool pull(int i)
+{
+    if (services[i].on_demand && ((run[i].state == WAITING && !run[i].requested) || run[i].state == STOPPED)) {
+        run[i].state = WAITING;
+        run[i].requested = true;
+        pulled = true;
+    }
+    return true;
 }
 
 static bool not_failed(int i)
@@ -269,6 +285,9 @@ static void schedule(void)
         for (size_t i = 0; i < N; i++) {
             if (run[i].state != WAITING || (services[i].on_demand && !run[i].requested))
                 continue;
+            pulled = false;
+            each(services[i].requires, pull);
+            again |= pulled;
             if (!each(services[i].after, settled) || !each(services[i].requires, settled))
                 continue;
             if (!each(services[i].requires, not_failed)) {

@@ -28,6 +28,12 @@ static const struct service services[] = {
     { .name = "slow", .kind = ONESHOT, .argv = SH("sleep 3; touch $T/slow") },
     { .name = "after-slow", .kind = ONESHOT, .on_demand = true, .after = "slow",
       .argv = SH("[ -e $T/slow ] && touch $T/after-slow") },
+    /* An on-demand bus: ordering after it alone does not wait for it or
+     * start it; requiring it starts it first, also after a stop. */
+    { .name = "bus", .kind = SIMPLE, .on_demand = true, .argv = SH("echo bus >>$T/bus; exec sleep 100") },
+    { .name = "after-bus", .kind = ONESHOT, .after = "bus", .argv = SH("touch $T/after-bus") },
+    { .name = "needs-bus", .kind = SIMPLE, .on_demand = true, .after = "bus", .requires = "bus",
+      .argv = SH("exec sleep 100") },
     /* Ignores TERM: killed at its deadline. Stopped first, so its post runs. */
     { .name = "stubborn", .kind = SIMPLE, .stop_ms = 300, .post = SH("touch $T/post"),
       .argv = SH("trap '' TERM; echo s >>$T/order2; while :; do sleep 1; done") },

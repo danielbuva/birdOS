@@ -175,12 +175,20 @@ Replacement, first step (built and timed in the C trial, not installed):
 - **udevd later.** udevd is an on-demand service. `bird-coldplug` starts
   it (`bird-dev udevd` waits for its control socket) after the menu or a
   queued game, then triggers the other devices as before.
-- **USB before that.** `bird-dev watch` loads the USB host drivers, as the
-  boot trigger did, and listens to kernel uevents. At the first USB device
-  it starts udevd and triggers the USB hosts' devices, so a pad plugged at
-  boot is handled as it was. It stops once udevd runs.
+- **udevd only around events.** `bird-dev watch` loads the USB host
+  drivers, as the boot trigger did, and stays on kernel uevents. With udevd
+  stopped, an `add` starts it and triggers that device and its children; a
+  `change` does so for a device with a record; a `remove` deletes the
+  record, its tags and links as udevd would. A USB device present at boot
+  starts udevd for the USB hosts. udevd stops after 30 s without events
+  (battery reports do not count) when its queue is empty and no USB device
+  or input device outside the table is present, so a pad's removal is
+  still announced to libinput and SDL. In the C trial the menu idled with
+  22288 KiB PSS [22188–22328] instead of 27599 [27443–27605], n=3
+  alternated, sampled 50 s after PID 1; `bird-dev` itself is 676 KiB as a
+  static binary.
 
-Next steps, to take udevd out of the idle system (6.5 MB PSS):
+Later, to take udevd out of SYSTEM:
 
 - **Generic path for hotplug.** Netlink uevents for hotplugged USB and
   Bluetooth devices get the same property rules (input capability
@@ -250,8 +258,9 @@ trials need the Mac.
    logs and shuts down in order. Passes `build.sh boot-test` and the 2048 MiB
    handoff fixture with systemd removed from SYSTEM.
 2. **Device events.** Status: `bird-dev` restores the recorded boot set
-   and defers udevd (timed above, `test-bird-dev.py`). Still to do: the
-   generic path, so udevd and hwdb leave SYSTEM. Guest checks compare the
+   and runs udevd only around device events (timed above,
+   `test-bird-dev.py`). Still to do: the generic path, so udevd and hwdb
+   leave SYSTEM, and USB and Bluetooth hotplug on the device. Guest checks compare the
    published records with udev's for the same devices.
 3. **Scopes, D-Bus on demand, scripts moved.** Status: `bird-scope` and
    `bird-run.h` pick a native backend when `/run/bird/init.sock` exists. A
