@@ -336,3 +336,16 @@ This clears the stanza placement and object compilation, not the
 HDMI/LCD patch 0002, the dependent board DTS chain, or device display
 validation. No full Image, DTB, guest result, pin change, or integrated
 panel patch.
+
+**Proposed ordered display replay:** Two context-only edits in H700 0002
+retain the upstream plane-array sentinel (`plane_cnt + 1`) and DMA
+setup while letting the vendor mixer changes apply. Apply the compound
+patch in order on a throwaway tree: the output-port hunk consumes a
+label added earlier in the same file, which the previous dry-run did not
+see. The whole refreshed 0002 applies at zero fuzz and both
+`sun8i_mixer.o` and `sun50i_planes.o` compile. H700 0007 now applies too.
+In a fresh ordered replay, reanchoring the unchanged `&pwm` status
+block in 0010 lets the stack reach 0126 after 0110/0111 and 0124. The
+remaining 0126 rejects concern SD and USB regulator/device-tree context.
+They need a board-specific port, not another context-only guess. No
+regulator settings, build recipes, kernel pins or installed state changed.
