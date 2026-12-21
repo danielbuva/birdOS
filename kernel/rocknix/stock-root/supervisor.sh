@@ -795,7 +795,9 @@ fi
 service_handoff_action
 
 while :; do
-	rm -f "$FIRST_FRAME"
+	# A launcher that left for a game has removed its own marker. A crash, the
+	# early launcher and the slot launcher leave one behind.
+	[ ! -e "$FIRST_FRAME" ] || rm -f "$FIRST_FRAME"
 	"$LAUNCHER" &
 	LAUNCHER_PID=$!
 	if ! mark_healthy "$LAUNCHER_PID"; then

@@ -11,6 +11,10 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-supervisor.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 
 grep -Fq 'LAUNCHER=/flash/bird/bird-launcher' "$SUPERVISOR"
+# No process runs between a game and the menu to clear the frame marker, but
+# a stale one can never vouch for the next launcher.
+grep -A1 -Fx '	[ ! -e "$FIRST_FRAME" ] || rm -f "$FIRST_FRAME"' "$SUPERVISOR" | \
+	grep -Fqx '	"$LAUNCHER" &'
 grep -Fq 'RUNNER=/flash/bird/run-content.sh' "$SUPERVISOR"
 grep -Fq 'INPUT_TESTER=/flash/bird/bird-input-tester' "$SUPERVISOR"
 grep -Fq 'PIDWAIT=/flash/bird/bird-pidwait' "$SUPERVISOR"

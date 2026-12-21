@@ -1,0 +1,109 @@
+# From the exit chord to the menu
+
+What runs between Select+Start in a game and a usable menu, what was cut on
+2026-12-21, and what other owners could cut next. Written from source and
+host tests. **Nothing here has run on a device or is installed.**
+
+## The path today
+
+Device numbers are earlier isolated trials on C, from the
+[runtime evidence](BOOT_TO_GAME_HANDOFF.md). They come from different runs,
+so do not add them up.
+
+| Step | Code | Known cost on C |
+| --- | --- | --- |
+| Chord to helper | `bird-fixed-controls.c` starts a detached shell | Not separated |
+| Helper to stop signal | `bird-fixed-control-exit.sh`, then `bird-scope stop` | Not separated |
+| Signal to frontend exit | RetroArch saves, then closes video, sound and input | 107 ms, 131 to 162 when it saves a resumed game |
+| Frontend exit to owner done | `bird-run.h`: record, logs, compositor | 1 ms for RetroArch. Kiosk games also stop the compositor here |
+| Owner done to first menu frame | `supervisor.sh`, then the launcher | About 13 ms, of which the launcher is 3 |
+| Whole path | Helper start to usable menu | 178 ms [173–186] |
+
+RetroArch's own shutdown is most of it. The glue on both sides is what
+this change touches.
+
+## What changed
+
+1. **The game gets its signal sooner.** The helper ran `flock` and `cat`,
+   forked for its lock and record, and wrote its log on the card before it
+   signalled. The lock guards a record that is still being published. An
+   active record already names one exact invocation, which is never reused
+   and which `bird-scope` checks again before it signals. So the helper now
+   reads an active record with shell builtins, signals, and logs afterwards
+   with the original request time. Any other record still waits for the lock.
+2. **The helper no longer competes for the lock.** After the game ended it
+   held the session lock while it queried the scope again and ran up to seven
+   small programs. The game's owner needs that lock to finish, and the menu
+   waits for the owner. Now a live owner removes its own record. The helper
+   steps in after 100 ms, or at once when no owner is left. It still never
+   reports success while the record exists.
+3. **No program runs just to clear the frame marker.** The supervisor ran
+   `rm` before every menu. The final launcher now removes its own marker as
+   it leaves, with one system call. The supervisor still removes one left by
+   a crash, by the early launcher (whose marker proves a completed boot) or
+   by the slot launcher. The marker is therefore absent during a game.
+
+A failed redirection could also have looked like the client's "game is gone"
+answer, since both are status 1. The helper now stops with an error instead.
+
+| Host measurement, x86, stub client | Before | After |
+| --- | ---: | ---: |
+| Forks before the signal | 4 | 1 |
+| Programs started before the client | 2 | 0 |
+| Helper start to client start, median of 60 | 10.2 ms | 5.5 ms |
+| Programs between owner and launcher, final launcher | 1 | 0 |
+
+The host times show direction only. The early launcher binary is unchanged,
+byte for byte. The final one is 96 bytes smaller.
+
+The launch side has no equivalent waste left in `supervisor.sh`: the menu's
+exit leads straight to `bird-scope run`. What remains is inside the owner and
+the frontend.
+
+## Proposed hooks
+
+For the supervisor owner, in `bird-scope.c` and `bird-run.h`. In order of
+expected value:
+
+1. **Stop the compositor before the paperwork.** `play()` waits for the group
+   to empty, removes the record and copies the application log to the card.
+   Only then does `run_game()` signal the kiosk. Signal it as soon as the
+   group is empty and wait for it where it is waited for now, so both overlap.
+2. **`bird-scope exit`.** One command that reads the active record, stops that
+   scope and removes the record, started directly by `bird-fixed-controls`.
+   It removes the shell, which is now most of the helper's own time. It must
+   set the governor, keep exit codes 0, 1 and 2, and leave pending records to
+   the script. The controls change is one path and one fallback.
+3. **Finish logs after the menu.** The session log is copied to
+   `stock-root-content-latest.log` before the lease goes. The median is about
+   1 ms, but the card may be busy with the save just written. A detached
+   child could copy it once the lease is gone.
+4. **Wake on the cgroup event.** Under bird-init `wait_change` sleeps 20 ms
+   between looks. Polling `cgroup.events` for `POLLPRI`, as `wait_empty`
+   already does, ends the wait at once. This helps standby power-off, not the
+   menu, which no longer waits for the helper.
+
+For whoever next patches RetroArch: once the state, SRAM and settings are
+written and the display is released, end the process without tearing down the
+rest. The kiosk does this and saved 25 ms. This is an idea, not a finding:
+RetroArch's source was not available to this work, so first trace the 107 ms
+on C and see which closes it is spent in.
+
+Starting the launcher before the game has gone could hide at most the roughly
+10 ms before its own 3. It needs a second owner of the panel and input, so
+measure what is left first.
+
+## Needs C
+
+1. `bird-return-latency.py -n 10 --auto-exit 8` for old and new, alternating,
+   on Gambatte, DraStic and one port. Compare `provider` and `menu`.
+2. The same with a real Select+Start, at least five times.
+3. Leave a game within a second of starting it, several times. This covers a
+   record that is still pending.
+4. Press the chord twice quickly. The menu must come back once.
+5. Sleep during a game, then let standby power off. The save must survive and
+   no session record may remain.
+6. Kill the owner (`bird-scope run`) in a game. The menu must return, and the
+   record must be gone.
+7. Read `content-exit-latest.log` after each. It must hold the request, the
+   signal and `state=empty`.

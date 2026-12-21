@@ -7172,6 +7172,12 @@ service_events:
         log_text("exit reason=runtime-recovery boot_ms=");
     log_number(boot_ms());
     log_text("\n");
+#ifndef HANDOFF_ACTION_PATH
+    /* This frame is over. Retire its marker here, so the supervisor need not
+     * run rm between the game and the next menu. The early launcher keeps
+     * its marker: with the action file it proves a completed boot. */
+    fixed_unlink(FIRST_FRAME_MARKER);
+#endif
     if (power_event_fd >= 0) sys_close(power_event_fd);
     if (storage_signal_fd >= 0) sys_close(storage_signal_fd);
     sys_close(input_fd);

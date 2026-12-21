@@ -158,5 +158,85 @@ wait "$EXIT_PID"
 [ "$(cat "$SIGNALS")" = TERM ]
 [ ! -e "$SESSION" ]
 grep -q 'state=empty' "$LOG"
+
+# An active record names one exact invocation. Its game gets the signal even
+# while another process holds the publication lock, and a runner that is still
+# finishing removes its own record without meeting the helper on that lock.
+CLIENT=$TMP/bin/bird-scope
+cat >"$CLIENT" <<'CLIENT_END'
+#!/bin/sh
+printf '%s\n' "$*" >>"$MOCK_STATE/client"
+printf '%s\n' 'mock action=term'
+exit "${MOCK_CLIENT_STATUS:-1}"
+CLIENT_END
+cat >"$TMP/bin/usleep" <<'USLEEP_END'
+#!/bin/sh
+printf '%s\n' wait >>"$MOCK_STATE/waits"
+[ "$(wc -l <"$MOCK_STATE/waits")" -lt "${MOCK_RUNNER_AFTER:-99}" ] || rm -f "$BIRD_SESSION_PID"
+USLEEP_END
+chmod 0755 "$CLIENT" "$TMP/bin/usleep"
+LEASE=$TMP/content-runner-$TOKEN.state
+
+write_active() {
+	printf '%s\n' version=2 boundary=systemd-scope state=active \
+		"session_token=$TOKEN" "boot_id=$BOOT_ID" "unit=$UNIT" \
+		"invocation_id=$INVOCATION" "control_group=/system.slice/$UNIT" >"$SESSION"
+	rm -f "$TMP/state/client" "$TMP/state/waits" "$LOG"
+}
+client_helper() {
+	BIRD_SCOPE_CLIENT=$CLIENT run_helper 1
+}
+
+# Held lock: signaled at once, and the runner's removal ends the helper.
+write_active
+: >"$LEASE"
+python3 - "$LOCK" "$TMP/held" <<'HOLD_END' &
+import fcntl, pathlib, sys, time
+with open(sys.argv[1], "a+") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    pathlib.Path(sys.argv[2]).touch()
+    time.sleep(60)
+HOLD_END
+HOLDER=$!
+while [ ! -e "$TMP/held" ]; do sleep 0.01; done
+MOCK_RUNNER_AFTER=2 BIRD_SCOPE_CLIENT=$CLIENT run_helper 1 &
+EXIT_PID=$!
+COUNT=0
+while kill -0 "$EXIT_PID" 2>/dev/null && [ "$COUNT" -lt 500 ]; do
+	COUNT=$((COUNT + 1))
+	sleep 0.01
+done
+kill "$HOLDER"
+wait "$HOLDER" 2>/dev/null || :
+wait "$EXIT_PID"
+[ "$COUNT" -lt 500 ] || { printf '%s\n' 'exit helper waited for the lock' >&2; exit 1; }
+[ "$(cat "$TMP/state/client")" = "stop $UNIT $INVOCATION" ]
+[ ! -e "$SESSION" ]
+[ "$(sed -n 1p "$LOG")" = 'Bird foreground exit request uptime=1.00' ]
+[ "$(sed -n 2p "$LOG")" = 'mock action=term' ]
+grep -q 'state=empty' "$LOG"
+
+# A runner that never returns, or has already gone, leaves the record to us.
+for STALE_LEASE in 1 0; do
+	write_active
+	[ "$STALE_LEASE" = 1 ] || rm -f "$LEASE"
+	client_helper
+	[ ! -e "$SESSION" ]
+	if [ "$STALE_LEASE" = 1 ]; then
+		[ "$(wc -l <"$TMP/state/waits")" -eq 5 ]
+	else
+		[ ! -e "$TMP/state/waits" ]
+	fi
+done
+
+# A live or unknown scope keeps the record.
+for PAIR in 0:1 2:2; do
+	write_active
+	if MOCK_CLIENT_STATUS=${PAIR%:*} client_helper; then exit 1; else
+		[ "$?" -eq "${PAIR#*:}" ]
+	fi
+	[ -e "$SESSION" ]
+done
+[ -z "$(find "$TMP" -name 'content-exit.reply.*')" ]
 sh -n "$HELPER"
 printf '%s\n' 'fixed-control exit publication tests: PASS'

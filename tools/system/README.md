@@ -1024,8 +1024,9 @@ After adoption use the invocation object, even for Kill.
 Observe UnitRemoved and recheck. Queries return 0 for active, 1 for
 confirmed gone and 2 for unknown, including mismatched identity. Only
 confirmed absence releases ownership. Allow over four seconds after TERM
-before escalating a still-active invocation. The global pointer remains
-locked through final revalidation. A rejected bootstrap before the
+before escalating a still-active invocation. An exit needs no lock to
+read an active record, and a live owner [removes its own](../../docs/RETURN_PATH.md).
+A pending record remains locked through final revalidation. A rejected bootstrap before the
 second permission has no application children. Reap it and retire its
 own pending record without adopting an existing same-name scope.
 Retain named recovery for the older shell provider.

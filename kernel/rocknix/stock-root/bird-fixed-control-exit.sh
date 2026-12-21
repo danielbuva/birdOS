@@ -11,7 +11,7 @@ LOG=${BIRD_EXIT_LOG:-/storage/bird-data/Bird/log/content-exit-latest.log}
 BOOT_ID_PATH=${BIRD_BOOT_ID_PATH:-/proc/sys/kernel/random/boot_id}
 UPTIME_PATH=${BIRD_UPTIME_PATH:-/proc/uptime}
 SESSION_LOCK=${BIRD_SESSION_LOCK:-/run/bird/content-session.lock}
-SCOPE_CLIENT=/usr/bin/bird-scope
+SCOPE_CLIENT=${BIRD_SCOPE_CLIENT:-/usr/bin/bird-scope}
 
 case "$STABLE_NOT_FOUND_COUNT" in
 	''|*[!0-9]*) STABLE_NOT_FOUND_COUNT=1 ;;
@@ -24,12 +24,15 @@ case "$STABLE_NOT_FOUND_COUNT" in
 esac
 
 IFS=' ' read -r REQUEST_TIME _ <"$UPTIME_PATH" || REQUEST_TIME=unknown
-[ -d "${LOG%/*}" ] || mkdir -p "${LOG%/*}"
-printf 'Bird foreground exit request uptime=%s\n' "$REQUEST_TIME" >"$LOG"
 
-metadata_value() {
-	KEY=$1
-	sed -n "s/^$KEY=//p" "$SESSION_PID" 2>/dev/null | head -n 1
+# The log is on the card, which can be busy. An active game gets its signal
+# before anything writes there. The line keeps the time of the request.
+REQUEST_LOGGED=0
+log_request() {
+	[ "$REQUEST_LOGGED" -eq 0 ] || return 0
+	REQUEST_LOGGED=1
+	[ -d "${LOG%/*}" ] || mkdir -p "${LOG%/*}"
+	printf 'Bird foreground exit request uptime=%s\n' "$REQUEST_TIME" >"$LOG"
 }
 
 session_lock() {
@@ -64,7 +67,12 @@ EOF
 	return 1
 }
 
-parse_metadata_snapshot() {
+# Read the record with builtins only. Publishers always replace it by a rename,
+# so one open file is one complete record. Return 0 valid, 1 invalid,
+# 2 unreadable, 3 another session.
+parse_metadata() {
+	[ -s "$SESSION_PID" ] || return 1
+	[ -r "$SESSION_PID" ] || return 2
 	VERSION=
 	BOUNDARY=
 	RECORDED_STATE=
@@ -82,6 +90,7 @@ parse_metadata_snapshot() {
 	SEEN_INVOCATION=0
 	SEEN_CONTROL_GROUP=0
 	METADATA_FIELDS=0
+	METADATA_LINE=
 	while IFS= read -r METADATA_LINE; do
 		METADATA_FIELDS=$((METADATA_FIELDS + 1))
 		case "$METADATA_LINE" in
@@ -127,9 +136,9 @@ parse_metadata_snapshot() {
 				;;
 			*) return 1 ;;
 		esac
-	done <<EOF
-$METADATA_SNAPSHOT
-EOF
+	done 2>/dev/null <"$SESSION_PID"
+	# A last line without its newline is a torn record.
+	[ -z "$METADATA_LINE" ] || return 1
 	[ "$METADATA_FIELDS" -eq 8 ] || return 1
 	[ "$SEEN_VERSION$SEEN_BOUNDARY$SEEN_STATE$SEEN_SESSION_TOKEN" = 1111 ] ||
 		return 1
@@ -173,31 +182,15 @@ EOF
 }
 
 load_metadata() {
-	# The publisher swaps starting and active records while holding this same
-	# lock. Read the global pointer exactly once under that lock, then release it
-	# before any manager query or later remove_our_metadata lock acquisition.
+	# An active record names one invocation that can never be reused, and the
+	# client checks it again before it signals. It needs no lock. Everything
+	# else waits for the publisher, which swaps starting and active records
+	# while holding the lock. Release it before any manager query or later
+	# remove_our_metadata lock acquisition.
+	parse_metadata && [ "$RECORDED_STATE" = active ] && return 0
 	session_lock || return 2
-	LOAD_METADATA_STATUS=0
-	if [ ! -s "$SESSION_PID" ]; then
-		LOAD_METADATA_STATUS=1
-	elif ! METADATA_CAPTURE=$(cat "$SESSION_PID" 2>/dev/null && \
-		printf '%s' __BIRD_METADATA_EOF__); then
-		LOAD_METADATA_STATUS=2
-	else
-		# Keeping a non-newline sentinel in the command substitution preserves
-		# whether the source really ended in a newline. Remove exactly that final
-		# newline before the here-document parser adds its own line terminator.
-		case "$METADATA_CAPTURE" in
-			*"
-__BIRD_METADATA_EOF__")
-				METADATA_SNAPSHOT=${METADATA_CAPTURE%__BIRD_METADATA_EOF__}
-				METADATA_SNAPSHOT=${METADATA_SNAPSHOT%?}
-				parse_metadata_snapshot
-				LOAD_METADATA_STATUS=$?
-				;;
-			*) LOAD_METADATA_STATUS=1 ;;
-		esac
-	fi
+	parse_metadata
+	LOAD_METADATA_STATUS=$?
 	session_unlock
 	return "$LOAD_METADATA_STATUS"
 }
@@ -271,6 +264,26 @@ read_uptime_cs() {
 	UPTIME_CS=$((UPTIME_SEC * 100 + 1$UPTIME_FRAC - 100))
 }
 
+# Whether the record still names our unit and invocation. A record that is gone
+# or belongs to a newer session needs nothing from us.
+record_is_ours() {
+	[ -f "$SESSION_PID" ] || return 1
+	FILE_TOKEN=
+	FILE_UNIT=
+	FILE_INVOCATION=
+	while IFS= read -r FILE_LINE; do
+		case "$FILE_LINE" in
+			session_token=*) FILE_TOKEN=${FILE_LINE#*=} ;;
+			unit=*) FILE_UNIT=${FILE_LINE#*=} ;;
+			invocation_id=*) FILE_INVOCATION=${FILE_LINE#*=} ;;
+		esac
+	done 2>/dev/null <"$SESSION_PID"
+	[ "$FILE_TOKEN" = "$RECORDED_SESSION_TOKEN" ] && \
+		[ "$FILE_UNIT" = "$UNIT" ] || return 1
+	case "$FILE_INVOCATION" in pending|"$INVOCATION") return 0 ;; esac
+	return 1
+}
+
 remove_our_metadata() {
 	session_lock || return 2
 	# Revalidate immediately before unlink. A manager query failure preserves
@@ -282,32 +295,40 @@ remove_our_metadata() {
 		1) ;;
 		*) session_unlock; return 2 ;;
 	esac
-	if [ ! -f "$SESSION_PID" ]; then
+	if record_is_ours && ! rm -f "$SESSION_PID"; then
 		session_unlock
-		return 0
+		return 2
 	fi
-	FILE_TOKEN=$(metadata_value session_token)
-	FILE_UNIT=$(metadata_value unit)
-	FILE_INVOCATION=$(metadata_value invocation_id)
-	if [ "$FILE_TOKEN" != "$RECORDED_SESSION_TOKEN" ] || \
-		[ "$FILE_UNIT" != "$UNIT" ]; then
-		session_unlock
-		return 0
-	fi
-	case "$FILE_INVOCATION" in
-		pending|"$INVOCATION")
-			if ! rm -f "$SESSION_PID"; then
-				session_unlock
-				return 2
-			fi
-			;;
-	esac
 	session_unlock
+	return 0
+}
+
+# After the client confirmed that the exact invocation is gone. That answer is
+# final, so nothing is asked again. The runner removes its own record as the
+# game ends and must not find us holding the lock on the way to the menu. Leave
+# it to a runner that is still finishing, for a moment.
+retire_our_metadata() {
+	COUNT=0
+	while record_is_ours; do
+		if [ "$COUNT" -lt 5 ] && [ -e "$RUNNER_LEASE" ]; then
+			COUNT=$((COUNT + 1))
+			usleep 20000
+			continue
+		fi
+		session_lock || return 2
+		if record_is_ours && ! rm -f "$SESSION_PID"; then
+			session_unlock
+			return 2
+		fi
+		session_unlock
+		return 0
+	done
 	return 0
 }
 
 load_metadata
 LOAD_STATUS=$?
+[ "$LOAD_STATUS" -eq 0 ] || log_request
 case "$LOAD_STATUS" in
 	0) ;;
 	2)
@@ -335,9 +356,12 @@ if [ -w "$CPU_GOVERNOR" ]; then
 fi
 
 # Active records already carry the exact invocation. The source helper
-# revalidates and signals it directly, then waits for manager confirmation.
-# Keep the locked final check. Pending records still need the registration
-# race handling below, including stable absence after a bootstrap crash.
+# revalidates and signals it directly, then waits for confirmation. Its reply
+# goes to memory and reaches the log afterwards. Pending records still need the
+# registration race handling below, including stable absence after a bootstrap
+# crash.
+SCOPE_REPLY=${SESSION_PID%/*}/content-exit.reply.$$
+RUNNER_LEASE=${SESSION_PID%/*}/content-runner-$RECORDED_SESSION_TOKEN.state
 stop_invocation() {
 	case "$UNIT" in
 		"bird-content-${RECORDED_SESSION_TOKEN%-*}-"*.scope) ;;
@@ -346,10 +370,21 @@ stop_invocation() {
 	if [ "$RECORDED_STATE" = active ] && [ "$CONTROL_GROUP" != "/system.slice/$UNIT" ]; then
 		exit 2
 	fi
-	"$SCOPE_CLIENT" stop "$UNIT" "$INVOCATION" 8>&- 9>&- >>"$LOG"
-	case $? in
+	# Open it first. A failed redirection must not look like the client's 1.
+	exec 7>"$SCOPE_REPLY" || exit 2
+	"$SCOPE_CLIENT" stop "$UNIT" "$INVOCATION" >&7 7>&- 8>&- 9>&- &
+	STOP_PID=$!
+	exec 7>&-
+	log_request
+	wait "$STOP_PID"
+	STOP_STATUS=$?
+	while IFS= read -r REPLY_LINE; do
+		printf '%s\n' "$REPLY_LINE"
+	done <"$SCOPE_REPLY" >>"$LOG"
+	rm -f "$SCOPE_REPLY"
+	case "$STOP_STATUS" in
 		1)
-			if remove_our_metadata; then
+			if retire_our_metadata; then
 				printf 'content_scope=%s invocation=%s state=empty\n' "$UNIT" "$INVOCATION" >>"$LOG"
 				exit 0
 			fi
@@ -367,6 +402,7 @@ if [ "$INVOCATION" != pending ] && [ "$STABLE_NOT_FOUND_COUNT" -eq 1 ] && \
 	[ -x "$SCOPE_CLIENT" ]; then
 	stop_invocation
 fi
+log_request
 
 # Cover the exact launch/exit registration race. Unknown after the bounded
 # foreground wait is retryable status 2 and never removes the record.
