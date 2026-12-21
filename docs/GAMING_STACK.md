@@ -11,8 +11,9 @@ here.
 
 ## What the audit found
 
-1. Launch, return and boot are measured and tuned. Sustained play is not. The
-   only play number is one Game Boy pacing probe.
+1. Launch, return and boot are measured and tuned. Sustained play had one Game
+   Boy pacing probe before this audit. [First baselines](#first-baselines-on-b)
+   now cover nine systems.
 2. Most play-time behavior is inherited. Nobody chose three video buffers, a
    separate video thread, 44.1 kHz output or default frame skipping for this
    device.
@@ -232,9 +233,43 @@ a GameMaker port and one other engine. Alternate old and new runs, at least
 ten presses each, and report medians with the range. Include a heavy title
 per class so the easy one does not set policy.
 
+## First baselines on B
+
+Measured on B on 2026-12-21, on the installed bird-init build, on USB power. Each row
+is one run of 60 one-second samples. The CPU stayed at 1416 MHz throughout.
+Scenes are not matched for load, so do not rank systems from this table.
+
+| Game (scene) | CPU use, 100 = one core: median (range) | Busiest thread | GPU clock, fragment busy | CPU zone °C: median (max) | PSS |
+| --- | --- | --- | --- | --- | --- |
+| GB Kirby (play) | 23 (19 to 27) | 9% | 420 MHz, 3% | 35.1 (36.0) | 55 MB |
+| GBA Metroid Fusion (title) | 49 (38 to 62) | 44% | 420 MHz, 3% | 37.2 (38.0) | 74 MB |
+| SNES Yoshi's Island (play) | 51 (45 to 70) | 49% | 420 MHz, 3% | 38.0 (38.8) | 75 MB |
+| MD Sonic 2 (play) | 60 (41 to 66) | 30% | 420 MHz, 3% | 37.6 (38.6) | 65 MB |
+| PS1 Vagrant Story (story) | 52 (39 to 62) | 30% | 420 MHz, 3% | 37.8 (39.2) | 91 MB |
+| N64 Mario 64 (play) | 88 (80 to 106) | 49% | 600 MHz for 80% of the time, 46% | 40.4 (41.6) | 189 MB |
+| Dreamcast Crazy Taxi (play) | 147 (63 to 165) | 63% | 600 MHz for 93%, 54% | 44.7 (45.9) | 187 MB |
+| DS Mario Kart (scene not seen) | 47 (40 to 50) | 30% | 420 MHz, 3%, plus 6% compositor | 40.7 (41.4) | 98 MB |
+| PSP WipEout Pulse (probably menus) | 45 (30 to 70) | 24% | 420 MHz, 4% | 39.7 (40.5) | 187 MB |
+
+- No thread filled a core on average in these scenes, so there is room for
+  shorter buffering and lower clocks. One-second averages hide single slow
+  frames, so this does not prove either is safe.
+- RetroArch logged these dropped frames over whole sessions: GB 1 of 4961,
+  GBA 5 of 5242, SNES 0 of 5242, MD 0 of 4943, PS1 8 of 5544. N64, Dreamcast,
+  DS and PSP have no frame count yet.
+- The CPU zone stayed at least 14 °C under the first passive trip. One minute
+  is too short to show settled heat.
+- All device interrupts run on CPU 0. The pad's ADC fires about 290 times a
+  second. Sound runs at realtime priority 83 and 88, game threads at normal.
+- **PSP hang.** Wipeout Pure (2 of 2 launches) and Burnout Legends (1 of 1)
+  stuck with one emulator thread near 100% and an idle GPU, and had to be
+  killed on exit. WipEout Pulse ran (2 of 2). The cause is unknown.
+- Battery current is not usable on USB power, and no ports were on the card.
+
 ## Order of work
 
-1. Baselines on B for each class (in progress).
+1. Baselines on B: [first pass done](#first-baselines-on-b). Fix the PSP hang,
+   then add ports and heavier scenes.
 2. Thermal limit in the device tree.
 3. RetroArch frame latency defaults. The widest reach for the least code.
 4. One sound path with a measured buffer.
