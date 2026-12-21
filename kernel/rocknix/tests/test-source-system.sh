@@ -770,6 +770,11 @@ grep -Fq 'input_ff_create_memless(input, NULL, play_effect)' "$dir/h700-gamepad.
 grep -Fq 'input_set_poll_interval(pad->input, 3);' "$dir/h700-gamepad.c"
 grep -Fq 'input_setup_polling(pad->input, poll_sticks);' "$dir/h700-gamepad.c"
 grep -Fq 'cp /recipe/h700-gamepad.c "$driver"' "$dir/kernel.sh"
+# console.sh rechecks the final DTB that kernel.sh pins. A stale copy stops
+# every SYSTEM build.
+dtb=$(sed -n 's/^echo "\([0-9a-f]\{64\}\)  $out\/${dt##\*\/}".*/\1/p' "$dir/kernel.sh")
+test "${#dtb}" = 64
+grep -Fqx "$dtb  /work/boot/linux/sun50i-h700-anbernic-rg34xx-sp.dtb" "$dir/console.sh"
 ! grep -Eq 'input-polldev.h|joypad_input_g|miyoo' "$dir/h700-gamepad.c" || exit 1
 python3 -B - <<'PY'
 import runpy
