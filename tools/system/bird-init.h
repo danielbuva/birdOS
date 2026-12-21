@@ -196,6 +196,11 @@ static const struct service services[] = {
                    "--subsystem-nomatch=power_supply") },
     /* The replay loads ramoops. Save how the previous boot ended
      * (docs/CRASH_LOG.md). */
+    /* The image's first files are the boot's and the first game's
+     * (system-boot-order.txt). Have them in memory before a game is chosen. */
+    { .name = "bird-readahead", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19,
+      .if_exists = "/flash/SYSTEM", .ignore_failure = true,
+      .argv = ARGV("/usr/bin/dd", "if=/flash/SYSTEM", "of=/dev/null", "bs=256k", "count=80", "status=none") },
     { .name = "bird-crashlog", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19,
       .if_exists = "/storage/bird-data/Bird", .argv = ARGV("/usr/bin/bird-crashlog") },
     /* Bluetooth, from rocknix-bluetooth enable. The main WirePlumber runs

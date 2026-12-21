@@ -155,7 +155,7 @@ installs and distinguish planned options from published support.
 
 | State | What it is |
 | --- | --- |
-| Installed | A, B and C run [v6.23-i19f7bd7](docs/SOURCE_SYSTEM_HANDOFF.md#installed-build-v623-i19f7bd7), identical bytes, with bird-init as PID 1. It was installed by hand. The next build goes on through the [updater](docs/ONE_BUILD_UPDATE.md), which has not run on a device yet. |
+| Installed | A, B and C run [v6.23-i19f7bd7](docs/SOURCE_SYSTEM_HANDOFF.md#installed-build-v623-i19f7bd7), identical bytes, with bird-init as PID 1. It was installed by hand. The next build goes on through the [updater](docs/ONE_BUILD_UPDATE.md), which has installed, reverted and accepted a repackaged copy of this build on A. |
 | Integrated development build | `main`. SYSTEM is built with bird-init only. Its [kernel trims](docs/KERNEL_SPECIALIZATION.md#one-bird-init-kernel-config-tasks-17-and-21), [crash log](docs/CRASH_LOG.md) and [sound server cuts](docs/IDLE_MEMORY.md) are not on a unit yet. |
 | Retired | The stock ROCKNIX release chain left `main` on 2026-12-20 (last at `fc41e3c`), the systemd build on 2026-12-21. |
 | Experiments | B and C have [7b370b2a safe mode](docs/BOOT_CONTRACT.md#independent-private-installations). No signed admission, production promotion or loader freeze. |

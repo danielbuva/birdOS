@@ -71,22 +71,25 @@ left is reading fewer bytes, in longer runs, while something else happens.
    before and after, n=5 alternated. Check idle PSS, `VmallocUsed` in
    `/proc/meminfo` (expect up to about 0.6 MB more) and that
    `/sys/block/mmcblk0/queue/scheduler` reads `[mq-deadline]`.
-2. **Sequential prefetch**, on the installed build. After
-   `echo 3 >/proc/sys/vm/drop_caches`, time a first launch with and without
-   `dd if=ROCKNIX-SYSTEM of=/dev/null bs=256k count=80` run before it. If
-   it helps, start the same read in the background in `post-flash.sh` right
-   after SYSTEM is bound, and compare `usable`, storage ready, contract and
-   first game. Other boot reads (FAT, ext4) may wait behind it, which the
-   guest does not model. Reject it if any of them gets slower.
-3. **Card read-ahead** 256 against 128 in
-   `/sys/block/mmcblk0/queue/read_ahead_kb`: cold launch of a large ROM and
-   the application contract. It would be one write in bird-init.
+2. **Sequential prefetch: adopted, for the next build.** bird-init's
+   `bird-readahead` reads the first 20 MB of SYSTEM at nice 19 after
+   `bird-coldplug`. Only page cache, dropped when memory is short. C, Game Boy,
+   request to sound in seconds, alternated after real restarts:
+
+   | | Without | With |
+   | --- | ---: | ---: |
+   | Launch 9 s after start, n=5 | 1.29 [1.28–1.31] | 1.05 [1.01–1.05] |
+   | Launch as the read starts, n=3 | 1.16 [1.15–1.16] | 1.11 [1.11–1.13] |
+   | All caches dropped first, n=4 and 3 | 1.34 [1.33–1.35] | 0.99 [0.97–0.99] |
+
+   The read takes 0.39 s after a restart and 0.9 s from an empty cache. Not
+   measured in the boot itself, or before a large game.
+3. **Card read-ahead: keep 128.** 256 in `/sys/block/mmcblk0/queue/read_ahead_kb`
+   gave 1.33 s against 1.34 (n=4, caches dropped). Large ROMs not tried.
 4. **Write-back limit.** The kernel default lets about 20% of available
    memory (some 380 MB on C) wait to be written, about 20 s of card time.
    Copy a large file over USB, then time a game launch and a restart, with
    the default and with `vm.dirty_background_bytes=16777216` and
    `vm.dirty_bytes=67108864`. Saves use `fsync` and do not depend on this.
-5. **Host sleep.** The card controller stops its clock after 50 ms idle.
-   Compare a cold 4 KiB read after a pause with
-   `power/autosuspend_delay_ms` at 50 and at -1 on the `mmc@4020000` device.
-   Keep 50 unless the difference is measurable.
+5. **Host sleep: keep 50.** A 4 KiB read after a 250 ms pause takes 1.083 ms
+   with `power/autosuspend_delay_ms` at 50 and 1.037 at -1 (n=40, alternated).

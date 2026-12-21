@@ -27,8 +27,11 @@ output. PID 1 is [bird-init](SUPERVISOR.md). The USB slot is card data
 It is build 1 of the [one-build updates](ONE_BUILD_UPDATE.md), signed with the
 development key and carrying the rescue tool. It was written over USB by
 hand, with a readback of the boot partition and a digest of SYSTEM. The
-updater has not run on a device yet. Loaders were not touched: B and C have
-`7b370b2a`, A has `dd89f16c`.
+updater has since run on A: it installed a second signed package of the same
+files over USB in 103 s, A restarted into it, went back in 29 s, restarted
+into this build again and accepted it, which removed the package (n=1). A
+package with different files has not been installed yet. Loaders were not
+touched: B and C have `7b370b2a`, A has `dd89f16c`.
 
 Guest checks passed: SYSTEM with defaults, overrides and fresh storage, boot
 at 512, 1024 and 2048 MiB, and the FAT handoff to services.
