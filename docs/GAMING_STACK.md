@@ -19,9 +19,9 @@ here.
 3. The largest gains are shared. Most libretro games use one RetroArch video
    and audio path. PPSSPP, DraStic, OpenBOR and ports share the kiosk. All
    of them share the kernel, clocks and thermal policy.
-4. The CPU table has cheap headroom that no policy uses, and the display may
-   have a 120 Hz mode that nothing uses.
-5. The device tree has no way to slow the CPU when it is hot. Fix this before
+4. The CPU table has cheap headroom that no policy uses, and B's display
+   lists a 120 Hz mode that nothing uses.
+5. Nothing slows the CPU when it is hot (confirmed on B). Fix this before
    anything adjusts clocks on its own.
 
 ## How each source runs
@@ -76,7 +76,10 @@ Consequences:
 The RetroArch values below are from the pinned H700 seed. Managed sessions
 can override runahead and audio latency; existing user settings are not
 reseeded. See the [pinned-source audit and trial order](RETROARCH_LATENCY.md).
-Values on the running unit are being checked.
+B's RetroArch config file has these values (read 2026-12-21). PipeWire runs at
+48000 Hz with a 1024-frame quantum and the speaker with a 1024-frame period
+(21.3 ms each), so RetroArch's 44100 Hz output is resampled. These sound
+values predate the new [audio session](AUDIO_SESSION.md).
 
 | Setting | Value today | Effect | Candidate |
 | --- | --- | --- | --- |
@@ -98,7 +101,8 @@ frame (34.23 to 52.33, n=10), about 2.5 frames. That is the baseline to beat.
 ## Hardware facts that shape policy
 
 **CPU.** Voltages come from the H616 table with our upstream patch (source).
-The speed bin of A, B and C is unknown.
+B's available speeds match bin 5, which
+allows 1008 MHz at 0.90 V. The bins of A and C are unknown.
 
 | Clock | Voltage |
 | --- | --- |
@@ -120,14 +124,16 @@ a candidate; the GPU still powers down when idle.
 
 **Display.** The 60 Hz mode is 26 MHz over 813 by 533. One of the two panel
 descriptions we carry also lists 52 MHz, which is 120 Hz. The other does not.
-Which panel each unit has is unknown. At 120 Hz with each frame shown twice,
+B's driver lists both 60.0006 and
+120.0012 Hz (read on the device, 120 Hz never tried). A and C are unknown. At 120 Hz with each frame shown twice,
 scanout takes half as long. We also own the panel description, so a refresh
 that matches 59.73 Hz or 50 Hz systems is possible. New timings need care and
 a person watching the screen.
 
 **Heat.** The tree has CPU trip points at 60 and 70 °C, but nothing is attached
-to them. The first action is the critical shutdown at 110 °C (source, to be
-confirmed on B). A long game at a fixed 1416 MHz therefore has no soft limit.
+to them. B has CPU and GPU cooling devices, but none is bound to a
+zone, so the first action is the critical shutdown at 110 °C (read on B).
+The proposed fix is in [cooling maps](GAMING_THERMAL_PROPOSAL.md). A long game at a fixed 1416 MHz therefore has no soft limit.
 
 ## Where each optimization belongs
 
