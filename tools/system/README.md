@@ -742,6 +742,10 @@ took 0.8 MB off the three processes ([idle memory](../../docs/IDLE_MEMORY.md)).
 `pw-top` needs the profiler and shows nothing without it. Composition fails if
 upstream renames one of these blocks.
 
+SYSTEM also carries the proposed replacement for WirePlumber and
+pipewire-pulse, [bird-audio.c](bird-audio.c) and `bird.conf`. Nothing starts
+it yet. See [one audio process](../../docs/AUDIO_SESSION.md).
+
 ### Startup units
 
 [units.sh](units.sh) removes the eight reviewed system generators from the

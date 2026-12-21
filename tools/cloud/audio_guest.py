@@ -126,7 +126,8 @@ def compose(root):
     wp = tree / "usr/share/wireplumber"
     with tempfile.TemporaryDirectory() as units:
         run("sh", SYSTEM / "audio.sh", units, wp / "wireplumber.conf.d",
-            tree / "usr/share/alsa-card-profile/mixer/profile-sets", wp / "scripts/device/state-routes.lua")
+            tree / "usr/share/alsa-card-profile/mixer/profile-sets", wp / "scripts/device/state-routes.lua",
+            tree / "usr/share/pipewire")
     # ROCKNIX's 89-*.conf files do this for SYSTEM.
     (wp / "wireplumber.conf.d/89-no-bus.conf").write_text("wireplumber.profiles = { main = {\n" + "".join(
         f"  {name} = disabled\n" for name in (
