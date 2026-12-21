@@ -391,8 +391,33 @@ trials need the Mac.
 
 - Does WirePlumber behave identically with no system bus at boot, including
   jack detection and the device reservation it does over D-Bus?
-- Which `syslog()` users exist, and does any service need journal metadata?
-- Does anything read `/run/systemd` or call `sd_notify` beyond the units
-  above (PipeWire uses `Type=simple`; dbus uses notify)?
+- Answered by `check-systemd-users.py` on the console-multilib SYSTEM of
+  v6.23-i08fe2b7 (2026-12-21):
+  - `sd_notify` outside systemd's own daemons: `dbus-daemon`, `udevadm`,
+    `pulseaudio`. bird-init starts dbus as a plain process and checks the
+    bus name, udevd runs only around events under `bird-dev`, and
+    PulseAudio is not started (PipeWire's Pulse server is). With no
+    `NOTIFY_SOCKET` all three skip the call. systemd-resolved, timesyncd and
+    rfkill also notify; bird-init uses `ready_bus` for the first two.
+  - Journal writers: NetworkManager (`sd_journal_send`), PipeWire's
+    `libspa-journal` and `libpulsecommon`. Under bird-init stdout and stderr
+    go to `/run/bird/log/NAME`; PipeWire and NM fall back to stderr when the
+    journal socket is absent. No service needs journal metadata.
+  - `syslog()`: 81 files, mostly drivers and libraries never loaded here.
+    The running ones are `sshd` and `sftp-server`, `bluetoothd`,
+    NetworkManager and `nm-dispatcher`, `alsactl`, `rfkill`, busybox and
+    `libdbus`. With no `/dev/log` their messages are dropped; none depends on
+    a reader. Starting busybox `syslogd` on demand would recover them.
+  - `/run/systemd` readers that run here: `dbus-daemon` (seat checks via
+    libsystemd), NetworkManager, `udevadm`, `libpipewire`, `libudev`,
+    `libglib`, `mount` and `findmnt` (`/run/systemd/...` markers for
+    automount), the NSS modules and `libell` (iwd). The C install runs all
+    of them with only the folders bird-init creates. libsystemd's
+    `sd_booted()` returns false, which every caller here treats as a
+    non-systemd host.
+  - 25 binaries still link `libsystemd.so.0`, including `bird-scope`,
+    `libdbus`, `libseat`, PipeWire's protocol modules, `bluetoothd` and
+    NetworkManager. The library stays in SYSTEM; nothing needs PID 1 to be
+    systemd.
 - Which accessory hwdb entries do SDL and libinput actually consult for
   USB and Bluetooth pads?
