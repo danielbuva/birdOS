@@ -1,0 +1,144 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * The parts of the audio session that need no PipeWire: names, priorities
+ * and the saved volume. test-bird-audio.py runs them on the host. */
+#ifndef BIRD_AUDIO_H
+#define BIRD_AUDIO_H
+
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define BIRD_CODEC_CARD "alsa_card.platform-5096000.codec"
+#define BIRD_CODEC_PROFILE "bird-codec.conf"    /* audio.sh writes it */
+#ifndef BIRD_SETTINGS
+#define BIRD_SETTINGS "/storage/.config/system/configs/system.cfg"
+#endif
+#define BIRD_MAX_DEVICES 64
+
+/* The rules of saved_volume and normalize_volume in bird-volume.sh: the
+ * last value of each key, system before local before global, 50 otherwise. */
+static int bird_saved_volume(const char *path)
+{
+    static const char *const keys[] = { "system.audio.volume", "audio.volume", "global.audio.volume" };
+    char line[4096], value[3][32] = { "", "", "" };
+    FILE *f = fopen(path, "re");
+    if (!f)
+        return 50;
+    while (fgets(line, sizeof(line), f)) {
+        char *v = strchr(line, '=');
+        if (!v)
+            continue;
+        *v++ = 0;
+        v[strcspn(v, "\n")] = 0;
+        for (int i = 0; i < 3; i++)
+            if (!strcmp(line, keys[i]))
+                snprintf(value[i], sizeof(value[i]), "%s", v);
+    }
+    fclose(f);
+    const char *v = *value[0] ? value[0] : *value[1] ? value[1] : value[2];
+    if (!*v || v[strspn(v, "0123456789")] || strlen(v) > 9 || atoi(v) > 100)
+        return 50;
+    return atoi(v);
+}
+
+/* The linear gain of a Pulse percentage, the same integer step pactl and
+ * bird-gain use, so the later boot check finds nothing to write. */
+static float bird_level(int percent)
+{
+    double v = (double)((unsigned)percent * 65536u / 100u) / 65536.0;
+    return (float)(v * v * v);
+}
+
+/* Lua's gsub("([^%w_%-%.])", "_") */
+static void bird_clean(char *s)
+{
+    for (; *s; s++)
+        if (!((*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z') || (*s >= '0' && *s <= '9') ||
+              *s == '_' || *s == '-' || *s == '.'))
+            *s = '_';
+}
+
+static void bird_text(char *out, size_t size, const char *s)
+{
+    snprintf(out, size, "%s", s);
+    for (; *out; out++)
+        if (*out == ':')
+            *out = ' ';
+}
+
+static void bird_card_name(char *out, size_t size, const char *bus, int copy)
+{
+    char base[96];
+    snprintf(base, sizeof(base), "%s", bus);
+    bird_clean(base);
+    if (copy > 1)
+        snprintf(out, size, "alsa_card.%s.%d", base, copy);
+    else
+        snprintf(out, size, "alsa_card.%s", base);
+}
+
+static void bird_node_name(char *out, size_t size, bool capture, const char *card, const char *profile)
+{
+    snprintf(out, size, "%s.%s.%s", capture ? "alsa_input" : "alsa_output",
+             strncmp(card, "alsa_card.", 10) ? card : card + 10, profile);
+    bird_clean(out);
+}
+
+/* WirePlumber's order: a USB headset's analog output beats the speaker. */
+static int bird_priority(bool capture, int device, const char *profile)
+{
+    int p = (device ? 744 : 1000) + (capture ? 1000 : 0) - device * 16;
+    if (!strncmp(profile, "pro-", 4))
+        return p + 500;
+    if (!strncmp(profile, "analog-", 7))
+        return p + 9;
+    return strncmp(profile, "iec958-", 7) ? p : p + 8;
+}
+
+/* An available profile beats an unknown one, then the priority decides.
+ * "off" is the last resort and raw channels ("pro-audio") never win. */
+static bool bird_better_profile(const char *name, bool yes, int priority,
+                                bool have, bool best_yes, int best_priority)
+{
+    if (!strcmp(name, "pro-audio"))
+        return false;
+    if (!strcmp(name, "off")) {
+        yes = false;
+        priority = -1;
+    }
+    return !have || yes > best_yes || (yes == best_yes && priority > best_priority);
+}
+
+/* SINK, SOURCE, PLAYBACK, CAPTURE or -1, as in bird-audio.c. */
+static int bird_kind(const char *media_class)
+{
+    if (!media_class)
+        return -1;
+    if (!strcmp(media_class, "Audio/Sink") || !strcmp(media_class, "Audio/Duplex"))
+        return 0;
+    if (!strcmp(media_class, "Audio/Source") || !strcmp(media_class, "Audio/Source/Virtual"))
+        return 1;
+    if (!strcmp(media_class, "Stream/Output/Audio"))
+        return 2;
+    if (!strcmp(media_class, "Stream/Input/Audio"))
+        return 3;
+    return -1;
+}
+
+/* {"name":"..."} as PipeWire's own tools write it. */
+static bool bird_json_name(const char *json, char *out, size_t size)
+{
+    const char *s = strstr(json, "\"name\"");
+    if (!s || !(s = strchr(s + 6, ':')) || s[1 + strspn(s + 1, " \t")] != '"')
+        return false;
+    s += 2 + strspn(s + 1, " \t");
+    size_t n = strcspn(s, "\"\\");
+    if (s[n] != '"' || !n || n >= size)
+        return false;
+    memcpy(out, s, n);
+    out[n] = 0;
+    return true;
+}
+#endif

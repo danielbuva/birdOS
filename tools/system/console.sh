@@ -280,6 +280,14 @@ bash /recipe/content-tuples.sh /bird/run-content.sh >/tmp/scope/content-tuples.h
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -o usr/bin/bird-gain /recipe/bird-gain.c -lpulse
+# The audio session, a module of the PipeWire daemon (docs/AUDIO_SESSION.md).
+# Nothing loads bird.conf until bird-init's table starts "pipewire -c bird.conf".
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -Wno-unused-parameter -Wno-missing-field-initializers \
+    -s -fPIC -shared -fvisibility=hidden -D_REENTRANT -Wl,-z,relro,-z,now \
+    -isystem "$sdk/usr/include/spa-0.2" -isystem "$sdk/usr/include/pipewire-0.3" \
+    -o usr/lib/pipewire-0.3/libpipewire-module-bird-audio.so /recipe/bird-audio.c -lpipewire-0.3
+install -m644 /recipe/bird-pipewire.conf usr/share/pipewire/bird.conf
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
