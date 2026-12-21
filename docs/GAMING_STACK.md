@@ -44,8 +44,8 @@ checks the manager and its support files, not a catalog of installed
 games. The 51-member hash-verified compatibility archive has no
 gmloader, Godot, LÖVE, Ren'Py, Pyxel, Mono/FNA, Java or named game-engine
 entries. Those rows describe routes for external ports, not runtimes
-verified present in the birdOS recipe. A full inventory still needs
-per-provider licenses, shared library readback and exact thread evidence.
+verified present in the birdOS recipe. See the [generated inventory](GAMING_INVENTORY.md)
+for pinned sources, license hints and the exact SYSTEM linkage readback command.
 
 | Source | Path to screen | Path to sound | Execution | We can change | Likely limit |
 | --- | --- | --- | --- | --- | --- |
