@@ -132,7 +132,7 @@ stops below 20% battery, on a loader no bundle admits, and on an `accept`
 before the new build has run. It reports how many extents KERNEL has.
 
 Passed on a real read-only FAT volume in a Linux VM, including the clean
-volume flag afterwards. Not yet run on a device. A build that does not start
+volume flag afterwards, and once on A ([record](SOURCE_SYSTEM_HANDOFF.md#installed-build-v623-i19f7bd7)). A build that does not start
 far enough for SSH still needs L2+R2 or a reader.
 
 A, B and C use a development key that dani approved on 2026-12-21. It is for
