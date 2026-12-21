@@ -124,14 +124,18 @@ static const struct service services[] = {
     { .name = "dbus", .kind = SIMPLE, .on_demand = true,
       .argv = ARGV("/usr/bin/dbus-daemon", "--system", "--nofork", "--nopidfile", "--syslog-only"),
       .restart = ON_FAILURE, .restart_ms = 1000, .ready_path = "/run/dbus/system_bus_socket" },
+    /* systemd's socket units queued early clients. Without them a client
+     * that connects first fails (WirePlumber exits 69 and is back a second
+     * later; pactl falls back), so a start waits for the server's socket. */
     { .name = "pipewire", .kind = SIMPLE, .after = "bird-mounts", .argv = ARGV("/usr/bin/pipewire"),
-      .restart = ON_FAILURE, .restart_ms = 1000, .env = PW_ENV },
+      .restart = ON_FAILURE, .restart_ms = 1000, .env = PW_ENV, .ready_path = "/run/pipewire/pipewire-0" },
     { .name = "wireplumber", .kind = SIMPLE, .after = "pipewire bird-codec",
       .argv = ARGV("/usr/bin/wireplumber"), .restart = ON_FAILURE, .restart_ms = 1000,
       .env = PW_ENV },
     { .name = "pipewire-pulse", .kind = SIMPLE, .after = "wireplumber",
       .argv = ARGV("/bin/sh", "-c", "mkdir -p /var/run/0-runtime-dir/pulse && exec /usr/bin/pipewire-pulse"),
-      .restart = ON_FAILURE, .restart_ms = 1000, .env = PW_ENV },
+      .restart = ON_FAILURE, .restart_ms = 1000, .env = PW_ENV,
+      .ready_path = "/var/run/0-runtime-dir/pulse/native" },
     { .name = "seatd", .kind = SIMPLE, .argv = ARGV("/usr/bin/seatd", "-u", "root"),
       .restart = ALWAYS, .restart_ms = 1000 },
     { .name = "rocknix-automount", .kind = ONESHOT, .after = "userconfig bird-mounts",

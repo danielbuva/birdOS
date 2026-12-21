@@ -179,16 +179,22 @@ Linux keeps a dirty flag found at mount until `fsck.exfat` clears it, and
 nothing on the card runs it. A clean shutdown cannot be read from that
 message; clearing it needs the card in a reader.
 
-Audio start is a race that bird-init wins today. There are no socket
-units, so WirePlumber connects about 1 s after its start and fails (exit
-69, restarted 1 s later, boot volume 4.1 s instead of 2.45 s) if PipeWire
-has no socket yet. Under boot load PipeWire takes 1 to 2.7 s to reach its
-own `main` (squashfs faults while the setup script runs). Tried on C
-2026-12-21 and not kept: starting the setup script before the Pulse
-socket (application contract 2400 against 2530 ms, n=3) lost the race
-every boot; waiting for PipeWire's socket fixed it but delayed the
-contract to 4.1 s. Any reorder of the audio start needs a fix for
-PipeWire's start-up cost first.
+Random seed and audio start (C, 2026-12-21). The kernel's random pool
+was ready only at 2.1 s (`crng init done`), under systemd too, since the
+pinned SYSTEM has no seed service. PipeWire, WirePlumber and pipewire-pulse
+each spun about 0.7 s of CPU in `getrandom()` until then, found by
+sampling `/proc/PID/stack` at boot. bird-init now loads a per-card seed
+(`/storage/.cache/random-seed`, 512 bytes) as systemd-random-seed does: a
+child of PID 1 mixes it in, writes and syncs a fresh seed, and only then
+credits the old one, so no seed is credited twice. The pool is ready at
+0.96 s. PipeWire and pipewire-pulse now count as started when their
+sockets exist, as systemd's socket units guaranteed: before, WirePlumber
+connected about 70 ms after PipeWire's socket appeared and failed (exit 69,
+boot volume 1.7 s later) when it lost, and the first `pactl` was refused.
+Neither start waits in practice: each socket exists before its first
+client starts. Bench, n=3 each: application contract 2530 to 1810 ms,
+boot volume 2.45 to 1.93 s, the setup script 1.1 to 0.39 s, usable menu
+unchanged at 197 ms.
 
 Not yet checked on the install: a game chosen with the buttons, USB and Bluetooth hotplug, the power button and the lid.
 

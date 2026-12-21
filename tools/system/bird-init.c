@@ -20,11 +20,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <linux/random.h>
 #include <net/if.h>
 #include <sys/epoll.h>
 #include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/prctl.h>
+#include <sys/random.h>
 #include <sys/reboot.h>
 #include <sys/resource.h>
 #include <sys/signalfd.h>
@@ -877,6 +879,49 @@ static void early_mounts(void)
     }
 }
 
+/* The kernel's random pool is not ready until 2.1 s on C, and PipeWire,
+ * WirePlumber and pipewire-pulse each spin in getrandom() until then. As
+ * systemd-random-seed does, a per-card seed from the last boot is mixed in
+ * and credited. A child does it, so PID 1 never waits on storage: it
+ * replaces the seed with fresh bytes and syncs before crediting the old
+ * one, so a seed is never credited twice. Without a seed it only saves
+ * one for the next boot. */
+#define SEED_BYTES 512
+static void random_seed(void)
+{
+    if (fork())
+        return;
+    const char *file = path("/storage/.cache/random-seed");
+    union { struct rand_pool_info info; unsigned char raw[sizeof(struct rand_pool_info) + SEED_BYTES]; } u;
+    unsigned char *old = (unsigned char *)u.info.buf, fresh[SEED_BYTES];
+    int fd = open(file, O_RDONLY | O_CLOEXEC);
+    ssize_t n = fd < 0 ? 0 : read(fd, old, SEED_BYTES);
+    if (fd >= 0)
+        close(fd);
+    int rnd = open("/dev/urandom", O_WRONLY | O_CLOEXEC);
+    if (n == SEED_BYTES && rnd >= 0 && write(rnd, old, SEED_BYTES) == SEED_BYTES) {
+        if (getrandom(fresh, sizeof fresh, GRND_INSECURE) != sizeof fresh)
+            _exit(1);
+    } else {
+        n = 0;
+        if (getrandom(fresh, sizeof fresh, 0) != sizeof fresh)
+            _exit(1);
+    }
+    char tmp[PATH_MAX];
+    snprintf(tmp, sizeof tmp, "%s.new", file);
+    fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0 || write(fd, fresh, sizeof fresh) != sizeof fresh || fsync(fd) || close(fd) ||
+        rename(tmp, file))
+        _exit(1);
+    if (n == SEED_BYTES) {
+        u.info.entropy_count = SEED_BYTES * 8;
+        u.info.buf_size = SEED_BYTES;
+        if (ioctl(rnd, RNDADDENTROPY, &u.info))
+            _exit(1);
+    }
+    _exit(0);
+}
+
 /* /etc/machine-id links to this per-card file. Commit an ID once, on the
  * first boot, and never replace a valid one. */
 static void machine_id(void)
@@ -943,6 +988,8 @@ static void prepare(void)
             say("hostname: %s", strerror(errno));
     }
     mkdir(path("/sys/fs/cgroup/bird"), 0755);
+    if (pid1)
+        random_seed();
     machine_id();
 }
 
