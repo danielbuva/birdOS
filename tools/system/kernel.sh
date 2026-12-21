@@ -90,6 +90,13 @@ scripts/config --set-str INITRAMFS_SOURCE "" --disable KEYBOARD_ADC --undefine I
 absent='RD_BZIP2 RD_LZMA RD_XZ RD_LZO RD_LZ4 RD_ZSTD MMC_ARMMMCI USB_SNP_UDC_PLAT USB_BDC_UDC
     PL330_DMA PL320_MBOX ARM_PL172_MPMC ARM_MHU ARM_MHU_V2 ARM_SCPI_PROTOCOL
     ARM_CORESIGHT_PMU_ARCH_SYSTEM_PMU PINCTRL_SINGLE IOMMU_IO_PGTABLE_DART'
+# Accounting nobody reads here. bird-init and bird-scope use cgroup2 only to
+# find, freeze and kill processes and never enable a controller, yet every
+# page fault, file write and context switch paid for these. Nothing maps huge
+# pages from hugetlbfs, shares pages through KSM, or adds and retires RAM.
+# docs/IDLE_MEMORY.md has the measurements.
+absent+=' MEMCG BLK_CGROUP CGROUP_HUGETLB CGROUP_PIDS CGROUP_PERF CGROUP_CPUACCT PSI TASKSTATS
+    HUGETLBFS KSM MEMORY_HOTPLUG MEMORY_FAILURE BLK_DEV_INTEGRITY PAGE_POOL_STATS'
 for option in $absent; do scripts/config --disable "$option"; done
 scripts/config --set-str EXTRA_FIRMWARE \
     "panels/anbernic,rg34xx-sp-panel.panel panels/anbernic,rg34xx-sp-v2-panel.panel"
@@ -103,6 +110,11 @@ make olddefconfig
 grep -qx CONFIG_DEFERRED_STRUCT_PAGE_INIT=y .config
 grep -qx CONFIG_PSTORE_RAM=m .config
 grep -qx CONFIG_PSTORE_CONSOLE=y .config
+# cgroup2 itself owns cgroup.freeze and cgroup.kill. Emulators may still ask
+# for transparent huge pages.
+for option in CGROUPS TRANSPARENT_HUGEPAGE LRU_GEN; do
+    grep -qx "CONFIG_$option=y" .config
+done
 for option in KEYBOARD_ADC INPUT_POLLDEV $absent; do
     ! grep -q "^CONFIG_$option=" .config || { echo "$option is still enabled" >&2; exit 1; }
 done

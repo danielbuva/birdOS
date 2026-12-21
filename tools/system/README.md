@@ -735,6 +735,13 @@ the general search. With Bluetooth on, the
 two instances together use about 2 MB more than one did. A real Bluetooth
 headset has not been tried with the split.
 
+Neither sound server loads the portal, JACK detection, profiler, X11 bell or
+device factory modules, and neither asks for a bus. The main WirePlumber
+instance has no bus either. At boot there is none to find. In a QEMU guest this
+took 0.8 MB off the three processes ([idle memory](../../docs/IDLE_MEMORY.md)).
+`pw-top` needs the profiler and shows nothing without it. Composition fails if
+upstream renames one of these blocks.
+
 ### Startup units
 
 [units.sh](units.sh) removes the eight reviewed system generators from the

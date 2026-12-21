@@ -271,7 +271,7 @@ promotes only if every other latency metric stays inside its margin.
 | L3c | First launch after boot | as L3, first launch of the boot | as L3 |
 | L4 | Return to menu | evdev timestamp of the exit chord | Bird regains responsive input on a correct frame |
 | L5 | Navigation | evdev timestamp of a D-pad press | Launcher framebuffer commit for that press |
-| M1 | Menu-idle memory | `MemAvailable`, `Slab`, per-process PSS/USS at settled menu idle | |
+| M1 | Menu-idle memory | `MemAvailable`, `Slab`, per-process PSS/USS at settled menu idle ([current state](docs/IDLE_MEMORY.md)) | |
 | M2 | In-content memory | Same, during each provider's representative state | |
 | M3 | Kernel footprint | Kernel `Memory:` line and reserved regions | |
 | P1 | State energy | Battery-path average power per fixed state over ten-minute windows | |

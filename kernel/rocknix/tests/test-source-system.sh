@@ -32,9 +32,53 @@ trap 'rm -rf "$BIRD_SOURCE_DIR"' EXIT
 # Check the two fixed codec routes without needing a sound card.
 (
     root=$BIRD_SOURCE_DIR/audio
-    mkdir -p "$root"/{conf,units,mixer/paths,mixer/profile-sets}
-    printf 'function saveRouteProps (dev_info, route)\nend\n' >"$root/routes.lua"
-    sh "$dir/audio.sh" "$root/units" "$root/conf" "$root/mixer/profile-sets" "$root/routes.lua"
+    mkdir -p "$root"/{conf,units,pw,mixer/paths,mixer/profile-sets}
+    # The shape of upstream's configuration, with a brace inside a comment.
+    cat >"$root/pipewire.conf" <<'EOF'
+context.properties = {
+    module.access = true
+}
+context.modules = [
+    { name = libpipewire-module-rt
+        args = { rt.prio = 88 }
+    }
+    { name = libpipewire-module-profiler }
+    { name = libpipewire-module-metadata }
+    { name = libpipewire-module-spa-device-factory }
+    { name = libpipewire-module-spa-node-factory }
+    { name = libpipewire-module-portal
+        flags = [ ifexists nofail ]
+    }
+    { name = libpipewire-module-x11-bell
+        args = {
+            #sink.name = "@DEFAULT_SINK@" }
+        }
+        condition = [ { module.x11.bell = true } ]
+    }
+    { name = libpipewire-module-jackdbus-detect
+        args = {
+            source.props = {
+            }
+        }
+    }
+    { name = libpipewire-module-link-factory }
+]
+EOF
+    fit_audio() {
+        printf 'function saveRouteProps (dev_info, route)\nend\n' >"$root/routes.lua"
+        printf 'context.properties = {\n}\n' >"$root/pw/pipewire-pulse.conf"
+        sh "$dir/audio.sh" "$root/units" "$root/conf" "$root/mixer/profile-sets" "$root/routes.lua" "$root/pw"
+    }
+    # A block upstream renamed or removed must stop composition.
+    grep -v 'module-profiler' "$root/pipewire.conf" >"$root/pw/pipewire.conf"
+    if fit_audio 2>/dev/null; then exit 1; fi
+    cp "$root/pipewire.conf" "$root/pw/"
+    fit_audio
+    test "$(sed -n 's/.*name = libpipewire-module-\([a-z-]*\).*/\1/p' "$root/pw/pipewire.conf" | paste -sd ' ' -)" = \
+        'rt metadata spa-node-factory link-factory'
+    test "$(tail -n 1 "$root/pw/pipewire.conf")" = ']'
+    for file in pipewire pipewire-pulse; do grep -Fxq '    support.dbus = false' "$root/pw/$file.conf"; done
+    grep -Fxq '    support.dbus = disabled' "$root/conf/90-bird.conf"
     grep -Fq 'GLib.access ("/run/bird/standby.state", "r")' "$root/routes.lua"
     grep -Fq 'route.name == "bird-speaker" or route.name == "bird-headphones"' "$root/routes.lua"
     grep -Fxq 'paths-output = bird-speaker bird-headphones' "$root/mixer/profile-sets/bird-codec.conf"
