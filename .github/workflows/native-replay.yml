@@ -25,10 +25,6 @@ jobs:
         copy: ${{ fromJSON(inputs.mode == 'compare' && '["one","two"]' || '["one"]') }}
     env:
       BIRD_SOURCE_VOLUME: bird-native-replay-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.copy }}
-      # Linux LLVM in place of the Mac's Homebrew paths for the early archive.
-      CLANG: /usr/bin/clang
-      LLD: /usr/bin/ld.lld
-      READELF: /usr/bin/llvm-readelf
     steps:
       - uses: actions/checkout@v4
         with:
