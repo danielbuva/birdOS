@@ -349,3 +349,35 @@ block in 0010 lets the stack reach 0126 after 0110/0111 and 0124. The
 remaining 0126 rejects concern SD and USB regulator/device-tree context.
 They need a board-specific port, not another context-only guess. No
 regulator settings, build recipes, kernel pins or installed state changed.
+
+**Proposed device-tree replay:** The ordered 7.3.10 replay now gets through
+all selected ROCKNIX patches. In 0126, retain the MMC aliases and SD power
+stanza; the RG35XX-H-only USB host subsection is already upstream with the
+same GPIOs, electrical properties and supply chain under a different label.
+Reanchor the matching MMC properties (0127), the exact gamepad block (0140),
+and the unchanged USB, serial and RTC additions (0152/0153/0156). The
+downstream suspend patches 0159–0166 then apply in order. Reuse the upstream
+vendor PLL ordering patch instead of applying the reverse-matching birdOS
+copy; the linked-order check still needs the finished Image.
+
+**Host, Debian AArch64 GCC 14.2.0-19 / binutils 2.44:** The compiled
+RG34XX-SP DTB with crash-log overlay passes `h700-pad.py --check-board`.
+It is 50,618 bytes, +1,438 relative to the recorded 7.0.11 rootless control
+(49,180), SHA-256
+`1cd56d155b51889849f50f06da726769862ac76d3cb06556c4d502f19e65d001`.
+The decoded tree exposes the intended three MMC aliases, the SD supply and
+USB VBUS phandles. Compared with the checked-in 7.0.11 seed, the resolved
+candidate has 47 additional, 40 absent and five changed assigned symbols,
+including the PWM option rename and the guest-only PL011 console. Panel,
+seccomp and the three unmodified Task 21 settings stay enabled. This is a
+seed comparison, not a comparison of full production configurations.
+
+**Remaining build blockers:** The fixed ARM64 XOR transform refuses the
+missing old header (7.3.10 moved RAID XOR to `lib/raid/xor`). Kept upstream
+selection for this exploratory build. Although the old `h700-usb` and
+`omit-slab-sysfs` patches apply at zero fuzz, the first errors are an
+undeclared `phy2` and a wrongly nested SLUB work function. As controls,
+the USB PHY object compiles with only vendor patch 0160, and SLUB compiles
+with the upstream source and header restored. Rebase these production
+changes before comparing Image or booting the acceptance guest; no Image
+or QEMU result yet. No changes to production wiring, patches or pins.
