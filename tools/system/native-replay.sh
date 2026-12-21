@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # GitHub ARM64 builder stages; diagnostics only, no release or device access.
+# Used by native-replay.yml and system-build.yml.
 set -euo pipefail
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 : "${RUNNER_TEMP:?}" "${GITHUB_STEP_SUMMARY:?}"
@@ -18,8 +19,10 @@ free_kib() {
     printf '%s' "${value:-unknown}"
 }
 
-for stage in fetch check base fetch-boot firmware kernel early fetch-cores cores apps clients \
-             fetch-native-apps native-apps fetch-reader reader system-native system-native-test native-boot-test; do
+# BIRD_STAGES overrides the native sequence (system-build.yml passes the multilib one).
+read -r -a stages <<< "${BIRD_STAGES:-fetch check base fetch-boot firmware kernel early fetch-cores cores apps clients \
+    fetch-native-apps native-apps fetch-reader reader system-native system-native-test native-boot-test}"
+for stage in "${stages[@]}"; do
     printf '::group::%s\n' "$stage"
     started=$SECONDS
     rc=0

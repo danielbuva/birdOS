@@ -1,0 +1,91 @@
+name: System build
+
+# Full independent build on GitHub's free arm64 runners (public repository).
+# On demand only. Outputs are private test artifacts, never a release.
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Which system to build and guest-test
+        required: true
+        default: multilib
+        type: choice
+        options: [multilib, native]
+      artifacts:
+        description: Upload kernel, DTB, early archive, SYSTEM and STORAGE for 3 days
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: system-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: ARM64 ${{ inputs.profile }} build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 355
+    env:
+      BIRD_SOURCE_VOLUME: bird-system-${{ github.run_id }}-${{ github.run_attempt }}
+      BIRD_SOURCE_DIR: ${{ runner.temp }}/bird-source
+      # Linux LLVM in place of the Mac's Homebrew paths for the early archive.
+      CLANG: /usr/bin/clang
+      LLD: /usr/bin/ld.lld
+      READELF: /usr/bin/llvm-readelf
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare the runner
+        run: |
+          test "$(uname -m)" = aarch64
+          # Free the preinstalled toolchains birdOS never uses.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache /usr/local/share/boost /usr/share/swift
+          sudo apt-get update -q
+          sudo apt-get install -y -q clang lld llvm qemu-system-arm qemu-user-static binfmt-support \
+            device-tree-compiler lz4 zstd cpio squashfs-tools e2fsprogs dosfstools exfatprogs mtools
+          # These cores have no AArch32 EL0; armhf binaries run through qemu-user.
+          docker run --rm --platform linux/arm/v7 ubuntu:24.04 uname -m
+          sudo df -h / "$(docker info --format '{{.DockerRootDir}}')"
+      - name: Build and test
+        env:
+          BIRD_PROFILE: console-${{ inputs.profile }}
+          BIRD_STAGES: >-
+            ${{ inputs.profile == 'native' && 'fetch check base fetch-boot firmware kernel early fetch-cores cores apps clients
+            fetch-native-apps native-apps fetch-reader reader system-native system-native-test native-boot-test'
+            || 'fetch check base fetch-boot firmware kernel early fetch-cores cores apps clients
+            fetch-providers providers port-libs fetch-reader reader fetch-native-apps native-apps
+            fetch-armhf armhf apps-armhf saves-armhf system-multilib system-multilib-test boot-test' }}
+        run: bash tools/system/native-replay.sh
+      - name: Collect evidence and outputs
+        if: always()
+        run: |
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out"
+          git rev-parse HEAD >"$out/source.sha"
+          docker volume inspect "$BIRD_SOURCE_VOLUME" >/dev/null 2>&1 || exit 0
+          profile=console-${{ inputs.profile }}
+          docker run --rm --platform linux/arm64 --pull never --network none \
+            -v "$BIRD_SOURCE_VOLUME:/work:ro" bird-source:2025.02.20 bash -c "
+              cd /work && sha256sum host-packages boot/firmware/{sunxi-spl.bin,u-boot.itb} \
+                boot/linux/{Image,Image.lz4,sun50i-h700-anbernic-rg34xx-sp.dtb} \
+                boot/early/base.cpio.gz $profile/{SYSTEM,STORAGE} 2>/dev/null" >"$out/outputs.sha256" || :
+          if [ "${{ inputs.artifacts }}" = true ]; then
+            docker run --rm --platform linux/arm64 --pull never --network none \
+              -v "$BIRD_SOURCE_VOLUME:/work:ro" bird-source:2025.02.20 \
+              tar cf - -C /work/boot linux/Image linux/Image.lz4 linux/sun50i-h700-anbernic-rg34xx-sp.dtb \
+                early/base.cpio.gz -C /work "$profile/SYSTEM" "$profile/STORAGE" |
+              tar --ignore-zeros -xf - -C "$out"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: system-${{ inputs.profile }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: warn
+          retention-days: 3
