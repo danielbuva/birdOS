@@ -26,6 +26,7 @@ only what the task needs:
 | Crash log and restart causes | [CRASH_LOG](docs/CRASH_LOG.md) |
 | Sound server and the planned single audio process | [AUDIO_SESSION](docs/AUDIO_SESSION.md) |
 | Play-time tuning, profiles and power modes | [gaming stack](docs/GAMING_STACK.md) |
+| Buttons, sticks and how games read them | [input latency](docs/INPUT_LATENCY.md) |
 | Hardware tuning | [tools/a53](tools/a53/README.md) |
 | Cloud VM builds and tests | [tools/cloud](tools/cloud/README.md) |
 | Behavior that must not regress | [DEVICE_PROFILE.md](DEVICE_PROFILE.md), [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md) |

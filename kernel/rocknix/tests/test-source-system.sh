@@ -767,7 +767,7 @@ sed '/^#include <linux/d; /^static int setup_buttons/,$d' "$dir/h700-gamepad.c" 
 cc -std=gnu11 -O2 -Wall -Werror -Ilauncher -I"$BIRD_SOURCE_DIR" "$dir/check-gamepad.c" -lm -o "$BIRD_SOURCE_DIR/check-gamepad"
 "$BIRD_SOURCE_DIR/check-gamepad"
 grep -Fq 'input_ff_create_memless(input, NULL, play_effect)' "$dir/h700-gamepad.c"
-grep -Fq 'input_set_poll_interval(pad->input, 10);' "$dir/h700-gamepad.c"
+grep -Fq 'input_set_poll_interval(pad->input, 3);' "$dir/h700-gamepad.c"
 grep -Fq 'input_setup_polling(pad->input, poll_sticks);' "$dir/h700-gamepad.c"
 grep -Fq 'cp /recipe/h700-gamepad.c "$driver"' "$dir/kernel.sh"
 ! grep -Eq 'input-polldev.h|joypad_input_g|miyoo' "$dir/h700-gamepad.c" || exit 1

@@ -418,7 +418,9 @@ Build the driver with the launcher's generated device contract. Check
 the compiled DTB and birdArch's udev profile against that identity.
 The mux uses raw address bits in order 0, 2, 1, 3. The buttons use
 [logical levels](https://docs.kernel.org/driver-api/gpio/consumer.html).
-Linux input-core owns the 10 ms interval, including pause at zero.
+Presses report on their first edge and only releases wait 5 ms. Linux
+input-core owns the stick interval, including pause at zero. The reasons,
+guest timings and device checks are in [input latency](../../docs/INPUT_LATENCY.md).
 Keep the memless FF callback atomic. The worker alone starts PWM.
 Block new effects before cancelling work and never pass the managed
 pad as private storage to FF, which frees that argument on teardown.

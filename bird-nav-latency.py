@@ -14,8 +14,8 @@ region the menu redraws until it stops changing. It reports:
 The launcher draws straight into the scanned-out buffer (no page flip), so
 `complete_ms` is when the new frame is fully in memory. What the eye sees adds
 two parts this probe cannot see, reported as fixed context, not measured:
-  - before the evdev timestamp: the button driver's 5 ms trailing debounce
-    (plus any contact bounce), see kernel/rocknix/transform-joypad-irq.py;
+  - before the evdev timestamp: the button driver, 5 ms plus any contact
+    bounce on kernels older than docs/INPUT_LATENCY.md, near zero after it;
   - after it: the panel scan reaching the changed rows (0 to one refresh,
     16.7 ms at 60 Hz, 8.3 ms on average) plus LCD response. A 240 fps video
     checks that part once.
@@ -262,7 +262,7 @@ def main(argv=None):
     summary = summarize(presses)
     (directory / "nav-summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary, indent=2))
-    print("Add the 5 ms debounce before and 0-16.7 ms panel scan after for button-to-photon; "
+    print("Add the button driver before (5 ms on older kernels) and 0-16.7 ms panel scan after for button-to-photon; "
           f"raw records in {path}")
     return status or int(not summary.get("clean"))
 

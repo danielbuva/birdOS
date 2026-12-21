@@ -1,0 +1,102 @@
+# Input latency
+
+How a button or stick reaches a game, what each step costs, and what is left.
+Started 2026-12-21. Labels: **guest** is the real driver in an emulated
+AArch64 kernel with simulated lines, **source** was read, **device** was
+measured on a handheld. The driver change below is not installed anywhere.
+
+## The path
+
+| Step | Cost | State |
+| --- | --- | --- |
+| Contact to interrupt | One 32 kHz filter sample or two, about 0.03 to 0.06 ms (estimate) | Leave. It rejects electrical noise |
+| Driver, press | Was 5 ms after the **last** bounce. Guest median 7.88 ms before, 0.30 after, with 1 ms of bounce (n=200) | Changed |
+| Driver, release | 5 ms after the last bounce (guest 5.4 ms) | Kept on purpose |
+| Driver, sticks | Asked for 10 ms, really scanned every 13.65 (guest). Now 6.72 | Changed |
+| evdev to reader | One wakeup, or nothing for a game that reads each frame | Nothing to win |
+| RetroArch or SDL read | Waits for the next frame's read, 0 to 16.7 ms at 60 Hz | [Proposals](#proposals-for-the-frontends) |
+| Game, buffers, display | About 2.5 frames in the [Game Boy probe](GAMING_STACK.md#inherited-settings) | Gaming thread |
+
+That probe injects events above the driver, so its 41.03 ms never included
+the old debounce, and it will not show this gain.
+
+## Buttons
+
+[h700-gamepad.c](../tools/system/h700-gamepad.c) reports a press on its first
+edge if the line really reads down. Then the old 5 ms timer settles it.
+
+- Releases still wait. A worn contact that opens briefly while held must not
+  release the button. It also keeps every press visible for at least 5 ms.
+- After a release, the driver waits another quiet 5 ms before it trusts a
+  first edge again. A late release bounce therefore needs 5 stable ms to count
+  as a press, as before.
+- A pulse that has already gone when the interrupt reads the line is ignored.
+  One that is still there now becomes a 5 ms press. The old driver hid it.
+  This is the one new risk, and only hardware can rule it out.
+- The H616 must switch a pin's mux to read it, and an edge can be missed
+  meanwhile. The timer starts after that read, so the state is always
+  corrected. At most four early reads happen before the line rests.
+
+## Sticks
+
+Linux poll work sleeps in whole ticks plus one. At 300 Hz, 10 ms became four
+ticks. B agrees: its ADC fired [about 290 times a second](GAMING_STACK.md#first-baselines-on-b),
+which is 72 scans of four axes, or 13.8 ms. The shortest poll interval, 3 ms,
+scans every two ticks. A movement reached evdev in 4.93 ms instead of 8.53
+(guest medians, n=200).
+
+This doubles the ADC interrupts, also in the menu, which does not use the
+sticks. The launch owner can win that back without touching games: write
+`0` to the pad's sysfs `poll` in the menu and `3` at launch, and restore on
+exit. The input tester and controller wake need checking first. Standby
+already pauses and restores whatever value it finds.
+
+## Proposals for the frontends
+
+For the gaming thread, which owns these defaults. RetroArch was read in
+1.18.0 and SDL in 2.30.0 from Ubuntu's source archive, not in our pins.
+
+1. **Confirm RetroArch polls late.** `input_poll_type_behavior` defaults to 2,
+   which reads the pad when the core first asks. Check the effective value on
+   B and keep 2. Early (0) can only add age.
+2. **Frame delay is the real input lever.** The pad is read once a frame, so
+   the read must move closer to the deadline. See the
+   [trial order](RETROARCH_LATENCY.md). Faster evdev reads gain microseconds.
+3. **Very short taps can vanish in RetroArch.** Its udev driver keeps only the
+   latest state, so a press and release between two reads are both lost. That
+   needs a tap shorter than one frame, or a long stall. If a trace ever shows
+   one, hold the release until the next read. Do not patch it without that.
+4. **SDL needs no change for latency.** It drains evdev on each event pump and
+   keeps both edges. Kiosk games read the pad directly, not through the
+   compositor.
+
+## Tests
+
+`check-gamepad.c` runs the callbacks through bounce, blips, noise and read
+errors in the normal host tests. The opt-in guest also covers the real input
+core, timers, closing with a timer pending, and lock checking:
+
+```sh
+tools/cloud/check-gamepad-guest.sh LINUX_7.0.11_TREE OUTPUT_DIR [OTHER_DRIVER.c]
+```
+
+Emulated CPUs stall, so it repeats disturbed rounds and says how many. Compare
+its times with each other, never with a handheld.
+
+## Needs C
+
+These need a kernel built with this driver.
+
+1. At rest for a minute, no button events in `evtest`, and the 17 button
+   counts in `/proc/interrupts` do not move. A climbing count would mean the
+   mux switch itself makes edges.
+2. Press every button at least 20 times, including light and slow presses and
+   held diagonals. One press and one release each. Shake the unit and work the
+   lid with nothing pressed: no presses.
+3. Hold each button for ten seconds: no release.
+4. With sticks at rest: about 600 ADC interrupts a second. Time the menu's CPU
+   use and, on battery, its power at `poll` 3, 10 and 0.
+5. Standby and wake with a stick held, then check that `poll` returns to 3.
+6. Button to light with a 240 fps camera, old kernel against new, in the menu
+   and one Game Boy game. The driver's gain is before the evdev timestamp, so
+   no software probe can see it.

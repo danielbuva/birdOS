@@ -20,7 +20,7 @@ struct work_struct { int pending; };
 struct pwm_device { int level; };
 struct pwm_state { int duty; bool enabled; };
 struct mutex { int held; };
-struct gpio_desc { int value, fail; };
+struct gpio_desc { int value, fail, reads; };
 struct iio_channel { int raw[4], count; };
 struct input_dev { void *data; int abs[6], keys[18], frames; };
 struct device { void *data; };
@@ -79,7 +79,7 @@ static inline int pwm_apply_might_sleep(struct pwm_device *d, struct pwm_state *
 #define int_sqrt(i) ((int)sqrt(i))
 #define container_of(p,t,m) ((t *)((char *)(p) - offsetof(t,m)))
 #define usleep_range(lo, hi) assert((lo) == 10 && (hi) == 20 && !spins)
-#define gpiod_get_value(d) ((d)->fail ? -1 : (d)->value)
+#define gpiod_get_value(d) ((d)->reads++, (d)->fail ? -1 : (d)->value)
 #define input_abs_get_val(d,k) ((d)->abs[k])
 #define input_report_abs(d,k,v) (assert(spins == 1), (d)->abs[k] = (v))
 #define input_sync(d) (assert(spins == 1), (d)->frames++)
@@ -121,6 +121,92 @@ static int reference(int v, int mag)
 	if (v < -1800)
 		v = -1800;
 	return -v;
+}
+
+/* Every edge reaches the IRQ. Quiet time lets the timer expire. */
+static void edge(struct button *key, int down)
+{
+	key->line->value = down;
+	button_irq(key->irq, key);
+	assert(key->debounce.held && key->debounce.delay == 5);
+}
+
+static void quiet(struct button *key)
+{
+	for (int i = 0; key->debounce.held; i++) {
+		assert(i < 2);
+		key->debounce.held = 0;
+		debounce(&key->debounce);
+	}
+}
+
+/* Presses lead and releases settle, whatever the contact does between. */
+static void check_edges(struct input_dev *input, struct button *key)
+{
+	int frames = input->frames, reads;
+
+	quiet(key);
+	assert(!key->down && key->early == EARLY_READS);
+	edge(key, 1);
+	assert(input->keys[key->code] && input->frames == ++frames);
+	/* Bounce after the press, then a blip in the held contact. */
+	reads = key->line->reads;
+	edge(key, 0);
+	edge(key, 1);
+	quiet(key);
+	edge(key, 0);
+	edge(key, 1);
+	assert(key->line->reads == reads + 1);
+	quiet(key);
+	assert(input->keys[key->code] && input->frames == frames);
+
+	/* A release bounces, settles, then bounces once more. */
+	edge(key, 0);
+	edge(key, 1);
+	edge(key, 0);
+	assert(input->keys[key->code] && input->frames == frames);
+	key->debounce.held = 0;
+	debounce(&key->debounce);
+	assert(!input->keys[key->code] && input->frames == ++frames);
+	assert(key->debounce.held && !key->early);
+	edge(key, 1);
+	edge(key, 0);
+	quiet(key);
+	assert(input->frames == frames && key->early == EARLY_READS);
+
+	/* A press inside that window still arrives once it is stable. */
+	edge(key, 1);
+	edge(key, 0);
+	key->debounce.held = 0;
+	debounce(&key->debounce);
+	frames += 2;
+	edge(key, 1);
+	assert(input->frames == frames);
+	quiet(key);
+	assert(input->keys[key->code] && input->frames == ++frames);
+	edge(key, 0);
+	quiet(key);
+	assert(input->frames == ++frames);
+
+	/* A glitch that has already gone, and a line that never rests. */
+	reads = key->line->reads;
+	for (int i = 0; i < 50; i++)
+		edge(key, 0);
+	assert(key->line->reads == reads + EARLY_READS && input->frames == frames);
+	quiet(key);
+	assert(input->frames == frames && key->early == EARLY_READS);
+
+	/* An unreadable line reports nothing and recovers. */
+	key->line->fail = 1;
+	edge(key, 1);
+	quiet(key);
+	assert(input->frames == frames);
+	key->line->fail = 0;
+	edge(key, 1);
+	assert(input->frames == ++frames);
+	edge(key, 0);
+	quiet(key);
+	assert(!input->keys[key->code] && input->frames == ++frames);
 }
 
 int main(void)
@@ -177,14 +263,14 @@ int main(void)
 	adc.raw[3] = 1;
 	for (int i = 0; i < BUTTONS; i++) {
 		struct button *key = &pad.buttons[i];
-		assert(irq[key->irq] && button_irq(key->irq, key) == IRQ_HANDLED);
-		assert(key->debounce.delay == 5);
-		lines[i].value = !lines[i].value;
-		debounce(&key->debounce);
-		debounce(&key->debounce);
+		assert(irq[key->irq]);
+		edge(key, !lines[i].value);
+		quiet(key);
 		assert(input.keys[key->code] == lines[i].value);
 		assert(input.frames == 3 + i);
 	}
+
+	check_edges(&input, &pad.buttons[0]);
 
 	assert(!play_effect(&input, NULL, &ff) && pad.play.pending);
 	play_motor(&pad.play);

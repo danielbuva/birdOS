@@ -6,7 +6,8 @@
  * birdOS IRQ split in kernel/rocknix/transform-joypad-irq.py.
  *
  * The recipe pins the board tree. Keep the same identity, button codes,
- * stick calibration, radial dead zone, tuning, debounce and rumble ABI.
+ * stick calibration, radial dead zone, tuning and rumble ABI. Unlike it,
+ * a press is reported on its first edge. Only releases wait for bounce.
  */
 #include <linux/delay.h>
 #include <linux/gpio/consumer.h>
@@ -25,6 +26,8 @@
 #define AXES 4
 #define LIMIT 1800
 #define DEAD_ZONE 128
+#define SETTLE_MS 5
+#define EARLY_READS 4
 
 struct button {
 	struct gpio_desc *line;
@@ -32,6 +35,7 @@ struct button {
 	struct gamepad *pad;
 	int irq;
 	u16 code;
+	u8 early;	/* line reads the IRQ may still make for a press */
 	bool down;
 };
 
@@ -131,6 +135,14 @@ static void poll_sticks(struct input_dev *input)
 		report_sticks(pad, true);
 }
 
+static void report_button(struct button *key, bool down)
+{
+	key->down = down;
+	input_report_key(key->pad->input, key->code, down);
+	input_sync(key->pad->input);
+}
+
+/* The line has been quiet for SETTLE_MS. Report where it settled. */
 static enum hrtimer_restart debounce(struct hrtimer *timer)
 {
 	struct button *key = container_of(timer, struct button, debounce);
@@ -142,21 +154,44 @@ static enum hrtimer_restart debounce(struct hrtimer *timer)
 	if (pad->active) {
 		down = gpiod_get_value(key->line);
 		if (down >= 0 && down != key->down) {
-			key->down = down;
-			input_report_key(pad->input, key->code, down);
-			input_sync(pad->input);
+			report_button(key, down);
+			key->early = 0;
+			/* A late release bounce must not look like a new
+			 * press. Stay quiet once more before trusting an edge. */
+			if (!down)
+				hrtimer_start(&key->debounce, ms_to_ktime(SETTLE_MS),
+					      HRTIMER_MODE_REL);
+		} else if (!down) {
+			key->early = EARLY_READS;
 		}
 	}
 	spin_unlock_irqrestore(&pad->frame, flags);
 	return HRTIMER_NORESTART;
 }
 
+/* Report a press at once when the line was quiet and really reads down.
+ * A bounce in a held button must not release it, so releases always wait
+ * for the timer. That also keeps every press visible for SETTLE_MS.
+ * Reading an H616 IRQ line switches its mux for a moment, which can hide
+ * an edge. The timer starts after the read and settles that. The read
+ * limit stops a noisy line from keeping us here. */
 static irqreturn_t button_irq(int irq, void *data)
 {
 	struct button *key = data;
+	struct gamepad *pad = key->pad;
+	unsigned long flags;
 
-	if (READ_ONCE(key->pad->active))
-		hrtimer_start(&key->debounce, ms_to_ktime(5), HRTIMER_MODE_REL);
+	spin_lock_irqsave(&pad->frame, flags);
+	if (pad->active) {
+		if (!key->down && key->early) {
+			key->early--;
+			if (gpiod_get_value(key->line) > 0)
+				report_button(key, true);
+		}
+		hrtimer_start(&key->debounce, ms_to_ktime(SETTLE_MS),
+			      HRTIMER_MODE_REL);
+	}
+	spin_unlock_irqrestore(&pad->frame, flags);
 	return IRQ_HANDLED;
 }
 
@@ -178,6 +213,7 @@ static void reconcile(struct gamepad *pad, bool initial)
 		}
 		if (initial || down != key->down) {
 			key->down = down;
+			key->early = down ? 0 : EARLY_READS;
 			input_report_key(pad->input, key->code, down);
 			changed = true;
 		}
@@ -432,7 +468,11 @@ static int setup_sticks(struct device *dev, struct gamepad *pad)
 	err = input_setup_polling(pad->input, poll_sticks);
 	if (err)
 		return err;
-	input_set_poll_interval(pad->input, 10);
+	/* Poll work sleeps in whole ticks and one more, so at 300 Hz a
+	 * request for 10 ms scanned every 13.3. This is the shortest, 6.7.
+	 * Users may slow it to 10 or pause it at 0 through sysfs. */
+	input_set_poll_interval(pad->input, 3);
+	input_set_max_poll_interval(pad->input, 10);
 	return 0;
 }
 

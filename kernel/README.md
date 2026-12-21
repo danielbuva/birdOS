@@ -16,7 +16,8 @@ in the retired stock release and carry into the independent kernel.
 - Each GPIO is read once per sample. Stick changes arrive as one input frame
   and unchanged values send none.
 - The 17 digital controls use edge interrupts with 5 ms debounce. The four
-  analog axes keep their 10 ms ADC poll.
+  analog axes keep their 10 ms ADC poll. The source driver has since
+  [changed both](../docs/INPUT_LATENCY.md), not yet tried on a device.
 - The RAID6 boot benchmark is skipped and Wi-Fi powers up when needed.
 - Rumble, suspend, Bluetooth and CPU and GPU controls stay available. HDMI
   is a build choice and off by default.
