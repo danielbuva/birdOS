@@ -92,8 +92,16 @@ PipeWire and WirePlumber run without the bus; PipeWire logs that its
 portal module found none. `systemctl start bluetooth` in the trial pulled
 in D-Bus, waited for its socket (`ready_path`), started bluetoothd and
 restarted WirePlumber so it sees BlueZ. bluetoothd could not reach the
-adapter inside the trial's network namespace, so Bluetooth itself and the
-network stack are still untested under bird-init.
+adapter inside the trial's network namespace.
+
+With the trial sharing the host network (`/tmp/bird-pid1/host-net` on C,
+which also exposes `/dev/rfkill`), `systemctl start systemd-rfkill iwd`
+pulled in D-Bus, iwd found wlan0 and a scan listed nearby networks; no
+connection was made. iwd removes the kernel's wlan0 when it starts and
+recreates it, so after the trial the installed system had no wlan0 until
+its own iwd runs again. Bluetooth stays untested: C shows no Bluetooth
+adapter in rfkill even under systemd, so bluetoothd exits before the
+check means anything.
 
 This trial first exposed a race: a request on the socket started
 `rocknix-autostart` beside `bird-prepare-profiles`. Requested starts now

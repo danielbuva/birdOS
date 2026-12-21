@@ -10,6 +10,10 @@ if not CG.is_dir(): CG = P('/sys/fs/cgroup')  # pure cgroup2 on the integrated b
 ME = CG/'bird-trial'
 libc = ctypes.CDLL(None, use_errno=True)
 NS = 0x02000000 | 0x00020000 | 0x20000000 | 0x04000000 | 0x08000000 | 0x40000000  # cgroup mnt pid uts ipc net
+# Radio checks share the host network, so the trial's services reach the
+# Wi-Fi and Bluetooth adapters. Only for a fixture that leaves the USB link alone.
+HOST_NET = os.path.exists('/tmp/bird-pid1/host-net')
+if HOST_NET: NS &= ~0x40000000
 # The integrated build has no separate charge limiter: its powerstate is it.
 INTEGRATED = P('/run/bird-powerstate/charge-ready').is_file()
 PAUSE = ('essway', 'input', 'pipewire', 'pipewire-pulse', 'wireplumber') + (() if INTEGRATED else ('powerstate',))
@@ -112,7 +116,7 @@ def trial_devices(root):
         raise RuntimeError('device filesystem shared with installed system')
     for pattern in ('null', 'zero', 'full', 'random', 'urandom', 'tty', 'tty0', 'tty1',
                     'ptmx', 'kmsg', 'fb0', 'dri/*', 'input/*', 'snd/*', 'dma_heap/*',
-                    'uinput', 'udmabuf', 'ntsync', 'loop-control'):
+                    'uinput', 'udmabuf', 'ntsync', 'loop-control') + (('rfkill',) if HOST_NET else ()):
         for node in P('/dev').glob(pattern):
             s = node.lstat()
             if not stat.S_ISCHR(s.st_mode):
