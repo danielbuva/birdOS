@@ -77,7 +77,9 @@ typedef signed long s64;
 #define EVIOCGBIT_KEY 0x80604521UL
 #define EVIOCGBIT_ABS 0x80084523UL
 #define EVIOCGBIT_FF 0x80104535UL
+#define EVIOCSMASK 0x40104593UL
 
+#define EV_SYN 0x00
 #define EV_KEY 0x01
 #define EV_ABS 0x03
 #define BTN_SOUTH 304
@@ -7337,6 +7339,22 @@ static int h700_input_contract_matches(int fd) {
                              BIRD_DEVICE_INPUT_FF_BITMAP_WORD_COUNT);
 }
 
+struct input_mask {
+    u32 type;
+    u32 codes_size;
+    u64 codes;
+};
+
+/* The menu uses buttons only. Telling evdev so lets the kernel stop reading
+ * the sticks until another reader opens the pad (h700-sticks.patch). A kernel
+ * that refuses the mask keeps the previous behaviour. */
+static void ignore_sticks(int fd) {
+    static const u64 types = (1UL << EV_SYN) | (1UL << EV_KEY);
+    struct input_mask mask = {EV_SYN, sizeof(types), (u64)&types};
+
+    (void)sys_ioctl(fd, EVIOCSMASK, &mask);
+}
+
 static int try_fixed_input_index(int index) {
     char name[128];
 
@@ -7357,6 +7375,7 @@ static int try_fixed_input_index(int index) {
     if (string_equal(name, BIRD_DEVICE_INPUT_NAME) &&
         h700_input_contract_matches(input_fd)) {
         h700_input = 1;
+        ignore_sticks(input_fd);
         goto found;
     }
     sys_close(input_fd);

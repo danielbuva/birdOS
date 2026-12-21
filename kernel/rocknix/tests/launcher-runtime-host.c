@@ -63,6 +63,9 @@ static const char *fake_ioctl_name_script[FAKE_IOCTL_SCRIPT_MAX];
 static unsigned fake_ioctl_script_count;
 static unsigned fake_ioctl_script_index;
 static unsigned fake_ioctl_calls;
+static unsigned fake_mask_calls;
+static int fake_mask_valid;
+static int fake_mask_refused;
 static int fake_input_contract_valid;
 static int fake_input_contract_mismatch;
 static long fake_write_result;
@@ -183,6 +186,16 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         long result = fake_ioctl_result;
         const char *name = 0;
 
+        if ((u64)a1 == EVIOCSMASK) {
+            const struct input_mask *mask = (const struct input_mask *)a2;
+            /* Buttons and reports only, for the descriptor being kept. */
+            fake_mask_valid = a0 == input_fd && mask->type == EV_SYN &&
+                              mask->codes_size == sizeof(u64) &&
+                              *(const u64 *)mask->codes ==
+                                  ((1UL << EV_SYN) | (1UL << EV_KEY));
+            fake_mask_calls++;
+            return fake_mask_refused ? -EIO_LINUX : 0;
+        }
         if ((u64)a1 == EVIOCGID || (u64)a1 == EVIOCGBIT_EV ||
             (u64)a1 == EVIOCGBIT_KEY || (u64)a1 == EVIOCGBIT_ABS ||
             (u64)a1 == EVIOCGBIT_FF) {
@@ -338,6 +351,9 @@ static void reset_fake_file(long open_result, const char *payload,
     fake_ioctl_script_count = 0;
     fake_ioctl_script_index = 0;
     fake_ioctl_calls = 0;
+    fake_mask_calls = 0;
+    fake_mask_valid = 0;
+    fake_mask_refused = 0;
     fake_input_contract_valid = 1;
     fake_input_contract_mismatch = 0;
     fake_write_result = 0;
@@ -1102,8 +1118,20 @@ static int run_preferred_input_probe_tests(void) {
                     h700_input == 1 && input_path_is(0U, 4) &&
                     fake_open_path_count == 1U && fake_open_calls <= 1U &&
                     fake_ioctl_calls == 6U && fake_close_calls == 0U &&
+                    fake_mask_calls == 1U && fake_mask_valid &&
                     axis_x == 0 && axis_y == 0,
                 "preferred H700 input did not take the one-candidate path");
+    abandon_input();
+
+    /* An older kernel may refuse the mask. The controls still work. */
+    reset_fake_file(-ENOENT, 0, 0);
+    fake_mask_refused = 1;
+    set_fake_open_script(open_results, 1U);
+    set_fake_ioctl_script(ioctl_results, ioctl_names, 1U);
+    input_fd = -1;
+    ok &= check(open_fixed_input_once() == 0 && input_fd == 70 &&
+                    h700_input == 1 && fake_mask_calls == 1U,
+                "refused stick mask rejected the controller");
     abandon_input();
 
     /* A missing preferred node falls through directly. Since no descriptor
@@ -1177,7 +1205,8 @@ static int run_preferred_input_probe_tests(void) {
     ok &= check(open_fixed_input_once() == 0 && input_fd == 76 &&
                     h700_input == 0 && input_path_is(0U, 4) &&
                     fake_open_path_count == 1U && fake_open_calls <= 1U &&
-                    fake_ioctl_calls <= 1U && fake_close_calls == 0U,
+                    fake_ioctl_calls <= 1U && fake_close_calls == 0U &&
+                    fake_mask_calls == 0U,
                 "preferred muOS-Keys input did not select the vendor map");
     abandon_input();
 
@@ -1196,7 +1225,8 @@ static int run_preferred_input_probe_tests(void) {
     input_fd = -1;
     ok &= check(open_fixed_input_once() < 0 && input_fd == -1 &&
                     fake_open_calls == INPUT_EVENT_SCAN_COUNT &&
-                    fake_ioctl_calls == 6U && fake_close_calls == 1U,
+                    fake_ioctl_calls == 6U && fake_close_calls == 1U &&
+                    fake_mask_calls == 0U,
                 "H700 capability mismatch was accepted or leaked");
 
     /* If every candidate opens but names an unrelated device, the bounded

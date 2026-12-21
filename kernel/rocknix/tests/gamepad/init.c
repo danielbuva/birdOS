@@ -12,6 +12,7 @@
 #include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/reboot.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -141,6 +142,103 @@ static double stick(int interval)
 	return period;
 }
 
+static void want(int fd, unsigned long types)
+{
+	struct input_mask mask = { EV_SYN, sizeof(types), (unsigned long)&types };
+	need(!ioctl(fd, EVIOCSMASK, &mask));
+}
+
+static int scans(int ms)
+{
+	int first = conversions();
+	wait_ms(ms);
+	return conversions() - first;
+}
+
+static int reader(const char *path)
+{
+	int fd = open(path, O_RDONLY | O_NONBLOCK);
+	need(fd >= 0);
+	return fd;
+}
+
+/* The sticks are read only while somebody listens to them. The menu and the
+ * controls daemon ask for buttons, everything else keeps the default. */
+static void check_demand(int chosen)
+{
+	const unsigned long keys = 1UL << EV_SYN | 1UL << EV_KEY;
+	const char *event0 = "/dev/input/event0";
+	struct input_absinfo axis;
+	int value, first, game, daemon;
+
+	need(scans(100));
+	want(pad, keys);
+	need(!scans(200));
+	daemon = reader(event0);
+	want(daemon, keys);
+	need(!scans(200));
+	drive(3, 1);
+	need(event(EV_KEY, &value, 100) && value == 1);
+	drive(3, 0);
+	need(event(EV_KEY, &value, 100) && value == 0);
+
+	/* A game sees where the stick is now, not where the menu left it. */
+	put(BENCH "sample", 2600);
+	first = conversions();
+	game = reader(event0);
+	need(conversions() >= first + 4);
+	need(!ioctl(game, EVIOCGABS(ABS_X), &axis) && axis.value);
+	need(scans(100));
+	put(POLL, 0);
+	need(!scans(100));
+	put(POLL, chosen);
+	need(scans(100));
+	/* Listening to no axis is the same as not listening to axes. */
+	unsigned long none = 0;
+	struct input_mask axes = { EV_ABS, sizeof(none), (unsigned long)&none };
+	need(!ioctl(game, EVIOCSMASK, &axes) && !scans(100));
+	none = 1UL << ABS_X;
+	need(!ioctl(game, EVIOCSMASK, &axes) && scans(100));
+	close(game);
+	need(!scans(200));
+	put(BENCH "sample", 2000);
+
+	/* A joydev reader has no mask, so it counts. Writes to poll do not. */
+	game = reader("/dev/input/js0");
+	need(scans(100));
+	close(game);
+	need(!scans(100));
+	put(POLL, 0);
+	put(POLL, chosen);
+	need(!scans(100));
+	put("/sys/class/input/event0/device/inhibited", 1);
+	put("/sys/class/input/event0/device/inhibited", 0);
+	need(!scans(100));
+
+	/* Killed games never clean up. Race opens, masks, poll and exits. */
+	for (int i = 0; i < 4; i++) {
+		if (fork()) continue;
+		for (int n = 0; n < 60; n++) {
+			int fd = reader(i & 1 ? event0 : "/dev/input/js0");
+			if (i & 1) want(fd, n & 1 ? keys : ~0UL);
+			if (i == 3) put(POLL, n % 3 ? chosen : 0);
+			wait_ms(rand() % 40 / 10.0);
+			if (n < 59) close(fd);
+		}
+		_exit(0);
+	}
+	while (wait(&value) > 0) need(!value);
+	put(POLL, chosen);
+	need(!scans(200));
+	close(daemon);
+
+	/* The last masked reader leaves nothing behind for the next one. */
+	close(pad);
+	pad = reader(event0);
+	need(scans(100));
+	puts("sticks rest without a reader");
+}
+
 int main(void)
 {
 	double press[N], release[N];
@@ -225,8 +323,10 @@ int main(void)
 	wait_ms(50);
 	need(conversions() == before);
 	put(POLL, chosen);
-	if (CHECK_SCANS)
+	if (CHECK_SCANS) {
 		need(period < 8);
+		check_demand(chosen);
+	}
 	printf("%d rounds repeated after a stall\n", redone);
 	puts("PASS gamepad guest");
 	reboot(RB_POWER_OFF);

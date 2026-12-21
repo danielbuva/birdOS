@@ -19,6 +19,8 @@ mkdir -p "$out/root/sys" "$out/root/dev"
 if [[ ! -s $src/.config ]]; then
     [[ ! -e $linux/.config ]] || { echo "$linux must be unconfigured (make mrproper)" >&2; exit 2; }
     cp -al "$linux" "$src"
+    # patch replaces the files it changes, so the shared tree stays as it was.
+    patch -s -d "$src" -p1 --fuzz=0 <"$repo/tools/system/h700-sticks.patch"
     sed -i '$a obj-y += bird-bench.o rocknix-singleadc-joypad.o' "$joy/Makefile"
 fi
 while read -r from to; do
@@ -36,11 +38,11 @@ if [[ ! -s .config ]]; then
     scripts/config \
         -e SMP -d PREEMPT_LAZY -e PREEMPT -e HZ_300 -e HIGH_RES_TIMERS -e NO_HZ_IDLE -e MULTIUSER -e POSIX_TIMERS \
         -e PRINTK -e BUG -e TTY -e SERIAL_AMBA_PL011 -e SERIAL_AMBA_PL011_CONSOLE -e BINFMT_ELF \
-        -e BLK_DEV_INITRD -e SYSFS -e DEVTMPFS -e ARM_PSCI_FW -e INPUT -e INPUT_EVDEV \
+        -e BLK_DEV_INITRD -e SYSFS -e DEVTMPFS -e ARM_PSCI_FW -e INPUT -e INPUT_EVDEV -e INPUT_JOYDEV \
         -e INPUT_JOYSTICK -e INPUT_FF_MEMLESS -e IIO -e PWM -e GPIOLIB -e IRQ_SIM -e EPOLL -e GPIO_SIM -e CONFIGFS_FS \
         -e DEBUG_KERNEL -e PROVE_LOCKING -e DEBUG_ATOMIC_SLEEP
     make -s olddefconfig
-    for option in HZ_300 PREEMPT HIGH_RES_TIMERS INPUT_EVDEV INPUT_FF_MEMLESS IIO PWM IRQ_SIM \
+    for option in HZ_300 PREEMPT HIGH_RES_TIMERS INPUT_EVDEV INPUT_JOYDEV INPUT_FF_MEMLESS IIO PWM IRQ_SIM \
         PROVE_LOCKING; do
         grep -qx "CONFIG_$option=y" ".config" || { echo "missing $option" >&2; exit 1; }
     done

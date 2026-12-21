@@ -473,6 +473,8 @@ static int setup_sticks(struct device *dev, struct gamepad *pad)
 	 * Users may slow it to 10 or pause it at 0 through sysfs. */
 	input_set_poll_interval(pad->input, 3);
 	input_set_max_poll_interval(pad->input, 10);
+	/* Buttons are interrupts, so with no stick reader the poll can rest. */
+	input_set_poll_axes_only(pad->input);
 	return 0;
 }
 

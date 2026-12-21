@@ -49,6 +49,7 @@ patch -p1 --fuzz=0 </recipe/h700-power.patch
 cp /recipe/axp717-charge.h drivers/power/supply/
 patch -p1 --fuzz=0 </recipe/h700-usb.patch
 patch -p1 --fuzz=0 </recipe/h700-pll.patch
+patch -p1 --fuzz=0 </recipe/h700-sticks.patch
 patch -p1 --fuzz=0 </recipe/h700-codec.patch
 patch -p1 --fuzz=0 </recipe/axp717-reason.patch
 # Run the resource paths from the actual patched driver.
