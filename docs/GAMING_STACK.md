@@ -1,0 +1,220 @@
+# Gaming stack
+
+How every kind of game runs on birdOS, where the time and energy go during
+play, and the plan for tuning it as one system. This began on 2026-12-21 as
+an audit of source, pinned upstream inputs and existing measurements.
+
+Labels used here: **source** was read in our tree or a pinned input,
+**measured** has a device number behind it, **estimate** is arithmetic, and
+**unknown** needs a device. Nothing here is installed because it is written
+here.
+
+## What the audit found
+
+1. Launch, return and boot are measured and tuned. Sustained play is not. The
+   only play number is one Game Boy pacing probe.
+2. Most play-time behavior is inherited. Nobody chose three video buffers, a
+   separate video thread, 44.1 kHz output or default frame skipping for this
+   device.
+3. The largest gains are shared. Most libretro games use one RetroArch video
+   and audio path. PPSSPP, DraStic, OpenBOR and ports share the kiosk. All
+   of them share the kernel, clocks and thermal policy.
+4. The CPU table has cheap headroom that no policy uses, and the display may
+   have a 120 Hz mode that nothing uses.
+5. The device tree has no way to slow the CPU when it is hot. Fix this before
+   anything adjusts clocks on its own.
+
+## How each source runs
+
+| Source | Path to screen | Path to sound | Execution | We can change | Likely limit |
+| --- | --- | --- | --- | --- | --- |
+| Software libretro cores (GB, GBA, NES, SNES, MD, PCE, arcade, most others) | RetroArch, GLES, direct KMS | RetroArch, ALSA plugin, PipeWire | Mostly interpreters, one main thread | Core, frontend, flags, options: all source | Buffering, not CPU. GB costs about 2.5 ms a frame at 480 MHz (measured, isolated) |
+| ARM32 libretro cores (gpsp, pcsx_rearmed, desmume) | Same | Same | Dynarec, second ABI | All source | PS1 GPU work, second set of libraries |
+| Hardware-rendered cores (N64, Dreamcast, Naomi, Saturn) | Same, rendered by the GPU | Same | Dynarec for N64 and Dreamcast, extra render thread | All source | Render thread, GPU, shader compilation |
+| PPSSPP | GLES in the kiosk | SDL or native, PipeWire | JIT, several threads | Source | GPU and main thread. Defaults to skipping frames |
+| DraStic | SDL2 with our shim, kiosk | SDL2, PipeWire | JIT, closed binary | Shim, settings, scheduling only | CPU. Defaults to skipping frames |
+| OpenBOR | SDL2, kiosk | SDL2, PipeWire | Native | Source | Pak loading |
+| GameMaker ports (gmloader, gmloadernext) | SDL2 and GLES, kiosk | OpenAL or SDL2 | Android runner loaded on Linux | Environment, libraries, sometimes loader | One main thread, texture memory |
+| Godot, LÖVE, Ren'Py, Pyxel | SDL2 or engine backend, kiosk | Engine | Script VM or LuaJIT | Shared runtime and libraries | Script time, garbage collection |
+| Mono, FNA, MonoGame, Java | SDL2, kiosk | FAudio, OpenAL | Managed JIT | Shared runtime | JIT warm-up, collection pauses, memory |
+| box86 and box64 games | Translated GL to GLES, kiosk | Wrapped | x86 translated to ARM | Translator, its settings | Translation, memory |
+| Source ports (idTech, devilutionx, nxengine and similar) | SDL2, kiosk | SDL2 | Native | Libraries, often source | Varies |
+| Future birdOS-native games | Direct KMS or kiosk | One native client | Native | Everything | Our own design |
+
+Consequences:
+
+- **Two presentation paths carry everything**: RetroArch on KMS, and the kiosk.
+- **One sound path carries everything**: PipeWire to the H700 codec.
+- **SDL2 and Mesa** sit under almost all kiosk games. Improvements there reach
+  ports without per-port work, which the house rules forbid.
+- Closed code (DraStic, many ports) only responds to shared changes and to
+  scheduling. A plan that depends on editing each game cannot cover it.
+
+## Inherited settings
+
+Read from the pinned H700 defaults. Our session code does not override them.
+Values on the running unit are being checked.
+
+| Setting | Value today | Effect | Candidate |
+| --- | --- | --- | --- |
+| RetroArch `video_threaded` | true | Extra copy and thread, may drop a frame and add up to one frame. Not used by hardware-rendered cores | false |
+| `video_max_swapchain_images` | 3 | Allows an extra queued frame | 2 where the core meets its deadline |
+| `video_frame_delay` | 0, auto off | Reads input at the start of the frame, though light cores finish early | auto, with a bounded target |
+| `run_ahead` | off | Leaves the game's own input lag in place | Per core, only where state restore is exact |
+| `audio_out_rate` | 44100 | Probable second conversion to PipeWire's rate | One 48 kHz path, converted once |
+| `audio_latency` | 64 ms default | Four periods, plus PipeWire's own buffer | Smallest value without underruns |
+| `audio_driver` | alsathread | ALSA plugin into PipeWire, with another thread | Built-in PipeWire driver, or direct to codec |
+| PPSSPP frame skip | 3, automatic | Hides slow frames by not showing them | Off where the game holds speed |
+| DraStic frame skip | automatic, 3 | Same | Off where the game holds speed |
+| DraStic `hires_3d` | 1 | Four times the 3D pixels | Per mode |
+| CPU governor in play | performance | 1416 MHz for a Game Boy game and a Dreamcast game alike | Per profile |
+
+The Game Boy probe measured 41.03 ms from injected press to the next queued
+frame (34.23 to 52.33, n=10), about 2.5 frames. That is the baseline to beat.
+
+## Hardware facts that shape policy
+
+**CPU.** Voltages come from the H616 table with our upstream patch (source).
+The speed bin of A, B and C is unknown.
+
+| Clock | Voltage |
+| --- | --- |
+| 480 to 936 MHz | 0.90 V |
+| 1008 MHz | 0.90 to 1.02 V by bin |
+| 1104 MHz | 0.95 to 1.00 V |
+| 1200 MHz | 1.02 to 1.10 V |
+| 1320 and 1416 MHz | 1.10 V |
+| 1512 MHz, off by default | 1.10 to 1.16 V |
+
+Running at 480 MHz saves no voltage over 936 MHz, so there is little reason to
+go below it in a game. At 0.90 V each cycle costs about two thirds of the
+dynamic energy it costs at 1.10 V (estimate, square of voltage). Leakage,
+memory and the display are not included.
+
+**GPU.** All steps from 420 to 600 MHz use 0.90 V (source). Scaling between
+them may cost ramp time for little saving. Holding 600 MHz during GPU games is
+a candidate; the GPU still powers down when idle.
+
+**Display.** The 60 Hz mode is 26 MHz over 813 by 533. One of the two panel
+descriptions we carry also lists 52 MHz, which is 120 Hz. The other does not.
+Which panel each unit has is unknown. At 120 Hz with each frame shown twice,
+scanout takes half as long. We also own the panel description, so a refresh
+that matches 59.73 Hz or 50 Hz systems is possible. New timings need care and
+a person watching the screen.
+
+**Heat.** The tree has CPU trip points at 60 and 70 °C, but nothing is attached
+to them. The first action is the critical shutdown at 110 °C (source, to be
+confirmed on B). A long game at a fixed 1416 MHz therefore has no soft limit.
+
+## Where each optimization belongs
+
+| Optimization | Reach | Applied at | Priority served | Check that could reject it |
+| --- | --- | --- | --- | --- |
+| Slow the CPU at a hot trip | Shared | Boot (device tree) | Safety | Trips during normal play |
+| Unthreaded video, two images, automatic frame delay | Libretro | Build default | Latency | Missed frames in heavy cores |
+| One sound rate and a smaller buffer | Shared | Build default | Latency, CPU | Underruns, Bluetooth |
+| Kiosk direct scanout and latest-moment commit | Kiosk games | Build | Latency | Missed frames, popups over the game |
+| 120 Hz or content-matched refresh | Shared, panel dependent | Launch | Latency, smoothness | Flicker, blank on switch, HDMI |
+| Hold the GPU at 600 MHz | GPU workloads | Launch | Latency | Energy per minute |
+| CPU ceiling by profile | Workload | Launch | Battery | Any added latency in balanced mode |
+| Thread placement and priority | Workload | Launch | Latency | Starved sound or input |
+| Run-ahead | Core | Launch | Latency | Any state difference |
+| Frame skip off, internal resolution | Workload, some games | Launch | Accuracy | Sound breaking up |
+| Link-time and profile-guided builds | Hot cores | Build | Latency, then battery | Accuracy, larger pages |
+| Shader and JIT caches kept between runs | GPU, JIT | Launch | Latency | Stale cache after an update |
+| React to missed frames or heat | Workload | Live | Latency, safety | Cost of watching, oscillation |
+| Exception for one title | Game | Launch | Correctness | Only with a recorded failure |
+
+Build defaults come first because they cost nothing at run time. Live
+adjustment comes last because it has to pay for its own wakeups.
+
+## Workload-aware optimization manager
+
+A proposal. The manager is a small decision made at launch, not a service that
+stays running.
+
+**Profiles.** `System > Execution type > Runtime > Core or engine > Game`. A
+later level replaces only the fields it names. The build compiles the table
+into the existing launch owner (`bird-scope run`), so launch reads no profile
+files and the menu gains no work.
+
+**Fields.** CPU floor and ceiling, GPU floor and ceiling, video buffering and
+frame delay, refresh mode, sound buffer, thread placement, frame-skip and
+resolution choices, and whether live adjustment is allowed. Each field has a
+validated range. A value outside it fails the build, not the launch.
+
+**Launch.**
+
+1. The owner already knows the system, runtime, core and path. It resolves one
+   profile from the table, the selected mode and any user setting.
+2. The user's explicit setting always wins.
+3. Launch still runs at full speed. Limits start after the first game frame.
+4. It records the previous values, then writes only those that differ.
+
+**Exit.** The owner restores the recorded values on normal exit, crash and
+forced stop. Recovery (`bird-scope recover`) repeats it, so a killed owner
+cannot leave the menu on a game's clocks.
+
+**Live adjustment, later.** Start only if static profiles leave a measured
+gap. Use signals that already exist, such as missed page flips and thermal
+events. Raise clocks at once after missed frames, lower them slowly, and never
+leave the validated range. Heat limits stay in the kernel, so they work even
+if the owner dies.
+
+**Limits.** No CPU hotplug: the existing `threads` setting takes cores offline,
+and placement does the same job safely. No voltage, DRAM or overclock changes.
+The existing turbo and GPU overclock choices stay the user's.
+
+**First obstacle.** Setting `cpugovernor`, `gpuperf`, `threads`,
+`display_mode`, `forcepack` or `cores` today sends a launch to the older and
+slower script path. The manager must absorb the first three, otherwise
+choosing a mode would make launches slower.
+
+### Modes
+
+| | High performance | Balanced (default) | Battery saver |
+| --- | --- | --- | --- |
+| CPU | Fixed 1416 MHz | Lowest ceiling with **no** measured latency or frame loss, else 1416 | Highest step at the lowest voltage that holds full speed |
+| GPU | Held at 600 MHz | Held at 600 in GPU games, otherwise automatic | Automatic |
+| Display and input | Lowest latency, 120 Hz if proven | Same latency settings | 60 Hz, one more buffer if needed |
+| Run-ahead | Where proven exact | Off unless it is free | Off |
+| Launch and return | Full speed | Full speed | Full speed |
+
+Battery saver is the only mode allowed to give up latency, and only because
+the user asked for it. No mode gives up accuracy, saves or full game speed
+without saying so.
+
+## Benchmarks
+
+These extend the [development plan metrics](../DEV_PLAN.md#metrics).
+
+| ID | Metric | Method |
+| --- | --- | --- |
+| G1 | Button to displayed frame | Injected press to the page flip that shows the response. Light output needs a camera or sensor |
+| G2 | Frame intervals: p50, p99, max, missed and repeated | Page flip times, or the kiosk's presentation feedback |
+| G3 | Core time per frame at 936, 1008, 1200 and 1416 MHz | `tools/a53` core probe, then the same scene on the device |
+| G4 | Sound delay and underruns | PipeWire and codec counters. Audible delay needs a microphone |
+| G5 | Average power over ten minutes | On battery only. USB power hides the draw |
+| G6 | Settled temperature and time to first trip | Thirty minutes, lid open, noted room temperature |
+| G7 | Memory and wakeups in play | PSS, context switches, interrupts |
+
+Use one fixed scene per class: GB, GBA, SNES, MD, PS1, N64, Dreamcast, PSP, DS,
+a GameMaker port and one other engine. Alternate old and new runs, at least
+ten presses each, and report medians with the range. Include a heavy title
+per class so the easy one does not set policy.
+
+## Order of work
+
+1. Baselines on B for each class (in progress).
+2. Thermal limit in the device tree.
+3. RetroArch frame latency defaults. The widest reach for the least code.
+4. One sound path with a measured buffer.
+5. Kiosk presentation, then SDL2, for standalone emulators and ports.
+6. Profile table in the launch owner with CPU and GPU limits, then the three
+   modes in Settings.
+7. Refresh modes, if the panel supports them.
+8. Frame skipping and resolution for PSP and DS.
+9. Compiler work on cores that still miss frames.
+10. Live adjustment, only if the static profiles fall short.
+
+Each step ships as the default once it passes on a device.
