@@ -1,0 +1,177 @@
+# The udev records of the RG34XX-SP's built-in devices that the menu, a
+# game, audio and the battery read at boot (docs/SUPERVISOR.md, device
+# events). bird-dev writes them at boot after checking each against sysfs,
+# so udevd can start later. Recorded on C from a full udevd boot with the
+# command in tools/system/generate-dev-table.py; regenerate the header with
+#   python3 tools/system/generate-dev-table.py
+# Format: "device ID DEVPATH DEVNAME", then the record's lines indented,
+# without the I: line (bird-dev writes the time it restores the record).
+device c116:0 /devices/platform/soc/5096000.codec/sound/card0/controlC0 snd/controlC0
+ S:snd/by-path/platform-5096000.codec
+ E:ID_PATH=platform-5096000.codec
+ E:ID_PATH_TAG=platform-5096000_codec
+ E:SYSTEMD_WANTS=sound.target
+ E:SYSTEMD_USER_WANTS=sound.target
+ G:systemd
+ Q:systemd
+ V:1
+device c116:1 /devices/virtual/sound/seq snd/seq
+device c116:16 /devices/platform/soc/5096000.codec/sound/card0/pcmC0D0p snd/pcmC0D0p
+device c116:33 /devices/virtual/sound/timer snd/timer
+device c13:0 /devices/platform/rocknix-singleadc-joypad/input/input4/js0 input/js0
+ S:input/by-path/platform-rocknix-singleadc-joypad-joystick
+ E:ID_INPUT=1
+ E:ID_INPUT_JOYSTICK=1
+ E:ID_SERIAL=noserial
+ E:ID_PATH=platform-rocknix-singleadc-joypad
+ E:ID_PATH_TAG=platform-rocknix-singleadc-joypad
+ V:1
+device c13:64 /devices/platform/soc/7081400.i2c/i2c-0/0-0034/axp20x-pek/input/input0/event0 input/event0
+ S:input/by-path/platform-7081400.i2c-platform-axp20x-pek-event
+ E:ID_INPUT=1
+ E:ID_INPUT_KEY=1
+ E:ID_PATH=platform-7081400.i2c-platform-axp20x-pek
+ E:ID_PATH_TAG=platform-7081400_i2c-platform-axp20x-pek
+ E:LIBINPUT_DEVICE_GROUP=0/0/0:m1kbd
+ G:power-switch
+ Q:power-switch
+ V:1
+device c13:65 /devices/platform/soc/5096000.codec/sound/card0/input1/event1 input/event1
+ S:input/by-path/platform-5096000.codec-event
+ E:ID_INPUT=1
+ E:ID_INPUT_SWITCH=1
+ E:ID_PATH=platform-5096000.codec
+ E:ID_PATH_TAG=platform-5096000_codec
+ E:LIBINPUT_DEVICE_GROUP=0/0/0:ALSA
+ G:power-switch
+ Q:power-switch
+ V:1
+device c13:66 /devices/platform/gpio-keys-volume/input/input2/event2 input/event2
+ S:input/by-path/platform-gpio-keys-volume-event
+ E:ID_INPUT=1
+ E:ID_INPUT_KEY=1
+ E:ID_PATH=platform-gpio-keys-volume
+ E:ID_PATH_TAG=platform-gpio-keys-volume
+ E:LIBINPUT_DEVICE_GROUP=19/1/1:gpio-keys
+ G:power-switch
+ Q:power-switch
+ V:1
+device c13:67 /devices/platform/gpio-keys-lid/input/input3/event3 input/event3
+ S:input/by-path/platform-gpio-keys-lid-event
+ E:ID_INPUT=1
+ E:ID_INPUT_SWITCH=1
+ E:ID_INPUT_KEY=1
+ E:ID_PATH=platform-gpio-keys-lid
+ E:ID_PATH_TAG=platform-gpio-keys-lid
+ E:LIBINPUT_DEVICE_GROUP=19/1/1:gpio-keys
+ G:power-switch
+ Q:power-switch
+ V:1
+device c13:68 /devices/platform/rocknix-singleadc-joypad/input/input4/event4 input/event4
+ S:input/by-path/platform-rocknix-singleadc-joypad-event-joystick
+ E:ID_INPUT_TABLET=1
+ E:ID_INPUT_TABLET_PAD=1
+ E:ID_INPUT=1
+ E:ID_INPUT_JOYSTICK=1
+ E:ID_SERIAL=noserial
+ E:ID_PATH=platform-rocknix-singleadc-joypad
+ E:ID_PATH_TAG=platform-rocknix-singleadc-joypad
+ E:LIBINPUT_DEVICE_GROUP=19/484b/14df:rocknix-singleadc-joypad
+ V:1
+device c226:0 /devices/platform/soc/1800000.gpu/drm/card0 dri/card0
+ S:dri/by-path/platform-1800000.gpu-card
+ E:ID_PATH=platform-1800000.gpu
+ E:ID_PATH_TAG=platform-1800000_gpu
+ E:ID_FOR_SEAT=drm-platform-1800000_gpu
+ G:master-of-seat
+ G:seat
+ Q:master-of-seat
+ Q:seat
+ V:1
+device c226:1 /devices/platform/display-engine/drm/card1 dri/card1
+ S:dri/by-path/platform-display-engine-card
+ E:ID_PATH=platform-display-engine
+ E:ID_PATH_TAG=platform-display-engine
+ E:ID_FOR_SEAT=drm-platform-display-engine
+ G:master-of-seat
+ G:seat
+ Q:master-of-seat
+ Q:seat
+ V:1
+device c226:128 /devices/platform/soc/1800000.gpu/drm/renderD128 dri/renderD128
+ S:dri/by-path/platform-1800000.gpu-render
+ E:ID_PATH=platform-1800000.gpu
+ E:ID_PATH_TAG=platform-1800000_gpu
+ V:1
+device c29:0 /devices/platform/display-engine/graphics/fb0 fb0
+ E:ID_PATH=platform-display-engine
+ E:ID_PATH_TAG=platform-display-engine
+ E:ID_FOR_SEAT=graphics-platform-display-engine
+ G:seat
+ Q:seat
+ V:1
+device +drm:card1-DSI-1 /devices/platform/display-engine/drm/card1/card1-DSI-1 -
+ E:ID_PATH=platform-display-engine
+ E:ID_PATH_TAG=platform-display-engine
+ E:ID_FOR_SEAT=drm-platform-display-engine
+ G:master-of-seat
+ G:seat
+ Q:master-of-seat
+ Q:seat
+ V:1
+device +input:input0 /devices/platform/soc/7081400.i2c/i2c-0/0-0034/axp20x-pek/input/input0 -
+ E:ID_INPUT=1
+ E:ID_INPUT_KEY=1
+ E:ID_PATH=platform-7081400.i2c-platform-axp20x-pek
+ E:ID_PATH_TAG=platform-7081400_i2c-platform-axp20x-pek
+ E:ID_FOR_SEAT=input-platform-7081400_i2c-platform-axp20x-pek
+ G:seat
+ Q:seat
+ V:1
+device +input:input1 /devices/platform/soc/5096000.codec/sound/card0/input1 -
+ E:ID_INPUT=1
+ E:ID_INPUT_SWITCH=1
+ E:ID_PATH=platform-5096000.codec
+ E:ID_PATH_TAG=platform-5096000_codec
+ E:ID_FOR_SEAT=input-platform-5096000_codec
+ G:seat
+ Q:seat
+ V:1
+device +input:input2 /devices/platform/gpio-keys-volume/input/input2 -
+ E:ID_INPUT=1
+ E:ID_INPUT_KEY=1
+ E:ID_PATH=platform-gpio-keys-volume
+ E:ID_PATH_TAG=platform-gpio-keys-volume
+ E:ID_FOR_SEAT=input-platform-gpio-keys-volume
+ G:seat
+ Q:seat
+ V:1
+device +input:input3 /devices/platform/gpio-keys-lid/input/input3 -
+ E:ID_INPUT=1
+ E:ID_INPUT_SWITCH=1
+ E:ID_INPUT_KEY=1
+ E:ID_PATH=platform-gpio-keys-lid
+ E:ID_PATH_TAG=platform-gpio-keys-lid
+ E:ID_FOR_SEAT=input-platform-gpio-keys-lid
+ G:seat
+ Q:seat
+ V:1
+device +input:input4 /devices/platform/rocknix-singleadc-joypad/input/input4 -
+ E:ID_INPUT=1
+ E:ID_INPUT_JOYSTICK=1
+ E:ID_SERIAL=noserial
+ E:ID_PATH=platform-rocknix-singleadc-joypad
+ E:ID_PATH_TAG=platform-rocknix-singleadc-joypad
+ E:ID_FOR_SEAT=input-platform-rocknix-singleadc-joypad
+ G:seat
+ Q:seat
+ V:1
+device +sound:card0 /devices/platform/soc/5096000.codec/sound/card0 -
+ E:ID_PATH=platform-5096000.codec
+ E:ID_PATH_TAG=platform-5096000_codec
+ E:ID_FOR_SEAT=sound-platform-5096000_codec
+ E:SOUND_INITIALIZED=1
+ E:SOUND_FORM_FACTOR=internal
+ G:seat
+ Q:seat
+ V:1

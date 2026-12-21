@@ -63,6 +63,21 @@ method, n=5 alternated:
 | PCM running | 1805 [1778–1806] | 1210 [1199–1225] |
 | Second page flip (first game frame) | 1875 [1841–1877] | 1271 [1259–1284] |
 
+With `bird-dev` in place of the boot trigger (same queued game, bird-init
+in both arms, n=5 alternated):
+
+| | udevd at boot | bird-dev |
+| --- | ---: | ---: |
+| RetroArch started | 490 [466–500] | 462 [436–477] |
+| Application contract | 978 [941–992] | 894 [882–904] |
+| PCM running | 1205 [1179–1213] | 1150 [1140–1173] |
+| Second page flip (first game frame) | 1265 [1239–1282] | 1213 [1205–1236] |
+
+udevd then started at 5.0 s and the deferred trigger ran as before. The
+trial shares the running kernel, so module loading is not in these
+numbers, and the USB port carried the SSH link, so USB hotplug through
+`bird-dev watch` is untested on the device.
+
 This trial first exposed a race: a request on the socket started
 `rocknix-autostart` beside `bird-prepare-profiles`. Requested starts now
 wait for their order, as systemd's do; the numbers above are after that fix.
@@ -144,17 +159,31 @@ udev does three jobs here:
    events to libudev monitors. wlroots/libinput and SDL depend on this for
    the built-in pad and for hotplugged controllers.
 
-Replacement: a small `bird-dev` process, started by PID 1 and restarted if it
-dies, never part of PID 1 itself.
+Replacement, first step (built and timed in the C trial, not installed):
+[bird-dev.c](../tools/system/bird-dev.c).
 
-- **Boot set from the build.** The built-in pad, keys, lid, codec switch,
-  panel, GPU, sound card and power supplies are fixed RG34XX-SP facts.
-  Their `/run/udev/data` records are generated at build time from sysfs
-  paths and written in one pass, with no replay. They are verified against
-  live sysfs before being published, and a mismatch falls back to the
-  generic path for that device.
-- **Generic path for everything else.** Netlink uevents for hotplugged USB
-  and Bluetooth devices get the same property rules (input capability
+- **Boot set from a recorded table.** The built-in pad, keys, lid, codec
+  switch, panel, GPU and sound card are fixed RG34XX-SP facts. Their 21
+  records ([dev-table.txt](../tools/system/dev-table.txt), recorded on C
+  from a full udevd boot, compiled in by
+  [generate-dev-table.py](../tools/system/generate-dev-table.py)) are
+  written by `bird-dev restore` with their tags and `/dev` links. Each is
+  checked first: the `/sys/dev/char` link must name the recorded device
+  path and the node must have the recorded number. If any record no
+  longer matches, nothing is written and udevd runs the old boot trigger.
+  On C this takes 5 to 7 ms where the trigger took 190 to 220 ms.
+- **udevd later.** udevd is an on-demand service. `bird-coldplug` starts
+  it (`bird-dev udevd` waits for its control socket) after the menu or a
+  queued game, then triggers the other devices as before.
+- **USB before that.** `bird-dev watch` loads the USB host drivers, as the
+  boot trigger did, and listens to kernel uevents. At the first USB device
+  it starts udevd and triggers the USB hosts' devices, so a pad plugged at
+  boot is handled as it was. It stops once udevd runs.
+
+Next steps, to take udevd out of the idle system (6.5 MB PSS):
+
+- **Generic path for hotplug.** Netlink uevents for hotplugged USB and
+  Bluetooth devices get the same property rules (input capability
   classification as udev's `input_id`, and the few accessory hwdb entries
   we actually need) and are re-broadcast on the libudev group so libinput
   and SDL see them. Unknown devices are still published, never dropped.
@@ -167,8 +196,7 @@ dies, never part of PID 1 itself.
 
 A libudev-compatible drop-in (such as libudev-zero) is the alternative.
 It avoids writing `/run/udev/data` but derives properties on every lookup
-inside each client. Compare both on C before choosing; the generated boot
-set is the expected latency win in either design.
+inside each client. Compare both on C before choosing.
 
 ## Kernel and early archive inputs
 
@@ -221,8 +249,9 @@ trials need the Mac.
    applies sysctls, runs the service table with restart rules, reaps,
    logs and shuts down in order. Passes `build.sh boot-test` and the 2048 MiB
    handoff fixture with systemd removed from SYSTEM.
-2. **Device events.** `bird-dev` with the generated boot set and the
-   generic path. udevd and hwdb leave SYSTEM. Guest checks compare the
+2. **Device events.** Status: `bird-dev` restores the recorded boot set
+   and defers udevd (timed above, `test-bird-dev.py`). Still to do: the
+   generic path, so udevd and hwdb leave SYSTEM. Guest checks compare the
    published records with udev's for the same devices.
 3. **Scopes, D-Bus on demand, scripts moved.** Status: `bird-scope` and
    `bird-run.h` pick a native backend when `/run/bird/init.sock` exists. A

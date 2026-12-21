@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""bird-dev: the generated table is current, matching records are written
+with their tags and links, a record that no longer matches falls back to
+udevd and its trigger, and the watcher hands USB devices to udevd.
+
+Linux only. On other hosts it runs inside the local bird-source Docker
+image when present, otherwise skips (the table check still runs)."""
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[3]
+SOURCE = REPO / "tools/system/bird-dev.c"
+TABLE = Path(__file__).resolve().parent / "bird-dev/table.h"
+IMAGE = "bird-source:2025.02.20"
+
+
+def skip(reason):
+    print(f"SKIP: {reason}")
+    sys.exit(77)
+
+
+def outside_linux():
+    if not shutil.which("docker"):
+        skip("needs Linux, or Docker with the bird-source image")
+    if subprocess.run(["docker", "run", "--rm", "--network", "none", "--pull", "never", IMAGE, "true"],
+                      capture_output=True).returncode:
+        skip(f"needs Linux, or the local {IMAGE} image")
+    here = Path(__file__).resolve()
+    sys.exit(subprocess.run(["docker", "run", "--rm", "--network", "none", "--pull", "never",
+                             "-v", f"{REPO}:/src:ro", IMAGE,
+                             "python3", "-B", f"/src/{here.relative_to(REPO)}"]).returncode)
+
+
+def fake(bin_dir, name, log, extra=""):
+    path = bin_dir / name
+    path.write_text(f'#!/bin/sh\necho "{name} $*" >>{log}\n{extra}')
+    path.chmod(0o755)
+
+
+def build_root(tmp):
+    root = tmp / "root"
+    (root / "sys/dev/char").mkdir(parents=True)
+    (root / "sys/devices/virtual/mem/null").mkdir(parents=True)
+    (root / "sys/devices/platform/soc/5096000.codec/sound/card0").mkdir(parents=True)
+    (root / "sys/dev/char/1:3").symlink_to("../../devices/virtual/mem/null")
+    (root / "dev").mkdir()
+    (root / "dev/null").symlink_to("/dev/null")
+    (root / "run").mkdir()
+    return root
+
+
+def main():
+    subprocess.run([sys.executable, "-B", str(REPO / "tools/system/generate-dev-table.py"), "--check"], check=True)
+    if platform.system() != "Linux":
+        outside_linux()
+    cc = shutil.which(os.environ.get("CC", "cc")) or shutil.which("gcc") or shutil.which("clang")
+    if not cc:
+        skip("no C compiler")
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        binary = tmp / "bird-dev"
+        flags = ["-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-missing-field-initializers"]
+        subprocess.run([cc, *flags, "-o", tmp / "bird-dev-real", SOURCE], check=True)
+        subprocess.run([cc, *flags, f'-DBIRD_DEV_TABLE="{TABLE}"', "-o", binary, SOURCE], check=True)
+        bin_dir = tmp / "bin"
+        bin_dir.mkdir()
+        log = tmp / "calls"
+        root = build_root(tmp)
+        for name in ("udevadm", "modprobe"):
+            fake(bin_dir, name, log)
+        # Like udevd, the started service creates its control socket.
+        fake(bin_dir, "systemctl", log, f'mkdir -p {root}/run/udev && touch {root}/run/udev/control\n')
+        env = {"BIRD_DEV_ROOT": str(root), "PATH": f"{bin_dir}:/usr/bin:/bin"}
+
+        def run(*args):
+            return subprocess.run([binary, *args], env=env, capture_output=True, text=True, timeout=30)
+
+        # Matching records: data with a fresh I: line, tags and links.
+        result = run("restore")
+        assert result.returncode == 0, result.stderr
+        data = (root / "run/udev/data/c1:3").read_text().splitlines()
+        assert data[0].startswith("I:") and data[0][2:].isdigit(), data
+        assert data[1:] == ["S:input/by-path/platform-test-event", "E:ID_INPUT=1", "G:seat",
+                            "G:power-switch", "Q:seat", "V:1"], data
+        assert (root / "run/udev/data/+sound:card0").read_text().endswith("E:SOUND_INITIALIZED=1\nV:1\n")
+        assert (root / "run/udev/tags/seat/c1:3").exists()
+        assert (root / "run/udev/tags/power-switch/c1:3").exists()
+        link = root / "dev/input/by-path/platform-test-event"
+        assert os.readlink(link) == "../../null", os.readlink(link)
+        assert link.resolve() == Path("/dev/null")
+        assert not log.exists(), log.read_text()
+        # Restoring twice is harmless.
+        result = run("restore")
+        assert result.returncode == 0, result.stderr
+
+        # A record that no longer matches: udevd and the old boot trigger.
+        shutil.rmtree(root / "sys/devices/platform/soc/5096000.codec")
+        shutil.rmtree(root / "run/udev")
+        result = run("restore")
+        assert result.returncode == 0, result.stderr
+        assert "no longer matches" in result.stderr
+        calls = log.read_text().splitlines()
+        assert calls[0] == "systemctl start systemd-udevd", calls
+        assert calls[1] == "udevadm control --ping -t 10", calls
+        assert calls[2].startswith("udevadm trigger --settle --type=all --action=add --subsystem-match=input"), calls
+        assert not (root / "run/udev/data").exists()
+        log.unlink()
+
+        # The watcher exits when udevd already runs.
+        assert run("watch").returncode == 0
+        assert not log.exists()
+        (root / "run/udev/control").unlink()
+
+        # It loads the host drivers, then hands a present USB device to udevd.
+        host = root / "sys/devices/platform/soc/5101000.usb"
+        host.mkdir(parents=True)
+        (host / "modalias").write_text("of:NusbT(null)Cgeneric-ehci\n")
+        (root / "sys/bus/platform/devices").mkdir(parents=True)
+        (root / "sys/bus/platform/devices/5101000.usb").symlink_to(host)
+        (root / "sys/bus/usb/devices/usb1").mkdir(parents=True)
+        (root / "sys/bus/usb/devices/1-0:1.0").mkdir()
+        (root / "sys/bus/usb/devices/1-1").mkdir()
+        result = run("watch")
+        assert result.returncode == 0, result.stderr
+        calls = log.read_text().splitlines()
+        log.unlink()
+        assert calls[0] == "modprobe -b -a of:NusbT(null)Cgeneric-ehci", calls
+        assert calls[1] == "systemctl start systemd-udevd", calls
+        assert calls[3] == ("udevadm trigger --action=add "
+                            "--parent-match=/sys/devices/platform/soc/5101000.usb"), calls
+
+        # Starting udevd for the deferred coldplug.
+        (root / "run/udev/control").unlink()
+        assert run("udevd").returncode == 0
+        assert log.read_text().splitlines() == ["systemctl start systemd-udevd", "udevadm control --ping -t 10"]
+
+        # The real table builds and refuses an unknown command.
+        assert subprocess.run([tmp / "bird-dev-real"], capture_output=True).returncode == 2
+    print("ok")
+
+
+if __name__ == "__main__":
+    main()

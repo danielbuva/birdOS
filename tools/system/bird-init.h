@@ -1,8 +1,12 @@
 /* bird-init's fixed table for the RG34XX-SP console SYSTEM.
  * Mirrors the units the integrated build runs on C (docs/SUPERVISOR.md).
  * Order matters: shutdown stops services in reverse table order.
- * Milestone 1 keeps udevd and dbus as plain services; later milestones
- * replace them. */
+ * bird-dev writes the built-in devices' udev records at boot and udevd
+ * starts later; dbus is still a plain service. */
+
+#ifndef BIRD_DEV
+#define BIRD_DEV "/usr/bin/bird-dev"
+#endif
 
 static const char *const common_env[] = {
     "PATH=/usr/bin:/usr/sbin:/bin:/sbin",
@@ -93,16 +97,16 @@ static const struct service services[] = {
       .unless_exists = "/storage/.configured" },
     { .name = "bird-mounts", .kind = ONESHOT,
       .argv = ARGV("/usr/bin/mount", "-a", "-T", "/usr/lib/systemd/system/bird-mounts.fstab") },
-    { .name = "systemd-udevd", .kind = SIMPLE, .argv = ARGV("/usr/lib/systemd/systemd-udevd"),
-      .restart = ALWAYS, .restart_ms = 0 },
-    /* What the menu, a game, audio and the battery need, then the USB hosts. */
-    { .name = "systemd-udev-trigger", .kind = ONESHOT, .after = "systemd-udevd", .ignore_failure = true,
-      .argv = ARGV("/bin/sh", "-c",
-                   "udevadm trigger --type=all --action=add --subsystem-match=input "
-                   "--subsystem-match=drm --subsystem-match=sound --subsystem-match=graphics "
-                   "--subsystem-match=power_supply; udevadm trigger --action=add "
-                   "/sys/devices/platform/soc/5101000.usb /sys/devices/platform/soc/5101400.usb") },
-    { .name = "bird-codec", .kind = ONESHOT, .after = "systemd-udev-trigger", .ignore_failure = true,
+    /* The built-in devices' udev records, checked against sysfs
+     * (bird-dev.c). udevd starts after the menu or a queued game, or at
+     * the first USB device. */
+    { .name = "bird-dev", .kind = ONESHOT, .ignore_failure = true,
+      .argv = ARGV(BIRD_DEV, "restore") },
+    { .name = "bird-dev-watch", .kind = SIMPLE, .after = "bird-dev",
+      .argv = ARGV(BIRD_DEV, "watch") },
+    { .name = "systemd-udevd", .kind = SIMPLE, .on_demand = true,
+      .argv = ARGV("/usr/lib/systemd/systemd-udevd"), .restart = ALWAYS, .restart_ms = 0 },
+    { .name = "bird-codec", .kind = ONESHOT, .after = "bird-dev", .ignore_failure = true,
       .if_exists = "/dev/snd/pcmC0D0p",
       .argv = ARGV("/usr/bin/aplay", "-N", "-q", "-D", "hw:Codec,0", "-t", "raw", "-c", "2",
                    "-f", "S16_LE", "-r", "48000", "-B", "20000", "-F", "5000", "/dev/null") },
@@ -121,7 +125,7 @@ static const struct service services[] = {
       .restart = ALWAYS, .restart_ms = 1000 },
     { .name = "rocknix-automount", .kind = ONESHOT, .after = "userconfig bird-mounts",
       .argv = ARGV("/flash/bird/fixed-storage.sh") },
-    { .name = "input", .kind = SIMPLE, .after = "systemd-udev-trigger",
+    { .name = "input", .kind = SIMPLE, .after = "bird-dev",
       .argv = ARGV("/flash/bird/bird-fixed-controls"), .restart = ALWAYS, .restart_ms = 250,
       /* C's CPU mask stays fixed. */
       .binds = ARGV("ro /sys/devices/system/cpu/cpu1/online", "ro /sys/devices/system/cpu/cpu2/online",
@@ -149,7 +153,8 @@ static const struct service services[] = {
     { .name = "bird-coldplug", .kind = ONESHOT, .after = "rocknix-autostart", .ignore_failure = true,
       .argv = ARGV("/bin/sh", "-c",
                    "set -- /run/bird/content-runner-*.state; [ ! -e \"$1\" ] || sleep 4; "
-                   "exec udevadm trigger --settle --type=all --action=add "
+                   BIRD_DEV " udevd || exit 1; "
+                   "systemctl stop bird-dev-watch || :; exec udevadm trigger --settle --type=all --action=add "
                    "--prioritized-subsystem=module,block,tpmrm,net,tty --subsystem-nomatch=input "
                    "--subsystem-nomatch=drm --subsystem-nomatch=sound --subsystem-nomatch=graphics "
                    "--subsystem-nomatch=power_supply") },
