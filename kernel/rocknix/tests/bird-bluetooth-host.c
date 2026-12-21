@@ -3,6 +3,7 @@
 #include "bird-bluetooth.h"
 #undef NDEBUG
 #include <assert.h>
+#include <sched.h>
 
 static const char *file(const char *text)
 {
@@ -11,8 +12,23 @@ static const char *file(const char *text)
     return "file";
 }
 
+/* A new network namespace has a loopback that is down. */
+static void links(void)
+{
+    if (unshare(CLONE_NEWUSER | CLONE_NEWNET)) {
+        puts("skip - no network namespace for bird_link");
+        return;
+    }
+    assert(bird_link("lo", true) == 1);
+    assert(bird_link("lo", true) == 0);
+    assert(bird_link("lo", false) == 1);
+    assert(bird_link("lo", false) == 0);
+    assert(bird_link("wlan0", true) == -1 && errno == ENODEV);
+}
+
 int main(void)
 {
+    links();
     char out[8];
     bird_clean(out, sizeof(out), "a\tb\n\x1b[");
     assert(!strcmp(out, "a b  ["));

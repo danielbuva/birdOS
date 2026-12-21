@@ -3,16 +3,20 @@
 
   ssh UNIT python3 - <tools/system/check-bt-radio.py
   ssh UNIT python3 - --pulse-enable <tools/system/check-bt-radio.py
+  ssh UNIT python3 - --wifi-up --pulse-enable <tools/system/check-bt-radio.py
 
 Without an option it only reads: files in /proc and /sys and five kinds of pin,
 clock and UART register, none of which changes on a read. --pulse-enable also
 writes one pin: it takes the radio's enable (PG19) low for 100 ms while the
-driver keeps asking, then puts it back. docs/BLUETOOTH.md explains the answers.
+driver keeps asking, then puts it back. --wifi-up first raises wlan0, so that
+the Wi-Fi half of the chip powers on, and puts it down again at the end if it
+was down. docs/BLUETOOTH.md explains the answers.
 """
 import glob
 import mmap
 import os
 import re
+import subprocess
 import sys
 import time
 
@@ -66,6 +70,28 @@ REGISTERS = (
 )
 
 
+def watch(seconds):
+    """Wait, noting when anything arrives: a glitch comes with the pulse, an
+    answer keeps coming."""
+    start, (_, last) = time.monotonic(), uart()
+    while time.monotonic() - start < seconds:
+        time.sleep(0.05)
+        _, now = uart()
+        new = [f"{k} +{now[k] - last.get(k, 0)}" for k in ("rx", "fe", "pe", "brk")
+               if now.get(k, 0) != last.get(k, 0)]
+        if new:
+            print(f"  {time.monotonic() - start:4.2f} s:", *new)
+        last = now
+
+
+def wifi():
+    """wlan0 as (there, up)."""
+    try:
+        return True, bool(int(open("/sys/class/net/wlan0/flags").read(), 16) & 1)
+    except OSError:
+        return False, False
+
+
 def verdict(seconds, before, after, line):
     """Judge only what arrived while watching. A few bad bytes from power-up
     stay in the counters for the whole boot."""
@@ -86,6 +112,7 @@ def verdict(seconds, before, after, line):
 def main():
     print("hci0:", adapter(),
           " driver:", [os.path.basename(os.readlink(p)) for p in glob.glob("/sys/bus/serial/devices/serial0-0/driver")])
+    print("wlan0: there %s, up %s" % wifi())
     line, before = uart()
     time.sleep(5)
     line, after = uart()
@@ -106,13 +133,29 @@ def main():
         if adapter():
             print("hci0 is there, so there is nothing to pulse for")
             return
-        _, before = uart()
-        pulse_enable()
-        time.sleep(5)
-        line, after = uart()
-        print("after pulsing the enable pin:")
-        print("=>", "hci0 appeared: the chip needed a later enable" if adapter()
-              else verdict(5, before, after, line))
+        raised = False
+        if "--wifi-up" in sys.argv[1:]:
+            there, up = wifi()
+            if not there:
+                print("there is no wlan0 to raise")
+                return
+            if not up:
+                subprocess.run(["rfkill", "unblock", "wifi"])
+                subprocess.run(["ip", "link", "set", "wlan0", "up"], check=True)
+                raised = True
+            time.sleep(3)
+            print("wlan0: there %s, up %s" % wifi())
+        try:
+            _, before = uart()
+            pulse_enable()
+            watch(5)
+            line, after = uart()
+            print("after pulsing the enable pin:")
+            print("=>", "hci0 appeared: the chip needed a later enable" if adapter()
+                  else verdict(5, before, after, line))
+        finally:
+            if raised:
+                subprocess.run(["ip", "link", "set", "wlan0", "down"])
 
 
 if __name__ == "__main__":

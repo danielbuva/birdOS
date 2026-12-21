@@ -126,47 +126,56 @@ time or real latency.
 
 ## No adapter
 
-A, B and C have no `hci0` on the installed release (v6.23-i08fe2b7), so no one
-unit is faulty. The cause is not known yet.
+A, B and C had no `hci0` on any release that loads `hci_uart` at boot. The
+likely cause is order: one RTL8821CS holds both radios, and after a cold start
+its Bluetooth half stays silent unless the Wi-Fi half has powered on first.
+birdOS never raised `wlan0` unless the network was asked for. **Not yet
+confirmed on our units.**
 
-The driver raises the chip's enable pin, waits half a second and then sends an
-8-byte sync ten times a second, without end. It registers `hci0` only once the
-chip answers, and logs nothing until then.
+`bird-bluetooth on` and `start` now raise `wlan0`, wait 3 s, load `hci_uart`,
+and put `wlan0` down again once `hci0` is there, unless the network is in use.
+This adds over 3 s to switching Bluetooth on, and nothing to boot or the menu.
 
-[check-bt-radio.py](../tools/system/check-bt-radio.py) on all three, read-only:
+Evidence, from another RG34XX-SP project's device benches
+([ReduxOS](https://github.com/wilcox101-maker/ReduxOS-Allwinner-H700/blob/6bd8b7e/docs/hardware/rtl8821cs.md),
+[status](https://github.com/wilcox101-maker/ReduxOS-Allwinner-H700/blob/6bd8b7e/docs/status.md)),
+not repeated here:
 
-- The driver is bound and sending (about 390 bytes in 5 s) and nothing comes
-  back. Each unit has 3 received bytes in its whole boot, all errors: noise from
-  power-up, then silence.
-- The pins are muxed to UART1, the Wi-Fi reset, wake and Bluetooth enable pins
-  are high, the bank is at 1.8 V, the UART is at 8 bits even parity, and `vcc-wifi`
-  and `avcc` are on. CTS reads asserted, which an unpowered line can also do.
-- The 32 kHz output is on. C takes it from the 24 MHz crystal and A and B from
-  the internal source (the register survives restarts, so something earlier
-  set it). Both are silent, so the source alone is not the cause.
+- `hci0` came up on 0 of 17 cold boots when the driver started about 4.5 s after
+  power-up. A later new enable and open brought it up at once. Pulsing the enable
+  again at 4.5 s did not.
+- With the driver loaded only after `wlan0` was up and settled: 10 of 10 cold
+  boots. That build also changed power-up in U-Boot (PG19 high, the module's
+  supply cycled), so the order alone is not proven to be enough.
 
-Also ruled out from source: the `aldo3` regulator (nothing uses it, and it goes
-off long after the driver starts asking), the device tree's supplies and clock
-(the upstream RG35XX Plus nodes), birdOS's Bluetooth and UART kernel options
-and its [fixed UART type](../kernel/rocknix/transform-dw-uart-fixed-type.py).
+Anbernic's stock device tree for this model (in
+[Anbernic_RG34XXSP_Redux](https://github.com/wilcox101-maker/Anbernic_RG34XXSP_Redux),
+`reference/stock-202505/board.dts`) matches ours on the enable (PG19), wake
+(PG17), host wake (PG16), UART1 and 32 kHz pins, so the pins are not it. It
+differs in pull-ups on the four UART pins, which ours lacks, and in having no
+Wi-Fi reset on PG18.
 
-The next build changes nothing on this path: no kernel, device tree or firmware
-change since the installed release touches UART1 or the radio. Only the
-driver's load moves from boot to `bird-bluetooth on`.
+On our units, [check-bt-radio.py](../tools/system/check-bt-radio.py) found the
+driver sending, nothing coming back, and every pin, clock, UART and regulator
+reading as set. Pulsing the enable on A with `wlan0` never raised brought 2
+damaged bytes and no `hci0`.
 
-Left: the chip needs its enable after something that happens later in boot,
-such as Wi-Fi starting; or the pins in the device tree are wrong for this board.
-ROCKNIX lists Bluetooth as working on the RG34XX-SP, which is not checked here.
+Next check, about 15 s, no reboot, on a unit whose driver is loaded and has no
+`hci0`:
 
-Next checks, smallest first:
+    ssh UNIT python3 - --wifi-up --pulse-enable <tools/system/check-bt-radio.py
 
-1. `ssh UNIT python3 - --pulse-enable <tools/system/check-bt-radio.py`. About
-   10 s, no reboot. It writes one bit: the enable pin goes low for 100 ms while
-   the driver keeps asking. If `hci0` appears, it was timing, and a later load
-   should fix it. If the chip stays silent, suspect the pins. Tried only on
-   made-up registers.
-2. If silent: compare the enable, wake and clock pins with the device tree in
-   Anbernic's stock firmware for this model. No device is needed.
+It raises `wlan0`, pulses the enable and prints when bytes arrive: a glitch comes
+with the pulse, an answer keeps coming. If `hci0` appears, the order is the
+cause. Then check a cold boot with Bluetooth left on, and whether it survives
+`wlan0` going down again. If it stays silent, try with a Wi-Fi scan running,
+which keeps the chip out of its idle power save, then the power-up changes in
+U-Boot.
+
+Also seen there and not checked here: with Wi-Fi up, a connected Bluetooth
+device can flood the log with `failed to send h2c` (their fix is
+`rtw88_core disable_lps_deep=y`), and the kernel's serial Bluetooth setup has a
+rare start-up race (their patch 0020).
 
 **Do not unbind the driver or unload `hci_uart` while there is no `hci0`.** The
 kernel frees the adapter's memory before it stops the timer and work that still
