@@ -58,20 +58,19 @@ keep `pipewire-pulse` running, and the WirePlumber saving stays.
 [audio_guest.py](../tools/cloud/audio_guest.py) boots Ubuntu's arm64 PipeWire
 1.2.7 and WirePlumber 0.5.8 on an emulated Cortex-A53 with a dummy card
 carrying the codec's controls. SYSTEM has PipeWire 1.2.8 and WirePlumber
-0.5.5. The WirePlumber arm predates the [0.8 MB trim](IDLE_MEMORY.md) of the same
-day. No D-Bus, warm page cache, December 21, 2026, n=3 boots, first sound
+0.5.5. The WirePlumber arm includes the day's [trim](IDLE_MEMORY.md). No D-Bus, warm page cache, December 21, 2026, n=3 boots, first sound
 n=15. Median and range. Emulated times show direction only.
 
 | | WirePlumber | birdOS |
 | --- | ---: | ---: |
-| Speaker is the default output | 2772 ms (2639–3422) | 1332 ms (1209–1488) |
-| Pulse socket exists | 825 ms (748–1009) | 989 ms (892–1003) |
-| CPU until two seconds after ready | 3790 ms (3630–4770) | 1060 ms (900–1090) |
-| PSS, all audio processes | 22360 KiB (22345–22400) | 10986 KiB (10978–10986) |
-| Private memory | 15252 KiB (15240–15292) | 10516 KiB (10512–10516) |
+| Speaker is the default output | 3075 ms (2459–3175) | 1534 ms (1184–1727) |
+| Pulse socket exists | 871 ms (763–916) | 1199 ms (892–1339) |
+| CPU until two seconds after ready | 4160 ms (3390–4330) | 1220 ms (940–1290) |
+| PSS, all audio processes | 21831 KiB (21813–21831) | 10982 KiB (10982–10984) |
+| Private memory | 14988 KiB (14968–14988) | 10512 KiB (10512–10516) |
 | Context switches in five idle seconds | 0 | 0 |
-| First sound, Pulse client | 806 ms (586–1182) | 740 ms (589–879) |
-| First sound, ALSA client | 959 ms (767–1234) | 794 ms (602–1052) |
+| First sound, Pulse client | 785 ms (571–1070) | 687 ms (527–978) |
+| First sound, ALSA client | 855 ms (753–1270) | 777 ms (623–1028) |
 
 The Pulse socket appears later because it now follows the session, so
 whatever waits only for that socket would start later. The ranges of both
