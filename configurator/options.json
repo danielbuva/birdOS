@@ -57,7 +57,7 @@
   ],
   "packs": {
     "wifi": ["usr/lib/iwd", "usr/sbin/NetworkManager", "usr/bin/nmcli", "usr/lib/NetworkManager", "etc/iwd", "etc/NetworkManager", "usr/bin/iwd_get-networks", "usr/lib/kernel-overlays/base/lib/firmware/rtw88", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/drivers/net/wireless/realtek/rtw88", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/net/wireless", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/net/mac80211"],
-    "bluetooth": ["usr/lib/bluetooth", "usr/bin/bluetoothctl", "usr/lib/bluez", "usr/lib/libbluetooth.so", "etc/bluetooth", "usr/bin/rocknix-bluetooth", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/drivers/bluetooth", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/net/bluetooth", "usr/lib/kernel-overlays/base/lib/firmware/rtl_bt"],
+    "bluetooth": ["usr/lib/bluetooth", "usr/bin/bluetoothctl", "usr/lib/bluez", "usr/lib/libbluetooth.so", "etc/bluetooth", "usr/bin/bird-bluetooth", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/drivers/bluetooth", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/net/bluetooth", "usr/lib/kernel-overlays/base/lib/firmware/rtl_bt"],
     "ppsspp": ["usr/bin/ppsspp", "usr/config/ppsspp", "usr/bin/start_ppsspp.sh"],
     "drastic": ["usr/config/drastic", "usr/bin/start_drastic.sh"],
     "openbor": ["usr/bin/OpenBOR", "usr/bin/start_OpenBOR.sh"],

@@ -10,7 +10,7 @@ awk '
     $3 !~ /^https:\/\// { exit 1 }
     /codeload.github.com/ && (length($NF) < 40 || substr($NF,length($NF)-39) !~ /^[a-f0-9]+$/) { exit 1 }
     END { if (!seen["freeaptx.tgz"] || !seen["ldacbt.tgz"] || !seen["libldac.tgz"] || !seen["fdk-aac.tgz"]) exit 1 }
-    END { if (!seen["buildroot.tar.xz"] || !seen["patches.tgz"] || !seen["luajit.tgz"] || !seen["vulkan-headers.tgz"] || !seen["dbussy.tgz"] || !seen["overlays.tgz"] || !seen["joypads.tgz"]) exit 1 }
+    END { if (!seen["buildroot.tar.xz"] || !seen["patches.tgz"] || !seen["luajit.tgz"] || !seen["vulkan-headers.tgz"] || !seen["overlays.tgz"] || !seen["joypads.tgz"]) exit 1 }
 ' "$dir/sources"
 awk '
     NF != 2 || length($1) != 64 || $1 !~ /^[a-f0-9]+$/ { exit 1 }

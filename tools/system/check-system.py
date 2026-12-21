@@ -454,9 +454,9 @@ if [ -f /run/bird/boot-watchdog-disarmed ]; then
     sftp -b - "${opts[@]}" root@10.55.0.1 <<<'get /etc/os-release /tmp/received'
     cmp /etc/os-release /tmp/received
     systemctl stop bird-usb-sshd bird-usb-dhcp
-    # A software Bluetooth stack can register an agent without an adapter.
-    # Check the daemon's view of the pairing directory before stopping both.
-    for unit in bluetooth wireplumber-bluetooth bluetooth-agent; do
+    # The software Bluetooth stack runs without an adapter. Check the daemon's
+    # view of the pairing directory before stopping it.
+    for unit in bluetooth wireplumber-bluetooth; do
         if systemctl -q is-active "$unit"; then exit 1; fi
     done
     modprobe bluetooth
@@ -468,13 +468,9 @@ if [ -f /run/bird/boot-watchdog-disarmed ]; then
     if journalctl -b -u wireplumber@bluetooth --no-pager | grep 'BlueZ system service is not available'; then exit 1; fi
     pid=$(systemctl show bluetooth --value -p MainPID)
     test /proc/"$pid"/root/var/lib/bluetooth -ef /storage/.cache/bluetooth
-    systemctl start bluetooth-agent
-    for ((i=0;i<80;i++)); do test ! -s /run/bt_agent_status || break; sleep .1; done
-    test -s /run/bt_agent_status
-    test "$(cat /run/bt_agent_status)" = "$(systemctl show bluetooth-agent --value -p MainPID)"
-    grep -q 'Agent registered' /var/log/bluetooth-agent.log
+    bird-bluetooth list
     systemctl stop bluetooth
-    for unit in bluetooth bluetooth-agent wireplumber@bluetooth; do
+    for unit in bluetooth wireplumber@bluetooth; do
         test "$(systemctl show "$unit" --value -p ActiveState)" = inactive
     done
     test -z "$(systemctl --failed --no-legend --plain)"
@@ -837,17 +833,17 @@ for unit in NetworkManager iwd systemd-resolved systemd-timesyncd; do
     if systemctl -q is-active "$unit"; then exit 1; fi
 done
 
-# Bluetooth: a software stack registers an agent without an adapter.
+# Bluetooth: the software stack answers without an adapter.
 modprobe bluetooth
-systemctl start bluetooth-agent
-for ((i=0;i<80;i++)); do test ! -s /run/bt_agent_status || break; sleep .1; done
-systemctl is-active bluetooth wireplumber-bluetooth bluetooth-agent wireplumber
+bird-bluetooth on
+bird-bluetooth list
+systemctl start wireplumber-bluetooth
+systemctl is-active bluetooth wireplumber-bluetooth wireplumber
 pid=$(cat /sys/fs/cgroup/bird/bluetooth/cgroup.procs)
 test /proc/"$pid"/root/var/lib/bluetooth -ef /storage/.cache/bluetooth
 grep -q /var/lib/bluetooth /proc/"$pid"/mountinfo
-grep -q 'Agent registered' /var/log/bluetooth-agent.log
-systemctl stop bluetooth
-for unit in bluetooth bluetooth-agent; do
+bird-bluetooth off
+for unit in bluetooth wireplumber-bluetooth; do
     for ((i=0;i<50;i++)); do systemctl -q is-active "$unit" || break; sleep .1; done
     if systemctl -q is-active "$unit"; then exit 1; fi
 done

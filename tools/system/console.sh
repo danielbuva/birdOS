@@ -194,15 +194,15 @@ install -m644 "$vendor"/rocknix/profile.d/* "$busy/profile.d/098-busybox" \
     "$vendor/hardware/quirks/profile.d/999-export" etc/profile.d/
 # Keep pairing state in the existing writable directory. Never restore
 # an archive over newer live bonds or start discovery at boot.
-install -m755 "$scripts"/{rocknix-bluetooth,rocknix-bluetooth-agent} usr/bin/
-install -m644 "$vendor/rocknix/system.d/bluetooth-agent.service" "$units/"
 echo 'd /storage/.cache/bluetooth 0700 root root - -' >usr/lib/tmpfiles.d/bird-bluetooth.conf
 sed -i '/^StateDirectory=bluetooth$/a BindPaths=/storage/.cache/bluetooth:/var/lib/bluetooth' "$units/bluetooth.service"
 grep -qx 'BindPaths=/storage/.cache/bluetooth:/var/lib/bluetooth' "$units/bluetooth.service"
 sed -i -e 's/^#FastConnectable.*/FastConnectable=true/' -e 's/^#AutoEnable.*/AutoEnable=true/' etc/bluetooth/main.conf
-tar -xf /inputs/dbussy.tgz -C "$vendor" --strip-components=1 --wildcards '*/dbussy.py' '*/ravel.py' '*/COPYING'
-install -m644 "$vendor"/{dbussy,ravel}.py usr/lib/python3.12/site-packages/
-mv "$vendor/COPYING" "$vendor/dbussy.COPYING"
+# Reports go from the radio to the game inside the kernel (CONFIG_BT_HIDP).
+# BlueZ's default sends each through bluetoothd and needs CONFIG_UHID, which
+# this kernel does not have, so no controller could connect.
+sed -i 's/^#UserspaceHID=.*/UserspaceHID=false/' etc/bluetooth/input.conf
+grep -qx UserspaceHID=false etc/bluetooth/input.conf
 
 install -m755 "$scripts"/{run,runemu.sh,suspendmode,setsettings.sh,setemu.sh,volume,chksysconfig,brightness,rocknix-fake-suspend,rocknix-memory-manager,amionline,bezels.sh} \
     "$vendor/hardware/quirks/platforms/H700/bin/ledcontrol" usr/bin/
@@ -293,6 +293,11 @@ bash /recipe/content-tuples.sh /bird/run-content.sh >/tmp/scope/content-tuples.h
     -isystem "$sdk/usr/include/spa-0.2" -isystem "$sdk/usr/include/pipewire-0.3" \
     -o usr/lib/pipewire-0.3/libpipewire-module-bird-audio.so /recipe/bird-audio.c -lpipewire-0.3
 install -m644 /recipe/bird-pipewire.conf usr/share/pipewire/bird.conf
+# The Bluetooth switch and pairing (docs/BLUETOOTH.md).
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -isystem "$sdk/usr/include/dbus-1.0" -isystem "$sdk/usr/lib/dbus-1.0/include" \
+    -o usr/bin/bird-bluetooth /recipe/bird-bluetooth.c -ldbus-1
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \

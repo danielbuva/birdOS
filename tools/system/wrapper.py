@@ -71,15 +71,11 @@ elif [[ -e $guide ]]; then
 fi
 
 ''')
-    # Keep a named pairing agent only when one was actually running.
-    # Do not kill by substring or start an unrelated transient service.
+    # No pairing agent runs outside bird-bluetooth pair. Leave Bluetooth alone.
     replace('        bluetooth enable', '        set_kill')
     replace('function bluetooth()', '### Enable logging')
-    replace('bluetooth disable', 'set_kill stop', '''if [[ $BLUETOOTH_STATE == 1 ]] && systemctl -q is-active bluetooth-agent.service; then
-    systemctl stop bluetooth-agent.service || exit 1
-    trap 'systemctl -q is-active bluetooth.service && systemctl start --no-block bluetooth-agent.service' EXIT
-fi
-''')
+    replace('bluetooth disable', 'set_kill stop')
+    replace('BLUETOOTH_STATE=', '\n')
     replace('        rm ${ROMNAME}.nvmem*', '\n', '        : # retain adjacent NVRAM')
     # Reuse the direct path's policy. Legacy cards keep the upstream
     # destinations. Never launch after a failed generation or migration.
