@@ -107,10 +107,57 @@ tracing, median (range) in ms:
   a Dreamcast state was safe. See
   [foreground saves](../tools/system/README.md#foreground-save-completion).
 
-Cuts to try, in order: faster state compression that still reads old states,
-a cheap thumbnail, then ending the process once saves are synced and the
-display is released. The kiosk does the last and saved 25 ms. No cut may end
-the process before the saves are synced.
+No cut may end the process before its saves are safe or handed over.
+
+## Saving behind the menu
+
+**Proposed, not built.** dani, 2026-12-21: a person never waits for work that
+can run in the background. Leaving a game should need only what the next
+screen needs: a copy of the state, and the display.
+
+| Step | Who | Waits for the card |
+| --- | --- | --- |
+| Copy the state and thumbnail pixels, write the game's own battery save | RetroArch | Battery save only, as now, because it is small and must land first |
+| Hand the state over in RAM, release the display, end | RetroArch | No |
+| Start the writer, bring back the menu | `bird-scope run` | No |
+| Compress, write, sync, rename, then the thumbnail | Writer, in its own scope | Yes, unseen |
+
+**Handover.** The claim `/run/bird/unsaved-ID` already blocks power-off until a
+save is complete, and already holds `N.path` and `N.data` for recovery. The
+handover uses the same files, uncompressed, so a dead writer leaves exactly
+what the [recovery steps](../DEV_WORKFLOW.md#recovering-a-failed-game-save)
+expect. RetroArch writes a file named `job` last, by rename. Only a claim with
+a `job` belongs to the writer. RetroArch then ends without deleting the claim.
+
+**Writer.** `retroarch --bird-write-save ID`, so one implementation owns the
+state format. `bird-scope run` starts it in `bird-save-ID.scope` before it
+drops its lease, and never waits for it. `bird-scope recover` starts a missing
+one. Writers take one lock and run in claim order. Each writes beside the old
+state, syncs, then renames, so the old state stays until the new one is safe.
+It removes `job`, the copies and the claim only after that. A failure keeps
+them. It runs at lower CPU priority than a game, not idle priority, since a
+heavy game must not leave a save in RAM.
+
+**What may run into a pending save**
+
+| Action | Behavior |
+| --- | --- |
+| Browse, or start another game | Never waits |
+| Start the same game | Resumes from the copy in RAM, no wait. Periodic states for it pause until the writer is done |
+| Leave that game again | A second claim, written after the first |
+| Keep an earlier state in a slot | Moves into the writer, so only writers rename a state |
+| Shut down | Screen off at once, then wait for writers, then power off. A failed save still refuses |
+| Standby | Writers are outside the game's scope and keep running. Timed power-off waits |
+| Too little free RAM for the copy | Save before leaving, as today, with the longer kill limit |
+| Power lost before the sync | The old state remains. The exposed time is no longer than today, and faster compression shortens it |
+
+**Then** end the process right after the handover and display release, which
+drops core, sound and library teardown. Estimated from the trace, not
+measured: GB about 70 ms and N64 about 350 ms from signal to process end.
+
+**Order.** The kill fix first, since it is also the fallback. Then the
+handover, writer, resume from RAM and shutdown wait together, since none is
+safe without the others. Then faster compression.
 
 Starting the launcher before the game has gone could hide at most the roughly
 10 ms before its own 3. It needs a second owner of the panel and input, so

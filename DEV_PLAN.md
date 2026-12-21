@@ -45,6 +45,12 @@ component and core, including those whose existing interfaces we retain.
 
 ## Performance priorities
 
+**The user never waits for work that can run in the background** (dani,
+2026-12-21). Do only what the next screen or sound needs, then finish the rest
+safely behind it. Work that protects data must survive the next action and hold
+back power-off. [Saving behind the menu](docs/RETURN_PATH.md#saving-behind-the-menu)
+is the model.
+
 1. **Decrease latency everywhere.** Boot to usable controls, navigation,
    launch, gameplay, media response, return, wake and shutdown share one tier.
 2. **Reduce memory usage.** Measure working sets, peaks and idle residency.
