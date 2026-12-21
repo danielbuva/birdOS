@@ -318,3 +318,21 @@ paired total). No patch from this experiment entered the build.
 This narrows the remaining work but is not a matched H700 Image/DTB or
 QEMU comparison. Keep Task 22 open and leave the installed configuration
 and production pin unchanged.
+
+**Proposed panel refresh, 2026-12-21:** On the same SHA-256-verified
+7.3.10 source, the newer ROCKNIX H700 0110 patch failed only at its
+Kconfig context. Regenerate that hunk by inserting its unchanged
+`DRM_PANEL_MIPI` stanza immediately before `DRM_PANEL_NEC_NL8048HL11`;
+keep the other hunks byte-for-byte. The full refreshed patch passes
+`git apply --check` and applies with zero fuzz. After also applying
+birdOS's existing `sun4i-panel-orientation.patch`, the H700 seed retains
+`CONFIG_DRM_PANEL_MIPI=y` through `olddefconfig`. The individual
+`drivers/gpu/drm/panel/panel-mipi.o` target builds with Debian AArch64
+GCC 14.2.0-19 and binutils 2.44. GCC warns that the DSI probe switch
+does not handle the newer `MIPI_DSI_FMT_RGB101010` value; cover supported
+panel formats and define unsupported-format behavior before adoption.
+
+This clears the stanza placement and object compilation, not the
+HDMI/LCD patch 0002, the dependent board DTS chain, or device display
+validation. No full Image, DTB, guest result, pin change, or integrated
+panel patch.
