@@ -247,8 +247,9 @@ Each step is useful alone and needs neither deferred decision.
    covers install and accept, switching back before acceptance only, an
    older, equal or skipped build, a foreign key, an altered bundle, a
    modified or undescribed base, repair of only damaged files, one update
-   at a time, and a stop at every checkpoint followed by a resume. Not yet
-   done: process-death and guest replays, and removing the pair path once
+   at a time, a stop at every checkpoint, and 69 process deaths across
+   install, switch back and accept, each finished by rerunning the same
+   command. Not yet done: a guest replay, and removing the pair path once
    the lab sets are retired. A card enters this path only through a reader
    install or repair that writes its description.
 3. **Move the USB slot** to owner data. Check that B and C manifests match.

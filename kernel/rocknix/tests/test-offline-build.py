@@ -3,18 +3,43 @@
 import contextlib
 import importlib
 import io
+import multiprocessing
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
 import offline as u
 
 put = importlib.import_module("test-offline").put
 fixture = importlib.import_module("test-offline").fixture
+
+
+def death(argv, operation, nth):
+    """Run the CLI and exit without cleanup at the nth call of one file operation."""
+    owner = {"mkdir": Path, "unlink": Path, "rmdir": Path, "copyfileobj": shutil}.get(operation, os)
+    original = getattr(owner, operation)
+    calls = 0
+
+    def cut(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == nth:
+            if operation == "copyfileobj":
+                args[1].write(args[0].read(1))
+                args[1].flush()
+            else:
+                original(*args, **kwargs)
+            os._exit(91)
+        return original(*args, **kwargs)
+    with patch.object(owner, operation, cut):
+        u.main(argv)
+    os._exit(0)
 
 
 class BuildFixture(unittest.TestCase):
@@ -180,6 +205,57 @@ class OneBuild(BuildFixture):
                 u.accept_build(flash, data, self.pub)
                 self.assertEqual(u.stored_builds(data), ["v2"])
                 shutil.rmtree(self.root/f"cut{stop}")
+
+    def test_process_death_at_every_write(self):
+        v2 = self.bundle("v2", 2, 1)
+        spawn = multiprocessing.get_context("spawn")
+        snapshot = self.root/"snapshot"
+        quiet = contextlib.redirect_stdout(io.StringIO())
+
+        def save():
+            shutil.rmtree(snapshot, ignore_errors=True)
+            for part in ("boot", "data"):
+                shutil.copytree(self.root/part, snapshot/part)
+
+        def restore():
+            for part in ("boot", "data"):
+                shutil.rmtree(self.root/part)
+                shutil.copytree(snapshot/part, self.root/part)
+
+        cuts = 0
+        for action, end in (("build-install", "v2"), ("build-revert", "v1"),
+                            ("build-install", "v2"), ("build-accept", "v2")):
+            argv = [action, str(self.flash), str(self.data)] + (
+                [str(v2)] if action == "build-install" else []) + [str(self.pub)]
+            save()
+            for operation in ("mkdir", "copyfileobj", "replace", "rename", "unlink", "rmdir"):
+                for nth in range(1, 200):
+                    restore()
+                    proc = spawn.Process(target=death, args=(argv, operation, nth))
+                    proc.start()
+                    proc.join(60)
+                    code = proc.exitcode
+                    proc.close()
+                    self.assertIn(code, (0, 91), (action, operation, nth))
+                    if code == 0:
+                        break
+                    cuts += 1
+                    # After any death one intact build is selected, and
+                    # running the same command again finishes the job.
+                    self.assertIn(self.active(), ("v1", "v2"), (action, operation, nth))
+                    with quiet:
+                        u.main(argv)
+                    self.assertEqual(self.active(), end, (action, operation, nth))
+            restore()
+            with quiet:
+                u.main(argv)
+            self.assertEqual(self.active(), end)
+        self.assertEqual(u.stored_builds(self.data), ["v2"])
+        for root in (self.flash, self.data):
+            self.assertFalse(list(root.rglob(u.SCRATCH)))
+            self.assertFalse(list(root.rglob("*.installing")))
+        self.assertGreater(cuts, 20)
+        print(f"{cuts} process deaths: install, switch back, install, accept")
 
     def test_cli(self):
         v2 = self.root/"cli-bundle"

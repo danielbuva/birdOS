@@ -898,7 +898,9 @@ def revert_build(flash, data, public):
     others = [n for n in stored_builds(data) if n != active["release"]]
     require(len(others) == 1, "no previous build to switch back to")
     previous = installed_build(flash, data, public, others[0])
-    require(previous["build"] < active["build"], "the other build is not the previous one")
+    if previous["build"] > active["build"]:
+        sync_volume(flash)  # A retry after the selector already moved back.
+        return dict(action="reverted", release=active["release"])
     select_build(flash, data, previous, public)
     return dict(action="reverted", release=previous["release"])
 
