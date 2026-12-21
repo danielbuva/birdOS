@@ -38,6 +38,19 @@ class Graph(unittest.TestCase):
         catalog_paths = {row["id"]:(row["folder"]+":"+row["core"], row["packs"][0])
                          for row in public["options"] if row["id"] in eligible and row.get("core")}
         catalog_paths.update(music=("LISTEN:mpv","mpv"), movies=("WATCH:mpv","mpv"))
+        # Check locked identities, not yesterday's total. The common locks
+        # may legitimately gain or lose sources without changing selection.
+        def locked_rows(name):
+            return [line.split() for line in (RECIPE/name).read_text().splitlines()
+                    if line.strip() and not line.lstrip().startswith("#")]
+        common_locks = {name for _, name, _ in locked_rows("sources")} | {
+            "boot/" + name for _, name, _ in locked_rows("boot.sources")}
+        core_locks = {}
+        for _, name, _, checkout, _, _ in locked_rows("cores.lock"):
+            suffix = "" if checkout == "." else "-" + checkout.rsplit("/", 1)[-1]
+            key = "core-" + name.replace("_", "-")
+            core_locks.setdefault(key, set()).add(f"core/{name}{suffix}.tgz")
+        stocked = common_locks.union(*core_locks.values())
         cases = [(), tuple(eligible), *((x,) for x in eligible), *combinations(eligible,2)]
         self.assertEqual(len(cases),327)
         for options in cases:
@@ -47,8 +60,11 @@ class Graph(unittest.TestCase):
                 self.assertEqual({v["choice"]:(v["selector"],v["provider"]) for v in facts["routes"]},expected)
                 owners = {p for _,p in expected.values()}
                 self.assertEqual({v["id"] for v in facts["providers"]}, owners)
-                self.assertEqual(len(facts["build_scope"]["existing_top_level_names"]),83)
+                self.assertEqual(set(facts["build_scope"]["existing_top_level_names"]), stocked)
                 original = {x["file"] for x in facts["top_level_archives"]}
+                expected_archives = common_locks.union(
+                    *(core_locks[owner] for owner in owners if owner != "mpv"))
+                self.assertEqual(original, expected_archives)
                 defer = set(facts["build_scope"]["deferred_top_level_names"])
                 self.assertTrue(original.isdisjoint(defer))
                 self.assertEqual(original|defer,set(facts["build_scope"]["existing_top_level_names"]))
@@ -57,10 +73,8 @@ class Graph(unittest.TestCase):
         full = r.compile_plan(choice(*eligible))
         self.assertEqual(len(full["build_scope"]["requested_cores"]),16)
         self.assertEqual(len(full["providers"]),17)
-        self.assertEqual(len(full["top_level_archives"]),47)
         common = {r["file"] for r in full["top_level_archives"] if r["lock"] == "boot.sources"}
         self.assertTrue({"boot/musl-1.2.6.tar.gz", "boot/fortify-headers-3.0.2.tar.gz"} <= common)
-        self.assertEqual(len(full["build_scope"]["deferred_top_level_names"]),36)
 
     def test_early_core_selection(self):
         with tempfile.TemporaryDirectory() as tmp:
