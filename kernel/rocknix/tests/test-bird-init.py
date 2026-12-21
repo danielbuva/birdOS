@@ -134,6 +134,14 @@ def main():
             wait_for(lambda: ask("state needs-bus").startswith("running"), "a stopped requirement pulled in")
             wait_for(lambda: lines(root / "bus") == ["bus", "bus"], "the bus started again")
 
+            # A bus name for readiness, asked of a fake dbus-send.
+            fake = root / "dbus-send"
+            fake.write_text('#!/bin/sh\nfor a; do n=${a#string:}; done\n[ -e "$T/name-$n" ]\n')
+            fake.chmod(0o755)
+            assert ask("start needs-named") == "ok"
+            wait_for(lambda: (root / "needs-named").exists(), "a requirement up once on the bus")
+            assert ask("state needs-named").startswith("done")
+
             # The systemctl-shaped client in the same binary.
             ctl_bin = tmp / "systemctl"
             ctl_bin.symlink_to(binary)
@@ -147,6 +155,13 @@ def main():
             assert systemctl("start", "broken").returncode == 1
             assert systemctl("start", "nothing").returncode == 1
             assert systemctl("list-units").returncode == 1
+            # start returns once the service is ready, like systemd's Type=dbus.
+            assert systemctl("stop", "named").returncode == 0
+            wait_for(lambda: ask("state named").startswith("stopped"), "named stopped")
+            (root / "name-test.named").unlink()
+            assert systemctl("start", "named").returncode == 0
+            assert (root / "name-test.named").exists(), "start returned before the bus name"
+            assert systemctl("is-active", "named").stdout.strip() == "active"
 
             # Transient services from the systemd-run shim in the same binary.
             run_bin = tmp / "systemd-run"

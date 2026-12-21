@@ -739,6 +739,123 @@ for dir in dev sys proc run; do "$B" mount --move /$dir /sysroot/$dir; done
 exec "$B" switch_root /sysroot /usr/lib/systemd/systemd
 """
 
+# bird-init as the real PID 1 (docs/SUPERVISOR.md), bound over systemd and its
+# two clients in this guest only. The masks stand in for the same hardware
+# the systemd handoff masks.
+BIRD_INIT_ENTER = br"""
+for target in /usr/lib/systemd/systemd /usr/bin/systemctl /usr/bin/systemd-run; do
+    "$B" mount --bind /bird-init "/sysroot$target"
+done
+"$B" mkdir -p /run/bird/mask
+for unit in essway input powerstate; do : >/run/bird/mask/$unit; done
+"$B" cp /bird-dev /check-bird /run/bird/
+"""
+CHECK_BIRD = r"""#!/bin/bash
+exec > >(while IFS= read -r line; do printf 'MESSAGE=%s\n' "$line"; done >/run/check.log) 2>&1
+PS4='+ $SECONDS s, line $LINENO: '
+trap 'echo "CHECK FAILED with status $? at $SECONDS s, line $LINENO: $BASH_COMMAND"; set +x; tail -n 8 /run/bird/log/*; sleep 1; /usr/bin/busybox reboot -f' EXIT
+set -ex
+test -S /run/bird/init.sock
+test "$(cat /proc/1/comm)" = systemd  # the bound path; the code is bird-init
+mountpoint -q /dev/pts
+mountpoint -q /dev/shm
+test /dev/stdout -ef /proc/self/fd/1
+ip -o addr show dev lo | grep -q 'inet 127.0.0.1/8'
+cat /var/log/boot.log || :
+if grep -q 'Bird autostart step failed:' /var/log/boot.log; then exit 1; fi
+for unit in bird-mounts bird-dev bird-dev-watch pipewire wireplumber pipewire-pulse seatd \
+            rocknix-automount bird-prepare-profiles rocknix-autostart; do
+    systemctl is-active "$unit"
+done
+# The bus and the network stack start only on request.
+for unit in dbus bluetooth iwd NetworkManager systemd-resolved; do
+    if systemctl -q is-active "$unit"; then exit 1; fi
+done
+test -S /run/seatd.sock
+test -S /run/pipewire/pipewire-0
+# Its clients use XDG_RUNTIME_DIR; systemd's socket unit added /run/pulse/native.
+test -S /run/0-runtime-dir/pulse/native
+test -e /storage/.configured
+test -f /run/bird/application-contract-ready
+for mount in assets cores joypads database overlays shaders; do mountpoint "/tmp/$mount"; done
+test -s /tmp/cores/gambatte_libretro.so
+
+# The USB link: systemd-run makes transient services (bird-init.c).
+/flash/bird/bird-usb-link.sh start
+test ! -e /run/bird/usb
+modprobe veth
+ip link add gadget type veth peer name mac
+ip addr add 10.55.0.2/30 dev mac
+ip link set mac up
+mkdir -p /tmp/config/usb_gadget /tmp/udc /storage/bird-data/Bird/dev
+touch /tmp/udc/fixture
+ssh-keygen -t ed25519 -N '' -q -f /tmp/owner
+cp /tmp/owner.pub /storage/bird-data/Bird/dev/authorized_keys
+BIRD_USB_CONFIGFS=/tmp/config BIRD_USB_UDC_ROOT=/tmp/udc /flash/bird/bird-usb-link.sh up
+systemctl is-active bird-usb-dhcp bird-usb-sshd
+{ printf '10.55.0.1 '; cat /storage/.cache/bird-usb/ssh_host_ed25519_key.pub; } >/tmp/known
+opts=(-o BindAddress=10.55.0.2 -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=yes
+      -o UserKnownHostsFile=/tmp/known -i /tmp/owner)
+for ((i=0;i<50;i++)); do test ! -s /run/bird/usb/sshd.pid || break; sleep .05; done
+test "$(ssh -n "${opts[@]}" root@10.55.0.1 'id -u')" = 0
+sftp -b - "${opts[@]}" root@10.55.0.1 <<<'get /etc/os-release /tmp/received'
+cmp /etc/os-release /tmp/received
+# sshd restarts on failure, as its systemd-run properties ask.
+old=$(cat /run/bird/usb/sshd.pid)
+kill -9 "$old"
+for ((i=0;i<60;i++)); do test "$(cat /run/bird/usb/sshd.pid 2>/dev/null)" = "$old" || break; sleep .1; done
+test "$(ssh -n "${opts[@]}" root@10.55.0.1 'id -u')" = 0
+systemctl stop bird-usb-sshd bird-usb-dhcp
+for unit in bird-usb-sshd bird-usb-dhcp; do
+    if systemctl -q is-active "$unit"; then exit 1; fi
+done
+
+# A scope is a cgroup at systemd's path that the caller moves into.
+test "$(systemd-run --quiet --scope --collect --unit=check-scope -- cat /proc/self/cgroup)" = 0::/system.slice/check-scope.scope
+
+# The network stack on request. No Wi-Fi adapter: degraded readiness.
+modprobe cfg80211
+rc=0
+/flash/bird/bird-network.sh start-interactive || rc=$?
+test "$rc" = 1
+grep -q 'request readiness=degraded' /storage/bird-data/Bird/log/network-latest.log
+# In this emulated guest iwd sometimes waits in the kernel for a crypto
+# algorithm (crypto_larval_wait) for up to the kernel's 60 s limit.
+for ((i=0;i<700;i++)); do systemctl -q is-active NetworkManager && break; sleep .1; done
+p=$(head -1 /sys/fs/cgroup/bird/iwd/cgroup.procs)
+echo "network up after $i tenths; iwd waits in $(cat /proc/$p/wchan)"
+for unit in dbus NetworkManager iwd systemd-resolved systemd-timesyncd; do systemctl is-active "$unit"; done
+timeout 3 iwctl device list
+mkdir -p /tmp/sdio/{drivers/rtw88_8821cs,devices/mmc2:0001:1}
+echo sdio:c07v024CdC821 >/tmp/sdio/devices/mmc2:0001:1/modalias
+BIRD_SDIO_BUS=/tmp/sdio /flash/bird/bird-network.sh stop
+test ! -e /run/bird/network-request
+for ((i=0;i<60;i++)); do systemctl -q is-active NetworkManager || break; sleep .1; done
+for unit in NetworkManager iwd systemd-resolved systemd-timesyncd; do
+    if systemctl -q is-active "$unit"; then exit 1; fi
+done
+
+# Bluetooth: a software stack registers an agent without an adapter.
+modprobe bluetooth
+systemctl start bluetooth-agent
+for ((i=0;i<80;i++)); do test ! -s /run/bt_agent_status || break; sleep .1; done
+systemctl is-active bluetooth bird-audio-bus bluetooth-agent wireplumber
+pid=$(cat /sys/fs/cgroup/bird/bluetooth/cgroup.procs)
+test /proc/"$pid"/root/var/lib/bluetooth -ef /storage/.cache/bluetooth
+grep -q /var/lib/bluetooth /proc/"$pid"/mountinfo
+grep -q 'Agent registered' /var/log/bluetooth-agent.log
+systemctl stop bluetooth
+for unit in bluetooth bluetooth-agent; do
+    for ((i=0;i<50;i++)); do systemctl -q is-active "$unit" || break; sleep .1; done
+    if systemctl -q is-active "$unit"; then exit 1; fi
+done
+cat /run/bird/log/init
+echo 'PASS bird-init handoff'
+trap - EXIT
+systemctl poweroff
+sleep 30
+"""
+
 
 # The ordinary FAT checks have finished. Reuse their loop number for the
 # complete private image. Linux parses its MBR and mounts both filesystems.
@@ -785,7 +902,7 @@ def append_spare(archive, image, used):
         out.write(trailer + bytes(-(len(header) + used + len(trailer)) % 512))
 
 
-def handoff_initrd(boot, expected, multilib=False, packs=False, sectors=None, lab_usb=None):
+def handoff_initrd(boot, expected, multilib=False, packs=False, sectors=None, lab_usb=None, bird_init=None):
     recipe = runpy.run_path(str(Path(__file__).with_name("check-boot.py")))
     native = expected == "v6.23-native"
     prepare, enter = PREPARE, ENTER
@@ -808,6 +925,11 @@ def handoff_initrd(boot, expected, multilib=False, packs=False, sectors=None, la
     elif expected != "source-test":  # an installed layout A release
         prepare = prepare.replace(b"source-test", expected.encode()).replace(
             b"MUOS/runtime/ROCKNIX-STORAGE", b"Bird/runtime/storage.ext4")
+    if bird_init:
+        switch = b'for dir in dev sys proc run; do'
+        if enter.count(switch) != 1:
+            raise ValueError("unexpected handoff entry")
+        enter = enter.replace(switch, BIRD_INIT_ENTER.lstrip(b"\n") + switch)
     release, overlay = recipe["release_overlay"](boot, boot / "fixture", handoff=(prepare, enter))
     if release != expected:
         raise ValueError("only the private source fixture can enter this guest")
@@ -852,6 +974,10 @@ grep -q '&& bird_prepare_provider && start_display_and_services' /flash/bird/run
         probe = probe.replace(b"set -ex\n", b"set -ex\n" + check, 1)
         probe = probe.replace(b"10.55.0.", b"10.55." + slot.encode() + b".")
     buf.extend(record("check", probe, 0o100755))
+    if bird_init:
+        for name in ("bird-init", "bird-dev"):
+            buf.extend(record(name, (Path(bird_init) / name).read_bytes(), 0o100755))
+        buf.extend(record("check-bird", CHECK_BIRD.encode(), 0o100755))
     media_probe(buf, "media-check")
     buf.extend(record("noop", b"#!/bin/sh\nexit 0\n", 0o100755))
     if not sectors:
@@ -951,7 +1077,10 @@ def journal(memory):
     found = {}
     for match in re.finditer(rb"MESSAGE=([\x20-\x7e\t]{1,400})", memory):
         found.setdefault(match[1].decode(), match.start())
-    return list(found)
+    # bird-init's own log (/run/bird/log/init) has no journal fields.
+    for match in re.finditer(rb"(?<=\n)([0-9]{1,3}\.[0-9]{3} (?:bird-init|[a-z0-9-]+ (?:start|exit|masked|skipped|stop|killed|failed|did not)|[a-z0-9-]+: )[\x20-\x7e]{0,200})(?=\n)", memory):
+        found.setdefault("init: " + match[1].decode(), match.start())
+    return sorted(found, key=found.get) if any(k.startswith("init: ") for k in found) else list(found)
 
 
 def run_guest(cmd, bound, folder):
@@ -1006,6 +1135,9 @@ if __name__ == "__main__":
     parser.add_argument("--handoff", action="store_true")
     parser.add_argument("--release", help="installed layout A release, for handoff only")
     parser.add_argument("--lab-usb", nargs=2, metavar=("SLOT", "PUBLIC_KEY"))
+    parser.add_argument("--bird-init", metavar="DIR",
+                        help="handoff to bird-init and bird-dev from DIR, built with "
+                             "BIRD_INIT_CHECK=/run/bird/check-bird and BIRD_DEV=/run/bird/bird-dev")
     parser.add_argument("--spare", nargs=2, metavar=("IMAGE", "USED"),
                         help="boot the populated extent of a freshly assembled multilib image")
     args = parser.parse_args()
@@ -1019,6 +1151,8 @@ if __name__ == "__main__":
         parser.error("native requires the native provider set")
     if args.packs and (args.providers or args.multilib):
         parser.error("packs require the split source image")
+    if args.bird_init and (not args.handoff or args.spare):
+        parser.error("bird-init needs the plain handoff")
     if args.handoff and (args.overrides or args.providers):
         parser.error("handoff requires the complete source fixture only")
     with tempfile.TemporaryDirectory() as folder:
@@ -1032,7 +1166,8 @@ if __name__ == "__main__":
                 image = Path(args.spare[0])
                 sectors = image.stat().st_size // 512
                 append += " rootfstype=ramfs"
-            archive.write_bytes(handoff_initrd(args.boot, expected, args.multilib, args.packs, sectors, args.lab_usb))
+            archive.write_bytes(handoff_initrd(args.boot, expected, args.multilib, args.packs, sectors,
+                                               args.lab_usb, args.bird_init))
             if args.spare:
                 append_spare(archive, image, int(args.spare[1]))
         else:
@@ -1054,5 +1189,6 @@ if __name__ == "__main__":
         bound = 120 if args.handoff and args.native else 180 if args.multilib or args.native else 90
         run_guest(cmd, bound, Path(folder))
         print("PASS spare FAT and exFAT to source services" if args.spare else
+              "PASS verified FAT to bird-init" if args.bird_init else
               "PASS verified FAT to source services" if args.handoff else
               "PASS source service handoff " + ("with fresh seed" if args.fresh else "with overrides" if args.overrides else "with defaults"))

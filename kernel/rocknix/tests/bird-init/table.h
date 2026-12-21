@@ -1,7 +1,7 @@
 /* Shared host and minimal QEMU PID 1 test table. */
 static const char *const common_env[] = { "PATH=/usr/bin:/bin", "T=" TROOT, NULL };
 static const struct { const char *what, *where, *type, *opts; unsigned long flags; } mounts[] = { { 0 } };
-static const struct { const char *path; mode_t mode; } directories[] = {
+static const struct { const char *path; mode_t mode; const char *owner; } directories[] = {
     { "/run", 0755 }, { "/run/bird", 0755 }, { "/run/bird/log", 0750 },
     { "/sys", 0755 }, { "/sys/fs", 0755 }, { "/sys/fs/cgroup", 0755 },
     { "/run/bird/mask", 0755 }, { "/run/bird/mask/masked", 0755 }, { "/storage", 0755 }, { "/storage/.cache", 0755 },
@@ -24,6 +24,7 @@ static const struct { const char *file, *value; } sysctls[] = { { 0 } };
 #define BUS_DELAY "sleep 0.3"
 #define BUS_READY "/bus-ready"
 #define POST_MARK MARK("post")
+#define BIRD_DBUS_SEND TROOT "/dbus-send"
 #endif
 static const struct service services[] = {
     /* Ordering: b waits for a to finish, c only for b to start. */
@@ -50,6 +51,13 @@ static const struct service services[] = {
     { .name = "after-bus", .kind = ONESHOT, .after = "bus", .argv = SH(MARK("after-bus")) },
     { .name = "needs-bus", .kind = SIMPLE, .on_demand = true, .after = "bus", .requires = "bus",
       .argv = SH("[ -e $T/bus-ready ] && exec sleep 100") },
+#ifndef BIRD_INIT_GUEST
+    /* Up once its name is on the bus, asked through a fake dbus-send. */
+    { .name = "named", .kind = SIMPLE, .on_demand = true, .ready_bus = "test.named",
+      .argv = SH("sleep 0.3; " MARK("name-test.named") "; exec sleep 100") },
+    { .name = "needs-named", .kind = ONESHOT, .on_demand = true, .after = "named", .requires = "named",
+      .argv = SH("[ -e $T/name-test.named ] && " MARK("needs-named")) },
+#endif
     /* Ignores TERM: killed at its deadline. Stopped first, so its post runs. */
     { .name = "stubborn", .kind = SIMPLE, .stop_ms = 300, .post = SH(POST_MARK),
       .argv = SH("trap '' TERM; echo s >>$T/order2; while :; do sleep 1; done") },

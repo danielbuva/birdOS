@@ -287,7 +287,8 @@ trials need the Mac.
    AArch64. `test-bird-init.py` checks ordering, requirements, conditions,
    restarts, on-demand starts, the socket, the `systemctl` verbs and an
    ordered stop with a kill deadline, outside PID 1 in a Linux container.
-   Ran as PID 1 in the C trial above; not in any SYSTEM or guest yet. `bird-init` mounts, creates the runtime tree,
+   Ran as PID 1 in the C trial above, and in the 2048 MiB handoff guest
+   (below); not yet in any SYSTEM. `bird-init` mounts, creates the runtime tree,
    applies sysctls, runs the service table with restart rules, reaps,
    logs and shuts down in order. Passes `build.sh boot-test` and the 2048 MiB
    handoff fixture with systemd removed from SYSTEM.
@@ -310,9 +311,33 @@ trials need the Mac.
    (`--unit`, `--setenv`, `Restart=on-failure`, `RestartSec=`, `--no-block`);
    `--scope` makes the cgroup at the systemd path and moves the caller in.
    Other properties, `--wait` and `--pipe` are refused. Checked in
-   `test-bird-init.py` and by hand in the C trial; the USB link itself
-   needs the real install.  `bird-scope` on cgroup2,
-   the command socket and shim, and Bluetooth and Wi-Fi checks.
+   `test-bird-init.py`, by hand in the C trial and in the handoff guest.
+   **Handoff guest.** `check-system.py GUEST --handoff --multilib --bird-init
+   DIR` boots a composed guest (`trial.sh compose`) through the verified FAT,
+   mount-storage and post-flash into the source SYSTEM, with `bird-init`
+   bound over systemd, `systemctl` and `systemd-run`. Build both binaries
+   static with `-DBIRD_INIT_CHECK='"/run/bird/check-bird"'
+   -DBIRD_DEV='"/run/bird/bird-dev"'`. The check runs as a table service
+   and requires: the boot services, nothing on the bus before a request,
+   PipeWire and seatd sockets, the application contract, the USB link up
+   through `systemd-run` with SSH, SFTP and an sshd restart, a scope at the
+   systemd path, the network stack started and stopped by
+   `bird-network.sh`, and the Bluetooth agent with the pairing folder bound.
+   It powers off through `systemctl poweroff`. On a failure the guest memory
+   dump also shows `bird-init`'s own log. Passed 4 of 4 with the rc4
+   multilib SYSTEM on 2026-12-21. Gaps it found and that are now fixed:
+   no `/dev/fd` and std links (process substitution failed), no `/dev/pts`
+   or `/dev/shm`, loopback down (local TCP timed out), the resolved and
+   timesyncd folders owned by root, Bluetooth's state folder not bound to
+   `/storage/.cache/bluetooth` (pairings would be lost), and `systemctl start`
+   returning before a daemon was ready. A SIMPLE service can now name a
+   `ready_bus`; it reports `starting` until `dbus-send` finds the name on
+   the bus (polled every 20 ms, 10 s limit), as systemd's `Type=dbus`.
+   PipeWire's Pulse socket is at `/run/0-runtime-dir/pulse/native`, where
+   its clients look; systemd's socket unit also made `/run/pulse/native`.
+   In this emulated guest iwd sometimes waits in the kernel's
+   `crypto_larval_wait` for several seconds; the check allows 70 s.
+
 4. **C trial.** `trial.sh` with `bird-init` as PID 1, alternated against the
    systemd SYSTEM, n=5: application contract, queued game PCM and second
    flip, idle PSS after six seconds, wakeups per idle minute, SYSTEM bytes.

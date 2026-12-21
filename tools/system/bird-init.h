@@ -24,7 +24,8 @@ static const struct { const char *what, *where, *type, *opts; unsigned long flag
 };
 
 /* From the tmpfiles.d inputs that have a consumer on this device. */
-static const struct { const char *path; mode_t mode; } directories[] = {
+/* An owner is a name in the image's /etc/passwd, for daemons that drop to it. */
+static const struct { const char *path; mode_t mode; const char *owner; } directories[] = {
     { "/run/bird", 0755 },
     { "/run/bird/log", 0750 },
     { "/run/user", 0755 },
@@ -34,14 +35,14 @@ static const struct { const char *path; mode_t mode; } directories[] = {
     { "/run/pipewire", 0755 },     /* systemd's RuntimeDirectory=pipewire */
     { "/run/udev", 0755 },
     { "/run/systemd", 0755 },
-    { "/run/systemd/resolve", 0755 }, /* RuntimeDirectory= of the network stack */
-    { "/run/systemd/timesync", 0755 },
+    { "/run/systemd/resolve", 0755, "systemd-resolve" }, /* RuntimeDirectory= of the network stack */
+    { "/run/systemd/timesync", 0755, "systemd-timesync" },
     { "/var/run/0-runtime-dir", 0700 },
     { "/var/log", 0755 },
     { "/var/cache", 0755 },
     { "/var/lib", 0755 },
     { "/var/lib/systemd", 0755 },
-    { "/var/lib/systemd/timesync", 0755 },
+    { "/var/lib/systemd/timesync", 0755, "systemd-timesync" },
     { "/var/spool", 0755 },
     { "/var/empty", 0600 },
     { "/var/tmp", 01777 },
@@ -66,6 +67,9 @@ static const struct { const char *path; mode_t mode; } directories[] = {
     { "/storage/.cache/iwd", 0755 },
     { "/storage/.cache/iwd/ap", 0755 },
     { "/storage/.cache/ssh", 0755 },
+    { "/storage/.cache/bluetooth", 0700 }, /* bluetooth.service's BindPaths= */
+    { "/var/lib/bluetooth", 0700 },
+    { "/run/bird-powerstate", 0700 },     /* powerstate's RuntimeDirectory= */
     { "/storage/.ssh", 0700 },
 };
 
@@ -172,23 +176,34 @@ static const struct service services[] = {
      * at boot, so it restarts once the bus is up to see BlueZ. */
     { .name = "bluetooth", .kind = SIMPLE, .on_demand = true, .after = "dbus", .requires = "dbus",
       .if_exists = "/sys/class/bluetooth", .argv = ARGV("/usr/libexec/bluetooth/bluetoothd"),
+      .binds = ARGV("/storage/.cache/bluetooth /var/lib/bluetooth"), .ready_bus = "org.bluez",
       .restart = ON_FAILURE, .restart_ms = 1000 },
     { .name = "bird-audio-bus", .kind = ONESHOT, .on_demand = true, .after = "bluetooth",
       .requires = "dbus", .argv = ARGV("/usr/bin/systemctl", "restart", "wireplumber") },
     { .name = "bluetooth-agent", .kind = SIMPLE, .on_demand = true, .after = "bluetooth bird-audio-bus",
       .requires = "bluetooth bird-audio-bus", .argv = ARGV("/usr/bin/rocknix-bluetooth-agent") },
-    /* The network stack, from bird-network.sh. Not yet tried under bird-init. */
+    /* The network stack, from bird-network.sh. As with systemd's Type=dbus
+     * and notify units, a start returns once the daemon is on the bus. */
     { .name = "systemd-rfkill", .kind = SIMPLE, .on_demand = true,
       .argv = ARGV("/usr/lib/systemd/systemd-rfkill") },
     { .name = "systemd-resolved", .kind = SIMPLE, .on_demand = true, .after = "dbus", .requires = "dbus",
-      .argv = ARGV("/usr/lib/systemd/systemd-resolved"), .restart = ON_FAILURE, .restart_ms = 1000 },
+      .argv = ARGV("/usr/lib/systemd/systemd-resolved"), .restart = ON_FAILURE, .restart_ms = 1000,
+      .ready_bus = "org.freedesktop.resolve1" },
     { .name = "systemd-timesyncd", .kind = SIMPLE, .on_demand = true, .after = "dbus", .requires = "dbus",
-      .argv = ARGV("/usr/lib/systemd/systemd-timesyncd"), .restart = ON_FAILURE, .restart_ms = 1000 },
+      .argv = ARGV("/usr/lib/systemd/systemd-timesyncd"), .restart = ON_FAILURE, .restart_ms = 1000,
+      .ready_bus = "org.freedesktop.timesync1" },
     { .name = "iwd", .kind = SIMPLE, .on_demand = true, .after = "dbus", .requires = "dbus",
       .if_exists = "/run/bird/network-request", .argv = ARGV("/usr/lib/iwd"),
-      .restart = ON_FAILURE, .restart_ms = 1000 },
+      .restart = ON_FAILURE, .restart_ms = 1000, .ready_bus = "net.connman.iwd" },
     { .name = "NetworkManager", .kind = SIMPLE, .on_demand = true, .after = "dbus iwd", .requires = "dbus",
-      .argv = ARGV("/usr/sbin/NetworkManager", "--no-daemon"), .restart = ON_FAILURE, .restart_ms = 1000 },
+      .argv = ARGV("/usr/sbin/NetworkManager", "--no-daemon"), .restart = ON_FAILURE, .restart_ms = 1000,
+      .ready_bus = "org.freedesktop.NetworkManager" },
+#ifdef BIRD_INIT_CHECK
+    /* Guest checks only (tools/system/check-system.py --bird-init). */
+    { .name = "bird-check", .kind = ONESHOT,
+      .after = "rocknix-autostart rocknix-automount pipewire-pulse seatd bird-mounts",
+      .argv = ARGV(BIRD_INIT_CHECK) },
+#endif
     /* The USB link, kiosk compositor and content guard start as
      * transient services through the systemd-run shim (bird-init.c). */
 };

@@ -20,7 +20,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <net/if.h>
 #include <sys/epoll.h>
+#include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/prctl.h>
 #include <sys/reboot.h>
@@ -60,6 +62,7 @@ struct service {
     const char *const *binds;   /* "SRC DST" binds, or "ro PATH"; implies private mounts */
     const char *const *env;     /* added to the common environment */
     const char *ready_path;     /* SIMPLE: up once this exists, not at fork */
+    const char *ready_bus;      /* SIMPLE: up once this name is on the system bus */
 };
 
 #ifdef BIRD_INIT_TABLE
@@ -86,7 +89,7 @@ static const struct service *svc_at(size_t i)
 
 static struct {
     enum state state;
-    pid_t pid, post_pid;
+    pid_t pid, post_pid, check_pid;
     int status;
     long long deadline;         /* restart or kill time, monotonic ns */
     long long started, ready;
@@ -261,6 +264,35 @@ static void arm_timer(void);
  * before it counts as up anyway so nothing waits forever. */
 #define READY_POLL_MS 5
 #define READY_LIMIT_MS 10000
+/* A bus name is asked of the bus daemon, a process each time, so less often.
+ * systemd's Type=dbus waits the same way before a start returns. */
+#define READY_BUS_MS 20
+#ifndef BIRD_DBUS_SEND
+#define BIRD_DBUS_SEND "/usr/bin/dbus-send"
+#endif
+
+static void check_bus(int i)
+{
+    char dest[160];
+    snprintf(dest, sizeof dest, "string:%s", SVC(i).ready_bus);
+    pid_t pid = fork();
+    if (pid) {
+        run[i].check_pid = pid > 0 ? pid : 0;
+        return;
+    }
+    sigset_t all;
+    sigemptyset(&all);
+    sigprocmask(SIG_SETMASK, &all, NULL);
+    int null = open("/dev/null", O_RDWR);
+    if (null < 0 || dup2(null, 0) < 0 || dup2(null, 1) < 0 || dup2(null, 2) < 0)
+        _exit(126);
+    char *env[64];
+    build_env(&SVC(i), env, ARRAY(env));
+    execve(BIRD_DBUS_SEND, (char *const[]){ "dbus-send", "--system", "--print-reply",
+           "--dest=org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.GetNameOwner",
+           dest, NULL }, env);
+    _exit(127);
+}
 
 static bool awaiting_ready(size_t i)
 {
@@ -296,7 +328,7 @@ static void start(int i)
     run[i].state = RUNNING;
     run[i].started = now();
     run[i].ready = 0;
-    if (s->kind == SIMPLE && !s->ready_path)
+    if (s->kind == SIMPLE && !s->ready_path && !s->ready_bus)
         run[i].ready = run[i].started;
     else if (s->kind == SIMPLE) {
         run[i].deadline = run[i].started + READY_POLL_MS * MS;
@@ -427,6 +459,14 @@ static void reap(void)
                 run[i].post_pid = 0;
                 break;
             }
+            if (run[i].check_pid == pid) {
+                run[i].check_pid = 0;
+                if (awaiting_ready(i) && WIFEXITED(status) && !WEXITSTATUS(status)) {
+                    run[i].ready = now();
+                    schedule();
+                }
+                break;
+            }
         }
     }
 }
@@ -458,13 +498,17 @@ static void timer(void)
             run[i].state = WAITING;
             start((int)i);
         } else if (awaiting_ready(i)) {
-            bool there = !access(path(SVC(i).ready_path), F_OK);
+            const char *what = SVC(i).ready_bus ? SVC(i).ready_bus : SVC(i).ready_path;
+            bool there = !SVC(i).ready_bus && !access(path(SVC(i).ready_path), F_OK);
             if (there || t - run[i].started > READY_LIMIT_MS * MS) {
                 run[i].ready = t;
                 if (!there)
-                    say("%s: no %s after %d ms, counting it as up", SVC(i).name,
-                        SVC(i).ready_path, READY_LIMIT_MS);
+                    say("%s: no %s after %d ms, counting it as up", SVC(i).name, what, READY_LIMIT_MS);
                 schedule();
+            } else if (SVC(i).ready_bus) {
+                if (!run[i].check_pid)
+                    check_bus((int)i);
+                run[i].deadline = t + READY_BUS_MS * MS;
             } else {
                 run[i].deadline = t + READY_POLL_MS * MS;
             }
@@ -551,7 +595,7 @@ static void run_transient(const char *msg, size_t len, char *reply, size_t n)
         size_t j = TABLE_N + (size_t)k;
         if (!transient[k].name || (run[j].state != RUNNING && run[j].state != WAITING &&
                                    run[j].state != RESTARTING && run[j].state != STOPPING &&
-                                   !run[j].pid && !run[j].post_pid))
+                                   !run[j].pid && !run[j].post_pid && !run[j].check_pid))
             slot = k;
     }
     if (slot < 0 || len > sizeof transient_store[0].buf) {
@@ -633,7 +677,9 @@ static void control(void)
         if (!run[i].pid)
             start(i);
     } else if (!strcmp(buf, "state")) {
-        snprintf(reply, sizeof reply, "%s %s %d", names[run[i].state],
+        /* A SIMPLE service not yet ready is "starting", as systemd's
+         * activating: start waits through it and is-active is false. */
+        snprintf(reply, sizeof reply, "%s %s %d", awaiting_ready(i) ? "starting" : names[run[i].state],
                  SVC(i).kind == SIMPLE ? "simple" : "oneshot", run[i].pid);
     } else {
         snprintf(reply, sizeof reply, "unknown");
@@ -660,10 +706,32 @@ static void early_mounts(void)
         { "devtmpfs", "/dev", "devtmpfs", "mode=755", MS_NOSUID },
         { "tmpfs", "/run", "tmpfs", "mode=755", MS_NOSUID | MS_NODEV },
         { "cgroup2", "/sys/fs/cgroup", "cgroup2", "nsdelegate", MS_NOSUID | MS_NODEV | MS_NOEXEC },
+        /* As systemd's mount setup: terminals for SSH, shared memory. */
+        { "devpts", "/dev/pts", "devpts", "mode=620,gid=5,ptmxmode=666", MS_NOSUID | MS_NOEXEC },
+        { "tmpfs", "/dev/shm", "tmpfs", "mode=1777", MS_NOSUID | MS_NODEV },
     };
-    for (size_t k = 0; k < ARRAY(m); k++)
+    /* Process substitution and /dev/stdout users need these links. */
+    static const char *const fd_links[][2] = {
+        { "/proc/self/fd", "/dev/fd" }, { "/proc/self/fd/0", "/dev/stdin" },
+        { "/proc/self/fd/1", "/dev/stdout" }, { "/proc/self/fd/2", "/dev/stderr" },
+    };
+    for (size_t k = 0; k < ARRAY(m); k++) {
+        mkdir(m[k].where, 0755);
         if (!mounted(m[k].where) && mount(m[k].what, m[k].where, m[k].type, m[k].flags, m[k].opts))
             say("mount %s: %s", m[k].where, strerror(errno));
+    }
+    for (size_t k = 0; k < ARRAY(fd_links); k++)
+        if (symlink(fd_links[k][0], fd_links[k][1]) && errno != EEXIST)
+            say("link %s: %s", fd_links[k][1], strerror(errno));
+    /* Loopback up, as systemd does; the kernel adds 127.0.0.1 and ::1.
+     * RetroArch's command port and local sockets depend on it. */
+    struct ifreq ifr = { .ifr_name = "lo" };
+    int s = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    if (s < 0 || ioctl(s, SIOCGIFFLAGS, &ifr) ||
+        (ifr.ifr_flags |= IFF_UP, ioctl(s, SIOCSIFFLAGS, &ifr)))
+        say("loopback: %s", strerror(errno));
+    if (s >= 0)
+        close(s);
     for (size_t k = 0; k < ARRAY(mounts) && mounts[k].where; k++) {
         mkdir(mounts[k].where, 0755);
         if (!mounted(mounts[k].where) && mount(mounts[k].what, mounts[k].where, mounts[k].type, mounts[k].flags, mounts[k].opts))
@@ -700,12 +768,32 @@ static void machine_id(void)
         close(fd);
 }
 
+/* uid and gid of a user in /etc/passwd, without NSS in a static binary. */
+static bool user_ids(const char *name, unsigned *uid, unsigned *gid)
+{
+    FILE *f = fopen(path("/etc/passwd"), "re");
+    char line[256];
+    size_t n = strlen(name);
+    bool found = false;
+    while (f && !found && fgets(line, sizeof line, f))
+        found = !strncmp(line, name, n) && line[n] == ':' &&
+                sscanf(line + n, ":%*[^:]:%u:%u:", uid, gid) == 2;
+    if (f)
+        fclose(f);
+    return found;
+}
+
 static void prepare(void)
 {
     if (pid1)
         early_mounts();
-    for (size_t k = 0; k < ARRAY(directories); k++)
+    for (size_t k = 0; k < ARRAY(directories); k++) {
         mkdir(path(directories[k].path), directories[k].mode);
+        unsigned uid, gid;
+        if (directories[k].owner && pid1 && (!user_ids(directories[k].owner, &uid, &gid) ||
+                                             chown(path(directories[k].path), uid, gid)))
+            say("owner of %s: %s", directories[k].path, directories[k].owner);
+    }
     for (size_t k = 0; k < ARRAY(links); k++)
         if (symlink(links[k].target, path(links[k].path)) && errno != EEXIST)
             say("link %s: %s", links[k].path, strerror(errno));
@@ -834,7 +922,7 @@ static int client(int argc, char **argv)
             if (ask(fd, "state", name, reply, sizeof reply))
                 break;
             if (strncmp(reply, "waiting", 7) && strncmp(reply, "restarting", 10) &&
-                strncmp(reply, "running oneshot", 15))
+                strncmp(reply, "starting", 8) && strncmp(reply, "running oneshot", 15))
                 break;
             usleep(20000);
         }
