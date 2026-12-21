@@ -270,6 +270,16 @@ Replacement, first step (built and timed in the C trial, not installed):
   alternated, sampled 50 s after PID 1; `bird-dev` itself is 676 KiB as a
   static binary.
 
+Hotplug can be checked without hands with a virtual pad from
+`/dev/uinput` (no input is sent). On the C install a pad added while udevd
+was stopped got its record only after 10.2 s: the control socket file
+outlives a stopped udevd, so `bird-dev` pinged the new one before it
+listened, the ping failed and the add was never triggered. `bird-dev` now
+repeats a 1 s ping until udevd answers; the same pad gets its record
+80 ms after it appears (n=2, 82 ms), against 10 to 25 ms when udevd is
+already running. `test-bird-dev.py` keeps a stale socket and a listener
+that starts late.
+
 Later, to take udevd out of SYSTEM:
 
 - **Generic path for hotplug.** Netlink uevents for hotplugged USB and

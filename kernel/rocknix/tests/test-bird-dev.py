@@ -74,14 +74,24 @@ def main():
         bin_dir.mkdir()
         log = tmp / "calls"
         root = build_root(tmp)
-        for name in ("udevadm", "modprobe"):
-            fake(bin_dir, name, log)
-        # A service manager with udevd in it: started, udevd creates its
-        # control socket; is-active answers from that state.
+        fake(bin_dir, "modprobe", log)
+        # As the real ping, refused while nothing listens on the socket.
+        fake(bin_dir, "udevadm", log,
+             f'[ "$1 $2" != "control --ping" ] || exec {sys.executable} -c "import socket; '
+             f's=socket.socket(socket.AF_UNIX,socket.SOCK_SEQPACKET); s.connect(\'{root}/run/udev/control\')"\n')
+        # A service manager with udevd in it: started, udevd listens on its
+        # control socket a moment later, as the real one does. Stopped, the
+        # socket file stays behind without a listener, also as the real one.
+        listener = (f'{sys.executable} -c "import socket,time,os; time.sleep(0.2); '
+                    f's=socket.socket(socket.AF_UNIX,socket.SOCK_SEQPACKET); '
+                    f'os.path.exists(\'{root}/run/udev/control\') and os.unlink(\'{root}/run/udev/control\'); '
+                    f's.bind(\'{root}/run/udev/control\'); s.listen(8); time.sleep(600)"')
         fake(bin_dir, "systemctl", log,
              f'case "$1 $2 $3" in\n'
-             f'"start systemd-udevd ") mkdir -p {root}/run/udev; touch {root}/run/udev/control {root}/udevd-active;;\n'
-             f'"stop systemd-udevd ") rm -f {root}/run/udev/control {root}/udevd-active;;\n'
+             f'"start systemd-udevd ") mkdir -p {root}/run/udev; touch {root}/udevd-active\n'
+             f'  [ -s {root}/udevd-pid ] && kill -0 "$(cat {root}/udevd-pid)" 2>/dev/null ||\n'
+             f'  {{ {listener} </dev/null >/dev/null 2>&1 & echo $! >{root}/udevd-pid; }};;\n'
+             f'"stop systemd-udevd ") kill "$(cat {root}/udevd-pid)" 2>/dev/null; rm -f {root}/udevd-active {root}/udevd-pid;;\n'
              f'"is-active --quiet systemd-udevd") [ -e {root}/udevd-active ];;\n'
              f'esac\n')
         env = {"BIRD_DEV_ROOT": str(root), "PATH": f"{bin_dir}:/usr/bin:/bin"}
@@ -115,14 +125,17 @@ def main():
         assert "no longer matches" in result.stderr
         calls = log.read_text().splitlines()
         assert calls[0] == "systemctl start systemd-udevd", calls
-        assert calls[1] == "udevadm control --ping -t 10", calls
-        assert calls[2].startswith("udevadm trigger --settle --type=all --action=add --subsystem-match=input"), calls
+        # The ping repeats until udevd listens, then the trigger goes out.
+        pings = [c for c in calls[1:-1]]
+        assert pings and set(pings) == {"udevadm control --ping -t 1"}, calls
+        assert calls[-1].startswith("udevadm trigger --settle --type=all --action=add --subsystem-match=input"), calls
         assert not (root / "run/udev/data").exists()
         log.unlink()
 
         # Starting udevd for the deferred coldplug.
         assert run("udevd").returncode == 0
-        assert log.read_text().splitlines() == ["systemctl start systemd-udevd", "udevadm control --ping -t 10"]
+        calls = log.read_text().splitlines()
+        assert calls[0] == "systemctl start systemd-udevd" and set(calls[1:]) == {"udevadm control --ping -t 1"}, calls
 
         # The real table builds and refuses an unknown command.
         assert subprocess.run([tmp / "bird-dev-real"], capture_output=True).returncode == 2
@@ -149,8 +162,10 @@ def main():
         (root / "sys/bus/usb/devices/1-0:1.0").mkdir()
         (root / "sys/bus/usb/devices/1-1").mkdir()
         (root / "sys/class/input/input9").mkdir(parents=True)
-        (root / "run/udev/control").unlink()
-        (root / "udevd-active").unlink()
+        subprocess.run(["systemctl", "stop", "systemd-udevd"], env=env, check=True)
+        log.unlink()
+        # A stale control socket from the stopped udevd must not count as up.
+        assert (root / "run/udev/control").exists()
         watcher = subprocess.Popen([tmp / "bird-dev-quick", "watch"], env=env,
                                    stderr=subprocess.PIPE, text=True)
         try:
@@ -180,6 +195,7 @@ def main():
         finally:
             watcher.kill()
             watcher.wait()
+            subprocess.run(["systemctl", "stop", "systemd-udevd"], env=env)
     print("ok")
 
 

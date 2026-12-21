@@ -174,25 +174,31 @@ static bool run(char *const argv[])
     return pid > 0 && waitpid(pid, &status, 0) == pid && WIFEXITED(status) && !WEXITSTATUS(status);
 }
 
-static bool udevd_running(void)
+static long long monotonic_ms(void)
 {
-    char path[512];
-    at(path, sizeof path, "/run/udev/control", NULL);
-    return access(path, F_OK) == 0;
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1000LL + t.tv_nsec / 1000000;
 }
 
 /* udevd listens for kernel events before it creates its control socket,
- * so a trigger after this reaches it. */
+ * so a trigger after this reaches it. Its socket file outlives a stopped
+ * udevd, and a probe connection would sit in the new one's backlog, so ask
+ * with the ping itself until it is answered. */
 static bool start_udevd(void)
 {
     static char *const start[] = { "systemctl", "start", "systemd-udevd", NULL };
-    static char *const ping[] = { "udevadm", "control", "--ping", "-t", "10", NULL };
+    static char *const ping[] = { "udevadm", "control", "--ping", "-t", "1", NULL };
     if (!run(start)) {
         fprintf(stderr, "bird-dev: systemctl start systemd-udevd failed\n");
         return false;
     }
-    for (int i = 0; i < 1000 && !udevd_running(); i++) usleep(10000);
-    return run(ping);
+    long long end = monotonic_ms() + 10000;
+    while (!run(ping)) {
+        if (monotonic_ms() > end) return false;
+        usleep(5000);
+    }
+    return true;
 }
 
 static int exec_after_udevd(char *const argv[])
@@ -383,12 +389,6 @@ static bool wake_udevd(const char *why)
     return start_udevd();
 }
 
-static long long monotonic_ms(void)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return t.tv_sec * 1000LL + t.tv_nsec / 1000000;
-}
 
 /* Quiet time, not counting battery reports, before udevd stops. */
 #ifndef QUIET_MS
