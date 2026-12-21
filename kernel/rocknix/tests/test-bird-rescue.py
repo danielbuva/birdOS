@@ -1,0 +1,295 @@
+#!/usr/bin/env python3
+"""launcher/bird-rescue.c against offline.py on the same disposable cards."""
+import importlib
+import json
+import os
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
+import offline as u
+import rescue
+
+fixtures = importlib.import_module("test-offline-build")
+put = importlib.import_module("test-offline").put
+DONE, REFUSED, BROKEN, CUT = 0, 1, 2, 91
+
+
+def build_host(public, work):
+    """The tool's own logic for this host, with the key it would ship."""
+    work.mkdir()
+    (work/"bird-rescue-trust.h").write_text(rescue.header(public))
+    tool = work/"bird-rescue"
+    subprocess.run([os.environ.get("CC", "clang"), "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
+                    "-DBIRD_RESCUE_HOST", "-I", work, rescue.ROOT/"launcher/bird-rescue.c", "-o", tool], check=True)
+    return tool
+
+
+class Rescue(fixtures.BuildFixture):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.tool = build_host(cls.pub, Path(cls.temp.name)/"tool")
+
+    def setUp(self):
+        super().setUp()
+        self.boot, self.runtime = u.paths(self.flash, self.data, "v1")
+        self.incoming = self.data/"Bird/incoming/v1"
+
+    def run_tool(self, *args, **env):
+        p = subprocess.run([self.tool, args[0], self.flash, self.data, *args[1:]], capture_output=True,
+                           env=dict(os.environ, **env))
+        self.log = p.stderr.decode()
+        self.said = p.stdout.decode().strip()
+        return p.returncode
+
+    def offer_bundle(self, source=None):
+        shutil.rmtree(self.incoming, ignore_errors=True)
+        shutil.copytree(source or self.v1, self.incoming)
+
+    def card(self):
+        return {k: v for k, v in u.inventory(self.root).items() if k.startswith(("boot/", "data/"))}
+
+    def refused(self, reason, *args, **env):
+        before = self.card()
+        self.assertEqual(self.run_tool(*(args or ("repair", "v1")), **env), REFUSED, self.log)
+        self.assertIn(reason, self.log)
+        self.assertEqual(self.card(), before)
+
+    def damage(self):
+        """Every class of file: missing, short, same-size wrong, torn metadata."""
+        (self.boot/"KERNEL").unlink()
+        (self.boot/"bird/supervisor.sh").write_bytes(b"")
+        (self.runtime/u.SYSTEM).write_bytes(b"xx")
+        (self.boot/".complete").write_bytes(b"0"*64)
+        shutil.rmtree(self.runtime/"packs", ignore_errors=True)
+        (self.data/"Bird/runtime/v1.build.sig").write_bytes(b"torn")
+        (self.flash/u.SELECTOR).write_bytes(b"torn")
+
+    def assert_repaired(self):
+        self.assertEqual(self.active(), "v1")
+        self.assertFalse(self.incoming.exists())
+        self.assertEqual([p for p in self.root.glob("[bd]*/**/"+u.SCRATCH) if "bundle" not in str(p)], [])
+
+    def test_repairs_what_the_updater_accepts(self):
+        self.damage()
+        self.assertRaises((OSError, ValueError, subprocess.CalledProcessError), self.active)
+        self.offer_bundle()
+        self.assertEqual(self.run_tool("repair", "v1"), DONE, self.log)
+        self.assert_repaired()
+        # Byte for byte the same card as the host updater's own repair.
+        ours = self.card()
+        self.damage()
+        u.repair_build(self.flash, self.data, self.v1, self.pub)
+        self.assertEqual(self.card(), ours)
+
+    def test_nothing_waiting_and_nothing_damaged(self):
+        before = self.card()
+        self.assertEqual(self.run_tool("repair", "v1"), DONE)
+        self.assertEqual(self.log, "")
+        self.assertEqual(self.card(), before)
+        self.offer_bundle()
+        self.assertEqual(self.run_tool("repair", "v1"), DONE)
+        self.assertIn("nothing was damaged", self.log)
+        self.assertEqual(self.card(), before)
+        self.assert_repaired()
+
+    def test_interrupted_at_every_change(self):
+        """A lost battery at any change is fixed by running the same repair again."""
+        cuts = 0
+        for cut in range(1, 400):
+            self.damage()
+            self.offer_bundle()
+            status = self.run_tool("repair", "v1", BIRD_RESCUE_CUT=str(cut))
+            if status == DONE:
+                break
+            self.assertEqual(status, CUT, self.log)
+            cuts += 1
+            self.assertEqual(self.run_tool("repair", "v1"), DONE, f"cut {cut}: {self.log}")
+            if self.incoming.exists():  # cut once build.json was gone: at most its signature stays
+                self.assertLessEqual({p.name for p in self.incoming.iterdir()}, {"build.sig"})
+                shutil.rmtree(self.incoming)
+            self.assert_repaired()
+        self.assertEqual(status, DONE)
+        self.assertGreater(cuts, 30)
+
+    def test_refusals_change_nothing(self):
+        self.damage()
+        self.offer_bundle(self.bundle("v2", 2, 1))
+        self.refused("another build")
+        self.offer_bundle()
+        body = bytearray((self.incoming/"build.json").read_bytes())
+        body[-30] ^= 1
+        (self.incoming/"build.json").write_bytes(body)
+        self.refused("wrong signature")
+        self.offer_bundle()
+        sig = self.incoming/"build.sig"
+        subprocess.run(["openssl", "dgst", "-sha256", "-sign", self.other, "-out", sig,
+                        self.incoming/"build.json"], check=True)
+        self.refused("wrong signature")
+        for bad in (b"", bytes(384), b"\xff"*384, bytes(383), bytes(4000)):
+            sig.write_bytes(bad)
+            self.refused("signature" if bad else "build.sig")
+        self.offer_bundle()
+        (self.incoming/"boot/KERNEL").write_bytes(b"tampered")
+        self.refused("missing or damaged in the bundle: KERNEL")
+        (self.incoming/"boot/KERNEL").unlink()
+        self.refused("missing or damaged in the bundle: KERNEL")
+        self.offer_bundle()
+        self.refused("not enough free space", BIRD_RESCUE_FREE="4300000")
+        self.refused("unknown running build", "repair", "../v1")
+
+    def test_signed_but_unsupported_descriptions(self):
+        """Correctly signed text the parser must not guess about."""
+        good = json.loads((self.v1/"build.json").read_bytes())
+        def signed(body):
+            self.offer_bundle()
+            (self.incoming/"build.json").write_bytes(body)
+            (self.incoming/"build.sig").write_bytes(subprocess.check_output(
+                ["openssl", "dgst", "-sha256", "-sign", self.key], input=body))
+        size = good["boot"]["KERNEL"]
+        for change in (dict(schema="bird-build-v2"), dict(contract={}), dict(extra=1), dict(follows=9),
+                       dict(boot={"../KERNEL": size}), dict(boot={"a//b": size}), dict(boot={"KERNEL.": size}),
+                       dict(boot={"/KERNEL": size}), dict(boot={".bird-write": size}),
+                       dict(boot={"KERNEL": [-1, size[1]]}), dict(boot={"KERNEL": [1, "A"*64]}),
+                       dict(runtime={f"f{i}": size for i in range(1025)})):
+            with self.subTest(change=list(change)):
+                signed(u.encode({**good, **change}))
+                self.refused("unsupported build description")
+        for body in (json.dumps(good).encode(), u.encode(good)+b"\n", u.encode(good)[:-1]):
+            signed(body)
+            self.refused("unsupported build description")
+
+    def test_never_turns_one_variant_into_another(self):
+        other = self.root/"variant"
+        importlib.import_module("test-offline").fixture(other/"boot", other/"runtime", "v1", ["sys-gb"])
+        u.sign_build(other, self.key, 1, 0, [u.CONTROL])
+        self.offer_bundle(other)
+        self.refused("another description")
+        (self.data/"Bird/runtime/v1.build.json").unlink()
+        self.refused("other options")
+        # components.py writes the installed plan with spaces.
+        plan = self.runtime/"components.json"
+        plan.write_text(json.dumps(json.loads(plan.read_text()), sort_keys=True)+"\n")
+        self.refused("other options")
+
+    def test_a_card_without_a_description_gets_one(self):
+        for name in u.BUILD_MEMBERS:
+            (self.data/"Bird/runtime"/f"v1.{name}").unlink()
+        self.offer_bundle()
+        self.assertEqual(self.run_tool("repair", "v1"), DONE, self.log)
+        self.assert_repaired()
+
+    def test_keeps_the_settings_image_layout_and_selection(self):
+        self.damage()
+        self.offer_bundle()
+        layout = self.data/"Bird/layout"
+        layout.write_bytes(b"bird-layout-v1-B\n")
+        self.refused("another card layout")
+        layout.write_bytes(b"bird-layout-v1-A\n")
+        with (self.data/u.STORAGE).open("r+b") as f:
+            f.seek(1080)
+            f.write(b"\0\0")
+            f.flush()
+            self.refused("damaged settings image")
+            f.seek(1080)
+            f.write(b"\x53\xef")
+        put(self.flash, u.SELECTOR, (self.boot/u.SELECTOR).read_bytes().replace(b"v1", b"v9"))
+        self.refused("another build is selected: v9")
+        put(self.flash, "bird-releases/bird-dev-1/x", b"")
+        self.refused("developer files")
+
+    def test_ambiguous_names_and_foreign_files(self):
+        (self.boot/"KERNEL").rename(self.boot/"kernel")
+        self.offer_bundle()
+        self.refused("ambiguous file name: KERNEL")
+        (self.boot/"kernel").rename(self.boot/"KERNEL")
+        (self.boot/"KERNEL").write_bytes(b"bad")
+        # A bundle folder may hold files the description doesn't name. They stay.
+        put(self.incoming, "boot/notes.txt", b"mine")
+        self.assertEqual(self.run_tool("repair", "v1"), DONE, self.log)
+        self.assertEqual((self.incoming/"boot/notes.txt").read_bytes(), b"mine")
+        self.assertEqual(self.active(), "v1")
+
+    def test_switch_back_only_before_acceptance(self):
+        self.assertEqual(self.run_tool("offered"), 1)
+        v2 = self.bundle("v2", 2, 1)
+        u.install_build(self.flash, self.data, v2, self.pub)
+        self.assertEqual((self.run_tool("offered"), self.said), (0, "v1"))
+        for cut in range(1, 40):
+            status = self.run_tool("revert", BIRD_RESCUE_CUT=str(cut))
+            self.assertIn(self.active_after_cut(), ("v1", "v2"))
+            if status == DONE:
+                break
+            self.assertEqual(status, CUT)
+        self.assertGreater(cut, 3)
+        self.assertEqual(self.active(), "v1")
+        # The newer build is not offered as "previous", and stays installable.
+        self.assertEqual(self.run_tool("offered"), 1)
+        u.install_build(self.flash, self.data, v2, self.pub)
+        self.assertEqual(self.active(), "v2")
+        old = u.paths(self.flash, self.data, "v1")[0]/"KERNEL"
+        kept = old.read_bytes()
+        old.write_bytes(b"rot")
+        self.refused("previous build is damaged: KERNEL", "revert")
+        old.write_bytes(kept)
+        u.accept_build(self.flash, self.data, self.pub)
+        self.assertEqual(self.run_tool("offered"), 1)
+
+    def active_after_cut(self):
+        return u.selected(self.flash/u.SELECTOR)
+
+    def test_buttons(self):
+        event = lambda kind, code, value: struct.pack("<qqHHi", 0, 0, kind, code, value)
+        for events, answer in ((event(1, 305, 1), "A"), (event(1, 304, 1), "B"),
+                               (event(1, 305, 0)+event(3, 305, 1)+event(1, 312, 1), "-"),
+                               (event(1, 305, 2)+event(1, 304, 1), "B")):
+            self.assertEqual(subprocess.check_output([self.tool, "choice"], input=events).decode().strip(), answer)
+
+    def test_screen_is_exactly_one_frame(self):
+        frame = self.root/"frame"
+        u.install_build(self.flash, self.data, self.bundle("v2", 2, 1), self.pub)
+        self.assertEqual(self.run_tool("offered", BIRD_RESCUE_FRAME=str(frame)), 0)
+        self.assertEqual(frame.stat().st_size, 720*480*4)
+        pixels = set(memoryview(frame.read_bytes()).cast("I"))
+        self.assertEqual(pixels, {0x102040, 0xffffff})
+
+
+TOOLS = {name: path for name, tool in (("CLANG", "clang"), ("LLD", "ld.lld"), ("READELF", "llvm-readelf"))
+         if (path := shutil.which(tool))}
+
+
+@unittest.skipIf(sys.platform != "darwin" and len(TOOLS) < 3, "needs clang, lld and llvm-readelf")
+@patch.dict(os.environ, {} if sys.platform == "darwin" else TOOLS)
+class Package(unittest.TestCase):
+    def test_trust_header_and_pinned_install(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for name, args in (("ok", ["genrsa", "2048"]), ("small", ["genrsa", "1024"]),
+                               ("three", ["genrsa", "-3", "2048"]), ("ec", ["genpkey", "-algorithm", "ed25519"])):
+                (root/name).write_bytes(subprocess.run(["openssl", *args], check=True, capture_output=True).stdout)
+                subprocess.run(["openssl", "pkey", "-in", root/name, "-pubout", "-out", root/(name+".pub")], check=True)
+                if name != "ok":
+                    self.assertRaises((ValueError, subprocess.CalledProcessError), rescue.header, root/(name+".pub"))
+            card, overlay, rows = root/"card", root/"overlay", []
+            card.mkdir()
+            overlay.mkdir()
+            shutil.copy(rescue.ROOT/"kernel/rocknix/stock-root/bird-card-mode.sh", overlay)
+            rescue.install(root/"ok.pub", root/"work", card, overlay, rows)
+            size, sha = u.record(card/"bird-rescue")
+            self.assertEqual(rows, [["file", "bird-rescue", "755", str(size), sha]])
+            self.assertLess(size, 32768)
+            script = (overlay/"bird-card-mode.sh").read_text()
+            self.assertIn(f"\nRESCUE_SHA={sha}\n", script)
+            subprocess.run(["sh", "-n", overlay/"bird-card-mode.sh"], check=True)
+            self.assertRaises(ValueError, rescue.install, root/"ok.pub", root/"work", card, overlay, rows)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -109,6 +109,15 @@ refused the browser download; CI runs them) and the macOS-only `lockf`
 section of `test-bird-usb-host.sh`. `test-powerstate.sh` fails on Linux on
 untouched `main`.
 
+## Rescue guest
+
+[check-rescue-guest.py](check-rescue-guest.py) runs the shipped `bird-rescue`
+on an emulated SD card with real FAT32 and exFAT, including power cuts. It
+needs no root. Its header lists the inputs. An Ubuntu arm64 kernel works with
+its `nls_iso8859-1`, `nls_utf8`, `exfat`, `cqhci`, `sdhci` and `sdhci-pci`
+modules, decompressed and passed in that order. It takes about two minutes on
+four cores.
+
 ## Audio guest
 
 [audio_guest.py](audio_guest.py) boots PipeWire on an emulated Cortex-A53 with

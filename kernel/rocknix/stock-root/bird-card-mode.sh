@@ -21,6 +21,9 @@ KEYS=${BIRD_CARD_KEYS:-/opt/bird/bird-card-keys}
 FATCHECK=${BIRD_CARD_FATCHECK:-/opt/bird/bird-fat-check}
 UPDATE=${BIRD_CARD_UPDATE:-/bird-card-update.sh}
 KMSG=${BIRD_CARD_KMSG:-/dev/kmsg}
+CMDLINE=${BIRD_CARD_CMDLINE:-/proc/cmdline}
+# provision/rescue.py fills this in for a build that carries bird-rescue.
+RESCUE_SHA=
 HOST_WAIT=${BIRD_CARD_HOST_WAIT:-120}
 UNPLUG_WAIT=15
 GADGET=$CONFIGFS/usb_gadget/birdcard
@@ -54,6 +57,36 @@ stop_process() {
 	IFS= read -r STOP_PID <"$1" || return 0
 	case "$STOP_PID" in ''|*[!0-9]*) return 0 ;; esac
 	$BUSYBOX kill -KILL "$STOP_PID" 2>/dev/null || :
+}
+
+# The rescue tool lives on the card, outside the files every boot checks. This
+# archive only knows its digest, so an ordinary boot never reads or loads it.
+# $1 is the volume's root path for this release.
+load_rescue() {
+	[ -n "$RESCUE_SHA" ] || return 0
+	RESCUE_ID=
+	IFS= read -r RESCUE_ARGS <"$CMDLINE" || :
+	for RESCUE_ARG in $RESCUE_ARGS; do
+		case "$RESCUE_ARG" in bird_release=*) RESCUE_ID=${RESCUE_ARG#*=} ;; esac
+	done
+	case "$RESCUE_ID" in ''|*/*) return 0 ;; esac
+	$BUSYBOX cp "$1/$RESCUE_ID/${2}bird-rescue" "$RUN/bird-rescue" 2>/dev/null || return 0
+	RESCUE_SUM=$($BUSYBOX sha256sum "$RUN/bird-rescue") || return 0
+	if [ "${RESCUE_SUM%% *}" = "$RESCUE_SHA" ] && $BUSYBOX chmod 700 "$RUN/bird-rescue"; then
+		UPDATE=$RUN/bird-rescue
+	else
+		$BUSYBOX rm -f "$RUN/bird-rescue"
+		note 'rescue tool is damaged'
+	fi
+}
+
+# When BIRD's copy is damaged, the bundle that repairs it carries another.
+load_bundle_rescue() {
+	[ -n "$RESCUE_SHA" ] && [ ! -x "$UPDATE" ] || return 0
+	$BUSYBOX mkdir -p "$RUN/rescue-data"
+	$BUSYBOX mount -t exfat -o ro "${DISK}p2" "$RUN/rescue-data" || return 0
+	load_rescue "$RUN/rescue-data/Bird/incoming" boot/
+	$BUSYBOX umount "$RUN/rescue-data" || UPDATE=
 }
 
 # The computer is about to own every block on the card. Nothing here may be
@@ -200,6 +233,7 @@ serve_card() {
 			BACKING=$($BUSYBOX cat \
 				"$GADGET/functions/mass_storage.0/lun.0/file") || BACKING=unknown
 			if [ -z "$BACKING" ]; then
+				load_bundle_rescue
 				if apply_update; then
 					return_duplicates || finish ejected reboot
 				fi
@@ -218,7 +252,13 @@ serve_card() {
 # $1 is the leave action used for every abnormal ending.
 enter() {
 	note 'entering'
+	load_rescue "$FLASH/bird-releases" ''
 	release_card || finish 'card is still writable here' "$1"
+	# Held keys only. The tool asks only when an unaccepted update left the
+	# previous build on the card, and 0 means it was selected again.
+	if [ "$1" = poweroff ] && [ -n "$RESCUE_SHA" ] && [ -x "$UPDATE" ] && "$UPDATE" offer; then
+		finish 'previous build selected' reboot
+	fi
 	show_color '\240\100\000\000'
 	start_gadget || finish 'USB setup failed' "$1"
 	serve_card "$1"

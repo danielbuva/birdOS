@@ -26,6 +26,7 @@ COMPONENT is one of:
   final-launcher early-launcher bird-pidwait bird-powerstate
   bird-fixed-controls bird-mpv-controls mpv-position bird-input-tester
   bird-early-fifo bird-wait-tf1 bird-sha256 bird-card-keys bird-fat-check bird-policy-check
+  bird-rescue (needs BIRD_RESCUE_TRUST_DIR, see provision/rescue.py)
 EOF
 }
 
@@ -289,6 +290,14 @@ compile_worker() {
 			STATIC_ERROR='card file-name check is not static AArch64'
 			INTERP_ERROR='card file-name check unexpectedly has an interpreter'
 			;;
+		bird-rescue)
+			SOURCE_PATH=$ROOT/launcher/bird-rescue.c
+			INCLUDE_LAUNCHER=1
+			[ -f "${BIRD_RESCUE_TRUST_DIR:-}/bird-rescue-trust.h" ] ||
+				fail 'BIRD_RESCUE_TRUST_DIR has no bird-rescue-trust.h'
+			STATIC_ERROR='rescue tool is not static AArch64'
+			INTERP_ERROR='rescue tool unexpectedly has an interpreter'
+			;;
 		bird-input-tester)
 			SOURCE_PATH=$ROOT/launcher/bird-input-tester.c
 			INCLUDE_LAUNCHER=1
@@ -307,6 +316,7 @@ compile_worker() {
 			fail 'Bird local device-contract header is missing, unsafe, or symlinked'
 		set -- "$@" -I "$LAUNCHER_DIR"
 	fi
+	[ "$COMPONENT" != bird-rescue ] || set -- "$@" -I "$BIRD_RESCUE_TRUST_DIR"
 	"$CLANG" "$@" -c "$SOURCE_PATH" -o "$OBJECT_PATH"
 	"$LLD" -static --gc-sections --build-id=none -z noexecstack -s \
 		-e _start -o "$OUTPUT_PATH" "$OBJECT_PATH"
@@ -342,7 +352,7 @@ esac
 
 case "$COMPONENT" in
 	mpv-position) ;;
-	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-early-fifo|bird-wait-tf1|bird-sha256|bird-card-keys|bird-fat-check|bird-policy-check) ;;
+	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-early-fifo|bird-wait-tf1|bird-sha256|bird-card-keys|bird-fat-check|bird-policy-check|bird-rescue) ;;
 	*) fail "unknown Bird local binary component: $COMPONENT" ;;
 esac
 [ -n "$OBJECT" ] && [ -n "$OUTPUT" ] || fail 'empty object or output path'

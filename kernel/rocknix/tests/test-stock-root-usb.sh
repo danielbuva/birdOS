@@ -385,6 +385,90 @@ hold_keys
 run_card check
 expect_event 'end poweroff -f'
 
+# --- rescue tool ---
+# A build that carries bird-rescue pins its digest here. The tool is copied off
+# the card before the card is released, asked once, and run after an eject.
+rescue_case() {
+	new_case "$1"
+	rm "$CASE/update"
+	mkdir -p "$CASE/flash/bird-releases/v1"
+	cat >"$CASE/flash/bird-releases/v1/bird-rescue" <<'EOF'
+#!/bin/sh
+printf 'rescue %s\n' "${1:-repair}" >>"$CASE/events"
+[ "${1:-}" = offer ] || exit 0
+[ -e "$CASE/go-back" ]
+EOF
+	printf 'quiet bird_release=v1 rw\n' >"$CASE/cmdline"
+	RESCUE_SHA=$(python3 -c 'import hashlib, sys
+print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$CASE/flash/bird-releases/v1/bird-rescue")
+	sed "s/^RESCUE_SHA=\$/RESCUE_SHA=$RESCUE_SHA/" "$ROOT/kernel/rocknix/stock-root/bird-card-mode.sh" >"$CASE/card-mode"
+	CARD=$CASE/card-mode
+	export BIRD_CARD_CMDLINE=$CASE/cmdline
+	on_sleep <<'EOF'
+case "$1" in
+	3) printf 'configured\n' >"$CASE/udc/musb/state" ;;
+	20) : >"$CASE/configfs/usb_gadget/birdcard/functions/mass_storage.0/lun.0/file" ;;
+esac
+EOF
+}
+cat >"$TMP/bin/sha256sum" <<'EOF'
+#!/bin/sh
+python3 -c 'import hashlib, sys
+print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest(), sys.argv[1])' "$1"
+EOF
+chmod 0755 "$TMP/bin/sha256sum"
+ORDINARY_PATH=$PATH
+PATH=$TMP/bin:$PATH
+
+rescue_case rescue-ordinary
+run_card check
+[ "$CARD_STATUS" -eq 0 ] && [ ! -s "$CASE/events" ] && [ ! -e "$CASE/run/bird-rescue" ] ||
+	die 'ordinary boot loaded the rescue tool'
+
+rescue_case rescue-declined
+hold_keys
+run_card check
+[ "$(cut -d' ' -f1,2 "$CASE/events" | grep -E '^(umount|rescue|publish|end)' | tr '\n' ' ')" = \
+	'umount /flash rescue offer publish rescue repair end reboot ' ] || die 'rescue order changed'
+
+rescue_case rescue-went-back
+hold_keys
+: >"$CASE/go-back"
+run_card check
+expect_event 'rescue offer'
+expect_event 'end reboot -f'
+reject_event publish
+
+# A developer's own request is for the computer, so nothing is asked.
+rescue_case rescue-request
+: >"$CASE/flash/bird-card-mode"
+run_card check
+reject_event 'rescue offer'
+expect_event 'rescue repair'
+
+# A damaged tool never runs. The bundle's copy does, under the same digest.
+rescue_case rescue-damaged
+hold_keys
+cp "$CASE/flash/bird-releases/v1/bird-rescue" "$CASE/good"
+printf 'rot\n' >>"$CASE/flash/bird-releases/v1/bird-rescue"
+run_card check
+reject_event 'rescue '
+expect_event "mount -t exfat -o ro /dev/mmcblk0p2 $CASE/run/rescue-data"
+expect_event 'end reboot -f'
+
+rescue_case rescue-from-bundle
+hold_keys
+mkdir -p "$CASE/run/rescue-data/Bird/incoming/v1/boot"
+mv "$CASE/flash/bird-releases/v1/bird-rescue" "$CASE/run/rescue-data/Bird/incoming/v1/boot/"
+run_card check
+reject_event 'rescue offer'
+expect_event 'rescue repair'
+expect_event 'end reboot -f'
+
+PATH=$ORDINARY_PATH
+unset BIRD_CARD_CMDLINE
+CARD=$ROOT/kernel/rocknix/stock-root/bird-card-mode.sh
+
 new_case usage
 run_card bogus
 [ "$CARD_STATUS" -eq 2 ] || die 'bad command accepted'

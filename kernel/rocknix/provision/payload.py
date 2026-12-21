@@ -182,8 +182,10 @@ def bind_routes(card, selection, release, *, native_rows=None):
     run("bash", "-n", runner)
 
 
-def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""):
-    """Specialize both launchers and the verified hooks. Never touch a loader."""
+def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b"", rescue_key=None):
+    """Specialize both launchers and the verified hooks. Never touch a loader.
+
+    rescue_key is the public build key a layout A release trusts for repairs."""
     overlay = work/"overlay"
     hook, mount = card/"post-flash.sh", card/"mount-storage.sh"
     device = "/dev/mmcblk0p" + str(parts["DATA"].index)
@@ -191,6 +193,11 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
     change(hook, "/dev/mmcblk0p6", device, 2)
     if "ROOTFS" not in parts:
         recovery_only(overlay)
+        if rescue_key is not None:
+            import rescue
+            rescue.install(rescue_key, work/"rescue", card, overlay, rows)
+    elif rescue_key is not None:
+        raise ValueError("the rescue tool supports layout A only")
     change(contract, "/dev/mmcblk0p6", device)
     if "SYSTEM" in parts:
         target = "/dev/mmcblk0p" + str(parts["STORAGE"].index)

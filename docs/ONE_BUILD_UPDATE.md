@@ -83,14 +83,13 @@ Layout A stays, with no recovery partition and no slots:
 Slots were [tested and rejected](CARD_LAB.md#layout-decision): they recovered
 no extra interrupted update, and still share one selector.
 Two additions are proposed. `Bird/incoming/` receives a bundle, and a computer
-may write it because it is on exFAT. The **rescue tool** is one static program
-that verifies a bundle and writes both volumes. The updater in the running
-system uses the same program, so there is one writer to test.
+may write it because it is on exFAT. The [rescue tool](#rescue-tool) is one
+static program that verifies a bundle and writes both volumes.
 
 The rescue tool sits in the release folder on BIRD, outside `bird/`, because
 boot hashes everything in `bird/`. Card mode reads it only after L2+R2 and
-checks it against a digest in the early archive. The archive grows by that
-digest and the call, about 100 bytes, not by the tool.
+checks it against a digest in the early archive. That digest and the calls
+add about 650 compressed bytes to the archive. The 24 KB tool adds none.
 
 ## Installing a build
 
@@ -131,9 +130,8 @@ selector, after checking the old build's files. Three ways in, in this order:
 
 1. The running new build, from the update screen or over SSH.
 2. L2+R2 at power-on, if the new early archive runs. When two builds are
-   present, rescue offers "Go back to the previous build" before it exports
-   the card. Today's rescue only fills the screen with a color, so the rescue
-   tool has to draw this choice.
+   present, the [rescue tool](#rescue-tool) offers to go back before the card
+   is exported.
 3. A Linux card reader, using today's `revert`.
 
 ### Repairing the installed build
@@ -167,6 +165,54 @@ code from the new build can fix that, and today's loaders cannot choose the
 old one. Until that changes, start every kernel, DTB, archive or loader-limit
 change from cold on C before publishing it, with a reader at hand.
 
+### Rescue tool
+
+*Built 2026-12-21, tested on a host and in a guest, installed nowhere.*
+[bird-rescue.c](../launcher/bird-rescue.c) reads the same signed description
+as `offline.py` with the public key and contract compiled in. It repairs the
+installed build and switches back. It never installs a newer build, accepts
+one or deletes a build. Those stay in `offline.py`.
+
+- **Hold L2+R2 with an update on trial.** It shows the previous build: A goes
+  back and restarts, B connects to a computer. No answer for 60 s means B.
+  The old build is checked completely before the selector changes.
+- **Eject after copying the exact bundle to `Bird/incoming/<id>/`.** It checks
+  the signature, that the bundle is the running and selected build with the
+  same options, the space, and every replacement byte. Only then does it write
+  runtime files, boot files, `.complete`, the description and the selector.
+  Each file is flushed and read back before its rename. It then removes the
+  bundle files it named and restarts. The result is in `Bird/log/rescue.txt`.
+- **A refusal changes nothing** and hands the card back with the red screen. A
+  power cut at any point is fixed by repeating the same repair.
+- If BIRD's copy of the tool is damaged, card mode uses the bundle's copy,
+  under the same digest. No other program can take its place.
+
+`payload.finalize_layout(..., rescue_key=PUBLIC_KEY)` adds the tool to a
+layout A release and pins it. Without a key the release has no tool and card
+mode works as before. Which key a real build trusts is dani's decision.
+
+[test-bird-rescue.py](../kernel/rocknix/tests/test-bird-rescue.py) compares
+its repair byte for byte with `build-repair`, stops it at every change, and
+covers wrong keys, signed but malformed descriptions, other variants, layouts
+and selections, low space and ambiguous names.
+[check-rescue-guest.py](../tools/cloud/check-rescue-guest.py) runs the shipped
+AArch64 program on an emulated SD card with FAT32 and exFAT: repair, both
+buttons, and power cuts inside each write and after each point of no return.
+The kernel there is Ubuntu 6.8, not ours, and USB export is not emulated.
+Host tests cover the pinning on its own. A complete release built with
+`rescue_key` needs the Mac's SYSTEM build and has not been made.
+
+**Needs C** (or a disposable card, layout A, with a test-key build):
+
+1. L2+R2 with one build: straight to the blue screen, no question.
+2. L2+R2 with an update on trial: the question is readable and upright, A
+   and B match the printed buttons, and the old build starts.
+3. Damage one file in `bird/` and SYSTEM, copy the bundle over USB from the
+   Mac to BIRD-DATA, eject. The build is repaired and starts. Time it.
+4. Pull power during step 3's repair, then repeat it.
+5. A bundle signed with another key: red screen, card returned, no change.
+6. Cold boot medians with and without the tool agree within variation.
+
 ## Cost on a normal boot
 
 | Item | One accepted build | While a new build is on trial |
@@ -175,7 +221,7 @@ change from cold on C before publishing it, with a reader at hand.
 | Boot checks | Same file list and digests | Same, only the selected build |
 | FAT check | Same | Also reads the second tree's directory entries |
 | Rescue keys | Already sampled on every boot | Same |
-| Rescue tool, signatures, updater | Not read | Not read |
+| Rescue tool, signatures, updater | Not read. One more manifest line to parse | Not read |
 | Deleting the old build | Not at boot | On accept |
 
 An accepted card holds the same set of files as a fresh install, so the
@@ -253,8 +299,8 @@ Each step is useful alone and needs neither deferred decision.
    the lab sets are retired. A card enters this path only through a reader
    install or repair that writes its description.
 3. **Move the USB slot** to owner data. Check that B and C manifests match.
-4. **Rescue tool**, first against `offline.py` on the same fixtures, then in
-   the guest with cuts at every step, then L2+R2 on a disposable card.
+4. **Rescue tool.** *Host and guest stages done 2026-12-21*, see
+   [rescue tool](#rescue-tool). Next: L2+R2 on a disposable card.
 5. **Placement check** and the fresh-versus-updated boot comparison on C.
 6. **Physical tests** on a disposable card: power cuts around the switch and
    accept, full and fragmented volumes, a SYSTEM that will not mount and a
