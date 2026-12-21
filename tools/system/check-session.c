@@ -194,6 +194,7 @@ int main(int argc, char **argv)
    cfg = (config_file_t){0};
    config_set_string(&cfg, "video_smooth", "old");
    config_set_string(&cfg, "user_override", "keep");
+   config_set_string(&cfg, "video_threaded", "true");
    cfg.flags = 0;
    assert(accepted("system.autohotkeys=1\nglobal.analogue=1\ngb.integerscale=0\ngb.integerscale=1\n"
       "global.autosave=1\ngb.ratio=core\nglobal.smooth=0\nsystem.smooth=1\ngb.smooth=\ngb.smooth=0\n"
@@ -203,6 +204,8 @@ int main(int argc, char **argv)
    EXPECT("video_scale_integer", "0");
    EXPECT("video_smooth", "1");
    EXPECT("user_override", "keep");
+   EXPECT("video_threaded", "false");
+   EXPECT("video_max_swapchain_images", "2");
    EXPECT("audio_latency", "80");
    EXPECT("aspect_ratio_index", "22");
    EXPECT("video_filter", "");
@@ -231,7 +234,10 @@ int main(int argc, char **argv)
           !unsetenv("BIRD_PROVIDER_SAVES"));
    assert(accepted("n64.runahead=1\nn64.rewind=1\nn64.analogue=1\n", "n64", "mupen64plus_next"));
    cfg = (config_file_t){0};
+   config_set_string(&cfg, "video_max_swapchain_images", "2");
    assert(bird_session_apply(&cfg));
+   EXPECT("video_threaded", "true");
+   EXPECT("video_max_swapchain_images", "3");
    EXPECT("run_ahead_frames", "0");
    EXPECT("rewind_enable", "false");
    EXPECT("input_player1_analog_dpad_mode", "0");

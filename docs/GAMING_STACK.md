@@ -273,12 +273,42 @@ Scenes are not matched for load, so do not rank systems from this table.
   killed on exit. WipEout Pulse ran (2 of 2). The cause is unknown.
 - Battery current is not usable on USB power, and no ports were on the card.
 
+## RetroArch frame queue on B
+
+Isolated on B, 2026-12-21, with a disposable override and the CPU at 1416 MHz.
+Two launches and 40 presses per setting (39 for N64 default). Injected press
+to the next queued page flip, median (range) in ms. The last two columns are
+unthreaded as well.
+
+| | Default | Unthreaded | And two images | And automatic frame delay, cap 1 |
+| --- | --- | --- | --- | --- |
+| GB | 41.3 (33.5 to 48.9) | 43.3 (34.0 to 49.5) | **26.5** (17.4 to 32.8) | 25.2 (16.6 to 31.2) |
+| SNES | 39.3 (32.7 to 48.7) | 41.6 (33.9 to 49.6) | **24.9** (17.5 to 32.9) | 22.6 (16.6 to 32.8) |
+| N64 | 85.6 (52.1 to 140.1) | 77.5 (52.6 to 111.8) | 47.0 (19.1 to 98.6) | 53.3 (16.6 to 102.1) |
+| N64 flips a second | 30.9 | 31.2 | **24.4** | 24.5 |
+
+GB and SNES kept p99 at 16.7 ms and missed no flips in normal play. A 0.7 s
+burst of eight busy processes made one late flip, on SNES with frame delay.
+N64 lost 21% of its flips with two images.
+
+**Decision, in source, not installed.** `bird-session.h` gives Gambatte and
+Snes9x an unthreaded driver and two images. Every other core keeps the thread
+and three images until it passes the same test. Core and game overrides still
+win. Launches that use the script path keep the old settings. Frame delay
+stays off, because its gain is within the spread.
+
+**Limits.** The flip after a press may not show its effect, mostly with the
+threaded driver, so the default could really be slower than shown. There were
+no ALSA underrun errors, but gaps filled inside PipeWire or RetroArch would not
+be seen. Light from the screen was not measured.
+
 ## Order of work
 
 1. Baselines on B: [first pass done](#first-baselines-on-b). Fix the PSP hang,
    then add ports and heavier scenes.
 2. Thermal limit in the device tree.
-3. RetroArch frame latency defaults. The widest reach for the least code.
+3. RetroArch frame latency defaults: [GB and SNES chosen](#retroarch-frame-queue-on-b),
+   other cores next. The widest reach for the least code.
 4. One sound path with a measured buffer.
 5. Kiosk presentation, then SDL2, for standalone emulators and ports.
 6. Profile table in the launch owner with CPU and GPU limits, then the three

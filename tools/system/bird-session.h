@@ -315,6 +315,14 @@ static bool bird_provider_settings(config_file_t *conf)
           bird_assign(conf, "savestate_directory", states);
 }
 
+/* Cores that kept every frame on a device while waiting for each page flip
+ * (docs/GAMING_STACK.md). N64 lost 21% of its frames that way, so a core
+ * needs its own measurement before it is listed. */
+static bool bird_short_queue(const char *core)
+{
+   return !strcmp(core, "gambatte") || !strcmp(core, "snes9x");
+}
+
 /* The generated arrays preserve the pinned script's substring matches,
  * including short platform names. Keep config priority and the first
  * duplicate exactly as in the direct wrapper. */
@@ -322,7 +330,7 @@ static bool bird_session_apply(config_file_t *conf)
 {
    const struct bird_session *g = &bird_game;
    const char *ratio, *filter, *ahead, *autosave;
-   bool auto_state, rewind, run_ahead, use_32;
+   bool auto_state, rewind, run_ahead, short_queue, use_32;
    char index[12];
    unsigned i;
    if (!g->platform)
@@ -365,6 +373,11 @@ static bool bird_session_apply(config_file_t *conf)
       BIRD_PUT("video_shader_enable", "true");
       BIRD_PUT("video_shader", "");
    }
+   /* Set both choices. A config saved by hand in one core must not change
+    * the queue of another. Core and game overrides still apply after this. */
+   short_queue = bird_short_queue(g->core);
+   BIRD_PUT("video_threaded", short_queue ? "false" : "true");
+   BIRD_PUT("video_max_swapchain_images", short_queue ? "2" : "3");
    filter = BIRD_VALUE("videofilter");
    BIRD_PUT("video_filter", "");
    BIRD_PUT("video_ctx_scaling", BIRD_VALUE("rgascale"));
