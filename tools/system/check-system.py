@@ -506,6 +506,10 @@ if [ -e /flash/bird/check-run.py ]; then
         /usr/bin/bird-scope /flash/bird/bird-fixed-control-exit.sh
     python3 -I -B /flash/bird/check-run.py \
         /usr/bin/bird-scope /flash/bird/bird-fixed-control-exit.sh
+    if [ -S /run/bird/init.sock ]; then
+        python3 -I -B /flash/bird/check-behind-menu.py \
+            /usr/bin/bird-scope /flash/bird/bird-fixed-control-exit.sh
+    fi
 fi
 if [ -x /flash/bird/check-compose64 ]; then
     /flash/bird/check-compose64
@@ -985,8 +989,10 @@ def initrd(boot, overrides, providers=False, multilib=False, packs=False, native
     if (native or multilib) and not overrides:
         buf.extend(record("bird/check-volume.sh", (STOCK / "bird-volume.sh").read_bytes(), 0o100755))
         buf.extend(record("bird/check-gain", (boot / "check-gain").read_bytes(), 0o100755))
-        for name in ("check-scope.py", "check-run.py"):
+        for name in ("check-scope.py", "check-run.py", "check-behind-menu.py"):
             buf.extend(record("bird/" + name, Path(__file__).with_name(name).read_bytes()))
+        if not native:
+            buf.extend(record("bird/check-cartridge.py", Path(__file__).with_name("check-saves.py").read_bytes()))
         if multilib:
             buf.extend(record("bird/bird-fixed-control-exit.sh", (STOCK / "bird-fixed-control-exit.sh").read_bytes(), 0o100755))
     if providers:
