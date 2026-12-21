@@ -2,15 +2,10 @@
  * them on the host. */
 #ifndef BIRD_BLUETOOTH_H
 #define BIRD_BLUETOOTH_H
-#include <errno.h>
-#include <net/if.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
-#include <sys/ioctl.h>
-#include <sys/socket.h>
-#include <unistd.h>
 
 #ifndef BIRD_SETTINGS
 #define BIRD_SETTINGS "/storage/.config/system/configs/system.cfg"
@@ -23,29 +18,6 @@ struct bird_device {
     char path[96], address[18], name[64], icon[32];
     bool paired, trusted, connected, seen, shown;
 };
-
-/* Set a network interface up or down. Returns 1 if that changed it, 0 if it
- * already was that way, -1 with errno if it cannot be. */
-static inline int bird_link(const char *name, bool up)
-{
-    struct ifreq r = { 0 };
-    int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0), result = -1;
-    if (fd < 0)
-        return -1;
-    snprintf(r.ifr_name, sizeof(r.ifr_name), "%s", name);
-    if (!ioctl(fd, SIOCGIFFLAGS, &r)) {
-        result = !!(r.ifr_flags & IFF_UP) != up;
-        if (result) {
-            r.ifr_flags ^= IFF_UP;
-            if (ioctl(fd, SIOCSIFFLAGS, &r))
-                result = -1;
-        }
-    }
-    int error = errno;
-    close(fd);
-    errno = error;
-    return result;
-}
 
 /* Names come over the air. Keep one line, one column and no escapes. */
 static inline void bird_clean(char *to, size_t size, const char *from)

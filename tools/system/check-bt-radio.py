@@ -3,20 +3,20 @@
 
   ssh UNIT python3 - <tools/system/check-bt-radio.py
   ssh UNIT python3 - --pulse-enable <tools/system/check-bt-radio.py
-  ssh UNIT python3 - --wifi-up --pulse-enable <tools/system/check-bt-radio.py
+  ssh UNIT python3 - --lines <tools/system/check-bt-radio.py
 
 Without an option it only reads: files in /proc and /sys and five kinds of pin,
 clock and UART register, none of which changes on a read. --pulse-enable also
 writes one pin: it takes the radio's enable (PG19) low for 100 ms while the
-driver keeps asking, then puts it back. --wifi-up first raises wlan0, so that
-the Wi-Fi half of the chip powers on, and puts it down again at the end if it
-was down. docs/BLUETOOTH.md explains the answers.
+driver keeps asking, then puts it back. --lines asks what the chip drives on its
+two UART outputs with the enable high and low: it turns PG7 and PG9, both inputs
+to the SoC, into plain inputs for a moment, pulls them each way, reads them, and
+restores pins and pulls. docs/BLUETOOTH.md explains the answers.
 """
 import glob
 import mmap
 import os
 import re
-import subprocess
 import sys
 import time
 
@@ -47,6 +47,57 @@ def pulse_enable():
         time.sleep(0.1)
     finally:
         register(PG_DATA, lambda v: v | ENABLE)
+
+
+CFG0, CFG1, PULL0 = 0x0300B0D8, 0x0300B0DC, 0x0300B0F4
+# The chip's TX arrives on PG7 (our RX), its RTS on PG9 (our CTS).
+LINES = (("chip TX on PG7", CFG0, 28, 7), ("chip RTS on PG9", CFG1, 4, 9))
+UP, DOWN = 1, 2
+
+
+def field(address, shift, width, value):
+    """Change one field and leave its neighbours. Returns what it held."""
+    mask = (1 << width) - 1
+    old = register(address) >> shift & mask
+    register(address, lambda v: v & ~(mask << shift) | value << shift)
+    return old
+
+
+def level(cfg, shift, pin):
+    """high or low if the chip holds the line, floating if it follows us."""
+    mux = field(cfg, shift, 4, 0)
+    bias = field(PULL0, 2 * pin, 2, UP)
+    try:
+        seen = []
+        for pull in (UP, DOWN):
+            field(PULL0, 2 * pin, 2, pull)
+            time.sleep(0.01)
+            seen.append(register(PG_DATA) >> pin & 1)
+    finally:
+        field(PULL0, 2 * pin, 2, bias)
+        field(cfg, shift, 4, mux)
+    return {(1, 1): "high", (0, 0): "low", (1, 0): "floating"}.get(tuple(seen), "unsteady")
+
+
+def lines():
+    found = {}
+    try:
+        for state, value in (("high", ENABLE), ("low", 0)):
+            register(PG_DATA, lambda v: v & ~ENABLE | value)
+            time.sleep(0.6)
+            for name, cfg, shift, pin in LINES:
+                found[state, name] = level(cfg, shift, pin)
+                print(f"enable {state}: {name} is {found[state, name]}")
+    finally:
+        register(PG_DATA, lambda v: v | ENABLE)
+    high, low = ([found[state, name] for name, *_ in LINES] for state in ("high", "low"))
+    if high == low == ["floating"] * 2:
+        return "the chip drives neither line: its Bluetooth half is off, or not wired here"
+    if high == ["high", "low"] and low != high:
+        return "the Bluetooth half is awake and obeys the enable: look at what we send"
+    if high == low:
+        return "the enable changes nothing: it does not reach the chip"
+    return "the chip reacts to the enable but is not ready to talk"
 
 
 def adapter():
@@ -84,14 +135,6 @@ def watch(seconds):
         last = now
 
 
-def wifi():
-    """wlan0 as (there, up)."""
-    try:
-        return True, bool(int(open("/sys/class/net/wlan0/flags").read(), 16) & 1)
-    except OSError:
-        return False, False
-
-
 def verdict(seconds, before, after, line):
     """Judge only what arrived while watching. A few bad bytes from power-up
     stay in the counters for the whole boot."""
@@ -115,7 +158,6 @@ def verdict(seconds, before, after, line):
 def main():
     print("hci0:", adapter(),
           " driver:", [os.path.basename(os.readlink(p)) for p in glob.glob("/sys/bus/serial/devices/serial0-0/driver")])
-    print("wlan0: there %s, up %s" % wifi())
     line, before = uart()
     time.sleep(5)
     line, after = uart()
@@ -132,33 +174,22 @@ def main():
                 return "-"
         if get("name") in ("vcc-wifi", "avcc", "aldo3"):
             print(get("name"), get("state"), get("microvolts"), "users", get("num_users"))
+    if "--lines" in sys.argv[1:]:
+        if adapter():
+            print("hci0 is there, so the lines are in use")
+            return
+        print("=>", lines())
     if "--pulse-enable" in sys.argv[1:]:
         if adapter():
             print("hci0 is there, so there is nothing to pulse for")
             return
-        raised = False
-        if "--wifi-up" in sys.argv[1:]:
-            there, up = wifi()
-            if not there:
-                print("there is no wlan0 to raise")
-                return
-            if not up:
-                subprocess.run(["rfkill", "unblock", "wifi"])
-                subprocess.run(["ip", "link", "set", "wlan0", "up"], check=True)
-                raised = True
-            time.sleep(3)
-            print("wlan0: there %s, up %s" % wifi())
-        try:
-            _, before = uart()
-            pulse_enable()
-            watch(5)
-            line, after = uart()
-            print("after pulsing the enable pin:")
-            print("=>", "hci0 appeared: the chip needed a later enable" if adapter()
-                  else verdict(5, before, after, line))
-        finally:
-            if raised:
-                subprocess.run(["ip", "link", "set", "wlan0", "down"])
+        _, before = uart()
+        pulse_enable()
+        watch(5)
+        line, after = uart()
+        print("after pulsing the enable pin:")
+        print("=>", "hci0 appeared: the chip needed a later enable" if adapter()
+              else verdict(5, before, after, line))
 
 
 if __name__ == "__main__":

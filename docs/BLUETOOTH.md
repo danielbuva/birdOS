@@ -127,20 +127,25 @@ time or real latency.
 ## No adapter
 
 A, B and C had no `hci0` on any release that loads `hci_uart` at boot. **The
-cause is not known.** One lead is order: one RTL8821CS holds both radios, and
-another project found its Bluetooth half silent after a cold start unless the
-Wi-Fi half had powered on first. birdOS never raised `wlan0` unless the network
-was asked for.
+cause is not known.** Four checks on A got no answer from the chip: the driver
+as booted, a new enable pulse, `wlan0` raised then a pulse, and the driver first
+loaded after `wlan0` was up (after a restart, not a full power-off). The
+received bytes are breaks from the port opening and the pin toggling.
 
-On A, raising `wlan0` and then pulsing the enable, with `hci_uart` loaded since
-boot, did **not** bring `hci0`: one break at 0.05 s, then silence. That rules
-out repairing a running driver this way. It does not test the order itself,
-powering Wi-Fi before the driver first opens the port.
+A change that raised `wlan0` around the driver load (fc16423) was taken out
+again: it added over 3 s to switching Bluetooth on and fixed nothing here.
 
-`bird-bluetooth on` and `start` now do that: raise `wlan0`, wait 3 s, load
-`hci_uart`, and put `wlan0` down again once `hci0` is there, unless the network
-is in use. This adds over 3 s to switching Bluetooth on, and nothing to boot or
-the menu. If it does not help on a unit, remove it.
+What differs where Bluetooth works on this model:
+
+| | birdOS | Anbernic stock | ReduxOS (mainline kernel) |
+| --- | --- | --- | --- |
+| 3.3 V supply (CLDO4) | on from power-up; nothing here switches it off | switched on by the Wi-Fi driver | switched off 500 ms by U-Boot, then on by Linux |
+| Enable (PG19) while 3.3 V rises | not driven by us | driven low by the kernel before the radio is used | driven high by U-Boot |
+| UART pin pull-ups | none | yes | yes |
+| Host software | `hci_h5`, 115200 8E1 | `rtk_hciattach`, 115200 H5 | `hci_h5` |
+
+The birdOS supply and enable rows are read from source, not measured. The stock
+rows come from its device tree and a project note on its scripts.
 
 Evidence, from another RG34XX-SP project's device benches
 ([ReduxOS](https://github.com/wilcox101-maker/ReduxOS-Allwinner-H700/blob/6bd8b7e/docs/hardware/rtl8821cs.md),
@@ -166,24 +171,20 @@ driver sending, nothing coming back, and every pin, clock, UART and regulator
 reading as set. Pulsing the enable on A with `wlan0` never raised brought 2
 damaged bytes and no `hci0`.
 
-Next check, on the installed release. `/etc/modprobe.d` is
-`/storage/.config/modprobe.d`, so the driver can be kept from loading for one
-boot without unloading anything:
+Next check, about 5 s, no restart, on a unit with the driver loaded and no
+`hci0`. It reads something no earlier check did: what the chip drives on its two
+UART outputs, with the enable high and then low.
 
-    echo 'blacklist hci_uart' >/storage/.config/modprobe.d/zz-bt-test.conf
-    reboot
-    # after it is back: this must print nothing
-    grep '^hci_uart ' /proc/modules
-    rfkill unblock wifi; ip link set wlan0 up; sleep 3; modprobe hci_uart; sleep 10
-    ls /sys/class/bluetooth; grep '^1:' /proc/tty/driver/serial; dmesg | grep -i hci0
-    ip link set wlan0 down
-    rm /storage/.config/modprobe.d/zz-bt-test.conf
+    ssh UNIT python3 - --lines <tools/system/check-bt-radio.py
 
-If `hci0` appears, the order is the cause; then check that it survives `wlan0`
-going down, and a cold start. If not, a failure after a restart is weaker
-evidence than one after a full power-off. Then try a Wi-Fi scan running during
-the load, which keeps the chip out of its idle power save, then the power-up
-changes in U-Boot.
+| Answer | Meaning | Then |
+| --- | --- | --- |
+| drives neither line | the Bluetooth half is off or not wired: power, strap or a missing part | power-cycle CLDO4 with the enable low; if still dead, see whether Bluetooth works on these units under stock |
+| awake and obeys the enable | power, clock, enable and wiring work | the fault is in what we send: UART clock and pins, in our kernel |
+| the enable changes nothing | PG19 does not reach the chip | find the enable pin |
+| reacts but not ready | it sees the enable and does not finish starting | supply and 32 kHz clock at its power-up |
+
+Tried only on made-up registers.
 
 Also seen there and not checked here: with Wi-Fi up, a connected Bluetooth
 device can flood the log with `failed to send h2c` (their fix is

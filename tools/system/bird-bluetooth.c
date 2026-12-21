@@ -509,53 +509,12 @@ static int scan(int seconds)
     return 0;
 }
 
-static void nap(long ms)
-{
-    nanosleep(&(struct timespec){ ms / 1000, ms % 1000 * 1000000 }, NULL);
-}
-
-/* One RTL8821CS holds both radios, and the Bluetooth half stays silent after a
- * cold start unless the Wi-Fi half has powered on first (docs/BLUETOOTH.md).
- * Raising wlan0 does that. True if this raised it. */
-static bool wake_wifi(void)
-{
-    if (!access("/sys/class/bluetooth/hci0", F_OK) ||
-        access("/sys/bus/sdio/drivers/rtw88_8821cs", F_OK))
-        return false;
-    int changed = -1;
-    /* At boot the interface may still be on its way. */
-    for (int i = 0; i < 100 && !stop; i++) {
-        changed = bird_link("wlan0", true);
-        if (changed >= 0 || errno != ENODEV)
-            break;
-        nap(100);
-    }
-    if (changed < 0)
-        perror("bird-bluetooth: wlan0");
-    if (changed != 1)
-        return false;
-    nap(3000);
-    return true;
-}
-
-/* Put Wi-Fi back once the adapter has answered, unless the network took it. */
-static void rest_wifi(void)
-{
-    for (int i = 0; i < 50 && !stop && access("/sys/class/bluetooth/hci0", F_OK); i++)
-        nap(100);
-    if (access("/run/bird/network-request", F_OK))
-        bird_link("wlan0", false);
-}
-
 static int start(void)
 {
     /* SYSTEM does not load the radio's driver at boot: while the chip is
      * silent it asks ten times a second for ever. Loading it here may fail on
      * a unit with only a USB adapter. */
-    bool raised = wake_wifi();
     run((const char *const[]){ "modprobe", "hci_uart", NULL });
-    if (raised)
-        rest_wifi();
     if (unit("start", "bluetooth"))
         return 1;
     /* Controllers need no audio process. */

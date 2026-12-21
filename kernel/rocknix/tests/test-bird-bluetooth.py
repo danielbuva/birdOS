@@ -27,8 +27,7 @@ trim = (REPO / "kernel/rocknix/trim/expected/tier1-none.config").read_text()
 assert re.search(r"^CONFIG_BT_HIDP=m$", trim, re.M)
 # The radio's driver must not load at boot, so the switch has to load it.
 assert "'blacklist hci_uart' >usr/lib/modprobe.d/bird-bluetooth.conf" in console
-# Wi-Fi's half of the chip powers on before the radio driver drives the enable.
-assert re.search(r'wake_wifi\(\);\s*run\([^;]*"modprobe", "hci_uart".*?unit\("start", "bluetooth"\)',
+assert re.search(r'"modprobe", "hci_uart".*?unit\("start", "bluetooth"\)',
                  (SYSTEM / "bird-bluetooth.c").read_text(), re.S)
 # The one resident helper is gone, so nothing may ask for it.
 for name in ("console.sh", "wrapper.py", "check-system.py", "sources"):
