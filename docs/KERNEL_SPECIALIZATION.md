@@ -291,3 +291,30 @@ QEMU result is available: building the partial tree would compare a
 different driver set. Next, resolve the supported display/PWM and board
 patches before producing a size delta or testing a guest. No pin, device,
 or installed state changed.
+
+**Proposed follow-up, 2026-12-21:** A separate replay used ROCKNIX
+[`b6415cc4`](https://github.com/ROCKNIX/distribution/tree/b6415cc4e154c04edb6b72f16dafe8576adc4730)'s
+7.3.9 common patch directory and H700 directory on the same verified
+7.3.10 archive, followed by birdOS's existing patches. This selects
+the newer patch directory for the experiment, not ROCKNIX's default
+kernel recipe. Retained the existing exclusions for legacy PWM/ADC
+helpers, unrelated MSM/Rust changes and the vendor OTG workaround.
+Same zero-fuzz, all-or-nothing per-patch procedure: 26 applied, 16 blocked,
+and one reverse-matched (43 checked; this is a larger patch set, not a
+paired total). No patch from this experiment entered the build.
+
+- The refreshed Bluetooth patch now applies to the split driver. The
+  H616 PWM patch also applies, but introduces `PWM_SUN8I`, not the
+  old seed's `PWM_SUN20I`. Running `olddefconfig` on the partial
+  tree with Debian AArch64 GCC 14.2.0-19/binutils 2.44 does not carry
+  the old setting forward.
+- Display patch H700 0002 still rejects mixer/H616 hunks and 0110
+  still rejects panel Kconfig. Rebase these first, then retry the
+  dependent DTS and display-suspend patches (notably 0161/0162).
+- birdOS's PLL patch reverse-matches after the newer vendor stack,
+  which includes PLL-registration changes in 0164 and 0166. A refresh
+  must check the linked notifier order rather than applying both copies.
+
+This narrows the remaining work but is not a matched H700 Image/DTB or
+QEMU comparison. Keep Task 22 open and leave the installed configuration
+and production pin unchanged.
