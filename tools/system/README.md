@@ -900,8 +900,10 @@ On B a Dreamcast state reached the card 4.1 and 4.2 seconds after the signal,
 later than the old kill, and one exit was killed mid-save. The fix passes the
 real scope check with live, finished and stuck saves in a cgroup2 container.
 In isolated runs on B, 12 of 12 exits (six Dreamcast, six N64) saved without
-a kill. Six kills in the middle of a save each left a complete state that
-loaded. The emergency chord keeps its own shorter limit.
+a kill. The Dreamcast exits took 4.24 to 4.41 seconds, past the old limit.
+Six kills sent by the test in the middle of a save each left a complete state
+that loaded. They also left unfinished `.bird-save-*` files of up to 9 MB,
+which nothing removes yet. The emergency chord keeps its own shorter limit.
 
 A claim with a `job` file belongs to the [background
 writer](../../docs/RETURN_PATH.md#saving-behind-the-menu). The timer and menu
