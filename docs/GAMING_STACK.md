@@ -52,18 +52,20 @@ Consequences:
 
 ## Inherited settings
 
-Read from the pinned H700 defaults. Our session code does not override them.
+The RetroArch values below are from the pinned H700 seed. Managed sessions
+can override runahead and audio latency; existing user settings are not
+reseeded. See the [pinned-source audit and trial order](RETROARCH_LATENCY.md).
 Values on the running unit are being checked.
 
 | Setting | Value today | Effect | Candidate |
 | --- | --- | --- | --- |
-| RetroArch `video_threaded` | true | Extra copy and thread, may drop a frame and add up to one frame. Not used by hardware-rendered cores | false |
-| `video_max_swapchain_images` | 3 | Allows an extra queued frame | 2 where the core meets its deadline |
-| `video_frame_delay` | 0, auto off | Reads input at the start of the frame, though light cores finish early | auto, with a bounded target |
+| RetroArch `video_threaded` | true | Extra copy and worker; can drop frames. Not used by hardware-rendered cores | false |
+| `video_max_swapchain_images` | 3 | May return before the just-queued KMS flip finishes | 2 where the core meets its deadline |
+| `video_frame_delay` | 0, auto off | No added wait before the next frame | auto with a small nonzero cap |
 | `run_ahead` | off | Leaves the game's own input lag in place | Per core, only where state restore is exact |
-| `audio_out_rate` | 44100 | Probable second conversion to PipeWire's rate | One 48 kHz path, converted once |
-| `audio_latency` | 64 ms default | Four periods, plus PipeWire's own buffer | Smallest value without underruns |
-| `audio_driver` | alsathread | ALSA plugin into PipeWire, with another thread | Built-in PipeWire driver, or direct to codec |
+| `audio_out_rate` | 44100 | Requested backend/resampler output rate | 48 kHz if the graph and sink agree |
+| `audio_latency` | 64 ms default | Requested latency; a core can raise it | Smallest stable measured buffer |
+| `audio_driver` | alsathread | ALSA plugin into PipeWire, with another thread | Already-built native PipeWire driver |
 | PPSSPP frame skip | 3, automatic | Hides slow frames by not showing them | Off where the game holds speed |
 | DraStic frame skip | automatic, 3 | Same | Off where the game holds speed |
 | DraStic `hires_3d` | 1 | Four times the 3D pixels | Per mode |
