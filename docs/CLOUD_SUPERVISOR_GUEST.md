@@ -45,3 +45,37 @@ minimal root; whether to bound this for broken images belongs to the
 supervisor owner. Task 3 still needs a matched guest service fixture and
 a comparison against real udev records for the same guest devices.
 Nothing installed changed.
+
+## Service contract on trimmed kernels (task 3, first slice)
+
+**Verified (guest / QEMU TCG):** Reuse the AArch64 minimal guest above
+with Debian GCC 14.2.0, binutils 2.44 and the same source-built early
+archive. The unchanged `bird-init.c` runs as PID 1 with the existing
+[host test service table](../kernel/rocknix/tests/bird-init/table.h)
+adapted for this guest. Both the AUTOFS_FS-off and combined trim
+kernels passed the following in separate boots:
+
+- A oneshot finishes before its dependent starts; the next service
+  waits for that start, not for its first write.
+- A requested oneshot waits for its still-running predecessor. A failed
+  requirement, unmet condition and mask do not run their units.
+- The restart-on-failure fixture starts three times and stays active
+  on its third invocation. The on-demand service starts only after a
+  control request, writes a marker, then becomes inactive on stop.
+  The client also rejects an unknown unit.
+- The guest observer requests poweroff. The TERM-ignoring service
+  reaches the test table's stop deadline and is killed, its post hook
+  reports to the serial console, and the guest powers down.
+
+**Fixture notes:** Stock early BusyBox lacks fractional `sleep` and
+`touch`; the guest uses a small `nanosleep` helper and shell
+redirections. The marker directory must live outside `/run` because
+PID 1 mounts that directory. Wait for the on-demand marker rather
+than assuming an active status means the child has already written
+it. These are fixture adaptations, not changes to supervisor code.
+
+Task 3 stays open: turn the disposable observer into a repeatable
+repository test, exercise the native `bird-scope` ownership path
+apart from the [kernel primitive](KERNEL_SPECIALIZATION.md#guest-checks-for-the-isolated-trim-options),
+and compare real udev and `bird-dev` records for the same guest
+devices. This is not a full SYSTEM or handheld run.
