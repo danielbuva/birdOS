@@ -381,3 +381,47 @@ the USB PHY object compiles with only vendor patch 0160, and SLUB compiles
 with the upstream source and header restored. Rebase these production
 changes before comparing Image or booting the acceptance guest; no Image
 or QEMU result yet. No changes to production wiring, patches or pins.
+
+**Proposed leaf-object refresh, 2026-12-21 (host):** Three isolated checks
+on the SHA-256-verified 7.3.10 archive cleared the previous compiler and
+source-placement failures individually. All used Debian AArch64 GCC
+14.2.0-19/binutils 2.44. None changed the 7.0.11 recipe or proves that the
+whole 7.3.10 tree links or boots.
+
+- **USB PHY:** The unpatched 7.3.10 driver is byte-identical to the
+  production post-vendor 7.0.11 input (`39d04e1f…` in `kernel.sh`).
+  Apply our current patch to those exact bytes to obtain the reference
+  (`6e744d25069d1b9eeee7c05f3c1bcbc2978a35d901b098a200e03ed16f21834a`).
+  For the new vendor stack, apply 0160 first; diff that result against
+  the reference to get a contextual patch with the already-applied
+  clock change omitted. The new patch passes `git apply --check` and
+  reproduces the reference byte-for-byte. `phy-sun4i-usb.o` compiled;
+  `check-phy.c` passed 50 modeled clock/reset paths, including injected
+  failures and optional clocks. This preserves the driver source, not
+  evidence of VBUS, host/device switching or suspend on H700.
+- **SLUB:** Replace the positional insertions with anchors at the actual
+  functions. Select the no-sysfs stubs in `mm/slab.h`; guard
+  `count_free` and `count_partial` with `SLAB_SUPPORTS_SYSFS`, leaving
+  `node_nr_objs` and `count_partial_free_approx` for `get_slabinfo`.
+  With the same tier-one-derived config, `mm/slub.o` text changed
+  from 65,083 to 59,302 bytes (−5,781). It still exports
+  `get_slabinfo`, which `mm/slab_common.o` still references; the slab
+  sysfs symbols are gone. A separate `DEBUG_FS=y` compile retained the
+  debugfs cache hooks and late init. These are object/symbol checks, not
+  a guest check of `/proc/slabinfo` or an Image-size measurement.
+- **RAID parity selection:** On the moved `lib/raid/xor/arm64/xor_arch.h`
+  (SHA-256
+  `eb3aae4a781832afe78ffa14e35ac76ada8bb3c681402aace4e82e8d75e27406`),
+  a diagnostic build replaced the body of `arch_xor_init` with
+  `xor_force(&xor_block_32regs)`. This uses the existing upstream forced
+  route, which bypasses calibration; the parity implementation is
+  unchanged. The core object referenced only `xor_block_32regs` after
+  the edit, versus four templates before, and the selected definition
+  compiled. The tier-one-derived configuration did not enable
+  `XOR_BLOCKS`; RAID-456 was enabled only for that compile check. Verify
+  the resolved matched config before attributing any work to this path.
+
+Next: replay the three changes together with the refreshed H700 patch
+stack, verify the linked PLL notifier order, compare full Image and
+compressed sizes, and boot the QEMU supervisor fixture. The candidate
+stays unpinned; no hardware or installed state changed.
