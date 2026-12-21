@@ -1,0 +1,83 @@
+--- a/libretro-common/formats/png/rpng_encode.c
++++ b/libretro-common/formats/png/rpng_encode.c
+@@ -227,6 +227,8 @@
+    return png_write_idat_string(intf_s, chunk_buf, payload_len + 8);
+ }
+ 
++__thread bool rpng_fast;
++
+ bool rpng_save_image_stream(const uint8_t *data, intfstream_t* intf_s,
+       unsigned width, unsigned height, signed pitch, unsigned bpp)
+ {
+@@ -286,7 +288,7 @@
+       GOTO_END_ERROR();
+ 
+    stream = stream_backend->stream_new();
+-   if (!stream)
++   if (!stream || (rpng_fast && !stream_backend->define(stream, "level", 1)))
+       GOTO_END_ERROR();
+ 
+    /* Point deflate's output at our chunk staging area (after the
+@@ -310,6 +312,13 @@
+ 
+       /* Filter selection unchanged from the previous implementation:
+        * try every filter, pick the one with lowest sum-of-abs-deviation. */
++      if (rpng_fast)
++      {
++         /* On game pictures no filter comes out about as small as one. */
++         filter          = 0;
++         chosen_filtered = rgba_line;
++         goto chosen;
++      }
+       none_score  = count_sad(rgba_line, line_len);
+       up_score    = filter_up   (up_filtered,    rgba_line, prev_encoded, width, bpp);
+       sub_score   = filter_sub  (sub_filtered,   rgba_line,               width, bpp);
+@@ -324,6 +333,7 @@
+       if (avg_score < min_sad)   { filter = 3; chosen_filtered = avg_filtered;   min_sad = avg_score;   }
+       if (paeth_score < min_sad) { filter = 4; chosen_filtered = paeth_filtered;                        }
+ 
++chosen:
+       filter_line[0] = filter;
+       memcpy(filter_line + 1, chosen_filtered, line_len);
+       memcpy(prev_encoded,    rgba_line,       line_len);
+--- a/libretro-common/include/formats/rpng.h
++++ b/libretro-common/include/formats/rpng.h
+@@ -54,6 +54,10 @@
+ 
+ bool rpng_save_image_argb(const char *path, const uint32_t *data,
+       unsigned width, unsigned height, unsigned pitch);
++/* A thumbnail is small and written after every state. Spend time on size
++ * only for pictures the player keeps. Set by the thread that encodes. */
++extern __thread bool rpng_fast;
++
+ bool rpng_save_image_bgr24(const char *path, const uint8_t *data,
+       unsigned width, unsigned height, unsigned pitch);
+ 
+--- a/libretro-common/streams/rzip_stream.c
++++ b/libretro-common/streams/rzip_stream.c
+@@ -32,10 +32,10 @@
+ #define RZIP_VERSION 1
+ 
+ /* Compression level
+- * > zlib default of 6 provides the best
+- *   balance between file size and
+- *   compression speed */
+-#define RZIP_COMPRESSION_LEVEL 6
++ * > birdOS: 1. A resume state is written after every game.
++ *   Level 6 took about twice as long to land, for files
++ *   up to a fifth smaller. Any level reads the same. */
++#define RZIP_COMPRESSION_LEVEL 1
+ 
+ /* Default chunk size: 128kb */
+ #define RZIP_DEFAULT_CHUNK_SIZE 131072
+--- a/tasks/task_screenshot.c
++++ b/tasks/task_screenshot.c
+@@ -102,6 +102,8 @@
+ #if defined(HAVE_RPNG)
+    const uint8_t* input          = (const uint8_t*)state->frame + ((ptrdiff_t)state->height - 1) * state->pitch;
+ 
++   rpng_fast                     = (state->flags & SS_TASK_FLAG_SILENCE) != 0;
++
+    if (!input)
+       return ret;
+ 

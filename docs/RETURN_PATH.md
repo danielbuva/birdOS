@@ -111,7 +111,7 @@ No cut may end the process before its saves are safe or handed over.
 
 ## Saving behind the menu
 
-**Both halves integrated, not installed or timed on a device.** dani, 2026-12-21: a person never waits for work that
+**Both halves integrated and timed in isolation on B, not installed.** dani, 2026-12-21: a person never waits for work that
 can run in the background. Leaving a game should need only what the next
 screen needs: a copy of the state, and the display.
 
@@ -174,6 +174,25 @@ creating a file and noting its name. These are container results.
 in the system guest, with bird-init, the launch owner and gambatte: it stops
 the card as the game exits, restarts the menu's service while the writer is
 stuck, resumes from RAM, then lets both saves land in order.
+
+**On B**, isolated, 2026-12-21, v6.23-i19f7bd7 with only RetroArch swapped,
+five real exits each, alternating. Seconds from the exit request, median
+(range). "Menu" is the launcher process, not its first frame. The new columns
+use [level 1 and an unfiltered thumbnail](../tools/system/bird-compress.patch).
+
+| | Installed, menu | New, menu | New, state on card | Same at level 6 | State size at level 1 |
+| --- | --- | --- | --- | --- | --- |
+| GB | 0.158 (0.151 to 0.162) | 0.124 (0.111 to 0.128) | 0.179 (0.167 to 0.196) | 0.229 | +4% |
+| PlayStation | 1.309 (1.300 to 1.325) | 0.158 (0.154 to 0.165) | 0.644 (0.611 to 0.666) | 1.412 | +6% |
+| N64 | 3.188 (3.077 to 3.352) | 0.539 (0.521 to 0.619) | 1.229 (1.173 to 1.489) | 3.315 | +12% |
+| Dreamcast | 4.213 (4.132 to 4.954) | 0.334 (0.314 to 0.361) | 2.830 (2.777 to 3.885) | 4.711 | +5% |
+
+All 40 new exits saved with result 0, and each next launch resumed. The
+installed build was killed near 4 s in 5 of 5 Dreamcast exits and kept none of
+those states. A relaunch while the save was still in RAM resumed on GB, N64
+and Dreamcast. States cross-load between levels 1, 3 and 6. Level 3 was no
+faster than level 1 on the build host and at most 3% smaller, so it was not
+timed on B.
 
 **Checked so far**, on the host: order, one retry, failure, a second waiter,
 and both shutdown requests with a finished and a failed save. In a real
