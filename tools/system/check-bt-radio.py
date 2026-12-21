@@ -98,10 +98,13 @@ def verdict(seconds, before, after, line):
     sent, got = (after[k] - before[k] for k in ("tx", "rx"))
     print(f"sent {sent} and received {got} bytes in {seconds} s (a chip that never answers: about "
           f"{80 * seconds} and 0)")
-    if got:
+    # An answer to one sync is 8 bytes; the pin toggling makes one or two.
+    if got >= 8:
         bad = sum(after.get(k, 0) - before.get(k, 0) for k in ("fe", "pe", "brk"))
         return "the chip talks, but the bytes are damaged: baud rate or parity" if bad else \
             "the chip talks: look at the H5 handshake, not at power"
+    if got:
+        print(f"{got} bytes are too few for an answer: line noise")
     if not sent:
         return "the driver stopped sending: look at the kernel, not at the chip"
     if "CTS" in line:

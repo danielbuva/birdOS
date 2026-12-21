@@ -126,15 +126,21 @@ time or real latency.
 
 ## No adapter
 
-A, B and C had no `hci0` on any release that loads `hci_uart` at boot. The
-likely cause is order: one RTL8821CS holds both radios, and after a cold start
-its Bluetooth half stays silent unless the Wi-Fi half has powered on first.
-birdOS never raised `wlan0` unless the network was asked for. **Not yet
-confirmed on our units.**
+A, B and C had no `hci0` on any release that loads `hci_uart` at boot. **The
+cause is not known.** One lead is order: one RTL8821CS holds both radios, and
+another project found its Bluetooth half silent after a cold start unless the
+Wi-Fi half had powered on first. birdOS never raised `wlan0` unless the network
+was asked for.
 
-`bird-bluetooth on` and `start` now raise `wlan0`, wait 3 s, load `hci_uart`,
-and put `wlan0` down again once `hci0` is there, unless the network is in use.
-This adds over 3 s to switching Bluetooth on, and nothing to boot or the menu.
+On A, raising `wlan0` and then pulsing the enable, with `hci_uart` loaded since
+boot, did **not** bring `hci0`: one break at 0.05 s, then silence. That rules
+out repairing a running driver this way. It does not test the order itself,
+powering Wi-Fi before the driver first opens the port.
+
+`bird-bluetooth on` and `start` now do that: raise `wlan0`, wait 3 s, load
+`hci_uart`, and put `wlan0` down again once `hci0` is there, unless the network
+is in use. This adds over 3 s to switching Bluetooth on, and nothing to boot or
+the menu. If it does not help on a unit, remove it.
 
 Evidence, from another RG34XX-SP project's device benches
 ([ReduxOS](https://github.com/wilcox101-maker/ReduxOS-Allwinner-H700/blob/6bd8b7e/docs/hardware/rtl8821cs.md),
@@ -160,17 +166,24 @@ driver sending, nothing coming back, and every pin, clock, UART and regulator
 reading as set. Pulsing the enable on A with `wlan0` never raised brought 2
 damaged bytes and no `hci0`.
 
-Next check, about 15 s, no reboot, on a unit whose driver is loaded and has no
-`hci0`:
+Next check, on the installed release. `/etc/modprobe.d` is
+`/storage/.config/modprobe.d`, so the driver can be kept from loading for one
+boot without unloading anything:
 
-    ssh UNIT python3 - --wifi-up --pulse-enable <tools/system/check-bt-radio.py
+    echo 'blacklist hci_uart' >/storage/.config/modprobe.d/zz-bt-test.conf
+    reboot
+    # after it is back: this must print nothing
+    grep '^hci_uart ' /proc/modules
+    rfkill unblock wifi; ip link set wlan0 up; sleep 3; modprobe hci_uart; sleep 10
+    ls /sys/class/bluetooth; grep '^1:' /proc/tty/driver/serial; dmesg | grep -i hci0
+    ip link set wlan0 down
+    rm /storage/.config/modprobe.d/zz-bt-test.conf
 
-It raises `wlan0`, pulses the enable and prints when bytes arrive: a glitch comes
-with the pulse, an answer keeps coming. If `hci0` appears, the order is the
-cause. Then check a cold boot with Bluetooth left on, and whether it survives
-`wlan0` going down again. If it stays silent, try with a Wi-Fi scan running,
-which keeps the chip out of its idle power save, then the power-up changes in
-U-Boot.
+If `hci0` appears, the order is the cause; then check that it survives `wlan0`
+going down, and a cold start. If not, a failure after a restart is weaker
+evidence than one after a full power-off. Then try a Wi-Fi scan running during
+the load, which keeps the chip out of its idle power save, then the power-up
+changes in U-Boot.
 
 Also seen there and not checked here: with Wi-Fi up, a connected Bluetooth
 device can flood the log with `failed to send h2c` (their fix is
