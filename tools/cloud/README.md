@@ -143,6 +143,13 @@ a dummy sound card, without root or Docker. It compares the
 `qemu-system-aarch64`, an AArch64 GCC and about 1.5 GB in
 `kernel/work/audio-guest`. Remove that directory afterwards.
 
+## Bluetooth guest
+
+[bluetooth_guest.py](bluetooth_guest.py) pairs an emulated gamepad with
+[bird-bluetooth](../../docs/BLUETOOTH.md) and BlueZ in the same kind of guest.
+It takes one to three minutes and writes to `kernel/work/bluetooth-guest`.
+Remove that directory afterwards.
+
 ## Storage
 
 Keep sources in one verified cache and builds in `kernel/work` or a

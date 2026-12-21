@@ -198,14 +198,8 @@ Owned by the supervisor work. Not changed here.
    | 5632 / 10 | 64 | 6.2 | 24.7 |
 
    A factor of 10 frees 7 MB more but stalls the most, so it is not proposed.
-2. **Bluetooth audio looks broken under bird-init** (from source, not tried).
-   [audio.sh](../tools/system/audio.sh) turns Bluetooth off in the main
-   WirePlumber instance and gives it a second one, `wireplumber@bluetooth`.
-   systemd started that one with `bluetoothd`. bird-init's table has no such
-   service; `bird-audio-bus` restarts the main instance, which ignores BlueZ.
-   Replace `bird-audio-bus` with an on-demand service after `bluetooth` that
-   runs `/usr/bin/wireplumber -p bluetooth`, stopped with it. The main
-   instance then keeps playing when Bluetooth is switched on.
+2. **Bluetooth audio**: done in bird-init's table. [Bluetooth](BLUETOOTH.md)
+   covers the rest, including the 36 MB Python agent that is gone.
 
 ## Next largest
 

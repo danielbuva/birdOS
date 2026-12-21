@@ -750,9 +750,8 @@ replay, which bird-init does not read.
 ### Audio session
 
 [audio.sh](audio.sh) fits WirePlumber to this device. Bluetooth audio moves to
-a second instance, `wireplumber@bluetooth`, meant to live exactly as long as
-`bluetoothd`. bird-init does not start that instance yet, so a headset probably
-gets [no audio](../../docs/IDLE_MEMORY.md#proposed-for-bird-init). The main instance keeps routing, volume and defaults. The
+a second instance, `wireplumber-bluetooth`, which only
+[headphones](../../docs/BLUETOOTH.md) start. The main instance keeps routing, volume and defaults. The
 speaker codec gets a fixed profile instead of a search through surround,
 digital and capture layouts. Keep the stereo-fallback sink. The dedicated
 bird-speaker and bird-headphones paths enable DAC, put mute and volume on
@@ -996,7 +995,7 @@ Build the kiosk and `bird-scope` together: an older kiosk ignores the socket.
 `start_ppsspp.sh` rewrites the same lines of `ppsspp.ini`
 on each launch. The owner only compares them, and declines when one differs
 or when `system.cfg` sets any PSP, performance, achievement, cloud backup or
-Bluetooth option. The script handles that launch, so the first PSP game on a
+Bluetooth option (Bluetooth [can go](../../docs/BLUETOOTH.md#hooks-for-bird-init)). The script handles that launch, so the first PSP game on a
 new card always goes through it.
 
 DraStic runs [start_drastic.sh](start_drastic.sh) inside the scope. The owner
@@ -1908,12 +1907,11 @@ controller nor radio association, country selection, DHCP on a physical
 link, DNS, time synchronization or actual file durability on the card.
 
 The private image keeps BlueZ state at /storage/.cache/bluetooth via a
-service-local bind. The board agent uses pinned dbussy and ravel. Only
-pause and restore a running named agent when Bluetooth is enabled. The
-handoff guest verifies the bind, D-Bus registration and clean stop without
-an adapter. Keep the paired-device policy and never automatically unpack
-an older backup over live bonds. Check legacy archive recovery, accessory
-pairing, reconnect and transitions on hardware before promotion.
+service-local bind. [bird-bluetooth](../../docs/BLUETOOTH.md) switches it and
+pairs devices, and nothing else stays resident. The handoff guest verifies the
+bind, the switch and a clean stop without an adapter. Never automatically
+unpack an older backup over live bonds. Check accessory pairing, reconnect and
+transitions on hardware before promotion.
 
 The SDK already builds SBC, FastStream and Opus plugins. The 64-bit
 apps step adds the reference AAC, LDAC and aptX choices to the server

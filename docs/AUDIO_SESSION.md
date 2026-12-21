@@ -98,15 +98,10 @@ One change to `bird-init.h`, owned by the supervisor work:
    because probing the card collides with the PCM that job holds open.
 2. Remove `wireplumber` and `pipewire-pulse`. `rocknix-autostart` and
    `bird-check` wait for `pipewire` instead.
-3. Replace `bird-audio-bus`, which restarts WirePlumber, with an on-demand
-   `wireplumber -p bluetooth` after `bluetooth`, using `PW_ENV`.
-   `bluetooth-agent` follows it.
-
-Point 3 also looks like a repair. `audio.sh` disables Bluetooth in the main
-WirePlumber profile, and the table has no `bluetooth` instance, so by reading
-the source a headset gets no audio under bird-init today. Not confirmed on a
-device. The instance probably also needs `policy.device.profile`, since the
-module does not pick profiles for Bluetooth cards.
+3. Drop `wireplumber` from the `.after` of `wireplumber-bluetooth`. That
+   instance already runs only for headphones ([Bluetooth](BLUETOOTH.md)). It
+   probably also needs `policy.device.profile`, since the module does not pick
+   profiles for Bluetooth cards.
 
 These name the old services and change in the same commit:
 `run-content.sh`, `bird-volume.sh`, `mount-storage.sh` (codec unit order),
