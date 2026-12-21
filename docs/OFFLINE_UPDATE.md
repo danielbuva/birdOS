@@ -217,6 +217,44 @@ directories. Both installs verified. Treat [P2](BOOT_CONTRACT.md#p2-contiguous-a
 as an optional optimization, not an admission rule. This measured file
 placement, not DMA performance, physical alignment or boot time.
 
+### One-build guest replay (step 2)
+
+**Guest (QEMU), synthetic inputs only.** The same lab can use independent
+signed v1 and v2 descriptions rather than the paired-release fixture:
+
+```sh
+python3 -B kernel/rocknix/tests/offline-vm.py \
+  --kernel "/boot/vmlinuz-$version" --modules "/usr/lib/modules/$version" \
+  --one-build --jobs 3
+```
+
+This tests the existing updater, not a card or a running birdOS system.
+It cuts after each install callback (including every file), each
+retirement unlink callback, the switch-back rename and completion, and
+each repair publication. Each trial starts on a disposable copy;
+the host kills QEMU while the guest filesystems are mounted. The next
+guest verifies the selected build and its inventory before rerunning
+the same CLI command twice. Both volumes are checked read-only from
+the host after recovery. Save, unknown file and STORAGE canaries must
+survive. The signed component selections remain part of the verified
+inventories.
+
+Repair starts with an intentionally missing selector and missing v2
+payload and description files. Until repair republishes the accepted
+selector, the pre-retry outcome must be a refusal to treat the card as
+bootable, with v1 still verifiable by name. This is not evidence of a
+loader fallback. QEMU loses its guest cache here; the host page cache,
+SD-controller behavior, brownouts and real media are not modeled.
+
+On Linux 6.12.117 (matching Debian modules), QEMU 10.0.13 TCG and
+exfatprogs 1.2.9, **45/45** cuts passed, sampling 512, 1024 and 2048 MiB
+(15 cuts per size): 21 install, 2 switch-back, 17 retirement and 5 repair.
+All filesystem checks needed at most the isolated FAT dirty-bit repair.
+Four repair cuts stopped with no bootable selector as intended; the
+fifth had a verified v2. Every retry completed with the expected intact
+build and all canaries. Updater source under test: `b10748b`; none of its
+files changed in the test commit.
+
 ## Private delivery rehearsal
 
 The lab accepts an HTTPS release directory, a browser ZIP with HTTPS

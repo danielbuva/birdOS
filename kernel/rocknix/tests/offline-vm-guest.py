@@ -12,11 +12,6 @@ import offline as update
 def run(action):
     flash, data, bundle, public = map(Path, ("/flash", "/data", "/edge", "/public"))
     update.PAIRINGS = {tuple(pair) for pair in json.loads(Path("/pins").read_bytes())}
-    meta = update.verify(bundle, public)
-    args = flash, data, bundle, public
-    release = meta["target"]["release"]
-    boot, runtime = update.paths(flash, data, release)
-
     def remount(fs, device, directory, mode):
         subprocess.run(["mount", "-t", fs, "-o", "remount," + mode, device, directory], check=True)
 
@@ -27,9 +22,7 @@ def run(action):
             f.seek(1082)
             update.require(f.read(8) == b"settings", "lost settings")
 
-    if action != "seed":
-        canaries()
-    if action == "seed":
+    def seed():
         for name, dest in (("flash", flash), ("data", data)):
             for entry in (Path("/base")/name).rglob("*"):
                 if entry.is_file():
@@ -40,6 +33,19 @@ def run(action):
             f.truncate(256 << 20)
             f.seek(1080)
             f.write(b"\x53\xefsettings")
+    if action == "seed-build" or "build-" in action:
+        run_build(action, flash, data, bundle, public, seed, canaries)
+        canaries()
+        return
+
+    meta = update.verify(bundle, public)
+    args = flash, data, bundle, public
+    release = meta["target"]["release"]
+    boot, runtime = update.paths(flash, data, release)
+    if action != "seed":
+        canaries()
+    if action == "seed":
+        seed()
         update.require(update.current(flash, data) == meta["base"], "unexpected seed")
     elif action == "readonly":
         for fs, device, directory in (("vfat", "/dev/vda", flash), ("exfat", "/dev/vdb", data)):
@@ -117,6 +123,94 @@ def run(action):
         raise RuntimeError("missed interruption")
 
     canaries()
+
+
+def run_build(action, flash, data, bundle, public, seed, canaries):
+    target = update.verify_build(bundle, public)
+    if action == "seed-build":
+        seed()
+        update.require(update.installed_build(flash, data, public)["release"] == "v1", "invalid seed")
+        return
+
+    canaries()
+    cutting = action.startswith("cut-")
+    step = action.removeprefix("cut-").removeprefix("recover-").removeprefix("build-")
+    operation, label = step.split("-", 1)
+    counts = {}
+
+    def checkpoint(boundary):
+        counts[boundary] = counts.get(boundary, 0) + 1
+        if boundary in ("file", "cleanup", "publish"):
+            boundary += f"-{counts[boundary]}"
+        if boundary == label:
+            print("CUT", action, flush=True)
+            time.sleep(90)
+            raise RuntimeError("VM was not stopped")
+
+    if cutting and operation != "install":
+        update.install_build(flash, data, bundle, public)
+    if cutting and operation == "repair":
+        # A deliberately broken input cannot become bootable until repair.
+        # Keep the other signed tree intact and require stop-and-repair until
+        # the original accepted build and selector verify again.
+        boot, runtime = update.paths(flash, data, target["release"])
+        for path in (runtime/update.SYSTEM, boot/"KERNEL", flash/update.SELECTOR,
+                     *update.described(data, target["release"])):
+            path.unlink()
+        update.sync_volume(flash)
+        update.sync_volume(data)
+    if not cutting:
+        try:
+            active = update.installed_build(flash, data, public)
+        except (OSError, ValueError):
+            update.require(operation == "repair", "healthy cut lost its verified selector")
+            update.require(update.installed_build(flash, data, public, "v1")["release"] == "v1",
+                           "repair damaged prior build")
+            print("ACTIVE stop-and-repair", flush=True)
+        else:
+            allowed = {"install": ("v1", "v2"), "accept": ("v2",),
+                       "revert": ("v1", "v2"), "repair": ("v2",)}[operation]
+            update.require(active["release"] in allowed, "unexpected selected build")
+            print("ACTIVE", active["release"], flush=True)
+
+    # Use the original command flow, with test-only callbacks around
+    # whole-system cuts. The reboot runs the same operation through the CLI.
+    args = [f"build-{operation}", str(flash), str(data)]
+    if operation in ("install", "repair"):
+        args.append(str(bundle))
+    args.append(str(public))
+    if not cutting:
+        update.main(args)
+        update.main(args)
+        end = "v1" if operation == "revert" else "v2"
+        update.require(update.installed_build(flash, data, public)["release"] == end,
+                       "retry did not select the complete expected build")
+        if operation == "accept":
+            update.require(update.stored_builds(data) == ["v2"], "retirement incomplete")
+        return
+    if operation == "install":
+        update.install_build(flash, data, bundle, public, checkpoint=checkpoint)
+    elif operation == "accept":
+        update.accept_build(flash, data, public, checkpoint=checkpoint)
+    elif operation == "revert":
+        replace = os.replace
+        def after_replace(source, dest):
+            result = replace(source, dest)
+            if dest == flash/update.SELECTOR:
+                checkpoint("rename")
+            return result
+        os.replace = after_replace
+        update.revert_build(flash, data, public)
+        checkpoint("complete")
+    elif operation == "repair":
+        publish = update.publish
+        def after_publish(*parts):
+            result = publish(*parts)
+            checkpoint("publish")
+            return result
+        update.publish = after_publish
+        update.repair_build(flash, data, bundle, public)
+    raise RuntimeError("missed interruption")
 
 
 if __name__ == "__main__":

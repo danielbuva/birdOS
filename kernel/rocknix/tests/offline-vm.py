@@ -23,7 +23,7 @@ CUTS = ("file", "runtime", "boot", "rename", "activated", "cleanup", "revert", "
 fat_duplicates = runpy.run_path(str(HERE.parents[2]/"bird-card-sync.py"))["fat_duplicates"]
 
 
-def fixtures(root, tmp):
+def fixtures(root, tmp, one_build=False):
     fixture = runpy.run_path(str(HERE/"test-offline.py"))["fixture"]
     flash, data, bundle = root/"base/flash", root/"base/data", root/"edge"
     old, runtime = update.paths(flash, data, "v1")
@@ -51,15 +51,35 @@ def fixtures(root, tmp):
     key = tmp/"private"
     subprocess.run(["openssl", "genrsa", "-out", key, "2048"], check=True)
     subprocess.run(["openssl", "pkey", "-in", key, "-pubout", "-out", root/"public"], check=True)
-    update.sign(flash, data, bundle, key)
+    cuts = CUTS
+    if one_build:
+        base_bundle = tmp/"baseline"
+        base_bundle.mkdir()
+        shutil.copytree(old, base_bundle/"boot")
+        shutil.copytree(runtime, base_bundle/"runtime")
+        update.sign_build(base_bundle, key, 1, 0, [update.CONTROL])
+        update.sign_build(bundle, key, 2, 1, [update.CONTROL])
+        update.publish_description(base_bundle, data, update.verify_build(base_bundle, root/"public"))
+        before = update.verify_build(base_bundle, root/"public")
+        after = update.verify_build(bundle, root/"public")
+        file_cuts = lambda name, count: tuple(f"{name}-{i}" for i in range(1, count+1))
+        cuts = ("build-install-preflight", "build-install-runtime", "build-install-boot",
+                "build-install-described", "build-install-verified", "build-install-activated",
+                "build-revert-rename", "build-revert-complete",
+                *file_cuts("build-install-file", len(after["boot"])+len(after["runtime"])),
+                *file_cuts("build-accept-cleanup", len(before["boot"])+len(before["runtime"])+2),
+                *file_cuts("build-repair-publish", 5))
+    else:
+        update.sign(flash, data, bundle, key)
     (data/update.STORAGE).unlink()  # Recreate this sparse sentinel, not a real profile, in the guest.
+    return cuts
 
 
 def initramfs(config, tmp):
     root = tmp/"initramfs"
     for name in ("bin", "dev", "proc", "sys", "tmp", "flash", "data"):
         (root/name).mkdir(parents=True)
-    fixtures(root, tmp)
+    cuts = fixtures(root, tmp, config.one_build)
     for name in ("offline.py", "components.py", "layout.py"):
         shutil.copyfile(PROVISION/name, root/name)
     shutil.copyfile(HERE/"offline-vm-guest.py", root/"guest.py")
@@ -116,6 +136,7 @@ poweroff -f
     with (tmp/"initrd").open("xb") as archive:
         subprocess.run(["cpio", "--quiet", "-o", "-H", "newc", "--owner=0:0", "-0"],
                        cwd=root, input=members, stdout=archive, check=True)
+    return cuts
 
 
 def boot(config, tmp, disks, action, ram):
@@ -129,6 +150,7 @@ def boot(config, tmp, disks, action, ram):
         command.extend(["-L", config.roms])
     for disk in disks:
         command.extend(["-drive", f"if=virtio,format=raw,cache=writeback,file={disk}"])
+    cutting = action in CUTS or action.startswith("cut-build-")
     with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True, errors="replace") as proc:
         timer = Timer(120, proc.kill)
@@ -137,11 +159,11 @@ def boot(config, tmp, disks, action, ram):
         try:
             for line in proc.stdout:
                 log.append(line)
-                if action in CUTS and line.strip() == "CUT " + action:
+                if cutting and line.strip() == "CUT " + action:
                     proc.kill()
                     proc.wait()
                     return
-            if proc.wait() == 0 and action not in CUTS and "VM_OK" in "".join(log).splitlines():
+            if proc.wait() == 0 and not cutting and "VM_OK" in "".join(log).splitlines():
                 return next((s.strip() for s in log if s.startswith("ACTIVE ")), "")
             raise RuntimeError(f"guest failed at {action}:\n" + "".join(log[-30:]))
         finally:
@@ -174,7 +196,8 @@ def check_cut(disks):
 
 
 def run(config, tmp):
-    initramfs(config, tmp)
+    cuts = initramfs(config, tmp)
+    update.require(all(cut in cuts for cut in config.cut or ()), "unknown cut for selected update model")
     originals = tmp/"flash.img", tmp/"data.img"
     fat = ["mkfs.fat", "-F", "32", "-S", "512", "-s", "2"]
     for disk, size, fmt in zip(originals, (128, 384), (fat, ["mkfs.exfat"])):
@@ -184,9 +207,13 @@ def run(config, tmp):
     with originals[0].open("rb") as f:
         f.seek(11)
         update.require(f.read(3) == b"\x00\x02\x02", "unexpected FAT sector or cluster size")
-    boot(config, tmp, originals, "seed", 512)
-    boot(config, tmp, originals, "readonly", 512)
-    print("PASS initialized FAT32 + exFAT; both read-only checks", flush=True)
+    if config.one_build:
+        boot(config, tmp, originals, "seed-build", 512)
+        print("PASS initialized signed v1 on FAT32 + exFAT", flush=True)
+    else:
+        boot(config, tmp, originals, "seed", 512)
+        boot(config, tmp, originals, "readonly", 512)
+        print("PASS initialized FAT32 + exFAT; both read-only checks", flush=True)
 
     def trial(case):
         cut, ram = case
@@ -194,7 +221,7 @@ def run(config, tmp):
             disks = [Path(work)/p.name for p in originals]
             for src, dst in zip(originals, disks):
                 subprocess.run(["cp", "--reflink=auto", "--sparse=always", src, dst], check=True)
-            boot(config, tmp, disks, cut, ram)
+            boot(config, tmp, disks, "cut-" + cut if config.one_build else cut, ram)
             status = check_cut(disks)
             if cut == "runtime":
                 boot(config, tmp, disks, "boot", ram)
@@ -203,11 +230,11 @@ def run(config, tmp):
             update.require(not fat_duplicates(str(disks[0])), "duplicate FAT short names after recovery")
             for disk, fsck in zip(disks, ("fsck.fat", "fsck.exfat")):
                 subprocess.run([fsck, "-n", disk], check=True, stdout=subprocess.DEVNULL)
-            print(f"PASS {cut} {ram}MiB {active}; {status}; retried and retired", flush=True)
+            print(f"PASS {cut} {ram}MiB {active}; {status}; retried", flush=True)
 
     with ThreadPoolExecutor(max_workers=config.jobs) as workers:
         sizes = (512, 1024, 2048)
-        cases = [(cut, size) for i, cut in enumerate(config.cut or CUTS)
+        cases = [(cut, size) for i, cut in enumerate(config.cut or cuts)
                  for size in (sizes if config.all_ram else (sizes[i % len(sizes)],))]
         list(workers.map(trial, cases))
 
@@ -217,7 +244,8 @@ if __name__ == "__main__":
     for option in ("kernel", "modules", "bios", "roms"):
         parser.add_argument("--" + option, type=Path, required=option in ("kernel", "modules"))
     parser.add_argument("--jobs", type=int, default=1)
-    parser.add_argument("--cut", choices=CUTS, action="append")
+    parser.add_argument("--one-build", action="store_true", help="exercise the one signed build model")
+    parser.add_argument("--cut", action="append", help="select a named cut from the chosen model")
     parser.add_argument("--all-ram", action="store_true", help="run each cut at all three guest memory sizes")
     with tempfile.TemporaryDirectory() as temp:
         run(parser.parse_args(), Path(temp))

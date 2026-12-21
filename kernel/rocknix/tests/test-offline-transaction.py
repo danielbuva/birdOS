@@ -55,6 +55,27 @@ class Transaction(fixture.UpdateFixture):
             run("recover-file")
         self.assertEqual(u.current(root/"flash", root/"data")["release"], "v2")
 
+    def test_one_build_vm_fixture_and_recovery(self):
+        here = Path(__file__).resolve().parent
+        host = runpy.run_path(str(here/"offline-vm.py"))
+        run = runpy.run_path(str(here/"offline-vm-guest.py"))["run"]
+        tmp = self.bundle.parent/"one-build-vm"
+        root = tmp/"guest"
+        root.mkdir(parents=True)
+        cases = host["fixtures"](root, tmp, one_build=True)
+        self.assertEqual(len(cases), len(set(cases)))
+        self.assertFalse((root/"private").exists())
+        flash, data, key = root/"flash", root/"data", root/"public"
+        with patch.dict(run.__globals__, Path=lambda path: root/Path(path).relative_to("/")):
+            run("seed-build")
+            self.assertEqual(u.installed_build(flash, data, key)["release"], "v1")
+            run("recover-build-install-file-1")
+            self.assertEqual(u.installed_build(flash, data, key)["release"], "v2")
+            run("recover-build-revert-rename")
+            self.assertEqual(u.installed_build(flash, data, key)["release"], "v1")
+        self.assertEqual({cut.split("-")[1] for cut in cases},
+                         {"install", "accept", "revert", "repair"})
+
     def test_process_death_and_resume(self):
         old = u.paths(self.flash, self.data, "v1")
         boot, runtime = u.paths(self.flash, self.data, "v2")
