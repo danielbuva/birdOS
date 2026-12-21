@@ -189,17 +189,6 @@ static const struct service services[] = {
       .restart = ON_FAILURE, .restart_ms = 1000 },
     { .name = "NetworkManager", .kind = SIMPLE, .on_demand = true, .after = "dbus iwd", .requires = "dbus",
       .argv = ARGV("/usr/sbin/NetworkManager", "--no-daemon"), .restart = ON_FAILURE, .restart_ms = 1000 },
-    /* Started by the USB link helper, never at boot. */
-    { .name = "bird-usb-dhcp", .kind = SIMPLE, .on_demand = true,
-      .argv = ARGV("/usr/sbin/udhcpd", "-f", "/run/bird/usb/udhcpd.conf") },
-    { .name = "bird-usb-sshd", .kind = SIMPLE, .on_demand = true, .restart = ON_FAILURE,
-      .restart_ms = 2000,
-      .argv = ARGV("/usr/sbin/sshd", "-D", "-e", "-f", "/dev/null", "-o", "ListenAddress=10.55.0.1",
-                   "-o", "HostKey=/storage/.cache/bird-usb/ssh_host_ed25519_key",
-                   "-o", "AuthorizedKeysFile=/storage/bird-data/Bird/dev/authorized_keys",
-                   "-o", "AllowUsers=root@10.55.0.2", "-o", "PermitRootLogin=prohibit-password",
-                   "-o", "PubkeyAuthentication=yes", "-o", "PasswordAuthentication=no",
-                   "-o", "KbdInteractiveAuthentication=no", "-o", "StrictModes=no",
-                   "-o", "PidFile=/run/bird/usb/sshd.pid",
-                   "-o", "Subsystem=sftp /usr/lib/openssh/sftp-server") },
+    /* The USB link, kiosk compositor and content guard start as
+     * transient services through the systemd-run shim (bird-init.c). */
 };

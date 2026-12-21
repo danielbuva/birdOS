@@ -295,8 +295,15 @@ trials need the Mac.
    unchanged. Its invocation ID is the directory's inode (unique per boot),
    so a reused name never matches an old record. Kill uses `cgroup.kill`;
    an emptied directory is collected on the next look. Audio and autostart
-   jobs go over the bird-init socket. Compiles with the SDK; not yet run on
-   C or in the guest.  `bird-scope` on cgroup2,
+   jobs go over the bird-init socket. The same binary, called as
+   `systemd-run`, covers the console's other callers: the USB link, the
+   kiosk compositor for native ports and the content cleanup guard. A
+   service request becomes a transient service in a pool of 16 slots
+   (`--unit`, `--setenv`, `Restart=on-failure`, `RestartSec=`, `--no-block`);
+   `--scope` makes the cgroup at the systemd path and moves the caller in.
+   Other properties, `--wait` and `--pipe` are refused. Checked in
+   `test-bird-init.py` and by hand in the C trial; the USB link itself
+   needs the real install.  `bird-scope` on cgroup2,
    the command socket and shim, and Bluetooth and Wi-Fi checks.
 4. **C trial.** `trial.sh` with `bird-init` as PID 1, alternated against the
    systemd SYSTEM, n=5: application contract, queued game PCM and second

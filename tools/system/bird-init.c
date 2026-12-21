@@ -68,7 +68,21 @@ struct service {
 #include "bird-init.h"
 #endif
 
-#define N ARRAY(services)
+/* Transient services from systemd-run: a fixed pool after the table,
+ * each with its own copy of the request. */
+#define TABLE_N ARRAY(services)
+#define TRANSIENTS 16
+#define N (TABLE_N + TRANSIENTS)
+static struct service transient[TRANSIENTS];
+static struct {
+    char buf[16384];
+    const char *argv[256], *env[48];
+} transient_store[TRANSIENTS];
+static const struct service *svc_at(size_t i)
+{
+    return i < TABLE_N ? &services[i] : &transient[i - TABLE_N];
+}
+#define SVC(i) (*svc_at(i))
 
 static struct {
     enum state state;
@@ -119,7 +133,7 @@ static char *path(const char *rel)
 static int index_of(const char *name, size_t len)
 {
     for (size_t i = 0; i < N; i++)
-        if (strlen(services[i].name) == len && !memcmp(services[i].name, name, len))
+        if (SVC(i).name && strlen(SVC(i).name) == len && !memcmp(SVC(i).name, name, len))
             return (int)i;
     return -1;
 }
@@ -147,8 +161,8 @@ static bool settled(int i)
 {
     enum state s = run[i].state;
     return s == DONE || s == FAILED || s == SKIPPED || s == STOPPED ||
-           (s == RUNNING && services[i].kind == SIMPLE && run[i].ready) ||
-           (s == WAITING && services[i].on_demand && !run[i].requested);
+           (s == RUNNING && SVC(i).kind == SIMPLE && run[i].ready) ||
+           (s == WAITING && SVC(i).on_demand && !run[i].requested);
 }
 
 /* Requires= pulls an on-demand service in, as with systemd, also one
@@ -156,7 +170,7 @@ static bool settled(int i)
 static bool pulled;
 static bool pull(int i)
 {
-    if (services[i].on_demand && ((run[i].state == WAITING && !run[i].requested) || run[i].state == STOPPED)) {
+    if (SVC(i).on_demand && ((run[i].state == WAITING && !run[i].requested) || run[i].state == STOPPED)) {
         run[i].state = WAITING;
         run[i].requested = true;
         pulled = true;
@@ -183,7 +197,7 @@ static bool write_file(const char *file, const char *text)
 
 static void cgroup_of(int i, char *buf, size_t n)
 {
-    snprintf(buf, n, "%s/sys/fs/cgroup/bird/%s", root, services[i].name);
+    snprintf(buf, n, "%s/sys/fs/cgroup/bird/%s", root, SVC(i).name);
 }
 
 /* The common environment, then the service's own additions. */
@@ -199,11 +213,11 @@ static void build_env(const struct service *s, char **out, size_t max)
 
 static pid_t spawn(int i, const char *const *argv)
 {
-    const struct service *s = &services[i];
+    const struct service *s = &SVC(i);
     char cg[PATH_MAX], log[PATH_MAX];
     cgroup_of(i, cg, sizeof cg);
     mkdir(cg, 0755);
-    snprintf(log, sizeof log, "%s/run/bird/log/%s", root, s->name);
+    snprintf(log, sizeof log, "%s/run/bird/log/%s", root, (size_t)i < TABLE_N ? s->name : "transient");
 
     pid_t pid = fork();
     if (pid)
@@ -250,12 +264,12 @@ static void arm_timer(void);
 
 static bool awaiting_ready(size_t i)
 {
-    return run[i].state == RUNNING && services[i].kind == SIMPLE && !run[i].ready;
+    return run[i].state == RUNNING && SVC(i).kind == SIMPLE && !run[i].ready;
 }
 
 static void start(int i)
 {
-    const struct service *s = &services[i];
+    const struct service *s = &SVC(i);
     char mask[PATH_MAX];
     snprintf(mask, sizeof mask, "%s/run/bird/mask/%s", root, s->name);
     if (!access(mask, F_OK)) {
@@ -299,16 +313,16 @@ static void schedule(void)
     for (bool again = true; again;) {
         again = false;
         for (size_t i = 0; i < N; i++) {
-            if (run[i].state != WAITING || (services[i].on_demand && !run[i].requested))
+            if (run[i].state != WAITING || (SVC(i).on_demand && !run[i].requested))
                 continue;
             pulled = false;
-            each(services[i].requires, pull);
+            each(SVC(i).requires, pull);
             again |= pulled;
-            if (!each(services[i].after, settled) || !each(services[i].requires, settled))
+            if (!each(SVC(i).after, settled) || !each(SVC(i).requires, settled))
                 continue;
-            if (!each(services[i].requires, not_failed)) {
+            if (!each(SVC(i).requires, not_failed)) {
                 run[i].state = SKIPPED;
-                say("%s skipped: a requirement failed", services[i].name);
+                say("%s skipped: a requirement failed", SVC(i).name);
             } else {
                 start((int)i);
             }
@@ -362,15 +376,15 @@ static void stop(int i)
     if (run[i].state != RUNNING)
         return;
     run[i].state = STOPPING;
-    run[i].deadline = now() + (long long)(services[i].stop_ms ? services[i].stop_ms : 5000) * MS;
+    run[i].deadline = now() + (long long)(SVC(i).stop_ms ? SVC(i).stop_ms : 5000) * MS;
     kill_group(i, SIGTERM);
-    say("%s stop", services[i].name);
+    say("%s stop", SVC(i).name);
     arm_timer();
 }
 
 static void exited(int i, int status)
 {
-    const struct service *s = &services[i];
+    const struct service *s = &SVC(i);
     bool ok = WIFEXITED(status) && (WEXITSTATUS(status) == 0 || s->ignore_failure);
     bool was_stopping = run[i].state == STOPPING;
     run[i].pid = 0;
@@ -444,18 +458,18 @@ static void timer(void)
             run[i].state = WAITING;
             start((int)i);
         } else if (awaiting_ready(i)) {
-            bool there = !access(path(services[i].ready_path), F_OK);
+            bool there = !access(path(SVC(i).ready_path), F_OK);
             if (there || t - run[i].started > READY_LIMIT_MS * MS) {
                 run[i].ready = t;
                 if (!there)
-                    say("%s: no %s after %d ms, counting it as up", services[i].name,
-                        services[i].ready_path, READY_LIMIT_MS);
+                    say("%s: no %s after %d ms, counting it as up", SVC(i).name,
+                        SVC(i).ready_path, READY_LIMIT_MS);
                 schedule();
             } else {
                 run[i].deadline = t + READY_POLL_MS * MS;
             }
         } else if (run[i].state == STOPPING) {
-            say("%s did not stop, killing", services[i].name);
+            say("%s did not stop, killing", SVC(i).name);
             kill_group((int)i, SIGKILL);
             run[i].deadline = t + 1000 * MS;
         }
@@ -514,15 +528,79 @@ static void finish_shutdown(void)
 
 /* Commands, one per datagram: start NAME, stop NAME, restart NAME,
  * state NAME, poweroff, reboot. Root only, by socket mode. */
+/* "run" NUL NAME NUL RESTART_MS NUL ENV... NUL NUL ARGV..., from the
+ * systemd-run shim. RESTART_MS below zero means no restart. A name in use
+ * by a table service or a live transient is refused. */
+static void run_transient(const char *msg, size_t len, char *reply, size_t n)
+{
+    const char *end = msg + len, *p = msg + 4;
+    const char *name = p;
+    p += strlen(p) + 1;
+    if (p >= end) { snprintf(reply, n, "bad"); return; }
+    int restart_ms = atoi(p);
+    p += strlen(p) + 1;
+    int i = index_of(name, strlen(name)), slot = -1;
+    if (i >= 0 && ((size_t)i < TABLE_N || run[i].state == RUNNING || run[i].state == WAITING ||
+                   run[i].state == RESTARTING || run[i].state == STOPPING)) {
+        snprintf(reply, n, "exists");
+        return;
+    }
+    if (i >= 0)
+        slot = i - (int)TABLE_N;
+    for (int k = 0; slot < 0 && k < TRANSIENTS; k++) {
+        size_t j = TABLE_N + (size_t)k;
+        if (!transient[k].name || (run[j].state != RUNNING && run[j].state != WAITING &&
+                                   run[j].state != RESTARTING && run[j].state != STOPPING &&
+                                   !run[j].pid && !run[j].post_pid))
+            slot = k;
+    }
+    if (slot < 0 || len > sizeof transient_store[0].buf) {
+        snprintf(reply, n, "full");
+        return;
+    }
+    memcpy(transient_store[slot].buf, msg, len);
+    const char *b = transient_store[slot].buf, *q = b + (p - msg);
+    const char *e = b + len;
+    size_t envs = 0, args = 0;
+    while (q < e && *q && envs < ARRAY(transient_store[0].env) - 1) {
+        transient_store[slot].env[envs++] = q;
+        q += strlen(q) + 1;
+    }
+    transient_store[slot].env[envs] = NULL;
+    for (q++; q < e && args < ARRAY(transient_store[0].argv) - 1; q += strlen(q) + 1)
+        transient_store[slot].argv[args++] = q;
+    transient_store[slot].argv[args] = NULL;
+    if (!args || transient_store[slot].argv[0][0] != '/') {
+        snprintf(reply, n, "bad");
+        return;
+    }
+    transient[slot] = (struct service){
+        .name = b + 4, .kind = SIMPLE, .on_demand = true,
+        .argv = transient_store[slot].argv, .env = transient_store[slot].env,
+        .restart = restart_ms < 0 ? NEVER : ON_FAILURE, .restart_ms = restart_ms < 0 ? 0 : restart_ms,
+    };
+    size_t j = TABLE_N + (size_t)slot;
+    run[j] = (typeof(run[j])){ .state = WAITING, .requested = true };
+    schedule();
+    snprintf(reply, n, "ok");
+}
+
 static void control(void)
 {
-    char buf[128], reply[160];
+    static char buf[16384];
+    char reply[160];
     struct sockaddr_un from;
     socklen_t len = sizeof from;
     ssize_t n = recvfrom(ctlfd, buf, sizeof buf - 1, 0, (struct sockaddr *)&from, &len);
     if (n <= 0)
         return;
     buf[n] = 0;
+    if (n > 4 && !memcmp(buf, "run", 4)) {
+        run_transient(buf, (size_t)n, reply, sizeof reply);
+        if (len > sizeof(sa_family_t))
+            sendto(ctlfd, reply, strlen(reply), MSG_DONTWAIT, (struct sockaddr *)&from, len);
+        return;
+    }
     buf[strcspn(buf, "\n")] = 0;
     char *arg = strchr(buf, ' ');
     if (arg)
@@ -556,7 +634,7 @@ static void control(void)
             start(i);
     } else if (!strcmp(buf, "state")) {
         snprintf(reply, sizeof reply, "%s %s %d", names[run[i].state],
-                 services[i].kind == SIMPLE ? "simple" : "oneshot", run[i].pid);
+                 SVC(i).kind == SIMPLE ? "simple" : "oneshot", run[i].pid);
     } else {
         snprintf(reply, sizeof reply, "unknown");
     }
@@ -769,11 +847,176 @@ unsupported:
     return 1;
 }
 
+/* An absolute path for a command name, as systemd-run looks it up. */
+static bool resolve(const char *name, char *out, size_t n)
+{
+    if (strchr(name, '/')) {
+        snprintf(out, n, "%s", name);
+        return access(out, X_OK) == 0;
+    }
+    const char *path = getenv("PATH");
+    if (!path)
+        path = "/usr/bin:/usr/sbin:/bin:/sbin";
+    for (const char *p = path; *p;) {
+        size_t len = strcspn(p, ":");
+        snprintf(out, n, "%.*s/%s", (int)len, p, name);
+        if (len && !access(out, X_OK))
+            return true;
+        p += len + (p[len] == ':');
+    }
+    return false;
+}
+
+static long duration_ms(const char *v)
+{
+    char *end;
+    double x = strtod(v, &end);
+    if (!strcmp(end, "ms")) return (long)x;
+    if (!*end || !strcmp(end, "s")) return (long)(x * 1000);
+    if (!strcmp(end, "min")) return (long)(x * 60000);
+    return -1;
+}
+
+/* The systemd-run calls the console makes: a transient service under
+ * bird-init, or a scope, which is just a cgroup the caller moves into.
+ * --wait, --pipe and other properties are refused rather than ignored. */
+static int client_run(int argc, char **argv)
+{
+    bool scope = false, block = true;
+    const char *unit = NULL;
+    const char *envs[40];
+    int nenv = 0, restart_ms = -1, k = 1;
+    for (; k < argc; k++) {
+        const char *a = argv[k], *v = NULL;
+        if (!strcmp(a, "--")) { k++; break; }
+        if (a[0] != '-') break;
+        if (!strcmp(a, "--quiet") || !strcmp(a, "-q") || !strcmp(a, "--collect") || !strcmp(a, "-G") ||
+            !strcmp(a, "--expand-environment=no") || !strcmp(a, "--service-type=exec") ||
+            !strcmp(a, "--service-type=simple") || !strncmp(a, "--description=", 14))
+            continue;
+        if (!strcmp(a, "--no-block")) { block = false; continue; }
+        if (!strcmp(a, "--scope")) { scope = true; continue; }
+        if (!strcmp(a, "--description") && k + 1 < argc) { k++; continue; }
+        if (!strncmp(a, "--unit=", 7)) { unit = a + 7; continue; }
+        if ((!strcmp(a, "--unit") || !strcmp(a, "-u")) && k + 1 < argc) { unit = argv[++k]; continue; }
+        if (!strncmp(a, "--setenv=", 9)) v = a + 9;
+        else if ((!strcmp(a, "--setenv") || !strcmp(a, "-E")) && k + 1 < argc) v = argv[++k];
+        if (v) {
+            if (!strchr(v, '=') || nenv == ARRAY(envs)) goto unsupported;
+            envs[nenv++] = v;
+            continue;
+        }
+        if (!strncmp(a, "--property=", 11)) v = a + 11;
+        else if ((!strcmp(a, "--property") || !strcmp(a, "-p")) && k + 1 < argc) v = argv[++k];
+        if (!v) goto unsupported;
+        if (!strcmp(v, "Restart=on-failure")) {
+            if (restart_ms < 0) restart_ms = 100;  /* systemd's RestartSec default */
+        } else if (!strncmp(v, "RestartSec=", 11)) {
+            restart_ms = (int)duration_ms(v + 11);
+            if (restart_ms < 0) goto unsupported;
+        } else if (strncmp(v, "StartLimitIntervalSec=", 22)) {
+            goto unsupported;
+        }
+    }
+    if (k >= argc)
+        goto unsupported;
+    char exe[PATH_MAX], name[96];
+    if (!resolve(argv[k], exe, sizeof exe)) {
+        fprintf(stderr, "bird-init: %s: command not found\n", argv[k]);
+        return 1;
+    }
+    if (unit)
+        snprintf(name, sizeof name, "%s", unit);
+    else
+        snprintf(name, sizeof name, "run-u%d", getpid());
+    const char *suffix = scope ? ".scope" : ".service";
+    char *dot = strstr(name, suffix);
+    if (scope && !dot)
+        strncat(name, suffix, sizeof name - strlen(name) - 1);
+    else if (!scope && dot && !dot[strlen(suffix)])
+        *dot = 0;
+
+    if (scope) {
+        /* The path systemd uses, so bird-scope finds it (bird-scope.c). */
+        char cg[PATH_MAX], self[32];
+        mkdir("/sys/fs/cgroup/system.slice", 0755);
+        snprintf(cg, sizeof cg, "/sys/fs/cgroup/system.slice/%s", name);
+        if (mkdir(cg, 0755)) {
+            fprintf(stderr, "bird-init: scope %s: %s\n", name, strerror(errno));
+            return 1;
+        }
+        strncat(cg, "/cgroup.procs", sizeof cg - strlen(cg) - 1);
+        snprintf(self, sizeof self, "%d\n", getpid());
+        if (!write_file(cg, self))
+            return 1;
+        for (int e = 0; e < nenv; e++)
+            putenv((char *)envs[e]);
+        execv(exe, argv + k);
+        fprintf(stderr, "bird-init: %s: %s\n", exe, strerror(errno));
+        return 1;
+    }
+
+    static char msg[16384];
+    size_t len = 0;
+    int w = snprintf(msg, sizeof msg, "run%c%s%c%d%c", 0, name, 0, restart_ms, 0);
+    len = (size_t)w;
+    for (int e = 0; e < nenv; e++) {
+        size_t l = strlen(envs[e]) + 1;
+        if (len + l >= sizeof msg) goto toolong;
+        memcpy(msg + len, envs[e], l);
+        len += l;
+    }
+    msg[len++] = 0;
+    for (int a = k; a < argc; a++) {
+        const char *arg = a == k ? exe : argv[a];
+        size_t l = strlen(arg) + 1;
+        if (len + l > sizeof msg) goto toolong;
+        memcpy(msg + len, arg, l);
+        len += l;
+    }
+    int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    struct sockaddr_un self = { .sun_family = AF_UNIX }, a = { 0 };
+    struct timeval tv = { .tv_sec = 2 };
+    if (fd < 0 || bind(fd, (struct sockaddr *)&self, sizeof(sa_family_t)) ||
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv)) {
+        perror("bird-init socket");
+        return 1;
+    }
+    socket_path(&a);
+    char reply[160];
+    ssize_t r;
+    if (sendto(fd, msg, len, 0, (struct sockaddr *)&a, sizeof a) < 0 ||
+        (r = recv(fd, reply, sizeof reply - 1, 0)) < 0) {
+        perror("bird-init");
+        return 1;
+    }
+    reply[r] = 0;
+    if (strcmp(reply, "ok")) {
+        fprintf(stderr, "bird-init: run %s: %s\n", name, reply);
+        return 1;
+    }
+    /* Like systemd-run without --no-block: return once it has started. */
+    for (int t = 0; block && t < 500; t++) {
+        if (ask(fd, "state", name, reply, sizeof reply) || strncmp(reply, "waiting", 7))
+            break;
+        usleep(10000);
+    }
+    return 0;
+toolong:
+    fprintf(stderr, "bird-init: systemd-run request too long\n");
+    return 1;
+unsupported:
+    fprintf(stderr, "bird-init: unsupported systemd-run call\n");
+    return 1;
+}
+
 int main(int argc, char **argv)
 {
     const char *me = strrchr(argv[0], '/');
     if (!strcmp(me ? me + 1 : argv[0], "systemctl"))
         return client(argc, argv);
+    if (!strcmp(me ? me + 1 : argv[0], "systemd-run"))
+        return client_run(argc, argv);
     boot_ns = now();
     pid1 = getpid() == 1;
     if (!pid1) {
@@ -796,6 +1039,8 @@ int main(int argc, char **argv)
     if (pid1)
         reboot(RB_DISABLE_CAD);
 
+    for (size_t i = TABLE_N; i < N; i++)
+        run[i].state = STOPPED;
     prepare();
     say("bird-init %s", pid1 ? "pid 1" : root);
     epfd = epoll_create1(EPOLL_CLOEXEC);

@@ -147,6 +147,32 @@ def main():
             assert systemctl("start", "broken").returncode == 1
             assert systemctl("start", "nothing").returncode == 1
             assert systemctl("list-units").returncode == 1
+
+            # Transient services from the systemd-run shim in the same binary.
+            run_bin = tmp / "systemd-run"
+            run_bin.symlink_to(binary)
+
+            def systemd_run(*args):
+                return subprocess.run([run_bin, *args], env=env, capture_output=True, text=True)
+
+            flaky = "echo $X >>$T/t1; [ $(wc -l <$T/t1) -ge 2 ] && exec sleep 100; exit 1"
+            r = systemd_run("--quiet", "--collect", "--no-block", "--expand-environment=no",
+                            "--unit=t1.service", "--description=test", "--setenv=X=one",
+                            "--property=StartLimitIntervalSec=0", "--property=Restart=on-failure",
+                            "--property=RestartSec=50ms", "--", "sh", "-c", flaky)
+            assert r.returncode == 0, r.stderr
+            wait_for(lambda: lines(root / "t1") == ["one", "one"], "a transient restart on failure")
+            wait_for(lambda: systemctl("is-active", "t1.service").stdout.strip() == "active", "t1 active")
+            assert systemd_run("--unit=t1", "sh", "-c", "true").returncode == 1, "reused a live name"
+            assert systemd_run("--unit=b", "sh", "-c", "true").returncode == 1, "took a table name"
+            assert systemctl("stop", "t1.service").returncode == 0
+            wait_for(lambda: ask("state t1").startswith("stopped"), "t1 stopped")
+            r = systemd_run("--quiet", "--unit=t1", "--", "sh", "-c", "touch $T/t1-again")
+            assert r.returncode == 0, r.stderr
+            wait_for(lambda: (root / "t1-again").exists(), "a stopped transient name reused")
+            assert systemd_run("--wait", "true").returncode == 1
+            assert systemd_run("--property=MemoryMax=1M", "true").returncode == 1
+            assert systemd_run("no-such-command-here").returncode == 1
             assert systemctl("start", "demand").returncode == 0
             assert ask("state demand").startswith("running")
             assert systemctl("--no-block", "stop", "demand.service").returncode == 0
