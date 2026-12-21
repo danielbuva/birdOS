@@ -267,8 +267,9 @@ a fixed opaque burgundy panel over the backdrop. It does not use per-pixel
 alpha or runtime alpha blending. The centered 400x288 content surface keeps
 nine complete rows and the MiSTer reference's 1.39 panel aspect ratio. The
 footer has no panel or visible diagnostic line: a fixed wallpaper strip is
-restored before control-hint changes, with a 96,000-byte static inherited-frame snapshot as the only
-fallback when no native base is mapped. The static backdrop and chrome may be painted
+restored before control-hint changes. It comes from the native base during
+startup, then from a static copy of the two strips that change. An inherited
+frame fills that copy when no native base is mapped. The static backdrop and chrome may be painted
 while the named evdev device is still unavailable, but all selectable menu rows
 remain hidden until input has opened. Only that interactive overlay and its
 framebuffer barrier can publish first-frame readiness.

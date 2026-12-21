@@ -32,6 +32,8 @@ static unsigned fake_open_path_count;
 static unsigned fake_open_calls;
 static unsigned fake_create_calls;
 static unsigned fake_rename_calls;
+static unsigned fake_checkpoint_calls;
+static long fake_checkpoint_result;
 static long fake_rename_result;
 static char fake_rename_old_path[FAKE_OPEN_PATH_BYTES];
 static char fake_rename_new_path[FAKE_OPEN_PATH_BYTES];
@@ -124,16 +126,6 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         fake_syscall_trace[fake_syscall_trace_count++] = number;
     if (number == 233) {
         int safe = a0 == (long)return_strip && a1 == sizeof(return_strip);
-#ifdef BIRD_TEST_STATIC_BASE_XRGB
-        long offset = a0 - (long)fake_static_base;
-        long start = THEME_RESTORE_FOOTER_OFFSET +
-            (MENU_STATUS_Y - THEME_RESTORE_FOOTER_Y0) * THEME_RESTORE_FOOTER_STRIDE;
-        long end = THEME_RESTORE_FOOTER_OFFSET +
-            (MENU_HELP_Y + MENU_STATUS_H - THEME_RESTORE_FOOTER_Y0) *
-                THEME_RESTORE_FOOTER_STRIDE;
-        if (offset >= 0 && offset + a1 <= (long)STATIC_BASE_BYTES &&
-            (offset + a1 <= start || offset >= end)) safe = 1;
-#endif
         if (!safe || ((u64)a0 & (RETURN_PAGE - 1U)) || a1 <= 0 ||
             a2 != MADV_DONTNEED) fake_drop_invalid = 1;
         fake_drop_calls++;
@@ -268,7 +260,13 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         fake_payload_offset += bytes;
         return (long)bytes;
     }
-    if (number == 64) {
+    /* pwrite: only the menu checkpoint, always the whole record at zero. */
+    if (number == 68 && a3 != 0) return -EBADF_LINUX;
+    if (number == 68) {
+        fake_checkpoint_calls++;
+        if (fake_checkpoint_result) return fake_checkpoint_result;
+    }
+    if (number == 64 || number == 68) {
         if (a0 == FAKE_FD) fake_file_writes++;
         if (a0 == 1) {
             unsigned available = sizeof(fake_stdout_capture) - 1U -
@@ -328,6 +326,8 @@ static void reset_fake_file(long open_result, const char *payload,
     fake_open_calls = 0;
     fake_create_calls = 0;
     fake_rename_calls = 0;
+    fake_checkpoint_calls = 0;
+    fake_checkpoint_result = 0;
     fake_rename_result = 0;
     fake_rename_old_path[0] = 0;
     fake_rename_new_path[0] = 0;
@@ -347,6 +347,8 @@ static void reset_fake_file(long open_result, const char *payload,
     fake_stdout_bytes = 0;
     fake_stdout_calls = 0;
     fake_stdout_capture[0] = 0;
+    log_line_used = 0U;
+    ui_resume_fd = -1;
     fake_payload = payload ? payload : "";
     fake_payload_bytes = payload ? (u64)strlen(payload) : 0;
     fake_payload_offset = 0;
@@ -1763,13 +1765,13 @@ static int run_phase5_startup_tests(void) {
 #endif
     service_startup_work_step(&work);
     ok &= check(work.task == STARTUP_TASK_POWER_ANCHOR &&
-                    fake_create_calls == 1U && fake_rename_calls == 1U &&
+                    fake_create_calls == 1U && fake_checkpoint_calls == 1U &&
                     fake_unlink_calls == 0U,
                 "invalid startup resume state lost its deferred repair");
 #ifdef BIRD_PROFILE
     ok &= check(bird_profile.syscalls > 0U &&
-                    bird_profile.filesystem_ops == 2U &&
-                    bird_profile.diagnostic_writes > 0U,
+                    bird_profile.filesystem_ops == 1U &&
+                    bird_profile.diagnostic_writes == 0U,
                 "invalid startup resume repair lost measurable work");
     printf("launcher profile benchmark scenario=invalid-resume-repair "
            "syscalls=%lu filesystem_ops=%lu diagnostic_writes=%lu\n",
@@ -2277,8 +2279,37 @@ static int run_phase5_startup_tests(void) {
                     work.task == STARTUP_TASK_DONE && fb == fake_framebuffer,
                 "return cleanup lost the menu or touched live pages");
 #ifdef BIRD_TEST_STATIC_BASE_XRGB
-    ok &= check(fake_drop_calls == 3U, "unused wallpaper pages stayed mapped");
-    static_base = 0;
+    /* The mapping is gone. Later full view changes and footer restores
+     * must match a launcher that still has the artwork. */
+    ok &= check(fake_drop_calls == 1U && !static_base &&
+                    footer_background_captured,
+                "the wallpaper stayed mapped after startup");
+    footer_background_captured = 0;
+    static_base = fake_static_base;
+    BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
+    view = VIEW_MAIN;
+    selection = 0U;
+    draw_screen();
+    release_static_base();
+    ok &= check(!static_base, "the wallpaper was not released");
+    for (u32 step = 0; step < 3U; step++) {
+        view = step == 1U ? VIEW_GAMES : VIEW_MAIN;
+        pending_launch.kind = step == 1U ? PENDING_LAUNCH_GAME
+                                         : PENDING_LAUNCH_NONE;
+        pending_launch.index = 0U;
+        pending_render_invalid = RENDER_INVALID_PENDING_STATUS;
+        BIRD_PROFILE_RENDER(PROFILE_RENDER_VIEW_CHANGE);
+        draw_interactive_screen();
+        memcpy(fake_framebuffer_reference, fake_framebuffer, RG34XX_FB_BYTES);
+        static_base = fake_static_base;
+        BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
+        draw_screen();
+        static_base = 0;
+        ok &= check(memcmp(fake_framebuffer, fake_framebuffer_reference,
+                           RG34XX_FB_BYTES) == 0,
+                    "a view change lost backdrop after the release");
+    }
+    footer_background_captured = 0;
 #endif
     reset_selected_text_scroll();
     input_fd = -1;
@@ -3746,15 +3777,11 @@ static int run_navigation_batch_tests(void) {
                 "navigation burst performed work before its batch boundary");
     finish_navigation_batch(&batch);
     ok &= check(!batch.active && selection == 3U &&
-                    fake_create_calls == 1U && fake_rename_calls == 1U &&
+                    fake_create_calls == 1U && fake_checkpoint_calls == 1U &&
                     fake_open_path_count == 1U &&
                     strcmp(fake_open_path[0],
-                           "bird-launcher-ui-resume.tmp") == 0 &&
-                    strcmp(fake_rename_old_path,
-                           "bird-launcher-ui-resume.tmp") == 0 &&
-                    strcmp(fake_rename_new_path,
                            "bird-launcher-ui-resume") == 0,
-                "navigation batch did not atomically commit one resume state");
+                "navigation batch did not commit one resume state");
     ok &= dirty_framebuffer_matches_full(
         1U, "batched navigation pixels differ from a full render");
 
@@ -3778,7 +3805,7 @@ static int run_navigation_batch_tests(void) {
                     axis_y == 0 && fake_create_calls == 0U,
                 "vendor ABS/SYN traffic split or duplicated navigation");
     finish_navigation_batch(&batch);
-    ok &= check(fake_create_calls == 1U && fake_rename_calls == 1U,
+    ok &= check(fake_create_calls == 1U && fake_checkpoint_calls == 1U,
                 "vendor ABS batch did not publish exactly once");
 
     /* Both production controller maps retain their existing page and action
@@ -3818,11 +3845,11 @@ static int run_navigation_batch_tests(void) {
     for (index = 0; index < NAVIGATION_BATCH_MAX_EVENTS + 1U; index++)
         (void)handle_batched_input_event(&batch, &event);
     ok &= check(batch.active && batch.event_count == 1U &&
-                    fake_create_calls == 1U && fake_rename_calls == 1U,
+                    fake_create_calls == 1U && fake_checkpoint_calls == 1U,
                 "navigation batch cap did not publish the first bounded batch");
     finish_navigation_batch(&batch);
-    ok &= check(!batch.active && fake_create_calls == 2U &&
-                    fake_rename_calls == 2U,
+    ok &= check(!batch.active && fake_create_calls == 1U &&
+                    fake_checkpoint_calls == 2U,
                 "navigation tail was not committed after the bounded batch");
 
     setup_navigation_test(&batch, VIEW_MAIN);
@@ -3836,7 +3863,7 @@ static int run_navigation_batch_tests(void) {
     for (index = 1U; index < NAVIGATION_BATCH_MAX_RECORDS; index++)
         (void)handle_batched_input_event(&batch, &event);
     ok &= check(!batch.active && fake_create_calls == 1U &&
-                    fake_rename_calls == 1U,
+                    fake_checkpoint_calls == 1U,
                 "non-navigation records bypassed the unpublished-batch cap");
 
     setup_navigation_test(&batch, VIEW_FAVORITES);
@@ -3857,7 +3884,7 @@ static int run_navigation_batch_tests(void) {
     action = handle_batched_input_event(&batch, &event);
     ok &= check(action == ACTION_NONE && !batch.active &&
                     active_system == 2U && view == VIEW_GAMES && selection == 0U &&
-                    fake_create_calls == 2U && fake_rename_calls == 2U,
+                    fake_create_calls == 1U && fake_checkpoint_calls == 2U,
                 "selection action did not observe the final batched navigation state");
 
     /* Y is also ordered after the burst and therefore changes only the final
@@ -3910,37 +3937,38 @@ static int run_navigation_batch_tests(void) {
     event.code = BTN_EAST;
     action = handle_batched_input_event(&batch, &event);
     ok &= check(action == ACTION_LAUNCH && !batch.active && selection == 1U &&
-                    fake_rename_calls == 3U,
+                    fake_checkpoint_calls == 2U && fake_rename_calls == 1U,
                 "content handoff did not commit the final batched selection");
 
     setup_navigation_test(&batch, VIEW_GAMES);
     storage_ready = 1;
-    fake_rename_result = -EIO_LINUX;
+    fake_checkpoint_result = -EIO_LINUX;
     event.code = BTN_EAST;
     action = handle_batched_input_event(&batch, &event);
     ok &= check(action == ACTION_NONE &&
                     pending_launch.kind == PENDING_LAUNCH_NONE &&
-                    fake_rename_calls >= 1U && fake_unlink_calls >= 2U &&
+                    fake_checkpoint_calls == 2U && !fake_rename_calls &&
                     fake_unlinked_launch_request,
                 "launcher exit survived a failed authoritative resume handoff");
 
-    /* UI-resume publication never truncates the last committed descriptor.
-     * A failed atomic replace removes only its temporary candidate. */
+    /* A checkpoint replaces the whole record in place. The file is opened
+     * once and never truncated, and a failed write reopens it next time. */
     setup_navigation_test(&batch, VIEW_MAIN);
     reset_fake_file(FAKE_FD, 0, 0);
-    fake_write_result = -EIO_LINUX;
-    ok &= check(save_ui_resume() < 0 && fake_rename_calls == 0U &&
-                    fake_unlink_calls == 1U &&
-                    strcmp(fake_unlink_path,
-                           "bird-launcher-ui-resume.tmp") == 0,
-                "failed resume write damaged the committed descriptor");
+    fake_checkpoint_result = -EIO_LINUX;
+    fake_close_calls = 0;
+    ok &= check(save_ui_resume() < 0 && ui_resume_fd < 0 &&
+                    fake_close_calls == 1U && fake_rename_calls == 0U &&
+                    fake_unlink_calls == 0U,
+                "failed resume write removed the committed record");
     reset_fake_file(FAKE_FD, 0, 0);
-    fake_rename_result = -EIO_LINUX;
-    ok &= check(save_ui_resume() < 0 && fake_rename_calls == 1U &&
-                    fake_unlink_calls == 1U &&
-                    strcmp(fake_unlink_path,
-                           "bird-launcher-ui-resume.tmp") == 0,
-                "failed resume replacement damaged more than its temporary file");
+    ok &= check(save_ui_resume() == 0 && fake_create_calls == 1U &&
+                    strcmp(fake_open_path[0], "bird-launcher-ui-resume") == 0,
+                "resume record was not created at its final path");
+    fake_syscall_trace_count = 0;
+    ok &= check(save_ui_resume() == 0 && fake_syscall_trace_count == 1U &&
+                    fake_syscall_trace[0] == 68,
+                "a later checkpoint needs more than one system call");
 
     reset_fake_file(FAKE_FD, 0, 0);
     ok &= check(write_handoff_action(ACTION_LAUNCH) == 0 &&
@@ -3989,7 +4017,7 @@ static int run_navigation_batch_tests(void) {
                 "invalid resume descriptor was mutated before the barrier");
     reset_fake_file(FAKE_FD, 0, 0);
     ok &= check(save_ui_resume() == 0 && fake_create_calls == 1U &&
-                    fake_rename_calls == 1U && fake_unlink_calls == 0U,
+                    fake_rename_calls == 0U && fake_unlink_calls == 0U,
                 "deferred checkpoint did not replace invalid resume state");
 
     /* A cold Favorites resume reads only the UI descriptor. Storage parsing
@@ -4072,7 +4100,7 @@ static int run_user_reload_handoff_tests(void) {
                     selection == 0U &&
                     pending_launch.kind == PENDING_LAUNCH_GAME &&
                     pending_launch.index == 4U &&
-                    fake_create_calls == 1U && fake_rename_calls == 1U &&
+                    fake_create_calls == 1U && fake_checkpoint_calls == 1U &&
                     strcmp(selected_status, "DIRECT EVDEV INPUT READY") == 0,
                 "main-page B did not return to the top selection");
     ok &= check(framebuffer_regions_equal(
@@ -4151,7 +4179,7 @@ static int run_user_reload_handoff_tests(void) {
     action = handle_back();
     ok &= check(action == ACTION_NONE && view == VIEW_SYSTEMS &&
                     selection == 3U && fake_create_calls == 1U &&
-                    fake_rename_calls == 1U,
+                    fake_checkpoint_calls == 1U,
                 "nested B changed from navigation into user reload");
 
     return ok;
@@ -4735,7 +4763,7 @@ static int run_profile_tests(void) {
                     render->physical_bytes < 400000U &&
                     bird_profile.syscalls < unbatched_syscalls &&
                     render->physical_bytes < unbatched_physical &&
-                    fake_create_calls == 1U && fake_rename_calls == 1U,
+                    fake_create_calls == 1U && fake_checkpoint_calls == 1U,
                 "batched movement did not produce one post-barrier transaction");
     printf("launcher profile benchmark scenario=movement-batch "
            "events=%lu batches=%lu renders=%lu resume_commits=%lu syscalls=%lu "
@@ -4782,7 +4810,7 @@ static int run_profile_tests(void) {
                     bird_profile.barrier_to_resume_samples == 2U &&
                     bird_profile.resume_before_barrier == 0U &&
                     bird_profile.event_pre_barrier_filesystem_ops > 0U &&
-                    bird_profile.event_pre_barrier_diagnostic_writes > 0U,
+                    bird_profile.event_pre_barrier_diagnostic_writes == 0U,
                 "mixed navigation/action profile used mismatched interval baselines");
 
     bird_profile_reset();
@@ -5464,37 +5492,34 @@ static int run_battery_cache_tests(void) {
 
 static int run_resume_diagnostic_tests(void) {
     int ok = 1;
+    /* One record is one write, whatever it is built from. */
     reset_fake_file(FAKE_FD, 0, 0);
-    log_ui_resume_saved(0, 0, 0, 0);
+    log_text("a=");
+    log_number(0);
+    log_text(" b=");
+    log_number((u64)-1);
+    ok &= check(fake_stdout_calls == 0U, "an unfinished record was written");
+    log_text("\n");
     ok &= check(fake_stdout_calls == 1U &&
                     strcmp(fake_stdout_capture,
-                           "ui_resume_save boot_ms=0 view=0 active_index=0 "
-                           "selection=0 result=ready\n") == 0,
-                "zero-valued resume diagnostic changed or used multiple writes");
+                           "a=0 b=18446744073709551615\n") == 0,
+                "log record changed or used several writes");
+    /* A record longer than the buffer keeps every byte. */
     reset_fake_file(FAKE_FD, 0, 0);
-    log_ui_resume_saved((u64)-1, (u32)-1, (u32)-1, (u32)-1);
-    ok &= check(fake_stdout_calls == 1U &&
-                    strcmp(fake_stdout_capture,
-                           "ui_resume_save boot_ms=18446744073709551615 "
-                           "view=4294967295 active_index=4294967295 "
-                           "selection=4294967295 result=ready\n") == 0,
-                "maximum-width resume diagnostic overflowed or changed");
+    for (u32 i = 0; i < sizeof(log_line) + 3U; i++) log_text("x");
+    log_text("\n");
+    ok &= check(fake_stdout_calls == 2U && !log_line_used,
+                "long log record was cut or left behind");
+    /* Moving through the menu logs nothing. */
     reset_fake_file(FAKE_FD, 0, 0);
-    fake_now_ms = 1234;
     setup_main_view();
     view = VIEW_MEDIA_ENTRIES;
     active_media_category = 7U;
     selection = 42U;
-    ok &= check(save_ui_resume() == 0 && fake_stdout_calls == 1U &&
-                    fake_rename_calls == 1U &&
-                    strcmp(fake_stdout_capture,
-                           "ui_resume_save boot_ms=1234 view=6 active_index=7 "
-                           "selection=42 result=ready\n") == 0,
-                "committed resume diagnostic lost its captured view or index");
-    reset_fake_file(FAKE_FD, 0, 0);
-    fake_rename_result = -EIO_LINUX;
-    ok &= check(save_ui_resume() < 0 && fake_stdout_calls == 0U,
-                "failed resume publication reported success");
+    fake_clock_calls = 0;
+    ok &= check(save_ui_resume() == 0 && fake_stdout_calls == 0U &&
+                    fake_clock_calls == 0U,
+                "menu checkpoint wrote to the log or read the clock");
     return ok;
 }
 

@@ -106,6 +106,7 @@ typedef signed long s64;
 #define NETLINK_KOBJECT_UEVENT 15
 
 #define CLOCK_BOOTTIME 7
+#define SCHED_FIFO 1
 #ifndef DEVICE_WAIT_MS
 #define DEVICE_WAIT_MS 5000UL
 #endif
@@ -144,9 +145,6 @@ typedef signed long s64;
 #endif
 #ifndef UI_RESUME_PATH
 #define UI_RESUME_PATH "/run/bird/bird-launcher-ui-resume"
-#endif
-#ifndef UI_RESUME_TEMP
-#define UI_RESUME_TEMP UI_RESUME_PATH ".tmp"
 #endif
 #ifndef FRAME_RESUME_PATH
 #define FRAME_RESUME_PATH "/run/bird/bird-launcher-frame-resume"
@@ -1313,6 +1311,10 @@ static long sys_write(int fd, const void *buffer, u64 length) {
     return syscall6(64, fd, (long)buffer, (long)length, 0, 0, 0);
 }
 
+static long sys_pwrite(int fd, const void *buffer, u64 length, u64 offset) {
+    return syscall6(68, fd, (long)buffer, (long)length, (long)offset, 0, 0);
+}
+
 static long sys_fsync(int fd) {
     return syscall6(82, fd, 0, 0, 0, 0, 0);
 }
@@ -1583,27 +1585,35 @@ static const char *resolve_live_path(const char *path) {
     return path;
 }
 
-static void log_text(const char *text) {
-#ifdef BIRD_PROFILE
-    u64 length = string_length(text);
-    BIRD_PROFILE_DIAGNOSTIC(length);
-    sys_write(1, text, length);
-#else
-    sys_write(1, text, string_length(text));
-#endif
+/* After the first game stdout is a file on the card. Gather each record so
+ * it costs one write there. Every record ends in a newline, which flushes. */
+static char log_line[256];
+static u32 log_line_used;
+
+static void log_flush(void) {
+    if (!log_line_used) return;
+    BIRD_PROFILE_DIAGNOSTIC(log_line_used);
+    sys_write(1, log_line, log_line_used);
+    log_line_used = 0U;
 }
 
-static void log_number(u64 value) {
-    char buffer[24];
-    int position = 23;
-    buffer[position--] = 0;
-    if (!value) buffer[position--] = '0';
-    while (value) {
-        buffer[position--] = (char)('0' + (value % 10));
-        value /= 10;
-    }
-    BIRD_PROFILE_DIAGNOSTIC((u64)(22 - position));
-    sys_write(1, &buffer[position + 1], (u64)(22 - position));
+static void log_character(char character) {
+    log_line[log_line_used++] = character;
+    if (character == '\n' || log_line_used == sizeof(log_line)) log_flush();
+}
+
+static __attribute__((noinline)) void log_text(const char *text) {
+    while (*text) log_character(*text++);
+}
+
+static __attribute__((noinline)) void log_number(u64 value) {
+    char digits[20];
+    u32 count = 0U;
+    do {
+        digits[count++] = (char)('0' + value % 10U);
+        value /= 10U;
+    } while (value);
+    while (count) log_character(digits[--count]);
 }
 
 static u64 boot_ms(void) {
@@ -2702,60 +2712,28 @@ static void capture_ui_resume_state(struct ui_resume_state *state) {
     state->selection = selection;
 }
 
-/* One fixed diagnostic record per successful checkpoint. All fields retain
- * their original decimal spelling; the bounded buffer holds four full u64s.
- * Keep this after the visible response and atomic resume publication. */
-static void log_ui_resume_saved(u64 timestamp, u32 saved_view,
-                                u32 active_index, u32 saved_selection) {
-    static const char *const labels[] = {
-        "ui_resume_save boot_ms=", " view=", " active_index=", " selection="
-    };
-    const u64 values[] = { timestamp, saved_view, active_index, saved_selection };
-    char record[sizeof("ui_resume_save boot_ms= view= active_index= selection="
-                       " result=ready\n") + 4U * 20U];
-    char *output = record;
-    const char *text;
-    u32 field;
-    for (field = 0; field < 4U; field++) {
-        char digits[20];
-        u32 count = 0;
-        u64 value = values[field];
-        text = labels[field];
-        while (*text) *output++ = *text++;
-        do {
-            digits[count++] = (char)('0' + value % 10U);
-            value /= 10U;
-        } while (value);
-        while (count) *output++ = digits[--count];
-    }
-    text = " result=ready\n";
-    while (*text) *output++ = *text++;
-    BIRD_PROFILE_DIAGNOSTIC((u64)(output - record));
-    (void)sys_write(1, record, (u64)(output - record));
-}
+/* Every visible move ends here, so the next press waits for it. Keep the
+ * descriptor and replace the whole record with one write to tmpfs. The next
+ * launcher reads it only after this process has gone, and a kill cannot
+ * split a write this small. Do not log moves: stdout can be on the card. */
+static int ui_resume_fd = -1;
 
 static int save_ui_resume(void) {
     struct ui_resume_state state;
-    long fd;
     capture_ui_resume_state(&state);
-
-    /* Keep the last committed navigation batch readable until the replacement
-     * is complete. A crash between the framebuffer barrier and this rename
-     * can therefore lose only the current batch, never truncate the prior one. */
-    fd = fixed_create(UI_RESUME_TEMP, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-    if (fd < 0) return -1;
-    if (write_exact((int)fd, (const char *)&state, sizeof(state)) < 0) {
-        sys_close((int)fd);
-        fixed_unlink(UI_RESUME_TEMP);
-        return -1;
+    if (ui_resume_fd < 0) {
+        ui_resume_fd = (int)fixed_create(UI_RESUME_PATH,
+                                         O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+        if (ui_resume_fd < 0) return -1;
     }
-    sys_close((int)fd);
-    if (fixed_rename(UI_RESUME_TEMP, UI_RESUME_PATH) < 0) {
-        fixed_unlink(UI_RESUME_TEMP);
+    if (sys_pwrite(ui_resume_fd, &state, sizeof(state), 0U) !=
+        (long)sizeof(state)) {
+        /* Reopen next time in case the descriptor itself is the problem. */
+        sys_close(ui_resume_fd);
+        ui_resume_fd = -1;
         return -1;
     }
     BIRD_PROFILE_RESUME_COMMITTED();
-    log_ui_resume_saved(boot_ms(), view, state.active_index, selection);
     return 0;
 }
 
@@ -4534,20 +4512,31 @@ static void draw_recovery_update(void) {
 static void discard_return_pages(void) {
     /* No other object shares these 4 KiB pages on the H700. */
     discard_pages(return_strip, sizeof(return_strip));
+}
+
+/* Once the menu is up only the two footer strips behind changing text are
+ * ever restored. Keep those and let the artwork go. The early launcher's
+ * copy sits in the initramfs, where an open file pins all 833 KiB in RAM
+ * after switch_root has deleted it. */
+static void release_static_base(void) {
 #ifdef BIRD_STATIC_BASE_PATH
-    /* Retain the footer needed by ordinary input. The rest of the file
-     * mapping stays valid if recovery ever needs a full redraw. */
-    if (static_base) {
-        u64 start = THEME_RESTORE_FOOTER_OFFSET +
-            (MENU_STATUS_Y - THEME_RESTORE_FOOTER_Y0) * THEME_RESTORE_FOOTER_STRIDE;
-        u64 end = THEME_RESTORE_FOOTER_OFFSET +
-            (MENU_HELP_Y + MENU_STATUS_H - THEME_RESTORE_FOOTER_Y0) *
-                THEME_RESTORE_FOOTER_STRIDE;
-        end = (end + RETURN_PAGE - 1U) & ~(RETURN_PAGE - 1U);
-        discard_pages(static_base, start & ~(RETURN_PAGE - 1U));
-        if (end < STATIC_BASE_BYTES)
-            discard_pages(static_base + end, STATIC_BASE_BYTES - end);
+    static const u8 strips[] = {MENU_STATUS_Y - MENU_FOOTER_Y,
+                                MENU_HELP_Y - MENU_FOOTER_Y};
+    if (!static_base) return;
+    for (u32 i = 0; i < sizeof(strips); i++) {
+        for (u32 row = strips[i]; row < strips[i] + MENU_STATUS_H; row++) {
+            const u64 *source = (const u64 *)(static_base +
+                THEME_RESTORE_FOOTER_OFFSET +
+                (u64)(MENU_FOOTER_Y + row - THEME_RESTORE_FOOTER_Y0) *
+                    THEME_RESTORE_FOOTER_STRIDE +
+                (MENU_FRAME_X - THEME_RESTORE_FOOTER_X0) * 4U);
+            u64 *target = footer_background + row * (MENU_TOP_BAR_WIDTH / 2U);
+            for (u32 pair = 0; pair < MENU_TOP_BAR_WIDTH / 2U; pair++)
+                target[pair] = source[pair];
+        }
     }
+    footer_background_captured = 1;
+    close_static_base();
 #endif
 }
 
@@ -6019,9 +6008,10 @@ static __attribute__((noinline, minsize)) void adopt_card_catalog_after_storage(
         view == VIEW_MEDIA_CATEGORIES || view == VIEW_MEDIA_ENTRIES) {
         u32 count = current_count();
         if (selection >= count) selection = count ? count - 1U : 0U;
-        /* The rows on screen came from the other catalogue. */
-        BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
-        draw_screen();
+        /* The rows on screen came from the other catalogue. The backdrop
+         * around them is still ours, and its source may be released. */
+        BIRD_PROFILE_RENDER(PROFILE_RENDER_VIEW_CHANGE);
+        draw_interactive_screen();
     } else if (pending_launch.kind == PENDING_LAUNCH_NONE &&
                (pending_render_invalid & RENDER_INVALID_PENDING_STATUS)) {
         draw_status_update();
@@ -6681,6 +6671,7 @@ static void service_startup_work_step(struct startup_work_state *work) {
     case STARTUP_TASK_FRAME_CLEANUP:
         if (work->frame_recovery == FRAME_RECOVERY_REBUILT)
             discard_return_pages();
+        release_static_base();
         clear_frame_resume();
         break;
     default:
@@ -7200,7 +7191,13 @@ service_events:
 }
 
 #ifndef BIRD_HOST_TEST
+/* Boot, the library index and other background work share four cores with
+ * the menu. Real-time priority lets a press run at once instead of waiting
+ * for a slice. The launcher sleeps between events and starts no children.
+ * Audio threads stay far above it. A refusal leaves the normal policy. */
 __attribute__((noreturn, visibility("default"))) void _start(void) {
+    static const int priority = 1;
+    (void)syscall6(119, 0, SCHED_FIFO, (long)&priority, 0, 0, 0);
     sys_exit(application());
 }
 #endif

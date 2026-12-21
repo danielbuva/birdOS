@@ -44,6 +44,15 @@ sound went to the fallback sink. PSS in KiB, n=2 per arm, both runs within 20:
 Files live in RAM in that guest, so its totals are not C's. Playback, volume
 and the real-time priorities (88 and 83) are the same in both.
 
+**Menu wallpaper** ([launcher](../launcher/README.md#active-visual-and-asset-architecture)).
+The early launcher kept its 833 KiB wallpaper file open. The file is deleted
+at `switch_root`, but an open file in the initramfs stays in RAM, so it was
+held from boot to the first game. Now the launcher copies 51 KB and closes it.
+ARM guest, deleting the file with the menu running: page cache fell by 0 KiB
+before and 800 after. Launcher PSS 2348 KiB before and 1504 after, with 64 KiB
+more private memory. Net saving about 0.75 MB. PSS on a unit that has played a
+game was already low, because the later launcher dropped those pages.
+
 **Kernel accounting** ([kernel.sh](../tools/system/kernel.sh)). Memory, block,
 PID, perf, CPU and hugetlb cgroup controllers, PSI, task statistics, KSM,
 hugetlbfs, memory hotplug, memory-failure handling, block integrity and page
@@ -136,5 +145,9 @@ One at a time, before and after, `bird-bench.py mem` 90 s after boot.
 3. **Kernel accounting.** Next kernel build, with its matching modules. Full
    `bird-bench.py boot` and `mem`, a game launch and exit, standby (freezer),
    USB, Wi-Fi and Bluetooth.
-4. **Bluetooth audio.** Pair a headset under bird-init and check that a sink
+4. **Menu wallpaper.** Next early archive. `Cached` or `Unevictable` in
+   `/proc/meminfo` and the early launcher's PSS after a cold boot, before any
+   game. Then open a list, go back, queue a game before storage is ready and
+   check the footer backdrop.
+5. **Bluetooth audio.** Pair a headset under bird-init and check that a sink
    appears.

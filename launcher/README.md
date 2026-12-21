@@ -16,6 +16,31 @@ owns the card catalogue. `CLAUDE.md` lists the architectural constraints.
   content returns to the same place and a reboot starts at Home.
 - Favorites are exact paths, replaced atomically, loaded after storage.
 - Storage readiness changes state without redrawing the screen.
+- The launcher runs at real-time priority 1, so background work cannot hold
+  up a press. It must keep sleeping between events and start no children.
+
+## After a move
+
+Each visible move saves the view and row for the next launcher. That used to
+create, write, close and rename a file, read the clock and write a log line.
+After the first game that log is a file on the card, and the next press had
+to wait for all of it. Now it is one 20-byte write to an open file under
+`/run`, and moves are not logged. Other log records are written whole, one
+write each, instead of piece by piece.
+
+ARM guest (QEMU, Ubuntu 6.8 kernel, n=360 idle and 180 under load, three runs
+each, launcher kept off the measuring CPU). Injected press to the changed
+pixel, median ms per run:
+
+| | Before | Now |
+| --- | ---: | ---: |
+| Nothing else running | 9.5, 12.2, 11.1 | 9.6, 8.2, 10.5 |
+| Three busy programs | 22.9, 23.1, 25.1 | 7.2, 8.8, 9.3 |
+| Six busy programs | 26.1, 34.8, 37.4 | 6.4, 7.7, 10.1 |
+
+An emulated CPU is far slower than the H700. The guest shows that load no
+longer delays a press, not how many milliseconds the handheld gains. The idle
+difference is within noise.
 
 ## Return from content
 
@@ -31,7 +56,7 @@ page alone. Those reads are slow on C. After input opens, rebuild each
 16-row strip in 48 KiB of aligned static scratch and publish every pixel
 once. This keeps text and backdrop together even if the application changed
 every pixel. One barrier publishes the complete menu. Deferred cleanup
-discards scratch pages and keeps the footer ready for input. The early
+discards the scratch pages. The early
 binary has no strip buffer. Boot artwork verification, ordinary dirty
 updates and the separate optional slot launcher retain their own paths.
 
@@ -109,6 +134,12 @@ It now indexes the space-through-Z range directly, with blank rows for
 unsupported bytes. Each run of ink becomes one rectangle, vertical for
 the rotated sidebar. The host test checks all 256 byte values against the
 original font fingerprint and compares both orientations to cell rendering.
+
+Once startup work is done, only two footer strips are ever restored from the
+artwork. Both launchers copy those 51 KB and close the asset. The early copy
+lives in the initramfs, where the open file used to keep 833 KiB in RAM until
+the first game ([idle memory](../docs/IDLE_MEMORY.md#changed-in-source)). View
+changes never repaint the backdrop, so nothing needs the asset again.
 
 ## Solid backgrounds
 

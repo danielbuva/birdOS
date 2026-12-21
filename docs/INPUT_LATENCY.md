@@ -13,7 +13,8 @@ measured on a handheld. The driver change below is not installed anywhere.
 | Driver, press | Was 5 ms after the **last** bounce. Guest median 7.88 ms before, 0.30 after, with 1 ms of bounce (n=200) | Changed |
 | Driver, release | 5 ms after the last bounce (guest 5.4 ms) | Kept on purpose |
 | Driver, sticks | Asked for 10 ms, really scanned every 13.65 (guest). Now 6.72 | Changed |
-| evdev to reader | One wakeup, or nothing for a game that reads each frame | Nothing to win |
+| evdev to reader | One wakeup, or nothing for a game that reads each frame | Nothing to win when idle |
+| Menu wakeup while other programs run | Waited for their time slice. The menu now runs at real-time priority 1 ([guest numbers](../launcher/README.md#after-a-move)) | Changed |
 | RetroArch or SDL read | Waits for the next frame's read, 0 to 16.7 ms at 60 Hz | [Proposals](#proposals-for-the-frontends) |
 | Game, buffers, display | About 2.5 frames in the [Game Boy probe](GAMING_STACK.md#inherited-settings) | Gaming thread |
 
@@ -97,6 +98,10 @@ These need a kernel built with this driver.
 4. With sticks at rest: about 600 ADC interrupts a second. Time the menu's CPU
    use and, on battery, its power at `poll` 3, 10 and 0.
 5. Standby and wake with a stick held, then check that `poll` returns to 3.
-6. Button to light with a 240 fps camera, old kernel against new, in the menu
+6. The menu, which needs only the new launchers: `chrt -p` shows `SCHED_FIFO`
+   priority 1. Run `bird-nav-latency.py -n 100` at rest, then with four
+   `nice -n 0` busy loops, old launcher against new. Repeat during the first
+   ten seconds after boot. Check sound for dropouts while moving fast.
+7. Button to light with a 240 fps camera, old kernel against new, in the menu
    and one Game Boy game. The driver's gain is before the evdev timestamp, so
    no software probe can see it.
