@@ -74,6 +74,11 @@ done
 python3 /integration/transform-sunxi-mmc-deferred-wifi.py drivers/mmc/host/sunxi-mmc.c --defer-sd
 python3 /integration/transform-arm64-fixed-xor.py arch/arm64/include/asm/xor.h
 python3 /integration/transform-dw-uart-fixed-type.py drivers/tty/serial/8250/8250_dw.c
+# Two squashfs decompressors, each about 0.6 MB once used. More did not read
+# SYSTEM faster in the slow-card guest (docs/SD_CARD.md).
+multi=fs/squashfs/decompressor_multi.c
+sed -i 's/^#define MAX_DECOMPRESSOR\t(num_online_cpus() \* 2)$/#define MAX_DECOMPRESSOR\t2/' "$multi"
+grep -Pqx '#define MAX_DECOMPRESSOR\t2' "$multi"
 joy=drivers/input/joystick
 # Keep the v1 manifest name and built-in identity. The independent
 # source is reviewed alongside the polling and button consumers.
@@ -104,7 +109,15 @@ absent+=' AUTOFS_FS CGROUP_BPF'
 # The first packet filter of a boot makes the BPF compiler set
 # aside 2 MB for its output. The interpreter runs these few small filters.
 absent+=' BPF_JIT'
+# The card keeps mq-deadline, the default for one hardware queue. Nothing
+# selects another scheduler.
+absent+=' MQ_IOSCHED_KYBER IOSCHED_BFQ'
+# Unpack SYSTEM straight into the page cache. The upstream default sends every
+# page fault through one shared buffer and holds it during the card read, so
+# programs starting together waited for each other (docs/SD_CARD.md).
+absent+=' SQUASHFS_FILE_CACHE SQUASHFS_COMPILE_DECOMP_SINGLE'
 for option in $absent; do scripts/config --disable "$option"; done
+scripts/config --enable SQUASHFS_FILE_DIRECT --enable SQUASHFS_COMPILE_DECOMP_MULTI
 scripts/config --set-str EXTRA_FIRMWARE \
     "panels/anbernic,rg34xx-sp-panel.panel panels/anbernic,rg34xx-sp-v2-panel.panel"
 # Most of early memory setup is one record for each RAM page. Let a kernel
@@ -119,7 +132,8 @@ grep -qx CONFIG_PSTORE_RAM=m .config
 grep -qx CONFIG_PSTORE_CONSOLE=y .config
 # cgroup2 itself owns cgroup.freeze and cgroup.kill. Emulators may still ask
 # for transparent huge pages.
-for option in CGROUPS FHANDLE TRANSPARENT_HUGEPAGE LRU_GEN; do
+for option in CGROUPS FHANDLE TRANSPARENT_HUGEPAGE LRU_GEN \
+    MQ_IOSCHED_DEADLINE SQUASHFS_FILE_DIRECT SQUASHFS_COMPILE_DECOMP_MULTI; do
     grep -qx "CONFIG_$option=y" .config
 done
 for option in KEYBOARD_ADC INPUT_POLLDEV $absent; do

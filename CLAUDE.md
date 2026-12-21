@@ -24,6 +24,7 @@ only what the task needs:
 | Idle memory: what holds it, what was cut | [IDLE_MEMORY](docs/IDLE_MEMORY.md) |
 | Idle and menu power: what still runs, how to measure | [IDLE_POWER](docs/IDLE_POWER.md) |
 | Leaving a game: path, cuts, proposals | [RETURN_PATH](docs/RETURN_PATH.md) |
+| SD card reads, read-ahead, SYSTEM compression | [SD_CARD](docs/SD_CARD.md) |
 | Crash log and restart causes | [CRASH_LOG](docs/CRASH_LOG.md) |
 | Sound server and the planned single audio process | [AUDIO_SESSION](docs/AUDIO_SESSION.md) |
 | Play-time tuning, profiles and power modes | [gaming stack](docs/GAMING_STACK.md) |
