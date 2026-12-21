@@ -135,9 +135,9 @@ by the installed image with four changes: `/usr/lib/systemd/systemd` is
 it, and `bird-dev` and the native `bird-scope` (built against the release's
 own `run-content.sh` tuples) are added. Everything else is byte-identical.
 Boot verifies only the FAT release, so the image no longer matches the
-manifest's input digest. The original image sits next to it as
-`ROCKNIX-SYSTEM.systemd`; to go back, rename it over `ROCKNIX-SYSTEM` (over
-SSH, or in a reader if a boot fails) and restart.
+manifest's input digest. Under the one-build rule the systemd image was
+removed from C on 2026-12-21 after about 30 clean boots; this image is C's
+recovery build. Problems are fixed forward.
 
 Measured on C, cold reboots from SSH (`bird-bench.py boot`), times from
 kernel start:
