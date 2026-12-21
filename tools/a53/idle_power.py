@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Compare the menu's battery draw between settings, on the handheld itself.
+
+The cable feeds the console, so nothing can be learned while it is plugged in.
+Start this over SSH, unplug, leave the menu alone and plug in again after the
+time it prints. It changes one setting at a time, in ABBA order, and puts every
+value back. A cable, low battery, closed lid, game or changed screen ends it.
+
+    systemd-run --unit=bird-idle-power python3 /tmp/idle_power.py OUT.json ARM...
+
+An ARM is `base` or NAME=VALUE. poll is the stick interval in ms, floor the
+lowest CPU clock in kHz. Only ordinary runtime settings, nothing electrical.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import signal
+import statistics
+import time
+
+CPU = "sys/devices/system/cpu/cpufreq/policy0/"
+BATTERY = "sys/class/power_supply/battery/"
+LIGHT = "sys/class/backlight/backlight/"
+MINIMUM = 20  # percent
+
+
+class Stop(Exception):
+    """The conditions no longer hold. The settings still go back."""
+
+
+class Console:
+    def __init__(self, root="/"):
+        self.root = Path(root)
+        pads = [p.parent for p in self.root.glob("sys/class/input/event*/device/name")
+                if p.read_text().strip() == "H700 Gamepad"]
+        if len(pads) != 1:
+            raise SystemExit("expected one built-in pad")
+        self.knobs = {"poll": pads[0] / "poll",
+                      "floor": self.root / CPU / "scaling_min_freq"}
+        self.original = {k: p.read_text().strip() for k, p in self.knobs.items()}
+        self.screen = self.light()
+
+    def read(self, path):
+        return (self.root / path).read_text().strip()
+
+    def light(self):
+        return self.read(LIGHT + "brightness"), self.read(LIGHT + "bl_power")
+
+    def arm(self, text):
+        """Parse one arm and refuse a value the kernel would not take."""
+        if text == "base":
+            return {}
+        name, _, value = text.partition("=")
+        allowed = {"poll": {"0", "3", "5", "10"},
+                   "floor": set(self.read(CPU + "scaling_available_frequencies").split())}
+        if name not in allowed or value not in allowed[name]:
+            raise SystemExit(f"unknown arm {text}")
+        return {name: value}
+
+    def apply(self, arm):
+        for name, path in self.knobs.items():
+            value = arm.get(name, self.original[name])
+            if path.read_text().strip() != value:
+                path.write_text(value + "\n")
+            if path.read_text().strip() != value:
+                raise Stop(f"{name} did not take {value}")
+
+    def restore(self):
+        for name, path in self.knobs.items():
+            path.write_text(self.original[name] + "\n")
+
+    def unplugged(self):
+        return self.read("sys/class/power_supply/axp20x-usb/online") == "0"
+
+    def check(self):
+        if not self.unplugged() or self.read(BATTERY + "status") != "Discharging":
+            raise Stop("not on battery")
+        if int(self.read(BATTERY + "capacity")) < MINIMUM:
+            raise Stop("battery low")
+        run = self.root / "run"
+        if any((run / p).exists() for p in
+               ("lid-closed.flag", "bird/standby.state", "bird/content-session.pid")):
+            raise Stop("not at the menu")
+        if self.light() != self.screen:
+            raise Stop("the screen changed")
+
+    def counters(self):
+        """Interrupts by source and context switches, both since boot."""
+        found = {}
+        for line in self.read("proc/interrupts").splitlines()[1:]:
+            name, *rest = line.split()
+            counts = [int(x) for x in rest if x.isdigit()][:os.cpu_count()]
+            label = rest[-1] if name[:-1].isdigit() else name[:-1]
+            found[label] = found.get(label, 0) + sum(counts)
+        for line in self.read("proc/stat").splitlines():
+            if line.startswith("ctxt "):
+                found["context switches"] = int(line.split()[1])
+        return found
+
+    def sample(self):
+        # The gauge's sign and scale are not calibrated. Compare arms only.
+        volts = int(self.read(BATTERY + "voltage_now")) / 1e6
+        amps = abs(int(self.read(BATTERY + "current_now"))) / 1e6
+        return volts * amps * 1000
+
+
+def window(console, arm, settle, seconds, step, sleep, clock):
+    console.apply(arm)
+    sleep(settle)
+    console.check()
+    before, start, power = console.counters(), clock(), []
+    while clock() - start < seconds:
+        sleep(step)
+        console.check()
+        power.append(console.sample())
+    elapsed = clock() - start
+    after = console.counters()
+    rates = {k: round((v - before.get(k, 0)) / elapsed, 2) for k, v in after.items()}
+    return {"mean_mw": round(statistics.fmean(power), 2), "samples": len(power),
+            "min_mw": round(min(power), 2), "max_mw": round(max(power), 2),
+            "temperature_mc": int(console.read("sys/class/thermal/thermal_zone0/temp")),
+            "per_second": {k: v for k, v in sorted(rates.items(), key=lambda x: -x[1]) if v >= .1}}
+
+
+def summary(windows):
+    arms = {}
+    for w in windows:
+        arms.setdefault(w["arm"], []).append(w["mean_mw"])
+    return {k: {"windows": len(v), "median_mw": round(statistics.median(v), 2),
+                "range_mw": [min(v), max(v)]} for k, v in arms.items()}
+
+
+def run(console, names, out, rounds, settle=15, seconds=60, step=2, wait=900,
+        sleep=time.sleep, clock=time.monotonic):
+    arms = {n: console.arm(n) for n in names}
+    result = {"screen": console.screen, "governor": console.read(CPU + "scaling_governor"),
+              "original": console.original, "windows": [], "ended": "complete"}
+    try:
+        start = clock()
+        while not console.unplugged():
+            if clock() - start > wait:
+                raise Stop("the cable stayed in")
+            sleep(1)
+        for i in range(rounds):
+            for name in names if i % 2 == 0 else names[::-1]:
+                result["windows"].append(
+                    {"arm": name, **window(console, arms[name], settle, seconds, step, sleep, clock)})
+    except Stop as reason:
+        result["ended"] = str(reason)
+    finally:
+        console.restore()
+        result["summary"] = summary(result["windows"])
+        Path(out).write_text(json.dumps(result, indent=1) + "\n")
+    return result
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("out")
+    p.add_argument("arms", nargs="+")
+    p.add_argument("--rounds", type=int, default=6)
+    args = p.parse_args()
+    if len(set(args.arms)) != len(args.arms) or args.rounds < 2 or args.rounds % 2:
+        p.error("name each arm once and use an even number of rounds")
+    # Losing SSH with the cable must not end it. A stop still restores.
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(SystemExit("stopped")))
+    print(f"unplug now. Plug in again after {len(args.arms) * args.rounds * 75 // 60 + 1} minutes.", flush=True)
+    result = run(Console(), args.arms, args.out, args.rounds)
+    print(result["ended"], json.dumps(result["summary"]))
+
+
+if __name__ == "__main__":
+    main()

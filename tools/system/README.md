@@ -661,7 +661,8 @@ This is scheduling work, not a measured battery saving.
   a charger above 5.25 V stays at 100 mA. Measure real chargers first.
 - The menu polls the sticks at 100 Hz but ignores them. Pausing the poll
   removed about 300 ADC interrupts/s on C. A failed restore would leave
-  sticks dead in a game. Decide after a measured current difference.
+  sticks dead in a game, so the [ready change](../../docs/IDLE_POWER.md#sticks-rest-without-a-reader)
+  has nothing to restore. Decide after a measured current difference.
 - Linux has no registered CPU idle driver and no qualified deep sleep.
   Both wait on the [reset evidence](../../docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence).
 
