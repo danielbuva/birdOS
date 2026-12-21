@@ -198,16 +198,19 @@ static const struct service services[] = {
      * (docs/CRASH_LOG.md). */
     { .name = "bird-crashlog", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19,
       .if_exists = "/storage/bird-data/Bird", .argv = ARGV("/usr/bin/bird-crashlog") },
-    /* Bluetooth, from rocknix-bluetooth enable. WirePlumber found no bus
-     * at boot, so it restarts once the bus is up to see BlueZ. */
+    /* Bluetooth, from rocknix-bluetooth enable. The main WirePlumber runs
+     * without Bluetooth or a bus (audio.sh), so headsets get their own
+     * instance, which lives and stops with bluetoothd. */
     { .name = "bluetooth", .kind = SIMPLE, .on_demand = true, .after = "dbus", .requires = "dbus",
       .if_exists = "/sys/class/bluetooth", .argv = ARGV("/usr/libexec/bluetooth/bluetoothd"),
       .binds = ARGV("/storage/.cache/bluetooth /var/lib/bluetooth"), .ready_bus = "org.bluez",
       .restart = ON_FAILURE, .restart_ms = 1000 },
-    { .name = "bird-audio-bus", .kind = ONESHOT, .on_demand = true, .after = "bluetooth",
-      .requires = "dbus", .argv = ARGV("/usr/bin/systemctl", "restart", "wireplumber") },
-    { .name = "bluetooth-agent", .kind = SIMPLE, .on_demand = true, .after = "bluetooth bird-audio-bus",
-      .requires = "bluetooth bird-audio-bus", .argv = ARGV("/usr/bin/rocknix-bluetooth-agent") },
+    { .name = "wireplumber-bluetooth", .kind = SIMPLE, .on_demand = true,
+      .after = "bluetooth wireplumber", .requires = "bluetooth",
+      .argv = ARGV("/usr/bin/wireplumber", "-p", "bluetooth"), .restart = ON_FAILURE,
+      .restart_ms = 1000, .env = PW_ENV },
+    { .name = "bluetooth-agent", .kind = SIMPLE, .on_demand = true, .after = "bluetooth wireplumber-bluetooth",
+      .requires = "bluetooth wireplumber-bluetooth", .argv = ARGV("/usr/bin/rocknix-bluetooth-agent") },
     /* The network stack, from bird-network.sh. As with systemd's Type=dbus
      * and notify units, a start returns once the daemon is on the bus. */
     { .name = "systemd-rfkill", .kind = SIMPLE, .on_demand = true,

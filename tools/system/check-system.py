@@ -456,7 +456,7 @@ if [ -f /run/bird/boot-watchdog-disarmed ]; then
     systemctl stop bird-usb-sshd bird-usb-dhcp
     # A software Bluetooth stack can register an agent without an adapter.
     # Check the daemon's view of the pairing directory before stopping both.
-    for unit in bluetooth bluetooth-agent; do
+    for unit in bluetooth wireplumber-bluetooth bluetooth-agent; do
         if systemctl -q is-active "$unit"; then exit 1; fi
     done
     modprobe bluetooth
@@ -841,7 +841,7 @@ done
 modprobe bluetooth
 systemctl start bluetooth-agent
 for ((i=0;i<80;i++)); do test ! -s /run/bt_agent_status || break; sleep .1; done
-systemctl is-active bluetooth bird-audio-bus bluetooth-agent wireplumber
+systemctl is-active bluetooth wireplumber-bluetooth bluetooth-agent wireplumber
 pid=$(cat /sys/fs/cgroup/bird/bluetooth/cgroup.procs)
 test /proc/"$pid"/root/var/lib/bluetooth -ef /storage/.cache/bluetooth
 grep -q /var/lib/bluetooth /proc/"$pid"/mountinfo
