@@ -4,6 +4,7 @@ on-demand starts, the control socket and an ordered stop with a deadline.
 
 Linux only (signalfd, epoll, subreaper). On other hosts it runs inside the
 local bird-source Docker image when present, otherwise skips."""
+import errno
 import os
 import platform
 import shutil
@@ -55,6 +56,15 @@ def lines(path):
 def main():
     if platform.system() != "Linux":
         outside_linux()
+    # Probe the actual socket type before building the test. A VM that
+    # refuses it cannot exercise the control protocol, but an unexpected
+    # resource error or a later bind/protocol failure must still fail.
+    try:
+        socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM).close()
+    except OSError as exc:
+        if exc.errno in (errno.EPERM, errno.EACCES, errno.EAFNOSUPPORT, errno.EPROTONOSUPPORT):
+            skip(f"host cannot create AF_UNIX datagram sockets: {exc.strerror}")
+        raise
     cc = shutil.which(os.environ.get("CC", "cc")) or shutil.which("gcc") or shutil.which("clang")
     if not cc:
         skip("no C compiler")
