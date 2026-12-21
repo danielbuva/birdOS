@@ -106,6 +106,10 @@ cmake_opts=(-G Ninja -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/tool
     cd check-tmp
     lib=/work/root/target/usr/lib
     "$lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$lib" ../check-psp
+    grep -qF 'return AVERROR_EOF;' ../../Core/HW/MediaEngine.cpp
+    "$CC" -O2 -Wall -Wno-deprecated-declarations -DEMPTY=AVERROR_EOF /recipe/check-movie.c \
+        -o ../check-movie -lavformat -lavcodec -lavutil
+    timeout 60 "$lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$lib:$lib/pulseaudio" ../check-movie
 )
 for app in control-gen list-guid; do
     "$CXX" -O2 -mcpu=cortex-a53 $(pkg-config --cflags sdl2) apps/$app/$app.cpp \

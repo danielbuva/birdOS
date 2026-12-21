@@ -161,3 +161,13 @@ index 37c12ca..cdf4ec5 100644
 @@ -967 +956 @@ int g_screenshotFailures;
 -		File::CreateFullPath(GetSysDirectory(DIRECTORY_SAVESTATE));
 +		File::CreateFullPath((GetSysDirectory(DIRECTORY_SAVESTATE) / "bird"));
+diff --git a/Core/HW/MediaEngine.cpp b/Core/HW/MediaEngine.cpp
+--- a/Core/HW/MediaEngine.cpp
++++ b/Core/HW/MediaEngine.cpp
+@@ -233,0 +234,6 @@ int MediaEngine::MpegReadbuffer(void *opaque, uint8_t *buf, int buf_size) {
++#ifdef USE_FFMPEG
++		// FFmpeg's bundled 3.0 read 0 as the end. Newer ones ask again at
++		// once, forever. The next read clears this after a refill.
++		if (size <= 0)
++			return AVERROR_EOF;
++#endif
