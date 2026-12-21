@@ -456,6 +456,9 @@ static int watch(void)
         if (!at_sign || !strncmp(buf, "libudev", 7)) continue;
         const char *subsystem = uevent_value(buf, (size_t)n, "SUBSYSTEM");
         if (!strcmp(subsystem, "power_supply")) continue;
+        /* The menu dims and wakes the panel; each is a backlight change
+         * that no rule acts on. */
+        if (!strcmp(subsystem, "backlight") && !strncmp(buf, "change@", 7)) continue;
         if (up) {
             last = monotonic_ms();
             continue;
