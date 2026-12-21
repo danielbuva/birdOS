@@ -89,3 +89,27 @@ retained OHCI path, offline USB media, and separate recovery behavior
 before changing the default. No default or installed state changed.
 Task 2 remains open for additional driver candidates and a supported
 ceiling/minimum.
+
+## USB 1.1 companion placement (task 2)
+
+**Verified (host)** — Change only `USB_OHCI_HCD` and
+`USB_OHCI_HCD_PLATFORM` from `m` to `y`; EHCI remains modular. Same
+compiler and control as above. The pinned H700 DTB enables OHCI at
+`usb@5101400` on the same PHY as EHCI.
+
+| OHCI core and platform glue | Image bytes | Image.lz4 bytes | Stripped module count | Stripped module bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Modules (control) | 15,927,304 | 8,450,323 | 94 | 7,669,968 |
+| Built in | 15,927,304 | 8,466,009 | 92 | 7,606,432 |
+| Built-in delta | 0 | +15,686 | −2 | −63,536 |
+
+The removed files were `ohci-hcd.ko` (46,144 bytes) and
+`ohci-platform.ko` (17,392 bytes). These are separate placement
+experiments, not an EHCI+OHCI combined build; do not add the deltas.
+
+**Verified (guest)** — The OHCI built-in variant with the same test
+console reached `/init`, ran `bird-init` as PID 1, answered the control
+socket and powered off. The modular control above passed the same
+probe. **Needs-device:** test a low- or full-speed keyboard or adaptive
+controller at boot and on hotplug. Do not remove this route or infer
+enumeration, power or latency from the virtual result.
