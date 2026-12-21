@@ -33,3 +33,27 @@ Linux and the remaining project branches beyond this sample. Preserve
 offline/recovery operation, peripheral and accessibility support, and the
 native audio and Xwayland compatibility paths. Do not change pins or trust
 settings based solely on this source matrix.
+
+## Linux 7.0 stable follow-up — analysis / needs-owner-review
+
+The [kernel.org 7.x archive](https://www.kernel.org/pub/linux/kernel/v7.x/)
+lists 7.0.12, 7.0.13 and 7.0.14 after our 7.0.11 pin. The
+[stable maintainer's 7.0.14 announcement](https://lists.openwall.net/linux-kernel/2026/06/27/325)
+marks 7.0.y end-of-life. Even the final point release is not a maintained
+destination. Agree on a supported target with the kernel owner and replay
+the H700-specific build and boot checks before discussing a pin change.
+
+A host scan found 333, 381 and 42 change entries respectively (756 excluding
+the three release headers). The table covers all explicit CVE references
+in those public changelogs, not all security-relevant fixes: stable commit
+messages often omit CVE IDs, and later assignments are a separate source.
+
+| Source | Explicit reference | Applicability to the pinned H700 recipe |
+| --- | --- | --- |
+| [7.0.12](https://www.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.0.12) | CVE-2026-43500 follow-up | Not selected: `AF_RXRPC` is off in the H700 config. |
+| [7.0.13](https://www.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.0.13) | CVE-2025-10263, two ARM64 follow-up entries | Not selected: the [vendor's affected-core list](https://tf-a.docs.trustedfirmware.org/en/latest/security_advisories/security-advisory-tfv-17.html) does not include the H700 Cortex-A53. |
+| [7.0.13](https://www.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.0.13) | CVE-2026-46300 follow-up | The [kernel CVE team's record](https://kernel.googlesource.com/pub/scm/linux/security/vulns/+/104f5df494e2b3a98cefcda25ff01cdead552511/cve/published/2026/CVE-2026-46300.mbox) places the original fix in 7.0.10, before the pin. Keep the later follow-up in the owner's compatibility review rather than treating the reference as an unfixed original CVE. |
+| [7.0.14](https://www.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.0.14) | No explicit CVE reference in the changelog | Not a clearance: FUSE, USB, Bluetooth, DRM and MMC are relevant families in the three logs, and per-driver review is still needed. |
+
+No pins or runtime settings changed. This is source analysis, not installed
+device evidence or a security clearance.
