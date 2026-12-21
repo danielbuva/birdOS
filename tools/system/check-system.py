@@ -69,13 +69,12 @@ cd /
 for unit in hdmi-hotplug.path video.service sixaxis@.service systemd-rfkill.socket; do
     /usr/bin/busybox mount --bind /dev/null "/sysroot/usr/lib/systemd/system/$unit"
 done
-# Disable only hardware owners in this VM and replace their endpoints.
-# Keep the boot's real storage and application contract units.
-for unit in essway input powerstate rocknix-report-stats; do
-    /usr/bin/busybox ln -s /dev/null /run/systemd/system/$unit.service
-done
-/usr/bin/busybox cp /check.service /run/systemd/system/
-/usr/bin/busybox ln -s ../check.service /run/systemd/system/rocknix.target.wants/check.service
+# Disable only hardware owners in this VM. Keep the boot's real storage
+# and application contract services. bird-init (PID 1) runs the check as
+# one extra table row in a copy bound over the image's.
+/usr/bin/busybox mkdir -p /run/bird/mask
+for unit in essway input powerstate rocknix-report-stats; do : >/run/bird/mask/$unit; done
+/usr/bin/busybox mount --bind /bird-init /sysroot/usr/lib/systemd/systemd
 for dir in dev sys proc run; do /usr/bin/busybox mount --move /$dir /sysroot/$dir; done
 /usr/bin/busybox chroot /sysroot /usr/bin/busybox sh /usr/sbin/kernel-overlays-setup
 exec /usr/bin/busybox switch_root /sysroot /usr/lib/systemd/systemd
@@ -273,11 +272,14 @@ if [ -f /run/bird/boot-watchdog-disarmed ]; then
     /flash/bird/bird-policy-check /flash/bird/bird-sleep.conf /storage/.config/sleep.conf.d/sleep.conf
     test -x /usr/bin/suspendmode
 fi
-systemctl --failed --no-pager
-test -z "$(systemctl --failed --no-legend --plain)"
-for unit in dbus seatd pipewire pipewire-pulse wireplumber rocknix-autostart rocknix-automount; do
+# bird-init is PID 1 (docs/SUPERVISOR.md): the bus starts only on request.
+test "$(cat /proc/1/comm)" = systemd  # the bound path; the code is bird-init
+systemctl list-units --failed
+test -z "$(systemctl list-units --failed)"
+for unit in seatd pipewire pipewire-pulse wireplumber rocknix-autostart rocknix-automount; do
     systemctl is-active "$unit"
 done
+if systemctl -q is-active dbus; then exit 1; fi
 test -z "$(find /storage/.config/system.d -type l -print -quit)"
 for name in joypads overlays cores assets database shaders; do mountpoint -q "/tmp/$name"; done
 # Nodes whose drivers load on first use still come from one tmpfiles pass.
@@ -290,7 +292,7 @@ test "$(wc -c </run/check-id/systemd-machine-id)" = 33
 grep -Eq '^[0-9a-f]{32}$' /run/check-id/systemd-machine-id
 cmp /run/check-id/systemd-machine-id /etc/machine-id
 if test -f /run/bird/check-fresh; then
-    test "$(systemctl show -p ExecMainStartTimestampMonotonic --value systemd-machine-id-commit)" = 0
+    grep -q 'machine-id committed' /run/bird/log/init
     test ! -e /run/systemd/first-boot
     test ! -e /run/machine-id
     cfg=/storage/.config/retroarch
@@ -301,13 +303,13 @@ if test -f /run/bird/check-fresh; then
 fi
 if test -f /run/bird/check-existing-id; then
     cmp /run/bird/check-existing-id /run/check-id/systemd-machine-id
-    test "$(systemctl show -p ExecMainStartTimestampMonotonic --value systemd-machine-id-commit)" = 0
+    if grep -q 'machine-id committed' /run/bird/log/init; then exit 1; fi
 fi
 umount /run/check-id
 rmdir /run/check-id
 test -S /run/seatd.sock
 test -S /run/pipewire/pipewire-0
-test -S /run/pulse/native
+test -S /run/0-runtime-dir/pulse/native
 python3 -B - <<'PYTHON'
 import ctypes
 import libmount
@@ -401,7 +403,6 @@ test -d /tmp/assets/ozone
 for unit in sshd NetworkManager iwd systemd-logind; do
     if systemctl -q is-active "$unit"; then exit 1; fi
 done
-test "$(systemctl is-enabled sshd || :)" = masked
 test -x /usr/lib/openssh/sftp-server
 test ! -s /etc/fstab
 test ! -e /usr/lib/systemd/system-generators
@@ -1023,7 +1024,7 @@ def initrd(boot, overrides, providers=False, multilib=False, packs=False, native
                  "bird-restore-suspend-policy.sh", "bird-fixed-pico8.sh", "bird-fixed-rumble.sh",
                  "bird-volume.sh", "bird-fixed-turbo.sh"):
         buf.extend(record("bird/" + name, b"#!/bin/sh\nexit 0\n", 0o100755))
-    buf.extend(record("check.service", UNIT))
+    buf.extend(record("bird-init", (boot / "bird-init-check").read_bytes(), 0o100755))
     buf.extend(record("bird/check", CHECK, 0o100755))
     if packs:
         add_selection(boot, buf, "bird")

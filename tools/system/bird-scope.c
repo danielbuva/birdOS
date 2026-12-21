@@ -1,6 +1,7 @@
 /* Linux foreground scope operations. The manager's invocation object
  * expires with one run of a unit, even when the name is reused. */
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/magic.h>
@@ -146,6 +147,21 @@ static bool native_signal(const struct scope *s, int sig)
     return true;
 }
 
+/* As systemd resolves an invocation to its unit: a live group with this
+ * invocation under another name makes the request unknown, never gone. */
+static bool native_elsewhere(const struct scope *s)
+{
+    DIR *d = opendir(CGROUP_SLICE);
+    struct dirent *e;
+    bool found = false;
+    while (d && !found && (e = readdir(d)))
+        found = e->d_type == DT_DIR && (uint64_t)e->d_ino == native_inode(s) &&
+                strcmp(e->d_name, s->name);
+    if (d)
+        closedir(d);
+    return found || !d;
+}
+
 /* ACTIVE while the exact directory holds a process. An emptied directory is
  * collected, as CollectMode=inactive-or-failed would. */
 static int native_inspect(const struct scope *s)
@@ -155,9 +171,9 @@ static int native_inspect(const struct scope *s)
     if (!native_path(s->name, NULL, path, sizeof(path)))
         return UNKNOWN;
     if (stat(path, &st))
-        return errno == ENOENT ? GONE : UNKNOWN;
+        return errno == ENOENT && !native_elsewhere(s) ? GONE : UNKNOWN;
     if ((uint64_t)st.st_ino != native_inode(s))
-        return GONE;
+        return native_elsewhere(s) ? UNKNOWN : GONE;
     char events[160];
     int fd = native_path(s->name, "cgroup.events", events, sizeof(events)) ?
              open(events, O_RDONLY | O_CLOEXEC) : -1;

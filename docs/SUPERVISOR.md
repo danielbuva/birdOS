@@ -462,6 +462,22 @@ trials need the Mac.
    `systemctl`, `systemd-run` and `/usr/sbin/bird-init` links, and
    `bird-dev`, into the SYSTEM. There is no systemd variant. The hotplug
    checks on C remain open and are fixed forward.
+   **Release guest.** `build.sh system*-test` (`check-system.py`) now boots
+   the stage's SYSTEM with bird-init as PID 1: the test binds a copy built
+   with `-DBIRD_INIT_CHECK='"/flash/bird/check"'` (one more table row) over
+   the image's and masks the VM's missing hardware in `/run/bird/mask`.
+   Defaults, overrides and a fresh seed pass with the multilib SYSTEM
+   (2026-12-21). Gaps the port found, now fixed: no `/dev/net/tun` (bird-init
+   now makes the kmod static nodes from `modules.devname`, as systemd did),
+   a `start` that arrived while the service was stopping was dropped (now
+   queued), `systemctl stop` returned before the service ended (now waits,
+   as systemd's job does; `--no-block` callers are unchanged), user rules
+   in `/storage/.config/hwdb.d` were never compiled (`bird-hwdb` oneshot,
+   before coldplug, only when a rule file is nonempty), and `bird-scope`'s
+   native backend reported a live invocation under the wrong name as gone
+   (now unknown, as systemd). The scope and runner checks hold a service
+   start through a wrapper instead of a unit override, and skip the bus
+   loss cases the native backend cannot have.
    Then the [kernel fragment](KERNEL_SPECIALIZATION.md#opt-in-bird-init-kernel-fragment-task-17).
    It is not trialled on C alone: KERNEL is in the release's verified
    manifest, so a swap edits the trust record and needs matching modules

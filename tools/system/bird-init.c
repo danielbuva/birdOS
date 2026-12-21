@@ -33,6 +33,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
+#include <sys/utsname.h>
 #include <sys/timerfd.h>
 #include <sys/un.h>
 #include <sys/wait.h>
@@ -98,6 +99,7 @@ static struct {
     long long deadline;         /* restart or kill time, monotonic ns */
     long long started, ready;
     bool requested;             /* asked for on the socket: an on-demand start */
+    bool start_after_stop;      /* a start arrived while stopping: queue it, as systemd */
 } run[N];
 
 static const char *root = "";
@@ -433,7 +435,12 @@ static void exited(int i, int status)
     }
     if (s->post)
         run[i].post_pid = spawn(i, s->post);
-    if (was_stopping || shutting_down) {
+    if (was_stopping && run[i].start_after_stop && !shutting_down) {
+        run[i].start_after_stop = false;
+        run[i].state = WAITING;
+        run[i].requested = true;
+        schedule();
+    } else if (was_stopping || shutting_down) {
         run[i].state = STOPPED;
     } else if (s->kind == ONESHOT && ok) {
         run[i].state = DONE;
@@ -803,13 +810,15 @@ static void control(void)
     } else if (!strcmp(buf, "start")) {
         /* As systemd: a requested job still waits for what it is ordered
          * after. A boot service already waiting just keeps waiting. */
-        if (run[i].state != RUNNING && run[i].state != STOPPING && run[i].state != DONE &&
-            run[i].state != RESTARTING) {
+        if (run[i].state == STOPPING) {
+            run[i].start_after_stop = true;
+        } else if (run[i].state != RUNNING && run[i].state != DONE && run[i].state != RESTARTING) {
             run[i].state = WAITING;
             run[i].requested = true;
             schedule();
         }
     } else if (!strcmp(buf, "stop")) {
+        run[i].start_after_stop = false;
         stop(i);
     } else if (!strcmp(buf, "restart")) {
         if (run[i].state == RUNNING)
@@ -856,6 +865,41 @@ static int mount_overlays(void)
     return failed;
 }
 
+/* As systemd's kmod static-nodes and tmpfiles pass: a node for each module
+ * that names one (net/tun on the RG34XX-SP), so opening it loads the module. */
+static void static_nodes(void)
+{
+    struct utsname u;
+    char file[PATH_MAX], line[160], name[64];
+    unsigned major, minor;
+    char type;
+    if (uname(&u))
+        return;
+    snprintf(file, sizeof file, "%s/lib/modules/%s/modules.devname", path(""), u.release);
+    FILE *f = fopen(file, "re");
+    while (f && fgets(line, sizeof line, f)) {
+        if (sscanf(line, "%*s %63s %c%u:%u", name, &type, &major, &minor) != 4 ||
+            (type != 'c' && type != 'b') || strstr(name, ".."))
+            continue;
+        char node[96];
+        snprintf(node, sizeof node, "/dev/%s", name);
+        char *slash = strrchr(node, '/');
+        if (slash != node + 4) {
+            *slash = 0;
+            mkdir(node, 0755);
+            *slash = '/';
+        }
+        bool open_to_all = !strcmp(name, "net/tun") || !strcmp(name, "fuse");
+        if (mknod(node, (type == 'c' ? S_IFCHR : S_IFBLK) | (open_to_all ? 0666 : 0600),
+                  makedev(major, minor)) && errno != EEXIST)
+            say("node %s: %s", node, strerror(errno));
+        else if (open_to_all)
+            chmod(node, 0666);
+    }
+    if (f)
+        fclose(f);
+}
+
 static void early_mounts(void)
 {
     static const struct { const char *what, *where, *type, *opts; unsigned long flags; } m[] = {
@@ -881,6 +925,7 @@ static void early_mounts(void)
     for (size_t k = 0; k < ARRAY(fd_links); k++)
         if (symlink(fd_links[k][0], fd_links[k][1]) && errno != EEXIST)
             say("link %s: %s", fd_links[k][1], strerror(errno));
+    static_nodes();
     /* Loopback up, as systemd does; the kernel adds 127.0.0.1 and ::1.
      * RetroArch's command port and local sockets depend on it. */
     struct ifreq ifr = { .ifr_name = "lo" };
@@ -1323,15 +1368,20 @@ static int client(int argc, char **argv)
             status = up ? status : 3;
             continue;
         }
-        /* systemctl start waits for a oneshot to finish. */
-        for (int t = 0; block && strcmp(verb, "stop") && t < 4500; t++) {
+        /* systemctl start waits for a oneshot to finish, and stop for the
+         * service to end, as systemd's jobs do. */
+        bool stopping = !strcmp(verb, "stop");
+        for (int t = 0; block && t < 4500; t++) {
             if (ask(fd, "state", name, reply, sizeof reply))
                 break;
-            if (strncmp(reply, "waiting", 7) && strncmp(reply, "restarting", 10) &&
-                strncmp(reply, "starting", 8) && strncmp(reply, "running oneshot", 15))
+            if (stopping ? strncmp(reply, "stopping", 8) :
+                (strncmp(reply, "waiting", 7) && strncmp(reply, "restarting", 10) &&
+                 strncmp(reply, "starting", 8) && strncmp(reply, "running oneshot", 15)))
                 break;
             usleep(20000);
         }
+        if (stopping)
+            continue;
         if (block && (!strncmp(reply, "failed", 6) || !strncmp(reply, "skipped", 7)))
             status = 1;
     }

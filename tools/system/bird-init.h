@@ -176,8 +176,17 @@ static const struct service services[] = {
       .after = "bird-prepare-profiles pipewire-pulse seatd powerstate essway",
       .env = ENV("BIRD_CODEC_UNIT=/sbin/bird-init"), .binds = ARGV("/dev/null /dev/console"),
       .argv = ARGV("/bin/bash", "-a", "-c", "source /etc/profile && exec /flash/bird/bird-autostart") },
+    /* User hardware database rules (/storage/.config/hwdb.d), as ROCKNIX's
+     * systemd-hwdb-update: compiled only when a rule file is nonempty, with
+     * /run seen as /etc/udev so it writes /run/hwdb.bin. Otherwise libudev
+     * reads the image's prebuilt database. Before the remaining devices. */
+    { .name = "bird-hwdb", .kind = ONESHOT, .after = "rocknix-autostart", .ignore_failure = true,
+      .binds = ARGV("/run /etc/udev"),
+      .argv = ARGV("/bin/sh", "-c",
+                   "for f in /storage/.config/hwdb.d/*.hwdb; do [ -s \"$f\" ] || continue; "
+                   "ln -sfn /storage/.config/hwdb.d /run/hwdb.d && exec systemd-hwdb update; done") },
     /* The rest of the 830 devices, when nobody is waiting. */
-    { .name = "bird-coldplug", .kind = ONESHOT, .after = "rocknix-autostart", .ignore_failure = true,
+    { .name = "bird-coldplug", .kind = ONESHOT, .after = "rocknix-autostart bird-hwdb", .ignore_failure = true,
       .argv = ARGV("/bin/sh", "-c",
                    "set -- /run/bird/content-runner-*.state; [ ! -e \"$1\" ] || sleep 4; "
                    BIRD_DEV " udevd || exit 1; "
@@ -218,7 +227,7 @@ static const struct service services[] = {
 #ifdef BIRD_INIT_CHECK
     /* Guest checks only (tools/system/check-system.py --bird-init). */
     { .name = "bird-check", .kind = ONESHOT,
-      .after = "rocknix-autostart rocknix-automount pipewire-pulse seatd bird-mounts",
+      .after = "rocknix-autostart rocknix-automount pipewire-pulse seatd bird-mounts bird-hwdb",
       .argv = ARGV(BIRD_INIT_CHECK) },
 #endif
     /* The USB link, kiosk compositor and content guard start as

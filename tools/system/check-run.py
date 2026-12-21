@@ -20,6 +20,8 @@ DATA = Path("/storage/bird-data")
 LATEST = DATA / "Bird/log/stock-root-content-latest.log"
 GAME = "/storage/roms/GB/It's a \"test\" (A & B).gb".replace('"', "")
 WORK = RUN / "check-run"
+# Under bird-init (PID 1) bird-scope talks to it directly, not to systemd.
+NATIVE = Path("/run/bird/init.sock").exists()
 FRONTEND = r'''#!/bin/bash
 [ "$1" = @FIRST@ ] || exit 99
 exec >>/var/log/exec.log 2>&1
@@ -478,29 +480,56 @@ def check(client, helper):
 
     # Hold a real service job. The supervisor must be able to withdraw
     # the launch before the job completes, even with no other bus traffic.
-    override = Path("/run/systemd/system/wireplumber.service.d/bird-check.conf")
     holding, release = WORK / "waiting", WORK / "release"
 
     def systemctl(*args):
         subprocess.run(["systemctl", *args], check=True, timeout=15)
 
-    systemctl("stop", "wireplumber.service")
-    override.parent.mkdir(exist_ok=True, parents=True)
-    override.write_text(f"[Service]\nExecStartPre=/bin/sh -c 'touch {holding} && "
-                        f"while ! test -f {release}; do sleep .05; done'\n")
-    try:
-        systemctl("daemon-reload")
-        job = start("exit 0")
-        until(holding.exists, "wireplumber was not started")
-        job.terminate()
-        assert job.wait(2) == 143 and not REQUEST.exists()
-        assert not (WORK / "args").exists() and not (WORK / "record").exists()
-        clean()
-    finally:
-        release.touch()
-        override.unlink()
-        systemctl("start", "wireplumber.service")
-        systemctl("daemon-reload")
+    if NATIVE:
+        # bird-init has no unit overrides. Hold pipewire-pulse before its
+        # socket (its readiness) through a wrapper over the binary it links to.
+        hold = RUN / "check-hold"  # outside WORK, which clean() empties
+        hold.mkdir(exist_ok=True)
+        real, wrapper = hold / "pipewire", hold / "pipewire-hold"
+        shutil.copy2("/usr/bin/pipewire", real)
+        wrapper.write_text(f"#!/bin/sh\ntouch {holding}\nwhile ! test -f {release}; do sleep .05; done\n"
+                           f'exec -a "$0" {real} "$@"\n')
+        wrapper.chmod(0o755)
+        systemctl("stop", "pipewire-pulse.service")
+        subprocess.run(["mount", "--bind", wrapper, "/usr/bin/pipewire"], check=True)
+        try:
+            job = start("exit 0")
+            until(holding.exists, "pipewire-pulse was not started")
+            job.terminate()
+            assert job.wait(2) == 143 and not REQUEST.exists()
+            assert not (WORK / "args").exists() and not (WORK / "record").exists()
+            clean()
+        finally:
+            release.touch()
+            subprocess.run(["umount", "-l", "/usr/bin/pipewire"], check=True)  # the waiting wrapper may still hold it
+            systemctl("start", "pipewire-pulse.service")
+            shutil.rmtree(hold)
+            holding.unlink(missing_ok=True)
+            release.unlink(missing_ok=True)
+    else:
+        override = Path("/run/systemd/system/wireplumber.service.d/bird-check.conf")
+        systemctl("stop", "wireplumber.service")
+        override.parent.mkdir(exist_ok=True, parents=True)
+        override.write_text(f"[Service]\nExecStartPre=/bin/sh -c 'touch {holding} && "
+                            f"while ! test -f {release}; do sleep .05; done'\n")
+        try:
+            systemctl("daemon-reload")
+            job = start("exit 0")
+            until(holding.exists, "wireplumber was not started")
+            job.terminate()
+            assert job.wait(2) == 143 and not REQUEST.exists()
+            assert not (WORK / "args").exists() and not (WORK / "record").exists()
+            clean()
+        finally:
+            release.touch()
+            override.unlink()
+            systemctl("start", "wireplumber.service")
+            systemctl("daemon-reload")
     assert not (WORK / "args").exists()
     print("PASS cancelled while waiting for audio, no frontend", flush=True)
 
@@ -509,7 +538,11 @@ def check(client, helper):
     subprocess.run(["systemctl", "stop", "wireplumber.service"], check=True, timeout=15)
     assert subprocess.run(["systemctl", "is-active", "-q", "wireplumber.service"]).returncode == 3
     status = start("exit 0").wait(30)
-    assert status == 0 and (WORK / "record").is_file(), (status, LATEST.read_text())
+    if not (status == 0 and (WORK / "record").is_file()):
+        print(LATEST.read_text(), flush=True)  # one short line each for the guest journal
+        if NATIVE:
+            print(Path("/run/bird/log/init").read_text()[-3000:], flush=True)
+    assert status == 0 and (WORK / "record").is_file(), status
     subprocess.run(["systemctl", "is-active", "-q", "wireplumber.service"], check=True)
     clean()
 

@@ -9,6 +9,9 @@ import sys
 import tempfile
 import time
 
+# Under bird-init (PID 1) bird-scope uses its native backend, not systemd's bus.
+NATIVE = Path("/run/bird/init.sock").exists()
+
 
 def check(client, helper, folder):
     boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
@@ -137,7 +140,7 @@ def check(client, helper, folder):
             if kind == "descendant":
                 assert job.wait(timeout=5) == 0
                 query("wait", invocation, 0)
-            elif kind != "pending":
+            elif kind != "pending" and not NATIVE:
                 # Require an unknown manager to retain the live lease.
                 exit_helper(2, DBUS_SYSTEM_BUS_ADDRESS=f"unix:path={folder}/absent")
                 assert session.read_text() == payload and job.poll() is None
@@ -226,8 +229,9 @@ while True:
                     assert not lease.exists() and frozen.read_text().strip() == "1"
                     frozen.write_text("0")
                     check_frozen(0)
-                    standby("pause", 2, DBUS_SYSTEM_BUS_ADDRESS=f"unix:path={folder}/absent")
-                    assert frozen.read_text().strip() == "0" and not lease.exists()
+                    if not NATIVE:  # bird-init's scopes need no bus
+                        standby("pause", 2, DBUS_SYSTEM_BUS_ADDRESS=f"unix:path={folder}/absent")
+                        assert frozen.read_text().strip() == "0" and not lease.exists()
                     standby("pause")
                     standby("pause")
                     check_frozen(1)
