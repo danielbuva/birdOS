@@ -1,0 +1,10 @@
+.set noreorder
+#include "pspimport.s"
+IMPORT_START "scePsmfPlayer",0x40090011
+IMPORT_FUNC "scePsmfPlayer",0x235d8787,scePsmfPlayerCreate
+IMPORT_FUNC "scePsmfPlayer",0x3d6d25a9,scePsmfPlayerSetPsmf
+IMPORT_FUNC "scePsmfPlayer",0x95a84ee5,scePsmfPlayerStart
+IMPORT_FUNC "scePsmfPlayer",0xa0b8ca55,scePsmfPlayerUpdate
+IMPORT_FUNC "scePsmfPlayer",0x46f61f8b,scePsmfPlayerGetVideoData
+IMPORT_FUNC "scePsmfPlayer",0xf8ef08a6,scePsmfPlayerGetCurrentStatus
+IMPORT_FUNC "scePsmfPlayer",0x9b71a274,scePsmfPlayerDelete
