@@ -267,3 +267,56 @@ RELRO and immediate binding explicit; the normal ELF checks stayed on.
 Both runs passed those checks, QEMU-user loader readback and the pinned
 BusyBox applet-list check. This does **not** establish that the canonical
 archive matches these bytes, or that two complete SYSTEM builds agree.
+
+## Verified — standalone loader, cloud host at 13d4d6f
+
+Cloud board tasks 5 and 6 (loader portion). Two clean source extractions
+with no shared objects rebuilt TF-A v2.12.0 and U-Boot v2026.01 from the
+SHA-256 locks in `tools/system/boot.sources`. The ROCKNIX archive matched
+`tools/system/sources`; its TF-A assembly patch matched the specific digest
+in `tools/system/firmware.sh`. The build used that recipe, substituting
+only private scratch paths and the rootless toolchain for container paths
+and the Buildroot SDK. It applied the H700, quiet SPL and inline decoder
+patches selected by the recipe, with no local change to live DRAM detection.
+Host and AArch64 GCC were Debian 14.2.0-19, binutils 2.44, SWIG 4.3.0.
+Both runs pinned the recipe epochs and normalized the FIT root timestamp.
+The separate diagnostic stub was linked using the same `test-direct.sh`
+with isolated scratch paths. It was not executed as a guest.
+
+| Output | Bytes | SHA-256 (both builds) |
+| --- | ---: | --- |
+| `bl31.bin` | 41065 | `e13bb5833c34ed212923ac6804b2d2b4b9f7ba52992b53824c13fa208401a846` |
+| `sunxi-spl.bin` | 40960 | `523de187cb8bcf3411ace6a64c17b60393f87c16a00d713f9516aa4c0e36dd93` |
+| `u-boot.itb` | 371017 | `80195f5a9309afeec18b6581d02bb48c637e8551618713c6960504bca466cea9` |
+| `u-boot.bin` (FIT readback) | 292168 | `cc89eb6bdce924f73fc2ab6c18d37dc84b5efeb9669e7c3979090814b335afde` |
+| `u-boot.dtb` | 35784 | `ba3a4f905c893dcc19bd8020990c485576f8911cef97555f04843e3423d4c589` |
+| `config` | 46821 | `11c2b176b5f25ffa521ef99acaadfef533d9e74bcff54e1695e90ea6a1b55dd3` |
+| `test-inline.bin` (diagnostic) | 5076 | `0c23232d4139bc647c703d049e2f7de1e6d1f98e7306ea8c1472c063f549cbf6` |
+
+`cmp` found no differing byte in the seven outputs. The FIT validator
+checked the exact U-Boot proper, BL31 and DTB payloads. The environment
+retained high staging at `0x44000000`, low direct decode at `0x40200000`
+and the `0x3e00000` bound; the SPL header length and checksum passed.
+The hashes and checks describe files only.
+
+**Analysis — reference comparison.** The board DTB matches
+`BASE_DTB_SHA256` in the [retained-stage verifier](../kernel/rocknix/verify-uboot-inplace-handoff-build.py).
+BL31 has the same 41,065-byte size as that verifier's retained stage but
+does not match its `43100931…` digest. The rebuilt SPL also does not match
+the verifier's retained SPL. The proper differs from `INLINE_SHA` in
+[the screened direct build](../kernel/uboot-fast/assemble-direct.py).
+The streamed SPL plus FIT digest, `46ac628e4e8ad47f7f724224d95832ac02c2abb46e44ca21f8f20a859bf09774`,
+is not the `250f2996…` inline trial digest in
+[headroom.py](../kernel/uboot-fast/headroom.py). These references preserve
+older screened bytes, whereas the independent recipe rebuilds quiet SPL
+and BL31 with `BUILD_STRING=birdos LOG_LEVEL=20`. The compiler also differs
+from the pinned SDK. Reference digests alone cannot locate the first
+difference or attribute it to any one input. Do not modify the expected
+hashes or use these as installation authority.
+
+**Needs-owner-review.** Compare the same independent recipe using the pinned
+SDK and its per-file artifacts before attributing binary drift. No card or
+raw prefix was written, nothing was installed, and no H700 boot or timing
+was checked. The [earlier rootless kernel controls](KERNEL_SPECIALIZATION.md)
+and early archive above are separate evidence, not a fresh paired kernel or
+full SYSTEM replay with these loader builds.
