@@ -154,7 +154,33 @@ def main():
             assert systemctl("start", "c.service").returncode == 0
             assert systemctl("start", "broken").returncode == 1
             assert systemctl("start", "nothing").returncode == 1
-            assert systemctl("list-units").returncode == 1
+            assert systemctl("list-jobs").returncode == 1
+
+            # show, kill and list-units, as the game and compositor cleanup use them.
+            def show(*args):
+                r = systemctl("show", *args)
+                assert r.returncode == 0, r.stderr
+                return r.stdout.splitlines()
+            assert show("--property=LoadState", "--value", "b.service") == ["loaded"]
+            assert show("-p", "ActiveState", "-p", "SubState", "b") == ["ActiveState=active", "SubState=running"]
+            assert show("--property=LoadState", "--value", "nothing.service") == ["not-found"]
+            assert show("--property=ActiveState", "--value", "broken") == ["failed"]
+            assert systemctl("list-units", "--all", "--full", "--plain", "--no-legend", "b.service").stdout.split()[:3] == ["b.service", "loaded", "active"]
+            assert systemctl("list-units", "--all", "--plain", "--no-legend", "nothing.service").stdout == ""
+            scope = root / "sys/fs/cgroup/system.slice/game-1.scope"
+            scope.mkdir(parents=True)
+            sleeper = subprocess.Popen(["sleep", "100"])
+            (scope / "cgroup.procs").write_text(f"{sleeper.pid}\n")
+            assert show("--property=LoadState", "--property=ActiveState", "--value", "game-1.scope") == ["loaded", "active"]
+            inode = scope.stat().st_ino
+            assert show("--property=InvocationID", "--value", "game-1.scope") == [f"{inode:016x}" * 2]
+            assert systemctl("kill", "--kill-whom=all", "--signal=KILL", "game-1.scope").returncode == 0
+            assert sleeper.wait(timeout=5) == -9
+            (scope / "cgroup.procs").write_text("")
+            assert show("--property=ActiveState", "--value", "game-1.scope") == ["inactive"]
+            assert systemctl("list-units", "--all", "--plain", "--no-legend", "game-1.scope").stdout == ""
+            assert systemctl("kill", "--signal=KILL", "gone.scope").returncode == 1
+            assert systemctl("show", "--property=MainPID", "b").returncode == 1
             # start returns once the service is ready, like systemd's Type=dbus.
             assert systemctl("stop", "named").returncode == 0
             wait_for(lambda: ask("state named").startswith("stopped"), "named stopped")

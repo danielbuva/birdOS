@@ -855,8 +855,185 @@ static int ask(int fd, const char *verb, const char *name, char *reply, size_t n
     return 0;
 }
 
+/* The systemctl queries the game and compositor cleanup make
+ * (run-content.sh, bird-fixed-control-exit.sh): show, kill and list-units
+ * for a table or transient service, or a scope, which is only the cgroup
+ * bird-scope and systemd-run --scope make at systemd's path. */
+struct unit_view {
+    bool found, scope;
+    char name[96], group[PATH_MAX], active[16], sub[16];
+};
+
+static void view_unit(int fd, const char *unit, struct unit_view *v)
+{
+    const char *r = getenv("BIRD_INIT_ROOT");
+    memset(v, 0, sizeof *v);
+    snprintf(v->name, sizeof v->name, "%s", unit);
+    size_t n = strlen(v->name);
+    v->scope = n > 6 && !strcmp(v->name + n - 6, ".scope");
+    if (!v->scope && n > 8 && !strcmp(v->name + n - 8, ".service"))
+        v->name[n - 8] = 0;
+    snprintf(v->group, sizeof v->group, "%s/sys/fs/cgroup/%s/%s", r ? r : "",
+             v->scope ? "system.slice" : "bird", v->name);
+    if (v->scope) {
+        char procs[PATH_MAX + 16], c = 0;
+        snprintf(procs, sizeof procs, "%s/cgroup.procs", v->group);
+        int p = open(procs, O_RDONLY | O_CLOEXEC);
+        v->found = p >= 0;
+        bool live = p >= 0 && read(p, &c, 1) == 1;
+        if (p >= 0)
+            close(p);
+        snprintf(v->active, sizeof v->active, "%s", live ? "active" : "inactive");
+        snprintf(v->sub, sizeof v->sub, "%s", live ? "running" : "dead");
+        return;
+    }
+    char reply[160];
+    if (ask(fd, "state", v->name, reply, sizeof reply) || !strncmp(reply, "unknown", 7))
+        return;
+    v->found = true;
+    static const struct { const char *state, *active, *sub; } map[] = {
+        { "running oneshot", "activating", "start" }, { "running", "active", "running" },
+        { "starting", "activating", "start" }, { "done", "active", "exited" },
+        { "failed", "failed", "failed" }, { "restarting", "activating", "auto-restart" },
+        { "stopping", "deactivating", "stop-sigterm" },
+    };
+    snprintf(v->active, sizeof v->active, "inactive");
+    snprintf(v->sub, sizeof v->sub, "dead");
+    for (size_t k = 0; k < ARRAY(map); k++)
+        if (!strncmp(reply, map[k].state, strlen(map[k].state))) {
+            snprintf(v->active, sizeof v->active, "%s", map[k].active);
+            snprintf(v->sub, sizeof v->sub, "%s", map[k].sub);
+            break;
+        }
+}
+
+static int signal_number(const char *v)
+{
+    static const struct { const char *name; int sig; } sigs[] = {
+        { "KILL", SIGKILL }, { "TERM", SIGTERM }, { "INT", SIGINT }, { "HUP", SIGHUP },
+        { "STOP", SIGSTOP }, { "CONT", SIGCONT }, { "USR1", SIGUSR1 }, { "USR2", SIGUSR2 },
+        { "QUIT", SIGQUIT },
+    };
+    if (!strncmp(v, "SIG", 3))
+        v += 3;
+    for (size_t k = 0; k < ARRAY(sigs); k++)
+        if (!strcmp(v, sigs[k].name))
+            return sigs[k].sig;
+    char *end;
+    long n = strtol(v, &end, 10);
+    return *v && !*end && n > 0 && n < 65 ? (int)n : -1;
+}
+
+static int inspect(int argc, char **argv)
+{
+    const char *verb = NULL, *props[16];
+    const char *units[16];
+    int nprops = 0, nunits = 0, sig = SIGTERM;
+    bool value = false;
+    for (int k = 1; k < argc; k++) {
+        const char *a = argv[k], *v = NULL;
+        if (!strncmp(a, "--property=", 11)) v = a + 11;
+        else if ((!strcmp(a, "--property") || !strcmp(a, "-p")) && k + 1 < argc) v = argv[++k];
+        if (v) {
+            for (const char *q = v; *q && nprops < (int)ARRAY(props); q += strcspn(q, ",") + (q[strcspn(q, ",")] == ',')) {
+                static char copies[16][48];
+                snprintf(copies[nprops], sizeof copies[0], "%.*s", (int)strcspn(q, ","), q);
+                props[nprops] = copies[nprops];
+                nprops++;
+            }
+            continue;
+        }
+        if (!strncmp(a, "--signal=", 9) || !strncmp(a, "-s", 2) || !strcmp(a, "--signal")) {
+            const char *name = a[1] == 's' ? (a[2] ? a + 2 : k + 1 < argc ? argv[++k] : "")
+                                           : a[8] == '=' ? a + 9 : k + 1 < argc ? argv[++k] : "";
+            if ((sig = signal_number(name)) < 0) goto unsupported;
+            continue;
+        }
+        if (!strcmp(a, "--value")) { value = true; continue; }
+        if (!strcmp(a, "--kill-whom=all") || !strcmp(a, "--all") || !strcmp(a, "--full") ||
+            !strcmp(a, "--plain") || !strcmp(a, "--no-legend") || !strcmp(a, "--no-pager") ||
+            !strcmp(a, "-a") || !strcmp(a, "--quiet") || !strcmp(a, "-q"))
+            continue;
+        if (a[0] == '-') goto unsupported;
+        if (!verb) verb = a;
+        else if (nunits < (int)ARRAY(units)) units[nunits++] = a;
+    }
+    int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    struct sockaddr_un self = { .sun_family = AF_UNIX };
+    struct timeval tv = { .tv_sec = 2 };
+    if (fd < 0 || bind(fd, (struct sockaddr *)&self, sizeof(sa_family_t)) ||
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv)) {
+        perror("bird-init socket");
+        return 1;
+    }
+    int status = 0;
+    for (int u = 0; u < nunits; u++) {
+        struct unit_view v;
+        view_unit(fd, units[u], &v);
+        if (!strcmp(verb, "list-units")) {
+            if (v.found && (v.scope ? strcmp(v.active, "inactive") : 1))
+                printf("%s%s loaded %s %s %s\n", v.name, v.scope ? "" : ".service", v.active, v.sub, v.name);
+            continue;
+        }
+        if (!strcmp(verb, "kill")) {
+            char procs[PATH_MAX + 16], buf[4096];
+            snprintf(procs, sizeof procs, "%s/cgroup.procs", v.group);
+            int p = v.found ? open(procs, O_RDONLY | O_CLOEXEC) : -1;
+            ssize_t n = p < 0 ? -1 : read(p, buf, sizeof buf - 1);
+            if (p >= 0)
+                close(p);
+            if (n < 0) {
+                fprintf(stderr, "Failed to kill unit %s: unit not loaded\n", units[u]);
+                status = 1;
+                continue;
+            }
+            buf[n] = 0;
+            for (char *q = buf; *q; q += strcspn(q, "\n") + (q[strcspn(q, "\n")] == '\n'))
+                kill((pid_t)atoi(q), sig);
+            continue;
+        }
+        /* show */
+        struct stat st = { 0 };
+        bool there = v.found && !stat(v.group, &st);
+        char invocation[40] = "";
+        if (there)
+            snprintf(invocation, sizeof invocation, "%016llx%016llx",
+                     (unsigned long long)st.st_ino, (unsigned long long)st.st_ino);
+        const char *all[] = { "Id", "LoadState", "ActiveState", "SubState", "InvocationID" };
+        int count = nprops ? nprops : (int)ARRAY(all);
+        for (int k = 0; k < count; k++) {
+            const char *prop = nprops ? props[k] : all[k], *out;
+            char id[112];
+            snprintf(id, sizeof id, "%s%s", v.name, v.scope ? "" : ".service");
+            if (!strcmp(prop, "Id")) out = id;
+            else if (!strcmp(prop, "LoadState")) out = v.found ? "loaded" : "not-found";
+            else if (!strcmp(prop, "ActiveState")) out = v.found ? v.active : "inactive";
+            else if (!strcmp(prop, "SubState")) out = v.found ? v.sub : "dead";
+            else if (!strcmp(prop, "InvocationID")) out = invocation;
+            else goto unsupported;
+            printf(value ? "%s\n" : "%s=%s\n", value ? out : prop, out);
+        }
+    }
+    return status;
+unsupported:
+    fprintf(stderr, "bird-init: unsupported systemctl call\n");
+    return 1;
+}
+
 static int client(int argc, char **argv)
 {
+    for (int k = 1; k < argc; k++) {
+        if (!strcmp(argv[k], "-p") || !strcmp(argv[k], "--property") || !strcmp(argv[k], "-s") ||
+            !strcmp(argv[k], "--signal")) {
+            k++;
+            continue;
+        }
+        if (argv[k][0] == '-')
+            continue;
+        if (!strcmp(argv[k], "show") || !strcmp(argv[k], "kill") || !strcmp(argv[k], "list-units"))
+            return inspect(argc, argv);
+        break;
+    }
     bool block = true, quiet = false;
     const char *verb = NULL;
     int first = 0;

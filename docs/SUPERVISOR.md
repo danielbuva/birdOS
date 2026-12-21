@@ -310,7 +310,12 @@ trials need the Mac.
    service request becomes a transient service in a pool of 16 slots
    (`--unit`, `--setenv`, `Restart=on-failure`, `RestartSec=`, `--no-block`);
    `--scope` makes the cgroup at the systemd path and moves the caller in.
-   Other properties, `--wait` and `--pipe` are refused. Checked in
+   Other properties, `--wait` and `--pipe` are refused. As `systemctl`, it also
+   answers the cleanup paths in `run-content.sh` and
+   `bird-fixed-control-exit.sh`: `show` (Id, LoadState, ActiveState,
+   SubState, InvocationID; a scope's invocation is its directory inode, as
+   in `bird-scope`), `kill --kill-whom=all --signal=` and `list-units` for a
+   table service, a transient service or a scope. Checked in
    `test-bird-init.py`, by hand in the C trial and in the handoff guest.
    **Handoff guest.** `check-system.py GUEST --handoff --multilib --bird-init
    DIR` boots a composed guest (`trial.sh compose`) through the verified FAT,
