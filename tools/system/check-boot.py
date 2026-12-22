@@ -46,6 +46,13 @@ def validate(boot):
     headroom.validate_image(image, staging)
     if image != (boot / "linux/Image").read_bytes():
         raise ValueError("decoded Image mismatch")
+    # The card's KERNEL is the zstd frame. The LZ4 one above only starts this
+    # guest, whose test firmware has no zstd decoder.
+    stored = (boot / "linux/Image.zst").read_bytes()
+    if stored[:4] != headroom.ZSTD_MAGIC or not len(stored) < len(frame) <= bound:
+        raise ValueError("stored kernel is not the smaller zstd frame")
+    if headroom.decode_kernel(stored, bound) != image:
+        raise ValueError("decoded zstd Image mismatch")
     return image
 
 

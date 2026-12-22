@@ -40,7 +40,7 @@ jobs:
           test ! -e "$RUNNER_TEMP/bird-source"
           sudo df -h "$RUNNER_TEMP" "$(docker info --format '{{.DockerRootDir}}')"
           sudo apt-get update -q
-          sudo apt-get install -y -q clang lld llvm qemu-system-arm device-tree-compiler lz4 cpio squashfs-tools e2fsprogs dosfstools exfatprogs
+          sudo apt-get install -y -q clang lld llvm qemu-system-arm device-tree-compiler lz4 zstd cpio squashfs-tools e2fsprogs dosfstools exfatprogs
       - name: Build the native profile
         env:
           BIRD_SOURCE_DIR: ${{ runner.temp }}/bird-source
@@ -53,7 +53,7 @@ jobs:
               sha256sum host-packages root/archives.sha256 root/extensions.sha256 \
                 native-apps/manifest.sha256 reader/manifest.sha256 \
                 boot/firmware/{sunxi-spl.bin,u-boot.itb} \
-                boot/linux/{Image,Image.lz4,sun50i-h700-anbernic-rg34xx-sp.dtb} \
+                boot/linux/{Image,Image.lz4,Image.zst,sun50i-h700-anbernic-rg34xx-sp.dtb} \
                 boot/early/base.cpio.gz console-native/{SYSTEM,STORAGE}
             ' >"$RUNNER_TEMP/native.sha256"
           test "$(wc -l <"$RUNNER_TEMP/native.sha256")" = 13

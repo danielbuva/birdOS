@@ -247,6 +247,15 @@ grep -Fxq kernel/drivers/input/joystick/rocknix-singleadc-joypad.ko "$out/module
 # bird-early.sh writes the backlight without waiting for its driver.
 grep -Fxq kernel/drivers/video/backlight/pwm_bl.ko "$out/modules.builtin"
 unlink "$out/lib/modules/7.0.11/build"
+# The card's KERNEL is the zstd frame: 42 ms of reading less per MB, and the
+# loader decodes it while it reads. The check adds the frame's checksum, which
+# the loader verifies. The LZ4 frame stays for the guest's test firmware.
 /work/root/host/bin/lz4 -9 -T1 "$out/Image" "$out/Image.lz4"
+zstd=/work/root/host/bin/zstd
+[ -x "$zstd" ] || zstd=$(command -v zstd)
+"$zstd" --version
+"$zstd" -q -19 -T1 --check "$out/Image" -o "$out/Image.zst"
+"$zstd" -q -t "$out/Image.zst"
+test "$(stat -c %s "$out/Image.zst")" -lt "$(stat -c %s "$out/Image.lz4")"
 cd "$out"
-sha256sum Image Image.lz4 *.dtb config
+sha256sum Image Image.lz4 Image.zst *.dtb config

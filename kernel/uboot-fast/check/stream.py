@@ -228,7 +228,10 @@ def check(guest, folders, sizes, late=False, card_replay=False):
     reference = image + cfg + raw + dtb
     if len(reference) + HEADER.size > 32 << 20 or len(cfg) > 1 << 20 or len(dtb) > 2 << 20:
         raise ValueError("guest inputs overlap")
-    zstd = subprocess.check_output(["zstd", "-q", "-T1", "-18", "-c", guest / "linux/Image"])
+    # The frame the build stores as KERNEL, when the guest has it.
+    built = guest / "linux/Image.zst"
+    zstd = built.read_bytes() if built.exists() else subprocess.check_output(
+        ["zstd", "-q", "-T1", "-19", "--check", "-c", guest / "linux/Image"])
     rows = {}
     replays = {}
     with tempfile.TemporaryDirectory() as directory:
