@@ -63,7 +63,7 @@ Times are guesses.
 10. The device checks in [HDMI](HDMI.md): picture and sound at start with and without the TV, plugged in and pulled out during music.
 
 **Watching the screen on B, about 15 minutes**
-11. 120 Hz for a minute (B5b), later the matched rates (B5) and first light (P2).
+11. 120 Hz for a minute (B5b), later the matched rates (B5), first light (P2) and how films look (B17, item 4).
 
 **With B's card and the Mac's card reader**
 12. Approve or refuse a [loader](LOADER_START.md) by its exact digest, and later the [deep sleep](DEEP_SLEEP.md) one. A bad one leaves B dark until the card is rewritten in the reader.
@@ -137,6 +137,15 @@ Times are guesses.
   6. `CmaFree` in `/proc/meminfo` during the game and after it: at least 8 MB stay free, and it all comes back.
 - **B15 Lighter film scaling (after B14):** a 720p and a 480p film with `--profile=fast` against without. dani compares sharpness and moving edges on the panel. Dropped pictures (`vo-drop-frame-count`), GPU busy share and battery over ten minutes. If nobody sees a difference it becomes the default.
 - **B16 Newer Mesa (only if someone wants to reopen it):** the trial image and the bar to pass are in [MESA](MESA.md#if-it-is-tried-later).
+- **B17 Films on the video decoder (separate trial build):** build it with the steps in [VIDEO_DECODE](VIDEO_DECODE.md#trial-on-b). Every comparison alternates old and new on the same film, unplugged, screen at the same brightness.
+  1. **Idle first, no film.** The menu, a game and boot time as in the baseline. `lsmod` has no `sunxi_cedrus`. `CmaTotal` is 96 MB larger, `MemAvailable` within 2 MB of the baseline, and a game that fills memory (Dreamcast, PSP) runs as before.
+  2. `time modprobe sunxi-cedrus`, then `/dev/video0` and `/dev/media0` exist and the kernel log has no warning.
+  3. **Right pictures.** For one H.264, HEVC 8 and 10 bit, VP9, VP8 and MPEG-2 film: the trial build adds `BR2_PACKAGE_FFMPEG_FFMPEG=y`, then `ffmpeg -hwaccel drm -hwaccel_output_format drm_prime -i FILM -vf hwdownload,format=nv12 -frames:v 500 -f framemd5 -` equals the same command without the two `-hwaccel` options. Leave the 10-bit one out of the comparison, it is shown as 8 bit, and look at it instead. Include a 720-wide and a 1080p H.264 film: others saw errors with those.
+  4. **On the plane.** Start MPV with the options in the document. It says "Using HW-overlay mode". dani looks for: right colors in an SD and an HD film against the old build, no green or shifted edge, subtitles and MPV's messages in front, no flash at the start, at a seek or on leaving, no tearing in a pan.
+  5. **Numbers**, 1080p24 H.264 and HEVC, ten minutes each: CPU time of MPV from `/proc/PID/stat`, dropped pictures from MPV's status line, temperature, clock, the GPU's `runtime_status` (`suspended` while no subtitle changes), battery voltage and current. Time from start to first picture, and for a seek.
+  6. **Memory while playing:** `CmaFree` and MPV's own memory for 720p, 1080p H.264, 1080p HEVC 10 bit and 1080p VP9. A 4K film falls back to the CPU at the start and says so. Fill memory with a game's leftovers first and start a film: the pool still empties in time.
+  7. **Trouble.** Lid closed and opened in the middle of a film, 20 seeks in a row, a truncated file, leaving during the first second, 20 films one after the other. After each the next film plays. If the log says the decoder timed out, note the film and whether it needs a restart.
+  8. HDMI tree with a TV: the film plays under the kiosk with `--hwdec=drm`, and unplugging the TV in the middle doesn't end it.
 - **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).
 
 ## 4. Later
