@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-2.0-or-later
 // When bird-kiosk commits a frame. Plain arithmetic, so the host tests can
 // check it without wlroots.
 //

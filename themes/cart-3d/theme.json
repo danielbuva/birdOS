@@ -3,7 +3,7 @@
  "id": "cart-3d",
  "kind": "cart-shelf",
  "name": "Cartridges (3D)",
- "licence": "MIT",
+ "licence": "GPL-2.0-or-later",
  "comment": "Original moulded shells rendered and lit at build time. Uses the birdOS edition mappings and pixel font.",
  "screen": [720, 480],
  "procedural": "draw_shells.py",

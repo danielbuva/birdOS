@@ -48,7 +48,7 @@ if [ "$stage" = prepare ]; then
     umount "$d"
     echo PREPARED
 else
-    case "$stage" in inspect) mode=ro;; *) mode=rw;; esac
+    case "$stage" in inspect|balanced) mode=ro;; *) mode=rw;; esac
     case "$fs" in
         vfat) mount -t vfat -o "$mode,utf8=1,noatime" /dev/mmcblk0p1 "$d"
               mount -t exfat -o ro,noatime /dev/mmcblk0p2 /other ;;
@@ -61,6 +61,16 @@ else
         case "$stage" in
             probe) /state-cut recent -1 ;;
             inspect) /state-cut recent-read -1 ;;
+            *) exit 1 ;;
+        esac
+    elif [ "$writer" = controls ]; then
+        # No cuts: the ordinary mode uses real writers, separate reopen,
+        # and a read-only acknowledgement if balanced is already selected.
+        case "$stage" in
+            inspect) /state-cut controls-read -1 ;;
+            set) /state-cut controls-set -1 ;;
+            clear) /state-cut controls-clear -1 ;;
+            balanced) /state-cut controls-balanced -1 ;;
             *) exit 1 ;;
         esac
     elif [ "$stage" != inspect ]; then
@@ -91,7 +101,7 @@ def inventory(folder):
             for p in folder.rglob("*") if p.is_file()}
 
 
-def fixture(tree, *, recent=None):
+def fixture(tree, *, recent=None, controls=None):
     card = tree / "data"
     game = card / "ROMS" / "GBA"
     game.mkdir(parents=True)
@@ -128,6 +138,16 @@ def fixture(tree, *, recent=None):
             log = ("\n".join(paths[1:3]) + "\n").encode()
             (card / RECENT).write_bytes(log)
         changes["recent"] = sha(log + ("\n" + paths[0] + "\n").encode())
+    if controls is not None:
+        assert recent is None and controls in ("absent", "empty"), controls
+        # Empty Favorites is a real empty list. Empty setting records are
+        # reader-tolerated defaults, not canonical explicit setting values.
+        for name, _ in FILES.values():
+            if controls == "absent":
+                (card / name).unlink()
+            else:
+                (card / name).write_bytes(b"")
+        changes["favorites"] = sha((paths[0] + "\n").encode())
     shutil.copytree(card, tree / "boot")
     return inventory(card), changes
 
@@ -194,6 +214,45 @@ def recent_normal(guest, work, filesystems):
                   flush=True)
 
 
+def verify_controls(text, other, target, view):
+    assert read_inventory(text, "OTHER") == other, "untouched volume changed"
+    assert read_inventory(text, "TARGET") == target, "ordinary control bytes changed unexpectedly"
+    rows = [line.split()[1:] for line in text.splitlines()
+            if line.startswith("CONTROL_VIEW ")]
+    assert rows == [[str(value) for value in view]], ("control view", rows, view)
+    assert "STATE_OK" in text and "STATE_STEP" not in text
+
+
+def controls_normal(guest, work, filesystems):
+    """No cut coverage: absence, empty-list/default fallback and canonical edits."""
+    trial = work / "controls-trial.img"
+    for initial in ("absent", "empty"):
+        tree = work / ("controls-" + initial)
+        old, changes = fixture(tree, controls=initial)
+        seed = guest.card("controls-" + initial + ".img", tree)
+        fav, dim, power = (FILES[key][0] for key in ("favorites", "menu-dim", "power-mode"))
+        selected = dict(old, **{fav: changes["favorites"], dim: sha(b"D10"),
+                                power: sha(b"performance")})
+        cleared = dict(selected, **{fav: sha(b""), dim: sha(b"D11")})
+        del cleared[power]  # balanced is represented by absence, not a blank file
+        # View fields: Favorites count, game 0 favorite, menu dim allowed, power mode.
+        # The balanced stage acknowledges already-balanced state without pressing
+        # the cycle control (which would select performance instead).
+        stages = (("inspect", old, (0, 0, 1, 0)), ("balanced", old, (0, 0, 1, 0)),
+                  ("set", selected, (1, 1, 0, 1)), ("inspect", selected, (1, 1, 0, 1)),
+                  ("clear", cleared, (0, 0, 1, 0)), ("inspect", cleared, (0, 0, 1, 0)),
+                  ("balanced", cleared, (0, 0, 1, 0)))
+        for fs in filesystems:
+            grow.sparse_copy(seed, trial, 0, seed.stat().st_size)
+            for stage, want, view in stages:
+                verify_controls(guest.boot(trial, stage, fs=fs, writer="controls"),
+                                old, want, view)
+                if stage in ("set", "clear"):
+                    guest.check_volumes(trial)
+            print(f"{fs} controls ({initial}): normal edits and reopen; no cut coverage",
+                  flush=True)
+
+
 class Guest(rescue.Guest):
     def __init__(self, work, kernel, busybox):
         self.work = work
@@ -246,19 +305,24 @@ def main():
     p.add_argument("busybox", type=Path)
     p.add_argument("--filesystems", choices=("vfat", "exfat"), nargs="+",
                    default=["vfat", "exfat"])
-    p.add_argument("--writers", choices=(*FILES, "recent"), nargs="+", default=list(FILES),
-                   help="select recent separately for ordinary append/reopen, not cuts")
+    p.add_argument("--writers", choices=(*FILES, "recent", "controls"), nargs="+", default=list(FILES),
+                   help="select recent or controls separately for ordinary reopen, not cuts")
     p.add_argument("--max-cuts", type=int, help="partial smoke, not full matrix")
     a = p.parse_args()
     if a.max_cuts is not None and a.max_cuts < 0:
         p.error("--max-cuts must be nonnegative")
-    if "recent" in a.writers and (a.writers != ["recent"] or a.max_cuts is not None):
-        p.error("recent is an ordinary append/reopen check; select it separately without --max-cuts")
+    normal = [writer for writer in a.writers if writer in ("recent", "controls")]
+    if normal and (a.writers != normal or len(normal) != 1 or a.max_cuts is not None):
+        p.error("select recent or controls separately without --max-cuts")
     with tempfile.TemporaryDirectory(prefix="bird-state-guest-") as temp:
         work = Path(temp)
         if a.writers == ["recent"]:
             recent_normal(Guest(work, a.kernel, a.busybox), work, a.filesystems)
             print("PASS recent ordinary append and reopen (no cuts)")
+            return
+        if a.writers == ["controls"]:
+            controls_normal(Guest(work, a.kernel, a.busybox), work, a.filesystems)
+            print("PASS ordinary controls absent/empty and reopen (no cuts)")
             return
         old, changes = fixture(work / "tree")
         guest = Guest(work, a.kernel, a.busybox)

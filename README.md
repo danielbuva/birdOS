@@ -65,6 +65,9 @@ There is no fallback kernel or interface on the card.
 
 ## License
 
-birdOS's own code is released under the [MIT License](LICENSE). Upstream
-components, including Linux, ROCKNIX, RetroArch, the emulator cores and
-PortMaster, keep their own licenses.
+birdOS's own code is free software under the
+[GNU General Public License, version 2](LICENSE) or (at your option) any later
+version. Patches and upstream components, including Linux, U-Boot, ROCKNIX,
+RetroArch, the emulator cores and PortMaster, keep their own licenses.
+Versions published before this change stay available under the MIT License.
+[LICENSING.md](LICENSING.md) says what the GPL covers.

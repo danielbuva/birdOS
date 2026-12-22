@@ -1,4 +1,4 @@
-"""birdOS label pixel font (MIT): a chunky handheld-style 5x7 face.
+"""birdOS label pixel font (GPL-2.0-or-later): a chunky handheld-style 5x7 face.
 
 Drawn for birdOS on a 5x7 grid (a few narrow glyphs are 1-3 wide). The
 cartridge build scales every glyph by a whole number of screen pixels, so the

@@ -58,7 +58,7 @@ class Layout(unittest.TestCase):
         self.assertTrue(pack.backdrop_off & ct.RUNS_FLAG)
         self.assertEqual(pack.shell_name(pack.shell_for_folder("NO_SUCH_SYSTEM")), "wide-plum")
         theme = ct.load("cart-bird")
-        self.assertTrue(theme["licence"].startswith("MIT"))
+        self.assertTrue(theme["licence"].startswith("GPL-2.0-or-later"))
 
     def test_3d_pack_is_reproducible_and_small(self):
         data = pack_for("cart-3d")

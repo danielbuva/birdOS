@@ -1,4 +1,4 @@
-"""birdOS edition cartridges, drawn from shapes at build time (MIT).
+"""birdOS edition cartridges, drawn from shapes at build time (GPL-2.0-or-later).
 
 Every cart is a few flat-coloured rounded rectangles with analytic
 anti-aliased edges: no photographs, textures or gradients, so each row of a

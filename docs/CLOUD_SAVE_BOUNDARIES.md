@@ -274,3 +274,24 @@ keep the owner's already verified local rename correction and all
 acceptance gates until equivalent coverage and hardware review.
 No new affected-case claim, reproduction, patch adoption, speed
 measurement or physical result follows from this metadata alone.
+
+### Verified ordinary filesystem lifecycle controls (tasks 67/68)
+
+Guest source base `bc26878` plus reliability and normal-fallback
+fixture changes. The unchanged, verified patched Linux 7.0.11
+AArch64 guest Image
+`afd7349195ac43d718ce8e2f6028238edb4287672c83c9d064fa478faf67faf0`
+and QEMU 10.0.13 TCG ran the same ordinary lifecycle helpers on
+disposable 64 MiB exFAT and FAT32 images. Both passed their fresh
+and post-clean-unmount read-only filesystem checks, with exact
+expected normal create/reopen/rename/move/delete, valid UTF-8,
+multi-entry directory, bounded ENOSPC refusal, unrelated/previous
+bytes retained and normal retry after releasing space.
+
+Two host regression tests passed (checked operation returns,
+terminal acceptance, actual read-only check wiring and expected
+Image hash). UML execution was not required; the rootless host's
+ptrace capability is unavailable. The ordinary guest fallback
+does not introduce or execute interruption tests. Existing
+interruption evidence and failures stay separate. No new driver
+patch, verified post-cut result, physical card or H700 claim.

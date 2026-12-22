@@ -3,7 +3,8 @@
 Everything in this `art/` folder is licensed under the GNU GPL version 3 or
 later (`LICENSE-GPL-3.0.txt`), except the label font data, which is derived
 from Open Sans under the SIL Open Font License 1.1 (`label-font-OFL.txt`).
-The rest of birdOS is MIT. birdOS never compiles these files into its
+The rest of birdOS's own code is GPL-2.0-or-later
+(`LICENSING.md`). birdOS never compiles these files into its
 programs: the build converts them into a separate theme pack
 (`bird-cart-original.birdtheme`) that the launcher reads as raw pixels at
 runtime, and that pack ships with this folder as its corresponding source.
@@ -42,7 +43,7 @@ cargo run --release -p slot-ui --example bird_export -- /tmp/out
 gzip -9 /tmp/out/label-font.atlas
 ```
 
-The pack birdOS builds uses birdOS's own MIT pixel font
+The pack birdOS builds uses birdOS's own pixel font
 (`../../cart-bird/pixel_font.py`) by default; `label-font.atlas.gz` is kept so
 `theme.json` `"font"` can point back to slot's lettering. The `gb-plain` and
 `gba-plain` shells are `gb` and `gba` with the moulded logo painted out at
