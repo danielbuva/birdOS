@@ -456,3 +456,26 @@ and 39 pictures shown twice in 30 s. Steps 4 to 6 are open.
    over) is the case this change helps most.
 5. Scanout: a 120 Hz or matched mode halves or aligns the last step, if a
    person confirms the panel takes it.
+
+### Additional authored scene coverage needed (task 83, analysis)
+
+Source review at `eb8237c`. The existing translated-guest table
+covers one original diagnostic per core, not a distribution of game
+workloads or line-ready costs. Keep the checked-in frame ROM sources
+and existing observer/profiler; author and hash distinct scenes
+before counting them as new coverage: quiet control, ordinary tile
+churn, dense and overlapping sprites, raster scroll, multilayer/
+window or console equivalent, sustained sound, CPU/IRQ and ordinary
+DMA work, and mixed active-input render/audio. These are workload
+profiles to implement and verify, not ten already tested games.
+
+Require actual changing picture, appropriate audio/progress evidence
+and exact final output in matched normal runs. First attribute core
+symbol groups when available; retain unknown/inlined or ambiguous
+groups as unattributed. Do not infer line readiness from total
+translated-block size, a host trace, or an idle picture. Existing
+QEMU-user dispatch evidence for the launcher is a different
+instrumentation interval; a frame or scanline study needs proper
+markers, thread attribution and a supported bounded counting path.
+No player implementation, core timing change or hardware result
+follows from this proposed coverage.
