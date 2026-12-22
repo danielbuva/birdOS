@@ -204,9 +204,10 @@ one or deletes a build. Those stay in `offline.py`.
 - If BIRD's copy of the tool is damaged, card mode uses the bundle's copy,
   under the same digest. No other program can take its place.
 
-`payload.finalize_layout(..., rescue_key=PUBLIC_KEY)` adds the tool to a
-layout A release and pins it. Without a key the release has no tool and card
-mode works as before. Which key a real build trusts is dani's decision.
+`image.py --rescue-key PUBLIC_KEYS` (and `payload.finalize_layout(...,
+rescue_key=...)`) adds the tool to a layout A release and pins it. Without
+it the release has no tool and card mode works as before. See
+[signing keys](#signing-keys).
 
 [test-bird-rescue.py](../kernel/rocknix/tests/test-bird-rescue.py) compares
 its repair byte for byte with `build-repair`, stops it at every change, and
@@ -219,6 +220,49 @@ The kernel there is Ubuntu 6.8, not ours, and USB export is not emulated.
 Host tests cover the pinning on its own. A complete release built with
 `rescue_key` needs the Mac's SYSTEM build and has not been made.
 
+### Signing keys
+
+The alpha trusts two keys: the **release key** and an **offline spare**. A
+signature from either one alone is accepted. A trust file is just their public
+keys one after another (one to three), and the rescue tool and `offline.py`
+both take that file. A, B and C keep the development key.
+
+To create them, on the Mac, never inside the repository:
+
+```sh
+for k in release spare; do
+  openssl genrsa -aes256 -out birdos-$k.key 4096
+  openssl rsa -in birdos-$k.key -pubout -out birdos-$k.pub
+done
+cat birdos-release.pub birdos-spare.pub > birdos-trust.pubs
+```
+
+Keep the spare somewhere the release key never goes, and back both up.
+
+**Replacing a lost or leaked key.** The keys a console trusts are part of its
+build, so a new build changes them. Sign it with the surviving key and give its
+rescue tool the new pair. Until it is accepted, the trust file given to
+`offline.py` also lists the old key, because the previous build is signed with it.
+
+- *Lost* key: the transition build may keep listing it (three keys), so L2+R2
+  can still go back. Drop it in the build after.
+- *Leaked* key: drop it at once. That one update cannot be undone from L2+R2.
+- Both lost or leaked: there is no path. Testers need a new image.
+
+**Limits to know before shipping:**
+
+- **A tester's console cannot install a newer build today.** The rescue tool
+  only repairs the build it has or goes back. Installing needs the developer
+  link, which public images lack, or a Linux card reader. So without a reflash
+  or a reader, no console can be given new keys. The spare still lets repair
+  bundles work. An on-console updater has to exist in the image testers flash
+  for this to change, and it must take its trust from the installed build.
+- **A leak cannot be called back.** A console stops trusting a key only after
+  it installs the replacement. Because either key alone signs, whoever holds a
+  leaked one can also publish a build that drops the other.
+- Signatures protect against altered downloads. Whoever can write the card can
+  replace everything on it, keys included.
+
 **Needs C** (or a disposable card, layout A, with a test-key build):
 
 1. L2+R2 with one build: straight to the blue screen, no question.
@@ -228,6 +272,7 @@ Host tests cover the pinning on its own. A complete release built with
    Mac to BIRD-DATA, eject. The build is repaired and starts. Time it.
 4. Pull power during step 3's repair, then repeat it.
 5. A bundle signed with another key: red screen, card returned, no change.
+   One signed with the spare: repaired.
 6. Cold boot medians with and without the tool agree within variation.
 
 ## Cost on a normal boot

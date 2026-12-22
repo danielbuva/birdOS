@@ -190,9 +190,13 @@ def expected(tree):
 def main(kernel, busybox, *modules):
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
-        key, public = work/"key", work/"key.pub"
-        run("openssl", "genrsa", "-out", key, "3072", stderr=subprocess.DEVNULL)
-        run("openssl", "pkey", "-in", key, "-pubout", "-out", public)
+        # A release key, an offline spare of another length and a stranger's.
+        keys = [work/name for name in ("release", "spare", "stranger")]
+        for key, bits in zip(keys, ("3072", "4096", "3072")):
+            run("openssl", "genrsa", "-out", key, bits, stderr=subprocess.DEVNULL)
+            run("openssl", "pkey", "-in", key, "-pubout", "-out", f"{key}.pub")
+        public = work/"trusted.pubs"
+        public.write_bytes(b"".join(Path(f"{key}.pub").read_bytes() for key in keys[:2]))
         # Two builds on one tree, installed by the host updater.
         tree = work/"tree"
         flash, data = tree/"boot", tree/"data"
@@ -200,7 +204,7 @@ def main(kernel, busybox, *modules):
         for number, name in enumerate(("v1", "v2"), 1):
             fixture(work/name/"boot", work/name/"runtime", name, ["music"],
                     kernel=noise.randbytes(2*MIB), system=noise.randbytes(8*MIB))
-            u.sign_build(work/name, key, number, number-1)
+            u.sign_build(work/name, keys[number-1], number, number-1)
         put(data, "Bird/layout", b"bird-layout-v1-A\n")
         put(data, "ROMS/GB/Test.sav", b"saved")
         put(data, u.STORAGE, bytes(1080)+b"\x53\xef"+bytes(3000))
@@ -219,6 +223,11 @@ def main(kernel, busybox, *modules):
         (damaged/"data/Bird/runtime/v1"/u.SYSTEM).unlink()
         (damaged/"boot"/u.SELECTOR).write_bytes(b"torn")
         shutil.copytree(work/"v1", damaged/"data/Bird/incoming/v1")
+        foreign = work/"foreign"
+        shutil.copytree(damaged, foreign)
+        with (foreign/"data/Bird/incoming/v1/build.sig").open("wb") as out:
+            run("openssl", "dgst", "-sha256", "-sign", keys[2], foreign/"data/Bird/incoming/v1/build.json", stdout=out)
+        untouched = expected(foreign)
         # install_build checks the 256 MiB settings image; keep it sparse.
         os.truncate(data/u.STORAGE, 256*MIB)
         u.install_build(flash, data, work/"v2", public)
@@ -230,6 +239,7 @@ def main(kernel, busybox, *modules):
         guest = Guest(work, kernel, busybox, modules, public)
         broken = guest.card("broken", damaged)
         newer = guest.card("newer", updated)
+        stranger = guest.card("stranger", foreign)
 
         def finish(name, source, stage, result, want, cut=None):
             card = work/name
@@ -253,7 +263,7 @@ def main(kernel, busybox, *modules):
                 f" ({text.count('damaged or missing')} of 3 files still to write)" if cut else "")
 
         jobs = [("repair", broken, "repair", 0, intact), ("go-back", newer, "A", 0, went_back),
-                ("keep-new", newer, "B", 1, after_update)]
+                ("keep-new", newer, "B", 1, after_update), ("foreign-key", stranger, "repair", 1, untouched)]
         # One stop inside each write and after each point of no return.
         cuts = {"system-writing": "+data/Bird/runtime/v1/.bird-write", "system-renamed": f"+data/Bird/runtime/v1/{u.SYSTEM}",
                 "kernel-writing": "+bird/bird-releases/v1/.bird-write", "tree-complete": "+bird/bird-releases/v1/.complete",

@@ -62,7 +62,7 @@ The rest of this page is for the people building birdOS.
 | Image assembled from one clean `main` commit | Not started | Mac thread, board task 36 |
 | Check that the image has no key, log, game, Wi-Fi name or developer login | Board task 36 | Dot |
 | License list and source offer | Board task 42 | Dot |
-| Rescue tool and updater accept the release key and the spare | They accept one key today | Update thread |
+| Rescue tool and updater accept the release key and the spare | Done, host and guest. The image adds the tool with `image.py --rescue-key`; no image has been built with it. [Limits](ONE_BUILD_UPDATE.md#signing-keys) | Update thread |
 | Release keys created | Waits for the two-key change. dani creates both on their Mac | dani |
 | First start on a real spare card, bigger than the image | Not started | Mac thread |
 | L2 + R2 card mode and rescue checked on a console | Not started | Mac thread |

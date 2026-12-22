@@ -109,7 +109,7 @@ def stage_source_loader(source, expected_sha, target, bird_start):
 
 
 def prepare(build, system, seed, work, parts, *, alternate=False, providers=None,
-            fresh_loader=None):
+            fresh_loader=None, rescue_key=None):
     if alternate and "inactive" not in parts:
         raise ValueError("only layout C has a second SYSTEM slot")
     rows = [line.split("\t") for line in (build/"deploy-manifest.tsv").read_text().splitlines()]
@@ -156,7 +156,7 @@ def prepare(build, system, seed, work, parts, *, alternate=False, providers=None
     overlay.mkdir()
     gz = card/"bird-initramfs.cpio.gz"
     run("cpio", "-idm", cwd=overlay, input=subprocess.check_output(["gzip", "-dc", gz]))
-    finalize_layout(work, card, rows, parts, gz.stat().st_size, alternate=alternate)
+    finalize_layout(work, card, rows, parts, gz.stat().st_size, alternate=alternate, rescue_key=rescue_key)
     (boot/"bird").mkdir()
     for name in ("mount-storage.sh", "SYSTEM"):
         (boot/name).touch()
@@ -206,7 +206,8 @@ def bind_routes(card, selection, release, *, native_rows=None):
 def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b"", rescue_key=None):
     """Specialize both launchers and the verified hooks. Never touch a loader.
 
-    rescue_key is the public build key a layout A release trusts for repairs."""
+    rescue_key is a PEM file of the public keys (release and offline spare) a
+    layout A release trusts for repairs."""
     overlay = work/"overlay"
     hook, mount = card/"post-flash.sh", card/"mount-storage.sh"
     device = "/dev/mmcblk0p" + str(parts["DATA"].index)

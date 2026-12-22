@@ -3,7 +3,7 @@
  *
  * The signed description of one build (docs/ONE_BUILD_UPDATE.md, build.json in
  * offline.py) names every boot and runtime file. This program checks that
- * signature with the key compiled into it, then writes BIRD and BIRD-DATA with
+ * signature with the keys compiled into it, then writes BIRD and BIRD-DATA with
  * the device's own kernel, so no computer ever has to write BIRD.
  *
  *   bird-rescue          after the computer ejects: repair this build from
@@ -287,10 +287,14 @@ static void sha_end(struct sha *s, u8 *digest) {
 }
 
 /* ---- RSA PKCS#1 v1.5, exponent 65537, as `openssl dgst -sha256 -verify` ---- */
-#define KEY_BYTES ((int)sizeof(trust_modulus))
-#define LIMBS (KEY_BYTES / 4)
-static const u8 trust_modulus[] = BIRD_RESCUE_MODULUS;  /* big endian, top bit set */
-static u32 modulus[LIMBS], modulus_inverse;
+/* The release key and the offline spare. Either one alone signs a build. */
+struct key { u32 bytes; u8 modulus[512]; };  /* big endian, top bit set */
+static const struct key trust[] = BIRD_RESCUE_KEYS;
+#define MAX_LIMBS 128
+static u32 modulus[MAX_LIMBS], modulus_inverse;
+static int limbs_used;  /* of the key being tried */
+#define LIMBS limbs_used
+#define KEY_BYTES (limbs_used * 4)
 static int at_least(const u32 *a, const u32 *b) {
     for (int i = LIMBS - 1; i >= 0; i--) if (a[i] != b[i]) return a[i] > b[i];
     return 1;
@@ -305,7 +309,7 @@ static void subtract(u32 *a, const u32 *b) {
 }
 /* Montgomery product: to = a * b / 2^(32*LIMBS) mod modulus. */
 static void multiply(u32 *to, const u32 *a, const u32 *b) {
-    u32 t[LIMBS + 2];
+    u32 t[MAX_LIMBS + 2];
     for (int i = 0; i < LIMBS + 2; i++) t[i] = 0;
     for (int i = 0; i < LIMBS; i++) {
         u64 carry = 0;
@@ -325,11 +329,12 @@ static void limbs(u32 *to, const u8 *bytes) {
         to[i] = (u32)p[0] << 24 | (u32)p[1] << 16 | (u32)p[2] << 8 | p[3];
     }
 }
-static int signature_ok(const u8 *digest, const u8 *signature, u64 size) {
+static int signed_by(const struct key *key, const u8 *digest, const u8 *signature, u64 size) {
     static const u8 prefix[19] = { 0x30,0x31,0x30,0x0d,0x06,0x09,0x60,0x86,0x48,0x01,0x65,0x03,0x04,0x02,0x01,0x05,0x00,0x04,0x20 };
-    u32 base[LIMBS], power[LIMBS], one[LIMBS];
-    if (size != (u64)KEY_BYTES) return 0;
-    limbs(modulus, trust_modulus);
+    u32 base[MAX_LIMBS], power[MAX_LIMBS], one[MAX_LIMBS];
+    if (size != key->bytes) return 0;
+    limbs_used = (int)(key->bytes / 4);
+    limbs(modulus, key->modulus);
     modulus_inverse = 1;
     for (int i = 0; i < 5; i++) modulus_inverse *= 2 - modulus[0] * modulus_inverse;
     modulus_inverse = -modulus_inverse;
@@ -352,6 +357,12 @@ static int signature_ok(const u8 *digest, const u8 *signature, u64 size) {
         if ((u8)(power[(left-1)/4] >> (8*((left-1)%4))) != expected) return 0;
     }
     return 1;
+}
+
+static int signature_ok(const u8 *digest, const u8 *signature, u64 size) {
+    for (u64 i = 0; i < sizeof(trust) / sizeof(trust[0]); i++)
+        if (signed_by(&trust[i], digest, signature, size)) return 1;
+    return 0;
 }
 
 /* ---- the signed description, in offline.py's canonical JSON ---- */

@@ -50,9 +50,19 @@ class BuildFixture(unittest.TestCase):
         cls.key = Path(cls.temp.name)/"private"
         cls.pub = cls.key.with_suffix(".pub")
         cls.other = Path(cls.temp.name)/"other"
-        for key in (cls.key, cls.other):
-            subprocess.run(["openssl", "genrsa", "-out", key, "3072"], check=True, capture_output=True)
-        subprocess.run(["openssl", "pkey", "-in", cls.key, "-pubout", "-out", cls.pub], check=True)
+        # The release key, the offline spare of another length, and a stranger's.
+        cls.spare = Path(cls.temp.name)/"spare"
+        for key, bits in ((cls.key, "3072"), (cls.spare, "2048"), (cls.other, "3072")):
+            subprocess.run(["openssl", "genrsa", "-out", key, bits], check=True, capture_output=True)
+            subprocess.run(["openssl", "pkey", "-in", key, "-pubout", "-out", key.with_suffix(".pub")], check=True)
+        cls.trusted = cls.keys("trusted", cls.key, cls.spare)
+
+    @classmethod
+    def keys(cls, name, *private):
+        """A trust file: the public keys one after another."""
+        path = Path(cls.temp.name)/(name+".pubs")
+        path.write_bytes(b"".join(p.with_suffix(".pub").read_bytes() for p in private))
+        return path
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -117,6 +127,44 @@ class OneBuild(BuildFixture):
         u.accept_build(self.flash, self.data, self.pub)
         self.assertRaisesRegex(ValueError, "no previous build", u.revert_build, self.flash, self.data, self.pub)
 
+    def test_either_trusted_key(self):
+        for number, key in ((2, self.spare), (3, self.key)):
+            bundle = self.bundle(f"v{number}", number, number-1, key=key)
+            u.install_build(self.flash, self.data, bundle, self.trusted)
+            u.accept_build(self.flash, self.data, self.trusted)
+        bundle = self.bundle("v4", 4, 3, key=self.other)
+        self.assertRaisesRegex(ValueError, "signature verification", u.install_build,
+                               self.flash, self.data, bundle, self.trusted)
+
+    def test_trust_files(self):
+        one = self.pub.read_bytes()
+        third = self.keys("third", self.key, self.spare, self.other).read_bytes()
+        extra = self.root/"extra"
+        subprocess.run(["openssl", "genrsa", "-out", extra, "2048"], check=True, capture_output=True)
+        four = third + subprocess.check_output(["openssl", "pkey", "-in", extra, "-pubout"])
+        for text in (b"", one*2, one+b"extra\n", four, one[:-40]):
+            (self.root/"bad").write_bytes(text)
+            self.assertRaisesRegex(ValueError, "one to three different", u.public_keys, self.root/"bad")
+        self.assertEqual([size for size, _ in u.public_keys(self.trusted)], [384, 256])
+
+    def test_replacing_a_key_over_an_update(self):
+        """The spare signs the transition. The old key stays trusted until it
+        is accepted, then only the new pair remains."""
+        new = self.root/"new-release"
+        subprocess.run(["openssl", "genrsa", "-out", new, "3072"], check=True, capture_output=True)
+        subprocess.run(["openssl", "pkey", "-in", new, "-pubout", "-out", new.with_suffix(".pub")], check=True)
+        after, during = self.keys("after", new, self.spare), self.keys("during", new, self.spare, self.key)
+        v2 = self.bundle("v2", 2, 1, key=self.spare)
+        u.install_build(self.flash, self.data, v2, during)
+        self.assertRaisesRegex(ValueError, "signature verification", u.accept_build, self.flash, self.data, after)
+        u.accept_build(self.flash, self.data, during)
+        stale = self.bundle("v3", 3, 2, key=self.key)
+        self.assertRaisesRegex(ValueError, "signature verification", u.install_build,
+                               self.flash, self.data, stale, after)
+        v4 = self.bundle("v4", 4, 2, key=new)
+        u.install_build(self.flash, self.data, v4, after)
+        self.assertEqual(u.installed_build(self.flash, self.data, after)["release"], "v4")
+
     def test_signature_matches_openssl(self):
         """Handhelds have no openssl, so the check is our own."""
         root, body = self.root, b"any description"
@@ -134,13 +182,13 @@ class OneBuild(BuildFixture):
             refused("verification failed", body, sig, self.pub)
             sha1 = subprocess.check_output(["openssl", "dgst", "-sha1", "-sign", root/"k"], input=body)
             refused("verification failed", body, sha1, root/"p")
-        refused("expected an RSA public key", body, sig, root/"k")
+        refused("RSA public keys", body, sig, root/"k")
         for kind in (["-algorithm", "ED25519"], ["-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:3072",
                                                  "-pkeyopt", "rsa_keygen_pubexp:3"]):
             made = subprocess.run(["openssl", "genpkey", *kind, "-out", root/"e"], capture_output=True)
             if made.returncode == 0:
                 subprocess.run(["openssl", "pkey", "-in", root/"e", "-pubout", "-out", root/"p"], check=True)
-                refused("expected an RSA public key", body, sig, root/"p")
+                refused("RSA public keys", body, sig, root/"p")
 
     def test_a_build_names_the_one_loader(self):
         path = self.root/"other"

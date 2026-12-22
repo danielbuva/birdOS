@@ -35,7 +35,7 @@ class Rescue(fixtures.BuildFixture):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.tool = build_host(cls.pub, Path(cls.temp.name)/"tool")
+        cls.tool = build_host(cls.trusted, Path(cls.temp.name)/"tool")
 
     def setUp(self):
         super().setUp()
@@ -144,6 +144,41 @@ class Rescue(fixtures.BuildFixture):
         self.offer_bundle()
         self.refused("not enough free space", BIRD_RESCUE_FREE="4300000")
         self.refused("unknown running build", "repair", "../v1")
+
+    def test_the_offline_spare_repairs_too(self):
+        for name in u.BUILD_MEMBERS:
+            (self.v1/name).unlink()
+        u.sign_build(self.v1, self.spare, 1, 0)
+        self.damage()
+        self.offer_bundle()
+        self.assertEqual(self.run_tool("repair", "v1"), DONE, self.log)
+        self.assertEqual(u.installed_build(self.flash, self.data, self.trusted)["release"], "v1")
+
+    def test_after_a_key_is_replaced(self):
+        """What the tool of a transition build, signed by the spare, does."""
+        new = self.root/"new-release"
+        subprocess.run(["openssl", "genrsa", "-out", new, "3072"], check=True, capture_output=True)
+        subprocess.run(["openssl", "pkey", "-in", new, "-pubout", "-out", new.with_suffix(".pub")], check=True)
+        lost = build_host(self.keys("lost", new, self.spare, self.key), self.root/"lost")
+        leaked = build_host(self.keys("leaked", new, self.spare), self.root/"leaked")
+        v2 = self.bundle("v2", 2, 1, key=self.spare)
+        u.install_build(self.flash, self.data, v2, self.trusted)
+        # A lost key that stays listed still verifies the previous build.
+        self.tool = lost
+        self.assertEqual((self.run_tool("offered"), self.said), (0, "v1"))
+        # A dropped key cannot, so there is nothing to switch back to.
+        self.tool = leaked
+        self.assertEqual(self.run_tool("offered"), 1)
+        # Its builds are refused. The transition build still repairs.
+        self.v1, self.incoming = v2, self.data/"Bird/incoming/v2"
+        stolen = self.root/"stolen"
+        shutil.copytree(v2, stolen)
+        subprocess.run(["openssl", "dgst", "-sha256", "-sign", self.key, "-out", stolen/"build.sig",
+                        stolen/"build.json"], check=True)
+        self.offer_bundle(stolen)
+        self.refused("wrong signature", "repair", "v2")
+        self.offer_bundle()
+        self.assertEqual(self.run_tool("repair", "v2"), DONE, self.log)
 
     def test_signed_but_unsupported_descriptions(self):
         """Correctly signed text the parser must not guess about."""
@@ -276,7 +311,10 @@ class Package(unittest.TestCase):
                 (root/name).write_bytes(subprocess.run(["openssl", *args], check=True, capture_output=True).stdout)
                 subprocess.run(["openssl", "pkey", "-in", root/name, "-pubout", "-out", root/(name+".pub")], check=True)
                 if name != "ok":
-                    self.assertRaises((ValueError, subprocess.CalledProcessError), rescue.header, root/(name+".pub"))
+                    self.assertRaises(ValueError, rescue.header, root/(name+".pub"))
+            subprocess.run(["openssl", "genrsa", "-out", root/"spare", "3072"], check=True, capture_output=True)
+            subprocess.run(["openssl", "pkey", "-in", root/"spare", "-pubout", "-out", root/"spare.pub"], check=True)
+            (root/"ok.pub").write_bytes((root/"ok.pub").read_bytes() + (root/"spare.pub").read_bytes())
             card, overlay, rows = root/"card", root/"overlay", []
             card.mkdir()
             overlay.mkdir()

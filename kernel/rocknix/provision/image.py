@@ -155,7 +155,7 @@ def assemble(args, work):
     system = args.system
     fresh_loader = (args.fresh_loader, args.loader_sha256) if args.fresh_loader else None
     release = prepare(args.build, system, seed, work, parts, providers=args.providers,
-                      fresh_loader=fresh_loader)
+                      fresh_loader=fresh_loader, rescue_key=args.rescue_key)
     data = empty_data(work, args.layout)
     if args.growable:
         shutil.copyfile(args.growable, work/"boot/bird-grow")
@@ -270,6 +270,8 @@ if __name__ == "__main__":
     for field in ("build", "system", "storage", "output"):
         p.add_argument(field, type=Path)
     p.add_argument("--usb-public-key", type=Path)
+    p.add_argument("--rescue-key", type=Path, metavar="PUBLIC_KEYS",
+                   help="add the rescue tool, trusting the release and spare keys in this PEM file")
     p.add_argument("--fresh-loader", type=Path,
                    help="experimental: explicitly selected standalone loader, not a unit capture")
     p.add_argument("--loader-sha256", help="required digest for --fresh-loader")

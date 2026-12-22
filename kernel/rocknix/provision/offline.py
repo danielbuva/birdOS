@@ -744,27 +744,38 @@ def sign_build(bundle, key, number, follows):
             f.write(buf)
 
 
-def check_signature(body, signature, public):
-    """RSA PKCS#1 v1.5 with SHA-256, as openssl signs and bird-rescue checks.
-    Handhelds have Python and no openssl command."""
+def public_keys(public):
+    """[(bytes, modulus)] of a file holding one to three PEM public keys: the
+    release key, the offline spare and, for one update, a key being retired."""
+    keys = []
     try:
-        lines = regular(public).read_text().strip().splitlines()
-        require(lines[0] == "-----BEGIN PUBLIC KEY-----" and lines[-1] == "-----END PUBLIC KEY-----", "")
-        der = base64.b64decode("".join(lines[1:-1]), validate=True)
-        size = next(n for n in (256, 384, 512) if len(der) == n + 38)
-        # The one DER form of an RSA key this long with exponent 65537.
-        head = bytes.fromhex("30820000300d06092a864886f70d01010105000382000000308200000282000000")
-        for at, length in ((2, size+34), (21, size+15), (26, size+10), (30, size+1)):
-            head = head[:at] + length.to_bytes(2, "big") + head[at+2:]
-        require(der[:33] == head and der[-5:] == bytes.fromhex("0203010001") and der[33] & 0x80, "")
+        text = regular(public).read_text()
+        block = r"-----BEGIN PUBLIC KEY-----\n([A-Za-z0-9+/=\n]+?)-----END PUBLIC KEY-----\n?"
+        require(not re.sub(block, "", text).strip(), "")
+        for body in re.findall(block, text):
+            der = base64.b64decode(body.replace("\n", ""), validate=True)
+            size = next(n for n in (256, 384, 512) if len(der) == n + 38)
+            # The one DER form of an RSA key this long with exponent 65537.
+            head = bytes.fromhex("30820000300d06092a864886f70d01010105000382000000308200000282000000")
+            for at, length in ((2, size+34), (21, size+15), (26, size+10), (30, size+1)):
+                head = head[:at] + length.to_bytes(2, "big") + head[at+2:]
+            require(der[:33] == head and der[-5:] == bytes.fromhex("0203010001") and der[33] & 0x80, "")
+            keys.append((size, int.from_bytes(der[33:-5], "big")))
+        require(1 <= len(keys) <= 3 and len(set(keys)) == len(keys), "")
     except (ValueError, IndexError, StopIteration):
-        raise ValueError("expected an RSA public key of 2048, 3072 or 4096 bits, exponent 65537") from None
-    modulus = int.from_bytes(der[33:-5], "big")
+        raise ValueError("expected one to three different RSA public keys of 2048, 3072 or 4096 bits, "
+                         "exponent 65537") from None
+    return keys
+
+
+def check_signature(body, signature, public):
+    """RSA PKCS#1 v1.5 with SHA-256, as openssl signs and bird-rescue checks,
+    by any one of the trusted keys. Handhelds have Python and no openssl command."""
     value = int.from_bytes(signature, "big")
     digest = bytes.fromhex("3031300d060960864801650304020105000420") + hashlib.sha256(body).digest()
-    padded = b"\0\1" + b"\xff"*(size-3-len(digest)) + b"\0" + digest
-    require(len(signature) == size and value < modulus
-            and pow(value, 65537, modulus).to_bytes(size, "big") == padded, "signature verification failed")
+    require(any(len(signature) == size and value < modulus and pow(value, 65537, modulus).to_bytes(size, "big")
+                == b"\0\1" + b"\xff"*(size-3-len(digest)) + b"\0" + digest
+                for size, modulus in public_keys(public)), "signature verification failed")
 
 
 def read_description(body_path, sig_path, public):
