@@ -258,6 +258,10 @@ share a busy host. All cases take about 15 minutes on four cores; name some to r
 
 ## Bluetooth guest
 
+[headset_guest.py](headset_guest.py) plays a tone to an emulated Bluetooth headset and checks
+what arrives ([results](../../docs/AUDIO_SESSION.md#bluetooth-headsets)). It writes about 2 GB to
+`kernel/work/headset-guest`; remove it afterwards.
+
 [bluetooth_guest.py](bluetooth_guest.py) pairs an emulated gamepad with
 [bird-bluetooth](../../docs/BLUETOOTH.md) and BlueZ in the same kind of guest.
 Allow a few minutes per guest boot. It writes to `kernel/work/bluetooth-guest`.

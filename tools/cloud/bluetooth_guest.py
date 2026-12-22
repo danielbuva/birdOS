@@ -28,6 +28,10 @@ guest.MODULES = "af_alg algif_hash algif_skcipher ecb cmac bluetooth hci_vhci hi
 guest.INIT = guest.INIT.replace("check-audio.sh", "check-bluetooth.sh").replace("audio.log", "bluetoothd.log")
 SOURCE = ("https://archive.ubuntu.com/ubuntu/pool/main/b/bluez/bluez_5.79.orig.tar.gz",
           "e03e7bf3df2da7b0ba8d164051d34395bcd9b1e119f72e9b51a0deed77fd05ff")
+DBUS = (
+    '<busconfig><type>system</type><listen>unix:path=/run/dbus/system_bus_socket</listen><auth>EXTERNAL</auth>'
+    '<policy context="default"><allow user="*"/><allow own="*"/><allow send_type="method_call"/>'
+    '<allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/></policy></busconfig>\n')
 
 
 def bluez():
@@ -43,6 +47,18 @@ def bluez():
         next((WORK / "unpack").iterdir()).rename(tree)
         archive.unlink()
     return tree
+
+
+def emulator(source, output, program):
+    """Build a program on BlueZ's emulated adapters."""
+    subprocess.run(
+        ["aarch64-linux-gnu-gcc", "-w", "-static", "-O1", "-ffunction-sections", "-Wl,--gc-sections", "-D_GNU_SOURCE", '-DVERSION="5.79"',
+         "-I", source, "-I", source / "lib", "-o", output, program,
+         *(source / "emulator" / f"{n}.c" for n in ("btdev", "smp", "vhci")),
+         *(source / "src/shared" / f"{n}.c" for n in (
+             "mainloop", "mainloop-notify", "io-mainloop", "timeout-mainloop", "util", "queue", "crypto",
+             "ecc")),
+         *(source / "lib" / f"{n}.c" for n in ("bluetooth", "hci", "uuid"))], check=True)
 
 
 def compose(root):
@@ -64,10 +80,7 @@ def compose(root):
     (tree / "etc/profile").write_text(
         "J_CONF=/storage/.config/system/configs/system.cfg\n" + (SYSTEM / "retroarch-settings.sh").read_text())
     (tree / "etc/passwd").write_text("root:x:0:0::/storage:/bin/bash\n")
-    (tree / "etc/dbus-check.conf").write_text(
-        '<busconfig><type>system</type><listen>unix:path=/run/dbus/system_bus_socket</listen><auth>EXTERNAL</auth>'
-        '<policy context="default"><allow user="*"/><allow own="*"/><allow send_type="method_call"/>'
-        '<allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/></policy></busconfig>\n')
+    (tree / "etc/dbus-check.conf").write_text(DBUS)
     (tree / "init").write_text(guest.INIT)
     (tree / "init").chmod(0o755)
     check = WORK / "check"
@@ -81,15 +94,7 @@ def compose(root):
              "-I", guest.REPO / "launcher",
              "-o", check / "bird-bluetooth", SYSTEM / "bird-bluetooth.c",
              "-L", libs, "-Wl,--allow-shlib-undefined", "-ldbus-1")
-    source = bluez()
-    subprocess.run(
-        ["aarch64-linux-gnu-gcc", "-w", "-static", "-O1", "-ffunction-sections", "-Wl,--gc-sections", "-D_GNU_SOURCE", '-DVERSION="5.79"',
-         "-I", source, "-I", source / "lib", "-o", check / "check-bluetooth-pad", SYSTEM / "check-bluetooth-pad.c",
-         *(source / "emulator" / f"{n}.c" for n in ("btdev", "smp", "vhci")),
-         *(source / "src/shared" / f"{n}.c" for n in (
-             "mainloop", "mainloop-notify", "io-mainloop", "timeout-mainloop", "util", "queue", "crypto",
-             "ecc")),
-         *(source / "lib" / f"{n}.c" for n in ("bluetooth", "hci", "uuid"))], check=True)
+    emulator(bluez(), check / "check-bluetooth-pad", SYSTEM / "check-bluetooth-pad.c")
     shutil.copy(SYSTEM / "check-bluetooth.sh", check)
     image.unlink(missing_ok=True)
     guest.run("mke2fs", "-q", "-t", "ext4", "-d", tree, "-E", "root_owner=0:0", image, "700M",
