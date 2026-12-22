@@ -707,6 +707,22 @@ latency claim. This slice does not establish touched code pages, table
 initialization, individual file activity or embedded hardware rendering;
 keep those separate from aggregate PSS/RSS.
 
+The test-only runner `tools/cloud/check-core-memory-guest.py` packages one
+of four fixed original diagnostics, not arbitrary ROMs:
+`--fixture prosystem` (default), `fake08`, `tic80-volatile` or
+`tic80-persistent`. Supply the exact named prepared AArch64 core, matching
+pinned header and target library directory, expected kernel/core hashes,
+and the cross compiler. It checks each core's normal ELF dependencies
+and packages only the matching target closure. `--prepare-only` compiles
+and packages without booting. The actual test uses fresh ordinary and
+observed processes, byte-identical full stdout, changing software
+pictures, all five memory stages and the guest's architecture/page size.
+For both TIC-80 controls it witnesses only the original program's first
+pmem word: the volatile counter leaves it zero while the persistent
+counter changes it. The original programs are silent and are not
+input-response, durable file, or complete serialize/reload tests;
+the memory observations do not qualify run-ahead or general continuity.
+
 #### Direct linkage control
 
 A shared object lets one frontend run selectable packs. To isolate the

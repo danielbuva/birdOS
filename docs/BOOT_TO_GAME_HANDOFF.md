@@ -2305,3 +2305,29 @@ snapshot, not exact page touches, initialized table bytes, file
 reads, elapsed runtime or physical RG34XX-SP memory. Those remain
 separate measurements. No core or launcher production behavior
 changed.
+
+#### Additional authored fantasy controls (task 78, ARM64 system guest)
+
+The same independently checked Linux 7.0.11 AArch64 4 KiB guest Image
+and ordinary versus memory-observed callback comparison ran Fake-08,
+TIC-80 volatile and TIC-80 persistent fixtures. Each completed all
+720 calls with exact ordinary/observed normalized callback digest and
+reached first software picture and 600 calls. Rootless Debian AArch64
+GCC/G++14.2, QEMU system TCG 10.0.13; the installed frontend is absent.
+
+| Fixture | Metadata PSS/RSS KiB | Init PSS/RSS | Loaded PSS/RSS | First picture PSS/RSS | 600 calls PSS/RSS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fake-08 | 3946/3948 | 4594/4596 | 4594/4596 | 4630/4632 | 4630/4632 |
+| TIC-80 volatile | 1634/1636 | 1830/1832 | 3546/3548 | 4430/4432 | 4430/4432 |
+| TIC-80 persistent | 1614/1616 | 1810/1812 | 3526/3528 | 4410/4412 | 4410/4412 |
+
+The anonymous PSS sequences were 376/704/704/740/740 KiB; 156/160/1748/2184/2184 KiB;
+and 152/156/1744/2180/2180 KiB respectively. The observed TIC-80
+persistent counter advanced while the volatile fixture's persistent
+word remained zero. All three memory fixtures are silent; separate
+active Fake-08 input/audio controls are in RETROARCH_LATENCY.md.
+These are whole-process initramfs-backed accounting snapshots, not
+initialized table bytes, actual files read, physical memory or
+per-frame hardware performance. No production changes or save-state
+allowlist decision follow. Needs Mac: repeat on the exact integrated
+build, matched foreground route and meaningful non-silent workload.
