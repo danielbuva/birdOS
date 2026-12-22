@@ -107,8 +107,8 @@ may guess the size wrong from the last piece), or a real card.
 GitHub release files can't be read by a page on another address, so the
 [release page workflow](../.github/workflows/pages.yml) copies them onto the site.
 GitHub Pages allows [1 GB per site and about 100 GB of traffic a month](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits).
-At 200 to 500 MB per card that is one version online and roughly 200 to 500
-downloads a month. Enough for a Discord alpha. A public release needs
+With the sizes above a card is roughly 200 to 400 MB to download. That is one
+version online and about 250 to 500 downloads a month. Enough for a Discord alpha. A public release needs
 another host, such as Cloudflare R2.
 
 ### Updates and the signature (approved)
