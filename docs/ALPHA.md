@@ -65,7 +65,7 @@ The rest of this page is for the people building birdOS.
 | License list and source offer | Board task 42 | Dot |
 | Rescue tool and updater accept the release key and the spare | Done, host and guest. The image adds the tool with `image.py --rescue-key`; no image has been built with it. [Limits](ONE_BUILD_UPDATE.md#signing-keys) | Update thread |
 | Release keys created | Ready to do: [commands](ONE_BUILD_UPDATE.md#signing-keys). dani creates both on their Mac before the image is signed | dani |
-| First start on a real spare card, bigger than the image | Not started | Mac thread |
+| First start on a real card, bigger than the image | Not started. Card A, which dani allowed us to erase | Mac thread |
 | L2 + R2 card mode and rescue checked on a console | Not started | Mac thread |
 | Copied games appear in the menu on this build | Not checked on a device | Mac thread |
 | Crash log in the build and seen working | In source, needs its [device trial](CRASH_LOG.md#device-trial) | Mac thread |
