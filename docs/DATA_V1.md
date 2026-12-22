@@ -157,13 +157,9 @@ again without calling any state API. Verify the last page survives.
 A checked rename cannot repair an incomplete encoded range.
 Keep unknown sidecars out of automatic conversion.
 
-The independent armhf DeSmuME build keeps a live cartridge in memory.
-Restoring a snapshot changes the cartridge the program sees. It cannot
-publish an older `.dsv` over an existing file. A subsequent write by the
-program can. A successful automatic restore can regenerate a missing
-backup. An invalid file stays in place and publication fails visibly.
-The format and name stay unchanged. See the [DS
-checks](BOOT_TO_GAME_HANDOFF.md#ds-cartridge-saves).
+birdOS no longer builds DeSmuME, gpSP or the 32-bit PCSX-ReARMed. No menu
+entry started them. Any `.dsv`, save or state files they wrote stay where
+they are: nothing copies, converts or deletes them.
 
 ## Removal, restore and migration boundaries
 

@@ -522,21 +522,15 @@ if [ -x /flash/bird/check-compose64 ]; then
     /flash/bird/check-compose64
     /flash/bird/check-compose32
 fi
-if [ -x /flash/bird/probe32 ]; then
-    LD_BIND_NOW=1 /usr/bin/retroarch32 --version
+if [ -e /flash/bird/multilib ]; then
     for plugin in /usr/lib32/{dri/panfrost_dri,alsa-lib/libasound_module_pcm_pipewire,pipewire-0.3/libpipewire-module-protocol-native,spa-0.2/support/libspa-support}.so; do
         /usr/lib32/ld-linux-armhf.so.3 --list "$plugin" >/dev/null
-    done
-    for core in gpsp pcsx_rearmed32 desmume; do
-        test -s "/tmp/cores/${core}_libretro.info"
-        /flash/bird/probe32 "/tmp/cores/${core}_libretro.so"
     done
     /usr/lib/ld-linux-aarch64.so.1 --list /tmp/cores/pcsx_rearmed_libretro.so >/dev/null
     LD_BIND_NOW=1 /usr/bin/box86 -v
     test "$(BOX86_NOBANNER=1 BOX86_LOG=0 /usr/bin/box86 /usr/bin/bash-x86 --noprofile --norc -c 'echo $((21+21))')" = 42
-else
-    test ! -e /usr/bin/retroarch32
 fi
+test ! -e /usr/bin/retroarch32
 LD_BIND_NOW=1 /usr/bin/mpv --version
 mpv --no-config --vo=null --ao=null --msg-level=all=warn --script=/flash/bird/probe.lua \
     /flash/bird/test.y4m >/tmp/mpv.log 2>&1 || { cat /tmp/mpv.log; exit 1; }
@@ -914,9 +908,9 @@ grep -q '&& bird_prepare_provider && start_display_and_services' /flash/bird/run
         for leaf in (b"check-profile", b"check-pair.py"):
             probe = probe.replace(b"/flash/bird/" + leaf, b"/run/bird/" + leaf)
     if multilib:
-        # The same check requires the 32-bit clients exactly when it gets this.
-        probe = probe.replace(b"/flash/bird/probe32", b"/run/bird/probe32")
-        buf.extend(record("media-check/probe32", (boot / "probe32").read_bytes(), 0o100755))
+        # The same check requires the 32-bit parts exactly when it gets this.
+        probe = probe.replace(b"/flash/bird/multilib", b"/run/bird/multilib")
+        buf.extend(record("media-check/multilib", b""))
     if lab_usb:
         check = b"echo '" + hashlib.sha256(key).hexdigest().encode() + b"  /run/bird/guest-owner' | sha256sum -c -\n"
         if probe.count(b"set -ex\n") != 1 or b"10.55.0." not in probe:
@@ -981,7 +975,7 @@ def initrd(boot, overrides, providers=False, multilib=False, packs=False, native
         buf.extend(record("bird/check-pack.tsv", (boot / "check-pack.tsv").read_bytes()))
         buf.extend(record("bird/check-pack.py", Path(__file__).with_name("check-run.py").read_bytes()))
     if multilib:
-        buf.extend(record("bird/probe32", (boot / "probe32").read_bytes(), 0o100755))
+        buf.extend(record("bird/multilib", b""))
         if not (overrides or fresh):
             for probe in ("check-compose64", "check-compose32"):
                 buf.extend(record("bird/" + probe, (boot / probe).read_bytes(), 0o100755))

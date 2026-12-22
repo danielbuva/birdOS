@@ -45,6 +45,7 @@ Set by the phase lead, 2026-12-22. The sections below hold the steps.
 - `usr/lib/bird-import` holds the three Python files and the device's python3 imports `import_screen`. With `BIRD_ALPHA_PARTS=1`, seven parts.
 - Start one game the script way (the run-content.sh fallback), after 2876618 removed six files.
 - After the default kernel build, `h700-retime.patch` applies and builds in the full patch series.
+- Unused 32-bit emulators removed (the build after 12): `tools/system/build.sh fetch-armhf && tools/system/build.sh armhf && tools/system/build.sh apps-armhf`, `apps`, the cores, `saves`, `system-multilib` and `system-multilib-test` pass. There is no `saves-armhf`. `apps-armhf` still needs an `-armhf` volume without `box86` and `compat`. Old `apps` and `cores` folders there are no longer used: delete them once. The SYSTEM has no `usr/bin/retroarch32` and no gpsp, desmume or pcsx_rearmed32 core, has `usr/bin/box86`, and is about 7 MB smaller than build 12.
 
 ## 2. On C, first install (safety and sound)
 1. Done on build 11 (2026-12-22): no `deep`, boot, memory, saved volume, volume keys, RetroArch, MPV, a port and a 32-bit client ([results](AUDIO_SESSION.md#on-c)).
@@ -62,6 +63,7 @@ Set by the phase lead, 2026-12-22. The sections below hold the steps.
    4. Restart. `bird-bench.py boot`, launch and return times match the build before (the check adds one name lookup per launch).
    5. Save again in the GBA game, install the next build and look once more. Then switch back to the first build that has this change: the newest save is there in both.
    6. Once on B, cut the power within 10 seconds of the first menu after an install. After the next start every save is there.
+10. After the 32-bit emulators were removed: one GBA, PlayStation and DS game open with their saves, a PortMaster port with a 32-bit binary and one Box86 port start with sound, and one port that uses RetroArch (2048) starts. Old `.dsv` files keep their hashes.
 
 ## 3. On B (speed and power)
 - **B1 Kiosk timing:** [FRAME_LATENCY](FRAME_LATENCY.md) "Device checks" 1 to 5. `kiosk-latency --frames 1200` with `--work 0`, `8`, `12`, `15`, with `BIRD_KIOSK_COMMIT_LEAD_MS=0` against unset, at rest and with four busy loops. Reject if `refreshes_without_new_frame` or `discarded` rise. Then PPSSPP, DraStic, OpenBOR, and leaving a game.

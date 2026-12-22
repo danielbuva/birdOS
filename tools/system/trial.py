@@ -214,7 +214,7 @@ def foreground(proc):
                 name = read(proc/pid/'comm')
             except OSError:
                 continue
-            if name in ('retroarch', 'retroarch32', 'mpv', 'luajit', 'ppsspp'):
+            if name in ('retroarch', 'mpv', 'luajit', 'ppsspp'):
                 return name
 
 def game_marks(seen, root, crtc, flips):

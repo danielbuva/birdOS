@@ -61,7 +61,7 @@ kept 26928 file bytes while its executable range fell from six to five
 pages. C's isolated executable PSS also fell from 24 to 20 KiB in 16
 pairs. Program headers matched readelf on both birdArch builds and all
 38 cores. In particular, Mupen64Plus-Next reserves 38574 writable pages
-and armhf DeSmuME 34774. Check which are touched before changing either.
+and the since-removed armhf DeSmuME 34774. Check which are touched before changing either.
 
 [profiles.json](profiles.json) records reviewed defaults and scopes. Ordinary
 builds compare the **whole binary** to reviewed bytes. A match says nothing

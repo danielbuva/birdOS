@@ -196,8 +196,7 @@ on a card without them, and `rocknix_tuple` is one more line per folder in a
 `case` that runs once per launch.
 
 PlayStation uses the 64-bit `pcsx_rearmed`, not ROCKNIX's default
-`pcsx_rearmed32`, so it doesn't need `retroarch32` and the 188 MB `compat32`
-libraries.
+`pcsx_rearmed32`, so it doesn't need the 32-bit `compat32` libraries.
 
 ## Researched and not offered
 

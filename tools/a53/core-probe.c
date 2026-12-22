@@ -40,7 +40,7 @@ static uint64_t mix(uint64_t h, const void *buf, size_t len)
     return h;
 }
 
-// MAME 2003-Plus and DeSmuME call the frontend logger unconditionally.
+// MAME 2003-Plus calls the frontend logger unconditionally.
 // Keep diagnostics off the machine-readable stdout and out of normal timing.
 static void core_log(enum retro_log_level level, const char *fmt, ...)
 {

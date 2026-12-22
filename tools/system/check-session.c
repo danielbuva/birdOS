@@ -219,9 +219,7 @@ int main(int argc, char **argv)
    EXPECT("audio_out_rate", "48000");
    EXPECT("aspect_ratio_index", "22");
    EXPECT("video_filter", "");
-   const char *video = sizeof(void *) == 4 ? "/usr/share/retroarch/filters/32bit/video/" :
-                                             "/usr/share/retroarch/filters/64bit/video/";
-   EXPECT("video_filter_dir", video);
+   EXPECT("video_filter_dir", "/usr/share/retroarch/filters/64bit/video/");
    EXPECT("menu_driver", "rgui");
    assert(bird_hotkey_config(&cfg) && bird_game.hotkeys);
    EXPECT("run_ahead_frames", "2");
@@ -270,7 +268,7 @@ int main(int argc, char **argv)
    assert(bird_session_apply(&cfg));
    EXPECT("savestate_auto_save", "false");
    assert(accepted("global.smooth=0", "gba", "gpsp") && bird_session_apply(&cfg));
-   EXPECT("video_filter_dir", video);
+   EXPECT("video_filter_dir", "/usr/share/retroarch/filters/64bit/video/");
    cfg = (config_file_t){0};
    fail_write = true;
    assert(!bird_session_apply(&cfg));

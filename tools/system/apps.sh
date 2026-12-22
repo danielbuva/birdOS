@@ -5,13 +5,6 @@ set -eo pipefail
 host=/work/root/host
 export PATH=$host/bin:$host/sbin:$PATH SOURCE_DATE_EPOCH=1794939800
 prefix=aarch64-birdos-linux-gnu-
-bits=64
-neon=--disable-neon
-if [[ ${1:-} = armhf ]]; then
-    prefix=arm-birdos-linux-gnueabihf-
-    bits=32
-    neon=--enable-neon
-fi
 cc=${prefix}gcc
 cxx=${prefix}g++
 base=$("$cc" -print-sysroot)
@@ -87,7 +80,6 @@ frontend() (
     # GCC 14.4 needs more than the Docker default stack in cunrolli.
     ulimit -s 65536
     export CC=$cc CXX=$cxx CFLAGS="--sysroot=$sdk -mcpu=cortex-a53 -O2 -DUDEV_TOUCH_SUPPORT" LDFLAGS="--sysroot=$sdk"
-    if [[ $bits = 32 ]]; then LDFLAGS+=" -Wl,-z,noexecstack"; fi
     export CXXFLAGS="$CFLAGS" PKG_CONFIG=$host/bin/pkg-config PKG_CONF_PATH=$host/bin/pkg-config
     export PKG_CONFIG_SYSROOT_DIR=$sdk PKG_CONFIG_LIBDIR=$sdk/usr/lib/pkgconfig:$sdk/usr/share/pkgconfig
     unpack source retroarch
@@ -130,7 +122,7 @@ frontend() (
     ./configure --prefix=/usr --host="${prefix%-}" --disable-qt --disable-x11 \
         --enable-alsa --enable-udev --enable-zlib --disable-builtinzlib --enable-freetype --enable-sdl2 \
         --enable-kms --enable-ffmpeg --enable-wayland --disable-discord --disable-vg \
-        --disable-sdl "$neon" --enable-opengles --enable-opengles3 --enable-opengles3_1 \
+        --disable-sdl --disable-neon --enable-opengles --enable-opengles3 --enable-opengles3_1 \
         --disable-opengl --disable-opengl1 --disable-vulkan
     grep -qx "HAVE_BUILTINZLIB = 0" config.mk
     for flag in KMS UDEV ALSA PULSE PIPEWIRE SDL2 DYNAMIC OVERLAY OPENGLES3_1 FFMPEG SSA WAYLAND XKBCOMMON; do
@@ -139,17 +131,12 @@ frontend() (
     make -j4 HAVE_UPDATE_ASSETS=0 HAVE_LIBRETRODB=1 HAVE_BLUETOOTH=0 HAVE_NETWORKING=1 \
         HAVE_ZARCH=1 HAVE_QT=0 HAVE_LANGEXTRA=1 retroarch libretroarch-media.so
     cp libretroarch-media.so "$dest/usr/lib/"
-    if [[ $bits = 32 ]]; then
-        grep -qx "HAVE_NEON = 1" config.mk
-        cp retroarch "$dest/usr/bin/retroarch32"
-    else
-        cp retroarch "$dest/usr/bin/"
-    fi
+    cp retroarch "$dest/usr/bin/"
     cp COPYING "$work/licenses/RetroArch"
     for spec in gfx/video_filters:video:filt libretro-common/audio/dsp_filters:audio:dsp; do
         IFS=: read -r folder category ext <<<"$spec"
         make -C "$folder" -j4 compiler="$CC" extra_flags="$CFLAGS"
-        install -Dm644 -t "$dest/usr/share/retroarch/filters/${bits}bit/$category" "$folder"/*.so "$folder"/*."$ext"
+        install -Dm644 -t "$dest/usr/share/retroarch/filters/64bit/$category" "$folder"/*.so "$folder"/*."$ext"
     done
 )
 # Full RELRO resolves every symbol before main, so a library added to the
@@ -159,7 +146,6 @@ check_frontend() (
     lib=/work/root/target/usr/lib
     path=$dest/usr/lib:$lib:$lib/pulseaudio
     name=retroarch loader=$lib/ld-linux-aarch64.so.1
-    if [[ $bits = 32 ]]; then name=retroarch32 loader=$lib/ld-linux-armhf.so.3; fi
     mkdir "$work/media-check"
     cd "$work/media-check"
     run() { HOME=$PWD timeout 60 "$loader" --library-path "$path" "$dest/usr/bin/$name" "$@"; }
@@ -180,7 +166,7 @@ check_frontend() (
     ! grep -F '[Media]' play || exit 1
 )
 bluetooth_audio() (
-    # These are loaded by the 64-bit server even for an armhf client.
+    # These are loaded by the server even for an armhf client.
     # Do not expose codec headers to the general SDK or FFmpeg.
     local stage=$work/codecs pw=/work/root/build/pipewire-1.2.8
     mkdir -p "$stage"
@@ -218,27 +204,24 @@ bluetooth_audio() (
             -o "$plugins/libspa-codec-bluez5-$codec.so"
     done
 )
-if [[ $bits = 64 ]]; then
-    media
-    kiosk
-    bluetooth_audio
-fi
+media
+kiosk
+bluetooth_audio
 frontend
 find "$dest/usr/bin" "$dest/usr/lib" "$dest/usr/share/retroarch/filters" -type f \
     \( -name '*.so*' -o -path "$dest/usr/bin/*" \) -exec "${prefix}strip" {} +
 check_frontend
 (cd "$dest" && find . -type f -print0 | sort -z | xargs -0 sha256sum) >manifest.sha256
-if [[ $bits = 64 ]]; then
-    pw=/work/root/build/pipewire-1.2.8
-    "$cc" -std=gnu11 -mcpu=cortex-a53 -O2 -Wall -Werror -I"$pw/spa/include" -I"$pw/spa/plugins/bluez5" \
-        /tools/a53/bluez-probe.c -o bluez-probe -ldl
-    dir=/work/root/target/usr/lib
-    for codec in aac aptx ldac; do
-        "$dir/ld-linux-aarch64.so.1" --library-path "$dest/usr/lib:$dir" ./bluez-probe \
-            "$dest/usr/lib/spa-0.2/bluez5/libspa-codec-bluez5-$codec.so" "$codec"
-    done >bluez-results
-    # C/C reference vectors. Ignore the final wall-clock field only.
-    diff -u <(cut -d" " -f1-5 bluez-results) - <<"VECTORS"
+pw=/work/root/build/pipewire-1.2.8
+"$cc" -std=gnu11 -mcpu=cortex-a53 -O2 -Wall -Werror -I"$pw/spa/include" -I"$pw/spa/plugins/bluez5" \
+    /tools/a53/bluez-probe.c -o bluez-probe -ldl
+dir=/work/root/target/usr/lib
+for codec in aac aptx ldac; do
+    "$dir/ld-linux-aarch64.so.1" --library-path "$dest/usr/lib:$dir" ./bluez-probe \
+        "$dest/usr/lib/spa-0.2/bluez5/libspa-codec-bluez5-$codec.so" "$codec"
+done >bluez-results
+# C/C reference vectors. Ignore the final wall-clock field only.
+diff -u <(cut -d" " -f1-5 bluez-results) - <<"VECTORS"
 aac 48000 32768 27690 6563a7e5
 aac 44100 32768 30105 615d6d7b
 aptx 48000 32000 32000 d192b8e0
@@ -246,4 +229,3 @@ aptx 44100 32000 32000 d192b8e0
 ldac 48000 12288 21536 a83623ad
 ldac 44100 12288 21536 e02623ed
 VECTORS
-fi

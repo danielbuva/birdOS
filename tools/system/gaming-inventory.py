@@ -90,9 +90,7 @@ def observe(row, root, readelf):
 
 def inventory(info, system=None, build=None, readelf="readelf"):
     by_file, groups, cores = inputs.locks()
-    arm = {name.removesuffix(".tgz") for name in groups["armhf.sources"]
-           if name != "box86.tgz"}
-    meta = licenses(info, by_file["info.tgz"]["sha256"], set(cores) | arm)
+    meta = licenses(info, by_file["info.tgz"]["sha256"], set(cores))
     rows = []
 
     def add(id_, kind, abi, entry, source, license_, video, audio, execution, *recipe):
@@ -100,54 +98,48 @@ def inventory(info, system=None, build=None, readelf="readelf"):
                          license=license_, presentation=video, audio=audio,
                          execution=execution, recipe=recipe))
 
-    for abi, owners in ((ABI64, set(cores)), (ABI32, arm | {"pcsx_rearmed"})):
-        for core in sorted(owners):
-            name = "pcsx_rearmed32" if core == "pcsx_rearmed" and abi == ABI32 else core
-            source = ({"root": by_file[cores[core]["."]],
-                       "subprojects": [by_file[cores[core][p]]
-                                       for p in sorted(cores[core]) if p != "."]}
-                      if core in cores else {"root": by_file[core + ".tgz"]})
-            if core == "fake08":
-                license_ = {"label": "MIT", "basis": "pinned in-tree metadata hint",
-                            "file": "platform/libretro/fake08_libretro.info"}
-            else:
-                license_ = meta[metadata_name(core) + "_libretro.info"]
-            execution, proof = {
-                "mgba": ("CMake libretro target; DISABLE_THREADING, no worker threads", "CMakeLists.txt#L1112"),
-                "flycast2021": ("ARM64 dynarec; GLES forced; OpenMP disabled",
-                                "flycast2021-lr/patches/aarch64/000-platform.patch"),
-                "mupen64plus_next": ("AArch64 dynarec; H700 GLES3",
-                                     "mupen64plus-nx-lr/patches/000-platform.patch"),
-                "gpsp": ("armhf dynarec and mmap JIT cache", "gpsp-lr/patches/000-platform.patch"),
-                "pcsx_rearmed": ("ari64 dynarec, NEON GPU; synchronous threaded-render option",
-                                 f"pcsx_rearmed-lr/patches/{'arm' if abi == ABI32 else 'aarch64'}/"),
-                "yabasanshiro": ("rockpro64 path enables ARM dynarec and forces GLES",
-                                 "yabause/src/libretro/Makefile#L151-L163"),
-                "vecx": ("GPU and GLES enabled", None),
-                "tic80": ("libretro-only runtime; no SDL player", None),
-            }.get(core, ("core-specific worker/JIT state not established", None))
-            add(name, "libretro core", abi, f"usr/lib/libretro/{name}_libretro.so",
-                source, license_, DIRECT, SOUND + " via RetroArch", execution,
-                CORE, CONSOLE, APPS)
-            if proof:
-                vendor = (
-                    "https://github.com/ROCKNIX/distribution/"
-                    + ("tree/" if proof.endswith("/") else "blob/")
-                    + by_file["patches.tgz"]["origin"].rsplit("/", 1)[1]
-                    + "/projects/ROCKNIX/packages/emulators/libretro/"
-                )
-                upstream = source["root"]["origin"].replace("codeload.github.com", "github.com")
-                base, rev = upstream.split("/tar.gz/")
-                rows[-1]["execution_source"] = vendor + proof if "-lr/" in proof else (
-                    f"{base}/blob/{rev}/{proof}")
+    for core in sorted(cores):
+        source = {"root": by_file[cores[core]["."]],
+                   "subprojects": [by_file[cores[core][p]]
+                                   for p in sorted(cores[core]) if p != "."]}
+        if core == "fake08":
+            license_ = {"label": "MIT", "basis": "pinned in-tree metadata hint",
+                        "file": "platform/libretro/fake08_libretro.info"}
+        else:
+            license_ = meta[metadata_name(core) + "_libretro.info"]
+        execution, proof = {
+            "mgba": ("CMake libretro target; DISABLE_THREADING, no worker threads", "CMakeLists.txt#L1112"),
+            "flycast2021": ("ARM64 dynarec; GLES forced; OpenMP disabled",
+                            "flycast2021-lr/patches/aarch64/000-platform.patch"),
+            "mupen64plus_next": ("AArch64 dynarec; H700 GLES3",
+                                 "mupen64plus-nx-lr/patches/000-platform.patch"),
+            "pcsx_rearmed": ("ari64 dynarec, NEON GPU; synchronous threaded-render option",
+                             "pcsx_rearmed-lr/patches/aarch64/"),
+            "yabasanshiro": ("rockpro64 path enables ARM dynarec and forces GLES",
+                             "yabause/src/libretro/Makefile#L151-L163"),
+            "vecx": ("GPU and GLES enabled", None),
+            "tic80": ("libretro-only runtime; no SDL player", None),
+        }.get(core, ("core-specific worker/JIT state not established", None))
+        add(core, "libretro core", ABI64, f"usr/lib/libretro/{core}_libretro.so",
+            source, license_, DIRECT, SOUND + " via RetroArch", execution,
+            CORE, CONSOLE, APPS)
+        if proof:
+            vendor = (
+                "https://github.com/ROCKNIX/distribution/"
+                + ("tree/" if proof.endswith("/") else "blob/")
+                + by_file["patches.tgz"]["origin"].rsplit("/", 1)[1]
+                + "/projects/ROCKNIX/packages/emulators/libretro/"
+            )
+            upstream = source["root"]["origin"].replace("codeload.github.com", "github.com")
+            base, rev = upstream.split("/tar.gz/")
+            rows[-1]["execution_source"] = vendor + proof if "-lr/" in proof else (
+                f"{base}/blob/{rev}/{proof}")
 
 
     # Exact standalone paths come from the staging scripts, not SDK LIBS.
     for id_, kind, abi, entry, lock, label, file, exec_, recipe in (
         ("retroarch", "frontend", ABI64, "usr/bin/retroarch", "source.tgz",
          "GPLv3 (upstream COPYING)", "COPYING", "KMS and PipeWire built; video threading conditional", APPS),
-        ("retroarch32", "frontend", ABI32, "usr/bin/retroarch32", "source.tgz",
-         "GPLv3 (upstream COPYING)", "COPYING", "KMS and PipeWire built; video threading conditional", ARMHF),
         ("ppsspp", "standalone emulator", ABI64, "usr/bin/ppsspp", "providers/ppsspp.tgz",
          "GPLv2 + bundled notices", "LICENSE.TXT", "PPSSPPSDL target; patched OpenGL launch", INSTALL),
         ("openbor", "standalone engine", ABI64, "usr/bin/OpenBOR", "providers/openbor.tgz",

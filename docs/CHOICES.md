@@ -74,10 +74,25 @@ Compare archive bytes and first and repeat launch for the same content after
 the launch and signed-install steps land. The codec does not change the part
 ID, dependencies or base link paths. Do not change the default on size alone.
 
-`usr/lib32` (68.9 MB unpacked) stays in the base for the first alpha.
-RetroArch 32 and three 32-bit cores use it. A static scan, not a run, found
-about 5.3 MB that only PortMaster's tools or Box86 reach, and 5.4 MB with no
-user found that downloaded ports may still need.
+`usr/lib32` stays in the base for the first alpha, for Box86 and 32-bit
+ports. 32-bit RetroArch, gpSP, DeSmuME and the 32-bit PCSX are no longer
+built. In the build 12 SYSTEM they and their filters were 21.5 MB unpacked,
+7.0 MB compressed (read from the image on 2026-12-22).
+
+Of the libraries that stay, some were reached by static links only from the
+removed programs, not from Box86 or the graphics, sound and PipeWire
+plugins. A downloaded port may still load any of them, so they stay. SDL2,
+EGL, GLES, GBM, Wayland, FreeType and the like are ordinary port needs. The
+ones most likely there just for the removed programs, in build 12:
+
+| Library in `usr/lib32` | Unpacked | Compressed |
+| --- | ---: | ---: |
+| libavfilter | 3.44 MB | 1.37 MB |
+| libavformat | 2.34 MB | 1.12 MB |
+| libswscale | 0.38 MB | 0.14 MB |
+| libpcap (DeSmuME) | 0.26 MB | 0.11 MB |
+| libass | 0.19 MB | 0.09 MB |
+| libavdevice | 0.09 MB | 0.04 MB |
 
 Every other core is under 5 MB. Python stays, because the game index uses it.
 Turning off a small core would save almost nothing, so its option only hides

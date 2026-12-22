@@ -219,7 +219,7 @@ printf '%s\\n' "$RAD_SAVE" "$RAD_STATE"''', "bash", self.data, core], text=True,
         fixture.mkdir(parents=True)
         (fixture / "card").symlink_to(card)
         (fixture / "deploy-manifest.tsv").symlink_to(card / "deploy-manifest.tsv")
-        for name in ("early", "linux", "probe32"):
+        for name in ("early", "linux"):
             (work / name).symlink_to(source / name)
         root = work / ("console-packs" if options is not None else MULTILIB)
         root.mkdir()

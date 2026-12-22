@@ -71,11 +71,11 @@ case "$cmd" in
     check-seed) exec python3 -B "$repo/kernel/rocknix/tests/test-storage-seed.py" --sources "$inputs" ;;
     fetch|fetch-cores) mkdir -p "$inputs/core" ;;
     fetch-native-apps|fetch-providers|fetch-reader) mkdir -p "$inputs/providers" ;;
-    fetch-armhf|armhf|apps-armhf|saves-armhf) volume=$volume-armhf ;;
+    fetch-armhf|armhf|apps-armhf) volume=$volume-armhf ;;
     native-apps|providers|port-libs|reader|select-packs) ;;
     fetch-boot) mkdir -p "$inputs/boot" ;;
     check|base|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|cores|saves|kernel|firmware|early|update-test|multilib-update-test|native-update-test|native-boot-test|boot-test) ;;
-    *) echo "usage: build.sh release-inputs PLAN|check-selection PLAN|compose-selection PLAN [NAME]|fetch-seed|check-seed|fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-native-apps|native-apps|fetch-providers|providers|port-libs|fetch-reader|reader|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|saves|saves-armhf|fetch-boot|kernel|firmware|early|update-test|multilib-update-test [--spare PREFIX OUTPUT]|native-update-test [PLAN]|native-boot-test [PLAN]|boot-test [FIXTURE]" >&2; exit 2 ;;
+    *) echo "usage: build.sh release-inputs PLAN|check-selection PLAN|compose-selection PLAN [NAME]|fetch-seed|check-seed|fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-native-apps|native-apps|fetch-providers|providers|port-libs|fetch-reader|reader|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|saves|fetch-boot|kernel|firmware|early|update-test|multilib-update-test [--spare PREFIX OUTPUT]|native-update-test [PLAN]|native-boot-test [PLAN]|boot-test [FIXTURE]" >&2; exit 2 ;;
 esac
 cd "$inputs"
 archive() {
@@ -119,10 +119,7 @@ fi
 [[ $cmd != check ]] || exit 0
 case $cmd in
     fetch-armhf|apps-armhf)
-        while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/armhf.sources"
-        mkdir -p core
-        read -r hash name _ _ repo_name revision < <(awk '$2=="pcsx_rearmed"' "$here/cores.lock")
-        archive "$hash" "core/$name.tgz" "https://codeload.github.com/$repo_name/tar.gz/$revision" ;;
+        while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/armhf.sources" ;;
     fetch-native-apps|native-apps|fetch-providers|providers|fetch-reader|reader)
         list=${cmd#fetch-}
         if [[ $list == native-apps ]]; then list=providers; fi
@@ -270,8 +267,6 @@ if [[ $cmd = system*-test ]]; then
                 cat /tmp/probe' >"$guest/check-gain"
     fi
     if [[ $cmd = system-multilib-test ]]; then
-        docker run --rm --network none --platform linux/arm64 --pull never ${extra[@]+"${extra[@]}"} \
-            "$image" cat /armhf/cores/probe32 >"$guest/probe32"
         for bits in 64 32; do
             sdk=$volume
             if [[ $bits = 32 ]]; then sdk=$volume-armhf; fi
@@ -303,10 +298,6 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $
         docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
             "$image" tar cf - -C /work "$profile/SYSTEM" "$profile/STORAGE" \
                 -C apps/root/usr/bin bird-kiosk | extract_guest
-        if [[ $profile = console-multilib ]]; then
-            docker run --rm --platform linux/arm64 --network none --pull never -v "$volume-armhf:/armhf:ro" \
-                "$image" cat /armhf/cores/probe32 >"$guest/probe32"
-        fi
         fixture=$guest/fixture
         release=source-test
     else
@@ -347,8 +338,6 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $
             "$image" bash -ec 'grep -qx all /work/console-multilib/languages
                 tar cf - -C /work console-multilib/SYSTEM console-multilib-regional/{SYSTEM,languages} console-packs/{SYSTEM,packs,lab/route.sh}' |
             extract_guest
-        docker run --rm --platform linux/arm64 --network none --pull never -v "$volume-armhf:/armhf:ro" \
-            "$image" cat /armhf/cores/probe32 >"$guest/probe32"
         # Packs carry their release. Make the same providers for later ones.
         docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
             -v "$repo/site/catalog.json:/project/site/catalog.json:ro" -v "$here:/project/tools/system:ro" \

@@ -3,15 +3,7 @@
 set -euo pipefail
 export PATH=/work/root/host/bin:$PATH SOURCE_DATE_EPOCH=1794939800
 arch=aarch64
-libdir=lib
 prefix=aarch64-birdos-linux-gnu-
-if [[ ${1:-} = armhf ]]; then
-    shift
-    arch=arm
-    libdir=lib32
-    prefix=arm-birdos-linux-gnueabihf-
-    export LDFLAGS="-Wl,-z,noexecstack"
-fi
 export CC=${prefix}gcc CXX=${prefix}g++ AR=${prefix}ar RANLIB=${prefix}ranlib STRIP=${prefix}strip
 export CFLAGS="-mcpu=cortex-a53 -O2" CXXFLAGS="-mcpu=cortex-a53 -O2"
 export BUILD_SYSROOT=$("$CC" -print-sysroot)
@@ -102,15 +94,6 @@ for entry in json.load(open("build/compile_commands.json")):
     head -c 64 /dev/zero >"$saves/zero"; head -c 4000 "$saves/auto" >"$saves/short"
     run "$saves" xzero xshort e201000=51; run "$saves" e201000=51
 }
-# The arm64 builder cannot execute hard-float clients. Exercise their
-# metadata in the multilib guest under the actual COMPAT kernel.
-if [[ $arch = arm ]]; then
-    cp probe "$base/probe32"
-    awk '$2 == "pcsx_rearmed"' /recipe/cores.lock >selected
-    awk '$2 != "box86.tgz" {sub(/.tgz$/, "", $2); print $1, $2, $2 "-lr", ".", "-", "-"}' /recipe/armhf.sources >>selected
-else
-    cp /recipe/cores.lock selected
-fi
 one() (
     core=$1
     target="$base/core-${core//_/-}"
@@ -120,7 +103,6 @@ one() (
     while read -r hash owner pkg path repo revision; do
         [[ $owner = "$core" ]] || continue
         file=/inputs/core/$owner.tgz
-        if [[ $repo = - ]]; then file=/inputs/$owner.tgz; fi
         if [[ $path = . ]]; then
             package=$pkg
             sha=$revision
@@ -130,7 +112,7 @@ one() (
         fi
         echo "$hash  $file" | sha256sum -c -
         tar -xf "$file" --strip-components=1 -C "$path"
-    done <"$work/selected"
+    done </recipe/cores.lock
     for patch in "$work/$package"/patches/{,"$arch"/}*.patch; do
         if [[ -f $patch ]]; then
             # PCSX renamed the option label and moved it. Match only the
@@ -191,19 +173,6 @@ one() (
                 "-DCMAKE_C_FLAGS=$fast -ffast-math" "-DCMAKE_SHARED_LINKER_FLAGS=$fast -ffast-math"
             args=(-C build mgba_libretro) ;;
         nestopia|snes9x) args=(-C libretro) ;;
-        gpsp) args=(platform=H700) ;;
-        desmume)
-            # The backup helper positions the cursor on the last written
-            # byte. A fresh state can have no backup bytes yet. Seeking to
-            # -1 aborts the RAM-backed save on armhf during state restore.
-            file=desmume/src/mc.cpp
-            [[ $(grep -Fc 'fpMC->fseek(addr-1, SEEK_SET);' "$file") == 1 ]]
-            sed -i 's/fpMC->fseek(addr-1, SEEK_SET);/fpMC->fseek(addr ? addr - 1 : 0, SEEK_SET);/' "$file"
-            patch -p1 --fuzz=0 <"$work/$package/patches/gles/000-enable-gles.patch"
-            sed -i 's/\r$//' desmume/src/mc.h
-            patch -p1 --fuzz=0 </recipe/desmume-backup.patch
-            cp /recipe/bird-save.h desmume/src/
-            args=(-C desmume/src/frontend/libretro platform=armv-unix-hardfloat-cortex-a53) ;;
         pcsx_rearmed) args=(-f Makefile.libretro platform=H700 GIT_VERSION="$sha") ;;
         picodrive)
             args=(-f Makefile.libretro)
@@ -258,22 +227,18 @@ one() (
     test -f "$so"
     info="$work/info/$metadata.info"
     if [[ $core = fake08 ]]; then info=platform/libretro/fake08_libretro.info; fi
-    dest="$work/pack/usr/$libdir/libretro"
+    dest="$work/pack/usr/lib/libretro"
     mkdir -p "$dest"
     "$STRIP" -o "$dest/${core}_libretro.so" "$so"
     chmod 0755 "$dest/${core}_libretro.so"
     install -m 644 "$info" "$dest/${core}_libretro.info"
     cd "$dest"
-    if [[ $arch = arm ]]; then
-        "${prefix}readelf" -h "$core"_libretro.so | grep -q 'Flags:.*hard-float ABI'
-    else
-        "${prefix}readelf" -h "$core"_libretro.so | grep -q 'Machine:.*AArch64'
-    fi
+    "${prefix}readelf" -h "$core"_libretro.so | grep -q 'Machine:.*AArch64'
     "${prefix}nm" -D --defined-only "$core"_libretro.so >"$work/exports"
     for symbol in api_version init deinit get_system_info load_game run serialize unserialize; do
         grep -q " retro_$symbol$" "$work/exports"
     done
-    if [[ $arch = aarch64 ]]; then check_load "$dest/${core}_libretro.so"; fi
+    check_load "$dest/${core}_libretro.so"
     if [[ $core = nestopia || $core = fmsx ]]; then
         "$CC" -O2 -I"$work" /tools/a53/core-observe.c -ldl -o "$work/observe"
         python3 -B "/recipe/check-$core.py" "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"
@@ -288,7 +253,7 @@ one() (
     rm -rf "$work/src-$core"
 )
 if [[ $# = 0 ]]; then
-    set -- $(awk '$4 == "." {print $2}' selected)
+    set -- $(awk '$4 == "." {print $2}' /recipe/cores.lock)
 fi
 for name in "$@"; do
     [[ $name =~ ^[a-z0-9_]+$ ]] || exit 2

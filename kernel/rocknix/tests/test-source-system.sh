@@ -473,33 +473,6 @@ EOF
     cc -std=gnu11 -Wall -Wextra -Werror standby.c -o standby
     ./standby
 )
-# Exercise the recipe's actual cursor expression with an unsigned DS address.
-(
-    cd "$BIRD_SOURCE_DIR"
-    transform=$(awk -F"'" '/sed -i .*fpMC->fseek/ {print $2}' "$OLDPWD/$dir/cores.sh")
-    test -n "$transform"
-    sed "$transform" >cursor.c <<'EOF'
-#include <assert.h>
-#include <stdio.h>
-static unsigned position;
-static void seek(unsigned addr, int origin) {
-    assert(origin == SEEK_SET);
-    position = addr;
-}
-static void ensure(unsigned addr) {
-    struct { void (*fseek)(unsigned, int); } memory = {seek}, *fpMC = &memory;
-    fpMC->fseek(addr-1, SEEK_SET);
-}
-int main(void) {
-    ensure(512); assert(position == 511);
-    ensure(0); assert(position == 0);
-    ensure(1); assert(position == 0);
-    ensure(65536); assert(position == 65535);
-}
-EOF
-    cc -Wall -Werror cursor.c -o cursor
-    ./cursor
-)
 # The real generated tables are tested inside apps.sh. Keep a small stand-in
 # so the direct reader and handoff can also run without any source archives.
 (
@@ -529,7 +502,7 @@ EOF
         echo 'skip - DraStic stdio adapter needs Linux glibc and zlib headers'
     fi
     runner=$OLDPWD/kernel/rocknix/stock-root/run-content.sh
-    sed -n -e '/^retroarch_save_profile() {$/,/^}$/p' -e '/^retroarch_binary() {$/,/^}$/p' \
+    sed -n -e '/^retroarch_save_profile() {$/,/^}$/p' \
         -e '/^set_retroarch_key() {$/,/^}$/p' -e '/^prepare_retroarch_osd() {$/,/^}$/p' \
         -e '/^run_selected() {$/,/^}$/p' "$runner" |
         sed -e 's|/storage/bird-data|data|g' -e 's|/storage/roms/bezels|bezels|g' \
@@ -562,10 +535,6 @@ EOF
     cmp launched expected
     test -d 'data/Saves/GB/A & B.gb' && test -d 'data/States/gambatte/GB/A & B.gb'
     test ! -e .retroarch.cfg
-    for BIRD_CORE in gpsp desmume pcsx_rearmed32; do
-        run_selected
-        grep -Fxq /usr/bin/retroarch32 launched
-    done
     BIRD_CORE=pcsx_rearmed
     run_selected
     grep -Fxq /usr/bin/retroarch launched
@@ -1263,7 +1232,7 @@ awk '
 awk '
     NF != 3 || length($1) != 64 || $1 !~ /^[a-f0-9]+$/ || seen[$2]++ { exit 1 }
     $3 !~ /^https:\/\/codeload.github.com\// || substr($3,length($3)-39) !~ /^[a-f0-9]+$/ { exit 1 }
-    END { if (NR != 3 || !seen["box86.tgz"] || !seen["gpsp.tgz"] || !seen["desmume.tgz"]) exit 1 }
+    END { if (NR != 1 || !seen["box86.tgz"]) exit 1 }
 ' "$dir/armhf.sources"
 # Check both sides of the private manifest without a compiled system.
 python3 -B - "$dir" "$BIRD_SOURCE_DIR" <<'PY'

@@ -129,11 +129,8 @@ of the one that saved ([evidence](../../docs/BOOT_TO_GAME_HANDOFF.md#stella-and-
 
 After the frontend, Gambatte and PUAE are built, run `tools/system/build.sh saves`.
 It stops Gambatte during save publication and feeds Gambatte and PUAE
-damaged states. After `apps-armhf`, run `tools/system/build.sh saves-armhf`
-on a builder that executes hard-float binaries. That checks the real
-DeSmuME cartridge bus, slot loads, interrupted and failed writes. Both
-commands exercise four test cores that write files of their own. They
-also link the built frontend objects to test-only hotkeys for RAM saves,
+damaged states. It exercises four test cores that write files of their
+own. It also links the built frontend objects to test-only hotkeys for RAM saves,
 RAM loads, Undo Load and Undo Save. The test core can change its machine
 and battery before refusing a restore. Check the final frame, both
 battery copies and which point can still be undone. See
@@ -1581,24 +1578,18 @@ tools/system/build.sh system-multilib-test
 ```
 
 The first three commands use a separate volume ending in -armhf. The
-101-archive SDK targets the same Cortex-A53. Reuse the frontend and core
-recipes with NEON, the ARM versions of the H700 patches, the 32-bit filter
-directory and exactly gpSP, PCSX-ReARMed and DeSmuME. The last needs
-pcap headers even though its reference ELF lists no pcap dependency.
-The pinned DeSmuME backup helper leaves its cursor on the last byte
-for subsequent writes. Restore an empty backup at offset zero so that
-the unsigned subtraction cannot wrap. Keep the original offset for all
-nonempty saves, footer and snapshot format. The independent core keeps
-the restored cartridge private until the program writes. See [DS cartridge
-saves](../../docs/BOOT_TO_GAME_HANDOFF.md#ds-cartridge-saves) and the [cartridge
-controls](../../docs/BOOT_TO_GAME_HANDOFF.md#cartridge-replay).
+101-archive SDK targets the same Cortex-A53. It builds Box86 and supplies
+the 32-bit libraries that ports load. No 32-bit RetroArch or libretro core
+is built: GBA, PlayStation and DS use mGBA, the AArch64 PCSX-ReARMed and
+DraStic. Saves and states that gpSP, DeSmuME or the 32-bit PCSX wrote stay
+on the card, untouched.
 Box86 and Box64 need ncurses' terminfo symbols when running their bundled
 shells. Checking only their versions missed that dependency.
 
 Only the combined image imports this tree. Generate a single ABI-aware
 loader cache offline with the native SDK's ldconfig. Mesa, PipeWire, SPA
 and ALSA need their plugin search paths compiled for /usr/lib32. Test
-those imports, both frontends, eager core metadata callbacks and both
+those imports and both
 x86 shell interpreters in the guest. The retained binary exceptions
 remain private. This does not prove JIT correctness, rendering, physical
 input, audio or compatibility with saves. Keep the existing optional pack
@@ -1778,14 +1769,6 @@ to a loop device and requires both the read-only FAT and writable exFAT
 mounts before continuing through the source services. Only populated
 sectors travel in cpio. The remaining space is sparse inside the guest.
 A pass creates no production update pairing.
-
-Both frontends use /tmp/cores over /usr/lib/libretro. The armhf build
-stages its core pairs under lib32 to avoid an SDK collision. At final
-assembly move gpSP, DeSmuME and PCSX-ReARMed to the shared lower directory.
-Use the reference pcsx_rearmed32 alias for the hard-float pair. Verify
-through the mounted overlay alongside the AArch64 pcsx_rearmed binary.
-Loading a library directly from the intermediate lib32 tree misses this
-contract.
 
 ### Settings and controls
 

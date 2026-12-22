@@ -29,16 +29,14 @@ here.
 
 **Source (staging boundary, board task 24):** The table covers both
 recipe-built providers and examples of user-installed PortMaster content.
-Do not count every row as part of SYSTEM. The multilib recipe currently
-calls for 35 AArch64 libretro outputs and three armhf outputs (gpSP,
-DeSmuME and a second PCSX-ReARMed build). It keeps PCSX's AArch64 name
-and installs the armhf alias `pcsx_rearmed32`. See
-[console.sh](../tools/system/console.sh#L320-L324),
-[cores.sh](../tools/system/cores.sh#L98-L107) and
-[the multilib staging](../tools/system/console.sh#L402-L415).
+Do not count every row as part of SYSTEM. The multilib recipe calls for
+35 AArch64 libretro outputs and no 32-bit ones. The 32-bit side is Box86
+and libraries for ports. See
+[console.sh](../tools/system/console.sh),
+[cores.sh](../tools/system/cores.sh) and [armhf.sh](../tools/system/armhf.sh).
 PPSSPP and OpenBOR come from the standalone provider build. The full
 provider stage also stages the pinned closed DraStic payload and builds
-Box64; [armhf.sh](../tools/system/armhf.sh#L6-L32) builds Box86.
+Box64; [armhf.sh](../tools/system/armhf.sh) builds Box86.
 
 [PortMaster staging](../tools/system/install-providers.sh#L72-L104)
 checks the manager and its support files, not a catalog of installed
@@ -51,7 +49,6 @@ for pinned sources, license hints and the exact SYSTEM linkage readback command.
 | Source | Path to screen | Path to sound | Execution | We can change | Likely limit |
 | --- | --- | --- | --- | --- | --- |
 | Software libretro cores (GB, GBA, NES, SNES, MD, PCE, arcade, most others) | RetroArch, GLES, direct KMS | RetroArch, ALSA plugin, PipeWire | Mostly interpreters, one main thread | Core, frontend, flags, options: all source | Buffering, not CPU. GB costs about 2.5 ms a frame at 480 MHz (measured, isolated) |
-| ARM32 libretro cores (gpsp, pcsx_rearmed, desmume) | Same | Same | Dynarec, second ABI | All source | PS1 GPU work, second set of libraries |
 | Hardware-rendered cores (N64, Dreamcast, Naomi, Saturn) | Same, rendered by the GPU | Same | Dynarec for N64 and Dreamcast, extra render thread | All source | Render thread, GPU, shader compilation |
 | PPSSPP | GLES in the kiosk | SDL or native, PipeWire | JIT, several threads | Source | GPU and main thread. Defaults to skipping frames |
 | DraStic | SDL2 with our shim, kiosk | SDL2, PipeWire | JIT, closed binary | Shim, settings, scheduling only | CPU. Defaults to skipping frames |

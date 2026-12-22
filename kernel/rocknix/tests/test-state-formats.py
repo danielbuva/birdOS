@@ -14,7 +14,6 @@ TABLE = SYSTEM / "state-formats.tsv"
 def inputs(core, patches):
     """The pinned sources and our own patches. Compiler flags are not covered."""
     lines = [x for x in (SYSTEM / "cores.lock").read_text().splitlines() if x.split()[1] == core]
-    lines += [x for x in (SYSTEM / "armhf.sources").read_text().splitlines() if x.split()[1] == core + ".tgz"]
     assert lines, core
     h = hashlib.sha256("\n".join(sorted(lines)).encode())
     for name in patches:
@@ -45,7 +44,6 @@ assert not stale, (f"sources changed for {' '.join(stale)}. Check that the new c
                    "raise the number here and in run-content.sh. Then run this test with --update.")
 listed = {x.split("\t")[0] for x in rows if not x.startswith("#")}
 built = {x.split()[1] for x in (SYSTEM / "cores.lock").read_text().splitlines()}
-built |= {x.split()[1][:-4] for x in (SYSTEM / "armhf.sources").read_text().splitlines()} - {"box86"}
 assert listed == built, listed ^ built
 recipe = (SYSTEM / "cores.sh").read_text()
 patched = set(re.findall(r"/recipe/([a-z0-9-]+\.patch)", recipe))

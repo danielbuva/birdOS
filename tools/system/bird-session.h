@@ -337,7 +337,7 @@ static bool bird_session_apply(config_file_t *conf)
    const struct bird_session *g = &bird_game;
    const struct config_entry_list *sound;
    const char *ratio, *filter, *ahead, *autosave;
-   bool auto_state, rewind, run_ahead, short_queue, use_32;
+   bool auto_state, rewind, run_ahead, short_queue;
    char index[12];
    unsigned i;
    if (!g->platform)
@@ -396,11 +396,8 @@ static bool bird_session_apply(config_file_t *conf)
    BIRD_PUT("video_ctx_scaling", BIRD_VALUE("rgascale"));
    if (!*filter)
    {
-      use_32 = sizeof(void *) == 4;
-      BIRD_PUT("video_filter_dir", use_32 ? "/usr/share/retroarch/filters/32bit/video/" :
-                                             "/usr/share/retroarch/filters/64bit/video/");
-      BIRD_PUT("audio_filter_dir", use_32 ? "/usr/share/retroarch/filters/32bit/audio" :
-                                             "/usr/share/retroarch/filters/64bit/audio");
+      BIRD_PUT("video_filter_dir", "/usr/share/retroarch/filters/64bit/video/");
+      BIRD_PUT("audio_filter_dir", "/usr/share/retroarch/filters/64bit/audio");
    }
    if (bird_off(BIRD_VALUE("bezel")))
    {

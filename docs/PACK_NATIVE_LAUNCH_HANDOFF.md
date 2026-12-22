@@ -61,8 +61,8 @@ with one flag. This does not change the older per-core lab packs, signature
 contract, active image recipe, boot, or launcher.
 
 The draft plan deliberately leaves Python, arcade `.info` files, entry
-scripts, the 32-bit loader and `usr/lib32` in the base. RetroArch32 and its
-three cores still need the ARM hard-float runtime. The initial compatibility
+scripts, the 32-bit loader and `usr/lib32` in the base. Ports need the ARM
+hard-float runtime. The initial compatibility
 part claims the Box86/Box64 port-specific payload, not the entire 32-bit
 library tree. Before moving more, measure the canonical full SYSTEM and
 account for dynamic loading as well as ELF linkage. For PPSSPP, move the
