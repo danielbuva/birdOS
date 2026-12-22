@@ -131,12 +131,12 @@ edit.
 After each observed cut, the runner collects raw read-only fsck on
 both partitions, mounts read-only to check every committed file
 digest, retries the real publisher, checks final bytes and requires
-clean independent fsck. The selected publisher's own temp file may
+independent volume checks. The selected publisher's own temp file may
 be visible during interruption; it is never counted as committed
-state. A non-clean pre-retry fsck is flagged for owner review rather
-than silently granting an exception for every nonzero return. An
-actual dirty-flag-only diagnostic may warrant a later narrow rule
-based on its observed output.
+state. The owner-approved shared disposable-copy proof accepts only
+a clean result or proven FAT dirty flag alone, separately before and
+after retry. All other diagnostics remain failures. The original
+card image is never normalized or repaired by the proof.
 
 **Host only:** fixture generation uses the real indexer and generated
 91 files per partition. Independent snapshot verification accepted
@@ -243,3 +243,41 @@ without mutating the original fixture or accepting any other
 filesystem diagnostics. VFAT matrix, absent/empty cases and the
 remaining independent user-state writers still require validation.
 No real card or H700 hardware result.
+
+### Verified follow-up: narrow FAT proof (guest, 2026-12-22)
+
+Host mock confirms separate disposable extracted copies, unchanged
+original card bytes, cleanup and propagation of any checker failure.
+Patched Linux 7.0.11 guest Image and compiler as above; source base
+`20448d3` plus the test-only proof change.
+
+- VFAT smoke: one passed, dirty-only independently proven before and
+  after retry. The expanded run completed 13 strict expected-state,
+  readback and retry cases; all 13 pre/post checks classified only
+  the flag. The next uncompleted trial produced an additional
+  free-cluster accounting discrepancy; strict checker rejected it.
+  This is not a matrix pass or proof of healthy FAT metadata.
+- exFAT: 22/22 favorites and 10 additional menu-dim cases completed
+  clean before a retry guest timed out. The separate selected
+  menu-dim and power-mode replay passed all 28 cases clean.
+  Combined coverage is 50 distinct completed cases across runs, not
+  a single uninterrupted matrix; the timed-out invocation is not
+  an accepted result. No dirty-flag exceptions were required.
+
+The narrow rule did not waive other diagnostics or touch the
+original trial media. VFAT's additional accounting discrepancy
+remains a hard failure pending owner review. Absent/empty and
+remaining user-state routes are separate work. No physical evidence.
+
+### Verified recent-history normal controls (guest)
+
+Source base `ed71ae9` plus test-only recent-history fixture.
+Patched Linux 7.0.11 AArch64 guest and QEMU 10.0.13 TCG as above.
+Four normal append/reopen journeys passed: existing and absent/empty
+history on VFAT and exFAT. Actual recent-history writer used; exact
+expected decoded view and committed record checked on fresh reopen,
+all unrelated bytes including Favorites and saved progress retained,
+normal read-only volume checks clean. Existing no-sync recent-history
+behavior unchanged. This is an ordinary control, not power-cut
+coverage; damaged/empty-after-interruption acceptance remains
+separate from the strict Favorites/settings old-or-new contract.

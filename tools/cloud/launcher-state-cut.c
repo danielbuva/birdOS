@@ -81,6 +81,24 @@ static void start_c(const long *stack) {
                 tracing = 1;
                 result = save_favorites();
             }
+        } else if (string_equal(mode, "recent") || string_equal(mode, "recent-read")) {
+            /* Ordinary launch and separate read-only reopen. Unlike the
+             * strict state publishers, recent history is not durable on
+             * launch; do not make it sync or count cut boundaries. */
+            if (stop_at >= 0) sys_exit(2);
+            storage_ready = 1;
+            if (catalog_load_runtime_once() != CATALOG_LOAD_ADOPTED)
+                sys_exit(3);
+            load_recent();
+            if (!recent_loaded || !catalog.entry_count) sys_exit(4);
+            if (string_equal(mode, "recent")) save_recent(0);
+            log_text("RECENT_VIEW");
+            for (u32 i = 0; i < recent_shown(); i++) {
+                log_text(" ");
+                log_number(recent_games[i]);
+            }
+            log_text("\n");
+            result = 0;
         } else if (string_equal(mode, "menu-dim")) {
             tracing = 1;
             result = store_setting(MENU_DIM_TEMP, MENU_DIM_SETTING, "D11");
