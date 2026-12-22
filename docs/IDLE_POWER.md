@@ -134,6 +134,31 @@ screen, a game or a battery under 20% changes the conditions. Its two-second
 samples cost the same in every arm. The gauge is uncalibrated, so compare arms
 and never quote its absolute numbers.
 
+## First unplugged run on B
+
+2026-12-22, installed build, unplugged, 36 one-minute windows, six per
+setting, order reversed every other round. Battery 70% to 63%.
+
+**The gauge's current reading does not follow the load** on B: about 447 to
+450 mA at the idle menu and in a game alike, and 463 to 482 mA on USB with
+little or no battery current. It mostly drifts with temperature, cause
+unknown. Do not rely on `current_now`, including `idle_power.py`'s power
+figures, until that is explained. The run used battery voltage, where more
+draw reads lower. Going from the menu to a game lowered it about 10 mV.
+
+| Against the current setting | Voltage difference, mV (range of six) | Verdict |
+| --- | --- | --- |
+| Vagrant Story at 1008 instead of 1416 MHz | +2.9 (+1.0 to +4.4) | Less draw. About 1.2 °C cooler, both near 60 fps |
+| Menu, sticks every 10 ms instead of 3 | +0.1 (-2.0 to +1.7) | No difference found |
+| Menu, sticks not read | -0.1 (-4.0 to +3.3) | No difference found |
+| Menu, lowest clock 1008 instead of 480 MHz | -0.3 (-5.9 to +3.9) | No difference found |
+
+The voltage falls as the battery drains, so ranges are wide and about 1 mV
+stays uncertain. Not reading the sticks cut context switches from about 2800
+to 50 a second with no visible saving, so the branch below stays unmerged. The
+new driver itself was not in this kernel. This says nothing in milliwatts or
+hours.
+
 ## Needs C
 
 B works too. Unplug at the menu with a short title selected, radios off and

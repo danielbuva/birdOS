@@ -279,7 +279,10 @@ Scenes are not matched for load, so do not rank systems from this table.
   with a logging build, whose queue ran dry 6 and 12 times). The four launches
   of the plain fixed build ended with result 0, in 0.61 to 0.74 s. WipEout
   Pulse still ran. Nobody listened for sound in step with the picture.
-- Battery current is not usable on USB power, and no ports were on the card.
+- Battery current is not usable, on USB or [unplugged](IDLE_POWER.md#first-unplugged-run-on-b),
+  and no ports were on the card. By battery voltage, Vagrant Story at 1008 MHz
+  draws less than at 1416. A per-game 1008 needs button delay and slow frames
+  checked first.
 
 ## RetroArch frame queue on B
 
