@@ -74,7 +74,8 @@ if [ "$stage" = cut ]; then
 	# BIRD is writable only in the updater's own mount namespace.
 	w=/proc/$pid/root/run/bird-update/flash/${at#?}
 	case $at in *data/*) w=/storage/bird-data/${at#*data/} ;; esac
-	alive() { kill -0 $pid 2>/dev/null || { echo "GUEST missed $at"; poweroff -f; }; }
+	# An exited child stays signalable until waited for: read its state.
+	alive() { read -r _ _ state _ </proc/$pid/stat && [ "$state" != Z ] || { echo "GUEST missed $at"; poweroff -f; }; }
 	case $at in
 	+*) until [ -e "$w" ]; do alive; done ;;
 	-*) until [ -e "$w" ]; do alive; done; while [ -e "$w" ]; do alive; done ;;
