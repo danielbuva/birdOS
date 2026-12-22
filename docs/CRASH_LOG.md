@@ -14,7 +14,8 @@ and nothing overwrote it. Moving the window would not help, and ramoops'
 error correction cannot repair a fifth of all bits. Open: whether the reset cuts
 the DRAM supply or only its refresh, and whether that can be avoided. Otherwise
 the record has to live elsewhere: a cause code in the 32 bytes of RTC registers,
-and the last messages on the card. The PMIC line read all zeros on that boot
+and the [note on the card](#the-note-on-the-card), which is written and
+guest-tested but on no unit yet. The PMIC line read all zeros on that boot
 and `unavailable` on the one before.
 
 C restarted once during standby trials and left nothing behind
@@ -36,14 +37,15 @@ The collector names one kind per boot:
 | Kind | Evidence | Kept |
 | --- | --- | --- |
 | `kernel-panic` | A dmesg record whose tail has `Kernel panic - not syncing` | All records |
-| `kernel-oops` | A dmesg record without a panic line | All records |
-| `clean-restart` | The console ring ends with `reboot: Restarting system` or `reboot: Power down` | Summary only |
+| `kernel-oops` | A dmesg record without a panic line, or `kernel-oops.txt` on the card | All records |
+| `clean-restart` | The console ring ends with `reboot: Restarting system` or `reboot: Power down`, or the card note says `clean` | Summary only |
 | `sysrq-reset` | The console ring ends with `sysrq: Resetting` (bird-reset-origin, emergency resets) | All records |
 | `reset-without-notice` | A console ring with no ending notice: watchdog, hang, reset line or supply glitch that kept RAM | All records |
-| `no-record` | No records: the power was off, RAM was not retained, or ramoops was not loaded last boot | Summary only |
+| `ended-without-shutdown` | No RAM records and the card note still says `running`: a crash, a freeze, a held power key or lost power | Summary |
+| `no-record` | No records and no note, as on a card's first start | Summary only |
 
 Every boot rewrites `Bird/log/last-restart.txt` with the running build, the kind, boot ID,
-pstore backend, the PMIC line and the record names. Unexpected endings
+the note the previous boot left (`before`, with its build), pstore backend, the PMIC line and the record names. Unexpected endings
 also get `Bird/log/crash/<boot id>-<kind>/` with each record and the
 summary, fsynced. The newest eight directories stay. RAM records are freed
 only after the card copy succeeds. `bird-usb.sh logs` already copies
@@ -58,6 +60,32 @@ necessarily the last restart. Pair them with the kind.
 
 Nothing else empties pstore first. The collector mounts pstore itself when
 bird-init has not.
+
+## The note on the card
+
+`Bird/log/session.txt` is one 128-byte line: state, boot ID, build. RAM records
+win over it when they survive.
+
+| When | Who | What |
+| --- | --- | --- |
+| After the collector has saved the previous ending | bird-crashlog, nice 19, after the menu | Overwrites the line with `running` for this boot and fsyncs it |
+| In a shutdown, forced ones included, once every process is gone and the first `sync` has put saves on the card | bird-init | Changes `running` to `clean` in place. The `sync` already at the end writes it |
+| When a shutdown starts and the kernel has had an oops | bird-init | Saves the last 64 KiB of kernel messages to `kernel-oops.txt`, before anything can get stuck. The next start moves them to the crash directory as `kernel-messages` |
+
+- Nothing runs before the menu or at a game launch. Each start costs one small
+  write, and each shutdown changes one sector inside a `sync` it already does.
+  Without an oops the shutdown adds a handful of system calls. Device timing
+  is not measured.
+- The file is overwritten in place, so after the first start no space is
+  allocated and no directory entry replaced.
+- bird-init changes only a note with its own boot ID. A shutdown before the
+  collector ran leaves the earlier note for the next start to report.
+- The note cannot say what went wrong. It also misses an ending before the
+  collector runs, and reads `clean` when the system hangs in the last step,
+  while unmounting.
+- After an oops that ends in a freeze or a held power key the messages are
+  lost. A reader that saved them at once would need another process or a wakeup
+  of bird-init for every kernel message, so there is none.
 
 ## Why this placement
 
@@ -102,7 +130,7 @@ keeps its stage in RTC + 0x10c).
   console tail. The soft and hard lockup detectors and a watchdog
   pretimeout stay off; each adds a periodic wakeup.
 - Crashes before the second device replay leave no record.
-- A power loss or PMIC shutdown loses RAM. Then only the PMIC line helps.
+- A power loss or PMIC shutdown loses RAM. Then only the note and the PMIC line help.
 - RAM retention through the H700 SPL and DRAM init after a watchdog or
   software reset is unproven. ECC turns a corrupted window into
   `no-record`, never a false record.
@@ -119,7 +147,19 @@ QEMU check passed all six endings.
 python3 tools/system/check-crashlog-qemu.py IMAGE lib/modules/7.0.11
 ```
 
-The QEMU check needs a kernel.sh build plus `SERIAL_AMBA_PL011` and its
+The note has its own guest check, run on 2026-12-22 with Ubuntu's 6.8 ARM64
+kernel instead of ours: the real bird-init and collector over one exFAT disk
+through eight starts, ended by a restart, forced restart, power-off, power cut,
+sysrq reset, a restart before the note was written and a kernel fault. Each
+start named the ending before it, and exFAT was clean after every orderly one.
+The fault was a kernel taint flag set by hand, not a real oops, because that
+kernel has no lkdtm.
+
+```sh
+python3 tools/system/check-session-note-qemu.py IMAGE [exfat.ko]
+```
+
+The ramoops QEMU check needs a kernel.sh build plus `SERIAL_AMBA_PL011` and its
 console. It applies crashlog.dtso to virt's DTB at the same address, then
 runs one QEMU process through power-on, orderly restart, panic, sysrq
 reset and a monitor reset after a hang, and finally a new process for a
@@ -178,11 +218,8 @@ repair, so the window held unrelated or strongly changed data.
 3. If it says lost, compare the `pmic` line before and after the restart. A
    changed line points to cause 1. An unchanged one does not rule it out.
 
-**If RAM is lost**, use the card for the part testers need. `bird-init` writes
-a small "running" note next to `last-restart.txt` once storage is up and
-replaces it with "clean" in an orderly shutdown. The next start then tells a
-normal ending from a crash, freeze or power cut without any RAM. It cannot hold
-the kernel's last words. This is a proposal for the `bird-init` owner.
+RAM did not carry the log on C, so the [note on the card](#the-note-on-the-card)
+does the part testers need.
 
 ## Device trial
 
@@ -195,6 +232,8 @@ disposable data, CPU mask fixed, 20% minimum on stable power.
    retention proof through SPL and DRAM init on a warm reset.
 3. `echo c > /proc/sysrq-trigger` (panic=5): expect `kernel-panic`.
 4. `reboot`: expect `clean-restart`.
-5. Power off with the button, then on: expect `no-record` with 21H bit 0.
-6. Repeat 2 ten times. Any `no-record` means the window does not survive
+5. Power off from the menu, then on: expect `clean-restart`. Then hold the power
+   key until it goes off: expect `ended-without-shutdown`.
+   Where RAM is lost, steps 2 and 3 give `ended-without-shutdown` too.
+6. Repeat 2 ten times. Any `ended-without-shutdown` means the window does not survive
    and must move or the loader must preserve it.

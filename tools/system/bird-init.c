@@ -24,6 +24,7 @@
 #include <net/if.h>
 #include <sys/epoll.h>
 #include <sys/ioctl.h>
+#include <sys/klog.h>
 #include <sys/mount.h>
 #include <sys/prctl.h>
 #include <sys/random.h>
@@ -544,6 +545,56 @@ static bool anything_running(void)
     return false;
 }
 
+/* The boot's ending, for the next one (docs/CRASH_LOG.md). bird-crashlog
+ * writes "running BOOT_ID BUILD" once storage is idle. An orderly ending
+ * changes the state in place, one sector and no allocation. The note of
+ * another boot still waits to be reported, so it stays. */
+#define BIRD_LOG "/storage/bird-data/Bird/log"
+
+static void note_clean(void)
+{
+    char id[64], want[80], got[80];
+    int fd = open(path("/proc/sys/kernel/random/boot_id"), O_RDONLY | O_CLOEXEC);
+    ssize_t n = fd < 0 ? -1 : read(fd, id, sizeof id - 1);
+    if (fd >= 0)
+        close(fd);
+    if (n < 36)
+        return;
+    int len = snprintf(want, sizeof want, "running %.36s ", id);
+    fd = open(path(BIRD_LOG "/session.txt"), O_RDWR | O_CLOEXEC);
+    if (fd < 0)
+        return;
+    if (pread(fd, got, (size_t)len, 0) == len && !memcmp(got, want, (size_t)len) &&
+        pwrite(fd, "clean  ", 7, 0) != 7)
+        say("session note: %s", strerror(errno));
+    close(fd);
+}
+
+/* A kernel oops leaves the system running, often badly. Its messages go to
+ * the card before anything is stopped, since a stuck process can hold up
+ * the rest. Without one this is a single read of a kernel flag. */
+static void save_oops(void)
+{
+    char text[32] = "";
+    int fd = open(path("/proc/sys/kernel/tainted"), O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return;
+    ssize_t n = read(fd, text, sizeof text - 1);
+    close(fd);
+    if (n <= 0 || !(strtoul(text, NULL, 10) & (1UL << 7) /* TAINT_DIE */))
+        return;
+    size_t size = 64 << 10;
+    char *log = malloc(size);
+    int len = log ? klogctl(3 /* SYSLOG_ACTION_READ_ALL */, log, (int)size) : -1;
+    if (len > 0 && (fd = open(path(BIRD_LOG "/kernel-oops.txt"),
+                              O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644)) >= 0) {
+        if (write(fd, log, (size_t)len) != len || fsync(fd))
+            say("kernel-oops.txt: %s", strerror(errno));
+        close(fd);
+    }
+    free(log);
+}
+
 /* Reverse table order: the menu stops before the services it uses. */
 static void begin_shutdown(int how)
 {
@@ -552,6 +603,7 @@ static void begin_shutdown(int how)
     shutting_down = true;
     shutdown_how = how;
     say("shutdown %s", how == RB_POWER_OFF ? "poweroff" : "reboot");
+    save_oops();
     for (size_t i = N; i-- > 0;)
         stop((int)i);
 }
@@ -644,8 +696,10 @@ static bool detach_free_loops(void)
 static void finish_shutdown(void)
 {
     say("all services stopped");
-    if (!pid1)
+    if (!pid1) {
+        note_clean();
         exit(0);
+    }
     /* As systemd-shutdown: TERM and CONT, then wait for every process to
      * exit (a game may be writing its save) before KILL. */
     kill(-1, SIGTERM);
@@ -656,6 +710,8 @@ static void finish_shutdown(void)
     while (remaining_processes())
         usleep(10000);
     sync();
+    /* Only now is every save on the card. The sync below writes the note. */
+    note_clean();
     /* Unmount writable mounts last-mounted first and detach loop devices
      * they freed, until nothing more comes free. The data partition holds
      * the root image, so it stays: remount it read-only, which marks it
@@ -806,6 +862,7 @@ static void control(void)
             shutting_down = true;
             shutdown_how = how;
             say("shutdown %s, forced", how == RB_POWER_OFF ? "poweroff" : "reboot");
+            save_oops();
             finish_shutdown();
         }
         begin_shutdown(how);

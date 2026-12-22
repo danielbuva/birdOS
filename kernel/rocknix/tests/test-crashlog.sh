@@ -75,6 +75,7 @@ expect no-record
 grep -qx 'backend ramoops' "$log/last-restart.txt"
 [ ! -e "$log/crash" ]
 rmdir "$root/sys/module/ramoops"
+rm "$log/session.txt"
 rm "$root/sys/bus/i2c/devices/0-0034/power_reason"
 "$tmp/crashlog" "$root" >/dev/null
 grep -qx 'backend none' "$log/last-restart.txt"
@@ -101,3 +102,58 @@ console 'nothing'
 if "$tmp/crashlog" "$root" >/dev/null 2>&1; then echo "expected failure" >&2; exit 1; fi
 [ -f "$root/sys/fs/pstore/console-ramoops-0" ]
 echo "ok - records stay in RAM when the card cannot take them"
+
+# The note on the card, for units whose RAM does not survive a restart.
+old=99999999-0000-4000-8000-00000000000a
+new=0123abcd-0000-4000-8000-000000000001
+note() { mkdir -p "$log"; printf '%-127s\n' "$1 $old v0.1.0-alpha.1-i1111111" >"$log/session.txt"; }
+fresh
+expect no-record
+grep -qx 'before unknown' "$log/last-restart.txt"
+[ "$(wc -c <"$log/session.txt" | tr -d ' ')" = 128 ]
+grep -q "^running $new v0.1.0-alpha.1-iabd7fa4 *$" "$log/session.txt"
+cp "$log/last-restart.txt" "$tmp/first"
+"$tmp/crashlog" "$root" | grep -qx 'already recorded'
+cmp "$tmp/first" "$log/last-restart.txt"
+echo "ok - the first start leaves a note and a second run changes nothing"
+
+fresh
+note 'clean  '
+expect clean-restart
+[ ! -e "$log/crash" ]
+grep -q "^running $new " "$log/session.txt"
+fresh
+note running
+expect ended-without-shutdown
+grep -qx "before running $old v0.1.0-alpha.1-i1111111" "$log/last-restart.txt"
+cmp "$log/crash/$new-ended-without-shutdown/summary" "$log/last-restart.txt"
+echo "ok - the note tells an orderly ending from any other without RAM"
+
+fresh
+note running
+console 'reboot: Restarting system'
+expect clean-restart
+fresh
+note 'clean  '
+printf '<0>Kernel panic - not syncing: late\n' >"$root/sys/fs/pstore/dmesg-ramoops-0"
+expect kernel-panic
+fresh
+note 'clean  '
+echo 'Internal error: Oops: 96000004' >"$log/kernel-oops.txt"
+expect kernel-oops
+grep -q 'Internal error' "$log/crash/$new-kernel-oops/kernel-messages"
+[ ! -e "$log/kernel-oops.txt" ]
+echo "ok - RAM records win and saved oops messages are kept once"
+
+fresh
+mkdir -p "$log"
+echo garbage >"$log/session.txt"
+expect no-record
+grep -q "^running $new " "$log/session.txt"
+fresh
+note running
+: >"$log/crash"
+cp "$log/session.txt" "$tmp/note"
+if "$tmp/crashlog" "$root" >/dev/null 2>&1; then echo "expected failure" >&2; exit 1; fi
+cmp "$tmp/note" "$log/session.txt"
+echo "ok - a damaged note is replaced and an unreported one stays"

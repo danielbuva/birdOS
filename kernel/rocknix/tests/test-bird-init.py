@@ -77,6 +77,13 @@ def main():
                         f'-DBIRD_INIT_TABLE="{TABLE}"', f'-DTROOT="{root}"', "-o", binary, SOURCE],
                        check=True)
         env = {"BIRD_INIT_ROOT": str(root), "PATH": "/usr/bin:/bin"}
+        boot = "0123abcd-0000-4000-8000-000000000001"
+        (root / "proc/sys/kernel/random").mkdir(parents=True)
+        (root / "proc/sys/kernel/random/boot_id").write_text(boot + "\n")
+        session = root / "storage/bird-data/Bird/log/session.txt"
+        session.parent.mkdir(parents=True)
+        note = f"running {boot} v0.1.0-alpha.1-iabd7fa4".ljust(127) + "\n"
+        session.write_text(note)
         init = subprocess.Popen([binary], env=env)
         try:
             order = root / "order"
@@ -230,6 +237,16 @@ def main():
             assert init.wait(30) == 0
             took = time.monotonic() - started
             assert (root / "post").exists(), "post command did not run"
+            assert session.read_text() == note.replace("running", "clean  "), session.read_text()
+            # A note another boot left is not this boot's to change.
+            other = note.replace(boot, boot[::-1])
+            session.write_text(other)
+            started = len(lines(order))
+            again = subprocess.Popen([binary], env=env)
+            wait_for(lambda: len(lines(order)) > started, "a second start")
+            again.terminate()  # an ordered stop
+            again.wait(30)
+            assert session.read_text() == other, session.read_text()
             assert 0.3 <= took < 15, f"stop took {took:.2f} s, expected the 0.3 s deadline"
             log = (root / "run/bird/log/init").read_text()
             assert "stubborn did not stop, killing" in log, log

@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""Check the running/clean note on the card (docs/CRASH_LOG.md) in a guest.
+
+Usage: check-session-note-qemu.py IMAGE [MODULE.ko...]
+
+Starts the real bird-init as PID 1 and the real bird-crashlog over one exFAT
+disk, start after start, and ends each one another way: restart, forced
+restart, power-off, reset, power cut, a restart before the note is written
+and a kernel fault. As on a card, an ext4 image inside exFAT is mounted at
+/storage. IMAGE needs PL011, virtio-blk and loop. Pass modules it lacks, such
+as exfat.ko and lkdtm.ko, uncompressed. Without lkdtm the fault is only a
+taint flag. Exits 77 when a tool is missing.
+"""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+CC = os.environ.get("CC", "aarch64-linux-gnu-gcc")
+TOOLS = ("qemu-system-aarch64", CC, "cpio", "mkfs.exfat", "fsck.exfat", "mkfs.ext4")
+
+TABLE = r'''
+#define ARGV(...) ((const char *const[]){ __VA_ARGS__, NULL })
+static const char *const common_env[] = { "PATH=/", NULL };
+static const struct { const char *what, *where, *type, *opts; unsigned long flags; } mounts[] = { { 0 } };
+static const struct { const char *path; mode_t mode; const char *owner; } directories[] = {
+    { "/run", 0755 }, { "/run/bird", 0755 }, { "/run/bird/log", 0750 } };
+static const struct { const char *path, *target; } links[] = { { "/var-run", "run" } };
+static const struct { const char *file, *value; } sysctls[] = { { 0 } };
+static const struct { const char *where, *options; } overlays[] = { { 0 } };
+static const struct service services[] = {
+    { .name = "bird-crashlog", .kind = ONESHOT, .nice = 19,
+      .if_exists = "/collect", .argv = ARGV("/bird-crashlog") },
+    { .name = "driver", .kind = SIMPLE, .after = "bird-crashlog", .argv = ARGV("/driver") },
+};
+'''
+
+GUEST = r'''
+#define _GNU_SOURCE
+#include <fcntl.h>
+#include <linux/loop.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/mount.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+static FILE *con;
+static void show(const char *path, const char *tag)
+{
+    char line[512];
+    FILE *f = fopen(path, "r");
+    while (f && fgets(line, sizeof line, f))
+        fprintf(con, "%s %s", tag, line);
+    if (f) fclose(f);
+}
+static void must(int bad, const char *what)
+{
+    if (bad) { perror(what); for (;;) pause(); }
+}
+static void put(const char *path, const char *text)
+{
+    int fd = open(path, O_WRONLY);
+    if (fd < 0 || write(fd, text, strlen(text)) < 0) perror(path);
+    if (fd >= 0) close(fd);
+}
+static void init(void)
+{
+    mkdir("/proc", 0755); mkdir("/sys", 0755); mkdir("/dev", 0755); mkdir("/data", 0755);
+    mkdir("/storage", 0755);
+    mount("proc", "/proc", "proc", 0, NULL);
+    mount("sys", "/sys", "sysfs", 0, NULL);
+    mount("dev", "/dev", "devtmpfs", 0, NULL);
+    int fd = open("/dev/console", O_RDWR);
+    dup2(fd, 0); dup2(fd, 1); dup2(fd, 2);
+    mount("debug", "/sys/kernel/debug", "debugfs", 0, NULL);
+    for (char name[] = "/m0"; name[2] <= '9'; name[2]++) {
+        int m = open(name, O_RDONLY);
+        if (m >= 0) must(syscall(SYS_finit_module, m, "", 0), name);
+    }
+    must(mount("/dev/vda", "/data", "exfat", MS_NOATIME, NULL), "exfat");
+    if (access("/data/STORAGE", F_OK)) {  /* the first start fills the disk */
+        static char buf[1 << 20];
+        int in = open("/ext4", O_RDONLY), out = open("/data/STORAGE", O_CREAT | O_WRONLY, 0644);
+        for (ssize_t n; (n = read(in, buf, sizeof buf)) > 0;) must(write(out, buf, n) != n, "copy");
+        close(in); close(out);
+        mkdir("/data/Bird", 0755);
+    }
+    int loop = open("/dev/loop0", O_RDWR), image = open("/data/STORAGE", O_RDWR);
+    must(ioctl(loop, LOOP_SET_FD, image), "loop");
+    must(mount("/dev/loop0", "/storage", "ext4", 0, NULL), "ext4");
+    close(loop); close(image);
+    mkdir("/storage/bird-data", 0755);
+    must(mount("/data", "/storage/bird-data", NULL, MS_BIND, NULL), "bind");
+    char cmd[1024] = "";
+    fd = open("/proc/cmdline", O_RDONLY);
+    if (read(fd, cmd, sizeof cmd - 1) > 0 && !strstr(cmd, "end=early"))
+        close(open("/collect", O_CREAT | O_WRONLY, 0644));
+    close(fd);
+    execl("/bird-init", "bird-init", (char *)NULL);
+}
+static void ctl(const char *a, const char *b)
+{
+    if (!fork()) { execl("/systemctl", "systemctl", a, b, (char *)NULL); _exit(127); }
+    wait(NULL);
+}
+int main(int argc, char **argv)
+{
+    if (getpid() == 1) init();
+    con = fopen("/dev/console", "w");
+    setvbuf(con, NULL, _IOLBF, 0);
+    show("/storage/bird-data/Bird/log/last-restart.txt", "LAST");
+    show("/storage/bird-data/Bird/log/session.txt", "NOTE");
+    char cmd[1024] = "";
+    int fd = open("/proc/cmdline", O_RDONLY);
+    if (read(fd, cmd, sizeof cmd - 1) <= 0) return 1;
+    char *end = strstr(cmd, "end=") + 4;
+    end[strcspn(end, " \n")] = 0;
+    if (!strcmp(end, "oops")) {
+        if (access("/sys/kernel/debug/provoke-crash/DIRECT", F_OK))
+            put("/proc/sys/kernel/tainted", "128");
+        else if (!fork()) { put("/sys/kernel/debug/provoke-crash/DIRECT", "WRITE_RO"); _exit(0); }
+        else wait(NULL);
+        put("/dev/kmsg", "<3>guest fault marker\n");
+    }
+    fprintf(con, "GUEST-READY\n");
+    if (!strcmp(end, "force")) ctl("--force", "reboot");
+    else if (!strcmp(end, "poweroff")) ctl("--no-block", "poweroff");
+    else if (!strcmp(end, "sysrq")) { put("/proc/sys/kernel/sysrq", "1"); put("/proc/sysrq-trigger", "b"); }
+    else if (strcmp(end, "cut")) ctl("--no-block", "reboot");
+    for (;;) pause();
+}
+'''
+
+
+def run(*args, **kw):
+    return subprocess.run([str(a) for a in args], check=True, **kw)
+
+
+def build(tmp, modules):
+    root = tmp / "root"
+    root.mkdir()
+    (tmp / "table.h").write_text(TABLE)
+    flags = ["-static", "-Os", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-missing-field-initializers"]
+    run(CC, *flags, f'-DBIRD_INIT_TABLE="{tmp / "table.h"}"', "-o", root / "bird-init", HERE / "bird-init.c")
+    run(CC, *flags, "-o", root / "bird-crashlog", HERE / "bird-crashlog.c")
+    run(CC, "-static", "-Os", "-w", "-o", root / "init", "-x", "c", "-", input=GUEST.encode())
+    (root / "driver").symlink_to("init")
+    (root / "systemctl").symlink_to("bird-init")
+    ext4 = tmp / "root/ext4"
+    with open(ext4, "wb") as f:
+        f.truncate(8 << 20)
+    run("mkfs.ext4", "-q", ext4)
+    for i, module in enumerate(modules):
+        shutil.copy(module, root / f"m{i}")
+    names = run("find", ".", cwd=root, capture_output=True).stdout
+    with open(tmp / "initrd", "wb") as out:
+        run("cpio", "--quiet", "-o", "-H", "newc", "-R", "0:0", cwd=root, input=names, stdout=out)
+
+
+def build_disk(tmp):
+    """An empty exFAT disk. The first start adds Bird/ and the ext4 image."""
+    disk = tmp / "disk"
+    with open(disk, "wb") as f:
+        f.truncate(64 << 20)
+    run("mkfs.exfat", "-q", disk, stdout=subprocess.DEVNULL)
+    return disk
+
+
+def start(tmp, image, disk, end):
+    log = tmp / "serial"
+    with open(log, "wb") as out:
+        guest = subprocess.Popen(
+            ["qemu-system-aarch64", "-machine", "virt", "-cpu", "cortex-a53", "-smp", "2", "-m", "1024",
+             "-display", "none", "-serial", "stdio", "-monitor", "none", "-nic", "none", "-no-reboot",
+             "-drive", f"file={disk},format=raw,if=none,id=d", "-device", "virtio-blk-pci,drive=d",
+             "-kernel", image, "-initrd", str(tmp / "initrd"), "-append",
+             f"console=ttyAMA0 rdinit=/init bird_release=v0.0.0-guest end={end}"],
+            stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
+    try:
+        deadline = time.monotonic() + 180
+        while guest.poll() is None:
+            assert time.monotonic() < deadline, f"{end}: no end\n{log.read_text(errors='replace')[-3000:]}"
+            if end == "cut" and "GUEST-READY" in log.read_text(errors="replace"):
+                break
+            time.sleep(0.1)
+    finally:
+        guest.kill()
+        guest.wait()
+    text = log.read_text(errors="replace").replace("\r", "")
+    assert "GUEST-READY" in text, text[-3000:]
+    return text
+
+
+def fields(text):
+    last = dict(line[5:].split(" ", 1) for line in text.splitlines()
+                if line.startswith("LAST ") and " " in line[5:])
+    note = next((line[5:].split() for line in text.splitlines() if line.startswith("NOTE ")), [])
+    return last, note
+
+
+def main():
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    for tool in TOOLS:
+        if not shutil.which(tool):
+            print(f"SKIP: {tool} missing")
+            sys.exit(77)
+    image, *modules = (str(Path(a).resolve()) for a in sys.argv[1:])
+    with tempfile.TemporaryDirectory(prefix="bird-session-note.") as name:
+        tmp = Path(name)
+        build(tmp, modules)
+        disk = build_disk(tmp)
+        previous = None
+        # How each start ends, and the kind it must report for the one before.
+        for end, kind in (("reboot", "no-record"), ("force", "clean-restart"), ("poweroff", "clean-restart"),
+                          ("cut", "clean-restart"), ("sysrq", "ended-without-shutdown"),
+                          ("early", None), ("oops", "ended-without-shutdown"), ("poweroff", "kernel-oops")):
+            text = start(tmp, image, disk, end)
+            last, note = fields(text)
+            orderly = end not in ("cut", "sysrq")
+            if kind:
+                assert last["kind"] == kind, (end, kind, last)
+                assert note[0] == "running" and note[1] == last["boot"].strip(), (note, last)
+                assert previous is None or previous in last["before"], (previous, last)
+                previous = note[1]
+            else:  # restarted before the collector ran: the old note must stay
+                assert note[:2] == ["running", previous], (note, previous)
+            check = subprocess.run(["fsck.exfat", "-n", str(disk)], capture_output=True, text=True)
+            if orderly:
+                assert check.returncode == 0 and "clean" in check.stdout, (end, check.stdout, check.stderr)
+            print(f"ok - start reported {kind or 'nothing, too early'}, then ended by {end}", flush=True)
+        data = disk.read_bytes()
+        assert b"guest fault marker" in data, "kernel messages not on the card"
+        if any("lkdtm" in m for m in modules):
+            assert b"Internal error: Oops" in data, "oops text not on the card"
+        print("ok - kernel messages after a fault are on the card")
+
+
+if __name__ == "__main__":
+    main()
