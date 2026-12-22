@@ -14,7 +14,7 @@ checks the output digest. Investigate any mismatch rather than updating the
 pin to match the host. Never replace an installed filesystem with this seed.
 
 The independent builder alone passes `--source`. Its blank STORAGE
-(`df0e74fa5047`, 22,024,192 bytes used) starts with the fixed panel
+(`42cc4a726efe`, 22,020,096 bytes used) starts with the fixed panel
 profiles, preferred display mode, RetroArch menu commands and Gambatte
 default. The machine-ID file is empty. PID 1 creates a local ID on the
 first boot. The [source rehearsal](../tools/system/updates.py) pins this
@@ -61,9 +61,10 @@ Never apply this step to an existing filesystem.
 | A/B/C trial seed, 579edb6a | 21,999,616 B | 71 / 16,384 |
 | Password-disabled seed, 6d3953bc | 22,003,712 B | 72 / 16,384 |
 | The same with core parking off, d6d63598 | 22,003,712 B | 72 / 16,384 |
+| Without the unread swap policy, 9df578fa | 21,999,616 B | 71 / 16,384 |
 | Captured after offline reclamation | 101,314,560 B | 1,481 / 4,096 |
 
-The seed includes the system settings and backup, fixed suspend and swap
+The seed includes the system settings and backup, fixed suspend
 policy, controller and locale links, RetroArch and MPV defaults, overlay
 upper/work directories and the configured marker. The marker prevents
 userconfig-setup from copying the entire tree. The hostname and both
@@ -124,6 +125,11 @@ source `82c37386` to `df0e74fa`). Rebuilding with only
 `system.suspend.park_cores` put back to 1 gives both old digests, so that line
 in `system.cfg` and its backup is the whole difference. Older text on this
 page names the digest it measured.
+
+a0d3b7b changed them again (stock `d6d63598` to `9df578fa`, source `df0e74fa`
+to `42cc4a72`): `.config/swap.conf` is no longer seeded, because only
+ROCKNIX's memory manager read it and nothing starts that. It is the one
+seeded file that changed, 4096 bytes and one inode fewer.
 
 ## Fresh-account audit
 
