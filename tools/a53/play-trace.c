@@ -564,6 +564,7 @@ struct reading {
     unsigned steps;
     uint64_t irq_ticks[PT_CPUS], softirq_ticks[PT_CPUS], switches;
     long long gpu_active_ms, pressure_us;
+    long long down_us[PT_CPUS], downs[PT_CPUS]; /* cores without power, -1: no such state */
 };
 
 static struct reading before, after;
@@ -605,6 +606,13 @@ static void take(struct reading *r)
         for (row = strtok_r(text, "\n", &save); row && r->steps < STEPS; row = strtok_r(NULL, "\n", &save))
             r->steps += sscanf(row, "%u %llu", &r->khz[r->steps],
                                (unsigned long long *)&r->clock[r->steps]) == 2;
+    for (int i = 0; i < cpus; i++) {
+        char path[80];
+        snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpuidle/state1/time", i);
+        r->down_us[i] = number(path);
+        memcpy(strrchr(path, '/'), "/usage", sizeof("/usage"));
+        r->downs[i] = number(path);
+    }
     r->gpu_active_ms = number(GPU "power/runtime_active_time");
     r->pressure_us = -1;
     if (slurp("/proc/pressure/cpu", text, sizeof(text)) > 0 && (row = strstr(text, "total=")))
@@ -1059,6 +1067,24 @@ int main(int argc, char **argv)
                            100 / (double)sysconf(_SC_CLK_TCK) / window);
     }
     close_(']');
+    key("powered_down_pct"); /* cores the kernel let lose power while idle */
+    if (before.down_us[cpus - 1] >= 0) {
+        open_('[');
+        for (int i = 0; i < cpus; i++) {
+            next_();
+            printf("%.1f", (double)(after.down_us[i] - before.down_us[i]) / window / 1e4);
+        }
+        close_(']');
+        key("power_downs_per_s");
+        open_('[');
+        for (int i = 0; i < cpus; i++) {
+            next_();
+            printf("%.0f", (double)(after.downs[i] - before.downs[i]) / window);
+        }
+        close_(']');
+    } else {
+        fputs("null", stdout);
+    }
     num("switches_per_s", (double)(after.switches - before.switches) / window, 0);
     maybe("waiting_pct", after.pressure_us >= 0,
           (double)(after.pressure_us - before.pressure_us) / window / 1e4, 2);

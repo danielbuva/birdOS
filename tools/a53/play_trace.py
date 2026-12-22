@@ -46,6 +46,7 @@ def metrics(r):
     """What a trial could change. Lower is better but for shown and voltage.
     Stays are in ms, so a 120 Hz run compares with a 60 Hz one."""
     p, cpu, gpu = r["pictures"] or {}, r["cpu"], r.get("gpu") or {}
+    down = cpu.get("powered_down_pct")  # missing in runs from before 2026-12-22
     out = {"refresh Hz": p.get("mode_hz"),
            "shown a second": p.get("per_second"),
            "late a minute": p["late"] * 60 / r["seconds"] if p else None,
@@ -53,6 +54,7 @@ def metrics(r):
            "GPU awake %": gpu.get("awake_pct"),
            "GPU MHz": gpu.get("mhz_mean"),
            "waiting %": cpu["waiting_pct"],
+           "cores without power %": sum(down) / len(down) if down else None,
            "whole chip woken a second": cpu["all_idle_exits_per_s"],
            "switches a second": cpu["switches_per_s"],
            "energy index (model)": (r["energy_model"] or {}).get("index"),
@@ -70,6 +72,8 @@ def report(found):
             lines.append(f"  pictures  {p['per_second']} a second, {p['late']} late, longest "
                          f"{p['longest_stay']} refreshes at {p['mode_hz']:.2f} Hz ({p['client']})")
         lines.append(f"  CPUs      busy % {cpu['busy_pct']}, leave idle a second {cpu['idle_exits_per_s']}")
+        if cpu.get("powered_down_pct"):
+            lines.append(f"  power     off % {cpu['powered_down_pct']}, times a second {cpu['power_downs_per_s']}")
         if r["energy_model"]:
             lines.append(f"  energy    {r['energy_model']['index']} (model, 1 = one core flat out)")
         lines.append(f"  tracing   {r['trace']['cpu_pct']}% of a core")

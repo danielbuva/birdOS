@@ -32,6 +32,7 @@ phase lead keeps this table true.
 | Fewer libraries at each start ([first cuts](../../docs/COMPONENTS.md#first-cuts)) | `--arm cut` | [start-cost](#start-cost-isolated-lab-only): time, core time, page faults and mapped files of one program start. `tune.py profile` for the autostart steps, `load-map.py --system` for what each program opens | |
 | Volume and brightness message without a shell | a build | Programs started for one key: `processes` in `/proc/stat` before and after twenty presses with the lab's pad helper, against the build before | Key to message on the screen |
 | [Recent games](../../docs/RECENT_GAMES.md) | a build | `bird-nav-latency.py --button menu`: press to the first and last changed pixel of opening and closing. `bird-bench.py` and `journey.py` for "selection to active scope", where the shorter write is, and for boot and return with the list shown and hidden | The reads behind the menu have no time of their own |
+| Idle cores that power down ([IDLE_POWER](../../docs/IDLE_POWER.md#idle-cores-that-power-down)) | `--arm rest`, `rest=1` | [core-wake](#core-wake-isolated-lab-only): what a wake costs with the state off, on and held. play-trace: `powered_down_pct`, which must be 0 in a game. `idle_power.py rest=1` for battery voltage at the menu | Milliwatts |
 | Lid, menu idle, memory | | `tune.py standby`, `power`, `memory` | |
 
 ## Build and review
@@ -407,6 +408,25 @@ Checked on recorded and live loads by
 [a four-core guest](../cloud/README.md#play-trace-guest). Neither says anything
 about time on a unit.
 [SCHEDULING](../../docs/SCHEDULING.md#trial-on-b) has the trials.
+
+### Core wake (isolated lab only)
+
+[core-wake.c](core-wake.c) wakes a sleeping core from core 0 and from its own timer
+and prints one JSON line: time to the first instruction, time of the same small job
+right after it, and instructions per sleep and wake. Three arms, `off`, `rest` (it
+may lose power) and `held` (a game's zero latency request), in the order a b c c b a.
+It puts the state back. A kernel or loader without the state gets only `off`. It
+switches no core off, but `rest` does cut core power, so **never on C**. Never put it
+in SYSTEM.
+
+```sh
+clang --target=aarch64-linux-gnu --sysroot="$TOOLCHAIN/aarch64-rocknix-linux-gnu/sysroot" \
+    -fuse-ld=lld -mcpu=cortex-a53 -O2 -static -Wall -Wextra -Werror \
+    tools/a53/core-wake.c -o "$scratch/core-wake"
+/tmp/core-wake --core 1 --wakes 200    # as root, menu idle, about 40 s
+```
+
+Checked in [a four-core guest](../cloud/README.md#idle-cores-guest).
 
 ### Start cost (isolated lab only)
 

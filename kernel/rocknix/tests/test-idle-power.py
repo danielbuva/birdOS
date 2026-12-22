@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """The menu power recorder on a fake console: order, limits and restoring."""
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -108,6 +110,41 @@ echo $1 >>calls
                 self.at[45] = change
                 r = self.record(["floor=936000", "poll=0"])
                 self.assertEqual((r["ended"], len(r["windows"])), (reason, 1))
+
+    def test_cores_without_power(self):
+        """rest=1 keeps the menu on core 0 first, and every end undoes both."""
+        with self.assertRaises(SystemExit):  # today's loader and kernel
+            ip.Console(self.root).arm("rest=1")
+        menu = subprocess.Popen(["sleep", "60"])
+        self.addCleanup(menu.wait)
+        self.addCleanup(menu.kill)
+        cores = os.sched_getaffinity(menu.pid)
+        self.put(f"proc/{menu.pid}/comm", "bird-launcher")
+        states = [f"sys/devices/system/cpu/cpu{n}/cpuidle/state1/" for n in (1, 2, 3)]
+        for state in states:
+            self.put(state + "disable", "1")
+            self.put(state + "time", "0")
+        plain, seen = self.sleep, []
+
+        def sleep(seconds):
+            on = [(self.root / state / "disable").read_text() == "0\n" for state in states]
+            self.assertEqual(len(set(on)), 1)
+            seen.append((on[0], os.sched_getaffinity(menu.pid) == {0}))
+            for state in states if on[0] else []:
+                self.put(state + "time", str(int((self.root / state / "time").read_text()) + seconds * 750000))
+            plain(seconds)
+
+        self.sleep = sleep
+        self.put(USB, "0")
+        r = self.record(["base", "rest=1"])
+        self.assertEqual([w["without_power_pct"] for w in r["windows"]], [[0, 0, 0], [75, 75, 75], [75, 75, 75], [0, 0, 0]])
+        self.assertIn((True, True), seen)
+        if cores != {0}:
+            self.assertEqual({pinned for on, pinned in seen if not on}, {False})
+        self.at[self.time + 45] = lambda: self.put(USB, "1")
+        self.assertEqual(self.record(["rest=1", "base"])["ended"], "not on battery")
+        self.assertEqual({(self.root / state / "disable").read_text() for state in states}, {"1\n"})
+        self.assertEqual(os.sched_getaffinity(menu.pid), cores)
 
     def test_cable_never_removed(self):
         r = self.record(["base", "poll=0"])

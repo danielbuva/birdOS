@@ -79,6 +79,16 @@ class Reader(unittest.TestCase):
         with self.assertRaises(ValueError):
             play_trace.compare(both)
 
+    def test_cores_without_power(self):
+        """Runs from before the reader, or without the state, have no such line."""
+        rest = {"arm": "rest", "cpu": {"powered_down_pct": [0.0, 80.0, 70.0, 90.0], "power_downs_per_s": [0, 9, 8, 7]}}
+        old, none = run_row(), run_row(cpu={"powered_down_pct": None})
+        self.assertIn("off % [0.0, 80.0, 70.0, 90.0], times a second [0, 9, 8, 7]", play_trace.report([run_row(**rest)]))
+        for row in (old, none):
+            self.assertNotIn("off %", play_trace.report([row]))
+            self.assertNotIn("cores without power %", play_trace.metrics(row))
+        self.assertEqual(play_trace.metrics(run_row(**rest))["cores without power %"], 60)
+
     def test_refusals(self):
         placed = run_row(place=["retroarch=e"])
         charging = run_row(battery={"status": "Charging"})
