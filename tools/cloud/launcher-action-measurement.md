@@ -37,7 +37,7 @@ execution addresses:
 
     python3 tools/cloud/check-launcher-actions.py --cc 'clang --target=aarch64-linux-gnu --sysroot=/path/to/sdk -fuse-ld=lld' --qemu qemu-aarch64 --nm llvm-nm --barrier-proxy
 
-The default QEMU measurement counts one-instruction executed TB records
+The default QEMU measurement counts one-instruction TB dispatch records
 strictly between two fixed marker PCs in the unprofiled launcher fixture.
 This is **whole dispatch-to-return work**, including mocked post-barrier
 persistence, plus fixed marker call boundary overhead. It excludes fixture setup,
@@ -56,13 +56,20 @@ for each action and maintain full-redraw and state assertions. Compare actual
 counts, not QEMU wall time. No proposed optimization yet; avoid an assumption
 that reducing bytes implies a latency saving.
 
-One trace is kept at a time, with a 128 MiB per-file limit, 90 s command timeout,
-256 MiB free-space precheck and temporary-directory cleanup even on failures.
-No trace at the limit or with missing markers is accepted. The integer counter
-does not wrap; every trace record represents one attempted guest instruction
-under the required QEMU one-insn-per-TB setting. Recheck the trace format when
-changing emulator versions. No physical timing, cache bus, MMIO, kernel,
-input interrupt, or scanout result follows from these synthetic measurements.
+The streaming candidate reads QEMU stderr through a pipe rather than retaining
+an exec log. It drains fixture stdout separately. Per action, the limits are
+1 GiB of streamed bytes, 10 million records, 90 seconds, a 4 KiB line and
+16 KiB of stdout. At any limit, on timeout, incomplete records, invalid marker
+ordering, or nonzero child exit, no count is accepted. Even a complete marked
+interval must finish the child and match the untraced fixture stdout and
+framebuffer. Only one trace runs at a time; use `--action move` first, without
+`--barrier-proxy`. The counter reports guest instruction dispatches, not
+retired instructions; an instruction can fault after it is dispatched. See the
+[QEMU user documentation](https://www.qemu.org/docs/master/user/main.html)
+and [TCG plugin caveats](https://www.qemu.org/docs/master/devel/tcg-plugins.html).
+Recheck the trace format when changing emulator versions. No physical timing,
+cache bus, MMIO, kernel, input interrupt, or scanout result follows from these
+synthetic measurements.
 
 ### Verified AArch64 fixture, bounded trace limitation
 
@@ -84,4 +91,32 @@ tiny ordinary AArch64 loop produced a 1,200-byte compact
 `in_asm,exec,nochain` log establishing 13 decoded instructions for
 that particular known interval. That does not establish exact
 retirement or partial-block behavior for the actual launcher, so
-no compact-trace launcher instruction count is claimed either.
+no compact-trace launcher instruction count is claimed either. Streaming
+transport and marker bookkeeping have ordinary host mock tests and
+the measured run below.
+
+### Verified bounded streaming dispatch counts (task 54)
+
+At `f32b283` with the test-only streaming change, rootless Debian
+AArch64 GCC 14.2/binutils 2.44, static non-PIE fixture and QEMU-user
+10.0.13. Five matched ordinary/traced actions completed within
+the bounded reader; exact framebuffer output and fixture assertions
+all passed. A separate move run returned the same count. GCC
+ignores the Clang-specific minsize annotation; these are counts
+for this GCC-built fixture, not canonical Clang or device timing.
+
+| Action | Marked guest instruction dispatches | Framebuffer bytes | Mocked wrapper calls |
+| --- | ---: | ---: | ---: |
+| Move | 33,458 | 96,580 | 2 |
+| Wrap | 31,515 | 95,536 | 2 |
+| Page | 242,382 | 515,300 | 2 |
+| Select | 186,974 | 617,468 | 2 |
+| Back | 198,735 | 621,624 | 2 |
+
+Exactly one commit per action, all five framebuffer SHA-256
+comparisons matched ordinary output. No giant trace file, no
+accepted partial record/limit. Counts describe marked guest
+dispatch, not retired hardware instructions or time. Mocked wrapper
+calls are not an actual device syscall/interrupt trace. A real
+before/after optimization, physical barrier cost and user/device
+latency remain separate; no optimization or default change here.
