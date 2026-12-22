@@ -75,7 +75,7 @@ The rest of this page is for the people building birdOS.
 | Item | State | Owner |
 | --- | --- | --- |
 | One image for every card size | `bird-grow` filled card A. Other card sizes pass host tests | Alpha thread |
-| Image assembled from one clean `main` commit | Test image from 8fad227 (build 5, development key) being written to card A. The alpha itself waits for the updater and the release keys | Mac thread |
+| Image assembled from one clean `main` commit | A test image with the development key was written to card A and started. The alpha image waits for the updater check on C, the split into packs and the release keys | Mac thread |
 | Check that the image has no key, log, game, Wi-Fi name or developer login | Board task 36 | Dot |
 | License list and source offer | Board task 42 | Dot |
 | Rescue tool and updater accept the release key and the spare | Done, host and guest. The image adds the tool with `image.py --rescue-key`; no image has been built with it. [Limits](ONE_BUILD_UPDATE.md#signing-keys) | Update thread |

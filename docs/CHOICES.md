@@ -161,5 +161,10 @@ browser can't hold the key.
 | 10 | Bluetooth screen in the menu | Mac | - |
 | 11 | Themes | Later | **dani** |
 
+The image of step 6 must be able to update itself: run
+`finalize_layout(rescue_key=TRUST_FILE)` before signing, then `image.py --signed` and
+`handheld.py pack` ([steps](ONE_BUILD_UPDATE.md#updating-on-the-handheld)). Cut it into
+parts only after that.
+
 Step 5 decides whether a part may be a pack: if its launch gets slower in a way that
 can be measured, it stays in the base. Steps 8 to 10 don't hold up 1 to 7.
