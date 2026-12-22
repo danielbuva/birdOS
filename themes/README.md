@@ -98,13 +98,13 @@ Systems map to shells by catalogue folder in `theme.json` `systems`; any
 folder not listed (a new emulator pack, ports) gets `fallback`, and media
 sections use `media`. `cart-original` is slot's own art (GPL-3.0, a separate
 pack; see `cart-original/art/NOTICE.md`), about 21 MB of pre-composited
-pixels. `cart-bird` is the birdOS edition (MIT): flat carts drawn from shapes
+pixels. `cart-bird` is the birdOS edition (GPL-2.0-or-later): flat carts drawn from shapes
 by `cart-bird/draw_shells.py` and stored as colour runs (`"encoding":
 "runs"`), about 1.2 MB with the font. A run image keeps a row table, so any
 rectangle of it (the backdrop under a moved cart, a label well) is painted
 straight from the runs with paired fills; no pixel buffer is ever expanded.
 
-`cart-3d` (MIT) models nine original shells as height fields in
+`cart-3d` (GPL-2.0-or-later) models nine original shells as height fields in
 `cart-3d/draw_shells.py`. Python lights the bevels, grips and recessed label
 wells at build time and stores the finished shelf as colour runs (about
 4.7 MB including the font). It uses the same folder mappings and label
@@ -122,7 +122,7 @@ height) per drawn cart and copies the visible rows, expanding 565 to XRGB.
 A game without an entry, a size mismatch (after switching packs) or a damaged
 file keeps paper and name.
 
-Label font: all three themes use `cart-bird/pixel_font.py` (MIT), a chunky 5x7
+Label font: all three themes use `cart-bird/pixel_font.py` (GPL-2.0-or-later), a chunky 5x7
 handheld-style pixel face that the build scales by whole pixels, so labels
 stay crisp with no anti-aliasing at any size. `"font"` may name such a `.py`
 (it returns the same per-size atlas) or a rasterised `.atlas.gz`; slot's own

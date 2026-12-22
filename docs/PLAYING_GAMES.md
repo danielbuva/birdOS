@@ -190,7 +190,7 @@ So the kiosk and PipeWire stay, for the programs that need them.
 | Alternative | Why not |
 | --- | --- |
 | Keep trimming RetroArch | It leaves 0.1 ms to win. Late reading, the plane driver and the shorter sound buffer fit in it and should be tried there first. The menu that stays and the codec without a server don't fit |
-| Emulators inside the menu's own program | Saves a few ms at a start and nothing in play. A bad game would take the menu down. Some cores forbid commercial use and most are GPL, and the menu is MIT ([inventory](GAMING_INVENTORY.md)) |
+| Emulators inside the menu's own program | Saves a few ms at a start and nothing in play. A bad game would take the menu down. Some cores forbid commercial use and most are GPL, which the menu (GPL-2.0-or-later) cannot be combined with if they are linked into it ([inventory](GAMING_INVENTORY.md)) |
 | `bird-play` waiting in RAM before a game is chosen | Worth it only if its start turns out to cost more than a refresh. Measure first |
 | Our own interface in place of libretro | It costs a few function calls a frame and brings 35 cores that others maintain. Two optional calls add what is missing: "line N is done" and "my exact sound rate" |
 | Emulating in step with the light, in slices | Same delay, but 16 or more wakeups a frame. Running ahead needs one |

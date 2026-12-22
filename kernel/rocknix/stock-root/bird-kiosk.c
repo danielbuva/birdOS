@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-2.0-or-later
 // birdOS kiosk compositor for the fixed RG34XX-SP panel.
 //
 // Replaces Sway for providers that need a Wayland (or X11) display server:
@@ -17,7 +17,7 @@
 // OSD: one datagram "<Label> <percent>" on the abstract unix socket
 // "@bird-kiosk-osd" shows a bar and label for OSD_TIMEOUT_MS.
 //
-// Structure follows wlroots' tinywl example (MIT).
+// Structure follows wlroots' tinywl example (CC0).
 
 #define _POSIX_C_SOURCE 200809L
 #define WLR_USE_UNSTABLE 1

@@ -1,4 +1,4 @@
-"""Original cartridge moulds for birdOS (MIT). Orthographic, build time only.
+"""Original cartridge moulds for birdOS (GPL-2.0-or-later). Orthographic, build time only.
 
 The camera looks straight down the Z axis so a paper or image label stays
 rectangular. Distances and heights are in pixels. Each mould is a height
