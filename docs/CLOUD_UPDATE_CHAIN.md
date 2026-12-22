@@ -72,3 +72,97 @@ ordinary v2→v3 and switch-back/reinstall edges, including rescue-assisted
 finish and distinct full/fragmented volumes. Do not count the host oracle
 or prior two-build tests as those runs. Physical controller cache behavior,
 real SD power interruption, and actual OS boot remain hardware-only.
+
+## Next cut and space matrix — analysis / proposed, not run
+
+Do not replace the existing 27 guest cases or the signed one-build replay
+in `kernel/rocknix/tests/offline-vm{,-guest}.py`. The latter already kills QEMU
+at each logical callback and selector/repair publication. The distinct
+`test-offline-build.py::test_process_death_at_every_write` host test probes
+`mkdir`, `copyfileobj`, `replace`, `rename`, `unlink`, and `rmdir` calls; those
+process deaths do not lose the filesystem's page cache. The on-console
+`check-update-guest.py` currently has seven path-observation reset cases on
+one edge, not an every-write trace or all three-build edges. Keep these
+three levels separate, including architecture/kernel and actual observed
+case counts. Do not count an offered or prepared bundle as installed.
+
+The next extension should use the same test-signed three builds, guest mount
+helpers and `chain_plan` inventory, not a second updater. Reuse the callback
+selection and whole-VM serial pause from the existing offline guest lab for
+coverage between actual filesystem calls. Instrument only the guest test
+translation/runtime wrapper; never change packaged verification, accepted
+release policy, selector rules, or loader. First probe each clean operation
+on a disposable card and record the boundary index, operation and phase.
+Use only observed boundaries: each test starts from an identical sparse
+base image and must stop at the intended boundary. Count a missing marker or
+a fixture that did not actually fragment as an untested/failed case.
+
+| Edge | Expected active release after recovery | Required preserved state |
+|---|---|---|
+| v1 → v2 ordinary install | complete v1 before switch, complete v2 after verified switch | base stays available for rollback |
+| v2 → v1 switch-back | complete v1 after retry | both builds until accepting |
+| v1 → v2 reinstall and keep | v2 | cleanup only after acceptance |
+| kept v2 → v3 install, then keep | v3 after confirmed accept | v2 remains until acceptance |
+| rescue-assisted retry of accepted exact release | verified selected complete build, otherwise explicit stop-and-repair | no arbitrary release selection |
+
+At each stop read the selected release/inventory before retry and compare to
+the allowed complete versions for that edge. Preserve whole STORAGE hash,
+games, saves, preferences, exact offered signed transition and installed
+loader evidence. Compare all expected managed files and retained build
+descriptions after retry, then rerun the same recovery reliably. The user
+visible updater and rescue flow still need their own tests after the direct
+signed-operation guest coverage; never equate one with the other. A
+missing valid selector must report stop-and-repair, not guess another tree.
+For a second cut start from the actual first interrupted image, not the
+pristine base. After the second stop verify the same invariants before
+finishing. Keep unaccepted prior trees distinct from intentionally retired
+ones; never accept an update merely to make a failing cut pass.
+
+### Capacity and allocation, real guest filesystems
+
+`offline.py::install_build` charges remaining staged bytes plus margin to
+the mounted volume via `reserve`; unpacked update transport also requires
+DATA space. `update-budget.py` already checks synthetic host thresholds.
+Exercise the actual free space of FAT32 and exFAT separately after the
+accepted base is seeded and exact next bundle offered. On the disposable
+guest card create real written filler files outside managed release trees
+(no sparse-length-only accounting). Record per-volume free bytes/allocation
+unit before offer, after offer, before stage and after cleanup. Test cases:
+
+- Control with ample room, no filler.
+- One full/near-full volume, other ample: repeat separately for BIRD and
+  DATA; distinguish offer/unpacking refusal from installer capacity refusal.
+  Verify selector, both retained release trees, loader and user data remain
+  unchanged. Remove only the fixture's filler bytes then retry and accept
+  through the ordinary path; no reserve override. Record actual failure
+  reason and amount freed, not an invented ENOSPC condition.
+- Matched sufficient free space with different extent distributions: reuse
+  the documented FAT32 320 × 128 KiB filler / first-160 versus every-other
+  deletion construction from `OFFLINE_UPDATE.md`. Repeat on exFAT with
+  its actual allocation unit and a large enough incoming SYSTEM. Report
+  free bytes and measured run/extent count of the actual resulting KERNEL
+  and SYSTEM, using the existing read-only FAT tools or a supported
+  read-only extent query; if extent information is unavailable, report
+  allocation shape unverified. Do not infer fragmentation from filler
+  count or free bytes alone. Both legitimate shapes must install, verify,
+  roll back and recover. No new boot admission rule.
+- For insufficient-space during staging (rather than preflight refusal),
+  use a test-only guest filler writer or the existing host injected ENOSPC
+  fixture, keeping these evidence labels distinct. Account for any added
+  filler in the expected inventory. Never delete unrelated user files to
+  recover capacity. Repeat representative loss around staged file copy,
+  verified selector commit and retirement on both measured shapes.
+
+### Strict filesystem observations
+
+Use the existing `offline-vm.py::check_cut` narrow disposable FAT dirty-bit
+procedure as the reference, not a blanket automatic repair. The current
+ARM64 `Guest.check_after_cut` runs `fsck.vfat -a` on an extracted disposable
+copy and then checks that copy; this alone does not prove that every repair
+was only the dirty bit. Before making a stronger claim, preserve the raw
+read-only fsck output, verify FAT short-name uniqueness, and prove any
+allowed one-byte-only normalization on a second copy before rerunning the
+guest. If the observed metadata change differs, report it and stop that
+case for owner review. Check both volumes read-only after ordinary retry
+and keep. Never run these checks against an attached device or infer real
+SD power-loss, flash cache durability or RG34XX-SP boot correctness.
