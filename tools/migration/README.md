@@ -144,15 +144,25 @@ Conflicts or failed restore prevent output publication, with verified
 backup kept for retry.
 
 The regular-file **partitioned** simulation also supports small normal
-MBR/GPT fixtures with a uniquely recognized FAT32 source data partition
-and a uniquely marked birdOS FAT32 target data partition:
+MBR/GPT fixtures with a uniquely recognized FAT32/ext4/exFAT source
+data partition and a uniquely marked birdOS FAT32 or fresh exFAT target
+data partition. Supported paths are FAT32→FAT32 and FAT32/ext4/exFAT→exFAT;
+other combinations stop without output:
 ```sh
 python3 tools/migration/simulate_card.py scratch/source-card.img scratch/seed-card.img     EXPECTED_SEED_SHA256 scratch/backup scratch/new-card.img
 ```
-This uses the same verified-backup and FAT migration engine on private
-data extents, stages only a new regular-file seed copy, and verifies
-that every byte outside the target data extent (including its boot
-partition, raw prefix and partition table) remains unchanged. The verified local backup retains the **complete original image** in
+This uses the same content-backup, original-image escrow, filesystem
+projection and restore engine on private data extents, stages only a
+new regular-file seed copy, and verifies that every byte outside the
+target data extent (including its boot partition, raw prefix and
+partition table) remains unchanged. For a fresh exFAT target, it reuses
+the existing provisioning `image.exfat` builder for actual partition
+offset and both boot-region checksums, then independently checks the
+result's filesystem and exact projected file bytes/names. This verifies
+ordinary synthetic ext4 KNULLI→exFAT and exFAT KNULLI→exFAT whole-card
+paths without claiming the seed filesystem's original metadata is
+preserved. Timestamps and DOS attributes are not reproduced by the
+fresh exFAT build; raw original image escrow retains the source bytes. The verified local backup retains the **complete original image** in
 `source.img` and publishes `card-backup.json` last, binding source bytes,
 selected partition geometry and the exact content manifest. Verify the
 full escrow independently:
@@ -160,7 +170,7 @@ full escrow independently:
 python3 tools/migration/simulate_card.py verify-backup scratch/backup
 ```
 Other source partitions are preserved byte-for-byte in that original
-image but their files are not classified by the FAT data adapter. It
+image but their files are not classified by the selected data adapter. It
 does not replace a loader or authenticate a production image.
 Ambiguous/no markers, incomplete backup, conflicts and unsupported
 geometry stop output publication. Keep the original whole source card.
@@ -222,7 +232,8 @@ python3 tools/migration/exfat_projection.py project scratch/source-exfat.img scr
 python3 tools/migration/exfat_projection.py build scratch/restored-data scratch/new-exfat.img --mib 64
 ```
 The ext4 adapter uses read-only e2fsck/debugfs on a private copy and
-publishes only verified ordinary projections. Keep its JSON inventory
+publishes only verified ordinary projections; it is also used by
+partitioned-image migration. Keep its JSON inventory
 alongside the backup; nonregular entries are metadata-only, ACLs/xattrs,
 directory timestamps and hard-link identity are not guaranteed. The
 exFAT adapter reuses birdOS's existing `DataImage` and `fill` construction

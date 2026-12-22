@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Migrate one uniquely recognized FAT32 data partition in simulated card images.
+"""Migrate one uniquely recognized data partition in simulated card images.
 
-Host-only regular-file MBR/GPT simulation (at most 512 MiB per image).
+Host-only regular-file MBR/GPT simulation (at most 512 MiB per image):
+FAT32 to FAT32, or FAT32/ext4/exFAT to a fresh exFAT DATA extent.
 No physical device access, mounts, repartitioning, loader writes, or
 production image authentication. All non-selected extents remain byte-exact.
 """
@@ -17,6 +18,7 @@ import shutil
 import stat
 import sys
 import tempfile
+from types import SimpleNamespace
 
 from layout_probe import LayoutProbeError, probe_image
 import simulate_image as fat
@@ -96,7 +98,40 @@ def _layout(path, identity):
     return report
 
 
-def _candidate_partitions(path, identity, layout, workspace, cli):
+def _filesystem_kind(row):
+    fs = row["filesystem"] or {}
+    if fs.get("status") != "identified":
+        return None
+    if fs.get("type") == "vfat" and fs.get("version") == "FAT32":
+        return "fat32"
+    if fs.get("type") in ("ext4", "exfat"):
+        return fs["type"]
+    return None
+
+
+def _project_partition(image, projection, filesystem):
+    """Reuse filesystem-specific, independently verified directory readers."""
+    if filesystem == "fat32":
+        fat._clean(image)
+        projection.mkdir()
+        fat._run("mcopy", "-s", "-m", "-i", image, "::/", projection)
+        return {"metadata": "regular files and directories; FAT mtime precision"}
+    try:
+        if filesystem == "ext4":
+            from ext4_projection import project_ext4, Ext4ProjectionError
+            report = project_ext4(image, projection)
+            return {"metadata": "regular files and directories; original metadata not recreated",
+                    "metadata_only_entries": [row for row in report["records"] if not row["projected"]],
+                    "limitations": report["limitations"]}
+        if filesystem == "exfat":
+            from exfat_projection import project_exfat
+            return project_exfat(image, projection)
+    except (ImportError, RuntimeError, OSError, ValueError) as exc:
+        raise fat.SimulationError(f"{filesystem} read-only projection failed: {exc}") from exc
+    raise fat.SimulationError("unsupported filesystem projection")
+
+
+def _candidate_partitions(path, identity, layout, workspace, cli, *, target=False):
     examined = []
     recognized = []
     for row in layout["partitions"]:
@@ -104,24 +139,21 @@ def _candidate_partitions(path, identity, layout, workspace, cli):
         record = {"index": row["index"], "offset_bytes": row["offset_bytes"],
                   "size_bytes": row["size_bytes"], "filesystem": file_system}
         examined.append(record)
-        if (file_system.get("status") != "identified" or file_system.get("type") != "vfat"
-                or file_system.get("version") != "FAT32"):
+        kind = _filesystem_kind(row)
+        if kind is None or (target and kind not in ("fat32", "exfat")):
             record["status"] = "not_supported_by_simulation"
             continue
         private_image = workspace / f"partition-{row['index']}.img"
         _extract(path, identity, row, private_image)
-        fat._clean(private_image)
         projection = workspace / f"partition-{row['index']}"
-        projection.mkdir()
-        # Copy the FAT root, including an empty volume if there are no files.
-        fat._run("mcopy", "-s", "-m", "-i", private_image, "::/", projection)
+        record["projection"] = _project_partition(private_image, projection, kind)
         detection = fat._migrate(cli, "detect", projection)
         record["detection"] = detection
         if len(detection.get("candidates", [])) > 1:
             record["status"] = "conflicting_markers"
         elif detection.get("firmware") != "unknown":
             record["status"] = "recognized"
-            recognized.append((row, private_image, detection))
+            recognized.append((row, private_image, detection, projection))
         else:
             record["status"] = "no_recognized_marker"
     return examined, recognized
@@ -221,9 +253,8 @@ def _check_escrow_image(image, expected_sha, size, selected):
     selected_rows = [row for row in layout["partitions"] if row["index"] == selected["index"]]
     if len(selected_rows) != 1 or _selected_geometry(layout, selected_rows[0]) != selected:
         raise fat.SimulationError("selected source geometry does not match archived image")
-    fs = selected_rows[0]["filesystem"] or {}
-    if (fs.get("status"), fs.get("type"), fs.get("version")) != ("identified", "vfat", "FAT32"):
-        raise fat.SimulationError("archived selected data volume is not FAT32")
+    if _filesystem_kind(selected_rows[0]) is None:
+        raise fat.SimulationError("archived selected data volume is not a supported filesystem")
     return archived, identity
 
 
@@ -325,6 +356,73 @@ def _retain_card_backup(source, source_id, source_sha, source_layout, source_row
         raise fat.SimulationError(f"whole-card escrow could not be verified; data backup retained: {exc}") from exc
 
 
+def _fresh_exfat(source_tree, seed_tree, target_row, target_sector_size, backup,
+                 restored_partition, cli, retain_original):
+    """Restore portable data into a new, production-format disposable exFAT extent.
+
+    The regular-file content backup and full raw escrow must be complete before
+    creating the staged target filesystem. The seed's names and regular file
+    bytes are retained; the new exFAT filesystem does not recreate timestamps,
+    DOS attributes or the previous volume's filesystem metadata.
+    """
+    if target_sector_size != 512:
+        raise fat.SimulationError("the existing exFAT builder needs 512-byte card sectors")
+    backup_result = fat._migrate(cli, "backup", source_tree, backup)
+    if not (backup_result.get("verified") and fat._migrate(cli, "verify", backup).get("verified")):
+        raise fat.SimulationError("selected-data backup did not verify")
+    retain_original(backup)
+
+    try:
+        from exfat_projection import _library, _checked_tree, project_exfat, REPO
+        _, _, _, builder = _library(REPO)
+        seed_before = _checked_tree(seed_tree)
+        with tempfile.TemporaryDirectory(prefix=".bird-fresh-exfat-",
+                                         dir=restored_partition.parent) as tmp:
+            work = Path(tmp)
+            data = work / "data"
+            shutil.copytree(seed_tree, data)
+            if _checked_tree(data) != seed_before:
+                raise fat.SimulationError("private seed data projection differs")
+            report = fat._migrate(cli, "restore", backup, data)
+            if any(row["status"] not in ("retained", "restored", "unchanged")
+                   for row in report["files"]):
+                raise fat.SimulationError("restore had conflicts or failures; backup retained", report)
+            try:
+                before = _checked_tree(data)
+                old_files, old_dirs = seed_before
+                new_files, new_dirs = before
+                if (any(new_files.get(name) != identity for name, identity in old_files.items())
+                        or not old_dirs <= new_dirs):
+                    raise fat.SimulationError("restored data changed the seed's projected bytes")
+                builder.exfat(work, SimpleNamespace(start=target_row["start_sector"],
+                                                     length=target_row["sectors"]))
+                image = work / "data.img"
+                if image.stat().st_size != target_row["size_bytes"]:
+                    raise fat.SimulationError("new exFAT extent differs from seed geometry")
+                fat._run("fsck.exfat", "-n", image)
+                readback = work / "verified"
+                project_exfat(image, readback)
+                if (_checked_tree(readback) != before or _checked_tree(data) != before
+                        or _checked_tree(seed_tree) != seed_before):
+                    raise fat.SimulationError("fresh exFAT byte/name readback differs")
+                verify_card_backup(backup, cli=cli)
+                digest = fat._digest(image)
+                with image.open("rb") as stream:
+                    os.fsync(stream.fileno())
+                os.link(image, restored_partition)
+                fat._sync_directory(restored_partition.parent)
+            except (ImportError, RuntimeError, OSError, ValueError) as exc:
+                if isinstance(exc, fat.SimulationError) and exc.report is not None:
+                    raise
+                raise fat.SimulationError(f"fresh exFAT output not published: {exc}", report) from exc
+    except (ImportError, RuntimeError, OSError, ValueError) as exc:
+        if isinstance(exc, fat.SimulationError):
+            raise
+        raise fat.SimulationError(f"fresh exFAT output not published; backup retained: {exc}") from exc
+    return {"verified": True, "output_sha256": digest, "restore": report,
+            "metadata": "fresh exFAT: file bytes and names verified, not timestamps or DOS attributes"}
+
+
 def simulate_card(source_img, seed_img, expected_seed_sha, backup_dir, new_output_img,
                   *, cli=fat.CLI):
     """Migrate only a unique strongly marked data extent and verify a new card."""
@@ -354,10 +452,12 @@ def simulate_card(source_img, seed_img, expected_seed_sha, backup_dir, new_outpu
         source_candidates, recognized_sources = _candidate_partitions(
             source, source_id, source_layout, source_workspace, cli)
         seed_candidates, recognized_seeds = _candidate_partitions(
-            seed, seed_id, seed_layout, seed_workspace, cli)
+            seed, seed_id, seed_layout, seed_workspace, cli, target=True)
         try:
-            source_row, source_partition, detection = _one_data(source_candidates, recognized_sources)
-            seed_row, seed_partition, _ = _one_data(seed_candidates, recognized_seeds, target=True)
+            source_row, source_partition, detection, source_tree = _one_data(
+                source_candidates, recognized_sources)
+            seed_row, seed_partition, _, seed_tree = _one_data(
+                seed_candidates, recognized_seeds, target=True)
         except fat.SimulationError as exc:
             raise fat.SimulationError(str(exc), {"source_candidates": source_candidates,
                                                "seed_candidates": seed_candidates}) from exc
@@ -366,15 +466,23 @@ def simulate_card(source_img, seed_img, expected_seed_sha, backup_dir, new_outpu
         # exists yet. The same FAT simulator performs the verified backup
         # and non-overwriting file restore into a private selected extent.
         restored_partition = scratch / "restored.img"
+        source_kind, seed_kind = _filesystem_kind(source_row), _filesystem_kind(seed_row)
+        if seed_kind == "fat32" and source_kind != "fat32":
+            raise fat.SimulationError("non-FAT source requires a fresh exFAT target in this simulation")
 
         def retain_original(verified_backup):
             _retain_card_backup(source, source_id, source_sha, source_layout,
                                 source_row, verified_backup, cli)
 
         try:
-            result = fat.simulate(source_partition, seed_partition, fat._digest(seed_partition),
-                                  backup, restored_partition, cli=cli,
-                                  after_verified_backup=retain_original)
+            if seed_kind == "fat32":
+                result = fat.simulate(source_partition, seed_partition, fat._digest(seed_partition),
+                                      backup, restored_partition, cli=cli,
+                                      after_verified_backup=retain_original)
+            else:
+                result = _fresh_exfat(source_tree, seed_tree, seed_row,
+                                      seed_layout["sector_size_bytes"], backup,
+                                      restored_partition, cli, retain_original)
         except fat.SimulationError as exc:
             raise fat.SimulationError(str(exc), {"source_candidates": source_candidates,
                                                "seed_candidates": seed_candidates,
@@ -387,6 +495,8 @@ def simulate_card(source_img, seed_img, expected_seed_sha, backup_dir, new_outpu
             "source_candidates": source_candidates, "seed_candidates": seed_candidates,
             "source_data_index": source_row["index"], "target_data_index": seed_row["index"],
             "source_firmware": detection["firmware"], "partition_restore": result["restore"],
+            "source_filesystem": source_kind, "target_filesystem": seed_kind,
+            "target_metadata": result.get("metadata", "FAT mtime precision; file bytes and names"),
             "outside_extent_byte_exact": False,
             "card_backup": card_backup["receipt"],
             "original_image_preserved": True,
@@ -406,18 +516,15 @@ def simulate_card(source_img, seed_img, expected_seed_sha, backup_dir, new_outpu
                     raise fat.SimulationError("final card layout differs from the seed", receipt)
                 final_row = next(row for row in final_layout["partitions"]
                                  if row["index"] == seed_row["index"])
-                fs = final_row["filesystem"] or {}
-                if (fs.get("type") != "vfat" or fs.get("version") != "FAT32"
-                        or fs.get("status") != "identified"):
-                    raise fat.SimulationError("final data extent is not the expected FAT32", receipt)
+                if (_filesystem_kind(final_row) != seed_kind
+                        or (seed_kind == "exfat" and (final_row["filesystem"] or {}).get("label") != "BIRD-DATA")):
+                    raise fat.SimulationError("final data extent is not the expected filesystem", receipt)
                 readback = stage / "readback.img"
                 got = _extract(staged, staged_id, final_row, readback)
                 if got != result["output_sha256"]:
                     raise fat.SimulationError("whole-card data extent differs from verified partition", receipt)
-                fat._clean(readback)
                 projection = stage / "readback"
-                projection.mkdir()
-                fat._run("mcopy", "-s", "-m", "-i", readback, "::/", projection)
+                _project_partition(readback, projection, seed_kind)
                 if fat._migrate(cli, "detect", projection)["firmware"] != "birdos":
                     raise fat.SimulationError("restored card no longer carries the expected data marker", receipt)
                 if fat._read(source, source_id) != source_sha or fat._read(seed, seed_id) != seed_sha:
