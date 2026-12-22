@@ -1191,3 +1191,20 @@ Name groups include short-lived helpers and can merge processes. Check
 individual mappings, scope membership and driver allocations before
 attributing growth. A different idle service set invalidates a leak
 comparison even on one boot.
+
+#### Original Lynx fixture (experimental)
+
+`frame-roms/FrameLynx.c` is an original geometry/controller and audio
+diagnostic using the open cc65 Lynx drivers, also available as a silent
+control. Supply the exact verified Debian cc65 2.19-2 amd64 package
+locally; the builder checks package and resulting ROM SHA-256 and
+writes only the new scratch file:
+
+```sh
+python3 -B tools/a53/frame-roms/build-lynx.py "$CC65_PACKAGE" /absolute/new/scratch/Frame.lnx
+python3 -B tools/a53/frame-roms/build-lynx.py --silent "$CC65_PACKAGE" /absolute/new/scratch/FrameSilent.lnx
+```
+
+No automatic downloads or generated ROM in Git. The optional
+`BIRD_CC65_PACKAGE` host fixture checks two independent builds of each
+variant. See [ordinary measured Lynx replay](../../docs/RETROARCH_LATENCY.md#original-active-lynx-diagnostic-task-69).

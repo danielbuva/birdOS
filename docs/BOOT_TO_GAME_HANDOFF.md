@@ -2527,3 +2527,13 @@ loaded, first software picture and call 603 (nominal ten seconds at
 60.25 fps) all 648,848 B, 1,048,576 B arena capacity, zero allocator
 mmap bytes at all five stages. Not PSS/RSS or static mapped bytes, not
 proof of savings. No production change or hardware result.
+
+#### Lynx allocator baseline (task 78, ARM64 QEMU-user)
+
+Actual selected Handy with the [original active diagnostic](RETROARCH_LATENCY.md#original-active-lynx-diagnostic-task-69).
+The separate glibc allocator observer matches all 720 ordinary active
+rows. Metadata live 82,768 B; initialized 83,840 B; loaded 1,170,816 B
+and first picture/600 calls 1,170,944 B. From load, allocator mmap
+266,240 B (one mapping) and arena capacity 2,097,152 B.
+Not PSS/RSS, cold-card reads or device timing; no demonstrated removable
+allocation. Needs Mac: matched resident memory on native SYSTEM.

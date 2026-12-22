@@ -452,6 +452,25 @@ class ContinuityCompatibility(unittest.TestCase):
 
 
 class Cartridges(unittest.TestCase):
+    def test_original_lynx_fixture(self):
+        package = os.environ.get("BIRD_CC65_PACKAGE")
+        if not package:
+            self.skipTest("supply the pinned Debian cc65 package")
+        if sys.platform != "linux" or platform.machine() not in ("x86_64", "amd64"):
+            self.skipTest("pinned cc65 is a Linux amd64 toolchain")
+        if not shutil.which("dpkg-deb"):
+            self.skipTest("needs dpkg-deb")
+        builder = ROOT / "tools/a53/frame-roms/build-lynx.py"
+        with tempfile.TemporaryDirectory() as folder:
+            for flags in ([], ["--silent"]):
+                first, second = (Path(folder) / name for name in ("one.lnx", "two.lnx"))
+                for path in (first, second):
+                    subprocess.run([sys.executable, "-B", builder, *flags, package, path],
+                                   check=True)
+                self.assertEqual(first.read_bytes(), second.read_bytes())
+                first.unlink()
+                second.unlink()
+
     def test_original_ngp_fixture(self):
         archive = os.environ.get("BIRD_NGPCRAFT_SOURCE")
         if not archive:

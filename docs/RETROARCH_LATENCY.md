@@ -906,3 +906,57 @@ and resets last DAC values to current DAC values. This explains the
 source-level omission, not an isolated causal patch or audible quality
 judgment. Retain current state policy/allowlist and flash ownership;
 report only. No default, release or hardware claim.
+
+### Original active Lynx diagnostic (task 69)
+
+**Experimental, host build and ARM64 QEMU-user execution, not device
+timing.** Original GPL-2.0-or-later [diagnostic source](../tools/a53/frame-roms/FrameLynx.c)
+uses the open cc65 static TGI and joystick drivers, draws a moving
+square and independent bar, and generates a square tone using the
+console audio channel. No external BIOS, commercial content or
+generated ROM is included. Verified Debian snapshot package
+`cc65_2.19-2_amd64.deb`, SHA
+`b3923a7a4a434e3cefc9a1e444b3b799893341b006c708a2ec3eb1ff91ef8b0f`:
+the binary reports V2.18; this is not an upstream source compiler build.
+Two independent clean builds matched in both variants (3940 B audio
+and 3820 B silent). Exact hashes in [builder](../tools/a53/frame-roms/build-lynx.py).
+
+Actual selected Handy pin `fca239207e9c111da3e85d2faf0b1b9d7524e498`,
+source archive SHA `0e73ed43f7a2768130e110ef6a84d7df8850976daa328405f5e89a2d6db4cb96`,
+selected emuelec/battery patches, Debian AArch64 GCC/G++ 14.2,
+frontend header SHA `d45613a8…`. Stripped core 805,560 B, SHA
+`7bb6d2744e01ba1f77f39f97af1156f08ecfb6f7796c8d0ccaa37a39945b38c7`.
+QEMU-user 10.0.13; internal HLE fallback was used, external BIOS absent.
+Right+A uses libretro mask 384 in this selected core.
+
+| 720 ordinary callbacks | Distinct pictures | Audible | Pressed |
+| --- | ---: | ---: | ---: |
+| Silent idle | 69 | 0 | 0 |
+| Silent Right+A | 622 | 0 | 96 |
+| Audio idle | 69 | 717 | 0 |
+| Audio Right+A | 622 | 717 | 96 |
+
+Active vs idle changes 715/720 picture rows in both variants; audio
+variant changes 685/720 audio rows. The separate allocator observer
+matches ordinary rows. Fresh normal state writer and reader close
+normally; state 134,422 B, SHA
+`163d8cd33b00d0228a501f4ac777bc3d1ac8ecc3a8b82d3e79995c98d694f900`.
+Following 240 callbacks match 239/240 pictures, 0/240 audio/full rows.
+This shows ordinary replay is not exact, not a judgment about perceived
+audio or a failure to preserve saves.
+
+The existing ordinary slow restore/ahead/preempt comparison meets the
+activity gate in each 600-callback mode but is nonexact:
+
+| Mode | Picture differences / compared | Audio differences / compared | State differences / compared |
+| --- | ---: | ---: | ---: |
+| Restore | 600/600 | 600/600 | 0/30 |
+| Ahead | 0/516 | 515/516 | 0/30 |
+| Preempt | 0/516 | 487/516 | 0/29 |
+
+65,536 B system RAM matches compared ordinary frames in all three
+modes. SAVE_RAM exposes zero bytes; cartridge persistence is untested.
+Equal serialized bytes are not proof that output is exact. Preserve
+current state policy and existing allowlist; no default or production
+change. Needs Mac: native SYSTEM matched gameplay, sound, ordinary
+state replay and actual provider-owned persistence on the handheld.
