@@ -329,6 +329,35 @@ therefore add a useful normal-work control, distinct from a measured
 save/query cost or any device timing. Snes9x/Yabasanshiro and full
 frontend comparison remain unmeasured.
 
+**Snes9x selected build and Saturn scope.** The current Snes9x recipe
+selects a ROM-load patch, not a state-continuity patch; ordinary frame
+bodies are not changed by that selected patch. A fresh verified
+current-source rootless AArch64 GCC14.2 link needed the target zlib
+headers/library (Debian signed ARM64 1.3.1), which were absent in the
+first build attempt. The actual selected build then linked, SHA-256
+`a8e84c5a9e3383fd3a36d6ca3d61dad14efe0fb47af903376052c4064b189ed1`.
+Original `Frame.sfc`, SHA-256
+`24a01d0fc5a461f703e51e8aa28a408dacdcb6b8c6c2a4c9537856e2dae2cd3f`,
+120 warm/240 normal calls, pulse input: 240 distinct picture digests,
+240 sound-active observations and 32 pressed replies. The selected
+current build's confirmed ordinary marked rows at indices 120/135
+count 6,888,413 and 6,886,073 guest dispatches. This is an unpaired
+current baseline, not a before/after continuity claim. Keep the
+selected load checks; no old load regression reproduced here.
+
+The Saturn/Yabasanshiro state change does affect ordinary work (the
+default follow sound thread polls during normal play, and cold/new
+dynamic compilation preserves the emulated memory-cycle counter).
+Other changes restore interrupt and sound continuation. The separate
+sound-thread patch must remain in both arms of any comparison.
+The existing authored headless CPU/sound probe uses dummy display
+callbacks; the selected recipe's ARM64 dynarec/GLES renderer and real
+frontend context are not established by that probe. A headless
+ordinary CPU/audio comparison has a useful but narrower contract:
+same follow mode, separate cold/warm execution and exact output,
+no pretend full-frame rendering or device-timing claim. Matched
+Saturn runtime and full frontend remain open.
+
 The frontend is small. At one instruction per cycle 200,000 of them are 0.14 ms at
 1416 MHz (**model**), so none of this is worth a millisecond. It is worth battery,
 because it runs 60 times a second in every game.
