@@ -114,6 +114,11 @@ Presets therefore differ in size, not in speed. The page must not say otherwise.
 - **A part an older card never heard of is installed.** The choice file says
   yes or no to every part of the build it was made from, so an update never drops
   something a card had.
+- Build readback also checks the pack ID and common release header.
+  Use `python3 -B tools/system/alpha-parts.py full-tree --verify base-tree parts --release BUILD`
+  with the exact build label after extracting all generated pack archives.
+  This is a host-only identity check, not proof of an authenticated
+  runtime mount or a substitute for signed payload verification.
 
 ### In the browser
 

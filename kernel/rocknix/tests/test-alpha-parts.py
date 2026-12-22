@@ -146,6 +146,18 @@ with tempfile.TemporaryDirectory() as d:
         assert (books/"payload").samefile(books/"hardlink")
         verify = lambda: tool["verify"](full, tree, tmp/"readback")
         assert verify()["packs"] == len(parts)
+        assert tool["verify"](full, tree, tmp/"readback",
+                              release="v0.1.0-alpha.1-ifixed")["packs"] == len(parts)
+        fail(lambda: tool["verify"](full, tree, tmp/"readback", release="v0.1.0-alpha.1-iother"),
+             "wrong pack build label")
+        header = tmp/"readback/koreader/pack.tsv"
+        original_header = header.read_bytes()
+        header.write_bytes(original_header.replace(b"id\tkoreader\n", b"id\tppsspp\n", 1))
+        fail(verify, "wrong pack identity")
+        header.write_bytes(original_header.replace(b"release\tv0.1.0-alpha.1-ifixed\n",
+                                                   b"release\tv0.1.0-alpha.1-iother\n", 1))
+        fail(verify, "wrong pack build label")
+        header.write_bytes(original_header)
         extra = put(books, "extra")
         fail(verify, "pack file inventory differs")
         extra.unlink()
@@ -183,4 +195,4 @@ with tempfile.TemporaryDirectory() as d:
     (full/"usr/bin/ppsspp").unlink()
     fail(lambda: plan(full), "missing or indirect part root")
 
-print("PASS six disjoint parts, exact logical file replay, and embedding of each part")
+print("PASS disjoint parts, exact logical file replay, and embedding of each part")
