@@ -791,3 +791,50 @@ reset (`:445–479`) clears those separately. These missing values are
 candidate explanations for sound continuity, not individually isolated
 causes. Do not change state format or allowlist on this evidence.
 Report only; no default, public artifact or hardware change.
+
+
+### Ordinary Virtual Boy gameplay (task 69)
+
+**Host/guest-user:** actual selected Beetle VB pin
+`8f837ebc077afdd6652efb2827fd8308a07113ca`, rootless AArch64
+GCC/G++14.2, pinned frontend header, explicit pinned version string,
+QEMU-user 10.0.13. Stripped ELF 226,192 bytes, SHA-256
+`c81050209545cda120f335da83da0230a4e9f7e177d153b975d31b8ae20bb568`.
+Creator's [Virtualcraft v1.0.1](https://github.com/supermochi64/virtualcraft/releases/tag/v1.0.1)
+standalone 2 MiB ROM matched the published SHA-256
+`dab4adbbee38f0584283979f313d4b6d505728ac247f09dd6d57da808c56dcac`.
+[Source at `49bfe4a`](https://github.com/supermochi64/virtualcraft/tree/49bfe4a75f248d5088e102bac8842408090fb615)
+licenses original code, graphics/font and music MIT;
+[CREDITS](https://github.com/supermochi64/virtualcraft/blob/v1.0.1/CREDITS.md)
+attributes block sounds to Minetest under CC BY-SA 3.0, CC BY 3.0 and
+CC0. No commercial BIOS or ROMs, and no artifact redistribution.
+
+An ordinary one-time Start press at calls 120–127 (title only accepts
+Start after 20 vblanks; `src/title.c:94–131`), then directional movement
+and short A/B presses from 240 onward, was compared with idle. Actual
+local software-frame capture at call 300 confirmed idle was still the
+Virtualcraft title/“Press Start” screen while active was inside the
+3D world with crosshair, grass and inventory. Call 600 shows the
+cobblestone selection. Capture and separate allocator-observed runs
+matched all ordinary active callback rows; no screenshot is retained.
+
+| 720 calls | Distinct picture digests | Sound-active | Pressed observations |
+| --- | ---: | ---: | ---: |
+| Active | 116 | 575 | 488 |
+| Idle | 131 | 575 | 0 |
+
+591 picture rows and 436 audio rows differed between active and idle.
+Title animation is not a gameplay witness by itself; the local captures
+establish the active scene. A genuine normal game-state write after
+call 480 and fresh reader both closed normally, state 395,675 bytes,
+SHA `146fcc19b02b3225a856259ba1f1901c78e48abce73a8fffb327958c85de711c`.
+Following 240 callbacks: video 240/240 exact, audio and complete rows
+0/240, first audio difference at call 480. This is output digest
+non-equivalence, not a subjective auditory-quality measurement.
+`mednafen/vb/vsu.c:477–519` serializes waveform/channel registers,
+positions, dividers and counters, but not `last_output`, `last_ts` or
+the two Blip accumulator/buffer states; `libretro.cpp:1967–1998`
+recomputes next event timestamps but does not serialize the two `sbuf`
+buffers. Those are plausible sources of the observed ordinary audio
+continuity gap, not isolated causes. Report only; preserve current
+state/allowlist, no core change and no hardware claim.

@@ -2500,3 +2500,18 @@ or selected recipe change. Before reconsidering, compare matched
 cold/warm card launches, residency and late pictures on the native
 system, including ordinary controls, music, save continuity and the
 actual 2bpp/4bpp consumers. No hardware or installed-state claim.
+
+
+#### Virtual Boy allocator baseline (task 78, ARM64 QEMU-user)
+
+The real selected Beetle VB ran the creator's active Virtualcraft
+workload ([ordinary scene and state evidence](RETROARCH_LATENCY.md#ordinary-virtual-boy-gameplay-task-69)).
+The normal and separate glibc allocator observer outputs match all 720
+rows; local frame capture confirms entry into gameplay. `mallinfo2()`:
+metadata live 95,344 B/mmap 0, init 96,352 B/mmap 0; load, first
+software frame and call 503 (nominal 10 seconds at 50.27 fps) all live
+892,944 B and mmap 5,582,848 B (three mappings), arena capacity 1,048,576 B.
+This is target allocator accounting, not PSS/RSS, mapped core static
+data or physical timing. It does not locate a removable allocation;
+retain behavior and measure actual resident pages on native SYSTEM
+before proposing an optimization. No production change.
