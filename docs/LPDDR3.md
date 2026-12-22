@@ -64,8 +64,65 @@ today. Trying the other type would mean putting the wrong voltage on RAM.
 
 **LPDDR3 settings.** 672 MHz and ROCKNIX's LPDDR3 values for these boards,
 the same as in the [ROCKNIX fork](https://github.com/Jacob-Matthew-Cook/distribution/releases/tag/h700-dram-detect-20261006)
-that boots both types. Nobody has compared them with the boot0 of an
-LPDDR3 RG34XX-SP yet.
+that boots both types. They match the LPDDR3 set in Anbernic's current
+RG34XX-SP boot0 except for two trained delays, see
+[below](#compared-with-knullis-march-fix).
+
+## Compared with Knulli's March fix
+
+Analysis, 2026-12-22. No loader change follows from it.
+
+Knulli fixed 1 GB units ([#481](https://github.com/knulli-cfw/distribution/issues/481))
+by shipping a newer Anbernic boot0, not source: knulli-linux `d2c9262`
+(17 March 2026, "Updated H700 boot0 and dts for new updated H700 devices
+(different RAM config/speed)") replaced every H700 `boot0.img`. For the
+RG34XX-SP, `572015ab…` became `9565c453…`. Knulli runs Anbernic's boot0 and
+U-Boot from stock firmware, so there was no mainline change to copy.
+[boot0-dram.py](../kernel/uboot-fast/check/boot0-dram.py) reads both:
+
+* **Before:** strap selection off (DRAM.ext mode 0). boot0 always used its
+  LPDDR4 header set, so an LPDDR3 unit stayed dark. That is the failure in #481.
+* **After:** mode 1. boot0 reads PH6, PH7, PH8 and PH10 with pull-ups and takes
+  set `PH6 | PH7 << 1 | PH8 << 2 | PH10 << 3`: 14 (PH6 low, the rest high) is
+  LPDDR3, 15 (all high) is LPDDR4, 1 to 13 a generic DDR3 set at 792 MHz.
+  This confirms that the new units are LPDDR3 and that PH6 low selects it.
+
+The DRAM.ext layout comes from [SenkOS's notes](https://github.com/HookedBehemoth/SenkOS/blob/master/docs/straps.md)
+and matches these files byte for byte.
+
+| Field mainline uses | 0110 `lpddr3_para` | boot0 set 14 |
+| --- | --- | --- |
+| clk, type | 672, LPDDR3 | 672, LPDDR3 |
+| dx_odt, dx_dri, ca_dri | 0x06060606, 0x0d0d0d0d, 0x1919 | same |
+| odt_en | 0x9988eeee | same |
+| tpr0–tpr3 | 0, 0, 0x1, 0 (default voltage) | same |
+| tpr6 (vref) | 0x2fb08080 | same |
+| tpr10 (training steps) | 0x402f4489 | same |
+| tpr11 (write bit delays) | 0x10121013 | 0x0e0e0f0e |
+| tpr12 (read bit delays) | 0x0d0e0d0e | 0x0f10110f |
+
+We keep ROCKNIX's tpr11 and tpr12. boot0 trains both on every cold start and
+writes the result back to its header: the same LPDDR4 field is 0 in set 15,
+then 0x1c1f1f1b, 0x22262523 and 0x23262723 in the headers of three trained
+images. So set 14 holds starting values. With tpr10 = 0x402f4489, mainline
+applies tpr11 and tpr12 as fixed delays and runs only read calibration
+(`dram_sun50i_h616.c`, v2026.01). It needs trained values, as our LPDDR4
+`TPR11` 0x1b1f1e1c sits next to boot0's trained 0x1c1f1f1b. ROCKNIX's look
+like trained values, and SenkOS reports that an LPDDR3 RG40XX H boots
+mainline with them. That is another board, so only an LPDDR3 RG34XX-SP
+can settle it.
+
+Two more differences, both unverified:
+
+* **Mode registers.** Set 14 holds MR1 0xc3, MR2 0x06, MR3 0x01. Mainline
+  writes MR1 0x83, MR2 0x1c (RL 14, WL 8), MR3 0x01. boot0 may compute its
+  own at run time; we did not disassemble it.
+* **Strap.** The SPL decides on PH6 alone. boot0 picks LPDDR3 only for set 14.
+  A board with PH6 low and another pin low would get LPDDR3 from us and DDR3
+  or LPDDR4 from boot0. No shipping SP is known to do that, and both
+  choices would fail training rather than damage RAM, so the loader stays
+  as it is. [strap.py](../kernel/uboot-fast/check/strap.py) now reads all
+  four pins and says STOP if the two would disagree.
 
 ## Cost on LPDDR4 units
 
@@ -119,18 +176,21 @@ Everything is on the SD card. If a unit stays dark, put in another card, or
 restore this one in a reader. Nothing is written to the handheld.
 
 1. **Before any write**, run [strap.py](../kernel/uboot-fast/check/strap.py)
-   as root on B or C. Expect `PH6 high: LPDDR4` and 1100000 uV. Anything
-   else means the strap is not what we think. Stop there.
+   as root on B or C. Expect `PH6 high: LPDDR4`, `boot0 set 15` and 1100000 uV.
+   Anything else means the strap is not what we think. Stop there.
 2. Install the new Linux device tree with the current loader. Expect
    `vdd-dram` still at 1100000 uV.
 3. Write the loader to B's card with its backup and restore script at hand,
    as [the loader page](../kernel/uboot-fast/README.md#writing-a-card) describes.
    Check that the RAM size, the rail and the [training record](../kernel/uboot-fast/check/dram-training.py)
    match the old loader. Compare 5 power-ons and 60 restarts with it.
-4. **On an LPDDR3 unit**, first read the DRAM settings in boot0 on its stock
-   card (type 7 is LPDDR3) and compare them with `lpddr3_para` in the patch.
-   Then boot a card prepared the same way as B's. Expect 1200000 uV in Linux and the
-   right RAM size.
+4. **On an LPDDR3 unit**, first run [boot0-dram.py](../kernel/uboot-fast/check/boot0-dram.py)
+   on its stock card in the Mac's reader (`sudo python3 -B kernel/uboot-fast/check/boot0-dram.py /dev/rdiskN`).
+   Expect `chosen when PH6 low, PH7 high, PH8 high, PH10 high` under set 14 and
+   no difference but tpr11 and tpr12. If the stock card's header itself is
+   type 7, its tpr11 and tpr12 are that unit's trained delays: note them.
+   Then boot a card prepared the same way as B's and run strap.py: expect
+   `PH6 low: LPDDR3`, `boot0 set 14`, 1200000 uV and 1024 MiB.
 5. Run [load.sh](../kernel/uboot-fast/check/load.sh) on the LPDDR3 unit, then
    cold starts, restarts and standby. Only that unit can qualify the LPDDR3
    settings.
