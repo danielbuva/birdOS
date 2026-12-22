@@ -82,6 +82,71 @@
     "restriction": "redistribution-unconfirmed",
     "sha256": "c9010df18c86ab98ea77c1960b17ddde381f2ac57120792c266a87b518d0b86b"
   },
+  "core/dosbox_pure.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/dosbox_pure.tgz:LICENSE, sha256:61e0922747762a12e88a47ab66ef4ed026148361900440086b4863145973a374",
+      "core/dosbox_pure.tgz:DOSBOX-AUTHORS, sha256:f6481008f772b0783585a8b583dd5dfa3ee986830aa71e19eed6300d16dc0203",
+      "core/dosbox_pure.tgz:README.md, sha256:dbe35fea2f1f79d8aeb7f9a4d595acc9b3e86bc5f05677ae6301f2e6f6f522f6",
+      "core/dosbox_pure.tgz:dosbox_pure_libretro.cpp, sha256:340075a89d5a15f7c4adba11a52ea61c47f7c3853e37ee672e2081c964f7f9ca",
+      "core/dosbox_pure.tgz:include/config.h, sha256:e54a0f4f2c24e18eebb3a7754b4bbe0a7d3828859eefe1f5fdaf7170948df6be",
+      "core/dosbox_pure.tgz:src/gui/midi.cpp, sha256:52e2038a5670545193362e3ddd6efb688aa56c723edb4f4683599289d1085817",
+      "core/dosbox_pure.tgz:src/gui/midi_mt32.h, sha256:4310b45fa01f8436b066ac71d899e301b5af66c007b18858bd3ada434ce8c1ca",
+      "core/dosbox_pure.tgz:src/gui/mt32emu.h, sha256:e5d7ae0d9abd6ce0907bdee41b97c446a1aa3bd9e653ff4e388803b2a47ad4f3",
+      "core/dosbox_pure.tgz:src/gui/midi_tsf.h, sha256:e3543854393b7be01f39ccacf834c2fb4c4a87f0bb91b30ab1a0cc8e0cd525ba",
+      "core/dosbox_pure.tgz:src/gui/tsf.h, sha256:70d55963c98f60ebb81518eaa1f25d46888d5180eb5f5289fd6b74ffc177d197",
+      "core/dosbox_pure.tgz:src/hardware/nukedopl3.cpp, sha256:a803cf19c258c75cd2e4139165e347afc8d0ccf86843dc9fbd493ba13d7de067",
+      "core/dosbox_pure.tgz:src/hardware/adlib.cpp, sha256:d045c0d30dd79de9dd2ef249b8d82f8496e0416a60920fcaa24644415003651e",
+      "core/dosbox_pure.tgz:src/dos/stb_vorbis.inl, sha256:22e66f70172660c70bfbd7b5bbfcd8918647143db949fce9259864feeee5177f",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/dosbox-pure-lr/package.mk, sha256:576e95d2e470f1252cf4d95d525ee48a4791d6c38ddd39dc9b573a40c355e7e5",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core",
+      "include/config.h enables MIDI TSF, MIDI MT32 and Nuked OPL3; source includes these implementations, so match exact combined core and LGPL obligations. README requires externally supplied MT-32 control/PCM ROMs or SoundFont, no .rom/.bin/.sf2 media found in exact archive; do not package those without verified permissions"
+    ],
+    "license": "GPL-2.0-or-later DOSBox Pure; LGPL-2.1-or-later MT32Emu and Nuked OPL3; MIT TinySoundFont; MIT or Unlicense stb_vorbis; verify combined output obligations and preserve notices",
+    "patches": [],
+    "restriction": "redistribution-limited",
+    "sha256": "f1591a71ad8dcfc652a46f6b34aad6f0b5785e4ea59eb4ad5e5b1dbb567d85da"
+  },
+  "core/fake08-z8lua.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/fake08-z8lua.tgz:README.md, sha256:234b56721fded0ced3be07479a60c70c3cc69f782a2f05205e64fa12125d2658",
+      "core/fake08-z8lua.tgz:lua.h, sha256:948f9394d0b11543bb4c301f872fef2681e3297d53421ec36a8e8d04c685085d",
+      "core/fake08-z8lua.tgz:eris.c, sha256:5c0e6aef314c9c9aff97af9ba0bd9fdf54052832a46732bb29006a9de7318a3d",
+      "core/fake08-z8lua.tgz:lpico8lib.c, sha256:efde49ece58689ecc15ae2e6b6b7a016eecebf81296a6ed1552494de341f4209",
+      "core/fake08-z8lua.tgz:lapi.c, sha256:84ed199581efc4ec15565a9f418bf1a4fc603b9dce6c89a3f9e52dd27c2ab869",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/fake08-lr/package.mk, sha256:c37bbb4aa37a005b571b43b7decc234517f3fc340444a7f3257ccb58b68b4c99",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core",
+      "tools/system/cores.lock: exact nested libs/z8lua input; exact FAKE-08 platform/libretro/Makefile.common lists eris.c, lpico8lib.c and Lua sources; source-file notices reviewed, no separate top-level license document found in nested archive"
+    ],
+    "license": "MIT Lua 5.2.4 and Eris 2013\u20132015 persistence; separate WTFPL-2 Zepto8 lpico8lib.c notice; match candidate file-level terms",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "3a1eda788e024de36dbaef930fc24eb12eb9c1f4f9467b40f9d703a3bcd9b053"
+  },
+  "core/fake08.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/fake08.tgz:LICENSE.MD, sha256:1884b0375588a1cbd536557991a037b2f747a2eda7f13bf93c3fd46e6b7ca139",
+      "core/fake08.tgz:README.md, sha256:ca1517c855f4f019c3ab5c68059d5446964af0290de4397211f8ca2d112ea2ce",
+      "core/fake08.tgz:platform/libretro/Makefile.common, sha256:1d6b4cb2a9ef8d78c6fe00358b2e584150b9bec562a81dde457b5c1ca916bfbd",
+      "core/fake08.tgz:source/graphics.cpp, sha256:3355bfe914e2405af6571d14ba21781637b66ffc8d26fa80d558df8e8ea458b1",
+      "core/fake08.tgz:source/fontdata.cpp, sha256:a6e419c69313ce380eea4325e81a25fe486b05461b181524aab1ac6a62a667de",
+      "core/fake08.tgz:source/FakoBios.h, sha256:6c9fac7a3e7506161e541df3b9e8c59716519636d4e25a31eda2642c191da8a5",
+      "core/fake08.tgz:source/cart.cpp, sha256:c4abf3e44286dfaac3d236f782dee021f197059da95152e0a4541bdd7b3cec02",
+      "core/fake08.tgz:libs/lodepng/LICENSE, sha256:bdafa318b8e637d600ca1b60545e894881977a16a16b74809c95e805701621e3",
+      "core/fake08.tgz:libs/miniz/LICENSE, sha256:6f20fa7672b00e2e975c291df737cf227addf3ad32e36fef3fe0f416e4664d3d",
+      "core/fake08.tgz:libs/simpleini/SimpleIni.h, sha256:8b4239fe8c4df8fbb8969424160a0d11061ac1c6a7e3f35a64091e74a10778b5",
+      "core/fake08.tgz:carts/ld45.p8, sha256:7223678a225404ba24955d191d70798fd8beff539f306a97a144c8a3ee54ae5f",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/fake08-lr/package.mk, sha256:c37bbb4aa37a005b571b43b7decc234517f3fc340444a7f3257ccb58b68b4c99",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core",
+      "LICENSE.MD names CC BY-SA 3.0 code from StackOverflow; source/graphics.cpp oval/ovalfill references that answer and is compiled by libretro. FakoBios.h credits PicoLove, fontdata.cpp credits tac08 and source/cart.cpp references Zepto8; retain underlying notices, review attribution/combined licensing and original font provenance. Archive contains separately credited LD45 cart by dps2004 and other test/cart/media assets; exact source-offer asset permissions not verified, do not treat top-level MIT as universal grant. README states no relation to Lexaloffle PICO-8."
+    ],
+    "license": "MIT FAKE-08; top-level notice lists MIT/WTFPL-2/Zlib/ISC components and CC BY-SA 3.0 oval drawing code, bundled LodePNG Zlib-style and miniz MIT; embedded/imported font, BIOS and cart/test asset source-offer scope requires review",
+    "patches": [],
+    "restriction": "redistribution-unconfirmed",
+    "sha256": "1aaa59d2a2f4f2fd63d907cef5e31e167cbd50aa3e25369e8c2b709d183718e4"
+  },
   "core/fmsx.tgz": {
     "evidence": [
       "tools/system/cores.sh",
@@ -206,6 +271,35 @@
     "restriction": "none-recorded",
     "sha256": "c4364e8f998c265d6af75362185ffb55cd2903aa2b951d86e2bee8b0d21034f8"
   },
+  "core/neocd.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/neocd.tgz:LICENSE.md, sha256:e16063f10233eff1a6c2f921341cbf57616d96c035d010182c29ade95c038211",
+      "core/neocd.tgz:README.md, sha256:4a9b334800ef52815cbce89a8bd53810f3d51e0431f4b74c5a1d99d16ee8baa7",
+      "core/neocd.tgz:Makefile.common, sha256:b949ee497287e00c1deef9dbb20c1a71964cc5fc7060c146775724afb1febe4e",
+      "core/neocd.tgz:src/3rdparty/z80/z80.cpp, sha256:9ee4858df144798fd08f2372c5352ffa775a60d67fc3105d2883f492a3f259ee",
+      "core/neocd.tgz:src/3rdparty/ym/ym2610.cpp, sha256:8d1ddc3c304f36e77fbd60813e13e5d837775199817647df93e5f62cab7f07e2",
+      "core/neocd.tgz:src/3rdparty/ym/ym2610.h, sha256:89651e19ad2770a5bc288819c0ea843dc486f27b1927e3acb44d019111b8c68e",
+      "core/neocd.tgz:src/3rdparty/musashi/m68kcpu.c, sha256:f5669d87a56c0d0f0a328092de1ee14a2113149c610a6ae188c2e79cdf451ae8",
+      "core/neocd.tgz:src/3rdparty/musashi/softfloat/softfloat.c, sha256:a9249098c1be64f346a20d72250be47e779764819afed2c6ecce7f8687476db6",
+      "core/neocd.tgz:src/3rdparty/musashi/softfloat/README.txt, sha256:c71e555b87858bcbd6629ca2a1b181babaf8fe129172c15489a9eeeb56a6dc1f",
+      "core/neocd.tgz:deps/libchdr/LICENSE.txt, sha256:e3989a7aee74a91b8cdbdfe204a6b8d03288863ec7533a21c51f1a987ba73539",
+      "core/neocd.tgz:deps/libchdr/deps/lzma-24.05/LICENSE, sha256:06721414a6decad6d6677feb470f01f47126e154d895d85bc1e17628697715e5",
+      "core/neocd.tgz:deps/libchdr/deps/zlib-1.3.1/LICENSE, sha256:845efc77857d485d91fb3e0b884aaa929368c717ae8186b66fe1ed2495753243",
+      "core/neocd.tgz:deps/libchdr/deps/zstd-1.5.6/LICENSE, sha256:7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8",
+      "core/neocd.tgz:deps/libchdr/deps/zstd-1.5.6/COPYING, sha256:f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505",
+      "core/neocd.tgz:deps/libogg/COPYING, sha256:d2ab5758336489da61c12cc5bb757da5339c4ae9001f9bb0562b4370249af814",
+      "core/neocd.tgz:deps/libvorbis/COPYING, sha256:ec1815db59fcd302846df949d7424876cb2e2dc5ed1606c5fb0b36787b1cf43a",
+      "core/neocd.tgz:deps/minizip/unzip.c, sha256:4db05ffd001e5eb77a25735a5c46725e8a42a909caa3145e344b2d0d86c2577e",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/neocd_lr/package.mk, sha256:4624c696daf6cd4f459e42fc543190195533fe8c5193824cad1fd04f4d0b019c",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core",
+      "Makefile.common includes Z80, YM2610, Musashi SoftFloat and separate codecs. Z80 header explicitly restricts non-commercial use despite top-level LGPL; no commercial permission evidenced. YM2610.cpp credits authors and MAME fm.c without explicit grant in its header; related header is GPL-2.0-or-later, exact source combination scope requires owner review. README requires externally supplied NeoGeo CD BIOS; do not assume external BIOS/image permissions."
+    ],
+    "license": "LGPL-3.0 repository license; bundled Z80 non-commercial freeware with author credit, modification marking, commercial permission contact and retroactive-change clause; SoftFloat Release 2b indemnification/derivative notice; MAME-derived YM2610 copyright/license scope not established; separate Musashi MIT, libchdr/libogg/libvorbis BSD, LZMA public domain, zlib, Zstd alternative BSD/GPL and MiniZip notices",
+    "patches": [],
+    "restriction": "non-commercial",
+    "sha256": "177962cd2af9340a52f3871111f0362797bdd59278ca0014faf74adf0e6a9b9e"
+  },
   "core/nestopia.tgz": {
     "evidence": [
       "tools/system/cores.sh",
@@ -312,6 +406,26 @@
     ],
     "restriction": "non-commercial",
     "sha256": "e65a13d9e14815851ef9e53097f6ab4fbd72d0750403ee6775511de7e2058927"
+  },
+  "core/prosystem.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/prosystem.tgz:License.txt, sha256:9fae8c2ae211ea4b3515621484bb0a558a0ca62d05c9534265c7e223bdf981b0",
+      "core/prosystem.tgz:README.md, sha256:8b5f346948873f1a4bf82589e9ce5569e0df0362e9b1bb7970db8e980b96f4e1",
+      "core/prosystem.tgz:core/ProSystem.c, sha256:b710bccc81eeec111d9414b07cd93d420a30880d58be5745feb1536cf0f4dca6",
+      "core/prosystem.tgz:core/Bios.c, sha256:83e79cfce328b98d04dc598fc296025e65348a2021738fc1a60e7f14585bc3fb",
+      "core/prosystem.tgz:core/Database.c, sha256:34fc176432024fc54291ac120fa406a5ca47a22d3550b7a5c4fb7da08812df6a",
+      "core/prosystem.tgz:Makefile.common, sha256:1644945a30de781799e9e093329eb72f79a8b65a3ac5ae3874b8a5d12ad3bcaf",
+      "core/prosystem.tgz:bupboop/License.txt, sha256:38bc0e4b9ce70a398cfb4dde8fed87fcb469eeafd4de5c0699c81c7630ea7aed",
+      "core/prosystem.tgz:bupboop/coretone/coretone.c, sha256:ac11c4e1486fd8b4087efd09ed53b52ff34e6dda564c833d18a5157114b0eaef",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/prosystem-lr/package.mk, sha256:cf6b81d8f046b773b9cd0a5d731636b211503675aa1fe6bc71e46655bc889123",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core",
+      "Makefile.common includes BupBoop coretone sources; README describes optional externally supplied 7800 BIOS, no .rom/.bin/.a78 file found in exact source archive; match actual candidate-linked/staged outputs and retain both notices"
+    ],
+    "license": "GPL-2.0-or-later ProSystem core; separate Zlib-style BupBoop/CoreTone audio notice, bundled file-level notices",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "5a376c6621678daff86977de12b1421f1599602683a8d7228f75281ab4274229"
   },
   "core/snes9x.tgz": {
     "evidence": [
@@ -527,5 +641,30 @@
     "patches": [],
     "restriction": "unknown",
     "sha256": "4bd1905f100729211a4d2cc88dee8ca34ba157bedc26435f68eecb1a25233db2"
+  },
+  "core/vecx.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/vecx.tgz:LICENSE.md, sha256:72d6e1a0ffb74e5e95841061200da2f5e14b66bbe043f41e634ef9bc6070132a",
+      "core/vecx.tgz:README.md, sha256:f5c13037af87e6b3922e8906c9bd4eba8e341480b00936bbb0afd9361899260f",
+      "core/vecx.tgz:vecx_psg.c, sha256:debdc9d254246f51d314f0de1f88518be139c14d34c9bca7b42a034b6b61a8f6",
+      "core/vecx.tgz:libretro.c, sha256:3df907c03bf3bb7a6c1b3d5573745b47371b532e26a3aaf4abab566e3b5b831f",
+      "core/vecx.tgz:Makefile.common, sha256:6169f9f2f8a03b1d4f5ee4d46fe315c17592fb07ecbd8e2a90c7270310b7f2dc",
+      "core/vecx.tgz:Makefile.libretro, sha256:985942d9352c63927431edb27ec7df4464ddd65e2b054efc501a9a67f12b7e6a",
+      "core/vecx.tgz:bios/system.bin, sha256:320ccdcc1b5632ebde310b6416c26f49e2faa02c6b485a5e142a22dc616d0d14",
+      "core/vecx.tgz:bios/system.h, sha256:2777b85ba082898aa90b9e861781e5d45ec2f92c2f993eb388550a5c4bc34879",
+      "core/vecx.tgz:bios/fast.bin, sha256:33e248b2464754015c09d2b5c3e8b18e11628af1575d1d4b3c7d610a2d8c6519",
+      "core/vecx.tgz:bios/fast.h, sha256:b57a611ea35bb6ee9a28c07f8f7019e5cc152b7841286ecd5154405562524874",
+      "core/vecx.tgz:bios/skip.bin, sha256:8b972aafd4aa81a314ac61fc4bdcf45ca2c2f8119c716e66a05fdf86f9d875b1",
+      "core/vecx.tgz:bios/skip.h, sha256:b57a611ea35bb6ee9a28c07f8f7019e5cc152b7841286ecd5154405562524874",
+      "core/vecx.tgz:rom.dat, sha256:320ccdcc1b5632ebde310b6416c26f49e2faa02c6b485a5e142a22dc616d0d14",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/vecx-lr/package.mk, sha256:eff57ad1937526fb52a702694d801da372a5e41d8a2092197c41b7abc68404cc",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core",
+      "libretro.c defines STANDARD_BIOS, includes bios/system.h and copies bios_data into ROM; build recipe selects HAS_GPU=1 HAS_GLES=1, no alternate BIOS flag. Parsed 8192-byte system.h payload equals system.bin and rom.dat sha256:320ccdcc1b5632ebde310b6416c26f49e2faa02c6b485a5e142a22dc616d0d14; skip.h equals skip.bin; alternate fast.h payload equals skip.bin rather than fast.bin (64 differing bytes, first offset 4048), so verify selected candidate bytes before making asset/source-offer claims. No separate firmware grant found in exact archive"
+    ],
+    "license": "GPL-3.0 repository license text; MIT VecX PSG; embedded system/modified Vectrex BIOS ROM rightsholder terms not established from source-code license",
+    "patches": [],
+    "restriction": "redistribution-unconfirmed",
+    "sha256": "d564413e9611b16e49e076cadd719587b6712c3cb435eaf90597c2db157546f4"
   }
 }

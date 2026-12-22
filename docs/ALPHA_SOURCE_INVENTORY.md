@@ -406,3 +406,25 @@ notice. These are the locked sources, not verified shipped bytes.
 
 Combined evidence covers 143 of 171 locked inputs as of this review.
 This does not establish release readiness or permission for publication.
+
+## Verified host: six additional console and fantasy-console archives
+
+ProSystem, VecX, NeoCD, FAKE-08 and z8lua, and DOSBox Pure matched
+their exact locked digests (9,183,749 bytes), as did the pinned
+ROCKNIX patch archive and five package recipe digests. No common/ABI
+or local source patch steps applied to these six at this pin.
+
+NeoCD includes a noncommercial Z80 implementation, SoftFloat notice
+and MAME-derived YM source whose grant scope needs matching. VecX's
+default embedded BIOS header reproduces the system binary/ROM data;
+rights are unconfirmed; the alternate fast/skip blobs do not all match.
+FAKE-08 includes a CC BY-SA 3.0 drawing routine alongside MIT code,
+with imported fonts, BIOS and game/test asset scope still open; its
+z8lua source carries separate Lua/Eris and lpico8lib terms. DOSBox
+Pure includes enabled LGPL audio libraries, separate permissive
+sound/font decoder notices and externally supplied ROM/PCM/SF2 assets
+whose rights are not established by the core license. ProSystem's
+source notice and separate BupBoop terms are recorded; external
+BIOS rights remain separate. Verify linked/staged scope and source
+offer before distributing any candidate. These rows raise review
+coverage to 149/171 locked inputs, not permission or release clearance.
