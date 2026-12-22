@@ -433,9 +433,14 @@ new): 1, 0 / 1, 6 at 0 ms, 0, 0 / 5, 1 at 8 ms, 0, 0 / 28, 26 at 12 ms, and 14, 
 / 218, 229 at 15 ms. A program that hands over near the deadline is sometimes in
 time and sometimes not, and each change repeats or drops a picture.
 
-Being tried on B: a kiosk that waits only while pictures make it, and goes back
-to committing at once when one lands a refresh late. If it does not pass, the
-lead goes back to 0. Steps 4 to 6 are open.
+**Written, not run on a unit:** a kiosk that waits only while pictures make it, and
+goes back to committing at once when one lands a refresh late (branch
+`claude/project-thread-cjmaol`, host tests pass). Its run is
+[the next step](GAMING_STACK.md#resume-here). If it does not pass, the lead goes
+back to 0. **Builds 12 and 13 and `main` have the fixed lead of 3**, so a kiosk
+game that needs 12 ms or more can repeat pictures under load. For comparison,
+Mario Kart DS at lead 0: press to picture 39.5 and 39.8 ms (40 presses each), 13
+and 39 pictures shown twice in 30 s. Steps 4 to 6 are open.
 
 ## What is left, in order
 
