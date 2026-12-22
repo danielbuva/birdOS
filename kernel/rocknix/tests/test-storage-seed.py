@@ -29,7 +29,9 @@ if not args.sources and (not seed.TREE.is_dir() or not available):
 # Pinned digest of the reference-tree seed. Never repin automatically.
 # 21d896c changed it from 6d3953bc: system.suspend.park_cores went from 1 to 0
 # in system.cfg and its backup (dani, 2026-12-22). Nothing else differs.
-STORAGE_SHA = "d6d63598ab1e6b3e64c0e0951fa2c43acad08136ae8c68df4da558432b8d7509"
+# a0d3b7b changed it from d6d63598: .config/swap.conf is no longer seeded, as
+# nothing reads it under bird-init. Nothing else differs.
+STORAGE_SHA = "9df578fae375290dbca3110e32517652ed476348782a004357f1ca5ffaa3c2b4"
 
 def source_defaults(inputs, tree):
     """Independent replay of the config subset of tools/system/console.sh."""

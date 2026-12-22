@@ -606,7 +606,7 @@ and any speaker pop without the 700 ms delay. Earlier pins are in Git.
 
 
 SYSTEM sizes exclude the packs and the separate 256 MiB STORAGE seed
-(`d6d63598ab1e`, 22,003,712 bytes used). Existing STORAGE and DATA are kept
+(`9df578fae375`, 21,999,616 bytes used). Existing STORAGE and DATA are kept
 on updates.
 
 The frontend is RetroArch 1.22.2 with 35 AArch64 and three armhf cores.

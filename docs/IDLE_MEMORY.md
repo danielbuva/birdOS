@@ -157,6 +157,73 @@ uses 2 MB blocks, as if booted with `rodata=noalias`:
 `rodata=on` on the kernel command line restores the 4 KiB map for a test.
 Play time was not measured with it.
 
+## Full memory
+
+Swap on the SD card is out. **Undecided:** no swap, zram, or zram only on 1 GB
+handhelds. zram stays off until the trial below has numbers. Everything here is
+read from source and host tested; none of it is installed.
+
+**Memory settings today.** birdOS writes no `vm.*` setting. The kernel runs on
+its defaults (swappiness 60, which does nothing without swap), except that
+transparent huge pages raise `min_free_kbytes`
+([above](#where-it-goes)). ROCKNIX's `swap.conf` (zram and swap file sizes 0,
+three VM values and KSM off) was still copied to storage at every boot for a
+memory manager that nothing starts. That copy is gone. ROCKNIX's
+`sysctl.d/rocknix.conf` (swappiness 1, laptop mode, a 15 s writeback timer) is
+not in the source-built SYSTEM, and bird-init applies only its own table.
+
+**Out of memory.** With no swap the kernel first drops file pages, the
+emulator's own code among them, and reads them back from the card. How long it
+stalls there before giving up is not measured. Then it kills the process with
+the highest score. Memory cgroups are off and there is no panic setting.
+
+| Process | Score adjustment | Effect |
+| --- | --- | --- |
+| Game, with its helpers (`bird-scope run`) | +500 | Goes first, whatever its size. The menu returns |
+| bird-init (PID 1) | none needed | The kernel never kills it |
+| Menu, controls, compositor, sound | 0 | Outlive the game |
+| Writer of saves behind the menu | -900 | Goes last. It holds a state not yet on the card |
+
+Launches that fall back to `run-content.sh` have no adjustment; the game is
+still the largest process there.
+
+**What a killed game loses.** RetroArch writes changed battery saves every 10 s
+(the seeded `autosave_interval`; a card's own setting wins), atomically. Cores
+that write their own files, PPSSPP and DraStic save when the game does. Lost:
+play since the last in-game save, and since that last write. A kill writes no
+quick-resume state, so the previous one stays; a later launch
+[keeps the newer battery save](DATA_V1.md) over an older state. No kill
+priority can save unsaved play. Only headroom can.
+
+### The trial
+
+[memory-trial.py](../tools/system/memory-trial.py) runs on the handheld and
+records one game session: peak memory, major page faults, swap traffic, memory
+kills, pictures a second and late pictures (over 25 ms, polled from the display
+planes every 4 ms) for the first 20 s and after. `--1gb` locks a 2 GB
+handheld down to a 1 GB one's memory. A guard process frees it and restores
+every setting when the script ends, is killed or passes its time limit.
+
+Use B, after the gaming work that holds it. At the menu, on external power:
+
+1. Copy it over: `bird-usb.sh ssh 'cat >/tmp/memory-trial.py' <tools/system/memory-trial.py`.
+2. For each of PSP, Dreamcast, N64, DS and one large port, the same saved
+   scene each time, run these four in this order, then repeat in reverse:
+   `bird-usb.sh ssh 'python3 -B /tmp/memory-trial.py run ARM'` with ARM
+   `none`, `zram`, `none --1gb`, `zram --1gb`.
+3. When it prints `ready`, start the game, load the scene, play 3 minutes and
+   leave by the exit chord. A launch that dies counts; note it.
+4. `bird-usb.sh ssh 'python3 -B /tmp/memory-trial.py report'`, and keep
+   `/storage/memory-trial.jsonl`.
+
+Reading it: a first picture or late pictures worse with zram means it costs
+latency. On 1 GB, kills or long gaps without zram that zram removes are the
+case for it. `zram_ms` is what setup would cost at boot, or after the menu if
+done in the background. The first picture may be the compositor's, not the
+game's, and the 1 GB arm still has 2 GB of RAM bandwidth and a 2 GB kernel's
+reserves, so confirm a close result on a real 1 GB handheld. A 1 GB-only zram
+would read MemTotal at boot; nobody is asked.
+
 ## Tried and left out
 
 - **Stopping seatd until a compositor needs it.** It holds 275 KiB, and the
