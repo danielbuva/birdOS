@@ -21,15 +21,13 @@ kept out. The HDMI display tree stays a separate choice.
 - After the default kernel build, `h700-retime.patch` applies and builds in the full patch series.
 
 ## 2. On C, first install (safety and sound)
-1. `cat /sys/power/mem_sleep`: must not list `deep`.
-2. `bird-bench.py boot` and `mem` against build 10, cold.
-3. Speaker at the saved volume, volume keys, headphones in and out during play, lid closed (muted) and open (same level).
-4. Sound in RetroArch, MPV, one kiosk port, and a 32-bit Pulse client; then USB and Bluetooth headsets.
-5. RetroArch: `pw-dump` while playing. Expect a 48 kHz stream asking for 512 frames at the 64 ms setting. Compare first sound, button to sound and xruns with alsathread/44100. Try pause, fast-forward and rewind.
-6. Tools > Bluetooth with Bluetooth off: first frame, D-pad, B returns to the same row. Switch it on, pair a classic pad and the 8BitDo, switch the pad off and on (the row follows), B during a search, X twice forgets.
-7. Atari 2600 and Spectrum 128K: play, leave, resume, listen to the first second for a click. New Stella, Fuse and mGBA binaries use new save folders, so saves and states from the old build stay on the card but appear only after a copy (`import_save.py`).
-8. Core parking (21d896c), after it passed on B: with the lid closed all four cores stay online, and waking is no slower. Read only, change no CPU state by hand.
-9. Tools > Wi-Fi (8c2534e): time A to the list, join a WPA2 network, a wrong password leaves the working profile alone, PortMaster reconnects after a restart. After leaving, the radio and stack are off and `/run/bird/network-request` is gone. No network name or password in `Bird/log`. On a card without Wi-Fi the row goes straight back to the menu. The rest is in [WIFI](WIFI.md).
+1. Done on build 11 (2026-12-22): no `deep`, boot, memory, saved volume, volume keys, RetroArch, MPV, a port and a 32-bit client ([results](AUDIO_SESSION.md#on-c)).
+2. Headphones in and out during play, lid closed (muted) and open (same level), USB and Bluetooth headsets.
+3. RetroArch: button to sound, pause, fast-forward and rewind.
+4. Tools > Bluetooth with Bluetooth off: first frame, D-pad, B returns to the same row. Switch it on, pair a classic pad and the 8BitDo, switch the pad off and on (the row follows), B during a search, X twice forgets.
+5. Atari 2600 and Spectrum 128K: play, leave, resume, listen to the first second for a click. New Stella, Fuse and mGBA binaries use new save folders, so saves and states from the old build stay on the card but appear only after a copy (`import_save.py`).
+6. Core parking (21d896c), after it passed on B: with the lid closed all four cores stay online, and waking is no slower. Read only, change no CPU state by hand.
+7. Tools > Wi-Fi (8c2534e): time A to the list, join a WPA2 network, a wrong password leaves the working profile alone, PortMaster reconnects after a restart. After leaving, the radio and stack are off and `/run/bird/network-request` is gone. No network name or password in `Bird/log`. On a card without Wi-Fi the row goes straight back to the menu. The rest is in [WIFI](WIFI.md).
 
 ## 3. On B (speed and power)
 - **B1 Kiosk timing:** [FRAME_LATENCY](FRAME_LATENCY.md) "Device checks" 1 to 5. `kiosk-latency --frames 1200` with `--work 0`, `8`, `12`, `15`, with `BIRD_KIOSK_COMMIT_LEAD_MS=0` against unset, at rest and with four busy loops. Reject if `refreshes_without_new_frame` or `discarded` rise. Then PPSSPP, DraStic, OpenBOR, and leaving a game.

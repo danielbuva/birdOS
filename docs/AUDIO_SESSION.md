@@ -118,15 +118,43 @@ stops with Bluetooth, so it follows Bluetooth's configurator choice.
 Play-time buffer sizes are not set here. PipeWire's defaults apply as before;
 drop-ins for this daemon go in `bird.conf.d`.
 
+## On C
+
+2026-12-22, build 11 (v0.1.0-alpha.1-i7b90e03) against build 10 (-i394ff33),
+which has WirePlumber. Sound was judged from recordings of the speaker's
+monitor, not by ear.
+
+| | Build 10 | Build 11 |
+| --- | ---: | ---: |
+| PSS at the menu, all audio processes | 15,554 KiB | 8,548 KiB |
+| CPU since boot, all audio processes | 0.76 s | 0.18 s |
+| RetroArch stream, graph and codec rate | 44.1 to 48 kHz | 48 kHz throughout |
+| Request a stream makes, 64 ms setting | 705 frames at 44.1 kHz | 768 frames at 48 kHz |
+| Launcher handoff to sound, Game Boy | 0.28 to 0.31 s, n=6 | 0.24 to 0.28 s, n=5 warm |
+| Counter to usable menu | 1071 ms (1036–1087), n=6 | 1052 ms (1034–1060), n=6 |
+| Application contract ready, kernel time | 1560 ms (1560–1580), n=6 | **1750 ms (1740–1760), n=6** |
+
+- **A game can start about 0.19 s later after power-on.** The daemon now
+  waits for the codec job (0.27 s) and the contract waits for its socket
+  (0.64 s). Before, PipeWire started at 0.06 s beside the codec job. To win it
+  back, start the daemon at once and let only the card probe wait.
+- Clean recordings: Crazy Taxi (40 s, three times), a 32-bit Pulse client,
+  ALSA, MPV, `paplay`, the player app and a port under the kiosk. PPSSPP opened
+  its stream on a dummy file, without real game sound.
+- Volume starts at the saved level. The real volume keys were pressed by a
+  person during a test and worked.
+- Daemon killed at the menu: back in 1.1 s at the saved volume. Killed during a
+  game: the game runs on, silent until it is left, because RetroArch does not
+  reconnect. Build 10 was worse: WirePlumber did not come back and there was no
+  output at all until a restart.
+- The log has one "node 20: ports: Input/output error" per daemon start, when a
+  recording first opens the monitor. No effect seen.
+
 ## Needs C
 
-- SYSTEM build with the pinned SDK (needs Docker, so not run in the cloud).
-- Boot timing, CPU and PSS against the present build, cold, with ranges. Check
-  the application contract, since it waits for the Pulse socket.
-- Speaker audible at the saved volume, volume buttons, first game sound with a
-  game queued before boot.
+- First game sound with a game queued before boot.
 - Headphones in and out, during play and with the lid closed.
 - Lid close and wake: muted while closed, back at the same level.
-- RetroArch, MPV, one kiosk port and a 32-bit Pulse client.
+- Pause, fast-forward and rewind in RetroArch, and button to sound.
 - USB headset plugged in and removed after the idle udevd stop.
 - Bluetooth headset, and an HDMI build with a TV.

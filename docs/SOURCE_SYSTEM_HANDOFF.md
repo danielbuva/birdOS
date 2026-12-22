@@ -3,7 +3,9 @@
 The independent system is built from pinned source without a ROCKNIX image.
 A and B run [v0.1.0-alpha.1-i4e5879b](#installed-build-v010-alpha1-i4e5879b). C runs
 v0.1.0-alpha.1-i394ff33 (build 10), which adds the [updater on the
-handheld](ONE_BUILD_UPDATE.md#on-c) and a shorter picture queue for four more cores. The
+handheld](ONE_BUILD_UPDATE.md#on-c) and a shorter picture queue for four more cores. Build
+11 (-i7b90e03) passed on C and waits on its card as an update file; it is
+installed nowhere. The
 older sections below describe its predecessor, and their measurements were
 taken under systemd unless they say otherwise.
 
