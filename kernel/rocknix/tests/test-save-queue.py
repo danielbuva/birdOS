@@ -85,4 +85,18 @@ with tempfile.TemporaryDirectory() as tmp:
     save()
     assert not [p for p in run.glob("unsaved-*") if p != playing]
     assert first.wait(5) == 0 and calls() == [10, 11]
+    # Out of memory, the game goes first and the writer behind the menu last.
+    # Raising the score needs no privilege, so read that one back.
+    source = (ROOT / "tools/system/bird-save-queue.h").read_text()
+    helper = source[source.index("#define OOM_GAME"):source.index("/* The claim whose game closed first")]
+    probe = Path(tmp) / "oom.c"
+    probe.write_text("#include <fcntl.h>\n#include <stdio.h>\n#include <string.h>\n#include <unistd.h>\n"
+                     + helper + "int main(void) { oom_score(OOM_GAME);\n"
+                     'execl("/bin/cat", "cat", "/proc/self/oom_score_adj", (char *)0); return 1; }\n')
+    subprocess.run([os.environ.get("CC") or shutil.which("cc") or "clang", "-Wall", "-Werror",
+                    "-o", Path(tmp) / "oom", probe], check=True)
+    assert subprocess.check_output([Path(tmp) / "oom"], text=True) == "500\n"
+    writer_start = source[source.index("static void start_saves(void)"):]
+    assert writer_start.index("oom_score(OOM_SAVE);") < writer_start.index("_exit(drain_saves());")
+    assert "oom_score(OOM_GAME);" in (ROOT / "tools/system/bird-run.h").read_text()
 print("PASS background save queue")

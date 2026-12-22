@@ -476,6 +476,8 @@ def check(client, helper):
         until((WORK / "ready").exists, "frontend did not start")
         pid = int((WORK / "ready").read_text())
         assert alive(pid) and RECORD.exists() and len(leases()) == 1
+        # The kernel must pick the game before anything else when memory ends.
+        assert Path(f"/proc/{pid}/oom_score_adj").read_text() == "500\n"
         return pid
 
     # Hold a real service job. The supervisor must be able to withdraw
