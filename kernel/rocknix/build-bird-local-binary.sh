@@ -25,7 +25,7 @@ usage:
 COMPONENT is one of:
   final-launcher early-launcher bird-pidwait bird-powerstate
   bird-fixed-controls bird-mpv-controls mpv-position bird-input-tester
-  bird-early-fifo bird-wait-tf1 bird-sha256 bird-card-keys bird-fat-check
+  bird-early-fifo bird-wait-tf1 bird-sha256 bird-card-keys bird-fat-check bird-policy-check
   bird-grow
   bird-panel
   bird-rescue (needs BIRD_RESCUE_TRUST_DIR, see provision/rescue.py)
@@ -121,6 +121,8 @@ print_contract() {
 				"$LAUNCHER_PROFILE_MODE" "$FINAL_LAUNCHER_COMPILE"
 			printf 'final-launcher-link\t%s\t%s\n' \
 				"$LAUNCHER_PROFILE_MODE" "$LAUNCHER_LINK"
+			printf 'bird-policy-check-compile\trelease\t%s -c kernel/rocknix/stock-root/bird-policy-check.c\n' \
+				"$SMALL_COMPILE"
 			printf 'bird-pidwait-compile\trelease\t%s -c launcher/bird-pidwait.c\n' \
 				"$SMALL_COMPILE"
 			printf 'bird-fixed-controls-compile\trelease\t%s -I launcher -c kernel/rocknix/stock-root/bird-fixed-controls.c\n' \
@@ -252,6 +254,11 @@ compile_worker() {
 			STATIC_ERROR='batch SHA-256 helper is not static AArch64'
 			INTERP_ERROR='batch SHA-256 helper unexpectedly has an interpreter'
 			;;
+		bird-policy-check)
+			SOURCE_PATH=$ROOT/kernel/rocknix/stock-root/bird-policy-check.c
+			STATIC_ERROR='policy checker is not static AArch64'
+			INTERP_ERROR='policy checker unexpectedly has an interpreter'
+			;;
 		bird-pidwait)
 			SOURCE_PATH=$ROOT/launcher/bird-pidwait.c
 			STATIC_ERROR='pid waiter is not static AArch64'
@@ -357,7 +364,7 @@ esac
 
 case "$COMPONENT" in
 	mpv-position) ;;
-	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-early-fifo|bird-wait-tf1|bird-sha256|bird-card-keys|bird-fat-check|bird-grow|bird-panel|bird-rescue) ;;
+	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-early-fifo|bird-wait-tf1|bird-sha256|bird-card-keys|bird-fat-check|bird-policy-check|bird-grow|bird-panel|bird-rescue) ;;
 	*) fail "unknown Bird local binary component: $COMPONENT" ;;
 esac
 [ -n "$OBJECT" ] && [ -n "$OUTPUT" ] || fail 'empty object or output path'

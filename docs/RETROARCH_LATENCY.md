@@ -14,7 +14,7 @@ off, `alsathread` with no named device, and 44,100 Hz
 (`usr/config/retroarch/retroarch.cfg:15–30,653–656,728–758,794`).
 Linux upstream defaults to unthreaded video and 48 kHz
 (`config.def.h:477–484,1220–1233`); do not confuse those with the seed.
-[Storage seeding](../kernel/rocknix/stock-root/bird-storage-policy.sh)
+[Storage seeding](../kernel/rocknix/stock-root/mount-storage.sh#L135-L154)
 leaves existing nonempty settings alone. Capture the **effective** config
 and active KMS context on B, not just the seed.
 

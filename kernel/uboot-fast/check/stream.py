@@ -215,7 +215,7 @@ def exercise_card(work, sizes, fields, reference, extra, label):
 
 def check(guest, folders, sizes, late=False, card_replay=False):
     image = BOOT["validate"](guest)
-    release, overlay = BOOT["release_overlay"](guest, guest / "fixture")
+    release, overlay = BOOT["release_overlay"](guest, guest / "fixture", guest)
     card = guest / "fixture/card"
     cfg = (card / "extlinux/extlinux.conf").read_bytes()
     raw = (card / "bird-initramfs.cpio.gz").read_bytes()

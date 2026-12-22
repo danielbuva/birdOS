@@ -373,7 +373,7 @@ rechecks the block node and label before deciding which path to use.
 The storage image mounts on loop1. Within `init_storage_image`,
 `init_storage_to_loop` ends when loop1 reports its capacity,
 `init_storage_loop_to_ext4` ends at the writable ext4 mount message and
-`init_storage_ext4_to_next` ends when the next step starts. These three
+`init_storage_ext4_to_policy` ends when policy setup starts. These three
 intervals share the parent step's time. The middle interval includes
 filesystem identification and I/O. It does not isolate ext4 CPU time.
 

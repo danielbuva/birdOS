@@ -46,7 +46,6 @@ make_step() {
 	chmod 0755 "$STEP_PATH"
 }
 
-make_step "$FLASH/bird-storage-policy.sh" storage-policy
 make_step "$FLASH/bird-fixed-platform.sh" fixed-platform
 make_step "$FLASH/090-ui_service" ui-selection
 make_step "$FLASH/bird-fixed-gpu-overclock.sh" gpu-overclock
@@ -87,13 +86,11 @@ BIRD_BOOTLOG=$BOOTLOG \
 
 cat >"$TMP/expected" <<'EOF'
 performance
-storage-policy
 fixed-platform
 ui-selection
 gpu-overclock
 controller
 setup
-storage-policy
 logging
 performance-prepare
 suspend-policy
@@ -142,7 +139,7 @@ coordinator() {
 
 # A failed oneshot must invalidate any earlier success and allow a full
 # synchronous retry. No user hooks, audio or publication in the first job.
-sed -n '2,9p' "$TMP/expected" >"$TMP/early"
+sed -n '2,7p' "$TMP/expected" >"$TMP/early"
 printf 'bird-fixed-autostart-v2\n' >"$BIRD_PREPARED"
 : >"$EVENTS"
 coordinator --prepare
@@ -221,7 +218,7 @@ SCRIPT=$TMP/trace-script
 chmod +x "$SCRIPT"
 coordinator --prepare
 grep -Fxq 'Bird autostart timing step=setup start=4.13 end=4.13 status=0' "$BOOTLOG"
-[ "$(grep -c 'Bird autostart timing' "$BOOTLOG")" = 8 ]
+[ "$(grep -c 'Bird autostart timing' "$BOOTLOG")" = 6 ]
 SCRIPT=$ROOT/kernel/rocknix/stock-root/bird-autostart
 
 grep -q '^BIRD_AUTOSTART_REVISION=bird-fixed-autostart-v2$' "$SCRIPT"

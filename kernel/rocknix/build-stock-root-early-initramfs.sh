@@ -588,7 +588,7 @@ for MARKER in card_mode release_loader release_loader_done done; do
 	[ "$(grep -Fc "printf \"bird-init step=$MARKER\\n\" >/dev/kmsg || :" "$PAYLOAD/init")" = 1 ] || \
 		fail "init marker count changed: $MARKER"
 done
-for MARKER in storage_image storage_namespace storage_done; do
+for MARKER in storage_image storage_policy storage_namespace storage_services storage_done; do
 	[ "$(grep -Fxc "printf 'bird-init step=$MARKER\\n' >/dev/kmsg || :" \
 		"$ROOT/kernel/rocknix/stock-root/mount-storage.sh")" = 1 ] || \
 		fail "storage marker count changed: $MARKER"

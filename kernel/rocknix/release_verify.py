@@ -92,7 +92,6 @@ RUNTIME_FILES = (
     "bird-save-config.service",
     "bird-suspend.sh",
     "bird-restore-suspend-policy.sh",
-    "bird-storage-policy.sh",
     "bird-volume.sh",
     "bird-control-osd.sh",
     "bird-fixed-sway.sh",

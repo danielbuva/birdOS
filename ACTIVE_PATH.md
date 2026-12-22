@@ -29,7 +29,8 @@ moved work into content launch. udevd runs only around device events.
 [bird-init](docs/SUPERVISOR.md) is PID 1 in every build. Service names keep
 their old spelling (`essway` is the menu supervisor). `systemctl` and
 `systemd-run` are bird-init answering the few calls our scripts make.
-Nothing reads systemd unit files, nor user units in
+`mount-storage.sh` still writes systemd unit files and drop-ins under
+`/run/systemd/system`. bird-init does not read them, nor user units in
 `/storage/.config/system.d`.
 
 ## Boot and runtime sequence
@@ -95,15 +96,21 @@ Nothing reads systemd unit files, nor user units in
    alternate boot selector. The selected mount helper publishes the
    fixed ROM/BIOS view. The replacement launcher now executes from the selected
    immutable `/flash/bird` tree and is neither copied nor rewritten there.
-   The mount helper only mounts: the STORAGE image, the data partition's final
-   place and the library binds. It reads no settings and nothing in the
-   release's `bird/` folder. The fixed settings on `/storage` are compared by
-   [bird-ready](tools/system/bird-ready.c) behind the menu, and repaired by
-   `bird-storage-policy.sh` when one differs. Init checks the selected mount helper's result explicitly. A failed
+   Remaining compatibility files copied into the writable storage image have
+   their exact modes repaired by the pinned BusyBox in the already-mounted
+   SYSTEM tree; the smaller initramfs BusyBox intentionally has no `chmod`
+   applet. Init checks the selected mount helper's result explicitly. A failed
    storage transaction leaves the interactive early launcher in control and
    records `mount-storage-latest.log` on it instead of continuing into a
    partially configured system.
 
+   ROCKNIX's generic MMC rule restarts `rocknix-automount` when
+   udev announces an unmounted filesystem. The menu supervisor
+   requires that service, so a late event could stop it mid-handoff.
+   The mount helper stages a comment-only
+   `/run/udev/rules.d/99-automount.rules` before switching root, which
+   shadows the vendor rule for one boot. An existing runtime or user
+   rule keeps its own behavior.
    `fixed-storage.sh` still validates and repairs the ROM and media mounts.
 5. **Persistent launcher ownership:** after `prepare_sysroot` establishes the
    final tree, init signals the early launcher. The launcher retains exact

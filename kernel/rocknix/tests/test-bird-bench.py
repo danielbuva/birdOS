@@ -226,8 +226,7 @@ ActiveEnterTimestampMonotonic=5760421"""
         def read(text):
             return device["init_boundaries"](text, device["init_steps"](text))
         self.assertEqual(read(log), dict(storage_to_loop=2.358, storage_loop_to_ext4=108.973,
-                                         storage_ext4_to_next=0.745))
-        self.assertEqual(read(log.replace("storage_policy", "storage_namespace")), read(log))
+                                         storage_ext4_to_policy=0.745))
         for bad in (log + loop, log + mount, log.replace(loop, ""), log.replace("r/w", "ro"),
                     log.replace("(loop1)", "(loop0)"), log.replace("938583", "829600"),
                     log.replace(end, "[    0.939000] bird-init step=other\n" + end)):

@@ -441,7 +441,7 @@ portmaster-runtime, which waits for task 44.
 | Network helpers from systemd | ≈0.7 MB | bird-network.sh, PortMaster and Tools > Wi-Fi | part | resolved, timesyncd and rfkill go with Wi-Fi |
 | systemd's private library | ≈6.1 MB | udevadm, systemd-hwdb, resolved, timesyncd, rfkill and sysctl | remove | The largest system library, for six small programs. Goes when they do |
 | libsystemd | ≈1.0 MB | D-Bus, seatd's library, PipeWire, bluetoothd, NetworkManager, bird-scope | keep | 25 programs link it (Mac scan). bird-scope uses it only when systemd is PID 1, which no build has: drop that half and each launch loads one library less |
-| systemd unit files and settings | ? | Nobody. bird-init runs a fixed table | remove | A few hundred small files |
+| systemd unit files and settings | ? | Nobody. bird-init runs a fixed table. mount-storage.sh still binds over some paths | remove | A few hundred small files. End the early binds first |
 | D-Bus | ≈0.8 MB | PID 1, only for Bluetooth or the network; bird-init calls dbus-send | keep | Both daemons need it. Build without X11 |
 | Other D-Bus tools | ≈0.3 MB | Nobody | remove | Session and debugging tools |
 | Kernel module tools | ≈0.3 MB | bird-dev, bird-bluetooth and udevd, when a driver loads | keep | Links OpenSSL to print module signatures. Build without it |
@@ -484,7 +484,7 @@ portmaster-runtime, which waits for task 44.
 | SQLite | ≈1.9 MB | Python's sqlite3 module and one port's start script (stringrolled) | remove | Goes with the ports, not before |
 | libffi | ≈0.1 MB | Python's ctypes (updates, PortMaster), GLib, Wayland | keep | Small |
 | GLib | ≈5.3 MB | The pipewire process at every start, through its unused GSettings module; bluetoothd, NetworkManager, WirePlumber | part | Build PipeWire without GSettings. Then only Wi-Fi and Bluetooth need it |
-| Compression libraries | ≈3.1 MB | Python, OpenSSL-free tools, kmod, FFmpeg, FreeType | keep | Small and shared. The bzip2 and xz commands have no user but PortMaster's xz |
+| Compression libraries | ≈3.1 MB | Python, OpenSSL-free tools, kmod, FFmpeg, FreeType, bird-hwdb.sh (zstd) | keep | Small and shared. The bzip2 and xz commands have no user but PortMaster's xz |
 | libarchive, bsdtar | ≈1.1 MB | Nobody runs bsdtar; MPV links the library if its build found it | remove | Build MPV without it |
 | XML libraries and xmlstarlet | ≈2.9 MB | Two profile functions for EmulationStation, which nothing calls | remove | No remaining caller, but console.sh still asks for xmlstarlet. xkbregistry and libarchive are the other links |
 | jq | ≈1.1 MB | setsettings.sh, only when a game runs the script way with a bezel folder on the card | remove | The script reads back a small JSON that it wrote itself. Pass the path directly. PortMaster asks for it only on RetroDECK |

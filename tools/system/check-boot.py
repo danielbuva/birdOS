@@ -49,7 +49,7 @@ def validate(boot):
     return image
 
 
-def release_overlay(boot, fixture, handoff=None):
+def release_overlay(boot, fixture, system=None, handoff=None):
     with tempfile.TemporaryDirectory() as working:
         # Reuse only the release loader test's synthetic FAT contents.
         # Always boot the new overlay, never the fixture's own initramfs.
@@ -59,12 +59,22 @@ def release_overlay(boot, fixture, handoff=None):
             (tmp / name).symlink_to((fixture / name).resolve())
         archive = "card/bird-initramfs.cpio.gz"
         (tmp / archive).symlink_to((boot / "overlay" / archive).resolve())
-        return oracle["make_overlay"](tmp, handoff=handoff)
+        release, overlay = oracle["make_overlay"](tmp, system_root=system, handoff=handoff)
+    if system:
+        # The reference fixture carries libc and libm. Supply the source
+        # SYSTEM's other dependencies only inside the new root, including
+        # the interpreter for the pre-switch_root repair path.
+        record = oracle["record"]
+        for name in ("usr/lib/libresolv.so.2", "usr/lib/ld-linux-aarch64.so.1"):
+            overlay.extend(record("sysroot/" + name, (system / name).read_bytes(), 0o100755))
+        overlay.extend(record("TRAILER!!!"))
+        overlay.extend(bytes(-len(overlay) % 512))
+    return release, overlay
 
 
-def check(boot, fixture, ram):
+def check(boot, fixture, ram, system):
     image = validate(boot)
-    release, overlay = release_overlay(boot, fixture)
+    release, overlay = release_overlay(boot, fixture, system)
     base = (boot / "early/base.cpio.gz").read_bytes()
     with tempfile.TemporaryDirectory() as directory:
         tmp = Path(directory)
@@ -88,5 +98,6 @@ if __name__ == "__main__":
     parser.add_argument("boot", type=Path)
     parser.add_argument("fixture", type=Path)
     parser.add_argument("--ram", type=int, choices=(512, 1024, 2048), default=1024)
+    parser.add_argument("--system", type=Path)
     args = parser.parse_args()
-    check(args.boot, args.fixture, args.ram)
+    check(args.boot, args.fixture, args.ram, args.system)

@@ -17,14 +17,13 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 SCRIPTS = REPO/"kernel/rocknix/stock-root"
 CC = os.environ.get("CC") or shutil.which("clang") or shutil.which("cc")
-FIRST = ("bird-storage-policy.sh", "bird-fixed-platform.sh", "090-ui_service", "bird-fixed-gpu-overclock.sh", "bird-fixed-controller.sh",
+FIRST = ("bird-fixed-platform.sh", "090-ui_service", "bird-fixed-gpu-overclock.sh", "bird-fixed-controller.sh",
          "bird-fixed-setup.sh", "bird-fixed-logging.sh")
 SECOND = (("bird-fixed-performance.sh", "prepare"), ("bird-restore-suspend-policy.sh",), ("bird-fixed-pico8.sh",),
           ("bird-fixed-rumble.sh",), ("bird-fixed-turbo.sh",), ("bird-fixed-sway.sh",), ("999-export",),
           ("bird-fixed-performance.sh", "governor"))
 SETTINGS = "\n".join(("audio.volume=30", "clouddrive.mounted=0", "enable.turbo-mode=1", "rumble.enabled=0",
-                      "system.gpuperf=performance", "system.hostname=H700", "system.suspend.enable=1",
-                      "system.suspend.enable_timed_shutdown=1", "system.suspend.park_cores=0", "system.suspendmode=off")) + "\n"
+                      "system.gpuperf=performance", "system.hostname=H700", "system.suspendmode=off")) + "\n"
 CPU = "sys/devices/system/cpu/"
 GPU = "sys/devices/platform/soc/1800000.gpu/"
 CONTROLS = {CPU+"cpufreq/policy0/scaling_governor": "x", CPU+"cpufreq/boost": "x",
@@ -97,14 +96,14 @@ class Ready(unittest.TestCase):
             (root/folder).mkdir(parents=True, exist_ok=True)
         for source in SCRIPTS.iterdir():
             if source.name.startswith(("bird-fixed-", "bird-restore", "bird-controller-profile")) or \
-                    source.name in ("090-ui_service", "999-export", "bird-storage-policy.sh"):
+                    source.name in ("090-ui_service", "999-export"):
                 # The constants name real device paths and must stay as they are.
                 text = source.read_text()
                 kept = re.split(r"('[^'\n]*(?:/sys/|/dev/)[^'\n]*')", text)
                 put("flash/bird/"+source.name, "".join(p if i % 2 else moved(p) for i, p in enumerate(kept)), 0o755)
         put("flash/bird/bird-controller-profile", 'DEVICE_BTN_SOUTH="0"\n')
         put("flash/bird/bird-sleep.conf", "[Sleep]\nAllowSuspend=no\n")
-        put("flash/bird/bird-suspend-policy.generated.sh", (SCRIPTS/"bird-suspend-policy.generated.sh").read_text())
+        put("flash/bird/bird-suspend-policy.generated.sh", "BIRD_SUSPEND_PROVIDER_MODE=off\n")
         put("suspendmode", "#!/bin/sh\nexit 1\n", 0o755)
         env = {**os.environ, "BIRD_CHKSYSCONFIG": str(root/"chksysconfig"),
                "BIRD_SUSPENDMODE_PROGRAM": str(root/"suspendmode")}
@@ -184,8 +183,6 @@ class Ready(unittest.TestCase):
 
     def test_settings_the_scripts_would_change_go_to_them(self):
         cases = (SETTINGS.replace("suspendmode=off", "suspendmode=mem"), SETTINGS + "system.suspendmode=off\n",
-                 *(SETTINGS.replace(line+"\n", new) for line in SETTINGS.splitlines() if ".suspend." in line
-                   for new in ("", line[:-1]+"2\n", line+"\n"+line+"\n")),
                  SETTINGS.replace("audio.volume=30\n", ""), SETTINGS.replace("=30", "="), SETTINGS.replace("=30", "=3x"),
                  "a=1\n"+SETTINGS+"system.audio.volume=5\n", "z=1\n"+SETTINGS, "\n"+SETTINGS, "# x\n"+SETTINGS,
                  SETTINGS[:-1], "", SETTINGS.replace("mounted=0", "mounted=1"), SETTINGS.replace("hostname", "hostnam"),
@@ -201,7 +198,7 @@ class Ready(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
             return path
-        for name in ("storage/bird-data/Bird/dev/prewarm-retroarch", "storage/roms/pico-8/a",
+        for name in ("run/bird/hwdb.pending", "storage/bird-data/Bird/dev/prewarm-retroarch", "storage/roms/pico-8/a",
                      "storage/bird-data/Bird/dev/trace-autostart", CONFIG+"autostart/hook", CONFIG+"profile.d/zz"):
             with self.subTest(name=name):
                 (self.root/"run/bird/profiles-prepared").write_text("bird-fixed-autostart-v2\n")

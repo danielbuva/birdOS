@@ -23,6 +23,7 @@ grep -Fq "input tester exceeded its binary budget" "$HELPER"
 {
 	printf '%s\n' 'final-launcher-compile\trelease\t--target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -Wno-unused-function -DROM_ROOT="/storage/roms" -DLIVE_STORAGE_ROOT="/storage" -DFAVORITES_PATH="/storage/bird-data/Bird/state/favorites.txt" -DFAVORITES_TEMP="/storage/bird-data/Bird/state/favorites.tmp" -DRECENT_PATH="/storage/bird-data/Bird/state/recent.txt" -DRECENT_TEMP="/storage/bird-data/Bird/state/recent.tmp" -DBIRD_STATIC_BASE_PATH="/flash/bird/launcher-base.xrgb" -DPERSIST_UI_STATE  -c launcher/bird-launcher.c'
 	printf '%s\n' 'final-launcher-link\trelease\t-static --gc-sections --build-id=none -z noexecstack -s -e _start'
+	printf '%s\n' 'bird-policy-check-compile\trelease\t--target=aarch64-linux-gnu -mcpu=cortex-a53 -Os -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -c kernel/rocknix/stock-root/bird-policy-check.c'
 	printf '%s\n' 'bird-pidwait-compile\trelease\t--target=aarch64-linux-gnu -mcpu=cortex-a53 -Os -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -c launcher/bird-pidwait.c'
 	printf '%s\n' 'bird-fixed-controls-compile\trelease\t--target=aarch64-linux-gnu -mcpu=cortex-a53 -Os -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -I launcher -c kernel/rocknix/stock-root/bird-fixed-controls.c'
 	printf '%s\n' 'bird-mpv-controls-compile\trelease\t--target=aarch64-linux-gnu -mcpu=cortex-a53 -Os -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -I launcher -c kernel/rocknix/stock-root/bird-mpv-controls.c'
@@ -161,6 +162,7 @@ legacy_worker() {
 		bird-card-keys) SOURCE=$ROOT/launcher/bird-card-keys.c; INCLUDE=1 ;;
 		bird-early-fifo) SOURCE=$ROOT/kernel/rocknix/stock-root/bird-early-fifo.c; INCLUDE=0 ;;
 		bird-wait-tf1) SOURCE=$ROOT/kernel/rocknix/stock-root/bird-wait-tf1.c; INCLUDE=0 ;;
+		bird-policy-check) SOURCE=$ROOT/kernel/rocknix/stock-root/bird-policy-check.c; INCLUDE=0 ;;
 		bird-pidwait) SOURCE=$ROOT/launcher/bird-pidwait.c; INCLUDE=0 ;;
 		bird-powerstate) SOURCE=$ROOT/launcher/bird-powerstate.c; INCLUDE=0 ;;
 		bird-fixed-controls)
@@ -214,7 +216,7 @@ for COMPONENT in final-launcher early-launcher; do
 		--output "$TMP/shared/$COMPONENT-profile"
 done
 
-for COMPONENT in bird-early-fifo bird-card-keys bird-wait-tf1 bird-sha256 bird-pidwait bird-powerstate bird-fixed-controls \
+for COMPONENT in bird-early-fifo bird-card-keys bird-wait-tf1 bird-sha256 bird-policy-check bird-pidwait bird-powerstate bird-fixed-controls \
 	bird-mpv-controls bird-input-tester; do
 	legacy_worker "$COMPONENT" "$TMP/legacy/$COMPONENT.o" \
 		"$TMP/legacy/$COMPONENT"

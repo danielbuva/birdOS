@@ -213,13 +213,12 @@ def init_boundaries(log, steps):
         start = timestamp("bird-init step=storage_image")
         loop = timestamp(r"loop1: detected capacity change from 0 to [1-9]\d*")
         mounted = timestamp(r"EXT4-fs \(loop1\): mounted filesystem \S+ r/w .*")
-        end = (timestamp("bird-init step=storage_policy")  # up to build 13
-               or timestamp("bird-init step=storage_namespace"))
+        end = timestamp("bird-init step=storage_policy")
         if (None not in (start, loop, mounted, end) and start <= loop <= mounted <= end
                 and (end - start) / 1000 == steps["storage_image"]):
             interval("storage_to_loop", start, loop)
             interval("storage_loop_to_ext4", loop, mounted)
-            interval("storage_ext4_to_next", mounted, end)
+            interval("storage_ext4_to_policy", mounted, end)
     if steps:
         done = timestamp("bird-init step=done")
         banner = timestamp(r"systemd\[1\]: systemd \S+ running in system mode(?: .*)?")
