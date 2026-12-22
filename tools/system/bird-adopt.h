@@ -4,12 +4,15 @@
  * Those folders are only read. For each game the build with the newest battery
  * file wins. A different file already in place is kept beside the new one as
  * .bird-N. Every copy is synced before it gets its name, and repeating the
- * work after a cut finds the same answer, so nothing records progress until
- * the whole card is done. The supervisor runs that in the idle menu. A game
- * chosen first brings over its own files and nothing else. */
+ * work after a cut finds the same answer. A finished game is then left alone
+ * until an older build writes to its folders again, so file times never
+ * compare the same old save with newer progress twice. The supervisor does
+ * the whole card in the idle menu. A game chosen first brings over its own
+ * files and nothing else. */
 #include <ftw.h>
 
 #define ADOPTED STATE_DIR "/saves-p2"
+#define BROUGHT STATE_DIR "/saves-brought"
 #define STAGED DATA "/Saves/.bird-adopt"
 #define ADOPT_DEPTH 16
 #define ADOPT_SLACK (2 * 1000000000LL)
@@ -18,6 +21,7 @@ static struct {
     const char *from, *to;      /* folders of one game */
     bool replace, failed;
     int64_t newest;
+    uint64_t seen;
 } adopting;
 
 static int64_t changed(const struct stat *st)
@@ -69,6 +73,59 @@ static int64_t newest(const char *folder)
     if (nftw(folder, look, ADOPT_DEPTH, FTW_PHYS) && errno != ENOENT)
         adopting.failed = true;
     return adopting.newest;
+}
+
+static uint64_t mix(uint64_t h, const void *data, size_t n)
+{
+    for (const unsigned char *p = data; n--; p++)
+        h = (h ^ *p) * 0x100000001b3;
+    return h;
+}
+
+static int weigh(const char *path, const struct stat *st, int type, struct FTW *at)
+{
+    (void)at;
+    if (type == FTW_F && S_ISREG(st->st_mode)) {
+        int64_t facts[] = { changed(st), st->st_size };
+        /* A sum, because a folder lists its files in any order. */
+        adopting.seen += mix(mix(0xcbf29ce484222325, path, strlen(path)), facts, sizeof(facts));
+    }
+    if (type == FTW_DNR || type == FTW_NS)
+        adopting.failed = true;
+    return 0;
+}
+
+/* What was brought over for each game: a hash of its name, then one of the
+ * names, times and sizes in its older folders. The last record of a game
+ * counts. A torn one matches nothing, and the game is looked at again. */
+struct brought { uint64_t game, seen; };
+
+static bool brought_already(const struct brought *now)
+{
+    struct brought old[256];
+    bool same = false;
+    ssize_t n;
+    FILE *f = fopen(BROUGHT, "re");
+    while (f && (n = fread(old, sizeof(*old), sizeof(old) / sizeof(*old), f)) > 0)
+        for (ssize_t i = 0; i < n; i++)
+            if (old[i].game == now->game)
+                same = old[i].seen == now->seen;
+    if (f)
+        fclose(f);
+    return same;
+}
+
+/* Losing this only means looking at the game once more. */
+static void remember(const struct brought *now)
+{
+    struct stat st;
+    int fd = open(BROUGHT, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0644);
+    if (fd < 0)
+        return;
+    if (fstat(fd, &st) || pwrite(fd, now, sizeof(*now), st.st_size - st.st_size % sizeof(*now)) != sizeof(*now) ||
+        fsync(fd))
+        puts("Bird save record unavailable");
+    close(fd);
 }
 
 static bool sync_parent(const char *path)
@@ -255,6 +312,28 @@ static void adopt_states(const struct tuple *t, const char *title, const char *l
         closedir(dir);
 }
 
+/* Everything the older builds hold for one game, or 0 without any. */
+static uint64_t older_files(const struct tuple *t, const char *title)
+{
+    static const char *const roots[] = { DATA "/Saves", DATA "/States" };
+    char path[4096];
+    struct dirent *e;
+    adopting.seen = 0;
+    for (size_t i = 0; i < 2; i++) {
+        DIR *dir = opendir(roots[i]);
+        if (!dir && errno != ENOENT)
+            adopting.failed = true;
+        while (dir && (e = readdir(dir)))
+            if (older_build(e->d_name, t->core) &&
+                ((size_t)snprintf(path, sizeof(path), "%s/%s/%s", roots[i], e->d_name, title) >= sizeof(path) ||
+                 (nftw(path, weigh, ADOPT_DEPTH, FTW_PHYS) && errno != ENOENT)))
+                adopting.failed = true;
+        if (dir)
+            closedir(dir);
+    }
+    return adopting.seen;
+}
+
 static bool adopt_title(const struct tuple *t, const char *title)
 {
     char from[4096], to[4096], lead[160] = "";
@@ -263,6 +342,10 @@ static bool adopt_title(const struct tuple *t, const char *title)
     adopting.failed = adopting.replace = false;
     if ((size_t)snprintf(to, sizeof(to), DATA "/Saves/%s/%s", t->saves, title) >= 1024)
         return false;
+    struct brought now = { .seen = older_files(t, title) };
+    now.game = mix(mix(0xcbf29ce484222325, t->core, strlen(t->core) + 1), title, strlen(title));
+    if (!adopting.failed && (!now.seen || brought_already(&now)))
+        return true;
     DIR *dir = opendir(DATA "/Saves");
     if (!dir)
         return errno == ENOENT;
@@ -289,9 +372,13 @@ static bool adopt_title(const struct tuple *t, const char *title)
     }
     /* Battery first. A resume point without it would be refused or, in an
      * unfinished copy, trusted. */
-    if (!adopting.failed)
+    size_t n = strlen(t->states);
+    /* Older builds wrote format 1. A core with a newer one can misread it. */
+    if (!adopting.failed && n > 3 && !strcmp(t->states + n - 3, "_s1"))
         adopt_states(t, title, *lead ? lead : NULL, ours);
-    if (adopting.failed)
+    if (!adopting.failed)
+        remember(&now);
+    else
         printf("Bird save could not be brought over core=%s\n", t->core);
     return !adopting.failed;
 }
@@ -353,8 +440,9 @@ static bool adopt_idle(const struct tuple *t, const char *title)
     }
 }
 
-/* Find each game below an older build's folder. A game is a path that is no
- * folder in the library, or a folder with files directly in it. */
+/* Find each game below an older build's folder: SYSTEM/[SHELF/]GAME. A game is
+ * a file in the library, a name with an extension that has left the library,
+ * or a folder with files directly in it. */
 static bool adopt_below(const struct tuple *t, char *path, size_t title, int depth)
 {
     struct stat st;
@@ -364,30 +452,31 @@ static bool adopt_below(const struct tuple *t, char *path, size_t title, int dep
     bool ok = true;
     if (depth > ADOPT_DEPTH)
         return false;
-    if (n > title) {
+    if (n > title && strchr(path + title, '/')) {
         snprintf(game, sizeof(game), DATA "/ROMS/%s", path + title);
-        if (stat(game, &st) || !S_ISDIR(st.st_mode))
+        if (stat(game, &st) ? strchr(strrchr(path, '/'), '.') != NULL : !S_ISDIR(st.st_mode))
             return adopt_idle(t, path + title);
     }
     DIR *dir = opendir(path);
     if (!dir)
         return false;
-    while (ok && (e = readdir(dir))) {
+    /* One bad game must not hold up the others. */
+    while ((e = readdir(dir))) {
         if (*e->d_name == '.')
             continue;
         if (n + strlen(e->d_name) + 2 > sizeof(game)) {
             ok = false;
-            break;
+            continue;
         }
         path[n] = '/';
         strcpy(path + n + 1, e->d_name);
         if (lstat(path, &st))
             ok = false;
         else if (S_ISDIR(st.st_mode))
-            ok = adopt_below(t, path, title, depth + 1);
+            ok &= adopt_below(t, path, title, depth + 1);
         else if (n > title) {
             path[n] = 0;
-            ok = adopt_idle(t, path + title);
+            ok &= adopt_idle(t, path + title);
             break;
         }
         path[n] = 0;
@@ -415,7 +504,6 @@ static int adopt_all(void)
             for (size_t i = 0; i < sizeof(tuples) / sizeof(*tuples); i++)
                 if (*tuples[i].saves && older_build(e->d_name, tuples[i].core)) {
                     int n = snprintf(path, sizeof(path), "%s/%s", roots[r], e->d_name);
-                    /* One bad game must not hold up the others. */
                     ok &= adopt_below(&tuples[i], path, n + 1, 0);
                     break;
                 }
