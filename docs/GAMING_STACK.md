@@ -314,7 +314,10 @@ be seen. Light from the screen was not measured.
 
 1. Baselines on B: [first pass done](#first-baselines-on-b). Add ports and
    heavier scenes.
-2. Thermal limit in the device tree.
+2. Thermal limit in the device tree. A 30-minute Crazy Taxi run on B at
+   1416 MHz (USB power, room temperature not measured) peaked at 57.4 °C,
+   still rising about half a degree every five minutes. A 60 °C trip would
+   not have acted, with 2.6 °C to spare. The clock never dropped.
 3. RetroArch frame latency defaults: [GB and SNES chosen](#retroarch-frame-queue-on-b),
    other cores next. The widest reach for the least code.
 4. One sound path with a measured buffer.

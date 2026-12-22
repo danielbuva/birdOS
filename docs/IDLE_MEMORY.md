@@ -190,6 +190,12 @@ Owned by the supervisor work. Not changed here.
 
    The guest had suggested fewer stalls (18 and 26 against 56 and 49). Frame
    times were not measured. Latency comes before memory, so nothing changes.
+
+   B agreed on v6.23-ic1f945a, five launches each of Crazy Taxi and Burnout
+   Legends per setting. Launch times and frame rates matched, the longest
+   gaps did too, and the trial made programs free memory themselves more
+   often (median 2 against 0 in the movable zone). PSI is not available, and
+   Burnout's scene was light.
 2. **Bluetooth audio**: done in bird-init's table. [Bluetooth](BLUETOOTH.md)
    covers the rest, including the 36 MB Python agent that is gone.
 
