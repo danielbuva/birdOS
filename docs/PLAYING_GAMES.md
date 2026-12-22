@@ -146,6 +146,8 @@ refresh: a tear, where today the whole picture comes a refresh late. The head st
 (source). Gambatte, Nestopia and Snes9x put drawing off until something changes, and need a call that
 makes them catch up every few lines. Gearsystem and Nestopia convert colors at the end, which has to move to each line.
 PlayStation, arcade boards that draw whole pictures, and every GPU core keep whole pictures and late reading.
+Untried: Beetle PCE Fast reads the pad when its frame starts, while games read it near the end of that frame.
+Moving where its frame begins could save more there.
 
 ### Sound
 
@@ -288,4 +290,8 @@ function pointer `bird_line(int)`, call it after `render_line` (Genesis Plus GX,
 (Gearsystem, `src/Video.cpp`), `drawScanline` (mGBA, `src/gba/video.c`) and each line of `VDC_RunFrame` (Beetle PCE Fast),
 and export it. Read the CPU's time stamp there for 2,000 frames, drop the first 120 and the slowest 1%. Head start is the largest
 difference between a line's share of an 11 ms frame and its place in 15.01 ms of scanout. The model draws presses evenly over
-one refresh and adds the head start or the whole frame, plus 1.5 ms.
+one refresh and adds the head start or the whole frame, plus 1.5 ms. The sound model adds half a refresh, a 5 ms
+frame and the 4 ms spare, up to the first sample that can change.
+
+Two builds need care: Gambatte fails with other compiler flags than its own, and Gearsystem and mGBA
+hide the hook unless `link.T` names it. The test host was thrown away, since `bird-play` starts from the design.
