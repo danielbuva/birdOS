@@ -114,7 +114,7 @@ def prepare(build, system, seed, work, parts, *, alternate=False, providers=None
         raise ValueError("only layout C has a second SYSTEM slot")
     rows = [line.split("\t") for line in (build/"deploy-manifest.tsv").read_text().splitlines()]
     release, = [r[1] for r in rows if r[0] == "release"]
-    if not re.fullmatch(r"v6\.23-[a-zA-Z0-9-]+", release):
+    if not components.valid_release(release):
         raise ValueError("expected local versioned release")
     inputs = {"ROCKNIX-SYSTEM": system, "ROCKNIX-STORAGE": seed}
     files = {}

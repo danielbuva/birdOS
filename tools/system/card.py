@@ -102,9 +102,9 @@ def compose(work, release, hdmi, profile="console-full"):
         install(ROOT / name, bird / name, name.startswith("bird-") and name.endswith(".py"))
     install(STOCK / "extlinux.conf", card / "extlinux/extlinux.conf")
     selector = card / "extlinux/extlinux.conf"
-    selector.write_text(selector.read_text().replace("v6.23", release))
+    selector.write_text(selector.read_text().replace("v0.0.0-unbuilt", release))
     supervisor = bird / "supervisor.sh"
-    default = "RELEASE_ID=v6.23\n"
+    default = "RELEASE_ID=v0.0.0-unbuilt\n"
     if supervisor.read_text().count(default) != 1:
         raise ValueError("unexpected supervisor release")
     supervisor.write_text(supervisor.read_text().replace(default, f"RELEASE_ID={release}\n"))

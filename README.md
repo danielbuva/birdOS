@@ -6,7 +6,8 @@ product and optimizes latency first, then memory, battery and storage.
 
 ## Install
 
-There is no download yet. When the alpha is out, installing it is: write one
+There is no download yet. The first one will be **0.1.0-alpha.1**, an early
+test version. When it is out, installing it is: write one
 file to a new memory card, put the card in the console and turn it on. The
 [install guide](docs/INSTALL.md) walks through it, adding games and going back.
 

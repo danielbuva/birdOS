@@ -23,6 +23,7 @@
 #define RAMOOPS "/sys/module/ramoops"
 #define PMIC "/sys/bus/i2c/devices"
 #define BOOT_ID "/proc/sys/kernel/random/boot_id"
+#define CMDLINE "/proc/cmdline"
 #define LOG "/storage/bird-data/Bird/log"
 #define KEEP 8
 #define MAX_RECORDS 16
@@ -259,9 +260,18 @@ int main(int argc, char **argv)
     if (!boot[0])
         snprintf(boot, sizeof boot, "unknown");
 
+    /* The build name lets a tester's report say which birdOS it is about. */
+    char line[4096], *release = NULL;
+    at(path, sizeof path, CMDLINE);
+    first_line(path, line, sizeof line);
+    for (char *next = line, *arg; (arg = strsep(&next, " "));)
+        if (!strncmp(arg, "bird_release=", 13))
+            release = arg + 13;
+
     char summary[1024];
     int len = snprintf(summary, sizeof summary,
-                       "kind %s\nboot %s\nbackend %s\npmic %s\nrecords", kind, boot, backend, pmic);
+                       "birdOS %.64s\nkind %s\nboot %s\nbackend %s\npmic %s\nrecords",
+                       release ? release : "unknown", kind, boot, backend, pmic);
     for (int i = 0; i < records && len < (int)sizeof summary; i++)
         len += snprintf(summary + len, sizeof summary - len, " %s", names[i]);
     if (len < (int)sizeof summary)

@@ -33,7 +33,7 @@ The collector names one kind per boot:
 | `reset-without-notice` | A console ring with no ending notice: watchdog, hang, reset line or supply glitch that kept RAM | All records |
 | `no-record` | No records: the power was off, RAM was not retained, or ramoops was not loaded last boot | Summary only |
 
-Every boot rewrites `Bird/log/last-restart.txt` with the kind, boot ID,
+Every boot rewrites `Bird/log/last-restart.txt` with the running build, the kind, boot ID,
 pstore backend, the PMIC line and the record names. Unexpected endings
 also get `Bird/log/crash/<boot id>-<kind>/` with each record and the
 summary, fsynced. The newest eight directories stay. RAM records are freed

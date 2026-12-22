@@ -227,7 +227,7 @@ printf '%s\n' -L /tmp/cores/${CORE}_libretro.so "${LIBRETRO_DIRECTORY:-}" >"$BIR
 # directory as the mount double. No privileges, image, or loopback needed.
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
-    release = "v6.23-test"
+    release = "v0.1.0-alpha.1-test"
     packs = root/"storage/bird-data/Bird/runtime"/release/"packs"
     packs.mkdir(parents=True)
     hashes = {}
@@ -251,7 +251,7 @@ mount() {
     [ "$5" = "$file" ] && [ "$6" = "$dir" ] || return 1
     echo "$pack" >>"$root/calls"
     mkdir -p "$dir/${leaf%/*}" "$root/${leaf%/*}"
-    printf 'birdpack\t1\nid\t%s\nrelease\tv6.23-test\n' "$pack" >"$dir/pack.tsv"
+    printf 'birdpack\t1\nid\t%s\nrelease\tv0.1.0-alpha.1-test\n' "$pack" >"$dir/pack.tsv"
     touch "$dir/$leaf"
     ln -s "$dir/$leaf" "$root/$leaf"
     if [[ $leaf == *.so ]]; then
@@ -265,7 +265,7 @@ mount() {
 CONTENT=/storage/roms/GBC/SameCore.gbc
 if bird_prepare_provider; then exit 1; fi
 CONTENT=/storage/roms/GB/Game.gb
-image=$root/storage/bird-data/Bird/runtime/v6.23-test/packs/core-gambatte.birdpack
+image=$root/storage/bird-data/Bird/runtime/v0.1.0-alpha.1-test/packs/core-gambatte.birdpack
 mv "$image" "$image.bak"
 if bird_prepare_provider; then exit 1; fi
 echo broken >"$image"

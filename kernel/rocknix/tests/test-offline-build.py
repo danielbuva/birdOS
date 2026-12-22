@@ -127,6 +127,23 @@ class OneBuild(BuildFixture):
         u.accept_build(self.flash, self.data, self.pub)
         self.assertRaisesRegex(ValueError, "no previous build", u.revert_build, self.flash, self.data, self.pub)
 
+    def test_from_the_old_numbering(self):
+        """v6.23 builds move on to 0.1.0-alpha.1. Only the signed number orders builds."""
+        old, new, last = "v6.23-iabd7fa4", "v0.1.0-alpha.1-i1234567", "v0.1.0-alpha.2-i89abcde"
+        u.install_build(self.flash, self.data, self.bundle(old, 2, 1), self.pub)
+        u.accept_build(self.flash, self.data, self.pub)
+        bundle = self.bundle(new, 3, 2)
+        self.assertEqual(u.install_build(self.flash, self.data, bundle, self.pub)["previous"], old)
+        self.assertEqual(sorted(u.stored_builds(self.data)), sorted([old, new]))
+        u.revert_build(self.flash, self.data, self.pub)
+        self.assertEqual(self.active(), old)
+        u.install_build(self.flash, self.data, bundle, self.pub)
+        u.accept_build(self.flash, self.data, self.pub)
+        self.assertEqual(u.stored_builds(self.data), [new])
+        u.install_build(self.flash, self.data, self.bundle(last, 4, 3), self.pub)
+        u.accept_build(self.flash, self.data, self.pub)
+        self.assertEqual(self.active(), last)
+
     def test_either_trusted_key(self):
         for number, key in ((2, self.spare), (3, self.key)):
             bundle = self.bundle(f"v{number}", number, number-1, key=key)

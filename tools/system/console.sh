@@ -43,9 +43,12 @@ mkdir -p flash storage usr/lib/openssh usr/config/retroarch etc/alsa/conf.d
 sed -i -E '/^root:/s|:/root:/bin/(ba)?sh$|:/storage:/bin/bash|' etc/passwd
 grep -q '^root:x:0:0:.*:/storage:/bin/bash$' etc/passwd
 grep -q '^root:[!*]' etc/shadow
-cat >usr/lib/os-release <<'EOF'
+version=$(cat /recipe/VERSION)
+cat >usr/lib/os-release <<EOF
 NAME=birdOS
 ID=birdos
+VERSION_ID=$version
+PRETTY_NAME="birdOS $version"
 # PortMaster reads these quoted fields to choose mod_ROCKNIX and H700 controls.
 OS_NAME="ROCKNIX"
 OS_VERSION="source"

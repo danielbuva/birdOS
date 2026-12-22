@@ -63,7 +63,7 @@ def stage_selected(plan_path, roots, dest, release):
     import release_inputs
     graph = release_inputs.compile_plan(selection.read(plan_path))
     options = selection.split_options(graph["plan"])
-    if (not re.fullmatch(r"v6\.23-[A-Za-z0-9-]+", release) or len(release) >= 64
+    if (not components.valid_release(release)
             or any(not p["id"].startswith("core-") for p in graph["providers"])):
         raise ValueError("expected a private core-only split selection and release")
     if dest.exists() or dest.is_symlink():

@@ -45,7 +45,7 @@ def providers():
 
 
 def derive(source, output, release, options):
-    if digest(source) != SOURCE or not re.fullmatch(r"v6\.23-[A-Za-z0-9-]+", release):
+    if digest(source) != SOURCE or not components.valid_release(release):
         raise ValueError("expected pinned Tier 1 source and versioned trial release")
     selected, packs = components.resolve(options)
     files = providers()

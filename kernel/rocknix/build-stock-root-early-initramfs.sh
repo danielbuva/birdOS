@@ -14,7 +14,7 @@ configure_reproducible_build_environment() {
 configure_reproducible_build_environment
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
-RELEASE_ID=${BIRD_RELEASE_ID:-v6.23}
+RELEASE_ID=${BIRD_RELEASE_ID:-v0.0.0-unbuilt}
 OUTPUT=${OUTPUT:-$ROOT/kernel/work/bird-rocknix-stock-root-$RELEASE_ID}
 OFFICIAL_INIT=${OFFICIAL_INIT:-$ROOT/kernel/work/rocknix-official-initramfs-20260701/ramdisk/init}
 JOYPAD=${JOYPAD:-$ROOT/kernel/work/rocknix-system-exact-20260701/usr/lib/kernel-overlays/base/lib/modules/7.0.11/rocknix-joypad/rocknix-singleadc-joypad.ko}
@@ -635,7 +635,7 @@ cp -fp "$ROOT/kernel/rocknix/stock-root/bird-card-apply.sh" \
 	"$PAYLOAD/bird-card-apply.sh"
 cp -fp "$ROOT/kernel/rocknix/stock-root/bird-release-loader.sh" \
 	"$PAYLOAD/bird-release-loader.sh"
-sed "s#BIRD_LOADER_RELEASE=v6\.23\$#BIRD_LOADER_RELEASE=$RELEASE_ID#" \
+sed "s#BIRD_LOADER_RELEASE=v0\.0\.0-unbuilt\$#BIRD_LOADER_RELEASE=$RELEASE_ID#" \
 	"$ROOT/kernel/rocknix/stock-root/bird-release-loader.sh" \
 	>"$PAYLOAD/bird-release-loader.sh"
 if [ "$EMBED_JOYPAD" -eq 1 ]; then

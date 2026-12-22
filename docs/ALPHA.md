@@ -25,9 +25,11 @@ Nothing is published until dani says so. To install it, see
 Tell us in the Discord, or open a
 [problem report](https://github.com/danielbuva/birdOS/issues/new?template=bug.yml):
 
-1. What you did, what you expected and what happened.
-2. How much memory your console has, and your card's brand and size.
-3. A photo or video, if it helps.
+1. Which birdOS version you use, for example 0.1.0-alpha.1. It is in the name of
+   the file you downloaded.
+2. What you did, what you expected and what happened.
+3. How much memory your console has, and your card's brand and size.
+4. A photo or video, if it helps.
 
 If the console restarted or froze, turn it on again, wait a minute, shut it
 down and put the card in your computer. Then send `Bird/log/last-restart.txt`
@@ -43,6 +45,8 @@ The rest of this page is for the people building birdOS.
 
 ## Decisions (dani, 2026-12-22)
 
+- **Version:** the first alpha is **0.1.0-alpha.1**, then 0.1.0-alpha.2 and so
+  on. It replaces the v6.23 numbers. See [version and build name](#version-and-build-name).
 - **Loader:** `fe50103b`, the one loader for LPDDR3 and LPDDR4, on A, B, C and
   the image. The older loaders are no longer supported.
 - **BIRD size:** 128 MiB, as today. The alpha may need a reflash later, so this
@@ -92,6 +96,24 @@ does not need it, because that tests the first start and filling the card.
 
 The updater needs its own test before it counts: install, go back and a power
 cut on a real card, signed with the key pair the image trusts.
+
+## Version and build name
+
+| What | Example | Where |
+| --- | --- | --- |
+| Version | `0.1.0-alpha.1` | What people read. Kept only in [VERSION](../tools/system/VERSION) |
+| Build name | `v0.1.0-alpha.1-iabd7fa4` | Folders on the card, the signed description and logs. Ends with the commit |
+| Release tag | the build name | GitHub, because packs only fit the build they name. Title it "birdOS 0.1.0-alpha.1" |
+| Image file | `birdOS-0.1.0-alpha.1.img.gz` | The download |
+
+On a clean commit, `tools/system/version.py` prints the build name. Every build
+uses it from now on. Raise VERSION before each published build. The signed build
+number, not the name, decides which build is newer, so a console on v6.23 can
+update to 0.1.0-alpha.1. `v0.0.0-unbuilt` in a source file is a placeholder that
+the build replaces.
+
+A GitHub release marked as a pre-release does not appear on the release page,
+which only asks for the latest full release.
 
 ## The alpha can wait for
 

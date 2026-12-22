@@ -16,6 +16,12 @@ if not CATALOG.is_file():
     CATALOG = HERE.parent.parent.parent / "site/catalog.json"
 
 
+def valid_release(name):
+    """A build name such as v0.1.0-alpha.1-iabd7fa4. Older builds are v6.23-iabd7fa4."""
+    return (len(name) < 64 and ".." not in name and not name.endswith(".")
+            and re.fullmatch(r"v[0-9]+(\.[0-9]+)+-[A-Za-z0-9.-]+", name) is not None)
+
+
 def resolve(options, *, catalog=None):
     if catalog is None:
         catalog = json.loads(CATALOG.read_text())
@@ -81,7 +87,7 @@ def routes(options, hashes):
 
 
 def render(release, options, hashes):
-    if not re.fullmatch(r"v6\.23-[A-Za-z0-9-]+", release):
+    if not valid_release(release):
         raise ValueError("unexpected trial ID")
     template = (HERE/"pack-mount.sh").read_text()
     return template.replace("@RELEASE@", release).replace("# @ROUTES@", routes(options, hashes))
@@ -89,7 +95,7 @@ def render(release, options, hashes):
 
 def render_native(release, options, hashes, core_facts):
     """Project verified pack leaves into the native launch contract."""
-    if not re.fullmatch(r"v6\.23-[A-Za-z0-9-]+", release) or len(release) >= 64:
+    if not valid_release(release):
         raise ValueError("unexpected native route release ID")
     routes(options, hashes)
     catalog = json.loads(CATALOG.read_bytes())

@@ -26,7 +26,8 @@ It runs completely from the memory card. Nothing on your console is changed.
 
 ## Install
 
-1. **Download** the birdOS file. Do not unzip it.
+1. **Download** the birdOS file. Its name has the version in it, like
+   `birdOS-0.1.0-alpha.1`. Do not unzip it.
 2. **Put the new card in your computer.** Everything on it will be erased.
 3. **Open Raspberry Pi Imager** and choose:
    - Device: **No filtering**

@@ -31,8 +31,10 @@ static int route_file(struct route *r, char *text, size_t size)
         if (strncmp(arg, "bird_release=", 13))
             continue;
         arg += 13;
-        if (*r->release || strncmp(arg, "v6.23-", 6) || !arg[6] || strlen(arg) >= sizeof(r->release) ||
-            strspn(arg + 6, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-") != strlen(arg + 6))
+        /* v0.1.0-alpha.1-iabd7fa4, or v6.23-iabd7fa4 for a build from before 0.1.0. */
+        if (*r->release || arg[0] != 'v' || arg[1] < '0' || arg[1] > '9' ||
+            strlen(arg) >= sizeof(r->release) || strstr(arg, "..") ||
+            strspn(arg, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-") != strlen(arg))
             return 1;
         strcpy(r->release, arg);
     }

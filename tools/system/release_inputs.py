@@ -322,7 +322,7 @@ def checked_stage(graph, stage, release):
     """Read an existing private selection and its actual generated route script."""
     plan = graph["plan"]
     options = selection.split_options(plan)
-    require(re.fullmatch(r"v6\.23-[A-Za-z0-9-]+", release)
+    require(components.valid_release(release)
             and stage.is_dir() and not stage.is_symlink()
             and {p.name for p in stage.iterdir()} == {"selection", "route.sh", "core-routes.tsv"},
             "expected a staged selection, route.sh and core-routes.tsv")

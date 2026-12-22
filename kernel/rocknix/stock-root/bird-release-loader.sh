@@ -9,13 +9,13 @@ case "$BIRD_HOST_TEST_MODE" in
 		BIRD_LOADER_FLASH=/flash
 		BIRD_LOADER_CMDLINE=/proc/cmdline
 		BIRD_LOADER_BUSYBOX=/usr/bin/busybox
-		BIRD_LOADER_RELEASE=v6.23
+		BIRD_LOADER_RELEASE=v0.0.0-unbuilt
 		;;
 	1)
 		BIRD_LOADER_FLASH=${BIRD_LOADER_FLASH:?}
 		BIRD_LOADER_CMDLINE=${BIRD_LOADER_CMDLINE:?}
 		BIRD_LOADER_BUSYBOX=${BIRD_LOADER_BUSYBOX:-}
-		BIRD_LOADER_RELEASE=${BIRD_LOADER_RELEASE:-v6.23}
+		BIRD_LOADER_RELEASE=${BIRD_LOADER_RELEASE:-v0.0.0-unbuilt}
 		case "$BIRD_LOADER_FLASH:$BIRD_LOADER_CMDLINE" in
 			/var/folders/*:/var/folders/*|/private/tmp/*:/private/tmp/*|/tmp/*:/tmp/*) ;;
 			*) printf '%s\n' 'unsafe Bird release-loader test paths' >&2; return 1 ;;

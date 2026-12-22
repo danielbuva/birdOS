@@ -17,7 +17,8 @@ body:
   - type: input
     id: release
     attributes:
-      label: birdOS release
+      label: birdOS version
+      placeholder: 0.1.0-alpha.1
   - type: input
     id: config
     attributes:

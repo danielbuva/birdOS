@@ -8,6 +8,11 @@ Rebuild both frontends and affected providers before repacking. Test the
 actual migrated profile as well as a blank seed. Compare the extracted
 inventory to the manifest and repeat the handoff with each USB slot.
 
+Name a build with `tools/system/version.py`, for example
+`v0.1.0-alpha.1-iabd7fa4`, from the [VERSION](VERSION) file and the commit
+([rules](../../docs/ALPHA.md#version-and-build-name)). The `v6.23-*` names left in
+the guest rehearsals are lab fixtures that stand for older builds.
+
 Private build and comparison path on an arm64 Docker host. No card, release,
 signing keys, installed filesystem, extracted SDK or prebuilt target compiler.
 The reference provider and deployment tools retain their independent checks.
