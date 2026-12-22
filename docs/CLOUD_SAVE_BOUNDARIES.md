@@ -242,3 +242,35 @@ exFAT-only regression intentionally reports partial matrix scope.
 This closes the requested guest regression, not validation of the
 full H700 kernel, physical-media power loss or actual core-owned
 RZIP/state writers. No production changes or relaxed checks in this run.
+
+## Upstream exFAT maintenance slice (task 67, analysis)
+
+Source at `ed71ae9`, pinned Linux 7.0.11. Official
+[kernel.org release list](https://www.kernel.org/) and read-only
+changeset metadata for
+[stable v7.3.10](https://github.com/gregkh/linux/commits/v7.3.10/fs/exfat)
+(`ea5adf2e`) and
+[mainline v7.4](https://github.com/torvalds/linux/commits/v7.4/fs/exfat)
+(`87b69755`), post-pin committer-date window.
+
+| Observed path metadata | Records |
+| --- | ---: |
+| v7.0.14 | 0 |
+| v7.3.10 | 43 (38 exFAT-specific) |
+| v7.4 | 59 (44 exFAT-specific) |
+
+This is a date-window path review, not an exhaustive exact graph
+diff across stable/mainline branches. Broad maintenance areas
+include allocation/accounting, ordinary write/read/sync and rename
+durability, metadata and error handling, plus optional trim/swap
+and direct-I/O paths. The ordinary birdOS DATA save/settings/catalog
+and staging routes depend on the former; direct I/O, trim and swap
+usage are not established for normal writers. BIRD FAT32 and the
+nested ext4 STORAGE image have separate semantics.
+
+Prioritize a maintained kernel comparison using matched normal
+filesystem operations and strict read-only check/byte preservation;
+keep the owner's already verified local rename correction and all
+acceptance gates until equivalent coverage and hardware review.
+No new affected-case claim, reproduction, patch adoption, speed
+measurement or physical result follows from this metadata alone.

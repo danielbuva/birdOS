@@ -116,7 +116,7 @@ The next build needs an [empty volume pair](SOURCE_SYSTEM_HANDOFF.md#reuse-befor
 
 Watch for these:
 
-- `bird-pipewire.patch`, `bird-pace.patch` and `exfat-rename.patch` were only checked with `git apply` or outside the pinned SDK. They must apply without fuzz.
+- RetroArch with all its patches and the committed flags compiles, links and starts, and so does the trial with `vector_sound=1` (**guest**, 20448d30, Ubuntu's GCC 13, FFmpeg 6.1.1 and PipeWire 1.0.5). There it saved and resumed a game in each of the six cores below, and refused run-ahead only for Genesis Plus GX. The kernel with the exFAT fix built too, and each with `panel_rates=1` and `panel_light=1` (Dot, **host**, e10b1b5, same inputs since). Not covered: the pinned SDK, PipeWire 1.2.8, picture, sound and buttons.
 - Cores with new patches: Yabasanshiro, Gearsystem, Genesis Plus GX, Beetle PCE Fast, Gambatte and Snes9x. Their checks run in the `cores` stage and must pass on AArch64. The committed cores.sh built the last five and Nestopia together at 842de7ce, and every check in it passed, but with Ubuntu's GCC 13 and under qemu-user (**guest**).
 - Run test-bird-kiosk.sh with the SYSTEM tree.
 - [First cuts](COMPONENTS.md#first-cuts): coreutils, kmod, HarfBuzz and Bash changed `buildroot.patch`, so the base needs a fresh Buildroot volume. The set of source archives is the same, so its lock must still match. RetroArch only needs its own rebuild. The prune step prints each tool set it dropped and stops on one that matches nothing.
