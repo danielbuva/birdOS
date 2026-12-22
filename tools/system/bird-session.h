@@ -319,7 +319,14 @@ static bool bird_provider_settings(config_file_t *conf)
  * needs its own measurement before it is listed. */
 static bool bird_short_queue(const char *core)
 {
-   return !strcmp(core, "gambatte") || !strcmp(core, "snes9x");
+   static const char *const passed[] = {
+      "gambatte", "snes9x", "genesis_plus_gx", "nestopia", "beetle_pce_fast", "gearsystem"
+   };
+   unsigned i;
+   for (i = 0; i < sizeof(passed) / sizeof(*passed); i++)
+      if (!strcmp(core, passed[i]))
+         return true;
+   return false;
 }
 
 /* The generated arrays preserve the pinned script's substring matches,

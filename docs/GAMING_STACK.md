@@ -302,9 +302,28 @@ GB and SNES kept p99 at 16.7 ms and missed no flips in normal play. A 0.7 s
 burst of eight busy processes made one late flip, on SNES with frame delay.
 N64 lost 21% of its flips with two images.
 
-**Decision, in source, not installed.** `bird-session.h` gives Gambatte and
-Snes9x an unthreaded driver and two images. Every other core keeps the thread
-and three images until it passes the same test. Core and game overrides still
+**More cores, 2026-12-21 and 22.** The same test up to the first picture sent
+after the game read the button, installed builds, two launches and 40 presses
+per setting, one game each on two builds. Press to picture, median ms,
+threaded with three images against unthreaded with two:
+
+| Core | First game | Heavier or second game | Verdict |
+| --- | --- | --- | --- |
+| genesis_plus_gx | 39.4 / 24.2 | 40.9 / 24.9 (Sega CD) | Switched |
+| nestopia | 41.0 / 26.3 | 41.0 / 26.5 | Switched |
+| beetle_pce_fast | 40.4 / 26.2 | 39.9 / 25.5 | Switched |
+| gearsystem | 40.5 / 26.3 | 40.7 / 26.4 | Switched |
+| picodrive (32X) | 39.7 / 24.1 | 40.7 / 23.9, lost 2 frames each launch | Kept |
+| mgba | 35.5 / 20.2, lost a frame, 4.5 under load | | Kept |
+| pcsx_rearmed | 39.7 / 26.6, fell to 58.7 fps | | Kept |
+
+The four switched cores had no extra late frames in play on either game. NeoCD,
+FBNeo and MAME are not measured.
+
+**Decision, in source.** `bird-session.h` gives Gambatte, Snes9x, Genesis Plus
+GX, Nestopia, Beetle PCE Fast and Gearsystem an unthreaded driver and two
+images. Every other core keeps the thread and three images until it passes the
+same test. Core and game overrides still
 win. Launches that use the script path keep the old settings. Frame delay
 stays off, because its gain is within the spread.
 

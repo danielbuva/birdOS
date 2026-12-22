@@ -232,6 +232,10 @@ int main(int argc, char **argv)
    EXPECT("user_override", "keep");
    assert(!unsetenv("BIRD_PROVIDER_DIR") && !unsetenv("BIRD_PROVIDER_STATES") &&
           !unsetenv("BIRD_PROVIDER_SAVES"));
+   assert(bird_short_queue("genesis_plus_gx") && bird_short_queue("nestopia") &&
+          bird_short_queue("beetle_pce_fast") && bird_short_queue("gearsystem"));
+   assert(!bird_short_queue("picodrive") && !bird_short_queue("mgba") &&
+          !bird_short_queue("pcsx_rearmed") && !bird_short_queue("genesis_plus_gx_wide"));
    assert(accepted("n64.runahead=1\nn64.rewind=1\nn64.analogue=1\n", "n64", "mupen64plus_next"));
    cfg = (config_file_t){0};
    config_set_string(&cfg, "video_max_swapchain_images", "2");
