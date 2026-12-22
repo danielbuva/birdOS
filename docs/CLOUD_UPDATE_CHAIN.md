@@ -80,6 +80,29 @@ in-memory capture remains unchanged. Logs can show where a guest stopped,
 not that the final host digest/fsck assertions passed. Remove the named
 synthetic log directories when no longer needed.
 
+**Host/verified, separate selected-step preparation:** `--chain-plan
+--chain-step keep-v3` prepares the exact pre-acceptance state of the signed
+host chain (selected v3, complete retained v2, no pending update). Its 59
+file digests, both signed build inventories, full logical STORAGE digest and
+newly added user-owned `bird-config.json` export are verified. The normal
+initial-image preparation reconstructs the exact 256 MiB sentinel from its
+small seed instead of copying 256 MiB into the disposable initramfs. Host
+expected post-keep inventory is 34 files; this includes the unchanged
+imported config. A mock guest-boundary test proves only one selected step is
+invoked, not any earlier steps or offer.
+
+```sh
+# Separate oracle-prepared card, not continuation of the seven prior steps.
+QEMU_GUEST_LOG_DIR=/tmp/bird-keep-v3-logs \
+    python3 -B "$BIRD/tools/cloud/check-update-guest.py" --chain --chain-step keep-v3 \
+    /path/to/Image "$PYROOT" "$PYROOT/usr/bin/busybox"
+```
+
+This executes the real selected updater step in a fresh disposable guest
+and uses the ordinary digest/selector/volume checks. Even if it passes, the
+separate prepared-card result does not establish same-card continuity or
+repair any prior incomplete guest chain. No guest claim from host oracle.
+
 The guest uses the actual on-console updater and the guest kernel's FAT32
 and exFAT mounts; it does not execute any fixture kernel from the card.
 The chain has independent host inventory checks and must pass both
