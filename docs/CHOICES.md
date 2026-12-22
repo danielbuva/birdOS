@@ -191,9 +191,12 @@ a part that can be left out becomes a choice.
 | 11 | Themes | Later | **dani** |
 
 The image of step 6 must be able to update itself: run
-`finalize_layout(rescue_key=TRUST_FILE)` before signing, then `image.py --signed` and
-`handheld.py pack` ([steps](ONE_BUILD_UPDATE.md#updating-on-the-handheld)). Cut it into
-parts only after that.
+`finalize_layout(rescue_key=TRUST_FILE)` first, sign with
+`offline.py build-sign --packs alpha-layout.json`, then `image.py --signed` and
+`handheld.py pack` ([steps](ONE_BUILD_UPDATE.md#updating-on-the-handheld)). The
+`packs/` folder may hold only `*.birdpack` files. Cut the image into parts only after
+that. The `--packs` option is on the branch `claude/project-thread-9o5xok` until the update
+thread merges it.
 
 Step 5 decides whether a part may be a pack: if its launch gets slower in a way that
 can be measured, it stays in the base. Steps 8 to 10 don't hold up 1 to 7.
