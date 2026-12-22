@@ -130,6 +130,9 @@ and a scratch blank disk. Only the test intercepts CPU execution.
 Stella, Fuse, Gearsystem and Genesis Plus GX run [check-continuity.py](check-continuity.py) after
 their build: a resumed authored game must repeat every picture and sample
 of the one that saved ([evidence](../../docs/BOOT_TO_GAME_HANDOFF.md#stella-and-fuse-resume-with-their-sound)).
+Snes9x runs [check-snes9x.py](check-snes9x.py): authored files with wrong headers and odd sizes may
+not end it, and interleaved ones must play
+([evidence](../../docs/RETROARCH_LATENCY.md#a-snes-file-may-not-end-the-program)).
 [check-runahead.py](check-runahead.py) asks seven cores the harder question: whether a state
 restored on every frame changes anything ([results](../../docs/RETROARCH_LATENCY.md#run-ahead-and-preemptive-frames)).
 No build runs it yet.

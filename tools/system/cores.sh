@@ -144,6 +144,8 @@ one() (
         genesis_plus_gx)
             sed -i 's/\r$//' core/state.[ch] core/system.[ch] core/sound/sound.[ch] core/input_hw/gamepad.[ch] libretro/libretro.c
             patch -p1 --fuzz=0 </recipe/genesis-state.patch ;;
+        # A game file may be refused, but never end the frontend.
+        snes9x) patch -p1 --fuzz=0 </recipe/snes9x-load.patch ;;
         # Load a state right after saving one, as undo does.
         flycast2021) patch -p1 --fuzz=0 </recipe/flycast-lock.patch ;;
         # Carry the sound still on its way to the speaker in states, and
@@ -261,7 +263,7 @@ one() (
         grep -q " retro_$symbol$" "$work/exports"
     done
     check_load "$dest/${core}_libretro.so"
-    if [[ $core = nestopia || $core = fmsx ]]; then
+    if [[ $core = nestopia || $core = fmsx || $core = snes9x ]]; then
         "$CC" -O2 -I"$work" /tools/a53/core-observe.c -ldl -o "$work/observe"
         python3 -B "/recipe/check-$core.py" "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"
     fi

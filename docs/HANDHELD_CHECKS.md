@@ -200,6 +200,7 @@ load a save made on the other setting and hear whether the sound comes back.
   3. PSP, Dreamcast, N64 and DS, same scene, two starts of each build in ABBA order, 60 s each: `play-trace --label GAME --arm va39`, then the same with `--tlb`. Reject if late pictures or CPU time rise. `TLB misses` should not change. Lower CPU time at the same misses is the gain.
   4. Game start and return to the menu, five each, against the baseline.
   5. Lid closed and opened in a game and at the menu, Bluetooth and Wi-Fi switched on, sound through the speaker.
+- **B24 Snes9x that no file can end (core build, then default build):** `tools/system/build.sh fetch-cores snes9x`, then `tools/system/build.sh cores snes9x`. The build runs [check-snes9x.py](../tools/system/check-snes9x.py) itself. On B: one SNES game starts, plays, and resumes from a point the old core made ([why](RETROARCH_LATENCY.md#a-snes-file-may-not-end-the-program)).
 - **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).
 
 ## 4. Later

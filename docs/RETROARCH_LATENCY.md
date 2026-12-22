@@ -179,9 +179,8 @@ exactly when somebody presses.
    `test-exact-cores.py` keeps the two lists equal. The platform list that the session
    takes from the port's script still applies on top.
 
-Also found: the pinned Snes9x crashes while loading a file it takes for an
-interleaved dump ("ROM image is in interleaved format - converting"), here a
-homebrew game of 393,728 bytes. RetroArch ends with it.
+Also found: the pinned Snes9x crashed on one homebrew game.
+[Fixed](#a-snes-file-may-not-end-the-program).
 
 To run the check, build the probe for AArch64 with the frontend's
 `libretro-common/include` on the include path. It exits 1 on any difference that the
@@ -229,3 +228,66 @@ must match in picture and sound. For Gearsystem that is a Master System game wit
 notes held on the sound chip and the FM unit, and a Game Gear game in stereo. Genesis
 Plus GX plays those two and the lab's Mega Drive game.
 (**Guest**, 2026-12-22.)
+
+## A SNES file may not end the program
+
+**Host and guest, 2026-12-22. In source, not in a build or on a unit.** The pinned Snes9x
+ended RetroArch while loading a homebrew game of 393,728 bytes. The file is an ordinary
+384 KB LoROM game behind a 512-byte copier header, and it was **wrongly** taken for an
+interleaved dump. Its title is one letter too long. The last letter, a "5", lands
+on the byte that says how the cartridge is wired, where it means a game above 4 MB in two
+swapped parts. The core then moved blocks from 3.6 MB before the game's memory.
+
+[snes9x-load.patch](../tools/system/snes9x-load.patch) fixes that and what the sweep and a
+reading of the loader found:
+
+| Fault in the pinned core | Now |
+| --- | --- |
+| Map byte 5 in an image of 4 MB or less writes before the game's memory | The image is used as it is, and the homebrew game plays exactly as with a right title |
+| An interleaved image above 8 MB overruns a table on the stack | The table covers 12 MB, the largest image |
+| The Satellaview test reads past the end of files under 64 KB, so of every 32 KB game | It looks only at bytes the file has |
+| A Satellaview file above 11 MB is copied past the buffer when `BS-X.bin` is installed | Refused |
+| A save size above 512 KB in the header lets the game write past the save memory | Limited to the 512 KB there are. Sizes that worked are unchanged |
+
+**Sweep, AddressSanitizer on the host.** Every size from 32 KB to 8 MB in 32 KB steps, with and
+without a header, eight contents each (random, zeros, ones, five near-valid headers): 4,096 files. Each
+was loaded, reset, saved, restored and run for two pictures. The pinned core failed on 36 of them while loading, the patched one on none. Also clean: 2,464 more up to 12 MB,
+6,144 from 0 to 66 KB, 4,096 at 384 KB with every value of the map byte, and 630 with made-up BIOS files.
+Not swept: two-cartridge loading, which birdOS doesn't start, and longer play of random code. The sweep
+program wasn't kept. The check below holds a file for each fault that shows without a sanitizer or a BIOS file.
+
+**Nothing else changed.** Real interleaved images (HiROM at 384 KB and 4 MB, ExHiROM at 6 and
+8 MB, made from the authored game) are put in order as before and give the same pictures and sound. 13 other homebrew
+games match the pinned core over 600 pictures in log, picture, sound and state (one has a clock chip, so with the time held still). States open both ways.
+`check-runahead.py` still finds Snes9x exact (1,000 frames). [check-snes9x.py](../tools/system/check-snes9x.py)
+runs in the core recipe and fails on the pinned core.
+
+### Proposal: learn a game's layout once
+
+Not built. Every start works out again whether the file came from a 1990s copier, though
+the file never changes. The library could learn it when the game is added.
+
+- **What is kept:** 16 bytes a game in the [index](LIBRARY_INDEX.md): file size, time of last change, header length, mapping,
+  dump order and save size. The index already reads the folder. It would read the header areas of each new SNES file, at most 1 KB.
+- **At the start:** the launch passes the record with the file. The core uses it and guesses nothing. It
+  still checks every bound above, because a record can be wrong too.
+- **When the file changes:** the start compares size and time on the file it has just opened. If they differ, or there
+  is no record, it guesses as today and the index learns it again. A replaced file therefore plays on its first start.
+  The index alone isn't enough: replacing a file in place needn't change its folder's time.
+- **A person can correct it.** A wrong guess today has no cure. A record can be changed once and stays.
+
+**What it saves (host, callgrind, x86 instructions).** The guess itself is under 2,000 instructions, so remembering it
+saves no time anybody could notice. The load has a larger cost that isn't needed at all:
+
+| Loading | 512 KB game | 4 MB game |
+| --- | ---: | ---: |
+| All of it | 59 million | 366 million |
+| SHA-256 of the whole game | 39 | 311 |
+
+Only a cheat database lookup reads that hash, and the libretro core never calls it. Leaving it out would take away 85% of
+the work of loading a 4 MB game, in the order of 0.1 to 0.2 s on an A53 (**estimate** at one instruction a cycle, no
+unit measured). The core also clears a 12.6 MB buffer whatever the game's size. With size and layout known before
+the start it could take what the game needs, about 12 MB less for a 512 KB game (**source**).
+
+So do the hash first, as a small patch of its own that needs no index. Then the buffer. The record is
+worth building for correct answers and for [birdOS's own way to play games](PLAYING_GAMES.md), not for speed.

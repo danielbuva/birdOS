@@ -548,7 +548,9 @@
       "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core"
     ],
     "license": "Snes9x non-commercial; JMA GPL/LGPL exception and filter licenses separate",
-    "patches": [],
+    "patches": [
+      "tools/system/snes9x-load.patch"
+    ],
     "restriction": "non-commercial",
     "sha256": "ff2a451eb6bff8c9ea7bf4fe4d1d9d6254cbc6e922c15c32ac1b8d1a9b6ec3f7"
   },
