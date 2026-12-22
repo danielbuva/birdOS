@@ -407,3 +407,30 @@ also check standalone cheat database import. Collect matched instruction
 counts and guest memory, not hardware latency estimates. No validation
 beyond exact-source patch application is claimed. The buffer ownership
 and initialization proposal remains separate.
+
+### Task 90: multiple ordinary input/starting-scene controls (QEMU-user)
+
+Rootless current prepared Gearsystem and Beetle PCE Fast binaries
+(`8498db0d720c1332f8f9d01f2cd6d10e9362c7a28c04e13ca1458eef92ff5f77`
+and `41792d824b699bbbf35a89fdae1698a5a0cabbca1f73828b5e43379eb2a962db`),
+Debian AArch64 GCC/G++14.2, QEMU-user 10.0.13. Use the existing
+`check-runahead.py`, its original `Frame.sms`/`Frame.pce` diagnostics,
+and normal `restore`, `ahead` and `preempt` comparisons. All eighteen
+240-frame matched comparisons completed successfully; all five output
+classes (picture, audio, battery, RAM and sampled state) matched.
+
+| Input seed / warm-up | Gearsystem comparisons | PCE Fast comparisons | Button changes per comparison |
+| --- | ---: | ---: | ---: |
+| 7 / 90 | 3/3 | 3/3 | 25 |
+| 29 / 120 | 3/3 | 3/3 | 34 |
+| 113 / 121 | 3/3 | 3/3 | 35 |
+
+Every comparison observed 240 pictures and 240 sound observations,
+and passed the existing meaningful activity floor. This is stronger
+ordinary scene coverage for the same two original programs, **not**
+18 distinct games or a 10-game compatibility result. The local
+repository contains a second independent authored Sega diagnostic
+(with Game Gear variant) but no ten-game legally attributable
+collection for either core. No third-party ROM was acquired. Needs
+Mac: repeat against integrated binaries and independently licensed
+additional games, keeping normal picture/sound/state and save checks.
