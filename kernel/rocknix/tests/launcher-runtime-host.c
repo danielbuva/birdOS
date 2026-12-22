@@ -57,14 +57,7 @@ static unsigned fake_ppoll_script_index;
 static long fake_syscall_trace[FAKE_SYSCALL_TRACE_MAX];
 static unsigned fake_syscall_trace_count;
 static long fake_ioctl_result;
-#define FAKE_IOCTL_SCRIPT_MAX 64U
-static long fake_ioctl_script[FAKE_IOCTL_SCRIPT_MAX];
-static const char *fake_ioctl_name_script[FAKE_IOCTL_SCRIPT_MAX];
-static unsigned fake_ioctl_script_count;
-static unsigned fake_ioctl_script_index;
 static unsigned fake_ioctl_calls;
-static int fake_input_contract_valid;
-static int fake_input_contract_mismatch;
 static long fake_write_result;
 static unsigned fake_file_writes;
 static int fake_close_error, fake_directory_error;
@@ -176,45 +169,8 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         return result;
     }
     if (number == 29) {
-        static const u64 expected_key[BIRD_DEVICE_INPUT_KEY_BITMAP_WORD_COUNT] =
-            BIRD_DEVICE_INPUT_KEY_BITMAP_WORDS;
-        static const u64 expected_ff[BIRD_DEVICE_INPUT_FF_BITMAP_WORD_COUNT] =
-            BIRD_DEVICE_INPUT_FF_BITMAP_WORDS;
-        long result = fake_ioctl_result;
-        const char *name = 0;
-
-        if ((u64)a1 == EVIOCGID || (u64)a1 == EVIOCGBIT_EV ||
-            (u64)a1 == EVIOCGBIT_KEY || (u64)a1 == EVIOCGBIT_ABS ||
-            (u64)a1 == EVIOCGBIT_FF) {
-            fake_ioctl_calls++;
-            if (!fake_input_contract_valid) return -EIO_LINUX;
-            if ((u64)a1 == EVIOCGID) {
-                struct input_id *id = (struct input_id *)a2;
-                id->bus = BIRD_DEVICE_INPUT_BUS;
-                id->vendor = BIRD_DEVICE_INPUT_VENDOR;
-                id->product = BIRD_DEVICE_INPUT_PRODUCT;
-                id->version = BIRD_DEVICE_INPUT_VERSION;
-            } else if ((u64)a1 == EVIOCGBIT_EV)
-                *(u64 *)a2 = BIRD_DEVICE_INPUT_EV_BITMAP;
-            else if ((u64)a1 == EVIOCGBIT_KEY)
-                memcpy((void *)a2, expected_key, sizeof(expected_key));
-            else if ((u64)a1 == EVIOCGBIT_ABS)
-                *(u64 *)a2 = BIRD_DEVICE_INPUT_ABS_BITMAP;
-            else
-                memcpy((void *)a2, expected_ff, sizeof(expected_ff));
-            if (fake_input_contract_mismatch && (u64)a1 == EVIOCGBIT_FF)
-                ((u64 *)a2)[1] ^= 1U;
-            return 0;
-        }
-        if (fake_ioctl_script_index < fake_ioctl_script_count) {
-            result = fake_ioctl_script[fake_ioctl_script_index];
-            name = fake_ioctl_name_script[fake_ioctl_script_index];
-            fake_ioctl_script_index++;
-        }
         fake_ioctl_calls++;
-        if (result >= 0 && (u64)a1 == EVIOCGNAME_128 && name)
-            snprintf((char *)a2, 128U, "%s", name);
-        return result;
+        return fake_ioctl_result;
     }
     if (number == 82)
         return fake_directory_error && a0 == config_dir_fd ? -EIO_LINUX : 0;
@@ -335,11 +291,7 @@ static void reset_fake_file(long open_result, const char *payload,
     fake_unlink_path[0] = 0;
     fake_unlinked_launch_request = 0;
     fake_ioctl_result = -EBADF_LINUX;
-    fake_ioctl_script_count = 0;
-    fake_ioctl_script_index = 0;
     fake_ioctl_calls = 0;
-    fake_input_contract_valid = 1;
-    fake_input_contract_mismatch = 0;
     fake_write_result = 0;
     fake_file_writes = 0;
     fake_close_error = fake_directory_error = 0;
@@ -425,18 +377,6 @@ static void set_fake_open_script(const long *results, unsigned count) {
         fake_open_script[index] = results[index];
     fake_open_script_count = count;
     fake_open_script_index = 0;
-}
-
-static void set_fake_ioctl_script(const long *results, const char **names,
-                                  unsigned count) {
-    unsigned index;
-    if (count > FAKE_IOCTL_SCRIPT_MAX) count = FAKE_IOCTL_SCRIPT_MAX;
-    for (index = 0; index < count; index++) {
-        fake_ioctl_script[index] = results[index];
-        fake_ioctl_name_script[index] = names ? names[index] : 0;
-    }
-    fake_ioctl_script_count = count;
-    fake_ioctl_script_index = 0;
 }
 
 static void reset_favorites(void) {
@@ -1077,183 +1017,55 @@ static int input_path_is(unsigned position, int event_index) {
            strcmp(fake_open_path[position], expected) == 0;
 }
 
-static int run_preferred_input_probe_tests(void) {
-    long open_results[INPUT_EVENT_SCAN_COUNT];
-    long ioctl_results[INPUT_EVENT_SCAN_COUNT];
-    const char *ioctl_names[INPUT_EVENT_SCAN_COUNT];
-    int seen[INPUT_EVENT_SCAN_COUNT];
+/* Every open went to the built-in gamepad's node and nothing was asked. */
+static int only_fixed_input_opened(unsigned opens) {
     unsigned index;
-    int event_index;
+    for (index = 0U; index < fake_open_path_count; index++)
+        if (strcmp(fake_open_path[index], "event4") != 0 &&
+            !input_path_is(index, 4))
+            return 0;
+    return fake_open_calls == opens && fake_open_path_count == opens &&
+           fake_ioctl_calls == 0U;
+}
+
+static int run_fixed_input_open_tests(void) {
+    long open_results[1];
     int ok = 1;
 
-    /* The measured RG34XX-SP node is accepted immediately, without opening
-     * any fallback candidate or closing the retained descriptor. */
+    /* One open and no other question. */
     reset_fake_file(-ENOENT, 0, 0);
     fake_close_calls = 0U;
     open_results[0] = 70;
-    ioctl_results[0] = 0;
-    ioctl_names[0] = "H700 Gamepad";
     set_fake_open_script(open_results, 1U);
-    set_fake_ioctl_script(ioctl_results, ioctl_names, 1U);
     input_fd = -1;
-    axis_x = 1;
-    axis_y = -1;
-    ok &= check(open_fixed_input_once() == 0 && input_fd == 70 &&
-                    h700_input == 1 && input_path_is(0U, 4) &&
-                    fake_open_path_count == 1U && fake_open_calls <= 1U &&
-                    fake_ioctl_calls == 6U && fake_close_calls == 0U &&
-                    axis_x == 0 && axis_y == 0,
-                "preferred H700 input did not take the one-candidate path");
+    ok &= check(try_fixed_input() == 0 && input_fd == 70 &&
+                    only_fixed_input_opened(1U) && fake_close_calls == 0U,
+                "the built-in gamepad took more than one open");
     abandon_input();
 
-    /* A missing preferred node falls through directly. Since no descriptor
-     * was acquired, only the accepted fallback remains open. */
-    reset_fake_file(-ENOENT, 0, 0);
+    /* A missing node is a miss. No other event number is tried. */
+    reset_fake_file(71, 0, 0);
     fake_close_calls = 0U;
     open_results[0] = -ENOENT;
-    open_results[1] = 71;
-    ioctl_results[0] = 0;
-    ioctl_names[0] = "H700 Gamepad";
-    set_fake_open_script(open_results, 2U);
-    set_fake_ioctl_script(ioctl_results, ioctl_names, 1U);
-    input_fd = -1;
-    ok &= check(open_fixed_input_once() == 0 && input_fd == 71 &&
-                    h700_input == 1 && input_path_is(0U, 4) &&
-                    input_path_is(1U, 0) && fake_open_calls <= 2U &&
-                    fake_ioctl_calls == 6U && fake_close_calls == 0U,
-                "missing preferred input did not fall back to event0");
-    abandon_input();
-
-    /* A live non-controller at event4 must be closed before event0 is kept. */
-    reset_fake_file(-ENOENT, 0, 0);
-    fake_close_calls = 0U;
-    open_results[0] = 72;
-    open_results[1] = 73;
-    ioctl_results[0] = 0;
-    ioctl_results[1] = 0;
-    ioctl_names[0] = "Unrelated input";
-    ioctl_names[1] = "H700 Gamepad";
-    set_fake_open_script(open_results, 2U);
-    set_fake_ioctl_script(ioctl_results, ioctl_names, 2U);
-    input_fd = -1;
-    ok &= check(open_fixed_input_once() == 0 && input_fd == 73 &&
-                    h700_input == 1 && input_path_is(0U, 4) &&
-                    input_path_is(1U, 0) && fake_open_calls <= 2U &&
-                    fake_ioctl_calls == 7U && fake_close_calls == 1U,
-                "rejected preferred input descriptor leaked before fallback");
-    abandon_input();
-
-    /* EVIOCGNAME failure is a rejected candidate too: its fd is closed and
-     * the validated fallback is retained. */
-    reset_fake_file(-ENOENT, 0, 0);
-    fake_close_calls = 0U;
-    open_results[0] = 74;
-    open_results[1] = 75;
-    ioctl_results[0] = -EIO_LINUX;
-    ioctl_results[1] = 0;
-    ioctl_names[0] = 0;
-    ioctl_names[1] = "H700 Gamepad";
-    set_fake_open_script(open_results, 2U);
-    set_fake_ioctl_script(ioctl_results, ioctl_names, 2U);
-    input_fd = -1;
-    ok &= check(open_fixed_input_once() == 0 && input_fd == 75 &&
-                    h700_input == 1 && input_path_is(0U, 4) &&
-                    input_path_is(1U, 0) && fake_open_calls <= 2U &&
-                    fake_ioctl_calls == 7U && fake_close_calls == 1U,
-                "failed preferred EVIOCGNAME did not close and fall back");
-    abandon_input();
-
-    /* The vendor node remains accepted and selects the existing vendor map;
-     * the navigation suite separately exercises its ABS and button bindings. */
-    reset_fake_file(-ENOENT, 0, 0);
-    fake_close_calls = 0U;
-    open_results[0] = 76;
-    ioctl_results[0] = 0;
-    ioctl_names[0] = "muOS-Keys";
     set_fake_open_script(open_results, 1U);
-    set_fake_ioctl_script(ioctl_results, ioctl_names, 1U);
     input_fd = -1;
-    h700_input = 1;
-    ok &= check(open_fixed_input_once() == 0 && input_fd == 76 &&
-                    h700_input == 0 && input_path_is(0U, 4) &&
-                    fake_open_path_count == 1U && fake_open_calls <= 1U &&
-                    fake_ioctl_calls <= 1U && fake_close_calls == 0U,
-                "preferred muOS-Keys input did not select the vendor map");
-    abandon_input();
+    ok &= check(try_fixed_input() < 0 && input_fd == -1 &&
+                    only_fixed_input_opened(1U) && fake_close_calls == 0U,
+                "a missing gamepad node fell back to another device");
 
-    /* A matching name with any capability drift is not the fixed H700
-     * controller. Close it and complete the bounded recovery scan. */
-    for (index = 0; index < INPUT_EVENT_SCAN_COUNT; index++)
-        open_results[index] = -ENOENT;
-    open_results[0] = 77;
-    ioctl_results[0] = 0;
-    ioctl_names[0] = "H700 Gamepad";
-    reset_fake_file(-ENOENT, 0, 0);
-    fake_close_calls = 0U;
-    fake_input_contract_mismatch = 1;
-    set_fake_open_script(open_results, INPUT_EVENT_SCAN_COUNT);
-    set_fake_ioctl_script(ioctl_results, ioctl_names, 1U);
-    input_fd = -1;
-    ok &= check(open_fixed_input_once() < 0 && input_fd == -1 &&
-                    fake_open_calls == INPUT_EVENT_SCAN_COUNT &&
-                    fake_ioctl_calls == 6U && fake_close_calls == 1U,
-                "H700 capability mismatch was accepted or leaked");
-
-    /* If every candidate opens but names an unrelated device, the bounded
-     * fallback visits each node once, closes every fd, and retains none. */
-    for (index = 0; index < INPUT_EVENT_SCAN_COUNT; index++) {
-        open_results[index] = 100L + (long)index;
-        ioctl_results[index] = 0;
-        ioctl_names[index] = "Unrelated input";
-        seen[index] = 0;
-    }
-    reset_fake_file(-ENOENT, 0, 0);
-    fake_close_calls = 0U;
-    set_fake_open_script(open_results, INPUT_EVENT_SCAN_COUNT);
-    set_fake_ioctl_script(ioctl_results, ioctl_names,
-                          INPUT_EVENT_SCAN_COUNT);
-    input_fd = -1;
-    ok &= check(open_fixed_input_once() < 0 && input_fd == -1 &&
-                    fake_open_calls <= INPUT_EVENT_SCAN_COUNT &&
-                    fake_ioctl_calls <= fake_open_calls &&
-                    fake_close_calls == fake_ioctl_calls &&
-                    fake_open_path_count == INPUT_EVENT_SCAN_COUNT &&
-                    input_path_is(0U, 4) && input_path_is(1U, 0),
-                "exhaustive input fallback was unbounded or leaked an fd");
-    for (index = 0; index < fake_open_path_count; index++) {
-        event_index = -1;
-        if (sscanf(fake_open_path[index], "/dev/input/event%d",
-                   &event_index) != 1 || event_index < 0 ||
-            event_index >= INPUT_EVENT_SCAN_COUNT || seen[event_index]) {
-            ok &= check(0,
-                        "exhaustive input fallback repeated an event node");
-            break;
-        }
-        seen[event_index] = 1;
-    }
-    for (index = 0; index < INPUT_EVENT_SCAN_COUNT; index++)
-        ok &= check(seen[index],
-                    "exhaustive input fallback omitted an event node");
-
-    /* Reconnect closes the broken descriptor and successful reacquisition
-     * clears both axis latches before the replacement can emit an edge. */
+    /* Reconnect closes the broken descriptor first. */
     reset_fake_file(-ENOENT, 0, 0);
     fake_close_calls = 0U;
     open_results[0] = 80;
-    ioctl_results[0] = 0;
-    ioctl_names[0] = "H700 Gamepad";
     set_fake_open_script(open_results, 1U);
-    set_fake_ioctl_script(ioctl_results, ioctl_names, 1U);
     fake_now_ms = 1000;
     input_fd = 79;
-    axis_x = 1;
-    axis_y = -1;
-    ok &= check(reconnect_input("host-preferred-probe") == 0 &&
-                    input_fd == 80 && h700_input == 1 &&
-                    input_path_is(0U, 4) && fake_close_calls == 1U &&
-                    fake_open_calls <= 1U && fake_ioctl_calls == 6U &&
-                    axis_x == 0 && axis_y == 0,
-                "preferred reconnect leaked its old fd or retained latches");
+    ok &= check(reconnect_input("host-reconnect") == 0 && input_fd == 80 &&
+                    only_fixed_input_opened(1U) && fake_close_calls == 1U &&
+                    strstr(fake_stdout_capture,
+                           "input /dev/input/event4 name=H700 Gamepad "
+                           "map=mainline-h700 ready_boot_ms=1000\n") != 0,
+                "reconnect leaked its old fd or changed its log line");
     abandon_input();
     fake_close_calls = 0U;
 #ifdef BIRD_PROFILE
@@ -1269,23 +1081,23 @@ static int run_event_driven_input_discovery_tests(void) {
         u32 cookie;
         u32 len;
         char name[16];
-    } event;
+    } events[3];
     struct fake_read_step read_steps[2];
-    long open_results[INPUT_EVENT_SCAN_COUNT + 2U];
-    long ioctl_results[1] = {0};
-    const char *ioctl_names[1] = {"H700 Gamepad"};
+    long open_results[4];
     unsigned index;
     int ok = 1;
 
-    ok &= check(fixed_input_event_index("event4", 7U) == 4 &&
-                    fixed_input_event_index("event31", 8U) == 31 &&
-                    fixed_input_event_index("event32", 8U) < 0 &&
-                    fixed_input_event_index("mouse0", 7U) < 0 &&
-                    fixed_input_event_index("event4-extra", 13U) < 0,
-                "input creation-name validation accepted an ambiguous node");
+    ok &= check(input_event_name_matches("event4", 7U) &&
+                    !input_event_name_matches("event4", 6U) &&
+                    !input_event_name_matches("event40", 8U) &&
+                    !input_event_name_matches("event5", 7U) &&
+                    !input_event_name_matches("mouse0", 7U) &&
+                    !input_event_name_matches("event4-extra", 13U) &&
+                    !input_event_name_matches("", 0U),
+                "input creation-name validation accepted another node");
 
     input_dir_fd = FAKE_FD;
-    /* The preferred path still requires all six device identity queries. */
+    /* Ready: exactly one syscall that isn't the clock. */
     reset_fake_file(-ENOENT, 0, 0);
     fake_close_calls = 0U;
     fake_sleep_calls = 0U;
@@ -1293,15 +1105,15 @@ static int run_event_driven_input_discovery_tests(void) {
     fake_inotify_add_result = 1;
     open_results[0] = 70;
     set_fake_open_script(open_results, 1U);
-    set_fake_ioctl_script(ioctl_results, ioctl_names, 1U);
     input_fd = -1;
     ok &= check(open_fixed_input() == 0 && input_fd == 70 &&
                     fake_syscall_trace_count >= 1U && fake_syscall_trace[0] == 56 &&
+                    fake_syscall_trace_count == 1U + fake_clock_calls &&
                     fake_inotify_init_calls == 0U && fake_inotify_add_calls == 0U &&
-                    fake_open_calls == 1U && fake_ioctl_calls == 6U &&
+                    only_fixed_input_opened(1U) &&
                     fake_close_calls == 0U && fake_ppoll_calls == 0U &&
                     fake_sleep_calls == 0U,
-                "ready gamepad required a watch or skipped device validation");
+                "ready gamepad required more than one open");
     abandon_input();
 
     /* The node can arrive after the speculative probe but before the watch. */
@@ -1312,30 +1124,31 @@ static int run_event_driven_input_discovery_tests(void) {
     open_results[0] = -ENOENT;
     open_results[1] = 72;
     set_fake_open_script(open_results, 2U);
-    set_fake_ioctl_script(ioctl_results, ioctl_names, 1U);
     ok &= check(open_fixed_input() == 0 && input_fd == 72 &&
                     fake_syscall_trace_count >= 4U && fake_syscall_trace[0] == 56 &&
                     fake_syscall_trace[1] == 26 && fake_syscall_trace[2] == 27 &&
-                    fake_syscall_trace[3] == 56 && fake_open_calls == 2U &&
-                    strcmp(fake_open_path[0], "event4") == 0 &&
-                    strcmp(fake_open_path[1], "event4") == 0 &&
+                    fake_syscall_trace[3] == 56 && only_fixed_input_opened(2U) &&
                     fake_close_calls == 1U && fake_ppoll_calls == 0U,
                 "gamepad creation before watch registration was lost");
     abandon_input();
 
-    /* If no input exists, scan all nodes once, block on the creation edge,
-     * and validate only that new node. No 1-ms sleep or second full scan is
-     * allowed on the ordinary edge-driven path. */
-    for (index = 0; index <= INPUT_EVENT_SCAN_COUNT; index++)
-        open_results[index] = -ENOENT;
-    open_results[INPUT_EVENT_SCAN_COUNT + 1U] = 71;
-    memset(&event, 0, sizeof(event));
-    event.wd = 1;
-    event.mask = IN_CREATE;
-    event.len = sizeof(event.name);
-    snprintf(event.name, sizeof(event.name), "event7");
-    read_steps[0].result = sizeof(event);
-    read_steps[0].payload = (const char *)&event;
+    /* If the node does not exist, block on the creation edge. Another
+     * device's node, before or with ours, is never opened: a USB pad that
+     * arrives first must not become the menu's gamepad. No 1-ms sleep. */
+    for (index = 0U; index < 3U; index++) {
+        memset(&events[index], 0, sizeof(events[index]));
+        events[index].wd = 1;
+        events[index].mask = IN_CREATE;
+        events[index].len = sizeof(events[index].name);
+    }
+    snprintf(events[0].name, sizeof(events[0].name), "event3");
+    snprintf(events[1].name, sizeof(events[1].name), "event7");
+    snprintf(events[2].name, sizeof(events[2].name), "event4");
+    open_results[0] = -ENOENT;
+    open_results[1] = -ENOENT;
+    open_results[2] = 71;
+    read_steps[0].result = sizeof(events);
+    read_steps[0].payload = (const char *)events;
     read_steps[1].result = -EAGAIN;
     read_steps[1].payload = 0;
     reset_fake_file(-ENOENT, 0, 0);
@@ -1345,20 +1158,66 @@ static int run_event_driven_input_discovery_tests(void) {
     fake_inotify_add_result = 1;
     fake_ppoll_result = 1;
     fake_ppoll_revents = POLLIN;
-    set_fake_open_script(open_results, INPUT_EVENT_SCAN_COUNT + 2U);
-    set_fake_ioctl_script(ioctl_results, ioctl_names, 1U);
+    set_fake_open_script(open_results, 3U);
     set_fake_read_script(read_steps, 2U);
     input_fd = -1;
     fake_now_ms = 1000;
     ok &= check(open_fixed_input() == 0 && input_fd == 71 &&
-                    fake_open_calls == INPUT_EVENT_SCAN_COUNT + 2U &&
-                    fake_open_path_count == INPUT_EVENT_SCAN_COUNT + 2U &&
-                    strcmp(fake_open_path[INPUT_EVENT_SCAN_COUNT + 1U],
-                           "event7") == 0 &&
-                    fake_ioctl_calls == 6U && fake_ppoll_calls == 1U &&
-                    fake_sleep_calls == 0U,
-                "creation edge repeated the full input scan or slept");
+                    only_fixed_input_opened(3U) && fake_ppoll_calls == 1U &&
+                    fake_sleep_calls == 0U && fake_close_calls == 1U,
+                "creation edge opened another device's node or slept");
     abandon_input();
+
+    /* Only other devices appear: the wait ends at its poll result with an
+     * error line, and their nodes stay closed. */
+    {
+        const long ready[2] = {1, 0};
+        const short edges[2] = {POLLIN, 0};
+        read_steps[0].result = 2 * (long)sizeof(events[0]);
+        reset_fake_file(71, 0, 0);
+        fake_close_calls = 0U;
+        fake_inotify_init_result = 90;
+        fake_inotify_add_result = 1;
+        set_fake_ppoll_script(ready, edges, 2U);
+        set_fake_open_script(open_results, 2U);
+        set_fake_read_script(read_steps, 2U);
+        input_fd = -1;
+        ok &= check(open_fixed_input() < 0 && input_fd == -1 &&
+                        only_fixed_input_opened(2U) &&
+                        fake_ppoll_calls == 2U && fake_close_calls == 1U &&
+                        strstr(fake_stdout_capture,
+                               "error wait fixed RG34XX-SP input\n") != 0,
+                    "a foreign pad was taken for the built-in gamepad");
+    }
+
+    /* A lost record could have been ours. */
+    events[0].mask = IN_Q_OVERFLOW;
+    events[0].len = 0U;
+    read_steps[0].result = (long)sizeof(events[0]) - 16L;
+    reset_fake_file(-ENOENT, 0, 0);
+    fake_inotify_init_result = 90;
+    fake_inotify_add_result = 1;
+    fake_ppoll_result = 1;
+    fake_ppoll_revents = POLLIN;
+    set_fake_open_script(open_results, 3U);
+    set_fake_read_script(read_steps, 2U);
+    ok &= check(open_fixed_input() == 0 && input_fd == 71 &&
+                    only_fixed_input_opened(3U),
+                "inotify overflow lost the gamepad");
+    abandon_input();
+
+    /* Without inotify, retry the one node each millisecond. */
+    reset_fake_file(-ENOENT, 0, 0);
+    fake_sleep_calls = 0U;
+    open_results[2] = -ENOENT;
+    open_results[3] = 73;
+    set_fake_open_script(open_results, 4U);
+    ok &= check(open_fixed_input() == 0 && input_fd == 73 &&
+                    only_fixed_input_opened(4U) && fake_sleep_calls == 1U &&
+                    fake_last_sleep_ns == 1000000L && fake_ppoll_calls == 0U,
+                "inotify failure lost the polling fallback");
+    abandon_input();
+    fake_close_calls = 0U;
     return ok;
 }
 
@@ -1670,8 +1529,6 @@ static int run_phase5_startup_tests(void) {
     struct startup_work_state work;
     u32 candidate;
     int ok = 1;
-    int seen_input_index[INPUT_EVENT_SCAN_COUNT];
-    int order;
 
     memset(&work, 0, sizeof(work));
     work.task = STARTUP_TASK_PROFILE;
@@ -1680,20 +1537,6 @@ static int run_phase5_startup_tests(void) {
     work.task = STARTUP_TASK_DONE;
     ok &= check(startup_input_timeout(&work, 500U) == 500U,
                 "completed startup work changed the ordinary poll timeout");
-    memset(seen_input_index, 0, sizeof(seen_input_index));
-    for (order = 0; order < INPUT_EVENT_SCAN_COUNT; order++) {
-        int index = fixed_input_scan_index(order);
-        ok &= check(index >= 0 && index < INPUT_EVENT_SCAN_COUNT &&
-                        !seen_input_index[index],
-                    "preferred input scan omitted or duplicated an event");
-        if (index >= 0 && index < INPUT_EVENT_SCAN_COUNT)
-            seen_input_index[index] = 1;
-    }
-    ok &= check(fixed_input_scan_index(0) == PREFERRED_INPUT_EVENT &&
-                    fixed_input_scan_index(1) == 0 &&
-                    fixed_input_scan_index(INPUT_EVENT_SCAN_COUNT - 1) ==
-                        INPUT_EVENT_SCAN_COUNT - 1,
-                "hardware input event was not tried before fallback scan");
     input_fd = -1;
     ok &= check(!can_rebuild_menu(FRAME_RECOVERY_CANDIDATE),
                 "menu rebuilt without an open input descriptor");
@@ -2503,7 +2346,6 @@ static int run_phase6_background_tests(void) {
     cancel_event.type = EV_KEY;
     cancel_event.code = BTN_DPAD_DOWN;
     cancel_event.value = 1;
-    h700_input = 1;
     (void)handle_batched_input_event(&cancel_batch, &cancel_event);
     finish_navigation_batch(&cancel_batch);
     read_steps[0].result = (long)sizeof(unrelated_event) - 1L;
@@ -3429,8 +3271,6 @@ static void setup_navigation_test(struct navigation_batch *batch, u32 test_view)
     pending_launch.kind = PENDING_LAUNCH_NONE;
     pending_replacement = PENDING_REPLACEMENT_NONE;
     pending_render_invalid = 0U;
-    h700_input = 1;
-    reset_input_latches();
     runtime_dir_fd = FAKE_FD;
     storage_dir_fd = FAKE_FD;
     config_dir_fd = FAKE_FD;
@@ -3785,56 +3625,53 @@ static int run_navigation_batch_tests(void) {
     ok &= dirty_framebuffer_matches_full(
         1U, "batched navigation pixels differ from a full render");
 
-    /* Vendor ABS press/release and SYN records remain one batch. Neutral
-     * latch traffic must neither flush early nor duplicate the movement. */
+    /* Press, release and SYN records remain one batch. Neutral traffic must
+     * neither flush early nor duplicate the movement. */
     setup_navigation_test(&batch, VIEW_MAIN);
-    h700_input = 0;
-    event.type = EV_ABS;
-    event.code = ABS_HAT0Y;
+    event.type = EV_KEY;
+    event.code = BTN_DPAD_DOWN;
     event.value = 1;
     (void)handle_batched_input_event(&batch, &event);
     event.type = 0U;
     event.code = 0U;
     event.value = 0;
     (void)handle_batched_input_event(&batch, &event);
-    event.type = EV_ABS;
-    event.code = ABS_HAT0Y;
+    event.type = EV_KEY;
+    event.code = BTN_DPAD_DOWN;
     event.value = 0;
     (void)handle_batched_input_event(&batch, &event);
     ok &= check(batch.active && batch.event_count == 1U && selection == 1U &&
-                    axis_y == 0 && fake_create_calls == 0U,
-                "vendor ABS/SYN traffic split or duplicated navigation");
+                    fake_create_calls == 0U,
+                "release/SYN traffic split or duplicated navigation");
     finish_navigation_batch(&batch);
     ok &= check(fake_create_calls == 1U && fake_checkpoint_calls == 1U,
-                "vendor ABS batch did not publish exactly once");
+                "press/release batch did not publish exactly once");
 
-    /* Both production controller maps retain their existing page and action
-     * buttons; Phase 4 changes event ordering only. */
+    /* The controller map retains its page and action buttons; batching
+     * changes event ordering only. */
     setup_navigation_test(&batch, VIEW_SYSTEMS);
-    h700_input = 0;
     event.type = EV_KEY;
-    event.code = MUOS_BTN_TR;
+    event.code = H700_BTN_TR;
     event.value = 1;
     (void)handle_batched_input_event(&batch, &event);
     finish_navigation_batch(&batch);
     ok &= check(selection == SYSTEM_ROWS,
-                "vendor page-down mapping changed during batching");
-    event.code = BTN_SOUTH;
+                "page-down mapping changed during batching");
+    event.code = BTN_EAST;
     action = handle_batched_input_event(&batch, &event);
     ok &= check(action == ACTION_NONE && view == VIEW_GAMES &&
                     active_system == SYSTEM_ROWS,
-                "vendor select mapping changed during batching");
-    event.code = BTN_EAST;
+                "select mapping changed during batching");
+    event.code = BTN_SOUTH;
     action = handle_batched_input_event(&batch, &event);
     ok &= check(action == ACTION_NONE && view == VIEW_SYSTEMS,
-                "vendor back mapping changed during batching");
+                "back mapping changed during batching");
     setup_navigation_test(&batch, VIEW_GAMES);
-    h700_input = 0;
     storage_ready = 1;
-    event.code = BUTTON_Y;
+    event.code = BTN_NORTH;
     action = handle_batched_input_event(&batch, &event);
     ok &= check(action == ACTION_NONE && is_favorite(0U),
-                "vendor favorite mapping changed during batching");
+                "favorite mapping changed during batching");
 
     /* The explicit cap prevents a permanently busy evdev source from keeping
      * an arbitrarily large unpublished recovery window. */
@@ -4271,11 +4108,54 @@ static int run_tool_setting_tests(void) {
 
     /* Back from a tool, Tools opens before the card is read. */
     tools_item[TOOL_MENU_DIM] = "MENU DIMMING";
-    favorites_loaded = 0;
-    reset_fake_file(FAKE_FD, 0, -ENOENT);
-    load_favorites_and_update_view();
-    ok &= check(strcmp(tools_item[TOOL_MENU_DIM], "MENU DIMMING") != 0,
+    favorites_loaded = 1; /* as the return state leaves it */
+    storage_ready = 0;
+    storage_probe_attempted = 0;
+    reset_fake_file(FAKE_FD, "", 0);
+    if (STORAGE_READY_SIGNAL[0])
+        receive_storage_handoff_signal();
+    else
+        probe_storage();
+    ok &= check(storage_ready &&
+                    strcmp(tools_item[TOOL_MENU_DIM], "MENU DIMMING") != 0 &&
+                    strcmp(tools_item[TOOL_POWER_MODE], "POWER MODE") != 0,
                 "Returning to Tools left the settings without a value");
+    storage_ready = 1;
+
+    /* Every row stays inside the panel, on any page, and moving between the
+     * pages leaves nothing of the old one. */
+    {
+        u32 rows = MENU_FOOTER_Y - (MENU_CONTENT_Y + MENU_CONTENT_H);
+        u64 below = (u64)(MENU_CONTENT_Y + MENU_CONTENT_H) * RG34XX_FB_STRIDE;
+        struct navigation_batch batch;
+        view = VIEW_MAIN;
+        selection = 0U;
+        setup_test_framebuffer(1U, fake_framebuffer_reference);
+        draw_screen();
+        view = VIEW_TOOLS;
+        for (u32 row = 0U; row < tools_count; row++) {
+            selection = row;
+            setup_test_framebuffer(1U, fake_framebuffer);
+            draw_screen();
+            ok &= check(memcmp(fake_framebuffer + below,
+                               fake_framebuffer_reference + below,
+                               (size_t)rows * RG34XX_FB_STRIDE) == 0,
+                        "A Tools row was drawn below the panel");
+        }
+        for (int direction = -1; direction <= 1; direction += 2) {
+            selection = 0U;
+            setup_test_framebuffer(1U, fake_framebuffer);
+            draw_screen();
+            for (u32 step = 0U; step <= tools_count; step++) {
+                reset_navigation_batch(&batch);
+                stage_selection_move(&batch, direction, 1U);
+                commit_navigation_batch(&batch);
+                ok &= dirty_framebuffer_matches_full(
+                    1U, "Moving through Tools differs from a full render");
+                setup_test_framebuffer(1U, fake_framebuffer);
+            }
+        }
+    }
 
     /* A setting never queues behind a pending launch or replaces one. */
     view = VIEW_TOOLS;
@@ -4899,7 +4779,6 @@ static int run_profile_tests(void) {
 #endif
     fake_now_ms = 2000;
     reset_fake_file(FAKE_FD, 0, 0);
-    h700_input = 1;
     event.sec = 0;
     event.usec = 0;
     event.type = EV_KEY;
@@ -5012,7 +4891,6 @@ static int run_profile_tests(void) {
     setup_test_framebuffer(1U, fake_framebuffer);
     setup_main_view();
     runtime_dir_fd = FAKE_FD;
-    h700_input = 1;
     reset_fake_file(FAKE_FD, 0, 0);
     event.type = EV_KEY;
     event.code = BTN_DPAD_DOWN;
@@ -5050,7 +4928,6 @@ static int run_profile_tests(void) {
     setup_test_framebuffer(1U, fake_framebuffer);
     setup_main_view();
     runtime_dir_fd = FAKE_FD;
-    h700_input = 1;
     reset_navigation_batch(&batch);
     reset_fake_file(FAKE_FD, 0, 0);
     event.type = EV_KEY;
@@ -5108,7 +4985,6 @@ static int run_profile_tests(void) {
     selection = 0U;
     selected_status = "CATALOG READY FROM FIRMWARE";
     runtime_dir_fd = FAKE_FD;
-    h700_input = 1;
     reset_navigation_batch(&batch);
     reset_fake_file(FAKE_FD, 0, 0);
     event.type = EV_KEY;
@@ -5132,7 +5008,6 @@ static int run_profile_tests(void) {
     favorites_loaded = 1;
     view = VIEW_FAVORITES;
     selection = 0U;
-    h700_input = 1;
     reset_navigation_batch(&batch);
     event.type = EV_KEY;
     event.code = BTN_DPAD_DOWN;
@@ -5763,7 +5638,7 @@ static int run_profile_tests(void) {
 
 static int run_battery_cache_tests(void) {
     static const long direct_fallback_opens[] = {
-        -ENOENT, -ENOENT, FAKE_FD,
+        -ENOENT, FAKE_FD,
     };
     static const long malformed_cache_opens[] = {FAKE_FD, FAKE_FD};
     static const struct fake_read_step malformed_cache_reads[] = {
@@ -5781,13 +5656,11 @@ static int run_battery_cache_tests(void) {
                 "resume battery path did not prefer the provider-safe cache");
 
     reset_fake_file(-ENOENT, "63\n", 0);
-    set_fake_open_script(direct_fallback_opens, 3U);
-    ok &= check(read_battery_percent() == 63 && fake_open_calls == 3U &&
+    set_fake_open_script(direct_fallback_opens, 2U);
+    ok &= check(read_battery_percent() == 63 && fake_open_calls == 2U &&
                     strcmp(fake_open_path[0],
                            "/sys/class/power_supply/battery/capacity") == 0 &&
-                    strcmp(fake_open_path[1],
-                           "/sys/class/power_supply/axp20x-battery/capacity") == 0 &&
-                    strcmp(fake_open_path[2], "/tmp/battery.percent") == 0,
+                    strcmp(fake_open_path[1], "/tmp/battery.percent") == 0,
                 "failed kernel capacity reads did not retain cached percent");
 
     reset_fake_file(FAKE_FD, 0, 0);
@@ -6039,7 +5912,7 @@ int main(void) {
 
     ok &= run_framebuffer_primitive_tests();
     ok &= run_phase7_catalog_and_favorites_tests();
-    ok &= run_preferred_input_probe_tests();
+    ok &= run_fixed_input_open_tests();
     ok &= run_phase5_startup_tests();
     ok &= run_phase6_background_tests();
     ok &= run_full_render_golden_tests();
@@ -6150,21 +6023,11 @@ int main(void) {
                     fake_last_sleep_ns == (s64)POLL_RETRY_MAX_MS * 1000000L,
                 "launcher poll recovery did not sleep or cap its backoff");
 
-    /* A descriptor can disappear while a nonzero hat value is latched. The
-     * replacement device's first same-axis press must not be suppressed. */
-    axis_x = 1;
-    axis_y = -1;
     input_fd = 77;
     fake_close_calls = 0;
     abandon_input();
-    ok &= check(axis_x == 0 && axis_y == 0 && input_fd == -1 &&
-                    fake_close_calls == 1,
-                "input fault did not close its descriptor and reset latches");
-    ok &= check(update_axis_latch(&axis_x, 1) == 1 &&
-                    update_axis_latch(&axis_x, 1) == 0 &&
-                    update_axis_latch(&axis_x, 0) == 0 &&
-                    update_axis_latch(&axis_x, 1) == 1,
-                "first same-axis press after reconnect was not edge-triggered");
+    ok &= check(input_fd == -1 && fake_close_calls == 1,
+                "input fault did not close its descriptor");
 
 #ifdef BIRD_PROFILE
     ok &= run_profile_tests();

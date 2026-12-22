@@ -5,16 +5,13 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import time
 
-ROOT = Path(__file__).resolve().parents[3]
-if not sys.platform.startswith("linux") or not Path("/usr/include/systemd/sd-bus.h").exists():
-    print("SKIP: needs Linux and the systemd headers")
-    raise SystemExit(77)
+from systemd_fixture import systemd_flags
 
-CC = os.environ.get("CC") or shutil.which("cc") or "clang"
+ROOT = Path(__file__).resolve().parents[3]
+CC, SYSTEMD_CFLAGS, SYSTEMD_LIBS = systemd_flags()
 # Stop the process just before its Nth change to the card.
 CUT = r'''
 #define _GNU_SOURCE
@@ -77,10 +74,10 @@ with tempfile.TemporaryDirectory() as tmp:
             assert (saves, states) == (f"{core}_p2", f"{core}_p2_s{formats[core]}"), core
         else:
             assert saves == states == ""
-    subprocess.run([CC, "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation",
+    subprocess.run([CC, *SYSTEMD_CFLAGS, "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation",
                     f'-DBIRD_RUN="{run}"', f'-DDATA="{data}"', f"-I{tmp}", "-o", client,
-                    ROOT / "tools/system/bird-scope.c", "-lsystemd"], check=True)
-    subprocess.run([CC, "-fsyntax-only", "-DBIRD_SPLIT", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation",
+                    ROOT / "tools/system/bird-scope.c", *SYSTEMD_LIBS], check=True)
+    subprocess.run([CC, *SYSTEMD_CFLAGS, "-fsyntax-only", "-DBIRD_SPLIT", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation",
                     f"-I{tmp}", ROOT / "tools/system/bird-scope.c"], check=True)
     (tmp / "cut.c").write_text(CUT)
     subprocess.run([CC, "-shared", "-fPIC", "-o", shim, tmp / "cut.c", "-ldl"], check=True)

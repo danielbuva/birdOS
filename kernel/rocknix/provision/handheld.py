@@ -354,6 +354,10 @@ def apply(card, path, trust):
     desc, archive = read_update(path, trust)
     adding = missing_parts(card, desc)
     u.require(adding or desc["build"] > card.number(card.running), "not a newer version")
+    # Before anything is asked, unpacked or cleared away.
+    if card.number(card.running) < desc["follows"]:
+        console.tell("THIS UPDATE IS TOO NEW", "INSTALL AN EARLIER ONE FIRST")
+        return 0
     question = "ADD THE CHOSEN PARTS?" if adding else "INSTALL THIS UPDATE?"
     if not console.ask(question, *label(desc["release"]), "", "SAVES AND GAMES ARE KEPT", "",
                        "A  INSTALL", "B  CANCEL"):

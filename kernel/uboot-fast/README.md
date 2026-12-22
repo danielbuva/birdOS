@@ -55,6 +55,10 @@ the plain decoder from source for the [guest check](test-direct.sh).
 [deep sleep](../../docs/DEEP_SLEEP.md). The item `sleep` of `jump/build.sh`
 puts it into a loader. That is a proposal: the build above does not use it.
 
+The item `fit-direct` is a second proposal, independent of it: the first stage
+reads BL31 and U-Boot proper straight to their address instead of copying them
+byte by byte. See [a faster loader start](../../docs/LOADER_START.md).
+
 ## Writing a card
 
 The loader area is outside every filesystem and never part of an update.

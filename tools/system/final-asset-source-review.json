@@ -1,0 +1,75 @@
+{
+  "providers/koreader.zip": {
+    "evidence": [
+      "Exact outer archive 43795686 bytes, verified SHA-256; legacy imported route, distinct from independently source-built KOReader",
+      "providers/koreader.zip:koreader/License, sha256:57c8ff33c9c0cfc3ef00e650a1cc910d7ee479a8bc509f6c9209a7c2a11399d6",
+      "providers/koreader.zip:koreader/koreader.md, sha256:b2ebeb097c8100649b13faf7db5f9ea5b95d4f08e8d2b8fac5f4eb6b7d9463d9 (credits separate libcrusty binary, describes source clone/build without locked revision)",
+      "providers/koreader.zip:koreader/port.json, sha256:bfd88db3d090055fdf0d81bc8dfac6edd9d29b84f8ead85c152ce9c46d848dff (AArch64 PortMaster port metadata)",
+      "providers/koreader.zip:KOReader.sh, sha256:1e46d2fa7726fda8c41541ee7454065245758e72ce6410b770d72fe1f4f121a0; metadata line insertion matches installed source SHA af3f0850da81d5c3777588e597803195384d82eb3b298bab611d19aa0fb423b5 in kernel/rocknix/stock-root/run-content.sh",
+      "providers/koreader.zip:koreader/koreader.zip, sha256:be706d106d80063ec7471249011da6ee483ac18b77adb8d61571f272c88d3a57 matches KOREADER_ARCHIVE_SHA; nested 975 regular entries, 108544222 logical bytes, including 37 shared-library-named files",
+      "Nested koreader/koreader.zip:COPYING, sha256:57c8ff33c9c0cfc3ef00e650a1cc910d7ee479a8bc509f6c9209a7c2a11399d6",
+      "Nested koreader/koreader.zip:l10n/LICENSE, sha256:8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
+      "Nested koreader/koreader.zip:plugins/newsdownloader.koplugin/lib/LICENSE_LuaXML, sha256:c736d3ae9ee32254e28718b2be802b0c768f2c2cbe658d792d8d926406d9e004",
+      "Nested koreader/koreader.zip:resources/icons/mdlight/LICENSE-SIL-OFL-1.1.md, sha256:670beeddaa23e28254f11100c7ec03666bca1103fba9e01b38627e511862d9f8",
+      "Nested koreader/koreader.zip:resources/icons/mdlight/license.txt, sha256:fe2c47c29751861c00d505a42b0e5bbd710b60b494230b93b3498d9e4853cd1a",
+      "Nested font notices match reviewed Droid, URW, Nerd Fonts, Noto and FreeFont notice hashes; this does not establish identical font bytes",
+      "providers/koreader.zip:koreader/libcrusty.so, sha256:3bba3abc1fb75acc7077660eea1656efa76cb7e383aecc9ad3dfe45b7c33fffa (prebuilt; separate source identity unresolved)",
+      "Port archive's root license and generic build instructions are insufficient to establish exact correspondence for the legacy prebuilt binaries, external library files, fonts and icons; source-built candidate remains a separate route. No content or binaries executed, extracted to disk or redistributed"
+    ],
+    "license": "KOReader AGPL-3.0 text, nested LuaXML MIT, material icon OFL-1.1 and attribution notice referencing CC BY 3.0; bundled fonts mixed; separate prebuilt libcrusty, X11 and native binaries exact source/terms unresolved",
+    "patches": [
+      "tools/system/install-providers.sh: insert PORTMASTER metadata line in KOReader.sh; preserve separate legacy offline import tree"
+    ],
+    "restriction": "unknown",
+    "sha256": "63c48a44f4f93150997c1b4b327bab351b7a2b59e39859ad3b69b7d0e9ce62ec"
+  },
+  "providers/reader-mupdf.tar": {
+    "evidence": [
+      "Exact MuPDF 1.25.6 source release lzip container, 41120423 bytes, verified locked digest; inspected by streaming decompression without full expansion",
+      "providers/reader-mupdf.tar:README, sha256:ec7500c75d800d9d2ce8ee95ad9a528df2fef3dc293dca5a0ff6cd8377571ed6 (AGPL-3.0-or-later notice; no separate commercial license assumed)",
+      "providers/reader-mupdf.tar:COPYING, sha256:57c8ff33c9c0cfc3ef00e650a1cc910d7ee479a8bc509f6c9209a7c2a11399d6",
+      "providers/reader-mupdf.tar:resources/README, sha256:5c64f502e6e352a4bef720b11f42f4dfbbf69eb61c89733582453ff7a5ce0533 (Adobe CMaps separately licensed; processed mappings)",
+      "providers/reader-mupdf.tar:resources/fonts/droid/NOTICE, sha256:38751245389e1e23f73e6f5384b5cbe7fa972cc4410c5adc9c04b082a0b9561a",
+      "providers/reader-mupdf.tar:resources/fonts/han/LICENSE.txt and resources/fonts/noto/COPYING, both sha256:6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
+      "providers/reader-mupdf.tar:thirdparty/README, sha256:23a3fd0565378c982ee5b3b0b2e4086c102929ed54936473d66d99892f126176 (bundled stripped-down third-party trees; build may choose system libraries)",
+      "providers/reader-mupdf.tar:thirdparty/freetype/LICENSE.TXT, sha256:2e3bbb7d7c5c396368dd0853a790ec29ce5b8647163dde42a0493fb0d6556b2b",
+      "providers/reader-mupdf.tar:thirdparty/harfbuzz/COPYING, sha256:4345e1735f8bc6d812fed5180cabb5a5e88a4109d332652f2a45c13cfa5ee692",
+      "providers/reader-mupdf.tar:thirdparty/jbig2dec/LICENSE, sha256:1bf5258afe453934484fd0cea97508b72301633a6a78b0ae8a9ee44ac78f26d9 (AGPL-3.0-or-later, specific AFPL Ghostscript exception not generic)",
+      "providers/reader-mupdf.tar:thirdparty/lcms2/COPYING, sha256:753bf4b01fef36ad934cf8baff7b8a49b4778d3154de7df610695c90985bd03c",
+      "providers/reader-mupdf.tar:thirdparty/libjpeg/README, sha256:7c25493a9f64fed34d01445467341bda77bc1cdbeccbe33558659ef173fb9ff2",
+      "providers/reader-mupdf.tar:thirdparty/mujs/COPYING, sha256:0ca9b4fbfbcab8ac7d32475890d866efc02f4cffb6b6da5c0e9a0615cc3d82fe",
+      "providers/reader-mupdf.tar:thirdparty/openjpeg/LICENSE, sha256:a6af136f3e15038a666b61f376612a07d9a4e48cb7c01adbf3e33b3f14ab49b6 (separate third-party/contributor patent rights explicitly not granted)",
+      "providers/reader-mupdf.tar:thirdparty/tesseract/LICENSE, sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "providers/reader-mupdf.tar:thirdparty/zlib/LICENSE, sha256:845efc77857d485d91fb3e0b884aaa929368c717ae8186b66fe1ed2495753243",
+      "Confirm selected KOReader static/shared link and bundled-resource closure, complete corresponding source and notice set before distribution; host evidence only",
+      "providers/koreader-base.tgz:thirdparty/mupdf/CMakeLists.txt, sha256:5485ab3c3b63006f41193b8048f81332942e44809f8e079fb449c450cb11ccfc",
+      "providers/koreader-base.tgz:thirdparty/mupdf/external_fonts.patch, sha256:3461b800cdf6aca7a40507a44b46f465bc3bd2119e7097c48db9b92cf87a2c23",
+      "providers/koreader-base.tgz:thirdparty/mupdf/encrypted_zip.patch, sha256:aca93e032e2d513a135dd795b4fe91c693100e39005c20f3d46b0c7c35d8ca58",
+      "providers/koreader-base.tgz:thirdparty/mupdf/no_arm_asm.patch, sha256:f99e06f95f8e264577ee5b330a2eaf3e378292e8cfdd9ca22f518d5df451f602",
+      "providers/koreader-base.tgz:thirdparty/mupdf/honor_cflags.patch, sha256:9425493dc39f11cd9fc026b0fe535f103b23f11ac077e0bd2c3f7b7415ffb411",
+      "providers/koreader-base.tgz:thirdparty/mupdf/webp-upstream-697749.patch, sha256:356b6983334a7c332c16a97a8d399192b5bb8928c18ec962ddbfa8cf90346742",
+      "providers/koreader-base.tgz:thirdparty/mupdf/mupdf_cbz_chapter_support.patch, sha256:196c6fe0d6af60dd1ab1fc7d031ae2de798dfbb945dc893ee31459571f4e159d",
+      "providers/koreader-base.tgz:thirdparty/mupdf/free-html-doc-fonts-on-close.patch, sha256:185b58504e7a91bc3ed88d8c93b96a6c1340dc9daff7b4ff0f6c18cefe8c8453",
+      "providers/koreader-base.tgz:thirdparty/mupdf/relink_on_xlibs_change.patch, sha256:072021fe01a8e2cc0459ce0b820823c2c0171121308c33ec5230d0a415618f10",
+      "providers/koreader-base.tgz:thirdparty/mupdf/visibility.patch, sha256:408fdfa98f55813cc17e25ba02cf6f16a9da1a9efaddec566712b5159ba2ae2b",
+      "providers/koreader-base.tgz:thirdparty/mupdf/css_color_names.patch, sha256:71b56d3dbd9b9c553a8c6ed5c555b5f90fc2c03e3f697007e1890d50984aeb81",
+      "Pinned base archive verified separately; all ten unconditional selected patch paths hashed, no compilation or patch replay",
+      "Recipe removes vendored curl, freeglut, freetype, harfbuzz, leptonica, libjpeg, mujs, tesseract and zlib; uses external fonts, libarchive/libaes/WebP, disables JS/CMYK and requests static libs only. Upstream archive membership does not equal installed library contents; preserve actual closure and notices."
+    ],
+    "license": "MuPDF AGPL-3.0-or-later, separate commercial licensing mentioned; bundled Adobe CMaps, fonts and third-party libraries have separate terms including AGPL, Apache-2.0, OFL-1.1, FreeType dual licenses, Old MIT, IJG, ISC, BSD-2-Clause and zlib",
+    "patches": [
+      "koreader-base.tgz:thirdparty/mupdf/external_fonts.patch",
+      "koreader-base.tgz:thirdparty/mupdf/encrypted_zip.patch",
+      "koreader-base.tgz:thirdparty/mupdf/no_arm_asm.patch",
+      "koreader-base.tgz:thirdparty/mupdf/honor_cflags.patch",
+      "koreader-base.tgz:thirdparty/mupdf/webp-upstream-697749.patch",
+      "koreader-base.tgz:thirdparty/mupdf/mupdf_cbz_chapter_support.patch",
+      "koreader-base.tgz:thirdparty/mupdf/free-html-doc-fonts-on-close.patch",
+      "koreader-base.tgz:thirdparty/mupdf/relink_on_xlibs_change.patch",
+      "koreader-base.tgz:thirdparty/mupdf/visibility.patch",
+      "koreader-base.tgz:thirdparty/mupdf/css_color_names.patch"
+    ],
+    "restriction": "redistribution-limited",
+    "sha256": "a909f83eb02e72e1fbb1bdbe667ef0e76652f5e34c443b143a00168fe85cc179"
+  }
+}

@@ -69,29 +69,32 @@ def fdt(tree):
     return head + rsv + bytes(body) + bytes(strings)
 
 
-def loader(*, uboot_size=0x8000, description=DT, uboot_entry=False, compression="none",
+def loader(*, note="", sector=False, uboot_size=0x8000, description=DT, uboot_entry=False, compression="none",
            spl_len=40960, dt_name=DT, corrupt=False):
     uboot = bytes((i * 7) & 0xFF for i in range(uboot_size))
     atf = b"\x11" * 0x6000
     dtb = fdt({"model": "synthetic", "compatible": "anbernic,rg34xx-sp"})
     data = [("uboot", uboot), ("atf", atf), ("fdt-1", dtb)]
     images, offset = {}, 0
+    step = 512 if sector else 4
     for name, blob in data:
         images[name] = {"data-size": len(blob), "data-offset": offset, "compression": compression}
-        offset += (len(blob) + 3) & ~3
+        offset += -(-len(blob) // step) * step
     images["uboot"].update(os="u-boot", arch="arm64", load=0x4A000000)
     if uboot_entry:
         images["uboot"]["entry"] = 0x4A000000
     images["atf"].update(os="arm-trusted-firmware", arch="arm64", load=0x40000000, entry=0x40000000)
     images["fdt-1"]["compression"] = "none"
-    tree = {"description": "synthetic loader", "images": images,
+    tree = {"description": "synthetic loader" + note, "images": images,
             "configurations": {"default": "config-1", "config-1": {
                 "description": description, "firmware": "atf", "loadables": ["uboot"], "fdt": "fdt-1"}}}
     fit = bytearray(fdt(tree))
-    while len(fit) % 4:
-        fit.append(0)
+    if sector:  # as mkimage -B 512 pads the header
+        fit += bytes(-len(fit) % step)
+        struct.pack_into(">I", fit, 4, len(fit))
+    fit += bytes(-len(fit) % 4)
     for _, blob in data:
-        fit += blob + bytes(-len(blob) % 4)
+        fit += blob + bytes(-len(blob) % step)
 
     spl = bytearray(spl_len)
     struct.pack_into("<I", spl, 0, 0xEA000016)
@@ -114,6 +117,21 @@ class ImageCheck(unittest.TestCase):
         self.assertEqual(result["dt_name"], DT)
         self.assertEqual(result["entry"], "0x40000000")
         self.assertEqual(result["dtb_at"], hex(0x4A000000 + 0x8000))
+
+    def test_copy_step_follows_the_alignment(self):
+        steps = {fel_image.check(loader(note="+" * n))["spl_copy_step"] for n in (0, 4)}
+        self.assertEqual(steps, {1, 8})
+
+    def test_images_on_sectors_are_not_copied(self):
+        plain, direct = fel_image.check(loader()), fel_image.check(loader(sector=True))
+        self.assertGreater(plain["spl_copied_bytes"], 0x8000 + 0x6000)
+        self.assertEqual(direct["spl_copied_bytes"], 0)
+        self.assertEqual(plain["proper_payload_sha256"], direct["proper_payload_sha256"])
+        # A DTB that does not start on 64 bytes is moved down, 8 bytes at a time.
+        moved = fel_image.check(loader(sector=True, uboot_size=0x8008))
+        self.assertLess(0, moved["spl_copied_bytes"])
+        self.assertLess(moved["spl_copied_bytes"], 0x400)
+        self.assertEqual(moved["spl_copy_step"], 8)
 
     def test_payload_matches_birdjump(self):
         raw = loader()

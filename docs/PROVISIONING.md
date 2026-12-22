@@ -11,12 +11,77 @@ device name or template UUID alone is insufficient.
 
 ## Per-unit initialization
 
-* Keep the RG34XX-SP panel, input names, H700 controller addresses,
-  geometry and fixed paths in the device contract. Keep SD power-up,
-  card detect, negotiation, capacity, label checks and repair live.
-* The loader is [`fe50103b`](../kernel/uboot-fast/README.md). It detects
-  RAM type and geometry and calibrates reads at every start, so a
-  replacement unit needs no record. Nothing about RAM is stored on a card.
+**The rule (dani, 2026-12-22).** Hardware discovery happens once, during
+initial setup. After that its answer is fixed, so no start and no launch
+spends time on a check. Hardware that is the same on every RG34XX-SP is
+hardcoded and never checked.
+
+| Kind | Examples | What we do |
+| --- | --- | --- |
+| Same on every unit | Input names, H700 controller addresses, screen size, paths, clocks, sysfs names | Write it into the [device contract](../launcher/bird-device-contract.h) or the source. No search, no fallback for another device |
+| Differs between units | Panel version, CPU speed bin | Find out once in setup, store the answer on the card, read nothing afterwards |
+| Comes and goes | SD cards, USB, Bluetooth, headphones, a TV | Not discovery. Keep watching events. SD power-up, card detect, negotiation, capacity, label checks and repair stay live |
+
+* **RAM is the exception for now.** The loader is
+  [`fe50103b`](../kernel/uboot-fast/README.md). It detects RAM type and
+  geometry and calibrates reads at every start, so a replacement unit needs
+  no record. Nothing about RAM is stored on a card. dani decided this earlier,
+  and a wrong stored answer means no start at all. The
+  [loader review](BOOT_CONTRACT.md#pre-release-architecture-pass-deferred)
+  decides whether geometry moves to setup. Electrical timing never does.
+* **A card moved to another handheld** carries the first one's answers. Setup
+  must be able to run again without costing a normal start anything. The
+  birdOS project is working that out with the L2 and R2 start.
+
+### Which panel (source and host only)
+
+Two panels exist: the original (NV3052C, 60 and 120 Hz) and a revised one
+(60 Hz only). A and C have the original. B has not been read. Each needs its
+own start-up commands, which the display tree selects. So setup picks a tree,
+and a start just uses it.
+
+* [bird-panel](../launcher/bird-panel.c) runs in setup only. It reads the
+  panel's ID, and only if that is not the original's it reads pin PE6. Both
+  must say "revised" before it answers revised. If it can't tell, the original
+  stays and setup asks again at the next start.
+* [h700-panel-id.patch](../tools/system/h700-panel-id.patch) removes the two
+  ID reads the panel driver made at every start. The ID is now a file that
+  only setup opens: `/sys/bus/spi/devices/spi0.0/panel_id`.
+* [kernel.sh](../tools/system/kernel.sh) builds a display tree for each panel.
+
+Still to do, by the birdOS project: run bird-panel after `grow` in
+[bird-card-mode.sh](../kernel/rocknix/stock-root/bird-card-mode.sh), sign both
+trees, let the selector name either (as already decided for
+[HDMI](OPTIONAL_HARDWARE.md), so panel and HDMI make four trees), and have the
+updater and rescue tool keep the card's choice. Unknown: the ID a revised panel
+gives, and that PE6 means what the vendor's loader takes it to mean.
+
+### Checks that still break the rule (source, 2026-12-22)
+
+| Check | When | Fix |
+| --- | --- | --- |
+| [bird-perf.h](../tools/system/bird-perf.h) works out the CPU speed bin from the offered steps | Every launch in saver mode | Store the step in setup |
+| [bird-deep.h](../tools/system/bird-deep.h) searches for the clock that can wake us | Every deep sleep, off by default | Fixed path |
+| [bird-standby.c](../tools/system/bird-standby.c) reads every input's name, and the built-in pad's name and IDs, before it takes the buttons | Lid closed | Left: it decides which inputs can still wake the unit. Use the fixed numbers, with a lid trial of its own |
+| The early `/init` ([builder](../kernel/rocknix/build-stock-root-early-initramfs.sh)) reads the volume keys' name before it samples them | Every start | Left: it is the way into recovery. Drop the name with the next `/init` change |
+| [bird-rescue.c](../launcher/bird-rescue.c), [handheld.py](../kernel/rocknix/provision/handheld.py) and [import_screen.py](../kernel/rocknix/provision/import_screen.py) search for the built-in pad | Opening rescue, Tools > Update or Import saves | Left: no game or menu start runs them, and the guest tests give them a pad on another number. Open `BIRD_DEVICE_INPUT_NODE` |
+
+Not breaking it: the 500 ms limit on the backlight in `bird-early.sh` waits for a
+driver to finish, and the crash report reads the model and RAM size only after
+a crash. The input tester still checks what each device says it is, because
+that is its job.
+
+The kernel gives the built-in inputs their numbers before `/init` runs, and
+[check-boot-order.py](../tools/cloud/check-boot-order.py) holds each kernel to
+[dev-table.txt](../tools/system/dev-table.txt): power key 0, headphone jack 1,
+volume keys 2, lid 3, gamepad 4. Anything plugged in or paired comes later and
+gets a higher number. So the menus, [button service](../kernel/rocknix/stock-root/bird-fixed-controls.c),
+[video controls](../kernel/rocknix/stock-root/bird-mpv-controls.c), L2 and R2
+check and the Tools screens open the fixed node and ask it nothing. If the node
+is not there yet, the menus and both services wait for that one node only.
+
+### Other unit data
+
 * An SPL write can tear the only boot sector even with an unchanged
   eGON sum. Keep it out of normal updates. Require a verified reader
   restore and offline backup under the [bootloader procedure](../kernel/uboot-fast/README.md).

@@ -338,7 +338,7 @@ EOF
 #define CONFIG "./system.cfg"
 #define POWER "/mock"
 #define SYSTEMCTL "systemctl"
-static const char *status;
+static const char *status, *tv;
 static int online, service;
 static bool native;
 static bool exists(const char *path) {
@@ -350,6 +350,8 @@ static int value(const char *path) {
     return online;
 }
 static bool get(const char *path, char *out, size_t size) {
+    if (!strcmp(path, "/sys/class/drm/card1-HDMI-A-1/status"))
+        return tv && (size_t)snprintf(out, size, "%s", tv) < size;
     assert(!strcmp(path, "/mock/battery/status"));
     return status && (size_t)snprintf(out, size, "%s", status) < size;
 }
@@ -360,7 +362,7 @@ EOF
     sed -n -e '/^enum policy /,/^};/p' -e '/^static int number(/,/^}/p' \
         -e '/^struct snapshot {/,/^};/p' -e '/^static bool wake_input(/,/^}/p' \
         -e '/^static struct settings settings(/,/^}/p' -e '/^static bool protected(/,/^}/p' \
-        "$worker" >>standby.c
+        -e '/^static bool hdmi(/,/^}/p' "$worker" >>standby.c
     cat >>standby.c <<'EOF'
 static struct snapshot saved, disk;
 static int pad_index = -1, grabs[64], retries;
@@ -428,6 +430,11 @@ static void check_sticks(void) {
 }
 int main(void) {
     check_sticks();
+    assert(!hdmi()); /* the panel's display tree has no connector */
+    tv = "disconnected";
+    assert(!hdmi());
+    tv = "connected";
+    assert(hdmi());
     struct settings s = settings();
     assert(s.enabled && s.timed && s.park && s.dpms && s.deep && s.delay == 900 && s.running == 900);
     FILE *f = fopen(CONFIG, "w");
@@ -466,33 +473,6 @@ EOF
     cc -std=gnu11 -Wall -Wextra -Werror standby.c -o standby
     ./standby
 )
-# Exercise the recipe's actual cursor expression with an unsigned DS address.
-(
-    cd "$BIRD_SOURCE_DIR"
-    transform=$(awk -F"'" '/sed -i .*fpMC->fseek/ {print $2}' "$OLDPWD/$dir/cores.sh")
-    test -n "$transform"
-    sed "$transform" >cursor.c <<'EOF'
-#include <assert.h>
-#include <stdio.h>
-static unsigned position;
-static void seek(unsigned addr, int origin) {
-    assert(origin == SEEK_SET);
-    position = addr;
-}
-static void ensure(unsigned addr) {
-    struct { void (*fseek)(unsigned, int); } memory = {seek}, *fpMC = &memory;
-    fpMC->fseek(addr-1, SEEK_SET);
-}
-int main(void) {
-    ensure(512); assert(position == 511);
-    ensure(0); assert(position == 0);
-    ensure(1); assert(position == 0);
-    ensure(65536); assert(position == 65535);
-}
-EOF
-    cc -Wall -Werror cursor.c -o cursor
-    ./cursor
-)
 # The real generated tables are tested inside apps.sh. Keep a small stand-in
 # so the direct reader and handoff can also run without any source archives.
 (
@@ -522,7 +502,7 @@ EOF
         echo 'skip - DraStic stdio adapter needs Linux glibc and zlib headers'
     fi
     runner=$OLDPWD/kernel/rocknix/stock-root/run-content.sh
-    sed -n -e '/^retroarch_save_profile() {$/,/^}$/p' -e '/^retroarch_binary() {$/,/^}$/p' \
+    sed -n -e '/^retroarch_save_profile() {$/,/^}$/p' \
         -e '/^set_retroarch_key() {$/,/^}$/p' -e '/^prepare_retroarch_osd() {$/,/^}$/p' \
         -e '/^run_selected() {$/,/^}$/p' "$runner" |
         sed -e 's|/storage/bird-data|data|g' -e 's|/storage/roms/bezels|bezels|g' \
@@ -555,10 +535,6 @@ EOF
     cmp launched expected
     test -d 'data/Saves/GB/A & B.gb' && test -d 'data/States/gambatte/GB/A & B.gb'
     test ! -e .retroarch.cfg
-    for BIRD_CORE in gpsp desmume pcsx_rearmed32; do
-        run_selected
-        grep -Fxq /usr/bin/retroarch32 launched
-    done
     BIRD_CORE=pcsx_rearmed
     run_selected
     grep -Fxq /usr/bin/retroarch launched
@@ -1025,7 +1001,7 @@ done
     shared=$lib/libsystemd-shared-256.so
     mkdir -p "$tree" && cd "$tree"
     # Stand in for readelf: a fixture program lists its own dependencies.
-    printf '#!/bin/sh\ncat "$2"\n' >"$BIRD_SOURCE_DIR/readelf"
+    printf '#!/bin/sh\nshift\ncat "$@"\n' >"$BIRD_SOURCE_DIR/readelf"
     chmod 755 "$BIRD_SOURCE_DIR/readelf"
     fill() {
         rm -rf "$tree"/*
@@ -1050,6 +1026,9 @@ done
         done
         touch usr/lib/udev/{ata_id,scsi_id,cdrom_id,dmi_memory_id,fido_id,iocost,mtd_probe,v4l_id}
         touch usr/share/consolefonts/{default8x16.psfu.gz,partialfonts/none.psfu.gz,other.psfu.gz}
+        touch usr/bin/{chvt,kbdinfo,psfxtable,rctest,spa-inspect,pw-cat,bsdtar,socat} usr/sbin/{genl,tc,iw} \
+            usr/lib/libnl-{3,genl-3}.so.200
+        ln -s pw-cat usr/bin/pw-play
     }
     prune() { sh "$recipe" "$BIRD_SOURCE_DIR/readelf"; }
     fill
@@ -1063,6 +1042,12 @@ done
     test "$(ls usr/lib/udev | tr '\n' ' ')" = 'ata_id rules.d scsi_id '
     test "$(ls usr/lib/udev/rules.d)" = 60-evdev.rules
     test "$(find usr/share -type f)" = usr/share/consolefonts/default8x16.psfu.gz
+    test -z "$(ls usr/sbin)"
+    # Something left still links to a library that goes, or a set has no file left.
+    fill; echo ' 0x1 (NEEDED) Shared library: [libnl-3.so.200]' >usr/lib/libuser.so.1
+    if prune >/dev/null 2>&1; then exit 1; fi
+    fill; rm usr/bin/bsdtar
+    if prune >/dev/null 2>&1; then exit 1; fi
     # A renamed rule, a helper with another caller or a missing kept program.
     fill; rm usr/lib/udev/rules.d/70-camera.rules
     if prune 2>/dev/null; then exit 1; fi
@@ -1256,7 +1241,7 @@ awk '
 awk '
     NF != 3 || length($1) != 64 || $1 !~ /^[a-f0-9]+$/ || seen[$2]++ { exit 1 }
     $3 !~ /^https:\/\/codeload.github.com\// || substr($3,length($3)-39) !~ /^[a-f0-9]+$/ { exit 1 }
-    END { if (NR != 3 || !seen["box86.tgz"] || !seen["gpsp.tgz"] || !seen["desmume.tgz"]) exit 1 }
+    END { if (NR != 1 || !seen["box86.tgz"]) exit 1 }
 ' "$dir/armhf.sources"
 # Check both sides of the private manifest without a compiled system.
 python3 -B - "$dir" "$BIRD_SOURCE_DIR" <<'PY'

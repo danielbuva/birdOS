@@ -159,6 +159,15 @@ class Journey(unittest.TestCase):
                          dict(stages=[("guard-ready", "3.48")], settings=["computed"],
                               frames=[("20", "1")], loaded=False, saved=False, load_proof=None))
 
+    def test_late_reading_line(self):
+        source = (ROOT/"tools/system/bird-pace.patch").read_text()
+        self.assertIn('"Bird late reading: delay %d us, slowest frame %d us, lead %d us, late flips %u%s\\n"', source)
+        line = "Bird late reading: delay 9800 us, slowest frame 5300 us, lead 1500 us, late flips 2"
+        self.assertEqual(journey.runner_evidence(line + "\n")["late_reading"],
+                         dict(delay_us=9800, slowest_us=5300, lead_us=1500, late_flips=2, blind=False))
+        self.assertTrue(journey.runner_evidence(line + ", no GPU time")["late_reading"]["blind"])
+        self.assertNotIn("late_reading", journey.runner_evidence(line + "\n" + line))
+
     def test_resume_request_is_not_completion(self):
         request = '[State] Auto-loading save state from "A & B.auto" succeeded.\n'
         queued = request.replace("succeeded", "queued")
@@ -194,6 +203,12 @@ class Journey(unittest.TestCase):
         self.assertEqual(result["injection_to_next_queued_dispatch_ms"], [18])
         self.assertEqual(result["interval_ms_p50_p95_p99_max"], [17]*4)
         self.assertEqual(result["drain_intervals_ms"], [4050])
+        self.assertEqual(result["read_to_next_queued_dispatch_ms"], [15])
+        # PipeWire's buffers count as sound, and 50 Hz pictures are not late.
+        self.assertEqual(journey.pacing(trace.replace("A ", "W "), launch)["select_to_both_ms"], 4316)
+        slow = "".join(f"Q {t}000000\nD {t+1}000000\n" for t in range(5100, 6100, 40) if t != 5500)
+        slow = journey.pacing(trace.replace("Q 8999", slow + "Q 8999").replace("end 11", "end 59"), launch)
+        self.assertEqual((slow["usual_interval_ms"], slow["late_intervals"]), (40, 1))
         for bad in [trace[:-2], trace.replace("Q ", "F "), trace.replace("I ", "A "),
                     trace.replace("A ", "X "), trace.replace("4300", "6000")]:
             with self.assertRaises(ValueError):
@@ -747,10 +762,10 @@ class Layout(unittest.TestCase):
 class Profile(unittest.TestCase):
     def test_profile_orders_measured_intervals(self):
         bench = SimpleNamespace(read_samples=lambda _: [dict(metrics=dict(
-            release_hashes=73, counter_minus_boottime=1400, systemd_hwdb=620,
-            usable=204, launcher_start=202))], boot_stats=lambda _: {})
+            counter_minus_boottime=1400, launcher_start=202, usable=204,
+            storage_ready=190, application_ready=1740))], boot_stats=lambda _: {})
         with patch.object(tune, "import_module", return_value=bench), redirect_stdout(io.StringIO()):
-            self.assertEqual(tune.profile(None), ["decode", "restore", "hash", "render"])
+            self.assertEqual(tune.profile(None), ["apps", "decode", "early", "render", "storage"])
 
 
 if __name__ == "__main__":

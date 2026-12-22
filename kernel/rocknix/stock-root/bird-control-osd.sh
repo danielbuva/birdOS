@@ -1,25 +1,11 @@
 #!/bin/bash
-# Show Bird's volume/brightness notification on whatever owns the display.
-# The content runner publishes /run/bird/osd-target for compositor-free
-# sessions: "retroarch" (RetroArch is DRM master and draws the message itself
-# through its UDP command interface) or "kiosk" (Bird's kiosk compositor draws
-# it). Otherwise the on-demand Sway session shows it through mako. With no
-# content session there is nothing to draw on; the launcher shows its own state.
+# Show Bird's volume/brightness notification in an on-demand Sway session,
+# through mako. bird-fixed-controls starts this only when Sway runs. RetroArch
+# and the kiosk get their message from it directly.
 
-OSD_TARGET=${BIRD_OSD_TARGET:-/run/bird/osd-target}
-KIOSK_OSD_SOCKET=${BIRD_KIOSK_OSD_SOCKET:-bird-kiosk-osd}
-RETROARCH_COMMAND_PORT=${BIRD_RETROARCH_COMMAND_PORT:-55355}
 FUNCTIONS=${BIRD_OSD_FUNCTIONS:-/etc/profile.d/001-functions}
 BACKLIGHT=${BIRD_OSD_BACKLIGHT:-/sys/class/backlight/backlight}
-
-TARGET=
-if [ -f "$OSD_TARGET" ]; then
-	IFS= read -r TARGET <"$OSD_TARGET" || :
-fi
-if [ -z "$TARGET" ]; then
-	[ -n "$(pgrep -x sway 2>/dev/null)" ] || exit 0
-	TARGET=sway
-fi
+NOTIFY=${BIRD_OSD_NOTIFY:-/usr/bin/mako-notify}
 
 case "${1:-}" in
 	volume)
@@ -43,20 +29,5 @@ case "${1:-}" in
 	*) exit 0 ;;
 esac
 
-case "$TARGET" in
-	retroarch)
-		# One datagram; RetroArch ignores it if it is not listening yet.
-		printf 'SHOW_MSG %s: %s%%' "$LABEL" "$VALUE" \
-			>"/dev/udp/127.0.0.1/$RETROARCH_COMMAND_PORT" 2>/dev/null
-		;;
-	kiosk)
-		# The kiosk compositor reads "<label> <percent>" datagrams on an
-		# abstract unix socket (nothing on disk to go stale after a crash).
-		printf '%s %s\n' "$LABEL" "$VALUE" | \
-			socat -u - "ABSTRACT-SENDTO:$KIOSK_OSD_SOCKET" 2>/dev/null
-		;;
-	sway)
-		/usr/bin/mako-notify "$LABEL: $VALUE%" -no-es
-		;;
-esac
+"$NOTIFY" "$LABEL: $VALUE%" -no-es
 exit 0

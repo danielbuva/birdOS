@@ -1,0 +1,124 @@
+--- a/kernel/rocknix/stock-root/bird-kiosk.c
++++ b/kernel/rocknix/stock-root/bird-kiosk.c
+@@ -23,6 +23,7 @@
+ #define WLR_USE_UNSTABLE 1
+ 
+ #include <errno.h>
++#include <drm_fourcc.h>
+ #include <fcntl.h>
+ #include <pthread.h>
+ #include <signal.h>
+@@ -32,6 +33,7 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <sys/socket.h>
++#include <sys/stat.h>
+ #include <sys/un.h>
+ #include <time.h>
+ #include <unistd.h>
+@@ -41,8 +43,10 @@
+ #include <wlr/render/wlr_renderer.h>
+ #include <wlr/types/wlr_compositor.h>
+ #include <wlr/types/wlr_data_device.h>
++#include <wlr/types/wlr_drm.h>
+ #include <wlr/types/wlr_input_device.h>
+ #include <wlr/types/wlr_keyboard.h>
++#include <wlr/types/wlr_linux_dmabuf_v1.h>
+ #include <wlr/types/wlr_output.h>
+ #include <wlr/types/wlr_output_layout.h>
+ #include <wlr/types/wlr_scene.h>
+@@ -782,6 +786,76 @@
+ 	return fd;
+ }
+ 
++/* ---- client buffers -------------------------------------------------- */
++
++/* Ask every client for buffers the panel can show as they are, from the first
++ * one, so the kiosk need not draw the picture again. Two things are needed: the
++ * panel's own formats and layouts, listed first, and memory in one piece, which
++ * only the display device hands out. Mesa opens the device named here and
++ * lets the GPU draw into that memory, as it does for RetroArch. */
++static bool deep_color(uint32_t format) {
++	switch (format) {
++	case DRM_FORMAT_XRGB2101010: case DRM_FORMAT_ARGB2101010:
++	case DRM_FORMAT_XBGR2101010: case DRM_FORMAT_ABGR2101010:
++	case DRM_FORMAT_XBGR16161616: case DRM_FORMAT_ABGR16161616:
++	case DRM_FORMAT_XBGR16161616F: case DRM_FORMAT_ABGR16161616F:
++		return true;
++	}
++	return false;
++}
++
++/* A program that takes the deepest color it is offered, as MPV does, would draw
++ * 10 bits for a panel of 8 (the board wires 6 or 8), in a format no plane shows. */
++static bool drop_deep_color(struct wlr_linux_dmabuf_feedback_v1 *feedback) {
++	struct wlr_linux_dmabuf_feedback_v1_tranche *tranche;
++	wl_array_for_each(tranche, &feedback->tranches) {
++		struct wlr_drm_format_set kept = {0};
++		for (size_t i = 0; i < tranche->formats.len; i++) {
++			const struct wlr_drm_format *format = &tranche->formats.formats[i];
++			if (deep_color(format->format))
++				continue;
++			for (size_t j = 0; j < format->len; j++)
++				if (!wlr_drm_format_set_add(&kept, format->format,
++						format->modifiers[j]))
++					return false;
++		}
++		wlr_drm_format_set_finish(&tranche->formats);
++		tranche->formats = kept;
++	}
++	return true;
++}
++
++static bool offer_scanout(struct kiosk *kiosk) {
++	const char *test = getenv("BIRD_KIOSK_TEST_SCANOUT");
++	int level = test ? atoi(test) : 2;
++	struct wlr_linux_dmabuf_feedback_v1 feedback;
++	const struct wlr_linux_dmabuf_feedback_v1_init_options options = {
++		.main_renderer = kiosk->renderer,
++		.scanout_primary_output = level ? kiosk->panel : NULL,
++	};
++	if (!wlr_linux_dmabuf_feedback_v1_init_with_options(&feedback, &options))
++		return false;
++	if (level && !drop_deep_color(&feedback))
++		wlr_log(WLR_ERROR, "bird-kiosk: out of memory");
++	struct stat card;
++	struct wlr_drm *drm = NULL;
++	char *node = level > 1 ? strdup("/dev/dri/card1") : NULL;
++	if (node && stat(node, &card) == 0 &&
++			(drm = wlr_drm_create(kiosk->display, kiosk->renderer))) {
++		/* No render node, so Mesa takes the name from wl_drm. */
++		feedback.main_device = card.st_rdev;
++		free(drm->WLR_PRIVATE.node_name);
++		drm->WLR_PRIVATE.node_name = node;
++		/* Formats come from the list above only. */
++		wlr_drm_format_set_finish(&drm->WLR_PRIVATE.formats);
++	} else {
++		free(node);
++	}
++	bool offered = wlr_linux_dmabuf_v1_create(kiosk->display, 4, &feedback);
++	wlr_linux_dmabuf_feedback_v1_finish(&feedback);
++	return offered;
++}
++
+ /* ---- main ------------------------------------------------------------ */
+ 
+ /* The owner's listening socket, or our own. */
+@@ -827,7 +901,7 @@
+ 	kiosk.renderer = wlr_renderer_autocreate(kiosk.backend);
+ 	if (!kiosk.renderer)
+ 		return 1;
+-	wlr_renderer_init_wl_display(kiosk.renderer, kiosk.display);
++	wlr_renderer_init_wl_shm(kiosk.renderer, kiosk.display);
+ 	kiosk.allocator = wlr_allocator_autocreate(kiosk.backend, kiosk.renderer);
+ 	if (!kiosk.allocator)
+ 		return 1;
+@@ -882,6 +956,8 @@
+ 
+ 	if (!wlr_backend_start(kiosk.backend))
+ 		return 1;
++	if (!offer_scanout(&kiosk))
++		wlr_log(WLR_ERROR, "bird-kiosk: clients get no GPU buffers");
+ 	/* Clients are served only once the panel exists. */
+ 	if (listen_display(kiosk.display) != 0) {
+ 		wlr_log(WLR_ERROR, "bird-kiosk: cannot listen on %s", WAYLAND_SOCKET);

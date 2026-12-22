@@ -94,6 +94,7 @@ The linked reader fetches
 [one header sector](https://github.com/u-boot/u-boot/blob/v2026.01/include/spl_load.h#L17-L27)
 and then [the whole FIT](https://github.com/u-boot/u-boot/blob/v2026.01/common/spl/spl_fit.c#L703-L739)
 including the first sector again. All three components are embedded.
+A [proposed loader](LOADER_START.md) puts them behind the FIT header instead.
 
 | Loader | FIT bytes | Requests at LBA 96 | Temporary FIT bytes |
 |---|---:|---:|---:|
@@ -163,7 +164,8 @@ still leaves 69 ms of one earlier restart unexplained under the
 These are two different facts and must never share a cache entry.
 
 * **Geometry** is ranks, bus width, columns and rows. SPL detects it live
-  on every boot because units differ. Keep that.
+  on every boot because units differ. Keep that until the loader review. It is
+  the one exception to [hardware discovery only in setup](PROVISIONING.md#per-unit-initialization).
 * **Timing** is the electrical delay of each data lane. It depends on the
   unit. birdOS stores no timing and must not start to without per-unit
   training and a check on every cache hit.

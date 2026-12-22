@@ -3,7 +3,7 @@
 # stays the only place that decides which core and frontend a folder uses.
 # Usage: content-tuples.sh RUN_CONTENT
 set -euo pipefail
-eval "$(sed -n '/^rocknix_tuple() {$/,/^}$/p;/^retroarch_binary() {$/,/^}$/p;/^retroarch_save_profile() {$/,/^}$/p' "$1")"
+eval "$(sed -n '/^rocknix_tuple() {$/,/^}$/p;/^retroarch_save_profile() {$/,/^}$/p' "$1")"
 # Ask the script's own policy for the save folders, on an empty card.
 RAD_DATA=$(mktemp -d)
 trap 'rm -r "$RAD_DATA"' EXIT
@@ -17,7 +17,7 @@ while IFS= read -r folder; do
     HOST_PATH=/storage/roms/$folder/x
     read -r platform emulator core < <(rocknix_tuple)
     case $emulator:$core in
-        retroarch:*) retroarch_binary "$core" ;;
+        retroarch:*) RAD_BINARY=retroarch ;;
         ppsspp:ppsspp-sa) RAD_BINARY=ppsspp ;;
         drastic:drastic-sa) RAD_BINARY=drastic ;;
         portmaster:portmaster) RAD_BINARY=bash ;;

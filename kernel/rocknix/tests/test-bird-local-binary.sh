@@ -227,8 +227,8 @@ for COMPONENT in bird-early-fifo bird-card-keys bird-wait-tf1 bird-sha256 bird-p
 		fail "$COMPONENT output is not byte-identical to the previous recipe"
 done
 
-# Exercise the real recovery sample with fixture syscalls. A short read,
-# wrong device or failed ioctl must not publish either key state.
+# Exercise the real recovery sample with fixture syscalls. A missing node, a
+# short read or a failed ioctl must not publish either key state.
 cat >"$TMP/volume.c" <<'EOF'
 #include <assert.h>
 #include <string.h>
@@ -237,20 +237,19 @@ EOF
 sed '/^static long syscall4(/,/^}/d; /^static void start_c(/,$d' \
 	"$ROOT/launcher/bird-card-keys.c" >>"$TMP/volume.c"
 cat >>"$TMP/volume.c" <<'EOF'
-static const char *device = "gpio-keys-volume";
-static int bytes = 96, bit, output, closed;
+static const char *node = "/dev/input/event2";
+static int bytes = 96, bit, bit2, output, closed, calls, missing;
 static long syscall4(long nr, long a, long b, long c, long d) {
+    calls++;
     if (nr == 56) {
-        assert(!strcmp((const char *)b, "/dev/input/event2"));
-        return 3;
+        assert(!strcmp((const char *)b, node));
+        return missing ? -2 : 3;
     }
-    if (nr == 29 && a == 3 && b == EVIOCGNAME_32) {
-        strcpy((char *)c, device);
-        return strlen(device) + 1;
-    }
+    if (nr == 57 && a == 3) return 0;
     if (nr == 29 && a == 3 && b == EVIOCGKEY_768) {
         memset((void *)c, 0, 96);
         ((u8 *)c)[bit/8] = 1 << (bit%8);
+        ((u8 *)c)[bit2/8] |= 1 << (bit2%8);
         return bytes;
     }
     if (nr == 64 && a == 1 && c == 1 && !output && !closed) {
@@ -262,10 +261,10 @@ static long syscall4(long nr, long a, long b, long c, long d) {
     return 0;
 }
 int main(void) {
-    bit = 115;
+    bit = bit2 = 115;
     assert(!volume_down() && output == '0' && closed);
     output = closed = 0;
-    bit = 114;
+    bit = bit2 = 114;
     assert(!volume_down() && output == '1' && closed);
     output = closed = 0;
     bytes = 14;
@@ -273,8 +272,26 @@ int main(void) {
     bytes = -1;
     assert(volume_down() && !output);
     bytes = 96;
-    device = "gpio-keys-other!";
+    missing = 1;
     assert(volume_down() && !output);
+
+    /* L2 and R2: only the built-in gamepad's node, one open and one sample. */
+    node = "/dev/input/event4";
+    calls = 0;
+    assert(probe() == -1 && calls == 1);
+    missing = 0;
+    bit = 312;
+    bit2 = 313;
+    calls = 0;
+    assert(probe() == 1 && calls == 3);
+    bit2 = 312;
+    assert(!probe());
+    bit = bit2 = 313;
+    assert(!probe());
+    bytes = 39;
+    assert(probe() == -1);
+    bytes = -1;
+    assert(probe() == -1);
 }
 EOF
 "$CLANG" -I "$ROOT/launcher" "$TMP/volume.c" -o "$TMP/volume"

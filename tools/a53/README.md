@@ -5,6 +5,29 @@ code. Nothing here runs on the boot path or ships on the card. The extracted
 decoder, hash, restore and drawing screens needed earlier loaders and a
 retired release. They are in Git up to `36a9702`.
 
+## Which reader covers what
+
+**A feature lands with its reader** (dani, 2026-12-22). A change to how birdOS
+draws, plays sound, reads buttons, places threads or starts is not finished until
+a tool here can compare it with the build before it, on the first build that has
+it. Same commit, or the one after. If a tool already covers it, add the row. The
+phase lead keeps this table true.
+
+| Feature | Trial, as an arm | Measured by | Not covered yet |
+| --- | --- | --- | --- |
+| Games on the display's plane ([PLANE_DISPLAY](../../docs/PLANE_DISPLAY.md)) | `--arm plane` | [play-trace](#play-trace-isolated-lab-only): late pictures, GPU awake, wakeups, threads. [Pacing probe](#retroarch-pacing-probe-isolated-lab-only): press to flip through its commits | Copied bytes are in the driver's own log only |
+| Console rates and 120 Hz ([DISPLAY_REFRESH](../../docs/DISPLAY_REFRESH_PROPOSAL.md)) | `--arm 59.73`, `--arm 119.46` | play-trace, with stays in ms so rates compare. The probe judges lateness by the session's own interval. [refresh-look](#a-look-at-another-refresh-isolated-lab-only) for the switch itself | |
+| RetroArch late reading ([FRAME_LATENCY](../../docs/FRAME_LATENCY.md#late-reading)) | `--arm late` | Probe: `read_to_next_queued_dispatch_ms`, the time from reading the pad to the picture. `runner_evidence` keeps the delay, slowest frame, lead and late flips that the frontend logs, and the report refuses a run without GPU times. play-trace for late pictures | |
+| Kiosk commit time | `--arm lead0` | [kiosk-latency](#kiosk-frame-queue-client-isolated-lab-only) | |
+| PipeWire and press to sound ([AUDIO_SESSION](../../docs/AUDIO_SESSION.md)) | `--arm q256` | Probe: `W`, the first buffer with sound in it that RetroArch hands to PipeWire. play-trace for the sound threads' wakeups | Buffers inside the server, underruns, and games outside RetroArch |
+| Thread placement ([SCHEDULING](../../docs/SCHEDULING.md)) | `--place` | play-trace | |
+| Saturn's sound thread ([GAMING_STACK](../../docs/GAMING_STACK.md#saturns-sound-chip-in-batches)) | `--arm batch` | play-trace: CPU time and wakeups of each thread, late pictures. It marks a thread that never sleeps. In a batch run that means the game keeps the chip's interrupt on, so no gain is expected there | Whether the sound is the same: [check-saturn.py](../system/check-saturn.py) on the host, ears on B |
+| First light, `panel_light=1` | a build | refresh-look `switch_ms`, and film | The boot log can't see light |
+| Start of birdOS | a build | `tune.py profile`: loader, kernel, menu, storage, apps | |
+| Fewer libraries at each start ([first cuts](../../docs/COMPONENTS.md#first-cuts)) | `--arm cut` | [start-cost](#start-cost-isolated-lab-only): time, core time, page faults and mapped files of one program start. `tune.py profile` for the autostart steps, `load-map.py --system` for what each program opens | |
+| Volume and brightness message without a shell | a build | Programs started for one key: `processes` in `/proc/stat` before and after twenty presses with the lab's pad helper, against the build before | Key to message on the screen |
+| Lid, menu idle, memory | | `tune.py standby`, `power`, `memory` | |
+
 ## Build and review
 
 The shared native builder reports the SHA-256 prefix, linked .text address and
@@ -40,7 +63,7 @@ kept 26928 file bytes while its executable range fell from six to five
 pages. C's isolated executable PSS also fell from 24 to 20 KiB in 16
 pairs. Program headers matched readelf on both birdArch builds and all
 38 cores. In particular, Mupen64Plus-Next reserves 38574 writable pages
-and armhf DeSmuME 34774. Check which are touched before changing either.
+and the since-removed armhf DeSmuME 34774. Check which are touched before changing either.
 
 [profiles.json](profiles.json) records reviewed defaults and scopes. Ordinary
 builds compare the **whole binary** to reviewed bytes. A match says nothing
@@ -71,7 +94,8 @@ python3 -B tools/a53/tune.py profile --boots "$before/boot.jsonl" --after "$afte
 ```
 
 The profile uses bird-bench validation. It ranks the relevant measured
-intervals to order the search. Firmware and SD reads share the pre-Linux
+intervals to order the search: before Linux, kernel to launcher, launcher to
+usable menu, then storage and applications after it. Firmware and SD reads share the pre-Linux
 interval. The launcher interval includes input. Don't sum overlapping
 intervals or treat these numbers as isolated CPU profiles.
 
@@ -308,6 +332,111 @@ refreshes and, with `--input`, press to presented. Build and run it as
 [frame latency](../../docs/FRAME_LATENCY.md#device-checks) says. Never put it
 in SYSTEM.
 
+### A look at another refresh (isolated lab only)
+
+[refresh-look.c](refresh-look.c) shows a moving picture on the built-in panel
+at another mode and always puts the old mode back: after its time, on any
+button, a signal, an error, or a crash of its drawing half. It refuses a unit
+whose panel has not identified itself as the original one, because the mode list
+is the same for both. It needs the menu on screen and nothing running.
+
+```sh
+clang --target=aarch64-linux-gnu --sysroot="$TOOLCHAIN/aarch64-rocknix-linux-gnu/sysroot" \
+    -fuse-ld=lld -mcpu=cortex-a53 -O2 -Wall -Werror -Wno-sign-compare -Ilauncher \
+    tools/a53/refresh-look.c -o "$scratch/refresh-look"
+```
+
+The upper white block moves on every refresh, the lower one on every second
+refresh. At a real 120 Hz the upper one is clearly smoother. The twelve cells at
+the bottom light one per refresh, so a slow-motion film shows whether each
+refresh reached the glass. The JSON line has the frame times, missed refreshes
+and `switch_ms`, the time from the last picture of one mode to the first of the
+next. Host-tested against a pretend display only. Never put it in SYSTEM.
+
+### Play trace (isolated lab only)
+
+[play-trace.c](play-trace.c) watches a running game from outside for one window
+and prints one JSON line: each thread's core time, wakeups, core moves, cycles
+and cache misses, interrupts per core, time at each CPU clock, and how long each
+picture stayed on the screen. No change to the game or kernel. Never put it in
+SYSTEM.
+
+```sh
+clang --target=aarch64-linux-gnu --sysroot="$TOOLCHAIN/aarch64-rocknix-linux-gnu/sysroot" \
+    -fuse-ld=lld -mcpu=cortex-a53 -O2 -static -Wall -Wextra -Werror \
+    tools/a53/play-trace.c -o "$scratch/play-trace"
+```
+
+Copy it to `/tmp` and run it as root over SSH while the game plays:
+
+```sh
+/tmp/play-trace --cost                                     # what it costs itself
+/tmp/play-trace --seconds 30 --label mario64 >>/tmp/t.jsonl
+/tmp/play-trace --seconds 30 --label mario64 --place 'retroarch=e' >>/tmp/t.jsonl
+python3 -B tools/a53/play_trace.py report t.jsonl          # on the Mac
+python3 -B tools/a53/play_trace.py compare t.jsonl
+```
+
+- `--arm NAME` names what else this run tries: a build, a setting, a refresh.
+  `compare` sets every arm and placement against the runs with neither, or
+  against `--control ARM`. Alternate them like placements.
+- `--place NAME=CPUS[,fifo:N|,nice:N]` moves matching threads for the window and
+  puts them back, also on Ctrl-C. CPUS is a hex mask, so `e` is cores 1 to 3. A
+  killed trace (`kill -9`) leaves them moved until the game exits.
+- **Pictures** are read once a refresh, 1 ms before the next, so they include
+  every flip on both display paths and nothing between two refreshes. `late`
+  counts pictures that stayed longer than the usual stay. A steady 30 fps game
+  isn't late. A still picture that the game shows again counts as shown only when
+  it is a new buffer.
+- **`energy_model`** is cycles times voltage squared from
+  [bird-perf.h](../system/bird-perf.h), where 1.00 is one core flat out at 1416
+  MHz. It is a model without leakage, memory, GPU or panel. Compare two runs of one
+  scene, never two games.
+- **`trace`** says what the tool cost and what it missed. The reader refuses
+  runs with lost records.
+- `compare` wants the same number of runs per placement, taken in ABBA order.
+
+Checked on recorded and live loads by
+[test-play-trace.py](../../kernel/rocknix/tests/test-play-trace.py) and in
+[a four-core guest](../cloud/README.md#play-trace-guest). Neither says anything
+about time on a unit.
+[SCHEDULING](../../docs/SCHEDULING.md#trial-on-b) has the trials.
+
+### Start cost (isolated lab only)
+
+[start-cost.c](start-cost.c) starts one program many times and prints one JSON
+line: time from the request to its exit, core time, page faults, how many files
+its loader mapped, and the first start on its own. It changes no setting and no
+core mask, so C may run it. Never put it in SYSTEM.
+
+```sh
+clang --target=aarch64-linux-gnu --sysroot="$TOOLCHAIN/aarch64-rocknix-linux-gnu/sysroot" \
+    -fuse-ld=lld -mcpu=cortex-a53 -O2 -static -Wall -Wextra -Werror \
+    tools/a53/start-cost.c -o "$scratch/start-cost"
+```
+
+As root over SSH, menu idle, three lines for each program on each build:
+
+```sh
+for i in 1 2 3; do
+    /tmp/start-cost --arm now -- /usr/bin/true
+    /tmp/start-cost --arm now -- /usr/bin/bash -c :
+    /tmp/start-cost --arm now -- /usr/bin/kmod --version
+    /tmp/start-cost --arm now -n 10 -- /usr/bin/retroarch --version
+done >>/tmp/start.jsonl
+python3 -B tools/a53/start_cost.py now start-12.jsonl start-13.jsonl    # on the Mac
+```
+
+Take the same lines with `--arm cut` on the build with the cuts. A program that
+stays open or draws doesn't belong here. `files` includes the program itself and
+its loader. Checked on a host only.
+
+### Press to sound (isolated lab only)
+
+[press-sound.c](press-sound.c) times an injected button to the sample leaving the
+sound card and counts gaps, for RetroArch and SDL games. Build and steps:
+[AUDIO_SESSION](../../docs/AUDIO_SESSION.md#measuring-it-on-a-unit).
+
 ### RetroArch pacing probe (isolated lab only)
 
 The packaged AArch64 frontend imports DRM page flips, udev reads and ALSA
@@ -331,7 +460,8 @@ CLOCK_BOOTTIME ms at BTN_SOUTH injections. Check boot and token with journey
 first. No trace is self-identifying. A crash can leave an empty file.
 
 One bounded RAM buffer, flushed on exit. S is the library constructor,
-Q an accepted page flip, D a successful drmHandleEvent return, A or P
+Q an accepted page flip or the plane driver's commit, D a successful
+drmHandleEvent return, W a PipeWire buffer that isn't silent, A or P
 a positive ALSA write or successful nonempty Pulse write, X an ALSA
 EPIPE and I the down event in a 32-event udev joypad read. Match that
 batch size to the pinned input driver. No other input during the trial.
@@ -340,8 +470,9 @@ dispatch directly with the log observer. A dispatch can service other
 events. Require matching counts and inspect the frontend frame totals.
 The first dispatch after a post-read submission can still contain older
 content. These are software proxies. They cannot establish affected pixels,
-audible onset, absence of server underruns or guest accuracy. The 25 ms
-count flags long intervals at nominal 60 Hz. Exit drains are separate.
+audible onset, absence of server underruns or guest accuracy. Late
+intervals are over 1.5 times the session's usual one, so 50, 60 and 120 Hz
+sessions read the same way. Exit drains are separate.
 Retest uninstrumented launch and return. Never promote the observer.
 
 Cold starts on C stalled after dispatch three even though audio writes and
@@ -539,6 +670,48 @@ library from 4,641,208 to 3,682,816 bytes but slowed the median. At n=8
 per arm ABBA BAAB twice, metadata changed 137.27 → 127.23 ms for FBNeo,
 96.98 → 98.96 for MAME 2003 Plus, 41.68 → 37.75 for Stella and
 52.67 → 50.29 for Genesis Plus GX. No global linker flag change.
+
+### Cost of a frame (offline)
+
+`frame-cost.py` counts what RetroArch does per frame outside the core. It needs no
+device. Results are guest results ([the table](../../docs/FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame)):
+instructions and bytes, never time. On Linux:
+
+1. Build QEMU 10 or later with `--target-list=aarch64-linux-user --enable-plugins`.
+   Distribution packages often leave plugins out.
+2. Build the plugin for the host and the preload for AArch64. The second needs the
+   headers of libdrm, libudev and PipeWire.
+
+   ```sh
+   gcc -O2 -Wall -shared -fPIC -I"$qemu/include/qemu" $(pkg-config --cflags glib-2.0) \
+       tools/a53/frame-cost.c -o "$scratch/frame-cost.so"
+   aarch64-linux-gnu-gcc -O2 -shared -fPIC -I/usr/include/libdrm -I/usr/include/pipewire-0.3 \
+       -I/usr/include/spa-0.2 -D_REENTRANT tools/a53/frame-unit.c -o "$scratch/frame-unit.so"
+   ```
+3. Build the pinned Mesa with our patch for AArch64 and `-Dtools=drm-shim`, and
+   RetroArch and the core with their usual recipe, unstripped or with their debug files.
+4. Run it. `$rocknix` is the pinned ROCKNIX RetroArch package, for its H700 settings
+   and pad profile. Extra `key=value` words replace a frontend setting.
+
+   ```sh
+   python3 -B tools/a53/frame_roms.py "$scratch/roms"
+   python3 -B tools/a53/frame-cost.py --work "$scratch/run" --top 20 \
+       --retroarch "$retroarch" --core "$cores/snes9x_libretro.so" --rom "$scratch/roms/Frame.sfc" \
+       --qemu "$qemu/build/qemu-aarch64" --plugin "$scratch/frame-cost.so" \
+       --preload "$scratch/frame-unit.so" --preload "$mesa/lib/libpanfrost_noop_drm_shim.so" \
+       --library-path "$mesa/lib:$libraries" --seed "$rocknix/sources/H700/retroarch.cfg" \
+       --pad-profile "$rocknix/retroarch-joypads/gamepads/H700 Gamepad.cfg" input_max_users=1
+   ```
+
+Every instruction belongs to the nearest caller that starts a task, so a `memcpy` in
+the upload counts as upload. Functions without a name count for their caller. Clock
+reads appear as system calls because this QEMU setup has no vDSO.
+
+`frame_roms.py` holds seven authored cartridges, one per console. Each scrolls,
+changes colors in the middle of a frame, plays several channels, moves a sprite with
+the pad and writes battery RAM. The sources and their build are in `frame-roms/`.
+[check-runahead.py](../system/check-runahead.py) plays the same ones
+([results](../../docs/RETROARCH_LATENCY.md#run-ahead-and-preemptive-frames)).
 
 ### Core page residency
 

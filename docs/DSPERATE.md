@@ -69,6 +69,23 @@ Labels: **source** was read, **emulated** ran under QEMU on a cloud machine
 - The built-in analog stick codes for about 70 games come from a source
   with no licence. Leave `cheat/analog_db` out.
 
+## What nuubOS's melonDS shows (elsewhere)
+
+[nuubOS](https://github.com/baf93/nuubOS/blob/7be237d/docs/dev/emulation.md) tuned
+melonDS for the same chip: 27 patches and a trained compiler profile took a Mario Kart DS race
+from 26 to about 50 pictures a second on an RG CubeXX. Its authors found full speed
+out of reach there. That supports DSperate as the base. Read on 2026-12-22, not run.
+
+Ideas to check in DSperate, none taken yet:
+
+- **Training paid most per hour of work,** 28 to 31.5 with the profile alone. Ours has to be
+  trained with our own compiler ([build notes](#build-notes)).
+- **Fast memory for the DTCM,** where most games keep their stack. melonDS missed it by a
+  bug and lost about 41,000 slow accesses a frame. Count DSperate's slow accesses in one race.
+- **One worker for each 2D screen,** and the 3D picture in balanced bands.
+- **The emulation thread at real-time priority** saved about 1 ms a frame there. Try it
+  with [play-trace](../tools/a53/README.md#play-trace-isolated-lab-only) `--place`, no build needed.
+
 ## Open risks
 
 - **Origin.** The author calls it clean-room, but the
@@ -94,38 +111,24 @@ below changes a default until B's numbers exist and dani has seen them.
 | 3 | Build recipe with our SDK and a trained profile, output in the `ds` part | Step 2 |
 | 4 | Launch change, in the same commit as the part's new contents | Step 3, Dot's task 44 |
 | 5 | Remove DraStic's shim, starter, checks and `providers.sources` row | Step 4 proven on B, then C |
-| Any time | Remove DeSmuME | Whoever changes the 32-bit cores |
+| Done in source | Remove DeSmuME, gpSP, the 32-bit PCSX and 32-bit RetroArch | In the build after 12 |
 
 There is never a build with both emulators or a switch between them. Going back
 means reverting step 4: `.dsv` saves work in both.
 
-### DeSmuME: remove it, don't move it to 64-bit
+### DeSmuME: removed, not moved to 64-bit
 
-No menu entry starts it. `rocknix_tuple` in
-[run-content.sh](../kernel/rocknix/stock-root/run-content.sh) sends every NDS game
-to DraStic, so only someone loading a core by hand inside RetroArch can reach it
-(source). It is not a fallback for DSperate: DraStic is, until step 5.
+No menu entry started it, and it is not a fallback for DSperate: DraStic is,
+until step 5. It went with gpSP, the 32-bit PCSX and `retroarch32`, which
+nothing started either. All 1,553 PortMaster port archives' scripts and all
+96 runtimes were searched on 2026-12-22 and none names `retroarch32`.
+`usr/lib32` stays for Box86 and 32-bit ports.
 
-**gpSP and 32-bit PCSX have no menu entry either.** GBA goes to mGBA and
-PlayStation to 64-bit PCSX. So removing all three needs no port, and then nothing
-in the menu uses 32-bit RetroArch. Whether gpSP or 64-bit PCSX work is still wanted
-for speed is the gaming thread's call. `usr/lib32` itself stays for Box86 and 32-bit
-ports, so this frees the three cores and `retroarch32`, not the 68.9 MB of libraries.
-
-One commit, together with whatever happens to the other two, since they share loops:
-
-- `cores.sh` (its case), `desmume-backup.patch`, the `armhf.sources` row and
-  `release_inputs.py`.
-- `console.sh` (the move loop), the guest list in `check-system.py`, `check-ds.py` with its
-  calls in `compose.sh` and `check-migrate.py`, `system-boot-order.txt`, and the
-  `*desmume*` pattern in `retroarch_binary`.
-- Tests: `test-source-system.sh`, `test-release-inputs.py`, `test-gaming-inventory.py`.
-- `profiles.json` in `tools/a53`, and the rows in the inventory, README and data notes.
-
-Keep the `|-DESMUME SAVE-|` checks in `drastic-save.c`: that is the footer of the
-`.dsv` format DraStic and DSperate use. Keep `.dsv` in `relocate.py`, which refuses to
-lose a save someone made by hand. The `DeSmuME` stand-in in `compose.sh` tests
-`bird-pair.h` in general. Give it another name if its table row goes.
+The `|-DESMUME SAVE-|` checks in `drastic-save.c` stay: that is the footer of
+the `.dsv` format DraStic and DSperate use. `.dsv` stays in `relocate.py`,
+which refuses to lose a save someone made by hand. The `DeSmuME` row in
+`bird-pair.h` and its stand-in in `compose.sh` also stay, so a `.dsv` a core
+loaded by hand writes is still kept in step with its states.
 
 ### Configurator: one DS option whose contents change
 
@@ -250,7 +253,8 @@ copies of one build, not to compare two builds.
 
 Incomplete, 2026-12-22, build v0.1.0-alpha.1-i4e5879b at 1416 MHz. Mario Kart DS,
 1,800 frames counted, one run each. B stopped answering over USB during the second
-round and the full output is probably lost. The cause is unknown.
+round and the rest was lost. It did not crash: it ran 27 more minutes on battery and
+shut down cleanly, so the cable most likely came loose.
 
 | Emulator | Average ms a frame | p99 | Worst |
 | --- | ---: | ---: | ---: |
@@ -268,10 +272,6 @@ round and the full output is probably lost. The cause is unknown.
   first makes its number worse, the second could make it better. ds-bench.sh now draws
   every frame and runs both 3D sizes, so these rows can't be compared with later ones.
 - Upstream's profile looks like a loss on our CPU. One run each doesn't prove it.
-- Real-time threads are an unlikely cause of the lost link (source). With the limiter off
-  the emulation thread drops to normal priority. The drawing workers keep priority 5 and
-  one shares CPU 0 with device interrupts, so SSH can be delayed, but they only
-  work while a frame needs drawing. Not tested on a unit.
 
 Reject it if it loses frames where DraStic with frame skip off does not, if
 press to picture is longer, or if any save differs.

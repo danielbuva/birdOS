@@ -1,11 +1,7 @@
 # Independent system handoff
 
 The independent system is built from pinned source without a ROCKNIX image.
-A and B run [v0.1.0-alpha.1-i4e5879b](#installed-build-v010-alpha1-i4e5879b). C runs
-v0.1.0-alpha.1-i394ff33 (build 10), which adds the [updater on the
-handheld](ONE_BUILD_UPDATE.md#on-c) and a shorter picture queue for four more cores. Build
-11 (-i7b90e03) passed on C and waits on its card as an update file; it is
-installed nowhere. The
+A, B and C run [build 12](#installed-build-v010-alpha1-if50566a). The
 older sections below describe its predecessor, and their measurements were
 taken under systemd unless they say otherwise.
 
@@ -13,7 +9,27 @@ Read with the [dev plan](../DEV_PLAN.md), the [ownership map](../ROCKNIX_AUDIT.m
 the [recipes and contracts](../tools/system/README.md) and the
 [runtime evidence](BOOT_TO_GAME_HANDOFF.md).
 
-## Installed build v0.1.0-alpha.1-i4e5879b
+## Installed build v0.1.0-alpha.1-if50566a
+
+On A, B and C since 22 December 2026, identical bytes, source `f50566a`, build
+12, development key. C took it through Tools > Update. A and B came from build
+8, which has no such screen, so the Mac updater put it there for the last time.
+The build to go back to is build 10 on C and build 8 on A and B. Numbers and
+the panel IDs are in the [baseline](BASELINE.md).
+
+| Component | SHA-256 |
+| --- | --- |
+| SYSTEM, 302,587,904 bytes | `ed4e76bd34149cef748dd52ac42d068f31aeb1f05c4d4ff958f00b622e7fcd24` |
+| Linux 7.0.11 LZ4 | `dea5627201a2d6a229749a6dd863408e8348e25428235b5afcba562d9918279a` |
+| Panel DTB | `b75d0b5f058262b8b57e6419911581962db1837997cafa38fe8f9a69e7c2585d` |
+| Combined early archive | `91b4cc7a3894dce6ed72c04be38ac59bd863aa7fe7c06aa8ee58dd24efd2b809` |
+| Deploy manifest | `e4294f4077c2e5a8ca164a7d0a51cdae2c79452f87894e21dec6b256d1e0a787` |
+
+`--follows` in `build-sign` is the lowest build an update may replace, not the
+previous one. Build 12 was first signed with 11, and C on build 10 refused it
+after unpacking. It is signed with 3.
+
+## Earlier build v0.1.0-alpha.1-i4e5879b
 
 On A and B since 22 December 2026 (C had it too), identical bytes, source `4e5879b`, build 8
 of the [one-build updates](ONE_BUILD_UPDATE.md), development key. The first
@@ -433,9 +449,9 @@ Differences from 15 December, 330 of 11,076 files in the multilib image:
 
 | Unit | Installed | Notes |
 | --- | --- | --- |
-| A with card A | v0.1.0-alpha.1-i4e5879b (build 8), slot 1 | 2048 MiB, layout A, DATA p2, 31 GB card, written from the first [alpha](ALPHA.md) test image |
-| B with card B | v0.1.0-alpha.1-i4e5879b (build 8), slot 2 | 2048 MiB, layout A, DATA p2 |
-| C with card C | v0.1.0-alpha.1-i394ff33 (build 10), slot 0 | 2048 MiB, layout A, DATA p2 |
+| A with card A | v0.1.0-alpha.1-if50566a (build 12), slot 1 | 2048 MiB, layout A, DATA p2, 31 GB card, written from the first [alpha](ALPHA.md) test image |
+| B with card B | v0.1.0-alpha.1-if50566a (build 12), slot 2 | 2048 MiB, layout A, DATA p2 |
+| C with card C | v0.1.0-alpha.1-if50566a (build 12), slot 0 | 2048 MiB, layout A, DATA p2 |
 
 All have loader `fe50103b` and are ours for development. dani needs no backup
 or recovery copy of A or B.

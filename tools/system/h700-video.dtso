@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: GPL-2.0
+// The H700 film decoder for cedrus (docs/VIDEO_DECODE.md). The node and its
+// SRAM section match upstream's H616 video engine node, except that there is
+// no iommus property: the display plane scans the decoder's pictures from
+// physical addresses, so they have to be contiguous.
+//
+// The pool is reusable. The kernel lends it to files and programs until a
+// film starts, and the 32 MiB default pool stays with the display.
+/dts-v1/;
+/plugin/;
+
+&{/reserved-memory} {
+	video_pool: video-pool {
+		compatible = "shared-dma-pool";
+		reusable;
+		size = <0x0 0x06000000>;
+		alignment = <0x0 0x00400000>;
+	};
+};
+
+&syscon {
+	sram@1a00000 {
+		compatible = "mmio-sram";
+		reg = <0x01a00000 0x200000>;
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges = <0x0 0x01a00000 0x200000>;
+
+		ve_sram: sram-section@0 {
+			compatible = "allwinner,sun50i-h616-ve-sram";
+			reg = <0x0 0x200000>;
+		};
+	};
+};
+
+&{/soc} {
+	video-codec@1c0e000 {
+		compatible = "allwinner,sun50i-h616-video-engine";
+		reg = <0x01c0e000 0x2000>;
+		/* CLK_BUS_VE, CLK_VE, CLK_MBUS_VE and RST_BUS_VE. No cpp runs here. */
+		clocks = <&ccu 41>, <&ccu 40>, <&ccu 51>;
+		clock-names = "ahb", "mod", "ram";
+		resets = <&ccu 5>;
+		interrupts = <0 93 4>;
+		allwinner,sram = <&ve_sram 1>;
+		memory-region = <&video_pool>;
+	};
+};

@@ -1,0 +1,669 @@
+diff --git a/Makefile.common b/Makefile.common
+index be514ba..d197ba7 100644
+--- a/Makefile.common
++++ b/Makefile.common
+@@ -1503,6 +1503,7 @@ OBJ += gfx/drivers_context/gfx_null_ctx.o
+ ifeq ($(HAVE_KMS), 1)
+    HAVE_AND_WILL_USE_DRM = 1
+    OBJ += gfx/drivers_context/drm_ctx.o \
++		  gfx/drivers/bird_plane.o \
+ 		  gfx/display_servers/dispserv_kms.o
+ 
+ ifeq ($(HAVE_ODROIDGO2), 1)
+diff --git a/gfx/drivers/bird_plane.c b/gfx/drivers/bird_plane.c
+new file mode 100644
+index 0000000..57c71e8
+--- /dev/null
++++ b/gfx/drivers/bird_plane.c
+@@ -0,0 +1,563 @@
++/* birdOS: software games on the H700 display engine's own planes, with the
++ * GPU off (docs/PLANE_DISPLAY.md). This file is RetroArch's side of it.
++ * bird-plane.h holds the planes and everything that talks to the kernel.
++ *
++ * bird_plane_suits() decides before the driver starts. Whatever it turns
++ * down, or a kernel without h700-plane.patch, gets the ordinary "glcore". */
++#include <fcntl.h>
++#include <math.h>
++#include <unistd.h>
++
++#include <gfx/math/matrix_4x4.h>
++#include <encodings/utf.h>
++#include <string/stdstring.h>
++
++#ifdef HAVE_CONFIG_H
++#include "../../config.h"
++#endif
++
++#include "../../configuration.h"
++#include "../../driver.h"
++#include "../../frontend/frontend_driver.h"
++#include "../../input/input_driver.h"
++#include "../../retroarch.h"
++#include "../../runloop.h"
++#include "../../verbosity.h"
++#include "../common/drm_common.h"
++#include "../font_driver.h"
++#include "../video_shader_parse.h"
++#ifdef HAVE_MENU
++#include "../../menu/menu_driver.h"
++#endif
++
++#include "../../bird-plane.h"
++
++drmModeModeInfo *bird_content_mode(unsigned black_frame_insertion);
++
++typedef struct bird_video
++{
++   struct bird_plane plane;
++   struct video_viewport vp;
++   const font_renderer_driver_t *font_driver;
++   void *font;
++   uint16_t ink;            /* RGB of the messages, alpha left out */
++   int32_t text_top;        /* of the strip on the screen */
++   unsigned text_height;
++   char message[256];       /* what the strip shows now */
++   unsigned width, height;  /* the picture the viewport was made for */
++   bool rgb32, blend, nonblock, menu, resize;
++} bird_video_t;
++
++/* Another output lit. The game would show on the panel only, as today, but the
++ * TV shares the clock and nobody has tried both. */
++static bool bird_plane_alone(int fd)
++{
++   int i;
++   bool alone      = true;
++   drmModeRes *res = drmModeGetResources(fd);
++   for (i = 0; res && i < res->count_connectors; i++)
++   {
++      drmModeConnector *c = res->connectors[i] == g_connector_id
++         ? NULL : drmModeGetConnectorCurrent(fd, res->connectors[i]);
++      if (c && c->connection != DRM_MODE_DISCONNECTED)
++         alone = false;
++      drmModeFreeConnector(c);
++   }
++   drmModeFreeResources(res);
++   return res && alone;
++}
++
++/* Settings the display engine has no answer for. */
++bool bird_plane_suits(void)
++{
++   settings_t *settings = config_get_ptr();
++   const char *preset   = video_shader_get_current_shader_preset();
++   const char *why      = NULL;
++
++   if (video_driver_is_hw_context())
++      why = "the core draws with the GPU";
++   else if (retroarch_get_rotation() % 4 || settings->uints.screen_orientation)
++      why = "the picture is rotated";
++   else if (settings->bools.video_shader_enable && preset && *preset)
++      why = "a shader is on";
++   else if (settings->bools.input_overlay_enable && *settings->paths.path_overlay)
++      why = "a bezel or overlay is on";
++   else if (settings->uints.video_black_frame_insertion)
++      why = "black frame insertion is on";
++   if (why)
++      RARCH_LOG("[Plane] Using the GPU: %s.\n", why);
++   return !why;
++}
++
++/* RetroArch's viewport can hang over the edges, with whole-number scaling and
++ * overscale on. Cut whole source pixels off instead, as many as it takes. */
++static void bird_axis(int *at, unsigned *length, uint32_t *from, uint32_t *count,
++      unsigned source, unsigned screen)
++{
++   *from  = 0;
++   *count = source;
++   if (*length > screen && source)
++   {
++      unsigned kept = source * screen / *length;
++      unsigned cut  = source - kept;
++      *length       = *length * kept / source;
++      *from         = cut / 2;
++      *count        = kept;
++      *at           = (int)(screen - *length) / 2;
++   }
++   if (*at < 0)
++      *at = 0;
++   if (*at + *length > screen)
++      *at = screen - *length;
++}
++
++static const struct bird_shape *bird_video_shape(bird_video_t *v,
++      unsigned width, unsigned height, struct bird_shape *shape)
++{
++   int x, y;
++   if (v->resize || width != v->width || height != v->height)
++   {
++      settings_t *settings = config_get_ptr();
++      v->vp.full_width     = v->plane.screen_w;
++      v->vp.full_height    = v->plane.screen_h;
++      video_driver_update_viewport(&v->vp, false,
++            settings->bools.video_force_aspect, false);
++      v->width             = width;
++      v->height            = height;
++      v->resize            = false;
++   }
++   x        = v->vp.x;
++   y        = v->vp.y;
++   shape->w = v->vp.width;
++   shape->h = v->vp.height;
++   memset(&shape->blend, 0, sizeof(*shape) - offsetof(struct bird_shape, blend));
++   bird_axis(&x, &shape->w, &shape->src_x, &shape->src_w, width,  v->plane.screen_w);
++   bird_axis(&y, &shape->h, &shape->src_y, &shape->src_h, height, v->plane.screen_h);
++   shape->x     = x;
++   shape->y     = y;
++   shape->blend = v->blend;
++   return shape;
++}
++
++static void bird_video_free(void *data)
++{
++   bird_video_t *v = (bird_video_t*)data;
++   if (!v)
++      return;
++   if (v->plane.fd >= 0)
++   {
++      struct bird_plane *p = &v->plane;
++      RARCH_LOG("[Plane] %llu flips, %llu late, %llu repeats, %llu drawn in place, "
++            "%llu bytes copied, %llu refused.\n",
++            (unsigned long long)p->flips, (unsigned long long)p->late,
++            (unsigned long long)p->repeated, (unsigned long long)p->direct,
++            (unsigned long long)p->copied, (unsigned long long)p->failed);
++      /* A core that drew in place left the cached picture in our memory. */
++      video_driver_cached_frame_invalidate();
++      bird_plane_wait(p, true);
++      drm_restore_crtc();
++      bird_plane_close(p);
++      drm_free();
++      drmDropMaster(p->fd);
++      close(p->fd);
++   }
++   if (v->font)
++      v->font_driver->free(v->font);
++   g_drm_fd       = -1;
++   g_drm_mode     = NULL;
++   g_crtc_id      = 0;
++   g_connector_id = 0;
++   free(v);
++}
++
++/* The card that owns the panel. The GPU is a card without outputs. */
++static int bird_video_card(unsigned monitor)
++{
++   unsigned i;
++   for (i = 0; i < 4; i++)
++   {
++      char path[32];
++      int fd;
++      snprintf(path, sizeof(path), "/dev/dri/card%u", i);
++      if ((fd = open(path, O_RDWR | O_CLOEXEC)) < 0)
++         continue;
++      if (drm_get_resources(fd))
++      {
++         if (drm_get_connector(fd, monitor) && drm_get_encoder(fd))
++         {
++            drm_setup(fd);
++            if (g_orig_crtc && g_orig_crtc->mode_valid)
++               return fd;
++         }
++         drm_free();
++      }
++      close(fd);
++   }
++   return -1;
++}
++
++static void *bird_video_init(const video_info_t *video,
++      input_driver_t **input, void **input_data)
++{
++   settings_t *settings                    = config_get_ptr();
++   const struct retro_game_geometry *geom  = &video_state_get_ptr()->av_info.geometry;
++   unsigned width                          = geom->base_width;
++   unsigned height                         = geom->base_height;
++   bird_video_t *v                         = (bird_video_t*)calloc(1, sizeof(*v));
++   struct bird_shape shape;
++   drmModeModeInfo *mode;
++   bool new_mode;
++
++   if (!v)
++      return NULL;
++   v->plane.fd = -1;
++   v->rgb32    = video->rgb32;
++   v->blend    = video->smooth;
++   if (width < BIRD_PLANE_MIN || height < BIRD_PLANE_MIN)
++      width = height = BIRD_PLANE_MIN;
++
++   if ((g_drm_fd = bird_video_card(settings->uints.video_monitor_index)) < 0)
++      goto error;
++   drmSetMaster(g_drm_fd);
++   if (!bird_plane_alone(g_drm_fd))
++   {
++      RARCH_LOG("[Plane] Using the GPU: a TV is connected.\n");
++      goto release;
++   }
++   mode              = bird_content_mode(0);
++   new_mode          = mode != &g_drm_connector->modes[0] ||
++         g_orig_crtc->mode.vtotal != mode->vtotal || g_orig_crtc->mode.htotal != mode->htotal ||
++         g_orig_crtc->mode.clock  != mode->clock  || g_orig_crtc->mode.hdisplay != mode->hdisplay;
++   g_drm_mode        = mode;
++   v->plane.screen_w = mode->hdisplay;
++   v->plane.screen_h = mode->vdisplay;
++   bird_video_shape(v, width, height, &shape);
++   if (!bird_plane_open(&v->plane, g_drm_fd, g_crtc_id, g_connector_id, mode, new_mode,
++            v->rgb32 ? DRM_FORMAT_XRGB8888 : DRM_FORMAT_RGB565,
++            settings->uints.video_max_swapchain_images, width, height, &shape))
++   {
++      RARCH_LOG("[Plane] Using the GPU: this kernel does not scale the planes.\n");
++      goto release;
++   }
++   if (new_mode)
++      configuration_set_float(settings, settings->floats.video_refresh_rate,
++            drm_calc_refresh_rate(mode));
++   RARCH_LOG("[Plane] %ux%u from %ux%u at %d,%d, %s, %u images, %f Hz.\n",
++         shape.w, shape.h, shape.src_w, shape.src_h, shape.x, shape.y,
++         v->blend ? "blended" : "nearest", v->plane.count, drm_calc_refresh_rate(mode));
++
++   video_driver_display_type_set(RARCH_DISPLAY_KMS);
++   frontend_driver_install_signal_handler();
++   v->nonblock = !video->vsync;
++   v->ink      = (uint16_t)((unsigned)(settings->floats.video_msg_color_r * 15) << 12 |
++                            (unsigned)(settings->floats.video_msg_color_g * 15) << 8  |
++                            (unsigned)(settings->floats.video_msg_color_b * 15) << 4);
++
++   /* The same choice as the KMS context makes. */
++   if (input && input_data)
++   {
++      const char *joypad = settings->arrays.input_joypad_driver;
++      *input      = NULL;
++      *input_data = NULL;
++#ifdef HAVE_UDEV
++      if ((*input_data = input_driver_init_wrap(&input_udev, joypad)))
++         *input = &input_udev;
++      else
++#endif
++      if ((*input_data = input_driver_init_wrap(&input_linuxraw, joypad)))
++         *input = &input_linuxraw;
++   }
++   return v;
++
++release:
++   drmModeFreeCrtc(g_orig_crtc);
++   g_orig_crtc = NULL;
++   drm_free();
++   drmDropMaster(g_drm_fd);
++   close(g_drm_fd);
++error:
++   g_drm_fd   = -1;
++   g_drm_mode = NULL;
++   free(v);
++   return NULL;
++}
++
++/* Draw a message on the strip, right on the panel's memory. RGBA4444 holds the
++ * letters' soft edges, and the black edge keeps them readable on any game. */
++static void bird_video_message(bird_video_t *v, const char *msg)
++{
++   settings_t *settings = config_get_ptr();
++   const struct font_atlas *atlas;
++   uint16_t *strip;
++   size_t pitch;
++   int pen, base, pass;
++
++   if (!msg)
++      msg = "";
++   if (string_is_equal(msg, v->message) || !settings->bools.video_font_enable)
++      return;
++   strlcpy(v->message, msg, sizeof(v->message));
++   if (!v->font)
++   {
++      float size;
++      if (!*msg)
++         return;
++      size = settings->floats.video_font_size;
++      if (!font_renderer_create_default(&v->font_driver, &v->font,
++               *settings->paths.path_font ? settings->paths.path_font : NULL, (unsigned)size))
++      {
++         v->font = NULL;
++         return;
++      }
++      v->text_height = (unsigned)(size * 3 / 2);
++      v->text_top    = (int32_t)(v->plane.screen_h * (1.0f - settings->floats.video_msg_pos_y))
++                     - (int32_t)size - 2;
++      if (v->text_top + (int32_t)v->text_height > (int32_t)v->plane.screen_h)
++         v->text_top = v->plane.screen_h - v->text_height;
++      if (v->text_top < 0)
++         v->text_top = 0;
++   }
++   if (!(strip = bird_plane_text(&v->plane, v->text_top, v->text_height, &pitch)))
++      return;
++   memset(strip, 0, pitch * v->text_height);
++   base = (int)settings->floats.video_font_size;
++
++   for (pass = 0; pass < 2; pass++)
++   {
++      const char *at = v->message;
++      pen = (int)(v->plane.screen_w * settings->floats.video_msg_pos_x);
++      while (*at)
++      {
++         const struct font_glyph *glyph = v->font_driver->get_glyph(v->font, utf8_walk(&at));
++         int x, y;
++         if (!glyph)
++            continue;
++         atlas = v->font_driver->get_atlas(v->font);
++         for (y = 0; y < (int)glyph->height; y++)
++         {
++            const uint8_t *from = atlas->buffer +
++               (glyph->atlas_offset_y + y) * atlas->width + glyph->atlas_offset_x;
++            for (x = 0; x < (int)glyph->width; x++)
++            {
++               int sx         = pen + glyph->draw_offset_x + x + (pass ? 0 : 2);
++               int sy         = base + glyph->draw_offset_y + y + (pass ? 0 : 2);
++               unsigned cover = from[x] >> 4;
++               uint16_t *to;
++               if (!cover || sx < 0 || sy < 0 || sx >= (int)v->plane.screen_w ||
++                     sy >= (int)v->text_height)
++                  continue;
++               to = (uint16_t*)((uint8_t*)strip + sy * pitch) + sx;
++               if (!pass)
++                  *to = (uint16_t)cover;
++               else if (cover >= (*to & 15u) || cover > 7)
++                  *to = v->ink | (uint16_t)MAX(cover, *to & 15u);
++            }
++         }
++         pen += glyph->advance_x;
++      }
++   }
++}
++
++static bool bird_video_frame(void *data, const void *frame,
++      unsigned width, unsigned height, uint64_t count, unsigned pitch,
++      const char *msg, video_frame_info_t *info)
++{
++   bird_video_t *v = (bird_video_t*)data;
++   struct bird_shape shape;
++   uint64_t failed;
++
++   if (frame == RETRO_HW_FRAME_BUFFER_VALID)
++      frame = NULL;
++   if (!width || !height)
++   {
++      frame  = NULL;
++      width  = v->width;
++      height = v->height;
++   }
++   /* The menu without a game sends a 4 by 4 stand-in. */
++   if (width < BIRD_PLANE_MIN || height < BIRD_PLANE_MIN)
++   {
++      frame  = NULL;
++      width  = v->plane.shape.src_w;
++      height = v->plane.shape.src_h;
++   }
++#ifdef HAVE_MENU
++   menu_driver_frame(!!(info->menu_st_flags & MENU_ST_FLAG_ALIVE), info);
++#endif
++   bird_video_message(v, msg);
++   failed = v->plane.failed;
++   if (!bird_plane_present(&v->plane, frame, width, height, pitch,
++            bird_video_shape(v, width, height, &shape), !v->nonblock) &&
++         !v->nonblock && v->plane.failed != failed)
++      usleep((useconds_t)v->plane.period_us); /* never spin on a dark screen */
++   return true;
++}
++
++static bool bird_video_software(void *data, struct retro_framebuffer *fb)
++{
++   bird_video_t *v = (bird_video_t*)data;
++   size_t pitch;
++   /* A larger picture needs new images, and the kept picture is in the old. */
++   if (fb->width > v->plane.game[0].width || fb->height > v->plane.game[0].height)
++      video_driver_cached_frame_invalidate();
++   /* This memory is slow to read, and the converters need their own input. */
++   if (    (fb->access_flags & RETRO_MEMORY_ACCESS_READ)
++         || video_state_get_ptr()->pix_fmt == RETRO_PIXEL_FORMAT_0RGB1555
++#ifdef HAVE_VIDEO_FILTER
++         || video_state_get_ptr()->state_filter
++#endif
++         || !(fb->data = bird_plane_draw(&v->plane, fb->width, fb->height, &pitch)))
++      return false;
++   fb->pitch        = pitch;
++   fb->format       = v->rgb32 ? RETRO_PIXEL_FORMAT_XRGB8888 : RETRO_PIXEL_FORMAT_RGB565;
++   fb->memory_flags = 0;
++   return true;
++}
++
++/* RGUI's own pixels are RGBA4444, so they only need to be made larger. */
++static void bird_video_menu_frame(void *data, const void *frame, bool rgb32,
++      unsigned width, unsigned height, float alpha)
++{
++   bird_video_t *v = (bird_video_t*)data;
++   unsigned screen_w = v->plane.screen_w, screen_h = v->plane.screen_h;
++   unsigned w, h, x, y, times;
++   uint16_t *page;
++   size_t pitch;
++   (void)alpha;
++
++   if (rgb32 || !width || !height || width > screen_w || height > screen_h ||
++         !(page = bird_plane_menu_page(&v->plane, &pitch)))
++      return;
++   times = MIN(screen_w / width, screen_h / height);
++   if (times > 1)
++   {
++      w = width * times;
++      h = height * times;
++   }
++   else if (screen_w * height < screen_h * width)
++   {
++      w = screen_w;
++      h = height * screen_w / width;
++   }
++   else
++   {
++      h = screen_h;
++      w = width * screen_h / height;
++   }
++   memset(page, 0, pitch * screen_h);
++   page = (uint16_t*)((uint8_t*)page + (screen_h - h) / 2 * pitch) + (screen_w - w) / 2;
++   for (y = 0; y < h; y++, page = (uint16_t*)((uint8_t*)page + pitch))
++   {
++      const uint16_t *from = (const uint16_t*)frame + (size_t)(y * height / h) * width;
++      for (x = 0; x < w; x++)
++         page[x] = from[x * width / w];
++   }
++   bird_plane_menu(&v->plane, v->menu);
++}
++
++static void bird_video_menu_enable(void *data, bool on, bool full_screen)
++{
++   bird_video_t *v = (bird_video_t*)data;
++   (void)full_screen;
++   if (on && !v->menu && v->plane.menu_next >= 0)
++      bird_plane_menu(&v->plane, true);
++   else if (!on)
++      bird_plane_menu(&v->plane, false);
++   v->menu = on;
++}
++
++static void bird_video_resize(void *data)
++{
++   ((bird_video_t*)data)->resize = true;
++}
++
++static void bird_video_aspect(void *data, unsigned index)
++{
++   (void)index;
++   bird_video_resize(data);
++}
++
++static void bird_video_filter(void *data, unsigned index, bool smooth, bool ctx_scaling)
++{
++   (void)index;
++   (void)ctx_scaling;
++   ((bird_video_t*)data)->blend = smooth;
++}
++
++static void bird_video_nonblock(void *data, bool on, bool adaptive, unsigned interval)
++{
++   (void)adaptive;
++   (void)interval;
++   ((bird_video_t*)data)->nonblock = on;
++}
++
++static bool bird_video_alive(void *data)
++{
++   (void)data;
++   return !frontend_driver_get_signal_handler_state();
++}
++
++static bool bird_video_yes(void *data) { (void)data; return true; }
++static bool bird_video_no(void *data, bool on) { (void)data; (void)on; return false; }
++
++/* Asked for in a running game. The settings page shows it did not apply;
++ * the next start picks the GPU driver, see bird_plane_suits(). */
++static bool bird_video_shader(void *data, enum rarch_shader_type type, const char *path)
++{
++   (void)data;
++   (void)type;
++   (void)path;
++   return false;
++}
++
++static void bird_video_viewport(void *data, struct video_viewport *vp)
++{
++   *vp = ((bird_video_t*)data)->vp;
++}
++
++static void bird_video_output(void *data, unsigned *width, unsigned *height, char *s, size_t len)
++{
++   bird_video_t *v = (bird_video_t*)data;
++   *width  = v->plane.screen_w;
++   *height = v->plane.screen_h;
++}
++
++static uint32_t bird_video_flags(void *data)
++{
++   uint32_t flags = 0;
++   (void)data;
++   BIT32_SET(flags, GFX_CTX_FLAGS_CUSTOMIZABLE_SWAPCHAIN_IMAGES);
++   return flags;
++}
++
++static const video_poke_interface_t bird_video_poke = {
++   .get_flags                        = bird_video_flags,
++   .get_refresh_rate                 = drm_get_refresh_rate,
++   .set_filtering                    = bird_video_filter,
++   .get_video_output_size            = bird_video_output,
++   .set_aspect_ratio                 = bird_video_aspect,
++   .apply_state_changes              = bird_video_resize,
++   .set_texture_frame                = bird_video_menu_frame,
++   .set_texture_enable               = bird_video_menu_enable,
++   .get_current_software_framebuffer = bird_video_software,
++};
++
++static void bird_video_get_poke(void *data, const video_poke_interface_t **iface)
++{
++   (void)data;
++   *iface = &bird_video_poke;
++}
++
++video_driver_t video_bird_plane = {
++   .init                 = bird_video_init,
++   .frame                = bird_video_frame,
++   .set_nonblock_state   = bird_video_nonblock,
++   .alive                = bird_video_alive,
++   .focus                = bird_video_yes,
++   .suppress_screensaver = bird_video_no,
++   .set_shader           = bird_video_shader,
++   .free                 = bird_video_free,
++   .ident                = "bird_plane",
++   .viewport_info        = bird_video_viewport,
++   .poke_interface       = bird_video_get_poke,
++};
+diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
+index 536a0c2..0d4a1e4 100644
+--- a/gfx/drivers_context/drm_ctx.c
++++ b/gfx/drivers_context/drm_ctx.c
+@@ -837,7 +837,7 @@ error:
+  * only when it is within 500 ppm of the core's frame rate and nearer than
+  * mode 0, with no black frame insertion and no second display lit. Anything
+  * else keeps mode 0, exactly as before. */
+-static drmModeModeInfo *bird_content_mode(unsigned black_frame_insertion)
++drmModeModeInfo *bird_content_mode(unsigned black_frame_insertion)
+ {
+    int i;
+    drmModeRes *res;
+diff --git a/gfx/video_driver.c b/gfx/video_driver.c
+index f83c3e7..fbbcf59 100644
+--- a/gfx/video_driver.c
++++ b/gfx/video_driver.c
+@@ -373,6 +373,9 @@ const video_driver_t *video_drivers[] = {
+ #endif
+ #if defined(HAVE_OPENGL_CORE)
+    &video_gl3,
++#ifdef HAVE_KMS
++   &video_bird_plane,
++#endif
+ #endif
+ #ifdef HAVE_OPENGL
+    &video_gl2,
+@@ -3915,8 +3918,11 @@ const char* video_driver_get_gpu_api_version_string(void)
+    return video_st->gpu_api_version_string;
+ }
+ 
++bool bird_plane_suits(void);
++
+ bool video_driver_init_internal(bool *video_is_threaded, bool verbosity_enabled)
+ {
++   void *plane                            = NULL;
+    video_info_t video;
+    unsigned max_dim, scale, width, height;
+    video_viewport_t *custom_vp            = NULL;
+@@ -4190,6 +4196,17 @@ bool video_driver_init_internal(bool *video_is_threaded, bool verbosity_enabled)
+    /* Need to grab the "real" video driver interface on a reinit. */
+    video_driver_find_driver(settings, "video driver", verbosity_enabled);
+ 
++#if defined(HAVE_KMS) && defined(HAVE_OPENGL_CORE)
++   if (video_st->current_video == &video_bird_plane)
++   {
++      plane = bird_plane_suits() ? video_bird_plane.init(&video,
++            &input_state_get_ptr()->current_driver,
++            (void**)&input_state_get_ptr()->current_data) : NULL;
++      if (!plane)
++         video_st->current_video     = &video_gl3;
++   }
++#endif
++
+ #ifdef HAVE_THREADS
+    video.is_threaded                 = VIDEO_DRIVER_IS_THREADED_INTERNAL(video_st);
+    *video_is_threaded                = video.is_threaded;
+@@ -4215,7 +4232,7 @@ bool video_driver_init_internal(bool *video_is_threaded, bool verbosity_enabled)
+    }
+    else
+ #endif
+-      video_st->data = video_st->current_video->init(
++      video_st->data = plane ? plane : video_st->current_video->init(
+             &video,
+             &input_state_get_ptr()->current_driver,
+             (void**)&input_state_get_ptr()->current_data);
+diff --git a/gfx/video_driver.h b/gfx/video_driver.h
+index 7935b1e..dacd0d4 100644
+--- a/gfx/video_driver.h
++++ b/gfx/video_driver.h
+@@ -70,7 +70,8 @@
+ #define MAX_VARIABLES 64
+ 
+ #ifdef HAVE_THREADS
+-#define VIDEO_DRIVER_IS_THREADED_INTERNAL(video_st) ((!video_driver_is_hw_context() && (((video_st->threaded)) ? true : false)))
++/* birdOS: the plane driver has nothing for a thread to wait for. */
++#define VIDEO_DRIVER_IS_THREADED_INTERNAL(video_st) ((!video_driver_is_hw_context() && (((video_st->threaded && video_st->current_video != &video_bird_plane)) ? true : false)))
+ #else
+ #define VIDEO_DRIVER_IS_THREADED_INTERNAL(video_st) (false)
+ #endif
+@@ -1405,6 +1406,7 @@ void video_coord_array_free(video_coord_array_t *ca);
+ extern const video_driver_t *video_drivers[];
+ 
+ extern video_driver_t video_gl3;
++extern video_driver_t video_bird_plane;
+ extern video_driver_t video_gl2;
+ extern video_driver_t video_gl1;
+ extern video_driver_t video_vulkan;

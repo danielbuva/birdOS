@@ -1,0 +1,133 @@
+# RG34XX-SP driver candidates (board 53)
+
+**Analysis + verified host source/config only, 2026-12-22.** Reviewed
+`8732aaed`, pinned Linux 7.0.11 and the exact vendor archive. This is a
+narrow candidate list, not a complete module inventory, a new config, or
+proof of unused hardware from a guest boot. No installed/default change.
+The actual Image/module byte deltas and slab effect remain **unmeasured**
+for every group below (do not estimate them from the count of symbols).
+
+## Source and configuration control
+
+A lightweight read-only projection from the existing verified source tree
+resolved the production recipe's text inputs without rebuilding Linux.
+`linux.tar.xz` and `patches.tgz` matched the SHA-256 in `boot.sources` and
+`sources` respectively (`e56c8356…`, `2f91938c…`). The selected 23 vendor
+patches from `tools/system/kernel.sh` were read in the same order, applying
+only their Kconfig/DTS hunks with the recipe's substitutions and normal
+vendor patch fuzz, then copying the 14 H700 vendor DTS files as the recipe
+specifies. No production C files were modified. The normal and revised
+panel DTBs were compiled with pinned Linux's DTC (`-@`), then the same
+four local overlays applied (`crashlog`, `vdd-dram`, `uart1-pull`,
+`cpu-cooling`). All four byte hashes match the recipe exactly:
+
+| Tree | Base SHA-256 prefix | Final SHA-256 prefix |
+| --- | --- | --- |
+| RG34XX-SP | `f3a4273986d6` | `cd9d26485537` |
+| RG34XX-SP revised panel | `4920d5051d5d` | `2b9331a65045` |
+
+Both final trees have 79 enabled compatible-bearing nodes and 25 disabled
+compatible-bearing nodes (effective ancestor status included). A DT node
+which lacks `status` is considered enabled; merely counting nodes is not
+counting devices that actually probed. USB/BT peripherals and platform
+children may not appear in this static list. The separate HDMI-off
+choice only removes a display route; it is not justification to drop
+other peripherals from the common kernel.
+
+A scratch config started at `kernel/rocknix/trim/expected/tier1-none.config`
+with the exact `kernel.sh` config operations (39 already absent flags,
+empty initramfs source, native input changes, SquashFS, both panel blobs,
+deferred page init, pstore console/RAM and UHID). The kernel's own
+`conf --olddefconfig Kconfig` resolved this projection using Debian
+Clang 19.1.7/LLD 19.1.7 (AArch64 target), not the pinned Buildroot SDK.
+It warned of unavailable `PAHOLE_VERSION`, which is not required for
+these driver choices. Control: 1422 `y` and 99 `m` config symbols,
+SHA-256 `a58f0d7d45ba4019f5b1a7dca2928fccaff392ae017d193e23f712f51c60359f`;
+these include non-driver symbols. Re-resolving the control produces no
+semantic config changes. All recipe required/absent symbol checks passed
+including `DEFERRED_STRUCT_PAGE_INIT=y`, `PSTORE_RAM=m`, `UHID=m` and
+`FHANDLE=y`. The control is not a claim of canonical `.config` identity.
+
+## Narrow candidate groups
+
+In each scratch arm use the same control, disable only the named options
+with `scripts/config`, then re-run `conf --olddefconfig`. The table is the
+complete changed-enabled-symbol set observed **for that arm**; no app or
+hardware tests ran. Linux source references below are relative to pinned
+7.0.11. Every row still needs matched linked Image/compressed/module/early
+archive byte counts and before/after slab data. Preserve verification,
+recovery and accessibility even if sizes improve.
+
+| Group (current state → scratch state) | Exact board/source evidence and risk | Kconfig resolution and remaining check |
+| --- | --- | --- |
+| **RSB bus and PMIC transport**, `SUNXI_RSB=y`, `MFD_AXP20X_RSB=y` → both `n` | Both final DTs mark `/soc/rsb@7083000` disabled. Their AXP717 at `/soc/i2c@7081400/pmic@34` instead sits on a live I2C parent. `drivers/bus/sunxi-rsb.c` matches RSB, `drivers/mfd/axp20x-rsb.c` is the RSB-specific transport (also lists AXP717, so a compatible-name-only search would be misleading). Older C boot log lines 181–187 confirms **axp20x-i2c**, not RSB. | **Only these 2 symbols changed.** Best first build proposal; retain MFD_AXP20X, MFD_AXP20X_I2C, I2C_MV64XXX, regulators, ADC, PEK, battery and USB-power-supply. Device checks: cold boot on both panel revisions/RAM types, charging, power button, battery reads, shutdown/resume and correct voltages; abort on rail/power regressions. |
+| Alternate input board drivers, `JOYSTICK_ADC=y`, `KEYBOARD_GPIO_POLLED=y`, `INPUT_PWM_VIBRA=y` → `n` | OF matches in `drivers/input/{joystick/adc-joystick.c,keyboard/gpio_keys_polled.c,misc/pwm-vibra.c}` are `adc-joystick`, `gpio-keys-polled`, and `pwm-vibrator`; none exists in either tree. Actual `rocknix-singleadc-joypad`, IRQ `gpio-keys-volume` and `gpio-keys-lid` are enabled; `tools/system/h700-gamepad.c:229–267,523–531` separately owns PWM rumble. C boot log lines 227–229 reports all three. External controllers must still be supported. | **Only these 3 changed.** Keep custom native gamepad, IIO/ADC, PWM, KEYBOARD_GPIO, generic input/HID/force-feedback/UHID. Check all controls, lid wake, keys, rumble and USB/Bluetooth accessibility controllers. Test independent variants or grouped once their exact consumers are confirmed. |
+| Register-backed GPIO/LED alternatives, `GPIO_SYSCON=y`, `LEDS_SYSCON=y` → `n` | `drivers/gpio/gpio-syscon.c` OF matches Cirrus EP7209, TI Keystone, Rockchip RK3328; `drivers/leds/leds-syscon.c` matches `register-bit-led`. Neither panel tree has these. Enabled `gpio-leds` uses actual Allwinner PIO. **Do not** drop MFD_SYSCON, SoC PINCTRL, general GPIO or LED infrastructure; e.g. enabled H616 system-control node is different. | **Only these 2 changed.** Check power/charge LED indication, brightness/backlight, card/pad detection, suspend/wake and recovery chord. |
+| Generic MMIO GPIO platform wrapper, `GPIO_GENERIC_PLATFORM=y` → `n` (with preceding two disabled) | `drivers/gpio/gpio-mmio.c:703–837` lists BCM6345, WD MyBook Live, NI, IXP4XX and OpenCores OF matches; none exists. It can also serve platform-data consumers. | **4 changed:** the combined arm removed the two syscon symbols, `GPIO_GENERIC_PLATFORM` and **`GPIO_GENERIC`**. Defer this wrapper until non-DT platform consumers and the generic helper are audited; keep the safer syscon-only group above separate. |
+| Generic thermal MMIO, `THERMAL_MMIO=y` → `n` | `drivers/thermal/thermal_mmio.c:98` binds `amazon,al-thermal`; no matching node. Both trees have enabled `thermal-sensor@5070400` with `allwinner,sun50i-h616-ths`, handled by `drivers/thermal/sun8i_thermal.c:721`. | **Only this symbol changed.** Thermal safety critical: retain SUN8I_THERMAL, efuse calibration, all zones/governors/current cooling/critical rules. Owner measures temperature/reporting, cooling and sustained-load safety before removal. |
+| Dedicated SPDIF block, `SND_SUN4I_SPDIF=y` → `n` (audio owner review only) | Both trees have disabled `spdif@5093000` (`allwinner,sun50i-h616-spdif` in `sound/soc/sunxi/sun4i-spdif.c:604`); on-board codec at `5096000` remains enabled, HDMI route has `format="i2s"`. This is the dedicated controller, not general IEC958 or USB audio support. | **Only this symbol changed.** Defer to audio owner. Preserve HDMI/DW-HDMI/I2S, codec, GPIO amplifier/headphone detect, PCM IEC958, PipeWire and USB audio/MIDI. Check speakers, headphone insertion, television audio and external audio including USB S/PDIF. |
+| Older crypto offloader, `CRYPTO_DEV_SUN8I_SS=m` → `n` | `drivers/crypto/allwinner/sun8i-ss/sun8i-ss-core.c:922–925` matches A83T/A80; neither tree contains these. Enabled `crypto@1904000` is `allwinner,sun50i-h616-crypto`, matched by `sun8i-ce-core.c:1108`; older C log lines 305–313 confirms CE registration. | **Only this module symbol changed.** Retain CE, CRYPTO_ENGINE and all verification/software crypto. Compare exact installed module/depmod inventory; an unbound module might save storage only, with no resident memory effect. Verify encrypted connections, signed offline update and repair before any adoption. |
+
+Two **negative controls** matter. `SERIAL_8250_FSL=y` is a Freescale workaround:
+`drivers/tty/serial/8250/Kconfig:364–371` defaults it to SERIAL_8250 on ARM64
+behind a hidden or irrelevant prompt; disabling it returned `y`. Both trees
+use GIC-400; trying to disable `ARM_GIC_V3`, `ARM_GIC_V5` and
+`ARM_GIC_V3_ITS` likewise resolved them back to `y` (architecture selects).
+These are **not** simple removals via kernel.sh. Do not patch Kconfig/IRQ
+dispatch or the shared serial core based on a DT absence. `MMC_STM32_SDMMC`
+already disappears under the recipe's existing `MMC_ARMMMCI` disable;
+`USB_SNP_UDC_PLAT`, `USB_BDC_UDC`, DART, unused decompression formats and
+similar previous trims are not new savings.
+
+## Preserve external and shared capability
+
+Keep live TF1/TF2/SDIO detection and the SUNXI MMC provider. A card can
+change; don't freeze negotiation or detection. Keep USB host EHCI/OHCI
+(and owner-established modular policy), MUSB gadget/dual-role and PHY,
+USB HID and audio, hub/storage/UAS, CDC/Ethernet/serial accessories,
+wireless SDIO/UART, Bluetooth HID/UHID and input/force feedback. Keep
+USB gadget networking and whole-disk export for signed repair/card
+mode; **do not** infer recovery is unused because idle has no cable.
+Keep native GPIO/I2C/ADC/PWM/regulators, temperature/charging/power key,
+RTC and watchdog. Both trees include an RTC `nxp,pcf8563` node while
+`RTC_DRV_PCF8563=n` already; this is a separate owner-verification question,
+not a proposed removal or a hardware-discovery fix. Preserve the active
+sun6i RTC for wake/time, as well as display/GPU/HDMI and audio providers.
+The exact boot/service data, save guard, cgroup and filesystem policies
+remain unchanged. Do not optimize based on a single unplugged idle trace.
+
+## First proposed build (no source edit in this change)
+
+If the owner schedules task 53's heavy step, compare just the RSB transport
+choice first, as a scratch addition to the existing `absent` list in
+`tools/system/kernel.sh`; do **not** merge on DT evidence:
+
+```sh
+# Proposed experiment only. Existing defaults remain unchanged.
+absent+=' MFD_AXP20X_RSB SUNXI_RSB'
+```
+
+Reproduce the baseline from the exact locked Linux and ROCKNIX sources with
+all recipe patches and the same toolchain/identity; use the same recipe
+through `make olddefconfig` and both DTB hash gates. For each variant change
+only the selected group, re-resolve config and compare semantic diff;
+record Image, Image.lz4 (`lz4 -9 -T1`), linked sections, early archive,
+stripped `.ko` inventory plus depmod data, and differences to kernel ABI.
+Boot the control and candidate with the same test-only QEMU console and
+required guest peripherals; the normal QEMU `virt` DT is different and
+cannot validate the board PMIC/LED/THS/audio. Run `check-bird-init-guest.sh`
+with same early root and glibc, including scope/load, callback/device
+contract, storage and clean poweroff. Match no extra boot checks or
+wakeups, and compare guest `/proc/meminfo`, `/proc/slabinfo` (`sysfs`
+inodes/nodes, kmalloc classes, reclaimable/unreclaimable) after same idle
+point, then after load. Distinguish Image sizes, module storage and mapped
+memory from actual resident slab. Record the measured values even if zero.
+
+Needs Mac/device: canonical matched SDK build and restore point, verify
+both panel variants/normal boot plus USB and SD hotplug (keyboard or
+adaptive controller, accessible rumble, BT, USB/HDMI sound, storage,
+Ethernet), no missing offline repair/export or power-lid wake paths.
+Measure paired boot/input/frame/audio latency and 90-second same-condition
+idle slab/PSS on C; reject any user-visible latency, safety or recovery
+regression, even for smaller Image. Nothing on this page closes task 53
+until those build/guest data and owner hardware gates are recorded.

@@ -1,5 +1,5 @@
 """Reopen one core's cartridge progress and states with a rebuilt core.
-check-migrate.py [--armhf] OLD_CORES NEW_CORES FRONTEND... with check-stop.c preloaded
+check-migrate.py OLD_CORES NEW_CORES FRONTEND... with check-stop.c preloaded
 Runs the real cores with authored cartridges. Nothing here is user data."""
 import hashlib
 from importlib import import_module
@@ -197,35 +197,9 @@ def check_private(old, new):
         assert RESUMED in new.play(), new.log[-2000:]
 
 
-def check_ds(old, new):
-    ds = import_module("check-ds")
-    backup, progress = ds.backup, ds.progress
-    (old.save / "Move.dsv").write_bytes(backup(82))
-    old.play()
-    assert progress(plain(old.auto)) == (32, 82)
-    originals = new.take(old)
-    data = new.save / "Move.dsv"
-    assert data.read_bytes() == backup(83)
-    assert RESUMED in new.play() and progress(plain(new.auto)) == (62, 82)
-    assert RESUMED in new.play() and progress(plain(new.auto)) == (92, 83)
-    assert data.read_bytes() == backup(84)
-    new.auto.write_bytes(originals[old.auto])
-    assert MIXED in new.play() and progress(plain(new.auto)) == (32, 84)
-    assert data.read_bytes() == backup(85)
-    assert originals[old.auto] in [p.read_bytes() for p in new.states.glob("Move.state[0-9]*")]
-    assert all(p.read_bytes() == b for p, b in originals.items())
-
-
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("enable Python checks")
-    if sys.argv[1] == "--armhf":
-        old, new = map(Path, sys.argv[2:4])
-        file = "core-desmume/usr/lib32/libretro/desmume_libretro.so"
-        ds = import_module("check-ds")
-        migrate(sys.argv[4:], old / file, new / file, "NDS/Move.nds", ds.cartridge(), check_ds)
-        print("PASS desmume check_ds")
-        raise SystemExit(0)
     old, new = map(Path, sys.argv[1:3])
     for core, title, rom, checks in (
             ("mgba", "GBA/Move.gba", gba(), (check_gba, check_gba_mixed)),

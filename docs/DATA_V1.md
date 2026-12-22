@@ -157,13 +157,9 @@ again without calling any state API. Verify the last page survives.
 A checked rename cannot repair an incomplete encoded range.
 Keep unknown sidecars out of automatic conversion.
 
-The independent armhf DeSmuME build keeps a live cartridge in memory.
-Restoring a snapshot changes the cartridge the program sees. It cannot
-publish an older `.dsv` over an existing file. A subsequent write by the
-program can. A successful automatic restore can regenerate a missing
-backup. An invalid file stays in place and publication fails visibly.
-The format and name stay unchanged. See the [DS
-checks](BOOT_TO_GAME_HANDOFF.md#ds-cartridge-saves).
+birdOS no longer builds DeSmuME, gpSP or the 32-bit PCSX-ReARMed. No menu
+entry started them. Any `.dsv`, save or state files they wrote stay where
+they are: nothing copies, converts or deletes them.
 
 ## Removal, restore and migration boundaries
 
@@ -368,7 +364,7 @@ keeps them:
 | ROCKNIX | beside the game, `roms/<system>/` | `<system>.core=` in STORAGE `.config/system/configs/system.cfg`, when given | `roms/savestates/<system>/` |
 
 A file goes to `Saves/<core>_p2/<title>/` from the installed
-release's `bird/core-routes.tsv`, renamed after the birdOS game. It is
+release's launch table, renamed after the birdOS game. It is
 copied only when all of these hold:
 
 - It is a battery file (`.srm`, `.rtc`, `.flash`, `.eep`, `.eeprom`) and not empty.
@@ -413,13 +409,15 @@ mounted (read BIRD only) and the old card mounted:
 
 ```sh
 python3 kernel/rocknix/provision/import_os_saves.py "$DATA" \
-  "$BIRD/bird-releases/$RELEASE/bird/core-routes.tsv" "$OLD_CARD"
+  "$BIRD/bird-releases/$RELEASE/bird/run-content.sh" "$OLD_CARD"
 # check the list, then
 python3 kernel/rocknix/provision/import_os_saves.py "$DATA" \
-  "$BIRD/bird-releases/$RELEASE/bird/core-routes.tsv" "$OLD_CARD" --apply
+  "$BIRD/bird-releases/$RELEASE/bird/run-content.sh" "$OLD_CARD" --apply
 ```
 
-On the handheld the routes are `/flash/bird/core-routes.tsv`.
+The launch table is `rocknix_tuple` in `/flash/bird/run-content.sh`, or
+`core-routes.tsv` beside it in a split build. Up to build 12 the tool knew only the
+second, so it stopped with "ERRNO 2" on every one-piece build (seen on C).
 It exits 3 when something is left for review. `--json` gives the same
 list for a program. Run `./run-host-tests.sh import` for the host
 checks: per-system layouts, matching, conflicts across core builds and two

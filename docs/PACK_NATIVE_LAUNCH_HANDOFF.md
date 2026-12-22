@@ -61,8 +61,8 @@ with one flag. This does not change the older per-core lab packs, signature
 contract, active image recipe, boot, or launcher.
 
 The draft plan deliberately leaves Python, arcade `.info` files, entry
-scripts, the 32-bit loader and `usr/lib32` in the base. RetroArch32 and its
-three cores still need the ARM hard-float runtime. The initial compatibility
+scripts, the 32-bit loader and `usr/lib32` in the base. Ports need the ARM
+hard-float runtime. The initial compatibility
 part claims the Box86/Box64 port-specific payload, not the entire 32-bit
 library tree. Before moving more, measure the canonical full SYSTEM and
 account for dynamic loading as well as ELF linkage. For PPSSPP, move the
@@ -105,8 +105,11 @@ the experimental SYSTEM as `base-tree`, and each birdpack as
 python3 -B tools/system/alpha-parts.py full-tree --verify base-tree parts
 ```
 
-This refuses missing/extra files, changed content or modes, and an incorrect
-mount link, without mounting anything. It compares the ownership as extracted;
+This refuses missing/extra files, changed content or modes, an incorrect
+mount link and a pack file manifest that differs from the compared source
+bytes, without mounting anything. The manifest comparison reuses the
+file digests already computed by the readback; it is not runtime pack
+authentication. It compares the ownership as extracted;
 use numeric SquashFS listings too if the extraction host could not preserve
 ownership. Report each output image's byte count separately. The fixture
 checks a hard link, but this comparison does not prove every inode identity

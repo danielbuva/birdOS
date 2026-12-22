@@ -3,7 +3,7 @@
  *
  * The stock player starts both mpv_sense and MPV's SDL gamepad reader.  Those
  * independent readers can translate one H700 press into two different MPV
- * commands.  Bird instead validates the one fixed evdev device and writes one
+ * commands.  Bird instead opens the one fixed evdev node and writes one
  * command stream to MPV's JSON IPC socket.  The process exists only while MPV
  * is running, never grabs the gamepad, and blocks in ppoll once both endpoints
  * are ready.
@@ -33,7 +33,6 @@ typedef signed long s64;
 #define POLLNVAL 0x0020
 #define IN_MOVED_TO 0x00000080U
 #define IN_CREATE 0x00000100U
-#define IN_Q_OVERFLOW 0x00004000U
 #define EINTR 4
 #define EAGAIN 11
 
@@ -63,17 +62,10 @@ typedef signed long s64;
 #define BIRD_BUTTON_X BTN_WEST
 #define BIRD_BUTTON_Y BTN_NORTH
 
-#define EVIOCGNAME_128 0x80804506UL
-#define EVIOCGID 0x80084502UL
-#define EVIOCGBIT_EV 0x80084520UL
-#define EVIOCGBIT_KEY 0x80604521UL
-#define EVIOCGBIT_ABS 0x80084523UL
-#define EVIOCGBIT_FF 0x80104535UL
 #define EVIOCGKEY_768 0x80604518UL
 
 #define INPUT_DIRECTORY "/dev/input"
 #define IPC_PATH "/tmp/mpvsocket"
-#define INPUT_SCAN_COUNT ((int)BIRD_DEVICE_INPUT_SCAN_COUNT)
 #define COMMAND_QUEUE_COUNT 32U
 #define IPC_RETRY_NS 10000000L
 #define DISCOVERY_RETRY_NS 250000000L
@@ -89,27 +81,12 @@ struct pollfd {
     short revents;
 };
 
-struct inotify_event {
-    s32 wd;
-    u32 mask;
-    u32 cookie;
-    u32 len;
-    char name[];
-};
-
 struct input_event {
     s64 seconds;
     s64 microseconds;
     u16 type;
     u16 code;
     s32 value;
-};
-
-struct input_id {
-    u16 bus;
-    u16 vendor;
-    u16 product;
-    u16 version;
 };
 
 struct sockaddr_un {
@@ -150,7 +127,6 @@ struct control_state {
     enum pending_button_action start_pending;
 };
 
-_Static_assert(sizeof(struct input_id) == 8U, "input ID ABI changed");
 
 static const char command_pause[] =
     "{\"command\":[\"cycle\",\"pause\"]}\n";
@@ -276,121 +252,11 @@ static u64 string_length(const char *text) {
     return length;
 }
 
-static int strings_equal(const char *left, const char *right) {
-    while (*left && *left == *right) {
-        left++;
-        right++;
-    }
-    return *left == *right;
-}
-
-static int input_words_equal(const u64 *left, const u64 *right, u32 count) {
-    u32 index;
-    for (index = 0U; index < count; index++) {
-        if (left[index] != right[index]) return 0;
-    }
-    return 1;
-}
-
-static int h700_input_contract_matches(int fd) {
-    static const u64 expected_key[BIRD_DEVICE_INPUT_KEY_BITMAP_WORD_COUNT] =
-        BIRD_DEVICE_INPUT_KEY_BITMAP_WORDS;
-    static const u64 expected_ff[BIRD_DEVICE_INPUT_FF_BITMAP_WORD_COUNT] =
-        BIRD_DEVICE_INPUT_FF_BITMAP_WORDS;
-    struct input_id id;
-    char name[128];
-    u64 event_bits = 0U;
-    u64 key_bits[BIRD_DEVICE_INPUT_KEY_BITMAP_WORD_COUNT] = {0U};
-    u64 absolute_bits = 0U;
-    u64 force_feedback_bits[BIRD_DEVICE_INPUT_FF_BITMAP_WORD_COUNT] = {0U};
-
-    name[0] = '\0';
-    if (sys_ioctl(fd, EVIOCGNAME_128, name) < 0 ||
-        sys_ioctl(fd, EVIOCGID, &id) < 0 ||
-        sys_ioctl(fd, EVIOCGBIT_EV, &event_bits) < 0 ||
-        sys_ioctl(fd, EVIOCGBIT_KEY, key_bits) < 0 ||
-        sys_ioctl(fd, EVIOCGBIT_ABS, &absolute_bits) < 0 ||
-        sys_ioctl(fd, EVIOCGBIT_FF, force_feedback_bits) < 0)
-        return 0;
-    name[sizeof(name) - 1U] = '\0';
-    return strings_equal(name, BIRD_DEVICE_INPUT_NAME) &&
-           id.bus == BIRD_DEVICE_INPUT_BUS &&
-           id.vendor == BIRD_DEVICE_INPUT_VENDOR &&
-           id.product == BIRD_DEVICE_INPUT_PRODUCT &&
-           id.version == BIRD_DEVICE_INPUT_VERSION &&
-           event_bits == BIRD_DEVICE_INPUT_EV_BITMAP &&
-           input_words_equal(key_bits, expected_key,
-                             BIRD_DEVICE_INPUT_KEY_BITMAP_WORD_COUNT) &&
-           absolute_bits == BIRD_DEVICE_INPUT_ABS_BITMAP &&
-           input_words_equal(force_feedback_bits, expected_ff,
-                             BIRD_DEVICE_INPUT_FF_BITMAP_WORD_COUNT);
-}
-
-static void event_path(char *path, int event_index) {
-    static const char prefix[] = "/dev/input/event";
-    u32 position = 0U;
-    int divisor = 1;
-    int value = event_index;
-
-    while (prefix[position]) {
-        path[position] = prefix[position];
-        position++;
-    }
-    while (value >= divisor * 10) divisor *= 10;
-    do {
-        path[position++] = (char)('0' + value / divisor);
-        value %= divisor;
-        divisor /= 10;
-    } while (divisor);
-    path[position] = '\0';
-}
-
-static int try_input_event(int event_index) {
-    char path[32];
-    long fd;
-
-    event_path(path, event_index);
-    fd = sys_open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
-    if (fd < 0) return -1;
-    if (!h700_input_contract_matches((int)fd)) {
-        sys_close((int)fd);
-        return -1;
-    }
-    return (int)fd;
-}
-
-static int discover_input(void) {
-    int preferred = (int)BIRD_DEVICE_INPUT_PREFERRED_EVENT;
-    int event_index;
-    int fd = try_input_event(preferred);
-
-    if (fd >= 0) return fd;
-    for (event_index = 0; event_index < INPUT_SCAN_COUNT; event_index++) {
-        if (event_index == preferred) continue;
-        fd = try_input_event(event_index);
-        if (fd >= 0) return fd;
-    }
-    return -1;
-}
-
-static int input_event_index(const char *name, u32 length) {
-    static const char prefix[] = "event";
-    u32 position = 0U;
-    int index = 0;
-
-    while (prefix[position]) {
-        if (position >= length || name[position] != prefix[position]) return -1;
-        position++;
-    }
-    if (position >= length || name[position] < '0' || name[position] > '9')
-        return -1;
-    while (position < length && name[position] >= '0' && name[position] <= '9') {
-        index = index * 10 + (name[position] - '0');
-        if (index >= INPUT_SCAN_COUNT) return -1;
-        position++;
-    }
-    if (position >= length || name[position] != '\0') return -1;
-    return index;
+/* The built-in gamepad's node never changes and no other device can take it
+ * (docs/KERNEL_SPECIALIZATION.md, "Kernel entry to /init"). */
+static int open_input(void) {
+    return (int)sys_open(BIRD_DEVICE_INPUT_NODE,
+                         O_RDONLY | O_NONBLOCK | O_CLOEXEC);
 }
 
 static int open_input_watch(void) {
@@ -404,35 +270,19 @@ static int open_input_watch(void) {
     return fd;
 }
 
+/* Any new node, or a lost record, is a reason to try a missing gamepad. */
 static int process_input_watch(int watch_fd, int *input_fd) {
     _Alignas(8) unsigned char buffer[512];
 
     for (;;) {
         long bytes = sys_read(watch_fd, buffer, sizeof(buffer));
-        u64 offset = 0U;
 
         if (bytes == -EINTR) continue;
-        if (bytes == -EAGAIN) return 1;
+        if (bytes == -EAGAIN) break;
         if (bytes <= 0) return 0;
-        while (offset + sizeof(struct inotify_event) <= (u64)bytes) {
-            struct inotify_event *event =
-                (struct inotify_event *)(buffer + offset);
-            u64 record_bytes = sizeof(*event) + event->len;
-            int event_index;
-
-            if (record_bytes > (u64)bytes - offset) return 0;
-            if ((event->mask & IN_Q_OVERFLOW) && *input_fd < 0) {
-                *input_fd = discover_input();
-            } else if (*input_fd < 0 &&
-                       (event->mask & (IN_CREATE | IN_MOVED_TO)) &&
-                       event->len) {
-                event_index = input_event_index(event->name, event->len);
-                if (event_index >= 0) *input_fd = try_input_event(event_index);
-            }
-            offset += record_bytes;
-        }
-        if (offset != (u64)bytes) return 0;
     }
+    if (*input_fd < 0) *input_fd = open_input();
+    return 1;
 }
 
 static int queue_command(struct command_queue *queue, const char *text) {
@@ -514,7 +364,7 @@ static int resync_control_state(int input_fd, struct control_state *state) {
 }
 
 static int open_synchronized_input(struct control_state *state) {
-    int fd = discover_input();
+    int fd = open_input();
 
     if (fd >= 0 && !resync_control_state(fd, state)) {
         sys_close(fd);

@@ -24,24 +24,27 @@ def profile(path, after=None):
         bench.compare_boots(candidate, dict(
             stats, profile="local", conditions="operator-matched conditions"))
     # A counter offset includes firmware and SD. Never label it decoder time.
-    signals = {"decode": ("counter_minus_boottime", "pre-Linux proxy"),
-               "hash": ("release_hashes", "release hash batch"),
-               "restore": ("systemd_hwdb", "hwdb service"),
-               "render": ("usable", "launcher start to usable")}
+    signals = {"decode": ("counter_minus_boottime", None, "pre-Linux proxy"),
+               "early": ("launcher_start", None, "kernel start to launcher start"),
+               "render": ("usable", "launcher_start", "launcher start to usable"),
+               "storage": ("storage_ready", "usable", "usable menu to storage ready"),
+               "apps": ("application_ready", "storage_ready", "storage ready to application ready")}
     if any(any((r.get("uboot_ticks") or {}).values()) for r in rows):
         bench.stage_report(rows)
-        signals.update(decode=("uboot_booti_to_decompressed", "booti through decode"),
-                       pipeline=("uboot_kernel_load", "kernel file interval"))
+        signals.update(decode=("uboot_booti_to_decompressed", None, "booti through decode"),
+                       pipeline=("uboot_kernel_load", None, "kernel file interval"))
     if after and any(any((r.get("uboot_ticks") or {}).values()) for r in candidate):
         bench.stage_report(candidate)
     costs = {}
-    for name, (key, label) in signals.items():
+    for name, (key, since, label) in signals.items():
         timings = []
         for row in rows:
             m = row["metrics"]
-            if key not in m or (name == "render" and "launcher_start" not in m):
+            if m.get(key) is None or (since and m.get(since) is None):
                 break
-            duration = m[key] - (m["launcher_start"] if name == "render" else 0)
+            duration = m[key] - (m[since] if since else 0)
+            if since and since != "launcher_start":
+                duration = max(0, duration)    # storage can win the race
             if not math.isfinite(duration) or duration < 0:
                 raise ValueError("invalid profile interval")
             timings.append(duration)
@@ -49,7 +52,7 @@ def profile(path, after=None):
             costs[name] = median(timings)
     order = sorted(costs, key=costs.get, reverse=True)
     for name in order:
-        print(f"{name:8} {costs[name]:9.3f} ms  {signals[name][1]}  n={len(rows)}")
+        print(f"{name:8} {costs[name]:9.3f} ms  {signals[name][2]}  n={len(rows)}")
     return order
 
 

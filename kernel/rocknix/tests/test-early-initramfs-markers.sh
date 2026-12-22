@@ -167,13 +167,11 @@ diff -u "$PAYLOAD/expected-order" "$PAYLOAD/actual-order"
 # Run the actual startup hook with a fake panel and short-lived children.
 # A mistaken exit in PID 1 skips the continuation marker.
 mkdir "$PAYLOAD/panel" "$PAYLOAD/early"
-echo 2499 >"$PAYLOAD/panel/max_brightness"
 echo 0 >"$PAYLOAD/panel/brightness"
 echo 4 >"$PAYLOAD/panel/bl_power"
 mkfifo "$PAYLOAD/early/bird-storage-ready"
 sed -e "s|^RUN=.*|RUN=$PAYLOAD/early|" \
     -e "s|^BACKLIGHT=.*|BACKLIGHT=$PAYLOAD/panel|" \
-    -e "s|/sys/bus/platform/drivers/rocknix-singleadc-joypad|$PAYLOAD/panel|" \
     -e 's|^LAUNCHER=.*|LAUNCHER=/bin/true|' \
     -e 's|/bird-early.sh watchdog|/bin/true watchdog|' \
     "$ROOT/kernel/rocknix/stock-root/bird-early.sh" >"$PAYLOAD/hook"
@@ -181,11 +179,11 @@ sed -n '/^bird_start()/,/^unset BIRD_FRESH_FIFO/p' "$PAYLOAD/init" |
     sed 's|/bird-early.sh|"$PAYLOAD/hook"|' >"$PAYLOAD/dispatch"
 (
     set -- original
-    RUN=original LOG=original MAX=original RAW=original BUSYBOX=original COUNT=original
+    RUN=original LOG=original BACKLIGHT=original BUSYBOX=original
     BIRD_FRESH_FIFO=yes
     . "$PAYLOAD/dispatch"
     wait
-    for value in "$1" "$RUN" "$LOG" "$MAX" "$RAW" "$BUSYBOX" "$COUNT"; do
+    for value in "$1" "$RUN" "$LOG" "$BACKLIGHT" "$BUSYBOX"; do
         [ "$value" = original ] || fail 'hook clobbered an init variable'
     done
     [ -z "${BIRD_FRESH_FIFO+x}" ] && touch "$PAYLOAD/continued"

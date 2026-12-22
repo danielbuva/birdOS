@@ -29,16 +29,14 @@ here.
 
 **Source (staging boundary, board task 24):** The table covers both
 recipe-built providers and examples of user-installed PortMaster content.
-Do not count every row as part of SYSTEM. The multilib recipe currently
-calls for 35 AArch64 libretro outputs and three armhf outputs (gpSP,
-DeSmuME and a second PCSX-ReARMed build). It keeps PCSX's AArch64 name
-and installs the armhf alias `pcsx_rearmed32`. See
-[console.sh](../tools/system/console.sh#L320-L324),
-[cores.sh](../tools/system/cores.sh#L98-L107) and
-[the multilib staging](../tools/system/console.sh#L402-L415).
+Do not count every row as part of SYSTEM. The multilib recipe calls for
+35 AArch64 libretro outputs and no 32-bit ones. The 32-bit side is Box86
+and libraries for ports. See
+[console.sh](../tools/system/console.sh),
+[cores.sh](../tools/system/cores.sh) and [armhf.sh](../tools/system/armhf.sh).
 PPSSPP and OpenBOR come from the standalone provider build. The full
 provider stage also stages the pinned closed DraStic payload and builds
-Box64; [armhf.sh](../tools/system/armhf.sh#L6-L32) builds Box86.
+Box64; [armhf.sh](../tools/system/armhf.sh) builds Box86.
 
 [PortMaster staging](../tools/system/install-providers.sh#L72-L104)
 checks the manager and its support files, not a catalog of installed
@@ -51,7 +49,6 @@ for pinned sources, license hints and the exact SYSTEM linkage readback command.
 | Source | Path to screen | Path to sound | Execution | We can change | Likely limit |
 | --- | --- | --- | --- | --- | --- |
 | Software libretro cores (GB, GBA, NES, SNES, MD, PCE, arcade, most others) | RetroArch, GLES, direct KMS | RetroArch, ALSA plugin, PipeWire | Mostly interpreters, one main thread | Core, frontend, flags, options: all source | Buffering, not CPU. GB costs about 2.5 ms a frame at 480 MHz (measured, isolated) |
-| ARM32 libretro cores (gpsp, pcsx_rearmed, desmume) | Same | Same | Dynarec, second ABI | All source | PS1 GPU work, second set of libraries |
 | Hardware-rendered cores (N64, Dreamcast, Naomi, Saturn) | Same, rendered by the GPU | Same | Dynarec for N64 and Dreamcast, extra render thread | All source | Render thread, GPU, shader compilation |
 | PPSSPP | GLES in the kiosk | SDL or native, PipeWire | JIT, several threads | Source | GPU and main thread. Defaults to skipping frames |
 | DraStic | SDL2 with our shim, kiosk | SDL2, PipeWire | JIT, closed binary | Shim, settings, scheduling only | CPU. Defaults to skipping frames |
@@ -86,10 +83,10 @@ values predate the new [audio session](AUDIO_SESSION.md).
 | --- | --- | --- | --- |
 | RetroArch `video_threaded` | true | Extra copy and worker; can drop frames. Not used by hardware-rendered cores | false |
 | `video_max_swapchain_images` | 3 | May return before the just-queued KMS flip finishes | 2 where the core meets its deadline |
-| `video_frame_delay` | 0, auto off | No added wait before the next frame | auto with a small nonzero cap |
+| `video_frame_delay` | 0, auto off | No added wait before the next frame | [Late reading](FRAME_LATENCY.md#late-reading) per core after check B6 |
 | `run_ahead` | off | Leaves the game's own input lag in place | Per core, only where state restore is exact |
 | `audio_out_rate` | 44100 on B; managed sessions write 48000 in the development build | Requested backend/resampler output rate | Confirm the stream and sink negotiate 48 kHz on C |
-| `audio_latency` | 64 ms default | Requested latency; a core can raise it | Smallest stable measured buffer |
+| `audio_latency` | 64 ms default | Requested latency; a core can raise it | 48 ms ([guest](AUDIO_SESSION.md#press-to-sound)), after C |
 | `audio_driver` | alsathread on B; managed sessions write `pipewire` in the development build | Native PipeWire stream; no ALSA plugin or extra worker | Check routes, underruns and first sound on C |
 | PPSSPP frame skip | 3, automatic | Hides slow frames by not showing them | Off where the game holds speed |
 | DraStic frame skip | automatic, 3 | Same | Off where the game holds speed |
@@ -146,11 +143,11 @@ development build now binds the CPU to both trips
 | Slow the CPU at a hot trip | Shared | Boot (device tree) | Safety | Trips during normal play |
 | Unthreaded video, two images, automatic frame delay | Libretro | Build default | Latency | Missed frames in heavy cores |
 | One sound rate and a smaller buffer | Shared | Build default | Latency, CPU | Underruns, Bluetooth |
-| Kiosk direct scanout and latest-moment commit ([in source](FRAME_LATENCY.md#kiosk-games-under-bird-kiosk), latest-moment commit only) | Kiosk games | Build | Latency | Missed frames, popups over the game |
+| Kiosk direct scanout and latest-moment commit ([commit in source](FRAME_LATENCY.md#kiosk-games-under-bird-kiosk), [scanout proposed](FRAME_PATH.md)) | Kiosk games | Build | Latency | Missed frames, popups over the game |
 | 120 Hz or content-matched refresh | Shared, panel dependent | Launch | Latency, smoothness | Flicker, blank on switch, HDMI |
 | Hold the GPU at 600 MHz | GPU workloads | Launch | Latency | Energy per minute |
 | CPU ceiling by profile | Workload | Launch | Battery | Any added latency in balanced mode |
-| Thread placement and priority | Workload | Launch | Latency | Starved sound or input |
+| Thread placement and priority ([map and first trial](SCHEDULING.md)) | Workload | Launch | Latency | Starved sound or input |
 | Run-ahead | Core | Launch | Latency | Any state difference |
 | Frame skip off, internal resolution | Workload, some games | Launch | Accuracy | Sound breaking up |
 | Link-time and profile-guided builds | Hot cores | Build | Latency, then battery | Accuracy, larger pages |
@@ -247,7 +244,9 @@ in the sections linked.
 **On C, build 11 (-i7b90e03), 2026-12-22:** balanced writes nothing, and
 every mode is restored after an exit, a forced stop and a killed owner. Saver
 never capped (its table did not match our kernel) and performance held the GPU
-before the launch. Both are fixed in source, not yet built. The CPU cooling device is bound to both
+before the launch. **Build 12 on C fixes both:** 5 s into a game saver holds 1008 MHz and
+performance holds the GPU, neither yet at 1 s, a launch is as fast as in
+balanced (n=8 each), and all three ways out restore the defaults. The CPU cooling device is bound to both
 trips on C, not yet seen working in heat. [bird-perf.h](../tools/system/bird-perf.h)
 is compiled into `bird-scope run` and applies a mode to every launch that
 owner takes (RetroArch direct, PSP, DS, ports, the player and the reader).
@@ -320,12 +319,12 @@ These extend the [development plan metrics](../DEV_PLAN.md#metrics).
 | ID | Metric | Method |
 | --- | --- | --- |
 | G1 | Button to displayed frame | Injected press to the page flip that shows the response. Light output needs a camera or sensor |
-| G2 | Frame intervals: p50, p99, max, missed and repeated | Page flip times, or the kiosk's presentation feedback |
+| G2 | Frame intervals: p50, p99, max, missed and repeated | Page flip times, or the kiosk's presentation feedback. [play-trace](../tools/a53/README.md#play-trace-isolated-lab-only) reads both paths from outside the game |
 | G3 | Core time per frame at 936, 1008, 1200 and 1416 MHz | `tools/a53` core probe, then the same scene on the device |
-| G4 | Sound delay and underruns | PipeWire and codec counters. Audible delay needs a microphone |
+| G4 | Sound delay and underruns | [press-sound](AUDIO_SESSION.md#measuring-it-on-a-unit): injected press to the sample leaving the card, gaps and dry time. The codec and speaker after it need a microphone |
 | G5 | Average power over ten minutes | On battery only. USB power hides the draw |
 | G6 | Settled temperature and time to first trip | Thirty minutes, lid open, noted room temperature |
-| G7 | Memory and wakeups in play | PSS, context switches, interrupts |
+| G7 | Memory and wakeups in play | PSS, context switches, interrupts. play-trace counts the last two per thread |
 
 Use one fixed scene per class: GB, GBA, SNES, MD, PS1, N64, Dreamcast, PSP, DS,
 a GameMaker port and one other engine. Alternate old and new runs, at least
@@ -545,6 +544,174 @@ time and late frames, press to picture, and sound in a 32768 Hz and a
 65536 Hz game (crackle, underruns, A/V drift); one save, quit and resume;
 BIOS load if a BIOS is present. Keep the new pin unless it loses on any of
 these.
+
+## PCSX-ReARMed version
+
+2026-12-22. **Proposal: move the pin** from 228c14e (Aug 2025) to e18c574
+(libretro/pcsx_rearmed, 14 Dec 2026, 304 commits later) after check B13. The pin
+is unchanged. Everything here ran in qemu-user on generated or freely licensed
+programs, never on a unit and never with a commercial game.
+
+**A mistake in today's build.** The AArch64 core draws everything on the
+emulation thread. Our recipe sets the "threaded rendering" option to `sync`, but
+the H700 platform block never defines `THREAD_RENDERING`, so the option is not
+compiled in. The newer core has a new graphics thread that any plugin can use,
+and turns it on by itself with two or more cores.
+
+**Work per frame.** Millions of AArch64 instructions, recompiler thread off so
+that runs repeat, 300 frames, our own checksums left out. The emulation thread is
+what a frame waits for, plus whatever drawing is still unfinished at the end.
+
+| Program | All threads, pin | Newer | Emulation thread, pin | Newer |
+| --- | --- | --- | --- | --- |
+| Generated scene: 60 lit textured cubes, sprites, 24 voices, reverb | 5.02 | 4.30 | 5.02 | **2.33** (-54%) |
+| PSn00bSDK balls | 3.64 | 3.70 | 3.64 | **1.77** (-51%) |
+| PSn00bSDK tilesasm | 1.87 | 1.92 | 1.87 | **1.11** (-40%) |
+| ps1-tests spu/playback, sound only | 2.32 | 1.42 | 2.32 | **1.42** (-39%) |
+| PSn00bSDK render2tex | 1.37 | 1.32 | 1.37 | **0.97** (-29%) |
+| n00bdemo, 640 x 480 | 2.85 | 2.83 | 2.85 | **2.10** (-26%) |
+| PSn00bSDK billboard | 1.18 | 1.15 | 1.18 | **0.95** (-19%) |
+| PSn00bSDK fpscam | 1.31 | 1.34 | 1.31 | **1.14** (-13%) |
+| ps1-tests mdec/movie | 1.39 | 1.34 | 1.39 | 1.34 (-4%) |
+
+In the generated scene sound costs 44% less and drawing 9% less. Total work is
+between 39% lower and 3% higher here (7% higher while reading a disc, where the
+newer core read 12% more in the same time), so battery should hardly change, but a
+second core wakes each frame. None of this is time: cache misses and waits are not
+counted. The stripped core grows from 1719 to 1727 kB and its zeroed memory
+shrinks by 1.4 MB.
+
+**Correctness.**
+
+- **3D maths:** ps1-tests' recorded console results, changed only to go on after
+  a failure. The pin passes 561 of 1150, the newer core 1138 with its recompiler
+  and 1150 with its interpreter. Many of these use operand bits few games use.
+- **Drawing:** the converted arm64 assembly gave the same pixels as the C version
+  in 200 random runs of 300 batches each, 120 of them at enhanced resolution. In
+  40 ps1-tests programs the two cores end with the same video memory, apart from
+  the mask bit of see-through untextured shapes (now cleared, as documented for the
+  console) and a few pixels in two tests of undefined overlaps and texture reads.
+  Two console checks that the pin failed now pass, and none got worse.
+- **Pictures:** once started, the generated scene is identical, picture for
+  picture, on both, also through a real boot with the free OpenBIOS (1200 of
+  1200). The graphics thread changed no picture and added no frame of delay.
+- **Repeatability:** with default options five runs of the pin gave three different
+  picture sequences, because recompiling on another thread changes its timing.
+  In three of the five the scene stayed silent: its sound upload was lost. Nine
+  runs of the newer core gave one picture sequence, always with sound. A few
+  samples can still differ between runs.
+- **Sound:** envelopes were rewritten to the current console documentation, so
+  output is not sample-equal. Loudness per 50 ms mostly stays within 5%.
+- **Disc:** reads from CUE and CHD gave the same bytes, and a disc's audio track
+  plays the same.
+
+**Saves.** States are the same size, and each core takes the other's. In six
+programs, and during a disc read, 199 of 199 pictures after the resume (198 in
+balls, on either core) match an uninterrupted run, in both directions. Sound returns
+at once, with 0.8 to 1.05 times the usual loudness in the first 50 ms. So `state-formats.tsv` can keep number 1. The first
+memory card is still the 128 KB that RetroArch holds, byte for byte.
+
+**What the recipe must change with the pin.** In [cores.sh](../tools/system/cores.sh),
+the defaults in `frontend/libretro_core_options.h`:
+
+1. `pcsx_rearmed_memcard2` defaults to `shared` now. Left alone, every game gets a
+   second card, `pcsx-card2.mcd`, in the save folder, outside the managed saves.
+   Set `none`, which is what the pin does.
+2. `pcsx_rearmed_gpu_thread_rendering` has the values `auto`, `disabled` and
+   `enabled`. The `sync` edit finds nothing and stops the build. Set `enabled`:
+   four cores are a fact here, not something to count at each launch.
+   `pcsx_rearmed_drc_thread` gets `enabled` for the same reason.
+3. `pcsx_rearmed_display_info` shows notices such as the BIOS name in the game.
+   Set `disabled`.
+4. The core now looks through the whole BIOS folder at every start and opens each
+   512 KB or 4 MB file there. Measure that on the card. If it shows, patch it to
+   try `scph1001.bin` first.
+5. Renew the source record (miniz replaces zlib, libchdr and lightrec moved), the
+   state digest, and the wording in the gaming inventory. The platform patch
+   applies unchanged.
+
+With the four new defaults in 1 to 3 the core builds, draws and plays the generated
+scene as before and leaves the save folder empty.
+
+**Rerun.** Build [ps-bench.c](../tools/system/ps-bench.c) with libretro-common's
+`libretro.h`, and the [scene](../tools/system/ps-test-scene.c) and
+[disc](../tools/system/ps-test-disc.c) programs with PSn00bSDK.
+`ps-bench -n 600 -H hashes CORE.so scene.exe` prints one line of checksums per
+frame, `-s 400:FILE` and `-l FILE` save and load a state, and
+[ps-count.py](../tools/system/ps-count.py) gives the table above. ps-bench also
+runs on a unit. PSn00bSDK builds with Debian's `gcc-mipsel-linux-gnu`
+(`-DPSN00BSDK_TARGET=mipsel-linux-gnu`) once `-Wl,--build-id=none` is added and
+`elf2x` skips segments below 0x80010000.
+
+**Needs a unit.** B13 in [HANDHELD_CHECKS](HANDHELD_CHECKS.md). Take the newer pin
+unless it loses on frame time, sound or a resume. If it wins, repeat the
+[short queue test](#retroarch-frame-queue-on-b): PCSX kept the long queue only
+because it fell to 58.7 fps, and it now has less to do before the flip.
+
+## Saturn's sound chip in batches
+
+2026-12-22. **In the core, off by default.** [saturn-sound.patch](../tools/system/saturn-sound.patch)
+adds the core option `yabasanshiro_sound_thread`: `follow` is today's path, `batch`
+the new one. It takes effect when a game starts. Everything here ran on the host with
+generated programs. No unit and no commercial game has run it.
+
+**Today.** The main thread runs both SH-2s and the drawing. The sound chip and its
+68000 run in a thread of their own, which spins until the main thread has moved on
+([why that costs a core](SCHEDULING.md#work-that-spins)). When the SH-2s read a sound
+register they get whatever the thread has reached by then, so two runs of one game
+never match exactly.
+
+**In batches.** The thread sleeps until 32 samples are due (about 16 wakeups a frame)
+or the frame ends. Whatever depends on the chip's state first brings it up to the
+current time:
+
+| Who touches the chip | What happens |
+| --- | --- |
+| An SH-2 or its DMA reads or writes a sound register or sound RAM | The chip runs up to now, in the game's thread or by waiting for the thread that is on it |
+| Sound off, sound on, reset, a save or a load | Same |
+| The 68000, the chip's timers and its interrupts to the 68000 | Nothing: they live inside the batch and keep their exact sample |
+| The end of a frame | The thread finishes the frame's samples and hands them over, as today |
+| The game turned on the chip's interrupt to the SH-2s | The thread follows without a pause, as today, for as long as it is on. The interrupt can't be foreseen, so a batch would deliver it late |
+
+The thread also no longer binds itself to CPU 3: waking up there would put it on top
+of whatever took that core meanwhile.
+
+**The same sound.** The control is today's code with the SH-2s held until the chip has
+caught up, because today's free run doesn't repeat. Samples, sound RAM, registers,
+timers and interrupts were compared after every frame.
+
+| Case | Frames | Different |
+| --- | --- | --- |
+| Eight kinds of generated program, three seeds each | 7200 | 0 |
+| 50 Hz, and a reset in mid-game | 500 | 0 |
+| The AArch64 core in qemu-user, a shorter run of the same | all | 0 |
+| `follow` against the unpatched core | 180 | 0 |
+| Save states | Byte for byte the same, and each path continues the other's | 0 |
+
+The thread sanitizer reports no race in batches and 87 in five frames of today's thread.
+
+**Work per frame on the host**, with a game slowed to about 5.5 ms a frame:
+
+| Program | Thread today | In batches | Sleeps a frame, today and in batches |
+| --- | --- | --- | --- |
+| Quiet, the chip plays by itself | 5.6 to 6.4 ms | 1.5 ms | 1 and 15.6 |
+| Streams sound from the SH-2s | same | 0.4 to 0.5 ms | 1 and 12.3 |
+| Everything at once | same | 0.5 to 0.6 ms | 1 and 16.4 |
+| The interrupt to the SH-2s is on | 5.2 to 5.3 ms | 5.2 to 5.3 ms | It never sleeps, no gain |
+
+The game's own thread took no longer in any of them. A game starts about 0.2 s sooner
+and a save state is about 35 ms shorter, because fixed sleeps are gone.
+
+**Rerun.** `python3 tools/system/check-saturn.py source DIR` with the patched source
+(21 s). The recipe runs the same check on the objects it just built, so on the Mac's
+AArch64 builder it also covers that processor's memory order, which qemu doesn't.
+
+**Not ours, found on the way.** Yabasanshiro's save states leave out the 68000's
+registers (`M68KMusashiSaveState` writes nothing). A state opened in a fresh session
+therefore doesn't continue the same music or sounds, on either path. That concerns
+Saturn resume points and needs a new state number to fix.
+
+**Needs a unit.** B18 in [HANDHELD_CHECKS](HANDHELD_CHECKS.md).
 
 ## Order of work
 

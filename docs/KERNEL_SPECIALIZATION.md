@@ -329,6 +329,33 @@ before `/init`. On C, with the canonical build:
    `/init`, and its driver then waits 120 ms after sleep-out and 120 ms before
    the backlight. The usable menu mark may precede the first light. Film it.
 
+### First light
+
+**Source analysis and an opt-in trial. No unit has run it.** The menu draws
+into memory about 0.2 s into the kernel, but the panel needs longer to show it.
+The generic panel driver resets the panel, sends its set-up, wakes it, waits
+120 ms, turns the picture on, waits 120 ms more and only then finishes the
+mode switch. So a start, and every switch that turns the panel off and on,
+pays both waits.
+
+Mainline has its own driver for this controller
+(`panel-newvision-nv3052c.c`). It waits once: wake, picture on, then 120 ms
+before the backlight. The 120 ms is what the panel needs before it may sleep
+again, not before the next command, which takes 5 ms in the MIPI command set.
+
+[h700-panel-light.patch](../tools/system/h700-panel-light.patch) does the same:
+5 ms instead of the first 120. `panel_light=1` in
+[kernel.sh](../tools/system/kernel.sh) applies it. It compiles without warnings
+in the full tree. Expected: the picture up to 115 ms sooner at every start, and
+115 ms less for each full switch. `bird-early.sh` turns the light on by itself
+before the panel is ready, so the risk is a white flash or a picture that
+fades in. That needs eyes ([check P2](HANDHELD_CHECKS.md#3-on-b-speed-and-power)).
+
+If P2 passes, it becomes the default for the original panel. The revised panel
+has another controller and keeps both waits until one has been tried. Starting
+the panel in the loader, before Linux, could hide the rest, and belongs to the
+[loader review](BOOT_CONTRACT.md#pre-release-architecture-pass-deferred).
+
 ## Maintained kernel branch screening (task 22)
 
 **Proposed / host, 2026-12-21.** [kernel.org](https://www.kernel.org/)

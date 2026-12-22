@@ -14,8 +14,9 @@
  *   - Menu + Select + Start through an on-demand logged UI recovery contract.
  *
  * It never grabs the H700 gamepad, so Bird and selected applications continue
- * to receive their normal controls.  Event numbers are treated only as a fast
- * bounded search space: every descriptor is accepted by its kernel name.
+ * to receive their normal controls.  The kernel numbers the internal devices
+ * before /init runs, so each is opened by its fixed node and never searched
+ * for (docs/KERNEL_SPECIALIZATION.md, "Kernel entry to /init").
  */
 
 typedef unsigned short u16;
@@ -42,15 +43,22 @@ typedef signed long s64;
 #define POLLNVAL 0x0020
 #define IN_MOVED_TO 0x00000080U
 #define IN_CREATE 0x00000100U
-#define IN_Q_OVERFLOW 0x00004000U
 #define WNOHANG 1
 #define EAGAIN 11
 #define EINTR 4
 #define CLOCK_BOOTTIME 7
+#define AF_UNIX 1
+#define AF_INET 2
+#define SOCK_DGRAM 2
+#define MSG_DONTWAIT 0x40
 
 #define SPAWN_INTERNAL_FAILED 0
 #define SPAWN_DISPATCHED 1
 #define SPAWN_EXEC_FAILED (-1)
+
+#define THEN_NOTHING 0
+#define THEN_RESUME 1
+#define THEN_SHOW_VOLUME 2
 
 #define EV_SYN 0x00
 #define EV_KEY 0x01
@@ -64,21 +72,21 @@ typedef signed long s64;
 #define BTN_START 315
 #define BTN_MODE 316
 
-#define EVIOCGNAME_128 0x80804506UL
-#define EVIOCGID 0x80084502UL
-#define EVIOCGBIT_EV 0x80084520UL
-#define EVIOCGBIT_KEY 0x80604521UL
-#define EVIOCGBIT_ABS 0x80084523UL
-#define EVIOCGBIT_FF 0x80104535UL
 #define EVIOCSMASK 0x40104593UL
 
-#define GAMEPAD_NAME BIRD_DEVICE_INPUT_NAME
-#define VOLUME_NAME "gpio-keys-volume"
-#define POWER_NAME "axp20x-pek"
-#define LID_NAME "gpio-keys-lid"
+/* tools/system/dev-table.txt */
+#define GAMEPAD_NODE BIRD_DEVICE_INPUT_NODE
+#define VOLUME_NODE "/dev/input/event2" /* gpio-keys-volume */
+#define POWER_NODE "/dev/input/event0"  /* axp20x-pek */
+#define LID_NODE "/dev/input/event3"    /* gpio-keys-lid */
 
 #define VOLUME_PROGRAM "/flash/bird/bird-volume.sh"
-#define OSD_PROGRAM "/flash/bird/bird-control-osd.sh"
+#define OSD_PROGRAM "/flash/bird/bird-control-osd.sh" /* Sway sessions only */
+#define SWAY_SOCKET "/var/run/0-runtime-dir/sway-ipc.0.sock"
+#define OSD_TARGET "/run/bird/osd-target"
+#define KIOSK_SOCKET "bird-kiosk-osd"
+#define RETROARCH_COMMAND_PORT 55355
+#define SETTINGS "/storage/.config/system/configs/system.cfg"
 #define BRIGHTNESS_CURRENT BIRD_DEVICE_BACKLIGHT_DIRECTORY "/brightness"
 #define BRIGHTNESS_MAX BIRD_DEVICE_BACKLIGHT_DIRECTORY "/max_brightness"
 #define BRIGHTNESS_POWER BIRD_DEVICE_BACKLIGHT_DIRECTORY "/bl_power"
@@ -98,7 +106,6 @@ typedef signed long s64;
 #define SOURCE_POWER 2
 #define SOURCE_LID 3
 #define SOURCE_COUNT 4
-#define EVENT_SCAN_COUNT 32
 
 #define VOLUME_REPEAT_DELAY_NS 300000000L
 #define VOLUME_REPEAT_INTERVAL_NS 100000000L
@@ -125,14 +132,6 @@ struct pollfd {
     short revents;
 };
 
-struct inotify_event {
-    s32 wd;
-    u32 mask;
-    u32 cookie;
-    u32 len;
-    char name[];
-};
-
 struct input_event {
     s64 seconds;
     s64 microseconds;
@@ -141,18 +140,9 @@ struct input_event {
     s32 value;
 };
 
-struct input_id {
-    u16 bus;
-    u16 vendor;
-    u16 product;
-    u16 version;
-};
-
-_Static_assert(sizeof(struct input_id) == 8U, "input ID ABI changed");
-
 struct input_source {
     int fd;
-    const char *name;
+    const char *node;
 };
 
 struct control_state {
@@ -300,6 +290,20 @@ static long sys_wait4(long pid, int *status, int options) {
 __attribute__((noreturn)) static void sys_exit(int status) {
     syscall6(93, status, 0, 0, 0, 0, 0);
     __builtin_unreachable();
+}
+
+static long sys_faccessat(const char *path) {
+    return syscall6(48, AT_FDCWD, (long)path, 0, 0, 0, 0);
+}
+
+static long sys_socket(int family, int type) {
+    return syscall6(198, family, type, 0, 0, 0, 0);
+}
+
+static long sys_sendto(int fd, const void *data, u64 size,
+                       const void *address, u64 address_size) {
+    return syscall6(206, fd, (long)data, (long)size, MSG_DONTWAIT,
+                    (long)address, (long)address_size);
 }
 
 static u64 string_length(const char *text) {
@@ -565,6 +569,110 @@ static void trace_suspend(const char *source, const char *action,
     sys_close((int)fd);
 }
 
+/* The saved volume as bird-volume.sh reads it: the last system.audio.volume,
+ * else audio.volume, else global.audio.volume, and 50 for anything else. */
+static u64 saved_volume(void) {
+    static const char *const keys[] = {
+        "system.audio.volume", "audio.volume", "global.audio.volume"};
+    char values[3][4] = {{0}};
+    char buffer[512];
+    char line[32];
+    u64 length = 0;
+    long count;
+    int key;
+    long fd = sys_open(SETTINGS, O_RDONLY | O_CLOEXEC);
+
+    if (fd < 0) return 50;
+    do {
+        long index;
+        count = sys_read((int)fd, buffer, sizeof(buffer));
+        for (index = 0; index <= count; index++) {
+            char c = index < count ? buffer[index] : '\n';
+            u64 at;
+            if (index == count && count) break;
+            if (c != '\n') {
+                if (length < sizeof(line)) line[length] = c;
+                length++;
+                continue;
+            }
+            /* Only a short line can hold a level. */
+            for (key = 0; key < 3 && length < sizeof(line); key++) {
+                u64 name = string_length(keys[key]);
+                for (at = 0; at < name && line[at] == keys[key][at]; at++) {}
+                if (length <= name || at < name || line[name] != '=') continue;
+                for (at = 0; at < 3; at++)
+                    values[key][at] =
+                        name + 1 + at < length ? line[name + 1 + at] : 0;
+                if (length - name - 1 > 3) values[key][0] = '?';
+            }
+            length = 0;
+        }
+    } while (count > 0);
+    sys_close((int)fd);
+    for (key = 0; key < 3; key++) {
+        u64 level = 0;
+        const char *c = values[key];
+        if (!*c) continue;
+        for (; *c >= '0' && *c <= '9'; c++) level = level * 10U + (u64)(*c - '0');
+        return *c || level > 100U ? 50 : level;
+    }
+    return 50;
+}
+
+static char *append(char *to, const char *text) {
+    while (*text) *to++ = *text++;
+    return to;
+}
+
+/* Tell the program that draws the screen, which the session names in
+ * OSD_TARGET. One datagram: it is lost if nobody listens yet. */
+static int show_level(const char *label, u64 level) {
+    static const char commands[] = "retroarch\n", kiosk[] = "kiosk\n";
+    char target[12] = {0};
+    char text[40];
+    char *end = text;
+    char address[2 + 1 + sizeof(KIOSK_SOCKET)] = {0};
+    u64 address_size;
+    int family;
+    long fd = sys_open(OSD_TARGET, O_RDONLY | O_CLOEXEC);
+
+    if (fd < 0) return 0;
+    if (sys_read((int)fd, target, sizeof(target) - 1) < 0) target[0] = 0;
+    sys_close((int)fd);
+    if (strings_equal(target, commands)) {
+        family = AF_INET;
+        end = append(end, "SHOW_MSG ");
+        address[2] = (char)(RETROARCH_COMMAND_PORT >> 8);
+        address[3] = (char)(RETROARCH_COMMAND_PORT & 255);
+        address[4] = 127;
+        address[7] = 1;
+        address_size = 16;
+    } else if (strings_equal(target, kiosk)) {
+        family = AF_UNIX;
+        /* An abstract name: a zero, then its bytes without an end. */
+        append(address + 3, KIOSK_SOCKET);
+        address_size = 2 + 1 + sizeof(KIOSK_SOCKET) - 1;
+    } else
+        return 0;
+    address[0] = (char)family;
+    end = append(end, label);
+    end = append(end, family == AF_INET ? ": " : " ");
+    if (level >= 100U) *end++ = '1';
+    if (level >= 10U) *end++ = (char)('0' + level / 10U % 10U);
+    *end++ = (char)('0' + level % 10U);
+    end = append(end, family == AF_INET ? "%" : "\n");
+    fd = sys_socket(family, SOCK_DGRAM | O_CLOEXEC);
+    if (fd < 0) return 1;
+    (void)sys_sendto((int)fd, text, (u64)(end - text), address, address_size);
+    sys_close((int)fd);
+    return 1;
+}
+
+/* The menu shows its own levels. Only a Sway session needs the helper. */
+static int needs_osd_program(const char *label, u64 level) {
+    return !show_level(label, level) && sys_faccessat(SWAY_SOCKET) == 0;
+}
+
 static int report_exec_failure(int fd) {
     const char marker = 'E';
     long result;
@@ -588,7 +696,7 @@ static int report_exec_failure(int fd) {
  * exec failure writes one marker before the detached child exits.
  */
 static int dispatch_action(const char *path, const char *first,
-                           const char *second, int resume) {
+                           const char *second, int then) {
     int handshake[2];
     long child;
     int status = 0;
@@ -617,7 +725,24 @@ static int dispatch_action(const char *path, const char *first,
             /* The sleeping worker already recorded the provider. Match
              * bird-suspend.sh's recovery entry, including the original
              * arguments, and retain its route on older roots. */
-            if (resume && path_exists(STANDBY_STATE)) {
+            if (then == THEN_SHOW_VOLUME) {
+                /* The worker saves the level as its last step. Stay behind
+                 * it, and let the caller go once it has started. */
+                char *const osd[] = {OSD_PROGRAM, "volume", 0};
+                long worker = sys_clone();
+                if (worker > 0) {
+                    sys_close(handshake[1]);
+                    do {
+                        result = sys_wait4(worker, &status, 0);
+                    } while (result == -EINTR);
+                    if (result == worker && status != 127 << 8 &&
+                        needs_osd_program("Volume", saved_volume()))
+                        sys_execve(OSD_PROGRAM, osd);
+                    sys_exit(0);
+                }
+                /* Without a second process the key still works. */
+            }
+            if (then == THEN_RESUME && path_exists(STANDBY_STATE)) {
                 char *const wake[] = {STANDBY_PROGRAM, "stock",
                                       (char *)first, (char *)second, 0};
                 sys_execve(STANDBY_PROGRAM, wake);
@@ -649,20 +774,17 @@ static int dispatch_action(const char *path, const char *first,
 
 static int spawn_action(const char *path, const char *first,
                         const char *second) {
-    return dispatch_action(path, first, second, 0);
+    return dispatch_action(path, first, second, THEN_NOTHING);
 }
 
 static void run_volume(int direction) {
-    int result =
-        spawn_action(VOLUME_PROGRAM, direction > 0 ? "up" : "down", 0);
+    int result = dispatch_action(VOLUME_PROGRAM, direction > 0 ? "up" : "down",
+                                 0, THEN_SHOW_VOLUME);
 
     if (result == SPAWN_DISPATCHED)
-        {
-        (void)spawn_action(OSD_PROGRAM, "volume", 0);
         log_text(direction > 0
                      ? "bird-fixed-controls: volume-up\n"
                      : "bird-fixed-controls: volume-down\n");
-        }
     else if (result == SPAWN_EXEC_FAILED)
         log_text("bird-fixed-controls: volume-exec-failed\n");
     else
@@ -720,7 +842,9 @@ static void run_brightness(int direction) {
     }
     raw = brightness_raw_target(current, maximum, direction);
     if (write_number(BRIGHTNESS_CURRENT, raw)) {
-        (void)spawn_action(OSD_PROGRAM, "brightness", 0);
+        u64 percent = (raw * 100U + maximum / 2U) / maximum;
+        if (needs_osd_program("Brightness", percent ? percent : 1U))
+            (void)spawn_action(OSD_PROGRAM, "brightness", 0);
         log_text(direction > 0
                      ? "bird-fixed-controls: brightness-up-direct\n"
                      : "bird-fixed-controls: brightness-down-direct\n");
@@ -774,63 +898,12 @@ static void run_emergency(void) {
         log_text("bird-fixed-controls: emergency-recovery-spawn-failed\n");
 }
 
-static void event_path(char *path, int index) {
-    static const char prefix[] = "/dev/input/event";
-    int position = 0;
-
-    while (prefix[position]) {
-        path[position] = prefix[position];
-        position++;
-    }
-    if (index >= 10) path[position++] = (char)('0' + index / 10);
-    path[position++] = (char)('0' + index % 10);
-    path[position] = '\0';
-}
-
 static int missing_sources(const struct input_source *sources) {
     int index;
     for (index = 0; index < SOURCE_COUNT; index++) {
         if (sources[index].fd < 0) return 1;
     }
     return 0;
-}
-
-static int input_words_equal(const u64 *left, const u64 *right, u32 count) {
-    u32 index;
-
-    for (index = 0U; index < count; index++) {
-        if (left[index] != right[index]) return 0;
-    }
-    return 1;
-}
-
-static int h700_input_contract_matches(int fd) {
-    static const u64 expected_key[BIRD_DEVICE_INPUT_KEY_BITMAP_WORD_COUNT] =
-        BIRD_DEVICE_INPUT_KEY_BITMAP_WORDS;
-    static const u64 expected_ff[BIRD_DEVICE_INPUT_FF_BITMAP_WORD_COUNT] =
-        BIRD_DEVICE_INPUT_FF_BITMAP_WORDS;
-    struct input_id id;
-    u64 event_bits = 0U;
-    u64 key_bits[BIRD_DEVICE_INPUT_KEY_BITMAP_WORD_COUNT] = {0U};
-    u64 absolute_bits = 0U;
-    u64 force_feedback_bits[BIRD_DEVICE_INPUT_FF_BITMAP_WORD_COUNT] = {0U};
-
-    if (sys_ioctl(fd, EVIOCGID, &id) < 0 ||
-        sys_ioctl(fd, EVIOCGBIT_EV, &event_bits) < 0 ||
-        sys_ioctl(fd, EVIOCGBIT_KEY, key_bits) < 0 ||
-        sys_ioctl(fd, EVIOCGBIT_ABS, &absolute_bits) < 0 ||
-        sys_ioctl(fd, EVIOCGBIT_FF, force_feedback_bits) < 0)
-        return 0;
-    return id.bus == BIRD_DEVICE_INPUT_BUS &&
-           id.vendor == BIRD_DEVICE_INPUT_VENDOR &&
-           id.product == BIRD_DEVICE_INPUT_PRODUCT &&
-           id.version == BIRD_DEVICE_INPUT_VERSION &&
-           event_bits == BIRD_DEVICE_INPUT_EV_BITMAP &&
-           input_words_equal(key_bits, expected_key,
-                             BIRD_DEVICE_INPUT_KEY_BITMAP_WORD_COUNT) &&
-           absolute_bits == BIRD_DEVICE_INPUT_ABS_BITMAP &&
-           input_words_equal(force_feedback_bits, expected_ff,
-                             BIRD_DEVICE_INPUT_FF_BITMAP_WORD_COUNT);
 }
 
 struct input_mask {
@@ -857,74 +930,25 @@ static void filter_gamepad(int fd) {
     (void)sys_ioctl(fd, EVIOCSMASK, &mask);
 }
 
-static void try_input_event(struct input_source *sources, int event_index) {
-    char path[32];
-    char name[128];
-    long fd;
-    int source_index;
-
-    if (!missing_sources(sources)) return;
-
-    event_path(path, event_index);
-    fd = sys_open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
-    if (fd < 0) return;
-    name[0] = '\0';
-    if (sys_ioctl((int)fd, EVIOCGNAME_128, name) < 0) {
-        sys_close((int)fd);
-        return;
-    }
-    name[sizeof(name) - 1] = '\0';
-    for (source_index = 0; source_index < SOURCE_COUNT; source_index++) {
-        if (sources[source_index].fd < 0 &&
-            strings_equal(name, sources[source_index].name) &&
-            (source_index != SOURCE_GAMEPAD ||
-             h700_input_contract_matches((int)fd))) {
-            sources[source_index].fd = (int)fd;
-            fd = -1;
-            if (source_index == SOURCE_GAMEPAD) {
-                filter_gamepad(sources[source_index].fd);
-                log_text("bird-fixed-controls: gamepad-ready\n");
-            }
-            else if (source_index == SOURCE_VOLUME)
-                log_text("bird-fixed-controls: volume-ready\n");
-            else if (source_index == SOURCE_POWER)
-                log_text("bird-fixed-controls: power-ready\n");
-            else
-                log_text("bird-fixed-controls: lid-ready\n");
-            break;
-        }
-    }
-    if (fd >= 0) sys_close((int)fd);
-}
-
 static void discover_inputs(struct input_source *sources) {
-    int event_index;
+    static const char *const ready[SOURCE_COUNT] = {
+        "bird-fixed-controls: gamepad-ready\n",
+        "bird-fixed-controls: volume-ready\n",
+        "bird-fixed-controls: power-ready\n",
+        "bird-fixed-controls: lid-ready\n",
+    };
+    int index;
 
-    for (event_index = 0;
-         event_index < EVENT_SCAN_COUNT && missing_sources(sources);
-         event_index++)
-        try_input_event(sources, event_index);
-}
+    for (index = 0; index < SOURCE_COUNT; index++) {
+        long fd;
 
-static int input_event_index(const char *name, u32 length) {
-    static const char prefix[] = "event";
-    u32 position = 0U;
-    int index = 0;
-
-    while (prefix[position]) {
-        if (position >= length || name[position] != prefix[position])
-            return -1;
-        position++;
+        if (sources[index].fd >= 0) continue;
+        fd = sys_open(sources[index].node, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+        if (fd < 0) continue;
+        sources[index].fd = (int)fd;
+        if (index == SOURCE_GAMEPAD) filter_gamepad((int)fd);
+        log_text(ready[index]);
     }
-    if (position >= length || name[position] < '0' || name[position] > '9')
-        return -1;
-    while (position < length && name[position] >= '0' && name[position] <= '9') {
-        index = index * 10 + (name[position] - '0');
-        if (index >= EVENT_SCAN_COUNT) return -1;
-        position++;
-    }
-    if (position >= length || name[position] != '\0') return -1;
-    return index;
 }
 
 static int open_input_watch(void) {
@@ -938,35 +962,19 @@ static int open_input_watch(void) {
     return fd;
 }
 
+/* Any new node, or a lost record, is a reason to try the missing ones. */
 static int process_input_watch(int watch_fd, struct input_source *sources) {
     _Alignas(8) unsigned char buffer[512];
 
     for (;;) {
         long bytes = sys_read(watch_fd, buffer, sizeof(buffer));
-        u64 offset = 0U;
 
         if (bytes == -EINTR) continue;
-        if (bytes == -EAGAIN) return 1;
+        if (bytes == -EAGAIN) break;
         if (bytes <= 0) return 0;
-        while (offset + sizeof(struct inotify_event) <= (u64)bytes) {
-            struct inotify_event *event =
-                (struct inotify_event *)(buffer + offset);
-            u64 record_bytes = sizeof(*event) + event->len;
-            int index;
-
-            if (record_bytes > (u64)bytes - offset) return 0;
-            if (event->mask & IN_Q_OVERFLOW) {
-                discover_inputs(sources);
-            } else if ((event->mask & (IN_CREATE | IN_MOVED_TO)) &&
-                       event->len) {
-                index = input_event_index(event->name, event->len);
-                if (index >= 0) try_input_event(sources, index);
-            }
-            offset += record_bytes;
-        }
-        if (offset != (u64)bytes) return 0;
-        if (!missing_sources(sources)) return 1;
     }
+    discover_inputs(sources);
+    return 1;
 }
 
 static void clear_gamepad_state(struct control_state *state) {
@@ -1305,10 +1313,10 @@ static const struct timespec *poll_timeout(
 
 static void application(void) {
     struct input_source sources[SOURCE_COUNT] = {
-        {-1, GAMEPAD_NAME},
-        {-1, VOLUME_NAME},
-        {-1, POWER_NAME},
-        {-1, LID_NAME},
+        {-1, GAMEPAD_NODE},
+        {-1, VOLUME_NODE},
+        {-1, POWER_NODE},
+        {-1, LID_NODE},
     };
     struct control_state state = {0};
     struct suspend_state suspend = {0, 0, 0};

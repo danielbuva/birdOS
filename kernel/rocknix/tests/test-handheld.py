@@ -156,7 +156,11 @@ class Handheld(built.BuildFixture):
     def test_newest_file_wins_and_a_skipped_build_is_refused(self):
         self.copy("v2", 2, 1)
         self.copy("v3", 3, 2)
-        self.assertEqual(self.refused("build skipped", True), 1)
+        stray = self.data/"Bird/runtime/half"
+        stray.mkdir()
+        # Refused without a question, before the clean-up of an install.
+        self.assertEqual(self.refused("INSTALL AN EARLIER ONE FIRST"), 0)
+        self.assertTrue(stray.is_dir())
 
     def test_battery_and_space(self):
         self.copy("v2", 2, 1)

@@ -37,7 +37,7 @@ NATIVE = APPS | STANDALONE | {
 }
 EXCLUDED = {
     "usr/lib32", "usr/lib/ld-linux-armhf.so.3", "usr/lib/compat",
-    "usr/bin/retroarch32", "usr/bin/box86", "usr/bin/box64",
+    "usr/bin/box86", "usr/bin/box64",
     "usr/bin/bash-x86", "usr/bin/bash-x64", "usr/lib/libdrastouch.so",
     "usr/config/drastic", "usr/config/PortMaster",
     "usr/bin/start_drastic.sh", "usr/bin/start_portmaster.sh",

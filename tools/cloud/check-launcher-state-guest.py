@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""Virtual SD write cuts for launcher favorites and simple settings.
+
+No physical device. Reuses the existing grow serial-marker and rescue image
+helpers. Requires the same pinned kernel/BusyBox and rootless tools as grow,
+plus the host Python used by the actual library indexer.
+"""
+import argparse
+import gzip
+import hashlib
+import importlib
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+grow = importlib.import_module("check-grow-guest")
+rescue = importlib.import_module("check-rescue-guest")
+run = rescue.run
+
+INIT = r"""#!/bin/busybox sh
+set -e
+/bin/busybox --install -s /bin
+export PATH=/bin
+mount -t devtmpfs dev /dev
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mkdir -p /storage/bird-data /other
+i=0; until [ -b /dev/mmcblk0p2 ]; do
+    i=$((i+1)); [ "$i" -lt 100 ]; usleep 100000
+done
+date -u -s '2026-12-22 00:00:00' >/dev/null
+for a in $(cat /proc/cmdline); do
+    case $a in stage=*) stage=${a#*=};; cut=*) cut=${a#*=};; fs=*) fs=${a#*=};; writer=*) writer=${a#*=};; esac
+done
+d=/storage/bird-data
+if [ "$stage" = prepare ]; then
+    mount -t vfat -o utf8=1 /dev/mmcblk0p1 "$d"
+    cp -r /tree/boot/. "$d/"
+    umount "$d"
+    mount -t exfat /dev/mmcblk0p2 "$d"
+    cp -r /tree/data/. "$d/"
+    umount "$d"
+    echo PREPARED
+else
+    case "$stage" in inspect) mode=ro;; *) mode=rw;; esac
+    case "$fs" in
+        vfat) mount -t vfat -o "$mode,utf8=1,noatime" /dev/mmcblk0p1 "$d"
+              mount -t exfat -o ro,noatime /dev/mmcblk0p2 /other ;;
+        exfat) mount -t exfat -o "$mode,noatime" /dev/mmcblk0p2 "$d"
+               mount -t vfat -o ro,utf8=1,noatime /dev/mmcblk0p1 /other ;;
+        *) exit 1 ;;
+    esac
+    if [ "$stage" != inspect ]; then /state-cut "$writer" "$cut"; fi
+    (cd "$d"; find . -type f -exec sha256sum {} +) | sed 's/^/TARGET /'
+    (cd /other; find . -type f -exec sha256sum {} +) | sed 's/^/OTHER /'
+    umount /other
+    umount "$d"
+    echo STATE_DONE
+fi
+sync
+poweroff -f
+"""
+
+FILES = {"favorites": ("Bird/state/favorites.txt", "Bird/state/favorites.tmp"),
+         "menu-dim": ("Bird/state/menu-dim", "Bird/state/menu-dim.new"),
+         "power-mode": ("Bird/state/power-mode", "Bird/state/power-mode.new")}
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def inventory(folder):
+    return {p.relative_to(folder).as_posix(): sha(p.read_bytes())
+            for p in folder.rglob("*") if p.is_file()}
+
+
+def fixture(tree):
+    card = tree / "data"
+    game = card / "ROMS" / "GBA"
+    game.mkdir(parents=True)
+    titles = [f"G{i:03d}-" + "X"*110 + ".gba" for i in range(80)]
+    for i, title in enumerate(titles):
+        (game / title).write_bytes(f"fictional {i}".encode())
+    paths = [f"/storage/roms/GBA/{name}" for name in titles]
+    unresolved = "/storage/roms/GB/Still retained.gb"
+    old_favorites = ("\n".join(paths[1:] + [unresolved]) + "\n").encode()
+    new_favorites = ("\n".join(paths + [unresolved]) + "\n").encode()
+    assert len(old_favorites) > 8192
+    # Real host indexer generates the actual compact runtime catalogue.
+    run(sys.executable, "-B", ROOT / "bird-library-index.py",
+        "--no-normalize", str(card), stdout=subprocess.DEVNULL)
+    for name, data in {
+        FILES["favorites"][0]: old_favorites,
+        FILES["menu-dim"][0]: b"D10",
+        FILES["power-mode"][0]: b"performance",
+        "bird-config.json": b'{"fixture":"unchanged"}\n',
+        "Bird/choices.txt": b"bird-choices 1\n",
+        "Saves/disposable.sav": b"original progress",
+    }.items():
+        p = card / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
+    shutil.copytree(card, tree / "boot")
+    return inventory(card), {"favorites":sha(new_favorites),
+                             "menu-dim":sha(b"D11"), "power-mode":sha(b"saver")}
+
+
+def read_inventory(text, token):
+    rows = {}
+    for line in text.splitlines():
+        if line.startswith(token + " "):
+            digest, name = line[len(token)+1:].split("  ", 1)
+            name = name.removeprefix("./")
+            assert len(digest) == 64 and name not in rows, line
+            rows[name] = digest
+    return rows
+
+
+def verify(text, old, new_digest, writer, allow_temp=False, allow_old=False):
+    target, tmp = FILES[writer]
+    got = read_inventory(text, "TARGET")
+    assert read_inventory(text, "OTHER") == old, "untouched volume changed"
+    if allow_temp: got.pop(tmp, None)
+    actual = got.get(target)
+    allowed = {new_digest, old[target]} if allow_old else {new_digest}
+    assert actual in allowed, (target, actual, allowed)
+    assert got == dict(old, **{target: actual}), "unrelated data changed"
+    return actual == new_digest
+
+
+class Guest(rescue.Guest):
+    def __init__(self, work, kernel, busybox):
+        self.work = work
+        self.root = work / "root"
+        self.kernel = work / "Image"
+        raw = kernel.read_bytes()
+        self.kernel.write_bytes(gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw)
+        for folder in ("bin", "dev", "proc", "sys"):
+            (self.root / folder).mkdir(parents=True)
+        shutil.copy(busybox, self.root / "bin/busybox")
+        (self.root / "init").write_text(INIT)
+        (self.root / "init").chmod(0o755)
+        run("clang", "--target=aarch64-linux-gnu", "-mcpu=cortex-a53", "-O2",
+            "-ffreestanding", "-ffunction-sections", "-fdata-sections", "-fno-builtin",
+            "-fno-stack-protector", "-fno-unwind-tables", "-fno-asynchronous-unwind-tables",
+            "-fno-ident", "-fvisibility=hidden", "-nostdlib", "-Wall", "-Wextra", "-Werror",
+            "-Wno-unused-function", "-Wno-unused-variable", "-static", "-fuse-ld=lld",
+            "-Wl,--gc-sections,--build-id=none,-e,_start",
+            ROOT / "tools/cloud/launcher-state-cut.c", "-o", self.root / "state-cut")
+        self.archive()
+
+    def boot(self, card, stage, initrd="initrd", *, fs="vfat", writer="favorites", cut=-1):
+        return grow.boot(self.kernel, self.work, card, stage, cut, initrd=initrd,
+                         extra=f"fs={fs} writer={writer}", cut_marker=b"STATE_CUT",
+                         ok_marker="PREPARED" if stage == "prepare" else "STATE_DONE")
+
+    def observe_fsck(self, card):
+        """Collect raw read-only fsck diagnostics *before* retry or remount."""
+        outcomes = []
+        for tool, start, size in (
+            ("fsck.vfat", rescue.FAT_AT, rescue.FAT_SIZE),
+            ("fsck.exfat", rescue.FAT_AT+rescue.FAT_SIZE, rescue.DATA_SIZE),
+        ):
+            part = card.with_suffix(".part")
+            grow.sparse_copy(card, part, start, size)
+            try:
+                result = subprocess.run([tool, "-n", str(part)], capture_output=True, text=True)
+                print(f"{tool}: status={result.returncode}\n{result.stdout}{result.stderr}", flush=True)
+                outcomes.append(result.returncode)
+            finally:
+                part.unlink()
+        return outcomes
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("kernel", type=Path)
+    p.add_argument("busybox", type=Path)
+    p.add_argument("--filesystems", choices=("vfat", "exfat"), nargs="+",
+                   default=["vfat", "exfat"])
+    p.add_argument("--writers", choices=FILES, nargs="+", default=list(FILES))
+    p.add_argument("--max-cuts", type=int, help="partial smoke, not full matrix")
+    a = p.parse_args()
+    if a.max_cuts is not None and a.max_cuts < 0:
+        p.error("--max-cuts must be nonnegative")
+    with tempfile.TemporaryDirectory(prefix="bird-state-guest-") as temp:
+        work = Path(temp)
+        old, changes = fixture(work / "tree")
+        guest = Guest(work, a.kernel, a.busybox)
+        seed = guest.card("seed.img", work / "tree")
+        trial = work / "trial.img"
+        for fs in a.filesystems:
+            for writer in a.writers:
+                want = changes[writer]
+                grow.sparse_copy(seed, trial, 0, seed.stat().st_size)
+                probe = guest.boot(trial, "probe", fs=fs, writer=writer)
+                assert "STATE_OK" in probe
+                verify(probe, old, want, writer)
+                guest.check_volumes(trial)
+                # Read back after a real, orderly reboot as well.
+                verify(guest.boot(trial, "inspect", fs=fs, writer=writer), old, want, writer)
+                count = probe.count("STATE_STEP")
+                assert count >= 2 and count % 2 == 0, count
+                print(f"{fs} {writer}: {count} probe boundaries", flush=True)
+                limit = count if a.max_cuts is None else min(count, a.max_cuts)
+                for cut in range(limit):
+                    grow.sparse_copy(seed, trial, 0, seed.stat().st_size)
+                    guest.boot(trial, "cut", fs=fs, writer=writer, cut=cut)
+                    checks = guest.observe_fsck(trial)
+                    seen = verify(guest.boot(trial, "inspect", fs=fs, writer=writer),
+                                  old, want, writer, allow_temp=True, allow_old=True)
+                    repaired = guest.boot(trial, "retry", fs=fs, writer=writer)
+                    assert "STATE_OK" in repaired
+                    # A stale temp can remain after an already-applied edit.
+                    # It is not mistaken for committed preferences.
+                    verify(repaired, old, want, writer, allow_temp=True)
+                    guest.check_volumes(trial)
+                    print(f"{fs} {writer}: cut {cut}/{count-1}, "
+                          f"persisted={'new' if seen else 'old'}, pre-retry fsck={checks}", flush=True)
+                    # Do not accept non-clean checks as a blanket allowance.
+                    # If this is only a dirty flag the owner can classify the
+                    # recorded exact diagnostic and add a narrow rule.
+                    assert checks == [0, 0], "pre-retry fsck needs owner review"
+                print(f"{fs} {writer}: {limit}/{count} boundaries recovered", flush=True)
+        print("PASS launcher guest cuts" if a.max_cuts is None else "PARTIAL launcher guest cuts")
+
+
+if __name__ == "__main__":
+    main()

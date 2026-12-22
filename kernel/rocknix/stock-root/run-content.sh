@@ -141,15 +141,6 @@ retroarch_save_profile() {
 	} >"$RAD_APPEND" || return 1
 }
 
-# The private source recipes copy this decision into the compatibility
-# wrapper and filter selector. Both providers must load the same ELF class.
-retroarch_binary() {
-	case "$1" in
-		*pcsx_rearmed32*|*gpsp*|*desmume*) RAD_BINARY=retroarch32 ;;
-		*) RAD_BINARY=retroarch ;;
-	esac
-}
-
 # Run one RetroArch game without ROCKNIX's runemu.sh. That wrapper spends about
 # 1.4 s per launch, mostly asking setsettings.sh for some forty settings that
 # only change when its inputs do. Its output is kept per platform and core, and
@@ -248,7 +239,6 @@ retroarch_direct() {
 	[ "${RAD_OPTIONS[*]:-}" != '--set-shader /tmp/shaders/' ] || RAD_OPTIONS=()
 	RAD_GOVERNOR=$(<"$RAD_KEY.governor")
 
-	retroarch_binary "$RAD_CORE"
 	# The exit chord terminates the whole scope. Outlive RetroArch's own save and
 	# exit so its status is reported and the governor is restored.
 	trap : TERM
@@ -262,7 +252,7 @@ retroarch_direct() {
 			RAD_GOVERNOR_PID=$!
 			;;
 	esac
-	"$RAD_ROOT/usr/bin/$RAD_BINARY" -L "${BIRD_PROVIDER_DIR:-/tmp/cores}/${RAD_CORE}_libretro.so" \
+	"$RAD_ROOT/usr/bin/retroarch" -L "${BIRD_PROVIDER_DIR:-/tmp/cores}/${RAD_CORE}_libretro.so" \
 		${RAD_OPTIONS[@]+"${RAD_OPTIONS[@]}"} --config "$RAD_CONFIG" \
 		--appendconfig "$RAD_APPEND" "$RAD_ROM" >>"$RAD_OUTPUT" 2>&1
 	RAD_RESULT=$?
@@ -2578,10 +2568,9 @@ run_selected() {
 				-f /storage/bird-data/Bird/state/save-profile &&
 				( $BIRD_CORE != gambatte || -f /storage/.config/retroarch/config/Gambatte/Gambatte.opt ) ]]; then
 				local RAD_CORE=$BIRD_CORE RAD_ROM=$CONTENT RAD_DATA=/storage/bird-data
-				local RAD_SAVE RAD_STATE RAD_TITLE RAD_BINARY
+				local RAD_SAVE RAD_STATE RAD_TITLE
 				retroarch_save_profile paths || return 1
-				retroarch_binary "$RAD_CORE"
-				run_managed "/usr/bin/$RAD_BINARY" --bird-session "$BIRD_PLATFORM" \
+				run_managed /usr/bin/retroarch --bird-session "$BIRD_PLATFORM" \
 					"$RAD_CORE" "$CONTENT" "$RAD_SAVE" "$RAD_STATE"
 			elif [ "$BIRD_EMULATOR" = retroarch ]; then
 				run_managed /bin/bash "$RUN_CONTENT" --retroarch \

@@ -3,6 +3,7 @@
 #
 #   ./run-host-tests.sh            run everything
 #   ./run-host-tests.sh kiosk xor  run only tests whose file name contains a word
+#   BIRD_TEST_JOBS=4 ./run-host-tests.sh  overlap only reviewed host fixtures
 #
 # A test exits 77 to skip itself with a "SKIP:" reason, when the host truly
 # lacks what it needs (Docker, the Mac-only kernel/work ROCKNIX trees). Tests
@@ -13,6 +14,14 @@ set -u
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 cd "$ROOT" || exit 1
+
+# The default is serial. Opt-in bounded workers are deliberately separate from
+# the workload environment and never run unreviewed tests or heavy builds.
+jobs=${BIRD_TEST_JOBS:-1}
+case "$jobs" in
+	1|2|3|4) ;;
+	*) printf '%s\n' 'BIRD_TEST_JOBS must be 1, 2, 3 or 4' >&2; exit 2 ;;
+esac
 
 # Record ownership before clearing BIRD_* from the test environment.
 temporary_logs=0
@@ -58,18 +67,106 @@ command_for() {
 	esac
 }
 
+# Only explicitly reviewed, disposable host fixtures can overlap. In particular,
+# raw/guest card, delivery/transaction, storage seed, browser, live socket,
+# device/sudo/Docker and image-building tests stay serial. Unknown tests stay
+# serial until reviewed. The parallel lane and serial lane never overlap.
+parallel_safe() {
+	case "$1" in
+		test-cart-theme.py|test-fetch-cart-labels.py|test-launcher-runtime-c.sh|\
+		test-uboot-fel.py|test-post-flash-transactions.sh|test-launcher-boot-frame.sh|\
+		test-launcher-theme.py|test-fixed-controls-c.sh|test-bird-library-index.py|\
+		test-launcher-catalog.py|test-core-options.sh) return 0 ;;
+		*) return 1 ;;
+	esac
+}
+
+# Per-run scheduling state is not mixed with user-supplied persistent logs.
+# All tests have unique filenames (including the distinct configurator prefix).
+state=$(mktemp -d "${TMPDIR:-/tmp}/bird-test-state.XXXXXX") || exit 1
+workers=()
+active_child= active_tmp=
+cleanup_active() {
+	if [ -n "$active_child" ]; then
+		kill -TERM "$active_child" 2>/dev/null || :
+		wait "$active_child" 2>/dev/null || :
+	fi
+	[ -z "$active_tmp" ] || rm -rf -- "$active_tmp"
+}
+cancel() {
+	code=$1
+	cleanup_active
+	for pid in ${workers[@]+"${workers[@]}"}; do kill -TERM "$pid" 2>/dev/null || :; done
+	for pid in ${workers[@]+"${workers[@]}"}; do wait "$pid" 2>/dev/null || :; done
+	exit "$code"
+}
+trap 'rm -rf -- "$state"' EXIT
+trap 'cancel 130' INT
+trap 'cancel 143' TERM HUP
+
+run_one() {
+	local test=$1 name=${1##*/} log started tmp status seconds
+	log=$LOGS/$name.log
+	started=$(date +%s)
+	if tmp=$(mktemp -d "${TMPDIR:-/tmp}/bird-test.XXXXXX"); then
+		active_tmp=$tmp
+		TMPDIR=$tmp "$(command_for "$test")" "$test" </dev/null >"$log" 2>&1 &
+		active_child=$!
+		wait "$active_child"
+		status=$?
+		active_child=
+		rm -rf -- "$tmp"
+		active_tmp=
+	else
+		printf '%s\n' 'could not allocate the test scratch directory' >"$log"
+		status=125
+	fi
+	seconds=$(($(date +%s) - started))
+	printf '%s %s\n' "$status" "$seconds" >"$state/$name.status"
+}
+
+worker() {
+	# Background subshell: only its own active test and scratch are cleaned.
+	trap - EXIT
+	trap 'cleanup_active; exit 143' TERM HUP INT
+	local test name
+	for test in ${TESTS[@]+"${TESTS[@]}"}; do
+		name=${test##*/}
+		parallel_safe "$name" || continue
+		# Atomic claim inside this invocation's private directory. A worker
+		# cannot execute a test already claimed by any other worker.
+		if mkdir "$state/$name.claim" 2>/dev/null; then
+			run_one "$test"
+		fi
+	done
+}
+
 pass=0 fail=0 skip=0
 FAILED=() SKIPPED=() PARTIAL=()
 start_all=$(date +%s)
-for test in "${TESTS[@]}"; do
+if [ "$jobs" -gt 1 ]; then
+	printf 'Running reviewed host fixtures with up to %s workers; all other tests serially.\n' "$jobs"
+	for ((i=0; i<jobs; i++)); do
+		worker &
+		workers+=("$!")
+	done
+	for pid in ${workers[@]+"${workers[@]}"}; do wait "$pid" || :; done
+	workers=()
+fi
+
+# Report in the same deterministic test selection order regardless of execution
+# order. A worker that never completed a claimed test is a failure, not a skip
+# or an invisible rerun. Keep normal per-test logs and actual durations.
+for test in ${TESTS[@]+"${TESTS[@]}"}; do
 	name=${test##*/}
 	log=$LOGS/$name.log
-	started=$(date +%s)
-	tmp=$(mktemp -d "${TMPDIR:-/tmp}/bird-test.XXXXXX")
-	TMPDIR=$tmp "$(command_for "$test")" "$test" </dev/null >"$log" 2>&1
-	status=$?
-	rm -rf "$tmp"
-	seconds=$(($(date +%s) - started))
+	if [ "$jobs" -eq 1 ] || ! parallel_safe "$name"; then
+		run_one "$test"
+	fi
+	if ! read -r status seconds <"$state/$name.status"; then
+		printf '%s\n' 'test runner did not receive a completion record' >"$log"
+		status=125 seconds=0
+	fi
 	case "$status" in
 		0)
 			pass=$((pass + 1))

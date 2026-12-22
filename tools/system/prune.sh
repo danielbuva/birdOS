@@ -61,6 +61,41 @@ grep -rhoE '/usr/lib/systemd/systemd-[a-z-]+' usr/lib/udev/rules.d | sort -u | w
     test -x ".$file" || { echo "prune: a udev rule runs $file" >&2; exit 1; }
 done
 
+# Tools nothing here calls, and no port in PortMaster's library (docs/COMPONENTS.md,
+# "First cuts"). A set that matches nothing was renamed or is already gone.
+drop() {
+    set_name=$1
+    shift
+    found=0
+    for file; do
+        if [ -e "$file" ] || [ -L "$file" ]; then
+            rm "$file"
+            found=$((found + 1))
+        fi
+    done
+    [ "$found" -gt 0 ] || { echo "prune: nothing left of $set_name" >&2; exit 1; }
+    echo "prune: $set_name, $found files"
+}
+drop 'keymap tools' usr/bin/chvt usr/bin/deallocvt usr/bin/dumpkeys usr/bin/fgconsole \
+    usr/bin/getkeycodes usr/bin/kbd* usr/bin/loadkeys usr/bin/loadunimap usr/bin/mapscrn \
+    usr/bin/openvt usr/bin/psf* usr/bin/setkeycodes usr/bin/setleds usr/bin/setmetamode \
+    usr/bin/setvtrgb usr/bin/showconsolefont usr/bin/showkey usr/bin/unicode_*
+drop 'Bluetooth test tools' usr/bin/bluemoon usr/bin/btattach usr/bin/hex2hcd usr/bin/isotest \
+    usr/bin/l2ping usr/bin/l2test usr/bin/mpris-proxy usr/bin/rctest
+drop 'PipeWire test tools' usr/bin/spa-* usr/bin/pw-cat usr/bin/pw-play usr/bin/pw-record \
+    usr/bin/pw-midi* usr/bin/pw-dsdplay usr/bin/pw-encplay usr/bin/pw-reserve usr/bin/pw-dot \
+    usr/bin/pw-profiler usr/bin/pw-loopback
+drop 'traffic tools' usr/sbin/arpd usr/sbin/bridge usr/sbin/ctstat usr/sbin/dcb usr/sbin/devlink \
+    usr/sbin/genl usr/sbin/lnstat usr/sbin/nstat usr/sbin/rdma usr/sbin/routel usr/sbin/rtacct \
+    usr/sbin/rtmon usr/sbin/rtstat usr/sbin/tc usr/sbin/tipc usr/sbin/vdpa
+drop bsdtar usr/bin/bsdtar usr/bin/bsdcat usr/bin/bsdcpio usr/bin/bsdunzip
+drop iw usr/sbin/iw
+drop socat usr/bin/socat* usr/bin/filan usr/bin/procan
+drop 'netlink library' usr/lib/libnl-*.so* usr/lib/libnl.so*
+find usr/bin usr/sbin usr/lib usr/libexec -type f \( -perm -100 -o -name '*.so*' \) \
+    -exec "$readelf" -d {} + 2>/dev/null | grep -F 'Shared library: [libnl' >&2 &&
+    { echo "prune: a program still links to the netlink library" >&2; exit 1; }
+
 # There is no console login, so nothing loads a keymap or a console font.
 # Keep setfont's default for a diagnostic tty.
 rm -r usr/share/keymaps usr/share/consoletrans usr/share/unimaps

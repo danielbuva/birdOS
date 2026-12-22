@@ -71,22 +71,12 @@ typedef signed long s64;
 #define FBIOGET_FSCREENINFO 0x4602
 #define FB_TYPE_PACKED_PIXELS 0U
 #define FB_VISUAL_TRUECOLOR 2U
-#define EVIOCGNAME_128 0x80804506
-#define EVIOCGID 0x80084502UL
-#define EVIOCGBIT_EV 0x80084520UL
-#define EVIOCGBIT_KEY 0x80604521UL
-#define EVIOCGBIT_ABS 0x80084523UL
-#define EVIOCGBIT_FF 0x80104535UL
 
 #define EV_KEY 0x01
-#define EV_ABS 0x03
 #define BTN_SOUTH 304
 #define BTN_EAST 305
-#define BUTTON_Y 306
 #define BTN_NORTH 307
 #define BTN_WEST 308
-#define MUOS_BTN_TL 308
-#define MUOS_BTN_TR 309
 #define H700_BTN_TL 310
 #define H700_BTN_TR 311
 #define BTN_START 315
@@ -95,8 +85,6 @@ typedef signed long s64;
 #define BTN_DPAD_DOWN 545
 #define BTN_DPAD_LEFT 546
 #define BTN_DPAD_RIGHT 547
-#define ABS_HAT0X 16
-#define ABS_HAT0Y 17
 #define POLLIN 0x0001
 #define POLLERR 0x0008
 #define POLLHUP 0x0010
@@ -213,8 +201,7 @@ typedef signed long s64;
 #define POLL_RESULT_FAILED 2
 
 #define NAVIGATION_EVENT_NONE 0
-#define NAVIGATION_EVENT_CONSUMED 1
-#define NAVIGATION_EVENT_MOVEMENT 2
+#define NAVIGATION_EVENT_MOVEMENT 1
 
 #define PENDING_LAUNCH_NONE 0U
 #define PENDING_LAUNCH_GAME 1U
@@ -222,8 +209,6 @@ typedef signed long s64;
 #define PENDING_LAUNCH_TOOL 3U
 #define PENDING_REPLACEMENT_NONE 0U
 #define PENDING_REPLACEMENT_CONFIRM 1U
-#define INPUT_EVENT_SCAN_COUNT ((int)BIRD_DEVICE_INPUT_SCAN_COUNT)
-#define PREFERRED_INPUT_EVENT ((int)BIRD_DEVICE_INPUT_PREFERRED_EVENT)
 #define NAVIGATION_BATCH_MAX_EVENTS 16U
 #define NAVIGATION_BATCH_MAX_RECORDS 32U
 #define POWER_EVENT_READ_BUDGET 8U
@@ -417,15 +402,6 @@ struct input_event {
     s32 value;
 };
 
-struct input_id {
-    u16 bus;
-    u16 vendor;
-    u16 product;
-    u16 version;
-};
-
-_Static_assert(sizeof(struct input_id) == 8U, "input ID ABI changed");
-
 struct timespec {
     s64 sec;
     s64 nsec;
@@ -541,7 +517,6 @@ static u32 framebuffer_path;
 static u64 framebuffer_mismatch_mask;
 static int input_fd = -1;
 static int power_event_fd = -1;
-static int h700_input;
 static int charging_state = -1;
 static int battery_percent = -1;
 static int displayed_charging_state = -1;
@@ -560,14 +535,11 @@ static int storage_handoff_signaled;
 static int storage_probe_attempted;
 static int power_event_disabled;
 static u64 input_ready_ms;
-static char input_path[32] = "/dev/input/event0";
 static u32 view;
 static u32 selection;
 static u32 active_system;
 static u32 active_media_category;
 static u32 media_section;
-static int axis_x;
-static int axis_y;
 static int storage_ready;
 static int favorites_loaded;
 static int favorites_unresolved;
@@ -2192,27 +2164,20 @@ static void bird_profile_note_exit_and_emit(void) {
  * Charging is owned by the AXP717 kernel driver. Bird reads its fixed sysfs
  * contract directly and blocks on kernel uevents, so the indicator needs no
  * polling timer, helper daemon or dependency on the later ROCKNIX service
- * graph. The second path keeps the launcher useful with an unpatched kernel.
+ * graph.
  */
 static int read_charging_state(void) {
-    static const char *paths[] = {
-        "/sys/class/power_supply/battery/status",
-        "/sys/class/power_supply/axp20x-battery/status",
-    };
     char value[32];
-    u32 index;
+    long fd = fixed_open("/sys/class/power_supply/battery/status",
+                         O_RDONLY | O_NONBLOCK);
+    long count;
 
-    for (index = 0; index < sizeof(paths) / sizeof(paths[0]); index++) {
-        long fd = fixed_open(paths[index], O_RDONLY | O_NONBLOCK);
-        long count;
-        if (fd < 0) continue;
-        count = sys_read((int)fd, value, sizeof(value) - 1U);
-        sys_close((int)fd);
-        if (count <= 0) continue;
-        value[count] = 0;
-        return string_starts_with(value, "Charging") ? 1 : 0;
-    }
-    return -1;
+    if (fd < 0) return -1;
+    count = sys_read((int)fd, value, sizeof(value) - 1U);
+    sys_close((int)fd);
+    if (count <= 0) return -1;
+    value[count] = 0;
+    return string_starts_with(value, "Charging") ? 1 : 0;
 }
 
 static int read_battery_percent_path(const char *path) {
@@ -2237,17 +2202,7 @@ static int read_battery_percent_path(const char *path) {
 }
 
 static int read_battery_percent_direct(void) {
-    static const char *paths[] = {
-        "/sys/class/power_supply/battery/capacity",
-        "/sys/class/power_supply/axp20x-battery/capacity",
-    };
-    u32 index;
-
-    for (index = 0; index < sizeof(paths) / sizeof(paths[0]); index++) {
-        int result = read_battery_percent_path(paths[index]);
-        if (result >= 0) return result;
-    }
-    return -1;
+    return read_battery_percent_path("/sys/class/power_supply/battery/capacity");
 }
 
 static int read_battery_percent(void) {
@@ -6468,22 +6423,9 @@ static int handle_back(void) {
     return ACTION_NONE;
 }
 
-static void reset_input_latches(void) {
-    axis_x = 0;
-    axis_y = 0;
-}
-
 static void abandon_input(void) {
-    reset_input_latches();
     if (input_fd >= 0) sys_close(input_fd);
     input_fd = -1;
-}
-
-static int update_axis_latch(int *latch, int value) {
-    int next = value < 0 ? -1 : (value > 0 ? 1 : 0);
-    int direction = next && !*latch ? next : 0;
-    *latch = next;
-    return direction;
 }
 
 static int decode_navigation_event(const struct input_event *event,
@@ -6491,27 +6433,22 @@ static int decode_navigation_event(const struct input_event *event,
     *direction = 0;
     *steps = 0U;
     if (event->type == EV_KEY && event->value == 1) {
-        u16 page_up_button = h700_input ? H700_BTN_TL : MUOS_BTN_TL;
-        u16 page_down_button = h700_input ? H700_BTN_TR : MUOS_BTN_TR;
-
-        if (h700_input && (view == VIEW_GAMES || view == VIEW_FAVORITES) &&
+        if ((view == VIEW_GAMES || view == VIEW_FAVORITES) &&
             (event->code == H700_BTN_TL || event->code == H700_BTN_TR))
             return NAVIGATION_EVENT_NONE; /* slot: L/R switch shelves */
-        if (h700_input && (event->code == BTN_DPAD_UP ||
-                           event->code == BTN_DPAD_LEFT)) {
+        if (event->code == BTN_DPAD_UP || event->code == BTN_DPAD_LEFT) {
             *direction = -1;
             *steps = 1U;
             return NAVIGATION_EVENT_MOVEMENT;
         }
-        if (h700_input && (event->code == BTN_DPAD_DOWN ||
-                           event->code == BTN_DPAD_RIGHT)) {
+        if (event->code == BTN_DPAD_DOWN || event->code == BTN_DPAD_RIGHT) {
             *direction = 1;
             *steps = 1U;
             return NAVIGATION_EVENT_MOVEMENT;
         }
         if ((view == VIEW_SYSTEMS || view == VIEW_GAMES || view == VIEW_FAVORITES ||
              view == VIEW_MEDIA_CATEGORIES || view == VIEW_MEDIA_ENTRIES) &&
-            event->code == page_up_button) {
+            event->code == H700_BTN_TL) {
             *direction = -1;
             *steps = view == VIEW_SYSTEMS || view == VIEW_MEDIA_CATEGORIES
                          ? SYSTEM_ROWS : GAME_ROWS;
@@ -6519,53 +6456,30 @@ static int decode_navigation_event(const struct input_event *event,
         }
         if ((view == VIEW_SYSTEMS || view == VIEW_GAMES || view == VIEW_FAVORITES ||
              view == VIEW_MEDIA_CATEGORIES || view == VIEW_MEDIA_ENTRIES) &&
-            event->code == page_down_button) {
+            event->code == H700_BTN_TR) {
             *direction = 1;
             *steps = view == VIEW_SYSTEMS || view == VIEW_MEDIA_CATEGORIES
                          ? SYSTEM_ROWS : GAME_ROWS;
             return NAVIGATION_EVENT_MOVEMENT;
-        }
-    }
-
-    if (event->type == EV_ABS) {
-        if (event->code == ABS_HAT0X) {
-            *direction = update_axis_latch(&axis_x, event->value);
-            *steps = *direction ? 1U : 0U;
-            return *direction ? NAVIGATION_EVENT_MOVEMENT
-                              : NAVIGATION_EVENT_CONSUMED;
-        }
-        if (event->code == ABS_HAT0Y) {
-            *direction = update_axis_latch(&axis_y, event->value);
-            *steps = *direction ? 1U : 0U;
-            return *direction ? NAVIGATION_EVENT_MOVEMENT
-                              : NAVIGATION_EVENT_CONSUMED;
         }
     }
     return NAVIGATION_EVENT_NONE;
 }
 
 static int input_event_is_action_boundary(const struct input_event *event) {
-    u16 select_button;
-    u16 back_button;
-    u16 favorite_button;
     if (event->type != EV_KEY || event->value != 1) return 0;
-    select_button = h700_input ? BTN_EAST : BTN_SOUTH;
-    back_button = h700_input ? BTN_SOUTH : BTN_EAST;
-    favorite_button = h700_input ? BTN_NORTH : BUTTON_Y;
-    if (event->code == select_button || event->code == back_button)
+    if (event->code == BTN_EAST || event->code == BTN_SOUTH)
         return 1;
-    if (h700_input && (event->code == BTN_START || event->code == BTN_MODE))
+    if (event->code == BTN_START || event->code == BTN_MODE)
         return 1;
     return (view == VIEW_GAMES || view == VIEW_FAVORITES) &&
-           (event->code == favorite_button ||
-            (h700_input && (event->code == H700_BTN_TL || event->code == H700_BTN_TR)));
+           (event->code == BTN_NORTH ||
+            event->code == H700_BTN_TL || event->code == H700_BTN_TR);
 }
 
 #ifdef BIRD_PROFILE
 static int bird_profile_event_may_start(const struct input_event *event) {
-    if (event->type == EV_KEY && event->value == 1) return 1;
-    return event->type == EV_ABS &&
-           (event->code == ABS_HAT0X || event->code == ABS_HAT0Y);
+    return event->type == EV_KEY && event->value == 1;
 }
 #endif
 
@@ -6579,14 +6493,9 @@ static int handle_event(const struct input_event *event) {
         move_selection(direction, steps);
         return 0;
     }
-    if (navigation == NAVIGATION_EVENT_CONSUMED) return 0;
 
     if (event->type == EV_KEY && event->value == 1) {
-        u16 select_button = h700_input ? BTN_EAST : BTN_SOUTH;
-        u16 back_button = h700_input ? BTN_SOUTH : BTN_EAST;
-        u16 favorite_button = h700_input ? BTN_NORTH : BUTTON_Y;
-
-        if (event->code == select_button) {
+        if (event->code == BTN_EAST) { /* A */
 #ifdef BIRD_PROFILE
             int action;
             if (pending_launch.kind == PENDING_LAUNCH_NONE ||
@@ -6601,7 +6510,7 @@ static int handle_event(const struct input_event *event) {
             return select_current();
 #endif
         }
-        if (event->code == back_button) {
+        if (event->code == BTN_SOUTH) { /* B */
             if (pending_replacement == PENDING_REPLACEMENT_CONFIRM) {
                 dismiss_pending_replacement();
                 BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
@@ -6614,16 +6523,16 @@ static int handle_event(const struct input_event *event) {
         if (pending_replacement == PENDING_REPLACEMENT_CONFIRM)
             return ACTION_NONE;
         if ((view == VIEW_GAMES || view == VIEW_FAVORITES) &&
-            event->code == favorite_button) {
+            event->code == BTN_NORTH) {
             toggle_current_favorite();
             return 0;
         }
-        if (h700_input && (view == VIEW_GAMES || view == VIEW_FAVORITES) &&
+        if ((view == VIEW_GAMES || view == VIEW_FAVORITES) &&
             (event->code == H700_BTN_TL || event->code == H700_BTN_TR)) {
             slot_switch_shelf(event->code == H700_BTN_TR ? 1 : -1);
             return 0;
         }
-        if (h700_input && (event->code == BTN_START || event->code == BTN_MODE)) {
+        if (event->code == BTN_START || event->code == BTN_MODE) {
             if (view == VIEW_TOOLS)
                 slot_close_settings();
             else
@@ -6680,14 +6589,6 @@ static int handle_batched_input_event(struct navigation_batch *batch,
             (batch->event_count >= NAVIGATION_BATCH_MAX_EVENTS ||
              batch->record_count >= NAVIGATION_BATCH_MAX_RECORDS))
             finish_navigation_batch(batch);
-        return ACTION_NONE;
-    }
-    if (navigation == NAVIGATION_EVENT_CONSUMED) {
-        if (batch->active) {
-            batch->record_count++;
-            if (batch->record_count >= NAVIGATION_BATCH_MAX_RECORDS)
-                finish_navigation_batch(batch);
-        }
         return ACTION_NONE;
     }
 
@@ -7280,125 +7181,26 @@ static void load_favorites_and_update_view(void) {
     }
 }
 
-static void set_input_path(int index) {
-    static const char prefix[] = "/dev/input/event";
-    int position = 0;
-    while (prefix[position]) {
-        input_path[position] = prefix[position];
-        position++;
-    }
-    if (index >= 10) input_path[position++] = (char)('0' + index / 10);
-    input_path[position++] = (char)('0' + index % 10);
-    input_path[position] = 0;
-}
-
-static int fixed_input_scan_index(int order) {
-    int index;
-    if (!order) return PREFERRED_INPUT_EVENT;
-    index = order - 1;
-    return index >= PREFERRED_INPUT_EVENT ? index + 1 : index;
-}
-
-static int input_words_equal(const u64 *left, const u64 *right, u32 count) {
-    u32 index;
-
-    for (index = 0U; index < count; index++) {
-        if (left[index] != right[index]) return 0;
-    }
-    return 1;
-}
-
-static int h700_input_contract_matches(int fd) {
-    static const u64 expected_key[BIRD_DEVICE_INPUT_KEY_BITMAP_WORD_COUNT] =
-        BIRD_DEVICE_INPUT_KEY_BITMAP_WORDS;
-    static const u64 expected_ff[BIRD_DEVICE_INPUT_FF_BITMAP_WORD_COUNT] =
-        BIRD_DEVICE_INPUT_FF_BITMAP_WORDS;
-    struct input_id id;
-    u64 event_bits = 0U;
-    u64 key_bits[BIRD_DEVICE_INPUT_KEY_BITMAP_WORD_COUNT] = {0U};
-    u64 absolute_bits = 0U;
-    u64 force_feedback_bits[BIRD_DEVICE_INPUT_FF_BITMAP_WORD_COUNT] = {0U};
-
-    if (sys_ioctl(fd, EVIOCGID, &id) < 0 ||
-        sys_ioctl(fd, EVIOCGBIT_EV, &event_bits) < 0 ||
-        sys_ioctl(fd, EVIOCGBIT_KEY, key_bits) < 0 ||
-        sys_ioctl(fd, EVIOCGBIT_ABS, &absolute_bits) < 0 ||
-        sys_ioctl(fd, EVIOCGBIT_FF, force_feedback_bits) < 0)
-        return 0;
-    return id.bus == BIRD_DEVICE_INPUT_BUS &&
-           id.vendor == BIRD_DEVICE_INPUT_VENDOR &&
-           id.product == BIRD_DEVICE_INPUT_PRODUCT &&
-           id.version == BIRD_DEVICE_INPUT_VERSION &&
-           event_bits == BIRD_DEVICE_INPUT_EV_BITMAP &&
-           input_words_equal(key_bits, expected_key,
-                             BIRD_DEVICE_INPUT_KEY_BITMAP_WORD_COUNT) &&
-           absolute_bits == BIRD_DEVICE_INPUT_ABS_BITMAP &&
-           input_words_equal(force_feedback_bits, expected_ff,
-                             BIRD_DEVICE_INPUT_FF_BITMAP_WORD_COUNT);
-}
-
-static int try_fixed_input_index(int index) {
-    char name[128];
-
-    set_input_path(index);
-    input_fd = (int)fixed_open(input_path, O_RDONLY | O_NONBLOCK);
+/* The built-in gamepad is always this node: the kernel numbers it before
+ * /init runs and no other device can take the number
+ * (docs/KERNEL_SPECIALIZATION.md, "Kernel entry to /init"). */
+static int try_fixed_input(void) {
+    input_fd = (int)fixed_open(BIRD_DEVICE_INPUT_NODE, O_RDONLY | O_NONBLOCK);
     if (input_fd < 0) {
         input_fd = -1;
         return -1;
     }
-
-    name[0] = 0;
-    if (sys_ioctl(input_fd, EVIOCGNAME_128, name) < 0) name[0] = 0;
-    name[127] = 0;
-    if (string_equal(name, "muOS-Keys")) {
-        h700_input = 0;
-        goto found;
-    }
-    if (string_equal(name, BIRD_DEVICE_INPUT_NAME) &&
-        h700_input_contract_matches(input_fd)) {
-        h700_input = 1;
-        goto found;
-    }
-    sys_close(input_fd);
-    input_fd = -1;
-    return -1;
-
-found:
     BIRD_PROFILE_INPUT_OPENED();
-    reset_input_latches();
     input_ready_ms = boot_ms();
     return 0;
 }
 
-static int open_fixed_input_once(void) {
-    int order;
+static int input_event_name_matches(const char *name, u32 length) {
+    static const char node[] = BIRD_DEVICE_INPUT_NODE;
+    const char *expected = node + sizeof("/dev/input/") - 1U;
 
-    for (order = 0; order < INPUT_EVENT_SCAN_COUNT; order++) {
-        if (try_fixed_input_index(fixed_input_scan_index(order)) == 0)
-            return 0;
-    }
-    return -1;
-}
-
-static int fixed_input_event_index(const char *name, u32 length) {
-    static const char prefix[] = "event";
-    u32 position = 0U;
-    int index = 0;
-
-    while (prefix[position]) {
-        if (position >= length || name[position] != prefix[position])
-            return -1;
-        position++;
-    }
-    if (position >= length || name[position] < '0' || name[position] > '9')
-        return -1;
-    while (position < length && name[position] >= '0' && name[position] <= '9') {
-        index = index * 10 + (name[position] - '0');
-        if (index >= INPUT_EVENT_SCAN_COUNT) return -1;
-        position++;
-    }
-    if (position >= length || name[position] != 0) return -1;
-    return index;
+    return length >= sizeof(node) - (sizeof("/dev/input/") - 1U) &&
+           string_equal(name, expected);
 }
 
 static int open_fixed_input_watch(void) {
@@ -7445,18 +7247,13 @@ static int wait_fixed_input_watch(int watch_fd) {
                     struct inotify_event *event =
                         (struct inotify_event *)(event_buffer + offset);
                     u64 record_bytes = sizeof(*event) + event->len;
-                    int index;
 
                     if (record_bytes > (u64)count - offset) return -1;
-                    if (event->mask & IN_Q_OVERFLOW) {
-                        if (open_fixed_input_once() == 0) return 0;
-                    } else if ((event->mask & (IN_CREATE | IN_MOVED_TO)) &&
-                               event->len) {
-                        index = fixed_input_event_index(event->name,
-                                                        event->len);
-                        if (index >= 0 && try_fixed_input_index(index) == 0)
-                            return 0;
-                    }
+                    if (((event->mask & IN_Q_OVERFLOW) ||
+                         ((event->mask & (IN_CREATE | IN_MOVED_TO)) &&
+                          input_event_name_matches(event->name, event->len))) &&
+                        try_fixed_input() == 0)
+                        return 0;
                     offset += record_bytes;
                 }
                 if (offset != (u64)count) return -1;
@@ -7470,23 +7267,23 @@ static int open_fixed_input_poll_fallback(void) {
     u64 deadline = boot_ms() + DEVICE_WAIT_MS;
 
     while (boot_ms() < deadline) {
-        if (open_fixed_input_once() == 0) return 0;
+        if (try_fixed_input() == 0) return 0;
         sys_nanosleep(1000000L);
     }
     return -1;
 }
 
-/* On both boot and return the built-in gamepad is usually present.
- * A miss still needs the full scan AFTER registration to cover devices
- * created between the speculative open and inotify_add_watch. Leave the
- * watch armed across framebuffer setup only if still waiting for input. */
+/* On both boot and return the built-in gamepad is usually present: one open.
+ * A miss needs a second try AFTER registration, to cover a node created
+ * between the speculative open and inotify_add_watch. Leave the watch armed
+ * across framebuffer setup only if still waiting for input. */
 static int preopen_fixed_input(int *pending_watch) {
     int input_watch_fd;
 
     *pending_watch = -1;
-    if (try_fixed_input_index(PREFERRED_INPUT_EVENT) == 0) return 1;
+    if (try_fixed_input() == 0) return 1;
     input_watch_fd = open_fixed_input_watch();
-    if (open_fixed_input_once() == 0) {
+    if (try_fixed_input() == 0) {
         if (input_watch_fd >= 0) sys_close(input_watch_fd);
         return 1;
     }
@@ -7613,13 +7410,8 @@ static int open_fixed_framebuffer(void) {
 }
 
 static void log_input_ready(void) {
-    log_text("input ");
-    log_text(input_path);
-    log_text(" name=");
-    log_text(h700_input ? BIRD_DEVICE_INPUT_NAME : "muOS-Keys");
-    log_text(" map=");
-    log_text(h700_input ? "mainline-h700" : "vendor-muos");
-    log_text(" ready_boot_ms=");
+    log_text("input " BIRD_DEVICE_INPUT_NODE " name=" BIRD_DEVICE_INPUT_NAME
+             " map=mainline-h700 ready_boot_ms=");
     log_number(input_ready_ms);
     log_text("\n");
 }

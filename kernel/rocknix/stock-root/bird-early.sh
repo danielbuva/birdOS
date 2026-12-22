@@ -3,10 +3,9 @@
 # alive across switch_root. Its retained mount descriptors follow /dev, /sys,
 # /run and storage; the systemd supervisor adopts its existing PID.
 
-# Only PID 1 sources this file inside bird_start. Ash locals follow
-# the calling function, including assignments from set_early_brightness.
+# Only PID 1 sources this file inside bird_start.
 if [ "${1:-}" = init-start ]; then
-	local BUSYBOX RUN PID_FILE LOG LAUNCHER JOYPAD BACKLIGHT MAX RAW COUNT
+	local BUSYBOX RUN PID_FILE LOG LAUNCHER BACKLIGHT
 	local STORAGE_MARKER STORAGE_SIGNAL STORAGE_FIFO WATCHDOG_DISARM
 	local BIRD_FRESH_FIFO="${BIRD_FRESH_FIFO:-}"
 	local WATCHDOG_PID_FILE WATCHDOG_SECONDS WATCHDOG_PERSIST_DELAY
@@ -17,7 +16,6 @@ RUN=/run/bird
 PID_FILE=$RUN/initramfs-launcher.pid
 LOG=$RUN/initramfs-launcher.log
 LAUNCHER=/opt/bird/bird-launcher
-JOYPAD=/opt/bird/rocknix-singleadc-joypad.ko
 BACKLIGHT=/sys/class/backlight/backlight
 STORAGE_MARKER=$RUN/bird-storage-anchor-ready
 STORAGE_SIGNAL=$RUN/bird-storage-ready
@@ -25,20 +23,6 @@ WATCHDOG_DISARM=$RUN/boot-watchdog-disarmed
 WATCHDOG_PID_FILE=$RUN/boot-watchdog.pid
 WATCHDOG_SECONDS=30
 WATCHDOG_PERSIST_DELAY=5
-
-set_early_brightness() {
-	IFS= read -r MAX <"$BACKLIGHT/max_brightness"
-	RAW=$(((10 * MAX + 50) / 100))
-	[ "$RAW" -lt 1 ] && RAW=1
-	# Linux takes ownership of the inherited U-Boot PWM. Store the proven
-	# cold-start level before unblanking so power-on cannot expose the driver's
-	# unrelated default. Unlike resume, cold boot stays at this level and needs
-	# no timed strike or second brightness write.
-	printf '%s\n' "$RAW" >"$BACKLIGHT/brightness"
-	if [ -w "$BACKLIGHT/bl_power" ]; then
-		printf '%s\n' 0 >"$BACKLIGHT/bl_power"
-	fi
-}
 
 case "${1:-}" in
 	start|init-start)
@@ -64,24 +48,12 @@ case "${1:-}" in
 			if [ "$STORAGE_FIFO" != ready ]; then
 				printf '%s\n' 'early_storage_fifo=failed'
 			fi
-			if [ -d /sys/bus/platform/drivers/rocknix-singleadc-joypad ]; then
-				:
-			elif [ -f "$JOYPAD" ] && $BUSYBOX insmod "$JOYPAD" 2>&1; then
-				:
-			else
-				printf '%s\n' 'early_input_module=failed'
-				$BUSYBOX dmesg | $BUSYBOX tail -n 30
-			fi
-			COUNT=0
-			while [ "$COUNT" -lt 500 ]; do
-				if [ -r "$BACKLIGHT/max_brightness" ] && \
-					[ -w "$BACKLIGHT/brightness" ]; then
-					set_early_brightness
-					break
-				fi
-				$BUSYBOX usleep 1000
-				COUNT=$((COUNT + 1))
-			done
+			# The pad and the backlight are kernel built-ins of the one device,
+			# probed before init runs. Linux takes over U-Boot's PWM blanked at
+			# an unrelated level, so store ten percent of 2499 before
+			# unblanking. Cold boot stays there and needs no second write.
+			printf '%s\n' 250 >"$BACKLIGHT/brightness"
+			printf '%s\n' 0 >"$BACKLIGHT/bl_power"
 			# LED state is diagnostic-only. Inspect it only on later storage or
 			# ownership failure, never between display preparation and launcher
 			# dispatch.

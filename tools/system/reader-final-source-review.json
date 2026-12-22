@@ -1,0 +1,100 @@
+{
+  "providers/drastic.tar.gz": {
+    "evidence": [
+      "docs/ALPHA.md: included without confirmed author permission; docs/DISTRIBUTION_READINESS.md: owner decision and unresolved redistribution gate",
+      "tools/system/providers.sh and tools/system/install-providers.sh: prebuilt binary, stripped output hash expected by recipe; separate source-built wrapper, not emulator source",
+      "Bundled LICENSE.txt points to a forum archive PDF about Raspberry Pi/RetroPie; text of archived February 2017 author post asks not to distribute semi-closed beta; later May 2017 response accepts retaining it in RetroPie. No matched grant for birdOS or this exact AArch64 binary established. Keep redistribution-unconfirmed.",
+      "Bundled emulator README states source is closed; no emulator source provided in exact archive. No outreach performed.",
+      "Custom BIOS replacement readme names Gilead Kutnick and BSD-2-Clause-style terms, but exact bundle contains BIOS binaries and readme, not corresponding assembly/Makefile; this notice does not authorize the emulator binary, game database, logos, or cheat data.",
+      "providers/drastic.tar.gz:drastic/drastic_aarch64/LICENSE.pdf, sha256:697815a8d51d416deb7e5e83ba763e8fb9dae0f7f6f74de12ca2a88a554f4e0a (archive member; not republished or executed)",
+      "providers/drastic.tar.gz:drastic/drastic_aarch64/LICENSE.txt, sha256:c8975ce10800d13f03714d0a86596a48209f4620c7590860c2b8251e68769749 (archive member; not republished or executed)",
+      "providers/drastic.tar.gz:drastic/drastic_aarch64/drastic, sha256:dab3275ef772451b9235b78e64b2d0d041a28ac22937668231088c76b709e218 (archive member; not republished or executed)",
+      "providers/drastic.tar.gz:drastic/drastic_aarch64/drastic_logo_0.raw, sha256:b0dd0be2ae50cae4d2940d6bbdd4efdcf973c91a7bc1943970bb5ff6b860e2eb (archive member; not republished or executed)",
+      "providers/drastic.tar.gz:drastic/drastic_aarch64/drastic_logo_1.raw, sha256:3dfe0b34d12199fa7893587bf2a1a675e1f545b5d8ca040d13c4bc452e4492c7 (archive member; not republished or executed)",
+      "providers/drastic.tar.gz:drastic/drastic_aarch64/drastic_readme.txt, sha256:71a7ed35ac568fa9181ffafdd709d93e42ed39f123d13fca5250482842d36fd4 (archive member; not republished or executed)",
+      "providers/drastic.tar.gz:drastic/drastic_aarch64/game_database.xml, sha256:799fa38ede70742fa8ca297e295caf3b878d0c7ee34643f1f4499d59b7ee4123 (archive member; not republished or executed)",
+      "providers/drastic.tar.gz:drastic/drastic_aarch64/system/drastic_bios_arm7.bin, sha256:6ad5072c3920fd6c8eba2c49d2dd058c296564a11d6013807124a919cf0d66e6 (archive member; not republished or executed)",
+      "providers/drastic.tar.gz:drastic/drastic_aarch64/system/drastic_bios_arm9.bin, sha256:0a4e88c5dfd20ce669b8df45d009974f23fe7cb9b1f2148dbf30b6445eca9bc5 (archive member; not republished or executed)",
+      "providers/drastic.tar.gz:drastic/drastic_aarch64/system/drastic_bios_readme.txt, sha256:ae30cfa598415a01657dcc7c49d639eb76ab1cf175f2de85457e49d26d25865a (archive member; not republished or executed)",
+      "providers/drastic.tar.gz:drastic/drastic_aarch64/usrcheat.dat, sha256:a69264226312f584caf43343d27f0d38213d4fb01758ca01880f509c98fbeb29 (archive member; not republished or executed)",
+      "Exact archive contains 11 files, 17483499 uncompressed bytes; source and installed-candidate correspondence not established"
+    ],
+    "license": "Closed-source emulator by Exophase; historical Raspberry Pi/RetroPie redistribution discussion does not establish permission for the exact birdOS AArch64 binary. Separate custom BIOS notice BSD-2-Clause style; other asset/data rights unresolved.",
+    "patches": [
+      "tools/system/install-providers.sh: strips the staged emulator binary (not performed; expected stripped identity in recipe)",
+      "tools/system/providers.sh: drastic-touch.patch and drastic-save.c apply to separately built libdrastouch wrapper, not the prebuilt emulator"
+    ],
+    "restriction": "redistribution-unconfirmed",
+    "sha256": "b7bbeb7493bcc355619880c0929cf2709e264f0785ab709a9c305e73b1199b30"
+  },
+  "providers/reader-djvulibre.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/reader-djvulibre.tar:COPYING, sha256:8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+      "providers/reader-djvulibre.tar:COPYRIGHT, sha256:aca12808fc2c0c9d67ac550bc52864863eff8c92d3fc505fdf16d3a5903dbdb6",
+      "providers/reader-djvulibre.tar:libdjvu/DjVuDocument.cpp, sha256:b1d33baf9cd63eec462cc52a49c1fce9b1e8b8bc2f1645ae7ef77ebfeecb8260",
+      "providers/reader-djvulibre.tar:debian/copyright, sha256:4d4f31af027e78fc17fe2a4250a5284e041608465141e64dec26551fa5092d8a",
+      "providers/reader-djvulibre.tar:doc/lizard2002.djvu, sha256:ec39e6a3017eda55ea5b55712b1c12f982178e82cdd22ef95bb304acb2fc438a",
+      "providers/reader-djvulibre.tar:doc/lizard2007.djvu, sha256:3afb3ada18f56b65cd5c215da44d14256e9882365355df39025ac07456275f71",
+      "providers/koreader-base.tgz:thirdparty/djvulibre/CMakeLists.txt, sha256:948d216d0310f193ad4b480d4fa7ff3b7ac1235e82c0b40687647d31bcadf81b",
+      "providers/koreader-base.tgz:thirdparty/djvulibre/djvulibre-no-locale-mangling.patch, sha256:eb74d24aa9b3086df73bf0511998464380d210b9bd093b007517d02dfec85746",
+      "providers/koreader-base.tgz:thirdparty/djvulibre/no_references_to_install_dir.patch, sha256:e6bd604d8d9333182399ce9b6ba8c53d05c7fd14f7529552f1ea0d0a9d10807f",
+      "providers/koreader-base.tgz:thirdparty/djvulibre/android.patch, sha256:40c9e5aafa94cb69e73831ad471b866b9445c50accf23418dd2c58780d88fe7c",
+      "KOReader recipe explicitly builds and installs libdjvu static; match linked combination, source/notice requirements and scoped patent notice on actual candidate; no legal verdict"
+    ],
+    "license": "GPL-2.0-or-later source headers; LizardTech original-code patent grant expressly scoped, not unrestricted further modification/combination rights",
+    "patches": [
+      "koreader-base.tgz:thirdparty/djvulibre/djvulibre-no-locale-mangling.patch (recipe-selected; not replayed)",
+      "koreader-base.tgz:thirdparty/djvulibre/no_references_to_install_dir.patch (recipe-selected; not replayed)",
+      "koreader-base.tgz:thirdparty/djvulibre/android.patch (Android only; not replayed)",
+      "koreader-base.tgz:thirdparty/djvulibre/CMakeLists.txt (autogen.sh generation with NOCONFIGURE=1; not run)"
+    ],
+    "restriction": "redistribution-limited",
+    "sha256": "255b230dfa570d73fbc3c78ba054933ee81dbe62e300b4c5cad54e2cf71db60b"
+  },
+  "providers/reader-leptonica.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/reader-leptonica.tar:leptonica-license.txt, sha256:87829abb5bbb00b55a107365da89e9a33f86c4250169e5a1e5588505be7d5806",
+      "providers/reader-leptonica.tar:src/leptonica-license.txt, sha256:87829abb5bbb00b55a107365da89e9a33f86c4250169e5a1e5588505be7d5806",
+      "providers/reader-leptonica.tar:src/allheaders.h, sha256:325d7c992d6906d316d22be8cc5ccf75fd46aaeccf37a864447a01f02d4e6142",
+      "providers/reader-leptonica.tar:src/pix1.c, sha256:17b85ddd02229573b379c1c6111c8cf80aad3d7ec8190018db615501b22c3a7e",
+      "providers/koreader-base.tgz:thirdparty/leptonica/CMakeLists.txt, sha256:c3948a40f7255e371a575c6d7d2f33917245682e3d0fb07c3e3c52d51bd1d6e0",
+      "providers/koreader-base.tgz:thirdparty/leptonica/k2pdfopt.patch, sha256:54da423179c17baa4d515ecccbd3feba4e4bc805a210ffe301ba59e893cbe0d0",
+      "providers/koreader-base.tgz:thirdparty/leptonica/cmake_tweaks.patch, sha256:409ce5bab126a790de9ab78b8ac09a737e51ee363b8232a37a63106f38607fad",
+      "providers/koreader-base.tgz:thirdparty/leptonica/fmemopen-arm-compat-symbol.patch, sha256:973c96ef3bf87719e5a2c3612f538e2f3f600e0d2d31af471042ebbade2821f7",
+      "Recipe condition must be resolved on canonical toolchain; no compile, patch replay or installed closure claim"
+    ],
+    "license": "BSD-2-Clause-style notices; per-file and external dependency notices still require candidate match",
+    "patches": [
+      "koreader-base.tgz:thirdparty/leptonica/k2pdfopt.patch (recipe-selected; not replayed)",
+      "koreader-base.tgz:thirdparty/leptonica/cmake_tweaks.patch (recipe-selected; not replayed)",
+      "koreader-base.tgz:thirdparty/leptonica/fmemopen-arm-compat-symbol.patch (conditional Linux/non-emulation toolchain symbol compile probe only; not replayed)"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "c01376bce0379d4ea4bc2ec5d5cbddaa49e2f06f88242619ab8c059e21adf233"
+  },
+  "providers/reader-tesseract.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/reader-tesseract.tar:LICENSE, sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "providers/reader-tesseract.tar:README.md, sha256:8970df9cdfe0e497930f7da0a1ba4f46a8dc6e9dc69869294ce82374a940a21f",
+      "providers/reader-tesseract.tar:src/api/baseapi.cpp, sha256:66821c21b5c6933f6ce640633dd39cfb6cbcd577df503780d9140aeb0d8f90e2",
+      "providers/koreader-base.tgz:thirdparty/tesseract/CMakeLists.txt, sha256:e33f9bab2f50ea4399db76add822455581c0202c450f2205c5405fb5c64a2f1b",
+      "providers/koreader-base.tgz:thirdparty/tesseract/k2pdfopt.patch, sha256:e99618788df380e36e82ea2dbe51a1f5b69fb6e767242c15b8ac516c76e422b3",
+      "providers/koreader-base.tgz:thirdparty/tesseract/cmake_tweaks.patch, sha256:456440ee4e92fb8556ce906d2c47a43880ea4469e887b5206ae76414d173fc11",
+      "providers/koreader-base.tgz:thirdparty/tesseract/fix-old-tc-build.patch, sha256:777f053ad39725cb5d61dc62a4e427a488131f6fd32eefa5f3855f39d0dbd810",
+      "providers/koreader-base.tgz:thirdparty/tesseract/no_debug_fonts.patch, sha256:771486839dbee80162a9535531fed59a4db6faddcbd3a703cc5f02f721aeb2c3",
+      "Recipe disables training tools and debug fonts; actual staged model/training data and dependency licenses still require candidate review"
+    ],
+    "license": "Apache-2.0 repository code; separate Leptonica and other dependency/training data terms",
+    "patches": [
+      "koreader-base.tgz:thirdparty/tesseract/k2pdfopt.patch (recipe-selected; not replayed)",
+      "koreader-base.tgz:thirdparty/tesseract/cmake_tweaks.patch (recipe-selected; not replayed)",
+      "koreader-base.tgz:thirdparty/tesseract/fix-old-tc-build.patch (recipe-selected; not replayed)",
+      "koreader-base.tgz:thirdparty/tesseract/no_debug_fonts.patch (recipe-selected; not replayed)"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "f2fb34ca035b6d087a42875a35a7a5c4155fa9979c6132365b1e5a28ebc3fc11"
+  }
+}

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Optional Debian amd64 QEMU lab. Never mount a device or use a real release."""
 import argparse
-import hashlib
 from concurrent.futures import ThreadPoolExecutor
 import lzma
 import os
@@ -18,9 +17,9 @@ HERE = Path(__file__).resolve().parent
 PROVISION = HERE.parent/"provision"
 sys.path.insert(0, str(PROVISION))
 import offline as update
+from fat_cut_check import check_cut as check_disposable_cut, fat_duplicates
 
 CUTS = ("file", "runtime", "boot", "rename", "activated", "cleanup", "revert", "repair", "restore")
-fat_duplicates = runpy.run_path(str(HERE.parents[2]/"bird-card-sync.py"))["fat_duplicates"]
 
 
 def fixtures(root, tmp, one_build=False):
@@ -171,28 +170,8 @@ def boot(config, tmp, disks, action, ram):
 
 
 def check_cut(disks):
-    # Never auto-repair a card. On a second, disposable copy of this known
-    # FAT32 image accept only a dirty-bit repair, verified byte for byte.
-    flash, data = disks
-    update.require(not fat_duplicates(str(flash)), "duplicate FAT short names after power cut")
-    subprocess.run(["fsck.exfat", "-n", data], check=True, stdout=subprocess.DEVNULL)
-    status = subprocess.run(["fsck.fat", "-n", flash], stdout=subprocess.PIPE)
-    if status.returncode == 0:
-        return "clean"
-    with flash.open("rb") as f:
-        prefix = f.read(66)
-        update.require(status.returncode == 1 and prefix[65] == 1, "unexpected FAT32 damage")
-        expected = hashlib.sha256(prefix[:65] + b"\0")
-        for buf in iter(lambda: f.read(1 << 20), b""):
-            expected.update(buf)
-    checked = flash.with_suffix(".checked")
-    subprocess.run(["cp", "--reflink=auto", "--sparse=always", flash, checked], check=True)
-    result = subprocess.run(["fsck.fat", "-a", checked], stdout=subprocess.PIPE)
-    update.require(result.returncode in (0, 1) and update.record(checked)[1] == expected.hexdigest(),
-                   "unhandled FAT32 changes after interruption: " + result.stdout.decode(errors="replace"))
-    subprocess.run(["fsck.fat", "-n", checked], check=True, stdout=subprocess.DEVNULL)
-    checked.replace(flash)
-    return "FAT dirty bit only"
+    # These are the disposable per-trial volumes, never an owner card.
+    return check_disposable_cut(disks, normalize=True)
 
 
 def run(config, tmp):

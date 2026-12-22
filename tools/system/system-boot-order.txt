@@ -167,7 +167,6 @@ usr/lib/libretro/beetle_pce_fast_libretro.info 50
 usr/lib/libretro/beetle_vb_libretro.info 50
 usr/lib/libretro/beetle_wswan_libretro.info 50
 usr/lib/libretro/cap32_libretro.info 50
-usr/lib/libretro/desmume_libretro.info 50
 usr/lib/libretro/dosbox_pure_libretro.info 50
 usr/lib/libretro/fake08_libretro.info 50
 usr/lib/libretro/fbneo_libretro.info 50
@@ -180,7 +179,6 @@ usr/lib/libretro/gambatte_libretro.so 50
 usr/lib/libretro/gearcoleco_libretro.info 50
 usr/lib/libretro/gearsystem_libretro.info 50
 usr/lib/libretro/genesis_plus_gx_libretro.info 50
-usr/lib/libretro/gpsp_libretro.info 50
 usr/lib/libretro/gw_libretro.info 50
 usr/lib/libretro/handy_libretro.info 50
 usr/lib/libretro/mame2003_plus_libretro.info 50
@@ -188,7 +186,6 @@ usr/lib/libretro/mgba_libretro.info 50
 usr/lib/libretro/mupen64plus_next_libretro.info 50
 usr/lib/libretro/neocd_libretro.info 50
 usr/lib/libretro/nestopia_libretro.info 50
-usr/lib/libretro/pcsx_rearmed32_libretro.info 50
 usr/lib/libretro/pcsx_rearmed_libretro.info 50
 usr/lib/libretro/picodrive_libretro.info 50
 usr/lib/libretro/pokemini_libretro.info 50

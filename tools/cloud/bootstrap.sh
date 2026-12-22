@@ -183,7 +183,7 @@ doctor() {
         docker run --rm --platform linux/arm64 --pull missing ubuntu:24.04 true >/dev/null 2>&1 &&
             ok 'arm64 containers' || no 'arm64 containers (binfmt/qemu-user-static)'
         docker run --rm --platform linux/arm/v7 --pull missing ubuntu:24.04 true >/dev/null 2>&1 &&
-            ok 'armhf containers (saves-armhf, apps-armhf)' || no 'armhf containers'
+            ok 'armhf containers (apps-armhf)' || no 'armhf containers'
         local vols
         vols=$(docker volume ls -q | grep -E '^bird-' | tr '\n' ' ')
         [ -n "$vols" ] && echo "      build volumes: $vols"

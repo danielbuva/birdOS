@@ -58,8 +58,12 @@ def find_root_timestamp(blob: bytes) -> int:
     ) = struct.unpack_from(">10I", blob)
     if magic != FDT_MAGIC:
         fail("FIT magic is invalid")
-    if total_size != len(blob):
+    if total_size > len(blob):
         fail(f"FIT size is not exact ({total_size} != {len(blob)})")
+    # Images may follow the header (jump/patches/fit-direct.patch).
+    file_size = len(blob)
+    blob = blob[:total_size]
+    external: dict[str, dict[str, int]] = {}
     if version != 17 or last_compatible_version != 2:
         fail("FIT version authority changed")
     if reserve_offset < FDT_HEADER_BYTES or reserve_offset % 8:
@@ -158,6 +162,12 @@ def find_root_timestamp(blob: bytes) -> int:
             if name in properties[path]:
                 fail(f"duplicate FIT property: {path}:{name}")
             properties[path].add(name)
+            if name in ("data-offset", "data-size"):
+                if length != 4:
+                    fail(f"FIT property is not four bytes: {path}:{name}")
+                external.setdefault(path, {})[name] = struct.unpack_from(
+                    ">I", blob, position
+                )[0]
             if name == "timestamp":
                 if path != "/":
                     fail(f"FIT timestamp property is not root-level: {path}")
@@ -179,6 +189,15 @@ def find_root_timestamp(blob: bytes) -> int:
         fail("FIT structure is missing its end token")
     if any(blob[position:structure_end]):
         fail("FIT structure tail is not zero")
+    data_end = total_size
+    for path, image in external.items():
+        if len(image) != 2:
+            fail(f"FIT image lacks its data offset or size: {path}")
+        start = ((total_size + 3) & ~3) + image["data-offset"]
+        data_end = max(data_end, start + image["data-size"])
+    # mkimage pads the last image to at most one card sector.
+    if not data_end <= file_size < data_end + 512:
+        fail(f"FIT size is not exact ({data_end} != {file_size})")
     if timestamp_offset is None:
         fail("FIT root timestamp property is missing")
     return timestamp_offset

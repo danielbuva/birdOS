@@ -24,6 +24,7 @@ REQUIRED = {
     "framebuffer.stride": ("u32", "BIRD_DEVICE_FB_STRIDE"),
     "framebuffer.mapping_bytes": ("u32", "BIRD_DEVICE_FB_MAPPING_BYTES"),
     "framebuffer.pixel_format": ("string", "BIRD_DEVICE_FB_PIXEL_FORMAT"),
+    "input.node": ("string", "BIRD_DEVICE_INPUT_NODE"),
     "input.preferred_event": ("u32", "BIRD_DEVICE_INPUT_PREFERRED_EVENT"),
     "input.scan_count": ("u32", "BIRD_DEVICE_INPUT_SCAN_COUNT"),
     "input.name": ("string", "BIRD_DEVICE_INPUT_NAME"),
@@ -146,6 +147,8 @@ def parse_contract(path: pathlib.Path) -> dict[str, tuple[str, str]]:
     extra = sorted(set(result) - set(REQUIRED))
     if missing or extra:
         raise SystemExit(f"contract key mismatch; missing={missing}, extra={extra}")
+    if result["input.node"][1] != f"/dev/input/event{result['input.preferred_event'][1]}":
+        raise SystemExit("input.node and input.preferred_event name different devices")
     return result
 
 

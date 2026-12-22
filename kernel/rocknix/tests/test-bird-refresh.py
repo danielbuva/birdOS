@@ -20,16 +20,22 @@ assert set(l[:3] for l in patch.splitlines() if l.startswith(("--- ", "+++ "))) 
 assert {l for l in patch.splitlines() if l.startswith("+++ ")} == {"+++ b/gfx/drivers_context/drm_ctx.c"}
 
 added = [l[1:] for l in patch.splitlines() if l.startswith("+") and not l.startswith("+++")]
-start = added.index("static drmModeModeInfo *bird_content_mode(unsigned black_frame_insertion)")
+start = added.index("static drmModeModeInfo *bird_content_mode(unsigned black_frame_insertion, bool doubled)")
 end = start + added[start:].index("}") + 1
 function = "\n".join(added[start:end])
 # The quiet refresh update must stay in the patch and must not show a notice.
 assert any("configuration_set_float(settings, settings->floats.video_refresh_rate, hz);" in l
            for l in added)
+# The GL drivers replace an automatic size with the lit one before they call,
+# so the choice must hang on the settings, not on 0 x 0 arriving.
+assert any("&& !settings->uints.video_fullscreen_x" in l for l in added)
+assert any("width  == g_drm_connector->modes[0].hdisplay" in l for l in added)
+assert any("settings->uints.video_swap_interval == 0);" in l for l in added)
 assert not any("video_monitor_set_refresh_rate" in l or "runloop_msg_queue_push" in l for l in added)
 
 HARNESS = r"""
 #include <math.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -80,10 +86,11 @@ static drmModeModeInfo m(uint32_t khz, uint16_t hfp, uint16_t w, uint16_t h)
     return x;
 }
 
+static bool doubled;
 static int pick(double fps, unsigned bfi, drmModeModeInfo *modes, int n)
 {
     panel.modes = modes; panel.count_modes = n; video.av_info.timing.fps = fps;
-    return (int)(bird_content_mode(bfi) - modes);
+    return (int)(bird_content_mode(bfi, doubled) - modes);
 }
 
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "line %d: %s\n", __LINE__, #c); return 1; } } while (0)
@@ -142,6 +149,25 @@ int main(void)
     tv_state = DRM_MODE_UNKNOWNCONNECTION; CHECK(pick(GBA, 0, v1, 3) == 0);
     tv_state = DRM_MODE_DISCONNECTED; tv_fails = 1; CHECK(pick(GBA, 0, v1, 3) == 0); tv_fails = 0;
     res_fails = 1; CHECK(pick(GBA, 0, v1, 3) == 0); res_fails = 0;
+    /* Twice the rate, when asked for: the game never runs further off its own
+     * speed than without it. */
+    drmModeModeInfo twice[] = { all[0], all[1], all[2], all[2], all[6], all[6] };
+    twice[3].clock = twice[5].clock = 52000;          /* 119.457 and 100.003 Hz */
+    CHECK(pick(60.0, 0, stock, 2) == 0);
+    doubled = true;
+    CHECK(pick(60.0, 0, stock, 2) == 1);
+    CHECK(pick(GBA, 0, stock, 2) == 1);           /* 0.46% fast, as at 60 Hz */
+    CHECK(pick(GBA, 0, all, 8) == 2);             /* its own 60 Hz record is truer */
+    CHECK(pick(GBA, 0, twice, 6) == 3);
+    CHECK(pick(50.0, 0, twice, 6) == 5);
+    CHECK(pick(50.0, 0, stock, 2) == 0);
+    CHECK(pick(30.0, 0, stock, 2) == 0);
+    CHECK(pick(60.0, 0, v2, 2) == 0);             /* the revised panel has no such mode */
+    CHECK(pick(60.0, 1, stock, 2) == 0);
+    connectors = 2;
+    tv_state = DRM_MODE_CONNECTED; CHECK(pick(60.0, 0, stock, 2) == 0);
+    tv_state = DRM_MODE_DISCONNECTED; CHECK(pick(60.0, 0, stock, 2) == 1);
+    doubled = false;
     /* Each lookup frees what it took. */
     freed = 0; CHECK(pick(GBA, 0, v1, 3) == 2 && freed == 2);
     freed = 0; CHECK(pick(60.0988, 0, v1, 3) == 0 && freed == 0);

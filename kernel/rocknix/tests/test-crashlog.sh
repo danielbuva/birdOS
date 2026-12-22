@@ -148,6 +148,58 @@ grep -q 'Internal error' "$log/crash/$new-kernel-oops/kernel-messages"
 [ ! -e "$log/kernel-oops.txt" ]
 echo "ok - RAM records win and saved oops messages are kept once"
 
+# Every RAM record against every note. An unreadable record is no evidence.
+dead() { # record name, way it is unreadable
+    record=$root/sys/fs/pstore/$1
+    case $2 in
+        random) head -c 32768 /dev/urandom >"$record" ;;
+        zeros) head -c 32768 /dev/zero >"$record" ;;
+        empty) : >"$record" ;;
+        ecc) printf '[    1.0] bird-standby: enter\n\nECC: 41 Corrected bytes, 7 unrecoverable blocks\n' >"$record" ;;
+        packed) record=$record.enc.z; echo 'looks like text' >"$record" ;;
+    esac
+}
+for state in 'clean  ' running none; do
+    for ram in none ended sysrq silent panic oops \
+        console:random console:zeros console:empty console:ecc \
+        dmesg:random dmesg:zeros dmesg:ecc dmesg:packed panic+console; do
+        fresh
+        [ "$state" = none ] || note "$state"
+        case $state in clean*) want=clean-restart ;; running) want=ended-without-shutdown ;; *) want=unknown ;; esac
+        case $ram in
+            none) [ "$state" != none ] || want=no-record ;;
+            ended) console 'reboot: Power down'; want=clean-restart ;;
+            sysrq) console 'sysrq: Resetting'; want=sysrq-reset ;;
+            silent) console 'bird-standby: enter'
+                case $state in clean*) ;; *) want=reset-without-notice ;; esac ;;
+            panic) echo 'Kernel panic - not syncing: x' >"$root/sys/fs/pstore/dmesg-ramoops-0"; want=kernel-panic ;;
+            oops) echo 'Unable to handle kernel paging request' >"$root/sys/fs/pstore/dmesg-ramoops-0"; want=kernel-oops ;;
+            panic+console) dead console-ramoops-0 random
+                printf 'Kernel panic - not syncing: x\n\nECC: 9 Corrected bytes, 1 unrecoverable blocks\n' \
+                    >"$root/sys/fs/pstore/dmesg-ramoops-0"; want=kernel-panic ;;
+            *) dead "${ram%%:*}-ramoops-0" "${ram#*:}" ;;
+        esac
+        expect "$want" || { echo "note '$state', RAM $ram" >&2; exit 1; }
+        case $ram in
+            *:*) grep -q "^records ${ram%%:*}-ramoops-0.* (unreadable)$" "$log/last-restart.txt" ;;
+            panic+console) grep -q 'console-ramoops-0 (unreadable)' "$log/last-restart.txt"
+                [ -f "$log/crash/$new-kernel-panic/dmesg-ramoops-0" ] ;;
+            *) ! grep -q unreadable "$log/last-restart.txt" ;;
+        esac
+        case $ram in *:*|panic+console)
+            [ -z "$(find "$log" -path '*crash/*' -name "$([ "$ram" = panic+console ] && echo console || echo "${ram%%:*}")-*")" ] ;;
+        esac
+    done
+done
+fresh
+printf 'reboot: Restarting system\n\nECC: 3 Corrected bytes, 1 unrecoverable blocks\n' >"$root/sys/fs/pstore/console-ramoops-0"
+expect clean-restart
+fresh
+note running
+printf '[    1.0] last line\n\nECC: 3 Corrected bytes, 0 unrecoverable blocks\n' >"$root/sys/fs/pstore/console-ramoops-0"
+expect reset-without-notice
+echo "ok - each note with each RAM record, and unreadable records are no evidence"
+
 fresh
 mkdir -p "$log"
 echo garbage >"$log/session.txt"
