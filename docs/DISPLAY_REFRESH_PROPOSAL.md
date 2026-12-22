@@ -105,7 +105,8 @@ PLL's fractional mode. Mainline doesn't model that mode for the video PLLs
 and the line length is the free variable instead of the PLL fraction. The
 PLL runs much higher than for 60 Hz (1,572 vs 312 MHz, both inside the
 288–2,400 MHz the clock driver allows), so every switch relocks it. The
-fallback keeps it at 528 MHz if that misbehaves. HDMI shares pll-video0, so
+fallback keeps it at 528 MHz if that misbehaves, or if G5 shows the faster
+PLL costs battery (unmeasured). HDMI shares pll-video0, so
 the TV tree (board task 45) must not use this mode while HDMI is on.
 
 **How birdOS would switch.** `panel-timing.py trial PANEL 16777216/280896 OUT`
