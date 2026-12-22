@@ -35,9 +35,11 @@ Tell us in the Discord, or open a
 3. How much memory your console has, and your card's brand and size.
 4. A photo or video, if it helps.
 
-If the console restarted or froze, turn it on again, wait a minute, shut it
-down and put the card in your computer. Then send `Bird/log/last-restart.txt`
-from the BIRD-DATA drive.
+Then open **Tools > Problem report** on the console. It saves one file,
+`Bird/reports/report-01.txt` on the BIRD-DATA drive, with your birdOS version,
+settings and recent logs. Put the card in your computer and attach that file.
+It leaves out the names of your games and files, Wi-Fi networks, addresses and
+serial numbers. If the console restarted or froze, turn it on again first.
 
 **Do not post the whole `Bird/log` folder in public.** It can contain the names
 of your games and of nearby Wi-Fi networks. If we need more, we will ask for a

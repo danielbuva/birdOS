@@ -202,6 +202,7 @@ typedef signed long s64;
 #define ACTION_UPDATE 17
 #define ACTION_BLUETOOTH 18
 #define ACTION_IMPORT_SAVES 19
+#define ACTION_PROBLEM_REPORT 20
 
 #define POLL_RESULT_READY 0
 #define POLL_RESULT_INTERRUPTED 1
@@ -586,15 +587,15 @@ static const char *menu_item[6] = {
     "PLAY", "LISTEN", "READ", "WATCH", "TOOLS", "QUIT"
 };
 static const char *play_item[2] = {"SYSTEMS", "FAVORITES"};
-/* The first six leave the menu. The last two are settings that change in
+/* The first seven leave the menu. The last two are settings that change in
  * place; their labels show the value once the card has been read. */
-#define TOOLS_COUNT 8U
-#define TOOL_MENU_DIM 6U
-#define TOOL_POWER_MODE 7U
+#define TOOLS_COUNT 9U
+#define TOOL_MENU_DIM 7U
+#define TOOL_POWER_MODE 8U
 static const char *tools_item[TOOLS_COUNT] = {"INPUT TESTER", "PORTMASTER",
                                               "BATTERY", "UPDATE", "BLUETOOTH",
-                                              "IMPORT SAVES", "MENU DIMMING",
-                                              "POWER MODE"};
+                                              "IMPORT SAVES", "PROBLEM REPORT",
+                                              "MENU DIMMING", "POWER MODE"};
 static const char *quit_item[3] = {"RELOAD", "REBOOT", "SHUTDOWN"};
 
 /* Five-wide uppercase bitmap alphabet plus the exact punctuation this UI uses. */
@@ -2905,7 +2906,7 @@ static int write_handoff_action(int action) {
 #ifdef HANDOFF_ACTION_PATH
     char value[3];
     long fd;
-    if (action < ACTION_LAUNCH || action > ACTION_IMPORT_SAVES) return 0;
+    if (action < ACTION_LAUNCH || action > ACTION_PROBLEM_REPORT) return 0;
     value[0] = (char)('0' + action / 10);
     value[1] = (char)('0' + action % 10);
     value[2] = '\n';
@@ -3292,7 +3293,8 @@ static int action_preserves_frame(int action) {
     return action == ACTION_LAUNCH || action == ACTION_PORTMASTER ||
            action == ACTION_RELOAD || action == ACTION_INPUT_TESTER ||
            action == ACTION_BATTERY_SETTINGS || action == ACTION_UPDATE ||
-           action == ACTION_BLUETOOTH || action == ACTION_IMPORT_SAVES;
+           action == ACTION_BLUETOOTH || action == ACTION_IMPORT_SAVES ||
+           action == ACTION_PROBLEM_REPORT;
 }
 
 static void clear_frame_resume(void) {
@@ -5164,8 +5166,12 @@ static int launch_tool(u32 index) {
         selected_status = "OPENING BLUETOOTH";
         return ACTION_BLUETOOTH;
     }
-    selected_status = "OPENING IMPORT SAVES";
-    return ACTION_IMPORT_SAVES;
+    if (index == 5U) {
+        selected_status = "OPENING IMPORT SAVES";
+        return ACTION_IMPORT_SAVES;
+    }
+    selected_status = "SAVING PROBLEM REPORT";
+    return ACTION_PROBLEM_REPORT;
 }
 
 static int dispatch_pending_launch(void) {
@@ -7460,6 +7466,8 @@ service_events:
         log_text("exit reason=bluetooth-request boot_ms=");
     else if (exit_action == ACTION_IMPORT_SAVES)
         log_text("exit reason=import-saves-request boot_ms=");
+    else if (exit_action == ACTION_PROBLEM_REPORT)
+        log_text("exit reason=problem-report-request boot_ms=");
     else
         log_text("exit reason=runtime-recovery boot_ms=");
     log_number(boot_ms());
@@ -7490,7 +7498,7 @@ service_events:
         exit_action == ACTION_BATTERY_SETTINGS ||
         exit_action == ACTION_UPDATE || exit_action == ACTION_BLUETOOTH ||
         exit_action == ACTION_IMPORT_SAVES ||
-        exit_action == ACTION_RECOVER)
+        exit_action == ACTION_PROBLEM_REPORT || exit_action == ACTION_RECOVER)
         return exit_action;
     return 0;
 }

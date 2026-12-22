@@ -11,6 +11,7 @@ CONTENT_CLIENT=${BIRD_CONTENT_CLIENT:-/usr/bin/bird-scope}
 CONTENT_DECLINED=75
 INPUT_TESTER=/flash/bird/bird-input-tester
 BLUETOOTH=/usr/bin/bird-bluetooth
+CRASHLOG=/usr/bin/bird-crashlog
 IMPORT_SAVES=/usr/lib/bird-import/import_screen.py
 REQUEST=/run/bird/bird-launch-request
 FIRST_FRAME=/run/bird/bird-first-frame-ready
@@ -535,6 +536,21 @@ run_import_saves() {
 	return 0
 }
 
+# Tools > Problem report (docs/CRASH_LOG.md#problem-report). The menu's last
+# frame stays up while the report is written; the screen then says where it
+# is, or that the card could not take it, until A or B.
+run_problem_report() {
+	local name
+	if name=$("$CRASHLOG" report); then
+		printf 'bird problem report saved=%s\n' "$name"
+		"$INPUT_TESTER" --problem-report "$name" || :
+	else
+		printf 'bird problem report failed\n'
+		"$INPUT_TESTER" --problem-report || :
+	fi
+	return 0
+}
+
 consume_handoff_action() {
 	if rm -f "$HANDOFF_ACTION"; then
 		return 0
@@ -564,6 +580,7 @@ dispatch_handoff_action() {
 		17) consume_handoff_action && run_update ;;
 		18) consume_handoff_action && run_bluetooth ;;
 		19) consume_handoff_action && run_import_saves ;;
+		20) consume_handoff_action && run_problem_report ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
 }
@@ -576,7 +593,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16|17|18|19) return 0 ;;
+		10|11|12|13|14|15|16|17|18|19|20) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -888,6 +905,7 @@ while :; do
 		17) run_update ;;
 		18) run_bluetooth ;;
 		19) run_import_saves ;;
+		20) run_problem_report ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s; stopping\n' \
 				"$RESULT"

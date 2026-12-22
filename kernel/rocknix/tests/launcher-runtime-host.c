@@ -4328,16 +4328,17 @@ static int run_phase9_menu_hierarchy_tests(void) {
     selection = 4U;
     action = select_current();
     ok &= check(action == ACTION_NONE && view == VIEW_TOOLS &&
-                    current_count() == 8U &&
+                    current_count() == 9U &&
                     strcmp(tools_item[0], "INPUT TESTER") == 0 &&
                     strcmp(tools_item[1], "PORTMASTER") == 0 &&
                     strcmp(tools_item[2], "BATTERY") == 0 &&
                     strcmp(tools_item[3], "UPDATE") == 0 &&
                     strcmp(tools_item[4], "BLUETOOTH") == 0 &&
                     strcmp(tools_item[5], "IMPORT SAVES") == 0 &&
-                    strncmp(tools_item[6], "MENU DIMMING", 12) == 0 &&
-                    strncmp(tools_item[7], "POWER", 5) == 0,
-                "Tools did not expose Battery, Update, Bluetooth, Import saves and the settings after the existing tools");
+                    strcmp(tools_item[6], "PROBLEM REPORT") == 0 &&
+                    strncmp(tools_item[7], "MENU DIMMING", 12) == 0 &&
+                    strncmp(tools_item[8], "POWER", 5) == 0,
+                "Tools did not expose Battery, Update, Bluetooth, Import saves, Problem report and the settings after the existing tools");
     storage_ready = 1;
     reset_fake_file(FAKE_FD, 0, 0);
     action = select_current();
@@ -4382,6 +4383,21 @@ static int run_phase9_menu_hierarchy_tests(void) {
     ok &= check(action == 0 && fake_write_capture_bytes == 3U &&
                     memcmp(fake_write_capture, "19\n", 3U) == 0,
                 "Import saves action was not published across early handoff");
+    /* Problem report: one press leaves the menu, which stays on screen
+     * while the report is written. */
+    selection = 6U;
+    reset_fake_file(FAKE_FD, 0, 0);
+    action = select_current();
+    ok &= check(action == ACTION_PROBLEM_REPORT && action_preserves_frame(action) &&
+                    strcmp(selected_status, "SAVING PROBLEM REPORT") == 0,
+                "Tools Problem report did not hand off");
+    reset_fake_file(FAKE_FD, 0, 0);
+    begin_fake_file_write_capture();
+    action = write_handoff_action(action);
+    end_fake_file_write_capture();
+    ok &= check(action == 0 && fake_write_capture_bytes == 3U &&
+                    memcmp(fake_write_capture, "20\n", 3U) == 0,
+                "Problem report action was not published across early handoff");
     selection = 2U;
     action = ACTION_BATTERY_SETTINGS;
     reset_fake_file(FAKE_FD, 0, 0);

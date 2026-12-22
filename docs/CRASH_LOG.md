@@ -75,6 +75,74 @@ win over it when they survive.
   lost. A reader that saved them at once would need another process or a wakeup
   of bird-init for every kernel message, so there is none.
 
+## Problem report
+
+**Tools > PROBLEM REPORT** saves one text file a tester can post in public:
+`Bird/reports/report-NN.txt` on BIRD-DATA. State: **host-tested only, not on a
+unit.**
+
+| Step | Who | What |
+| --- | --- | --- |
+| Press | [launcher](../launcher/bird-launcher.c) | Seventh Tools row, action 20. The menu's frame stays on screen |
+| Write | `bird-crashlog report` ([bird-crashlog.c](../tools/system/bird-crashlog.c)), started by [supervisor.sh](../kernel/rocknix/stock-root/supervisor.sh) | Builds the file as `report.tmp`, fsyncs it, renames it to the next free number without replacing anything (`RENAME_NOREPLACE`), fsyncs the folder, prints the name |
+| Show | `bird-input-tester --problem-report NAME` ([bird-input-tester.c](../launcher/bird-input-tester.c)) | "REPORT SAVED ON THE BIRD-DATA DRIVE AS BIRD/REPORTS/REPORT-NN.TXT", or "REPORT NOT SAVED". A or B returns to the Tools row |
+
+What the file holds, in this order:
+
+- **The console:** build name (`bird_release`), kernel, model, memory, each
+  card's size, maker and product name, free space on BIRD-DATA, battery,
+  CPU temperature and uptime.
+- **Settings:** birdOS's own, read the way their owners read them: charge
+  limit and USB passthrough, menu dimming, power mode, save folders, the
+  Bluetooth switch and the packs this card has.
+- **Logs:** `last-restart.txt`; the summary of each crash directory, newest
+  first; the newest one's records (24 KiB each at most); the last 32 KiB of
+  this start's kernel messages; the last 16 KiB of the menu's log
+  (`/run/bird/log/essway`).
+
+Nothing private, because testers post it in public. Settings and console lines
+are built from known fields, so they can't carry a name. Every log line passes
+[bird-report.h](../tools/system/bird-report.h) first:
+
+| Removed | Example |
+| --- | --- |
+| Everything after the first folder of the user's own things (ROMS, MEDIA, Saves, States, screenshots, ports, remappings, home and the rest in the header). The ROMS system folder and the file extension stay | `/storage/roms/gba/My Game (USA).gba` becomes `/storage/roms/gba/<private>.gba` |
+| The value after SSID, PSK, password, passphrase, secret, token, host, user or nick name, to the end of the line | `SSID "<private>` |
+| Serial numbers and UUIDs, one word | `SerialNumber: <private>`, `root=PARTUUID=<private>` |
+| Wi-Fi and Bluetooth addresses, BlueZ `dev_` paths, IPv4 and IPv6 addresses | `XX:XX:XX:XX:XX:XX`, `<ip>` |
+| A line over 2 KiB, whole, so no path is split where its second half no longer looks like a path | `<long line left out>` |
+
+Never read: the card's serial number or CID, system.cfg apart from the
+Bluetooth switch, favorites, recents, the library, the network and Bluetooth
+stores, and the other files in `Bird/log`. Names have spaces, so only a quote,
+a tab or a following `key=` ends a private path; the rest of that line goes
+with it. A Bluetooth or USB device's own name can still appear in a kernel
+line (`input: 8BitDo Ultimate 2 as ...`); pads report their product name.
+
+Costs: nothing at start or in the menu, and nothing runs until the row is
+pressed. Launcher text grows 16 bytes (final 62,364 -> 62,380, early 58,868
+-> 58,884), the input tester's 1,240 (14,772 -> 16,012; aarch64, clang 18,
+the pinned command contract). `bird-crashlog` grows by about
+13 KiB of text on an x86-64 host build; the code its boot run uses is
+unchanged. A report is about 160 KiB at most; old reports stay until the
+tester deletes them.
+
+Not a configurator choice: it has no dependency and no background cost, and
+it is how testers report problems ([feature policy](../DEV_PLAN.md#feature-policy)).
+The slot theme's launcher has no row yet, like Update and Bluetooth.
+
+```sh
+./run-host-tests.sh crashlog-report   # redaction cases, a planted-secrets report, numbering, failures
+```
+
+Needs a unit (B): open Tools > PROBLEM REPORT twice with BIRD-DATA mounted.
+Expect the saved screen with report-01 and then report-02, both files on the
+card, A back to the Tools row, `bird problem report saved=` in the menu log,
+and no change to `bird-bench.py` menu numbers. Then read a report on the Mac:
+no game, Wi-Fi or Bluetooth name, address or serial number, and the kernel
+section filled (klogctl works under bird-init). Fill BIRD-DATA or remove it
+and expect the not-saved screen and the menu back.
+
 ## Why this placement
 
 | Range or rule | Owner | Why the window avoids it |
