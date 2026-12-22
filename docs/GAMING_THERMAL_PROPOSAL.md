@@ -1,8 +1,21 @@
 # RG34XX-SP passive cooling maps
 
-**Proposed (board task 26).** None of this is in the production patch
-series. Keep the pinned Linux 7.0.11 H700 tree and governor. The existing
-CPU passive trips at 60 and 70 °C have no cooling map. Keep those
+**In the development build, CPU only (dani, 2026-12-22); not installed.**
+[cpu-cooling.dtso](../tools/system/cpu-cooling.dtso) is the last overlay
+[kernel.sh](../tools/system/kernel.sh) applies. It is the CPU half of the
+change below, as one overlay: the warm map and the hot map without the GPU
+tuple, and no `#cooling-cells` on the GPU. The shipping DTB moves from
+`31359745…` to `cd9d2648…` (49,204 to 49,444 B), HDMI-off from `19b4392f…`
+to `b75d0b5f…`; both SD-only pins move with them. Host only: the pinned
+7.0.11 tree and ROCKNIX patches rebuilt `f3a42739…` and `31359745…` byte for
+byte with the tree's own dtc and fdtoverlay before the overlay was added, and
+`test-thermal-cooling-dtb.py` passes on the new DTB and applies the overlay
+to a copy of the board's CPU zone. Nothing below has been seen on a device.
+Add the GPU tuple only if B's CPU-only trial shows the GPU zone still climbs.
+
+**Proposed (board task 26).** The CPU part is now in the build, as above.
+Keep the pinned Linux 7.0.11 H700 tree and governor. The existing
+CPU passive trips at 60 and 70 °C had no cooling map. Keep those
 temperatures, the existing hysteresis/poll intervals and every critical
 trip unchanged for the first comparison. The passive thresholds are
 **provisional**, not established RG34XX-SP comfort or safety limits.

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Require each passive trip in a DTB to reference a nonempty cooling map."""
+"""Require each passive trip in a DTB to reference a nonempty cooling map.
+
+With no argument, also apply the shipping overlay (tools/system/cpu-cooling.dtso)
+to a tree with the board's CPU zone and check what it maps.
+"""
 
 from pathlib import Path
 import shutil
@@ -74,12 +78,70 @@ def fixture_test():
             assert missing == expected, (missing, expected)
 
 
+OVERLAY = Path(__file__).resolve().parents[3] / "tools/system/cpu-cooling.dtso"
+# The board tree's CPU zone and CPU labels, as sun50i-h616.dtsi has them.
+BOARD = """ /dts-v1/;
+    / {
+        cpus {
+            cpu0: cpu@0 { #cooling-cells = <2>; };
+            cpu1: cpu@1 { #cooling-cells = <2>; };
+            cpu2: cpu@2 { #cooling-cells = <2>; };
+            cpu3: cpu@3 { #cooling-cells = <2>; };
+        };
+        thermal-zones {
+            cpu-thermal {
+                trips {
+                    cpu_threshold: cpu-trip-0 { temperature = <60000>; type = "passive"; };
+                    cpu_target: cpu-trip-1 { temperature = <70000>; type = "passive"; };
+                    cpu_critical: cpu-trip-2 { temperature = <110000>; type = "critical"; };
+                };
+            };
+            gpu-thermal {
+                trips {
+                    gpu_temp_critical: gpu-trip-0 { temperature = <110000>; type = "critical"; };
+                };
+            };
+        };
+    };
+"""
+
+
+def overlay_test():
+    with tempfile.TemporaryDirectory(prefix="bird-thermal-overlay-test-") as tmp:
+        base, dtbo, out = (Path(tmp) / name for name in ("base.dtb", "cooling.dtbo", "out.dtb"))
+        subprocess.run(["dtc", "-q", "-@", "-I", "dts", "-O", "dtb", "-o", base],
+                       input=BOARD, text=True, check=True)
+        subprocess.run(["dtc", "-q", "-@", "-I", "dts", "-O", "dtb", "-o", dtbo, OVERLAY], check=True)
+        subprocess.run(["fdtoverlay", "-i", base, "-o", out, dtbo], check=True)
+        assert unused_passive_trips(out) == []
+
+        def get(node, name, kind="x"):
+            cmd = ["fdtget", "-t", kind, str(out), node, name]
+            return subprocess.check_output(cmd, text=True).split()
+
+        trips = "/thermal-zones/cpu-thermal/trips"
+        cpus = [get(f"/cpus/cpu@{n}", "phandle")[0] for n in range(4)]
+        maps = "/thermal-zones/cpu-thermal/cooling-maps"
+        # Warm: at most one step down. Hot: as far as the CPU goes.
+        for node, trip, upper in (("map-cpu-warm", "cpu-trip-0", "1"),
+                                  ("map-cpu-hot", "cpu-trip-1", "ffffffff")):
+            assert get(f"{maps}/{node}", "trip") == get(f"{trips}/{trip}", "phandle")
+            assert get(f"{maps}/{node}", "cooling-device") == \
+                [cell for cpu in cpus for cell in (cpu, "0", upper)]
+        # The critical trips and the GPU zone stay as the board has them.
+        assert get(f"{trips}/cpu-trip-2", "temperature", "u") == ["110000"]
+        listing = subprocess.check_output(["fdtget", "-l", str(out), "/thermal-zones/gpu-thermal"], text=True)
+        assert listing.split() == ["trips"]
+
+
 if __name__ == "__main__":
-    if not shutil.which("fdtget") or (len(sys.argv) == 1 and not shutil.which("dtc")):
-        print("SKIP: dtc/fdtget are not installed")
+    needed = ["fdtget"] + (["dtc", "fdtoverlay"] if len(sys.argv) == 1 else [])
+    if not all(shutil.which(tool) for tool in needed):
+        print("SKIP: dtc, fdtget or fdtoverlay is not installed")
         sys.exit(77)
     if len(sys.argv) == 1:
         fixture_test()
+        overlay_test()
     elif len(sys.argv) == 2:
         missing = unused_passive_trips(sys.argv[1])
         if missing:

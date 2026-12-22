@@ -29,8 +29,8 @@ import sys
 from pathlib import Path
 
 # What tools/system/kernel.sh pins: the board tree with its overlays.
-SHIPPING_SHA256 = "31359745a489512fa44e5fb2b56f3bcc48053af731eeb299d1e4ef4721cc23e4"
-RESULT_SHA256 = "19b4392fdbce15593df232a2ea6b7978402ab81466d00dcb14f2883a2fbc15b5"
+SHIPPING_SHA256 = "cd9d26485537db23cc2404ad6ba29caf02b4c1c9874f88f3ea6efdd81cff9d26"
+RESULT_SHA256 = "b75d0b5f058262b8b57e6419911581962db1837997cafa38fe8f9a69e7c2585d"
 # Target node -> its status in the shipping DTB (None: no status property).
 TARGETS = {
     "/soc/hdmi@6000000": b"okay\0",

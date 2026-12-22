@@ -131,10 +131,13 @@ scanout takes half as long. We also own the panel description, so a refresh
 that matches 59.73 Hz or 50 Hz systems is possible. New timings need care and
 a person watching the screen.
 
-**Heat.** The tree has CPU trip points at 60 and 70 °C, but nothing is attached
-to them. B has CPU and GPU cooling devices, but none is bound to a
-zone, so the first action is the critical shutdown at 110 °C (read on B).
-The proposed fix is in [cooling maps](GAMING_THERMAL_PROPOSAL.md). A long game at a fixed 1416 MHz therefore has no soft limit.
+**Heat.** The tree has CPU trip points at 60 and 70 °C. On the installed
+build nothing is attached to them: B has CPU and GPU cooling devices, but none
+is bound to a zone, so the first action is the critical shutdown at 110 °C
+(read on B) and a long game at a fixed 1416 MHz has no soft limit. The
+development build now binds the CPU to both trips
+([cooling maps](GAMING_THERMAL_PROPOSAL.md)): one step down (1320 MHz) at
+60 °C, as far as needed at 70 °C. Not yet installed or checked on B.
 
 ## Where each optimization belongs
 
@@ -339,7 +342,8 @@ be seen. Light from the screen was not measured.
 2. Thermal limit in the device tree. A 30-minute Crazy Taxi run on B at
    1416 MHz (USB power, room temperature not measured) peaked at 57.4 °C,
    still rising about half a degree every five minutes. A 60 °C trip would
-   not have acted, with 2.6 °C to spare. The clock never dropped.
+   not have acted, with 2.6 °C to spare. The clock never dropped. CPU cooling
+   maps are in the development build; B's CPU-only comparison is next.
 3. RetroArch frame latency defaults: [GB and SNES chosen](#retroarch-frame-queue-on-b),
    other cores next. The widest reach for the least code.
 4. One sound path with a measured buffer.

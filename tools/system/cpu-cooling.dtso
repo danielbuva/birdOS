@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: GPL-2.0
+// Slow the CPU before the 110 °C shutdown (docs/GAMING_THERMAL_PROPOSAL.md).
+// The H616 tree gives the CPU zone passive trips at 60 and 70 °C but no
+// cooling map, so nothing acted before the critical trip. Step-wise control
+// (the kernel default) moves one cooling state per 500 ms poll while a trip
+// is exceeded and back down once the zone cools below it.
+//
+// State 0 is the full clock. At 60 °C the CPU may lose one step only (1416 to
+// 1320 MHz on B's speed bin). At 70 °C it may go down to the lowest step. The
+// four CPUs share one policy (opp-shared); listing all four covers whichever
+// one represents it. The trips, their zero hysteresis, the polling and the
+// critical trip stay as the board tree has them. The GPU is left alone until
+// a CPU-only trial on B shows whether it needs a cap too.
+/dts-v1/;
+/plugin/;
+
+&{/thermal-zones/cpu-thermal} {
+	cooling-maps {
+		map-cpu-warm {
+			trip = <&cpu_threshold>;
+			cooling-device = <&cpu0 0 1>, <&cpu1 0 1>,
+					 <&cpu2 0 1>, <&cpu3 0 1>;
+		};
+
+		map-cpu-hot {
+			trip = <&cpu_target>;
+			/* 0xffffffff is THERMAL_NO_LIMIT: no cpp runs on overlays. */
+			cooling-device = <&cpu0 0 0xffffffff>, <&cpu1 0 0xffffffff>,
+					 <&cpu2 0 0xffffffff>, <&cpu3 0 0xffffffff>;
+		};
+	};
+};

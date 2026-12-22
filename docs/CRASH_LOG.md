@@ -86,7 +86,8 @@ win over it when they survive.
 The address is valid on 512 MiB, 1 GiB and 2 GiB units. No loader, layout
 or boot record changes. The DTB digest moves from `f3a42739…` to
 `e6708e52…`. The [DRAM supply range](LPDDR3.md) then makes it `3a459d66…`
-and the [UART1 pull-ups](BLUETOOTH.md#no-adapter) `31359745…`, which kernel.sh
+the [UART1 pull-ups](BLUETOOTH.md#no-adapter) `31359745…` and the
+[CPU cooling maps](GAMING_THERMAL_PROPOSAL.md) `cd9d2648…`, which kernel.sh
 checks.
 
 Alternatives considered: building ramoops in (a postcore initcall on the

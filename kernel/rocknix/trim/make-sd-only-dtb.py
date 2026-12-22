@@ -11,10 +11,10 @@ import struct
 
 # Checked against dtc: only no-sdio and no-mmc appear in /soc/mmc@4020000.
 PAIRS = {
-    "31359745a489512fa44e5fb2b56f3bcc48053af731eeb299d1e4ef4721cc23e4":
-        "5847c3e1ffabbc13546b8e6f2ed8c62fa96e9918fe417173efe832c47eab3b27",
-    "19b4392fdbce15593df232a2ea6b7978402ab81466d00dcb14f2883a2fbc15b5":
-        "4b58a8c21648cafdca177028434bfa2f13a474238b62b07d81c2718c6c5e3d66",
+    "cd9d26485537db23cc2404ad6ba29caf02b4c1c9874f88f3ea6efdd81cff9d26":
+        "f40916a49607ade9e53e35a93667813a54a83452a33f462e57babb4a7dc3353b",
+    "b75d0b5f058262b8b57e6419911581962db1837997cafa38fe8f9a69e7c2585d":
+        "bb02e5924c67b6a84e9d58bbfaed5fc88dd053143b7f8d54fe3aace9dd04b17b",
 }
 SLOT = struct.pack(">I", 1) + b"mmc@4020000\0"  # aligned FDT_BEGIN_NODE
 
