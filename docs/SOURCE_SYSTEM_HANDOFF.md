@@ -54,9 +54,12 @@ both ABIs. On the devices:
   worked. Build 3, Crazy Taxi, n=8: menu 0.32 to 0.41 s, save 1.80 to 3.61 s,
   slowest right after the install; the log of the last launch shows its resume.
 * **[Bluetooth](BLUETOOTH.md) on A**: three rounds of on, scan and off.
+* **Shutdown on C**, requested as the menu does, over USB (n=1): it left USB and
+  was still off a minute later. The restart before it, after a Dreamcast exit,
+  logged no refused read-only remount and the settings image needed no recovery.
 
-Not checked yet: a menu shutdown, the rescue tool, a cold start, exits with
-the real buttons, a USB pad or sound device, a paired controller.
+Not checked yet: the start after that shutdown, the rescue tool, a cold start,
+exits with the real buttons, a USB pad or sound device, a paired controller.
 
 ## Private integration at 08fe2b7
 
