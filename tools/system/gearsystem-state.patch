@@ -1,0 +1,471 @@
+diff --git a/src/Audio.cpp b/src/Audio.cpp
+index 6f0bf06..5be69aa 100644
+--- a/src/Audio.cpp
++++ b/src/Audio.cpp
+@@ -189,7 +189,7 @@ void Audio::LoadState(std::istream& stream)
+     m_pYM2413->LoadState(stream);
+ 
+     m_pApu->reset(m_pCartridge->IsSG1000() && !m_pCartridge->IsSG1000II());
+-    m_pApu->volume(1.0);
++    m_pApu->volume((m_bYM2413Enabled && m_bPSGEnabled) ? 0.8 : 1.0);
+     m_pBuffer->clear();
+     if (m_pApu->is_debug_enabled())
+     {
+@@ -212,7 +212,7 @@ void Audio::LoadStateV1(std::istream& stream)
+     m_pYM2413->LoadStateV1(stream);
+ 
+     m_pApu->reset(m_pCartridge->IsSG1000() && !m_pCartridge->IsSG1000II());
+-    m_pApu->volume(1.0);
++    m_pApu->volume((m_bYM2413Enabled && m_bPSGEnabled) ? 0.8 : 1.0);
+     m_pBuffer->clear();
+     if (m_pApu->is_debug_enabled())
+     {
+@@ -221,6 +221,40 @@ void Audio::LoadStateV1(std::istream& stream)
+     }
+ }
+ 
++// Little endian words: whether the buffers follow, the chip, the buffers.
++void Audio::SaveContinuity(u8* out)
++{
++    int words[ContinuitySize / 4];
++    m_pApu->save(words + 1);
++    words[0] = m_pBuffer->save(words + 1 + Sms_Apu::state_count);
++
++    for (int i = 0; i < ContinuitySize; i++)
++        out[i] = (u8)((u32)words[i / 4] >> (8 * (i % 4)));
++}
++
++static void ReadContinuity(const u8* in, int* words)
++{
++    for (int i = 0; i < Audio::ContinuitySize / 4; i++, in += 4)
++        words[i] = (int)(in[0] | (in[1] << 8) | (in[2] << 16) | ((u32)in[3] << 24));
++}
++
++bool Audio::ContinuityValid(const u8* in)
++{
++    int words[ContinuitySize / 4];
++    ReadContinuity(in, words);
++    return ((u32)words[0] <= 1) && Sms_Apu::valid(words + 1) &&
++        Stereo_Buffer::valid(words + 1 + Sms_Apu::state_count);
++}
++
++void Audio::LoadContinuity(const u8* in)
++{
++    int words[ContinuitySize / 4];
++    ReadContinuity(in, words);
++    m_pApu->load(words + 1);
++    if (words[0])
++        m_pBuffer->load(words + 1 + Sms_Apu::state_count);
++}
++
+ bool Audio::StartVgmRecording(const char* file_path, int clock_rate, bool is_pal, bool has_ym2413)
+ {
+     if (m_bVgmRecordingEnabled)
+diff --git a/src/Audio.h b/src/Audio.h
+index 5ffe8ab..cbaac0b 100644
+--- a/src/Audio.h
++++ b/src/Audio.h
+@@ -54,6 +54,12 @@ public:
+     void SaveState(std::ostream& stream);
+     void LoadState(std::istream& stream);
+     void LoadStateV1(std::istream& stream);
++    // birdOS: the sound chip and the tail of its samples, which SaveState
++    // leaves out and LoadState resets. Load it after LoadState.
++    enum { ContinuitySize = 4 * (1 + Sms_Apu::state_count + Stereo_Buffer::state_count) };
++    void SaveContinuity(u8* out);
++    static bool ContinuityValid(const u8* in);
++    void LoadContinuity(const u8* in);
+     bool StartVgmRecording(const char* file_path, int clock_rate, bool is_pal, bool has_ym2413);
+     void StopVgmRecording();
+     bool IsVgmRecording() const;
+diff --git a/src/GearsystemCore.cpp b/src/GearsystemCore.cpp
+index 48c5825..1d4972f 100644
+--- a/src/GearsystemCore.cpp
++++ b/src/GearsystemCore.cpp
+@@ -733,7 +733,8 @@ bool GearsystemCore::SaveState(u8* buffer, size_t& size, bool screenshot)
+ 
+     if (!IsValidPointer(buffer))
+     {
+-        stringstream stream;
++        counting_buffer counter;
++        ostream stream(&counter);
+         if (!SaveState(stream, size, screenshot))
+         {
+             Error("Failed to save state to stream to calculate size");
+@@ -756,6 +757,31 @@ bool GearsystemCore::SaveState(u8* buffer, size_t& size, bool screenshot)
+     }
+ }
+ 
++// birdOS: a libretro state is the machine, the sound continuity block, its
++// length and tag, then the header. The header stays last and the machine
++// first, so a core without the block still loads the state.
++static const u8 kContinuityTail[12] = {
++    Audio::ContinuitySize & 0xFF, Audio::ContinuitySize >> 8, 0, 0,
++    'b', 'i', 'r', 'd', 'S', 'M', 'S', '1'
++};
++
++// The length of the machine alone, the same for every state of one game.
++size_t GearsystemCore::MachineStateSize()
++{
++    counting_buffer counter;
++    std::ostream stream(&counter);
++
++    m_pMemory->SaveState(stream);
++    m_pProcessor->SaveState(stream);
++    m_pAudio->SaveState(stream);
++    m_pVideo->SaveState(stream);
++    m_pInput->SaveState(stream);
++    m_pMemory->GetCurrentRule()->SaveState(stream);
++    m_pProcessor->GetIOPOrts()->SaveState(stream);
++
++    return static_cast<size_t>(stream.tellp());
++}
++
+ bool GearsystemCore::SaveState(std::ostream& stream, size_t& size, bool screenshot)
+ {
+     using namespace std;
+@@ -777,6 +803,11 @@ bool GearsystemCore::SaveState(std::ostream& stream, size_t& size, bool screensh
+     m_pProcessor->GetIOPOrts()->SaveState(stream);
+ 
+ #if defined(__LIBRETRO__)
++    u8 continuity[Audio::ContinuitySize];
++    m_pAudio->SaveContinuity(continuity);
++    stream.write(reinterpret_cast<const char*>(continuity), sizeof(continuity));
++    stream.write(reinterpret_cast<const char*>(kContinuityTail), sizeof(kContinuityTail));
++
+     GS_SaveState_Header_Libretro header;
+     header.magic = GS_SAVESTATE_MAGIC;
+     header.version = GS_SAVESTATE_VERSION;
+@@ -834,7 +865,7 @@ bool GearsystemCore::SaveState(std::ostream& stream, size_t& size, bool screensh
+ #endif
+ 
+     stream.write(reinterpret_cast<const char*>(&header), sizeof(header));
+-    return true;
++    return !stream.fail();
+ }
+ 
+ bool GearsystemCore::LoadState(const char* path, int index)
+@@ -906,9 +937,38 @@ bool GearsystemCore::LoadState(std::istream& stream)
+     stream.seekg(0, ios::end);
+     size_t size = static_cast<size_t>(stream.tellg());
+ 
++#if defined(__LIBRETRO__)
++    const size_t machine_size = MachineStateSize();
++    const size_t tail_size = sizeof(kContinuityTail) + sizeof(header);
++    u8 continuity[Audio::ContinuitySize];
++    bool has_continuity = false;
++
++    if (size >= sizeof(continuity) + tail_size)
++    {
++        u8 tail[sizeof(kContinuityTail)];
++        stream.seekg(size - tail_size, ios::beg);
++        stream.read(reinterpret_cast<char*> (tail), sizeof(tail));
++        has_continuity = !memcmp(tail, kContinuityTail, sizeof(tail));
++    }
++
++    if (has_continuity)
++    {
++        stream.seekg(size - tail_size - sizeof(continuity), ios::beg);
++        stream.read(reinterpret_cast<char*> (continuity), sizeof(continuity));
++
++        if (!Audio::ContinuityValid(continuity))
++        {
++            Error("Damaged sound in save state");
++            return false;
++        }
++    }
++#else
++    const bool has_continuity = false;
++#endif
++
+     // Try desktop header first (larger, contains all info)
+     GS_SaveState_Header desktop_header = {};
+-    if (size >= sizeof(desktop_header))
++    if (!has_continuity && (size >= sizeof(desktop_header)))
+     {
+         stream.seekg(size - sizeof(desktop_header), ios::beg);
+         stream.read(reinterpret_cast<char*> (&desktop_header), sizeof(desktop_header));
+@@ -968,6 +1028,24 @@ bool GearsystemCore::LoadState(std::istream& stream)
+     }
+ #endif
+ 
++#if defined(__LIBRETRO__)
++    // Reading writes straight into the machine and doesn't notice the end of
++    // the data. Version 100 has no sprite collision request and column.
++    size_t expected = machine_size - ((header.version < 101) ? sizeof(bool) + sizeof(int) : 0);
++    if (has_continuity)
++        expected += sizeof(continuity) + tail_size;
++    else if (desktop_header.magic == GS_SAVESTATE_MAGIC)
++        expected += desktop_header.screenshot_size + sizeof(desktop_header);
++    else
++        expected += sizeof(header);
++
++    if (size != expected)
++    {
++        Error("Invalid save state size: %d (expected %d)", static_cast<int>(size), static_cast<int>(expected));
++        return false;
++    }
++#endif
++
+     Debug("Unserializing save state...");
+ 
+     m_pMemory->LoadState(stream);
+@@ -978,6 +1056,11 @@ bool GearsystemCore::LoadState(std::istream& stream)
+     m_pMemory->GetCurrentRule()->LoadState(stream);
+     m_pProcessor->GetIOPOrts()->LoadState(stream);
+ 
++#if defined(__LIBRETRO__)
++    if (has_continuity)
++        m_pAudio->LoadContinuity(continuity);
++#endif
++
+     return true;
+ }
+ 
+@@ -1023,6 +1106,14 @@ bool GearsystemCore::LoadStateV1(std::istream& stream, size_t size)
+         return false;
+     }
+ 
++    // Version 1 had longer sound buffers and maybe no sprite collision.
++    if (size < MachineStateSize() - sizeof(bool) - sizeof(int) + (3 * sizeof(u32)) +
++        (3 * sizeof(s16) * (GS_AUDIO_BUFFER_SIZE_V1 - GS_AUDIO_BUFFER_SIZE)))
++    {
++        Error("Incomplete V1 save state: %d", static_cast<int>(size));
++        return false;
++    }
++
+     Log("Loading V1 save state (%d bytes)...", static_cast<int>(size));
+ 
+     m_pMemory->LoadState(stream);
+diff --git a/src/GearsystemCore.h b/src/GearsystemCore.h
+index 51e0f6f..77e2754 100644
+--- a/src/GearsystemCore.h
++++ b/src/GearsystemCore.h
+@@ -129,6 +129,7 @@ private:
+     bool SaveState(std::ostream& stream, size_t& size, bool screenshot);
+     bool LoadState(std::istream& stream);
+     bool LoadStateV1(std::istream& stream, size_t size);
++    size_t MachineStateSize();
+     std::string GetSaveStatePath(const char* path, int index);
+ 
+ private:
+diff --git a/src/audio/Sms_Apu.cpp b/src/audio/Sms_Apu.cpp
+index f922eed..9dc9bfa 100644
+--- a/src/audio/Sms_Apu.cpp
++++ b/src/audio/Sms_Apu.cpp
+@@ -374,6 +374,82 @@ void Sms_Apu::write_data( blip_time_t time, int data )
+ 	}
+ }
+ 
++// birdOS state: latch, stereo byte, then five values for each channel, then
++// period and phase of the squares or period source, shifter and feedback.
++void Sms_Apu::save( int* out ) const
++{
++	*out++ = latch;
++	*out++ = ggstereo_save;
++	for ( int i = 0; i < osc_count; i++ )
++	{
++		Sms_Osc const& osc = *oscs [i];
++		*out++ = osc.volume_reg;
++		*out++ = osc.delay;
++		*out++ = osc.last_amp;
++		if ( i < 3 )
++		{
++			*out++ = squares [i].period;
++			*out++ = squares [i].phase;
++		}
++	}
++	*out++ = noise.period == &squares [2].period ? 3 : (int) (noise.period - noise_periods);
++	*out++ = noise.shifter;
++	*out++ = noise.feedback;
++	for ( int i = 0; i < osc_count; i++ )
++		*out++ = oscs [i]->output_select;
++}
++
++bool Sms_Apu::valid( int const* in )
++{
++	bool ok = (unsigned) in [0] <= 0xFF && (unsigned) in [1] <= 0xFF;
++	in += 2;
++	for ( int i = 0; i < osc_count; i++ )
++	{
++		// The longest wait is one noise step at the lowest pitch.
++		ok = ok && (unsigned) in [0] <= 15 && (unsigned) in [1] <= 0x8000 &&
++				in [2] >= -128 && in [2] <= 128;
++		in += 3;
++		if ( i < 3 )
++		{
++			ok = ok && (unsigned) in [0] <= 0x3FFF && (unsigned) in [1] <= 1;
++			in += 2;
++		}
++	}
++	ok = ok && (unsigned) in [0] <= 3 && (unsigned) in [1] <= 0xFFFF && (unsigned) in [2] <= 0xFFFF;
++	in += 3;
++	for ( int i = 0; i < osc_count; i++ )
++		ok = ok && (unsigned) in [i] <= 3;
++	return ok;
++}
++
++void Sms_Apu::load( int const* in )
++{
++	latch = *in++;
++	ggstereo_save = *in++;
++	for ( int i = 0; i < osc_count; i++ )
++	{
++		Sms_Osc& osc = *oscs [i];
++		osc.volume_reg = *in++;
++		osc.volume = volumes [osc.volume_reg];
++		osc.delay = *in++;
++		osc.last_amp = *in++;
++		if ( i < 3 )
++		{
++			squares [i].period = *in++;
++			squares [i].phase = *in++;
++		}
++	}
++	int source = *in++;
++	noise.period = source == 3 ? &squares [2].period : &noise_periods [source];
++	noise.shifter = *in++;
++	noise.feedback = *in++;
++	for ( int i = 0; i < osc_count; i++ )
++	{
++		oscs [i]->output_select = *in++;
++		oscs [i]->output = oscs [i]->outputs [oscs [i]->output_select];
++	}
++}
++
+ Sms_Apu_State Sms_Apu::GetState()
+ {
+ 	Sms_Apu_State state;
+diff --git a/src/audio/Sms_Apu.h b/src/audio/Sms_Apu.h
+index adb46a9..7e66a95 100644
+--- a/src/audio/Sms_Apu.h
++++ b/src/audio/Sms_Apu.h
+@@ -63,6 +63,14 @@ public:
+ 	// start a new frame at time 0.
+ 	void end_frame( blip_time_t );
+ 
++	// birdOS: what the chip carries from one frame to the next, taken right
++	// after end_frame(). load() expects reset() before it and refuses
++	// values the chip can't have.
++	enum { state_count = 27 };
++	void save( int* out ) const;
++	static bool valid( int const* in );
++	void load( int const* in );
++
+ 	// Get current state for debugger
+ 	Sms_Apu_State GetState();
+ 
+diff --git a/src/audio/Stereo_Buffer.cpp b/src/audio/Stereo_Buffer.cpp
+index a176f50..a22219e 100644
+--- a/src/audio/Stereo_Buffer.cpp
++++ b/src/audio/Stereo_Buffer.cpp
+@@ -2,6 +2,7 @@
+ // Blip_Buffer 0.3.0. http://www.slack.net/~ant/nes-emu/
+ 
+ #include "Stereo_Buffer.h"
++#include <string.h>
+ 
+ /* Library Copyright (C) 2004 Shay Green. Blip_Buffer is free software;
+ you can redistribute it and/or modify it under the terms of the GNU
+@@ -100,6 +101,43 @@ long Stereo_Buffer::read_samples( blip_sample_t* out, long max_samples )
+ 	return count * 2;
+ }
+ 
++bool Stereo_Buffer::save( int* out ) const
++{
++	memset( out, 0, state_count * sizeof *out );
++	if ( samples_avail() )
++		return false;
++	*out++ = was_stereo;
++	for ( int i = 0; i < buf_count; i++ )
++	{
++		*out++ = (int) bufs [i].offset_;
++		*out++ = (int) bufs [i].reader_accum_;
++		for ( int n = 0; n < blip_buffer_extra_; n++ )
++			*out++ = (int) bufs [i].buffer_ [n];
++	}
++	return true;
++}
++
++bool Stereo_Buffer::valid( int const* in )
++{
++	// Less than one sample may have passed since the last one was read.
++	bool ok = (unsigned) in [0] <= 1;
++	for ( int i = 0; i < buf_count; i++ )
++		ok = ok && !((unsigned) in [1 + i * (2 + blip_buffer_extra_)] >> BLIP_BUFFER_ACCURACY);
++	return ok;
++}
++
++void Stereo_Buffer::load( int const* in )
++{
++	was_stereo = *in++ != 0;
++	for ( int i = 0; i < buf_count; i++ )
++	{
++		bufs [i].offset_ = (unsigned) *in++;
++		bufs [i].reader_accum_ = *in++;
++		for ( int n = 0; n < blip_buffer_extra_; n++ )
++			bufs [i].buffer_ [n] = *in++;
++	}
++}
++
+ void Stereo_Buffer::mix_stereo( blip_sample_t* out, long count )
+ {
+ 	Blip_Reader l_left; 
+diff --git a/src/audio/Stereo_Buffer.h b/src/audio/Stereo_Buffer.h
+index c346f13..9c6c716 100644
+--- a/src/audio/Stereo_Buffer.h
++++ b/src/audio/Stereo_Buffer.h
+@@ -35,6 +35,14 @@ public:
+ 	long samples_avail() const;
+ 	long read_samples( blip_sample_t*, long );
+ 	
++	// birdOS: what is left once every sample has been read, the tail of the
++	// last steps and the filter. save() returns false, with zeros, if samples
++	// still wait. load() expects clear() before it.
++	enum { state_count = 1 + 3 * (2 + blip_buffer_extra_) };
++	bool save( int* out ) const;
++	static bool valid( int const* in );
++	void load( int const* in );
++	
+ private:
+ 	// noncopyable
+ 	Stereo_Buffer( const Stereo_Buffer& );
+diff --git a/src/memory_stream.h b/src/memory_stream.h
+index 01baf3e..a689e5c 100644
+--- a/src/memory_stream.h
++++ b/src/memory_stream.h
+@@ -105,6 +105,34 @@ public:
+     }
+ };
+ 
++// birdOS: takes the writes of a state and keeps only their length.
++class counting_buffer : public std::streambuf
++{
++private:
++    std::streamsize count;
++
++public:
++    counting_buffer() : count(0) {}
++
++protected:
++    std::streamsize xsputn(const char*, std::streamsize n) override
++    {
++        count += n;
++        return n;
++    }
++
++    int_type overflow(int_type c) override
++    {
++        ++count;
++        return traits_type::not_eof(c);
++    }
++
++    pos_type seekoff(off_type off, std::ios_base::seekdir dir, std::ios_base::openmode = std::ios_base::out) override
++    {
++        return (off == 0 && dir == std::ios_base::cur) ? pos_type(count) : pos_type(off_type(-1));
++    }
++};
++
+ class memory_input_buffer : public std::streambuf {
+ private:
+     const char* buffer_start;

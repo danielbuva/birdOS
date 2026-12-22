@@ -47,6 +47,6 @@ built = {x.split()[1] for x in (SYSTEM / "cores.lock").read_text().splitlines()}
 assert listed == built, listed ^ built
 recipe = (SYSTEM / "cores.sh").read_text()
 patched = set(re.findall(r"/recipe/([a-z0-9-]+\.patch)", recipe))
-patched |= {f"{c}-battery.patch" for c in ("pokemini", "handy")} | {f"{c}-state.patch" for c in ("stella", "fuse")}
+patched |= {f"{c}-battery.patch" for c in ("pokemini", "handy")} | {f"{c}-state.patch" for c in ("stella", "fuse", "gearsystem")}
 assert used == patched, used ^ patched
 print("PASS every core's state format was reviewed for its current sources")

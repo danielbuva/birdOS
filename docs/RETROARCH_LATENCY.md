@@ -108,9 +108,9 @@ ways, with 432 to 449 button changes:
 | --- | --- | --- | --- | --- | --- | --- |
 | **Nestopia** | exact | exact | exact | exact | exact | none |
 | **Snes9x** | exact | exact | exact | exact | exact | none |
+| **Gearsystem**, [patched](#what-our-patches-add-to-the-state) | exact | exact | exact | exact | exact | none |
 | Beetle PCE Fast | exact | differs | exact | exact | exact | Sound, frame 1, byte 0 |
 | Gambatte | exact here | differs | exact | exact here | differs | Sound, frame 1, byte 0. State byte 250 |
-| Gearsystem | exact | differs | exact | exact | differs | Sound, frame 1, byte 0. State byte 65588 |
 | mGBA | exact | differs | run-ahead only | exact | differs | Sound, frame 1, byte 0. State byte 306 |
 | Genesis Plus GX | exact here | differs | differs | differs | differs | RAM, frame 1, byte 18. Battery byte 1 |
 
@@ -123,19 +123,19 @@ with run-ahead and preemptive frames. The files stay out of the repository.
   work out its clip windows again, and nothing that is played depends on it.
 - Gambatte: picture and RAM go wrong in 6 of 9 games.
 - Genesis Plus GX: RAM goes wrong in all 10, the picture in 7.
-- Gearsystem: 9 of 10 loaded, picture and RAM exact, sound wrong in all.
+- Gearsystem before its patch: 9 of 10 loaded, picture and RAM exact, sound wrong in all.
 - mGBA: 10 games, picture and RAM exact, sound differs in 2, battery in 2. One refused
   its own state ("CPU cycles are negative") on 7 of 900 frames of run-ahead. It
   never did in 15,561 states taken in plain play over 39 games.
 
-What the states leave out (source, confirmed by adding it back in scratch copies
+What the pinned states leave out (source, confirmed by adding it back in scratch copies
 where marked):
 
 | Core | Missing from the state |
 | --- | --- |
 | Beetle PCE Fast | The sound buffer and each channel's last output level. With both back, every byte is exact (**confirmed**) |
 | Gambatte | The same two, and the counters that decide when a picture is skipped. With them back, the two homebrew games tried with preemptive frames are exact (**confirmed**). The authored game still has a small sound difference on one frame in five. Saving also nudges the sound unit |
-| Gearsystem | The sound chip's registers. Loading any state resets it (`Audio::LoadState`), so music stops until the game writes to the chip again. **This affects resume points today** |
+| Gearsystem | The sound chip's registers. Loading any state resets it (`Audio::LoadState`), so music stops until the game writes to the chip again. **Fixed**, see below |
 | Genesis Plus GX | Battery RAM, so a hidden frame's writes stay in the save (**confirmed**), and how long the FM chip stays busy, which shifts the 68000's timing |
 | mGBA | Part of the sound unit. The battery copy can keep a write from a frame that was taken back, until the game's next write |
 
@@ -169,7 +169,7 @@ exactly when somebody presses.
 2. If that holds, patch Beetle PCE Fast and Gambatte to append what is missing to the
    state, as the Stella and Fuse patches do, and run this check in
    [cores.sh](../tools/system/cores.sh) for every core that uses the feature.
-3. Fix Gearsystem's state for resume points in any case.
+3. Done: Gearsystem's state.
 4. Never offer either feature on Genesis Plus GX or mGBA as pinned. The managed
    `runahead` setting still lets a user switch it on there, where it can write a
    wrong save. The exclusion list in h700-pad.py and bird-session.h should name every
@@ -191,3 +191,21 @@ python3 -B tools/system/check-runahead.py --frames 3000 "$cores"/nestopia_libret
 
 `--rom FILE` plays another game on one core. These cores were built with Ubuntu's GCC
 14.2 and the recipe's flags, so repeat it on the canonical ones.
+
+### What our patches add to the state
+
+A game must go on from a state exactly as it was, whether a resume point, a slot or
+a preemptive frame loads it. The fix is in each core, so it holds for whatever
+frontend runs it. The rule for all of them: the new part is a tagged block that a
+pinned core never looks at, a state without it loads as before, and a cut or
+damaged state, or one of the wrong length, is refused before the running game changes.
+
+| Core | Added | An older state | A new state in the pinned core |
+| --- | --- | --- | --- |
+| Gearsystem ([patch](../tools/system/gearsystem-state.patch)) | The sound chip's registers and running counters, the tail of its samples and the filter: 368 bytes before the header. The volume that goes with the FM unit is set again too | Loads. As before, the sound chip is silent until the game writes to it. The FM unit was always complete | Loads as an older one |
+
+[check-continuity.py](../tools/system/check-continuity.py) runs in the core recipe: an
+authored game saves, another process loads the state, and all 240 following frames
+must match in picture and sound. For Gearsystem that is a Master System game with
+notes held on the sound chip and the FM unit, and a Game Gear game in stereo.
+(**Guest**, 2026-12-22.)

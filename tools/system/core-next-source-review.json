@@ -268,7 +268,9 @@
       "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core"
     ],
     "license": "GPL-3.0-or-later; bundled notice scope requires candidate matching",
-    "patches": [],
+    "patches": [
+      "tools/system/gearsystem-state.patch"
+    ],
     "restriction": "none-recorded",
     "sha256": "825a000a7fb814cba68d651d7f7394d236735062cc653b93cd618dd979684ff1"
   },

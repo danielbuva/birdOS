@@ -142,8 +142,9 @@ one() (
             patch -p1 --fuzz=0 </recipe/nestopia-state.patch ;;
         # Load a state right after saving one, as undo does.
         flycast2021) patch -p1 --fuzz=0 </recipe/flycast-lock.patch ;;
-        # Carry the sound still on its way to the speaker in states.
-        stella|fuse) patch -p1 --fuzz=0 </recipe/$core-state.patch ;;
+        # Carry the sound still on its way to the speaker in states, and
+        # Gearsystem's sound chip.
+        stella|fuse|gearsystem) patch -p1 --fuzz=0 </recipe/$core-state.patch ;;
         # A sound thread that can sleep, off by default.
         yabasanshiro)
             sed -i 's/\r$//' yabause/src/yabause.c
@@ -260,7 +261,7 @@ one() (
         "$CC" -O2 -I"$work" /tools/a53/core-observe.c -ldl -o "$work/observe"
         python3 -B "/recipe/check-$core.py" "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"
     fi
-    if [[ $core = stella || $core = fuse ]]; then
+    if [[ $core = stella || $core = fuse || $core = gearsystem ]]; then
         "$CC" -O2 -I"$work" /tools/a53/core-observe.c -ldl -o "$work/observe"
         python3 -B /recipe/check-continuity.py "$core" "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"
     fi
