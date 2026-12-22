@@ -35,6 +35,40 @@ Set by the phase lead, 2026-12-22. The sections below hold the steps.
 4. **B5b, then B5.** A 120 Hz look with dani watching, then the screen rates.
 5. **P1**, the next kernel build after the baseline.
 
+## What needs a person
+One list, grouped by what has to be at hand. Everything else runs unattended.
+Times are guesses.
+
+**Any handheld, about 10 minutes**
+1. Tools > Update with an update file on the card: is the text the right way up,
+   and are A and B the printed buttons? Install with a real A.
+2. Hold power until it is off while it says "INSTALLING", turn it on, install again.
+3. Turn it off, hold L2 and R2 while turning it on, and go back to the previous build.
+4. Turn it on and choose a game before the first second is over. It starts, and
+   its first sound is at the saved volume.
+5. Close and open the lid in a game: silent when closed, same loudness when open.
+6. Restart from off with the power key five times, for the cold start time.
+
+**With headphones, a USB headset and a Bluetooth headset, about 10 minutes**
+7. Plug in and pull out during play: the sound moves each time and never jumps in
+   loudness. The same for each headset.
+
+**With the 8BitDo pad, about 5 minutes**
+8. Pair it from Tools > Bluetooth, switch it off and on, forget it (section 2, item 4).
+
+**With a Wi-Fi password, about 5 minutes**
+9. Tools > Wi-Fi: join, then a wrong password, then PortMaster after a restart (section 2, item 7).
+
+**With a TV and an HDMI cable, about 10 minutes**
+10. The device checks in [HDMI](HDMI.md): picture and sound at start with and without the TV, plugged in and pulled out during music.
+
+**Watching the screen on B, about 15 minutes**
+11. 120 Hz for a minute (B5b), later the matched rates (B5) and first light (P2).
+
+**With B's card and the Mac's card reader**
+12. Approve or refuse a [loader](LOADER_START.md) by its exact digest, and later the [deep sleep](DEEP_SLEEP.md) one. A bad one leaves B dark until the card is rewritten in the reader.
+13. The [USB rescue checks](FEL.md#device-checks-for-dani). `sunxi-fel` is built on the Mac in `kernel/work/fel/`.
+
 ## 1. Build (Mac)
 - `tools/system/build.sh fetch-cores stella fuse mgba && tools/system/build.sh cores stella fuse mgba`. mGBA now builds with CMake and both its save checks must run.
 - Both RetroArch ABIs after 14e7d64, the kiosk, both launchers, then `tools/system/build.sh console-multilib` and check-system.py.
