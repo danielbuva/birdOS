@@ -80,7 +80,7 @@ The layout scan is static: the share of 8-byte-aligned backward targets
 fell (62.6% to 59.0%). Smaller counts do not prove faster hot loops,
 better frame pacing or lower memory residency. Verify homebrew replay
 and save/restore, then compare matched p95/p99 frame times before any flag
-change. Genesis Plus GX, PCSX and the existing-LTO controls remain open.
+change. The other measured providers are below.
 
 ### Reproduce this pair
 
@@ -137,3 +137,85 @@ for lane in 0 1; do
     python3 -B tools/a53/layout.py gambatte "$elf" --detail
 done
 ```
+
+## Remaining matched ELF lanes (verified host)
+
+Same Debian GCC 14.2.0-19cross1 and binutils 2.44 optimization
+experiment at 3fca818. These use Debian target libraries (including
+arm64 zlib 1.3.1 for Snes9x), not the canonical Buildroot SDK or its
+runtime. Baselines include each core's existing compiler options.
+The candidate adds LTO only where it is absent. No shipped flag changed.
+
+| Core / ABI | .text B: current → candidate | Stripped ELF B: current → candidate | Mapped 4 KiB pages Δ (executable Δ) | Stripped SHA-256 prefixes |
+| --- | ---: | ---: | ---: | --- |
+| Genesis Plus GX / AArch64 | 1,235,324 → 1,317,784 | 6,493,576 → 6,558,792 | +9 (+11) | b9b3e62a5dd0 / 901df7b1d56f |
+| mGBA / AArch64 | 744,120 → 744,120 | 2,536,632 → 2,536,632 | +0 (+0) | 3e36ca703763 / 3e36ca703763 |
+| Snes9x / AArch64 | 1,494,232 → 1,494,232 | 2,242,344 → 2,242,344 | +0 (+0) | 548d0b7853a4 / 548d0b7853a4 |
+| PCSX ReARMed / AArch64 | 852,444 → 871,840 | 1,719,200 → 1,715,808 | -4 (-3) | a7cfe90bab87 / c4072696a6fe |
+| PCSX ReARMed / armhf | 938,720 → 977,140 | 1,385,860 → 1,383,332 | +6 (+7) | 8cf1292b62dc / f767de428f0b |
+
+| AArch64 | Backward targets mod 8 = 0/4 | Static calls | Stack refs | Potential adjacent load-use |
+| --- | ---: | ---: | ---: | ---: |
+| Genesis Plus GX | 3583/2352 → 4175/3126 | 817 → 453 | 25,084 → 26,216 | 11,248 → 9,503 |
+| mGBA | 3001/2504 → 3001/2504 | 239 → 239 | 10,577 → 10,577 | 4,149 → 4,149 |
+| Snes9x | 7462/4406 → 7462/4406 | 407 → 407 | 23,544 → 23,544 | 9,165 → 9,165 |
+| PCSX ReARMed | 4251/3061 → 4299/3227 | 754 → 509 | 16,650 → 15,960 | 4,173 → 4,222 |
+
+All exported libretro names and dynamic dependency sets match within
+each pair: 61 names for Genesis Plus GX, 25 for mGBA, 27 for Snes9x
+and 54 on either PCSX ABI. The mGBA and Snes9x pairs were byte-identical
+after strip (existing LTO, no change). Both ARM32 PCSX files report
+hard-float ABI. These checks do not exercise the runtime.
+
+The Genesis result is the opposite of Gambatte: LTO made code and
+the stripped file larger. The AArch64 PCSX file shrank a little even
+though its code grew. Do not use whole-file size as an instruction-cache
+proxy. Keep the current flags until matched gameplay, startup and
+save-state checks show a benefit. Use the two already-LTO cores as
+controls, not as candidates for a new blanket flag.
+
+### Reproduce the additional lanes
+
+Use the preceding runner with the following changes:
+
+1. Verify each provider archive against its row in
+   [cores.lock](../tools/system/cores.lock) and prepare a clean source
+   per ABI. Set `GIT_CEILING_DIRECTORIES="$W"` if the scratch directory
+   is under a checkout, so an upstream makefile cannot inherit the
+   enclosing branch revision. Genesis Plus GX and mGBA otherwise embed
+   the parent Git revision. In this experiment that changed stripped
+   hashes without changing the measured code and file-size deltas.
+2. Verify `patches.tgz` against [sources](../tools/system/sources).
+   Extract with `tar --strip-components=6 -xf patches.tgz --wildcards
+   '*/projects/ROCKNIX/packages/emulators/libretro/*/patches/*'` into
+   a separate directory. Follow [cores.sh](../tools/system/cores.sh)
+   for the common and ABI-specific patches and the PCSX threaded
+   renderer option (its named `sync` edit, not applying that old patch).
+3. Replace the Gambatte options/patch setup and make arguments with
+   the matching row below. Use the same fixed epoch and C/C++ flags.
+   In the wrapper, skip addition if an argument already matches
+   `-flto`, `-flto=*` or `-fno-lto`; apply the existing `-c|-shared`
+   rule otherwise. For armhf use the ARM hard-float Debian compiler
+   and binutils prefix `arm-linux-gnueabihf-` throughout and
+   `LDFLAGS=-Wl,-z,noexecstack`. Keep the armhf vendor's H700 flags.
+
+| Provider | Prep applied before copying the two trees | Arguments after `make -j8` |
+| --- | --- | --- |
+| Genesis Plus GX | `bash "$P/tools/system/core-options.sh" genesis_plus_gx` | `-f Makefile.libretro` |
+| mGBA | `mgba-bank.patch`, then `mgba-settle.patch`; replace A35 with A53 only in the goadvance platform block as in cores.sh | `-f Makefile.libretro platform=goadvance` |
+| Snes9x | Target arm64 zlib headers and library in the Debian cross sysroot | `-C libretro` |
+| PCSX ReARMed | H700 patch and exact threaded option above, with matching `aarch64` or `arm` directory | `-f Makefile.libretro platform=H700 GIT_VERSION="$revision"` |
+
+The size/ELF readback is the same as above. Use the corresponding
+`readelf -W --dyn-syms` and `readelf -d` for the exported `retro_*`
+and DT_NEEDED comparisons. For page spans on either ABI:
+
+```sh
+python3 -B tools/a53/layout.py pages candidate.so --against control.so
+```
+
+For AArch64 instruction hints use
+`python3 -B tools/a53/layout.py "$core" "$elf" --detail`.
+Use the ARM32 mapping result, not the A64 instruction scanner, on armhf.
+These are ELF mappings and static hints, not resident pages, executed
+instruction counts or handheld timing.
