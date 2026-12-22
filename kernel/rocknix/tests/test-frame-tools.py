@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools/a53"))
@@ -24,6 +25,7 @@ def module(path):
     return out
 
 
+continuity = module(ROOT / "tools/system/check-continuity.py")
 runahead = module(ROOT / "tools/system/check-runahead.py")
 cost = module(ROOT / "tools/a53/frame-cost.py")
 
@@ -213,6 +215,40 @@ class Runahead(unittest.TestCase):
         wrong = dict(row, audio=dict(same, different=2, frame=3, offset=8, plain=1, got=2))
         self.assertEqual(runahead.problems(wrong, ("audio",)), [])
         self.assertEqual(runahead.problems(wrong, ()), ["audio differs, frame 3 byte 8: 1, not 2"])
+
+
+class ContinuityCompatibility(unittest.TestCase):
+    def test_uses_only_two_unchanged_emitted_states(self):
+        # The oracle tracks call ordering and provenance, not actual core ABI
+        # compatibility. The real paired build must run the observer later.
+        pinned, patched = Path("/fixtures/pinned.so"), Path("/fixtures/patched.so")
+        calls, dirs, contents = [], set(), {}
+        rows = [[str(i).encode()] * 13 for i in range(1, 241)]
+
+        def observe(command, core, rom, folder, mode, warm, state):
+            key = (rom.name, warm, core)
+            self.assertTrue(rom.is_file())
+            self.assertFalse(list(folder.iterdir()))
+            calls.append((key, mode))
+            self.assertNotIn(folder, dirs)
+            dirs.add(folder)
+            if mode == "write":
+                contents[state] = repr(key).encode()
+                self.assertFalse(state.exists())
+                state.write_bytes(contents[state])
+            elif mode == "read":
+                self.assertEqual(state.read_bytes(), contents[state])
+            return rows
+
+        with tempfile.TemporaryDirectory() as folder, \
+             mock.patch.object(continuity, "observe", side_effect=observe), \
+             redirect_stdout(io.StringIO()) as out:
+            continuity.compatibility("gambatte", Path(folder), pinned, patched, ["observer"])
+        self.assertEqual(len(calls), 32)  # 2 games x 2 warm-ups x 8 calls
+        self.assertEqual(len(contents), 8)  # exactly one write per core/game/warm
+        self.assertEqual(out.getvalue().count("pinned->patched: generated state"), 4)
+        self.assertEqual(out.getvalue().count("patched->pinned: generated state"), 4)
+        self.assertEqual(out.getvalue().count("picture/audio vs play 240/240"), 24)
 
 
 class Cartridges(unittest.TestCase):

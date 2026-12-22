@@ -2,11 +2,18 @@
 
 check-continuity.py stella|fuse|gearsystem|genesis_plus_gx|beetle_pce_fast|gambatte CORE OBSERVE...
 
+check-continuity.py --compat gearsystem|genesis_plus_gx|beetle_pce_fast|gambatte PINNED PATCHED OBSERVE...
+
+The optional compatibility run only writes and reads states produced by the
+actual paired cores. No state is reconstructed or edited. Run the same normal
+content, observer, ABI and option defaults with both builds.
+
 The pinned cores saved the machine but not the sound still on its way to the
 speaker, and Gearsystem not even the sound chip, so a resumed game played
 different samples from the one that saved. The recipe appends what is missing
 as a tagged block. Older states have no tag and load as before.
 """
+import hashlib
 import os
 from pathlib import Path
 import struct
@@ -212,6 +219,65 @@ def observe(command, core, rom, folder, mode, warm, state=None, refused=False):
     return rows
 
 
+def compatibility(kind, folder, pinned, patched, command):
+    """Observe normal cross-version loads, not bit-exact legacy audio claims."""
+    assert pinned != patched, "use two independent builds"
+    _, _, games = BLOCKS[kind]
+
+    def measure(actual, control):
+        return (sum(a[:5] == b[:5] for a, b in zip(actual, control)),
+                sum(a[5:] == b[5:] for a, b in zip(actual, control)))
+
+    def report(label, actual, plain, reference):
+        pv, pa = measure(actual, plain)
+        rv, ra = measure(actual, reference)
+        print(f"{label}: picture/audio vs play {pv}/{pa} of 240; "
+              f"vs writer or same-version read {rv}/{ra} of 240; "
+              f"moving pictures {len({row[4] for row in actual})}; "
+              f"audible frames {sum(int(row[6]) > 0 for row in actual)}", flush=True)
+
+    for name, data in games():
+        rom = folder / name
+        rom.write_bytes(data)
+        for warm in (120, 121):
+            with tempfile.TemporaryDirectory(dir=folder, prefix=f"{name}.{warm}.") as tmp:
+                work = Path(tmp)
+                states, plain, saved, restored = {}, {}, {}, {}
+                def run(core, mode, state=None):
+                    # Reset ancillary files and process state on every call.
+                    with tempfile.TemporaryDirectory(dir=work) as trial:
+                        return observe(command, core, rom, Path(trial), mode, warm, state)
+
+                builds = {"pinned": pinned, "patched": patched}
+                for version, core in builds.items():
+                    state = work / f"{version}.state"
+                    plain[version] = run(core, "play")
+                    assert len({row[4] for row in plain[version]}) >= 8
+                    assert len({row[7] for row in plain[version]}) > 30
+                    assert all(int(row[6]) for row in plain[version])
+                    saved[version] = run(core, "write", state)
+                    before = state.read_bytes()
+                    states[version] = (state, hashlib.sha256(before).hexdigest(), len(before))
+                    restored[version] = run(core, "read", state)
+                    assert state.read_bytes() == before
+                    report(f"{kind} {name} {warm} {version} write",
+                           saved[version], plain[version], plain[version])
+                    report(f"{kind} {name} {warm} {version} read",
+                           restored[version], plain[version], saved[version])
+                assert plain["patched"] == saved["patched"] == restored["patched"], (
+                    "the patched same-version continuity control did not match")
+
+                for writer, reader in (("pinned", "patched"), ("patched", "pinned")):
+                    state, digest, size = states[writer]
+                    before = state.read_bytes()
+                    assert len(before) == size and hashlib.sha256(before).hexdigest() == digest
+                    label = f"{kind} {name} {warm} {writer}->{reader}"
+                    print(f"{label}: generated state {size} bytes SHA-256 {digest}", flush=True)
+                    actual = run(builds[reader], "read", state)
+                    assert state.read_bytes() == before
+                    report(label, actual, plain[writer], restored[reader])
+
+
 def check(kind, folder, core, command):
     rom = folder / ("Check.a26" if kind == "stella" else "Check.z80")
     rom.write_bytes(tia() if kind == "stella" else spectrum128())
@@ -257,6 +323,18 @@ def check(kind, folder, core, command):
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("enable Python checks")
+    if sys.argv[1] == "--compat":
+        if len(sys.argv) < 6 or sys.argv[2] not in BLOCKS:
+            raise SystemExit("--compat KIND PINNED PATCHED OBSERVE...")
+        kind = sys.argv[2]
+        pinned, patched = (Path(arg).resolve(strict=True) for arg in sys.argv[3:5])
+        hashes = [hashlib.sha256(path.read_bytes()).hexdigest() for path in (pinned, patched)]
+        assert hashes[0] != hashes[1], "use two different core builds"
+        print(f"{kind} core SHA-256 pinned={hashes[0]} patched={hashes[1]}", flush=True)
+        with tempfile.TemporaryDirectory(prefix=f"bird-compat-{kind}.") as tmp:
+            compatibility(kind, Path(tmp), pinned, patched, sys.argv[5:])
+        print(f"{kind}: normal cross-version reads completed; compare continuity counts above")
+        raise SystemExit(0)
     kind = sys.argv[1]
     with tempfile.TemporaryDirectory(prefix=f"bird-{kind}.") as tmp:
         (check if kind in TAGS else blocks)(kind, Path(tmp), Path(sys.argv[2]).resolve(), sys.argv[3:])
