@@ -155,10 +155,10 @@ installs and distinguish planned options from published support.
 
 | State | What it is |
 | --- | --- |
-| Installed | A and C run [v6.23-iabd7fa4](docs/SOURCE_SYSTEM_HANDOFF.md#installed-build-v623-iabd7fa4), identical bytes, B v6.23-i3fca818 until its battery run ends, with bird-init as PID 1, installed and accepted through the [updater](docs/ONE_BUILD_UPDATE.md). B also has the [dual-RAM loader](docs/LPDDR3.md), whose trial passed. |
+| Installed | A and C run [v6.23-iabd7fa4](docs/SOURCE_SYSTEM_HANDOFF.md#installed-build-v623-iabd7fa4), identical bytes, B v6.23-i3fca818 until its battery run ends, with bird-init as PID 1, installed and accepted through the [updater](docs/ONE_BUILD_UPDATE.md). |
 | Integrated development build | `main`. SYSTEM is built with bird-init only. Its [kernel trims](docs/KERNEL_SPECIALIZATION.md#one-bird-init-kernel-config-tasks-17-and-21), [crash log](docs/CRASH_LOG.md) and [sound server cuts](docs/IDLE_MEMORY.md) are not on a unit yet. |
 | Retired | The stock ROCKNIX release chain left `main` on 2026-12-20 (last at `fc41e3c`), the systemd build on 2026-12-21. |
-| Loader | [`fe50103b`](kernel/uboot-fast/README.md) for both memory types is the only supported one. On A and B. C still has the one before it and gets this one next. |
+| Loader | [`fe50103b`](kernel/uboot-fast/README.md) for both memory types is the only supported one, [on A, B and C](docs/LPDDR3.md). Cold starts on A and C are open. |
 
 Stage 1 stays open for update and rescue qualification, device coverage
 and the C reset investigation. Keep the pre-release architecture review

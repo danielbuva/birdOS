@@ -1,9 +1,8 @@
 # One loader for LPDDR3 and LPDDR4 units
 
-State: **on B since 21 December 2026, trial passed there.** The Linux device tree change
-is on A, B and C. The loader is `fe50103b`, 474,169 bytes, from the pinned
-toolchain. The same build without the patch reproduces the installed
-`7b370b2a` byte for byte.
+State: **on A, B and C since 21 December 2026, and the only supported loader**
+(dani, 2026-12-22). The loader is `fe50103b`, 474,169 bytes, from the pinned
+toolchain, with the Linux device tree change on all three.
 
 On B, an LPDDR4 unit: PH6 high, `vdd-dram` 1100000 uV, 2 GB and a training
 record identical to the old loader's. 60 of 60 restarts came back. Linux starts
@@ -13,7 +12,7 @@ v6.23-i3fca818, menu shutdown, then the power button, on USB power). Each lost
 its RAM contents, took the fast path and gave 2 GB, 1100000 uV, the same
 training record and no failed service. Median [min–max] ms:
 
-| Power-on, n=5 | `fe50103b` | `7b370b2a` |
+| Power-on, n=5 | `fe50103b` | Loader before it |
 | --- | ---: | ---: |
 | Counter start to first marker | 491.5 [489.9–508.3] | 519.7 [518.3–522.8] |
 | Counter start to usable menu | 1089.8 [1088.2–1107.3] | 1311.6 [1310.0–1314.0] |
@@ -21,11 +20,25 @@ training record and no failed service. Median [min–max] ms:
 The old loader ran an older system, so the second row is not the loader's gain
 alone. A cold start still costs about 120 ms more than a restart before the
 first marker (371.8, n=60). Everything about LPDDR3 is still
-source, host and emulator results: dani has only 2 GB LPDDR4 units, and other
-units get this loader only by dani's decision ([DEV_PLAN.md](../DEV_PLAN.md#decisions-for-dani)).
+source, host and emulator results: dani has only 2 GB LPDDR4 units.
+
+A and C, also LPDDR4 with 2 GB, took it over USB with the written bytes read
+back. Restarts on v6.23-iabd7fa4, counter start to usable menu, median
+[min–max] ms:
+
+| Unit | Before | `fe50103b` | Restarts back |
+| --- | ---: | ---: | ---: |
+| A | 1772.4 | 989.1 [986.8–992.7], n=20 | 37 of 37 |
+| C | 1053.0 [1037.1–1068.5], n=5 | 1052.5 [1025.7–1077.2], n=20 | 29 of 29 |
+
+A's gain is large because it still had a much older loader. RAM size and
+1100000 uV are unchanged. One read-timing lane varies by one step between
+starts, with the old loader on C too (5 of 16), because it is calibrated live.
+A memory copy check found no wrong word in 672 GiB on A or 680 GiB on C.
+Neither unit has had a cold start with it yet.
 
 Why: [RG34XX-SP units with LPDDR3 ship](BOOT_CONTRACT.md#ram-types-in-shipping-units-public-sources)
-and every birdOS loader so far sets up LPDDR4 only, so they stay dark.
+and every earlier birdOS loader set up LPDDR4 only, so they stayed dark.
 
 ## What changes
 

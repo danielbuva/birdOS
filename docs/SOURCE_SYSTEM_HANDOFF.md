@@ -33,8 +33,8 @@ the [loading box fix](RETURN_PATH.md) and Bluetooth's driver and pin released on
 
 Installed over USB by [the updater](ONE_BUILD_UPDATE.md) on A and C and
 accepted. C first went back to build 3, a different kernel (28 s and a restart),
-started cleanly there, and took build 4 again (78 and 69 s). Loaders differ and were not part of the update: A has
-`dd89f16c`, C `7b370b2a`, B the [dual-RAM loader](LPDDR3.md) `fe50103b`.
+started cleanly there, and took build 4 again (78 and 69 s). All three have loader [`fe50103b`](LPDDR3.md),
+written separately from the update.
 
 Guest checks passed: SYSTEM with defaults, overrides and fresh storage, boot
 at 512, 1024 and 2048 MiB, the FAT handoff to services, and the save checks on
@@ -395,14 +395,12 @@ Differences from 15 December, 330 of 11,076 files in the multilib image:
 
 | Unit | Installed | Notes |
 | --- | --- | --- |
-| A with card A | v6.23-full, slot 1 | Older release, 31 GB card. Being moved to the build on B and C |
-| B with card B | v6.23-i08fe2b7, manifest e1cef117, slot 2, bird-init SYSTEM | 2048 MiB, layout A, DATA p2, experimental 7b370b2a. SYSTEM replaced over USB on 2026-12-21 |
-| C with card C | v6.23-i08fe2b7, manifest bb0ddbfe, slot 0, bird-init SYSTEM | 2048 MiB, layout A, DATA p2, experimental 7b370b2a. SYSTEM replaced on 2026-12-21 |
+| A with card A | v6.23-iabd7fa4 (build 4), slot 1 | 2048 MiB, layout A, DATA p2, 31 GB card. Takes the first [alpha image](ALPHA.md) next |
+| B with card B | v6.23-i3fca818 (build 3), slot 2 | 2048 MiB, layout A, DATA p2 |
+| C with card C | v6.23-iabd7fa4 (build 4), slot 0 | 2048 MiB, layout A, DATA p2 |
 
-All three units are ours for development. dani needs no backup or recovery
-copy of A or B. The systemd SYSTEM is gone from B and C. Neither SYSTEM matches
-its release manifest, so the updater would refuse them until a
-[matching release](ONE_BUILD_UPDATE.md#order-of-work) is installed.
+All have loader `fe50103b` and are ours for development. dani needs no backup
+or recovery copy of A or B.
 
 Read `kernel/work/device-lab/README.md` before SSH. Verify SID, CID, layout,
 release and the 16 MiB prefix against that unit's own backup. Never exchange

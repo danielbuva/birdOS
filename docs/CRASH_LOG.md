@@ -1,9 +1,12 @@
 # Crash log across restarts
 
-State: **integrated development build, source only.** Not installed on any
-unit, so `bird-crashlog` shows as a failed service on B and C. The kernel, device tree and collector pass host and QEMU guest
-checks. Whether the H700 keeps the RAM window through its own reset is
-unproven until the [device trial](#device-trial) runs.
+State: **installed since build 4, not yet useful.** The kernel, device tree and
+collector pass host and QEMU guest checks. On C, after an ordinary `reboot`
+(2026-12-21, v6.23-iabd7fa4), all four RAM headers were unreadable
+(`ramoops: uncorrectable error in header`) and the summary said `no-record`
+where `clean-restart` was expected. C logged the same header errors with the
+loader before `fe50103b`. So the window's contents do not come back after a
+restart, cause open, and the [device trial](#device-trial) starts there.
 
 C restarted once during standby trials and left nothing behind
 ([reset evidence](SOURCE_SYSTEM_HANDOFF.md#reset-evidence)). After the next
