@@ -12,6 +12,8 @@ import sys
 
 from adapters import FIRMWARES, classifier, detect
 from core import MigrationError, backup, inventory, restore, verify_backup
+from favorites import import_favorites
+from saves import import_saves
 
 
 def result(value):
@@ -62,6 +64,13 @@ def prepare_parser():
     sub = subparsers.add_parser("restore")
     sub.add_argument("backup", type=Path)
     sub.add_argument("target", type=Path, help="existing simulated birdOS data projection")
+    for name in ("save-import", "favorites"):
+        sub = subparsers.add_parser(name)
+        sub.add_argument("backup", type=Path)
+        sub.add_argument("target", type=Path, help="prepared, quiescent birdOS projection")
+        if name == "save-import":
+            sub.add_argument("routes", type=Path, help="reviewed target route file; not authenticated here")
+        sub.add_argument("--apply", action="store_true", help="publish eligible copies; default preview")
     return parser
 
 
@@ -98,6 +107,12 @@ def main(argv=None):
                         row["destination"] is not None and row["destination"] != mapped.destination):
                     raise MigrationError("backup mapping differs from current reviewed adapter")
             result(restore(args.backup, args.target))
+        elif args.command == "save-import":
+            if detect(args.target)["firmware"] != "birdos":
+                raise MigrationError("target needs a recognized birdOS data layout marker")
+            result(import_saves(args.backup, args.target, args.routes, apply=args.apply))
+        elif args.command == "favorites":
+            result(import_favorites(args.backup, args.target, apply=args.apply))
     except (MigrationError, OSError, ValueError) as exc:
         parser.exit(1, f"migration: {exc}\n")
     return 0

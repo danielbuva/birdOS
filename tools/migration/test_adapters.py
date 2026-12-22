@@ -108,6 +108,89 @@ class Adapters(unittest.TestCase):
         self.assertEqual(paths["roms/gb/Test.gb"]["destination"], "ROMS/GB/Test.gb")
         self.assertIsNone(paths["roms/gb/Test.srm"]["destination"])
 
+    def test_paperplane_menu_explicit_data_layout(self):
+        self.write(self.source, "PaperPlane/settings.txt", b"original")
+        self.write(self.source, "Roms/GBA/Game.gba", b"game")
+        self.write(self.source, "Roms/GBA/boxart/Game.png", b"art")
+        self.write(self.source, "Bios/PS/bios.bin", b"bios")
+        self.write(self.source, "Saves/GBA/Game.sav", b"progress")
+        self.assertEqual(detect(self.source)["firmware"], "paperplane")
+        records = {r["path"]:r for r in self.run_cli("plan", self.source)["manifest"]["files"]}
+        self.assertEqual(records["Roms/GBA/Game.gba"]["destination"], "ROMS/GBA/Game.gba")
+        self.assertIsNone(records["Roms/GBA/boxart/Game.png"]["destination"])
+        self.assertEqual(records["Bios/PS/bios.bin"]["destination"], "ROMS/bios/PS/bios.bin")
+        self.assertIsNone(records["Saves/GBA/Game.sav"]["destination"])
+
+    def test_minui_family_tag_and_collection(self):
+        self.write(self.source, ".system/rg35xxplus/paks/MinUI.pak/launch.sh", b"marker")
+        (self.source / ".userdata/rg35xxplus").mkdir(parents=True)
+        self.write(self.source, "Roms/Custom display name (GB)/Game.gb", b"game")
+        self.write(self.source, "Collections/Best.txt", b"/Roms/Custom display name (GB)/Game.gb")
+        self.assertEqual(detect(self.source)["firmware"], "minui")
+        plan = self.run_cli("plan", self.source)["manifest"]["files"]
+        records = {r["path"]:r for r in plan}
+        self.assertEqual(records["Roms/Custom display name (GB)/Game.gb"]["destination"], "ROMS/GB/Game.gb")
+        self.assertEqual(records["Collections/Best.txt"]["category"], "favorite_collection")
+        self.assertIsNone(records["Collections/Best.txt"]["destination"])
+
+    def test_nextui_hint_only(self):
+        self.write(self.source, ".system/h700/paks/MinUI.pak/launch.sh", b"marker")
+        (self.source / ".userdata/h700").mkdir(parents=True)
+        self.write(self.source, "Roms/Game Boy (GB)/Game.gb", b"game")
+        self.assertEqual(detect(self.source)["firmware"], "unknown")
+        self.assertTrue(detect(self.source)["hints"])
+        explicit = self.run_cli("plan", self.source, "--from", "nextui")
+        self.assertEqual(explicit["summary"]["automatic"], 1)
+
+    def test_plorp_baseos_media_preserve(self):
+        (self.source / "plorpOS").mkdir()
+        (self.source / "Saves").mkdir()
+        self.write(self.source, "Roms/GB/Game.gb", b"game")
+        self.write(self.source, "Roms/GB/.media/Game.png", b"art")
+        self.write(self.source, "Music/song.mp3", b"music")
+        self.write(self.source, "Audiobooks/book.mp3", b"book")
+        self.assertEqual(detect(self.source)["firmware"], "plorp")
+        records = {r["path"]:r for r in self.run_cli("plan", self.source)["manifest"]["files"]}
+        self.assertEqual(records["Music/song.mp3"]["destination"], "MEDIA/LISTEN/Music/song.mp3")
+        self.assertEqual(records["Audiobooks/book.mp3"]["destination"], "MEDIA/LISTEN/Audiobooks/book.mp3")
+        self.assertIsNone(records["Roms/GB/.media/Game.png"]["destination"])
+
+    def test_full_cli_compatible_battery_and_favorites(self):
+        paths = {"system/knulli.conf": b"gb.core=gambatte\n",
+                 "roms/gb/Test.gb": b"fixture game",
+                 "roms/gb/gamelist.xml": b"<gameList><game><path>./Test.gb</path><favorite>true</favorite></game></gameList>",
+                 "saves/gb/Test.srm": b"verified progress",
+                 "saves/gb/Test.state.auto": b"unconverted state"}
+        for name, data in paths.items():
+            self.write(self.source, name, data)
+        self.write(self.target, "Bird/state/save-profile", b"bird-saves-v1\n")
+        (self.target / "Saves").mkdir()
+        (self.target / "States").mkdir()
+        routes = self.root / "core-routes.tsv"
+        routes.write_text("bird-core-routes\t1\tdisposable-fixture\n"
+                          f"GB\tgambatte\tcore-gambatte\t{'9'*64}\t{'a'*64}\t{'b'*64}\n")
+        self.run_cli("backup", self.source, self.backup)
+        self.source.rename(self.root / "unavailable-source")
+        self.run_cli("restore", self.backup, self.target)
+        preview = self.run_cli("save-import", self.backup, self.target, routes)
+        self.assertTrue(preview["items"]["import"])
+        self.assertFalse(preview["applied"])
+        applied = self.run_cli("save-import", self.backup, self.target, routes, "--apply")
+        self.assertTrue(applied["items"]["copied"])
+        self.assertEqual((self.target / "Saves/gambatte_p2/GB/Test.gb/Test.srm").read_bytes(),
+                         b"verified progress")
+        self.assertEqual(list((self.target / "States").iterdir()), [])
+        self.assertEqual(self.run_cli("favorites", self.backup, self.target)["status"], "planned")
+        self.assertEqual(self.run_cli("favorites", self.backup, self.target, "--apply")["status"],
+                         "restored")
+        self.assertEqual((self.target / "Bird/state/favorites.txt").read_text(),
+                         "/storage/roms/GB/Test.gb\n")
+        self.assertEqual(self.run_cli("favorites", self.backup, self.target, "--apply")["status"],
+                         "unchanged")
+        self.assertTrue(self.run_cli("verify", self.backup)["verified"])
+        for name, data in paths.items():
+            self.assertEqual((self.root / "unavailable-source" / name).read_bytes(), data)
+
     def test_unknown_backup_preserves_all_regular_data(self):
         self.write(self.source, "ROMS/GB/test.gb", b"unknown card")
         self.assertEqual(self.run_cli("detect", self.source)["firmware"], "unknown")

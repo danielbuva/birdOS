@@ -12,12 +12,12 @@ import sys
 from core import Mapping
 
 REPO = Path(__file__).resolve().parents[2]
-BIRD_LAYOUTS = {"bird-layout-v1-A", "bird-layout-v1-B", "bird-layout-v1-control"}
-FIRMWARES = ("birdos", "muos", "knulli", "rocknix", "unknown")
+BIRD_LAYOUTS = {"bird-layout-v1-A", "bird-layout-v1-B", "bird-layout-v1-C", "bird-layout-v1-control"}
+FIRMWARES = ("birdos", "muos", "knulli", "rocknix", "paperplane", "minui", "nextui", "plorp", "unknown")
 SAVE = {".srm", ".sav", ".rtc", ".flash", ".eep", ".eeprom", ".dsv", ".mcr", ".mcd"}
 STATE = re.compile(r"\.state(?:[0-9]+|\.auto)?(?:\.png)?$|\.(?:ss[0-9]+|dss|ppst)$", re.I)
-ASSETS = {"images", "media", "screenshots", "videos", "downloaded_images", "artwork", "miximages"}
-METADATA = {"gamelist.xml", "gamelist.xml.bak", "metadata.pegasus.txt"}
+ASSETS = {"images", "media", "screenshots", "videos", "downloaded_images", "artwork", "miximages", "boxart", "video", ".media"}
+METADATA = {"gamelist.xml", "gamelist.xml.bak", "metadata.pegasus.txt", "map.txt"}
 SETTINGS = {"config", "configs", ".config", "settings", "system"}
 APPLICATIONS = {"ports", "portmaster", "applications", "apps"}
 
@@ -62,15 +62,28 @@ def detect(root):
     elif (exists(root, "MUOS/pickles", True) and
           exists(root, "MUOS/wasabi", True)):
         candidates.append(("muos", "MUOS/pickles and MUOS/wasabi (current layout)"))
+    if exists(root, "PaperPlane/settings.txt") and exists(root, "Roms", True):
+        candidates.append(("paperplane", "PaperPlane menu settings and Roms data tree"))
+    if (exists(root, ".system/rg35xxplus/paks/MinUI.pak/launch.sh") and
+            exists(root, ".userdata/rg35xxplus", True)):
+        candidates.append(("minui", "MinUI rg35xxplus-family launcher and userdata"))
+    if (exists(root, "plorpOS", True) and exists(root, "Roms", True)
+            and exists(root, "Saves", True)):
+        candidates.append(("plorp", "plorpOS directory with Roms and Saves"))
+    nextui_hint = (exists(root, ".system/h700/paks/MinUI.pak/launch.sh") and
+                    exists(root, ".userdata/h700", True))
     # These are shared names on several CFWs. Only report a hint.
     rocknix_hint = (exists(root, ".config/retroarch", True) and
                     exists(root, ".config/emulationstation", True) and
                     exists(root, "roms", True))
     selected = candidates[0][0] if len(candidates) == 1 else "unknown"
+    hints = []
+    if rocknix_hint:
+        hints.append("ROCKNIX-like storage tree; confirm firmware explicitly")
+    if nextui_hint:
+        hints.append("MinUI-family H700 tree; confirm exact NextUI firmware explicitly")
     return {"firmware": selected, "evidence": [reason for _, reason in candidates],
-            "candidates": [name for name, _ in candidates],
-            "hints": ["ROCKNIX-like storage tree; confirm firmware explicitly"]
-                     if rocknix_hint else []}
+            "candidates": [name for name, _ in candidates], "hints": hints}
 
 
 def _index():
@@ -94,7 +107,7 @@ def canonical_systems():
     return result
 
 
-def _classify_rom(parts, systems):
+def _classify_rom(parts, systems, firmware):
     if len(parts) < 3:
         return Content("unknown", None, "unclassified file in content root")
     folder = parts[1].casefold()
@@ -118,6 +131,10 @@ def _classify_rom(parts, systems):
         return Content("favorite_collection", None, "path translation required")
     if suffix in {".sh", ".exe", ".so", ".dll", ".apk", ".py"}:
         return Content("application", None, "not automatically installed")
+    if firmware in {"minui", "nextui"}:
+        tag = re.search(r"\(([A-Za-z0-9]+)\)$", parts[1])
+        if tag:
+            folder = tag.group(1).casefold()
     canonical = systems.get(folder)
     if canonical and canonical != "Ports":
         return Content("game", "/".join((canonical, *tail)), "preserve game and ordinary sidecars")
@@ -130,8 +147,8 @@ def classify(firmware, path, systems):
     if firmware == "unknown":
         return Content("unknown", None, "firmware unidentified; verified backup only")
     if lower[0] == "roms":
-        return _classify_rom(parts, systems)
-    if firmware == "knulli" and lower[0] == "bios" and len(parts) > 1:
+        return _classify_rom(parts, systems, firmware)
+    if firmware in {"knulli", "paperplane", "minui", "nextui", "plorp"} and lower[0] == "bios" and len(parts) > 1:
         return Content("bios", "/".join(parts[1:]), "portable BIOS bytes; compatibility not implied")
     if firmware == "muos" and lower[:2] == ("muos", "bios") and len(parts) > 2:
         return Content("bios", "/".join(parts[2:]), "portable BIOS bytes; compatibility not implied")
@@ -143,11 +160,21 @@ def classify(firmware, path, systems):
         return Content("settings", None, "source bookmarks/settings/history; translate only after review")
     if firmware == "muos" and lower[:2] == ("muos", "info"):
         return Content("scraped_asset", None, "source catalogue and metadata; translation pending")
+    if firmware == "knulli" and lower[:4] == ("system", "configs", "emulationstation", "collections"):
+        return Content("favorite_collection", None, "custom collection paths require translation")
+    if firmware == "knulli" and lower[:4] == ("system", "configs", "emulationstation", "gamelists"):
+        return Content("scraped_asset", None, "gamelist and favorite metadata retained for review")
     if lower[0] in {"saves", "states", "savestates"}:
         category = "save_state" if lower[0] != "saves" or STATE.search(parts[-1]) else "save"
         return Content(category, None, "provider-specific progress; no implicit merge")
-    if lower[0] == "screenshots" and firmware == "knulli" and len(parts) > 1:
+    if lower[0] == "screenshots" and firmware in {"knulli", "paperplane"} and len(parts) > 1:
         return Content("capture", "/".join(parts[1:]), "user capture")
+    if firmware == "plorp" and lower[0] in {"music", "audiobooks"} and len(parts) > 1:
+        return Content("media", "/".join(("LISTEN", parts[0], *parts[1:])), "portable audio content")
+    if lower[0] == "collections":
+        return Content("favorite_collection", None, "source path list; translate after matching restored games")
+    if lower[0] in {".userdata", ".system", "paperplane", "plorpos"}:
+        return Content("settings", None, "firmware/frontend-owned data; retain original and review")
     if firmware == "birdos" and lower[0] == "media" and len(parts) > 2:
         if parts[1].upper() in {"LISTEN", "READ", "WATCH"}:
             return Content("media", "/".join((parts[1].upper(), *parts[2:])), "birdOS media contract")
