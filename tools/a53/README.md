@@ -657,7 +657,14 @@ button and still ignore the replies without that selection.
 
 Check the exit status and `bird-closed` after `bird-bound`, `bird-init`
 and, for content, `bird-loaded` (format, fps, sample rate, requested
-snapshot capacity). Filter `bird-frame` lines from core output. Each
+snapshot capacity). Some cores change their requested capacity after warm-up.
+For a separate diagnostic, `BIRD_CORE_REQUERY_STATE=1` in the writer only
+queries again just before allocation and regular serialization; the initial
+`bird-loaded` report is unchanged and `bird-capture-capacity` records the
+actual allocation. Both sizes must be nonzero and at most 64 MiB. The default
+single initial query is unchanged, and a reader still consumes the exact
+unchanged state emitted by its writer. This is not a compatibility verdict.
+Filter `bird-frame` lines from core output. Each
 reports the step, button queries, pressed replies, pixels, picture hash,
 stereo pair count, non-silent pairs, stereo hash, left first 64, left
 remainder and right hashes. Identical pictures compare equal regardless
@@ -669,6 +676,26 @@ for unavailable memory or `-` when disabled. Compare a program's own
 counter with idle and held input. A callback alone proves only that a
 core asked. These observations have overhead and are excluded from
 timings.
+
+#### Original DOS fixture (experimental)
+
+Build the original 8086 COM as the only entry in a deterministic ZIP using
+GNU x86 binutils (no third-party program or assets):
+
+```sh
+python3 -B tools/a53/frame-roms/build-dos.py /absolute/new/scratch/FrameDOS.zip
+```
+
+The cyan VGA bar moves two pixels per retrace. The red bar tracks the number
+of queued keys actually consumed, modulo 32, and the PC speaker tone changes
+with retraces and input. DOSBox Pure's generic port-zero mapping binds X to
+Space; compare matched `play` runs with `BIRD_CORE_PAD=1`, mask `0` versus
+`pulse:512`, in independent disposable folders. The observer's input reply
+count alone does not establish that the guest received a key. For snapshots,
+compare ordinary `write` and fresh `read` against uninterrupted play and
+reset; requery capacity separately if needed. Do not infer exact continuation
+from accepted serialization or from an unchanged state file alone. The
+fixture has no disk persistence and is stopped by closing the content.
 
 #### Ordinary-play process memory (experimental)
 

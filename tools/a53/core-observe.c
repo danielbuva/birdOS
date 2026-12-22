@@ -222,6 +222,15 @@ int main(int argc, char **argv)
         CHECK(!stopped);
     }
     if (write) {
+        const char *requery = getenv("BIRD_CORE_REQUERY_STATE");
+        if (requery && !strcmp(requery, "1")) {
+            // Some cores change the requested state capacity during warm-up.
+            // Observe this separately from the initial bird-loaded report.
+            size = serialize_size();
+            CHECK(size && size <= 64 * 1024 * 1024);
+            printf("bird-capture-capacity %zu\n", size);
+            fflush(stdout);
+        }
         void *state = calloc(1, size);
         CHECK(state && serialize(state, size));
         FILE *f = fopen(argv[7], "wbx");

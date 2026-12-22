@@ -386,6 +386,76 @@ serialized VM resume, durable power-loss safety, direction-control
 coverage or player-facing device performance; no state format or
 allowlist changed.
 
+### Original active DOSBox Pure control (task 69, host/QEMU-user)
+
+**Verified**, 2026-12-22, source at `86fdfbd` plus the test-only original
+FrameDOS fixture and optional capture-size requery. Exact locked
+DOSBox Pure `b9f8bc68`, current recipe, Debian AArch64 GCC/G++14.2 and
+binutils 2.44, QEMU-user 10.0.13. Stripped ELF 2,831,312 bytes,
+SHA-256 `7f569eedb1705e00a47a99497d4f3cda33ac627a31dd12440b0fb09b2660a45c`.
+The pinned Makefile supplies its own release `CFLAGS`; the recipe's
+environment A53 flags are not a proven effective `MAKE_CPUFLAGS` setting.
+Keep the current recipe in this comparison; no new code-generation flag.
+
+FrameDOS is an original 216-byte 8086 COM demo in a deterministic
+single-executable ZIP (SHA-256
+`221d9f390f13b306e8f42b3cf32c969c8f39b30ee241ab911f5f1ed3486182a0`),
+with moving VGA bars, a BIOS keyboard progress counter and ordinary PC
+speaker sound; no BIOS image, game download, disk writes or wall-clock input
+in the program. The pinned DOSBox generic port-zero mapping sends X to
+Space (A is Alt); use `pulse:512` with the explicit connected joypad.
+Separate private process and directory for each run, 120 warm calls
+then 600 observed calls:
+
+| Control | Distinct picture digests | Sound-active observations | Pressed replies | Stereo sample frames |
+| --- | ---: | ---: | ---: | ---: |
+| X pulse | 600 | 600 | 80 | 410922 |
+| Idle | 153 | 600 | 0 | 410922 |
+
+Every one of the 600 picture and audio rows differed from idle: this
+is meaningful content, input and sound, not the earlier silent COM
+control. Ordinary play/write/read/reset with 240 observed calls found
+a real remaining gap. The default observer queried 141,463 bytes at
+load then ordinary capture returned an error. A separate explicit
+capture-time requery offered 120,591 bytes; the genuine writer completed,
+and the fresh reader accepted those exact untouched bytes. This is a
+diagnostic of the size contract, not a production fix or reason to
+alter other core defaults. With the requery:
+
+| Compare with uninterrupted play | Picture equal / 240 | Audio equal / 240 | All recorded rows equal / 240 |
+| --- | ---: | ---: | ---: |
+| Ordinary save writer | 240 | 240 | 240 |
+| Fresh read | 0 | 0 | 0 |
+| Fresh read with one priming call | 1 | 0 | 0 |
+| Reset | 0 | 0 | 0 |
+
+All these runs with a genuine saved state returned normally. Play/save
+each produced 164,369 stereo sample frames; unprimed fresh read 163,583
+and reset 164,368. The saved bytes stayed unchanged on both reads.
+The integrated opt-in `BIRD_CORE_REQUERY_STATE=1` and independent
+rebuild of the same fixture ZIP repeated the result with initial
+capacity 141,463 and capture capacity 141,519 bytes: the write matched
+all 240 rows, the fresh read accepted the unchanged file and matched
+zero picture and audio rows. Do not assume a fixed capacity from one
+ordinary session.
+The normal current core **does not establish exact continuation** on
+this active authored fixture. No state-format/allowlist change, no
+actual frontend or device timing claim. Needs the canonical frontend
+to check state-capacity negotiation and active VGA/audio/pad resume;
+investigate ordinary restore ownership before changing the core.
+
+The pinned source's emulation-continues path clears the cached
+serialization size outside rewind; its ordinary keyboard restore
+also intentionally clears queued input and reconciles currently held
+keys. These are ownership facts, not an explanation of all divergence.
+A second zero-input play/write/read control with the same moving VGA
+program and tone, capture-time requery and fresh process produced
+153 distinct pictures per arm; write matched all 240 rows, read matched
+zero picture and audio rows despite the unchanged accepted state.
+The fresh-read divergence therefore is not explained solely by the
+active button pulse. Do not turn off keyboard reconciliation or change
+the save format to make the cloud probe pass.
+
 ### Task 92: proposed libretro-only cheat-database work elimination
 
 The **unselected** [experimental patch](../tools/system/snes9x-cheat-db-experimental.patch)

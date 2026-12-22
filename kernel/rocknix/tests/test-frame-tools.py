@@ -5,12 +5,15 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
+import platform
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -128,8 +131,18 @@ void retro_run(void) {
     video(line, 64, 1, sizeof(line));
     audio(pairs, 16);
 }
-size_t retro_serialize_size(void) { return sizeof(m) + 8; }
+size_t retro_serialize_size(void) {
+#if VARIABLE_SIZE
+    // Capacity settles only after the first normal frame.
+    return sizeof(m) + 8 + (m.count ? 0 : 4);
+#else
+    return sizeof(m) + 8;
+#endif
+}
 bool retro_serialize(void *to, size_t n) {
+#if VARIABLE_SIZE
+    if (n != retro_serialize_size()) return false;
+#endif
     memcpy(to, &m, sizeof(m));
     memset((char *)to + sizeof(m), 0, 8);
 #if BROKEN != 1
@@ -171,6 +184,8 @@ class Runahead(unittest.TestCase):
         for broken in range(4):
             subprocess.run([*build, "-shared", "-fPIC", f"-DBROKEN={broken}", cls.folder / "core.c",
                             "-o", cls.folder / f"fake{broken}.so"], check=True)
+        subprocess.run([*build, "-shared", "-fPIC", "-DVARIABLE_SIZE=1", cls.folder / "core.c",
+                        "-o", cls.folder / "variable.so"], check=True)
 
     def check(self, broken, *more):
         out = io.StringIO()
@@ -212,6 +227,50 @@ class Runahead(unittest.TestCase):
         self.assertNotEqual(pulse_b[0][5], idle[0][5])
         self.assertEqual(pulse_b[:8], held_b[:8])
         self.assertNotEqual(pulse_b[8][5], held_b[8][5])
+
+    def test_observer_requeries_only_when_requested(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            saved = folder / "new.state"
+            env = dict(os.environ)
+            for key in ("BIRD_CORE_PAD", "BIRD_CORE_PRIME", "BIRD_CORE_REQUERY_STATE"):
+                env.pop(key, None)
+
+            def run(mode, opt=False):
+                args = [self.folder / "observer", self.folder / "variable.so",
+                        self.folder / "game.bin", mode, "120", "240", "pulse:512"]
+                if mode in ("write", "read"):
+                    args.append(saved)
+                return subprocess.run(args, cwd=folder, capture_output=True, text=True,
+                                      env=dict(env, BIRD_CORE_REQUERY_STATE="1") if opt else env)
+
+            ordinary = run("write")
+            self.assertNotEqual(ordinary.returncode, 0)
+            self.assertIn("failed: state && serialize(state, size)", ordinary.stderr)
+            self.assertFalse(saved.exists())
+            self.assertNotIn("bird-capture-capacity", ordinary.stdout)
+            settled = run("write", opt=True)
+            self.assertEqual(settled.returncode, 0, settled.stderr)
+            loaded = lambda result: next(line for line in result.stdout.splitlines()
+                                         if line.startswith("bird-loaded "))
+            self.assertEqual(loaded(ordinary), loaded(settled))
+            initial = int(loaded(settled).split()[-1])
+            capture = next(line for line in settled.stdout.splitlines()
+                           if line.startswith("bird-capture-capacity "))
+            self.assertEqual(int(capture.split()[-1]), initial - 4)
+            content = saved.read_bytes()
+            self.assertEqual(len(content), initial - 4)
+            read, play = run("read"), run("play")
+            for result in (settled, read, play):
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("bird-closed", result.stdout)
+            self.assertNotIn("bird-capture-capacity", read.stdout)
+            rows = lambda result: [line for line in result.stdout.splitlines()
+                                   if line.startswith("bird-frame ")]
+            self.assertEqual(len(rows(play)), 240)
+            self.assertEqual(rows(settled), rows(play))
+            self.assertEqual(rows(read), rows(play))
+            self.assertEqual(saved.read_bytes(), content)
 
     def test_a_complete_state_is_exact(self):
         status, rows = self.check(0)
@@ -328,6 +387,29 @@ class ContinuityCompatibility(unittest.TestCase):
 
 
 class Cartridges(unittest.TestCase):
+    def test_original_dos_fixture(self):
+        if sys.platform != "linux" or platform.machine() not in ("x86_64", "i386", "i686", "amd64"):
+            self.skipTest("needs GNU x86 binutils on Linux")
+        for program in ("as", "ld"):
+            if not shutil.which(program):
+                self.skipTest("needs GNU x86 binutils")
+            version = subprocess.run([program, "--version"], capture_output=True, text=True)
+            if version.returncode or not version.stdout.startswith("GNU "):
+                self.skipTest("needs GNU x86 binutils")
+        builder = ROOT / "tools/a53/frame-roms/build-dos.py"
+        with tempfile.TemporaryDirectory() as folder:
+            first, second = Path(folder) / "one.zip", Path(folder) / "two.zip"
+            for path in (first, second):
+                subprocess.run([sys.executable, "-B", builder, path], check=True)
+            self.assertEqual(first.read_bytes(), second.read_bytes())
+            with zipfile.ZipFile(first) as archive:
+                self.assertEqual(archive.namelist(), ["FRAME.COM"])
+                self.assertEqual(archive.getinfo("FRAME.COM").date_time, (1980, 1, 1, 0, 0, 0))
+                code = archive.read("FRAME.COM")
+            self.assertEqual(len(code), 216)
+            self.assertEqual(hashlib.sha256(code).hexdigest(),
+                             "d5ec2cb8973e540fce0cf697476525517c231dee041f651a92863aace4ba8201")
+
     def test_headers_and_sums(self):
         with tempfile.TemporaryDirectory() as folder:
             data = {k: p.read_bytes() for k, p in frame_roms.write(folder).items()}
