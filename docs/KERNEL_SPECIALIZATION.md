@@ -442,13 +442,31 @@ Not a speed-up to expect in games.
 [Check B23](HANDHELD_CHECKS.md#3-on-b-speed-and-power). If it passes, `va39` and
 the fragment go and the recipe sets 39 bits itself.
 
-**The larger limit is the page size.** 512 TLB entries of 4 KiB reach 2 MB. That is a
-PlayStation's RAM and a sixteenth of a PSP's. Our kernel hands out 2 MB pages only to
-a program that asks (`TRANSPARENT_HUGEPAGE_MADVISE`), and only PCSX-ReARMed, Box64
-and Box86 do. Shared memory, where PPSSPP, Flycast and DraStic keep the
-console's RAM, never gets them. That is an inherited default. Proposed next: large
-pages for emulated RAM and JIT code, judged with `play-trace --tlb`. It costs memory
-only where a program leaves part of a 2 MB page unused.
+**The larger limit is the page size.** 512 TLB entries of 4 KiB reach 2 MiB. That is a
+PlayStation's RAM and a sixteenth of a PSP's. The resolved default Task 65
+cloud kernel config (host, `e10b1b5`) uses 4 KiB base pages, anonymous THP with
+`TRANSPARENT_HUGEPAGE_MADVISE`, `SHMEM_HUGE_NEVER` and `TMPFS_HUGE_NEVER`;
+`HUGETLBFS` is off. The current bird-init /dev/shm mount has no huge-page
+override. This describes construction, not live policy or realized pages.
+
+**Analysis / pinned source (task 88).** Review of two native emulator providers
+from the SHA-256-verified `tools/system/cores.lock` inputs:
+
+| Provider | Ordinary emulated memory and current advice |
+| --- | --- |
+| PCSX-ReARMed (`228c14e1`) | H700 selects ARM64 ari64 and NEON GPU. The private anonymous allocator already advises large pages for allocations of at least 2 MiB (`libpcsxcore/psxmem.c`). This covers nominal main RAM plus 64 KiB, nominal GPU memory plus 4 KiB, and the 16 MiB ARM64 pointer lookup allocation (`libpcsxcore/new_dynarec/pcsxmem.c`, `plugins/gpulib/gpu.c`). Smaller BIOS/scratch allocations do not qualify. The separate nominal 16 MiB code area is not evidence of additional large-page coverage. |
+| Flycast 2021 (`603814c9`) | The libretro virtual-memory allocator uses shared mapped backing and mirrored views (`core/libretro/vmem_utils.cpp`). Dreamcast RAM/VRAM/ARAM total nominally 26 MiB (16+8+2); the backing has 56 MiB logical capacity. Capacity is not RSS. The active sizes are multiples of 2 MiB, but reservation alignment is only 64 KiB and the views do not prove 2 MiB eligibility. No large-page advice was found in the reviewed core sources; the separate nominal 16 MiB code cache is not evidence of additional coverage. |
+
+A completely populated, suitably aligned region has no additional rounding
+cost; promotion of a sparse 2 MiB region can instead consume up to 2 MiB
+minus 4 KiB more than one populated base page. Existing PCSX-ReARMed advice
+covers more than console RAM alone, but advice does not guarantee promotion.
+Retain the current policy and mapping behavior: no global shared-memory
+policy or code-memory protection change is justified by this review.
+Proposed next: measure realized large pages, peak memory and matched
+frame-time/input-latency distributions with `play-trace --tlb` on B before
+considering any provider-specific change. No cloud timing, TLB result,
+RSS delta, emulator execution or hardware test was obtained for task 88.
 
 ## Maintained kernel branch screening (task 22)
 
