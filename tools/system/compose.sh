@@ -97,7 +97,7 @@ case $1 in
 check-load:
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEFINES) -fPIC -shared /recipe/check-load.c -o /tmp/test_libretro.so
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEFINES) -DCHECK_COMMANDS -c /recipe/check-load.c -o /tmp/actions.o
-	$(LINK) -o /tmp/check-load /tmp/actions.o $(RARCH_OBJ) -Wl,--wrap=command_event,--as-needed,--dynamic-list=media.list $(LIBS) $(LDFLAGS) $(LIBRARY_DIRS)
+	$(LINK) -o /tmp/check-load /tmp/actions.o $(RARCH_OBJ) -Wl,--wrap=command_event,--wrap=runloop_task_msg_queue_push,--as-needed,--dynamic-list=media.list $(LIBS) $(LDFLAGS) $(LIBRARY_DIRS)
 MAKE
         printf '%s = "%s"\n' display_name Test supported_extensions tst savestate true \
             savestate_features deterministic >/tmp/test_libretro.info

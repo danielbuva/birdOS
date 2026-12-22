@@ -1,0 +1,32 @@
+--- a/tasks/task_save.c
++++ b/tasks/task_save.c
+@@ -633,6 +633,8 @@
+    flg = task_get_flags(task);
+    if (!task_get_error(task) && (flg & RETRO_TASK_FLG_CANCELLED))
+       task_set_error(task, strdup("Task canceled"));
++   if (task_get_error(task) && !(state->flags & SAVE_TASK_FLAG_MUTE))
++      task_set_flags(task, RETRO_TASK_FLG_MUTE, false);
+    task_set_data(task, state);
+    task_set_flags(task, RETRO_TASK_FLG_FINISHED, true);
+ }
+@@ -712,7 +714,8 @@
+    {
+       if (state->pair)
+          bird_pair_check(state->pair, state->data, state->size);
+-      task_free_title(task);
++      /* Keep the title. Without one the box on screen is never told that the
++       * load finished, so it stays and outlives this task. */
+       task_load_handler_finished(task, state);
+    }
+ 
+@@ -1333,7 +1336,9 @@
+    task->callback               = autoload ? bird_resume_read : content_load_state_cb;
+    task->title                  = strdup(msg_hash_to_str(MSG_LOADING_STATE));
+ 
+-   if (state->flags & SAVE_TASK_FLAG_MUTE)
++   /* A resume takes a fraction of a second and reports itself once it is
++    * applied, so its progress is not worth drawing. A failure still shows. */
++   if (autoload || (state->flags & SAVE_TASK_FLAG_MUTE))
+       task->flags               |=  RETRO_TASK_FLG_MUTE;
+    else
+       task->flags               &= ~RETRO_TASK_FLG_MUTE;
