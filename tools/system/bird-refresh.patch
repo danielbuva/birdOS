@@ -1,8 +1,8 @@
 diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
-index 78119d0..536a0c2 100644
+index 78119d0..de5042e 100644
 --- a/gfx/drivers_context/drm_ctx.c
 +++ b/gfx/drivers_context/drm_ctx.c
-@@ -830,6 +830,67 @@ error:
+@@ -830,10 +830,97 @@ error:
     return NULL;
  }
  
@@ -12,8 +12,13 @@ index 78119d0..536a0c2 100644
 + * 80% of its refresh up to 1% above, so 50 Hz but never the 120 Hz record)
 + * only when it is within 500 ppm of the core's frame rate and nearer than
 + * mode 0, with no black frame insertion and no second display lit. Anything
-+ * else keeps mode 0, exactly as before. */
-+static drmModeModeInfo *bird_content_mode(unsigned black_frame_insertion)
++ * else keeps mode 0, exactly as before.
++ *
++ * With doubled (video_swap_interval 0, off by default) a record at twice the
++ * game's rate wins, from 1.6 to 2.02 times mode 0, if the game then runs no
++ * further from its own speed than on the mode chosen above (20 ppm for
++ * rounding), and at most 1%. Each picture then stays for two refreshes. */
++static drmModeModeInfo *bird_content_mode(unsigned black_frame_insertion, bool doubled)
 +{
 +   int i;
 +   drmModeRes *res;
@@ -39,6 +44,25 @@ index 78119d0..536a0c2 100644
 +         continue;
 +      err = fabs(drm_calc_refresh_rate(mode) / fps - 1.0);
 +      if (err <= 0.0005 && err < best_err)
++      {
++         best     = mode;
++         best_err = err;
++      }
++   }
++   best_err += 0.00002;
++   if (best_err > 0.01)
++      best_err = 0.01;
++   for (i = 1; doubled && i < g_drm_connector->count_modes; i++)
++   {
++      drmModeModeInfo *mode = &g_drm_connector->modes[i];
++      double err, ratio;
++      if (   mode->hdisplay != first->hdisplay
++          || mode->vdisplay != first->vdisplay
++          || mode->flags    != first->flags)
++         continue;
++      ratio = drm_calc_refresh_rate(mode) / base;
++      err   = fabs(drm_calc_refresh_rate(mode) / (2.0 * fps) - 1.0);
++      if (ratio >= 1.6 && ratio <= 2.02 && err <= best_err)
 +      {
 +         best     = mode;
 +         best_err = err;
@@ -70,33 +94,52 @@ index 78119d0..536a0c2 100644
  static bool gfx_ctx_drm_set_video_mode(void *data,
        unsigned width, unsigned height,
        bool fullscreen)
-@@ -866,8 +927,11 @@ static bool gfx_ctx_drm_set_video_mode(void *data,
+ {
++   static bool bird_moved          = false;
++   drmModeModeInfo *content        = NULL;
+    float refresh_mod;
+    int i, ret                      = 0;
+    struct drm_fb *fb               = NULL;
+@@ -864,7 +951,23 @@ static bool gfx_ctx_drm_set_video_mode(void *data,
+       /* Let's exit, since modeswitching will happen while swapping buffers */
+       return true;
     }
-    if ((width == 0 && height == 0) || !fullscreen)
+-   if ((width == 0 && height == 0) || !fullscreen)
++   /* An automatic size (0 x 0 in the settings) arrives here as the lit one:
++    * the GL drivers fill it in. */
++   if (     fullscreen
++         && !settings->uints.video_fullscreen_x
++         && !settings->uints.video_fullscreen_y
++         && (  (width == 0 && height == 0)
++            || (  width  == g_drm_connector->modes[0].hdisplay
++               && height == g_drm_connector->modes[0].vdisplay)))
++   {
++      content        = bird_content_mode(black_frame_insertion,
++            settings->uints.video_swap_interval == 0);
++      if (content == &g_drm_connector->modes[0] && !bird_moved)
++         content     = NULL;
++   }
++   if (content)
++      g_drm_mode     = content;
++   else if ((width == 0 && height == 0) || !fullscreen)
     {
--      RARCH_WARN("[KMS] Falling back to mode 0 (default).\n");
--      g_drm_mode     = &g_drm_connector->modes[0];
-+      g_drm_mode     = fullscreen
-+         ? bird_content_mode(black_frame_insertion)
-+         : &g_drm_connector->modes[0];
-+      if (g_drm_mode == &g_drm_connector->modes[0])
-+         RARCH_WARN("[KMS] Falling back to mode 0 (default).\n");
-    }
-    else
-    {
-@@ -949,6 +1013,17 @@ static bool gfx_ctx_drm_set_video_mode(void *data,
+       RARCH_WARN("[KMS] Falling back to mode 0 (default).\n");
+       g_drm_mode     = &g_drm_connector->modes[0];
+@@ -949,6 +1052,19 @@ static bool gfx_ctx_drm_set_video_mode(void *data,
           g_crtc_id, fb->fb_id, 0, 0, &g_connector_id, 1, g_drm_mode)) < 0)
        goto error;
  
 +   /* Audio sync and frame pacing follow the mode actually lit. Set it
-+    * quietly: no on-screen notice, and config_save_on_exit stays off. */
-+   if ((width == 0 && height == 0) && fullscreen
-+         && g_drm_mode != &g_drm_connector->modes[0])
++    * quietly: no on-screen notice, and config_save_on_exit stays off. A game
++    * that changes its rate can come back to mode 0, so that is set too once
++    * another mode was lit. */
++   if (content)
 +   {
 +      float hz = drm_calc_refresh_rate(g_drm_mode);
 +      RARCH_LOG("[KMS] Content mode: %ux%u at %f Hz.\n",
 +            g_drm_mode->hdisplay, g_drm_mode->vdisplay, hz);
 +      configuration_set_float(settings, settings->floats.video_refresh_rate, hz);
++      bird_moved = true;
 +   }
 +
     return true;

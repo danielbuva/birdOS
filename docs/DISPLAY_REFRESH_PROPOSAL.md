@@ -150,11 +150,21 @@ the PLL, so it can be a retime with the panel on like the others.
 [test-h700-reclock.py](../kernel/rocknix/tests/test-h700-reclock.py) checks the
 divider, the parent and which changes qualify. Both patches compile without
 warnings in the full 7.0.11 tree. Whether the panel takes the change without a
-flash only a unit can show. RetroArch does not choose a doubled record yet: it
-would have to show each picture twice.
+flash only a unit can show.
+
+RetroArch takes a doubled record only with `video_swap_interval = "0"`, which no
+default sets. The record must be 1.6 to 2.02 times mode 0, within 1% of twice
+the game's rate, and leave the game no further from its own speed than the
+record it would take otherwise. So with today's two modes a GBA game goes to
+120.0012 Hz, 0.46% fast as now. With the 59.73 Hz record it stays there until
+119.457 Hz is listed too. The
+[KMS context holds each picture](FRAME_LATENCY.md#twice-the-rate-each-picture-shown-for-two-refreshes)
+for two refreshes.
 
 **How a game takes one.** With birdOS's automatic size, RetroArch's KMS
-context used to take mode 0. The patch takes a copy of mode 0 (same size and
+context used to take mode 0. (Until 2026-12-22 the choice below never ran: the
+GL drivers fill in the lit size before they ask for a mode, so 0 x 0 never
+arrives. A guest run showed it, and the patch now goes by the settings.) The patch takes a copy of mode 0 (same size and
 flags, refresh from 80% of mode 0 up to 1% above, so never the 120 Hz record)
 when it is within 500 ppm of the core and nearer than mode 0, and sets
 `video_refresh_rate` to it quietly so sound sync follows. Black frame
