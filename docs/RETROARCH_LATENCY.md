@@ -522,3 +522,14 @@ comparison. No partial count was accepted; no cap was raised, and the
 existing boot/menu/production paths remain unchanged. The ordinary
 callback/state comparison and 144-byte ELF difference remain valid;
 load instruction cost, memory and standalone/cheat checks remain open.
+
+The updated ordinary compatibility runner `65ac133` distinguishes only
+an explicit older-reader refusal from a completed continuation, leaving
+same-version and old→new strict. On the same independently prepared
+Gambatte pair, all four GB/GBC × 120/121 warm-up scenarios completed:
+old→new accepted and matched 240/240 video rows with legacy audio
+0/240, while all four authentic new→old reads explicitly refused
+before any observed continuation. Generated state bytes were unchanged
+on disk. In all four scenarios patched same-version controls matched.
+This is supported-format acceptance/refusal evidence, not proof of
+unchanged in-memory state after a declined read or a device claim.
