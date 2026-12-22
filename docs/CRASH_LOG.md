@@ -3,7 +3,8 @@
 State: **the RAM log is installed since build 4. It works on A and not on C.**
 Whether RAM survives a restart [depends on the console](#ram-across-a-restart).
 The [note on the card](#the-note-on-the-card) tells a crash from a normal restart
-on every console. It is merged, guest-tested and being timed on C. B is not measured.
+on every console. It is installed on A and C since v0.1.0-alpha.1-i4e5879b and
+[named every ending tried so far](#device-trial). B is not measured.
 
 C restarted once during standby trials and left nothing behind
 ([reset evidence](SOURCE_SYSTEM_HANDOFF.md#reset-evidence)). After the next
@@ -56,13 +57,13 @@ win over it when they survive.
 | When | Who | What |
 | --- | --- | --- |
 | After the collector has saved the previous ending | bird-crashlog, nice 19, after the menu | Overwrites the line with `running` for this boot and fsyncs it |
-| In a shutdown, forced ones included, once every process is gone and the first `sync` has put saves on the card | bird-init | Changes `running` to `clean` in place. The `sync` already at the end writes it |
+| In a shutdown, forced ones included, once every process is gone and the first `sync` has put saves on the card | bird-init | Changes `running` to `clean` in place and starts that write, so it overlaps unmounting. The `sync` already at the end waits for it |
 | When a shutdown starts and the kernel has had an oops | bird-init | Saves the last 64 KiB of kernel messages to `kernel-oops.txt`, before anything can get stuck. The next start moves them to the crash directory as `kernel-messages` |
 
 - Nothing runs before the menu or at a game launch. Each start costs one small
   write, and each shutdown changes one sector inside a `sync` it already does.
-  Without an oops the shutdown adds a handful of system calls. Device timing
-  is not measured.
+  Without an oops the shutdown adds a handful of system calls. On C that is
+  [at most about 0.03 s](#device-trial), before the early start of the write.
 - The file is overwritten in place, so after the first start no space is
   allocated and no directory entry replaced.
 - bird-init changes only a note with its own boot ID. A shutdown before the
@@ -191,15 +192,26 @@ trial shows whether an ordinary power-off leaves one there.
 
 ## Device trial
 
-Check which thread has the unit first. One unit,
-disposable data, CPU mask fixed, 20% minimum on stable power.
+Build v0.1.0-alpha.1-i4e5879b, 2026-12-22, installed:
 
-1. Install the build. Compare `bird-bench.py boot` and the time from `poweroff`
-   to off before and after. Expect no change a person would notice.
-2. `reboot` twice: the second start must say `clean-restart`, `before clean`
-   with the earlier boot's ID, and a `pmic` line that is not `unavailable`.
-3. Power off from the menu, then on: expect `clean-restart`. Note the PMIC line.
-4. Hold the power key until it goes off, then on: expect
+| Unit, ending | Kind | Also |
+| --- | --- | --- |
+| C, `reboot` | `clean-restart` | `before clean` with the earlier boot's ID, PMIC `0x00` |
+| C, `sysrq` b | `ended-without-shutdown` | Right boot ID, a folder in `Bird/log/crash`, card fine |
+| C, `sysrq` c | `ended-without-shutdown` | Same |
+| A, `reboot` | `clean-restart` | PMIC `on 0x04 off 0x02`, and the RAM record |
+
+From the restart command to the next kernel start C took 2.33 s with the note
+(n=8, 2.29 to 2.36), against 2.31 and 2.30 s without it (two runs of 8, 2.21 to
+2.34). That is 0.02 to 0.03 s at most and hard to tell from noise. Start-up did
+not change: menu 141 ms and storage ready 547 ms after kernel start.
+
+Still to do, on one unit with disposable data, the CPU mask fixed and 20%
+minimum on stable power:
+
+1. Hold the power key on C until it goes off, then on: expect
    `ended-without-shutdown`.
-5. `echo b > /proc/sysrq-trigger`, and in another start `echo c` (panic=5): expect
-   `ended-without-shutdown`, or `sysrq-reset` and `kernel-panic` if RAM did survive.
+2. Power off from the menu, then on: expect `clean-restart`. Note the PMIC line.
+3. With the next build, time the restart again. It starts writing the note
+   earlier, which is host-tested only. Drop that if it shows no gain.
+4. `sysrq` c on A: does RAM keep a real panic?
