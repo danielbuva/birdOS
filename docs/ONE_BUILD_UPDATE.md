@@ -284,7 +284,7 @@ cannot be used, the running system can do the same when it still starts.
 | Power cut during the switch | Old or new build starts. Rarely, neither | Reader repair if the selector or FAT is damaged |
 | New kernel fails before Linux | Up to two safe retries of the same build, then a stop | Reader, switch back. See [loader options](#loader) |
 | New kernel hangs in Linux before the early archive's rescue check | Dark or frozen screen, or repeated restarts: a panic restarts the same build after 5 s, and the loader's watchdog covers only the time until Linux takes it over | Reader, switch back |
-| New SYSTEM does not mount or storage never becomes ready | Boot stops with a recorded reason, or the [early watchdog](../kernel/rocknix/stock-root/bird-early.sh) logs and powers off after about 30 s | L2+R2, switch back or repair |
+| New SYSTEM does not mount or storage never becomes ready | Boot stops with a recorded reason, then the [early watchdog](../kernel/rocknix/stock-root/bird-early.sh) shows a message, keeps a record and powers off within about 50 s (on `main`, not in build 13) | L2+R2, switch back or repair |
 | Menu works, a game or service does not | A regression | Switch back before acceptance, a newer build after it |
 | Boot file in `bird/` damaged later | Boot stops and writes `bird-loader-failure.txt` | L2+R2, repair |
 | SYSTEM damaged later | Read errors or failed launches. Boot does not detect it | "Check this build" on request, then repair |

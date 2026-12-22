@@ -63,6 +63,7 @@ Landed after `e59d38d`. **Source only**, host or guest tested unless the row say
 | [Only the pads that exist](FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame) in RetroArch | About a third fewer instructions a frame outside the emulator, guest | B25 |
 | [Signed optional parts, and the kernel written in one piece](ONE_BUILD_UPDATE.md#where-this-stopped) | A card may leave parts out; the loader reads the kernel without a gap | Checks owed in ONE_BUILD_UPDATE |
 | USB link waits for a late or busy controller (bc26878d) | The developer link no longer gives up at start-up | Order of work, 5 |
+| [A failed start](#start-up-work-paused-on-2026-12-22) shows a message and switches off | No menu that opens nothing | Seen once on a unit |
 | Old logs cleaned up again | By hand on C it removed 500 files | Read the log folder |
 | Safe RetroArch sound buffers below 64 ms, default unchanged | Allows the listening trials | Section 2, item 3 |
 
@@ -73,6 +74,49 @@ Built only with a switch, and off: [screen rates](DISPLAY_REFRESH_PROPOSAL.md) (
 [games on the plane](PLANE_DISPLAY.md), [films on the decoder](VIDEO_DECODE.md) and
 [idle cores that power down](IDLE_POWER.md#idle-cores-that-power-down).
 The checks are in [HANDHELD_CHECKS](HANDHELD_CHECKS.md).
+
+## Start-up work paused on 2026-12-22
+
+The kernel, FAT check, release check and panel parts are in `docs/BOOT_STAGES.md` on
+`dani/project-thread-1yozu7`. This is the rest.
+
+**On the units.** A and C run build 13, with bird-init and the updater. C's other
+slot is build 12. **A's other slot, `v0.1.0-alpha.1-i221a3d8`, does not start:** its menu
+comes up and nothing opens. While A runs build 13, L2+R2 at power-on offers that build,
+so choose B there. If A ever sits in it, L2+R2 and then A returns to build 13. The next
+correct install through Tools > Update is expected to replace it: confirm that on a copy
+of the card's files first. BIRD passed a read-only fsck.fat after the failed start.
+Its exFAT partition was flagged as not cleanly unmounted and has not been checked.
+
+| Piece | Where it stands | Next step |
+| --- | --- | --- |
+| Failed start shows a message and switches off (16f06d2) | On `main`, not installed. Guest: a missing and a damaged storage image and a frozen data partition all ended in the message and a power off, after 18, 33 and 48 s. A healthy start still reached the final system | See it once on a unit. The restart that follows a stuck power off ran only on the host |
+| Storage step that only mounts (221a3d8, reverted in c17ee8f) | Expected to save about 54 ms on C, not measured. The change passed its guest checks. A's trial failed because I packed it by hand and left `STORAGE_IMAGE` at the path that `provision/payload.py` replaces | The three guards below, then `git revert c17ee8f` and a normal build |
+| USB link waits for a late controller (bc26878) | On `main`, host-tested | Goes with the next build |
+
+**Guards before the next trial**, none built yet:
+
+1. Trials come only from the normal build steps, never from copied files.
+2. The build refuses a package whose storage path differs from `storage.root_device` in
+   `bird-device-contract.tsv`.
+3. A guest starts the exact packed files with the real storage mount. `check-release-boot.py`
+   replaces that mount, and `check-system.py` makes its own card, so neither saw the fault.
+   The script on `claude/project-thread-o6pfff` (`tools/system/paused/`) does this up to `switch_root`.
+
+**No trial through the updater while nobody can press a button** (agreed, not built).
+A trial starts from memory with birdjump, so the card keeps pointing at the working
+build. The loader's 16 s watchdog has to keep running in Linux: the trial's device tree
+disables the `watchdog@30090a0` node, so the kernel's driver does not stop it, and a
+trial-only program feeds it through `/dev/mem` for a limited time once the USB link is up,
+until the Mac confirms. Prove it in the guest with a hang in the loader, the kernel, the
+early archive and bird-init, and with a USB link that never comes up. The first run on a
+unit is a deliberate hang of B's installed build. birdjump parks CPUs, so never use it on C.
+
+**The next build** is number 15 or higher and follows floor 3. It starts from an empty
+volume pair and takes only `cache` from `bird-source-rc4`. Order: B, C, A.
+Before it, replay the update on a read-only copy of B's boot area. A's and C's copies
+passed with the installed loader in the emulator. When the Mac is quiet,
+`tools/system/pipewire-locks.sh bird-source-rc4` gives the two sums the PipeWire trial needs.
 
 ## Installed build v0.1.0-alpha.1-if50566a
 

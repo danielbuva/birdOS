@@ -189,8 +189,9 @@ consolidated and no new build was made. Start with this section, then the note
 of the piece you pick up.
 
 **Installed:** A and C run build 13 (`e59d38d`), B build 12 (`f50566a`). A's
-other build slot holds a trial that does not start: leave it unselected. If A
-hangs, L2+R2 at power-on, then A, goes back to build 13. dani can't press buttons
+other build slot holds a trial that does not start. While A runs build 13, L2+R2 at
+power-on offers that trial: don't accept it. Only if A is stuck in the trial, L2+R2 and
+then A goes back to build 13. dani can't press buttons
 on the units for now, so ask before anything that needs hands.
 
 **Before the next build:**
@@ -205,6 +206,7 @@ on the units for now, so ask before anything that needs hands.
 | Open piece | Where it stands | Resume note |
 | --- | --- | --- |
 | Faster start: zstd kernel, card checks, smaller kernel, early panel | On a branch. The zstd kernel started A from memory with the menu 90 ms sooner | `docs/BOOT_STAGES.md` on `dani/project-thread-1yozu7`, "Paused: resume here" |
+| Failed-start message, storage step, trials from memory | The message is on `main`, guest-tested. The rest needs guards first | [Start-up work](docs/SOURCE_SYSTEM_HANDOFF.md#start-up-work-paused-on-2026-12-22) |
 | N64, Dreamcast and kiosk timing | On a branch, partly measured on B | [GAMING_STACK](docs/GAMING_STACK.md#resume-here) |
 | Updates with optional parts, kernel in one piece | On `main`, emulated only | [ONE_BUILD_UPDATE](docs/ONE_BUILD_UPDATE.md#where-this-stopped) |
 | PipeWire 1.6.12 and the 48 ms sound buffer, two separate trials | Patches on `main` that no build uses | [PIPEWIRE_UPDATE](docs/PIPEWIRE_UPDATE.md), [48 ms](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers) |
@@ -216,6 +218,7 @@ on the units for now, so ask before anything that needs hands.
 **Branches that stay until their work lands:**
 
 - `dani/project-thread-1yozu7`: the faster start.
+- `claude/project-thread-o6pfff`: scripts from the start-up trials, not for `main`.
 - `claude/project-thread-cjmaol`: the game fixes (d300d72c). Don't merge it as it is.
 
 ## Current state
@@ -335,6 +338,7 @@ What is wrong today, and where the fix stands. Testers' wording is in
 | --- | --- | --- |
 | C restarted once by itself | 2026-12-14, C | [Cause unknown](docs/C_RESTART.md). Core parking, the first suspect, is off since build 12 |
 | A renamed save can carry a wrong exFAT checksum, so a repair tool may offer to delete it | Guest, all builds up to 13 | Fixed on `main` (d727405e), not installed. Answer no to such a tool ([P4](docs/HANDHELD_CHECKS.md#3-on-b-speed-and-power)) |
+| A start without its storage shows a menu that opens nothing | A, a trial packed wrongly | Fixed on `main` (16f06d2): a message, then off. Not installed |
 | Start-up logs are never cleaned up | C, build 12 | Fixed on `main` (fee893a2) |
 | Saturn, Master System, Game Gear, Mega Drive, PC Engine and Game Boy games can resume with wrong sound or slightly off | Host and guest | Fixed on `main` (0d428c19, e544eae3, 933356cb, 67a72c48, ae751bc1), not installed |
 | A rare SNES file, one with a title a letter too long, takes the game program down while loading | Host | Fixed on `main` (d8acccff), not installed |
