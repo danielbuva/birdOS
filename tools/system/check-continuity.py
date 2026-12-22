@@ -6,7 +6,8 @@ check-continuity.py --compat gearsystem|genesis_plus_gx|beetle_pce_fast|gambatte
 
 The optional compatibility run only writes and reads states produced by the
 actual paired cores. No state is reconstructed or edited. Run the same normal
-content, observer, ABI and option defaults with both builds.
+content, observer, ABI and option defaults with both builds. A clean explicit
+older-reader refusal is counted separately from a successful continuation.
 
 The pinned cores saved the machine but not the sound still on its way to the
 speaker, and Gearsystem not even the sound chip, so a resumed game played
@@ -203,7 +204,28 @@ def picture(rows):
     return [r[:5] for r in rows]
 
 
-def observe(command, core, rom, folder, mode, warm, state=None, refused=False):
+def normal_compat_refusal(process):
+    # An older receiver may decline a genuine newer state. Only the observer's
+    # explicit unserialize check after normal initialization counts. This says
+    # nothing about the receiver's in-memory machine after the refused call.
+    failed = b"failed: unserialize(state, n)"
+    errors = process.stderr.splitlines()
+    if (process.returncode != 1 or not errors or errors[-1] != failed or
+            sum(line.startswith(b"failed:") for line in errors) != 1):
+        return False
+    lines = process.stdout.splitlines()
+    if any(line.startswith((b"bird-frame", b"bird-closed")) for line in lines):
+        return False
+    bound = [i for i, line in enumerate(lines) if line == b"bird-bound"]
+    init = [i for i, line in enumerate(lines) if line == b"bird-init"]
+    loaded = [i for i, line in enumerate(lines) if line.startswith(b"bird-loaded ")]
+    return (len(bound) == len(init) == len(loaded) == 1 and
+            bound[0] < init[0] < loaded[0] and len(lines[loaded[0]].split()) == 5)
+
+
+def observe(command, core, rom, folder, mode, warm, state=None, refused=False,
+            *, allow_compat_refusal=False):
+    assert not allow_compat_refusal or (mode == "read" and state is not None and not refused)
     args = [*command, core, rom, mode, str(warm), "240", "0"]
     if state:
         args.append(state)
@@ -212,6 +234,8 @@ def observe(command, core, rom, folder, mode, warm, state=None, refused=False):
                        env=dict(env, BIRD_CORE_PRIME="0"))
     if refused:
         assert p.returncode == 1 and b"unserialize(state, n)" in p.stderr, p
+        return None
+    if allow_compat_refusal and normal_compat_refusal(p):
         return None
     assert p.returncode == 0 and b"bird-closed" in p.stdout, (p.returncode, p.stderr[-500:])
     rows = [line.split()[1:] for line in p.stdout.splitlines() if line.startswith(b"bird-frame ")]
@@ -223,6 +247,7 @@ def compatibility(kind, folder, pinned, patched, command):
     """Observe normal cross-version loads, not bit-exact legacy audio claims."""
     assert pinned != patched, "use two independent builds"
     _, _, games = BLOCKS[kind]
+    refusals = 0
 
     def measure(actual, control):
         return (sum(a[:5] == b[:5] for a, b in zip(actual, control)),
@@ -243,10 +268,11 @@ def compatibility(kind, folder, pinned, patched, command):
             with tempfile.TemporaryDirectory(dir=folder, prefix=f"{name}.{warm}.") as tmp:
                 work = Path(tmp)
                 states, plain, saved, restored = {}, {}, {}, {}
-                def run(core, mode, state=None):
+                def run(core, mode, state=None, *, allow_compat_refusal=False):
                     # Reset ancillary files and process state on every call.
                     with tempfile.TemporaryDirectory(dir=work) as trial:
-                        return observe(command, core, rom, Path(trial), mode, warm, state)
+                        return observe(command, core, rom, Path(trial), mode, warm, state,
+                                       allow_compat_refusal=allow_compat_refusal)
 
                 builds = {"pinned": pinned, "patched": patched}
                 for version, core in builds.items():
@@ -273,9 +299,18 @@ def compatibility(kind, folder, pinned, patched, command):
                     assert len(before) == size and hashlib.sha256(before).hexdigest() == digest
                     label = f"{kind} {name} {warm} {writer}->{reader}"
                     print(f"{label}: generated state {size} bytes SHA-256 {digest}", flush=True)
-                    actual = run(builds[reader], "read", state)
+                    older_receiver = writer == "patched" and reader == "pinned"
+                    actual = run(builds[reader], "read", state,
+                                 allow_compat_refusal=older_receiver)
                     assert state.read_bytes() == before
-                    report(label, actual, plain[writer], restored[reader])
+                    if actual is None:
+                        assert older_receiver
+                        refusals += 1
+                        print(f"{label}: explicit older-reader refusal; generated state unchanged; "
+                              "no continuation observed", flush=True)
+                    else:
+                        report(label, actual, plain[writer], restored[reader])
+    return refusals
 
 
 def check(kind, folder, core, command):
@@ -332,8 +367,9 @@ if __name__ == "__main__":
         assert hashes[0] != hashes[1], "use two different core builds"
         print(f"{kind} core SHA-256 pinned={hashes[0]} patched={hashes[1]}", flush=True)
         with tempfile.TemporaryDirectory(prefix=f"bird-compat-{kind}.") as tmp:
-            compatibility(kind, Path(tmp), pinned, patched, sys.argv[5:])
-        print(f"{kind}: normal cross-version reads completed; compare continuity counts above")
+            refusals = compatibility(kind, Path(tmp), pinned, patched, sys.argv[5:])
+        print(f"{kind}: normal cross-version checks completed; explicit older-reader refusals={refusals}; "
+              "compare continuity counts above")
         raise SystemExit(0)
     kind = sys.argv[1]
     with tempfile.TemporaryDirectory(prefix=f"bird-{kind}.") as tmp:

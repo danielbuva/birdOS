@@ -219,13 +219,20 @@ class Runahead(unittest.TestCase):
 
 class ContinuityCompatibility(unittest.TestCase):
     def test_uses_only_two_unchanged_emitted_states(self):
+        for refuse in (False, True):
+            with self.subTest(refuse=refuse):
+                self.check_emitted_states(refuse)
+
+    def check_emitted_states(self, refuse):
         # The oracle tracks call ordering and provenance, not actual core ABI
         # compatibility. The real paired build must run the observer later.
         pinned, patched = Path("/fixtures/pinned.so"), Path("/fixtures/patched.so")
         calls, dirs, contents = [], set(), {}
         rows = [[str(i).encode()] * 13 for i in range(1, 241)]
 
-        def observe(command, core, rom, folder, mode, warm, state):
+        def observe(command, core, rom, folder, mode, warm, state, *, allow_compat_refusal):
+            older_receiver = mode == "read" and core == pinned and state.name == "patched.state"
+            self.assertEqual(allow_compat_refusal, older_receiver)
             key = (rom.name, warm, core)
             self.assertTrue(rom.is_file())
             self.assertFalse(list(folder.iterdir()))
@@ -238,17 +245,50 @@ class ContinuityCompatibility(unittest.TestCase):
                 state.write_bytes(contents[state])
             elif mode == "read":
                 self.assertEqual(state.read_bytes(), contents[state])
-            return rows
+            return None if refuse and older_receiver else rows
 
         with tempfile.TemporaryDirectory() as folder, \
              mock.patch.object(continuity, "observe", side_effect=observe), \
              redirect_stdout(io.StringIO()) as out:
-            continuity.compatibility("gambatte", Path(folder), pinned, patched, ["observer"])
+            self.assertEqual(continuity.compatibility("gambatte", Path(folder), pinned, patched,
+                                                       ["observer"]), 4 if refuse else 0)
         self.assertEqual(len(calls), 32)  # 2 games x 2 warm-ups x 8 calls
         self.assertEqual(len(contents), 8)  # exactly one write per core/game/warm
         self.assertEqual(out.getvalue().count("pinned->patched: generated state"), 4)
         self.assertEqual(out.getvalue().count("patched->pinned: generated state"), 4)
-        self.assertEqual(out.getvalue().count("picture/audio vs play 240/240"), 24)
+        self.assertEqual(out.getvalue().count("picture/audio vs play 240/240"), 20 if refuse else 24)
+        self.assertEqual(out.getvalue().count("no continuation observed"), 4 if refuse else 0)
+
+    def test_only_explicit_normal_refusal_is_an_outcome(self):
+        # Mock observer output only, not input states or a running core.
+        prefix = b"bird-bound\nbird-init\nbird-loaded 2 60.0 44100.0 1234\n"
+        marker = b"failed: unserialize(state, n)\n"
+        args = (["observer"], Path("pinned.so"), Path("authored.rom"), Path("."),
+                "read", 120, Path("emitted.state"))
+        frames = b"".join((b"bird-frame " + b" ".join([str(i).encode()] * 13) + b"\n")
+                          for i in range(240))
+        accepted = subprocess.CompletedProcess([], 0, prefix + frames + b"bird-closed\n", b"")
+        with mock.patch.object(continuity.subprocess, "run", return_value=accepted):
+            self.assertEqual(continuity.observe(*args),
+                             continuity.observe(*args, allow_compat_refusal=True))
+            self.assertEqual(len(continuity.observe(*args)), 240)
+        cases = ((1, prefix, marker, True),
+                 (1, prefix, b"failure opening file\n", False),
+                 (1, b"bird-bound\n", marker, False),
+                 (1, prefix + b"bird-frame 1\n", marker, False),
+                 (1, prefix + b"bird-closed\n", marker, False),
+                 (-11, prefix, marker, False))
+        for code, stdout, stderr, clean in cases:
+            with self.subTest(code=code, stdout=stdout, stderr=stderr), \
+                 mock.patch.object(continuity.subprocess, "run", return_value=
+                                   subprocess.CompletedProcess([], code, stdout, stderr)):
+                with self.assertRaises(AssertionError):
+                    continuity.observe(*args)  # same-version and old->new remain strict
+                if clean:
+                    self.assertIsNone(continuity.observe(*args, allow_compat_refusal=True))
+                else:
+                    with self.assertRaises(AssertionError):
+                        continuity.observe(*args, allow_compat_refusal=True)
 
 
 class Cartridges(unittest.TestCase):
