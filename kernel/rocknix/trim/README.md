@@ -260,18 +260,8 @@ No U-Boot change is needed to boot a smaller kernel:
   the host (ASan/UBSan decoder test) that a frame smaller than the bound
   decodes to the identical Image without reading trailing bytes. Load time
   follows the file size, not the bound.
-- The screened [one-copy bootloader](../../uboot-fast/README.md) with
-  cache-enabled SPL keeps the fixed-XOR bound of 17,563,981 bytes. The
-  earlier combined 63.5 MB experiment failed to boot and is excluded.
-
-`verify-boot-prefix.py` checks the exact Tier 1 LZ4 kernel and 16 MiB
-prefix captured before card mode. It accepts the pinned fixed-XOR prefix
-or the screened one-copy build with cache-enabled SPL. For the latter it
-checks the eGON checksum, exact record offset, format, geometry, check
-and balance words. Only in memory, it substitutes the empty 40-byte record
-to compare the whole prefix against its reference digest. The updater
-also checks the original, unmodified digest. SPL still checks the chip
-identity and trains memory on each boot. No unit's geometry is built in.
+- The [loader](../../uboot-fast/README.md) accepts up to 65,011,712
+  compressed bytes. The updater keeps the earlier bound of 17,563,981.
 
 ## Device handoff
 

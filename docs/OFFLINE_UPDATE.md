@@ -24,7 +24,7 @@ two-tree fixture margins.
 | Case | Allowed changes | Rollback / recovery |
 | --- | --- | --- |
 | Signed Layout A update, exact base and approved loader/kernel/DTB/SYSTEM combination | Stage new boot and runtime trees; switch the selector last. Never write the raw prefix or partition map. | Before accept, explicitly revert to the verified previous trees. After retirement, repair needs the exact retained signed inventory and bytes; this is not automatic fallback. |
-| Experimental loaders: `64155294` (466,433 bytes, earlier on B) and its successor `7b370b2a` (474,169 bytes, installed on B and C) | No signed OTA or trial activation. The lab updater recognizes either complete image only to report the block. Neither is one of the 411,977-byte lab allowlist images. [One-build bundles](ONE_BUILD_UPDATE.md) do admit `7b370b2a`. | Leave the prefix and OS unchanged; an edge signed for an older loader does not apply. Safe mode restarts the boot path; it is not an OS release rollback mechanism. |
+| Any loader other than [`fe50103b`](../kernel/uboot-fast/README.md) | Refused before anything is written. | Write the supported loader in a card reader, then update. |
 | Same supported STORAGE and pack epochs | Keep the existing ext4 image and user DATA, including saves and settings. A new provider may use a distinct save namespace. | Keep edits made under either release; never restore a STORAGE snapshot as part of OS rollback. Provider save import requires explicit compatibility and copies, not an implicit merge. |
 | Add-on plan, same release | The browser exports missing advertised packs and merged `BIRD/bird-config.json`. The export describes intent, not signed installed state or proof of live pack bytes. | The OTA does not rewrite the plan. Keep it byte-for-byte through update, reversion, and repair. Accepted signed selection remains authoritative. Do not reuse an old plan as proof of compatibility on a newer release. |
 | Unknown STORAGE schema, pack epoch, loader, geometry, or base | Refuse unknown combinations before writing. The maintenance path cannot repartition, install another loader or reseed `/storage`. | Stop and keep the original. A future epoch migration needs a separate copy, free-space and rollback proof, and review before activation. |
@@ -45,19 +45,6 @@ automatic fallback, or public trust enrollment. Still needs a disposable
 handheld/card: cold first boot and return, real card power cuts, legacy
 save import on the matching provider, and recovery with actual SD media.
 No new boot-time checks or work are introduced by this contract.
-
-**Needs-owner-review (B).** Before adding the candidate to the signed
-matrix, pin the exact candidate image length and digest and the independent
-board, CID, MBR and complete 16 MiB prefix. On a disposable matched image,
-prove the base and target run with their exact LZ4 kernel, DTB and SYSTEM,
-both old-first and new-first FAT entry orders, contiguous and fragmented
-files, and interruptions before and after the selector switch. Verify
-explicit rollback and external selector repair, late save/settings edits
-and the untouched prefix. Repeat the physical SD cut and cold start on
-a spare before promoting. The boot team's
-[safe-mode cold-start record](BOOT_CONTRACT.md#the-safe-mode-loader-on-b-experimental)
-only covers the installed original OS on B; this update handoff has no
-new hardware evidence.
 
 ## Inputs
 
@@ -316,9 +303,7 @@ Boot manifests alone can collide across installed providers and loaders.
 These hashes only route a request. The OS signature must bind the
 approved split SYSTEM, options, components and provider files.
 Fixed source profiles are not identified by the lab full SYSTEM digest.
-Use the same plan to recover this variant with `--receipt`. For another
-approved loader, pass the independently measured `--loader SHA256` at
-each step. A ZIP, plan or release name cannot authorize a loader change.
+Use the same plan to recover this variant with `--receipt`. A ZIP, plan or release name cannot authorize a loader change.
 
 **Retain the exact repair route.** Discovery is a moving name: two
 different successors of one base and plan use the same ZIP name. For
@@ -415,8 +400,7 @@ It never signs, uploads, activates, or deletes old files. The inputs are a
 flat, already signed TUF repository, a separately pinned root and OS public
 key, and an independently maintained list of promises to existing owners.
 A release listing cannot define that list: a missing archive could otherwise
-erase its own obligation. Use one reviewed installed loader per channel and
-the same `--loader SHA256` on both commands if not the control loader.
+erase its own obligation.
 
 ```sh
 tool=kernel/rocknix/provision/retention.py
@@ -637,16 +621,12 @@ filesystem damage. Keep a verified copy if the channel retires old assets.
 ## Two kernel builds on layout A
 
 The earlier signed change replaced SYSTEM while keeping one kernel.
-The additional lab path binds the exact installed loader and restricts
-each target to these tested combinations. All use 7.0.11 and matching
-module ABI. An ABI migration still needs separate evidence.
-
-| Loader prefix | Compressed maximum | Eligible kernel / DTB / SYSTEM | Evidence |
-|---|---:|---|---|
-| e739931c | 17,563,981 | prescan / HDMI off / full or split, slab / board / full | Hardware on the 2 GiB spare |
-| 7b7ddd64, c87e6cbd, 250f2996 | 65,011,712 | Same three sets | All booted packs1 on 2 GiB B. Wide and inline also ran the separate size diagnostic. Normal slab transitions on these three remain offline. |
-
-These are the only SHA-256 values in the lab allowlist. The OS verifier
+The additional lab path restricts each target to tested combinations:
+prescan, HDMI off with full or split SYSTEM, and slab with the board DTB and
+full SYSTEM. All use 7.0.11 and matching module ABI. An ABI migration still
+needs separate evidence. The runs below used the loaders of that time. Only
+`fe50103b` is accepted now, with a compressed kernel limit of 17,563,981 bytes
+in the updater. The OS verifier
 also matches the release binding in the overlay and supervisor. A
 derivative that listed modules.tar.xz as a new manifest input stalled
 in the guest because post-flash.sh rejects that row. Signing now checks
@@ -657,15 +637,12 @@ inapplicable prescan authority. It inherits the signed full template's
 build metadata and is only a local rehearsal.
 
 Use fresh private directories, the previously verified full fixture and
-its signed packs1 update. For a different trial loader substitute its
-**full independently measured** SHA-256. The source edge still requires
-the control. The helper generates a throwaway key, signs and activates
+its signed packs1 update. The helper generates a throwaway key, signs and activates
 both directions on temporary directories, verifies the original and
 then discards the private key. Keep the trusted public key separate.
 
 ```sh
-loader=e739931c5f1e17724c46da492ae0a33fefc1347c01695aa09ccffbd4ec1775f7
-python3 kernel/rocknix/provision/kernel_trial.py --round-trip "$loader" \
+python3 kernel/rocknix/provision/kernel_trial.py --round-trip \
   "$FULL_FLASH" "$FULL_DATA" "$SIGNED_PACKS1" "$PUBLIC" \
   kernel/work/rocknix-source-trim1-slab-a/build "$FRESH"
 ```
@@ -673,7 +650,7 @@ python3 kernel/rocknix/provision/kernel_trial.py --round-trip "$loader" \
 For physical work first verify the exact spare, board, prefix backup,
 selector, power, available space, trusted key and both signatures. Check
 that slab has no prior tree. Keep the original packs1 trees in place.
-Pass the same `--loader` to offline.py and trial_update.py. The latter
+trial_update.py
 checks the actual loader, exact MBR and whole 16 MiB prefix before and
 under the lock and verifies the prefix again after read-only restoration.
 Only install outbound. After boot and checks install homeward, reboot
@@ -704,12 +681,10 @@ not exercise physical training or flash durability.
 The optional process-exit test uses only the two signed bundles and
 the trusted public key. It creates disposable copies and synthetic
 settings, save and Favorites files. Run against the output of
-`kernel_trial.py --round-trip` above. Add `--boundary-trial` only
-for a signed size diagnostic with the matching loader pin.
+`kernel_trial.py --round-trip` above.
 
 ```sh
-python3 kernel/rocknix/tests/offline-crash.py --loader "$loader" \
-  "$FRESH" "$FRESH/trust.pub"
+python3 kernel/rocknix/tests/offline-crash.py "$FRESH" "$FRESH/trust.pub"
 ```
 
 The test stops workers without unwinding after partial SYSTEM and
@@ -795,101 +770,3 @@ with 65,738,752 bytes free at 192 MiB and 132,326,400 at 256 MiB.
 These are space fixtures only. A larger BIRD moves p2 and requires new
 geometry and identity checks, reader tests and a boot trial. Never move
 an installed DATA partition to make an update fit.
-
-### Separate reader comparison
-
-The read-only lab helper takes regular files, never a disk node. Use
-the original verified control-signed edge with its separately delivered
-public key. Supply read-only copies of the mounted roots and original
-16 MiB prefix and 1 MiB loader-area backup. Pass the actual new reader
-capture and expected state independently. Run before maintenance with
-`original`, after the candidate with `trial`, and after restoration
-with `original` again. Verify physical identity and state separately.
-
-```sh
-python3 kernel/rocknix/provision/maintenance.py "$STATE" "$TRIAL_SHA256" \
-  "$ORIGINAL_PREFIX" "$BACKUP" "$CANDIDATE" "$READER_CAPTURE" \
-  "$FLASH" "$DATA" "$CONTROL_BUNDLE" "$PUBLIC"
-```
-
-For the 128 MiB layout A cards the default capacity is Card C's
-121561088 sectors. Supply `--sectors 123473920` for Card B after
-verifying the board, CID and capacity against the private inventory.
-Never infer this argument from the capture being checked.
-
-The helper requires an exact MBR, both loader pins, unchanged bytes
-outside the replacement including the final partial sector, an exact
-original backup and a selected OS eligible on both loaders. It checks
-the signed installation against the control edge. A signed OS update
-under a changed loader separately requires an edge signed for that
-loader. With Card C's saved prefix, simulated sector-by-sector writes
-for wide, direct and inline each yielded 562 intermediate captures
-distinct from both endpoints. Every mixed capture failed both comparisons.
-An unexpected capture requires diagnosis before further writes.
-
-### Diagnostic limit image
-
-The normal installer rejects the synthetic size test. For standalone
-lab validation, generate a frame from the exact slab Image with
-`kernel/uboot-fast/limit-fixture.py`. Pass the resulting KERNEL.lz4
-as `--boundary-frame FILE` to the round-trip recipe, using an eligible
-wide, direct or inline digest. The control cannot use it. The only
-eligible diagnostic is v6.23-size with frame f598b165 (65,011,712
-bytes), the board DTB and full SYSTEM. Its ARM64 image reserves the
-zero-padded test area. The code is unchanged. This exercises capacity
-and is unsuitable for latency comparisons.
-
-Both signed directions use a separate contract with boundary_trial
-enabled. Supply `--boundary-trial` and the full loader digest to verify
-that pair. Ordinary signatures and the diagnostic signatures cannot be
-interchanged. Use the signed reverse install and verify packs1 before
-retiring size or restoring the control loader. The reader comparison
-requires a normal OS that supports both loaders. Never restore the
-smaller-limit control while size is selected.
-
-The diagnostic and original packs1 release coexisted in a disposable
-128 MiB FAT32 image, using 154,616 of 258,078 clusters of 512 bytes.
-Linux mtools truncated the active selector to 45 bytes. The selected
-release check rejected the damage even though FAT fsck passed. Signed
-repair of the extracted tree for v6.23-size, followed by mtools
-writeback and a fresh extraction, matched all 161 files. FAT fsck,
-the short-name checker and the reverse install on the extracted trees
-passed. This does not establish recovery from torn allocation metadata.
-
-The exact-size slab frame and matching signed tree passed the linked
-decoder and storage tests on 512/1024/2048 MiB under wide, direct and
-inline. All nine combinations also ran the full SYSTEM Gambatte
-core in a private guest test with 192 MiB of tmpfs pressure. Each
-run produced 61 frames and 61 input polls and completed a 26,858-byte
-in-memory state round trip. On the 512 MiB map, MemAvailable just
-before launch was 237,536/245,776/241,548 KiB for wide/direct/inline.
-These are single samples. This isolated core check bypasses the
-frontend and physical I/O.
-
-On B with Card C, the reader changed control to wide after verifying the
-original signed packs1 installation and its card-specific backup. Both
-the 16 MiB prefix and the DATA boot sector matched the expected bytes
-on readback. The menu accepted a D-pad press. After 20 warm boots, the
-signed diagnostic installed alongside packs1 with 50,894 KiB free on
-BIRD. The selected kernel matched f598b165. Linux reported 2,038,780 KiB
-and the same reserved ranges as the normal boot, with the ramdisk at
-4ff00000–4ff6cae5 (exclusive). The launcher owned evdev and the display
-buffer was 720×480.
-
-One 32 MiB memtester pass completed. The signed return selected the
-original packs1 tree before reboot and retired only the diagnostic
-after verification. Read-only BIRD, FAT short names, original user files
-and all 16 MiB of prefix including wide matched. Free space returned
-to 116,327 KiB. Single outbound and return input/usable/storage/app
-times were 214/216/663/5260 and 196/198/650/5380 ms from Linux.
-The ARM counter offsets were 4124.21 and 1811.31 ms. These checks
-used a synthetic kernel and do not estimate normal boot performance.
-
-B with the combined inline loader repeated the same signed test with
-a separately bound edge. The same size, reserved ranges, ramdisk,
-memory total, free BIRD space and input ownership matched. The
-32 MiB memory pass and return checks succeeded again with the
-inline prefix unchanged. Outbound and return input/usable/storage/app
-were 212/214/689/5330 and 202/204/666/5310 ms. Offsets were
-4128.37 and 1441.64 ms. The diagnostic uses raw LZ4 blocks and
-does not exercise the normal kernel's match-copy workload.

@@ -96,15 +96,11 @@ The emulator cannot show signal quality, real voltages, real delays or
 whether the settings suit a real chip. These builds used Ubuntu's GCC 13.
 An installable loader has to come from the pinned toolchain on the Mac.
 
-## Building the trial loader
+## Building it
 
-Use [jump/build.sh](../kernel/uboot-fast/jump/README.md) with the item list
-of the [safe-mode package](../kernel/uboot-fast/jump/README.md#the-safe-mode-package)
-plus `0110,0103`. It first rebuilds the installed SPL and requires a byte
-match, then builds the new one from the same tree. The updated container
-recipe itself has only run here with Ubuntu's compiler.
+See [the loader](../kernel/uboot-fast/README.md#build).
 
-## Device trial
+## Before writing a unit
 
 Everything is on the SD card. If a unit stays dark, put in another card, or
 restore this one in a reader. Nothing is written to the handheld.
@@ -115,7 +111,7 @@ restore this one in a reader. Nothing is written to the handheld.
 2. Install the new Linux device tree with the current loader. Expect
    `vdd-dram` still at 1100000 uV.
 3. Write the loader to B's card with its backup and restore script at hand,
-   as for the [safe-mode loader](BOOT_CONTRACT.md#the-safe-mode-loader-on-b-experimental).
+   as [the loader page](../kernel/uboot-fast/README.md#writing-a-card) describes.
    Check that the RAM size, the rail and the [training record](../kernel/uboot-fast/check/dram-training.py)
    match the old loader. Compare 5 power-ons and 60 restarts with it.
 4. **On an LPDDR3 unit**, first read the DRAM settings in boot0 on its stock

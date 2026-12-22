@@ -27,7 +27,7 @@ Keep the installed experimental loader on B/B and C/C. Revisit the long-term
 loader and hardware choices once the rest of birdOS is better understood.
 There is no first-image decision.
 
-**Earlier stock-root measurements on B.** The [recorded times on B](#the-safe-mode-loader-on-b-experimental)
+**Earlier stock-root measurements on B.** The [recorded times on B](#the-safe-mode-loader-on-b-2026-12-19-superseded)
 are 1311.6 ms to a usable menu on power-up and 1177.4 ms on restart.
 In a separate [paired harness experiment](../kernel/uboot-fast/jump/README.md#early-archive-comparison)
 the smaller musl payload saved 53.50 ms loading and unpacking. B still
@@ -68,10 +68,9 @@ power, physical recovery and a matching set of artifacts.
 * The raw loader area runs from byte 8192 to the first partition at
   16 MiB, outside every filesystem. The Allwinner boot ROM reads SPL
   (eGON header) at 8 KiB. The FIT with BL31, U-Boot proper and its
-  control FDT starts [40 KiB into the loader image](../kernel/uboot-fast/bird-dram-cache.py),
-  at **48 KiB on the card** (byte 49,152, LBA 96). The four layout A
-  images below occupy card bytes [8192, 420169). The experimental loader
-  on B occupies [8192, 482361). Reserve the whole loader area even where
+  control FDT starts 40 KiB into the loader image,
+  at **48 KiB on the card** (byte 49,152, LBA 96). The loader
+  occupies [8192, 482361). Reserve the whole loader area even where
   no image bytes are present.
 * **The raw prefix is immutable.** Updates, installers and the running OS
   do not write it. A second SPL at 256 KiB would land inside today's
@@ -96,17 +95,16 @@ The linked reader fetches
 and then [the whole FIT](https://github.com/u-boot/u-boot/blob/v2026.01/common/spl/spl_fit.c#L703-L739)
 including the first sector again. All three components are embedded.
 
-| Saved loader | FIT bytes | Requests at LBA 96 | Temporary FIT bytes |
+| Loader | FIT bytes | Requests at LBA 96 | Temporary FIT bytes |
 |---|---:|---:|---:|
-| One-copy and earlier inline | 371,017 | 1 + 725 sectors | 371,200 bytes |
-| Earlier B candidate `64155294` | 425,473 | 1 + 832 sectors | 425,984 bytes |
-| Safe mode on B | 433,209 | 1 + 847 sectors | 433,664 bytes |
+| `fe50103b` | 433,209 | 1 + 847 sectors | 433,664 bytes |
 
 The fixture allocates the FIT at 0x4fd00000 with an existing device.
 Creating the card first uses 512 bytes and moves that buffer to
-0x4fd00200. Across 68 cases (17 per loader), 44 loads placed all three
-components byte for byte, 20 failed with the entry unset and four
-stopped at card initialization. The scripted host exercises these
+0x4fd00200. In 17
+cases, 11 loads placed all three components byte for byte, five failed with
+the entry unset and one stopped at card initialization. The scripted host
+exercises these
 decisions in the linked SPL.
 
 * Identification used one data line at 400 kHz. With both capabilities
@@ -130,20 +128,17 @@ quality, hardware resets and actual card times remain unmeasured.
 Both requests precede the birdjump interval. A
 [combined replay through kernel placement](../kernel/uboot-fast/jump/README.md#ordinary-restarts-outside-the-jump-harness)
 still leaves 69 ms of one earlier restart unexplained under the
-4096-sector pause model. Run the SPL test from a saved standalone file with
-`python3 -B kernel/uboot-fast/check/spl-read.py "$LOADER"`.
+4096-sector pause model. Run the SPL test with
+`python3 -B kernel/uboot-fast/check/spl-read.py kernel/work/loader/loader.bin`.
 
 ### Kernel representation and limits (Verified)
 
 * KERNEL is one LZ4 frame. The frame used today is lz4 level 9 with
   4 MiB blocks (the "B7" frame, 10,209,151 bytes for
   the 17,637,384-byte Image).
-* Match the [loader digest](../kernel/uboot-fast/headroom.py) before
-  assigning buffers. Control e739931c and wide 7b7ddd64 stage at
-  0x40200000, decode at 0x44000000 and copy back once. Direct c87e6cbd
-  and inline 250f2996 stage at 0x44000000 and decode straight to
-  0x40200000. All four enter Linux at 0x40200000. The compressed limit
-  is 17,563,981 bytes on control and 65,011,712 on the other three.
+* The loader stages the frame at 0x44000000 and decodes straight to
+  0x40200000, where Linux is entered. It accepts up to 65,011,712
+  compressed bytes. The updater allows 17,563,981.
   The decoded Image and its ARM64 reservation must fit the 62 MiB
   low window.
 * The loader does not verify signatures. Integrity comes from the signed
@@ -156,7 +151,7 @@ still leaves 69 ms of one earlier restart unexplained under the
 |---|---|
 | 40000000–40040000 | Secure firmware (BL31) |
 | 40200000–44000000 | Decoded kernel |
-| 44000000–47e00000 | Decode scratch on control and wide, staged LZ4 frame on direct and inline |
+| 44000000–47e00000 | Staged LZ4 frame |
 | 47fff000 | Reserved page |
 | 4a000000 | Initial U-Boot proper image |
 | 4fa00000, 4fc00000–4ff00000 | DTB plus 0x3000 bytes, script, PXE file, overlay, ramdisk |
@@ -168,8 +163,7 @@ still leaves 69 ms of one earlier restart unexplained under the
 These are two different facts and must never share a cache entry.
 
 * **Geometry** is ranks, bus width, columns and rows. SPL detects it live
-  on every boot because units differ. Keep that. The optional, uninstalled
-  `BIRDDRAM` record caches geometry only, bound to the SoC ID.
+  on every boot because units differ. Keep that.
 * **Timing** is the electrical delay of each data lane. It depends on the
   unit. birdOS stores no timing and must not start to without per-unit
   training and a check on every cache hit.
@@ -247,17 +241,13 @@ Before blaming DMA for a transfer error, repeat the card hashes and check RAM
 copies on their own (`stream-soak.patch` in the loader, `integrity.c` in
 Linux).
 
-### Independent private installations
+### The one loader
 
-Both cards use the 474,169-byte safe-mode loader `7b370b2a` at 8192.
-B retained its full prefix. C moved from `e739931c` after a file-backed
-restore rehearsal, linked SPL replay, FIT and memory map checks and a
-separate guest handoff. Only changed pages in [49152, 483328) were
-written in C's prefix. MBR, SPL and padding matched. Live geometry
-detection and the unfinished-boot policy remain in force. No intentional
-watchdog trip on either original card. See the [installed measurements](SOURCE_SYSTEM_HANDOFF.md#private-integration-at-08fe2b7).
-This private hardware experiment does not change signed loader admission,
-ordinary updates or the deferred architecture decision.
+Every unit's card gets [`fe50103b`](../kernel/uboot-fast/README.md), 474,169
+bytes at 8192, and nothing else is supported (dani, 2026-12-22).
+[LPDDR3](LPDDR3.md) holds its measurements on A, B and C. The unfinished-boot
+policy is [safe mode](../kernel/uboot-fast/jump/README.md#safe-mode). The
+measurements below are from the loaders before it.
 
 ### Cold start of the installed systems (Verified on B and C)
 
@@ -315,12 +305,8 @@ no hang and no slow read. Three earlier restarts gave 1232.1 [1231.0–1233.1].
 * The [first firmware marker](#where-cold-and-safe-boots-spend-time)
   already shows the extra time on power-up.
 * Still not shown: other units, the fault light, rare hangs.
-* Release bindings expect the original prefix `5af4815c…`, so B cannot take
-  a signed update with this loader. The original prefix, the guarded writer
-  and a Mac restore script are kept beside the package in
-  `kernel/work/boot-candidate-64155294`.
 
-## The safe-mode loader on B (Experimental)
+## The safe-mode loader on B (2026-12-19, superseded)
 
 On 2026-12-19, with dani at the device, `7b370b2a…` replaced `64155294…` on
 card B. The last changed 4 KiB page ended at 483,328. SPL and BIRD stayed
@@ -342,22 +328,6 @@ open. Median [min–max] ms from the ARM counter's start to the usable menu:
 * A real hang with this loader on the card is untested. Simulated hangs ran
   through the harness only.
 * The lid was closed for the 60 restarts of `64155294…` and not for these.
-* Keep the package, writer, earlier prefixes and Mac restore script in
-  `kernel/work/boot-candidate-7b370b2a`.
-
-B/B identity rechecked before and after the [archive trials](../kernel/uboot-fast/jump/README.md#early-archive-comparison).
-Match the private board SID and card CID independently, 123,473,920 sectors,
-BIRD at 32,768 for 262,144 sectors and BIRD-DATA at 294,912 for 123,179,008.
-Verify both SHA-256 digests from read-only access.
-
-| Range | SHA-256 |
-|---|---|
-| Loader, 474,169 bytes at 8 KiB | `7b370b2a2bdb219bb90ab6a7870e94a90a6de09a2876b8361fdedc2999557a7a` |
-| First 16 MiB of the whole card | `895237b14bc7a79a7b1d6dfbb675434e2685a3d359bb029ec300e72ba558b8fe` |
-
-The unmodified build at `6b98242` reproduced the same FIT and linked ELF
-byte for byte. This identity is for diagnostics and recovery. Keep [signed
-updates and trial activation](OFFLINE_UPDATE.md) blocked on this loader.
 
 ### Where cold and safe boots spend time
 
@@ -374,7 +344,7 @@ Medians [min–max] in ms, computed per boot before summarizing.
 | `7b370b2a` power-on, n=5 | 519.70 [518.33–522.80] | 615.84 [615.45–616.76] | 452.54 [452.38–452.77] |
 | `7b370b2a` restart, n=60 | 386.35 [385.95–386.74] | 615.21 [614.55–616.49] | 451.96 [451.50–452.78] |
 
-On the installed loader the cold difference is **133.36 ms at the
+On `7b370b2a` the cold difference is **133.36 ms at the
 first marker**. Only 0.63 ms separates the medians from there to Linux.
 This puts the cold question before the FAT reads and second card setup.
 The counter origin is uncalibrated. These records cannot separate ROM,
@@ -541,10 +511,8 @@ set copied the Image back and entered elsewhere, another was built with
 strict alignment. A comparison counts only when final address, copies,
 reservation and decoded bytes match in the clean and retry paths.
 Reading the same file through FAT took 742.6 ms against 738.9 from a raw
-extent in the earlier build. B's experimental `7b370b2a` includes both
-decoders. The installed one-copy reference requires LZ4. Keep LZ4 until
-every unit that receives the kernel has an adopted loader that supports
-the alternative.
+extent in the earlier build. `fe50103b` includes both
+decoders. Moving the kernel to zstd is now possible once every unit runs it.
 
 ### P2. Contiguous, aligned boot files (Proposed, Coordinate)
 
@@ -622,7 +590,7 @@ replace that contract as well as pass Linux its final DTB in x0.
 
 ## First image (Proposed, Owner review)
 
-Recommend qualifying the [safe-mode design](#the-safe-mode-loader-on-b-experimental)
+Recommend qualifying the [safe-mode design](#the-safe-mode-loader-on-b-2026-12-19-superseded)
 for the first image. Keep the FAT selector, the current BL31 interface,
 live geometry detection and a single LZ4 frame as the compatibility case.
 A failed fast start can take the slow path without writing the card.

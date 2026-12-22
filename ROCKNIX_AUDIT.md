@@ -83,7 +83,7 @@ flowchart TD
 
 | Boundary | Present supplier and decision |
 | --- | --- |
-| Silicon and firmware | H700 ROM is fixed. Keep board-specific SPL training, TF-A and U-Boot with their source and recovery evidence. B and C run the experimental [safe-mode loader](docs/BOOT_CONTRACT.md#independent-private-installations) with live detection. Firmware and card prefix are outside ordinary app updates. |
+| Silicon and firmware | H700 ROM is fixed. Keep board-specific SPL training, TF-A and U-Boot with their source and recovery evidence. All units use [one loader](kernel/uboot-fast/README.md) with live detection. Firmware and card prefix are outside ordinary app updates. |
 | Kernel and board | birdOS controls kernel build, patch selection, early input and service ordering. ROCKNIX contributes Linux configuration, board patches, DT, driver and firmware inputs. Keep module ABI, display, analog, rumble and variable RAM coverage. |
 | Early menu | Freestanding birdOS launcher owns framebuffer, direct input and a single pending selection. It works before storage or app readiness. The final supervisor owns provider teardown and recovery. |
 | Runtime | The [source build](tools/system/README.md) supplies the loader, libc, Mesa, audio server, udevd, D-Bus, interpreters and compatibility libraries for both ABIs. [bird-init](docs/SUPERVISOR.md) replaces systemd as PID 1. libsystemd stays because other programs link it. ROCKNIX still contributes profiles, setup and compatibility scripts. |

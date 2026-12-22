@@ -38,7 +38,7 @@ matched between arms but not identical to a cold boot.
   byte for byte (556c9b7d…).
 * `build.sh`: `OUT=DIR build.sh NAME=ITEM[,ITEM]...` builds variants on top
   of the earlier inline recipe in the pinned ROCKNIX container. Items: `clean`,
-  `ticks` (0002 counters + 0106 + 0107), `0108`/`0109`, `cfg:SYM=VAL`, or
+  `ticks` (0002 counters + 0106 + 0107), `0110`, `0103`, `cfg:SYM=VAL`, or
   `patches/ITEM.patch`. `package` leaves the harness watchdog out and also
   writes `loader.bin` (see [the package](#the-private-package)).
 * `device.sh` (on B): refuses unless Linux started at EL2 and only CPU0 is
@@ -165,7 +165,7 @@ and module signing is off on this kernel.
 
 ## The private package
 
-Experimental, in no release. It [cold-started from card B](../../../docs/BOOT_CONTRACT.md#cold-start-of-the-candidate-on-b-experimental)
+Superseded by [the current loader](../README.md). In no release. It [cold-started from card B](../../../docs/BOOT_CONTRACT.md#cold-start-of-the-candidate-on-b-experimental)
 on 2026-12-18. `build.sh` with the item list below and
 `package` writes `loader.bin`: the first 40 KiB (SPL) of the installed
 one-copy image unchanged, then a new FIT with the same BL31 and the
@@ -443,11 +443,11 @@ its own userspace watchdog. It needs an adopted loader.
 
 ## Safe mode
 
-Experimental, in the loader on B's card since 2026-12-19. After an
+In the [one loader](../README.md) and on B's card since 2026-12-19. After an
 unfinished fast start the next start uses a conservative path. It skips
 early caches, keeps SPL's CPU clock, reads without DMA, restores the
 card protocol waits, rereads sectors at every open and sets up the rails
-again. A real hang on B's installed loader remains untested.
+again. A real hang with the loader on a card remains untested.
 
 An RTC scratch word (`0x07000118`) counts starts that did not finish. Proper
 raises it and starts the 16 s watchdog before anything else, and clears it
@@ -475,9 +475,13 @@ watchdog still resets it, into a fast start).
 
 ## The safe-mode package
 
+Today's loader is this item list plus `0110,0103`, with a new first stage.
+The [exact command](../README.md#build) reproduces it. This section records
+the package before that.
+
 `7b370b2a2bdb219bb90ab6a7870e94a90a6de09a2876b8361fdedc2999557a7a`, 474,169
 bytes, the same from two builds. On card B since 2026-12-19
-([cold starts](../../../docs/BOOT_CONTRACT.md#the-safe-mode-loader-on-b-experimental)). Items: those of `64155294` without
+([cold starts](../../../docs/BOOT_CONTRACT.md#the-safe-mode-loader-on-b-2026-12-19-superseded)). Items: those of `64155294` without
 `cfg:CONFIG_REGULATOR_AXP=n`, plus `harness-watchdog,cpu-clock,card-quick,safe`.
 Its SPL and BL31 are unchanged. Same source through the harness on B
 (2026-12-18, five rounds in changing order, one boot per row and round), with a

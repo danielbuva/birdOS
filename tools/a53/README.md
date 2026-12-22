@@ -1,18 +1,15 @@
 # Measuring the RG34XX-SP Cortex-A53
 
-The original lab extracted four verified decoder images to isolate a placement
-regression without writing TF1. This search keeps that restriction. It adds
-comparisons of the actual hash worker, a cached hwdb restore and the launcher's
-drawing functions. Measurements run on the H700. No runtime search or
-performance database ships on the card.
+Offline reports from boot samples and device traces, and a check of linked
+code. Nothing here runs on the boot path or ships on the card. The extracted
+decoder, hash, restore and drawing screens needed earlier loaders and a
+retired release. They are in Git up to `36a9702`.
 
 ## Build and review
 
 The shared native builder reports the SHA-256 prefix, linked .text address and
 size, and backward branch targets by address modulo eight for both launchers
-and bird-sha256. The offline U-Boot `--headroom` builder reads symbols from
-the final link and checks those offsets against the authenticated FIT payloads.
-Use `BIRD_A53_ANALYZE=0` to skip the reports. Missing analysis cannot defeat
+and bird-sha256. Use `BIRD_A53_ANALYZE=0` to skip the reports. Missing analysis cannot defeat
 compiler, size, signature or firmware checks. The release build still works
 with this directory absent.
 
@@ -58,14 +55,10 @@ requires a new screen even when only the implementation details changed.
 ## Before connecting
 
 Read the local device-lab README and [dev plan](../../DEV_PLAN.md).
-The hardware search below pins B/B's earlier inline loader. It will
-refuse the [current safe-mode loader](../../docs/BOOT_CONTRACT.md#the-safe-mode-loader-on-b-experimental).
-Keep those pins intact. Use offline analysis for current B/B results and
-supervised C/C traces.
 Check the saved 70% limit,
 USB power, lid, idle, verified cache and release. Use the lab's late suspend
 guard procedure after reboot series on this OS. Never substitute a lab for
-a different pairing. The tuner does not reboot, flash, write a release,
+a different pairing. These tools do not reboot, flash, write a release,
 change clocks, or relax perf policy.
 
 Take at least five matched warm samples with bird-bench, including the clock.
@@ -134,90 +127,6 @@ incomplete transitions and mismatched restoration. Interrupts per second
 measure driver activity. Neither those counts nor software backlight
 events establish battery savings or physical button-to-photon latency.
 
-## Hardware search
-
-Use the Mac lab's existing LLVM, Clang, LLD, pinned build inputs and
-`kernel/work/device-lab/lab.py`. Set `lab` to the existing local readiness
-directory containing B/area.bin, B/prefix.bin and placement-a/{control,wide,
-direct,inline}.bin. Follow the local README to locate it. The prescan-a
-KERNEL.lz4 is the default. Override with `--kernel` only for the identical
-verified bytes.
-
-```sh
-python3 -B tools/a53/tune.py all --lab "$lab" --boots "$before/boot.jsonl"
-python3 -B tools/a53/tune.py decode --lab "$lab" --no-pmu
-python3 -B tools/a53/tune.py render --lab "$lab" --pairs 4 --repeat
-```
-
-- `decode` reuses bench-decoder.py. Match all firmware digests and the
-  reference Image, then check linked and runtime offsets of the extracted
-  functions. Compare shifts 0 through 28 by four for wide and inline. Repeat
-  the four native placements at equal ceilings including any final copy.
-  The measurement excludes validation, firmware I/O and Linux entry.
-- `copy` checks the exact 100-byte wide memcpy and a direct call from
-  ulz4fn. It links the unchanged, self-contained function at four offsets,
-  checks its final bytes and low address bits, and varies data alignment.
-  Each sample makes 1,048,576 calls over 128 slots. Eight-byte transfers
-  separate the aligned and byte loops. The 16-byte unaligned pair tests
-  whether the placement penalty scales with length. The driver is fixed
-  within each size. Its synthetic calls cannot assign a share of boot time.
-- `hash` compiles the actual freestanding helper and checks the control
-  byte-for-byte against the product. Test read sizes, readahead and code
-  generation on the manifest-ordered runtime batch and the compressed hwdb.
-  Check errors and each digest. Warm reads cannot settle TF1 readahead policy.
-- `restore` runs the source restore function in scratch space. The fixture
-  supplies a matched key and tests rejection of a wrong digest before each
-  timed correct restore. Compare the entire output with the live database.
-  This excludes key generation, service scheduling and first-fill behavior.
-  Screen stock sha256sum, SYSTEM OpenSSL and two AF_ALG builds separately.
-  A missing accelerator or a fallback must fail that trial. Cold dependencies
-  can reverse a warm result. On C, OpenSSL lost to stock during actual
-  startup despite the earlier B replay. Repeat with clocked whole boots
-  including first activation and a pending launch before choosing a worker.
-- `render` includes the actual launcher source with persistence disabled.
-  The real asset and a guarded RAM framebuffer exercise full redraws and
-  six down movements through wrap. Compare pixels to the control after each
-  prefix and timed batch. Inspect both linked production size budgets for
-  candidate flags. The shared object has different linkage and reachability
-  from the launcher. Retest the real executable and physical response before
-  promotion.
-
-Each block starts with a prediction, then one excluded warm-up and 1–10
-reverse/forward pairs (default 2). The host verifies recovery hashes, the
-card prefix, manifest, lab identity and protected idle state. Only a checked
-archive enters a temporary /run directory. Benchmarks drop privileges and
-pin CPU0. Guard pages, canaries, digest checks and frequency, lid, core,
-power and temperature checks surround work. Times are process CPU ms for
-decode/copy/render and elapsed ms including child processes for hash/restore.
-PMU counts cover the calling thread in user mode and include call overhead.
-The decoder counters cover decode alone even when copy time is included.
-Unsupported or multiplexed events are omitted. Use `--no-pmu` as a separate
-condition to investigate probe effects.
-
-The native screen removes duplicate linked code at identical placement.
-It prioritizes compiler options by measured questions and static changes,
-then retests the best implementation and compiler by median plus median
-absolute deviation, with the maximum as a tie break. Measure their interaction
-against both parents and baseline. Compare another link layout with padding.
-Use observed addresses since alignment may absorb a pad. Consider maxima
-and code size separately. There is no automatic promotion.
-
-Completed blocks in ignored `kernel/work/a53-results` contain conditions,
-input and tool digests, exact options, per-round samples and the prediction.
-They contain no executables. Rerun the command to resume. A changed key
-starts fresh. The key includes the source and linked bytes, complete block,
-instrumentation, tool versions, board profile, release, cache bytes, start
-temperature band and frequency. A corrupt or incomplete block is never
-silently used. `--repeat` remeasures, retains the old distribution and flags
-a median shift or higher maximum beyond the largest of 0.1 ms, 1% of the
-old median and three old median absolute deviations. Investigate each flag
-and keep outliers. Earlier evidence remains descriptive outside its scope.
-
-For another workload, implement a bounded runner and independent oracle
-first. Add final code inspection, identity inputs, measurement windows,
-one-factor candidates, joint validation, tests and a documented production
-gate. Never specialize to a game.
-
 ## Evidence and hypotheses
 
 The [Arm Cortex-A53 TRM](https://documentation-service.arm.com/static/5e9075f9c8052b1608761519)
@@ -229,64 +138,11 @@ not identify the cause of a timing delta. B exposes 32 KiB each L1I and
 L1D, 256 KiB unified L2 and 64-byte lines through Linux. Check the tested
 unit. [OpenTuner](https://dspace.mit.edu/entities/publication/22997d7b-f8bd-41a4-8c43-ec833e57bf96)
 motivates domain-specific choices and directing more trials to promising
-options. This implementation uses an explicit two-stage search.
+options.
 
-## Parallel kernel loading
-
-Run `python3 -B tools/a53/tune.py pipeline --lab "$lab" --pairs 3` separately
-or as part of `all`. Requires host lz4. The production sysboot path keeps
-reads and decode serial, which makes the buffer lifetime and error path
-simple. The first block measures these alternatives on the actual TF1
-kernel, initramfs and DTB with Linux direct reads and one online CPU.
-
-| Policy | Order |
-|---|---|
-| bulk | Kernel, auxiliary files and header checks, whole-frame decode |
-| aux | After the kernel read, overlap auxiliary work with whole-frame decode |
-| chunks | Serial read then decode for each independent block, then auxiliary work |
-| stream | Start the next read during decode, then do auxiliary work |
-| both | Also start auxiliary work after the final kernel read while decode drains |
-
-The host validates the frame, precomputes a block index and checks the
-exact Image. The worker requests sector-aligned ranges covering each block
-and the following length word. During expansion the consumer temporarily
-adds a frame header and end mark inside completed bytes. The next read
-starts beyond the touched sectors. Restore those bytes even on error.
-Require the exact output length for every block. Check side file hashes,
-gzip and FDT headers, all read bytes, original frame, Image and output
-guards before recording a trial. A precomputed index is a lab convenience.
-An actual loader must validate the stream as it arrives, bound both
-windows and drain or abort outstanding transfers on all exits.
-
-The main number is elapsed time from first read through ready buffers.
-`verified` includes the independent byte and digest checks. `cpu` is total
-process CPU time until ready. `io` includes auxiliary reads. `init` covers
-those reads, hashes and header setup. `overlap` and `init_overlap` intersect
-each interval with decode wall time. Do not sum them or infer DMA activity
-or physical CPU idle time. Warm-up is excluded, filesystem metadata can be
-warm and the SD controller may cache data. No regulator, DRAM or actual FDT
-initialization is simulated by a header check.
-
-The second block uses bulk and the most consistent fast overlap schedule.
-Compare the exact input with level 12, level 12 favoring decode and level
-9 with 1 MiB independent blocks. The alternatives are in RAM. For each,
-read the matching volume from the installed KERNEL, wrapping at its last
-whole sector if needed. This introduces an extra extent for longer inputs.
-It tests a traffic model and cannot rank real on-card encodings conclusively.
-No writes, new file formats, DT changes or cache drops.
-
-The pinned [sunxi driver](https://github.com/u-boot/u-boot/blob/v2026.01/drivers/mmc/sunxi_mmc.c)
-polls and drains the FIFO on the calling CPU. The Linux result depends on
-a sleeping reader and cannot transfer directly to that path. See the
-[inline stage diagnostic](../../kernel/uboot-fast/README.md#inline-stage-diagnostic)
-before considering driver changes. Independent blocks are a property of
-the [selected LZ4 frame](https://github.com/lz4/lz4/blob/v1.10.0/doc/lz4_Frame_format.md).
-Reject unsupported formats in this test. Preserve the normal frame contract.
-
-For the firmware overlap schedule, use the [frame report](../../kernel/uboot-fast/jump/README.md#lz4-frame-choices).
+For the firmware's overlapped card reads, use the [frame report](../../kernel/uboot-fast/jump/README.md#lz4-frame-choices).
 It compares the actual block boundaries and decoded Image with the last
-input the loader can see before transfer completion. Check the combined
-kernel, archive and board tree before selecting a block size.
+input the loader can see before transfer completion.
 
 ## Split U-Boot text
 

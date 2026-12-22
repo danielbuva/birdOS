@@ -19,17 +19,17 @@ def validate(boot):
     fw = boot / "firmware"
     fit = (fw / "u-boot.itb").read_bytes()
     proper = (fw / "u-boot.bin").read_bytes()
-    headroom.fit.verify_fit(fit, proper, (fw / "bl31.bin").read_bytes(), (fw / "u-boot.dtb").read_bytes())
-    env = headroom.one.lz4.parse_environment(proper)
-    staging, entry = headroom.STAGING, headroom.one.LINUX_LOAD
+    headroom.verify_fit(fit, proper, (fw / "bl31.bin").read_bytes(), (fw / "u-boot.dtb").read_bytes())
+    env = headroom.lz4.parse_environment(proper)
+    staging, entry = headroom.STAGING, headroom.LINUX_LOAD
     bound = staging - entry
     if (env["kernel_addr_r"], env["kernel_comp_addr_r"], env["kernel_comp_size"]) != (staging, entry, bound):
         raise ValueError("guest and firmware placement differ")
     frame = (boot / "linux/Image.lz4").read_bytes()
     if not 0 < len(frame) <= bound or staging + bound > env["fdt_addr_r"]:
         raise ValueError("invalid frame window")
-    image = headroom.one.lz4.parse_lz4_frame(frame, output_limit=bound).output
-    headroom.one.validate_image(image, staging)
+    image = headroom.lz4.parse_lz4_frame(frame, output_limit=bound).output
+    headroom.validate_image(image, staging)
     if image != (boot / "linux/Image").read_bytes():
         raise ValueError("decoded Image mismatch")
     return image

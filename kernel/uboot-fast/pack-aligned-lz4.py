@@ -2,13 +2,13 @@
 """Build an offline Tier 1 kernel frame with an aligned raw initramfs block."""
 
 import argparse
-from importlib import import_module
 from pathlib import Path
 import struct
 import subprocess
 
-one = import_module("build-one-copy")
-AUTHORITY = one.ROCKNIX / "source-kernel-trim1-lz4.tsv"
+import headroom
+
+AUTHORITY = Path(__file__).resolve().parents[1] / "rocknix" / "source-kernel-trim1-lz4.tsv"
 # Standard independent 4 MiB blocks, no dictionary or content size, XXH32 trailer.
 HEADER = bytes.fromhex("04 22 4d 18 64 70 b9")
 
@@ -44,7 +44,7 @@ def pack(image, archive, control):
     frame = prefix + raw + blocks(image[end:]) + control[-8:]
     if len(frame) >= len(control):
         raise ValueError("aligned frame does not reduce kernel reads")
-    if one.lz4.parse_lz4_frame(frame).output != image:
+    if headroom.lz4.parse_lz4_frame(frame).output != image:
         raise ValueError("repacked frame changed the Linux Image")
     return frame
 
@@ -55,7 +55,7 @@ def build(source, output):
 
     def checked(name, digest):
         data = (source / name).read_bytes()
-        if one.lz4.sha256_bytes(data) != digest:
+        if headroom.lz4.sha256_bytes(data) != digest:
             raise ValueError(f"unexpected Tier 1 input: {name}")
         return data
 
@@ -65,13 +65,13 @@ def build(source, output):
     parity = fields(checked("parity.tsv", pins["source-parity-sha256"]))
     archive = checked("lean-initramfs.cpio.zst", parity["embedded-initramfs-zstd-sha256"])
     frame = pack(image, archive, control)
-    one.validate_image(image, 0x44000000)
+    headroom.validate_image(image, 0x44000000)
     if len(frame) > int(pins["fixed-xor-kernel-comp-size"]):
         raise ValueError("frame exceeds installed bootloader bound")
     output.mkdir()
     (output / "Image").write_bytes(image)
     (output / "KERNEL.lz4").write_bytes(frame)
-    print(f"KERNEL.lz4 {len(control)} -> {len(frame)} bytes, SHA-256 {one.lz4.sha256_bytes(frame)}")
+    print(f"KERNEL.lz4 {len(control)} -> {len(frame)} bytes, SHA-256 {headroom.lz4.sha256_bytes(frame)}")
 
 
 if __name__ == "__main__":

@@ -300,14 +300,13 @@ and the `0x3e00000` bound; the SPL header length and checksum passed.
 The hashes and checks describe files only.
 
 **Analysis — reference comparison.** The board DTB matches
-`BASE_DTB_SHA256` in the [retained-stage verifier](../kernel/rocknix/verify-uboot-inplace-handoff-build.py).
+`BASE_DTB_SHA256` in the retained-stage verifier of that time.
 BL31 has the same 41,065-byte size as that verifier's retained stage but
 does not match its `43100931…` digest. The rebuilt SPL also does not match
 the verifier's retained SPL. The proper differs from `INLINE_SHA` in
-[the screened direct build](../kernel/uboot-fast/assemble-direct.py).
+the screened direct build.
 The streamed SPL plus FIT digest, `46ac628e4e8ad47f7f724224d95832ac02c2abb46e44ca21f8f20a859bf09774`,
-is not the `250f2996…` inline trial digest in
-[headroom.py](../kernel/uboot-fast/headroom.py). These references preserve
+is not the `250f2996…` inline trial digest. These references preserve
 older screened bytes, whereas the independent recipe rebuilds quiet SPL
 and BL31 with `BUILD_STRING=birdos LOG_LEVEL=20`. The compiler also differs
 from the pinned SDK. Reference digests alone cannot locate the first

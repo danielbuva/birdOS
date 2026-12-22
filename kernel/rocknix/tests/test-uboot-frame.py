@@ -10,7 +10,6 @@ from unittest.mock import patch
 KERNEL = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(KERNEL / "uboot-fast"))
 sys.path.insert(0, str(KERNEL / "rocknix/trim"))
-one_copy = import_module("build-one-copy")
 guest = import_module("check-release-boot")
 import headroom
 from check import frame as frame_plan
@@ -24,7 +23,7 @@ def kernel_frame(*, text_offset=0, image_size=0x14F0000, flags=10, magic=b"ARM\x
     struct.pack_into("<QQQ", image, 8, text_offset, image_size, flags)
     image[56:60] = magic
     descriptor = b"\x60\x40"
-    checksum = (one_copy.lz4.xxh32(descriptor) >> 8) & 0xFF
+    checksum = (headroom.lz4.xxh32(descriptor) >> 8) & 0xFF
     return (b"\x04\x22\x4d\x18" + descriptor + bytes([checksum])
             + struct.pack("<I", 0x80000000 | len(image)) + image + bytes(4))
 
@@ -46,18 +45,18 @@ class FramePlanTest(unittest.TestCase):
         # the first cut by a byte around the end of a 64 KiB descriptor.
         header = bytes((0x70, descriptor))
         data = bytearray(b"\x04\x22\x4d\x18" + header)
-        data.append((one_copy.lz4.xxh32(header) >> 8) & 255)
+        data.append((headroom.lz4.xxh32(header) >> 8) & 255)
         image = kernel_frame()[11:75].ljust(first, b"\0")
         blocks = image, bytes(65536), bytes(last)
         for block in blocks:
             data += struct.pack("<I", 0x80000000 | len(block)) + block
-            data += struct.pack("<I", one_copy.lz4.xxh32(block))
+            data += struct.pack("<I", headroom.lz4.xxh32(block))
         return bytes(data) + bytes(4), b"".join(blocks)
 
     def test_publication_and_nominal_deadline(self):
         data, image = self.raw()
         self.assertEqual(len(data), 2 * 65536 + 6144)
-        self.assertEqual(one_copy.lz4.parse_lz4_frame(data).block_ends, ())
+        self.assertEqual(headroom.lz4.parse_lz4_frame(data).block_ends, ())
         plan = frame_plan.report(data, image, detail=True)
         self.assertEqual(plan["steps"][0], dict(input_end=65536, output_end=65521,
                                                first_closed=131072, fits_budget=True))
@@ -88,31 +87,31 @@ class FramePlanTest(unittest.TestCase):
             frame_plan.bulk_bytes(65535 * 512 + 1, True)
         with self.assertRaisesRegex(ValueError, "Image mismatch"):
             frame_plan.report(data, image[:-1])
-        with self.assertRaises(one_copy.lz4.VerificationError):
+        with self.assertRaises(headroom.lz4.VerificationError):
             frame_plan.report(data[:-5], image)
 
 
 class OneCopyTest(unittest.TestCase):
     def test_aligned_image_preserves_linux_entry(self):
-        self.assertEqual(one_copy.validate_kernel(kernel_frame(), TEMP, BOUND), 0x14F0000)
+        self.assertEqual(headroom.validate_kernel(kernel_frame(), TEMP, BOUND), 0x14F0000)
 
     def test_rejects_images_that_require_relocation(self):
         for frame in (kernel_frame(text_offset=0x80000), kernel_frame(flags=2)):
             with self.assertRaisesRegex(ValueError, "existing aligned entry"):
-                one_copy.validate_kernel(frame, TEMP, BOUND)
+                headroom.validate_kernel(frame, TEMP, BOUND)
 
     def test_rejects_invalid_images_and_overlap(self):
         frame = kernel_frame()
         with self.assertRaisesRegex(ValueError, "compressed kernel"):
-            one_copy.validate_kernel(frame, TEMP, len(frame) - 1)
+            headroom.validate_kernel(frame, TEMP, len(frame) - 1)
         with self.assertRaisesRegex(ValueError, "compressed kernel"):
-            one_copy.validate_kernel(frame, one_copy.LINUX_LOAD + BOUND - 1, BOUND)
+            headroom.validate_kernel(frame, headroom.LINUX_LOAD + BOUND - 1, BOUND)
         with self.assertRaisesRegex(ValueError, "uncompressed kernel"):
-            one_copy.validate_kernel(kernel_frame(image_size=TEMP - one_copy.LINUX_LOAD + 1), TEMP, BOUND)
+            headroom.validate_kernel(kernel_frame(image_size=TEMP - headroom.LINUX_LOAD + 1), TEMP, BOUND)
         with self.assertRaisesRegex(ValueError, "ARM64 Image"):
-            one_copy.validate_kernel(kernel_frame(magic=b"oops"), TEMP, BOUND)
+            headroom.validate_kernel(kernel_frame(magic=b"oops"), TEMP, BOUND)
         with self.assertRaisesRegex(ValueError, "LZ4"):
-            one_copy.validate_kernel(frame[:-1], TEMP, BOUND)
+            headroom.validate_kernel(frame[:-1], TEMP, BOUND)
 
     def test_all_ram_maps_reject_overlapping_reservations(self):
         env = dict(kernel_comp_size=headroom.WINDOW, fdt_addr_r=0x4fa00000,
@@ -120,7 +119,7 @@ class OneCopyTest(unittest.TestCase):
                    fdtoverlay_addr_r=0x4fe00000, ramdisk_addr_r=0x4ff00000)
         sizes = dict(dtb=49090, initrd=445157, selector=318)
         for capacity in (512, 1024, 2048):
-            for src, dst in ((TEMP, one_copy.LINUX_LOAD), (one_copy.LINUX_LOAD, TEMP)):
+            for src, dst in ((TEMP, headroom.LINUX_LOAD), (headroom.LINUX_LOAD, TEMP)):
                 env.update(kernel_addr_r=src, kernel_comp_addr_r=dst)
                 headroom.check_map(env, capacity, **sizes)
                 for start in (src, dst, 0x40000000, 0x4fa00000, 0x4ff00000,
@@ -134,17 +133,13 @@ class OneCopyTest(unittest.TestCase):
 
     def test_reservation_and_decoder_capacity_are_independent(self):
         with self.assertRaisesRegex(ValueError, "uncompressed kernel"):
-            one_copy.validate_kernel(kernel_frame(image_size=63), TEMP, BOUND)
+            headroom.validate_kernel(kernel_frame(image_size=63), TEMP, BOUND)
         with self.assertRaisesRegex(ValueError, "output exceeds"):
-            one_copy.lz4.parse_lz4_frame(kernel_frame(), output_limit=63)
+            headroom.lz4.parse_lz4_frame(kernel_frame(), output_limit=63)
         frame = bytearray(kernel_frame())
         frame[4] &= ~0x20
         with self.assertRaisesRegex(ValueError, "independent"):
-            one_copy.validate_kernel(frame, TEMP, BOUND)
-
-    def test_rejects_unrecognized_base(self):
-        with self.assertRaisesRegex(ValueError, "accepted fixed-XOR"):
-            one_copy.build(bytes(one_copy.fixed_xor.EXPECTED["combined"][0]), kernel_frame())
+            headroom.validate_kernel(frame, TEMP, BOUND)
 
 
 class GuestCounterTest(unittest.TestCase):

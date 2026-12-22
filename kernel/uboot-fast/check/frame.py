@@ -26,11 +26,11 @@ def bulk_bytes(size, joined_tail=False):
 
 def report(data, image, *, joined_tail=False, detail=False):
     bulk = bulk_bytes(len(data), joined_tail)
-    parsed = headroom.one.lz4.parse_lz4_frame(
-        data, output_limit=headroom.STAGING - headroom.one.LINUX_LOAD, record_blocks=True)
+    parsed = headroom.lz4.parse_lz4_frame(
+        data, output_limit=headroom.STAGING - headroom.LINUX_LOAD, record_blocks=True)
     if parsed.output != image:
         raise ValueError("decoded Image mismatch")
-    headroom.one.validate_image(image, headroom.STAGING)
+    headroom.validate_image(image, headroom.STAGING)
     maximum = 1 << (8 + 2 * (parsed.block_descriptor >> 4))
     # The driver publishes one descriptor behind progress. Assume completion
     # is already visible at the final return, which skips that callback.

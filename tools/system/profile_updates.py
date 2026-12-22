@@ -341,12 +341,12 @@ printf '%s\\n' "$RAD_SAVE" "$RAD_STATE"''', "bash", self.data, core], text=True,
         seed = self.source / "console-full/STORAGE"
         require(self.digest(seed) == self.up.SEED, "wrong initial profile")
         prefix, loader, parts = trial_update.spare_prefix(capture)
-        fit = headroom.fit.parse_fit(loader[headroom.SLOT:])
-        env = headroom.one.lz4.parse_environment(fit["/images/uboot"]["data"])
+        fit = headroom.parse_fit(loader[headroom.SLOT:])
+        env = headroom.lz4.parse_environment(fit["/images/uboot"]["data"])
         frame = (card / "KERNEL").read_bytes()
         require(0 < len(frame) <= env["kernel_comp_size"], "kernel exceeds loader input buffer")
-        decoded = headroom.one.lz4.parse_lz4_frame(frame, output_limit=headroom.WINDOW).output
-        headroom.one.validate_image(decoded, headroom.STAGING)
+        decoded = headroom.lz4.parse_lz4_frame(frame, output_limit=headroom.WINDOW).output
+        headroom.validate_image(decoded, headroom.STAGING)
         require(decoded == (self.source / "linux/Image").read_bytes(), "decoded kernel differs")
         for ram in (512, 1024, 2048):
             headroom.check_map(env, ram, dtb=(card / "dtb.img").stat().st_size,

@@ -32,7 +32,7 @@ release page is the second copy.
 
 | Part | Today | Gap for one build |
 | --- | --- | --- |
-| Install, switch back, accept, repair | [offline.py](../kernel/rocknix/provision/offline.py) stages both trees, rereads them and replaces one selector last. Passed interrupted and repeated runs in [guests](OFFLINE_UPDATE.md#replaying-guest-cache-loss-without-a-card) and two transitions on a [disposable card](OFFLINE_UPDATE.md#device-rehearsal). | It accepts only named lab kernel, DTB and SYSTEM sets. One-build bundles also admit the current source build and loader `7b370b2a`. The older signed pairs do not. |
+| Install, switch back, accept, repair | [offline.py](../kernel/rocknix/provision/offline.py) stages both trees, rereads them and replaces one selector last. Passed interrupted and repeated runs in [guests](OFFLINE_UPDATE.md#replaying-guest-cache-loss-without-a-card) and two transitions on a [disposable card](OFFLINE_UPDATE.md#device-rehearsal). | It accepts only named lab kernel, DTB and SYSTEM sets. One-build bundles also admit the current source build. The only loader is `fe50103b`. |
 | Identity | The manifest names the exact SYSTEM. Boot checks the boot files on BIRD and never hashes SYSTEM, KERNEL, DTB or the early archive. | C's SYSTEM was [replaced in place](SUPERVISOR.md#installed-test-build-on-c) under the old release name. The updater would refuse C as damaged. |
 | Signed unit | Each update is signed for one exact old and new pair. Repair needs that same pair, and a [ledger](OFFLINE_UPDATE.md#before-copying-a-signed-channel) keeps every supported pair available. | One build should need one bundle, whatever the card ran before. |
 | Rescue | L2+R2 exports the card over USB before the release is checked. | Layout A images [omit the developer BIRD writer](../kernel/rocknix/provision/payload.py) because it is unsigned. The connected computer would have to write BIRD, and [macOS must not](../DEV_WORKFLOW.md#fat-writer-requirement). |
@@ -128,7 +128,7 @@ unit, then `accept` and `revert` take only the key. It sends offline.py and
 the bundle over USB. BIRD becomes writable only at a private mount for that
 one command; `/flash` and the running release's binds stay read-only. The
 signature check is Python, because the handheld has no `openssl` command. It
-stops below 20% battery, on a loader no bundle admits, and on an `accept`
+stops below 20% battery, on any loader but `fe50103b`, and on an `accept`
 before the new build has run. It reports how many extents KERNEL has.
 
 Passed on a real read-only FAT volume in a Linux VM, including the clean
@@ -166,7 +166,7 @@ cannot be used, the running system can do the same when it still starts.
 | Bad download, wrong signature, wrong loader or no space | Update refused, nothing changed | Get the right bundle or free space |
 | Power cut while staging | Old build starts | Repeat the install |
 | Power cut during the switch | Old or new build starts. Rarely, neither | Reader repair if the selector or FAT is damaged |
-| New kernel fails before Linux | On `7b370b2a`: up to two safe retries of the same build, then a stop. On older loaders: a stop | Reader, switch back. See [loader options](#loader) |
+| New kernel fails before Linux | Up to two safe retries of the same build, then a stop | Reader, switch back. See [loader options](#loader) |
 | New kernel hangs in Linux before the early archive's rescue check | Dark or frozen screen, or repeated restarts: a panic restarts the same build after 5 s, and the loader's watchdog covers only the time until Linux takes it over | Reader, switch back |
 | New SYSTEM does not mount or storage never becomes ready | Boot stops with a recorded reason, or the [early watchdog](../kernel/rocknix/stock-root/bird-early.sh) logs and powers off after about 30 s | L2+R2, switch back or repair |
 | Menu works, a game or service does not | A regression | Switch back before acceptance, a newer build after it |
@@ -178,7 +178,7 @@ cannot be used, the running system can do the same when it still starts.
 | Accepting is interrupted | New build runs, part of the old remains | Repeat accept |
 
 **The remaining hole** is a kernel or early archive that does not start. No
-code from the new build can fix that, and today's loaders cannot choose the
+code from the new build can fix that, and the loader cannot choose the
 old one. Until that changes, start every kernel, DTB, archive or loader-limit
 change from cold on C before publishing it, with a reader at hand.
 
@@ -262,8 +262,7 @@ The design above works with every option. No recommendation is made here.
 
 | Option | What it adds to recovery | Cost and open work |
 | --- | --- | --- |
-| Earlier one-copy loader `e739931c` | Nothing. A failed start stops | Slower boot. Kernel up to 17.5 MB compressed |
-| Safe mode `7b370b2a`, as on B and C | Retries the **same** build slowly after a failed start | Real hang untested on a card. Must be admitted for updates |
+| Safe mode, `fe50103b`, as on every unit | Retries the **same** build slowly after a failed start | Real hang untested on a card |
 | Safe mode plus the [one-use trial](../kernel/uboot-fast/jump/README.md#one-use-trial) | Starts a new build once. If it fails, the next start uses the old build with no card write | One register read per boot. Needs a new loader, a real second build, power-off tests and a Linux watchdog through early startup. Only this closes the kernel hole |
 | A second entry in the selector | U-Boot [tries the next entry](https://github.com/u-boot/u-boot/blob/v2026.01/boot/pxe_utils.c#L1617-L1685) if the first cannot be loaded | Does not cover a hang or a kernel that starts and fails. Untested with our streaming reader, and today's tools require one entry. Slightly longer selector on every boot during a trial |
 
@@ -280,7 +279,7 @@ Two trees must fit. The required space includes the updater's allowance of
 | Option | Largest kernel an update can replace with an equal one | FAT tables read at every boot |
 | --- | --- | --- |
 | 128 MiB, 1 KiB clusters (today) | About 57 MB compressed. Today's is 10 MB | 1.0 MiB |
-| 192 MiB, 1 KiB clusters | The 65 MB limit of every loader except `e739931c`, 51 MB to spare | 1.5 MiB, about 22 ms more |
+| 192 MiB, 1 KiB clusters | The loader's 65 MB limit, 51 MB to spare | 1.5 MiB, about 22 ms more |
 | 256 MiB, 1 KiB clusters | The 65 MB limit, about 118 MB to spare | 2.0 MiB, about 44 ms more |
 | 256 MiB, 2 KiB clusters | The 65 MB limit, similar spare room | 1.0 MiB, no increase |
 

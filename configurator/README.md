@@ -8,9 +8,8 @@ can differ from this checkout. See the separate private build and
 [offline update contract](../docs/OFFLINE_UPDATE.md).
 
 The RG34XX-SP panel, controls and boot slot are fixed build inputs. Keep
-per-unit variation out of the picker. The [DRAM cache prototype](../kernel/uboot-fast/README.md)
-records this unit's configuration for reuse. Automating first setup for
-downloaded images still needs work. SD card power-up and identity checks
+per-unit variation out of the picker. The [loader](../kernel/uboot-fast/README.md)
+detects RAM at every start. SD card power-up and identity checks
 remain live even with the [SD-only slot candidate](../kernel/rocknix/trim/README.md#sd-only-boot-slot-experiment).
 
 ## Which choices belong here

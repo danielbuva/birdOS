@@ -1,8 +1,8 @@
 #!/bin/sh
 # Build U-Boot proper payloads for the birdjump harness (README.md).
 # Each VARIANT is NAME=ITEM[,ITEM...] on top of the historical inline loader
-# (250f2996): ticks = counter ABI with 0106 and 0107, 0108/0109 = optional
-# patches, any other ITEM = patches/ITEM.patch, cfg:NAME=VALUE edits .config,
+# (250f2996): ticks = counter ABI with 0106 and 0107,
+# any other ITEM = patches/ITEM.patch, cfg:NAME=VALUE edits .config,
 # env:NAME=VALUE adds a default environment line.
 # The item `package` leaves out harness-watchdog.patch and also writes
 # loader.bin: the control image's SPL and the new FIT, for the card gate in
@@ -19,7 +19,7 @@ HERE=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 RECIPE=$(dirname "$HERE")
 ROOT=$(CDPATH= cd -- "$RECIPE/../.." && pwd)
 MAIN=${BIRD_MAIN:-$HOME/birdOS}
-ONE_COPY=${ONE_COPY:-$MAIN/kernel/work/stage12-uboot-one-copy/bird-uboot-one-copy.bin}
+ONE_COPY=${ONE_COPY:-$MAIN/kernel/work/loader/control.bin}
 ROCKNIX_SOURCE=${ROCKNIX_SOURCE:-$HOME/rocknix-distribution-20260701}
 TOOLCHAIN=${TOOLCHAIN:-/Volumes/bird-rocknix-toolchain-20260701/toolchain}
 CONTAINER=ghcr.io/rocknix/rocknix-build@sha256:a360f7280ff4b87f2614dd6085336df287c3bc6f2fccd87c7f5673f5cef1daed
