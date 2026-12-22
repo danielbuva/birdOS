@@ -312,6 +312,9 @@ The code waits in [sound-48ms.patch](../tools/system/sound-48ms.patch), which no
 reads: `git apply tools/system/sound-48ms.patch` once it has passed on a unit. [bird-ready](../tools/system/bird-ready.c)
 needs no change: it compares files on the card, and the SDL value is in SYSTEM's own profile.
 
+Bluetooth and USB headsets keep 64 ms until they are tested at 48. The patch does not do
+that yet: it changes the default for every output, so it can't land as it is on a speaker result alone.
+
 **Proposed, not shipped:**
 
 | | Today | Proposed | Why not lower |
