@@ -1,27 +1,16 @@
 # Crash log across restarts
 
-State: **installed since build 4, not yet useful.** The kernel, device tree and
-collector pass host and QEMU guest checks. On C, after an ordinary `reboot`
-(2026-12-21, v6.23-iabd7fa4), all four RAM headers were unreadable
-(`ramoops: uncorrectable error in header`) and the summary said `no-record`
-where `clean-restart` was expected. C logged the same header errors with the
-loader before `fe50103b`. 
-**RAM does not survive a restart on this unit.** A known pattern in the window's
-unused record area (24 KiB through `/dev/mem`, 0 wrong before) came back after one
-`reboot` with 6137 of 6144 words and 39,391 of 196,608 bits (20%) wrong. The
-errors are spread evenly and the right data is still recognisable, so it decayed
-and nothing overwrote it. Moving the window would not help, and ramoops'
-error correction cannot repair a fifth of all bits. Open: whether the reset cuts
-the DRAM supply or only its refresh, and whether that can be avoided. Otherwise
-the record has to live elsewhere: a cause code in the 32 bytes of RTC registers,
-and the [note on the card](#the-note-on-the-card), which is written and
-guest-tested but on no unit yet. The PMIC line read all zeros on that boot
-and `unavailable` on the one before.
+State: **the RAM log is installed since build 4 and does not work on C.** RAM
+loses more than half of its stored ones in every restart
+([measurements](#why-ram-cannot-carry-it)). The
+[note on the card](#the-note-on-the-card) replaces it for telling a crash from a
+normal restart. It is guest-tested and on no unit yet. The RAM window is
+[proposed for removal](#proposal-remove-the-ram-window).
 
 C restarted once during standby trials and left nothing behind
 ([reset evidence](SOURCE_SYSTEM_HANDOFF.md#reset-evidence)). After the next
-unexpected restart this log names how the previous boot ended and keeps the
-kernel's last words.
+unexpected restart this log should name how the previous boot ended. The
+kernel's last words need RAM that survives.
 
 ## How it works
 
@@ -131,9 +120,9 @@ keeps its stage in RTC + 0x10c).
   pretimeout stay off; each adds a periodic wakeup.
 - Crashes before the second device replay leave no record.
 - A power loss or PMIC shutdown loses RAM. Then only the note and the PMIC line help.
-- RAM retention through the H700 SPL and DRAM init after a watchdog or
-  software reset is unproven. ECC turns a corrupted window into
-  `no-record`, never a false record.
+- [RAM does not survive a restart on C](#why-ram-cannot-carry-it), so the kinds
+  that need RAM records are proven only in a guest. ECC turns a corrupted
+  window into no record, never a false one.
 
 ## Checks
 
@@ -165,75 +154,64 @@ runs one QEMU process through power-on, orderly restart, panic, sysrq
 reset and a monitor reset after a hang, and finally a new process for a
 power loss.
 
-## Why it may be empty
+## Why RAM cannot carry it
 
-Source review on 2026-12-22. Nothing below has been tried on a device.
+Measured on C on 2026-12-22 with v6.23-iabd7fa4 and loader `fe50103b`, at about
+44 C, read about 12 s after start. [check-ram-retention.py](../tools/system/check-ram-retention.py)
+wrote 8,832 known words into the window, read them back with no error, and
+read them again after `reboot`:
 
-**What the error says.** An empty window would not give it: all zeros pass the
-error correction and fail one step later without that message. The 28 header
-and parity bytes of all four records came back with too many wrong bytes to
-repair, so the window held unrelated or strongly changed data.
+| Round | Words intact | Words moved | Bits wrong |
+| --- | --- | --- | --- |
+| 1 | 0 | 0 | 26.90% |
+| 2 | 0 | 0 | 27.63% |
+| 3 | 0 | 0 | 28.02% |
 
-**Unlikely from the source**
+- An earlier test with another pattern had 20% wrong, spread evenly.
+- In the four words printed each round, every error is a one that became zero
+  (73 of 126 ones), and nearly the same cells fail each time. Half the pattern is ones,
+  so about 55% of them are lost if the other words behave alike.
+- This is charge leaking out, not another program writing there. The data also
+  did not move. Another address would not help, and the parity repairs a few
+  bytes per block, not a quarter of all bits.
+- Two plain restarts in a row gave four `uncorrectable error in header` lines
+  and `no-record` each time, so it is not a first-start effect.
 
-| Suspect | Why not |
-| --- | --- |
-| Loader files or decode buffers | Every address our loader patches name lies below `0x50000000`, and U-Boot moves itself to the top 96 MiB |
-| DRAM sizing | It changes 64 bytes at the start of RAM and puts them back. Which row those reach differs between its trial layouts, but it cannot hit four headers 32 KiB apart |
-| Write training | `TPR10` leaves it off |
-| A slow fade without refresh | The first stage needs well under a second. That flips a few bits, which the parity repairs |
+Not measured: whether the reset cuts RAM power or only its refresh, and whether
+A and B behave the same. Either way only a loader change could help, and none
+is planned.
 
-**Still possible, most likely first**
+**The PMIC line.** `pmic unavailable` was a collector bug: sysfs gives every
+attribute a size of 4096 bytes, and the collector read from what it took for the
+end. It now reads from the start. The registers themselves read all zeros on C
+and `on 0x04 off 0x02` on A. Why C has no stored cause is open. Step 3 of the
+trial shows whether an ordinary power-off leaves one there.
 
-1. **The restart cuts power to RAM.** The restart is a watchdog reset of the
-   chip. If the board ties that reset to the power chip, the power chip may
-   restart its rails too. The loader's restart counter sits in the clock block
-   and survives either way, so it does not show this.
-2. **RAM initialization loses the contents.** The first stage resets the LPDDR4
-   chip up to seven times while it looks for ranks and size. LPDDR4 does not
-   promise to keep data through a reset.
-3. **The contents move**, because the layout or data lines end up different.
-4. **It was the first start with this build.** The start before it had no
-   records to leave. Two restarts in a row settle this.
+## Proposal: remove the RAM window
 
-**What C should check**, on the installed build, CPU mask fixed. Save
-`Bird/log/crash` first.
+It reserves 128 KiB, loads two modules (about 55 KB on disk) and copies each kernel
+message into a log that no restart keeps. First run one retention round on A or
+B, since only C was measured. If it also fails, remove in one build:
 
-1. `dmesg | grep -i ramoops` and `last-restart.txt` after each of two restarts
-   in a row. If the second is clean, stop: it was cause 4.
-2. `check-ram-retention.py write`, then `sync` and `reboot`, then
-   `check-ram-retention.py read`
-   ([tool](../tools/system/check-ram-retention.py)). Do it three times. It
-   touches only the reserved window and prints one verdict and the power
-   chip's reason:
+- `crashlog.dtso`, its overlay step and the pinned DTB digests in kernel.sh
+- `PSTORE_RAM` and `PSTORE_CONSOLE`, and `PSTORE` itself if nothing else selects it
+- the pstore half of bird-crashlog and its tests, `check-crashlog-qemu.py` and
+  `check-ram-retention.py`
 
-   | Verdict | Next |
-   | --- | --- |
-   | kept | The fault is in ramoops or the headers, not RAM |
-   | moved | Compare the loader's layout with the previous start |
-   | decayed | More parity, or a shorter gap |
-   | overwritten | Find the writer, or move the window |
-   | lost | Cause 1 or 2. RAM cannot carry the log with this loader |
-
-3. If it says lost, compare the `pmic` line before and after the restart. A
-   changed line points to cause 1. An unchanged one does not rule it out.
-
-RAM did not carry the log on C, so the [note on the card](#the-note-on-the-card)
-does the part testers need.
+Keep the note, the oops copy and the PMIC line. What goes is the record of a
+panic, which RAM would lose before the next start could save it.
 
 ## Device trial
 
 Check which thread has the unit first. One unit,
 disposable data, CPU mask fixed, 20% minimum on stable power.
 
-1. Install the integrated kernel and DTB. `bird-bench.py boot` and `mem`
-   before and after. Expect no menu change and 128 KiB less MemTotal.
-2. `echo b > /proc/sysrq-trigger`: expect `sysrq-reset`. This is the
-   retention proof through SPL and DRAM init on a warm reset.
-3. `echo c > /proc/sysrq-trigger` (panic=5): expect `kernel-panic`.
-4. `reboot`: expect `clean-restart`.
-5. Power off from the menu, then on: expect `clean-restart`. Then hold the power
-   key until it goes off: expect `ended-without-shutdown`.
-   Where RAM is lost, steps 2 and 3 give `ended-without-shutdown` too.
-6. Repeat 2 ten times. Any `ended-without-shutdown` means the window does not survive
-   and must move or the loader must preserve it.
+1. Install the build. Compare `bird-bench.py boot` and the time from `poweroff`
+   to off before and after. Expect no change a person would notice.
+2. `reboot` twice: the second start must say `clean-restart`, `before clean`
+   with the earlier boot's ID, and a `pmic` line that is not `unavailable`.
+3. Power off from the menu, then on: expect `clean-restart`. Note the PMIC line.
+4. Hold the power key until it goes off, then on: expect
+   `ended-without-shutdown`.
+5. `echo b > /proc/sysrq-trigger`, and in another start `echo c` (panic=5): expect
+   `ended-without-shutdown`, or `sysrq-reset` and `kernel-panic` if RAM did survive.

@@ -17,6 +17,8 @@ fresh() {
         "$root/sys/bus/i2c/devices/0-0034" "$root/proc/sys/kernel/random" \
         "$root/storage/bird-data/Bird"
     echo "on 0x01 off 0x08 fault 0x00" >"$root/sys/bus/i2c/devices/0-0034/power_reason"
+    # Real sysfs attributes report 4096 bytes whatever they hold.
+    truncate -s 4096 "$root/sys/bus/i2c/devices/0-0034/power_reason"
     echo 0123abcd-0000-4000-8000-000000000001 >"$root/proc/sys/kernel/random/boot_id"
     echo "boot=LABEL=BIRD bird_release=v0.1.0-alpha.1-iabd7fa4 quiet" >"$root/proc/cmdline"
     log=$root/storage/bird-data/Bird/log
