@@ -464,3 +464,26 @@ continuation, not exact cross-version full-state/audio fidelity**.
 No format/default changes or rejection of malformed data claimed.
 Needs Mac: exact integrated binaries and broader ordinary title/save
 coverage, using the same supported-state controls.
+
+### Task 92: first ordinary candidate comparison (QEMU-user)
+
+The unselected cheat-database experiment now builds in a clean separate
+root with Debian AArch64 GCC/G++14.2 and the same recipe options as its
+baseline. All 845 ordinary source-file identities were checked; exactly
+the three proposal files differ. The resulting ELF is 2,436,776 bytes
+versus 2,436,920 bytes (144 bytes smaller, same build/strip treatment).
+No installed recipe changed.
+
+On the existing 32 KiB original `Frame.sfc` diagnostic, QEMU-user
+10.0.13, fresh ordinary play, write and read arms per binary all
+closed. Each arm observed 240 distinct pictures, 127,949 nonzero stereo
+frames, 3,840 input queries and 32 pressed replies. Baseline versus
+candidate matched **240/240 entire callback rows on each arm**. Both
+normal generated states were 823,407 bytes and byte-identical
+(SHA-256 `15aea29ca9ebc2dd2bb8e29563a2fde2f3e9a631b309f409be5965146cdb9560`).
+
+This is one normal authored workload, not a speed claim or coverage of
+large titles, standalone importer, cheat operations, CRC metadata or
+actual installed frontend path. Keep the candidate unselected until
+those normal comparisons and matched instruction/memory observations
+are available. No buffer-architecture change accompanies it.
