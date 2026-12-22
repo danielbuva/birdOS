@@ -302,7 +302,8 @@ What is wrong today, and where the fix stands. Testers' wording is in
 | Start-up logs are never cleaned up | C, build 12 | Fixed on `main` (fee893a2) |
 | Saturn, Master System, Game Gear, Mega Drive, PC Engine and Game Boy games can resume with wrong sound or slightly off | Host and guest | Fixed on `main` (0d428c19, e544eae3, 933356cb, 67a72c48, ae751bc1), not installed |
 | A rare SNES file, one with a title a letter too long, takes the game program down while loading | Host | Fixed on `main` (d8acccff), not installed |
-| N64 games run slow (Super Mario 64 at half speed, F-Zero X at a quarter) and Soulcalibur shows about 38 pictures a second | B | [Causes known](docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures), fixes being checked on B |
+| N64 games run slow (Super Mario 64 at half speed, F-Zero X at a quarter) and Soulcalibur shows about 38 pictures a second | B | Fixes work on B (100%, 56% and 57.5 pictures), checks left. On a branch: [resume here](docs/GAMING_STACK.md#resume-here) |
+| Games under the kiosk can repeat pictures when the CPU is busy | B, builds 12 and 13 | [A better timing](docs/FRAME_LATENCY.md#results-on-b-build-12-steps-1-to-3) is written, not run |
 | If the sound process dies in a game, only RetroArch reconnects | C | Others stay silent until left |
 | PUAE's resume runs up to two frames ahead | Host | Open, row 6 |
 | A unit with the revised panel would probably stay dark | Inferred, no unit | [Setup must pick the display tree](docs/PROVISIONING.md#which-panel-source-and-host-only) |
@@ -315,8 +316,8 @@ No build uses these. Keep each file until its fix lands or dani drops it.
 | Files in `tools/system/` | Fix | Waits on |
 | --- | --- | --- |
 | `h700-sticks.patch`, `h700-sticks-users.patch` | [Sticks rest without a reader](docs/IDLE_POWER.md#sticks-rest-without-a-reader-not-merged), guest-tested | A measured power saving |
-| `flycast-range.patch`, `flycast-wait.patch` | [Soulcalibur](docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures) shows more pictures | Timed runs on B, a picture comparison and a second game |
-| `mupen-blit.patch`, `mesa-readpixels.patch` | [F-Zero X](docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures) copies on the GPU. Both are needed: twice the pictures in F-Zero X on B, all identical | Repeat timing, sound and saves on B |
+| `flycast-range.patch`, `flycast-wait.patch` | Soulcalibur shows 57.5 pictures a second instead of 38.5 | [Speed in Crazy Taxi, sound, saves, pictures](docs/GAMING_STACK.md#resume-here) |
+| `mupen-blit.patch`, `mesa-readpixels.patch`, and on branch `claude/project-thread-cjmaol` `mupen-repeat.patch`, `bird-repeat.patch` | Super Mario 64 at full speed instead of half. All four belong together | [Save on exit, pictures, two control games](docs/GAMING_STACK.md#resume-here) |
 | `pipewire-1.6.12.patch` and the files it names | [PipeWire 1.6.12](docs/PIPEWIRE_UPDATE.md) with two security fixes, guest-tested, Bluetooth too | The unattended trial on B, then a full build |
 | `sound-48ms.patch` | [48 ms in RetroArch, 1024 frames in SDL](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers): 10 to 90 ms less from press to sound in the guest | The unattended trial on B, headphones by a person |
 
