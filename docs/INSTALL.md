@@ -1,0 +1,98 @@
+# Install birdOS
+
+> **The alpha is not out yet.** There is nothing to download today. This guide
+> is ready for when there is.
+
+<!--
+Maintainers: confirm these on the alpha image before sharing this guide.
+- The download exists and Raspberry Pi Imager writes it directly.
+- First start grows BIRD-DATA to fill the card (planned, not in a build).
+- Copied games appear in the menu on the independent build.
+- The smallest supported card is 8 GB.
+-->
+
+birdOS is for the **Anbernic RG34XX-SP** (the folding one). It does not work on
+other handhelds, including the RG34XX. So far it has only been tried on the
+2 GB model.
+
+It runs completely from the memory card. Nothing on your console is changed.
+
+## You need
+
+- A **new microSD card**, 8 GB or bigger. Bigger holds more games.
+- A computer that can read the card.
+- [Raspberry Pi Imager](https://www.raspberrypi.com/software/), a free app for
+  Windows, Mac and Linux. It works for any memory card, not only Raspberry Pi.
+
+## Install
+
+1. **Download** the birdOS file. Do not unzip it.
+2. **Put the new card in your computer.** Everything on it will be erased.
+3. **Open Raspberry Pi Imager** and choose:
+   - Device: **No filtering**
+   - Operating system: **Use custom**, then pick the birdOS file
+   - Storage: your memory card
+
+   Press **Next**, then **Write**. If it offers to change settings, say no.
+4. **Wait** until it says it is finished, then take the card out.
+5. **Turn your console off.** Take out the card it came with and keep it safe.
+6. **Put the birdOS card in slot TF1.** Leave the other slot empty.
+7. **Turn it on.** You should see the birdOS menu.
+
+## Add your games
+
+birdOS does not come with any games.
+
+1. On the console, choose **Quit**, then **Shutdown**.
+2. Put the card in your computer and open the drive called **BIRD-DATA**.
+
+   You will also see a drive called **BIRD**. Leave it alone. If your computer
+   asks to format or repair anything, say **no**.
+3. Open **ROMS**. Make a folder for each console and copy your games into it:
+
+   | Console | Folder name |
+   | --- | --- |
+   | Game Boy | `GB` |
+   | Game Boy Color | `GBC` |
+   | Game Boy Advance | `GBA` |
+   | NES | `FC` |
+   | Super Nintendo | `SNES` |
+   | Sega Genesis / Mega Drive | `MD` |
+   | PlayStation | `PS` |
+   | Nintendo 64 | `N64` |
+   | Nintendo DS | `NDS` |
+   | PSP | `PSP` |
+   | Dreamcast | `DREAMCAST` |
+
+   BIOS files, if a game system needs them, go in `ROMS/bios`.
+4. Music goes in `MEDIA/LISTEN`, videos in `MEDIA/WATCH` and books in
+   `MEDIA/READ`.
+5. **Eject** the card, put it back in the console and turn it on.
+
+Games not showing? Wait a minute, then choose **Quit**, then **Reload**.
+
+## Buttons to know
+
+| To do this | Press |
+| --- | --- |
+| Open something | A |
+| Go back | B |
+| Leave a game | Select + Start |
+| Change brightness | Menu + volume buttons |
+| Turn off | **Quit**, then **Shutdown** in the menu |
+
+## Keep your saves safe
+
+This is an early test version. A new version may ask you to install again,
+which erases the card. **First copy everything on BIRD-DATA to your computer.**
+
+## Go back to how it was
+
+Turn the console off, take out the birdOS card and put your original card back.
+That is all.
+
+## Something wrong?
+
+- **Black screen:** check the card is in slot TF1. If it is, install again.
+- **Anything else:** tell us in the Discord. Say what you did, what you saw and
+  how much memory your console has.

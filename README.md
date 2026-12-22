@@ -4,6 +4,12 @@ birdOS is an operating system for one handheld, the Anbernic RG34XX-SP. It
 treats firmware, Linux, the menu, games, music, video and reading as one
 product and optimizes latency first, then memory, battery and storage.
 
+## Install
+
+There is no download yet. When the alpha is out, installing it is: write one
+file to a new memory card, put the card in the console and turn it on. The
+[install guide](docs/INSTALL.md) walks through it, adding games and going back.
+
 ## How it works
 
 The loader trains RAM and starts Linux. A small launcher in the early
@@ -42,6 +48,7 @@ There is no fallback kernel or interface on the card.
 | Topic | Page |
 | --- | --- |
 | Rules for agents and contributors | [CLAUDE.md](CLAUDE.md) |
+| Installing birdOS | [INSTALL](docs/INSTALL.md) |
 | Public roadmap | [ROADMAP.md](ROADMAP.md) |
 | Development plan for agents | [DEV_PLAN.md](DEV_PLAN.md) |
 | Device contract and behavior to protect | [DEVICE_PROFILE.md](DEVICE_PROFILE.md) · [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md) |
