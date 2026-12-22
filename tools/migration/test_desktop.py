@@ -41,7 +41,7 @@ class DesktopWorkflowTest(unittest.TestCase):
     def test_busy_blocks_every_operation(self):
         w = Workflow('/tmp/source', 'muos', '/tmp/backup', '/tmp/target',
                      ('/tmp/source', 'muos'), '/tmp/backup', busy=True)
-        for action in ('plan', 'backup', 'verify', 'restore', *REVIEW_ACTIONS):
+        for action in ('plan', 'backup', 'verify', 'recommend', 'restore', *REVIEW_ACTIONS):
             with self.subTest(action=action):
                 self.assertFalse(w.ready(action))
                 with self.assertRaises(DesktopError):
@@ -174,6 +174,27 @@ class DesktopWorkflowTest(unittest.TestCase):
         for phrase in ("conflict", "Proposed entries: 1", "missing target", "Collections retained: 1", "collection.txt", "Existing files are not overwritten"):
             self.assertIn(phrase, text)
         self.assertTrue({"paperplane", "minui", "nextui", "plorp"}.issubset(FIRMWARES))
+
+    def test_recommend_requires_verified_backup_and_reports_availability(self):
+        w = Workflow(backup="/tmp/backup")
+        self.assertFalse(w.ready("recommend"))
+        w.completed("verify", {"verified": True})
+        self.assertEqual(w.arguments("recommend"), ["recommend", "/tmp/backup"])
+        w.backup = "/tmp/other"
+        self.assertFalse(w.ready("recommend"))
+        w.backup = "/tmp/backup"
+        result = {"source_firmware": "knulli", "catalog_sha256": "fixture", "offer": {"mode": "card_parts"},
+                  "download_available": False, "card_part_choices": ["arcade"], "card_parts_bytes": 100,
+                  "source_option_selections": ["sys-cps1"], "source_offer_available": False,
+                  "observed": [{"logical_system": "CPS1", "status": "supported", "card": {"kind": "optional", "choice_ids": ["arcade"]}, "observed_files": 1},
+                               {"logical_system": "LYNX", "status": "untested", "card": {"kind": "base"}, "bios_missing_from_backup": ["lynxboot.img"]}],
+                  "card_part_candidates": [{"choice": "save-import", "hidden": True, "proposed": False}],
+                  "save_import": {"retained_save_files": 1, "candidate_battery_paths": 1}}
+        text = "\n".join(report_lines("recommend", result))
+        for phrase in ("Release download: not offered", "arcade", "100 bytes", "optional", "untested; base", "lynxboot.img", "Existing part save-import: hidden", "Source configurator mode: not offered", "Do not deselect"):
+            self.assertIn(phrase, text)
+        w.failed("recommend")
+        self.assertFalse(w.ready("recommend"))
 
     def test_actual_cli_workflow(self):
         cli = Path(os.environ.get("BIRD_DESKTOP_CLI", Path(__file__).with_name("migrate.py"))).resolve()

@@ -99,6 +99,8 @@ class Workflow:
             return bool(self.backup and self.source and self.planned == (self.source, self.firmware))
         if action == "verify":
             return bool(self.backup)
+        if action == "recommend":
+            return bool(self.backup and self.verified == self.backup)
         if action == "restore" or action == "favorites-preview":
             return self.target_ready()
         if action == "save-preview":
@@ -122,7 +124,7 @@ class Workflow:
             if self.firmware != "auto":
                 args.extend(["--from", self.firmware])
             return args
-        if action == "verify":
+        if action in ("verify", "recommend"):
             return [action, self.backup]
         if not separate(self.source, self.target) or not separate(self.backup, self.target):
             raise DesktopError("Choose a separate prepared birdOS target folder.")
@@ -174,7 +176,7 @@ class Workflow:
     def failed(self, action):
         if action == "plan":
             self.planned = None
-        if action in ("backup", "verify", "restore", *REVIEW_ACTIONS):
+        if action in ("backup", "verify", "recommend", "restore", *REVIEW_ACTIONS):
             self.verified = None
             self.invalidate_review()
 
@@ -241,7 +243,43 @@ def compatibility_report(action, report):
     return lines
 
 
+def recommendation_report(report):
+    offer = report.get("offer", {})
+    choices = report.get("card_part_choices", [])
+    sources = report.get("source_option_selections", [])
+    lines = ["Installation recommendations only — no choices or image changed.",
+             f"Source firmware: {report.get('source_firmware', 'unknown')}",
+             f"Catalog SHA-256: {report.get('catalog_sha256', 'unknown')}",
+             "Release download: " + ("declared by catalog; not verified" if report.get("download_available") is True else "not offered"),
+             f"Catalog mode: {offer.get('mode', 'unknown')}",
+             f"Suggested optional card choices: {', '.join(choices) or 'none'}",
+             f"Suggested unique optional content: {report.get('card_parts_bytes', 0):,} bytes",
+             "Source build choices (positive suggestions): " + (", ".join(sources) or "none"),
+             "Source configurator mode: " + ("offered" if report.get("source_offer_available") else "not offered")]
+    for item in report.get("observed", []):
+        card = item.get("card", {})
+        lines.append(f"• {item.get('logical_system', 'unknown')}: {item.get('status', 'unknown')}; {card.get('kind', 'unknown')}; {item.get('observed_files', 0):,} files; tried: {'yes' if item.get('tried') else 'not listed'}")
+        if card.get("choice_ids"):
+            lines.append("  Card choices: " + ", ".join(card["choice_ids"]))
+        if card.get("kind") not in ("base", "optional"):
+            lines.append(f"  {card.get('reason', 'Review required')}")
+        if item.get("bios_missing_from_backup"):
+            lines.append("  BIOS names not found exactly in the backup: " + ", ".join(item["bios_missing_from_backup"]))
+        if item.get("bios_retained_only"):
+            lines.append("  BIOS retained only: " + ", ".join(item["bios_retained_only"]))
+    for candidate in report.get("card_part_candidates", []):
+        if not candidate.get("proposed"):
+            lines.append(f"• Existing part {candidate.get('choice')}: {'hidden' if candidate.get('hidden') else 'not proposed'}; review only, not a download choice")
+    save_import = report.get("save_import", {})
+    if save_import.get("retained_save_files"):
+        lines.append(f"Retained saves: {save_import['retained_save_files']:,}; compatible-layout battery candidates: {save_import.get('candidate_battery_paths', 0):,}; compatibility still requires preview.")
+    lines.append("Do not deselect unobserved capabilities. BIOS filename presence does not establish authenticity or compatibility.")
+    return lines
+
+
 def report_lines(action, report):
+    if action == "recommend":
+        return recommendation_report(report)
     if action in REVIEW_ACTIONS:
         return compatibility_report(action, report)
     if action != "restore":
@@ -404,6 +442,8 @@ def main():
     controls["backup"].grid(row=1, column=1, pady=(5, 0))
     controls["verify"] = ttk.Button(backup, text="Verify", command=lambda: start("verify"))
     controls["verify"].grid(row=1, column=2, pady=(5, 0))
+    controls["recommend"] = ttk.Button(backup, text="Recommend installation choices", command=lambda: start("recommend"))
+    controls["recommend"].grid(row=2, column=0, columnspan=3, sticky="e", pady=(5, 0))
     target = block("3. Restore to prepared birdOS", 4, "target")
     controls["target"] = ttk.Button(target, text="Choose target", command=lambda: choose("target"))
     controls["target"].grid(row=0, column=1)
@@ -464,7 +504,7 @@ def main():
 
     def refresh():
         for key, widget in controls.items():
-            if key in ("plan", "backup", "verify", "restore", *REVIEW_ACTIONS):
+            if key in ("plan", "backup", "verify", "recommend", "restore", *REVIEW_ACTIONS):
                 enabled = state.ready(key)
             elif key == "save":
                 enabled = not state.busy and last_report is not None
@@ -487,7 +527,7 @@ def main():
         if action in ("backup", "verify", "restore", "save-apply", "favorites-apply"):
             state.invalidate_review()
         refresh()
-        status.set({"plan": "Inspecting source…", "backup": "Backing up and verifying…", "verify": "Verifying backup…", "restore": "Restoring safe mappings…", "save-preview": "Reviewing compatible saves…", "save-apply": "Applying reviewed saves…", "favorites-preview": "Reviewing favorites…", "favorites-apply": "Applying reviewed favorites…"}[action])
+        status.set({"plan": "Inspecting source…", "backup": "Backing up and verifying…", "verify": "Verifying backup…", "recommend": "Checking catalog recommendations…", "restore": "Restoring safe mappings…", "save-preview": "Reviewing compatible saves…", "save-apply": "Applying reviewed saves…", "favorites-preview": "Reviewing favorites…", "favorites-apply": "Applying reviewed favorites…"}[action])
         progress.start(15)
         def worker():
             try:
@@ -513,7 +553,7 @@ def main():
         else:
             state.completed(action, value)
             last_report = value
-            status.set({"plan": "Preview complete. Review what will be held in the backup.", "backup": "Backup verified." if state.verified else "Backup not verified.", "verify": "Backup verified." if state.verified else "Backup not verified.", "restore": "Restore attempt complete. Review the report.", "save-preview": "Review the save proposal before applying." if state.save_review else "No eligible reviewed save proposal; inspect retained data.", "save-apply": "Save apply attempt complete. Review the report.", "favorites-preview": "Review the favorites proposal before applying." if state.favorites_review else "No eligible reviewed favorites proposal; inspect retained data.", "favorites-apply": "Favorites apply attempt complete. Review the report."}[action])
+            status.set({"plan": "Preview complete. Review what will be held in the backup.", "backup": "Backup verified." if state.verified else "Backup not verified.", "verify": "Backup verified." if state.verified else "Backup not verified.", "recommend": "Recommendations ready; nothing selected or downloaded.", "restore": "Restore attempt complete. Review the report.", "save-preview": "Review the save proposal before applying." if state.save_review else "No eligible reviewed save proposal; inspect retained data.", "save-apply": "Save apply attempt complete. Review the report.", "favorites-preview": "Review the favorites proposal before applying." if state.favorites_review else "No eligible reviewed favorites proposal; inspect retained data.", "favorites-apply": "Favorites apply attempt complete. Review the report."}[action])
             render("\n".join(report_lines(action, value)))
         refresh()
         root.after(80, poll)
