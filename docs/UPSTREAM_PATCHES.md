@@ -111,3 +111,24 @@ indispensability follows from enabled capability alone.
 Family DTS patches can be superseded by later copied DTS or overlays;
 actual selected capability is not proof every original patch is
 indispensable. No removal, cost measurement or handheld result.
+
+## Remaining default kernel vendor subjects
+
+**Analysis** at `47e6b45`: the seven remaining records in the same
+`e10b1b5` default build's 23-entry applied patch list matched the
+pinned archive byte-for-byte. Read those vendor changes and the existing
+resolved config/DTBs; no new build or measured cost. Individual patch
+necessity remains unproved even where the resulting capability is used.
+
+| Vendor patch | Actual source and consumer | Decision |
+| --- | --- | --- |
+| Mainline 0005 RTL8733BU | Adds a Realtek USB Bluetooth controller record and firmware metadata in shared btrtl/btusb sources. Resolved `BT_HCIBTUSB=n`, `BT_RTL=m`, UART RTL support selected. | Keep shared UART Bluetooth, controller/accessibility and future accessory policy. Review USB-only portions against all supported configurations before considering retirement; no claim of UART cost or missing current hardware. |
+| H700 0124 battery name | Renames two AXP battery supply descriptors to `battery`. `BATTERY_AXP20X=y`; launcher and slot launcher explicitly read `/sys/class/power_supply/battery`, as does the trial reader. | Retain the userspace name contract and all battery/charge detection and recovery behavior. |
+| H700 0126 additional hardware | Family DTS storage aliases, supplies, card-detect and H-board USB supplies. Both SP DTBs retain alias order TF1 / secondary card / SDIO and all three MMC controllers enabled. The boot wait, device contract, card mode and rescue refer to `mmcblk0`. | Retain storage identity, live detect and regulator wiring; H-only USB parts require exact include/overlay coverage before leave. Don't equate controller number to Linux device number or alter power configuration. |
+| H700 0127 MMC1 | Moves the non-removable SDIO supply/bus definition into the family base and retains power in suspend. The SP DTBs contain enabled non-removable MMC at 4021000 with `keep-power-in-suspend`. | Retain Wi-Fi/SDIO and suspend/resume functionality; distinguish non-removable radio from both card slots. |
+| H700 0144 H-board joypad | Adds `amux-count=4` only in the RG35XX-H DTS. The copied RG34XX-SP v1/v2 DTSs independently declare four channels and inherit RG35XX-SP → Plus → 2024, not RG35XX-H. | Candidate leave for this exact SP-only target after single-patch-exclusion DTB/config checks; retain native pad, ADC and accessibility paths, not a reason to change control routing. |
+| H700 0154 DT identity | Adds family `rocknix-dt-id` strings. The copied SP v1/v2 DTSs set their own distinct IDs; both final DTBs preserve them. No direct tracked userspace reference outside source-review records was found. | Preserve the identification ABI and external/PortMaster compatibility until owner checks consumers; the original family edit may be redundant after DTS copy, not established by source alone. |
+| H700 0204 HDMI sound | Adds legacy H616 audio-hub and HDMI machine DTS nodes, some enabled in both SP trees. Exact base Linux sound source has no matching legacy `sunxi-snd-plat-ahub` / `sunxi-snd-mach` driver found; resolved `SND_SUN4I_I2S` and `SND_SOC_HDMI_CODEC` are built in. `bird-audio.c` explicitly follows HDMI connection/output selection. | Owner review legacy node binding separately from actual HDMI/codec/I2S support. Retain speaker/headphone, HDMI hotplug/audio, USB and accessibility audio; require device and route evidence before any legacy-node retirement. |
+
+The two copied SP DTSs set their own model-specific properties; they
+also inherit upstream family fields. No selected patch was removed.
