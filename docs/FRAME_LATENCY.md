@@ -440,7 +440,8 @@ goes back to committing at once when one lands a refresh late (branch
 back to 0. **Builds 12 and 13 and `main` have the fixed lead of 3**, so a kiosk
 game that needs 12 ms or more can repeat pictures under load. For comparison,
 Mario Kart DS at lead 0: press to picture 39.5 and 39.8 ms (40 presses each), 13
-and 39 pictures shown twice in 30 s. Steps 4 to 6 are open.
+and 39 pictures shown twice in 30 s. No game has been measured at lead 3. Steps 4
+to 6 are open.
 
 ## What is left, in order
 
