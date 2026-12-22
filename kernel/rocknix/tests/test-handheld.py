@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """The on-console updater (provision/handheld.py) on disposable directories."""
+import tempfile
 import contextlib
 import importlib
 import io
@@ -36,6 +37,9 @@ class Answers:
     def tell(self, *lines):
         self.show(*lines)
 
+    def working(self, count):
+        self.counted = getattr(self, "counted", 0) + count
+
 
 def add_update(boot, trust):
     """What card.py and finalize_layout put in a release."""
@@ -50,11 +54,16 @@ def add_update(boot, trust):
 
 
 class Handheld(built.BuildFixture):
-    def bundle(self, release, number, follows, *, key=None, options=("music",), trust=None):
+    def bundle(self, release, number, follows, *, key=None, options=("music",), trust=None, needs=None):
         path = self.root/f"bundle-{release}"
         built.fixture(path/"boot", path/"runtime", release, list(options))
         add_update(path/"boot", trust or self.trusted)
-        u.sign_build(path, key or self.key, number, follows)
+        if needs is not None:
+            shutil.rmtree(path/"runtime/packs")
+            (path/"runtime/components.json").unlink()
+            for name in needs:
+                put(path/"runtime", u.pack_file(name), (name+release).encode())
+        u.sign_build(path, key or self.key, number, follows, needs)
         return path
 
     def setUp(self):
@@ -178,6 +187,26 @@ class Handheld(built.BuildFixture):
         (bundle/"boot/update/trust.pubs").unlink()
         self.assertRaisesRegex(ValueError, "trust.pubs", h.pack, bundle, self.data/("x"+h.SUFFIX))
 
+    def test_only_chosen_parts_are_taken_and_more_can_be_added(self):
+        needs = {"books": [], "ports": []}
+        put(self.data, u.CHOICES, b"bird-choices 1\nbooks\n-compat32\n-ports\n")
+        self.copy("v2", 2, 1, needs=needs)
+        self.assertEqual(self.press(True)[0], h.RESTART)
+        runtime = self.data/"Bird/runtime/v2"
+        self.assertEqual(os.listdir(runtime/"packs"), ["books.birdpack"])
+        self.assertIn("UP TO DATE", self.press_newer_file_again(needs)[-1])
+        put(self.data, u.CHOICES, b"bird-choices 1\nbooks\nports\n-compat32\n")
+        status, shown = self.press(True)
+        self.assertEqual(status, 0, shown)
+        self.assertIn("THE PARTS ARE ADDED", shown[-1])
+        self.assertEqual(sorted(os.listdir(runtime/"packs")), ["books.birdpack", "ports.birdpack"])
+
+    def press_newer_file_again(self, needs):
+        """Keep v2, then offer its own file with nothing missing."""
+        (self.data/("birdos-v2"+h.SUFFIX)).unlink(missing_ok=True)
+        h.pack(self.root/"bundle-v2", self.data/("birdos-v2"+h.SUFFIX))
+        return self.press(True)[1]
+
     def test_names_that_leave_the_folder(self):
         for name in ("/etc/x", "boot/../../x", "boot//x", "boot/", "boot", "other/x", "runtime/a\\..\\x"):
             self.assertRaisesRegex(ValueError, "unsafe name", h.extract, None, name, self.root/"x", 0, "")
@@ -282,6 +311,22 @@ class Screen(unittest.TestCase):
         self.assertEqual(h.label("v0.1.0-alpha.1-iabd7fa4"), ("birdOS 0.1.0-alpha.1", "build abd7fa4"))
         self.assertEqual(h.label("v6.23-i3fca818"), ("birdOS 6.23", "build 3fca818"))
         self.assertEqual(h.label("v2"), ("v2",))
+
+    def test_a_long_check_shows_the_amount_rising(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        screen = root/"fb"
+        screen.write_bytes(h.frame([]))
+        console = h.Console(screen, root)
+        console.working(1)  # Reading may start before any screen.
+        console.show("FINISHING THE UPDATE")
+        first = screen.read_bytes()
+        console.working(h.STEP - 1)
+        self.assertEqual(screen.read_bytes(), first)
+        console.working(1)
+        self.assertEqual(screen.read_bytes(),
+                         h.frame(("FINISHING THE UPDATE", "", f"{h.STEP >> 20} MB SO FAR")))
 
     def test_frame(self):
         blank = h.frame([])

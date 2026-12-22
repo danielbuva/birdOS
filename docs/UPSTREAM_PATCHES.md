@@ -89,3 +89,25 @@ benefit. Do not transfer non-H700 hardware tuning. This is the
 bounded new delta only, not exhaustive review of the thousands of
 commits since the pinned ancestor or proof of current branch HEAD.
 No source downloads, builds or defaults changed.
+
+## H700 kernel vendor slice, from actual default build inputs
+
+**Analysis** at `20448d3`, default rootless kernel build
+`e10b1b5`. Relevant vendor archive member hashes match the build's
+23 ordered vendor patch records; resolved kernel config and both
+built SP DTBs were inspected. No individual patch cost or
+indispensability follows from enabled capability alone.
+
+| Vendor patch subjects | Actual selected route | Decision |
+| --- | --- | --- |
+| 0002 HDMI/LCD, 0003 TCON, 0155 RGB connector label | H616 DE33 display, HDMI/TCON and userspace connector ABI | Retain display and external HDMI compatibility. |
+| 0008 PWM controller, 0009 H616 node, 0010 PWM-backlight | PWM controller and backlight built in, both DTBs enabled | Retain brightness, low-light and PWM capabilities. |
+| 0110 generic MIPI panel, 0111 family DTS transition | Generic MIPI driver and distinct panel compatibles in both SP variants | Keep both panel variants and sequencing. |
+| 0007 GPU OPP, 0200 CPU OPP | GPU OPP selected and PM/DEVFREQ enabled | Retain until owner checks actual board bin/thermal, matched latency and battery; no voltage/range change. |
+| 0140 joypad, 0150 force feedback | Both DTBs select H700 Gamepad and PWM rumble | Retain controller/accessibility/feedback capability. |
+| 0152 OTG wiring, 0040 MUSB compatibility | Both DTBs OTG with dual-role/gadget support | Keep host, accessory, offline and recovery routes; MUSB compatibility needs matched owner hardware review. |
+| 0153 alias/pins/labels, 0901 LED metadata | UART5 currently disabled, GPIO status LED present/red | First is a review candidate only after exact recipe-without-patch DTB diff and overlay/consumer checks; keep accurate status feedback. |
+
+Family DTS patches can be superseded by later copied DTS or overlays;
+actual selected capability is not proof every original patch is
+indispensable. No removal, cost measurement or handheld result.

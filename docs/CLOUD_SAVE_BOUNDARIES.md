@@ -242,3 +242,56 @@ exFAT-only regression intentionally reports partial matrix scope.
 This closes the requested guest regression, not validation of the
 full H700 kernel, physical-media power loss or actual core-owned
 RZIP/state writers. No production changes or relaxed checks in this run.
+
+## Upstream exFAT maintenance slice (task 67, analysis)
+
+Source at `ed71ae9`, pinned Linux 7.0.11. Official
+[kernel.org release list](https://www.kernel.org/) and read-only
+changeset metadata for
+[stable v7.3.10](https://github.com/gregkh/linux/commits/v7.3.10/fs/exfat)
+(`ea5adf2e`) and
+[mainline v7.4](https://github.com/torvalds/linux/commits/v7.4/fs/exfat)
+(`87b69755`), post-pin committer-date window.
+
+| Observed path metadata | Records |
+| --- | ---: |
+| v7.0.14 | 0 |
+| v7.3.10 | 43 (38 exFAT-specific) |
+| v7.4 | 59 (44 exFAT-specific) |
+
+This is a date-window path review, not an exhaustive exact graph
+diff across stable/mainline branches. Broad maintenance areas
+include allocation/accounting, ordinary write/read/sync and rename
+durability, metadata and error handling, plus optional trim/swap
+and direct-I/O paths. The ordinary birdOS DATA save/settings/catalog
+and staging routes depend on the former; direct I/O, trim and swap
+usage are not established for normal writers. BIRD FAT32 and the
+nested ext4 STORAGE image have separate semantics.
+
+Prioritize a maintained kernel comparison using matched normal
+filesystem operations and strict read-only check/byte preservation;
+keep the owner's already verified local rename correction and all
+acceptance gates until equivalent coverage and hardware review.
+No new affected-case claim, reproduction, patch adoption, speed
+measurement or physical result follows from this metadata alone.
+
+### Verified ordinary filesystem lifecycle controls (tasks 67/68)
+
+Guest source base `bc26878` plus reliability and normal-fallback
+fixture changes. The unchanged, verified patched Linux 7.0.11
+AArch64 guest Image
+`afd7349195ac43d718ce8e2f6028238edb4287672c83c9d064fa478faf67faf0`
+and QEMU 10.0.13 TCG ran the same ordinary lifecycle helpers on
+disposable 64 MiB exFAT and FAT32 images. Both passed their fresh
+and post-clean-unmount read-only filesystem checks, with exact
+expected normal create/reopen/rename/move/delete, valid UTF-8,
+multi-entry directory, bounded ENOSPC refusal, unrelated/previous
+bytes retained and normal retry after releasing space.
+
+Two host regression tests passed (checked operation returns,
+terminal acceptance, actual read-only check wiring and expected
+Image hash). UML execution was not required; the rootless host's
+ptrace capability is unavailable. The ordinary guest fallback
+does not introduce or execute interruption tests. Existing
+interruption evidence and failures stay separate. No new driver
+patch, verified post-cut result, physical card or H700 claim.

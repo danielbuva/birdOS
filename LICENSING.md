@@ -1,0 +1,33 @@
+# What the license covers
+
+Copyright (c) 2026 Daniel Valdecantos
+
+birdOS's own code is free software. You can redistribute it and modify it
+under the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 2 of the License, or (at your option) any
+later version. It is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE) for version 2 and
+[LICENSES/GPL-3.0.txt](LICENSES/GPL-3.0.txt) for version 3.
+
+"birdOS's own code" means the files in this repository that birdOS wrote and
+that carry no other license notice. It is `GPL-2.0-or-later`.
+
+## What keeps another license
+
+- A file with its own license notice keeps it. Some are
+  `GPL-3.0-or-later` (parts built into RetroArch and related code), some
+  `GPL-2.0-only`, BSD or MIT.
+- A patch to another project is under that project's license, not this one.
+  So is code copied or derived from another project, for its copied parts.
+- The cartridge art in `themes/cart-original/art/` is described in its
+  [NOTICE](themes/cart-original/art/NOTICE.md).
+- Third-party files kept here, such as the headers and libraries in
+  `kernel/rocknix/kiosk/bird-kiosk-sysroot-v1.tar.gz`, and everything the
+  build scripts fetch or build, keep their own licenses.
+
+## Earlier versions
+
+birdOS's own code was published under the [MIT License](LICENSES/MIT.txt)
+before the commit that added this file. Those versions stay available under
+MIT. The GPL applies from that commit on.

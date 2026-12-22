@@ -533,8 +533,16 @@ read 0.4 ms against 15.0, and the GPU 98.8% busy at 600 MHz. Every picture read
 back was compared with the old path: 0 differed in F-Zero X (525), Super Mario
 64 (400) and Mario Kart 64's demo races (1,325; its trackside screen was not
 seen). Super Mario 64 goes from 15.0 to 20.0 game frames a second, 50% to 67% of
-full speed. Left: repeat timing without the tracer, sound, saves, and what still
-limits Super Mario 64.
+full speed. Left: repeat timing without the tracer, sound and saves.
+
+**What still holds Super Mario 64 at 67%.** The game makes a picture for every
+second refresh. The core draws the unchanged picture again in between, and
+RetroArch queues it like a new one (trace on B). The GPU needs 27 to 30 ms a
+picture and full speed allows 33.3, so the work fits, but the repeat waits for
+it, takes a place in the queue and rounds two refreshes up to three. With screen
+sync off, as a diagnosis, it reached 89%. Being built: a repeat that draws and
+queues nothing, and holds the next flip back so that each picture still gets its
+two refreshes.
 
 With the copy back to N64 memory off (`EnableCopyColorToRDRAM`) the F-Zero X
 scene gives 34.4 a second. The copy now costs less than one picture a second, so

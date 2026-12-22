@@ -2249,3 +2249,32 @@ reuse must verify exact destination identity, permissions and user
 state. No launcher/runner changes, raw initiation bypass, position
 format or trust-model change. Needs normal guest route trace and
 matched first picture/controls before a proposal becomes implementation.
+
+### Core startup measurement design (task 78, analysis)
+
+Source review at `693de7a`. Reuse the existing core observer and
+authored diagnostics rather than measuring a second frontend.
+Proposed ordinary stages: metadata load, registered initialization,
+successful content load, first nonempty software frame, and roughly
+ten seconds of emulated progress (record negotiated FPS and actual
+calls). An uninterrupted run with the same binary, authored input,
+options, pad actions and callback digests is the matched control;
+do not use a stopped/hash-heavy measurement as startup timing.
+
+Extend the existing resident-page reader with those stage labels
+and workload identity. Native isolated ARM64 or a system guest can
+observe its own process pages using the verified page model; QEMU
+user-mode host RSS includes translation/loader overhead and is
+not target process residency. Present/mapped/reserved pages are not
+proof of bytes initialized. Use reviewed symbol/link-map sizes and
+source loop extents for tables, then measure only a named candidate
+if needed. Separate actual successful file opens/reads from mappings
+left near exit, and record incomplete attribution rather than
+inferring every file read from surviving maps.
+
+Begin with existing original software-rendered fixtures and compare
+pixel/audio/progress digests. A blank frame, unsupported negotiated
+renderer or missing legitimate firmware is an explicit coverage
+gap, not evidence the core has reached first picture. No new
+runtime measurement, hardware timing or production optimization
+follows from this source design.

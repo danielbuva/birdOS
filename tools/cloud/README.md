@@ -400,7 +400,38 @@ result is recorded. Commit hashes and sizes, never binaries.
 
 ## exFAT rename check
 
-`check-exfat-rename.sh LINUX` publishes files on a scratch exFAT image under a
-User-mode Linux built from the kernel source under test, kills it after the directory
-sync and runs `fsck.exfat -n`. It takes seconds and no QEMU. See
-[the cause](../../docs/CLOUD_SAVE_BOUNDARIES.md#cause-and-fix-2026-12-22).
+`check-exfat-rename.sh LINUX` uses scratch exFAT images under User-mode
+Linux built from the kernel source under test. It checks a clean baseline,
+requires a unique terminal guest success (no failure, panic or timeout),
+and runs strict read-only `fsck.exfat -n`. Its existing rename cases stop
+after their directory sync. An additional ordinary lifecycle case checks
+create/reopen, rename/move/delete, a well-formed UTF-8 name, multiple
+directory entries, and bounded full-space refusal followed by retry while
+retaining previous and unrelated bytes. The ordinary case unmounts
+normally; it adds no interruption points. See
+[the prior guest evidence](../../docs/CLOUD_SAVE_BOUNDARIES.md#cause-and-fix-2026-12-22).
+
+The host test `test-exfat-rename-host.py` checks the terminal marker rules
+and exercises the small ordinary operations in a temporary host
+directory, without mounting or filling a volume. This is a fixture check,
+not an exFAT/UML or handheld result. The ordinary guest lifecycle has not
+been run in this slice.
+
+If the host cannot run UML, use the same normal lifecycle helpers on the
+existing QEMU SDHCI guest path (the pinned ARM64 guest-only kernel with
+built-in exFAT/VFAT/SDHCI, static BusyBox and AArch64 static compiler):
+
+```sh
+python3 -B tools/cloud/check-filesystem-normal-guest.py IMAGE BUSYBOX \
+    --kernel-sha256 EXPECTED_IMAGE_SHA256
+# Optional: --filesystems exfat vfat
+```
+
+The Image is verified before staging, and both guest input digests are
+reported. Each selected filesystem uses a fresh 64 MiB scratch card
+with a read-only baseline check, normal operations, clean unmount,
+unique completion markers and a strict final read-only check. No cut
+case or repair is added. The host-only contract test
+`test-filesystem-normal-guest-host.py` exercises command sequencing with
+mocked boot/filesystem tools, marker/refusal checks and C syntax; actual
+ARM64 compilation and guest results are still pending.

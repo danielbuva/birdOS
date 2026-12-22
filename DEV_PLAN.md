@@ -236,7 +236,8 @@ before starting anything.
   with the revised panel gets the original panel's set-up commands, so its
   screen would probably stay dark (inferred, no such unit tried). A, B and C all
   have the original panel. [Setup finds out once](docs/PROVISIONING.md#which-panel-source-and-host-only)
-  and picks one of two signed trees. The build side is on `main`, setup is not.
+  and picks one of two signed trees. The build side is on `main`. Setup, and how updates and repair keep the
+  answer, is [designed](docs/UNIT_SETUP.md) and not built.
 - **120 Hz without turning the panel off.** 26 and 52 MHz can share one PLL rate with
   two dividers (156 MHz by 6 and by 3), and doubling the clock of each
   [console record](docs/DISPLAY_REFRESH_PROPOSAL.md#the-records) gives 119.457
