@@ -299,6 +299,64 @@ and saved the same path and used Saves/GB/Test.gb for SRAM. The empty
 directory was removed. This proves the state path for that title.
 Actual SRAM writes and other provider formats need separate coverage.
 
+### Saves from muOS, Knulli or ROCKNIX
+
+[import_os_saves.py](../kernel/rocknix/provision/import_os_saves.py)
+brings battery saves over when someone switches to birdOS. It only reads
+the old card and only adds files to the birdOS card. Where each system
+keeps them:
+
+| Old system | Battery saves | Which core wrote it | States |
+| --- | --- | --- | --- |
+| muOS | `MUOS/save/file/<core name>/` on SD1 or SD2 (its storage setting) | the folder name (RetroArch's core name, such as `Gambatte`, `mGBA`, `gpSP`) | `MUOS/save/state/<core name>/` |
+| Knulli | `saves/<system>/` on the SHARE partition | `<system>.core=` or `<system>["file"].core=` in `system/batocera.conf`, when set | same folder, `.state<N>` and `.state.auto` |
+| ROCKNIX | beside the game, `roms/<system>/` | `<system>.core=` in STORAGE `.config/system/configs/system.cfg`, when given | `roms/savestates/<system>/` |
+
+A file goes to `Saves/<core>_p1_<provider>/<title>/` from the installed
+release's `bird/core-routes.tsv`, renamed after the birdOS game. It is
+copied only when all of these hold:
+
+- It is a battery file (`.srm`, `.rtc`, `.flash`, `.eep`, `.eeprom`) and not empty.
+- Exactly one game on the birdOS card has its name, in a folder birdOS runs
+  with a RetroArch core. A ROCKNIX save beside a game in a subfolder picks
+  the game in the same subfolder. Names compare after Unicode NFC.
+- The old card used the same core. muOS names it. Knulli and ROCKNIX record
+  it only when someone changed the default, so otherwise the owner states it
+  once per system (`--source-core gba=mgba`). A different core, a different
+  build of one (stella2014, puae, flycast) or an unknown one is listed for
+  review, never converted.
+- No different file is already there, in that folder, under another build
+  of the core, or at the legacy `Saves/<title>/` path. Two old cards with
+  different saves for one game are both listed as conflicts.
+
+An identical destination counts as done, so running it again resumes an
+interrupted import. Each copy is staged beside the title as
+`.bird-import-*`, synced, checked against the source hash, published and
+read back. A cut-off copy never appears as a save; its scratch file is left
+alone (do not delete by prefix). The tool checks for a new save again
+right before each publication and refuses to start without enough space.
+Save states stay on the old card: they need the exact same emulator build.
+DraStic, PPSSPP, OpenBOR and ports keep their own layouts and are not
+imported yet.
+
+On a computer, with the birdOS card's data volume and BIRD partition
+mounted (read BIRD only) and the old card mounted:
+
+```sh
+python3 kernel/rocknix/provision/import_os_saves.py "$DATA" \
+  "$BIRD/bird-releases/$RELEASE/bird/core-routes.tsv" "$OLD_CARD"
+# check the list, then
+python3 kernel/rocknix/provision/import_os_saves.py "$DATA" \
+  "$BIRD/bird-releases/$RELEASE/bird/core-routes.tsv" "$OLD_CARD" --apply
+```
+
+It exits 3 when something is left for review. `--json` gives the same
+list for a program. Run `./run-host-tests.sh import-os` for the host
+checks: per-system layouts, matching, conflicts across core builds and two
+old cards, a cut during copy, a source change, a save appearing after the
+preview and low space. Host only. No real muOS, Knulli or ROCKNIX card or
+handheld has been tried.
+
 Per-game settings can route a title through the full ROCKNIX wrapper.
 On fresh trial builds, both direct and wrapper RetroArch launches use
 the same function to set title paths after provider settings. The
