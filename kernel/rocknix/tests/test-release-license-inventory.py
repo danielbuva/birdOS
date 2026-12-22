@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Scope and fail-closed tests for the exact-source review inventory."""
+import csv
+import json
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[3]
+RECIPE = ROOT/"tools/system"
+sys.path.insert(0, str(RECIPE))
+TOOL = RECIPE/"release-license-inventory.py"
+ns = runpy.run_path(str(TOOL))
+
+def records(lock):
+    return [line.split() for line in lock.read_text().splitlines()
+            if line.strip() and not line.lstrip().startswith("#")]
+
+expected = {}
+for lock in (RECIPE/"sources", RECIPE/"armhf.sources", RECIPE/"boot.sources",
+             RECIPE/"providers.sources", RECIPE/"reader.sources", RECIPE/"ports.sha256"):
+    prefix = {"boot.sources": "boot/", "providers.sources": "providers/",
+              "reader.sources": "providers/", "ports.sha256": "ports/"}.get(lock.name, "")
+    for sha, filename, *_ in records(lock):
+        expected[prefix+filename] = sha
+for sha, owner, _, slot, *_ in records(RECIPE/"cores.lock"):
+    suffix = "" if slot == "." else "-"+slot.rsplit("/", 1)[-1]
+    expected[f"core/{owner}{suffix}.tgz"] = sha
+
+audit = ns["audit"]
+report = audit()
+assert {r["file"]:r["sha256"] for r in report["locked_inputs"]} == expected
+assert report["can_publish"] is False
+drastic = next(r for r in report["locked_inputs"] if r["file"] == "providers/drastic.tar.gz")
+assert drastic["credit"] == "Exophase, author of DraStic"
+assert drastic["restriction"] == "redistribution-unconfirmed"
+assert drastic["status"] == "needs-owner-review"
+
+item = next(r for r in report["locked_inputs"] if r["file"] != "providers/drastic.tar.gz")
+review = {"sha256": item["sha256"], "license": "test-only license", "restriction": "unknown",
+          "patches": [], "evidence": ["test-only exact source notice"]}
+assert next(r for r in audit({item["file"]: review})["locked_inputs"]
+            if r["file"] == item["file"])["status"] == "review-recorded"
+for entries in ({"nonexistent-source": review}, {item["file"]: dict(review, sha256="0"*64)}):
+    try:
+        audit(entries)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("accepted missing or stale review identity")
+
+with tempfile.TemporaryDirectory() as tmp:
+    manifest = Path(tmp)/"manifest.csv"
+    with manifest.open("w", newline="") as out:
+        csv.writer(out).writerows([
+            ["PACKAGE", "VERSION", "LICENSE", "LICENSE FILES", "SOURCE ARCHIVE", "SOURCE SITE"],
+            ["fixture", "1", "fixture notice", "COPYING", "fixture.tgz", "https://example.invalid"],
+            ["local", "1", "", "", "", "/private/not-for-export"],
+        ])
+    proc = subprocess.run([sys.executable, str(TOOL), "--legal-info", str(manifest), "--check-reviewed"],
+                          text=True, capture_output=True)
+    assert proc.returncode == 1 and "/private/" not in proc.stdout, proc.stderr
+    data = json.loads(proc.stdout)
+    assert len(data["buildroot_declared_packages"]) == 2
+    assert data["buildroot_declared_packages"][0]["license"] == "fixture notice"
+    assert data["buildroot_declared_packages"][1]["source_site"] is None
+print("PASS exact lock coverage, stale and missing review, DraStic credit and Buildroot import")
