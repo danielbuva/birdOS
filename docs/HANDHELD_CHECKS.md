@@ -10,6 +10,32 @@ An ordinary build from main at the commit that added this line, or later. The
 screen-rate records are off by default since f43e7b2, so de046a5 no longer has to be
 kept out. The HDMI display tree stays a separate choice.
 
+## Order of work
+Set by the phase lead, 2026-12-22. The sections below hold the steps.
+
+1. **Baseline build** of `main` on A, B and C through Tools > Update. Then the checks
+   that need no hands, B1 (kiosk timing) and B6 (frame delay) first.
+2. **G1 to G7 on that build**, before anything else changes. The
+   [table in GAMING_STACK](GAMING_STACK.md#benchmarks) has the methods:
+
+   | ID | Measure |
+   | --- | --- |
+   | G1 | Button to displayed frame, from an injected press to the page flip |
+   | G2 | Frame intervals: p50, p99, longest, missed and repeated |
+   | G3 | Core time per frame at 936, 1008, 1200 and 1416 MHz |
+   | G4 | Sound delay and underruns |
+   | G5 | Average power over ten minutes, on battery |
+   | G6 | Settled temperature and time to the first trip, thirty minutes, lid open |
+   | G7 | Memory and wakeups in play |
+
+   One fixed scene per class (GB, GBA, SNES, MD, PS1, N64, Dreamcast, PSP, DS, a
+   GameMaker port, one other engine), at least ten presses each, median and range. Record
+   them in GAMING_STACK. Phases 2 to 4 are judged against these numbers.
+3. **Which panel B has.** A and C report 305201, the original. Read B's ID from its start
+   log ("MIPI Display ID") and leave pin PE6 alone.
+4. **B5b, then B5.** A 120 Hz look with dani watching, then the screen rates.
+5. **P1**, the next kernel build after the baseline.
+
 ## 1. Build (Mac)
 - `tools/system/build.sh fetch-cores stella fuse mgba && tools/system/build.sh cores stella fuse mgba`. mGBA now builds with CMake and both its save checks must run.
 - Both RetroArch ABIs after 14e7d64, the kiosk, both launchers, then `tools/system/build.sh console-multilib` and check-system.py.
@@ -52,6 +78,8 @@ kept out. The HDMI display tree stays a separate choice.
   1. dani watches for flicker, lines, wrong colors, a shifted picture, and how long the screen is dark at each switch. Any of these: stop at once.
   2. Vblank intervals are about 8.33 ms during the minute and 16.67 ms after it. The menu comes back and takes buttons.
   3. It is a look, not a change of default. The rest is the [physical screen gate](DISPLAY_REFRESH_PROPOSAL.md#needs-mac-physical-screen-gate).
+- **B5c 60 to 120 Hz with the screen on (same trial build):** the mode list has twelve extra 720 x 480 modes on the original panel, six of them at 52 MHz. Switch between 826 x 527 at 26 and at 52 MHz, 20 times. The log says "Retiming to" and never "Disabling the CRTC". dani looks for a flash, a roll or a dark moment. Any of these: 120 Hz goes back to the full switch.
+- **P1 Panel ID only in setup (h700-panel-id.patch, default kernel):** the canonical kernel build ends with both display trees at their pinned hashes. On A, B and C the picture comes up as before, `cat /sys/bus/spi/devices/spi0.0/panel_id` prints 305201 with the screen on, and the start log has no "MIPI Display ID" line. Compare `bird-bench.py boot` with the baseline. Open the file twenty times during a game: no glitch. Setup does not use it yet ([PROVISIONING](PROVISIONING.md#which-panel-source-and-host-only)).
 - **B6 RetroArch frame delay:** delay 0 against automatic with caps 10 and 12 on Gambatte, Nestopia and Gearsystem, two launches each, 40 presses each ([FRAME_LATENCY](FRAME_LATENCY.md)).
 - **B7 Core parking (21d896c):** `suspend.core_parking_required` reads 0, all cores are online with the lid closed, waking is no slower than before.
 - **B8 RAM set:** the strap reads set 15, LPDDR4, 1100000 uV ([LPDDR3](LPDDR3.md)).

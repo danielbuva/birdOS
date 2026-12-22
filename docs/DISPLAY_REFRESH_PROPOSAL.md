@@ -83,8 +83,9 @@ pinned (their stock hashes are checked). `panel_rates=1` appends the records
 below and checks those hashes instead. No unit has shown any of them.
 [bird-refresh.patch](../tools/system/bird-refresh.patch) (RetroArch) and
 [h700-retime.patch](../tools/system/h700-retime.patch) (kernel) are in the
-build either way and do nothing without a record. Every record keeps today's
-26 MHz clock and moves only the front porches, so the switch is a retime with
+build either way and do nothing without a record. Every record keeps a clock
+the panel already lists (26 MHz, or 52 MHz for the
+[doubled ones](#twice-the-rate-120-hz-panel-only)) and moves only the front porches, so the switch is a retime with
 the panel on, not the full modeset (panel off and on, about 0.25 s each way by
 dani's estimate) the first records needed. No record becomes a default until
 launch and return are measured on B against `panel_rates=0` (dani,
@@ -128,12 +129,29 @@ serves several cores.
 | 50.0 | 62, 128 (828 × 628) | 50.001539 | 31 ppm | Nestopia, PCSX, snes9x PAL (109 ppm) |
 | 49.701459 | 63, 131 (829 × 631) | 49.703785 | 47 ppm | PAL Mega Drive |
 
-The PLL stays at today's 312 MHz for all of them. The rates near 60 Hz
+The PLL stays at one rate for all of them. The rates near 60 Hz
 shorten one porch by up to 8 (SNES's vertical front porch goes from 33 to
 25 lines); the 50 Hz records add about 100 blank lines. A panel that minds
 either shows it on those rows first. `solve` still lists records at other
 clocks (the first GBA record, 26.2 MHz at a 1,572 MHz PLL, 0.2 ppm), which
 would need the full modeset.
+
+### Twice the rate, 120 Hz panel only
+
+The original panel lists 52 MHz too, so `panel_rates=1` gives it every record a
+second time at that clock, with the same totals: 119.457 Hz for GB and GBA,
+120.203 SNES, 119.847 Mega Drive, 119.650 DS and PC Engine, 100.003 and 99.408
+PAL. The revised panel lists 60 Hz only and gets none.
+
+[h700-reclock.patch](../tools/system/h700-reclock.patch) (applied only with
+`panel_rates=1`) lets 26 and 52 MHz share a 156 MHz parent, divided by 6 or 3.
+Then changing between them moves one divider in vertical blank and never touches
+the PLL, so it can be a retime with the panel on like the others.
+[test-h700-reclock.py](../kernel/rocknix/tests/test-h700-reclock.py) checks the
+divider, the parent and which changes qualify. Both patches compile without
+warnings in the full 7.0.11 tree. Whether the panel takes the change without a
+flash only a unit can show. RetroArch does not choose a doubled record yet: it
+would have to show each picture twice.
 
 **How a game takes one.** With birdOS's automatic size, RetroArch's KMS
 context used to take mode 0. The patch takes a copy of mode 0 (same size and
@@ -162,7 +180,7 @@ The DS record stays for that and for PC Engine.
 Built, host-tested only. In the CRTC's atomic check, when the new mode has
 the running mode's clock, size, flags, sync widths and back porches and
 only the front porches differ, on TCON0's RGB output with the same
-connectors, the patch clears `mode_changed` (as i915 does for its fastset).
+connectors (h700-reclock.patch also allows 26 to 52 MHz and back), the patch clears `mode_changed` (as i915 does for its fastset).
 DRM then skips the CRTC disable, mode set and enable, so the panel driver's
 unprepare and prepare (its setup waits) never run and the PLL is never
 touched. `atomic_flush` waits for vertical blank, waits for the next one if it
@@ -194,7 +212,7 @@ the mode list shows the extra 720 × 480 modes; launch and return time against
 `panel_rates=0` (`bird-bench.py`), which decides whether any record ships;
 `drm.debug=0x02` shows "Retiming to" and no CRTC disable when a matched game starts
 and ends; the panel never goes dark; the pixel clock, worked out
-from the measured refresh and the totals, stays 26 MHz (our kernel has no debugfs
+from the measured refresh and the totals, stays 26 MHz (52 for a doubled record) (our kernel has no debugfs
 for `clk_summary`); no torn or rolled frame at the switch, and no tearing,
 rolling, colour shift or edge artefacts after it; vblank intervals steady over
 ten minutes; the 50 Hz records light at all; the menu back at 60 Hz every

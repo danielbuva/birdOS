@@ -3,7 +3,7 @@
 
     panel-timing.py show FILE.panel
     panel-timing.py solve FILE.panel HZ [--index N]
-    panel-timing.py trial FILE.panel HZ OUT.panel [--index N]
+    panel-timing.py trial FILE.panel HZ OUT.panel [--index N] [--times N]
 
 `show` decodes the timing records of a panel description (the format of
 ROCKNIX's generic panel patch 0110: big-endian, 16-byte header, 48-byte
@@ -195,6 +195,11 @@ def main(argv):
         at = argv.index("--index")
         index = int(argv[at + 1])
         del argv[at:at + 2]
+    times = 1
+    if "--times" in argv:       # each picture shown N times: N * HZ
+        at = argv.index("--times")
+        times = int(argv[at + 1])
+        del argv[at:at + 2]
     blob = open(argv[1], "rb").read()
     preferred, timings = decode(blob)
     if argv[0] == "show":
@@ -203,7 +208,7 @@ def main(argv):
             mark = "*" if i == preferred else " "
             print(f"{mark}{i}: {describe(t)}; clock {got} Hz from {name} {parent} / {div}")
         return 0
-    target = Fraction(argv[2])
+    target = Fraction(argv[2]) * times
     if argv[0] == "solve":
         found = solve(timings[index], target)
         for ppm, t, name, parent, div in found:

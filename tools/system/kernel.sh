@@ -58,6 +58,9 @@ patch -p1 --fuzz=0 </recipe/rodata-blocks.patch
 # retime: new totals in vertical blank, no panel off and on
 # (docs/DISPLAY_REFRESH_PROPOSAL.md). Nothing qualifies without panel_rates=1.
 patch -p1 --fuzz=0 </recipe/h700-retime.patch
+# Which panel a unit has is settled once, when its card is set up, so a start
+# no longer reads the panel's ID (docs/PROVISIONING.md).
+patch -p1 --fuzz=0 </recipe/h700-panel-id.patch
 # Run the resource paths from the actual patched driver.
 phy=drivers/phy/allwinner/phy-sun4i-usb.c
 sed -n '/ret = clk_prepare_enable(phy->clk);/,/if (phy->pmu && data->cfg->hci_phy_ctl_clear)/{
@@ -106,17 +109,25 @@ cp -a vendor/packages/linux-firmware/kernel-firmware/extra-firmware/panels exter
 # clock and moves only the front porches, so h700-retime.patch switches with
 # new totals and the panel on. Off by default until launch and return are
 # measured on B against a build without records (dani, 2026-12-22).
+# The original panel also lists 120 Hz, so it gets every record at twice the
+# clock too: the same totals, 119.457 Hz for GBA, 100.003 for PAL.
+# h700-reclock.patch runs both clocks from one parent rate, so 60 and 120 Hz
+# also switch with the panel on. The revised panel lists 60 Hz only.
 panel_rates=0
 if [ "$panel_rates" = 1 ]; then
+    patch -p1 --fuzz=0 </recipe/h700-reclock.patch
     for panel in external-firmware/panels/anbernic,rg34xx-sp{,-v2}-panel.panel; do
         for hz in 16777216/280896 21477272/357366 53693175/896040 33513982/560190 50 \
             53203424/1070460; do
             python3 -B /recipe/panel-timing.py trial "$panel" "$hz" "$panel.new"
             mv "$panel.new" "$panel"
+            [[ $panel != *-v2-* ]] || continue
+            python3 -B /recipe/panel-timing.py trial "$panel" "$hz" "$panel.new" --index 1 --times 2
+            mv "$panel.new" "$panel"
         done
     done
     sha256sum -c - <<'EOF'
-e5cfba44b0c0d6a0f306b9789e4fd320167d6231bf5cbc42318ced2c20f3a744  external-firmware/panels/anbernic,rg34xx-sp-panel.panel
+57a3bdf925bbe36e17cd2d9d46ee894322974d29a40777a9632bec3b9fd57ab8  external-firmware/panels/anbernic,rg34xx-sp-panel.panel
 67ae27ac2f37f54c7adc51677e02786943fa5f746b90d44a660851a2b6373d7d  external-firmware/panels/anbernic,rg34xx-sp-v2-panel.panel
 EOF
 else
@@ -182,8 +193,13 @@ for option in KEYBOARD_ADC INPUT_POLLDEV $absent; do
 done
 cp .config "$out/config"
 dt=allwinner/sun50i-h700-anbernic-rg34xx-sp.dtb
-make -j4 DTC_FLAGS=-@ "$dt"
-echo "f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31  arch/arm64/boot/dts/$dt" | sha256sum -c -
+# The revised panel's tree. Nothing ships it yet: setup has to choose it.
+revised=allwinner/sun50i-h700-anbernic-rg34xx-sp-v2-panel.dtb
+make -j4 DTC_FLAGS=-@ "$dt" "$revised"
+sha256sum -c - <<EOF
+f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31  arch/arm64/boot/dts/$dt
+4920d5051d5d139d33cb655bdaeae24071a32889302dd7f539a8938cb0cdde91  arch/arm64/boot/dts/$revised
+EOF
 # Reserve the crash log window (docs/CRASH_LOG.md) and keep the DRAM supply
 # the loader chose for this unit's RAM (docs/LPDDR3.md).
 # UART1 gets the pull-ups Bluetooth needs (docs/BLUETOOTH.md). The CPU slows
@@ -191,9 +207,12 @@ echo "f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31  arch/arm
 for overlay in crashlog vdd-dram uart1-pull cpu-cooling; do
     scripts/dtc/dtc -q -@ -I dts -O dtb -o "/tmp/$overlay.dtbo" "/recipe/$overlay.dtso"
 done
-scripts/dtc/fdtoverlay -i "arch/arm64/boot/dts/$dt" -o "$out/${dt##*/}" /tmp/crashlog.dtbo /tmp/vdd-dram.dtbo \
-    /tmp/uart1-pull.dtbo /tmp/cpu-cooling.dtbo
+for tree in "$dt" "$revised"; do
+    scripts/dtc/fdtoverlay -i "arch/arm64/boot/dts/$tree" -o "$out/${tree##*/}" /tmp/crashlog.dtbo /tmp/vdd-dram.dtbo \
+        /tmp/uart1-pull.dtbo /tmp/cpu-cooling.dtbo
+done
 echo "cd9d26485537db23cc2404ad6ba29caf02b4c1c9874f88f3ea6efdd81cff9d26  $out/${dt##*/}" | sha256sum -c -
+echo "2b9331a6504551964d358a01ed8a87042f57920afd7777dce75d4a35e7f834de  $out/${revised##*/}" | sha256sum -c -
 scripts/dtc/dtc -q -I dtb -O dts "$out/${dt##*/}" |
     python3 -B /recipe/h700-pad.py --check-board /contract/bird-device-contract.h
 make -j4 DTC_FLAGS=-@ Image modules

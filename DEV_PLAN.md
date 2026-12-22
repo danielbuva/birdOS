@@ -200,13 +200,18 @@ issue holds the current split, so check it before starting anything.
 
 - **Panel revisions.** We build one device tree, for the original panel. A unit
   with the revised panel gets the original panel's set-up commands, so its
-  screen would probably stay dark (inferred, no such unit tried). Which panel A, B
-  and C have is not recorded. The kernel
-  should tell them apart itself, so one image serves both.
+  screen would probably stay dark (inferred, no such unit tried). A and C have
+  the original panel, B is not read yet. [Setup finds out once](docs/PROVISIONING.md#which-panel-source-and-host-only)
+  and picks one of two signed trees. The build side is on `main`, setup is not.
 - **120 Hz without turning the panel off.** 26 and 52 MHz can share one PLL rate with
   two dividers (156 MHz by 6 and by 3), and doubling the clock of each
   [console record](docs/DISPLAY_REFRESH_PROPOSAL.md#the-records) gives 119.457
-  and 100.003 Hz with the same totals.
+  and 100.003 Hz with the same totals. Built behind `panel_rates=1`
+  ([h700-reclock.patch](tools/system/h700-reclock.patch)), waits for a unit.
+- **The first light.** The panel driver waits 120 ms after waking the panel and
+  120 ms more before the backlight. The menu may be ready before anyone can see
+  it. [Film it first](docs/KERNEL_SPECIALIZATION.md#needs-c), then try shorter
+  waits on that panel.
 - **Games without the GPU.** The display engine scales planes itself, so a
   software core's picture may not need a texture, a draw and a GPU wakeup.
 

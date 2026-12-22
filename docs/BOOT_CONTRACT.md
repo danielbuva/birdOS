@@ -163,7 +163,8 @@ still leaves 69 ms of one earlier restart unexplained under the
 These are two different facts and must never share a cache entry.
 
 * **Geometry** is ranks, bus width, columns and rows. SPL detects it live
-  on every boot because units differ. Keep that.
+  on every boot because units differ. Keep that until the loader review. It is
+  the one exception to [hardware discovery only in setup](PROVISIONING.md#per-unit-initialization).
 * **Timing** is the electrical delay of each data lane. It depends on the
   unit. birdOS stores no timing and must not start to without per-unit
   training and a check on every cache hit.

@@ -114,11 +114,13 @@ security fixes for every component.
 - Native ports: never do per-port work. Ports run under the bird-kiosk
   compositor. Only first-class apps like RetroArch get the direct
   no-compositor path.
-- Hardware that varies between units (like RAM) is probed once and cached,
-  never hardcoded to one unit. The loader still detects RAM geometry live on
-  every boot. Never cache electrical RAM timing with it. Fixed RG34XX-SP
-  facts (display, input names, paths) stay fixed and are not portability
-  problems.
+- Hardware discovery happens once, in initial setup. Its answer is then fixed
+  on the card, so no start or launch pays for a check (dani, 2026-12-22,
+  [rule and open cases](docs/PROVISIONING.md#per-unit-initialization)). What is
+  the same on every RG34XX-SP (input names, paths, screen size) is hardcoded
+  with no check and is not a portability problem. One exception for now: the
+  loader still detects RAM geometry live on every boot. Never cache electrical
+  RAM timing.
 - Verify every change on the device with before and after timings
   (`bird-bench.py`). Don't trust or claim untested results. Say whether a
   result is host, guest, isolated on a device or installed.
