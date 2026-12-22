@@ -96,6 +96,22 @@ class Screen(unittest.TestCase):
             screen.unmount_all(run)
             self.assertEqual([c for c in calls if c[0] == "umount"], [["umount", str(found[0][0])]])
 
+    def test_a_one_piece_build_reads_its_launcher_script(self):
+        """Build 12 had no core-routes.tsv, so the tool always stopped with ERRNO 2."""
+        script = HERE.parent/"stock-root/run-content.sh"
+        routes = screen.ios.read_routes(script)
+        self.assertEqual(len(routes), 47)
+        for folder, core in (("A2600", "stella"), ("GBA", "mgba"), ("DREAMCAST", "flycast2021")):
+            self.assertEqual(routes[folder], (core, core+"_p2"))
+        self.assertNotIn("NDS", routes)
+        (self.data/"Bird/library").mkdir(parents=True, exist_ok=True)
+        console = FakeConsole([])
+        with (patch.object(screen, "Console", lambda: console), patch.object(screen, "DATA", self.data),
+              patch.object(screen, "ROUTES", (self.data/"no-such-file", script)),
+              patch.object(screen, "mount_old_card", lambda: []), patch.object(screen, "unmount_all")):
+            self.assertEqual(screen.main(), 0)
+        self.assertEqual(console.screens[-1][0], "NO OLD CARD FOUND")
+
     def test_frame_fits_the_panel(self):
         self.assertEqual(len(screen.frame(["X"*60]*12)), 720*480*4)
 

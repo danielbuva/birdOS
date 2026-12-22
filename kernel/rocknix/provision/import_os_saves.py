@@ -68,8 +68,18 @@ def load_index():
 
 
 def read_routes(path):
-    """folder -> (core, save folder) from the release's core-routes.tsv."""
-    lines = path.read_text().split("\n")
+    """folder -> (core, save folder), as the installed release starts its games.
+
+    From core-routes.tsv in a split build, else from run-content.sh, which every
+    build has. The launcher's own table names other cores: don't use it."""
+    text = path.read_text()
+    if path.name == "run-content.sh":
+        body = text.partition("\nrocknix_tuple() {\n")[2].partition("\n}\n")[0]
+        found = re.findall(r"^\s*/storage/roms/([A-Za-z0-9_-]+)/\*\)\s+printf '%s %s %s\\n' "
+                           r"\S+ retroarch ([a-zA-Z0-9_]+) ;;$", body, re.M)
+        check(found and len(found) == body.count(" retroarch "), "no launch table in run-content.sh")
+        return {folder: (core, f"{core}_p2") for folder, core in found}
+    lines = text.split("\n")
     check(lines[0].startswith("bird-core-routes\t1\t") and lines[-1] == "", "not a core route table")
     routes = {}
     for line in lines[1:-1]:
@@ -372,7 +382,8 @@ def parse_core(text):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("data", type=Path, help="the birdOS card's data volume (ROMS, Saves, Bird)")
-    p.add_argument("routes", type=Path, help="the installed release's bird/core-routes.tsv")
+    p.add_argument("routes", type=Path, help="the installed release's bird/run-content.sh, "
+                   "or bird/core-routes.tsv in a split build")
     p.add_argument("source", type=Path, nargs="+", help="root of the old card, read only")
     p.add_argument("--from", dest="kind", choices=("muos", "knulli", "rocknix"))
     p.add_argument("--config", type=Path, help="the old system's core settings "

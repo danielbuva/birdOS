@@ -8,11 +8,12 @@ other.
 ## The decision for dani
 
 **The question:** may this one loader, named by its digest, be written to B's
-card to measure it? Not asked yet, because the Mac still has to build it.
+card to measure it? Not asked yet.
 
 | | |
 | --- | --- |
-| Digest | To be filled in after two identical Mac builds of `direct` |
+| Built on the Mac, on no card | `50e09ff40a20570e951d15e61e0a71d0408a615fa9a2654c60ee8e656c3fd7ff`, 475,136 bytes, two identical builds |
+| Checked on the Mac | Both checks below pass: 35,848 bytes copied, 8 at a time, instead of 431,209 one at a time. First stage, BL31 and U-Boot proper equal today's byte for byte |
 | What it may save | **Perhaps 60 to 125 ms on every start.** The amount of work saved is counted. The time per step is a guess, so only B can show the real gain |
 | What changes | Where the loader's three parts lie in the file. The first stage, with RAM training and voltages, stays byte for byte the same. So do BL31 and U-Boot proper. The control DTB gets two unused properties |
 | Size | About 700 bytes more than today's `fe50103b` |
@@ -72,10 +73,10 @@ With Ubuntu's compiler and a stand-in for BL31, so not a candidate:
 
 ## Build and trial
 
-1. Build `direct` twice in a separate `OUT`: the item list of the
+1. Done 2026-12-22. Build `direct` twice in a separate `OUT`: the item list of the
    [loader page](../kernel/uboot-fast/README.md#build) with `fit-direct` added
    after `package`. Keep `kernel/work/loader/loader.bin` as it is.
-2. Check both files:
+2. Done, both pass. Check both files:
 
    ```sh
    python3 -B kernel/uboot-fast/check/fel-image.py OUT/direct/loader.bin
@@ -84,7 +85,7 @@ With Ubuntu's compiler and a stand-in for BL31, so not a candidate:
 
    The first must report about 36,000 copied bytes, 8 at a time, or 0. The second must pass
    both files, with 5 reads for the new one. Compare U-Boot proper and BL31 with
-   today's. Fill in the digest above.
+   today's.
 3. After dani approves that digest, write B's card under the
    [usual rules](../kernel/uboot-fast/README.md#writing-a-card).
 4. Compare it with `fe50103b` on the same build: `bird-bench.py boot -n 20 --clock`

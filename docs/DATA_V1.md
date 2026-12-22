@@ -364,7 +364,7 @@ keeps them:
 | ROCKNIX | beside the game, `roms/<system>/` | `<system>.core=` in STORAGE `.config/system/configs/system.cfg`, when given | `roms/savestates/<system>/` |
 
 A file goes to `Saves/<core>_p2/<title>/` from the installed
-release's `bird/core-routes.tsv`, renamed after the birdOS game. It is
+release's launch table, renamed after the birdOS game. It is
 copied only when all of these hold:
 
 - It is a battery file (`.srm`, `.rtc`, `.flash`, `.eep`, `.eeprom`) and not empty.
@@ -409,13 +409,15 @@ mounted (read BIRD only) and the old card mounted:
 
 ```sh
 python3 kernel/rocknix/provision/import_os_saves.py "$DATA" \
-  "$BIRD/bird-releases/$RELEASE/bird/core-routes.tsv" "$OLD_CARD"
+  "$BIRD/bird-releases/$RELEASE/bird/run-content.sh" "$OLD_CARD"
 # check the list, then
 python3 kernel/rocknix/provision/import_os_saves.py "$DATA" \
-  "$BIRD/bird-releases/$RELEASE/bird/core-routes.tsv" "$OLD_CARD" --apply
+  "$BIRD/bird-releases/$RELEASE/bird/run-content.sh" "$OLD_CARD" --apply
 ```
 
-On the handheld the routes are `/flash/bird/core-routes.tsv`.
+The launch table is `rocknix_tuple` in `/flash/bird/run-content.sh`, or
+`core-routes.tsv` beside it in a split build. Up to build 12 the tool knew only the
+second, so it stopped with "ERRNO 2" on every one-piece build (seen on C).
 It exits 3 when something is left for review. `--json` gives the same
 list for a program. Run `./run-host-tests.sh import` for the host
 checks: per-system layouts, matching, conflicts across core builds and two
