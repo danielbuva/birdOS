@@ -28,9 +28,18 @@ The collector names one kind per boot:
 | `kernel-oops` | A dmesg record without a panic line, or `kernel-oops.txt` on the card | All records |
 | `clean-restart` | The console ring ends with `reboot: Restarting system` or `reboot: Power down`, or the card note says `clean` | Summary only |
 | `sysrq-reset` | The console ring ends with `sysrq: Resetting` (bird-reset-origin, emergency resets) | All records |
-| `reset-without-notice` | A console ring with no ending notice: watchdog, hang, reset line or supply glitch that kept RAM | All records |
-| `ended-without-shutdown` | No RAM records and the card note still says `running`: a crash, a freeze, a held power key or lost power | Summary |
+| `reset-without-notice` | A readable console ring with no ending notice and no `clean` note: watchdog, hang, reset line or supply glitch that kept RAM | All records |
+| `ended-without-shutdown` | No readable RAM records and the card note still says `running`: a crash, a freeze, a held power key or lost power | Summary |
+| `unknown` | Only unreadable RAM records and no note | Summary only |
 | `no-record` | No records and no note, as on a card's first start | Summary only |
+
+**An unreadable RAM record is no evidence.** RAM that lost part of its charge can
+still come back as a record. One is unreadable when it is empty, can't be
+unpacked, has blocks the parity can't repair or isn't text, unless it still holds
+a known last line such as `Kernel panic - not syncing`. The summary names it with
+`(unreadable)` and it isn't copied to the card. Only a readable panic, oops or
+`sysrq: Resetting` outranks a `clean` note. B once named a normal shutdown
+`reset-without-notice` for this reason. Fixed in source, host-tested only.
 
 Every boot rewrites `Bird/log/last-restart.txt` with the running build, the kind, boot ID,
 the note the previous boot left (`before`, with its build), pstore backend, the PMIC line and the record names. Unexpected endings
@@ -51,8 +60,8 @@ bird-init has not.
 
 ## The note on the card
 
-`Bird/log/session.txt` is one 128-byte line: state, boot ID, build. RAM records
-win over it when they survive.
+`Bird/log/session.txt` is one 128-byte line: state, boot ID, build. Readable crash records
+in RAM win over it.
 
 | When | Who | What |
 | --- | --- | --- |
@@ -70,7 +79,7 @@ win over it when they survive.
   collector ran leaves the earlier note for the next start to report.
 - The note cannot say what went wrong. It also misses an ending before the
   collector runs, and reads `clean` when the system hangs in the last step,
-  while unmounting.
+  while unmounting, even if the console ring survived without an ending.
 - After an oops that ends in a freeze or a held power key the messages are
   lost. A reader that saved them at once would need another process or a wakeup
   of bird-init for every kernel message, so there is none.
