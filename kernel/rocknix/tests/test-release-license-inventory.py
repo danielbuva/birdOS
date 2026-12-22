@@ -55,7 +55,7 @@ reviews = [RECIPE/name for name in ("port-source-review.json", "firmware-source-
                                    "media-source-review.json", "frontend-source-review.json",
                                    "core-source-review.json", "psp-source-review.json",
                                    "alpha-additional-source-review.json", "core-next-source-review.json",
-                                   "kernel-source-review.json")]
+                                   "kernel-source-review.json", "reader-next-source-review.json")]
 merged = ns["load_reviews"](reviews)
 psp = json.loads((RECIPE/"psp-source-review.json").read_text())
 assert set(psp) == {key for key in expected if key.startswith("providers/psp-")} | {"providers/ppsspp.tgz"}
@@ -71,6 +71,15 @@ assert len(additional["boot/musl-1.2.6.tar.gz"]["patches"]) == 7
 assert psp["providers/psp-rapidjson.tgz"]["restriction"] == "redistribution-limited"
 assert len(psp["providers/ppsspp.tgz"]["patches"]) == 7
 rows = {r["file"]: r for r in audit(merged)["locked_inputs"]}
+reader_next = json.loads((RECIPE/"reader-next-source-review.json").read_text())
+assert len(reader_next) == 13
+assert all(rows[k]["status"] == "review-recorded" for k in reader_next)
+assert rows["providers/reader-libk2pdfopt.tar"]["restriction"] == "unknown"
+assert rows["providers/reader-lua-rapidjson.tar"]["restriction"] == "redistribution-limited"
+assert "iOS" in rows["providers/reader-lua-htmlparser.tar"]["license"]
+assert len(rows["providers/reader-luasocket.tar"]["patches"]) == 5  # overlay and four patches
+assert any("3dffb8313ea8afca8900dec6a913811c31c9df10c7ee44188d5afef649402d07" in item
+           for item in rows["providers/reader-spore.rock"]["evidence"])
 for key in ("rtl8761b_config.bin", "rtl8821cs_fw.bin", "rtw8821c_fw.bin", "LICENCE.rtlwifi_firmware.txt"):
     assert rows["boot/"+key]["restriction"] == "redistribution-limited"
     assert rows["boot/"+key]["patches"] == []

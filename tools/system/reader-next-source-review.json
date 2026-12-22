@@ -1,0 +1,215 @@
+{
+  "providers/reader-dkjson.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/koreader-base.tgz:thirdparty/dkjson/CMakeLists.txt, sha256:149d6475a235dae7fb80116d9f1a1944290e9dbcee57bd955f314c5328fbb26e",
+      "providers/reader-dkjson.tar:dkjson.lua, sha256:eb3bf160688fb395a2db6bc52eeff4f7855a6321d2b41bdc754554d13f4e7d44"
+    ],
+    "license": "MIT",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "24e8cd3beb91c1c861eb7bb3fbc9bd418bbff9ad4aa5d0471816258236a31532"
+  },
+  "providers/reader-libk2pdfopt.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/koreader-base.tgz:thirdparty/libk2pdfopt/CMakeLists.txt, sha256:1a99ba5a44fadaf6b17e328ccb0884464186a11db1db8c8b38047aef648fb480",
+      "providers/reader-libk2pdfopt.tar:gpl.txt, sha256:0b383d5a63da644f628d99c33976ea6487ed89aaa59f0b3257992deac1171e6b",
+      "providers/reader-libk2pdfopt.tar:k2pdfoptlib/k2pdfopt.h, sha256:622a34d9294af4b3235af57f02f8412636e4482c416c65f3751758cfbf065057",
+      "providers/reader-libk2pdfopt.tar:willuslib/willus.h, sha256:6396846b700a462490c830d4734a4a750a3b1d5fffc89cdd5f15d1d57bd24f92",
+      "providers/reader-libk2pdfopt.tar:lib/koptimize.c, sha256:a906ee7cdc254e031457947f55ac646d84f038435ed4a95586d803b817610d37",
+      "providers/reader-libk2pdfopt.tar:tesseract_mod/baseapi.cpp, sha256:2c493d5c72b85a73446cedb667ee638b7092d11b48c438363843c558eb264689",
+      "providers/reader-libk2pdfopt.tar:tesseract_mod/tesscapi.cpp, sha256:7d193c57393b1a164f68cf313ef7867959f5314df62f98a0c5c8be1a1c237c10",
+      "providers/reader-libk2pdfopt.tar:lib/CMakeLists.txt, sha256:53847ef231aa7f3b5844d5ddb7dcc6c4b90d9ca232879011e2fa124e5b736c74",
+      "libk2pdfopt archive has gpl.txt (GPLv3) rather than an AGPL text; identify corresponding complete license texts and compiled combination",
+      "KOReader base recipe appends generated export CMake include when not MONOLIBTIC; generated build output still needs exact candidate match"
+    ],
+    "license": "AGPL-3.0-or-later source headers; GPL-3.0 text in archive; modified Tesseract includes Apache-2.0 headers; exact combined notice scope unresolved",
+    "patches": [
+      "koreader-base.tgz:thirdparty/libk2pdfopt/CMakeLists.txt (conditional PATCH_CMD, appends generated export include when NOT MONOLIBTIC; not replayed)"
+    ],
+    "restriction": "unknown",
+    "sha256": "bc4b3d693d52acc89064ae6a9a9ce789ad5db361e4c28285987912bd01912e97"
+  },
+  "providers/reader-lodepng.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/koreader-base.tgz:thirdparty/lodepng/CMakeLists.txt, sha256:d9b1f3c5c1d2a726535596bcf2ec373b62d747df2caa956b98203dc778f5e568",
+      "providers/reader-lodepng.tar:LICENSE, sha256:bdafa318b8e637d600ca1b60545e894881977a16a16b74809c95e805701621e3",
+      "providers/koreader-base.tgz:thirdparty/lodepng/overlay/CMakeLists.txt, sha256:e69b1cf8901dd43fcaa87abd3e0f5bd3ae9063f91814ec900f4ee175cf1a0de4"
+    ],
+    "license": "Zlib",
+    "patches": [
+      "koreader-base.tgz:thirdparty/lodepng/overlay/CMakeLists.txt (build overlay)"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "d3efafbd2c938f834aa9ff764e93425fdf7f78e9f74e92285ff991b45708c72a"
+  },
+  "providers/reader-lpeg.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/koreader-base.tgz:thirdparty/lpeg/CMakeLists.txt, sha256:ba3ffdabf7d8d0bf3d1d270ba75b6de2eb2760aa7c584fcc9445fcd11d5c806d",
+      "providers/reader-lpeg.tar:lpeg.html, sha256:3f4f8a7997d9e0d9d0fca6d2b9877a5714251fff056783dd71288413b0abcf36",
+      "providers/koreader-base.tgz:thirdparty/lpeg/overlay/CMakeLists.txt, sha256:c74d04eda16c5ccce6f7dd3782907550bb07329371864f44aeeee6a12421ea6e",
+      "providers/koreader-base.tgz:thirdparty/lpeg/luajit.patch, sha256:af8ba13aee8d402684e48107613c907787c22890e76832603317fe157992938d"
+    ],
+    "license": "MIT (license section in upstream documentation)",
+    "patches": [
+      "koreader-base.tgz:thirdparty/lpeg/overlay/CMakeLists.txt (build overlay)",
+      "koreader-base.tgz:thirdparty/lpeg/luajit.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "4b155d67d2246c1ffa7ad7bc466c1ea899bbc40fef0257cc9c03cecbaed4352a"
+  },
+  "providers/reader-lua-htmlparser.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/koreader-base.tgz:thirdparty/lua-htmlparser/CMakeLists.txt, sha256:b9ebc3ee823458e61ead617025fcfb3d6ea4e9404b02f0f86232b98a19b5231d",
+      "providers/reader-lua-htmlparser.tar:doc/LICENSE, sha256:50aa1780ec5e082bbaf81fa195871608e023364e4fca59fe5c689d4963b96b3d",
+      "providers/reader-lua-htmlparser.tar:src/htmlparser.lua, sha256:abc2d0a6854f8686bbd9d03441d15167eea85c2a6f80a688acf1216926866a71",
+      "Linux candidate must preserve LGPL relinking/source requirements; do not infer the iOS-only exception applies"
+    ],
+    "license": "LGPL-3.0 text reference; explicit section 4(d)(0) exception only for iOS; no Linux exception recorded",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "36fafde6dccc67d2545a32aa8dcfc5f1ffd68fe6abe220af578dc56c5c9b240d"
+  },
+  "providers/reader-lua-rapidjson.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/koreader-base.tgz:thirdparty/lua-rapidjson/CMakeLists.txt, sha256:2e1fa20f54654678cae922bdc8026800f817c98fb48923ccf67f9ae9b23f8652",
+      "providers/reader-lua-rapidjson.tar:LICENSE, sha256:5c7b98b3775cfbc939eb33fb9f0f17a4670dbf48c459a4132388447f2e28766e",
+      "providers/reader-lua-rapidjson.tar:rapidjson/license.txt, sha256:a140e5d46fe734a1c78f1a3c3ef207871dd75648be71fdda8e309b23ab8b1f32",
+      "providers/koreader-base.tgz:thirdparty/lua-rapidjson/cmake_tweaks.patch, sha256:887ee3832cac9cca35fb7fae5f9d75349af6adde4449f9ff2d76bc3469cef709",
+      "Archive contains rapidjson/bin/jsonchecker data under the JSON license; candidate inventory must distinguish embedded runtime from separately offered source archive"
+    ],
+    "license": "MIT; bundled RapidJSON notice includes BSD-3-Clause msinttypes and JSON license (good-not-evil) for test JSON checker assets",
+    "patches": [
+      "koreader-base.tgz:thirdparty/lua-rapidjson/cmake_tweaks.patch"
+    ],
+    "restriction": "redistribution-limited",
+    "sha256": "77278c5f4fce05f82ceef3ab23a4cd2a078a601188e38a32b83a54dee5e49b72"
+  },
+  "providers/reader-luajit.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/koreader-base.tgz:thirdparty/luajit/CMakeLists.txt, sha256:0af77dc234a88c03e5fda5ab0e8fc8f5c9009f52fed95aa99c89b707f8bedb53",
+      "providers/reader-luajit.tar:COPYRIGHT, sha256:5b79fb4754728487cf43d55b213bb68369912484f2dd7ab68380435e994bce39",
+      "providers/koreader-base.tgz:thirdparty/luajit/koreader-luajit-makefile-tweaks.patch, sha256:e3f9409ed00453135fce9435e16d05851cd81d50ce9857c0641b1fada0ba5251",
+      "providers/koreader-base.tgz:thirdparty/luajit/koreader-luajit-enable-table_pack.patch, sha256:2453e4fbb60ef8aea03b9c9d4e3907c20f25f865c60e6291f4466ec9fc44d1fa",
+      "Android-only reserve patch and Debug-only Makefile edits are resolved conditions, not applied for Linux non-Debug recipe; original Lua source is separate from generated bytecode, retain exact source"
+    ],
+    "license": "MIT including Lua 5.1/5.2 notices; dlmalloc public-domain notice",
+    "patches": [
+      "koreader-base.tgz:thirdparty/luajit/koreader-luajit-makefile-tweaks.patch",
+      "koreader-base.tgz:thirdparty/luajit/koreader-luajit-enable-table_pack.patch",
+      "koreader-base.tgz:thirdparty/luajit/koreader-luajit-mcode-reserve-hack.patch (Android only; not applied)",
+      "koreader-base.tgz:thirdparty/luajit/CMakeLists.txt (Debug-conditional Makefile edits; not applied)"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "220e2fd49f3a50abda874b888ac31e6cf86dd7ed3f221ebb47515315d9815eeb"
+  },
+  "providers/reader-luajson.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/koreader-base.tgz:thirdparty/luajson/CMakeLists.txt, sha256:418d60b0edb989202ed5af6a7e24a736fddca496458c555c4143319c30e70c23",
+      "providers/reader-luajson.tar:LICENSE, sha256:87565fca189b70f2e119b2a99e5e92a7aaab9f2eb05228b56b88e6c2e2f98bcd"
+    ],
+    "license": "MIT; tests are dual public-domain/MIT",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "a66ab1067ad60ee5c3c7f6b1d4b47e500e13259961187354017e078099d510c3"
+  },
+  "providers/reader-luasec.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/koreader-base.tgz:thirdparty/luasec/CMakeLists.txt, sha256:98b7b44e2cae52355ef76341cd13fef53cfc231443cb805737cccb059f6179a3",
+      "providers/reader-luasec.tar:LICENSE, sha256:a3eab8badfcce959ae0c50be4ce460b547785dba61e6dcc6a1dbb8f800a18563",
+      "providers/reader-luasec.tar:src/luasocket/LICENSE, sha256:11d88e362e832304fde8eb0779e10eebacd7e39337a20ad1c324b14df398350d",
+      "providers/koreader-base.tgz:thirdparty/luasec/overlay/CMakeLists.txt, sha256:5cd3e485d8cef1fdb0aaae7fc4b4cc65961cb80a77d8db37ef7b509928fe99cf",
+      "providers/koreader-base.tgz:thirdparty/luasec/visibility.patch, sha256:e2536ff2ae93a03fa3f1a0cb2152d1cc1dd4ee46f2fc88c09cde11e8309d0c4d",
+      "Overlay links separately built libluasocket and OpenSSL API provider; match exact candidate linked closure"
+    ],
+    "license": "MIT LuaSec and embedded LuaSocket notices; separately linked dependencies must remain separately covered",
+    "patches": [
+      "koreader-base.tgz:thirdparty/luasec/overlay/CMakeLists.txt (build overlay)",
+      "koreader-base.tgz:thirdparty/luasec/visibility.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "97293092ba385ab390decb6678bc8cbeffd5899bfbc49eb7ef4aa00f5e31c3d4"
+  },
+  "providers/reader-luasocket.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/koreader-base.tgz:thirdparty/luasocket/CMakeLists.txt, sha256:05a7850bf93c4e23d0088d9ec747fb7eef8f9a1c9662a458bad8a7fd4d4a9fac",
+      "providers/reader-luasocket.tar:LICENSE, sha256:224afe42d0738eaaeb57ab289466a1c4e77091591e69dbcef2dbb385589f2f41",
+      "providers/koreader-base.tgz:thirdparty/luasocket/overlay/CMakeLists.txt, sha256:1feb6737aff2d3b565e45f9d9da14e7f50022108cc2846be82d2cf61bf8e59f1",
+      "providers/koreader-base.tgz:thirdparty/luasocket/namespace.patch, sha256:fbb5fe71f0fd887797ef6dbb9533437789f7f012d8b5013fc7a705c8310ef5d5",
+      "providers/koreader-base.tgz:thirdparty/luasocket/luajit-compat.patch, sha256:6478e77e33f6a68285bec281a890838e831e3c4a6180e427dd358a5b06c3c969",
+      "providers/koreader-base.tgz:thirdparty/luasocket/export-api-for-luasec.patch, sha256:1ad7be4c62d76e8ff549915d14304880ba89d8a052cad2a72b939fee040a4daf",
+      "providers/koreader-base.tgz:thirdparty/luasocket/enforce-cloexec.patch, sha256:e6394137354b4d162eade96bee8c44941f27d91f934a6b134e0fb2398a541945",
+      "Non-Android Linux recipe selects fourth patch; candidate retains exact linked libluasocket and Lua module sources"
+    ],
+    "license": "MIT",
+    "patches": [
+      "koreader-base.tgz:thirdparty/luasocket/overlay/CMakeLists.txt (build overlay)",
+      "koreader-base.tgz:thirdparty/luasocket/namespace.patch",
+      "koreader-base.tgz:thirdparty/luasocket/luajit-compat.patch",
+      "koreader-base.tgz:thirdparty/luasocket/export-api-for-luasec.patch",
+      "koreader-base.tgz:thirdparty/luasocket/enforce-cloexec.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "21abc8bb0d646ad6cc8a38c31e5b7898e016457d18f54e1f72b6422b37996fc0"
+  },
+  "providers/reader-minizip.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/koreader-base.tgz:thirdparty/minizip/CMakeLists.txt, sha256:fbe8b51a176591d7797f4163b3cf0467c8dba757a4aebc0b92b859027b2626fa",
+      "providers/reader-minizip.tar:LICENSE, sha256:87642305968765a4030fd202ff7006afa67274da7f9bde84506e51ae58ecc2b4",
+      "providers/reader-minizip.tar:aes/fileenc.c, sha256:d9fde286c5a682f57186fd8bec76979206ccf74a23aebf86946fdd663fe21d84",
+      "providers/koreader-base.tgz:thirdparty/minizip/overlay/CMakeLists.txt, sha256:d5d8a931d1b5957242b477386ea69fd24a4f19ab09e474114bca7d361fa0e3f0",
+      "KOReader overlay builds aes/*.c as the static aes target and installs AES headers; keep each selected source file notice, not just root LICENSE"
+    ],
+    "license": "Zlib root; separate Brian Gladman AES dual notice; exact selected AES-source scope",
+    "patches": [
+      "koreader-base.tgz:thirdparty/minizip/overlay/CMakeLists.txt (build overlay)"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "0b07bcb2793d42afe942d81ee5af5ee8a0f67c0009791c878f3fe540f362feec"
+  },
+  "providers/reader-sdcv.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/koreader-base.tgz:thirdparty/sdcv/CMakeLists.txt, sha256:6c5661dc68be73b351a302dba61d63c122a814458e98148cd29aa16685188904",
+      "providers/reader-sdcv.tar:LICENSE, sha256:221ff47eb6d420e5d4ba941e6e8d779c9f13dc2cdf838f619c676669f09d1eff",
+      "providers/reader-sdcv.tar:src/sdcv.cpp, sha256:1fdf367a1cfaa776982b612ee4085eb86f73a3e34993901cb275706ed20fc765",
+      "providers/koreader-base.tgz:thirdparty/sdcv/sdcv-no-unknown-dict-warning.patch, sha256:ebb3a2bf440d3f9fef29ed11ffe7166eb232e1f69a31e3b36a433f35245ae3e0",
+      "providers/koreader-base.tgz:thirdparty/sdcv/sdcv-locale-hack.patch, sha256:65fb0b791e942259e0414011150489b11b5ccdbf1714a87e49dd47b53a37d746",
+      "providers/koreader-base.tgz:thirdparty/sdcv/compat_with_newer_glib.patch, sha256:0ec1744a451c1b9a6f66331eed8f36ec06e05d1031aa7f645f7c7cca39da159a"
+    ],
+    "license": "GPL-2.0-or-later source notice; GPLv2 license text",
+    "patches": [
+      "koreader-base.tgz:thirdparty/sdcv/sdcv-no-unknown-dict-warning.patch",
+      "koreader-base.tgz:thirdparty/sdcv/sdcv-locale-hack.patch",
+      "koreader-base.tgz:thirdparty/sdcv/compat_with_newer_glib.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "4d2519e8f8479b9301dc91e9cda3e1eefef19970ece0e8c05f0c7b7ade5dc94b"
+  },
+  "providers/reader-spore.rock": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/koreader-base.tgz:thirdparty/lua-Spore/CMakeLists.txt, sha256:14986e40a1c2439e06cc80a2fc4088ff71dbfca3b146b47196ad041cfb67a159",
+      "providers/reader-spore.rock:lua-spore-0.4.0-1.rockspec, sha256:e1eedc753783d1d23c3cc9edec74f5d02573632193b8aca7d0043326d35d3539",
+      "providers/reader-spore.rock:lua-spore-0.4.0.tar.gz, sha256:3dffb8313ea8afca8900dec6a913811c31c9df10c7ee44188d5afef649402d07 (nested source matches reader.sh)",
+      "providers/reader-spore.rock:lua-spore-0.4.0.tar.gz:COPYRIGHT, sha256:f183bb6759a1206691280ad6d66427a5aa722ffcd28ddb9941ffc458e23c5ce3",
+      "providers/koreader-base.tgz:thirdparty/lua-Spore/content-type-detection.patch, sha256:5e26d0111db50f0f583a9f69a157a15773af8997d3e6a509c2dccb47ca7494a9"
+    ],
+    "license": "MIT/X11",
+    "patches": [
+      "koreader-base.tgz:thirdparty/lua-Spore/content-type-detection.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "1dbb8ea523af57431b87523958609f60b91ebeacdd5cacb7cfcd0009eeb72922"
+  }
+}

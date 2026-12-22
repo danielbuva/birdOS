@@ -331,3 +331,29 @@ per-file notices, with the applied changes in order, including the
 firmware and generated output provenance. The review raises the coverage
 count to 115/171 explicit locked inputs; the remaining entries and
 candidate linkage are open.
+
+
+## Verified host: additional thirteen reader libraries
+
+Add `--review tools/system/reader-next-source-review.json`. All thirteen
+locked archives, the exact KOReader base archive, and the nested Lua-Spore
+source (inside the locked rock) matched their SHA-256 identities. Five build
+overlays were copied and thirteen selected third-party patches replayed in
+upstream normal patch mode; two patches had line offsets but none used
+fuzz. The LuaJIT Android/Debug changes and the generated libk2pdfopt export
+include were recorded, not replayed. No target code was built or run.
+
+libk2pdfopt has AGPL-3.0-or-later source headers, but its top-level gpl.txt
+is GPLv3 and modified Tesseract code includes Apache-2.0 terms. Identify
+the exact combined source and complete notice correspondence before
+distribution. lua-htmlparser's LGPL 3.0 exception is explicitly for iOS,
+not Linux. The pinned Lua-RapidJSON source includes JSON-checker test data
+with the good-not-evil restriction; distinguish the runtime from what is
+offered in a complete source bundle. Minizip's KOReader overlay selects its
+AES library and headers; retain the separate AES code notices. Preserve
+the original Lua source, bytecode generation recipe, and the exact linked
+closure (including the separately built TLS dependencies).
+
+Source evidence now covers 128 of 171 explicit lock inputs as of this
+review; the actual linked and staged reader candidate is still unverified.
+This does not authorize redistribution or release.
