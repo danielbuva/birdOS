@@ -293,6 +293,11 @@ limit, a dead owner's record and a damaged one, against a fake sysfs.
 **Needs B.** Each with battery voltage, `scaling_cur_freq` and frames logged,
 alternating modes:
 
+**Reviewed by the gaming thread** (fc8cb39, source and host test): fit for a
+build, since balanced changes nothing. Saver is not proven. Gambatte, Snes9x
+and Genesis Plus GX now [wait for each page flip](#retroarch-frame-queue-on-b),
+measured only at 1416 MHz, so check 1 decides whether their cap stays.
+
 1. Saver on Gambatte, Snes9x, mGBA and Genesis Plus GX: frames, late frames and
    press to picture at the cap against balanced, then the voltage difference
    over ten minutes unplugged. Drop any core that loses a frame.
