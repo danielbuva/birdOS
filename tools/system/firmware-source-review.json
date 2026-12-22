@@ -1,0 +1,56 @@
+{
+  "boot/LICENCE.rtlwifi_firmware.txt": {
+    "evidence": [
+      "https://gitlab.com/kernel-firmware/linux-firmware/-/raw/20260309/WHENCE, sha256:b763b1df1341d86664e8e881f5214333d5f904c31e8cc58bb5302774f0369630",
+      "boot/LICENCE.rtlwifi_firmware.txt, sha256:a61351665b4f264f6c631364f85b907d8f8f41f8b369533ef4021765f9f3b62e",
+      "tools/system/console.sh: install unchanged as LICENCE.rtlwifi_firmware.txt"
+    ],
+    "license": "Realtek firmware license (unmodified binary terms)",
+    "patches": [],
+    "restriction": "redistribution-limited",
+    "sha256": "a61351665b4f264f6c631364f85b907d8f8f41f8b369533ef4021765f9f3b62e"
+  },
+  "boot/regdb.tar.xz": {
+    "evidence": [
+      "wireless-regdb-2026.09.03/LICENSE, sha256:678b0df753c86198fc496d1f1033429bbd57f101472132ee7eaaf9f5e0a7fae1",
+      "tools/system/console.sh: install regulatory.db, regulatory.db.p7s and LICENSE"
+    ],
+    "license": "ISC",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "b22e0901227b820cd1c280abe681a15b773a5103a5e10dc442e94ebb34cbf58d"
+  },
+  "boot/rtl8761b_config.bin": {
+    "evidence": [
+      "https://gitlab.com/kernel-firmware/linux-firmware/-/raw/20260309/WHENCE, sha256:b763b1df1341d86664e8e881f5214333d5f904c31e8cc58bb5302774f0369630",
+      "boot/LICENCE.rtlwifi_firmware.txt, sha256:a61351665b4f264f6c631364f85b907d8f8f41f8b369533ef4021765f9f3b62e",
+      "tools/system/console.sh: install unchanged as rtl_bt/rtl8821cs_config.bin"
+    ],
+    "license": "Realtek firmware license (unmodified binary terms)",
+    "patches": [],
+    "restriction": "redistribution-limited",
+    "sha256": "6ddeb15f23588053e00cb08d25588bd7cf98d60fa93d9478efcef4ae8064a7ac"
+  },
+  "boot/rtl8821cs_fw.bin": {
+    "evidence": [
+      "https://gitlab.com/kernel-firmware/linux-firmware/-/raw/20260309/WHENCE, sha256:b763b1df1341d86664e8e881f5214333d5f904c31e8cc58bb5302774f0369630",
+      "boot/LICENCE.rtlwifi_firmware.txt, sha256:a61351665b4f264f6c631364f85b907d8f8f41f8b369533ef4021765f9f3b62e",
+      "tools/system/console.sh: install unchanged as rtl_bt/rtl8821cs_fw.bin"
+    ],
+    "license": "Realtek firmware license (unmodified binary terms)",
+    "patches": [],
+    "restriction": "redistribution-limited",
+    "sha256": "3baa2eeaa43c959054687a67771e7435e73b2ff3e79dfb765121d8b7dc719391"
+  },
+  "boot/rtw8821c_fw.bin": {
+    "evidence": [
+      "https://gitlab.com/kernel-firmware/linux-firmware/-/raw/20260309/WHENCE, sha256:b763b1df1341d86664e8e881f5214333d5f904c31e8cc58bb5302774f0369630",
+      "boot/LICENCE.rtlwifi_firmware.txt, sha256:a61351665b4f264f6c631364f85b907d8f8f41f8b369533ef4021765f9f3b62e",
+      "tools/system/console.sh: install unchanged as rtw88/rtw8821c_fw.bin"
+    ],
+    "license": "Realtek firmware license (unmodified binary terms)",
+    "patches": [],
+    "restriction": "redistribution-limited",
+    "sha256": "2ef409bc418549fcf294061dd0cae1fc22fd9da79b60524950b25de18732f3f0"
+  }
+}

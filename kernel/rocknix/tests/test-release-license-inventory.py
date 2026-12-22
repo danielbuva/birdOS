@@ -45,6 +45,20 @@ for row in port_rows:
     assert any(item.startswith(f"buildroot-{buildroot}:package/") for item in row["evidence"])
     assert any(", sha256:" in item for item in row["evidence"])
     assert all(p.startswith(f"buildroot-{buildroot}:package/") for p in row["patches"])
+reviews = [RECIPE/"port-source-review.json", RECIPE/"firmware-source-review.json"]
+merged = ns["load_reviews"](reviews)
+rows = {r["file"]: r for r in audit(merged)["locked_inputs"]}
+for key in ("rtl8761b_config.bin", "rtl8821cs_fw.bin", "rtw8821c_fw.bin", "LICENCE.rtlwifi_firmware.txt"):
+    assert rows["boot/"+key]["restriction"] == "redistribution-limited"
+    assert rows["boot/"+key]["patches"] == []
+assert rows["boot/regdb.tar.xz"]["license"] == "ISC"
+try:
+    ns["load_reviews"]([reviews[0], reviews[0]])
+except ValueError:
+    pass
+else:
+    raise AssertionError("accepted overlapping evidence reviews")
+
 drastic = next(r for r in report["locked_inputs"] if r["file"] == "providers/drastic.tar.gz")
 assert drastic["credit"] == "Exophase, author of DraStic"
 assert drastic["restriction"] == "redistribution-unconfirmed"

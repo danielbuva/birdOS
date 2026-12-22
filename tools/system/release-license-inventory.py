@@ -85,15 +85,26 @@ def audit(review=None, manifests=()):
                 corresponding_source=BUNDLE, can_publish=False)
 
 
+def load_reviews(paths):
+    review = {}
+    for path in paths:
+        records = json.loads(path.read_text())
+        inputs.require(isinstance(records, dict) and not review.keys() & records.keys(),
+                       "invalid or overlapping source reviews")
+        review.update(records)
+    return review
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--review", type=Path, help="digest-bound source review JSON")
+    parser.add_argument("--review", type=Path, action="append", default=[],
+                        help="digest-bound source review JSON (repeatable, disjoint records)")
     parser.add_argument("--legal-info", type=Path, action="append", default=[],
                         help="Buildroot manifest.csv or host-manifest.csv (repeatable)")
     parser.add_argument("--check-reviewed", action="store_true",
                         help="fail if a lock lacks a completed evidence record; not release approval")
     args = parser.parse_args()
-    result = audit(json.loads(args.review.read_text()) if args.review else None, args.legal_info)
+    result = audit(load_reviews(args.review), args.legal_info)
     print(json.dumps(result, indent=2, sort_keys=True))
     if args.check_reviewed:
         return int(any(row["status"] != "review-recorded" or row["restriction"] == "unknown"

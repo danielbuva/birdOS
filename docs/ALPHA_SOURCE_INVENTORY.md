@@ -62,3 +62,20 @@ and COPYING.RUNTIME and the GCC/runtime build inputs; it is built separately
 and isn't one of the 13 port locks. The alias libraries reused from the base
 need their own base inventory and corresponding source. The remaining
 source inputs and candidate-specific evidence are still open.
+
+## Verified host: firmware and wireless regulations
+
+Add `--review tools/system/firmware-source-review.json`; repeat `--review` for
+disjoint sets. The three Realtek inputs, their notice, and the wireless-regdb
+archive match `boot.sources`. Linux-firmware's pinned `WHENCE` lists
+`rtl8821cs_config.bin` as a link to `rtl8761b_config.bin`; birdOS copies those
+same bytes under the requested name, not a patched firmware binary. Preserve
+the Realtek copyright and disclaimer in materials accompanying the download;
+record the binary-only and unmodified-redistribution conditions. For
+wireless-regdb retain the pinned source archive with `db.txt`, generation
+scripts and ISC notice, alongside the shipped database and upstream
+signature that the recipe copies. Do not regenerate that upstream signature.
+
+These are source and recipe checks only. Verify candidate bytes and notices
+under `usr/lib/kernel-overlays/base/lib/firmware/` and the external notice
+materials before relying on the inventory.
