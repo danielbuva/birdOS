@@ -1,0 +1,19 @@
+diff --git a/drivers/gpu/drm/panel/panel-mipi.c b/drivers/gpu/drm/panel/panel-mipi.c
+index b6f319590..0ea1640c0 100644
+--- a/drivers/gpu/drm/panel/panel-mipi.c
++++ b/drivers/gpu/drm/panel/panel-mipi.c
+@@ -581,7 +581,13 @@ static int panel_mipi_prepare(struct drm_panel *panel)
+ 		err = panel_mipi_write(mipi, MIPI_DCS_EXIT_SLEEP_MODE);
+ 		if (err)
+ 			break;
+-		msleep(mipi->sleep_delay);
++		/*
++		 * birdOS: the panel takes the next command 5 ms after waking.
++		 * The rest of its 120 ms runs while the picture is already on,
++		 * inside the wait before the backlight, as mainline's driver
++		 * for this controller (panel-newvision-nv3052c.c) has it.
++		 */
++		usleep_range(5000, 6000);
+ 	});
+ 
+ 	if (err) {

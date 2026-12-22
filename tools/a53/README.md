@@ -308,6 +308,27 @@ refreshes and, with `--input`, press to presented. Build and run it as
 [frame latency](../../docs/FRAME_LATENCY.md#device-checks) says. Never put it
 in SYSTEM.
 
+### A look at another refresh (isolated lab only)
+
+[refresh-look.c](refresh-look.c) shows a moving picture on the built-in panel
+at another mode and always puts the old mode back: after its time, on any
+button, a signal, an error, or a crash of its drawing half. It refuses a unit
+whose panel has not identified itself as the original one, because the mode list
+is the same for both. It needs the menu on screen and nothing running.
+
+```sh
+clang --target=aarch64-linux-gnu --sysroot="$TOOLCHAIN/aarch64-rocknix-linux-gnu/sysroot" \
+    -fuse-ld=lld -mcpu=cortex-a53 -O2 -Wall -Werror -Wno-sign-compare -Ilauncher \
+    tools/a53/refresh-look.c -o "$scratch/refresh-look"
+```
+
+The upper white block moves on every refresh, the lower one on every second
+refresh. At a real 120 Hz the upper one is clearly smoother. The twelve cells at
+the bottom light one per refresh, so a slow-motion film shows whether each
+refresh reached the glass. The JSON line has the frame times, missed refreshes
+and `switch_ms`, the time from the last picture of one mode to the first of the
+next. Host-tested against a pretend display only. Never put it in SYSTEM.
+
 ### RetroArch pacing probe (isolated lab only)
 
 The packaged AArch64 frontend imports DRM page flips, udev reads and ALSA

@@ -210,8 +210,9 @@ issue holds the current split, so check it before starting anything.
   ([h700-reclock.patch](tools/system/h700-reclock.patch)), waits for a unit.
 - **The first light.** The panel driver waits 120 ms after waking the panel and
   120 ms more before the backlight. The menu may be ready before anyone can see
-  it. [Film it first](docs/KERNEL_SPECIALIZATION.md#needs-c), then try shorter
-  waits on that panel.
+  it. Mainline's driver for this panel waits only once, so
+  [a trial build](docs/KERNEL_SPECIALIZATION.md#first-light) may show the menu
+  115 ms sooner.
 - **Games without the GPU.** The display engine scales planes itself, so a
   software core's picture may not need a texture, a draw and a GPU wakeup.
 

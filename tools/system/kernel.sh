@@ -61,6 +61,11 @@ patch -p1 --fuzz=0 </recipe/h700-retime.patch
 # Which panel a unit has is settled once, when its card is set up, so a start
 # no longer reads the panel's ID (docs/PROVISIONING.md).
 patch -p1 --fuzz=0 </recipe/h700-panel-id.patch
+# First light: turn the original panel on 115 ms sooner. Off until someone has
+# watched it (docs/KERNEL_SPECIALIZATION.md#first-light). Only the original
+# panel ships, so a build that also ships the revised one must check that too.
+panel_light=0
+[ "$panel_light" = 0 ] || patch -p1 --fuzz=0 </recipe/h700-panel-light.patch
 # Run the resource paths from the actual patched driver.
 phy=drivers/phy/allwinner/phy-sun4i-usb.c
 sed -n '/ret = clk_prepare_enable(phy->clk);/,/if (phy->pmu && data->cfg->hci_phy_ctl_clear)/{
