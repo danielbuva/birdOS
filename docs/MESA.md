@@ -45,7 +45,8 @@ larger in the newer one, not smaller: about 12 million against 19.
   The small cache of earlier ranges now also knows the index size, which is a
   correctness fix.
 
-So neither game is a reason to upgrade. The gaming thread has the fixes.
+So neither game is a reason to upgrade. [Our fixes](GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures)
+are being checked on B.
 
 ## What else reaches a Mali-G31
 

@@ -32,3 +32,60 @@ cache-hit results remain unmeasured. Preserve SDL GUID ordering,
 fallback, controller hotplug, sensors and timed effects. Only a
 matched feature/latency/compatibility check can justify a removal.
 Kiosk scanout is an opt-in trial, not a default inherited patch.
+
+## Audio and media slice
+
+**Analysis** at `171d94f8`. Pinned ROCKNIX archive verified; exact
+Buildroot 2025.02.20 upstream tree commit
+[2f9129e](https://github.com/buildroot/buildroot/tree/2f9129e7909bff6d78ae8cfda3d0e73503dfcac6)
+and relevant patch text verified, not the complete Buildroot archive
+in this run. Inherited Buildroot package patches are distinct from
+the local birdOS changes.
+
+| Inherited package patches | Source function | Decision |
+| --- | --- | --- |
+| FFmpeg 6.1.5 0001/0003/0005 | x86 swscale guard, auxv/MIPS configure, Raspberry Pi MMAL build | Architecture-specific or compile-only on H700; keep upstream patch series for easy rebases, no ARM runtime benefit proven. |
+| FFmpeg 0002/0007 | VAAPI H.264 robustness, DRM interop buffer type | Check resolved VAAPI configuration before leave; not inferred from defconfig. |
+| FFmpeg 0006 | Endian-specific PCM DVD/Blu-ray pointer correction | Keep source compatibility; no measured H700 cost. |
+| PulseAudio 17.0 0001 | C11 static assert for uClibc | Both current ABIs glibc; compile compatibility, not runtime work. |
+| ALSA-lib 1.2.13 0001/0002; ALSA-utils 1.2.13 0001 | noMMU guard, sequencer rawmidi dependency, conditional info helpers | Keep MIDI/peripheral and optional ALSA feature correctness; no measured gain from removing patch text. |
+
+No inherited patch files in the exact PipeWire/WirePlumber/libass
+package directories. The local buildroot change chooses OpenSSL
+over GnuTLS if both are selected and disables XML2 for FFmpeg;
+preserve network/media coverage before further specialization.
+The local MPV patch preserves playback positions; Lua 5.1/5.4
+headers remain separate. The frontend's lazy media-library load
+and PipeWire connection/buffer work are local, not inherited.
+Inactive V4L2 and plane-color patches remain experiments.
+
+Inherited configs are not source patches: MPV input bindings and
+legacy PipeWire Pulse unit/config files still have fallback or
+user paths to consider. Current one-process audio owner and
+selected WirePlumber fragments deliberately preserve Bluetooth
+routing and headset volume, while excluding unrelated portal,
+camera and reserve services. Candidate retirement only after
+owner tests show no fallback or accessibility/peripheral consumer.
+No patch or config removal, resolved-target size or runtime result.
+
+## ROCKNIX incremental review (task 74)
+
+**Analysis**, birdOS `8dc13a7`, latest observed upstream endpoint
+[751cd67e](https://github.com/ROCKNIX/distribution/commit/751cd67e2cdee0979e3e1153ab513c8cd6115990),
+2026-12-22 12:12 UTC. The
+[delta from prior reviewed b6415cc4](https://github.com/ROCKNIX/distribution/compare/b6415cc4e154c04edb6b72f16dafe8576adc4730...751cd67e2cdee0979e3e1153ab513c8cd6115990)
+reports nine commits ahead and 136 changed paths. No H700 kernel,
+display, power, USB or firmware paths changed in this delta. Azahar
+(131 paths), EmulationStation config and an RK3566 RG DS sensor
+mapping are not our selected device/routes.
+
+The shared optional compatibility overlap is Box64/Box86/Wine:
+upstream Box64 e9f186d7, Box86 bb716a2a and Wine 12.0-rc2,
+with added Box64 tuning for other SoCs. Our independent pinned
+Box64 7eeb5016 and Box86 0579f8b9 use explicit Cortex-A53 flags;
+Wine is not selected. **Retain** until matched optional port
+correctness, startup, size, source and license review identifies a
+benefit. Do not transfer non-H700 hardware tuning. This is the
+bounded new delta only, not exhaustive review of the thousands of
+commits since the pinned ancestor or proof of current branch HEAD.
+No source downloads, builds or defaults changed.

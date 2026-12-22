@@ -2205,3 +2205,47 @@ PUAE is not covered. Its restore runs up to two frames inside
 `retro_unserialize`, so on a blank AROS disk the first frame after a load
 has no picture and later changes arrive about two frames early. That
 needs a restore at the frame boundary, a separate change.
+
+### Optional PSP and DS route review (task 75, source)
+
+**Analysis** of `171d94f8`; no new guest trace or physical timing.
+The existing native owner timings above are different evidence.
+
+| Route | Already fixed before launch | Live work to retain | Reviewable candidate |
+| --- | --- | --- | --- |
+| PSP | H700 renderer/wrapper selection, immutable defaults/resources and language link; first-use profile is deliberately lazy | Preserve actual user INI, custom profile compatibility, provider and audio/display readiness, state/store and scope ownership | In legacy fallback the pinned wrapper does eight settings lookups and independently rewrites seven INI keys. One parse plus unchanged-byte detection may remove needless writes, without changing precedence, achievement setup, lazy first use or native warm route. |
+| DS | Selected immutable provider and built-in controller data; user profile only seeded when missing | Check actual per-title save/state store, BIOS and custom mapper; compare three config values before writing; start mapper and provider in owned session | Native compatibility guard and DS starter each read mutable system.cfg. Consider one per-session snapshot preserving exact per-title/global and fallback precedence; keep all real storage/conflict checks. |
+
+Sources: [install-providers](../tools/system/install-providers.sh),
+[console recipe](../tools/system/console.sh),
+[initial config](../tools/system/userconfig.sh),
+[native owner](../tools/system/bird-run.h), and the pinned ROCKNIX
+PSP wrapper plus the current DS starter. The native owner waits for
+the full application contract for PSP/DS, starts the kiosk, checks
+live audio state, creates an authorized child/scope, waits for
+readiness and restores volume with a bounded asynchronous helper.
+Those are live session duties, not fixed hardware discovery.
+Split non-libretro routes remain with the existing authenticated
+legacy owner. No bypass, change to production launcher, caching of
+mutable user choices or profile pre-copy at boot. Confirm from
+normal guest trace and matched first picture/audio/selection bytes
+before owner changes; internal closed-provider file traces remain
+unmeasured.
+
+### Film and port ownership review (task 75, source)
+
+**Analysis** at `a89d571a`; prior recorded native port/media timings
+above remain separate. No new execution or timing claim.
+
+| Route | Fixed at construction or setup | Live duties and candidate |
+| --- | --- | --- |
+| Film/music | [card.py](../tools/system/card.py) installs native position handling in the retained compatibility hook at construction; native owner supplies kiosk/profile facts. | [Media wrapper](../kernel/rocknix/stock-root/bird-mpv-player.sh) checks actual content/controller helper; per-session IPC, one controls child, kiosk geometry, position and volume ownership are live. Native route already avoids legacy geometry helpers. Consider event notification instead of the controls' conditional 10 ms socket-ready retry only if measured; retain watch-before-recheck, timed recovery and first-input behavior. |
+| Ordinary port/PortMaster | [prepare-ports.sh](../kernel/rocknix/stock-root/prepare-ports.sh) stages and verifies offline provider/checkpoint; first selection, not boot, establishes actual namespace and adapter readiness. | Arbitrary engine display readiness, verified current provider, custom controller mapping, retained runtime and offline fallback are live. [Matching PortMaster control](../tools/system/portmaster-control.txt) re-reads RAM and checks installed armhf loader per matching invocation; evaluate emitting a verified composed-profile ABI fact and setup-measured RAM only with correct invalidation. Keep fallback for unknown version, external controllers and live user mappings. |
+
+The PortMaster UI's battery/network path is distinct from the ordinary
+port route. Do not remove arbitrary shell profile functions merely
+because a native route's environment already matches. Any adapter
+reuse must verify exact destination identity, permissions and user
+state. No launcher/runner changes, raw initiation bypass, position
+format or trust-model change. Needs normal guest route trace and
+matched first picture/controls before a proposal becomes implementation.

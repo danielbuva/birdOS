@@ -111,11 +111,9 @@ python3 -B kernel/uboot-fast/check/spl-read.py kernel/work/loader/loader.bin ker
 The digest must be the one above. If the loader's sources or patches changed since,
 it is another loader and needs its own request.
 
-The build needs what every loader build needs, and none of it is in Git:
-`control.bin` and `loader.bin` in `kernel/work/loader/` (keep both, they are also
-what today's loader is built from and compared with), the pinned U-Boot archive,
-the ROCKNIX toolchain volume and the container that `jump/build.sh` names. The
-script checks each file's digest.
+The build needs [what every loader build needs](../kernel/uboot-fast/README.md#build).
+The script checks each file's digest. Keep `kernel/work/loader/loader.bin`, which
+the trial falls back to.
 
 1. **Before:** with `fe50103b`, run `bird-bench.py boot -n 20 --clock` and
    `dram-training.py` on B's current build.
