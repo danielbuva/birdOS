@@ -7,6 +7,7 @@ import io
 import multiprocessing
 import os
 from pathlib import Path
+import random
 import shutil
 import subprocess
 import sys
@@ -122,6 +123,33 @@ class BuildFixture(unittest.TestCase):
 
 
 NEEDS = {"books": [], "compat32": ["ports"], "ports": []}
+
+
+class Placing(BuildFixture):
+    """The FAT calls run in tools/cloud/check-update-guest.py. This is the choice."""
+    def test_the_least_split_place_is_found_whenever_one_exists(self):
+        noise = random.Random(3)
+        for _ in range(2000):
+            runs = [noise.randint(1, 9) for _ in range(noise.randint(0, 12))]
+            need = noise.randint(1, 20)
+            ways = []
+            for start in range(len(runs)):
+                pieces = next((n for n in range(1, len(runs)-start+1) if sum(runs[start:start+n]) >= need), None)
+                if pieces:
+                    ways.append((pieces, sum(runs[:start])))
+            self.assertEqual(u.best_start(runs, need), min(ways, default=None), (runs, need))
+
+    def test_what_a_power_cut_left_holding_the_holes_is_removed(self):
+        v2 = self.bundle("v2", 2, 1)
+        partial = u.staging(self.flash/"bird-releases/v2")
+        put(partial, u.GAP, b"")
+        u.install_build(self.flash, self.data, v2, self.pub)
+        boot = self.flash/"bird-releases/v2"
+        self.assertFalse((boot/u.GAP).exists())
+        put(boot, u.GAP, b"")
+        (boot/"KERNEL").write_bytes(b"rot")
+        u.repair_build(self.flash, self.data, v2, self.pub)
+        self.assertFalse((boot/u.GAP).exists())
 
 
 class Retiring(BuildFixture):

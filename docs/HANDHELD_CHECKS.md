@@ -255,7 +255,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Kernel start | [KERNEL_SPECIALIZATION](KERNEL_SPECIALIZATION.md#needs-c) | Installed, the total is in the [baseline](BASELINE.md) |
 | Bluetooth | [BLUETOOTH](BLUETOOTH.md#needs-c) | Installed, needs pads |
 | Crash note | [CRASH_LOG](CRASH_LOG.md#device-trial) | Installed. Left: holding the power key |
-| Updater and rescue | [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md#on-c) | Updater works on C and A. Left: hands, a real power cut, repair. With the first build signed with `--packs`: leave a part out, add one through Tools > Update, go back, and time keep, which no longer reads the old build. The counter on the screen must move while it unpacks |
+| Updater and rescue | [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md#on-c) | Updater works on C and A. Left: hands, a real power cut, repair. With the first build signed with `--packs`: leave a part out, add one through Tools > Update, go back, and time keep, which no longer reads the old build. The counter on the screen must move while it unpacks. The update log says `kernel pieces: 1` |
 | Loader start | [LOADER_START](LOADER_START.md#trial-on-b) | Built, needs dani's approval |
 | Deep sleep | [DEEP_SLEEP](DEEP_SLEEP.md#trial-on-b) | Source only, after the loader |
 

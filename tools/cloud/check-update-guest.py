@@ -359,11 +359,10 @@ def main(kernel, python, busybox, *modules):
             assert 0 < pieces <= most and f"kernel pieces: {pieces}\n" in text, (pieces, most)
             print(f"ok {card.name}: kernel pieces {pieces}", flush=True)
         card = work/"holed-install"
-        check(guest, card, guest.press(card, "BA"), 10, "v2", went_back, storage)
-        check(guest, card, guest.press(card, "A"), 10, "v1", installed, storage)
+        back = copy("holed-back", card)
+        check(guest, back, guest.press(back, "BA"), 10, "v2", went_back, storage)
         check(guest, card, guest.press(card, "AA"), 0, "v2", kept, storage)
-        assert guest.kernel_pieces(card, "v2") == 1
-        print("ok holed-go-back, install again, keep", flush=True)
+        print("ok holed-go-back, holed-keep", flush=True)
 
         def cut(job):
             name, at, keys, source = job

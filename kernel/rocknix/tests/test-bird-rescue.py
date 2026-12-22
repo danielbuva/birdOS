@@ -81,9 +81,11 @@ class Rescue(fixtures.BuildFixture):
     def test_repairs_what_the_updater_accepts(self):
         self.damage()
         self.assertRaises((OSError, ValueError, subprocess.CalledProcessError), self.active)
+        (self.boot/u.GAP).touch()  # A power cut while KERNEL's place was made.
         self.offer_bundle()
         self.assertEqual(self.run_tool("repair", "v1"), DONE, self.log)
         self.assert_repaired()
+        self.assertFalse((self.boot/u.GAP).exists())
         # Byte for byte the same card as the host updater's own repair.
         ours = self.card()
         self.damage()

@@ -98,6 +98,7 @@ list() {
 	both ro
 	(cd /mnt; find f d -type f ! -name storage.ext4 -exec sha256sum {} +) | sed 's/^/FILE /'
 	echo "STORAGE $(wc -c </mnt/d/Bird/runtime/storage.ext4) $(head -c 65536 /mnt/d/Bird/runtime/storage.ext4 | sha256sum)"
+	[ ! -f /mnt/d/Bird/log/rescue.txt ] || sed 's/^/LOG /' /mnt/d/Bird/log/rescue.txt
 	umount /mnt/f; umount /mnt/d
 }
 """
@@ -404,7 +405,7 @@ def main(kernel, busybox, *modules):
             assert "STORAGE 268435456 " in text, text[-3000:]
             if "holes" in name:
                 assert guest.kernel_pieces(card, "v1") == 1, name
-                assert cut or "kernel pieces: 1" in text, text[-3000:]
+                assert cut or "LOG kernel pieces: 1" in text, [x for x in text.splitlines() if "LOG" in x]
             if cut is None:
                 assert bool(log) == (stage == "repair"), "rescue log"
                 guest.check_volumes(card)
