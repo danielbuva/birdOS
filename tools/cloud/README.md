@@ -281,3 +281,10 @@ The pretend GPU's times mean nothing. Only the path and the counts do.
 Keep sources in one verified cache and builds in `kernel/work` or a
 temporary directory. Remove extracted trees and build directories when a
 result is recorded. Commit hashes and sizes, never binaries.
+
+## exFAT rename check
+
+`check-exfat-rename.sh LINUX` publishes files on a scratch exFAT image under a
+User-mode Linux built from the kernel source under test, kills it after the directory
+sync and runs `fsck.exfat -n`. It takes seconds and no QEMU. See
+[the cause](../../docs/CLOUD_SAVE_BOUNDARIES.md#cause-and-fix-2026-12-22).

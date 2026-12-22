@@ -85,6 +85,8 @@ rsync -a vendor/devices/H700/linux/dts/ arch/arm64/boot/dts/
 for patch in exfat-dir-plug sun4i-panel-orientation omit-slab-sysfs; do
     patch -p1 --fuzz=0 <"/integration/trim/$patch.patch"
 done
+# A rename to a shorter name left a wrong checksum on the card.
+patch -p1 --fuzz=0 </recipe/exfat-rename.patch
 python3 /integration/transform-sunxi-mmc-deferred-wifi.py drivers/mmc/host/sunxi-mmc.c --defer-sd
 python3 /integration/transform-arm64-fixed-xor.py arch/arm64/include/asm/xor.h
 python3 /integration/transform-dw-uart-fixed-type.py drivers/tty/serial/8250/8250_dw.c

@@ -220,9 +220,9 @@ issue holds the current split, so check it before starting anything.
   [A kernel patch and a RetroArch driver](docs/PLANE_DISPLAY.md) pass host tests.
   Not in the build, waits for a trial on B.
 
-**Waiting for dani, not started.** A list of recent games on one button, each
-resumed where it stopped, as PaperPlane has. birdOS already keeps the resume
-points, so the work is the menu. It is a new feature, not one of the seven phases.
+**Recent games, started 2026-12-22 (dani asked).** A list on the Menu button, each
+game resumed where it stopped, with settings on the handheld for whether it shows
+and how many it holds. birdOS already keeps the resume points, so the work is the menu.
 
 ## Active work
 

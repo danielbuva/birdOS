@@ -1,0 +1,20 @@
+A save is written under a longer temporary name and renamed. When the new name
+needs fewer 15-character name entries, the driver marks the spare ones deleted but
+still counts them in the entry set's checksum. The wrong checksum reaches the card
+with the directory sync and stays until the inode is written again. A card pulled
+or a unit cut off in between holds a file that fsck.exfat offers to delete.
+torvalds/linux sets the count in the same function. tools/cloud/check-exfat-rename.sh
+shows both.
+
+--- a/fs/exfat/dir.c
++++ b/fs/exfat/dir.c
+@@ -491,6 +491,9 @@ void exfat_init_ext_entry(struct exfat_entry_set_cache *es, int num_entries,
+ 	unsigned short *uniname = p_uniname->name;
+ 	struct exfat_dentry *ep;
+ 
++	/* A shorter name leaves deleted entries behind: not in the checksum. */
++	es->num_entries = num_entries;
++
+ 	ep = exfat_get_dentry_cached(es, ES_IDX_FILE);
+ 	ep->dentry.file.num_ext = (unsigned char)(num_entries - 1);
+ 

@@ -198,3 +198,23 @@ though subsequent complete publication passed the fixture's byte
 checks. A second mount/unmount without writing and a matched
 unpatched-driver comparison have not been measured. No repair or
 production change follows from the classification.
+
+### Cause and fix (2026-12-22)
+
+**Reproduced and fixed in a guest.** The 19 cases match a mistake in the pinned driver, and
+need no torn write. exFAT keeps a name in entries of 15 characters. A rename to a
+name that needs fewer of them marks the spare entries deleted, but still counts
+them in the file's checksum. The directory sync puts that wrong checksum on the
+card. It is corrected only when the inode is written again, up to about half a
+minute later, or at once by a clean shutdown.
+
+Every publisher here writes a longer temporary name and renames it, so a save is
+affected when the suffix crosses a multiple of 15 characters. Linux doesn't check
+the checksum, so birdOS still reads the save. `fsck.exfat` calls the file corrupted
+and its repair is to **delete** it. macOS and Windows were not tried.
+
+[exfat-rename.patch](../tools/system/exfat-rename.patch) sets the count before the
+checksum, as torvalds/linux does now. [check-exfat-rename.sh](../tools/cloud/check-exfat-rename.sh)
+publishes a file on the pinned source with the kernel stopped right after the directory
+sync: 4 of 8 cases damaged before, 0 of 8 after. Still to do: the 32 cuts above on a
+patched kernel, which should then all pass. Until then task 39 stays open.

@@ -382,6 +382,7 @@ refreshed stack.
 | H700 0009, 0040, 0124, 0144, 0155, 0200, 0901 | Applied in the partial tree, with zero fuzz. |
 | System axp717, h700-power, h700-usb, h700-pll, h700-codec, axp717-reason | Applied in the partial tree, with zero fuzz; this does not supersede recipe driver hash checks. |
 | Trim exfat-dir-plug, sun4i-panel-orientation, omit-slab-sysfs | Applied in the partial tree, with zero fuzz. |
+| System exfat-rename | Not replayed: added later. Drop it when the new tree's `exfat_init_ext_entry` sets `es->num_entries` itself, as torvalds/linux does. |
 
 **Host check:** 16 applied, 16 blocked. `olddefconfig` on the partial
 tree (Debian AArch64 GCC 14.2.0-19 / binutils 2.44, with the current recipe
