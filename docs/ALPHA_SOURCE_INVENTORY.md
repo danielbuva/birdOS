@@ -532,3 +532,29 @@ download was removed without claiming a digest match. **170 of 171**
 locks now have evidence records; assets.tgz remains unreviewed and
 other explicit unknown/restricted rows remain held. No release
 clearance, final bundle or publication follows.
+
+## Analysis: remaining RetroArch assets lock
+
+After removal of the two retired 32-bit emulator inputs, 168 of 169
+current lock rows have exact archive evidence. The remaining
+`assets.tgz` archive (locked SHA-256
+`f32626950ebd6ab4e709431e8ed7e9124d8c46ddb034fba53b6f760e7f2ea5f6`)
+remains held. No large archive was downloaded again.
+
+Small upstream text was checked at the exact
+[retroarch-assets commit 76cc6cf](https://github.com/libretro/retroarch-assets/tree/76cc6cf03507429c5a136cb50d83a14e05430fcd):
+root COPYING (blob `e5198c2bba3e852a8c9d8a36a972c0684924cfeb`)
+contains CC BY 4.0 terms. The fonts README
+(`2252f3aad71943b1c8fb6b8186cc9591d03ccbcc`) describes mixed OFL,
+M+, Apache-2.0 and DejaVu font notices. Ozone README
+(`9469d733066ae7d087e44e5fc7d80f79754ebb4e`) describes merged font
+provenance; GLUI README (`182e4f5e4e9f3288e17458d1678488b4b3aecc2a`)
+credits M+; sounds README (`736246895a963979fd25ed01ac922670f0f2764a`)
+describes compiled sounds, not a blanket redistribution grant.
+
+These are source-text facts only, not a verified archive or a complete
+license determination. Verify the locked archive in the approved
+build environment; match the selected assets.list and the separate
+RGUI extraction; identify actual per-file notices, derived source and
+attribution obligations. Keep this row held pending owner review;
+no change to the source-offer planner, archive count or release status.
