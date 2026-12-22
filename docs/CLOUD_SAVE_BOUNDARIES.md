@@ -216,8 +216,8 @@ and its repair is to **delete** it. macOS and Windows were not tried.
 [exfat-rename.patch](../tools/system/exfat-rename.patch) sets the count before the
 checksum, as torvalds/linux does now. [check-exfat-rename.sh](../tools/cloud/check-exfat-rename.sh)
 publishes a file on the pinned source with the kernel stopped right after the directory
-sync: 4 of 8 cases damaged before, 0 of 8 after. Still to do: the 32 cuts above on a
-patched kernel, which should then all pass. Until then task 39 stays open.
+sync: 4 of 8 cases damaged before, 0 of 8 after. The 32 cuts above then [all
+passed](#verified-patched-kernel-regression-guest-2026-12-22). Left: [check P4](HANDHELD_CHECKS.md) on a unit.
 
 ### Verified patched-kernel regression (guest, 2026-12-22)
 

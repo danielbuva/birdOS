@@ -36,7 +36,7 @@ hardcoded and never checked.
 ### Which panel (source and host only)
 
 Two panels exist: the original (NV3052C, 60 and 120 Hz) and a revised one
-(60 Hz only). A and C have the original. B has not been read. Each needs its
+(60 Hz only). [A, B and C](BASELINE.md#panels) all have the original. Each needs its
 own start-up commands, which the display tree selects. So setup picks a tree,
 and a start just uses it.
 

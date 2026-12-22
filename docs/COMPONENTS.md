@@ -292,13 +292,16 @@ each program opens at start. A new package stops the first form until it has a r
 In the order of the priorities. Host results are from ARM builds of the pinned
 sources (kmod and HarfBuzz: the nearest release) against Ubuntu's libraries, run in
 an emulator. They show which files open and how much the loader relocates, not time.
+**They overstate the gain.** Ubuntu links more into each program than our base does: on
+[build 12](BASELINE.md#program-starts) RetroArch already opens 35 files and not 66, `true` and `bash`
+6, and `kmod` 7. Judge the cuts against those numbers and the times beside them.
 [start-cost](../tools/a53/README.md#start-cost-isolated-lab-only) measures time on a unit.
 
 | | Cut | State | Host result |
 | ---: | --- | --- | --- |
 | 1 | PipeWire without GSettings: no GLib, GIO, GObject or PCRE2 in the sound process | With the PipeWire 1.6 update, on the Mac ([how](HANDHELD_CHECKS.md#1-build-mac)) | |
 | 2 | coreutils without OpenSSL, GMP and libcap | In the recipe | `true`: 22,164 to 4,108 relative relocations, 17 to 7 mappings, only the C library left. Checksums match |
-| 3 | RetroArch without SDL2, PulseAudio and ALSA | In the recipe | 66 to 35 libraries against Ubuntu's (build 12 on a unit starts from [35 files](BASELINE.md#program-starts)), 6,299 to 3,589 symbol lookups. A config that names ALSA falls back to PipeWire |
+| 3 | RetroArch without SDL2, PulseAudio and ALSA | In the recipe | 66 to 35 libraries and 6,299 to 3,589 symbol lookups against Ubuntu's. The gain on a unit is unknown until the cut build is compared with build 12's 35 files. A config that names ALSA falls back to PipeWire |
 | 4 | wlroots without XWayland | Waits for portmaster-runtime to have its own kiosk ([ports](#ports-that-open-an-x-display)) | |
 | 5 | The volume and brightness message from bird-fixed-controls, without a shell and socat | On main | One datagram and no new program for each step. The volume message now follows the change, where it could show the level before |
 | 6 | Bash with its own line editor; kmod without OpenSSL and decompressors; HarfBuzz without GLib | In the recipe | `bash -c :`: 15 to 7 mappings, only the C library left. kmod: only the C library |
