@@ -100,9 +100,12 @@ var birdPlans = (function () {
   }
 
   // What the card remembers about the choice. Not signed: it can only leave
-  // out parts of a signed build.
-  function choiceFile(parts) {
-    return "bird-choices 1\n" + parts.slice().sort().map(function (p) { return p + "\n"; }).join("");
+  // out parts of a signed build. Every part of the build has a line, -name when
+  // left out: an update installs a part that has none (docs/CHOICES.md).
+  function choiceFile(all, chosen) {
+    return "bird-choices 1\n" + all.slice().sort().map(function (p) {
+      return (chosen.includes(p) ? "" : "-") + p + "\n";
+    }).join("");
   }
 
   function validRelease(id) {

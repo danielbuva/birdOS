@@ -108,16 +108,12 @@ Presets therefore differ in size, not in speed. The page must not say otherwise.
   If a part was chosen but Tools > Update has not added it yet, its row shows
   and returns to the menu. The mount at the press is part of the launch work
   (step 3). Until it lands, a `BIRD_ALPHA_PARTS=1` build can't run Import saves.
-- **Wi-Fi and Bluetooth** use the same table (`tool_part` in
-  [the launcher](../launcher/bird-launcher.c)). They are on every card today, so
-  their rows always show. When `wifi` or `bluetooth` becomes a row in
-  `alpha-parts.py`, name it in that table in the same commit; `test-alpha-parts.py`
-  fails until both agree.
-- **Split a feature out before cards exist, or plan its move.** A card's choice
-  file lists only the parts that existed when it was made. If Wi-Fi becomes a part
-  later, an older card doesn't list it, so an update would leave Wi-Fi out and
-  its row would go. Either make it a part before the first alpha card or have the
-  updater add parts the running build had in its base. Not solved yet.
+- **Wi-Fi and Bluetooth** are in the same table (`tool_part` in
+  [the launcher](../launcher/bird-launcher.c)), ready for when they become the
+  parts `wifi` and `bluetooth`. No card can leave them out today, so their rows show.
+- **A part an older card never heard of is installed.** The choice file says
+  yes or no to every part of the build it was made from, so an update never drops
+  something a card had.
 
 ### In the browser
 
@@ -130,8 +126,10 @@ gzip parts. [compose.js](../site/compose.js) checks and joins them:
   edited. Omitted packs become ordinary free space. No file system code runs in
   the browser and nothing is recompressed.
 - The choices go into `Bird/choices.txt` on BIRD-DATA: a first line `bird-choices 1`,
-  then one pack name per line in sorted order, with what they need included. Spaces
-  fill the rest of the reserved 4 KiB, so ignore trailing space.
+  then one line for every part in the image, sorted by part name: its name when
+  chosen, `-name` when left out. A chosen part's needs are chosen too. An update
+  installs a part with no line. Spaces fill the rest of the reserved 4 KiB, so
+  ignore trailing space.
 
 **Works on a host** ([test](../kernel/rocknix/tests/test-card-parts.py)): on a real
 layout from `image.py` with made-up contents, choosing everything gives the

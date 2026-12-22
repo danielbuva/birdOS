@@ -606,10 +606,12 @@ static const char *tools_item[TOOLS_COUNT] = {"INPUT TESTER", "PORTMASTER",
                                               "MENU DIMMING", "POWER MODE",
                                               "IMPORT SAVES"};
 /* The optional part a row needs (docs/CHOICES.md). A card made without it has
- * no such row. Wi-Fi and Bluetooth are on every card today; name their parts
- * here in the commit that adds them to alpha-parts.py, which its test checks. */
+ * no such row. Wi-Fi and Bluetooth aren't parts yet, so no card can leave
+ * them out and their rows always show. */
 static const char *const tool_part[TOOLS_COUNT] = {
     [TOOL_PORTMASTER] = "portmaster-runtime",
+    [TOOL_BLUETOOTH] = "bluetooth",
+    [TOOL_WIFI] = "wifi",
     [TOOL_IMPORT_SAVES] = "save-import",
 };
 /* The tool on each visible row. Every row shows until the card says less. */
@@ -5113,14 +5115,16 @@ static void refresh_tool_settings(void) {
     tools_item[TOOL_POWER_MODE] = power_mode_label[read_power_mode()];
 }
 
-/* The parts this card was made with (docs/CHOICES.md): a header, then one
- * name a line, padded with spaces. A card that never chose has every part. */
+/* The parts this card was made with (docs/CHOICES.md): a header, then one a
+ * line, -name when left out, padded with spaces. A part that isn't listed is
+ * on the card. */
 #define CARD_CHOICES_PATH "/storage/bird-data/Bird/choices.txt"
-static int choices_name(const char *text, const char *part) {
+static int choices_leave_out(const char *text, const char *part) {
     u64 length = string_length(part);
     for (; *text; text++)
-        if (*text == '\n' && string_starts_with(text + 1, part) &&
-            (u8)text[length + 1U] <= ' ')
+        if (text[0] == '\n' && text[1] == '-' &&
+            string_starts_with(text + 2, part) &&
+            (u8)text[length + 2U] <= ' ')
             return 1;
     return 0;
 }
@@ -5137,7 +5141,7 @@ static __attribute__((noinline)) u32 read_tools_hidden(void) {
     text[count] = 0;
     if (!string_starts_with(text, "bird-choices 1\n")) return 0U;
     for (u32 tool = 0U; tool < TOOLS_COUNT; tool++)
-        if (tool_part[tool] && !choices_name(text, tool_part[tool]))
+        if (tool_part[tool] && choices_leave_out(text, tool_part[tool]))
             hidden |= 1U << tool;
     return hidden;
 }
