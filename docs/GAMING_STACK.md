@@ -501,7 +501,11 @@ all valid. PlayStation, MAME 2003-Plus and Amiga carry some dead names, which
 turn nothing off that was found to matter. Not checked: 32-bit PCSX.
 
 **Where the four candidate fixes stand (2026-12-22, wind-down).** None is in
-a build. Numbers are B on v0.1.0-alpha.1-i4e5879b, 1416 MHz, balanced; build
+a build. The code is on branch `claude/project-thread-w1xkyd` (96f18c8):
+`tools/system/flycast-range.patch` (2), `mupen-blit.patch` (3),
+`mesa-readpixels.patch` (4), and `flycast-wait.patch`, which makes the wait
+of (1) the core's default (checked only that it applies). Don't merge the
+branch as it is: its `cores.sh` applies unvalidated patches. Numbers are B on v0.1.0-alpha.1-i4e5879b, 1416 MHz, balanced; build
 12 ships the same two cores byte for byte. To rerun one, build the change,
 check which core file is actually loaded, then measure pictures a second,
 press to picture, a screenshot comparison and a second game.
