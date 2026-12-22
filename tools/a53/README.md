@@ -666,6 +666,47 @@ counter with idle and held input. A callback alone proves only that a
 core asked. These observations have overhead and are excluded from
 timings.
 
+#### Ordinary-play process memory (experimental)
+
+Build a **separate** `core-observe.c` with `-DBIRD_CORE_SESSION_MEMORY`
+using the same compiler, headers, flags and core as the normal observer.
+In an independently booted AArch64 QEMU system guest (or native Linux
+host explicitly recorded as such), run each executable in its own
+disposable directory against the same authored diagnostic:
+
+```sh
+core-observe "$core" "$game" play 0 720 pulse >ordinary.out
+core-observe-memory "$core" "$game" play 0 720 pulse >observed.out 2>memory.log
+cmp ordinary.out observed.out
+```
+
+Check both exits, `bird-closed`, all frame digests and fixture-specific
+progress. The observer accepts only ordinary play with zero warm calls.
+It logs the selected **own-process** `/proc/self/smaps_rollup` counters in
+KiB after metadata binding, init, load/AV/pad setup, the first nonempty
+software frame and after the ceiling of ten times the initial negotiated
+fps in successful `retro_run` calls. Missing counters are `NA`, not
+zero; an unobserved stage and silence are explicit. Use enough calls to
+reach the target for that core's fps. The observed software callback
+is not necessarily a useful displayed frame; establish content progress
+using the diagnostic, and keep hardware-rendered and audio-silent
+coverage separate. This is nominal emulated duration, not paced time.
+
+The records deliberately state `scope=process-context-unverified`.
+Save guest kernel/architecture/page-size evidence and exact core,
+observer and content hashes alongside them; confirm that the executable
+runs directly inside a booted AArch64 system guest, not user-mode QEMU.
+User-mode QEMU's self-proc counters can describe the host emulator with
+JIT and runtime overhead and are **not ARM64 process memory**. No PFNs or
+unrelated process data are read by this observer. The measurements
+include the whole observer, core, shared libraries, stdio and heap/stack;
+reading proc and reporting counters adds its own small footprint and
+can perturb residency. Repeated matched ordinary/observed callbacks
+check behavior, not zero measurement overhead. No hardware or startup
+latency claim. This slice does not establish touched code pages, table
+initialization, individual file activity or embedded hardware rendering;
+keep those separate from aggregate PSS/RSS.
+
 #### Direct linkage control
 
 A shared object lets one frontend run selectable packs. To isolate the

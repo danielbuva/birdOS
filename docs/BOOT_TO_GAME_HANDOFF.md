@@ -2278,3 +2278,30 @@ renderer or missing legitimate firmware is an explicit coverage
 gap, not evidence the core has reached first picture. No new
 runtime measurement, hardware timing or production optimization
 follows from this source design.
+
+#### Verified initial ARM64 system-guest memory control (task 78)
+
+Source base `2e60561` with opt-in observer; exact prior patched
+guest Image `afd7349195ac43d718ce8e2f6028238edb4287672c83c9d064fa478faf67faf0`,
+Linux 7.0.11 AArch64/4KiB pages, QEMU 10.0.13 system TCG.
+Ordinary ProSystem authored fixture and same observer with
+aggregate self-memory samples produced byte-identical 720-call
+output SHA-256 `66b26fe0c36c2498b89867bd3ff52f3a00dc777fcc4e4e135cdca543612b8cc6`.
+Guest context was independently checked by the runner.
+
+| Stage | RSS KiB | PSS KiB | PSS anonymous KiB |
+| --- | ---: | ---: | ---: |
+| Metadata loaded | 1308 | 1306 | 104 |
+| Initialized | 1448 | 1446 | 116 |
+| Content loaded | 1908 | 1906 | 540 |
+| First software frame (call 1) | 2044 | 2042 | 676 |
+| Ten nominal emulated seconds (call 600) | 2044 | 2042 | 676 |
+
+Guest initramfs-backed file accounting dominates the remaining
+PSS; do not equate this with actual card-backed library pages or
+the residency of the installed frontend. The original fixture
+is silent, not an audio validation. This is an aggregate process
+snapshot, not exact page touches, initialized table bytes, file
+reads, elapsed runtime or physical RG34XX-SP memory. Those remain
+separate measurements. No core or launcher production behavior
+changed.

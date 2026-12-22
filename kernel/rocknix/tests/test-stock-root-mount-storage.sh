@@ -689,7 +689,9 @@ sed \
 	-e 's#^RUN=.*#RUN=$WATCHDOG_RUN#' \
 	-e 's#^LOG=.*#LOG=$WATCHDOG_EARLY_LOG#' \
 	-e 's#^WATCHDOG_SECONDS=.*#WATCHDOG_SECONDS=0#' \
-	-e 's#^WATCHDOG_PERSIST_DELAY=.*#WATCHDOG_PERSIST_DELAY=0#' \
+	-e 's# -f 1 /proc/uptime# -f 1 "$WATCHDOG_RUN/boot-id"#g' \
+	-e 's#^NOTICE=.*#NOTICE=watchdog_notice#' \
+	-e 's#^SYSRQ=.*#SYSRQ=$WATCHDOG_RUN/sysrq#' \
 	-e 's#/proc/sys/kernel/random/boot_id#"$WATCHDOG_RUN/boot-id"#g' \
 	-e 's#/sysroot/storage/bird-data#$WATCHDOG_DATA#g' \
 	-e 's#/storage/bird-data#$WATCHDOG_DATA#g' \
@@ -698,11 +700,17 @@ sed \
 	-e 's#/flash#$WATCHDOG_FLASH#g' \
 	-e 's#/sys/class/leds/red:status/brightness#$WATCHDOG_LED#g' \
 	"$ROOT/kernel/rocknix/stock-root/bird-early.sh" >"$WATCHDOG_SCRIPT"
+! grep -q '/proc/sysrq-trigger' "$WATCHDOG_SCRIPT"
+{ printf '#!/bin/sh\n'
+	printf 'watchdog_notice() { printf "notice\\n" >>"$WATCHDOG_EVENTS"; }\n'
+	sed 1d "$WATCHDOG_SCRIPT"; } >"$WATCHDOG_SCRIPT.new"
+mv "$WATCHDOG_SCRIPT.new" "$WATCHDOG_SCRIPT"
 cat >"$WATCHDOG_BUSYBOX" <<'EOF'
 #!/bin/sh
 COMMAND=$1
 shift
 case "$COMMAND" in
+	cut) exec /usr/bin/cut "$@" ;;
 	cat) exec /bin/cat "$@" ;;
 	dd) exec /bin/dd "$@" ;;
 	head) exec /usr/bin/head "$@" ;;
@@ -710,8 +718,10 @@ case "$COMMAND" in
 	rm) exec /bin/rm "$@" ;;
 	dmesg) printf '%s\n' 'mock kernel storage failure' ;;
 	mount) printf 'mount:%s\n' "$*" >>"$WATCHDOG_EVENTS" ;;
+	kill) printf 'kill:%s\n' "$*" >>"$WATCHDOG_EVENTS" ;;
 	poweroff) printf 'poweroff:%s\n' "$*" >>"$WATCHDOG_EVENTS" ;;
-	sleep|sync) : ;;
+	sleep) exec /bin/sleep 0.05 ;;
+	sync) [ ! -e "$WATCHDOG_RUN/stuck" ] || exec /bin/sleep 5 ;;
 	*) printf 'unexpected busybox command: %s\n' "$COMMAND" >&2; exit 91 ;;
 esac
 EOF
@@ -722,8 +732,22 @@ export WATCHDOG_RUN WATCHDOG_DATA WATCHDOG_FLASH WATCHDOG_LED \
 printf '%s\n' 'mock early launcher failure' >"$WATCHDOG_EARLY_LOG"
 printf '%s\n' 'fixture-ready' >"$WATCHDOG_RUN/readiness-fixture"
 printf '%s\n' '01234567-89ab-cdef-0123-456789abcdef' >"$WATCHDOG_RUN/boot-id"
+printf '%s\n' 4321 >"$WATCHDOG_RUN/initramfs-launcher.pid"
 : >"$WATCHDOG_EVENTS"
+# The record is written beside the countdown. Wait for it, within reason.
+watchdog_recorded() {
+	RECORD_TRIES=0
+	until grep -Fqx "$1" "$WATCHDOG_EVENTS"; do
+		RECORD_TRIES=$((RECORD_TRIES + 1))
+		[ "$RECORD_TRIES" -lt 100 ] || { printf 'no record: %s\n' "$1" >&2; exit 1; }
+		/bin/sleep 0.1
+	done
+}
 "$WATCHDOG_SCRIPT" watchdog
+watchdog_recorded "mount:-o remount,ro $WATCHDOG_DATA"
+# The menu loses the screen before the message appears.
+[ "$(head -n 2 "$WATCHDOG_EVENTS")" = "$(printf 'kill:-KILL 4321\nnotice')" ]
+[ "$(cat "$WATCHDOG_RUN/sysrq")" = b ]
 WATCHDOG_LOG=$(find "$WATCHDOG_DATA/Bird/log" -type f \
 	-name 'boot-watchdog-*.log' -print)
 [ "$(printf '%s\n' "$WATCHDOG_LOG" | wc -l | tr -d ' ')" -eq 1 ]
@@ -735,7 +759,7 @@ grep -Fqx 'section=mount-storage' "$WATCHDOG_LOG"
 grep -Fq 'value=fixture-ready' "$WATCHDOG_LOG"
 grep -Fqx 'section=kernel' "$WATCHDOG_LOG"
 grep -Fqx 'mock kernel storage failure' "$WATCHDOG_LOG"
-grep -Fqx 'poweroff:-f' "$WATCHDOG_EVENTS"
+grep -Fqx 'poweroff:-n -f' "$WATCHDOG_EVENTS"
 
 /bin/rm -rf "$WATCHDOG_DATA"
 /bin/mkdir -p "$WATCHDOG_DATA/Bird/log"
@@ -753,12 +777,27 @@ fi
 printf '%s\n' 'bad/id' >"$WATCHDOG_RUN/boot-id"
 : >"$WATCHDOG_EVENTS"
 "$WATCHDOG_SCRIPT" watchdog
+watchdog_recorded "mount:-o remount,ro $WATCHDOG_FLASH"
 grep -Fqx 'schema=bird-early-storage-watchdog-v1' \
 	"$WATCHDOG_FLASH/bird-watchdog-failure.txt"
 grep -Fqx 'status=fatal reason=storage-readiness-timeout' \
 	"$WATCHDOG_FLASH/bird-watchdog-failure.txt"
 grep -Fqx 'section=kernel' "$WATCHDOG_FLASH/bird-watchdog-failure.txt"
 grep -Fqx 'boot_id=unknown' "$WATCHDOG_FLASH/bird-watchdog-failure.txt"
-grep -Fqx 'poweroff:-f' "$WATCHDOG_EVENTS"
+grep -Fqx 'poweroff:-n -f' "$WATCHDOG_EVENTS"
+
+# A failed step ends the wait at once, and a card that never finishes a
+# write cannot hold back the power off.
+sed 's#^WATCHDOG_SECONDS=.*#WATCHDOG_SECONDS=100000#' "$WATCHDOG_SCRIPT" >"$WATCHDOG_SCRIPT.long"
+/bin/chmod 0755 "$WATCHDOG_SCRIPT.long"
+/bin/mkdir -p "$WATCHDOG_DATA/Bird/log"
+"$WATCHDOG_SCRIPT" storage-failed
+[ -e "$WATCHDOG_RUN/boot-failed" ]
+: >"$WATCHDOG_RUN/stuck"
+: >"$WATCHDOG_EVENTS"
+"$WATCHDOG_SCRIPT.long" watchdog
+grep -Fqx 'poweroff:-n -f' "$WATCHDOG_EVENTS"
+! grep -Fqx "mount:-o remount,ro $WATCHDOG_DATA" "$WATCHDOG_EVENTS"
+grep -Fqx 'status=fatal reason=boot-step-failed' "$WATCHDOG_RUN/boot-watchdog-unknown.log"
 
 printf '%s\n' 'stock-root mount-storage topology tests: PASS'
