@@ -635,9 +635,9 @@ here changes installed state.
 | 12 RetroArch and 54 core patches | apps.sh, cores.sh | RetroArch and its cores | **Owned by the frame latency work** |
 | DraStic, the PortMaster archive, Box64 and Box86, 38 compatibility binaries, x86 shells and libraries | providers.sh, armhf.sh, port-libs.sh | DS, ports | **Optional parts** (dot, issue #5 tasks 43 and 44). Redistribution is dani's (task 42). The native profile already builds without seven of them |
 
-Found while tracing: mount-storage.sh still writes `swap.conf` for the
-memory manager, which nothing starts under bird-init. Whether birdOS wants
-swap or zram belongs to [idle memory](IDLE_MEMORY.md). Licensing,
+Found while tracing: mount-storage.sh wrote `swap.conf` for the memory
+manager, which nothing starts under bird-init. That write is gone. Swap and
+zram belong to [idle memory](IDLE_MEMORY.md#full-memory). Licensing,
 redistribution, codec notices and security review are open. The silicon
 boot ROM cannot be replaced.
 
