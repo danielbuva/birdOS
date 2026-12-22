@@ -74,10 +74,10 @@ apps.
    The pinned driver asks the graph to take the whole buffer at once: 64 ms
    becomes a 2048-frame quantum (42.7 ms), against 1024 measured on B.
    [bird-pipewire.patch](../tools/system/bird-pipewire.patch) asks for a
-   quarter, as the ALSA driver does, which gives 512 (source, not measured).
-   Only then trial `audio_latency = "48"` (match `audiolatency=48` where
-   managed settings override); keep 64 or the current override if the
-   backend or a tested core cannot sustain that buffer.
+   quarter, as the ALSA driver does, which gives 512 (guest).
+   Only then trial `audiolatency=48`. The patch makes values below 64 safe for
+   one missed refresh, and the guest holds 48 without a gap
+   ([press to sound](AUDIO_SESSION.md#press-to-sound)).
 5. Keep `run_ahead_enabled = "false"` and
    `preemptive_frames_enable = "false"` as global defaults. Test one
    frame on proven software cores only: compare runahead

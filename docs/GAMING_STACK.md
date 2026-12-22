@@ -86,7 +86,7 @@ values predate the new [audio session](AUDIO_SESSION.md).
 | `video_frame_delay` | 0, auto off | No added wait before the next frame | [Late reading](FRAME_LATENCY.md#late-reading) per core after check B6 |
 | `run_ahead` | off | Leaves the game's own input lag in place | Per core, only where state restore is exact |
 | `audio_out_rate` | 44100 on B; managed sessions write 48000 in the development build | Requested backend/resampler output rate | Confirm the stream and sink negotiate 48 kHz on C |
-| `audio_latency` | 64 ms default | Requested latency; a core can raise it | Smallest stable measured buffer |
+| `audio_latency` | 64 ms default | Requested latency; a core can raise it | 48 ms ([guest](AUDIO_SESSION.md#press-to-sound)), after C |
 | `audio_driver` | alsathread on B; managed sessions write `pipewire` in the development build | Native PipeWire stream; no ALSA plugin or extra worker | Check routes, underruns and first sound on C |
 | PPSSPP frame skip | 3, automatic | Hides slow frames by not showing them | Off where the game holds speed |
 | DraStic frame skip | automatic, 3 | Same | Off where the game holds speed |
@@ -321,7 +321,7 @@ These extend the [development plan metrics](../DEV_PLAN.md#metrics).
 | G1 | Button to displayed frame | Injected press to the page flip that shows the response. Light output needs a camera or sensor |
 | G2 | Frame intervals: p50, p99, max, missed and repeated | Page flip times, or the kiosk's presentation feedback. [play-trace](../tools/a53/README.md#play-trace-isolated-lab-only) reads both paths from outside the game |
 | G3 | Core time per frame at 936, 1008, 1200 and 1416 MHz | `tools/a53` core probe, then the same scene on the device |
-| G4 | Sound delay and underruns | PipeWire and codec counters. Audible delay needs a microphone |
+| G4 | Sound delay and underruns | [press-sound](AUDIO_SESSION.md#measuring-it-on-a-unit): injected press to the sample leaving the card, gaps and dry time. The codec and speaker after it need a microphone |
 | G5 | Average power over ten minutes | On battery only. USB power hides the draw |
 | G6 | Settled temperature and time to first trip | Thirty minutes, lid open, noted room temperature |
 | G7 | Memory and wakeups in play | PSS, context switches, interrupts. play-trace counts the last two per thread |

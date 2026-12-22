@@ -80,4 +80,44 @@ order = (SYSTEM / "system-boot-order.txt").read_text().split()
 for name in ("usr/share/pipewire/bird.conf", "usr/lib/pipewire-0.3/libpipewire-module-bird-audio.so"):
     assert name in order, name
 assert not [n for n in order if "wireplumber" in n or n in ("usr/share/pipewire/pipewire.conf", "usr/share/pipewire/pipewire-pulse.conf")]
+# RetroArch's own buffer (bird-pipewire.patch): the sizes as built, taken from
+# the patch. From 64 ms up nothing may differ from a quarter and the whole.
+# Below, one graph cycle and one missed 60 Hz refresh fit in what rate control
+# keeps, down to 40 ms, and a 50 Hz picture always finds room.
+added = "\n".join(line[1:] for line in (SYSTEM / "bird-pipewire.patch").read_text().splitlines()
+                  if line.startswith("+") and not line.startswith("+++"))
+sizes = re.search(r"^static void pwire_sizes\(.*?^\}", added, re.M | re.S)[0]
+with tempfile.TemporaryDirectory() as tmp:
+    source = Path(tmp) / "sizes.c"
+    source.write_text("""#include <assert.h>
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+""" + sizes + """
+int main(void)
+{
+    static const unsigned rates[] = {48000, 44100, 96000};
+    for (unsigned i = 0; i < 3; i++)
+        for (unsigned ms = 1; ms <= 512; ms++) {
+            unsigned rate = rates[i], take, room, power = 1, half = ms * rate / 2000;
+            pwire_sizes(ms, rate, &take, &room);
+            while (power * 2 <= take)
+                power *= 2;
+            if (ms >= 64) {
+                assert(take == ms * rate / 1000 / 4 && room == ms * rate / 1000);
+                continue;
+            }
+            assert(take >= rate * 128 / 48000);
+            assert(room >= half + rate / 50 + take && room >= ms * rate / 1000);
+            if (ms >= 40)
+                assert(half >= power + rate / 60);
+            if (rate == 48000)
+                assert(ms != 48 || power == 256), assert(ms != 40 || power == 128);
+        }
+    return 0;
+}
+""")
+    probe = Path(tmp) / "sizes"
+    subprocess.run([os.environ.get("CC", "clang"), "-std=c11", "-Wall", "-Wextra", "-Werror",
+                    "-fsanitize=undefined", "-fno-sanitize-recover=all", "-o", probe, source], check=True)
+    subprocess.run([probe], check=True)
 print("PASS bird-audio")

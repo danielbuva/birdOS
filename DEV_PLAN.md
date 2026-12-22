@@ -176,7 +176,9 @@ menu about 1.05 s after the counter starts, a Game Boy game heard 0.24 to 0.28 s
 after the menu hands over, menu back 0.3 to 0.4 s after a Dreamcast exit. The
 largest latency left is inside play: about 25 ms from press to flip on the six
 RetroArch cores with the short queue, about 40 ms on the rest, up to two
-refreshes in the installed kiosk, then a 16.7 ms scanout for all of them. The
+refreshes in the installed kiosk, then a 16.7 ms scanout for all of them. Press
+to [sound](docs/AUDIO_SESSION.md#press-to-sound) is about 50 ms in RetroArch and
+130 to 150 in an SDL game that names no size (guest). The
 fixes on `main` since build 11 have host or guest evidence only. Power has no
 milliwatt reading, only battery voltage against a paired control. No unit has
 shown a refresh other than 60 Hz.
