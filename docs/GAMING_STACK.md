@@ -69,6 +69,29 @@ Consequences:
 - Closed code (DraStic, many ports) only responds to shared changes and to
   scheduling. A plan that depends on editing each game cannot cover it.
 
+## RetroArch: upstream now, and later
+
+**Direction (dani, 2026-12-22).** RetroArch stays easy to pull in, and so do future
+ROCKNIX patches, "that we can judge as beneficial or not". dani also expects the end
+product to be "very different than our current product". So being close to upstream
+is a way to take good work, not the goal.
+
+How we apply that to a change today (our reading):
+
+- [apps.sh](../tools/system/apps.sh) builds a pinned upstream commit. Our changes are
+  separate patches on top, one subject each, and larger new code goes in files of its own
+  with a small hook, so a new pin moves with little rework.
+- A new RetroArch pin or ROCKNIX patch gets a verdict: what a person gains here, what it
+  costs, and take or leave. Being upstream is no reason to take it, and an inherited
+  patch needs a reason to stay.
+- What is fixed on this handheld belongs in the C code or the build, not in a script
+  that checks it at each launch.
+
+**Open proposal, not decided and not to be started before dani says so.** Code that we
+replace becomes birdOS files. In the end that could be a small libretro player of our own,
+with RetroArch kept as the control for speed and correct behavior. It would have to
+keep saves, states and settings working.
+
 ## Inherited settings
 
 The RetroArch values below are from the pinned H700 seed. Managed sessions
