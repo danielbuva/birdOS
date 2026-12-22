@@ -167,6 +167,11 @@ the CPU at the lowest clock any mode uses for the core.
 7. Put the old override back. Cores that pass go into `bird-session.h` beside
    the short queue.
 
+**Not run yet:** build 12 has no `bird-pace.patch`. RetroArch's own automatic
+delay, which ours replaces, took Kirby from 23.7 to 13.5 ms press to picture on
+B, but gave 4 and 4 late pictures around the 0.7 s burst against 0 and 0. That is
+the gain to expect and the fault ours has to avoid.
+
 ### Twice the rate: each picture shown for two refreshes
 
 At 120 Hz a 60 fps game shows every picture twice, with no black frames. The
@@ -409,6 +414,23 @@ with a build that has this kiosk. Keep the CPU at 1416 MHz.
 
 `--input /dev/input/eventN` adds press to presented for the injected south
 button, as the RetroArch trials injected it.
+
+### Results on B, build 12 (steps 1 to 3)
+
+1416 MHz, 1200 pictures a run, two runs each, 2026-12-22. Old is lead 0.
+
+| Drawing time | Hand-over to scanout, old | New | Repeats at rest, old / new | Repeats with four busy loops, old / new |
+| --- | ---: | ---: | --- | --- |
+| 0 ms | 33.0 ms | 16.6 ms | 0, 0 / 0, 0 | 0, 0 / 0, 11 |
+| 8 ms | 25.0 ms | 8.6 ms | 0, 0 / 0, 0 | 0, 0 / 1, 3 |
+| 12 ms | 21.0 ms | 4.6 ms | 0, 0 / 0, 0 | 0, 0 / 55, 15 |
+| 15 ms | 18.0 ms | 2.9 and 18.3 ms | 0, 0 / 1, 1 | 14, 10 / 363, 273 |
+
+The model holds: one refresh sooner for every game that draws in time. Under
+load the new timing repeats pictures the old one did not, because the kiosk at
+normal priority wakes too late. Next: once with real-time priority 1. If the
+repeats are gone it becomes the default, otherwise the lead goes back to 0.
+Steps 4 to 6 are open.
 
 ## What is left, in order
 

@@ -299,7 +299,7 @@ What is wrong today, and where the fix stands. Testers' wording is in
 | A renamed save can carry a wrong exFAT checksum, so a repair tool may offer to delete it | Guest, all builds up to 13 | Fixed on `main` (d727405e), not installed. Answer no to such a tool ([P4](docs/HANDHELD_CHECKS.md#3-on-b-speed-and-power)) |
 | Start-up logs are never cleaned up | C, build 12 | Fixed on `main` (fee893a2) |
 | Saturn and Gearsystem games can resume with wrong sound | Host | Fixed on `main` (0d428c19, e544eae3) |
-| Soulcalibur shows about 37 pictures a second and F-Zero X 19 | B | [Causes known](docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures), no fix taken |
+| Soulcalibur shows about 37 pictures a second and F-Zero X 19 | B | [Causes known](docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures), fixes being checked on B |
 | If the sound process dies in a game, only RetroArch reconnects | C | Others stay silent until left |
 | PUAE's resume runs up to two frames ahead | Host | Open, row 6 |
 | A unit with the revised panel would probably stay dark | Inferred, no unit | [Setup must pick the display tree](docs/PROVISIONING.md#which-panel-source-and-host-only) |
@@ -312,8 +312,8 @@ No build uses these. Keep each file until its fix lands or dani drops it.
 | Files in `tools/system/` | Fix | Waits on |
 | --- | --- | --- |
 | `h700-sticks.patch`, `h700-sticks-users.patch` | [Sticks rest without a reader](docs/IDLE_POWER.md#sticks-rest-without-a-reader-not-merged), guest-tested | A measured power saving |
-| `flycast-range.patch`, `flycast-wait.patch` | [Soulcalibur](docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures) shows more pictures | Measurements on B, a picture comparison and a second game |
-| `mupen-blit.patch`, `mesa-readpixels.patch` | [F-Zero X](docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures) copies on the GPU; small or no gain so far | A profile of the copy back to memory |
+| `flycast-range.patch`, `flycast-wait.patch` | [Soulcalibur](docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures) shows more pictures | Timed runs on B, a picture comparison and a second game |
+| `mupen-blit.patch`, `mesa-readpixels.patch` | [F-Zero X](docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures) copies on the GPU. Both are needed; the first check on B gave identical pictures | Longer picture checks, speed, sound and saves on B |
 | `pipewire-1.6.12.patch` and the files it names | [PipeWire 1.6.12](docs/PIPEWIRE_UPDATE.md) with two security fixes, guest-tested | A full build and a check on C |
 
 Settled for now: no silent audio prewake, no signed-offset opcode tables, no
