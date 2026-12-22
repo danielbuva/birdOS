@@ -185,6 +185,70 @@ the guest every flip came exactly two refreshes after the last. If B shows that
 it costs battery it becomes a configurator option, since that is a trade an
 owner should choose.
 
+### What RetroArch itself costs per frame
+
+**Guest (qemu-user), 2026-12-22, task 59. Proposals only.** Instruction and byte
+counts for one frame of an authored game that scrolls, changes colors and plays
+sound. They hold on any host, but say nothing about time, cache misses or the
+kernel. [frame-cost](../tools/a53/README.md#cost-of-a-frame-offline) prints them.
+The frontend was the pinned source with our patches up to bird-pipewire, built with
+Ubuntu's GCC 14.2 and not the birdOS toolchain, on Mesa 24.0.9's real panfrost
+driver with a GPU that does nothing. Two images, no video thread, 48 kHz. mGBA ran
+with the video thread and three images, as shipped.
+
+| Instructions per frame | Gambatte | Nestopia | Snes9x | Genesis Plus GX | Beetle PCE Fast | Gearsystem | mGBA |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Core | 1,555,000 | 5,231,000 | 6,312,000 | 3,252,000 | 2,403,000 | 9,084,000 | 10,088,000 |
+| Sound conversion | 73,800 | 85,800 | 73,100 | 82,800 | 82,500 | 82,800 | 104,200 |
+| Hotkeys, menu and loop | 33,900 | 33,900 | 33,900 | 33,900 | 33,900 | 33,900 | 57,100 |
+| Reading the pad | 22,800 | 26,300 | 27,200 | 31,500 | 40,300 | 27,200 | 38,500 |
+| Picture upload | 11,700 | 32,200 | 21,800 | 25,400 | 23,200 | 15,500 | 16,500 |
+| Drawing and flip | 24,300 | 24,400 | 24,300 | 24,200 | 24,400 | 24,300 | 24,000 |
+| Rest of the video driver | 3,900 | 3,900 | 3,900 | 3,900 | 3,900 | 3,900 | 20,200 |
+| **Frontend** | **170,700** | **206,800** | **184,600** | **202,200** | **208,300** | **187,900** | **260,800** |
+| Share of the core | 11% | 4% | 3% | 6% | 9% | 2% | 3% |
+| Picture bytes copied | 48 KB | 230 KB | 118 KB | 147 KB | 127 KB | 98 KB | 169 KB |
+
+The frontend is small. At one instruction per cycle 200,000 of them are 0.14 ms at
+1416 MHz (**model**), so none of this is worth a millisecond. It is worth battery,
+because it runs 60 times a second in every game.
+
+The five largest costs that a handheld with one pad and one screen can avoid:
+
+1. **The resampler, 50,000 to 72,000.** RetroArch turns each core's rate into 48 kHz
+   with a sinc filter in plain C. The compiler vectorizes it, and the hand-written
+   NEON version saved only 4%. A cheaper filter is audible, so the gain has to come
+   from the core: Gambatte and Beetle PCE Fast already resample once inside, and
+   could give 48 kHz directly. Dropping the filter (`nearest`) would save 42,000 on
+   Snes9x and shows the ceiling. It sounds worse and is not proposed.
+2. **Hotkeys and pads for five players, 28,000.** `input_max_users = "5"` comes from
+   the ROCKNIX seed, so each frame asks for 64 button states, most of absent players, and
+   139 times about a mouse. With 1 the same run fell from 184,800 to 156,500.
+   Proposal: the session writes the number of connected pads at launch, one with
+   only the built-in one. A pad that connects during a game has to raise it, so
+   this waits for whoever owns bird-session.h.
+3. **Sound that isn't vectorized, 21,000.** Turning samples into floats, volume and
+   clipping have NEON versions behind `__ARM_NEON__`, a name only 32-bit compilers
+   define, and the recipe passes `--disable-neon`. With `-D__ARM_NEON__` Snes9x's
+   sound fell from 73,100 to 54,200 and Gambatte's from 73,800 to 54,700. Proposal:
+   that one define in [apps.sh](../tools/system/apps.sh). `--enable-neon` is wrong
+   here, because it adds 32-bit compiler flags. The samples can differ in the last
+   bit, so compare them, then [check B20](HANDHELD_CHECKS.md).
+4. **Copying the picture, 48 to 230 KB.** The core draws into its own memory and the
+   driver copies that into a texture. The copy itself is 6,000 to 30,000
+   instructions, and also pushes the core's data out of the 32 KB cache, which this
+   count can't show. The [plane driver](PLANE_DISPLAY.md) is the place for cores to
+   draw straight into the buffer. Nestopia sends 32-bit pixels: 16-bit ones would
+   halve its copy.
+5. **The GPU for one rectangle, 24,000.** Building the draw and the flip costs the
+   same for every core, before the GPU's own work. The plane driver removes the
+   drawing part. mGBA pays more: its video thread copies the picture a second time
+   (84 KB) and takes about 330 locks per frame.
+
+Also seen: about 26 system calls per frame here, but 8 are clock reads that a unit
+answers without entering the kernel. The network command socket costs one more read
+per frame, and 250 instructions.
+
 ## Kiosk: games under bird-kiosk
 
 PPSSPP, DraStic, OpenBOR, MPV and every port draw into

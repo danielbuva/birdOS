@@ -670,6 +670,48 @@ per arm ABBA BAAB twice, metadata changed 137.27 → 127.23 ms for FBNeo,
 96.98 → 98.96 for MAME 2003 Plus, 41.68 → 37.75 for Stella and
 52.67 → 50.29 for Genesis Plus GX. No global linker flag change.
 
+### Cost of a frame (offline)
+
+`frame-cost.py` counts what RetroArch does per frame outside the core. It needs no
+device. Results are guest results ([the table](../../docs/FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame)):
+instructions and bytes, never time. On Linux:
+
+1. Build QEMU 10 or later with `--target-list=aarch64-linux-user --enable-plugins`.
+   Distribution packages often leave plugins out.
+2. Build the plugin for the host and the preload for AArch64. The second needs the
+   headers of libdrm, libudev and PipeWire.
+
+   ```sh
+   gcc -O2 -Wall -shared -fPIC -I"$qemu/include/qemu" $(pkg-config --cflags glib-2.0) \
+       tools/a53/frame-cost.c -o "$scratch/frame-cost.so"
+   aarch64-linux-gnu-gcc -O2 -shared -fPIC -I/usr/include/libdrm -I/usr/include/pipewire-0.3 \
+       -I/usr/include/spa-0.2 -D_REENTRANT tools/a53/frame-unit.c -o "$scratch/frame-unit.so"
+   ```
+3. Build the pinned Mesa with our patch for AArch64 and `-Dtools=drm-shim`, and
+   RetroArch and the core with their usual recipe, unstripped or with their debug files.
+4. Run it. `$rocknix` is the pinned ROCKNIX RetroArch package, for its H700 settings
+   and pad profile. Extra `key=value` words replace a frontend setting.
+
+   ```sh
+   python3 -B tools/a53/frame_roms.py "$scratch/roms"
+   python3 -B tools/a53/frame-cost.py --work "$scratch/run" --top 20 \
+       --retroarch "$retroarch" --core "$cores/snes9x_libretro.so" --rom "$scratch/roms/Frame.sfc" \
+       --qemu "$qemu/build/qemu-aarch64" --plugin "$scratch/frame-cost.so" \
+       --preload "$scratch/frame-unit.so" --preload "$mesa/lib/libpanfrost_noop_drm_shim.so" \
+       --library-path "$mesa/lib:$libraries" --seed "$rocknix/sources/H700/retroarch.cfg" \
+       --pad-profile "$rocknix/retroarch-joypads/gamepads/H700 Gamepad.cfg" input_max_users=1
+   ```
+
+Every instruction belongs to the nearest caller that starts a task, so a `memcpy` in
+the upload counts as upload. Functions without a name count for their caller. Clock
+reads appear as system calls because this QEMU setup has no vDSO.
+
+`frame_roms.py` holds seven authored cartridges, one per console. Each scrolls,
+changes colors in the middle of a frame, plays several channels, moves a sprite with
+the pad and writes battery RAM. The sources and their build are in `frame-roms/`.
+[check-runahead.py](../system/check-runahead.py) plays the same ones
+([results](../../docs/RETROARCH_LATENCY.md#run-ahead-and-preemptive-frames)).
+
 ### Core page residency
 
 PT_LOAD lengths overstate some costs and miss allocations outside the
