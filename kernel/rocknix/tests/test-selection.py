@@ -385,15 +385,14 @@ class SourceRehearsal(unittest.TestCase):
                                        updates.laboratory(source, target).signed_transition, *signed)
                 self.assertRaisesRegex(ValueError, "requires pinned compatibility", checked.compatible,
                                        meta["target"]["boot"], meta["target"]["runtime"],
-                                       checked.CONTRACT["bootloader"], release=target, pinned=False)
+                                       release=target, pinned=False)
                 self.assertRaisesRegex(ValueError, "wrong measured source release", checked.compatible,
                                        meta["target"]["boot"], meta["target"]["runtime"],
-                                       checked.CONTRACT["bootloader"], release=updates.FULL)
+                                       release=updates.FULL)
                 wrong = dict(meta["target"]["boot"])
                 wrong["bird/run-content.sh"] = update.record(runner)
                 self.assertRaisesRegex(ValueError, "wrong native provider policy", checked.compatible,
-                                       wrong, meta["target"]["runtime"], checked.CONTRACT["bootloader"],
-                                       release=updates.NATIVE)
+                                       wrong, meta["target"]["runtime"], release=updates.NATIVE)
                 drift = source/"changed-graph.json"
                 drift.write_bytes(components.CATALOG.read_bytes() + b"\n")
                 with patch.object(components, "CATALOG", drift):
