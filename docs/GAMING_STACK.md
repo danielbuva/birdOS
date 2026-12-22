@@ -477,6 +477,70 @@ turn nothing off that was found to matter. Not checked: 32-bit PCSX.
 still gets its copy, a picture later), and for Soulcalibur passing the vertex
 range to Mesa, then the waiting setting after measuring its button delay.
 
+## mGBA version
+
+2026-12-22. **Integrated development build** pin changed from c758314 to
+0756cfb (libretro/mgba, 8 Dec 2026). Host only: nothing ran on a unit.
+
+| Version | What it is |
+| --- | --- |
+| affc86e (Jul 2025) | The July 2025 rebase. muOS 2508.4 rolled back to it on the RG34XX SP. |
+| c758314 (Oct 2025) | The previous pin. One commit on affc86e: GBA sound is resampled inside the core with mGBA's sinc to the rate RetroArch reports (48 kHz in managed sessions). |
+| 0756cfb (Dec 2026) | Current. Sound leaves the core at a fixed 65536 Hz through exact power-of-two steps (517e518c), and RetroArch resamples once. ROCKNIX moved to e31759b, four commits earlier. |
+
+**Speed.** x86 host, all three built with birdOS's two save patches, a
+generated test ROM ([mgba-test-rom.py](../tools/system/mgba-test-rom.py)),
+3600 frames, median of three, RetroArch at 48 kHz. Core time per frame, ms:
+
+| Game's sound rate (SOUNDBIAS) | affc86e | c758314 | 0756cfb |
+| --- | --- | --- | --- |
+| 32768 Hz | 0.89 | 0.77 | **0.46** |
+| 65536 Hz | 0.46 | 0.78 | 0.47 |
+| 131072 Hz | 0.91 | 0.80 | **0.48** |
+| 262144 Hz | 0.94 | 0.83 | **0.51** |
+
+Under callgrind, c758314 spends 29% of its instructions in
+`mAudioResamplerProcess` (16 double-precision taps per output sample, each a
+function call into the ring buffer); emulation itself is the same in both.
+RetroArch's own sinc resampler (quality 2, as birdOS sets it) costs about
+0.14 ms more per second of sound at 65536 Hz input, which is small against
+0.3 ms per frame. This also explains muOS's report: c758314 resamples the
+many games that use 65536 Hz, which affc86e passed straight through.
+Host instruction and time counts are not device latency.
+
+**Sound.** 0756cfb's output correlates 0.984 (32768 Hz) and 0.997
+(131072 Hz) with affc86e's sinc output at the same rate, arrives 14 and 5
+samples earlier, and no frame came without sound. Its 2:1 and 4:1 steps
+average samples, a weak filter; c758314's sinc never narrows for those
+rates, so neither version filters them properly.
+
+**Other changes since c758314.** The prefetch stall fix (26b1d85a), which
+slowed games such as Advance Wars in emulated time (libretro/mgba #307),
+DMA latching and address fixes, FIFO DMA source width (31223bd5), and BIOS
+and ROM files opened through RetroArch's VFS. Saves still go through
+RetroArch's memory, unchanged.
+
+**Recipe.** Upstream deleted Makefile.libretro. [cores.sh](../tools/system/cores.sh)
+builds the CMake libretro target with the old goadvance flags on the A53
+plus `-ffast-math`, since the target appends `-O3`. The goadvance
+`USE_RENDER_THREAD` was never read by the source, so nothing is lost. The
+settle patch only moves to `src/core/serialize.c`, and
+[check-mgba.c](../tools/system/check-mgba.c) gives the battery code a board,
+which now owns the clock. Both save checks pass on the host for all three
+versions.
+
+**Rerun.** `python3 -B tools/system/mgba-test-rom.py DIR`, then build
+[mgba-bench.c](../tools/system/mgba-bench.c) with RetroArch's
+`libretro-common/include`, `audio/resampler/drivers/sinc_resampler.c` and
+`memmap/memalign.c`, and run `mgba-bench CORE.so DIR/test0.gba 3600 48000`.
+It builds and runs on the unit too.
+
+**Needs a unit.** On B, old and new core with the same game each: frame
+time and late frames, press to picture, and sound in a 32768 Hz and a
+65536 Hz game (crackle, underruns, A/V drift); one save, quit and resume;
+BIOS load if a BIOS is present. Keep the new pin unless it loses on any of
+these.
+
 ## Order of work
 
 1. Baselines on B: [first pass done](#first-baselines-on-b). Add ports and
