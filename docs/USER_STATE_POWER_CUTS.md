@@ -112,3 +112,37 @@ filesystem checks remain to be exercised together.
 physical card for matched settings/save persistence and actual
 restart/cut validation. Neither a QEMU nor a synthetic host pass changes
 the installed system.
+
+### Launcher-only runner (experimental; host build verified)
+
+`tools/cloud/check-launcher-state-guest.py KERNEL BUSYBOX` reuses the
+grow guest's serial marker runner and rescue image/partition builders.
+Use `--filesystems vfat --writers favorites --max-cuts 1` for a
+partial smoke before the complete matrix. The fixture contains an
+actual generated catalogue of 80 fictional games, 10,937 bytes of
+old favorite lines (including an absent path), a settings value, a
+config export and an unrelated save. It mirrors those files on the
+other partition to check that unrelated data stays intact. The
+favorite operation now requests one desired value, not an
+unconditional toggle, so retry never undoes an already-completed
+edit.
+
+After each observed cut, the runner collects raw read-only fsck on
+both partitions, mounts read-only to check every committed file
+digest, retries the real publisher, checks final bytes and requires
+clean independent fsck. The selected publisher's own temp file may
+be visible during interruption; it is never counted as committed
+state. A non-clean pre-retry fsck is flagged for owner review rather
+than silently granting an exception for every nonzero return. An
+actual dirty-flag-only diagnostic may warrant a later narrow rule
+based on its observed output.
+
+**Host only:** fixture generation uses the real indexer and generated
+91 files per partition. Independent snapshot verification accepted
+old/new exact bytes and a publication temp, and refused both a
+changed target and a changed separate save for each of the three
+publishers. Clang/LLD produced a 541,232-byte static guest test ELF
+and 2,519,040-byte initrd. No guest boot or filesystem cut has run
+for this runner yet. Remaining task 50 lanes (balanced unlink,
+system.cfg, crash notes, indexer inner writes, and the config export
+question) are unchanged.

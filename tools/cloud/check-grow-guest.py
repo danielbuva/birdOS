@@ -152,11 +152,12 @@ def initrd(work, busybox):
         run("cpio", "-0o", "-H", "newc", "--quiet", cwd=root, input=names, stdout=out)
 
 
-def boot(kernel, work, card, stage, cut=-1):
+def boot(kernel, work, card, stage, cut=-1, *, initrd="initrd",
+         extra="", cut_marker=b"GROW_CUT", ok_marker="GROW_OK"):
     args = ["qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a53",
             "-m", "512", "-nographic", "-no-reboot", "-net", "none",
-            "-kernel", str(kernel), "-initrd", str(work / "initrd"),
-            "-append", f"console=ttyAMA0 quiet panic=-1 stage={stage} cut={cut}",
+            "-kernel", str(kernel), "-initrd", str(work / initrd),
+            "-append", f"console=ttyAMA0 quiet panic=-1 stage={stage} cut={cut} {extra}",
             "-device", "sdhci-pci", "-drive", f"if=none,id=card,format=raw,file={card}",
             "-device", "sd-card,drive=card"]
     if os.environ.get("QEMU_DATA"):
@@ -175,14 +176,14 @@ def boot(kernel, work, card, stage, cut=-1):
                 if not block:
                     break
                 data.extend(block)
-                if stage == "cut" and b"GROW_CUT" in data:
+                if stage == "cut" and cut_marker in data:
                     proc.kill()
                     proc.wait(timeout=5)
                     return data.decode(errors="replace")
         assert proc.poll() is not None or time.monotonic() < deadline, (stage, cut, data[-3000:])
         assert proc.wait(timeout=5) == 0, (stage, cut, data[-3000:])
         text = data.decode(errors="replace").replace("\r", "")
-        assert stage != "cut" and "GROW_OK" in text, text[-3000:]
+        assert stage != "cut" and ok_marker in text, text[-3000:]
         return text
     finally:
         if proc.poll() is None:

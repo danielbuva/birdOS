@@ -74,9 +74,13 @@ static void start_c(const long *stack) {
                 sys_exit(3);
             load_favorites();
             if (!favorites_loaded || !catalog.entry_count) sys_exit(4);
-            set_favorite(0, !is_favorite(0));
-            tracing = 1;
-            result = save_favorites();
+            /* Retry the same desired edit, not an unconditional toggle. */
+            if (is_favorite(0)) result = 0;
+            else {
+                set_favorite(0, 1);
+                tracing = 1;
+                result = save_favorites();
+            }
         } else if (string_equal(mode, "menu-dim")) {
             tracing = 1;
             result = store_setting(MENU_DIM_TEMP, MENU_DIM_SETTING, "D11");
