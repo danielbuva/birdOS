@@ -16,6 +16,20 @@ diff -rU0 src/package/wlroots/wlroots.mk fresh/package/wlroots/wlroots.mk
 +WLROOTS_VERSION = 0.19.3
 +WLROOTS_SITE = https://gitlab.freedesktop.org/wlroots/wlroots/-/archive/$(WLROOTS_VERSION)
 diff -rU0 src/package/wayland-protocols/wayland-protocols.hash fresh/package/wayland-protocols/wayland-protocols.hash
+--- a/package/bash/bash.mk
++++ b/package/bash/bash.mk
+@@ -17 +17 @@
+-	--with-installed-readline \
++	--without-installed-readline \
+@@ -27 +27,7 @@
+-	bash_cv_printf_a_format=yes
++	bash_cv_printf_a_format=yes \
++	bash_cv_termcap_lib=gnutermcap
++
++define BASH_BIRD_TERMCAP
++	sed -i '/^#include "ltcap.h"/i #include <unistd.h>' $(@D)/lib/termcap/t*.c
++endef
++BASH_POST_PATCH_HOOKS += BASH_BIRD_TERMCAP
 --- src/package/wayland-protocols/wayland-protocols.hash
 +++ fresh/package/wayland-protocols/wayland-protocols.hash
 @@ -1,3 +1 @@
