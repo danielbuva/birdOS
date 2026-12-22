@@ -381,7 +381,9 @@ def apply(card, path, trust):
     for name in u.BUILD_MEMBERS:
         (card.incoming/name).write_bytes(archive.read(name))
     console.show("INSTALLING", *label(desc["release"]), "DO NOT TURN OFF")
-    card.change(u.install_build, card.incoming, trust)
+    done = card.change(u.install_build, card.incoming, trust)
+    # The loader reads a kernel in one piece fastest.
+    print(f"bird update: kernel pieces: {done.get('kernel_pieces')}", flush=True)
     shutil.rmtree(card.incoming)
     path.unlink()
     os.sync()

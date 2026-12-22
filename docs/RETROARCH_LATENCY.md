@@ -311,3 +311,27 @@ the start it could take what the game needs, about 12 MB less for a 512 KB game 
 
 So do the hash first, as a small patch of its own that needs no index. Then the buffer. The record is
 worth building for correct answers and for [birdOS's own way to play games](PLAYING_GAMES.md), not for speed.
+
+### Ordinary fresh-state controls on two additional cores (task 69, host/QEMU-user)
+
+Source prep `4d117eb` (ProSystem) and `f32b283` (Fake-08, identical prepared tree), exact
+locked sources, Debian AArch64 GCC/G++14.2 with private target
+libraries, QEMU-user 10.0.13. Existing original MARIA scan/color
+and Lua-counter fixtures only. Fresh processes, same negotiated
+reference, 120 warm calls then 240 observed rows; ordinary play,
+write, fresh read and reset. All eight processes closed normally.
+
+| Core | Play vs write | Write vs fresh read | Fresh read vs reset |
+| --- | --- | --- | --- |
+| ProSystem | 240/240 identical | 240/240 identical | 0/240 identical |
+| Fake-08 | 240/240 identical | 0/240 identical (video matches 120) | 0/240 identical |
+
+ProSystem had 128 distinct video observations and 125,760 stereo
+sample frames per arm; Fake-08 had 120 distinct video observations
+in play/write/read and 88,200 samples per arm. Both fixtures were
+silent and do not exercise meaningful audio or input progress.
+These are ordinary callback comparisons, not exact full-machine,
+render-device, physical or per-frame runahead validation. Fake-08
+volatile state continuity remains unproven; no behavior/state-format
+change, no added allowlist member. Use an original active-input,
+non-silent progression fixture before any fuller claim.

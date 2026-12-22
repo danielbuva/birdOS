@@ -99,16 +99,28 @@ add about 650 compressed bytes to the archive. The 24 KB tool adds none.
 | 1. Receive | Copy the bundle to `Bird/incoming/`, by download or from a computer | Old build runs. Resume or delete |
 | 2. Check | Signature, build number, layout, loader, epochs, installed files, space on both volumes | Nothing written |
 | 3. Stage | Write SYSTEM and packs to DATA, then the boot tree to BIRD, under temporary names. Flush, reread, rename | Old build runs. A retry reuses only identical files |
-| 4. Place | Check that KERNEL, archive and DTB each occupy one extent. If not, write them again while staging | Old build runs |
+| 4. Place | Part of step 3: give KERNEL, archive and DTB one piece each on BIRD when any hole fits | Old build runs |
 | 5. Switch | Recheck both builds, then replace the selector last | Old or new build runs. A torn FAT entry needs a reader |
 | 6. Try | Restart into the new build and use it | [Switch back](#switching-back) |
 | 7. Accept | Verify the new build, then delete the old trees and the incoming copy | Repeat accept |
 
 Steps 1 to 3 and 5 to 7 are today's transaction with a new signed input.
-Step 4 is new: a fragmented kernel adds reads to every later boot. Today
-contiguity is [optional](OFFLINE_UPDATE.md#replaying-guest-cache-loss-without-a-card).
-Refuse the update only if a contiguous copy is impossible and the measured
-boot is slower.
+**Placing the kernel.** The loader reads a split file more slowly, and loses more
+on a zstd kernel than zstd gains. Before writing one of the three files, `place()` in
+`offline.py` and in `bird-rescue.c` asks FAT for its clusters without data
+(`fallocate`) and looks where they are (`FIBMAP`). If they are split, it takes all
+free clusters for a moment to see the holes, picks the first place with the fewest
+pieces, holds only the clusters before it, and asks again. Linux gives clusters out
+in order, so the file lands there. The data is written once, afterwards.
+
+- A split kernel never fails an update or repair, because it starts all the same.
+  The updater and the rescue log report `kernel pieces: N`.
+- The name that holds the holes is `.bird-write-gap`. It is gone before any data is
+  written. After a power cut in between, the next try deletes it first.
+- The new build's updater does the installing, so an update from a build without
+  this gets it too. A repair moves only a file it has to rewrite.
+- Emulated only, 2026-12-22: 12 MB free in 256 KiB holes and one hole that fits gives
+  one piece, for an install, a repair, and after power cuts. Not yet on a handheld.
 
 **Accepting is always explicit.** Deleting the old build cannot be undone, and
 a menu frame alone proves too little. For development, accept after cold and
@@ -452,6 +464,26 @@ affects storage readiness, not necessarily the menu. No 2 KiB layout has been
 tested, and 128 MiB with 2 KiB clusters has too few clusters for FAT32.
 An update cannot resize BIRD, so this choice is fixed once reflashing ends.
 
+## Where this stopped
+
+Development paused on 2026-12-22 with nothing half done. Everything below is on
+`main`, and none of it is on a handheld: A and C run build 13, B build 12.
+
+- **Tested on a host and in emulated consoles:** signed optional parts, the counter
+  while unpacking, a faster keep, and the kernel's place on BIRD.
+- **The rescue tool with parts** passed all 12 cases twice: with parts only in the
+  waiting build, and in both. The five cases that an emulator stall had skipped
+  (stops at kernel writing, tree complete, selector writing, cleanup, bundle gone)
+  are included. That run used `check-rescue-guest.py` with `sign_build(packs=...)`,
+  a `choices.txt`, a missing part and a damaged one. The script is not in the
+  repository but in the project's files, under `update-guests`. `check-update-guest.py` and `check-rescue-guest.py` cover the rest.
+- **To run the emulated checks again:** an Ubuntu 24.04 arm64 kernel 6.8 `Image`, its
+  modules `cqhci`, `sdhci`, `sdhci-pci`, `nls_iso8859-1` and `exfat` in that order, a
+  static arm64 BusyBox, and for the updater an unpacked arm64 Python 3.12 with OpenSSL.
+- **Next:** sign the next build with `--packs`, install it on C through Tools > Update
+  and run the [checks owed](HANDHELD_CHECKS.md). Then the placement comparison and
+  L2+R2 on a disposable card.
+
 ## Order of work
 
 Each step is useful alone and needs neither deferred decision.
@@ -477,7 +509,8 @@ Each step is useful alone and needs neither deferred decision.
 3. **Move the USB slot** to owner data. Check that B and C manifests match.
 4. **Rescue tool.** *Host and guest stages done 2026-12-21*, see
    [rescue tool](#rescue-tool). Next: L2+R2 on a disposable card.
-5. **Placement check** and the fresh-versus-updated boot comparison on C.
+5. **Placement**: [done in the emulated console](#installing-a-build). Left: the
+   fresh-versus-updated boot comparison on C.
 6. **Physical tests** on a disposable card: power cuts around the switch and
    accept, full and fragmented volumes, a SYSTEM that will not mount and a
    kernel that will not start.

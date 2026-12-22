@@ -131,7 +131,7 @@ Watch for these:
 ## 2. On C, first install (safety and sound)
 1. Done on build 11 (2026-12-22): no `deep`, boot, memory, saved volume, volume keys, RetroArch, MPV, a port and a 32-bit client ([results](AUDIO_SESSION.md#on-c)).
 2. Not covered on build 11: sound in DraStic and in a real PSP game (PPSSPP only opened a dummy file), a game queued before boot, headphones in and out during play, lid closed (muted) and open (same level), USB and Bluetooth headsets.
-3. RetroArch: [press to sound](AUDIO_SESSION.md#measuring-it-on-a-unit) at 64, 48 and 40 ms and SDL's default against 1024 samples, speaker and headphones, then pause, fast-forward and rewind. Needs the first build with this `bird-pipewire.patch`. First check that the patch took: in a RetroArch game `chrt -p` or `/proc/PID/task/*/sched` shows its `data-loop.0` at real-time 83 (normal on build 12). The defaults change only after this passes; the code is on branch `dani/project-thread-sp3we6` ([what to watch](AUDIO_SESSION.md#review-of-the-smaller-buffers)).
+3. RetroArch: [press to sound](AUDIO_SESSION.md#measuring-it-on-a-unit) at 64, 48 and 40 ms and SDL's default against 1024 samples, speaker and headphones, then pause, fast-forward and rewind. Needs the first build with this `bird-pipewire.patch`. First check that the patch took: in a RetroArch game `chrt -p` or `/proc/PID/task/*/sched` shows its `data-loop.0` at real-time 83 (normal on build 12). The defaults change only after this passes; the code is `tools/system/sound-48ms.patch` ([what to watch](AUDIO_SESSION.md#review-of-the-smaller-buffers)).
 4. Tools > Bluetooth with Bluetooth off: first frame, D-pad, B returns to the same row. Switch it on, pair a classic pad and the 8BitDo, switch the pad off and on (the row follows), B during a search, X twice forgets.
 5. Atari 2600 and Spectrum 128K: play, leave, resume, listen to the first second for a click.
 6. Core parking (21d896c), after it passed on B: with the lid closed all four cores stay online, and waking is no slower. Read only, change no CPU state by hand.
@@ -255,7 +255,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Kernel start | [KERNEL_SPECIALIZATION](KERNEL_SPECIALIZATION.md#needs-c) | Installed, the total is in the [baseline](BASELINE.md) |
 | Bluetooth | [BLUETOOTH](BLUETOOTH.md#needs-c) | Installed, needs pads |
 | Crash note | [CRASH_LOG](CRASH_LOG.md#device-trial) | Installed. Left: holding the power key |
-| Updater and rescue | [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md#on-c) | Updater works on C and A. Left: hands, a real power cut, repair. With the first build signed with `--packs`: leave a part out, add one through Tools > Update, go back, and time keep, which no longer reads the old build. The counter on the screen must move while it unpacks |
+| Updater and rescue | [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md#on-c) | Updater works on C and A. Left: hands, a real power cut, repair. With the first build signed with `--packs`: leave a part out, add one through Tools > Update, go back, and time keep, which no longer reads the old build. The counter on the screen must move while it unpacks. The update log says `kernel pieces: 1` |
 | Loader start | [LOADER_START](LOADER_START.md#trial-on-b) | Built, needs dani's approval |
 | Deep sleep | [DEEP_SLEEP](DEEP_SLEEP.md#trial-on-b) | Source only, after the loader |
 

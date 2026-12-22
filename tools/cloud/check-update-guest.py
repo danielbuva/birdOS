@@ -153,36 +153,6 @@ int main(int argc, char **argv) {
 }
 """
 
-# Resets the machine once a file appears (+path) or goes away again (-path).
-# Some files live only while they are written, too briefly for a shell loop.
-CUT = r"""
-#include <fcntl.h>
-#include <sched.h>
-#include <stdio.h>
-#include <string.h>
-#include <unistd.h>
-int main(int argc, char **argv) {
-    struct sched_param first = { .sched_priority = 1 };
-    int trigger = open("/proc/sysrq-trigger", O_WRONLY), seen = 0;
-    char stat[64], line[512];
-    snprintf(stat, sizeof(stat), "/proc/%s/stat", argv[2]);
-    sched_setscheduler(0, SCHED_FIFO, &first);
-    for (unsigned n = 1;; n++) {
-        int there = !access(argv[1] + 1, F_OK);
-        seen |= there;
-        if (seen && there == (*argv[1] == '+')) { write(trigger, "b", 1); pause(); }
-        if (n % 256 == 0) {  /* An exited tool stays as a zombie until waited for. */
-            int fd = open(stat, O_RDONLY), size = fd < 0 ? 0 : read(fd, line, sizeof(line) - 1);
-            char *state;
-            close(fd);
-            line[size > 0 ? size : 0] = 0;
-            if (!(state = strrchr(line, ')')) || state[2] == 'Z') return 1;
-        }
-        usleep(2000);  /* Leaves the emulated processor to the tool. */
-    }
-}
-"""
-
 
 class Guest(rescue_guest.Guest):
     def __init__(self, work, kernel, python, busybox, modules):
@@ -210,7 +180,7 @@ class Guest(rescue_guest.Guest):
             shutil.copy(module, self.root/f"modules/{i:02}.ko")
         (self.root/"init").write_text(INIT)
         (work/"press.c").write_text(PRESS)
-        (work/"cut.c").write_text(CUT)
+        (work/"cut.c").write_text(rescue_guest.CUT)
         for name in ("press", "cut"):
             run("aarch64-linux-gnu-gcc", "-O1", "-w", "-static", work/f"{name}.c", "-o", self.root/name)
         for name in ("init", "press", "cut", "bin/busybox", "usr/bin/python3"):
@@ -408,18 +378,27 @@ def main(kernel, python, busybox, *modules):
         check(guest, card, guest.press(card, "AA"), 0, "v2", kept, storage)
         print("ok keep", flush=True)
 
+        # A BIRD nearly full of holes, where only one takes KERNEL whole. Then none.
+        holed, split = copy("holed", fresh), copy("split", fresh)
+        guest.punch(holed, True)
+        guest.punch(split, False)
+        for source, most in ((holed, 1), (split, 9)):
+            card = copy(source.name+"-install", source)
+            text = guest.press(card, "A")
+            check(guest, card, text, 10, "v1", installed, storage)
+            pieces = guest.kernel_pieces(card, "v2")
+            assert 0 < pieces <= most and f"kernel pieces: {pieces}\n" in text, (pieces, most)
+            print(f"ok {card.name}: kernel pieces {pieces}", flush=True)
+        card = work/"holed-install"
+        back = copy("holed-back", card)
+        check(guest, back, guest.press(back, "BA"), 10, "v2", went_back, storage)
+        check(guest, card, guest.press(card, "AA"), 0, "v2", kept, storage)
+        print("ok holed-go-back, holed-keep", flush=True)
+
         def cut(job):
             name, at, keys, source = job
-            for tries in range(5, -1, -1):
-                card = copy(name, source)
-                try:
-                    text = guest.press(card, keys, "cut", at)
-                    break
-                except AssertionError as error:
-                    # The selector's scratch file lives for a moment only, so
-                    # a busy host can miss it. That run cut nothing.
-                    if not tries or "GUEST missed" not in str(error):
-                        raise
+            text = guest.cut(lambda: copy(name, source), f"cut keys={keys}", at)
+            card = work/name
             assert "sysrq: Resetting" in text and "RESULT" not in text, text[-3000:]
             # Use Tools > Update until the new build is kept.
             for _ in range(3):
@@ -429,6 +408,7 @@ def main(kernel, python, busybox, *modules):
                 if found == kept:
                     assert f"STORAGE {STORAGE_SIZE} {storage}\n" in text, text[-3000:]
                     guest.check_after_cut(card)
+                    assert source != holed or guest.kernel_pieces(card, "v2") == 1, name
                     card.unlink()
                     return f"ok {name}"
                 assert "RESULT 10\n" in text or "RESULT 0\n" in text, [
@@ -445,6 +425,8 @@ def main(kernel, python, busybox, *modules):
             "cut-unpacked-gone": "-"+incoming+"build.json"}.items()]
         jobs.append(("cut-keep", "-data/Bird/runtime/v1/"+u.SYSTEM, "A", copy("unkept", fresh)))
         check(guest, jobs[-1][3], guest.press(jobs[-1][3], "A"), 10, "v1", installed, storage)
+        jobs += [("holed-"+name, "+bird-releases/.v2.installing/"+at, "A", holed) for name, at in {
+            "cut-gap": u.GAP, "cut-kernel-writing": u.SCRATCH, "cut-kernel-written": "KERNEL"}.items()]
         with ThreadPoolExecutor(rescue_guest.guest_jobs()) as pool:
             for line in pool.map(cut, jobs):
                 print(line, flush=True)
