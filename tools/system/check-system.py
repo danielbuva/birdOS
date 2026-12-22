@@ -349,7 +349,7 @@ if [ -f /run/bird/boot-watchdog-disarmed ]; then
     test -f /var/log/boot.log
     if grep -q 'Bird autostart step failed:' /var/log/boot.log; then exit 1; fi
     grep -qx 'system.suspendmode=off' /storage/.config/system/configs/system.cfg
-    /flash/bird/bird-policy-check /flash/bird/bird-sleep.conf /storage/.config/sleep.conf.d/sleep.conf
+    cmp /flash/bird/bird-sleep.conf /storage/.config/sleep.conf.d/sleep.conf
     test -x /usr/bin/suspendmode
 fi
 # bird-init is PID 1 (docs/SUPERVISOR.md): the bus starts only on request.
@@ -962,7 +962,8 @@ def initrd(boot, overrides, providers=False, multilib=False, packs=False, native
     buf.extend(record("bird", mode=0o40755))
     for name in ("090-ui_service", "999-export", "bird-controller-profile", "bird-autostart",
                  "bird-fixed-platform.sh", "bird-fixed-controller.sh", "bird-fixed-setup.sh",
-                 "bird-fixed-sway.sh", "bird-fixed-logging.sh", "fixed-storage.sh"):
+                 "bird-fixed-sway.sh", "bird-fixed-logging.sh", "fixed-storage.sh",
+                 "bird-storage-policy.sh"):
         buf.extend(record("bird/" + name, (STOCK / name).read_bytes(), 0o100755))
     for name in ("bird-fixed-gpu-overclock.sh", "bird-fixed-performance.sh",
                  "bird-restore-suspend-policy.sh", "bird-fixed-pico8.sh", "bird-fixed-rumble.sh",

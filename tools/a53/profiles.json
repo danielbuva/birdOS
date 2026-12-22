@@ -32,12 +32,6 @@
       "-fno-unroll-loops"
     ]
   },
-  "bird-hwdb.sh": {
-    "sha256": "d36b40d7d4e6c203c8bd3e728f55fe6e5d3555c9194a869ab1eb70e0c21b1757",
-    "recipe": "mount-storage stages /opt/bird/bird-sha256 to /run/bird/hwdb-sha256 for hits",
-    "scope": "C/C packs1 warm temporary unit, verify fallback and switch_root before promotion",
-    "evidence": "ab1a0e1"
-  },
   "run-content.sh": {
     "sha256": "a2143254d2e1f5fd8a8f5d9100027056a556a85acadb516f0e7a201fde01eabd",
     "recipe": "verified snapshot, exact Gambatte round trip, ignore temporary sleep governors",
