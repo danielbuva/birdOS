@@ -1,0 +1,127 @@
+diff --git a/drivers/gpu/drm/sun4i/sun4i_crtc.c b/drivers/gpu/drm/sun4i/sun4i_crtc.c
+index 18e74047b..8ffc5b867 100644
+--- a/drivers/gpu/drm/sun4i/sun4i_crtc.c
++++ b/drivers/gpu/drm/sun4i/sun4i_crtc.c
+@@ -57,6 +57,25 @@ static int sun4i_crtc_atomic_check(struct drm_crtc *crtc,
+ 	if (engine && engine->ops && engine->ops->atomic_check)
+ 		ret = engine->ops->atomic_check(engine, crtc_state);
+ 
++	/*
++	 * birdOS: a new mode that only moves the front porches at the same
++	 * clock is a retime, not a modeset (as i915 does for its fastset):
++	 * the panel stays on and atomic_flush writes the new totals.
++	 * drm_atomic_helper_check_modeset() already ran, so clearing
++	 * mode_changed here keeps the disable, mode_set and enable away.
++	 */
++	if (!ret && crtc_state->mode_changed && crtc_state->active &&
++	    !crtc_state->active_changed && !crtc_state->connectors_changed) {
++		struct drm_crtc_state *old_state =
++			drm_atomic_get_old_crtc_state(state, crtc);
++
++		if (old_state->active &&
++		    sun4i_tcon0_can_retime(sun4i_crtc_get_encoder(crtc),
++					   &old_state->adjusted_mode,
++					   &crtc_state->adjusted_mode))
++			crtc_state->mode_changed = false;
++	}
++
+ 	return ret;
+ }
+ 
+@@ -88,6 +107,20 @@ static void sun4i_crtc_atomic_flush(struct drm_crtc *crtc,
+ {
+ 	struct sun4i_crtc *scrtc = drm_crtc_to_sun4i_crtc(crtc);
+ 	struct drm_pending_vblank_event *event = crtc->state->event;
++	struct drm_crtc_state *old_state = drm_atomic_get_old_crtc_state(state,
++									 crtc);
++
++	/* A retime from atomic_check: new totals from the next frame. */
++	if (crtc->state->active && old_state->active &&
++	    !drm_atomic_crtc_needs_modeset(crtc->state) &&
++	    !drm_mode_equal(&old_state->adjusted_mode,
++			    &crtc->state->adjusted_mode)) {
++		DRM_DEBUG_DRIVER("Retiming to %d x %d totals\n",
++				 crtc->state->adjusted_mode.crtc_htotal,
++				 crtc->state->adjusted_mode.crtc_vtotal);
++		drm_crtc_wait_one_vblank(crtc);
++		sun4i_tcon0_retime(scrtc->tcon, &crtc->state->adjusted_mode);
++	}
+ 
+ 	DRM_DEBUG_DRIVER("Committing plane changes\n");
+ 
+diff --git a/drivers/gpu/drm/sun4i/sun4i_tcon.c b/drivers/gpu/drm/sun4i/sun4i_tcon.c
+index 566a44b33..8856808f8 100644
+--- a/drivers/gpu/drm/sun4i/sun4i_tcon.c
++++ b/drivers/gpu/drm/sun4i/sun4i_tcon.c
+@@ -736,6 +736,53 @@ void sun4i_tcon_mode_set(struct sun4i_tcon *tcon,
+ }
+ EXPORT_SYMBOL(sun4i_tcon_mode_set);
+ 
++/*
++ * birdOS: a mode that differs from the running one only in its front
++ * porches, at the same pixel clock, needs only new totals. The dot clock,
++ * the PLL, the sync widths and the back porches (which the BASIC1 and
++ * BASIC2 "backporch" fields hold together) stay, so the panel never goes
++ * off and its controller is never set up again. Only TCON0's RGB output
++ * qualifies; every other output keeps the full modeset.
++ */
++bool sun4i_tcon0_can_retime(const struct drm_encoder *encoder,
++			    const struct drm_display_mode *old,
++			    const struct drm_display_mode *new)
++{
++	if (!encoder || encoder->encoder_type != DRM_MODE_ENCODER_NONE)
++		return false;
++	if ((old->flags | new->flags) & (DRM_MODE_FLAG_INTERLACE |
++					 DRM_MODE_FLAG_DBLSCAN))
++		return false;
++
++	return old->clock == new->clock &&
++	       old->flags == new->flags &&
++	       old->hdisplay == new->hdisplay &&
++	       old->vdisplay == new->vdisplay &&
++	       old->hsync_end - old->hsync_start ==
++	       new->hsync_end - new->hsync_start &&
++	       old->htotal - old->hsync_start == new->htotal - new->hsync_start &&
++	       old->vsync_end - old->vsync_start ==
++	       new->vsync_end - new->vsync_start &&
++	       old->vtotal - old->vsync_start == new->vtotal - new->vsync_start;
++}
++
++/* Called during vertical blank: the totals then apply from the next frame. */
++void sun4i_tcon0_retime(struct sun4i_tcon *tcon,
++			const struct drm_display_mode *mode)
++{
++	regmap_update_bits(tcon->regs, SUN4I_TCON0_CTL_REG,
++			   SUN4I_TCON0_CTL_CLK_DELAY_MASK,
++			   SUN4I_TCON0_CTL_CLK_DELAY(sun4i_tcon_get_clk_delay(mode, 0)));
++	regmap_write(tcon->regs, SUN4I_TCON0_BASIC1_REG,
++		     SUN4I_TCON0_BASIC1_H_TOTAL(mode->crtc_htotal) |
++		     SUN4I_TCON0_BASIC1_H_BACKPORCH(mode->crtc_htotal -
++						    mode->crtc_hsync_start));
++	regmap_write(tcon->regs, SUN4I_TCON0_BASIC2_REG,
++		     SUN4I_TCON0_BASIC2_V_TOTAL(mode->crtc_vtotal * 2) |
++		     SUN4I_TCON0_BASIC2_V_BACKPORCH(mode->crtc_vtotal -
++						    mode->crtc_vsync_start));
++}
++
+ static void sun4i_tcon_finish_page_flip(struct drm_device *dev,
+ 					struct sun4i_crtc *scrtc)
+ {
+diff --git a/drivers/gpu/drm/sun4i/sun4i_tcon.h b/drivers/gpu/drm/sun4i/sun4i_tcon.h
+index 98bee2bd9..8c789e437 100644
+--- a/drivers/gpu/drm/sun4i/sun4i_tcon.h
++++ b/drivers/gpu/drm/sun4i/sun4i_tcon.h
+@@ -300,6 +300,13 @@ void sun4i_tcon_mode_set(struct sun4i_tcon *tcon,
+ void sun4i_tcon_set_status(struct sun4i_tcon *crtc,
+ 			   const struct drm_encoder *encoder, bool enable);
+ 
++/* birdOS: change the RGB panel's refresh without turning it off. */
++bool sun4i_tcon0_can_retime(const struct drm_encoder *encoder,
++			    const struct drm_display_mode *old,
++			    const struct drm_display_mode *new);
++void sun4i_tcon0_retime(struct sun4i_tcon *tcon,
++			const struct drm_display_mode *mode);
++
+ extern const struct of_device_id sun4i_tcon_of_table[];
+ 
+ #endif /* __SUN4I_TCON_H__ */

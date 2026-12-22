@@ -54,6 +54,10 @@ patch -p1 --fuzz=0 </recipe/h700-uart.patch
 patch -p1 --fuzz=0 </recipe/axp717-reason.patch
 patch -p1 --fuzz=0 </recipe/small-tables.patch
 patch -p1 --fuzz=0 </recipe/rodata-blocks.patch
+# A mode that only moves the panel's front porches at the same clock is a
+# retime: new totals in vertical blank, no panel off and on
+# (docs/DISPLAY_REFRESH_PROPOSAL.md). Nothing qualifies without panel_rates=1.
+patch -p1 --fuzz=0 </recipe/h700-retime.patch
 # Run the resource paths from the actual patched driver.
 phy=drivers/phy/allwinner/phy-sun4i-usb.c
 sed -n '/ret = clk_prepare_enable(phy->clk);/,/if (phy->pmu && data->cfg->hci_phy_ctl_clear)/{
@@ -98,9 +102,10 @@ cp -a vendor/packages/linux-firmware/kernel-firmware/extra-firmware/panels exter
 # at that rate takes it (bird-refresh.patch, docs/DISPLAY_REFRESH_PROPOSAL.md):
 # GB, GBC and GBA (mGBA, Gambatte); SNES (snes9x); Mega Drive and Sega CD
 # (Genesis Plus GX); DS, and the PC Engine core's 59.82; 50 Hz PAL (Nestopia,
-# PCSX ReARMed, snes9x PAL); PAL Mega Drive. Off by default: entering and
-# leaving such a game is then a full panel off and on (about 0.25 s each way,
-# estimated), so no record ships until launch and return are measured on B.
+# PCSX ReARMed, snes9x PAL); PAL Mega Drive. Each record keeps the 26 MHz
+# clock and moves only the front porches, so h700-retime.patch switches with
+# new totals and the panel on. Off by default until launch and return are
+# measured on B against a build without records (dani, 2026-12-22).
 panel_rates=0
 if [ "$panel_rates" = 1 ]; then
     for panel in external-firmware/panels/anbernic,rg34xx-sp{,-v2}-panel.panel; do
@@ -111,8 +116,8 @@ if [ "$panel_rates" = 1 ]; then
         done
     done
     sha256sum -c - <<'EOF'
-a1cdd18b6cbab81264d97dbf634db2cef53c8288c35c9454dd6e1168a4a99435  external-firmware/panels/anbernic,rg34xx-sp-panel.panel
-69623cd1311fe32c0222d3aaee190c171f0affec74a9dcd08a29fad92b7b3f0f  external-firmware/panels/anbernic,rg34xx-sp-v2-panel.panel
+e5cfba44b0c0d6a0f306b9789e4fd320167d6231bf5cbc42318ced2c20f3a744  external-firmware/panels/anbernic,rg34xx-sp-panel.panel
+67ae27ac2f37f54c7adc51677e02786943fa5f746b90d44a660851a2b6373d7d  external-firmware/panels/anbernic,rg34xx-sp-v2-panel.panel
 EOF
 else
     sha256sum -c - <<'EOF'

@@ -97,12 +97,13 @@ int main(void)
     drmModeModeInfo stock[] = { m(26000, 47, 720, 480), m(52000, 47, 720, 480) };
     drmModeModeInfo other[] = { m(26000, 47, 720, 480), m(26200, 57, 640, 480) };
     drmModeModeInfo near[] = { m(26000, 47, 720, 480), m(26150, 57, 720, 480) };
-    /* All the console records kernel.sh can add (panel-timing.py pick). */
-    drmModeModeInfo all[] = { m(26000, 47, 720, 480), m(52000, 47, 720, 480), m(27000, 50, 720, 480),
-        m(26400, 49, 720, 480), m(26400, 59, 720, 480), m(26880, 63, 720, 480), m(24000, 63, 720, 480),
-        m(24000, 58, 720, 480) };
-    all[2].vtotal = 554; all[3].vtotal = 539; all[4].vtotal = 534; all[5].vtotal = 542;
-    all[6].vtotal = 579; all[7].vtotal = 586;
+    /* All the console records kernel.sh can add (panel-timing.py pick):
+     * 26 MHz, only the front porches moved. */
+    drmModeModeInfo all[] = { m(26000, 47, 720, 480), m(52000, 47, 720, 480), m(26000, 60, 720, 480),
+        m(26000, 58, 720, 480), m(26000, 45, 720, 480), m(26000, 54, 720, 480), m(26000, 62, 720, 480),
+        m(26000, 63, 720, 480) };
+    all[2].vtotal = 527; all[3].vtotal = 525; all[4].vtotal = 535; all[5].vtotal = 530;
+    all[6].vtotal = 628; all[7].vtotal = 631;
 
     CHECK(pick(GBA, 0, v1, 3) == 2);
     CHECK(pick(GB, 0, v1, 3) == 2);
