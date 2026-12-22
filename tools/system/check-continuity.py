@@ -1,6 +1,6 @@
 """A resumed game continues with the same pictures and samples. Inputs are all authored.
 
-check-continuity.py stella|fuse|gearsystem|genesis_plus_gx CORE OBSERVE...
+check-continuity.py stella|fuse|gearsystem|genesis_plus_gx|beetle_pce_fast CORE OBSERVE...
 
 The pinned cores saved the machine but not the sound still on its way to the
 speaker, and Gearsystem not even the sound chip, so a resumed game played
@@ -102,20 +102,41 @@ def sega(game_gear):
     return bytes(code).ljust(32768, b"\0")
 
 
-# Cores whose block sits where the pinned build never looks, so both builds read
-# both states: tag, bytes after it, whether an older state is as long, whether the
-# picture survives one, and the games.
+def trailing(tag, tail=0, same_size=False):
+    # values, their length, the tag, then `tail` bytes the pinned build ends with
+    def cut(state):
+        end = len(state) - tail
+        assert state[end - 8:end] == tag, "no continuity tag"
+        length, = struct.unpack_from("<I", state, end - 12)
+        start = end - 12 - length
+        return start, end - 12, end - 12, state[:start] + bytes(end - start if same_size else 0) + state[end:]
+    return cut
+
+
+def section(state):
+    # The last of Beetle's sections, a 32-byte name, its size and one value with
+    # its own name and size. The header holds the length of the whole state.
+    start = state.rindex(b"BIRDSND1".ljust(32, b"\0"))
+    older = bytearray(state[:start])
+    struct.pack_into("<I", older, 20, start)
+    return start + 36 + 1 + state[start + 36] + 4, len(state), start + 32, bytes(older)
+
+
+# For the cores that append to a state of the pinned build: where the values start
+# and end, where their length is, and the state as the pinned build makes it. Then
+# whether the picture survives that older state, and the games.
 BLOCKS = {
-    "gearsystem": (b"birdSMS1", 8, False, True, lambda: (
+    "gearsystem": (trailing(b"birdSMS1", 8), True, lambda: (
         ("Check.sms", sega(False)), ("Check.gg", sega(True)))),
     # Its states have one size and end in unused space.
-    "genesis_plus_gx": (b"birdGEN1", 0, True, False, lambda: (
+    "genesis_plus_gx": (trailing(b"birdGEN1", same_size=True), False, lambda: (
         ("Check.md", frame_roms.rom("md")), ("Check.sms", sega(False)), ("Check.gg", sega(True)))),
+    "beetle_pce_fast": (section, True, lambda: (("Check.pce", frame_roms.rom("pce")),)),
 }
 
 
 def blocks(kind, folder, core, command):
-    tag, tail, same_size, same_picture, games = BLOCKS[kind]
+    cut, same_picture, games = BLOCKS[kind]
     for name, data in games():
         rom = folder / name
         rom.write_bytes(data)
@@ -128,11 +149,7 @@ def blocks(kind, folder, core, command):
             assert original == observe(command, core, rom, folder, "play", warm)
 
             state = path.read_bytes()
-            end = len(state) - tail
-            assert state[end - 8:end] == tag, "no continuity tag"
-            length, = struct.unpack_from("<I", state, end - 12)
-            start = end - 12 - length
-            older = state[:start] + (bytes(end - start) if same_size else b"") + state[end:]
+            start, end, size, older = cut(state)
             path.write_bytes(older)
             old = observe(command, core, rom, folder, "read", warm, path)
             assert picture(old) == picture(original) or not same_picture
@@ -140,8 +157,8 @@ def blocks(kind, folder, core, command):
 
             for broken in (
                 state[:-1], state[1:], older[:-1], older[1:], state[-1000:], state[-8:], state + b"\0",
-                state[:end - 12] + struct.pack("<I", 3) + state[end - 8:],
-                state[:start] + b"\xff" * length + state[start + length:],
+                state[:size] + b"\3\0\0" + state[size + 3:],
+                state[:start] + b"\xff" * (end - start) + state[end:],
             ):
                 path.write_bytes(broken)
                 observe(command, core, rom, folder, "read", warm, path, refused=True)
