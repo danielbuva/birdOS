@@ -389,6 +389,7 @@ docker run --platform linux/arm64 --rm --pull never --network "$network" --init 
     -v "$repo/tools/a53/bluez-probe.c:/tools/a53/bluez-probe.c:ro" \
     -v "$repo/tools/a53/core-probe.c:/tools/a53/core-probe.c:ro" \
     -v "$repo/tools/a53/core-observe.c:/tools/a53/core-observe.c:ro" \
+    -v "$repo/tools/a53/frame_roms.py:/tools/a53/frame_roms.py:ro" \
     -v "$repo/tools/retroarch:/tools/retroarch:ro" -v "$here:/tools/system:ro" \
     -v "$repo/configurator/build-packs.py:/project/configurator/build-packs.py:ro" \
     -v "$repo/configurator/build-catalog.py:/project/configurator/build-catalog.py:ro" \

@@ -39,7 +39,7 @@ CORES = {
     "mednafen_pce_fast": ("pce", 0x1fd, ("audio",)),
     "gearsystem": ("sms", 0x1fd, ()),
     "mgba": ("gba", 0xdfd, ("audio", "battery", "state")),
-    "genesis_plus_gx": ("md", 0xfff, ("audio", "battery", "ram", "state")),
+    "genesis_plus_gx": ("md", 0xfff, ("battery",)),
 }
 
 

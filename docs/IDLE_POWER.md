@@ -222,11 +222,11 @@ row shows the value read when Tools opens, so a change over SSH shows too.
 Before the card is ready the press only says so. The slot launcher does not
 dim yet.
 
-**For the supervisor, before installing:** `bird-dev watch` starts udevd for a
-`change` event on any device with a udev record. If the backlight has one,
-every dim and wake would run udevd for 30 seconds, as brightness keys may
-already do. Skip `backlight` next to `power_supply` in `watch()`; nothing here
-listens for it. `trial.py` saves and restores raw brightness, so run
+**Verified source, not device (task 76):** `bird-dev watch` now ignores
+`change` events for `backlight` and `power_supply`, avoiding a udevd start
+or timer reset from those events. The netlink reception itself still
+wakes the reader. Confirm actual dim/wake behavior and power on a matched
+hardware trial. `trial.py` saves and restores raw brightness, so run
 `bird-dim off` before a trial.
 
 ## The lowest clock probably helps nobody

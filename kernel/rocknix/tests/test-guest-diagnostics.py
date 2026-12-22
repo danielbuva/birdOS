@@ -39,7 +39,7 @@ with patch.dict(os.environ, {}, clear=True):
             mock.assert_not_called()
     with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {
             "QEMU_GUEST_LOG_DIR": d, "QEMU_GUEST_TIMEOUT": "42"}):
-        parent = Path(d)
+        parent = Path(d).resolve()
         logs = set()
         for status, state in [(0, "returned"), (124, "timeout"), (137, "killed-137"), (-9, "killed-signal")]:
             def process(args, *, stdin, stdout, stderr):
