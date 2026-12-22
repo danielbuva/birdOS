@@ -13,7 +13,9 @@ is how each one gets its answer.
 1. **Moving a thread saves no energy by itself.** All four cores share one
    clock and one voltage, and without a CPU idle driver an idle core only stops
    its clock (source). A cycle costs the same on every core, and packing work
-   onto fewer cores turns nothing off.
+   onto fewer cores turns nothing off. That changes only outside games if
+   [idle cores power down](IDLE_POWER.md#idle-cores-that-power-down) one day; in a
+   game no core loses power.
 2. **Only two things save CPU energy:** fewer cycles, or the same cycles at a
    lower voltage. The lowest voltage ends at 1008 MHz on B, where a cycle
    costs two thirds of what it costs at 1416 (model). **The busiest thread

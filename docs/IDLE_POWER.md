@@ -27,9 +27,9 @@ been measured on a battery.** Wakeups are counts, not energy.
 - **Backlight.** Probably the largest load at the menu (estimate). The menu
   now [dims it](#menu-dimming).
 - **CPU.** Linux has no CPU idle driver here, so an idle core only stops its
-  clock and never loses power. Deeper states stay off the table until the
-  [reset](SOURCE_SYSTEM_HANDOFF.md#reset-evidence) is explained. The tick does
-  stop when a core is idle.
+  clock and never loses power. A state that takes its power is
+  [written, not in a build](#idle-cores-that-power-down). The tick does stop when a
+  core is idle.
 - **GPU.** The menu draws without it. Panfrost suspends it 50 ms after the
   last job (source). Check that it really is suspended.
 - **Wi-Fi and Bluetooth.** Both drivers load about a second after the menu is
@@ -41,6 +41,124 @@ been measured on a battery.** Wakeups are counts, not energy.
 - **USB.** The cable detector uses interrupts on this chip, no polling
   (source). The host controllers load at boot for accessories. Check whether
   they suspend with nothing attached.
+
+## Idle cores that power down
+
+**Host and guest only, 2026-12-22. Not in any build, never run on a unit.** Today
+an idle core stops its clock and keeps leaking. The chip can also take the power
+off one core at a time. [nuubOS](https://github.com/nuubcore/nuubOS) does that on
+an RG CubeXX, the same chip: at an idle menu its cores were without power 74 to
+78% of the time, 92% with the screen off (its figures, `7be237d`). It measured
+time, not battery, and so far nobody has measured battery.
+
+| Who | Pays | Gets |
+| --- | --- | --- |
+| A game | Nothing worth a decision: about 100 more instructions on a wake from a timer, about 0.1 µs (estimate), and fewer instructions per sleep than today (guest). No core loses power | Nothing |
+| Menu, reader, films, music | The first work on a sleeping core starts later. Declared at up to 0.5 ms, probably far less (estimate), unmeasured | Cores 1 to 3 without power while idle. What that saves is unknown |
+| A press at the menu | Nothing, if the launcher runs on core 0 | - |
+| Standby from the menu | Nothing | The same, for longer |
+| Standby in a game | Nothing | Nothing. The frozen game still holds the cores |
+| A card without the option | The same 0.1 µs. The state stays off in the kernel | Nothing |
+
+### How it is kept away from games
+
+1. **Core 0 never uses it.** Every interrupt from the pad, the screen, sound and
+   the card goes there.
+2. **The kernel starts with it off** on every core, unlike Linux and nuubOS, which
+   use it from the middle of the start on
+   ([h700-cpu-idle.patch](../tools/system/h700-cpu-idle.patch)). Only a card with
+   the option turns it on, for cores 1 to 3, after the menu is usable.
+3. **A game holds a zero latency request.** While `/dev/cpu_dma_latency` is open
+   with 0 written to it, Linux keeps every core on the clock stop. The write
+   also wakes the cores that are down. The kernel ends the request with the
+   process that holds it, so a crash can't leave it behind.
+4. **The launch owner holds it**, not the game, from before the frontend starts
+   until it has ended: `bird-run.h`, and `run-content.sh` for its fallback.
+   RetroArch, PSP, DS and ports are games. MPV and the reader are not and don't
+   get it. A frontend that forgets, or a port we don't build, is covered too.
+5. **The launcher runs on core 0** on a card with the option. It is a real-time
+   thread, and Linux leaves those on the core they last ran on, which could be one
+   without power. That needs one call when it first goes idle, not at the start.
+
+Points 3 to 5 are not written. `bird-run.h` opens the file close-on-exec, writes a
+32-bit 0 and closes it once the game's scope has ended. The script does the same
+with `exec 9>/dev/cpu_dma_latency; echo 0 >&9`. These two files wait for the birdOS project,
+which owns them; the third only makes sense once B shows a gain.
+
+### What we did not take over from nuubOS and Linux
+
+- **One set of firmware code for both sleeps.** nuubOS has no deep sleep. Ours
+  comes on top of [birdOS's](DEEP_SLEEP.md), so there is one loader to approve.
+- **A loader without it must change nothing.** Linux would register the state on
+  today's loader and then have every idle core ask in vain, without ever
+  sleeping. The patch makes the driver step back instead.
+- **Its own wake-up timer.** A core without power loses its timer, and Linux then
+  borrows another core's, which so has to stay up. Mainline's `timer0` node
+  frees it. [cpu-idle.dtso](../tools/system/cpu-idle.dtso) has it, nuubOS doesn't.
+- **The times are a guess.** 100 µs in, 500 µs out and 5 ms to be worth it are
+  nuubOS's declared values. [core-wake](../tools/a53/README.md#core-wake-isolated-lab-only)
+  measures the real one on B, and then the overlay gets it.
+- **Still nuubOS's:** the firmware sets up the core's interrupt controller part
+  again on each wake. It may be possible to leave out. Not without a unit.
+
+### The firmware
+
+[idle/build.sh](../kernel/uboot-fast/idle/build.sh) takes the output of
+[sleep/build.sh](../kernel/uboot-fast/sleep/build.sh) and adds
+[tfa-cpu-idle.patch](../kernel/uboot-fast/idle/tfa-cpu-idle.patch).
+
+| BL31 | Bytes | Ends at |
+| --- | ---: | --- |
+| Without either | 45,161 | |
+| Deep sleep | 65,641 | |
+| Idle cores | 45,161 | `0x40012000` |
+| **Both, for the loader** | **65,641** | `0x40017000`, limit `0x40040000` (256 KiB) |
+
+Host, Ubuntu's GCC 13.3, built twice alike. The sizes don't grow because each
+part is padded to whole pages. With the flag off, both earlier files come out
+byte for byte. The Mac's compiler gives other bytes and another digest.
+
+The chip exists with two versions of the block that powers cores. The firmware
+reads which one it is and handles both.
+[cpu-idle.py](../kernel/uboot-fast/check/cpu-idle.py) runs the real BL31 in an
+emulator and plays that block: both versions, core 0 to 3, with and without deep
+sleep. Going down is about 3,390 instructions, coming back 826, of which 235
+run without the data cache. The time the power itself needs is not in that.
+
+**For the birdOS project:** build the deep sleep loader with
+`SLEEP_BL31=OUT/bl31-both.bin` instead of `bl31.bin`, so dani approves one digest
+for both. Nothing uses the new part until a kernel asks. If the deep sleep trial
+fails, `bl31-idle.bin` stands alone.
+
+### In a kernel
+
+[check-cpu-idle-guest.sh](../tools/cloud/check-cpu-idle-guest.sh) runs the default
+kernel with the patch on four emulated cores. Without the state nothing
+registers. With it, no core uses it during the start, core 0 never does, cores 1
+to 3 do once asked, none does while a game's request is held, and it comes back
+when the holder ends.
+
+| Instructions | Today | State off | State on | Held for a game |
+| --- | ---: | ---: | ---: | ---: |
+| One sleep and wake, all of the core's work | 31,800 | 25,900 | 14,400 | 26,900 |
+| From the core's own timer to the thread | 5,700 | 5,800 | 6,600 | 5,800 |
+
+Today's kernel lets one more tick run before it stops it, which is where the
+larger first number comes from (source). QEMU never takes the power away, so "state on"
+leaves out saving and restoring the core.
+
+### The restarts on C
+
+It neither explains them nor is cleared by them:
+[what this says about C](C_RESTART.md#what-powering-down-idle-cores-says-about-it).
+The state cycles a core's power many times a second, so it stays off C whatever
+B shows, until dani decides otherwise.
+
+### Before it can be an option
+
+It is in the configurator as `idle-cores`, hidden. The steps on B are
+[B22](HANDHELD_CHECKS.md#3-on-b-speed-and-power). Drop all of it if ten minutes at
+the menu show no difference in battery voltage: then it is only risk.
 
 ## Standby core parking
 

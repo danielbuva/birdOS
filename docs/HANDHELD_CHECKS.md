@@ -186,6 +186,15 @@ load a save made on the other setting and hear whether the sound comes back.
   3. Tools > RECENT GAMES through 18, 36, OFF and 9, with a restart at OFF: Menu does nothing. At 9 the games played meanwhile are there.
   4. Start a game and hold power until it is off within two seconds. The earlier games are all listed.
   5. `bird-nav-latency.py -n 40 --button menu` against the D-pad on the same build. Then `bird-bench.py` for boot, launch and return against build 12, with the list shown and hidden: no change expected, launch perhaps a little shorter.
+- **B22 Idle cores that power down (trial loader and kernel, B only, never C):** [why and how](IDLE_POWER.md#idle-cores-that-power-down). After the loader trials of `direct` and deep sleep. The loader needs dani's yes by its digest.
+  1. Before anything is built: `cat /sys/devices/soc0/revision` on A, B and C, read only. Note the low three bits in [C_RESTART](C_RESTART.md#what-powering-down-idle-cores-says-about-it).
+  2. Build with the canonical compiler: `sleep/build.sh`, `idle/build.sh`, then the loader with `SLEEP_BL31=OUT/bl31-both.bin`. `SLEEP_INPUTS=DIR python3 kernel/rocknix/tests/test-uboot-cpu-idle.py` passes. The kernel gets h700-cpu-idle.patch and both display trees cpu-idle.dtso. Start it from USB first, like deep sleep.
+  3. The new kernel on **today's** loader: `/sys/devices/system/cpu/cpuidle/current_driver` says `none`, and boot, menu and a game are as before.
+  4. On the trial loader the driver is `psci_idle`, `cpu1/cpuidle/state1/default_status` is `disabled`, and `usage` stays 0 on all four cores through boot and a game. Deep sleep still passes its own trial.
+  5. `core-wake` on cores 1, 2 and 3, first at a fixed clock, then on `ondemand`. `timer_us` and `wake_us` in `rest` against `off` is the real cost of a wake: put it into cpu-idle.dtso in place of 500. `held` equals `off`, or games can't have it.
+  6. `idle_power.py OUT.json base rest=1`, unplugged, menu, default rounds. The cores are without power most of the time, and the voltage is higher than `base` by more than the arms' own spread. If not, drop the whole thing.
+  7. `bird-nav-latency.py` with the launcher on core 0 and the state on, against `base`: no slower. G1 in Gambatte, Snes9x and N64 with the request held (`exec 9>/dev/cpu_dma_latency; echo 0 >&9` in a shell that stays open): no change, and `play-trace` shows `powered_down_pct` 0 and no more late pictures, ABBA.
+  8. An hour at the menu with the state on at a fixed clock, then an hour on `ondemand`. No restart, no hang, clean kernel log. Any restart: stop, keep the crash log, write it in C_RESTART.
 - **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).
 
 ## 4. Later

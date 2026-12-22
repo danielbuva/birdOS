@@ -199,6 +199,20 @@ bash tools/cloud/check-play-trace-guest.sh IMAGE
 
 QEMU counts cycles while a core sleeps, so its counters and costs mean nothing.
 
+## Idle cores guest
+
+[check-cpu-idle-guest.sh](check-cpu-idle-guest.sh) checks who uses the
+[idle power-down state](../../docs/IDLE_POWER.md#idle-cores-that-power-down) and
+counts what a sleep and a wake cost. It needs the default kernel with
+[h700-cpu-idle.patch](../system/h700-cpu-idle.patch) and
+`SERIAL_AMBA_PL011_CONSOLE`, `dtc` and `fdtoverlay`, and takes a few seconds:
+
+```sh
+bash tools/cloud/check-cpu-idle-guest.sh IMAGE
+```
+
+No core loses power there, so it says nothing about energy or time.
+
 ## Boot order guest
 
 [h700-qemu.patch](h700-qemu.patch) adds an RG34XX-SP board to QEMU 8.2.2. It
