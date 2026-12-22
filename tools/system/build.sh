@@ -283,8 +283,14 @@ if [[ $cmd = system*-test ]]; then
     exit 0
 fi
 if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $cmd = native-update-test || $cmd = native-boot-test ]]; then
-    guest=$(mktemp -d)
-    trap 'rm -rf "$guest"' EXIT
+    if [[ -n ${BIRD_GUEST_DIR:-} ]]; then
+        # release.sh signs a build from the tree these checks used.
+        guest=$BIRD_GUEST_DIR
+        mkdir "$guest"
+    else
+        guest=$(mktemp -d)
+        trap 'rm -rf "$guest"' EXIT
+    fi
     docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
         "$image" bash -ec 'cd /work
         tar cf - -C root init.template -C /work/root/target usr/bin/busybox usr/lib/{ld-linux-aarch64.so.1,libc.so.6,libm.so.6,libresolv.so.2} \

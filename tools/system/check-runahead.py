@@ -36,7 +36,7 @@ CORES = {
     "nestopia": ("nes", 0x1fd, ()),
     "snes9x": ("snes", 0xfff, ()),
     "gambatte": ("gb", 0x1fd, ("audio", "state")),
-    "mednafen_pce_fast": ("pce", 0x1fd, ("audio",)),
+    "mednafen_pce_fast": ("pce", 0x1fd, ()),
     "gearsystem": ("sms", 0x1fd, ()),
     "mgba": ("gba", 0xdfd, ("audio", "battery", "state")),
     "genesis_plus_gx": ("md", 0xfff, ("battery",)),

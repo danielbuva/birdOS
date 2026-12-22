@@ -9,8 +9,8 @@ it as the only sound change of its build, so a fault can be traced to it.
 Two copies of the work, so neither depends on the other:
 
 - Branch `dani/project-thread-sp3we6`, everything in place. Keep it until the
-  update lands. Its last commit is the [48 ms and SDL sound defaults](AUDIO_SESSION.md#review-of-the-smaller-buffers),
-  which are a separate trial: leave that commit out here.
+  update lands. The [48 ms and SDL sound defaults](AUDIO_SESSION.md#review-of-the-smaller-buffers)
+  are a separate trial with their own patch, and not in it.
 - On `main`: `tools/system/pipewire-{alloca,midi,tables}.patch` (the three PipeWire
   patches), `pipewire-locks.sh`, and `pipewire-1.6.12.patch`, which wires them in:
   `git apply tools/system/pipewire-1.6.12.patch`. No build reads any of them. The
@@ -18,6 +18,9 @@ Two copies of the work, so neither depends on the other:
 
 Delete these files and this one when the update lands. Its findings then belong in
 [AUDIO_SESSION](AUDIO_SESSION.md).
+
+`tools/system/pipewire-trial.sh` tries the update on B without a full build. It works in
+the guest; its build on the Mac has not been run.
 
 ## 1. Compute the two archive locks
 

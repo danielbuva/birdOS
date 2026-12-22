@@ -5,6 +5,9 @@ to a card or started on a unit, and dani has approved none. No normal
 build makes one. `bird-standby` knows how to use deep sleep, but does nothing
 new on today's loader, which does not offer it.
 
+**Saved for a later cycle:** it needs dani at B, and the trial of the
+[faster loader start](LOADER_START.md) comes first.
+
 dani decides whether it stays, by [what it adds to latency](#latency).
 
 ## The decision for dani
@@ -52,7 +55,7 @@ the clock wakes it.
 | Part | Where | Origin |
 | --- | --- | --- |
 | BL31 support | [tfa-system-suspend.patch](../kernel/uboot-fast/sleep/tfa-system-suspend.patch) | ROCKNIX `001-allwinner-h616-psci-system-suspend.patch` by kailashrs, BSD-3-Clause |
-| Stub | fetched, plus [stub-wake-tick.patch](../kernel/uboot-fast/sleep/stub-wake-tick.patch) | [h700-suspend-stub](https://github.com/MagnominusGit/h700-suspend-stub) `712653d1`, GPL-2.0-or-later |
+| Stub | [stub.tgz](../kernel/uboot-fast/sleep/stub.tgz), plus [stub-wake-tick.patch](../kernel/uboot-fast/sleep/stub-wake-tick.patch) | [h700-suspend-stub](https://github.com/MagnominusGit/h700-suspend-stub) `712653d1`, GPL-2.0-or-later |
 | Build of both | [sleep/build.sh](../kernel/uboot-fast/sleep/build.sh) | birdOS |
 | Policy | [bird-deep.h](../tools/system/bird-deep.h) in `bird-standby` | birdOS |
 | Kernel parts, if needed | [h700-sleep.patch](../tools/system/h700-sleep.patch), [h700-sleep.dtso](../tools/system/h700-sleep.dtso) | ROCKNIX 0158, 0159, 0161 to 0163, GPL-2.0 |
@@ -236,9 +239,9 @@ lid open and the battery between 20% and 60%.
 
 1. **Build on the Mac.** `IN` holds `uboot.tgz` and `atf.tgz` from
    [boot.sources](../tools/system/boot.sources), `gcc-asm.patch` (ROCKNIX's
-   `000-use-gcc-for-asm.patch` from `patches.tgz`) and `stub.tgz` from
-   h700-suspend-stub at `712653d11230b2450061ddb8e25f31e072da7a48`, packed as
-   shown in `sleep/build.sh`. `build.sh` checks all four digests.
+   `000-use-gcc-for-asm.patch` from `patches.tgz`) and a copy of
+   [stub.tgz](../kernel/uboot-fast/sleep/stub.tgz), the stub's unchanged source at
+   `712653d11230b2450061ddb8e25f31e072da7a48` with its licence. `build.sh` checks all four digests.
    Run it twice in the container of `jump/build.sh`, with its toolchain mount
    and `CROSS_COMPILE=aarch64-rocknix-linux-gnu-`, and compare:
 

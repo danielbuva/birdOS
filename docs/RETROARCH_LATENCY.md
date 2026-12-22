@@ -110,7 +110,7 @@ ways, with 432 to 449 button changes:
 | **Snes9x** | exact | exact | exact | exact | exact | none |
 | **Gearsystem**, [patched](#what-our-patches-add-to-the-state) | exact | exact | exact | exact | exact | none |
 | Genesis Plus GX, patched | exact | exact | differs | exact | exact | Battery, frame 3 to 53, byte 1, by design |
-| Beetle PCE Fast | exact | differs | exact | exact | exact | Sound, frame 1, byte 0 |
+| **Beetle PCE Fast**, patched | exact | exact | exact | exact | exact | none |
 | Gambatte | exact here | differs | exact | exact here | differs | Sound, frame 1, byte 0. State byte 250 |
 | mGBA | exact | differs | run-ahead only | exact | differs | Sound, frame 1, byte 0. State byte 306 |
 
@@ -133,7 +133,7 @@ where marked):
 
 | Core | Missing from the state |
 | --- | --- |
-| Beetle PCE Fast | The sound buffer and each channel's last output level. With both back, every byte is exact (**confirmed**) |
+| Beetle PCE Fast | The sound buffer and each channel's last output level. **Fixed**, see below |
 | Gambatte | The same two, and the counters that decide when a picture is skipped. With them back, the two homebrew games tried with preemptive frames are exact (**confirmed**). The authored game still has a small sound difference on one frame in five. Saving also nudges the sound unit |
 | Gearsystem | The sound chip's registers. Loading any state resets it (`Audio::LoadState`), so music stops until the game writes to the chip again. **Fixed**, see below |
 | Genesis Plus GX | Battery RAM, so a hidden frame's writes stay in the save (**confirmed**), and how long the FM chip stays busy, which shifts the 68000's timing. All but the battery is **fixed**, see below |
@@ -207,6 +207,7 @@ damaged state, or one of the wrong length, is refused before the running game ch
 | --- | --- | --- | --- |
 | Gearsystem ([patch](../tools/system/gearsystem-state.patch)) | The sound chip's registers and running counters, the tail of its samples and the filter: 368 bytes before the header. The volume that goes with the FM unit is set again too | Loads. As before, the sound chip is silent until the game writes to it. The FM unit was always complete | Loads as an older one |
 | Genesis Plus GX ([patch](../tools/system/genesis-state.patch)) | FM busy time and last output, the 68000's bus refresh and prefetch, waiting volume changes, the tail of the samples, the pads' line and 6-button counters, the interlace field: 872 bytes in the unused end of its fixed-size state | Loads, and plays on better than before (next paragraph) | Loads as an older one |
+| Beetle PCE Fast ([patch](../tools/system/pce-fast-state.patch)) | Each channel's last output level, the first channel's pitch as the second one bent it, the tail of the samples, the CD's last levels: one more section at the end, 286 bytes | Loads. As before, the sound in flight starts over | Loads as an older one |
 
 **Loading any state froze the Mega Drive's HV counter** until the game set the video mode
 again: the reset inside the load latches it, and restoring the registers skips the step
@@ -222,11 +223,16 @@ worth it on B (check B19), the battery can go into just the states that RetroArc
 run-ahead (`RETRO_SAVESTATE_CONTEXT_RUNAHEAD_SAME_INSTANCE`): they never reach the
 card. Serial EEPROM chips and the Mega CD would need the same first.
 
+**The pinned PC Engine core changed the machine before it found a state unfit.** It now
+compares every section, name and size with a state of the running game first. CD games
+use the same code but weren't tried, because that takes a system card.
+
 [check-continuity.py](../tools/system/check-continuity.py) runs in the core recipe: an
 authored game saves, another process loads the state, and all 240 following frames
 must match in picture and sound. For Gearsystem that is a Master System game with
 notes held on the sound chip and the FM unit, and a Game Gear game in stereo. Genesis
-Plus GX plays those two and the lab's Mega Drive game.
+Plus GX plays those two and the lab's Mega Drive game, Beetle PCE Fast the lab's
+PC Engine game.
 (**Guest**, 2026-12-22.)
 
 ## A SNES file may not end the program

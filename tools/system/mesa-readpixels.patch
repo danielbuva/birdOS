@@ -2,21 +2,70 @@ Read pixels into a buffer object on the GPU.
 
 Panfrost asks for no blit-based transfers, which also turns off the shader
 that fills a pixel buffer. glReadPixels then waited for the GPU and untiled
-the picture through uncached memory. Take the shader path for buffers only.
+the picture through uncached memory. Take the shader path for buffers only,
+and only for 8-bit RGBA.
+
+A texel buffer holds 65536 pixels on Panfrost, and Mesa quietly falls back
+above that. Read a larger area in bands of rows, all in one batch. Panfrost
+also described such an image by its whole buffer instead of the bound range,
+which wraps in a 16-bit field and drops writes.
+
+Mesa's shader never said what type it stores. The Mali compiler picks the
+register format from that, took 16-bit floats, and wrote green pixels.
 
 --- a/src/mesa/state_tracker/st_cb_readpixels.c
 +++ b/src/mesa/state_tracker/st_cb_readpixels.c
-@@ -441,7 +441,8 @@
+@@ -249,8 +249,7 @@
+ 
+    success = st_pbo_draw(st, &addr, fb.width, fb.height);
+ 
+-   /* Buffer written via shader images needs explicit synchronization. */
+-   pipe->memory_barrier(pipe, PIPE_BARRIER_ALL);
++   /* The caller issues the barrier once every part is drawn. */
+ 
+ fail:
+    /* Unbind all because st/mesa won't do it if the current shader doesn't
+@@ -435,7 +434,9 @@
     st_validate_state(st, ST_PIPELINE_UPDATE_FB_STATE_MASK);
     st_flush_bitmap_cache(st);
  
 -   if (!st->prefer_blit_based_texture_transfer) {
 +   if (!st->prefer_blit_based_texture_transfer &&
-+       !(st->pbo.download_enabled && pack->BufferObj)) {
++       !(st->pbo.download_enabled && pack->BufferObj &&
++         format == GL_RGBA && type == GL_UNSIGNED_BYTE)) {
        goto fallback;
     }
  
-@@ -493,6 +494,10 @@
+@@ -486,14 +487,34 @@
+    }
+ 
+    if (st->pbo.download_enabled && pack->BufferObj) {
+-      if (try_pbo_readpixels(st, rb,
+-                             _mesa_fb_orientation(ctx->ReadBuffer) == Y_0_TOP,
+-                             x, y, width, height,
+-                             format, src_format, dst_format,
+-                             pack, pixels))
++      /* A texel buffer holds a limited number of pixels, less a little for
++       * the alignment of its start. Read a larger area in bands of rows. They
++       * write different ranges, so they share one batch and one barrier. */
++      const GLint stride = _mesa_image_row_stride(pack, width, format, type);
++      const GLint row_pixels = pack->RowLength > 0 ? pack->RowLength : width;
++      const GLsizei rows = pack->Invert ? height :
++         MAX2(1, ((GLint)ctx->Const.MaxTextureBufferSize - 64) / row_pixels);
++      GLsizei row = 0;
++
++      while (row < height &&
++             try_pbo_readpixels(st, rb,
++                                _mesa_fb_orientation(ctx->ReadBuffer) == Y_0_TOP,
++                                x, y + row, width, MIN2(rows, height - row),
++                                format, src_format, dst_format,
++                                pack, (GLubyte *)pixels + row * stride))
++         row += rows;
++
++      /* Buffer written via shader images needs explicit synchronization. */
++      if (row > 0)
++         pipe->memory_barrier(pipe, PIPE_BARRIER_ALL);
++      if (row >= height)
           return;
     }
  
@@ -27,3 +76,30 @@ the picture through uncached memory. Take the shader path for buffers only.
     if (needs_integer_signed_unsigned_conversion(ctx, format, type)) {
        goto fallback;
     }
+--- a/src/mesa/state_tracker/st_pbo.c
++++ b/src/mesa/state_tracker/st_pbo.c
+@@ -558,7 +558,9 @@
+                             zero,
+                             result,
+                             nir_imm_int(&b, 0),
+-                            .image_dim = GLSL_SAMPLER_DIM_BUF);
++                            .image_dim = GLSL_SAMPLER_DIM_BUF,
++                            .src_type =
++                               nir_get_nir_type_for_glsl_base_type(type[conversion]));
+    } else {
+       nir_variable *color =
+          nir_create_variable_with_location(b.shader, nir_var_shader_out,
+--- a/src/gallium/drivers/panfrost/pan_cmdstream.c
++++ b/src/gallium/drivers/panfrost/pan_cmdstream.c
+@@ -1777,8 +1777,10 @@
+ 
+       if (is_buffer) {
+          pan_pack(bufs + (i * 2) + 1, ATTRIBUTE_BUFFER_CONTINUATION_3D, cfg) {
++            /* The bound range, not the whole buffer: the field has 16 bits,
++             * and a larger buffer would wrap and drop writes. */
+             cfg.s_dimension =
+-               rsrc->base.width0 / util_format_get_blocksize(image->format);
++               image->u.buf.size / util_format_get_blocksize(image->format);
+             cfg.t_dimension = cfg.r_dimension = 1;
+          }
+ 

@@ -1,0 +1,336 @@
+diff --git a/kernel/rocknix/tests/gamepad/init.c b/kernel/rocknix/tests/gamepad/init.c
+index 0ce0ad10..584ccb7e 100644
+--- a/kernel/rocknix/tests/gamepad/init.c
++++ b/kernel/rocknix/tests/gamepad/init.c
+@@ -12,6 +12,7 @@
+ #include <sys/ioctl.h>
+ #include <sys/mount.h>
+ #include <sys/reboot.h>
++#include <sys/wait.h>
+ #include <time.h>
+ #include <unistd.h>
+ 
+@@ -141,6 +142,103 @@ static double stick(int interval)
+ 	return period;
+ }
+ 
++static void want(int fd, unsigned long types)
++{
++	struct input_mask mask = { EV_SYN, sizeof(types), (unsigned long)&types };
++	need(!ioctl(fd, EVIOCSMASK, &mask));
++}
++
++static int scans(int ms)
++{
++	int first = conversions();
++	wait_ms(ms);
++	return conversions() - first;
++}
++
++static int reader(const char *path)
++{
++	int fd = open(path, O_RDONLY | O_NONBLOCK);
++	need(fd >= 0);
++	return fd;
++}
++
++/* The sticks are read only while somebody listens to them. The menu and the
++ * controls daemon ask for buttons, everything else keeps the default. */
++static void check_demand(int chosen)
++{
++	const unsigned long keys = 1UL << EV_SYN | 1UL << EV_KEY;
++	const char *event0 = "/dev/input/event0";
++	struct input_absinfo axis;
++	int value, first, game, daemon;
++
++	need(scans(100));
++	want(pad, keys);
++	need(!scans(200));
++	daemon = reader(event0);
++	want(daemon, keys);
++	need(!scans(200));
++	drive(3, 1);
++	need(event(EV_KEY, &value, 100) && value == 1);
++	drive(3, 0);
++	need(event(EV_KEY, &value, 100) && value == 0);
++
++	/* A game sees where the stick is now, not where the menu left it. */
++	put(BENCH "sample", 2600);
++	first = conversions();
++	game = reader(event0);
++	need(conversions() >= first + 4);
++	need(!ioctl(game, EVIOCGABS(ABS_X), &axis) && axis.value);
++	need(scans(100));
++	put(POLL, 0);
++	need(!scans(100));
++	put(POLL, chosen);
++	need(scans(100));
++	/* Listening to no axis is the same as not listening to axes. */
++	unsigned long none = 0;
++	struct input_mask axes = { EV_ABS, sizeof(none), (unsigned long)&none };
++	need(!ioctl(game, EVIOCSMASK, &axes) && !scans(100));
++	none = 1UL << ABS_X;
++	need(!ioctl(game, EVIOCSMASK, &axes) && scans(100));
++	close(game);
++	need(!scans(200));
++	put(BENCH "sample", 2000);
++
++	/* A joydev reader has no mask, so it counts. Writes to poll do not. */
++	game = reader("/dev/input/js0");
++	need(scans(100));
++	close(game);
++	need(!scans(100));
++	put(POLL, 0);
++	put(POLL, chosen);
++	need(!scans(100));
++	put("/sys/class/input/event0/device/inhibited", 1);
++	put("/sys/class/input/event0/device/inhibited", 0);
++	need(!scans(100));
++
++	/* Killed games never clean up. Race opens, masks, poll and exits. */
++	for (int i = 0; i < 4; i++) {
++		if (fork()) continue;
++		for (int n = 0; n < 60; n++) {
++			int fd = reader(i & 1 ? event0 : "/dev/input/js0");
++			if (i & 1) want(fd, n & 1 ? keys : ~0UL);
++			if (i == 3) put(POLL, n % 3 ? chosen : 0);
++			wait_ms(rand() % 40 / 10.0);
++			if (n < 59) close(fd);
++		}
++		_exit(0);
++	}
++	while (wait(&value) > 0) need(!value);
++	put(POLL, chosen);
++	need(!scans(200));
++	close(daemon);
++
++	/* The last masked reader leaves nothing behind for the next one. */
++	close(pad);
++	pad = reader(event0);
++	need(scans(100));
++	puts("sticks rest without a reader");
++}
++
+ int main(void)
+ {
+ 	double press[N], release[N];
+@@ -225,8 +323,10 @@ int main(void)
+ 	wait_ms(50);
+ 	need(conversions() == before);
+ 	put(POLL, chosen);
+-	if (CHECK_SCANS)
++	if (CHECK_SCANS) {
+ 		need(period < 8);
++		check_demand(chosen);
++	}
+ 	printf("%d rounds repeated after a stall\n", redone);
+ 	puts("PASS gamepad guest");
+ 	reboot(RB_POWER_OFF);
+diff --git a/kernel/rocknix/tests/launcher-runtime-host.c b/kernel/rocknix/tests/launcher-runtime-host.c
+index e6d7d1ef..8ce58895 100644
+--- a/kernel/rocknix/tests/launcher-runtime-host.c
++++ b/kernel/rocknix/tests/launcher-runtime-host.c
+@@ -58,6 +58,9 @@ static long fake_syscall_trace[FAKE_SYSCALL_TRACE_MAX];
+ static unsigned fake_syscall_trace_count;
+ static long fake_ioctl_result;
+ static unsigned fake_ioctl_calls;
++static unsigned fake_mask_calls;
++static int fake_mask_valid;
++static int fake_mask_refused;
+ static long fake_write_result;
+ static unsigned fake_file_writes;
+ static int fake_close_error, fake_directory_error;
+@@ -169,6 +172,16 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
+         return result;
+     }
+     if (number == 29) {
++        if ((u64)a1 == EVIOCSMASK) {
++            const struct input_mask *mask = (const struct input_mask *)a2;
++            /* Buttons and reports only, for the descriptor being kept. */
++            fake_mask_valid = a0 == input_fd && mask->type == EV_SYN &&
++                              mask->codes_size == sizeof(u64) &&
++                              *(const u64 *)mask->codes ==
++                                  ((1UL << EV_SYN) | (1UL << EV_KEY));
++            fake_mask_calls++;
++            return fake_mask_refused ? -EIO_LINUX : 0;
++        }
+         fake_ioctl_calls++;
+         return fake_ioctl_result;
+     }
+@@ -292,6 +305,9 @@ static void reset_fake_file(long open_result, const char *payload,
+     fake_unlinked_launch_request = 0;
+     fake_ioctl_result = -EBADF_LINUX;
+     fake_ioctl_calls = 0;
++    fake_mask_calls = 0;
++    fake_mask_valid = 0;
++    fake_mask_refused = 0;
+     fake_write_result = 0;
+     fake_file_writes = 0;
+     fake_close_error = fake_directory_error = 0;
+@@ -1111,7 +1127,8 @@ static int run_event_driven_input_discovery_tests(void) {
+     input_fd = -1;
+     ok &= check(open_fixed_input() == 0 && input_fd == 70 &&
+                     fake_syscall_trace_count >= 1U && fake_syscall_trace[0] == 56 &&
+-                    fake_syscall_trace_count == 1U + fake_clock_calls &&
++                    fake_syscall_trace_count == 2U + fake_clock_calls &&
++                    fake_mask_calls == 1U && fake_mask_valid &&
+                     fake_inotify_init_calls == 0U && fake_inotify_add_calls == 0U &&
+                     only_fixed_input_opened(1U) &&
+                     fake_close_calls == 0U && fake_ppoll_calls == 0U &&
+@@ -1119,6 +1136,16 @@ static int run_event_driven_input_discovery_tests(void) {
+                 "ready gamepad required more than one open");
+     abandon_input();
+ 
++    /* A kernel may refuse the mask. The controls still work. */
++    reset_fake_file(-ENOENT, 0, 0);
++    fake_mask_refused = 1;
++    set_fake_open_script(open_results, 1U);
++    input_fd = -1;
++    ok &= check(open_fixed_input() == 0 && input_fd == 70 &&
++                    fake_mask_calls == 1U,
++                "refused stick mask rejected the controller");
++    abandon_input();
++
+     /* The node can arrive after the speculative probe but before the watch. */
+     reset_fake_file(-ENOENT, 0, 0);
+     fake_close_calls = 0U;
+diff --git a/launcher/bird-launcher.c b/launcher/bird-launcher.c
+index 74ee7b47..1a42b9aa 100644
+--- a/launcher/bird-launcher.c
++++ b/launcher/bird-launcher.c
+@@ -69,6 +69,8 @@ typedef signed long s64;
+ #define FB_TYPE_PACKED_PIXELS 0U
+ #define FB_VISUAL_TRUECOLOR 2U
+ 
++#define EVIOCSMASK 0x40104593UL
++#define EV_SYN 0x00
+ #define EV_KEY 0x01
+ #define BTN_SOUTH 304
+ #define BTN_EAST 305
+@@ -6810,6 +6812,22 @@ static void load_recent_and_update_view(void) {
+ /* The built-in gamepad is always this node: the kernel numbers it before
+  * /init runs and no other device can take the number
+  * (docs/KERNEL_SPECIALIZATION.md, "Kernel entry to /init"). */
++struct input_mask {
++    u32 type;
++    u32 codes_size;
++    u64 codes;
++};
++
++/* The menu uses buttons only. Telling evdev so lets the kernel stop reading
++ * the sticks until another reader opens the pad (h700-sticks.patch). A kernel
++ * that refuses the mask keeps the previous behaviour. */
++static void ignore_sticks(int fd) {
++    static const u64 types = (1UL << EV_SYN) | (1UL << EV_KEY);
++    struct input_mask mask = {EV_SYN, sizeof(types), (u64)&types};
++
++    (void)sys_ioctl(fd, EVIOCSMASK, &mask);
++}
++
+ static int try_fixed_input(void) {
+     input_fd = (int)fixed_open(BIRD_DEVICE_INPUT_NODE, O_RDONLY | O_NONBLOCK);
+     if (input_fd < 0) {
+@@ -6818,6 +6836,7 @@ static int try_fixed_input(void) {
+     }
+     BIRD_PROFILE_INPUT_OPENED();
+     input_ready_ms = boot_ms();
++    ignore_sticks(input_fd);
+     return 0;
+ }
+ 
+diff --git a/launcher/slot-launcher.c b/launcher/slot-launcher.c
+index c5360d23..06b7c88e 100644
+--- a/launcher/slot-launcher.c
++++ b/launcher/slot-launcher.c
+@@ -73,6 +73,8 @@ typedef signed long s64;
+ #define FB_TYPE_PACKED_PIXELS 0U
+ #define FB_VISUAL_TRUECOLOR 2U
+ 
++#define EVIOCSMASK 0x40104593UL
++#define EV_SYN 0x00
+ #define EV_KEY 0x01
+ #define BTN_SOUTH 304
+ #define BTN_EAST 305
+@@ -7178,6 +7180,22 @@ static void load_favorites_and_update_view(void) {
+ /* The built-in gamepad is always this node: the kernel numbers it before
+  * /init runs and no other device can take the number
+  * (docs/KERNEL_SPECIALIZATION.md, "Kernel entry to /init"). */
++struct input_mask {
++    u32 type;
++    u32 codes_size;
++    u64 codes;
++};
++
++/* The menu uses buttons only. Telling evdev so lets the kernel stop reading
++ * the sticks until another reader opens the pad (h700-sticks.patch). A kernel
++ * that refuses the mask keeps the previous behaviour. */
++static void ignore_sticks(int fd) {
++    static const u64 types = (1UL << EV_SYN) | (1UL << EV_KEY);
++    struct input_mask mask = {EV_SYN, sizeof(types), (u64)&types};
++
++    (void)sys_ioctl(fd, EVIOCSMASK, &mask);
++}
++
+ static int try_fixed_input(void) {
+     input_fd = (int)fixed_open(BIRD_DEVICE_INPUT_NODE, O_RDONLY | O_NONBLOCK);
+     if (input_fd < 0) {
+@@ -7186,6 +7204,7 @@ static int try_fixed_input(void) {
+     }
+     BIRD_PROFILE_INPUT_OPENED();
+     input_ready_ms = boot_ms();
++    ignore_sticks(input_fd);
+     return 0;
+ }
+ 
+diff --git a/tools/cloud/check-gamepad-guest.sh b/tools/cloud/check-gamepad-guest.sh
+index 68e56954..b0559803 100755
+--- a/tools/cloud/check-gamepad-guest.sh
++++ b/tools/cloud/check-gamepad-guest.sh
+@@ -19,6 +19,8 @@ mkdir -p "$out/root/sys" "$out/root/dev"
+ if [[ ! -s $src/.config ]]; then
+     [[ ! -e $linux/.config ]] || { echo "$linux must be unconfigured (make mrproper)" >&2; exit 2; }
+     cp -al "$linux" "$src"
++    # patch replaces the files it changes, so the shared tree stays as it was.
++    patch -s -d "$src" -p1 --fuzz=0 <"$repo/tools/system/h700-sticks.patch"
+     sed -i '$a obj-y += bird-bench.o rocknix-singleadc-joypad.o' "$joy/Makefile"
+ fi
+ while read -r from to; do
+@@ -36,11 +38,11 @@ if [[ ! -s .config ]]; then
+     scripts/config \
+         -e SMP -d PREEMPT_LAZY -e PREEMPT -e HZ_300 -e HIGH_RES_TIMERS -e NO_HZ_IDLE -e MULTIUSER -e POSIX_TIMERS \
+         -e PRINTK -e BUG -e TTY -e SERIAL_AMBA_PL011 -e SERIAL_AMBA_PL011_CONSOLE -e BINFMT_ELF \
+-        -e BLK_DEV_INITRD -e SYSFS -e DEVTMPFS -e ARM_PSCI_FW -e INPUT -e INPUT_EVDEV \
++        -e BLK_DEV_INITRD -e SYSFS -e DEVTMPFS -e ARM_PSCI_FW -e INPUT -e INPUT_EVDEV -e INPUT_JOYDEV \
+         -e INPUT_JOYSTICK -e INPUT_FF_MEMLESS -e IIO -e PWM -e GPIOLIB -e IRQ_SIM -e EPOLL -e GPIO_SIM -e CONFIGFS_FS \
+         -e DEBUG_KERNEL -e PROVE_LOCKING -e DEBUG_ATOMIC_SLEEP
+     make -s olddefconfig
+-    for option in HZ_300 PREEMPT HIGH_RES_TIMERS INPUT_EVDEV INPUT_FF_MEMLESS IIO PWM IRQ_SIM \
++    for option in HZ_300 PREEMPT HIGH_RES_TIMERS INPUT_EVDEV INPUT_JOYDEV INPUT_FF_MEMLESS IIO PWM IRQ_SIM \
+         PROVE_LOCKING; do
+         grep -qx "CONFIG_$option=y" ".config" || { echo "missing $option" >&2; exit 1; }
+     done
+diff --git a/tools/system/h700-gamepad.c b/tools/system/h700-gamepad.c
+index ba3cbb79..1ef3f21e 100644
+--- a/tools/system/h700-gamepad.c
++++ b/tools/system/h700-gamepad.c
+@@ -473,6 +473,8 @@ static int setup_sticks(struct device *dev, struct gamepad *pad)
+ 	 * Users may slow it to 10 or pause it at 0 through sysfs. */
+ 	input_set_poll_interval(pad->input, 3);
+ 	input_set_max_poll_interval(pad->input, 10);
++	/* Buttons are interrupts, so with no stick reader the poll can rest. */
++	input_set_poll_axes_only(pad->input);
+ 	return 0;
+ }
+ 
+diff --git a/tools/system/kernel.sh b/tools/system/kernel.sh
+index 71600611..dc684e95 100644
+--- a/tools/system/kernel.sh
++++ b/tools/system/kernel.sh
+@@ -49,6 +49,7 @@ patch -p1 --fuzz=0 </recipe/h700-power.patch
+ cp /recipe/axp717-charge.h drivers/power/supply/
+ patch -p1 --fuzz=0 </recipe/h700-usb.patch
+ patch -p1 --fuzz=0 </recipe/h700-pll.patch
++patch -p1 --fuzz=0 </recipe/h700-sticks.patch
+ patch -p1 --fuzz=0 </recipe/h700-codec.patch
+ patch -p1 --fuzz=0 </recipe/h700-uart.patch
+ patch -p1 --fuzz=0 </recipe/axp717-reason.patch

@@ -2205,3 +2205,29 @@ PUAE is not covered. Its restore runs up to two frames inside
 `retro_unserialize`, so on a blank AROS disk the first frame after a load
 has no picture and later changes arrive about two frames early. That
 needs a restore at the frame boundary, a separate change.
+
+### Optional PSP and DS route review (task 75, source)
+
+**Analysis** of `171d94f8`; no new guest trace or physical timing.
+The existing native owner timings above are different evidence.
+
+| Route | Already fixed before launch | Live work to retain | Reviewable candidate |
+| --- | --- | --- | --- |
+| PSP | H700 renderer/wrapper selection, immutable defaults/resources and language link; first-use profile is deliberately lazy | Preserve actual user INI, custom profile compatibility, provider and audio/display readiness, state/store and scope ownership | In legacy fallback the pinned wrapper does eight settings lookups and independently rewrites seven INI keys. One parse plus unchanged-byte detection may remove needless writes, without changing precedence, achievement setup, lazy first use or native warm route. |
+| DS | Selected immutable provider and built-in controller data; user profile only seeded when missing | Check actual per-title save/state store, BIOS and custom mapper; compare three config values before writing; start mapper and provider in owned session | Native compatibility guard and DS starter each read mutable system.cfg. Consider one per-session snapshot preserving exact per-title/global and fallback precedence; keep all real storage/conflict checks. |
+
+Sources: [install-providers](../tools/system/install-providers.sh),
+[console recipe](../tools/system/console.sh),
+[initial config](../tools/system/userconfig.sh),
+[native owner](../tools/system/bird-run.h), and the pinned ROCKNIX
+PSP wrapper plus the current DS starter. The native owner waits for
+the full application contract for PSP/DS, starts the kiosk, checks
+live audio state, creates an authorized child/scope, waits for
+readiness and restores volume with a bounded asynchronous helper.
+Those are live session duties, not fixed hardware discovery.
+Split non-libretro routes remain with the existing authenticated
+legacy owner. No bypass, change to production launcher, caching of
+mutable user choices or profile pre-copy at boot. Confirm from
+normal guest trace and matched first picture/audio/selection bytes
+before owner changes; internal closed-provider file traces remain
+unmeasured.

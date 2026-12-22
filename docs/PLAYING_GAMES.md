@@ -77,7 +77,8 @@ from the one 24 MHz crystal (`ccu-sun50i-h616.c`). RetroArch's rate control
 corrects for two independent clocks, which this handheld doesn't have on its own speaker and
 headphones. The sound PLL has a fraction with 131,072 steps, so it can be set to a core's
 own rate, such as 32,040 or 32,768 Hz times the codec's divider, to better than 0.5 ppm (arithmetic). Then
-nothing is resampled: that is 50,000 to 72,000 of RetroArch's 170,000 to 260,000 instructions a frame.
+nothing is resampled: that is 50,000 to 72,000 of the 130,000 to 180,000 instructions a frame that RetroArch
+still spends outside the core ([counts and the rates of the cores](FRAME_LATENCY.md#does-anything-have-to-be-resampled)).
 Whether the PLL can be moved without a click is **unknown**.
 
 **4. The program is small** (host). A throwaway C program of under 100 lines played six pinned cores. It
@@ -111,7 +112,7 @@ menu (always alive) ───────────> menu layer ────�
 | --- | --- | --- |
 | Buttons | `bird-play` | Reads the built-in pad once a frame as one word of bits, as late as possible. Hotkeys are a mask on that word. Another pad is an event, and costs nothing until it comes. The menu stops listening while a game is in front and drops what is queued when it returns |
 | Emulator | `bird-play`, a libretro core as today | One process for each game. A crash, a leak or a bad game file ends there |
-| Picture | The core writes into the buffer on the panel | One buffer and no flip in play. A core that can't is copied line by line |
+| Picture | The core writes into the buffer on the panel | One buffer and no flip in play. A core that can't is copied line by line. [Which of the seven can](FRAME_LATENCY.md#which-cores-can-draw-into-a-buffer-they-are-given) |
 | Sound | `bird-play` writes into the codec's own ring | At the core's rate, with no server, thread or resampler. A USB, Bluetooth or HDMI output goes through PipeWire as today, and a plugged one takes over in play |
 | Time | `bird-play` | One timer a frame, set from the panel's clock |
 | Menu over a game | The launcher | Its page shows only the panel it needs: go on, save, load, disc, speed, screen, options, leave. `bird-play` tells it which options the core has |

@@ -21,7 +21,7 @@ index fb8658b..d6a63b4 100644
 +static bool bird_exact_core(const char *path)
 +{
 +   static const char *const exact[] = {
-+      "gearsystem", "nestopia", "snes9x"
++      "beetle_pce_fast", "gearsystem", "nestopia", "snes9x"
 +   };
 +   const char *name = path_basename_nocompression(path ? path : "");
 +   size_t i;

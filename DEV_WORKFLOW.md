@@ -86,6 +86,9 @@ runs before any release file is used and needs a working kernel and
 `unit-ui.py shot FILE.png` reads its screen, for checking menus without anyone
 at the console. The menu remembers its selection, so take a shot before
 counting presses. It does not test the switches or how the panel is mounted.
+`tools/system/unit-game.py gambatte FILE -n 5` starts and leaves a game as the
+menu does and times both. `tools/system/unit-restart.py N` times restarts,
+including the shutdown, reset and loader that `bird-bench.py` can't see.
 
 ### Waking the screen
 

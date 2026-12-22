@@ -4,7 +4,7 @@
 # 1 is the starting point of 2026-12-22, not the result of a test.
 a5200	1	-	20b8a29e140a6610942d1e6adcbed8ddec3f4738859df53da7e910bb30d01fe7
 beetle_ngp	1	ngp-flash.patch,ngp-lineage.patch	3bb0d392a95b5e1aac252504d41ae9df328f1fecfe78b8853794895fbf917e04
-beetle_pce_fast	1	-	09258e7ac0ee9f8920850d571b135aee5a83c5ad26def523eb72bee35ab50450
+beetle_pce_fast	1	pce-fast-state.patch	ac325c666acc28ee32d6ccf4c0cc445018dcb843d5e5be48cb04fe75a7f7985f
 beetle_vb	1	-	0c3d2836e7d2993b5a8580ee144dc44b5975645f913974d44347cb2942fb3417
 beetle_wswan	1	-	9d431dbc6694732a299a27de02ad9d0f937237a90b7b5d0e3920e0fa3bdad2d0
 cap32	1	-	6582e2805dea3f14672e182e7c177b16b986a365dca5c7a1cb78801802cde471

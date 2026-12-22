@@ -12,7 +12,7 @@ FAST = Path(__file__).resolve().parents[2] / "uboot-fast"
 INPUTS = Path(os.getenv("SLEEP_INPUTS", "/nonexistent"))
 os.environ.setdefault("CROSS_COMPILE", "aarch64-linux-gnu-")
 
-files = [INPUTS / name for name in ("uboot.tgz", "atf.tgz", "stub.tgz", "gcc-asm.patch")]
+files = [INPUTS / "uboot.tgz", INPUTS / "atf.tgz", FAST / "sleep/stub.tgz", INPUTS / "gcc-asm.patch"]
 missing = [tool for tool in (os.environ["CROSS_COMPILE"] + "gcc", "swig", "flex", "bison", "make",
                              os.getenv("QEMU_AARCH64", "qemu-system-aarch64")) if not shutil.which(tool)]
 missing += [f"SLEEP_INPUTS/{path.name}" for path in files if not path.is_file()]

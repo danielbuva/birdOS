@@ -144,6 +144,10 @@ one() (
         genesis_plus_gx)
             sed -i 's/\r$//' core/state.[ch] core/system.[ch] core/sound/sound.[ch] core/input_hw/gamepad.[ch] libretro/libretro.c
             patch -p1 --fuzz=0 </recipe/genesis-state.patch ;;
+        # Each channel's last level and the sound still on its way. Look before a load.
+        beetle_pce_fast)
+            sed -i 's/\r$//' mednafen/pce_fast/pcecd.h
+            patch -p1 --fuzz=0 </recipe/pce-fast-state.patch ;;
         # A game file may be refused, but never end the frontend.
         snes9x) patch -p1 --fuzz=0 </recipe/snes9x-load.patch ;;
         # Load a state right after saving one, as undo does.
@@ -267,7 +271,7 @@ one() (
         "$CC" -O2 -I"$work" /tools/a53/core-observe.c -ldl -o "$work/observe"
         python3 -B "/recipe/check-$core.py" "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"
     fi
-    if [[ $core = stella || $core = fuse || $core = gearsystem || $core = genesis_plus_gx ]]; then
+    if [[ $core = stella || $core = fuse || $core = gearsystem || $core = genesis_plus_gx || $core = beetle_pce_fast ]]; then
         "$CC" -O2 -I"$work" /tools/a53/core-observe.c -ldl -o "$work/observe"
         python3 -B /recipe/check-continuity.py "$core" "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"
     fi
