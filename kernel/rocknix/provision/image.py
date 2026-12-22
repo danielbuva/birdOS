@@ -10,14 +10,19 @@ import struct
 import subprocess
 import sys
 import tempfile
+import types
 
 from FATtools import Volume, mkfat
 
 import growable
 from layout import geometry, tables, STORAGE, LEGACY_STORAGE, BOOT_MIB, TRIAL_BOOT_MIB
-from payload import prepare, ROOT, run, ENV, digest
+from payload import prepare, stage_source_loader, ROOT, run, ENV, digest
 
 MB = 1 << 20
+
+# FATtools takes the first 256 upper-case pairs from the host's code page, which
+# makes the card depend on the build machine and pairs é with Ú. Use Unicode.
+mkfat.locale = types.SimpleNamespace(getpreferredencoding=lambda *_: "iso8859_1")
 
 
 def linux(work, script):
@@ -149,8 +154,47 @@ def empty_data(work, layout):
     return data
 
 
+# The clean first-boot storage of our own system (tools/system). The older
+# ROCKNIX release chain has its own seed in payload.prepare.
+SOURCE_SEED = "82c37386a7b8b03c7cf5836894caba32af88627cdde16082d89e34adc3d92383"
+
+
+def stage_signed(bundle, public, seed, loader, loader_sha, start, work, data):
+    """Lay out a signed one-build bundle exactly as the updater would leave it."""
+    import offline
+    desc = offline.verify_build(bundle, public)
+    if digest(seed) != SOURCE_SEED:
+        raise ValueError("clean source storage required")
+    if loader_sha != offline.LOADER:
+        raise ValueError("a signed build takes the one supported loader")
+    boot, release = work/"boot", desc["release"]
+    tree, runtime = offline.paths(boot, data, release)
+    shutil.copytree(bundle/"boot", tree)
+    shutil.copytree(bundle/"runtime", runtime)
+    shutil.copytree(tree/"extlinux", boot/"extlinux")
+    (boot/"bird").mkdir()
+    for name in ("mount-storage.sh", "SYSTEM"):
+        (boot/name).touch()
+    for source, target in zip(offline.BUILD_MEMBERS, offline.described(data, release)):
+        shutil.copyfile(bundle/source, target)
+    shutil.copyfile(seed, data/STORAGE)
+    stage_source_loader(loader, loader_sha, work/"uboot.bin", start)
+    if offline.installed_build(boot, data, public) != desc:
+        raise ValueError("staged build differs from its signed description")
+    return release
+
+
 def assemble(args, work):
     parts = geometry(args.layout, args.sectors, boot_mib=args.boot_mib)
+    if args.signed:
+        data = empty_data(work, args.layout)
+        release = stage_signed(args.build, args.signed, args.storage, args.fresh_loader,
+                               args.loader_sha256, parts["BIRD"].start, work, data)
+        if args.growable:
+            shutil.copyfile(args.growable, work/"boot/bird-grow")
+        size = assemble_files(work, parts, args.output, host_fs=args.host_fs, grow=bool(args.growable))
+        print("Verified", args.layout, release, "populated prefix", size, "bytes", flush=True)
+        return
     seed = args.storage
     system = args.system
     fresh_loader = (args.fresh_loader, args.loader_sha256) if args.fresh_loader else None
@@ -283,7 +327,12 @@ if __name__ == "__main__":
                    help="FAT32 capacity for a new image (larger trial is layout A only)")
     p.add_argument("--growable", type=Path, metavar="BIRD_GROW",
                    help="built bird-grow: a layout A image that fills any larger card on its first start")
+    p.add_argument("--signed", type=Path, metavar="PUBLIC",
+                   help="build is a signed one-build bundle: verify it with these keys (SYSTEM comes from it)")
     args = p.parse_args()
+    if args.signed and (args.layout != "A" or not args.fresh_loader or args.providers or args.rescue_key
+                        or args.usb_public_key or args.game):
+        p.error("--signed takes layout A and --fresh-loader, and nothing that would change the build")
     if bool(args.fresh_loader) != bool(args.loader_sha256):
         p.error("--fresh-loader and --loader-sha256 must be used together")
     if args.fresh_loader and (args.usb_public_key or args.usb_slot or args.game):

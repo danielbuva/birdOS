@@ -383,6 +383,24 @@ extents, exact file sets and SHA-256 values. The same checker refused a
 synthetic extra ROM and altered contents at an allowed DATA path. The
 current growable-image checker covers the separate first-start sizing path.
 
+### Image from a signed build
+
+`image.py --signed PUBLIC` takes a signed one-build bundle (`build.json`,
+`build.sig`, `boot/`, `runtime/`), checks it with that trust file and lays the
+card out as the updater would leave it, description included, so the card can
+take later updates. It takes the one supported loader and the clean source
+storage by digest, and refuses anything that would alter the build. The
+`system` argument is unused:
+
+```sh
+python3 -B kernel/rocknix/provision/image.py A 4489216 BUNDLE - storage.ext4 out.img \
+  --signed trust.pubs --fresh-loader loader.bin --loader-sha256 SHA256 \
+  --boot-mib 128 --growable bird-grow
+```
+
+The exFAT upper-case table is fixed to Unicode. FATtools would otherwise take it
+from the build machine's code page and pair é with Ú.
+
 ### Finished-image privacy check
 
 **Host / alpha gate:** use a Linux machine with FATtools, mtools,
