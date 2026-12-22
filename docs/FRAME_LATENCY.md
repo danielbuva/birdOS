@@ -238,12 +238,12 @@ What became of the five largest costs:
    hotkeys saw the same in every frame (**guest**). Two
    deliberately broken builds were caught. Left for a unit:
    [check B25](HANDHELD_CHECKS.md#3-on-b-speed-and-power).
-2. **The resampler, 50,000 to 72,000.** RetroArch turns each core's rate into 48 kHz
-   with a sinc filter in plain C. The compiler vectorizes it, and the hand-written
-   NEON version saved only 4%. A cheaper filter is audible, so the gain has to come
-   from the core: Gambatte and Beetle PCE Fast already resample once inside, and
-   could give 48 kHz directly. Dropping the filter (`nearest`) would save 42,000 on
-   Snes9x and shows the ceiling. It sounds worse and is not proposed.
+2. **The resampler, 50,000 to 72,000: stays in RetroArch, and no core changes for it.**
+   A core that gives 48 kHz saves nothing. Nestopia already does, and pays the
+   most of all but mGBA. RetroArch has no short way for equal rates, and with rate control the
+   ratio is never exactly 1 (source). Dropping the filter (`nearest`) would
+   save 42,000 on Snes9x, but is audible. So the gain is all or nothing:
+   [does anything have to be resampled?](#does-anything-have-to-be-resampled)
 3. **Sound that isn't vectorized: built with `vector_sound=1` in
    [apps.sh](../tools/system/apps.sh), off by default. 19,000 to 23,000 less.**
    Turning samples into floats, volume and clipping have NEON versions behind
@@ -261,9 +261,13 @@ What became of the five largest costs:
 4. **Copying the picture, 48 to 230 KB.** The core draws into its own memory and the
    driver copies that into a texture. The copy itself is 6,000 to 30,000
    instructions, and also pushes the core's data out of the 32 KB cache, which this
-   count can't show. The [plane driver](PLANE_DISPLAY.md) is the place for cores to
-   draw straight into the buffer. Nestopia sends 32-bit pixels: 16-bit ones would
-   halve its copy.
+   count can't show. The way out is a core that draws
+   [into the buffer it is given](#which-cores-can-draw-into-a-buffer-they-are-given).
+   **16-bit pixels from Nestopia: dropped, because colors are lost** (host). They would halve
+   its copy, but in 16 of its 17 palettes 9 to 32 of the 421 to 436 colors fall together with
+   another, and most of the 512 entries change, by up to 7 of 255. Only its `rgb`
+   palette keeps all 116. Inside, Nestopia draws 16-bit numbers into a table of 512 colors, so
+   a player that takes numbers and table gets the half copy with every color.
 5. **The GPU for one rectangle, 24,000.** Building the draw and the flip costs the
    same for every core, before the GPU's own work. The plane driver removes the
    drawing part. mGBA pays more: its video thread copies the picture a second time
@@ -272,6 +276,51 @@ What became of the five largest costs:
 Also seen: about 26 system calls per frame here, but 8 are clock reads that a unit
 answers without entering the kernel. The network command socket costs one more read
 per frame, and 250 instructions.
+
+### Does anything have to be resampled?
+
+**Source and arithmetic, 2026-12-22. Not on the speaker or headphones, as far as the
+source shows.** Two things have to hold.
+
+- **The clock can be set to the core's rate.** The sound PLL is 24 MHz times a number with a
+  17-bit fraction (register `0x178`), so one step at 98.304 MHz is 18 Hz, 0.19 ppm. The
+  fraction alone spans about -2.3 to +1.7% around 24.576 MHz, more than the 0.5% that
+  RetroArch's rate control uses.
+- **Picture and sound keep that ratio.** The panel's and the codec's clocks come from
+  the same 24 MHz crystal, so one number for each core rate and refresh rate holds for
+  good. Rate control exists for two clocks that drift apart, which this handheld doesn't
+  have.
+
+What stands in the way today: the codec driver (`sun4i-codec`, `get_mod_freq`) refuses every rate
+outside the two usual families, such as 32,040 Hz, and PipeWire holds the card at 48 kHz.
+Still needed: a rule for the queue after a missed picture. Bluetooth and
+USB have clocks of their own and HDMI expects a standard rate, so these are resampled once, in
+the server. Unknown until a unit: whether the fraction can move without a click, and
+whether the codec sounds right at odd clocks. This belongs to the
+[player](PLAYING_GAMES.md), which writes to the codec itself, and not to RetroArch.
+
+| Core | Rate it gives |
+| --- | --- |
+| Nestopia | 48,000 |
+| Genesis Plus GX, Beetle PCE Fast, Gearsystem | 44,100 |
+| Snes9x | 32,040 |
+| Gambatte | 32,768. 65,536 with its `cc` resampler |
+| mGBA | 65,536 for GBA |
+
+### Which cores can draw into a buffer they are given
+
+**Source, pinned cores, 2026-12-22. Nothing changed or measured.** None of the seven asks
+RetroArch for a buffer (`GET_CURRENT_SOFTWARE_FRAMEBUFFER`), so each needs a small change.
+
+| Core | Can it | What it takes |
+| --- | --- | --- |
+| Nestopia | Yes | Its last step writes to any address and row length. It only writes. 32-bit pixels |
+| Gambatte | Yes | `runFor` takes the address and row length on every call, and it only writes. Blending two pictures needs its own copy |
+| Genesis Plus GX | Yes | Each line is made in private memory and then written to `bitmap.data` by `bitmap.pitch`. The light gun cursor writes too. The two-field picture writes every second line, so it needs the last buffer |
+| Beetle PCE Fast | Yes | Writes line by line to `surf->pixels`, and never reads. The change is the address before each frame |
+| Gearsystem | Yes | `RunToVBlank` takes the address and converts the finished picture into it. Rows are packed, so it needs a row length. The glasses option skips pictures |
+| mGBA | Only with care | `setVideoBuffer` takes both. But it doesn't draw lines that didn't change, so the buffer must still hold the last picture. With one buffer that is always so. With two or three it must draw every line |
+| Snes9x | Partly | It draws into `GFX.Screen` with a fixed row of 1,024 bytes and reads it back when a game changes to 512 columns or lines in mid-picture, and in its hires blend. Those pictures need a private copy |
 
 ## Kiosk: games under bird-kiosk
 
