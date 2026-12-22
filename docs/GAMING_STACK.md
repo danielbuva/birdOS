@@ -233,8 +233,8 @@ in the sections linked.
   is [per core](#retroarch-frame-queue-on-b). Modes should not change it.
 - **CPU ceiling** is the one power lever that showed: 1008 instead of 1416 MHz
   [drew less](IDLE_POWER.md#first-unplugged-run-on-b) in Vagrant Story. A lower
-  ceiling still needs frame rate, late frames and button delay checked per
-  game. That check is running.
+  ceiling is [not proven free](#1008-mhz-in-play-on-b) for any game tested,
+  so games stay at 1416.
 - **Menu power** did not move with stick polling or a 1008 MHz floor.
 - **Measure power by battery voltage.** The chip has no discharge current
   reading.
@@ -352,6 +352,27 @@ stays off, because its gain is within the spread.
 threaded driver, so the default could really be slower than shown. There were
 no ALSA underrun errors, but gaps filled inside PipeWire or RetroArch would not
 be seen. Light from the screen was not measured.
+
+## 1008 MHz in play on B
+
+2026-12-22, v0.1.0-alpha.1-i4e5879b, four launches and 80 presses per game and
+speed. Late means more than 25 ms between pictures, in 20 s.
+
+| Game | Pictures a second, 1416 / 1008 | Late frames | Press to picture, median ms |
+| --- | --- | --- | --- |
+| Soulcalibur (Dreamcast) | 37.3 / 36.4 | 463 / 492 | 64.7 / 78.7 |
+| Super Mario 64 (N64) | 30.0 / 24.0 (three of four launches) | not comparable | 93.2 / 104.2 |
+| F-Zero X (N64) | 18.9 / 18.3 | not comparable | 142.5 / 148.4 |
+| Silent Hill (PlayStation) | 60 / 60 | 0 / 0 | 39.8 / 41.4 |
+| Vagrant Story (PlayStation) | 60 / 60 | 0 / 0 | 39.5 / 40.7 |
+
+Dreamcast and N64 lose frames or delay. PlayStation keeps its frames and runs
+about 1.6 °C cooler, but 1 to 2 ms of extra delay is inside a 37 to 44 ms
+spread and so is not ruled out. No ceiling changes.
+
+**Open for frame latency work.** At 1416 MHz Soulcalibur showed 37 pictures a
+second and F-Zero X 19 while the processor was 58% and 79% idle and sound kept
+its rhythm. Total CPU is not what limits them. The cause was not looked into.
 
 ## Order of work
 
