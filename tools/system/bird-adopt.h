@@ -336,7 +336,7 @@ static uint64_t older_files(const struct tuple *t, const char *title)
 
 static bool adopt_title(const struct tuple *t, const char *title)
 {
-    char from[4096], to[4096], lead[160] = "";
+    char from[4096], to[4096], lead[256] = "";
     struct dirent *e;
     int64_t best = 0, when, own;
     adopting.failed = adopting.replace = false;
