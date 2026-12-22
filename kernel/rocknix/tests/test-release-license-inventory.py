@@ -63,6 +63,11 @@ assert any("0004-drm-resolution.patch (DRM substitution" in p for p in rows["sou
 assert rows["overlays.tgz"]["restriction"] == "unknown"
 assert rows["patches.tgz"]["status"] == "needs-owner-review"
 assert rows["core/genesis_plus_gx.tgz"]["restriction"] == "non-commercial"
+for arcade in ("core/fbneo.tgz", "core/mame2003_plus.tgz"):
+    assert rows[arcade]["restriction"] == "non-commercial"
+assert rows["core/fbneo.tgz"]["patches"] == [
+    "tools/system/cores.sh: drop -static-libstdc++ from src/burner/libretro/Makefile"]
+assert rows["core/mame2003_plus.tgz"]["patches"] == []
 assert rows["core/handy.tgz"]["restriction"] == "unknown"
 assert rows["core/beetle_ngp.tgz"]["patches"] == ["tools/system/ngp-flash.patch", "tools/system/ngp-lineage.patch"]
 try:

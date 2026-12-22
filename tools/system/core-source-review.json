@@ -30,6 +30,20 @@
     "restriction": "none-recorded",
     "sha256": "8a82f29a13c53fec049c8aeef2ddccba90830d4a6a341ce8c94772a643bac19f"
   },
+  "core/fbneo.tgz": {
+    "evidence": [
+      "core/fbneo.tgz:LICENSE.md, sha256:70411cebf1c000ba6fe9e27a62e96691c8b6cc84665dffe6d85edb4a5a07a917",
+      "core/fbneo.tgz:src/license.txt, sha256:bb2369f1b75f42242968a78191b47ee90f85682224d3ad1ef63044e244b3e202",
+      "tools/system/cores.sh: USE_CYCLONE=0, performance profile, remove -static-libstdc++ in the libretro Makefile",
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "license": "FBNeo non-commercial; no project-support donations under its notice; separate component terms",
+    "patches": [
+      "tools/system/cores.sh: drop -static-libstdc++ from src/burner/libretro/Makefile"
+    ],
+    "restriction": "non-commercial",
+    "sha256": "e98833be22af7e21822b2219c053ebb5fd97f9e023b9f000fd09ff6f069cef80"
+  },
   "core/gambatte.tgz": {
     "evidence": [
       "tools/system/cores.sh",
@@ -72,6 +86,18 @@
     ],
     "restriction": "unknown",
     "sha256": "0e73ed43f7a2768130e110ef6a84d7df8850976daa328405f5e89a2d6db4cb96"
+  },
+  "core/mame2003_plus.tgz": {
+    "evidence": [
+      "core/mame2003_plus.tgz:LICENSE.md, sha256:b3a631505e25262c3e0ed794195344d226c38c747e96e744b5c69e8d548a812f",
+      "core/mame2003_plus.tgz:src/mame2003/core_options.c, sha256:c72d213672ab1ab74d7e1da25525dbb728d8bbbdb953f2097953ddbdc12df9b7",
+      "tools/system/cores.sh: ARCH=, NATIVE_CC=/usr/bin/gcc and LD=$CC; no source edits applied to this core",
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "license": "Classic MAME 0.78 Non-Commercial, with file-specific exceptions",
+    "patches": [],
+    "restriction": "non-commercial",
+    "sha256": "39d2fc636971fa27c06ec5e901f81edd36c893bf3286574978c4d2f328192d59"
   },
   "core/pokemini.tgz": {
     "evidence": [

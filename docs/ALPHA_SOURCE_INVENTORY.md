@@ -140,3 +140,20 @@ component exception. Record that separately from other Sega cores. Handy's
 Wilkins engine has permissive terms; this review leaves the wrapper scope
 open rather than assigning the engine notice to the entire binary. Do not
 use the `.info` license field to close either review.
+
+## Verified host: the two arcade pack cores
+
+The same `--review tools/system/core-source-review.json` covers FBNeo and
+MAME 2003-Plus. Both exact archives and the pinned ROCKNIX recipe archive
+matched their locks. Neither ROCKNIX package directory supplies patches
+for these cores. The local FBNeo recipe drops `-static-libstdc++`;
+carry that source edit, the build flags and the full upstream notice
+with its component terms. FBNeo's notice also bars donations to support
+projects using the code and calls for making changes public. Review that
+condition separately from the policy that birdOS is free and never sold.
+
+MAME 2003-Plus declares the classic MAME 0.78 non-commercial terms, not
+the license of current MAME. Preserve the exact notice and full derivative
+source, including file-specific exceptions; check the selected defaults
+and derivative-work terms before publication. No ROMs, target binaries,
+or release were built or distributed in this source review.
