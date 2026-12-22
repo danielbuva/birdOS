@@ -224,6 +224,24 @@ Battery saver is the only mode allowed to give up latency, and only because
 the user asked for it. No mode gives up accuracy, saves or full game speed
 without saying so.
 
+### What the measurements say for the modes
+
+For whoever builds the modes (B, 2026-12-21 and 22). Conditions and ranges are
+in the sections linked.
+
+- **Video queue** is the largest latency lever measured, about 15 ms, and it
+  is [per core](#retroarch-frame-queue-on-b). Modes should not change it.
+- **CPU ceiling** is the one power lever that showed: 1008 instead of 1416 MHz
+  [drew less](IDLE_POWER.md#first-unplugged-run-on-b) in Vagrant Story. A lower
+  ceiling still needs frame rate, late frames and button delay checked per
+  game. That check is running.
+- **Menu power** did not move with stick polling or a 1008 MHz floor.
+- **Measure power by battery voltage.** The chip has no discharge current
+  reading.
+- **Memory reclaim** settings stay ([tried](IDLE_MEMORY.md#proposed-for-bird-init)).
+- **Heat** can lower clocks under a profile once the cooling maps are
+  installed, so record the running clock with every measurement.
+
 ## Benchmarks
 
 These extend the [development plan metrics](../DEV_PLAN.md#metrics).
@@ -344,6 +362,12 @@ be seen. Light from the screen was not measured.
    still rising about half a degree every five minutes. A 60 °C trip would
    not have acted, with 2.6 °C to spare. The clock never dropped. CPU cooling
    maps are in the development build; B's CPU-only comparison is next.
+   Reviewed against that run: at 60 °C they take only one step (1320 MHz),
+   and each core's busiest thread used at most 63% of a core at 1416 MHz in
+   the [baselines](#first-baselines-on-b), so lost frames are not expected.
+   That is an inference. The 70 °C map can go to 480 MHz and would cost
+   frames, but is 12 °C above anything measured. Check on B that both maps
+   bind, and log the clock through a hot, heavy game.
 3. RetroArch frame latency defaults: [GB and SNES chosen](#retroarch-frame-queue-on-b),
    other cores next. The widest reach for the least code.
 4. One sound path with a measured buffer.
