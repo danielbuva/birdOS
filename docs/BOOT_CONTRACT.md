@@ -656,6 +656,7 @@ What one image for both would need, in order:
    RAM size stays probed live and geometry may be cached, per the RAM rules.
 5. **Recovery.** A wrong strap reading leaves a dark unit, so the strap
    read needs a recovery path (card swap or FEL) proven before release.
+   [FEL tools](FEL.md) are host-tested and wait for the device checks there.
 6. **Proof** on a real LPDDR3 unit. dani has spare consoles; check whether
    any is a 1 GB revision. This needs a new loader, so it is dani's
    decision.

@@ -44,6 +44,7 @@ Checks without a device:
 
 ```sh
 python3 -B kernel/uboot-fast/check/spl-read.py kernel/work/loader/loader.bin
+python3 -B kernel/uboot-fast/check/fel-image.py kernel/work/loader/loader.bin
 ./run-host-tests.sh uboot fixed-xor stream lpddr3
 ```
 
@@ -72,6 +73,8 @@ sudo firmware/bird-uboot-flash.sh write /dev/rdiskN kernel/work/loader/loader.bi
 
 If a unit stays dark, put its card in the reader and run that line. Nothing
 outside the loader area changes, so games and saves are not touched.
+[FEL](../../docs/FEL.md) is the USB path: it reads the strap, runs a loader
+from RAM and starts the card's system without writing any card.
 
 ## After a write
 
