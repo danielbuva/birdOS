@@ -57,13 +57,13 @@ win over it when they survive.
 | When | Who | What |
 | --- | --- | --- |
 | After the collector has saved the previous ending | bird-crashlog, nice 19, after the menu | Overwrites the line with `running` for this boot and fsyncs it |
-| In a shutdown, forced ones included, once every process is gone and the first `sync` has put saves on the card | bird-init | Changes `running` to `clean` in place and starts that write, so it overlaps unmounting. The `sync` already at the end waits for it |
+| In a shutdown, forced ones included, once every process is gone and the first `sync` has put saves on the card | bird-init | Changes `running` to `clean` in place. The `sync` already at the end writes it |
 | When a shutdown starts and the kernel has had an oops | bird-init | Saves the last 64 KiB of kernel messages to `kernel-oops.txt`, before anything can get stuck. The next start moves them to the crash directory as `kernel-messages` |
 
 - Nothing runs before the menu or at a game launch. Each start costs one small
   write, and each shutdown changes one sector inside a `sync` it already does.
   Without an oops the shutdown adds a handful of system calls. On C that is
-  [at most about 0.03 s](#device-trial), before the early start of the write.
+  [at most about 0.03 s](#device-trial).
 - The file is overwritten in place, so after the first start no space is
   allocated and no directory entry replaced.
 - bird-init changes only a note with its own boot ID. A shutdown before the
@@ -218,5 +218,5 @@ minimum on stable power:
 1. Hold the power key on C until it goes off, then on: expect
    `ended-without-shutdown`.
 
-Starting to write the note earlier (build 10) shows no gain: 2.32 s [2.28 to
-2.34], n=8, against 2.33.
+Tried and dropped: starting to write the note during unmounting (build 10) gave no
+gain, 2.32 s [2.28 to 2.34], n=8, against 2.33.

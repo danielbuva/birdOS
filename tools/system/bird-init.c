@@ -567,14 +567,9 @@ static void note_clean(void)
     fd = open(path(BIRD_LOG "/session.txt"), O_RDWR | O_CLOEXEC);
     if (fd < 0)
         return;
-    if (pread(fd, got, (size_t)len, 0) == len && !memcmp(got, want, (size_t)len)) {
-        if (pwrite(fd, "clean  ", 7, 0) != 7)
-            say("session note: %s", strerror(errno));
-        /* Start the write now, so the card does it while we unmount. The
-         * sync at the end still waits for it. */
-        else
-            sync_file_range(fd, 0, 0, SYNC_FILE_RANGE_WRITE);
-    }
+    if (pread(fd, got, (size_t)len, 0) == len && !memcmp(got, want, (size_t)len) &&
+        pwrite(fd, "clean  ", 7, 0) != 7)
+        say("session note: %s", strerror(errno));
     close(fd);
 }
 
