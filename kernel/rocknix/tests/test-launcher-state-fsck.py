@@ -29,8 +29,8 @@ with tempfile.TemporaryDirectory(prefix="launcher-state-fsck-") as temp:
     card.write_bytes(original)
     extracted = []
 
-    def check(disks, *, normalize):
-        assert normalize is False
+    def check(disks, *, normalize, allow_fsinfo):
+        assert normalize is False and allow_fsinfo is True
         assert len(disks) == 2 and disks[0] != disks[1]
         assert all(d != card and d.parent.parent == root for d in disks)
         assert disks[0].read_bytes() == boot and disks[1].read_bytes() == data
@@ -44,7 +44,7 @@ with tempfile.TemporaryDirectory(prefix="launcher-state-fsck-") as temp:
           patch.object(g.rescue, "FAT_SIZE", len(boot)),
           patch.object(g.rescue, "DATA_SIZE", len(data)),
           patch.object(g, "check_disposable_cut", side_effect=check) as proof):
-        for outcome in ("clean", "FAT dirty bit only", ValueError("unexpected filesystem damage"),
+        for outcome in ("clean", g.DIRTY, g.ACCOUNTING, ValueError("unexpected filesystem damage"),
                         "unreviewed result"):
             try:
                 got = g.Guest.observe_fsck(None, card)
@@ -55,10 +55,17 @@ with tempfile.TemporaryDirectory(prefix="launcher-state-fsck-") as temp:
                     assert (outcome == "unreviewed result" and isinstance(error, AssertionError)
                             and str(error) == outcome)
             else:
-                assert outcome in ("clean", "FAT dirty bit only") and got == outcome
+                assert outcome in ("clean", g.DIRTY, g.ACCOUNTING) and got == outcome
             assert card.read_bytes() == original
             assert list(root.iterdir()) == [card]  # no leftovers, even on failure
             assert len(extracted) % 2 == 0 and all(not p.exists() for p in extracted)
-        assert proof.call_count == 4 and len(extracted) == 8
+        assert proof.call_count == 5 and len(extracted) == 10
 
-print("PASS launcher state checker uses clean/dirty-only proof on extracted copies; failures stay fatal")
+# Counts must retain each class and the two phases independently.
+assert g.fsck_summary(
+    {"clean": 1, g.DIRTY: 2, g.ACCOUNTING: 3},
+    {"clean": 4, g.DIRTY: 1, g.ACCOUNTING: 1},
+) == ("clean before=1 after=4, FAT dirty bit only before=2 after=1, "
+      "FAT FSInfo accounting only before=3 after=1")
+
+print("PASS launcher state checker uses clean/dirty/FSInfo accounting-only proof on extracted copies; failures stay fatal")

@@ -17,7 +17,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "kernel/rocknix/tests"))
-from fat_cut_check import check_cut as check_disposable_cut
+from fat_cut_check import ACCOUNTING, DIRTY, check_cut as check_disposable_cut
 
 grow = importlib.import_module("check-grow-guest")
 rescue = importlib.import_module("check-rescue-guest")
@@ -90,6 +90,7 @@ FILES = {"favorites": ("Bird/state/favorites.txt", "Bird/state/favorites.tmp"),
          "menu-dim": ("Bird/state/menu-dim", "Bird/state/menu-dim.new"),
          "power-mode": ("Bird/state/power-mode", "Bird/state/power-mode.new")}
 RECENT = "Bird/state/recent.txt"
+FSCK_CLASSES = ("clean", DIRTY, ACCOUNTING)
 
 
 def sha(data):
@@ -291,12 +292,17 @@ class Guest(rescue.Guest):
                 grow.sparse_copy(card, part, start, size)
                 disks.append(part)
             # The shared proof checks both volumes and accepts only clean
-            # images or a proven FAT dirty flag. Its own second scratch
-            # copy may be normalized for proof; these copies and the guest
-            # card are never modified by that check.
-            result = check_disposable_cut(disks, normalize=False)
-            assert result in ("clean", "FAT dirty bit only"), result
+            # images or proven dirty/FSInfo accounting-only changes. Its own
+            # second scratch copy may be normalized for proof; these copies
+            # and the guest card are never modified by that check.
+            result = check_disposable_cut(disks, normalize=False, allow_fsinfo=True)
+            assert result in FSCK_CLASSES, result
             return result
+
+
+def fsck_summary(before, after):
+    return ", ".join(f"{kind} before={before[kind]} after={after[kind]}"
+                     for kind in FSCK_CLASSES)
 
 
 def main():
@@ -342,12 +348,13 @@ def main():
                 assert count >= 2 and count % 2 == 0, count
                 print(f"{fs} {writer}: {count} probe boundaries", flush=True)
                 limit = count if a.max_cuts is None else min(count, a.max_cuts)
-                dirty_before = dirty_after = 0
+                before_counts = dict.fromkeys(FSCK_CLASSES, 0)
+                after_counts = before_counts.copy()
                 for cut in range(limit):
                     grow.sparse_copy(seed, trial, 0, seed.stat().st_size)
                     guest.boot(trial, "cut", fs=fs, writer=writer, cut=cut)
                     before = guest.observe_fsck(trial)
-                    dirty_before += before == "FAT dirty bit only"
+                    before_counts[before] += 1
                     seen = verify(guest.boot(trial, "inspect", fs=fs, writer=writer),
                                   old, want, writer, allow_temp=True, allow_old=True)
                     repaired = guest.boot(trial, "retry", fs=fs, writer=writer)
@@ -356,13 +363,13 @@ def main():
                     # It is not mistaken for committed preferences.
                     verify(repaired, old, want, writer, allow_temp=True)
                     after = guest.observe_fsck(trial)
-                    dirty_after += after == "FAT dirty bit only"
+                    after_counts[after] += 1
                     print(f"{fs} {writer}: cut {cut}/{count-1}, "
                           f"persisted={'new' if seen else 'old'}, "
                           f"pre-retry fsck={before}, post-retry fsck={after}", flush=True)
                 print(f"{fs} {writer}: {limit}/{count} boundaries recovered; "
-                      f"FAT dirty bit only before retry={dirty_before}/{limit}, "
-                      f"after retry={dirty_after}/{limit}", flush=True)
+                      f"retry classifications: {fsck_summary(before_counts, after_counts)}",
+                      flush=True)
         print("PASS launcher guest cuts" if a.max_cuts is None else "PARTIAL launcher guest cuts")
 
 
