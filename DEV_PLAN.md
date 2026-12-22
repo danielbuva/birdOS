@@ -219,7 +219,11 @@ on the units for now, so ask before anything that needs hands.
 
 - `dani/project-thread-1yozu7`: the faster start.
 - `claude/project-thread-o6pfff`: scripts from the start-up trials, not for `main`.
-- `claude/project-thread-cjmaol`: the game fixes (d300d72c). Don't merge it as it is.
+- `claude/project-thread-cjmaol`: the game fixes (e6bc0026). Don't merge it as it is.
+
+**Host tests:** all of them on 065b74f4, 2026-12-22, Linux: 151 passed, none failed,
+10 skipped for missing inputs; two of those passed later. Up to 9292b2e7 only the 24 tests its
+changes touch were run again, and passed. The Mac still owes `test-bird-update.py` before a build.
 
 ## Current state
 
@@ -346,7 +350,7 @@ What is wrong today, and where the fix stands. Testers' wording is in
 | Games under the kiosk can repeat pictures when the CPU is busy | B, builds 12 and 13 | [A better timing](docs/FRAME_LATENCY.md#results-on-b-build-12-steps-1-to-3) is written, not run |
 | If the sound process dies in a game, only RetroArch reconnects | C | Others stay silent until left |
 | PUAE's resume runs up to two frames ahead | Host | Open, row 6 |
-| If storage fails to mount, the menu stays but does nothing, instead of a report and power-off | A, 2026-12-22, with a trial packed wrongly | Open |
+| If storage fails to mount, the menu stays but does nothing | A, 2026-12-22, with a trial packed wrongly | Fixed on `main` (16f06d2a: a message, then power off), guest only, not installed |
 | A unit with the revised panel would probably stay dark | Inferred, no unit | [Setup must pick the display tree](docs/PROVISIONING.md#which-panel-source-and-host-only) |
 | Low Energy pads can pair late or not at all | 8BitDo Ultimate 2 | [Open](docs/BLUETOOTH_LE_PAIRING.md) |
 
