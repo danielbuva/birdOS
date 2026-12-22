@@ -88,9 +88,9 @@ values predate the new [audio session](AUDIO_SESSION.md).
 | `video_max_swapchain_images` | 3 | May return before the just-queued KMS flip finishes | 2 where the core meets its deadline |
 | `video_frame_delay` | 0, auto off | No added wait before the next frame | auto with a small nonzero cap |
 | `run_ahead` | off | Leaves the game's own input lag in place | Per core, only where state restore is exact |
-| `audio_out_rate` | 44100 | Requested backend/resampler output rate | 48 kHz if the graph and sink agree |
+| `audio_out_rate` | 44100 on B; managed sessions write 48000 in the development build | Requested backend/resampler output rate | Confirm the stream and sink negotiate 48 kHz on C |
 | `audio_latency` | 64 ms default | Requested latency; a core can raise it | Smallest stable measured buffer |
-| `audio_driver` | alsathread | ALSA plugin into PipeWire, with another thread | Already-built native PipeWire driver |
+| `audio_driver` | alsathread on B; managed sessions write `pipewire` in the development build | Native PipeWire stream; no ALSA plugin or extra worker | Check routes, underruns and first sound on C |
 | PPSSPP frame skip | 3, automatic | Hides slow frames by not showing them | Off where the game holds speed |
 | DraStic frame skip | automatic, 3 | Same | Off where the game holds speed |
 | DraStic `hires_3d` | 1 | Four times the 3D pixels | Per mode |

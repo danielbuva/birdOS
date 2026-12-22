@@ -65,7 +65,13 @@ apps.
    spike. Reject if it fails to recover pacing or worsens input latency
    tails or audio. Keep delay 0/auto off globally until that holds
    through hot scenes.
-4. `audio_driver = "pipewire"` at the same requested rate and delay,
+4. **In the development build (host only):** managed sessions write
+   `audio_driver = "pipewire"`, an empty `audio_device` and
+   `audio_out_rate = "48000"` together, since the graph and codec already
+   run at 48 kHz on B ([bird-session.h](../tools/system/bird-session.h)).
+   A run with a null audio driver keeps it. The device checks below still
+   decide whether it stays:
+   `audio_driver = "pipewire"` at the same requested rate and delay,
    then independently `audio_out_rate = "48000"` if the graph and
    codec are confirmed at 48 kHz. Compare request-to-first-sound, input
    to sound, negotiated formats, xruns and route changes. Reject any

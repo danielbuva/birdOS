@@ -335,6 +335,7 @@ static bool bird_short_queue(const char *core)
 static bool bird_session_apply(config_file_t *conf)
 {
    const struct bird_session *g = &bird_game;
+   const struct config_entry_list *sound;
    const char *ratio, *filter, *ahead, *autosave;
    bool auto_state, rewind, run_ahead, short_queue, use_32;
    char index[12];
@@ -416,6 +417,19 @@ static bool bird_session_apply(config_file_t *conf)
    BIRD_PUT("run_ahead_frames", run_ahead ? ahead : "0");
    if (run_ahead)
       BIRD_PUT("run_ahead_secondary_instance", BIRD_VALUE("secondinstance"));
+   /* One sound path (docs/AUDIO_SESSION.md): a native PipeWire stream at
+    * the graph's 48 kHz, in place of the seed's alsathread worker into the
+    * ALSA plugin at 44.1 kHz, which PipeWire then resampled again. The core's
+    * rate is converted once, by RetroArch. The session links it to the
+    * default output and moves it with the route. A run that asked for no
+    * sound (the checks' null drivers) keeps none. */
+   sound = config_get_entry(conf, "audio_driver");
+   if (!sound || !sound->value || strcmp(sound->value, "null"))
+   {
+      BIRD_PUT("audio_driver", "pipewire");
+      BIRD_PUT("audio_device", "");
+      BIRD_PUT("audio_out_rate", "48000");
+   }
    BIRD_PUT("audio_latency", BIRD_VALUE("audiolatency"));
    BIRD_PUT("input_player1_analog_dpad_mode",
             strstr(bird_no_analog, g->platform) ? "0" : BIRD_VALUE("analogue"));
