@@ -270,8 +270,32 @@ with tempfile.TemporaryDirectory() as folder:
     (folder/"xf86drmMode.h").write_text(XF86DRMMODE)
     flags = ["-std=gnu11", "-O2", "-g", "-Wall", "-Wextra", "-Werror", f"-I{folder}", f"-I{SYSTEM}"]
     subprocess.run([cc, *flags, str(folder/"scaler.c"), "-o", str(folder/"scaler")], check=True)
-    subprocess.run([cc, *flags, "-fsanitize=address,undefined", str(SYSTEM/"check-plane.c"),
+    sanitizer_flags = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
+    subprocess.run([cc, *flags, *sanitizer_flags, str(SYSTEM/"check-plane.c"),
                     "-o", str(folder/"plane")], check=True)
+    # Only a clean control can establish a LeakSanitizer facility limitation.
+    # Do not downgrade a failure in the actual display test.
+    control = folder/"sanitizer-control"
+    subprocess.run([cc, *sanitizer_flags, "-x", "c", "-", "-o", control],
+                   input="int main(void) { return 0; }\n", text=True, check=True)
+    sanitizer_env = dict(os.environ)
+    leak_unavailable = False
+    probe = subprocess.run([control], env=sanitizer_env, capture_output=True, text=True)
+    if probe.returncode:
+        if (probe.returncode == 1
+                and "LeakSanitizer has encountered a fatal error" in probe.stderr
+                and "LeakSanitizer does not work under ptrace" in probe.stderr
+                and "ERROR: AddressSanitizer" not in probe.stderr
+                and "runtime error:" not in probe.stderr):
+            leak_unavailable = True
+            sanitizer_env["ASAN_OPTIONS"] = (
+                sanitizer_env.get("ASAN_OPTIONS", "") + ":detect_leaks=0").lstrip(":")
+        else:
+            sys.stderr.write(probe.stderr)
+            probe.check_returncode()
     subprocess.run([str(folder/"scaler")], check=True)
-    subprocess.run([str(folder/"plane")], check=True)
+    subprocess.run([str(folder/"plane")], env=sanitizer_env, check=True)
 print("plane display: ok")
+if leak_unavailable:
+    print("SKIP: LeakSanitizer control cannot inspect processes on this host")
+    sys.exit(77)
