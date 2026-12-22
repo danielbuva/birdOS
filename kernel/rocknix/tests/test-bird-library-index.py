@@ -218,6 +218,64 @@ class IndexerTests(unittest.TestCase):
         self.assertEqual(self.summary(run_index("--force", str(self.card)))["catalog"], "written")
         self.assertEqual(self.catalog.read_bytes(), expected)
 
+    def test_publication_interruption_recovers_catalog_and_cache(self) -> None:
+        # Process-death boundaries between the real atomic publishers. This
+        # checks the three-file recovery protocol, not power loss inside a
+        # filesystem syscall (the mounted guest tests own that boundary).
+        names = ("Bird/state/library.catalog", "Bird/library/inventory.tsv",
+                 "Bird/library/index-state.json")
+        for selected in names:
+            for after in (False, True):
+                with self.subTest(file=selected, after=after):
+                    if self.card.exists():
+                        shutil.rmtree(self.card)
+                    user = self.card / "ROMS/GBA/A.gba"
+                    user.parent.mkdir(parents=True)
+                    user.write_bytes(b"original content")
+                    age_tree(self.card)
+                    run_index("--no-normalize", str(self.card))
+                    old = {name: (self.card / name).read_bytes() for name in names}
+                    new_user = user.with_name("B.gba")
+                    new_user.write_bytes(b"new content")
+                    # Ensure directory mtimes differ even on a coarse clock;
+                    # no sleep and no reliance on an untrusted racy mtime.
+                    os.utime(user.parent, (OLD + 60, OLD + 60))
+                    run_index("--no-normalize", str(self.card))
+                    new = {name: (self.card / name).read_bytes() for name in names}
+                    self.assertNotEqual(old[names[0]], new[names[0]])
+                    for name in names:
+                        (self.card / name).write_bytes(old[name])
+
+                    code = """
+import os, pathlib, runpy, sys
+index = runpy.run_path(sys.argv[1])
+card = pathlib.Path(sys.argv[2])
+target = card / sys.argv[3]
+after = sys.argv[4] == "after"
+real = index["CATALOG"].write_atomic
+def publish(path, data):
+    if path == target and not after:
+        os._exit(99)
+    real(path, data)
+    if path == target and after:
+        os._exit(99)
+index["CATALOG"].write_atomic = publish
+index["main"](["--no-normalize", str(card)])
+"""
+                    interrupted = subprocess.run([sys.executable, "-B", "-c", code,
+                        str(ROOT / "bird-library-index.py"), str(self.card),
+                        selected, "after" if after else "before"],
+                        capture_output=True, text=True)
+                    self.assertEqual(interrupted.returncode, 99, interrupted.stderr)
+                    for name in names:
+                        self.assertIn((self.card / name).read_bytes(),
+                                      (old[name], new[name]), name)
+                    run_index("--no-normalize", str(self.card))
+                    for name in names:
+                        self.assertEqual((self.card / name).read_bytes(), new[name], name)
+                    self.assertEqual(user.read_bytes(), b"original content")
+                    self.assertEqual(new_user.read_bytes(), b"new content")
+
     def test_added_and_removed_files_are_picked_up(self) -> None:
         touch(self.card / "ROMS/SNES/A.sfc")
         touch(self.card / "ROMS/GBA/C.gba")
