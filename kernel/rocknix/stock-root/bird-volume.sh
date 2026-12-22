@@ -139,7 +139,7 @@ boot_gain() {
 	fi
 }
 
-# PipeWire creates auto_null before WirePlumber publishes the internal
+# PipeWire creates auto_null before the audio session publishes the internal
 # codec. Even a successful volume write to that sink disappears with it.
 # Address the selected output by name so a route change cannot redirect
 # the operation to the placeholder. Re-read after waiting for volume keys.
@@ -184,13 +184,13 @@ if [ "$ACTION" = boot ]; then
 	# Only the coordinator that waited for a successful connection passes
 	# "connected". A standalone boot still tolerates an unavailable module.
 	if [ "${2:-}" != connected ]; then
-		systemctl is-active --quiet pipewire-pulse || systemctl start pipewire-pulse || exit 1
+		systemctl is-active --quiet pipewire || systemctl start pipewire || exit 1
 		if ! pactl load-module module-switch-on-connect 'blocklist=DirtyWave_M8|hdmi' >/dev/null; then
 			[ "${2:-}" != connect ] || exit 1
 		fi
 		[ "${2:-}" != connect ] || exit 0
 	fi
-	# The panel-only DTB has one codec. WirePlumber owns the live
+	# The panel-only DTB has one codec. The audio session owns the live
 	# speaker/headphone route. HDMI builds insert their hotplug helper here.
 	# BIRD_HDMI_ROUTE
 	if [ -n "${DEVICE_PLAYBACK_PATH_SPK:-}" ]; then

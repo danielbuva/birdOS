@@ -28,7 +28,7 @@ only what the task needs:
 | Leaving a game: path, cuts, proposals | [RETURN_PATH](docs/RETURN_PATH.md) |
 | SD card reads, read-ahead, SYSTEM compression | [SD_CARD](docs/SD_CARD.md) |
 | Crash log and restart causes | [CRASH_LOG](docs/CRASH_LOG.md) |
-| Sound server and the planned single audio process | [AUDIO_SESSION](docs/AUDIO_SESSION.md) |
+| Sound: the one audio process, routes and volume | [AUDIO_SESSION](docs/AUDIO_SESSION.md) |
 | Bluetooth switch, pairing and controllers | [BLUETOOTH](docs/BLUETOOTH.md) |
 | Play-time tuning, profiles and power modes | [gaming stack](docs/GAMING_STACK.md) |
 | Buttons, sticks and how games read them | [input latency](docs/INPUT_LATENCY.md) |

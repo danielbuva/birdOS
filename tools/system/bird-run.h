@@ -520,17 +520,18 @@ static bool needs_audio(const struct game *g)
     return g->app != READER;
 }
 
-/* Being on the bus proves D-Bus. Start whichever audio service is missing
- * and let each finished job prompt another look at the real state. */
+/* Being on the bus proves D-Bus. Start the audio service if it is missing
+ * and let each finished job prompt another look at the real state. One
+ * process carries all audio (docs/AUDIO_SESSION.md). */
 static bool audio_ready(struct scope *s, int cancel)
 {
-    static const char *const units[] = { "pipewire.service", "wireplumber.service",
-                                         "pipewire-pulse.service" };
+    static const char *const units[] = { "pipewire.service" };
+    const int count = (int)(sizeof(units) / sizeof(*units));
     int64_t end = now_us() + 3 * SECOND;
     bool asked = false;
     for (;;) {
         bool ready = true;
-        for (int i = 0; native && i < 3; i++) {
+        for (int i = 0; native && i < count; i++) {
             char state[64];
             bool known = native_ask("state", units[i], state, sizeof(state));
             bool active = known && !strncmp(state, "running", 7);
@@ -538,7 +539,7 @@ static bool audio_ready(struct scope *s, int cancel)
                 return false;
             ready &= active;
         }
-        for (int i = 0; !native && i < 3; i++) {
+        for (int i = 0; !native && i < count; i++) {
             char *path = NULL, *state = NULL;
             bool known = sd_bus_path_encode(ROOT "/unit", units[i], &path) >= 0 &&
                          sd_bus_get_property_string(s->bus, SERVICE, path, UNIT, "ActiveState",
@@ -558,7 +559,7 @@ static bool audio_ready(struct scope *s, int cancel)
             if (!subscribe(s, "JobRemoved"))
                 return false;
             char reply[64];
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < count; i++)
                 if (native ? !native_ask("start", units[i], reply, sizeof(reply)) :
                     sd_bus_call_method(s->bus, SERVICE, ROOT, MANAGER, "StartUnit", NULL, NULL,
                                        "ss", units[i], "replace") < 0)

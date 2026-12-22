@@ -31,10 +31,47 @@ assert conf.count("{") == conf.count("}") and conf.count("[") == conf.count("]")
 
 header = (SYSTEM / "bird-audio.h").read_text()
 audio = (SYSTEM / "audio.sh").read_text()
-card = re.search(r'BIRD_CODEC_CARD "([^"]+)"', header)[1]
 profile = re.search(r'BIRD_CODEC_PROFILE "([^"]+)"', header)[1]
-assert f'device.name = "{card}"' in audio and f'"$sets/{profile}"' in audio
+assert f'"$sets/{profile}"' in audio
+assert 'spa_streq(card->name, BIRD_CODEC_CARD)' in (SYSTEM / "bird-audio.c").read_text()
 
 console = (SYSTEM / "console.sh").read_text()
 assert "/recipe/bird-audio.c" in console and "/recipe/bird-pipewire.conf" in console
+assert "usr/share/pipewire/bird.conf" in console
+
+# One audio process. bird-init starts the daemon with this config, after
+# the codec job, and calls it ready at the Pulse socket, which the module
+# order above makes appear after the speaker.
+table = (SYSTEM / "bird-init.h").read_text()
+services = {m[1]: m[2] for m in re.finditer(r'\{ \.name = "([^"]+)"(.*?)\},?\n(?=\s*(?:\{|/\*|#|\}))', table, re.S)}
+assert len(services) == table.count('{ .name = "'), sorted(services)
+pipewire = services["pipewire"]
+assert "exec /usr/bin/pipewire -c bird.conf" in pipewire, pipewire
+assert re.search(r'\.after = "[^"]*\bbird-codec\b', pipewire), pipewire
+assert '.ready_path = "/var/run/0-runtime-dir/pulse/native"' in pipewire, pipewire
+assert "wireplumber" not in services and "pipewire-pulse" not in services, sorted(services)
+# Headset audio keeps its own WirePlumber, started with bluetoothd.
+assert '"/usr/bin/wireplumber", "-p", "bluetooth"' in services["wireplumber-bluetooth"]
+# Every service named in an order or requirement exists.
+for name, body in services.items():
+    for field in re.findall(r'\.(?:after|requires) = "([^"]*)"', body):
+        for other in field.split():
+            assert other in services, (name, other)
+
+# Nothing may ask bird-init for the services that no longer exist: its
+# systemctl answers "unknown" and the caller fails.
+STOCK = REPO / "kernel/rocknix/stock-root"
+for path in [SYSTEM / "bird-run.h", SYSTEM / "check-run.py", SYSTEM / "check-system.py", SYSTEM / "trial.py",
+             STOCK / "run-content.sh", STOCK / "bird-volume.sh", STOCK / "capture-boot-state.sh"]:
+    for line in path.read_text().splitlines():
+        if "/comm" in line:     # check-system.py: that neither process runs
+            continue
+        assert not re.search(r"\bwireplumber\b(?!-bluetooth)|pipewire-pulse", line), (path.name, line)
+assert '{ "pipewire.service" }' in (SYSTEM / "bird-run.h").read_text()
+
+# Boot reads the session, not the processes it replaced.
+order = (SYSTEM / "system-boot-order.txt").read_text().split()
+for name in ("usr/share/pipewire/bird.conf", "usr/lib/pipewire-0.3/libpipewire-module-bird-audio.so"):
+    assert name in order, name
+assert not [n for n in order if "wireplumber" in n or n in ("usr/share/pipewire/pipewire.conf", "usr/share/pipewire/pipewire-pulse.conf")]
 print("PASS bird-audio")

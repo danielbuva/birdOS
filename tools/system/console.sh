@@ -187,8 +187,7 @@ awk -v dir="$wp" '
     path { print >path }
     END { if (path || count != 5) exit 1 }
 ' "$vendor/audio/wireplumber/package.mk"
-sh /recipe/audio.sh "$units" "$wp" usr/share/alsa-card-profile/mixer/profile-sets \
-    usr/share/wireplumber/scripts/device/state-routes.lua usr/share/pipewire
+sh /recipe/audio.sh "$units" "$wp" usr/share/alsa-card-profile/mixer/profile-sets
 
 install -m644 "$busy/config/profile" etc/profile
 install -m644 "$vendor"/rocknix/profile.d/* "$busy/profile.d/098-busybox" \
@@ -291,7 +290,7 @@ bash /recipe/content-tuples.sh /bird/run-content.sh >/tmp/scope/content-tuples.h
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -o usr/bin/bird-gain /recipe/bird-gain.c -lpulse
 # The audio session, a module of the PipeWire daemon (docs/AUDIO_SESSION.md).
-# Nothing loads bird.conf until bird-init's table starts "pipewire -c bird.conf".
+# bird-init's table starts "pipewire -c bird.conf", the one audio process.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -Wno-unused-parameter -Wno-missing-field-initializers \
     -s -fPIC -shared -fvisibility=hidden -D_REENTRANT -Wl,-z,relro,-z,now \

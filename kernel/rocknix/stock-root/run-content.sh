@@ -851,8 +851,8 @@ ensure_content_services() {
 	# D-Bus is a completed barrier: the pinned audio units do not express that
 	# ordering themselves, so merging these transactions is not equivalent.
 	systemctl start dbus.service 8>&- 9>&- || return 1
-	systemctl start pipewire.service wireplumber.service \
-		pipewire-pulse.service 8>&- 9>&- || return 1
+	# One process carries all audio (docs/AUDIO_SESSION.md).
+	systemctl start pipewire.service 8>&- 9>&- || return 1
 	# The writable ROCKNIX image can persist a muted internal route even while
 	# every audio service, app stream and ALSA control looks healthy. Reapply the
 	# saved Bird volume and explicitly clear that route mute before every app.

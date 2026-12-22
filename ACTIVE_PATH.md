@@ -135,7 +135,9 @@ their old spelling (`essway` is the menu supervisor). `systemctl` and
    The `bird-prepare-profiles` service runs the six profile producers early.
    `rocknix-autostart` consumes one complete handoff or repeats the work
    synchronously. It keeps audio, thread policy and final validation.
-   Pulse can accept clients before WirePlumber publishes the speaker.
+   One audio process ([AUDIO_SESSION](docs/AUDIO_SESSION.md)) sets the
+   saved volume on each route as its card appears, and its Pulse socket,
+   its readiness, appears after the speaker exists.
    Boot tries the saved volume immediately and retries only on failure
    with a two-second timeout. Retries leave mute, modules and the saved
    configuration alone.

@@ -319,7 +319,7 @@ modprobe bluetooth
 bird-bluetooth on
 bird-bluetooth list
 systemctl start wireplumber-bluetooth
-systemctl is-active bluetooth wireplumber-bluetooth wireplumber
+systemctl is-active bluetooth wireplumber-bluetooth pipewire
 pid=$(cat /sys/fs/cgroup/bird/bluetooth/cgroup.procs)
 test /proc/"$pid"/root/var/lib/bluetooth -ef /storage/.cache/bluetooth
 grep -q /var/lib/bluetooth /proc/"$pid"/mountinfo
@@ -349,7 +349,7 @@ fi
 test "$(cat /proc/1/comm)" = systemd  # the bound path; the code is bird-init
 systemctl list-units --failed
 test -z "$(systemctl list-units --failed)"
-for unit in seatd pipewire pipewire-pulse wireplumber rocknix-autostart rocknix-automount; do
+for unit in seatd pipewire rocknix-autostart rocknix-automount; do
     systemctl is-active "$unit"
 done
 if systemctl -q is-active dbus; then exit 1; fi
@@ -773,7 +773,7 @@ test /dev/stdout -ef /proc/self/fd/1
 ip -o addr show dev lo | grep -q 'inet 127.0.0.1/8'
 cat /var/log/boot.log || :
 if grep -q 'Bird autostart step failed:' /var/log/boot.log; then exit 1; fi
-for unit in bird-mounts bird-dev bird-dev-watch pipewire wireplumber pipewire-pulse seatd \
+for unit in bird-mounts bird-dev bird-dev-watch pipewire seatd \
             rocknix-automount bird-prepare-profiles rocknix-autostart; do
     systemctl is-active "$unit"
 done
@@ -785,6 +785,12 @@ test -S /run/seatd.sock
 test -S /run/pipewire/pipewire-0
 # Its clients use XDG_RUNTIME_DIR; systemd's socket unit added /run/pulse/native.
 test -S /run/0-runtime-dir/pulse/native
+# One audio process (docs/AUDIO_SESSION.md): the session and the Pulse
+# server are modules of the daemon, and no session manager runs at boot.
+pw=$(head -n 1 /sys/fs/cgroup/bird/pipewire/cgroup.procs)
+grep -q libpipewire-module-bird-audio.so /proc/"$pw"/maps
+grep -q libpipewire-module-protocol-pulse.so /proc/"$pw"/maps
+if grep -qx -e wireplumber -e pipewire-pulse /proc/[0-9]*/comm; then exit 1; fi
 test -e /storage/.configured
 test -f /run/bird/application-contract-ready
 for mount in assets cores joypads database overlays shaders; do mountpoint "/tmp/$mount"; done

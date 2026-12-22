@@ -171,8 +171,8 @@ run_restore() {
 : >"$BIRD_TEST_EVENTS"
 BIRD_TEST_ACTIVE=0 "$TMP/volume-test.sh" boot
 cat >"$TMP/boot.expected" <<'EOF'
-systemctl is-active --quiet pipewire-pulse
-systemctl start pipewire-pulse
+systemctl is-active --quiet pipewire
+systemctl start pipewire
 pactl load-module module-switch-on-connect blocklist=DirtyWave_M8|hdmi
 pactl get-default-sink
 pactl get-default-sink

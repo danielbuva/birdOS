@@ -486,8 +486,8 @@ def check(client, helper):
         subprocess.run(["systemctl", *args], check=True, timeout=15)
 
     if NATIVE:
-        # bird-init has no unit overrides. Hold pipewire-pulse before its
-        # socket (its readiness) through a wrapper over the binary it links to.
+        # bird-init has no unit overrides. Hold the one audio process before
+        # its Pulse socket (its readiness) through a wrapper over its binary.
         hold = RUN / "check-hold"  # outside WORK, which clean() empties
         hold.mkdir(exist_ok=True)
         real, wrapper = hold / "pipewire", hold / "pipewire-hold"
@@ -495,11 +495,11 @@ def check(client, helper):
         wrapper.write_text(f"#!/bin/sh\ntouch {holding}\nwhile ! test -f {release}; do sleep .05; done\n"
                            f'exec -a "$0" {real} "$@"\n')
         wrapper.chmod(0o755)
-        systemctl("stop", "pipewire-pulse.service")
+        systemctl("stop", "pipewire.service")
         subprocess.run(["mount", "--bind", wrapper, "/usr/bin/pipewire"], check=True)
         try:
             job = start("exit 0")
-            until(holding.exists, "pipewire-pulse was not started")
+            until(holding.exists, "pipewire was not started")
             job.terminate()
             assert job.wait(2) == 143 and not REQUEST.exists()
             assert not (WORK / "args").exists() and not (WORK / "record").exists()
@@ -507,20 +507,20 @@ def check(client, helper):
         finally:
             release.touch()
             subprocess.run(["umount", "-l", "/usr/bin/pipewire"], check=True)  # the waiting wrapper may still hold it
-            systemctl("start", "pipewire-pulse.service")
+            systemctl("start", "pipewire.service")
             shutil.rmtree(hold)
             holding.unlink(missing_ok=True)
             release.unlink(missing_ok=True)
     else:
-        override = Path("/run/systemd/system/wireplumber.service.d/bird-check.conf")
-        systemctl("stop", "wireplumber.service")
+        override = Path("/run/systemd/system/pipewire.service.d/bird-check.conf")
+        systemctl("stop", "pipewire.service")
         override.parent.mkdir(exist_ok=True, parents=True)
         override.write_text(f"[Service]\nExecStartPre=/bin/sh -c 'touch {holding} && "
                             f"while ! test -f {release}; do sleep .05; done'\n")
         try:
             systemctl("daemon-reload")
             job = start("exit 0")
-            until(holding.exists, "wireplumber was not started")
+            until(holding.exists, "pipewire was not started")
             job.terminate()
             assert job.wait(2) == 143 and not REQUEST.exists()
             assert not (WORK / "args").exists() and not (WORK / "record").exists()
@@ -528,22 +528,22 @@ def check(client, helper):
         finally:
             release.touch()
             override.unlink()
-            systemctl("start", "wireplumber.service")
+            systemctl("start", "pipewire.service")
             systemctl("daemon-reload")
     assert not (WORK / "args").exists()
     print("PASS cancelled while waiting for audio, no frontend", flush=True)
 
     # Force the early-selection path. Waiting for audio and creating the
     # foreground scope use JobRemoved on the same system bus connection.
-    subprocess.run(["systemctl", "stop", "wireplumber.service"], check=True, timeout=15)
-    assert subprocess.run(["systemctl", "is-active", "-q", "wireplumber.service"]).returncode == 3
+    subprocess.run(["systemctl", "stop", "pipewire.service"], check=True, timeout=15)
+    assert subprocess.run(["systemctl", "is-active", "-q", "pipewire.service"]).returncode == 3
     status = start("exit 0").wait(30)
     if not (status == 0 and (WORK / "record").is_file()):
         print(LATEST.read_text(), flush=True)  # one short line each for the guest journal
         if NATIVE:
             print(Path("/run/bird/log/init").read_text()[-3000:], flush=True)
     assert status == 0 and (WORK / "record").is_file(), status
-    subprocess.run(["systemctl", "is-active", "-q", "wireplumber.service"], check=True)
+    subprocess.run(["systemctl", "is-active", "-q", "pipewire.service"], check=True)
     clean()
 
     # An ordinary exit, its status, arguments, environment and log.
@@ -988,7 +988,7 @@ def check_media(client):
         general.unlink()
         # Stop a real prerequisite of MPV. A book must leave it stopped
         # and must not ask for an unmute. The next song exercises both.
-        audio = "wireplumber.service"
+        audio = "pipewire.service"
         volume = "/flash/bird/bird-volume.sh"
         probe, marker = RUN / "check-media-volume", WORK / "restore"
         probe.write_text(f'#!/bin/sh\ntest "$1" = restore && touch {marker}\n')

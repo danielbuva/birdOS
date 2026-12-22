@@ -136,16 +136,15 @@ static const struct service services[] = {
     { .name = "dbus", .kind = SIMPLE, .on_demand = true,
       .argv = ARGV("/usr/bin/dbus-daemon", "--system", "--nofork", "--nopidfile", "--syslog-only"),
       .restart = ON_FAILURE, .restart_ms = 1000, .ready_path = "/run/dbus/system_bus_socket" },
-    /* systemd's socket units queued early clients. Without them a client
-     * that connects first fails (WirePlumber exits 69 and is back a second
-     * later; pactl falls back), so a start waits for the server's socket. */
-    { .name = "pipewire", .kind = SIMPLE, .after = "bird-mounts", .argv = ARGV("/usr/bin/pipewire"),
-      .restart = ON_FAILURE, .restart_ms = 1000, .env = PW_ENV, .ready_path = "/run/pipewire/pipewire-0" },
-    { .name = "wireplumber", .kind = SIMPLE, .after = "pipewire bird-codec",
-      .argv = ARGV("/usr/bin/wireplumber"), .restart = ON_FAILURE, .restart_ms = 1000,
-      .env = PW_ENV },
-    { .name = "pipewire-pulse", .kind = SIMPLE, .after = "wireplumber",
-      .argv = ARGV("/bin/sh", "-c", "mkdir -p /var/run/0-runtime-dir/pulse && exec /usr/bin/pipewire-pulse"),
+    /* All audio is one process (docs/AUDIO_SESSION.md): the PipeWire daemon
+     * with birdOS's session module and the Pulse server loaded into it, in
+     * place of WirePlumber and pipewire-pulse. It follows the codec job,
+     * whose open PCM would collide with the module probing the card. The
+     * Pulse socket appears after the speaker exists, so a start waits for
+     * it and the first client of either protocol finds the speaker. */
+    { .name = "pipewire", .kind = SIMPLE, .after = "bird-mounts bird-codec",
+      .argv = ARGV("/bin/sh", "-c",
+                   "mkdir -p /var/run/0-runtime-dir/pulse && exec /usr/bin/pipewire -c bird.conf"),
       .restart = ON_FAILURE, .restart_ms = 1000, .env = PW_ENV,
       .ready_path = "/var/run/0-runtime-dir/pulse/native" },
     { .name = "seatd", .kind = SIMPLE, .argv = ARGV("/usr/bin/seatd", "-u", "root"),
@@ -173,7 +172,7 @@ static const struct service services[] = {
     /* graphical.target ordered it after every boot service. The codec job is
      * always in this table, so the early audio connection is always safe. */
     { .name = "rocknix-autostart", .kind = ONESHOT,
-      .after = "bird-prepare-profiles pipewire-pulse seatd powerstate essway",
+      .after = "bird-prepare-profiles pipewire seatd powerstate essway",
       .env = ENV("BIRD_CODEC_UNIT=/sbin/bird-init"), .binds = ARGV("/dev/null /dev/console"),
       .argv = ARGV("/bin/bash", "-a", "-c", "source /etc/profile && exec /flash/bird/bird-autostart") },
     /* User hardware database rules (/storage/.config/hwdb.d), as ROCKNIX's
@@ -204,15 +203,15 @@ static const struct service services[] = {
      * (docs/CRASH_LOG.md). */
     { .name = "bird-crashlog", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19,
       .if_exists = "/storage/bird-data/Bird", .argv = ARGV("/usr/bin/bird-crashlog") },
-    /* Bluetooth, from rocknix-bluetooth enable. The main WirePlumber runs
-     * without Bluetooth or a bus (audio.sh), so headsets get their own
-     * instance, which lives and stops with bluetoothd. */
+    /* Bluetooth, from rocknix-bluetooth enable. The audio session has no
+     * Bluetooth or bus, so headsets get a WirePlumber instance of their own
+     * (audio.sh), which lives and stops with bluetoothd. */
     { .name = "bluetooth", .kind = SIMPLE, .on_demand = true, .after = "dbus", .requires = "dbus",
       .if_exists = "/sys/class/bluetooth", .argv = ARGV("/usr/libexec/bluetooth/bluetoothd"),
       .binds = ARGV("/storage/.cache/bluetooth /var/lib/bluetooth"), .ready_bus = "org.bluez",
       .restart = ON_FAILURE, .restart_ms = 1000 },
     { .name = "wireplumber-bluetooth", .kind = SIMPLE, .on_demand = true,
-      .after = "bluetooth wireplumber", .requires = "bluetooth",
+      .after = "bluetooth pipewire", .requires = "bluetooth",
       .argv = ARGV("/usr/bin/wireplumber", "-p", "bluetooth"), .restart = ON_FAILURE,
       .restart_ms = 1000, .env = PW_ENV },
     /* Bluetooth that was left on comes back once the adapter can exist. */
@@ -237,7 +236,7 @@ static const struct service services[] = {
 #ifdef BIRD_INIT_CHECK
     /* Guest checks only (tools/system/check-system.py --bird-init). */
     { .name = "bird-check", .kind = ONESHOT,
-      .after = "rocknix-autostart rocknix-automount pipewire-pulse seatd bird-mounts bird-hwdb",
+      .after = "rocknix-autostart rocknix-automount pipewire seatd bird-mounts bird-hwdb",
       .argv = ARGV(BIRD_INIT_CHECK) },
 #endif
     /* The USB link, kiosk compositor and content guard start as

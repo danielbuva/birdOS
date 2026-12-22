@@ -2087,9 +2087,10 @@ services_end = source.index("\n}", services_start)
 services = source[services_start:services_end]
 assert services.count("systemctl start") == 2
 dbus = services.index("systemctl start dbus.service")
-audio = services.index("systemctl start pipewire.service wireplumber.service")
+audio = services.index("systemctl start pipewire.service 8>&- 9>&-")
 assert dbus < audio
-assert "pipewire-pulse.service" in services
+# One process carries all audio (docs/AUDIO_SESSION.md).
+assert "wireplumber" not in services and "pipewire-pulse" not in services
 
 # The only permitted pre-guard work is validation and local bookkeeping. The
 # first compositor, network, or content-scope acquisition must remain behind

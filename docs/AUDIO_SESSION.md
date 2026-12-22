@@ -1,9 +1,9 @@
 # One audio process
 
-State: **experiment**, checked in an emulated guest. SYSTEM will carry the
-module and its config, but nothing starts them until [bird-init's table
-changes](#hooks-for-bird-init). Every unit still runs PipeWire, WirePlumber
-and pipewire-pulse.
+State: **integrated development build**, host and emulated guest only.
+bird-init's table starts it in place of WirePlumber and pipewire-pulse
+([the switch](#the-switch-in-bird-init)). Installed units still run all three
+until a build with it is installed; the [C checks](#needs-c) decide that.
 
 birdOS keeps PipeWire's daemon, mixer and Pulse protocol. It replaces the
 two processes around them. [bird-audio.c](../tools/system/bird-audio.c) is a
@@ -87,28 +87,32 @@ python3 tools/cloud/audio_guest.py check bird   # behaviour
 python3 tools/cloud/audio_guest.py time 3       # both arms, about 8 minutes
 ```
 
-## Hooks for bird-init
-
-One change to `bird-init.h`, owned by the supervisor work:
+## The switch in bird-init
 
 1. `pipewire` runs
    `/bin/sh -c "mkdir -p /var/run/0-runtime-dir/pulse && exec /usr/bin/pipewire -c bird.conf"`
    with `.after = "bird-mounts bird-codec"` and `.ready_path =
-   "/var/run/0-runtime-dir/pulse/native"`. It must follow the codec job,
+   "/var/run/0-runtime-dir/pulse/native"`. It follows the codec job,
    because probing the card collides with the PCM that job holds open.
-2. Remove `wireplumber` and `pipewire-pulse`. `rocknix-autostart` and
-   `bird-check` wait for `pipewire` instead.
-3. Drop `wireplumber` from the `.after` of `wireplumber-bluetooth`. That
-   instance already runs only for headphones ([Bluetooth](BLUETOOTH.md)). It
-   probably also needs `policy.device.profile`, since the module does not pick
-   profiles for Bluetooth cards.
+2. `wireplumber` and `pipewire-pulse` are gone. `rocknix-autostart` and
+   `bird-check` wait for `pipewire`.
+3. `wireplumber-bluetooth` follows `bluetooth pipewire`. Bluetooth cards keep
+   the profile their device picks; the module picks profiles only for ALSA
+   cards, so a headset's profile is a [C check](#needs-c).
 
-These name the old services and change in the same commit:
-`run-content.sh`, `bird-volume.sh`, `mount-storage.sh` (codec unit order),
-`capture-boot-state.sh`, `bird-run.h`, `check-system.py`, `check-run.py` and
-`trial.py`. Then `audio.sh` keeps the codec profile and the Bluetooth profile
-only, WirePlumber's files leave `system-boot-order.txt`, and the module and
-`bird.conf` join it.
+Everything that named the old services changed in the same commit:
+`bird-run.h` waits for `pipewire` alone, `run-content.sh` and
+`bird-volume.sh` start it, and `capture-boot-state.sh`, `check-system.py`,
+`check-run.py` and `trial.py` follow. `audio.sh` keeps the codec's profile
+and paths and the Bluetooth instance's profile only, since the stock daemon,
+Pulse and WirePlumber main configs are no longer read. Boot order reads
+`bird.conf` and the module instead of WirePlumber's files; refresh it on C
+with the measured method in [tools/system](../tools/system/README.md).
+`test-bird-audio.py` fails if the table or a caller drifts back.
+
+Nothing in the audio path is optional on its own: games, MPV and the menu
+all need the daemon and its Pulse server. Headset audio already lives and
+stops with Bluetooth, so it follows Bluetooth's configurator choice.
 
 Play-time buffer sizes are not set here. PipeWire's defaults apply as before;
 drop-ins for this daemon go in `bird.conf.d`.

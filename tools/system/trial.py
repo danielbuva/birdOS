@@ -16,7 +16,7 @@ HOST_NET = os.path.exists('/tmp/bird-pid1/host-net')
 if HOST_NET: NS &= ~0x40000000
 # The integrated build has no separate charge limiter: its powerstate is it.
 INTEGRATED = P('/run/bird-powerstate/charge-ready').is_file()
-PAUSE = ('essway', 'input', 'pipewire', 'pipewire-pulse', 'wireplumber') + (() if INTEGRATED else ('powerstate',))
+PAUSE = ('essway', 'input', 'pipewire') + (() if INTEGRATED else ('powerstate',))
 UDEV = ('systemd-udevd-control.socket', 'systemd-udevd-kernel.socket', 'systemd-udevd.service')
 read = lambda f: P(f).read_text(errors='replace').strip()
 def sh(*a, ok=True, **k):

@@ -25,7 +25,7 @@ trap 'exit 1' HUP INT TERM
 	printf '%s\n' '--- selected unit timestamps ---'
 	for UNIT in rocknix-automount.service essway.service \
 		rocknix-autostart.service input.service pipewire.service \
-		wireplumber.service powerstate.service; do
+		powerstate.service; do
 		systemctl show "$UNIT" --no-pager \
 			-p Id -p LoadState -p ActiveState -p SubState \
 			-p InactiveExitTimestampMonotonic \
@@ -41,8 +41,7 @@ trap 'exit 1' HUP INT TERM
 	dmesg | head -n 512 || :
 	printf '%s\n' '--- retained manager audit ---'
 	for UNIT in systemd-udevd.service systemd-logind.service seatd.service \
-		systemd-journald.service pipewire.service wireplumber.service \
-		sway.service; do
+		systemd-journald.service pipewire.service sway.service; do
 		systemctl show "$UNIT" --no-pager -p Id -p ActiveState -p SubState \
 			-p MainPID -p MemoryCurrent -p TasksCurrent -p NRestarts 2>&1 || :
 	done
