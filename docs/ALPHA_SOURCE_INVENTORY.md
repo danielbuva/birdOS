@@ -558,3 +558,26 @@ build environment; match the selected assets.list and the separate
 RGUI extraction; identify actual per-file notices, derived source and
 attribution obligations. Keep this row held pending owner review;
 no change to the source-offer planner, archive count or release status.
+
+## Host: current lock and conditional-source check (2026-12-22)
+
+At `9292b2e`, all checked-in review files join to the current locked
+coordinates and SHA-256 values: **168 of 169** have evidence records,
+with only `assets.tgz` lacking its full archive review. The no-cache
+[source-offer plan](ALPHA_SOURCE_OFFER.md) reports 111 candidate-source
+rows, 58 held rows and one separate conditional input. No new archive
+was acquired; cache byte totals and the final bundle size are unknown.
+The result still has `can_publish=false`. The two host inventory and
+source-offer tests passed. This is a metadata freshness check, not a
+new verification of each archive or every applied patch.
+
+The conditional stub archive is now tracked at
+`kernel/uboot-fast/sleep/stub.tgz` (23db826, 19,182 bytes). Its SHA-256
+and the internal COPYING SHA-256 match the conditional-source review
+above. This removes a source-availability uncertainty but does not
+add an ordinary lock, change the held disposition, or establish
+redistribution approval for a selected candidate. As documented in
+[DEEP_SLEEP.md](DEEP_SLEEP.md), no normal build uses deep sleep.
+Before any selected release, still join the actual output's ordered
+patches, notices, configuration, assets and Buildroot legal-info to
+the exact candidate. No release or build followed from this check.
