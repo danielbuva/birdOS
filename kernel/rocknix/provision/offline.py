@@ -858,6 +858,12 @@ def publish_description(bundle, data, desc):
 def select_build(flash, data, desc, public):
     boot, _ = paths(flash, data, desc["release"])
     check_selector_scratch(flash)
+    # Builds before the shared save folders write elsewhere. After any switch
+    # the next start looks once whether they left newer saves (bird-adopt.h).
+    marker = data/"Bird/state/saves-p2"
+    if os.path.lexists(marker):
+        marker.unlink()
+        sync_dir(marker.parent)
     publish(boot/SELECTOR, flash/SELECTOR, desc["boot"][SELECTOR], flash/"extlinux"/SCRATCH)
     require(installed_build(flash, data, public) == desc, "activation failed")
 

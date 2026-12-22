@@ -1,18 +1,17 @@
-"""Move cartridge progress from one managed core to a rebuilt one.
+"""Reopen one core's cartridge progress and states with a rebuilt core.
 check-migrate.py [--armhf] OLD_CORES NEW_CORES FRONTEND... with check-stop.c preloaded
 Runs the real cores with authored cartridges. Nothing here is user data."""
 import hashlib
 from importlib import import_module
 from pathlib import Path
 import runpy
+import shutil
 import struct
 import subprocess
 import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[1] / "kernel/rocknix/provision"))
-from import_save import import_save
 pairs = runpy.run_path(str(HERE / "check-pairs.py"))
 Game, plain, MIXED, RESUMED = (pairs[k] for k in ("Game", "plain", "MIXED", "RESUMED"))
 
@@ -92,14 +91,11 @@ class Session(Game):
         return "--appendconfig", extra
 
     def take(self, old):
-        """Copy every save and state of an older owner. Keep the originals."""
+        """Start from every save and state of an older build. Keep the originals."""
         files = [p for folder in (old.save, old.states) for p in folder.iterdir() if p.suffix != ".png"]
         before = {p: p.read_bytes() for p in files}
         for source in files:
-            args = (self.folder, self.title, source, sha(self.rom), sha(source))
-            pins = dict(core_file=self.core, core_sha=sha(self.core), info_sha=sha(self.core.with_suffix(".info")))
-            copy = import_save(*args, **pins, apply=True)
-            assert copy.read_bytes() == before[source] and copy.parent in (self.save, self.states)
+            shutil.copy2(source, self.save if source.parent == old.save else self.states)
         assert files and {p: p.read_bytes() for p in files} == before
         return before
 

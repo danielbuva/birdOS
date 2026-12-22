@@ -3959,8 +3959,8 @@ done
 	export BIRD_PROVIDER_ID
 	ra_direct gba mgba /storage/roms/GBA/Other.gba >/dev/null
 	grep -Fqx /verified/mgba_libretro.so "$RA_ROOT/args"
-	state="$RA_DATA/States/mgba_p1_$BIRD_PROVIDER_ID/GBA/Other.gba"
-	printf '%s\n' /verified "$state" "$RA_DATA/Saves/mgba_p1_$BIRD_PROVIDER_ID/GBA/Other.gba" | cmp - "$RA_ROOT/locations"
+	state="$RA_DATA/States/mgba_p2_s1/GBA/Other.gba"
+	printf '%s\n' /verified "$state" "$RA_DATA/Saves/mgba_p2/GBA/Other.gba" | cmp - "$RA_ROOT/locations"
 	grep -Fqx "savestate_directory = \"$state\"" "$RA_ROOT/tmp/.retroarch.cfg"
 	: >"$RA_ROOT/args"
 	if ra_direct gb gambatte /storage/roms/GB/Other.gb >/dev/null 2>&1; then exit 1; fi

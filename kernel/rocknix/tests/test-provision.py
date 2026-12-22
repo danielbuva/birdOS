@@ -195,26 +195,25 @@ printf '%s\n' -L /tmp/cores/${CORE}_libretro.so "${LIBRETRO_DIRECTORY:-}" >"$BIR
     legacy.write_bytes(b"unattributed")
     battery = data/"Saves"/game/"Name.srm"
     battery.write_bytes(b"independent")
-    providers = {}
+    # Another binary is an update or going back. It finds the same files.
+    state, saved = data/"States/gambatte_p2_s1"/game, data/"Saves/gambatte_p2"/game
+    seen = None
     for binary, metadata in ("ab", "cb", "ad", "ab"):
         key = binary*64 + "_" + metadata*64
         managed = dict(env, BIRD_PROVIDER_ID=key, BIRD_PROVIDER_DIR="/verified",
                        BIRD_PROVIDER_CORE="gambatte")
         subprocess.run(cmd, env=managed, check=True)
-        state = data/("States/gambatte_p1_" + key)/game
         assert state.is_dir() and f'savestate_directory = "{state}"' in (root/"append").read_text()
-        saved = data/("Saves/gambatte_p1_" + key)/game
         assert saved.is_dir() and f'savefile_directory = "{saved}"' in (root/"append").read_text()
         assert (root/"args").read_text().splitlines() == ["-L", "/verified/gambatte_libretro.so", "/verified"]
         slot = state/"Name.state.auto"
-        if key in providers:
-            assert slot.read_bytes() == providers[key]
-            assert (saved/"Name.srm").read_bytes() == b"ram" + providers[key]
+        if seen:
+            assert slot.read_bytes() == seen and (saved/"Name.srm").read_bytes() == b"ram" + seen
         else:
             assert not slot.exists() and not (saved/"Name.srm").exists()
-            providers[key] = key.encode()
-            slot.write_bytes(providers[key])
-            (saved/"Name.srm").write_bytes(b"ram" + providers[key])
+        seen = key.encode()
+        slot.write_bytes(seen)
+        (saved/"Name.srm").write_bytes(b"ram" + seen)
     assert legacy.read_bytes() == b"unattributed"
     assert battery.read_bytes() == b"independent"
     (state.parent/"Linked.gb").symlink_to(legacy.parent, target_is_directory=True)

@@ -127,6 +127,16 @@ class OneBuild(BuildFixture):
         u.accept_build(self.flash, self.data, self.pub)
         self.assertRaisesRegex(ValueError, "no previous build", u.revert_build, self.flash, self.data, self.pub)
 
+    def test_every_switch_looks_for_saves_in_older_folders(self):
+        marker = self.data/"Bird/state/saves-p2"
+        v2 = self.bundle("v2", 2, 1)
+        for switch in (lambda: u.install_build(self.flash, self.data, v2, self.pub),
+                       lambda: u.revert_build(self.flash, self.data, self.pub),
+                       lambda: u.install_build(self.flash, self.data, v2, self.pub)):
+            put(self.data, "Bird/state/saves-p2", b"")
+            switch()
+            self.assertFalse(marker.exists())
+
     def test_from_the_old_numbering(self):
         """v6.23 builds move on to 0.1.0-alpha.1. Only the signed number orders builds."""
         old, new, last = "v6.23-iabd7fa4", "v0.1.0-alpha.1-i1234567", "v0.1.0-alpha.2-i89abcde"

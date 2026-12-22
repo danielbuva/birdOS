@@ -746,6 +746,14 @@ int main(int argc, char **argv)
         return recover();
     if (argc == 2 && !strcmp(argv[1], "save"))
         return drain_saves();
+    if (argc == 2 && !strcmp(argv[1], "adopt"))
+        return adopt_all();
+    if (argc == 4 && !strcmp(argv[1], "adopt")) {
+        for (size_t i = 0; i < sizeof(tuples) / sizeof(*tuples); i++)
+            if (*tuples[i].saves && !strcmp(tuples[i].core, argv[2]))
+                return !adopted(&tuples[i], argv[3]);
+        return 1;
+    }
     if (argc == 2 && !strcmp(argv[1], "environment")) {
         for (size_t i = 0; i < sizeof(profile) / sizeof(*profile); i++)
             puts(profile[i]);

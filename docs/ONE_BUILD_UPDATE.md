@@ -118,7 +118,8 @@ shutdown, SSH and L2+R2 all pass on C. Follow the
 Then install the same bundle on B.
 
 **Data must work with both builds until acceptance.** Switching back changes
-the system, never saves or settings. A build that needs a new STORAGE or save
+the system, never saves or settings. Both builds use the same
+[save folders](DATA_V1.md#managed-core-ownership). A build that needs a new STORAGE or save
 format converts a verified copy after acceptance, as in
 [DATA_V1](DATA_V1.md#trial-writes-and-automatic-recovery-experiment-only).
 

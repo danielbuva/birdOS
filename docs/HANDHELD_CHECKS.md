@@ -25,9 +25,16 @@ kept out. The HDMI display tree stays a separate choice.
 2. Headphones in and out during play, lid closed (muted) and open (same level), USB and Bluetooth headsets.
 3. RetroArch: button to sound, pause, fast-forward and rewind.
 4. Tools > Bluetooth with Bluetooth off: first frame, D-pad, B returns to the same row. Switch it on, pair a classic pad and the 8BitDo, switch the pad off and on (the row follows), B during a search, X twice forgets.
-5. Atari 2600 and Spectrum 128K: play, leave, resume, listen to the first second for a click. New Stella, Fuse and mGBA binaries use new save folders, so saves and states from the old build stay on the card but appear only after a copy (`import_save.py`).
+5. Atari 2600 and Spectrum 128K: play, leave, resume, listen to the first second for a click.
 6. Core parking (21d896c), after it passed on B: with the lid closed all four cores stay online, and waking is no slower. Read only, change no CPU state by hand.
 7. Tools > Wi-Fi (8c2534e): time A to the list, join a WPA2 network, a wrong password leaves the working profile alone, PortMaster reconnects after a restart. After leaving, the radio and stack are off and `/run/bird/network-request` is gone. No network name or password in `Bird/log`. On a card without Wi-Fi the row goes straight back to the menu. The rest is in [WIFI](WIFI.md).
+8. Saves after an update ([contract](DATA_V1.md#managed-core-ownership)), first on C, then B and A:
+   1. On the old build, save inside a GBA and a GB game and note the place. Leave an Atari 2600 and a Spectrum game half-way. List `Saves`, `States` and their hashes over SSH.
+   2. Install the new build. As soon as the menu shows, start the GBA game: the in-game save is there. `Bird/log` says "Bird save brought over".
+   3. Back at the menu, wait until `Bird/state/saves-p2` appears. `Bird/log/save-adoption.log` has no "could not". The GB save is there, and the 2600 and Spectrum games resume. Every file in a `_p1_` folder has its old hash.
+   4. Restart. `bird-bench.py boot`, launch and return times match the build before (the check adds one name lookup per launch).
+   5. Save again in the GBA game, install the next build and look once more. Then switch back to the first build that has this change: the newest save is there in both.
+   6. Once on B, cut the power within 10 seconds of the first menu after an install. After the next start every save is there.
 
 ## 3. On B (speed and power)
 - **B1 Kiosk timing:** [FRAME_LATENCY](FRAME_LATENCY.md) "Device checks" 1 to 5. `kiosk-latency --frames 1200` with `--work 0`, `8`, `12`, `15`, with `BIRD_KIOSK_COMMIT_LEAD_MS=0` against unset, at rest and with four busy loops. Reject if `refreshes_without_new_frame` or `discarded` rise. Then PPSSPP, DraStic, OpenBOR, and leaving a game.

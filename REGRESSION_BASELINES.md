@@ -11,9 +11,9 @@ for B and C. It was taken under systemd, before
   overrides, advancing hardware pointers, completed saves, resumed state,
   return to the selected row and restored input. A callback alone cannot
   demonstrate playback. Check mute recovery with software standby on B only.
-- Compare saves inside the exact provider namespace. A changed core hash
-  can produce a fresh directory even when the title is identical. Check
-  the old tree separately. Use authored content and preserve personal data.
+- Builds since 2026-12-22 keep one save folder per core, whatever its hash
+  ([contract](docs/DATA_V1.md#managed-core-ownership)). Earlier ones made a
+  fresh directory for a changed core hash. Check those trees separately. Use authored content and preserve personal data.
 - Capture both the initial and settled USB input limit, advertised budget,
   inhibit state and voltage. Recheck on reconnect. Keep C open and verify
   the protected CPU controls before trials. Its earlier restart is unresolved.

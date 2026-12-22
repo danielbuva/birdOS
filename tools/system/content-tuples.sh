@@ -3,7 +3,15 @@
 # stays the only place that decides which core and frontend a folder uses.
 # Usage: content-tuples.sh RUN_CONTENT
 set -euo pipefail
-eval "$(sed -n '/^rocknix_tuple() {$/,/^}$/p;/^retroarch_binary() {$/,/^}$/p' "$1")"
+eval "$(sed -n '/^rocknix_tuple() {$/,/^}$/p;/^retroarch_binary() {$/,/^}$/p;/^retroarch_save_profile() {$/,/^}$/p' "$1")"
+# Ask the script's own policy for the save folders, on an empty card.
+RAD_DATA=$(mktemp -d)
+trap 'rm -r "$RAD_DATA"' EXIT
+mkdir -p "$RAD_DATA/Bird/state"
+echo bird-saves-v1 >"$RAD_DATA/Bird/state/save-profile"
+: >"$RAD_DATA/Bird/state/saves-p2"
+zeros=$(printf %064d 0)
+BIRD_PROVIDER_DIR=/ BIRD_PROVIDER_ID=${zeros}_$zeros
 count=0
 while IFS= read -r folder; do
     HOST_PATH=/storage/roms/$folder/x
@@ -15,8 +23,16 @@ while IFS= read -r folder; do
         portmaster:portmaster) RAD_BINARY=bash ;;
         *) continue ;;
     esac
+    saves= states=
+    if [[ $emulator = retroarch ]]; then
+        RAD_CORE=$core BIRD_PROVIDER_CORE=$core RAD_ROM=$HOST_PATH
+        retroarch_save_profile paths
+        saves=${RAD_SAVE#"$RAD_DATA/Saves/"} states=${RAD_STATE#"$RAD_DATA/States/"}
+        saves=${saves%%/*} states=${states%%/*}
+        [[ $saves =~ ^[a-z0-9_]+$ && $states =~ ^[a-z0-9_]+$ ]]
+    fi
     [[ $folder$platform$core$RAD_BINARY =~ ^[A-Za-z0-9_-]+$ ]]
-    printf '    { "%s", "%s", "%s", "%s" },\n' "$folder" "$platform" "$core" "$RAD_BINARY"
+    printf '    { "%s", "%s", "%s", "%s", "%s", "%s" },\n' "$folder" "$platform" "$core" "$RAD_BINARY" "$saves" "$states"
     count=$((count + 1))
 done < <(sed -n '/^rocknix_tuple() {$/,/^}$/s#^[[:space:]]*/storage/roms/\([^/]*\)/\*).*#\1#p' "$1")
 [ "$count" -ge 40 ]

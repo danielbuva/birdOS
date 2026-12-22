@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory() as tmp:
     writer.chmod(0o755)
     client = Path(tmp) / "bird-scope"
     # The launch table does not matter here. Build with an empty one.
-    (Path(tmp) / "content-tuples.h").write_text('{"GB", "gb", "gambatte", "retroarch"},\n')
+    (Path(tmp) / "content-tuples.h").write_text('{"GB", "gb", "gambatte", "retroarch", "gambatte_p2", "gambatte_p2_s1"},\n')
     subprocess.run([os.environ.get("CC") or shutil.which("cc") or "clang", "-O1", "-Wall", "-Wextra",
                     "-Werror", "-Wno-format-truncation", f'-DBIRD_RUN="{run}"', f'-DSAVE_PROGRAM="{writer}"', "-DSAVE_SECONDS=1",
                     f"-I{tmp}", "-o", client, ROOT / "tools/system/bird-scope.c", "-lsystemd"], check=True)

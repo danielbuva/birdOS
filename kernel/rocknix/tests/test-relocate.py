@@ -81,7 +81,7 @@ class Relocation(unittest.TestCase):
         put(core, b"provider")
         put(info, b"metadata")
         pins = dict(core_file=core, core_sha=digest(core).hex(), info_sha=digest(info).hex())
-        owner = "gambatte_p1_" + pins["core_sha"] + "_" + pins["info_sha"]
+        owner, older = "gambatte_p2", "gambatte_p1_" + pins["core_sha"] + "_" + pins["info_sha"]
         source = self.root/"legacy/鳥 & #2's.srm"
         put(source, b"battery")
         rom = self.root/"ROMS"/self.new
@@ -100,9 +100,11 @@ class Relocation(unittest.TestCase):
             self.assertRaisesRegex(ValueError, "core for this save", import_save, self.root, self.new, private,
                                    digest(rom).hex(), digest(private).hex(), **pins, apply=True)
         put(self.root/"Saves"/owner/self.old/"Before.srm", b"battery")
-        put(self.root/"States"/owner/self.old/"Before.state1", b"manual")
+        put(self.root/"Saves"/older/self.old/"Before.srm", b"earlier")
+        put(self.root/"States"/(owner + "_s1")/self.old/"Before.state1", b"manual")
         relocate(*self.args, apply=True)
-        self.assertEqual((self.root/"States"/owner/self.new/"鳥 & #2's.state1").read_bytes(), b"manual")
+        self.assertEqual((self.root/"States"/(owner + "_s1")/self.new/"鳥 & #2's.state1").read_bytes(), b"manual")
+        self.assertEqual((self.root/"Saves"/older/self.new/"鳥 & #2's.srm").read_bytes(), b"earlier")
         self.assertEqual(self.dest.read_bytes(), b"save")
         self.assertEqual(target.read_bytes(), b"battery")
 
@@ -117,7 +119,7 @@ class Relocation(unittest.TestCase):
         args = self.root, title, source, digest(rom).hex(), digest(source).hex()
         pins = dict(core_file=core, core_sha=digest(core).hex(), info_sha=digest(info).hex())
         target = import_save(*args, **pins, apply=True)
-        owner = "desmume_p1_" + pins["core_sha"] + "_" + pins["info_sha"]
+        owner = "desmume_p2"
         self.assertEqual(target, self.root/"Saves"/owner/title/source.name)
         self.assertEqual(target.read_bytes(), b"backup")
         put(target, b"later")

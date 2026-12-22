@@ -203,8 +203,8 @@ if [ -n "${CHECK_PROVIDER:-}" ]; then
         export BIRD_PROVIDER_DIR=$CHECK_PROVIDER BIRD_PROVIDER_ID=$CHECK_PAIR BIRD_PROVIDER_CORE=gambatte
         launch gb
         grep -Fxq "$CHECK_PROVIDER/gambatte_libretro.so" /tmp/argv
-        printf '%s\n' "$CHECK_PROVIDER" "$data/States/gambatte_p1_$CHECK_PAIR/GB/A & B.gb" \
-            "$data/Saves/gambatte_p1_$CHECK_PAIR/GB/A & B.gb" | cmp - /tmp/locations
+        printf '%s\n' "$CHECK_PROVIDER" "$data/States/gambatte_p2_s1/GB/A & B.gb" \
+            "$data/Saves/gambatte_p2/GB/A & B.gb" | cmp - /tmp/locations
     )
 fi
 launch gb

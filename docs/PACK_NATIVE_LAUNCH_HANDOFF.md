@@ -37,9 +37,8 @@ read-only, or reuse the verified mount for the same release/pack/hash.
 Use the exact matched core and metadata, not either user overlay.
 Leave boot, embedded lookup and MPV unchanged for the first trial.
 Pack failure must not fall through to an unverified provider. Keep the
-same save identity as the embedded route for an identical pair:
-`core_p1_<elf-sha256>_<info-sha256>`. A different pair gets its own
-namespace. Release, archive and mount path are not save identity.
+same [save folders](DATA_V1.md#managed-core-ownership) as the embedded
+route. Release, archive, binary and mount path are not save identity.
 
 **First guest check:** in the existing source packs guest, stage
 Gambatte but leave it unmounted. Submit a Game Boy request directly to

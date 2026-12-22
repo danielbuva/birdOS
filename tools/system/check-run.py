@@ -138,7 +138,7 @@ def check_packs(client):
     info, binary = [x.split("\t")[2] for x in rows[3:]]
     header = f"bird-core-routes\t1\t{release}\n"
     row = f"GB\tgambatte\tcore-gambatte\t{digest}\t{binary}\t{info}\n"
-    owner = f"gambatte_p1_{binary}_{info}/" + GAME.removeprefix("/storage/roms/")
+    title = GAME.removeprefix("/storage/roms/")
     (WORK / "mode").write_text("exit 0")
     stand_in = WORK / "frontend"
     stand_in.write_text(FRONTEND.replace("@FIRST@", "--bird-session"))
@@ -163,7 +163,7 @@ def check_packs(client):
         assert record["state"] == "active" and record["control_group"] in (WORK / "group").read_text()
         args = (WORK / "args").read_text().splitlines()
         assert args == ["--bird-session", "gb", "gambatte", game,
-                        str(DATA / "Saves" / owner), str(DATA / "States" / owner)], args
+                        str(DATA / "Saves/gambatte_p2" / title), str(DATA / "States/gambatte_p2_s1" / title)], args
         env = dict(x.split("=", 1) for x in (WORK / "env").read_text().splitlines())
         assert env["BIRD_PROVIDER_ID"] == binary + "_" + info
         assert env["BIRD_PROVIDER_DIR"] == env["LIBRETRO_DIRECTORY"] == str(provider)
@@ -553,17 +553,17 @@ def check(client, helper):
         clean()
         assert not REQUEST.exists()
     args = (WORK / "args").read_text().splitlines()
-    owner = re.fullmatch(r"/storage/bird-data/Saves/(gambatte_p1_[0-9a-f]{64}_[0-9a-f]{64})/(GB/.*)", args[4])
+    owner = re.fullmatch(r"/storage/bird-data/Saves/(gambatte_p2)/(GB/.*)", args[4])
     assert args[:4] == ["--bird-session", "gb", "gambatte", GAME] and owner, args
     assert owner[2] == GAME.removeprefix("/storage/roms/")
-    assert args[5] == f"/storage/bird-data/States/{owner[1]}/{owner[2]}"
+    assert args[5] == f"/storage/bird-data/States/gambatte_p2_s1/{owner[2]}"
     assert Path(args[4]).is_dir() and Path(args[5]).is_dir()
     record = dict(x.split("=", 1) for x in (WORK / "record").read_text().splitlines())
     assert record["state"] == "active" and record["control_group"] in (WORK / "group").read_text()
     env = dict(x.split("=", 1) for x in (WORK / "env").read_text().splitlines())
     assert env.pop("INVOCATION_ID") == record["invocation_id"]
     assert env.pop("BIRD_PROVIDER_SAVES") == args[4] and env.pop("BIRD_PROVIDER_STATES") == args[5]
-    assert "gambatte_p1_" + env.pop("BIRD_PROVIDER_ID") == owner[1]
+    assert re.fullmatch("[0-9a-f]{64}_[0-9a-f]{64}", env.pop("BIRD_PROVIDER_ID"))
     assert (env.pop("BIRD_PROVIDER_CORE"), env.pop("BIRD_PROVIDER_DIR"), env.pop("LIBRETRO_DIRECTORY")) \
         == ("gambatte", "/usr/lib/libretro", "/usr/lib/libretro")
     assert env.pop("DRIRC_CONFIGDIR") == "/dev/null"

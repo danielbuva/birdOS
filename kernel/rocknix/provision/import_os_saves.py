@@ -68,7 +68,7 @@ def load_index():
 
 
 def read_routes(path):
-    """folder -> (core, managed owner) from the release's core-routes.tsv."""
+    """folder -> (core, save folder) from the release's core-routes.tsv."""
     lines = path.read_text().split("\n")
     check(lines[0].startswith("bird-core-routes\t1\t") and lines[-1] == "", "not a core route table")
     routes = {}
@@ -76,7 +76,7 @@ def read_routes(path):
         folder, core, _pack, _archive, binary, info = line.split("\t")
         check(re.fullmatch(r"[A-Za-z0-9_-]+", folder) and re.fullmatch(r"[a-zA-Z0-9_]+", core)
               and all(re.fullmatch("[0-9a-f]{64}", d) for d in (binary, info)), "bad route row")
-        routes[folder] = (core, f"{core}_p1_{binary}_{info}")
+        routes[folder] = (core, f"{core}_p2")
     return routes
 
 

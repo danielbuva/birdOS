@@ -834,6 +834,20 @@ library_index_content_running() {
 	return 1
 }
 
+# After an update, bring over saves that an older build kept under the name of
+# its core files (docs/DATA_V1.md). It steps aside for a game, and a finished
+# card costs one name lookup.
+start_save_adoption() {
+	[ ! -e /storage/bird-data/Bird/state/saves-p2 ] || return 0
+	(
+		trap - TERM HUP INT
+		sleep "$LIBRARY_INDEX_DELAY"
+		set --
+		command -v ionice >/dev/null 2>&1 && set -- ionice -c 3
+		exec "$@" nice -n 19 "$CONTENT_CLIENT" adopt
+	) >"$LOG_DIR/save-adoption.log" 2>&1 </dev/null &
+}
+
 start_library_index() {
 	[ -r "$LIBRARY_INDEX" ] || return 0
 	[ ! -e "$LIBRARY_INDEX_DISABLE" ] || return 0
@@ -857,6 +871,7 @@ start_library_index() {
 # A restarted supervisor must honor an armed crash guard from its predecessor
 # before adopting or starting any launcher process.
 wait_content_cleanup
+start_save_adoption
 start_library_index
 
 if load_early_launcher; then

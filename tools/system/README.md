@@ -500,7 +500,7 @@ The runtime binds [managed core pairs](../../docs/COMPONENTS.md) after
 application readiness. Fixed roots prepare the two digests once under
 `/usr/lib/bird/core-id`. Split roots read them from the verified pack.
 The runner exports the selected directory, basename and identity and
-prepares provider-specific save and state paths. Scope both libretro
+prepares the core's [save and state paths](../../docs/DATA_V1.md#managed-core-ownership). Scope both libretro
 paths and disable the basename cache after override loading. Never persist
 those session values. Check both overlay shadow cases through application
 launch and resume on the [actual frontend](../../docs/BOOT_TO_GAME_HANDOFF.md#managed-provider-replay).
