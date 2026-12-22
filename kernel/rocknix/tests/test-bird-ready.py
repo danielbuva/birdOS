@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -39,8 +40,29 @@ class Ready(unittest.TestCase):
     def setUpClass(cls):
         cls.top = Path(tempfile.mkdtemp()).resolve()
         cls.tool = cls.top/"bird-ready"
-        subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-g", "-fsanitize=address,undefined",
+        flags = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
+        subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-g", *flags,
                         "-DBIRD_READY_TEST", "-o", cls.tool, REPO/"tools/system/bird-ready.c"], check=True)
+        # Probe an independent clean binary, never the tested startup helper.
+        # Keep ASan/UBSan and every assertion even when leak checks cannot run.
+        control = cls.top/"sanitizer-control"
+        subprocess.run([CC, *flags, "-x", "c", "-", "-o", control],
+                       input="int main(void) { return 0; }\n", text=True, check=True)
+        cls.sanitizer_env = dict(os.environ)
+        cls.leak_unavailable = False
+        probe = subprocess.run([control], env=cls.sanitizer_env, capture_output=True, text=True)
+        if probe.returncode:
+            if (probe.returncode == 1
+                    and "LeakSanitizer has encountered a fatal error" in probe.stderr
+                    and "LeakSanitizer does not work under ptrace" in probe.stderr
+                    and "ERROR: AddressSanitizer" not in probe.stderr
+                    and "runtime error:" not in probe.stderr):
+                cls.leak_unavailable = True
+                cls.sanitizer_env["ASAN_OPTIONS"] = (
+                    cls.sanitizer_env.get("ASAN_OPTIONS", "") + ":detect_leaks=0").lstrip(":")
+            else:
+                sys.stderr.write(probe.stderr)
+                probe.check_returncode()
         cls.made = cls.top/"made"
         cls.make(cls.made)
 
@@ -105,7 +127,7 @@ class Ready(unittest.TestCase):
         shutil.rmtree(self.root)
 
     def run_tool(self, half):
-        return subprocess.run([self.tool, half], env={**os.environ, "BIRD_ROOT": str(self.root)},
+        return subprocess.run([self.tool, half], env={**self.sanitizer_env, "BIRD_ROOT": str(self.root)},
                               capture_output=True, text=True, timeout=20)
 
     def controls(self, root):
@@ -209,4 +231,9 @@ class Ready(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    result = unittest.main(exit=False).result
+    if not result.wasSuccessful():
+        sys.exit(1)
+    if Ready.leak_unavailable:
+        print("SKIP: LeakSanitizer control cannot inspect processes on this host")
+        sys.exit(77)
