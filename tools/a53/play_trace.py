@@ -2,11 +2,11 @@
 """Read play-trace.c's JSON lines, offline.
 
     play_trace.py report FILE            each run as a short table
-    play_trace.py compare FILE           placements against none, round by round
+    play_trace.py compare FILE           each trial against the control, round by round
 
-compare groups the runs of one file by their --place rules. The runs without
-any are the control. Take them alternating in the same scene (README.md). It
-prints numbers and never picks a winner.
+compare groups the runs of one file by --arm and --place. The runs with
+neither are the control, or name one with --control. Take them alternating in
+the same scene (README.md). It prints numbers and never picks a winner.
 """
 import argparse
 import json
@@ -37,12 +37,21 @@ def spins(thread):
     return ""
 
 
+def arm(r):
+    """What this run tried. Empty for the control."""
+    return " ".join([w for w in [r.get("arm", "")] if w] + r["place"])
+
+
 def metrics(r):
-    """What a placement could change. Lower is better but for shown."""
-    p, cpu = r["pictures"] or {}, r["cpu"]
-    out = {"shown a second": p.get("per_second"),
+    """What a trial could change. Lower is better but for shown and voltage.
+    Stays are in ms, so a 120 Hz run compares with a 60 Hz one."""
+    p, cpu, gpu = r["pictures"] or {}, r["cpu"], r.get("gpu") or {}
+    out = {"refresh Hz": p.get("mode_hz"),
+           "shown a second": p.get("per_second"),
            "late a minute": p["late"] * 60 / r["seconds"] if p else None,
-           "longest stay": p.get("longest_stay"),
+           "longest stay ms": p["longest_stay"] * 1000 / p["mode_hz"] if p else None,
+           "GPU awake %": gpu.get("awake_pct"),
+           "GPU MHz": gpu.get("mhz_mean"),
            "waiting %": cpu["waiting_pct"],
            "whole chip woken a second": cpu["all_idle_exits_per_s"],
            "switches a second": cpu["switches_per_s"],
@@ -56,7 +65,7 @@ def report(found):
     lines = []
     for r in found:
         cpu, p = r["cpu"], r["pictures"]
-        lines.append(f"{r['label'] or 'run'}, {r['seconds']:.0f} s" + (f", {' '.join(r['place'])}" if r["place"] else ""))
+        lines.append(f"{r['label'] or 'run'}, {r['seconds']:.0f} s" + (f", {arm(r)}" if arm(r) else ""))
         if p:
             lines.append(f"  pictures  {p['per_second']} a second, {p['late']} late, longest "
                          f"{p['longest_stay']} refreshes at {p['mode_hz']:.2f} Hz ({p['client']})")
@@ -74,12 +83,12 @@ def report(found):
     return "\n".join(lines)
 
 
-def compare(found):
+def compare(found, control="none"):
     arms = {}
     for r in found:
-        arms.setdefault(" ".join(r["place"]) or "none", []).append(metrics(r))
-    if "none" not in arms or len(arms) < 2:
-        raise ValueError("needs runs with --place and runs without")
+        arms.setdefault(arm(r) or "none", []).append(metrics(r))
+    if control not in arms or len(arms) < 2:
+        raise ValueError(f"needs runs of a trial and of the control, {control}")
     if len({len(v) for v in arms.values()}) > 1:
         raise ValueError("uneven rounds: " + ", ".join(f"{k} {len(v)}" for k, v in arms.items()))
     if len({r["label"] for r in found}) > 1:
@@ -89,13 +98,13 @@ def compare(found):
         out[name] = {}
         for key in runs[0]:
             values = [m[key] for m in runs if key in m]
-            control = [m[key] for m in arms["none"] if key in m]
+            base = [m[key] for m in arms[control] if key in m]
             if len(values) != len(runs):
                 continue
             entry = {"median": round(median(values), 3), "range": [round(min(values), 3), round(max(values), 3)]}
-            if name != "none" and len(control) == len(values):
-                over = [a - b for a, b in zip(values, control)]
-                entry["over_none"] = [round(min(over), 3), round(median(over), 3), round(max(over), 3)]
+            if name != control and len(base) == len(values):
+                over = [a - b for a, b in zip(values, base)]
+                entry["over_control"] = [round(min(over), 3), round(median(over), 3), round(max(over), 3)]
             out[name][key] = entry
     return out
 
@@ -104,9 +113,10 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("what", choices=["report", "compare"])
     p.add_argument("file", type=Path)
+    p.add_argument("--control", default="none", help="the arm to compare with, instead of the runs without one")
     args = p.parse_args()
     found = rows(args.file.read_text())
-    print(report(found) if args.what == "report" else json.dumps(compare(found), indent=1))
+    print(report(found) if args.what == "report" else json.dumps(compare(found, args.control), indent=1))
 
 
 if __name__ == "__main__":

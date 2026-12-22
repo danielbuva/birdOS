@@ -33,7 +33,7 @@ def run_row(**changes):
            "cpu": {"busy_pct": [9, 8, 7, 6], "idle_exits_per_s": [900, 100, 90, 80],
                    "all_idle_exits_per_s": 800, "switches_per_s": 2800, "waiting_pct": .3},
            "energy_model": {"index": .31}, "threads": [thread],
-           "battery": {"status": "Discharging", "mv_mean": 3800.0}, "celsius_mean": 36.0,
+           "gpu": {}, "battery": {"status": "Discharging", "mv_mean": 3800.0}, "celsius_mean": 36.0,
            "trace": {"cpu_pct": .8, "lost": 0, "out_of_order": 0, "threads_dropped": 0}}
     for key, value in changes.items():
         if isinstance(value, dict):
@@ -61,8 +61,23 @@ class Reader(unittest.TestCase):
                  run_row(**placed, pictures={"late": 1}, battery={"mv_mean": 3800.5}),
                  run_row(pictures={"late": 4}, battery={"mv_mean": 3799.0})]
         out = play_trace.compare(play_trace.rows(self.text(*found)))
-        self.assertEqual(out["retroarch=e"]["late a minute"]["over_none"], [-18, -15, -12])
-        self.assertEqual(out["retroarch=e"]["battery mV"]["over_none"], [1, 1.25, 1.5])
+        self.assertEqual(out["retroarch=e"]["late a minute"]["over_control"], [-18, -15, -12])
+        self.assertEqual(out["retroarch=e"]["battery mV"]["over_control"], [1, 1.25, 1.5])
+
+    def test_compare_settings(self):
+        """A build, a setting or a refresh is an arm like a placement."""
+        fast = {"arm": "plane-120", "pictures": {"mode_hz": 120.0012, "longest_stay": 3},
+                "gpu": {"awake_pct": 0.0}}
+        found = [run_row(gpu={"awake_pct": 31.0}), run_row(**fast), run_row(**fast), run_row(gpu={"awake_pct": 33.0})]
+        out = play_trace.compare(play_trace.rows(self.text(*found)))["plane-120"]
+        self.assertEqual(out["GPU awake %"]["over_control"], [-33, -32, -31])
+        self.assertAlmostEqual(out["longest stay ms"]["over_control"][1], 3000 / 120.0012 - 2000 / 60.0006, 2)
+        both = [run_row(**fast), run_row(**fast, place=["retroarch=e"])]
+        out = play_trace.compare(both, "plane-120")
+        self.assertEqual(out["plane-120 retroarch=e"]["late a minute"]["over_control"], [0, 0, 0])
+        self.assertIn("gb, 10 s, plane-120 retroarch=e", play_trace.report(both))
+        with self.assertRaises(ValueError):
+            play_trace.compare(both)
 
     def test_refusals(self):
         placed = run_row(place=["retroarch=e"])
@@ -109,7 +124,7 @@ class Live(unittest.TestCase):
         try:
             self.assertEqual(load.stdout.readline(), "ready\n")
             plain = self.record("--seconds", "2", "--warm", "400", "--top", "60")
-            placed = self.record("--seconds", "1", "--warm", "400", "--place", "load-beat=1,nice:5",
+            placed = self.record("--seconds", "1", "--warm", "400", "--arm", "trial", "--place", "load-beat=1,nice:5",
                                  "--place", "load-*=2")
             after = self.record("--seconds", "1", "--warm", "400")
         finally:
@@ -129,6 +144,7 @@ class Live(unittest.TestCase):
         moved = {x["name"]: x for x in placed["threads"]}
         self.assertEqual((moved["load-beat"]["cpus"], moved["load-beat"]["class"]), ("1", "normal:5"))
         self.assertEqual(moved["load-spin"]["cpus"], "2")
+        self.assertEqual((plain["arm"], placed["arm"]), ("", "trial"))
         self.assertEqual(placed["place"], ["load-beat=1,nice:5", "load-*=2"])
         back = {x["name"]: x for x in after["threads"]}
         for name in ("load-spin", "load-beat"):

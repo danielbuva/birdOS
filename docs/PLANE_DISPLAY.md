@@ -177,6 +177,9 @@ A disposable build next to the baseline, never the default.
    40 injected presses to the flip, late flips in ten minutes, frame time
    p50 and p99, launch and return times, RetroArch's own memory.
    Then the frame delay raised until a flip is late, on both.
+   [play-trace](../tools/a53/README.md#play-trace-isolated-lab-only) with
+   `--arm plane` for the new one gives late pictures, GPU awake time and wakeups in
+   one `compare`. The pacing probe sees the plane driver's commits too.
 8. **GPU asleep.** `/sys/class/devfreq/*gpu*` and the GPU's `runtime_status`
    stay idle and `suspended` in play.
 9. **Battery.** Voltage and current over ten minutes, unplugged, ABBA.

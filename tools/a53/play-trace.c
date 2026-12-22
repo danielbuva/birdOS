@@ -4,7 +4,7 @@
  * how many stayed too long, and a modelled energy index. It needs root and
  * nothing the shipped kernel lacks: no ftrace, schedstats or debugfs.
  *
- *   play-trace [--seconds N] [--warm MS] [--top N] [--label TEXT]
+ *   play-trace [--seconds N] [--warm MS] [--top N] [--label GAME] [--arm TEXT]
  *              [--no-counters] [--lead US] [--place NAME=CPUS[,fifo:N|,nice:N]]...
  *   play-trace --cost
  *
@@ -15,7 +15,8 @@
  * --place moves a running game's threads for this one window and puts them
  * back, so a placement can be compared with none in the same scene. NAME is
  * a thread or process name, "*" at its end matches the rest. CPUS is a hex
- * mask. --cost measures what tracing adds to a context switch.
+ * mask. --arm names whatever else this run tries (a build, a setting, a
+ * refresh), so the reader can compare it. --cost measures what tracing adds to a context switch.
  * See README.md "Play trace" and docs/SCHEDULING.md. */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -814,7 +815,7 @@ int main(int argc, char **argv)
 {
     double seconds = 10, warm = 1000, lead = 1000;
     unsigned top = 24;
-    const char *label = "";
+    const char *label = "", *arm = "";
     bool measure_cost = false;
     cpus = (int)sysconf(_SC_NPROCESSORS_CONF);
     if (cpus < 1 || cpus > PT_CPUS || sysconf(_SC_NPROCESSORS_ONLN) != cpus) {
@@ -830,6 +831,7 @@ int main(int argc, char **argv)
         else if (v && !strcmp(a, "--lead")) lead = atof(argv[++i]);
         else if (v && !strcmp(a, "--top")) top = (unsigned)atoi(argv[++i]);
         else if (v && !strcmp(a, "--label")) label = argv[++i];
+        else if (v && !strcmp(a, "--arm")) arm = argv[++i];
         else if (v && !strcmp(a, "--place") && parse_rule(v)) i++;
         else {
             fprintf(stderr, "play-trace: bad argument %s\n", a);
@@ -978,6 +980,7 @@ int main(int argc, char **argv)
     open_('{');
     num("play_trace", 1, 0);
     text("label", label);
+    text("arm", arm);
     text("kernel", kernel.release);
     num("seconds", window, 3);
     if (stopped)

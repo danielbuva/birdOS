@@ -249,5 +249,7 @@ and tests must work without it.
 
 For H700 tuning inspect the linked binary before blaming the source, keep
 analysis offline and advisory, and extend `tools/a53` only for a repeatable
-gap with a test. Record reviewed choices in `tools/a53/profiles.json`. A
+gap with a test. A feature that changes drawing, sound, input, scheduling or
+start-up lands with [the reader that measures it](tools/a53/README.md#which-reader-covers-what).
+Record reviewed choices in `tools/a53/profiles.json`. A
 timing flag prompts investigation and never decides by itself.

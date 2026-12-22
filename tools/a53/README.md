@@ -5,6 +5,27 @@ code. Nothing here runs on the boot path or ships on the card. The extracted
 decoder, hash, restore and drawing screens needed earlier loaders and a
 retired release. They are in Git up to `36a9702`.
 
+## Which reader covers what
+
+**A feature lands with its reader** (dani, 2026-12-22). A change to how birdOS
+draws, plays sound, reads buttons, places threads or starts is not finished until
+a tool here can compare it with the build before it, on the first build that has
+it. Same commit, or the one after. If a tool already covers it, add the row. The
+phase lead keeps this table true.
+
+| Feature | Trial, as an arm | Measured by | Not covered yet |
+| --- | --- | --- | --- |
+| Games on the display's plane ([PLANE_DISPLAY](../../docs/PLANE_DISPLAY.md)) | `--arm plane` | [play-trace](#play-trace-isolated-lab-only): late pictures, GPU awake, wakeups, threads. [Pacing probe](#retroarch-pacing-probe-isolated-lab-only): press to flip through its commits | Copied bytes are in the driver's own log only |
+| Console rates and 120 Hz ([DISPLAY_REFRESH](../../docs/DISPLAY_REFRESH_PROPOSAL.md)) | `--arm 59.73`, `--arm 119.46` | play-trace, with stays in ms so rates compare. The probe judges lateness by the session's own interval. [refresh-look](#a-look-at-another-refresh-isolated-lab-only) for the switch itself | |
+| RetroArch late reading ([FRAME_LATENCY](../../docs/FRAME_LATENCY.md#late-reading)) | `--arm late` | Probe: `read_to_next_queued_dispatch_ms`, the time from reading the pad to the picture. `runner_evidence` keeps the delay, slowest frame, lead and late flips that the frontend logs, and the report refuses a run without GPU times. play-trace for late pictures | |
+| Kiosk commit time | `--arm lead0` | [kiosk-latency](#kiosk-frame-queue-client-isolated-lab-only) | |
+| PipeWire and press to sound ([AUDIO_SESSION](../../docs/AUDIO_SESSION.md)) | `--arm q256` | Probe: `W`, the first buffer with sound in it that RetroArch hands to PipeWire. play-trace for the sound threads' wakeups | Buffers inside the server, underruns, and games outside RetroArch |
+| Thread placement ([SCHEDULING](../../docs/SCHEDULING.md)) | `--place` | play-trace | |
+| Saturn's sound thread | `--arm batch` | play-trace marks a thread that never sleeps | |
+| First light, `panel_light=1` | a build | refresh-look `switch_ms`, and film | The boot log can't see light |
+| Start of birdOS | a build | `tune.py profile`: loader, kernel, menu, storage, apps | |
+| Lid, menu idle, memory | | `tune.py standby`, `power`, `memory` | |
+
 ## Build and review
 
 The shared native builder reports the SHA-256 prefix, linked .text address and
@@ -71,7 +92,8 @@ python3 -B tools/a53/tune.py profile --boots "$before/boot.jsonl" --after "$afte
 ```
 
 The profile uses bird-bench validation. It ranks the relevant measured
-intervals to order the search. Firmware and SD reads share the pre-Linux
+intervals to order the search: before Linux, kernel to launcher, launcher to
+usable menu, then storage and applications after it. Firmware and SD reads share the pre-Linux
 interval. The launcher interval includes input. Don't sum overlapping
 intervals or treat these numbers as isolated CPU profiles.
 
@@ -353,6 +375,9 @@ python3 -B tools/a53/play_trace.py report t.jsonl          # on the Mac
 python3 -B tools/a53/play_trace.py compare t.jsonl
 ```
 
+- `--arm NAME` names what else this run tries: a build, a setting, a refresh.
+  `compare` sets every arm and placement against the runs with neither, or
+  against `--control ARM`. Alternate them like placements.
 - `--place NAME=CPUS[,fifo:N|,nice:N]` moves matching threads for the window and
   puts them back, also on Ctrl-C. CPUS is a hex mask, so `e` is cores 1 to 3. A
   killed trace (`kill -9`) leaves them moved until the game exits.
@@ -398,7 +423,8 @@ CLOCK_BOOTTIME ms at BTN_SOUTH injections. Check boot and token with journey
 first. No trace is self-identifying. A crash can leave an empty file.
 
 One bounded RAM buffer, flushed on exit. S is the library constructor,
-Q an accepted page flip, D a successful drmHandleEvent return, A or P
+Q an accepted page flip or the plane driver's commit, D a successful
+drmHandleEvent return, W a PipeWire buffer that isn't silent, A or P
 a positive ALSA write or successful nonempty Pulse write, X an ALSA
 EPIPE and I the down event in a 32-event udev joypad read. Match that
 batch size to the pinned input driver. No other input during the trial.
@@ -407,8 +433,9 @@ dispatch directly with the log observer. A dispatch can service other
 events. Require matching counts and inspect the frontend frame totals.
 The first dispatch after a post-read submission can still contain older
 content. These are software proxies. They cannot establish affected pixels,
-audible onset, absence of server underruns or guest accuracy. The 25 ms
-count flags long intervals at nominal 60 Hz. Exit drains are separate.
+audible onset, absence of server underruns or guest accuracy. Late
+intervals are over 1.5 times the session's usual one, so 50, 60 and 120 Hz
+sessions read the same way. Exit drains are separate.
 Retest uninstrumented launch and return. Never promote the observer.
 
 Cold starts on C stalled after dispatch three even though audio writes and
