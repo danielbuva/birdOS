@@ -467,6 +467,9 @@ restart on C), not yet installed. Preserve the
 existing recovery media. Keep C's CPU mask fixed. No hotplug or
 system sleep cycles on that unit.
 
+Ranked candidate causes and the checks that would confirm them are in
+[C's restart](C_RESTART.md) (analysis only).
+
 Separate the following checks. None identifies a cause for C's reset.
 
 - [Linux clock order](../tools/system/README.md#clock-transitions).
