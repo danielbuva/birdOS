@@ -37,7 +37,7 @@ def run_row(**changes):
            "trace": {"cpu_pct": .8, "lost": 0, "out_of_order": 0, "threads_dropped": 0}}
     for key, value in changes.items():
         if isinstance(value, dict):
-            row[key] = {**row[key], **value}
+            row[key] = {**row.get(key, {}), **value}
         else:
             row[key] = value
     return row
@@ -89,6 +89,21 @@ class Reader(unittest.TestCase):
             self.assertNotIn("cores without power %", play_trace.metrics(row))
         self.assertEqual(play_trace.metrics(run_row(**rest))["cores without power %"], 60)
 
+    def test_page_tables(self):
+        """A kernel with shorter page walks: fewer table pages, same misses."""
+        def tlb(kb, bits, rate):
+            thread = {**run_row()["threads"][0], "dtlb_miss_per_kinst": rate, "itlb_miss_per_kinst": 1.0}
+            return run_row(threads=[thread], arm="va39" if bits == 39 else "",
+                           page_tables={"address_bits": bits, "kb": kb, "busiest_kb": kb / 2})
+        found = [tlb(1800, 48, 4.0), tlb(1600, 39, 4.0), tlb(1604, 39, 3.0), tlb(1796, 48, 4.0)]
+        out = play_trace.compare(play_trace.rows(self.text(*found)))
+        self.assertEqual(out["va39"]["page tables KiB"]["over_control"], [-200, -196, -192])
+        # 3300 million cycles at 0.8 in 10 s, 5 misses in a thousand instructions.
+        self.assertEqual(out["none"]["TLB misses, thousand a second"]["median"], 1320)
+        self.assertEqual(out["va39"]["TLB misses, thousand a second"]["over_control"][0], -264)
+        self.assertIn("39-bit addresses", play_trace.report(found))
+        self.assertNotIn("TLB misses, thousand a second", play_trace.metrics(run_row()))
+
     def test_refusals(self):
         placed = run_row(place=["retroarch=e"])
         charging = run_row(battery={"status": "Charging"})
@@ -136,7 +151,7 @@ class Live(unittest.TestCase):
             plain = self.record("--seconds", "2", "--warm", "400", "--top", "60")
             placed = self.record("--seconds", "1", "--warm", "400", "--arm", "trial", "--place", "load-beat=1,nice:5",
                                  "--place", "load-*=2")
-            after = self.record("--seconds", "1", "--warm", "400")
+            after = self.record("--seconds", "1", "--warm", "400", "--tlb")
         finally:
             load.stdin.close()
             load.wait(10)
@@ -155,8 +170,13 @@ class Live(unittest.TestCase):
         self.assertEqual((moved["load-beat"]["cpus"], moved["load-beat"]["class"]), ("1", "normal:5"))
         self.assertEqual(moved["load-spin"]["cpus"], "2")
         self.assertEqual((plain["arm"], placed["arm"]), ("", "trial"))
+        tables = plain["page_tables"]
+        self.assertGreater(tables["address_bits"], 32)
+        self.assertGreater(tables["kb"], tables["busiest_kb"])
         self.assertEqual(placed["place"], ["load-beat=1,nice:5", "load-*=2"])
         back = {x["name"]: x for x in after["threads"]}
+        for t_ in after["threads"]:
+            self.assertNotIn("l1d_miss_per_kinst", t_)
         for name in ("load-spin", "load-beat"):
             self.assertEqual((back[name]["cpus"], back[name]["class"]), (t[name]["cpus"], t[name]["class"]))
 

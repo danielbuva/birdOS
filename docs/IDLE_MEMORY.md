@@ -154,6 +154,9 @@ uses 2 MB blocks, as if booted with `rodata=noalias`:
   change read-only kernel data and module code. The first map stays protected.
   Games and applications here already run as root.
 
+[Three-level page tables](KERNEL_SPECIALIZATION.md#three-level-page-tables), a trial,
+would save 8 KiB more for each process.
+
 `rodata=on` on the kernel command line restores the 4 KiB map for a test.
 Play time was not measured with it.
 

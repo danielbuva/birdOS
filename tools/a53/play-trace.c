@@ -5,7 +5,7 @@
  * nothing the shipped kernel lacks: no ftrace, schedstats or debugfs.
  *
  *   play-trace [--seconds N] [--warm MS] [--top N] [--label GAME] [--arm TEXT]
- *              [--no-counters] [--lead US] [--place NAME=CPUS[,fifo:N|,nice:N]]...
+ *              [--no-counters] [--tlb] [--lead US] [--place NAME=CPUS[,fifo:N|,nice:N]]...
  *   play-trace --cost
  *
  * Start it while the game runs. Who ran where comes from the perf events'
@@ -16,7 +16,9 @@
  * back, so a placement can be compared with none in the same scene. NAME is
  * a thread or process name, "*" at its end matches the rest. CPUS is a hex
  * mask. --arm names whatever else this run tries (a build, a setting, a
- * refresh), so the reader can compare it. --cost measures what tracing adds to a context switch.
+ * refresh), so the reader can compare it. --tlb counts address-translation misses in place
+ * of cache misses: the six counters can't hold both. --cost measures what tracing adds to a
+ * context switch.
  * See README.md "Play trace" and docs/SCHEDULING.md. */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -106,12 +108,16 @@ static long long number(const char *path)
 /* The Cortex-A53 has six counters and a cycle counter. Each thread's group
  * takes four and each CPU's group three, so nothing is shared by turns. */
 enum { CYCLES, INSTRUCTIONS, L1D_REFILL, L2_REFILL, EVENTS };
-static const struct { uint32_t type; uint64_t config; } events[EVENTS] = {
+static struct { uint32_t type; uint64_t config; } events[EVENTS] = {
     { PERF_TYPE_HARDWARE, PERF_COUNT_HW_CPU_CYCLES },
     { PERF_TYPE_HARDWARE, PERF_COUNT_HW_INSTRUCTIONS },
     { PERF_TYPE_RAW, 0x03 },
     { PERF_TYPE_RAW, 0x17 },
 };
+/* --tlb: data and instruction translations that missed the first-level TLB.
+ * The A53 can't say how many of them went on to walk the page tables. */
+static const uint64_t tlb_events[2] = { 0x05, 0x02 };
+static bool tlb;
 
 struct group {
     int fd[EVENTS];
@@ -645,6 +651,15 @@ static void sample(struct slow *s)
 
 /* --- output ------------------------------------------------------------- */
 
+/* "Name:   123 kB" in a /proc file, or -1. */
+static long long field(const char *path, const char *name)
+{
+    char text[8192], *row;
+    if (slurp(path, text, sizeof(text)) <= 0 || !(row = strstr(text, name)))
+        return -1;
+    return strtoll(row + strlen(name), NULL, 10);
+}
+
 static bool comma;
 static void key(const char *name)
 {
@@ -710,6 +725,13 @@ static void counted(const struct group *g)
     maybe("mcycles", g->open && g->value[CYCLES] >= 0, g->value[CYCLES] / 1e6, 2);
     bool ran = g->open && g->value[CYCLES] > 0 && g->value[INSTRUCTIONS] > 0;
     maybe("ipc", ran, ran ? g->value[INSTRUCTIONS] / g->value[CYCLES] : 0, 3);
+    if (tlb) {
+        if (g->fd[L1D_REFILL] >= 0)
+            maybe("dtlb_miss_per_kinst", ran, ran ? g->value[L1D_REFILL] / g->value[INSTRUCTIONS] * 1000 : 0, 3);
+        if (g->fd[L2_REFILL] >= 0)
+            maybe("itlb_miss_per_kinst", ran, ran ? g->value[L2_REFILL] / g->value[INSTRUCTIONS] * 1000 : 0, 3);
+        return;
+    }
     if (g->fd[L1D_REFILL] >= 0)
         maybe("l1d_miss_per_kinst", ran, ran ? g->value[L1D_REFILL] / g->value[INSTRUCTIONS] * 1000 : 0, 2);
     if (g->fd[L2_REFILL] >= 0) {
@@ -834,6 +856,11 @@ int main(int argc, char **argv)
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
         if (!strcmp(a, "--no-counters")) counters = false;
         else if (!strcmp(a, "--cost")) measure_cost = true;
+        else if (!strcmp(a, "--tlb")) {
+            tlb = true;
+            events[L1D_REFILL].config = tlb_events[0];
+            events[L2_REFILL].config = tlb_events[1];
+        }
         else if (v && !strcmp(a, "--seconds")) seconds = atof(argv[++i]);
         else if (v && !strcmp(a, "--warm")) warm = atof(argv[++i]);
         else if (v && !strcmp(a, "--lead")) lead = atof(argv[++i]);
@@ -1225,6 +1252,18 @@ int main(int argc, char **argv)
     close_('}');
     maybe("celsius_mean", slow.heat_n, slow.heat_n ? slow.celsius / slow.heat_n : 0, 1);
     maybe("celsius_max", slow.heat_n, slow.hottest, 1);
+
+    /* Page tables: all of them, and those of the busiest thread's process. The
+     * stack sits at the top of the address space, so it shows the width. */
+    char status_path[48];
+    snprintf(status_path, sizeof(status_path), "/proc/%d/status", count ? line.thread[order[0]].pid : 0);
+    long long tables = field("/proc/meminfo", "PageTables:"), game = field(status_path, "VmPTE:");
+    key("page_tables");
+    open_('{');
+    num("address_bits", 64 - __builtin_clzll((uint64_t)(uintptr_t)status_path), 0);
+    maybe("kb", tables >= 0, (double)tables, 0);
+    maybe("busiest_kb", game >= 0, (double)game, 0);
+    close_('}');
 
     key("trace");
     open_('{');

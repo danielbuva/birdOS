@@ -184,7 +184,18 @@ scripts/config --module PSTORE_RAM --enable PSTORE_CONSOLE
 # BlueZ hands Bluetooth Low Energy controllers to games through this. Only
 # bird-bluetooth loads it, when Bluetooth is switched on.
 scripts/config --module UHID
+# Three-level page tables, one step less on a deep TLB miss and two pages less
+# for each process. Off until B has played on it
+# (docs/KERNEL_SPECIALIZATION.md#three-level-page-tables).
+va39=0
 make olddefconfig
+if [ "$va39" = 1 ]; then
+    cp .config .config.va48
+    scripts/kconfig/merge_config.sh -m .config /integration/trim/bird-va39.config
+    make olddefconfig
+    scripts/diffconfig .config.va48 .config | sed 's/^ //; s/ -> / /; s/ /\t/g' |
+        diff <(grep -v '^#' /integration/trim/expected/va39.tsv) -
+fi
 grep -qx CONFIG_DEFERRED_STRUCT_PAGE_INIT=y .config
 grep -qx CONFIG_PSTORE_RAM=m .config
 grep -qx CONFIG_UHID=m .config

@@ -250,6 +250,10 @@ issue holds the current split, so check it before starting anything.
   software core's picture may not need a texture, a draw and a GPU wakeup.
   [A kernel patch and a RetroArch driver](docs/PLANE_DISPLAY.md) pass host tests.
   Not in the build, waits for a trial on B.
+- **Page tables and page size.** [Three-level page tables](docs/KERNEL_SPECIALIZATION.md#three-level-page-tables)
+  (`va39=1`) save 8 KiB for each process and run in the guest, off until B has
+  played on them. The same page says why larger pages for emulated RAM should matter
+  more. Nobody has started on that.
 
 **How birdOS plays games, proposed 2026-12-22 (dani asked for the plan).** [One design](docs/PLAYING_GAMES.md)
 for menu, game, picture, sound and saves in place of RetroArch: the menu stays alive on its own

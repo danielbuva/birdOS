@@ -1,0 +1,6 @@
+# What bird-va39.config changes in a resolved config, and nothing else: symbol, before, after.
+ARCH_MMAP_RND_BITS_MAX	33	24
+ARM64_VA_BITS	48	39
+ARM64_VA_BITS_39	n	y
+ARM64_VA_BITS_48	y	n
+PGTABLE_LEVELS	4	3

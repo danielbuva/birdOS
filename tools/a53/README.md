@@ -27,6 +27,7 @@ phase lead keeps this table true.
 | Buffers under 64 ms, and SDL's sound ([steps](../../docs/AUDIO_SESSION.md#measuring-it-on-a-unit)) | `audio_latency`, `SDL_AUDIO_SAMPLES` | [press-sound](#press-to-sound-isolated-lab-only): button to the speaker's monitor through the whole server, gaps, card underruns, the least that was left. In a RetroArch core and in an SDL program | Headphones on a radio link |
 | Thread placement ([SCHEDULING](../../docs/SCHEDULING.md)) | `--place` | play-trace | |
 | Saturn's sound thread ([GAMING_STACK](../../docs/GAMING_STACK.md#saturns-sound-chip-in-batches)) | `--arm batch` | play-trace: CPU time and wakeups of each thread, late pictures. It marks a thread that never sleeps. In a batch run that means the game keeps the chip's interrupt on, so no gain is expected there | Whether the sound is the same: [check-saturn.py](../system/check-saturn.py) on the host, ears on B |
+| Page tables and page size, `va39=1` ([three levels](../../docs/KERNEL_SPECIALIZATION.md#three-level-page-tables)) | `--arm va39` | play-trace: `page_tables` in every run, `--tlb` for translation misses, late pictures, CPU time | How many misses walk the tables: the A53 has no counter for it |
 | First light, `panel_light=1` | a build | refresh-look `switch_ms`, and film | The boot log can't see light |
 | Start of birdOS, with [bird-ready](../../docs/BASELINE.md) | a build | `tune.py profile`: loader, kernel, menu, storage, apps | |
 | Fewer libraries at each start ([first cuts](../../docs/COMPONENTS.md#first-cuts)) | `--arm cut` | [start-cost](#start-cost-isolated-lab-only): time, core time, page faults and mapped files of one program start. `tune.py profile` for the autostart steps, `load-map.py --system` for what each program opens | |
@@ -387,6 +388,12 @@ python3 -B tools/a53/play_trace.py compare t.jsonl
 - `--arm NAME` names what else this run tries: a build, a setting, a refresh.
   `compare` sets every arm and placement against the runs with neither, or
   against `--control ARM`. Alternate them like placements.
+- `--tlb` counts first-level TLB misses of data and code per thread instead of
+  cache misses, because six counters can't hold both. Take it as extra runs, and
+  compare only runs that have it. Most of these misses hit the main TLB, so the
+  number bounds the page walks and isn't their count.
+- **`page_tables`** has the width of an address (48 bits is four levels, 39 is
+  three), all page tables, and those of the busiest thread's process.
 - `--place NAME=CPUS[,fifo:N|,nice:N]` moves matching threads for the window and
   puts them back, also on Ctrl-C. CPUS is a hex mask, so `e` is cores 1 to 3. A
   killed trace (`kill -9`) leaves them moved until the game exits.

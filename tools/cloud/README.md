@@ -75,6 +75,14 @@ To include the native `bird-scope` client in the same check, set
 also have `libm.so.6`. The client and those libraries are copied only
 into the disposable guest.
 
+## Page-table guest
+
+`check-va39-guest.sh IMAGE48 IMAGE39` boots two kernels that differ only in
+[bird-va39.config](../../kernel/rocknix/trim/bird-va39.config), both with the PL011
+console. It maps memory the way each emulator does, compares page-table memory and
+times fork, exec and page faults, in under a minute. A third argument adds a folder
+of programs. [Results](../../docs/KERNEL_SPECIALIZATION.md#three-level-page-tables).
+
 ## ARM64 growable-card guest
 
 `check-grow-guest.py` runs the layout-A growable image assembler, the

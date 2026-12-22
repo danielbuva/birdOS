@@ -194,6 +194,12 @@ load a save made on the other setting and hear whether the sound comes back.
   6. `idle_power.py OUT.json base rest=1`, unplugged, menu, default rounds. The cores are without power most of the time, and the voltage is higher than `base` by more than the arms' own spread. If not, drop the whole thing.
   7. `bird-nav-latency.py` with the launcher on core 0 and the state on, against `base`: no slower. G1 in Gambatte, Snes9x and N64 with the request held (`exec 9>/dev/cpu_dma_latency; echo 0 >&9` in a shell that stays open): no change, and `play-trace` shows `powered_down_pct` 0 and no more late pictures, ABBA.
   8. An hour at the menu with the state on at a fixed clock, then an hour on `ondemand`. No restart, no hang, clean kernel log. Any restart: stop, keep the crash log, write it in C_RESTART.
+- **B23 Three-level page tables (separate trial build, `va39=1` in tools/system/kernel.sh, never on C):** the canonical kernel and modules build, and nothing else changes ([why, and what to expect](KERNEL_SPECIALIZATION.md#three-level-page-tables)). Small gain at best, so any loss ends it.
+  1. `play-trace` says `address_bits` 39. The menu comes up, `bird-bench.py boot` and `mem` are no worse than the baseline, and `PageTables` in `/proc/meminfo` at the menu is lower.
+  2. Everything that maps memory its own way starts and plays ten minutes: PPSSPP, Crazy Taxi, Mario 64, a Saturn game, a DS game, a PlayStation game, GBA, a film, KOReader, OpenBOR, a 64-bit port, a 32-bit port, a Box86 and a Box64 port, one Mono port. Load a save state and leave each one normally. Any crash or refused start ends the trial: keep the log.
+  3. PSP, Dreamcast, N64 and DS, same scene, two starts of each build in ABBA order, 60 s each: `play-trace --label GAME --arm va39`, then the same with `--tlb`. Reject if late pictures or CPU time rise. `TLB misses` should not change. Lower CPU time at the same misses is the gain.
+  4. Game start and return to the menu, five each, against the baseline.
+  5. Lid closed and opened in a game and at the menu, Bluetooth and Wi-Fi switched on, sound through the speaker.
 - **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).
 
 ## 4. Later

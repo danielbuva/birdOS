@@ -42,11 +42,23 @@ def arm(r):
     return " ".join([w for w in [r.get("arm", "")] if w] + r["place"])
 
 
+def translation(r):
+    """From a --tlb run: thousands of first-level TLB misses a second, over all
+    threads listed. Most still hit the main TLB, so it bounds the page walks."""
+    total = 0
+    for t in r["threads"]:
+        if t.get("dtlb_miss_per_kinst") is None or not t.get("ipc"):
+            continue
+        total += t["mcycles"] * 1e3 * t["ipc"] * (t["dtlb_miss_per_kinst"] + (t.get("itlb_miss_per_kinst") or 0))
+    return total / 1e3 / r["seconds"] if total else None
+
+
 def metrics(r):
     """What a trial could change. Lower is better but for shown and voltage.
     Stays are in ms, so a 120 Hz run compares with a 60 Hz one."""
     p, cpu, gpu = r["pictures"] or {}, r["cpu"], r.get("gpu") or {}
     down = cpu.get("powered_down_pct")  # missing in runs from before 2026-12-22
+    tables = r.get("page_tables") or {}
     out = {"refresh Hz": p.get("mode_hz"),
            "shown a second": p.get("per_second"),
            "late a minute": p["late"] * 60 / r["seconds"] if p else None,
@@ -57,6 +69,8 @@ def metrics(r):
            "cores without power %": sum(down) / len(down) if down else None,
            "whole chip woken a second": cpu["all_idle_exits_per_s"],
            "switches a second": cpu["switches_per_s"],
+           "TLB misses, thousand a second": translation(r),
+           "page tables KiB": tables.get("kb"),
            "energy index (model)": (r["energy_model"] or {}).get("index"),
            "battery mV": r["battery"]["mv_mean"] if r["battery"]["status"] == "Discharging" else None,
            "CPU zone C": r["celsius_mean"]}
@@ -76,6 +90,12 @@ def report(found):
             lines.append(f"  power     off % {cpu['powered_down_pct']}, times a second {cpu['power_downs_per_s']}")
         if r["energy_model"]:
             lines.append(f"  energy    {r['energy_model']['index']} (model, 1 = one core flat out)")
+        tables = r.get("page_tables")
+        if tables:
+            lines.append(f"  memory    page tables {tables['kb']} KiB, {tables['busiest_kb']} of them for the busiest "
+                         f"thread's process, {tables['address_bits']}-bit addresses")
+        if translation(r):
+            lines.append(f"  TLB       {translation(r):.0f} thousand first-level misses a second")
         lines.append(f"  tracing   {r['trace']['cpu_pct']}% of a core")
         lines.append(f"  {'thread':16} {'process':16} {'class':10} {'cpus':4} {'CPU %':>6} {'wakes/s':>8} "
                      f"{'every ms':>8} {'p99 us':>7} {'moves/s':>7} {'ipc':>5}")
