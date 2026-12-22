@@ -50,14 +50,14 @@ static const char *const offers[6] = {
     "480000 720000 936000 1008000 1104000 1200000 1320000 1416000",
     "480000 720000 936000 1008000 1104000 1200000 1320000 1416000 1512000",
     "480000 600000 792000 1008000 1200000 1320000",
-    "480000 720000 1008000 1032000 1104000 1200000 1416000 1512000",
+    "480000 720000 1008000 1104000 1200000 1320000 1416000 1512000",
 };
 
 static void fresh(void)
 {
     put(CPU_MAX, "1416000\n");
     put(PERF_CPU "cpuinfo_max_freq", "1416000\n");
-    put(OFFER, "480000 720000 1008000 1032000 1104000 1200000 1416000 \n");
+    put(OFFER, "480000 720000 1008000 1104000 1200000 1320000 1416000 \n"  /* C */);
     put(PERF_GPU, "simple_ondemand\n");
     unlink(PERF_MODE);
     unlink(PERF_RECORD);
@@ -66,12 +66,11 @@ static void fresh(void)
 
 int main(void)
 {
-    /* The idle floor candidate per bin (IDLE_POWER.md) and saver's cap. */
-    static const unsigned idle[6] = { 936000, 792000, 936000, 936000, 600000, 1032000 };
-    static const unsigned saver[6] = { 1008000, 1008000, 1008000, 1008000, 1008000, 1032000 };
+    /* The idle floor candidate per bin (IDLE_POWER.md). Saver's cap is 1008 on all. */
+    static const unsigned idle[6] = { 936000, 792000, 936000, 936000, 600000, 1008000 };
     for (int bin = 0; bin < 6; bin++) {
         assert(perf_step(offers[bin], 0) == idle[bin]);
-        assert(perf_step(offers[bin], PERF_FLOOR_KHZ) == saver[bin]);
+        assert(perf_step(offers[bin], PERF_FLOOR_KHZ) == 1008000);
     }
     assert(perf_step("480000 1008000 1416000", 0) == 0);          /* no such bin */
     assert(perf_step("480000 720000 999000 1416000", 0) == 0);    /* unknown step */
@@ -92,14 +91,18 @@ int main(void)
     bird_perf_end();                                               /* no record: no-op */
     expect(CPU_MAX, "1416000");
 
-    /* Performance: the GPU is held from launch and given back after. */
+    /* Performance: the GPU is held once the game runs, and given back after. */
     fresh();
     put(PERF_MODE, "performance\n");
     bird_perf_begin("mupen64plus_next", false);
     expect(PERF_RECORD, "version=1 cpu=0 gpu=simple_ondemand");
+    expect(PERF_GPU, "simple_ondemand");
+    assert(bird_perf_wait() == PERF_SETTLE_MS);
+    bird_perf_settle();
     expect(PERF_GPU, "performance");
     assert(bird_perf_wait() == -1);
     bird_perf_end();
+    assert(bird_perf_wait() == -1);
     expect(PERF_GPU, "simple_ondemand");
     expect(CPU_MAX, "1416000");
     assert(!exists(PERF_RECORD));
@@ -113,7 +116,8 @@ int main(void)
     expect(PERF_GPU, "simple_ondemand");
     assert(bird_perf_wait() == PERF_SETTLE_MS);
     bird_perf_settle();
-    expect(CPU_MAX, "1032000");
+    expect(CPU_MAX, "1008000");
+    expect(PERF_GPU, "simple_ondemand");
     assert(bird_perf_wait() == -1);
     /* Heat lowered the effective limit meanwhile. The menu gets the top. */
     put(CPU_MAX, "1008000\n");

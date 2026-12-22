@@ -7,14 +7,16 @@
  * opens one missing file and writes nothing. See docs/GAMING_STACK.md#modes.
  *
  * performance  holds the GPU at its top step (all steps share 0.90 V, so
- *              this removes ramp time for no added voltage) from launch on.
+ *              this removes ramp time for no added voltage) once the game
+ *              runs. Before that the GPU sleeps with its PLL off, and the
+ *              write waits 72 ms for a lock that cannot come (seen on C).
  * saver        caps the CPU for the cores and apps that the table below
  *              names, after the game has started, at the fastest step of
  *              the lowest voltage at or above 1008 MHz for this unit's bin.
  *              Everything else keeps full speed.
  *
- * Launch and return always run at full speed: the cap starts a few seconds
- * after the provider runs, and the owner lifts it before the menu returns.
+ * Launch and return always run at full speed: both start a few seconds
+ * after the provider runs, and the owner lifts them before the menu returns.
  * Heat limits stay in the kernel (cpu-cooling.dtso) and still apply on top.
  *
  * Nothing is changed unless a record of what to restore exists first. The
@@ -35,7 +37,8 @@
 
 enum perf_mode { PERF_BALANCED, PERF_PERFORMANCE, PERF_SAVER };
 
-/* The pinned Linux 7.0.11 sun50i-h616-cpu-opp.dtsi: each step, the speed
+/* The CPU table of the board tree we ship (Linux 7.0.11 with ROCKNIX's
+ * H700 patches, which drop 1032 MHz and add 1320 to bin 5): each step, the speed
  * bins it exists on (opp-supported-hw) and its voltage per bin. 1512 MHz is
  * left out: it is off by default and its owner is the turbo setting. */
 static const struct perf_step {
@@ -47,10 +50,9 @@ static const struct perf_step {
     {  792000, 0x12, { 0, 900000, 0, 0, 940000, 0 } },
     {  936000, 0x0d, { 900000, 900000, 900000, 900000, 900000, 900000 } },
     { 1008000, 0x3f, { 950000, 940000, 950000, 950000, 1020000, 900000 } },
-    { 1032000, 0x20, { 900000, 900000, 900000, 900000, 900000, 900000 } },
     { 1104000, 0x2d, { 1000000, 0, 1000000, 1000000, 0, 950000 } },
     { 1200000, 0x3f, { 1050000, 1020000, 1050000, 1050000, 1100000, 1020000 } },
-    { 1320000, 0x1d, { 1100000, 1100000, 1100000, 1100000, 1100000, 1100000 } },
+    { 1320000, 0x3d, { 1100000, 1100000, 1100000, 1100000, 1100000, 1100000 } },
     { 1416000, 0x2d, { 1100000, 1100000, 1100000, 1100000, 1100000, 1100000 } },
 };
 #define PERF_STEPS (sizeof(perf_steps) / sizeof(*perf_steps))
@@ -62,6 +64,7 @@ static const char *const perf_light[] = { "gambatte", "mgba", "snes9x", "genesis
 
 static struct {
     unsigned cap_khz;  /* waiting for the settle timer; 0 when none */
+    bool hold;         /* the GPU hold waits for it too */
 } bird_perf;
 
 static int perf_read(const char *path, char *text, size_t size)
@@ -151,6 +154,7 @@ static void bird_perf_end(void)
     char text[128], top[16], gpu[32] = "";
     int n = perf_read(PERF_RECORD, text, sizeof(text));
     bird_perf.cap_khz = 0;
+    bird_perf.hold = false;
     if (n < 0 && access(PERF_RECORD, F_OK))
         return;
     /* A damaged record still means a game may have capped the CPU. Its GPU
@@ -188,6 +192,7 @@ static void bird_perf_begin(const char *core, bool reader)
     enum perf_mode mode = perf_mode();
     bool hold = mode == PERF_PERFORMANCE, cap = false;
     bird_perf.cap_khz = 0;
+    bird_perf.hold = false;
     if (mode == PERF_SAVER) {
         cap = reader;
         for (size_t i = 0; !cap && i < sizeof(perf_light) / sizeof(*perf_light); i++)
@@ -213,8 +218,7 @@ static void bird_perf_begin(const char *core, bool reader)
     unlink(temp);
     if (!written)
         return;
-    if (hold && !perf_write(PERF_GPU, "performance\n"))
-        puts("Bird power mode GPU hold unavailable");
+    bird_perf.hold = hold;
     if (cap && perf_read(PERF_CPU "scaling_available_frequencies", text, sizeof(text)) > 0)
         bird_perf.cap_khz = perf_step(text, PERF_FLOOR_KHZ);
     printf("Bird power mode=%s gpu_hold=%d cap_khz=%u\n",
@@ -225,7 +229,7 @@ static void bird_perf_begin(const char *core, bool reader)
 /* How long the owner's wait may block before settle() is due. */
 static int bird_perf_wait(void)
 {
-    return bird_perf.cap_khz ? PERF_SETTLE_MS : -1;
+    return bird_perf.cap_khz || bird_perf.hold ? PERF_SETTLE_MS : -1;
 }
 
 static void bird_perf_settle(void)
@@ -234,5 +238,8 @@ static void bird_perf_settle(void)
     snprintf(text, sizeof(text), "%u\n", bird_perf.cap_khz);
     if (bird_perf.cap_khz && !perf_write(PERF_CPU "scaling_max_freq", text))
         puts("Bird power mode CPU cap unavailable");
+    if (bird_perf.hold && !perf_write(PERF_GPU, "performance\n"))
+        puts("Bird power mode GPU hold unavailable");
     bird_perf.cap_khz = 0;
+    bird_perf.hold = false;
 }

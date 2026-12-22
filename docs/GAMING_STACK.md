@@ -244,7 +244,10 @@ in the sections linked.
 
 ### Modes in the launch owner
 
-**Development build, host-tested only.** [bird-perf.h](../tools/system/bird-perf.h)
+**On C, build 11 (-i7b90e03), 2026-12-22:** balanced writes nothing, and
+every mode is restored after an exit, a forced stop and a killed owner. Saver
+never capped (its table did not match our kernel) and performance held the GPU
+before the launch. Both are fixed in source, not yet built. [bird-perf.h](../tools/system/bird-perf.h)
 is compiled into `bird-scope run` and applies a mode to every launch that
 owner takes (RetroArch direct, PSP, DS, ports, the player and the reader).
 Launches that fall back to `run-content.sh` keep today's behaviour.
@@ -252,15 +255,15 @@ Launches that fall back to `run-content.sh` keep today's behaviour.
 | | Performance | Balanced (default) | Saver |
 | --- | --- | --- | --- |
 | CPU | 1416 MHz, as the frontends set it | Same | Capped for Gambatte, mGBA, Snes9x, Genesis Plus GX, PCSX-ReARMed and the reader. Everything else 1416 |
-| GPU | Held at its top step from launch | Automatic, as today | Automatic |
-| Cost at launch | One file read, one record, one write | One missing file, nothing written | One file read, one record. The cap waits 3 s |
+| GPU | Held at its top step from 3 s into the game | Automatic, as today | Automatic |
+| Cost at launch | One file read, one record. The hold waits 3 s | One missing file, nothing written | One file read, one record. The cap waits 3 s |
 
 - **Balanced is today's build.** It opens one missing file and writes nothing.
   It changes when a measurement here says a game can lose its 1416 MHz or
   hold its GPU for free, not before.
 - **The cap** is the fastest step of the lowest voltage at or above 1008 MHz
   for the unit's speed bin, worked out from `scaling_available_frequencies`
-  against the pinned H616 table: 1032 MHz on bin 5, 1008 on the others. Steps
+  against the CPU table we ship: 1008 MHz on every bin. Steps
   that match no bin cap nothing. PlayStation kept its frames at 1008
   ([above](#1008-mhz-in-play-on-b)) with 1 to 2 ms extra delay not ruled out,
   which saver may spend because the user chose it. GB, GBA, SNES and MD are
@@ -270,8 +273,9 @@ Launches that fall back to `run-content.sh` keep today's behaviour.
 - **Holding the GPU** costs no voltage, since every step is 0.90 V, and
   panfrost still powers it off when idle. Whether it saves time in play is
   the performance mode's check.
-- **Launch and return stay at full speed.** The cap starts 3 s after the game
-  runs. The owner lifts it and gives back the GPU governor before the menu
+- **Launch and return stay at full speed.** The cap and the hold start 3 s after
+  the game runs. Before a game the GPU sleeps with its PLL off: on C that write
+  took 71 to 73 ms (n=16) with a kernel warning, against 0.6 ms in play (n=6). The owner lifts it and gives back the GPU governor before the menu
   returns, and `bird-scope recover` does the same for a dead owner. Heat
   limits stay in the kernel and still apply on top.
 - **What is restored** is in `/run/bird/perf.state`, written before anything
