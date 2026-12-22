@@ -30,12 +30,13 @@ def fail(fn, reason):
         raise AssertionError(reason)
 
 
-# A Tools row names a part exactly when the build can leave that part out. A
-# missing name shows a dead row; an early one hides a tool the card has.
+# A Tools row that needs an optional part names it, or it is a dead row on a
+# card without that part.
 launcher = (ROOT/"launcher/bird-launcher.c").read_text()
 named = dict(re.findall(r'\[TOOL_(\w+)\] = "([a-z0-9-]+)"', launcher.split("tool_part[TOOLS_COUNT] = {")[1].split("};")[0]))
-rows = {"PORTMASTER": "portmaster-runtime", "BLUETOOTH": "bluetooth", "WIFI": "wifi", "IMPORT_SAVES": "save-import"}
-assert named == {row: part for row, part in rows.items() if part in parts and parts[part][0]}, named
+assert named == {"PORTMASTER": "portmaster-runtime", "BLUETOOTH": "bluetooth", "WIFI": "wifi",
+                 "IMPORT_SAVES": "save-import"}, named
+assert {"portmaster-runtime", "save-import"} <= parts.keys()
 
 
 with tempfile.TemporaryDirectory() as d:

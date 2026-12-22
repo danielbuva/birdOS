@@ -247,6 +247,37 @@ with tempfile.TemporaryDirectory() as tmp:
         shutil.copytree(snapshot, data)
         cut += 1
 
+    # A clock that ran ahead and was then put right dates new play before the
+    # old folders. Only a change in those may bring them over again.
+    old_card()
+    adopt("gambatte", PET)
+    put(SAVE + "/Pet & Go.srm", "sixty hours", -5000)
+    put(STATE + "/Pet & Go.state.auto", "resume sixty", -5000)
+    for _ in range(2):
+        adopt()
+        assert read(SAVE + "/Pet & Go.srm") == "sixty hours"
+        assert read(STATE + "/Pet & Go.state.auto") == "resume sixty"
+        marker.unlink()  # an update, later
+    # A record cut short only costs another look.
+    record = data / "Bird/state/saves-brought"
+    record.write_bytes(record.read_bytes()[:-5])
+    adopt()
+    assert record.stat().st_size % 16 == 0
+
+    # Games that left the library, with or without their folders, keep all
+    # their progress for when they come back.
+    for gone in ("ROMS/GB/Shelf", "ROMS/GB", "ROMS/A2600", "ROMS/MAME"):
+        old_card()
+        shutil.rmtree(data / gone)
+        adopt()
+        adopted_card()
+
+    # One game that can't be copied does not hold up its neighbours.
+    old_card()
+    put("Saves/gambatte_p2/" + TWO, "not a folder", 0)
+    adopt(expected=1)
+    assert read(SAVE + "/Pet & Go.srm") == "forty hours" and not marker.exists()
+
     # A failed copy is no permission to start without the save.
     old_card()
     (data / "Saves/gambatte_p2").write_text("not a folder")

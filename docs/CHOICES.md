@@ -108,11 +108,9 @@ Presets therefore differ in size, not in speed. The page must not say otherwise.
   If a part was chosen but Tools > Update has not added it yet, its row shows
   and returns to the menu. The mount at the press is part of the launch work
   (step 3). Until it lands, a `BIRD_ALPHA_PARTS=1` build can't run Import saves.
-- **Wi-Fi and Bluetooth** use the same table (`tool_part` in
-  [the launcher](../launcher/bird-launcher.c)). They are on every card today, so
-  their rows always show. When `wifi` or `bluetooth` becomes a row in
-  `alpha-parts.py`, name it in that table in the same commit; `test-alpha-parts.py`
-  fails until both agree.
+- **Wi-Fi and Bluetooth** are in the same table (`tool_part` in
+  [the launcher](../launcher/bird-launcher.c)), ready for when they become the
+  parts `wifi` and `bluetooth`. No card can leave them out today, so their rows show.
 - **A feature can become a part after cards exist.** An update keeps every part
   the card did not leave out ([the rule](#what-an-update-keeps)), so if Wi-Fi
   becomes a part, an older card gets it and keeps its row.
@@ -130,8 +128,8 @@ Presets therefore differ in size, not in speed. The page must not say otherwise.
 | in neither list, and marked `extra` in the signed description | left out: no older build had it |
 
 A missing or damaged file leaves nothing out. Before selecting a new build the
-updater writes down every one of its parts, so the menu's rule (a row shows
-only for a listed name) stays right. A part that is brand new, not split off
+updater writes down every one of its parts, so the menu, which hides a row only
+for a `-name` line, matches what is on the card. A part that is brand new, not split off
 from the base, needs `"extra": true` in its `alpha-layout.json` row.
 
 ### In the browser
@@ -145,9 +143,11 @@ gzip parts. [compose.js](../site/compose.js) checks and joins them:
   edited. Omitted packs become ordinary free space. No file system code runs in
   the browser and nothing is recompressed.
 - The choices go into `Bird/choices.txt` on BIRD-DATA: a first line `bird-choices 1`,
-  then one line for every part, sorted by name: the name when chosen (with what
-  it needs) or `-name` when left out. Spaces
-  fill the rest of the reserved 4 KiB, so ignore trailing space.
+  then one line for every part in the image, sorted by part name: its name when
+  chosen, `-name` when left out. A chosen part's needs are chosen too. An update
+  installs a part with no line
+  ([the rule](#what-an-update-keeps)). Spaces fill the rest of the reserved 4 KiB, so
+  ignore trailing space.
 
 **Works on a host** ([test](../kernel/rocknix/tests/test-card-parts.py)): on a real
 layout from `image.py` with made-up contents, choosing everything gives the

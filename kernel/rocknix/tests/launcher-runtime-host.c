@@ -4323,24 +4323,31 @@ static int open_tools_with_choices(const char *choices) {
 }
 
 static int run_tool_row_tests(void) {
-    enum { PORTS = 1U << TOOL_PORTMASTER, SAVES = 1U << TOOL_IMPORT_SAVES };
+    enum { PORTS = 1U << TOOL_PORTMASTER, SAVES = 1U << TOOL_IMPORT_SAVES,
+           RADIOS = 1U << TOOL_WIFI | 1U << TOOL_BLUETOOTH };
     static char padded[4096];
     static const struct { const char *choices; u32 hidden; } card[] = {
-        {"bird-choices 1\narcade\nkoreader\n", PORTS | SAVES},
+        {"bird-choices 1\narcade\n-portmaster-runtime\n-save-import\n", PORTS | SAVES},
         {0, 0U},
-        {"bird-choices 1\n", PORTS | SAVES},
-        {"bird-choices 1\narcade\nsave-import\n", PORTS},
-        {"bird-choices 1\nportmaster-runtime\n", SAVES},
+        /* An unlisted part is newer than the choice and was installed. */
+        {"bird-choices 1\n", 0U},
+        {"bird-choices 1\n-arcade\n-portmaster-runtime\nsave-import\n", PORTS},
+        {"bird-choices 1\nportmaster-runtime\n-save-import\n", SAVES},
         {"bird-choices 1\nportmaster-runtime\nsave-import\n", 0U},
-        {"bird-choices 1\nsave-import-old\n", PORTS | SAVES},
-        {"damaged\n", 0U},
+        {"bird-choices 1\n-save-import-old\n", 0U},
+        {"bird-choices 1\n-bluetooth\nsave-import\n-wifi\n", RADIOS},
+        {"damaged\n-save-import\n", 0U},
         {padded, PORTS | SAVES},
     };
     struct ui_resume_state resume;
     int ok = 1;
 
     memset(padded, ' ', sizeof(padded) - 2U);
-    memcpy(padded, "bird-choices 1\nds\n", 18U);
+    {
+        static const char some[] =
+            "bird-choices 1\nds\n-portmaster-runtime\n-save-import\n";
+        memcpy(padded, some, sizeof(some) - 1U);
+    }
     padded[sizeof(padded) - 2U] = '\n';
     storage_ready = 1;
     for (unsigned i = 0; i < sizeof(card) / sizeof(card[0]); i++) {
@@ -4404,7 +4411,7 @@ static int run_tool_row_tests(void) {
     ok &= check(tools_count == TOOLS_COUNT && tool_row[selection] == TOOL_POWER_MODE,
                 "showing the rows moved the selection to another tool");
     selection = TOOL_IMPORT_SAVES;
-    reset_fake_file(FAKE_FD, "bird-choices 1\n", 0);
+    reset_fake_file(FAKE_FD, "bird-choices 1\n-save-import\n", 0);
     refresh_tool_rows();
     ok &= check(tool_row[selection] == TOOL_POWER_MODE,
                 "a removed Import saves row stayed selected");
@@ -4412,7 +4419,7 @@ static int run_tool_row_tests(void) {
     /* Nothing is read before the card is up. */
     storage_ready = 0;
     (void)set_tools_hidden(0U, 0U);
-    ok &= check(open_tools_with_choices("bird-choices 1\n") &&
+    ok &= check(open_tools_with_choices("bird-choices 1\n-save-import\n") &&
                     fake_open_calls <= 1U && current_count() == TOOLS_COUNT,
                 "Tools read the choices before storage was ready");
     storage_ready = 1;

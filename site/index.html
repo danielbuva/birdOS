@@ -1248,7 +1248,7 @@
     downloading = true;
     updateDownload(true);
     status.textContent = "Downloading…";
-    return birdCompose.compose(image, parts, birdPlans.choiceFile(parts), function (file) {
+    return birdCompose.compose(image, parts, birdPlans.choiceFile(Object.keys(image.packs), parts), function (file) {
       return fetch("card/" + file).then(function (r) {
         if (!r.ok) throw new Error(file + ": HTTP " + r.status);
         return r.arrayBuffer();

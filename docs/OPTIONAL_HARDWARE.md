@@ -61,10 +61,10 @@ nothing a person can notice. Otherwise Bluetooth stays in every card.
    once without a retry or a log line per event. Owner: supervisor work.
 5. **Menu entries.** Done on a host. The launcher is the same signed file on
    every card, and it hides the Tools row of a part the card left out
-   ([how](CHOICES.md#on-the-console)). W1 and B1 each add their part's name to
-   the launcher's `tool_part` table. Nothing checks at boot or on the main page.
-6. **Cards made before the part existed** keep it: an update drops only what a
-   card left out ([rule](CHOICES.md#what-an-update-keeps)).
+   ([how](CHOICES.md#on-the-console)). It already knows
+   `wifi` and `bluetooth`. Nothing checks at boot or on the main page.
+6. **Cards made before the part existed** keep it: an update installs a part the
+   card's choice file doesn't list ([CHOICES](CHOICES.md#in-the-browser)).
 
 ## Wi-Fi (owner: Wi-Fi work, with the supervisor work for W2)
 
