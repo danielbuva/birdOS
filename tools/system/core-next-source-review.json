@@ -187,7 +187,9 @@
     "patches": [
       "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/flycast2021-lr/patches/01-fix-gcc14.patch",
       "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/flycast2021-lr/patches/aarch64/000-platform.patch",
-      "tools/system/flycast-lock.patch"
+      "tools/system/flycast-lock.patch",
+      "tools/system/flycast-range.patch",
+      "tools/system/flycast-wait.patch"
     ],
     "restriction": "redistribution-unconfirmed",
     "sha256": "8aa94bdd669bab05a10ff03c8a977eccd41a30063271da3f81a7a50b1a72f4ca"
@@ -348,7 +350,9 @@
     "license": "GPL-2.0 Mupen64Plus Core, GLideN64 and RSP HLE; cxd4 CC0, RSP paraLLEl MIT or LGPL-3.0, bundled GNU Lightning GPL-3.0 or LGPL-3.0, RDP MIT; other component notices and Bitstream font terms apply",
     "patches": [
       "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/mupen64plus-nx-lr/patches/000-platform.patch",
-      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/mupen64plus-nx-lr/patches/001-fix-building-with-gcc15.patch"
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/mupen64plus-nx-lr/patches/001-fix-building-with-gcc15.patch",
+      "tools/system/mupen-blit.patch",
+      "tools/system/mupen-repeat.patch"
     ],
     "restriction": "redistribution-unconfirmed",
     "sha256": "7f8e2b7bffad562de06eac26c1ccadb805155c5822ead7708d6075f863aae589"

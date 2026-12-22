@@ -46,7 +46,7 @@ def archive(path, members):
 PATCHES = """
 h700-pad bird-session bird-resume bird-publish bird-exit rewind bird-media
 bird-pair bird-start bird-handover bird-compress bird-load-box bird-refresh
-bird-pipewire bird-pace bird-exact bird-input
+bird-pipewire bird-pace bird-exact bird-input bird-repeat
 """.split()
 HEADERS = "bird-session bird-resume bird-save bird-close bird-pair bird-handover bird-pace bird-input".split()
 
@@ -98,7 +98,7 @@ pad, settings, contract = map(Path, sys.argv[1:])
 assert pad.read_text() == 'pad fixture\\n'
 assert settings.read_text() == 'settings fixture\\n'
 assert contract.read_text() == 'contract fixture\\n'
-assert 'stage=bird-input' in Path('notes.txt').read_text()
+assert 'stage=bird-repeat' in Path('notes.txt').read_text()
 print('generated fixture')
 """)
 

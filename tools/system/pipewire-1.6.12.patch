@@ -145,13 +145,13 @@ index 5a6ff003..ed7b4908 100644
      config=/recipe/armhf_defconfig
      lock=aa6326396a8ec74b56d7b571fc39d45efe21d16afdb6426d89713c70ce8d4cd1
  fi
--fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,prepare-compose.c,mesa-builtins.patch,sdl2-mappings.patch,sdl2-wayland.patch} \
-+fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,prepare-compose.c,mesa-builtins.patch,sdl2-mappings.patch,sdl2-wayland.patch,pipewire-alloca.patch,pipewire-midi.patch,pipewire-tables.patch} \
+-fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,prepare-compose.c,mesa-builtins.patch,mesa-readpixels.patch,sdl2-mappings.patch,sdl2-wayland.patch} \
++fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,prepare-compose.c,mesa-builtins.patch,mesa-readpixels.patch,sdl2-mappings.patch,sdl2-wayland.patch,pipewire-alloca.patch,pipewire-midi.patch,pipewire-tables.patch} \
      "$config" /inputs/buildroot.tar.xz)
  if [[ $1 = *armhf ]]; then
      fingerprint+=$(sha256sum /recipe/armhf.mk)
-@@ -38,6 +38,9 @@ if [[ ! -f prepared ]]; then
-     cp /recipe/mesa-builtins.patch fresh/package/mesa3d/0099-bird-builtins.patch
+@@ -39,6 +39,9 @@ if [[ ! -f prepared ]]; then
+     cp /recipe/mesa-readpixels.patch fresh/package/mesa3d/0100-bird-readpixels.patch
      cp /recipe/sdl2-wayland.patch fresh/package/sdl2/0003-wayland-recreate.patch
      cp /recipe/sdl2-mappings.patch fresh/package/sdl2/0002-index-mappings.patch
 +    cp /recipe/pipewire-alloca.patch fresh/package/pipewire/0001-bound-alloca.patch
