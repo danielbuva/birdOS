@@ -302,3 +302,33 @@ support. Config and Image build passed but the first nested
 STORAGE mount returned EBUSY, so the run ended before any accepted
 note/volume comparator. This does not invalidate earlier owner
 guest evidence or establish a production mount failure.
+
+### FAT advisory accounting classification (task 50, QEMU guest)
+
+Owner-approved test-only change `9292b2e` extends the launcher-state
+observer to classify advisory FSInfo accounting separately from the
+previous dirty-flag-only case. The proof is limited to a second
+disposable copy, requires unchanged length and exact image equivalence
+outside the specifically approved accounting fields/flag, then a
+strict clean read-only checker result. Other callers and all actual
+normalization paths remain unchanged. Targeted Linux host tests pass;
+no real card repair or production policy was added.
+
+On the existing patched Linux 7.0.11 AArch64 QEMU 10.0.13 guest and
+normal fictional favorite/profile data, 19 interruption recovery
+comparisons completed with exact old/new committed content and
+unchanged unrelated data. Independent pre/post classifications:
+
+| Class | Before retry | After retry |
+| --- | ---: | ---: |
+| Clean | 0 | 0 |
+| Dirty flag only | 13 | 13 |
+| Advisory FSInfo accounting only | 6 | 6 |
+
+The expanded VFAT run then stopped on a structural filesystem
+metadata repair outside the approved classes. This is a hard failure,
+not a new accepted normalization class or a proof of intact data for
+that observation. No production change follows. Keep the complete
+VFAT matrix open; the earlier exFAT results stand separately.
+Needs Mac/owner review: decide filesystem-level recovery policy with
+matched physical-card evidence, retaining exact user data checks.
