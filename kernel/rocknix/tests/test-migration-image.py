@@ -245,6 +245,28 @@ class SimulatedImageDriver(unittest.TestCase):
         command(sys.executable, CLI, "verify", self.backup)
         self.assert_originals()
 
+    def test_unverified_target_namespace_never_publishes(self):
+        spec = importlib.util.spec_from_file_location("simulated_image_driver", SIM)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        run_migration = module._migrate
+
+        def changed_namespace(cli, *args):
+            report = run_migration(cli, *args)
+            if args[0] == "restore":
+                report["namespace_verified"] = False
+                report["all_mapped_files_verified"] = False
+                report["namespace_issues"] = [{"directory": "ROMS/GB", "reason": "ordinary external change"}]
+            return report
+
+        with mock.patch.object(module, "_migrate", side_effect=changed_namespace):
+            with self.assertRaisesRegex(module.SimulationError, "unverified namespace"):
+                module.simulate(self.source, self.seed, self.seed_sha,
+                                self.backup, self.output, cli=CLI)
+        self.assertFalse(self.output.exists())
+        command(sys.executable, CLI, "verify", self.backup)
+        self.assert_originals()
+
     def test_existing_output_never_overwritten(self):
         self.output.write_bytes(b"existing result")
         result = self.run_sim()

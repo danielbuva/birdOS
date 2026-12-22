@@ -211,8 +211,8 @@ def simulate(source_img, seed_img, expected_seed_sha, backup_dir, new_output_img
         report = _migrate(cli, "restore", backup, target)
         unrecognized = [r for r in report["files"]
                         if r["status"] not in ("retained", "restored", "unchanged")]
-        if unrecognized:
-            raise SimulationError("restore had conflicts or failures; backup retained", report)
+        if unrecognized or report.get("all_mapped_files_verified") is not True:
+            raise SimulationError("restore had conflicts or failures or unverified namespace; backup retained", report)
         try:
             new = _tree(target)
             _add_projection(staged, target, old, new)

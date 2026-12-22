@@ -158,5 +158,81 @@ class MigrationCoreTests(unittest.TestCase):
             restore(self.archive, self.archive/'objects')
 
 
+    def test_existing_alias_is_held_and_namespace_verified(self):
+        self.add('games/GBA/Test.gba', b'new')
+        alias = self.add('ROMS/GBA/test.gba', b'already present', self.destination)
+        backup(self.source, self.archive, self.inventory())
+        report = restore(self.archive, self.destination)
+        self.assertEqual(report['files'][0]['status'], 'conflict')
+        self.assertTrue(report['namespace_verified'])
+        self.assertFalse(report['all_mapped_files_verified'])
+        self.assertEqual(alias.read_bytes(), b'already present')
+        self.assertFalse((alias.parent/'Test.gba').exists())
+
+    def test_large_folder_bounded_namespace_scans(self):
+        for n in range(10000):
+            self.add(f'games/GBA/game-{n:05d}.gba', bytes([n % 17]))
+        backup(self.source, self.archive, self.inventory())
+        original = Path.iterdir
+        scans = {}
+
+        def counted(path):
+            if path == self.destination or self.destination in path.parents:
+                scans[path] = scans.get(path, 0) + 1
+            return original(path)
+
+        with patch.object(Path, 'iterdir', counted):
+            report = restore(self.archive, self.destination)
+        self.assertTrue(report['namespace_verified'])
+        self.assertTrue(report['all_mapped_files_verified'])
+        self.assertEqual(len(report['files']), 10000)
+        self.assertTrue(all(row['status'] == 'restored' for row in report['files']))
+        self.assertEqual(scans[self.destination/'ROMS'/'GBA'], 2)
+        self.assertEqual(sum(scans.values()), 6)  # first and final scan for each of 3 directories
+        for n in range(10000):
+            self.assertEqual((self.destination/f'ROMS/GBA/game-{n:05d}.gba').read_bytes(), bytes([n % 17]))
+
+    def test_namespace_change_between_copies_stops_and_reports(self):
+        from core import _NamespaceIndex
+        self.add('games/GBA/first.gba', b'one')
+        self.add('games/GBA/second.gba', b'two')
+        backup(self.source, self.archive, self.inventory())
+        original = _NamespaceIndex.install
+
+        def ordinary_other_writer(index, obj, target, record):
+            status = original(index, obj, target, record)
+            if target.name == 'first.gba':
+                (target.parent/'unrelated.txt').write_bytes(b'other work')
+            return status
+
+        with patch.object(_NamespaceIndex, 'install', ordinary_other_writer):
+            report = restore(self.archive, self.destination)
+        self.assertFalse(report['namespace_verified'])
+        self.assertFalse(report['all_mapped_files_verified'])
+        self.assertEqual([r['status'] for r in report['files']], ['restored', 'failed'])
+        self.assertEqual((self.destination/'ROMS/GBA/unrelated.txt').read_bytes(), b'other work')
+        self.assertFalse((self.destination/'ROMS/GBA/second.gba').exists())
+        self.assertTrue(report['namespace_issues'])
+
+    def test_namespace_change_during_copy_reconciled_at_end(self):
+        from core import _install
+        self.add('games/GBA/only.gba', b'one')
+        backup(self.source, self.archive, self.inventory())
+
+        def ordinary_other_writer(obj, target, record, **kwargs):
+            status = _install(obj, target, record, **kwargs)
+            (target.parent/'unrelated.txt').write_bytes(b'other work')
+            return status
+
+        with patch('core._install', ordinary_other_writer):
+            report = restore(self.archive, self.destination)
+        self.assertEqual(report['files'][0]['status'], 'restored')
+        self.assertFalse(report['namespace_verified'])
+        self.assertFalse(report['all_mapped_files_verified'])
+        self.assertTrue(any('names appeared or disappeared' in r['reason'] for r in report['namespace_issues']))
+        self.assertEqual((self.destination/'ROMS/GBA/only.gba').read_bytes(), b'one')
+        self.assertEqual((self.destination/'ROMS/GBA/unrelated.txt').read_bytes(), b'other work')
+
+
 if __name__ == '__main__':
     unittest.main()

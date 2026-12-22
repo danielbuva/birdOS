@@ -11,6 +11,22 @@ from desktop import DesktopError, FIRMWARES, REVIEW_ACTIONS, Workflow, call_cli,
 
 
 class DesktopWorkflowTest(unittest.TestCase):
+    def test_unverified_namespace_blocks_followup_writes(self):
+        w = Workflow(backup="/tmp/backup", target="/tmp/target", routes="/tmp/routes")
+        w.completed("verify", {"verified": True})
+        self.assertTrue(w.ready("favorites-preview"))
+        report = {"namespace_verified": False, "all_mapped_files_verified": False,
+                  "namespace_issues": [{"directory": "ROMS/GB", "reason": "unexpected name"}],
+                  "files": []}
+        w.completed("restore", report)
+        self.assertTrue(w.ready("restore"))
+        self.assertFalse(w.ready("favorites-preview"))
+        self.assertFalse(w.ready("save-preview"))
+        self.assertIn("Target namespace changed", "\n".join(report_lines("restore", report)))
+        w.completed("restore", {"namespace_verified": True, "all_mapped_files_verified": True})
+        self.assertTrue(w.ready("favorites-preview"))
+        self.assertTrue(w.ready("save-preview"))
+
     def test_restore_requires_current_verified_backup(self):
         w = Workflow(backup='/tmp/backup', target='/tmp/target')
         self.assertFalse(w.ready('restore'))

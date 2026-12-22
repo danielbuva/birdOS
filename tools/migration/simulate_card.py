@@ -417,9 +417,9 @@ def _fresh_exfat(source_tree, seed_tree, target_row, target_sector_size, backup,
             if _checked_tree(data) != seed_before:
                 raise fat.SimulationError("private seed data projection differs")
             report = fat._migrate(cli, "restore", backup, data)
-            if any(row["status"] not in ("retained", "restored", "unchanged")
-                   for row in report["files"]):
-                raise fat.SimulationError("restore had conflicts or failures; backup retained", report)
+            if (any(row["status"] not in ("retained", "restored", "unchanged")
+                    for row in report["files"]) or report.get("all_mapped_files_verified") is not True):
+                raise fat.SimulationError("restore had conflicts or failures or unverified namespace; backup retained", report)
             try:
                 before = _checked_tree(data)
                 old_files, old_dirs = seed_before

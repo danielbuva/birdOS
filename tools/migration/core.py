@@ -325,7 +325,178 @@ def _destination(root: Path, mapped: str) -> tuple[Path | None, str]:
     raise AssertionError('empty destination')
 
 
-def _install(obj: Path, path: Path, record: dict) -> str:
+def _entry_fingerprint(path: Path) -> tuple[int, ...]:
+    info = path.lstat()
+    kind = stat.S_IFMT(info.st_mode)
+    identity = (info.st_dev, info.st_ino, kind)
+    # An owned directory's contents change its size and timestamp. Its own
+    # namespace version is checked separately when it is indexed.
+    return identity if kind == stat.S_IFDIR else (*identity, info.st_size,
+                                                   info.st_mtime_ns, info.st_ctime_ns)
+
+
+def _directory_version(path: Path) -> tuple[int, ...]:
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode):
+        raise MigrationError('destination directory is not a real directory')
+    return (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode), info.st_size,
+            info.st_mtime_ns, info.st_ctime_ns)
+
+
+@dataclass
+class _DirectoryNames:
+    version: tuple[int, ...]
+    entries: dict[str, tuple[int, ...]]
+    folded: dict[str, str | None]
+
+    def add(self, name, fingerprint):
+        self.entries[name] = fingerprint
+        key = _key(name)
+        if key in self.folded and self.folded[key] != name:
+            self.folded[key] = None  # ambiguous alias
+        else:
+            self.folded[key] = name
+
+
+class _NamespaceIndex:
+    """Per-restore index for a quiescent target, with final reconciliation.
+
+    Read each touched directory once, update expected entries only for our
+    own no-replace publications, and compare the complete namespace again
+    before reporting it verified. This is not a lock or an atomic snapshot;
+    active concurrent writers are unsupported, and detected changes stop
+    subsequent writes rather than claiming a ready output.
+    """
+
+    def __init__(self, root):
+        self.root = root
+        self.directories = {}
+        self.issues = []
+
+    def _issue(self, path, reason):
+        row = dict(directory=path.relative_to(self.root).as_posix(), reason=reason)
+        if row not in self.issues:
+            self.issues.append(row)
+
+    def _fail(self, path, reason):
+        self._issue(path, reason)
+        raise MigrationError(reason)
+
+    @staticmethod
+    def _scan(path):
+        version = _directory_version(path)
+        state = _DirectoryNames(version, {}, {})
+        for child in path.iterdir():
+            state.add(child.name, _entry_fingerprint(child))
+        if _directory_version(path) != version:
+            raise MigrationError('destination directory changed during namespace scan')
+        return state
+
+    def _get(self, path):
+        if self.issues:
+            raise MigrationError('target namespace changed; stopped before copying')
+        try:
+            state = self.directories.get(path)
+            if state is None:
+                state = self._scan(path)
+                self.directories[path] = state
+            elif _directory_version(path) != state.version:
+                self._fail(path, 'destination directory changed between migration operations')
+            return state
+        except (OSError, MigrationError) as exc:
+            self._issue(path, str(exc))
+            raise
+
+    def _check_child(self, state, path):
+        try:
+            observed = _entry_fingerprint(path)
+        except FileNotFoundError:
+            observed = None
+        if observed != state.entries.get(path.name):
+            self._fail(path.parent, 'destination entry changed since namespace scan')
+        return observed
+
+    def _refresh_owned_parent(self, parent, state):
+        version = _directory_version(parent)
+        if version[:3] != state.version[:3]:
+            self._fail(parent, 'destination parent identity changed during publication')
+        state.version = version
+
+    def destination(self, mapped):
+        parts = _relative(mapped)
+        parent = self.root
+        for i, name in enumerate(parts):
+            state = self._get(parent)
+            key = _key(name)
+            if key in state.folded and state.folded[key] != name:
+                return None, 'existing case or Unicode-equivalent path'
+            path = parent / name
+            observed = self._check_child(state, path)
+            if i == len(parts) - 1:
+                return path, ''
+            if observed is None:
+                try:
+                    path.mkdir()
+                except FileExistsError:
+                    self._fail(parent, 'destination parent appeared during creation')
+                fingerprint = _entry_fingerprint(path)
+                if fingerprint[2] != stat.S_IFDIR:
+                    self._fail(parent, 'new destination directory changed during creation')
+                state.add(name, fingerprint)
+                self._refresh_owned_parent(parent, state)
+                _sync_dir(parent)
+            elif observed[2] != stat.S_IFDIR:
+                return None, 'destination parent is not a real directory'
+            parent = path
+        raise AssertionError('empty destination')
+
+    def install(self, obj, path, record):
+        state = self._get(path.parent)
+        before = self._check_child(state, path)
+        published = []
+        status = None
+        try:
+            status = _install(obj, path, record, published=published.append)
+            return status
+        finally:
+            # On an owned link, capture the exact staged inode that was
+            # published. Unlinking its scratch name changes ctime, so compare
+            # the remaining identity, size and mtime first, then track all
+            # final metadata for end-of-operation reconciliation.
+            try:
+                observed = _entry_fingerprint(path)
+            except FileNotFoundError:
+                observed = None
+            if published:
+                if before is not None or observed is None or observed[:-1] != published[0]:
+                    self._fail(path.parent, 'published destination identity unexpectedly changed')
+                state.add(path.name, observed)
+            elif observed != before or (before is None and status in ('unchanged', 'conflict')):
+                self._fail(path.parent, 'destination entry appeared or changed during copy')
+            # Existing entries require no staging and must not alter their
+            # parent. An attempted absent-file copy may create and remove a
+            # private scratch entry even on failure; the final full scan still
+            # compares every expected name and identity.
+            if before is not None and _directory_version(path.parent) != state.version:
+                self._fail(path.parent, 'destination directory changed during existing-file check')
+            self._refresh_owned_parent(path.parent, state)
+
+    def finish(self):
+        for path, expected in self.directories.items():
+            try:
+                actual = self._scan(path)
+                if actual.entries.keys() != expected.entries.keys():
+                    self._issue(path, 'unexpected destination names appeared or disappeared')
+                elif actual.entries != expected.entries:
+                    self._issue(path, 'unexpected destination entry identities or file metadata changed')
+                if actual.version != expected.version:
+                    self._issue(path, 'destination directory changed after its last migration operation')
+            except (OSError, MigrationError) as exc:
+                self._issue(path, str(exc))
+        return not self.issues
+
+
+def _install(obj: Path, path: Path, record: dict, *, published=None) -> str:
     if path.exists() or path.is_symlink():
         if (not path.is_symlink() and path.is_file()
                 and _hash_file(path)[:2] == (record['sha256'], record['size'])):
@@ -349,10 +520,13 @@ def _install(obj: Path, path: Path, record: dict) -> str:
             os.utime(staged, ns=(record['mtime_ns'], record['mtime_ns']))
             with staged.open('rb') as ready:
                 os.fsync(ready.fileno())
+            identity = _entry_fingerprint(staged)[:-1] if published is not None else None
             try:
                 os.link(staged, path)
             except FileExistsError:
                 return 'conflict'
+            if published is not None:
+                published(identity)
             _sync_dir(path.parent)
             return 'restored'
         finally:
@@ -371,6 +545,7 @@ def restore(backup_root: Path, destination_root: Path) -> dict:
     results = []
     mapped = [r for r in manifest['files'] if r['destination'] is not None]
     collisions = _collision_paths(mapped)
+    namespace = _NamespaceIndex(destination_root)
     for record in manifest['files']:
         dest = record['destination']
         result = dict(path=record['path'], destination=dest, category=record['category'],
@@ -381,15 +556,18 @@ def restore(backup_root: Path, destination_root: Path) -> dict:
             result.update(status='conflict', reason='multiple source mappings collide; retained in backup')
         else:
             try:
-                target, reason = _destination(destination_root, dest)
+                target, reason = namespace.destination(dest)
                 if target is None:
                     result.update(status='conflict', reason=reason)
                 else:
-                    status = _install(backup_root / 'objects' / record['sha256'], target, record)
+                    status = namespace.install(backup_root / 'objects' / record['sha256'], target, record)
                     result.update(status=status, reason='existing bytes differ' if status == 'conflict' else '')
             except (OSError, MigrationError) as exc:
                 result.update(status='failed', reason=str(exc))
         results.append(result)
+    namespace_verified = namespace.finish()
     return dict(schema=SCHEMA, firmware=manifest['firmware'], target_firmware=manifest['target_firmware'], files=results,
-                unsupported=manifest['unsupported'],
-                directories_retained=manifest['directories'])
+                unsupported=manifest['unsupported'], directories_retained=manifest['directories'],
+                namespace_verified=namespace_verified, namespace_issues=namespace.issues,
+                all_mapped_files_verified=namespace_verified and
+                all(row['status'] in ('restored', 'unchanged') for row in results if row['destination'] is not None))

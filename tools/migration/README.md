@@ -32,6 +32,16 @@ installer, release, real-card or handheld validation is claimed.
   File publication is non-overwriting on the supported POSIX projection.
   Direct FAT/exFAT restore is not implemented: the prototype fails closed
   if its no-replace operation is unsupported.
+- For large quiescent projections, restore indexes each touched directory
+  before publication and reconciles its expected names, entry identities
+  and metadata afterward. It still checks each exact file, verifies bytes
+  and publishes with no replacement. Detected namespace changes stop
+  further copies and make the result unverified; this is not a filesystem
+  lock or a guarantee about concurrent live writes. Callers must check
+  `namespace_verified` and `all_mapped_files_verified`, not interpret an
+  ordinary report as installation approval. The staged image workflows
+  refuse publication on an unverified result; the desktop holds follow-up
+  save/favorites imports until a clean retry.
 - The existing [source save importer](../../kernel/rocknix/provision/import_os_saves.py)
   is the authority for compatible saves, matching ROM and provider from
   exact installed routes. The [data ownership contract](../../docs/DATA_V1.md)
@@ -81,11 +91,25 @@ must have the exact KNULLI data marker. Missing, conflicting or duplicate
 evidence, `ANYEXTERNAL`, unsupported layouts and device/network/RAM
 modes stop rather than falling back to stale internal progress. This
 probes configured intent, not proof of the last successful runtime mount.
-Two normal fixture cards hold same-named saves with different bytes; only
-the selected extent is identified, neither is rewritten, and no restore
-or cross-card merge happens. Back up both source cards before any
-eventual destructive operation; selected-files migration and whole-source
-backup are separate guarantees.
+Two normal fixture cards hold same-named saves with different bytes; the
+read-only selector identifies the active extent without rewriting either
+card. The simulated KNULLI card-pair workflow then takes the same exact
+selection evidence, verifies the active image/partition/extent again
+before backup, and must preserve **both** presented source-role images
+before staging a new target:
+```sh
+python3 tools/migration/simulate_knulli.py scratch/sd1.img scratch/seed-card.img     EXPECTED_SEED_SHA256 scratch/pair-backup scratch/new-card.img     --sd2 scratch/sd2.img --workdir scratch/private
+python3 tools/migration/simulate_knulli.py verify-backup scratch/pair-backup --workdir scratch/private
+```
+Active data is classified and migrated; inactive same-path progress is
+retained only in its verified original raw image. The selected active
+raw file is reused, not duplicated. A role receipt binds both source
+hashes, active SHARE evidence and the active card data manifest, and is
+rechecked before publication. Missing/ambiguous share or incomplete
+inactive backup prevents any target output. No cross-card save/state
+merge or last-boot claim. Back up both source cards before any eventual
+destructive operation; selected-files migration and whole-source backup
+are separate guarantees.
 
 ## Run on a simulated card
 
@@ -320,3 +344,23 @@ and safe recovery on disposable images first; owner-reviewed physical
 trials must validate media behavior, install/eject and failed-write
 recovery. These are production acceptance gates, not claims from the
 cloud simulations.
+
+### Local scale rehearsal (host only)
+
+The synthetic 10,000-file single-folder fixture uses 1 KiB non-executed
+test payloads, repeated across 1,000 distinct objects. On this cloud
+workspace the original CLI backed up 10,240,019 logical bytes in 3.025 s
+(1,024,019 unique bytes plus the manifest; 1,001 objects), verified in
+0.256 s and restored all 10,000 exact files in 107.993 s. Reusing the
+same verified backup on a new target after adding a bounded namespace
+index restored all 10,000 exact files in 31.596 s, with both namespace
+and mapped-file verification true (about 3.4× faster). This is a single
+matched host smoke comparison, not a controlled physical SD benchmark
+or a claim that real ROM libraries compress by 90%. No bytes or checks
+were skipped in the verified copy. The operation-count regression
+independently verifies two enumerations of the large target folder
+(initial and final), instead of one per file. A repeatable disposable
+fixture is available:
+```sh
+python3 tools/migration/bench_restore.py --files 10000 --distinct 1000 --bytes 1024
+```

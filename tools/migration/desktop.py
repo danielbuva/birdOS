@@ -95,6 +95,7 @@ class Workflow:
     save_review: tuple | None = None
     favorites_review: tuple | None = None
     pending_review: tuple | None = None
+    blocked_target: str | None = None
     image: str = ""
 
     def invalidate_review(self):
@@ -116,15 +117,18 @@ class Workflow:
             return bool(self.backup)
         if action == "recommend":
             return bool(self.backup and self.verified == self.backup)
-        if action == "restore" or action == "favorites-preview":
+        if action == "restore":
             return self.target_ready()
+        safe_target = self.target_ready() and self.blocked_target != self.target
+        if action == "favorites-preview":
+            return safe_target
         if action == "save-preview":
-            return self.target_ready() and bool(self.routes)
+            return safe_target and bool(self.routes)
         if action == "save-apply":
-            return bool(self.target_ready() and self.save_review and
+            return bool(safe_target and self.save_review and
                         self.save_review[:3] == (self.backup, self.target, self.routes))
         if action == "favorites-apply":
-            return self.target_ready() and self.favorites_review == (self.backup, self.target)
+            return safe_target and self.favorites_review == (self.backup, self.target)
         return False
 
     def arguments(self, action):
@@ -172,6 +176,8 @@ class Workflow:
             self.verified = self.backup if result.get("verified") is True else None
         if action in ("backup", "verify", "restore", "save-apply", "favorites-apply"):
             self.invalidate_review()
+        if action == "restore":
+            self.blocked_target = None if result.get("all_mapped_files_verified") is True else self.target
         if action == "save-preview":
             try:
                 current = (self.backup, self.target, self.routes, route_identity(self.routes))
@@ -363,8 +369,12 @@ def report_lines(action, report):
     lines.extend(exceptions[:200])
     if len(exceptions) > 200:
         lines.append(f"… {len(exceptions) - 200:,} additional entries. Save the complete report to inspect them.")
-    if totals.get("failed") or totals.get("conflict"):
-        lines.append("Review failed or conflicting files. Existing files were not replaced.")
+    if totals.get("failed") or totals.get("conflict") or report.get("all_mapped_files_verified") is not True:
+        lines.append("Review failed or conflicting files before save/favorites import. Existing files were not replaced.")
+    if report.get("namespace_verified") is False:
+        lines.append("Target namespace changed; restore is not verified. Use an offline, quiescent target and retry.")
+        for issue in report.get("namespace_issues", []):
+            lines.append(f"Namespace: {issue.get('directory')} — {issue.get('reason')}")
     return lines
 
 
