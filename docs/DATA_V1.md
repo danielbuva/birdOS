@@ -116,7 +116,10 @@ progress made in an older folder after going back is found again.
 
 "Newest" is the file time, not the amount of play. A new game started on a
 newer older build without its save counts as newest once it has saved. The
-others stay in their `_p1_` folders, where no menu shows them. A save made with the shared folders does not
+others stay in their `_p1_` folders, where no menu shows them. Don't offer
+their resume points as numbered slots: with automatic slot numbers RetroArch
+selects the highest one, so a quick load would open the older session in every
+game played on two builds. A save made with the shared folders does not
 appear in a build from before them. That affects only cards A, B and C, when
 they go back to a build older than this change.
 
