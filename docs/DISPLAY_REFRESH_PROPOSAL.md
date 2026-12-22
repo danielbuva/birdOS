@@ -165,7 +165,9 @@ only the front porches differ, on TCON0's RGB output with the same
 connectors, the patch clears `mode_changed` (as i915 does for its fastset).
 DRM then skips the CRTC disable, mode set and enable, so the panel driver's
 unprepare and prepare (its setup waits) never run and the PLL is never
-touched. `atomic_flush` waits for vertical blank and writes TCON0's horizontal
+touched. `atomic_flush` waits for vertical blank, waits for the next one if it
+woke more than 0.3 ms late (at most four), because the line counter could
+already be past a shorter total, and writes TCON0's horizontal
 and vertical totals (`BASIC1`, `BASIC2`; their "back porch" fields hold sync
 plus back porch, which stay) and the clock delay. Everything else, HDMI and
 the 120 Hz record included, keeps the full modeset. Returning to mode 0 is

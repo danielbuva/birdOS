@@ -3,20 +3,23 @@
 Checks still owed for changes already on `main`. Remove a line once its result is
 recorded in the document that owns it.
 
-Reviewed up to main b391bc3 (2026-12-22). Nothing below has been measured on a
-handheld by this review. Keep the 20% battery minimum, 70% cap and C's CPU mask.
+Reviewed up to main adc6640 (2026-12-22), except Wi-Fi joining (8c2534e). Keep
+the 20% battery minimum, 70% cap and C's CPU mask.
 
 ## Ready for the next build
-4faa4f8 (+73c02d2), c3ffa94 (+14e7d64), f7158aa, fc8cb39, cb1bbcd (+b391bc3), f97f72a (+b391bc3),
-1ae526a, 288047e, 2876618, 21d896c, 168b769 (does nothing alone).
-
-**Leave out:** de046a5 (GBA screen mode, see B5). The HDMI variant (57c468e) needs another change first.
+An ordinary build from main at the commit that added this line, or later. The
+screen-rate records are off by default since f43e7b2, so de046a5 no longer has to be
+kept out. The HDMI display tree stays a separate choice.
 
 ## 1. Build (Mac)
-- `tools/system/build.sh fetch-cores stella fuse && tools/system/build.sh cores stella fuse`
+- `tools/system/build.sh fetch-cores stella fuse mgba && tools/system/build.sh cores stella fuse mgba`. mGBA now builds with CMake and both its save checks must run.
 - Both RetroArch ABIs after 14e7d64, the kiosk, both launchers, then `tools/system/build.sh console-multilib` and check-system.py.
 - `bird-pipewire.patch` has only been checked with `git apply` against the pinned file: watch that it applies in the full series.
 - Run test-bird-kiosk.sh with the SYSTEM tree.
+- `usr/lib/bird-import` holds the three Python files and the device's python3 imports `import_screen`. With `BIRD_ALPHA_PARTS=1`, seven parts.
+- Update the pinned STORAGE checksum in `test-storage-seed.py`: seeded settings changed with fc8cb39, cb1bbcd or 21d896c.
+- Start one game the script way (the run-content.sh fallback), after 2876618 removed six files.
+- After the default kernel build, `h700-retime.patch` applies and builds in the full patch series.
 
 ## 2. On C, first install (safety and sound)
 1. `cat /sys/power/mem_sleep`: must not list `deep`.
@@ -25,18 +28,32 @@ handheld by this review. Keep the 20% battery minimum, 70% cap and C's CPU mask.
 4. Sound in RetroArch, MPV, one kiosk port, and a 32-bit Pulse client; then USB and Bluetooth headsets.
 5. RetroArch: `pw-dump` while playing. Expect a 48 kHz stream asking for 512 frames at the 64 ms setting. Compare first sound, button to sound and xruns with alsathread/44100. Try pause, fast-forward and rewind.
 6. Tools > Bluetooth with Bluetooth off: first frame, D-pad, B returns to the same row. Switch it on, pair a classic pad and the 8BitDo, switch the pad off and on (the row follows), B during a search, X twice forgets.
-7. Atari 2600 and Spectrum 128K: play, leave, resume, listen to the first second. New Stella and Fuse binaries use new save folders, so states from the old build appear only after import.
+7. Atari 2600 and Spectrum 128K: play, leave, resume, listen to the first second for a click. New Stella, Fuse and mGBA binaries use new save folders, so saves and states from the old build stay on the card but appear only after a copy (`import_save.py`).
+8. Core parking (21d896c), after it passed on B: with the lid closed all four cores stay online, and waking is no slower. Read only, change no CPU state by hand.
 
 ## 3. On B (speed and power)
 - **B1 Kiosk timing:** [FRAME_LATENCY](FRAME_LATENCY.md) "Device checks" 1 to 5. `kiosk-latency --frames 1200` with `--work 0`, `8`, `12`, `15`, with `BIRD_KIOSK_COMMIT_LEAD_MS=0` against unset, at rest and with four busy loops. Reject if `refreshes_without_new_frame` or `discarded` rise. Then PPSSPP, DraStic, OpenBOR, and leaving a game.
 - **B2 Tools rows:** MENU DIMMING agrees with `bird-dim status` and OFF keeps the menu lit past a minute. POWER cycles balanced, performance, saver; the file `Bird/state/power-mode` holds the word, or is gone for balanced; the next game logs `Bird power mode=`. Both values still show after coming back from Bluetooth. `bird-nav-latency.py` and boot unchanged.
 - **B2b Import saves row:** the last row of Tools. With no `Bird/choices.txt` it shows and opens the tool. With a file holding only `bird-choices 1` it is gone, nothing else moves and no gap is left. Opening Tools and moving in it cost the same as before.
 - **B3 Power modes:** saver lowers `scaling_max_freq` about 3 s into Gambatte, Snes9x, mGBA and Genesis Plus GX, and it is back at `cpuinfo_max_freq` at the menu after a normal exit, a forced stop and a killed bird-scope. Performance: GPU governor `performance` in N64 and Dreamcast, `simple_ondemand` at the menu. Balanced: `/run/bird/perf.state` never appears. Battery: ten minutes each, ABBA, unplugged.
-- **B4 Heat:** the CPU cooling device is bound to both trips, then control against CPU-only cooling (GAMING_THERMAL_PROPOSAL.md).
-- **B5 GBA screen mode (separate trial build with de046a5):** a person must watch the panel, one panel version at a time. FIRST measure game launch and return to menu against the same build without it. Then 26.2 MHz pixel clock and pll-video0 at 393 MHz in `clk/clk_summary`, no tearing, rolling, colour shift or edge artefacts, 16.743 ms refresh for ten minutes, menu back at 60 Hz after a normal exit, exit chord, killed RetroArch and standby, no sound crackle, battery against today.
+- **B4 Heat (f7158aa):** the CPU cooling device is bound to both trips. Under load the clock drops one step at 60 C and as far as needed at 70 C, and comes back. Then control against CPU-only cooling (GAMING_THERMAL_PROPOSAL.md).
+- **B5 Screen rates (separate trial build, `panel_rates=1` in tools/system/kernel.sh):** a person must watch the panel, one panel version at a time. No record becomes a default before this.
+  1. Boot with `drm.debug=0x04`. Start and leave a GBA game. The kernel log says "Retiming to 826 x 527 totals", then "813 x 533" on the way out, with no "Disabling the CRTC" in between.
+  2. No dark, torn or rolled frame at either switch. Repeat 20 times, also with four busy loops, because a late write is the risk.
+  3. Time launch and return against the default build with `bird-bench.py`. The switch waits for one screen refresh, so expect up to about 17 ms and no 250 ms gap.
+  4. Back at 60 Hz (813 x 533) after a normal exit, the exit chord, a killed RetroArch, and the lid closed and opened during the game and at the menu.
+  5. Then SNES (824 x 525) and a 50 Hz game (828 x 628), the largest changes. Ten minutes each: steady refresh, no crackle, no edge artefacts. `clk/clk_summary` keeps pll-video0 at 312 MHz.
 - **B6 RetroArch frame delay:** delay 0 against automatic with caps 10 and 12 on Gambatte, Nestopia and Gearsystem, two launches each, 40 presses each ([FRAME_LATENCY](FRAME_LATENCY.md)).
 
+- **B7 Core parking (21d896c):** `suspend.core_parking_required` reads 0, all cores are online with the lid closed, waking is no slower than before.
+- **B8 RAM set:** the strap reads set 15, LPDDR4, 1100000 uV ([LPDDR3](LPDDR3.md)).
+- **B9 Problem report:** press it twice: report-01, then report-02, A returns to the same row. Before that, play a game with an apostrophe in its name and connect a Bluetooth device. Read a report on the Mac: no game, Wi-Fi or Bluetooth name, address or serial number, and both the kernel and menu log sections are filled. Then fill BIRD-DATA: "REPORT NOT SAVED", the menu comes back, no `report.tmp` stays.
+- **B10 mGBA, old core against new:** frame time and late frames, press to picture, sound in a 32768 Hz and a 65536 Hz game, one save, quit and resume, BIOS if present.
+- **B11 Import saves:** with no old card it says so and returns. With a copy of a muOS card: counts, A copies, each save loads in its game, a second run finds nothing new. Hash the old card before and after on the Mac: every partition unchanged. Also import a game that was already tried on birdOS: its automatic state still opens first, so check what the player sees.
+- **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).
+
 ## 4. Later
+- A 1 GB unit should read set 14, 1.2 V and 1024 MiB. dani has none.
 - C's restart: [C_RESTART](C_RESTART.md) checks 1 to 5 on C (read-only), loops 6 and 7 on B only.
 - Save import: copies of real muOS and Knulli cards into a disposable birdOS card.
-- HDMI: [HDMI](HDMI.md) device checks, after the sound rule moves into bird-audio.c.
+- HDMI: [HDMI](HDMI.md) device checks with a TV: sound at boot with and without it, plugged in and pulled out with music playing, headphones and Bluetooth.

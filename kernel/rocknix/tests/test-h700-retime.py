@@ -32,7 +32,8 @@ text = "\n".join(added)
 # and flushes new totals in vertical blank instead of a modeset.
 for needle in ("crtc_state->mode_changed = false;", "!crtc_state->active_changed",
                "!crtc_state->connectors_changed", "old_state->active",
-               "drm_crtc_wait_one_vblank(crtc);", "!drm_atomic_crtc_needs_modeset(crtc->state)",
+               "drm_crtc_wait_one_vblank(crtc);",
+               "late = ktime_us_delta(ktime_get(), blank) > 300;", "} while (late && --tries);", "!drm_atomic_crtc_needs_modeset(crtc->state)",
                "sun4i_tcon0_retime(scrtc->tcon, &crtc->state->adjusted_mode);"):
     assert needle in text, needle
 assert "clk_set_rate" not in text
