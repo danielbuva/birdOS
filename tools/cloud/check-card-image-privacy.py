@@ -168,7 +168,10 @@ def unpack(tool, input_, output):
 
 
 def early_files(archive):
-    """Read newc members without creating files or following archive links."""
+    """Read newc members without creating files or following archive links.
+
+    The release joins a base and an overlay archive, padded with zeros. A later
+    one may replace a path, so names are unique within one archive only."""
     seen = set()
     with gzip.open(archive, "rb") as stream:
         def exact(n):
@@ -176,8 +179,10 @@ def early_files(archive):
             if len(data) != n:
                 raise AuditError("incomplete BIRD early archive")
             return data
+        begun = b""
         while True:
-            h = exact(110)
+            h = begun + exact(110 - len(begun))
+            begun = b""
             if h[:6] not in (b"070701", b"070702"):
                 raise AuditError("unsupported BIRD early archive format")
             mode = int(h[14:22], 16)
@@ -190,9 +195,13 @@ def early_files(archive):
             if encoded == b"TRAILER!!!\0":
                 if size:
                     raise AuditError("invalid BIRD early archive trailer")
-                if any(stream.read(1 << 16)) or stream.read(1):
-                    raise AuditError("unsupported trailing BIRD early archive data")
-                return
+                # Headers start on four bytes, and only zeros may come before one.
+                while (begun := stream.read(4)) == bytes(4):
+                    pass
+                if not begun.strip(b"\0"):
+                    return
+                seen = set()
+                continue
             if not encoded.endswith(b"\0") or b"\0" in encoded[:-1]:
                 raise AuditError("invalid BIRD early archive filename")
             p = PurePosixPath(os.fsdecode(encoded[:-1]))

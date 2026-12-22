@@ -53,11 +53,12 @@ def check(dirty):
         (early/"root/.ssh").mkdir(parents=True)
         if dirty:
             (early/"root/.ssh/authorized_keys").write_text("fixture early boot key\n")
-            expected["BIRD early", "SSH or developer key"] += 1
+            expected["BIRD early", "SSH or developer key"] += 2  # once in each joined archive
         names = subprocess.check_output(["find", ".", "-print0"], cwd=early)
         archive = subprocess.check_output(["cpio", "-0o", "-H", "newc", "--quiet"],
                                           cwd=early, input=names)
-        (roots["BIRD"]/"bird-initramfs.cpio.gz").write_bytes(gzip.compress(archive, mtime=0))
+        (roots["BIRD"]/"bird-initramfs.cpio.gz").write_bytes(
+            gzip.compress(archive + bytes(-len(archive) % 512) + archive, mtime=0))
         target = roots["DATA"]/"Bird/runtime/v6.23-fixture/ROCKNIX-SYSTEM"
         target.parent.mkdir()
         subprocess.run(["mksquashfs", roots["SYSTEM"], target, "-processors", "1",
