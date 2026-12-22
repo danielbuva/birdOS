@@ -14,7 +14,7 @@ checks the output digest. Investigate any mismatch rather than updating the
 pin to match the host. Never replace an installed filesystem with this seed.
 
 The independent builder alone passes `--source`. Its blank STORAGE
-(`82c37386a7b8`, 22,024,192 bytes used) starts with the fixed panel
+(`df0e74fa5047`, 22,024,192 bytes used) starts with the fixed panel
 profiles, preferred display mode, RetroArch menu commands and Gambatte
 default. The machine-ID file is empty. PID 1 creates a local ID on the
 first boot. The [source rehearsal](../tools/system/updates.py) pins this
@@ -60,6 +60,7 @@ Never apply this step to an existing filesystem.
 | Captured, SHA-256 prefix 12affdad7bc2042c | 221,278,208 B | 1,502 / 4,096 |
 | A/B/C trial seed, 579edb6a | 21,999,616 B | 71 / 16,384 |
 | Password-disabled seed, 6d3953bc | 22,003,712 B | 72 / 16,384 |
+| The same with core parking off, d6d63598 | 22,003,712 B | 72 / 16,384 |
 | Captured after offline reclamation | 101,314,560 B | 1,481 / 4,096 |
 
 The seed includes the system settings and backup, fixed suspend and swap
@@ -117,6 +118,12 @@ reader recovery. Restore the verified original before booting if either
 check fails. Verify profiles, adjustable settings, a save and reload,
 power-off, reboot and USB before retiring the old copy. Do not change the
 partition table. No live swap or automated upgrade replaces STORAGE.
+
+Both pins changed on 2026-12-22 with 21d896c (stock `6d3953bc` to `d6d63598`,
+source `82c37386` to `df0e74fa`). Rebuilding with only
+`system.suspend.park_cores` put back to 1 gives both old digests, so that line
+in `system.cfg` and its backup is the whole difference. Older text on this
+page names the digest it measured.
 
 ## Fresh-account audit
 

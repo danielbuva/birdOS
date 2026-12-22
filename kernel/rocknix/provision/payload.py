@@ -130,7 +130,7 @@ def prepare(build, system, seed, work, parts, *, alternate=False, providers=None
             continue
         if path.is_symlink() or path.stat().st_size != int(row[3]) or digest(path) != row[4]:
             raise ValueError(f"manifest mismatch {row[1]}")
-    if inputs or digest(seed) != "6d3953bc2eecb859a550129cd797e7b8ba9144f949375742631ffe8d1a093d6e":
+    if inputs or digest(seed) != "d6d63598ab1e6b3e64c0e0951fa2c43acad08136ae8c68df4da558432b8d7509":
         raise ValueError("clean storage and SYSTEM inputs required")
     boot = work/"boot"
     card = boot/"bird-releases"/release

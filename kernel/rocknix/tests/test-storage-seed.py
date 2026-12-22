@@ -27,7 +27,9 @@ if not args.sources and (not seed.TREE.is_dir() or not available):
 
 
 # Pinned digest of the reference-tree seed. Never repin automatically.
-STORAGE_SHA = "6d3953bc2eecb859a550129cd797e7b8ba9144f949375742631ffe8d1a093d6e"
+# 21d896c changed it from 6d3953bc: system.suspend.park_cores went from 1 to 0
+# in system.cfg and its backup (dani, 2026-12-22). Nothing else differs.
+STORAGE_SHA = "d6d63598ab1e6b3e64c0e0951fa2c43acad08136ae8c68df4da558432b8d7509"
 
 def source_defaults(inputs, tree):
     """Independent replay of the config subset of tools/system/console.sh."""
