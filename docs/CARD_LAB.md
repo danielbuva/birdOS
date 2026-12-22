@@ -376,3 +376,39 @@ workflow; audit the contents of SYSTEM, STORAGE and any staged components
 for private data and game assets; verify the image from a guest or loopback
 and use the per-unit probes and physical first boot. The command-line
 injection guard and exact directory readback are not that full privacy audit.
+
+**Guest / QEMU, separate scratch replay:** Ubuntu 6.14.0-15 mounted the
+synthetic 8 and 256 GB files read-only over virtio and matched the partition
+extents, exact file sets and SHA-256 values. The same checker refused a
+synthetic extra ROM and altered contents at an allowed DATA path. The
+current growable-image checker covers the separate first-start sizing path.
+
+### Finished-image privacy check
+
+**Host / alpha gate:** use a Linux machine with FATtools, mtools,
+unsquashfs and debugfs. Run this on the **finished uncompressed regular
+image file**, not a mounted card or directory:
+
+```sh
+python3 -B tools/cloud/check-card-image-privacy.py /path/to/alpha.img
+```
+
+The script reads layout A, independently lists and copies BIRD by its VFAT
+long names, reads its compressed early archive, walks DATA, and inspects the
+selected SYSTEM SquashFS and STORAGE ext4 without mounting a volume. Only
+category counts are printed. Exit 1 is a hit and exit 2 means inspection
+was incomplete; neither is a pass. If the recipe intentionally includes a
+stock hostname, give its exact value with `--stock-hostname`. Never allow
+a tester's name. Uninspected birdpacks, an ambiguous SYSTEM/STORAGE pair
+and read failures stop the audit rather than silently skipping a component.
+
+`python3 -B tools/cloud/check-card-image-privacy-fixture.py` makes one
+clean and one contaminated sparse fixture from scratch. Host with
+FATtools 1.1.23, e2fsprogs 1.47.2 and Clang 19: clean passed; all 15 planted
+indicators were reported across BIRD, the early archive, DATA, SYSTEM and
+STORAGE. The fixture contains no real keys, credentials, games or saves.
+
+This is a targeted indicator scan, not proof that arbitrary files contain
+no hidden user data. It is not signature verification, source or license
+clearance, or a physical boot. The Mac owner runs it on the exact candidate
+plus the separate source inventory and first-boot checks.
