@@ -47,7 +47,10 @@ class DataImage:
 
 
 def fill(volume, tree, verify=False):
-    for path in sorted(tree.iterdir()):
+    paths = sorted(tree.iterdir())
+    if verify and sorted(volume.listdir()) != [path.name for path in paths]:
+        raise ValueError("exFAT directory inventory differs from staging")
+    for path in paths:
         if path.is_symlink():
             raise ValueError("invalid staging link")
         if path.is_dir():
@@ -136,7 +139,9 @@ def assemble(args, work):
     parts = geometry(args.layout, args.sectors, boot_mib=args.boot_mib)
     seed = args.storage
     system = args.system
-    release = prepare(args.build, system, seed, work, parts, providers=args.providers)
+    fresh_loader = (args.fresh_loader, args.loader_sha256) if args.fresh_loader else None
+    release = prepare(args.build, system, seed, work, parts, providers=args.providers,
+                      fresh_loader=fresh_loader)
     data = empty_data(work, args.layout)
     if args.usb_public_key:
         key = args.usb_public_key.read_bytes()
@@ -181,15 +186,30 @@ def assemble(args, work):
             run("e2fsck", "-fp", seed, env=ENV)
             run("resize2fs", seed, env=ENV)
             run("e2fsck", "-fn", seed, env=ENV)
-    size = assemble_files(work, parts, args.output, system=system, seed=seed)
+    size = assemble_files(work, parts, args.output, system=system, seed=seed, host_fs=args.host_fs)
     print("Verified", args.layout, release, "populated prefix", size, "bytes", flush=True)
 
 
-def assemble_files(work, parts, output, *, system=None, seed=None, expected_prefix=None):
+def assemble_files(work, parts, output, *, system=None, seed=None, expected_prefix=None,
+                   host_fs=False):
     """Format and check both staged trees before linking the new sparse file."""
     bird, data = parts["BIRD"], parts["DATA"]
+    loader = work/"uboot.bin"
+    if loader.is_symlink() or not loader.is_file():
+        raise ValueError("loader is not a regular staged file")
+    loader_size = loader.stat().st_size
+    if not 0 < loader_size <= (bird.start - 16)*512:
+        raise ValueError("loader does not fit before BIRD")
+
+    def check(script):
+        if host_fs:
+            # These same checkers read only ordinary files under work.
+            run("sh", "-ec", script, cwd=work, env=ENV)
+        else:
+            linux(work, script)
+
     end = exfat(work, data)
-    linux(work, f"""
+    check(f"""
         mformat -i boot.img -C -T {bird.length} -F -c 2 -H {bird.start} -v BIRD ::
         mcopy -i boot.img -s boot/* ::
         fsck.fat -n boot.img
@@ -204,8 +224,7 @@ def assemble_files(work, parts, output, *, system=None, seed=None, expected_pref
         for sector, block in tables(parts):
             image.seek(512*sector)
             image.write(block)
-        loader = work/"uboot.bin"
-        transfer(image, 16, loader, loader.stat().st_size)
+        transfer(image, 16, loader, loader_size)
         transfer(image, bird.start, work/"boot.img", bird.length*512)
         if "SYSTEM" in parts:
             transfer(image, parts["SYSTEM"].start, system, system.stat().st_size)
@@ -220,7 +239,7 @@ def assemble_files(work, parts, output, *, system=None, seed=None, expected_pref
         os.fsync(image.fileno())
     run("clang", "-DBIRD_FAT_CHECK_HOST", ROOT/"launcher/bird-fat-check.c", "-o", work/"fat-check")
     run(work/"fat-check", target)
-    linux(work, "sfdisk --verify card.img && sfdisk -l card.img")
+    check("sfdisk --verify card.img && sfdisk -l card.img")
     if expected_prefix is not None:
         target.chmod(0o600)
     os.link(target, output)
@@ -234,12 +253,24 @@ if __name__ == "__main__":
     for field in ("build", "system", "storage", "output"):
         p.add_argument(field, type=Path)
     p.add_argument("--usb-public-key", type=Path)
+    p.add_argument("--fresh-loader", type=Path,
+                   help="experimental: explicitly selected standalone loader, not a unit capture")
+    p.add_argument("--loader-sha256", help="required digest for --fresh-loader")
+    p.add_argument("--host-fs", action="store_true", help="run Linux file checkers directly, without Docker")
     p.add_argument("--providers", type=Path, help="verified split.py output for layout A")
     p.add_argument("--game", type=Path)
     p.add_argument("--usb-slot", type=int, choices=range(10), default=0)
-    p.add_argument("--boot-mib", type=int, choices=(BOOT_MIB, TRIAL_BOOT_MIB), default=BOOT_MIB,
+    p.add_argument("--boot-mib", type=int, choices=(BOOT_MIB, TRIAL_BOOT_MIB),
                    help="FAT32 capacity for a new image (larger trial is layout A only)")
     args = p.parse_args()
+    if bool(args.fresh_loader) != bool(args.loader_sha256):
+        p.error("--fresh-loader and --loader-sha256 must be used together")
+    if args.fresh_loader and (args.usb_public_key or args.usb_slot or args.game):
+        p.error("a fresh-loader image cannot inject a unit slot, keys or a game")
+    if args.fresh_loader and args.boot_mib is None:
+        p.error("--fresh-loader requires an explicit --boot-mib")
+    if args.boot_mib is None:
+        args.boot_mib = BOOT_MIB
     if args.usb_slot and not args.usb_public_key:
         p.error("--usb-slot requires --usb-public-key")
     with tempfile.TemporaryDirectory(dir=args.output.resolve().parent) as directory:

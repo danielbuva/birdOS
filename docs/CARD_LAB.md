@@ -344,3 +344,35 @@ raw slot writes. The 512 MiB ceiling and extra reservation are hard to
 undo. With no demonstrated improvement to interactive boot or distinct
 selector recovery, do not commit installed cards to those offsets.
 Retest after power interruption and host interoperability tests.
+
+### Source-loader file rehearsal
+
+**Host / experimental, not a release image.** On Linux, run
+`python3 -B tools/cloud/check-card-image-file.py` with FATtools, clang,
+mtools, dosfstools, exfatprogs and sfdisk available. It invokes the existing
+assembler with ordinary files only, rejects the wrong loader digest and a
+loader that overlaps BIRD, and compares the complete raw reservation after
+assembly. No loop device, Docker, captured prefix or card is needed.
+
+The optional `image.py --host-fs` runs the same filesystem checks directly
+on Linux. For a source-loader rehearsal, the operator must supply
+`--fresh-loader PATH --loader-sha256 SHA256`, an explicit sector count,
+layout and BIRD size, and the usual verified build, SYSTEM and clean STORAGE
+inputs. This route refuses the trial switches that inject a unit slot,
+authorized key or game. A digest proves the requested loader bytes, not
+compatibility with the selected SYSTEM or permission to publish it.
+
+**Host result:** the synthetic command created and checked 15,624,999 and
+499,997,951 sector files with 128 and 192 MiB BIRD respectively. FAT32
+extraction matched the staged tree, exFAT directory and file readback
+matched DATA, both filesystem checks and sfdisk passed, and DATA reached
+the exact final sector. The source bytes were a diagnostic marker, not
+U-Boot. No physical capacity or boot was tested.
+
+**Still required for an alpha:** choose the loader and obtain the matching
+canonical SYSTEM and clean STORAGE; compare the source-built loader against
+that pair's boot contract and validated manifest; sign through the owner
+workflow; audit the contents of SYSTEM, STORAGE and any staged components
+for private data and game assets; verify the image from a guest or loopback
+and use the per-unit probes and physical first boot. The command-line
+injection guard and exact directory readback are not that full privacy audit.

@@ -91,7 +91,25 @@ def pack_overlay(overlay, archive):
     run(sys.executable, ROOT/"firmware/normalize-newc.py", archive)
 
 
-def prepare(build, system, seed, work, parts, *, alternate=False, providers=None):
+def stage_source_loader(source, expected_sha, target, bird_start):
+    """Stage an explicitly selected, hash-identified standalone loader file."""
+    if not re.fullmatch(r"[0-9a-f]{64}", expected_sha):
+        raise ValueError("expected a full lowercase loader SHA-256")
+    if source.is_symlink() or not source.is_file():
+        raise ValueError("source loader is not a regular file")
+    if not 0 < source.stat().st_size <= (bird_start - 16)*512:
+        raise ValueError("loader does not fit before BIRD")
+    if digest(source) != expected_sha:
+        raise ValueError("source loader SHA-256 differs")
+    with source.open("rb") as src, target.open("xb") as out:
+        shutil.copyfileobj(src, out)
+    if digest(target) != expected_sha:
+        target.unlink()
+        raise ValueError("staged loader SHA-256 differs")
+
+
+def prepare(build, system, seed, work, parts, *, alternate=False, providers=None,
+            fresh_loader=None):
     if alternate and "inactive" not in parts:
         raise ValueError("only layout C has a second SYSTEM slot")
     rows = [line.split("\t") for line in (build/"deploy-manifest.tsv").read_text().splitlines()]
@@ -144,8 +162,12 @@ def prepare(build, system, seed, work, parts, *, alternate=False, providers=None
         (boot/name).touch()
     shutil.copytree(card/"extlinux", boot/"extlinux")
     loader = work/"uboot.bin"
-    run(sys.executable, ROOT/"kernel/uboot-fast/build-one-copy.py",
-        ROOT/"kernel/work/bird-fixed-xor-pair/fixed-xor-pair.bin", card/"KERNEL", loader)
+    if fresh_loader is None:
+        run(sys.executable, ROOT/"kernel/uboot-fast/build-one-copy.py",
+            ROOT/"kernel/work/bird-fixed-xor-pair/fixed-xor-pair.bin", card/"KERNEL", loader)
+    else:
+        path, expected_sha = fresh_loader
+        stage_source_loader(path, expected_sha, loader, parts["BIRD"].start)
     return release
 
 
