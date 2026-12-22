@@ -80,6 +80,13 @@ and an explicit card request all run the original post-mount check. This
 runs before any release file is used and needs a working kernel and
 `bird-initramfs`. Otherwise remove the card.
 
+### Buttons and screen from the Mac
+
+`tools/system/unit-ui.py press DDDDA` presses buttons on the selected unit and
+`unit-ui.py shot FILE.png` reads its screen, for checking menus without anyone
+at the console. The menu remembers its selection, so take a shot before
+counting presses. It does not test the switches or how the panel is mounted.
+
 ### Waking the screen
 
 The menu dims after a minute. `bird-dim wake` over SSH lights a dimmed or
