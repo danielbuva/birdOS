@@ -4,6 +4,7 @@ import contextlib
 import hashlib
 import importlib
 import io
+import json
 import multiprocessing
 import os
 from pathlib import Path
@@ -139,14 +140,25 @@ class Retiring(BuildFixture):
 
 class Packs(BuildFixture):
     """A build whose optional parts a card may leave out (docs/CHOICES.md)."""
-    def packed(self, release, number, follows, extras=()):
+    def packed(self, release, number, follows, extras=(), *, cli_layout=False):
         path = self.root/f"bundle-{release}"
         fixture(path/"boot", path/"runtime", release, ["music"])
         shutil.rmtree(path/"runtime/packs")
         (path/"runtime/components.json").unlink()
         for name in NEEDS:
             put(path/"runtime", u.pack_file(name), (name+release).encode())
-        u.sign_build(path, self.key, number, follows, NEEDS, extras)
+        if cli_layout:
+            # The alpha-layout fields consumed by the signing CLI, derived
+            # from the same ordinary fixture selection as the inert packs.
+            parts = {name: {"packed": True, "requires": wants, "extra": name in extras}
+                     for name, wants in NEEDS.items()}
+            parts["base"] = {"packed": False, "requires": []}
+            layout = self.root/f"{release}-alpha-layout.json"
+            layout.write_text(json.dumps({"release": release, "parts": parts}) + "\n")
+            u.main(["build-sign", "--build", str(number), "--follows", str(follows),
+                    "--packs", str(layout), str(path), str(self.key)])
+        else:
+            u.sign_build(path, self.key, number, follows, NEEDS, extras)
         return path
 
     def choose(self, text):
@@ -220,14 +232,37 @@ class Packs(BuildFixture):
         self.assertEqual(self.held("v3"), sorted(NEEDS))
 
     def test_parts_added_later(self):
+        # Sign through the public build-sign --packs path, not just its
+        # helper. The complete signed description remains the same while
+        # the card adds another legitimate part of the running build.
         self.choose("bird-choices 1\nbooks\n-compat32\n-ports\n")
-        v2 = self.packed("v2", 2, 1)
+        v2 = self.packed("v2", 2, 1, extras=["books"], cli_layout=True)
+        desc = u.verify_build(v2, self.pub)
+        self.assertEqual(desc["packs"], NEEDS)
+        self.assertEqual(desc["extras"], ["books"])
+        for name in NEEDS:
+            member = u.pack_file(name)
+            self.assertEqual(desc["runtime"][member], u.record(v2/"runtime"/member))
+        storage = u.record(self.data/u.STORAGE)
         self.install(v2)
+        boot, runtime = u.paths(self.flash, self.data, "v2")
+        self.assertEqual(self.held("v2"), ["books"])
+        self.assertEqual(u.record(runtime/u.pack_file("books")), desc["runtime"][u.pack_file("books")])
+        self.assertEqual(u.installed_build(self.flash, self.data, self.pub), desc)
+        signed_boot = u.inventory(boot)
+        self.assertEqual(signed_boot, desc["boot"])
         u.accept_build(self.flash, self.data, self.pub)
         self.choose("bird-choices 1\nbooks\nports\n-compat32\n")
         self.assertEqual(self.install(v2)["action"], "already-active")
         self.assertEqual(self.held("v2"), ["books", "ports"])
         self.assertEqual(self.active(), "v2")
+        self.assertEqual(u.installed_build(self.flash, self.data, self.pub), desc)
+        self.assertEqual(u.inventory(boot), signed_boot)
+        for name in self.held("v2"):
+            member = u.pack_file(name)
+            self.assertEqual(u.record(runtime/member), desc["runtime"][member])
+        self.assertEqual(u.record(self.data/u.STORAGE), storage)
+        self.assert_config_unchanged()
 
     def test_a_new_choice_after_going_back(self):
         self.choose("bird-choices 1\nbooks\n-compat32\n-ports\n")
