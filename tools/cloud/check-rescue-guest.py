@@ -83,7 +83,8 @@ repair|A|B|cut)
 	/bird-card-mode.sh check & tool=$! w=/run/bird/rescue-${at#?}
 	alive() { kill -0 $tool 2>/dev/null || { echo "GUEST missed $at"; poweroff -f; }; }
 	# Looking inside a mount would block its unmount, so wait for the last one.
-	until grep -q rescue-bird /proc/mounts; do alive; done
+	# The offer to go back mounts both read-only first. The repair writes.
+	until grep -q "rescue-bird vfat rw" /proc/mounts; do alive; done
 	case $at in +*) until [ -e "$w" ]; do alive; done ;; -*) while [ -e "$w" ]; do alive; done ;; esac
 	echo b >/proc/sysrq-trigger ;;
 esac
