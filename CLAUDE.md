@@ -29,6 +29,7 @@ only what the task needs:
 | Deep sleep: policy, latency split, trial steps | [DEEP_SLEEP](docs/DEEP_SLEEP.md) |
 | Leaving a game: path, cuts, proposals | [RETURN_PATH](docs/RETURN_PATH.md) |
 | SD card reads, read-ahead, SYSTEM compression | [SD_CARD](docs/SD_CARD.md) |
+| Handheld checks still owed, by unit | [HANDHELD_CHECKS](docs/HANDHELD_CHECKS.md) |
 | Crash log and restart causes | [CRASH_LOG](docs/CRASH_LOG.md) |
 | Sound: the one audio process, routes and volume | [AUDIO_SESSION](docs/AUDIO_SESSION.md) |
 | HDMI out: TV mode, sound route, device checks | [HDMI](docs/HDMI.md) |
