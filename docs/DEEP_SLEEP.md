@@ -9,14 +9,15 @@ dani decides whether it stays, by [what it adds to latency](#latency).
 
 ## The decision for dani
 
-**The question:** may this one loader, named by its digest, run on B? Not
-asked yet.
+**The question:** may one loader, named by its digest, run on B? Not asked yet,
+and there is no file to approve yet.
 
 | | |
 | --- | --- |
-| Built on the Mac, on no card | `a17a664a9a01923b8674853cf97f1a474921a3fd3324dd329e2e10e210c6aa2d`, 498,745 bytes, two identical builds |
-| What changes | Only BL31, 41,065 to 65,641 bytes. First stage and U-Boot proper equal today's `fe50103b` |
-| Not included | The [faster loader start](LOADER_START.md), which is a request of its own. If dani takes both, one loader with both is built and has another digest |
+| Order | After the trial of the [faster loader start](LOADER_START.md), `direct`. Deep sleep is then built on top of `direct`, or on today's `fe50103b` if `direct` was not kept |
+| Digest | To be filled in after two identical builds of `sleep` on that base |
+| What changes against the base | Only BL31, 41,065 to 65,641 bytes. First stage and U-Boot proper stay equal |
+| Earlier candidate | `a17a664a9a01923b8674853cf97f1a474921a3fd3324dd329e2e10e210c6aa2d` on `fe50103b`, built twice alike. The file was not kept and is not for a trial |
 
 **What could go wrong**
 
@@ -219,12 +220,12 @@ lid open and the battery between 20% and 60%.
 
    Then build the loader `sleep` in a separate `OUT`, with the item list from the
    [loader page](../kernel/uboot-fast/README.md#build), `sleep` added after
-   `package`, and `SLEEP_BL31=OUT/bl31.bin`. Add `fit-direct` too if dani
-   already took the [faster loader start](LOADER_START.md). Keep
+   `package`, and `SLEEP_BL31=OUT/bl31.bin`. Add `fit-direct` as well, unless its
+   [trial](LOADER_START.md#trial-on-b) failed or dani did not take it. Keep
    `kernel/work/loader/loader.bin` as it is.
 2. **Check the files:** `sleep-stub.py` on this build, `fel-image.py` and
    `spl-read.py`, which takes the current loader first and the new one second.
-   First stage and U-Boot proper must equal the current loader's. Send dani the digests and results.
+   First stage and U-Boot proper must equal those of the base. Send dani the digests and results.
 3. **Start it** [from USB](#starting-it-from-usb-first), then do steps 4 and 5.
    Then, or if USB does not work and dani agrees, write B's card under the
    [usual rules](../kernel/uboot-fast/README.md#writing-a-card). A bad loader

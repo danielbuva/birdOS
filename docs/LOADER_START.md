@@ -1,40 +1,41 @@
 # A faster loader start
 
-**Host only, 2026-12-22.** No loader with this change has been built on the Mac,
-written to a card or started on a unit, and dani has approved none. It has
-nothing to do with [deep sleep](DEEP_SLEEP.md): either can be taken without the
-other.
+**Host only, 2026-12-22.** Built on the Mac, never written to a card or started on
+a unit. dani has not been asked yet. It has nothing to do with
+[deep sleep](DEEP_SLEEP.md): either can be taken without the other.
 
 ## The decision for dani
 
-**The question:** may this one loader, named by its digest, be written to B's
-card to measure it? Not asked yet.
+**The question:** may this one loader be written to B's card, to measure it?
+
+`50e09ff40a20570e951d15e61e0a71d0408a615fa9a2654c60ee8e656c3fd7ff`, 475,136 bytes
 
 | | |
 | --- | --- |
-| Built on the Mac, on no card | `50e09ff40a20570e951d15e61e0a71d0408a615fa9a2654c60ee8e656c3fd7ff`, 475,136 bytes, two identical builds |
-| Checked on the Mac | Both checks below pass: 35,848 bytes copied, 8 at a time, instead of 431,209 one at a time. First stage, BL31 and U-Boot proper equal today's byte for byte |
-| What it may save | **Perhaps 60 to 125 ms on every start.** The amount of work saved is counted. The time per step is a guess, so only B can show the real gain |
-| What changes | Where the loader's three parts lie in the file. The first stage, with RAM training and voltages, stays byte for byte the same. So do BL31 and U-Boot proper. The control DTB gets two unused properties |
-| Size | About 700 bytes more than today's `fe50103b` |
+| Why | **Every start may get 55 to 125 ms faster** ([the estimate](#the-estimate)). The work saved is counted, its time is a guess, and B's card is the only way to know |
+| What changes | Where the loader's three parts lie in the file. RAM training, voltages and all code are byte for byte today's. The control DTB gets two unused properties |
+| Checked | Two identical Mac builds. On an emulated CPU the real first stage puts every part in the right place |
 
 | Risk | What happens | Way back |
 | --- | --- | --- |
-| It does not start | B stays dark | Put B's card in the Mac's reader and write `fe50103b` back |
-| B misses updates | B refuses birdOS updates while another loader is on its card | The same |
+| It does not start | B stays dark | B's card goes into the Mac's reader and today's `fe50103b` is written back |
+| B misses updates | B refuses birdOS updates while another loader is on its card | The same, or over USB while B still starts |
+| The card has a slow spell | A start that is already 1 to 2.6 s late may lose the gain | None needed |
 
-**What dani needs to do:** approve the digest, be near the Mac's reader, and
-press power for five cold starts per loader. A and C are not touched. USB cannot
-measure this, because it skips the part that gets faster.
+**What dani needs to do:** say yes to this digest, press power for five cold
+starts, and put B's card in the Mac's reader if B stays dark. A and C are not
+touched.
+
+**If it works,** dani decides separately whether it becomes the loader of every
+unit.
 
 ## Why it is slow today
 
 The first stage (SPL) reads BL31, U-Boot proper and the control DTB from the
 card into a buffer, then copies each to its address. It runs without caches, and
 its `memmove` moves 8 bytes at a time only if both ends are 8-byte aligned. In
-today's loader all three sit 4 bytes off, so it moves about 433,000 bytes one at a
-time, in about 866,000 separate RAM accesses. At an assumed 70 to 150 ns each
-that is 60 to 130 ms.
+today's loader all three sit 4 bytes off, so it moves 431,209 bytes one at a
+time, in 862,418 separate RAM accesses.
 
 It is this way because U-Boot puts the parts inside the header of its container
 (FIT) by default, and nobody chose the alignment.
@@ -48,7 +49,7 @@ then reads BL31 and U-Boot proper straight to their final address.
 | | Today | `fit-direct` |
 | --- | --- | --- |
 | Card reads | 2 | 5, for about one sector more in total |
-| Bytes copied afterwards | All, 1 at a time | The DTB, about 36,000, 8 at a time |
+| Bytes copied afterwards | 431,209, 1 at a time | 35,848 (the DTB), 8 at a time |
 
 An earlier version of this fix, `fit-align`, only shifted the parts by 4 bytes.
 It kept an eighth of the accesses, so `fit-direct` replaces it.
@@ -59,41 +60,68 @@ stops. Today the same failure stops one step earlier. Both end in a dark screen
 until the next power-on. `spl-read.py` refuses a loader in which the zeros would
 be missing.
 
+### The estimate
+
+| | Count | Time |
+| --- | --- | --- |
+| Accesses no longer needed | 862,418, less 8,962 for the DTB | 60 to 128 ms saved, if one takes 70 to 150 ns. That is a guess. Less if the RAM controller buffers the writes, more because the loop's own instructions are uncached too |
+| Three more card reads | 3 | 0.7 to 2.5 ms lost |
+| **Net** | | **About 55 to 125 ms saved** |
+
+Are five reads instead of two worth it? Yes, in an ordinary start. In U-Boot's
+[ordinary traces on B](../kernel/uboot-fast/jump/README.md#bus-time-in-ordinary-reads)
+a read costs 0.23 to 0.25 ms beyond its data (the small reads' total less their
+frame time, over 27 and 45 reads). As an upper value, Linux's random 4 KiB reads take
+0.83 ms at the [95th percentile](SD_CARD.md). The copy would have to run at about
+3 ns per access for the extra reads to cancel the gain.
+
+The exception is a rare slow spell of the card, where one
+[unproven model](../kernel/uboot-fast/jump/README.md#where-to-look-for-a-pause)
+adds about 30 ms to each read. Three more would cost about 90 ms and could
+cancel the gain. Those starts were 885 to 2,619 ms late anyway.
+
 ## What was checked
 
-With Ubuntu's compiler and a stand-in for BL31, so not a candidate:
+On the Mac's build `50e09ff4`:
 
-- The first stage and U-Boot proper are identical with and without the patch.
-- [spl-read.py](../kernel/uboot-fast/check/spl-read.py) ran the linked first stage
-  on an emulated CPU with a scripted card: every part ends at the right address,
-  in every card mode, and each failed read ends as described above. For this
-  build its code addresses were adapted. On the Mac it runs as it is.
-- [fel-image.py](../kernel/uboot-fast/check/fel-image.py) accepts the file, and
-  `sunxi-fel`'s source handles parts behind the header.
+- First stage, BL31 and U-Boot proper equal today's byte for byte. The control
+  DTB differs only by `fit,external-offset` and `fit,align`.
+- [spl-read.py](../kernel/uboot-fast/check/spl-read.py) ran the first stage on an
+  emulated CPU with a scripted card: 849 sectors in 5 reads against 848 in 2,
+  every part at the right address in every card mode, and each failed read ends
+  as described above.
+- [fel-image.py](../kernel/uboot-fast/check/fel-image.py) accepts the file.
 
-## Build and trial
+The emulator does not model time, the real card or RAM.
 
-1. Done 2026-12-22. Build `direct` twice in a separate `OUT`: the item list of the
-   [loader page](../kernel/uboot-fast/README.md#build) with `fit-direct` added
-   after `package`. Keep `kernel/work/loader/loader.bin` as it is.
-2. Done, both pass. Check both files:
+## Trial on B
 
-   ```sh
-   python3 -B kernel/uboot-fast/check/fel-image.py OUT/direct/loader.bin
-   python3 -B kernel/uboot-fast/check/spl-read.py kernel/work/loader/loader.bin OUT/direct/loader.bin
-   ```
+To rebuild the file, use the item list of the
+[loader page](../kernel/uboot-fast/README.md#build) with `fit-direct` added after
+`package`, in a separate `OUT`, and keep `kernel/work/loader/loader.bin` as it
+is. Then:
 
-   The first must report about 36,000 copied bytes, 8 at a time, or 0. The second must pass
-   both files, with 5 reads for the new one. Compare U-Boot proper and BL31 with
-   today's.
-3. After dani approves that digest, write B's card under the
+```sh
+python3 -B kernel/uboot-fast/check/fel-image.py OUT/direct/loader.bin
+python3 -B kernel/uboot-fast/check/spl-read.py kernel/work/loader/loader.bin OUT/direct/loader.bin
+```
+
+1. **Before:** with `fe50103b`, run `bird-bench.py boot -n 20 --clock` and
+   `dram-training.py` on B's current build.
+2. **Write**, only after dani approves the digest above, under the
    [usual rules](../kernel/uboot-fast/README.md#writing-a-card).
-4. Compare it with `fe50103b` on the same build: `bird-bench.py boot -n 20 --clock`
-   and 5 power-ons each. The gain must show before the first firmware marker.
-   Compare the training record with `dram-training.py`.
-5. **Keep it if** all starts work and the first marker comes earlier in both
-   kinds of start. Its digest then replaces `fe50103b` in the updater, the card
-   image and the loader page in one change. Otherwise write `fe50103b` back.
+3. **After:** the same two commands, then 5 power-ons by dani.
+4. **Compare the first firmware marker.** Restarts against step 1. Power-ons
+   against the five on B with `fe50103b`, 491.5 ms [489.9 to 508.3]
+   ([LPDDR3](LPDDR3.md)): the marker comes before Linux, so the older system
+   does not matter.
+5. **It passes if** all 25 starts reach the menu, the training record is
+   unchanged, and the marker comes earlier in both kinds of start, with ranges
+   that do not overlap. Otherwise write `fe50103b` back.
+
+If dani then takes it, its digest replaces `fe50103b` in the updater, the card
+image and the loader page in one change. [Deep sleep](DEEP_SLEEP.md#trial-on-b)
+is tried only after this trial has ended.
 
 ## What else the first stage wastes
 
