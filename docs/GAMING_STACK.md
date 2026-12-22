@@ -464,6 +464,15 @@ reads only `flycast2021_…`, so **none of the Dreamcast settings reach it**.
 With that one set, 47 pictures a second instead of 39. Emulated CPU speed and
 half resolution changed little.
 
+**Option names, checked on B's cores (same build).** Of the 12 shipped
+Dreamcast lines in `retroarch-core-options.cfg`, only
+`synchronous_rendering = enabled` changes anything once renamed to
+`flycast2021_`: the rest equal the core's defaults or name nothing. That file
+only seeds a core's first run, so a card that has played a Dreamcast game
+also needs a one-time change that keeps the user's own choices. N64 names are
+all valid. PlayStation, MAME 2003-Plus and Amiga carry some dead names, which
+turn nothing off that was found to matter. Not checked: 32-bit PCSX.
+
 **To test, one at a time:** an asynchronous GPU copy for F-Zero X (the game
 still gets its copy, a picture later), and for Soulcalibur passing the vertex
 range to Mesa, then the waiting setting after measuring its button delay.
