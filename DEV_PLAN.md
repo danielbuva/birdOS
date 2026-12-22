@@ -164,6 +164,52 @@ Stage 1 stays open for update and rescue qualification, device coverage
 and the C reset investigation. Keep the pre-release architecture review
 deferred.
 
+## Phases
+
+Set by dani on 2026-12-22. The [active work](#active-work) table keeps the
+detail; this says what each phase is for and when it ends. Phases overlap in
+the cloud. On the handhelds phase 1 goes first, because later results need its
+baseline.
+
+**Where birdOS stands.** Boot, launch and return are measured and mostly done:
+menu about 1.05 s after the counter starts, a Game Boy game heard 0.24 to 0.28 s
+after the menu hands over, menu back 0.3 to 0.4 s after a Dreamcast exit. The
+largest latency left is inside play: about 25 ms from press to flip on the six
+RetroArch cores with the short queue, about 40 ms on the rest, up to two
+refreshes in the installed kiosk, then a 16.7 ms scanout for all of them. The
+fixes on `main` since build 11 have host or guest evidence only. Power has no
+milliwatt reading, only battery voltage against a paired control. No unit has
+shown a refresh other than 60 Hz.
+
+| Phase | Ends when |
+| --- | --- |
+| 1. Integrated baseline | One build of `main` runs on A, B and C through Tools > Update, the open [handheld checks](docs/HANDHELD_CHECKS.md) have results, and G1 to G7 are recorded on it |
+| 2. Interactive responsiveness | Press to flip and press to sound are measured and cut on both display paths, and 120 Hz and matched rates are adopted or rejected per panel |
+| 3. Sustained execution | Every preferred emulator has a frame budget on B, and the slow ones a fix or a named limit |
+| 4. Whole-system efficiency | Each running thread has a known core, priority and wakeup rate, and every copy of a frame has a reason |
+| 5. Remaining inherited architecture | Each dependency is owned, kept with a reason, or gone |
+| 6. Pre-release review | The [deferred decisions](docs/BOOT_CONTRACT.md#pre-release-architecture-pass-deferred) are made with what phases 1 to 5 taught us |
+| 7. Final qualification | Recovery, updates, cards and units pass the [alpha checklist](docs/ALPHA.md) and then the public one |
+
+**Who does what.** Dot takes cloud work from
+[issue #5](https://github.com/danielbuva/birdOS/issues/5), Duet threads take the
+rest of the cloud work, and the Mac threads build, install and measure. The
+issue holds the current split, so check it before starting anything.
+
+**Open questions phase 2 starts with** (source, 2026-12-22):
+
+- **Panel revisions.** We build one device tree, for the original panel. A unit
+  with the revised panel gets the original panel's set-up commands, so its
+  screen would probably stay dark (inferred, no such unit tried). Which panel A, B
+  and C have is not recorded. The kernel
+  should tell them apart itself, so one image serves both.
+- **120 Hz without turning the panel off.** 26 and 52 MHz can share one PLL rate with
+  two dividers (156 MHz by 6 and by 3), and doubling the clock of each
+  [console record](docs/DISPLAY_REFRESH_PROPOSAL.md#the-records) gives 119.457
+  and 100.003 Hz with the same totals.
+- **Games without the GPU.** The display engine scales planes itself, so a
+  software core's picture may not need a texture, a draw and a GPU wakeup.
+
 ## Active work
 
 Ranked by demonstrated importance. Every item can proceed without dani

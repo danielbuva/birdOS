@@ -195,9 +195,18 @@ if [ "$arm" = bird ]; then
     play early & client=$!
     ok "an early client plays without the card" until_ok 100 stream_on early auto_null
     ok "the card waits for the codec's job" eval 'running && ! sink_is "$codec"'
+    # The loudest the codec can be, and a volume key pressed meanwhile.
+    "$control" set 'Line Out Playback Volume' 31
+    echo audio.volume=30 >"$settings"
+    until idle; do :; done
+    until running; do :; done
+    level=$(get 'Line Out Playback Volume')
+    ok "its first sample is not louder than the saved volume" test "$level" -lt 25
     ok "then the speaker takes over" until_ok 400 sink_is "$codec"
     ok "with the early client" until_ok 100 stream_on early "$codec"
-    ok "at the saved volume" equal "$(volume)" 70%
+    ok "at the volume saved last" equal "$(volume)" 30%
+    ok "the level did not change after the first sample" equal "$(get 'Line Out Playback Volume')" "$level"
+    echo audio.volume=70 >"$settings"
     ok "the job is reaped" equal "$(grep -l "^PPid:.${pids[0]}$" /proc/[0-9]*/status 2>/dev/null)" ""
     kill $client; wait $client 2>/dev/null
     kill "${pids[@]}"; wait 2>/dev/null

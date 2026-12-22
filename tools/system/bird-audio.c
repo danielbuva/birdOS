@@ -613,6 +613,8 @@ static const struct spa_device_events monitor_events = {
 static void find_cards(struct impl *impl)
 {
     void *iface;
+    /* Read here, not at start: a volume key can have changed it since. */
+    impl->level = bird_level(bird_saved_volume(BIRD_SETTINGS));
     if (spa_handle_get_interface(impl->monitor, SPA_TYPE_INTERFACE_Device, &iface) >= 0)
         spa_device_add_listener((struct spa_device *)iface, &impl->monitor_listener, &monitor_events, impl);
 }
@@ -1238,7 +1240,6 @@ int pipewire__module_init(struct pw_impl_module *module, const char *args)
     impl->loop = pw_context_get_main_loop(impl->context);
     spa_list_init(&impl->cards);
     spa_list_init(&impl->nodes);
-    impl->level = bird_level(bird_saved_volume(BIRD_SETTINGS));
     /* The audio guest points this at a file it writes. */
     struct pw_properties *options = args ? pw_properties_new_string(args) : NULL;
     const char *status = options ? pw_properties_get(options, "bird.hdmi-status") : NULL;

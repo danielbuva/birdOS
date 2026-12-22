@@ -494,7 +494,8 @@ class Chooser(unittest.TestCase):
         n = ids.index("ppsspp")
         self.assertEqual(image[4000], 1 << n | 0xff << len(ids) & 0xff)  # other files keep their space
         self.assertEqual([b >> 7 for b in image[4001:4001+len(ids)]], [int(i == n) for i in range(len(ids))])
-        self.assertEqual(image[4001+len(ids):][:200], b"bird-choices 1\nppsspp\n".ljust(199) + b"\n")
+        self.assertEqual(image[4001+len(ids):][:200], ("bird-choices 1\n" + "".join(f"{'' if p == 'ppsspp' else '-'}{p}\n" for p in sorted(ids)))
+                         .ljust(199).encode() + b"\n")
         body = image[4201+len(ids):]
         for i, pack in enumerate(ids):
             self.assertEqual(body[3000*i:3000*(i+1)], (pack.encode()*3000)[:3000] if i == n else bytes(3000))
