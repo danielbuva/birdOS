@@ -99,3 +99,19 @@ to 0.19.3; the apply check used that archive. PipeWire remains 1.2.8. For
 acceptance, the owner should verify the staged package and policy, then run
 ordinary PulseAudio/ALSA and native Wayland/Xwayland application checks
 on the selected fix. No package versions, policies, or releases changed.
+
+## Media dependencies: follow-up source review (task 79)
+
+**Analysis** at `447be4c` (2026-12-22). These entries extend the
+ledger; no newly verified incident, exploit test, target build or
+release clearance.
+
+| Component and current pin | Supported update evidence | Integration decision |
+| --- | --- | --- |
+| FFmpeg 6.1.5 (both target ABIs) | [Official downloads](https://ffmpeg.org/download.html) list same-series 6.1.7; [changelog](https://github.com/FFmpeg/FFmpeg/blob/n6.1.7/Changelog) records further robustness/correctness changes. [Security list](https://ffmpeg.org/security.html) does not establish a specific later CVE mapping for all of them. | Prioritize an owner-reviewed 6.1.7 candidate using exact verified sources and lock closure. Libraries are used by MPV, the deferred RetroArch media module and PPSSPP; CLI disabled is not non-applicability. Run ordinary media/codec checks on both ABIs, retain existing formats and settings. |
+| MPV 0.38.0, locked commit 02254b92 | [Upstream policy](https://github.com/mpv-player/mpv/blob/master/SECURITY.md) supports current stable only; [v0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0) is available. Upstream reports an advisory affecting older releases; no clearance for the pinned route. | Not a drop-in bump: [new build requirements](https://github.com/mpv-player/mpv/blob/v0.42.0/meson.build) need newer libplacebo than our 7.342.0 and separate SDL options. Review the actual output/control routes and replay the local durable playback-position integration before updating. Treat retained pin as unsupported until migration verified. |
+| PipeWire 1.2.8 | Existing [1.6.12 proposal](PIPEWIRE_UPDATE.md) already records the relevant owner work; no additional distinct fix was verified in this slice. | Keep the existing reviewed update and matched audio/accessory tests, not a separate parallel proposal. |
+
+These are update candidates and ownership decisions, not judgments
+that a feature is safe to remove or that a particular file triggers a
+fault. No publication or pin change follows.
