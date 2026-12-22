@@ -32,6 +32,7 @@ only what the task needs:
 | Bluetooth switch, pairing and controllers | [BLUETOOTH](docs/BLUETOOTH.md) |
 | Play-time tuning, profiles and power modes | [gaming stack](docs/GAMING_STACK.md) |
 | Buttons, sticks and how games read them | [input latency](docs/INPUT_LATENCY.md) |
+| Press to light on each display path, and the kiosk's commit timing | [frame latency](docs/FRAME_LATENCY.md) |
 | Hardware tuning | [tools/a53](tools/a53/README.md) |
 | Cloud VM builds and tests | [tools/cloud](tools/cloud/README.md) |
 | Behavior that must not regress | [DEVICE_PROFILE.md](DEVICE_PROFILE.md), [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md) |

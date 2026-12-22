@@ -55,6 +55,8 @@
 #include <wlr/xwayland.h>
 #include <xkbcommon/xkbcommon.h>
 
+#include "bird-kiosk-pace.h"
+
 #define PANEL_OUTPUT "DSI-1"
 #define WAYLAND_SOCKET "wayland-1"
 #define READY_PATH "/run/bird/kiosk-ready"
@@ -85,6 +87,7 @@ struct kiosk {
 	struct wlr_output *panel;
 	int width;
 	int height;
+	int commit_lead_ms;
 	bool ready_published;
 	const char *panel_name;
 	const char *ready_path;
@@ -107,8 +110,12 @@ struct kiosk_output {
 	struct kiosk *kiosk;
 	struct wlr_output *output;
 	struct wl_listener frame;
+	struct wl_listener present;
 	struct wl_listener request_state;
 	struct wl_listener destroy;
+	struct wl_event_source *commit_timer;
+	int64_t last_present_ns;
+	int64_t refresh_ns;
 };
 
 struct kiosk_keyboard {
@@ -176,6 +183,22 @@ static void publish_ready(struct kiosk *kiosk) {
 
 /* ---- output ---------------------------------------------------------- */
 
+/* The flip that ended tells clients to draw. The commit waits until just
+ * before the next refresh (bird-kiosk-pace.h), so a buffer drawn in time is
+ * shown one refresh sooner than when the kiosk committed straight away. */
+static void output_commit(struct kiosk_output *output) {
+	output->output->frame_pending = false;
+	struct wlr_scene_output *scene_output =
+		wlr_scene_get_scene_output(output->kiosk->scene, output->output);
+	if (scene_output)
+		wlr_scene_output_commit(scene_output, NULL);
+}
+
+static int output_commit_timer(void *data) {
+	output_commit(data);
+	return 0;
+}
+
 static void output_frame(struct wl_listener *listener, void *data) {
 	(void)data;
 	struct kiosk_output *output = wl_container_of(listener, output, frame);
@@ -183,10 +206,33 @@ static void output_frame(struct wl_listener *listener, void *data) {
 		wlr_scene_get_scene_output(output->kiosk->scene, output->output);
 	if (!scene_output)
 		return;
-	wlr_scene_output_commit(scene_output, NULL);
 	struct timespec now;
 	clock_gettime(CLOCK_MONOTONIC, &now);
+	int delay = kiosk_commit_delay_ms(kiosk_pace_ns(&now),
+		output->last_present_ns, output->refresh_ns,
+		output->kiosk->commit_lead_ms);
+	if (delay > 0 && output->commit_timer) {
+		/* Client commits meanwhile join this frame, not an idle one. */
+		output->output->frame_pending = true;
+		wl_event_source_timer_update(output->commit_timer, delay);
+	} else {
+		wlr_scene_output_commit(scene_output, NULL);
+	}
 	wlr_scene_output_send_frame_done(scene_output, &now);
+}
+
+static void output_present(struct wl_listener *listener, void *data) {
+	struct kiosk_output *output = wl_container_of(listener, output, present);
+	const struct wlr_output_event_present *event = data;
+	if (!event->presented)
+		return;
+	output->last_present_ns = kiosk_pace_ns(&event->when);
+	if (event->refresh > 0)
+		output->refresh_ns = event->refresh;
+	else if (output->output->refresh > 0)
+		output->refresh_ns = 1000000000000LL / output->output->refresh;
+	else
+		output->refresh_ns = 0;
 }
 
 static void output_request_state(struct wl_listener *listener, void *data) {
@@ -201,7 +247,10 @@ static void output_destroy(struct wl_listener *listener, void *data) {
 	struct kiosk_output *output = wl_container_of(listener, output, destroy);
 	if (output->kiosk->panel == output->output)
 		output->kiosk->panel = NULL;
+	if (output->commit_timer)
+		wl_event_source_remove(output->commit_timer);
 	wl_list_remove(&output->frame.link);
+	wl_list_remove(&output->present.link);
 	wl_list_remove(&output->request_state.link);
 	wl_list_remove(&output->destroy.link);
 	free(output);
@@ -236,6 +285,10 @@ static void new_output(struct wl_listener *listener, void *data) {
 	output->output = wlr_output;
 	output->frame.notify = output_frame;
 	wl_signal_add(&wlr_output->events.frame, &output->frame);
+	output->present.notify = output_present;
+	wl_signal_add(&wlr_output->events.present, &output->present);
+	output->commit_timer = wl_event_loop_add_timer(kiosk->loop,
+		output_commit_timer, output);
 	output->request_state.notify = output_request_state;
 	wl_signal_add(&wlr_output->events.request_state, &output->request_state);
 	output->destroy.notify = output_destroy;
@@ -759,6 +812,8 @@ int main(void) {
 	if (!kiosk.ready_path)
 		kiosk.ready_path = READY_PATH;
 	wlr_log_init(getenv("BIRD_KIOSK_DEBUG") ? WLR_DEBUG : WLR_ERROR, NULL);
+	kiosk.commit_lead_ms =
+		kiosk_commit_lead_ms(getenv("BIRD_KIOSK_COMMIT_LEAD_MS"));
 	unlink(kiosk.ready_path);
 	keymap_start();
 

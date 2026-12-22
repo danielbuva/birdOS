@@ -299,6 +299,15 @@ The component medians, service, log and cleanup rows are diagnostic.
 Do not add them together. Investigate dependency stalls with a separate
 trace before assigning any span to CPU or I/O.
 
+### Kiosk frame-queue client (isolated lab only)
+
+[kiosk-latency.c](kiosk-latency.c) is a fullscreen Wayland client for
+bird-kiosk. It hands over a buffer after each frame-done, like an SDL game
+with vsync, and reports hand-over to presented from wp_presentation, repeated
+refreshes and, with `--input`, press to presented. Build and run it as
+[frame latency](../../docs/FRAME_LATENCY.md#device-checks) says. Never put it
+in SYSTEM.
+
 ### RetroArch pacing probe (isolated lab only)
 
 The packaged AArch64 frontend imports DRM page flips, udev reads and ALSA

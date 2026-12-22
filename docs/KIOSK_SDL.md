@@ -22,9 +22,10 @@ measured per-port settings or an on-device latency result.
   DRM/libinput, permission to start with no input devices, XKB path,
   `DRIRC_CONFIGDIR=/dev/null`, and the listen FD. Its
   [output initialization][output] picks the preferred mode of the named
-  internal panel. Its [frame handler][frame] commits the scene, then sends
-  frame-done with a monotonic timestamp. It does not gate frame-done on
-  the return of scene commit, so a callback isn't proof that the frame
+  internal panel. Its [frame handler][frame] sends frame-done with a
+  monotonic timestamp when a flip ends, and since 2026-12-22 commits the
+  scene just before the next refresh ([frame latency](FRAME_LATENCY.md)).
+  The callback comes before that commit, so it is no proof that the frame
   reached scanout. Keep EGL submit, callback, KMS presentation and
   panel light distinct in any latency trace.
 
@@ -83,7 +84,7 @@ keep their existing behavior.
 [pulse]: ../tools/system/bird-init.h#L147-L149
 [kiosk-env]: ../tools/system/bird-run.h#L577-L605
 [output]: ../kernel/rocknix/stock-root/bird-kiosk.c#L210-L241
-[frame]: ../kernel/rocknix/stock-root/bird-kiosk.c#L179-L189
+[frame]: ../kernel/rocknix/stock-root/bird-kiosk.c#L184-L237
 [render]: https://github.com/libsdl-org/SDL/blob/release-2.30.12/src/render/SDL_render.c#L977-L984
 [gles2]: https://github.com/libsdl-org/SDL/blob/release-2.30.12/src/render/opengles2/SDL_render_gles2.c#L2123-L2130
 [simulate]: https://github.com/libsdl-org/SDL/blob/release-2.30.12/src/render/SDL_render.c#L4228-L4276

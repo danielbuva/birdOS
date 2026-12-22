@@ -146,7 +146,7 @@ development build now binds the CPU to both trips
 | Slow the CPU at a hot trip | Shared | Boot (device tree) | Safety | Trips during normal play |
 | Unthreaded video, two images, automatic frame delay | Libretro | Build default | Latency | Missed frames in heavy cores |
 | One sound rate and a smaller buffer | Shared | Build default | Latency, CPU | Underruns, Bluetooth |
-| Kiosk direct scanout and latest-moment commit | Kiosk games | Build | Latency | Missed frames, popups over the game |
+| Kiosk direct scanout and latest-moment commit ([in source](FRAME_LATENCY.md#kiosk-games-under-bird-kiosk), latest-moment commit only) | Kiosk games | Build | Latency | Missed frames, popups over the game |
 | 120 Hz or content-matched refresh | Shared, panel dependent | Launch | Latency, smoothness | Flicker, blank on switch, HDMI |
 | Hold the GPU at 600 MHz | GPU workloads | Launch | Latency | Energy per minute |
 | CPU ceiling by profile | Workload | Launch | Battery | Any added latency in balanced mode |
@@ -393,7 +393,9 @@ its rhythm. Total CPU is not what limits them. **The gaming thread has this**
 3. RetroArch frame latency defaults: [GB and SNES chosen](#retroarch-frame-queue-on-b),
    other cores next. The widest reach for the least code.
 4. One sound path with a measured buffer.
-5. Kiosk presentation, then SDL2, for standalone emulators and ports.
+5. Kiosk presentation, then SDL2, for standalone emulators and ports. The kiosk
+   now commits just before the refresh, one refresh sooner in the model
+   ([frame latency](FRAME_LATENCY.md)); its device checks come next.
 6. Profile table in the launch owner with CPU and GPU limits, then the three
    modes in Settings.
 7. Refresh modes, if the panel supports them.

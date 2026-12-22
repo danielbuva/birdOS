@@ -40,7 +40,45 @@ for listener, owner in (
         ("xwayland_ready", "wlr_xwayland_destroy"), ("new_xwayland_surface", "wlr_xwayland_destroy")):
     assert main.index("wl_display_destroy_clients") < main.index(
         f"wl_list_remove(&kiosk.{listener}.link)") < main.index(owner)
+# Latest-moment commit (docs/FRAME_LATENCY.md): the flip sends frame-done to
+# clients, the commit waits for the timer, and idle frames are held off
+# until it fires.
+frame = s[s.index("static void output_frame("):s.index("static void output_present(")]
+assert frame.index("kiosk_commit_delay_ms(") < frame.index("frame_pending = true") \
+    < frame.index("wl_event_source_timer_update(") < frame.index(
+        "wlr_scene_output_send_frame_done(")
+commit = s[s.index("static void output_commit("):s.index("static int output_commit_timer(")]
+assert commit.index("frame_pending = false") < commit.index("wlr_scene_output_commit(")
+destroy = s[s.index("static void output_destroy("):s.index("static void new_output(")]
+assert "wl_event_source_remove(output->commit_timer)" in destroy
+assert "wl_list_remove(&output->present.link)" in destroy
 PY
+
+# The commit timing arithmetic and the two policies on a model panel.
+HOST_CC=$(command -v cc || command -v clang || :)
+if [ -n "$HOST_CC" ]; then
+	"$HOST_CC" -std=c11 -Wall -Wextra -Werror -O1 \
+		"$ROOT/kernel/rocknix/tests/check-kiosk-pace.c" -o "$TMP/check-kiosk-pace"
+	"$TMP/check-kiosk-pace"
+else
+	printf '%s\n' 'skip - kiosk pace check: no host C compiler'
+fi
+
+# The lab frame-queue client (tools/a53/kiosk-latency.c) still compiles
+# against the kiosk sysroot. Running it needs a unit.
+PROBE_CLANG=$(command -v clang || :)
+PROBE_SYSROOT=$ROOT/kernel/rocknix/kiosk/bird-kiosk-sysroot-v1.tar.gz
+if [ -n "$PROBE_CLANG" ] && [ -f "$PROBE_SYSROOT" ]; then
+	mkdir -p "$TMP/probe-sysroot"
+	tar -xzf "$PROBE_SYSROOT" -C "$TMP/probe-sysroot"
+	PSR=$TMP/probe-sysroot
+	"$PROBE_CLANG" --target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -std=c11 \
+		-Wall -Wextra -Werror --sysroot="$PSR" -isystem "$PSR/usr/include" \
+		-I "$PSR/gen" -c "$ROOT/tools/a53/kiosk-latency.c" -o "$TMP/kiosk-latency.o"
+	rm -rf "$PSR"
+else
+	printf '%s\n' 'skip - kiosk latency client: clang or kiosk sysroot absent'
+fi
 
 # Prefer the Homebrew LLVM the canonical builder uses on the Mac.
 BREW=/opt/homebrew/opt
