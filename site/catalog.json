@@ -11,11 +11,89 @@
   "version": "0.1.0-alpha.1",
   "download": null,
   "parts": {
+   "zip": false,
    "add": false,
    "source": false,
    "background": false,
    "styles": false
   },
+  "base_bytes": 171024384,
+  "choices": [
+   {
+    "requires": [],
+    "id": "books",
+    "part": "koreader",
+    "bytes": 47534080,
+    "name": "Book reader (KOReader)",
+    "desc": "EPUB and PDF.",
+    "covers": [
+     "books"
+    ]
+   },
+   {
+    "requires": [],
+    "id": "arcade",
+    "part": "arcade",
+    "bytes": 34963456,
+    "name": "Arcade",
+    "desc": "CPS-1, CPS-2, CPS-3, Neo Geo, MAME and more.",
+    "covers": [
+     "sys-cps1",
+     "sys-cps2",
+     "sys-cps3",
+     "sys-fbneo",
+     "sys-hbmame",
+     "sys-mame",
+     "sys-neogeo"
+    ]
+   },
+   {
+    "requires": [],
+    "id": "psp",
+    "part": "ppsspp",
+    "bytes": 27684864,
+    "name": "PSP",
+    "desc": "PPSSPP.",
+    "covers": [
+     "psp"
+    ]
+   },
+   {
+    "requires": [],
+    "id": "nds",
+    "part": "drastic",
+    "bytes": 8069120,
+    "name": "Nintendo DS",
+    "desc": "DraStic, by Exophase.",
+    "covers": [
+     "nds"
+    ]
+   },
+   {
+    "requires": [],
+    "id": "portmaster",
+    "part": "portmaster-runtime",
+    "bytes": 41222144,
+    "name": "PortMaster",
+    "desc": "Download and play community ports.",
+    "covers": [
+     "portmaster"
+    ]
+   },
+   {
+    "requires": [
+     "portmaster"
+    ],
+    "id": "port-compat",
+    "part": "compat32",
+    "bytes": 18001920,
+    "name": "32-bit ports",
+    "desc": "For ports that need Box86 or Box64.",
+    "covers": [
+     "port-compat"
+    ]
+   }
+  ],
   "hidden": [
    "bios-guide",
    "bluetooth",
@@ -1158,7 +1236,7 @@
   {
    "id": "ultra-minimal",
    "name": "Ultra minimal",
-   "desc": "Nintendo and Sega 8 and 16-bit only. No media.",
+   "desc": "The smallest download, without the optional parts.",
    "options": [
     "sys-fc",
     "sys-gb",

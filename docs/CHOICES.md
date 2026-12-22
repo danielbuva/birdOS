@@ -1,8 +1,7 @@
 # A birdOS made from your choices
 
-> **In progress, 2026-12-22.** The thread "Release a small birdOS alpha" is connecting
-> the public page to the six packs. Until that lands on `main`, please don't edit
-> `site/`, `configurator/` or `.github/workflows/pages.yml`.
+> **Read before changing the page.** The thread "Release a small birdOS alpha" owns it.
+> It is connected to the six packs since 2026-12-22, with the download still off.
 >
 > - dani decided on **one build with one signature**. A person's card is a set of its
 >   packs. The page never makes separately built or separately signed versions.
@@ -109,7 +108,9 @@ gzip parts. [compose.js](../site/compose.js) checks and joins them:
 - Only the clusters that list the packs, mark used space or hold the choices are
   edited. Omitted packs become ordinary free space. No file system code runs in
   the browser and nothing is recompressed.
-- The choices go into one small file on BIRD-DATA.
+- The choices go into `Bird/choices.txt` on BIRD-DATA: a first line `bird-choices 1`,
+  then one pack name per line in sorted order, with what they need included. Spaces
+  fill the rest of the reserved 4 KiB, so ignore trailing space.
 
 **Works on a host** ([test](../kernel/rocknix/tests/test-card-parts.py)): on a real
 layout from `image.py` with made-up contents, choosing everything gives the
@@ -180,7 +181,7 @@ a part that can be left out becomes a choice.
 | 4 | Launch path: mount without hashing, a message for a missing pack | Dot, then Mac on C | Step 3 |
 | 5 | Measure on C: first and second launch of PSP, books and arcade against today's build, plus memory | Mac | Step 4 |
 | 6 | Full image with every pack, cut into parts, written to card A with a few sets | Mac | Steps 2 to 4 |
-| 7 | Connect the page to the parts | Alpha thread | Step 6 |
+| 7 | Connect the page to the parts | Alpha thread | Done with a made-up build, in Chromium. Turned on with one entry in `options.json` once step 6 exists |
 | 8 | Join Wi-Fi: a name and password typed on the page go into the card and are read once at first start. They never leave the browser. Unlocks PortMaster | Alpha thread, then Mac | - |
 | 9 | TV output as a second display tree in the same build | Dot, then Mac with a TV | - |
 | 10 | Bluetooth screen in the menu | Mac | - |

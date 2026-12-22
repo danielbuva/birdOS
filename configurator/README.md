@@ -19,10 +19,22 @@ stays complete, so switching something on is one line there.
 
 | Field | Meaning |
 | --- | --- |
-| `download` | `null` until dani says go: the page says the version isn't out and offers no files. Then the image's `url`, `bytes` and `sha256` |
-| `parts` | `add`, `source`, `background` and `styles`: the modes and sections that are on |
+| `download` | `null` until dani says go: the page says the version isn't out and offers no files. Then `release`, the build name, and `sha256` of that release's `card.json` |
+| `choices` | The parts a card can leave out, one per packed row of [alpha-parts.py](../tools/system/alpha-parts.py), with the older options each covers |
+| `parts` | `zip`, the older ZIP of packs, and `add`, `source`, `background` and `styles`, which need it. All off |
 | `hidden` | Option and the reason. It leaves the list, the presets, old links and opened files |
 | `tried` | Options tried on a console with birdOS's own build. The rest show as untested |
+
+With `zip` off, the page offers only what a card can really leave out. Every
+other working system is listed under "On every card". Presets that come out the same show
+once. Old links still work: a system inside a part selects that part.
+
+**Download** fetches `card/card.json`, checks it against `download.sha256`, then
+joins the parts with [compose.js](../site/compose.js) and saves one `.img.gz`. To put a
+version online, cut the finished image with
+[card_parts.py](../kernel/rocknix/provision/card_parts.py), attach the files to the
+release named after the build, and set `download`. The workflow copies them to the
+site and `check-card.py` refuses a missing, changed or oversized file.
 
 Unhide an option only when it changes what ends up on the card. The
 release page workflow leaves out the files of parts that are off. The
@@ -309,7 +321,7 @@ it from a complete candidate build, since a partial build replaces those
 measurements with just the packs it built. A published manifest takes
 precedence. Local measurements never make a pack available for download.
 
-## The download
+## The older ZIP download (`parts.zip`, off)
 
 Without a valid manifest, only a plan is available (null release and no
 packs). With one, **Download packs** checks the supported selection and

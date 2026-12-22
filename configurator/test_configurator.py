@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Host tests for the birdOS release configurator catalog and pack builder."""
 
+import hashlib
 import importlib.util
 import json
 import pathlib
+import runpy
 import shutil
 import subprocess
 import sys
@@ -27,7 +29,6 @@ class Catalog(unittest.TestCase):
         self.assertEqual(r.returncode, 0)
 
     def test_source_choices_match_provider_routes_and_resources(self):
-        import runpy
         source = bc.source_choices(self.model)
         provider = runpy.run_path(str(ROOT / "kernel/rocknix/provision/components.py"))
         supported = []
@@ -138,6 +139,32 @@ for (const diff of [
             self.assertNotIn("hdmi", presets[small])
         self.assertIn("hdmi", presets["full"])
 
+    def test_card_parts_are_checked_before_the_site_serves_them(self):
+        check = runpy.run_path(str(ROOT / "configurator/check-card.py"))["check"]
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = pathlib.Path(tmp)
+            choices = json.loads((ROOT / "site/catalog.json").read_text())["offer"]["choices"]
+            body = b"part"
+            (folder / "000.gz").write_bytes(body)
+            plan = dict(schema=1, name="v1", packs={c["part"]: {} for c in choices},
+                        parts=[dict(file="000.gz", bytes=4, sha256=hashlib.sha256(body).hexdigest())])
+            (folder / "card.json").write_text(json.dumps(plan))
+            digest = hashlib.sha256((folder / "card.json").read_bytes()).hexdigest()
+            offer = dict(choices=choices, download=dict(release="v1", sha256=digest))
+            self.assertEqual(check(folder, offer), plan)
+            for bad in (dict(release="v2", sha256=digest), dict(release="v1", sha256="0" * 64)):
+                with self.assertRaises(SystemExit):
+                    check(folder, dict(offer, download=bad))
+            with self.assertRaises(SystemExit):
+                check(folder, dict(offer, choices=choices[1:]))
+            (folder / "extra.gz").write_bytes(b"")
+            with self.assertRaises(SystemExit):
+                check(folder, offer)
+            (folder / "extra.gz").unlink()
+            (folder / "000.gz").write_bytes(b"trap")
+            with self.assertRaises(SystemExit):
+                check(folder, offer)
+
     @unittest.skipUnless(shutil.which("node"), "Node.js needed for the page download test")
     def test_page_downloads_complete_matching_pack_sets(self):
         # Exercise the page script up to UI startup, supplying just the DOM
@@ -165,6 +192,7 @@ const fetch = async path => {
         scenario = """
   catalog = JSON.parse(require('node:fs').readFileSync('site/catalog.json'));
   offer = catalog.offer;
+  offer.parts.zip = true; // the older ZIP of packs
   catalog.options.forEach(o => byId[o.id] = o);
   closureAdd("portmaster");
   assert(selected.has("wifi"));
@@ -308,7 +336,7 @@ class PackInputs(unittest.TestCase):
                 self.assertFalse(out.exists())
 
     def test_inventory_keeps_shared_owners_and_sorted_directory_order(self):
-        import runpy
+
         inventory = runpy.run_path(str(HERE / "build-packs.py"))["pack_files"]
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)

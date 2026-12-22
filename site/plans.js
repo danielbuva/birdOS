@@ -54,15 +54,55 @@ var birdPlans = (function () {
   // The catalog without what the page doesn't offer yet. Links and files are
   // checked against this copy, so an old one can't bring a hidden choice back.
   function offered(catalog) {
-    var hidden = catalog.offer.hidden;
-    function shown(id) { return !hidden.includes(id); }
-    return Object.assign({}, catalog, {
+    var offer = catalog.offer;
+    function shown(id) { return !offer.hidden.includes(id); }
+    var source = Object.assign({}, catalog.source, { options: catalog.source.options.filter(shown) });
+    if (offer.parts.zip) return Object.assign({}, catalog, {
       options: catalog.options.filter(function (o) { return shown(o.id); }),
       presets: catalog.presets.map(function (p) {
         return Object.assign({}, p, { options: p.options.filter(shown) });
       }),
-      source: Object.assign({}, catalog.source, { options: catalog.source.options.filter(shown) })
+      source: source
     });
+    // One build, any set of its parts (docs/CHOICES.md). Only a part can be
+    // left out. Everything else is on every card, so it isn't a choice.
+    var choices = offer.choices.filter(function (c) { return shown(c.id); }), alias = {}, packs = {}, seen = {}, merged = {};
+    choices.forEach(function (c) {
+      c.covers.forEach(function (id) { alias[id] = c.id; });
+      packs[c.part] = { download_bytes: c.bytes, bytes: c.bytes };
+    });
+    var split = [].concat.apply([], offer.choices.map(function (c) { return c.covers; }));
+    return Object.assign({}, catalog, {
+      groups: [{ id: "choices", name: "Optional parts" }],
+      options: choices.map(function (c) {
+        return { id: c.id, name: c.name, desc: c.desc, group: "choices", status: "supported",
+          packs: [c.part], requires: c.requires, bios: [] };
+      }),
+      packs: packs,
+      sizes: { base: offer.base_bytes, base_download: offer.base_bytes },
+      alias: alias,
+      included: catalog.options.filter(function (o) {
+        return ["supported", "untested"].includes(o.status) && shown(o.id) && !split.includes(o.id);
+      }),
+      // Presets that come out the same are one preset.
+      presets: catalog.presets.map(function (p) {
+        var ids = p.options.map(function (id) { return alias[id]; });
+        return Object.assign({}, p, { options: choices.map(function (c) { return c.id; })
+          .filter(function (id) { return ids.includes(id); }) });
+      }).filter(function (p) {
+        var key = p.options.join();
+        merged[p.id] = seen[key] = seen[key] || p.id;
+        return merged[p.id] === p.id;
+      }),
+      merged: merged,
+      source: source
+    });
+  }
+
+  // What the card remembers about the choice. Not signed: it can only leave
+  // out parts of a signed build.
+  function choiceFile(parts) {
+    return "bird-choices 1\n" + parts.slice().sort().map(function (p) { return p + "\n"; }).join("");
   }
 
   function validRelease(id) {
@@ -105,5 +145,5 @@ var birdPlans = (function () {
     return plan;
   }
 
-  return { parse: parse, offered: offered, source: source, card: card, validRelease: validRelease };
+  return { parse: parse, offered: offered, choiceFile: choiceFile, source: source, card: card, validRelease: validRelease };
 })();

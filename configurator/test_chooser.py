@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise the real Pages picker and downloads in an offline browser, without a server."""
+import gzip
 import hashlib
 import io
 import json
@@ -59,7 +60,7 @@ class Chooser(unittest.TestCase):
         self.offer = self.catalog["offer"]
         self.public = json.loads(json.dumps(self.offer))
         self.offer.update(hidden=[], parts=dict.fromkeys(self.offer["parts"], True), download=dict(
-            url="https://github.com/danielbuva/birdOS/releases/download/v0/fixture.img.gz", bytes=1, sha256="0"*64))
+            release="v0", sha256="0"*64))
         self.page.on("pageerror", lambda e: self.errors.append(str(e)))
         self.page.on("download", lambda d: self.downloads.append(d))
         self.page.route("**/*", self.route)
@@ -75,7 +76,7 @@ class Chooser(unittest.TestCase):
             self.requests.append(path)
             if path == "catalog.json":
                 return route.fulfill(json=self.catalog)
-            if path in ("index.html", "plans.js", "themes.json"):
+            if path in ("index.html", "plans.js", "compose.js", "themes.json"):
                 return route.fulfill(path=SITE / path)
             if path == "default-background.png" or path == "shelves/demo.png":
                 return route.fulfill(path=ROOT / "firmware/assets/bird-launcher-backdrop.png")
@@ -402,7 +403,7 @@ class Chooser(unittest.TestCase):
         raw = (SITE / "index.html").read_text()
         self.assertIn("Not out yet", raw)  # also without JavaScript
         # Presets, links from before with hidden choices, and hidden parts.
-        for fragment, status in [("", ""), ("#p=full", ""), ("#p=ultra-minimal&add=wifi,hdmi,music", "Left out"),
+        for fragment, status in [("", ""), ("#p=full", ""), ("#p=ultra-minimal&add=wifi,hdmi,music,sys-mame", "Left out"),
                                  ("#p=standard&del=wifi", ""), ("#p=minimal&add=nonsense", "Link ignored"),
                                  ("#add", "isn't available yet"),
                                  ("#source=packs&languages=all&options=", "isn't available yet")]:
@@ -420,27 +421,101 @@ class Chooser(unittest.TestCase):
                 text = self.page.locator("main").inner_text().lower()
                 for word in ("portmaster", "wi-fi", "bluetooth", "hdmi", "cartridge menu", "download the"):
                     self.assertNotIn(word, text)
-        self.open("#p=ultra-minimal&add=wifi,hdmi,music")
-        expect(self.option("music")).to_be_checked()
-        self.assertTrue(self.page.url.endswith("#p=ultra-minimal&add=music"))
-        # A saved file can't bring them back, even if someone reaches the input.
+        # Choices are the parts a card can leave out. The rest is listed, not offered.
+        self.open()
+        self.assertEqual(self.page.locator("#groups input").evaluate_all("e => e.map(i => i.value)"),
+                         ["books", "arcade", "psp", "nds"])
+        presets = self.page.locator("[data-preset]").evaluate_all("e => e.map(i => i.dataset.preset)")
+        self.assertEqual(presets, ["ultra-minimal", "standard"])
+        expect(self.page.locator("#sum-size")).to_have_text("About 289 MB to download")
+        expect(self.page.locator("#included-tried")).to_contain_text("Game Boy")
+        expect(self.page.locator("#included-tried")).to_contain_text("Music player")
+        expect(self.page.locator("#included-untried")).to_contain_text("Game Boy Color")
+        expect(self.page.locator("label.opt", has_text="Arcade").locator(".pill")).to_have_text("untested")
+        expect(self.page.locator("label.opt", has_text="PSP").locator(".pill")).to_have_count(0)
+        self.page.locator('[data-preset="ultra-minimal"]').click()
+        expect(self.page.locator("#sum-size")).to_have_text("About 171 MB to download")
+        # Old links name the systems inside a part.
+        for fragment, chosen in [("#p=minimal&add=sys-mame,music", ["arcade"]),
+                                 ("#p=full&del=sys-mame,sys-gb,psp", ["books", "arcade", "nds"]),
+                                 ("#p=standard&del=sys-cps1,sys-cps2,sys-cps3,sys-fbneo,sys-hbmame,sys-mame,sys-neogeo",
+                                  ["books", "psp", "nds"])]:
+            self.page.goto("about:blank")
+            self.open(fragment)
+            self.assertEqual(self.page.locator("#groups input:checked").evaluate_all("e => e.map(i => i.value)"), chosen)
+        # A saved file can't bring hidden choices back, even if someone reaches the input.
         for old in (dict(OLD, options=["wifi"], packs=["wifi"]), dict(OLD, menu="demo"), dict(OLD, background="bird-theme")):
             self.upload(old)
             expect(self.page.locator("#plan-status")).to_contain_text("Couldn't open this file")
             self.page.evaluate("document.getElementById('plan-status').textContent = ''")
-        expect(self.option("music")).to_be_checked()
-        tried = self.page.locator('label.opt:has(input[value="sys-gb"])')
-        expect(tried).to_be_visible()
-        expect(tried.locator(".pill")).to_have_count(0)
-        untried = self.page.locator('label.opt:has(input[value="sys-gbc"])')
-        expect(untried.locator(".pill")).to_have_text("untested")
-        self.assertEqual(set(self.requests), {"index.html", "plans.js", "catalog.json"})
+        self.assertEqual(set(self.requests), {"index.html", "plans.js", "compose.js", "catalog.json"})
 
-    def test_download_link_when_released(self):
-        self.offer.update(self.public, download=self.offer["download"])
+    def card(self):
+        """A made-up build: base, a cluster the page edits, and one part per choice."""
+        parts, packs, at = [], {}, 0
+
+        def add(body, plain=False, pack=None):
+            nonlocal at
+            data = body if plain else gzip.compress(body, mtime=0)
+            row = dict(file=f"{len(parts):03}" + (".bin" if plain else ".gz"), bytes=len(data),
+                       sha256=hashlib.sha256(data).hexdigest(), raw=len(body))
+            if plain:
+                row["at"] = at
+            if pack:
+                row["pack"] = pack
+            parts.append(row)
+            self.files["card/" + row["file"]] = data
+            at += len(body)
+        ids = [c["part"] for c in self.offer["choices"]]
+        # Edited cluster: a bitmap byte, one directory entry per part, 200 bytes for the choices.
+        add(b"base" * 1000)
+        for n, pack in enumerate(ids):
+            packs[pack] = dict(bytes=3000, entries=[4001 + n], bits=[4000, n, 1])
+        add(b"\xff" + b"\x85" * len(ids) + b" " * 199 + b"\n", plain=True)
+        for pack in ids:
+            add((pack.encode() * 1000)[:3000], pack=pack)
+        plan = dict(schema=1, name="v0.1.0-alpha.1-i0000000", raw=at, choices=[4001 + len(ids), 200], parts=parts, packs=packs)
+        data = json.dumps(plan).encode()
+        self.files["card/card.json"] = data
+        self.offer.update(self.public, download=dict(release=plan["name"], sha256=hashlib.sha256(data).hexdigest()))
+        return ids
+
+    def test_download_a_card_made_from_choices(self):
+        ids = self.card()
+        self.open("#p=ultra-minimal&add=psp")
+        for part in ("#lede-preview", "#restore", "#card-note", "#lede-new"):
+            expect(self.page.locator(part)).to_be_hidden()
+        self.assertNotIn("isn't out", self.page.locator("#release-body").inner_text())
+        with self.page.expect_download() as event:
+            self.page.locator("#download").click()
+        self.assertEqual(event.value.suggested_filename, "birdOS-0.1.0-alpha.1.img.gz")
+        image = gzip.decompress(event.value.path().read_bytes())
+        expect(self.page.locator("#status")).to_contain_text("Saved your card image")
+        n = ids.index("ppsspp")
+        self.assertEqual(image[4000], 1 << n | 0xff << len(ids) & 0xff)  # other files keep their space
+        self.assertEqual([b >> 7 for b in image[4001:4001+len(ids)]], [int(i == n) for i in range(len(ids))])
+        self.assertEqual(image[4001+len(ids):][:200], b"bird-choices 1\nppsspp\n".ljust(199) + b"\n")
+        body = image[4201+len(ids):]
+        for i, pack in enumerate(ids):
+            self.assertEqual(body[3000*i:3000*(i+1)], (pack.encode()*1000)[:3000] if i == n else bytes(3000))
+        fetched = [r for r in self.requests if r.startswith("card/0")]
+        self.assertEqual(len(fetched), 3)  # base, the edited part and PSP only
+        # A damaged part is refused and nothing is saved. A retry works.
+        name = "card/" + next(p["file"] for p in json.loads(self.files["card/card.json"])["parts"] if p.get("pack") == "ppsspp")
+        good, self.files[name] = self.files[name], self.files[name][::-1]
+        self.page.locator("#download").click()
+        expect(self.page.locator("#status")).to_contain_text("damaged")
+        self.assertEqual(len(self.downloads), 1)
+        self.files[name] = good
+        with self.page.expect_download():
+            self.page.locator("#download").click()
+
+    def test_no_download_when_the_build_list_is_wrong(self):
+        self.card()
+        self.files["card/card.json"] += b" "
         self.open()
-        expect(self.page.locator("#release-body a").first).to_have_attribute("href", self.offer["download"]["url"])
-        expect(self.page.locator("#lede-preview")).to_be_hidden()
+        expect(self.page.locator("#download")).to_be_disabled()
+        expect(self.page.locator("#status")).to_contain_text("isn't available right now")
 
 
 if __name__ == "__main__":

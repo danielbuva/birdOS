@@ -17,6 +17,7 @@ import argparse
 import json
 import pathlib
 import re
+import runpy
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -28,6 +29,7 @@ SIZES = HERE / "pack-sizes.tsv"
 DOWNLOADS = HERE / "pack-downloads.tsv"
 OUTPUT = ROOT / "site/catalog.json"
 VERSION = ROOT / "tools/system/VERSION"
+ALPHA_PARTS = ROOT / "tools/system/alpha-parts.py"
 PRUNE_TOOL = ROOT / "kernel/rocknix/system-prune.py"
 PRUNE_POLICY = ROOT / "kernel/rocknix/system-prune.tsv"
 
@@ -64,7 +66,7 @@ NOTES = {
 STANDALONE = {"NDS": "nds", "OPENBOR": "openbor", "PSP": "psp", "Ports": "portmaster"}
 STATUSES = {"supported", "untested", "planned", "included"}
 SELECTABLE = {"supported", "untested"}
-PARTS = {"add", "source", "background", "styles"}
+PARTS = {"zip", "add", "source", "background", "styles"}
 
 
 def dispatcher_tuples() -> dict[str, tuple[str, str, str]]:
@@ -198,6 +200,8 @@ def offer(model: dict) -> dict:
     parts, hidden, tried, download = src["parts"], src["hidden"], src["tried"], src["download"]
     if set(parts) != PARTS or any(type(on) is not bool for on in parts.values()):
         raise SystemExit("offer: parts must be true or false for " + ", ".join(sorted(PARTS)))
+    if not parts["zip"] and any(parts.values()):
+        raise SystemExit("offer: the older parts need zip, the older download they belong to")
     unknown = [i for i in [*hidden, *tried] if i not in by_id]
     if unknown or set(hidden) & set(tried):
         raise SystemExit("offer: unknown or both hidden and tried: " + ", ".join(unknown))
@@ -205,15 +209,28 @@ def offer(model: dict) -> dict:
         if o["id"] not in hidden and set(o["requires"]) & set(hidden):
             raise SystemExit(f"offer: {o['id']} is shown but needs a hidden option")
     version = VERSION.read_text().strip()
-    if download is not None:
-        name = re.escape(f"birdOS-{version}.img.gz")
-        if (set(download) != {"url", "bytes", "sha256"} or type(download["bytes"]) is not int or
-                download["bytes"] <= 0 or not re.fullmatch(r"[0-9a-f]{64}", download["sha256"]) or
-                not re.fullmatch(r"https://github\.com/danielbuva/birdOS/releases/download/v"
-                                 + re.escape(version) + r"-i[0-9a-f]{7}/" + name, download["url"])):
-            raise SystemExit("offer: the download must be this version's image on our releases")
+    if download is not None and (
+            set(download) != {"release", "sha256"} or not re.fullmatch(r"[0-9a-f]{64}", download["sha256"]) or
+            not re.fullmatch("v" + re.escape(version) + r"-i[0-9a-f]{7}", download["release"])):
+        raise SystemExit("offer: the download must be a build of this version")
     return {"stage": src["stage"], "version": version, "download": download, "parts": parts,
+            "base_bytes": src["base_bytes"], "choices": choices(src["choices"], by_id),
             "hidden": sorted(hidden), "tried": tried}
+
+
+def choices(rows: list, by_id: dict) -> list:
+    """The parts a card can leave out. The build owns the list and what each needs."""
+    built = {k: v for k, v in runpy.run_path(str(ALPHA_PARTS))["PARTS"].items() if v[0]}
+    if len(rows) != len(built) or {r["part"] for r in rows} != set(built):
+        raise SystemExit("offer: choices must be the packed parts of alpha-parts.py")
+    part = {r["id"]: r["part"] for r in rows}
+    covered = [i for r in rows for i in r["covers"]]
+    if len(part) != len(rows) or len(covered) != len(set(covered)) or not set(covered) <= set(by_id):
+        raise SystemExit("offer: a choice is repeated or covers an unknown option")
+    for r in rows:
+        if {part[i] for i in r.get("requires", [])} != set(built[r["part"]][2]):
+            raise SystemExit(f"offer: {r['id']} must require what alpha-parts.py does")
+    return [{"requires": [], **r} for r in rows]
 
 
 def prune_rules():

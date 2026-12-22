@@ -152,6 +152,8 @@
   </div>
   <p class="lede" id="lede-preview">A preview of choosing what goes into your birdOS. You can look around and share your choices,
     but they don't make a download yet. Untested means nobody has tried it on a console with this version.</p>
+  <p class="lede" id="lede-image" hidden>Choose a preset and adjust the parts you want. Your browser puts the card image together,
+    and your choices stay on your computer. Untested means nobody has tried it on a console with this version.</p>
   <p class="lede" id="lede-new" hidden>Choose a preset and adjust the parts you want. The page includes any required dependencies.
     You can also open a saved plan to add or remove features. A plan or pack zip is not an installer.</p>
   <p class="lede" id="lede-source" hidden>These are recipes for private birdOS builds, not downloads for the device.
@@ -197,6 +199,11 @@
   </section>
   <p id="changes" aria-live="polite"></p>
   <div id="groups"><p class="meta">Loading options…</p></div>
+  <section class="card" id="included" hidden>
+    <h3>On every card</h3>
+    <p class="meta" id="included-tried"></p>
+    <p class="meta" id="included-untried" style="margin-top:.6rem"></p>
+  </section>
 
   <section class="card" id="background" hidden>
     <h3>Menu background</h3>
@@ -229,7 +236,7 @@
   </section>
 
   <h2 class="section" id="feedback-title">Tell us what you think</h2>
-  <p class="lede">Links open GitHub forms. They can include your new-card options, but not imported plans, source recipes or pictures.</p>
+  <p class="lede">Links open GitHub forms and can include the options you picked, never a picture.</p>
   <div class="feedback" aria-labelledby="feedback-title">
     <a class="fb" data-template="theme-request.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=theme-request.yml"><strong>Request a theme</strong><span>A built-in menu look you'd like.</span></a>
     <a class="fb" data-template="feature.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=feature.yml"><strong>Suggest a feature</strong><span>Something birdOS should do.</span></a>
@@ -253,6 +260,7 @@
 </div>
 
 <script src="plans.js"></script>
+<script src="compose.js"></script>
 <script>
 (function () {
   "use strict";
@@ -263,7 +271,7 @@
 
   // What the page offers is decided in configurator/options.json ("offer").
   // Without a download it is a preview: choices can be shared, not saved.
-  var catalog = null, offer = null, manifest = null, missingManifest = "";
+  var catalog = null, offer = null, manifest = null, missingManifest = "", image = null, imageProblem = "";
   var byId = Object.create(null), selected = new Set(), presetId = "standard";
   // Keep the three drafts independent. None of the imported file is uploaded.
   var sourceMode = false, sourceProfile = "native", languages = "all";
@@ -296,12 +304,9 @@
       return;
     }
     $("release-title").textContent = "Latest " + offer.stage;
-    var get = el("p", { "class": "meta" });
-    get.append(el("a", { href: d.url }, "Download the card image"),
-      document.createTextNode(" (" + size(d.bytes) + ") · "),
-      el("a", { href: "https://github.com/" + REPO + "/blob/main/docs/INSTALL.md" }, "How to install it"));
-    body.replaceChildren(el("p", { "class": "version" }, name), get,
-      el("p", { "class": "meta", style: "overflow-wrap:anywhere" }, "SHA-256 " + d.sha256));
+    var how = el("p", { "class": "meta" }, "Choose below, then download. ");
+    how.append(el("a", { href: "https://github.com/" + REPO + "/blob/main/docs/INSTALL.md" }, "How to install it"));
+    body.replaceChildren(el("p", { "class": "version" }, name), how);
   }
 
   // ---------- Selection model ----------
@@ -348,6 +353,7 @@
     return catalog.packs[p].download_bytes || Math.round(catalog.packs[p].bytes * LZ4_RATIO);
   }
   function baseBytes() {
+    if (catalog.sizes.base_download) return catalog.sizes.base_download;
     return manifest && manifest.base ? manifest.base.bytes : Math.round(catalog.sizes.base * LZ4_RATIO);
   }
   function totals(set) {
@@ -388,6 +394,11 @@
     return "";
   }
   function updateDownload(keepMessage) {
+    if (!offer.parts.zip && view() === "fresh") {
+      $("download").disabled = downloading || !image;
+      if (!downloading && !keepMessage) $("status").textContent = imageProblem;
+      return !$("download").disabled;
+    }
     var empty = addMode && (!owned || !addedOptions().length);
     var problem = addMode && !owned ? "" : downloadProblem();
     var button = $("download");
@@ -529,7 +540,7 @@
     var preview = !sourceMode && catalog.options.filter(function (o) {
       return o.status === "untested" && selected.has(o.id) && !(owned && owned.has(o.id));
     });
-    $("preview-only").hidden = !offer.download || !preview || !preview.length;
+    $("preview-only").hidden = !offer.download || !offer.parts.zip || !preview || !preview.length;
     if (preview && preview.length)
       $("preview-count").textContent = preview.length + " untested " + (preview.length === 1 ? "choice" : "choices") + " in this plan.";
     if (addMode) return renderAdd();
@@ -545,8 +556,9 @@
     var changes = d.add.length + d.del.length;
     if (changes) label += " + " + changes + (changes === 1 ? " change" : " changes");
     var systems = catalog.options.filter(function (o) { return selected.has(o.id) && o.folder; }).length;
-    $("sum-size").textContent = "Est. " + size(t.download) + " base + packs";
-    $("sum-detail").textContent = label + " · " + systems + " systems" +
+    $("sum-size").textContent = (image ? "" : "About ") + size(t.download) + " to download";
+    if (!offer.parts.zip) $("sum-detail").textContent = label + (offer.download ? "" : " · preview");
+    else $("sum-detail").textContent = label + " · " + systems + " systems" +
       (offer.download ? " · ~" + size(t.installed) + " file budget" : " · preview");
     var hash = "#p=" + presetId + (d.add.length ? "&add=" + d.add.join(",") : "") + (d.del.length ? "&del=" + d.del.join(",") : "");
     history.replaceState(null, "", changes || presetId !== "standard" ? hash : location.pathname + location.search);
@@ -561,12 +573,21 @@
         if (!offer.hidden.includes(i)) return true;
         left = left || name === "add";
         return false;
+      }).map(function (i, n, all) {
+        // Several old options can be one part now. Leave it out only if all were.
+        var id = catalog.alias && catalog.alias[i];
+        if (!id || i === id || name === "add") return id || i;
+        return offer.choices.find(function (c) { return c.id === id; })
+          .covers.every(function (c) { return all.includes(c); }) ? id : null;
+      }).filter(function (i) {
+        return i && !(catalog.included || []).some(function (o) { return o.id === i; });
       });
     }
     try {
       if (location.hash === "#add") return setView("addon");
       if (q.has("source")) return sourceFromHash(q);
       var p = q.get("p") || "standard";
+      if (catalog.merged && Object.hasOwn(catalog.merged, p)) p = catalog.merged[p];
       var preset = catalog.presets.find(function (x) { return x.id === p; });
       var add = known("add"), del = known("del");
       if (!preset || add.concat(del).some(function (i) {
@@ -885,11 +906,14 @@
     $("mode-add").setAttribute("aria-pressed", String(addMode));
     $("mode-source").setAttribute("aria-pressed", String(sourceMode));
     $("addon-load").hidden = !addMode;
-    $("restore").hidden = addMode || !offer.download;
-    $("lede-new").hidden = next !== "fresh" || !offer.download;
+    var zip = offer.parts.zip && !!offer.download;
+    $("restore").hidden = addMode || !(zip || sourceMode);
+    $("included").hidden = next !== "fresh" || !catalog.included;
+    $("lede-image").hidden = next !== "fresh" || !offer.download || offer.parts.zip;
+    $("lede-new").hidden = next !== "fresh" || !zip;
     $("lede-preview").hidden = next !== "fresh" || !!offer.download;
     $("lede-source").hidden = !sourceMode;
-    $("card-note").hidden = sourceMode || !offer.download;
+    $("card-note").hidden = sourceMode || !zip;
     $("download").hidden = !sourceMode && !offer.download;
     $("source-note").hidden = !sourceMode;
     $("presets").hidden = addMode;
@@ -1195,7 +1219,61 @@
     if (color) config.backgroundColor = color;
     return config;
   }
+  // ---------- The card image, joined from the parts of one build ----------
+  function getImage() {
+    return fetch("card/card.json").then(function (r) {
+      if (!r.ok) throw new Error();
+      return r.arrayBuffer();
+    }).then(function (buf) {
+      return crypto.subtle.digest("SHA-256", buf).then(function (h) {
+        if (hex(h) !== offer.download.sha256) throw new Error();
+        var plan = JSON.parse(new TextDecoder().decode(buf));
+        if (plan.name !== offer.download.release || !offer.choices.every(function (c) { return plan.packs[c.part]; }))
+          throw new Error();
+        return plan;
+      });
+    }).catch(function () { imageProblem = "The download isn't available right now. Reload to try again."; return null; });
+  }
+  function useImage(plan) {
+    image = plan;
+    if (!plan) return;
+    // Real sizes replace the estimates.
+    var sizes = { "": 0 };
+    plan.parts.forEach(function (p) { sizes[p.pack || ""] = (sizes[p.pack || ""] || 0) + p.bytes; });
+    catalog.sizes.base_download = sizes[""];
+    Object.keys(catalog.packs).forEach(function (p) { catalog.packs[p].download_bytes = sizes[p]; });
+  }
+  function downloadImage() {
+    var parts = Array.from(packsFor(selected)), status = $("status");
+    downloading = true;
+    updateDownload(true);
+    status.textContent = "Downloading…";
+    return birdCompose.compose(image, parts, birdPlans.choiceFile(parts), function (file) {
+      return fetch("card/" + file).then(function (r) {
+        if (!r.ok) throw new Error(file + ": HTTP " + r.status);
+        return r.arrayBuffer();
+      });
+    }, function (done, total) {
+      status.textContent = "Downloading… " + size(done) + " of " + size(total);
+    }).then(function (blob) {
+      save(blob, "birdOS-" + offer.version + ".img.gz");
+      status.textContent = "Saved your card image. Write it to a card as it is, without unpacking it.";
+    }, function (e) {
+      status.textContent = "Download failed: " + e.message + ". Try again.";
+    }).then(function () { downloading = false; updateDownload(true); });
+  }
+  function showIncluded() {
+    if (!catalog.included) return;
+    function list(tried) {
+      return catalog.included.filter(function (o) { return offer.tried.includes(o.id) === tried; })
+        .map(function (o) { return o.name; }).join(", ") + ".";
+    }
+    $("included-tried").textContent = "Tried on a console: " + list(true);
+    $("included-untried").textContent = "In the system, but nobody has tried them on a console with this version: " + list(false);
+  }
+
   function download() {
+    if (!offer.parts.zip && view() === "fresh") return updateDownload() && downloadImage();
     if (sourceMode) {
       try {
         var plan = birdPlans.source(sourcePlan(), catalog);
@@ -1431,11 +1509,14 @@
       throw new Error("Incomplete catalog");
     offer = c.offer;
     showOffer();
-    return Promise.all([birdPlans.offered(c), offer.download ? getManifest() : null]);
+    return Promise.all([birdPlans.offered(c), offer.download && offer.parts.zip ? getManifest() : null,
+      offer.download && !offer.parts.zip ? getImage() : null]);
   }).then(function (values) {
     var c = values[0];
     catalog = c;
     manifest = values[1];
+    useImage(values[2]);
+    showIncluded();
     var order = {}; c.groups.forEach(function (g, n) { order[g.id] = n; });
     c.options.sort(function (a, b) { return order[a.group] - order[b.group]; });
     c.options.forEach(function (o) { byId[o.id] = o; });
