@@ -75,6 +75,61 @@ panel timing limits and a physical cadence check. Do not infer more
 modes from the fact that the DRM mode list accepted the two currently
 described modelines.
 
+## 59.7275 Hz for GBA (proposal, host only)
+
+**Analysis and host test; nothing in the build changed.** dani, 2026-12-22:
+the panel is a nominal 60 Hz panel; the question is whether it can run at
+the GBA's 59.7275 Hz (16,777,216 / 280,896) for even frame pacing.
+[panel-timing.py](../tools/system/panel-timing.py) decodes the panel records,
+models the 7.0.11 dot-clock walk above (first exact divider, else the nearest
+rate below, which is what the kernel picks for the 59.73 and 50 Hz examples:
+25.882352 and 21.662337 MHz, not the table's), and searches records that
+only lengthen the front porches. [test-panel-timing.py](../kernel/rocknix/tests/test-panel-timing.py)
+pins the result and reproduces both advertised modes (78 MHz / 3, 156 MHz / 3).
+
+| Record | Clock | Totals | Refresh | Off by | Clock source |
+| --- | ---: | --- | ---: | ---: | --- |
+| Today, preferred | 26,000 kHz | 813 × 533 | 60.000600 Hz | +4,572 ppm | pll-video0 78 MHz / 3 |
+| **Proposed** | **26,200 kHz** | **823 × 533** | **59.727488 Hz** | **−0.2 ppm** | pll-video0 393 MHz / 15 (24 MHz × 131 / 2 = 1,572 MHz) |
+| Fallback | 26,400 kHz | 814 × 543 | 59.728237 Hz | +12 ppm | pll-video0 132 MHz / 5 (528 MHz) |
+
+The proposed record is H **720/57/4/42**, V **480/33/4/16**, flags 0x0a: ten
+more clocks of horizontal front porch, same syncs and back porches, so the
+picture keeps its place. At −0.2 ppm the panel drifts one frame against the
+GBA every 21 hours; today's 60 Hz mode drifts one every 3.7 s. The clock is
+0.8% above today's and inside what other systems already drive on this
+panel: the stock timing BaseOS models is 820 × 536 at 26.18 MHz
+(59.569 Hz), and BaseOS's own 59.7275 Hz setting runs 26.25 MHz using the
+PLL's fractional mode. Mainline doesn't model that mode for the video PLLs
+(`pll_video0_clk` has no SDM), so here only integer N, M and dividers exist,
+and the line length is the free variable instead of the PLL fraction. The
+PLL runs much higher than for 60 Hz (1,572 vs 312 MHz, both inside the
+288–2,400 MHz the clock driver allows), so every switch relocks it. The
+fallback keeps it at 528 MHz if that misbehaves. HDMI shares pll-video0, so
+the TV tree (board task 45) must not use this mode while HDMI is on.
+
+**How birdOS would switch.** `panel-timing.py trial PANEL 16777216/280896 OUT`
+writes a copy of a panel description with this record added after the
+others, never preferred, so mode 0 and bird-kiosk stay at 60 Hz. RetroArch
+can pick it only in its explicit branch: it compares
+`clock / (htotal × vtotal)` as a float with `video_refresh_rate`, so it can
+tell 59.7275 from 60.0006, but birdOS's config pins
+`video_fullscreen_x/y = 0` ([bird-run.h][ra-config]) and that falls back to
+mode 0. A GBA launch would need 720 × 480 and `video_refresh_rate =
+59.727500` for that launch only, which is the gaming thread's and launch
+owner's call. Each switch is a full modeset (relock, panel disable and
+enable), on entering and on leaving the game.
+
+**What a person must check, per panel version** (both descriptions carry the
+same 26 MHz record; v2 is a different controller and must be tried on its
+own): the mode list shows the third mode; a GBA launch reports 59.7275 Hz and
+the clock reads 26.2 MHz with pll-video0 at 393 MHz (debugfs
+`clk/clk_summary`, where mounted); no tearing, rolling, colour shift or
+artefacts along the right edge; vblank intervals of 16.743 ms with no repeats over ten minutes of a
+moving test pattern; the blank on entry and exit, and that the menu returns at
+60 Hz every time, including after suspend and a failed commit. If the panel
+rejects the longer line, try the fallback record.
+
 ## Who requests the switch?
 
 - **RetroArch KMS/GBM.** The [pinned context][ra-select] falls back to
