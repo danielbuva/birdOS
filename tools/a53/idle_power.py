@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Compare the menu's battery draw between settings, on the handheld itself.
 
+The power chip has no discharge current reading (current_now only follows its
+charger channel's offset), so arms are compared by battery voltage: more draw
+pulls it lower. It also falls as the battery drains, which the ABBA order
+cancels. Differences under about 1 mV are noise.
+
 The cable feeds the console, so nothing can be learned while it is plugged in.
 Start this over SSH, unplug, leave the menu alone and plug in again after the
 time it prints. It changes one setting at a time, in ABBA order, and puts every
@@ -116,36 +121,41 @@ class Console:
         return found
 
     def sample(self):
-        # The gauge's sign and scale are not calibrated. Compare arms only.
-        volts = int(self.read(BATTERY + "voltage_now")) / 1e6
-        amps = abs(int(self.read(BATTERY + "current_now"))) / 1e6
-        return volts * amps * 1000
+        """Battery voltage in millivolts."""
+        return int(self.read(BATTERY + "voltage_now")) / 1000
 
 
 def window(console, arm, settle, seconds, step, sleep, clock):
     console.apply(arm)
     sleep(settle)
     console.check()
-    before, start, power = console.counters(), clock(), []
+    before, start, volts = console.counters(), clock(), []
     while clock() - start < seconds:
         sleep(step)
         console.check()
-        power.append(console.sample())
+        volts.append(console.sample())
     elapsed = clock() - start
     after = console.counters()
     rates = {k: round((v - before.get(k, 0)) / elapsed, 2) for k, v in after.items()}
-    return {"mean_mw": round(statistics.fmean(power), 2), "samples": len(power),
-            "min_mw": round(min(power), 2), "max_mw": round(max(power), 2),
+    return {"mean_mv": round(statistics.fmean(volts), 2), "samples": len(volts),
+            "min_mv": min(volts), "max_mv": max(volts),
             "temperature_mc": int(console.read("sys/class/thermal/thermal_zone0/temp")),
             "per_second": {k: v for k, v in sorted(rates.items(), key=lambda x: -x[1]) if v >= .1}}
 
 
-def summary(windows):
+def summary(windows, names):
+    """Each arm against the first, round by round. Above zero draws less."""
     arms = {}
     for w in windows:
-        arms.setdefault(w["arm"], []).append(w["mean_mw"])
-    return {k: {"windows": len(v), "median_mw": round(statistics.median(v), 2),
-                "range_mw": [min(v), max(v)]} for k, v in arms.items()}
+        arms.setdefault(w["arm"], []).append(w["mean_mv"])
+    out = {}
+    for name, values in arms.items():
+        over = [a - b for a, b in zip(values, arms.get(names[0], []))]
+        out[name] = {"windows": len(values)}
+        if over and name != names[0]:
+            out[name] |= {"over_first_mv": round(statistics.fmean(over), 2),
+                          "range_mv": [round(min(over), 2), round(max(over), 2)]}
+    return out
 
 
 def run(console, names, out, rounds, settle=15, seconds=60, step=2, wait=900,
@@ -169,7 +179,7 @@ def run(console, names, out, rounds, settle=15, seconds=60, step=2, wait=900,
         result["ended"] = str(reason)
     finally:
         console.restore()
-        result["summary"] = summary(result["windows"])
+        result["summary"] = summary(result["windows"], names)
         Path(out).write_text(json.dumps(result, indent=1) + "\n")
     return result
 

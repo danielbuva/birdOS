@@ -128,11 +128,11 @@ lock checking on: scans stop at zero without a reader and resume with one.
 
 The cable powers the console, so a battery comparison needs someone to unplug
 it. [idle_power.py](../tools/a53/idle_power.py) does the rest on the device. It
-turns menu dimming off for the run, alternates settings in ABBA order, records power, interrupts and context
+turns menu dimming off for the run, alternates settings in ABBA order, records battery voltage, interrupts and context
 switches for each window, restores everything and stops if the cable, lid,
 screen, a game or a battery under 20% changes the conditions. Its two-second
-samples cost the same in every arm. The gauge is uncalibrated, so compare arms
-and never quote its absolute numbers.
+samples cost the same in every arm. It reports each arm's voltage over the
+first one, round by round: above zero draws less. It cannot give milliwatts.
 
 ## First unplugged run on B
 
@@ -141,9 +141,10 @@ setting, order reversed every other round. Battery 70% to 63%.
 
 **The gauge's current reading does not follow the load** on B: about 447 to
 450 mA at the idle menu and in a game alike, and 463 to 482 mA on USB with
-little or no battery current. It mostly drifts with temperature, cause
-unknown. Do not rely on `current_now`, including `idle_power.py`'s power
-figures, until that is explained. The run used battery voltage, where more
+little or no battery current. The AXP717 measures current only while charging:
+`current_now` is its charger channel, and about 450 is that channel's zero
+offset, going by the driver (`axp20x_adc.c`) and datasheet (not tested on a
+device). Never read it as discharge. The run used battery voltage, where more
 draw reads lower. Going from the menu to a game lowered it about 10 mV.
 
 | Against the current setting | Voltage difference, mV (range of six) | Verdict |
