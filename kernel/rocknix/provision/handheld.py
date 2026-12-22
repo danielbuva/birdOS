@@ -323,6 +323,10 @@ def apply(card, path, trust):
     console = card.console
     desc, archive = read_update(path, trust)
     u.require(desc["build"] > card.number(card.running), "not a newer version")
+    # Before anything is asked, unpacked or cleared away.
+    if card.number(card.running) < desc["follows"]:
+        console.tell("THIS UPDATE IS TOO NEW", "INSTALL AN EARLIER ONE FIRST")
+        return 0
     if not console.ask("INSTALL THIS UPDATE?", *label(desc["release"]), "", "SAVES AND GAMES ARE KEPT", "",
                        "A  INSTALL", "B  CANCEL"):
         return 0
