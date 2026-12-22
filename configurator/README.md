@@ -189,11 +189,17 @@ libraries.
 
 ## Researched and not offered
 
-* **Dolphin (GameCube/Wii).** ROCKNIX doesn't build it for the H700. The muOS
-  build is a community binary shared on Google Drive with no published source,
-  and needs a custom muOS build. Reported results on the RG34XX-SP: a handful of
-  light games at 35 to 60 fps, most at 10 to 25 fps, some at 0 to 5 fps in busy
-  scenes. Not shippable, and not a good experience on this chip.
+* **Dolphin (GameCube/Wii).** ROCKNIX doesn't build it for the H700. The
+  community H700 build now has published source:
+  [dolphin-rt-core](https://github.com/SilverCrow2323/dolphin-rt-core)
+  (GPL-3.0) builds a pinned upstream Dolphin revision with H700 patches and
+  ships the matching source archive. Its muOS and Knulli builds open their
+  window through fbdev EGL on the Mali blob, so they can't run on birdOS's
+  Mesa Panfrost stack. An experimental ROCKNIX build adds Wayland on Panfrost,
+  but its own notes say it isn't yet working on a device (read 2026-12-22 at
+  e718324). Reported results on the RG34XX-SP: a handful of light games at
+  35 to 60 fps, most at 10 to 25 fps, some at 0 to 5 fps in busy scenes. Not
+  shippable, and not a good experience on this chip.
 * **ScummVM.** 190 MB with engine data. Direct launch is possible: one folder
   per game with a `Name.scummvm` file beside the data holding the game ID. The
   core rejects an empty file, so pass its folder to autodetect. Seed
