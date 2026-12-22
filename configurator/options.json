@@ -11,7 +11,7 @@
       {"id": "arcade", "part": "arcade", "bytes": 34963456, "name": "Arcade", "desc": "CPS-1, CPS-2, CPS-3, Neo Geo, MAME and more.",
        "covers": ["sys-cps1", "sys-cps2", "sys-cps3", "sys-fbneo", "sys-hbmame", "sys-mame", "sys-neogeo"]},
       {"id": "psp", "part": "ppsspp", "bytes": 27684864, "name": "PSP", "desc": "PPSSPP.", "covers": ["psp"]},
-      {"id": "nds", "part": "drastic", "bytes": 8069120, "name": "Nintendo DS", "desc": "DraStic, by Exophase.", "covers": ["nds"]},
+      {"id": "nds", "part": "ds", "bytes": 8069120, "name": "Nintendo DS", "desc": "DraStic, by Exophase.", "covers": ["nds"]},
       {"id": "portmaster", "part": "portmaster-runtime", "bytes": 41222144, "name": "PortMaster", "desc": "Download and play community ports.", "covers": ["portmaster"]},
       {"id": "port-compat", "part": "compat32", "bytes": 18001920, "name": "32-bit ports", "desc": "For ports that need Box86 or Box64.", "requires": ["portmaster"], "covers": ["port-compat"]},
       {"id": "save-import", "part": "save-import", "bytes": 16384, "name": "Import saves", "desc": "Copy saves from a muOS, Knulli or ROCKNIX card.", "covers": ["save-import"]}
@@ -59,7 +59,7 @@
     {"id": "psp", "group": "standalone", "name": "PSP (PPSSPP)",
      "desc": "Standalone PPSSPP.", "packs": ["ppsspp"], "status": "supported"},
     {"id": "nds", "group": "standalone", "name": "Nintendo DS (DraStic)",
-     "desc": "Standalone DraStic.", "packs": ["drastic"], "status": "supported"},
+     "desc": "Standalone DraStic.", "packs": ["ds"], "status": "supported"},
     {"id": "openbor", "group": "standalone", "name": "OpenBOR",
      "desc": "Beat 'em up engine for .pak games.", "packs": ["openbor"], "status": "supported"},
 
@@ -96,7 +96,7 @@
     "bluetooth": ["usr/lib/bluetooth", "usr/bin/bluetoothctl", "usr/lib/bluez", "usr/lib/libbluetooth.so", "etc/bluetooth", "usr/bin/bird-bluetooth", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/drivers/bluetooth", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/net/bluetooth", "usr/lib/kernel-overlays/base/lib/firmware/rtl_bt"],
     "ppsspp": ["usr/bin/ppsspp", "usr/config/ppsspp", "usr/bin/start_ppsspp.sh"],
     "save-import": ["usr/lib/bird-import"],
-    "drastic": ["usr/config/drastic", "usr/bin/start_drastic.sh"],
+    "ds": ["usr/config/drastic", "usr/bin/start_drastic.sh"],
     "openbor": ["usr/bin/OpenBOR", "usr/bin/start_OpenBOR.sh"],
     "portmaster-runtime": ["usr/config/PortMaster", "usr/bin/start_portmaster.sh"],
     "python": ["usr/lib/python3.13"],

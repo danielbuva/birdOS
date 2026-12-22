@@ -132,12 +132,10 @@ lose a save someone made by hand. The `DeSmuME` stand-in in `compose.sh` tests
 The page should keep **one** Nintendo DS option. Two would ask people to pick an engine,
 and the losing one would have to be withdrawn later.
 
-- **Before the first alpha:** rename the part from `drastic` to `ds` in
-  [alpha-parts.py](../tools/system/alpha-parts.py), `options.json`, the generated catalogue
-  and their tests. The part name is written into each card's `Bird/choices.txt`. If cards
-  go out saying `drastic`, swapping the emulator needs a rename rule in the updater, or
-  those cards lose DS. With `ds` the swap is an ordinary update. Costs nothing today. The
-  option's text still says "DraStic, by Exophase".
+- **Done on main (2026-12-22):** the part is named `ds`, not `drastic`, in
+  [alpha-parts.py](../tools/system/alpha-parts.py), `options.json` and the generated catalogue.
+  The part name is written into each card's `Bird/choices.txt`, so swapping the emulator is an
+  ordinary update with no rename rule. The option's text still says "DraStic, by Exophase".
 - **At step 4:** the `ds` part holds `usr/bin/dsperate` and `usr/share/dsperate` instead of
   `usr/config/drastic` and `usr/lib/libdrastouch.so`. Change the option's text, licence row
   and size. About 2.9 MB (xz, test build) against 8,069,120 bytes (LZ4 pack). LZ4 will be larger.

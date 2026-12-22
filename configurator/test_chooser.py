@@ -497,7 +497,7 @@ class Chooser(unittest.TestCase):
         self.assertEqual(image[4001+len(ids):][:200], b"bird-choices 1\nppsspp\n".ljust(199) + b"\n")
         body = image[4201+len(ids):]
         for i, pack in enumerate(ids):
-            self.assertEqual(body[3000*i:3000*(i+1)], (pack.encode()*1000)[:3000] if i == n else bytes(3000))
+            self.assertEqual(body[3000*i:3000*(i+1)], (pack.encode()*3000)[:3000] if i == n else bytes(3000))
         fetched = [r for r in self.requests if r.startswith("card/0")]
         self.assertEqual(len(fetched), 3)  # base, the edited part and PSP only
         # A damaged part is refused and nothing is saved. A retry works.

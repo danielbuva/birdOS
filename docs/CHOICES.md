@@ -56,7 +56,7 @@ leaves SYSTEM:
 | Arcade: FBNeo, MAME 2003-Plus | 34,963,456 | |
 | PSP | 27,684,864 | |
 | 32-bit ports (Box86 and Box64 only) | 18,001,920 | Needs PortMaster |
-| DS (DraStic) | 8,069,120 | Small, but separate so it can be withdrawn |
+| DS (`ds`, DraStic today) | 8,069,120 | Small, but separate so it can be withdrawn. Named for the console, so a card keeps its choice if the emulator changes |
 | Import saves (`save-import`) | 16,384 | Too small to matter for size. dani made it a choice. Packed on a host, not in a Mac build yet |
 
 **Built on the Mac from `5b2f174`, installed nowhere.** The full SYSTEM is

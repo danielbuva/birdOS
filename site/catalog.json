@@ -61,7 +61,7 @@
    {
     "requires": [],
     "id": "nds",
-    "part": "drastic",
+    "part": "ds",
     "bytes": 8069120,
     "name": "Nintendo DS",
     "desc": "DraStic, by Exophase.",
@@ -927,7 +927,7 @@
    "name": "Nintendo DS (DraStic)",
    "desc": "Standalone DraStic.",
    "packs": [
-    "drastic"
+    "ds"
    ],
    "status": "supported",
    "folder": "NDS",
@@ -1219,7 +1219,7 @@
    "bytes": 1570640,
    "download_bytes": 688128
   },
-  "drastic": {
+  "ds": {
    "bytes": 20201185,
    "download_bytes": 8048640
   },

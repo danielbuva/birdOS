@@ -21,7 +21,7 @@ PARTS = {
     "portmaster-runtime": (True, "lz4", (), ("usr/config/PortMaster",)),
     "ppsspp": (True, "lz4", (), ("usr/bin/ppsspp", "usr/config/ppsspp", "usr/share/ppsspp-defaults")),
     "arcade": (True, "lz4", (), ("usr/lib/libretro/fbneo_libretro.so", "usr/lib/libretro/mame2003_plus_libretro.so")),
-    "drastic": (True, "lz4", (), ("usr/config/drastic", "usr/lib/libdrastouch.so")),
+    "ds": (True, "lz4", (), ("usr/config/drastic", "usr/lib/libdrastouch.so")),
     "save-import": (True, "lz4", (), ("usr/lib/bird-import",)),
 }
 MOUNT_ROOT = "/run/bird/packs"
