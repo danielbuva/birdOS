@@ -33,6 +33,12 @@ audit = ns["audit"]
 report = audit()
 assert {r["file"]:r["sha256"] for r in report["locked_inputs"]} == expected
 assert report["can_publish"] is False
+experimental, = report["conditional_inputs"]
+assert experimental["file"] not in expected
+assert experimental["status"] == "needs-owner-review"
+assert experimental["license"] == "GPL-2.0-or-later"
+assert experimental["sha256"] == "3698da9aad40c26c10f6aa31f8366158914e0a351d31f1084c6b8032147f4616"
+assert "deep sleep" in experimental["applies_if"]
 
 # The port review is a recipe-level record, not proof of the selected image.
 port_review = json.loads((RECIPE/"port-source-review.json").read_text())
@@ -47,8 +53,22 @@ for row in port_rows:
     assert all(p.startswith(f"buildroot-{buildroot}:package/") for p in row["patches"])
 reviews = [RECIPE/name for name in ("port-source-review.json", "firmware-source-review.json",
                                    "media-source-review.json", "frontend-source-review.json",
-                                   "core-source-review.json")]
+                                   "core-source-review.json", "psp-source-review.json",
+                                   "alpha-additional-source-review.json", "core-next-source-review.json")]
 merged = ns["load_reviews"](reviews)
+psp = json.loads((RECIPE/"psp-source-review.json").read_text())
+assert set(psp) == {key for key in expected if key.startswith("providers/psp-")} | {"providers/ppsspp.tgz"}
+assert psp["providers/psp-debugger.tgz"]["restriction"] == "unknown"
+assert psp["providers/psp-aemu_postoffice.tgz"]["restriction"] == "unknown"
+additional = json.loads((RECIPE/"alpha-additional-source-review.json").read_text())
+assert len(additional) == 27
+assert additional["providers/box64.tgz"]["restriction"] == "unknown"
+assert additional["providers/box86.tgz"]["restriction"] == "unknown"
+assert additional["providers/PortMaster.zip"]["restriction"] == "unknown"
+assert additional["providers/crengine.tgz"]["restriction"] == "unknown"
+assert len(additional["boot/musl-1.2.6.tar.gz"]["patches"]) == 7
+assert psp["providers/psp-rapidjson.tgz"]["restriction"] == "redistribution-limited"
+assert len(psp["providers/ppsspp.tgz"]["patches"]) == 7
 rows = {r["file"]: r for r in audit(merged)["locked_inputs"]}
 for key in ("rtl8761b_config.bin", "rtl8821cs_fw.bin", "rtw8821c_fw.bin", "LICENCE.rtlwifi_firmware.txt"):
     assert rows["boot/"+key]["restriction"] == "redistribution-limited"
@@ -63,6 +83,10 @@ assert any("0004-drm-resolution.patch (DRM substitution" in p for p in rows["sou
 assert rows["overlays.tgz"]["restriction"] == "unknown"
 assert rows["patches.tgz"]["status"] == "needs-owner-review"
 assert rows["core/genesis_plus_gx.tgz"]["restriction"] == "non-commercial"
+assert rows["core/snes9x.tgz"]["restriction"] == "non-commercial"
+assert rows["core/mgba.tgz"]["license"].startswith("MPL-2.0")
+assert len(rows["core/pcsx_rearmed.tgz"]["patches"]) == 2
+assert rows["core/nestopia.tgz"]["license"].startswith("GPL-2.0-or-later")
 for arcade in ("core/fbneo.tgz", "core/mame2003_plus.tgz"):
     assert rows[arcade]["restriction"] == "non-commercial"
 assert rows["core/fbneo.tgz"]["patches"] == [

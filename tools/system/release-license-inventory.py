@@ -52,6 +52,26 @@ def buildroot_rows(manifests):
     return sorted(rows, key=lambda r: (r["package"], r["version"], r["archive"]))
 
 
+def conditional_sources():
+    """Keep optional experimental inputs separate from the ordinary locks."""
+    recipe = "kernel/uboot-fast/sleep/build.sh"
+    commit = "712653d11230b2450061ddb8e25f31e072da7a48"
+    sha = "3698da9aad40c26c10f6aa31f8366158914e0a351d31f1084c6b8032147f4616"
+    text = (inputs.HERE.parents[1] / recipe).read_text()
+    inputs.require(commit in text and f"{sha}  $3" in text,
+                   "conditional suspend stub recipe changed; re-review source")
+    return [dict(file="experimental/h700-suspend-stub.tgz", sha256=sha,
+                 origin="https://github.com/MagnominusGit/h700-suspend-stub",
+                 revision=commit, recipe=recipe, kind="source-archive",
+                 license="GPL-2.0-or-later", restriction="none-recorded",
+                 applies_if="deep sleep is selected for the release",
+                 status="needs-owner-review",
+                 patches=["kernel/uboot-fast/sleep/stub-wake-tick.patch",
+                          "upstream dram-resume.patch (copied U-Boot driver)"],
+                 evidence=["README.md", "COPYING sha256:8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+                           "docs/DEEP_SLEEP.md", "docs/ALPHA_SOURCE_INVENTORY.md"])]
+
+
 def audit(review=None, manifests=()):
     locked = locked_sources()
     require = inputs.require
@@ -81,7 +101,8 @@ def audit(review=None, manifests=()):
                        status="needs-owner-review")
             row["evidence"] = [*row["evidence"], "docs/ALPHA.md"]
         result.append(row)
-    return dict(locked_inputs=result, buildroot_declared_packages=reports,
+    return dict(locked_inputs=result, conditional_inputs=conditional_sources(),
+                buildroot_declared_packages=reports,
                 corresponding_source=BUNDLE, can_publish=False)
 
 

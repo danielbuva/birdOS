@@ -157,3 +157,107 @@ the license of current MAME. Preserve the exact notice and full derivative
 source, including file-specific exceptions; check the selected defaults
 and derivative-work terms before publication. No ROMs, target binaries,
 or release were built or distributed in this source review.
+
+## Verified host: PSP source and submodule archives
+
+Add `--review tools/system/psp-source-review.json`. The PPSSPP
+archive and all 17 separately locked submodule archives matched their
+digests. Five pinned ROCKNIX patches (including the DRM recount) and
+the birdOS patch applied in order to the exact upstream tree. Preserve
+the local headers, version and path normalization, build settings and
+complete source for the selected binary. The recipe uses system FFmpeg
+and libpng; corresponding source for those libraries is a separate join.
+The OpenXR SDK header input is not evidence of a shipped XR runtime.
+
+The debugger archive contains a generated web asset and third-party
+notice but not the verified corresponding debugger source. Match that
+source and notice to the actual candidate assets before marking it
+reviewed. The aemu_postoffice archive includes GPL-3.0 text; its client
+is compiled directly into PPSSPP, so retain the exact code and confirm
+license scope/combined-source terms. RapidJSON includes third-party
+terms, including the JSON license for bin/jsonchecker; the PPSSPP
+route's header use is not evidence that the tool ships. FreeType's
+notice gives two license choices and file-specific exceptions; record
+the actual choice. Keep the distinct bundled dependencies in libchdr,
+rather than assuming they match the other locked zstd archive.
+
+The separately copied cheat database, font files, ROCKNIX H700 asset
+files and generated debugger source require their own exact candidate
+inventory and terms. This is source preparation evidence only, not a
+PPSSPP build, legal decision, or release.
+
+## Verified host: additional base, port and reader source evidence
+
+Add `--review tools/system/alpha-additional-source-review.json`. Five
+base archives, four port archives, and 18 KOReader inputs matched
+their exact locks. Buildroot, seven musl source patches, and the TF-A
+H700 patch replayed at zero fuzz. The TF-A recipe is a standalone
+experiment, not proof of the installed loader. Buildroot's actual
+package and compiler legal-info remain separate.
+
+The pinned PortMaster bootstrap was compared against the exact GUI
+source: the selected scripts and Python modules matched after its
+expected version/channel substitutions, as did all 26 included license
+files. Box86 and Box64's source notices do not license the bundled x86
+and x64 libraries or bash binaries; that exact source provenance and
+the PortMaster native files remain unresolved.
+
+The combined KOReader app/base patch applied at zero fuzz. Eleven
+third-party patches applied using the upstream normal patch mode,
+including libpng at fuzz 1. The Zstd patch is conditional and was not
+applied. Preserve all original Lua files that are compiled to bytecode,
+the source and installed notice correspondence, and the exact selected
+build rules. CREngine's README specifies GPLv2 for its non-thirdparty
+source; verify the combined terms with the AGPL reader rather than
+assuming the frontend notice covers the engine. The reader's separately
+staged fonts and prebuilt data require candidate-specific evidence.
+
+These 27 records (and 18 PSP records) increase source evidence to 85
+of 171 explicit lock entries. They do not certify release readiness,
+identify the actual binary closure or authorize redistribution.
+
+## Conditional source: deep sleep (owner decision pending)
+
+**Host verified, analysis / needs-owner-review; not a selected release input.**
+The optional SRAM suspend stub is [h700-suspend-stub](https://github.com/MagnominusGit/h700-suspend-stub)
+commit `712653d11230b2450061ddb8e25f31e072da7a48`. On Linux, `git archive
+--format=tar --prefix=h700-suspend-stub-$COMMIT/ $COMMIT | gzip -n` reproduced
+`3698da9aad40c26c10f6aa31f8366158914e0a351d31f1084c6b8032147f4616`,
+exactly the conditional recipe's SHA-256. Its README names kailashrs and
+GPL-2.0-or-later; `COPYING` SHA-256 is
+`8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643`.
+
+Only if deep sleep ships, include the source archive, notice, the stub's own
+`dram-resume.patch` applied to a copy of U-Boot's DRAM driver, the matching
+U-Boot/TF-A source and local patch/config inputs from
+`kernel/uboot-fast/sleep/build.sh` (including `stub-wake-tick.patch`,
+`tfa-system-suspend.patch` and the pinned GCC assembly patch). Preserve the
+separate TF-A patch notice and applicable kernel sleep patch/overlay source
+if selected. This is not a decision to ship deep sleep, nor proof of the
+compiled stub or device wake path. No boot code changed or built.
+
+## Verified host: five more handheld and console cores
+
+Add `--review tools/system/core-next-source-review.json`. All five locked
+archives and the ROCKNIX patch archive matched their SHA-256 pins on Linux.
+The exact mGBA local patches, Stella's ROCKNIX and local patches, Nestopia's
+option generator (host GCC 14.2.0) and state patch, and both ABI-specific
+PCSX-ReARMed patch/substitution paths succeeded against the pinned sources.
+The Snes9x recipe has no common or ABI patches at this pin. The source
+inventory must include notices and all recipe changes, not just upstream
+archives. No target core was built or run in this review.
+
+Snes9x's top-level terms are non-commercial and require copyright/notice
+retention; its JMA exception and separately licensed NTSC/xBRZ filters must
+also be reviewed before use in a distributed combination. mGBA uses MPL 2.0;
+retain the covered source and file-level notices. PCSX-ReARMed bundles
+libchdr, lightrec/lightning and compression implementations with separate
+terms. Nestopia includes LGPL nes_ntsc. Stella separately includes a font
+and library notices. Candidate-specific linked/staged component matching
+still needs the exact build. This does not decide redistribution.
+
+The mGBA pin changed in `6d24bc2` while the review ran. The current
+`0756cfb071bf1031b60777cfa02efa360a015c32` archive separately matched
+`c4364e8f998c265d6af75362185ffb55cd2903aa2b951d86e2bee8b0d21034f8`;
+both current patches applied at zero fuzz. The row references the new CMake
+recipe, not the superseded Makefile.libretro path.

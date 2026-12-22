@@ -1,0 +1,413 @@
+{
+  "boot/atf.tgz": {
+    "evidence": [
+      "boot/atf.tgz:license.rst, sha256:e3f7de3cd0aea44aad09419b6dc5e6356d3d43c7bd850801a44a6211b94162b0",
+      "boot/atf.tgz:docs/license.rst, sha256:b2c79635797bafcde84c6edadadde290b9d5e05deb3ea16a847210fd2ca83669",
+      "boot/atf.tgz:licenses/LICENSE.MIT, sha256:002c2696d92b5c8cf956c11072baa58eaf9f6ade995c031ea635c6a1ee342ad1",
+      "boot/atf.tgz:licenses/LICENSE-APACHE-2.0.txt, sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "tools/system/firmware.sh: H700 patch digest matches pinned recipe and applied with zero fuzz; standalone experiment not installed loader"
+    ],
+    "license": "BSD-3-Clause project; bundled MIT, Apache and other source-specific notices",
+    "patches": [
+      "patches.tgz:projects/ROCKNIX/packages/tools/atf/patches/H700/000-use-gcc-for-asm.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "30abf4da07418ad0f840369c3e64dc6a0bc6a936d53a213ce10783f3d1a3430f"
+  },
+  "boot/fortify-headers-3.0.2.tar.gz": {
+    "evidence": [
+      "boot/fortify-headers-3.0.2.tar.gz:LICENSE, sha256:f9c890cf570f24fefbe1605a073b430630b0ff63e8d9fc53591bb5528120d424",
+      "tools/system/early.sh: headers used for fsck.fat with FORTIFY_SOURCE=2; no standalone binary"
+    ],
+    "license": "ISC-style permissive terms",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "a4aab14c56eb00239cbd61ac65b3e778cf29ec82f06116ba343a50552882f587"
+  },
+  "boot/musl-1.2.6.tar.gz": {
+    "evidence": [
+      "boot/musl-1.2.6.tar.gz:COPYRIGHT, sha256:b870108ec5e7790e9f9919064f1b9421d62d5f9b0e6c230c6adf7ea2da62e97b",
+      "tools/system/early.sh: all seven patches applied with zero fuzz; final link uses generated early.map based on actual imports",
+      "buildroot.tar.xz:package/musl/0001-avoid-kernel-if_ether.h.patch, sha256:7fb1ec8ed9bda3b670d03b8cb9a46f769276ae066c3b975ee9cc974284bd97fd",
+      "buildroot.tar.xz:package/musl/0002-package-musl-Make-scheduler-functions-Linux-compatib.patch, sha256:d074724a3edc8f9a86b207ce4baf9a9b24a5f24cb26d1075f3df6bdb8e9495a7",
+      "buildroot.tar.xz:package/musl/0003-fix-pathological-slowness-incorrect-mappings-in-icon.patch, sha256:98506a81bca5f3807b3ab2b10c7ee2298ec73354e8368ea6eb80080af2bacfd7",
+      "buildroot.tar.xz:package/musl/0004-qsort-fix-leonardo-heap-corruption-from-bug-in-doubl.patch, sha256:435af2170b2929951e664522b29538b98931048e9be566a7780298b0d654fe09",
+      "buildroot.tar.xz:package/musl/0005-qsort-hard-preclude-oob-array-writes-independent-of-.patch, sha256:322830abe71d97e3348c35c0f5b806135603121b31555f7536e45ef4964c900c",
+      "buildroot.tar.xz:package/musl/0006-qsort-fix-shift-UB-in-shl-and-shr.patch, sha256:b9d740558f3770b1659ed489bddedb8e9b092f04319f805756eac90c061720df",
+      "buildroot.tar.xz:package/musl/0007-regex-avoid-int-overflow-in-regcomp.patch, sha256:aba6a2c091387bf6215f86172dce958836532e58a1282634a15bc882bc1d4cfc"
+    ],
+    "license": "MIT whole project with file-specific notices",
+    "patches": [
+      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/musl/0001-avoid-kernel-if_ether.h.patch",
+      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/musl/0002-package-musl-Make-scheduler-functions-Linux-compatib.patch",
+      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/musl/0003-fix-pathological-slowness-incorrect-mappings-in-icon.patch",
+      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/musl/0004-qsort-fix-leonardo-heap-corruption-from-bug-in-doubl.patch",
+      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/musl/0005-qsort-hard-preclude-oob-array-writes-independent-of-.patch",
+      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/musl/0006-qsort-fix-shift-UB-in-shl-and-shr.patch",
+      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/musl/0007-regex-avoid-int-overflow-in-regcomp.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a"
+  },
+  "buildroot.tar.xz": {
+    "evidence": [
+      "buildroot.tar.xz:COPYING, sha256:9755181e27175cb3510b4da8629caa406fb355a19aa8e7d55f06bf8ab33323c4",
+      "tools/system/compose.sh: local buildroot.patch applied with zero fuzz; recipe inserts package patches before defconfig",
+      "Actual legal-info manifests and matching toolchain/license closure are separate"
+    ],
+    "license": "GPL-2.0-or-later build system; package patches carry package-specific terms",
+    "patches": [
+      "tools/system/buildroot.patch",
+      "tools/system/compose.sh: insert Mesa builtins, SDL mappings/Wayland, libxkbcommon compose and ABI-specific SDL gamepad or armhf.mk"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b"
+  },
+  "hotkey.tgz": {
+    "evidence": [
+      "hotkey.tgz:LICENSE.md, sha256:204d8eff92f95aac4df6c8122bc1505f468f3a901e5a4cc08940e0ede1938994",
+      "tools/system/providers.sh: build gptokeyb and inputfilter.so directly; tools/system/console.sh stages default.gptk"
+    ],
+    "license": "GPL-2.0 license text; preserve file-specific scope and terms",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "51220f0bcfd98659a591e8fad8bd767291b2db11225d17f44718481ac228f213"
+  },
+  "providers/PortMaster-GUI.tgz": {
+    "evidence": [
+      "providers/PortMaster-GUI.tgz:LICENSE, sha256:ad472b77840ebffc06dae38a37ae6f65aea14401920cc9e168782bfd11d4f62b",
+      "providers/PortMaster-GUI.tgz:tools/LICENSE-makeself.txt, sha256:8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-7zzs.txt, sha256:fbf3d522bcc912ea9fa647c9b1196034be507d53ea7d5f25c5f785849982dd07",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-aeromatics.txt, sha256:318c353168b0301263cf980709f9c23b5ae8a968739529bce4e6b381fad00346",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-ansimarkup.txt, sha256:c37500fe2b30cf16e84a3db9b1fba59e684184452f3f00bc041f4b12c391f4bf",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-astcenc.txt, sha256:494accc32e50eb523a0e384d0ae6d4b702db867a89d6971216760e92b240ee12",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-certifi.txt, sha256:a02f6c638f9fb84d06f7764c3ab085d8af7eda5b93c166da54312479077c6fb0",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-colorama.txt, sha256:cac35c02686e5d04a5a7140bfb3b36e73aed496656e891102e428886d7930318",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-dejavu.txt, sha256:7a083b136e64d064794c3419751e5c7dd10d2f64c108fe5ba161eae5e5958a93",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-fastjsonschema.txt, sha256:9ccddf69eb3998a60148debe85b94c5afed53691b6474692e78abcc0a0e544f1",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-gptokeyb.txt, sha256:204d8eff92f95aac4df6c8122bc1505f468f3a901e5a4cc08940e0ede1938994",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-gptokeyb2.txt, sha256:9273c6b2c55be95f0f0df292d87e8900e5bfdf5b510a6ea09e80306cf45c10f6",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-idna.md, sha256:a2d6e4d940bd24dbe7b9645cde19a9792cc51db7ae0d5acd301ac860caa3e836",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-innoextract.txt, sha256:7cd6f3bf0c83f2c3ce8438aab20a4827a5de934fb87dd7966f6f3f2651685127",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-libmodplug.txt, sha256:8a064fd2f274f25aef3c1bbe17ac0245172079f24816a66b0abc131c3c441529",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-libogg.txt, sha256:89ce280bcfcec3f2fc97993dd78c7ee4b274784e630e561c9ddc88ddc1ca75b3",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-loguru.txt, sha256:b35d026cc7aca9d5859a02eb87ddf7a386a24c986838651bd1f283f94e003327",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-love.txt, sha256:2d4d3101822c68c87c2a8397e1ac7c186a04aed967343cec17389146c4a42a58",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-luajit.txt, sha256:5b79fb4754728487cf43d55b213bb68369912484f2dd7ab68380435e994bce39",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-noto.txt, sha256:1778d919f28e548adab94a9dc3cf05549124e53d204c2f4c8164617734dc1a3a",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-peaberry-otf.txt, sha256:ccd79a5c4f7ced882811d46a95bb9bfc7a6498b9239a6e256094df0b10f712a5",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-port_gui.txt, sha256:c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-pypng.txt, sha256:8dd127d87bb901ab9c8f584e98b7c7aa8539db27fe62ff01b1ee4be93b6a513a",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-qrcode.txt, sha256:40dfb903c94ee3f789500131311186548ecba5cefd3557623d7700e2522ab994",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-requests.txt, sha256:09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-typing_extension.txt, sha256:3b2f81fe21d181c499c59a256c8e1968455d6689d269aa85373bfb6af41da3bf",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-urllib3.txt, sha256:c37bf186e27cf9dbe9619e55edfe3cea7b30091ceb3da63c7dacbe0e6d77907b",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-xdelta3.txt, sha256:6cf63d87586c7c25c3ab8e62eef5c75bbaa982b0a6f9c00c59e2720255aac9ec",
+      "tools/system/install-providers.sh: compare bootstrap scripts and pylibs source; pugwash changes version and developer channel to beta",
+      "Exact locked PortMaster ZIP and normalized script correspondence verified; 26 bootstrap notices match source bytes; native binary source closure remains separate"
+    ],
+    "license": "MIT GUI source; bundled dependency and asset notices separate",
+    "patches": [],
+    "restriction": "unknown",
+    "sha256": "7f67463088c746af588926baddfbbd93173c8c79e6c23c781b8acfee09e8ad69"
+  },
+  "providers/PortMaster.zip": {
+    "evidence": [
+      "tools/system/install-providers.sh: exact bootstrap script/pylib comparison passed, expected pugwash version/channel substitutions only",
+      "All 26 installed-bootstrap notices match the pinned GUI source tree",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-7zzs.txt, sha256:fbf3d522bcc912ea9fa647c9b1196034be507d53ea7d5f25c5f785849982dd07",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-aeromatics.txt, sha256:318c353168b0301263cf980709f9c23b5ae8a968739529bce4e6b381fad00346",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-ansimarkup.txt, sha256:c37500fe2b30cf16e84a3db9b1fba59e684184452f3f00bc041f4b12c391f4bf",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-astcenc.txt, sha256:494accc32e50eb523a0e384d0ae6d4b702db867a89d6971216760e92b240ee12",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-certifi.txt, sha256:a02f6c638f9fb84d06f7764c3ab085d8af7eda5b93c166da54312479077c6fb0",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-colorama.txt, sha256:cac35c02686e5d04a5a7140bfb3b36e73aed496656e891102e428886d7930318",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-dejavu.txt, sha256:7a083b136e64d064794c3419751e5c7dd10d2f64c108fe5ba161eae5e5958a93",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-fastjsonschema.txt, sha256:9ccddf69eb3998a60148debe85b94c5afed53691b6474692e78abcc0a0e544f1",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-gptokeyb.txt, sha256:204d8eff92f95aac4df6c8122bc1505f468f3a901e5a4cc08940e0ede1938994",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-gptokeyb2.txt, sha256:9273c6b2c55be95f0f0df292d87e8900e5bfdf5b510a6ea09e80306cf45c10f6",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-idna.md, sha256:a2d6e4d940bd24dbe7b9645cde19a9792cc51db7ae0d5acd301ac860caa3e836",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-innoextract.txt, sha256:7cd6f3bf0c83f2c3ce8438aab20a4827a5de934fb87dd7966f6f3f2651685127",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-libmodplug.txt, sha256:8a064fd2f274f25aef3c1bbe17ac0245172079f24816a66b0abc131c3c441529",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-libogg.txt, sha256:89ce280bcfcec3f2fc97993dd78c7ee4b274784e630e561c9ddc88ddc1ca75b3",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-loguru.txt, sha256:b35d026cc7aca9d5859a02eb87ddf7a386a24c986838651bd1f283f94e003327",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-love.txt, sha256:2d4d3101822c68c87c2a8397e1ac7c186a04aed967343cec17389146c4a42a58",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-luajit.txt, sha256:5b79fb4754728487cf43d55b213bb68369912484f2dd7ab68380435e994bce39",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-noto.txt, sha256:1778d919f28e548adab94a9dc3cf05549124e53d204c2f4c8164617734dc1a3a",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-peaberry-otf.txt, sha256:ccd79a5c4f7ced882811d46a95bb9bfc7a6498b9239a6e256094df0b10f712a5",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-port_gui.txt, sha256:c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-pypng.txt, sha256:8dd127d87bb901ab9c8f584e98b7c7aa8539db27fe62ff01b1ee4be93b6a513a",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-qrcode.txt, sha256:40dfb903c94ee3f789500131311186548ecba5cefd3557623d7700e2522ab994",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-requests.txt, sha256:09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-typing_extension.txt, sha256:3b2f81fe21d181c499c59a256c8e1968455d6689d269aa85373bfb6af41da3bf",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-urllib3.txt, sha256:c37bf186e27cf9dbe9619e55edfe3cea7b30091ceb3da63c7dacbe0e6d77907b",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-xdelta3.txt, sha256:6cf63d87586c7c25c3ab8e62eef5c75bbaa982b0a6f9c00c59e2720255aac9ec"
+    ],
+    "license": "MIT PortMaster GUI source; bundled dependency and asset notices, native binary provenance still open",
+    "patches": [
+      "configurator/build-packs.py: deterministic bootstrap packaging and provider manifest"
+    ],
+    "restriction": "unknown",
+    "sha256": "d004bc0c224663043299336f47f6306634c9f4a332c586cc6805bdfef5e31798"
+  },
+  "providers/box64.tgz": {
+    "evidence": [
+      "providers/box64.tgz:LICENSE, sha256:18731c3637a3dfc5859be67db7d315d438c531396a4ed15a9c88421b520e7883",
+      "tools/system/providers.sh: ARM_DYNAREC=ON and ARM64=ON",
+      "tools/system/install-providers.sh: copies x64lib/*, tests/box64-bash and system configuration; no rebuild of those binaries"
+    ],
+    "license": "MIT translator source; bundled x64lib and bash binaries have separate unverified provenance",
+    "patches": [],
+    "restriction": "unknown",
+    "sha256": "67527a2fc130925f4c6feb7301286e6bd9bc272072019338704f022176236e25"
+  },
+  "providers/box86.tgz": {
+    "evidence": [
+      "providers/box86.tgz:LICENSE, sha256:56215a2e982c1fde0f63afcdeff6c0f44826711f17e9c87a4c1d2cfb1694a789",
+      "tools/system/armhf.sh copies tests/bash and x86lib/*; those binary sources remain separate",
+      "tools/system/armhf.sources: same digest also pinned for ARMHF build"
+    ],
+    "license": "MIT translator source; bundled x86lib and bash binaries have separate unverified provenance",
+    "patches": [
+      "tools/system/armhf.sh: add libncurses.so.6 alias for wrappedlibtinfo6.c"
+    ],
+    "restriction": "unknown",
+    "sha256": "fdd4768c1615d805994f188809adc55a6ad2061534ad0a6f0829428a6527ac7b"
+  },
+  "providers/crengine.tgz": {
+    "evidence": [
+      "tools/system/reader.sh: pinned source recipe",
+      "providers/crengine.tgz:README.TXT, sha256:2d4f84a43e09c2f2fd6422820b2b19421501408397d9543fc8513afb66926c44",
+      "providers/crengine.tgz:cr3gui/COPYING, sha256:204d8eff92f95aac4df6c8122bc1505f468f3a901e5a4cc08940e0ede1938994",
+      "providers/crengine.tgz:crengine/src/lvstring.cpp, sha256:4bfab5698cb343839e132bc0b5ecad3cd87f2759d453dfb2c6eb2eb6c775f03e",
+      "KOReader base thirdparty/kpvcrlib/CMakeLists.txt builds reader engine; preserve exact source and bundled notices"
+    ],
+    "license": "README declares GPL version 2 outside thirdparty; file-specific and combined terms need review",
+    "patches": [],
+    "restriction": "unknown",
+    "sha256": "d1f2ce2494060a130fa1e0e65a67ab713d887c60a91ca7077cd053b6e03cd3b6"
+  },
+  "providers/ko.tgz": {
+    "evidence": [
+      "tools/system/reader.sh: pinned source recipe",
+      "providers/ko.tgz:COPYING, sha256:57c8ff33c9c0cfc3ef00e650a1cc910d7ee479a8bc509f6c9209a7c2a11399d6",
+      "providers/ko.tgz:README.md, sha256:c92b4e7f503350c79d4f32ba1f1fb8c6cb273baec03d82ce7696c62606530ec1",
+      "Combined app/base birdOS patch applied at zero fuzz; source offer must include original Lua and exact build rules"
+    ],
+    "license": "AGPL-3.0 license; see file and asset exceptions",
+    "patches": [
+      "tools/system/reader.patch",
+      "tools/system/reader.sh: remove RELEASE_DATE/VERSION make assignments, compile selected Lua sources to bytecode and retain original sources for distribution"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "26a84481f73a3616d29fa922dac4b61d719253e58d0c8bf4b1bdfcd0d0b1c9e3"
+  },
+  "providers/koreader-base.tgz": {
+    "evidence": [
+      "tools/system/reader.sh: pinned source recipe",
+      "providers/koreader-base.tgz:COPYING, sha256:57c8ff33c9c0cfc3ef00e650a1cc910d7ee479a8bc509f6c9209a7c2a11399d6",
+      "providers/koreader-base.tgz:README.md, sha256:e63fc57af6529bb7acad8c10fa3b8ca0df49fe915c968d9c147b221bcd9a287f",
+      "Retain upstream thirdparty build definitions, patches and selected archive identities"
+    ],
+    "license": "AGPL-3.0 project; bundled C/Lua dependencies separate",
+    "patches": [
+      "tools/system/reader.patch (base/ffi/SDL2_0.lua)",
+      "tools/system/reader.sh: append locked archive hooks to thirdparty/cmake_modules/koenv.sh"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "ffdf3d6f82bf1e9e26c3b7d1b44ed49f1826300d371ad44a24c8ba1426e85500"
+  },
+  "providers/koreader-translations.tgz": {
+    "evidence": [
+      "tools/system/reader.sh: pinned source recipe",
+      "providers/koreader-translations.tgz:LICENSE, sha256:8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
+      "tools/system/reader.sh: unpacks as l10n; excludes l10n/templates from installed tree"
+    ],
+    "license": "AGPL-3.0 license; preserve locale attribution",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "8d69a9bdf8648b4d44ad43c7c9ddad12abc66cb127bca88fa40beca8975e3261"
+  },
+  "providers/luafilesystem.tgz": {
+    "evidence": [
+      "tools/system/reader.sh: pinned source recipe",
+      "providers/luafilesystem.tgz:LICENSE, sha256:79ede8f6cc1b3ef5bf6737af76262e796c64bf0f7253861c8103b0ce454b8f38",
+      "providers/luafilesystem.tgz:docs/license.html, sha256:c15a4b2c3df7958ef8ac045d29bf69ca740b74b50401da77cc3efff75d6609bb"
+    ],
+    "license": "MIT",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "df378475cf29306b34427cd33080fbb5b0915e7fcb86055491801c432f888836"
+  },
+  "providers/reader-freetype2.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/reader-freetype2.tar:LICENSE.TXT, sha256:2e3bbb7d7c5c396368dd0853a790ec29ce5b8647163dde42a0493fb0d6556b2b",
+      "providers/reader-freetype2.tar:docs/FTL.TXT, sha256:08c135755dd589039470f1fdbb400daaabaaa50d0b366d19cebff4d22986baa1",
+      "providers/reader-freetype2.tar:docs/GPLv2.TXT, sha256:c4120c6752c910c299e3bd9cb3a46ff262c268303ca2069b61f92f10a5656c18",
+      "providers/koreader-base.tgz:thirdparty/freetype2/CMakeLists.txt, sha256:9c6befd7d529bf88b45172c9e29a9c5ab42c9f82f47b7acfefaa86fd37d5a5e7",
+      "Both upstream recipe patches applied; identify the candidate license choice"
+    ],
+    "license": "FTL OR GPL-2.0-or-later; separate component terms",
+    "patches": [
+      "koreader-base.tgz:thirdparty/freetype2/fix_meson_bzip2_option.patch",
+      "koreader-base.tgz:thirdparty/freetype2/ftcalc_gcc12_arm_neon_fix.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "bc5c898e4756d373e0d991bab053036c5eb2aa7c0d5c67e8662ddc6da40c4103"
+  },
+  "providers/reader-fribidi.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/reader-fribidi.tar:COPYING, sha256:32434afcc8666ba060e111d715bfdb6c2d5dd8a35fa4d3ab8ad67d8f850d2f2b",
+      "providers/reader-fribidi.tar:lib/fribidi.c, sha256:826707f6ddb46bd15b5d6799d01fb76c413b4b06fb48b8811ae151636cb638cd",
+      "providers/koreader-base.tgz:thirdparty/fribidi/CMakeLists.txt, sha256:db94c72185621de9da2aa01d998ec8b50dc4dc476d89a3a24123fc51e011827d"
+    ],
+    "license": "LGPL-2.1-or-later",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "1b1cde5b235d40479e91be2f0e88a309e3214c8ab470ec8a2744d82a5a9ea05c"
+  },
+  "providers/reader-harfbuzz.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/reader-harfbuzz.tar:COPYING, sha256:ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64",
+      "providers/reader-harfbuzz.tar:src/ms-use/COPYING, sha256:c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+      "providers/koreader-base.tgz:thirdparty/harfbuzz/CMakeLists.txt, sha256:bd55f87bb966e391ae9168f12b00d069dc24a0ab8c7a91ec676122d4dd225480",
+      "Three patches applied; recipe also removes #line directives from generated source headers"
+    ],
+    "license": "Old MIT; separate source and test data notices",
+    "patches": [
+      "koreader-base.tgz:thirdparty/harfbuzz/android.patch",
+      "koreader-base.tgz:thirdparty/harfbuzz/no-subset.patch",
+      "koreader-base.tgz:thirdparty/harfbuzz/no-paint.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "50f7d0a208367e606dbf6eecc5cfbecc01a47be6ee837ae7aff2787e24b09b45"
+  },
+  "providers/reader-libjpeg-turbo.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/reader-libjpeg-turbo.tar:LICENSE.md, sha256:e548c96c0c09397c94b5c5531836c02ff2c403f1f2b130cad8e3ec9439b5a7cc",
+      "providers/reader-libjpeg-turbo.tar:README.ijg, sha256:f4a85f8677ca4e41b185c0a9f7c31a30ddb9ce43c561483ee92ef12db37c2a10",
+      "providers/koreader-base.tgz:thirdparty/libjpeg-turbo/CMakeLists.txt, sha256:5e95a926937ffcaf17d525975169f838df0013563f3e55145ced4e8a38fc2d4e"
+    ],
+    "license": "IJG and BSD-3-Clause; SIMD Zlib terms",
+    "patches": [
+      "koreader-base.tgz:thirdparty/libjpeg-turbo/no_cmake_rpath_shenanigans.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "0270f9496ad6d69e743f1e7b9e3e9398f5b4d606b6a47744df4b73df50f62e38"
+  },
+  "providers/reader-libpng.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned source recipe",
+      "providers/reader-libpng.tar:LICENSE, sha256:16d9daaafbf63a31a5bdc91d4600972548fef5aaa1244202393288dbd079c49a",
+      "providers/reader-libpng.tar:ci/LICENSE_MIT.txt, sha256:508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1"
+    ],
+    "license": "PNG Reference Library License 2; separate legacy and CI terms",
+    "patches": [
+      "koreader-base.tgz:thirdparty/libpng/math_library.patch (normal upstream patch applied with fuzz 1; zero-fuzz rejected)"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "b17e99026055727e8cba99160c3a9a7f9af788e9f786daeadded5a42243f1dd0"
+  },
+  "providers/reader-libunibreak.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/reader-libunibreak.tar:LICENCE, sha256:0c57e2ec42ece17791a75d2f9b2f8e0663181be008667a507f765b3ef22522db",
+      "providers/reader-libunibreak.tar:src/linebreak.c, sha256:871556f59cd8ea5463a7d8f49c0bc916bc28df0fe2ae7b7d1fed8864f814d447",
+      "providers/koreader-base.tgz:thirdparty/libunibreak/CMakeLists.txt, sha256:052e20e0e892b7fa41d34b608ee406cd8789a3f9c3786953b1f0e0dffc38fff2"
+    ],
+    "license": "Zlib-style; Unicode data attribution separate",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "cc4de0099cf7ff05005ceabff4afed4c582a736abc38033e70fdac86335ce93f"
+  },
+  "providers/reader-libwebp.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/reader-libwebp.tar:COPYING, sha256:5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf",
+      "providers/reader-libwebp.tar:PATENTS, sha256:cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c",
+      "providers/koreader-base.tgz:thirdparty/libwebp/CMakeLists.txt, sha256:c7fea3debbc0bb39a9e2c4f790d834f1b0a44388675840e97e20200ba97e6ec2"
+    ],
+    "license": "BSD-3-Clause and separate patent grant notice",
+    "patches": [
+      "koreader-base.tgz:thirdparty/libwebp/cmake_tweaks.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "7d6fab70cf844bf6769077bd5d7a74893f8ffd4dfb42861745750c63c2a5c92c"
+  },
+  "providers/reader-lunasvg.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned source recipe",
+      "providers/reader-lunasvg.tar:LICENSE, sha256:d424dea7cf155c1f7ff566cca1b3f504ee5c061ba63a73fe30d7372ee284086f"
+    ],
+    "license": "MIT root license; bundled code notices separate",
+    "patches": [
+      "koreader-base.tgz:thirdparty/lunasvg/cmake_tweaks.patch",
+      "koreader-base.tgz:thirdparty/lunasvg/extended.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "e2618dea105ece2122a1ac42a4a506b85b0a1bbb1e1b54505016b45cdf2e28cf"
+  },
+  "providers/reader-md4c.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned source recipe",
+      "providers/reader-md4c.tar:LICENSE.md, sha256:d30937367d5413e7eaa218b1640b8946ff76fd34d97152f6979fd96169d5d0fc",
+      "providers/reader-md4c.tar:test/LICENSE.md, sha256:19be7deb1b55da28dee73023f6c77bfafa2d78b3da628fee85f08515ca3c51d6"
+    ],
+    "license": "MIT; separate test notice",
+    "patches": [
+      "koreader-base.tgz:thirdparty/md4c/cmake_tweaks.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "55d0111d48fb11883aaee91465e642b8b640775a4d6993c2d0e7a8092758ef21"
+  },
+  "providers/reader-nanosvg.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned source recipe",
+      "providers/reader-nanosvg.tar:LICENSE.txt, sha256:e82bc3dd03400aecabe12201219ba14750dbc4b36faab58663a7a6068548d372",
+      "KOReader base thirdparty/nanosvg/CMakeLists.txt installs two NanoSVG headers and a separately bundled stb_image_write.h"
+    ],
+    "license": "Zlib-style code license",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "a6965458ab26a05bb396be2bdc409c71ab19efb493502d961f28d7845954ecc3"
+  },
+  "providers/reader-utf8proc.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned source recipe",
+      "providers/reader-utf8proc.tar:LICENSE.md, sha256:3b510150d34f248a221bb88e1d811238d6c6c18b51231822c42974c39bb07256"
+    ],
+    "license": "MIT; separately licensed Unicode data",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "6f4f1b639daa6dca9f80bc5db1233e9cbaa31a67790887106160b33ef743f136"
+  },
+  "providers/reader-zlib.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/reader-zlib.tar:LICENSE, sha256:845efc77857d485d91fb3e0b884aaa929368c717ae8186b66fe1ed2495753243",
+      "providers/koreader-base.tgz:thirdparty/zlib/CMakeLists.txt, sha256:58a55b169db8330d3fef02de527e61f5a70c36b4c1b36b46dc8c712b3699d9dc"
+    ],
+    "license": "Zlib",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "38ef96b8dfe510d42707d9c781877914792541133e1870841463bfa73f883e32"
+  },
+  "providers/reader-zstd.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/reader-zstd.tar:LICENSE, sha256:7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8",
+      "providers/reader-zstd.tar:COPYING, sha256:f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505",
+      "providers/koreader-base.tgz:thirdparty/zstd/CMakeLists.txt, sha256:d188f38bf483ca38b13e361c7fbe108dcab0d79b4463dc5e0fc8ca4de4e5bb0b",
+      "Conditional patch recorded, not applied for this rehearsal; confirm resolved production condition"
+    ],
+    "license": "BSD-3-Clause OR GPL-2.0 choice; bundled notices",
+    "patches": [
+      "koreader-base.tgz:thirdparty/zstd/no_qsort_r.patch (conditional only when GLIBC_VERSION_MAX < 2.8)"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"
+  }
+}

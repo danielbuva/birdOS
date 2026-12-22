@@ -1,0 +1,92 @@
+{
+  "core/mgba.tgz": {
+    "evidence": [
+      "tools/system/cores.sh: CMake LIBMGBA_ONLY=ON, BUILD_LIBRETRO=ON, A53 flags; 6d24bc2",
+      "core/mgba.tgz:LICENSE, sha256:fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",
+      "core/mgba.tgz:README.md, sha256:0becd59a16337833fdf57f8d346662624e561b1356ad53f87db7d7914091f18e",
+      "core/mgba.tgz:res/licenses/inih.txt, sha256:9ae3b39e83e9158e44b67733baa3bb2d84e80efdcfb14a5820210a42c7abdf7f",
+      "core/mgba.tgz:res/licenses/rapidjson.txt, sha256:a140e5d46fe734a1c78f1a3c3ef207871dd75648be71fdda8e309b23ab8b1f32",
+      "core/mgba.tgz:res/licenses/discord-rpc.txt, sha256:12054cc15e274c9a10966fd7d8740c12dbd679dec2468e370818d899f9a3a634",
+      "core/mgba.tgz:src/third-party/libpng/LICENSE, sha256:16d9daaafbf63a31a5bdc91d4600972548fef5aaa1244202393288dbd079c49a",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core"
+    ],
+    "license": "MPL-2.0 for mGBA; separate third-party notice files",
+    "patches": [
+      "tools/system/mgba-bank.patch",
+      "tools/system/mgba-settle.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "c4364e8f998c265d6af75362185ffb55cd2903aa2b951d86e2bee8b0d21034f8"
+  },
+  "core/nestopia.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/nestopia.tgz:COPYING, sha256:df84246204e3c54cd24aebbc23714235f5fc41d754d53b65444a2afbf070130f",
+      "core/nestopia.tgz:README, sha256:38987e3879b5d028a2e162f08f1d32d4ef5f6e90ca13b58fbda62299c4f5e3ce",
+      "core/nestopia.tgz:source/core/NstApu.cpp, sha256:188ee40c296f85a04622432ec4ae720cfb41cd40f18ae027bd0984ec6eab4365",
+      "core/nestopia.tgz:source/nes_ntsc/license.txt, sha256:319daefe38ebeead3df178e5937898a52d67c0c795f54f1c0bb10ac3b9cffb63",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core"
+    ],
+    "license": "GPL-2.0-or-later for Nestopia; separate LGPL-2.1-or-later nes_ntsc",
+    "patches": [
+      "tools/system/core-options.sh: generate bird-options.h and rewrite option table",
+      "tools/system/cores.sh: normalize NstApu.cpp CRLF",
+      "tools/system/nestopia-state.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "3a017f0f62462c47d20949561f5f6e33cc98d49b9565be38f59b25873ad1db0e"
+  },
+  "core/pcsx_rearmed.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/pcsx_rearmed.tgz:COPYING, sha256:0efb4db8000c609bd2f06e61fcbc59af05519d122f5b3597b7c493224946c61d",
+      "core/pcsx_rearmed.tgz:readme.txt, sha256:3d4ffdb9d3f9a4bd0102447eafc8351769eda0da5c9581ac0b6c99ce5160e2c0",
+      "core/pcsx_rearmed.tgz:frontend/libretro.c, sha256:1c76e940947c5a7d61c141ace34f05ba98ee20986c5e4b7454c8eff876a35011",
+      "core/pcsx_rearmed.tgz:deps/libchdr/LICENSE.txt, sha256:e3989a7aee74a91b8cdbdfe204a6b8d03288863ec7533a21c51f1a987ba73539",
+      "core/pcsx_rearmed.tgz:deps/lightrec/COPYING, sha256:d7bf9d064ac3e5840f9dd02422b7eeec4f1fd03f37fadbd043602be5e882304f",
+      "core/pcsx_rearmed.tgz:deps/lightning/COPYING, sha256:fc82ca8b6fdb18d4e3e85cfd8ab58d1bcd3f1b29abe782895abd91d64763f8e7",
+      "core/pcsx_rearmed.tgz:deps/lightning/COPYING.LESSER, sha256:a853c2ffec17057872340eee242ae4d96cbf2b520ae27d903e1b2fef1a5f9d1c",
+      "core/pcsx_rearmed.tgz:deps/libchdr/deps/lzma-24.05/LICENSE, sha256:06721414a6decad6d6677feb470f01f47126e154d895d85bc1e17628697715e5",
+      "core/pcsx_rearmed.tgz:deps/libchdr/deps/zstd-1.5.6/LICENSE, sha256:7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8",
+      "core/pcsx_rearmed.tgz:deps/libchdr/deps/zlib-1.3.1/LICENSE, sha256:845efc77857d485d91fb3e0b884aaa929368c717ae8186b66fe1ed2495753243"
+    ],
+    "license": "GPL-2.0-or-later for PCSX-ReARMed; bundled libchdr, lightrec, lightning and compression code terms",
+    "patches": [
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/pcsx_rearmed-lr/patches/{aarch64,arm}/pcsx_rearmed-add_platform.patch (matching ABI)",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/pcsx_rearmed-lr/patches/{aarch64,arm}/pcsx_rearmed-patch-enable-threaded-rendering.patch (recipe option-block substitution, matching ABI)"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "0530dc5772466c31900a5bb8b412b67f82a01d8cbf771e07fe25d5799c161f0a"
+  },
+  "core/snes9x.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/snes9x.tgz:LICENSE, sha256:70efeee282d82a6e9d26aeed5466d08c632369858371dc6a4644c8dcedc2be78",
+      "core/snes9x.tgz:jma/license.txt, sha256:4b0a068c374a930c1bfa0ab30d21751c0cb616142cf947586c5062fbf3377065",
+      "core/snes9x.tgz:filter/snes_ntsc-license.txt, sha256:5df07007198989c622f5d41de8d703e7bef3d0e79d62e24332ee739a452af62a",
+      "core/snes9x.tgz:filter/xbrz-license.txt, sha256:c61f12da7cdad526bdcbed47a4c0a603e60dbbfdaf8b66933cd088e9132c303f",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core"
+    ],
+    "license": "Snes9x non-commercial; JMA GPL/LGPL exception and filter licenses separate",
+    "patches": [],
+    "restriction": "non-commercial",
+    "sha256": "ff2a451eb6bff8c9ea7bf4fe4d1d9d6254cbc6e922c15c32ac1b8d1a9b6ec3f7"
+  },
+  "core/stella.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/stella.tgz:License.txt, sha256:58530d09b6fcb91ae27071be0081af90e6c2d7fdf991d34a29e234a2a5e75455",
+      "core/stella.tgz:src/emucore/OSystem.cxx, sha256:5613f40b30e8372813ade52738fe257e9261d4a14037c1fad748636ea628b154",
+      "core/stella.tgz:src/gui/Terminus-Font-License.txt, sha256:c75a6814836f17abcad307cae0eafcbf4c99ac8e38ebc2e16e9d9a988d72ccb7",
+      "core/stella.tgz:src/lib/httplib/LICENSE, sha256:4b45cbe16d7b71b89ae6127e26e0d90a029198ca5e958ad8e3d0b8bbed364d8b",
+      "core/stella.tgz:src/lib/json/LICENSE.MIT, sha256:50be9457e5c9faaba5e60d9c73f8eabe9e0737a2d9c3e58357d856661862c18e"
+    ],
+    "license": "GPL-2.0 (License.txt, referenced by emulator source); separately bundled notices",
+    "patches": [
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/stella-lr/patches/001-aarch64.patch",
+      "tools/system/stella-state.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "9401f12e95980e5912ea1c91f68c40bb04b7847d379b2ad52ff76e88ecb6e991"
+  }
+}
