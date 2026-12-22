@@ -24,6 +24,7 @@ phase lead keeps this table true.
 | Saturn's sound thread ([GAMING_STACK](../../docs/GAMING_STACK.md#saturns-sound-chip-in-batches)) | `--arm batch` | play-trace: CPU time and wakeups of each thread, late pictures. It marks a thread that never sleeps. In a batch run that means the game keeps the chip's interrupt on, so no gain is expected there | Whether the sound is the same: [check-saturn.py](../system/check-saturn.py) on the host, ears on B |
 | First light, `panel_light=1` | a build | refresh-look `switch_ms`, and film | The boot log can't see light |
 | Start of birdOS | a build | `tune.py profile`: loader, kernel, menu, storage, apps | |
+| Fewer libraries at each start ([first cuts](../../docs/COMPONENTS.md#first-cuts)) | `--arm cut` | [start-cost](#start-cost-isolated-lab-only): time, core time, page faults and mapped files of one program start. `tune.py profile` for the autostart steps, `load-map.py --system` for what each program opens | |
 | Lid, menu idle, memory | | `tune.py standby`, `power`, `memory` | |
 
 ## Build and review
@@ -399,6 +400,35 @@ Checked on recorded and live loads by
 [a four-core guest](../cloud/README.md#play-trace-guest). Neither says anything
 about time on a unit.
 [SCHEDULING](../../docs/SCHEDULING.md#trial-on-b) has the trials.
+
+### Start cost (isolated lab only)
+
+[start-cost.c](start-cost.c) starts one program many times and prints one JSON
+line: time from the request to its exit, core time, page faults, how many files
+its loader mapped, and the first start on its own. It changes no setting and no
+core mask, so C may run it. Never put it in SYSTEM.
+
+```sh
+clang --target=aarch64-linux-gnu --sysroot="$TOOLCHAIN/aarch64-rocknix-linux-gnu/sysroot" \
+    -fuse-ld=lld -mcpu=cortex-a53 -O2 -static -Wall -Wextra -Werror \
+    tools/a53/start-cost.c -o "$scratch/start-cost"
+```
+
+As root over SSH, menu idle, three lines for each program on each build:
+
+```sh
+for i in 1 2 3; do
+    /tmp/start-cost --arm now -- /usr/bin/true
+    /tmp/start-cost --arm now -- /usr/bin/bash -c :
+    /tmp/start-cost --arm now -- /usr/bin/kmod --version
+    /tmp/start-cost --arm now -n 10 -- /usr/bin/retroarch --version
+done >>/tmp/start.jsonl
+python3 -B tools/a53/start_cost.py now start-12.jsonl start-13.jsonl    # on the Mac
+```
+
+Take the same lines with `--arm cut` on the build with the cuts. A program that
+stays open or draws doesn't belong here. `files` includes the program itself and
+its loader. Checked on a host only.
 
 ### RetroArch pacing probe (isolated lab only)
 

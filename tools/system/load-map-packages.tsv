@@ -2,7 +2,7 @@
 # on the patched tree with each defconfig. The 64-bit list adds providers.sh's
 # libogg libvorbis libvpx sdl2_image sdl2_mixer sdl2_ttf sdl2_net.
 # Refresh: tools/system/load-map.py --packages packages64.json packages32.json
-# inputs bb5b3d0f49bd6b0b8848ab27a309bf7e9f91e3c1b5ef54dbdb200b1816e50842
+# inputs 5599a83f96d73ca6bf8379ffc5b17de4c395958d88815b38c3e56f36af40dc72
 # abi	package	version
 64	alsa-lib	1.2.13
 64	alsa-utils	1.2.13

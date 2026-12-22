@@ -85,7 +85,12 @@ def claim(path, known):
 def inputs():
     digest = sha256()
     for name in INPUTS:
-        digest.update((HERE / name).read_bytes())
+        text = (HERE / name).read_text()
+        if name.endswith(".patch"):
+            # A package's own build option can't change which packages there are.
+            text = "\n".join(line for line in text.splitlines()
+                             if re.match(r"[-+].*(_VERSION|DEPENDENCIES|\bselect\b|\bdepends\b)", line))
+        digest.update(text.encode())
     digest.update(next(row for row in (HERE / "sources").read_text().splitlines()
                        if " buildroot.tar.xz " in row).encode())
     digest.update(EXTENSIONS.encode())
