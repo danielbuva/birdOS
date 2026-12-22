@@ -116,9 +116,11 @@ pack that is mounted later.
   other signed tree for the next boot, as the update tool already replaces
   the selector last ([one-build design](ONE_BUILD_UPDATE.md)). Never probe
   HDMI on a panel boot.
-- **H4. Sound route.** Needs dani's answer on the connector test at
-  `BIRD_HDMI_ROUTE` that [HDMI](HDMI.md#not-done-yet) asks for, so the same
-  signed `bird-volume.sh` serves both trees.
+- **H4. Sound route.** Decided by dani on 2026-12-22: no HDMI check in
+  `bird-volume.sh` and the panel audio test stays as it is. The rule lives in
+  `bird-audio.c`: an available HDMI output outranks the built-in codec, and
+  sound returns to the codec on unplug. If that covers a TV at boot,
+  `bird-hdmi` and the `BIRD_HDMI_ROUTE` line go. The HDMI work is doing it.
 
 ## USB host
 
@@ -133,5 +135,5 @@ behaves.
 1. Gap 2 (`needs`) and gap 4 (quiet missing modules). Neither changes
    behaviour on today's cards.
 2. W1 to W3, then B1 to B3. Each part moves back into the base with one edit.
-3. H1 (decided), then H2 to H4. H4 still needs dani's answer on the sound route.
+3. H1 and H4 (both decided), then H2 and H3.
 4. Each option leaves `offer.hidden` only after its handheld checks pass.
