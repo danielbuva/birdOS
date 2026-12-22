@@ -54,6 +54,7 @@ The rest of this page is for the people building birdOS.
   first alpha, plus a spare key kept offline. The spare only saves testers from
   a reinstall if their build [can update itself](#updating-an-alpha). No private
   key ever enters this repository.
+- **The alpha waits for the updater on the console**, checked on C first.
 
 ## The alpha must have
 
@@ -64,6 +65,7 @@ The rest of this page is for the people building birdOS.
 | Check that the image has no key, log, game, Wi-Fi name or developer login | Board task 36 | Dot |
 | License list and source offer | Board task 42 | Dot |
 | Rescue tool and updater accept the release key and the spare | Done, host and guest. The image adds the tool with `image.py --rescue-key`; no image has been built with it. [Limits](ONE_BUILD_UPDATE.md#signing-keys) | Update thread |
+| Updater on the console, checked on C | In progress, see [updating an alpha](#updating-an-alpha) | Update thread, then Mac thread |
 | Release keys created | Ready to do: [commands](ONE_BUILD_UPDATE.md#signing-keys). dani creates both on their Mac before the image is signed | dani |
 | First start on a real card, bigger than the image | Not started. Card A, which dani allowed us to erase | Mac thread |
 | L2 + R2 card mode and rescue checked on a console | Not started | Mac thread |
@@ -74,9 +76,9 @@ The rest of this page is for the people building birdOS.
 ## Updating an alpha
 
 A tester's console cannot install a newer build today. The rescue tool only
-repairs the build it has or goes back to the previous one. The update thread is
-starting on a simple updater that runs on the console and sizing the work.
-Whether the alpha waits for it is open, and dani's to decide.
+repairs the build it has or goes back to the previous one. dani decided on
+2026-12-22 that the alpha waits for a simple updater that runs on the console.
+This is why:
 
 | | Without the updater | With the updater |
 | --- | --- | --- |
@@ -85,9 +87,8 @@ Whether the alpha waits for it is open, and dani's to decide.
 | Lost or leaked key | New image and a reinstall for everyone | A lost key is replaced by an update signed with the other. A leaked key can sign builds until each console has updated |
 | Fits | A few testers and a few builds | Frequent builds |
 
-**The updater must be in the image testers flash.** Testers who start without it
-need one more reinstall to get it. The first alpha without it must say so in
-its known problems, which it does today.
+The updater must be in the image testers flash. The first image test on card A
+does not need it, because that tests the first start and filling the card.
 
 The updater needs its own test before it counts: install, go back and a power
 cut on a real card, signed with the key pair the image trusts.
