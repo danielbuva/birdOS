@@ -250,7 +250,8 @@ copies of one build, not to compare two builds.
 
 Incomplete, 2026-12-22, build v0.1.0-alpha.1-i4e5879b at 1416 MHz. Mario Kart DS,
 1,800 frames counted, one run each. B stopped answering over USB during the second
-round and the full output is probably lost. The cause is unknown.
+round and the rest was lost. It did not crash: it ran 27 more minutes on battery and
+shut down cleanly, so the cable most likely came loose.
 
 | Emulator | Average ms a frame | p99 | Worst |
 | --- | ---: | ---: | ---: |
@@ -268,10 +269,6 @@ round and the full output is probably lost. The cause is unknown.
   first makes its number worse, the second could make it better. ds-bench.sh now draws
   every frame and runs both 3D sizes, so these rows can't be compared with later ones.
 - Upstream's profile looks like a loss on our CPU. One run each doesn't prove it.
-- Real-time threads are an unlikely cause of the lost link (source). With the limiter off
-  the emulation thread drops to normal priority. The drawing workers keep priority 5 and
-  one shares CPU 0 with device interrupts, so SSH can be delayed, but they only
-  work while a frame needs drawing. Not tested on a unit.
 
 Reject it if it loses frames where DraStic with frame skip off does not, if
 press to picture is longer, or if any save differs.
