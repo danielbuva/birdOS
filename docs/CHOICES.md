@@ -159,6 +159,9 @@ browser can't hold the key.
 
 ## Before an option appears on the page
 
+How Wi-Fi, Bluetooth and HDMI become parts of the build is planned in
+[OPTIONAL_HARDWARE](OPTIONAL_HARDWARE.md).
+
 Remove it from `hidden` in [options.json](../configurator/options.json) only when
 every point is done. Being in the build or passing a guest test is not enough.
 
