@@ -307,3 +307,27 @@ multilib candidate before deciding the necessary distribution contents.
 No target core was built or run. This adds fourteen records to
 `core-next-source-review.json`, for 113 of 171 locked inputs with
 recorded source evidence, not release clearance.
+
+## Verified host: Linux and U-Boot source notices
+
+Add `--review tools/system/kernel-source-review.json`. The exact Linux
+7.0.11, U-Boot v2026.01 and ROCKNIX pinned archives matched their locked
+SHA-256 values. Linux COPYING names GPL-2.0 with the syscall note; the
+kernel's individual files and the firmware staged into it can have
+additional notices. The ordered 23 selected vendor patch names and
+their original-byte digests are recorded with the local patches,
+transforms, both device trees, config generation and the conditional
+panel-rate changes. The source evidence is not a complete compiled
+kernel or a release artifact.
+
+U-Boot COPYING names GPL version 2, with the applicable later-version
+options and standalone jump-table exception described per file. The
+offline recipe's selected local patches, layout and config transforms,
+and generated FIT timestamp step are recorded. This does not identify
+the loader installed on any unit, authorize its alteration, or grant
+permission to ship the separately selected suspend stub. For both
+sources, use the exact distributed candidate configuration, source and
+per-file notices, with the applied changes in order, including the
+firmware and generated output provenance. The review raises the coverage
+count to 115/171 explicit locked inputs; the remaining entries and
+candidate linkage are open.

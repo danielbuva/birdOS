@@ -54,7 +54,8 @@ for row in port_rows:
 reviews = [RECIPE/name for name in ("port-source-review.json", "firmware-source-review.json",
                                    "media-source-review.json", "frontend-source-review.json",
                                    "core-source-review.json", "psp-source-review.json",
-                                   "alpha-additional-source-review.json", "core-next-source-review.json")]
+                                   "alpha-additional-source-review.json", "core-next-source-review.json",
+                                   "kernel-source-review.json")]
 merged = ns["load_reviews"](reviews)
 psp = json.loads((RECIPE/"psp-source-review.json").read_text())
 assert set(psp) == {key for key in expected if key.startswith("providers/psp-")} | {"providers/ppsspp.tgz"}
@@ -74,6 +75,11 @@ for key in ("rtl8761b_config.bin", "rtl8821cs_fw.bin", "rtw8821c_fw.bin", "LICEN
     assert rows["boot/"+key]["restriction"] == "redistribution-limited"
     assert rows["boot/"+key]["patches"] == []
 assert rows["boot/regdb.tar.xz"]["license"] == "ISC"
+assert rows["boot/linux.tar.xz"]["license"].startswith("GPL-2.0-only WITH Linux-syscall-note")
+assert sum(p.startswith("patches.tgz:projects/ROCKNIX/") for p in rows["boot/linux.tar.xz"]["patches"]) == 23
+assert "tools/system/h700-reclock.patch" in " ".join(rows["boot/linux.tar.xz"]["patches"])
+assert rows["boot/uboot.tgz"]["license"].startswith("GPL-2.0")
+assert "kernel/uboot-fast/optional/0105-headroom.patch (lz4_wrapper.c portion only)" in rows["boot/uboot.tgz"]["patches"]
 assert rows["fdk-aac.tgz"]["restriction"] == "redistribution-limited"
 assert rows["libldac.tgz"]["restriction"] == "redistribution-unconfirmed"
 assert rows["mpv.tgz"]["patches"][0] == "tools/system/bird-mpv.patch"
