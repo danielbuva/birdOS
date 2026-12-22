@@ -46,7 +46,8 @@ for row in port_rows:
     assert any(", sha256:" in item for item in row["evidence"])
     assert all(p.startswith(f"buildroot-{buildroot}:package/") for p in row["patches"])
 reviews = [RECIPE/name for name in ("port-source-review.json", "firmware-source-review.json",
-                                   "media-source-review.json", "frontend-source-review.json")]
+                                   "media-source-review.json", "frontend-source-review.json",
+                                   "core-source-review.json")]
 merged = ns["load_reviews"](reviews)
 rows = {r["file"]: r for r in audit(merged)["locked_inputs"]}
 for key in ("rtl8761b_config.bin", "rtl8821cs_fw.bin", "rtw8821c_fw.bin", "LICENCE.rtlwifi_firmware.txt"):
@@ -61,6 +62,9 @@ assert rows["source.tgz"]["license"].startswith("GPL-3.0-or-later")
 assert any("0004-drm-resolution.patch (DRM substitution" in p for p in rows["source.tgz"]["patches"])
 assert rows["overlays.tgz"]["restriction"] == "unknown"
 assert rows["patches.tgz"]["status"] == "needs-owner-review"
+assert rows["core/genesis_plus_gx.tgz"]["restriction"] == "non-commercial"
+assert rows["core/handy.tgz"]["restriction"] == "unknown"
+assert rows["core/beetle_ngp.tgz"]["patches"] == ["tools/system/ngp-flash.patch", "tools/system/ngp-lineage.patch"]
 try:
     ns["load_reviews"]([reviews[0], reviews[0]])
 except ValueError:

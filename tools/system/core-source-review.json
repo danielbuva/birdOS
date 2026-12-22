@@ -1,0 +1,88 @@
+{
+  "core/beetle_ngp.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/beetle_ngp.tgz:COPYING, sha256:a6996dcf0c334281f734560926e079b2dbbd5b78e81c0ca00a413ec01e1cd2fb",
+      "core/beetle_ngp.tgz:mednafen/ngp/flash.c, sha256:a5dd7a99a84c35850604e8ae0d625325291e964964498e594940343683b18563"
+    ],
+    "license": "GPL-2.0-or-later for the NeoPop flash code; see other file-level notices",
+    "patches": [
+      "tools/system/ngp-flash.patch",
+      "tools/system/ngp-lineage.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "5f0122405b18e0a95f4a5da2ef2f57b4bf1895a691370e65cc19fd5854a50412"
+  },
+  "core/beetle_pce_fast.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/beetle_pce_fast.tgz:COPYING, sha256:a6996dcf0c334281f734560926e079b2dbbd5b78e81c0ca00a413ec01e1cd2fb",
+      "core/beetle_pce_fast.tgz:mednafen/Stream.cpp, sha256:0b2da4cef6e8090bac5fd94348d62770fd821820cd0c276a017562cbbf1eb7f4",
+      "core/beetle_pce_fast.tgz:mednafen/tremor/COPYING, sha256:d2ab5758336489da61c12cc5bb757da5339c4ae9001f9bb0562b4370249af814",
+      "core/beetle_pce_fast.tgz:deps/lzma-19.00/LICENSE, sha256:06721414a6decad6d6677feb470f01f47126e154d895d85bc1e17628697715e5",
+      "core/beetle_pce_fast.tgz:deps/zstd/COPYING, sha256:f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505",
+      "core/beetle_pce_fast.tgz:deps/zstd/LICENSE, sha256:7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8"
+    ],
+    "license": "GPL-2.0-or-later Mednafen code; separate Tremor, LZMA and Zstd terms",
+    "patches": [
+      "tools/system/core-options.sh: generate bird-options.h and rewrite the option table"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "8a82f29a13c53fec049c8aeef2ddccba90830d4a6a341ce8c94772a643bac19f"
+  },
+  "core/gambatte.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/gambatte.tgz:COPYING, sha256:ab15fd526bd8dd18a9e77ebc139656bf4d33e97fc7238cd11bf60e2b9b8666c6",
+      "core/gambatte.tgz:libgambatte/src/cpu.cpp, sha256:ef8d90c128561ba42234bbc2a6d77ff925ebbe0ca345ffe0ce62cfa902a2d0bb"
+    ],
+    "license": "GPL-2.0-only for the core; bundled notices retained",
+    "patches": [
+      "tools/system/core-options.sh: generate bird-options.h and rewrite the option table",
+      "tools/system/gambatte-refuse.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "fd6cbfe794c2b59565f62afa96c58501f4abc63ec07f888f4758a92fa61d178c"
+  },
+  "core/genesis_plus_gx.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/genesis_plus_gx.tgz:LICENSE.txt, sha256:0a2318b0d9f8ad4cb0c34f8072231417673bcc775746e660cd418b83a9d17600",
+      "core/genesis_plus_gx.tgz:libretro/libretro.c, sha256:4622426e697f692c89ff0d049f3bfcbc2a58e44fc2d393bbdd8302f65fc9b15c",
+      "core/genesis_plus_gx.tgz:core/ntsc/license.txt, sha256:319daefe38ebeead3df178e5937898a52d67c0c795f54f1c0bb10ac3b9cffb63",
+      "core/genesis_plus_gx.tgz:libretro/deps/lzma-19.00/LICENSE, sha256:06721414a6decad6d6677feb470f01f47126e154d895d85bc1e17628697715e5",
+      "core/genesis_plus_gx.tgz:libretro/deps/zstd/LICENSE, sha256:7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8"
+    ],
+    "license": "Genesis Plus GX non-commercial core with component notices",
+    "patches": [
+      "tools/system/core-options.sh: generate bird-options.h and rewrite the option table"
+    ],
+    "restriction": "non-commercial",
+    "sha256": "183f55d4784b6f38a0021cb13e8373318923bfc2e8109e0437f70b14a18372fa"
+  },
+  "core/handy.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/handy.tgz:lynx/license.txt, sha256:c75a7fed8afe9d6a5a70a48c0b52bf37207e8dee49dfa664b0b73819248db671"
+    ],
+    "license": "Zlib-style Wilkins lynx engine terms; separate wrapper scope not yet verified",
+    "patches": [
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/handy-lr/patches/aarch64/handy-01-add-emuelec.patch (AArch64 only)",
+      "tools/system/handy-battery.patch"
+    ],
+    "restriction": "unknown",
+    "sha256": "0e73ed43f7a2768130e110ef6a84d7df8850976daa328405f5e89a2d6db4cb96"
+  },
+  "core/pokemini.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/pokemini.tgz:LICENSE, sha256:ded5742c5726ec53c985db1f333be39c18096dcc89bd71f0617efee2369b4dca"
+    ],
+    "license": "GPL-3.0-or-later for the emulator; preserve bundled file notices",
+    "patches": [
+      "tools/system/pokemini-battery.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "ddc19868e876ed4f6edff5e9f5b3801c0d77cf53885f404bdf250c2173ee8126"
+  }
+}

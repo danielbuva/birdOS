@@ -124,3 +124,19 @@ rule copies only `borders/` and `effects/`, not the top-level `COPYING`.
 Capture the selected works' author credits and license in accompanying
 materials, and keep the separate font/icon/sound assets open until identified.
 Source and patch application passed; no target binary or candidate bundle was built.
+
+## Verified host: six Libretro cores
+
+Add `--review tools/system/core-source-review.json`. Six exact source digests
+and the listed notices were checked. The corresponding AArch64 source edits
+applied, and the Gambatte, PCE Fast and Genesis Plus GX option generators and
+table checks ran with host G++. No target core was compiled or installed.
+Keep the option generator, applied patches and build flags with these sources.
+Include the file-specific dependency notices, not just the top-level license.
+
+Genesis Plus GX's terms prohibit sale and commercial use and call for the
+complete source used by modified binaries, subject to the notice's system
+component exception. Record that separately from other Sega cores. Handy's
+Wilkins engine has permissive terms; this review leaves the wrapper scope
+open rather than assigning the engine notice to the entire binary. Do not
+use the `.info` license field to close either review.
