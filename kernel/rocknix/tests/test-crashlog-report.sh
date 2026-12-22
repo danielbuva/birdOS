@@ -20,7 +20,7 @@ release=v0.1.0-alpha.1-iabd7fa4
 mkdir -p "$root/proc/device-tree" "$root/sys/block/mmcblk0/device" \
     "$root/sys/class/power_supply/axp717-battery" "$root/sys/class/power_supply/usb" \
     "$root/sys/class/thermal/thermal_zone0" "$root/storage/.config/system/configs" \
-    "$root/run/bird/log" "$data/Bird/state" "$data/Bird/runtime/$release/packs" \
+    "$data/Bird/state" "$data/Bird/runtime/$release/packs" \
     "$data/Bird/log/crash/0123abcd-0000-4000-8000-000000000001-ended-without-shutdown" \
     "$data/Bird/log/crash/0123abcd-0000-4000-8000-000000000002-kernel-panic"
 
@@ -81,7 +81,7 @@ touch -d '2026-12-21 10:00' "$newer"
     printf '<6>[   32.000000] input: 8BitDo on E4:17:D8:AA:BB:CC\n'
     printf '<3>[   40.000000] mali: planted kernel error\n'
 } >"$root/proc/kmsg-all"
-cat >"$root/run/bird/log/essway" <<'EOF'
+cat >"$data/Bird/log/stock-root-supervisor.log" <<'EOF'
 bird launch path=/storage/bird-data/ROMS/gba/Planted Game Name (USA).gba core=mgba
 bird content result=139 class=crash uptime=55.1
 EOF
@@ -111,6 +111,9 @@ want "<3>[   40.000000] mali: planted kernel error"
 want "bird launch path=/storage/bird-data/ROMS/gba/<private>.gba core=mgba"
 want "bird content result=139 class=crash uptime=55.1"
 grep -Eqx 'packs (books psp|psp books)' "$report"
+# The menu's log is the one supervisor.sh writes.
+grep -qF 'LOG=$LOG_DIR/stock-root-supervisor.log' "$here/kernel/rocknix/stock-root/supervisor.sh"
+grep -qF 'exec >>"$LOG" 2>&1' "$here/kernel/rocknix/stock-root/supervisor.sh"
 # The newest crash comes first.
 [ "$(grep -n -- '-- 0123abcd' "$report" | head -1 | grep -c 000000000002)" = 1 ]
 echo "ok - report holds build, console, settings and logs"
@@ -137,7 +140,7 @@ echo keep >"$data/Bird/reports/report-07.txt"
 echo "ok - reports are numbered and never replaced"
 
 # Missing sources: still a report, with defaults.
-rm -rf "$data/Bird/state" "$data/Bird/log" "$root/run" "$root/proc/kmsg-all" \
+rm -rf "$data/Bird/state" "$data/Bird/log" "$root/proc/kmsg-all" \
     "$root/storage/.config" "$data/Bird/runtime" "$data/Bird/reports"
 [ "$("$tmp/crashlog" report "$root")" = Bird/reports/report-01.txt ]
 report=$data/Bird/reports/report-01.txt
@@ -173,3 +176,13 @@ if [ "$(id -u)" != 0 ]; then
 else
     echo "skip - read-only folder check needs a non-root user"
 fi
+
+# A full card: the write fails, and nothing half-written stays behind.
+for ((i = 0; i < 200; i++)); do echo "<6>[   $i.0] filler line for a report over one block"; done \
+    >"$root/proc/kmsg-all"
+if (ulimit -f 1; trap '' XFSZ; "$tmp/crashlog" report "$root" >"$tmp/out" 2>/dev/null); then
+    echo "report without room succeeded" >&2
+    exit 1
+fi
+[ ! -s "$tmp/out" ] && [ "$(ls "$data/Bird/reports")" = report-01.txt ]
+echo "ok - a full card fails cleanly"

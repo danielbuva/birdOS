@@ -238,8 +238,9 @@ static void pmic_reason(char *out, size_t size)
 #define REPORTS DATA "/Bird/reports"
 #define STATE DATA "/Bird/state"
 #define SETTINGS "/storage/.config/system/configs/system.cfg"
-/* The menu's own log under bird-init (bird-init.h, unit "essway"). */
-#define MENU_LOG "/run/bird/log/essway"
+/* The menu's own log: supervisor.sh sends its output there from its start,
+ * so the unit's log in /run/bird/log stays empty. */
+#define MENU_LOG LOG "/stock-root-supervisor.log"
 /* How much of each log a report carries, newest last. */
 #define KERNEL_TAIL (32 * 1024)
 #define MENU_TAIL (16 * 1024)

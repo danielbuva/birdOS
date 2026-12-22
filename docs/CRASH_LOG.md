@@ -98,7 +98,7 @@ What the file holds, in this order:
 - **Logs:** `last-restart.txt`; the summary of each crash directory, newest
   first; the newest one's records (24 KiB each at most); the last 32 KiB of
   this start's kernel messages; the last 16 KiB of the menu's log
-  (`/run/bird/log/essway`).
+  (`Bird/log/stock-root-supervisor.log`).
 
 Nothing private, because testers post it in public. Settings and console lines
 are built from known fields, so they can't carry a name. Every log line passes
@@ -108,16 +108,18 @@ are built from known fields, so they can't carry a name. Every log line passes
 | --- | --- |
 | Everything after the first folder of the user's own things (ROMS, MEDIA, Saves, States, screenshots, ports, remappings, home and the rest in the header). The ROMS system folder and the file extension stay | `/storage/roms/gba/My Game (USA).gba` becomes `/storage/roms/gba/<private>.gba` |
 | The value after SSID, PSK, password, passphrase, secret, token, host, user or nick name, to the end of the line | `SSID "<private>` |
-| Serial numbers and UUIDs, one word | `SerialNumber: <private>`, `root=PARTUUID=<private>` |
+| Serial numbers and UUIDs, one word. A boot ID stays: it names no device | `SerialNumber: <private>`, `root=PARTUUID=<private>` |
+| The name of a Bluetooth device | `input: <private> as /devices/virtual/...`, `pairing <private>` |
 | Wi-Fi and Bluetooth addresses, BlueZ `dev_` paths, IPv4 and IPv6 addresses | `XX:XX:XX:XX:XX:XX`, `<ip>` |
 | A line over 2 KiB, whole, so no path is split where its second half no longer looks like a path | `<long line left out>` |
 
 Never read: the card's serial number or CID, system.cfg apart from the
 Bluetooth switch, favorites, recents, the library, the network and Bluetooth
-stores, and the other files in `Bird/log`. Names have spaces, so only a quote,
-a tab or a following `key=` ends a private path; the rest of that line goes
-with it. A Bluetooth or USB device's own name can still appear in a kernel
-line (`input: 8BitDo Ultimate 2 as ...`); pads report their product name.
+stores, and the other files in `Bird/log`. Names have spaces and quotes
+("Link's Awakening"), so only the quote that opened a private path, a tab or a
+following `key=` ends it; the rest of that line goes with it. A Bluetooth
+device's own name goes too, because people name them after themselves. A USB
+device's product name can still appear in a kernel line.
 
 Costs: nothing at start or in the menu, and nothing runs until the row is
 pressed. Launcher text grows 16 bytes (final 62,364 -> 62,380, early 58,868

@@ -11,8 +11,10 @@
  *   - the value after a word that names a network, a secret or an identity:
  *     SSID, PSK, password, passphrase, secret, token, host, user and nick
  *     names to the end of the line, and serial numbers and UUIDs as one word;
- *   - hardware addresses (Wi-Fi, Bluetooth, BlueZ dev_XX_XX paths) and IP
- *     addresses.
+ *   - the name a Bluetooth device gives itself, often its owner's
+ *     ("Dani's AirPods"), where the kernel or the pairing screen logs it;
+ *   - hardware addresses (Wi-Fi, Bluetooth, BlueZ dev_XX_XX paths), IP
+ *     addresses and filesystem UUIDs.
  *
  * Over-redaction is the safe direction: a masked kernel word costs a little
  * detail, a missed name can't be taken back. Lines longer than
@@ -54,14 +56,13 @@ static const char *const bird_private_dirs[] = {
     "roms", "saves", "states",
     "savestates", "screenshots", "ports", "media", "listen", "read", "watch",
     "music", "books", "videos", "movies", "downloads", "playlists", "remappings",
-    "cheats", "savedata", "home", "root",
+    "cheats", "savedata", "home", "root", "save-import",
 };
 #define BIRD_RELATIVE_DIRS 3
 
 static int bird_ends_path(const char *s)
 {
-    if (!*s || *s == '\n' || *s == '\r' || *s == '\t' || *s == '"' || *s == '\'' ||
-        *s == '`')
+    if (!*s || *s == '\n' || *s == '\r' || *s == '\t')
         return 1;
     /* "path=/roms/a b.gba core=mgba": a space before key= ends the path. */
     if (*s != ' ' || !(bird_alpha(s[1]) || s[1] == '_'))
@@ -69,6 +70,23 @@ static int bird_ends_path(const char *s)
     for (s++; bird_alnum(*s) || *s == '_' || *s == '.' || *s == '-'; s++)
         ;
     return *s == '=';
+}
+
+/* Where the private path that goes on at in + i ends. Names hold quotes too
+ * ("Link's Awakening.gb"), so a quote ends a path only when the same one opened
+ * it before in + start, and then the last one on the line does. */
+static size_t bird_path_end(const char *in, size_t start, size_t i)
+{
+    while (start && !strchr(" \t\"'`", in[start - 1]))
+        start--;
+    if (start && in[start - 1] != ' ' && in[start - 1] != '\t') {
+        const char *close = strrchr(in + i, in[start - 1]);
+        if (close)
+            return (size_t)(close - in);
+    }
+    while (!bird_ends_path(in + i))
+        i++;
+    return i;
 }
 
 /* The private folder that starts at in + i, as its length, or 0. */
@@ -135,6 +153,44 @@ static size_t bird_private_word(const char *in, size_t i, int *to_end)
         return k;
     }
     return 0;
+}
+
+/* A Bluetooth device's own name at in + i, as its length, or 0:
+ *   input: NAME as /devices/virtual/...      (headset buttons, LE pads)
+ *   input: NAME as /devices/.../bluetooth/...
+ *   hid-generic 0005:...: BLUETOOTH HID v1.00 Gamepad [NAME] on ADDRESS
+ *   pairing NAME                             (bird-bluetooth.c)
+ * Built-in and USB inputs keep their product name. */
+static size_t bird_device_name(const char *in, size_t i)
+{
+    const char *end = NULL, *next;
+    if (i >= 7 && !memcmp(in + i - 7, "input: ", 7)) {
+        for (next = in + i; (next = strstr(next, " as /devices/")); next++)
+            end = next;
+        if (end && !strstr(end, "/virtual/") && !strstr(end, "/bluetooth/"))
+            end = NULL;
+    } else if (i && in[i - 1] == '[') {
+        const char *hid = strstr(in, "BLUETOOTH HID");
+        if (hid && hid < in + i)
+            for (next = in + i; (next = strstr(next, "] on ")); next++)
+                end = next;
+    } else if (i == 8 && !memcmp(in, "pairing ", 8) && strncmp(in + 8, "failed: ", 8)) {
+        end = in + strlen(in);
+    }
+    return end ? (size_t)(end - (in + i)) : 0;
+}
+
+/* A bare UUID, as ext4 prints at mount. A boot ID names no device and says
+ * which start a record belongs to, so "boot UUID" stays. */
+static int bird_uuid(const char *in, size_t i)
+{
+    if ((i && (bird_alnum(in[i - 1]) || in[i - 1] == '-')) ||
+        (i >= 5 && !memcmp(in + i - 5, "boot ", 5)))
+        return 0;
+    for (size_t k = 0; k < 36; k++)
+        if (k == 8 || k == 13 || k == 18 || k == 23 ? in[i + k] != '-' : !bird_hex(in[i + k]))
+            return 0;
+    return !bird_alnum(in[i + 36]);
 }
 
 /* XX:XX:XX:XX:XX:XX with ':', '-' or '_' (BlueZ object paths). */
@@ -212,7 +268,14 @@ static size_t bird_redact(const char *in, char *out, size_t size)
     while (in[i]) {
         size_t m;
         int to_end;
-        if ((m = bird_private_dir(in, i))) {
+        if ((m = bird_device_name(in, i))) {
+            n = bird_put(out, size, n, BIRD_PRIVATE, sizeof BIRD_PRIVATE - 1);
+            i += m;
+        } else if (bird_uuid(in, i)) {
+            n = bird_put(out, size, n, BIRD_PRIVATE, sizeof BIRD_PRIVATE - 1);
+            i += 36;
+        } else if ((m = bird_private_dir(in, i))) {
+            size_t start = i;
             /* Keep the folder, and a ROMS system folder like "gba/". */
             n = bird_put(out, size, n, in + i, m + 1);
             i += m + 1;
@@ -228,13 +291,12 @@ static size_t bird_redact(const char *in, char *out, size_t size)
                     i += s + 1;
                 }
             }
-            size_t end = i, dot = 0;
-            while (!bird_ends_path(in + end)) {
-                if (in[end] == '/')
+            size_t end = bird_path_end(in, start, i), dot = 0;
+            for (size_t k = i; k < end; k++) {
+                if (in[k] == '/')
                     dot = 0;
-                else if (in[end] == '.')
-                    dot = end;
-                end++;
+                else if (in[k] == '.')
+                    dot = k;
             }
             n = bird_put(out, size, n, BIRD_PRIVATE, sizeof BIRD_PRIVATE - 1);
             if (dot && end - dot >= 2 && end - dot <= 9) {
